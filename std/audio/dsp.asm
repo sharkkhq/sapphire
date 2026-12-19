@@ -36,9 +36,13 @@ _F64_TWO = 0x4000000000000000
 _F64_FOUR = 0x4010000000000000
 _F64_TAU = 0x401921FB54442D18
 _F64_10 = 0x4024000000000000
+_F64_60 = 0x404E000000000000
+_F64_NEG_60 = 0xC04E000000000000
 _F64_100 = 0x4059000000000000
 _F64_44100 = 0x40E5888000000000
 _F64_NEG_120 = 0xC05E000000000000
+_F64_FLT_MAX = 0x47EFFFFFE0000000
+_F64_NEG_FLT_MAX = 0xC7EFFFFFE0000000
 _F64_LN10_20 = 0x3FBD791C5F888823
 _F64_20_LN10 = 0x40215F2CED384F28
 _F64_LN10_40 = 0x3FAD791C5F888823
@@ -99,6 +103,14 @@ contract _sanitize_f32_to_f64
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
 	stack_max 64
+	stack_net 0
+end
+
+contract _sanitize_f64_to_f32
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -166,7 +178,7 @@ contract biquad_process_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 256
+	stack_max 320
 	stack_net 0
 end
 
@@ -193,7 +205,7 @@ contract comp_set_timing
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 192
+	stack_max 224
 	stack_net 0
 end
 
@@ -202,7 +214,7 @@ contract comp_process_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 256
+	stack_max 320
 	stack_net 0
 end
 
@@ -229,7 +241,7 @@ contract delay_process_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 256
+	stack_max 304
 	stack_net 0
 end
 
@@ -265,7 +277,7 @@ contract reverb_process_stereo_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
-	stack_max 272
+	stack_max 336
 	stack_net 0
 end
 
@@ -398,6 +410,23 @@ _sanitize_f32_to_f64:
 			frame save abi.lr, align 16
 				invoke fb.from_f32
 			end
+		end
+		ret
+	end
+
+// Convert f64 bits -> finite f32 bits (flush subnormals & non-finite -> 0.0; clamp to +-FLT_MAX)
+align 16
+_sanitize_f64_to_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			invoke _flush_denormal_f64
+			a0 := r0
+			movi @a1, _F64_NEG_FLT_MAX
+			movi @a2, _F64_FLT_MAX
+			invoke fb.clamp
+			a0 := r0
+			invoke fb.to_f32
 		end
 		ret
 	end
@@ -1169,9 +1198,7 @@ biquad_process_f32:
 
 					// Store y as f32
 					a0 = mem64[stack + frame.yv]
-					invoke _flush_denormal_f64
-					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					mem32[cur_buf] = r0:32
 
 					cur_buf += stride
@@ -1267,7 +1294,7 @@ comp_set_curve:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let cp @ abi.s0, tr_pack @ abi.s1, km_pack @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(thresh_db: u64, ratio_v: u64, knee_db: u64, makeup_db: u64), align 16
 			cp = a0
 			tr_pack = a1
 			km_pack = a2
@@ -1276,49 +1303,83 @@ comp_set_curve:
 				goto .done
 			end
 
-			// thresh_db = low32(thresh_ratio) -> linear 10^(db/20)
+			// Decode & reject non-finite curve parameters before writing any field
 			a0:32 = tr_pack:32
 			invoke fb.from_f32
-			a0 := r0
-			invoke _db_to_lin
-			a0 := r0
-			invoke fb.to_f32
-			mem32[cp + at.Compressor.threshold_f32] = r0:32
-
-			// ratio = high32(thresh_ratio), clamp >= 1.0
-			a0 = tr_pack
-			a0 >>= 32
-			invoke fb.from_f32
-			a0 := r0
-			movi @a1, _F64_ONE
-			invoke fb.max
-			a0 := r0
-			invoke fb.to_f32
-			mem32[cp + at.Compressor.ratio_f32] = r0:32
-
-			// knee_db = low32(knee_makeup), clamp >= 0.0
-			a0:32 = km_pack:32
-			invoke fb.from_f32
-			a0 := r0
-			a1 = 0
-			invoke fb.max
-			a0 := r0
-			invoke fb.to_f32
-			mem32[cp + at.Compressor.knee_f32] = r0:32
-
-			// makeup_db = high32(knee_makeup) -> clamp [-60, +60] dB & reject non-finite -> linear 10^(db/20)
-			a0 = km_pack
-			a0 >>= 32
-			invoke fb.from_f32
+			mem64[stack + frame.thresh_db] = r0
 			a0 := r0
 			invoke fb.is_finite
 			if r0 == 0 then
 				r0 = at.Status.INVALID
 				goto .done
 			end
+
+			a0 = tr_pack
+			a0 >>= 32
+			invoke fb.from_f32
+			mem64[stack + frame.ratio_v] = r0
+			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
+			a0:32 = km_pack:32
+			invoke fb.from_f32
+			mem64[stack + frame.knee_db] = r0
+			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
 			a0 = km_pack
 			a0 >>= 32
 			invoke fb.from_f32
+			mem64[stack + frame.makeup_db] = r0
+			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
+			// thresh_db clamped [-120, 0] -> linear 10^(db/20)
+			a0 = mem64[stack + frame.thresh_db]
+			movi @a1, _F64_NEG_120
+			a2 = 0
+			invoke fb.clamp
+			a0 := r0
+			invoke _db_to_lin
+			a0 := r0
+			invoke fb.to_f32
+			mem32[cp + at.Compressor.threshold_f32] = r0:32
+
+			// ratio clamped [1.0, 100.0]
+			a0 = mem64[stack + frame.ratio_v]
+			movi @a1, _F64_ONE
+			movi @a2, _F64_100
+			invoke fb.clamp
+			a0 := r0
+			invoke fb.to_f32
+			mem32[cp + at.Compressor.ratio_f32] = r0:32
+
+			// knee_db clamped [0.0, 60.0]
+			a0 = mem64[stack + frame.knee_db]
+			a1 = 0
+			movi @a2, _F64_60
+			invoke fb.clamp
+			a0 := r0
+			invoke fb.to_f32
+			mem32[cp + at.Compressor.knee_f32] = r0:32
+
+			// makeup_db clamped [-60, +60] -> linear 10^(db/20)
+			a0 = mem64[stack + frame.makeup_db]
+			movi @a1, _F64_NEG_60
+			movi @a2, _F64_60
+			invoke fb.clamp
 			a0 := r0
 			invoke _db_to_lin
 			a0 := r0
@@ -1336,7 +1397,7 @@ comp_set_timing:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		let cp @ abi.s0, ar_pack @ abi.s1, gr_pack @ abi.s2, sr_f @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(attack_ms: u64, release_ms: u64, gate_db: u64), align 16
 			cp = a0
 			ar_pack = a1
 			gr_pack = a2
@@ -1352,31 +1413,60 @@ comp_set_timing:
 			invoke fb.from_u64
 			sr_f = r0
 
-			// attack_ms = low32(attack_release_ms)
+			// Decode & reject non-finite timing parameters before writing any field
 			a0:32 = ar_pack:32
 			invoke fb.from_f32
+			mem64[stack + frame.attack_ms] = r0
 			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
+			a0 = ar_pack
+			a0 >>= 32
+			invoke fb.from_f32
+			mem64[stack + frame.release_ms] = r0
+			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
+			a0:32 = gr_pack:32
+			invoke fb.from_f32
+			mem64[stack + frame.gate_db] = r0
+			a0 := r0
+			invoke fb.is_finite
+			if r0 == 0 then
+				r0 = at.Status.INVALID
+				goto .done
+			end
+
+			// attack_ms
+			a0 = mem64[stack + frame.attack_ms]
 			a1 = sr_f
 			invoke _ms_to_coeff
 			a0 := r0
 			invoke fb.to_f32
 			mem32[cp + at.Compressor.attack_coeff_f32] = r0:32
 
-			// release_ms = high32(attack_release_ms)
-			a0 = ar_pack
-			a0 >>= 32
-			invoke fb.from_f32
-			a0 := r0
+			// release_ms
+			a0 = mem64[stack + frame.release_ms]
 			a1 = sr_f
 			invoke _ms_to_coeff
 			a0 := r0
 			invoke fb.to_f32
 			mem32[cp + at.Compressor.release_coeff_f32] = r0:32
 
-			// gate_db = low32(gate_db_and_rms); <= -120 dB disables gate (0.0)
-			a0:32 = gr_pack:32
-			invoke fb.from_f32
-			sr_f = r0
+			// gate_db clamped [-120, 0]; <= -120 dB disables gate (0.0)
+			a0 = mem64[stack + frame.gate_db]
+			movi @a1, _F64_NEG_120
+			a2 = 0
+			invoke fb.clamp
+			mem64[stack + frame.gate_db] = r0
 			a0 := r0
 			movi @a1, _F64_NEG_120
 			invoke fb.cmp_le
@@ -1384,7 +1474,7 @@ comp_set_timing:
 				t0 = 0
 				mem32[cp + at.Compressor.gate_thresh_f32] = t0:32
 			else
-				a0 = sr_f
+				a0 = mem64[stack + frame.gate_db]
 				invoke _db_to_lin
 				a0 := r0
 				invoke fb.to_f32
@@ -1704,7 +1794,7 @@ comp_process_f32:
 					a1 = mem64[stack + frame.tot_gain]
 					invoke fb.mul
 					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					a2 = mem64[stack + frame.ch_i]
 					a1 = a2
 					a1 <<= 2
@@ -1723,12 +1813,12 @@ comp_process_f32:
 
 			// Store updated env and last gain reduction
 			a0 = env_v
-			invoke fb.to_f32
+			invoke _sanitize_f64_to_f32
 			a1 = mem64[stack + frame.cp]
 			mem32[a1 + at.Compressor.env_f32] = r0:32
 
 			a0 = gr_lin
-			invoke fb.to_f32
+			invoke _sanitize_f64_to_f32
 			a1 = mem64[stack + frame.cp]
 			mem32[a1 + at.Compressor.gain_red_f32] = r0:32
 
@@ -2048,9 +2138,7 @@ delay_process_f32:
 				a1 = mem64[stack + frame.xv]
 				invoke fb.add
 				a0 := r0
-				invoke _flush_denormal_f64
-				a0 := r0
-				invoke fb.to_f32
+				invoke _sanitize_f64_to_f32
 				a1 = wpos
 				a1 <<= 2
 				a1 += ring_p
@@ -2074,7 +2162,7 @@ delay_process_f32:
 				a1 = mem64[stack + frame.smp0]
 				invoke fb.add
 				a0 := r0
-				invoke fb.to_f32
+				invoke _sanitize_f64_to_f32
 				mem32[cur_buf] = r0:32
 
 				cur_buf += 4
@@ -2084,7 +2172,7 @@ delay_process_f32:
 			a1 = mem64[stack + frame.dline]
 			mem32[a1 + at.DelayLine.write_pos] = wpos:32
 			a0 = lp_v
-			invoke fb.to_f32
+			invoke _sanitize_f64_to_f32
 			a1 = mem64[stack + frame.dline]
 			mem32[a1 + at.DelayLine.lp_state_f32] = r0:32
 
@@ -2483,9 +2571,7 @@ reverb_process_stereo_f32:
 					a1 = mem64[stack + frame.mono_in]
 					invoke fb.add
 					a0 := r0
-					invoke _flush_denormal_f64
-					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					a1 = mem64[stack + frame.tmp_v]
 					mem32[a1] = r0:32
 
@@ -2546,9 +2632,7 @@ reverb_process_stereo_f32:
 					a1 = mem64[stack + frame.mono_in]
 					invoke fb.add
 					a0 := r0
-					invoke _flush_denormal_f64
-					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					a1 = mem64[stack + frame.tmp_v]
 					mem32[a1] = r0:32
 
@@ -2590,9 +2674,7 @@ reverb_process_stereo_f32:
 					a1 = mem64[stack + frame.out_l]
 					invoke fb.add
 					a0 := r0
-					invoke _flush_denormal_f64
-					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					a1 = mem64[stack + frame.tmp_v]
 					mem32[a1] = r0:32
 
@@ -2637,9 +2719,7 @@ reverb_process_stereo_f32:
 					a1 = mem64[stack + frame.out_r]
 					invoke fb.add
 					a0 := r0
-					invoke _flush_denormal_f64
-					a0 := r0
-					invoke fb.to_f32
+					invoke _sanitize_f64_to_f32
 					a1 = mem64[stack + frame.tmp_v]
 					mem32[a1] = r0:32
 
@@ -2682,7 +2762,7 @@ reverb_process_stereo_f32:
 				a1 = mem64[stack + frame.fstore]
 				invoke fb.add
 				a0 := r0
-				invoke fb.to_f32
+				invoke _sanitize_f64_to_f32
 				mem32[cur_buf] = r0:32
 
 				// final_r = out_r * wet1 + out_l * wet2 + in_r * dry
@@ -2704,7 +2784,7 @@ reverb_process_stereo_f32:
 				a1 = mem64[stack + frame.fstore]
 				invoke fb.add
 				a0 := r0
-				invoke fb.to_f32
+				invoke _sanitize_f64_to_f32
 				mem32[cur_buf + 4] = r0:32
 
 				cur_buf += 8

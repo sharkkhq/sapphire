@@ -1494,6 +1494,45 @@ _fill_const_f32:
 		ret
 	end
 
+_fill_alt_fltmax_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		movi @t0, 0x7F7FFFFF
+		movi @t1, 0xFF7FFFFF
+		a2 = a1
+		while a2 >=u 2 do
+			mem32[a0] = t0:32
+			mem32[a0 + 4] = t1:32
+			a0 += 8
+			a2 -= 2
+		end
+		if a2 ~= 0 then
+			mem32[a0] = t0:32
+		end
+		ret
+	end
+
+_fill_alt_fltmax_stereo_f32:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, t1 @ abi.t1
+		movi @t0, 0x7F7FFFFF
+		movi @t1, 0xFF7FFFFF
+		a2 = a1
+		while a2 >=u 2 do
+			mem32[a0] = t0:32
+			mem32[a0 + 4] = t0:32
+			mem32[a0 + 8] = t1:32
+			mem32[a0 + 12] = t1:32
+			a0 += 16
+			a2 -= 2
+		end
+		if a2 ~= 0 then
+			mem32[a0] = t0:32
+			mem32[a0 + 4] = t0:32
+		end
+		ret
+	end
+
 _all_finite_f32:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -1990,6 +2029,367 @@ _test_nan_recovery:
 				a0 = 123
 				invoke _fail
 			end
+
+			// ---- 9f: comp_set_curve / comp_set_timing validation & clamping ----
+			// +Inf knee rejected
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x40800000 << 32) | 0xC1400000
+			movi @a2, 0x7F800000
+			invoke dsp.comp_set_curve
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 130
+				invoke _fail
+			end
+			// NaN thresh rejected
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x40800000 << 32) | 0x7FC00000
+			a2 = 0
+			invoke dsp.comp_set_curve
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 131
+				invoke _fail
+			end
+			// NaN ratio rejected
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x7FC00000 << 32) | 0xC1400000
+			a2 = 0
+			invoke dsp.comp_set_curve
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 132
+				invoke _fail
+			end
+			// NaN makeup rejected
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x40800000 << 32) | 0xC1400000
+			movi @a2, (0x7FC00000 << 32) | 0
+			invoke dsp.comp_set_curve
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 133
+				invoke _fail
+			end
+			// makeup_db = +60 dB baseline
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x40800000 << 32) | 0xC1400000
+			movi @a2, (0x42700000 << 32) | 0
+			invoke dsp.comp_set_curve
+			if r0 ~= at.Status.OK then
+				a0 = 134
+				invoke _fail
+			end
+			sv1 = mem32[stack + frame.cmp + at.Compressor.makeup_gain_f32]
+			// makeup_db = 1000.0f clamps cleanly to +60 dB and stays finite
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x40800000 << 32) | 0xC1400000
+			movi @a2, (0x447A0000 << 32) | 0
+			invoke dsp.comp_set_curve
+			if r0 ~= at.Status.OK then
+				a0 = 135
+				invoke _fail
+			end
+			sv2 = mem32[stack + frame.cmp + at.Compressor.makeup_gain_f32]
+			a0 = sv2
+			a1 = 136
+			invoke _check_finite_bits32
+			if sv2:32 ~= sv1:32 then
+				a0 = 137
+				invoke _fail
+			end
+			// comp_set_timing rejects NaN attack_ms / release_ms / gate_db
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x42C80000 << 32) | 0x7FC00000
+			a2 = 0
+			invoke dsp.comp_set_timing
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 138
+				invoke _fail
+			end
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x7FC00000 << 32) | 0x41200000
+			a2 = 0
+			invoke dsp.comp_set_timing
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 139
+				invoke _fail
+			end
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x42C80000 << 32) | 0x41200000
+			movi @a2, 0x7FC00000
+			invoke dsp.comp_set_timing
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 140
+				invoke _fail
+			end
+
+			// ---- 9g: f64 -> f32 narrowing overflow saturation & finite recovery ----
+			// 9g-a: Biquad HIGH_SHELF +24 dB amplifies alternating +-FLT_MAX beyond f32 range
+			t0 = at.FilterKind.HIGH_SHELF
+			mem32[stack + frame.bq_d + at.BiquadDesign.kind] = t0
+			movi @t0, 48000
+			mem32[stack + frame.bq_d + at.BiquadDesign.sample_rate] = t0
+			movi @t0, 0x447A0000 // 1000 Hz
+			mem32[stack + frame.bq_d + at.BiquadDesign.freq_f32] = t0
+			movi @t0, 0x3F3504F3 // 0.70710678f
+			mem32[stack + frame.bq_d + at.BiquadDesign.q_f32] = t0
+			movi @t0, 0x41C00000 // +24 dB
+			mem32[stack + frame.bq_d + at.BiquadDesign.gain_db_f32] = t0
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_d
+			invoke dsp.biquad_design
+			if r0 ~= at.Status.OK then
+				a0 = 141
+				invoke _fail
+			end
+			addr_stack @a0, frame.bq_s
+			a1 = 1
+			invoke dsp.biquad_reset
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_alt_fltmax_f32
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_s
+			addr.near @a2, out_bq_buf
+			movi @a3, (1 << 32) | 16
+			invoke dsp.biquad_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 142
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 143
+			invoke _check_finite_f32
+			addr_stack @a0, frame.bq_s
+			a1 = 2
+			a2 = 144
+			invoke _check_finite_f64
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_const_f32
+			addr_stack @a0, frame.bq_c
+			addr_stack @a1, frame.bq_s
+			addr.near @a2, out_bq_buf
+			movi @a3, (1 << 32) | 16
+			invoke dsp.biquad_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 145
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 146
+			invoke _check_nonzero_finite_f32
+			addr_stack @a0, frame.bq_s
+			a1 = 2
+			a2 = 147
+			invoke _check_finite_f64
+
+			// 9g-b: Compressor ratio=1, +60 dB makeup -> +-FLT_MAX * 1000 overflows f32
+			addr_stack @a0, frame.cmp
+			movi @a1, (0x3F800000 << 32) | 0xC1400000
+			movi @a2, (0x42700000 << 32) | 0
+			invoke dsp.comp_set_curve
+			if r0 ~= at.Status.OK then
+				a0 = 148
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_alt_fltmax_f32
+			addr_stack @a0, frame.cmp
+			addr.near @a1, out_bq_buf
+			a2 = 16
+			a3 = 1
+			invoke dsp.comp_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 149
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 150
+			invoke _check_finite_f32
+			a0 = mem32[stack + frame.cmp + at.Compressor.env_f32]
+			a1 = 151
+			invoke _check_finite_bits32
+			a0 = mem32[stack + frame.cmp + at.Compressor.gain_red_f32]
+			a1 = 152
+			invoke _check_finite_bits32
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_const_f32
+			addr_stack @a0, frame.cmp
+			addr.near @a1, out_bq_buf
+			a2 = 16
+			a3 = 1
+			invoke dsp.comp_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 153
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 154
+			invoke _check_nonzero_finite_f32
+			a0 = mem32[stack + frame.cmp + at.Compressor.env_f32]
+			a1 = 155
+			invoke _check_finite_bits32
+
+			// 9g-c: Delay line ring write x + lp*feedback overflows f32 on +-FLT_MAX
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_rs_buf
+			movi @a2, 64
+			invoke dsp.delay_init
+			if r0 ~= at.Status.OK then
+				a0 = 156
+				invoke _fail
+			end
+			addr_stack @a0, frame.dl
+			movi @a1, (0x3E99999A << 32) | 0x41000000 // delay=8, feedback=0.3
+			movi @a2, (0x3F000000 << 32) | 0x3E4CCCCD // damp=0.2, wet=0.5
+			invoke dsp.delay_set_params
+			if r0 ~= at.Status.OK then
+				a0 = 157
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_alt_fltmax_f32
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_bq_buf
+			a2 = 16
+			invoke dsp.delay_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 158
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 159
+			invoke _check_finite_f32
+			addr.near @a0, out_rs_buf
+			a1 = 64
+			a2 = 160
+			invoke _check_finite_f32
+			a0 = mem32[stack + frame.dl + at.DelayLine.lp_state_f32]
+			a1 = 161
+			invoke _check_finite_bits32
+			// Follow-up finite block
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_const_f32
+			addr_stack @a0, frame.dl
+			addr.near @a1, out_bq_buf
+			a2 = 16
+			invoke dsp.delay_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 162
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 163
+			invoke _check_nonzero_finite_f32
+			addr.near @a0, out_rs_buf
+			a1 = 64
+			a2 = 164
+			invoke _check_finite_f32
+			a0 = mem32[stack + frame.dl + at.DelayLine.lp_state_f32]
+			a1 = 165
+			invoke _check_finite_bits32
+
+			// 9g-d: Reverb pool saturated with FLT_MAX + alternating stereo FLT_MAX input
+			movi @a0, 48000
+			invoke dsp.reverb_query_bytes
+			mem64[stack + frame.rv_bytes] = r0
+			addr_stack @a0, frame.rv
+			addr.near @a1, reverb_mem
+			movi @a2, 262144
+			movi @a3, 48000
+			invoke dsp.reverb_init
+			if r0 ~= at.Status.OK then
+				a0 = 166
+				invoke _fail
+			end
+			// Prefill f32 pool [512 .. rv_bytes) with +FLT_MAX
+			addr.near @sv0, reverb_mem
+			sv1 = 512
+			sv2 = mem64[stack + frame.rv_bytes]
+			movi @t0, 0x7F7FFFFF
+			while sv1 <u sv2 do
+				t1 = sv0
+				t1 += sv1
+				mem32[t1] = t0:32
+				sv1 += 4
+			end
+			// 8 stereo frames alternating +-FLT_MAX per frame on both channels
+			addr.near @a0, out_bq_buf
+			a1 = 8
+			invoke _fill_alt_fltmax_stereo_f32
+			addr_stack @a0, frame.rv
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.reverb_process_stereo_f32
+			if r0 ~= at.Status.OK then
+				a0 = 167
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 168
+			invoke _check_finite_f32
+			addr.near @a0, reverb_mem
+			a0 += 512
+			a1 = mem64[stack + frame.rv_bytes]
+			a1 -= 512
+			a1 >>= 2
+			a2 = 169
+			invoke _check_finite_f32
+			addr.near @sv0, reverb_mem
+			sv1 = 0
+			while sv1 <u 16 do
+				sv2 = sv1
+				sv2 <<= 4
+				t1 = sv1
+				t1 <<= 3
+				sv2 += t1
+				sv2 += sv0
+				a0 = mem64[sv2 + 16]
+				a1 = 170
+				invoke _check_finite_bits64
+				sv1 += 1
+			end
+			// Follow-up finite stereo block
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			invoke _fill_const_f32
+			addr_stack @a0, frame.rv
+			addr.near @a1, out_bq_buf
+			a2 = 8
+			invoke dsp.reverb_process_stereo_f32
+			if r0 ~= at.Status.OK then
+				a0 = 171
+				invoke _fail
+			end
+			addr.near @a0, out_bq_buf
+			a1 = 16
+			a2 = 172
+			invoke _check_nonzero_finite_f32
+			addr.near @a0, reverb_mem
+			a0 += 512
+			a1 = mem64[stack + frame.rv_bytes]
+			a1 -= 512
+			a1 >>= 2
+			a2 = 173
+			invoke _check_finite_f32
 		end
 		ret
 	end

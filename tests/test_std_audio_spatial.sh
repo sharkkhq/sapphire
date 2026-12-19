@@ -2142,6 +2142,181 @@ _test_adversarial:
 				end
 				a0 += 4
 			end
+
+			// 5. lpf_process_f32 +-FLT_MAX convex overflow immunity: [-FLT_MAX, +FLT_MAX, +FLT_MAX]
+			addr_stack @a0, frame.lpf
+			movi @a1, 48000
+			movi @a2, 0x457A0000 // 4000.0 Hz
+			invoke spa.lpf_init
+			if r0 ~= at.Status.OK then
+				a0 = 1112
+				invoke _fail
+			end
+			addr_stack @sv0, frame.buf_a
+			movi @t0, 0xFF7FFFFF // -FLT_MAX
+			mem32[sv0 + 0] = t0:32
+			movi @t0, 0x7F7FFFFF // +FLT_MAX
+			mem32[sv0 + 4] = t0:32
+			mem32[sv0 + 8] = t0:32
+			addr_stack @a0, frame.lpf
+			a1 = sv0
+			a2 = 3
+			invoke spa.lpf_process_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1113
+				invoke _fail
+			end
+			movi @a3, 0x7F800000
+			sv1 = 0
+			while sv1 <u 12 do
+				t0 = mem32[sv0 + sv1]
+				t0 &= 0x7FFFFFFF
+				if t0 >=u a3 then
+					a0 = 1114
+					invoke _fail
+				end
+				sv1 += 4
+			end
+			t0 = mem32[stack + frame.lpf + spa.OnePoleLpf.z1_f32]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1115
+				invoke _fail
+			end
+
+			// 6. binaural_process_foa_f32 [+FLT_MAX; 4] + pre-loaded NaN state -> strictly finite outputs & states
+			addr_stack @a0, frame.bin
+			addr.near @a1, delay_buf
+			a2 = 70
+			movi @a3, 48000
+			invoke spa.binaural_init
+			if r0 ~= at.Status.OK then
+				a0 = 1116
+				invoke _fail
+			end
+			// Inject hostile pre-loaded NaN filter state to verify entry sanitization
+			movi @t0, 0x7FC00000
+			mem32[stack + frame.bin + spa.BinauralFoa.z_rear] = t0:32
+			addr_stack @sv0, frame.foa_in
+			movi @t0, 0x7F7FFFFF // +FLT_MAX
+			sv1 = 0
+			while sv1 <u 64 do
+				mem32[sv0 + sv1] = t0:32
+				sv1 += 4
+			end
+			addr_stack @a0, frame.bin
+			a1 = sv0
+			addr_stack @a2, frame.st_out
+			a3 = 4
+			invoke spa.binaural_process_foa_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1117
+				invoke _fail
+			end
+			addr_stack @sv0, frame.st_out
+			movi @a3, 0x7F800000
+			sv1 = 0
+			while sv1 <u 32 do
+				t0 = mem32[sv0 + sv1]
+				t0 &= 0x7FFFFFFF
+				if t0 >=u a3 then
+					a0 = 1118
+					invoke _fail
+				end
+				sv1 += 4
+			end
+			t0 = mem32[stack + frame.bin + spa.BinauralFoa.z_shadow_l]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1119
+				invoke _fail
+			end
+			t0 = mem32[stack + frame.bin + spa.BinauralFoa.z_shadow_r]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1120
+				invoke _fail
+			end
+			t0 = mem32[stack + frame.bin + spa.BinauralFoa.z_rear]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1121
+				invoke _fail
+			end
+			t0 = mem32[stack + frame.bin + spa.BinauralFoa.z_down]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1122
+				invoke _fail
+			end
+
+			// 7. foa_decode_layout_f32: MONO with [+FLT_MAX, 0, 0, +FLT_MAX] + custom layout with NaN speaker coord
+			addr_stack @a0, frame.lay
+			addr_stack @a1, frame.spks
+			a2 = 12
+			a3 = spa.SpeakerPreset.MONO
+			invoke spa.layout_init_preset
+			if r0 ~= at.Status.OK then
+				a0 = 1123
+				invoke _fail
+			end
+			addr_stack @sv0, frame.buf_a
+			movi @t0, 0x7F7FFFFF // +FLT_MAX
+			mem32[sv0 + 0] = t0:32
+			t1 = 0
+			mem32[sv0 + 4] = t1:32
+			mem32[sv0 + 8] = t1:32
+			mem32[sv0 + 12] = t0:32
+			a0 = sv0
+			addr_stack @a1, frame.st_out
+			a2 = 1
+			addr_stack @a3, frame.lay
+			invoke spa.foa_decode_layout_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1124
+				invoke _fail
+			end
+			addr_stack @sv1, frame.st_out
+			movi @a3, 0x7F800000
+			t0 = mem32[sv1 + 0]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1125
+				invoke _fail
+			end
+
+			// Custom layout with NaN/Inf speaker coordinates
+			addr_stack @sv1, frame.spks
+			movi @t0, 0x7FC00000 // NaN x
+			mem32[sv1 + spa.SpeakerDesc.x] = t0:32
+			movi @t0, 0x7F800000 // +Inf y
+			mem32[sv1 + spa.SpeakerDesc.y] = t0:32
+			movi @t0, 0xFF800000 // -Inf z
+			mem32[sv1 + spa.SpeakerDesc.z] = t0:32
+			t0 = 0
+			mem32[sv1 + spa.SpeakerDesc.flags] = t0:32
+			movi @t0, 0x3F800000 // W=1, Y=1, Z=1, X=1
+			mem32[sv0 + 0] = t0:32
+			mem32[sv0 + 4] = t0:32
+			mem32[sv0 + 8] = t0:32
+			mem32[sv0 + 12] = t0:32
+			a0 = sv0
+			addr_stack @a1, frame.st_out
+			a2 = 1
+			addr_stack @a3, frame.lay
+			invoke spa.foa_decode_layout_f32
+			if r0 ~= at.Status.OK then
+				a0 = 1126
+				invoke _fail
+			end
+			addr_stack @sv1, frame.st_out
+			movi @a3, 0x7F800000
+			t0 = mem32[sv1 + 0]
+			t0 &= 0x7FFFFFFF
+			if t0 >=u a3 then
+				a0 = 1127
+				invoke _fail
+			end
 		end
 		ret
 	end

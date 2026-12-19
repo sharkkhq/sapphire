@@ -35,6 +35,8 @@ _F32_NEG_ONE  = 0xBF800000
 _F32_2P5      = 0x40200000
 _F32_1E20     = 0x60AD78EC
 _F32_NEG_1E20 = 0xE0AD78EC
+_F32_FLT_MAX  = 0x7F7FFFFF
+_F32_NEG_FMAX = 0xFF7FFFFF
 _F32_POS_INF  = 0x7F800000
 _F32_NEG_INF  = 0xFF800000
 _F32_QNAN     = 0x7FC00000
@@ -235,10 +237,10 @@ _gen_f32:
 						movi @r0, _F32_POS_INF
 				end
 			else
-				// mode 1 or mode 4 (adversarial)
+				// mode 1 or mode 4 (adversarial, including +-FLT_MAX)
 				a0 = s_ctx
 				a1 = 0
-				a2 = 15
+				a2 = 17
 				invoke fc.prng_range
 				if r0 <u 8 then
 					a0 = s_ctx
@@ -270,8 +272,12 @@ _gen_f32:
 					movi @r0, _F32_POS_INF
 				elseif r0 == 14 then
 					movi @r0, _F32_NEG_INF
-				else
+				elseif r0 == 15 then
 					movi @r0, _F32_SNAN
+				elseif r0 == 16 then
+					movi @r0, _F32_FLT_MAX
+				else
+					movi @r0, _F32_NEG_FMAX
 				end
 			end
 		end
@@ -1540,6 +1546,29 @@ _fuzz_iir_foa:
 					a2 = 0
 					a3 = 2
 					invoke fc.set_fail
+					break
+				end
+
+				// Assert all 32 decoded output floats are strictly finite
+				s_i = 0
+				r0 = 0
+				while s_i <u 32 do
+					t0 = mem64[stack + frame.f_dst]
+					a0 = mem32[t0 + s_i * 4]
+					invoke _is_f32_finite
+					if r0 == 0 then
+						t0 = mem64[stack + frame.f_dst]
+						a2 = mem32[t0 + s_i * 4]
+						a0 = s_ctx
+						addr.near @a1, err_foa_dec
+						a3 = s_i
+						invoke fc.set_fail
+						break
+					end
+					r0 = 0
+					s_i += 1
+				end
+				if r0 ~= 0 then
 					break
 				end
 
