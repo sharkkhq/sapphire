@@ -81,6 +81,14 @@ if_arch aarch64
 		stack_net 0
 	end
 
+	// hydro: function mix_chan_gains_f32(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
+	contract mix_chan_gains_f32
+		inputs    x0, x1, x2, x3
+		clobbers  x0..x1, x9..x12, v0..v4, flags
+		stack_max 0
+		stack_net 0
+	end
+
 elseif_arch x86_64
 	// hydro: function mix_add_f32(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
 	contract mix_add_f32
@@ -139,6 +147,14 @@ elseif_arch x86_64
 		stack_net 0
 	end
 
+	// hydro: function mix_chan_gains_f32(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
+	contract mix_chan_gains_f32
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg3, rax, r10, r11, xmm0..xmm4, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	// hydro: function mix_add_f32_avx2(dst: *f32, src: *const f32, samples: usize, gain_bits: u32)
 	contract mix_add_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -192,6 +208,14 @@ elseif_arch x86_64
 	contract peak_sumsq_f32_avx2
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 		clobbers  abi.arg0, abi.arg1, ymm0..ymm5, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function mix_chan_gains_f32_avx2(dst: *f32, src_mono: *const f32, gains: *const f32, frames_and_ch: u64)
+	contract mix_chan_gains_f32_avx2
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		clobbers  abi.arg0, abi.arg1, abi.arg3, rax, r10, r11, ymm0..ymm4, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -519,6 +543,55 @@ if_arch aarch64
 	.no_peak:
 		cbz x3, .done
 		str d1, [x3]
+	.done:
+		ret
+
+		// 8. mix_chan_gains_f32(dst, src_mono, gains, frames_and_ch)
+	mix_chan_gains_f32:
+		cbz x0, .done
+		cbz x1, .done
+		cbz x2, .done
+		mov w9, w3
+		lsr x10, x3, 32
+		cbz x9, .done
+		cbz x10, .done
+	.frame_loop:
+		ldr s0, [x1], 4
+		mov x11, x2
+		mov x12, x10
+	.v8:
+		cmp x12, 8
+		b.lo .v4
+		ldp q1, q2, [x0]
+		ldp q3, q4, [x11], 32
+		fmul v3.4s, v3.4s, v0.s[0]
+		fmul v4.4s, v4.4s, v0.s[0]
+		fadd v1.4s, v1.4s, v3.4s
+		fadd v2.4s, v2.4s, v4.4s
+		stp q1, q2, [x0], 32
+		sub x12, x12, 8
+		b .v8
+	.v4:
+		cmp x12, 4
+		b.lo .s1
+		ldr q1, [x0]
+		ldr q3, [x11], 16
+		fmul v3.4s, v3.4s, v0.s[0]
+		fadd v1.4s, v1.4s, v3.4s
+		str q1, [x0], 16
+		sub x12, x12, 4
+	.s1:
+		cbz x12, .next_frame
+		ldr s1, [x0]
+		ldr s3, [x11], 4
+		fmul s3, s3, s0
+		fadd s1, s1, s3
+		str s1, [x0], 4
+		sub x12, x12, 1
+		b .s1
+	.next_frame:
+		sub x9, x9, 1
+		cbnz x9, .frame_loop
 	.done:
 		ret
 	end
@@ -974,6 +1047,78 @@ elseif_arch x86_64
 				ret
 			end
 		end
+
+	// 8. mix_chan_gains_f32(dst, src_mono, gains, frames_and_ch)
+	mix_chan_gains_f32:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				test @a0, @a0
+				jz .done
+				test @a1, @a1
+				jz .done
+				test @a2, @a2
+				jz .done
+				mov rax, @a3
+				shr rax, 32
+				jz .done
+				mov @a3:32, @a3:32
+				test @a3, @a3
+				jz .done
+				.frame_loop:
+				movss xmm0, dword [@a1]
+				shufps xmm0, xmm0, 0
+				add @a1, 4
+				mov r10, @a2
+				mov r11, rax
+				.v8:
+				cmp r11, 8
+				jb .v4
+				movups xmm1, oword [r10]
+				movups xmm2, oword [r10 + 16]
+				mulps xmm1, xmm0
+				mulps xmm2, xmm0
+				movups xmm3, oword [@a0]
+				movups xmm4, oword [@a0 + 16]
+				addps xmm3, xmm1
+				addps xmm4, xmm2
+				movups oword [@a0], xmm3
+				movups oword [@a0 + 16], xmm4
+				add @a0, 32
+				add r10, 32
+				sub r11, 8
+				jmp .v8
+				.v4:
+				cmp r11, 4
+				jb .s1
+				movups xmm1, oword [r10]
+				mulps xmm1, xmm0
+				movups xmm3, oword [@a0]
+				addps xmm3, xmm1
+				movups oword [@a0], xmm3
+				add @a0, 16
+				add r10, 16
+				sub r11, 4
+				.s1:
+				test r11, r11
+				jz .next_frame
+				movss xmm1, dword [r10]
+				mulss xmm1, xmm0
+				addss xmm1, dword [@a0]
+				movss dword [@a0], xmm1
+				add @a0, 4
+				add r10, 4
+				sub r11, 1
+				jmp .s1
+				.next_frame:
+				sub @a3, 1
+				jnz .frame_loop
+				.done:
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
 	end
 
 	// ============================================================================
@@ -1358,6 +1503,85 @@ elseif_arch x86_64
 				test @a3, @a3
 				jz .done
 				vmovsd qword [@a3], xmm1
+				.done:
+				vzeroupper
+				ret
+			elseif_arch aarch64
+				ret
+			end
+		end
+
+	// 8. mix_chan_gains_f32_avx2(dst, src_mono, gains, frames_and_ch)
+	mix_chan_gains_f32_avx2:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			if_arch x86_64
+				test @a0, @a0
+				jz .done
+				test @a1, @a1
+				jz .done
+				test @a2, @a2
+				jz .done
+				mov rax, @a3
+				shr rax, 32
+				jz .done
+				mov @a3:32, @a3:32
+				test @a3, @a3
+				jz .done
+				.frame_loop:
+				vbroadcastss ymm0, dword [@a1]
+				add @a1, 4
+				mov r10, @a2
+				mov r11, rax
+				.v16:
+				cmp r11, 16
+				jb .v8
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm2, ymmword [@a0 + 32]
+				vmovups ymm3, ymmword [r10]
+				vmovups ymm4, ymmword [r10 + 32]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vfmadd231ps ymm2, ymm4, ymm0
+				vmovups ymmword [@a0], ymm1
+				vmovups ymmword [@a0 + 32], ymm2
+				add @a0, 64
+				add r10, 64
+				sub r11, 16
+				jmp .v16
+				.v8:
+				cmp r11, 8
+				jb .v4
+				vmovups ymm1, ymmword [@a0]
+				vmovups ymm3, ymmword [r10]
+				vfmadd231ps ymm1, ymm3, ymm0
+				vmovups ymmword [@a0], ymm1
+				add @a0, 32
+				add r10, 32
+				sub r11, 8
+				.v4:
+				cmp r11, 4
+				jb .s1
+				vmovups xmm1, oword [@a0]
+				vmovups xmm3, oword [r10]
+				vfmadd231ps xmm1, xmm3, xmm0
+				vmovups oword [@a0], xmm1
+				add @a0, 16
+				add r10, 16
+				sub r11, 4
+				.s1:
+				test r11, r11
+				jz .next_frame
+				vmovss xmm1, dword [@a0]
+				vmovss xmm3, dword [r10]
+				vfmadd231ss xmm1, xmm3, xmm0
+				vmovss dword [@a0], xmm1
+				add @a0, 4
+				add r10, 4
+				sub r11, 1
+				jmp .s1
+				.next_frame:
+				sub @a3, 1
+				jnz .frame_loop
 				.done:
 				vzeroupper
 				ret

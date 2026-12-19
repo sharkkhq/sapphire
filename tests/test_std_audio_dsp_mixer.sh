@@ -86,6 +86,7 @@ export function check_rs_simd(
 	asimd.mix_add_f32(fbuf, fbuf, 16, 0x3F000000)
 	asimd.mix_stereo_pan_f32(fbuf, fbuf, 8, 0x3F0000003F000000)
 	asimd.mix_ramp_f32(fbuf, fbuf, 16, 0x3C23D70A3F000000)
+	asimd.mix_chan_gains_f32(fbuf, fbuf, fbuf, 0x0000000600000010)
 	asimd.i16_to_f32(fbuf, ibuf, 16)
 	asimd.f32_to_i16(ibuf, fbuf, 16)
 	local dot: u32 = asimd.fir_dot_f32(fbuf, fbuf, 16)
@@ -111,6 +112,13 @@ export function check_dsp(
 	return e0 + e1 + e2 + e3 + e4 + e5
 end
 
+export function check_spatial(
+	sp: *const at.SpatialParams,
+	so: *at.SpatialOut
+): i32
+	return dsp.spatial_compute(sp, 1, so)
+end
+
 export function check_mixer(
 	m: *at.Mixer,
 	cfg: *const at.MixerConfig,
@@ -123,10 +131,14 @@ export function check_mixer(
 	local h: u64 = mx.play_pcm(m, pdesc)
 	local e2: i32 = mx.voice_set_gain(m, h, 0x3F000000, 16)
 	local e3: i32 = mx.voice_set_pan(m, h, 0, 0)
+	local e5: i32 = mx.voice_set_channel_gains(m, h, fbuf, 0)
+	local e6: i32 = mx.voice_set_priority(m, h, 5)
+	local e7: i32 = mx.voice_set_start_delay(m, h, 8)
+	local qh: u64 = mx.find_quietest_voice(m)
 	local r0: isize = mx.render_f32(m, fbuf, 32)
 	local r1: isize = mx.render_i16(m, ibuf, 32)
 	local e4: i32 = mx.voice_stop(m, h, 8)
-	return e0 + e1 + e2 + e3 + e4
+	return e0 + e1 + e2 + e3 + e4 + e5 + e6 + e7
 end
 end
 EOF
@@ -590,9 +602,869 @@ _start:
 				invoke _fail
 			end
 
+			// ---- Test 6: dsp.spatial_compute ----
+			invoke _test_spatial_compute
+
+			// ---- Test 7: Multichannel Mixer (5.1, 7.1.4, 2D mono, priority, start_delay) ----
+			invoke _test_multich_mixer
+
+			// ---- Test 8: simd.mix_chan_gains_f32 (SSE2/NEON + AVX2 when supported) ----
+			invoke _test_simd_chan_gains
+
 			a0 = 0
 			invoke _fail
 		end
+		ret
+	end
+
+_test_spatial_compute:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let sv_out @ abi.s0
+		frame save abi.lr, abi.s0, locals(sp: at.SpatialParams, so: at.SpatialOut), align 16
+			// Negative / invalid input checks
+			a0 = 0
+			a1 = at.AttenuationModel.INVERSE
+			addr_stack @a2, frame.so
+			invoke dsp.spatial_compute
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 50
+				invoke _fail
+			end
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			a2 = 0
+			invoke dsp.spatial_compute
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 51
+				invoke _fail
+			end
+			addr_stack @a0, frame.sp
+			a1 = 4
+			addr_stack @a2, frame.so
+			invoke dsp.spatial_compute
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 52
+				invoke _fail
+			end
+
+			// Common listener at (0,0,0), fwd = (0,0,-1) => right = (+1,0,0)
+			// ref_dist = 2.0, max_dist = 10.0, rolloff = 1.0
+			t0 = 0
+			mem32[stack + frame.sp + at.SpatialParams.src_y] = t0
+			mem32[stack + frame.sp + at.SpatialParams.src_z] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_x] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_y] = t0
+			mem32[stack + frame.sp + at.SpatialParams.lst_z] = t0
+			mem32[stack + frame.sp + at.SpatialParams.fwd_x] = t0
+			mem32[stack + frame.sp + at.SpatialParams.fwd_y] = t0
+			movi @t0, 0xBF800000 // -1.0f
+			mem32[stack + frame.sp + at.SpatialParams.fwd_z] = t0
+			movi @t0, 0x40000000 // 2.0f
+			mem32[stack + frame.sp + at.SpatialParams.ref_dist] = t0
+			movi @t0, 0x41200000 // 10.0f
+			mem32[stack + frame.sp + at.SpatialParams.max_dist] = t0
+			movi @t0, 0x3F800000 // 1.0f
+			mem32[stack + frame.sp + at.SpatialParams.rolloff] = t0
+
+			addr.near @sv_out, spatial_out_buf
+
+			// Case 0..3: src = (+4, 0, 0) across NONE, INVERSE, LINEAR, EXPONENTIAL
+			movi @t0, 0x40800000 // +4.0f
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.NONE
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			if r0 ~= at.Status.OK then
+				a0 = 53
+				invoke _fail
+			end
+			sv_out += 16
+
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			if r0 ~= at.Status.OK then
+				a0 = 54
+				invoke _fail
+			end
+			sv_out += 16
+
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.LINEAR
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			if r0 ~= at.Status.OK then
+				a0 = 55
+				invoke _fail
+			end
+			sv_out += 16
+
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.EXPONENTIAL
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			if r0 ~= at.Status.OK then
+				a0 = 56
+				invoke _fail
+			end
+			sv_out += 16
+
+			// Case 4: src = (-4, 0, 0) -> left (pan = -1.0)
+			movi @t0, 0xC0800000 // -4.0f
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			sv_out += 16
+
+			// Case 5: src = (0, 0, -4) -> straight ahead (pan = 0.0)
+			t0 = 0
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			movi @t0, 0xC0800000 // -4.0f
+			mem32[stack + frame.sp + at.SpatialParams.src_z] = t0
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			sv_out += 16
+
+			// Case 6: src = (0.5, 0, 0) -> dist < ref_dist clamped to ref_dist (gain = 1.0)
+			movi @t0, 0x3F000000 // 0.5f
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			t0 = 0
+			mem32[stack + frame.sp + at.SpatialParams.src_z] = t0
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.INVERSE
+			a2 = sv_out
+			invoke dsp.spatial_compute
+			sv_out += 16
+
+			// Case 7: src = (20.0, 0, 0) -> dist > max_dist clamped to max_dist (LINEAR gain = 0.0)
+			movi @t0, 0x41A00000 // 20.0f
+			mem32[stack + frame.sp + at.SpatialParams.src_x] = t0
+			addr_stack @a0, frame.sp
+			a1 = at.AttenuationModel.LINEAR
+			a2 = sv_out
+			invoke dsp.spatial_compute
+
+			// Write 8 * 16 = 128 bytes
+			addr.near @a0, path_spatial_out
+			addr.near @a1, spatial_out_buf
+			a2 = 128
+			invoke _write_file
+		end
+		ret
+	end
+
+_test_multich_mixer:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(mcfg: at.MixerConfig, mixer: at.Mixer, pdesc: at.PlayPcmDesc), align 16
+			// ---- 7a: 6ch (5.1) 2D mono voice (chan_gains == 0 -> FL/FR only, ch 2..5 == 0.0) ----
+			movi @t0, 48000
+			mem32[stack + frame.mcfg + at.MixerConfig.sample_rate] = t0
+			t0 = 6
+			mem32[stack + frame.mcfg + at.MixerConfig.channels] = t0
+			t0 = 8
+			mem32[stack + frame.mcfg + at.MixerConfig.voice_cap] = t0
+			t0 = 4
+			mem32[stack + frame.mcfg + at.MixerConfig.bus_cap] = t0
+			addr.near @t0, mixer_voices
+			mem64[stack + frame.mcfg + at.MixerConfig.voices] = t0
+			addr.near @t0, mixer_buses
+			mem64[stack + frame.mcfg + at.MixerConfig.buses] = t0
+			addr.near @t0, mixer_work
+			mem64[stack + frame.mcfg + at.MixerConfig.work_buf] = t0
+			movi @t0, 16384
+			mem64[stack + frame.mcfg + at.MixerConfig.work_floats] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.mcfg
+			invoke mx.init
+			if r0 ~= at.Status.OK then
+				a0 = 60
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			a1 = 0
+			a2 = 0
+			invoke mx.set_master_flags
+			addr_stack @a0, frame.mixer
+			a1 = 1
+			a2 = 0
+			movi @a3, 0x3F800000
+			invoke mx.bus_configure
+
+			addr.near @t0, pcm_dc_buf
+			mem64[stack + frame.pdesc + at.PlayPcmDesc.data] = t0
+			t0 = 64
+			mem64[stack + frame.pdesc + at.PlayPcmDesc.frames] = t0
+			movi @t0, 48000
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.sample_rate] = t0
+			t0 = 1
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.channels] = t0
+			t0 = at.SampleFormat.F32
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.format] = t0
+			t0 = 0
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.bus_id] = t0
+			movi @t0, 0x3F800000 // 1.0f
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			t0 = 0
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.pan_f32] = t0
+			movi @t0, 0x3F800000
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.pitch_f32] = t0
+			t0 = 0
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.loop_count] = t0
+			mem64[stack + frame.pdesc + at.PlayPcmDesc.loop_start] = t0
+			mem64[stack + frame.pdesc + at.PlayPcmDesc.loop_end] = t0
+			mem64[stack + frame.pdesc + at.PlayPcmDesc.resampler] = t0
+
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			if r0 == 0 then
+				a0 = 61
+				invoke _fail
+			end
+			sv0 = r0
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_mx_buf
+			a2 = 8
+			invoke mx.render_f32
+			if r0 ~= 8 then
+				a0 = 62
+				invoke _fail
+			end
+			addr.near @a0, path_mx_51_2d
+			addr.near @a1, out_mx_buf
+			a2 = 192 // 8 * 6 * 4
+			invoke _write_file
+
+			// ---- 7b: 6ch (5.1) spatial voice + aux send + gain ramp + NaN sanitization ----
+			// Reject unknown non-zero flags
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			addr.near @a2, ch_gains_6
+			a3 = 1
+			invoke mx.voice_set_channel_gains
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 63
+				invoke _fail
+			end
+			// Set gains: [0.1, 0.2, 0.3, NaN, 0.5, 0.6]
+			addr.near @sv1, ch_gains_6
+			movi @t0, 0x3DCCCCCD // 0.1f
+			mem32[sv1 + 0] = t0
+			movi @t0, 0x3E4CCCCD // 0.2f
+			mem32[sv1 + 4] = t0
+			movi @t0, 0x3E99999A // 0.3f
+			mem32[sv1 + 8] = t0
+			movi @t0, 0x7FC00000 // NaN -> must sanitize to 0.0f
+			mem32[sv1 + 12] = t0
+			movi @t0, 0x3F000000 // 0.5f
+			mem32[sv1 + 16] = t0
+			movi @t0, 0x3F19999A // 0.6f
+			mem32[sv1 + 20] = t0
+
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = sv1
+			a3 = 0
+			invoke mx.voice_set_channel_gains
+			if r0 ~= at.Status.OK then
+				a0 = 64
+				invoke _fail
+			end
+			// Set initial gain = 0.5, ramp to 1.0 over 4 frames, aux bus 1 send = 0.5
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			movi @a2, 0x3F000000 // 0.5f
+			a3 = 0
+			invoke mx.voice_set_gain
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			movi @a2, 0x3F800000 // 1.0f
+			a3 = 4
+			invoke mx.voice_set_gain
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 1
+			movi @a3, 0x3F000000 // 0.5f aux send
+			invoke mx.voice_set_aux
+
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_mx_buf
+			a2 = 8
+			invoke mx.render_f32
+			if r0 ~= 8 then
+				a0 = 65
+				invoke _fail
+			end
+			addr.near @a0, path_mx_51_sp
+			addr.near @a1, out_mx_buf
+			a2 = 192
+			invoke _write_file
+
+			// ---- 7c: 12ch (7.1.4) spatial voice ----
+			t0 = 12
+			mem32[stack + frame.mcfg + at.MixerConfig.channels] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.mcfg
+			invoke mx.init
+			if r0 ~= at.Status.OK then
+				a0 = 66
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			a1 = 0
+			a2 = 0
+			invoke mx.set_master_flags
+			addr.near @sv1, ch_gains_12
+			movi @t0, 0x3D4CCCCD // 0.05
+			mem32[sv1 + 0] = t0
+			movi @t0, 0x3DCCCCCD // 0.10
+			mem32[sv1 + 4] = t0
+			movi @t0, 0x3E19999A // 0.15
+			mem32[sv1 + 8] = t0
+			movi @t0, 0x3E4CCCCD // 0.20
+			mem32[sv1 + 12] = t0
+			movi @t0, 0x3E800000 // 0.25
+			mem32[sv1 + 16] = t0
+			movi @t0, 0x3E99999A // 0.30
+			mem32[sv1 + 20] = t0
+			movi @t0, 0x3EB33333 // 0.35
+			mem32[sv1 + 24] = t0
+			movi @t0, 0x3ECCCCCD // 0.40
+			mem32[sv1 + 28] = t0
+			movi @t0, 0x3EE66666 // 0.45
+			mem32[sv1 + 32] = t0
+			movi @t0, 0x3F000000 // 0.50
+			mem32[sv1 + 36] = t0
+			movi @t0, 0x3F0CCCCD // 0.55
+			mem32[sv1 + 40] = t0
+			movi @t0, 0x3F19999A // 0.60
+			mem32[sv1 + 44] = t0
+
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv0 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = sv1
+			a3 = 0
+			invoke mx.voice_set_channel_gains
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_mx_buf
+			a2 = 4
+			invoke mx.render_f32
+			if r0 ~= 4 then
+				a0 = 67
+				invoke _fail
+			end
+			addr.near @a0, path_mx_714_sp
+			addr.near @a1, out_mx_buf
+			a2 = 192 // 4 * 12 * 4
+			invoke _write_file
+
+			// ---- 7d: voice_set_priority + find_quietest_voice ----
+			// Reuse mixer (stop sv0 first)
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 0
+			invoke mx.voice_stop
+
+			// v0: gain=0.1, priority=10
+			movi @t0, 0x3DCCCCCD
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv0 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 10
+			invoke mx.voice_set_priority
+			if r0 ~= at.Status.OK then
+				a0 = 68
+				invoke _fail
+			end
+
+			// v1: gain=0.9, priority=2
+			movi @t0, 0x3F666666
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv1 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv1
+			a2 = 2
+			invoke mx.voice_set_priority
+
+			// v2: gain=0.5, priority=2
+			movi @t0, 0x3F000000
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv2 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv2
+			a2 = 2
+			invoke mx.voice_set_priority
+
+			// Must pick v2 (prio 2, gain 0.5 < 0.9)
+			addr_stack @a0, frame.mixer
+			invoke mx.find_quietest_voice
+			if r0 ~= sv2 then
+				a0 = 69
+				invoke _fail
+			end
+			// Stop v2 -> must pick v1 (prio 2 < prio 10 despite gain 0.9 > 0.1)
+			addr_stack @a0, frame.mixer
+			a1 = sv2
+			a2 = 0
+			invoke mx.voice_stop
+			addr_stack @a0, frame.mixer
+			invoke mx.find_quietest_voice
+			if r0 ~= sv1 then
+				a0 = 70
+				invoke _fail
+			end
+			// Stop v1 -> must pick v0
+			addr_stack @a0, frame.mixer
+			a1 = sv1
+			a2 = 0
+			invoke mx.voice_stop
+			addr_stack @a0, frame.mixer
+			invoke mx.find_quietest_voice
+			if r0 ~= sv0 then
+				a0 = 71
+				invoke _fail
+			end
+
+			// ---- 7e: voice_set_start_delay (max_blk=16, delay=20 -> >blk then <blk) ----
+			t0 = 1
+			mem32[stack + frame.mcfg + at.MixerConfig.channels] = t0
+			t0 = 2
+			mem32[stack + frame.mcfg + at.MixerConfig.bus_cap] = t0
+			t0 = 48 // (2+1)*1 * 16 = 48 -> max_blk = 16
+			mem64[stack + frame.mcfg + at.MixerConfig.work_floats] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.mcfg
+			invoke mx.init
+			if r0 ~= at.Status.OK then
+				a0 = 72
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			a1 = 0
+			a2 = 0
+			invoke mx.set_master_flags
+			movi @t0, 0x3F800000 // 1.0f
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv0 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 20
+			invoke mx.voice_set_start_delay
+			if r0 ~= at.Status.OK then
+				a0 = 73
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_mx_buf
+			a2 = 32
+			invoke mx.render_f32
+			if r0 ~= 32 then
+				a0 = 74
+				invoke _fail
+			end
+			addr.near @a0, path_mx_delay
+			addr.near @a1, out_mx_buf
+			a2 = 128 // 32 * 4
+			invoke _write_file
+
+			// ---- 7f: Block-size invariance for start_delay=20 + 24-frame gain ramp (max_blk=16 vs max_blk=32) ----
+			// Also test invalid handle / flags and clearing chan_gains with 0
+			addr_stack @a0, frame.mixer
+			movi @a1, 0xDEADBEEF
+			a2 = 0
+			a3 = 0
+			invoke mx.voice_set_channel_gains
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 75
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			movi @a1, 0xDEADBEEF
+			a2 = 5
+			invoke mx.voice_set_priority
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 75
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			movi @a1, 0xDEADBEEF
+			a2 = 5
+			invoke mx.voice_set_start_delay
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 75
+				invoke _fail
+			end
+
+			// Render with max_blk = 16 into out_mx_buf
+			t0 = 48 // (2+1)*1 * 16
+			mem64[stack + frame.mcfg + at.MixerConfig.work_floats] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.mcfg
+			invoke mx.init
+			addr_stack @a0, frame.mixer
+			a1 = 0
+			a2 = 0
+			invoke mx.set_master_flags
+			movi @t0, 0x3F000000 // start gain = 0.5f
+			mem32[stack + frame.pdesc + at.PlayPcmDesc.gain_f32] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv0 = r0
+			// Reject non-zero flags on voice_set_channel_gains, then clear with 0
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 0
+			a3 = 1
+			invoke mx.voice_set_channel_gains
+			t0 = at.Status.INVALID
+			if r0 ~= t0 then
+				a0 = 76
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 0
+			a3 = 0
+			invoke mx.voice_set_channel_gains
+			if r0 ~= at.Status.OK then
+				a0 = 76
+				invoke _fail
+			end
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 20
+			invoke mx.voice_set_start_delay
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			movi @a2, 0x3F800000 // target = 1.0f
+			a3 = 24
+			invoke mx.voice_set_gain
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_mx_buf
+			a2 = 32
+			invoke mx.render_f32
+			if r0 ~= 32 then
+				a0 = 77
+				invoke _fail
+			end
+
+			// Render identical scenario with max_blk = 32 into out_i16_buf
+			t0 = 96 // (2+1)*1 * 32
+			mem64[stack + frame.mcfg + at.MixerConfig.work_floats] = t0
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.mcfg
+			invoke mx.init
+			addr_stack @a0, frame.mixer
+			a1 = 0
+			a2 = 0
+			invoke mx.set_master_flags
+			addr_stack @a0, frame.mixer
+			addr_stack @a1, frame.pdesc
+			invoke mx.play_pcm
+			sv0 = r0
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			a2 = 20
+			invoke mx.voice_set_start_delay
+			addr_stack @a0, frame.mixer
+			a1 = sv0
+			movi @a2, 0x3F800000
+			a3 = 24
+			invoke mx.voice_set_gain
+			addr_stack @a0, frame.mixer
+			addr.near @a1, out_i16_buf
+			a2 = 32
+			invoke mx.render_f32
+			if r0 ~= 32 then
+				a0 = 78
+				invoke _fail
+			end
+			// Verify frame 0..31 bit-for-bit identical between max_blk=16 and max_blk=32
+			// and frame 20 == 0.5f (0x3F000000), frame 0..19 == 0.0f
+			sv1 = 0
+			while sv1 <u 128 do
+				addr.near @a0, out_mx_buf
+				addr.near @a1, out_i16_buf
+				t0 = mem32[a0 + sv1]
+				t1 = mem32[a1 + sv1]
+				if t0:32 ~= t1:32 then
+					a0 = 79
+					invoke _fail
+				end
+				sv1 += 4
+			end
+			addr.near @a0, out_mx_buf
+			t0 = mem32[a0 + 80] // frame 20
+			movi @t1, 0x3F000000 // exact 0.5f (ramp did NOT advance during silent prefix!)
+			if t0:32 ~= t1:32 then
+				a0 = 79
+				invoke _fail
+			end
+		end
+		ret
+	end
+
+_test_simd_chan_gains:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let sv_ch @ abi.s0, sv_f @ abi.s1, sv_c @ abi.s2, sv_i @ abi.s3, sv_avx2 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			// Guard checks: null pointers & zero frames/channels must return cleanly
+			a0 = 0
+			addr.near @a1, vec_twotone
+			addr.near @a2, ch_gains_12
+			movi @a3, (6 << 32) | 4
+			invoke asimd.mix_chan_gains_f32
+			addr.near @a0, simd_a
+			a1 = 0
+			addr.near @a2, ch_gains_12
+			movi @a3, (6 << 32) | 4
+			invoke asimd.mix_chan_gains_f32
+			addr.near @a0, simd_a
+			addr.near @a1, vec_twotone
+			a2 = 0
+			movi @a3, (6 << 32) | 4
+			invoke asimd.mix_chan_gains_f32
+			addr.near @a0, simd_a
+			addr.near @a1, vec_twotone
+			addr.near @a2, ch_gains_12
+			movi @a3, (6 << 32) | 0
+			invoke asimd.mix_chan_gains_f32
+			addr.near @a0, simd_a
+			addr.near @a1, vec_twotone
+			addr.near @a2, ch_gains_12
+			a3 = 4
+			invoke asimd.mix_chan_gains_f32
+
+			// Detect AVX2 + FMA3 on x86_64
+			sv_avx2 = 0
+			if_arch x86_64
+				push rbx
+				mov eax, 1
+				xor ecx, ecx
+				cpuid
+				and ecx, 0x18001000
+				cmp ecx, 0x18001000
+				jne .no_avx2
+				xor ecx, ecx
+				xgetbv
+				and eax, 6
+				cmp eax, 6
+				jne .no_avx2
+				mov eax, 7
+				xor ecx, ecx
+				cpuid
+				test ebx, 0x20
+				jz .no_avx2
+				mov @sv_avx2, 1
+				.no_avx2:
+				pop rbx
+			elseif_arch aarch64
+				mov @sv_avx2, 0
+			end
+
+			// Fill 12 exact dyadic gains in ch_gains_12 so FMA & mul+add are bit-identical
+			addr.near @a0, ch_gains_12
+			movi @t0, 0x3F000000 // 0.5
+			mem32[a0 + 0] = t0
+			movi @t0, 0x3E800000 // 0.25
+			mem32[a0 + 4] = t0
+			movi @t0, 0xBF000000 // -0.5
+			mem32[a0 + 8] = t0
+			movi @t0, 0x3E000000 // 0.125
+			mem32[a0 + 12] = t0
+			movi @t0, 0x3F400000 // 0.75
+			mem32[a0 + 16] = t0
+			movi @t0, 0x3F800000 // 1.0
+			mem32[a0 + 20] = t0
+			movi @t0, 0xBE800000 // -0.25
+			mem32[a0 + 24] = t0
+			movi @t0, 0x3EC00000 // 0.375
+			mem32[a0 + 28] = t0
+			movi @t0, 0x3D800000 // 0.0625
+			mem32[a0 + 32] = t0
+			movi @t0, 0xBF400000 // -0.75
+			mem32[a0 + 36] = t0
+			movi @t0, 0x3F200000 // 0.625
+			mem32[a0 + 40] = t0
+			movi @t0, 0xBE000000 // -0.125
+			mem32[a0 + 44] = t0
+
+			// Fill 33 exact dyadic gains in ch_gains_12 (repeating 12-entry pattern -> covers AVX2 16/8/4/1 tails!)
+			sv_c = 12
+			while sv_c <u 33 do
+				a2 = sv_c
+				a2 -= 12
+				a2 <<= 2
+				a3 = sv_c
+				a3 <<= 2
+				addr.near @a0, ch_gains_12
+				t0 = mem32[a0 + a2]
+				mem32[a0 + a3] = t0:32
+				sv_c += 1
+			end
+
+			// Test channel counts: 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 16, 17, 33 with 5 frames each
+			sv_i = 0
+			while sv_i <u 14 do
+				addr.near @t0, test_ch_counts
+				t1 = sv_i
+				t1 <<= 2
+				sv_ch = mem32[t0 + t1]
+
+				// Initialize simd_a (SIMD), simd_b (scalar ref), simd_c (AVX2) with 0.25f
+				t0 = 5
+				t1 = sv_ch
+				t1 *= t0
+				t1 <<= 2
+				sv_c = 0
+				movi @t0, 0x3E800000 // 0.25f
+				while sv_c <u t1 do
+					addr.near @a0, simd_a
+					mem32[a0 + sv_c] = t0
+					addr.near @a0, simd_b
+					mem32[a0 + sv_c] = t0
+					addr.near @a0, simd_c
+					mem32[a0 + sv_c] = t0
+					sv_c += 4
+				end
+
+				// 1. Run baseline SIMD (SSE2 / NEON)
+				addr.near @a0, simd_a
+				addr.near @a1, pcm_dc_buf // +1.0f frames
+				addr.near @a2, ch_gains_12
+				a3 = sv_ch
+				a3 <<= 32
+				t0 = 5
+				a3 |= t0
+				invoke asimd.mix_chan_gains_f32
+
+				// 2. Run AVX2+FMA3 when supported on x86_64
+				if sv_avx2 ~= 0 then
+					addr.near @a0, simd_c
+					addr.near @a1, pcm_dc_buf
+					addr.near @a2, ch_gains_12
+					a3 = sv_ch
+					a3 <<= 32
+					t0 = 5
+					a3 |= t0
+					invoke _call_mix_chan_gains_avx2
+				end
+
+				// 3. Run scalar reference into simd_b
+				sv_f = 0
+				while sv_f <u 5 do
+					addr.near @a1, pcm_dc_buf
+					t1 = sv_f
+					t1 <<= 2
+					t0 = mem32[a1 + t1]
+					sv_c = 0
+					while sv_c <u sv_ch do
+						addr.near @a2, ch_gains_12
+						a3 = sv_c
+						a3 <<= 2
+						t1 = mem32[a2 + a3]
+						a3 = sv_f
+						a3 *= sv_ch
+						a3 += sv_c
+						a3 <<= 2
+						addr.near @a1, simd_b
+						r0 = mem32[a1 + a3]
+						if_arch aarch64
+							fmov s0, @t0:32
+							fmov s1, @t1:32
+							fmov s2, @r0:32
+							fmul s0, s0, s1
+							fadd s2, s2, s0
+							fmov @r0:32, s2
+						elseif_arch x86_64
+							movd xmm0, @t0:32
+							movd xmm1, @t1:32
+							movd xmm2, @r0:32
+							mulss xmm0, xmm1
+							addss xmm2, xmm0
+							movd @r0:32, xmm2
+						end
+						mem32[a1 + a3] = r0:32
+						sv_c += 1
+					end
+					sv_f += 1
+				end
+
+				// 4. Compare bit-for-bit
+				t0 = 5
+				t1 = sv_ch
+				t1 *= t0
+				t1 <<= 2
+				sv_c = 0
+				while sv_c <u t1 do
+					addr.near @a0, simd_a
+					addr.near @a1, simd_b
+					t0 = mem32[a0 + sv_c]
+					r0 = mem32[a1 + sv_c]
+					if t0:32 ~= r0:32 then
+						a0 = 80
+						invoke _fail
+					end
+					if sv_avx2 ~= 0 then
+						addr.near @a2, simd_c
+						t0 = mem32[a2 + sv_c]
+						if t0:32 ~= r0:32 then
+							a0 = 81
+							invoke _fail
+						end
+					end
+					sv_c += 4
+				end
+
+				sv_i += 1
+			end
+		end
+		ret
+	end
+
+_call_mix_chan_gains_avx2:
+	if_arch x86_64
+		jmp asimd.mix_chan_gains_f32_avx2
+	elseif_arch aarch64
 		ret
 	end
 
@@ -603,11 +1475,22 @@ emit dsp.rodata
 emit dsp.text
 emit mx.text
 emit asimd.text
+if_arch x86_64
+	emit asimd.text_avx2
+end
 
 align 16
-path_rs_out: cstr "${TMP}/rs_out.f32"
-path_bq_out: cstr "${TMP}/bq_out.f32"
-path_mx_out: cstr "${TMP}/mx_out.f32"
+path_rs_out:      cstr "${TMP}/rs_out.f32"
+path_bq_out:      cstr "${TMP}/bq_out.f32"
+path_mx_out:      cstr "${TMP}/mx_out.f32"
+path_spatial_out: cstr "${TMP}/spatial_out.bin"
+path_mx_51_2d:    cstr "${TMP}/mx_51_2d.f32"
+path_mx_51_sp:    cstr "${TMP}/mx_51_sp.f32"
+path_mx_714_sp:   cstr "${TMP}/mx_714_sp.f32"
+path_mx_delay:    cstr "${TMP}/mx_delay.f32"
+
+align 16
+test_ch_counts: dword 1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 16, 17, 33
 
 align 16
 vec_sine441: incbin "${TMP}/sine441.f32"
@@ -624,8 +1507,12 @@ out_mx_buf:   reserve u8[1024]
 out_i16_buf:  reserve u8[1024]
 out_i16_ref:  reserve u8[1024]
 pcm_dc_buf:   reserve u8[1024]
-simd_a:       reserve u8[1024]
-simd_b:       reserve u8[1024]
+simd_a:          reserve u8[1024]
+simd_b:          reserve u8[1024]
+simd_c:          reserve u8[1024]
+ch_gains_6:      reserve u8[64]
+ch_gains_12:     reserve u8[160]
+spatial_out_buf: reserve u8[256]
 mixer_voices: reserve u8[40960]  // 256 * 160B
 mixer_buses:  reserve u8[256]    // 4 * 64B
 mixer_work:   reserve u8[65536]  // 16384 f32s
@@ -639,56 +1526,118 @@ EOF
 verify_outputs() {
 	local tag="$1"
 	python3 - "$TMP" "$tag" <<'PY'
-import os, sys, struct, math
-import numpy as np
+import os, sys, struct, math, cmath
 
 tmp, tag = sys.argv[1], sys.argv[2]
 
+def read_f32(name):
+    b = open(os.path.join(tmp, name), "rb").read()
+    assert len(b) % 4 == 0, f"[{tag}] {name} length not multiple of 4: {len(b)}"
+    return list(struct.unpack(f"<{len(b)//4}f", b))
+
 # 1. Resampler 44100->48000 Hz 1 kHz sine SNR check (skip transient edges)
-rb = open(os.path.join(tmp, "rs_out.f32"), "rb").read()
-y = np.frombuffer(rb, dtype="<f4")
+y = read_f32("rs_out.f32")
 seg = y[48:-48]
-t = np.arange(len(seg)) / 48000.0
-# Best-fit 1 kHz sine (phase-independent SNR)
-A = np.column_stack([np.sin(2*np.pi*1000.0*t), np.cos(2*np.pi*1000.0*t)])
-coef, _, _, _ = np.linalg.lstsq(A, seg, rcond=None)
-fit = A @ coef
-err = seg - fit
-snr = 10.0 * math.log10(float(np.sum(fit**2)) / max(float(np.sum(err**2)), 1e-30))
+n_seg = len(seg)
+# Best-fit 1 kHz sine (2x2 normal equations, phase-independent SNR)
+s_vec = [math.sin(2.0 * math.pi * 1000.0 * i / 48000.0) for i in range(n_seg)]
+c_vec = [math.cos(2.0 * math.pi * 1000.0 * i / 48000.0) for i in range(n_seg)]
+a00 = sum(s * s for s in s_vec)
+a01 = sum(s * c for s, c in zip(s_vec, c_vec))
+a11 = sum(c * c for c in c_vec)
+b0 = sum(s * v for s, v in zip(s_vec, seg))
+b1 = sum(c * v for c, v in zip(c_vec, seg))
+det = a00 * a11 - a01 * a01
+k0 = (a11 * b0 - a01 * b1) / det
+k1 = (a00 * b1 - a01 * b0) / det
+fit = [k0 * s + k1 * c for s, c in zip(s_vec, c_vec)]
+fit_pow = sum(v * v for v in fit)
+err_pow = sum((a - b) ** 2 for a, b in zip(seg, fit))
+snr = 10.0 * math.log10(fit_pow / max(err_pow, 1e-30))
 assert snr > 60.0, f"[{tag}] Resampler HIGH SNR too low: {snr:.2f} dB"
 
 # 2. Biquad LP @ 2 kHz on (500 Hz + 16 kHz): 500 Hz passed (> -1 dB), 16 kHz attenuated (> 30 dB)
-bb = open(os.path.join(tmp, "bq_out.f32"), "rb").read()
-yb = np.frombuffer(bb, dtype="<f4")[128:] # steady state
-# DFT power at 500 Hz vs 16 kHz
-n = np.arange(len(yb))
-p500 = abs(np.sum(yb * np.exp(-2j * np.pi * 500.0 * n / 48000.0))) / len(yb)
-p16k = abs(np.sum(yb * np.exp(-2j * np.pi * 16000.0 * n / 48000.0))) / len(yb)
+yb = read_f32("bq_out.f32")[128:] # steady state
+p500 = abs(sum(v * cmath.exp(-2j * math.pi * 500.0 * i / 48000.0) for i, v in enumerate(yb))) / len(yb)
+p16k = abs(sum(v * cmath.exp(-2j * math.pi * 16000.0 * i / 48000.0) for i, v in enumerate(yb))) / len(yb)
 rej_db = 20.0 * math.log10(p500 / max(p16k, 1e-12))
 assert p500 > 0.20, f"[{tag}] Biquad LP attenuated passband 500 Hz: {p500}"
 assert rej_db > 30.0, f"[{tag}] Biquad LP stopband rejection too low: {rej_db:.2f} dB"
 
 # 3. 256-voice DAG mixer sum: 256 * (1/256) * equal-power center (~0.70710678) = ~0.70710678 on L & R
-mb = open(os.path.join(tmp, "mx_out.f32"), "rb").read()
-ym = np.frombuffer(mb, dtype="<f4")
-assert np.all(np.isfinite(ym)), f"[{tag}] Mixer output has non-finite values"
-assert abs(float(ym[0]) - math.sqrt(0.5)) < 1e-3, f"[{tag}] 256-voice mixer L mismatch: {ym[0]}"
-assert abs(float(ym[1]) - math.sqrt(0.5)) < 1e-3, f"[{tag}] 256-voice mixer R mismatch: {ym[1]}"
+ym = read_f32("mx_out.f32")
+assert all(math.isfinite(v) for v in ym), f"[{tag}] Mixer output has non-finite values"
+assert abs(ym[0] - math.sqrt(0.5)) < 1e-3, f"[{tag}] 256-voice mixer L mismatch: {ym[0]}"
+assert abs(ym[1] - math.sqrt(0.5)) < 1e-3, f"[{tag}] 256-voice mixer R mismatch: {ym[1]}"
 
-print(f"PASS [{tag}]: SRC HIGH SNR={snr:.1f}dB, Biquad LP rejection={rej_db:.1f}dB, Freeverb+Osc+ADSR, 256-voice DAG Mixer(L={ym[0]:.5f}), SIMD==Scalar parity verified!")
+# 4. dsp.spatial_compute verification (8 cases * 4 u32/f32 = 128 bytes)
+sb = open(os.path.join(tmp, "spatial_out.bin"), "rb").read()
+assert len(sb) == 128, f"[{tag}] spatial_out.bin wrong length: {len(sb)}"
+sp_cases = [struct.unpack_from("<3fI", sb, i * 16) for i in range(8)]
+assert abs(sp_cases[0][0] - 1.0) < 1e-5 and abs(sp_cases[0][1] - 1.0) < 1e-5 and abs(sp_cases[0][2] - 1.0) < 1e-5, f"[{tag}] spatial NONE: {sp_cases[0]}"
+assert abs(sp_cases[1][0] - 0.5) < 1e-5 and abs(sp_cases[1][1] - 1.0) < 1e-5, f"[{tag}] spatial INVERSE: {sp_cases[1]}"
+assert abs(sp_cases[2][0] - 0.75) < 1e-5 and abs(sp_cases[2][1] - 1.0) < 1e-5, f"[{tag}] spatial LINEAR: {sp_cases[2]}"
+assert abs(sp_cases[3][0] - 0.5) < 1e-5 and abs(sp_cases[3][1] - 1.0) < 1e-5, f"[{tag}] spatial EXPONENTIAL: {sp_cases[3]}"
+assert abs(sp_cases[4][0] - 0.5) < 1e-5 and abs(sp_cases[4][1] - (-1.0)) < 1e-5, f"[{tag}] spatial left: {sp_cases[4]}"
+assert abs(sp_cases[5][0] - 0.5) < 1e-5 and abs(sp_cases[5][1] - 0.0) < 1e-5, f"[{tag}] spatial ahead: {sp_cases[5]}"
+assert abs(sp_cases[6][0] - 1.0) < 1e-5, f"[{tag}] spatial min clamp: {sp_cases[6]}"
+assert abs(sp_cases[7][0] - 0.0) < 1e-5, f"[{tag}] spatial max clamp: {sp_cases[7]}"
+
+# 5. 6ch (5.1) 2D mono voice: FL & FR == ~0.7071, FC/LFE/BL/BR == EXACTLY 0.0
+m51_2d = read_f32("mx_51_2d.f32")
+assert len(m51_2d) == 48 and all(math.isfinite(v) for v in m51_2d), f"[{tag}] 5.1 2D mono invalid"
+for f in range(8):
+    row = m51_2d[f*6:(f+1)*6]
+    assert abs(row[0] - math.sqrt(0.5)) < 1e-3, f"[{tag}] 5.1 2D FL mismatch: {row}"
+    assert abs(row[1] - math.sqrt(0.5)) < 1e-3, f"[{tag}] 5.1 2D FR mismatch: {row}"
+    for c in range(2, 6):
+        assert row[c] == 0.0, f"[{tag}] 5.1 2D mono leaked into ch {c}: {row[c]}"
+
+# 6. 6ch (5.1) spatial voice + aux (0.5 -> total 1.5x) + 4-frame ramp 0.5->1.0 + NaN ch3 sanitization
+m51_sp = read_f32("mx_51_sp.f32")
+assert len(m51_sp) == 48 and all(math.isfinite(v) for v in m51_sp), f"[{tag}] 5.1 spatial non-finite (NaN leaked!)"
+gains6 = [0.1, 0.2, 0.3, 0.0, 0.5, 0.6]
+for f in range(8):
+    g_frame = 0.5 + 0.125 * min(f, 4)
+    for c in range(6):
+        val = m51_sp[f*6 + c]
+        expected = 1.5 * g_frame * gains6[c]
+        if c == 3:
+            assert val == 0.0, f"[{tag}] 5.1 spatial NaN ch3 not zero: {val}"
+        else:
+            assert abs(val - expected) < 1e-5, f"[{tag}] 5.1 spatial f={f} c={c}: got {val}, want {expected}"
+
+# 7. 12ch (7.1.4) spatial voice
+m714 = read_f32("mx_714_sp.f32")
+assert len(m714) == 48 and all(math.isfinite(v) for v in m714), f"[{tag}] 7.1.4 spatial invalid"
+for f in range(4):
+    for c in range(12):
+        val = m714[f*12 + c]
+        expected = 0.05 * (c + 1)
+        assert abs(val - expected) < 1e-5, f"[{tag}] 7.1.4 spatial f={f} c={c}: got {val}, want {expected}"
+
+# 8. voice_set_start_delay (delay=20 across max_blk=16)
+mdel = read_f32("mx_delay.f32")
+assert len(mdel) == 32, f"[{tag}] mx_delay wrong len: {len(mdel)}"
+for f in range(20):
+    assert mdel[f] == 0.0, f"[{tag}] start_delay frame {f} not silent: {mdel[f]}"
+for f in range(20, 32):
+    assert mdel[f] == 1.0, f"[{tag}] start_delay frame {f} not 1.0: {mdel[f]}"
+
+print(f"PASS [{tag}]: SRC HIGH SNR={snr:.1f}dB, Biquad LP rejection={rej_db:.1f}dB, Freeverb+Osc+ADSR, Spatial, 256-voice+5.1+7.1.4+Priority+Delay Mixer, SIMD==Scalar parity verified!")
 PY
 }
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_m3_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-touch "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32"
+touch "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32" "$TMP/spatial_out.bin" "$TMP/mx_51_2d.f32" "$TMP/mx_51_sp.f32" "$TMP/mx_714_sp.f32" "$TMP/mx_delay.f32"
 run_a64 "$TMP/test_a64"
 verify_outputs "aapcs64"
-rm -f "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32"
+rm -f "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32" "$TMP/spatial_out.bin" "$TMP/mx_51_2d.f32" "$TMP/mx_51_sp.f32" "$TMP/mx_714_sp.f32" "$TMP/mx_delay.f32"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_m3_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"
-touch "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32"
+touch "$TMP/rs_out.f32" "$TMP/bq_out.f32" "$TMP/mx_out.f32" "$TMP/spatial_out.bin" "$TMP/mx_51_2d.f32" "$TMP/mx_51_sp.f32" "$TMP/mx_714_sp.f32" "$TMP/mx_delay.f32"
 run_x64 "$TMP/test_x64"
 verify_outputs "sysv_x64"
 

@@ -66,7 +66,7 @@ contract _cb_seek
 					stack_net 0
 				end
 
-				// ---- Public Contracts (22 functions, all <= 4 GP args, Hydro FFI annotated) ----
+				// ---- Public Contracts (25 functions, all <= 4 GP args, Hydro FFI annotated) ----
 
 				// hydro: function init(mx: *at.Mixer, cfg: *const at.MixerConfig): i32
 				contract init
@@ -221,6 +221,33 @@ contract _cb_seek
 					stack_net 0
 				end
 
+				// hydro: function voice_set_channel_gains(mx: *at.Mixer, handle: u64, gains_ptr: *const f32, flags: u32): i32
+				contract voice_set_channel_gains
+					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+					outputs   abi.ret0
+					clobbers  abi.volatile, flags
+					stack_max 64
+					stack_net 0
+				end
+
+				// hydro: function voice_set_priority(mx: *at.Mixer, handle: u64, priority: u32): i32
+				contract voice_set_priority
+					inputs    abi.arg0, abi.arg1, abi.arg2
+					outputs   abi.ret0
+					clobbers  abi.volatile, flags
+					stack_max 64
+					stack_net 0
+				end
+
+				// hydro: function voice_set_start_delay(mx: *at.Mixer, handle: u64, delay_frames: u32): i32
+				contract voice_set_start_delay
+					inputs    abi.arg0, abi.arg1, abi.arg2
+					outputs   abi.ret0
+					clobbers  abi.volatile, flags
+					stack_max 64
+					stack_net 0
+				end
+
 				// hydro: function voice_is_active(mx: *const at.Mixer, handle: u64): u32
 				contract voice_is_active
 					inputs    abi.arg0, abi.arg1
@@ -332,7 +359,7 @@ contract _cb_seek
 				contract _mix_voice_to_buses
 					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 					clobbers  abi.volatile, flags
-					stack_max 192
+					stack_max 224
 					stack_net 0
 				end
 
@@ -1333,7 +1360,8 @@ contract _cb_seek
 						ret
 					end
 
-				// _mix_voice_to_buses(mx: *at.Mixer, voice: *at.Voice, scratch: *f32, blk_frames: u32)
+				// _mix_voice_to_buses(mx: *at.Mixer, voice: *at.Voice, scratch: *f32, frames_and_off: u64)
+				// frames_and_off: low32 = frames to mix from scratch, high32 = frame offset into bus/aux buffers.
 				align 16
 				_mix_voice_to_buses:
 					do
@@ -1341,13 +1369,16 @@ contract _cb_seek
 						let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 						let sv_v @ abi.s0, sv_src @ abi.s1, sv_bus @ abi.s2, sv_aux @ abi.s3, sv_rem @ abi.s4
 
-						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mx_ch: u64, gain_bits: u64, step_bits: u64, target_bits: u64, ramp_rem: u64, pan_l: u64, pan_r: u64, aux_gain: u64, muted: u64), align 16
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mx_ch: u64, gain_bits: u64, step_bits: u64, target_bits: u64, ramp_rem: u64, pan_l: u64, pan_r: u64, aux_gain: u64, muted: u64, chan_gains: u64, src_ch: u64, mode: u64), align 16
 							sv_v = a1
 							sv_src = a2
 							sv_rem:32 = a3:32
+							a3 >>= 32 // bus frame offset
 
 							t0 = mem32[a0 + at.Mixer.channels]
 							mem64[stack + frame.mx_ch] = t0
+							a3 *= t0
+							a3 <<= 2 // bus byte offset = frame_off * mx_ch * 4
 
 							// Resolve main bus buffer pointer
 							t0 = mem32[sv_v + at.Voice.bus_id]
@@ -1356,6 +1387,7 @@ contract _cb_seek
 							t1 = mem64[a0 + at.Mixer.buses]
 							t0 += t1
 							sv_bus = mem64[t0 + at.Bus.buf_ptr]
+							sv_bus += a3
 
 							// Resolve optional aux bus buffer pointer
 							sv_aux = 0
@@ -1375,6 +1407,7 @@ contract _cb_seek
 									a1 &= at.BusFlags.ACTIVE
 									if a1 ~= 0 then
 										sv_aux = mem64[t0 + at.Bus.buf_ptr]
+										sv_aux += a3
 									end
 								end
 							end
@@ -1392,9 +1425,36 @@ contract _cb_seek
 							t0 = mem32[sv_v + at.Voice.gain_ramp_rem]
 							mem64[stack + frame.ramp_rem] = t0
 
-							// Compute stereo pan gains if mx_ch == 2
-							t0 = mem64[stack + frame.mx_ch]
-							if t0 == 2 then
+							t0 = mem64[sv_v + at.Voice.chan_gains]
+							mem64[stack + frame.chan_gains] = t0
+							t1 = mem32[sv_v + at.Voice.src_channels]
+							mem64[stack + frame.src_ch] = t1
+							a1 = mem64[stack + frame.mx_ch]
+							if t0 ~= 0 then
+								a2 = 1 // Spatial / arbitrary N-channel gains
+							elseif a1 == 2 then
+								a2 = 2 // Stereo pan
+							elseif a1 >u 2 then
+								if t1 == 1 then
+									a2 = 3 // 2D mono -> FL/FR pan (Miles 7.2d; ch 2..N-1 untouched)
+								else
+									a2 = 4 // Multi-channel bed scalar gain
+								end
+							else
+								a2 = 4 // Mono scalar gain
+							end
+							mem64[stack + frame.mode] = a2
+
+							// Compute stereo pan gains for mode 2 (stereo) or mode 3 (2D mono on >2ch)
+							if a2 == 2 then
+								a0 = mem32[sv_v + at.Voice.pan_f32]
+								a1 = mem32[sv_v + at.Voice.pan_law]
+								invoke _compute_pan_gains
+								t0:32 = r0:32
+								mem64[stack + frame.pan_l] = t0
+								r0 >>= 32
+								mem64[stack + frame.pan_r] = r0
+							elseif a2 == 3 then
 								a0 = mem32[sv_v + at.Voice.pan_f32]
 								a1 = mem32[sv_v + at.Voice.pan_law]
 								invoke _compute_pan_gains
@@ -1404,13 +1464,109 @@ contract _cb_seek
 								mem64[stack + frame.pan_r] = r0
 							end
 
-							// Per-frame gain ramp + pan + bus/aux accumulation
+							// Per-frame gain ramp + pan/spatial + bus/aux accumulation
 							while sv_rem ~= 0 do
 								t0 = mem64[stack + frame.muted]
 								if t0 == 0 then
 									a0 = mem64[stack + frame.gain_bits]
 									a1 = mem64[stack + frame.mx_ch]
-									if a1 == 2 then
+									t0 = mem64[stack + frame.mode]
+									if t0 == 1 then
+										// Case 1: Spatial / arbitrary N-channel routing via Voice.chan_gains
+										a2 = mem64[stack + frame.src_ch]
+										if a2 == 1 then
+											t0 = mem32[sv_src]
+											if_arch aarch64
+												fmov s0, @t0:32
+											elseif_arch x86_64
+												movd xmm0, @t0:32
+											end
+										else
+											if a2 >u a1 then
+												a2 = a1
+											end
+											if_arch aarch64
+												fmov s0, wzr
+											elseif_arch x86_64
+												xorps xmm0, xmm0
+											end
+											a3 = 0
+											while a3 <u a2 do
+												t0 = mem32[sv_src + a3 * 4]
+												if_arch aarch64
+													fmov s1, @t0:32
+													fadd s0, s0, s1
+												elseif_arch x86_64
+													movd xmm1, @t0:32
+													addss xmm0, xmm1
+												end
+												a3 += 1
+											end
+											if_arch aarch64
+												ucvtf s1, @a2
+												fdiv s0, s0, s1
+											elseif_arch x86_64
+												cvtsi2ss xmm1, @a2
+												divss xmm0, xmm1
+											end
+										end
+
+										// s0/xmm0 = s * gain; s5/xmm5 = aux_gain
+										t0 = mem64[stack + frame.aux_gain]
+										if_arch aarch64
+											fmov s1, @a0:32
+											fmul s0, s0, s1
+											fmov s5, @t0:32
+										elseif_arch x86_64
+											movd xmm1, @a0:32
+											mulss xmm0, xmm1
+											movd xmm5, @t0:32
+										end
+
+										a2 = mem64[stack + frame.chan_gains]
+										a3 = 0
+										while a3 <u a1 do
+											t0 = mem32[a2 + a3 * 4]
+											t1 = t0
+											t1 &= _F32_ABS_MASK
+											movi @r0, _F32_INF_BITS
+											if t1 >=u r0 then
+												t0 = 0
+											end
+											if_arch aarch64
+												fmov s1, @t0:32
+												fmul s1, s0, s1
+												ldr s2, [@sv_bus]
+												fadd s2, s2, s1
+												str s2, [@sv_bus]
+											elseif_arch x86_64
+												movd xmm1, @t0:32
+												mulss xmm1, xmm0
+												movss xmm2, dword [@sv_bus]
+												addss xmm2, xmm1
+												movss dword [@sv_bus], xmm2
+											end
+											if sv_aux ~= 0 then
+												if_arch aarch64
+													fmul s2, s1, s5
+													ldr s3, [@sv_aux]
+													fadd s3, s3, s2
+													str s3, [@sv_aux]
+												elseif_arch x86_64
+													movss xmm2, xmm1
+													mulss xmm2, xmm5
+													addss xmm2, dword [@sv_aux]
+													movss dword [@sv_aux], xmm2
+												end
+												sv_aux += 4
+											end
+											sv_bus += 4
+											a3 += 1
+										end
+										a1 <<= 2
+										sv_src += a1
+									elseif t0 == 2 then
+										// Case 2: Stereo pan (mx_ch == 2, chan_gains == 0)
 										a2 = mem64[stack + frame.pan_l]
 										a3 = mem64[stack + frame.pan_r]
 										t0 = mem32[sv_src]
@@ -1490,8 +1646,69 @@ contract _cb_seek
 										end
 										sv_src += 8
 										sv_bus += 8
+									elseif t0 == 3 then
+										// Case 3: 2D mono on >2ch bus -> pan onto FL (ch 0) & FR (ch 1) only
+										a2 = mem64[stack + frame.pan_l]
+										a3 = mem64[stack + frame.pan_r]
+										t0 = mem32[sv_src]
+										if_arch aarch64
+											fmov s0, @t0:32
+											fmov s2, @a0:32
+											fmul s0, s0, s2
+											fmov s3, @a2:32
+											fmov s4, @a3:32
+											fmul s1, s0, s4
+											fmul s0, s0, s3
+											ldr s3, [@sv_bus]
+											ldr s4, [@sv_bus, #4]
+											fadd s3, s3, s0
+											fadd s4, s4, s1
+											str s3, [@sv_bus]
+											str s4, [@sv_bus, #4]
+										elseif_arch x86_64
+											movd xmm0, @t0:32
+											movd xmm2, @a0:32
+											mulss xmm0, xmm2
+											movd xmm3, @a2:32
+											movd xmm4, @a3:32
+											movss xmm1, xmm0
+											mulss xmm0, xmm3
+											mulss xmm1, xmm4
+											movss xmm3, dword [@sv_bus]
+											movss xmm4, dword [@sv_bus + 4]
+											addss xmm3, xmm0
+											addss xmm4, xmm1
+											movss dword [@sv_bus], xmm3
+											movss dword [@sv_bus + 4], xmm4
+										end
+										a1 <<= 2
+										if sv_aux ~= 0 then
+											r0 = mem64[stack + frame.aux_gain]
+											if_arch aarch64
+												fmov s5, @r0:32
+												fmul s0, s0, s5
+												fmul s1, s1, s5
+												ldr s3, [@sv_aux]
+												ldr s4, [@sv_aux, #4]
+												fadd s3, s3, s0
+												fadd s4, s4, s1
+												str s3, [@sv_aux]
+												str s4, [@sv_aux, #4]
+											elseif_arch x86_64
+												movd xmm5, @r0:32
+												mulss xmm0, xmm5
+												mulss xmm1, xmm5
+												addss xmm0, dword [@sv_aux]
+												addss xmm1, dword [@sv_aux + 4]
+												movss dword [@sv_aux], xmm0
+												movss dword [@sv_aux + 4], xmm1
+											end
+											sv_aux += a1
+										end
+										sv_src += a1
+										sv_bus += a1
 									else
-										// Mono or N-channel scalar gain accumulation
+										// Case 4: Mono or multi-channel bed scalar gain accumulation
 										a2 = mem64[stack + frame.aux_gain]
 										a3 = 0
 										while a3 <u a1 do
@@ -2635,6 +2852,81 @@ contract _cb_seek
 						ret
 					end
 
+				// ---- 18. voice_set_channel_gains ----
+				align 16
+				voice_set_channel_gains:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+						let r0 @ abi.ret0, t0 @ abi.t0
+						let sv_gains @ abi.s0, sv_flags @ abi.s1
+
+						frame save abi.lr, abi.s0, abi.s1, align 16
+							sv_gains = a2
+							sv_flags:32 = a3:32
+							if sv_flags ~= 0 then
+								r0 = at.Status.INVALID
+							else
+								invoke _resolve_voice
+								if r0 == 0 then
+									r0 = at.Status.INVALID
+								else
+									mem64[r0 + at.Voice.chan_gains] = sv_gains
+									t0 = mem32[r0 + at.Voice.flags]
+									if sv_gains ~= 0 then
+										t0 |= at.VoiceFlags.SPATIAL
+									else
+										t0 &= ~at.VoiceFlags.SPATIAL
+									end
+									mem32[r0 + at.Voice.flags] = t0:32
+									r0 = at.Status.OK
+								end
+							end
+						end
+						ret
+					end
+
+				// ---- 19. voice_set_priority ----
+				align 16
+				voice_set_priority:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+						let r0 @ abi.ret0
+						let sv_prio @ abi.s0
+
+						frame save abi.lr, abi.s0, align 16
+							sv_prio:32 = a2:32
+							invoke _resolve_voice
+							if r0 == 0 then
+								r0 = at.Status.INVALID
+							else
+								mem32[r0 + at.Voice.priority] = sv_prio:32
+								r0 = at.Status.OK
+							end
+						end
+						ret
+					end
+
+				// ---- 20. voice_set_start_delay ----
+				align 16
+				voice_set_start_delay:
+					do
+						let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+						let r0 @ abi.ret0
+						let sv_delay @ abi.s0
+
+						frame save abi.lr, abi.s0, align 16
+							sv_delay:32 = a2:32
+							invoke _resolve_voice
+							if r0 == 0 then
+								r0 = at.Status.INVALID
+							else
+								mem32[r0 + at.Voice.start_delay] = sv_delay:32
+								r0 = at.Status.OK
+							end
+						end
+						ret
+					end
+
 				// ---- 18. voice_is_active ----
 				align 16
 				voice_is_active:
@@ -2692,14 +2984,18 @@ contract _cb_seek
 								sv_vptr = mem64[a0 + at.Mixer.voices]
 								sv_idx = 0
 								sv_best_h = 0
-								movi @sv_best_g, 0xFFFFFFFF
+								sv_best_g = -1
 
 								while sv_idx <u sv_cap do
 									t0 = mem32[sv_vptr + at.Voice.flags]
 									t0 &= at.VoiceFlags.ACTIVE
 									if t0 ~= 0 then
-										t1 = mem32[sv_vptr + at.Voice.gain_f32]
-										t1 &= _F32_ABS_MASK
+										// Lexicographic key: (priority << 32) | abs(gain_f32)
+										t1 = mem32[sv_vptr + at.Voice.priority]
+										t1 <<= 32
+										t0 = mem32[sv_vptr + at.Voice.gain_f32]
+										t0 &= _F32_ABS_MASK
+										t1 |= t0
 										if sv_best_h == 0 then
 											sv_best_g = t1
 											t0 = mem32[sv_vptr + at.Voice.generation]
@@ -2737,7 +3033,7 @@ contract _cb_seek
 						let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 						let sv_mx @ abi.s0, sv_dst @ abi.s1, sv_rem @ abi.s2, sv_blk @ abi.s3, sv_idx @ abi.s4
 
-						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total_frames: u64, max_blk: u64, blk_samples: u64, scratch_ptr: u64, any_solo: u64, bus_ptr: u64, meter_tmp: u8[16], bus_gain: u64, bus_step: u64, bus_target: u64, bus_ramp: u64), align 16
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(total_frames: u64, max_blk: u64, blk_samples: u64, scratch_ptr: u64, any_solo: u64, bus_ptr: u64, meter_tmp: u8[16], bus_gain: u64, bus_step: u64, bus_target: u64, bus_ramp: u64, v_delay: u64), align 16
 							sv_mx = a0
 							sv_dst = a1
 							sv_rem:32 = a2:32
@@ -2835,29 +3131,45 @@ contract _cb_seek
 												a0 = t1
 												a0 &= at.VoiceFlags.PAUSED
 												if a0 == 0 then
-													a1 = t0 // vptr
-													a0 = sv_mx
-													a2 = mem64[stack + frame.scratch_ptr]
-													a3 = sv_blk
-													t1 = mem32[t0 + at.Voice.source_kind]
-													if t1 == at.VoiceSourceKind.PCM then
-														invoke _pull_pcm_voice
-													elseif t1 == at.VoiceSourceKind.DECODER then
-														invoke _pull_stream_voice
-													elseif t1 == at.VoiceSourceKind.CALLBACK then
-														invoke _pull_stream_voice
-													end
+													a0 = mem32[t0 + at.Voice.start_delay]
+													if a0 >=u sv_blk then
+														a0 -= sv_blk
+														mem32[t0 + at.Voice.start_delay] = a0:32
+													else
+														mem64[stack + frame.v_delay] = a0
+														if a0 ~= 0 then
+															t1 = 0
+															mem32[t0 + at.Voice.start_delay] = t1:32
+														end
+														a3 = sv_blk
+														a3 -= a0
+														a1 = t0 // vptr
+														a0 = sv_mx
+														a2 = mem64[stack + frame.scratch_ptr]
+														t1 = mem32[a1 + at.Voice.source_kind]
+														if t1 == at.VoiceSourceKind.PCM then
+															invoke _pull_pcm_voice
+														elseif t1 == at.VoiceSourceKind.DECODER then
+															invoke _pull_stream_voice
+														elseif t1 == at.VoiceSourceKind.CALLBACK then
+															invoke _pull_stream_voice
+														end
 
-													// Mix scratch into main bus (and optional aux bus)
-													t0 = at.Voice.SIZE
-													t0 *= sv_idx
-													t1 = mem64[sv_mx + at.Mixer.voices]
-													t0 += t1
-													a0 = sv_mx
-													a1 = t0
-													a2 = mem64[stack + frame.scratch_ptr]
-													a3 = sv_blk
-													invoke _mix_voice_to_buses
+														// Mix pulled (sv_blk - delay) frames into bus/aux starting at frame offset delay
+														t0 = at.Voice.SIZE
+														t0 *= sv_idx
+														t1 = mem64[sv_mx + at.Mixer.voices]
+														t0 += t1
+														a0 = sv_mx
+														a1 = t0
+														a2 = mem64[stack + frame.scratch_ptr]
+														t1 = mem64[stack + frame.v_delay]
+														a3 = sv_blk
+														a3 -= t1
+														t1 <<= 32
+														a3 |= t1
+														invoke _mix_voice_to_buses
+													end
 												end
 											end
 											sv_idx += 1
