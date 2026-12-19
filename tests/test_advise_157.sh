@@ -230,14 +230,43 @@ bad_w64:
 EOF
 
 out_w64x="$("$SAPPHIRE" check --target win64_x64 --contracts --lint "$TMP/w64_bad.asm" || true)"
-assert_contains     "$out_w64x" "[win64-stack-probe-missing]"  "win64_x64: missing stack probe detected"
+assert_not_contains "$out_w64x" "[win64-stack-probe-missing]"  "win64_x64: frame auto-probe satisfies stack probe check"
 assert_contains     "$out_w64x" ":15:1 [win64-shadow-space-raw-rsp]" "win64_x64: raw [rsp+8] detected"
 assert_not_contains "$out_w64x" ":13:1 [win64-shadow-space-raw-rsp]" "win64_x64: [stack+frame.buf] allowed"
 assert_not_contains "$out_w64x" ":16:1 [win64-shadow-space-raw-rsp]" "win64_x64: outgoing [rsp+32] allowed"
 
 out_w64a="$("$SAPPHIRE" check --target win64_a64 --contracts --lint "$TMP/w64_bad.asm" || true)"
-assert_contains     "$out_w64a" "[win64-stack-probe-missing]"  "win64_a64: missing stack probe detected"
+assert_not_contains "$out_w64a" "[win64-stack-probe-missing]"  "win64_a64: frame auto-probe satisfies stack probe check"
 assert_not_contains "$out_w64a" "[win64-shadow-space-raw-rsp]" "win64_a64: no x64 shadow-space lint"
+
+# Genuine unprobed raw >=4096B stack allocation MUST trigger [win64-stack-probe-missing]
+cat > "$TMP/w64_unprobed.asm" <<'EOF'
+contract raw_unprobed
+	inputs   none
+	outputs  abi.ret0
+	clobbers abi.ret0, flags
+	stack_max 16384
+	stack_net 0
+end
+
+raw_unprobed:
+	if_arch x86
+		sub rsp, 8192
+		mov rax, [rsp]
+		add rsp, 8192
+		ret
+	elseif_arch aarch64
+		sub sp, sp, #8192
+		ldr x0, [sp]
+		add sp, sp, #8192
+		ret
+	end
+EOF
+
+out_w64x_unp="$("$SAPPHIRE" check --target win64_x64 --contracts --lint "$TMP/w64_unprobed.asm" || true)"
+assert_contains     "$out_w64x_unp" "[win64-stack-probe-missing]" "win64_x64: genuine unprobed 8192B stack detected"
+out_w64a_unp="$("$SAPPHIRE" check --target win64_a64 --contracts --lint "$TMP/w64_unprobed.asm" || true)"
+assert_contains     "$out_w64a_unp" "[win64-stack-probe-missing]" "win64_a64: genuine unprobed 8192B stack detected"
 
 # Negative: std/compress/gzip.asm probes properly on both win64_x64 & win64_a64 -> 0 findings!
 out_gz="$("$SAPPHIRE" check --target win64_x64,win64_a64 --check-unemitted --contracts --lint std/compress/gzip.asm)"

@@ -296,6 +296,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-advise-fmt", "bash tests/test_advise_fmt.sh", 1.5),
         Suite("test-advise-lint", "bash tests/test_advise_lint.sh", 1.5),
         Suite("test-advise-157", "bash tests/test_advise_157.sh", 2.0),
+        Suite("test-addr-stack-265", "bash tests/test_addr_stack_265.sh", 2.0),
         Suite("test-gpu-bindless-168", "bash tests/test_gpu_bindless_168.sh", 5.0),
         Suite("test-std-gfx-facade-170", "bash tests/test_std_gfx_facade.sh", 5.0),
         Suite("test-std-bifrost", "bash tests/test_std_bifrost.sh", 5.0),

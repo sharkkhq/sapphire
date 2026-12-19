@@ -298,6 +298,11 @@ contract emit_prefix_str
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
+contract emit_a64_sp_adj
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract emit_x64_xmm
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
@@ -955,6 +960,52 @@ s_x64_push: byte "push ", 0
 s_x64_pop:  byte "pop ", 0
 
 align 4
+// emit_a64_sp_adj(a0=prefix_str, a1=amount, a2=ctx_ptr)
+// Emits 1 instruction when amount fits AArch64 add/sub #imm12 (unshifted or <<12),
+// else 2 instructions (`amount & 0xFFF000` then `amount & 0xFFF`) covering 0..0xFFFFFF.
+emit_a64_sp_adj:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let s_pfx @ abi.s0, s_amt @ abi.s1, s_ctx @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			s_pfx = a0
+			s_amt = a1
+			s_ctx = a2
+			if s_amt <=u 4095 then
+				goto .single
+			end
+			t0 = s_amt
+			t0 &= 0xFFF
+			if t0 == 0 then
+				t1 = s_amt
+				t1 >>= 12
+				if t1 <=u 4095 then
+					goto .single
+				end
+			end
+			a0 = s_pfx
+			movi @a1, 0xFFF000
+			a1 &= s_amt
+			a2 = s_ctx
+			invoke emit_prefix_u64
+			a0 = s_pfx
+			a1 = s_amt
+			a1 &= 0xFFF
+			a2 = s_ctx
+			invoke emit_prefix_u64
+			goto .ret
+			.single:
+			a0 = s_pfx
+			a1 = s_amt
+			a2 = s_ctx
+			invoke emit_prefix_u64
+			.ret:
+		end
+		ret
+	end
+
+align 4
 // emit_x64_xmm(a0=is_load(0=store,1=load), a1=rnum, a2=off, a3=ctx_ptr)
 emit_x64_xmm:
 	do
@@ -1220,7 +1271,7 @@ emit_prologue:
 				addr.near @a0, s_a64_sub
 				a1 = t0
 				a2 = s_ctx
-				invoke emit_prefix_u64
+				invoke emit_a64_sp_adj
 				.pr_a64_sub_done:
 				s_base = mem64[s_fr + FR_SAVE_BASE]
 				s_idx = 0
@@ -1352,7 +1403,7 @@ emit_prologue:
 				addr.near @a0, s_a64_sub
 				a1 = t0
 				a2 = s_ctx
-				invoke emit_prefix_u64
+				invoke emit_a64_sp_adj
 				.pr_a64_split_done:
 			end
 			.pr_ret:
@@ -1434,7 +1485,7 @@ emit_epilogue:
 				addr.near @a0, s_a64_add
 				a1 = t0
 				a2 = s_ctx
-				invoke emit_prefix_u64
+				invoke emit_a64_sp_adj
 			end
 
 			// Restore d-registers in reverse order
@@ -1589,7 +1640,7 @@ emit_epilogue:
 				addr.near @a0, s_a64_add
 				a1 = mem64[s_fr + FR_SAVE_AREA]
 				a2 = s_ctx
-				invoke emit_prefix_u64
+				invoke emit_a64_sp_adj
 			end
 			.ep_ret:
 		end
@@ -2853,18 +2904,10 @@ parse_open_impl:
 						mem64[s_fr + FR_SAVE_AREA] = a3
 						mem64[s_fr + FR_SPLIT_SUB] = a4
 						mem64[s_fr + FR_FRAME_SZ] = a5
-						// Validate split_sub as AArch64 add/sub imm
-						if a4 >u 4095 then
-							t0 = a4
-							t0 &= 0xFFF
-							if t0 ~= 0 then
-								goto .err_a64_sz
-							end
-							t0 = a4
-							t0 >>= 12
-							if t0 >u 4095 then
-								goto .err_a64_sz
-							end
+						// Validate split_sub as 1- or 2-insn AArch64 add/sub imm (0..16 MiB - 1)
+						movi @t0, 0xFFFFFF
+						if a4 >u t0 then
+							goto .err_a64_sz
 						end
 						t0 = 0
 						if a2 >=s 2 then
@@ -2885,17 +2928,9 @@ parse_open_impl:
 				mem64[s_fr + FR_SAVE_AREA] = a3
 				t0 = 0
 				mem64[s_fr + FR_SPLIT_SUB] = t0
-				if a3 >u 4095 then
-					t0 = a3
-					t0 &= 0xFFF
-					if t0 ~= 0 then
-						goto .err_a64_sz
-					end
-					t0 = a3
-					t0 >>= 12
-					if t0 >u 4095 then
-						goto .err_a64_sz
-					end
+				movi @t0, 0xFFFFFF
+				if a3 >u t0 then
+					goto .err_a64_sz
 				end
 				t0 = 0
 				if a0 == 0 then
@@ -2962,17 +2997,9 @@ parse_open_impl:
 							a4 = a0
 							a4 += 15
 							a4 &= ~15       // a64_split_sub
-							if a4 >u 4095 then
-								t0 = a4
-								t0 &= 0xFFF
-								if t0 ~= 0 then
-									goto .err_a64_sz
-								end
-								t0 = a4
-								t0 >>= 12
-								if t0 >u 4095 then
-									goto .err_a64_sz
-								end
+							movi @t0, 0xFFFFFF
+							if a4 >u t0 then
+								goto .err_a64_sz
 							end
 							goto .lay_consts
 						end
@@ -2980,17 +3007,9 @@ parse_open_impl:
 					a3 = a5
 					a3 += 15
 					a3 &= ~15               // a64_fsz
-					if a3 >u 4095 then
-						t0 = a3
-						t0 &= 0xFFF
-						if t0 ~= 0 then
-							goto .err_a64_sz
-						end
-						t0 = a3
-						t0 >>= 12
-						if t0 >u 4095 then
-							goto .err_a64_sz
-						end
+					movi @t0, 0xFFFFFF
+					if a3 >u t0 then
+						goto .err_a64_sz
 					end
 				end
 			end
@@ -3143,7 +3162,7 @@ _po_m_loc_syn:  byte "malformed local declaration in 'frame locals(...)'", 0
 _po_m_loc_type: byte "unknown type in 'frame locals(...)'", 0
 _po_m_outargs:  byte "'frame outargs' requires a nonnegative integer size", 0
 _po_m_align:    byte "'frame align' currently supports 'align 16'", 0
-_po_m_a64_sz:   byte "AArch64 'frame' size exceeds single-instruction addressing range", 0
+_po_m_a64_sz:   byte "AArch64 'frame' size exceeds portable addressing range (16 MiB - 1)", 0
 
 // ============================================================================
 // Mechanical Instruction Expansions: addr, ldsym, movi, call, tail, vcall, sys_trap

@@ -10938,6 +10938,31 @@ check_contracts:
 										mem64[ccc + CCC_SAW_SP_COPY] = t0
 									end
 								end
+							else
+								a0 = mem64[ccc + CCC_MNEM]
+								addr.near @a1, advise.m_ldr
+								invoke sys.streq
+								if r0 ~= 0 then
+									a0 = mem64[ccc + CCC_OPS]
+									t0 = mem64[a0 + a64_enc.AO_KIND]
+									if t0 == a64_enc.AOP_REG then
+										t0 = mem64[a0 + a64_enc.AO_A]
+										if t0 == a64_enc.RCLS_X then
+											t0 = mem64[a0 + a64_enc.AO_B]
+											if t0 == 31 then
+												a0 += a64_enc.AO_SIZE
+												t0 = mem64[a0 + a64_enc.AO_KIND]
+												if t0 == a64_enc.AOP_MEM then
+													t0 = mem64[a0 + a64_enc.AO_B]
+													if t0 == 31 then
+														t0 = 1
+														mem64[ccc + CCC_SAW_PROBE] = t0
+													end
+												end
+											end
+										end
+									end
+								end
 							end
 						elseif t1 == 3 then
 							a0 = mem64[ccc + CCC_MNEM]
@@ -11161,6 +11186,26 @@ check_contracts:
 																end
 															end
 														end
+													end
+												end
+											end
+										end
+									end
+									t0 = mem64[ccc + CCC_SAW_PROBE]
+									if t0 == 0 then
+										a0 = mem64[ccc + CCC_MNEM]
+										addr.near @a1, advise.xm_test
+										invoke sys.streq
+										if r0 ~= 0 then
+											a0 = mem64[ccc + CCC_OPS]
+											t0 = mem64[a0 + x86_enc.XO_KIND]
+											if t0 == x86_enc.XOP_MEM then
+												t0 = mem64[a0 + x86_enc.XO_BASE_CLS]
+												if t0 == x86_enc.XR_GP64 then
+													t0 = mem64[a0 + x86_enc.XO_BASE_NUM]
+													if t0 == 4 then
+														t0 = 1
+														mem64[ccc + CCC_SAW_PROBE] = t0
 													end
 												end
 											end

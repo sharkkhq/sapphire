@@ -15759,7 +15759,9 @@ validate_port_checks:
 				if lo >=u t1 then
 					goto .vpc_err_astk
 				end
-				// Cross-arch invariant: AArch64 add Xd, sp, #imm12 (unshifted or <<12).
+				// Cross-arch invariant: AArch64 materializes addr_stack in 1 or 2 `add`
+				// instructions (`add Xd, sp, #(off & 0xFFF000); add Xd, Xd, #(off & 0xFFF)`),
+				// covering 0 .. 0xFFFFFF (16 MiB - 1) with zero scratch regs and zero flag clobbers.
 				// On win64_x64, subtract win64_auto_shadow (PCHK_AUX1) before AArch64 check.
 				t1 = lo
 				t0 = mem64[state + sapphire.ST_ABI]
@@ -15771,17 +15773,9 @@ validate_port_checks:
 						end
 					end
 				end
-				if t1 >u 4095 then
-					t0 = t1
-					t0 &= 0xFFF
-					if t0 ~= 0 then
-						goto .vpc_err_astk_rng
-					end
-					t0 = t1
-					t0 >>= 12
-					if t0 >u 4095 then
-						goto .vpc_err_astk_rng
-					end
+				movi @t0, 0xFFFFFF
+				if t1 >u t0 then
+					goto .vpc_err_astk_rng
 				end
 				t0 = sext32(lo)
 				if t0 ~= lo then
@@ -17401,13 +17395,13 @@ parse_port_addr_near:
 	end
 
 // parse_port_addr_stack(a0=ctx, a1=line)
-// `addr_stack @d, frame.<slot>[+const]` -> A64 `add Xd, sp, off` | x86-64 `lea d, [rsp + off]`
+// `addr_stack @d, frame.<slot>[+const]` -> A64 `add Xd, sp, off` (or 2-insn split >4095B) | x86-64 `lea d, [rsp + off]`
 parse_port_addr_stack:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, dst @ abi.s2, off_e @ abi.s3, insn @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pca: PortCheckArgs, ma: ExtMemArgs), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pca: PortCheckArgs, ma: ExtMemArgs, lim: u64, hi_e: u64, lo_e: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -17458,6 +17452,7 @@ parse_port_addr_stack:
 			t1 = mem64[t0 + frames.FR_OUTARGS_SZ]
 			a1 = mem64[t0 + frames.FR_LOCALS_SZ]
 			t1 += a1
+			mem64[stack + frame.lim] = t1
 			a1 = mem64[t0 + frames.FR_WIN64_SHADOW]
 			addr_stack @a0, frame.pca
 			mem64[a0 + PCA_CTX] = ctx
@@ -17505,6 +17500,144 @@ parse_port_addr_stack:
 				a2 = line
 				invoke emit_stmt
 			else
+				// AArch64: single `add Xd, sp, off` when encodable in 1 insn,
+				// else 2-insn `add Xd, sp, #(off & 0xFFF000); add Xd, Xd, #(off & 0xFFF)` (0..16 MiB - 1).
+				t0 = mem64[stack + frame.lim]
+				if t0 <=u 4095 then
+					goto .as_a64_single
+				end
+				a0 = ctx
+				a1 = off_e
+				invoke try_eval_port_int_quiet
+				if a2 ~= 0 then
+					if a1 == 0 then
+						if r0 >=s 0 then
+							t0 = r0
+							if t0 <=u 4095 then
+								goto .as_a64_single
+							end
+							t1 = t0
+							t1 &= 0xFFF
+							if t1 == 0 then
+								t1 = t0
+								t1 >>= 12
+								if t1 <=u 4095 then
+									goto .as_a64_single
+								end
+							end
+							mem64[stack + frame.lim] = t0
+							movi @a0, 0xFFF000
+							a0 &= t0
+							a1 = 0
+							a2 = line
+							a3 = mem64[ctx + EC_FILE]
+							invoke expr.make_int
+							mem64[stack + frame.hi_e] = r0
+							a0 = mem64[stack + frame.lim]
+							a0 &= 0xFFF
+							a1 = 0
+							a2 = line
+							a3 = mem64[ctx + EC_FILE]
+							invoke expr.make_int
+							mem64[stack + frame.lo_e] = r0
+							goto .as_a64_pair
+						end
+					end
+				end
+				// Forward constant inside >4095B frame: split expression `(off & 0xFFF000)` + `(off & 0xFFF)`
+				movi @a0, 0xFFF000
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				mem64[stack + frame.lim] = r0
+				a0 = sapphire.EXPR_BINARY
+				a1 = line
+				a2 = mem64[ctx + EC_FILE]
+				invoke expr.make_node
+				t0 = sapphire.TOK_AMP
+				mem64[r0 + sapphire.EX_OP] = t0
+				mem64[r0 + sapphire.EX_A] = off_e
+				t1 = mem64[stack + frame.lim]
+				mem64[r0 + sapphire.EX_B] = t1
+				mem64[stack + frame.hi_e] = r0
+
+				a0 = 0xFFF
+				a1 = 0
+				a2 = line
+				a3 = mem64[ctx + EC_FILE]
+				invoke expr.make_int
+				mem64[stack + frame.lim] = r0
+				a0 = sapphire.EXPR_BINARY
+				a1 = line
+				a2 = mem64[ctx + EC_FILE]
+				invoke expr.make_node
+				t0 = sapphire.TOK_AMP
+				mem64[r0 + sapphire.EX_OP] = t0
+				mem64[r0 + sapphire.EX_A] = off_e
+				t1 = mem64[stack + frame.lim]
+				mem64[r0 + sapphire.EX_B] = t1
+				mem64[stack + frame.lo_e] = r0
+
+				.as_a64_pair:
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_SP
+				a2 = 31
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = mem64[stack + frame.hi_e]
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+
+				a0 = ctx
+				addr.near @a1, ext_mn_add
+				a2 = 3
+				a3 = line
+				invoke alloc_a64
+				insn = r0
+				a0 = insn
+				a0 += a64_enc.AI_OPS
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + a64_enc.AO_SIZE
+				a1 = a64_enc.RCLS_X
+				a2 = dst
+				a3 = line
+				invoke aop_reg
+				a0 = insn
+				a0 += a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+				a1 = mem64[stack + frame.lo_e]
+				a2 = line
+				invoke aop_imm
+				a0 = ctx
+				a1 = insn
+				a2 = line
+				invoke emit_stmt
+				goto .as_ret
+
+				.as_a64_single:
 				// AArch64: add Xd, sp, off
 				a0 = ctx
 				addr.near @a1, ext_mn_add
@@ -18481,7 +18614,7 @@ ext_m_port_tinv_fr: byte "portable 'tail_invoke' is not allowed inside a 'frame'
 ext_m_port_tind_fr: byte "portable 'tail_invoke_ind' is not allowed inside a 'frame' block", 0
 ext_m_port_ind_al:  byte "portable 'invoke_ind' inside 'frame' requires 'align 16'", 0
 ext_m_mdisp_rng:    byte "memory displacement out of portable single-instruction range", 0
-ext_m_astk_rng:     byte "stack address offset out of portable single-instruction range", 0
+ext_m_astk_rng:     byte "stack address offset out of portable range (0..16 MiB - 1)", 0
 ext_m_mmio_idx:     byte "portable mmio requires immediate offset only (no register index)", 0
 ext_m_port_rot:     byte "rotate count in portable block must be an integer constant in 0..width-1", 0
 ext_m_bad_bar:      byte "expected 'barrier.r', 'barrier.w', 'barrier.rw', or 'barrier.io'", 0
