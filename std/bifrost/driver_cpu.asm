@@ -1763,6 +1763,8 @@ contract cpu_aot_cb
 				mem32[out + bt.Caps.min_buf_align] = t0:32
 				mem32[out + bt.Caps.tex_pitch_align] = t0:32
 				mem32[out + bt.Caps.shader_align] = t0:32
+				t0:32 = 1
+				mem32[out + bt.Caps.max_anisotropy] = t0:32
 				r0 = bt.Status.OK
 			end
 			ret

@@ -145,11 +145,12 @@ function init_adreno_world(c: *AdrenoVaporCap): i32
 		dst_vb[j] = c.sh.tri_verts[j]
 	end
 
-	// Create 256x256 RGBA8 color + TILE6_3 D32F depth textures
-	local td: bt.TextureDesc = { width = 256, height = 256, format = bt.FMT_RGBA8, mem = bt.MEM_GPU, ..0 }
+	// Create 256x256 RGBA8 color (CPU readback) + pure MEM_GPU D32F depth textures
+	local td: bt.TextureDesc = { width = 256, height = 256, format = bt.FMT_RGBA8, mem = bt.MEM_GPU | bt.MEM_READBACK, ..0 }
 	rc = bf.new_texture(&c.dev, &td, &c.rt_tex)
 	if rc ~= bt.OK then return rc end
 	td.format = bt.FMT_D32F
+	td.mem = bt.MEM_GPU
 	rc = bf.new_texture(&c.dev, &td, &c.d_tex)
 	if rc ~= bt.OK then return rc end
 

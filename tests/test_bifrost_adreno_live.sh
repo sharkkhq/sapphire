@@ -485,7 +485,7 @@ _main:
 			mem32[stack + frame.td + bt.TextureDesc.height] = t0:32
 			t0 = bt.Format.RGBA8
 			mem32[stack + frame.td + bt.TextureDesc.format] = t0:32
-			t0 = bt.MEM_GPU
+			t0 = bt.MEM_GPU | bt.MEM_READBACK
 			mem32[stack + frame.td + bt.TextureDesc.mem] = t0:32
 			a0 := dev
 			addr_stack @a1, frame.td
@@ -497,6 +497,8 @@ _main:
 			end
 			t0 = bt.Format.D32F
 			mem32[stack + frame.td + bt.TextureDesc.format] = t0:32
+			t0 = bt.MEM_GPU
+			mem32[stack + frame.td + bt.TextureDesc.mem] = t0:32
 			a0 := dev
 			addr_stack @a1, frame.td
 			addr_stack @a2, frame.d_tex
@@ -683,7 +685,7 @@ _main:
 			mem32[stack + frame.td + bt.TextureDesc.height] = t0:32
 			t0 = bt.Format.BGRA8
 			mem32[stack + frame.td + bt.TextureDesc.format] = t0:32
-			t0 = bt.MEM_GPU
+			t0 = bt.MEM_GPU | bt.MEM_READBACK
 			mem32[stack + frame.td + bt.TextureDesc.mem] = t0:32
 			a0 := dev
 			addr_stack @a1, frame.td

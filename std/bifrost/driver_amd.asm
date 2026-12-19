@@ -1800,8 +1800,8 @@ if_abi linux
 			mem32[out + bt.Caps.min_buf_align] = t0:32
 			mem32[out + bt.Caps.tex_pitch_align] = t0:32
 			mem32[out + bt.Caps.shader_align] = t0:32
-			t0 = 0
-			mem32[out + bt.Caps._pad0] = t0:32
+			t0 = 16
+			mem32[out + bt.Caps.max_anisotropy] = t0:32
 			r0 = bt.Status.OK
 			ret
 		end
@@ -5797,9 +5797,10 @@ end
 
 end
 
-// Composable backend regions (emits internal AMD PM4/DRM dependencies cleanly; caller/auto emits gmem.text)
+// Composable backend regions (emits internal AMD PM4/DRM/gmem dependencies cleanly)
 region core, align=16
 if_abi linux
+	emit_once gmem.text
 	emit amdgpu.text
 	emit apm4.text
 	emit acmd.core

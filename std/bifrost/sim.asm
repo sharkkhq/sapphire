@@ -895,8 +895,8 @@ caps:
 		mem32[out + bt.Caps.tex_pitch_align] = t0:32
 		t0 = 128
 		mem32[out + bt.Caps.shader_align] = t0:32
-		t0 = 0
-		mem32[out + bt.Caps._pad0] = t0:32
+		t0 = 1
+		mem32[out + bt.Caps.max_anisotropy] = t0:32
 		r0 = bt.Status.OK
 		ret
 	end

@@ -534,12 +534,13 @@ struct Caps, layout=c
 	min_buf_align: u32
 	tex_pitch_align: u32
 	shader_align: u32
-	_pad0: u32
+	max_anisotropy: u32
 end
 assert Caps.SIZE == 64
 assert Caps.vram_bytes == 16
 assert Caps.clock_hz == 24
 assert Caps.wave_size == 32
+assert Caps.max_anisotropy == 60
 
 // Contiguous OS/driver GPU memory slab (48 bytes)
 struct Slab, layout=c

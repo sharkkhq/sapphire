@@ -1261,43 +1261,40 @@ contract cb_ops_1
 							invoke format_is_block4x4
 							mem32[stack + frame.is_b4] = r0:32
 
-							sv4 = 0
+							// Hoist loop state into registers (zero stack traffic in loop)
+							sv2:32 = mem32[stack + frame.cw]
+							sv3:32 = mem32[stack + frame.ch]
 							sv0:32 = mem32[stack + frame.mips]
+							a0:32 = mem32[stack + frame.bpp]
+							a1:32 = mem32[stack + frame.is_b4]
+							a2:32 = mem32[stack + frame.aln]
+							sv4 = 0
 							sv1:32 = 0
 							while sv1:32 <u sv0:32 do
-								sv2:32 = mem32[stack + frame.cw]
-								sv3:32 = mem32[stack + frame.ch]
-								t0:32 = mem32[stack + frame.is_b4]
-								if t0:32 ~= 0 then
-									sv2:32 += 3
-									sv2:32 >>= 2
-									sv3:32 += 3
-									sv3:32 >>= 2
+								t0:32 = sv2:32
+								t1:32 = sv3:32
+								if a1:32 ~= 0 then
+									t0:32 += 3
+									t0:32 >>= 2
+									t1:32 += 3
+									t1:32 >>= 2
 								end
-								t0:32 = mem32[stack + frame.bpp]
-								sv2:32 *= t0:32
-								t1:32 = mem32[stack + frame.aln]
-								t1:32 -= 1
-								sv2:32 += t1:32
-								t0:32 = 0
-								t0:32 -= t1:32
-								t0:32 -= 1
-								sv2:32 &= t0:32
-								t0 := sv2
-								t1 := sv3
+								t0:32 *= a0:32
+								a3:32 = a2:32
+								a3:32 -= 1
+								t0:32 += a3:32
+								a3:32 = 0
+								a3:32 -= a2:32
+								t0:32 &= a3:32
 								t0 *= t1
 								sv4 += t0
 
-								t0:32 = mem32[stack + frame.cw]
-								if t0:32 >u 1 then
-									t0:32 >>= 1
+								if sv2:32 >u 1 then
+									sv2:32 >>= 1
 								end
-								mem32[stack + frame.cw] = t0:32
-								t0:32 = mem32[stack + frame.ch]
-								if t0:32 >u 1 then
-									t0:32 >>= 1
+								if sv3:32 >u 1 then
+									sv3:32 >>= 1
 								end
-								mem32[stack + frame.ch] = t0:32
 								sv1:32 += 1
 							end
 							r0 := sv4
@@ -1309,7 +1306,7 @@ contract cb_ops_1
 				// Portable single-mip layout query across ALL Bifrost backends (zero caps!)
 				tex_mip_layout:
 					do
-						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev_p: u64, tex_p: u64, out_p: u64, mip: u32, mips: u32, bpp: u32, is_b4: u32, aln: u32, lay_fl: u32, cw: u32, ch: u32), align 16
+						frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev_p: u64, tex_p: u64, out_p: u64, mip: u32, mips: u32, bpp: u32, is_b4: u32, aln: u32, lay_fl: u32), align 16
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 							let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
@@ -1379,75 +1376,92 @@ contract cb_ops_1
 							invoke format_is_block4x4
 							mem32[stack + frame.is_b4] = r0:32
 
+							// Hoist loop state into registers (zero stack traffic in loop):
+							//   a0 = cw | (ch<<32), a1 = bpp | (is_b4<<32),
+							//   a2 = out_p, a3 = aln | (lay_fl<<32),
+							//   sv2 = tex_p, sv3 = mip, sv4 = byte_off, sv0 = index
 							sv2 = mem64[stack + frame.tex_p]
 							t0:32 = mem32[sv2 + bt.Texture.width]
-							mem32[stack + frame.cw] = t0:32
-							t0:32 = mem32[sv2 + bt.Texture.height]
-							mem32[stack + frame.ch] = t0:32
+							t1:32 = mem32[sv2 + bt.Texture.height]
+							t1 <<= 32
+							t0 |= t1
+							a0 = t0
+							t0:32 = mem32[stack + frame.bpp]
+							t1:32 = mem32[stack + frame.is_b4]
+							t1 <<= 32
+							t0 |= t1
+							a1 = t0
+							t0:32 = mem32[stack + frame.aln]
+							t1:32 = mem32[stack + frame.lay_fl]
+							t1 <<= 32
+							t0 |= t1
+							a3 = t0
+							a2 = mem64[stack + frame.out_p]
 							sv3:32 = mem32[stack + frame.mip]
 							sv4 = 0 // running byte_off
 							sv0:32 = 0
 							while sv0:32 <=u sv3:32 do
-								t0:32 = mem32[stack + frame.cw]
-								t1:32 = mem32[stack + frame.ch]
+								t0:32 = a0:32
+								t1 = a0
+								t1 >>= 32
 								if sv0:32 == sv3:32 then
-									a3 = mem64[stack + frame.out_p]
-									mem32[a3 + bt.MipLayout.width] = t0:32
-									mem32[a3 + bt.MipLayout.height] = t1:32
+									mem32[a2 + bt.MipLayout.width] = t0:32
+									mem32[a2 + bt.MipLayout.height] = t1:32
 								end
-								sv1:32 = mem32[stack + frame.is_b4]
+								sv1 = a1
+								sv1 >>= 32
 								if sv1:32 ~= 0 then
 									t0:32 += 3
 									t0:32 >>= 2
 									t1:32 += 3
 									t1:32 >>= 2
 								end
-								sv1:32 = mem32[stack + frame.bpp]
+								sv1:32 = a1:32
 								t0:32 *= sv1:32
 								if sv0:32 == 0 then
 									sv1:32 = mem32[sv2 + bt.Texture.pitch]
 									if sv1:32 ~= 0 then
 										t0:32 = sv1:32
 									else
-										sv1:32 = mem32[stack + frame.aln]
+										sv1:32 = a3:32
 										sv1:32 -= 1
 										t0:32 += sv1:32
-										a0:32 = 0
-										a0:32 -= sv1:32
-										a0:32 -= 1
-										t0:32 &= a0:32
+										sv1:32 = 0
+										sv1:32 -= a3:32
+										t0:32 &= sv1:32
 									end
 								else
-									sv1:32 = mem32[stack + frame.aln]
+									sv1:32 = a3:32
 									sv1:32 -= 1
 									t0:32 += sv1:32
-									a0:32 = 0
-									a0:32 -= sv1:32
-									a0:32 -= 1
-									t0:32 &= a0:32
+									sv1:32 = 0
+									sv1:32 -= a3:32
+									t0:32 &= sv1:32
 								end
-								a0 := t0
-								a0 *= t1 // mip bytes
+								sv1 = t0
+								sv1 *= t1 // mip bytes
 								if sv0:32 == sv3:32 then
-									a3 = mem64[stack + frame.out_p]
-									mem64[a3 + bt.MipLayout.byte_off] = sv4
-									mem64[a3 + bt.MipLayout.size_bytes] = a0
-									mem32[a3 + bt.MipLayout.pitch] = t0:32
-									t1:32 = mem32[stack + frame.lay_fl]
-									mem32[a3 + bt.MipLayout.flags] = t1:32
+									mem64[a2 + bt.MipLayout.byte_off] = sv4
+									mem64[a2 + bt.MipLayout.size_bytes] = sv1
+									mem32[a2 + bt.MipLayout.pitch] = t0:32
+									t1 = a3
+									t1 >>= 32
+									mem32[a2 + bt.MipLayout.flags] = t1:32
 								else
-									sv4 += a0
+									sv4 += sv1
 								end
-								t0:32 = mem32[stack + frame.cw]
+								t0:32 = a0:32
 								if t0:32 >u 1 then
 									t0:32 >>= 1
 								end
-								mem32[stack + frame.cw] = t0:32
-								t0:32 = mem32[stack + frame.ch]
-								if t0:32 >u 1 then
-									t0:32 >>= 1
+								t1 = a0
+								t1 >>= 32
+								if t1:32 >u 1 then
+									t1:32 >>= 1
 								end
-								mem32[stack + frame.ch] = t0:32
+								t1 <<= 32
+								t0 |= t1
+								a0 = t0
 								sv0:32 += 1
 							end
 							r0 = bt.Status.OK
