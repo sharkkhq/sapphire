@@ -8,6 +8,7 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as crph
 
 // ---- Error Codes ----
 export const SPK_OK:              i32 = 0
@@ -33,6 +34,7 @@ export const SPK_CHUNK_BYTES_MAX:      u32 = 1048576
 export const SPK_COMP_NONE:            u8 = 0
 export const SPK_COMP_LZ4:             u8 = 1
 export const SPK_COMP_ZSTD:            u8 = 2
+export const SPK_COMP_CORPHISH:        u8 = 3
 
 // SpkHeader.flags
 export const SPK_F_CONTENT_DEDUP:      u32 = 1
@@ -46,15 +48,21 @@ export const SPK_DIR_F_KNOWN_MASK:     u32 = 1
 export const SPK_TOMBSTONE_BLOB_INDEX: u32 = 0xFFFFFFFF
 
 // SpkBlobEntry.flags
-export const SPK_BLOB_F_PAGE_ALIGNED:  u8 = 1
-export const SPK_BLOB_F_KNOWN_MASK:    u8 = 1
+export const SPK_BLOB_F_PAGE_ALIGNED:   u8 = 1
+export const SPK_BLOB_F_SEEKABLE_FRAME: u8 = 2
+export const SPK_BLOB_F_KNOWN_MASK:     u8 = 3
 
 // Scratch size constants (bytes, caller-owned)
-export const SPK_BLAKE3_CTX_BYTES:       usize = 1872
-export const SPK_LZ4_SCRATCH_BYTES:      usize = 4096
-export const SPK_ZSTD_DEC_SCRATCH_BYTES: usize = 147456
-export const SPK_ZSTD_ENC_SCRATCH_BYTES: usize = 163840
-export const SPK_MAX_PATH_LEN:           usize = 65535
+export const SPK_BLAKE3_CTX_BYTES:           usize = 1872
+export const SPK_LZ4_SCRATCH_BYTES:          usize = 4096
+export const SPK_ZSTD_DEC_SCRATCH_BYTES:     usize = 147456
+export const SPK_ZSTD_ENC_SCRATCH_BYTES:     usize = 163840
+export const SPK_CORPHISH_DEC_SCRATCH_64K:   usize = 163840
+export const SPK_CORPHISH_DEC_SCRATCH_BYTES: usize = 294912
+export const SPK_MAX_PATH_LEN:               usize = 65535
+
+const CRPH_TIER_VICE_GRIP: u8 = 4
+const CRPH_TIER_ENDEAVOR:  u8 = 6
 
 // ---- On-Disk Binary Structures (little-endian, layout=c) ----
 
@@ -172,20 +180,22 @@ end
 const assert(sizeof(SpkReadRange) == 48)
 
 export struct SpkBuildConfig
-    out_buf:       *u8
-    out_cap:       usize
-    work_buf:      *u8
-    work_cap:      usize
-    max_entries:   u32
-    max_blobs:     u32
-    max_chunks:    u32
-    strings_cap:   u32
-    flags:         u32
-    chunk_bytes:   u32
-    pack_tier:     u16
-    page_shift:    u8
-    default_codec: u8
-    _pad0:         u32
+    out_buf:         *u8
+    out_cap:         usize
+    work_buf:        *u8
+    work_cap:        usize
+    max_entries:     u32
+    max_blobs:       u32
+    max_chunks:      u32
+    strings_cap:     u32
+    flags:           u32
+    chunk_bytes:     u32
+    pack_tier:       u16
+    page_shift:      u8
+    default_codec:   u8
+    corphish_tier:   u8
+    corphish_facade: u8
+    _pad0:           u16
 end
 const assert(sizeof(SpkBuildConfig) == 64)
 
@@ -197,42 +207,66 @@ export struct SpkBuildAddReq
     asset_magic_kind: u16
     codec:            u8
     align_page:       u8
-    _pad0:            u32
+    corphish_tier:    u8
+    corphish_facade:  u8
+    blob_flags:       u8
+    _pad0:            u8
 end
 const assert(sizeof(SpkBuildAddReq) == 40)
 
 export struct SpkBuilder
-    out_buf:       *u8
-    out_cap:       usize
-    payload_off:   u64
-    payload_cur:   u64
-    dirs:          *SpkDirEntry
-    blobs:         *SpkBlobEntry
-    chunks:        *SpkChunkDesc
-    strings:       *u8
-    enc_scratch:   *u8
-    enc_cap:       usize
-    b3_ctx:        *u8
-    dir_count:     u32
-    dir_cap:       u32
-    blob_count:    u32
-    blob_cap:      u32
-    chunk_count:   u32
-    chunk_cap:     u32
-    strings_len:   u32
-    strings_cap:   u32
-    flags:         u32
-    chunk_bytes:   u32
-    pack_tier:     u16
-    page_shift:    u8
-    default_codec: u8
-    _pad0:         u32
+    out_buf:         *u8
+    out_cap:         usize
+    payload_off:     u64
+    payload_cur:     u64
+    dirs:            *SpkDirEntry
+    blobs:           *SpkBlobEntry
+    chunks:          *SpkChunkDesc
+    strings:         *u8
+    enc_scratch:     *u8
+    enc_cap:         usize
+    b3_ctx:          *u8
+    dir_count:       u32
+    dir_cap:         u32
+    blob_count:      u32
+    blob_cap:        u32
+    chunk_count:     u32
+    chunk_cap:       u32
+    strings_len:     u32
+    strings_cap:     u32
+    flags:           u32
+    chunk_bytes:     u32
+    pack_tier:       u16
+    page_shift:      u8
+    default_codec:   u8
+    corphish_tier:   u8
+    corphish_facade: u8
+    _pad0:           u16
 end
 const assert(sizeof(SpkBuilder) == 136)
 
 // ---- Internal Helpers ----
 
 region decode
+
+export function spk_corphish_qlog_for_chunk(chunk_bytes: u32): u32
+    if chunk_bytes <= 32768 then
+        return 15
+    elseif chunk_bytes <= 65536 then
+        return 16
+    elseif chunk_bytes <= 131072 then
+        return 17
+    elseif chunk_bytes <= 262144 then
+        return 18
+    elseif chunk_bytes <= 524288 then
+        return 19
+    end
+    return 20
+end
+
+export function spk_corphish_dec_scratch(chunk_bytes: u32): usize
+    return crph.decompress_scratch_size(spk_corphish_qlog_for_chunk(chunk_bytes))
+end
 
 function align_up(v: u64, align: u64): u64
     local mask: u64 = align - 1
@@ -569,10 +603,13 @@ function validate_dir_and_blobs(data: *const u8, hdr: *const SpkHeader, meta: *c
         local bp: *const u8 = (blobs_base + ((bi as usize) * sizeof(SpkBlobEntry))) as *const u8
         local _ = smem.copy((&b) as *u8, bp, sizeof(SpkBlobEntry))
 
-        if b.codec > SPK_COMP_ZSTD then
+        if b.codec > SPK_COMP_CORPHISH then
             return SPK_ERR_INVAL
         end
         if (b.flags & (~SPK_BLOB_F_KNOWN_MASK)) ~= 0 then
+            return SPK_ERR_INVAL
+        end
+        if (b.flags & SPK_BLOB_F_SEEKABLE_FRAME) ~= 0 and b.codec ~= SPK_COMP_CORPHISH then
             return SPK_ERR_INVAL
         end
         if b.reserved0 ~= 0 or b.reserved1 ~= 0 then
@@ -596,6 +633,26 @@ function validate_dir_and_blobs(data: *const u8, hdr: *const SpkHeader, meta: *c
             end
             if b.stored_bytes ~= b.logical_bytes then
                 return SPK_ERR_INVAL
+            end
+        elseif (b.flags & SPK_BLOB_F_SEEKABLE_FRAME) ~= 0 then
+            if b.logical_bytes == 0 then
+                if b.chunk_count ~= 0 or b.first_chunk ~= 0 or b.stored_bytes ~= 0 then
+                    return SPK_ERR_INVAL
+                end
+            else
+                if b.chunk_count ~= 1 then
+                    return SPK_ERR_INVAL
+                end
+                if not range_ok(b.first_chunk as u64, 1, meta.chunk_count as u64) then
+                    return SPK_ERR_INVAL
+                end
+                local c: SpkChunkDesc
+                local cidx: usize = b.first_chunk as usize
+                local cp: *const u8 = (chunks_base + (cidx * sizeof(SpkChunkDesc))) as *const u8
+                local _ = smem.copy((&c) as *u8, cp, sizeof(SpkChunkDesc))
+                if c.rel_off ~= 0 or (c.stored_bytes as u64) ~= b.stored_bytes then
+                    return SPK_ERR_INVAL
+                end
             end
         else
             local exp_chunks: u64 = 0
@@ -647,7 +704,7 @@ export function spk_validate(data: *const u8, len: usize, out_arch: *SpkArchive,
     if hdr.page_shift < SPK_PAGE_SHIFT_MIN or hdr.page_shift > SPK_PAGE_SHIFT_MAX then
         return SPK_ERR_INVAL
     end
-    if hdr.default_codec > SPK_COMP_ZSTD then
+    if hdr.default_codec > SPK_COMP_CORPHISH then
         return SPK_ERR_INVAL
     end
     if (hdr.flags & (~SPK_F_KNOWN_MASK)) ~= 0 then
@@ -941,11 +998,100 @@ export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange
         return SPK_OK
     end
 
-    // Compressed chunk streaming path (LZ4 or ZSTD)
+    local chunks_base: usize = (arch.data as usize) + (arch.meta.chunks_off as usize)
+    local blob_base: usize = (arch.data as usize) + (b.payload_off as usize)
+    local dst_cur: usize = req.dst as usize
+    local rem: usize = req.len
+    local cur_off: u64 = req.off
+
+    // Single-frame seekable CRPH path (O(1) quantum random access via SEEK table)
+    if b.codec == SPK_COMP_CORPHISH and (b.flags & SPK_BLOB_F_SEEKABLE_FRAME) ~= 0 then
+        local desc: SpkChunkDesc
+        local cp: *const u8 = (chunks_base + ((b.first_chunk as usize) * sizeof(SpkChunkDesc))) as *const u8
+        local _ = smem.copy((&desc) as *u8, cp, sizeof(SpkChunkDesc))
+
+        local stored_ptr: *const u8 = (blob_base + (desc.rel_off as usize)) as *const u8
+        local ccrc: u32 = crc32c.hash(stored_ptr, desc.stored_bytes as usize)
+        if ccrc ~= desc.chunk_crc32c then
+            return SPK_ERR_CORRUPT
+        end
+
+        if (desc.stored_bytes as u64) == b.logical_bytes then
+            local raw_p: *const u8 = ((stored_ptr as usize) + (req.off as usize)) as *const u8
+            local _r = smem.copy(req.dst, raw_p, req.len)
+            return SPK_OK
+        end
+
+        local fh: crph.FrameHeader
+        if not crph.frame_info(stored_ptr, desc.stored_bytes as usize, &fh) then
+            return SPK_ERR_CORRUPT
+        end
+        if fh.uncompressed_size ~= b.logical_bytes then
+            return SPK_ERR_CORRUPT
+        end
+        local req_flags: u8 = (crph.FLAG_SEEK_TABLE as u8) | (crph.FLAG_INDEPENDENT as u8)
+        if (fh.flags & req_flags) ~= req_flags then
+            return SPK_ERR_CORRUPT
+        end
+
+        local qlog: u32 = fh.quantum_log as u32
+        local dec_need: usize = crph.decompress_scratch_size(qlog)
+        if dec_need == 0 then
+            return SPK_ERR_CORRUPT
+        end
+        local qsize: u64 = (1 as u64) << (qlog as u64)
+        local qbuf_aligned: usize = align_up(qsize, 8) as usize
+        if req.scratch == nil or req.scratch_cap < (qbuf_aligned + dec_need) then
+            return SPK_ERR_NO_SPACE
+        end
+
+        local q0: u64 = req.off / qsize
+        local q1: u64 = (req.off + (req.len as u64) - 1) / qsize
+        if q1 > 0xFFFFFFFF then
+            return SPK_ERR_CORRUPT
+        end
+        local qi: u64 = q0
+        while qi <= q1 do
+            local dp: crph.CorphishDecParams
+            dp.src = stored_ptr as u64
+            dp.src_len = desc.stored_bytes as usize
+            dp.dst = req.scratch as u64
+            dp.dst_cap = qsize as usize
+            dp.scratch = ((req.scratch as usize) + qbuf_aligned) as u64
+            dp.scratch_len = dec_need
+
+            local dec_len, dok = crph.decompress_quantum(&dp, qi as u32)
+            local q_start: u64 = qi * qsize
+            local q_exp: u64 = b.logical_bytes - q_start
+            if q_exp > qsize then
+                q_exp = qsize
+            end
+            if (not dok) or (dec_len as u64) ~= q_exp then
+                return SPK_ERR_CORRUPT
+            end
+
+            local in_q_off: usize = (cur_off - q_start) as usize
+            local take: usize = (q_exp as usize) - in_q_off
+            if take > rem then
+                take = rem
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_q_off) as *const u8
+            local _d = smem.copy(dst_cur as *u8, dec_p, take)
+
+            dst_cur = dst_cur + take
+            cur_off = cur_off + (take as u64)
+            rem = rem - take
+            qi = qi + 1
+        end
+        return SPK_OK
+    end
+
+    // Compressed chunk streaming path (LZ4, ZSTD, or chunked CORPHISH)
     local chunk_sz: u64 = arch.hdr.chunk_bytes as u64
+    local cbuf_aligned: usize = align_up(chunk_sz, 8) as usize
     local need_scratch: usize = chunk_sz as usize
     if b.codec == SPK_COMP_ZSTD then
-        need_scratch = (align_up(chunk_sz, 8) as usize) + SPK_ZSTD_DEC_SCRATCH_BYTES
+        need_scratch = cbuf_aligned + SPK_ZSTD_DEC_SCRATCH_BYTES
     end
     if req.scratch == nil or req.scratch_cap < need_scratch then
         return SPK_ERR_NO_SPACE
@@ -953,11 +1099,6 @@ export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange
 
     local c0: u64 = req.off / chunk_sz
     local c1: u64 = (req.off + (req.len as u64) - 1) / chunk_sz
-    local chunks_base: usize = (arch.data as usize) + (arch.meta.chunks_off as usize)
-    local blob_base: usize = (arch.data as usize) + (b.payload_off as usize)
-    local dst_cur: usize = req.dst as usize
-    local rem: usize = req.len
-    local cur_off: u64 = req.off
 
     local ci: u64 = c0
     while ci <= c1 do
@@ -996,9 +1137,37 @@ export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange
             local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
             local _ = smem.copy(dst_cur as *u8, dec_p, take)
         elseif b.codec == SPK_COMP_ZSTD then
-            local zscratch: *u8 = ((req.scratch as usize) + (align_up(chunk_sz, 8) as usize)) as *u8
+            local zscratch: *u8 = ((req.scratch as usize) + cbuf_aligned) as *u8
             local dec_len, zerr = zstd.decompress(stored_ptr, desc.stored_bytes as usize, req.scratch, chunk_log as usize, zscratch)
             if zerr ~= 0 or (dec_len as u64) ~= chunk_log then
+                return SPK_ERR_CORRUPT
+            end
+            local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
+            local _ = smem.copy(dst_cur as *u8, dec_p, take)
+        elseif b.codec == SPK_COMP_CORPHISH then
+            local fh: crph.FrameHeader
+            if not crph.frame_info(stored_ptr, desc.stored_bytes as usize, &fh) then
+                return SPK_ERR_CORRUPT
+            end
+            if fh.uncompressed_size ~= chunk_log then
+                return SPK_ERR_CORRUPT
+            end
+            local dec_need: usize = crph.decompress_scratch_size(fh.quantum_log as u32)
+            if dec_need == 0 then
+                return SPK_ERR_CORRUPT
+            end
+            if req.scratch_cap < (cbuf_aligned + dec_need) then
+                return SPK_ERR_NO_SPACE
+            end
+            local dp: crph.CorphishDecParams
+            dp.src = stored_ptr as u64
+            dp.src_len = desc.stored_bytes as usize
+            dp.dst = req.scratch as u64
+            dp.dst_cap = chunk_log as usize
+            dp.scratch = ((req.scratch as usize) + cbuf_aligned) as u64
+            dp.scratch_len = dec_need
+            local dec_len, dok = crph.decompress(&dp)
+            if (not dok) or (dec_len as u64) ~= chunk_log then
                 return SPK_ERR_CORRUPT
             end
             local dec_p: *const u8 = ((req.scratch as usize) + in_chunk_off) as *const u8
@@ -1023,6 +1192,27 @@ end
 region encode
 	asm [=[	emit_once decode]=]
 
+export function spk_corphish_enc_scratch(tier: u32, chunk_bytes: u32): usize
+    local t: u32 = tier
+    if t == 0 then
+        t = CRPH_TIER_VICE_GRIP as u32
+    end
+    return crph.enc_scratch_size(t, spk_corphish_qlog_for_chunk(chunk_bytes))
+end
+
+function _spk_crph_pair_ok(tier: u32, facade: u32): bool
+    if tier > (CRPH_TIER_ENDEAVOR as u32) then
+        return false
+    end
+    if tier <= 1 then
+        return facade == 0
+    end
+    if tier == (CRPH_TIER_ENDEAVOR as u32) then
+        return facade <= 10 or facade == (crph.FACADE_AUTO as u32)
+    end
+    return facade <= 10
+end
+
 export function spk_build_init(b: *SpkBuilder, cfg: *const SpkBuildConfig): i32
     if b == nil or cfg == nil or cfg.out_buf == nil or cfg.work_buf == nil then
         return SPK_ERR_INVAL
@@ -1030,7 +1220,14 @@ export function spk_build_init(b: *SpkBuilder, cfg: *const SpkBuildConfig): i32
     if cfg.page_shift < SPK_PAGE_SHIFT_MIN or cfg.page_shift > SPK_PAGE_SHIFT_MAX then
         return SPK_ERR_INVAL
     end
-    if cfg.default_codec > SPK_COMP_ZSTD then
+    if cfg.default_codec > SPK_COMP_CORPHISH then
+        return SPK_ERR_INVAL
+    end
+    local init_tier: u32 = cfg.corphish_tier as u32
+    if init_tier == 0 then
+        init_tier = CRPH_TIER_VICE_GRIP as u32
+    end
+    if not _spk_crph_pair_ok(init_tier, cfg.corphish_facade as u32) then
         return SPK_ERR_INVAL
     end
     if (cfg.flags & (~SPK_F_KNOWN_MASK)) ~= 0 then
@@ -1104,6 +1301,8 @@ export function spk_build_init(b: *SpkBuilder, cfg: *const SpkBuildConfig): i32
     b.pack_tier = cfg.pack_tier
     b.page_shift = cfg.page_shift
     b.default_codec = cfg.default_codec
+    b.corphish_tier = cfg.corphish_tier
+    b.corphish_facade = cfg.corphish_facade
     return SPK_OK
 end
 
@@ -1124,13 +1323,13 @@ function builder_has_path(b: *const SpkBuilder, h: u64, norm: *const u8, norm_le
     return false
 end
 
-function builder_find_dedup_blob(b: *const SpkBuilder, digest: *const u8, logical_bytes: u64, codec: u8, need_page_mask: u64): (u32, bool)
+function builder_find_dedup_blob(b: *const SpkBuilder, digest: *const u8, logical_bytes: u64, codec: u8, need_page_mask: u64, seekable_flag: u8): (u32, bool)
     local i: u32 = 0
     while i < b.blob_count do
         local be: SpkBlobEntry
         local bp: *const u8 = ((b.blobs as usize) + ((i as usize) * sizeof(SpkBlobEntry))) as *const u8
         local _ = smem.copy((&be) as *u8, bp, sizeof(SpkBlobEntry))
-        if be.logical_bytes == logical_bytes and be.codec == codec and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
+        if be.logical_bytes == logical_bytes and be.codec == codec and (be.flags & SPK_BLOB_F_SEEKABLE_FRAME) == seekable_flag and smem.eq((&be.blake3_256[0]) as *const u8, digest, 32) then
             if need_page_mask == 0 or ((be.flags & SPK_BLOB_F_PAGE_ALIGNED) ~= 0 and (be.payload_off & need_page_mask) == 0) then
                 return i, true
             end
@@ -1154,7 +1353,28 @@ export function spk_build_add(b: *SpkBuilder, req: *const SpkBuildAddReq): i32
     if req.payload_len > 0 and req.payload == nil then
         return SPK_ERR_INVAL
     end
-    if req.codec > SPK_COMP_ZSTD then
+    if req.codec > SPK_COMP_CORPHISH then
+        return SPK_ERR_INVAL
+    end
+    if (req.blob_flags & (~SPK_BLOB_F_SEEKABLE_FRAME)) ~= 0 then
+        return SPK_ERR_INVAL
+    end
+    local want_seekable: bool = (req.blob_flags & SPK_BLOB_F_SEEKABLE_FRAME) ~= 0
+    if want_seekable and req.codec ~= SPK_COMP_CORPHISH then
+        return SPK_ERR_INVAL
+    end
+    local crph_tier: u32 = req.corphish_tier as u32
+    local crph_facade: u32 = req.corphish_facade as u32
+    if crph_tier == 0 then
+        crph_tier = b.corphish_tier as u32
+        if crph_facade == 0 then
+            crph_facade = b.corphish_facade as u32
+        end
+    end
+    if crph_tier == 0 then
+        crph_tier = CRPH_TIER_VICE_GRIP as u32
+    end
+    if not _spk_crph_pair_ok(crph_tier, crph_facade) then
         return SPK_ERR_INVAL
     end
     if b.dir_count >= b.dir_cap then
@@ -1196,10 +1416,15 @@ export function spk_build_add(b: *SpkBuilder, req: *const SpkBuildAddReq): i32
         need_page_mask = page_size - 1
     end
 
+    local seekable_flag: u8 = 0
+    if want_seekable then
+        seekable_flag = SPK_BLOB_F_SEEKABLE_FRAME
+    end
+
     local blob_idx: u32 = 0
     local reused: bool = false
     if (b.flags & SPK_F_CONTENT_DEDUP) ~= 0 then
-        local found_idx, found_ok = builder_find_dedup_blob(b, (&digest[0]) as *const u8, req.payload_len as u64, req.codec, need_page_mask)
+        local found_idx, found_ok = builder_find_dedup_blob(b, (&digest[0]) as *const u8, req.payload_len as u64, req.codec, need_page_mask, seekable_flag)
         blob_idx = found_idx
         reused = found_ok
     end
@@ -1237,6 +1462,68 @@ export function spk_build_add(b: *SpkBuilder, req: *const SpkBuildAddReq): i32
                 local dst_p: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
                 local _ = smem.copy(dst_p, req.payload, req.payload_len)
                 b.payload_cur = b.payload_cur + (req.payload_len as u64)
+            end
+        elseif req.codec == SPK_COMP_CORPHISH and want_seekable then
+            bflags = bflags | SPK_BLOB_F_SEEKABLE_FRAME
+            if req.payload_len > 0 then
+                if b.chunk_count >= b.chunk_cap then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return SPK_ERR_NO_SPACE
+                end
+                local qlog: u32 = spk_corphish_qlog_for_chunk(b.chunk_bytes)
+                local enc_need: usize = crph.enc_scratch_size(crph_tier, qlog)
+                if b.enc_cap < enc_need then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return SPK_ERR_NO_SPACE
+                end
+                local cdst: *u8 = ((b.out_buf as usize) + (b.payload_cur as usize)) as *u8
+                local avail: usize = (b.out_cap as usize) - (b.payload_cur as usize)
+                if avail < req.payload_len then
+                    builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                    return SPK_ERR_NO_SPACE
+                end
+
+                local stored: usize = 0
+                local comp_ok: bool = false
+                local ep: crph.CorphishEncParams
+                ep.src = req.payload as u64
+                ep.src_len = req.payload_len
+                ep.dst = cdst as u64
+                ep.dst_cap = avail
+                ep.scratch = b.enc_scratch as u64
+                ep.scratch_len = b.enc_cap
+                ep.tier = crph_tier
+                ep.effort = 0
+                ep.flags = (crph.FLAG_SEEK_TABLE | crph.FLAG_INDEPENDENT) as u32
+                ep.quantum_log = qlog
+                ep.facade_mode = crph_facade
+                ep.lambda = 0
+                local cl, cok = crph.compress(&ep)
+                if cok and cl < req.payload_len and (cl as u64) <= 0xFFFFFFFF then
+                    stored = cl
+                    comp_ok = true
+                end
+
+                if not comp_ok then
+                    if (req.payload_len as u64) > 0xFFFFFFFF then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return SPK_ERR_INVAL
+                    end
+                    local _ = smem.copy(cdst, req.payload, req.payload_len)
+                    stored = req.payload_len
+                end
+
+                first_chunk = b.chunk_count
+                local desc: SpkChunkDesc
+                desc.rel_off = 0
+                desc.stored_bytes = stored as u32
+                desc.chunk_crc32c = crc32c.hash(cdst as *const u8, stored)
+                local dp: *u8 = ((b.chunks as usize) + ((b.chunk_count as usize) * sizeof(SpkChunkDesc))) as *u8
+                local _ = smem.copy(dp, (&desc) as *const u8, sizeof(SpkChunkDesc))
+
+                b.chunk_count = b.chunk_count + 1
+                chunk_cnt = 1
+                b.payload_cur = b.payload_cur + (stored as u64)
             end
         else
             if req.payload_len > 0 then
@@ -1294,6 +1581,31 @@ export function spk_build_add(b: *SpkBuilder, req: *const SpkBuildAddReq): i32
                             stored = zl
                             comp_ok = true
                         end
+                    end
+                elseif req.codec == SPK_COMP_CORPHISH then
+                    local qlog: u32 = spk_corphish_qlog_for_chunk(b.chunk_bytes)
+                    local enc_need: usize = crph.enc_scratch_size(crph_tier, qlog)
+                    if b.enc_cap < enc_need then
+                        builder_rollback(b, orig_payload_cur, orig_chunk_count, orig_blob_count, orig_strings_len)
+                        return SPK_ERR_NO_SPACE
+                    end
+                    local ep: crph.CorphishEncParams
+                    ep.src = csrc as u64
+                    ep.src_len = clen
+                    ep.dst = cdst as u64
+                    ep.dst_cap = avail
+                    ep.scratch = b.enc_scratch as u64
+                    ep.scratch_len = b.enc_cap
+                    ep.tier = crph_tier
+                    ep.effort = 0
+                    ep.flags = crph.FLAG_FRAME_CHECKSUM as u32
+                    ep.quantum_log = qlog
+                    ep.facade_mode = crph_facade
+                    ep.lambda = 0
+                    local cl, cok = crph.compress(&ep)
+                    if cok and cl < clen then
+                        stored = cl
+                        comp_ok = true
                     end
                 end
 

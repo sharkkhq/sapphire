@@ -100,9 +100,13 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as crph
 import "std/storage/spk.asm" as spk
 import "std/storage/sidx.asm" as sidx
 
+export spk_corphish_qlog_for_chunk, function
+export spk_corphish_dec_scratch, function
+export spk_corphish_enc_scratch, function
 export spk_normalize_path, function
 export spk_path_is_normalized, function
 export spk_norm_hash64, function
@@ -124,7 +128,10 @@ export sidx_merge, function
 export sidx_validate, function
 export sidx_find, function
 
-alias spk_normalize_path      = spk.spk_normalize_path
+alias spk_corphish_qlog_for_chunk = spk.spk_corphish_qlog_for_chunk
+alias spk_corphish_dec_scratch    = spk.spk_corphish_dec_scratch
+alias spk_corphish_enc_scratch    = spk.spk_corphish_enc_scratch
+alias spk_normalize_path          = spk.spk_normalize_path
 alias spk_path_is_normalized  = spk.spk_path_is_normalized
 alias spk_norm_hash64         = spk.spk_norm_hash64
 alias spk_path_eq_norm        = spk.spk_path_eq_norm
@@ -146,15 +153,17 @@ alias sidx_validate           = sidx.sidx_validate
 alias sidx_find               = sidx.sidx_find
 
 region text, exec, align=16
-	emit smem.text
-	emit crc32c.text
-	emit blake3.text
-	emit lz4.text
-	emit zstd.text
-	emit spk.text
-	emit sidx.text
+	emit_once smem.text
+	emit_once crc32c.text
+	emit_once blake3.text
+	emit_once lz4.text
+	emit_once zstd.text
+	emit_once crph.text
+	emit_once spk.text
+	emit_once sidx.text
 	align 16
-	emit crc32c.rodata
+	emit_once crph.rodata
+	emit_once crc32c.rodata
 end
 EOF
 
@@ -198,7 +207,7 @@ for tgt in "${ALL6_ARR[@]}"; do
 				sym_pfx=""
 				;;
 		esac
-		for sym in spk_validate spk_find spk_find_blob_by_blake3 spk_slice_raw spk_read_range spk_build_init spk_build_add spk_build_finish sidx_merge sidx_validate sidx_find; do
+		for sym in spk_corphish_qlog_for_chunk spk_corphish_dec_scratch spk_corphish_enc_scratch spk_validate spk_find spk_find_blob_by_blake3 spk_slice_raw spk_read_range spk_build_init spk_build_add spk_build_finish sidx_merge sidx_validate sidx_find; do
 			if ! grep -q "Name: ${sym_pfx}${sym}" "$TMP/readobj_${tgt}.txt"; then
 				echo "FAIL: missing exported symbol ${sym_pfx}${sym} in $out_obj"
 				exit 1
@@ -220,18 +229,24 @@ import "std/storage/spk.asm" as spk
 import "std/storage/sidx.asm" as sidx
 
 export struct TestArena
-    pack_a:    [262144]u8  // 256 KiB
-    pack_b:    [65536]u8   // 64 KiB
-    pack_c:    [65536]u8   // 64 KiB
-    pack_mut:  [262144]u8  // 256 KiB (+3 unaligned & tamper buffer)
-    sidx_a:    [65536]u8   // 64 KiB
-    sidx_b:    [65536]u8   // 64 KiB
-    work:      [262144]u8  // 256 KiB builder/merge/codec scratch
-    scratch:   [262144]u8  // 256 KiB decompress/validate scratch
-    src_big:   [81920]u8   // 80 KiB (> 64 KiB multi-chunk test payload)
-    src_zstd:  [16384]u8   // 16 KiB ZSTD test payload
-    src_raw:   [1024]u8    // 1 KiB NONE page-aligned payload
-    out_buf:   [81920]u8   // 80 KiB readback buffer
+    crph_vg_stored:    u64
+    crph_wg_stored:    u64
+    crph_seek_stored:  u64
+    pack_a:            [262144]u8  // 256 KiB
+    pack_b:            [65536]u8   // 64 KiB
+    pack_c:            [65536]u8   // 64 KiB
+    pack_mut:          [262144]u8  // 256 KiB (+3 unaligned & tamper buffer)
+    pack_crph:         [524288]u8  // 512 KiB Corphish archive buffer
+    sidx_a:            [65536]u8   // 64 KiB
+    sidx_b:            [65536]u8   // 64 KiB
+    work:              [2097152]u8 // 2 MiB builder/merge/codec scratch (covers Endeavor)
+    scratch:           [524288]u8  // 512 KiB decompress/validate scratch
+    src_big:           [81920]u8   // 80 KiB (> 64 KiB multi-chunk test payload)
+    src_zstd:          [16384]u8   // 16 KiB ZSTD test payload
+    src_raw:           [1024]u8    // 1 KiB NONE page-aligned payload
+    src_crph:          [163840]u8  // 160 KiB (> 128 KiB, 3 quanta @ 64 KiB)
+    out_buf:           [81920]u8   // 80 KiB readback buffer
+    out_crph:          [163840]u8  // 160 KiB Corphish readback buffer
 end
 
 region text
@@ -1139,6 +1154,403 @@ export function test_audit_fixes(a: *TestArena): i32
     return 0
 end
 
+// ---- Test 7: Chunked SPK_COMP_CORPHISH (TIER_VICE_GRIP + TIER_WATER_GUN) round-trip & cross-chunk range ----
+export function test_corphish_chunked(a: *TestArena): i32
+    // Verify scratch sizing helpers
+    if spk.spk_corphish_qlog_for_chunk(32768) ~= 15 then return 700 end
+    if spk.spk_corphish_qlog_for_chunk(65536) ~= 16 then return 701 end
+    if spk.spk_corphish_qlog_for_chunk(131072) ~= 17 then return 702 end
+    if spk.spk_corphish_qlog_for_chunk(1048576) ~= 20 then return 703 end
+    if spk.spk_corphish_dec_scratch(65536) ~= spk.SPK_CORPHISH_DEC_SCRATCH_64K then return 704 end
+    if spk.spk_corphish_dec_scratch(131072) ~= spk.SPK_CORPHISH_DEC_SCRATCH_BYTES then return 705 end
+    if spk.spk_corphish_enc_scratch(0, 65536) == 0 then return 706 end
+
+    fill_pattern((&a.src_big[0]) as *u8, 81920, 91)
+
+    local cfg: spk.SpkBuildConfig
+    local _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
+    cfg.out_buf = (&a.pack_crph[0]) as *u8
+    cfg.out_cap = 524288
+    cfg.work_buf = (&a.work[0]) as *u8
+    cfg.work_cap = 2097152
+    cfg.max_entries = 8
+    cfg.max_blobs = 8
+    cfg.max_chunks = 32
+    cfg.strings_cap = 512
+    cfg.flags = spk.SPK_F_HAS_TAIL_DIGEST
+    cfg.chunk_bytes = spk.SPK_CHUNK_BYTES_DEFAULT
+    cfg.pack_tier = 0
+    cfg.page_shift = spk.SPK_PAGE_SHIFT_MIN
+    cfg.default_codec = spk.SPK_COMP_CORPHISH
+
+    local b: spk.SpkBuilder
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_OK then return 707 end
+
+    // Entry 1: "crph/vg1" (80 KiB, TIER_VICE_GRIP = 4)
+    local p_vg: [8]u8
+    fill_str4((&p_vg[0]) as *u8, 99, 114, 112, 104); fill_str4((&p_vg[4]) as *u8, 47, 118, 103, 49)
+    local r_vg: spk.SpkBuildAddReq
+    _z = smem.zero((&r_vg) as *u8, sizeof(spk.SpkBuildAddReq))
+    r_vg.path = (&p_vg[0]) as *const u8
+    r_vg.path_len = 8
+    r_vg.payload = (&a.src_big[0]) as *const u8
+    r_vg.payload_len = 81920
+    r_vg.codec = spk.SPK_COMP_CORPHISH
+    r_vg.corphish_tier = 4
+    if spk.spk_build_add(&b, &r_vg) ~= spk.SPK_OK then return 708 end
+
+    // Entry 2: "crph/wg1" (80 KiB, TIER_WATER_GUN = 3)
+    local p_wg: [8]u8
+    fill_str4((&p_wg[0]) as *u8, 99, 114, 112, 104); fill_str4((&p_wg[4]) as *u8, 47, 119, 103, 49)
+    local r_wg: spk.SpkBuildAddReq
+    _z = smem.zero((&r_wg) as *u8, sizeof(spk.SpkBuildAddReq))
+    r_wg.path = (&p_wg[0]) as *const u8
+    r_wg.path_len = 8
+    r_wg.payload = (&a.src_big[0]) as *const u8
+    r_wg.payload_len = 81920
+    r_wg.codec = spk.SPK_COMP_CORPHISH
+    r_wg.corphish_tier = 3
+    if spk.spk_build_add(&b, &r_wg) ~= spk.SPK_OK then return 709 end
+
+    local pack_len: usize = 0
+    if spk.spk_build_finish(&b, &pack_len) ~= spk.SPK_OK then return 710 end
+
+    local arch: spk.SpkArchive
+    if spk.spk_validate((&a.pack_crph[0]) as *const u8, pack_len, &arch, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_OK then
+        return 711
+    end
+
+    // Verify VG blob compressed & round-trips (full + cross-chunk partial)
+    local idx_vg: u32 = 0
+    if spk.spk_find(&arch, (&p_vg[0]) as *const u8, 8, &idx_vg) ~= spk.SPK_OK then return 712 end
+    local d_vg: spk.SpkDirEntry
+    local b_vg: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_vg, &d_vg) ~= spk.SPK_OK then return 713 end
+    if spk.spk_get_blob(&arch, d_vg.blob_index, &b_vg) ~= spk.SPK_OK then return 714 end
+    if b_vg.codec ~= spk.SPK_COMP_CORPHISH or b_vg.chunk_count ~= 2 then return 715 end
+    if b_vg.stored_bytes >= 81920 then return 716 end
+    a.crph_vg_stored = b_vg.stored_bytes
+
+    local req: spk.SpkReadRange
+    req.dir_idx = idx_vg
+    req._pad0 = 0
+    req.off = 65500
+    req.dst = (&a.out_buf[0]) as *u8
+    req.len = 128
+    req.scratch = (&a.scratch[0]) as *u8
+    req.scratch_cap = 65536 + spk.spk_corphish_dec_scratch(65536)
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 717 end
+    local exp_mid: *const u8 = ((&a.src_big[0]) as usize + 65500) as *const u8
+    if not smem.eq((&a.out_buf[0]) as *const u8, exp_mid, 128) then return 718 end
+
+    req.off = 0
+    req.len = 81920
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 719 end
+    if not smem.eq((&a.out_buf[0]) as *const u8, (&a.src_big[0]) as *const u8, 81920) then return 720 end
+
+    // Verify WG blob compressed & round-trips (full + cross-chunk partial)
+    local idx_wg: u32 = 0
+    if spk.spk_find(&arch, (&p_wg[0]) as *const u8, 8, &idx_wg) ~= spk.SPK_OK then return 721 end
+    local d_wg: spk.SpkDirEntry
+    local b_wg: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_wg, &d_wg) ~= spk.SPK_OK then return 722 end
+    if spk.spk_get_blob(&arch, d_wg.blob_index, &b_wg) ~= spk.SPK_OK then return 723 end
+    if b_wg.codec ~= spk.SPK_COMP_CORPHISH or b_wg.chunk_count ~= 2 then return 724 end
+    if b_wg.stored_bytes >= 81920 then return 725 end
+    a.crph_wg_stored = b_wg.stored_bytes
+
+    req.dir_idx = idx_wg
+    req.off = 65500
+    req.len = 128
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 726 end
+    if not smem.eq((&a.out_buf[0]) as *const u8, exp_mid, 128) then return 727 end
+
+    req.off = 0
+    req.len = 81920
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 728 end
+    if not smem.eq((&a.out_buf[0]) as *const u8, (&a.src_big[0]) as *const u8, 81920) then return 729 end
+
+    return 0
+end
+
+// ---- Test 8: Single-frame seekable SPK_COMP_CORPHISH (SPK_BLOB_F_SEEKABLE_FRAME + TIER_ENDEAVOR + FACADE_AUTO) ----
+export function test_corphish_seekable(a: *TestArena): i32
+    fill_pattern((&a.src_crph[0]) as *u8, 163840, 137)
+
+    local cfg: spk.SpkBuildConfig
+    local _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
+    cfg.out_buf = (&a.pack_crph[0]) as *u8
+    cfg.out_cap = 524288
+    cfg.work_buf = (&a.work[0]) as *u8
+    cfg.work_cap = 2097152
+    cfg.max_entries = 8
+    cfg.max_blobs = 8
+    cfg.max_chunks = 32
+    cfg.strings_cap = 512
+    cfg.flags = spk.SPK_F_CONTENT_DEDUP | spk.SPK_F_HAS_TAIL_DIGEST
+    cfg.chunk_bytes = spk.SPK_CHUNK_BYTES_DEFAULT
+    cfg.pack_tier = 0
+    cfg.page_shift = spk.SPK_PAGE_SHIFT_MIN
+    cfg.default_codec = spk.SPK_COMP_CORPHISH
+    cfg.corphish_tier = 6
+    cfg.corphish_facade = 255
+
+    local b: spk.SpkBuilder
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_OK then return 801 end
+
+    // Entry 1: "crph/sk1" (160 KiB > 128 KiB -> 3 quanta @ 64 KiB, single-frame seekable CRPH)
+    local p_sk: [8]u8
+    fill_str4((&p_sk[0]) as *u8, 99, 114, 112, 104); fill_str4((&p_sk[4]) as *u8, 47, 115, 107, 49)
+    local r_sk: spk.SpkBuildAddReq
+    _z = smem.zero((&r_sk) as *u8, sizeof(spk.SpkBuildAddReq))
+    r_sk.path = (&p_sk[0]) as *const u8
+    r_sk.path_len = 8
+    r_sk.payload = (&a.src_crph[0]) as *const u8
+    r_sk.payload_len = 163840
+    r_sk.codec = spk.SPK_COMP_CORPHISH
+    r_sk.corphish_tier = 6
+    r_sk.corphish_facade = 255
+    r_sk.blob_flags = spk.SPK_BLOB_F_SEEKABLE_FRAME
+    if spk.spk_build_add(&b, &r_sk) ~= spk.SPK_OK then return 802 end
+
+    // Entry 2: "crph/ch1" (same payload, chunked -> must NOT alias seekable blob in dedup)
+    local p_ch: [8]u8
+    fill_str4((&p_ch[0]) as *u8, 99, 114, 112, 104); fill_str4((&p_ch[4]) as *u8, 47, 99, 104, 49)
+    local r_ch: spk.SpkBuildAddReq
+    _z = smem.zero((&r_ch) as *u8, sizeof(spk.SpkBuildAddReq))
+    r_ch.path = (&p_ch[0]) as *const u8
+    r_ch.path_len = 8
+    r_ch.payload = (&a.src_crph[0]) as *const u8
+    r_ch.payload_len = 163840
+    r_ch.codec = spk.SPK_COMP_CORPHISH
+    r_ch.corphish_tier = 4
+    r_ch.corphish_facade = 0
+    r_ch.blob_flags = 0
+    if spk.spk_build_add(&b, &r_ch) ~= spk.SPK_OK then return 803 end
+
+    local pack_len: usize = 0
+    if spk.spk_build_finish(&b, &pack_len) ~= spk.SPK_OK then return 804 end
+
+    local arch: spk.SpkArchive
+    if spk.spk_validate((&a.pack_crph[0]) as *const u8, pack_len, &arch, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_OK then
+        return 805
+    end
+    if arch.hdr.dir_count ~= 2 or arch.meta.blob_count ~= 2 then return 806 end
+
+    local idx_sk: u32 = 0
+    if spk.spk_find(&arch, (&p_sk[0]) as *const u8, 8, &idx_sk) ~= spk.SPK_OK then return 807 end
+    local d_sk: spk.SpkDirEntry
+    local b_sk: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_sk, &d_sk) ~= spk.SPK_OK then return 808 end
+    if spk.spk_get_blob(&arch, d_sk.blob_index, &b_sk) ~= spk.SPK_OK then return 809 end
+    if b_sk.codec ~= spk.SPK_COMP_CORPHISH or b_sk.chunk_count ~= 1 then return 810 end
+    if (b_sk.flags & spk.SPK_BLOB_F_SEEKABLE_FRAME) == 0 then return 811 end
+    if b_sk.stored_bytes >= 163840 then return 812 end
+    a.crph_seek_stored = b_sk.stored_bytes
+
+    local req: spk.SpkReadRange
+    req.dir_idx = idx_sk
+    req._pad0 = 0
+    req.dst = (&a.out_crph[0]) as *u8
+    req.scratch = (&a.scratch[0]) as *u8
+    req.scratch_cap = 65536 + spk.spk_corphish_dec_scratch(65536)
+
+    // 1. Cross quantum 0 -> 1 boundary (off=65500, len=128)
+    req.off = 65500
+    req.len = 128
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 813 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, ((&a.src_crph[0]) as usize + 65500) as *const u8, 128) then return 814 end
+
+    // 2. Cross quantum 1 -> 2 boundary (off=131000, len=256)
+    req.off = 131000
+    req.len = 256
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 815 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, ((&a.src_crph[0]) as usize + 131000) as *const u8, 256) then return 816 end
+
+    // 3. Pure quantum 2 tail (off=160000, len=3840)
+    req.off = 160000
+    req.len = 3840
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 817 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, ((&a.src_crph[0]) as usize + 160000) as *const u8, 3840) then return 818 end
+
+    // 4. Full 160 KiB readback
+    req.off = 0
+    req.len = 163840
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 819 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, (&a.src_crph[0]) as *const u8, 163840) then return 820 end
+
+    // 5. Verify chunked sibling "crph/ch1" actually compressed (did not inherit FACADE_AUTO) and decodes bit-exact
+    local idx_ch: u32 = 0
+    if spk.spk_find(&arch, (&p_ch[0]) as *const u8, 8, &idx_ch) ~= spk.SPK_OK then return 821 end
+    local d_ch: spk.SpkDirEntry
+    local b_ch: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_ch, &d_ch) ~= spk.SPK_OK then return 822 end
+    if spk.spk_get_blob(&arch, d_ch.blob_index, &b_ch) ~= spk.SPK_OK then return 823 end
+    if b_ch.codec ~= spk.SPK_COMP_CORPHISH or b_ch.chunk_count ~= 3 or b_ch.stored_bytes >= 163840 then return 824 end
+    req.dir_idx = idx_ch
+    req.off = 65500
+    req.len = 256
+    if spk.spk_read_range(&arch, &req) ~= spk.SPK_OK then return 825 end
+    if not smem.eq((&a.out_crph[0]) as *const u8, ((&a.src_crph[0]) as usize + 65500) as *const u8, 256) then return 826 end
+
+    return 0
+end
+
+// ---- Test 9: Corphish negative checks (undersized scratch, flipped payload, invalid flags/tier/facade) ----
+export function test_corphish_negative(a: *TestArena): i32
+    fill_pattern((&a.src_big[0]) as *u8, 81920, 211)
+
+    local cfg: spk.SpkBuildConfig
+    local _z = smem.zero((&cfg) as *u8, sizeof(spk.SpkBuildConfig))
+    cfg.out_buf = (&a.pack_crph[0]) as *u8
+    cfg.out_cap = 524288
+    cfg.work_buf = (&a.work[0]) as *u8
+    cfg.work_cap = 2097152
+    cfg.max_entries = 8
+    cfg.max_blobs = 8
+    cfg.max_chunks = 32
+    cfg.strings_cap = 512
+    cfg.flags = 0
+    cfg.chunk_bytes = spk.SPK_CHUNK_BYTES_DEFAULT
+    cfg.page_shift = spk.SPK_PAGE_SHIFT_MIN
+    cfg.default_codec = spk.SPK_COMP_CORPHISH
+
+    // 9a: Invalid tier / facade combinations in spk_build_init -> SPK_ERR_INVAL
+    local b: spk.SpkBuilder
+    cfg.corphish_tier = 7
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_ERR_INVAL then return 901 end
+    cfg.corphish_tier = 0
+    cfg.corphish_facade = 11
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_ERR_INVAL then return 902 end
+    cfg.corphish_tier = 1
+    cfg.corphish_facade = 5
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_ERR_INVAL then return 921 end
+    cfg.corphish_tier = 4
+    cfg.corphish_facade = 255
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_ERR_INVAL then return 922 end
+    cfg.corphish_tier = 0
+    cfg.corphish_facade = 0
+    if spk.spk_build_init(&b, &cfg) ~= spk.SPK_OK then return 903 end
+
+    local p1: [8]u8; fill_str4((&p1[0]) as *u8, 110, 101, 103, 47); fill_str4((&p1[4]) as *u8, 99, 104, 107, 49)
+    local p2: [8]u8; fill_str4((&p2[0]) as *u8, 110, 101, 103, 47); fill_str4((&p2[4]) as *u8, 115, 107, 102, 49)
+    local p3: [8]u8; fill_str4((&p3[0]) as *u8, 110, 101, 103, 47); fill_str4((&p3[4]) as *u8, 108, 122, 52, 49)
+
+    // 9b: SPK_BLOB_F_SEEKABLE_FRAME with SPK_COMP_LZ4 -> SPK_ERR_INVAL
+    local req_bad: spk.SpkBuildAddReq
+    _z = smem.zero((&req_bad) as *u8, sizeof(spk.SpkBuildAddReq))
+    req_bad.path = (&p3[0]) as *const u8
+    req_bad.path_len = 8
+    req_bad.payload = (&a.src_big[0]) as *const u8
+    req_bad.payload_len = 81920
+    req_bad.codec = spk.SPK_COMP_LZ4
+    req_bad.blob_flags = spk.SPK_BLOB_F_SEEKABLE_FRAME
+    if spk.spk_build_add(&b, &req_bad) ~= spk.SPK_ERR_INVAL then return 904 end
+
+    // 9c: Invalid tier / facade combinations in spk_build_add -> SPK_ERR_INVAL
+    req_bad.codec = spk.SPK_COMP_CORPHISH
+    req_bad.blob_flags = 0
+    req_bad.corphish_tier = 7
+    if spk.spk_build_add(&b, &req_bad) ~= spk.SPK_ERR_INVAL then return 905 end
+    req_bad.corphish_tier = 4
+    req_bad.corphish_facade = 11
+    if spk.spk_build_add(&b, &req_bad) ~= spk.SPK_ERR_INVAL then return 906 end
+    req_bad.corphish_tier = 1
+    req_bad.corphish_facade = 5
+    if spk.spk_build_add(&b, &req_bad) ~= spk.SPK_ERR_INVAL then return 923 end
+    req_bad.corphish_tier = 4
+    req_bad.corphish_facade = 255
+    if spk.spk_build_add(&b, &req_bad) ~= spk.SPK_ERR_INVAL then return 924 end
+
+    // Add valid chunked Corphish, valid seekable Corphish, and valid LZ4
+    local r1: spk.SpkBuildAddReq
+    _z = smem.zero((&r1) as *u8, sizeof(spk.SpkBuildAddReq))
+    r1.path = (&p1[0]) as *const u8; r1.path_len = 8
+    r1.payload = (&a.src_big[0]) as *const u8; r1.payload_len = 81920
+    r1.codec = spk.SPK_COMP_CORPHISH; r1.corphish_tier = 4
+    if spk.spk_build_add(&b, &r1) ~= spk.SPK_OK then return 907 end
+
+    local r2: spk.SpkBuildAddReq
+    _z = smem.zero((&r2) as *u8, sizeof(spk.SpkBuildAddReq))
+    r2.path = (&p2[0]) as *const u8; r2.path_len = 8
+    r2.payload = (&a.src_big[0]) as *const u8; r2.payload_len = 81920
+    r2.codec = spk.SPK_COMP_CORPHISH; r2.corphish_tier = 4
+    r2.blob_flags = spk.SPK_BLOB_F_SEEKABLE_FRAME
+    if spk.spk_build_add(&b, &r2) ~= spk.SPK_OK then return 908 end
+
+    local r3: spk.SpkBuildAddReq
+    _z = smem.zero((&r3) as *u8, sizeof(spk.SpkBuildAddReq))
+    r3.path = (&p3[0]) as *const u8; r3.path_len = 8
+    r3.payload = (&a.src_big[0]) as *const u8; r3.payload_len = 16384
+    r3.codec = spk.SPK_COMP_LZ4
+    if spk.spk_build_add(&b, &r3) ~= spk.SPK_OK then return 909 end
+
+    local pack_len: usize = 0
+    if spk.spk_build_finish(&b, &pack_len) ~= spk.SPK_OK then return 910 end
+
+    local arch: spk.SpkArchive
+    if spk.spk_validate((&a.pack_crph[0]) as *const u8, pack_len, &arch, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_OK then
+        return 911
+    end
+
+    local idx_chk: u32 = 0
+    local idx_sk: u32 = 0
+    if spk.spk_find(&arch, (&p1[0]) as *const u8, 8, &idx_chk) ~= spk.SPK_OK then return 912 end
+    if spk.spk_find(&arch, (&p2[0]) as *const u8, 8, &idx_sk) ~= spk.SPK_OK then return 913 end
+
+    // 9d: Undersized decode scratch -> SPK_ERR_NO_SPACE on both chunked and seekable
+    local exact_need: usize = 65536 + spk.spk_corphish_dec_scratch(65536)
+    local rr: spk.SpkReadRange
+    rr.dir_idx = idx_chk; rr._pad0 = 0; rr.off = 0
+    rr.dst = (&a.out_buf[0]) as *u8; rr.len = 64
+    rr.scratch = (&a.scratch[0]) as *u8; rr.scratch_cap = exact_need - 1
+    if spk.spk_read_range(&arch, &rr) ~= spk.SPK_ERR_NO_SPACE then return 914 end
+
+    rr.dir_idx = idx_sk
+    if spk.spk_read_range(&arch, &rr) ~= spk.SPK_ERR_NO_SPACE then return 915 end
+
+    // 9e: Flipped payload byte -> SPK_ERR_CORRUPT on both chunked and seekable
+    local d_chk: spk.SpkDirEntry
+    local b_chk: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_chk, &d_chk) ~= spk.SPK_OK then return 916 end
+    if spk.spk_get_blob(&arch, d_chk.blob_index, &b_chk) ~= spk.SPK_OK then return 917 end
+    a.pack_crph[(b_chk.payload_off as usize) + 8] = a.pack_crph[(b_chk.payload_off as usize) + 8] ^ 0xFF
+    rr.dir_idx = idx_chk; rr.scratch_cap = exact_need
+    if spk.spk_read_range(&arch, &rr) ~= spk.SPK_ERR_CORRUPT then return 918 end
+
+    local d_sk: spk.SpkDirEntry
+    local b_sk: spk.SpkBlobEntry
+    if spk.spk_get_dir(&arch, idx_sk, &d_sk) ~= spk.SPK_OK then return 919 end
+    if spk.spk_get_blob(&arch, d_sk.blob_index, &b_sk) ~= spk.SPK_OK then return 920 end
+    a.pack_crph[(b_sk.payload_off as usize) + 8] = a.pack_crph[(b_sk.payload_off as usize) + 8] ^ 0xFF
+    rr.dir_idx = idx_sk
+    if spk.spk_read_range(&arch, &rr) ~= spk.SPK_ERR_CORRUPT then return 921 end
+
+    // 9f: Tamper LZ4 blob flags to set SPK_BLOB_F_SEEKABLE_FRAME -> spk_validate returns SPK_ERR_INVAL
+    local idx_lz4: u32 = 0
+    if spk.spk_find(&arch, (&p3[0]) as *const u8, 8, &idx_lz4) ~= spk.SPK_OK then return 922 end
+    local d_lz4: spk.SpkDirEntry
+    if spk.spk_get_dir(&arch, idx_lz4, &d_lz4) ~= spk.SPK_OK then return 923 end
+    local blob_flags_off: usize = (arch.meta.blobs_off as usize) + ((d_lz4.blob_index as usize) * sizeof(spk.SpkBlobEntry)) + 65
+    a.pack_crph[blob_flags_off] = a.pack_crph[blob_flags_off] | spk.SPK_BLOB_F_SEEKABLE_FRAME
+
+    local meta_m: spk.SpkMetaHeader
+    local mp_m: *u8 = ((&a.pack_crph[0]) as usize + (arch.hdr.meta_off as usize)) as *u8
+    _z = smem.copy((&meta_m) as *u8, mp_m as *const u8, sizeof(spk.SpkMetaHeader))
+    local z4: u32 = 0
+    local mc: u32 = crc32c.update(0, (&meta_m) as *const u8, 56)
+    mc = crc32c.update(mc, (&z4) as *const u8, 4)
+    mc = crc32c.update(mc, (((&meta_m) as usize) + 60) as *const u8, 4)
+    mc = crc32c.update(mc, ((mp_m as usize) + 64) as *const u8, (arch.hdr.meta_bytes - 64) as usize)
+    meta_m.meta_crc32c = mc
+    _z = smem.copy(mp_m, (&meta_m) as *const u8, sizeof(spk.SpkMetaHeader))
+    if spk.spk_validate((&a.pack_crph[0]) as *const u8, pack_len, &arch, (&a.scratch[0]) as *u8, 524288) ~= spk.SPK_ERR_INVAL then
+        return 924
+    end
+
+    return 0
+end
+
 end
 EOF
 
@@ -1153,6 +1565,7 @@ import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
+import "std/compress/corphish.asm" as crph
 import "std/storage/spk.asm" as spk
 import "std/storage/sidx.asm" as sidx
 import "$TMP/test_spk_core.asm" as tcore
@@ -1351,6 +1764,49 @@ host_main:
 			movi @a1, tn_6_e - tn_6
 			invoke report_result
 
+			addr @a0, test_arena
+			invoke tcore.test_corphish_chunked
+			a2 := r0
+			addr @a0, tn_7
+			movi @a1, tn_7_e - tn_7
+			invoke report_result
+
+			addr @a0, test_arena
+			invoke tcore.test_corphish_seekable
+			a2 := r0
+			addr @a0, tn_8
+			movi @a1, tn_8_e - tn_8
+			invoke report_result
+
+			addr @a0, test_arena
+			invoke tcore.test_corphish_negative
+			a2 := r0
+			addr @a0, tn_9
+			movi @a1, tn_9_e - tn_9
+			invoke report_result
+
+			addr @a0, s_ratio_1
+			movi @a1, s_ratio_1_e - s_ratio_1
+			invoke print_str
+			addr @t0, test_arena
+			a0 = mem64[t0 + tcore.TestArena.crph_vg_stored]
+			invoke print_i32
+			addr @a0, s_ratio_2
+			movi @a1, s_ratio_2_e - s_ratio_2
+			invoke print_str
+			addr @t0, test_arena
+			a0 = mem64[t0 + tcore.TestArena.crph_wg_stored]
+			invoke print_i32
+			addr @a0, s_ratio_3
+			movi @a1, s_ratio_3_e - s_ratio_3
+			invoke print_str
+			addr @t0, test_arena
+			a0 = mem64[t0 + tcore.TestArena.crph_seek_stored]
+			invoke print_i32
+			addr @a0, s_ratio_4
+			movi @a1, s_ratio_4_e - s_ratio_4
+			invoke print_str
+
 			addr @t0, n_fail
 			t1 = mem64[t0]
 			if t1 ~= 0 then
@@ -1362,16 +1818,18 @@ host_main:
 		ret
 	end
 
-emit osio.text
-emit smem.text
-emit crc32c.text
-emit blake3.text
-emit lz4.text
-emit zstd.text
-emit spk.text
-emit sidx.text
-emit tcore.text
-emit crc32c.rodata
+emit_once osio.text
+emit_once smem.text
+emit_once crc32c.text
+emit_once blake3.text
+emit_once lz4.text
+emit_once zstd.text
+emit_once crph.text
+emit_once spk.text
+emit_once sidx.text
+emit_once tcore.text
+emit_once crph.rodata
+emit_once crc32c.rodata
 
 s_pass:   byte "[PASS] "
 s_fail:   byte "[FAIL] "
@@ -1390,6 +1848,20 @@ tn_5: byte "5. Adversarial & tamper matrix (truncated, flags, CRCs, tail BLAKE3,
 tn_5_e:
 tn_6: byte "6. Audit fixes (600B path, norm/hash validate, dedup codec/align, atomic rollback)"
 tn_6_e:
+tn_7: byte "7. Chunked SPK_COMP_CORPHISH (VICE_GRIP + WATER_GUN) round-trip & cross-chunk range"
+tn_7_e:
+tn_8: byte "8. Single-frame seekable SPK_COMP_CORPHISH (ENDEAVOR + FACADE_AUTO) O(1) multi-quantum range"
+tn_8_e:
+tn_9: byte "9. Corphish negative matrix (undersized scratch, tampered payload, invalid flags/tier/facade)"
+tn_9_e:
+s_ratio_1: byte "  [INFO] Corphish stored bytes: chunked VG (81920B) = "
+s_ratio_1_e:
+s_ratio_2: byte "B, chunked WG (81920B) = "
+s_ratio_2_e:
+s_ratio_3: byte "B, seekable Endeavor+Auto (163840B) = "
+s_ratio_3_e:
+s_ratio_4: byte "B\n"
+s_ratio_4_e:
 
 align 0x1000
 text_end:

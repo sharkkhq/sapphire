@@ -29,7 +29,8 @@ Offset 0x0000 (Page 0 — Isolated Header):
 Offset payload_off (page-aligned, >= 1 << page_shift):
   Content-Addressed Payload Arena
     - Uncompressed blobs (SPK_COMP_NONE; optionally page-aligned for zero-copy mmap)
-    - Seekable independent LZ4 / ZSTD chunk streams (default 64 KiB chunks)
+    - Seekable independent LZ4 / ZSTD / Corphish chunk streams (default 64 KiB chunks)
+    - Single-frame seekable Corphish (CRPH) blobs (SPK_BLOB_F_SEEKABLE_FRAME, O(1) quantum seek)
 Offset meta_off (page-aligned, >= 1 << page_shift, strictly disjoint from payload):
   SpkMetaHeader (64 B, meta_crc32c)
   SpkDirEntry[dir_count]     (24 B each, sorted ascending by (path_hash64, path))
@@ -51,11 +52,15 @@ Optional Trailer (when SPK_F_HAS_TAIL_DIGEST is set):
 | `SPK_COMP_NONE` | `0` | Contiguous uncompressed payload |
 | `SPK_COMP_LZ4` | `1` | Independent LZ4 blocks per chunk |
 | `SPK_COMP_ZSTD` | `2` | Independent ZSTD frames per chunk |
+| `SPK_COMP_CORPHISH` | `3` | Corphish (`CRPH`) v1.0 frames (chunked, or single-frame seekable with `SPK_BLOB_F_SEEKABLE_FRAME`) |
 | `SPK_F_CONTENT_DEDUP` | `1 << 0` | Deduplicate identical payloads by `BLAKE3-256` |
 | `SPK_F_MMAP_ALIGNED` | `1 << 1` | Align uncompressed blobs to `1 << page_shift` |
 | `SPK_F_HAS_TAIL_DIGEST` | `1 << 2` | Trailing 32-byte `BLAKE3-256` over `[0..file_bytes-32)` |
 | `SPK_DIR_F_TOMBSTONE` | `1 << 0` | Tombstone entry (`blob_index == 0xFFFFFFFF`) |
 | `SPK_BLOB_F_PAGE_ALIGNED` | `1 << 0` | `payload_off` is aligned to `1 << page_shift` |
+| `SPK_BLOB_F_SEEKABLE_FRAME` | `1 << 1` | Single-frame seekable `CRPH` blob (`codec == SPK_COMP_CORPHISH`, `chunk_count == 1` with `rel_off == 0` and `desc.stored_bytes == b.stored_bytes` when non-empty; `FLAG_SEEK_TABLE \| FLAG_INDEPENDENT`, or raw fallback if `stored_bytes == logical_bytes`) |
+| `SPK_CORPHISH_DEC_SCRATCH_64K` | `163840` | Corphish codec scratch bytes for `qlog=16` (note: `spk_read_range` requires `align_up(chunk_or_qsize, 8) + codec_scratch` in `req.scratch`) |
+| `SPK_CORPHISH_DEC_SCRATCH_BYTES` | `294912` | Corphish codec scratch bytes for `qlog=17` (note: `spk_read_range` requires `align_up(chunk_or_qsize, 8) + codec_scratch` in `req.scratch`) |
 
 ### 2.3 `SpkHeader` (64 Bytes)
 
@@ -107,9 +112,9 @@ Optional Trailer (when SPK_F_HAS_TAIL_DIGEST is set):
   - `+0x28` `payload_off: u64` (absolute file offset)
   - `+0x30` `stored_bytes: u64`
   - `+0x38` `first_chunk: u32` (`0` if `chunk_count == 0`)
-  - `+0x3C` `chunk_count: u32` (`0` for `SPK_COMP_NONE`; else `ceil(logical_bytes / chunk_bytes)`)
+  - `+0x3C` `chunk_count: u32` (`0` for `SPK_COMP_NONE` or empty blobs; `1` for non-empty `SPK_BLOB_F_SEEKABLE_FRAME` blobs; else `ceil(logical_bytes / chunk_bytes)`)
   - `+0x40` `codec: u8` (`SPK_COMP_*`)
-  - `+0x41` `flags: u8` (`SPK_BLOB_F_*`)
+  - `+0x41` `flags: u8` (`SPK_BLOB_F_*`; `SPK_BLOB_F_SEEKABLE_FRAME` is only valid when `codec == SPK_COMP_CORPHISH`)
   - `+0x42` `reserved0: u16` (`0`)
   - `+0x44` `reserved1: u32` (`0`)
 - **`SpkChunkDesc` (16 B)**:
@@ -193,8 +198,8 @@ Packs are sorted deterministically by `(priority_tier ASC, sub_order ASC, filena
 The canonical freestanding Layer-1 implementations live in the Sapphire standard library (compiled reproducibly from `tools/formats/spk.hydro` and `tools/formats/sidx.hydro`):
 
 - **`std/storage/spk.asm`** (`import "std/storage/spk.asm" as spk`)
-  - `emit spk.decode` — Reader/validator subset only: path normalization & hashing (`spk_normalize_path`, `spk_path_is_normalized`, `spk_norm_hash64`, `spk_path_eq_norm`, `spk_path_hash64_ctx`, `spk_path_hash64`), archive validation & access (`spk_validate`, `spk_get_dir`, `spk_get_blob`, `spk_find`, `spk_find_blob_by_blake3`, `spk_slice_raw`, `spk_read_range`). Emits zero builder symbols.
-  - `emit spk.encode` — Deterministic `SPK1` builder (`spk_build_init`, `spk_build_add`, `spk_build_add_tombstone`, `spk_build_finish`; self-emits `emit_once decode`).
+  - `emit spk.decode` — Reader/validator subset only: Corphish scratch sizing (`spk_corphish_qlog_for_chunk`, `spk_corphish_dec_scratch`), path normalization & hashing (`spk_normalize_path`, `spk_path_is_normalized`, `spk_norm_hash64`, `spk_path_eq_norm`, `spk_path_hash64_ctx`, `spk_path_hash64`), archive validation & access (`spk_validate`, `spk_get_dir`, `spk_get_blob`, `spk_find`, `spk_find_blob_by_blake3`, `spk_slice_raw`, `spk_read_range` supporting chunked `LZ4`/`ZSTD`/`CORPHISH` and O(1) single-frame seekable `CRPH`). Emits zero builder symbols.
+  - `emit spk.encode` — Deterministic `SPK1` builder (`spk_corphish_enc_scratch`, `spk_build_init`, `spk_build_add`, `spk_build_add_tombstone`, `spk_build_finish`; self-emits `emit_once decode`).
   - `emit spk.text` — Backward-compatible aggregate (`emit_once decode` + `emit_once encode`).
 - **`std/storage/sidx.asm`** (`import "std/storage/sidx.asm" as sidx`)
   - `emit sidx.decode` — Reader/validator subset only (`sidx_validate`, `sidx_find`; requires `spk.decode` and std dependencies, with zero references to `sidx_merge`).
