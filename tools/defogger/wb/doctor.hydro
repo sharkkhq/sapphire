@@ -287,9 +287,75 @@ function _check_gpu_hazards(img: *const ldr.BinaryImage, a: *const anal.Analysis
 	end
 end
 
-// 2. Static CPU ABI callee-saved clobber prover (CFG-sound must-saved dataflow + ret reachability)
+// 2. Static CPU ABI callee-saved clobber prover (CFG-sound gen/kill must-saved dataflow + exit reachability)
 //    + suspected unresolved indirect CF checks
-function _is_internal_branch_label(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, f: *const anal.FuncRec): bool
+function _callee_saved_mask(arch: u32, abi: u32): u64
+	local m: u64 = 0
+	local r: u64 = 0
+	while r < 32 do
+		if semir.is_callee_saved(arch as u64, abi as u64, r) ~= 0 then
+			local is_fp: bool = (arch == 2 and r == 29) or (arch == 1 and r == 5)
+			if not is_fp then
+				m = m | ((1 as u64) << r)
+			end
+		end
+		r = r + 1
+	end
+	return m
+end
+
+// Exact bitmask of 64-bit registers saved to stack by a stack-relative store (push/mov [rsp+off],r / str/stp).
+// Returns (saved_mask, is_sp_updating).
+function _stack_store_saved(arch: u32, d: *const semir.DecInsn): (u64, bool)
+	if d.op_kind ~= 31 or (d.mem_rw & 6) ~= 6 then return 0, false end
+	if d.width ~= 8 and d.width ~= 0 then return 0, false end
+	local m: u64 = 0
+	if arch == 1 then
+		if d.rn >= 0 and d.rn < 32 then
+			m = (1 as u64) << (d.rn as u64)
+		end
+		local sp_upd: bool = (d.writes_mask & ((1 as u64) << 4)) ~= 0
+		return m, sp_upd
+	end
+	if d.rd >= 0 and d.rd < 31 then m = m | ((1 as u64) << (d.rd as u64)) end
+	if d.rm >= 0 and d.rm < 31 then m = m | ((1 as u64) << (d.rm as u64)) end
+	local sp_upd: bool = (d.writes_mask & ((1 as u64) << 31)) ~= 0
+	return m, sp_upd
+end
+
+// Exact bitmask of registers restored from stack by a stack-relative load (pop/ldp/ldr/mov r,[rsp+off]).
+// SP-updating loads (pop / post-index ldp/ldr) always restore; non-updating loads restore iff offset matches save_imm[r].
+function _stack_load_restored(arch: u32, d: *const semir.DecInsn, has_save_imm: u64, save_imm: *const u64): u64
+	if d.op_kind ~= 30 or (d.mem_rw & 5) ~= 5 then return 0 end
+	if d.width ~= 8 and d.width ~= 0 then return 0 end
+	local cand: u64 = 0
+	local sp_upd: bool = false
+	if arch == 1 then
+		if d.rd >= 0 and d.rd < 32 then cand = (1 as u64) << (d.rd as u64) end
+		sp_upd = (d.writes_mask & ((1 as u64) << 4)) ~= 0
+	else
+		if d.rd >= 0 and d.rd < 31 then cand = cand | ((1 as u64) << (d.rd as u64)) end
+		if d.rm >= 0 and d.rm < 31 then cand = cand | ((1 as u64) << (d.rm as u64)) end
+		sp_upd = (d.writes_mask & ((1 as u64) << 31)) ~= 0
+	end
+	if sp_upd or cand == 0 then return cand end
+	local res: u64 = 0
+	local r: u64 = 0
+	while r < 32 do
+		local bit: u64 = (1 as u64) << r
+		if (cand & bit) ~= 0 and (has_save_imm & bit) ~= 0 and save_imm[r] == d.imm then
+			res = res | bit
+		end
+		r = r + 1
+	end
+	return res
+end
+
+// Shared internal epilogue fragment check (e.g. vmf.vmf_exit):
+// Only skips non-contracted, non-exported labels with 0 XREF_CALL, >= 1 XREF_JMP/XREF_JCC,
+// zero callee-saved stack saves, and where EVERY callee-saved register write is a stack-relative LOAD (pop/ldr/ldp).
+// Real tail-called functions that clobber callee-saved registers (e.g. `mov r12, rdi; ret`) are NOT skipped!
+function _is_shared_epilogue_label(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, f: *const anal.FuncRec, cs_mask: u64): bool
 	local is_contracted: bool = false
 	local is_exported: bool = false
 	if f.sym_idx >= 0 then
@@ -312,14 +378,34 @@ function _is_internal_branch_label(img: *const ldr.BinaryImage, a: *const anal.A
 		end
 		xi = xi + 1
 	end
-	return (not has_call) and has_branch
+	if has_call or not has_branch then return false end
+	local start_i: u64 = f.first_insn as u64
+	local n: u64 = f.insn_cnt as u64
+	local has_restore: bool = false
+	local i: u64 = 0
+	while i < n do
+		local d: *semir.DecInsn = anal.anal_insn_at(a, start_i + i)
+		local st_m: u64, _ = _stack_store_saved(img.arch, d as *const semir.DecInsn)
+		if (st_m & cs_mask) ~= 0 then return false end
+		local cs_wr: u64 = d.writes_mask & cs_mask
+		if cs_wr ~= 0 then
+			if d.op_kind == 30 and (d.mem_rw & 5) == 5 then
+				has_restore = true
+			else
+				return false
+			end
+		end
+		i = i + 1
+	end
+	return has_restore
 end
 
 function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCtx, rep: *DoctorReport)
 	if img.arch ~= 1 and img.arch ~= 2 then return end
+	local cs_mask: u64 = _callee_saved_mask(img.arch, img.abi)
 	local bb_buf: wb.DynBuf
-	local mask_buf: wb.DynBuf // 3 * bb_cnt * u64: blk_saves[], saved_in[], saved_out[]
-	local flg_buf: wb.DynBuf  // 4 * bb_cnt * u8:  lost_sync[], is_ret[], reach_entry[], can_reach_ret[]
+	local mask_buf: wb.DynBuf // 4 * bb_cnt * u64: blk_gen[], blk_kill[], saved_in[], saved_out[]
+	local flg_buf: wb.DynBuf  // 3 * bb_cnt * u8:  lost_sync[], reach_entry[], can_reach_exit[]
 	if not wb.db_init(&bb_buf) then return end
 	if not wb.db_init(&mask_buf) then
 		wb.db_free(&bb_buf)
@@ -331,6 +417,7 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 		return
 	end
 
+	local save_imm: [32]u64
 	local fi: u64 = 0
 	while fi < a.func_cnt do
 		local f: *anal.FuncRec = anal.anal_func_at(a, fi)
@@ -340,50 +427,84 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 		end
 		local start_i: u64 = f.first_insn as u64
 		local n: u64 = f.insn_cnt as u64
+		// Check whether function has a RET (cf == 6) or a tail-call exit (JMP outside [f.va, f.end_va))
 		local has_ret: bool = false
+		local has_tail: bool = false
 		local j: u64 = 0
 		while j < n do
 			local dj: *semir.DecInsn = anal.anal_insn_at(a, start_i + j)
-			if dj.cf == 6 then has_ret = true break end
+			if dj.cf == 6 then
+				has_ret = true
+				break
+			elseif dj.cf == 1 and dj.target ~= 0 and (dj.target < f.va or dj.target >= f.end_va) then
+				has_tail = true
+			end
 			j = j + 1
 		end
-		if not has_ret then
+		if not has_ret and not has_tail then
 			fi = fi + 1
 			continue
 		end
 
 		// Always record suspected unresolved indirect CF on returning functions
-		local ii: u64 = 0
-		while ii < n do
-			local di: *semir.DecInsn = anal.anal_insn_at(a, start_i + ii)
-			if di.cf == 4 or di.cf == 5 then
-				local fn: DoctorFinding
-				fn.tier = 3 // SUSPECTED
-				fn.rule_id = RULE_INDIRECT_CF
-				fn.func_va = f.va
-				fn.va = di.va
-				fn.slice_va0 = di.va
-				fn.slice_va1 = SLICE_NONE
-				fn.state_u64 = di.reads_mask
-				fn.state_aux = di.cf as u64
-				_add_finding(rep, &fn)
+		if has_ret then
+			local ii: u64 = 0
+			while ii < n do
+				local di: *semir.DecInsn = anal.anal_insn_at(a, start_i + ii)
+				if di.cf == 4 or di.cf == 5 then
+					local fn: DoctorFinding
+					fn.tier = 3 // SUSPECTED
+					fn.rule_id = RULE_INDIRECT_CF
+					fn.func_va = f.va
+					fn.va = di.va
+					fn.slice_va0 = di.va
+					fn.slice_va1 = SLICE_NONE
+					fn.state_u64 = di.reads_mask
+					fn.state_aux = di.cf as u64
+					_add_finding(rep, &fn)
+				end
+				ii = ii + 1
 			end
-			ii = ii + 1
-		end
-
-		// Skip internal branch/epilogue labels (e.g. vmf_exit) that are never CALLed and have no contract/export
-		if _is_internal_branch_label(img, a, f as *const anal.FuncRec) then
-			fi = fi + 1
-			continue
 		end
 
 		// Optional explicit contract clobber allowlist (from .defogger sidecar)
+		local is_contracted: bool = false
+		local is_exported: bool = false
 		local ct_clob: u64 = 0
 		if f.sym_idx >= 0 then
 			local sym: *ldr.ImgSymbol = ldr.img_sym_at(img, f.sym_idx as u64)
 			if sym.has_contract ~= 0 then
+				is_contracted = true
 				ct_clob = sym.clobbers
 			end
+			if sym.kind == ldr.SYM_EXPORT then
+				is_exported = true
+			end
+		end
+
+		// If a label has NO RET (only an external JMP), only treat it as a tail-calling ABI function
+		// when it is contracted, exported, or directly CALLed (prevents internal dispatch labels like vmf_op_* -> goto vmf_dispatch).
+		if not has_ret and not is_contracted and not is_exported then
+			local xlo: u64, xhi: u64 = anal.anal_xrefs_to_range(a, f.va)
+			local has_call: bool = false
+			local xi: u64 = xlo
+			while xi < xhi do
+				if anal.anal_xref_to_at(a, xi).kind == anal.XREF_CALL then
+					has_call = true
+					break
+				end
+				xi = xi + 1
+			end
+			if not has_call then
+				fi = fi + 1
+				continue
+			end
+		end
+
+		// Skip shared internal epilogue fragments (e.g. vmf.vmf_exit); never skip real tail-called functions
+		if _is_shared_epilogue_label(img, a, f as *const anal.FuncRec, cs_mask) then
+			fi = fi + 1
+			continue
 		end
 
 		wb.db_reset(&bb_buf)
@@ -394,26 +515,59 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 		end
 		wb.db_reset(&mask_buf)
 		wb.db_reset(&flg_buf)
-		if not wb.db_ensure(&mask_buf, bb_cnt * 24) or not wb.db_ensure(&flg_buf, bb_cnt * 4) then
+		if not wb.db_ensure(&mask_buf, bb_cnt * 32) or not wb.db_ensure(&flg_buf, bb_cnt * 3) then
 			fi = fi + 1
 			continue
 		end
 		local bbs: *anal.BbRec = bb_buf.ptr as *anal.BbRec
-		local blk_saves: *u64 = mask_buf.ptr as *u64
-		local saved_in: *u64 = &blk_saves[bb_cnt]
-		local saved_out: *u64 = &blk_saves[bb_cnt * 2]
+		local blk_gen: *u64 = mask_buf.ptr as *u64
+		local blk_kill: *u64 = &blk_gen[bb_cnt]
+		local saved_in: *u64 = &blk_gen[bb_cnt * 2]
+		local saved_out: *u64 = &blk_gen[bb_cnt * 3]
 		local lost_sync: *u8 = flg_buf.ptr as *u8
-		local is_ret: *u8 = &lost_sync[bb_cnt]
-		local reach_entry: *u8 = &lost_sync[bb_cnt * 2]
-		local can_reach_ret: *u8 = &lost_sync[bb_cnt * 3]
+		local reach_entry: *u8 = &lost_sync[bb_cnt]
+		local can_reach_exit: *u8 = &lost_sync[bb_cnt * 2]
 
-		// 1. Per-block summary: stack saves, lost_sync (x86-64 unknown opcode), and ret blocks
+		// 0. Record prologue non-SP-updating stack save offsets (only in entry block bb[0], before any write to reg,
+		//    and never for registers saved via SP-updating push/pre-index store — avoids confusing local spills with saves!)
+		local has_save_imm: u64 = 0
+		local sp_pushed: u64 = 0
+		local written_in_bb0: u64 = 0
+		local b0_first: u64 = bbs[0].first_insn as u64
+		local b0_cnt: u64 = bbs[0].insn_cnt as u64
+		local si: u64 = 0
+		while si < b0_cnt do
+			local ds: *semir.DecInsn = anal.anal_insn_at(a, b0_first + si)
+			if img.arch == 1 and ds.op_kind == 47 then break end
+			local sm: u64, sp_upd: bool = _stack_store_saved(img.arch, ds as *const semir.DecInsn)
+			if sm ~= 0 then
+				if sp_upd then
+					sp_pushed = sp_pushed | sm
+					has_save_imm = has_save_imm & (~sm)
+				else
+					local r: u64 = 0
+					while r < 32 do
+						local bit: u64 = (1 as u64) << r
+						if (sm & bit) ~= 0 and (sp_pushed & bit) == 0 and (written_in_bb0 & bit) == 0 and (has_save_imm & bit) == 0 then
+							save_imm[r] = ds.imm
+							has_save_imm = has_save_imm | bit
+						end
+						r = r + 1
+					end
+				end
+			end
+			written_in_bb0 = written_in_bb0 | (ds.writes_mask & cs_mask)
+			si = si + 1
+		end
+
+		// 1. Per-block summary: gen/kill stack saves & restores, lost_sync, and exit/dispatch seeds
 		local bi: u64 = 0
 		while bi < bb_cnt do
 			local bb: *anal.BbRec = &bbs[bi]
 			local bf: u64 = bb.first_insn as u64
 			local bc: u64 = bb.insn_cnt as u64
-			local sv: u64 = 0
+			local gen: u64 = 0
+			local kill: u64 = 0
 			local ls: u8 = 0
 			local k: u64 = 0
 			while k < bc do
@@ -422,31 +576,44 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 					ls = 1
 					break
 				end
-				if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
-					sv = sv | d.reads_mask
+				local st_m: u64, _ = _stack_store_saved(img.arch, d as *const semir.DecInsn)
+				if st_m ~= 0 then
+					gen = gen | st_m
+					kill = kill & (~st_m)
+				end
+				local ld_m: u64 = _stack_load_restored(img.arch, d as *const semir.DecInsn, has_save_imm, &save_imm[0] as *const u64)
+				if ld_m ~= 0 then
+					kill = kill | ld_m
+					gen = gen & (~ld_m)
 				end
 				k = k + 1
 			end
-			blk_saves[bi] = sv
+			blk_gen[bi] = gen
+			blk_kill[bi] = kill
 			saved_in[bi] = 0
 			saved_out[bi] = 0
 			lost_sync[bi] = ls
-			if ls == 0 and (bb.flags & 2) ~= 0 then
-				is_ret[bi] = 1
-				can_reach_ret[bi] = 1
-			else
-				is_ret[bi] = 0
-				can_reach_ret[bi] = 0
-			end
 			reach_entry[bi] = 0
+			local is_ex: u8 = 0
+			if ls == 0 and bc > 0 then
+				local last_d: *semir.DecInsn = anal.anal_insn_at(a, bf + bc - 1)
+				if (bb.flags & 2) ~= 0 then
+					is_ex = 1 // RET block
+				elseif last_d.cf == 1 and bb.succ0 < 0 and last_d.target ~= 0 then
+					is_ex = 1 // Tail-call exit outside [f.va, f.end_va)
+				elseif last_d.cf == 5 then
+					is_ex = 1 // Indirect jump (jump-table dispatch inside returning function)
+				end
+			end
+			can_reach_exit[bi] = is_ex
 			bi = bi + 1
 		end
 
-		// 2. Forward reachability + must-saved intersection dataflow from entry block bb[0]
+		// 2. Forward reachability + must-saved gen/kill intersection dataflow from entry block bb[0]
 		if lost_sync[0] == 0 then
 			reach_entry[0] = 1
 			saved_in[0] = 0
-			saved_out[0] = blk_saves[0]
+			saved_out[0] = blk_gen[0]
 			local changed: bool = true
 			while changed do
 				changed = false
@@ -460,13 +627,13 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 							if reach_entry[su] == 0 then
 								reach_entry[su] = 1
 								saved_in[su] = out_m
-								saved_out[su] = out_m | blk_saves[su]
+								saved_out[su] = (out_m & (~blk_kill[su])) | blk_gen[su]
 								changed = true
 							else
 								local ni: u64 = saved_in[su] & out_m
 								if ni ~= saved_in[su] then
 									saved_in[su] = ni
-									saved_out[su] = ni | blk_saves[su]
+									saved_out[su] = (ni & (~blk_kill[su])) | blk_gen[su]
 									changed = true
 								end
 							end
@@ -477,13 +644,13 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 							if reach_entry[su] == 0 then
 								reach_entry[su] = 1
 								saved_in[su] = out_m
-								saved_out[su] = out_m | blk_saves[su]
+								saved_out[su] = (out_m & (~blk_kill[su])) | blk_gen[su]
 								changed = true
 							else
 								local ni: u64 = saved_in[su] & out_m
 								if ni ~= saved_in[su] then
 									saved_in[su] = ni
-									saved_out[su] = ni | blk_saves[su]
+									saved_out[su] = (ni & (~blk_kill[su])) | blk_gen[su]
 									changed = true
 								end
 							end
@@ -494,32 +661,32 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 			end
 		end
 
-		// 3. Backward reachability from RET blocks (only emit PROVEN if a ret is reachable from offending block)
+		// 3. Backward reachability from exit/dispatch blocks (reverse order for O(N) forward-chain convergence)
 		local rchg: bool = true
 		while rchg do
 			rchg = false
-			bi = 0
-			while bi < bb_cnt do
-				if can_reach_ret[bi] == 0 and lost_sync[bi] == 0 then
+			bi = bb_cnt
+			while bi > 0 do
+				bi = bi - 1
+				if can_reach_exit[bi] == 0 and lost_sync[bi] == 0 then
 					local s0: i32 = bbs[bi].succ0
 					local s1: i32 = bbs[bi].succ1
 					local ok_r: bool = false
-					if s0 >= 0 and (s0 as u64) < bb_cnt and can_reach_ret[s0 as u64] ~= 0 then ok_r = true end
-					if s1 >= 0 and (s1 as u64) < bb_cnt and can_reach_ret[s1 as u64] ~= 0 then ok_r = true end
+					if s0 >= 0 and (s0 as u64) < bb_cnt and can_reach_exit[s0 as u64] ~= 0 then ok_r = true end
+					if s1 >= 0 and (s1 as u64) < bb_cnt and can_reach_exit[s1 as u64] ~= 0 then ok_r = true end
 					if ok_r then
-						can_reach_ret[bi] = 1
+						can_reach_exit[bi] = 1
 						rchg = true
 					end
 				end
-				bi = bi + 1
 			end
 		end
 
-		// 4. Emit PROVEN abi-callee-saved-clobber only on entry-reachable, ret-reaching, sync-clean blocks
+		// 4. Emit PROVEN abi-callee-saved-clobber only on entry-reachable, exit-reaching, sync-clean blocks
 		local reported_clob: u64 = 0
 		bi = 0
 		while bi < bb_cnt do
-			if reach_entry[bi] ~= 0 and can_reach_ret[bi] ~= 0 and lost_sync[bi] == 0 then
+			if reach_entry[bi] ~= 0 and can_reach_exit[bi] ~= 0 and lost_sync[bi] == 0 then
 				local bb: *anal.BbRec = &bbs[bi]
 				local bf: u64 = bb.first_insn as u64
 				local bc: u64 = bb.insn_cnt as u64
@@ -527,34 +694,34 @@ function _check_cpu_funcs(img: *const ldr.BinaryImage, a: *const anal.AnalysisCt
 				local k: u64 = 0
 				while k < bc do
 					local d: *semir.DecInsn = anal.anal_insn_at(a, bf + k)
-					if (d.mem_rw & 2) ~= 0 and (d.mem_rw & 4) ~= 0 then
-						cur_saved = cur_saved | d.reads_mask
+					local st_m: u64, _ = _stack_store_saved(img.arch, d as *const semir.DecInsn)
+					if st_m ~= 0 then
+						cur_saved = cur_saved | st_m
 					end
-					local wm: u64 = d.writes_mask
+					local wm: u64 = d.writes_mask & cs_mask
 					if wm ~= 0 then
 						local r: u64 = 0
 						while r < 32 do
 							local bit: u64 = (1 as u64) << r
 							if (wm & bit) ~= 0 and (cur_saved & bit) == 0 and (reported_clob & bit) == 0 and (ct_clob & bit) == 0 then
-								if semir.is_callee_saved(img.arch as u64, img.abi as u64, r) ~= 0 then
-									local is_fp: bool = (img.arch == 2 and r == 29) or (img.arch == 1 and r == 5)
-									if not is_fp then
-										local fn: DoctorFinding
-										fn.tier = 1 // PROVEN
-										fn.rule_id = RULE_ABI_CALLEE_CLOB
-										fn.func_va = f.va
-										fn.va = d.va
-										fn.slice_va0 = f.va
-										fn.slice_va1 = d.va
-										fn.state_u64 = bit
-										fn.state_aux = r
-										_add_finding(rep, &fn)
-										reported_clob = reported_clob | bit
-									end
-								end
+								local fn: DoctorFinding
+								fn.tier = 1 // PROVEN
+								fn.rule_id = RULE_ABI_CALLEE_CLOB
+								fn.func_va = f.va
+								fn.va = d.va
+								fn.slice_va0 = f.va
+								fn.slice_va1 = d.va
+								fn.state_u64 = bit
+								fn.state_aux = r
+								_add_finding(rep, &fn)
+								reported_clob = reported_clob | bit
 							end
 							r = r + 1
 						end
+					end
+					local ld_m: u64 = _stack_load_restored(img.arch, d as *const semir.DecInsn, has_save_imm, &save_imm[0] as *const u64)
+					if ld_m ~= 0 then
+						cur_saved = cur_saved & (~ld_m)
 					end
 					k = k + 1
 				end

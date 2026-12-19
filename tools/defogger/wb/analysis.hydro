@@ -527,7 +527,7 @@ function _build_data_spans(img: *const ldr.BinaryImage, buf: *wb.DynBuf): u64
 		local si: u64 = 0
 		while si < img.sec_cnt do
 			local sec: *ldr.ImgSection = ldr.img_sec_at(img, si)
-			if (sec.perms & ldr.PERM_X) ~= 0 and sec.file_off == 0 and sec.file_sz > hdr_end then
+			if (sec.perms & ldr.PERM_X) ~= 0 and sec.file_off == 0 and sec.file_sz > hdr_end and hdr_end <= (0xffffffffffffffff - sec.va) then
 				local hend_va: u64 = sec.va + hdr_end
 				if img.entry_va == 0 or img.entry_va >= hend_va or img.entry_va < sec.va then
 					local sp: DataSpan
@@ -642,9 +642,9 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 				if not ok or d.len == 0 then
 					break
 				end
-				if img.arch == 1 then
+				if img.arch == 1 or img.arch == 2 then
 					local bound_va: u64 = 0xffffffffffffffff
-					if fcur < seed_cnt then
+					if img.arch == 1 and fcur < seed_cnt then
 						bound_va = anal_func_at(a, fcur).va
 					end
 					if dsi < data_cnt and data_spans[dsi].start_va < bound_va then

@@ -984,15 +984,34 @@ function _dfg_noncode_span_at(sraw: *const u8, rng_off: u64, rng_cnt: u64, sorte
 	return end_va - va
 end
 
+function _has_region_stem(p: *const u8, nlen: u64, stem: *const u8, slen: u64): bool
+	if nlen < slen then return false end
+	local i: u64 = 0
+	while i < slen do
+		if p[i] ~= stem[i] then return false end
+		i = i + 1
+	end
+	if nlen == slen then return true end
+	local sep: u8 = p[slen]
+	return sep == 46 or sep == 95 // '.' or '_'
+end
+
 function _dfg_is_data_region_name(p: *const u8, max_len: u64): bool
 	local nlen: u64 = 0
 	while nlen < max_len and p[nlen] ~= 0 do
 		nlen = nlen + 1
 	end
 	if nlen == 0 then return false end
-	if wb.span_eq_cstr(p, nlen, "rodata" as *const u8) or wb.span_eq_cstr(p, nlen, ".rodata" as *const u8) then return true end
-	if wb.span_eq_cstr(p, nlen, "data" as *const u8) or wb.span_eq_cstr(p, nlen, ".data" as *const u8) then return true end
-	if wb.span_eq_cstr(p, nlen, "bss" as *const u8) or wb.span_eq_cstr(p, nlen, ".bss" as *const u8) then return true end
+	local s: *const u8 = p
+	local l: u64 = nlen
+	if s[0] == 46 then // skip optional leading '.'
+		s = &p[1]
+		l = nlen - 1
+	end
+	if _has_region_stem(s, l, "rodata" as *const u8, 6) then return true end
+	if _has_region_stem(s, l, "rdata" as *const u8, 5) then return true end
+	if _has_region_stem(s, l, "data" as *const u8, 4) then return true end
+	if _has_region_stem(s, l, "bss" as *const u8, 3) then return true end
 	return false
 end
 
