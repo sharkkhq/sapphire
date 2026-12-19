@@ -610,7 +610,7 @@ emit bfa.core
 emit bf.swapchain
 emit ergo.core
 emit ergo.assets
-emit ergo.pack_deps
+emit ergo.pack_encode_deps
 emit t250.text
 
 align 16

@@ -846,7 +846,7 @@ emit ergo.ui2d
 emit ergo.post
 emit ergo.anim
 emit ergo.assets
-emit ergo.pack_deps
+emit ergo.pack_encode_deps
 emit ergo.pack
 emit rt.text
 
@@ -1188,7 +1188,7 @@ emit ergo.ui2d
 emit ergo.post
 emit ergo.anim
 emit ergo.assets
-emit ergo.pack_deps
+emit ergo.pack_encode_deps
 emit ergo.pack
 emit rt.text
 

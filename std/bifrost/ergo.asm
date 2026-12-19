@@ -547,25 +547,35 @@ region pack_spk_deps, align=16
 	emit_once blake3.text
 	emit_once lz4.text
 	emit_once zstd.text
-	emit_once spk.text
-	emit_once sidx.text
+	emit_once spk.decode
+	emit_once sidx.decode
 end
 
 region pack_tex_deps, align=16
-	emit_once tex.text
-	emit_once tcodec.text
+	emit_once tex.decode
+	emit_once tcodec.decode
 end
 
 region pack_mex_deps, align=16
-	emit_once mex.text
+	emit_once mex.decode
 	emit_once mmat.text
-	emit_once mflt.text
+	emit_once mflt.decode
 end
 
 region pack_deps, align=16
 	emit_once pack_spk_deps
 	emit_once pack_tex_deps
 	emit_once pack_mex_deps
+end
+
+region pack_encode_deps, align=16
+	emit_once pack_deps
+	emit_once spk.encode
+	emit_once sidx.encode
+	emit_once tex.encode
+	emit_once tcodec.encode
+	emit_once mex.encode
+	emit_once mflt.encode
 end
 
 region pack, align=16

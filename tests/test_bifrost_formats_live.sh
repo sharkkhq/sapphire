@@ -1091,7 +1091,7 @@ emit ergo.core
 emit ergo.ui2d
 emit ergo.post
 emit ergo.anim
-emit ergo.pack_deps
+emit ergo.pack_encode_deps
 emit ergo.pack
 emit tex_mip.text
 emit mtxt.rodata
@@ -1372,7 +1372,7 @@ emit ergo.core
 emit ergo.ui2d
 emit ergo.post
 emit ergo.anim
-emit ergo.pack_deps
+emit ergo.pack_encode_deps
 emit ergo.pack
 emit tex_mip.text
 emit mtxt.rodata

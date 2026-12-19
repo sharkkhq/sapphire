@@ -2320,10 +2320,10 @@ bda_store_u32_helper:
 
 end
 
-// Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + tex_codec + cpu helpers
+// Composable region emitting math_f64_bits (which embeds math_f64.{text,rodata}) + tex_codec decoders + cpu helpers
 region helpers, align=16
 	emit_once fb.text
 	emit_once smem.text
-	emit_once tcodec.text
+	emit_once tcodec.decode
 	emit_once text
 end
