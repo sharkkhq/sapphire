@@ -47,8 +47,8 @@ cmp "$TMP/strlen_a64.bin" "$TMP/strlen_golden_a64.bin"
 SZ_A64="$(wc -c < "$TMP/strlen_a64.bin")"
 [ "$SZ_A64" -eq 36 ] || { echo "FAIL: expected 36 bytes for AArch64 strlen, got $SZ_A64" >&2; exit 1; }
 
-# Extract src/sys.asm's strlen routine in isolation and verify byte identity on AArch64
-awk '/^strlen:/{flag=1} flag{print} flag && /^\tend$/{exit}' src/sys.asm > "$TMP/sys_strlen.asm"
+# Extract src/sys_common.asm's strlen routine in isolation and verify byte identity on AArch64
+awk '/^strlen:/{flag=1} flag{print} flag && /^\tend$/{exit}' src/sys_common.asm > "$TMP/sys_strlen.asm"
 "$SEED" build --target aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_strlen.bin"
 cmp "$TMP/strlen_a64.bin" "$TMP/sys_strlen.bin"
 echo "  PASS: AArch64 strlen = 36 bytes ($(hex_of "$TMP/strlen_a64.bin")), matches seed golden & src/sys.asm"
