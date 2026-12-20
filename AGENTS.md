@@ -54,6 +54,8 @@ make                                                                  # Bootstra
 ./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
 ./defogger <info|disas|decomp|cfg|xrefs|diff|note|sig|trace|patch|doctor [--fix]|eval|type|pm4|perfetto|remote|tui|gui|serve --mcp>
 ./defogger <live|run <prog>|-e <cmd>|--mcp>                           # Transparently dispatches to ./defogger-linux-live (Linux x86-64 ptrace/KFD/rr)
+make sync-hydro-std                                                   # Recompile co-located std/**/*.hydro -> .asm (no comment-only churn) & refresh manifest
+make check-hydro-std                                                  # Fast (<0.3s) BLAKE3 freshness & co-location gate across all std/**/*.hydro/.asm pairs
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)
 make check-full                                                       # Full pre-push gate (ISA --full, gpu, gfx, asan, fuzz, defogger)
 make test-selfhost                                                    # Domain suites: also test-std, test-gpu, test-gfx, test-hydro, test-defogger
