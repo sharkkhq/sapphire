@@ -8862,6 +8862,11 @@ collect_types:
                             t1 |= defs.SFLG_EXTERN_ASM
                             t1 |= defs.SFLG_WIDE_CLOBBERS
                         end
+                        a1 := t0
+                        a1 &= defs.NFLG_INLINE
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_INLINE
+                        end
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
                 end
@@ -9209,6 +9214,11 @@ collect_decls:
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_EXTERN_ASM
                             t1 |= defs.SFLG_WIDE_CLOBBERS
+                        end
+                        a1 := t0
+                        a1 &= defs.NFLG_INLINE
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_INLINE
                         end
                         mem32[s_tmp + defs.Sym.flags] = t1:32
                         // Link at head of owner_sym.val
@@ -10075,9 +10085,16 @@ layout_structs:
             .prm_done:
                 t0 = mem64[stack + frame.fcnt]
                 if t0 >u 6 then
-                    a0:32 = mem32[s_np + defs.AstNode.line]
-                    addr.near @a1, m_too_many_prm
-                    invoke sys.diag_err
+                    // Internal Hydro functions support >6 params via stack arg pack;
+                    // C ABI / extern "asm" FFI remains capped at 6 GP args.
+                    t0:32 = mem32[s_np + defs.AstNode.flags]
+                    movi @a1, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
+                    t0 &= a1
+                    if t0 ~= 0 then
+                        a0:32 = mem32[s_np + defs.AstNode.line]
+                        addr.near @a1, m_too_many_prm
+                        invoke sys.diag_err
+                    end
                 end
                 t0 = mem64[stack + frame.fsize]
                 mem32[s_np + defs.AstNode.type_id] = t0:32

@@ -80,6 +80,7 @@ assert ProvEntry.SIZE == 32
 
 MAX_INL_DEPTH = 2
 MAX_INL_VARS  = 16
+INL_BUDGET    = 48
 INL_NONE      = 0
 INL_EXPR      = 1
 INL_STMTS     = 2
@@ -191,6 +192,7 @@ struct State, layout=c
     imp_cache_cap:   u64
     imp_cache_cnt:   u64
     shadow_probe:    u64
+    cur_fn_xargs_max: u64  // max u64 pack entries for >6-param calls in current function
 end
 
 // ---- Token (64 bytes, power-of-two: idx << 6) ----
@@ -340,6 +342,7 @@ NFLG_UNION          = 131072 // union Name ... end (NK_STRUCT_DECL with all fiel
 NFLG_INDIRECT_CALL  = 262144 // NK_CALL through a TY_FN function pointer (invoke_ind)
 NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
 NFLG_NO_INLINE      = 1048576 // call site gated from INL_STMTS inlining by caller pressure/budget
+NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0
@@ -641,6 +644,7 @@ SFLG_LAID_OUT      = 16384 // struct/union layout finalized (for on-demand layou
 SFLG_PACKED        = 32768 // packed struct layout (align=1, no field/tail padding)
 SFLG_EMITTED       = 65536 // struct/union already emitted in topological codegen order
 SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation unit (import_depth == 0)
+SFLG_INLINE        = 262144 // explicit `inline function` modifier (generous inlining budget)
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

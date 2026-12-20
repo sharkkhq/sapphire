@@ -79,6 +79,7 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_cli_wb_v2", "nice -n 10 bash tests/defogger/test_cli_wb_v2.sh", 4.0, env_ky),
         Suite("defogger/test_m_bucket2_portable", "nice -n 10 bash tests/defogger/test_m_bucket2_portable.sh", 6.0, env_ky),
         Suite("defogger/test_unified_defogger", "nice -n 10 bash tests/defogger/test_unified_defogger.sh", 8.0, env_ky),
+        Suite("defogger/test_jit_sym", "nice -n 10 bash tests/defogger/test_jit_sym.sh", 2.0, env_both),
     ]
 
 
@@ -308,6 +309,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 4.0),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
+        Suite("test-hydro-inline-params", "bash tests/hydro/test_inline_and_params.sh", 3.0),
         Suite("test-std-x509", "bash tests/test_std_x509.sh", 3.0),
         Suite("test-std-tls13-record", "bash tests/test_std_tls13_record.sh", 2.0),
         Suite("test-std-tls13-https", "bash tests/test_std_tls13_https.sh", 6.0),

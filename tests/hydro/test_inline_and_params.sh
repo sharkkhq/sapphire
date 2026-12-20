@@ -1,0 +1,352 @@
+#!/usr/bin/env bash
+# tests/hydro/test_inline_and_params.sh — Milestone U5 Unit 2:
+#   - Contextual `inline function` / `export inline function` (4x budget, recursive fallback)
+#   - Internal Hydro functions with 7..12 parameters (portable frame.xargs pack)
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+source "$ROOT/tests/test_common.sh"
+
+SAP="${SAP:-$ROOT/sapphire}"
+HYDRO="${HYDRO:-$ROOT/hydro}"
+TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_hydro_inl_prm.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+[ "$X64_CAN_RUN" -eq 1 ] || { echo "FAIL: x86_64 runner unavailable" >&2; exit 1; }
+[ "$A64_CAN_RUN" -eq 1 ] || { echo "FAIL: aarch64/qemu runner unavailable" >&2; exit 1; }
+
+make_runner() {
+	# make_runner <module.asm> <harness.asm> <target> <bin>
+	local modasm="$1" harn="$2" target="$3" bin="$4"
+	cat > "$harn" <<EOF
+import "std/elf64_exe.asm" as elf_exe
+import "std/abi/linux.asm" as sys
+import "$modasm" as prog
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_end, mem_end=_mem_end)
+
+align 16
+_start:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		invoke prog.hydro_main
+		a0 := r0
+		sys_trap sys.SYS_EXIT
+	end
+
+emit prog.text
+_end:
+align 4096
+_mem_end:
+EOF
+	"$SAP" build --target "$target" "$harn" -o "$bin"
+	chmod +x "$bin"
+}
+
+echo "=== 1. Contextual inline function / export inline function / recursive fallback ==="
+cat > "$TMP/inline_suite.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+
+struct Box
+	inline: u64
+	value: u64
+end
+
+// `inline` remains usable as an ordinary function name (contextual keyword)
+function inline(x: u64): u64
+	return x + 2
+end
+
+inline function Box.mix(self: *const Box, a: u64, b: u64, c: u64, d: u64, e: u64): u64
+	return self.inline + self.value + a + b + c + d + e
+end
+
+function local_named_inline(): u64
+	local inline: u64 = 7
+	return inline + 3
+end
+
+// Medium body (> default 48-node auto-inline budget, < explicit 192 budget)
+inline function big(x: u64): u64
+	local a: u64 = x + 1
+	local b: u64 = x * 2
+	local c: u64 = a ^ b
+	if c > 100 then
+		a += 3
+		b += 5
+		c = (a * 2) + (b * 3) + (x ^ 7)
+		c += a
+		c += b
+		c += 11
+		c += 13
+		c += 17
+		c += 19
+		c += 23
+		c += 29
+	end
+	return a + b + c
+end
+
+// Exported explicit-inline function: keeps standalone label AND inlines internally
+export inline function exported_inl(x: u64): u64
+	local t: u64 = x * 3
+	if t > 10 then
+		t += 4
+		t += 5
+		t += 6
+		t += 7
+		t += 8
+		t += 9
+		t += 10
+		t += 11
+		t += 12
+		t += 13
+		t += 14
+		t += 15
+		t += 16
+		t += 17
+		t += 18
+		t += 19
+		t += 20
+		t += 21
+		t += 22
+		t += 23
+	end
+	return t + 1
+end
+
+// Recursive explicit-inline function must fall back to normal invoke safely
+inline function fact(n: u64): u64
+	if n <= 1 then
+		return 1
+	end
+	return n * fact(n - 1)
+end
+
+export function hydro_main(): u64
+	local inline_val: u64 = 40
+	local via_fn: u64 = inline(inline_val)
+	local s: Box = { inline = 7, value = 8 }
+	local mixv: u64 = s:mix(1, 2, 3, 4, 5)
+	local loc: u64 = local_named_inline()
+	if via_fn ~= 42 then
+		return 10
+	end
+	if s.inline ~= 7 then
+		return 11
+	end
+	if s.value ~= 8 then
+		return 12
+	end
+	if mixv ~= 30 then
+		return 13
+	end
+	if loc ~= 10 then
+		return 14
+	end
+	local r1: u64 = big(100)
+	local r2: u64 = exported_inl(10)
+	local r3: u64 = fact(5)
+	if r1 ~= 1652 then
+		return 15
+	end
+	if r2 ~= 301 then
+		return 16
+	end
+	if r3 ~= 120 then
+		return 17
+	end
+	return 42
+end
+end
+EOF
+
+"$HYDRO" compile --reproducible "$TMP/inline_suite.hydro" -o "$TMP/inline.asm"
+
+# Control compile without the explicit `inline` modifiers: medium bodies must NOT auto-inline
+sed -e 's/^inline function big/function big/' \
+    -e 's/^export inline function exported_inl/export function exported_inl/' \
+    "$TMP/inline_suite.hydro" > "$TMP/inline_ctrl.hydro"
+"$HYDRO" compile --reproducible "$TMP/inline_ctrl.hydro" -o "$TMP/inline_ctrl.asm"
+grep -q 'invoke big' "$TMP/inline_ctrl.asm" || { echo "FAIL: control big was unexpectedly auto-inlined" >&2; exit 1; }
+grep -q 'invoke exported_inl' "$TMP/inline_ctrl.asm" || { echo "FAIL: control exported_inl was unexpectedly auto-inlined" >&2; exit 1; }
+
+# Explicit inline functions: standalone labels exist, internal call sites have zero invoke
+grep -q '^big:' "$TMP/inline.asm" || { echo "FAIL: missing standalone label big:" >&2; exit 1; }
+grep -q '^exported_inl:' "$TMP/inline.asm" || { echo "FAIL: missing standalone label exported_inl:" >&2; exit 1; }
+grep -q '^inline:' "$TMP/inline.asm" || { echo "FAIL: missing standalone label inline:" >&2; exit 1; }
+grep -q '^Box__mix:' "$TMP/inline.asm" || { echo "FAIL: missing standalone label Box__mix:" >&2; exit 1; }
+grep -q '^fact:' "$TMP/inline.asm" || { echo "FAIL: missing standalone label fact:" >&2; exit 1; }
+if grep -q 'invoke big' "$TMP/inline.asm"; then echo "FAIL: big was not inlined" >&2; exit 1; fi
+if grep -q 'invoke exported_inl' "$TMP/inline.asm"; then echo "FAIL: exported_inl was not inlined" >&2; exit 1; fi
+if grep -q 'invoke Box__mix' "$TMP/inline.asm"; then echo "FAIL: Box__mix was not inlined" >&2; exit 1; fi
+grep -q 'invoke fact' "$TMP/inline.asm" || { echo "FAIL: recursive inline fact did not fall back to invoke" >&2; exit 1; }
+echo "  PASS: contextual inline names, explicit inline 4x budget, export standalone label, recursive fallback"
+
+make_runner "$TMP/inline.asm" "$TMP/inline_h.asm" sysv_x64 "$TMP/inline_x64"
+make_runner "$TMP/inline.asm" "$TMP/inline_h.asm" aapcs64 "$TMP/inline_a64"
+set +e
+run_x64 "$TMP/inline_x64"; RC_X64=$?
+run_a64 "$TMP/inline_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: inline_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: inline_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: inline suite runtime exact on sysv_x64 and aapcs64 (both exit 42)"
+
+echo "=== 2. Internal Hydro functions with 7..12 parameters ==="
+cat > "$TMP/params_suite.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+
+function f7(a: u64, b: i64, c: u32, d: bool, p: *u8, e: f64, g: i64): u64
+	local sum: u64 = a
+	sum += b as u64
+	sum += c as u64
+	if d then
+		sum += 10
+	end
+	sum += p[0] as u64
+	sum += (e * 4.0) as u64
+	sum += g as u64
+	return sum
+end
+
+function inner8(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64): u64
+	return a * 1 + b * 2 + c * 3 + d * 4 + e * 5 + f * 6 + g * 7 + h * 8
+end
+
+function outer10(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64): u64
+	return inner8(a, b, c, d, e, f, g, h) + i + j
+end
+
+function sum12(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64, i: u64, j: u64, k: u64, l: u64): u64
+	return a + b + c + d + e + f + g + h + i + j + k + l
+end
+
+function mix10(a: u64, b: i64, c: i32, d: *u8, e: f64, flag: bool, g: u64, h: i64, i: u32, j: bool): u64
+	local sum: u64 = a
+	sum += b as u64
+	sum += (c as i64) as u64
+	sum += d[0] as u64
+	sum += (e * 2.0) as u64
+	if flag then
+		sum += 100
+	end
+	sum += g
+	sum += h as u64
+	sum += i as u64
+	if j then
+		sum += 1000
+	end
+	return sum
+end
+
+function nested_caller(a: u64, b: u64): u64
+	local buf: [1]u8
+	buf[0] = 7
+	// Nested 8-param call inside a 10-param call argument expression must not clobber pack
+	return mix10(a, -3, -5, &buf[0], 1.5, true, inner8(1, 1, 1, 1, 1, 1, 1, 1), 9, 10, false) + b
+end
+
+function rec8(n: u64, a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+	if n == 0 then
+		return a + b + c + d + e + f + g
+	end
+	return rec8(n - 1, a + 1, b + 2, c + 3, d + 4, e + 5, f + 6, g + 7)
+end
+
+export function hydro_main(): u64
+	local buf: [2]u8
+	buf[0] = 5
+	buf[1] = 9
+	if f7(10, -5, 7, true, &buf[0], 1.5, -3) ~= 30 then
+		return 11
+	end
+	if sum12(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12) ~= 78 then
+		return 12
+	end
+	if outer10(1, 1, 1, 1, 1, 1, 1, 1, 100, 200) ~= 336 then
+		return 13
+	end
+	local m: u64 = mix10(11, -7, -13, &buf[0], 3.5, true, 17, -19, 23, true)
+	if m ~= 1124 then
+		return 14
+	end
+	if nested_caller(21, 30) ~= 208 then
+		return 15
+	end
+	if rec8(4, 1, 1, 1, 1, 1, 1, 1) ~= 119 then
+		return 16
+	end
+	return 42
+end
+end
+EOF
+
+"$HYDRO" compile --reproducible "$TMP/params_suite.hydro" -o "$TMP/params.asm"
+
+echo "  Checking strict Sapphire contracts on 7..12 param suite (sysv_x64 + aapcs64)..."
+CHK_OUT="$("$SAP" check --check-unemitted --target sysv_x64,aapcs64 --contracts "$TMP/params.asm" 2>&1)"
+printf '%s\n' "$CHK_OUT" | grep -q '0 violated, 0 unproven, 0 findings' || {
+	echo "FAIL: contract verification failed:" >&2
+	printf '%s\n' "$CHK_OUT" >&2
+	exit 1
+}
+[ "$(printf '%s\n' "$CHK_OUT" | grep -c '0 violated, 0 unproven, 0 findings')" -eq 2 ] || {
+	echo "FAIL: expected contract summaries for both sysv_x64 and aapcs64:" >&2
+	printf '%s\n' "$CHK_OUT" >&2
+	exit 1
+}
+if printf '%s\n' "$CHK_OUT" | grep -q '\[VIOLATED\]\|\[UNPROVEN\]'; then
+	echo "FAIL: found violated/unproven contract:" >&2
+	printf '%s\n' "$CHK_OUT" >&2
+	exit 1
+fi
+if printf '%s\n' "$CHK_OUT" | grep -q '0 proven,'; then
+	echo "FAIL: contracts were not actually checked (0 proven):" >&2
+	printf '%s\n' "$CHK_OUT" >&2
+	exit 1
+fi
+echo "  PASS: sysv_x64 + aapcs64 contracts proven (0 violated, 0 unproven, 0 findings)"
+
+make_runner "$TMP/params.asm" "$TMP/params_h.asm" sysv_x64 "$TMP/params_x64"
+make_runner "$TMP/params.asm" "$TMP/params_h.asm" aapcs64 "$TMP/params_a64"
+set +e
+run_x64 "$TMP/params_x64"; RC_X64=$?
+run_a64 "$TMP/params_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: params_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: params_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: 7/8/10/12-param suite runtime exact on sysv_x64 and aapcs64 (both exit 42)"
+
+echo "=== 3. Negative Tests: C ABI / extern asm still capped at 6 parameters ==="
+cat > "$TMP/neg_export_c.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+export "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+	return a + b + c + d + e + f + g
+end
+end
+EOF
+cat > "$TMP/neg_extern_c.hydro" <<'EOF'
+module_version 1, 0, 0
+extern "c" function bad(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+region text
+export function hydro_main(): u64
+	return 0
+end
+end
+EOF
+
+set +e
+OUT1="$("$HYDRO" check "$TMP/neg_export_c.hydro" 2>&1)"; RC1=$?
+OUT2="$("$HYDRO" check "$TMP/neg_extern_c.hydro" 2>&1)"; RC2=$?
+set -e
+[ "$RC1" -ne 0 ] || { echo "FAIL: export c >6 params unexpectedly accepted" >&2; exit 1; }
+[ "$RC2" -ne 0 ] || { echo "FAIL: extern c >6 params unexpectedly accepted" >&2; exit 1; }
+printf '%s\n' "$OUT1" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAIL: export c diagnostic missing: $OUT1" >&2; exit 1; }
+printf '%s\n' "$OUT2" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAIL: extern c diagnostic missing: $OUT2" >&2; exit 1; }
+echo "  PASS: export \"c\" and extern \"c\" >6 params rejected with clear diagnostics"
+
+echo "=== ALL INLINE & PARAMS TESTS PASSED ==="

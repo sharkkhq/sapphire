@@ -3,6 +3,7 @@
 
 import "std/mem.asm" as mem
 import "std/str.asm" as str
+import "std/fmt.asm" as fmt
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/types.asm" as t
 import "defogger/provenance/sidecar.asm" as sidecar
@@ -115,6 +116,13 @@ if_arch x86_64
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 10024
+		stack_net 0
+	end
+	contract cmd_jit_sym
+		inputs    rdi, rsi, rdx, rcx
+		outputs   rax
+		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 1024
 		stack_net 0
 	end
 	contract _print_sym_json
@@ -274,6 +282,9 @@ s_ef_old:      byte " old=", 0
 s_ef_new:      byte " new=", 0
 s_eff_none:    byte "no target mutations recorded\n", 0
 s_sym_none:    byte "no symbols loaded\n", 0
+s_jitsym_loaded: byte "loaded ", 0
+s_jitsym_from:   byte " JIT symbols from ", 0
+s_jitsym_open:   byte "error: failed to read JIT perf map: ", 0
 s_list_none:   byte "no provenance available for address\n", 0
 s_caps_hdr:
 	byte "backend: linux-ptrace (x86_64)\n"
@@ -3673,6 +3684,91 @@ cmd_effects:
 cmd_sym:
 	mov eax, NCMD_SYM
 	jmp _native_trampoline
+
+cmd_jit_sym:
+	frame save rbx, r12, r13, r14, locals(path_buf: u8[320]), align 16
+		mov r12, rdi
+		mov r13, rsi
+		mov rdi, r12
+		mov rsi, r13
+		call clip.next_tok
+		test rdx, rdx
+		jz .auto_pid
+		cmp rdx, 319
+		jae .usage
+		mov r14, rdx
+		mov rdi, rsp
+		mov rsi, rax
+		call mem.copy
+		mov byte [rsp + r14], 0
+		jmp .load_file
+	.auto_pid:
+		mov edi, dword [st.g_ctx + kapi.TargetCtx.tgid]
+		test edi, edi
+		jnz .fmt_pid
+		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+		test edi, edi
+		jz .no_tgt
+	.fmt_pid:
+		mov byte [rsp + 0], '/'
+		mov byte [rsp + 1], 't'
+		mov byte [rsp + 2], 'm'
+		mov byte [rsp + 3], 'p'
+		mov byte [rsp + 4], '/'
+		mov byte [rsp + 5], 'p'
+		mov byte [rsp + 6], 'e'
+		mov byte [rsp + 7], 'r'
+		mov byte [rsp + 8], 'f'
+		mov byte [rsp + 9], '-'
+		mov rdx, rdi
+		lea rdi, [rsp + 10]
+		mov esi, 24
+		call fmt.u64_dec
+		test rdx, rdx
+		jz .no_tgt
+		lea r8, [rsp + 10 + rax]
+		mov byte [r8 + 0], '.'
+		mov byte [r8 + 1], 'm'
+		mov byte [r8 + 2], 'a'
+		mov byte [r8 + 3], 'p'
+		mov byte [r8 + 4], 0
+	.load_file:
+		mov rdi, rsp
+		call io.read_file_dyn
+		test rdx, rdx
+		jz .open_err
+		lea rdi, [st.g_symtab]
+		mov rsi, rax
+		call sym.parse_perf_map
+		mov r14, rax
+		lea rdi, [s_jitsym_loaded]
+		call io.write_cstr
+		mov rdi, r14
+		call io.write_dec64
+		lea rdi, [s_jitsym_from]
+		call io.write_cstr
+		mov rdi, rsp
+		call io.write_cstr
+		call io.write_nl
+		jmp .ok
+	.open_err:
+		lea rdi, [s_jitsym_open]
+		call io.write_cstr
+		mov rdi, rsp
+		call io.write_cstr
+		call io.write_nl
+		jmp .ok
+	.no_tgt:
+		lea rdi, [cmn.s_err_notgt]
+		call io.write_cstr
+		jmp .ok
+	.usage:
+		lea rdi, [cmn.s_err_usage]
+		call io.write_cstr
+	.ok:
+		xor eax, eax
+	end
+	ret
 
 cmd_threads:
 	frame save rbx, align 16

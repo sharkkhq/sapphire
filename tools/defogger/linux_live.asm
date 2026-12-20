@@ -1627,7 +1627,7 @@ s_cal_dir:     byte "directory", 0
 s_ca_dir:      byte "[path|-clear]", 0
 s_ch_dir:      byte "Add or list source search directories", 0
 s_cn_disas:    byte "disas", 0
-s_cal_disas:   byte "u", 0
+s_cal_disas:   byte "u,disasm", 0
 s_ca_disas:    byte "[addr|sym] [count]", 0
 s_ch_disas:    byte "Disassemble instructions (ISA-aware)", 0
 s_cn_thread:   byte "thread", 0
@@ -1789,6 +1789,10 @@ s_ch_threads:   byte "List active threads (text/json/tsv)", 0
 s_cn_doctor:    byte "doctor", 0
 s_ca_doctor:    byte "[--json|--tsv]", 0
 s_ch_doctor:    byte "Target & capability doctor summary (OS/bitness/ABI/DR/bp/modules/sidecars)", 0
+s_cn_jitsym:    byte "jit-sym", 0
+s_cal_jitsym:   byte "perf-map", 0
+s_ca_jitsym:    byte "[path]", 0
+s_ch_jitsym:    byte "Load Linux perf JIT symbol map (/tmp/perf-<pid>.map or explicit path)", 0
 align 8
 g_replay_handlers:
 	qword cmd_rep.cmd_record
@@ -1803,7 +1807,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
 	qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 81
+CORE_CMD_COUNT = 82
 
 align 8
 g_core_cmds:
@@ -2050,6 +2054,9 @@ qword s_cn_threads, 0, s_ca_threads, s_ch_threads, nat.cmd_threads, ct.TCAP_STOP
 dword 0, 0
 // 81. doctor
 qword s_cn_doctor, 0, s_ca_doctor, s_ch_doctor, cmd_doc.cmd_doctor, ct.TCAP_NONE
+dword 0, 0
+// 82. jit-sym
+qword s_cn_jitsym, s_cal_jitsym, s_ca_jitsym, s_ch_jitsym, nat.cmd_jit_sym, ct.TCAP_NONE
 dword 0, 0
 
 align 4096

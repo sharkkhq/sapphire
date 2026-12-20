@@ -3547,7 +3547,7 @@ can_inline_leaf:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_call @ abi.s0, s_sym @ abi.s1, s_fn @ abi.s2, s_fn_id @ abi.s3, s_depth @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u64[7], cur_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u64[7], cur_p: u64, inl_flag: u64), align 16
 			s_depth = mem64[state + defs.State.inl_depth]
 			if s_depth >=u defs.MAX_INL_DEPTH then
 				goto .no
@@ -3593,6 +3593,10 @@ can_inline_leaf:
 					end
 				end
 			end
+			t0 = mem32[s_sym + defs.Sym.flags]
+			movi @t1, defs.SFLG_INLINE
+			t0 &= t1
+			mem64[stack + frame.inl_flag] = t0
 			t0 = mem32[s_sym + defs.Sym.flags]
 			t1 = defs.SFLG_EXPORT_C | defs.SFLG_EXTERN_C
 			t0 &= t1
@@ -3755,11 +3759,16 @@ can_inline_leaf:
 			// Initialize validation context and validate body
 			addr_stack @a1, frame.ctx
 			if s_depth == 0 then
-				t0 = 48
+				t0 = defs.INL_BUDGET
 				t1 = 1
 			else
 				t0 = 16
 				t1 = 0
+			end
+			// Explicit `inline function` gets 4x node/statement budget
+			a0 = mem64[stack + frame.inl_flag]
+			if a0 ~= 0 then
+				t0 <<= 2
 			end
 			mem64[a1] = t0            // budget
 			mem64[a1 + 8] = t1        // cold_calls_rem
@@ -3936,6 +3945,20 @@ gate_check_call:
 				goto .done
 			end
 			s_fn_id := r1
+			// Explicit `inline function`: generous budget, skip small-leaf pressure gates
+			// (recursion, ABI exclusions and MAX_INL_DEPTH are already enforced by can_inline_leaf)
+			a0 := s_call_id
+			invoke parser.node_ptr
+			a0 = mem32[r0 + defs.AstNode.d]
+			if a0 ~= 0 then
+				invoke sema.sym_ptr
+				t0 = mem32[r0 + defs.Sym.flags]
+				movi @t1, defs.SFLG_INLINE
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .done
+				end
+			end
 			a0 := s_fn_id
 			invoke parser.node_ptr
 			s_body = mem32[r0 + defs.AstNode.c]
@@ -8885,7 +8908,7 @@ calc_spill_expr:
         let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_depth @ abi.s2, s_max @ abi.s3, s_aux @ abi.s4
         let kind @ abi.t0, op @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, has_c: u64, idx: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(argc: u64, has_c: u64, idx: u64, xarg_n: u64), align 16
             if a0 == 0 then
                 r0 = 0
                 goto .done
@@ -9269,6 +9292,22 @@ calc_spill_expr:
                         s_max := s_depth
                     end
                 end
+                // >6-param callee: args 5..N-1 pack into caller frame.xargs (record size for frame layout)
+                kind = 0
+                mem64[stack + frame.xarg_n] = kind
+                a0 = mem32[s_np + defs.AstNode.d]
+                if a0 ~= 0 then
+                    invoke sema.sym_ptr
+                    kind = mem64[r0 + defs.Sym.val]
+                    if kind >u 6 then
+                        kind -= 5
+                        mem64[stack + frame.xarg_n] = kind
+                        op = mem64[state + defs.State.cur_fn_xargs_max]
+                        if kind >u op then
+                            mem64[state + defs.State.cur_fn_xargs_max] = kind
+                        end
+                    end
+                end
                 // Count args and detect nested calls
                 s_aux = mem32[s_np + defs.AstNode.b]
                 kind = 0
@@ -9347,6 +9386,11 @@ calc_spill_expr:
                             end
                         end
                     end
+                end
+                // Extended >6-param calls always stage args 0..argc-2 in e-slots
+                kind = mem64[stack + frame.xarg_n]
+                if kind ~= 0 then
+                    op = 1
                 end
 
                 s_aux = mem32[s_np + defs.AstNode.b]
@@ -12536,9 +12580,10 @@ sym_name:
         ret
     end
 
-// emit_wide_arg_t0(idx: arg0, state) — move t0 into arg slot 4 or 5 across all 6 ABIs (Win64 stack / SysV r8-r9 / AArch64 x4-x5)
+// emit_wide_arg_t0(idx: arg0, xarg_n: arg1, state) — move t0 into arg slot 4/5 across all 6 ABIs (Win64 stack / SysV r8-r9 / AArch64 x4-x5)
+// When xarg_n != 0 (callee has >6 params), args 5..N-1 are packed into caller frame.xargs[idx-5].
 contract emit_wide_arg_t0
-    inputs    abi.arg0, state
+    inputs    abi.arg0, abi.arg1, state
     outputs   none
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_net 0
@@ -12546,14 +12591,32 @@ end
 align 4
 emit_wide_arg_t0:
     do
-        let a0 @ abi.arg0
-        frame save abi.lr, align 16
-            if a0 == 4 then
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let s_idx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_idx := a0
+            if a1 ~= 0 then
+                if s_idx >=u 5 then
+                    addr.near @a0, s_addr_t1_xargs
+                    invoke sys.out_cstr
+                    addr.near @a0, s_st64_off
+                    invoke sys.out_cstr
+                    a0 := s_idx
+                    a0 -= 5
+                    a0 <<= 3
+                    invoke sys.out_u64
+                    addr.near @a0, s_spill_e_end
+                    invoke sys.out_cstr
+                    goto .done
+                end
+            end
+            if s_idx == 4 then
                 addr.near @a0, s_put_arg4
             else
                 addr.near @a0, s_put_arg5
             end
             invoke sys.out_cstr
+        .done:
         end
         ret
     end
@@ -12571,7 +12634,7 @@ call_raw:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_aux @ abi.s2, s_idx @ abi.s3, s_argc @ abi.s4
         let tmp @ abi.t0
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(has_c: u64, nxt: u64, rv: u64, vdepth: u64, old_vd: u64, ind_slot: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(has_c: u64, nxt: u64, rv: u64, vdepth: u64, old_vd: u64, ind_slot: u64, xarg_n: u64), align 16
             s_depth := a1
             mem64[stack + frame.vdepth] = a2
             tmp = mem64[state + defs.State.cur_vdepth]
@@ -12579,6 +12642,21 @@ call_raw:
             mem64[state + defs.State.cur_vdepth] = a2
             invoke parser.node_ptr
             s_np := r0
+
+            // Callee parameter count >6 selects the extended-arg convention:
+            // args 0..4 in a0..a4, args 5..N-1 in caller frame.xargs[], pointer in a5.
+            tmp = 0
+            mem64[stack + frame.xarg_n] = tmp
+            tmp = mem32[s_np + defs.AstNode.d]
+            if tmp ~= 0 then
+                a0 := tmp
+                invoke sema.sym_ptr
+                tmp = mem64[r0 + defs.Sym.val]
+                if tmp >u 6 then
+                    tmp -= 5
+                    mem64[stack + frame.xarg_n] = tmp
+                end
+            end
 
             // Indirect call: evaluate callee first and spill to frame.e<s_depth>, then advance s_depth
             tmp = mem32[s_np + defs.AstNode.flags]
@@ -12630,6 +12708,11 @@ call_raw:
                 tmp = mem64[stack + frame.has_c]
                 if s_argc == 1 then
                     tmp = 0
+                end
+                // Extended >6-param calls always stage args in e-slots before filling frame.xargs
+                a0 = mem64[stack + frame.xarg_n]
+                if a0 ~= 0 then
+                    tmp = 1
                 end
                 if tmp == 0 then
                     // Direct arg passing: emit constants & scalar locals straight into a<i> (or t0 -> wide arg4/5)
@@ -12687,6 +12770,7 @@ call_raw:
                             a1 := s_depth
                             invoke expr
                             a0 := s_idx
+                            a1 = mem64[stack + frame.xarg_n]
                             invoke emit_wide_arg_t0
                             a0 := s_aux
                             invoke parser.node_ptr
@@ -12921,6 +13005,7 @@ call_raw:
                                 invoke sys.out_cstr
                             else
                                 a0 := s_idx
+                                a1 = mem64[stack + frame.xarg_n]
                                 invoke emit_wide_arg_t0
                             end
                         end
@@ -12953,11 +13038,21 @@ call_raw:
                             addr.near @a0, s_rbrack_nl
                             invoke sys.out_cstr
                             a0 := s_idx
+                            a1 = mem64[stack + frame.xarg_n]
                             invoke emit_wide_arg_t0
                         end
                         s_idx += 1
                     end
                 end
+            end
+
+            // Extended-arg convention: pass &frame.xargs in arg5 after args 0..4 are placed
+            tmp = mem64[stack + frame.xarg_n]
+            if tmp ~= 0 then
+                addr.near @a0, s_addr_t0_xargs
+                invoke sys.out_cstr
+                addr.near @a0, s_put_arg5
+                invoke sys.out_cstr
             end
 
             // Emit invoke_ind (for TY_FN) or direct invoke <callee>
@@ -20928,6 +21023,10 @@ emit_contract_blk:
                     tmp = 4
                 end
             end
+            // >6 internal params use 5 GP args + arg5 pack pointer => at most 6 contract inputs
+            if tmp >u 6 then
+                tmp = 6
+            end
             if tmp == 0 then
                 tmp2 = mem32[s_sym + defs.Sym.flags]
                 tmp2 &= defs.SFLG_PIN_READ
@@ -20978,6 +21077,9 @@ emit_contract_blk:
                         if tmp >u 4 then
                             tmp = 4
                         end
+                    end
+                    if tmp >u 6 then
+                        tmp = 6
                     end
                 end
                 tmp2 = mem32[s_sym + defs.Sym.flags]
@@ -22338,7 +22440,7 @@ func_body:
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, r1 @ abi.ret1
         let s_id @ abi.s0, s_np @ abi.s1, s_sym @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
         let tmp @ abi.t0, tmp2 @ abi.t1
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, used_vm: u64, vol_clob: u64, max_vol: u64, argc: u64, p_idx: u64, best_lo: u64, best_hi: u64, cand_m: u64, cand_min: u64, cand_reg: u64, cand_bit: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16], param_slot: u32[6]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_val: u64, n_spills: u64, n_vspills: u64, has_vec: u64, has_calls: u64, has_frame: u64, old_arena: u64, slot_tbl: u64, n_slots: u64, n_prom: u64, n_stk_loc: u64, need_comma: u64, best_slot: u64, best_score: u64, pin_sm: u64, used_sm: u64, used_vm: u64, vol_clob: u64, max_vol: u64, argc: u64, p_idx: u64, best_lo: u64, best_hi: u64, cand_m: u64, cand_min: u64, cand_reg: u64, cand_bit: u64, fn_out_start: u64, f_bytes: u64, body_start: u64, slot_ctx: u8[16], xargs_n: u64, xoff: u64), align 16
             s_id := a0
             invoke parser.node_ptr
             s_np := r0
@@ -22346,6 +22448,8 @@ func_body:
             invoke sema.sym_ptr
             s_sym := r0
             mem64[state + defs.State.cur_fn_node] = s_id
+            tmp = 0
+            mem64[state + defs.State.cur_fn_xargs_max] = tmp
             tmp = mem64[state + defs.State.out_len]
             mem64[stack + frame.fn_out_start] = tmp
             invoke alloc_lbl
@@ -22394,20 +22498,19 @@ func_body:
             tmp &= defs.NFLG_HAS_CALLS
             mem64[stack + frame.has_calls] = tmp
 
-            // M3B: parameter count, param_slot map, and leaf volatile-GP eligibility/clobber mask
+            // M3B: parameter count and leaf volatile-GP eligibility/clobber mask
             tmp = mem64[s_sym + defs.Sym.val]
             mem64[stack + frame.argc] = tmp
-            s_i = 0
-            movi @tmp, 0xffffffff
-            while s_i <u 6 do
-                addr_stack @tmp2, frame.param_slot
-                mem32[tmp2 + s_i * 4] = tmp
-                s_i += 1
-            end
             tmp = 0
             mem64[stack + frame.max_vol] = tmp
             tmp = 63
             mem64[stack + frame.vol_clob] = tmp
+            // >6 params: extended-arg prologue loads p5.. before p0..p3 are copied,
+            // so never promote into volatile arg aliases that could clobber incoming a0..a3.
+            tmp = mem64[stack + frame.argc]
+            if tmp >u 6 then
+                goto .no_vol_leaf
+            end
             tmp = mem64[stack + frame.has_calls]
             if tmp ~= 0 then
                 goto .no_vol_leaf
@@ -22493,14 +22596,11 @@ func_body:
                 end
 
                 // Rule A: Record parameter declarations (init_weight = 1, first_pos = 0, last_pos = 0)
-                tmp = 0
-                mem64[stack + frame.tmp_val] = tmp // param index k
                 s_i = mem32[s_np + defs.AstNode.a]
                 while s_i ~= 0 do
                     a0 := s_i
                     invoke parser.node_ptr
                     a0 = mem32[r0 + defs.AstNode.d]
-                    mem64[stack + frame.cand_reg] = a0 // save sym_id for param_slot
                     a1 = mem64[stack + frame.slot_tbl]
                     a2 = mem64[stack + frame.n_slots]
                     a3 = 1
@@ -22509,19 +22609,6 @@ func_body:
                         tmp = 0
                         mem32[r0 + SlotInfo.first_pos] = tmp
                         mem32[r0 + SlotInfo.last_pos] = tmp
-                    end
-                    a0 = mem64[stack + frame.cand_reg]
-                    invoke sema.sym_ptr
-                    tmp = mem32[r0 + defs.Sym.slot]
-                    tmp2 = mem64[stack + frame.tmp_val]
-                    if tmp2 <u 6 then
-                        a0 := tmp2
-                        a0 <<= 2
-                        addr_stack @a1, frame.param_slot
-                        a1 += a0
-                        mem32[a1] = tmp
-                        tmp2 += 1
-                        mem64[stack + frame.tmp_val] = tmp2
                     end
                     a0 := s_i
                     invoke parser.node_ptr
@@ -22588,19 +22675,28 @@ func_body:
                 mem64[stack + frame.best_lo] = a2
                 mem64[stack + frame.best_hi] = a3
 
-                // Identify whether best_slot is parameter k (0..5)
+                // Identify whether best_slot is parameter k (any arity)
                 tmp = 0
                 tmp -= 1
                 mem64[stack + frame.p_idx] = tmp
                 s_i = 0
-                while s_i <u 6 do
-                    addr_stack @tmp2, frame.param_slot
-                    tmp = mem32[tmp2 + s_i * 4]
-                    tmp2 = mem64[stack + frame.best_slot]
-                    if tmp == tmp2 then
-                        mem64[stack + frame.p_idx] = s_i
-                        break
+                s_n = mem32[s_np + defs.AstNode.a]
+                while s_n ~= 0 do
+                    a0 := s_n
+                    invoke parser.node_ptr
+                    a0 = mem32[r0 + defs.AstNode.d]
+                    if a0 ~= 0 then
+                        invoke sema.sym_ptr
+                        tmp = mem32[r0 + defs.Sym.slot]
+                        tmp2 = mem64[stack + frame.best_slot]
+                        if tmp == tmp2 then
+                            mem64[stack + frame.p_idx] = s_i
+                            break
+                        end
                     end
+                    a0 := s_n
+                    invoke parser.node_ptr
+                    s_n = mem32[r0 + defs.AstNode.next]
                     s_i += 1
                 end
 
@@ -22951,6 +23047,8 @@ func_body:
             a1 = 0
             invoke calc_spill_stmt
             mem64[stack + frame.n_spills] = r0
+            tmp = mem64[state + defs.State.cur_fn_xargs_max]
+            mem64[stack + frame.xargs_n] = tmp
             tmp = mem32[s_np + defs.AstNode.flags]
             movi @a0, defs.NFLG_HAS_DEFER
             tmp &= a0
@@ -23038,6 +23136,8 @@ func_body:
             tmp2 = mem64[stack + frame.n_spills]
             tmp |= tmp2
             tmp2 = mem64[stack + frame.n_vspills]
+            tmp |= tmp2
+            tmp2 = mem64[stack + frame.xargs_n]
             tmp |= tmp2
             tmp2 = mem32[s_np + defs.AstNode.flags]
             movi @a0, defs.NFLG_HAS_DEFER
@@ -23156,6 +23256,9 @@ func_body:
                 tmp = mem64[stack + frame.n_vspills]
                 tmp <<= 4
                 tmp2 += tmp
+                tmp = mem64[stack + frame.xargs_n]
+                tmp <<= 3
+                tmp2 += tmp
                 tmp = mem32[s_np + defs.AstNode.flags]
                 tmp &= defs.NFLG_HAS_DEFER
                 if tmp ~= 0 then
@@ -23224,12 +23327,13 @@ func_body:
                 end
             end
 
-            // Capture incoming 5th/6th params BEFORE frame shifts rsp (Win64 [rsp+40]/[rsp+48], SysV r8/r9, AArch64 x4/x5)
+            // Capture incoming 5th/6th+ params BEFORE frame shifts rsp (Win64 [rsp+40]/[rsp+48], SysV r8/r9, AArch64 x4/x5)
+            // For >6 params, arg4 is p4 and arg5 is the pointer to the caller's p5..pN-1 pack.
             tmp = mem64[s_sym + defs.Sym.val]
             if tmp == 5 then
                 addr.near @a0, s_get_arg4
                 invoke sys.out_cstr
-            elseif tmp == 6 then
+            elseif tmp >=u 6 then
                 addr.near @a0, s_get_arg45
                 invoke sys.out_cstr
             end
@@ -23290,6 +23394,8 @@ func_body:
                 tmp2 = mem64[stack + frame.n_spills]
                 tmp |= tmp2
                 tmp2 = mem64[stack + frame.n_vspills]
+                tmp |= tmp2
+                tmp2 = mem64[stack + frame.xargs_n]
                 tmp |= tmp2
                 tmp2 = mem32[s_np + defs.AstNode.flags]
                 movi @a0, defs.NFLG_HAS_DEFER
@@ -23460,6 +23566,29 @@ func_body:
                         s_i += 1
                     end
 
+                    // Emit caller extended-arg pack: xargs: u64[N] (N = max extra params beyond 5)
+                    s_n = mem64[stack + frame.xargs_n]
+                    if s_n ~= 0 then
+                        tmp = mem64[stack + frame.tmp_val]
+                        if tmp ~= 0 then
+                            addr.near @a0, s_comma_sp
+                            invoke sys.out_cstr
+                        end
+                        addr.near @a0, s_xargs_pfx
+                        invoke sys.out_cstr
+                        a0 := s_n
+                        invoke sys.out_u64
+                        a0 = 93 // ']'
+                        invoke sys.out_ch
+                        tmp = s_n
+                        tmp <<= 3
+                        tmp2 = mem64[stack + frame.f_bytes]
+                        tmp2 += tmp
+                        mem64[stack + frame.f_bytes] = tmp2
+                        tmp = 1
+                        mem64[stack + frame.tmp_val] = tmp
+                    end
+
                     // Account for outargs 48 when computing total AArch64 frame body size;
                     // if > 4095 bytes and not a multiple of 4096, pad to next 4096B boundary
                     // so single-instruction `sub sp, sp, #imm, lsl #12` always assembles cleanly.
@@ -23532,7 +23661,25 @@ func_body:
                     mem64[stack + frame.best_slot] = tmp
                     mem64[stack + frame.best_score] = tmp2
                     if s_n == 5 then
-                        addr.near @a0, s_t0_mov_t1
+                        tmp2 = mem64[stack + frame.argc]
+                        if tmp2 <=u 6 then
+                            addr.near @a0, s_t0_mov_t1
+                            invoke sys.out_cstr
+                        else
+                            addr.near @a0, s_t0_ld64_t1
+                            invoke sys.out_cstr
+                        end
+                    elseif s_n >u 5 then
+                        // Load extra param from caller pack pointer captured in t1
+                        tmp = s_n
+                        tmp -= 5
+                        tmp <<= 3
+                        mem64[stack + frame.xoff] = tmp
+                        addr.near @a0, s_t0_ld64_t1_p
+                        invoke sys.out_cstr
+                        a0 = mem64[stack + frame.xoff]
+                        invoke sys.out_u64
+                        addr.near @a0, s_rbrack_nl
                         invoke sys.out_cstr
                     end
                     a0 = mem64[stack + frame.best_score]
@@ -26612,6 +26759,11 @@ s_t0_zero:        byte "\t\t\tt0 = 0", 10, 0
 s_addr_str:       byte "\t\t\taddr @t0, _hstr_", 0
 s_addr_l:         byte "\t\t\taddr_stack @t0, frame.l", 0
 s_addr_e:         byte "\t\t\taddr_stack @t0, frame.e", 0
+s_addr_t0_xargs:  byte "\t\t\taddr_stack @t0, frame.xargs", 10, 0
+s_addr_t1_xargs:  byte "\t\t\taddr_stack @t1, frame.xargs", 10, 0
+s_xargs_pfx:      byte "xargs: u64[", 0
+s_t0_ld64_t1:     byte "\t\t\tt0 = mem64[t1]", 10, 0
+s_t0_ld64_t1_p:   byte "\t\t\tt0 = mem64[t1 + ", 0
 s_ld_l:           byte "\t\t\tt0 = mem64[stack + frame.l", 0
 s_ld_t1_l:        byte "\t\t\tt1 = mem64[stack + frame.l", 0
 s_st_l:           byte "\t\t\tmem64[stack + frame.l", 0
