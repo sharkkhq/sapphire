@@ -34,6 +34,7 @@ export k_mem_copy, function
 export k_mem_set, function
 export k_mem_zero, function
 export k_mem_eq, function
+export k_mem_cmp, function
 export k_mem_find_byte, function
 export k_mem_count_byte, function
 export k_mem_xor_buf, function
@@ -41,6 +42,7 @@ export k_mem_copy_avx2, function
 export k_mem_set_avx2, function
 export k_mem_zero_avx2, function
 export k_mem_eq_avx2, function
+export k_mem_cmp_avx2, function
 export k_mem_find_byte_avx2, function
 export k_mem_count_byte_avx2, function
 export k_mem_xor_buf_avx2, function
@@ -96,6 +98,7 @@ k_mem_copy:            jmp smem.copy
 k_mem_set:             jmp smem.set
 k_mem_zero:            jmp smem.zero
 k_mem_eq:              jmp smem.eq
+k_mem_cmp:             jmp smem.cmp
 k_mem_find_byte:       jmp smem.find_byte
 k_mem_count_byte:      jmp smem.count_byte
 k_mem_xor_buf:         jmp smem.xor_buf
@@ -103,6 +106,7 @@ k_mem_copy_avx2:       jmp smem.copy_avx2
 k_mem_set_avx2:        jmp smem.set_avx2
 k_mem_zero_avx2:       jmp smem.zero_avx2
 k_mem_eq_avx2:         jmp smem.eq_avx2
+k_mem_cmp_avx2:        jmp smem.cmp_avx2
 k_mem_find_byte_avx2:  jmp smem.find_byte_avx2
 k_mem_count_byte_avx2: jmp smem.count_byte_avx2
 k_mem_xor_buf_avx2:    jmp smem.xor_buf_avx2
@@ -235,6 +239,7 @@ extern void *k_mem_copy(void *dst, const void *src, size_t n);
 extern void *k_mem_set(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero(void *dst, size_t n);
 extern uint64_t k_mem_eq(const void *a, const void *b, size_t n);
+extern int64_t  k_mem_cmp(const void *a, const void *b, size_t n);
 extern SapphireFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf(void *dst, const void *src, size_t n);
@@ -242,6 +247,7 @@ extern void *k_mem_copy_avx2(void *dst, const void *src, size_t n);
 extern void *k_mem_set_avx2(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero_avx2(void *dst, size_t n);
 extern uint64_t k_mem_eq_avx2(const void *a, const void *b, size_t n);
+extern int64_t  k_mem_cmp_avx2(const void *a, const void *b, size_t n);
 extern SapphireFindResult k_mem_find_byte_avx2(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte_avx2(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf_avx2(void *dst, const void *src, size_t n);
@@ -301,9 +307,18 @@ int main(void) {
             for (size_t i = 0; i < len; i++) p2[i] = (uint8_t)((i * 29 + 7) & 0xFF);
             CHECK(k_mem_copy(p1, p2, len) == p1 && memcmp(p1, p2, len) == 0, "sse2 gp copy");
             CHECK(k_mem_eq(p1, p2, len) == 1, "sse2 gp eq");
+            CHECK(k_mem_cmp(p1, p2, len) == 0, "sse2 gp cmp eq");
+            if (len > 0) {
+                p1[len - 1] ^= 0x55;
+                int64_t w = (int64_t)p1[len - 1] - (int64_t)p2[len - 1];
+                CHECK(k_mem_cmp(p1, p2, len) == w, "sse2 gp cmp diff");
+                if (k_cpu_has_avx2()) CHECK(k_mem_cmp_avx2(p1, p2, len) == w, "avx2 gp cmp diff");
+                p1[len - 1] ^= 0x55;
+            }
             if (k_cpu_has_avx2()) {
                 CHECK(k_mem_copy_avx2(p1, p2, len) == p1 && memcmp(p1, p2, len) == 0, "avx2 gp copy");
                 CHECK(k_mem_eq_avx2(p1, p2, len) == 1, "avx2 gp eq");
+                CHECK(k_mem_cmp_avx2(p1, p2, len) == 0, "avx2 gp cmp eq");
                 CHECK(k_mem_set_avx2(p1, 0x5C, len) == p1, "avx2 gp set");
                 CHECK(k_mem_zero_avx2(p1, len) == p1, "avx2 gp zero");
             }

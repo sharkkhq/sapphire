@@ -540,48 +540,63 @@ else
 	align 16
 	u64_dec:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, val @ abi.arg2, q @ abi.arg3
-			let cur @ abi.t0, ten @ abi.t1
+			let a0 @ abi.arg0, q @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, hundred @ abi.t1
 			let r0 @ abi.ret0, r1 @ abi.ret1
 			frame locals(scratch: u8[32], buf_save: u64, cap_save: u64), align 16
 				mem64[stack + frame.buf_save] = a0
-				mem64[stack + frame.cap_save] = a1
+				mem64[stack + frame.cap_save] = q
 				addr_stack @cur, frame.scratch
 				cur += 32
-				ten = 10
-				repeat
+				addr @lut, _digit_pairs
+				hundred = 100
+				while val >=u 100 do
 					if_arch aarch64
-						udiv @q, @val, @ten
-						msub @a0, @q, @ten, @val
+						udiv @q, @val, @hundred
+						msub @a0, @q, @hundred, @val
 						mov @val, @q
 					elseif_arch x86_64
 						mov rax, @val
 						xor edx, edx
-						div @ten
+						div @hundred
 						mov @a0, rdx
 						mov @val, rax
 					end
-					a0 += '0'
+					a0 <<= 1
+					a0 += lut
+					a0 = mem16[a0]
+					cur -= 2
+					mem16[cur] = a0
+				end
+				if val >=u 10 then
+					a0 := val
+					a0 <<= 1
+					a0 += lut
+					a0 = mem16[a0]
+					cur -= 2
+					mem16[cur] = a0
+				else
+					val += '0'
 					cur -= 1
-					mem8[cur] = a0
-				until val == 0
-				addr_stack @ten, frame.scratch
-				ten += 32
-				ten -= cur
-				a1 = mem64[stack + frame.cap_save]
-				if ten >u a1 then
+					mem8[cur] = val
+				end
+				addr_stack @hundred, frame.scratch
+				hundred += 32
+				hundred -= cur
+				q = mem64[stack + frame.cap_save]
+				if hundred >u q then
 					r0 = 0
 					r1 = 0
 					goto .done
 				end
 				a0 = mem64[stack + frame.buf_save]
 				val = 0
-				while val <u ten do
+				while val <u hundred do
 					q = mem8[cur + val]
 					mem8[a0 + val] = q
 					val += 1
 				end
-				r0 := ten
+				r0 := hundred
 				r1 = 1
 				.done:
 			end
@@ -590,12 +605,12 @@ else
 
 	i64_dec:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, val @ abi.arg2, q @ abi.arg3
-			let cur @ abi.t0, ten @ abi.t1
+			let a0 @ abi.arg0, q @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, hundred @ abi.t1
 			let r0 @ abi.ret0, r1 @ abi.ret1
 			frame locals(scratch: u8[32], buf_save: u64, cap_save: u64, is_neg: u64), align 16
 				mem64[stack + frame.buf_save] = a0
-				mem64[stack + frame.cap_save] = a1
+				mem64[stack + frame.cap_save] = q
 				a0 = 0
 				if val <s 0 then
 					val = -val
@@ -604,46 +619,61 @@ else
 				mem64[stack + frame.is_neg] = a0
 				addr_stack @cur, frame.scratch
 				cur += 32
-				ten = 10
-				repeat
+				addr @lut, _digit_pairs
+				hundred = 100
+				while val >=u 100 do
 					if_arch aarch64
-						udiv @q, @val, @ten
-						msub @a0, @q, @ten, @val
+						udiv @q, @val, @hundred
+						msub @a0, @q, @hundred, @val
 						mov @val, @q
 					elseif_arch x86_64
 						mov rax, @val
 						xor edx, edx
-						div @ten
+						div @hundred
 						mov @a0, rdx
 						mov @val, rax
 					end
-					a0 += '0'
+					a0 <<= 1
+					a0 += lut
+					a0 = mem16[a0]
+					cur -= 2
+					mem16[cur] = a0
+				end
+				if val >=u 10 then
+					a0 := val
+					a0 <<= 1
+					a0 += lut
+					a0 = mem16[a0]
+					cur -= 2
+					mem16[cur] = a0
+				else
+					val += '0'
 					cur -= 1
-					mem8[cur] = a0
-				until val == 0
+					mem8[cur] = val
+				end
 				a0 = mem64[stack + frame.is_neg]
 				if a0 ~= 0 then
 					a0 = '-'
 					cur -= 1
 					mem8[cur] = a0
 				end
-				addr_stack @ten, frame.scratch
-				ten += 32
-				ten -= cur
-				a1 = mem64[stack + frame.cap_save]
-				if ten >u a1 then
+				addr_stack @hundred, frame.scratch
+				hundred += 32
+				hundred -= cur
+				q = mem64[stack + frame.cap_save]
+				if hundred >u q then
 					r0 = 0
 					r1 = 0
 					goto .done
 				end
 				a0 = mem64[stack + frame.buf_save]
 				val = 0
-				while val <u ten do
+				while val <u hundred do
 					q = mem8[cur + val]
 					mem8[a0 + val] = q
 					val += 1
 				end
-				r0 := ten
+				r0 := hundred
 				r1 = 1
 				.done:
 			end
@@ -822,4 +852,12 @@ else
 			ret
 		end
 end
+
+align 4
+_digit_pairs:
+	byte "0001020304050607080910111213141516171819"
+	byte "2021222324252627282930313233343536373839"
+	byte "4041424344454647484950515253545556575859"
+	byte "6061626364656667686970717273747576777879"
+	byte "8081828384858687888990919293949596979899"
 end

@@ -39,6 +39,15 @@ contract siphash13
 	stack_net 0
 end
 
+// hydro: function siphash13_keyed(k0: u64, k1: u64, src: *const u8, len: usize): u64
+contract siphash13_keyed
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function halfsiphash24(key8: *const u8, src: *const u8, len: usize): u32
 contract halfsiphash24
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -180,6 +189,321 @@ siphash13:
 		let cd @ abi.arg3
 		cd = 0x0301
 		tail_invoke _siphash_cd
+	end
+
+siphash13_keyed:
+	if_abi win64_x64
+		mov r10, r8
+		mov r11, r9
+		mov rax, SIP_INIT2
+		mov r8, rcx
+		xor r8, rax
+		mov rax, SIP_INIT3
+		mov r9, rdx
+		xor r9, rax
+		mov rax, SIP_INIT1
+		xor rdx, rax
+		mov rax, SIP_INIT0
+		xor rax, rcx
+		mov rcx, r11
+		shl rcx, 56
+
+	.shw_block:
+		cmp r11, 8
+		jb .shw_tail
+		xor r9, qword [r10]
+		add rax, rdx
+		rol rdx, 13
+		xor rdx, rax
+		rol rax, 32
+		add r8, r9
+		rol r9, 16
+		xor r9, r8
+		add rax, r9
+		rol r9, 21
+		xor r9, rax
+		add r8, rdx
+		rol rdx, 17
+		xor rdx, r8
+		rol r8, 32
+		xor rax, qword [r10]
+		add r10, 8
+		sub r11, 8
+		jmp .shw_block
+
+	.shw_tail:
+		cmp r11, 4
+		jb .shw_lt4
+		je .shw_t4
+		cmp r11, 6
+		jb .shw_t5
+		je .shw_t6
+		mov r11d, dword [r10]
+		or rcx, r11
+		movzx r11d, word [r10 + 4]
+		shl r11, 32
+		or rcx, r11
+		movzx r11d, byte [r10 + 6]
+		shl r11, 48
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_t6:
+		mov r11d, dword [r10]
+		or rcx, r11
+		movzx r11d, word [r10 + 4]
+		shl r11, 32
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_t5:
+		mov r11d, dword [r10]
+		or rcx, r11
+		movzx r11d, byte [r10 + 4]
+		shl r11, 32
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_t4:
+		mov r11d, dword [r10]
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_lt4:
+		test r11, r11
+		je .shw_tdone
+		cmp r11, 2
+		jb .shw_t1
+		je .shw_t2
+		movzx r11d, word [r10]
+		or rcx, r11
+		movzx r11d, byte [r10 + 2]
+		shl r11, 16
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_t2:
+		movzx r11d, word [r10]
+		or rcx, r11
+		jmp .shw_tdone
+	.shw_t1:
+		movzx r11d, byte [r10]
+		or rcx, r11
+
+	.shw_tdone:
+		xor r9, rcx
+		add rax, rdx
+		rol rdx, 13
+		xor rdx, rax
+		rol rax, 32
+		add r8, r9
+		rol r9, 16
+		xor r9, r8
+		add rax, r9
+		rol r9, 21
+		xor r9, rax
+		add r8, rdx
+		rol rdx, 17
+		xor rdx, r8
+		rol r8, 32
+		xor rax, rcx
+
+		xor r8, 0xFF
+		add rax, rdx
+		rol rdx, 13
+		xor rdx, rax
+		rol rax, 32
+		add r8, r9
+		rol r9, 16
+		xor r9, r8
+		add rax, r9
+		rol r9, 21
+		xor r9, rax
+		add r8, rdx
+		rol rdx, 17
+		xor rdx, r8
+		rol r8, 32
+		add rax, rdx
+		rol rdx, 13
+		xor rdx, rax
+		rol rax, 32
+		add r8, r9
+		rol r9, 16
+		xor r9, r8
+		add rax, r9
+		rol r9, 21
+		xor r9, rax
+		add r8, rdx
+		rol rdx, 17
+		xor rdx, r8
+		rol r8, 32
+		add rax, rdx
+		rol rdx, 13
+		xor rdx, rax
+		rol rax, 32
+		add r8, r9
+		rol r9, 16
+		xor r9, r8
+		add rax, r9
+		rol r9, 21
+		xor r9, rax
+		add r8, rdx
+		rol rdx, 17
+		xor rdx, r8
+		rol r8, 32
+
+		xor rax, rdx
+		xor rax, r8
+		xor rax, r9
+		ret
+	else
+		do
+			let in_k0 @ abi.arg0, in_k1 @ abi.arg1, in_src @ abi.arg2, in_len @ abi.arg3
+			let va @ abi.ret0, vb @ abi.arg1, vc @ abi.arg2, vd @ abi.arg3
+			let cur @ abi.arg4, rem @ abi.arg5, bv @ abi.t0, msg @ abi.t1
+
+			cur := in_src
+			rem := in_len
+
+			movi @msg, SIP_INIT2
+			vc = in_k0
+			vc ~= msg
+			movi @msg, SIP_INIT3
+			vd = in_k1
+			vd ~= msg
+			movi @msg, SIP_INIT1
+			vb := in_k1
+			vb ~= msg
+			movi @msg, SIP_INIT0
+			va := in_k0
+			va ~= msg
+
+			bv = rem
+			bv <<= 56
+
+			while rem >=u 8 do
+				msg = mem64[cur]
+				vd ~= msg
+				va += vb
+				vb = rol64(vb, 13)
+				vb ~= va
+				va = rol64(va, 32)
+				vc += vd
+				vd = rol64(vd, 16)
+				vd ~= vc
+				va += vd
+				vd = rol64(vd, 21)
+				vd ~= va
+				vc += vb
+				vb = rol64(vb, 17)
+				vb ~= vc
+				vc = rol64(vc, 32)
+				va ~= msg
+				cur += 8
+				rem -= 8
+			end
+
+			match rem
+				when 0 then
+				when 1 then
+					msg = mem8[cur]
+					bv |= msg
+				when 2 then
+					msg = mem16[cur]
+					bv |= msg
+				when 3 then
+					msg = mem16[cur]
+					bv |= msg
+					msg = mem8[cur + 2]
+					msg <<= 16
+					bv |= msg
+				when 4 then
+					msg = mem32[cur]
+					bv |= msg
+				when 5 then
+					msg = mem32[cur]
+					bv |= msg
+					msg = mem8[cur + 4]
+					msg <<= 32
+					bv |= msg
+				when 6 then
+					msg = mem32[cur]
+					bv |= msg
+					msg = mem16[cur + 4]
+					msg <<= 32
+					bv |= msg
+				else
+					msg = mem32[cur]
+					bv |= msg
+					msg = mem16[cur + 4]
+					msg <<= 32
+					bv |= msg
+					msg = mem8[cur + 6]
+					msg <<= 48
+					bv |= msg
+			end
+
+			vd ~= bv
+			va += vb
+			vb = rol64(vb, 13)
+			vb ~= va
+			va = rol64(va, 32)
+			vc += vd
+			vd = rol64(vd, 16)
+			vd ~= vc
+			va += vd
+			vd = rol64(vd, 21)
+			vd ~= va
+			vc += vb
+			vb = rol64(vb, 17)
+			vb ~= vc
+			vc = rol64(vc, 32)
+			va ~= bv
+
+			vc ~= 0xff
+			va += vb
+			vb = rol64(vb, 13)
+			vb ~= va
+			va = rol64(va, 32)
+			vc += vd
+			vd = rol64(vd, 16)
+			vd ~= vc
+			va += vd
+			vd = rol64(vd, 21)
+			vd ~= va
+			vc += vb
+			vb = rol64(vb, 17)
+			vb ~= vc
+			vc = rol64(vc, 32)
+			va += vb
+			vb = rol64(vb, 13)
+			vb ~= va
+			va = rol64(va, 32)
+			vc += vd
+			vd = rol64(vd, 16)
+			vd ~= vc
+			va += vd
+			vd = rol64(vd, 21)
+			vd ~= va
+			vc += vb
+			vb = rol64(vb, 17)
+			vb ~= vc
+			vc = rol64(vc, 32)
+			va += vb
+			vb = rol64(vb, 13)
+			vb ~= va
+			va = rol64(va, 32)
+			vc += vd
+			vd = rol64(vd, 16)
+			vd ~= vc
+			va += vd
+			vd = rol64(vd, 21)
+			vd ~= va
+			vc += vb
+			vb = rol64(vb, 17)
+			vb ~= vc
+			vc = rol64(vc, 32)
+
+			va ~= vb
+			va ~= vc
+			va ~= vd
+			ret
+		end
 	end
 
 halfsiphash24:

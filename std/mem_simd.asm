@@ -7,14 +7,11 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // hydro: function copy(dst: *u8, src: *const u8, len: usize): *u8
 // hydro: function set(dst: *u8, val: u8, len: usize): *u8
 // hydro: function zero(dst: *u8, len: usize): *u8
 // hydro: function eq(a: *const u8, b: *const u8, len: usize): bool
+// hydro: function cmp(a: *const u8, b: *const u8, len: usize): i64
 // hydro: function find_byte(ptr: *const u8, len: usize, needle: u8): (usize, bool)
 // hydro: function count_byte(ptr: *const u8, len: usize, needle: u8): usize
 // hydro: function xor_buf(dst: *u8, src: *const u8, len: usize): *u8
@@ -45,6 +42,13 @@ if_arch aarch64
 		inputs    x0, x1, x2
 		outputs   x0
 		clobbers  x1..x4, v0..v5, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract cmp
+		inputs    x0, x1, x2
+		outputs   x0
+		clobbers  x1..x5, v0..v2, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -99,6 +103,13 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		contract _cmp_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract _find_byte_sysv
 			inputs    rdi, rsi, rdx
 			outputs   rax, rdx
@@ -142,6 +153,13 @@ elseif_arch x86_64
 			stack_net 0
 		end
 		contract _eq_avx2_sysv
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _cmp_avx2_sysv
 			inputs    rdi, rsi, rdx
 			outputs   rax
 			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
@@ -197,6 +215,13 @@ elseif_arch x86_64
 			stack_max 24
 			stack_net 0
 		end
+		contract cmp
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, xmm0..xmm1, flags
+			stack_max 24
+			stack_net 0
+		end
 		contract find_byte
 			inputs    rcx, rdx, r8
 			outputs   rax, rdx
@@ -240,6 +265,13 @@ elseif_arch x86_64
 			stack_net 0
 		end
 		contract eq_avx2
+			inputs    rcx, rdx, r8
+			outputs   rax
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 24
+			stack_net 0
+		end
+		contract cmp_avx2
 			inputs    rcx, rdx, r8
 			outputs   rax
 			clobbers  rcx, rdx, ymm0..ymm1, flags
@@ -296,6 +328,13 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		contract cmp
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
 		contract find_byte
 			inputs    rdi, rsi, rdx
 			outputs   rax, rdx
@@ -339,6 +378,13 @@ elseif_arch x86_64
 			stack_net 0
 		end
 		contract eq_avx2
+			inputs    rdi, rsi, rdx
+			outputs   rax
+			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract cmp_avx2
 			inputs    rdi, rsi, rdx
 			outputs   rax
 			clobbers  rcx, rdx, rsi, rdi, ymm0..ymm1, flags
@@ -614,6 +660,97 @@ if_arch aarch64
 		mov x0, 0
 		ret
 
+		// cmp — 16B NEON lexicographical unsigned byte compare of [a, a+len) vs [b, b+len)
+		//   Requires   : AArch64 ASIMD (NEON)
+		//   Convention : Single value (x0 = u8(a[i]) - u8(b[i]) as i64, or 0 if equal)
+		//   Inputs     : x0=a, x1=b, x2=len
+		//   Outputs    : x0=signed difference
+		//   Clobbers   : x1..x5, v0..v2, flags
+		//   Stack      : 0 bytes (leaf)
+		//   Memory     : reads [a, a+len), [b, b+len)
+		//   Preconds   : valid pointers when len > 0
+		//   Calls      : none (leaf)
+	cmp:
+		cmp x2, 16
+		b.lo .small
+	.q16:
+		cmp x2, 16
+		b.lo .qtail
+		ldr q0, [x0], 16
+		ldr q1, [x1], 16
+		eor v0.16b, v0.16b, v1.16b
+		umaxv b2, v0.16b
+		umov w3, v2.b[0]
+		cbnz w3, .diff16_back
+		sub x2, x2, 16
+		b .q16
+	.qtail:
+		cbz x2, .eq
+		add x0, x0, x2
+		sub x0, x0, 16
+		add x1, x1, x2
+		sub x1, x1, 16
+		ldr q0, [x0]
+		ldr q1, [x1]
+		eor v0.16b, v0.16b, v1.16b
+		umaxv b2, v0.16b
+		umov w3, v2.b[0]
+		cbnz w3, .diff16
+		b .eq
+	.diff16_back:
+		sub x0, x0, 16
+		sub x1, x1, 16
+	.diff16:
+		umov x3, v0.d[0]
+		cbz x3, .diff_hi
+		rbit x3, x3
+		clz x3, x3
+		lsr x3, x3, 3
+		ldrb w4, [x0, x3]
+		ldrb w5, [x1, x3]
+		sub x0, x4, x5
+		ret
+	.diff_hi:
+		umov x3, v0.d[1]
+		rbit x3, x3
+		clz x3, x3
+		lsr x3, x3, 3
+		add x3, x3, 8
+		ldrb w4, [x0, x3]
+		ldrb w5, [x1, x3]
+		sub x0, x4, x5
+		ret
+	.small:
+		cmp x2, 8
+		b.lo .b1
+		ldr x3, [x0]
+		ldr x4, [x1]
+		eor x5, x3, x4
+		cbnz x5, .diff8
+		add x0, x0, 8
+		add x1, x1, 8
+		sub x2, x2, 8
+	.b1:
+		cbz x2, .eq
+		ldrb w4, [x0], 1
+		ldrb w5, [x1], 1
+		cmp w4, w5
+		b.ne .ret_b
+		sub x2, x2, 1
+		b .b1
+	.diff8:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		ldrb w4, [x0, x5]
+		ldrb w5, [x1, x5]
+	.ret_b:
+		sub x0, x4, x5
+		ret
+	.eq:
+		mov x0, 0
+		ret
+
 		// find_byte — 64B-unrolled NEON search for first occurrence of byte_val in [ptr, ptr+len)
 		//   Requires   : AArch64 ASIMD (NEON)
 		//   Convention : Value and success boolean (x0=index, x1=ok; 1=found, 0=not found with x0=0)
@@ -828,6 +965,16 @@ elseif_arch x86_64
 			mov rsi, rdx
 			mov rdx, r8
 			call _eq_sysv
+			pop rsi
+			pop rdi
+			ret
+		cmp:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _cmp_sysv
 			pop rsi
 			pop rdi
 			ret
@@ -1167,6 +1314,89 @@ elseif_arch x86_64
 		xor eax, eax
 		ret
 
+		// cmp — 16B SSE2 lexicographical unsigned byte compare of [a, a+len) vs [b, b+len)
+		//   Requires   : x86-64 SSE2
+		//   Convention : Single value (rax = u8(a[i]) - u8(b[i]) as i64, or 0 if equal)
+		//   Inputs     : rdi=a, rsi=b, rdx=len
+		//   Outputs    : rax=signed difference
+		//   Clobbers   : rcx, rdx, rsi, rdi, xmm0..xmm1, flags
+		//   Stack      : 0 bytes (leaf)
+		//   Memory     : reads [a, a+len), [b, b+len)
+		//   Preconds   : valid pointers when len > 0
+		//   Calls      : none (leaf)
+		if_abi win64_x64
+		_cmp_sysv:
+		else
+		cmp:
+		end
+		cmp rdx, 16
+		jb .small
+	.q16:
+		cmp rdx, 16
+		jb .qtail
+		movdqu xmm0, oword [rdi]
+		movdqu xmm1, oword [rsi]
+		pcmpeqb xmm0, xmm1
+		pmovmskb eax, xmm0
+		xor eax, 0xffff
+		jnz .diff16
+		add rdi, 16
+		add rsi, 16
+		sub rdx, 16
+		jmp .q16
+	.qtail:
+		test rdx, rdx
+		jz .eq
+		add rdi, rdx
+		sub rdi, 16
+		add rsi, rdx
+		sub rsi, 16
+		movdqu xmm0, oword [rdi]
+		movdqu xmm1, oword [rsi]
+		pcmpeqb xmm0, xmm1
+		pmovmskb eax, xmm0
+		xor eax, 0xffff
+		jnz .diff16
+		jmp .eq
+	.diff16:
+		bsf eax, eax
+		movzx ecx, byte [rsi + rax]
+		movzx eax, byte [rdi + rax]
+		sub rax, rcx
+		ret
+	.small:
+		cmp rdx, 8
+		jb .b1
+		mov rax, qword [rdi]
+		mov rcx, qword [rsi]
+		xor rax, rcx
+		jnz .diff8
+		add rdi, 8
+		add rsi, 8
+		sub rdx, 8
+	.b1:
+		test rdx, rdx
+		jz .eq
+		movzx eax, byte [rdi]
+		movzx ecx, byte [rsi]
+		cmp eax, ecx
+		jne .ret_b
+		add rdi, 1
+		add rsi, 1
+		sub rdx, 1
+		jmp .b1
+	.diff8:
+		bsf rax, rax
+		shr rax, 3
+		movzx ecx, byte [rsi + rax]
+		movzx eax, byte [rdi + rax]
+	.ret_b:
+		sub rax, rcx
+		ret
+	.eq:
+		xor eax, eax
+		ret
+
 		// find_byte — SSE2 search for first occurrence of byte_val in [ptr, ptr+len)
 		//   Requires   : x86-64 SSE2 (baseline)
 		//   Convention : Value and success boolean (rax=index, rdx=ok; 1=found, 0=not found with rax=0)
@@ -1391,6 +1621,16 @@ if_arch x86_64
 			mov rsi, rdx
 			mov rdx, r8
 			call _eq_avx2_sysv
+			pop rsi
+			pop rdi
+			ret
+		cmp_avx2:
+			push rdi
+			push rsi
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _cmp_avx2_sysv
 			pop rsi
 			pop rdi
 			ret
@@ -1737,6 +1977,94 @@ if_arch x86_64
 		mov eax, 1
 		ret
 	.no:
+		xor eax, eax
+		ret
+
+		// cmp_avx2 — AVX2 32B lexicographical unsigned byte compare of [a, a+len) vs [b, b+len)
+		//   Requires   : x86-64 AVX2
+		//   Convention : Single value (rax = u8(a[i]) - u8(b[i]) as i64, or 0 if equal)
+		//   Inputs     : rdi=a, rsi=b, rdx=len
+		//   Outputs    : rax=signed difference
+		//   Clobbers   : rcx, rdx, rsi, rdi, ymm0..ymm1, flags
+		//   Stack      : 0 bytes (leaf)
+		//   Memory     : reads [a, a+len), [b, b+len)
+		//   Preconds   : valid pointers when len > 0
+		//   Calls      : none (leaf)
+		if_abi win64_x64
+		_cmp_avx2_sysv:
+		else
+		cmp_avx2:
+		end
+		cmp rdx, 32
+		jb .small
+	.q32:
+		cmp rdx, 32
+		jb .qtail
+		vmovdqu ymm0, ymmword [rdi]
+		vpcmpeqb ymm0, ymm0, ymmword [rsi]
+		vpmovmskb eax, ymm0
+		not eax
+		test eax, eax
+		jnz .diff32_v
+		add rdi, 32
+		add rsi, 32
+		sub rdx, 32
+		jmp .q32
+	.qtail:
+		test rdx, rdx
+		jz .eq_v
+		add rdi, rdx
+		sub rdi, 32
+		add rsi, rdx
+		sub rsi, 32
+		vmovdqu ymm0, ymmword [rdi]
+		vpcmpeqb ymm0, ymm0, ymmword [rsi]
+		vpmovmskb eax, ymm0
+		not eax
+		test eax, eax
+		jnz .diff32_v
+	.eq_v:
+		xor eax, eax
+		vzeroupper
+		ret
+	.diff32_v:
+		bsf eax, eax
+		movzx ecx, byte [rsi + rax]
+		movzx eax, byte [rdi + rax]
+		sub rax, rcx
+		vzeroupper
+		ret
+	.small:
+		cmp rdx, 8
+		jb .b1
+		mov rax, qword [rdi]
+		mov rcx, qword [rsi]
+		xor rax, rcx
+		jnz .diff8
+		add rdi, 8
+		add rsi, 8
+		sub rdx, 8
+		jmp .small
+	.b1:
+		test rdx, rdx
+		jz .eq
+		movzx eax, byte [rdi]
+		movzx ecx, byte [rsi]
+		cmp eax, ecx
+		jne .ret_b
+		add rdi, 1
+		add rsi, 1
+		sub rdx, 1
+		jmp .b1
+	.diff8:
+		bsf rax, rax
+		shr rax, 3
+		movzx ecx, byte [rsi + rax]
+		movzx eax, byte [rdi + rax]
+	.ret_b:
+		sub rax, rcx
+		ret
+	.eq:
 		xor eax, eax
 		ret
 

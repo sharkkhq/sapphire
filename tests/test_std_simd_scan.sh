@@ -155,6 +155,70 @@ call_find_mem_best:
 	end
 
 align 4
+call_find_mem_raw_best:
+	if_arch x86_64
+		mov rax, qword [rip + has_avx2]
+		test rax, rax
+		jnz scan.find_mem_raw_avx2
+		jmp scan.find_mem_raw
+	elseif_arch aarch64
+		b scan.find_mem_raw
+	end
+
+align 4
+verify_raw_match:
+	do
+		let hay @ abi.s0, hlen @ abi.s1, nptr @ abi.s2, nlen @ abi.s3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(exp_idx: u64, exp_ok: u64), align 16
+			hay  := a0
+			hlen := a1
+			nptr := a2
+			nlen := a3
+			mem64[stack + frame.exp_idx] = a4
+			mem64[stack + frame.exp_ok] = a5
+
+			a0 := hay
+			a1 := hlen
+			a2 := nptr
+			a3 := nlen
+			invoke scan.find_mem_raw_scalar
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.exp_idx]
+			a3 = mem64[stack + frame.exp_ok]
+			movi @a4, 101
+			invoke check_pair
+
+			a0 := hay
+			a1 := hlen
+			a2 := nptr
+			a3 := nlen
+			invoke scan.find_mem_raw
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.exp_idx]
+			a3 = mem64[stack + frame.exp_ok]
+			movi @a4, 102
+			invoke check_pair
+
+			a0 := hay
+			a1 := hlen
+			a2 := nptr
+			a3 := nlen
+			invoke call_find_mem_raw_best
+			a0 := r0
+			a1 := r1
+			a2 = mem64[stack + frame.exp_idx]
+			a3 = mem64[stack + frame.exp_ok]
+			movi @a4, 103
+			invoke check_pair
+		end
+		ret
+	end
+
+align 4
 call_teddy1_s41_or_neon:
 	if_arch x86_64
 		mov rax, qword [rip + has_s41]
@@ -235,7 +299,7 @@ align 4
 main:
 	do
 		let mid @ abi.s0, len @ abi.s1, pos @ abi.s2, buf @ abi.s3, i @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_idx: u64, sc_ok: u64), align 16
 			invoke cpu.features
@@ -1083,6 +1147,320 @@ main:
 				len += 1
 			end
 
+			// ---- Test F: find_mem_raw_scalar / find_mem_raw / find_mem_raw_avx2 ----
+			// F1: empty needle (needle_len == 0)
+			a0 := mid
+			a1 = 0
+			addr @a2, needle_empty
+			a3 = 0
+			a4 = 0
+			a5 = 1
+			invoke verify_raw_match
+
+			a0 := mid
+			a1 = 64
+			addr @a2, needle_empty
+			a3 = 0
+			a4 = 0
+			a5 = 1
+			invoke verify_raw_match
+
+			// F2: needle_len > hay_len
+			a0 := mid
+			a1 = 0
+			addr @a2, needle_long
+			a3 = 1
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			a0 := mid
+			a1 = 1
+			addr @a2, needle_long
+			a3 = 2
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			a0 := mid
+			a1 = 15
+			addr @a2, needle_long
+			a3 = 16
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			a0 := mid
+			a1 = 64
+			addr @a2, raw_needle
+			a3 = 65
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			// F3: needle_len in {1, 2, 3, 15, 16, 17, 32, 65} — miss, match@0, match@end, match@33, exact-fit
+			pos = 0
+			while pos <u 8 do
+				addr @t0, raw_lens
+				len = mem8[t0 + pos]
+
+				// Build deterministic needle of length `len` in raw_needle
+				addr @t1, raw_needle
+				i = 0
+				while i <u len do
+					t0 := i
+					t0 &= 15
+					t0 += 'A'
+					mem8[t1 + i] = t0
+					i += 1
+				end
+				t0 = 'Z'
+				mem8[t1] = t0
+				if len >u 1 then
+					t0 := len
+					t0 -= 1
+					a0 = 'Q'
+					mem8[t1 + t0] = a0
+				end
+
+				// Flush-right buffer of length (len + 80)
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				buf -= 80
+				a1 := len
+				a1 += 80
+
+				// 1) Not found
+				i = 0
+				while i <u a1 do
+					t0 = '.'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				a0 := buf
+				addr @a2, raw_needle
+				a3 := len
+				a4 = 0
+				a5 = 0
+				invoke verify_raw_match
+
+				// 2) Match at offset 0
+				addr @t1, raw_needle
+				i = 0
+				while i <u len do
+					t0 = mem8[t1 + i]
+					mem8[buf + i] = t0
+					i += 1
+				end
+				a0 := buf
+				a1 := len
+				a1 += 80
+				addr @a2, raw_needle
+				a3 := len
+				a4 = 0
+				a5 = 1
+				invoke verify_raw_match
+
+				// 3) Match at end (offset 80, flush against right PROT_NONE guard page)
+				a1 := len
+				a1 += 80
+				i = 0
+				while i <u a1 do
+					t0 = '.'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				addr @t1, raw_needle
+				i = 0
+				while i <u len do
+					t0 = mem8[t1 + i]
+					a0 := buf
+					a0 += 80
+					mem8[a0 + i] = t0
+					i += 1
+				end
+				a0 := buf
+				a1 := len
+				a1 += 80
+				addr @a2, raw_needle
+				a3 := len
+				a4 = 80
+				a5 = 1
+				invoke verify_raw_match
+
+				// 4) Match at offset 33 (straddling 16B & 32B SIMD boundaries)
+				a1 := len
+				a1 += 80
+				i = 0
+				while i <u a1 do
+					t0 = '.'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				addr @t1, raw_needle
+				i = 0
+				while i <u len do
+					t0 = mem8[t1 + i]
+					a0 := buf
+					a0 += 33
+					mem8[a0 + i] = t0
+					i += 1
+				end
+				a0 := buf
+				a1 := len
+				a1 += 80
+				addr @a2, raw_needle
+				a3 := len
+				a4 = 33
+				a5 = 1
+				invoke verify_raw_match
+
+				// 5) Exact fit (hay_len == needle_len, flush against right PROT_NONE guard page)
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				addr @t1, raw_needle
+				i = 0
+				while i <u len do
+					t0 = mem8[t1 + i]
+					mem8[buf + i] = t0
+					i += 1
+				end
+				a0 := buf
+				a1 := len
+				addr @a2, raw_needle
+				a3 := len
+				a4 = 0
+				a5 = 1
+				invoke verify_raw_match
+
+				pos += 1
+			end
+
+			// F4: Partial-prefix overlaps ("aaaaab" in "aaaa...aaab" for len 0..96)
+			len = 0
+			while len <=u 96 do
+				buf := mid
+				movi @t0, 4096
+				buf += t0
+				buf -= len
+				i = 0
+				while i <u len do
+					t0 = 'a'
+					mem8[buf + i] = t0
+					i += 1
+				end
+				if len >=u 6 then
+					pos := len
+					pos -= 1
+					t0 = 'b'
+					mem8[buf + pos] = t0
+					a4 := len
+					a4 -= 6
+					a5 = 1
+				else
+					a4 = 0
+					a5 = 0
+				end
+				a0 := buf
+				a1 := len
+				addr @a2, needle_rep
+				a3 = 6
+				invoke verify_raw_match
+				len += 1
+			end
+
+			// F5: Embedded NUL bytes (needle = {0, 'a', 0, 'b', 0} in all-NUL haystack — worst-case SIMD prefilter stress)
+			buf := mid
+			movi @t0, 4096
+			buf += t0
+			buf -= 70
+			i = 0
+			while i <u 70 do
+				t0 = 0
+				mem8[buf + i] = t0
+				i += 1
+			end
+			// All-NUL haystack -> not found
+			a0 := buf
+			a1 = 70
+			addr @a2, needle_nul5
+			a3 = 5
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			// Match at offset 65 (flush against guard page)
+			t0 = 'a'
+			mem8[buf + 66] = t0
+			t0 = 'b'
+			mem8[buf + 68] = t0
+			a0 := buf
+			a1 = 70
+			addr @a2, needle_nul5
+			a3 = 5
+			a4 = 65
+			a5 = 1
+			invoke verify_raw_match
+
+			// Match at offset 31 (straddling 32B AVX2 boundary)
+			t0 = 'a'
+			mem8[buf + 32] = t0
+			t0 = 'b'
+			mem8[buf + 34] = t0
+			a0 := buf
+			a1 = 70
+			addr @a2, needle_nul5
+			a3 = 5
+			a4 = 31
+			a5 = 1
+			invoke verify_raw_match
+
+			// Match at offset 0
+			t0 = 'a'
+			mem8[buf + 1] = t0
+			t0 = 'b'
+			mem8[buf + 3] = t0
+			a0 := buf
+			a1 = 70
+			addr @a2, needle_nul5
+			a3 = 5
+			a4 = 0
+			a5 = 1
+			invoke verify_raw_match
+
+			// 1-byte NUL needle
+			buf := mid
+			movi @t0, 4096
+			buf += t0
+			buf -= 64
+			i = 0
+			while i <u 64 do
+				t0 = 'x'
+				mem8[buf + i] = t0
+				i += 1
+			end
+			a0 := buf
+			a1 = 64
+			addr @a2, needle_empty
+			a3 = 1
+			a4 = 0
+			a5 = 0
+			invoke verify_raw_match
+
+			t0 = 0
+			mem8[buf + 63] = t0
+			a0 := buf
+			a1 = 64
+			addr @a2, needle_empty
+			a3 = 1
+			a4 = 63
+			a5 = 1
+			invoke verify_raw_match
+
 			movi @a0, 1
 			addr @a1, msg_pass
 			movi @a2, 53
@@ -1106,6 +1484,8 @@ align 16
 needle_empty: byte 0
 needle_long:  byte "function_alpha_42", 0
 needle_rep:   byte "aaaaab", 0
+needle_nul5:  byte 0, 'a', 0, 'b', 0
+raw_lens:     byte 1, 2, 3, 15, 16, 17, 32, 65
 msg_pass:     byte "PASS: std/simd/scan runtime + guard-page + parity OK\n"
 msg_fail:     byte "FAIL: std/simd/scan mismatch\n"
 emit scan.rodata
@@ -1114,10 +1494,11 @@ text_end:
 align 4096
 
 region bss, nobits, align=16
-	nd_buf:    reserve u8[scan.MemNeedle.SIZE]
-	teddy_buf: reserve u8[scan.TeddyTable.SIZE]
-	has_s41:   reserve u64
-	has_avx2:  reserve u64
+	nd_buf:     reserve u8[scan.MemNeedle.SIZE]
+	teddy_buf:  reserve u8[scan.TeddyTable.SIZE]
+	raw_needle: reserve u8[80]
+	has_s41:    reserve u64
+	has_avx2:   reserve u64
 end
 emit bss
 

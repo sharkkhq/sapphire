@@ -52,6 +52,24 @@ contract mod_s64_checked
 	stack_net 0
 end
 
+// hydro: function floor_div_s64(a: i64, b: i64): (i64, bool)
+contract floor_div_s64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function floor_mod_s64(a: i64, b: i64): (i64, bool)
+contract floor_mod_s64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function shl_mask64(x: u64, n: u64): u64
 contract shl_mask64
 	inputs    abi.arg0, abi.arg1
@@ -351,6 +369,102 @@ mod_s64_checked:
 			cqo
 			idiv @t0
 			mov @rem, rdx
+		end
+		ok = 1
+		ret
+	end
+
+// floor_div_s64 — signed 64-bit floor division (toward -infinity, Lua/Python //);
+// returns (0, 0) if b == 0, or (INT64_MIN, 0) if (a == INT64_MIN && b == -1)
+floor_div_s64:
+	do
+		let a @ abi.arg0, b @ abi.arg1
+		let q @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if b == 0 then
+			q = 0
+			ok = 0
+			ret
+		end
+
+		t0 = b
+		t0 += 1
+		if t0 == 0 then
+			t1 = 1
+			t1 <<= 63
+			if a == t1 then
+				q = t1
+				ok = 0
+				ret
+			end
+		end
+
+		if_arch aarch64
+			mov @t0, @b
+			sdiv @ok, @a, @t0
+			msub @t1, @ok, @t0, @a
+			mov @q, @ok
+		elseif_arch x86_64
+			mov @t0, @b
+			mov @q, @a
+			cqo
+			idiv @t0
+			mov @t1, rdx
+		end
+		if t1 ~= 0 then
+			t1 ^= t0
+			if t1 <s 0 then
+				q -= 1
+			end
+		end
+		ok = 1
+		ret
+	end
+
+// floor_mod_s64 — signed 64-bit floor modulo (sign of divisor, Lua/Python %);
+// returns (0, 0) if b == 0, or (0, 1) if (a == INT64_MIN && b == -1)
+floor_mod_s64:
+	do
+		let a @ abi.arg0, b @ abi.arg1
+		let rem @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if b == 0 then
+			rem = 0
+			ok = 0
+			ret
+		end
+
+		t0 = b
+		t0 += 1
+		if t0 == 0 then
+			t1 = 1
+			t1 <<= 63
+			if a == t1 then
+				rem = 0
+				ok = 1
+				ret
+			end
+		end
+
+		if_arch aarch64
+			mov @t0, @b
+			sdiv @t1, @a, @t0
+			msub @rem, @t1, @t0, @a
+		elseif_arch x86_64
+			mov @t0, @b
+			mov @rem, @a
+			cqo
+			idiv @t0
+			mov @rem, rdx
+		end
+		if rem ~= 0 then
+			t1 = rem
+			t1 ^= t0
+			if t1 <s 0 then
+				rem += t0
+			end
 		end
 		ok = 1
 		ret

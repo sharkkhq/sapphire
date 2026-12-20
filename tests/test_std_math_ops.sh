@@ -19,8 +19,8 @@ fi
 
 CONTRACT_CNT=$(grep -c '^contract ' std/math/ops.asm)
 HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.asm)
-if [ "$CONTRACT_CNT" -ne 21 ] || [ "$HYDRO_CNT" -ne 21 ]; then
-    echo "FAIL: expected 21 contracts and 21 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
+if [ "$CONTRACT_CNT" -ne 23 ] || [ "$HYDRO_CNT" -ne 23 ]; then
+    echo "FAIL: expected 23 contracts and 23 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1
 fi
 
@@ -38,7 +38,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (21 contracts, 21 hydro signatures, 0 OS deps, 0 globals)"
+echo "PASS: Layer 1 freestanding check passed (23 contracts, 23 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
@@ -60,7 +60,7 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 21 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 23 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
@@ -71,7 +71,7 @@ if [ "$NONZERO_STACK" -ne 0 ]; then
     echo "FAIL: found $NONZERO_STACK routines with non-zero stack peak/net"
     exit 1
 fi
-echo "PASS: 21/21 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
+echo "PASS: 23/23 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
@@ -158,6 +158,38 @@ tbl_rot32:
     qword 63, 0x00000000c091a2b3, 0x0000000002468acf
     qword 64, 0x0000000081234567, 0x0000000081234567
 ROT32_COUNT = 6
+
+// (a, b, exp_q, exp_q_ok, exp_r, exp_r_ok) for floor_div_s64 & floor_mod_s64
+tbl_floor_s64:
+    qword 7,                  3,                  2,                  1, 1,                  1
+    qword -7,                 3,                  -3,                 1, 2,                  1
+    qword 7,                  -3,                 -3,                 1, -2,                 1
+    qword -7,                 -3,                 2,                  1, -1,                 1
+    qword 6,                  3,                  2,                  1, 0,                  1
+    qword -6,                 3,                  -2,                 1, 0,                  1
+    qword 6,                  -3,                 -2,                 1, 0,                  1
+    qword -6,                 -3,                 2,                  1, 0,                  1
+    qword 0,                  7,                  0,                  1, 0,                  1
+    qword 0,                  -7,                 0,                  1, 0,                  1
+    qword 100,                0,                  0,                  0, 0,                  0
+    qword -100,               0,                  0,                  0, 0,                  0
+    qword 0,                  0,                  0,                  0, 0,                  0
+    qword 0x8000000000000000, -1,                 0x8000000000000000, 0, 0,                  1
+    qword 0x8000000000000000, 1,                  0x8000000000000000, 1, 0,                  1
+    qword 0x8000000000000000, 2,                  0xc000000000000000, 1, 0,                  1
+    qword 0x8000000000000000, -2,                 0x4000000000000000, 1, 0,                  1
+    qword 0x8000000000000000, 3,                  0xd555555555555555, 1, 1,                  1
+    qword 0x8000000000000000, -3,                 0x2aaaaaaaaaaaaaaa, 1, -2,                 1
+    qword 0x8000000000000000, 0x7fffffffffffffff, -2,                 1, 0x7ffffffffffffffe, 1
+    qword 0x7fffffffffffffff, 0x8000000000000000, -1,                 1, -1,                 1
+    qword 0x7fffffffffffffff, 0x7fffffffffffffff, 1,                  1, 0,                  1
+    qword 0x7fffffffffffffff, -1,                 0x8000000000000001, 1, 0,                  1
+    qword 1,                  0x8000000000000000, -1,                 1, 0x8000000000000001, 1
+    qword -1,                 0x7fffffffffffffff, -1,                 1, 0x7ffffffffffffffe, 1
+    qword -1,                 2,                  -1,                 1, 1,                  1
+    qword 1,                  -2,                 -1,                 1, -1,                 1
+    qword 0x8000000000000000, 0x8000000000000000, 1,                  1, 0,                  1
+FLOOR_S64_COUNT = 28
 
 align 16
 _start:
@@ -1085,6 +1117,77 @@ _start:
             if r0 >u 4 then
                 a0 = 155
                 invoke exit_code
+            end
+
+            // ================================================================
+            // 12. floor_div_s64 & floor_mod_s64 (Lua 5.5 / Python floor semantics)
+            // ================================================================
+            addr.near @p, tbl_floor_s64
+            i = 0
+            while i <u FLOOR_S64_COUNT do
+                a0 = mem64[p]
+                a1 = mem64[p + 8]
+                invoke m.floor_div_s64
+                exp = mem64[p + 16]
+                exp2 = mem64[p + 24]
+                if r0 ~= exp then
+                    a0 = 160
+                    invoke exit_code
+                end
+                if r1 ~= exp2 then
+                    a0 = 161
+                    invoke exit_code
+                end
+                xval = r0
+
+                a0 = mem64[p]
+                a1 = mem64[p + 8]
+                invoke m.floor_mod_s64
+                exp = mem64[p + 32]
+                exp2 = mem64[p + 40]
+                if r0 ~= exp then
+                    a0 = 162
+                    invoke exit_code
+                end
+                if r1 ~= exp2 then
+                    a0 = 163
+                    invoke exit_code
+                end
+
+                // Verify algebraic invariant a == q * b + r and range/sign of r when q_ok == 1
+                exp = mem64[p + 24]
+                if exp == 1 then
+                    exp = mem64[p + 8]
+                    xval *= exp
+                    xval += r0
+                    exp2 = mem64[p]
+                    if xval ~= exp2 then
+                        a0 = 164
+                        invoke exit_code
+                    end
+                    if exp >s 0 then
+                        if r0 <s 0 then
+                            a0 = 165
+                            invoke exit_code
+                        end
+                        if r0 >=s exp then
+                            a0 = 166
+                            invoke exit_code
+                        end
+                    else
+                        if r0 >s 0 then
+                            a0 = 167
+                            invoke exit_code
+                        end
+                        if r0 <=s exp then
+                            a0 = 168
+                            invoke exit_code
+                        end
+                    end
+                end
+
+                p += 48
+                i += 1
             end
 
             // All tests passed!

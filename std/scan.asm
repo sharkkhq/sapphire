@@ -106,6 +106,14 @@ contract find_mem_scalar
 	stack_net 0
 end
 
+// hydro: function find_mem_raw_scalar(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+contract find_mem_raw_scalar
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 // hydro: function teddy_1mask_scalar(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
 contract teddy_1mask_scalar
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -213,6 +221,14 @@ if_arch aarch64
 		stack_max 0
 		stack_net 0
 	end
+	// hydro: function find_mem_raw(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+	contract find_mem_raw
+		inputs    x0, x1, x2, x3
+		outputs   x0, x1
+		clobbers  x2..x15, v0..v7, flags
+		stack_max 32
+		stack_net 0
+	end
 	// hydro: function teddy_1mask(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
 	contract teddy_1mask
 		inputs    x0, x1, x2
@@ -299,6 +315,13 @@ elseif_arch x86_64
 			stack_max 24
 			stack_net 0
 		end
+		contract _find_mem_raw_sysv
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 56
+			stack_net 0
+		end
 		contract _teddy_1mask_sse41_sysv
 			inputs    rdi, rsi, rdx
 			outputs   rax, rdx
@@ -339,6 +362,13 @@ elseif_arch x86_64
 			outputs   rax, rdx
 			clobbers  rcx, rsi, rdi, r8..r11, ymm0..ymm5, flags
 			stack_max 24
+			stack_net 0
+		end
+		contract _find_mem_raw_avx2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, ymm0..ymm5, flags
+			stack_max 56
 			stack_net 0
 		end
 		contract _teddy_1mask_avx2_sysv
@@ -439,6 +469,13 @@ elseif_arch x86_64
 			stack_max 64
 			stack_net 0
 		end
+		contract find_mem_raw
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm5, flags
+			stack_max 96
+			stack_net 0
+		end
 		contract teddy_1mask_sse41
 			inputs    rcx, rdx, r8
 			outputs   rax, rdx
@@ -479,6 +516,13 @@ elseif_arch x86_64
 			outputs   rax, rdx
 			clobbers  rcx, r8..r11, ymm0..ymm5, flags
 			stack_max 64
+			stack_net 0
+		end
+		contract find_mem_raw_avx2
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, ymm0..ymm5, flags
+			stack_max 96
 			stack_net 0
 		end
 		contract teddy_1mask_avx2
@@ -598,6 +642,14 @@ elseif_arch x86_64
 			stack_max 24
 			stack_net 0
 		end
+		// hydro: function find_mem_raw(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+		contract find_mem_raw
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+			stack_max 56
+			stack_net 0
+		end
 		// hydro: function teddy_1mask_sse41(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
 		contract teddy_1mask_sse41
 			inputs    rdi, rsi, rdx
@@ -644,6 +696,14 @@ elseif_arch x86_64
 			outputs   rax, rdx
 			clobbers  rcx, rsi, rdi, r8..r11, ymm0..ymm5, flags
 			stack_max 24
+			stack_net 0
+		end
+		// hydro: function find_mem_raw_avx2(hay: *const u8, hay_len: usize, needle: *const u8, needle_len: usize): (usize, bool)
+		contract find_mem_raw_avx2
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rcx, rsi, rdi, r8..r11, ymm0..ymm5, flags
+			stack_max 56
 			stack_net 0
 		end
 		// hydro: function teddy_1mask_avx2(hay: *const u8, hay_len: usize, tbl: *const TeddyTable): (usize, u64)
@@ -1128,6 +1188,39 @@ find_mem_scalar:
 			r0 = 0
 			r1 = 0
 			.done:
+		end
+		ret
+	end
+
+align 4
+find_mem_raw_scalar:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		if a3 == 0 then
+			r0 = 0
+			r1 = 1
+			ret
+		end
+		if a1 <u a3 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if a3 == 1 then
+			a2 = mem8[a2]
+			tail_invoke find_byte_scalar
+		end
+		frame save abi.lr, locals(nd: u8[24]), align 16
+			addr_stack @t0, frame.nd
+			mem64[t0 + MemNeedle.ptr] = a2
+			mem64[t0 + MemNeedle.len] = a3
+			a2 = 0
+			mem32[t0 + MemNeedle.rare1_off] = a2:32
+			a3 -= 1
+			mem32[t0 + MemNeedle.rare2_off] = a3:32
+			a2 := t0
+			invoke find_mem_scalar
 		end
 		ret
 	end
@@ -1700,6 +1793,37 @@ if_arch aarch64
 		ret
 
 		align 4
+		// find_mem_raw(x0=hay, x1=hay_len, x2=needle, x3=needle_len) -> (x0=idx, x1=ok)
+	find_mem_raw:
+		cbz x3, .ret_zero_ok
+		cmp x1, x3
+		b.lo .not_found
+		cmp x3, 1
+		b.ne .multi
+		ldrb w2, [x2]
+		b find_byte
+	.multi:
+		sub sp, sp, 32
+		str x30, [sp, 24]
+		stp x2, x3, [sp]
+		sub w4, w3, 1
+		str wzr, [sp, 16]
+		str w4, [sp, 20]
+		mov x2, sp
+		bl find_mem
+		ldr x30, [sp, 24]
+		add sp, sp, 32
+		ret
+	.ret_zero_ok:
+		mov x0, 0
+		mov x1, 1
+		ret
+	.not_found:
+		mov x0, 0
+		mov x1, 0
+		ret
+
+		align 4
 		// teddy_1mask(x0=hay, x1=hay_len, x2=tbl:*TeddyTable) -> (x0=offset, x1=bucket_mask)
 	teddy_1mask:
 		ldp q0, q1, [x2]      // v0=lo0, v1=hi0
@@ -2145,6 +2269,19 @@ if_arch x86_64
 			pop rsi
 			pop rdi
 			ret
+		find_mem_raw:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _find_mem_raw_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
 		is_ascii:
 			push rdi
 			push rsi
@@ -2517,6 +2654,48 @@ if_arch x86_64
 	.sfound:
 		mov rax, rcx
 		mov edx, 1
+		ret
+	.ret_zero_ok:
+		xor eax, eax
+		mov edx, 1
+		ret
+	.not_found:
+		xor eax, eax
+		xor edx, edx
+		ret
+
+		align 4
+		if_abi win64_x64
+		_find_mem_raw_sysv:
+		else
+		find_mem_raw:
+		end
+		test rcx, rcx
+		jz .ret_zero_ok
+		cmp rsi, rcx
+		jb .not_found
+		cmp rcx, 1
+		jne .multi
+		movzx edx, byte [rdx]
+		if_abi win64_x64
+			jmp _find_byte_sysv
+		else
+			jmp find_byte
+		end
+	.multi:
+		sub rsp, 24
+		mov qword [rsp + MemNeedle.ptr], rdx
+		mov qword [rsp + MemNeedle.len], rcx
+		mov dword [rsp + MemNeedle.rare1_off], 0
+		lea eax, [ecx - 1]
+		mov dword [rsp + MemNeedle.rare2_off], eax
+		mov rdx, rsp
+		if_abi win64_x64
+			call _find_mem_sysv
+		else
+			call find_mem
+		end
+		add rsp, 24
 		ret
 	.ret_zero_ok:
 		xor eax, eax
@@ -3030,6 +3209,19 @@ if_arch x86_64
 			pop rsi
 			pop rdi
 			ret
+		find_mem_raw_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _find_mem_raw_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
 		teddy_1mask_avx2:
 			push rdi
 			push rsi
@@ -3416,6 +3608,48 @@ if_arch x86_64
 	.sfound:
 		mov rax, rcx
 		mov edx, 1
+		ret
+	.ret_zero_ok:
+		xor eax, eax
+		mov edx, 1
+		ret
+	.not_found:
+		xor eax, eax
+		xor edx, edx
+		ret
+
+		align 4
+		if_abi win64_x64
+		_find_mem_raw_avx2_sysv:
+		else
+		find_mem_raw_avx2:
+		end
+		test rcx, rcx
+		jz .ret_zero_ok
+		cmp rsi, rcx
+		jb .not_found
+		cmp rcx, 1
+		jne .multi
+		movzx edx, byte [rdx]
+		if_abi win64_x64
+			jmp _find_byte_avx2_sysv
+		else
+			jmp find_byte_avx2
+		end
+	.multi:
+		sub rsp, 24
+		mov qword [rsp + MemNeedle.ptr], rdx
+		mov qword [rsp + MemNeedle.len], rcx
+		mov dword [rsp + MemNeedle.rare1_off], 0
+		lea eax, [ecx - 1]
+		mov dword [rsp + MemNeedle.rare2_off], eax
+		mov rdx, rsp
+		if_abi win64_x64
+			call _find_mem_avx2_sysv
+		else
+			call find_mem_avx2
+		end
+		add rsp, 24
 		ret
 	.ret_zero_ok:
 		xor eax, eax

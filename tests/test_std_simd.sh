@@ -100,26 +100,26 @@ if grep -q 'db 0x' "$TMP/all_x64.dis"; then
 fi
 
 # Zero advise findings (including cpu-feature-mismatch) and 100% contract proofs
-# AArch64: 6 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 35 contracts
+# AArch64: 6 (cpu) + 8 (mem) + 12 (f32) + 10 (f64) = 36 contracts
 adv_a64=$(./sapphire advise --no-lint --no-fmt --target aarch64 "$TMP/emit_all_a64.asm")
 if [ -n "$adv_a64" ]; then echo "FAIL: aarch64 advise findings:\n$adv_a64"; exit 1; fi
 ct_a64=$(./sapphire advise --target aarch64 --contracts "$TMP/emit_all_a64.asm")
 p_a64=$(printf '%s\n' "$ct_a64" | grep -c '^\[PROVEN' || true)
-if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 35/35 AArch64 contracts PROVEN (got $p_a64):"
+if [ "$p_a64" -ne 36 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 36/36 AArch64 contracts PROVEN (got $p_a64):"
     echo "$ct_a64"; exit 1
 fi
 
-# x86-64: 6 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 56 contracts
+# x86-64: 6 (cpu) + 16 (mem) + 19 (f32) + 17 (f64) = 58 contracts
 adv_x64=$(./sapphire advise --no-lint --no-fmt --target x86 "$TMP/emit_all_x64.asm")
 if [ -n "$adv_x64" ]; then echo "FAIL: x86-64 advise findings:\n$adv_x64"; exit 1; fi
 ct_x64=$(./sapphire advise --target x86 --contracts "$TMP/emit_all_x64.asm")
 p_x64=$(printf '%s\n' "$ct_x64" | grep -c '^\[PROVEN' || true)
-if [ "$p_x64" -ne 56 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 56/56 x86-64 contracts PROVEN (got $p_x64):"
+if [ "$p_x64" -ne 58 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 58/58 x86-64 contracts PROVEN (got $p_x64):"
     echo "$ct_x64"; exit 1
 fi
-echo "PASS: --map feature exposure verified, 35/35 AArch64 & 56/56 x86-64 contracts PROVEN, 0 advise findings!"
+echo "PASS: --map feature exposure verified, 36/36 AArch64 & 58/58 x86-64 contracts PROVEN, 0 advise findings!"
 
 echo "=== 3. Advisor Mutation Tests (Vector Clobbers & Feature Mismatch) ==="
 # Mutate AArch64 mem.copy contract: remove v3 from v0..v3 -> must report VIOLATED
@@ -230,6 +230,7 @@ export k_mem_copy, function
 export k_mem_set, function
 export k_mem_zero, function
 export k_mem_eq, function
+export k_mem_cmp, function
 export k_mem_find_byte, function
 export k_mem_count_byte, function
 export k_mem_xor_buf, function
@@ -267,6 +268,7 @@ k_mem_copy:         b smem.copy
 k_mem_set:          b smem.set
 k_mem_zero:         b smem.zero
 k_mem_eq:           b smem.eq
+k_mem_cmp:          b smem.cmp
 k_mem_find_byte:    b smem.find_byte
 k_mem_count_byte:   b smem.count_byte
 k_mem_xor_buf:      b smem.xor_buf
@@ -448,6 +450,7 @@ extern void *k_mem_copy(void *dst, const void *src, size_t n);
 extern void *k_mem_set(void *dst, int byte_val, size_t n);
 extern void *k_mem_zero(void *dst, size_t n);
 extern uint64_t k_mem_eq(const void *a, const void *b, size_t n);
+extern int64_t  k_mem_cmp(const void *a, const void *b, size_t n);
 extern SapphireFindResult k_mem_find_byte(const void *ptr, size_t n, int byte_val);
 extern uint64_t k_mem_count_byte(const void *ptr, size_t n, int byte_val);
 extern void *k_mem_xor_buf(void *dst, const void *src, size_t n);
@@ -766,10 +769,14 @@ static void test_randomized_differential(void) {
         k_mem_copy(dst, src, len);
         CHECK(memcmp(dst, src, len) == 0, "rand copy trial=%d len=%zu", trial, len);
         CHECK(k_mem_eq(dst, src, len) == 1, "rand eq=1 trial=%d", trial);
+        CHECK(k_mem_cmp(dst, src, len) == 0, "rand cmp=0 trial=%d", trial);
         if (len > 0) {
             size_t flip = (size_t)(xorshift64(&rng) % len);
             dst[flip] ^= 0x80;
             CHECK(k_mem_eq(dst, src, len) == 0, "rand eq=0 trial=%d", trial);
+            int64_t want = (int64_t)dst[flip] - (int64_t)src[flip];
+            CHECK(k_mem_cmp(dst, src, len) == want, "rand cmp!=0 trial=%d len=%zu flip=%zu got=%lld want=%lld",
+                  trial, len, flip, (long long)k_mem_cmp(dst, src, len), (long long)want);
             dst[flip] ^= 0x80;
         }
         SapphireFindResult fr = k_mem_find_byte(src, len, needle);

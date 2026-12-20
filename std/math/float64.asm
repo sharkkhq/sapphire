@@ -1337,56 +1337,69 @@ if_arch aarch64
 		fcvtzs x0, d1
 		scvtf d2, x0
 
-		// Cody-Waite 3-part reduction
+		// Cody-Waite 3-part reduction (fmsub)
 		ldr d3, [x9, MF64_PIO2_1]
-		fmul d3, d2, d3
-		fsub d1, d0, d3
+		fmsub d1, d2, d3, d0
 		ldr d3, [x9, MF64_PIO2_2]
-		fmul d3, d2, d3
-		fsub d1, d1, d3
+		fmsub d1, d2, d3, d1
 		ldr d3, [x9, MF64_PIO2_3]
-		fmul d3, d2, d3
-		fsub d1, d1, d3         // d1 = r
+		fmsub d1, d2, d3, d1    // d1 = r
 		fmul d2, d1, d1         // d2 = r^2
 
 		and x1, x0, 3
 		tst x1, 1
 		b.ne .do_cos
 
-		// sin_poly(r) = r + r*r^2*P(r^2)
+		// sin_poly(r) = r + r*r^2*P(r^2) via unrolled Estrin's scheme (d0..d5)
 		addr x10, tbl_sin_c
-		ldr d3, [x10], 8
-		mov x11, 6
-	.sin_p:
-		ldr d4, [x10], 8
-		fmul d3, d3, d2
-		fadd d3, d3, d4
-		subs x11, x11, 1
-		b.ne .sin_p
-		fmul d3, d3, d2
-		fmul d3, d3, d1
-		fadd d0, d1, d3
+		fmul d5, d2, d2         // d5 = r^4
+		ldr d3, [x10, 40]
+		ldr d0, [x10, 48]
+		fmadd d3, d3, d2, d0    // p01
+		ldr d4, [x10, 24]
+		ldr d0, [x10, 32]
+		fmadd d4, d4, d2, d0    // p23
+		fmadd d4, d4, d5, d3    // p03
+		ldr d3, [x10, 8]
+		ldr d0, [x10, 16]
+		fmadd d3, d3, d2, d0    // p45
+		ldr d0, [x10, 0]
+		fmadd d3, d0, d5, d3    // p46
+		fmul d5, d5, d5         // d5 = r^8
+		fmadd d3, d3, d5, d4    // P(r^2)
+		fmul d2, d2, d1         // d2 = r^3
+		fmadd d0, d3, d2, d1    // r + r^3 * P(r^2)
 		b .sign_chk
 
 	.do_cos:
-		// cos_poly(r) = 1 + r^2*Q(r^2)
+		// cos_poly(r) = 1 + r^2*Q(r^2) via unrolled Estrin's scheme (d0..d5)
 		addr x10, tbl_cos_c
-		ldr d3, [x10], 8
-		mov x11, 7
-	.cos_p:
-		ldr d4, [x10], 8
-		fmul d3, d3, d2
-		fadd d3, d3, d4
-		subs x11, x11, 1
-		b.ne .cos_p
-		fmul d3, d3, d2
-		ldr d4, [x9, MF64_ONE]
-		fadd d0, d4, d3
+		fmul d5, d2, d2         // d5 = r^4
+		ldr d3, [x10, 48]
+		ldr d0, [x10, 56]
+		fmadd d3, d3, d2, d0    // q01
+		ldr d4, [x10, 32]
+		ldr d0, [x10, 40]
+		fmadd d4, d4, d2, d0    // q23
+		ldr d1, [x10, 16]
+		ldr d0, [x10, 24]
+		fmadd d1, d1, d2, d0    // q45
+		fmadd d4, d4, d5, d3    // q03
+		ldr d3, [x10, 0]
+		ldr d0, [x10, 8]
+		fmadd d3, d3, d2, d0    // q67
+		fmadd d3, d3, d5, d1    // q47
+		fmul d5, d5, d5         // d5 = r^8
+		fmadd d3, d3, d5, d4    // Q(r^2)
+		ldr d0, [x9, MF64_ONE]
+		fmadd d0, d3, d2, d0    // 1 + r^2 * Q(r^2)
 
 	.sign_chk:
-		tst x1, 2
-		b.eq .ret_self
-		fneg d0, d0
+		and x1, x1, 2
+		lsl x1, x1, 62
+		fmov x0, d0
+		eor x0, x0, x1
+		fmov d0, x0
 		ret
 	.ret_nan:
 		ldr d0, [x9, MF64_QNAN]
@@ -1411,14 +1424,11 @@ if_arch aarch64
 		scvtf d2, x0
 
 		ldr d3, [x9, MF64_PIO2_1]
-		fmul d3, d2, d3
-		fsub d1, d0, d3
+		fmsub d1, d2, d3, d0
 		ldr d3, [x9, MF64_PIO2_2]
-		fmul d3, d2, d3
-		fsub d1, d1, d3
+		fmsub d1, d2, d3, d1
 		ldr d3, [x9, MF64_PIO2_3]
-		fmul d3, d2, d3
-		fsub d1, d1, d3
+		fmsub d1, d2, d3, d1
 		fmul d2, d1, d1
 
 		add x1, x0, 1
@@ -1427,38 +1437,53 @@ if_arch aarch64
 		b.ne .do_cos
 
 		addr x10, tbl_sin_c
-		ldr d3, [x10], 8
-		mov x11, 6
-	.sin_p:
-		ldr d4, [x10], 8
-		fmul d3, d3, d2
-		fadd d3, d3, d4
-		subs x11, x11, 1
-		b.ne .sin_p
-		fmul d3, d3, d2
-		fmul d3, d3, d1
-		fadd d0, d1, d3
+		fmul d5, d2, d2
+		ldr d3, [x10, 40]
+		ldr d0, [x10, 48]
+		fmadd d3, d3, d2, d0
+		ldr d4, [x10, 24]
+		ldr d0, [x10, 32]
+		fmadd d4, d4, d2, d0
+		fmadd d4, d4, d5, d3
+		ldr d3, [x10, 8]
+		ldr d0, [x10, 16]
+		fmadd d3, d3, d2, d0
+		ldr d0, [x10, 0]
+		fmadd d3, d0, d5, d3
+		fmul d5, d5, d5
+		fmadd d3, d3, d5, d4
+		fmul d2, d2, d1
+		fmadd d0, d3, d2, d1
 		b .sign_chk
 
 	.do_cos:
 		addr x10, tbl_cos_c
-		ldr d3, [x10], 8
-		mov x11, 7
-	.cos_p:
-		ldr d4, [x10], 8
-		fmul d3, d3, d2
-		fadd d3, d3, d4
-		subs x11, x11, 1
-		b.ne .cos_p
-		fmul d3, d3, d2
-		ldr d4, [x9, MF64_ONE]
-		fadd d0, d4, d3
+		fmul d5, d2, d2
+		ldr d3, [x10, 48]
+		ldr d0, [x10, 56]
+		fmadd d3, d3, d2, d0
+		ldr d4, [x10, 32]
+		ldr d0, [x10, 40]
+		fmadd d4, d4, d2, d0
+		ldr d1, [x10, 16]
+		ldr d0, [x10, 24]
+		fmadd d1, d1, d2, d0
+		fmadd d4, d4, d5, d3
+		ldr d3, [x10, 0]
+		ldr d0, [x10, 8]
+		fmadd d3, d3, d2, d0
+		fmadd d3, d3, d5, d1
+		fmul d5, d5, d5
+		fmadd d3, d3, d5, d4
+		ldr d0, [x9, MF64_ONE]
+		fmadd d0, d3, d2, d0
 
 	.sign_chk:
-		tst x1, 2
-		b.eq .done
-		fneg d0, d0
-	.done:
+		and x1, x1, 2
+		lsl x1, x1, 62
+		fmov x0, d0
+		eor x0, x0, x1
+		fmov d0, x0
 		ret
 	.ret_one:
 		ldr d0, [x9, MF64_ONE]
@@ -2770,41 +2795,63 @@ elseif_arch x86_64
 		jnz .do_cos
 
 		lea r11, [rel tbl_sin_c]
-		movsd xmm3, qword [r11]
-		add r11, 8
-		mov edx, 6
-	.sin_p:
+		movapd xmm5, xmm2
+		mulsd xmm5, xmm5
+		movsd xmm3, qword [r11 + 40]
 		mulsd xmm3, xmm2
-		addsd xmm3, qword [r11]
-		add r11, 8
-		dec edx
-		jnz .sin_p
+		addsd xmm3, qword [r11 + 48]
+		movsd xmm4, qword [r11 + 24]
+		mulsd xmm4, xmm2
+		addsd xmm4, qword [r11 + 32]
+		movsd xmm0, qword [r11 + 8]
+		mulsd xmm0, xmm2
+		addsd xmm0, qword [r11 + 16]
+		mulsd xmm4, xmm5
+		addsd xmm4, xmm3
+		movsd xmm3, qword [r11 + 0]
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm0
+		mulsd xmm5, xmm5
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm4
+		mulsd xmm2, xmm1
 		mulsd xmm3, xmm2
-		mulsd xmm3, xmm1
-		movsd xmm0, xmm1
+		movapd xmm0, xmm1
 		addsd xmm0, xmm3
 		jmp .sign_chk
 
 	.do_cos:
 		lea r11, [rel tbl_cos_c]
-		movsd xmm3, qword [r11]
-		add r11, 8
-		mov edx, 7
-	.cos_p:
+		movapd xmm5, xmm2
+		mulsd xmm5, xmm5
+		movsd xmm3, qword [r11 + 48]
 		mulsd xmm3, xmm2
-		addsd xmm3, qword [r11]
-		add r11, 8
-		dec edx
-		jnz .cos_p
+		addsd xmm3, qword [r11 + 56]
+		movsd xmm4, qword [r11 + 32]
+		mulsd xmm4, xmm2
+		addsd xmm4, qword [r11 + 40]
+		movsd xmm0, qword [r11 + 16]
+		mulsd xmm0, xmm2
+		addsd xmm0, qword [r11 + 24]
+		mulsd xmm4, xmm5
+		addsd xmm4, xmm3
+		movsd xmm3, qword [r11 + 0]
+		mulsd xmm3, xmm2
+		addsd xmm3, qword [r11 + 8]
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm0
+		mulsd xmm5, xmm5
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm4
 		mulsd xmm3, xmm2
 		movsd xmm0, qword [r10 + MF64_ONE]
 		addsd xmm0, xmm3
 
 	.sign_chk:
-		test rcx, 2
-		jz .ret_self
+		and rcx, 2
+		shl rcx, 62
 		movq rax, xmm0
-		xor rax, qword [r10 + MF64_SIGN_MASK]
+		xor rax, rcx
 		movq xmm0, rax
 		ret
 	.ret_nan:
@@ -2847,43 +2894,64 @@ elseif_arch x86_64
 		jnz .do_cos
 
 		lea r11, [rel tbl_sin_c]
-		movsd xmm3, qword [r11]
-		add r11, 8
-		mov edx, 6
-	.sin_p:
+		movapd xmm5, xmm2
+		mulsd xmm5, xmm5
+		movsd xmm3, qword [r11 + 40]
 		mulsd xmm3, xmm2
-		addsd xmm3, qword [r11]
-		add r11, 8
-		dec edx
-		jnz .sin_p
+		addsd xmm3, qword [r11 + 48]
+		movsd xmm4, qword [r11 + 24]
+		mulsd xmm4, xmm2
+		addsd xmm4, qword [r11 + 32]
+		movsd xmm0, qword [r11 + 8]
+		mulsd xmm0, xmm2
+		addsd xmm0, qword [r11 + 16]
+		mulsd xmm4, xmm5
+		addsd xmm4, xmm3
+		movsd xmm3, qword [r11 + 0]
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm0
+		mulsd xmm5, xmm5
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm4
+		mulsd xmm2, xmm1
 		mulsd xmm3, xmm2
-		mulsd xmm3, xmm1
-		movsd xmm0, xmm1
+		movapd xmm0, xmm1
 		addsd xmm0, xmm3
 		jmp .sign_chk
 
 	.do_cos:
 		lea r11, [rel tbl_cos_c]
-		movsd xmm3, qword [r11]
-		add r11, 8
-		mov edx, 7
-	.cos_p:
+		movapd xmm5, xmm2
+		mulsd xmm5, xmm5
+		movsd xmm3, qword [r11 + 48]
 		mulsd xmm3, xmm2
-		addsd xmm3, qword [r11]
-		add r11, 8
-		dec edx
-		jnz .cos_p
+		addsd xmm3, qword [r11 + 56]
+		movsd xmm4, qword [r11 + 32]
+		mulsd xmm4, xmm2
+		addsd xmm4, qword [r11 + 40]
+		movsd xmm0, qword [r11 + 16]
+		mulsd xmm0, xmm2
+		addsd xmm0, qword [r11 + 24]
+		mulsd xmm4, xmm5
+		addsd xmm4, xmm3
+		movsd xmm3, qword [r11 + 0]
+		mulsd xmm3, xmm2
+		addsd xmm3, qword [r11 + 8]
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm0
+		mulsd xmm5, xmm5
+		mulsd xmm3, xmm5
+		addsd xmm3, xmm4
 		mulsd xmm3, xmm2
 		movsd xmm0, qword [r10 + MF64_ONE]
 		addsd xmm0, xmm3
 
 	.sign_chk:
-		test rcx, 2
-		jz .done
+		and rcx, 2
+		shl rcx, 62
 		movq rax, xmm0
-		xor rax, qword [r10 + MF64_SIGN_MASK]
+		xor rax, rcx
 		movq xmm0, rax
-	.done:
 		ret
 	.ret_one:
 		movsd xmm0, qword [r10 + MF64_ONE]
