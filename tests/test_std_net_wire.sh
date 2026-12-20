@@ -20,7 +20,7 @@ import "std/net/dhcp4.asm" as dhcp4
 import "std/net/dns.asm" as dns
 EOF
 
-for abi in sysv_x64 aapcs64 darwin_a64; do
+for abi in sysv_x64 aapcs64 darwin_a64 win64_x64 win64_a64 darwin_x64; do
     "$SAPPHIRE" build --target "$abi" "$TMP/import_only.asm" -o "$TMP/imp_${abi}.bin"
     sz=$(wc -c < "$TMP/imp_${abi}.bin")
     if [ "$sz" -ne 0 ]; then
@@ -41,9 +41,9 @@ if grep -rn 'abi\.s5' "${MODULES[@]}"; then
     echo "FAIL: abi.s5 found in Layer 1 std/ module"
     exit 1
 fi
-echo "PASS: 0-byte import on sysv_x64/aapcs64/darwin_a64 and 100% Layer 1 freestanding + pin-safe."
+echo "PASS: 0-byte import on all 6 ABIs and 100% Layer 1 freestanding + pin-safe."
 
-echo "=== 2. Contracts, Pin-Safety, --no-simd, --lint, --fmt (sysv_x64, aapcs64, darwin_a64) ==="
+echo "=== 2. Contracts, Pin-Safety, --no-simd, --lint, --fmt (all 6 ABIs) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
@@ -60,24 +60,28 @@ emit dhcp4.text
 emit dns.text
 EOF
 
-check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm")
+check_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64,win64_a64,darwin_x64 --no-simd --contracts --lint --fmt "$TMP/check_all.asm")
 echo "$check_out"
-if [ "$(printf '%s\n' "$check_out" | grep -c '34 proven, 0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
-    echo "FAIL: expected '34 proven, 0 violated, 0 unproven, 0 findings' on all 3 targets"
+if [ "$(printf '%s\n' "$check_out" | grep -c '38 proven, 0 violated, 0 unproven, 0 findings')" -ne 5 ]; then
+    echo "FAIL: expected '38 proven, 0 violated, 0 unproven, 0 findings' on 5 non-win64_x64 targets"
     exit 1
 fi
-echo "PASS: 34/34 contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 3 targets!"
+if [ "$(printf '%s\n' "$check_out" | grep -c '32 proven, 0 violated, 0 unproven, 0 findings')" -ne 1 ]; then
+    echo "FAIL: expected '32 proven, 0 violated, 0 unproven, 0 findings' on win64_x64"
+    exit 1
+fi
+echo "PASS: 38/38 (32/32 win64_x64) contracts PROVEN with 0 violated, 0 unproven, 0 findings on all 6 targets!"
 
 echo "=== 2a. Per-File --no-simd --contracts --lint --fmt --pin-safe Gate ==="
 for mod in "${MODULES[@]}"; do
-    mod_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --no-simd --contracts --lint --fmt --pin-safe "$mod")
-    if [ "$(printf '%s\n' "$mod_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 3 ]; then
+    mod_out=$("$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64,win64_x64,win64_a64,darwin_x64 --no-simd --contracts --lint --fmt --pin-safe "$mod")
+    if [ "$(printf '%s\n' "$mod_out" | grep -c '0 violated, 0 unproven, 0 findings')" -ne 6 ]; then
         echo "$mod_out"
         echo "FAIL: $mod failed per-file --contracts --lint --fmt --pin-safe gate"
         exit 1
     fi
 done
-echo "PASS: wire.asm, dhcp4.asm, dns.asm all passed per-file --contracts --lint --fmt --pin-safe (0 findings on all 3 targets)!"
+echo "PASS: wire.asm, dhcp4.asm, dns.asm all passed per-file --contracts --lint --fmt --pin-safe (0 findings on all 6 targets)!"
 
 if [ -x ./hydro ]; then
     echo "=== 2b. Hydro FFI Check (wire, dhcp4, dns) ==="
@@ -112,6 +116,21 @@ export function check_dhcp_dns(p: *const u8, out: *u8, dmsg: *dhcp4.Dhcp4Msg, qo
 		return n8
 	end
 	return 0
+end
+
+export function check_wire_desc(out: *u8, eth: *const wire.EthBuildDesc, udp: *const wire.UdpBuildDesc): usize
+	local n1: usize = wire.build_eth_desc(out, 64, eth)
+	local n2: usize = wire.build_udp_v4_desc(out, 64, udp)
+	return n1 + n2
+end
+
+export function check_dns_desc(p: *const u8, out: *u8, qd: *const dns.DnsQueryExDesc, nd: *dns.DnsDecodeNameDesc): isize
+	local qlen: isize = dns.build_query_desc(out, 128, qd)
+	local nlen: isize = dns.decode_name_desc(p, 12, nd)
+	if qlen >= 0 and nlen >= 0 then
+		return qlen
+	end
+	return nlen
 end
 end
 EOF
@@ -1522,6 +1541,220 @@ _start:
 			invoke fail
 		end
 
+		// ================================================================
+		// Test 11: Portable 6-ABI Descriptor Builders & Decoders
+		// ================================================================
+
+		// 11a. wire.build_eth_desc (VLAN + non-VLAN + negative cap)
+		addr.near @t0, v_mac_dst
+		mem64[desc + wire.EthBuildDesc.dst_mac] = t0
+		addr.near @t0, v_mac_src
+		mem64[desc + wire.EthBuildDesc.src_mac] = t0
+		movi @t0, wire.ETH_IPV4
+		mem16[desc + wire.EthBuildDesc.ethertype] = t0
+		t0 = 0x0064
+		mem16[desc + wire.EthBuildDesc.vlan_tci] = t0
+		a0 = pkt
+		a1 = 512
+		a2 = desc
+		invoke wire.build_eth_desc
+		if r0 ~= 18 then
+			a0 = 170
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 24
+		a2 = st
+		invoke wire.parse_eth
+		if r0 ~= 1 then
+			a0 = 171
+			invoke fail
+		end
+		t0 = mem8[st + wire.EthFrame.vlan_count]
+		if t0 ~= 1 then
+			a0 = 172
+			invoke fail
+		end
+		t0 = mem16[st + wire.EthFrame.outer_vlan]
+		if t0 ~= 0x0064 then
+			a0 = 173
+			invoke fail
+		end
+		// Non-VLAN descriptor path
+		t0 = 0
+		mem16[desc + wire.EthBuildDesc.vlan_tci] = t0
+		a0 = pkt
+		a1 = 14
+		a2 = desc
+		invoke wire.build_eth_desc
+		if r0 ~= 14 then
+			a0 = 174
+			invoke fail
+		end
+		// Negative: VLAN needs 18 bytes
+		t0 = 0x0064
+		mem16[desc + wire.EthBuildDesc.vlan_tci] = t0
+		a0 = pkt
+		a1 = 17
+		a2 = desc
+		invoke wire.build_eth_desc
+		if r0 ~= 0 then
+			a0 = 175
+			invoke fail
+		end
+
+		// 11b. wire.build_udp_v4_desc
+		movi @t0, 0x0100a8c0
+		mem32[desc + wire.Ipv4Hdr.src] = t0
+		movi @t0, 0xc700a8c0
+		mem32[desc + wire.Ipv4Hdr.dst] = t0
+		movi @t0, 5353
+		mem16[desc2 + wire.UdpHdr.src_port] = t0
+		t0 = 53
+		mem16[desc2 + wire.UdpHdr.dst_port] = t0
+		mem64[st + wire.UdpBuildDesc.ip] = desc
+		mem64[st + wire.UdpBuildDesc.udp] = desc2
+		addr.near @t0, v_udp_pay
+		mem64[st + wire.UdpBuildDesc.payload] = t0
+		t0 = 5
+		mem64[st + wire.UdpBuildDesc.payload_len] = t0
+		a0 = pkt
+		a1 = 512
+		a2 = st
+		invoke wire.build_udp_v4_desc
+		if r0 ~= 13 then
+			a0 = 176
+			invoke fail
+		end
+		movi @a0, 0x0100a8c0
+		movi @a1, 0xc700a8c0
+		a2 = wire.PROTO_UDP
+		a3 = 13
+		invoke csum.pseudo_ipv4
+		a0 := r0
+		a1 = pkt
+		a2 = 13
+		invoke csum.sum_update
+		a0 := r0
+		invoke csum.finish
+		if r0 ~= 0 then
+			a0 = 177
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 13
+		a2 = desc
+		invoke wire.parse_udp
+		if r0 ~= 1 then
+			a0 = 178
+			invoke fail
+		end
+		t0 = mem16[desc + wire.UdpHdr.dst_port]
+		if t0 ~= 53 then
+			a0 = 179
+			invoke fail
+		end
+
+		// 11c. dns.build_query_desc (with EDNS + negative NULL opts)
+		movi @t0, 0xabcd
+		mem16[desc + dns.DnsQueryOpts.txid] = t0
+		t0 = dns.QTYPE_AAAA
+		mem16[desc + dns.DnsQueryOpts.qtype] = t0
+		movi @t0, 4096
+		mem16[desc + dns.DnsQueryOpts.edns_udp_size] = t0
+		addr.near @t0, s_dom_ex
+		mem64[st + dns.DnsQueryExDesc.name] = t0
+		t0 = 11
+		mem64[st + dns.DnsQueryExDesc.name_len] = t0
+		mem64[st + dns.DnsQueryExDesc.opts] = desc
+		a0 = pkt
+		a1 = 512
+		a2 = st
+		invoke dns.build_query_desc
+		if r0 ~= 40 then
+			a0 = 180
+			invoke fail
+		end
+		a0 = pkt
+		a1 = 40
+		a2 = desc2
+		invoke dns.parse_query
+		if r0 ~= 1 then
+			a0 = 181
+			invoke fail
+		end
+		t0 = mem16[desc2 + dns.DnsQuery.txid]
+		movi @t1, 0xabcd
+		if t0 ~= t1 then
+			a0 = 182
+			invoke fail
+		end
+		t0 = mem16[desc2 + dns.DnsQuery.qtype]
+		if t0 ~= dns.QTYPE_AAAA then
+			a0 = 183
+			invoke fail
+		end
+		t0 = mem32[desc2 + dns.DnsQuery.qend_off]
+		if t0 ~= 29 then
+			a0 = 184
+			invoke fail
+		end
+		// Negative: NULL opts pointer in descriptor
+		t0 = 0
+		mem64[st + dns.DnsQueryExDesc.opts] = t0
+		a0 = pkt
+		a1 = 512
+		a2 = st
+		invoke dns.build_query_desc
+		t0 = -1
+		if r0 ~= t0 then
+			a0 = 185
+			invoke fail
+		end
+
+		// 11d. dns.decode_name_desc (compressed name + next_off)
+		t0 = 45
+		mem64[st + dns.DnsDecodeNameDesc.off] = t0
+		mem64[st + dns.DnsDecodeNameDesc.out_buf] = pkt
+		t0 = 256
+		mem64[st + dns.DnsDecodeNameDesc.out_cap] = t0
+		t0 = 0
+		mem64[st + dns.DnsDecodeNameDesc.next_off] = t0
+		addr.near @a0, v_dns_resp
+		a1 = v_dns_resp_len
+		a2 = st
+		invoke dns.decode_name_desc
+		if r0 ~= 15 then
+			a0 = 186
+			invoke fail
+		end
+		a0 = pkt
+		addr.near @a1, s_dom_www
+		a2 = 15
+		invoke memeq
+		if r0 ~= 1 then
+			a0 = 187
+			invoke fail
+		end
+		t0 = mem64[st + dns.DnsDecodeNameDesc.next_off]
+		t1 = 51
+		if t0 ~= t1 then
+			a0 = 188
+			invoke fail
+		end
+		// Negative: self-loop compression pointer rejected
+		t0 = 12
+		mem64[st + dns.DnsDecodeNameDesc.off] = t0
+		addr.near @a0, v_dns_self_loop
+		a1 = 14
+		a2 = st
+		invoke dns.decode_name_desc
+		t0 = -1
+		if r0 ~= t0 then
+			a0 = 189
+			invoke fail
+		end
+
 		// All tests passed!
 		a0 = 0
 		sys_trap lsys.SYS_EXIT_GROUP
@@ -1559,7 +1792,11 @@ echo "PASS: sysv_x64 native runtime tests passed (exit 0)!"
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-run_a64 "$TMP/test_a64"
-echo "PASS: aapcs64 (qemu-aarch64) runtime tests passed (exit 0)!"
+if [ "$HOST_ARCH" = "aarch64" ] || [ -n "${A64_QEMU:-}" ]; then
+	run_a64 "$TMP/test_a64"
+	echo "PASS: aapcs64 runtime tests passed (exit 0)!"
+else
+	echo "SKIP: aapcs64 runtime execution (qemu-aarch64 not on PATH; build verified)"
+fi
 
 echo "ALL std/net/{wire,dhcp4,dns} TESTS PASSED!"

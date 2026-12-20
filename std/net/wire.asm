@@ -76,6 +76,15 @@ struct EthFrame, layout=c
 end
 assert EthFrame.SIZE == 28
 
+struct EthBuildDesc, layout=c
+	dst_mac: u64
+	src_mac: u64
+	ethertype: u16
+	vlan_tci: u16
+	_pad: u32
+end
+assert EthBuildDesc.SIZE == 24
+
 struct ArpPacket, layout=c
 	htype: u16
 	ptype: u16
@@ -149,6 +158,14 @@ struct UdpHdr, layout=c
 end
 assert UdpHdr.SIZE == 16
 
+struct UdpBuildDesc, layout=c
+	ip: u64
+	udp: u64
+	payload: u64
+	payload_len: u64
+end
+assert UdpBuildDesc.SIZE == 32
+
 struct TcpHdr, layout=c
 	src_port: u16
 	dst_port: u16
@@ -184,13 +201,25 @@ contract parse_eth
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
 // hydro: function build_eth(buf: *u8, cap: usize, dst_mac: *const u8, src_mac: *const u8, ethertype: u16, vlan_tci: u16): usize
-contract build_eth
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+if_abi win64_x64
+else
+	contract build_eth
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+end
+
+// hydro: function build_eth_desc(buf: *u8, cap: usize, desc: *const EthBuildDesc): usize
+contract build_eth_desc
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
@@ -201,7 +230,7 @@ end
 contract parse_arp
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -220,7 +249,7 @@ contract parse_ipv4
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 96
+	stack_max 128
 	stack_net 0
 end
 
@@ -229,7 +258,7 @@ contract build_ipv4
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 64
+	stack_max 96
 	stack_net 0
 end
 
@@ -237,7 +266,7 @@ end
 contract parse_ipv6
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -261,21 +290,27 @@ contract parse_icmp
 end
 
 // hydro: function build_icmp4(buf: *u8, cap: usize, hdr: *const IcmpHdr, payload: *const u8, payload_len: usize): usize
-contract build_icmp4
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 64
-	stack_net 0
+if_abi win64_x64
+else
+	contract build_icmp4
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
 end
 
 // hydro: function build_icmp6_ndp(buf: *u8, cap: usize, src16: *const u8, dst16: *const u8, ndp_desc: *const NdpBuildDesc): usize
-contract build_icmp6_ndp
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 96
-	stack_net 0
+if_abi win64_x64
+else
+	contract build_icmp6_ndp
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 96
+		stack_net 0
+	end
 end
 
 // hydro: function parse_udp(buf: *const u8, len: usize, out_udp: *UdpHdr): bool
@@ -288,8 +323,20 @@ contract parse_udp
 end
 
 // hydro: function build_udp_v4(buf: *u8, cap: usize, ip: *const Ipv4Hdr, udp: *const UdpHdr, payload: *const u8, payload_len: usize): usize
-contract build_udp_v4
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+if_abi win64_x64
+else
+	contract build_udp_v4
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+end
+
+// hydro: function build_udp_v4_desc(buf: *u8, cap: usize, desc: *const UdpBuildDesc): usize
+contract build_udp_v4_desc
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
@@ -330,7 +377,7 @@ region text, align=16
 parse_eth:
 	do
 		let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
-		let off @ abi.arg3, etype @ abi.arg4, vcnt @ abi.arg5
+		let off @ abi.s0, etype @ abi.s1, vcnt @ abi.s2
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 		if buf == 0 then
@@ -346,126 +393,135 @@ parse_eth:
 			ret
 		end
 
-		// Copy dst (6B) and src (6B) MAC addresses
-		t0 = mem32[buf + 0]
-		mem32[out + EthFrame.dst + 0] = t0
-		t0 = mem16[buf + 4]
-		mem16[out + EthFrame.dst + 4] = t0
-		t0 = mem32[buf + 6]
-		mem32[out + EthFrame.src + 0] = t0
-		t0 = mem16[buf + 10]
-		mem16[out + EthFrame.src + 4] = t0
+		frame save abi.s0, abi.s1, abi.s2, align 16
+			// Copy dst (6B) and src (6B) MAC addresses
+			t0 = mem32[buf + 0]
+			mem32[out + EthFrame.dst + 0] = t0
+			t0 = mem16[buf + 4]
+			mem16[out + EthFrame.dst + 4] = t0
+			t0 = mem32[buf + 6]
+			mem32[out + EthFrame.src + 0] = t0
+			t0 = mem16[buf + 10]
+			mem16[out + EthFrame.src + 4] = t0
 
-		// Initial EtherType at bytes 12..13
-		etype = mem8[buf + 12]
-		etype <<= 8
-		t0 = mem8[buf + 13]
-		etype |= t0
+			// Initial EtherType at bytes 12..13
+			etype = mem8[buf + 12]
+			etype <<= 8
+			t0 = mem8[buf + 13]
+			etype |= t0
 
-		off = 14
-		vcnt = 0
-		t0 = 0
-		mem16[out + EthFrame.outer_vlan] = t0
-		mem16[out + EthFrame.inner_vlan] = t0
-		mem8[out + EthFrame._pad] = t0
+			off = 14
+			vcnt = 0
+			t0 = 0
+			mem16[out + EthFrame.outer_vlan] = t0
+			mem16[out + EthFrame.inner_vlan] = t0
+			mem8[out + EthFrame._pad] = t0
 
-		// Strip up to 2 stacked 802.1Q (0x8100) / 802.1ad (0x88A8) VLAN tags
-		t0 = ETH_VLAN
-		t1 = ETH_QINQ
-		if etype == t0 then
-			goto .vlan1
+			// Strip up to 2 stacked 802.1Q (0x8100) / 802.1ad (0x88A8) VLAN tags
+			t0 = ETH_VLAN
+			t1 = ETH_QINQ
+			if etype == t0 then
+				goto .vlan1
+			end
+			if etype == t1 then
+				goto .vlan1
+			end
+			goto .done_vlan
+
+			.vlan1:
+			t0 = off
+			t0 += 4
+			if t0 >u len then
+				rv = 0
+				goto .done
+			end
+			t0 = buf
+			t0 += off
+			t1 = mem8[t0 + 0]
+			t1 <<= 8
+			vcnt = mem8[t0 + 1]
+			t1 |= vcnt
+			mem16[out + EthFrame.outer_vlan] = t1
+
+			etype = mem8[t0 + 2]
+			etype <<= 8
+			t1 = mem8[t0 + 3]
+			etype |= t1
+			off += 4
+			vcnt = 1
+
+			// Check for second stacked VLAN tag
+			t0 = ETH_VLAN
+			t1 = ETH_QINQ
+			if etype == t0 then
+				goto .vlan2
+			end
+			if etype == t1 then
+				goto .vlan2
+			end
+			goto .done_vlan
+
+			.vlan2:
+			t0 = off
+			t0 += 4
+			if t0 >u len then
+				rv = 0
+				goto .done
+			end
+			t0 = buf
+			t0 += off
+			t1 = mem8[t0 + 0]
+			t1 <<= 8
+			vcnt = mem8[t0 + 1]
+			t1 |= vcnt
+			mem16[out + EthFrame.inner_vlan] = t1
+
+			etype = mem8[t0 + 2]
+			etype <<= 8
+			t1 = mem8[t0 + 3]
+			etype |= t1
+			off += 4
+			vcnt = 2
+
+			.done_vlan:
+			mem16[out + EthFrame.ethertype] = etype
+			mem8[out + EthFrame.vlan_count] = vcnt
+			mem32[out + EthFrame.payload_off] = off
+			t0 = len
+			t0 -= off
+			mem32[out + EthFrame.payload_len] = t0
+			rv = 1
+			.done:
 		end
-		if etype == t1 then
-			goto .vlan1
-		end
-		goto .done_vlan
-
-		.vlan1:
-		t0 = off
-		t0 += 4
-		if t0 >u len then
-			rv = 0
-			ret
-		end
-		t0 = buf
-		t0 += off
-		t1 = mem8[t0 + 0]
-		t1 <<= 8
-		vcnt = mem8[t0 + 1]
-		t1 |= vcnt
-		mem16[out + EthFrame.outer_vlan] = t1
-
-		etype = mem8[t0 + 2]
-		etype <<= 8
-		t1 = mem8[t0 + 3]
-		etype |= t1
-		off += 4
-		vcnt = 1
-
-		// Check for second stacked VLAN tag
-		t0 = ETH_VLAN
-		t1 = ETH_QINQ
-		if etype == t0 then
-			goto .vlan2
-		end
-		if etype == t1 then
-			goto .vlan2
-		end
-		goto .done_vlan
-
-		.vlan2:
-		t0 = off
-		t0 += 4
-		if t0 >u len then
-			rv = 0
-			ret
-		end
-		t0 = buf
-		t0 += off
-		t1 = mem8[t0 + 0]
-		t1 <<= 8
-		vcnt = mem8[t0 + 1]
-		t1 |= vcnt
-		mem16[out + EthFrame.inner_vlan] = t1
-
-		etype = mem8[t0 + 2]
-		etype <<= 8
-		t1 = mem8[t0 + 3]
-		etype |= t1
-		off += 4
-		vcnt = 2
-
-		.done_vlan:
-		mem16[out + EthFrame.ethertype] = etype
-		mem8[out + EthFrame.vlan_count] = vcnt
-		mem32[out + EthFrame.payload_off] = off
-		t0 = len
-		t0 -= off
-		mem32[out + EthFrame.payload_len] = t0
-		rv = 1
 		ret
 	end
 
-build_eth:
+build_eth_desc:
 	do
-		let buf @ abi.arg0, cap @ abi.arg1, dst_mac @ abi.arg2
-		let src_mac @ abi.arg3, etype @ abi.arg4, vlan_tci @ abi.arg5
+		let buf @ abi.arg0, cap @ abi.arg1, desc @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 		if buf == 0 then
 			rv = 0
 			ret
 		end
-		if dst_mac == 0 then
+		if desc == 0 then
 			rv = 0
 			ret
 		end
-		if src_mac == 0 then
+		t0 = mem64[desc + EthBuildDesc.dst_mac]
+		if t0 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[desc + EthBuildDesc.src_mac]
+		if t0 == 0 then
 			rv = 0
 			ret
 		end
 
-		if vlan_tci == 0 then
+		t0 = mem16[desc + EthBuildDesc.vlan_tci]
+		if t0 == 0 then
 			if cap <u 14 then
 				rv = 0
 				ret
@@ -478,47 +534,70 @@ build_eth:
 		end
 
 		// Write dst MAC (6B) and src MAC (6B)
-		t0 = mem32[dst_mac + 0]
-		mem32[buf + 0] = t0
-		t0 = mem16[dst_mac + 4]
-		mem16[buf + 4] = t0
-		t0 = mem32[src_mac + 0]
-		mem32[buf + 6] = t0
-		t0 = mem16[src_mac + 4]
-		mem16[buf + 10] = t0
+		t0 = mem64[desc + EthBuildDesc.dst_mac]
+		t1 = mem32[t0 + 0]
+		mem32[buf + 0] = t1
+		t1 = mem16[t0 + 4]
+		mem16[buf + 4] = t1
+		t0 = mem64[desc + EthBuildDesc.src_mac]
+		t1 = mem32[t0 + 0]
+		mem32[buf + 6] = t1
+		t1 = mem16[t0 + 4]
+		mem16[buf + 10] = t1
 
-		if vlan_tci == 0 then
-			t0 = etype
-			t0 >>= 8
-			mem8[buf + 12] = t0
-			mem8[buf + 13] = etype
+		t0 = mem16[desc + EthBuildDesc.vlan_tci]
+		if t0 == 0 then
+			t0 = mem16[desc + EthBuildDesc.ethertype]
+			t1 = t0
+			t1 >>= 8
+			mem8[buf + 12] = t1
+			mem8[buf + 13] = t0
 			rv = 14
 			ret
 		end
 
 		// 802.1Q VLAN tag (0x8100, TCI, EtherType)
-		t0 = 0x81
-		mem8[buf + 12] = t0
-		t0 = 0x00
-		mem8[buf + 13] = t0
-		t0 = vlan_tci
-		t0 >>= 8
-		mem8[buf + 14] = t0
-		mem8[buf + 15] = vlan_tci
-		t0 = etype
-		t0 >>= 8
-		mem8[buf + 16] = t0
-		mem8[buf + 17] = etype
+		t1 = 0x81
+		mem8[buf + 12] = t1
+		t1 = 0x00
+		mem8[buf + 13] = t1
+		t1 = t0
+		t1 >>= 8
+		mem8[buf + 14] = t1
+		mem8[buf + 15] = t0
+		t0 = mem16[desc + EthBuildDesc.ethertype]
+		t1 = t0
+		t1 >>= 8
+		mem8[buf + 16] = t1
+		mem8[buf + 17] = t0
 		rv = 18
 		ret
 	end
+
+if_abi win64_x64
+else
+	build_eth:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0
+			frame save abi.lr, locals(ed: EthBuildDesc), align 16
+				mem64[stack + frame.ed + EthBuildDesc.dst_mac] = a2
+				mem64[stack + frame.ed + EthBuildDesc.src_mac] = a3
+				mem16[stack + frame.ed + EthBuildDesc.ethertype] = a4
+				mem16[stack + frame.ed + EthBuildDesc.vlan_tci] = a5
+				addr_stack @a2, frame.ed
+				invoke build_eth_desc
+			end
+			ret
+		end
+end
 
 // ---- ARP (RFC 826) ----
 
 parse_arp:
 	do
 		let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
-		let hlen @ abi.arg3, plen @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 		if buf == 0 then
@@ -534,16 +613,18 @@ parse_arp:
 			ret
 		end
 
-		hlen = mem8[buf + 4]
-		plen = mem8[buf + 5]
-		if hlen ~= 6 then
+		t0 = mem8[buf + 4]
+		if t0 ~= 6 then
 			rv = 0
 			ret
 		end
-		if plen ~= 4 then
+		t1 = mem8[buf + 5]
+		if t1 ~= 4 then
 			rv = 0
 			ret
 		end
+		mem8[out + ArpPacket.hlen] = t0
+		mem8[out + ArpPacket.plen] = t1
 
 		t0 = mem8[buf + 0]
 		t0 <<= 8
@@ -556,9 +637,6 @@ parse_arp:
 		t1 = mem8[buf + 3]
 		t0 |= t1
 		mem16[out + ArpPacket.ptype] = t0
-
-		mem8[out + ArpPacket.hlen] = hlen
-		mem8[out + ArpPacket.plen] = plen
 
 		t0 = mem8[buf + 6]
 		t0 <<= 8
@@ -845,7 +923,7 @@ build_ipv4:
 parse_ipv6:
 	do
 		let buf @ abi.arg0, len @ abi.arg1, out @ abi.arg2
-		let plen @ abi.arg3, vtf @ abi.arg4
+		let plen @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 		if buf == 0 then
@@ -881,17 +959,17 @@ parse_ipv6:
 			ret
 		end
 
-		vtf = t0
-		vtf <<= 8
-		t1 = mem8[buf + 1]
-		vtf |= t1
-		vtf <<= 8
-		t1 = mem8[buf + 2]
-		vtf |= t1
-		vtf <<= 8
-		t1 = mem8[buf + 3]
-		vtf |= t1
-		mem32[out + Ipv6Hdr.ver_tc_fl] = vtf
+		t1 = t0
+		t1 <<= 8
+		t0 = mem8[buf + 1]
+		t1 |= t0
+		t1 <<= 8
+		t0 = mem8[buf + 2]
+		t1 |= t0
+		t1 <<= 8
+		t0 = mem8[buf + 3]
+		t1 |= t0
+		mem32[out + Ipv6Hdr.ver_tc_fl] = t1
 		mem16[out + Ipv6Hdr.payload_len] = plen
 
 		t0 = mem8[buf + 6]
@@ -1007,164 +1085,170 @@ parse_icmp:
 		ret
 	end
 
-build_icmp4:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
-		let buf @ abi.s0, tot @ abi.s1
+if_abi win64_x64
+else
+	build_icmp4:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4
+			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+			let buf @ abi.s0, tot @ abi.s1
 
-		if a0 == 0 then
-			rv = 0
+			if a0 == 0 then
+				rv = 0
+				ret
+			end
+			if a2 == 0 then
+				rv = 0
+				ret
+			end
+			if a4 ~= 0 then
+				if a3 == 0 then
+					rv = 0
+					ret
+				end
+			end
+			t1 = 65527
+			if a4 >u t1 then
+				rv = 0
+				ret
+			end
+			t1 = a4
+			t1 += 8
+			if t1 >u a1 then
+				rv = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				buf = a0
+				tot = a4
+				tot += 8
+
+				t0 = mem8[a2 + IcmpHdr.type]
+				mem8[buf + 0] = t0
+				t0 = mem8[a2 + IcmpHdr.code]
+				mem8[buf + 1] = t0
+				t0 = 0
+				mem16[buf + 2] = t0
+				t0 = mem32[a2 + IcmpHdr.rest_u32]
+				mem32[buf + 4] = t0
+
+				// Copy payload bytes
+				a1 = 0
+				while a1 <u a4 do
+					t0 = mem8[a3 + a1]
+					t1 = buf
+					t1 += a1
+					mem8[t1 + 8] = t0
+					a1 += 1
+				end
+
+				a0 = buf
+				a1 = tot
+				invoke csum.checksum
+				t0 = rv
+				t0 >>= 8
+				mem8[buf + 2] = t0
+				mem8[buf + 3] = rv
+				rv = tot
+			end
 			ret
 		end
-		if a2 == 0 then
-			rv = 0
-			ret
-		end
-		if a4 ~= 0 then
+end
+
+if_abi win64_x64
+else
+	build_icmp6_ndp:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4
+			let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
+			let buf @ abi.s0, tot @ abi.s1, src16 @ abi.s2, dst16 @ abi.s3
+
+			if a0 == 0 then
+				rv = 0
+				ret
+			end
+			if a2 == 0 then
+				rv = 0
+				ret
+			end
 			if a3 == 0 then
 				rv = 0
 				ret
 			end
-		end
-		t1 = 65527
-		if a4 >u t1 then
-			rv = 0
-			ret
-		end
-		t1 = a4
-		t1 += 8
-		if t1 >u a1 then
-			rv = 0
-			ret
-		end
-
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			buf = a0
-			tot = a4
-			tot += 8
-
-			t0 = mem8[a2 + IcmpHdr.type]
-			mem8[buf + 0] = t0
-			t0 = mem8[a2 + IcmpHdr.code]
-			mem8[buf + 1] = t0
-			t0 = 0
-			mem16[buf + 2] = t0
-			t0 = mem32[a2 + IcmpHdr.rest_u32]
-			mem32[buf + 4] = t0
-
-			// Copy payload bytes
-			a1 = 0
-			while a1 <u a4 do
-				t0 = mem8[a3 + a1]
-				t1 = buf
-				t1 += a1
-				mem8[t1 + 8] = t0
-				a1 += 1
+			if a4 == 0 then
+				rv = 0
+				ret
 			end
 
-			a0 = buf
-			a1 = tot
-			invoke csum.checksum
-			t0 = rv
-			t0 >>= 8
-			mem8[buf + 2] = t0
-			mem8[buf + 3] = rv
-			rv = tot
-		end
-		ret
-	end
-
-build_icmp6_ndp:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4
-		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
-		let buf @ abi.s0, tot @ abi.s1, src16 @ abi.s2, dst16 @ abi.s3
-
-		if a0 == 0 then
-			rv = 0
-			ret
-		end
-		if a2 == 0 then
-			rv = 0
-			ret
-		end
-		if a3 == 0 then
-			rv = 0
-			ret
-		end
-		if a4 == 0 then
-			rv = 0
-			ret
-		end
-
-		t0 = mem8[a4 + NdpBuildDesc.opt_type]
-		if t0 == 0 then
-			t1 = 24
-		else
-			t1 = 32
-		end
-		if a1 <u t1 then
-			rv = 0
-			ret
-		end
-
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			buf = a0
-			tot = t1
-			src16 = a2
-			dst16 = a3
-
-			// 8-byte ICMPv6 header + 16-byte Target Address
-			t1 = mem8[a4 + NdpBuildDesc.type]
-			mem8[buf + 0] = t1
-			t1 = 0
-			mem8[buf + 1] = t1
-			mem16[buf + 2] = t1
-			t1 = mem32[a4 + NdpBuildDesc.flags_be]
-			mem32[buf + 4] = t1
-
-			t1 = mem64[a4 + NdpBuildDesc.target + 0]
-			mem64[buf + 8] = t1
-			t1 = mem64[a4 + NdpBuildDesc.target + 8]
-			mem64[buf + 16] = t1
-
-			// Optional 8-byte Link-Layer Address option (type, len=1, mac6)
-			if t0 ~= 0 then
-				mem8[buf + 24] = t0
-				t1 = 1
-				mem8[buf + 25] = t1
-				t1 = mem32[a4 + NdpBuildDesc.mac + 0]
-				mem32[buf + 26] = t1
-				t1 = mem16[a4 + NdpBuildDesc.mac + 4]
-				mem16[buf + 30] = t1
+			t0 = mem8[a4 + NdpBuildDesc.opt_type]
+			if t0 == 0 then
+				t1 = 24
+			else
+				t1 = 32
+			end
+			if a1 <u t1 then
+				rv = 0
+				ret
 			end
 
-			// ICMPv6 checksum over IPv6 pseudo-header
-			a0 = src16
-			a1 = dst16
-			a2 = PROTO_ICMPV6
-			a3 = tot
-			invoke csum.pseudo_ipv6
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				buf = a0
+				tot = t1
+				src16 = a2
+				dst16 = a3
 
-			a0 := rv
-			a1 = buf
-			a2 = tot
-			invoke csum.sum_update
+				// 8-byte ICMPv6 header + 16-byte Target Address
+				t1 = mem8[a4 + NdpBuildDesc.type]
+				mem8[buf + 0] = t1
+				t1 = 0
+				mem8[buf + 1] = t1
+				mem16[buf + 2] = t1
+				t1 = mem32[a4 + NdpBuildDesc.flags_be]
+				mem32[buf + 4] = t1
 
-			a0 := rv
-			invoke csum.finish
+				t1 = mem64[a4 + NdpBuildDesc.target + 0]
+				mem64[buf + 8] = t1
+				t1 = mem64[a4 + NdpBuildDesc.target + 8]
+				mem64[buf + 16] = t1
 
-			t1 = rv
-			t1 >>= 8
-			mem8[buf + 2] = t1
-			mem8[buf + 3] = rv
-			rv = tot
+				// Optional 8-byte Link-Layer Address option (type, len=1, mac6)
+				if t0 ~= 0 then
+					mem8[buf + 24] = t0
+					t1 = 1
+					mem8[buf + 25] = t1
+					t1 = mem32[a4 + NdpBuildDesc.mac + 0]
+					mem32[buf + 26] = t1
+					t1 = mem16[a4 + NdpBuildDesc.mac + 4]
+					mem16[buf + 30] = t1
+				end
+
+				// ICMPv6 checksum over IPv6 pseudo-header
+				a0 = src16
+				a1 = dst16
+				a2 = PROTO_ICMPV6
+				a3 = tot
+				invoke csum.pseudo_ipv6
+
+				a0 := rv
+				a1 = buf
+				a2 = tot
+				invoke csum.sum_update
+
+				a0 := rv
+				invoke csum.finish
+
+				t1 = rv
+				t1 >>= 8
+				mem8[buf + 2] = t1
+				mem8[buf + 3] = rv
+				rv = tot
+			end
+			ret
 		end
-		ret
-	end
+end
 
 // ---- UDP (RFC 768) ----
 
@@ -1228,12 +1312,11 @@ parse_udp:
 		ret
 	end
 
-build_udp_v4:
+build_udp_v4_desc:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
-		let buf @ abi.s0, tot @ abi.s1, src_be @ abi.s2, dst_be @ abi.s3
+		let buf @ abi.s0, tot @ abi.s1, src_be @ abi.s2, dst_be @ abi.s3, plen @ abi.s4
 
 		if a0 == 0 then
 			rv = 0
@@ -1243,33 +1326,45 @@ build_udp_v4:
 			rv = 0
 			ret
 		end
-		if a3 == 0 then
+		t0 = mem64[a2 + UdpBuildDesc.ip]
+		if t0 == 0 then
 			rv = 0
 			ret
 		end
-		if a5 ~= 0 then
-			if a4 == 0 then
+		t1 = mem64[a2 + UdpBuildDesc.udp]
+		if t1 == 0 then
+			rv = 0
+			ret
+		end
+		t0 = mem64[a2 + UdpBuildDesc.payload_len]
+		t1 = 65527
+		if t0 >u t1 then
+			rv = 0
+			ret
+		end
+		t1 = t0
+		t1 += 8
+		if t1 >u a1 then
+			rv = 0
+			ret
+		end
+		if t0 ~= 0 then
+			t1 = mem64[a2 + UdpBuildDesc.payload]
+			if t1 == 0 then
 				rv = 0
 				ret
 			end
 		end
-		t0 = 65527
-		if a5 >u t0 then
-			rv = 0
-			ret
-		end
-		t0 = a5
-		t0 += 8
-		if t0 >u a1 then
-			rv = 0
-			ret
-		end
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			buf = a0
 			tot = t0
-			src_be = mem32[a2 + Ipv4Hdr.src]
-			dst_be = mem32[a2 + Ipv4Hdr.dst]
+			tot += 8
+			plen = t0
+			a3 = mem64[a2 + UdpBuildDesc.ip]
+			src_be = mem32[a3 + Ipv4Hdr.src]
+			dst_be = mem32[a3 + Ipv4Hdr.dst]
+			a3 = mem64[a2 + UdpBuildDesc.udp]
 
 			// sport (BE16), dport (BE16), length (BE16), checksum=0
 			t0 = mem16[a3 + UdpHdr.src_port]
@@ -1293,9 +1388,10 @@ build_udp_v4:
 			mem16[buf + 6] = t1
 
 			// Copy payload bytes
+			a3 = mem64[a2 + UdpBuildDesc.payload]
 			a1 = 0
-			while a1 <u a5 do
-				t0 = mem8[a4 + a1]
+			while a1 <u plen do
+				t0 = mem8[a3 + a1]
 				t1 = buf
 				t1 += a1
 				mem8[t1 + 8] = t0
@@ -1330,12 +1426,31 @@ build_udp_v4:
 		ret
 	end
 
+if_abi win64_x64
+else
+	build_udp_v4:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let rv @ abi.ret0
+			frame save abi.lr, locals(ud: UdpBuildDesc), align 16
+				mem64[stack + frame.ud + UdpBuildDesc.ip] = a2
+				mem64[stack + frame.ud + UdpBuildDesc.udp] = a3
+				mem64[stack + frame.ud + UdpBuildDesc.payload] = a4
+				mem64[stack + frame.ud + UdpBuildDesc.payload_len] = a5
+				addr_stack @a2, frame.ud
+				invoke build_udp_v4_desc
+			end
+			ret
+		end
+end
+
 // ---- TCP + Options (RFC 9293 / RFC 7323) ----
 
 parse_tcp:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let pos @ abi.arg3, kind @ abi.arg4, olen @ abi.arg5
+		let pos @ abi.arg3, kind @ abi.s1, olen @ abi.s2
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 		let hdr_len @ abi.s0
 
@@ -1359,7 +1474,7 @@ parse_tcp:
 			ret
 		end
 
-		frame save abi.s0, align 16
+		frame save abi.s0, abi.s1, abi.s2, align 16
 			hdr_len = t0
 			hdr_len <<= 2
 			if hdr_len >u a1 then

@@ -20,6 +20,9 @@
 //     jit_write_begin(ptr: *u8, size: usize, jit_procs: *const JitProcs) -> i64
 //     jit_seal(ptr: *u8, size: usize, jit_procs: *const JitProcs) -> i64
 //     jit_free(ptr: *u8, size: usize) -> i64
+//     jit_mirror_alloc(size: usize) -> (*u8, *u8)
+//     jit_mirror_flush(rw: *u8, rx: *u8, size: usize)
+//     jit_mirror_free(rw: *u8, rx: *u8, size: usize) -> i64
 
 module_version 1, 0, 0
 
@@ -134,6 +137,32 @@ if_abi linux
 		outputs   abi.ret0
 		clobbers  abi.arg1, abi.t0, abi.syscall_clobbers, flags
 		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function jit_mirror_alloc(size: usize): (*u8, *u8)
+	contract jit_mirror_alloc
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 96
+		stack_net 0
+	end
+
+	// hydro: function jit_mirror_flush(rw: *u8, rx: *u8, size: usize)
+	contract jit_mirror_flush
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function jit_mirror_free(rw: *u8, rx: *u8, size: usize): i64
+	contract jit_mirror_free
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+		stack_max 64
 		stack_net 0
 	end
 
@@ -393,6 +422,202 @@ if_abi linux
 			tail_invoke free
 		end
 
+	jit_mirror_alloc:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let t0 @ abi.t0, rv0 @ abi.ret0, rv1 @ abi.ret1
+			let sz @ abi.s0, fd @ abi.s1, rw @ abi.s2, rx @ abi.s3
+
+			if a0 == 0 then
+				rv0 = 0
+				rv1 = 0
+				ret
+			end
+			t0 = a0
+			t0 += 4095
+			t0 &= -4096
+			if t0 == 0 then
+				rv0 = 0
+				rv1 = 0
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(name: u8[8]), align 16
+				sz = t0
+				fd = -1
+				rw = 0
+				rx = 0
+				// Stack-local NUL-terminated memfd name "jit\0"
+				movi @t0, 0x0074696A
+				mem64[stack + frame.name] = t0
+				addr_stack @a0, frame.name
+				a1 = sys.MFD_CLOEXEC
+				sys_trap sys.SYS_MEMFD_CREATE
+				if rv0 <s 0 then
+					goto .m_fail
+				end
+				fd = rv0
+
+				a0 = fd
+				a1 = sz
+				sys_trap sys.SYS_FTRUNCATE
+				if rv0 <s 0 then
+					goto .m_fail
+				end
+
+				// RW mapping
+				a0 = 0
+				a1 = sz
+				a2 = sys.PROT_READ | sys.PROT_WRITE
+				a4 = fd
+				a5 = 0
+				if_arch x86
+					mov r10d, sys.MAP_SHARED
+				elseif_arch aarch64
+					mov @a3, sys.MAP_SHARED
+				end
+				sys_trap sys.SYS_MMAP
+				movi @t0, -4095
+				if rv0 >=u t0 then
+					goto .m_fail
+				end
+				rw = rv0
+
+				// RX mapping
+				a0 = 0
+				a1 = sz
+				a2 = sys.PROT_READ | sys.PROT_EXEC
+				a4 = fd
+				a5 = 0
+				if_arch x86
+					mov r10d, sys.MAP_SHARED
+				elseif_arch aarch64
+					mov @a3, sys.MAP_SHARED
+				end
+				sys_trap sys.SYS_MMAP
+				movi @t0, -4095
+				if rv0 >=u t0 then
+					goto .m_fail
+				end
+				rx = rv0
+
+				a0 = fd
+				sys_trap sys.SYS_CLOSE
+				rv0 = rw
+				rv1 = rx
+				goto .m_done
+
+				.m_fail:
+				if rw ~= 0 then
+					a0 = rw
+					a1 = sz
+					sys_trap sys.SYS_MUNMAP
+				end
+				if fd >=s 0 then
+					a0 = fd
+					sys_trap sys.SYS_CLOSE
+				end
+				rv0 = 0
+				rv1 = 0
+				.m_done:
+			end
+			ret
+		end
+
+	jit_mirror_flush:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			if a2 == 0 then
+				ret
+			end
+			if_arch aarch64
+				mrs x9, ctr_el0
+				ubfx x10, x9, 16, 4
+				mov x11, 4
+				lsl x10, x11, x10
+				sub x12, x10, 1
+				cbz @a0, .mf_skip_dc
+				and x13, @a0, x12
+				adds x14, @a2, x13
+				b.cs .mf_skip_dc
+				bic x13, @a0, x12
+				.mf_dc_lp:
+				dc cvau, x13
+				add x13, x13, x10
+				subs x14, x14, x10
+				b.hi .mf_dc_lp
+				dsb ish
+				.mf_skip_dc:
+				and x10, x9, 15
+				lsl x10, x11, x10
+				sub x12, x10, 1
+				cbz @a1, .mf_skip_ic
+				and x13, @a1, x12
+				adds x14, @a2, x13
+				b.cs .mf_skip_ic
+				bic x13, @a1, x12
+				.mf_ic_lp:
+				ic ivau, x13
+				add x13, x13, x10
+				subs x14, x14, x10
+				b.hi .mf_ic_lp
+				dsb ish
+				isb
+				.mf_skip_ic:
+			elseif_arch x86
+				// x86-64 has coherent I-cache across aliased mappings
+			end
+			ret
+		end
+
+	jit_mirror_free:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let t0 @ abi.t0, rv0 @ abi.ret0
+			let rw @ abi.s0, rx @ abi.s1, sz @ abi.s2, rc @ abi.s3
+
+			if a2 == 0 then
+				rv0 = -1
+				ret
+			end
+			t0 = a2
+			t0 += 4095
+			t0 &= -4096
+			if t0 == 0 then
+				rv0 = -1
+				ret
+			end
+
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+				rw = a0
+				rx = a1
+				sz = t0
+				rc = 0
+				if rx ~= 0 then
+					a0 = rx
+					a1 = sz
+					sys_trap sys.SYS_MUNMAP
+					if rv0 <s 0 then
+						rc = rv0
+					end
+				end
+				if rw ~= 0 then
+					if rw ~= rx then
+						a0 = rw
+						a1 = sz
+						sys_trap sys.SYS_MUNMAP
+						if rv0 <s 0 then
+							if rc == 0 then
+								rc = rv0
+							end
+						end
+					end
+				end
+				rv0 = rc
+			end
+			ret
+		end
+
 	end
 
 elseif_abi darwin
@@ -507,6 +732,32 @@ elseif_abi darwin
 			// hydro: function jit_free(ptr: *u8, size: usize): i64
 			contract jit_free
 				inputs    abi.arg0, abi.arg1
+				outputs   abi.ret0
+				clobbers  abi.volatile_gp, flags
+				stack_max 0
+				stack_net 0
+			end
+
+			// hydro: function jit_mirror_alloc(size: usize): (*u8, *u8)
+			contract jit_mirror_alloc
+				inputs    abi.arg0
+				outputs   abi.ret0, abi.ret1
+				clobbers  abi.volatile_gp, flags
+				stack_max 0
+				stack_net 0
+			end
+
+			// hydro: function jit_mirror_flush(rw: *u8, rx: *u8, size: usize)
+			contract jit_mirror_flush
+				inputs    abi.arg0, abi.arg1, abi.arg2
+				clobbers  abi.volatile_gp, flags
+				stack_max 0
+				stack_net 0
+			end
+
+			// hydro: function jit_mirror_free(rw: *u8, rx: *u8, size: usize): i64
+			contract jit_mirror_free
+				inputs    abi.arg0, abi.arg1, abi.arg2
 				outputs   abi.ret0
 				clobbers  abi.volatile_gp, flags
 				stack_max 0
@@ -830,6 +1081,21 @@ elseif_abi darwin
 					mov x0, -1
 					ret
 
+					align 4
+				jit_mirror_alloc:
+					mov x0, 0
+					mov x1, 0
+					ret
+
+					align 4
+				jit_mirror_flush:
+					ret
+
+					align 4
+				jit_mirror_free:
+					mov x0, -1
+					ret
+
 				elseif_arch x86_64
 					align 16
 				jit_alloc:
@@ -919,6 +1185,21 @@ elseif_abi darwin
 					jz .dar_x64_jfree_err
 					jmp free
 				.dar_x64_jfree_err:
+					mov rax, -1
+					ret
+
+					align 16
+				jit_mirror_alloc:
+					xor eax, eax
+					xor edx, edx
+					ret
+
+					align 16
+				jit_mirror_flush:
+					ret
+
+					align 16
+				jit_mirror_free:
 					mov rax, -1
 					ret
 				else
@@ -1037,6 +1318,32 @@ elseif_abi darwin
 								outputs   abi.ret0
 								clobbers  abi.volatile, abi.lr, flags
 								stack_max 48
+								stack_net 0
+							end
+
+							// hydro: function jit_mirror_alloc(size: usize): (*u8, *u8)
+							contract jit_mirror_alloc
+								inputs    abi.arg0
+								outputs   abi.ret0, abi.ret1
+								clobbers  abi.volatile_gp, flags
+								stack_max 0
+								stack_net 0
+							end
+
+							// hydro: function jit_mirror_flush(rw: *u8, rx: *u8, size: usize)
+							contract jit_mirror_flush
+								inputs    abi.arg0, abi.arg1, abi.arg2
+								clobbers  abi.volatile_gp, flags
+								stack_max 0
+								stack_net 0
+							end
+
+							// hydro: function jit_mirror_free(rw: *u8, rx: *u8, size: usize): i64
+							contract jit_mirror_free
+								inputs    abi.arg0, abi.arg1, abi.arg2
+								outputs   abi.ret0
+								clobbers  abi.volatile_gp, flags
+								stack_max 0
 								stack_net 0
 							end
 
@@ -1399,6 +1706,21 @@ elseif_abi darwin
 									mov x0, -1
 									ret
 
+									align 4
+								jit_mirror_alloc:
+									mov x0, 0
+									mov x1, 0
+									ret
+
+									align 4
+								jit_mirror_flush:
+									ret
+
+									align 4
+								jit_mirror_free:
+									mov x0, -1
+									ret
+
 								elseif_arch x86_64
 									align 16
 								jit_alloc:
@@ -1489,6 +1811,21 @@ elseif_abi darwin
 									jz .w64x_jfree_err
 									jmp free
 								.w64x_jfree_err:
+									mov rax, -1
+									ret
+
+									align 16
+								jit_mirror_alloc:
+									xor eax, eax
+									xor edx, edx
+									ret
+
+									align 16
+								jit_mirror_flush:
+									ret
+
+									align 16
+								jit_mirror_free:
 									mov rax, -1
 									ret
 								else

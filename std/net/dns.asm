@@ -74,13 +74,28 @@ struct DnsReplyDesc, layout=c
 end
 assert DnsReplyDesc.SIZE == 32
 
+struct DnsQueryExDesc, layout=c
+	name: u64
+	name_len: u64
+	opts: u64
+end
+assert DnsQueryExDesc.SIZE == 24
+
+struct DnsDecodeNameDesc, layout=c
+	off: u64
+	out_buf: u64
+	out_cap: u64
+	next_off: u64
+end
+assert DnsDecodeNameDesc.SIZE == 32
+
 // build_query_a(arg0=out, arg1=cap, arg2=txid_u16, arg3=host_cstr) -> ret0=packet_len or -1
 // hydro: function build_query_a(out: *u8, cap: usize, txid: u16, host_cstr: *const u8): isize
 contract build_query_a
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.ret0, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
@@ -90,13 +105,25 @@ contract parse_response_a
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.ret0, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
 // hydro: function build_query_ex(buf: *u8, cap: usize, name: *const u8, name_len: usize, opts: *const DnsQueryOpts): isize
-contract build_query_ex
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+if_abi win64_x64
+else
+	contract build_query_ex
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+end
+
+// hydro: function build_query_desc(buf: *u8, cap: usize, desc: *const DnsQueryExDesc): isize
+contract build_query_desc
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
@@ -104,8 +131,20 @@ contract build_query_ex
 end
 
 // hydro: function decode_name(pkt: *const u8, pkt_len: usize, off: usize, out_buf: *u8, out_cap: usize, out_next_off: *usize): isize
-contract decode_name
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+if_abi win64_x64
+else
+	contract decode_name
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+end
+
+// hydro: function decode_name_desc(pkt: *const u8, pkt_len: usize, desc: *DnsDecodeNameDesc): isize
+contract decode_name_desc
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
@@ -117,7 +156,7 @@ contract rr_iter_init
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
@@ -155,7 +194,7 @@ build_query_a:
 	do
 		let retv @ abi.ret0
 		let out @ abi.arg0, cap @ abi.arg1, txid @ abi.arg2, host @ abi.arg3
-		let out_pos @ abi.arg2, in_pos @ abi.arg4, lbl_pos @ abi.arg5
+		let out_pos @ abi.arg2, in_pos @ abi.s0, lbl_pos @ abi.s1
 		let lbl_len @ abi.t0, cur @ abi.t1
 
 		if cap <u 20 then
@@ -163,83 +202,86 @@ build_query_a:
 			ret
 		end
 
-		// Header (12 bytes): TXID(BE), flags=0x0100(RD), QDCOUNT=1, AN/NS/AR=0
-		cur = txid
-		cur >>= 8
-		mem8[out + 0] = cur
-		mem8[out + 1] = txid
-		cur = 1
-		mem8[out + 2] = cur          // RD=1
-		cur = 0
-		mem8[out + 3] = cur
-		mem8[out + 4] = cur
-		lbl_len = 1
-		mem8[out + 5] = lbl_len      // QDCOUNT=1
-		mem32[out + 6] = cur
-		mem16[out + 10] = cur
+		frame save abi.s0, abi.s1, align 16
+			// Header (12 bytes): TXID(BE), flags=0x0100(RD), QDCOUNT=1, AN/NS/AR=0
+			cur = txid
+			cur >>= 8
+			mem8[out + 0] = cur
+			mem8[out + 1] = txid
+			cur = 1
+			mem8[out + 2] = cur          // RD=1
+			cur = 0
+			mem8[out + 3] = cur
+			mem8[out + 4] = cur
+			lbl_len = 1
+			mem8[out + 5] = lbl_len      // QDCOUNT=1
+			mem32[out + 6] = cur
+			mem16[out + 10] = cur
 
-		out_pos = 12
-		in_pos = 0
+			out_pos = 12
+			in_pos = 0
 
-		while cur == cur do
-			cur = mem8[host + in_pos]
-			if cur == 0 then
-				break
-			end
-			// Reserve label length byte at out[out_pos]
-			lbl_pos = out_pos
-			out_pos += 1
-			lbl_len = 0
 			while cur == cur do
 				cur = mem8[host + in_pos]
 				if cur == 0 then
 					break
 				end
-				if cur == '.' then
-					in_pos += 1
-					break
-				end
-				if lbl_len >=u 63 then
-					retv = -1
-					ret
-				end
-				cur = out_pos
-				cur += 6
-				if cur >u cap then
-					retv = -1
-					ret
-				end
-				cur = mem8[host + in_pos]
-				mem8[out + out_pos] = cur
+				// Reserve label length byte at out[out_pos]
+				lbl_pos = out_pos
 				out_pos += 1
-				in_pos += 1
-				lbl_len += 1
+				lbl_len = 0
+				while cur == cur do
+					cur = mem8[host + in_pos]
+					if cur == 0 then
+						break
+					end
+					if cur == '.' then
+						in_pos += 1
+						break
+					end
+					if lbl_len >=u 63 then
+						retv = -1
+						goto .done
+					end
+					cur = out_pos
+					cur += 6
+					if cur >u cap then
+						retv = -1
+						goto .done
+					end
+					cur = mem8[host + in_pos]
+					mem8[out + out_pos] = cur
+					out_pos += 1
+					in_pos += 1
+					lbl_len += 1
+				end
+				if lbl_len == 0 then
+					retv = -1
+					goto .done
+				end
+				mem8[out + lbl_pos] = lbl_len
 			end
-			if lbl_len == 0 then
-				retv = -1
-				ret
-			end
-			mem8[out + lbl_pos] = lbl_len
-		end
 
-		cur = out_pos
-		cur += 5
-		if cur >u cap then
-			retv = -1
-			ret
+			cur = out_pos
+			cur += 5
+			if cur >u cap then
+				retv = -1
+				goto .done
+			end
+			lbl_len = 0
+			mem8[out + out_pos] = lbl_len           // root label
+			lbl_pos = out
+			lbl_pos += out_pos
+			mem8[lbl_pos + 1] = lbl_len
+			cur = DNS_TYPE_A
+			mem8[lbl_pos + 2] = cur
+			mem8[lbl_pos + 3] = lbl_len
+			cur = DNS_CLASS_IN
+			mem8[lbl_pos + 4] = cur
+			out_pos += 5
+			retv = out_pos
+			.done:
 		end
-		lbl_len = 0
-		mem8[out + out_pos] = lbl_len           // root label
-		lbl_pos = out
-		lbl_pos += out_pos
-		mem8[lbl_pos + 1] = lbl_len
-		cur = DNS_TYPE_A
-		mem8[lbl_pos + 2] = cur
-		mem8[lbl_pos + 3] = lbl_len
-		cur = DNS_CLASS_IN
-		mem8[lbl_pos + 4] = cur
-		out_pos += 5
-		retv = out_pos
 		ret
 	end
 
@@ -248,225 +290,241 @@ parse_response_a:
 	do
 		let retv @ abi.ret0
 		let pkt @ abi.arg0, pkt_len @ abi.arg1, txid @ abi.arg2
-		let pos @ abi.arg2, qdcount @ abi.arg3, ancount @ abi.arg4
-		let tmp0 @ abi.arg5, tmp1 @ abi.t0, tmp2 @ abi.t1
+		let pos @ abi.arg2, qdcount @ abi.arg3, ancount @ abi.s0
+		let tmp0 @ abi.s1, tmp1 @ abi.t0, tmp2 @ abi.t1
 
 		if pkt_len <u 12 then
 			retv = -1
 			ret
 		end
 
-		// Verify TXID (BE)
-		tmp0 = mem8[pkt + 0]
-		tmp0 <<= 8
-		tmp1 = mem8[pkt + 1]
-		tmp0 |= tmp1
-		tmp2 = txid
-		tmp2 &= 0xffff
-		if tmp0 ~= tmp2 then
-			retv = -1
-			ret
-		end
-
-		// QR=1 (bit 7 of byte 2), RCODE=0 (low 4 bits of byte 3)
-		tmp0 = mem8[pkt + 2]
-		tmp0 &= 0x80
-		if tmp0 == 0 then
-			retv = -1
-			ret
-		end
-		tmp0 = mem8[pkt + 3]
-		tmp0 &= 0x0f
-		if tmp0 ~= 0 then
-			retv = -1
-			ret
-		end
-
-		// qdcount = BE16([4..5]), ancount = BE16([6..7])
-		qdcount = mem8[pkt + 4]
-		qdcount <<= 8
-		tmp0 = mem8[pkt + 5]
-		qdcount |= tmp0
-		ancount = mem8[pkt + 6]
-		ancount <<= 8
-		tmp0 = mem8[pkt + 7]
-		ancount |= tmp0
-		if ancount == 0 then
-			retv = -1
-			ret
-		end
-
-		pos = 12
-
-		// Skip qdcount questions
-		while qdcount ~= 0 do
-			while pos == pos do
-				if pos >=u pkt_len then
-					retv = -1
-					ret
-				end
-				tmp0 = mem8[pkt + pos]
-				if tmp0 == 0 then
-					pos += 1
-					break
-				end
-				tmp1 = tmp0
-				tmp1 &= 0xc0
-				if tmp1 == 0xc0 then
-					pos += 2
-					break
-				end
-				pos += 1
-				pos += tmp0
-			end
-			pos += 4                            // QTYPE + QCLASS
-			if pos >u pkt_len then
-				retv = -1
-				ret
-			end
-			qdcount -= 1
-		end
-
-		// Scan ancount answer records
-		while ancount ~= 0 do
-			// Skip answer NAME (supports compression pointer 0xC0xx)
-			while pos == pos do
-				if pos >=u pkt_len then
-					retv = -1
-					ret
-				end
-				tmp0 = mem8[pkt + pos]
-				if tmp0 == 0 then
-					pos += 1
-					break
-				end
-				tmp1 = tmp0
-				tmp1 &= 0xc0
-				if tmp1 == 0xc0 then
-					pos += 2
-					break
-				end
-				pos += 1
-				pos += tmp0
-			end
-
-			// TYPE(BE16) at +0, CLASS(BE16) at +2, TTL at +4, RDLENGTH(BE16) at +8
-			tmp0 = pos
-			tmp0 += 10
-			if tmp0 >u pkt_len then
-				retv = -1
-				ret
-			end
-
-			// Reuse qdcount (now 0) as base pointer pkt + pos
-			qdcount = pkt
-			qdcount += pos
-			tmp0 = mem8[qdcount + 0]
+		frame save abi.s0, abi.s1, align 16
+			// Verify TXID (BE)
+			tmp0 = mem8[pkt + 0]
 			tmp0 <<= 8
-			tmp1 = mem8[qdcount + 1]
-			tmp0 |= tmp1                        // rr_type
-
-			tmp1 = mem8[qdcount + 8]
-			tmp1 <<= 8
-			tmp2 = mem8[qdcount + 9]
-			tmp1 |= tmp2                        // rdlen
-
-			pos += 10
-			tmp2 = pos
-			tmp2 += tmp1                        // next_pos
-			if tmp2 >u pkt_len then
+			tmp1 = mem8[pkt + 1]
+			tmp0 |= tmp1
+			tmp2 = txid
+			tmp2 &= 0xffff
+			if tmp0 ~= tmp2 then
 				retv = -1
-				ret
+				goto .done
 			end
-			if tmp0 == DNS_TYPE_A then
-				if tmp1 == 4 then
-					// Found A record! Load 4 bytes in network byte order (u32 matches sockaddr_in.sin_addr)
-					tmp0 = mem32[pkt + pos]
-					retv = tmp0
-					ret
-				end
-			end
-			pos = tmp2
-			ancount -= 1
-		end
 
-		retv = -1
+			// QR=1 (bit 7 of byte 2), RCODE=0 (low 4 bits of byte 3)
+			tmp0 = mem8[pkt + 2]
+			tmp0 &= 0x80
+			if tmp0 == 0 then
+				retv = -1
+				goto .done
+			end
+			tmp0 = mem8[pkt + 3]
+			tmp0 &= 0x0f
+			if tmp0 ~= 0 then
+				retv = -1
+				goto .done
+			end
+
+			// qdcount = BE16([4..5]), ancount = BE16([6..7])
+			qdcount = mem8[pkt + 4]
+			qdcount <<= 8
+			tmp0 = mem8[pkt + 5]
+			qdcount |= tmp0
+			ancount = mem8[pkt + 6]
+			ancount <<= 8
+			tmp0 = mem8[pkt + 7]
+			ancount |= tmp0
+			if ancount == 0 then
+				retv = -1
+				goto .done
+			end
+
+			pos = 12
+
+			// Skip qdcount questions
+			while qdcount ~= 0 do
+				while pos == pos do
+					if pos >=u pkt_len then
+						retv = -1
+						goto .done
+					end
+					tmp0 = mem8[pkt + pos]
+					if tmp0 == 0 then
+						pos += 1
+						break
+					end
+					tmp1 = tmp0
+					tmp1 &= 0xc0
+					if tmp1 == 0xc0 then
+						pos += 2
+						break
+					end
+					pos += 1
+					pos += tmp0
+				end
+				pos += 4                            // QTYPE + QCLASS
+				if pos >u pkt_len then
+					retv = -1
+					goto .done
+				end
+				qdcount -= 1
+			end
+
+			// Scan ancount answer records
+			while ancount ~= 0 do
+				// Skip answer NAME (supports compression pointer 0xC0xx)
+				while pos == pos do
+					if pos >=u pkt_len then
+						retv = -1
+						goto .done
+					end
+					tmp0 = mem8[pkt + pos]
+					if tmp0 == 0 then
+						pos += 1
+						break
+					end
+					tmp1 = tmp0
+					tmp1 &= 0xc0
+					if tmp1 == 0xc0 then
+						pos += 2
+						break
+					end
+					pos += 1
+					pos += tmp0
+				end
+
+				// TYPE(BE16) at +0, CLASS(BE16) at +2, TTL at +4, RDLENGTH(BE16) at +8
+				tmp0 = pos
+				tmp0 += 10
+				if tmp0 >u pkt_len then
+					retv = -1
+					goto .done
+				end
+
+				// Reuse qdcount (now 0) as base pointer pkt + pos
+				qdcount = pkt
+				qdcount += pos
+				tmp0 = mem8[qdcount + 0]
+				tmp0 <<= 8
+				tmp1 = mem8[qdcount + 1]
+				tmp0 |= tmp1                        // rr_type
+
+				tmp1 = mem8[qdcount + 8]
+				tmp1 <<= 8
+				tmp2 = mem8[qdcount + 9]
+				tmp1 |= tmp2                        // rdlen
+
+				pos += 10
+				tmp2 = pos
+				tmp2 += tmp1                        // next_pos
+				if tmp2 >u pkt_len then
+					retv = -1
+					goto .done
+				end
+				if tmp0 == DNS_TYPE_A then
+					if tmp1 == 4 then
+						// Found A record! Load 4 bytes in network byte order (u32 matches sockaddr_in.sin_addr)
+						tmp0 = mem32[pkt + pos]
+						retv = tmp0
+						goto .done
+					end
+				end
+				pos = tmp2
+				ancount -= 1
+			end
+
+			retv = -1
+			.done:
+		end
 		ret
 	end
 
 align 16
-build_query_ex:
+build_query_desc:
 	do
-		let buf_in @ abi.arg0, cap_in @ abi.arg1, name_in @ abi.arg2
-		let nlen_in @ abi.arg3, opts_in @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 		let out_pos @ abi.s0, in_pos @ abi.s1, lbl_pos @ abi.s2
 		let lbl_len @ abi.s3, edns_sz @ abi.s4
 
-		if buf_in == 0 then
+		if a0 == 0 then
 			rv = -1
 			ret
 		end
-		if opts_in == 0 then
+		if a2 == 0 then
 			rv = -1
 			ret
 		end
-		if nlen_in ~= 0 then
-			if name_in == 0 then
+		t0 = mem64[a2 + DnsQueryExDesc.opts]
+		if t0 == 0 then
+			rv = -1
+			ret
+		end
+		t1 = mem64[a2 + DnsQueryExDesc.name_len]
+		if t1 ~= 0 then
+			t0 = mem64[a2 + DnsQueryExDesc.name]
+			if t0 == 0 then
 				rv = -1
 				ret
 			end
 		end
-		if cap_in <u 17 then
+		if a1 <u 17 then
 			rv = -1
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			edns_sz = mem16[opts_in + DnsQueryOpts.edns_udp_size]
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(qd: u64), align 16
+			mem64[stack + frame.qd] = a2
+			t1 = mem64[a2 + DnsQueryExDesc.name_len]
+			a3 = t1
+			t1 = mem64[a2 + DnsQueryExDesc.name]
+			a2 = t1
+			t0 = mem64[stack + frame.qd]
+			t0 = mem64[t0 + DnsQueryExDesc.opts]
+			edns_sz = mem16[t0 + DnsQueryOpts.edns_udp_size]
 
 			// 12-byte DNS header: TXID(BE), flags=0x0100(RD), QDCOUNT=1, AN=0, NS=0, AR=(1 if edns>0 else 0)
-			t0 = mem16[opts_in + DnsQueryOpts.txid]
-			t1 = t0
-			t1 >>= 8
-			mem8[buf_in + 0] = t1
-			mem8[buf_in + 1] = t0
+			t1 = mem16[t0 + DnsQueryOpts.txid]
+			t0 = t1
+			t0 >>= 8
+			mem8[a0 + 0] = t0
+			mem8[a0 + 1] = t1
 			t1 = 1
-			mem8[buf_in + 2] = t1
+			mem8[a0 + 2] = t1
 			t1 = 0
-			mem8[buf_in + 3] = t1
-			mem8[buf_in + 4] = t1
+			mem8[a0 + 3] = t1
+			mem8[a0 + 4] = t1
 			t1 = 1
-			mem8[buf_in + 5] = t1
+			mem8[a0 + 5] = t1
 			t1 = 0
-			mem32[buf_in + 6] = t1
-			mem8[buf_in + 10] = t1
+			mem32[a0 + 6] = t1
+			mem8[a0 + 10] = t1
 			if edns_sz ~= 0 then
 				t1 = 1
 			end
-			mem8[buf_in + 11] = t1
+			mem8[a0 + 11] = t1
 
 			out_pos = 12
 			in_pos = 0
 
 			// Handle root "." specially
-			if nlen_in == 1 then
-				t1 = mem8[name_in + 0]
+			if a3 == 1 then
+				t1 = mem8[a2 + 0]
 				if t1 == '.' then
 					in_pos = 1
 				end
 			end
 
-			while in_pos <u nlen_in do
+			while in_pos <u a3 do
 				lbl_pos = out_pos
 				out_pos += 1
-				if out_pos >u cap_in then
+				if out_pos >u a1 then
 					rv = -1
 					goto .done
 				end
 				lbl_len = 0
-				while in_pos <u nlen_in do
-					t1 = mem8[name_in + in_pos]
+				while in_pos <u a3 do
+					t1 = mem8[a2 + in_pos]
 					if t1 == '.' then
 						in_pos += 1
 						break
@@ -475,11 +533,11 @@ build_query_ex:
 						rv = -1
 						goto .done
 					end
-					if out_pos >=u cap_in then
+					if out_pos >=u a1 then
 						rv = -1
 						goto .done
 					end
-					mem8[buf_in + out_pos] = t1
+					mem8[a0 + out_pos] = t1
 					out_pos += 1
 					in_pos += 1
 					lbl_len += 1
@@ -488,21 +546,23 @@ build_query_ex:
 					rv = -1
 					goto .done
 				end
-				mem8[buf_in + lbl_pos] = lbl_len
+				mem8[a0 + lbl_pos] = lbl_len
 			end
 
 			// Root label (1B) + QTYPE (2B) + QCLASS (2B) = 5B
 			t1 = out_pos
 			t1 += 5
-			if t1 >u cap_in then
+			if t1 >u a1 then
 				rv = -1
 				goto .done
 			end
-			t1 = buf_in
+			t1 = a0
 			t1 += out_pos
 			t0 = 0
 			mem8[t1 + 0] = t0
-			t0 = mem16[opts_in + DnsQueryOpts.qtype]
+			t0 = mem64[stack + frame.qd]
+			t0 = mem64[t0 + DnsQueryExDesc.opts]
+			t0 = mem16[t0 + DnsQueryOpts.qtype]
 			lbl_len = t0
 			lbl_len >>= 8
 			mem8[t1 + 1] = lbl_len
@@ -517,11 +577,11 @@ build_query_ex:
 			if edns_sz ~= 0 then
 				t1 = out_pos
 				t1 += 11
-				if t1 >u cap_in then
+				if t1 >u a1 then
 					rv = -1
 					goto .done
 				end
-				t1 = buf_in
+				t1 = a0
 				t1 += out_pos
 				t0 = 0
 				mem8[t1 + 0] = t0          // root name
@@ -544,37 +604,65 @@ build_query_ex:
 		ret
 	end
 
+if_abi win64_x64
+else
+	align 16
+	build_query_ex:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4
+			let rv @ abi.ret0
+			frame save abi.lr, locals(qd: DnsQueryExDesc), align 16
+				mem64[stack + frame.qd + DnsQueryExDesc.name] = a2
+				mem64[stack + frame.qd + DnsQueryExDesc.name_len] = a3
+				mem64[stack + frame.qd + DnsQueryExDesc.opts] = a4
+				addr_stack @a2, frame.qd
+				invoke build_query_desc
+			end
+			ret
+		end
+end
+
 align 16
-decode_name:
+decode_name_desc:
 	do
-		let pkt @ abi.arg0, pkt_len @ abi.arg1, off_in @ abi.arg2
-		let out_buf @ abi.arg3, out_cap @ abi.arg4, out_next @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 		let cur @ abi.s0, out_len @ abi.s1, hops @ abi.s2
 		let jumped @ abi.s3, next_off @ abi.s4
 
-		if pkt == 0 then
+		if a0 == 0 then
 			rv = -1
 			ret
 		end
-		if out_buf == 0 then
+		if a2 == 0 then
 			rv = -1
 			ret
 		end
-		if off_in >=u pkt_len then
+		t0 = mem64[a2 + DnsDecodeNameDesc.off]
+		if t0 >=u a1 then
+			rv = -1
+			ret
+		end
+		t1 = mem64[a2 + DnsDecodeNameDesc.out_buf]
+		if t1 == 0 then
 			rv = -1
 			ret
 		end
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			cur = off_in
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(saved_desc: u64), align 16
+			mem64[stack + frame.saved_desc] = a2
+			cur = mem64[a2 + DnsDecodeNameDesc.off]
 			out_len = 0
 			hops = 0
 			jumped = 0
 			next_off = 0
+			a3 = mem64[a2 + DnsDecodeNameDesc.out_cap]
+			t1 = mem64[a2 + DnsDecodeNameDesc.out_buf]
+			a2 = t1
 
-			while cur <u pkt_len do
-				t0 = mem8[pkt + cur]
+			while cur <u a1 do
+				t0 = mem8[a0 + cur]
 				if t0 == 0 then
 					if jumped == 0 then
 						next_off = cur
@@ -589,7 +677,7 @@ decode_name:
 					// Compression pointer (RFC 1035 §4.1.4)
 					t1 = cur
 					t1 += 1
-					if t1 >=u pkt_len then
+					if t1 >=u a1 then
 						rv = -1
 						goto .done
 					end
@@ -607,13 +695,13 @@ decode_name:
 					t0 <<= 8
 					t1 = cur
 					t1 += 1
-					t1 = mem8[pkt + t1]
+					t1 = mem8[a0 + t1]
 					t0 |= t1
 					if t0 == cur then
 						rv = -1
 						goto .done
 					end
-					if t0 >=u pkt_len then
+					if t0 >=u a1 then
 						rv = -1
 						goto .done
 					end
@@ -627,12 +715,12 @@ decode_name:
 					t1 = cur
 					t1 += 1
 					t1 += t0
-					if t1 >u pkt_len then
+					if t1 >u a1 then
 						rv = -1
 						goto .done
 					end
 					if out_len ~= 0 then
-						if out_len >=u out_cap then
+						if out_len >=u a3 then
 							rv = -1
 							goto .done
 						end
@@ -641,12 +729,12 @@ decode_name:
 							goto .done
 						end
 						t1 = '.'
-						mem8[out_buf + out_len] = t1
+						mem8[a2 + out_len] = t1
 						out_len += 1
 					end
 					t1 = out_len
 					t1 += t0
-					if t1 >u out_cap then
+					if t1 >u a3 then
 						rv = -1
 						goto .done
 					end
@@ -656,8 +744,8 @@ decode_name:
 					end
 					cur += 1
 					while t0 ~= 0 do
-						t1 = mem8[pkt + cur]
-						mem8[out_buf + out_len] = t1
+						t1 = mem8[a0 + cur]
+						mem8[a2 + out_len] = t1
 						cur += 1
 						out_len += 1
 						t0 -= 1
@@ -670,20 +758,48 @@ decode_name:
 			goto .done
 
 			.ok:
-			if out_next ~= 0 then
-				mem64[out_next] = next_off
-			end
+			t0 = mem64[stack + frame.saved_desc]
+			mem64[t0 + DnsDecodeNameDesc.next_off] = next_off
 			rv = out_len
 			.done:
 		end
 		ret
 	end
 
+if_abi win64_x64
+else
+	align 16
+	decode_name:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+			let t0 @ abi.t0, rv @ abi.ret0
+			let out_next_s @ abi.s0
+			frame save abi.lr, abi.s0, locals(nd: DnsDecodeNameDesc), align 16
+				out_next_s = a5
+				mem64[stack + frame.nd + DnsDecodeNameDesc.off] = a2
+				mem64[stack + frame.nd + DnsDecodeNameDesc.out_buf] = a3
+				mem64[stack + frame.nd + DnsDecodeNameDesc.out_cap] = a4
+				t0 = 0
+				mem64[stack + frame.nd + DnsDecodeNameDesc.next_off] = t0
+				addr_stack @a2, frame.nd
+				invoke decode_name_desc
+				if rv >=s 0 then
+					if out_next_s ~= 0 then
+						t0 = mem64[stack + frame.nd + DnsDecodeNameDesc.next_off]
+						mem64[out_next_s] = t0
+					end
+				end
+			end
+			ret
+		end
+end
+
 align 16
 rr_iter_init:
 	do
 		let pkt @ abi.arg0, pkt_len @ abi.arg1, out_iter @ abi.arg2
-		let pos @ abi.arg3, qd @ abi.arg4, cnt @ abi.arg5
+		let pos @ abi.arg3, qd @ abi.s0, cnt @ abi.s1
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 
 		if pkt == 0 then
@@ -699,80 +815,83 @@ rr_iter_init:
 			ret
 		end
 
-		qd = mem8[pkt + 4]
-		qd <<= 8
-		t0 = mem8[pkt + 5]
-		qd |= t0
+		frame save abi.s0, abi.s1, align 16
+			qd = mem8[pkt + 4]
+			qd <<= 8
+			t0 = mem8[pkt + 5]
+			qd |= t0
 
-		pos = 12
-		while qd ~= 0 do
-			while pos == pos do
-				if pos >=u pkt_len then
-					rv = 0
-					ret
-				end
-				t0 = mem8[pkt + pos]
-				if t0 == 0 then
+			pos = 12
+			while qd ~= 0 do
+				while pos == pos do
+					if pos >=u pkt_len then
+						rv = 0
+						goto .done
+					end
+					t0 = mem8[pkt + pos]
+					if t0 == 0 then
+						pos += 1
+						break
+					end
+					t1 = t0
+					t1 &= 0xc0
+					if t1 == 0xc0 then
+						pos += 2
+						if pos >u pkt_len then
+							rv = 0
+							goto .done
+						end
+						break
+					end
+					if t1 ~= 0 then
+						rv = 0
+						goto .done
+					end
 					pos += 1
-					break
-				end
-				t1 = t0
-				t1 &= 0xc0
-				if t1 == 0xc0 then
-					pos += 2
+					pos += t0
 					if pos >u pkt_len then
 						rv = 0
-						ret
+						goto .done
 					end
-					break
 				end
-				if t1 ~= 0 then
-					rv = 0
-					ret
-				end
-				pos += 1
-				pos += t0
+				pos += 4
 				if pos >u pkt_len then
 					rv = 0
-					ret
+					goto .done
 				end
+				qd -= 1
 			end
-			pos += 4
-			if pos >u pkt_len then
-				rv = 0
-				ret
-			end
-			qd -= 1
+
+			mem32[out_iter + DnsRrIter.pos] = pos
+
+			// ancount, nscount, arcount
+			t0 = mem8[pkt + 6]
+			t0 <<= 8
+			t1 = mem8[pkt + 7]
+			t0 |= t1
+			mem16[out_iter + DnsRrIter.ancount] = t0
+			cnt = t0
+
+			t0 = mem8[pkt + 8]
+			t0 <<= 8
+			t1 = mem8[pkt + 9]
+			t0 |= t1
+			mem16[out_iter + DnsRrIter.nscount] = t0
+			cnt += t0
+
+			t0 = mem8[pkt + 10]
+			t0 <<= 8
+			t1 = mem8[pkt + 11]
+			t0 |= t1
+			mem16[out_iter + DnsRrIter.arcount] = t0
+			cnt += t0
+
+			mem32[out_iter + DnsRrIter.remaining] = cnt
+			t0 = 0
+			mem16[out_iter + DnsRrIter._pad] = t0
+			rv = 1
+			.done:
 		end
-
-		mem32[out_iter + DnsRrIter.pos] = pos
-
-		// ancount, nscount, arcount
-		t0 = mem8[pkt + 6]
-		t0 <<= 8
-		t1 = mem8[pkt + 7]
-		t0 |= t1
-		mem16[out_iter + DnsRrIter.ancount] = t0
-		cnt = t0
-
-		t0 = mem8[pkt + 8]
-		t0 <<= 8
-		t1 = mem8[pkt + 9]
-		t0 |= t1
-		mem16[out_iter + DnsRrIter.nscount] = t0
-		cnt += t0
-
-		t0 = mem8[pkt + 10]
-		t0 <<= 8
-		t1 = mem8[pkt + 11]
-		t0 |= t1
-		mem16[out_iter + DnsRrIter.arcount] = t0
-		cnt += t0
-
-		mem32[out_iter + DnsRrIter.remaining] = cnt
-		t0 = 0
-		mem16[out_iter + DnsRrIter._pad] = t0
-		rv = 1
 		ret
 	end
 
@@ -780,7 +899,7 @@ align 16
 rr_iter_next:
 	do
 		let pkt @ abi.arg0, pkt_len @ abi.arg1, iter @ abi.arg2, out_rr @ abi.arg3
-		let pos @ abi.arg4, base @ abi.arg5
+		let pos @ abi.s2, base @ abi.s3
 		let t0 @ abi.t0, t1 @ abi.t1, rv @ abi.ret0
 		let rem @ abi.s0, name_off @ abi.s1
 
@@ -797,7 +916,7 @@ rr_iter_next:
 			ret
 		end
 
-		frame save abi.s0, abi.s1, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			rem = mem32[iter + DnsRrIter.remaining]
 			if rem == 0 then
 				rv = 0
