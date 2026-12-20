@@ -292,7 +292,7 @@ EOF
     test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
     # Verify freestanding Layer 1 boundary (zero OS/syscall references)
     if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.asm std/json.asm std/scene/material.asm std/scene/gltf.asm; then
-        echo "FAIL: std/parse, std/json, std/gfx/material, and gltf must remain freestanding"; exit 1
+        echo "FAIL: std/parse, std/json, std/scene/material, and gltf must remain freestanding"; exit 1
     fi
 
     cat > "$TMP/mg_wrap.asm" << 'EOF'

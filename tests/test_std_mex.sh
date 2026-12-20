@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_mex.sh — 6-ABI & Dual-Arch Verification of std/gfx/mex{,_mat,_filter,_text}.asm
+# tests/test_std_mex.sh — 6-ABI & Dual-Arch Verification of std/scene/mex{,_mat,_filter,_text}.asm
 # Verifies:
 #   1. 0-byte import guarantee & Layer 1 freestanding purity (0 syscalls, pin-safe) across all 6 ABIs
 #   2. Strict 6-ABI contract, pin-safety, and formatting proofs (0 violations, 0 unproven, 0 findings)
@@ -221,7 +221,7 @@ done
 
 echo "=== 4. Dual-Arch Runtime Test Suite (Native sysv_x64 + QEMU aapcs64) ==="
 cat > "$TMP/test_core.hydro" <<'HYDRO_EOF'
-// Complete Verification & Adversarial Test Suite for std/gfx/mex{,_mat,_filter,_text}.asm
+// Complete Verification & Adversarial Test Suite for std/scene/mex{,_mat,_filter,_text}.asm
 
 module_version 1, 0, 0
 
@@ -1492,4 +1492,4 @@ chmod +x "$TMP/mex_test_arm64"
 echo "--- Running qemu-aarch64 aapcs64 ---"
 run_a64 "$TMP/mex_test_arm64"
 
-echo "=== ALL std/gfx/mex{,_mat,_filter,_text}.asm VERIFICATION CHECKS PASSED ==="
+echo "=== ALL std/scene/mex{,_mat,_filter,_text}.asm VERIFICATION CHECKS PASSED ==="

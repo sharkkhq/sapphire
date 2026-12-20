@@ -27,8 +27,9 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-if grep -qE '^\s*import\b' std/image/qoi.asm; then
-    echo "FAIL: std/image/qoi.asm must have zero imports (Layer 1 freestanding)"
+non_types=$(grep -E '^\s*import\b' std/image/qoi.asm | grep -v 'image/types\.asm' || true)
+if [ -n "$non_types" ]; then
+    echo "FAIL: std/image/qoi.asm may only import Layer 0 std/image/types.asm: $non_types"
     exit 1
 fi
 if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall|sys_trap)([^a-zA-Z0-9_]|$)' std/image/qoi.asm; then
@@ -39,7 +40,7 @@ if sed 's://.*::' std/image/qoi.asm | grep -qE '\b(abi\.s5|r15|x28)\b'; then
     echo "FAIL: std/image/qoi.asm must not touch abi.s5 / r15 / x28 (must be pin-safe)"
     exit 1
 fi
-echo "PASS: std/image/qoi.asm emits 0 bytes on import, has 0 imports/syscalls, and is pin-safe!"
+echo "PASS: std/image/qoi.asm emits 0 bytes on import, has 0 imports outside Layer 0 types, 0 syscalls, and is pin-safe!"
 
 echo "=== 2. Dual-Arch Contract & Pin-Safety Verification (sysv_x64,aapcs64 + pin rt) ==="
 cat > "$TMP/check_qoi.asm" <<'EOF'

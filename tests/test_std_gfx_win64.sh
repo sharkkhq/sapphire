@@ -45,7 +45,7 @@ for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
 		exit 1
 	fi
 done
-echo "PASS: All 13 Layer 1 std/gfx modules emit 0 bytes on import and export Vec3/Vec4/Quat/Mat4 across all 6 ABIs."
+echo "PASS: All Layer 1 std graphics modules emit 0 bytes on import and export Vec3/Vec4/Quat/Mat4 across all 6 ABIs."
 
 echo "=== 2. Emitted 6-ABI Contract & Pin-Safety Proofs (--contracts --pin-safe) ==="
 cat > "$TMP/emit_all_gfx.asm" <<'EOF'

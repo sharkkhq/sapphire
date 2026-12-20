@@ -134,8 +134,12 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-jit", "bash tests/test_std_jit.sh", 2.0),
         Suite("test-std-parse-f64-exact", "bash tests/test_std_parse_f64_exact.sh", 2.0),
         Suite("test-std-time-calendar", "bash tests/test_std_time_calendar.sh", 2.0),
+        Suite("test-std-time-date", "bash tests/test_std_time_date.sh", 1.5),
+        Suite("test-std-time-timer", "bash tests/test_std_time_timer.sh", 1.5),
         Suite("test-std-unicode-ext", "bash tests/test_std_unicode_ext.sh", 2.5),
+        Suite("test-std-unicode-props", "bash tests/test_std_unicode_props.sh", 1.5),
         Suite("test-check-config", "bash tests/test_check_config.sh", 1.0),
+        Suite("test-resolve", "bash tests/test_resolve.sh", 1.5),
         Suite("test-std-archive", "bash tests/test_std_archive.sh", 2.0),
         Suite("test-std-sha512", "bash tests/test_std_sha512.sh", 1.5),
         Suite("test-std-x25519", "bash tests/test_std_x25519.sh", 2.0),
@@ -159,12 +163,15 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-slab", "bash tests/test_std_slab.sh", 1.5),
         Suite("test-std-ds", "bash tests/test_std_ds.sh", 1.5),
         Suite("test-std-ds-ext", "bash tests/test_std_ds_ext.sh", 1.5),
+        Suite("test-std-ds-omap", "bash tests/test_std_ds_omap.sh", 1.5),
+        Suite("test-std-alloc-seg", "bash tests/test_std_alloc_seg.sh", 1.5),
         Suite("test-std-vec-outbuf", "bash tests/test_std_vec_outbuf.sh", 1.5),
         Suite("test-std-heap", "bash tests/test_std_heap.sh", 1.5),
         Suite("test-std-egraph", "bash tests/test_std_egraph.sh", 1.5),
         Suite("test-std-ds-v2", "bash tests/test_std_ds_v2.sh", 2.5),
         Suite("test-std-rangemap", "bash tests/test_std_rangemap.sh", 1.5),
         Suite("test-std-json-fp", "bash tests/test_std_json_fp.sh", 1.5),
+        Suite("test-std-json-simd", "bash tests/test_std_json_simd.sh", 2.0),
         Suite("test-std-thread-linux", "bash tests/test_std_thread_linux.sh", 1.5),
         Suite("test-std-pty-linux", "bash tests/test_std_pty_linux.sh", 1.5),
         Suite("test-std-vt", "bash tests/test_std_vt.sh", 1.5),
@@ -174,6 +181,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-gfx-ui-ext", "bash tests/test_std_gfx_ui_ext.sh", 1.5),
         Suite("test-std-gfx-geom", "bash tests/test_std_gfx_geom.sh", 1.5),
         Suite("test-std-gfx-sdf", "bash tests/test_std_gfx_sdf.sh", 1.5),
+        Suite("test-std-gfx-aspect", "bash tests/test_std_gfx_aspect.sh", 1.5),
         Suite("test-std-qoi", "bash tests/test_std_qoi.sh", 1.5),
         Suite("test-std-math-fmt-float", "bash tests/test_std_math_fmt_float.sh", 2.0),
         Suite("test-std-math-f64-bits", "bash tests/test_std_math_f64_bits.sh", 2.0),
@@ -412,6 +420,8 @@ def _full_suites(sapphire: str, defogger_bin: str, difftest_jobs: int) -> List[S
         Suite("test-isa-x86-simd-full", "bash tests/test_isa_x86_simd.sh --full", 108.0),
         Suite("test-isa-x86-gp-full", "bash tests/test_isa_x86_gp.sh --full", 80.5),
         Suite("test-gpu", "bash tests/test_gpu.sh", 37.0),
+        Suite("test-gpu-g3-ops", "bash tests/test_gpu_g3_ops.sh", 3.0),
+        Suite("test-defogger-perf", "bash tests/test_defogger_perf.sh", 2.0),
         Suite("test-gpu-shader-ir-v2", "bash tests/test_gpu_shader_ir_v2.sh", 3.0),
         Suite("test-asan", "make -C bootstrap test-asan", 24.5),
         Suite("test-isa-a64-base-full", "bash tests/test_isa_a64_base.sh --full", 13.5),
@@ -451,7 +461,8 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Sapphire parallel tiered test suite runner")
-    ap.add_argument("--tier", choices=["check", "full", "defogger"], required=True)
+    ap.add_argument("--tier", choices=["check", "full", "defogger"], help="Test tier to run")
+    ap.add_argument("--list", action="store_true", help="List suites for the selected tier (or all tiers) and exit")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
     ap.add_argument("--sapphire", type=str, default="./sapphire")
     ap.add_argument("--defogger", type=str, default=str(ROOT / "defogger"))
@@ -461,12 +472,26 @@ def main() -> int:
     jobs = args.jobs if args.jobs > 0 else max(2, min(cpus // 2, 16))
     difftest_jobs = max(2, min(cpus // 4, 8))
 
-    if args.tier == "check":
-        suites = _check_suites(difftest_jobs)
-    elif args.tier == "defogger":
-        suites = _defogger_suites(args.sapphire, args.defogger, skip_qemu_rr=True)
-    else:
-        suites = _full_suites(args.sapphire, args.defogger, difftest_jobs)
+    def _tier_suites(tier: str) -> List[Suite]:
+        if tier == "check":
+            return _check_suites(difftest_jobs)
+        if tier == "defogger":
+            return _defogger_suites(args.sapphire, args.defogger, skip_qemu_rr=True)
+        return _full_suites(args.sapphire, args.defogger, difftest_jobs)
+
+    if args.list:
+        tiers = [args.tier] if args.tier else ["check", "full", "defogger"]
+        for tier in tiers:
+            tier_suites = _tier_suites(tier)
+            print(f"=== {tier} ({len(tier_suites)} suites) ===")
+            for suite in sorted(tier_suites, key=lambda s: s.est_s, reverse=True):
+                print(f"  {suite.est_s:5.1f}s  {suite.name:28s}  {suite.cmd}")
+        return 0
+
+    if not args.tier:
+        ap.error("the following arguments are required: --tier")
+
+    suites = _tier_suites(args.tier)
 
     main_suites = sorted([s for s in suites if not s.quiet_tail], key=lambda s: s.est_s, reverse=True)
     tail_suites = sorted([s for s in suites if s.quiet_tail], key=lambda s: s.est_s, reverse=True)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_gfx_noise_y4m.sh — Dual-Arch (sysv_x64 + aapcs64) runtime suite for
-# std/gfx/noise (deterministic value/fBM/ridged/Voronoi noise) and
-# std/gfx/y4m (streaming YUV4MPEG2 4:2:0 encoder).
+# std/math/noise (deterministic value/fBM/ridged/Voronoi noise) and
+# std/video/y4m (streaming YUV4MPEG2 4:2:0 encoder).
 set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 

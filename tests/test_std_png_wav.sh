@@ -22,14 +22,14 @@ done
 
 # Verify Layer 1 freestanding:
 # - std/audio/wav.asm: zero imports, zero svc/syscall
-# - std/image/png.asm: imports deflate.asm ONLY, zero svc/syscall
+# - std/image/png.asm: imports Layer 0 image/types.asm and deflate.asm ONLY, zero svc/syscall
 if grep -qE '^\s*import\b' std/audio/wav.asm; then
     echo "FAIL: std/audio/wav.asm must have zero imports"
     exit 1
 fi
-non_deflate=$(grep -E '^\s*import\b' std/image/png.asm | grep -v 'compress/deflate\.asm' || true)
-if [ -n "$non_deflate" ]; then
-    echo "FAIL: std/image/png.asm imports something other than deflate.asm: $non_deflate"
+non_allowed=$(grep -E '^\s*import\b' std/image/png.asm | grep -v 'image/types\.asm' | grep -v 'compress/deflate\.asm' || true)
+if [ -n "$non_allowed" ]; then
+    echo "FAIL: std/image/png.asm imports something other than types.asm and deflate.asm: $non_allowed"
     exit 1
 fi
 for f in std/image/png.asm std/audio/wav.asm; do

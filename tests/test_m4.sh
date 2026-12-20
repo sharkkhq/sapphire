@@ -447,7 +447,7 @@ EOF
     codesign --verify --strict "$TMP/m4_net_crypto_e2e"
     "$TMP/m4_net_crypto_e2e"
 
-    echo "=== 14. Zero-C M4 GPU Render -> RFC 2083 PNG Encode & Decode Round-Trip (std/gfx/png + Deflate) ==="
+    echo "=== 14. Zero-C M4 GPU Render -> RFC 2083 PNG Encode & Decode Round-Trip (std/image/png + Deflate) ==="
     ./sapphire check --target darwin_a64 --gpu apple_msl --contracts examples/gpu/m4_gpu_png.asm >/dev/null
     ./sapphire build --target darwin_a64 --gpu apple_msl examples/gpu/m4_gpu_png.asm -o "$TMP/m4_gpu_png"
     "$TMP/sapphire_sign.self" "$TMP/m4_gpu_png" org.sapphire.gpupng

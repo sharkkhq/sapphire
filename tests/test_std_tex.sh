@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_tex.sh — 6-ABI & Dual-Arch Verification of TEX1 (std/gfx/tex{,_mip,_codec}.asm)
+# tests/test_std_tex.sh — 6-ABI & Dual-Arch Verification of TEX1 (std/image/tex{,_mip,_codec}.asm)
 # Verifies:
 #   1. 0-byte import & Layer-1 freestanding purity (0 syscalls, no OS imports, pin-safe) across all 6 ABIs
 #   2. 6-ABI contract & pin-safety proofs (--check-unemitted --std-pin --pin-safe --fmt, 0 findings)
@@ -219,7 +219,7 @@ done
 
 echo "=== 4. Dual-Arch Runtime Verification (sysv_x64 native + aapcs64 QEMU) ==="
 cat > "$TMP/test_core.hydro" <<'EOF'
-// Comprehensive Round-Trip & Adversarial Test Suite for std/gfx/tex{,_mip,_codec}.asm
+// Comprehensive Round-Trip & Adversarial Test Suite for std/image/tex{,_mip,_codec}.asm
 
 module_version 1, 0, 0
 

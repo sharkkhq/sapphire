@@ -10,7 +10,7 @@ HYDRO="${HYDRO:-$ROOT/hydro}"
 TMP="$(mktemp -d /tmp/opencode/test_std_gfx_3d_ext.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== std/gfx 3D Math Extensions & glTF Skins/Animations/Textures (#145) ==="
+echo "=== std/math/math3d & std/scene/gltf 3D Math Extensions & Skins/Animations/Textures (#145) ==="
 
 # 1. Zero-byte-on-import check (sysv_x64 + aapcs64)
 echo "[1/5] Zero bytes on import..."

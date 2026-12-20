@@ -10,7 +10,7 @@ SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== Issue #9: Dual-Arch (aapcs64 + sysv_x64) std/gfx/ Parity Suite ==="
+echo "=== Issue #9: Dual-Arch (aapcs64 + sysv_x64) std/{image,font,scene} Graphics Parity Suite ==="
 
 # ----------------------------------------------------------------------------
 # Stage 1: Import-only 0-byte guarantee on BOTH aapcs64 and sysv_x64
@@ -28,7 +28,7 @@ EOF
 "$SAPPHIRE" build --target sysv_x64 "$TMP/zero_import.asm" -o "$TMP/z_x64.bin"
 test "$(wc -c < "$TMP/z_a64.bin")" -eq 0
 test "$(wc -c < "$TMP/z_x64.bin")" -eq 0
-echo "    OK: 0 bytes emitted on import for all 5 std/gfx/ modules on both aapcs64 and sysv_x64"
+echo "    OK: 0 bytes emitted on import for all 5 std/{image,font,scene} graphics modules on both aapcs64 and sysv_x64"
 
 # ----------------------------------------------------------------------------
 # Generate minimal valid GLB 2.0 binary fixture (1 triangle mesh, 1 PBR mat, 1 transformed node)
@@ -1120,5 +1120,5 @@ w_gltf = max(w_gw, w_gv, w_av)
 print(f"    OK: std/scene/gltf.asm parity (parse_glb + validate + world_matrix + 7-arg extract + 7-arg bake, max float delta={w_gltf:.2e} <= 1e-5)")
 
 assert off == len(a64), f"unconsumed dump bytes: {off} != {len(a64)}"
-print("PASS: All 5 dual-arch std/gfx/ modules verified (aapcs64 native vs sysv_x64 QEMU)!")
+print("PASS: All 5 dual-arch std/{image,font,scene} graphics modules verified (aapcs64 native vs sysv_x64 QEMU)!")
 PY

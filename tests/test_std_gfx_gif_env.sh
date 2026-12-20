@@ -1425,4 +1425,4 @@ if [ "$A64_CAN_RUN" -eq 1 ]; then
     echo "  PASS: aapcs64 runtime tests"
 fi
 
-echo "=== ALL std/gfx/{gif_anim,env_sky} TESTS PASSED ==="
+echo "=== ALL std/{video/gif_anim,scene/env_sky} TESTS PASSED ==="
