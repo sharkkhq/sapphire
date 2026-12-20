@@ -43,9 +43,10 @@ ifeq ($(HOST_ABI),darwin_a64)
 else
 	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
 	chmod +x sapphire.s1
-	./sapphire.s1 build --target $(HOST_ABI) src/sapphire.asm -o $@
-	chmod +x $@
-	cmp sapphire.s1 $@
+	./sapphire.s1 build --target $(HOST_ABI) src/sapphire.asm -o $@.s2
+	chmod +x $@.s2
+	cmp sapphire.s1 $@.s2
+	mv -f $@.s2 $@
 	rm -f sapphire.s1
 endif
 

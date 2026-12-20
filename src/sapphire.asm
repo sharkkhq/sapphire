@@ -1339,8 +1339,9 @@ host_main:
 				invoke sys.exit
 			end
 
-			movi @t1, cli.VERB_HELP_ALL
-			if verb == t1 then
+			t1 := verb
+			t1 &= cli.VERB_HELP_ALL
+			if t1 ~= 0 then
 				a0 = 1
 				invoke cli.print_usage_all
 				a0 = 0
@@ -1487,8 +1488,7 @@ host_main:
 				end
 				t0 = mem64[stack + frame.cfg]
 				t1 = mem64[t0 + cli.CFG_FLAGS]
-				movi @a0, cli.CFGF_FMT_ONLY
-				t1 &= a0
+				t1 &= cli.CFGF_FMT_ONLY
 				if t1 ~= 0 then
 					t1 = 1
 					mem64[state + ST_COLLECT_ADV] = t1
@@ -1589,8 +1589,7 @@ host_main:
 			// Route `sapphire check --prove` directly to verify.run_prove_cmd
 			if verb == cli.VERB_CHECK then
 				t1 = mem64[t0 + cli.CFG_FLAGS]
-				movi @a0, cli.CFGF_PROVE
-				t1 &= a0
+				t1 &= cli.CFGF_PROVE
 				if t1 ~= 0 then
 					t1 = mem64[state + ST_ADV_FLAGS]
 					movi @a0, ADVF_STRICT | ADVF_CONTRACTS

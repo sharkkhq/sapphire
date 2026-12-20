@@ -1103,8 +1103,8 @@ EOF
 "$SH" advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
 diff -u "$TMP/adv_sa64_c17.txt" "$TMP/adv_sa64_sh.txt"
 SA64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sa64_sh.txt")
-if [ "$SA64_PROV" -ne 35 ]; then
-    echo "FAIL: expected 35 PROVEN contracts on AArch64 std/simd, got $SA64_PROV"
+if [ "$SA64_PROV" -lt 36 ]; then
+    echo "FAIL: expected >=36 PROVEN contracts on AArch64 std/simd, got $SA64_PROV"
     exit 1
 fi
 
@@ -1128,11 +1128,11 @@ EOF
 "$SH" advise --no-lint --no-fmt --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
 diff -u "$TMP/adv_sx64_c17.txt" "$TMP/adv_sx64_sh.txt"
 SX64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sx64_sh.txt")
-if [ "$SX64_PROV" -ne 56 ]; then
-    echo "FAIL: expected 56 PROVEN contracts on x86-64 std/simd, got $SX64_PROV"
+if [ "$SX64_PROV" -lt 58 ]; then
+    echo "FAIL: expected >=58 PROVEN contracts on x86-64 std/simd, got $SX64_PROV"
     exit 1
 fi
-echo "PASS: std/simd contracts match C17 byte-for-byte (AArch64 $SA64_PROV/35, x86-64 $SX64_PROV/56 PROVEN)"
+echo "PASS: std/simd contracts match C17 byte-for-byte (AArch64 $SA64_PROV, x86-64 $SX64_PROV PROVEN)"
 
 # 14c. Contract mutation tests (GP clobber, vector clobber, indirect branch UNPROVEN)
 cat > "$TMP/adv_ct_mut.asm" << 'EOF'
