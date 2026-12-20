@@ -31,7 +31,7 @@ struct SideArgs
 	next_id:   u64   // starting SSA id
 	side:      u64   // 0 = Side A, 1 = Side B
 	same_isa:  u64   // 1 = opt-equiv (same ABI both sides)
-	active_in: u64   // bitmask of active canonical arg slots 0..5
+	active_in: u64   // bitmask of active canonical slots 0..5 (args) and 6 (pin0)
 	out:       u64   // SideOut*
 end
 assert SideArgs.SIZE == 104
@@ -52,6 +52,7 @@ end
 assert SideOut.SIZE == 360
 
 struct EquivJob
+	mod_name:    u64
 	sym_name:    u64
 	ct_idx_a:    u64
 	ct_idx_b:    u64
@@ -81,7 +82,7 @@ struct EquivJob
 	target_name: u64
 	solver_proc: u64
 end
-assert EquivJob.SIZE == 944
+assert EquivJob.SIZE == 952
 
 // ============================================================================
 // Contracts
@@ -100,6 +101,22 @@ contract _ve_abi_arg_reg
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
+	stack_net 0
+end
+
+contract _ve_abi_pin_reg
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract _ve_abi_slot_reg
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
 	stack_net 0
 end
 
@@ -238,8 +255,16 @@ contract _ve_sym_exec_side
 	stack_net 0
 end
 
-contract _ve_find_contract_by_name
-	inputs    abi.arg0, state
+contract _ve_only_matches
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _ve_find_contract_by_mod_name
+	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
@@ -383,6 +408,63 @@ _ve_abi_arg_reg:
 	qword 7, 6, 2, 1, 8, 9
 .ve_arg_w64:
 	qword 1, 2, 8, 9
+
+align 4
+// _ve_abi_pin_reg(arg0=abi) -> ret0=physical GP reg reserved for canonical pin0 (r15/x28) or -1
+_ve_abi_pin_reg:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, align 16
+			t0 = a0
+			if t0 == sapphire.ABI_SYSV_X64 then
+				r0 = 15
+				goto .ve_pin_ret
+			end
+			if t0 == sapphire.ABI_WIN64_X64 then
+				r0 = 15
+				goto .ve_pin_ret
+			end
+			if t0 == sapphire.ABI_DARWIN_X64 then
+				r0 = 15
+				goto .ve_pin_ret
+			end
+			if t0 == sapphire.ABI_AAPCS64 then
+				r0 = 28
+				goto .ve_pin_ret
+			end
+			if t0 == sapphire.ABI_WIN64_A64 then
+				r0 = 28
+				goto .ve_pin_ret
+			end
+			if t0 == sapphire.ABI_DARWIN_A64 then
+				r0 = 28
+				goto .ve_pin_ret
+			end
+			r0 = -1
+			.ve_pin_ret:
+		end
+		ret
+	end
+
+align 4
+// _ve_abi_slot_reg(arg0=abi, arg1=slot 0..6) -> physical GP reg or -1 (slot 6 = canonical pin0)
+_ve_abi_slot_reg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, align 16
+			if a1 >=u 6 then
+				if a1 == 6 then
+					invoke _ve_abi_pin_reg
+					goto .ve_slot_ret
+				end
+				r0 = -1
+				goto .ve_slot_ret
+			end
+			invoke _ve_abi_arg_reg
+			.ve_slot_ret:
+		end
+		ret
+	end
 
 align 4
 // _ve_abi_ret_reg(arg0=abi, arg1=which(0=ret0,1=ret1)) -> ret0=phys reg
@@ -586,12 +668,18 @@ _ve_emit_define_reg_arg:
 			a0 = s_sb
 			addr.near @a1, ve_s_bv64_eq
 			invoke verify_expr.sb_puts
-			a0 = s_sb
-			addr.near @a1, ve_s_arg_pref
-			invoke verify_expr.sb_puts
-			a0 = s_sb
-			a1 = s_slot
-			invoke verify_expr.sb_put_u64
+			if s_slot == 6 then
+				a0 = s_sb
+				addr.near @a1, ve_s_pin0
+				invoke verify_expr.sb_puts
+			else
+				a0 = s_sb
+				addr.near @a1, ve_s_arg_pref
+				invoke verify_expr.sb_puts
+				a0 = s_sb
+				a1 = s_slot
+				invoke verify_expr.sb_put_u64
+			end
 			a0 = s_sb
 			addr.near @a1, ve_s_close_nl
 			invoke verify_expr.sb_puts
@@ -601,6 +689,7 @@ _ve_emit_define_reg_arg:
 ve_s_def_open:    byte "(define-fun ", 0
 ve_s_bv64_eq:     byte " () (_ BitVec 64) ", 0
 ve_s_arg_pref:    byte "arg_", 0
+ve_s_pin0:        byte "pin0", 0
 ve_s_close_nl:    byte ")\n", 0
 
 align 4
@@ -1652,7 +1741,7 @@ _ve_sym_exec_side:
 				invoke verify_expr.sb_puts
 				goto .ve_ses_after_init
 			end
-			// Cross-ABI Side A: declare canonical arg_0..arg_5, sp_A/sp_B, flags, mem_0
+			// Cross-ABI Side A: declare canonical arg_0..arg_5, pin0, sp_A/sp_B, flags, mem_0
 			t0 = 0
 			mem64[stack + frame.ti] = t0
 			.ve_ses_a_darg_lp:
@@ -1693,17 +1782,17 @@ _ve_sym_exec_side:
 				invoke _ve_emit_define_reg_sp
 				goto .ve_ses_a_creg_nx
 			end
-			// check active arg slots for this physical register
+			// check active canonical slots (0..5 args, 6 pin0) for this physical register
 			t0 = 0
 			mem64[stack + frame.tj] = t0
 			t0 = 1
 			mem64[stack + frame.slot_bit] = t0
 			.ve_ses_a_slot_lp:
 			t0 = mem64[stack + frame.tj]
-			if t0 >=u 6 then
+			if t0 >=u 7 then
 				goto .ve_ses_a_creg_decl
 			end
-			// if active_in & slot_bit and abi_arg_reg(abi, slot) == reg
+			// if active_in & slot_bit and abi_slot_reg(abi, slot) == reg
 			t0 = mem64[args + SideArgs.active_in]
 			t1 = mem64[stack + frame.slot_bit]
 			t0 &= t1
@@ -1712,7 +1801,7 @@ _ve_sym_exec_side:
 			end
 			a0 = mem64[args + SideArgs.abi]
 			a1 = mem64[stack + frame.tj]
-			invoke _ve_abi_arg_reg
+			invoke _ve_abi_slot_reg
 			t0 = mem64[stack + frame.ti]
 			if r0 == t0 then
 				a0 = sb
@@ -1840,7 +1929,7 @@ _ve_sym_exec_side:
 			mem64[stack + frame.slot_bit] = t0
 			.ve_ses_b_slot_lp:
 			t0 = mem64[stack + frame.tj]
-			if t0 >=u 6 then
+			if t0 >=u 7 then
 				goto .ve_ses_b_creg_decl
 			end
 			t0 = mem64[args + SideArgs.active_in]
@@ -1851,7 +1940,7 @@ _ve_sym_exec_side:
 			end
 			a0 = mem64[args + SideArgs.abi]
 			a1 = mem64[stack + frame.tj]
-			invoke _ve_abi_arg_reg
+			invoke _ve_abi_slot_reg
 			t0 = mem64[stack + frame.ti]
 			if r0 == t0 then
 				a0 = sb
@@ -2255,7 +2344,7 @@ _ve_sym_exec_side:
 .ve_m_dead:   byte "reachable non-return dead end in CFG", 0
 .ve_smt_hdr:  byte "(set-logic QF_ABV)\n", 0
 .ve_smt_flags_mem: byte "(declare-const fz_0 Bool)\n(declare-const fn_0 Bool)\n(declare-const fc_0 Bool)\n(declare-const fv_0 Bool)\n(declare-const mem_0 (Array (_ BitVec 64) (_ BitVec 8)))\n", 0
-.ve_smt_sp_ab: byte "(declare-const sp_A (_ BitVec 64))\n(declare-const sp_B (_ BitVec 64))\n", 0
+.ve_smt_sp_ab: byte "(declare-const sp_A (_ BitVec 64))\n(declare-const sp_B (_ BitVec 64))\n(declare-const pin0 (_ BitVec 64))\n", 0
 .ve_sp_a:    byte "sp_A", 0
 .ve_sp_b:    byte "sp_B", 0
 .ve_fz:      byte "fz_", 0
@@ -2272,34 +2361,141 @@ _ve_sym_exec_side:
 // ============================================================================
 
 align 4
-// _ve_find_contract_by_name(arg0=name_cstr) -> ret0=contract_idx or -1
-_ve_find_contract_by_name:
+// _ve_only_matches(arg0=mod_name_cstr, arg1=sym_name_cstr) -> ret0=1 if --only accepts this (mod, sym)
+// Accepts bare `sym`, exact `mod.sym` (split at last '.'), and comma/repeated lists from ST_ONLY_SYMS.
+_ve_only_matches:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_mod @ abi.s0, s_sym @ abi.s1, s_pat @ abi.s2, s_i @ abi.s3, s_n @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scan: u64, lastdot: u64, plen: u64, idx: u64), align 16
+			s_mod = a0
+			s_sym = a1
+			s_n = mem64[state + sapphire.ST_ONLY_LEN]
+			if s_n == 0 then
+				r0 = 1
+				goto .ve_om_ret
+			end
+			s_i = 0
+			.ve_om_lp:
+			if s_i >=u s_n then
+				r0 = 0
+				goto .ve_om_ret
+			end
+			t0 = mem64[state + sapphire.ST_ONLY_SYMS]
+			s_pat = mem64[t0 + s_i * 8]
+			mem64[stack + frame.scan] = s_pat
+			t0 = 0
+			mem64[stack + frame.lastdot] = t0
+			.ve_om_dot_lp:
+			t1 = mem64[stack + frame.scan]
+			t0:32 = mem8[t1]
+			if t0:32 == 0 then
+				goto .ve_om_dot_dn
+			end
+			if t0:32 == '.' then
+				mem64[stack + frame.lastdot] = t1
+			end
+			t1 += 1
+			mem64[stack + frame.scan] = t1
+			goto .ve_om_dot_lp
+			.ve_om_dot_dn:
+			t0 = mem64[stack + frame.lastdot]
+			if t0 == 0 then
+				a0 = s_pat
+				a1 = s_sym
+				invoke sys.streq
+				if r0 ~= 0 then
+					r0 = 1
+					goto .ve_om_ret
+				end
+				goto .ve_om_nx
+			end
+			t1 = t0
+			t1 -= s_pat
+			mem64[stack + frame.plen] = t1
+			a0 = s_mod
+			invoke sys.strlen
+			t1 = mem64[stack + frame.plen]
+			if r0 ~= t1 then
+				goto .ve_om_nx
+			end
+			t0 = 0
+			mem64[stack + frame.idx] = t0
+			.ve_om_cmp:
+			t0 = mem64[stack + frame.idx]
+			t1 = mem64[stack + frame.plen]
+			if t0 >=u t1 then
+				goto .ve_om_suf
+			end
+			t1 = s_pat
+			t1 += t0
+			a2:32 = mem8[t1]
+			t1 = s_mod
+			t1 += t0
+			t1:32 = mem8[t1]
+			if a2:32 ~= t1:32 then
+				goto .ve_om_nx
+			end
+			t0 += 1
+			mem64[stack + frame.idx] = t0
+			goto .ve_om_cmp
+			.ve_om_suf:
+			a0 = mem64[stack + frame.lastdot]
+			a0 += 1
+			a1 = s_sym
+			invoke sys.streq
+			if r0 ~= 0 then
+				r0 = 1
+				goto .ve_om_ret
+			end
+			.ve_om_nx:
+			s_i += 1
+			goto .ve_om_lp
+			.ve_om_ret:
+		end
+		ret
+	end
+
+align 4
+// _ve_find_contract_by_mod_name(arg0=mod_name_cstr, arg1=sym_name_cstr) -> ret0=contract_idx or -1
+_ve_find_contract_by_mod_name:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let s_name @ abi.s0, s_i @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			s_name = a0
+		let s_mod @ abi.s0, s_sym @ abi.s1, s_i @ abi.s2, s_ct @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_mod = a0
+			s_sym = a1
 			s_i = 0
-			.ve_fcn_lp:
+			.ve_fcm_lp:
 			t0 = mem64[state + sapphire.ST_CONTRACT_LEN]
 			if s_i >=u t0 then
 				r0 = -1
-				goto .ve_fcn_ret
+				goto .ve_fcm_ret
 			end
 			t0 = sapphire.CT_SIZE
 			t0 *= s_i
 			t1 = mem64[state + sapphire.ST_CONTRACTS]
 			t0 += t1
-			a0 = s_name
-			a1 = mem64[t0 + sapphire.CT_NAME]
+			s_ct = t0
+			a0 = s_sym
+			a1 = mem64[s_ct + sapphire.CT_NAME]
+			invoke sys.streq
+			if r0 == 0 then
+				goto .ve_fcm_nx
+			end
+			a0 = mem64[s_ct + sapphire.CT_MOD]
+			invoke core.mod_ptr
+			a1 = mem64[r0 + sapphire.MOD_NAME]
+			a0 = s_mod
 			invoke sys.streq
 			if r0 ~= 0 then
 				r0 = s_i
-				goto .ve_fcn_ret
+				goto .ve_fcm_ret
 			end
+			.ve_fcm_nx:
 			s_i += 1
-			goto .ve_fcn_lp
-			.ve_fcn_ret:
+			goto .ve_fcm_lp
+			.ve_fcm_ret:
 		end
 		ret
 	end
@@ -2727,12 +2923,12 @@ _ve_build_and_solve:
 			mem64[stack + frame.i] = t0
 			.ve_bs_in_chk:
 			t0 = mem64[stack + frame.i]
-			if t0 >=u 6 then
+			if t0 >=u 7 then
 				goto .ve_bs_in_chk_dn
 			end
 			a0 = mem64[s_job + EquivJob.abi_a]
 			a1 = t0
-			invoke _ve_abi_arg_reg
+			invoke _ve_abi_slot_reg
 			if r0 >=s 0 then
 				a1 = r0
 				a0 = 1
@@ -2746,7 +2942,7 @@ _ve_build_and_solve:
 			end
 			a0 = mem64[s_job + EquivJob.abi_b]
 			a1 = mem64[stack + frame.i]
-			invoke _ve_abi_arg_reg
+			invoke _ve_abi_slot_reg
 			if r0 >=s 0 then
 				a2 = r0
 				a0 = 1
@@ -3983,8 +4179,13 @@ run_equiv_cmd:
 			if t1 ~= 0 then
 				goto .re_a_nx
 			end
-			a0 = mem64[t0 + sapphire.CT_NAME]
-			invoke verify._pc_only_matches
+			a0 = mem64[stack + frame.cdptr]
+			a0 = mem64[a0 + sapphire.CT_MOD]
+			invoke core.mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_NAME]
+			t0 = mem64[stack + frame.cdptr]
+			a1 = mem64[t0 + sapphire.CT_NAME]
+			invoke _ve_only_matches
 			if r0 == 0 then
 				goto .re_a_nx
 			end
@@ -4010,6 +4211,13 @@ run_equiv_cmd:
 			t1 = mem64[stack + frame.cdptr]
 			t1 = mem64[t1 + sapphire.CT_NAME]
 			mem64[t0 + EquivJob.sym_name] = t1
+			t1 = mem64[stack + frame.cdptr]
+			t1 = mem64[t1 + sapphire.CT_MOD]
+			a0 = t1
+			invoke core.mod_ptr
+			t1 = mem64[r0 + sapphire.MOD_NAME]
+			t0 = mem64[stack + frame.jobptr]
+			mem64[t0 + EquivJob.mod_name] = t1
 			t1 = mem64[stack + frame.cti]
 			mem64[t0 + EquivJob.ct_idx_a] = t1
 			t1 = mem64[stack + frame.cdptr]
@@ -4043,13 +4251,13 @@ run_equiv_cmd:
 			mem64[stack + frame.slot_bit] = t1
 			.re_slot_lp:
 			t0 = mem64[stack + frame.slot]
-			if t0 >=u 6 then
+			if t0 >=u 7 then
 				goto .re_slot_dn
 			end
 			t0 = mem64[stack + frame.jobptr]
 			a0 = mem64[t0 + EquivJob.abi_a]
 			a1 = mem64[stack + frame.slot]
-			invoke _ve_abi_arg_reg
+			invoke _ve_abi_slot_reg
 			if r0 <s 0 then
 				goto .re_slot_nx
 			end
@@ -4143,8 +4351,9 @@ run_equiv_cmd:
 			if t1 ~= 0 then
 				goto .re_j_failed
 			end
-			a0 = mem64[t0 + EquivJob.sym_name]
-			invoke _ve_find_contract_by_name
+			a0 = mem64[t0 + EquivJob.mod_name]
+			a1 = mem64[t0 + EquivJob.sym_name]
+			invoke _ve_find_contract_by_mod_name
 			if r0 <s 0 then
 				t0 = mem64[stack + frame.jobptr]
 				addr.near @t1, .re_m_nob
@@ -4589,8 +4798,13 @@ run_opt_equiv_cmd:
 			if t1 ~= 0 then
 				goto .ro_a_nx
 			end
-			a0 = mem64[t0 + sapphire.CT_NAME]
-			invoke verify._pc_only_matches
+			a0 = mem64[stack + frame.cdptr]
+			a0 = mem64[a0 + sapphire.CT_MOD]
+			invoke core.mod_ptr
+			a0 = mem64[r0 + sapphire.MOD_NAME]
+			t0 = mem64[stack + frame.cdptr]
+			a1 = mem64[t0 + sapphire.CT_NAME]
+			invoke _ve_only_matches
 			if r0 == 0 then
 				goto .ro_a_nx
 			end
@@ -4617,6 +4831,13 @@ run_opt_equiv_cmd:
 			t1 = mem64[stack + frame.cdptr]
 			t1 = mem64[t1 + sapphire.CT_NAME]
 			mem64[t0 + EquivJob.sym_name] = t1
+			t1 = mem64[stack + frame.cdptr]
+			t1 = mem64[t1 + sapphire.CT_MOD]
+			a0 = t1
+			invoke core.mod_ptr
+			t1 = mem64[r0 + sapphire.MOD_NAME]
+			t0 = mem64[stack + frame.jobptr]
+			mem64[t0 + EquivJob.mod_name] = t1
 			t1 = mem64[stack + frame.cti]
 			mem64[t0 + EquivJob.ct_idx_a] = t1
 			t1 = mem64[stack + frame.cdptr]
@@ -4712,8 +4933,9 @@ run_opt_equiv_cmd:
 			if t1 ~= 0 then
 				goto .ro_j_failed
 			end
-			a0 = mem64[t0 + EquivJob.sym_name]
-			invoke _ve_find_contract_by_name
+			a0 = mem64[t0 + EquivJob.mod_name]
+			a1 = mem64[t0 + EquivJob.sym_name]
+			invoke _ve_find_contract_by_mod_name
 			if r0 <s 0 then
 				t0 = mem64[stack + frame.jobptr]
 				addr.near @t1, .ro_m_nob

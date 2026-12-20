@@ -179,6 +179,36 @@ contract _emit_flags_shift_x86
 	stack_max 512
 	stack_net 0
 end
+contract _emit_clz64_tmp
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract _emit_ctz64_tmp
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract _emit_rot_tmp
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+contract _emit_flags_rotate_x86
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
+contract _emit_rbit_tmp
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 512
+	stack_net 0
+end
 contract _x64_eval_imm
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0, abi.ret1
@@ -1781,6 +1811,438 @@ _emit_flags_shift_x86:
 .fsx_b1_2cl: byte ") #b1))", 0
 .fsx_sp_uc:  byte " ufc_", 0
 .fsx_sp_uv:  byte " ufv_", 0
+
+align 4
+// _emit_clz64_tmp(arg0=sb*, arg1=tmp_id) — emits exact QF_BV CLZ64 expression around t_<id>
+_emit_clz64_tmp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let sb @ abi.s0, id @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			sb = a0
+			id = a1
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_x_p
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_a
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_b
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_c
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_d
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_e
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_f
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_g
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_clz_s
+			invoke verify_expr.sb_puts
+		end
+		ret
+	end
+
+align 4
+// _emit_ctz64_tmp(arg0=sb*, arg1=tmp_id) — emits exact QF_BV CTZ64 expression around t_<id>
+_emit_ctz64_tmp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let sb @ abi.s0, id @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			sb = a0
+			id = a1
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_x_p
+			invoke verify_expr.sb_puts
+			a0 = sb
+			a1 = id
+			invoke _put_tmp
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_a
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_b
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_c
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_d
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_e
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_f
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_g
+			invoke verify_expr.sb_puts
+			a0 = sb
+			addr.near @a1, verify_expr.vexpr_s_ctz_s
+			invoke verify_expr.sb_puts
+		end
+		ret
+	end
+
+align 4
+// _emit_rot_tmp(arg0=is*, arg1=lhs_id, arg2=masked_cnt_id, arg3=bw(32/64), arg4=is_rol) -> ret0=tmp_id
+// Emits exact 64-bit or 32-bit (zero-extended) rotate via QF_BV shifts (c=0 maps to identity).
+_emit_rot_tmp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0
+		let is @ abi.s0, lhs @ abi.s1, cnt @ abi.s2, bw @ abi.s3, is_rol @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(id: u64, s_sb: u64), align 16
+			is = a0
+			lhs = a1
+			cnt = a2
+			bw = a3
+			is_rol = a4
+			a0 = is
+			invoke _def_tmp_open
+			mem64[stack + frame.id] = r0
+			a0 = mem64[is + IsaState.sb_defs]
+			mem64[stack + frame.s_sb] = a0
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rt_let_x
+			invoke verify_expr.sb_puts
+			if bw == 32 then
+				a0 = mem64[stack + frame.s_sb]
+				addr.near @a1, .rt_mask32_1
+				invoke verify_expr.sb_puts
+				a0 = mem64[stack + frame.s_sb]
+				a1 = lhs
+				invoke _put_tmp
+				a0 = mem64[stack + frame.s_sb]
+				addr.near @a1, .rt_mask32_2
+				invoke verify_expr.sb_puts
+			else
+				a0 = mem64[stack + frame.s_sb]
+				a1 = lhs
+				invoke _put_tmp
+				a0 = mem64[stack + frame.s_sb]
+				addr.near @a1, .rt_bind_c
+				invoke verify_expr.sb_puts
+			end
+			a0 = mem64[stack + frame.s_sb]
+			a1 = cnt
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rt_hdr_end
+			invoke verify_expr.sb_puts
+			if bw == 32 then
+				if is_rol ~= 0 then
+					addr.near @a1, .rt_body32_l
+				else
+					addr.near @a1, .rt_body32_r
+				end
+			else
+				if is_rol ~= 0 then
+					addr.near @a1, .rt_body64_l
+				else
+					addr.near @a1, .rt_body64_r
+				end
+			end
+			a0 = mem64[stack + frame.s_sb]
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = ')'
+			invoke verify_expr.sb_putc
+			a0 = is
+			invoke _def_close
+			r0 = mem64[stack + frame.id]
+		end
+		ret
+	end
+.rt_let_x:      byte "(let ((_x ", 0
+.rt_mask32_1:   byte "(bvand ", 0
+.rt_mask32_2:   byte " #x00000000ffffffff)) (_c ", 0
+.rt_bind_c:     byte ") (_c ", 0
+.rt_hdr_end:    byte ")) ", 0
+.rt_body64_l:   byte "(bvor (bvshl _x _c) (bvlshr _x (bvsub #x0000000000000040 _c)))", 0
+.rt_body64_r:   byte "(bvor (bvlshr _x _c) (bvshl _x (bvsub #x0000000000000040 _c)))", 0
+.rt_body32_l:   byte "(bvand (bvor (bvshl _x _c) (bvlshr _x (bvsub #x0000000000000020 _c))) #x00000000ffffffff)", 0
+.rt_body32_r:   byte "(bvand (bvor (bvlshr _x _c) (bvshl _x (bvsub #x0000000000000020 _c))) #x00000000ffffffff)", 0
+
+align 4
+// _emit_flags_rotate_x86(arg0=is*, arg1=masked_cnt_id, arg2=res_id, arg3=bw, arg4=is_rol)
+// Exact rotate flags: SF/ZF untouched; CF exact (bit rotated out) when cnt != 0; OF exact at cnt==1, fresh when >1.
+_emit_flags_rotate_x86:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let is @ abi.s0, cnt @ abi.s1, res @ abi.s2, bw @ abi.s3, is_rol @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(s_sb: u64, old_c: u64, old_v: u64, msb: u64, u_v: u64, bit: u64, bit2: u64), align 16
+			is = a0
+			cnt = a1
+			res = a2
+			bw = a3
+			is_rol = a4
+			a0 = mem64[is + IsaState.sb_defs]
+			mem64[stack + frame.s_sb] = a0
+			t0 = mem64[is + IsaState.flg_c]
+			mem64[stack + frame.old_c] = t0
+			t0 = mem64[is + IsaState.flg_v]
+			mem64[stack + frame.old_v] = t0
+			t0 = bw
+			t0 -= 1
+			mem64[stack + frame.msb] = t0
+			a0 = is
+			invoke _fresh_id
+			mem64[stack + frame.u_v] = r0
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_uv_decl
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.u_v]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_uv_end
+			invoke verify_expr.sb_puts
+
+			// CF: (ite (= cnt #x0) old_c (= ((_ extract bit bit) res) #b1))
+			if is_rol ~= 0 then
+				t0 = 0
+			else
+				t0 = mem64[stack + frame.msb]
+			end
+			mem64[stack + frame.bit] = t0
+			a0 = is
+			addr.near @a1, .fr_fc
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_c] = r0
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ite0
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = cnt
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_fc_old
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.old_c]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_bit_eq
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			a1 = ' '
+			invoke verify_expr.sb_putc
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ext_close
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = res
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_b1_2cl
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+
+			// OF: (ite (= cnt #x0) old_v (ite (= cnt #x1) (not (= bitA bitB)) ufv_u))
+			if is_rol ~= 0 then
+				t0 = mem64[stack + frame.msb]
+				mem64[stack + frame.bit] = t0
+				t0 = 0
+				mem64[stack + frame.bit2] = t0
+			else
+				t0 = mem64[stack + frame.msb]
+				mem64[stack + frame.bit] = t0
+				t0 -= 1
+				mem64[stack + frame.bit2] = t0
+			end
+			a0 = is
+			addr.near @a1, .fr_fv
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_v] = r0
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ite0
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = cnt
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_fv_old
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.old_v]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ite1
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = cnt
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_one_sp
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_xor_open
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			a1 = ' '
+			invoke verify_expr.sb_putc
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ext_close
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = res
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_xor_mid
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit2]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			a1 = ' '
+			invoke verify_expr.sb_putc
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.bit2]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_ext_close
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = res
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_xor_close
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_sp_ufv
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.u_v]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .fr_2cl
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+		end
+		ret
+	end
+.fr_uv_decl:  byte "(declare-const ufv_", 0
+.fr_uv_end:   byte " Bool)\n", 0
+.fr_fc:       byte "fc_", 0
+.fr_fv:       byte "fv_", 0
+.fr_ite0:     byte "(ite (= ", 0
+.fr_ite1:     byte " (ite (= ", 0
+.fr_fc_old:   byte " #x0000000000000000) fc_", 0
+.fr_fv_old:   byte " #x0000000000000000) fv_", 0
+.fr_one_sp:   byte " #x0000000000000001) ", 0
+.fr_bit_eq:   byte " (= ((_ extract ", 0
+.fr_ext_close: byte ") ", 0
+.fr_b1_2cl:   byte ") #b1))", 0
+.fr_xor_open: byte "(not (= ((_ extract ", 0
+.fr_xor_mid:  byte ") ((_ extract ", 0
+.fr_xor_close: byte ")))", 0
+.fr_sp_ufv:   byte " ufv_", 0
+.fr_2cl:      byte "))", 0
+
+align 4
+// _emit_rbit_tmp(arg0=is*, arg1=src_id, arg2=bw(32/64)) -> ret0=tmp_id
+// Emits exact 64-bit bit reversal, or 32-bit reversal zero-extended to 64 bits.
+_emit_rbit_tmp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+		let is @ abi.s0, src @ abi.s1, bw @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(id: u64, s_sb: u64, i: u64), align 16
+			is = a0
+			src = a1
+			bw = a2
+			a0 = is
+			invoke _def_tmp_open
+			mem64[stack + frame.id] = r0
+			a0 = mem64[is + IsaState.sb_defs]
+			mem64[stack + frame.s_sb] = a0
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rb_let_b
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = src
+			invoke _put_tmp
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rb_concat
+			invoke verify_expr.sb_puts
+			if bw == 32 then
+				a0 = mem64[stack + frame.s_sb]
+				addr.near @a1, .rb_hi0
+				invoke verify_expr.sb_puts
+			end
+			t0 = 0
+			mem64[stack + frame.i] = t0
+			.rb_lp:
+			t0 = mem64[stack + frame.i]
+			if t0 >=u bw then
+				goto .rb_dn
+			end
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rb_bit1
+			invoke verify_expr.sb_puts
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.i]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			a1 = ' '
+			invoke verify_expr.sb_putc
+			a0 = mem64[stack + frame.s_sb]
+			a1 = mem64[stack + frame.i]
+			invoke verify_expr.sb_put_u64
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rb_bit2
+			invoke verify_expr.sb_puts
+			t0 = mem64[stack + frame.i]
+			t0 += 1
+			mem64[stack + frame.i] = t0
+			goto .rb_lp
+			.rb_dn:
+			a0 = mem64[stack + frame.s_sb]
+			addr.near @a1, .rb_close
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+			r0 = mem64[stack + frame.id]
+		end
+		ret
+	end
+.rb_let_b: byte "(let ((_b ", 0
+.rb_concat: byte ")) (concat", 0
+.rb_hi0:   byte " #x00000000", 0
+.rb_bit1:  byte " ((_ extract ", 0
+.rb_bit2:  byte ") _b)", 0
+.rb_close: byte "))", 0
 
 // ============================================================================
 // Condition Evaluators (x86-64 & AArch64)
@@ -3903,6 +4365,326 @@ step_x86:
 				goto .sx_ret
 			end
 
+			// rol / ror (32-bit zero-extending & 64-bit; immediate and cl counts)
+			a0 = mnem
+			addr.near @a1, .xm_rol
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 1
+				goto .sx_rot
+			end
+			a0 = mnem
+			addr.near @a1, .xm_ror
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 0
+				goto .sx_rot
+			end
+			goto .sx_after_rot
+
+			.sx_rot:
+			mem64[stack + frame.cc] = a0
+			if nops ~= 2 then
+				goto .sx_unsup
+			end
+			a0 = is
+			a1 = mem64[stack + frame.op0]
+			a2 = mem64[stack + frame.dbytes]
+			invoke _x64_read_op
+			if r0 == 0 then
+				goto .sx_unsup
+			end
+			mem64[stack + frame.lhs] = r0
+			bw = r1
+			if bw ~= 64 then
+				if bw ~= 32 then
+					goto .sx_unsup
+				end
+			end
+			a0 = is
+			a1 = mem64[stack + frame.op1]
+			a2 = 1
+			invoke _x64_read_op
+			if r0 == 0 then
+				goto .sx_unsup
+			end
+			mem64[stack + frame.rhs] = r0
+			// Mask count: & 63 for 64-bit, & 31 for 32-bit
+			a0 = is
+			if bw == 64 then
+				a1 = 63
+			else
+				a1 = 31
+			end
+			invoke _def_tmp_const
+			a3 = r0
+			a2 = mem64[stack + frame.rhs]
+			a0 = is
+			addr.near @a1, .xop_and
+			invoke _def_tmp_bin
+			mem64[stack + frame.rhs] = r0
+			// Rotate value expression
+			a0 = is
+			a1 = mem64[stack + frame.lhs]
+			a2 = mem64[stack + frame.rhs]
+			a3 = bw
+			a4 = mem64[stack + frame.cc]
+			invoke _emit_rot_tmp
+			mem64[stack + frame.res] = r0
+			// Flags
+			a0 = is
+			a1 = mem64[stack + frame.rhs]
+			a2 = mem64[stack + frame.res]
+			a3 = bw
+			a4 = mem64[stack + frame.cc]
+			invoke _emit_flags_rotate_x86
+			a0 = is
+			a1 = mem64[stack + frame.op0]
+			a2 = mem64[stack + frame.res]
+			a3 = mem64[stack + frame.dbytes]
+			invoke _x64_write_op
+			if r0 == 0 then
+				goto .sx_unsup
+			end
+			r0 = STEP_NEXT
+			goto .sx_ret
+
+			.sx_after_rot:
+			// bsr / bsf / lzcnt / tzcnt (32-bit & 64-bit)
+			a0 = mnem
+			addr.near @a1, .xm_bsr
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 1
+				goto .sx_bitscan
+			end
+			a0 = mnem
+			addr.near @a1, .xm_bsf
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 2
+				goto .sx_bitscan
+			end
+			a0 = mnem
+			addr.near @a1, .xm_lzcnt
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 3
+				goto .sx_bitscan
+			end
+			a0 = mnem
+			addr.near @a1, .xm_tzcnt
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				a0 = 4
+				goto .sx_bitscan
+			end
+			goto .sx_after_bitscan
+
+			.sx_bitscan:
+			mem64[stack + frame.cc] = a0
+			if nops ~= 2 then
+				goto .sx_unsup
+			end
+			a0 = mem64[stack + frame.op0]
+			t0 = mem64[a0 + x86_enc.XO_KIND]
+			if t0 ~= x86_enc.XOP_REG then
+				goto .sx_unsup
+			end
+			t0 = mem64[a0 + x86_enc.XO_RCLS]
+			if t0 == x86_enc.XR_GP32 then
+				t1 = 4
+				bw = 32
+			elseif t0 == x86_enc.XR_GP64 then
+				t1 = 8
+				bw = 64
+			else
+				goto .sx_unsup
+			end
+			mem64[stack + frame.dbytes] = t1
+			a0 = is
+			a1 = mem64[stack + frame.op1]
+			a2 = mem64[stack + frame.dbytes]
+			invoke _x64_read_op
+			if r0 == 0 then
+				goto .sx_unsup
+			end
+			if r1 ~= bw then
+				goto .sx_unsup
+			end
+			mem64[stack + frame.lhs] = r0
+			t0 = mem64[stack + frame.cc]
+			if t0 <=u 2 then
+				// bsr / bsf: dst = (src == 0) ? fresh_bv64 : (63 - clz64(src) | ctz64(src))
+				a0 = is
+				invoke _fresh_id
+				mem64[stack + frame.rem_id] = r0
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_ub_decl
+				invoke verify_expr.sb_puts
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = mem64[stack + frame.rem_id]
+				invoke verify_expr.sb_put_u64
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_ub_end
+				invoke verify_expr.sb_puts
+				a0 = is
+				invoke _def_tmp_open
+				mem64[stack + frame.res] = r0
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_ite_src
+				invoke verify_expr.sb_puts
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = mem64[stack + frame.lhs]
+				invoke _put_tmp
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_zero_ub
+				invoke verify_expr.sb_puts
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = mem64[stack + frame.rem_id]
+				invoke verify_expr.sb_put_u64
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = ' '
+				invoke verify_expr.sb_putc
+				t0 = mem64[stack + frame.cc]
+				if t0 == 1 then
+					// bsr: 63 - clz64(src)
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .xb_bsr_pre
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_clz64_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				else
+					// bsf: ctz64(src)
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_ctz64_tmp
+				end
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = ')'
+				invoke verify_expr.sb_putc
+				a0 = is
+				invoke _def_close
+				a0 = is
+				a1 = mem64[stack + frame.op0]
+				t0 = mem64[a1 + x86_enc.XO_RNUM]
+				a0 = is
+				a1 = t0
+				a2 = mem64[stack + frame.res]
+				invoke _def_reg_from_tmp
+				a0 = is
+				invoke _havoc_flags
+				a0 = is
+				addr.near @a1, .xb_fz
+				invoke _def_bool_open
+				mem64[is + IsaState.flg_z] = r0
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_eq_open
+				invoke verify_expr.sb_puts
+				a0 = mem64[is + IsaState.sb_defs]
+				a1 = mem64[stack + frame.lhs]
+				invoke _put_tmp
+				a0 = mem64[is + IsaState.sb_defs]
+				addr.near @a1, .xb_zero_end
+				invoke verify_expr.sb_puts
+				a0 = is
+				invoke _def_close
+				r0 = STEP_NEXT
+				goto .sx_ret
+			end
+			// lzcnt / tzcnt
+			a0 = is
+			invoke _def_tmp_open
+			mem64[stack + frame.res] = r0
+			t0 = mem64[stack + frame.cc]
+			if t0 == 3 then
+				if bw == 64 then
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_clz64_tmp
+				else
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .xb_lz32_pre
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_clz64_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .xb_lz32_post
+					invoke verify_expr.sb_puts
+				end
+			else
+				if bw == 64 then
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_ctz64_tmp
+				else
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .xb_tz32_pre
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _put_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .xb_tz32_mid
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_ctz64_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = ')'
+					invoke verify_expr.sb_putc
+				end
+			end
+			a0 = is
+			invoke _def_close
+			a0 = mem64[stack + frame.op0]
+			t0 = mem64[a0 + x86_enc.XO_RNUM]
+			a0 = is
+			a1 = t0
+			a2 = mem64[stack + frame.res]
+			invoke _def_reg_from_tmp
+			// Flags: CF = (src == 0), ZF = (res == 0), SF/OF undefined
+			a0 = is
+			invoke _havoc_flags
+			a0 = is
+			addr.near @a1, .xb_fz
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_z] = r0
+			a0 = mem64[is + IsaState.sb_defs]
+			addr.near @a1, .xb_eq_open
+			invoke verify_expr.sb_puts
+			a0 = mem64[is + IsaState.sb_defs]
+			a1 = mem64[stack + frame.res]
+			invoke _put_tmp
+			a0 = mem64[is + IsaState.sb_defs]
+			addr.near @a1, .xb_zero_end
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+			a0 = is
+			addr.near @a1, .xb_fc
+			invoke _def_bool_open
+			mem64[is + IsaState.flg_c] = r0
+			a0 = mem64[is + IsaState.sb_defs]
+			addr.near @a1, .xb_eq_open
+			invoke verify_expr.sb_puts
+			a0 = mem64[is + IsaState.sb_defs]
+			a1 = mem64[stack + frame.lhs]
+			invoke _put_tmp
+			a0 = mem64[is + IsaState.sb_defs]
+			addr.near @a1, .xb_zero_end
+			invoke verify_expr.sb_puts
+			a0 = is
+			invoke _def_close
+			r0 = STEP_NEXT
+			goto .sx_ret
+
+			.sx_after_bitscan:
 			.sx_unsup:
 			addr.near @t0, .m_x86_unsup
 			mem64[is + IsaState.err_msg] = t0
@@ -3946,6 +4728,12 @@ step_x86:
 .xm_cmov:    byte "cmov", 0
 .xm_set:     byte "set", 0
 .xm_bswap:   byte "bswap", 0
+.xm_rol:     byte "rol", 0
+.xm_ror:     byte "ror", 0
+.xm_bsr:     byte "bsr", 0
+.xm_bsf:     byte "bsf", 0
+.xm_lzcnt:   byte "lzcnt", 0
+.xm_tzcnt:   byte "tzcnt", 0
 .xop_add:    byte "bvadd", 0
 .xop_sub:    byte "bvsub", 0
 .xop_mul:    byte "bvmul", 0
@@ -3979,6 +4767,19 @@ step_x86:
 .xbsw_32:    byte "(let ((_b ", 0
 .xbsw_64b:   byte ")) (concat ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b) ((_ extract 39 32) _b) ((_ extract 47 40) _b) ((_ extract 55 48) _b) ((_ extract 63 56) _b)))", 0
 .xbsw_32b:   byte ")) (concat #x00000000 ((_ extract 7 0) _b) ((_ extract 15 8) _b) ((_ extract 23 16) _b) ((_ extract 31 24) _b)))", 0
+.xb_ub_decl: byte "(declare-const ub_", 0
+.xb_ub_end:  byte " (_ BitVec 64))\n", 0
+.xb_ite_src: byte "(ite (= ", 0
+.xb_zero_ub: byte " #x0000000000000000) ub_", 0
+.xb_bsr_pre: byte "(bvsub #x000000000000003f ", 0
+.xb_lz32_pre:  byte "(bvsub ", 0
+.xb_lz32_post: byte " #x0000000000000020)", 0
+.xb_tz32_pre:  byte "(ite (= ", 0
+.xb_tz32_mid:  byte " #x0000000000000000) #x0000000000000020 ", 0
+.xb_eq_open:  byte "(= ", 0
+.xb_zero_end: byte " #x0000000000000000)", 0
+.xb_fz:      byte "fz_", 0
+.xb_fc:      byte "fc_", 0
 .m_x86_unsup: byte "unmodeled x86-64 instruction", 0
 
 // ============================================================================
@@ -5923,6 +6724,273 @@ step_a64:
 				goto .sa_ret
 			end
 
+			// ror / rorv (rotate right, 32-bit & 64-bit, imm and reg)
+			a0 = mnem
+			addr.near @a1, .am_ror
+			invoke sys.strcaseeq
+			if r0 == 0 then
+				a0 = mnem
+				addr.near @a1, .am_rorv
+				invoke sys.strcaseeq
+			end
+			if r0 ~= 0 then
+				if nops ~= 3 then
+					goto .sa_unsup
+				end
+				a0 = is
+				a1 = mem64[stack + frame.op1]
+				invoke _a64_read_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.lhs] = r0
+				bw = r1
+				if bw ~= 32 then
+					if bw ~= 64 then
+						goto .sa_unsup
+					end
+				end
+				a0 = mem64[stack + frame.op2]
+				t0 = mem64[a0 + a64_enc.AO_KIND]
+				if t0 == a64_enc.AOP_IMM then
+					a1 = mem64[a0 + a64_enc.AO_E]
+					a0 = is
+					invoke _x64_eval_imm
+					if r1 == 0 then
+						goto .sa_unsup
+					end
+					a1 = r0
+					if bw == 64 then
+						a1 &= 63
+					else
+						a1 &= 31
+					end
+					a0 = is
+					invoke _def_tmp_const
+					mem64[stack + frame.rhs] = r0
+				elseif t0 == a64_enc.AOP_REG then
+					a0 = is
+					a1 = mem64[stack + frame.op2]
+					invoke _a64_read_reg
+					if r0 == 0 then
+						goto .sa_unsup
+					end
+					mem64[stack + frame.rhs] = r0
+					a0 = is
+					if bw == 64 then
+						a1 = 63
+					else
+						a1 = 31
+					end
+					invoke _def_tmp_const
+					a3 = r0
+					a2 = mem64[stack + frame.rhs]
+					a0 = is
+					addr.near @a1, .aop_and
+					invoke _def_tmp_bin
+					mem64[stack + frame.rhs] = r0
+				else
+					goto .sa_unsup
+				end
+				a0 = is
+				a1 = mem64[stack + frame.lhs]
+				a2 = mem64[stack + frame.rhs]
+				a3 = bw
+				a4 = 0
+				invoke _emit_rot_tmp
+				mem64[stack + frame.res] = r0
+				a0 = is
+				a1 = mem64[stack + frame.op0]
+				a2 = mem64[stack + frame.res]
+				invoke _a64_write_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				r0 = STEP_NEXT
+				goto .sa_ret
+			end
+
+			// extr (extract bit-field: (Rn:Rm) >> lsb, low width bits)
+			a0 = mnem
+			addr.near @a1, .am_extr
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				if nops ~= 4 then
+					goto .sa_unsup
+				end
+				a0 = is
+				a1 = mem64[stack + frame.op1]
+				invoke _a64_read_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.lhs] = r0
+				bw = r1
+				a0 = is
+				a1 = mem64[stack + frame.op2]
+				invoke _a64_read_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.rhs] = r0
+				if r1 ~= bw then
+					goto .sa_unsup
+				end
+				a0 = mem64[stack + frame.op3]
+				a1 = mem64[a0 + a64_enc.AO_E]
+				a0 = is
+				invoke _x64_eval_imm
+				if r1 == 0 then
+					goto .sa_unsup
+				end
+				if r0 >=u bw then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.tag] = r0
+				if r0 == 0 then
+					a2 = mem64[stack + frame.rhs]
+					mem64[stack + frame.res] = a2
+				else
+					a0 = is
+					invoke _def_tmp_open
+					mem64[stack + frame.res] = r0
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64x_let
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _put_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64x_mid
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.rhs]
+					invoke _put_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64x_body
+					invoke verify_expr.sb_puts
+					if bw == 64 then
+						a0 = mem64[is + IsaState.sb_defs]
+						addr.near @a1, .a64x_bv64
+						invoke verify_expr.sb_puts
+					else
+						a0 = mem64[is + IsaState.sb_defs]
+						addr.near @a1, .a64x_bv32
+						invoke verify_expr.sb_puts
+					end
+					// _b >> lsb
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.tag]
+					invoke verify_expr.sb_put_hex64
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64x_sha
+					invoke verify_expr.sb_puts
+					// _a << (width - lsb)
+					a1 = bw
+					t0 = mem64[stack + frame.tag]
+					a1 -= t0
+					a0 = mem64[is + IsaState.sb_defs]
+					invoke verify_expr.sb_put_hex64
+					a0 = mem64[is + IsaState.sb_defs]
+					if bw == 64 then
+						addr.near @a1, .a64x_end
+					else
+						addr.near @a1, .a64x_end32
+					end
+					invoke verify_expr.sb_puts
+					a0 = is
+					invoke _def_close
+				end
+				a0 = is
+				a1 = mem64[stack + frame.op0]
+				a2 = mem64[stack + frame.res]
+				invoke _a64_write_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				r0 = STEP_NEXT
+				goto .sa_ret
+			end
+
+			// clz (32-bit & 64-bit)
+			a0 = mnem
+			addr.near @a1, .am_clz
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				if nops ~= 2 then
+					goto .sa_unsup
+				end
+				a0 = is
+				a1 = mem64[stack + frame.op1]
+				invoke _a64_read_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.lhs] = r0
+				bw = r1
+				a0 = is
+				invoke _def_tmp_open
+				mem64[stack + frame.res] = r0
+				if bw == 32 then
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64z_32pre
+					invoke verify_expr.sb_puts
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_clz64_tmp
+					a0 = mem64[is + IsaState.sb_defs]
+					addr.near @a1, .a64z_32post
+					invoke verify_expr.sb_puts
+				else
+					a0 = mem64[is + IsaState.sb_defs]
+					a1 = mem64[stack + frame.lhs]
+					invoke _emit_clz64_tmp
+				end
+				a0 = is
+				invoke _def_close
+				a0 = is
+				a1 = mem64[stack + frame.op0]
+				a2 = mem64[stack + frame.res]
+				invoke _a64_write_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				r0 = STEP_NEXT
+				goto .sa_ret
+			end
+
+			// rbit (bit-reverse, 32-bit & 64-bit)
+			a0 = mnem
+			addr.near @a1, .am_rbit
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				if nops ~= 2 then
+					goto .sa_unsup
+				end
+				a0 = is
+				a1 = mem64[stack + frame.op1]
+				invoke _a64_read_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				mem64[stack + frame.lhs] = r0
+				bw = r1
+				a0 = is
+				a1 = mem64[stack + frame.lhs]
+				a2 = bw
+				invoke _emit_rbit_tmp
+				mem64[stack + frame.res] = r0
+				a0 = is
+				a1 = mem64[stack + frame.op0]
+				a2 = mem64[stack + frame.res]
+				invoke _a64_write_reg
+				if r0 == 0 then
+					goto .sa_unsup
+				end
+				r0 = STEP_NEXT
+				goto .sa_ret
+			end
+
 			.sa_unsup:
 			addr.near @t0, .m_a64_unsup
 			mem64[is + IsaState.err_msg] = t0
@@ -5996,6 +7064,21 @@ step_a64:
 .am_stp:    byte "stp", 0
 .am_rev:    byte "rev", 0
 .am_rev32:  byte "rev32", 0
+.am_ror:    byte "ror", 0
+.am_rorv:   byte "rorv", 0
+.am_extr:   byte "extr", 0
+.am_clz:    byte "clz", 0
+.am_rbit:   byte "rbit", 0
+.a64x_let:   byte "(let ((_a ", 0
+.a64x_mid:   byte ") (_b ", 0
+.a64x_body:  byte ")) ", 0
+.a64x_bv64:  byte "(bvor (bvlshr _b ", 0
+.a64x_bv32:  byte "(bvand (bvor (bvlshr _b ", 0
+.a64x_sha:   byte ") (bvshl _a ", 0
+.a64x_end:   byte ")))", 0
+.a64x_end32: byte ")) #x00000000ffffffff))", 0
+.a64z_32pre: byte "(bvsub ", 0
+.a64z_32post: byte " #x0000000000000020)", 0
 .am_br:     byte "br_", 0
 .am_eq0:    byte "(= ", 0
 .am_ne0:    byte "(not (= ", 0
