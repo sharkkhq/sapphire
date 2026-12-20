@@ -1,4 +1,4 @@
-// tools/formats/jpeg_img.hydro — Freestanding Layer 1 Uniform JPEG Codec
+// std/image/jpeg.hydro — Freestanding Layer 1 Uniform JPEG Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Decodes via std/image/jpeg_core.asm (Baseline SOF0/SOF1 + Progressive SOF2), scans JPEG APP1 EXIF
 // orientation via std/parse/tiff_ifd.asm, applies rotation via std/image/pixel.asm, and includes

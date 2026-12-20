@@ -1,4 +1,4 @@
-// tools/bifrost/ergo_anim.hydro — Authoritative Hydro Source for Bifrost Ergo Animation & Skinning
+// std/bifrost/ergo_anim.hydro — Authoritative Hydro Source for Bifrost Ergo Animation & Skinning
 // Compiles deterministically to `std/bifrost/ergo_anim.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals).
 // Opt-in Quaternions (`Quat`), shortest-path SLERP, Euler round-trip matching `scene.hydro` `mat4_trs` (Ry * Rx * Rz),
 // caller-sized zero-cap O(log K) keyframe `AnimClip` / `AnimMixer` with generational handle safety,

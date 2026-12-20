@@ -3,7 +3,7 @@
 # Verifies:
 #   1. Zero-byte-on-import & Layer-1 freestanding (0 syscalls, 0 std/os/, 0 pin-clobbers) across all 6 ABIs
 #   2. Strict 6-ABI --check-unemitted --std-pin --pin-safe --fmt proofs (0 violated, 0 unproven, 0 findings)
-#   3. Reproducible Hydro compilation parity (tools/formats/{spk,sidx}.hydro -> std/storage/{spk,sidx}.asm)
+#   3. Reproducible Hydro compilation parity (std/storage/{spk,sidx}.hydro -> std/storage/{spk,sidx}.asm)
 #   4. Standalone C-ABI object library export (--emit obj) across all 6 ABIs with llvm-readobj verification
 #   5. Dual-arch (sysv_x64 native + aapcs64 QEMU) runtime test suite:
 #      - Round-trip build/validate/find/slice_raw/read_range (NONE page-aligned, LZ4, ZSTD, tail BLAKE3)
@@ -80,15 +80,15 @@ for mod in std/storage/spk.asm std/storage/sidx.asm; do
 	fi
 done
 
-"$HYDRO" check "$ROOT/tools/formats/spk.hydro" >/dev/null
-"$HYDRO" check "$ROOT/tools/formats/sidx.hydro" >/dev/null
+"$HYDRO" check "$ROOT/std/storage/spk.hydro" >/dev/null
+"$HYDRO" check "$ROOT/std/storage/sidx.hydro" >/dev/null
 echo "PASS: 0 violated, 0 unproven, 0 findings across all 6 ABIs + hydro check ok."
 
 echo "=== 3. Reproducible Hydro Compilation Parity ==="
-"$HYDRO" compile --reproducible "$ROOT/tools/formats/spk.hydro" -o "$TMP/spk_repro.asm"
+"$HYDRO" compile --reproducible "$ROOT/std/storage/spk.hydro" -o "$TMP/spk_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/spk_repro.asm" >/dev/null
 cmp "$ROOT/std/storage/spk.asm" "$TMP/spk_repro.asm"
-"$HYDRO" compile --reproducible "$ROOT/tools/formats/sidx.hydro" -o "$TMP/sidx_repro.asm"
+"$HYDRO" compile --reproducible "$ROOT/std/storage/sidx.hydro" -o "$TMP/sidx_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/sidx_repro.asm" >/dev/null
 cmp "$ROOT/std/storage/sidx.asm" "$TMP/sidx_repro.asm"
 echo "PASS: Reproducible Hydro compilation matches std/storage/{spk,sidx}.asm byte-for-byte."

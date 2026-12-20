@@ -1,4 +1,4 @@
-// tools/formats/tiff_ifd.hydro — Classic TIFF (v42) & BigTIFF (v43) IFD + EXIF Parser
+// std/parse/tiff_ifd.hydro — Classic TIFF (v42) & BigTIFF (v43) IFD + EXIF Parser
 // Layer 1 freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
 
 module_version 1, 0, 0

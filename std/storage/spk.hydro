@@ -1,4 +1,4 @@
-// tools/formats/spk.hydro — SPK1 Seekable Content-Addressed Archive (Validator, Lookup, Streaming Reader & Builder)
+// std/storage/spk.hydro — SPK1 Seekable Content-Addressed Archive (Validator, Lookup, Streaming Reader & Builder)
 // Pure freestanding (ptr, len) implementation: zero OS syscalls, zero heap allocations.
 
 module_version 1, 0, 0

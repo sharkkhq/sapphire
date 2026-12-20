@@ -1,4 +1,4 @@
-// src/mex_filter.hydro — MEX1 Reversible Byte-Plane Transpose + Delta Pre-Filter
+// std/scene/mex_filter.hydro — MEX1 Reversible Byte-Plane Transpose + Delta Pre-Filter
 // Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
 
 module_version 1, 0, 0

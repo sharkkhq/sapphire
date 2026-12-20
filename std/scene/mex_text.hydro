@@ -1,4 +1,4 @@
-// src/mex_text.hydro — Tier-1 .mex UTF-8 Text Parser, Compiler & Deterministic Writer
+// std/scene/mex_text.hydro — Tier-1 .mex UTF-8 Text Parser, Compiler & Deterministic Writer
 // Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
 
 module_version 1, 0, 0

@@ -26,10 +26,10 @@ done
 echo "  PASS: std/image/types.asm (0B import, 6-ABI lint-clean)"
 
 MODS=(
-	"tools/formats/img_core.hydro:std/image/image.asm"
-	"tools/formats/img_pixel.hydro:std/image/pixel.asm"
-	"tools/formats/riff.hydro:std/parse/riff.asm"
-	"tools/formats/tiff_ifd.hydro:std/parse/tiff_ifd.asm"
+	"std/image/image.hydro:std/image/image.asm"
+	"std/image/pixel.hydro:std/image/pixel.asm"
+	"std/parse/riff.hydro:std/parse/riff.asm"
+	"std/parse/tiff_ifd.hydro:std/parse/tiff_ifd.asm"
 )
 for pair in "${MODS[@]}"; do
 	hsrc="${pair%%:*}"

@@ -237,9 +237,9 @@ contract _hydro_cb_40
 						end
 					end
 					region text
-					// @hydro-local _ptr_const_add p const*u8 qoi_img.hydro 22 2 0 0 8 7
-					// @hydro-local _ptr_const_add off u64 qoi_img.hydro 22 2 1 0 8 7
-					// @loc qoi_img.hydro:22
+					// @hydro-local _ptr_const_add p const*u8 qoi.hydro 22 2 0 0 8 7
+					// @hydro-local _ptr_const_add off u64 qoi.hydro 22 2 1 0 8 7
+					// @loc qoi.hydro:22
 					align 4
 					_ptr_const_add:
 						do
@@ -247,7 +247,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							// @loc qoi_img.hydro:23
+							// @loc qoi.hydro:23
 							t0 := r_s5
 							t0 += r_s6
 							r0 := t0
@@ -255,13 +255,13 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _rd_u32_be p const*u8 qoi_img.hydro 26 2 0 0 8 7
-					// @hydro-local _rd_u32_be off u64 qoi_img.hydro 26 2 1 0 8 7
-					// @hydro-local _rd_u32_be b0 u32 qoi_img.hydro 27 2 3 0 4 6
-					// @hydro-local _rd_u32_be b1 u32 qoi_img.hydro 28 2 2 0 4 6
-					// @hydro-local _rd_u32_be b2 u32 qoi_img.hydro 29 1 0 0 4 6
-					// @hydro-local _rd_u32_be b3 u32 qoi_img.hydro 30 2 1 0 4 6
-					// @loc qoi_img.hydro:26
+					// @hydro-local _rd_u32_be p const*u8 qoi.hydro 26 2 0 0 8 7
+					// @hydro-local _rd_u32_be off u64 qoi.hydro 26 2 1 0 8 7
+					// @hydro-local _rd_u32_be b0 u32 qoi.hydro 27 2 3 0 4 6
+					// @hydro-local _rd_u32_be b1 u32 qoi.hydro 28 2 2 0 4 6
+					// @hydro-local _rd_u32_be b2 u32 qoi.hydro 29 1 0 0 4 6
+					// @hydro-local _rd_u32_be b3 u32 qoi.hydro 30 2 1 0 4 6
+					// @loc qoi.hydro:26
 					align 4
 					_rd_u32_be:
 						do
@@ -270,25 +270,25 @@ contract _hydro_cb_40
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame save abi.s0, locals(e0: u64), align 16
-								// @loc qoi_img.hydro:27
+								// @loc qoi.hydro:27
 								t0 = mem8[r_s5 + r_s6]
 								r_s8 := t0
-								// @loc qoi_img.hydro:28
+								// @loc qoi.hydro:28
 								t0 := r_s6
 								t0 += 1
 								t0 = mem8[r_s5 + t0]
 								r_s7 := t0
-								// @loc qoi_img.hydro:29
+								// @loc qoi.hydro:29
 								t0 := r_s6
 								t0 += 2
 								t0 = mem8[r_s5 + t0]
 								r_s0 := t0
-								// @loc qoi_img.hydro:30
+								// @loc qoi.hydro:30
 								t0 := r_s6
 								t0 += 3
 								t0 = mem8[r_s5 + t0]
 								r_s6 := t0
-								// @loc qoi_img.hydro:31
+								// @loc qoi.hydro:31
 								t0 := r_s8
 								t0:32 <<= 24
 								mem64[stack + frame.e0] = t0
@@ -310,10 +310,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _wr_u32_be p *u8 qoi_img.hydro 34 2 0 0 8 7
-					// @hydro-local _wr_u32_be off u64 qoi_img.hydro 34 2 1 0 8 7
-					// @hydro-local _wr_u32_be v u32 qoi_img.hydro 34 2 2 0 4 7
-					// @loc qoi_img.hydro:34
+					// @hydro-local _wr_u32_be p *u8 qoi.hydro 34 2 0 0 8 7
+					// @hydro-local _wr_u32_be off u64 qoi.hydro 34 2 1 0 8 7
+					// @hydro-local _wr_u32_be v u32 qoi.hydro 34 2 2 0 4 7
+					// @loc qoi.hydro:34
 					align 4
 					_wr_u32_be:
 						do
@@ -323,12 +323,12 @@ contract _hydro_cb_40
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							frame locals(e0: u64), align 16
 								r_s7:32 := a2:32
-								// @loc qoi_img.hydro:35
+								// @loc qoi.hydro:35
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
 								mem8[r_s5 + r_s6] = t0
-								// @loc qoi_img.hydro:36
+								// @loc qoi.hydro:36
 								t0 := r_s6
 								t0 += 1
 								t1 := r_s5
@@ -339,7 +339,7 @@ contract _hydro_cb_40
 								t0:32 &= 255
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc qoi_img.hydro:37
+								// @loc qoi.hydro:37
 								t0 := r_s6
 								t0 += 2
 								t1 := r_s5
@@ -350,7 +350,7 @@ contract _hydro_cb_40
 								t0:32 &= 255
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc qoi_img.hydro:38
+								// @loc qoi.hydro:38
 								t0 := r_s6
 								t0 += 3
 								t1 := r_s5
@@ -365,10 +365,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _zero_info info *it.ImageInfo qoi_img.hydro 41 2 0 0 8 7
-					// @hydro-local _zero_info raw *u8 qoi_img.hydro 42 2 2 0 8 6
-					// @hydro-local _zero_info i u64 qoi_img.hydro 43 2 3 0 8 6
-					// @loc qoi_img.hydro:41
+					// @hydro-local _zero_info info *it.ImageInfo qoi.hydro 41 2 0 0 8 7
+					// @hydro-local _zero_info raw *u8 qoi.hydro 42 2 2 0 8 6
+					// @hydro-local _zero_info i u64 qoi.hydro 43 2 3 0 8 6
+					// @loc qoi.hydro:41
 					align 4
 					_zero_info:
 						do
@@ -376,20 +376,20 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							// @loc qoi_img.hydro:42
+							// @loc qoi.hydro:42
 							t0 := r_s5
 							r_s7 := t0
-							// @loc qoi_img.hydro:43
+							// @loc qoi.hydro:43
 							r_s8 = 0
-							// @loc qoi_img.hydro:44
+							// @loc qoi.hydro:44
 							.L4:
 							if r_s8 >=u 64 then
 								goto .L5
 							end
-							// @loc qoi_img.hydro:45
+							// @loc qoi.hydro:45
 							t0 = 0
 							mem8[r_s7 + r_s8] = t0
-							// @loc qoi_img.hydro:46
+							// @loc qoi.hydro:46
 							r_s8 += 1
 							goto .L4
 							.L5:
@@ -397,12 +397,12 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _qoi_hash px u32 qoi_img.hydro 50 2 0 0 4 7
-					// @hydro-local _qoi_hash r u32 qoi_img.hydro 51 2 3 0 4 6
-					// @hydro-local _qoi_hash g u32 qoi_img.hydro 52 2 2 0 4 6
-					// @hydro-local _qoi_hash b u32 qoi_img.hydro 53 2 1 0 4 6
-					// @hydro-local _qoi_hash a u32 qoi_img.hydro 54 2 0 0 4 6
-					// @loc qoi_img.hydro:50
+					// @hydro-local _qoi_hash px u32 qoi.hydro 50 2 0 0 4 7
+					// @hydro-local _qoi_hash r u32 qoi.hydro 51 2 3 0 4 6
+					// @hydro-local _qoi_hash g u32 qoi.hydro 52 2 2 0 4 6
+					// @hydro-local _qoi_hash b u32 qoi.hydro 53 2 1 0 4 6
+					// @hydro-local _qoi_hash a u32 qoi.hydro 54 2 0 0 4 6
+					// @loc qoi.hydro:50
 					align 4
 					_qoi_hash:
 						do
@@ -412,26 +412,26 @@ contract _hydro_cb_40
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
-								// @loc qoi_img.hydro:51
+								// @loc qoi.hydro:51
 								t0 := r_s5
 								t0:32 &= 255
 								r_s8 := t0
-								// @loc qoi_img.hydro:52
+								// @loc qoi.hydro:52
 								t0 := r_s5
 								t0 >>= 8
 								t0:32 &= 255
 								r_s7 := t0
-								// @loc qoi_img.hydro:53
+								// @loc qoi.hydro:53
 								t0 := r_s5
 								t0 >>= 16
 								t0:32 &= 255
 								r_s6 := t0
-								// @loc qoi_img.hydro:54
+								// @loc qoi.hydro:54
 								t0 := r_s5
 								t0 >>= 24
 								t0:32 &= 255
 								r_s5 := t0
-								// @loc qoi_img.hydro:55
+								// @loc qoi.hydro:55
 								t0 := r_s8
 								t1 = 3
 								t0:32 *= t1:32
@@ -463,15 +463,15 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _parse_header src const*u8 qoi_img.hydro 58 1 0 0 8 7
-					// @hydro-local _parse_header src_len u64 qoi_img.hydro 58 1 2 0 8 7
-					// @hydro-local _parse_header hdr *_QoiHeader qoi_img.hydro 58 1 1 0 8 7
-					// @hydro-local _parse_header w u32 qoi_img.hydro 68 1 2 0 4 6
-					// @hydro-local _parse_header h u32 qoi_img.hydro 69 1 3 0 4 6
-					// @hydro-local _parse_header channels u32 qoi_img.hydro 73 1 4 0 4 6
-					// @hydro-local _parse_header colorspace u32 qoi_img.hydro 77 1 0 0 4 6
-					// @hydro-local _parse_header pixels u64 qoi_img.hydro 81 0 0 40 8 2
-					// @loc qoi_img.hydro:58
+					// @hydro-local _parse_header src const*u8 qoi.hydro 58 1 0 0 8 7
+					// @hydro-local _parse_header src_len u64 qoi.hydro 58 1 2 0 8 7
+					// @hydro-local _parse_header hdr *_QoiHeader qoi.hydro 58 1 1 0 8 7
+					// @hydro-local _parse_header w u32 qoi.hydro 68 1 2 0 4 6
+					// @hydro-local _parse_header h u32 qoi.hydro 69 1 3 0 4 6
+					// @hydro-local _parse_header channels u32 qoi.hydro 73 1 4 0 4 6
+					// @hydro-local _parse_header colorspace u32 qoi.hydro 77 1 0 0 4 6
+					// @hydro-local _parse_header pixels u64 qoi.hydro 81 0 0 40 8 2
+					// @loc qoi.hydro:58
 					align 4
 					_parse_header:
 						do
@@ -483,7 +483,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
-								// @loc qoi_img.hydro:59
+								// @loc qoi.hydro:59
 								if r_s0 == 0 then
 									goto .L9
 								end
@@ -491,19 +491,19 @@ contract _hydro_cb_40
 									goto .L8
 								end
 								.L9:
-								// @loc qoi_img.hydro:60
+								// @loc qoi.hydro:60
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L7
 								.L8:
-								// @loc qoi_img.hydro:62
+								// @loc qoi.hydro:62
 								if r_s2 <u 14 then
-									// @loc qoi_img.hydro:63
+									// @loc qoi.hydro:63
 									movi @t0, 18446744073709551610
 									r0 := t0
 									goto .L7
 								end
-								// @loc qoi_img.hydro:65
+								// @loc qoi.hydro:65
 								t0 = mem8[r_s0]
 								if t0 ~= 113 then
 									goto .L11
@@ -521,12 +521,12 @@ contract _hydro_cb_40
 									goto .L10
 								end
 								.L11:
-								// @loc qoi_img.hydro:66
+								// @loc qoi.hydro:66
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L7
 								.L10:
-								// @loc qoi_img.hydro:68
+								// @loc qoi.hydro:68
 								t0 = mem8[r_s0 + 4]
 								mem64[stack + frame.e0] = t0
 								t0 = mem8[r_s0 + 5]
@@ -553,7 +553,7 @@ contract _hydro_cb_40
 								t0:32 |= t1:32
 								.L12:
 								r_s2 := t0
-								// @loc qoi_img.hydro:69
+								// @loc qoi.hydro:69
 								t0 = mem8[r_s0 + 8]
 								mem64[stack + frame.e0] = t0
 								t0 = mem8[r_s0 + 9]
@@ -580,7 +580,7 @@ contract _hydro_cb_40
 								t0:32 |= t1:32
 								.L13:
 								r_s3 := t0
-								// @loc qoi_img.hydro:70
+								// @loc qoi.hydro:70
 								if r_s2 == 0 then
 									goto .L15
 								end
@@ -588,37 +588,37 @@ contract _hydro_cb_40
 									goto .L14
 								end
 								.L15:
-								// @loc qoi_img.hydro:71
+								// @loc qoi.hydro:71
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L7
 								.L14:
-								// @loc qoi_img.hydro:73
+								// @loc qoi.hydro:73
 								t0 = mem8[r_s0 + 12]
 								r_s4 := t0
-								// @loc qoi_img.hydro:74
+								// @loc qoi.hydro:74
 								if r_s4 == 3 then
 									goto .L16
 								end
 								if r_s4 == 4 then
 									goto .L16
 								end
-								// @loc qoi_img.hydro:75
+								// @loc qoi.hydro:75
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L7
 								.L16:
-								// @loc qoi_img.hydro:77
+								// @loc qoi.hydro:77
 								t0 = mem8[r_s0 + 13]
 								r_s0 := t0
-								// @loc qoi_img.hydro:78
+								// @loc qoi.hydro:78
 								if r_s0 >u 1 then
-									// @loc qoi_img.hydro:79
+									// @loc qoi.hydro:79
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L7
 								end
-								// @loc qoi_img.hydro:81
+								// @loc qoi.hydro:81
 								t0 := r_s2
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
@@ -626,38 +626,38 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								mem64[stack + frame.l7] = t0
-								// @loc qoi_img.hydro:82
+								// @loc qoi.hydro:82
 								movi @t1, 400000000
 								if t0 >u t1 then
-									// @loc qoi_img.hydro:83
+									// @loc qoi.hydro:83
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L7
 								end
-								// @loc qoi_img.hydro:85
+								// @loc qoi.hydro:85
 								t0 := r_s2
 								mem32[r_s1] = t0
-								// @loc qoi_img.hydro:86
+								// @loc qoi.hydro:86
 								t0 := r_s3
 								mem32[r_s1 + 4] = t0
-								// @loc qoi_img.hydro:87
+								// @loc qoi.hydro:87
 								t0 := r_s4
 								mem32[r_s1 + 8] = t0
-								// @loc qoi_img.hydro:88
+								// @loc qoi.hydro:88
 								t0 := r_s0
 								mem32[r_s1 + 12] = t0
-								// @loc qoi_img.hydro:89
+								// @loc qoi.hydro:89
 								r0 = 0
 								.L7:
 							end
 							ret
 						end
 
-					// @hydro-local _fill_info hdr const*_QoiHeader qoi_img.hydro 92 1 1 0 8 7
-					// @hydro-local _fill_info fmt u32 qoi_img.hydro 92 1 2 0 4 7
-					// @hydro-local _fill_info out_bytes u64 qoi_img.hydro 92 1 3 0 8 7
-					// @hydro-local _fill_info info *it.ImageInfo qoi_img.hydro 92 1 0 0 8 7
-					// @loc qoi_img.hydro:92
+					// @hydro-local _fill_info hdr const*_QoiHeader qoi.hydro 92 1 1 0 8 7
+					// @hydro-local _fill_info fmt u32 qoi.hydro 92 1 2 0 4 7
+					// @hydro-local _fill_info out_bytes u64 qoi.hydro 92 1 3 0 8 7
+					// @hydro-local _fill_info info *it.ImageInfo qoi.hydro 92 1 0 0 8 7
+					// @loc qoi.hydro:92
 					align 4
 					_fill_info:
 						do
@@ -670,76 +670,76 @@ contract _hydro_cb_40
 								r_s2:32 := a1:32
 								r_s3 := a2
 								r_s0 := a3
-								// @loc qoi_img.hydro:93
+								// @loc qoi.hydro:93
 								a0 := r_s0
 								invoke _zero_info
-								// @loc qoi_img.hydro:94
+								// @loc qoi.hydro:94
 								t0 = mem32[r_s1]
 								mem32[r_s0] = t0
-								// @loc qoi_img.hydro:95
+								// @loc qoi.hydro:95
 								t0 = mem32[r_s1 + 4]
 								mem32[r_s0 + 4] = t0
-								// @loc qoi_img.hydro:96
+								// @loc qoi.hydro:96
 								t0 = 1
 								mem32[r_s0 + 8] = t0
-								// @loc qoi_img.hydro:97
+								// @loc qoi.hydro:97
 								t0 = 1
 								mem32[r_s0 + 12] = t0
-								// @loc qoi_img.hydro:98
+								// @loc qoi.hydro:98
 								t0 = 1
 								mem32[r_s0 + 16] = t0
-								// @loc qoi_img.hydro:99
+								// @loc qoi.hydro:99
 								t0 = 0
 								mem32[r_s0 + 20] = t0
-								// @loc qoi_img.hydro:100
+								// @loc qoi.hydro:100
 								t0 = 3
 								mem32[r_s0 + 24] = t0
-								// @loc qoi_img.hydro:101
+								// @loc qoi.hydro:101
 								t0 := r_s2
 								mem32[r_s0 + 28] = t0
-								// @loc qoi_img.hydro:102
+								// @loc qoi.hydro:102
 								t0 = 8
 								mem8[r_s0 + 36] = t0
-								// @loc qoi_img.hydro:103
+								// @loc qoi.hydro:103
 								t0 = 1
 								mem8[r_s0 + 38] = t0
-								// @loc qoi_img.hydro:104
+								// @loc qoi.hydro:104
 								if r_s2 == 1 then
-									// @loc qoi_img.hydro:105
+									// @loc qoi.hydro:105
 									t0 = 4
 									mem8[r_s0 + 37] = t0
-									// @loc qoi_img.hydro:106
+									// @loc qoi.hydro:106
 									t0 = 1
 									mem8[r_s0 + 39] = t0
 								else
-									// @loc qoi_img.hydro:108
+									// @loc qoi.hydro:108
 									t0 = 3
 									mem8[r_s0 + 37] = t0
-									// @loc qoi_img.hydro:109
+									// @loc qoi.hydro:109
 									t0 = 0
 									mem8[r_s0 + 39] = t0
 								end
-								// @loc qoi_img.hydro:111
+								// @loc qoi.hydro:111
 								t0 = mem32[r_s1 + 12]
 								if t0 == 1 then
-									// @loc qoi_img.hydro:112
+									// @loc qoi.hydro:112
 									t0 = 1
 									mem16[r_s0 + 32] = t0
-									// @loc qoi_img.hydro:113
+									// @loc qoi.hydro:113
 									t0 = 1
 									mem16[r_s0 + 34] = t0
 								else
-									// @loc qoi_img.hydro:115
+									// @loc qoi.hydro:115
 									t0 = 0
 									mem16[r_s0 + 32] = t0
-									// @loc qoi_img.hydro:116
+									// @loc qoi.hydro:116
 									t0 = 0
 									mem16[r_s0 + 34] = t0
 								end
-								// @loc qoi_img.hydro:118
+								// @loc qoi.hydro:118
 								t0 = 0
 								mem64[r_s0 + 48] = t0
-								// @loc qoi_img.hydro:119
+								// @loc qoi.hydro:119
 								t0 := r_s3
 								mem64[r_s0 + 56] = t0
 								.L17:
@@ -747,11 +747,11 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local probe src const*u8 qoi_img.hydro 122 1 0 0 8 7
-					// @hydro-local probe src_len usize qoi_img.hydro 122 1 1 0 8 7
-					// @hydro-local probe hdr _QoiHeader qoi_img.hydro 126 0 0 8 16 2
-					// @hydro-local probe rc i32 qoi_img.hydro 127 0 0 0 4 2
-					// @loc qoi_img.hydro:122
+					// @hydro-local probe src const*u8 qoi.hydro 122 1 0 0 8 7
+					// @hydro-local probe src_len usize qoi.hydro 122 1 1 0 8 7
+					// @hydro-local probe hdr _QoiHeader qoi.hydro 126 0 0 8 16 2
+					// @hydro-local probe rc i32 qoi.hydro 127 0 0 0 4 2
+					// @loc qoi.hydro:122
 					align 4
 					probe:
 						do
@@ -762,14 +762,14 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, l2: u8[16]), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc qoi_img.hydro:123
+								// @loc qoi.hydro:123
 								if r_s0 == 0 then
-									// @loc qoi_img.hydro:124
+									// @loc qoi.hydro:124
 									r0 = 0
 									goto .L18
 								end
-								// @loc qoi_img.hydro:126
-								// @loc qoi_img.hydro:127
+								// @loc qoi.hydro:126
+								// @loc qoi.hydro:127
 								a0 := r_s0
 								t0 := r_s1
 								a1 := t0
@@ -779,7 +779,7 @@ contract _hydro_cb_40
 								t0 := r0
 								t0 = sext32(t0)
 								mem64[stack + frame.l3] = t0
-								// @loc qoi_img.hydro:128
+								// @loc qoi.hydro:128
 								t1 = 0
 								if_arch aarch64
 									cmp @t0, @t1
@@ -795,14 +795,14 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local decode_header src const*u8 qoi_img.hydro 131 1 0 0 8 7
-					// @hydro-local decode_header src_len usize qoi_img.hydro 131 1 2 0 8 7
-					// @hydro-local decode_header out_info *it.ImageInfo qoi_img.hydro 131 1 1 0 8 7
-					// @hydro-local decode_header hdr _QoiHeader qoi_img.hydro 135 0 0 16 16 2
-					// @hydro-local decode_header rc i32 qoi_img.hydro 136 0 0 8 4 2
-					// @hydro-local decode_header fmt u32 qoi_img.hydro 140 1 0 0 4 6
-					// @hydro-local decode_header out_bytes u64 qoi_img.hydro 144 1 2 0 8 6
-					// @loc qoi_img.hydro:131
+					// @hydro-local decode_header src const*u8 qoi.hydro 131 1 0 0 8 7
+					// @hydro-local decode_header src_len usize qoi.hydro 131 1 2 0 8 7
+					// @hydro-local decode_header out_info *it.ImageInfo qoi.hydro 131 1 1 0 8 7
+					// @hydro-local decode_header hdr _QoiHeader qoi.hydro 135 0 0 16 16 2
+					// @hydro-local decode_header rc i32 qoi.hydro 136 0 0 8 4 2
+					// @hydro-local decode_header fmt u32 qoi.hydro 140 1 0 0 4 6
+					// @hydro-local decode_header out_bytes u64 qoi.hydro 144 1 2 0 8 6
+					// @loc qoi.hydro:131
 					align 4
 					decode_header:
 						do
@@ -814,7 +814,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
-								// @loc qoi_img.hydro:132
+								// @loc qoi.hydro:132
 								if r_s0 == 0 then
 									goto .L21
 								end
@@ -822,13 +822,13 @@ contract _hydro_cb_40
 									goto .L20
 								end
 								.L21:
-								// @loc qoi_img.hydro:133
+								// @loc qoi.hydro:133
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L19
 								.L20:
-								// @loc qoi_img.hydro:135
-								// @loc qoi_img.hydro:136
+								// @loc qoi.hydro:135
+								// @loc qoi.hydro:136
 								a0 := r_s0
 								t0 := r_s2
 								a1 := t0
@@ -838,23 +838,23 @@ contract _hydro_cb_40
 								t0 := r0
 								t0 = sext32(t0)
 								mem64[stack + frame.l4] = t0
-								// @loc qoi_img.hydro:137
+								// @loc qoi.hydro:137
 								if t0 ~= 0 then
-									// @loc qoi_img.hydro:138
+									// @loc qoi.hydro:138
 									t0 = mem64[stack + frame.l4]
 									r0 := t0
 									goto .L19
 								end
-								// @loc qoi_img.hydro:140
+								// @loc qoi.hydro:140
 								r_s0 = 1
-								// @loc qoi_img.hydro:141
+								// @loc qoi.hydro:141
 								addr_stack @t0, frame.l3
 								t0 = mem32[t0 + 8]
 								if t0 == 3 then
-									// @loc qoi_img.hydro:142
+									// @loc qoi.hydro:142
 									r_s0 = 2
 								end
-								// @loc qoi_img.hydro:144
+								// @loc qoi.hydro:144
 								addr_stack @t0, frame.l3
 								t0 = mem32[t0]
 								mem64[stack + frame.e0] = t0
@@ -865,76 +865,76 @@ contract _hydro_cb_40
 								t0 *= t1
 								t0 <<= 2
 								r_s2 := t0
-								// @loc qoi_img.hydro:145
+								// @loc qoi.hydro:145
 								addr_stack @t0, frame.l3
 								a0 := t0
 								a1 := r_s0
 								a2 := r_s2
 								a3 := r_s1
 								invoke _fill_info
-								// @loc qoi_img.hydro:146
+								// @loc qoi.hydro:146
 								r0 = 0
 								.L19:
 							end
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc qoi_img.hydro 149 0 0 8 8 3
-					// @hydro-local decode src const*u8 qoi_img.hydro 156 1 2 0 8 6
-					// @hydro-local decode slen u64 qoi_img.hydro 157 1 0 0 8 6
-					// @hydro-local decode dst *u8 qoi_img.hydro 158 0 0 16 8 2
-					// @hydro-local decode hdr _QoiHeader qoi_img.hydro 159 0 0 304 16 2
-					// @hydro-local decode rc i32 qoi_img.hydro 160 0 0 24 4 2
-					// @hydro-local decode out_fmt u32 qoi_img.hydro 167 0 0 32 4 2
-					// @hydro-local decode out_bpp u64 qoi_img.hydro 171 1 1 0 8 6
-					// @hydro-local decode total_px u64 qoi_img.hydro 179 1 4 0 8 6
-					// @hydro-local decode out_bytes u64 qoi_img.hydro 180 0 0 40 8 2
-					// @hydro-local decode chunks_end u64 qoi_img.hydro 185 0 0 48 8 2
-					// @hydro-local decode pos u64 qoi_img.hydro 186 1 0 0 8 6
-					// @hydro-local decode dpos u64 qoi_img.hydro 187 1 3 0 8 6
-					// @hydro-local decode rem u64 qoi_img.hydro 188 0 0 56 8 2
-					// @hydro-local decode run u64 qoi_img.hydro 189 0 0 64 8 2
-					// @hydro-local decode px u32 qoi_img.hydro 190 1 1 0 4 6
-					// @hydro-local decode idx [64]u32 qoi_img.hydro 191 0 0 320 256 2
-					// @hydro-local decode z u64 qoi_img.hydro 192 1 4 0 8 6
-					// @hydro-local decode b1 u32 qoi_img.hydro 205 1 4 0 4 6
-					// @hydro-local decode rr u32 qoi_img.hydro 211 0 0 72 4 2
-					// @hydro-local decode gg u32 qoi_img.hydro 212 0 0 80 4 2
-					// @hydro-local decode bb u32 qoi_img.hydro 213 0 0 88 4 2
-					// @hydro-local decode ra u32 qoi_img.hydro 220 0 0 96 4 2
-					// @hydro-local decode ga u32 qoi_img.hydro 221 0 0 104 4 2
-					// @hydro-local decode ba u32 qoi_img.hydro 222 0 0 112 4 2
-					// @hydro-local decode aa u32 qoi_img.hydro 223 0 0 120 4 2
-					// @hydro-local decode op u32 qoi_img.hydro 227 0 0 128 4 2
-					// @hydro-local decode slot u64 qoi_img.hydro 229 0 0 136 8 2
-					// @hydro-local decode r0 u32 qoi_img.hydro 232 0 0 144 4 2
-					// @hydro-local decode g0 u32 qoi_img.hydro 233 0 0 152 4 2
-					// @hydro-local decode b0 u32 qoi_img.hydro 234 0 0 160 4 2
-					// @hydro-local decode nr u32 qoi_img.hydro 235 0 0 168 4 2
-					// @hydro-local decode ng u32 qoi_img.hydro 236 0 0 176 4 2
-					// @hydro-local decode nb u32 qoi_img.hydro 237 0 0 184 4 2
-					// @hydro-local decode b2 u32 qoi_img.hydro 243 0 0 192 4 2
-					// @hydro-local decode vg u32 qoi_img.hydro 245 0 0 200 4 2
-					// @hydro-local decode r1 u32 qoi_img.hydro 246 0 0 208 4 2
-					// @hydro-local decode g1 u32 qoi_img.hydro 247 0 0 216 4 2
-					// @hydro-local decode b1c u32 qoi_img.hydro 248 0 0 224 4 2
-					// @hydro-local decode nr2 u32 qoi_img.hydro 249 0 0 232 4 2
-					// @hydro-local decode ng2 u32 qoi_img.hydro 250 0 0 240 4 2
-					// @hydro-local decode nb2 u32 qoi_img.hydro 251 0 0 248 4 2
-					// @hydro-local decode run_extra u64 qoi_img.hydro 254 1 4 0 8 6
-					// @hydro-local decode orr u32 qoi_img.hydro 264 1 4 0 4 6
-					// @hydro-local decode ogg u32 qoi_img.hydro 265 0 0 256 4 2
-					// @hydro-local decode obb u32 qoi_img.hydro 266 0 0 264 4 2
-					// @hydro-local decode oaa u32 qoi_img.hydro 267 0 0 272 4 2
-					// @hydro-local decode e0 u32 qoi_img.hydro 292 1 0 0 4 6
-					// @hydro-local decode e1 u32 qoi_img.hydro 293 1 1 0 4 6
-					// @hydro-local decode e2 u32 qoi_img.hydro 294 1 3 0 4 6
-					// @hydro-local decode e3 u32 qoi_img.hydro 295 1 4 0 4 6
-					// @hydro-local decode e4 u32 qoi_img.hydro 296 0 0 280 4 2
-					// @hydro-local decode e5 u32 qoi_img.hydro 297 0 0 288 4 2
-					// @hydro-local decode e6 u32 qoi_img.hydro 298 0 0 296 4 2
-					// @hydro-local decode e7 u32 qoi_img.hydro 299 1 2 0 4 6
-					// @loc qoi_img.hydro:149
+					// @hydro-local decode desc const*it.DecodeDesc qoi.hydro 149 0 0 8 8 3
+					// @hydro-local decode src const*u8 qoi.hydro 156 1 2 0 8 6
+					// @hydro-local decode slen u64 qoi.hydro 157 1 0 0 8 6
+					// @hydro-local decode dst *u8 qoi.hydro 158 0 0 16 8 2
+					// @hydro-local decode hdr _QoiHeader qoi.hydro 159 0 0 304 16 2
+					// @hydro-local decode rc i32 qoi.hydro 160 0 0 24 4 2
+					// @hydro-local decode out_fmt u32 qoi.hydro 167 0 0 32 4 2
+					// @hydro-local decode out_bpp u64 qoi.hydro 171 1 1 0 8 6
+					// @hydro-local decode total_px u64 qoi.hydro 179 1 4 0 8 6
+					// @hydro-local decode out_bytes u64 qoi.hydro 180 0 0 40 8 2
+					// @hydro-local decode chunks_end u64 qoi.hydro 185 0 0 48 8 2
+					// @hydro-local decode pos u64 qoi.hydro 186 1 0 0 8 6
+					// @hydro-local decode dpos u64 qoi.hydro 187 1 3 0 8 6
+					// @hydro-local decode rem u64 qoi.hydro 188 0 0 56 8 2
+					// @hydro-local decode run u64 qoi.hydro 189 0 0 64 8 2
+					// @hydro-local decode px u32 qoi.hydro 190 1 1 0 4 6
+					// @hydro-local decode idx [64]u32 qoi.hydro 191 0 0 320 256 2
+					// @hydro-local decode z u64 qoi.hydro 192 1 4 0 8 6
+					// @hydro-local decode b1 u32 qoi.hydro 205 1 4 0 4 6
+					// @hydro-local decode rr u32 qoi.hydro 211 0 0 72 4 2
+					// @hydro-local decode gg u32 qoi.hydro 212 0 0 80 4 2
+					// @hydro-local decode bb u32 qoi.hydro 213 0 0 88 4 2
+					// @hydro-local decode ra u32 qoi.hydro 220 0 0 96 4 2
+					// @hydro-local decode ga u32 qoi.hydro 221 0 0 104 4 2
+					// @hydro-local decode ba u32 qoi.hydro 222 0 0 112 4 2
+					// @hydro-local decode aa u32 qoi.hydro 223 0 0 120 4 2
+					// @hydro-local decode op u32 qoi.hydro 227 0 0 128 4 2
+					// @hydro-local decode slot u64 qoi.hydro 229 0 0 136 8 2
+					// @hydro-local decode r0 u32 qoi.hydro 232 0 0 144 4 2
+					// @hydro-local decode g0 u32 qoi.hydro 233 0 0 152 4 2
+					// @hydro-local decode b0 u32 qoi.hydro 234 0 0 160 4 2
+					// @hydro-local decode nr u32 qoi.hydro 235 0 0 168 4 2
+					// @hydro-local decode ng u32 qoi.hydro 236 0 0 176 4 2
+					// @hydro-local decode nb u32 qoi.hydro 237 0 0 184 4 2
+					// @hydro-local decode b2 u32 qoi.hydro 243 0 0 192 4 2
+					// @hydro-local decode vg u32 qoi.hydro 245 0 0 200 4 2
+					// @hydro-local decode r1 u32 qoi.hydro 246 0 0 208 4 2
+					// @hydro-local decode g1 u32 qoi.hydro 247 0 0 216 4 2
+					// @hydro-local decode b1c u32 qoi.hydro 248 0 0 224 4 2
+					// @hydro-local decode nr2 u32 qoi.hydro 249 0 0 232 4 2
+					// @hydro-local decode ng2 u32 qoi.hydro 250 0 0 240 4 2
+					// @hydro-local decode nb2 u32 qoi.hydro 251 0 0 248 4 2
+					// @hydro-local decode run_extra u64 qoi.hydro 254 1 4 0 8 6
+					// @hydro-local decode orr u32 qoi.hydro 264 1 4 0 4 6
+					// @hydro-local decode ogg u32 qoi.hydro 265 0 0 256 4 2
+					// @hydro-local decode obb u32 qoi.hydro 266 0 0 264 4 2
+					// @hydro-local decode oaa u32 qoi.hydro 267 0 0 272 4 2
+					// @hydro-local decode e0 u32 qoi.hydro 292 1 0 0 4 6
+					// @hydro-local decode e1 u32 qoi.hydro 293 1 1 0 4 6
+					// @hydro-local decode e2 u32 qoi.hydro 294 1 3 0 4 6
+					// @hydro-local decode e3 u32 qoi.hydro 295 1 4 0 4 6
+					// @hydro-local decode e4 u32 qoi.hydro 296 0 0 280 4 2
+					// @hydro-local decode e5 u32 qoi.hydro 297 0 0 288 4 2
+					// @hydro-local decode e6 u32 qoi.hydro 298 0 0 296 4 2
+					// @hydro-local decode e7 u32 qoi.hydro 299 1 2 0 4 6
+					// @loc qoi.hydro:149
 					align 4
 					decode:
 						do
@@ -944,15 +944,15 @@ contract _hydro_cb_40
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l3: u64, l5: u64, l6: u64, l9: u64, l10: u64, l13: u64, l14: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l46: u64, l51: u64, l52: u64, l53: u64, l4: u8[16], l16: u8[256]), align 16
 								mem64[stack + frame.l0] = a0
-								// @loc qoi_img.hydro:150
+								// @loc qoi.hydro:150
 								t0 := a0
 								if t0 == 0 then
-									// @loc qoi_img.hydro:151
+									// @loc qoi.hydro:151
 									movi @t0, 18446744073709551615
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:153
+								// @loc qoi.hydro:153
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0]
 								if t0 == 0 then
@@ -964,25 +964,25 @@ contract _hydro_cb_40
 									goto .L23
 								end
 								.L24:
-								// @loc qoi_img.hydro:154
+								// @loc qoi.hydro:154
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L22
 								.L23:
-								// @loc qoi_img.hydro:156
+								// @loc qoi.hydro:156
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0]
 								r_s2 := t0
-								// @loc qoi_img.hydro:157
+								// @loc qoi.hydro:157
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 8]
 								r_s0 := t0
-								// @loc qoi_img.hydro:158
+								// @loc qoi.hydro:158
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 16]
 								mem64[stack + frame.l3] = t0
-								// @loc qoi_img.hydro:159
-								// @loc qoi_img.hydro:160
+								// @loc qoi.hydro:159
+								// @loc qoi.hydro:160
 								a0 := r_s2
 								a1 := r_s0
 								addr_stack @t0, frame.l4
@@ -991,51 +991,51 @@ contract _hydro_cb_40
 								t0 := r0
 								t0 = sext32(t0)
 								mem64[stack + frame.l5] = t0
-								// @loc qoi_img.hydro:161
+								// @loc qoi.hydro:161
 								if t0 ~= 0 then
-									// @loc qoi_img.hydro:162
+									// @loc qoi.hydro:162
 									t0 = mem64[stack + frame.l5]
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:164
+								// @loc qoi.hydro:164
 								if r_s0 <u 22 then
-									// @loc qoi_img.hydro:165
+									// @loc qoi.hydro:165
 									movi @t0, 18446744073709551610
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:167
+								// @loc qoi.hydro:167
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 68]
 								mem64[stack + frame.l6] = t0
-								// @loc qoi_img.hydro:168
+								// @loc qoi.hydro:168
 								if t0 == 0 then
-									// @loc qoi_img.hydro:169
+									// @loc qoi.hydro:169
 									t0 = 1
 									mem64[stack + frame.l6] = t0
 								end
-								// @loc qoi_img.hydro:171
+								// @loc qoi.hydro:171
 								r_s1 = 0
-								// @loc qoi_img.hydro:172
+								// @loc qoi.hydro:172
 								t0 = mem64[stack + frame.l6]
 								if t0 == 1 then
-									// @loc qoi_img.hydro:173
+									// @loc qoi.hydro:173
 									r_s1 = 4
 								else
-									// @loc qoi_img.hydro:174
+									// @loc qoi.hydro:174
 									t0 = mem64[stack + frame.l6]
 									if t0 == 2 then
-										// @loc qoi_img.hydro:175
+										// @loc qoi.hydro:175
 										r_s1 = 3
 									else
-										// @loc qoi_img.hydro:177
+										// @loc qoi.hydro:177
 										movi @t0, 18446744073709551613
 										r0 := t0
 										goto .L22
 									end
 								end
-								// @loc qoi_img.hydro:179
+								// @loc qoi.hydro:179
 								addr_stack @t0, frame.l4
 								t0 = mem32[t0]
 								mem64[stack + frame.e0] = t0
@@ -1045,107 +1045,107 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s4 := t0
-								// @loc qoi_img.hydro:180
+								// @loc qoi.hydro:180
 								t0 := r_s4
 								t0 *= r_s1
 								mem64[stack + frame.l9] = t0
-								// @loc qoi_img.hydro:181
+								// @loc qoi.hydro:181
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 24]
 								t1 = mem64[stack + frame.l9]
 								if t0 <u t1 then
-									// @loc qoi_img.hydro:182
+									// @loc qoi.hydro:182
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:185
+								// @loc qoi.hydro:185
 								t0 := r_s0
 								t0 -= 8
 								mem64[stack + frame.l10] = t0
-								// @loc qoi_img.hydro:186
+								// @loc qoi.hydro:186
 								r_s0 = 14
-								// @loc qoi_img.hydro:187
+								// @loc qoi.hydro:187
 								r_s3 = 0
-								// @loc qoi_img.hydro:188
+								// @loc qoi.hydro:188
 								t0 := r_s4
 								mem64[stack + frame.l13] = t0
-								// @loc qoi_img.hydro:189
+								// @loc qoi.hydro:189
 								t0 = 0
 								mem64[stack + frame.l14] = t0
-								// @loc qoi_img.hydro:190
+								// @loc qoi.hydro:190
 								movi @r_s1, 4278190080
-								// @loc qoi_img.hydro:191
-								// @loc qoi_img.hydro:192
+								// @loc qoi.hydro:191
+								// @loc qoi.hydro:192
 								r_s4 = 0
-								// @loc qoi_img.hydro:193
+								// @loc qoi.hydro:193
 								.L25:
 								if r_s4 >=u 64 then
 									goto .L26
 								end
-								// @loc qoi_img.hydro:194
+								// @loc qoi.hydro:194
 								t0 = 0
 								addr_stack @t1, frame.l16
 								mem32[t1 + r_s4 * 4] = t0
-								// @loc qoi_img.hydro:195
+								// @loc qoi.hydro:195
 								r_s4 += 1
 								goto .L25
 								.L26:
-								// @loc qoi_img.hydro:198
+								// @loc qoi.hydro:198
 								.L27:
 								t0 = mem64[stack + frame.l13]
 								if t0 <=u 0 then
 									goto .L28
 								end
-								// @loc qoi_img.hydro:199
+								// @loc qoi.hydro:199
 								t0 = mem64[stack + frame.l14]
 								if t0 >u 0 then
-									// @loc qoi_img.hydro:200
+									// @loc qoi.hydro:200
 									t0 = mem64[stack + frame.l14]
 									t0 -= 1
 									mem64[stack + frame.l14] = t0
 								else
-									// @loc qoi_img.hydro:202
+									// @loc qoi.hydro:202
 									t0 = mem64[stack + frame.l10]
 									if r_s0 >=u t0 then
-										// @loc qoi_img.hydro:203
+										// @loc qoi.hydro:203
 										movi @t0, 18446744073709551614
 										r0 := t0
 										goto .L22
 									end
-									// @loc qoi_img.hydro:205
+									// @loc qoi.hydro:205
 									t0 = mem8[r_s2 + r_s0]
 									r_s4 := t0
-									// @loc qoi_img.hydro:206
+									// @loc qoi.hydro:206
 									r_s0 += 1
-									// @loc qoi_img.hydro:207
+									// @loc qoi.hydro:207
 									if r_s4 == 254 then
-										// @loc qoi_img.hydro:208
+										// @loc qoi.hydro:208
 										t0 := r_s0
 										t0 += 3
 										t1 = mem64[stack + frame.l10]
 										if t0 >u t1 then
-											// @loc qoi_img.hydro:209
+											// @loc qoi.hydro:209
 											movi @t0, 18446744073709551610
 											r0 := t0
 											goto .L22
 										end
-										// @loc qoi_img.hydro:211
+										// @loc qoi.hydro:211
 										t0 = mem8[r_s2 + r_s0]
 										mem64[stack + frame.l19] = t0
-										// @loc qoi_img.hydro:212
+										// @loc qoi.hydro:212
 										t0 := r_s0
 										t0 += 1
 										t0 = mem8[r_s2 + t0]
 										mem64[stack + frame.l20] = t0
-										// @loc qoi_img.hydro:213
+										// @loc qoi.hydro:213
 										t0 := r_s0
 										t0 += 2
 										t0 = mem8[r_s2 + t0]
 										mem64[stack + frame.l21] = t0
-										// @loc qoi_img.hydro:214
+										// @loc qoi.hydro:214
 										r_s0 += 3
-										// @loc qoi_img.hydro:215
+										// @loc qoi.hydro:215
 										t0 := r_s1
 										movi @t1, 4278190080
 										t0:32 &= t1:32
@@ -1165,39 +1165,39 @@ contract _hydro_cb_40
 										t0:32 |= t1:32
 										r_s1 := t0
 									else
-										// @loc qoi_img.hydro:216
+										// @loc qoi.hydro:216
 										if r_s4 == 255 then
-											// @loc qoi_img.hydro:217
+											// @loc qoi.hydro:217
 											t0 := r_s0
 											t0 += 4
 											t1 = mem64[stack + frame.l10]
 											if t0 >u t1 then
-												// @loc qoi_img.hydro:218
+												// @loc qoi.hydro:218
 												movi @t0, 18446744073709551610
 												r0 := t0
 												goto .L22
 											end
-											// @loc qoi_img.hydro:220
+											// @loc qoi.hydro:220
 											t0 = mem8[r_s2 + r_s0]
 											mem64[stack + frame.l22] = t0
-											// @loc qoi_img.hydro:221
+											// @loc qoi.hydro:221
 											t0 := r_s0
 											t0 += 1
 											t0 = mem8[r_s2 + t0]
 											mem64[stack + frame.l23] = t0
-											// @loc qoi_img.hydro:222
+											// @loc qoi.hydro:222
 											t0 := r_s0
 											t0 += 2
 											t0 = mem8[r_s2 + t0]
 											mem64[stack + frame.l24] = t0
-											// @loc qoi_img.hydro:223
+											// @loc qoi.hydro:223
 											t0 := r_s0
 											t0 += 3
 											t0 = mem8[r_s2 + t0]
 											mem64[stack + frame.l25] = t0
-											// @loc qoi_img.hydro:224
+											// @loc qoi.hydro:224
 											r_s0 += 4
-											// @loc qoi_img.hydro:225
+											// @loc qoi.hydro:225
 											t0 = mem64[stack + frame.l23]
 											t0:32 <<= 8
 											t1 := t0
@@ -1217,40 +1217,40 @@ contract _hydro_cb_40
 											t0:32 |= t1:32
 											r_s1 := t0
 										else
-											// @loc qoi_img.hydro:227
+											// @loc qoi.hydro:227
 											t0 := r_s4
 											t1 = 192
 											t0:32 &= t1:32
 											mem64[stack + frame.l26] = t0
-											// @loc qoi_img.hydro:228
+											// @loc qoi.hydro:228
 											if t0 == 0 then
-												// @loc qoi_img.hydro:229
+												// @loc qoi.hydro:229
 												t0 := r_s4
 												t0:32 &= 63
 												mem64[stack + frame.l27] = t0
-												// @loc qoi_img.hydro:230
+												// @loc qoi.hydro:230
 												addr_stack @t1, frame.l16
 												t0 = mem32[t1 + t0 * 4]
 												r_s1 := t0
 											else
-												// @loc qoi_img.hydro:231
+												// @loc qoi.hydro:231
 												t0 = mem64[stack + frame.l26]
 												if t0 == 64 then
-													// @loc qoi_img.hydro:232
+													// @loc qoi.hydro:232
 													t0 := r_s1
 													t0:32 &= 255
 													mem64[stack + frame.l28] = t0
-													// @loc qoi_img.hydro:233
+													// @loc qoi.hydro:233
 													t0 := r_s1
 													t0 >>= 8
 													t0:32 &= 255
 													mem64[stack + frame.l29] = t0
-													// @loc qoi_img.hydro:234
+													// @loc qoi.hydro:234
 													t0 := r_s1
 													t0 >>= 16
 													t0:32 &= 255
 													mem64[stack + frame.l30] = t0
-													// @loc qoi_img.hydro:235
+													// @loc qoi.hydro:235
 													t0 := r_s4
 													t0 >>= 4
 													t0:32 &= 3
@@ -1261,7 +1261,7 @@ contract _hydro_cb_40
 													t0:32 -= 2
 													t0:32 &= 255
 													mem64[stack + frame.l31] = t0
-													// @loc qoi_img.hydro:236
+													// @loc qoi.hydro:236
 													t0 := r_s4
 													t0 >>= 2
 													t0:32 &= 3
@@ -1272,7 +1272,7 @@ contract _hydro_cb_40
 													t0:32 -= 2
 													t0:32 &= 255
 													mem64[stack + frame.l32] = t0
-													// @loc qoi_img.hydro:237
+													// @loc qoi.hydro:237
 													t0 := r_s4
 													t0:32 &= 3
 													t1 := t0
@@ -1282,7 +1282,7 @@ contract _hydro_cb_40
 													t0:32 -= 2
 													t0:32 &= 255
 													mem64[stack + frame.l33] = t0
-													// @loc qoi_img.hydro:238
+													// @loc qoi.hydro:238
 													t0 = mem64[stack + frame.l32]
 													t0:32 <<= 8
 													t1 := t0
@@ -1303,41 +1303,41 @@ contract _hydro_cb_40
 													t0:32 |= t1:32
 													r_s1 := t0
 												else
-													// @loc qoi_img.hydro:239
+													// @loc qoi.hydro:239
 													t0 = mem64[stack + frame.l26]
 													if t0 == 128 then
-														// @loc qoi_img.hydro:240
+														// @loc qoi.hydro:240
 														t0 = mem64[stack + frame.l10]
 														if r_s0 >=u t0 then
-															// @loc qoi_img.hydro:241
+															// @loc qoi.hydro:241
 															movi @t0, 18446744073709551610
 															r0 := t0
 															goto .L22
 														end
-														// @loc qoi_img.hydro:243
+														// @loc qoi.hydro:243
 														t0 = mem8[r_s2 + r_s0]
 														mem64[stack + frame.l34] = t0
-														// @loc qoi_img.hydro:244
+														// @loc qoi.hydro:244
 														r_s0 += 1
-														// @loc qoi_img.hydro:245
+														// @loc qoi.hydro:245
 														t0 := r_s4
 														t0:32 &= 63
 														mem64[stack + frame.l35] = t0
-														// @loc qoi_img.hydro:246
+														// @loc qoi.hydro:246
 														t0 := r_s1
 														t0:32 &= 255
 														mem64[stack + frame.l36] = t0
-														// @loc qoi_img.hydro:247
+														// @loc qoi.hydro:247
 														t0 := r_s1
 														t0 >>= 8
 														t0:32 &= 255
 														mem64[stack + frame.l37] = t0
-														// @loc qoi_img.hydro:248
+														// @loc qoi.hydro:248
 														t0 := r_s1
 														t0 >>= 16
 														t0:32 &= 255
 														mem64[stack + frame.l38] = t0
-														// @loc qoi_img.hydro:249
+														// @loc qoi.hydro:249
 														t0 = mem64[stack + frame.l36]
 														t1 = mem64[stack + frame.l35]
 														t0:32 += t1:32
@@ -1352,7 +1352,7 @@ contract _hydro_cb_40
 														t0:32 -= 40
 														t0:32 &= 255
 														mem64[stack + frame.l39] = t0
-														// @loc qoi_img.hydro:250
+														// @loc qoi.hydro:250
 														t0 = mem64[stack + frame.l37]
 														t1 = mem64[stack + frame.l35]
 														t0:32 += t1:32
@@ -1360,7 +1360,7 @@ contract _hydro_cb_40
 														t0:32 -= 32
 														t0:32 &= 255
 														mem64[stack + frame.l40] = t0
-														// @loc qoi_img.hydro:251
+														// @loc qoi.hydro:251
 														t0 = mem64[stack + frame.l38]
 														t1 = mem64[stack + frame.l35]
 														t0:32 += t1:32
@@ -1374,7 +1374,7 @@ contract _hydro_cb_40
 														t0:32 -= 40
 														t0:32 &= 255
 														mem64[stack + frame.l41] = t0
-														// @loc qoi_img.hydro:252
+														// @loc qoi.hydro:252
 														t0 = mem64[stack + frame.l40]
 														t0:32 <<= 8
 														t1 := t0
@@ -1395,20 +1395,20 @@ contract _hydro_cb_40
 														t0:32 |= t1:32
 														r_s1 := t0
 													else
-														// @loc qoi_img.hydro:254
+														// @loc qoi.hydro:254
 														t0 := r_s4
 														t0:32 &= 63
 														r_s4 := t0
-														// @loc qoi_img.hydro:255
+														// @loc qoi.hydro:255
 														t0 = mem64[stack + frame.l13]
 														t0 -= 1
 														if r_s4 >u t0 then
-															// @loc qoi_img.hydro:256
+															// @loc qoi.hydro:256
 															movi @t0, 18446744073709551614
 															r0 := t0
 															goto .L22
 														end
-														// @loc qoi_img.hydro:258
+														// @loc qoi.hydro:258
 														t0 := r_s4
 														mem64[stack + frame.l14] = t0
 													end
@@ -1416,7 +1416,7 @@ contract _hydro_cb_40
 											end
 										end
 									end
-									// @loc qoi_img.hydro:261
+									// @loc qoi.hydro:261
 									addr_stack @t0, frame.l16
 									mem64[stack + frame.e0] = t0
 									a0 := r_s1
@@ -1429,41 +1429,41 @@ contract _hydro_cb_40
 									t0 := r_s1
 									mem32[t1] = t0
 								end
-								// @loc qoi_img.hydro:264
+								// @loc qoi.hydro:264
 								t0 := r_s1
 								t0:32 &= 255
 								r_s4 := t0
-								// @loc qoi_img.hydro:265
+								// @loc qoi.hydro:265
 								t0 := r_s1
 								t0 >>= 8
 								t0:32 &= 255
 								mem64[stack + frame.l44] = t0
-								// @loc qoi_img.hydro:266
+								// @loc qoi.hydro:266
 								t0 := r_s1
 								t0 >>= 16
 								t0:32 &= 255
 								mem64[stack + frame.l45] = t0
-								// @loc qoi_img.hydro:267
+								// @loc qoi.hydro:267
 								t0 := r_s1
 								t0 >>= 24
 								t0:32 &= 255
 								mem64[stack + frame.l46] = t0
-								// @loc qoi_img.hydro:268
+								// @loc qoi.hydro:268
 								t0 = mem64[stack + frame.l6]
 								if t0 == 1 then
-									// @loc qoi_img.hydro:269
+									// @loc qoi.hydro:269
 									addr_stack @t0, frame.l4
 									t0 = mem32[t0 + 8]
 									if t0 == 3 then
-										// @loc qoi_img.hydro:270
+										// @loc qoi.hydro:270
 										t0 = 255
 										mem64[stack + frame.l46] = t0
 									end
-									// @loc qoi_img.hydro:272
+									// @loc qoi.hydro:272
 									t0 := r_s4
 									t1 = mem64[stack + frame.l3]
 									mem8[t1 + r_s3] = t0
-									// @loc qoi_img.hydro:273
+									// @loc qoi.hydro:273
 									t0 := r_s3
 									t0 += 1
 									t1 = mem64[stack + frame.l3]
@@ -1471,7 +1471,7 @@ contract _hydro_cb_40
 									t1 := t0
 									t0 = mem64[stack + frame.l44]
 									mem8[t1] = t0
-									// @loc qoi_img.hydro:274
+									// @loc qoi.hydro:274
 									t0 := r_s3
 									t0 += 2
 									t1 = mem64[stack + frame.l3]
@@ -1479,7 +1479,7 @@ contract _hydro_cb_40
 									t1 := t0
 									t0 = mem64[stack + frame.l45]
 									mem8[t1] = t0
-									// @loc qoi_img.hydro:275
+									// @loc qoi.hydro:275
 									t0 := r_s3
 									t0 += 3
 									t1 = mem64[stack + frame.l3]
@@ -1487,14 +1487,14 @@ contract _hydro_cb_40
 									t1 := t0
 									t0 = mem64[stack + frame.l46]
 									mem8[t1] = t0
-									// @loc qoi_img.hydro:276
+									// @loc qoi.hydro:276
 									r_s3 += 4
 								else
-									// @loc qoi_img.hydro:278
+									// @loc qoi.hydro:278
 									t0 := r_s4
 									t1 = mem64[stack + frame.l3]
 									mem8[t1 + r_s3] = t0
-									// @loc qoi_img.hydro:279
+									// @loc qoi.hydro:279
 									t0 := r_s3
 									t0 += 1
 									t1 = mem64[stack + frame.l3]
@@ -1502,7 +1502,7 @@ contract _hydro_cb_40
 									t1 := t0
 									t0 = mem64[stack + frame.l44]
 									mem8[t1] = t0
-									// @loc qoi_img.hydro:280
+									// @loc qoi.hydro:280
 									t0 := r_s3
 									t0 += 2
 									t1 = mem64[stack + frame.l3]
@@ -1510,71 +1510,71 @@ contract _hydro_cb_40
 									t1 := t0
 									t0 = mem64[stack + frame.l45]
 									mem8[t1] = t0
-									// @loc qoi_img.hydro:281
+									// @loc qoi.hydro:281
 									r_s3 += 3
 								end
-								// @loc qoi_img.hydro:283
+								// @loc qoi.hydro:283
 								t0 = mem64[stack + frame.l13]
 								t0 -= 1
 								mem64[stack + frame.l13] = t0
 								goto .L27
 								.L28:
-								// @loc qoi_img.hydro:286
+								// @loc qoi.hydro:286
 								t0 = mem64[stack + frame.l14]
 								if t0 ~= 0 then
-									// @loc qoi_img.hydro:287
+									// @loc qoi.hydro:287
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:289
+								// @loc qoi.hydro:289
 								t0 = mem64[stack + frame.l10]
 								if r_s0 ~= t0 then
-									// @loc qoi_img.hydro:290
+									// @loc qoi.hydro:290
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L22
 								end
-								// @loc qoi_img.hydro:292
+								// @loc qoi.hydro:292
 								t0 = mem64[stack + frame.l10]
 								t0 = mem8[r_s2 + t0]
 								r_s0 := t0
-								// @loc qoi_img.hydro:293
+								// @loc qoi.hydro:293
 								t0 = mem64[stack + frame.l10]
 								t0 += 1
 								t0 = mem8[r_s2 + t0]
 								r_s1 := t0
-								// @loc qoi_img.hydro:294
+								// @loc qoi.hydro:294
 								t0 = mem64[stack + frame.l10]
 								t0 += 2
 								t0 = mem8[r_s2 + t0]
 								r_s3 := t0
-								// @loc qoi_img.hydro:295
+								// @loc qoi.hydro:295
 								t0 = mem64[stack + frame.l10]
 								t0 += 3
 								t0 = mem8[r_s2 + t0]
 								r_s4 := t0
-								// @loc qoi_img.hydro:296
+								// @loc qoi.hydro:296
 								t0 = mem64[stack + frame.l10]
 								t0 += 4
 								t0 = mem8[r_s2 + t0]
 								mem64[stack + frame.l51] = t0
-								// @loc qoi_img.hydro:297
+								// @loc qoi.hydro:297
 								t0 = mem64[stack + frame.l10]
 								t0 += 5
 								t0 = mem8[r_s2 + t0]
 								mem64[stack + frame.l52] = t0
-								// @loc qoi_img.hydro:298
+								// @loc qoi.hydro:298
 								t0 = mem64[stack + frame.l10]
 								t0 += 6
 								t0 = mem8[r_s2 + t0]
 								mem64[stack + frame.l53] = t0
-								// @loc qoi_img.hydro:299
+								// @loc qoi.hydro:299
 								t0 = mem64[stack + frame.l10]
 								t0 += 7
 								t0 = mem8[r_s2 + t0]
 								r_s2 := t0
-								// @loc qoi_img.hydro:300
+								// @loc qoi.hydro:300
 								if r_s0 ~= 0 then
 									goto .L30
 								end
@@ -1603,16 +1603,16 @@ contract _hydro_cb_40
 									goto .L29
 								end
 								.L30:
-								// @loc qoi_img.hydro:301
+								// @loc qoi.hydro:301
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L22
 								.L29:
-								// @loc qoi_img.hydro:304
+								// @loc qoi.hydro:304
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 48]
 								if t0 ~= 0 then
-									// @loc qoi_img.hydro:305
+									// @loc qoi.hydro:305
 									addr_stack @t0, frame.l4
 									a0 := t0
 									a1 = mem64[stack + frame.l6]
@@ -1622,19 +1622,19 @@ contract _hydro_cb_40
 									a3 := t0
 									invoke _fill_info
 								end
-								// @loc qoi_img.hydro:307
+								// @loc qoi.hydro:307
 								r0 = 0
 								.L22:
 							end
 							ret
 						end
 
-					// @hydro-local encode_bound width u32 qoi_img.hydro 310 2 3 0 4 7
-					// @hydro-local encode_bound height u32 qoi_img.hydro 310 1 0 0 4 7
-					// @hydro-local encode_bound flags u32 qoi_img.hydro 310 1 1 0 4 7
-					// @hydro-local encode_bound _unused u32 qoi_img.hydro 311 0 0 8 4 2
-					// @hydro-local encode_bound px u64 qoi_img.hydro 315 2 3 0 8 6
-					// @loc qoi_img.hydro:310
+					// @hydro-local encode_bound width u32 qoi.hydro 310 2 3 0 4 7
+					// @hydro-local encode_bound height u32 qoi.hydro 310 1 0 0 4 7
+					// @hydro-local encode_bound flags u32 qoi.hydro 310 1 1 0 4 7
+					// @hydro-local encode_bound _unused u32 qoi.hydro 311 0 0 8 4 2
+					// @hydro-local encode_bound px u64 qoi.hydro 315 2 3 0 8 6
+					// @loc qoi.hydro:310
 					align 4
 					encode_bound:
 						do
@@ -1646,10 +1646,10 @@ contract _hydro_cb_40
 								r_s8:32 := a0:32
 								r_s0:32 := a1:32
 								r_s1:32 := a2:32
-								// @loc qoi_img.hydro:311
+								// @loc qoi.hydro:311
 								t0 := r_s1
 								mem64[stack + frame.l3] = t0
-								// @loc qoi_img.hydro:312
+								// @loc qoi.hydro:312
 								if r_s8 == 0 then
 									goto .L33
 								end
@@ -1657,11 +1657,11 @@ contract _hydro_cb_40
 									goto .L32
 								end
 								.L33:
-								// @loc qoi_img.hydro:313
+								// @loc qoi.hydro:313
 								r0 = 0
 								goto .L31
 								.L32:
-								// @loc qoi_img.hydro:315
+								// @loc qoi.hydro:315
 								t0 := r_s8
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -1669,21 +1669,21 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s8 := t0
-								// @loc qoi_img.hydro:316
+								// @loc qoi.hydro:316
 								movi @t0, 400000000
 								if r_s8 >u t0 then
-									// @loc qoi_img.hydro:317
+									// @loc qoi.hydro:317
 									r0 = 0
 									goto .L31
 								end
-								// @loc qoi_img.hydro:319
+								// @loc qoi.hydro:319
 								movi @t0, 3689348814741910318
 								if r_s8 >u t0 then
-									// @loc qoi_img.hydro:320
+									// @loc qoi.hydro:320
 									r0 = 0
 									goto .L31
 								end
-								// @loc qoi_img.hydro:322
+								// @loc qoi.hydro:322
 								t0 := r_s8
 								t1 = 5
 								t0 *= t1
@@ -1694,52 +1694,52 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc qoi_img.hydro 325 0 0 8 8 3
-					// @hydro-local encode w u32 qoi_img.hydro 332 1 0 0 4 6
-					// @hydro-local encode h u32 qoi_img.hydro 333 1 2 0 4 6
-					// @hydro-local encode total_px u64 qoi_img.hydro 337 1 1 0 8 6
-					// @hydro-local encode fmt u32 qoi_img.hydro 341 1 1 0 4 6
-					// @hydro-local encode channels u32 qoi_img.hydro 345 0 0 16 4 2
-					// @hydro-local encode bpp u64 qoi_img.hydro 346 0 0 24 8 2
-					// @hydro-local encode w64 u64 qoi_img.hydro 356 0 0 32 8 2
-					// @hydro-local encode h64 u64 qoi_img.hydro 357 0 0 40 8 2
-					// @hydro-local encode row_bytes u64 qoi_img.hydro 358 1 1 0 8 6
-					// @hydro-local encode stride u64 qoi_img.hydro 359 0 0 48 8 2
-					// @hydro-local encode cap u64 qoi_img.hydro 365 1 4 0 8 6
-					// @hydro-local encode dst *u8 qoi_img.hydro 369 1 1 0 8 6
-					// @hydro-local encode src const*u8 qoi_img.hydro 370 0 0 56 8 2
-					// @hydro-local encode cs_byte u32 qoi_img.hydro 380 1 0 0 4 6
-					// @hydro-local encode pos u64 qoi_img.hydro 385 1 0 0 8 6
-					// @hydro-local encode idx [64]u32 qoi_img.hydro 387 0 0 200 256 2
-					// @hydro-local encode z u64 qoi_img.hydro 388 1 2 0 8 6
-					// @hydro-local encode px_prev u32 qoi_img.hydro 393 0 0 64 4 2
-					// @hydro-local encode run u64 qoi_img.hydro 394 1 2 0 8 6
-					// @hydro-local encode y u64 qoi_img.hydro 396 0 0 72 8 2
-					// @hydro-local encode row_off u64 qoi_img.hydro 398 0 0 80 8 2
-					// @hydro-local encode x u64 qoi_img.hydro 399 0 0 88 8 2
-					// @hydro-local encode off u64 qoi_img.hydro 401 1 3 0 8 6
-					// @hydro-local encode r u32 qoi_img.hydro 402 0 0 96 4 2
-					// @hydro-local encode g u32 qoi_img.hydro 403 0 0 104 4 2
-					// @hydro-local encode b u32 qoi_img.hydro 404 0 0 112 4 2
-					// @hydro-local encode a u32 qoi_img.hydro 405 0 0 120 4 2
-					// @hydro-local encode px u32 qoi_img.hydro 409 0 0 128 4 2
-					// @hydro-local encode is_last bool qoi_img.hydro 410 1 3 0 1 6
-					// @hydro-local encode hash u32 qoi_img.hydro 431 1 3 0 4 6
-					// @hydro-local encode slot u64 qoi_img.hydro 432 0 0 136 8 2
-					// @hydro-local encode pa u32 qoi_img.hydro 441 1 3 0 4 6
-					// @hydro-local encode pr u32 qoi_img.hydro 443 1 3 0 4 6
-					// @hydro-local encode pg u32 qoi_img.hydro 444 0 0 144 4 2
-					// @hydro-local encode pb u32 qoi_img.hydro 445 0 0 152 4 2
-					// @hydro-local encode dr u32 qoi_img.hydro 446 0 0 160 4 2
-					// @hydro-local encode dg u32 qoi_img.hydro 447 0 0 168 4 2
-					// @hydro-local encode db u32 qoi_img.hydro 448 0 0 176 4 2
-					// @hydro-local encode v1 u32 qoi_img.hydro 453 1 3 0 4 6
-					// @hydro-local encode dr_dg u32 qoi_img.hydro 460 1 3 0 4 6
-					// @hydro-local encode db_dg u32 qoi_img.hydro 461 0 0 184 4 2
-					// @hydro-local encode l1 u32 qoi_img.hydro 466 0 0 192 4 2
-					// @hydro-local encode l2 u32 qoi_img.hydro 467 1 3 0 4 6
-					// @hydro-local encode k u64 qoi_img.hydro 504 1 2 0 8 6
-					// @loc qoi_img.hydro:325
+					// @hydro-local encode desc const*it.EncodeDesc qoi.hydro 325 0 0 8 8 3
+					// @hydro-local encode w u32 qoi.hydro 332 1 0 0 4 6
+					// @hydro-local encode h u32 qoi.hydro 333 1 2 0 4 6
+					// @hydro-local encode total_px u64 qoi.hydro 337 1 1 0 8 6
+					// @hydro-local encode fmt u32 qoi.hydro 341 1 1 0 4 6
+					// @hydro-local encode channels u32 qoi.hydro 345 0 0 16 4 2
+					// @hydro-local encode bpp u64 qoi.hydro 346 0 0 24 8 2
+					// @hydro-local encode w64 u64 qoi.hydro 356 0 0 32 8 2
+					// @hydro-local encode h64 u64 qoi.hydro 357 0 0 40 8 2
+					// @hydro-local encode row_bytes u64 qoi.hydro 358 1 1 0 8 6
+					// @hydro-local encode stride u64 qoi.hydro 359 0 0 48 8 2
+					// @hydro-local encode cap u64 qoi.hydro 365 1 4 0 8 6
+					// @hydro-local encode dst *u8 qoi.hydro 369 1 1 0 8 6
+					// @hydro-local encode src const*u8 qoi.hydro 370 0 0 56 8 2
+					// @hydro-local encode cs_byte u32 qoi.hydro 380 1 0 0 4 6
+					// @hydro-local encode pos u64 qoi.hydro 385 1 0 0 8 6
+					// @hydro-local encode idx [64]u32 qoi.hydro 387 0 0 200 256 2
+					// @hydro-local encode z u64 qoi.hydro 388 1 2 0 8 6
+					// @hydro-local encode px_prev u32 qoi.hydro 393 0 0 64 4 2
+					// @hydro-local encode run u64 qoi.hydro 394 1 2 0 8 6
+					// @hydro-local encode y u64 qoi.hydro 396 0 0 72 8 2
+					// @hydro-local encode row_off u64 qoi.hydro 398 0 0 80 8 2
+					// @hydro-local encode x u64 qoi.hydro 399 0 0 88 8 2
+					// @hydro-local encode off u64 qoi.hydro 401 1 3 0 8 6
+					// @hydro-local encode r u32 qoi.hydro 402 0 0 96 4 2
+					// @hydro-local encode g u32 qoi.hydro 403 0 0 104 4 2
+					// @hydro-local encode b u32 qoi.hydro 404 0 0 112 4 2
+					// @hydro-local encode a u32 qoi.hydro 405 0 0 120 4 2
+					// @hydro-local encode px u32 qoi.hydro 409 0 0 128 4 2
+					// @hydro-local encode is_last bool qoi.hydro 410 1 3 0 1 6
+					// @hydro-local encode hash u32 qoi.hydro 431 1 3 0 4 6
+					// @hydro-local encode slot u64 qoi.hydro 432 0 0 136 8 2
+					// @hydro-local encode pa u32 qoi.hydro 441 1 3 0 4 6
+					// @hydro-local encode pr u32 qoi.hydro 443 1 3 0 4 6
+					// @hydro-local encode pg u32 qoi.hydro 444 0 0 144 4 2
+					// @hydro-local encode pb u32 qoi.hydro 445 0 0 152 4 2
+					// @hydro-local encode dr u32 qoi.hydro 446 0 0 160 4 2
+					// @hydro-local encode dg u32 qoi.hydro 447 0 0 168 4 2
+					// @hydro-local encode db u32 qoi.hydro 448 0 0 176 4 2
+					// @hydro-local encode v1 u32 qoi.hydro 453 1 3 0 4 6
+					// @hydro-local encode dr_dg u32 qoi.hydro 460 1 3 0 4 6
+					// @hydro-local encode db_dg u32 qoi.hydro 461 0 0 184 4 2
+					// @hydro-local encode l1 u32 qoi.hydro 466 0 0 192 4 2
+					// @hydro-local encode l2 u32 qoi.hydro 467 1 3 0 4 6
+					// @hydro-local encode k u64 qoi.hydro 504 1 2 0 8 6
+					// @loc qoi.hydro:325
 					align 4
 					encode:
 						do
@@ -1749,15 +1749,15 @@ contract _hydro_cb_40
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l13: u64, l18: u64, l20: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l31: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l41: u64, l42: u64, l16: u8[256]), align 16
 								mem64[stack + frame.l0] = a0
-								// @loc qoi_img.hydro:326
+								// @loc qoi.hydro:326
 								t0 := a0
 								if t0 == 0 then
-									// @loc qoi_img.hydro:327
+									// @loc qoi.hydro:327
 									movi @t0, 18446744073709551615
 									r0 := t0
 									goto .L34
 								end
-								// @loc qoi_img.hydro:329
+								// @loc qoi.hydro:329
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0]
 								if t0 == 0 then
@@ -1769,20 +1769,20 @@ contract _hydro_cb_40
 									goto .L35
 								end
 								.L36:
-								// @loc qoi_img.hydro:330
+								// @loc qoi.hydro:330
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L34
 								.L35:
-								// @loc qoi_img.hydro:332
+								// @loc qoi.hydro:332
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 48]
 								r_s0 := t0
-								// @loc qoi_img.hydro:333
+								// @loc qoi.hydro:333
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 52]
 								r_s2 := t0
-								// @loc qoi_img.hydro:334
+								// @loc qoi.hydro:334
 								if r_s0 == 0 then
 									goto .L38
 								end
@@ -1790,12 +1790,12 @@ contract _hydro_cb_40
 									goto .L37
 								end
 								.L38:
-								// @loc qoi_img.hydro:335
+								// @loc qoi.hydro:335
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L34
 								.L37:
-								// @loc qoi_img.hydro:337
+								// @loc qoi.hydro:337
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
@@ -1803,188 +1803,188 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s1 := t0
-								// @loc qoi_img.hydro:338
+								// @loc qoi.hydro:338
 								movi @t0, 400000000
 								if r_s1 >u t0 then
-									// @loc qoi_img.hydro:339
+									// @loc qoi.hydro:339
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L34
 								end
-								// @loc qoi_img.hydro:341
+								// @loc qoi.hydro:341
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 60]
 								r_s1 := t0
-								// @loc qoi_img.hydro:342
+								// @loc qoi.hydro:342
 								if r_s1 == 0 then
-									// @loc qoi_img.hydro:343
+									// @loc qoi.hydro:343
 									r_s1 = 1
 								end
-								// @loc qoi_img.hydro:345
+								// @loc qoi.hydro:345
 								t0 = 0
 								mem64[stack + frame.l5] = t0
-								// @loc qoi_img.hydro:346
+								// @loc qoi.hydro:346
 								t0 = 0
 								mem64[stack + frame.l6] = t0
-								// @loc qoi_img.hydro:347
+								// @loc qoi.hydro:347
 								if r_s1 == 1 then
-									// @loc qoi_img.hydro:348
+									// @loc qoi.hydro:348
 									t0 = 4
 									mem64[stack + frame.l5] = t0
-									// @loc qoi_img.hydro:349
+									// @loc qoi.hydro:349
 									t0 = 4
 									mem64[stack + frame.l6] = t0
 								else
-									// @loc qoi_img.hydro:350
+									// @loc qoi.hydro:350
 									if r_s1 == 2 then
-										// @loc qoi_img.hydro:351
+										// @loc qoi.hydro:351
 										t0 = 3
 										mem64[stack + frame.l5] = t0
-										// @loc qoi_img.hydro:352
+										// @loc qoi.hydro:352
 										t0 = 3
 										mem64[stack + frame.l6] = t0
 									else
-										// @loc qoi_img.hydro:354
+										// @loc qoi.hydro:354
 										movi @t0, 18446744073709551613
 										r0 := t0
 										goto .L34
 									end
 								end
-								// @loc qoi_img.hydro:356
+								// @loc qoi.hydro:356
 								t0 := r_s0
 								mem64[stack + frame.l7] = t0
-								// @loc qoi_img.hydro:357
+								// @loc qoi.hydro:357
 								t0 := r_s2
 								mem64[stack + frame.l8] = t0
-								// @loc qoi_img.hydro:358
+								// @loc qoi.hydro:358
 								t0 = mem64[stack + frame.l7]
 								t1 = mem64[stack + frame.l6]
 								t0 *= t1
 								r_s1 := t0
-								// @loc qoi_img.hydro:359
+								// @loc qoi.hydro:359
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 56]
 								mem64[stack + frame.l10] = t0
-								// @loc qoi_img.hydro:360
+								// @loc qoi.hydro:360
 								if t0 == 0 then
-									// @loc qoi_img.hydro:361
+									// @loc qoi.hydro:361
 									t0 := r_s1
 									mem64[stack + frame.l10] = t0
 								else
-									// @loc qoi_img.hydro:362
+									// @loc qoi.hydro:362
 									t0 = mem64[stack + frame.l10]
 									if t0 <u r_s1 then
-										// @loc qoi_img.hydro:363
+										// @loc qoi.hydro:363
 										movi @t0, 18446744073709551615
 										r0 := t0
 										goto .L34
 									end
 								end
-								// @loc qoi_img.hydro:365
+								// @loc qoi.hydro:365
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 16]
 								r_s4 := t0
-								// @loc qoi_img.hydro:366
+								// @loc qoi.hydro:366
 								if r_s4 <u 22 then
-									// @loc qoi_img.hydro:367
+									// @loc qoi.hydro:367
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L34
 								end
-								// @loc qoi_img.hydro:369
+								// @loc qoi.hydro:369
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 8]
 								r_s1 := t0
-								// @loc qoi_img.hydro:370
+								// @loc qoi.hydro:370
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0]
 								mem64[stack + frame.l13] = t0
-								// @loc qoi_img.hydro:373
+								// @loc qoi.hydro:373
 								t0 = 113
 								mem8[r_s1] = t0
-								// @loc qoi_img.hydro:374
+								// @loc qoi.hydro:374
 								t0 = 111
 								mem8[r_s1 + 1] = t0
-								// @loc qoi_img.hydro:375
+								// @loc qoi.hydro:375
 								t0 = 105
 								mem8[r_s1 + 2] = t0
-								// @loc qoi_img.hydro:376
+								// @loc qoi.hydro:376
 								t0 = 102
 								mem8[r_s1 + 3] = t0
-								// @loc qoi_img.hydro:377
+								// @loc qoi.hydro:377
 								a0 := r_s1
 								a1 = 4
 								a2 := r_s0
 								invoke _wr_u32_be
-								// @loc qoi_img.hydro:378
+								// @loc qoi.hydro:378
 								a0 := r_s1
 								a1 = 8
 								a2 := r_s2
 								invoke _wr_u32_be
-								// @loc qoi_img.hydro:379
+								// @loc qoi.hydro:379
 								t0 = mem64[stack + frame.l5]
 								mem8[r_s1 + 12] = t0
-								// @loc qoi_img.hydro:380
+								// @loc qoi.hydro:380
 								r_s0 = 0
-								// @loc qoi_img.hydro:381
+								// @loc qoi.hydro:381
 								t0 = mem64[stack + frame.l0]
 								t0 = mem16[t0 + 72]
 								if t0 == 1 then
-									// @loc qoi_img.hydro:382
+									// @loc qoi.hydro:382
 									r_s0 = 1
 								end
-								// @loc qoi_img.hydro:384
+								// @loc qoi.hydro:384
 								t0 := r_s0
 								mem8[r_s1 + 13] = t0
-								// @loc qoi_img.hydro:385
+								// @loc qoi.hydro:385
 								r_s0 = 14
-								// @loc qoi_img.hydro:387
-								// @loc qoi_img.hydro:388
+								// @loc qoi.hydro:387
+								// @loc qoi.hydro:388
 								r_s2 = 0
-								// @loc qoi_img.hydro:389
+								// @loc qoi.hydro:389
 								.L39:
 								if r_s2 >=u 64 then
 									goto .L40
 								end
-								// @loc qoi_img.hydro:390
+								// @loc qoi.hydro:390
 								t0 = 0
 								addr_stack @t1, frame.l16
 								mem32[t1 + r_s2 * 4] = t0
-								// @loc qoi_img.hydro:391
+								// @loc qoi.hydro:391
 								r_s2 += 1
 								goto .L39
 								.L40:
-								// @loc qoi_img.hydro:393
+								// @loc qoi.hydro:393
 								movi @t0, 4278190080
 								mem64[stack + frame.l18] = t0
-								// @loc qoi_img.hydro:394
+								// @loc qoi.hydro:394
 								r_s2 = 0
-								// @loc qoi_img.hydro:396
+								// @loc qoi.hydro:396
 								t0 = 0
 								mem64[stack + frame.l20] = t0
-								// @loc qoi_img.hydro:397
+								// @loc qoi.hydro:397
 								.L41:
 								t0 = mem64[stack + frame.l20]
 								t1 = mem64[stack + frame.l8]
 								if t0 >=u t1 then
 									goto .L42
 								end
-								// @loc qoi_img.hydro:398
+								// @loc qoi.hydro:398
 								t0 = mem64[stack + frame.l20]
 								t1 = mem64[stack + frame.l10]
 								t0 *= t1
 								mem64[stack + frame.l21] = t0
-								// @loc qoi_img.hydro:399
+								// @loc qoi.hydro:399
 								t0 = 0
 								mem64[stack + frame.l22] = t0
-								// @loc qoi_img.hydro:400
+								// @loc qoi.hydro:400
 								.L43:
 								t0 = mem64[stack + frame.l22]
 								t1 = mem64[stack + frame.l7]
 								if t0 >=u t1 then
 									goto .L44
 								end
-								// @loc qoi_img.hydro:401
+								// @loc qoi.hydro:401
 								t0 = mem64[stack + frame.l22]
 								t1 = mem64[stack + frame.l6]
 								t0 *= t1
@@ -1992,36 +1992,36 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.l21]
 								t0 += t1
 								r_s3 := t0
-								// @loc qoi_img.hydro:402
+								// @loc qoi.hydro:402
 								t1 = mem64[stack + frame.l13]
 								t0 = mem8[t1 + r_s3]
 								mem64[stack + frame.l24] = t0
-								// @loc qoi_img.hydro:403
+								// @loc qoi.hydro:403
 								t0 := r_s3
 								t0 += 1
 								t1 = mem64[stack + frame.l13]
 								t0 = mem8[t1 + t0]
 								mem64[stack + frame.l25] = t0
-								// @loc qoi_img.hydro:404
+								// @loc qoi.hydro:404
 								t0 := r_s3
 								t0 += 2
 								t1 = mem64[stack + frame.l13]
 								t0 = mem8[t1 + t0]
 								mem64[stack + frame.l26] = t0
-								// @loc qoi_img.hydro:405
+								// @loc qoi.hydro:405
 								t0 = 255
 								mem64[stack + frame.l27] = t0
-								// @loc qoi_img.hydro:406
+								// @loc qoi.hydro:406
 								t0 = mem64[stack + frame.l5]
 								if t0 == 4 then
-									// @loc qoi_img.hydro:407
+									// @loc qoi.hydro:407
 									t0 := r_s3
 									t0 += 3
 									t1 = mem64[stack + frame.l13]
 									t0 = mem8[t1 + t0]
 									mem64[stack + frame.l27] = t0
 								end
-								// @loc qoi_img.hydro:409
+								// @loc qoi.hydro:409
 								t0 = mem64[stack + frame.l25]
 								t0:32 <<= 8
 								t1 := t0
@@ -2040,7 +2040,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0:32 |= t1:32
 								mem64[stack + frame.l28] = t0
-								// @loc qoi_img.hydro:410
+								// @loc qoi.hydro:410
 								t0 = mem64[stack + frame.l22]
 								t0 += 1
 								t1 = mem64[stack + frame.l7]
@@ -2068,13 +2068,13 @@ contract _hydro_cb_40
 								end
 								.L45:
 								r_s3 := t0
-								// @loc qoi_img.hydro:412
+								// @loc qoi.hydro:412
 								t0 = mem64[stack + frame.l28]
 								t1 = mem64[stack + frame.l18]
 								if t0 == t1 then
-									// @loc qoi_img.hydro:413
+									// @loc qoi.hydro:413
 									r_s2 += 1
-									// @loc qoi_img.hydro:414
+									// @loc qoi.hydro:414
 									if r_s2 == 62 then
 										goto .L47
 									end
@@ -2082,74 +2082,74 @@ contract _hydro_cb_40
 										goto .L46
 									end
 									.L47:
-									// @loc qoi_img.hydro:415
+									// @loc qoi.hydro:415
 									if r_s0 >=u r_s4 then
-										// @loc qoi_img.hydro:416
+										// @loc qoi.hydro:416
 										movi @t0, 18446744073709551612
 										r0 := t0
 										goto .L34
 									end
-									// @loc qoi_img.hydro:418
+									// @loc qoi.hydro:418
 									t0 := r_s2
 									t0 -= 1
 									t0:32 := t0:32
 									t1 = 192
 									t0:32 |= t1:32
 									mem8[r_s1 + r_s0] = t0
-									// @loc qoi_img.hydro:419
+									// @loc qoi.hydro:419
 									r_s0 += 1
-									// @loc qoi_img.hydro:420
+									// @loc qoi.hydro:420
 									r_s2 = 0
 									.L46:
 								else
-									// @loc qoi_img.hydro:423
+									// @loc qoi.hydro:423
 									if r_s2 >u 0 then
-										// @loc qoi_img.hydro:424
+										// @loc qoi.hydro:424
 										if r_s0 >=u r_s4 then
-											// @loc qoi_img.hydro:425
+											// @loc qoi.hydro:425
 											movi @t0, 18446744073709551612
 											r0 := t0
 											goto .L34
 										end
-										// @loc qoi_img.hydro:427
+										// @loc qoi.hydro:427
 										t0 := r_s2
 										t0 -= 1
 										t0:32 := t0:32
 										t1 = 192
 										t0:32 |= t1:32
 										mem8[r_s1 + r_s0] = t0
-										// @loc qoi_img.hydro:428
+										// @loc qoi.hydro:428
 										r_s0 += 1
-										// @loc qoi_img.hydro:429
+										// @loc qoi.hydro:429
 										r_s2 = 0
 									end
-									// @loc qoi_img.hydro:431
+									// @loc qoi.hydro:431
 									a0 = mem64[stack + frame.l28]
 									invoke _qoi_hash
 									t0:32 := r0:32
 									r_s3 := t0
-									// @loc qoi_img.hydro:432
+									// @loc qoi.hydro:432
 									t0 := r_s3
 									mem64[stack + frame.l31] = t0
-									// @loc qoi_img.hydro:433
+									// @loc qoi.hydro:433
 									addr_stack @t1, frame.l16
 									t0 = mem32[t1 + t0 * 4]
 									t1 = mem64[stack + frame.l28]
 									if t0 == t1 then
-										// @loc qoi_img.hydro:434
+										// @loc qoi.hydro:434
 										if r_s0 >=u r_s4 then
-											// @loc qoi_img.hydro:435
+											// @loc qoi.hydro:435
 											movi @t0, 18446744073709551612
 											r0 := t0
 											goto .L34
 										end
-										// @loc qoi_img.hydro:437
+										// @loc qoi.hydro:437
 										t0 := r_s3
 										mem8[r_s1 + r_s0] = t0
-										// @loc qoi_img.hydro:438
+										// @loc qoi.hydro:438
 										r_s0 += 1
 									else
-										// @loc qoi_img.hydro:440
+										// @loc qoi.hydro:440
 										addr_stack @t0, frame.l16
 										mem64[stack + frame.e0] = t0
 										t0 = mem64[stack + frame.l31]
@@ -2159,49 +2159,49 @@ contract _hydro_cb_40
 										t1 := t0
 										t0 = mem64[stack + frame.l28]
 										mem32[t1] = t0
-										// @loc qoi_img.hydro:441
+										// @loc qoi.hydro:441
 										t0 = mem64[stack + frame.l18]
 										t0 >>= 24
 										t0:32 &= 255
 										r_s3 := t0
-										// @loc qoi_img.hydro:442
+										// @loc qoi.hydro:442
 										t0 = mem64[stack + frame.l27]
 										if t0 == r_s3 then
-											// @loc qoi_img.hydro:443
+											// @loc qoi.hydro:443
 											t0 = mem64[stack + frame.l18]
 											t0:32 &= 255
 											r_s3 := t0
-											// @loc qoi_img.hydro:444
+											// @loc qoi.hydro:444
 											t0 = mem64[stack + frame.l18]
 											t0 >>= 8
 											t0:32 &= 255
 											mem64[stack + frame.l34] = t0
-											// @loc qoi_img.hydro:445
+											// @loc qoi.hydro:445
 											t0 = mem64[stack + frame.l18]
 											t0 >>= 16
 											t0:32 &= 255
 											mem64[stack + frame.l35] = t0
-											// @loc qoi_img.hydro:446
+											// @loc qoi.hydro:446
 											t0 = mem64[stack + frame.l24]
 											t0:32 += 256
 											t0:32 -= r_s3:32
 											t0:32 &= 255
 											mem64[stack + frame.l36] = t0
-											// @loc qoi_img.hydro:447
+											// @loc qoi.hydro:447
 											t0 = mem64[stack + frame.l25]
 											t0:32 += 256
 											t1 = mem64[stack + frame.l34]
 											t0:32 -= t1:32
 											t0:32 &= 255
 											mem64[stack + frame.l37] = t0
-											// @loc qoi_img.hydro:448
+											// @loc qoi.hydro:448
 											t0 = mem64[stack + frame.l26]
 											t0:32 += 256
 											t1 = mem64[stack + frame.l35]
 											t0:32 -= t1:32
 											t0:32 &= 255
 											mem64[stack + frame.l38] = t0
-											// @loc qoi_img.hydro:449
+											// @loc qoi.hydro:449
 											t0 = mem64[stack + frame.l36]
 											t0:32 += 2
 											t0:32 &= 255
@@ -2220,16 +2220,16 @@ contract _hydro_cb_40
 											if t0 >u 3 then
 												goto .L48
 											end
-											// @loc qoi_img.hydro:450
+											// @loc qoi.hydro:450
 											if r_s0 >=u r_s4 then
-												// @loc qoi_img.hydro:451
+												// @loc qoi.hydro:451
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L34
 											end
-											// @loc qoi_img.hydro:453
+											// @loc qoi.hydro:453
 											r_s3 = 64
-											// @loc qoi_img.hydro:454
+											// @loc qoi.hydro:454
 											t0 = mem64[stack + frame.l36]
 											t0:32 += 2
 											t0:32 &= 3
@@ -2238,7 +2238,7 @@ contract _hydro_cb_40
 											t0 := r_s3
 											t0:32 |= t1:32
 											r_s3 := t0
-											// @loc qoi_img.hydro:455
+											// @loc qoi.hydro:455
 											t0 = mem64[stack + frame.l37]
 											t0:32 += 2
 											t0:32 &= 3
@@ -2247,7 +2247,7 @@ contract _hydro_cb_40
 											t0 := r_s3
 											t0:32 |= t1:32
 											r_s3 := t0
-											// @loc qoi_img.hydro:456
+											// @loc qoi.hydro:456
 											t0 = mem64[stack + frame.l38]
 											t0:32 += 2
 											t0:32 &= 3
@@ -2255,14 +2255,14 @@ contract _hydro_cb_40
 											t0 := r_s3
 											t0:32 |= t1:32
 											r_s3 := t0
-											// @loc qoi_img.hydro:457
+											// @loc qoi.hydro:457
 											t0 := r_s3
 											mem8[r_s1 + r_s0] = t0
-											// @loc qoi_img.hydro:458
+											// @loc qoi.hydro:458
 											r_s0 += 1
 											goto .L49
 											.L48:
-											// @loc qoi_img.hydro:460
+											// @loc qoi.hydro:460
 											t0 = mem64[stack + frame.l36]
 											t0:32 += 256
 											t1 = mem64[stack + frame.l37]
@@ -2270,7 +2270,7 @@ contract _hydro_cb_40
 											t0:32 += 8
 											t0:32 &= 255
 											r_s3 := t0
-											// @loc qoi_img.hydro:461
+											// @loc qoi.hydro:461
 											t0 = mem64[stack + frame.l38]
 											t0:32 += 256
 											t1 = mem64[stack + frame.l37]
@@ -2278,7 +2278,7 @@ contract _hydro_cb_40
 											t0:32 += 8
 											t0:32 &= 255
 											mem64[stack + frame.l41] = t0
-											// @loc qoi_img.hydro:462
+											// @loc qoi.hydro:462
 											t0 = mem64[stack + frame.l37]
 											t0:32 += 32
 											t0:32 &= 255
@@ -2292,178 +2292,178 @@ contract _hydro_cb_40
 											if t0 >u 15 then
 												goto .L50
 											end
-											// @loc qoi_img.hydro:463
+											// @loc qoi.hydro:463
 											t0 := r_s0
 											t0 += 2
 											if t0 >u r_s4 then
-												// @loc qoi_img.hydro:464
+												// @loc qoi.hydro:464
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L34
 											end
-											// @loc qoi_img.hydro:466
+											// @loc qoi.hydro:466
 											t0 = mem64[stack + frame.l37]
 											t0:32 += 32
 											t0:32 &= 63
 											t1 = 128
 											t0:32 |= t1:32
 											mem64[stack + frame.l42] = t0
-											// @loc qoi_img.hydro:467
+											// @loc qoi.hydro:467
 											t0 := r_s3
 											t0:32 <<= 4
 											t1 = mem64[stack + frame.l41]
 											t0:32 |= t1:32
 											r_s3 := t0
-											// @loc qoi_img.hydro:468
+											// @loc qoi.hydro:468
 											t0 = mem64[stack + frame.l42]
 											mem8[r_s1 + r_s0] = t0
-											// @loc qoi_img.hydro:469
+											// @loc qoi.hydro:469
 											t0 := r_s0
 											t0 += 1
 											t1 := t0
 											t0 := r_s3
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:470
+											// @loc qoi.hydro:470
 											r_s0 += 2
 											goto .L51
 											.L50:
-											// @loc qoi_img.hydro:472
+											// @loc qoi.hydro:472
 											t0 := r_s0
 											t0 += 4
 											if t0 >u r_s4 then
-												// @loc qoi_img.hydro:473
+												// @loc qoi.hydro:473
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L34
 											end
-											// @loc qoi_img.hydro:475
+											// @loc qoi.hydro:475
 											t0 = 254
 											mem8[r_s1 + r_s0] = t0
-											// @loc qoi_img.hydro:476
+											// @loc qoi.hydro:476
 											t0 := r_s0
 											t0 += 1
 											t1 := t0
 											t0 = mem64[stack + frame.l24]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:477
+											// @loc qoi.hydro:477
 											t0 := r_s0
 											t0 += 2
 											t1 := t0
 											t0 = mem64[stack + frame.l25]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:478
+											// @loc qoi.hydro:478
 											t0 := r_s0
 											t0 += 3
 											t1 := t0
 											t0 = mem64[stack + frame.l26]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:479
+											// @loc qoi.hydro:479
 											r_s0 += 4
 											.L51:
 											.L49:
 										else
-											// @loc qoi_img.hydro:483
+											// @loc qoi.hydro:483
 											t0 := r_s0
 											t0 += 5
 											if t0 >u r_s4 then
-												// @loc qoi_img.hydro:484
+												// @loc qoi.hydro:484
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L34
 											end
-											// @loc qoi_img.hydro:486
+											// @loc qoi.hydro:486
 											t0 = 255
 											mem8[r_s1 + r_s0] = t0
-											// @loc qoi_img.hydro:487
+											// @loc qoi.hydro:487
 											t0 := r_s0
 											t0 += 1
 											t1 := t0
 											t0 = mem64[stack + frame.l24]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:488
+											// @loc qoi.hydro:488
 											t0 := r_s0
 											t0 += 2
 											t1 := t0
 											t0 = mem64[stack + frame.l25]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:489
+											// @loc qoi.hydro:489
 											t0 := r_s0
 											t0 += 3
 											t1 := t0
 											t0 = mem64[stack + frame.l26]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:490
+											// @loc qoi.hydro:490
 											t0 := r_s0
 											t0 += 4
 											t1 := t0
 											t0 = mem64[stack + frame.l27]
 											mem8[r_s1 + t1] = t0
-											// @loc qoi_img.hydro:491
+											// @loc qoi.hydro:491
 											r_s0 += 5
 										end
 									end
 								end
-								// @loc qoi_img.hydro:495
+								// @loc qoi.hydro:495
 								t0 = mem64[stack + frame.l28]
 								mem64[stack + frame.l18] = t0
-								// @loc qoi_img.hydro:496
+								// @loc qoi.hydro:496
 								t0 = mem64[stack + frame.l22]
 								t0 += 1
 								mem64[stack + frame.l22] = t0
 								goto .L43
 								.L44:
-								// @loc qoi_img.hydro:498
+								// @loc qoi.hydro:498
 								t0 = mem64[stack + frame.l20]
 								t0 += 1
 								mem64[stack + frame.l20] = t0
 								goto .L41
 								.L42:
-								// @loc qoi_img.hydro:501
+								// @loc qoi.hydro:501
 								t0 := r_s0
 								t0 += 8
 								if t0 >u r_s4 then
-									// @loc qoi_img.hydro:502
+									// @loc qoi.hydro:502
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L34
 								end
-								// @loc qoi_img.hydro:504
+								// @loc qoi.hydro:504
 								r_s2 = 0
-								// @loc qoi_img.hydro:505
+								// @loc qoi.hydro:505
 								.L52:
 								if r_s2 >=u 7 then
 									goto .L53
 								end
-								// @loc qoi_img.hydro:506
+								// @loc qoi.hydro:506
 								t0 := r_s0
 								t0 += r_s2
 								t1 := t0
 								t0 = 0
 								mem8[r_s1 + t1] = t0
-								// @loc qoi_img.hydro:507
+								// @loc qoi.hydro:507
 								r_s2 += 1
 								goto .L52
 								.L53:
-								// @loc qoi_img.hydro:509
+								// @loc qoi.hydro:509
 								t0 := r_s0
 								t0 += 7
 								t1 := t0
 								t0 = 1
 								mem8[r_s1 + t1] = t0
-								// @loc qoi_img.hydro:510
+								// @loc qoi.hydro:510
 								r_s0 += 8
-								// @loc qoi_img.hydro:511
+								// @loc qoi.hydro:511
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 40]
 								if t0 ~= 0 then
-									// @loc qoi_img.hydro:512
+									// @loc qoi.hydro:512
 									t0 = mem64[stack + frame.l0]
 									t0 = mem64[t0 + 40]
 									t1 := t0
 									t0 := r_s0
 									mem64[t1] = t0
 								end
-								// @loc qoi_img.hydro:514
+								// @loc qoi.hydro:514
 								r0 = 0
 								.L34:
 							end
@@ -2474,6 +2474,6 @@ contract _hydro_cb_40
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=qoi_img.hydro ver=1.0.0 blake3=e927881b54be0f079559e2e52dbc9e7996ebace709182d6edde10ca664b46b25
+					// @hydro-input kind=hydro path=std/image/qoi.hydro ver=1.0.0 blake3=a3d53b6889e4b92d1bf13afcf178addb5c9c6c58a4539364d67273c50a9acf3e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

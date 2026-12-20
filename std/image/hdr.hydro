@@ -1,4 +1,4 @@
-// tools/formats/hdr.hydro — Freestanding Layer 1 Radiance HDR (.hdr/.pic) Codec
+// std/image/hdr.hydro — Freestanding Layer 1 Radiance HDR (.hdr/.pic) Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Supports RGBE and XYZE, cumulative EXPOSURE, all orientations & X-major transpose,
 // new adaptive RLE, old RLE, and uncompressed scanlines. Decodes to RGBA32F (default),

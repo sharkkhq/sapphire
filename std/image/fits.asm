@@ -6933,6 +6933,6 @@ contract _hydro_cb_43
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=fits.hydro ver=1.0.0 blake3=baa0bea4acdad6346a2badf8809793bc2c2f430ac5411aeaceefade9ced67cb2
+					// @hydro-input kind=hydro path=std/image/fits.hydro ver=1.0.0 blake3=cc9331dec8ad8e2a5fbabeb938948230c37a69904139af72cb8305356c31e409
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

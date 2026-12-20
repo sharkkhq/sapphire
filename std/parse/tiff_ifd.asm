@@ -2407,5 +2407,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=tiff_ifd.hydro ver=1.0.0 blake3=314eaab2851a015762610c8592f8cddaaf1185dbe339351a0920c048c106d6e4
+// @hydro-input kind=hydro path=std/parse/tiff_ifd.hydro ver=1.0.0 blake3=bee528ed92dc67b37677e0b0f9d80cd5d6bde20d8417c6975b75c2ab5ddceafd
 // @hydro-provenance-end

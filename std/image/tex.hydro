@@ -1,4 +1,4 @@
-// tools/formats/tex.hydro — TEX1 Tail-First Streamable GPU Texture Container
+// std/image/tex.hydro — TEX1 Tail-First Streamable GPU Texture Container
 // Freestanding dual-arch (x86-64 + AArch64), zero heap, zero OS dependencies.
 
 module_version 1, 0, 0

@@ -1,4 +1,4 @@
-// tools/formats/pnm.hydro — Layer 1 Freestanding Netpbm Codec (PBM, PGM, PPM, PAM, PFM)
+// std/image/pnm.hydro — Layer 1 Freestanding Netpbm Codec (PBM, PGM, PPM, PAM, PFM)
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, GP-only.
 //
 // Supports:

@@ -1,4 +1,4 @@
-// tools/formats/farbfeld.hydro — Freestanding Layer 1 suckless Farbfeld Codec
+// std/image/farbfeld.hydro — Freestanding Layer 1 suckless Farbfeld Codec
 // Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 // Exact spec: 8-byte "farbfeld" magic, BE u32 width, BE u32 height, width*height 16-bit BE RGBA.
 

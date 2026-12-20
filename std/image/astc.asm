@@ -370,9 +370,9 @@ contract _hydro_cb_40
 						stack_net 0
 					end
 					region text
-					// @hydro-local _ptr_const_add p const*u8 astc_file.hydro 26 2 0 0 8 7
-					// @hydro-local _ptr_const_add off u64 astc_file.hydro 26 2 1 0 8 7
-					// @loc astc_file.hydro:26
+					// @hydro-local _ptr_const_add p const*u8 astc.hydro 26 2 0 0 8 7
+					// @hydro-local _ptr_const_add off u64 astc.hydro 26 2 1 0 8 7
+					// @loc astc.hydro:26
 					align 4
 					_ptr_const_add:
 						do
@@ -380,7 +380,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							// @loc astc_file.hydro:27
+							// @loc astc.hydro:27
 							t0 := r_s5
 							t0 += r_s6
 							r0 := t0
@@ -388,9 +388,9 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _ptr_mut_add p *u8 astc_file.hydro 30 2 0 0 8 7
-					// @hydro-local _ptr_mut_add off u64 astc_file.hydro 30 2 1 0 8 7
-					// @loc astc_file.hydro:30
+					// @hydro-local _ptr_mut_add p *u8 astc.hydro 30 2 0 0 8 7
+					// @hydro-local _ptr_mut_add off u64 astc.hydro 30 2 1 0 8 7
+					// @loc astc.hydro:30
 					align 4
 					_ptr_mut_add:
 						do
@@ -398,7 +398,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							// @loc astc_file.hydro:31
+							// @loc astc.hydro:31
 							t0 := r_s5
 							t0 += r_s6
 							r0 := t0
@@ -406,9 +406,9 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _rd_u8 p const*u8 astc_file.hydro 34 1 0 0 8 7
-					// @hydro-local _rd_u8 off u64 astc_file.hydro 34 1 1 0 8 7
-					// @loc astc_file.hydro:34
+					// @hydro-local _rd_u8 p const*u8 astc.hydro 34 1 0 0 8 7
+					// @hydro-local _rd_u8 off u64 astc.hydro 34 1 1 0 8 7
+					// @loc astc.hydro:34
 					align 4
 					_rd_u8:
 						do
@@ -419,7 +419,7 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc astc_file.hydro:35
+								// @loc astc.hydro:35
 								t0 := r_s0
 								t0 += r_s1
 								t0 = mem8[t0]
@@ -429,12 +429,12 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _rd_u24_le p const*u8 astc_file.hydro 38 1 0 0 8 7
-					// @hydro-local _rd_u24_le off u64 astc_file.hydro 38 1 1 0 8 7
-					// @hydro-local _rd_u24_le b0 u32 astc_file.hydro 39 1 2 0 4 6
-					// @hydro-local _rd_u24_le b1 u32 astc_file.hydro 40 1 3 0 4 6
-					// @hydro-local _rd_u24_le b2 u32 astc_file.hydro 41 1 0 0 4 6
-					// @loc astc_file.hydro:38
+					// @hydro-local _rd_u24_le p const*u8 astc.hydro 38 1 0 0 8 7
+					// @hydro-local _rd_u24_le off u64 astc.hydro 38 1 1 0 8 7
+					// @hydro-local _rd_u24_le b0 u32 astc.hydro 39 1 2 0 4 6
+					// @hydro-local _rd_u24_le b1 u32 astc.hydro 40 1 3 0 4 6
+					// @hydro-local _rd_u24_le b2 u32 astc.hydro 41 1 0 0 4 6
+					// @loc astc.hydro:38
 					align 4
 					_rd_u24_le:
 						do
@@ -445,12 +445,12 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc astc_file.hydro:39
+								// @loc astc.hydro:39
 								t0 := r_s0
 								t0 += r_s1
 								t0 = mem8[t0]
 								r_s2 := t0
-								// @loc astc_file.hydro:40
+								// @loc astc.hydro:40
 								t0 := r_s1
 								t0 += 1
 								mem64[stack + frame.e0] = t0
@@ -459,7 +459,7 @@ contract _hydro_cb_40
 								t0 += t1
 								t0 = mem8[t0]
 								r_s3 := t0
-								// @loc astc_file.hydro:41
+								// @loc astc.hydro:41
 								t0 := r_s1
 								t0 += 2
 								mem64[stack + frame.e0] = t0
@@ -468,7 +468,7 @@ contract _hydro_cb_40
 								t0 += t1
 								t0 = mem8[t0]
 								r_s0 := t0
-								// @loc astc_file.hydro:42
+								// @loc astc.hydro:42
 								t0 := r_s3
 								t0:32 <<= 8
 								t1 := t0
@@ -486,13 +486,13 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _rd_u32_le p const*u8 astc_file.hydro 45 1 0 0 8 7
-					// @hydro-local _rd_u32_le off u64 astc_file.hydro 45 1 1 0 8 7
-					// @hydro-local _rd_u32_le b0 u32 astc_file.hydro 46 1 2 0 4 6
-					// @hydro-local _rd_u32_le b1 u32 astc_file.hydro 47 1 3 0 4 6
-					// @hydro-local _rd_u32_le b2 u32 astc_file.hydro 48 1 4 0 4 6
-					// @hydro-local _rd_u32_le b3 u32 astc_file.hydro 49 1 0 0 4 6
-					// @loc astc_file.hydro:45
+					// @hydro-local _rd_u32_le p const*u8 astc.hydro 45 1 0 0 8 7
+					// @hydro-local _rd_u32_le off u64 astc.hydro 45 1 1 0 8 7
+					// @hydro-local _rd_u32_le b0 u32 astc.hydro 46 1 2 0 4 6
+					// @hydro-local _rd_u32_le b1 u32 astc.hydro 47 1 3 0 4 6
+					// @hydro-local _rd_u32_le b2 u32 astc.hydro 48 1 4 0 4 6
+					// @hydro-local _rd_u32_le b3 u32 astc.hydro 49 1 0 0 4 6
+					// @loc astc.hydro:45
 					align 4
 					_rd_u32_le:
 						do
@@ -503,12 +503,12 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc astc_file.hydro:46
+								// @loc astc.hydro:46
 								t0 := r_s0
 								t0 += r_s1
 								t0 = mem8[t0]
 								r_s2 := t0
-								// @loc astc_file.hydro:47
+								// @loc astc.hydro:47
 								t0 := r_s1
 								t0 += 1
 								mem64[stack + frame.e0] = t0
@@ -517,7 +517,7 @@ contract _hydro_cb_40
 								t0 += t1
 								t0 = mem8[t0]
 								r_s3 := t0
-								// @loc astc_file.hydro:48
+								// @loc astc.hydro:48
 								t0 := r_s1
 								t0 += 2
 								mem64[stack + frame.e0] = t0
@@ -526,7 +526,7 @@ contract _hydro_cb_40
 								t0 += t1
 								t0 = mem8[t0]
 								r_s4 := t0
-								// @loc astc_file.hydro:49
+								// @loc astc.hydro:49
 								t0 := r_s1
 								t0 += 3
 								mem64[stack + frame.e0] = t0
@@ -535,7 +535,7 @@ contract _hydro_cb_40
 								t0 += t1
 								t0 = mem8[t0]
 								r_s0 := t0
-								// @loc astc_file.hydro:50
+								// @loc astc.hydro:50
 								t0 := r_s3
 								t0:32 <<= 8
 								t1 := t0
@@ -559,10 +559,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _wr_u8 p *u8 astc_file.hydro 53 1 0 0 8 7
-					// @hydro-local _wr_u8 off u64 astc_file.hydro 53 1 1 0 8 7
-					// @hydro-local _wr_u8 val u8 astc_file.hydro 53 1 2 0 1 7
-					// @loc astc_file.hydro:53
+					// @hydro-local _wr_u8 p *u8 astc.hydro 53 1 0 0 8 7
+					// @hydro-local _wr_u8 off u64 astc.hydro 53 1 1 0 8 7
+					// @hydro-local _wr_u8 val u8 astc.hydro 53 1 2 0 1 7
+					// @loc astc.hydro:53
 					align 4
 					_wr_u8:
 						do
@@ -575,7 +575,7 @@ contract _hydro_cb_40
 								r_s1 := a1
 								r_s2 := a2
 								r_s2 = zext8(r_s2)
-								// @loc astc_file.hydro:54
+								// @loc astc.hydro:54
 								t0 := r_s0
 								t0 += r_s1
 								t1 := t0
@@ -586,10 +586,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _wr_u24_le p *u8 astc_file.hydro 57 1 0 0 8 7
-					// @hydro-local _wr_u24_le off u64 astc_file.hydro 57 1 1 0 8 7
-					// @hydro-local _wr_u24_le val u32 astc_file.hydro 57 1 2 0 4 7
-					// @loc astc_file.hydro:57
+					// @hydro-local _wr_u24_le p *u8 astc.hydro 57 1 0 0 8 7
+					// @hydro-local _wr_u24_le off u64 astc.hydro 57 1 1 0 8 7
+					// @hydro-local _wr_u24_le val u32 astc.hydro 57 1 2 0 4 7
+					// @loc astc.hydro:57
 					align 4
 					_wr_u24_le:
 						do
@@ -601,7 +601,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s1 := a1
 								r_s2:32 := a2:32
-								// @loc astc_file.hydro:58
+								// @loc astc.hydro:58
 								t0 := r_s2
 								t0:32 &= 255
 								t0 = zext8(t0)
@@ -612,7 +612,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L7:
-								// @loc astc_file.hydro:59
+								// @loc astc.hydro:59
 								t0 := r_s1
 								t0 += 1
 								mem64[stack + frame.e0] = t0
@@ -628,7 +628,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L8:
-								// @loc astc_file.hydro:60
+								// @loc astc.hydro:60
 								t0 := r_s1
 								t0 += 2
 								mem64[stack + frame.e0] = t0
@@ -649,10 +649,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _wr_u32_le p *u8 astc_file.hydro 63 1 0 0 8 7
-					// @hydro-local _wr_u32_le off u64 astc_file.hydro 63 1 1 0 8 7
-					// @hydro-local _wr_u32_le val u32 astc_file.hydro 63 1 2 0 4 7
-					// @loc astc_file.hydro:63
+					// @hydro-local _wr_u32_le p *u8 astc.hydro 63 1 0 0 8 7
+					// @hydro-local _wr_u32_le off u64 astc.hydro 63 1 1 0 8 7
+					// @hydro-local _wr_u32_le val u32 astc.hydro 63 1 2 0 4 7
+					// @loc astc.hydro:63
 					align 4
 					_wr_u32_le:
 						do
@@ -664,7 +664,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s1 := a1
 								r_s2:32 := a2:32
-								// @loc astc_file.hydro:64
+								// @loc astc.hydro:64
 								t0 := r_s2
 								t0:32 &= 255
 								t0 = zext8(t0)
@@ -675,7 +675,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L11:
-								// @loc astc_file.hydro:65
+								// @loc astc.hydro:65
 								t0 := r_s1
 								t0 += 1
 								mem64[stack + frame.e0] = t0
@@ -691,7 +691,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L12:
-								// @loc astc_file.hydro:66
+								// @loc astc.hydro:66
 								t0 := r_s1
 								t0 += 2
 								mem64[stack + frame.e0] = t0
@@ -707,7 +707,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L13:
-								// @loc astc_file.hydro:67
+								// @loc astc.hydro:67
 								t0 := r_s1
 								t0 += 3
 								mem64[stack + frame.e0] = t0
@@ -728,11 +728,11 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _copy_bytes dst *u8 astc_file.hydro 70 1 1 0 8 7
-					// @hydro-local _copy_bytes src const*u8 astc_file.hydro 70 1 2 0 8 7
-					// @hydro-local _copy_bytes count u64 astc_file.hydro 70 1 3 0 8 7
-					// @hydro-local _copy_bytes i u64 astc_file.hydro 71 1 0 0 8 6
-					// @loc astc_file.hydro:70
+					// @hydro-local _copy_bytes dst *u8 astc.hydro 70 1 1 0 8 7
+					// @hydro-local _copy_bytes src const*u8 astc.hydro 70 1 2 0 8 7
+					// @hydro-local _copy_bytes count u64 astc.hydro 70 1 3 0 8 7
+					// @hydro-local _copy_bytes i u64 astc.hydro 71 1 0 0 8 6
+					// @loc astc.hydro:70
 					align 4
 					_copy_bytes:
 						do
@@ -744,14 +744,14 @@ contract _hydro_cb_40
 								r_s1 := a0
 								r_s2 := a1
 								r_s3 := a2
-								// @loc astc_file.hydro:71
+								// @loc astc.hydro:71
 								r_s0 = 0
-								// @loc astc_file.hydro:72
+								// @loc astc.hydro:72
 								.L16:
 								if r_s0 >=u r_s3 then
 									goto .L17
 								end
-								// @loc astc_file.hydro:73
+								// @loc astc.hydro:73
 								t0 := r_s2
 								t0 += r_s0
 								t0 = mem8[t0]
@@ -762,7 +762,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L18:
-								// @loc astc_file.hydro:74
+								// @loc astc.hydro:74
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
@@ -773,10 +773,10 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _zero_bytes dst *u8 astc_file.hydro 78 1 1 0 8 7
-					// @hydro-local _zero_bytes count u64 astc_file.hydro 78 1 2 0 8 7
-					// @hydro-local _zero_bytes i u64 astc_file.hydro 79 1 0 0 8 6
-					// @loc astc_file.hydro:78
+					// @hydro-local _zero_bytes dst *u8 astc.hydro 78 1 1 0 8 7
+					// @hydro-local _zero_bytes count u64 astc.hydro 78 1 2 0 8 7
+					// @hydro-local _zero_bytes i u64 astc.hydro 79 1 0 0 8 6
+					// @loc astc.hydro:78
 					align 4
 					_zero_bytes:
 						do
@@ -787,21 +787,21 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 								r_s1 := a0
 								r_s2 := a1
-								// @loc astc_file.hydro:79
+								// @loc astc.hydro:79
 								r_s0 = 0
-								// @loc astc_file.hydro:80
+								// @loc astc.hydro:80
 								.L20:
 								if r_s0 >=u r_s2 then
 									goto .L21
 								end
-								// @loc astc_file.hydro:81
+								// @loc astc.hydro:81
 								t0 := r_s1
 								t0 += r_s0
 								t1 := t0
 								t0 = 0
 								mem8[t1] = t0
 								.L22:
-								// @loc astc_file.hydro:82
+								// @loc astc.hydro:82
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
@@ -812,9 +812,9 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _max_u64 a u64 astc_file.hydro 86 2 0 0 8 7
-					// @hydro-local _max_u64 b u64 astc_file.hydro 86 2 1 0 8 7
-					// @loc astc_file.hydro:86
+					// @hydro-local _max_u64 a u64 astc.hydro 86 2 0 0 8 7
+					// @hydro-local _max_u64 b u64 astc.hydro 86 2 1 0 8 7
+					// @loc astc.hydro:86
 					align 4
 					_max_u64:
 						do
@@ -822,21 +822,21 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-							// @loc astc_file.hydro:87
+							// @loc astc.hydro:87
 							if r_s5 >u r_s6 then
-								// @loc astc_file.hydro:88
+								// @loc astc.hydro:88
 								r0 := r_s5
 								goto .L23
 							end
-							// @loc astc_file.hydro:90
+							// @loc astc.hydro:90
 							r0 := r_s6
 							.L23:
 							ret
 						end
 
-					// @hydro-local _footprint_to_fmt bx u32 astc_file.hydro 93 2 0 0 4 7
-					// @hydro-local _footprint_to_fmt by u32 astc_file.hydro 93 2 1 0 4 7
-					// @loc astc_file.hydro:93
+					// @hydro-local _footprint_to_fmt bx u32 astc.hydro 93 2 0 0 4 7
+					// @hydro-local _footprint_to_fmt by u32 astc.hydro 93 2 1 0 4 7
+					// @loc astc.hydro:93
 					align 4
 					_footprint_to_fmt:
 						do
@@ -846,170 +846,170 @@ contract _hydro_cb_40
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 							r_s5:32 := a0:32
 							r_s6:32 := a1:32
-							// @loc astc_file.hydro:94
+							// @loc astc.hydro:94
 							if r_s5 ~= 4 then
 								goto .L25
 							end
 							if r_s6 ~= 4 then
 								goto .L25
 							end
-							// @loc astc_file.hydro:95
+							// @loc astc.hydro:95
 							r0 = 46
 							goto .L24
 							goto .L26
 							.L25:
-							// @loc astc_file.hydro:96
+							// @loc astc.hydro:96
 							if r_s5 ~= 5 then
 								goto .L27
 							end
 							if r_s6 ~= 4 then
 								goto .L27
 							end
-							// @loc astc_file.hydro:97
+							// @loc astc.hydro:97
 							r0 = 47
 							goto .L24
 							goto .L28
 							.L27:
-							// @loc astc_file.hydro:98
+							// @loc astc.hydro:98
 							if r_s5 ~= 5 then
 								goto .L29
 							end
 							if r_s6 ~= 5 then
 								goto .L29
 							end
-							// @loc astc_file.hydro:99
+							// @loc astc.hydro:99
 							r0 = 48
 							goto .L24
 							goto .L30
 							.L29:
-							// @loc astc_file.hydro:100
+							// @loc astc.hydro:100
 							if r_s5 ~= 6 then
 								goto .L31
 							end
 							if r_s6 ~= 5 then
 								goto .L31
 							end
-							// @loc astc_file.hydro:101
+							// @loc astc.hydro:101
 							r0 = 49
 							goto .L24
 							goto .L32
 							.L31:
-							// @loc astc_file.hydro:102
+							// @loc astc.hydro:102
 							if r_s5 ~= 6 then
 								goto .L33
 							end
 							if r_s6 ~= 6 then
 								goto .L33
 							end
-							// @loc astc_file.hydro:103
+							// @loc astc.hydro:103
 							r0 = 50
 							goto .L24
 							goto .L34
 							.L33:
-							// @loc astc_file.hydro:104
+							// @loc astc.hydro:104
 							if r_s5 ~= 8 then
 								goto .L35
 							end
 							if r_s6 ~= 5 then
 								goto .L35
 							end
-							// @loc astc_file.hydro:105
+							// @loc astc.hydro:105
 							r0 = 51
 							goto .L24
 							goto .L36
 							.L35:
-							// @loc astc_file.hydro:106
+							// @loc astc.hydro:106
 							if r_s5 ~= 8 then
 								goto .L37
 							end
 							if r_s6 ~= 6 then
 								goto .L37
 							end
-							// @loc astc_file.hydro:107
+							// @loc astc.hydro:107
 							r0 = 52
 							goto .L24
 							goto .L38
 							.L37:
-							// @loc astc_file.hydro:108
+							// @loc astc.hydro:108
 							if r_s5 ~= 8 then
 								goto .L39
 							end
 							if r_s6 ~= 8 then
 								goto .L39
 							end
-							// @loc astc_file.hydro:109
+							// @loc astc.hydro:109
 							r0 = 53
 							goto .L24
 							goto .L40
 							.L39:
-							// @loc astc_file.hydro:110
+							// @loc astc.hydro:110
 							if r_s5 ~= 10 then
 								goto .L41
 							end
 							if r_s6 ~= 5 then
 								goto .L41
 							end
-							// @loc astc_file.hydro:111
+							// @loc astc.hydro:111
 							r0 = 54
 							goto .L24
 							goto .L42
 							.L41:
-							// @loc astc_file.hydro:112
+							// @loc astc.hydro:112
 							if r_s5 ~= 10 then
 								goto .L43
 							end
 							if r_s6 ~= 6 then
 								goto .L43
 							end
-							// @loc astc_file.hydro:113
+							// @loc astc.hydro:113
 							r0 = 55
 							goto .L24
 							goto .L44
 							.L43:
-							// @loc astc_file.hydro:114
+							// @loc astc.hydro:114
 							if r_s5 ~= 10 then
 								goto .L45
 							end
 							if r_s6 ~= 8 then
 								goto .L45
 							end
-							// @loc astc_file.hydro:115
+							// @loc astc.hydro:115
 							r0 = 56
 							goto .L24
 							goto .L46
 							.L45:
-							// @loc astc_file.hydro:116
+							// @loc astc.hydro:116
 							if r_s5 ~= 10 then
 								goto .L47
 							end
 							if r_s6 ~= 10 then
 								goto .L47
 							end
-							// @loc astc_file.hydro:117
+							// @loc astc.hydro:117
 							r0 = 57
 							goto .L24
 							goto .L48
 							.L47:
-							// @loc astc_file.hydro:118
+							// @loc astc.hydro:118
 							if r_s5 ~= 12 then
 								goto .L49
 							end
 							if r_s6 ~= 10 then
 								goto .L49
 							end
-							// @loc astc_file.hydro:119
+							// @loc astc.hydro:119
 							r0 = 58
 							goto .L24
 							goto .L50
 							.L49:
-							// @loc astc_file.hydro:120
+							// @loc astc.hydro:120
 							if r_s5 ~= 12 then
 								goto .L51
 							end
 							if r_s6 ~= 12 then
 								goto .L51
 							end
-							// @loc astc_file.hydro:121
+							// @loc astc.hydro:121
 							r0 = 59
 							goto .L24
 							.L51:
@@ -1026,14 +1026,14 @@ contract _hydro_cb_40
 							.L30:
 							.L28:
 							.L26:
-							// @loc astc_file.hydro:123
+							// @loc astc.hydro:123
 							r0 = 0
 							.L24:
 							ret
 						end
 
-					// @hydro-local _fmt_to_footprint fmt u32 astc_file.hydro 126 2 0 0 4 7
-					// @loc astc_file.hydro:126
+					// @hydro-local _fmt_to_footprint fmt u32 astc.hydro 126 2 0 0 4 7
+					// @loc astc.hydro:126
 					align 4
 					_fmt_to_footprint:
 						do
@@ -1043,9 +1043,9 @@ contract _hydro_cb_40
 							let r_s5 @ abi.arg0
 							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
-								// @loc astc_file.hydro:127
+								// @loc astc.hydro:127
 								if r_s5 == 46 then
-									// @loc astc_file.hydro:128
+									// @loc astc.hydro:128
 									t0 = 4
 									mem64[stack + frame.e0] = t0
 									t0 = 4
@@ -1053,9 +1053,9 @@ contract _hydro_cb_40
 									r0 = mem64[stack + frame.e0]
 									goto .L52
 								else
-									// @loc astc_file.hydro:129
+									// @loc astc.hydro:129
 									if r_s5 == 47 then
-										// @loc astc_file.hydro:130
+										// @loc astc.hydro:130
 										t0 = 5
 										mem64[stack + frame.e0] = t0
 										t0 = 4
@@ -1063,9 +1063,9 @@ contract _hydro_cb_40
 										r0 = mem64[stack + frame.e0]
 										goto .L52
 									else
-										// @loc astc_file.hydro:131
+										// @loc astc.hydro:131
 										if r_s5 == 48 then
-											// @loc astc_file.hydro:132
+											// @loc astc.hydro:132
 											t0 = 5
 											mem64[stack + frame.e0] = t0
 											t0 = 5
@@ -1073,9 +1073,9 @@ contract _hydro_cb_40
 											r0 = mem64[stack + frame.e0]
 											goto .L52
 										else
-											// @loc astc_file.hydro:133
+											// @loc astc.hydro:133
 											if r_s5 == 49 then
-												// @loc astc_file.hydro:134
+												// @loc astc.hydro:134
 												t0 = 6
 												mem64[stack + frame.e0] = t0
 												t0 = 5
@@ -1083,9 +1083,9 @@ contract _hydro_cb_40
 												r0 = mem64[stack + frame.e0]
 												goto .L52
 											else
-												// @loc astc_file.hydro:135
+												// @loc astc.hydro:135
 												if r_s5 == 50 then
-													// @loc astc_file.hydro:136
+													// @loc astc.hydro:136
 													t0 = 6
 													mem64[stack + frame.e0] = t0
 													t0 = 6
@@ -1093,9 +1093,9 @@ contract _hydro_cb_40
 													r0 = mem64[stack + frame.e0]
 													goto .L52
 												else
-													// @loc astc_file.hydro:137
+													// @loc astc.hydro:137
 													if r_s5 == 51 then
-														// @loc astc_file.hydro:138
+														// @loc astc.hydro:138
 														t0 = 8
 														mem64[stack + frame.e0] = t0
 														t0 = 5
@@ -1103,9 +1103,9 @@ contract _hydro_cb_40
 														r0 = mem64[stack + frame.e0]
 														goto .L52
 													else
-														// @loc astc_file.hydro:139
+														// @loc astc.hydro:139
 														if r_s5 == 52 then
-															// @loc astc_file.hydro:140
+															// @loc astc.hydro:140
 															t0 = 8
 															mem64[stack + frame.e0] = t0
 															t0 = 6
@@ -1113,9 +1113,9 @@ contract _hydro_cb_40
 															r0 = mem64[stack + frame.e0]
 															goto .L52
 														else
-															// @loc astc_file.hydro:141
+															// @loc astc.hydro:141
 															if r_s5 == 53 then
-																// @loc astc_file.hydro:142
+																// @loc astc.hydro:142
 																t0 = 8
 																mem64[stack + frame.e0] = t0
 																t0 = 8
@@ -1123,9 +1123,9 @@ contract _hydro_cb_40
 																r0 = mem64[stack + frame.e0]
 																goto .L52
 															else
-																// @loc astc_file.hydro:143
+																// @loc astc.hydro:143
 																if r_s5 == 54 then
-																	// @loc astc_file.hydro:144
+																	// @loc astc.hydro:144
 																	t0 = 10
 																	mem64[stack + frame.e0] = t0
 																	t0 = 5
@@ -1133,9 +1133,9 @@ contract _hydro_cb_40
 																	r0 = mem64[stack + frame.e0]
 																	goto .L52
 																else
-																	// @loc astc_file.hydro:145
+																	// @loc astc.hydro:145
 																	if r_s5 == 55 then
-																		// @loc astc_file.hydro:146
+																		// @loc astc.hydro:146
 																		t0 = 10
 																		mem64[stack + frame.e0] = t0
 																		t0 = 6
@@ -1143,9 +1143,9 @@ contract _hydro_cb_40
 																		r0 = mem64[stack + frame.e0]
 																		goto .L52
 																	else
-																		// @loc astc_file.hydro:147
+																		// @loc astc.hydro:147
 																		if r_s5 == 56 then
-																			// @loc astc_file.hydro:148
+																			// @loc astc.hydro:148
 																			t0 = 10
 																			mem64[stack + frame.e0] = t0
 																			t0 = 8
@@ -1153,9 +1153,9 @@ contract _hydro_cb_40
 																			r0 = mem64[stack + frame.e0]
 																			goto .L52
 																		else
-																			// @loc astc_file.hydro:149
+																			// @loc astc.hydro:149
 																			if r_s5 == 57 then
-																				// @loc astc_file.hydro:150
+																				// @loc astc.hydro:150
 																				t0 = 10
 																				mem64[stack + frame.e0] = t0
 																				t0 = 10
@@ -1163,9 +1163,9 @@ contract _hydro_cb_40
 																				r0 = mem64[stack + frame.e0]
 																				goto .L52
 																			else
-																				// @loc astc_file.hydro:151
+																				// @loc astc.hydro:151
 																				if r_s5 == 58 then
-																					// @loc astc_file.hydro:152
+																					// @loc astc.hydro:152
 																					t0 = 12
 																					mem64[stack + frame.e0] = t0
 																					t0 = 10
@@ -1173,9 +1173,9 @@ contract _hydro_cb_40
 																					r0 = mem64[stack + frame.e0]
 																					goto .L52
 																				else
-																					// @loc astc_file.hydro:153
+																					// @loc astc.hydro:153
 																					if r_s5 == 59 then
-																						// @loc astc_file.hydro:154
+																						// @loc astc.hydro:154
 																						t0 = 12
 																						mem64[stack + frame.e0] = t0
 																						t0 = 12
@@ -1196,7 +1196,7 @@ contract _hydro_cb_40
 										end
 									end
 								end
-								// @loc astc_file.hydro:156
+								// @loc astc.hydro:156
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -1207,22 +1207,22 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local _parse_header src const*u8 astc_file.hydro 159 1 0 0 8 7
-					// @hydro-local _parse_header src_len u64 astc_file.hydro 159 1 4 0 8 7
-					// @hydro-local _parse_header hdr *_AstcHeader astc_file.hydro 159 1 1 0 8 7
-					// @hydro-local _parse_header bx u32 astc_file.hydro 170 1 2 0 4 6
-					// @hydro-local _parse_header by u32 astc_file.hydro 171 1 3 0 4 6
-					// @hydro-local _parse_header bz u32 astc_file.hydro 172 0 0 8 4 2
-					// @hydro-local _parse_header dim_x u32 astc_file.hydro 173 0 0 16 4 2
-					// @hydro-local _parse_header dim_y u32 astc_file.hydro 174 0 0 24 4 2
-					// @hydro-local _parse_header dim_z u32 astc_file.hydro 175 1 0 0 4 6
-					// @hydro-local _parse_header fmt u32 astc_file.hydro 187 1 0 0 4 6
-					// @hydro-local _parse_header nbx u64 astc_file.hydro 192 0 0 32 8 2
-					// @hydro-local _parse_header nby u64 astc_file.hydro 193 0 0 40 8 2
-					// @hydro-local _parse_header blocks u64 astc_file.hydro 197 0 0 48 8 2
-					// @hydro-local _parse_header payload u64 astc_file.hydro 201 0 0 56 8 2
-					// @hydro-local _parse_header total u64 astc_file.hydro 202 0 0 64 8 2
-					// @loc astc_file.hydro:159
+					// @hydro-local _parse_header src const*u8 astc.hydro 159 1 0 0 8 7
+					// @hydro-local _parse_header src_len u64 astc.hydro 159 1 4 0 8 7
+					// @hydro-local _parse_header hdr *_AstcHeader astc.hydro 159 1 1 0 8 7
+					// @hydro-local _parse_header bx u32 astc.hydro 170 1 2 0 4 6
+					// @hydro-local _parse_header by u32 astc.hydro 171 1 3 0 4 6
+					// @hydro-local _parse_header bz u32 astc.hydro 172 0 0 8 4 2
+					// @hydro-local _parse_header dim_x u32 astc.hydro 173 0 0 16 4 2
+					// @hydro-local _parse_header dim_y u32 astc.hydro 174 0 0 24 4 2
+					// @hydro-local _parse_header dim_z u32 astc.hydro 175 1 0 0 4 6
+					// @hydro-local _parse_header fmt u32 astc.hydro 187 1 0 0 4 6
+					// @hydro-local _parse_header nbx u64 astc.hydro 192 0 0 32 8 2
+					// @hydro-local _parse_header nby u64 astc.hydro 193 0 0 40 8 2
+					// @hydro-local _parse_header blocks u64 astc.hydro 197 0 0 48 8 2
+					// @hydro-local _parse_header payload u64 astc.hydro 201 0 0 56 8 2
+					// @hydro-local _parse_header total u64 astc.hydro 202 0 0 64 8 2
+					// @loc astc.hydro:159
 					align 4
 					_parse_header:
 						do
@@ -1234,7 +1234,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s4 := a1
 								r_s1 := a2
-								// @loc astc_file.hydro:160
+								// @loc astc.hydro:160
 								if r_s0 == 0 then
 									goto .L55
 								end
@@ -1242,64 +1242,64 @@ contract _hydro_cb_40
 									goto .L54
 								end
 								.L55:
-								// @loc astc_file.hydro:161
+								// @loc astc.hydro:161
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L53
 								.L54:
-								// @loc astc_file.hydro:163
+								// @loc astc.hydro:163
 								if r_s4 <u 16 then
-									// @loc astc_file.hydro:164
+									// @loc astc.hydro:164
 									movi @t0, 18446744073709551610
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:166
+								// @loc astc.hydro:166
 								a0 := r_s0
 								a1 = 0
 								invoke _rd_u32_le
 								t0:32 := r0:32
 								movi @t1, 1554098963
 								if t0 ~= t1 then
-									// @loc astc_file.hydro:167
+									// @loc astc.hydro:167
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:170
+								// @loc astc.hydro:170
 								t0 := r_s0
 								t0 += 4
 								t0 = mem8[t0]
 								r_s2 := t0
-								// @loc astc_file.hydro:171
+								// @loc astc.hydro:171
 								t0 := r_s0
 								t0 += 5
 								t0 = mem8[t0]
 								r_s3 := t0
-								// @loc astc_file.hydro:172
+								// @loc astc.hydro:172
 								t0 := r_s0
 								t0 += 6
 								t0 = mem8[t0]
 								mem64[stack + frame.l5] = t0
-								// @loc astc_file.hydro:173
+								// @loc astc.hydro:173
 								a0 := r_s0
 								a1 = 7
 								invoke _rd_u24_le
 								t0:32 := r0:32
 								mem64[stack + frame.l6] = t0
-								// @loc astc_file.hydro:174
+								// @loc astc.hydro:174
 								a0 := r_s0
 								a1 = 10
 								invoke _rd_u24_le
 								t0:32 := r0:32
 								mem64[stack + frame.l7] = t0
-								// @loc astc_file.hydro:175
+								// @loc astc.hydro:175
 								a0 := r_s0
 								a1 = 13
 								invoke _rd_u24_le
 								t0:32 := r0:32
 								r_s0 := t0
-								// @loc astc_file.hydro:177
+								// @loc astc.hydro:177
 								if r_s2 == 0 then
 									goto .L57
 								end
@@ -1311,12 +1311,12 @@ contract _hydro_cb_40
 									goto .L56
 								end
 								.L57:
-								// @loc astc_file.hydro:178
+								// @loc astc.hydro:178
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L53
 								.L56:
-								// @loc astc_file.hydro:180
+								// @loc astc.hydro:180
 								t0 = mem64[stack + frame.l6]
 								if t0 == 0 then
 									goto .L59
@@ -1329,12 +1329,12 @@ contract _hydro_cb_40
 									goto .L58
 								end
 								.L59:
-								// @loc astc_file.hydro:181
+								// @loc astc.hydro:181
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L53
 								.L58:
-								// @loc astc_file.hydro:183
+								// @loc astc.hydro:183
 								t0 = mem64[stack + frame.l5]
 								if t0 ~= 1 then
 									goto .L61
@@ -1343,25 +1343,25 @@ contract _hydro_cb_40
 									goto .L60
 								end
 								.L61:
-								// @loc astc_file.hydro:184
+								// @loc astc.hydro:184
 								movi @t0, 18446744073709551613
 								r0 := t0
 								goto .L53
 								.L60:
-								// @loc astc_file.hydro:187
+								// @loc astc.hydro:187
 								a0 := r_s2
 								a1 := r_s3
 								invoke _footprint_to_fmt
 								t0:32 := r0:32
 								r_s0 := t0
-								// @loc astc_file.hydro:188
+								// @loc astc.hydro:188
 								if r_s0 == 0 then
-									// @loc astc_file.hydro:189
+									// @loc astc.hydro:189
 									movi @t0, 18446744073709551613
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:192
+								// @loc astc.hydro:192
 								t0 = mem64[stack + frame.l6]
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
@@ -1386,7 +1386,7 @@ contract _hydro_cb_40
 									end
 								end
 								mem64[stack + frame.l10] = t0
-								// @loc astc_file.hydro:193
+								// @loc astc.hydro:193
 								t0 = mem64[stack + frame.l7]
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
@@ -1411,7 +1411,7 @@ contract _hydro_cb_40
 									end
 								end
 								mem64[stack + frame.l11] = t0
-								// @loc astc_file.hydro:194
+								// @loc astc.hydro:194
 								movi @t0, 18446744073709551615
 								t1 = mem64[stack + frame.l11]
 								if t1 == 0 then
@@ -1429,77 +1429,77 @@ contract _hydro_cb_40
 								t1 := t0
 								t0 = mem64[stack + frame.l10]
 								if t0 >u t1 then
-									// @loc astc_file.hydro:195
+									// @loc astc.hydro:195
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:197
+								// @loc astc.hydro:197
 								t0 = mem64[stack + frame.l10]
 								t1 = mem64[stack + frame.l11]
 								t0 *= t1
 								mem64[stack + frame.l12] = t0
-								// @loc astc_file.hydro:198
+								// @loc astc.hydro:198
 								movi @t1, 1152921504606846974
 								if t0 >u t1 then
-									// @loc astc_file.hydro:199
+									// @loc astc.hydro:199
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:201
+								// @loc astc.hydro:201
 								t0 = mem64[stack + frame.l12]
 								t0 <<= 4
 								mem64[stack + frame.l13] = t0
-								// @loc astc_file.hydro:202
+								// @loc astc.hydro:202
 								t0 += 16
 								mem64[stack + frame.l14] = t0
-								// @loc astc_file.hydro:203
+								// @loc astc.hydro:203
 								if r_s4 <u t0 then
-									// @loc astc_file.hydro:204
+									// @loc astc.hydro:204
 									movi @t0, 18446744073709551610
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:206
+								// @loc astc.hydro:206
 								t0 = mem64[stack + frame.l14]
 								if r_s4 ~= t0 then
-									// @loc astc_file.hydro:207
+									// @loc astc.hydro:207
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L53
 								end
-								// @loc astc_file.hydro:210
+								// @loc astc.hydro:210
 								t0 = mem64[stack + frame.l6]
 								mem32[r_s1] = t0
-								// @loc astc_file.hydro:211
+								// @loc astc.hydro:211
 								t0 = mem64[stack + frame.l7]
 								mem32[r_s1 + 4] = t0
-								// @loc astc_file.hydro:212
+								// @loc astc.hydro:212
 								t0 := r_s2
 								mem32[r_s1 + 8] = t0
-								// @loc astc_file.hydro:213
+								// @loc astc.hydro:213
 								t0 := r_s3
 								mem32[r_s1 + 12] = t0
-								// @loc astc_file.hydro:214
+								// @loc astc.hydro:214
 								t0 := r_s0
 								mem32[r_s1 + 16] = t0
-								// @loc astc_file.hydro:215
+								// @loc astc.hydro:215
 								t0 = mem64[stack + frame.l13]
 								mem64[r_s1 + 24] = t0
-								// @loc astc_file.hydro:216
+								// @loc astc.hydro:216
 								r0 = 0
 								.L53:
 							end
 							ret
 						end
 
-					// @hydro-local _fill_image_info hdr const*_AstcHeader astc_file.hydro 219 1 1 0 8 7
-					// @hydro-local _fill_image_info info *it.ImageInfo astc_file.hydro 219 1 0 0 8 7
-					// @hydro-local _fill_image_info pixels u64 astc_file.hydro 220 1 2 0 8 6
-					// @hydro-local _fill_image_info rgba8_bytes u64 astc_file.hydro 224 1 2 0 8 6
-					// @hydro-local _fill_image_info dec_bytes u64 astc_file.hydro 225 1 2 0 8 6
-					// @loc astc_file.hydro:219
+					// @hydro-local _fill_image_info hdr const*_AstcHeader astc.hydro 219 1 1 0 8 7
+					// @hydro-local _fill_image_info info *it.ImageInfo astc.hydro 219 1 0 0 8 7
+					// @hydro-local _fill_image_info pixels u64 astc.hydro 220 1 2 0 8 6
+					// @hydro-local _fill_image_info rgba8_bytes u64 astc.hydro 224 1 2 0 8 6
+					// @hydro-local _fill_image_info dec_bytes u64 astc.hydro 225 1 2 0 8 6
+					// @loc astc.hydro:219
 					align 4
 					_fill_image_info:
 						do
@@ -1510,7 +1510,7 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 								r_s1 := a0
 								r_s0 := a1
-								// @loc astc_file.hydro:220
+								// @loc astc.hydro:220
 								t0 = mem32[r_s1]
 								mem64[stack + frame.e0] = t0
 								t0 = mem32[r_s1 + 4]
@@ -1518,19 +1518,19 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s2 := t0
-								// @loc astc_file.hydro:221
+								// @loc astc.hydro:221
 								movi @t0, 4611686018427387903
 								if r_s2 >u t0 then
-									// @loc astc_file.hydro:222
+									// @loc astc.hydro:222
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L62
 								end
-								// @loc astc_file.hydro:224
+								// @loc astc.hydro:224
 								t0 := r_s2
 								t0 <<= 2
 								r_s2 := t0
-								// @loc astc_file.hydro:225
+								// @loc astc.hydro:225
 								t0 = mem64[r_s1 + 24]
 								mem64[stack + frame.e0] = t0
 								if t0 >u r_s2 then
@@ -1540,73 +1540,73 @@ contract _hydro_cb_40
 								t0 := r_s2
 								.L63:
 								r_s2 := t0
-								// @loc astc_file.hydro:227
+								// @loc astc.hydro:227
 								t0 := r_s0
 								a0 := t0
 								t0 = 64
 								a1 := t0
 								invoke _zero_bytes
-								// @loc astc_file.hydro:228
+								// @loc astc.hydro:228
 								t0 = mem32[r_s1]
 								mem32[r_s0] = t0
-								// @loc astc_file.hydro:229
+								// @loc astc.hydro:229
 								t0 = mem32[r_s1 + 4]
 								mem32[r_s0 + 4] = t0
-								// @loc astc_file.hydro:230
+								// @loc astc.hydro:230
 								t0 = 1
 								mem32[r_s0 + 8] = t0
-								// @loc astc_file.hydro:231
+								// @loc astc.hydro:231
 								t0 = 1
 								mem32[r_s0 + 12] = t0
-								// @loc astc_file.hydro:232
+								// @loc astc.hydro:232
 								t0 = 1
 								mem32[r_s0 + 16] = t0
-								// @loc astc_file.hydro:233
+								// @loc astc.hydro:233
 								t0 = 0
 								mem32[r_s0 + 20] = t0
-								// @loc astc_file.hydro:234
+								// @loc astc.hydro:234
 								t0 = 22
 								mem32[r_s0 + 24] = t0
-								// @loc astc_file.hydro:235
+								// @loc astc.hydro:235
 								t0 = mem32[r_s1 + 16]
 								mem32[r_s0 + 28] = t0
-								// @loc astc_file.hydro:236
+								// @loc astc.hydro:236
 								t0 = 1
 								mem16[r_s0 + 32] = t0
-								// @loc astc_file.hydro:237
+								// @loc astc.hydro:237
 								t0 = 1
 								mem16[r_s0 + 34] = t0
-								// @loc astc_file.hydro:238
+								// @loc astc.hydro:238
 								t0 = 8
 								mem8[r_s0 + 36] = t0
-								// @loc astc_file.hydro:239
+								// @loc astc.hydro:239
 								t0 = 4
 								mem8[r_s0 + 37] = t0
-								// @loc astc_file.hydro:240
+								// @loc astc.hydro:240
 								t0 = 1
 								mem8[r_s0 + 38] = t0
-								// @loc astc_file.hydro:241
+								// @loc astc.hydro:241
 								t0 = 1
 								mem8[r_s0 + 39] = t0
-								// @loc astc_file.hydro:242
+								// @loc astc.hydro:242
 								t0 = 0
 								mem64[r_s0 + 48] = t0
-								// @loc astc_file.hydro:243
+								// @loc astc.hydro:243
 								t0 := r_s2
 								mem64[r_s0 + 56] = t0
-								// @loc astc_file.hydro:244
+								// @loc astc.hydro:244
 								r0 = 0
 								.L62:
 							end
 							ret
 						end
 
-					// @hydro-local _write_header dst *u8 astc_file.hydro 247 1 0 0 8 7
-					// @hydro-local _write_header width u32 astc_file.hydro 247 1 1 0 4 7
-					// @hydro-local _write_header height u32 astc_file.hydro 247 1 2 0 4 7
-					// @hydro-local _write_header bx u32 astc_file.hydro 247 1 3 0 4 7
-					// @hydro-local _write_header by u32 astc_file.hydro 247 1 4 0 4 7
-					// @loc astc_file.hydro:247
+					// @hydro-local _write_header dst *u8 astc.hydro 247 1 0 0 8 7
+					// @hydro-local _write_header width u32 astc.hydro 247 1 1 0 4 7
+					// @hydro-local _write_header height u32 astc.hydro 247 1 2 0 4 7
+					// @hydro-local _write_header bx u32 astc.hydro 247 1 3 0 4 7
+					// @hydro-local _write_header by u32 astc.hydro 247 1 4 0 4 7
+					// @loc astc.hydro:247
 					align 4
 					_write_header:
 						do
@@ -1628,12 +1628,12 @@ contract _hydro_cb_40
 								r_s1:32 := a1:32
 								r_s2:32 := a2:32
 								r_s3:32 := a3:32
-								// @loc astc_file.hydro:248
+								// @loc astc.hydro:248
 								a0 := r_s0
 								a1 = 0
 								movi @a2, 1554098963
 								invoke _wr_u32_le
-								// @loc astc_file.hydro:249
+								// @loc astc.hydro:249
 								t0 := r_s3
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
@@ -1643,7 +1643,7 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L65:
-								// @loc astc_file.hydro:250
+								// @loc astc.hydro:250
 								t0 := r_s4
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
@@ -1653,24 +1653,24 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L66:
-								// @loc astc_file.hydro:251
+								// @loc astc.hydro:251
 								t0 := r_s0
 								t0 += 6
 								t1 := t0
 								t0 = 1
 								mem8[t1] = t0
 								.L67:
-								// @loc astc_file.hydro:252
+								// @loc astc.hydro:252
 								a0 := r_s0
 								a1 = 7
 								a2 := r_s1
 								invoke _wr_u24_le
-								// @loc astc_file.hydro:253
+								// @loc astc.hydro:253
 								a0 := r_s0
 								a1 = 10
 								a2 := r_s2
 								invoke _wr_u24_le
-								// @loc astc_file.hydro:254
+								// @loc astc.hydro:254
 								a0 := r_s0
 								a1 = 13
 								a2 = 1
@@ -1680,9 +1680,9 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local probe src const*u8 astc_file.hydro 257 1 0 0 8 7
-					// @hydro-local probe src_len usize astc_file.hydro 257 1 1 0 8 7
-					// @loc astc_file.hydro:257
+					// @hydro-local probe src const*u8 astc.hydro 257 1 0 0 8 7
+					// @hydro-local probe src_len usize astc.hydro 257 1 1 0 8 7
+					// @loc astc.hydro:257
 					align 4
 					probe:
 						do
@@ -1693,7 +1693,7 @@ contract _hydro_cb_40
 							frame save abi.lr, abi.s0, abi.s1, align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc astc_file.hydro:258
+								// @loc astc.hydro:258
 								if r_s0 == 0 then
 									goto .L70
 								end
@@ -1702,11 +1702,11 @@ contract _hydro_cb_40
 									goto .L69
 								end
 								.L70:
-								// @loc astc_file.hydro:259
+								// @loc astc.hydro:259
 								r0 = 0
 								goto .L68
 								.L69:
-								// @loc astc_file.hydro:261
+								// @loc astc.hydro:261
 								a0 := r_s0
 								a1 = 0
 								invoke _rd_u32_le
@@ -1726,12 +1726,12 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local decode_header src const*u8 astc_file.hydro 264 1 0 0 8 7
-					// @hydro-local decode_header src_len usize astc_file.hydro 264 1 2 0 8 7
-					// @hydro-local decode_header out_info *it.ImageInfo astc_file.hydro 264 1 1 0 8 7
-					// @hydro-local decode_header hdr _AstcHeader astc_file.hydro 268 0 0 8 32 2
-					// @hydro-local decode_header rc i32 astc_file.hydro 269 0 0 0 4 2
-					// @loc astc_file.hydro:264
+					// @hydro-local decode_header src const*u8 astc.hydro 264 1 0 0 8 7
+					// @hydro-local decode_header src_len usize astc.hydro 264 1 2 0 8 7
+					// @hydro-local decode_header out_info *it.ImageInfo astc.hydro 264 1 1 0 8 7
+					// @hydro-local decode_header hdr _AstcHeader astc.hydro 268 0 0 8 32 2
+					// @hydro-local decode_header rc i32 astc.hydro 269 0 0 0 4 2
+					// @loc astc.hydro:264
 					align 4
 					decode_header:
 						do
@@ -1743,7 +1743,7 @@ contract _hydro_cb_40
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
-								// @loc astc_file.hydro:265
+								// @loc astc.hydro:265
 								if r_s0 == 0 then
 									goto .L73
 								end
@@ -1751,13 +1751,13 @@ contract _hydro_cb_40
 									goto .L72
 								end
 								.L73:
-								// @loc astc_file.hydro:266
+								// @loc astc.hydro:266
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L71
 								.L72:
-								// @loc astc_file.hydro:268
-								// @loc astc_file.hydro:269
+								// @loc astc.hydro:268
+								// @loc astc.hydro:269
 								a0 := r_s0
 								t0 := r_s2
 								a1 := t0
@@ -1767,14 +1767,14 @@ contract _hydro_cb_40
 								t0 := r0
 								t0 = sext32(t0)
 								mem64[stack + frame.l4] = t0
-								// @loc astc_file.hydro:270
+								// @loc astc.hydro:270
 								if t0 ~= 0 then
-									// @loc astc_file.hydro:271
+									// @loc astc.hydro:271
 									t0 = mem64[stack + frame.l4]
 									r0 := t0
 									goto .L71
 								end
-								// @loc astc_file.hydro:273
+								// @loc astc.hydro:273
 								addr_stack @t0, frame.l3
 								a0 := t0
 								a1 := r_s1
@@ -1784,17 +1784,17 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc astc_file.hydro 276 1 0 0 8 7
-					// @hydro-local decode hdr _AstcHeader astc_file.hydro 280 0 0 24 32 2
-					// @hydro-local decode rc i32 astc_file.hydro 281 0 0 8 4 2
-					// @hydro-local decode src_blocks const*u8 astc_file.hydro 296 1 2 0 8 6
-					// @hydro-local decode dst_cap u64 astc_file.hydro 297 1 3 0 8 6
-					// @hydro-local decode keep_blocks bool astc_file.hydro 298 1 1 0 1 6
-					// @hydro-local decode want_fmt u32 astc_file.hydro 311 1 1 0 4 6
-					// @hydro-local decode pixels u64 astc_file.hydro 319 1 1 0 8 6
-					// @hydro-local decode req tex_codec.TexBlockDecodeReq astc_file.hydro 327 0 0 56 48 2
-					// @hydro-local decode drc i64 astc_file.hydro 337 0 0 16 8 2
-					// @loc astc_file.hydro:276
+					// @hydro-local decode desc const*it.DecodeDesc astc.hydro 276 1 0 0 8 7
+					// @hydro-local decode hdr _AstcHeader astc.hydro 280 0 0 24 32 2
+					// @hydro-local decode rc i32 astc.hydro 281 0 0 8 4 2
+					// @hydro-local decode src_blocks const*u8 astc.hydro 296 1 2 0 8 6
+					// @hydro-local decode dst_cap u64 astc.hydro 297 1 3 0 8 6
+					// @hydro-local decode keep_blocks bool astc.hydro 298 1 1 0 1 6
+					// @hydro-local decode want_fmt u32 astc.hydro 311 1 1 0 4 6
+					// @hydro-local decode pixels u64 astc.hydro 319 1 1 0 8 6
+					// @hydro-local decode req tex_codec.TexBlockDecodeReq astc.hydro 327 0 0 56 48 2
+					// @hydro-local decode drc i64 astc.hydro 337 0 0 16 8 2
+					// @loc astc.hydro:276
 					align 4
 					decode:
 						do
@@ -1804,7 +1804,7 @@ contract _hydro_cb_40
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l2: u64, l9: u64, l1: u8[32], l8: u8[48]), align 16
 								r_s0 := a0
-								// @loc astc_file.hydro:277
+								// @loc astc.hydro:277
 								if r_s0 == 0 then
 									goto .L76
 								end
@@ -1817,13 +1817,13 @@ contract _hydro_cb_40
 									goto .L75
 								end
 								.L76:
-								// @loc astc_file.hydro:278
+								// @loc astc.hydro:278
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L74
 								.L75:
-								// @loc astc_file.hydro:280
-								// @loc astc_file.hydro:281
+								// @loc astc.hydro:280
+								// @loc astc.hydro:281
 								t0 = mem64[r_s0]
 								a0 := t0
 								t0 = mem64[r_s0 + 8]
@@ -1834,14 +1834,14 @@ contract _hydro_cb_40
 								t0 := r0
 								t0 = sext32(t0)
 								mem64[stack + frame.l2] = t0
-								// @loc astc_file.hydro:282
+								// @loc astc.hydro:282
 								if t0 ~= 0 then
-									// @loc astc_file.hydro:283
+									// @loc astc.hydro:283
 									t0 = mem64[stack + frame.l2]
 									r0 := t0
 									goto .L74
 								end
-								// @loc astc_file.hydro:285
+								// @loc astc.hydro:285
 								t0 = mem32[r_s0 + 64]
 								if t0 ~= 0 then
 									goto .L78
@@ -1851,15 +1851,15 @@ contract _hydro_cb_40
 									goto .L77
 								end
 								.L78:
-								// @loc astc_file.hydro:286
+								// @loc astc.hydro:286
 								movi @t0, 18446744073709551609
 								r0 := t0
 								goto .L74
 								.L77:
-								// @loc astc_file.hydro:289
+								// @loc astc.hydro:289
 								t0 = mem64[r_s0 + 48]
 								if t0 ~= 0 then
-									// @loc astc_file.hydro:290
+									// @loc astc.hydro:290
 									addr_stack @t0, frame.l1
 									a0 := t0
 									t0 = mem64[r_s0 + 48]
@@ -1868,23 +1868,23 @@ contract _hydro_cb_40
 									t0 := r0
 									t0 = sext32(t0)
 									mem64[stack + frame.l2] = t0
-									// @loc astc_file.hydro:291
+									// @loc astc.hydro:291
 									if t0 ~= 0 then
-										// @loc astc_file.hydro:292
+										// @loc astc.hydro:292
 										t0 = mem64[stack + frame.l2]
 										r0 := t0
 										goto .L74
 									end
 								end
-								// @loc astc_file.hydro:296
+								// @loc astc.hydro:296
 								t0 = mem64[r_s0]
 								mem64[stack + frame.e0] = t0
 								t0 += 16
 								r_s2 := t0
-								// @loc astc_file.hydro:297
+								// @loc astc.hydro:297
 								t0 = mem64[r_s0 + 24]
 								r_s3 := t0
-								// @loc astc_file.hydro:298
+								// @loc astc.hydro:298
 								t0 = mem32[r_s0 + 76]
 								t1 = 2
 								t0:32 &= t1:32
@@ -1916,7 +1916,7 @@ contract _hydro_cb_40
 								end
 								.L79:
 								r_s1 := t0
-								// @loc astc_file.hydro:299
+								// @loc astc.hydro:299
 								if r_s1 ~= 0 then
 									goto .L80
 								end
@@ -1929,21 +1929,21 @@ contract _hydro_cb_40
 								if t0 == 46 then
 									goto .L80
 								end
-								// @loc astc_file.hydro:300
+								// @loc astc.hydro:300
 								r_s1 = 1
 								.L80:
-								// @loc astc_file.hydro:303
+								// @loc astc.hydro:303
 								if r_s1 ~= 0 then
-									// @loc astc_file.hydro:304
+									// @loc astc.hydro:304
 									addr_stack @t0, frame.l1
 									t0 = mem64[t0 + 24]
 									if r_s3 <u t0 then
-										// @loc astc_file.hydro:305
+										// @loc astc.hydro:305
 										movi @t0, 18446744073709551612
 										r0 := t0
 										goto .L74
 									end
-									// @loc astc_file.hydro:307
+									// @loc astc.hydro:307
 									t0 = mem64[r_s0 + 16]
 									a0 := t0
 									a1 := r_s2
@@ -1951,19 +1951,19 @@ contract _hydro_cb_40
 									t0 = mem64[t0 + 24]
 									a2 := t0
 									invoke _copy_bytes
-									// @loc astc_file.hydro:308
+									// @loc astc.hydro:308
 									r0 = 0
 									goto .L74
 								end
-								// @loc astc_file.hydro:311
+								// @loc astc.hydro:311
 								t0 = mem32[r_s0 + 68]
 								r_s1 := t0
-								// @loc astc_file.hydro:312
+								// @loc astc.hydro:312
 								if r_s1 == 0 then
-									// @loc astc_file.hydro:313
+									// @loc astc.hydro:313
 									r_s1 = 1
 								end
-								// @loc astc_file.hydro:315
+								// @loc astc.hydro:315
 								if r_s1 ~= 1 then
 									goto .L82
 								end
@@ -1973,12 +1973,12 @@ contract _hydro_cb_40
 									goto .L81
 								end
 								.L82:
-								// @loc astc_file.hydro:316
+								// @loc astc.hydro:316
 								movi @t0, 18446744073709551613
 								r0 := t0
 								goto .L74
 								.L81:
-								// @loc astc_file.hydro:319
+								// @loc astc.hydro:319
 								addr_stack @t0, frame.l1
 								t0 = mem32[t0]
 								mem64[stack + frame.e0] = t0
@@ -1988,30 +1988,30 @@ contract _hydro_cb_40
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s1 := t0
-								// @loc astc_file.hydro:320
+								// @loc astc.hydro:320
 								movi @t0, 4611686018427387903
 								if r_s1 >u t0 then
-									// @loc astc_file.hydro:321
+									// @loc astc.hydro:321
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L74
 								end
-								// @loc astc_file.hydro:323
+								// @loc astc.hydro:323
 								t0 := r_s1
 								t0 <<= 2
 								if r_s3 <u t0 then
-									// @loc astc_file.hydro:324
+									// @loc astc.hydro:324
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L74
 								end
-								// @loc astc_file.hydro:327
-								// @loc astc_file.hydro:328
+								// @loc astc.hydro:327
+								// @loc astc.hydro:328
 								addr_stack @t0, frame.l8
 								t1 := t0
 								t0 := r_s2
 								mem64[t1] = t0
-								// @loc astc_file.hydro:329
+								// @loc astc.hydro:329
 								addr_stack @t0, frame.l8
 								t0 += 8
 								mem64[stack + frame.e0] = t0
@@ -2019,19 +2019,19 @@ contract _hydro_cb_40
 								t0 = mem64[t0 + 24]
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc astc_file.hydro:330
+								// @loc astc.hydro:330
 								addr_stack @t0, frame.l8
 								t0 += 16
 								t1 := t0
 								t0 = mem64[r_s0 + 16]
 								mem64[t1] = t0
-								// @loc astc_file.hydro:331
+								// @loc astc.hydro:331
 								addr_stack @t0, frame.l8
 								t0 += 24
 								t1 := t0
 								t0 = mem64[r_s0 + 24]
 								mem64[t1] = t0
-								// @loc astc_file.hydro:332
+								// @loc astc.hydro:332
 								addr_stack @t0, frame.l8
 								t0 += 32
 								mem64[stack + frame.e0] = t0
@@ -2039,7 +2039,7 @@ contract _hydro_cb_40
 								t0 = mem32[t0]
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc astc_file.hydro:333
+								// @loc astc.hydro:333
 								addr_stack @t0, frame.l8
 								t0 += 36
 								mem64[stack + frame.e0] = t0
@@ -2047,61 +2047,61 @@ contract _hydro_cb_40
 								t0 = mem32[t0 + 4]
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
-								// @loc astc_file.hydro:334
+								// @loc astc.hydro:334
 								addr_stack @t0, frame.l8
 								t0 += 40
 								t1 := t0
 								t0 = 8
 								mem16[t1] = t0
-								// @loc astc_file.hydro:335
+								// @loc astc.hydro:335
 								addr_stack @t0, frame.l8
 								t0 += 42
 								t1 := t0
 								t0 = 0
 								mem16[t1] = t0
-								// @loc astc_file.hydro:336
+								// @loc astc.hydro:336
 								addr_stack @t0, frame.l8
 								t0 += 44
 								t1 := t0
 								t0 = 0
 								mem32[t1] = t0
-								// @loc astc_file.hydro:337
+								// @loc astc.hydro:337
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke tex_codec.decode_blocks
 								t0 := r0
 								mem64[stack + frame.l9] = t0
-								// @loc astc_file.hydro:338
+								// @loc astc.hydro:338
 								if t0 <s 0 then
-									// @loc astc_file.hydro:339
+									// @loc astc.hydro:339
 									t0 = mem64[stack + frame.l9]
 									movi @t1, 18446744073709551613
 									if t0 == t1 then
-										// @loc astc_file.hydro:340
+										// @loc astc.hydro:340
 										movi @t0, 18446744073709551612
 										r0 := t0
 										goto .L74
 									end
-									// @loc astc_file.hydro:342
+									// @loc astc.hydro:342
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L74
 								end
-								// @loc astc_file.hydro:344
+								// @loc astc.hydro:344
 								r0 = 0
 								.L74:
 							end
 							ret
 						end
 
-					// @hydro-local encode_bound width u32 astc_file.hydro 347 2 3 0 4 7
-					// @hydro-local encode_bound height u32 astc_file.hydro 347 1 0 0 4 7
-					// @hydro-local encode_bound flags u32 astc_file.hydro 347 1 1 0 4 7
-					// @hydro-local encode_bound nbx u64 astc_file.hydro 351 2 3 0 8 6
-					// @hydro-local encode_bound nby u64 astc_file.hydro 352 1 0 0 8 6
-					// @hydro-local encode_bound blocks u64 astc_file.hydro 356 2 3 0 8 6
-					// @hydro-local encode_bound payload u64 astc_file.hydro 360 2 3 0 8 6
-					// @loc astc_file.hydro:347
+					// @hydro-local encode_bound width u32 astc.hydro 347 2 3 0 4 7
+					// @hydro-local encode_bound height u32 astc.hydro 347 1 0 0 4 7
+					// @hydro-local encode_bound flags u32 astc.hydro 347 1 1 0 4 7
+					// @hydro-local encode_bound nbx u64 astc.hydro 351 2 3 0 8 6
+					// @hydro-local encode_bound nby u64 astc.hydro 352 1 0 0 8 6
+					// @hydro-local encode_bound blocks u64 astc.hydro 356 2 3 0 8 6
+					// @hydro-local encode_bound payload u64 astc.hydro 360 2 3 0 8 6
+					// @loc astc.hydro:347
 					align 4
 					encode_bound:
 						do
@@ -2113,7 +2113,7 @@ contract _hydro_cb_40
 								r_s8:32 := a0:32
 								r_s0:32 := a1:32
 								r_s1:32 := a2:32
-								// @loc astc_file.hydro:348
+								// @loc astc.hydro:348
 								if r_s8 == 0 then
 									goto .L85
 								end
@@ -2129,21 +2129,21 @@ contract _hydro_cb_40
 									goto .L84
 								end
 								.L85:
-								// @loc astc_file.hydro:349
+								// @loc astc.hydro:349
 								r0 = 0
 								goto .L83
 								.L84:
-								// @loc astc_file.hydro:351
+								// @loc astc.hydro:351
 								t0 := r_s8
 								t0 += 3
 								t0 >>= 2
 								r_s8 := t0
-								// @loc astc_file.hydro:352
+								// @loc astc.hydro:352
 								t0 := r_s0
 								t0 += 3
 								t0 >>= 2
 								r_s0 := t0
-								// @loc astc_file.hydro:353
+								// @loc astc.hydro:353
 								movi @t0, 18446744073709551615
 								t1 := r_s0
 								if t1 == 0 then
@@ -2159,26 +2159,26 @@ contract _hydro_cb_40
 									end
 								end
 								if r_s8 >u t0 then
-									// @loc astc_file.hydro:354
+									// @loc astc.hydro:354
 									r0 = 0
 									goto .L83
 								end
-								// @loc astc_file.hydro:356
+								// @loc astc.hydro:356
 								t0 := r_s8
 								t0 *= r_s0
 								r_s8 := t0
-								// @loc astc_file.hydro:357
+								// @loc astc.hydro:357
 								movi @t0, 1152921504606846974
 								if r_s8 >u t0 then
-									// @loc astc_file.hydro:358
+									// @loc astc.hydro:358
 									r0 = 0
 									goto .L83
 								end
-								// @loc astc_file.hydro:360
+								// @loc astc.hydro:360
 								t0 := r_s8
 								t0 <<= 4
 								r_s8 := t0
-								// @loc astc_file.hydro:361
+								// @loc astc.hydro:361
 								if r_s1 ~= 0 then
 									goto .L86
 								end
@@ -2186,11 +2186,11 @@ contract _hydro_cb_40
 								if r_s8 <=u t0 then
 									goto .L86
 								end
-								// @loc astc_file.hydro:362
+								// @loc astc.hydro:362
 								r0 = 0
 								goto .L83
 								.L86:
-								// @loc astc_file.hydro:364
+								// @loc astc.hydro:364
 								t0 := r_s8
 								t0 += 16
 								r0 := t0
@@ -2199,28 +2199,28 @@ contract _hydro_cb_40
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc astc_file.hydro 367 1 0 0 8 7
-					// @hydro-local encode fmt u32 astc_file.hydro 375 1 1 0 4 6
-					// @hydro-local encode nbx u64 astc_file.hydro 384 1 2 0 8 6
-					// @hydro-local encode nby u64 astc_file.hydro 385 1 3 0 8 6
-					// @hydro-local encode blocks u64 astc_file.hydro 389 1 2 0 8 6
-					// @hydro-local encode payload u64 astc_file.hydro 393 1 2 0 8 6
-					// @hydro-local encode total u64 astc_file.hydro 397 1 3 0 8 6
-					// @hydro-local encode dst_blocks *u8 astc_file.hydro 403 1 3 0 8 6
-					// @hydro-local encode rem_cap usize astc_file.hydro 404 1 4 0 8 6
-					// @hydro-local encode written usize astc_file.hydro 405 1 3 0 8 6
-					// @hydro-local encode erc i64 astc_file.hydro 405 0 0 24 8 2
-					// @hydro-local encode bx u32 astc_file.hydro 419 1 1 0 4 6
-					// @hydro-local encode by u32 astc_file.hydro 419 0 0 32 4 2
-					// @hydro-local encode nbx u64 astc_file.hydro 424 1 2 0 8 6
-					// @hydro-local encode nby u64 astc_file.hydro 425 1 4 0 8 6
-					// @hydro-local encode row_bytes u64 astc_file.hydro 429 1 2 0 8 6
-					// @hydro-local encode payload u64 astc_file.hydro 433 1 3 0 8 6
-					// @hydro-local encode total u64 astc_file.hydro 437 0 0 40 8 2
-					// @hydro-local encode src_stride u64 astc_file.hydro 442 1 3 0 8 6
-					// @hydro-local encode dst_blocks *u8 astc_file.hydro 450 0 0 48 8 2
-					// @hydro-local encode y u64 astc_file.hydro 451 1 1 0 8 6
-					// @loc astc_file.hydro:367
+					// @hydro-local encode desc const*it.EncodeDesc astc.hydro 367 1 0 0 8 7
+					// @hydro-local encode fmt u32 astc.hydro 375 1 1 0 4 6
+					// @hydro-local encode nbx u64 astc.hydro 384 1 2 0 8 6
+					// @hydro-local encode nby u64 astc.hydro 385 1 3 0 8 6
+					// @hydro-local encode blocks u64 astc.hydro 389 1 2 0 8 6
+					// @hydro-local encode payload u64 astc.hydro 393 1 2 0 8 6
+					// @hydro-local encode total u64 astc.hydro 397 1 3 0 8 6
+					// @hydro-local encode dst_blocks *u8 astc.hydro 403 1 3 0 8 6
+					// @hydro-local encode rem_cap usize astc.hydro 404 1 4 0 8 6
+					// @hydro-local encode written usize astc.hydro 405 1 3 0 8 6
+					// @hydro-local encode erc i64 astc.hydro 405 0 0 24 8 2
+					// @hydro-local encode bx u32 astc.hydro 419 1 1 0 4 6
+					// @hydro-local encode by u32 astc.hydro 419 0 0 32 4 2
+					// @hydro-local encode nbx u64 astc.hydro 424 1 2 0 8 6
+					// @hydro-local encode nby u64 astc.hydro 425 1 4 0 8 6
+					// @hydro-local encode row_bytes u64 astc.hydro 429 1 2 0 8 6
+					// @hydro-local encode payload u64 astc.hydro 433 1 3 0 8 6
+					// @hydro-local encode total u64 astc.hydro 437 0 0 40 8 2
+					// @hydro-local encode src_stride u64 astc.hydro 442 1 3 0 8 6
+					// @hydro-local encode dst_blocks *u8 astc.hydro 450 0 0 48 8 2
+					// @hydro-local encode y u64 astc.hydro 451 1 1 0 8 6
+					// @loc astc.hydro:367
 					align 4
 					encode:
 						do
@@ -2230,7 +2230,7 @@ contract _hydro_cb_40
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l10: u64, l12: u64, l17: u64, l19: u64), outargs 48, align 16
 								r_s0 := a0
-								// @loc astc_file.hydro:368
+								// @loc astc.hydro:368
 								if r_s0 == 0 then
 									goto .L89
 								end
@@ -2247,12 +2247,12 @@ contract _hydro_cb_40
 									goto .L88
 								end
 								.L89:
-								// @loc astc_file.hydro:369
+								// @loc astc.hydro:369
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L87
 								.L88:
-								// @loc astc_file.hydro:371
+								// @loc astc.hydro:371
 								t0 = mem32[r_s0 + 48]
 								if t0 == 0 then
 									goto .L91
@@ -2272,22 +2272,22 @@ contract _hydro_cb_40
 									goto .L90
 								end
 								.L91:
-								// @loc astc_file.hydro:372
+								// @loc astc.hydro:372
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L87
 								.L90:
-								// @loc astc_file.hydro:375
+								// @loc astc.hydro:375
 								t0 = mem32[r_s0 + 60]
 								r_s1 := t0
-								// @loc astc_file.hydro:376
+								// @loc astc.hydro:376
 								if r_s1 == 0 then
-									// @loc astc_file.hydro:377
+									// @loc astc.hydro:377
 									r_s1 = 1
 								end
-								// @loc astc_file.hydro:380
+								// @loc astc.hydro:380
 								if r_s1 == 1 then
-									// @loc astc_file.hydro:381
+									// @loc astc.hydro:381
 									t0 = mem32[r_s0 + 56]
 									if t0 == 0 then
 										goto .L92
@@ -2301,22 +2301,22 @@ contract _hydro_cb_40
 									if t0 == t1 then
 										goto .L92
 									end
-									// @loc astc_file.hydro:382
+									// @loc astc.hydro:382
 									movi @t0, 18446744073709551613
 									r0 := t0
 									goto .L87
 									.L92:
-									// @loc astc_file.hydro:384
+									// @loc astc.hydro:384
 									t0 = mem32[r_s0 + 48]
 									t0 += 3
 									t0 >>= 2
 									r_s2 := t0
-									// @loc astc_file.hydro:385
+									// @loc astc.hydro:385
 									t0 = mem32[r_s0 + 52]
 									t0 += 3
 									t0 >>= 2
 									r_s3 := t0
-									// @loc astc_file.hydro:386
+									// @loc astc.hydro:386
 									movi @t0, 18446744073709551615
 									t1 := r_s3
 									if t1 == 0 then
@@ -2332,48 +2332,48 @@ contract _hydro_cb_40
 										end
 									end
 									if r_s2 >u t0 then
-										// @loc astc_file.hydro:387
+										// @loc astc.hydro:387
 										movi @t0, 18446744073709551611
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:389
+									// @loc astc.hydro:389
 									t0 := r_s2
 									t0 *= r_s3
 									r_s2 := t0
-									// @loc astc_file.hydro:390
+									// @loc astc.hydro:390
 									movi @t0, 1152921504606846974
 									if r_s2 >u t0 then
-										// @loc astc_file.hydro:391
+										// @loc astc.hydro:391
 										movi @t0, 18446744073709551611
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:393
+									// @loc astc.hydro:393
 									t0 := r_s2
 									t0 <<= 4
 									r_s2 := t0
-									// @loc astc_file.hydro:394
+									// @loc astc.hydro:394
 									movi @t0, 4294967295
 									if r_s2 >u t0 then
-										// @loc astc_file.hydro:395
+										// @loc astc.hydro:395
 										movi @t0, 18446744073709551611
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:397
+									// @loc astc.hydro:397
 									t0 := r_s2
 									t0 += 16
 									r_s3 := t0
-									// @loc astc_file.hydro:398
+									// @loc astc.hydro:398
 									t0 = mem64[r_s0 + 16]
 									if t0 <u r_s3 then
-										// @loc astc_file.hydro:399
+										// @loc astc.hydro:399
 										movi @t0, 18446744073709551612
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:402
+									// @loc astc.hydro:402
 									t0 = mem64[r_s0 + 8]
 									a0 := t0
 									t0 = mem32[r_s0 + 48]
@@ -2390,16 +2390,16 @@ contract _hydro_cb_40
 										mov x4, @t0
 									end
 									invoke _write_header
-									// @loc astc_file.hydro:403
+									// @loc astc.hydro:403
 									t0 = mem64[r_s0 + 8]
 									mem64[stack + frame.e0] = t0
 									t0 += 16
 									r_s3 := t0
-									// @loc astc_file.hydro:404
+									// @loc astc.hydro:404
 									t0 = mem64[r_s0 + 16]
 									t0 -= 16
 									r_s4 := t0
-									// @loc astc_file.hydro:405
+									// @loc astc.hydro:405
 									t0 = mem64[r_s0]
 									a0 := t0
 									t0 = mem32[r_s0 + 48]
@@ -2418,50 +2418,50 @@ contract _hydro_cb_40
 									invoke tex_codec.encode_astc_4x4
 									r_s3 := r0
 									mem64[stack + frame.l10] = r1
-									// @loc astc_file.hydro:406
+									// @loc astc.hydro:406
 									t0 := r1
 									if t0 ~= 0 then
-										// @loc astc_file.hydro:407
+										// @loc astc.hydro:407
 										t0 = mem64[stack + frame.l10]
 										movi @t1, 18446744073709551613
 										if t0 == t1 then
-											// @loc astc_file.hydro:408
+											// @loc astc.hydro:408
 											movi @t0, 18446744073709551612
 											r0 := t0
 											goto .L87
 										end
-										// @loc astc_file.hydro:410
+										// @loc astc.hydro:410
 										movi @t0, 18446744073709551615
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:412
+									// @loc astc.hydro:412
 									t0 := r_s3
 									if t0 ~= r_s2 then
-										// @loc astc_file.hydro:413
+										// @loc astc.hydro:413
 										movi @t0, 18446744073709551614
 										r0 := t0
 										goto .L87
 									end
-									// @loc astc_file.hydro:415
+									// @loc astc.hydro:415
 									t0 = mem64[r_s0 + 40]
 									mem64[stack + frame.e0] = t0
 									t0 := r_s2
 									t0 += 16
 									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
-									// @loc astc_file.hydro:416
+									// @loc astc.hydro:416
 									r0 = 0
 									goto .L87
 								end
-								// @loc astc_file.hydro:419
+								// @loc astc.hydro:419
 								a0 := r_s1
 								invoke _fmt_to_footprint
 								t0:32 := r0:32
 								r_s1 := t0
 								t0:32 := r1:32
 								mem64[stack + frame.l12] = t0
-								// @loc astc_file.hydro:420
+								// @loc astc.hydro:420
 								if r_s1 == 0 then
 									goto .L94
 								end
@@ -2470,12 +2470,12 @@ contract _hydro_cb_40
 									goto .L93
 								end
 								.L94:
-								// @loc astc_file.hydro:421
+								// @loc astc.hydro:421
 								movi @t0, 18446744073709551613
 								r0 := t0
 								goto .L87
 								.L93:
-								// @loc astc_file.hydro:424
+								// @loc astc.hydro:424
 								t0 = mem32[r_s0 + 48]
 								mem64[stack + frame.e0] = t0
 								t0 := r_s1
@@ -2500,7 +2500,7 @@ contract _hydro_cb_40
 									end
 								end
 								r_s2 := t0
-								// @loc astc_file.hydro:425
+								// @loc astc.hydro:425
 								t0 = mem32[r_s0 + 52]
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l12]
@@ -2525,19 +2525,19 @@ contract _hydro_cb_40
 									end
 								end
 								r_s4 := t0
-								// @loc astc_file.hydro:426
+								// @loc astc.hydro:426
 								movi @t0, 1152921504606846975
 								if r_s2 >u t0 then
-									// @loc astc_file.hydro:427
+									// @loc astc.hydro:427
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L87
 								end
-								// @loc astc_file.hydro:429
+								// @loc astc.hydro:429
 								t0 := r_s2
 								t0 <<= 4
 								r_s2 := t0
-								// @loc astc_file.hydro:430
+								// @loc astc.hydro:430
 								movi @t0, 18446744073709551615
 								t1 := r_s4
 								if t1 == 0 then
@@ -2553,53 +2553,53 @@ contract _hydro_cb_40
 									end
 								end
 								if r_s2 >u t0 then
-									// @loc astc_file.hydro:431
+									// @loc astc.hydro:431
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L87
 								end
-								// @loc astc_file.hydro:433
+								// @loc astc.hydro:433
 								t0 := r_s2
 								t0 *= r_s4
 								r_s3 := t0
-								// @loc astc_file.hydro:434
+								// @loc astc.hydro:434
 								movi @t0, 18446744073709551599
 								if r_s3 >u t0 then
-									// @loc astc_file.hydro:435
+									// @loc astc.hydro:435
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L87
 								end
-								// @loc astc_file.hydro:437
+								// @loc astc.hydro:437
 								t0 := r_s3
 								t0 += 16
 								mem64[stack + frame.l17] = t0
-								// @loc astc_file.hydro:438
+								// @loc astc.hydro:438
 								t0 = mem64[r_s0 + 16]
 								t1 = mem64[stack + frame.l17]
 								if t0 <u t1 then
-									// @loc astc_file.hydro:439
+									// @loc astc.hydro:439
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L87
 								end
-								// @loc astc_file.hydro:442
+								// @loc astc.hydro:442
 								t0 = mem32[r_s0 + 56]
 								r_s3 := t0
-								// @loc astc_file.hydro:443
+								// @loc astc.hydro:443
 								if r_s3 == 0 then
-									// @loc astc_file.hydro:444
+									// @loc astc.hydro:444
 									r_s3 := r_s2
 								else
-									// @loc astc_file.hydro:445
+									// @loc astc.hydro:445
 									if r_s3 <u r_s2 then
-										// @loc astc_file.hydro:446
+										// @loc astc.hydro:446
 										movi @t0, 18446744073709551615
 										r0 := t0
 										goto .L87
 									end
 								end
-								// @loc astc_file.hydro:449
+								// @loc astc.hydro:449
 								t0 = mem64[r_s0 + 8]
 								a0 := t0
 								t0 = mem32[r_s0 + 48]
@@ -2616,19 +2616,19 @@ contract _hydro_cb_40
 									mov x4, @t0
 								end
 								invoke _write_header
-								// @loc astc_file.hydro:450
+								// @loc astc.hydro:450
 								t0 = mem64[r_s0 + 8]
 								mem64[stack + frame.e0] = t0
 								t0 += 16
 								mem64[stack + frame.l19] = t0
-								// @loc astc_file.hydro:451
+								// @loc astc.hydro:451
 								r_s1 = 0
-								// @loc astc_file.hydro:452
+								// @loc astc.hydro:452
 								.L95:
 								if r_s1 >=u r_s4 then
 									goto .L96
 								end
-								// @loc astc_file.hydro:453
+								// @loc astc.hydro:453
 								t0 := r_s1
 								t0 *= r_s2
 								mem64[stack + frame.e0] = t0
@@ -2650,18 +2650,18 @@ contract _hydro_cb_40
 								a0 = mem64[stack + frame.e0]
 								a1 = mem64[stack + frame.e1]
 								invoke _copy_bytes
-								// @loc astc_file.hydro:454
+								// @loc astc.hydro:454
 								t0 := r_s1
 								t0 += 1
 								r_s1 := t0
 								goto .L95
 								.L96:
-								// @loc astc_file.hydro:456
+								// @loc astc.hydro:456
 								t0 = mem64[r_s0 + 40]
 								t1 := t0
 								t0 = mem64[stack + frame.l17]
 								mem64[t1] = t0
-								// @loc astc_file.hydro:457
+								// @loc astc.hydro:457
 								r0 = 0
 								.L87:
 							end
@@ -2672,8 +2672,7 @@ contract _hydro_cb_40
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=astc_file.hydro ver=1.0.0 blake3=a5269220f6c0d71c57816154b96a08cc1b239dc5c84795ca3e8f9a3339fcc50a
-					// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=e2f96b74f91092632d74929a7c6d37362a1155814cb44423aa49f5048cf792e6
+					// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 					// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 					// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
 					// @hydro-input kind=asm path=std/compress/corphish/aquajet.asm ver=1.0.0 blake3=0403ca412ce1af42a846c9296917eb119480a08eb21195e02f9eee72ccbd12aa
@@ -2691,8 +2690,9 @@ contract _hydro_cb_40
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b78a216019e5671b0e1db43ddec040a6e40bbf99ad41168c0719e80043d3bd1d
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=784958788e09655062925447151adbb4a3a8fdbf9029bf42cae0f8649775ae5e
+					// @hydro-input kind=hydro path=std/image/astc.hydro ver=1.0.0 blake3=53e5e6b46b607b68e26300c705fb7b64ca36edce1ba2aa5f54409b851b306cb5
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=39c26a106e2b5bd6952d8e943b15f2ba7e9ad37c042668068d52418ceef82c7c
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=93984b51eee5e76821e21d988d89f22c986dfc980c50c28de932b2c19c24efda
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

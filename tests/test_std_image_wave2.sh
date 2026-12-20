@@ -16,14 +16,14 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave2.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"tools/formats/png.hydro:std/image/png.asm"
-	"tools/formats/hdr.hydro:std/image/hdr.asm"
-	"tools/formats/qoi_img.hydro:std/image/qoi.asm"
-	"tools/formats/gif.hydro:std/image/gif.asm"
-	"tools/formats/pcx.hydro:std/image/pcx.asm"
-	"tools/formats/sgi.hydro:std/image/sgi.asm"
-	"tools/formats/dds.hydro:std/image/dds.asm"
-	"tools/formats/ico.hydro:std/image/ico.asm"
+	"std/image/png.hydro:std/image/png.asm"
+	"std/image/hdr.hydro:std/image/hdr.asm"
+	"std/image/qoi.hydro:std/image/qoi.asm"
+	"std/image/gif.hydro:std/image/gif.asm"
+	"std/image/pcx.hydro:std/image/pcx.asm"
+	"std/image/sgi.hydro:std/image/sgi.asm"
+	"std/image/dds.hydro:std/image/dds.asm"
+	"std/image/ico.hydro:std/image/ico.asm"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 2) ==="

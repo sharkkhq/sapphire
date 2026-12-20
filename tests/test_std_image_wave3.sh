@@ -16,12 +16,12 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave3.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"tools/formats/ktx.hydro:std/image/ktx.asm"
-	"tools/formats/astc_file.hydro:std/image/astc.asm"
-	"tools/formats/exr.hydro:std/image/exr.asm"
-	"tools/formats/jpeg_img.hydro:std/image/jpeg.asm"
-	"tools/formats/webp.hydro:std/image/webp.asm"
-	"tools/formats/tiff.hydro:std/image/tiff.asm"
+	"std/image/ktx.hydro:std/image/ktx.asm"
+	"std/image/astc.hydro:std/image/astc.asm"
+	"std/image/exr.hydro:std/image/exr.asm"
+	"std/image/jpeg.hydro:std/image/jpeg.asm"
+	"std/image/webp.hydro:std/image/webp.asm"
+	"std/image/tiff.hydro:std/image/tiff.asm"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 3) ==="

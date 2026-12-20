@@ -1,4 +1,4 @@
-// tools/bifrost/ergo_pack.hydro — Authoritative Hydro Source for Bifrost Ergo
+// std/bifrost/ergo_pack.hydro — Authoritative Hydro Source for Bifrost Ergo
 // SPK1/SIDX AssetPack + TEX1 Texture Upload + MEX1/MATS/SKEL Scene & Meshlet Loader.
 //
 // Compiles deterministically to `std/bifrost/ergo_pack.asm`

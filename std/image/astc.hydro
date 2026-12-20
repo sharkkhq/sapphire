@@ -1,4 +1,4 @@
-// tools/formats/astc_file.hydro — Freestanding Layer 1 ARM .astc Texture Container Codec
+// std/image/astc.hydro — Freestanding Layer 1 ARM .astc Texture Container Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
 // Authoritative spec: ARM ASTC File Format (16-byte header + raw 128-bit ASTC blocks).
 

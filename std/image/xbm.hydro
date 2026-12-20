@@ -1,4 +1,4 @@
-// tools/formats/xbm.hydro — Layer 1 Freestanding XBM & XPM3 Codec
+// std/image/xbm.hydro — Layer 1 Freestanding XBM & XPM3 Codec
 // Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 // XBM: #define <name>_width/_height/_x_hot/_y_hot + { byte, ... } (1-bit LSB-first).
 // XPM3: /* XPM */ quoted header/colors/rows (cpp 1..2, <=256 colors, None transparency).

@@ -1,4 +1,4 @@
-// tools/formats/tiff.hydro — Freestanding Layer 1 TIFF 6.0 & BigTIFF Codec
+// std/image/tiff.hydro — Freestanding Layer 1 TIFF 6.0 & BigTIFF Codec
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Decodes Classic TIFF (v42) and BigTIFF (v43), little/big endian, strips & tiles, chunky & planar,
 // None/LZW/Deflate/PackBits, horizontal differencing predictor, WhiteIsZero/BlackIsZero/RGB/RGBA/Palette,

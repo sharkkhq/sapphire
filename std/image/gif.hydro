@@ -1,4 +1,4 @@
-// tools/formats/gif.hydro — Layer 1 Freestanding GIF87a / GIF89a Codec (Static + Animated)
+// std/image/gif.hydro — Layer 1 Freestanding GIF87a / GIF89a Codec (Static + Animated)
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Supports:
 //   - GIF87a and GIF89a signatures, Global Color Table (GCT) and Local Color Table (LCT)

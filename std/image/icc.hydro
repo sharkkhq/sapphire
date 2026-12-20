@@ -1,4 +1,4 @@
-// tools/formats/icc.hydro — Layer 1 Freestanding ICC v4.4 Matrix/TRC Profile Parser & Converter
+// std/image/icc.hydro — Layer 1 Freestanding ICC v4.4 Matrix/TRC Profile Parser & Converter
 // Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 // Authoritative spec: ICC.1:2022 (Profile Version 4.4.0.0), all multi-byte integers big-endian,
 // s15Fixed16Number = i32 / 65536.0. Parses RGB and GRAY Matrix/TRC profiles with 'curv'

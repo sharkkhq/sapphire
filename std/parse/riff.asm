@@ -1889,5 +1889,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=riff.hydro ver=1.0.0 blake3=93c9380f197e106d158a4e35287e031747ee69205832821f1347a151ac38b481
+// @hydro-input kind=hydro path=std/parse/riff.hydro ver=1.0.0 blake3=1b58074e47402e08d08de5fe9c1b2e154c60f15276d2092128696b1c6d70ac97
 // @hydro-provenance-end

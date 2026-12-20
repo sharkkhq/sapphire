@@ -1,4 +1,4 @@
-// tools/formats/tex_codec.hydro — Freestanding GPU Block Texture Codecs (BC1, BC3, BC4, BC5, BC7, ASTC_4X4)
+// std/image/tex_codec.hydro — Freestanding GPU Block Texture Codecs (BC1, BC3, BC4, BC5, BC7, ASTC_4X4)
 // Dual-arch (x86-64 + AArch64), zero heap, zero OS dependencies, zero rodata.
 // Strictly compliant with Khronos Data Format Specification (BPTC/BCn & ASTC LDR).
 

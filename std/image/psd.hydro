@@ -1,4 +1,4 @@
-// tools/formats/psd.hydro — Layer 1 Freestanding Adobe Photoshop PSD v1 & PSB v2 Codec
+// std/image/psd.hydro — Layer 1 Freestanding Adobe Photoshop PSD v1 & PSB v2 Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 //
 // Decodes PSD (version 1) and PSB (version 2), big-endian sections:

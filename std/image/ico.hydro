@@ -1,4 +1,4 @@
-// tools/formats/ico.hydro — Freestanding Layer 1 Windows ICO & CUR Container Codec
+// std/image/ico.hydro — Freestanding Layer 1 Windows ICO & CUR Container Codec
 // Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 // Supports multi-entry ICO (type=1) and CUR (type=2, with hotspots), embedded PNG entries
 // (delegated to std/image/png.asm), and BMP DIB entries (1/4/8/24/32-bpp XOR + 1-bit AND mask).

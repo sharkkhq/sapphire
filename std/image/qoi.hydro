@@ -1,4 +1,4 @@
-// tools/formats/qoi_img.hydro — Freestanding Layer 1 QOI 1.0 Uniform Codec
+// std/image/qoi.hydro — Freestanding Layer 1 QOI 1.0 Uniform Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Exact QOI 1.0: "qoif" BE magic, 14-byte header, RGB/RGBA/INDEX/DIFF/LUMA/RUN chunks,
 // 8-byte 00..01 end marker. Decodes to RGBA8 (default) or RGB8; encodes RGBA8/RGB8,

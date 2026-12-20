@@ -1,4 +1,4 @@
-// tools/formats/exr.hydro — Freestanding Layer 1 Academy Software Foundation OpenEXR 2.0 HDR Codec
+// std/image/exr.hydro — Freestanding Layer 1 Academy Software Foundation OpenEXR 2.0 HDR Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Authoritative spec: ASWF OpenEXR File Layout (https://openexr.com/en/latest/OpenEXRFileLayout.html).
 // Supports single-part scanline & ONE_LEVEL tiled OpenEXR 2.0, NONE / RLE / ZIPS / ZIP compression,

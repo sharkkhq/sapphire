@@ -1,4 +1,4 @@
-// tools/formats/sgi.hydro — Layer 1 Freestanding Paul Haeberli SGI RGB (v1.00) Codec
+// std/image/sgi.hydro — Layer 1 Freestanding Paul Haeberli SGI RGB (v1.00) Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 //
 // Supports:

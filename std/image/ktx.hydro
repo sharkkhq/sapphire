@@ -1,4 +1,4 @@
-// tools/formats/ktx.hydro — Freestanding Layer 1 Khronos KTX 1.1 & KTX 2.0.4 Codec
+// std/image/ktx.hydro — Freestanding Layer 1 Khronos KTX 1.1 & KTX 2.0.4 Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
 // Authoritative specs: Khronos KTX 1.1 & KTX 2.0.4 + Khronos Data Format Specification 1.3.
 

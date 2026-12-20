@@ -1,4 +1,4 @@
-// tools/formats/png.hydro — Freestanding Layer 1 W3C PNG Third Edition (June 2025) + APNG Codec
+// std/image/png.hydro — Freestanding Layer 1 W3C PNG Third Edition (June 2025) + APNG Codec
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 // Supports all valid W3C PNG 3rd Ed color types & bit depths (1/2/4/8/16-bit Gray/RGB/Indexed/GrayA/RGBA),
 // Gray/RGB/Indexed tRNS transparency, non-interlaced & Adam7 interlaced, all 5 scanline filters,

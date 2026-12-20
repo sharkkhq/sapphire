@@ -16,15 +16,15 @@ TMP="$(mktemp -d "$TMP_BASE/test_std_image_wave4.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 MODS=(
-	"tools/formats/etc_codec.hydro:std/image/etc.asm"
-	"tools/formats/pkm.hydro:std/image/pkm.asm"
-	"tools/formats/pvr.hydro:std/image/pvr.asm"
-	"tools/formats/psd.hydro:std/image/psd.asm"
-	"tools/formats/fits.hydro:std/image/fits.asm"
-	"tools/formats/jpegls.hydro:std/image/jpegls.asm"
-	"tools/formats/xbm.hydro:std/image/xbm.asm"
-	"tools/formats/icc.hydro:std/image/icc.asm"
-	"tools/formats/vp8.hydro:std/image/vp8.asm"
+	"std/image/etc.hydro:std/image/etc.asm"
+	"std/image/pkm.hydro:std/image/pkm.asm"
+	"std/image/pvr.hydro:std/image/pvr.asm"
+	"std/image/psd.hydro:std/image/psd.asm"
+	"std/image/fits.hydro:std/image/fits.asm"
+	"std/image/jpegls.hydro:std/image/jpegls.asm"
+	"std/image/xbm.hydro:std/image/xbm.asm"
+	"std/image/icc.hydro:std/image/icc.asm"
+	"std/image/vp8.hydro:std/image/vp8.asm"
 )
 
 echo "=== 1. Zero-Byte Import, 6-ABI Contract/Pin/Lint Proofs & Reproducible Parity (Wave 4) ==="

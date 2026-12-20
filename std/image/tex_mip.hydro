@@ -1,4 +1,4 @@
-// tools/formats/tex_mip.hydro — Semantic Mip Generation (sRGB Albedo, Linear, Normal, Alpha Coverage)
+// std/image/tex_mip.hydro — Semantic Mip Generation (sRGB Albedo, Linear, Normal, Alpha Coverage)
 // Freestanding dual-arch (x86-64 + AArch64), zero heap, zero OS dependencies, zero rodata.
 
 module_version 1, 0, 0

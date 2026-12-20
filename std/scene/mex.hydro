@@ -1,4 +1,4 @@
-// src/mex.hydro — MEX1 Unified 3D Asset Exchange Container (.mexb)
+// std/scene/mex.hydro — MEX1 Unified 3D Asset Exchange Container (.mexb)
 // Freestanding, zero-libc, zero-heap, dual-arch portable Hydro module.
 
 module_version 1, 0, 0

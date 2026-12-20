@@ -1,4 +1,4 @@
-// tools/formats/lzw.hydro — Layer 1 Freestanding LZW Codec (GIF LSB & TIFF MSB/Early-Change)
+// std/compress/lzw.hydro — Layer 1 Freestanding LZW Codec (GIF LSB & TIFF MSB/Early-Change)
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, caller-owned scratch.
 
 module_version 1, 0, 0

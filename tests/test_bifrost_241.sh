@@ -19,7 +19,7 @@ grep -q 'import "std/bifrost/types.asm" as bt' "$ROOT/std/bifrost/ergo_assets.as
 for f in std/bifrost/driver_amd.asm std/bifrost/driver_adreno.asm std/bifrost/ergo_assets.asm; do
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
-(cd "$ROOT" && "$HYDRO" compile --reproducible tools/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
+(cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
 "$SAP" advise --target sysv_x64 --fmt --fix "$TMP/ergo_assets_repro.asm" >/dev/null
 cmp "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
 

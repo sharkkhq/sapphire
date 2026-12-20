@@ -96,22 +96,22 @@ grep -q "region already emitted; cannot emit inside 'address=' region" "$TMP/ree
 echo "PASS: emit inside address= region verified on x64 & a64 (code & duplicate emit rejected)."
 
 echo "=== 2. Hydro compile -MF <depfile> [-MT <target>] ==="
-"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d.asm" -MF "$TMP/ui2d.d" -MT custom/target.asm
+"$HYDRO" compile --reproducible std/bifrost/ui2d.hydro -o "$TMP/ui2d.asm" -MF "$TMP/ui2d.d" -MT custom/target.asm
 test -f "$TMP/ui2d.d"
-grep -q "^custom/target\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d.d"
+grep -q "^custom/target\.asm: std/bifrost/ui2d\.hydro " "$TMP/ui2d.d"
 grep -q "std/bifrost/types\.asm" "$TMP/ui2d.d"
 grep -q "std/bifrost/bifrost\.asm" "$TMP/ui2d.d"
 # Default target without -MT must use -o path
-"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d2.asm" -MF "$TMP/ui2d2.d"
-grep -q "^$TMP/ui2d2\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d2.d"
+"$HYDRO" compile --reproducible std/bifrost/ui2d.hydro -o "$TMP/ui2d2.asm" -MF "$TMP/ui2d2.d"
+grep -q "^$TMP/ui2d2\.asm: std/bifrost/ui2d\.hydro " "$TMP/ui2d2.d"
 # Escaping of ':', space, '#', and '$' in -MT target
-"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d3.asm" -MF "$TMP/ui2d3.d" -MT 'C:/a#b c$d.asm'
-grep -Fq 'C\:/a\#b\ c$$d.asm: tools/bifrost/ui2d.hydro ' "$TMP/ui2d3.d"
+"$HYDRO" compile --reproducible std/bifrost/ui2d.hydro -o "$TMP/ui2d3.asm" -MF "$TMP/ui2d3.d" -MT 'C:/a#b c$d.asm'
+grep -Fq 'C\:/a\#b\ c$$d.asm: std/bifrost/ui2d.hydro ' "$TMP/ui2d3.d"
 # Multiple -MT flags accumulate space-separated targets
-"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d4.asm" -MF "$TMP/ui2d4.d" -MT foo.asm -MT bar.asm
-grep -q "^foo\.asm bar\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d4.d"
+"$HYDRO" compile --reproducible std/bifrost/ui2d.hydro -o "$TMP/ui2d4.asm" -MF "$TMP/ui2d4.d" -MT foo.asm -MT bar.asm
+grep -q "^foo\.asm bar\.asm: std/bifrost/ui2d\.hydro " "$TMP/ui2d4.d"
 # -MF on `check` must be rejected
-if "$HYDRO" check tools/bifrost/ui2d.hydro -MF "$TMP/bad.d" 2>/dev/null; then
+if "$HYDRO" check std/bifrost/ui2d.hydro -MF "$TMP/bad.d" 2>/dev/null; then
 	echo "FAIL: -MF on hydro check should fail" >&2
 	exit 1
 fi

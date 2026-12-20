@@ -1,4 +1,4 @@
-// tools/formats/jpegls.hydro — Freestanding Layer 1 ITU-T Rec. T.87 (ISO/IEC 14495-1) JPEG-LS (LOCO-I) Codec
+// std/image/jpegls.hydro — Freestanding Layer 1 ITU-T Rec. T.87 (ISO/IEC 14495-1) JPEG-LS (LOCO-I) Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
 //
 // Authoritative spec: ITU-T Rec. T.87 / ISO/IEC 14495-1 (JPEG-LS Baseline / LOCO-I):

@@ -1,4 +1,4 @@
-// tools/bifrost/ergo_post.hydro — Authoritative Hydro Source for Bifrost Ergo
+// std/bifrost/ergo_post.hydro — Authoritative Hydro Source for Bifrost Ergo
 // Opt-In HDR Post-Processing (PostChain), Shadow Maps (ShadowMap), and
 // GPU Compute / CPU SIMD Frustum Culling (GpuCuller).
 //

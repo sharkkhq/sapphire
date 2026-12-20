@@ -1,4 +1,4 @@
-// tools/formats/pkm.hydro — Freestanding Layer 1 Ericsson PKM 10/20 Texture Container Codec
+// std/image/pkm.hydro — Freestanding Layer 1 Ericsson PKM 10/20 Texture Container Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
 // Authoritative spec: Ericsson PKM 10 (ETC1) / PKM 20 (ETC2 & EAC) 16-byte big-endian container.
 

@@ -1,4 +1,4 @@
-// tools/formats/bmp.hydro — Freestanding Layer 1 Microsoft BMP / DIB Codec
+// std/image/bmp.hydro — Freestanding Layer 1 Microsoft BMP / DIB Codec
 // Pure freestanding: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 // Supports BITMAPCOREHEADER (12), BITMAPINFOHEADER (40), V2 (52), V3 (56), V4 (108), V5 (124),
 // bottom-up & top-down, BI_RGB, BI_RLE8, BI_RLE4, BI_BITFIELDS, BI_ALPHABITFIELDS,

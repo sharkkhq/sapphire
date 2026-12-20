@@ -204,3 +204,9 @@ $(DEFOGGER_BIN) test-defogger advise-defogger: sapphire
 HYDRO_BIN ?= hydro
 include tools/hydro/build.mk
 $(HYDRO_BIN) test-hydro advise-hydro: sapphire
+
+.PHONY: sync-hydro-std check-hydro-std
+sync-hydro-std: sapphire $(HYDRO_BIN)
+	python3 tools/sync_hydro_std.py --sync
+check-hydro-std:
+	python3 tools/sync_hydro_std.py --check

@@ -135,8 +135,8 @@ fi
 echo "  PASS: sysv_x64 + aapcs64 check clean (0 violations, 0 unproven, 0 findings)"
 
 echo "=== 4. Dead-import pruning + provenance + clobber spellings ==="
-grep -q '^import "std/math\.asm" as math$' "$TMP/lint_clean.asm"
-grep -q '^// @hydro-input kind=asm path=std/math\.asm ' "$TMP/lint_clean.asm"
+grep -q '^import "std/math/math\.asm" as math$' "$TMP/lint_clean.asm"
+grep -q '^// @hydro-input kind=asm path=std/math/math\.asm ' "$TMP/lint_clean.asm"
 ! grep -q '^import "std/tui/vt\.asm" as vt$' "$TMP/lint_clean.asm"
 grep -q '^// @hydro-input kind=asm path=std/tui/vt\.asm ' "$TMP/lint_clean.asm"
 grep -q 'clobbers  abi\.volatile_gp, flags' "$TMP/lint_clean.asm"
@@ -161,8 +161,8 @@ for tgt in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 done
 echo "  PASS: all 4 concrete targets check clean"
 
-echo "=== 6. Real format module: tools/formats/tex_codec.hydro ==="
-"$HYDRO_HOST" compile --reproducible tools/formats/tex_codec.hydro -o "$TMP/tex_codec.asm"
+echo "=== 6. Real format module: std/image/tex_codec.hydro ==="
+"$HYDRO_HOST" compile --reproducible std/image/tex_codec.hydro -o "$TMP/tex_codec.asm"
 OUT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts --lint --fmt "$TMP/tex_codec.asm")"
 printf '%s\n' "$OUT" | grep -q '# check summary:'
 if printf '%s\n' "$OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:'; then

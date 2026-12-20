@@ -1,4 +1,4 @@
-// tools/formats/packbits.hydro — Layer 1 Freestanding PackBits Codec (TIFF 6.0 / Adobe PSD)
+// std/compress/packbits.hydro — Layer 1 Freestanding PackBits Codec (TIFF 6.0 / Adobe PSD)
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state.
 
 module_version 1, 0, 0

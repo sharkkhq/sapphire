@@ -1,6 +1,6 @@
-// tools/bifrost/ui2d.hydro — Portable Layer-2 2D Quad/Sprite/Glyph/Disc/Scissor Batcher
+// std/bifrost/ui2d.hydro — Portable Layer-2 2D Quad/Sprite/Glyph/Disc/Scissor Batcher
 // Compiles deterministically to `std/bifrost/ui2d.asm` via:
-//   ./hydro compile --reproducible tools/bifrost/ui2d.hydro -o std/bifrost/ui2d.asm
+//   ./hydro compile --reproducible std/bifrost/ui2d.hydro -o std/bifrost/ui2d.asm
 // Layer 1 freestanding (imports `std/bifrost/types.asm` & `std/bifrost/bifrost.asm` only):
 // 0 syscalls, 0 hidden globals, zero artificial caps (caller-owned VB/IB/UBO/TexTable/UiBatch),
 // automatic sub-batch splitting on scissor or texture changes, nested intersection-clipped scissor

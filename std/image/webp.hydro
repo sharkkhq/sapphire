@@ -1,4 +1,4 @@
-// tools/formats/webp.hydro — Layer 1 Freestanding IETF RFC 9649 WebP Container + VP8L Lossless + VP8 Lossy + ALPH Codec
+// std/image/webp.hydro — Layer 1 Freestanding IETF RFC 9649 WebP Container + VP8L Lossless + VP8 Lossy + ALPH Codec
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
 // Supports:
 //   - RIFF/WEBP container via std/parse/riff.asm:

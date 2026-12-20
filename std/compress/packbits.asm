@@ -610,5 +610,5 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=packbits.hydro ver=1.0.0 blake3=4b604527f3a653232ebeac4d20fd5f59c8d2bf07165722b2db55382ea098093f
+// @hydro-input kind=hydro path=std/compress/packbits.hydro ver=1.0.0 blake3=34bacb19bae74c4283538cba072a22abf22393831813670274d75e8231ff6aa2
 // @hydro-provenance-end

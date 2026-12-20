@@ -1,4 +1,4 @@
-// tools/formats/jpeg.hydro — Freestanding Dual-Arch JPEG Decoder (ITU-T T.81 Baseline SOF0/SOF1 + Progressive SOF2)
+// std/image/jpeg_core.hydro — Freestanding Dual-Arch JPEG Decoder (ITU-T T.81 Baseline SOF0/SOF1 + Progressive SOF2)
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero global mutable state, zero FP/SIMD.
 //
 // Supports:

@@ -1,4 +1,4 @@
-// tools/formats/sidx.hydro — SIDX Multi-Tier Overlay VFS Index (Merger, Validator & Lookup)
+// std/storage/sidx.hydro — SIDX Multi-Tier Overlay VFS Index (Merger, Validator & Lookup)
 // Pure freestanding (ptr, len) implementation: zero OS syscalls, zero heap allocations.
 
 module_version 1, 0, 0

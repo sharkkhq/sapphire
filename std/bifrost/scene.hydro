@@ -1,4 +1,4 @@
-// tools/bifrost/scene.hydro — Authoritative Hydro Source for Bifrost Ergo Core Scene & Renderer Engine
+// std/bifrost/scene.hydro — Authoritative Hydro Source for Bifrost Ergo Core Scene & Renderer Engine
 // Compiles deterministically to `std/bifrost/scene.asm` (Layer 1 Freestanding, All 6 ABIs, 0 syscalls).
 // Zero GC, zero hidden heap, zero artificial caps (caller-sized flat pools, PSO cache & GPU slabs),
 // generational NodeHandles (UAF-safe), cycle-checked parent hierarchy, f32x4 SIMD frustum culling,

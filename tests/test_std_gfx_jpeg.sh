@@ -28,9 +28,9 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 done
 echo "  PASS: 0-byte import & 33/33 contracts PROVEN across all 6 ABIs"
 
-echo "=== 2. Reproducible Hydro Compilation Parity (tools/formats/jpeg.hydro) ==="
-"$HYDRO" check tools/formats/jpeg.hydro >/dev/null
-"$HYDRO" compile --reproducible tools/formats/jpeg.hydro -o "$TMP/jpeg_repro.asm"
+echo "=== 2. Reproducible Hydro Compilation Parity (std/image/jpeg_core.hydro) ==="
+"$HYDRO" check std/image/jpeg_core.hydro >/dev/null
+"$HYDRO" compile --reproducible std/image/jpeg_core.hydro -o "$TMP/jpeg_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/jpeg_repro.asm" >/dev/null
 cmp std/image/jpeg_core.asm "$TMP/jpeg_repro.asm"
 echo "  PASS: reproducible Hydro compilation matches std/image/jpeg_core.asm byte-for-byte"

@@ -10210,7 +10210,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=c6005548e8b8462a1c17b8915ca07b5d94e9991ebe73b9254d548016b92e13ce
-// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=e5cc7bd1af19a417ce85ffa0185ba76119b6f4f9243570c47e0a355e6cc80d28
+// @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-input kind=hydro path=std/scene/env_sky.hydro ver=1.0.0 blake3=77fb60a77b4d99d113a8eb2602a4e1ed04376416630a32a1c105499d9b05ce12
 // @hydro-provenance-end

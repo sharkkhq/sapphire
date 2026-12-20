@@ -325,6 +325,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-exe-load", "SAPPHIRE=$PWD/sapphire bash exe/tests/test_exe_load.sh", 3.0),
         Suite("test-ruby-exe", "bash tests/test_ruby_exe.sh", 4.0),
         Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 4.0),
+        Suite("check-hydro-std", "python3 tools/sync_hydro_std.py --check", 0.3),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
         Suite("test-hydro-inline-params", "bash tests/hydro/test_inline_and_params.sh", 3.0),

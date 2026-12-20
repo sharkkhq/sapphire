@@ -1,4 +1,4 @@
-// tools/bifrost/ergo_assets.hydro — Authoritative Hydro Source for Bifrost Ergo Opt-In Asset & Procedural Library
+// std/bifrost/ergo_assets.hydro — Authoritative Hydro Source for Bifrost Ergo Opt-In Asset & Procedural Library
 // Compiles deterministically to `std/bifrost/ergo_assets.asm` (Layer-1 Freestanding, All 6 ABIs, 0 syscalls, 0-byte import).
 // Zero GC, zero hidden heap, zero artificial caps. Pay only for the regions you emit:
 //   - `region tex`:  Procedural textures, mipmaps, scratch sizing & 1-call create+bind

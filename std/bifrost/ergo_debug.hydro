@@ -1,6 +1,6 @@
-// tools/bifrost/ergo_debug.hydro — Authoritative Hydro Source for Bifrost Ergo 3D Debug & GPU Profiler
+// std/bifrost/ergo_debug.hydro — Authoritative Hydro Source for Bifrost Ergo 3D Debug & GPU Profiler
 // Compiles deterministically to `std/bifrost/ergo_debug.asm` via:
-//   ./hydro compile --reproducible tools/bifrost/ergo_debug.hydro -o std/bifrost/ergo_debug.asm
+//   ./hydro compile --reproducible std/bifrost/ergo_debug.hydro -o std/bifrost/ergo_debug.asm
 // Layer 1 freestanding (All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, zero artificial caps):
 //   - Immediate 3D `LineBatcher` (`Topology.LINES`, caller-sized ring VB + 256B UBO ring, sNaN-safe RGBA)
 //   - Immediate 3D `PointBatcher` (`Topology.POINTS`, caller-sized ring VB + 256B UBO ring, sNaN-safe RGBA)

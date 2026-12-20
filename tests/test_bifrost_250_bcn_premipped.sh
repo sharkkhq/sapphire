@@ -35,7 +35,7 @@ done
 echo "PASS 1: All 7 modified modules proven clean across all 6 ABIs (0 findings)!"
 
 echo "=== 2. ergo_assets.asm Reproducibility Check ==="
-(cd "$ROOT" && "$HYDRO" compile --reproducible tools/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
+(cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
 "$SAP" advise --target sysv_x64 --fmt --fix "$TMP/ergo_assets_repro.asm" >/dev/null
 cmp "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
 echo "PASS 2: std/bifrost/ergo_assets.asm is byte-identical to reproducible Hydro build!"

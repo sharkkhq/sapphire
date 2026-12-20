@@ -1,4 +1,4 @@
-// tools/formats/dds.hydro — Freestanding Layer 1 Microsoft DDS (Legacy + DX10) Codec
+// std/image/dds.hydro — Freestanding Layer 1 Microsoft DDS (Legacy + DX10) Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0-byte import, pin-safe.
 // Authoritative spec: Microsoft DDS Programming Guide (Legacy DDS_HEADER + DDS_HEADER_DXT10).
 

@@ -1,4 +1,4 @@
-// tools/formats/pcx.hydro — Layer 1 Freestanding ZSoft PCX (Rev 5) Codec
+// std/image/pcx.hydro — Layer 1 Freestanding ZSoft PCX (Rev 5) Codec
 // Pure freestanding Layer 1: zero OS imports, zero heap, zero mutable globals, 0 bytes on import, pin-safe.
 //
 // Supports:

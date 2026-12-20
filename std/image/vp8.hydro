@@ -1,4 +1,4 @@
-// tools/formats/vp8.hydro — Layer 1 Freestanding IETF RFC 6386 VP8 Lossy Keyframe Decoder
+// std/image/vp8.hydro — Layer 1 Freestanding IETF RFC 6386 VP8 Lossy Keyframe Decoder
 // Pure freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
 // Supports the complete RFC 6386 Keyframe Intra-Only Subset (used by Lossy WebP):
 //   - 10-byte uncompressed keyframe header (§9.1)
