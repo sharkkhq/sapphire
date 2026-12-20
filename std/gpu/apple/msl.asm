@@ -97,7 +97,7 @@ else
 		contract lower_op
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 352
 			stack_net 0
 		end
@@ -105,7 +105,7 @@ else
 		contract lower
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 512
 			stack_net 0
 		end
@@ -188,6 +188,11 @@ else
 							mov rax, @val
 							xor edx, edx
 							div @ten
+							if_abi win64_x64
+								mov @rem, rdx
+							else
+								mov @rem:32, edx
+							end
 						end
 						rem:32 += '0'
 						ptr -= 1
@@ -429,7 +434,7 @@ else
 						when shir.SH_OP_SHARED_BYTES, shir.SH_OP_FS_OUT, shir.SH_OP_VS_EXPORT_PRIM_ID then
 							r0 = 0
 
-						// SH_OP_DISCARD (91): Fragment stage kill
+							// SH_OP_DISCARD (91): Fragment stage kill
 						when shir.SH_OP_DISCARD then
 							t0 = mem64[mb_s + MslBuf.stage]
 							if t0 ~= shir.SH_STAGE_FRAGMENT then
