@@ -320,6 +320,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
         Suite("test-hydro-inline-params", "bash tests/hydro/test_inline_and_params.sh", 3.0),
         Suite("test-addr-region-emit-hydro-depfile", "bash tests/test_addr_region_emit_and_hydro_depfile.sh", 2.5),
+        Suite("test-hydro-opt-m4b", "bash tests/hydro/test_opt_m4b.sh", 2.0),
         Suite("test-std-x509", "bash tests/test_std_x509.sh", 3.0),
         Suite("test-std-tls13-record", "bash tests/test_std_tls13_record.sh", 2.0),
         Suite("test-std-tls13-https", "bash tests/test_std_tls13_https.sh", 6.0),

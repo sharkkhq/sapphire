@@ -8598,6 +8598,214 @@ norm_const_tid:
 		ret
 	end
 
+// type_size(type_id: arg0, state) -> ret0 = TypeDesc.size (0 if type_id == 0)
+contract type_size
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+type_size:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			if a0 == 0 then
+				r0 = 0
+				goto .done
+			end
+			invoke sema.type_ptr
+			r0 = mem32[r0 + defs.TypeDesc.size]
+		.done:
+		end
+		ret
+	end
+
+// type_pure_int_size(type_id: arg0, state) -> ret0 = size if pure integer/enum type else 0
+contract type_pure_int_size
+	inputs    abi.arg0, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.ret0, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+type_pure_int_size:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, kind @ abi.t0
+		frame save abi.lr, align 16
+			if a0 == 0 then
+				r0 = 0
+				goto .done
+			end
+			invoke sema.type_ptr
+			kind = mem32[r0 + defs.TypeDesc.kind]
+			if kind == defs.TY_UINT then
+				goto .ok
+			elseif kind == defs.TY_INT then
+				goto .ok
+			elseif kind == defs.TY_ENUM then
+				goto .ok
+			elseif kind == defs.TY_UNTYPED_INT then
+			.ok:
+				r0 = mem32[r0 + defs.TypeDesc.size]
+				goto .done
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+// classify_simple_store_rhs(rhs_id: arg0, lhs_tid: arg1, state) -> (ret0=kind, ret1=val)
+// Like classify_simple_rhs, but also treats a pure integer/enum cast as rematerializable when
+// the store width fits entirely within both source and destination widths (cast preserves low
+// store_width bytes; no widening/sign-extension is needed for the bytes actually stored).
+contract classify_simple_store_rhs
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+classify_simple_store_rhs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let s_rhs @ abi.s0, s_lhs @ abi.s1, s_np @ abi.s2, s_inner @ abi.s3, s_sw @ abi.s4
+		let kind @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_rhs := a0
+			s_lhs := a1
+			a0 := s_rhs
+			invoke classify_simple_rhs
+			if r0 ~= 0 then
+				goto .done
+			end
+			if s_rhs == 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			a0 := s_rhs
+			invoke parser.node_ptr
+			s_np := r0
+			kind = mem32[s_np + defs.AstNode.kind]
+			if kind ~= defs.NK_CAST then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			s_inner = mem32[s_np + defs.AstNode.a]
+			// store_width = type_size(lhs_tid)
+			a0 := s_lhs
+			invoke type_size
+			s_sw := r0
+			if s_sw == 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			// dst_size = pure int size of cast destination type
+			a0 = mem32[s_np + defs.AstNode.type_id]
+			invoke type_pure_int_size
+			if r0 == 0 then
+				goto .reject
+			end
+			if s_sw >u r0 then
+				goto .reject
+			end
+			// src_size = pure int size of cast source type
+			a0 := s_inner
+			invoke parser.node_ptr
+			a0 = mem32[r0 + defs.AstNode.type_id]
+			invoke type_pure_int_size
+			if r0 == 0 then
+				goto .reject
+			end
+			if r0 <u s_sw then
+				goto .reject
+			end
+			// Recurse on inner expression; each cast level must preserve low store_width bytes.
+			a0 := s_inner
+			a1 := s_lhs
+			invoke classify_simple_store_rhs
+			goto .done
+		.reject:
+			r0 = 0
+			r1 = 0
+		.done:
+		end
+		ret
+	end
+
+// expr_store_rhs(rhs_id: arg0, lhs_tid: arg1, depth: arg2, state) — emit RHS for a memory store.
+// Skips redundant trailing width normalization for a pure integer/enum cast when store_width fits
+// within both destination and source widths; spill pre-pass (calc_spill_expr NK_CAST) already
+// recurses on `.a` at the same depth.
+contract expr_store_rhs
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   none
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+align 4
+expr_store_rhs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let s_rhs @ abi.s0, s_lhs @ abi.s1, s_depth @ abi.s2, s_inner @ abi.s3
+		let kind @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			s_rhs := a0
+			s_lhs := a1
+			s_depth := a2
+			if s_rhs == 0 then
+				goto .fallback
+			end
+			a0 := s_rhs
+			invoke parser.node_ptr
+			kind = mem32[r0 + defs.AstNode.kind]
+			if kind ~= defs.NK_CAST then
+				goto .fallback
+			end
+			s_inner = mem32[r0 + defs.AstNode.a]
+			a0 := s_lhs
+			invoke type_size
+			if r0 == 0 then
+				goto .fallback
+			end
+			s_lhs := r0 // store_width
+			a0 := s_rhs
+			invoke parser.node_ptr
+			a0 = mem32[r0 + defs.AstNode.type_id]
+			invoke type_pure_int_size
+			if r0 == 0 then
+				goto .fallback
+			end
+			if s_lhs >u r0 then
+				goto .fallback
+			end
+			a0 := s_inner
+			invoke parser.node_ptr
+			a0 = mem32[r0 + defs.AstNode.type_id]
+			invoke type_pure_int_size
+			if r0 == 0 then
+				goto .fallback
+			end
+			if r0 <u s_lhs then
+				goto .fallback
+			end
+			a0 := s_inner
+			a1 := s_depth
+			invoke expr
+			goto .done
+		.fallback:
+			a0 := s_rhs
+			a1 := s_depth
+			invoke expr
+		.done:
+		end
+		ret
+	end
+
 // classify_simple_lhs(lhs_id: arg0, rhs_id: arg1, state) -> (ret0=kind: 1=imm, 2=slot, 3=inl_rs, 4=inl_e; ret1=val)
 // Returns 0 if LHS is complex OR rematerializing it after RHS could observe RHS side effects.
 contract classify_simple_lhs
@@ -9723,7 +9931,8 @@ calc_spill_stmt:
                                         goto .done
                                     end
                                     a0 := s_aux2
-                                    invoke classify_simple_rhs
+                                    a1 = mem32[s_max + defs.AstNode.type_id]
+                                    invoke classify_simple_store_rhs
                                     if r0 ~= 0 then
                                         a0 = mem32[s_max + defs.AstNode.b]
                                         a1 := s_depth
@@ -9806,8 +10015,11 @@ calc_spill_stmt:
                     a0 = mem32[r0 + defs.AstNode.type_id]
                     invoke is_scalar_mem_type
                     if r0 ~= 0 then
+                        a0 := s_aux
+                        invoke parser.node_ptr
+                        a1 = mem32[r0 + defs.AstNode.type_id]
                         a0 := s_aux2
-                        invoke classify_simple_rhs
+                        invoke classify_simple_store_rhs
                         if r0 ~= 0 then
                             a0 := s_aux
                             a1 := s_depth
@@ -18318,8 +18530,9 @@ stmt:
                                         if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rk] = r0 // reg_num
                                             a0 := s_aux2
-                                            a1 := s_depth
-                                            invoke expr
+                                            a1 = mem64[stack + frame.lbl_h]
+                                            a2 := s_depth
+                                            invoke expr_store_rhs
                                             a0 = mem64[stack + frame.lbl_h]
                                             a1 = mem64[stack + frame.rk]
                                             a2 = mem64[stack + frame.rv]
@@ -18347,8 +18560,9 @@ stmt:
                                                 if r0 <u GP_SLOT_LIMIT then
                                                     mem64[stack + frame.rk] = r0 // reg_num
                                                     a0 := s_aux2
-                                                    a1 := s_depth
-                                                    invoke expr
+                                                    a1 = mem64[stack + frame.lbl_h]
+                                                    a2 := s_depth
+                                                    invoke expr_store_rhs
                                                     a0 = mem64[stack + frame.lbl_h]
                                                     a1 = mem64[stack + frame.rk]
                                                     a2 = mem64[stack + frame.rv]
@@ -18437,8 +18651,9 @@ stmt:
                                         if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rv] = r0 // idx_reg
                                             a0 := s_aux2
-                                            a1 := s_depth
-                                            invoke expr
+                                            a1 = mem64[stack + frame.lbl_h]
+                                            a2 := s_depth
+                                            invoke expr_store_rhs
                                             a0 = mem64[stack + frame.lbl_h]
                                             a1 = mem64[stack + frame.rk]
                                             a2 = mem64[stack + frame.rv]
@@ -18446,7 +18661,8 @@ stmt:
                                             goto .done
                                         end
                                         a0 := s_aux2
-                                        invoke classify_simple_rhs
+                                        a1 = mem64[stack + frame.lbl_h]
+                                        invoke classify_simple_store_rhs
                                         if r0 ~= 0 then
                                             mem64[stack + frame.rv] = r0
                                             mem64[stack + frame.lbl_c] = r1
@@ -18494,8 +18710,9 @@ stmt:
                                             if r0 <u GP_SLOT_LIMIT then
                                                 mem64[stack + frame.rv] = r0 // idx_reg
                                                 a0 := s_aux2
-                                                a1 := s_depth
-                                                invoke expr
+                                                a1 = mem64[stack + frame.lbl_h]
+                                                a2 := s_depth
+                                                invoke expr_store_rhs
                                                 kind = mem64[stack + frame.rk]
                                                 a0 = mem64[stack + frame.lbl_c]
                                                 if kind == 1 then
@@ -18524,8 +18741,9 @@ stmt:
                                         if r0 <u GP_SLOT_LIMIT then
                                             mem64[stack + frame.rk] = r0 // reg_num
                                             a0 := s_aux2
-                                            a1 := s_depth
-                                            invoke expr
+                                            a1 = mem64[stack + frame.lbl_h]
+                                            a2 := s_depth
+                                            invoke expr_store_rhs
                                             a0 = mem64[stack + frame.lbl_h]
                                             a1 = mem64[stack + frame.rk]
                                             a2 = 0
@@ -18721,7 +18939,8 @@ stmt:
                         invoke is_scalar_mem_type
                         if r0 ~= 0 then
                             a0 := s_aux2
-                            invoke classify_simple_rhs
+                            a1 = mem64[stack + frame.lbl_h]
+                            invoke classify_simple_store_rhs
                             if r0 ~= 0 then
                                 mem64[stack + frame.rk] = r0
                                 mem64[stack + frame.rv] = r1
@@ -18784,9 +19003,10 @@ stmt:
                             goto .done
                         end
                         a0 := s_aux2
-                        a1 := s_depth
-                        a1 += 1
-                        invoke expr
+                        a1 = mem64[stack + frame.lbl_h]
+                        a2 := s_depth
+                        a2 += 1
+                        invoke expr_store_rhs
                     else
                         if s_aux3 == defs.TK_SHL_EQ then
                             a0 := s_aux2
