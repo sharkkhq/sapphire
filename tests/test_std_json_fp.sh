@@ -105,13 +105,13 @@ emit json.text
 emit json.text_fp
 EOF
 PIN_OUT=$("$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_check.asm" 2>&1)
-PIN_OK=$(printf '%s\n' "$PIN_OUT" | grep -c '54 proven, 0 violated, 0 unproven, 0 findings' || true)
+PIN_OK=$(printf '%s\n' "$PIN_OUT" | grep -c '71 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$PIN_OK" -ne 2 ] || printf '%s\n' "$PIN_OUT" | grep -q 'pin-clobber'; then
     printf '%s\n' "$PIN_OUT"
     echo "FAIL: pin-safety check failed under pin rt @ sysv_x64:r15, aapcs64:x28"
     exit 1
 fi
-echo "PASS: Pin-safety check (pin rt @ sysv_x64:r15, aapcs64:x28) -> 54 proven, 0 [pin-clobber] on BOTH arches."
+echo "PASS: Pin-safety check (pin rt @ sysv_x64:r15, aapcs64:x28) -> 71 proven, 0 [pin-clobber] on BOTH arches."
 
 echo "=== 3. Build Dual-Arch Freestanding W^X ELF64 Test Fixture ==="
 cat > "$TMP/test_json_fp.asm" <<'EOF'

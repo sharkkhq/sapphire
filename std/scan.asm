@@ -149,6 +149,33 @@ contract scan_json_str_u16
 	stack_net 0
 end
 
+// hydro: function is_ascii_scalar(ptr: *const u8, len: usize): bool
+contract is_ascii_scalar
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function scan_json_escape_scalar(ptr: *const u8, len: usize): usize
+contract scan_json_escape_scalar
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function scan_ident_ascii(ptr: *const u8, len: usize): usize
+contract scan_ident_ascii
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ============================================================================
 // Contracts — Layer 1 SIMD (AArch64 ASIMD / x86-64 SSE2 + SSE4.1 + AVX2)
 // ============================================================================
@@ -199,6 +226,22 @@ if_arch aarch64
 		inputs    x0, x1, x2
 		outputs   x0, x1
 		clobbers  x2..x11, v0..v7, v16..v21, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function is_ascii(ptr: *const u8, len: usize): bool
+	contract is_ascii
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v7, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_json_escape_simd(ptr: *const u8, len: usize): usize
+	contract scan_json_escape_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v6, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -309,6 +352,20 @@ elseif_arch x86_64
 			inputs    rdi, rsi, rdx
 			outputs   rax, rdx
 			clobbers  rcx, r8..r11, ymm0..ymm8, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _is_ascii_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _is_ascii_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -436,6 +493,34 @@ elseif_arch x86_64
 			outputs   rax, rdx
 			clobbers  rcx, r8..r11, ymm0..ymm5, flags
 			stack_max 80
+			stack_net 0
+		end
+		contract is_ascii
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract is_ascii_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_json_escape_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_json_escape_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
 			stack_net 0
 		end
 		contract scan_json_str_simd
@@ -577,6 +662,30 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		// hydro: function is_ascii(ptr: *const u8, len: usize): bool
+		contract is_ascii
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function is_ascii_avx2(ptr: *const u8, len: usize): bool
+		contract is_ascii_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_json_escape_simd(ptr: *const u8, len: usize): usize
+		contract scan_json_escape_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
 		// hydro: function scan_json_str_simd(ptr: *const u8, len: usize): usize
 		contract scan_json_str_simd
 			inputs    rdi, rsi
@@ -590,6 +699,14 @@ elseif_arch x86_64
 			inputs    rdi, rsi
 			outputs   rax
 			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_json_escape_avx2(ptr: *const u8, len: usize): usize
+		contract scan_json_escape_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -1107,7 +1224,77 @@ teddy_2mask_scalar:
 	end
 
 align 4
+is_ascii_scalar:
+	do
+		let ptr @ abi.arg0, rem @ abi.arg1
+		let w @ abi.t0, m @ abi.t1
+		let r0 @ abi.ret0
+		movi @m, 0x8080808080808080
+		while rem >=u 8 do
+			w = mem64[ptr]
+			w &= m
+			if w ~= 0 then
+				r0 = 0
+				ret
+			end
+			ptr += 8
+			rem -= 8
+		end
+		while rem ~= 0 do
+			m = mem8[ptr]
+			if m >=u 0x80 then
+				r0 = 0
+				ret
+			end
+			ptr += 1
+			rem -= 1
+		end
+		r0 = 1
+		ret
+	end
+
+align 4
+scan_ident_ascii: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1
+		let i @ abi.t0, c @ abi.t1
+		let r0 @ abi.ret0
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			if c >=u 65 then
+				if c <=u 90 then
+					goto .ok
+				end
+			end
+			if c >=u 97 then
+				if c <=u 122 then
+					goto .ok
+				end
+			end
+			if c >=u 48 then
+				if c <=u 57 then
+					goto .ok
+				end
+			end
+			if c == 95 then
+				goto .ok
+			end
+			if c == 36 then
+				goto .ok
+			end
+			r0 := i
+			ret
+			.ok:
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
 scan_json_str: // advise:ignore prefix-stutter
+scan_json_escape_scalar: // advise:ignore prefix-stutter
 	do
 		let ptr @ abi.arg0, len @ abi.arg1
 		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
@@ -1656,8 +1843,56 @@ if_arch aarch64
 		ret
 
 		align 4
+		// is_ascii(x0=ptr, x1=len) -> x0=1 if every byte < 0x80 else 0
+	is_ascii:
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 64
+		b.lo .q16
+	.q64:
+		cmp x4, 64
+		b.lo .q16
+		ldp q0, q1, [x3]
+		ldp q2, q3, [x3, 32]
+		umax v4.16b, v0.16b, v1.16b
+		umax v5.16b, v2.16b, v3.16b
+		umax v4.16b, v4.16b, v5.16b
+		umaxv b6, v4.16b
+		umov w7, v6.b[0]
+		cmp w7, 0x80
+		b.hs .no
+		add x3, x3, 64
+		sub x4, x4, 64
+		b .q64
+	.q16:
+		cmp x4, 16
+		b.lo .tail
+		ldr q0, [x3]
+		umaxv b1, v0.16b
+		umov w2, v1.b[0]
+		cmp w2, 0x80
+		b.hs .no
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.tail:
+		cbz x4, .yes
+		ldrb w2, [x3], 1
+		cmp w2, 0x80
+		b.hs .no
+		sub x4, x4, 1
+		b .tail
+	.yes:
+		mov x0, 1
+		ret
+	.no:
+		mov x0, 0
+		ret
+
+		align 4
 		// scan_json_str_simd(x0=ptr, x1=len) -> x0=offset (0..len)
 	scan_json_str_simd: // advise:ignore prefix-stutter
+	scan_json_escape_simd: // advise:ignore prefix-stutter
 		mov x3, x0
 		mov x4, x1
 		cmp x4, 16
@@ -1910,7 +2145,19 @@ if_arch x86_64
 			pop rsi
 			pop rdi
 			ret
+		is_ascii:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _is_ascii_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
 		scan_json_str_simd: // advise:ignore prefix-stutter
+		scan_json_escape_simd: // advise:ignore prefix-stutter
 			push rdi
 			push rsi
 			sub rsp, 8
@@ -2282,9 +2529,62 @@ if_arch x86_64
 
 		align 4
 		if_abi win64_x64
+		_is_ascii_sysv:
+		else
+		is_ascii:
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 64
+		jb .q16
+	.q64:
+		cmp rcx, 64
+		jb .q16
+		movdqu xmm0, oword [rdi + r8]
+		movdqu xmm1, oword [rdi + r8 + 16]
+		movdqu xmm2, oword [rdi + r8 + 32]
+		movdqu xmm3, oword [rdi + r8 + 48]
+		por xmm0, xmm1
+		por xmm2, xmm3
+		por xmm0, xmm2
+		pmovmskb eax, xmm0
+		test eax, eax
+		jnz .no
+		add r8, 64
+		sub rcx, 64
+		jmp .q64
+	.q16:
+		cmp rcx, 16
+		jb .tail
+		movdqu xmm0, oword [rdi + r8]
+		pmovmskb eax, xmm0
+		test eax, eax
+		jnz .no
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.tail:
+		test rcx, rcx
+		jz .yes
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x80
+		jae .no
+		add r8, 1
+		sub rcx, 1
+		jmp .tail
+	.yes:
+		mov eax, 1
+		ret
+	.no:
+		xor eax, eax
+		ret
+
+		align 4
+		if_abi win64_x64
 		_scan_json_str_simd_sysv:
 		else
 		scan_json_str_simd: // advise:ignore prefix-stutter
+		scan_json_escape_simd: // advise:ignore prefix-stutter
 		end
 		xor r8d, r8d
 		mov rcx, rsi
@@ -2760,7 +3060,19 @@ if_arch x86_64
 			pop rsi
 			pop rdi
 			ret
+		is_ascii_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _is_ascii_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
 		scan_json_str_avx2: // advise:ignore prefix-stutter
+		scan_json_escape_avx2: // advise:ignore prefix-stutter
 			push rdi
 			push rsi
 			sub rsp, 8
@@ -3290,9 +3602,68 @@ if_arch x86_64
 
 		align 4
 		if_abi win64_x64
+		_is_ascii_avx2_sysv:
+		else
+		is_ascii_avx2:
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 128
+		jb .q32
+	.q128:
+		cmp rcx, 128
+		jb .q32
+		vmovdqu ymm0, yword [rdi + r8]
+		vmovdqu ymm1, yword [rdi + r8 + 32]
+		vmovdqu ymm2, yword [rdi + r8 + 64]
+		vmovdqu ymm3, yword [rdi + r8 + 96]
+		vpor ymm0, ymm0, ymm1
+		vpor ymm2, ymm2, ymm3
+		vpor ymm0, ymm0, ymm2
+		vpmovmskb eax, ymm0
+		test eax, eax
+		jnz .no_vzu
+		add r8, 128
+		sub rcx, 128
+		jmp .q128
+	.q32:
+		cmp rcx, 32
+		jb .b1
+		vmovdqu ymm0, yword [rdi + r8]
+		vpmovmskb eax, ymm0
+		test eax, eax
+		jnz .no_vzu
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.no_vzu:
+		vzeroupper
+		xor eax, eax
+		ret
+	.b1:
+		vzeroupper
+	.b1_loop:
+		test rcx, rcx
+		jz .yes
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x80
+		jae .no
+		add r8, 1
+		sub rcx, 1
+		jmp .b1_loop
+	.yes:
+		mov eax, 1
+		ret
+	.no:
+		xor eax, eax
+		ret
+
+		align 4
+		if_abi win64_x64
 		_scan_json_str_avx2_sysv:
 		else
 		scan_json_str_avx2: // advise:ignore prefix-stutter
+		scan_json_escape_avx2: // advise:ignore prefix-stutter
 		end
 		xor r8d, r8d
 		mov rcx, rsi
