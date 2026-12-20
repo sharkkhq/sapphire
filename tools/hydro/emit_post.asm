@@ -1175,6 +1175,7 @@ func_body:
                     tmp2 = mem32[tmp + codegen.SlotInfo.reg]
                     if tmp2 == a0 then
                         tmp2 = mem32[tmp + codegen.SlotInfo.flags]
+                        tmp2 &= (codegen.SLOT_FLG_NONSCALAR | codegen.SLOT_FLG_ADDR | codegen.SLOT_FLG_FLOAT)
                         if tmp2 == 0 then
                             tmp2 = mem32[tmp + codegen.SlotInfo.first_pos]
                             if tmp2 ~= a0 then
