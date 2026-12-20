@@ -302,11 +302,19 @@ contract check_dead_frame_slots
 	stack_net 0
 end
 
+contract check_abi_div_clobber
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 1216
+	stack_net 0
+end
+
 contract run_lint
 	inputs    abi.arg0, abi.arg1, state
 	outputs   none
 	clobbers  abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 1472
 	stack_net 0
 end
 
@@ -5068,6 +5076,12 @@ run_lint:
 								a3 = mem64[stack + frame.nlines]
 								invoke check_win64_shadow_rsp
 
+								a0 = ctx
+								a1 = file
+								a2 = mem64[stack + frame.tlines]
+								a3 = mem64[stack + frame.nlines]
+								invoke check_abi_div_clobber
+
 								t0 = flg
 								t0 &= sapphire.ADVF_INTENT
 								if t0 ~= 0 then
@@ -6464,6 +6478,1390 @@ check_dead_frame_slots:
 	end
 
 // ============================================================================
+// ABI Div Clobber Detection (Tier 2: abi-div-clobber)
+// ============================================================================
+
+align 4
+// check_abi_div_clobber(arg0=ctx, arg1=file, arg2=tlines, arg3=nlines)
+// Detects aliases bound to abi.arg1 (rdx on win64_x64) or abi.arg2 (rdx on
+// sysv_x64/darwin_x64) read after x86 div/idiv/cqo/cdq without being restored.
+check_abi_div_clobber:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, tmp_p: u64, tmp_n: u64, cur_abi: u64, want_mask: u64, in_do: u64, btop: u64, blk_ovf: u64, x86_d: u64, non_x86_d: u64, al_cnt: u64, scan_pos: u64, hit_k: u64, k: u64, pend_blk: u64, al_ptr: u64[4], al_len: u64[4], al_st: u64[4], al_pre: u64[4], loop_ln: u64[4], blk_stk: u8[64], blk_ent: u8[64], blk_ext: u8[64], blk_els: u8[64], blk_lrd: u8[64], blk_lwr: u8[64]), align 16
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				goto .adc_ret
+			end
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 == sapphire.ABI_AAPCS64 then
+				goto .adc_ret
+			elseif t0 == sapphire.ABI_WIN64_A64 then
+				goto .adc_ret
+			elseif t0 == sapphire.ABI_DARWIN_A64 then
+				goto .adc_ret
+			end
+			mem64[stack + frame.cur_abi] = t0
+			if t0 == sapphire.ABI_WIN64_X64 then
+				t1 = 1
+			else
+				t1 = 2
+			end
+			mem64[stack + frame.want_mask] = t1
+
+			ctx = a0
+			file = a1
+			lines = a2
+			nlines = a3
+
+			t0 = 0
+			mem64[stack + frame.in_do] = t0
+			mem64[stack + frame.btop] = t0
+			mem64[stack + frame.blk_ovf] = t0
+			mem64[stack + frame.x86_d] = t0
+			mem64[stack + frame.non_x86_d] = t0
+			mem64[stack + frame.al_cnt] = t0
+
+			i = 0
+			while i <s nlines do
+				t0 = i
+				t0 <<= 4
+				t0 += lines
+				a0 = mem64[t0 + advise_fix.LS_PTR]
+				a1 = mem64[t0 + advise_fix.LS_LEN]
+				if a1 == 0 then
+					i += 1
+					continue
+				end
+				invoke trim_code_span
+				mem64[stack + frame.cptr] = r0
+				mem64[stack + frame.clen] = r1
+				if r1 == 0 then
+					i += 1
+					continue
+				end
+
+				a0 := r0
+				a1 := r1
+				a2 = 0
+				invoke next_tok_span
+				mem64[stack + frame.pos] = a3
+				mem64[stack + frame.tok_p] = r0
+				mem64[stack + frame.tok_n] = r1
+				if r1 == 0 then
+					i += 1
+					continue
+				end
+
+				t0 = 0
+				mem64[stack + frame.pend_blk] = t0
+
+				// 1. Track `end` (both outside and inside `do`)
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_end
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 ~= 0 then
+						t0 -= 1
+						mem64[stack + frame.blk_ovf] = t0
+						i += 1
+						continue
+					end
+					goto .adc_do_pop
+				end
+
+				// 2. Track `until <cond>` (scan cond first when active inside `do`, then pop loop)
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_until
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.in_do]
+					if t0 ~= 0 then
+						t0 = mem64[stack + frame.non_x86_d]
+						if t0 == 0 then
+							t0 = 9
+							mem64[stack + frame.pend_blk] = t0
+							goto .adc_scan_line
+						end
+					end
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 ~= 0 then
+						t0 -= 1
+						mem64[stack + frame.blk_ovf] = t0
+						i += 1
+						continue
+					end
+					goto .adc_do_pop
+				end
+
+				// 3. Track `if_arch`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_if_arch
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					a0 := r0
+					a1 := r1
+					addr.near @a2, tbl_x86_arch
+					invoke advise_fmt.tok_in_tbl
+					if r0 ~= 0 then
+						t1 = 3
+						t0 = mem64[stack + frame.x86_d]
+						t0 += 1
+						mem64[stack + frame.x86_d] = t0
+					else
+						t1 = 4
+						t0 = mem64[stack + frame.non_x86_d]
+						t0 += 1
+						mem64[stack + frame.non_x86_d] = t0
+					end
+					t0 = mem64[stack + frame.btop]
+					if t0 <u 64 then
+						addr_stack @a0, frame.blk_stk
+						mem8[a0 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+					i += 1
+					continue
+				end
+
+				// 4. Track `if_abi` against active ST_ABI
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_if_abi
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					a0 := r0
+					a1 := r1
+					t0 = mem64[stack + frame.cur_abi]
+					if t0 == sapphire.ABI_WIN64_X64 then
+						addr.near @a2, tbl_w64_abi
+					elseif t0 == sapphire.ABI_DARWIN_X64 then
+						addr.near @a2, tbl_darwin_abi
+					else
+						addr.near @a2, tbl_linux_abi
+					end
+					invoke advise_fmt.tok_in_tbl
+					if r0 ~= 0 then
+						t1 = 3
+						t0 = mem64[stack + frame.x86_d]
+						t0 += 1
+						mem64[stack + frame.x86_d] = t0
+					else
+						t1 = 4
+						t0 = mem64[stack + frame.non_x86_d]
+						t0 += 1
+						mem64[stack + frame.non_x86_d] = t0
+					end
+					t0 = mem64[stack + frame.btop]
+					if t0 <u 64 then
+						addr_stack @a0, frame.blk_stk
+						mem8[a0 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+					i += 1
+					continue
+				end
+
+				// 5. Track `elseif_arch` / `elseif_abi` (3-state: 3=active, 4=unmatched, 5=already-matched)
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_elseif_arch
+				invoke advise_fmt.tok_eq
+				t1 = 1
+				if r0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_elseif_abi
+					invoke advise_fmt.tok_eq
+					t1 = 2
+				end
+				if r0 ~= 0 then
+					mem64[stack + frame.k] = t1
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.btop]
+						if t0 >s 0 then
+							t0 -= 1
+							addr_stack @a0, frame.blk_stk
+							t1 = mem8[a0 + t0]
+							if t1 == 3 then
+								t1 = 5
+								mem8[a0 + t0] = t1:32
+								t0 = mem64[stack + frame.x86_d]
+								if t0 >s 0 then
+									t0 -= 1
+									mem64[stack + frame.x86_d] = t0
+								end
+								t0 = mem64[stack + frame.non_x86_d]
+								t0 += 1
+								mem64[stack + frame.non_x86_d] = t0
+							elseif t1 == 4 then
+								a0 = mem64[stack + frame.cptr]
+								a1 = mem64[stack + frame.clen]
+								a2 = mem64[stack + frame.pos]
+								invoke next_tok_span
+								a0 := r0
+								a1 := r1
+								t0 = mem64[stack + frame.k]
+								if t0 == 1 then
+									addr.near @a2, tbl_x86_arch
+								else
+									t0 = mem64[stack + frame.cur_abi]
+									if t0 == sapphire.ABI_WIN64_X64 then
+										addr.near @a2, tbl_w64_abi
+									elseif t0 == sapphire.ABI_DARWIN_X64 then
+										addr.near @a2, tbl_darwin_abi
+									else
+										addr.near @a2, tbl_linux_abi
+									end
+								end
+								invoke advise_fmt.tok_in_tbl
+								if r0 ~= 0 then
+									t0 = mem64[stack + frame.btop]
+									t0 -= 1
+									addr_stack @a0, frame.blk_stk
+									t1 = 3
+									mem8[a0 + t0] = t1:32
+									t0 = mem64[stack + frame.non_x86_d]
+									if t0 >s 0 then
+										t0 -= 1
+										mem64[stack + frame.non_x86_d] = t0
+									end
+									t0 = mem64[stack + frame.x86_d]
+									t0 += 1
+									mem64[stack + frame.x86_d] = t0
+								end
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// 6. Track `else` (if_arch/if_abi transitions AND portable if/match arm reset)
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_else
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.btop]
+						if t0 >s 0 then
+							t0 -= 1
+							addr_stack @a0, frame.blk_stk
+							t1 = mem8[a0 + t0]
+							if t1 == 3 then
+								t1 = 5
+								mem8[a0 + t0] = t1:32
+								t0 = mem64[stack + frame.x86_d]
+								if t0 >s 0 then
+									t0 -= 1
+									mem64[stack + frame.x86_d] = t0
+								end
+								t0 = mem64[stack + frame.non_x86_d]
+								t0 += 1
+								mem64[stack + frame.non_x86_d] = t0
+							elseif t1 == 4 then
+								t1 = 3
+								mem8[a0 + t0] = t1:32
+								t0 = mem64[stack + frame.non_x86_d]
+								if t0 >s 0 then
+									t0 -= 1
+									mem64[stack + frame.non_x86_d] = t0
+								end
+								t0 = mem64[stack + frame.x86_d]
+								t0 += 1
+								mem64[stack + frame.x86_d] = t0
+							elseif t1 == 6 then
+								goto .adc_else_br
+							elseif t1 == 7 then
+								.adc_else_br:
+								t1 = mem64[stack + frame.non_x86_d]
+								if t1 == 0 then
+									// Accumulate exit mask, mark has_else, restore entry mask
+									a1 = 0
+									a2 = 0
+									r0 = 1
+									a3 = mem64[stack + frame.al_cnt]
+									addr_stack @a4, frame.al_st
+									while a2 <u a3 do
+										a5 = a2
+										a5 <<= 3
+										t1 = mem64[a4 + a5]
+										if t1 == 1 then
+											a1 |= r0
+										end
+										r0 <<= 1
+										a2 += 1
+									end
+									addr_stack @a5, frame.blk_ext
+									t1 = mem8[a5 + t0]
+									t1 |= a1
+									mem8[a5 + t0] = t1:32
+									addr_stack @a5, frame.blk_els
+									t1 = 1
+									mem8[a5 + t0] = t1:32
+									addr_stack @a5, frame.blk_ent
+									a1 = mem8[a5 + t0]
+									a2 = 0
+									while a2 <u a3 do
+										a5 = a2
+										a5 <<= 3
+										t1 = mem64[a4 + a5]
+										if t1 ~= 2 then
+											t1 = a1
+											t1 &= 1
+											mem64[a4 + a5] = t1
+										end
+										a1 >>= 1
+										a2 += 1
+									end
+								end
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// 6b. If outside `do`, only track `do` entry and top-level block openers
+				t0 = mem64[stack + frame.in_do]
+				if t0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_do
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.non_x86_d]
+						if t0 == 0 then
+							t0 = 1
+							mem64[stack + frame.in_do] = t0
+							t0 = 0
+							mem64[stack + frame.al_cnt] = t0
+							t1 = 1
+						else
+							t1 = 2
+						end
+						goto .adc_push_skip
+					end
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, tbl_w64_open
+					invoke advise_fmt.tok_in_tbl
+					if r0 == 0 then
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_if_os
+						invoke advise_fmt.tok_eq
+					end
+					if r0 ~= 0 then
+						t1 = 2
+						goto .adc_push_skip
+					end
+					i += 1
+					continue
+				end
+
+				// 7. Track portable `elseif <cond> then`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_elseif
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.non_x86_d]
+					if t0 ~= 0 then
+						i += 1
+						continue
+					end
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.btop]
+						if t0 >s 0 then
+							t0 -= 1
+							addr_stack @a0, frame.blk_stk
+							t1 = mem8[a0 + t0]
+							if t1 == 6 then
+								a1 = 0
+								a2 = 0
+								r0 = 1
+								a3 = mem64[stack + frame.al_cnt]
+								addr_stack @a4, frame.al_st
+								while a2 <u a3 do
+									a5 = a2
+									a5 <<= 3
+									t1 = mem64[a4 + a5]
+									if t1 == 1 then
+										a1 |= r0
+									end
+									r0 <<= 1
+									a2 += 1
+								end
+								addr_stack @a5, frame.blk_ext
+								t1 = mem8[a5 + t0]
+								t1 |= a1
+								mem8[a5 + t0] = t1:32
+								addr_stack @a5, frame.blk_ent
+								a1 = mem8[a5 + t0]
+								a2 = 0
+								while a2 <u a3 do
+									a5 = a2
+									a5 <<= 3
+									t1 = mem64[a4 + a5]
+									if t1 ~= 2 then
+										t1 = a1
+										t1 &= 1
+										mem64[a4 + a5] = t1
+									end
+									a1 >>= 1
+									a2 += 1
+								end
+							end
+						end
+					end
+					goto .adc_scan_line
+				end
+
+				// 8. Track `when` arm inside `match`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_when
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.non_x86_d]
+					if t0 == 0 then
+						t0 = mem64[stack + frame.blk_ovf]
+						if t0 == 0 then
+							t0 = mem64[stack + frame.btop]
+							if t0 >s 0 then
+								t0 -= 1
+								addr_stack @a0, frame.blk_stk
+								t1 = mem8[a0 + t0]
+								if t1 == 7 then
+									a1 = 0
+									a2 = 0
+									r0 = 1
+									a3 = mem64[stack + frame.al_cnt]
+									addr_stack @a4, frame.al_st
+									while a2 <u a3 do
+										a5 = a2
+										a5 <<= 3
+										t1 = mem64[a4 + a5]
+										if t1 == 1 then
+											a1 |= r0
+										end
+										r0 <<= 1
+										a2 += 1
+									end
+									addr_stack @a5, frame.blk_ext
+									t1 = mem8[a5 + t0]
+									t1 |= a1
+									mem8[a5 + t0] = t1:32
+									addr_stack @a5, frame.blk_ent
+									a1 = mem8[a5 + t0]
+									a2 = 0
+									while a2 <u a3 do
+										a5 = a2
+										a5 <<= 3
+										t1 = mem64[a4 + a5]
+										if t1 ~= 2 then
+											t1 = a1
+											t1 &= 1
+											mem64[a4 + a5] = t1
+										end
+										a1 >>= 1
+										a2 += 1
+									end
+								end
+							end
+						end
+					end
+					i += 1
+					continue
+				end
+
+				// 9. Track `if`, `match`, `while`, `repeat`, and generic block openers
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_if
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.non_x86_d]
+					if t0 ~= 0 then
+						t1 = 6
+						goto .adc_push_skip
+					end
+					t0 = 6
+					mem64[stack + frame.pend_blk] = t0
+					goto .adc_scan_line
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_match
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.non_x86_d]
+					if t0 ~= 0 then
+						t1 = 7
+						goto .adc_push_skip
+					end
+					t0 = 7
+					mem64[stack + frame.pend_blk] = t0
+					goto .adc_scan_line
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_while
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 <u 64 then
+						addr_stack @a0, frame.blk_stk
+						t1 = 8
+						mem8[a0 + t0] = t1:32
+						addr_stack @a0, frame.blk_lrd
+						t1 = 0
+						mem8[a0 + t0] = t1:32
+						addr_stack @a0, frame.blk_lwr
+						mem8[a0 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+						addr_stack @a0, frame.loop_ln
+						mem64[a0] = t1
+						mem64[a0 + 8] = t1
+						mem64[a0 + 16] = t1
+						mem64[a0 + 24] = t1
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+					t0 = mem64[stack + frame.non_x86_d]
+					if t0 ~= 0 then
+						i += 1
+						continue
+					end
+					goto .adc_scan_line
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_repeat
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					t0 = mem64[stack + frame.btop]
+					if t0 <u 64 then
+						addr_stack @a0, frame.blk_stk
+						t1 = 8
+						mem8[a0 + t0] = t1:32
+						addr_stack @a0, frame.blk_lrd
+						t1 = 0
+						mem8[a0 + t0] = t1:32
+						addr_stack @a0, frame.blk_lwr
+						mem8[a0 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+						addr_stack @a0, frame.loop_ln
+						mem64[a0] = t1
+						mem64[a0 + 8] = t1
+						mem64[a0 + 16] = t1
+						mem64[a0 + 24] = t1
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+					i += 1
+					continue
+				end
+
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, tbl_div_gen_open
+				invoke advise_fmt.tok_in_tbl
+				if r0 ~= 0 then
+					t1 = 2
+					.adc_push_skip:
+					t0 = mem64[stack + frame.btop]
+					if t0 <u 64 then
+						addr_stack @a0, frame.blk_stk
+						mem8[a0 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+					i += 1
+					continue
+				end
+
+				// 10. Skip inactive arms (e.g. if_arch aarch64 or non-matching if_abi)
+				t0 = mem64[stack + frame.non_x86_d]
+				if t0 ~= 0 then
+					i += 1
+					continue
+				end
+
+				// 11. Skip compile-time assertions (`assert`, `assert_distinct`)
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_assert_dist
+				invoke advise_fmt.tok_eq
+				if r0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_assert
+					invoke advise_fmt.tok_eq
+				end
+				if r0 ~= 0 then
+					i += 1
+					continue
+				end
+
+				// 12. Parse `let <name> @ <reg>, ...`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, kw_let
+				invoke advise_fmt.tok_eq
+				if r0 ~= 0 then
+					a2 = mem64[stack + frame.pos]
+					.adc_let_lp:
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 == 0 then
+						goto .adc_next_line
+					end
+					mem64[stack + frame.tmp_p] = r0
+					mem64[stack + frame.tmp_n] = r1
+
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 ~= 1 then
+						goto .adc_next_line
+					end
+					t0 = mem8[r0]
+					if t0 ~= '@' then
+						goto .adc_next_line
+					end
+
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 == 0 then
+						goto .adc_next_line
+					end
+					a0 := r0
+					a1 := r1
+					t0 = mem64[stack + frame.want_mask]
+					if t0 == 1 then
+						addr.near @a2, v_arg1
+					else
+						addr.near @a2, v_arg2
+					end
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						t1 = mem64[stack + frame.al_cnt]
+						if t1 <u 4 then
+							a0 = t1
+							a0 <<= 3
+							addr_stack @a1, frame.al_ptr
+							a2 = mem64[stack + frame.tmp_p]
+							mem64[a1 + a0] = a2
+							addr_stack @a1, frame.al_len
+							a2 = mem64[stack + frame.tmp_n]
+							mem64[a1 + a0] = a2
+							addr_stack @a1, frame.al_st
+							a2 = 0
+							mem64[a1 + a0] = a2
+							addr_stack @a1, frame.al_pre
+							mem64[a1 + a0] = a2
+							t1 += 1
+							mem64[stack + frame.al_cnt] = t1
+						end
+					end
+
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 == 1 then
+						t0 = mem8[r0]
+						if t0 == ',' then
+							a2 = mem64[stack + frame.pos]
+							goto .adc_let_lp
+						end
+					end
+					goto .adc_next_line
+				end
+
+				// 13. Detect x86 div/idiv/cqo/cdq inside active x86 arm
+				t0 = mem64[stack + frame.x86_d]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, tbl_div_op
+					invoke advise_fmt.tok_in_tbl
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.clen]
+						a2 = mem64[stack + frame.pos]
+						invoke next_tok_span
+						if r1 == 1 then
+							t0 = mem8[r0]
+							if t0 == ':' then
+								goto .adc_next_line
+							end
+						end
+						// Mark only aliases seen (written/read) BEFORE div as clobbered
+						a0 = 0
+						a1 = mem64[stack + frame.al_cnt]
+						addr_stack @a2, frame.al_st
+						addr_stack @a3, frame.al_pre
+						while a0 <u a1 do
+							a4 = a0
+							a4 <<= 3
+							t0 = mem64[a2 + a4]
+							if t0 == 0 then
+								t1 = mem64[a3 + a4]
+								if t1 ~= 0 then
+									t1 = 1
+									mem64[a2 + a4] = t1
+								end
+							end
+							a0 += 1
+						end
+						goto .adc_next_line
+					end
+				end
+
+				// 14. Unified read-then-write handler (both portable and post-div x86 lines)
+				.adc_scan_line:
+				t0 = -1
+				mem64[stack + frame.hit_k] = t0
+				t0 = 0
+				mem64[stack + frame.scan_pos] = t0
+				t1 = mem64[stack + frame.al_cnt]
+				if t1 == 0 then
+					goto .adc_after_scan
+				end
+
+				// Control-flow resets: ret, tail_invoke, goto
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, er_ret
+				invoke advise_fmt.tok_eq
+				if r0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_tail_invoke
+					invoke advise_fmt.tok_eq
+				end
+				if r0 == 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_goto
+					invoke advise_fmt.tok_eq
+				end
+				if r0 ~= 0 then
+					a0 = 0
+					a1 = mem64[stack + frame.al_cnt]
+					addr_stack @a2, frame.al_st
+					while a0 <u a1 do
+						a3 = a0
+						a3 <<= 3
+						t0 = mem64[a2 + a3]
+						if t0 == 1 then
+							t0 = 0
+							mem64[a2 + a3] = t0
+						end
+						a0 += 1
+					end
+					goto .adc_after_scan
+				end
+
+				// Reassignment via `addr` / `addr.near` / `addr_stack` / `movi @<alias>, ...`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, tbl_addr_op
+				invoke advise_fmt.tok_in_tbl
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 == 1 then
+						t0 = mem8[r0]
+						if t0 == '@' then
+							a0 = mem64[stack + frame.cptr]
+							a1 = mem64[stack + frame.clen]
+							a2 = mem64[stack + frame.pos]
+							invoke next_tok_span
+							mem64[stack + frame.tmp_p] = r0
+							mem64[stack + frame.tmp_n] = r1
+							if r1 ~= 0 then
+								t0 = 0
+								mem64[stack + frame.k] = t0
+								.adc_addr_lp:
+								t0 = mem64[stack + frame.k]
+								t1 = mem64[stack + frame.al_cnt]
+								if t0 <u t1 then
+									a0 = mem64[stack + frame.tmp_p]
+									a1 = mem64[stack + frame.tmp_n]
+									a3 = t0
+									a3 <<= 3
+									addr_stack @t1, frame.al_ptr
+									a2 = mem64[t1 + a3]
+									addr_stack @t1, frame.al_len
+									a3 = mem64[t1 + a3]
+									invoke span_eq
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.k]
+										mem64[stack + frame.hit_k] = t0
+										goto .adc_after_scan
+									end
+									t0 = mem64[stack + frame.k]
+									t0 += 1
+									mem64[stack + frame.k] = t0
+									goto .adc_addr_lp
+								end
+							end
+						end
+					end
+					goto .adc_after_scan
+				end
+
+				// Reassignment via `mov/lea/movzx/movsx/movsxd/pop @<alias>[:width], <rhs>`
+				a0 = mem64[stack + frame.tok_p]
+				a1 = mem64[stack + frame.tok_n]
+				addr.near @a2, tbl_x86_wr_op
+				invoke advise_fmt.tok_in_tbl
+				if r0 ~= 0 then
+					a0 = mem64[stack + frame.cptr]
+					a1 = mem64[stack + frame.clen]
+					a2 = mem64[stack + frame.pos]
+					invoke next_tok_span
+					mem64[stack + frame.pos] = a3
+					if r1 == 1 then
+						t0 = mem8[r0]
+						if t0 == '@' then
+							a0 = mem64[stack + frame.cptr]
+							a1 = mem64[stack + frame.clen]
+							a2 = mem64[stack + frame.pos]
+							invoke next_tok_span
+							mem64[stack + frame.pos] = a3
+							mem64[stack + frame.tmp_p] = r0
+							mem64[stack + frame.tmp_n] = r1
+							if r1 ~= 0 then
+								t0 = 0
+								mem64[stack + frame.k] = t0
+								.adc_wr_lp:
+								t0 = mem64[stack + frame.k]
+								t1 = mem64[stack + frame.al_cnt]
+								if t0 <u t1 then
+									a0 = mem64[stack + frame.tmp_p]
+									a1 = mem64[stack + frame.tmp_n]
+									a3 = t0
+									a3 <<= 3
+									addr_stack @t1, frame.al_ptr
+									a2 = mem64[t1 + a3]
+									addr_stack @t1, frame.al_len
+									a3 = mem64[t1 + a3]
+									invoke span_eq
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.k]
+										mem64[stack + frame.hit_k] = t0
+										// Skip optional `:32` / `:16` / `:8`
+										a0 = mem64[stack + frame.cptr]
+										a1 = mem64[stack + frame.clen]
+										a2 = mem64[stack + frame.pos]
+										invoke next_tok_span
+										if r1 == 1 then
+											t0 = mem8[r0]
+											if t0 == ':' then
+												mem64[stack + frame.pos] = a3
+												a0 = mem64[stack + frame.cptr]
+												a1 = mem64[stack + frame.clen]
+												a2 = a3
+												invoke next_tok_span
+												mem64[stack + frame.pos] = a3
+											end
+										end
+										t0 = mem64[stack + frame.pos]
+										mem64[stack + frame.scan_pos] = t0
+										goto .adc_scan_reads
+									end
+									t0 = mem64[stack + frame.k]
+									t0 += 1
+									mem64[stack + frame.k] = t0
+									goto .adc_wr_lp
+								end
+							end
+						end
+					end
+					goto .adc_scan_reads
+				end
+
+				// Check `<alias>[:width] = <rhs>` or `<alias>[:width] := <rhs>`
+				t0 = 0
+				mem64[stack + frame.k] = t0
+				.adc_lhs_lp:
+				t0 = mem64[stack + frame.k]
+				t1 = mem64[stack + frame.al_cnt]
+				if t0 <u t1 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					a3 = t0
+					a3 <<= 3
+					addr_stack @t1, frame.al_ptr
+					a2 = mem64[t1 + a3]
+					addr_stack @t1, frame.al_len
+					a3 = mem64[t1 + a3]
+					invoke span_eq
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.clen]
+						a2 = mem64[stack + frame.pos]
+						invoke next_tok_span
+						mem64[stack + frame.tmp_p] = r0
+						mem64[stack + frame.tmp_n] = r1
+						mem64[stack + frame.pos] = a3
+						// Skip optional `:32` / `:16` / `:8`
+						if r1 == 1 then
+							t0 = mem8[r0]
+							if t0 == ':' then
+								a0 = mem64[stack + frame.cptr]
+								a1 = mem64[stack + frame.clen]
+								a2 = mem64[stack + frame.pos]
+								invoke next_tok_span
+								mem64[stack + frame.pos] = a3
+								a0 = mem64[stack + frame.cptr]
+								a1 = mem64[stack + frame.clen]
+								a2 = a3
+								invoke next_tok_span
+								mem64[stack + frame.tmp_p] = r0
+								mem64[stack + frame.tmp_n] = r1
+								mem64[stack + frame.pos] = a3
+							end
+						end
+						a0 = mem64[stack + frame.tmp_p]
+						a1 = mem64[stack + frame.tmp_n]
+						addr.near @a2, kw_eq
+						invoke advise_fmt.tok_eq
+						if r0 == 0 then
+							a0 = mem64[stack + frame.tmp_p]
+							a1 = mem64[stack + frame.tmp_n]
+							addr.near @a2, kw_coloneq
+							invoke advise_fmt.tok_eq
+						end
+						if r0 ~= 0 then
+							t0 = mem64[stack + frame.k]
+							mem64[stack + frame.hit_k] = t0
+							t0 = mem64[stack + frame.pos]
+							mem64[stack + frame.scan_pos] = t0
+						end
+						goto .adc_scan_reads
+					end
+					t0 = mem64[stack + frame.k]
+					t0 += 1
+					mem64[stack + frame.k] = t0
+					goto .adc_lhs_lp
+				end
+
+				// Scan tokens starting at scan_pos for READS of tracked aliases
+				.adc_scan_reads:
+				a2 = mem64[stack + frame.scan_pos]
+				.adc_rd_lp:
+				a1 = mem64[stack + frame.clen]
+				if a2 >=u a1 then
+					goto .adc_after_scan
+				end
+				a0 = mem64[stack + frame.cptr]
+				invoke next_tok_span
+				mem64[stack + frame.pos] = a3
+				if r1 == 0 then
+					goto .adc_after_scan
+				end
+				mem64[stack + frame.tmp_p] = r0
+				mem64[stack + frame.tmp_n] = r1
+				t0 = mem8[r0]
+				if t0 == '"' then
+					a2 = mem64[stack + frame.pos]
+					goto .adc_rd_lp
+				end
+
+				t0 = 0
+				mem64[stack + frame.k] = t0
+				.adc_rd_al_lp:
+				t0 = mem64[stack + frame.k]
+				t1 = mem64[stack + frame.al_cnt]
+				if t0 <u t1 then
+					a0 = mem64[stack + frame.tmp_p]
+					a1 = mem64[stack + frame.tmp_n]
+					a3 = t0
+					a3 <<= 3
+					addr_stack @t1, frame.al_ptr
+					a2 = mem64[t1 + a3]
+					addr_stack @t1, frame.al_len
+					a3 = mem64[t1 + a3]
+					invoke span_eq
+					if r0 ~= 0 then
+						t0 = mem64[stack + frame.k]
+						a3 = t0
+						a3 <<= 3
+						addr_stack @t1, frame.al_st
+						a4 = mem64[t1 + a3]
+						if a4 == 1 then
+							addr.near @a0, r_abi_div_clob
+							a1 = file
+							a2 = i
+							a2 += 1
+							invoke rule_active
+							if r0 ~= 0 then
+								a0 = ctx
+								addr.near @a1, r_abi_div_clob
+								a2 = file
+								a3 = i
+								a3 += 1
+								addr.near @a4, msg_abi_div_clob
+								a5 = 0
+								invoke emit_finding
+								t0 = mem64[stack + frame.k]
+								t0 <<= 3
+								addr_stack @t1, frame.al_st
+								a0 = 2
+								mem64[t1 + t0] = a0
+							end
+						elseif a4 == 0 then
+							// Mark alias seen before div, and record loop pre-read if not written-first in loop
+							addr_stack @t1, frame.al_pre
+							a0 = 1
+							mem64[t1 + a3] = a0
+							a5 = 1
+							if t0 == 1 then
+								a5 = 2
+							elseif t0 == 2 then
+								a5 = 4
+							elseif t0 == 3 then
+								a5 = 8
+							end
+							a1 = mem64[stack + frame.btop]
+							addr_stack @a2, frame.blk_stk
+							while a1 >s 0 do
+								a1 -= 1
+								t1 = mem8[a2 + a1]
+								if t1 == 1 then
+									break
+								end
+								if t1 == 8 then
+									addr_stack @a4, frame.blk_lwr
+									t1 = mem8[a4 + a1]
+									t1 &= a5
+									if t1 == 0 then
+										addr_stack @a4, frame.blk_lrd
+										t1 = mem8[a4 + a1]
+										t1 |= a5
+										mem8[a4 + a1] = t1:32
+										addr_stack @a4, frame.loop_ln
+										t1 = mem64[a4 + a3]
+										if t1 == 0 then
+											t1 = i
+											t1 += 1
+											mem64[a4 + a3] = t1
+										end
+									end
+								end
+							end
+						end
+						goto .adc_rd_al_done
+					end
+					t0 = mem64[stack + frame.k]
+					t0 += 1
+					mem64[stack + frame.k] = t0
+					goto .adc_rd_al_lp
+				end
+				.adc_rd_al_done:
+				a2 = mem64[stack + frame.pos]
+				goto .adc_rd_lp
+
+				.adc_after_scan:
+				// If this line was a reassignment of hit_k, mark seen_pre, restored, and loop written-first
+				t0 = mem64[stack + frame.hit_k]
+				if t0 >=s 0 then
+					a5 = 1
+					if t0 == 1 then
+						a5 = 2
+					elseif t0 == 2 then
+						a5 = 4
+					elseif t0 == 3 then
+						a5 = 8
+					end
+					a1 = mem64[stack + frame.btop]
+					addr_stack @a2, frame.blk_stk
+					while a1 >s 0 do
+						a1 -= 1
+						t1 = mem8[a2 + a1]
+						if t1 == 1 then
+							break
+						end
+						if t1 == 8 then
+							addr_stack @a4, frame.blk_lrd
+							t1 = mem8[a4 + a1]
+							t1 &= a5
+							if t1 == 0 then
+								addr_stack @a4, frame.blk_lwr
+								t1 = mem8[a4 + a1]
+								t1 |= a5
+								mem8[a4 + a1] = t1:32
+							end
+						end
+					end
+					t0 <<= 3
+					addr_stack @t1, frame.al_pre
+					a0 = 1
+					mem64[t1 + t0] = a0
+					addr_stack @t1, frame.al_st
+					a0 = mem64[t1 + t0]
+					if a0 == 1 then
+						a0 = 0
+						mem64[t1 + t0] = a0
+					end
+				end
+
+				// Handle deferred block push (`if`/`match`) or pop (`until`)
+				t0 = mem64[stack + frame.pend_blk]
+				if t0 == 6 then
+					goto .adc_push_br
+				elseif t0 == 7 then
+					.adc_push_br:
+					a0 = mem64[stack + frame.btop]
+					if a0 <u 64 then
+						addr_stack @a1, frame.blk_stk
+						mem8[a1 + a0] = t0:32
+						t0 = a0
+						// Pack current al_st == 1 bitmask
+						a1 = 0
+						a2 = 0
+						r0 = 1
+						a3 = mem64[stack + frame.al_cnt]
+						addr_stack @a4, frame.al_st
+						while a2 <u a3 do
+							a5 = a2
+							a5 <<= 3
+							t1 = mem64[a4 + a5]
+							if t1 == 1 then
+								a1 |= r0
+							end
+							r0 <<= 1
+							a2 += 1
+						end
+						addr_stack @a4, frame.blk_ent
+						mem8[a4 + t0] = a1:32
+						addr_stack @a4, frame.blk_ext
+						t1 = 0
+						mem8[a4 + t0] = t1:32
+						addr_stack @a4, frame.blk_els
+						mem8[a4 + t0] = t1:32
+						t0 += 1
+						mem64[stack + frame.btop] = t0
+					else
+						t0 = mem64[stack + frame.blk_ovf]
+						t0 += 1
+						mem64[stack + frame.blk_ovf] = t0
+					end
+				elseif t0 == 9 then
+					t0 = mem64[stack + frame.blk_ovf]
+					if t0 ~= 0 then
+						t0 -= 1
+						mem64[stack + frame.blk_ovf] = t0
+						goto .adc_next_line
+					end
+					goto .adc_do_pop
+				end
+				goto .adc_next_line
+
+				// 15. Pop block on `end` / `until`
+				.adc_do_pop:
+				t0 = mem64[stack + frame.btop]
+				if t0 >s 0 then
+					t0 -= 1
+					mem64[stack + frame.btop] = t0
+					addr_stack @a0, frame.blk_stk
+					t1 = mem8[a0 + t0]
+					if t1 == 1 then
+						t0 = 0
+						mem64[stack + frame.in_do] = t0
+						mem64[stack + frame.al_cnt] = t0
+					elseif t1 == 3 then
+						t0 = mem64[stack + frame.x86_d]
+						if t0 >s 0 then
+							t0 -= 1
+							mem64[stack + frame.x86_d] = t0
+						end
+					elseif t1 == 4 then
+						goto .adc_pop_nx86
+					elseif t1 == 5 then
+						.adc_pop_nx86:
+						t0 = mem64[stack + frame.non_x86_d]
+						if t0 >s 0 then
+							t0 -= 1
+							mem64[stack + frame.non_x86_d] = t0
+						end
+					elseif t1 == 6 then
+						goto .adc_pop_br
+					elseif t1 == 7 then
+						.adc_pop_br:
+						t1 = mem64[stack + frame.non_x86_d]
+						if t1 == 0 then
+							// Join exit masks across arms (plus entry mask if no else arm)
+							a1 = 0
+							a2 = 0
+							r0 = 1
+							a3 = mem64[stack + frame.al_cnt]
+							addr_stack @a4, frame.al_st
+							while a2 <u a3 do
+								a5 = a2
+								a5 <<= 3
+								t1 = mem64[a4 + a5]
+								if t1 == 1 then
+									a1 |= r0
+								end
+								r0 <<= 1
+								a2 += 1
+							end
+							addr_stack @a5, frame.blk_ext
+							t1 = mem8[a5 + t0]
+							a1 |= t1
+							addr_stack @a5, frame.blk_els
+							t1 = mem8[a5 + t0]
+							if t1 == 0 then
+								addr_stack @a5, frame.blk_ent
+								t1 = mem8[a5 + t0]
+								a1 |= t1
+							end
+							a2 = 0
+							while a2 <u a3 do
+								a5 = a2
+								a5 <<= 3
+								t1 = mem64[a4 + a5]
+								if t1 ~= 2 then
+									t1 = a1
+									t1 &= 1
+									mem64[a4 + a5] = t1
+								end
+								a1 >>= 1
+								a2 += 1
+							end
+						end
+					elseif t1 == 8 then
+						// Loop back-edge check: any clobbered alias read before div in loop?
+						t1 = mem64[stack + frame.non_x86_d]
+						if t1 == 0 then
+							addr_stack @a0, frame.blk_lrd
+							t1 = mem8[a0 + t0]
+							if t1 ~= 0 then
+								mem64[stack + frame.pend_blk] = t1
+								t0 = 0
+								mem64[stack + frame.k] = t0
+								.adc_lbe_lp:
+								t0 = mem64[stack + frame.k]
+								t1 = mem64[stack + frame.al_cnt]
+								if t0 <u t1 then
+									a3 = t0
+									a3 <<= 3
+									addr_stack @t1, frame.al_st
+									a4 = mem64[t1 + a3]
+									if a4 == 1 then
+										a5 = 1
+										if t0 == 1 then
+											a5 = 2
+										elseif t0 == 2 then
+											a5 = 4
+										elseif t0 == 3 then
+											a5 = 8
+										end
+										t1 = mem64[stack + frame.pend_blk]
+										a5 &= t1
+										if a5 ~= 0 then
+											addr_stack @t1, frame.loop_ln
+											a2 = mem64[t1 + a3]
+											if a2 ~= 0 then
+												mem64[stack + frame.tmp_n] = a2
+												addr.near @a0, r_abi_div_clob
+												a1 = file
+												invoke rule_active
+												if r0 ~= 0 then
+													a0 = ctx
+													addr.near @a1, r_abi_div_clob
+													a2 = file
+													a3 = mem64[stack + frame.tmp_n]
+													addr.near @a4, msg_abi_div_clob
+													a5 = 0
+													invoke emit_finding
+													t0 = mem64[stack + frame.k]
+													t0 <<= 3
+													addr_stack @t1, frame.al_st
+													a0 = 2
+													mem64[t1 + t0] = a0
+												end
+											end
+										end
+									end
+									t0 = mem64[stack + frame.k]
+									t0 += 1
+									mem64[stack + frame.k] = t0
+									goto .adc_lbe_lp
+								end
+							end
+						end
+					end
+				end
+
+				.adc_next_line:
+				i += 1
+			end
+			.adc_ret:
+		end
+		ret
+	end
+
+// ============================================================================
 // Rule IDs, Keywords, Tables & Friendly Plain-English Messages
 // ============================================================================
 
@@ -6485,6 +7883,7 @@ r_man_iat:     byte "manual-iat-table", 0
 r_w64_rsp:     byte "win64-shadow-space-raw-rsp", 0
 r_hydro_zero_hash: byte "hydro-zero-hash", 0
 r_dead_frame_slot: byte "dead-frame-slot", 0
+r_abi_div_clob:    byte "abi-div-clobber", 0
 
 msg_red_bits64:  byte "Root files already default to 64-bit mode; you can remove this if_arch x86 / bits 64 guard.", 0
 msg_red_systrap: byte "sys_trap works directly inside portable do blocks; remove the if_arch wrapper.", 0
@@ -6520,6 +7919,7 @@ msg_w64_rsp:     byte "Avoid raw [rsp]/[stack] offsets inside 'frame locals(...)
 msg_hydro_zero_hash: byte "Hydro provenance entry has a missing, malformed, or all-zero blake3 digest.", 0
 msg_dead_slot_1: byte "Unused frame local 'frame.", 0
 msg_dead_slot_2: byte "'; remove it or prefix with '_' if intentional padding.", 0
+msg_abi_div_clob: byte "Alias bound to abi.arg1/abi.arg2 (rdx on x86-64) is read after x86 div/idiv without being restored", 0
 
 ex_lint_evs:     byte "style and idiom lint check", 0
 ex_lint_cs:      byte "clarity and maintainability", 0
@@ -6701,5 +8101,44 @@ kw_win_x86_64: byte "windows_x86_64", 0
 kw_llp64:      byte "llp64", 0
 kw_x86_64:     byte "x86_64", 0
 kw_amd64:      byte "amd64", 0
+kw_let:        byte "let", 0
+kw_div:        byte "div", 0
+kw_idiv:       byte "idiv", 0
+kw_cqo:        byte "cqo", 0
+kw_cdq:        byte "cdq", 0
+kw_addr:       byte "addr", 0
+kw_addr_near:  byte "addr.near", 0
+kw_movi:       byte "movi", 0
+kw_tail_invoke: byte "tail_invoke", 0
+kw_goto:       byte "goto", 0
+kw_coloneq:    byte ":=", 0
+kw_sysv_x64:   byte "sysv_x64", 0
+kw_linux:      byte "linux", 0
+kw_linux_x64:  byte "linux_x86_64", 0
+kw_sysv_amd64: byte "sysv_amd64", 0
+kw_darwin_x64: byte "darwin_x64", 0
+kw_darwin:     byte "darwin", 0
+kw_macos:      byte "macos", 0
+kw_macos_x64:  byte "macos_x86_64", 0
+kw_movzx:      byte "movzx", 0
+kw_movsx:      byte "movsx", 0
+kw_movsxd:     byte "movsxd", 0
+kw_when:       byte "when", 0
+kw_assert:     byte "assert", 0
+kw_assert_dist: byte "assert_distinct", 0
+
+align 8
+tbl_linux_abi:
+	qword kw_sysv_x64 - tbl_linux_abi, kw_linux - tbl_linux_abi, kw_linux_x64 - tbl_linux_abi, kw_sysv_amd64 - tbl_linux_abi, 0
+tbl_darwin_abi:
+	qword kw_darwin_x64 - tbl_darwin_abi, kw_darwin - tbl_darwin_abi, kw_macos - tbl_darwin_abi, kw_macos_x64 - tbl_darwin_abi, 0
+tbl_div_op:
+	qword kw_div - tbl_div_op, kw_idiv - tbl_div_op, kw_cqo - tbl_div_op, kw_cdq - tbl_div_op, 0
+tbl_x86_wr_op:
+	qword er_mov - tbl_x86_wr_op, kw_lea - tbl_x86_wr_op, kw_movzx - tbl_x86_wr_op, kw_movsx - tbl_x86_wr_op, kw_movsxd - tbl_x86_wr_op, er_pop - tbl_x86_wr_op, 0
+tbl_addr_op:
+	qword kw_addr - tbl_addr_op, kw_addr_near - tbl_addr_op, kw_addr_stack - tbl_addr_op, kw_movi - tbl_addr_op, 0
+tbl_div_gen_open:
+	qword kw_frame - tbl_div_gen_open, kw_if_os - tbl_div_gen_open, kw_if_gpu - tbl_div_gen_open, kw_if_const - tbl_div_gen_open, 0
 
 align 4

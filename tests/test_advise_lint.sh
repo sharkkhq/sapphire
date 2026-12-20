@@ -863,5 +863,271 @@ else
 	fail "proven [branch-to-next] --fix unexpectedly modified inline-labeled jump line"
 fi
 
+# ----------------------------------------------------------------------------
+# 19. Tier-2: abi-div-clobber (abi.arg1/abi.arg2 read after x86 div/idiv)
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_div_clob_w64.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+bad_div_w64:
+	do
+		let a0 @ abi.arg0, lut @ abi.arg1, val @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @a0, @val, @hundred
+		elseif_arch x86_64
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @a0, rdx
+			mov @val, rax
+		end
+		a0 += lut
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_w64.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]' && echo "$OUT" | grep -q 'rdx on x86-64'; then
+	ok "rule [abi-div-clobber] fires on win64_x64 when abi.arg1 alias is read after x86 div"
+else
+	fail "rule [abi-div-clobber] failed on win64_x64: $OUT"
+fi
+
+OUT="$("$SAPPHIRE" advise --target aapcs64 --lint "$TMP/t_div_clob_w64.asm")"
+if ! echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] is silent on aapcs64"
+else
+	fail "rule [abi-div-clobber] unexpectedly fired on aapcs64: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_sysv.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+bad_div_sysv:
+	do
+		let a0 @ abi.arg0, val @ abi.arg1, lut @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @a0, @val, @hundred
+		else
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @a0, rdx
+			mov @val, rax
+		end
+		a0 += lut
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_clob_sysv.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] fires on sysv_x64 (abi.arg2) and handles if_arch aarch64 ... else div"
+else
+	fail "rule [abi-div-clobber] failed on sysv_x64 / else arm: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_comment.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+ok_comment:
+	do
+		let a0 @ abi.arg0, lut @ abi.arg1, val @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @a0, @val, @hundred
+		elseif_arch x86_64
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @a0, rdx
+			mov @val, rax
+		end
+		a0 += 1 // mention lut in comment only
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_comment.asm")"
+if ! echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] ignores alias mentions inside inline // comments"
+else
+	fail "rule [abi-div-clobber] falsely fired on inline comment: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_x86arm.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+bad_x86arm:
+	do
+		let a0 @ abi.arg0, lut @ abi.arg1, val @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @a0, @val, @hundred
+		elseif_arch x86_64
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @a0, @lut
+		end
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_x86arm.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] catches x86-arm read of clobbered alias after div"
+else
+	fail "rule [abi-div-clobber] missed x86-arm read after div: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_loop.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+bad_loop:
+	do
+		let a0 @ abi.arg0, lut @ abi.arg1, val @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		while val >=u 100 do
+			a0 += lut
+			if_arch aarch64
+				udiv @val, @val, @hundred
+			elseif_arch x86_64
+				mov rax, @val
+				xor edx, edx
+				div @hundred
+				mov @val, rax
+			end
+		end
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_loop.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] catches while loop back-edge read before div"
+else
+	fail "rule [abi-div-clobber] missed while loop back-edge read: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_ignore.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+ignore_once:
+	do
+		let a0 @ abi.arg0, lut @ abi.arg1, val @ abi.arg2, hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @val, @val, @hundred
+		elseif_arch x86_64
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @val, rax
+		end
+		a0 += lut // advise:ignore abi-div-clobber
+		a0 += lut
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_ignore.asm")"
+if echo "$OUT" | grep -q ':21:1 \[abi-div-clobber\]' && ! echo "$OUT" | grep -q ':20:1 \[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] // advise:ignore suppresses only annotated line and catches second read"
+else
+	fail "rule [abi-div-clobber] // advise:ignore behavior wrong: $OUT"
+fi
+
+cat > "$TMP/t_div_clob_ok.asm" <<'EOF'
+region rodata
+tbl:
+	qword 0
+end
+
+region text
+ok_div:
+	do
+		let a0 @ abi.arg0, q @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+		let hundred @ abi.t1
+		addr @lut, tbl
+		hundred = 100
+		if_arch aarch64
+			udiv @q, @val, @hundred
+			mov @val, @q
+		elseif_arch x86_64
+			mov rax, @val
+			xor edx, edx
+			div @hundred
+			mov @a0, rdx
+			mov @val, rax
+		end
+		a0 += lut
+		q = 0
+		a0 += q
+		a0 += val
+		ret
+	end
+end
+emit rodata
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_clob_ok.asm")"
+if ! echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] does not fire when restored in x86 arm or reassigned before read"
+else
+	fail "rule [abi-div-clobber] falsely fired on clean routine: $OUT"
+fi
+
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]
