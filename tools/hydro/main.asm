@@ -27,6 +27,19 @@ contract write_output
     stack_net 0
 end
 
+contract _dep_emit_escaped
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
+contract write_depfile
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_net 0
+end
+
 contract try_std_cand
     inputs    abi.arg0, abi.arg1, abi.arg2, state
     outputs   abi.ret0
@@ -255,6 +268,198 @@ write_output:
         ret
     end
 .s_err_write: byte "hydro: failed to write output file\n", 0
+
+align 4
+// _dep_emit_escaped(ptr: arg0, len: arg1, is_target: arg2) — emit Make-escaped path into State.out_buf
+_dep_emit_escaped:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0, s_p @ abi.s0, s_n @ abi.s1, s_i @ abi.s2, s_tgt @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_p := a0
+            s_n := a1
+            s_tgt := a2
+            s_i = 0
+            while s_i <u s_n do
+                t0:32 = mem8[s_p + s_i]
+                if t0:32 == ' ' then
+                    a0 = '\\'
+                    invoke sys.out_ch
+                    a0 = ' '
+                    invoke sys.out_ch
+                elseif t0:32 == '\t' then
+                    a0 = '\\'
+                    invoke sys.out_ch
+                    a0 = '\t'
+                    invoke sys.out_ch
+                elseif t0:32 == '#' then
+                    a0 = '\\'
+                    invoke sys.out_ch
+                    a0 = '#'
+                    invoke sys.out_ch
+                elseif t0:32 == '\\' then
+                    a0 = '\\'
+                    invoke sys.out_ch
+                    a0 = '\\'
+                    invoke sys.out_ch
+                elseif t0:32 == '$' then
+                    a0 = '$'
+                    invoke sys.out_ch
+                    a0 = '$'
+                    invoke sys.out_ch
+                elseif t0:32 == ':' then
+                    if s_tgt ~= 0 then
+                        a0 = '\\'
+                        invoke sys.out_ch
+                    end
+                    a0 = ':'
+                    invoke sys.out_ch
+                else
+                    a0 := t0
+                    invoke sys.out_ch
+                end
+                s_i += 1
+            end
+        end
+        ret
+    end
+
+align 4
+// write_depfile() -> ret0=0 on success, 1 on write error
+// Emits standard Make depfile: `<target>: <src> <dep1> <dep2> ...\n`
+write_depfile:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, res @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_i @ abi.s0, s_cnt @ abi.s1, s_cur @ abi.s2, s_j @ abi.s3, s_dp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_dp = mem64[state + defs.State.dep_path]
+            if s_dp == 0 then
+                res = 0
+                goto .wd_done
+            end
+            // Reset output buffer (main .asm has already been written)
+            t0 = 0
+            mem64[state + defs.State.out_len] = t0
+
+            // Target name: -MT override, else -o output path, else input path
+            t0 = mem64[state + defs.State.dep_target]
+            if t0 == 0 then
+                t0 = mem64[state + defs.State.out_path]
+            end
+            if t0 == 0 then
+                t0 = mem64[state + defs.State.src_path]
+            end
+            if t0 ~= 0 then
+                s_cur := t0
+                a0 := t0
+                invoke sys.strlen
+                a1 := res
+                a0 := s_cur
+                a2 = 1
+                invoke _dep_emit_escaped
+            end
+            a0 = ':'
+            invoke sys.out_ch
+
+            // Primary source file (omit only when reading stdin "-")
+            t0 = mem64[state + defs.State.src_path]
+            if t0 ~= 0 then
+                t1:32 = mem8[t0]
+                if t1:32 == '-' then
+                    t1:32 = mem8[t0 + 1]
+                    if t1:32 == 0 then
+                        t0 = 0
+                    end
+                end
+            end
+            if t0 ~= 0 then
+                s_cur := t0
+                a0 = ' '
+                invoke sys.out_ch
+                a0 := s_cur
+                invoke sys.strlen
+                a1 := res
+                a0 := s_cur
+                a2 = 0
+                invoke _dep_emit_escaped
+            end
+
+            // Deduplicated active transitive imports from State.mod_cache (skip shadow-ABI probes where hash_ptr == 0)
+            s_cnt = mem64[state + defs.State.mod_cache_cnt]
+            s_i = 0
+            while s_i <u s_cnt do
+                t0 := s_i
+                t0 <<= 6
+                s_cur = mem64[state + defs.State.mod_cache]
+                s_cur += t0
+                t1 = mem64[s_cur + defs.ModCacheEntry.hash_ptr]
+                if t1 == 0 then
+                    s_i += 1
+                    continue
+                end
+                t1 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
+                if t1 == 0 then
+                    s_i += 1
+                    continue
+                end
+                // Skip duplicate path_ptr entries
+                s_j = 0
+                while s_j <u s_i do
+                    t0 := s_j
+                    t0 <<= 6
+                    a0 = mem64[state + defs.State.mod_cache]
+                    a0 += t0
+                    a1 = mem64[a0 + defs.ModCacheEntry.hash_ptr]
+                    if a1 == 0 then
+                        s_j += 1
+                        continue
+                    end
+                    a1 = mem64[a0 + defs.ModCacheEntry.path_ptr]
+                    if a1 ~= 0 then
+                        a2 = mem64[a0 + defs.ModCacheEntry.path_len]
+                        t0 = mem64[s_cur + defs.ModCacheEntry.path_len]
+                        if a2 == t0 then
+                            a0 := a1
+                            a1 := a2
+                            a2 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
+                            a3 := t0
+                            invoke sys.streq_slice
+                            if res ~= 0 then
+                                goto .wd_skip
+                            end
+                        end
+                    end
+                    s_j += 1
+                end
+                a0 = ' '
+                invoke sys.out_ch
+                a0 = mem64[s_cur + defs.ModCacheEntry.path_ptr]
+                a1 = mem64[s_cur + defs.ModCacheEntry.path_len]
+                a2 = 0
+                invoke _dep_emit_escaped
+            .wd_skip:
+                s_i += 1
+            end
+            invoke sys.out_nl
+
+            a0 := s_dp
+            a1 = mem64[state + defs.State.out_buf]
+            a2 = mem64[state + defs.State.out_len]
+            invoke sys.write_file
+            if res == 0 then
+                a0 = 2
+                addr.near @a1, .s_err_dep
+                invoke sys.write_cstr
+                res = 1
+            else
+                res = 0
+            end
+        .wd_done:
+        end
+        ret
+    end
+.s_err_dep: byte "hydro: failed to write depfile\n", 0
 
 align 4
 // try_std_cand(arg0=dir_ptr, arg1=dir_len, arg2=suffix_cstr) -> ret0=1 if found (sets State.std_dir)
@@ -2263,6 +2468,64 @@ host_main:
                     continue
                 end
 
+                // -MF <depfile> (emit Make dependency file)
+                a0 = cur_arg
+                addr.near @a1, .s_flag_MF
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_COMPILE then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    idx += 1
+                    if idx >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    t0 = idx
+                    t0 <<= 3
+                    a0 = mem64[s_argv + t0]
+                    mem64[state + defs.State.dep_path] = a0
+                    idx += 1
+                    continue
+                end
+
+                // -MT <target> (override Make depfile target name)
+                a0 = cur_arg
+                addr.near @a1, .s_flag_MT
+                invoke cstr_eq
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.cmd_mode]
+                    if a0 ~= defs.CMD_COMPILE then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    idx += 1
+                    if idx >=s s_argc then
+                        a0 = 2
+                        addr.near @a1, .s_err_opt
+                        invoke sys.write_cstr
+                        r0 = 1
+                        goto .done
+                    end
+                    t0 = idx
+                    t0 <<= 3
+                    a0 = mem64[s_argv + t0]
+                    mem64[state + defs.State.dep_target] = a0
+                    idx += 1
+                    continue
+                end
+
                 // --json
                 a0 = cur_arg
                 addr.near @a1, .s_flag_json
@@ -2466,8 +2729,11 @@ host_main:
                 goto .fail_stage
             end
 
-            // Write emitted .asm to output file or stdout
+            // Write emitted .asm to output file or stdout, plus optional -MF depfile
             invoke write_output
+            if r0 == 0 then
+                invoke write_depfile
+            end
             goto .done
 
 .fail_stage:
@@ -2502,6 +2768,8 @@ host_main:
 .s_flag_filter:    byte "--filter", 0
 .s_flag_filter_eq: byte "--filter=", 0
 .s_flag_repro:     byte "--reproducible", 0
+.s_flag_MF:        byte "-MF", 0
+.s_flag_MT:        byte "-MT", 0
 .s_flag_version:   byte "--version", 0
 .s_flag_V:         byte "-V", 0
 .s_cmd_compile:    byte "compile", 0
