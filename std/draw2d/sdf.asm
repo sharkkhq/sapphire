@@ -13,10 +13,6 @@ module_version 1, 0, 0
 
 import "std/draw2d/blit.asm" as blit
 
-if_arch x86
-	bits 64
-end
-
 // ---- Caller-Owned Descriptor Structs ----
 
 // Single-pass SDF disc with subpixel hairline border ring (24 bytes, align 4)

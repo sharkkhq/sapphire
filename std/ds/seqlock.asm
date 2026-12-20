@@ -18,10 +18,6 @@ module_version 1, 0, 0
 
 import "../atomic.asm" as atom
 
-if_arch x86
-	bits 64
-end
-
 // ---- Seqlock Header (64 bytes, cache-line isolated) ----
 
 struct Seqlock, layout=c

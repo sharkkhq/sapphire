@@ -5,10 +5,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // hydro: function matmul_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
 // hydro: function matmul_acc_f32(m: usize, n: usize, k: usize, a: *const f32, b: *const f32, c: *f32)
 // hydro: function matvec_f32(m: usize, n: usize, a: *const f32, x: *const f32, y: *f32)

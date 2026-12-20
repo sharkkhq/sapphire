@@ -12,10 +12,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 HTTP_OK         = 0
 HTTP_INCOMPLETE = 1
 HTTP_ERR        = -1
@@ -93,7 +89,7 @@ end
 contract _http_app_u64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 96
 	stack_net 0
 end
@@ -103,7 +99,7 @@ end
 contract parse_ipv4
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -113,7 +109,7 @@ end
 contract parse_request
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 128
 	stack_net 0
 end
@@ -123,7 +119,7 @@ end
 contract parse_response
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 128
 	stack_net 0
 end
@@ -133,7 +129,7 @@ end
 contract build_response
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 224
 	stack_net 0
 end
@@ -143,7 +139,7 @@ end
 contract build_request
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 224
 	stack_net 0
 end
@@ -153,7 +149,7 @@ end
 contract find_header
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.ret0, abi.ret1, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, abi.ret1, flags
 	stack_max 32
 	stack_net 0
 end
@@ -172,7 +168,7 @@ end
 contract is_loopback_host
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
 	stack_net 0
 end
@@ -181,7 +177,7 @@ end
 contract is_loopback_origin
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 32
 	stack_net 0
 end

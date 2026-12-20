@@ -11,10 +11,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Fixed-Point Constants ----
 
 Q16_SHIFT = 16
@@ -60,7 +56,7 @@ assert DamageRegion.bounds == 16
 contract mul_q16
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 64
 	stack_net 0
 end
@@ -70,7 +66,7 @@ end
 contract div_q16
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 80
 	stack_net 0
 end
@@ -81,7 +77,7 @@ end
 contract pt_to_px_rect
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 96
 	stack_net 0
 end
@@ -91,7 +87,7 @@ end
 contract checked_surface_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 48
 	stack_net 0
 end
@@ -101,7 +97,7 @@ end
 contract checked_view_bytes
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 48
 	stack_net 0
 end
@@ -177,7 +173,7 @@ end
 contract damage_add
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, abi.ret1, flags
 	stack_max 128
 	stack_net 0
 end

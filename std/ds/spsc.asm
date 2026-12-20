@@ -15,10 +15,6 @@ module_version 1, 0, 0
 
 import "../atomic.asm" as atom
 
-if_arch x86
-	bits 64
-end
-
 // ---- SpscRing Header (192 bytes, 64-byte cache-line separated) ----
 
 struct SpscRing, layout=c

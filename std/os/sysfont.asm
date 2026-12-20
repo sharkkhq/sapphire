@@ -12,10 +12,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Shared Constants (0 bytes emitted) ----
 
 SYSFONT_FLAG_MONO       = 1

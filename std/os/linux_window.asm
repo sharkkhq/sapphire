@@ -13,13 +13,8 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 import "../abi/wayland.asm" as wl
-import "../abi/x11.asm" as x11p
 import "wayland.asm" as wayland
 import "x11.asm" as x11c
-
-if_arch x86
-	bits 64
-end
 
 X11_WIN_SIZE = x11c.X11Window.SIZE
 

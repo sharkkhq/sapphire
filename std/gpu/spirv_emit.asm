@@ -378,7 +378,7 @@ _lit_mesh_vs_words:
 	dword (1 << 16) | spv.OP_FUNCTION_END
 _lit_mesh_vs_words_end:
 
-align 4
+	align 4
 _lit_mesh_fs_words:
 	// SPIR-V 1.0 Header (bound = 98)
 	dword spv.SPV_MAGIC, spv.SPV_VERSION_1_0, spv.SPV_GEN_SAPPHIRE, 98, 0

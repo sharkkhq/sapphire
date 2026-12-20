@@ -12,10 +12,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Limits ----
 
 XKB_MAX_KEYS     = 256
@@ -114,7 +110,7 @@ assert XkbKeymap.types    == 18696
 contract compile
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 768
 	stack_net 0
 end
@@ -209,7 +205,7 @@ end
 contract _xkb_pass1_keycodes
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 128
 	stack_net 0
 end
@@ -217,7 +213,7 @@ end
 contract _xkb_pass2_types
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, abi.ret1, flags
 	stack_max 128
 	stack_net 0
 end
@@ -225,7 +221,7 @@ end
 contract _xkb_pass3_symbols
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret0, abi.ret1, flags
 	stack_max 128
 	stack_net 0
 end

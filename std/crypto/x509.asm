@@ -15,10 +15,6 @@ import "std/crypto/p384.asm" as p384
 import "std/crypto/ed25519.asm" as ed25519
 import "std/crypto/rsa_verify.asm" as rsa
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Constants & Structs (C layout)
 // ============================================================================

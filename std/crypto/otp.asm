@@ -621,7 +621,7 @@ hotp_sha1:
 				mem64[p0 + t0] = t1
 				t0 += 8
 			end
-		.fail:
+			.fail:
 		end
 		ret
 	end
@@ -691,7 +691,7 @@ hotp_sha256:
 			a1 = 32
 			a2 = digits_v
 			invoke _truncate_otp
-		.fail:
+			.fail:
 		end
 		ret
 	end
@@ -761,7 +761,7 @@ hotp_sha512:
 			a1 = 64
 			a2 = digits_v
 			invoke _truncate_otp
-		.fail:
+			.fail:
 		end
 		ret
 	end
@@ -805,7 +805,7 @@ totp_sha1:
 			t0 = mem32[params + OtpParams.digits]
 			mem32[a0 + OtpParams.digits] = t0
 			invoke hotp_sha1
-		.fail:
+			.fail:
 		end
 		ret
 	end
@@ -849,7 +849,7 @@ totp_sha256:
 			t0 = mem32[params + OtpParams.digits]
 			mem32[a0 + OtpParams.digits] = t0
 			invoke hotp_sha256
-		.fail:
+			.fail:
 		end
 		ret
 	end
@@ -893,7 +893,7 @@ totp_sha512:
 			t0 = mem32[params + OtpParams.digits]
 			mem32[a0 + OtpParams.digits] = t0
 			invoke hotp_sha512
-		.fail:
+			.fail:
 		end
 		ret
 	end

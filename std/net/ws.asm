@@ -7,10 +7,6 @@ module_version 1, 0, 0
 
 import "std/enc/codec.asm" as codec
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Constants & Structs
 // ============================================================================
@@ -66,7 +62,7 @@ assert TxQueue.tail == 24
 contract _ws_sha1_compress
 	inputs    abi.arg0, abi.arg1
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 416
 	stack_net 0
 end
@@ -75,7 +71,7 @@ end
 contract ws_sha1_hash
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 608
 	stack_net 0
 end
@@ -84,7 +80,7 @@ end
 contract accept_key
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 992
 	stack_net 0
 end
@@ -93,7 +89,7 @@ end
 contract decode_header
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 64
 	stack_net 0
 end
@@ -111,7 +107,7 @@ end
 contract encode_frame
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 96
 	stack_net 0
 end

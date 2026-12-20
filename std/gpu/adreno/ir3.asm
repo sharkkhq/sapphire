@@ -326,7 +326,7 @@ else
 		contract sb_mark_async
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   none
-			clobbers  abi.ret0, abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 64
 			stack_net 0
 		end
@@ -334,7 +334,7 @@ else
 		contract sb_wait
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 80
 			stack_net 0
 		end
@@ -342,7 +342,7 @@ else
 		contract sb_flush
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 64
 			stack_net 0
 		end
@@ -350,7 +350,7 @@ else
 		contract emit_addr64
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 160
 			stack_net 0
 		end
@@ -358,7 +358,7 @@ else
 		contract lower_ext_op
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 176
 			stack_net 0
 		end
@@ -366,7 +366,7 @@ else
 		contract lower_with_prov
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 1200
 			stack_net 0
 		end
@@ -374,7 +374,7 @@ else
 		contract lower
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 1200
 			stack_net 0
 		end
@@ -2069,7 +2069,7 @@ else
 														goto .mark_dst_alu
 													end
 												end
-											// Subcase 1b: s1 == vT, s0 != vT, s2 != vT -> commute s0*s1: mad.f32 dst, c[slot], s0, s2
+												// Subcase 1b: s1 == vT, s0 != vT, s2 != vT -> commute s0*s1: mad.f32 dst, c[slot], s0, s2
 											elseif a3:32 == dst_v:32 then
 												if a2:32 ~= dst_v:32 then
 													if a5:32 ~= dst_v:32 then
@@ -2116,7 +2116,7 @@ else
 														goto .mark_dst_alu
 													end
 												end
-											// Subcase 1c: s2 == vT, s0 != vT, s1 != vT -> mad.f32 dst, s0, s1, c[slot]
+												// Subcase 1c: s2 == vT, s0 != vT, s1 != vT -> mad.f32 dst, s0, s1, c[slot]
 											elseif a5:32 == dst_v:32 then
 												if a2:32 ~= dst_v:32 then
 													if a3:32 ~= dst_v:32 then
@@ -2167,7 +2167,7 @@ else
 										end
 									end
 								end
-							// Case 2: Cat2 binary float/int ops (FADD/FSUB/FMUL/FMIN/FMAX/ADD_U32/SUB_U32/AND/OR/XOR)
+								// Case 2: Cat2 binary float/int ops (FADD/FSUB/FMUL/FMIN/FMAX/ADD_U32/SUB_U32/AND/OR/XOR)
 							elseif a2:32 <u 32 then
 								if a3:32 <u 32 then
 									if a2:32 ~= a3:32 then

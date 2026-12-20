@@ -185,9 +185,9 @@ _toml_pow10_tbl:
 	f64 1e128
 	f64 1e256
 
-align 4
+	align 4
 
-// _toml_is_key_char(c: arg0) -> 1 if [A-Za-z0-9_-], else 0
+	// _toml_is_key_char(c: arg0) -> 1 if [A-Za-z0-9_-], else 0
 _toml_is_key_char:
 	do
 		let c @ abi.arg0
@@ -558,7 +558,7 @@ _toml_scan_basic_esc:
 
 			r0 = -1
 			r1 = 0
-		.done:
+			.done:
 		end
 		ret
 	end
@@ -762,7 +762,7 @@ _toml_parse_key:
 			mem64[ev + TomlEvent.key_ptr] = tmp
 			mem64[ev + TomlEvent.key_len] = cb
 			r0 = pos
-		.done:
+			.done:
 		end
 		ret
 	end
@@ -909,7 +909,7 @@ _toml_scale_f64_bits:
 		ret
 	end
 
-// init(p: arg0, src: arg1, len: arg2)
+	// init(p: arg0, src: arg1, len: arg2)
 init:
 	do
 		let p @ abi.arg0, src @ abi.arg1, len @ abi.arg2
@@ -1162,10 +1162,10 @@ unescape:
 			r0 = mem64[stack + frame.out_n]
 			r1 = 1
 			goto .done
-		.fail:
+			.fail:
 			r0 = 0
 			r1 = 0
-		.done:
+			.done:
 		end
 		ret
 	end
@@ -1347,7 +1347,7 @@ next:
 				invoke _toml_parse_value
 				goto .done
 
-			.close_arr:
+				.close_arr:
 				pos += 1
 				// Decrement depth in bits 32..36
 				cb = mem64[stack + frame.depth]
@@ -1442,7 +1442,7 @@ next:
 				invoke _toml_parse_kv
 				goto .done
 
-			.close_itbl:
+				.close_itbl:
 				pos += 1
 				cb = mem64[stack + frame.depth]
 				cb -= 1
@@ -1479,15 +1479,15 @@ next:
 				goto .done
 			end
 
-		.ret_err_upd:
+			.ret_err_upd:
 			a0 = mem64[stack + frame.p_loc]
 			mem64[a0 + TomlParser.pos] = pos
 			mem64[a0 + TomlParser.line] = ln
-		.ret_err:
+			.ret_err:
 			tmp = TOML_ERR
 			mem64[ev + TomlEvent.kind] = tmp
 			r0 = TOML_ERR
-		.done:
+			.done:
 		end
 		ret
 	end
@@ -1687,12 +1687,12 @@ _toml_parse_kv:
 			invoke _toml_parse_value
 			goto .done
 
-		.fail:
+			.fail:
 			mem64[p_reg + TomlParser.pos] = pos
 			tmp = TOML_ERR
 			mem64[ev + TomlEvent.kind] = tmp
 			r0 = TOML_ERR
-		.done:
+			.done:
 		end
 		ret
 	end
@@ -2579,7 +2579,7 @@ _toml_parse_value:
 			tmp = TOML_KV_FLOAT
 			mem64[stack + frame.res_kind] = tmp
 
-		.finish_scalar:
+			.finish_scalar:
 			// Check depth: at depth 0 consume EOL; at depth > 0 verify delimiter and set expect_sep = 1
 			tmp = ln
 			tmp >>= 32
@@ -2612,8 +2612,8 @@ _toml_parse_value:
 				ln |= tmp
 			end
 
-		.epilogue_container:
-		.epilogue:
+			.epilogue_container:
+			.epilogue:
 			tmp = mem64[stack + frame.p_loc]
 			mem64[tmp + TomlParser.pos]  = pos
 			mem64[tmp + TomlParser.line] = ln

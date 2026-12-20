@@ -7,10 +7,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 import "x25519.asm" as x25519
 import "chacha20_poly1305.asm" as cc
 import "sha256.asm" as sha

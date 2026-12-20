@@ -7,10 +7,6 @@ module_version 1, 0, 0
 
 import "abi/pe64.asm" as pe
 
-if_arch x86
-	bits 64
-end
-
 // Caller-owned parsed PE32+ summary (96 bytes, 8-byte aligned)
 struct PeInfo, layout=c
 	e_lfanew:            u32    // +0

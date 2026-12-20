@@ -6989,1794 +6989,976 @@ end
 if_abi none
 else
 
-struct _GltfExtCtx, layout=c
-	json_ptr: u64
-	end_ptr:  u64
-	out_ext:  u64
-	bufs:     u64
-end
-assert _GltfExtCtx.SIZE == 32
+	struct _GltfExtCtx, layout=c
+		json_ptr: u64
+		end_ptr:  u64
+		out_ext:  u64
+		bufs:     u64
+	end
+	assert _GltfExtCtx.SIZE == 32
 
-struct _GltfSpan, layout=c
-	start:   u64
-	stop:    u64
-	has_esc: u64
-end
-assert _GltfSpan.SIZE == 24
+	struct _GltfSpan, layout=c
+		start:   u64
+		stop:    u64
+		has_esc: u64
+	end
+	assert _GltfSpan.SIZE == 24
 
-_GLTF_F32_ZERO    = 0x0000
-_GLTF_F32_ONE_HI  = 0x3f80
-_GLTF_F32_TWO_HI  = 0x4000
-_GLTF_F32_THREE_HI = 0x4040
-_GLTF_F32_SIGN_HI = 0x8000
-_GLTF_F32_EPS12_HI = 0x2b8c
+	_GLTF_F32_ZERO    = 0x0000
+	_GLTF_F32_ONE_HI  = 0x3f80
+	_GLTF_F32_TWO_HI  = 0x4000
+	_GLTF_F32_THREE_HI = 0x4040
+	_GLTF_F32_SIGN_HI = 0x8000
+	_GLTF_F32_EPS12_HI = 0x2b8c
 
-contract _gf32_add
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _gf32_sub
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _gf32_mul
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _gf32_div
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _gf32_sqrt
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _gf32_lt
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 0
-	stack_net 0
-end
-
-contract _ext_obj_key
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 192
-	stack_net 0
-end
-
-contract _ext_scan_str
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 192
-	stack_net 0
-end
-
-contract _ext_span_eq
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 256
-	stack_net 0
-end
-
-contract _ext_read_f32_arr
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 416
-	stack_net 0
-end
-
-contract _ext_parse_views
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 384
-	stack_net 0
-end
-
-contract _ext_parse_accessors
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 448
-	stack_net 0
-end
-
-contract _ext_parse_meshes
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 448
-	stack_net 0
-end
-
-contract _ext_parse_nodes
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 576
-	stack_net 0
-end
-
-contract _ext_parse_skins
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 416
-	stack_net 0
-end
-
-contract _ext_parse_anims
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 480
-	stack_net 0
-end
-
-contract _ext_parse_textures
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 384
-	stack_net 0
-end
-
-contract _ext_parse_images
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 416
-	stack_net 0
-end
-
-contract _ext_parse_samplers
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 384
-	stack_net 0
-end
-
-// hydro: function parse_ext(json_ptr: *const u8, json_len: usize, out_ext: *GltfExtAsset, bufs: *const GltfParseBuffers): i64
-contract parse_ext
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 768
-	stack_net 0
-end
-
-// hydro: function sample_animation(anim: *const GltfAnimation, bin_ptr: *const u8, bin_len: usize, eval: *GltfAnimEval): i64
-contract sample_animation
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_max 384
-	stack_net 0
-end
-
-region text_ext, align=16
-
-_gf32_add:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			movd xmm1, edx
-			addss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch x86_64
-			movd xmm0, edi
-			movd xmm1, esi
-			addss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch aarch64
-			fmov s0, w0
-			fmov s1, w1
-			fadd s0, s0, s1
-			fmov w0, s0
-		end
-		ret
+	contract _gf32_add
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_gf32_sub:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			movd xmm1, edx
-			subss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch x86_64
-			movd xmm0, edi
-			movd xmm1, esi
-			subss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch aarch64
-			fmov s0, w0
-			fmov s1, w1
-			fsub s0, s0, s1
-			fmov w0, s0
-		end
-		ret
+	contract _gf32_sub
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_gf32_mul:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			movd xmm1, edx
-			mulss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch x86_64
-			movd xmm0, edi
-			movd xmm1, esi
-			mulss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch aarch64
-			fmov s0, w0
-			fmov s1, w1
-			fmul s0, s0, s1
-			fmov w0, s0
-		end
-		ret
+	contract _gf32_mul
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_gf32_div:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			movd xmm1, edx
-			divss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch x86_64
-			movd xmm0, edi
-			movd xmm1, esi
-			divss xmm0, xmm1
-			movd eax, xmm0
-		elseif_arch aarch64
-			fmov s0, w0
-			fmov s1, w1
-			fdiv s0, s0, s1
-			fmov w0, s0
-		end
-		ret
+	contract _gf32_div
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_gf32_sqrt:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			sqrtss xmm0, xmm0
-			movd eax, xmm0
-		elseif_arch x86_64
-			movd xmm0, edi
-			sqrtss xmm0, xmm0
-			movd eax, xmm0
-		elseif_arch aarch64
-			fmov s0, w0
-			fsqrt s0, s0
-			fmov w0, s0
-		end
-		ret
+	contract _gf32_sqrt
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_gf32_lt:
-	do
-		if_abi win64_x64
-			movd xmm0, ecx
-			movd xmm1, edx
-			xor eax, eax
-			ucomiss xmm1, xmm0
-			seta al
-		elseif_arch x86_64
-			movd xmm0, edi
-			movd xmm1, esi
-			xor eax, eax
-			ucomiss xmm1, xmm0
-			seta al
-		elseif_arch aarch64
-			fmov s0, w0
-			fmov s1, w1
-			fcmp s0, s1
-			cset x0, mi
-		end
-		ret
+	contract _gf32_lt
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 0
+		stack_net 0
 	end
 
-_ext_obj_key:
-	do
-		let psp @ abi.s0
-		let a2 @ abi.arg2
-		frame save abi.lr, abi.s0, align 16
-			psp := a2
-			invoke json.object_key // advise:ignore alias-clobber
-			if_arch x86_64
-				mov qword [rbx + _GltfSpan.start], rdx
-				mov qword [rbx + _GltfSpan.stop], rcx
-				mov qword [rbx + _GltfSpan.has_esc], r8
+	contract _ext_obj_key
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _ext_scan_str
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 192
+		stack_net 0
+	end
+
+	contract _ext_span_eq
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 256
+		stack_net 0
+	end
+
+	contract _ext_read_f32_arr
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	contract _ext_parse_views
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract _ext_parse_accessors
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 448
+		stack_net 0
+	end
+
+	contract _ext_parse_meshes
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 448
+		stack_net 0
+	end
+
+	contract _ext_parse_nodes
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 576
+		stack_net 0
+	end
+
+	contract _ext_parse_skins
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	contract _ext_parse_anims
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 480
+		stack_net 0
+	end
+
+	contract _ext_parse_textures
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	contract _ext_parse_images
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 416
+		stack_net 0
+	end
+
+	contract _ext_parse_samplers
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	// hydro: function parse_ext(json_ptr: *const u8, json_len: usize, out_ext: *GltfExtAsset, bufs: *const GltfParseBuffers): i64
+	contract parse_ext
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 768
+		stack_net 0
+	end
+
+	// hydro: function sample_animation(anim: *const GltfAnimation, bin_ptr: *const u8, bin_len: usize, eval: *GltfAnimEval): i64
+	contract sample_animation
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_max 384
+		stack_net 0
+	end
+
+	region text_ext, align=16
+
+	_gf32_add:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				movd xmm1, edx
+				addss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch x86_64
+				movd xmm0, edi
+				movd xmm1, esi
+				addss xmm0, xmm1
+				movd eax, xmm0
 			elseif_arch aarch64
-				str x1, [x19, _GltfSpan.start]
-				str x2, [x19, _GltfSpan.stop]
-				str x3, [x19, _GltfSpan.has_esc]
+				fmov s0, w0
+				fmov s1, w1
+				fadd s0, s0, s1
+				fmov w0, s0
 			end
+			ret
 		end
-		ret
-	end
 
-_ext_scan_str:
-	do
-		let psp @ abi.s0, cur @ abi.s1, endp @ abi.s2
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			endp := a1
-			psp := a2
-			invoke prs.skip_ws // advise:ignore alias-clobber
-			cur := r0
-			a0 := cur
-			a1 := endp
-			invoke json.scan_string // advise:ignore alias-clobber
-			if_arch x86_64
-				lea r9, [rbp + 1]
-				mov qword [rbx + _GltfSpan.start], r9
-				mov qword [rbx + _GltfSpan.stop], rdx
-				mov qword [rbx + _GltfSpan.has_esc], rcx
+	_gf32_sub:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				movd xmm1, edx
+				subss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch x86_64
+				movd xmm0, edi
+				movd xmm1, esi
+				subss xmm0, xmm1
+				movd eax, xmm0
 			elseif_arch aarch64
-				str x1, [x19, _GltfSpan.start]
-				str x2, [x19, _GltfSpan.stop]
-				str x3, [x19, _GltfSpan.has_esc]
+				fmov s0, w0
+				fmov s1, w1
+				fsub s0, s0, s1
+				fmov w0, s0
 			end
+			ret
 		end
-		ret
-	end
 
-_ext_span_eq:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let psp @ abi.s0, pcs @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			psp := a0
-			pcs := a1
-			a0 = mem64[psp + _GltfSpan.start]
-			a1 = mem64[psp + _GltfSpan.stop]
-			a2 = mem64[psp + _GltfSpan.has_esc]
-			a3 := pcs
-			invoke json.string_equals_cstr // advise:ignore alias-clobber
+	_gf32_mul:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				movd xmm1, edx
+				mulss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch x86_64
+				movd xmm0, edi
+				movd xmm1, esi
+				mulss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch aarch64
+				fmov s0, w0
+				fmov s1, w1
+				fmul s0, s0, s1
+				fmov w0, s0
+			end
+			ret
 		end
-		ret
-	end
 
-_ext_read_f32_arr:
-	do
-		let cur @ abi.s0, endp @ abi.s1, dst @ abi.s2, cnt @ abi.s3, i @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			cur := a0
-			endp := a1
-			dst := a2
-			cnt := a3
-			a0 := cur
-			a1 := endp
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
+	_gf32_div:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				movd xmm1, edx
+				divss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch x86_64
+				movd xmm0, edi
+				movd xmm1, esi
+				divss xmm0, xmm1
+				movd eax, xmm0
+			elseif_arch aarch64
+				fmov s0, w0
+				fmov s1, w1
+				fdiv s0, s0, s1
+				fmov w0, s0
 			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 = 0
-				goto .done
+			ret
+		end
+
+	_gf32_sqrt:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				sqrtss xmm0, xmm0
+				movd eax, xmm0
+			elseif_arch x86_64
+				movd xmm0, edi
+				sqrtss xmm0, xmm0
+				movd eax, xmm0
+			elseif_arch aarch64
+				fmov s0, w0
+				fsqrt s0, s0
+				fmov w0, s0
 			end
-			i = 0
-			while i <u cnt do
+			ret
+		end
+
+	_gf32_lt:
+		do
+			if_abi win64_x64
+				movd xmm0, ecx
+				movd xmm1, edx
+				xor eax, eax
+				ucomiss xmm1, xmm0
+				seta al
+			elseif_arch x86_64
+				movd xmm0, edi
+				movd xmm1, esi
+				xor eax, eax
+				ucomiss xmm1, xmm0
+				seta al
+			elseif_arch aarch64
+				fmov s0, w0
+				fmov s1, w1
+				fcmp s0, s1
+				cset x0, mi
+			end
+			ret
+		end
+
+	_ext_obj_key:
+		do
+			let psp @ abi.s0
+			let a2 @ abi.arg2
+			frame save abi.lr, abi.s0, align 16
+				psp := a2
+				invoke json.object_key // advise:ignore alias-clobber
+				if_arch x86_64
+					mov qword [rbx + _GltfSpan.start], rdx
+					mov qword [rbx + _GltfSpan.stop], rcx
+					mov qword [rbx + _GltfSpan.has_esc], r8
+				elseif_arch aarch64
+					str x1, [x19, _GltfSpan.start]
+					str x2, [x19, _GltfSpan.stop]
+					str x3, [x19, _GltfSpan.has_esc]
+				end
+			end
+			ret
+		end
+
+	_ext_scan_str:
+		do
+			let psp @ abi.s0, cur @ abi.s1, endp @ abi.s2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+				endp := a1
+				psp := a2
+				invoke prs.skip_ws // advise:ignore alias-clobber
+				cur := r0
 				a0 := cur
 				a1 := endp
-				invoke json.read_f32_bits // advise:ignore alias-clobber
+				invoke json.scan_string // advise:ignore alias-clobber
+				if_arch x86_64
+					lea r9, [rbp + 1]
+					mov qword [rbx + _GltfSpan.start], r9
+					mov qword [rbx + _GltfSpan.stop], rdx
+					mov qword [rbx + _GltfSpan.has_esc], rcx
+				elseif_arch aarch64
+					str x1, [x19, _GltfSpan.start]
+					str x2, [x19, _GltfSpan.stop]
+					str x3, [x19, _GltfSpan.has_esc]
+				end
+			end
+			ret
+		end
+
+	_ext_span_eq:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let psp @ abi.s0, pcs @ abi.s1
+			frame save abi.lr, abi.s0, abi.s1, align 16
+				psp := a0
+				pcs := a1
+				a0 = mem64[psp + _GltfSpan.start]
+				a1 = mem64[psp + _GltfSpan.stop]
+				a2 = mem64[psp + _GltfSpan.has_esc]
+				a3 := pcs
+				invoke json.string_equals_cstr // advise:ignore alias-clobber
+			end
+			ret
+		end
+
+	_ext_read_f32_arr:
+		do
+			let cur @ abi.s0, endp @ abi.s1, dst @ abi.s2, cnt @ abi.s3, i @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				cur := a0
+				endp := a1
+				dst := a2
+				cnt := a3
+				a0 := cur
+				a1 := endp
+				invoke json.array_begin // advise:ignore alias-clobber
 				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
 				cur := r0
-				a0 := i
-				a0 <<= 2
-				mem32[dst + a0] = r1
+				if r1 ~= 0 then
+					r0 = 0
+					goto .done
+				end
+				i = 0
+				while i <u cnt do
+					a0 := cur
+					a1 := endp
+					invoke json.read_f32_bits // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					a0 := i
+					a0 <<= 2
+					mem32[dst + a0] = r1
+					a0 := cur
+					a1 := endp
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					i += 1
+					if i <u cnt then
+						if r1 == 0 then
+							r0 = 0
+							goto .done
+						end
+					else
+						if r1 ~= 0 then
+							r0 = 0
+							goto .done
+						end
+					end
+				end
+				r0 := cur
+				.done:
+			end
+			ret
+		end
+
+	_ext_parse_views:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
+				cur := a0
+				ctx := a1
 				a0 := cur
-				a1 := endp
-				invoke json.array_step // advise:ignore alias-clobber
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
 				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
 				cur := r0
-				i += 1
-				if i <u cnt then
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				a0 = mem64[ctx + _GltfExtCtx.bufs]
+				cap = mem32[a0 + GltfParseBuffers.views_cap]
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.views]
+					a0 := cnt
+					a0 <<= 4
+					dst += a0
+					a0 = 0
+					mem64[dst + 0] = a0
+					mem64[dst + 8] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
 					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_buffer
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfBufferView.buffer] = r1
+								goto .v_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_byteOffset
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfBufferView.byte_offset] = r1
+								goto .v_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_byteLength
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfBufferView.byte_length] = r1
+								goto .v_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_byteStride
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfBufferView.byte_stride] = r1
+								goto .v_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.v_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
 						r0 = 0
 						goto .done
 					end
-				else
-					if r1 ~= 0 then
-						r0 = 0
-						goto .done
-					end
-				end
-			end
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_views:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.views_cap]
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
+					cur := r0
+				until r1 == 0
 				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.views]
-				a0 := cnt
-				a0 <<= 4
-				dst += a0
-				a0 = 0
-				mem64[dst + 0] = a0
-				mem64[dst + 8] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_buffer
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfBufferView.buffer] = r1
-							goto .v_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_byteOffset
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfBufferView.byte_offset] = r1
-							goto .v_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_byteLength
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfBufferView.byte_length] = r1
-							goto .v_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_byteStride
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfBufferView.byte_stride] = r1
-							goto .v_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.v_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_views] = cnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_accessors:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
+				mem32[a0 + GltfExtAsset.num_views] = cnt
 				r0 := cur
-				goto .done
+				.done:
 			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.accessors_cap]
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.accessors]
-				a0 := cnt
-				a1 = GltfAccessor.SIZE
-				a0 *= a1
-				dst += a0
-				a0 = 0
-				mem64[dst + 0] = a0
-				mem64[dst + 8] = a0
-				mem64[dst + 16] = a0
-				a0 = -1
-				mem32[dst + GltfAccessor.buffer_view] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_bufferView
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfAccessor.buffer_view] = r1
-							goto .a_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_byteOffset
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfAccessor.byte_offset] = r1
-							goto .a_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_componentType
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfAccessor.comp_type] = r1
-							goto .a_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_count
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfAccessor.count] = r1
-							goto .a_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_normalized
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_bool // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfAccessor.normalized] = r1
-							goto .a_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_type
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							addr_stack @a2, frame.vs
-							invoke _ext_scan_str // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							addr_stack @a0, frame.vs
-							addr.near @a1, _gk_SCALAR
-							invoke _ext_span_eq // advise:ignore alias-clobber
-							if r0 ~= 0 then
-								a0 = GLTF_TYPE_SCALAR
-								mem32[dst + GltfAccessor.elem_comps] = a0
-								goto .a_step
-							end
-							addr_stack @a0, frame.vs
-							addr.near @a1, _gk_VEC2
-							invoke _ext_span_eq // advise:ignore alias-clobber
-							if r0 ~= 0 then
-								a0 = GLTF_TYPE_VEC2
-								mem32[dst + GltfAccessor.elem_comps] = a0
-								goto .a_step
-							end
-							addr_stack @a0, frame.vs
-							addr.near @a1, _gk_VEC3
-							invoke _ext_span_eq // advise:ignore alias-clobber
-							if r0 ~= 0 then
-								a0 = GLTF_TYPE_VEC3
-								mem32[dst + GltfAccessor.elem_comps] = a0
-								goto .a_step
-							end
-							addr_stack @a0, frame.vs
-							addr.near @a1, _gk_VEC4
-							invoke _ext_span_eq // advise:ignore alias-clobber
-							if r0 ~= 0 then
-								a0 = GLTF_TYPE_VEC4
-								mem32[dst + GltfAccessor.elem_comps] = a0
-								goto .a_step
-							end
-							addr_stack @a0, frame.vs
-							addr.near @a1, _gk_MAT4
-							invoke _ext_span_eq // advise:ignore alias-clobber
-							if r0 ~= 0 then
-								a0 = GLTF_TYPE_MAT4
-								mem32[dst + GltfAccessor.elem_comps] = a0
-								goto .a_step
-							end
-							r0 = 0
-							goto .done
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.a_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_accessors] = cnt
-			r0 := cur
-		.done:
+			ret
 		end
-		ret
-	end
 
-_ext_parse_meshes:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, prim @ abi.s2, mcnt @ abi.s3, pcnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], asp: u8[24], mfirst: u32), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			mcnt = 0
-			pcnt = 0
-			repeat
+	_ext_parse_accessors:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
 				a0 = mem64[ctx + _GltfExtCtx.bufs]
-				a1 = mem32[a0 + GltfParseBuffers.meshes_cap]
-				if mcnt >=u a1 then
-					r0 = 0
-					goto .done
-				end
-				mem32[stack + frame.mfirst] = pcnt
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
+				cap = mem32[a0 + GltfParseBuffers.accessors_cap]
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.accessors]
+					a0 := cnt
+					a1 = GltfAccessor.SIZE
+					a0 *= a1
+					dst += a0
+					a0 = 0
+					mem64[dst + 0] = a0
+					mem64[dst + 8] = a0
+					mem64[dst + 16] = a0
+					a0 = -1
+					mem32[dst + GltfAccessor.buffer_view] = a0
 
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_primitives
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.array_begin // advise:ignore alias-clobber
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
 							if r0 == 0 then
 								r0 = 0
 								goto .done
 							end
 							cur := r0
-							if r1 == 0 then
-								repeat
-									a0 = mem64[ctx + _GltfExtCtx.bufs]
-									a1 = mem32[a0 + GltfParseBuffers.prims_cap]
-									if pcnt >=u a1 then
-										r0 = 0
-										goto .done
-									end
-									a0 = mem64[ctx + _GltfExtCtx.out_ext]
-									prim = mem64[a0 + GltfExtAsset.prims]
-									a0 := pcnt
-									a1 = GltfExtPrim.SIZE
-									a0 *= a1
-									prim += a0
-									a0 = -1
-									mem32[prim + GltfExtPrim.attr_pos] = a0
-									mem32[prim + GltfExtPrim.attr_nrm] = a0
-									mem32[prim + GltfExtPrim.attr_uv0] = a0
-									mem32[prim + GltfExtPrim.attr_col0] = a0
-									mem32[prim + GltfExtPrim.attr_tangent] = a0
-									mem32[prim + GltfExtPrim.attr_joints0] = a0
-									mem32[prim + GltfExtPrim.attr_weights0] = a0
-									mem32[prim + GltfExtPrim.indices] = a0
-									mem32[prim + GltfExtPrim.material] = a0
-									a0 = GLTF_MODE_TRIANGLES
-									mem32[prim + GltfExtPrim.mode] = a0
-									mem32[prim + GltfExtPrim.mesh_idx] = mcnt
-									a0 = 0
-									mem32[prim + GltfExtPrim._pad] = a0
 
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.object_begin // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-									if r1 == 0 then
-										repeat
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											addr_stack @a2, frame.sp
-											invoke _ext_obj_key // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_attributes
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.object_begin // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												if r1 == 0 then
-													repeat
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														addr_stack @a2, frame.asp
-														invoke _ext_obj_key // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
-
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														invoke json.read_u32 // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
-														// Temporarily save accessor index in _pad
-														mem32[prim + GltfExtPrim._pad] = r1
-
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_POSITION
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_pos] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_NORMAL
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_nrm] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_TEXCOORD_0
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_uv0] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_COLOR_0
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_col0] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_TANGENT
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_tangent] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_JOINTS_0
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_joints0] = a0
-															goto .attr_step
-														end
-														addr_stack @a0, frame.asp
-														addr.near @a1, _gk_WEIGHTS_0
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
-															a0 = mem32[prim + GltfExtPrim._pad]
-															mem32[prim + GltfExtPrim.attr_weights0] = a0
-														end
-													.attr_step:
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														invoke json.object_step // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
-													until r1 == 0
-												end
-												a0 = 0
-												mem32[prim + GltfExtPrim._pad] = a0
-												goto .p_step
-											end
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_indices
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												mem32[prim + GltfExtPrim.indices] = r1
-												goto .p_step
-											end
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_material
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												mem32[prim + GltfExtPrim.material] = r1
-												goto .p_step
-											end
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_mode
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												mem32[prim + GltfExtPrim.mode] = r1
-												goto .p_step
-											end
-
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.skip_value // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-
-										.p_step:
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.object_step // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-										until r1 == 0
-									end
-									pcnt += 1
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.array_step // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-								until r1 == 0
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_bufferView
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfAccessor.buffer_view] = r1
+								goto .a_step
 							end
-							goto .m_step
-						end
 
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_byteOffset
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfAccessor.byte_offset] = r1
+								goto .a_step
+							end
 
-					.m_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_componentType
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfAccessor.comp_type] = r1
+								goto .a_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_count
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfAccessor.count] = r1
+								goto .a_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_normalized
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_bool // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfAccessor.normalized] = r1
+								goto .a_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_type
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								addr_stack @a2, frame.vs
+								invoke _ext_scan_str // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								addr_stack @a0, frame.vs
+								addr.near @a1, _gk_SCALAR
+								invoke _ext_span_eq // advise:ignore alias-clobber
+								if r0 ~= 0 then
+									a0 = GLTF_TYPE_SCALAR
+									mem32[dst + GltfAccessor.elem_comps] = a0
+									goto .a_step
+								end
+								addr_stack @a0, frame.vs
+								addr.near @a1, _gk_VEC2
+								invoke _ext_span_eq // advise:ignore alias-clobber
+								if r0 ~= 0 then
+									a0 = GLTF_TYPE_VEC2
+									mem32[dst + GltfAccessor.elem_comps] = a0
+									goto .a_step
+								end
+								addr_stack @a0, frame.vs
+								addr.near @a1, _gk_VEC3
+								invoke _ext_span_eq // advise:ignore alias-clobber
+								if r0 ~= 0 then
+									a0 = GLTF_TYPE_VEC3
+									mem32[dst + GltfAccessor.elem_comps] = a0
+									goto .a_step
+								end
+								addr_stack @a0, frame.vs
+								addr.near @a1, _gk_VEC4
+								invoke _ext_span_eq // advise:ignore alias-clobber
+								if r0 ~= 0 then
+									a0 = GLTF_TYPE_VEC4
+									mem32[dst + GltfAccessor.elem_comps] = a0
+									goto .a_step
+								end
+								addr_stack @a0, frame.vs
+								addr.near @a1, _gk_MAT4
+								invoke _ext_span_eq // advise:ignore alias-clobber
+								if r0 ~= 0 then
+									a0 = GLTF_TYPE_MAT4
+									mem32[dst + GltfAccessor.elem_comps] = a0
+									goto .a_step
+								end
+								r0 = 0
+								goto .done
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.a_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
 				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				a1 = mem64[a0 + GltfExtAsset.meshes]
-				a0 := mcnt
-				a0 <<= 3
-				a1 += a0
-				a0 = mem32[stack + frame.mfirst]
-				mem32[a1 + GltfMesh.first_prim] = a0
-				a2 := pcnt
-				a2 -= a0
-				mem32[a1 + GltfMesh.prim_count] = a2
-				mcnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_meshes] = mcnt
-			mem32[a0 + GltfExtAsset.num_prims] = pcnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_nodes:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
+				mem32[a0 + GltfExtAsset.num_accessors] = cnt
 				r0 := cur
-				goto .done
+				.done:
 			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.nodes_cap]
-			// Pre-initialize parent = -1 for all node slots so forward children[] work in 1 pass
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			dst = mem64[a0 + GltfExtAsset.nodes]
-			cnt = 0
-			a1 = -1
-			while cnt <u cap do
-				a0 := cnt
-				a0 <<= 7
-				a0 += dst
-				mem32[a0 + GltfNode.parent] = a1
-				cnt += 1
-			end
+			ret
+		end
 
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.nodes]
-				a0 := cnt
-				a0 <<= 7
-				dst += a0
-				// Default TRS (preserve parent!)
-				a0 = -1
-				mem32[dst + GltfNode.mesh] = a0
-				a0 = 0
-				mem32[dst + GltfNode.has_matrix] = a0
-				mem32[dst + GltfNode.pad0] = a0
-				mem32[dst + GltfNode.tx] = a0
-				mem32[dst + GltfNode.ty] = a0
-				mem32[dst + GltfNode.tz] = a0
-				mem32[dst + GltfNode.pad1] = a0
-				mem32[dst + GltfNode.rx] = a0
-				mem32[dst + GltfNode.ry] = a0
-				mem32[dst + GltfNode.rz] = a0
-				a1 = _GLTF_F32_ONE_HI
-				a1 <<= 16
-				mem32[dst + GltfNode.rw] = a1
-				mem32[dst + GltfNode.sx] = a1
-				mem32[dst + GltfNode.sy] = a1
-				mem32[dst + GltfNode.sz] = a1
-				mem32[dst + GltfNode.pad2] = a0
-
+	_ext_parse_meshes:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, prim @ abi.s2, mcnt @ abi.s3, pcnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], asp: u8[24], mfirst: u32), align 16
+				cur := a0
+				ctx := a1
 				a0 := cur
 				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
+				invoke json.array_begin // advise:ignore alias-clobber
 				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
 				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_mesh
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				mcnt = 0
+				pcnt = 0
+				repeat
+					a0 = mem64[ctx + _GltfExtCtx.bufs]
+					a1 = mem32[a0 + GltfParseBuffers.meshes_cap]
+					if mcnt >=u a1 then
+						r0 = 0
+						goto .done
+					end
+					mem32[stack + frame.mfirst] = pcnt
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
 							if r0 == 0 then
 								r0 = 0
 								goto .done
 							end
 							cur := r0
-							mem32[dst + GltfNode.mesh] = r1
-							goto .n_step
-						end
 
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_children
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.array_begin // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							if r1 == 0 then
-								repeat
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.read_u32 // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-									if r1 <u cap then
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_primitives
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.array_begin // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								if r1 == 0 then
+									repeat
+										a0 = mem64[ctx + _GltfExtCtx.bufs]
+										a1 = mem32[a0 + GltfParseBuffers.prims_cap]
+										if pcnt >=u a1 then
+											r0 = 0
+											goto .done
+										end
 										a0 = mem64[ctx + _GltfExtCtx.out_ext]
-										a0 = mem64[a0 + GltfExtAsset.nodes]
-										a2 := r1
-										a2 <<= 7
-										a0 += a2
-										mem32[a0 + GltfNode.parent] = cnt
-									end
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.array_step // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-								until r1 == 0
-							end
-							goto .n_step
-						end
+										prim = mem64[a0 + GltfExtAsset.prims]
+										a0 := pcnt
+										a1 = GltfExtPrim.SIZE
+										a0 *= a1
+										prim += a0
+										a0 = -1
+										mem32[prim + GltfExtPrim.attr_pos] = a0
+										mem32[prim + GltfExtPrim.attr_nrm] = a0
+										mem32[prim + GltfExtPrim.attr_uv0] = a0
+										mem32[prim + GltfExtPrim.attr_col0] = a0
+										mem32[prim + GltfExtPrim.attr_tangent] = a0
+										mem32[prim + GltfExtPrim.attr_joints0] = a0
+										mem32[prim + GltfExtPrim.attr_weights0] = a0
+										mem32[prim + GltfExtPrim.indices] = a0
+										mem32[prim + GltfExtPrim.material] = a0
+										a0 = GLTF_MODE_TRIANGLES
+										mem32[prim + GltfExtPrim.mode] = a0
+										mem32[prim + GltfExtPrim.mesh_idx] = mcnt
+										a0 = 0
+										mem32[prim + GltfExtPrim._pad] = a0
 
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_translation
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							a2 := dst
-							a2 += GltfNode.tx
-							a3 = 3
-							invoke _ext_read_f32_arr // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							goto .n_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_rotation
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							a2 := dst
-							a2 += GltfNode.rx
-							a3 = 4
-							invoke _ext_read_f32_arr // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							goto .n_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_scale
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							a2 := dst
-							a2 += GltfNode.sx
-							a3 = 3
-							invoke _ext_read_f32_arr // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							goto .n_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_matrix
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							a2 := dst
-							a2 += GltfNode.matrix
-							a3 = 16
-							invoke _ext_read_f32_arr // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							a0 = 1
-							mem32[dst + GltfNode.has_matrix] = a0
-							goto .n_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.n_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_nodes] = cnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_skins:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, scnt @ abi.s3, jcnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			scnt = 0
-			jcnt = 0
-			repeat
-				a0 = mem64[ctx + _GltfExtCtx.bufs]
-				a1 = mem32[a0 + GltfParseBuffers.skins_cap]
-				if scnt >=u a1 then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.skins]
-				a0 := scnt
-				a0 <<= 4
-				dst += a0
-				a0 = -1
-				mem32[dst + GltfSkin.inverse_bind_matrices] = a0
-				mem32[dst + GltfSkin.skeleton] = a0
-				mem32[dst + GltfSkin.first_joint] = jcnt
-				a0 = 0
-				mem32[dst + GltfSkin.joint_count] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_inverseBindMatrices
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSkin.inverse_bind_matrices] = r1
-							goto .s_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_skeleton
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSkin.skeleton] = r1
-							goto .s_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_joints
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							mem32[dst + GltfSkin.first_joint] = jcnt
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.array_begin // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							if r1 == 0 then
-								repeat
-									a0 = mem64[ctx + _GltfExtCtx.bufs]
-									a1 = mem32[a0 + GltfParseBuffers.skin_joints_cap]
-									if jcnt >=u a1 then
-										r0 = 0
-										goto .done
-									end
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.read_u32 // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-									a0 = mem64[ctx + _GltfExtCtx.out_ext]
-									a0 = mem64[a0 + GltfExtAsset.skin_joints]
-									t0 := jcnt
-									t0 <<= 2
-									mem32[a0 + t0] = r1
-									jcnt += 1
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.array_step // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-								until r1 == 0
-							end
-							a0 = mem32[dst + GltfSkin.first_joint]
-							a1 := jcnt
-							a1 -= a0
-							mem32[dst + GltfSkin.joint_count] = a1
-							goto .s_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.s_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				scnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_skins] = scnt
-			mem32[a0 + GltfExtAsset.num_skin_joints] = jcnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_anims:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, cur_obj @ abi.s2, acnt @ abi.s3, sub @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24], ccnt: u32, scnt: u32, anim_ptr: u64), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			acnt = 0
-			a0 = 0
-			mem32[stack + frame.ccnt] = a0
-			mem32[stack + frame.scnt] = a0
-			repeat
-				a0 = mem64[ctx + _GltfExtCtx.bufs]
-				a1 = mem32[a0 + GltfParseBuffers.anims_cap]
-				if acnt >=u a1 then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				a0 = mem64[a0 + GltfExtAsset.animations]
-				a1 := acnt
-				a1 <<= 4
-				a0 += a1
-				mem64[stack + frame.anim_ptr] = a0
-				a1 = mem32[stack + frame.ccnt]
-				mem32[a0 + GltfAnimation.first_channel] = a1
-				a1 = 0
-				mem32[a0 + GltfAnimation.channel_count] = a1
-				a1 = mem32[stack + frame.scnt]
-				mem32[a0 + GltfAnimation.first_sampler] = a1
-				a1 = 0
-				mem32[a0 + GltfAnimation.sampler_count] = a1
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_channels
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 = mem64[stack + frame.anim_ptr]
-							a1 = mem32[stack + frame.ccnt]
-							mem32[a0 + GltfAnimation.first_channel] = a1
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.array_begin // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							if r1 == 0 then
-								repeat
-									sub = mem32[stack + frame.ccnt]
-									a0 = mem64[ctx + _GltfExtCtx.bufs]
-									a1 = mem32[a0 + GltfParseBuffers.anim_channels_cap]
-									if sub >=u a1 then
-										r0 = 0
-										goto .done
-									end
-									a0 = mem64[ctx + _GltfExtCtx.out_ext]
-									cur_obj = mem64[a0 + GltfExtAsset.anim_channels]
-									a0 := sub
-									a0 <<= 4
-									cur_obj += a0
-									a0 = 0
-									mem32[cur_obj + GltfAnimChannel.sampler_idx] = a0
-									mem32[cur_obj + GltfAnimChannel.target_path] = a0
-									mem32[cur_obj + GltfAnimChannel._pad] = a0
-									a0 = -1
-									mem32[cur_obj + GltfAnimChannel.target_node] = a0
-
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.object_begin // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-									if r1 == 0 then
-										repeat
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											addr_stack @a2, frame.sp
-											invoke _ext_obj_key // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_sampler
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.object_begin // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+										if r1 == 0 then
+											repeat
 												a0 := cur
 												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
+												addr_stack @a2, frame.sp
+												invoke _ext_obj_key // advise:ignore alias-clobber
 												if r0 == 0 then
 													r0 = 0
 													goto .done
 												end
 												cur := r0
-												mem32[cur_obj + GltfAnimChannel.sampler_idx] = r1
-												goto .ch_step
-											end
 
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_target
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.object_begin // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												if r1 == 0 then
-													repeat
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														addr_stack @a2, frame.vs
-														invoke _ext_obj_key // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_attributes
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.object_begin // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													if r1 == 0 then
+														repeat
+															a0 := cur
+															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+															addr_stack @a2, frame.asp
+															invoke _ext_obj_key // advise:ignore alias-clobber
+															if r0 == 0 then
+																r0 = 0
+																goto .done
+															end
+															cur := r0
 
-														addr_stack @a0, frame.vs
-														addr.near @a1, _gk_node
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
 															invoke json.read_u32 // advise:ignore alias-clobber
@@ -8785,1701 +7967,2519 @@ _ext_parse_anims:
 																goto .done
 															end
 															cur := r0
-															mem32[cur_obj + GltfAnimChannel.target_node] = r1
-															goto .t_step
-														end
+															// Temporarily save accessor index in _pad
+															mem32[prim + GltfExtPrim._pad] = r1
 
-														addr_stack @a0, frame.vs
-														addr.near @a1, _gk_path
-														invoke _ext_span_eq // advise:ignore alias-clobber
-														if r0 ~= 0 then
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_POSITION
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_pos] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_NORMAL
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_nrm] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_TEXCOORD_0
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_uv0] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_COLOR_0
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_col0] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_TANGENT
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_tangent] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_JOINTS_0
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_joints0] = a0
+																goto .attr_step
+															end
+															addr_stack @a0, frame.asp
+															addr.near @a1, _gk_WEIGHTS_0
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 = mem32[prim + GltfExtPrim._pad]
+																mem32[prim + GltfExtPrim.attr_weights0] = a0
+															end
+															.attr_step:
 															a0 := cur
 															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-															addr_stack @a2, frame.vs
-															invoke _ext_scan_str // advise:ignore alias-clobber
+															invoke json.object_step // advise:ignore alias-clobber
 															if r0 == 0 then
 																r0 = 0
 																goto .done
 															end
 															cur := r0
-															addr_stack @a0, frame.vs
-															addr.near @a1, _gk_translation
-															invoke _ext_span_eq // advise:ignore alias-clobber
-															if r0 ~= 0 then
-																a0 = GLTF_PATH_TRANSLATION
-																mem32[cur_obj + GltfAnimChannel.target_path] = a0
-																goto .t_step
-															end
-															addr_stack @a0, frame.vs
-															addr.near @a1, _gk_rotation
-															invoke _ext_span_eq // advise:ignore alias-clobber
-															if r0 ~= 0 then
-																a0 = GLTF_PATH_ROTATION
-																mem32[cur_obj + GltfAnimChannel.target_path] = a0
-																goto .t_step
-															end
-															addr_stack @a0, frame.vs
-															addr.near @a1, _gk_scale
-															invoke _ext_span_eq // advise:ignore alias-clobber
-															if r0 ~= 0 then
-																a0 = GLTF_PATH_SCALE
-																mem32[cur_obj + GltfAnimChannel.target_path] = a0
-																goto .t_step
-															end
-															a0 = GLTF_PATH_WEIGHTS
-															mem32[cur_obj + GltfAnimChannel.target_path] = a0
-															goto .t_step
-														end
-
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														invoke json.skip_value // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
-
-													.t_step:
-														a0 := cur
-														a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-														invoke json.object_step // advise:ignore alias-clobber
-														if r0 == 0 then
-															r0 = 0
-															goto .done
-														end
-														cur := r0
-													until r1 == 0
+														until r1 == 0
+													end
+													a0 = 0
+													mem32[prim + GltfExtPrim._pad] = a0
+													goto .p_step
 												end
-												goto .ch_step
-											end
 
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.skip_value // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-
-										.ch_step:
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.object_step // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-										until r1 == 0
-									end
-									sub += 1
-									mem32[stack + frame.ccnt] = sub
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.array_step // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-								until r1 == 0
-							end
-							a0 = mem64[stack + frame.anim_ptr]
-							a1 = mem32[a0 + GltfAnimation.first_channel]
-							a2 = mem32[stack + frame.ccnt]
-							a2 -= a1
-							mem32[a0 + GltfAnimation.channel_count] = a2
-							goto .an_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_samplers
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 = mem64[stack + frame.anim_ptr]
-							a1 = mem32[stack + frame.scnt]
-							mem32[a0 + GltfAnimation.first_sampler] = a1
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.array_begin // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							if r1 == 0 then
-								repeat
-									sub = mem32[stack + frame.scnt]
-									a0 = mem64[ctx + _GltfExtCtx.bufs]
-									a1 = mem32[a0 + GltfParseBuffers.anim_samplers_cap]
-									if sub >=u a1 then
-										r0 = 0
-										goto .done
-									end
-									a0 = mem64[ctx + _GltfExtCtx.out_ext]
-									cur_obj = mem64[a0 + GltfExtAsset.anim_samplers]
-									a0 := sub
-									a0 <<= 4
-									cur_obj += a0
-									a0 = -1
-									mem32[cur_obj + GltfAnimSampler.input_accessor] = a0
-									mem32[cur_obj + GltfAnimSampler.output_accessor] = a0
-									a0 = GLTF_INTERP_LINEAR
-									mem32[cur_obj + GltfAnimSampler.interpolation] = a0
-									a0 = 0
-									mem32[cur_obj + GltfAnimSampler._pad] = a0
-
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.object_begin // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-									if r1 == 0 then
-										repeat
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											addr_stack @a2, frame.sp
-											invoke _ext_obj_key // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_input
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												mem32[cur_obj + GltfAnimSampler.input_accessor] = r1
-												goto .as_step
-											end
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_output
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												invoke json.read_u32 // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												mem32[cur_obj + GltfAnimSampler.output_accessor] = r1
-												goto .as_step
-											end
-
-											addr_stack @a0, frame.sp
-											addr.near @a1, _gk_interpolation
-											invoke _ext_span_eq // advise:ignore alias-clobber
-											if r0 ~= 0 then
-												a0 := cur
-												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-												addr_stack @a2, frame.vs
-												invoke _ext_scan_str // advise:ignore alias-clobber
-												if r0 == 0 then
-													r0 = 0
-													goto .done
-												end
-												cur := r0
-												addr_stack @a0, frame.vs
-												addr.near @a1, _gk_STEP
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_indices
 												invoke _ext_span_eq // advise:ignore alias-clobber
 												if r0 ~= 0 then
-													a0 = GLTF_INTERP_STEP
-													mem32[cur_obj + GltfAnimSampler.interpolation] = a0
-													goto .as_step
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[prim + GltfExtPrim.indices] = r1
+													goto .p_step
 												end
-												addr_stack @a0, frame.vs
-												addr.near @a1, _gk_CUBICSPLINE
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_material
 												invoke _ext_span_eq // advise:ignore alias-clobber
 												if r0 ~= 0 then
-													a0 = GLTF_INTERP_CUBICSPLINE
-													mem32[cur_obj + GltfAnimSampler.interpolation] = a0
-													goto .as_step
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[prim + GltfExtPrim.material] = r1
+													goto .p_step
 												end
-												a0 = GLTF_INTERP_LINEAR
-												mem32[cur_obj + GltfAnimSampler.interpolation] = a0
-												goto .as_step
-											end
 
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.skip_value // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_mode
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[prim + GltfExtPrim.mode] = r1
+													goto .p_step
+												end
 
-										.as_step:
-											a0 := cur
-											a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-											invoke json.object_step // advise:ignore alias-clobber
-											if r0 == 0 then
-												r0 = 0
-												goto .done
-											end
-											cur := r0
-										until r1 == 0
-									end
-									sub += 1
-									mem32[stack + frame.scnt] = sub
-									a0 := cur
-									a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-									invoke json.array_step // advise:ignore alias-clobber
-									if r0 == 0 then
-										r0 = 0
-										goto .done
-									end
-									cur := r0
-								until r1 == 0
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.skip_value // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+
+												.p_step:
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.object_step // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+											until r1 == 0
+										end
+										pcnt += 1
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.array_step // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+									until r1 == 0
+								end
+								goto .m_step
 							end
-							a0 = mem64[stack + frame.anim_ptr]
-							a1 = mem32[a0 + GltfAnimation.first_sampler]
-							a2 = mem32[stack + frame.scnt]
-							a2 -= a1
-							mem32[a0 + GltfAnimation.sampler_count] = a2
-							goto .an_step
-						end
 
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.an_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				acnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_animations] = acnt
-			a1 = mem32[stack + frame.ccnt]
-			mem32[a0 + GltfExtAsset.num_anim_channels] = a1
-			a1 = mem32[stack + frame.scnt]
-			mem32[a0 + GltfExtAsset.num_anim_samplers] = a1
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_textures:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.textures_cap]
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.textures]
-				a0 := cnt
-				a0 <<= 3
-				dst += a0
-				a0 = -1
-				mem32[dst + GltfTexture.sampler_idx] = a0
-				mem32[dst + GltfTexture.source_idx] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_sampler
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
+							invoke json.skip_value // advise:ignore alias-clobber
 							if r0 == 0 then
 								r0 = 0
 								goto .done
 							end
 							cur := r0
-							mem32[dst + GltfTexture.sampler_idx] = r1
-							goto .tx_step
-						end
 
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_source
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
+							.m_step:
 							a0 := cur
 							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
+							invoke json.object_step // advise:ignore alias-clobber
 							if r0 == 0 then
 								r0 = 0
 								goto .done
 							end
 							cur := r0
-							mem32[dst + GltfTexture.source_idx] = r1
-							goto .tx_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.tx_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_textures] = cnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_images:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.images_cap]
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.images]
-				a0 := cnt
-				a1 = GltfImage.SIZE
-				a0 *= a1
-				dst += a0
-				a0 = 0
-				mem64[dst + 0] = a0
-				mem64[dst + 8] = a0
-				mem64[dst + 16] = a0
-				a0 = -1
-				mem32[dst + GltfImage.buffer_view] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_bufferView
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfImage.buffer_view] = r1
-							goto .im_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_uri
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							addr_stack @a2, frame.vs
-							invoke _ext_scan_str // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							a0 = mem64[stack + frame.vs + _GltfSpan.start]
-							a1 = mem64[stack + frame.vs + _GltfSpan.stop]
-							a1 -= a0
-							a2 = mem64[ctx + _GltfExtCtx.json_ptr]
-							a0 -= a2
-							mem32[dst + GltfImage.uri_offset] = a0
-							mem32[dst + GltfImage.uri_len] = a1
-							goto .im_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_mimeType
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							addr_stack @a2, frame.vs
-							invoke _ext_scan_str // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							a0 = mem64[stack + frame.vs + _GltfSpan.start]
-							a1 = mem64[stack + frame.vs + _GltfSpan.stop]
-							a1 -= a0
-							a2 = mem64[ctx + _GltfExtCtx.json_ptr]
-							a0 -= a2
-							mem32[dst + GltfImage.mime_offset] = a0
-							mem32[dst + GltfImage.mime_len] = a1
-							goto .im_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.im_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_images] = cnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-_ext_parse_samplers:
-	do
-		let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
-			cur := a0
-			ctx := a1
-			a0 := cur
-			a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-			invoke json.array_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 ~= 0 then
-				r0 := cur
-				goto .done
-			end
-			a0 = mem64[ctx + _GltfExtCtx.bufs]
-			cap = mem32[a0 + GltfParseBuffers.samplers_cap]
-			cnt = 0
-			repeat
-				if cnt >=u cap then
-					r0 = 0
-					goto .done
-				end
-				a0 = mem64[ctx + _GltfExtCtx.out_ext]
-				dst = mem64[a0 + GltfExtAsset.samplers]
-				a0 := cnt
-				a0 <<= 4
-				dst += a0
-				a0 = 0
-				mem32[dst + GltfSampler.mag_filter] = a0
-				mem32[dst + GltfSampler.min_filter] = a0
-				a0 = 10497
-				mem32[dst + GltfSampler.wrap_s] = a0
-				mem32[dst + GltfSampler.wrap_t] = a0
-
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.object_begin // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-				if r1 == 0 then
-					repeat
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						addr_stack @a2, frame.sp
-						invoke _ext_obj_key // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_magFilter
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSampler.mag_filter] = r1
-							goto .sm_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_minFilter
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSampler.min_filter] = r1
-							goto .sm_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_wrapS
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSampler.wrap_s] = r1
-							goto .sm_step
-						end
-
-						addr_stack @a0, frame.sp
-						addr.near @a1, _gk_wrapT
-						invoke _ext_span_eq // advise:ignore alias-clobber
-						if r0 ~= 0 then
-							a0 := cur
-							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-							invoke json.read_u32 // advise:ignore alias-clobber
-							if r0 == 0 then
-								r0 = 0
-								goto .done
-							end
-							cur := r0
-							mem32[dst + GltfSampler.wrap_t] = r1
-							goto .sm_step
-						end
-
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.skip_value // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-
-					.sm_step:
-						a0 := cur
-						a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-						invoke json.object_step // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-					until r1 == 0
-				end
-				cnt += 1
-				a0 := cur
-				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
-				invoke json.array_step // advise:ignore alias-clobber
-				if r0 == 0 then
-					r0 = 0
-					goto .done
-				end
-				cur := r0
-			until r1 == 0
-			a0 = mem64[ctx + _GltfExtCtx.out_ext]
-			mem32[a0 + GltfExtAsset.num_samplers] = cnt
-			r0 := cur
-		.done:
-		end
-		ret
-	end
-
-parse_ext:
-	do
-		let cur @ abi.s0, endp @ abi.s1, oext @ abi.s2, bufs @ abi.s3, i @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[32], sp: u8[24]), align 16
-			cur := a0
-			endp := a0
-			endp += a1
-			oext := a2
-			bufs := a3
-			if cur == 0 then
-				r0 = 0
-				goto .done
-			end
-			if oext == 0 then
-				r0 = 0
-				goto .done
-			end
-			if bufs == 0 then
-				r0 = 0
-				goto .done
-			end
-			// Zero out_ext and copy buffer pointers
-			i = 0
-			a0 = 0
-			while i <u GltfExtAsset.SIZE do
-				mem64[oext + i] = a0
-				i += 8
-			end
-			a0 = mem64[bufs + GltfParseBuffers.views_ptr]
-			mem64[oext + GltfExtAsset.views] = a0
-			a0 = mem64[bufs + GltfParseBuffers.accessors_ptr]
-			mem64[oext + GltfExtAsset.accessors] = a0
-			a0 = mem64[bufs + GltfParseBuffers.meshes_ptr]
-			mem64[oext + GltfExtAsset.meshes] = a0
-			a0 = mem64[bufs + GltfParseBuffers.prims_ptr]
-			mem64[oext + GltfExtAsset.prims] = a0
-			a0 = mem64[bufs + GltfParseBuffers.nodes_ptr]
-			mem64[oext + GltfExtAsset.nodes] = a0
-			a0 = mem64[bufs + GltfParseBuffers.skins_ptr]
-			mem64[oext + GltfExtAsset.skins] = a0
-			a0 = mem64[bufs + GltfParseBuffers.skin_joints_ptr]
-			mem64[oext + GltfExtAsset.skin_joints] = a0
-			a0 = mem64[bufs + GltfParseBuffers.anims_ptr]
-			mem64[oext + GltfExtAsset.animations] = a0
-			a0 = mem64[bufs + GltfParseBuffers.anim_channels_ptr]
-			mem64[oext + GltfExtAsset.anim_channels] = a0
-			a0 = mem64[bufs + GltfParseBuffers.anim_samplers_ptr]
-			mem64[oext + GltfExtAsset.anim_samplers] = a0
-			a0 = mem64[bufs + GltfParseBuffers.textures_ptr]
-			mem64[oext + GltfExtAsset.textures] = a0
-			a0 = mem64[bufs + GltfParseBuffers.images_ptr]
-			mem64[oext + GltfExtAsset.images] = a0
-			a0 = mem64[bufs + GltfParseBuffers.samplers_ptr]
-			mem64[oext + GltfExtAsset.samplers] = a0
-
-			mem64[stack + frame.ctx + _GltfExtCtx.json_ptr] = cur
-			mem64[stack + frame.ctx + _GltfExtCtx.end_ptr] = endp
-			mem64[stack + frame.ctx + _GltfExtCtx.out_ext] = oext
-			mem64[stack + frame.ctx + _GltfExtCtx.bufs] = bufs
-
-			a0 := cur
-			a1 := endp
-			invoke json.object_begin // advise:ignore alias-clobber
-			if r0 == 0 then
-				r0 = 0
-				goto .done
-			end
-			cur := r0
-			if r1 == 0 then
-				repeat
+						until r1 == 0
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					a1 = mem64[a0 + GltfExtAsset.meshes]
+					a0 := mcnt
+					a0 <<= 3
+					a1 += a0
+					a0 = mem32[stack + frame.mfirst]
+					mem32[a1 + GltfMesh.first_prim] = a0
+					a2 := pcnt
+					a2 -= a0
+					mem32[a1 + GltfMesh.prim_count] = a2
+					mcnt += 1
 					a0 := cur
-					a1 := endp
-					addr_stack @a2, frame.sp
-					invoke _ext_obj_key // advise:ignore alias-clobber
-					if r0 == 0 then
-						r0 = 0
-						goto .done
-					end
-					cur := r0
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_bufferViews
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_views // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_accessors
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_accessors // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_meshes
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_meshes // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_nodes
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_nodes // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_skins
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_skins // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_animations
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_anims // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_textures
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_textures // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_images
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_images // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					addr_stack @a0, frame.sp
-					addr.near @a1, _gk_samplers
-					invoke _ext_span_eq // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a0 := cur
-						addr_stack @a1, frame.ctx
-						invoke _ext_parse_samplers // advise:ignore alias-clobber
-						if r0 == 0 then
-							r0 = 0
-							goto .done
-						end
-						cur := r0
-						goto .top_step
-					end
-
-					a0 := cur
-					a1 := endp
-					invoke json.skip_value // advise:ignore alias-clobber
-					if r0 == 0 then
-						r0 = 0
-						goto .done
-					end
-					cur := r0
-
-				.top_step:
-					a0 := cur
-					a1 := endp
-					invoke json.object_step // advise:ignore alias-clobber
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
 					if r0 == 0 then
 						r0 = 0
 						goto .done
 					end
 					cur := r0
 				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_meshes] = mcnt
+				mem32[a0 + GltfExtAsset.num_prims] = pcnt
+				r0 := cur
+				.done:
 			end
-			r0 = 1
-		.done:
+			ret
 		end
-		ret
-	end
 
-sample_animation:
-	do
-		let panim @ abi.s0, bptr @ abi.s1, blen @ abi.s2, peval @ abi.s3, chi @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_base: u64, out_base: u64, in_stride: u64, out_stride: u64, nkeys: u32, ncomp: u32, interp: u32, tpath: u32, tnode: u32, kidx: u32, dt: u32, sval: u32, h00: u32, h10: u32, h01: u32, h11: u32, q0: u32[4], q1: u32[4], res: u32[4], acc: u32, c: u32), align 16
-			panim := a0
-			bptr := a1
-			blen := a2
-			peval := a3
-			if panim == 0 then
-				r0 = 0
-				goto .done
+	_ext_parse_nodes:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				a0 = mem64[ctx + _GltfExtCtx.bufs]
+				cap = mem32[a0 + GltfParseBuffers.nodes_cap]
+				// Pre-initialize parent = -1 for all node slots so forward children[] work in 1 pass
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				dst = mem64[a0 + GltfExtAsset.nodes]
+				cnt = 0
+				a1 = -1
+				while cnt <u cap do
+					a0 := cnt
+					a0 <<= 7
+					a0 += dst
+					mem32[a0 + GltfNode.parent] = a1
+					cnt += 1
+				end
+
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.nodes]
+					a0 := cnt
+					a0 <<= 7
+					dst += a0
+					// Default TRS (preserve parent!)
+					a0 = -1
+					mem32[dst + GltfNode.mesh] = a0
+					a0 = 0
+					mem32[dst + GltfNode.has_matrix] = a0
+					mem32[dst + GltfNode.pad0] = a0
+					mem32[dst + GltfNode.tx] = a0
+					mem32[dst + GltfNode.ty] = a0
+					mem32[dst + GltfNode.tz] = a0
+					mem32[dst + GltfNode.pad1] = a0
+					mem32[dst + GltfNode.rx] = a0
+					mem32[dst + GltfNode.ry] = a0
+					mem32[dst + GltfNode.rz] = a0
+					a1 = _GLTF_F32_ONE_HI
+					a1 <<= 16
+					mem32[dst + GltfNode.rw] = a1
+					mem32[dst + GltfNode.sx] = a1
+					mem32[dst + GltfNode.sy] = a1
+					mem32[dst + GltfNode.sz] = a1
+					mem32[dst + GltfNode.pad2] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_mesh
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfNode.mesh] = r1
+								goto .n_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_children
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.array_begin // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								if r1 == 0 then
+									repeat
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.read_u32 // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+										if r1 <u cap then
+											a0 = mem64[ctx + _GltfExtCtx.out_ext]
+											a0 = mem64[a0 + GltfExtAsset.nodes]
+											a2 := r1
+											a2 <<= 7
+											a0 += a2
+											mem32[a0 + GltfNode.parent] = cnt
+										end
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.array_step // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+									until r1 == 0
+								end
+								goto .n_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_translation
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								a2 := dst
+								a2 += GltfNode.tx
+								a3 = 3
+								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								goto .n_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_rotation
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								a2 := dst
+								a2 += GltfNode.rx
+								a3 = 4
+								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								goto .n_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_scale
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								a2 := dst
+								a2 += GltfNode.sx
+								a3 = 3
+								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								goto .n_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_matrix
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								a2 := dst
+								a2 += GltfNode.matrix
+								a3 = 16
+								invoke _ext_read_f32_arr // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								a0 = 1
+								mem32[dst + GltfNode.has_matrix] = a0
+								goto .n_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.n_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_nodes] = cnt
+				r0 := cur
+				.done:
 			end
-			if peval == 0 then
-				r0 = 0
-				goto .done
+			ret
+		end
+
+	_ext_parse_skins:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, scnt @ abi.s3, jcnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, t0 @ abi.t0, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				scnt = 0
+				jcnt = 0
+				repeat
+					a0 = mem64[ctx + _GltfExtCtx.bufs]
+					a1 = mem32[a0 + GltfParseBuffers.skins_cap]
+					if scnt >=u a1 then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.skins]
+					a0 := scnt
+					a0 <<= 4
+					dst += a0
+					a0 = -1
+					mem32[dst + GltfSkin.inverse_bind_matrices] = a0
+					mem32[dst + GltfSkin.skeleton] = a0
+					mem32[dst + GltfSkin.first_joint] = jcnt
+					a0 = 0
+					mem32[dst + GltfSkin.joint_count] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_inverseBindMatrices
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSkin.inverse_bind_matrices] = r1
+								goto .s_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_skeleton
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSkin.skeleton] = r1
+								goto .s_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_joints
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								mem32[dst + GltfSkin.first_joint] = jcnt
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.array_begin // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								if r1 == 0 then
+									repeat
+										a0 = mem64[ctx + _GltfExtCtx.bufs]
+										a1 = mem32[a0 + GltfParseBuffers.skin_joints_cap]
+										if jcnt >=u a1 then
+											r0 = 0
+											goto .done
+										end
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.read_u32 // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+										a0 = mem64[ctx + _GltfExtCtx.out_ext]
+										a0 = mem64[a0 + GltfExtAsset.skin_joints]
+										t0 := jcnt
+										t0 <<= 2
+										mem32[a0 + t0] = r1
+										jcnt += 1
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.array_step // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+									until r1 == 0
+								end
+								a0 = mem32[dst + GltfSkin.first_joint]
+								a1 := jcnt
+								a1 -= a0
+								mem32[dst + GltfSkin.joint_count] = a1
+								goto .s_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.s_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					scnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_skins] = scnt
+				mem32[a0 + GltfExtAsset.num_skin_joints] = jcnt
+				r0 := cur
+				.done:
 			end
-			chi = 0
-			a0 = mem32[panim + GltfAnimation.channel_count]
-			while chi <u a0 do
-				// Look up channel
-				a0 = mem64[peval + GltfAnimEval.asset]
-				a1 = mem64[a0 + GltfExtAsset.anim_channels]
-				a2 = mem32[panim + GltfAnimation.first_channel]
-				a2 += chi
-				a2 <<= 4
-				a1 += a2
-				a2 = mem32[a1 + GltfAnimChannel.target_node]
-				a3 = mem32[peval + GltfAnimEval.node_count]
-				if a2 >=u a3 then
-					goto .next_ch
-				end
-				mem32[stack + frame.tnode] = a2
-				a2 = mem32[a1 + GltfAnimChannel.target_path]
-				if a2 == GLTF_PATH_WEIGHTS then
-					goto .next_ch
-				end
-				mem32[stack + frame.tpath] = a2
-				if a2 == GLTF_PATH_ROTATION then
-					a3 = 4
-				else
-					a3 = 3
-				end
-				mem32[stack + frame.ncomp] = a3
+			ret
+		end
 
-				// Look up sampler
-				a2 = mem32[a1 + GltfAnimChannel.sampler_idx]
-				a3 = mem32[panim + GltfAnimation.sampler_count]
-				if a2 >=u a3 then
+	_ext_parse_anims:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, cur_obj @ abi.s2, acnt @ abi.s3, sub @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24], ccnt: u32, scnt: u32, anim_ptr: u64), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
-				a3 = mem32[panim + GltfAnimation.first_sampler]
-				a2 += a3
-				a2 <<= 4
-				a1 = mem64[a0 + GltfExtAsset.anim_samplers]
-				a1 += a2
-				a2 = mem32[a1 + GltfAnimSampler.interpolation]
-				mem32[stack + frame.interp] = a2
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				acnt = 0
+				a0 = 0
+				mem32[stack + frame.ccnt] = a0
+				mem32[stack + frame.scnt] = a0
+				repeat
+					a0 = mem64[ctx + _GltfExtCtx.bufs]
+					a1 = mem32[a0 + GltfParseBuffers.anims_cap]
+					if acnt >=u a1 then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					a0 = mem64[a0 + GltfExtAsset.animations]
+					a1 := acnt
+					a1 <<= 4
+					a0 += a1
+					mem64[stack + frame.anim_ptr] = a0
+					a1 = mem32[stack + frame.ccnt]
+					mem32[a0 + GltfAnimation.first_channel] = a1
+					a1 = 0
+					mem32[a0 + GltfAnimation.channel_count] = a1
+					a1 = mem32[stack + frame.scnt]
+					mem32[a0 + GltfAnimation.first_sampler] = a1
+					a1 = 0
+					mem32[a0 + GltfAnimation.sampler_count] = a1
 
-				// Resolve input accessor (timestamps, SCALAR f32)
-				a2 = mem32[a1 + GltfAnimSampler.input_accessor]
-				a3 = mem32[a0 + GltfExtAsset.num_accessors]
-				if a2 >=u a3 then
-					r0 = 0
-					goto .done
-				end
-				a3 = GltfAccessor.SIZE
-				a2 *= a3
-				a3 = mem64[a0 + GltfExtAsset.accessors]
-				a2 += a3
-				a3 = mem32[a2 + GltfAccessor.comp_type]
-				t0 = GLTF_COMP_F32
-				if a3 ~= t0 then
-					r0 = 0
-					goto .done
-				end
-				a3 = mem32[a2 + GltfAccessor.count]
-				if a3 == 0 then
-					r0 = 0
-					goto .done
-				end
-				mem32[stack + frame.nkeys] = a3
-				a3 = mem32[a2 + GltfAccessor.buffer_view]
-				// Check buffer_view < num_views
-				t0 = mem32[a0 + GltfExtAsset.num_views]
-				if a3 >=u t0 then
-					r0 = 0
-					goto .done
-				end
-				a3 <<= 4
-				t0 = mem64[a0 + GltfExtAsset.views]
-				a3 += t0
-				t0 = mem32[a3 + GltfBufferView.byte_stride]
-				if t0 == 0 then
-					t0 = 4
-				end
-				mem64[stack + frame.in_stride] = t0
-				// Byte offset = view.byte_offset + acc.byte_offset
-				a3 = mem32[a3 + GltfBufferView.byte_offset]
-				a2 = mem32[a2 + GltfAccessor.byte_offset]
-				a3 += a2
-				// Bounds check: offset + (nkeys - 1) * in_stride + 4 <= blen
-				a2 = mem32[stack + frame.nkeys]
-				a2 -= 1
-				a2 *= t0
-				a2 += a3
-				a2 += 4
-				if a2 >u blen then
-					r0 = 0
-					goto .done
-				end
-				a3 += bptr
-				mem64[stack + frame.in_base] = a3
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
 
-				// Resolve output accessor
-				a2 = mem32[a1 + GltfAnimSampler.output_accessor]
-				a3 = mem32[a0 + GltfExtAsset.num_accessors]
-				if a2 >=u a3 then
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_channels
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 = mem64[stack + frame.anim_ptr]
+								a1 = mem32[stack + frame.ccnt]
+								mem32[a0 + GltfAnimation.first_channel] = a1
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.array_begin // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								if r1 == 0 then
+									repeat
+										sub = mem32[stack + frame.ccnt]
+										a0 = mem64[ctx + _GltfExtCtx.bufs]
+										a1 = mem32[a0 + GltfParseBuffers.anim_channels_cap]
+										if sub >=u a1 then
+											r0 = 0
+											goto .done
+										end
+										a0 = mem64[ctx + _GltfExtCtx.out_ext]
+										cur_obj = mem64[a0 + GltfExtAsset.anim_channels]
+										a0 := sub
+										a0 <<= 4
+										cur_obj += a0
+										a0 = 0
+										mem32[cur_obj + GltfAnimChannel.sampler_idx] = a0
+										mem32[cur_obj + GltfAnimChannel.target_path] = a0
+										mem32[cur_obj + GltfAnimChannel._pad] = a0
+										a0 = -1
+										mem32[cur_obj + GltfAnimChannel.target_node] = a0
+
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.object_begin // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+										if r1 == 0 then
+											repeat
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												addr_stack @a2, frame.sp
+												invoke _ext_obj_key // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_sampler
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[cur_obj + GltfAnimChannel.sampler_idx] = r1
+													goto .ch_step
+												end
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_target
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.object_begin // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													if r1 == 0 then
+														repeat
+															a0 := cur
+															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+															addr_stack @a2, frame.vs
+															invoke _ext_obj_key // advise:ignore alias-clobber
+															if r0 == 0 then
+																r0 = 0
+																goto .done
+															end
+															cur := r0
+
+															addr_stack @a0, frame.vs
+															addr.near @a1, _gk_node
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 := cur
+																a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+																invoke json.read_u32 // advise:ignore alias-clobber
+																if r0 == 0 then
+																	r0 = 0
+																	goto .done
+																end
+																cur := r0
+																mem32[cur_obj + GltfAnimChannel.target_node] = r1
+																goto .t_step
+															end
+
+															addr_stack @a0, frame.vs
+															addr.near @a1, _gk_path
+															invoke _ext_span_eq // advise:ignore alias-clobber
+															if r0 ~= 0 then
+																a0 := cur
+																a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+																addr_stack @a2, frame.vs
+																invoke _ext_scan_str // advise:ignore alias-clobber
+																if r0 == 0 then
+																	r0 = 0
+																	goto .done
+																end
+																cur := r0
+																addr_stack @a0, frame.vs
+																addr.near @a1, _gk_translation
+																invoke _ext_span_eq // advise:ignore alias-clobber
+																if r0 ~= 0 then
+																	a0 = GLTF_PATH_TRANSLATION
+																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
+																	goto .t_step
+																end
+																addr_stack @a0, frame.vs
+																addr.near @a1, _gk_rotation
+																invoke _ext_span_eq // advise:ignore alias-clobber
+																if r0 ~= 0 then
+																	a0 = GLTF_PATH_ROTATION
+																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
+																	goto .t_step
+																end
+																addr_stack @a0, frame.vs
+																addr.near @a1, _gk_scale
+																invoke _ext_span_eq // advise:ignore alias-clobber
+																if r0 ~= 0 then
+																	a0 = GLTF_PATH_SCALE
+																	mem32[cur_obj + GltfAnimChannel.target_path] = a0
+																	goto .t_step
+																end
+																a0 = GLTF_PATH_WEIGHTS
+																mem32[cur_obj + GltfAnimChannel.target_path] = a0
+																goto .t_step
+															end
+
+															a0 := cur
+															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+															invoke json.skip_value // advise:ignore alias-clobber
+															if r0 == 0 then
+																r0 = 0
+																goto .done
+															end
+															cur := r0
+
+															.t_step:
+															a0 := cur
+															a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+															invoke json.object_step // advise:ignore alias-clobber
+															if r0 == 0 then
+																r0 = 0
+																goto .done
+															end
+															cur := r0
+														until r1 == 0
+													end
+													goto .ch_step
+												end
+
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.skip_value // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+
+												.ch_step:
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.object_step // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+											until r1 == 0
+										end
+										sub += 1
+										mem32[stack + frame.ccnt] = sub
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.array_step // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+									until r1 == 0
+								end
+								a0 = mem64[stack + frame.anim_ptr]
+								a1 = mem32[a0 + GltfAnimation.first_channel]
+								a2 = mem32[stack + frame.ccnt]
+								a2 -= a1
+								mem32[a0 + GltfAnimation.channel_count] = a2
+								goto .an_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_samplers
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 = mem64[stack + frame.anim_ptr]
+								a1 = mem32[stack + frame.scnt]
+								mem32[a0 + GltfAnimation.first_sampler] = a1
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.array_begin // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								if r1 == 0 then
+									repeat
+										sub = mem32[stack + frame.scnt]
+										a0 = mem64[ctx + _GltfExtCtx.bufs]
+										a1 = mem32[a0 + GltfParseBuffers.anim_samplers_cap]
+										if sub >=u a1 then
+											r0 = 0
+											goto .done
+										end
+										a0 = mem64[ctx + _GltfExtCtx.out_ext]
+										cur_obj = mem64[a0 + GltfExtAsset.anim_samplers]
+										a0 := sub
+										a0 <<= 4
+										cur_obj += a0
+										a0 = -1
+										mem32[cur_obj + GltfAnimSampler.input_accessor] = a0
+										mem32[cur_obj + GltfAnimSampler.output_accessor] = a0
+										a0 = GLTF_INTERP_LINEAR
+										mem32[cur_obj + GltfAnimSampler.interpolation] = a0
+										a0 = 0
+										mem32[cur_obj + GltfAnimSampler._pad] = a0
+
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.object_begin // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+										if r1 == 0 then
+											repeat
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												addr_stack @a2, frame.sp
+												invoke _ext_obj_key // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_input
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[cur_obj + GltfAnimSampler.input_accessor] = r1
+													goto .as_step
+												end
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_output
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													invoke json.read_u32 // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													mem32[cur_obj + GltfAnimSampler.output_accessor] = r1
+													goto .as_step
+												end
+
+												addr_stack @a0, frame.sp
+												addr.near @a1, _gk_interpolation
+												invoke _ext_span_eq // advise:ignore alias-clobber
+												if r0 ~= 0 then
+													a0 := cur
+													a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+													addr_stack @a2, frame.vs
+													invoke _ext_scan_str // advise:ignore alias-clobber
+													if r0 == 0 then
+														r0 = 0
+														goto .done
+													end
+													cur := r0
+													addr_stack @a0, frame.vs
+													addr.near @a1, _gk_STEP
+													invoke _ext_span_eq // advise:ignore alias-clobber
+													if r0 ~= 0 then
+														a0 = GLTF_INTERP_STEP
+														mem32[cur_obj + GltfAnimSampler.interpolation] = a0
+														goto .as_step
+													end
+													addr_stack @a0, frame.vs
+													addr.near @a1, _gk_CUBICSPLINE
+													invoke _ext_span_eq // advise:ignore alias-clobber
+													if r0 ~= 0 then
+														a0 = GLTF_INTERP_CUBICSPLINE
+														mem32[cur_obj + GltfAnimSampler.interpolation] = a0
+														goto .as_step
+													end
+													a0 = GLTF_INTERP_LINEAR
+													mem32[cur_obj + GltfAnimSampler.interpolation] = a0
+													goto .as_step
+												end
+
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.skip_value // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+
+												.as_step:
+												a0 := cur
+												a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+												invoke json.object_step // advise:ignore alias-clobber
+												if r0 == 0 then
+													r0 = 0
+													goto .done
+												end
+												cur := r0
+											until r1 == 0
+										end
+										sub += 1
+										mem32[stack + frame.scnt] = sub
+										a0 := cur
+										a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+										invoke json.array_step // advise:ignore alias-clobber
+										if r0 == 0 then
+											r0 = 0
+											goto .done
+										end
+										cur := r0
+									until r1 == 0
+								end
+								a0 = mem64[stack + frame.anim_ptr]
+								a1 = mem32[a0 + GltfAnimation.first_sampler]
+								a2 = mem32[stack + frame.scnt]
+								a2 -= a1
+								mem32[a0 + GltfAnimation.sampler_count] = a2
+								goto .an_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.an_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					acnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_animations] = acnt
+				a1 = mem32[stack + frame.ccnt]
+				mem32[a0 + GltfExtAsset.num_anim_channels] = a1
+				a1 = mem32[stack + frame.scnt]
+				mem32[a0 + GltfExtAsset.num_anim_samplers] = a1
+				r0 := cur
+				.done:
+			end
+			ret
+		end
+
+	_ext_parse_textures:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
-				a3 = GltfAccessor.SIZE
-				a2 *= a3
-				a3 = mem64[a0 + GltfExtAsset.accessors]
-				a2 += a3
-				a3 = mem32[a2 + GltfAccessor.comp_type]
-				t0 = GLTF_COMP_F32
-				if a3 ~= t0 then
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				a0 = mem64[ctx + _GltfExtCtx.bufs]
+				cap = mem32[a0 + GltfParseBuffers.textures_cap]
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.textures]
+					a0 := cnt
+					a0 <<= 3
+					dst += a0
+					a0 = -1
+					mem32[dst + GltfTexture.sampler_idx] = a0
+					mem32[dst + GltfTexture.source_idx] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_sampler
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfTexture.sampler_idx] = r1
+								goto .tx_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_source
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfTexture.source_idx] = r1
+								goto .tx_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.tx_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_textures] = cnt
+				r0 := cur
+				.done:
+			end
+			ret
+		end
+
+	_ext_parse_images:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24], vs: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
-				a3 = mem32[a2 + GltfAccessor.elem_comps]
-				t0 = mem32[stack + frame.ncomp]
-				if a3 ~= t0 then
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
+				end
+				a0 = mem64[ctx + _GltfExtCtx.bufs]
+				cap = mem32[a0 + GltfParseBuffers.images_cap]
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.images]
+					a0 := cnt
+					a1 = GltfImage.SIZE
+					a0 *= a1
+					dst += a0
+					a0 = 0
+					mem64[dst + 0] = a0
+					mem64[dst + 8] = a0
+					mem64[dst + 16] = a0
+					a0 = -1
+					mem32[dst + GltfImage.buffer_view] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_bufferView
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfImage.buffer_view] = r1
+								goto .im_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_uri
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								addr_stack @a2, frame.vs
+								invoke _ext_scan_str // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								a0 = mem64[stack + frame.vs + _GltfSpan.start]
+								a1 = mem64[stack + frame.vs + _GltfSpan.stop]
+								a1 -= a0
+								a2 = mem64[ctx + _GltfExtCtx.json_ptr]
+								a0 -= a2
+								mem32[dst + GltfImage.uri_offset] = a0
+								mem32[dst + GltfImage.uri_len] = a1
+								goto .im_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_mimeType
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								addr_stack @a2, frame.vs
+								invoke _ext_scan_str // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								a0 = mem64[stack + frame.vs + _GltfSpan.start]
+								a1 = mem64[stack + frame.vs + _GltfSpan.stop]
+								a1 -= a0
+								a2 = mem64[ctx + _GltfExtCtx.json_ptr]
+								a0 -= a2
+								mem32[dst + GltfImage.mime_offset] = a0
+								mem32[dst + GltfImage.mime_len] = a1
+								goto .im_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.im_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_images] = cnt
+				r0 := cur
+				.done:
+			end
+			ret
+		end
+
+	_ext_parse_samplers:
+		do
+			let cur @ abi.s0, ctx @ abi.s1, dst @ abi.s2, cap @ abi.s3, cnt @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp: u8[24]), align 16
+				cur := a0
+				ctx := a1
+				a0 := cur
+				a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+				invoke json.array_begin // advise:ignore alias-clobber
+				if r0 == 0 then
 					r0 = 0
 					goto .done
 				end
-				// Needed output count
-				a3 = mem32[stack + frame.nkeys]
-				t0 = mem32[stack + frame.interp]
-				if t0 == GLTF_INTERP_CUBICSPLINE then
-					t0 = 3
-					a3 *= t0
+				cur := r0
+				if r1 ~= 0 then
+					r0 := cur
+					goto .done
 				end
-				t0 = mem32[a2 + GltfAccessor.count]
-				if t0 <u a3 then
+				a0 = mem64[ctx + _GltfExtCtx.bufs]
+				cap = mem32[a0 + GltfParseBuffers.samplers_cap]
+				cnt = 0
+				repeat
+					if cnt >=u cap then
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[ctx + _GltfExtCtx.out_ext]
+					dst = mem64[a0 + GltfExtAsset.samplers]
+					a0 := cnt
+					a0 <<= 4
+					dst += a0
+					a0 = 0
+					mem32[dst + GltfSampler.mag_filter] = a0
+					mem32[dst + GltfSampler.min_filter] = a0
+					a0 = 10497
+					mem32[dst + GltfSampler.wrap_s] = a0
+					mem32[dst + GltfSampler.wrap_t] = a0
+
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.object_begin // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+					if r1 == 0 then
+						repeat
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							addr_stack @a2, frame.sp
+							invoke _ext_obj_key // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_magFilter
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSampler.mag_filter] = r1
+								goto .sm_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_minFilter
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSampler.min_filter] = r1
+								goto .sm_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_wrapS
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSampler.wrap_s] = r1
+								goto .sm_step
+							end
+
+							addr_stack @a0, frame.sp
+							addr.near @a1, _gk_wrapT
+							invoke _ext_span_eq // advise:ignore alias-clobber
+							if r0 ~= 0 then
+								a0 := cur
+								a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+								invoke json.read_u32 // advise:ignore alias-clobber
+								if r0 == 0 then
+									r0 = 0
+									goto .done
+								end
+								cur := r0
+								mem32[dst + GltfSampler.wrap_t] = r1
+								goto .sm_step
+							end
+
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.skip_value // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+
+							.sm_step:
+							a0 := cur
+							a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+							invoke json.object_step // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+						until r1 == 0
+					end
+					cnt += 1
+					a0 := cur
+					a1 = mem64[ctx + _GltfExtCtx.end_ptr]
+					invoke json.array_step // advise:ignore alias-clobber
+					if r0 == 0 then
+						r0 = 0
+						goto .done
+					end
+					cur := r0
+				until r1 == 0
+				a0 = mem64[ctx + _GltfExtCtx.out_ext]
+				mem32[a0 + GltfExtAsset.num_samplers] = cnt
+				r0 := cur
+				.done:
+			end
+			ret
+		end
+
+	parse_ext:
+		do
+			let cur @ abi.s0, endp @ abi.s1, oext @ abi.s2, bufs @ abi.s3, i @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[32], sp: u8[24]), align 16
+				cur := a0
+				endp := a0
+				endp += a1
+				oext := a2
+				bufs := a3
+				if cur == 0 then
 					r0 = 0
 					goto .done
 				end
-				a3 = mem32[a2 + GltfAccessor.buffer_view]
-				t0 = mem32[a0 + GltfExtAsset.num_views]
-				if a3 >=u t0 then
+				if oext == 0 then
 					r0 = 0
 					goto .done
 				end
-				a3 <<= 4
-				t0 = mem64[a0 + GltfExtAsset.views]
-				a3 += t0
-				t0 = mem32[a3 + GltfBufferView.byte_stride]
-				if t0 == 0 then
+				if bufs == 0 then
+					r0 = 0
+					goto .done
+				end
+				// Zero out_ext and copy buffer pointers
+				i = 0
+				a0 = 0
+				while i <u GltfExtAsset.SIZE do
+					mem64[oext + i] = a0
+					i += 8
+				end
+				a0 = mem64[bufs + GltfParseBuffers.views_ptr]
+				mem64[oext + GltfExtAsset.views] = a0
+				a0 = mem64[bufs + GltfParseBuffers.accessors_ptr]
+				mem64[oext + GltfExtAsset.accessors] = a0
+				a0 = mem64[bufs + GltfParseBuffers.meshes_ptr]
+				mem64[oext + GltfExtAsset.meshes] = a0
+				a0 = mem64[bufs + GltfParseBuffers.prims_ptr]
+				mem64[oext + GltfExtAsset.prims] = a0
+				a0 = mem64[bufs + GltfParseBuffers.nodes_ptr]
+				mem64[oext + GltfExtAsset.nodes] = a0
+				a0 = mem64[bufs + GltfParseBuffers.skins_ptr]
+				mem64[oext + GltfExtAsset.skins] = a0
+				a0 = mem64[bufs + GltfParseBuffers.skin_joints_ptr]
+				mem64[oext + GltfExtAsset.skin_joints] = a0
+				a0 = mem64[bufs + GltfParseBuffers.anims_ptr]
+				mem64[oext + GltfExtAsset.animations] = a0
+				a0 = mem64[bufs + GltfParseBuffers.anim_channels_ptr]
+				mem64[oext + GltfExtAsset.anim_channels] = a0
+				a0 = mem64[bufs + GltfParseBuffers.anim_samplers_ptr]
+				mem64[oext + GltfExtAsset.anim_samplers] = a0
+				a0 = mem64[bufs + GltfParseBuffers.textures_ptr]
+				mem64[oext + GltfExtAsset.textures] = a0
+				a0 = mem64[bufs + GltfParseBuffers.images_ptr]
+				mem64[oext + GltfExtAsset.images] = a0
+				a0 = mem64[bufs + GltfParseBuffers.samplers_ptr]
+				mem64[oext + GltfExtAsset.samplers] = a0
+
+				mem64[stack + frame.ctx + _GltfExtCtx.json_ptr] = cur
+				mem64[stack + frame.ctx + _GltfExtCtx.end_ptr] = endp
+				mem64[stack + frame.ctx + _GltfExtCtx.out_ext] = oext
+				mem64[stack + frame.ctx + _GltfExtCtx.bufs] = bufs
+
+				a0 := cur
+				a1 := endp
+				invoke json.object_begin // advise:ignore alias-clobber
+				if r0 == 0 then
+					r0 = 0
+					goto .done
+				end
+				cur := r0
+				if r1 == 0 then
+					repeat
+						a0 := cur
+						a1 := endp
+						addr_stack @a2, frame.sp
+						invoke _ext_obj_key // advise:ignore alias-clobber
+						if r0 == 0 then
+							r0 = 0
+							goto .done
+						end
+						cur := r0
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_bufferViews
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_views // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_accessors
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_accessors // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_meshes
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_meshes // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_nodes
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_nodes // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_skins
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_skins // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_animations
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_anims // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_textures
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_textures // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_images
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_images // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						addr_stack @a0, frame.sp
+						addr.near @a1, _gk_samplers
+						invoke _ext_span_eq // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a0 := cur
+							addr_stack @a1, frame.ctx
+							invoke _ext_parse_samplers // advise:ignore alias-clobber
+							if r0 == 0 then
+								r0 = 0
+								goto .done
+							end
+							cur := r0
+							goto .top_step
+						end
+
+						a0 := cur
+						a1 := endp
+						invoke json.skip_value // advise:ignore alias-clobber
+						if r0 == 0 then
+							r0 = 0
+							goto .done
+						end
+						cur := r0
+
+						.top_step:
+						a0 := cur
+						a1 := endp
+						invoke json.object_step // advise:ignore alias-clobber
+						if r0 == 0 then
+							r0 = 0
+							goto .done
+						end
+						cur := r0
+					until r1 == 0
+				end
+				r0 = 1
+				.done:
+			end
+			ret
+		end
+
+	sample_animation:
+		do
+			let panim @ abi.s0, bptr @ abi.s1, blen @ abi.s2, peval @ abi.s3, chi @ abi.s4
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, t0 @ abi.t0, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_base: u64, out_base: u64, in_stride: u64, out_stride: u64, nkeys: u32, ncomp: u32, interp: u32, tpath: u32, tnode: u32, kidx: u32, dt: u32, sval: u32, h00: u32, h10: u32, h01: u32, h11: u32, q0: u32[4], q1: u32[4], res: u32[4], acc: u32, c: u32), align 16
+				panim := a0
+				bptr := a1
+				blen := a2
+				peval := a3
+				if panim == 0 then
+					r0 = 0
+					goto .done
+				end
+				if peval == 0 then
+					r0 = 0
+					goto .done
+				end
+				chi = 0
+				a0 = mem32[panim + GltfAnimation.channel_count]
+				while chi <u a0 do
+					// Look up channel
+					a0 = mem64[peval + GltfAnimEval.asset]
+					a1 = mem64[a0 + GltfExtAsset.anim_channels]
+					a2 = mem32[panim + GltfAnimation.first_channel]
+					a2 += chi
+					a2 <<= 4
+					a1 += a2
+					a2 = mem32[a1 + GltfAnimChannel.target_node]
+					a3 = mem32[peval + GltfAnimEval.node_count]
+					if a2 >=u a3 then
+						goto .next_ch
+					end
+					mem32[stack + frame.tnode] = a2
+					a2 = mem32[a1 + GltfAnimChannel.target_path]
+					if a2 == GLTF_PATH_WEIGHTS then
+						goto .next_ch
+					end
+					mem32[stack + frame.tpath] = a2
+					if a2 == GLTF_PATH_ROTATION then
+						a3 = 4
+					else
+						a3 = 3
+					end
+					mem32[stack + frame.ncomp] = a3
+
+					// Look up sampler
+					a2 = mem32[a1 + GltfAnimChannel.sampler_idx]
+					a3 = mem32[panim + GltfAnimation.sampler_count]
+					if a2 >=u a3 then
+						r0 = 0
+						goto .done
+					end
+					a3 = mem32[panim + GltfAnimation.first_sampler]
+					a2 += a3
+					a2 <<= 4
+					a1 = mem64[a0 + GltfExtAsset.anim_samplers]
+					a1 += a2
+					a2 = mem32[a1 + GltfAnimSampler.interpolation]
+					mem32[stack + frame.interp] = a2
+
+					// Resolve input accessor (timestamps, SCALAR f32)
+					a2 = mem32[a1 + GltfAnimSampler.input_accessor]
+					a3 = mem32[a0 + GltfExtAsset.num_accessors]
+					if a2 >=u a3 then
+						r0 = 0
+						goto .done
+					end
+					a3 = GltfAccessor.SIZE
+					a2 *= a3
+					a3 = mem64[a0 + GltfExtAsset.accessors]
+					a2 += a3
+					a3 = mem32[a2 + GltfAccessor.comp_type]
+					t0 = GLTF_COMP_F32
+					if a3 ~= t0 then
+						r0 = 0
+						goto .done
+					end
+					a3 = mem32[a2 + GltfAccessor.count]
+					if a3 == 0 then
+						r0 = 0
+						goto .done
+					end
+					mem32[stack + frame.nkeys] = a3
+					a3 = mem32[a2 + GltfAccessor.buffer_view]
+					// Check buffer_view < num_views
+					t0 = mem32[a0 + GltfExtAsset.num_views]
+					if a3 >=u t0 then
+						r0 = 0
+						goto .done
+					end
+					a3 <<= 4
+					t0 = mem64[a0 + GltfExtAsset.views]
+					a3 += t0
+					t0 = mem32[a3 + GltfBufferView.byte_stride]
+					if t0 == 0 then
+						t0 = 4
+					end
+					mem64[stack + frame.in_stride] = t0
+					// Byte offset = view.byte_offset + acc.byte_offset
+					a3 = mem32[a3 + GltfBufferView.byte_offset]
+					a2 = mem32[a2 + GltfAccessor.byte_offset]
+					a3 += a2
+					// Bounds check: offset + (nkeys - 1) * in_stride + 4 <= blen
+					a2 = mem32[stack + frame.nkeys]
+					a2 -= 1
+					a2 *= t0
+					a2 += a3
+					a2 += 4
+					if a2 >u blen then
+						r0 = 0
+						goto .done
+					end
+					a3 += bptr
+					mem64[stack + frame.in_base] = a3
+
+					// Resolve output accessor
+					a2 = mem32[a1 + GltfAnimSampler.output_accessor]
+					a3 = mem32[a0 + GltfExtAsset.num_accessors]
+					if a2 >=u a3 then
+						r0 = 0
+						goto .done
+					end
+					a3 = GltfAccessor.SIZE
+					a2 *= a3
+					a3 = mem64[a0 + GltfExtAsset.accessors]
+					a2 += a3
+					a3 = mem32[a2 + GltfAccessor.comp_type]
+					t0 = GLTF_COMP_F32
+					if a3 ~= t0 then
+						r0 = 0
+						goto .done
+					end
+					a3 = mem32[a2 + GltfAccessor.elem_comps]
 					t0 = mem32[stack + frame.ncomp]
-					t0 <<= 2
-				end
-				mem64[stack + frame.out_stride] = t0
-				a3 = mem32[a3 + GltfBufferView.byte_offset]
-				a2 = mem32[a2 + GltfAccessor.byte_offset]
-				a3 += a2
-				// Bounds check output
-				a2 = mem32[stack + frame.nkeys]
-				a1 = mem32[stack + frame.interp]
-				if a1 == GLTF_INTERP_CUBICSPLINE then
-					a1 = 3
-					a2 *= a1
-				end
-				a2 -= 1
-				a2 *= t0
-				a2 += a3
-				a1 = mem32[stack + frame.ncomp]
-				a1 <<= 2
-				a2 += a1
-				if a2 >u blen then
-					r0 = 0
-					goto .done
-				end
-				a3 += bptr
-				mem64[stack + frame.out_base] = a3
+					if a3 ~= t0 then
+						r0 = 0
+						goto .done
+					end
+					// Needed output count
+					a3 = mem32[stack + frame.nkeys]
+					t0 = mem32[stack + frame.interp]
+					if t0 == GLTF_INTERP_CUBICSPLINE then
+						t0 = 3
+						a3 *= t0
+					end
+					t0 = mem32[a2 + GltfAccessor.count]
+					if t0 <u a3 then
+						r0 = 0
+						goto .done
+					end
+					a3 = mem32[a2 + GltfAccessor.buffer_view]
+					t0 = mem32[a0 + GltfExtAsset.num_views]
+					if a3 >=u t0 then
+						r0 = 0
+						goto .done
+					end
+					a3 <<= 4
+					t0 = mem64[a0 + GltfExtAsset.views]
+					a3 += t0
+					t0 = mem32[a3 + GltfBufferView.byte_stride]
+					if t0 == 0 then
+						t0 = mem32[stack + frame.ncomp]
+						t0 <<= 2
+					end
+					mem64[stack + frame.out_stride] = t0
+					a3 = mem32[a3 + GltfBufferView.byte_offset]
+					a2 = mem32[a2 + GltfAccessor.byte_offset]
+					a3 += a2
+					// Bounds check output
+					a2 = mem32[stack + frame.nkeys]
+					a1 = mem32[stack + frame.interp]
+					if a1 == GLTF_INTERP_CUBICSPLINE then
+						a1 = 3
+						a2 *= a1
+					end
+					a2 -= 1
+					a2 *= t0
+					a2 += a3
+					a1 = mem32[stack + frame.ncomp]
+					a1 <<= 2
+					a2 += a1
+					if a2 >u blen then
+						r0 = 0
+						goto .done
+					end
+					a3 += bptr
+					mem64[stack + frame.out_base] = a3
 
-				// Check clamping: t <= times[0] or nkeys == 1
-				a0 = mem32[stack + frame.nkeys]
-				if a0 == 1 then
-					a0 = 0
-					goto .clamp_k
-				end
-				a1 = mem64[stack + frame.in_base]
-				a0 = mem32[a1 + 0]
-				a1 = mem32[peval + GltfAnimEval.time_bits]
-				invoke _gf32_lt // advise:ignore alias-clobber
-				if r0 == 0 then
-					a0 = 0
-					goto .clamp_k
-				end
-				// Check t >= times[nkeys - 1]
-				a0 = mem32[stack + frame.nkeys]
-				a0 -= 1
-				a1 = mem64[stack + frame.in_stride]
-				a0 *= a1
-				a1 = mem64[stack + frame.in_base]
-				a1 = mem32[a1 + a0]
-				a0 = mem32[peval + GltfAnimEval.time_bits]
-				invoke _gf32_lt // advise:ignore alias-clobber
-				if r0 == 0 then
+					// Check clamping: t <= times[0] or nkeys == 1
+					a0 = mem32[stack + frame.nkeys]
+					if a0 == 1 then
+						a0 = 0
+						goto .clamp_k
+					end
+					a1 = mem64[stack + frame.in_base]
+					a0 = mem32[a1 + 0]
+					a1 = mem32[peval + GltfAnimEval.time_bits]
+					invoke _gf32_lt // advise:ignore alias-clobber
+					if r0 == 0 then
+						a0 = 0
+						goto .clamp_k
+					end
+					// Check t >= times[nkeys - 1]
 					a0 = mem32[stack + frame.nkeys]
 					a0 -= 1
-					goto .clamp_k
-				end
-
-				// Find k such that times[k] <= t < times[k+1]
-				a0 = 0
-				mem32[stack + frame.kidx] = a0
-				a1 = mem32[stack + frame.nkeys]
-				a1 -= 2
-				while a0 <u a1 do
-					a0 += 1
 					a1 = mem64[stack + frame.in_stride]
 					a0 *= a1
 					a1 = mem64[stack + frame.in_base]
 					a1 = mem32[a1 + a0]
 					a0 = mem32[peval + GltfAnimEval.time_bits]
 					invoke _gf32_lt // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						break
+					if r0 == 0 then
+						a0 = mem32[stack + frame.nkeys]
+						a0 -= 1
+						goto .clamp_k
 					end
-					a0 = mem32[stack + frame.kidx]
-					a0 += 1
+
+					// Find k such that times[k] <= t < times[k+1]
+					a0 = 0
 					mem32[stack + frame.kidx] = a0
 					a1 = mem32[stack + frame.nkeys]
 					a1 -= 2
-				end
+					while a0 <u a1 do
+						a0 += 1
+						a1 = mem64[stack + frame.in_stride]
+						a0 *= a1
+						a1 = mem64[stack + frame.in_base]
+						a1 = mem32[a1 + a0]
+						a0 = mem32[peval + GltfAnimEval.time_bits]
+						invoke _gf32_lt // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							break
+						end
+						a0 = mem32[stack + frame.kidx]
+						a0 += 1
+						mem32[stack + frame.kidx] = a0
+						a1 = mem32[stack + frame.nkeys]
+						a1 -= 2
+					end
 
-				// STEP interpolation
-				a0 = mem32[stack + frame.interp]
-				if a0 == GLTF_INTERP_STEP then
-					a0 = mem32[stack + frame.kidx]
-					goto .clamp_k
-				end
+					// STEP interpolation
+					a0 = mem32[stack + frame.interp]
+					if a0 == GLTF_INTERP_STEP then
+						a0 = mem32[stack + frame.kidx]
+						goto .clamp_k
+					end
 
-				// Compute dt = times[k+1] - times[k], s = (t - times[k]) / dt
-				a2 = mem32[stack + frame.kidx]
-				a3 = mem64[stack + frame.in_stride]
-				a2 *= a3
-				a3 = mem64[stack + frame.in_base]
-				a2 += a3
-				a1 = mem32[a2 + 0]
-				a3 = mem64[stack + frame.in_stride]
-				a0 = mem32[a2 + a3]
-				invoke _gf32_sub // advise:ignore alias-clobber
-				mem32[stack + frame.dt] = r0
-
-				// Guard duplicate timestamps (dt == 0) -> u = 0.0 without div0
-				a0 := r0
-				a0 <<= 33
-				a0 >>= 33
-				if a0 == 0 then
-					a0 = 0
-					mem32[stack + frame.sval] = a0
-				else
+					// Compute dt = times[k+1] - times[k], s = (t - times[k]) / dt
 					a2 = mem32[stack + frame.kidx]
 					a3 = mem64[stack + frame.in_stride]
 					a2 *= a3
 					a3 = mem64[stack + frame.in_base]
-					a1 = mem32[a3 + a2]
-					a0 = mem32[peval + GltfAnimEval.time_bits]
+					a2 += a3
+					a1 = mem32[a2 + 0]
+					a3 = mem64[stack + frame.in_stride]
+					a0 = mem32[a2 + a3]
 					invoke _gf32_sub // advise:ignore alias-clobber
+					mem32[stack + frame.dt] = r0
+
+					// Guard duplicate timestamps (dt == 0) -> u = 0.0 without div0
 					a0 := r0
-					a1 = mem32[stack + frame.dt]
-					invoke _gf32_div // advise:ignore alias-clobber
-					mem32[stack + frame.sval] = r0
-				end
+					a0 <<= 33
+					a0 >>= 33
+					if a0 == 0 then
+						a0 = 0
+						mem32[stack + frame.sval] = a0
+					else
+						a2 = mem32[stack + frame.kidx]
+						a3 = mem64[stack + frame.in_stride]
+						a2 *= a3
+						a3 = mem64[stack + frame.in_base]
+						a1 = mem32[a3 + a2]
+						a0 = mem32[peval + GltfAnimEval.time_bits]
+						invoke _gf32_sub // advise:ignore alias-clobber
+						a0 := r0
+						a1 = mem32[stack + frame.dt]
+						invoke _gf32_div // advise:ignore alias-clobber
+						mem32[stack + frame.sval] = r0
+					end
 
-				a0 = mem32[stack + frame.interp]
-				if a0 == GLTF_INTERP_CUBICSPLINE then
-					goto .do_cubic
-				end
+					a0 = mem32[stack + frame.interp]
+					if a0 == GLTF_INTERP_CUBICSPLINE then
+						goto .do_cubic
+					end
 
-				// LINEAR interpolation: load q0 = out[k], q1 = out[k+1]
-				a0 = mem32[stack + frame.kidx]
-				a1 = mem64[stack + frame.out_stride]
-				a0 *= a1
-				a2 = mem64[stack + frame.out_base]
-				a0 += a2
-				a1 += a0
-				a2 = 0
-				a3 = mem32[stack + frame.ncomp]
-				a3 <<= 2
-				while a2 <u a3 do
-					t0 = mem32[a0 + a2]
-					addr_stack @a3, frame.q0
-					mem32[a3 + a2] = t0
-					t0 = mem32[a1 + a2]
-					addr_stack @a3, frame.q1
-					mem32[a3 + a2] = t0
-					a2 += 4
+					// LINEAR interpolation: load q0 = out[k], q1 = out[k+1]
+					a0 = mem32[stack + frame.kidx]
+					a1 = mem64[stack + frame.out_stride]
+					a0 *= a1
+					a2 = mem64[stack + frame.out_base]
+					a0 += a2
+					a1 += a0
+					a2 = 0
 					a3 = mem32[stack + frame.ncomp]
 					a3 <<= 2
-				end
-
-				// For ROTATION: shortest-path hemisphere flip if dot(q0, q1) < 0
-				a0 = mem32[stack + frame.tpath]
-				if a0 == GLTF_PATH_ROTATION then
-					a0 = 0
-					mem32[stack + frame.acc] = a0
-					mem32[stack + frame.c] = a0
-					a2 = 0
-					while a2 <u 16 do
-						addr_stack @a0, frame.q0
-						a0 = mem32[a0 + a2]
-						addr_stack @a1, frame.q1
-						a1 = mem32[a1 + a2]
-						invoke _gf32_mul // advise:ignore alias-clobber
-						a1 := r0
-						a0 = mem32[stack + frame.acc]
-						invoke _gf32_add // advise:ignore alias-clobber
-						mem32[stack + frame.acc] = r0
-						a2 = mem32[stack + frame.c]
-						a2 += 4
-						mem32[stack + frame.c] = a2
-					end
-					a0 = mem32[stack + frame.acc]
-					a1 = _GLTF_F32_ZERO
-					invoke _gf32_lt // advise:ignore alias-clobber
-					if r0 ~= 0 then
-						a2 = 0
-						a1 = _GLTF_F32_SIGN_HI
-						a1 <<= 16
+					while a2 <u a3 do
+						t0 = mem32[a0 + a2]
+						addr_stack @a3, frame.q0
+						mem32[a3 + a2] = t0
+						t0 = mem32[a1 + a2]
 						addr_stack @a3, frame.q1
+						mem32[a3 + a2] = t0
+						a2 += 4
+						a3 = mem32[stack + frame.ncomp]
+						a3 <<= 2
+					end
+
+					// For ROTATION: shortest-path hemisphere flip if dot(q0, q1) < 0
+					a0 = mem32[stack + frame.tpath]
+					if a0 == GLTF_PATH_ROTATION then
+						a0 = 0
+						mem32[stack + frame.acc] = a0
+						mem32[stack + frame.c] = a0
+						a2 = 0
 						while a2 <u 16 do
-							a0 = mem32[a3 + a2]
-							a0 ^= a1
-							mem32[a3 + a2] = a0
+							addr_stack @a0, frame.q0
+							a0 = mem32[a0 + a2]
+							addr_stack @a1, frame.q1
+							a1 = mem32[a1 + a2]
+							invoke _gf32_mul // advise:ignore alias-clobber
+							a1 := r0
+							a0 = mem32[stack + frame.acc]
+							invoke _gf32_add // advise:ignore alias-clobber
+							mem32[stack + frame.acc] = r0
+							a2 = mem32[stack + frame.c]
 							a2 += 4
+							mem32[stack + frame.c] = a2
+						end
+						a0 = mem32[stack + frame.acc]
+						a1 = _GLTF_F32_ZERO
+						invoke _gf32_lt // advise:ignore alias-clobber
+						if r0 ~= 0 then
+							a2 = 0
+							a1 = _GLTF_F32_SIGN_HI
+							a1 <<= 16
+							addr_stack @a3, frame.q1
+							while a2 <u 16 do
+								a0 = mem32[a3 + a2]
+								a0 ^= a1
+								mem32[a3 + a2] = a0
+								a2 += 4
+							end
 						end
 					end
-				end
 
-				// res[c] = q0[c] + s * (q1[c] - q0[c])
-				a0 = 0
-				mem32[stack + frame.c] = a0
-				a2 = 0
-				a3 = mem32[stack + frame.ncomp]
-				a3 <<= 2
-				while a2 <u a3 do
-					addr_stack @a0, frame.q1
-					a0 = mem32[a0 + a2]
-					addr_stack @a1, frame.q0
-					a1 = mem32[a1 + a2]
-					invoke _gf32_sub // advise:ignore alias-clobber
+					// res[c] = q0[c] + s * (q1[c] - q0[c])
+					a0 = 0
+					mem32[stack + frame.c] = a0
+					a2 = 0
+					a3 = mem32[stack + frame.ncomp]
+					a3 <<= 2
+					while a2 <u a3 do
+						addr_stack @a0, frame.q1
+						a0 = mem32[a0 + a2]
+						addr_stack @a1, frame.q0
+						a1 = mem32[a1 + a2]
+						invoke _gf32_sub // advise:ignore alias-clobber
+						a0 := r0
+						a1 = mem32[stack + frame.sval]
+						invoke _gf32_mul // advise:ignore alias-clobber
+						a1 := r0
+						a2 = mem32[stack + frame.c]
+						addr_stack @a0, frame.q0
+						a0 = mem32[a0 + a2]
+						invoke _gf32_add // advise:ignore alias-clobber
+						a2 = mem32[stack + frame.c]
+						addr_stack @a1, frame.res
+						mem32[a1 + a2] = r0
+						a2 += 4
+						mem32[stack + frame.c] = a2
+						a3 = mem32[stack + frame.ncomp]
+						a3 <<= 2
+					end
+					goto .maybe_norm
+
+					.do_cubic:
+					// Hermite basis: s2 = s*s, s3 = s2*s
+					a0 = mem32[stack + frame.sval]
+					a1 := a0
+					invoke _gf32_mul // advise:ignore alias-clobber
+					mem32[stack + frame.h01] = r0 // temp s2
 					a0 := r0
 					a1 = mem32[stack + frame.sval]
 					invoke _gf32_mul // advise:ignore alias-clobber
-					a1 := r0
-					a2 = mem32[stack + frame.c]
-					addr_stack @a0, frame.q0
-					a0 = mem32[a0 + a2]
-					invoke _gf32_add // advise:ignore alias-clobber
-					a2 = mem32[stack + frame.c]
-					addr_stack @a1, frame.res
-					mem32[a1 + a2] = r0
-					a2 += 4
-					mem32[stack + frame.c] = a2
-					a3 = mem32[stack + frame.ncomp]
-					a3 <<= 2
-				end
-				goto .maybe_norm
+					mem32[stack + frame.h11] = r0 // temp s3
 
-			.do_cubic:
-				// Hermite basis: s2 = s*s, s3 = s2*s
-				a0 = mem32[stack + frame.sval]
-				a1 := a0
-				invoke _gf32_mul // advise:ignore alias-clobber
-				mem32[stack + frame.h01] = r0 // temp s2
-				a0 := r0
-				a1 = mem32[stack + frame.sval]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				mem32[stack + frame.h11] = r0 // temp s3
-
-				// h00 = 2*s3 - 3*s2 + 1
-				a0 = _GLTF_F32_TWO_HI
-				a0 <<= 16
-				a1 = mem32[stack + frame.h11]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				mem32[stack + frame.acc] = r0
-				a0 = _GLTF_F32_THREE_HI
-				a0 <<= 16
-				a1 = mem32[stack + frame.h01]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				a1 := r0
-				a0 = mem32[stack + frame.acc]
-				invoke _gf32_sub // advise:ignore alias-clobber
-				a0 := r0
-				a1 = _GLTF_F32_ONE_HI
-				a1 <<= 16
-				invoke _gf32_add // advise:ignore alias-clobber
-				mem32[stack + frame.h00] = r0
-
-				// h10 = (s3 - 2*s2 + s) * dt
-				a0 = _GLTF_F32_TWO_HI
-				a0 <<= 16
-				a1 = mem32[stack + frame.h01]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				a1 := r0
-				a0 = mem32[stack + frame.h11]
-				invoke _gf32_sub // advise:ignore alias-clobber
-				a0 := r0
-				a1 = mem32[stack + frame.sval]
-				invoke _gf32_add // advise:ignore alias-clobber
-				a0 := r0
-				a1 = mem32[stack + frame.dt]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				mem32[stack + frame.h10] = r0
-
-				// h01_final = -2*s3 + 3*s2 = 1 - h00
-				a0 = _GLTF_F32_ONE_HI
-				a0 <<= 16
-				a1 = mem32[stack + frame.h00]
-				invoke _gf32_sub // advise:ignore alias-clobber
-				mem32[stack + frame.acc] = r0
-
-				// h11_final = (s3 - s2) * dt
-				a0 = mem32[stack + frame.h11]
-				a1 = mem32[stack + frame.h01]
-				invoke _gf32_sub // advise:ignore alias-clobber
-				a0 := r0
-				a1 = mem32[stack + frame.dt]
-				invoke _gf32_mul // advise:ignore alias-clobber
-				mem32[stack + frame.h11] = r0
-				a0 = mem32[stack + frame.acc]
-				mem32[stack + frame.h01] = a0
-
-				// Evaluate p(t) = h00*v_k + h10*b_k + h01*v_{k+1} + h11*a_{k+1}
-				a0 = 0
-				mem32[stack + frame.c] = a0
-				a2 = 0
-				a3 = mem32[stack + frame.ncomp]
-				a3 <<= 2
-				while a2 <u a3 do
-					// vk at 3*k + 1
-					a0 = mem32[stack + frame.kidx]
-					a1 = 3
-					a0 *= a1
-					a0 += 1
-					a1 = mem64[stack + frame.out_stride]
-					a0 *= a1
-					a3 = mem64[stack + frame.out_base]
-					a0 += a3
-					a0 = mem32[a0 + a2]
-					a1 = mem32[stack + frame.h00]
-					invoke _gf32_mul // advise:ignore alias-clobber
-					mem32[stack + frame.acc] = r0
-
-					// bk at 3*k + 2
-					a2 = mem32[stack + frame.c]
-					a0 = mem32[stack + frame.kidx]
-					a1 = 3
-					a0 *= a1
-					a0 += 2
-					a1 = mem64[stack + frame.out_stride]
-					a0 *= a1
-					a3 = mem64[stack + frame.out_base]
-					a0 += a3
-					a0 = mem32[a0 + a2]
-					a1 = mem32[stack + frame.h10]
-					invoke _gf32_mul // advise:ignore alias-clobber
-					a1 := r0
-					a0 = mem32[stack + frame.acc]
-					invoke _gf32_add // advise:ignore alias-clobber
-					mem32[stack + frame.acc] = r0
-
-					// a_{k+1} at 3*(k+1) + 0
-					a2 = mem32[stack + frame.c]
-					a0 = mem32[stack + frame.kidx]
-					a0 += 1
-					a1 = 3
-					a0 *= a1
-					a1 = mem64[stack + frame.out_stride]
-					a0 *= a1
-					a3 = mem64[stack + frame.out_base]
-					a0 += a3
-					a0 = mem32[a0 + a2]
+					// h00 = 2*s3 - 3*s2 + 1
+					a0 = _GLTF_F32_TWO_HI
+					a0 <<= 16
 					a1 = mem32[stack + frame.h11]
 					invoke _gf32_mul // advise:ignore alias-clobber
-					a1 := r0
-					a0 = mem32[stack + frame.acc]
-					invoke _gf32_add // advise:ignore alias-clobber
 					mem32[stack + frame.acc] = r0
-
-					// v_{k+1} at 3*(k+1) + 1
-					a2 = mem32[stack + frame.c]
-					a0 = mem32[stack + frame.kidx]
-					a0 += 1
-					a1 = 3
-					a0 *= a1
-					a0 += 1
-					a1 = mem64[stack + frame.out_stride]
-					a0 *= a1
-					a3 = mem64[stack + frame.out_base]
-					a0 += a3
-					a0 = mem32[a0 + a2]
+					a0 = _GLTF_F32_THREE_HI
+					a0 <<= 16
 					a1 = mem32[stack + frame.h01]
 					invoke _gf32_mul // advise:ignore alias-clobber
 					a1 := r0
 					a0 = mem32[stack + frame.acc]
+					invoke _gf32_sub // advise:ignore alias-clobber
+					a0 := r0
+					a1 = _GLTF_F32_ONE_HI
+					a1 <<= 16
 					invoke _gf32_add // advise:ignore alias-clobber
-					a2 = mem32[stack + frame.c]
-					addr_stack @a1, frame.res
-					mem32[a1 + a2] = r0
-					a2 += 4
-					mem32[stack + frame.c] = a2
-					a3 = mem32[stack + frame.ncomp]
-					a3 <<= 2
-				end
-				goto .maybe_norm
+					mem32[stack + frame.h00] = r0
 
-			.clamp_k:
-				// a0 = keyframe index k
-				a1 = mem32[stack + frame.interp]
-				if a1 == GLTF_INTERP_CUBICSPLINE then
-					a1 = 3
-					a0 *= a1
-					a0 += 1
-				end
-				a1 = mem64[stack + frame.out_stride]
-				a0 *= a1
-				a1 = mem64[stack + frame.out_base]
-				a0 += a1
-				a2 = 0
-				a3 = mem32[stack + frame.ncomp]
-				a3 <<= 2
-				addr_stack @a1, frame.res
-				while a2 <u a3 do
-					t0 = mem32[a0 + a2]
-					mem32[a1 + a2] = t0
-					a2 += 4
-				end
+					// h10 = (s3 - 2*s2 + s) * dt
+					a0 = _GLTF_F32_TWO_HI
+					a0 <<= 16
+					a1 = mem32[stack + frame.h01]
+					invoke _gf32_mul // advise:ignore alias-clobber
+					a1 := r0
+					a0 = mem32[stack + frame.h11]
+					invoke _gf32_sub // advise:ignore alias-clobber
+					a0 := r0
+					a1 = mem32[stack + frame.sval]
+					invoke _gf32_add // advise:ignore alias-clobber
+					a0 := r0
+					a1 = mem32[stack + frame.dt]
+					invoke _gf32_mul // advise:ignore alias-clobber
+					mem32[stack + frame.h10] = r0
 
-			.maybe_norm:
-				// Normalize rotation quaternion
-				a0 = mem32[stack + frame.tpath]
-				if a0 == GLTF_PATH_ROTATION then
+					// h01_final = -2*s3 + 3*s2 = 1 - h00
+					a0 = _GLTF_F32_ONE_HI
+					a0 <<= 16
+					a1 = mem32[stack + frame.h00]
+					invoke _gf32_sub // advise:ignore alias-clobber
+					mem32[stack + frame.acc] = r0
+
+					// h11_final = (s3 - s2) * dt
+					a0 = mem32[stack + frame.h11]
+					a1 = mem32[stack + frame.h01]
+					invoke _gf32_sub // advise:ignore alias-clobber
+					a0 := r0
+					a1 = mem32[stack + frame.dt]
+					invoke _gf32_mul // advise:ignore alias-clobber
+					mem32[stack + frame.h11] = r0
+					a0 = mem32[stack + frame.acc]
+					mem32[stack + frame.h01] = a0
+
+					// Evaluate p(t) = h00*v_k + h10*b_k + h01*v_{k+1} + h11*a_{k+1}
 					a0 = 0
-					mem32[stack + frame.acc] = a0
 					mem32[stack + frame.c] = a0
 					a2 = 0
-					while a2 <u 16 do
-						addr_stack @a0, frame.res
+					a3 = mem32[stack + frame.ncomp]
+					a3 <<= 2
+					while a2 <u a3 do
+						// vk at 3*k + 1
+						a0 = mem32[stack + frame.kidx]
+						a1 = 3
+						a0 *= a1
+						a0 += 1
+						a1 = mem64[stack + frame.out_stride]
+						a0 *= a1
+						a3 = mem64[stack + frame.out_base]
+						a0 += a3
 						a0 = mem32[a0 + a2]
-						a1 := a0
+						a1 = mem32[stack + frame.h00]
+						invoke _gf32_mul // advise:ignore alias-clobber
+						mem32[stack + frame.acc] = r0
+
+						// bk at 3*k + 2
+						a2 = mem32[stack + frame.c]
+						a0 = mem32[stack + frame.kidx]
+						a1 = 3
+						a0 *= a1
+						a0 += 2
+						a1 = mem64[stack + frame.out_stride]
+						a0 *= a1
+						a3 = mem64[stack + frame.out_base]
+						a0 += a3
+						a0 = mem32[a0 + a2]
+						a1 = mem32[stack + frame.h10]
 						invoke _gf32_mul // advise:ignore alias-clobber
 						a1 := r0
 						a0 = mem32[stack + frame.acc]
 						invoke _gf32_add // advise:ignore alias-clobber
 						mem32[stack + frame.acc] = r0
+
+						// a_{k+1} at 3*(k+1) + 0
 						a2 = mem32[stack + frame.c]
+						a0 = mem32[stack + frame.kidx]
+						a0 += 1
+						a1 = 3
+						a0 *= a1
+						a1 = mem64[stack + frame.out_stride]
+						a0 *= a1
+						a3 = mem64[stack + frame.out_base]
+						a0 += a3
+						a0 = mem32[a0 + a2]
+						a1 = mem32[stack + frame.h11]
+						invoke _gf32_mul // advise:ignore alias-clobber
+						a1 := r0
+						a0 = mem32[stack + frame.acc]
+						invoke _gf32_add // advise:ignore alias-clobber
+						mem32[stack + frame.acc] = r0
+
+						// v_{k+1} at 3*(k+1) + 1
+						a2 = mem32[stack + frame.c]
+						a0 = mem32[stack + frame.kidx]
+						a0 += 1
+						a1 = 3
+						a0 *= a1
+						a0 += 1
+						a1 = mem64[stack + frame.out_stride]
+						a0 *= a1
+						a3 = mem64[stack + frame.out_base]
+						a0 += a3
+						a0 = mem32[a0 + a2]
+						a1 = mem32[stack + frame.h01]
+						invoke _gf32_mul // advise:ignore alias-clobber
+						a1 := r0
+						a0 = mem32[stack + frame.acc]
+						invoke _gf32_add // advise:ignore alias-clobber
+						a2 = mem32[stack + frame.c]
+						addr_stack @a1, frame.res
+						mem32[a1 + a2] = r0
 						a2 += 4
 						mem32[stack + frame.c] = a2
+						a3 = mem32[stack + frame.ncomp]
+						a3 <<= 2
 					end
-					a0 = mem32[stack + frame.acc]
-					invoke _gf32_sqrt
-					mem32[stack + frame.acc] = r0
-					a0 := r0
-					a1 = _GLTF_F32_EPS12_HI
-					a1 <<= 16
-					invoke _gf32_lt // advise:ignore alias-clobber
-					if r0 == 0 then
-						a0 = _GLTF_F32_ONE_HI
-						a0 <<= 16
-						a1 = mem32[stack + frame.acc]
-						invoke _gf32_div // advise:ignore alias-clobber
-						mem32[stack + frame.acc] = r0
+					goto .maybe_norm
+
+					.clamp_k:
+					// a0 = keyframe index k
+					a1 = mem32[stack + frame.interp]
+					if a1 == GLTF_INTERP_CUBICSPLINE then
+						a1 = 3
+						a0 *= a1
+						a0 += 1
+					end
+					a1 = mem64[stack + frame.out_stride]
+					a0 *= a1
+					a1 = mem64[stack + frame.out_base]
+					a0 += a1
+					a2 = 0
+					a3 = mem32[stack + frame.ncomp]
+					a3 <<= 2
+					addr_stack @a1, frame.res
+					while a2 <u a3 do
+						t0 = mem32[a0 + a2]
+						mem32[a1 + a2] = t0
+						a2 += 4
+					end
+
+					.maybe_norm:
+					// Normalize rotation quaternion
+					a0 = mem32[stack + frame.tpath]
+					if a0 == GLTF_PATH_ROTATION then
 						a0 = 0
+						mem32[stack + frame.acc] = a0
 						mem32[stack + frame.c] = a0
 						a2 = 0
 						while a2 <u 16 do
 							addr_stack @a0, frame.res
 							a0 = mem32[a0 + a2]
-							a1 = mem32[stack + frame.acc]
+							a1 := a0
 							invoke _gf32_mul // advise:ignore alias-clobber
+							a1 := r0
+							a0 = mem32[stack + frame.acc]
+							invoke _gf32_add // advise:ignore alias-clobber
+							mem32[stack + frame.acc] = r0
 							a2 = mem32[stack + frame.c]
-							addr_stack @a1, frame.res
-							mem32[a1 + a2] = r0
 							a2 += 4
 							mem32[stack + frame.c] = a2
 						end
+						a0 = mem32[stack + frame.acc]
+						invoke _gf32_sqrt
+						mem32[stack + frame.acc] = r0
+						a0 := r0
+						a1 = _GLTF_F32_EPS12_HI
+						a1 <<= 16
+						invoke _gf32_lt // advise:ignore alias-clobber
+						if r0 == 0 then
+							a0 = _GLTF_F32_ONE_HI
+							a0 <<= 16
+							a1 = mem32[stack + frame.acc]
+							invoke _gf32_div // advise:ignore alias-clobber
+							mem32[stack + frame.acc] = r0
+							a0 = 0
+							mem32[stack + frame.c] = a0
+							a2 = 0
+							while a2 <u 16 do
+								addr_stack @a0, frame.res
+								a0 = mem32[a0 + a2]
+								a1 = mem32[stack + frame.acc]
+								invoke _gf32_mul // advise:ignore alias-clobber
+								a2 = mem32[stack + frame.c]
+								addr_stack @a1, frame.res
+								mem32[a1 + a2] = r0
+								a2 += 4
+								mem32[stack + frame.c] = a2
+							end
+						end
 					end
-				end
 
-				// Write res into eval.out_trs[tnode]
-				a0 = mem32[stack + frame.tnode]
-				a0 <<= 7
-				a1 = mem64[peval + GltfAnimEval.out_trs]
-				a0 += a1
-				a2 = mem32[stack + frame.tpath]
-				if a2 == GLTF_PATH_TRANSLATION then
-					a0 += GltfNode.tx
-				elseif a2 == GLTF_PATH_ROTATION then
-					a0 += GltfNode.rx
-				else
-					a0 += GltfNode.sx
-				end
-				a2 = 0
-				a3 = mem32[stack + frame.ncomp]
-				a3 <<= 2
-				addr_stack @a1, frame.res
-				while a2 <u a3 do
-					t0 = mem32[a1 + a2]
-					mem32[a0 + a2] = t0
-					a2 += 4
-				end
+					// Write res into eval.out_trs[tnode]
+					a0 = mem32[stack + frame.tnode]
+					a0 <<= 7
+					a1 = mem64[peval + GltfAnimEval.out_trs]
+					a0 += a1
+					a2 = mem32[stack + frame.tpath]
+					if a2 == GLTF_PATH_TRANSLATION then
+						a0 += GltfNode.tx
+					elseif a2 == GLTF_PATH_ROTATION then
+						a0 += GltfNode.rx
+					else
+						a0 += GltfNode.sx
+					end
+					a2 = 0
+					a3 = mem32[stack + frame.ncomp]
+					a3 <<= 2
+					addr_stack @a1, frame.res
+					while a2 <u a3 do
+						t0 = mem32[a1 + a2]
+						mem32[a0 + a2] = t0
+						a2 += 4
+					end
 
-			.next_ch:
-				chi += 1
-				a0 = mem32[panim + GltfAnimation.channel_count]
+					.next_ch:
+					chi += 1
+					a0 = mem32[panim + GltfAnimation.channel_count]
+				end
+				r0 = 1
+				.done:
 			end
-			r0 = 1
-		.done:
+			ret
 		end
-		ret
+
+	// NUL-terminated JSON key strings for parse_ext
+	_gk_bufferViews:         byte "bufferViews", 0
+	_gk_accessors:           byte "accessors", 0
+	_gk_meshes:              byte "meshes", 0
+	_gk_nodes:               byte "nodes", 0
+	_gk_skins:               byte "skins", 0
+	_gk_animations:          byte "animations", 0
+	_gk_textures:            byte "textures", 0
+	_gk_images:              byte "images", 0
+	_gk_samplers:            byte "samplers", 0
+	_gk_buffer:              byte "buffer", 0
+	_gk_byteOffset:          byte "byteOffset", 0
+	_gk_byteLength:          byte "byteLength", 0
+	_gk_byteStride:          byte "byteStride", 0
+	_gk_bufferView:          byte "bufferView", 0
+	_gk_componentType:       byte "componentType", 0
+	_gk_count:               byte "count", 0
+	_gk_normalized:          byte "normalized", 0
+	_gk_type:                byte "type", 0
+	_gk_SCALAR:              byte "SCALAR", 0
+	_gk_VEC2:                byte "VEC2", 0
+	_gk_VEC3:                byte "VEC3", 0
+	_gk_VEC4:                byte "VEC4", 0
+	_gk_MAT4:                byte "MAT4", 0
+	_gk_primitives:          byte "primitives", 0
+	_gk_attributes:          byte "attributes", 0
+	_gk_POSITION:            byte "POSITION", 0
+	_gk_NORMAL:              byte "NORMAL", 0
+	_gk_TEXCOORD_0:          byte "TEXCOORD_0", 0
+	_gk_COLOR_0:             byte "COLOR_0", 0
+	_gk_TANGENT:             byte "TANGENT", 0
+	_gk_JOINTS_0:            byte "JOINTS_0", 0
+	_gk_WEIGHTS_0:           byte "WEIGHTS_0", 0
+	_gk_indices:             byte "indices", 0
+	_gk_material:            byte "material", 0
+	_gk_mode:                byte "mode", 0
+	_gk_mesh:                byte "mesh", 0
+	_gk_children:            byte "children", 0
+	_gk_translation:         byte "translation", 0
+	_gk_rotation:            byte "rotation", 0
+	_gk_scale:               byte "scale", 0
+	_gk_matrix:              byte "matrix", 0
+	_gk_inverseBindMatrices: byte "inverseBindMatrices", 0
+	_gk_skeleton:            byte "skeleton", 0
+	_gk_joints:              byte "joints", 0
+	_gk_channels:            byte "channels", 0
+	_gk_sampler:             byte "sampler", 0
+	_gk_target:              byte "target", 0
+	_gk_node:                byte "node", 0
+	_gk_path:                byte "path", 0
+	_gk_input:               byte "input", 0
+	_gk_output:              byte "output", 0
+	_gk_interpolation:       byte "interpolation", 0
+	_gk_STEP:                byte "STEP", 0
+	_gk_CUBICSPLINE:         byte "CUBICSPLINE", 0
+	_gk_source:              byte "source", 0
+	_gk_uri:                 byte "uri", 0
+	_gk_mimeType:            byte "mimeType", 0
+	_gk_magFilter:           byte "magFilter", 0
+	_gk_minFilter:           byte "minFilter", 0
+	_gk_wrapS:               byte "wrapS", 0
+	_gk_wrapT:               byte "wrapT", 0
+
 	end
-
-// NUL-terminated JSON key strings for parse_ext
-_gk_bufferViews:         byte "bufferViews", 0
-_gk_accessors:           byte "accessors", 0
-_gk_meshes:              byte "meshes", 0
-_gk_nodes:               byte "nodes", 0
-_gk_skins:               byte "skins", 0
-_gk_animations:          byte "animations", 0
-_gk_textures:            byte "textures", 0
-_gk_images:              byte "images", 0
-_gk_samplers:            byte "samplers", 0
-_gk_buffer:              byte "buffer", 0
-_gk_byteOffset:          byte "byteOffset", 0
-_gk_byteLength:          byte "byteLength", 0
-_gk_byteStride:          byte "byteStride", 0
-_gk_bufferView:          byte "bufferView", 0
-_gk_componentType:       byte "componentType", 0
-_gk_count:               byte "count", 0
-_gk_normalized:          byte "normalized", 0
-_gk_type:                byte "type", 0
-_gk_SCALAR:              byte "SCALAR", 0
-_gk_VEC2:                byte "VEC2", 0
-_gk_VEC3:                byte "VEC3", 0
-_gk_VEC4:                byte "VEC4", 0
-_gk_MAT4:                byte "MAT4", 0
-_gk_primitives:          byte "primitives", 0
-_gk_attributes:          byte "attributes", 0
-_gk_POSITION:            byte "POSITION", 0
-_gk_NORMAL:              byte "NORMAL", 0
-_gk_TEXCOORD_0:          byte "TEXCOORD_0", 0
-_gk_COLOR_0:             byte "COLOR_0", 0
-_gk_TANGENT:             byte "TANGENT", 0
-_gk_JOINTS_0:            byte "JOINTS_0", 0
-_gk_WEIGHTS_0:           byte "WEIGHTS_0", 0
-_gk_indices:             byte "indices", 0
-_gk_material:            byte "material", 0
-_gk_mode:                byte "mode", 0
-_gk_mesh:                byte "mesh", 0
-_gk_children:            byte "children", 0
-_gk_translation:         byte "translation", 0
-_gk_rotation:            byte "rotation", 0
-_gk_scale:               byte "scale", 0
-_gk_matrix:              byte "matrix", 0
-_gk_inverseBindMatrices: byte "inverseBindMatrices", 0
-_gk_skeleton:            byte "skeleton", 0
-_gk_joints:              byte "joints", 0
-_gk_channels:            byte "channels", 0
-_gk_sampler:             byte "sampler", 0
-_gk_target:              byte "target", 0
-_gk_node:                byte "node", 0
-_gk_path:                byte "path", 0
-_gk_input:               byte "input", 0
-_gk_output:              byte "output", 0
-_gk_interpolation:       byte "interpolation", 0
-_gk_STEP:                byte "STEP", 0
-_gk_CUBICSPLINE:         byte "CUBICSPLINE", 0
-_gk_source:              byte "source", 0
-_gk_uri:                 byte "uri", 0
-_gk_mimeType:            byte "mimeType", 0
-_gk_magFilter:           byte "magFilter", 0
-_gk_minFilter:           byte "minFilter", 0
-_gk_wrapS:               byte "wrapS", 0
-_gk_wrapT:               byte "wrapT", 0
-
-end
 
 end

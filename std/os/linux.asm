@@ -6,10 +6,6 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 
-if_arch x86
-	bits 64
-end
-
 if_arch aarch64
 	contract exit
 		inputs    x0

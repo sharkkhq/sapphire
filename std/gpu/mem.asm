@@ -8,10 +8,6 @@ module_version 1, 0, 0
 import "types.asm" as gt
 import "../mem.asm" as mem
 
-if_arch x86
-	bits 64
-end
-
 if_arch aarch64
 
 	// ============================================================================

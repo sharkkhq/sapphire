@@ -21,10 +21,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // ---- Parser State Constants ----
 
 VT_ST_GROUND     = 0

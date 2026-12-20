@@ -11,10 +11,6 @@ import "std/crypto/sha256.asm" as sha
 import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Constants (RFC 8446 §5 & §B.4)
 // ============================================================================

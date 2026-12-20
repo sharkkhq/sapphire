@@ -241,7 +241,7 @@ else
 		contract emit_mov_imm
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 48
 			stack_net 0
 		end
@@ -297,7 +297,7 @@ else
 		contract _sb_pre_op
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 48
 			stack_net 0
 		end
@@ -313,7 +313,7 @@ else
 		contract lower_with_prov
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 576
 			stack_net 0
 		end
@@ -321,7 +321,7 @@ else
 		contract lower_gen
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 576
 			stack_net 0
 		end
@@ -329,7 +329,7 @@ else
 		contract lower
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 576
 			stack_net 0
 		end
@@ -337,7 +337,7 @@ else
 		contract lower_rdna3
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
-			clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+			clobbers  abi.volatile_gp, flags
 			stack_max 576
 			stack_net 0
 		end

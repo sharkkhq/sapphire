@@ -7,10 +7,6 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 
-if_arch x86
-	bits 64
-end
-
 // Maximum number of kernel epoll_event entries fetched in a single epoll_wait call.
 // If max_events > WAIT_BATCH_MAX, the kernel batch is capped at 64 per call
 // (standard non-blocking epoll semantics: callers loop on readiness).
@@ -51,7 +47,7 @@ end
 contract wait
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 1040
 	stack_net 0
 end
@@ -78,7 +74,7 @@ end
 contract timerfd_settime_ns
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, abi.syscall_clobbers, flags
+	clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
 	stack_max 48
 	stack_net 0
 end

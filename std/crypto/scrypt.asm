@@ -654,7 +654,7 @@ derive:
 			invoke pbkdf2.derive_sha256
 
 			// Zero ENTIRE work[0 .. work_sz) buffer (B, V, X, Y, T) before returning
-		.zero_work:
+			.zero_work:
 			a2 = res
 			t0 = 0
 			t1 = mem64[stack + frame.work_sz]
@@ -664,7 +664,7 @@ derive:
 				t0 += 8
 			end
 			res = a2
-		.fail:
+			.fail:
 		end
 		ret
 	end

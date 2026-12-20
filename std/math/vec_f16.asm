@@ -7,10 +7,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // hydro: function to_f32(dst: *f32, src: *const u16, count: usize)
 // hydro: function from_f32(dst: *u16, src: *const f32, count: usize)
 

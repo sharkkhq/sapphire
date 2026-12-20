@@ -11,10 +11,6 @@ module_version 1, 0, 0
 
 import "../abi/win32.asm" as w32
 
-if_arch x86
-	bits 64
-end
-
 // ---- Contracts ----
 contract iat_BCryptGenRandom
 	callback

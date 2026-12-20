@@ -8,10 +8,6 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as sys
 
-if_arch x86
-	bits 64
-end
-
 // ---- Linux Terminal ioctl & termios constants (identical on x86-64 & AArch64) ----
 TCGETS            = 0x5401
 TCSETS            = 0x5402

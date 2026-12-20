@@ -4,10 +4,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 DEFLATE_SCRATCH_BYTES = 8192        // Caller-owned scratch (8-byte aligned)
 DEFLATE_HASH_BITS     = 11
 DEFLATE_HASH_SIZE     = 1 << DEFLATE_HASH_BITS

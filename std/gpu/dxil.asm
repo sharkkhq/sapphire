@@ -3159,7 +3159,7 @@ _find_cf_target:
 				j += 1
 			end
 			res := bb
-		.ret:
+			.ret:
 		end
 		ret
 	end

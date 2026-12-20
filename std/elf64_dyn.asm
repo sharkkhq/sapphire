@@ -125,11 +125,11 @@ end
 
 // ---- Dynamic Linker Path (.interp) ----
 region interp
-	if_arch aarch64
-		byte "/lib/ld-linux-aarch64.so.1", 0
-	elseif_arch x86
-		byte "/lib64/ld-linux-x86-64.so.2", 0
-	end
+if_arch aarch64
+	byte "/lib/ld-linux-aarch64.so.1", 0
+elseif_arch x86
+	byte "/lib64/ld-linux-x86-64.so.2", 0
+end
 end
 
 // ---- Standard 5-Entry .dynsym Prefix (STN_UNDEF + dlopen/dlsym/dlclose/dlerror) ----

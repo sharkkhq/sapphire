@@ -867,9 +867,9 @@ end
 region text, align=16
 	emit mem.text
 	emit mtl.text
-	if_abi darwin_x64
-		emit _be_text
-	end
+if_abi darwin_x64
+	emit _be_text
+end
 end
 
 region gfx, align=16

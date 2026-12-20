@@ -5,10 +5,6 @@
 
 module_version 1, 0, 0
 
-if_arch x86
-	bits 64
-end
-
 // Feature bitmask bits returned by features() and decode_x86_features()
 FEAT_BASELINE = 1           // AArch64 ASIMD (NEON) or x86-64 SSE2
 FEAT_SSE41    = 2           // x86-64 SSE4.1

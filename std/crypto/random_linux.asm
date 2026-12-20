@@ -7,10 +7,6 @@ module_version 1, 0, 0
 
 import "../abi/linux.asm" as linux
 
-if_arch x86
-	bits 64
-end
-
 // hydro: function fill_bytes(dst: *u8, len: usize): isize
 contract fill_bytes
 	inputs    abi.arg0, abi.arg1
