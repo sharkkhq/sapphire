@@ -18,7 +18,7 @@ export struct UiLink
 	col:  f32x4 // per-vertex RGBA tint (r, g, b, a)
 	uv:   f32x2 // texture (u, v) or rounded-rect (half_w, half_h)
 	loc:  f32x2 // quad-local signed offset (lx, ly)
-	meta: f32x2 // (param, mode): mode 0=solid, 1=rgba sprite, 2=r8 glyph, 3=disc, 4=rounded rect, 5=sdf glyph
+	meta: f32x2 // (param, mode): mode 0=solid, 1=rgba sprite, 2=r8 glyph, 3=disc, 4=rounded rect, 5=sdf glyph, 6=shadow, 7=rounded border
 end
 
 // ============================================================================
@@ -53,8 +53,10 @@ end
 //   mode 1.0: textured RGBA/BGRA sprite from tex0
 //   mode 2.0: R8 alpha-mask glyph from tex0 (col.rgb, col.a * tex.r)
 //   mode 3.0: circular disc mask (lx^2 + ly^2 <= 1.0), optional tex0 when param > 0.5
-//   mode 4.0: analytical SDF rounded rect (uv = half_w, half_h; param = radius_px)
+//   mode 4.0: analytical SDF rounded rect (uv = half_w, half_h; param = clamped radius_px)
 //   mode 5.0: R8 SDF glyph from tex0 (smooth Hermite fwidth anti-aliased threshold at 0.5)
+//   mode 6.0: analytical soft rounded-box elevation drop shadow (uv = half_w, half_h; param = blur_px)
+//   mode 7.0: analytical SDF hollow rounded border (param = border_w * 1024.0 + radius_px)
 // ============================================================================
 
 export shader fragment ui2d_fs
@@ -96,36 +98,48 @@ export shader fragment ui2d_fs
 			end
 			out_col.w = out_col.w * mask
 		elseif v.meta.y < 4.5 then
-			// Mode 4: Analytical SDF rounded rect (v.uv = half_w, half_h; param = radius_px)
-			local qx: f32 = abs(v.loc.x) - (v.uv.x - v.meta.x)
-			local qy: f32 = abs(v.loc.y) - (v.uv.y - v.meta.x)
+			// Mode 4: Analytical SDF rounded rect (v.uv = half_w, half_h; param = clamped radius_px)
+			local rad: f32 = min(max(v.meta.x, 0.0), min(v.uv.x, v.uv.y))
+			local qx: f32 = abs(v.loc.x) - (v.uv.x - rad)
+			local qy: f32 = abs(v.loc.y) - (v.uv.y - rad)
 			local ox: f32 = max(qx, 0.0)
 			local oy: f32 = max(qy, 0.0)
-			local d: f32 = sqrt(fma(ox, ox, oy * oy))
-			local in_d: f32 = min(max(qx, qy), 0.0)
-			d = d + in_d - v.meta.x
-			d = 0.5 - d
-			d = clamp(d, 0.0, 1.0)
-			out_col.w = out_col.w * d
-		else
+			local d: f32 = sqrt(fma(ox, ox, oy * oy)) + min(max(qx, qy), 0.0) - rad
+			out_col.w = out_col.w * clamp(0.5 - d, 0.0, 1.0)
+		elseif v.meta.y < 5.5 then
 			// Mode 5: R8 SDF glyph (fwidth anti-aliased smoothstep centered at 0.5)
 			local s: f32x4 = sample2d(tex0, v.uv)
-			s.y = ddx(s.x)
-			s.y = abs(s.y)
-			s.z = ddy(s.x)
-			s.z = abs(s.z)
-			s.y = s.y + s.z
+			s.y = abs(ddx(s.x)) + abs(ddy(s.x))
 			s.y = max(s.y, 0.015)
 			s.z = 0.5 - s.y
-			s.x = s.x - s.z
-			s.y = s.y + s.y
-			s.y = rcp(s.y)
-			s.x = s.x * s.y
-			s.x = clamp(s.x, 0.0, 1.0)
+			s.x = clamp((s.x - s.z) * rcp(s.y + s.y), 0.0, 1.0)
 			s.y = fma(-2.0, s.x, 3.0)
-			s.x = s.x * s.x
-			s.x = s.x * s.y
-			out_col.w = out_col.w * s.x
+			out_col.w = out_col.w * (s.x * s.x * s.y)
+		elseif v.meta.y < 6.5 then
+			// Mode 6: Analytical soft rounded-box elevation drop shadow
+			local blur: f32 = max(v.meta.x, 1.0)
+			local sr: f32 = min(blur * 0.5, min(v.uv.x, v.uv.y))
+			local qx: f32 = abs(v.loc.x) - (v.uv.x - sr)
+			local qy: f32 = abs(v.loc.y) - (v.uv.y - sr)
+			local ox: f32 = max(qx, 0.0)
+			local oy: f32 = max(qy, 0.0)
+			local d: f32 = sqrt(fma(ox, ox, oy * oy)) + min(max(qx, qy), 0.0) - sr
+			local t: f32 = clamp(0.5 - (d * rcp(blur + blur)), 0.0, 1.0)
+			local sm: f32 = t * t * fma(-2.0, t, 3.0)
+			out_col.w = out_col.w * (sm * sm)
+		else
+			// Mode 7: Analytical SDF hollow rounded border stroke (param = border_w * 1024 + radius)
+			local bw: f32 = floor(v.meta.x * 0.0009765625)
+			local rad: f32 = min(max(v.meta.x - bw * 1024.0, 0.0), min(v.uv.x, v.uv.y))
+			bw = max(bw, 1.0)
+			local qx: f32 = abs(v.loc.x) - (v.uv.x - rad)
+			local qy: f32 = abs(v.loc.y) - (v.uv.y - rad)
+			local ox: f32 = max(qx, 0.0)
+			local oy: f32 = max(qy, 0.0)
+			local d: f32 = sqrt(fma(ox, ox, oy * oy)) + min(max(qx, qy), 0.0) - rad
+			local c_out: f32 = clamp(0.5 - d, 0.0, 1.0)
+			local c_in: f32 = clamp(0.5 - (d + bw), 0.0, 1.0)
+			out_col.w = out_col.w * clamp(c_out - c_in, 0.0, 1.0)
 		end
 	end
 end

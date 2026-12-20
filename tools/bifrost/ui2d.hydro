@@ -24,6 +24,8 @@ export const MODE_GLYPH_R8:  f32 = 2.0
 export const MODE_DISC:      f32 = 3.0
 export const MODE_ROUNDED:   f32 = 4.0
 export const MODE_SDF_GLYPH: f32 = 5.0
+export const MODE_SHADOW:    f32 = 6.0
+export const MODE_BORDER:    f32 = 7.0
 
 // ============================================================================
 // GPU & Batcher POD Types
@@ -41,8 +43,8 @@ export struct UiVertex
 	a:     f32 // in_col.w: alpha [0..1]
 	u:     f32 // in_uv.x:  tex U (or half_w for MODE_ROUNDED)
 	v:     f32 // in_uv.y:  tex V (or half_h for MODE_ROUNDED)
-	param: f32 // in_uv.z:  disc textured flag (>0.5) or rounded radius_px
-	mode:  f32 // in_uv.w:  0=solid, 1=sprite, 2=r8 glyph, 3=disc, 4=rounded
+	param: f32 // in_uv.z:  disc textured (>0.5), rounded radius_px, shadow blur_px, or border bw*1024+rad
+	mode:  f32 // in_uv.w:  0=solid, 1=sprite, 2=r8 glyph, 3=disc, 4=rounded, 5=sdf glyph, 6=shadow, 7=border
 end
 const assert(sizeof(UiVertex) == 48)
 
@@ -131,6 +133,28 @@ export struct UiRectRounded
 	rgba:      u32 // 0xRRGGBBAA
 end
 const assert(sizeof(UiRectRounded) == 24)
+
+export struct UiShadow
+	x:       f32
+	y:       f32
+	w:       f32
+	h:       f32
+	blur_px: f32
+	rgba:    u32 // 0xRRGGBBAA
+end
+const assert(sizeof(UiShadow) == 24)
+
+export struct UiRectBorder
+	x:         f32
+	y:         f32
+	w:         f32
+	h:         f32
+	radius_px: f32
+	border_px: f32
+	rgba:      u32 // 0xRRGGBBAA
+	_pad0:     u32
+end
+const assert(sizeof(UiRectBorder) == 32)
 
 export struct UiOutline
 	x:         f32
@@ -653,6 +677,99 @@ export function rect_rounded(b: *Ui2dBatcher, desc: *const UiRectRounded): i32
 	write_v_uv(v1, hw, hh, rad, MODE_ROUNDED)
 	write_v_uv(v2, hw, hh, rad, MODE_ROUNDED)
 	write_v_uv(v3, hw, hh, rad, MODE_ROUNDED)
+	return bt.OK
+end
+
+export function shadow(b: *Ui2dBatcher, desc: *const UiShadow): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 or (desc.rgba & 0xFF) == 0 then return bt.OK end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local blur = desc.blur_px
+	if blur < 1.0 then blur = 1.0 end
+	local pad = blur * 2.0
+	local hw = desc.w * 0.5
+	local hh = desc.h * 0.5
+	local ehw = hw + pad
+	local ehh = hh + pad
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x0 = desc.x - pad
+	local y0 = desc.y - pad
+	local x1 = desc.x + desc.w + pad
+	local y1 = desc.y + desc.h + pad
+	write_v_pos(v0, x0, y0, -ehw, -ehh)
+	write_v_pos(v1, x1, y0,  ehw, -ehh)
+	write_v_pos(v2, x1, y1,  ehw,  ehh)
+	write_v_pos(v3, x0, y1, -ehw,  ehh)
+
+	unpack_rgba(desc.rgba, v0)
+	v1.r = v0.r; v1.g = v0.g; v1.b = v0.b; v1.a = v0.a
+	v2.r = v0.r; v2.g = v0.g; v2.b = v0.b; v2.a = v0.a
+	v3.r = v0.r; v3.g = v0.g; v3.b = v0.b; v3.a = v0.a
+
+	write_v_uv(v0, hw, hh, blur, MODE_SHADOW)
+	write_v_uv(v1, hw, hh, blur, MODE_SHADOW)
+	write_v_uv(v2, hw, hh, blur, MODE_SHADOW)
+	write_v_uv(v3, hw, hh, blur, MODE_SHADOW)
+	return bt.OK
+end
+
+export function rect_border(b: *Ui2dBatcher, desc: *const UiRectBorder): i32
+	if desc == nil then return bt.ERR_INVALID end
+	if desc.w <= 0.0 or desc.h <= 0.0 or desc.border_px <= 0.0 or (desc.rgba & 0xFF) == 0 then
+		return bt.OK
+	end
+	local base, rc = reserve_quad(b)
+	if rc == 1 then return bt.OK end
+	if rc ~= bt.OK then return rc end
+
+	local hw = desc.w * 0.5
+	local hh = desc.h * 0.5
+	local max_r = hw
+	if hh < max_r then max_r = hh end
+	if max_r > 1023.0 then max_r = 1023.0 end
+	local rad = desc.radius_px
+	if rad < 0.0 then rad = 0.0 end
+	if rad > max_r then rad = max_r end
+	local bw_f = desc.border_px
+	if bw_f < 1.0 then bw_f = 1.0 end
+	if bw_f > 1023.0 then bw_f = 1023.0 end
+	local bw_i: i32 = (bw_f + 0.5) as i32
+	if bw_i < 1 then bw_i = 1 end
+	if bw_i > 1023 then bw_i = 1023 end
+	local bw = bw_i as f32
+	local encoded = bw * 1024.0 + rad
+
+	local vs = b.vb_buf.cpu_va as *UiVertex
+	local v0 = &vs[(base + 0) as usize]
+	local v1 = &vs[(base + 1) as usize]
+	local v2 = &vs[(base + 2) as usize]
+	local v3 = &vs[(base + 3) as usize]
+
+	local x1 = desc.x + desc.w
+	local y1 = desc.y + desc.h
+	write_v_pos(v0, desc.x, desc.y, -hw, -hh)
+	write_v_pos(v1, x1,     desc.y,  hw, -hh)
+	write_v_pos(v2, x1,     y1,      hw,  hh)
+	write_v_pos(v3, desc.x, y1,     -hw,  hh)
+
+	unpack_rgba(desc.rgba, v0)
+	v1.r = v0.r; v1.g = v0.g; v1.b = v0.b; v1.a = v0.a
+	v2.r = v0.r; v2.g = v0.g; v2.b = v0.b; v2.a = v0.a
+	v3.r = v0.r; v3.g = v0.g; v3.b = v0.b; v3.a = v0.a
+
+	write_v_uv(v0, hw, hh, encoded, MODE_BORDER)
+	write_v_uv(v1, hw, hh, encoded, MODE_BORDER)
+	write_v_uv(v2, hw, hh, encoded, MODE_BORDER)
+	write_v_uv(v3, hw, hh, encoded, MODE_BORDER)
 	return bt.OK
 end
 
