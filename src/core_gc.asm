@@ -1703,6 +1703,7 @@ write_align_stmt:
 		mem64[dst + sapphire.SN_ARG3] = v
 		mem64[dst + sapphire.SN_SUGAR] = v
 		mem64[dst + sapphire.SN_MECH_CALL] = v
+		mem64[dst + sapphire.SN_FLAGS] = v
 		ret
 	end
 

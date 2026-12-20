@@ -3981,6 +3981,8 @@ emit_region_into_current:
 			mem64[r0 + sapphire.SN_SUGAR] = t0
 			t0 = mem64[src + sapphire.SN_MECH_CALL]
 			mem64[r0 + sapphire.SN_MECH_CALL] = t0
+			t0 = mem64[src + sapphire.SN_FLAGS]
+			mem64[r0 + sapphire.SN_FLAGS] = t0
 
 			a0 = mem64[src + sapphire.SN_EXP_ID]
 			a1 = mem64[state + sapphire.ST_CUR_EXP]
@@ -4310,6 +4312,8 @@ expand_region_emits:
 					mem64[r0 + sapphire.SN_SUGAR] = t0
 					t0 = mem64[src + sapphire.SN_MECH_CALL]
 					mem64[r0 + sapphire.SN_MECH_CALL] = t0
+					t0 = mem64[src + sapphire.SN_FLAGS]
+					mem64[r0 + sapphire.SN_FLAGS] = t0
 					a0 = mem64[src + sapphire.SN_EXP_ID]
 					a1 = mem64[state + sapphire.ST_CUR_EXP]
 					invoke debug_info.clone_exp_under

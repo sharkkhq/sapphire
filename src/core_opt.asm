@@ -10749,6 +10749,14 @@ inline_tiny_callees:
 						a0 = mem64[stack + frame.dst_st]
 						a1 = mem64[stack + frame.call_st]
 						mem64[a0 + sapphire.SN_ARG1] = a2
+						// Inherit caller SNF_RDX_SCOPE so --opt max inlining does not break CFG scope continuity.
+						t0 = mem64[a1 + sapphire.SN_FLAGS]
+						t0 &= sapphire.SNF_RDX_SCOPE
+						if t0 ~= 0 then
+							t1 = mem64[a0 + sapphire.SN_FLAGS]
+							t1 |= t0
+							mem64[a0 + sapphire.SN_FLAGS] = t1
+						end
 						// Preserve raw (0) and native-arm (3) SN_SUGAR verbatim so post-inline peepholes
 						// never mutate user-authored raw/native instructions; promote sugar 1/2 to caller sugar.
 						t0 = mem64[a0 + sapphire.SN_SUGAR]

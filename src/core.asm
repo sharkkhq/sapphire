@@ -2613,6 +2613,7 @@ add_stmt_region:
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
 			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
 			r0 := a0
@@ -2682,6 +2683,7 @@ add_stmt_flat_grow:
 			mem64[a0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
 			mem64[a0 + sapphire.SN_SUGAR] = t1
+			mem64[a0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[a0 + sapphire.SN_EXP_ID] = t1
 			r0 := a0
@@ -2730,6 +2732,7 @@ add_stmt:
 			mem64[t0 + sapphire.SN_FRAME_ID] = t1
 			t1 = 0
 			mem64[t0 + sapphire.SN_SUGAR] = t1
+			mem64[t0 + sapphire.SN_FLAGS] = t1
 			t1 = mem64[state + sapphire.ST_CUR_EXP]
 			mem64[t0 + sapphire.SN_EXP_ID] = t1
 			r0 = t0

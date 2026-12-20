@@ -1379,5 +1379,170 @@ else
 	fail "rule [abi-div-clobber] portable-ident/partial-width check failed (cnt=$CNT): $OUT"
 fi
 
+# ----------------------------------------------------------------------------
+# 22. Milestone C (1B) Regressions: Uncapped CFG dataflow [abi-div-clobber]
+# ----------------------------------------------------------------------------
+
+# 22a. 6+ abi.arg2 aliases in one routine (exceeding old 4-alias cap)
+cat > "$TMP/t_div_many_aliases.asm" <<'EOF'
+region text
+many_aliases:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1
+		let r1 @ abi.arg2, r2 @ abi.arg2, r3 @ abi.arg2
+		let r4 @ abi.arg2, r5 @ abi.arg2, r6 @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @a0, rax
+		elseif_arch aarch64
+			nop
+		end
+		a0 += r6
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_many_aliases.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-div-clobber\]' || true)"
+if [ "$CNT" -eq 1 ] && echo "$OUT" | grep -q ':15:1 \[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] uncapped: tracks 6+ abi.arg2 aliases in one routine"
+else
+	fail "rule [abi-div-clobber] 6+ aliases test failed (cnt=$CNT): $OUT"
+fi
+
+# 22b. 70+ nested if blocks (exceeding old 64-block cap)
+{
+	echo "region text"
+	echo "deep_nest:"
+	echo "	do"
+	echo "		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2"
+	for k in $(seq 1 70); do
+		echo "		if a0 ~= 0 then"
+	done
+	echo "			if_arch x86_64"
+	echo "				mov rax, @a0"
+	echo "				xor edx, edx"
+	echo "				div @d"
+	echo "				mov @a0, rax"
+	echo "			elseif_arch aarch64"
+	echo "				nop"
+	echo "			end"
+	echo "			a0 += live"
+	for k in $(seq 1 70); do
+		echo "		end"
+	done
+	echo "		ret"
+	echo "	end"
+	echo "end"
+	echo "emit text"
+} > "$TMP/t_div_deep_nest.asm"
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_deep_nest.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-div-clobber\]' || true)"
+if [ "$CNT" -eq 1 ]; then
+	ok "rule [abi-div-clobber] uncapped: handles 70+ nested if blocks cleanly"
+else
+	fail "rule [abi-div-clobber] 70+ nested if blocks failed (cnt=$CNT): $OUT"
+fi
+
+# 22c. Complex goto back-edge flowing div clobber to an earlier read
+cat > "$TMP/t_div_goto_backedge.asm" <<'EOF'
+region text
+goto_backedge:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		.again:
+		a0 += live
+		if a0 == 0 then
+			goto .done
+		end
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @a0, rax
+		elseif_arch aarch64
+			nop
+		end
+		goto .again
+		.done:
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_goto_backedge.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-div-clobber\]' || true)"
+if [ "$CNT" -eq 1 ] && echo "$OUT" | grep -q ':6:1 \[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] CFG back-edge catches goto loop read before div"
+else
+	fail "rule [abi-div-clobber] goto back-edge test failed (cnt=$CNT): $OUT"
+fi
+
+# 22d. Bare write-only destination `mov @rem:32, edx` extracts remainder without false positive
+cat > "$TMP/t_div_rem_extract.asm" <<'EOF'
+region text
+extract_rem:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, rem @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @rem:32, edx
+		elseif_arch aarch64
+			nop
+		end
+		a0 += rem
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_rem_extract.asm")"
+if ! echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] allows bare write-only dest mov @rem:32, edx remainder extract"
+else
+	fail "rule [abi-div-clobber] falsely fired on mov @rem:32, edx: $OUT"
+fi
+
+cat > "$TMP/t_div_across_call.asm" <<'EOF'
+region text
+nop_helper:
+	do
+		ret
+	end
+div_then_call:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @a0, rax
+		elseif_arch aarch64
+			nop
+		end
+		invoke nop_helper
+		a0 += live
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_across_call.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] propagates clobber state across CFM_CALL (div -> invoke -> read)"
+else
+	fail "rule [abi-div-clobber] dropped clobber across invoke: $OUT"
+fi
+
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

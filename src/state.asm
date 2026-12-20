@@ -1166,8 +1166,9 @@ struct Stmt
 	sugar:    u64
 	mech_call: u64
 	exp_id:   u64
+	flags:    u64
 end
-assert Stmt.SIZE == 128
+assert Stmt.SIZE == 136
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file
@@ -1185,7 +1186,12 @@ SN_FRAME_ID = Stmt.frame_id
 SN_SUGAR    = Stmt.sugar
 SN_MECH_CALL = Stmt.mech_call
 SN_EXP_ID   = Stmt.exp_id
+SN_FLAGS    = Stmt.flags
 SN_SIZE     = Stmt.SIZE
+
+// Stmt.flags bits
+SNF_RDX_SCOPE = 1   // inside portable `do ... end` on x86-64
+SNF_RDX_ALIAS = 2   // references an abi.arg1 (Win64) / abi.arg2 (SysV/Darwin) -> rdx alias
 
 struct DataItem
 	kind: u64
