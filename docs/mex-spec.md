@@ -176,7 +176,7 @@ When `MEX_MAT_F_LAYER_BLEND` (`1 << 12`) is set in `MexMaterialParams.material_f
 
 ## 8. Pay-for-What-You-Use Library Regions (`decode` / `encode` / `text`)
 
-`std/scene/mex.asm` (compiled from `tools/formats/mex.hydro`) and `std/scene/mex_filter.asm` (compiled from `tools/formats/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
+`std/scene/mex.asm` (compiled from `std/scene/mex.hydro`) and `std/scene/mex_filter.asm` (compiled from `std/scene/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
 
 - **`mex.decode`**: shared math, UTF-8, CRC32C, alignment, and section-stride validation helpers plus all read/validate exports (`mex_lattice_decode_pos`, `mex_unpack_qtangent32`, `mex_skel_read_ibm`, `mex_skel_read_name`, `mex_find_section`, `mex_validate_mexb`). Standalone `emit mex.decode` has **zero references** to any encoder/builder function.
 - **`mex.encode`**: all encode/quantize/build exports and encoder-only helpers (`mex_lattice_encode_vpos`, `mex_pack_qtangent32`, `mex_quantize_skin2_bone`, `mex_quantize_skin4_compact`, `mex_quantize_skin4_wide`, `mex_skel_build_extended`, `mex_build_mexb`). Self-emits `emit_once decode` for shared helpers.

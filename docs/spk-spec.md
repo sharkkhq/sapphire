@@ -197,7 +197,7 @@ Packs are sorted deterministically by `(priority_tier ASC, sub_order ASC, filena
 
 ## 6. Canonical Sapphire Modules & Pay-For-What-You-Use Regions
 
-The canonical freestanding Layer-1 implementations live in the Sapphire standard library (compiled reproducibly from `tools/formats/spk.hydro` and `tools/formats/sidx.hydro`):
+The canonical freestanding Layer-1 implementations live in the Sapphire standard library (compiled reproducibly from `std/storage/spk.hydro` and `std/storage/sidx.hydro`):
 
 - **`std/storage/spk.asm`** (`import "std/storage/spk.asm" as spk`)
   - `emit spk.decode` — Reader/validator subset only: Corphish scratch sizing (`spk_corphish_qlog_for_chunk`, `spk_corphish_dec_scratch`), path normalization & hashing (`spk_normalize_path`, `spk_path_is_normalized`, `spk_norm_hash64`, `spk_path_eq_norm`, `spk_path_hash64_ctx`, `spk_path_hash64`), archive validation & access (`spk_validate`, `spk_get_dir`, `spk_get_blob`, `spk_find`, `spk_find_blob_by_blake3`, `spk_slice_raw`, `spk_read_range` supporting chunked `LZ4`/`ZSTD`/`CORPHISH` and O(1) single-frame seekable `CRPH`). Emits zero builder symbols.
