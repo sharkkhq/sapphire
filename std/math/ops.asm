@@ -77,6 +77,7 @@ contract shl_mask64
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == old(abi.arg0) << (old(abi.arg1) & 63)
 end
 
 // hydro: function shr_mask64(x: u64, n: u64): u64
@@ -86,6 +87,7 @@ contract shr_mask64
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == old(abi.arg0) >>u (old(abi.arg1) & 63)
 end
 
 // hydro: function sar_mask64(x: i64, n: u64): i64
@@ -95,6 +97,7 @@ contract sar_mask64
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == old(abi.arg0) >>s (old(abi.arg1) & 63)
 end
 
 // hydro: function shl_mask32(x: u32, n: u32): u32
@@ -104,6 +107,7 @@ contract shl_mask32
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32(zext32(old(abi.arg0)) << (old(abi.arg1) & 31))
 end
 
 // hydro: function shr_mask32(x: u32, n: u32): u32
@@ -113,6 +117,7 @@ contract shr_mask32
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32(zext32(old(abi.arg0)) >>u (old(abi.arg1) & 31))
 end
 
 // hydro: function sar_mask32(x: i32, n: u32): i32
@@ -122,6 +127,7 @@ contract sar_mask32
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32(sext32(old(abi.arg0)) >>s (old(abi.arg1) & 31))
 end
 
 // hydro: function rotl64(x: u64, n: u64): u64
@@ -131,6 +137,7 @@ contract rotl64
 	clobbers  abi.arg0, abi.arg3, abi.t0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == (old(abi.arg0) << (old(abi.arg1) & 63)) | (old(abi.arg0) >>u (64 - (old(abi.arg1) & 63)))
 end
 
 // hydro: function rotr64(x: u64, n: u64): u64
@@ -140,6 +147,7 @@ contract rotr64
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == (old(abi.arg0) >>u (old(abi.arg1) & 63)) | (old(abi.arg0) << (64 - (old(abi.arg1) & 63)))
 end
 
 // hydro: function rotl32(x: u32, n: u32): u32
@@ -149,6 +157,7 @@ contract rotl32
 	clobbers  abi.arg0, abi.arg3, abi.t0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32((zext32(old(abi.arg0)) << (old(abi.arg1) & 31)) | (zext32(old(abi.arg0)) >>u (32 - (old(abi.arg1) & 31))))
 end
 
 // hydro: function rotr32(x: u32, n: u32): u32
@@ -158,6 +167,7 @@ contract rotr32
 	clobbers  abi.arg0, abi.arg3, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32((zext32(old(abi.arg0)) >>u (old(abi.arg1) & 31)) | (zext32(old(abi.arg0)) << (32 - (old(abi.arg1) & 31))))
 end
 
 // hydro: function bswap32(x: u32): u32
@@ -167,6 +177,7 @@ contract bswap32
 	clobbers  none
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == zext32(((old(abi.arg0) & 0xFF) << 24) | (((old(abi.arg0) & 0xFF00) << 8)) | (((old(abi.arg0) >>u 8) & 0xFF00)) | (((old(abi.arg0) >>u 24) & 0xFF)))
 end
 
 // hydro: function bswap64(x: u64): u64
@@ -176,6 +187,7 @@ contract bswap64
 	clobbers  none
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == (((old(abi.arg0) & 0xFF) << 56) | (((old(abi.arg0) & 0xFF00) << 40)) | (((old(abi.arg0) & 0xFF0000) << 24)) | (((old(abi.arg0) & 0xFF000000) << 8)) | (((old(abi.arg0) & 0xFF00000000) >>u 8)) | (((old(abi.arg0) & 0xFF0000000000) >>u 24)) | (((old(abi.arg0) & 0xFF000000000000) >>u 40)) | (((old(abi.arg0) & 0xFF00000000000000) >>u 56)))
 end
 
 // hydro: function popcnt64(x: u64): u64

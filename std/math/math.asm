@@ -12,6 +12,7 @@ if_abi none
 			clobbers  x1, flags
 			stack_max 0
 			stack_net 0
+			ensures   x0 == if(old(x0) != 0 && (old(x0) & (old(x0) - 1)) == 0, 1, 0)
 		end
 		contract min_u64
 			inputs    x0, x1
@@ -19,6 +20,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   x0 == if(old(x0) <u old(x1), old(x0), old(x1))
 		end
 		contract max_u64
 			inputs    x0, x1
@@ -26,6 +28,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   x0 == if(old(x0) >u old(x1), old(x0), old(x1))
 		end
 		contract clz_u64
 			inputs    x0
@@ -33,6 +36,7 @@ if_abi none
 			clobbers  none
 			stack_max 0
 			stack_net 0
+			ensures   x0 == clz64(old(x0))
 		end
 		contract ctz_u64
 			inputs    x0
@@ -40,6 +44,7 @@ if_abi none
 			clobbers  none
 			stack_max 0
 			stack_net 0
+			ensures   x0 == ctz64(old(x0))
 		end
 		contract clz_u32
 			inputs    x0
@@ -47,6 +52,7 @@ if_abi none
 			clobbers  none
 			stack_max 0
 			stack_net 0
+			ensures   x0 == clz64(zext32(old(x0))) - 32
 		end
 		contract ctz_u32
 			inputs    x0
@@ -54,6 +60,7 @@ if_abi none
 			clobbers  none
 			stack_max 0
 			stack_net 0
+			ensures   x0 == if(zext32(old(x0)) == 0, 32, ctz64(zext32(old(x0))))
 		end
 		contract align_down
 			inputs    x0, x1
@@ -61,6 +68,8 @@ if_abi none
 			clobbers  x2, flags
 			stack_max 0
 			stack_net 0
+			ensures   x1 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0, 1, 0)
+			ensures   x0 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0, old(x0) & ~(old(x1) - 1), 0)
 		end
 		contract align_up
 			inputs    x0, x1
@@ -68,6 +77,8 @@ if_abi none
 			clobbers  x2, flags
 			stack_max 0
 			stack_net 0
+			ensures   x1 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0 && no_uadd_ovf(old(x0), old(x1) - 1), 1, 0)
+			ensures   x0 == if(old(x1) != 0 && (old(x1) & (old(x1) - 1)) == 0 && no_uadd_ovf(old(x0), old(x1) - 1), (old(x0) + old(x1) - 1) & ~(old(x1) - 1), 0)
 		end
 	elseif_arch x86_64
 		contract is_pow2
@@ -76,6 +87,7 @@ if_abi none
 			clobbers  rcx, flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == if(old(rdi) != 0 && (old(rdi) & (old(rdi) - 1)) == 0, 1, 0)
 		end
 		contract min_u64
 			inputs    rdi, rsi
@@ -83,6 +95,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == if(old(rdi) <u old(rsi), old(rdi), old(rsi))
 		end
 		contract max_u64
 			inputs    rdi, rsi
@@ -90,6 +103,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == if(old(rdi) >u old(rsi), old(rdi), old(rsi))
 		end
 		contract clz_u64
 			inputs    rdi
@@ -97,6 +111,7 @@ if_abi none
 			clobbers  rcx, flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == clz64(old(rdi))
 		end
 		contract ctz_u64
 			inputs    rdi
@@ -104,6 +119,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == ctz64(old(rdi))
 		end
 		contract clz_u32
 			inputs    rdi
@@ -111,6 +127,7 @@ if_abi none
 			clobbers  rcx, flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == clz64(zext32(old(rdi))) - 32
 		end
 		contract ctz_u32
 			inputs    rdi
@@ -118,6 +135,7 @@ if_abi none
 			clobbers  flags
 			stack_max 0
 			stack_net 0
+			ensures   rax == if(zext32(old(rdi)) == 0, 32, ctz64(zext32(old(rdi))))
 		end
 		contract align_down
 			inputs    rdi, rsi
@@ -125,6 +143,8 @@ if_abi none
 			clobbers  rcx, flags
 			stack_max 0
 			stack_net 0
+			ensures   rdx == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0, 1, 0)
+			ensures   rax == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0, old(rdi) & ~(old(rsi) - 1), 0)
 		end
 		contract align_up
 			inputs    rdi, rsi
@@ -132,6 +152,8 @@ if_abi none
 			clobbers  rcx, flags
 			stack_max 0
 			stack_net 0
+			ensures   rdx == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0 && no_uadd_ovf(old(rdi), old(rsi) - 1), 1, 0)
+			ensures   rax == if(old(rsi) != 0 && (old(rsi) & (old(rsi) - 1)) == 0 && no_uadd_ovf(old(rdi), old(rsi) - 1), (old(rdi) + old(rsi) - 1) & ~(old(rsi) - 1), 0)
 		end
 	end
 else
@@ -142,6 +164,7 @@ else
 		clobbers  abi.t0, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == if(old(abi.arg0) != 0 && (old(abi.arg0) & (old(abi.arg0) - 1)) == 0, 1, 0)
 	end
 	// hydro: function min_u64(a: u64, b: u64): u64
 	contract min_u64
@@ -150,6 +173,7 @@ else
 		clobbers  flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == if(old(abi.arg0) <u old(abi.arg1), old(abi.arg0), old(abi.arg1))
 	end
 	// hydro: function max_u64(a: u64, b: u64): u64
 	contract max_u64
@@ -158,6 +182,7 @@ else
 		clobbers  flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == if(old(abi.arg0) >u old(abi.arg1), old(abi.arg0), old(abi.arg1))
 	end
 	// hydro: function clz_u64(val: u64): u64
 	contract clz_u64
@@ -166,6 +191,7 @@ else
 		clobbers  abi.t0, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == clz64(old(abi.arg0))
 	end
 	// hydro: function ctz_u64(val: u64): u64
 	contract ctz_u64
@@ -174,6 +200,7 @@ else
 		clobbers  flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == ctz64(old(abi.arg0))
 	end
 	// hydro: function clz_u32(val: u32): u32
 	contract clz_u32
@@ -182,6 +209,7 @@ else
 		clobbers  abi.arg0, abi.t0, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == clz64(zext32(old(abi.arg0))) - 32
 	end
 	// hydro: function ctz_u32(val: u32): u32
 	contract ctz_u32
@@ -190,6 +218,7 @@ else
 		clobbers  abi.arg0, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret0 == if(zext32(old(abi.arg0)) == 0, 32, ctz64(zext32(old(abi.arg0))))
 	end
 	// hydro: function align_down(val: u64, align: u64): (u64, bool)
 	contract align_down
@@ -198,6 +227,8 @@ else
 		clobbers  abi.t0, abi.t1, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret1 == if(old(abi.arg1) != 0 && (old(abi.arg1) & (old(abi.arg1) - 1)) == 0, 1, 0)
+		ensures   abi.ret0 == if(old(abi.arg1) != 0 && (old(abi.arg1) & (old(abi.arg1) - 1)) == 0, old(abi.arg0) & ~(old(abi.arg1) - 1), 0)
 	end
 	// hydro: function align_up(val: u64, align: u64): (u64, bool)
 	contract align_up
@@ -206,6 +237,8 @@ else
 		clobbers  abi.t0, abi.t1, flags
 		stack_max 0
 		stack_net 0
+		ensures   abi.ret1 == if(old(abi.arg1) != 0 && (old(abi.arg1) & (old(abi.arg1) - 1)) == 0 && no_uadd_ovf(old(abi.arg0), old(abi.arg1) - 1), 1, 0)
+		ensures   abi.ret0 == if(old(abi.arg1) != 0 && (old(abi.arg1) & (old(abi.arg1) - 1)) == 0 && no_uadd_ovf(old(abi.arg0), old(abi.arg1) - 1), (old(abi.arg0) + old(abi.arg1) - 1) & ~(old(abi.arg1) - 1), 0)
 	end
 end
 

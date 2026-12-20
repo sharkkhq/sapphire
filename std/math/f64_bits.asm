@@ -84,6 +84,7 @@ contract neg
 	clobbers  abi.t0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == old(abi.arg0) ^ 0x8000000000000000
 end
 
 // hydro: function abs(x: u64): u64
@@ -93,6 +94,7 @@ contract abs
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == old(abi.arg0) & 0x7FFFFFFFFFFFFFFF
 end
 
 // hydro: function min(a: u64, b: u64): u64
@@ -185,6 +187,7 @@ contract is_nan
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((old(abi.arg0) << 1) >u 0xFFE0000000000000, 1, 0)
 end
 
 // hydro: function is_finite(x: u64): bool
@@ -194,6 +197,7 @@ contract is_finite
 	clobbers  abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((old(abi.arg0) << 1) <u 0xFFE0000000000000, 1, 0)
 end
 
 // -- Conversions --
