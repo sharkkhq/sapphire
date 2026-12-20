@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean check check-full identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-all aquarium-m4 aquarium-browser install-desktop
 
 # ABI profile of the self-hosted toolchain image (src/sapphire.asm): native to the build host.
 UNAME_S := $(shell uname -s)
@@ -28,7 +28,7 @@ bootstrap/sapphire: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/sr
 
 bootstrap: bootstrap/sapphire
 
-sapphire: bootstrap/sapphire src/*.asm std/abi/*.asm exe/abi/exe.asm exe/*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gpu/apple/msl.asm std/gpu/intel/eu.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gpu/nvidia/sass64.asm std/gpu/spirv_spec.asm
+sapphire: bootstrap/sapphire src/*.asm std/abi/*.asm exe/abi/exe.asm exe/*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/ir3_v2.asm std/gpu/amd/rdna.asm std/gpu/amd/rdna_v2.asm std/gpu/spirv.asm std/gpu/spirv_v2.asm std/gpu/apple/msl.asm std/gpu/apple/msl_v2.asm std/gpu/cpu/a64_neon.asm std/gpu/cpu/x64_avx2.asm std/gpu/cpu/x64_sse2.asm std/gpu/dxil.asm std/gpu/intel/eu.asm std/gpu/intel/eu_v2.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gpu/nvidia/sass64.asm std/gpu/spirv_spec.asm std/macho64_exe.asm
 ifeq ($(HOST_ABI),darwin_a64)
 	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
 	cp sapphire.s1 sapphire.s1.run

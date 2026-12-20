@@ -39,7 +39,7 @@ Every automated edit belongs to one of three explicit safety tiers so `--fix` is
 | --- | --- | --- | --- |
 | **Tier 0 · Formatter** | Single-tab indentation (`indent-style`) and trailing whitespace (`trailing-whitespace`) | `--fmt --fix` or `--fix` | 0-byte semantic invariance: emitted machine code and data bytes are guaranteed identical before and after formatting. |
 | **Tier 1 · Safe autofixes** | Local, semantics-preserving lint and proven rewrites (`redundant-bits64`, `redundant-sys-trap-guard`, `contract-volatile-gp`, `dead-import`, `relative-package-import`, `hydro-annotation-drift`, `tail-jump-alias`, `direct-match-dispatch`, `redundant-move`, `branch-to-next`) | `--fix` (or `--lint --fix` for lint rules) | Conservative source validation: edits fire only when the source line unambiguously matches a single standalone statement (no inline labels, no cross-alias portable copies, no dropped comments), always producing valid assembly. |
-| **Tier 2 · Suggestions & `--unsafe`** | Public API renames and structural refactors (`prefix-stutter`, `c-ism-naming`, `posix-cruft`, `std-pin-safety`, `match-opportunity`, `enum-opportunity`, `manual-prologue`, `manual-iat-table`) | Advisory by default; `prefix-stutter` actuates only with `--fix --unsafe` | Never modifies public symbol names or larger control-flow structures without explicit `--unsafe` opt-in. |
+| **Tier 2 · Suggestions & `--unsafe`** | Public API renames and structural/safety diagnostics (`prefix-stutter`, `c-ism-naming`, `posix-cruft`, `std-pin-safety`, `match-opportunity`, `enum-opportunity`, `manual-prologue`, `manual-iat-table`, `win64-shadow-space-raw-rsp`, `hydro-zero-hash`, `dead-frame-slot`, `abi-div-clobber`) | Advisory by default; `prefix-stutter` actuates only with `--fix --unsafe` | Never modifies public symbol names or larger control-flow structures without explicit `--unsafe` opt-in. |
 
 ## What a finding can claim
 
@@ -75,7 +75,7 @@ Unknown liveness can disqualify a proven opportunity. It does not turn the same 
 | `indent-style` | Tier 0 | Enforces canonical single-tab (`\t`) indentation per block level (`region`, `do`, `frame`, `if`/`elseif`/`else`, `while`, `repeat`, `match`/`when`, `struct`, `enum`, `contract`, `shader`). | Re-indents to canonical single-tab indentation with 0-byte semantic invariance. |
 | `trailing-whitespace` | Tier 0 | Flags stray spaces or tabs at the end of source lines. | Strips trailing whitespace cleanly. |
 
-### Idiomatic lint rules (`src/advise_lint.asm`, 15 rules)
+### Idiomatic lint rules (`src/advise_lint.asm`, 19 rules)
 
 | Rule | Tier | Description | Autofix |
 | --- | --- | --- | --- |
@@ -94,6 +94,10 @@ Unknown liveness can disqualify a proven opportunity. It does not turn the same 
 | `enum-opportunity` | Tier 2 | Flags 4+ sequential constants sharing a prefix that can be grouped into an `enum`. | Suggestion only. |
 | `manual-prologue` | Tier 2 | Flags hand-written `push`/`sub rsp` or `stp`/`sub sp` prologues that can use `frame save ...`. | Suggestion only. |
 | `manual-iat-table` | Tier 2 | Flags hand-written PE32+ `iat`/`idt` regions that can use `dll_import`. | Suggestion only. |
+| `win64-shadow-space-raw-rsp` | Tier 2 | Flags raw `[rsp]`/`[stack]` offsets inside `frame locals(...)` on `win64_x64` (overlapping the 32-byte Win64 shadow space) instead of `[stack + frame.<name>]`. | Suggestion only. |
+| `hydro-zero-hash` | Tier 2 | Flags missing, malformed, or all-zero BLAKE3 digests inside `// @hydro-provenance` blocks. | Suggestion only. |
+| `dead-frame-slot` | Tier 2 | Opt-in via `--intent`: flags unused `frame locals(...)` slots not prefixed with `_`. | Suggestion only. |
+| `abi-div-clobber` | Tier 2 | Flags aliases bound to `abi.arg1`/`abi.arg2` (`rdx` on x86-64) read after x86 `div`/`idiv` without being restored. | Suggestion only. |
 
 ### Default proven rules (`src/advise_rules.asm`)
 

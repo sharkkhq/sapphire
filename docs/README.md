@@ -1,6 +1,6 @@
 # Sapphire Documentation Index
 
-All **52** documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
+All **53** documents under `docs/`, grouped by topic. For library APIs, see [`../std/README.md`](../std/README.md).
 
 ## Language & ABI
 
@@ -22,6 +22,7 @@ All **52** documents under `docs/`, grouped by topic. For library APIs, see [`..
 
 ## Standard Library & Formats
 
+- [simd-spec.md](simd-spec.md) — Freestanding SIMD specification, CPU feature model, and IEEE-754 guarantees
 - [json-and-parse.md](json-and-parse.md) — `std/parse.asm` scanner and RFC 8259 `std/json.asm`
 - [material-and-gltf.md](material-and-gltf.md) — `.kmat` PBR material format and glTF 2.0 / GLB 2.0 library
 - [spk-spec.md](spk-spec.md) — Sharkk Pak (`SPK1`) and `SIDX` binary container specification
