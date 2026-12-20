@@ -1,0 +1,198 @@
+// std/hw/acpi_build.hydro — Layer 1: Freestanding ACPI v2 Table Builder (RSDP, XSDT, FADT, DSDT, MADT, MCFG)
+// Emits aligned, checksum-verified little-endian ACPI tables that validate cleanly with std/hw/acpi.asm.
+// Dependencies: std/hw/acpi.asm, std/mem.asm (zero OS imports, zero syscalls, pin-safe, all 6 ABIs).
+
+module_version 1, 0, 0
+
+import "acpi.asm" as acpi
+import "../mem.asm" as smem
+
+export const SIG_DSDT: u32 = 0x54445344 // "DSDT"
+
+export struct TableDesc
+	guest_base:      u64
+	host_out:        *u8
+	out_limit:       usize
+	lapic_addr:      u64
+	ioapic_addr:     u64
+	ecam_base:       u64
+	cpu_count:       u32
+	ioapic_gsi_base: u32
+	oem_id:          u64 // 6 ASCII bytes packed in low 48 bits (0 -> "SAPPH ")
+end
+const assert(sizeof(TableDesc) == 64)
+
+region text
+	function _store_le32(dst: *u8, off: usize, val: u32)
+		dst[off] = val as u8
+		dst[off + 1] = (val >> 8) as u8
+		dst[off + 2] = (val >> 16) as u8
+		dst[off + 3] = (val >> 24) as u8
+	end
+
+	function _store_le64(dst: *u8, off: usize, val: u64)
+		_store_le32(dst, off, (val & 0xFFFFFFFF) as u32)
+		_store_le32(dst, off + 4, (val >> 32) as u32)
+	end
+
+	function _align16(guest_base: u64, off: usize): usize
+		local abs: u64 = guest_base + (off as u64)
+		local pad: u64 = (16 - (abs & 15)) & 15
+		return off + (pad as usize)
+	end
+
+	function _write_oem6(dst: *u8, off: usize, oem_id: u64)
+		local v: u64 = oem_id
+		if v == 0 then
+			v = 0x204850504153 // "SAPPH "
+		end
+		local i: usize = 0
+		while i < 6 do
+			dst[off + i] = ((v >> ((i * 8) as u64)) & 0xFF) as u8
+			i += 1
+		end
+	end
+
+	export function checksum_fix(table: *u8, len: usize, checksum_off: usize)
+		if table == 0 as *u8 or checksum_off >= len then
+			return
+		end
+		table[checksum_off] = 0
+		local sum: u64 = 0
+		local i: usize = 0
+		while i < len do
+			sum += table[i] as u64
+			i += 1
+		end
+		table[checksum_off] = ((256 - (sum & 0xFF)) & 0xFF) as u8
+	end
+
+	function _fill_sdt(dst: *u8, signature: u32, length: u32, revision: u8, oem_id: u64, table_id: u64)
+		_store_le32(dst, 0, signature)
+		_store_le32(dst, 4, length)
+		dst[8] = revision
+		dst[9] = 0
+		_write_oem6(dst, 10, oem_id)
+		_store_le64(dst, 16, table_id)
+		_store_le32(dst, 24, 1)
+		_store_le32(dst, 28, 0x48504153) // "SAPH"
+		_store_le32(dst, 32, 1)
+	end
+
+	// Build RSDP v2 + XSDT + FADT + MADT (+ optional MCFG when ecam_base != 0) + DSDT.
+	export function build_tables(desc: *const TableDesc): (usize, bool)
+		if desc == 0 as *const TableDesc or desc.host_out == 0 as *u8 or desc.cpu_count > 255 then
+			return 0, false
+		end
+		local has_mcfg: bool = desc.ecam_base ~= 0
+		local xsdt_len: usize = 52
+		if has_mcfg then
+			xsdt_len = 60
+		end
+		local off_xsdt: usize = _align16(desc.guest_base, 36)
+		local off_fadt: usize = _align16(desc.guest_base, off_xsdt + xsdt_len)
+		local off_madt: usize = _align16(desc.guest_base, off_fadt + 148)
+		local madt_len64: u64 = 56 + (desc.cpu_count as u64) * 8
+		if madt_len64 > 0xFFFFFFFF then
+			return 0, false
+		end
+		local off_mcfg: usize = _align16(desc.guest_base, off_madt + (madt_len64 as usize))
+		local off_dsdt: usize = off_mcfg
+		if has_mcfg then
+			off_dsdt = _align16(desc.guest_base, off_mcfg + 60)
+		end
+		local dsdt_len: usize = 36 + 10 // 36B header + 10B \_S5_ Package(2){Zero, Zero}
+		local total64: u64 = (off_dsdt as u64) + (dsdt_len as u64)
+		if total64 > 0xFFFFFFFF or total64 > (desc.out_limit as u64) or total64 > (0xFFFFFFFFFFFFFFFF - desc.guest_base) then
+			return 0, false
+		end
+		local total: usize = total64 as usize
+		local host: *u8 = desc.host_out
+		local _z = smem.zero(host, total)
+
+		// RSDP v2
+		_store_le64(host, 0, acpi.RSDP_SIGNATURE)
+		_write_oem6(host, 9, desc.oem_id)
+		host[15] = 2
+		_store_le32(host, 20, 36)
+		_store_le64(host, 24, desc.guest_base + (off_xsdt as u64))
+		checksum_fix(host, 20, 8)
+		checksum_fix(host, 36, 32)
+
+		// XSDT
+		local xsdt: *u8 = ((host as u64) + (off_xsdt as u64)) as *u8
+		_fill_sdt(xsdt, acpi.SIG_XSDT, xsdt_len as u32, 1, desc.oem_id, 0x5444535848504153)
+		_store_le64(xsdt, 36, desc.guest_base + (off_fadt as u64))
+		_store_le64(xsdt, 44, desc.guest_base + (off_madt as u64))
+		if has_mcfg then
+			_store_le64(xsdt, 52, desc.guest_base + (off_mcfg as u64))
+		end
+		checksum_fix(xsdt, xsdt_len, 9)
+
+		// DSDT with \_S5_ Package(2){ Zero, Zero }
+		local dsdt_gpa: u64 = desc.guest_base + (off_dsdt as u64)
+		local dsdt: *u8 = ((host as u64) + (off_dsdt as u64)) as *u8
+		_fill_sdt(dsdt, SIG_DSDT, dsdt_len as u32, 2, desc.oem_id, 0x5444534448504153)
+		dsdt[36] = 0x08; dsdt[37] = 0x5F; dsdt[38] = 0x53; dsdt[39] = 0x35; dsdt[40] = 0x5F
+		dsdt[41] = 0x12; dsdt[42] = 0x04; dsdt[43] = 0x02; dsdt[44] = 0x00; dsdt[45] = 0x00
+		checksum_fix(dsdt, dsdt_len, 9)
+
+		// FADT
+		local fadt: *u8 = ((host as u64) + (off_fadt as u64)) as *u8
+		_fill_sdt(fadt, acpi.SIG_FADT, 148, 5, desc.oem_id, 0x5444414648504153)
+		_store_le32(fadt, 40, (dsdt_gpa & 0xFFFFFFFF) as u32)
+		if has_mcfg then
+			fadt[46] = 9
+			_store_le32(fadt, 56, 0x00000600)
+			_store_le32(fadt, 64, 0x00000604)
+			_store_le32(fadt, 76, 0x00000608)
+			fadt[88] = 4
+			fadt[89] = 2
+			fadt[91] = 4
+			fadt[108] = 0x32
+			fadt[109] = 1
+			_store_le32(fadt, 112, 0x00000100)
+		else
+			_store_le32(fadt, 112, 0x00100000)
+		end
+		_store_le64(fadt, 140, dsdt_gpa)
+		checksum_fix(fadt, 148, 9)
+
+		// MADT
+		local madt: *u8 = ((host as u64) + (off_madt as u64)) as *u8
+		local madt_len: u32 = madt_len64 as u32
+		_fill_sdt(madt, acpi.SIG_MADT, madt_len, 5, desc.oem_id, 0x5444414D48504153)
+		_store_le32(madt, 36, (desc.lapic_addr & 0xFFFFFFFF) as u32)
+		_store_le32(madt, 40, 1)
+		local pos: usize = 44
+		local ci: u32 = 0
+		while ci < desc.cpu_count do
+			madt[pos] = acpi.MADT_LAPIC as u8
+			madt[pos + 1] = 8
+			madt[pos + 2] = (ci & 0xFF) as u8
+			madt[pos + 3] = (ci & 0xFF) as u8
+			_store_le32(madt, pos + 4, 1)
+			pos += 8
+			ci += 1
+		end
+		madt[pos] = acpi.MADT_IOAPIC as u8
+		madt[pos + 1] = 12
+		madt[pos + 2] = 0
+		madt[pos + 3] = 0
+		_store_le32(madt, pos + 4, (desc.ioapic_addr & 0xFFFFFFFF) as u32)
+		_store_le32(madt, pos + 8, desc.ioapic_gsi_base)
+		checksum_fix(madt, madt_len as usize, 9)
+
+		// Optional MCFG (PCIe ECAM segment 0, bus 0..255)
+		if has_mcfg then
+			local mcfg: *u8 = ((host as u64) + (off_mcfg as u64)) as *u8
+			_fill_sdt(mcfg, acpi.SIG_MCFG, 60, 1, desc.oem_id, 0x4746434D48504153)
+			_store_le64(mcfg, 44, desc.ecam_base)
+			mcfg[54] = 0
+			mcfg[55] = 255
+			checksum_fix(mcfg, 60, 9)
+		end
+
+		return total, true
+	end
+end

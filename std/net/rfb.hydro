@@ -1,0 +1,377 @@
+// std/net/rfb.hydro — Layer 1: Freestanding Sans-IO RFC 6143 RFB 3.8 (VNC) Server Codec
+// Implements RFB 3.8 handshake (Security None), ServerInit (RGBA8888), Raw FramebufferUpdate
+// encoding, and KeyEvent / PointerEvent input capture.
+// Dependencies: std/mem.asm (zero OS imports, zero syscalls, zero global mutable state, pin-safe).
+
+module_version 1, 0, 0
+
+import "../mem.asm" as smem
+
+export const STATE_VERSION:     u32 = 0
+export const GREETING_LEN:      usize = 12
+export const STATE_SEC_CHOICE:  u32 = 1
+export const SERVER_INIT_LEN:   usize = 32
+export const STATE_CLIENT_INIT: u32 = 2
+export const EVENT_KEY:         u32 = 1
+export const STATE_READY:       u32 = 3
+export const EVENT_POINTER:     u32 = 2
+export const STATE_CLOSED:      u32 = 4
+
+export struct SurfaceView
+	pixels:    *const u8
+	width:     u32
+	height:    u32
+	stride:    u32
+	_pad:      u32
+	cap_bytes: u64
+end
+const assert(sizeof(SurfaceView) == 32)
+
+export struct InputEvent
+	kind:       u32
+	down:       u32
+	key_or_btn: u32
+	x:          u32
+	y:          u32
+	_pad:       u32
+end
+const assert(sizeof(InputEvent) == 24)
+
+export struct Server
+	state:        u32
+	width:        u32
+	height:       u32
+	shared_flag:  u32
+	updates_sent: u64
+	key_events:   u64
+	ptr_events:   u64
+	last_event:   InputEvent
+end
+const assert(sizeof(Server) == 64)
+
+export struct FeedDesc
+	rx:     *const u8
+	rx_len: usize
+	tx:     *u8
+	tx_cap: usize
+	surf:   *const SurfaceView
+end
+const assert(sizeof(FeedDesc) == 40)
+
+region text
+	function _read_be16(p: *const u8, off: usize): u16
+		local hi: u16 = (p[off] as u16) << 8
+		local lo: u16 = p[off + 1] as u16
+		return hi | lo
+	end
+
+	function _read_be32(p: *const u8, off: usize): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _write_be16(p: *u8, off: usize, v: u16)
+		p[off] = ((v >> 8) & 0xFF) as u8
+		p[off + 1] = (v & 0xFF) as u8
+	end
+
+	function _write_be32(p: *u8, off: usize, v: u32)
+		p[off] = ((v >> 24) & 0xFF) as u8
+		p[off + 1] = ((v >> 16) & 0xFF) as u8
+		p[off + 2] = ((v >> 8) & 0xFF) as u8
+		p[off + 3] = (v & 0xFF) as u8
+	end
+
+	function _write_server_init(tx: *u8, w: u32, h: u32)
+		_write_be16(tx, 0, (w & 0xFFFF) as u16)
+		_write_be16(tx, 2, (h & 0xFFFF) as u16)
+		// 16-byte RFB PixelFormat: 32bpp, depth 24, LE, true-colour, RGBA8888
+		tx[4] = 32
+		tx[5] = 24
+		tx[6] = 0
+		tx[7] = 1
+		_write_be16(tx, 8, 255)
+		_write_be16(tx, 10, 255)
+		_write_be16(tx, 12, 255)
+		tx[14] = 0
+		tx[15] = 8
+		tx[16] = 16
+		tx[17] = 0
+		tx[18] = 0
+		tx[19] = 0
+		// Desktop name length = 8, "Sapphire"
+		_write_be32(tx, 20, 8)
+		tx[24] = 0x53
+		tx[25] = 0x61
+		tx[26] = 0x70
+		tx[27] = 0x70
+		tx[28] = 0x68
+		tx[29] = 0x69
+		tx[30] = 0x72
+		tx[31] = 0x65
+	end
+
+	function _emit_fb_update(srv: *Server, rx: *const u8, tx: *u8, tx_avail: usize, surf: *const SurfaceView): (bool, usize)
+		local req_x: u32 = _read_be16(rx, 2) as u32
+		local req_y: u32 = _read_be16(rx, 4) as u32
+		local req_w: u32 = _read_be16(rx, 6) as u32
+		local req_h: u32 = _read_be16(rx, 8) as u32
+
+		local w: u32 = 0
+		local h: u32 = 0
+		local x: u32 = req_x
+		local y: u32 = req_y
+		if surf ~= 0 as *const SurfaceView and surf.pixels ~= 0 as *const u8 and surf.width > 0 and surf.height > 0 then
+			if x < surf.width and y < surf.height then
+				local max_w: u32 = surf.width - x
+				local max_h: u32 = surf.height - y
+				w = req_w
+				h = req_h
+				if w > max_w then
+					w = max_w
+				end
+				if h > max_h then
+					h = max_h
+				end
+			else
+				x = 0
+				y = 0
+			end
+		else
+			x = 0
+			y = 0
+		end
+
+		local pix_bytes: u64 = (w as u64) * (h as u64) * 4
+		local total: u64 = 16 + pix_bytes
+		if tx == 0 as *u8 or (tx_avail as u64) < total then
+			return false, 0
+		end
+
+		// FramebufferUpdate header: msg=0, pad=0, num_rects=1
+		tx[0] = 0
+		tx[1] = 0
+		_write_be16(tx, 2, 1)
+		// Rect header: x, y, w, h, encoding=0 (Raw)
+		_write_be16(tx, 4, (x & 0xFFFF) as u16)
+		_write_be16(tx, 6, (y & 0xFFFF) as u16)
+		_write_be16(tx, 8, (w & 0xFFFF) as u16)
+		_write_be16(tx, 10, (h & 0xFFFF) as u16)
+		_write_be32(tx, 12, 0)
+
+		local out_pos: usize = 16
+		if w > 0 and h > 0 then
+			local src_base: *const u8 = surf.pixels
+			local row_bytes: u64 = (w as u64) * 4
+			local row: u32 = 0
+			while row < h do
+				local src_off: u64 = ((y + row) as u64) * (surf.stride as u64) + (x as u64) * 4
+				if src_off <= surf.cap_bytes and row_bytes <= (surf.cap_bytes - src_off) then
+					local _c = smem.copy(&tx[out_pos], &src_base[src_off as usize], row_bytes as usize)
+				else
+					local _z = smem.zero(&tx[out_pos], row_bytes as usize)
+				end
+				out_pos += row_bytes as usize
+				row += 1
+			end
+		end
+
+		srv.updates_sent += 1
+		return true, out_pos
+	end
+
+	export function init(srv: *Server, width: u32, height: u32)
+		if srv == 0 as *Server then
+			return
+		end
+		local _z = smem.zero(srv as *u8, sizeof(Server))
+		srv.state = STATE_VERSION
+		srv.width = width
+		srv.height = height
+	end
+
+	export function emit_greeting(srv: *Server, out: *u8, out_cap: usize): usize
+		if srv == 0 as *Server or out == 0 as *u8 or out_cap < GREETING_LEN then
+			return 0
+		end
+		// "RFB 003.008\n"
+		out[0] = 0x52
+		out[1] = 0x46
+		out[2] = 0x42
+		out[3] = 0x20
+		out[4] = 0x30
+		out[5] = 0x30
+		out[6] = 0x33
+		out[7] = 0x2E
+		out[8] = 0x30
+		out[9] = 0x30
+		out[10] = 0x38
+		out[11] = 0x0A
+		return GREETING_LEN
+	end
+
+	export function feed_client(srv: *Server, desc: *const FeedDesc): (usize, usize)
+		if srv == 0 as *Server or desc == 0 as *const FeedDesc then
+			return 0, 0
+		end
+		local rx: *const u8 = desc.rx
+		local rx_len: usize = desc.rx_len
+		local tx: *u8 = desc.tx
+		local tx_cap: usize = desc.tx_cap
+		local surf: *const SurfaceView = desc.surf
+		if rx == 0 as *const u8 or rx_len == 0 or srv.state == STATE_CLOSED then
+			return 0, 0
+		end
+
+		if srv.state == STATE_VERSION then
+			if rx_len < 12 then
+				return 0, 0
+			end
+			if rx[0] ~= 0x52 or rx[1] ~= 0x46 or rx[2] ~= 0x42 or rx[3] ~= 0x20 then
+				srv.state = STATE_CLOSED
+				return 12, 0
+			end
+			if tx == 0 as *u8 or tx_cap < 2 then
+				return 0, 0
+			end
+			tx[0] = 1
+			tx[1] = 1
+			srv.state = STATE_SEC_CHOICE
+			return 12, 2
+		end
+
+		if srv.state == STATE_SEC_CHOICE then
+			if rx[0] ~= 1 then
+				srv.state = STATE_CLOSED
+				return 1, 0
+			end
+			if tx == 0 as *u8 or tx_cap < 4 then
+				return 0, 0
+			end
+			_write_be32(tx, 0, 0)
+			srv.state = STATE_CLIENT_INIT
+			return 1, 4
+		end
+
+		if srv.state == STATE_CLIENT_INIT then
+			if tx == 0 as *u8 or tx_cap < SERVER_INIT_LEN then
+				return 0, 0
+			end
+			srv.shared_flag = rx[0] as u32
+			local w: u32 = srv.width
+			local h: u32 = srv.height
+			if surf ~= 0 as *const SurfaceView and surf.width > 0 and surf.height > 0 then
+				w = surf.width
+				h = surf.height
+				srv.width = w
+				srv.height = h
+			end
+			_write_server_init(tx, w, h)
+			srv.state = STATE_READY
+			return 1, SERVER_INIT_LEN
+		end
+
+		local rx_pos: usize = 0
+		local tx_pos: usize = 0
+		while rx_pos < rx_len do
+			local rem: usize = rx_len - rx_pos
+			local msg: u8 = rx[rx_pos]
+			if msg == 0 then
+				if rem < 20 then
+					break
+				end
+				local bpp: u8 = rx[rx_pos + 4]
+				local big_end: u8 = rx[rx_pos + 6]
+				local true_col: u8 = rx[rx_pos + 7]
+				local rmax: u16 = _read_be16(rx, rx_pos + 8)
+				local gmax: u16 = _read_be16(rx, rx_pos + 10)
+				local bmax: u16 = _read_be16(rx, rx_pos + 12)
+				local rsh: u8 = rx[rx_pos + 14]
+				local gsh: u8 = rx[rx_pos + 15]
+				local bsh: u8 = rx[rx_pos + 16]
+				rx_pos += 20
+				if bpp ~= 32 or big_end ~= 0 or true_col == 0 or rmax ~= 255 or gmax ~= 255 or bmax ~= 255 or rsh ~= 0 or gsh ~= 8 or bsh ~= 16 then
+					srv.state = STATE_CLOSED
+					break
+				end
+			elseif msg == 1 then
+				if rem < 6 then
+					break
+				end
+				local ccount: usize = _read_be16(rx, rx_pos + 4) as usize
+				local cneed: usize = 6 + ccount * 6
+				if rem < cneed then
+					break
+				end
+				rx_pos += cneed
+			elseif msg == 2 then
+				if rem < 4 then
+					break
+				end
+				local count: usize = _read_be16(rx, rx_pos + 2) as usize
+				local need: usize = 4 + count * 4
+				if rem < need then
+					break
+				end
+				rx_pos += need
+			elseif msg == 3 then
+				if rem < 10 then
+					break
+				end
+				local tx_ptr: *u8 = 0 as *u8
+				if tx ~= 0 as *u8 then
+					tx_ptr = &tx[tx_pos]
+				end
+				local ok, wrote = _emit_fb_update(srv, &rx[rx_pos], tx_ptr, tx_cap - tx_pos, surf)
+				if not ok then
+					break
+				end
+				tx_pos += wrote
+				rx_pos += 10
+			elseif msg == 4 then
+				if rem < 8 then
+					break
+				end
+				srv.last_event.kind = EVENT_KEY
+				srv.last_event.down = rx[rx_pos + 1] as u32
+				srv.last_event.key_or_btn = _read_be32(rx, rx_pos + 4)
+				srv.last_event.x = 0
+				srv.last_event.y = 0
+				srv.key_events += 1
+				rx_pos += 8
+			elseif msg == 5 then
+				if rem < 6 then
+					break
+				end
+				local btn: u8 = rx[rx_pos + 1]
+				srv.last_event.kind = EVENT_POINTER
+				if btn ~= 0 then
+					srv.last_event.down = 1
+				else
+					srv.last_event.down = 0
+				end
+				srv.last_event.key_or_btn = btn as u32
+				srv.last_event.x = _read_be16(rx, rx_pos + 2) as u32
+				srv.last_event.y = _read_be16(rx, rx_pos + 4) as u32
+				srv.ptr_events += 1
+				rx_pos += 6
+			elseif msg == 6 then
+				if rem < 8 then
+					break
+				end
+				local text_len: u64 = _read_be32(rx, rx_pos + 4) as u64
+				if text_len > ((rem as u64) - 8) then
+					break
+				end
+				rx_pos += (8 + text_len) as usize
+			else
+				srv.state = STATE_CLOSED
+				break
+			end
+		end
+		return rx_pos, tx_pos
+	end
+end

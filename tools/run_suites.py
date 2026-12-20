@@ -185,6 +185,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-virt-abi", "bash tests/test_std_virt_abi.sh", 2.0),
         Suite("test-std-vm-mirror", "bash tests/test_std_vm_mirror.sh", 2.0),
         Suite("test-std-sandbox", "bash tests/test_std_sandbox.sh", 2.0),
+        Suite("test-std-rfb-rsp", "bash tests/test_std_rfb_rsp.sh", 2.0),
+        Suite("test-std-fw-build", "bash tests/test_std_fw_build.sh", 2.0),
         Suite("test-std-display-usb", "bash tests/test_std_display_usb.sh", 2.0),
         Suite("test-std-display-intel", "bash tests/test_std_display_intel.sh", 2.0),
         Suite("test-std-usb-ext", "bash tests/test_std_usb_ext.sh", 2.0),

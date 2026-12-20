@@ -1,0 +1,347 @@
+// std/hw/fdt_build.hydro — Layer 1: Freestanding Big-Endian Flattened Device Tree (DTB v17) Builder
+// Caller-owned output and strings scratch storage; round-trips cleanly with std/hw/fdt.asm.
+// Dependencies: std/hw/fdt.asm, std/mem.asm (zero OS imports, zero syscalls, pin-safe, all 6 ABIs).
+
+module_version 1, 0, 0
+
+import "fdt.asm" as fdt
+import "../mem.asm" as smem
+
+export struct Builder
+	out:         *u8
+	limit:       usize
+	struct_len:  u32
+	str_len:     u32
+	str_scratch: *u8
+	str_limit:   usize
+	depth:       u32
+	failed:      u32
+end
+const assert(sizeof(Builder) == 48)
+
+export struct InitDesc
+	out:         *u8
+	limit:       usize
+	str_scratch: *u8
+	str_limit:   usize
+end
+const assert(sizeof(InitDesc) == 32)
+
+export struct PropDesc
+	name:     *const u8
+	name_len: usize
+	data:     *const u8
+	data_len: usize
+end
+const assert(sizeof(PropDesc) == 32)
+
+region text
+	function _store_be32(dst: *u8, off: usize, val: u32)
+		dst[off] = (val >> 24) as u8
+		dst[off + 1] = (val >> 16) as u8
+		dst[off + 2] = (val >> 8) as u8
+		dst[off + 3] = val as u8
+	end
+
+	function _store_be64(dst: *u8, off: usize, val: u64)
+		_store_be32(dst, off, (val >> 32) as u32)
+		_store_be32(dst, off + 4, (val & 0xFFFFFFFF) as u32)
+	end
+
+	function _reserve(builder: *Builder, count: usize): usize
+		if builder.failed ~= 0 then
+			return 0
+		end
+		if count > 0xFFFFFFFF then
+			builder.failed = 1
+			return 0
+		end
+		local start: u64 = builder.struct_len as u64
+		local end64: u64 = 56 + start + (count as u64)
+		if end64 > 0xFFFFFFFF or end64 > (builder.limit as u64) then
+			builder.failed = 1
+			return 0
+		end
+		builder.struct_len = (start + (count as u64)) as u32
+		return 56 + (start as usize)
+	end
+
+	function _intern(builder: *Builder, name: *const u8, name_len: usize): u32
+		if builder.failed ~= 0 then
+			return 0
+		end
+		if name == 0 as *const u8 and name_len ~= 0 then
+			builder.failed = 1
+			return 0
+		end
+		if name_len > 0xFFFFFFFF then
+			builder.failed = 1
+			return 0
+		end
+		local used: usize = builder.str_len as usize
+		local start: usize = 0
+		while start < used do
+			local matched: usize = 0
+			while matched < name_len do
+				if start + matched >= used then
+					break
+				end
+				if builder.str_scratch[start + matched] ~= name[matched] then
+					break
+				end
+				matched += 1
+			end
+			if matched == name_len and start + name_len < used then
+				if builder.str_scratch[start + name_len] == 0 then
+					return start as u32
+				end
+			end
+			local scan: usize = start
+			while scan < used and builder.str_scratch[scan] ~= 0 do
+				scan += 1
+			end
+			if scan < used then
+				scan += 1
+			end
+			if scan <= start then
+				break
+			end
+			start = scan
+		end
+		local needed: u64 = (used as u64) + (name_len as u64) + 1
+		if needed > 0xFFFFFFFF or needed > (builder.str_limit as u64) then
+			builder.failed = 1
+			return 0
+		end
+		local i: usize = 0
+		while i < name_len do
+			builder.str_scratch[used + i] = name[i]
+			i += 1
+		end
+		builder.str_scratch[used + name_len] = 0
+		builder.str_len = needed as u32
+		return used as u32
+	end
+
+	export function init(b: *Builder, desc: *const InitDesc)
+		if b == 0 as *Builder then
+			return
+		end
+		local _z = smem.zero(b as *u8, sizeof(Builder))
+		if desc == 0 as *const InitDesc then
+			b.failed = 1
+			return
+		end
+		b.out = desc.out
+		b.limit = desc.limit
+		b.str_scratch = desc.str_scratch
+		b.str_limit = desc.str_limit
+		if desc.out == 0 as *u8 or desc.str_scratch == 0 as *u8 or desc.limit < 56 or desc.str_limit == 0 then
+			b.failed = 1
+		end
+	end
+
+	export function begin_node(builder: *Builder, name: *const u8, name_len: usize)
+		if builder == 0 as *Builder or builder.failed ~= 0 then
+			return
+		end
+		if name == 0 as *const u8 and name_len ~= 0 then
+			builder.failed = 1
+			return
+		end
+		if name_len > 0xFFFFFFFF or builder.depth >= fdt.MAX_DEPTH then
+			builder.failed = 1
+			return
+		end
+		local raw: u64 = (name_len as u64) + 1
+		local padded: u64 = (raw + 3) & 0xFFFFFFFFFFFFFFFC
+		if padded > 0xFFFFFFFF then
+			builder.failed = 1
+			return
+		end
+		local pos: usize = _reserve(builder, 4 + (padded as usize))
+		if builder.failed ~= 0 then
+			return
+		end
+		_store_be32(builder.out, pos, fdt.TOKEN_BEGIN_NODE)
+		local p: usize = pos + 4
+		local i: usize = 0
+		while i < name_len do
+			builder.out[p + i] = name[i]
+			i += 1
+		end
+		builder.out[p + name_len] = 0
+		i = name_len + 1
+		while i < (padded as usize) do
+			builder.out[p + i] = 0
+			i += 1
+		end
+		builder.depth += 1
+	end
+
+	export function end_node(builder: *Builder)
+		if builder == 0 as *Builder or builder.failed ~= 0 then
+			return
+		end
+		if builder.depth == 0 then
+			builder.failed = 1
+			return
+		end
+		local pos: usize = _reserve(builder, 4)
+		if builder.failed ~= 0 then
+			return
+		end
+		_store_be32(builder.out, pos, fdt.TOKEN_END_NODE)
+		builder.depth -= 1
+	end
+
+	export function prop_bytes(b: *Builder, desc: *const PropDesc)
+		if b == 0 as *Builder or b.failed ~= 0 then
+			return
+		end
+		if desc == 0 as *const PropDesc then
+			b.failed = 1
+			return
+		end
+		if desc.data_len > 0 and desc.data == 0 as *const u8 then
+			b.failed = 1
+			return
+		end
+		if desc.data_len > 0xFFFFFFFF then
+			b.failed = 1
+			return
+		end
+		local name_off: u32 = _intern(b, desc.name, desc.name_len)
+		if b.failed ~= 0 then
+			return
+		end
+		local padded: u64 = ((desc.data_len as u64) + 3) & 0xFFFFFFFFFFFFFFFC
+		if padded > 0xFFFFFFFF then
+			b.failed = 1
+			return
+		end
+		local pos: usize = _reserve(b, 12 + (padded as usize))
+		if b.failed ~= 0 then
+			return
+		end
+		_store_be32(b.out, pos, fdt.TOKEN_PROP)
+		_store_be32(b.out, pos + 4, desc.data_len as u32)
+		_store_be32(b.out, pos + 8, name_off)
+		local p: usize = pos + 12
+		local i: usize = 0
+		while i < desc.data_len do
+			b.out[p + i] = desc.data[i]
+			i += 1
+		end
+		i = desc.data_len
+		while i < (padded as usize) do
+			b.out[p + i] = 0
+			i += 1
+		end
+	end
+
+	export function prop_u32(b: *Builder, name: *const u8, name_len: usize, val: u32)
+		local raw: [4]u8
+		_store_be32(&raw[0], 0, val)
+		local pd: PropDesc
+		pd.name = name
+		pd.name_len = name_len
+		pd.data = &raw[0] as *const u8
+		pd.data_len = 4
+		prop_bytes(b, &pd)
+	end
+
+	export function prop_u64(b: *Builder, name: *const u8, name_len: usize, val: u64)
+		local raw: [8]u8
+		_store_be64(&raw[0], 0, val)
+		local pd: PropDesc
+		pd.name = name
+		pd.name_len = name_len
+		pd.data = &raw[0] as *const u8
+		pd.data_len = 8
+		prop_bytes(b, &pd)
+	end
+
+	export function prop_str(b: *Builder, desc: *const PropDesc)
+		if b == 0 as *Builder or b.failed ~= 0 then
+			return
+		end
+		if desc == 0 as *const PropDesc then
+			b.failed = 1
+			return
+		end
+		if desc.data_len > 0 and desc.data == 0 as *const u8 then
+			b.failed = 1
+			return
+		end
+		if desc.data_len >= 0xFFFFFFFF then
+			b.failed = 1
+			return
+		end
+		local name_off: u32 = _intern(b, desc.name, desc.name_len)
+		if b.failed ~= 0 then
+			return
+		end
+		local total: u64 = (desc.data_len as u64) + 1
+		local padded: u64 = (total + 3) & 0xFFFFFFFFFFFFFFFC
+		if padded > 0xFFFFFFFF then
+			b.failed = 1
+			return
+		end
+		local pos: usize = _reserve(b, 12 + (padded as usize))
+		if b.failed ~= 0 then
+			return
+		end
+		_store_be32(b.out, pos, fdt.TOKEN_PROP)
+		_store_be32(b.out, pos + 4, total as u32)
+		_store_be32(b.out, pos + 8, name_off)
+		local p: usize = pos + 12
+		local i: usize = 0
+		while i < desc.data_len do
+			b.out[p + i] = desc.data[i]
+			i += 1
+		end
+		b.out[p + desc.data_len] = 0
+		i = desc.data_len + 1
+		while i < (padded as usize) do
+			b.out[p + i] = 0
+			i += 1
+		end
+	end
+
+	export function finish(b: *Builder): (usize, bool)
+		if b == 0 as *Builder or b.failed ~= 0 then
+			return 0, false
+		end
+		if b.depth ~= 0 then
+			b.failed = 1
+			return 0, false
+		end
+		local end_pos: usize = _reserve(b, 4)
+		if b.failed ~= 0 then
+			return 0, false
+		end
+		_store_be32(b.out, end_pos, fdt.TOKEN_END)
+		local strings_off: u64 = 56 + (b.struct_len as u64)
+		local total: u64 = strings_off + (b.str_len as u64)
+		if total > 0xFFFFFFFF or total > (b.limit as u64) then
+			b.failed = 1
+			return 0, false
+		end
+		if b.str_len > 0 then
+			local _c = smem.copy(((b.out as u64) + strings_off) as *u8, b.str_scratch, b.str_len as usize)
+		end
+		local _z = smem.zero(((b.out as u64) + 40) as *u8, 16)
+		_store_be32(b.out, 0, fdt.MAGIC)
+		_store_be32(b.out, 4, total as u32)
+		_store_be32(b.out, 8, 56)
+		_store_be32(b.out, 12, strings_off as u32)
+		_store_be32(b.out, 16, 40)
+		_store_be32(b.out, 20, fdt.VERSION)
+		_store_be32(b.out, 24, fdt.VERSION - 1)
+		_store_be32(b.out, 28, 0)
+		_store_be32(b.out, 32, b.str_len)
+		_store_be32(b.out, 36, b.struct_len)
+		return total as usize, true
+	end
+end

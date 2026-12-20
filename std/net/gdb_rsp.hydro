@@ -1,0 +1,416 @@
+// std/net/gdb_rsp.hydro — Layer 1: Freestanding Sans-IO GDB Remote Serial Protocol (RSP) Stub Codec
+// Handles "$<payload>#<hh>" framing, checksum verification, register/memory hex codecs, software
+// breakpoints (Z0/z0), and forward/reverse execution actions (s/c/bs/bc/qSupported/vCont?).
+// Dependencies: std/mem.asm (zero OS imports, zero syscalls, zero global mutable state, pin-safe).
+
+module_version 1, 0, 0
+
+import "../mem.asm" as smem
+
+export const MAX_BPS:             u32 = 32
+export const ACTION_NONE:         u32 = 0
+export const ACTION_STEP:         u32 = 1
+export const MAX_MEMORY_REPLY:    u64 = 128
+export const ACTION_CONTINUE:     u32 = 2
+export const ACTION_REV_STEP:     u32 = 3
+export const ACTION_REV_CONTINUE: u32 = 4
+
+export struct Target
+	pc:       u64
+	regs:     [16]u64
+	ram:      *u8
+	ram_size: u64
+	stop_sig: u32
+	arch_id:  u32
+end
+const assert(sizeof(Target) == 160)
+
+export struct Stub
+	bps:         [32]u64
+	bp_used:     [32]u32
+	bp_count:    u32
+	last_action: u32
+	packets_ok:  u64
+	packets_bad: u64
+end
+const assert(sizeof(Stub) == 408)
+
+export struct PacketDesc
+	rx:     *const u8
+	rx_len: usize
+	tx:     *u8
+	tx_cap: usize
+end
+const assert(sizeof(PacketDesc) == 32)
+
+region text
+	function _put(dst: *u8, cap: usize, pos: usize, b: u8): usize
+		if pos < cap then
+			dst[pos] = b
+			return pos + 1
+		end
+		return pos
+	end
+
+	function _put_str(dst: *u8, cap: usize, pos: usize, txt: *const u8): usize
+		local p: usize = pos
+		local i: usize = 0
+		while txt[i] ~= 0 do
+			p = _put(dst, cap, p, txt[i])
+			i += 1
+		end
+		return p
+	end
+
+	function _hex_char(d: u32): u8
+		if d < 10 then
+			return (48 + d) as u8
+		end
+		return (87 + d) as u8
+	end
+
+	function _put_hex_byte(dst: *u8, cap: usize, pos: usize, v: u8): usize
+		local p: usize = pos
+		local hi: u32 = (v >> 4) as u32
+		local lo: u32 = (v & 0x0F) as u32
+		p = _put(dst, cap, p, _hex_char(hi))
+		p = _put(dst, cap, p, _hex_char(lo))
+		return p
+	end
+
+	function _put_reg_le(dst: *u8, cap: usize, pos: usize, val: u64): usize
+		local p: usize = pos
+		local b: u32 = 0
+		while b < 8 do
+			local v: u8 = ((val >> ((b * 8) as u64)) & 0xFF) as u8
+			p = _put_hex_byte(dst, cap, p, v)
+			b += 1
+		end
+		return p
+	end
+
+	function _begin_reply(dst: *u8, cap: usize): usize
+		local p: usize = 0
+		p = _put(dst, cap, p, 43) // '+'
+		p = _put(dst, cap, p, 36) // '$'
+		return p
+	end
+
+	function _finish_reply(dst: *u8, cap: usize, end_pos: usize): usize
+		if end_pos < 2 or cap < 5 or end_pos > (cap - 3) then
+			return 0
+		end
+		local sum: u32 = 0
+		local i: usize = 2
+		while i < end_pos do
+			sum = (sum + (dst[i] as u32)) & 0xFF
+			i += 1
+		end
+		local p: usize = _put(dst, cap, end_pos, 35) // '#'
+		p = _put_hex_byte(dst, cap, p, sum as u8)
+		return p
+	end
+
+	function _span_eq_cstr(src: *const u8, start: usize, len: usize, lit: *const u8): bool
+		local i: usize = 0
+		while i < len do
+			local c: u8 = lit[i]
+			if c == 0 then
+				return false
+			end
+			if src[start + i] ~= c then
+				return false
+			end
+			i += 1
+		end
+		return lit[len] == 0
+	end
+
+	function _hex_value(c: u8): u32
+		if c >= 48 and c <= 57 then
+			return (c - 48) as u32
+		end
+		if c >= 97 and c <= 102 then
+			return (c - 87) as u32
+		end
+		if c >= 65 and c <= 70 then
+			return (c - 55) as u32
+		end
+		return 255
+	end
+
+	function _find_byte(src: *const u8, start: usize, stop: usize, ch: u8): usize
+		local i: usize = start
+		while i < stop do
+			if src[i] == ch then
+				return i
+			end
+			i += 1
+		end
+		return stop
+	end
+
+	function _parse_hex(src: *const u8, start: usize, stop: usize): (bool, u64)
+		if start >= stop then
+			return false, 0
+		end
+		local i: usize = start
+		while i < stop and src[i] == 48 do
+			i += 1
+		end
+		if (stop - i) > 16 then
+			return false, 0
+		end
+		local acc: u64 = 0
+		while i < stop do
+			local d: u32 = _hex_value(src[i])
+			if d > 15 then
+				return false, 0
+			end
+			acc = (acc << 4) | (d as u64)
+			i += 1
+		end
+		return true, acc
+	end
+
+	function _emit_bad(stub: *Stub, tx: *u8, tx_cap: usize): usize
+		stub.packets_bad += 1
+		if tx_cap >= 1 then
+			tx[0] = 45 // '-'
+			return 1
+		end
+		return 0
+	end
+
+	function _insert_bp(stub: *Stub, addr: u64): bool
+		if stub == 0 as *Stub then
+			return false
+		end
+		local i: u32 = 0
+		while i < MAX_BPS do
+			if stub.bp_used[i as usize] ~= 0 and stub.bps[i as usize] == addr then
+				return true
+			end
+			i += 1
+		end
+		if stub.bp_count >= MAX_BPS then
+			return false
+		end
+		i = 0
+		while i < MAX_BPS do
+			if stub.bp_used[i as usize] == 0 then
+				stub.bps[i as usize] = addr
+				stub.bp_used[i as usize] = 1
+				stub.bp_count += 1
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
+	function _remove_bp(stub: *Stub, addr: u64): bool
+		if stub == 0 as *Stub then
+			return false
+		end
+		local i: u32 = 0
+		while i < MAX_BPS do
+			if stub.bp_used[i as usize] ~= 0 and stub.bps[i as usize] == addr then
+				stub.bp_used[i as usize] = 0
+				stub.bps[i as usize] = 0
+				if stub.bp_count > 0 then
+					stub.bp_count -= 1
+				end
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
+	export function init(stub: *Stub)
+		if stub == 0 as *Stub then
+			return
+		end
+		local _z = smem.zero(stub as *u8, sizeof(Stub))
+	end
+
+	export function has_breakpoint(stub: *const Stub, addr: u64): bool
+		if stub == 0 as *const Stub then
+			return false
+		end
+		local i: u32 = 0
+		while i < MAX_BPS do
+			if stub.bp_used[i as usize] ~= 0 and stub.bps[i as usize] == addr then
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
+	export function frame_packet(payload: *const u8, payload_len: usize, tx: *u8, tx_cap: usize): usize
+		if tx == 0 as *u8 or tx_cap < 4 then
+			return 0
+		end
+		if payload_len > 0 and payload == 0 as *const u8 then
+			return 0
+		end
+		if payload_len > (tx_cap - 4) then
+			return 0
+		end
+		tx[0] = 36 // '$'
+		local sum: u32 = 0
+		local i: usize = 0
+		while i < payload_len do
+			local b: u8 = payload[i]
+			tx[1 + i] = b
+			sum = (sum + (b as u32)) & 0xFF
+			i += 1
+		end
+		local end_p: usize = 1 + payload_len
+		tx[end_p] = 35 // '#'
+		tx[end_p + 1] = _hex_char((sum >> 4) as u32)
+		tx[end_p + 2] = _hex_char((sum & 0x0F) as u32)
+		return end_p + 3
+	end
+
+	export function handle_packet(stub: *Stub, target: *Target, desc: *const PacketDesc): usize
+		if stub == 0 as *Stub or desc == 0 as *const PacketDesc then
+			return 0
+		end
+		local rx: *const u8 = desc.rx
+		local rx_len: usize = desc.rx_len
+		local tx: *u8 = desc.tx
+		local tx_cap: usize = desc.tx_cap
+		if rx == 0 as *const u8 or tx == 0 as *u8 or tx_cap == 0 then
+			return 0
+		end
+		local pos: usize = 0
+		while pos < rx_len and (rx[pos] == 43 or rx[pos] == 45) do
+			pos += 1
+		end
+		if pos >= rx_len or rx[pos] ~= 36 then
+			return _emit_bad(stub, tx, tx_cap)
+		end
+		local pstart: usize = pos + 1
+		local hpos: usize = pstart
+		while hpos < rx_len and rx[hpos] ~= 35 do
+			hpos += 1
+		end
+		if hpos >= rx_len or (rx_len - hpos) < 3 then
+			return _emit_bad(stub, tx, tx_cap)
+		end
+		local hi: u32 = _hex_value(rx[hpos + 1])
+		local lo: u32 = _hex_value(rx[hpos + 2])
+		if hi > 15 or lo > 15 then
+			return _emit_bad(stub, tx, tx_cap)
+		end
+		local want: u32 = (hi << 4) | lo
+		local sum: u32 = 0
+		local si: usize = pstart
+		while si < hpos do
+			sum = (sum + (rx[si] as u32)) & 0xFF
+			si += 1
+		end
+		if sum ~= want then
+			return _emit_bad(stub, tx, tx_cap)
+		end
+		stub.packets_ok += 1
+		local plen: usize = hpos - pstart
+		local out: usize = _begin_reply(tx, tx_cap)
+
+		local is_qsup: bool = _span_eq_cstr(rx, pstart, plen, "qSupported" as *const u8)
+		if not is_qsup and plen > 10 and rx[pstart + 10] == 58 then
+			is_qsup = _span_eq_cstr(rx, pstart, 10, "qSupported" as *const u8)
+		end
+		if is_qsup then
+			out = _put_str(tx, tx_cap, out, "PacketSize=400;ReverseStep+;ReverseContinue+;" as *const u8)
+		elseif _span_eq_cstr(rx, pstart, plen, "?" as *const u8) then
+			local sig: u8 = 5
+			if target ~= 0 as *Target then
+				sig = (target.stop_sig & 0xFF) as u8
+			end
+			out = _put(tx, tx_cap, out, 83)
+			out = _put_hex_byte(tx, tx_cap, out, sig)
+		elseif _span_eq_cstr(rx, pstart, plen, "g" as *const u8) then
+			if target == 0 as *Target then
+				out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+			else
+				local ri: u32 = 0
+				while ri < 16 do
+					out = _put_reg_le(tx, tx_cap, out, target.regs[ri as usize])
+					ri += 1
+				end
+				out = _put_reg_le(tx, tx_cap, out, target.pc)
+			end
+		elseif plen >= 1 and rx[pstart] == 109 then
+			local comma: usize = _find_byte(rx, pstart + 1, hpos, 44)
+			if comma >= hpos then
+				out = _put_str(tx, tx_cap, out, "E14" as *const u8)
+			else
+				local ok_addr: bool, addr: u64 = _parse_hex(rx, pstart + 1, comma)
+				local ok_len: bool, rlen: u64 = _parse_hex(rx, comma + 1, hpos)
+				if not ok_addr or not ok_len or target == 0 as *Target then
+					out = _put_str(tx, tx_cap, out, "E14" as *const u8)
+				elseif addr > target.ram_size or rlen > (target.ram_size - addr) then
+					out = _put_str(tx, tx_cap, out, "E14" as *const u8)
+				elseif rlen > 0 and target.ram == 0 as *u8 then
+					out = _put_str(tx, tx_cap, out, "E14" as *const u8)
+				elseif rlen > MAX_MEMORY_REPLY then
+					out = _put_str(tx, tx_cap, out, "E14" as *const u8)
+				else
+					local mi: u64 = 0
+					while mi < rlen do
+						out = _put_hex_byte(tx, tx_cap, out, target.ram[(addr + mi) as usize])
+						mi += 1
+					end
+				end
+			end
+		elseif plen >= 3 and rx[pstart] == 90 and rx[pstart + 1] == 48 and rx[pstart + 2] == 44 then
+			local c2: usize = _find_byte(rx, pstart + 3, hpos, 44)
+			if c2 >= hpos then
+				out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+			else
+				local ok_ba: bool, baddr: u64 = _parse_hex(rx, pstart + 3, c2)
+				local ok_bk: bool, bkind: u64 = _parse_hex(rx, c2 + 1, hpos)
+				if not ok_ba or not ok_bk or bkind > 0xFFFFFFFF then
+					out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+				elseif _insert_bp(stub, baddr) then
+					out = _put_str(tx, tx_cap, out, "OK" as *const u8)
+				else
+					out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+				end
+			end
+		elseif plen >= 3 and rx[pstart] == 122 and rx[pstart + 1] == 48 and rx[pstart + 2] == 44 then
+			local c3: usize = _find_byte(rx, pstart + 3, hpos, 44)
+			if c3 >= hpos then
+				out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+			else
+				local ok_ra: bool, raddr: u64 = _parse_hex(rx, pstart + 3, c3)
+				local ok_rk: bool, rkind: u64 = _parse_hex(rx, c3 + 1, hpos)
+				if not ok_ra or not ok_rk or rkind > 0xFFFFFFFF then
+					out = _put_str(tx, tx_cap, out, "E01" as *const u8)
+				else
+					local _rem = _remove_bp(stub, raddr)
+					out = _put_str(tx, tx_cap, out, "OK" as *const u8)
+				end
+			end
+		elseif _span_eq_cstr(rx, pstart, plen, "s" as *const u8) then
+			stub.last_action = ACTION_STEP
+			out = _put_str(tx, tx_cap, out, "S05" as *const u8)
+		elseif _span_eq_cstr(rx, pstart, plen, "c" as *const u8) then
+			stub.last_action = ACTION_CONTINUE
+			out = _put_str(tx, tx_cap, out, "S05" as *const u8)
+		elseif _span_eq_cstr(rx, pstart, plen, "bs" as *const u8) then
+			stub.last_action = ACTION_REV_STEP
+			out = _put_str(tx, tx_cap, out, "S05" as *const u8)
+		elseif _span_eq_cstr(rx, pstart, plen, "bc" as *const u8) then
+			stub.last_action = ACTION_REV_CONTINUE
+			out = _put_str(tx, tx_cap, out, "S05" as *const u8)
+		elseif _span_eq_cstr(rx, pstart, plen, "vCont?" as *const u8) then
+			out = _put_str(tx, tx_cap, out, "vCont;c;s" as *const u8)
+		end
+		return _finish_reply(tx, tx_cap, out)
+	end
+end
