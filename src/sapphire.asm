@@ -39,125 +39,613 @@ import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512
 import "std/crypto/ed25519.asm" as ed25519
 import "std/compress/lz4.asm" as lz4
+include once "state.asm" as st
 
-// ---- Toolchain Version Constants (matches root version.toml) ----
-SAPPHIRE_VER_MAJOR = 0
-SAPPHIRE_VER_MINOR = 1
-SAPPHIRE_VER_PATCH = 0
-STDLIB_VER_MAJOR = 1
-STDLIB_VER_MINOR = 0
-STDLIB_VER_PATCH = 0
-
-// ---- Architecture & Mode Constants ----
-ARCH_X86     = 0
-ARCH_AARCH64 = 1
-
-// ---- Canonical ABI Profile Constants ----
-ABI_NONE       = 0
-ABI_SYSV_X64   = 1
-ABI_WIN64_X64  = 2
-ABI_AAPCS64    = 3
-ABI_WIN64_A64  = 4
-ABI_DARWIN_A64 = 5
-ABI_DARWIN_X64 = 6
-
-// ---- Canonical GPU Target Profile Constants ----
-GPU_NONE        = 0
-GPU_ADRENO_A7XX = 1
-GPU_AMD_RDNA2   = 2
-GPU_AMD_RDNA3   = 3
-GPU_SPIRV10     = 4
-GPU_SHADER_IR   = 5
-GPU_APPLE_MSL   = 6
-GPU_INTEL_XE    = 7
-GPU_NVIDIA_SM80 = 8
-GPU_NVIDIA_SM30 = 9
-GPU_NVIDIA_SM35 = 10
-GPU_NVIDIA_SM50 = 11
-GPU_INTEL_GEN9  = 12
-GPU_INTEL_GEN12 = 13
-GPU_INTEL_XE2   = 14
-GPU_DXIL        = 15
-GPU_CPU_SSE2    = 16
-GPU_CPU_AVX2    = 17
-GPU_CPU_NEON    = 18
-
-FMT_RAW       = 0
-FMT_ELF64_OBJ = 1
-FMT_EXE       = 2
-
-// ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
-OPT_LVL_NONE   = 0
-OPT_LVL_SAFE   = 1
-OPT_LVL_MAX    = 2
-ALIGN_FILL_NOP = 0x100
-
-// ---- Relocation Operators (for --format elf64-obj) ----
-RELOC_OP_NONE       = 0
-RELOC_OP_LO12       = 1
-RELOC_OP_GOT        = 2
-RELOC_OP_GOT_LO12   = 3
-RELOC_OP_TPREL_HI12 = 4
-RELOC_OP_TPREL_LO12 = 5
-RELOC_OP_GOTPCREL   = 6
-RELOC_OP_PLT        = 7
-RELOC_OP_TPOFF      = 8
-
-// ---- ELF Region Attributes & Symbol Linkage ----
-REG_ATTR_ALLOC        = 1
-REG_ATTR_WRITE        = 2
-REG_ATTR_EXEC         = 4
-REG_ATTR_NOBITS       = 8
-REG_ATTR_HAS_REQUIRES = 16
-REG_ATTR_RELRO        = 32
-REG_ATTR_ADDRESS      = 64
-REG_ATTR_ALLOW_SIMD   = 128
-
-// ---- Advise Flags & Contract Flags ----
-ADVF_CONTRACTS    = 1
-ADVF_EXPLAIN      = 2
-ADVF_INTENT       = 4
-ADVF_STRICT       = 8
-ADVF_NO_SIMD      = 16
-ADVF_LINT         = 32
-ADVF_FMT          = 64
-ADVF_FIX          = 128
-ADVF_UNSAFE       = 256
-ADVF_DIFF         = 512
-ADVF_ALL_FILES    = 1024
-ADVF_PIN_SAFE     = 2048
-ADVF_NO_LINT      = 4096
-ADVF_NO_FMT       = 8192
-ADVF_CHECK_UNEMITTED = 16384
-ADVF_FAILURES_ONLY = 32768
-ADVF_JSON         = 65536
-ADVF_STD_PIN      = 131072
-ADVF_FIX_CONTRACTS = 262144
-
-CT_FLG_CLOB_FLAGS = 1
-CT_FLG_HAS_SMAX   = 2
-CT_FLG_HAS_SNET   = 4
-CT_FLG_NORETURN   = 8
-CT_FLG_CALLBACK   = 16
-CT_FLG_RAW_ENTRY  = 32
-
-SYM_BIND_LOCAL  = 0
-SYM_BIND_GLOBAL = 1
-SYM_BIND_WEAK   = 2
-SYM_VIS_DEFAULT = 0
-SYM_VIS_HIDDEN  = 1
-SYM_TYPE_NOTYPE = 0
-SYM_TYPE_OBJECT = 1
-SYM_TYPE_FUNC   = 2
-
-// ---- Explicit CPU Feature Bits (matching C17 asm_core.h) ----
-CPU_FEAT_ASIMD = 1
-CPU_FEAT_SSE2  = 2
-CPU_FEAT_SSE41 = 4
-CPU_FEAT_AVX   = 8
-CPU_FEAT_AVX2  = 16
-CPU_FEAT_FMA3  = 32
-CPU_FEAT_SHANI = 64
+// ---- Shared Compiler Constants & Struct Field Offsets (from src/state.asm) ----
+SAPPHIRE_VER_MAJOR = st.SAPPHIRE_VER_MAJOR
+SAPPHIRE_VER_MINOR = st.SAPPHIRE_VER_MINOR
+SAPPHIRE_VER_PATCH = st.SAPPHIRE_VER_PATCH
+STDLIB_VER_MAJOR = st.STDLIB_VER_MAJOR
+STDLIB_VER_MINOR = st.STDLIB_VER_MINOR
+STDLIB_VER_PATCH = st.STDLIB_VER_PATCH
+ARCH_X86 = st.ARCH_X86
+ARCH_AARCH64 = st.ARCH_AARCH64
+ABI_NONE = st.ABI_NONE
+ABI_SYSV_X64 = st.ABI_SYSV_X64
+ABI_WIN64_X64 = st.ABI_WIN64_X64
+ABI_AAPCS64 = st.ABI_AAPCS64
+ABI_WIN64_A64 = st.ABI_WIN64_A64
+ABI_DARWIN_A64 = st.ABI_DARWIN_A64
+ABI_DARWIN_X64 = st.ABI_DARWIN_X64
+GPU_NONE = st.GPU_NONE
+GPU_ADRENO_A7XX = st.GPU_ADRENO_A7XX
+GPU_AMD_RDNA2 = st.GPU_AMD_RDNA2
+GPU_AMD_RDNA3 = st.GPU_AMD_RDNA3
+GPU_SPIRV10 = st.GPU_SPIRV10
+GPU_SHADER_IR = st.GPU_SHADER_IR
+GPU_APPLE_MSL = st.GPU_APPLE_MSL
+GPU_INTEL_XE = st.GPU_INTEL_XE
+GPU_NVIDIA_SM80 = st.GPU_NVIDIA_SM80
+GPU_NVIDIA_SM30 = st.GPU_NVIDIA_SM30
+GPU_NVIDIA_SM35 = st.GPU_NVIDIA_SM35
+GPU_NVIDIA_SM50 = st.GPU_NVIDIA_SM50
+GPU_INTEL_GEN9 = st.GPU_INTEL_GEN9
+GPU_INTEL_GEN12 = st.GPU_INTEL_GEN12
+GPU_INTEL_XE2 = st.GPU_INTEL_XE2
+GPU_DXIL = st.GPU_DXIL
+GPU_CPU_SSE2 = st.GPU_CPU_SSE2
+GPU_CPU_AVX2 = st.GPU_CPU_AVX2
+GPU_CPU_NEON = st.GPU_CPU_NEON
+FMT_RAW = st.FMT_RAW
+FMT_ELF64_OBJ = st.FMT_ELF64_OBJ
+FMT_EXE = st.FMT_EXE
+OPT_LVL_NONE = st.OPT_LVL_NONE
+OPT_LVL_SAFE = st.OPT_LVL_SAFE
+OPT_LVL_MAX = st.OPT_LVL_MAX
+ALIGN_FILL_NOP = st.ALIGN_FILL_NOP
+RELOC_OP_NONE = st.RELOC_OP_NONE
+RELOC_OP_LO12 = st.RELOC_OP_LO12
+RELOC_OP_GOT = st.RELOC_OP_GOT
+RELOC_OP_GOT_LO12 = st.RELOC_OP_GOT_LO12
+RELOC_OP_TPREL_HI12 = st.RELOC_OP_TPREL_HI12
+RELOC_OP_TPREL_LO12 = st.RELOC_OP_TPREL_LO12
+RELOC_OP_GOTPCREL = st.RELOC_OP_GOTPCREL
+RELOC_OP_PLT = st.RELOC_OP_PLT
+RELOC_OP_TPOFF = st.RELOC_OP_TPOFF
+REG_ATTR_ALLOC = st.REG_ATTR_ALLOC
+REG_ATTR_WRITE = st.REG_ATTR_WRITE
+REG_ATTR_EXEC = st.REG_ATTR_EXEC
+REG_ATTR_NOBITS = st.REG_ATTR_NOBITS
+REG_ATTR_HAS_REQUIRES = st.REG_ATTR_HAS_REQUIRES
+REG_ATTR_RELRO = st.REG_ATTR_RELRO
+REG_ATTR_ADDRESS = st.REG_ATTR_ADDRESS
+REG_ATTR_ALLOW_SIMD = st.REG_ATTR_ALLOW_SIMD
+ADVF_CONTRACTS = st.ADVF_CONTRACTS
+ADVF_EXPLAIN = st.ADVF_EXPLAIN
+ADVF_INTENT = st.ADVF_INTENT
+ADVF_STRICT = st.ADVF_STRICT
+ADVF_NO_SIMD = st.ADVF_NO_SIMD
+ADVF_LINT = st.ADVF_LINT
+ADVF_FMT = st.ADVF_FMT
+ADVF_FIX = st.ADVF_FIX
+ADVF_UNSAFE = st.ADVF_UNSAFE
+ADVF_DIFF = st.ADVF_DIFF
+ADVF_ALL_FILES = st.ADVF_ALL_FILES
+ADVF_PIN_SAFE = st.ADVF_PIN_SAFE
+ADVF_NO_LINT = st.ADVF_NO_LINT
+ADVF_NO_FMT = st.ADVF_NO_FMT
+ADVF_CHECK_UNEMITTED = st.ADVF_CHECK_UNEMITTED
+ADVF_FAILURES_ONLY = st.ADVF_FAILURES_ONLY
+ADVF_JSON = st.ADVF_JSON
+ADVF_STD_PIN = st.ADVF_STD_PIN
+ADVF_FIX_CONTRACTS = st.ADVF_FIX_CONTRACTS
+CT_FLG_CLOB_FLAGS = st.CT_FLG_CLOB_FLAGS
+CT_FLG_HAS_SMAX = st.CT_FLG_HAS_SMAX
+CT_FLG_HAS_SNET = st.CT_FLG_HAS_SNET
+CT_FLG_NORETURN = st.CT_FLG_NORETURN
+CT_FLG_CALLBACK = st.CT_FLG_CALLBACK
+CT_FLG_RAW_ENTRY = st.CT_FLG_RAW_ENTRY
+SYM_BIND_LOCAL = st.SYM_BIND_LOCAL
+SYM_BIND_GLOBAL = st.SYM_BIND_GLOBAL
+SYM_BIND_WEAK = st.SYM_BIND_WEAK
+SYM_VIS_DEFAULT = st.SYM_VIS_DEFAULT
+SYM_VIS_HIDDEN = st.SYM_VIS_HIDDEN
+SYM_TYPE_NOTYPE = st.SYM_TYPE_NOTYPE
+SYM_TYPE_OBJECT = st.SYM_TYPE_OBJECT
+SYM_TYPE_FUNC = st.SYM_TYPE_FUNC
+CPU_FEAT_ASIMD = st.CPU_FEAT_ASIMD
+CPU_FEAT_SSE2 = st.CPU_FEAT_SSE2
+CPU_FEAT_SSE41 = st.CPU_FEAT_SSE41
+CPU_FEAT_AVX = st.CPU_FEAT_AVX
+CPU_FEAT_AVX2 = st.CPU_FEAT_AVX2
+CPU_FEAT_FMA3 = st.CPU_FEAT_FMA3
+CPU_FEAT_SHANI = st.CPU_FEAT_SHANI
+ARENA_SLAB_INIT = st.ARENA_SLAB_INIT
+ARENA_SLAB_MIN = st.ARENA_SLAB_MIN
+SLAB_HDR_SIZE = st.SLAB_HDR_SIZE
+OUT_INIT_CAP = st.OUT_INIT_CAP
+ALC_FILE = st.ALC_FILE
+ALC_LINE = st.ALC_LINE
+ALC_RD = st.ALC_RD
+ALC_WR = st.ALC_WR
+ALC_WLINE = st.ALC_WLINE
+ALC_SLOT = st.ALC_SLOT
+ALC_SIZE = st.ALC_SIZE
+ST_ARENA_CUR = st.ST_ARENA_CUR
+ST_ARENA_END = st.ST_ARENA_END
+ST_ARCH = st.ST_ARCH
+ST_ORG = st.ST_ORG
+ST_HAS_ORG = st.ST_HAS_ORG
+ST_ORG_BLOCKED = st.ST_ORG_BLOCKED
+ST_ERR_COUNT = st.ST_ERR_COUNT
+ST_OUT_BUF = st.ST_OUT_BUF
+ST_OUT_LEN = st.ST_OUT_LEN
+ST_OUT_CAP = st.ST_OUT_CAP
+ST_MODS = st.ST_MODS
+ST_MOD_LEN = st.ST_MOD_LEN
+ST_MOD_CAP = st.ST_MOD_CAP
+ST_SYMS = st.ST_SYMS
+ST_SYM_LEN = st.ST_SYM_LEN
+ST_SYM_CAP = st.ST_SYM_CAP
+ST_STMTS = st.ST_STMTS
+ST_STMT_LEN = st.ST_STMT_LEN
+ST_STMT_CAP = st.ST_STMT_CAP
+ST_PARSE_ORD = st.ST_PARSE_ORD
+ST_DIS_BITS = st.ST_DIS_BITS
+ST_DIS_SRC = st.ST_DIS_SRC
+ST_DIS_FD = st.ST_DIS_FD
+ST_TMP_BUF = st.ST_TMP_BUF
+ST_CUR_FILE = st.ST_CUR_FILE
+ST_CUR_MOD = st.ST_CUR_MOD
+ST_CUR_SCOPE = st.ST_CUR_SCOPE
+ST_CUR_DOLLAR = st.ST_CUR_DOLLAR
+ST_ALLOW_UNRES = st.ST_ALLOW_UNRES
+ST_LAYOUT_ONLY = st.ST_LAYOUT_ONLY
+ST_MAX_ORD = st.ST_MAX_ORD
+ST_HAD_UNRES = st.ST_HAD_UNRES
+ST_MCASES = st.ST_MCASES
+ST_MCASE_LEN = st.ST_MCASE_LEN
+ST_MCASE_CAP = st.ST_MCASE_CAP
+ST_NEXT_MID = st.ST_NEXT_MID
+ST_INC_DIRS = st.ST_INC_DIRS
+ST_INC_LEN = st.ST_INC_LEN
+ST_CLI_DEFS = st.ST_CLI_DEFS
+ST_CLI_DEF_LEN = st.ST_CLI_DEF_LEN
+ST_ASSERTS = st.ST_ASSERTS
+ST_ASSERT_LEN = st.ST_ASSERT_LEN
+ST_ASSERT_CAP = st.ST_ASSERT_CAP
+ST_REGIONS = st.ST_REGIONS
+ST_REG_LEN = st.ST_REG_LEN
+ST_ACT_REG = st.ST_ACT_REG
+ST_DOLLAR_INV = st.ST_DOLLAR_INV
+ST_SYM_HT = st.ST_SYM_HT
+ST_LOC_HT = st.ST_LOC_HT
+ST_MAP_PATH = st.ST_MAP_PATH
+ST_LIST_PATH = st.ST_LIST_PATH
+ST_DEP_PATH = st.ST_DEP_PATH
+ST_DEP_LIST = st.ST_DEP_LIST
+ST_DEP_LEN = st.ST_DEP_LEN
+ST_DEP_CAP = st.ST_DEP_CAP
+ST_ACT_FRAME = st.ST_ACT_FRAME
+ST_EVAL_FRAME = st.ST_EVAL_FRAME
+ST_NEXT_FRAME = st.ST_NEXT_FRAME
+ST_FRAME_CONSTS = st.ST_FRAME_CONSTS
+ST_FRAME_CONST_LEN = st.ST_FRAME_CONST_LEN
+ST_FRAME_CONST_CAP = st.ST_FRAME_CONST_CAP
+ST_OUT_FMT = st.ST_OUT_FMT
+ST_EMIT_REG = st.ST_EMIT_REG
+ST_EXPORTS = st.ST_EXPORTS
+ST_EXPORT_LEN = st.ST_EXPORT_LEN
+ST_EV_RSYM = st.ST_EV_RSYM
+ST_EV_RREG = st.ST_EV_RREG
+ST_EV_RADD = st.ST_EV_RADD
+ST_EV_ROP = st.ST_EV_ROP
+ST_CUR_STMT_OFF = st.ST_CUR_STMT_OFF
+ST_CONTRACTS = st.ST_CONTRACTS
+ST_CONTRACT_LEN = st.ST_CONTRACT_LEN
+ST_PINS = st.ST_PINS
+ST_PIN_LEN = st.ST_PIN_LEN
+ST_ADV_FLAGS = st.ST_ADV_FLAGS
+ST_ADV_HIDES = st.ST_ADV_HIDES
+ST_ADV_HIDE_LEN = st.ST_ADV_HIDE_LEN
+ST_ADV_IGNORES = st.ST_ADV_IGNORES
+ST_ADV_IGNORE_LEN = st.ST_ADV_IGNORE_LEN
+ST_CB_FIELDS = st.ST_CB_FIELDS
+ST_CB_FIELD_LEN = st.ST_CB_FIELD_LEN
+ST_COLLECT_ADV = st.ST_COLLECT_ADV
+ST_DIAG_QUIET = st.ST_DIAG_QUIET
+ST_EVAL_REGION = st.ST_EVAL_REGION
+ST_SHADERS = st.ST_SHADERS
+ST_SHADER_LEN = st.ST_SHADER_LEN
+ST_SHADER_CAP = st.ST_SHADER_CAP
+ST_SHOW_EXPAND = st.ST_SHOW_EXPAND
+ST_MARMS = st.ST_MARMS
+ST_MARM_LEN = st.ST_MARM_LEN
+ST_ABI = st.ST_ABI
+ST_ABI_NAME = st.ST_ABI_NAME
+ST_ARCH_EXPLICIT = st.ST_ARCH_EXPLICIT
+ST_INC_LOGICAL = st.ST_INC_LOGICAL
+ST_GPU = st.ST_GPU
+ST_GPU_NAME = st.ST_GPU_NAME
+ST_GC_ENABLED = st.ST_GC_ENABLED
+ST_GC_KEPT = st.ST_GC_KEPT
+ST_GC_PRUNED = st.ST_GC_PRUNED
+ST_GC_STMTS_RM = st.ST_GC_STMTS_RM
+ST_DEFOGGER_PATH = st.ST_DEFOGGER_PATH
+ST_CUR_EXP = st.ST_CUR_EXP
+ST_EXP_BUF = st.ST_EXP_BUF
+ST_EXP_LEN = st.ST_EXP_LEN
+ST_EXP_CAP = st.ST_EXP_CAP
+ST_FRAMES_BUF = st.ST_FRAMES_BUF
+ST_FRAMES_LEN = st.ST_FRAMES_LEN
+ST_DFG_RANGES = st.ST_DFG_RANGES
+ST_DFG_RLEN = st.ST_DFG_RLEN
+ST_DFG_RCAP = st.ST_DFG_RCAP
+ST_DFG_RESV = st.ST_DFG_RESV
+ST_DFG_RESV_LEN = st.ST_DFG_RESV_LEN
+ST_DFG_ELF = st.ST_DFG_ELF
+ST_PMAP_OLD = st.ST_PMAP_OLD
+ST_PMAP_NEW = st.ST_PMAP_NEW
+ST_PMAP_LEN = st.ST_PMAP_LEN
+ST_DFG_SHADERS = st.ST_DFG_SHADERS
+ST_DFG_SHLEN = st.ST_DFG_SHLEN
+ST_DFG_SHCAP = st.ST_DFG_SHCAP
+ST_DFG_FLC = st.ST_DFG_FLC
+ST_PCHKS = st.ST_PCHKS
+ST_PCHK_LEN = st.ST_PCHK_LEN
+ST_PCHK_CAP = st.ST_PCHK_CAP
+ST_EXPAND_NOTES = st.ST_EXPAND_NOTES
+ST_EXPAND_NOTE_LEN = st.ST_EXPAND_NOTE_LEN
+ST_EXPAND_NOTE_CAP = st.ST_EXPAND_NOTE_CAP
+ST_EVAL_GEN = st.ST_EVAL_GEN
+ST_PROJ_ROOT = st.ST_PROJ_ROOT
+ST_CONFIG_PATH = st.ST_CONFIG_PATH
+ST_STD_DIR = st.ST_STD_DIR
+ST_PKG_NAMES = st.ST_PKG_NAMES
+ST_PKG_PATHS = st.ST_PKG_PATHS
+ST_PKG_LEN = st.ST_PKG_LEN
+ST_PKG_CAP = st.ST_PKG_CAP
+ST_FUZZ_COV = st.ST_FUZZ_COV
+ST_FUZZ_COV_ID = st.ST_FUZZ_COV_ID
+ST_DFG_HLOCS = st.ST_DFG_HLOCS
+ST_DFG_HLOC_LEN = st.ST_DFG_HLOC_LEN
+ST_DFG_HLOC_CAP = st.ST_DFG_HLOC_CAP
+ST_DFG_HLOCALS = st.ST_DFG_HLOCALS
+ST_DFG_HLOCAL_LEN = st.ST_DFG_HLOCAL_LEN
+ST_DFG_HLOCAL_CAP = st.ST_DFG_HLOCAL_CAP
+ST_EXPAND_OUT = st.ST_EXPAND_OUT
+ST_EXE_CTX = st.ST_EXE_CTX
+ST_AL_CLOBS = st.ST_AL_CLOBS
+ST_AL_CLOB_LEN = st.ST_AL_CLOB_LEN
+ST_SLAB_HEAD = st.ST_SLAB_HEAD
+ST_OUT_MMAP = st.ST_OUT_MMAP
+ST_CWD_CACHE = st.ST_CWD_CACHE
+ST_INTERN_TBL = st.ST_INTERN_TBL
+ST_LEX_SCRATCH = st.ST_LEX_SCRATCH
+ST_LEX_SCRATCH_CAP = st.ST_LEX_SCRATCH_CAP
+ST_LEX_SCRATCH1 = st.ST_LEX_SCRATCH1
+ST_LEX_SCRATCH1_CAP = st.ST_LEX_SCRATCH1_CAP
+ST_LEX_SCRATCH2 = st.ST_LEX_SCRATCH2
+ST_LEX_SCRATCH2_CAP = st.ST_LEX_SCRATCH2_CAP
+ST_LEX_SCRATCH3 = st.ST_LEX_SCRATCH3
+ST_LEX_SCRATCH3_CAP = st.ST_LEX_SCRATCH3_CAP
+ST_DO_SCRATCH = st.ST_DO_SCRATCH
+ST_DO_SCRATCH_CAP = st.ST_DO_SCRATCH_CAP
+ST_EMBED_SRC = st.ST_EMBED_SRC
+ST_INCBINS = st.ST_INCBINS
+ST_INCBIN_LEN = st.ST_INCBIN_LEN
+ST_INCBIN_CAP = st.ST_INCBIN_CAP
+ST_EXE_IS_LIB = st.ST_EXE_IS_LIB
+ST_EXE_LIB_ID = st.ST_EXE_LIB_ID
+ST_LIB_IMPS = st.ST_LIB_IMPS
+ST_LIB_IMP_LEN = st.ST_LIB_IMP_LEN
+ST_LIB_IMP_CAP = st.ST_LIB_IMP_CAP
+ST_LIB_SLOTS = st.ST_LIB_SLOTS
+ST_LIB_SLOT_LEN = st.ST_LIB_SLOT_LEN
+ST_LIB_SLOT_CAP = st.ST_LIB_SLOT_CAP
+ST_EXPORT_CAP = st.ST_EXPORT_CAP
+ST_CONTRACT_CAP = st.ST_CONTRACT_CAP
+ST_REG_CAP = st.ST_REG_CAP
+ST_CONTRACT_STEPS = st.ST_CONTRACT_STEPS
+ST_STDIN_BUF = st.ST_STDIN_BUF
+ST_STDIN_LEN = st.ST_STDIN_LEN
+ST_ONLY_SYMS = st.ST_ONLY_SYMS
+ST_ONLY_LEN = st.ST_ONLY_LEN
+ST_ONLY_CAP = st.ST_ONLY_CAP
+ST_BASE_DIR = st.ST_BASE_DIR
+ST_CLI_PINS = st.ST_CLI_PINS
+ST_CLI_PIN_LEN = st.ST_CLI_PIN_LEN
+ST_CLI_PIN_CAP = st.ST_CLI_PIN_CAP
+ST_LAST_ERR_FILE = st.ST_LAST_ERR_FILE
+ST_LAST_ERR_LINE = st.ST_LAST_ERR_LINE
+ST_LAST_ERR_MSG = st.ST_LAST_ERR_MSG
+ST_QUERY_LINE = st.ST_QUERY_LINE
+ST_QUERY_OUT = st.ST_QUERY_OUT
+ST_MOD_ALIAS_HT = st.ST_MOD_ALIAS_HT
+ST_MOD_ALIAS_MASK = st.ST_MOD_ALIAS_MASK
+ST_MOD_ALIAS_CNT = st.ST_MOD_ALIAS_CNT
+ST_CT_HT = st.ST_CT_HT
+ST_CT_HT_MASK = st.ST_CT_HT_MASK
+ST_ADV_CTX_OUT = st.ST_ADV_CTX_OUT
+ST_SYM_HT_MASK = st.ST_SYM_HT_MASK
+ST_LOC_HT_MASK = st.ST_LOC_HT_MASK
+ST_SYM_HT_CNT = st.ST_SYM_HT_CNT
+ST_LOC_HT_CNT = st.ST_LOC_HT_CNT
+ST_OPT_LEVEL = st.ST_OPT_LEVEL
+ST_OPT_APPLIED = st.ST_OPT_APPLIED
+ST_PROVE_CLAUSES = st.ST_PROVE_CLAUSES
+ST_PROVE_CLAUSE_LEN = st.ST_PROVE_CLAUSE_LEN
+ST_PROVE_CLAUSE_CAP = st.ST_PROVE_CLAUSE_CAP
+ST_PROVE_ANNOTS = st.ST_PROVE_ANNOTS
+ST_PROVE_ANNOT_LEN = st.ST_PROVE_ANNOT_LEN
+ST_PROVE_ANNOT_CAP = st.ST_PROVE_ANNOT_CAP
+ST_DLLEXPORT = st.ST_DLLEXPORT
+ST_PROJ_NAME = st.ST_PROJ_NAME
+ST_PROJ_TARGETS = st.ST_PROJ_TARGETS
+ST_PROJ_OPT = st.ST_PROJ_OPT
+ST_PROJ_PRUNE = st.ST_PROJ_PRUNE
+ST_PROJ_GPU = st.ST_PROJ_GPU
+ST_PROJ_INCLUDE = st.ST_PROJ_INCLUDE
+ST_CHK_PROFILE = st.ST_CHK_PROFILE
+ST_CHK_FLAGS_SET = st.ST_CHK_FLAGS_SET
+ST_CHK_FLAGS_VAL = st.ST_CHK_FLAGS_VAL
+ST_BIN_TBL = st.ST_BIN_TBL
+ST_BIN_LEN = st.ST_BIN_LEN
+ST_BIN_CAP = st.ST_BIN_CAP
+ST_CHK_MAX_STEPS = st.ST_CHK_MAX_STEPS
+ST_SIZE = st.ST_SIZE
+MAM_FILE = st.MAM_FILE
+MAM_LINE = st.MAM_LINE
+MAM_CMP_START = st.MAM_CMP_START
+MAM_BODY_START = st.MAM_BODY_START
+MAM_BODY_END = st.MAM_BODY_END
+MAM_HAS_EXIT = st.MAM_HAS_EXIT
+MAM_EXIT_IDX = st.MAM_EXIT_IDX
+MAM_MOD = st.MAM_MOD
+MAM_SIZE = st.MAM_SIZE
+CT_MOD = st.CT_MOD
+CT_NAME = st.CT_NAME
+CT_FILE = st.CT_FILE
+CT_LINE = st.CT_LINE
+CT_IN_MASK = st.CT_IN_MASK
+CT_IN_VEC = st.CT_IN_VEC
+CT_OUT_MASK = st.CT_OUT_MASK
+CT_OUT_VEC = st.CT_OUT_VEC
+CT_CLOB_MASK = st.CT_CLOB_MASK
+CT_CLOB_VEC = st.CT_CLOB_VEC
+CT_FLAGS = st.CT_FLAGS
+CT_STACK_MAX = st.CT_STACK_MAX
+CT_STACK_NET = st.CT_STACK_NET
+CT_SIZE = st.CT_SIZE
+PC_REQUIRES = st.PC_REQUIRES
+PC_ENSURES = st.PC_ENSURES
+PC_READS = st.PC_READS
+PC_WRITES = st.PC_WRITES
+PC_DISJOINT = st.PC_DISJOINT
+PCL_CT_IDX = st.PCL_CT_IDX
+PCL_KIND = st.PCL_KIND
+PCL_FILE = st.PCL_FILE
+PCL_LINE = st.PCL_LINE
+PCL_TEXT = st.PCL_TEXT
+PCL_MOD = st.PCL_MOD
+PCL_SIZE = st.PCL_SIZE
+PA_INVARIANT = st.PA_INVARIANT
+PA_ASSERT = st.PA_ASSERT
+PA_ASSUME = st.PA_ASSUME
+PA_DECREASES = st.PA_DECREASES
+PAN_FILE = st.PAN_FILE
+PAN_LINE = st.PAN_LINE
+PAN_KIND = st.PAN_KIND
+PAN_TEXT = st.PAN_TEXT
+PAN_SIZE = st.PAN_SIZE
+PROVEF_EQUIV = st.PROVEF_EQUIV
+PROVEF_CHECK_MEM = st.PROVEF_CHECK_MEM
+PROVEF_CHECK_ARITH = st.PROVEF_CHECK_ARITH
+AI_IGN_FILE = st.AI_IGN_FILE
+AI_IGN_LINE = st.AI_IGN_LINE
+AI_IGN_TEXT = st.AI_IGN_TEXT
+AI_IGN_SIZE = st.AI_IGN_SIZE
+CBF_MOD = st.CBF_MOD
+CBF_SNAME = st.CBF_SNAME
+CBF_FNAME = st.CBF_FNAME
+CBF_OFF = st.CBF_OFF
+CBF_FILE = st.CBF_FILE
+CBF_LINE = st.CBF_LINE
+CBF_TEXT = st.CBF_TEXT
+CBF_SIZE = st.CBF_SIZE
+RG_MOD = st.RG_MOD
+RG_NAME = st.RG_NAME
+RG_EMITTED = st.RG_EMITTED
+RG_STMTS = st.RG_STMTS
+RG_STMT_LEN = st.RG_STMT_LEN
+RG_STMT_CAP = st.RG_STMT_CAP
+RG_ASSERTS = st.RG_ASSERTS
+RG_ASRT_LEN = st.RG_ASRT_LEN
+RG_ASRT_CAP = st.RG_ASRT_CAP
+RG_MCASES = st.RG_MCASES
+RG_MCASE_LEN = st.RG_MCASE_LEN
+RG_MCASE_CAP = st.RG_MCASE_CAP
+RG_REQS = st.RG_REQS
+RG_ALIGN = st.RG_ALIGN
+RG_HAS_ATTRS = st.RG_HAS_ATTRS
+RG_ATTRS = st.RG_ATTRS
+RG_FROM_IMP = st.RG_FROM_IMP
+RG_DATA_BUF = st.RG_DATA_BUF
+RG_DATA_LEN = st.RG_DATA_LEN
+RG_RELOCS = st.RG_RELOCS
+RG_RELOC_LEN = st.RG_RELOC_LEN
+RG_ADDR_EXPR = st.RG_ADDR_EXPR
+RG_ADDR_MOD = st.RG_ADDR_MOD
+RG_ADDR_SCOPE = st.RG_ADDR_SCOPE
+RG_PARAMS = st.RG_PARAMS
+RG_PARAM_LEN = st.RG_PARAM_LEN
+RG_MARMS = st.RG_MARMS
+RG_MARM_LEN = st.RG_MARM_LEN
+RG_RELOC_CAP = st.RG_RELOC_CAP
+RG_SIZE = st.RG_SIZE
+RP_NAME = st.RP_NAME
+RP_DEFAULT = st.RP_DEFAULT
+RP_ARG = st.RP_ARG
+RP_ARG_MOD = st.RP_ARG_MOD
+RP_ARG_SCOPE = st.RP_ARG_SCOPE
+RP_ARG_REGION = st.RP_ARG_REGION
+RP_EVAL = st.RP_EVAL
+RP_SIZE = st.RP_SIZE
+ED_MOD = st.ED_MOD
+ED_NAME = st.ED_NAME
+ED_META = st.ED_META
+ED_FILE = st.ED_FILE
+ED_LINE = st.ED_LINE
+ED_SIZE = st.ED_SIZE
+OR_OFFSET = st.OR_OFFSET
+OR_TYPE = st.OR_TYPE
+OR_SYM = st.OR_SYM
+OR_ADDEND = st.OR_ADDEND
+OR_SIZE = st.OR_SIZE
+MC_MID = st.MC_MID
+MC_MOD = st.MC_MOD
+MC_SCOPE = st.MC_SCOPE
+MC_IS_ZERO = st.MC_IS_ZERO
+MC_EXPR = st.MC_EXPR
+MC_LINE = st.MC_LINE
+MC_FILE = st.MC_FILE
+MC_STMT_IDX = st.MC_STMT_IDX
+MC_SIZE = st.MC_SIZE
+AS_MOD = st.AS_MOD
+AS_SCOPE = st.AS_SCOPE
+AS_STMT = st.AS_STMT
+AS_LHS = st.AS_LHS
+AS_OP = st.AS_OP
+AS_RHS = st.AS_RHS
+AS_LINE = st.AS_LINE
+AS_FILE = st.AS_FILE
+AS_SIZE = st.AS_SIZE
+TOK_EOF = st.TOK_EOF
+TOK_NEWLINE = st.TOK_NEWLINE
+TOK_IDENT = st.TOK_IDENT
+TOK_DOT_IDENT = st.TOK_DOT_IDENT
+TOK_INT = st.TOK_INT
+TOK_STRING = st.TOK_STRING
+TOK_DOLLAR = st.TOK_DOLLAR
+TOK_COLON = st.TOK_COLON
+TOK_COMMA = st.TOK_COMMA
+TOK_LBRACKET = st.TOK_LBRACKET
+TOK_RBRACKET = st.TOK_RBRACKET
+TOK_LPAREN = st.TOK_LPAREN
+TOK_RPAREN = st.TOK_RPAREN
+TOK_PLUS = st.TOK_PLUS
+TOK_MINUS = st.TOK_MINUS
+TOK_STAR = st.TOK_STAR
+TOK_TILDE = st.TOK_TILDE
+TOK_AMP = st.TOK_AMP
+TOK_CARET = st.TOK_CARET
+TOK_PIPE = st.TOK_PIPE
+TOK_SHL = st.TOK_SHL
+TOK_SHR = st.TOK_SHR
+TOK_EQ = st.TOK_EQ
+TOK_DOT = st.TOK_DOT
+TOK_HASH = st.TOK_HASH
+TOK_BANG = st.TOK_BANG
+TOK_EQEQ = st.TOK_EQEQ
+TOK_NEQ = st.TOK_NEQ
+TOK_AT = st.TOK_AT
+TOK_LT = st.TOK_LT
+TOK_LE = st.TOK_LE
+TOK_GT = st.TOK_GT
+TOK_GE = st.TOK_GE
+TOK_PLUSEQ = st.TOK_PLUSEQ
+TOK_MINUSEQ = st.TOK_MINUSEQ
+TOK_AMPEQ = st.TOK_AMPEQ
+TOK_PIPEEQ = st.TOK_PIPEEQ
+TOK_SHLEQ = st.TOK_SHLEQ
+TOK_SHREQ = st.TOK_SHREQ
+TOK_FLOAT = st.TOK_FLOAT
+TOK_LBRACE = st.TOK_LBRACE
+TOK_RBRACE = st.TOK_RBRACE
+TOK_STAREQ = st.TOK_STAREQ
+TOK_ASHREQ = st.TOK_ASHREQ
+TOK_COLONEQ = st.TOK_COLONEQ
+TOK_CARETEQ = st.TOK_CARETEQ
+TK_KIND = st.TK_KIND
+TK_LINE = st.TK_LINE
+TK_TEXT = st.TK_TEXT
+TK_LO = st.TK_LO
+TK_HI = st.TK_HI
+TK_SIZE = st.TK_SIZE
+EXPR_INT = st.EXPR_INT
+EXPR_DOLLAR = st.EXPR_DOLLAR
+EXPR_SYM = st.EXPR_SYM
+EXPR_LOCAL = st.EXPR_LOCAL
+EXPR_QUAL = st.EXPR_QUAL
+EXPR_UNARY = st.EXPR_UNARY
+EXPR_BINARY = st.EXPR_BINARY
+EXPR_PRIV_SYM = st.EXPR_PRIV_SYM
+EXPR_RELOC = st.EXPR_RELOC
+EX_KIND = st.EX_KIND
+EX_LINE = st.EX_LINE
+EX_LO = st.EX_LO
+EX_HI = st.EX_HI
+EX_A = st.EX_A
+EX_B = st.EX_B
+EX_OP = st.EX_OP
+EX_FILE = st.EX_FILE
+EX_SIZE = st.EX_SIZE
+EVF_ADDR = st.EVF_ADDR
+EVF_LABEL_DEP = st.EVF_LABEL_DEP
+EVF_UNRES = st.EVF_UNRES
+MOD_PATH = st.MOD_PATH
+MOD_NORM = st.MOD_NORM
+MOD_NAME = st.MOD_NAME
+MOD_SRC = st.MOD_SRC
+MOD_IN_STACK = st.MOD_IN_STACK
+MOD_ALIASES = st.MOD_ALIASES
+MOD_FLAGS = st.MOD_FLAGS
+MOD_SIZE = st.MOD_SIZE
+MODF_UNIT = st.MODF_UNIT
+MODF_HAS_VER = st.MODF_HAS_VER
+MA_NAME = st.MA_NAME
+MA_TARGET = st.MA_TARGET
+MA_NEXT = st.MA_NEXT
+MA_SIZE = st.MA_SIZE
+SYM_LABEL = st.SYM_LABEL
+SYM_LOCAL_LABEL = st.SYM_LOCAL_LABEL
+SYM_CONST = st.SYM_CONST
+SYM_PRIVATE_LABEL = st.SYM_PRIVATE_LABEL
+SYM_EXTERN = st.SYM_EXTERN
+SYM_ALIAS = st.SYM_ALIAS
+SM_KIND = st.SM_KIND
+SM_NAME = st.SM_NAME
+SM_MOD = st.SM_MOD
+SM_PARENT = st.SM_PARENT
+SM_FILE = st.SM_FILE
+SM_LINE = st.SM_LINE
+SM_ORDER = st.SM_ORDER
+SM_ADDR = st.SM_ADDR
+SM_ADDR_DEF = st.SM_ADDR_DEF
+SM_EVAL_ST = st.SM_EVAL_ST
+SM_CACHE_LO = st.SM_CACHE_LO
+SM_CACHE_HI = st.SM_CACHE_HI
+SM_CACHE_FLG = st.SM_CACHE_FLG
+SM_REG_IDX = st.SM_REG_IDX
+SM_OBJ_META = st.SM_OBJ_META
+SM_SYM_SIZE = st.SM_SYM_SIZE
+SM_SIZE = st.SM_SIZE
+STMT_LABEL = st.STMT_LABEL
+STMT_ANCHOR = st.STMT_ANCHOR
+STMT_DATA = st.STMT_DATA
+STMT_FILL = st.STMT_FILL
+STMT_ALIGN = st.STMT_ALIGN
+STMT_PADTO = st.STMT_PADTO
+STMT_RESERVE = st.STMT_RESERVE
+STMT_INSN = st.STMT_INSN
+STMT_EMIT_REG = st.STMT_EMIT_REG
+SN_KIND = st.SN_KIND
+SN_FILE = st.SN_FILE
+SN_LINE = st.SN_LINE
+SN_MOD = st.SN_MOD
+SN_SCOPE = st.SN_SCOPE
+SN_BITS = st.SN_BITS
+SN_OFFSET = st.SN_OFFSET
+SN_SIZE_B = st.SN_SIZE_B
+SN_ARG1 = st.SN_ARG1
+SN_ARG2 = st.SN_ARG2
+SN_ARG3 = st.SN_ARG3
+SN_SRC_REG = st.SN_SRC_REG
+SN_FRAME_ID = st.SN_FRAME_ID
+SN_SUGAR = st.SN_SUGAR
+SN_MECH_CALL = st.SN_MECH_CALL
+SN_EXP_ID = st.SN_EXP_ID
+SN_SIZE = st.SN_SIZE
+DI_KIND = st.DI_KIND
+DI_LINE = st.DI_LINE
+DI_PTR = st.DI_PTR
+DI_LEN = st.DI_LEN
+DI_SIZE = st.DI_SIZE
+IB_PATH = st.IB_PATH
+IB_DATA = st.IB_DATA
+IB_LEN = st.IB_LEN
+IB_MOD = st.IB_MOD
+IB_SIZE = st.IB_SIZE
 
 // ---- Host OS Syscalls ----
 if_abi darwin_a64
@@ -208,1099 +696,6 @@ else
 	PROT_RW        = 3
 	MAP_PRIV_ANON  = 0x22
 end
-ARENA_SLAB_INIT = 4 * 1024 * 1024   // 4 MiB initial bump slab (holds State + CLI/early allocs)
-ARENA_SLAB_MIN  = 8 * 1024 * 1024   // 8 MiB minimum chained slab size
-SLAB_HDR_SIZE   = 24                // 24-byte slab header: (next_slab, slab_size, _pad)
-OUT_INIT_CAP    = 512 * 1024        // 512 KiB initial output buffer (dedicated mmap, doubles on demand)
-
-// ---- Global State Struct (pointed to by x28) ----
-struct State
-	arena_cur:   u64
-	arena_end:   u64
-	arch:        u64
-	org:         u64
-	has_org:     u64
-	org_blocked: u64
-	err_count:   u64
-	out_buf:     u64
-	out_len:     u64
-	out_cap:     u64
-	mods:        u64
-	mod_len:     u64
-	mod_cap:     u64
-	syms:        u64
-	sym_len:     u64
-	sym_cap:     u64
-	stmts:       u64
-	stmt_len:    u64
-	stmt_cap:    u64
-	parse_ord:   u64
-	dis_bits:    u64
-	dis_src:     u64
-	dis_fd:      u64
-	tmp_buf:     u64
-	cur_file:    u64
-	cur_mod:     u64
-	cur_scope:   u64
-	cur_dollar:  u64
-	allow_unres: u64
-	layout_only: u64
-	max_ord:     u64
-	had_unres:   u64
-	mcases:      u64
-	mcase_len:   u64
-	mcase_cap:   u64
-	next_mid:    u64
-	inc_dirs:    u64
-	inc_len:     u64
-	cli_defs:    u64
-	cli_def_len: u64
-	asserts:     u64
-	assert_len:  u64
-	assert_cap:  u64
-	regions:     u64
-	reg_len:     u64
-	act_reg:     u64
-	dollar_inv:  u64
-	sym_ht:      u64
-	loc_ht:      u64
-	map_path:    u64
-	list_path:   u64
-	act_frame:   u64
-	eval_frame:  u64
-	next_frame:  u64
-	frame_consts:    u64
-	frame_const_len: u64
-	frame_const_cap: u64
-	out_fmt:         u64
-	emit_reg:        u64
-	exports:         u64
-	export_len:      u64
-	ev_rsym:         u64
-	ev_rreg:         u64
-	ev_radd:         u64
-	ev_rop:          u64
-	cur_stmt_off:    u64
-	contracts:       u64
-	contract_len:    u64
-	adv_flags:       u64
-	adv_hides:       u64
-	adv_hide_len:    u64
-	adv_ignores:     u64
-	adv_ignore_len:  u64
-	collect_adv:     u64
-	diag_quiet:      u64
-	eval_region:     i64
-	shaders:         u64
-	shader_len:      u64
-	shader_cap:      u64
-	show_expand:     u64
-	marms:           u64
-	marm_len:        u64
-	abi:             u64
-	abi_name:        u64
-	arch_explicit:   u64
-	inc_logical:     u64
-	gpu:             u64
-	gpu_name:        u64
-	gc_enabled:      u64
-	gc_kept:         u64
-	gc_pruned:       u64
-	gc_stmts_rm:     u64
-	defogger_path:       u64
-	cur_exp:         u64
-	exp_buf:         u64
-	exp_len:         u64
-	exp_cap:         u64
-	frames_buf:      u64
-	frames_len:      u64
-	defogger_ranges:     u64
-	defogger_rlen:       u64
-	defogger_rcap:       u64
-	defogger_resv:       u64
-	defogger_resv_len:   u64
-	defogger_elf:        u64
-	cb_fields:       u64
-	cb_field_len:    u64
-	pmap_old:        u64
-	pmap_new:        u64
-	pmap_len:        u64
-	defogger_shaders:    u64
-	defogger_shader_len: u64
-	defogger_shader_cap: u64
-	defogger_flc:        u64
-	dep_path:        u64
-	dep_list:        u64
-	dep_len:         u64
-	dep_cap:         u64
-	pins:            u64
-	pin_len:         u64
-	port_chks:       u64
-	port_chk_len:    u64
-	port_chk_cap:    u64
-	expand_notes:    u64
-	expand_note_len: u64
-	expand_note_cap: u64
-	eval_gen:        u64
-	proj_root:       u64
-	config_path:     u64
-	std_dir:         u64
-	pkg_names:       u64
-	pkg_paths:       u64
-	pkg_len:         u64
-	expand_out:      u64
-	exe_ctx:         u64
-	al_clobs:        u64
-	al_clob_len:     u64
-	slab_head:       u64
-	out_mmap:        u64
-	cwd_cache:       u64
-	intern_tbl:      u64
-	lex_scratch:     u64
-	lex_scratch_cap: u64
-	lex_scratch1:    u64
-	lex_scratch1_cap: u64
-	lex_scratch2:    u64
-	lex_scratch2_cap: u64
-	lex_scratch3:    u64
-	lex_scratch3_cap: u64
-	do_scratch:      u64
-	do_scratch_cap:  u64
-	embed_src:       u64
-	incbins:         u64
-	incbin_len:      u64
-	incbin_cap:      u64
-	exe_is_lib:      u64
-	exe_lib_id:      u64
-	lib_imps:        u64
-	lib_imp_len:     u64
-	lib_imp_cap:     u64
-	lib_slots:       u64
-	lib_slot_len:    u64
-	lib_slot_cap:    u64
-	export_cap:      u64
-	contract_cap:    u64
-	reg_cap:         u64
-	contract_steps:  u64
-	pkg_cap:         u64
-	fuzz_cov:        u64
-	fuzz_cov_id:     u64
-	dfg_hlocs:       u64
-	dfg_hloc_len:    u64
-	dfg_hloc_cap:    u64
-	dfg_hlocals:     u64
-	dfg_hlocal_len:  u64
-	dfg_hlocal_cap:  u64
-	stdin_buf:       u64
-	stdin_len:       u64
-	only_syms:       u64
-	only_len:        u64
-	only_cap:        u64
-	base_dir:        u64
-	cli_pins:        u64
-	cli_pin_len:     u64
-	cli_pin_cap:     u64
-	last_err_file:   u64
-	last_err_line:   u64
-	last_err_msg:    u64
-	query_line:      u64
-	query_out:       u64
-	mod_alias_ht:    u64
-	mod_alias_mask:  u64
-	mod_alias_cnt:   u64
-	ct_ht:           u64
-	ct_ht_mask:      u64
-	adv_ctx_out:     u64
-	sym_ht_mask:     u64
-	loc_ht_mask:     u64
-	sym_ht_cnt:      u64
-	loc_ht_cnt:      u64
-	opt_level:       u64
-	opt_applied:     u64
-	prove_clauses:   u64
-	prove_clause_len: u64
-	prove_clause_cap: u64
-	prove_annots:    u64
-	prove_annot_len: u64
-	prove_annot_cap: u64
-	dllexport:       u64
-	proj_name:       u64
-	proj_targets:    u64
-	proj_opt:        u64
-	proj_prune:      u64
-	proj_gpu:        u64
-	proj_include:    u64
-	chk_profile:     u64
-	chk_flags_set:   u64
-	chk_flags_val:   u64
-	bin_tbl:         u64
-	bin_len:         u64
-	bin_cap:         u64
-	chk_max_steps:   u64
-end
-assert State.SIZE == 1776
-assert (State.SIZE & 7) == 0
-assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
-
-// AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
-ALC_FILE  = 0
-ALC_LINE  = 8
-ALC_RD    = 16
-ALC_WR    = 24
-ALC_WLINE = 32
-ALC_SLOT  = 40      // 0 = aapcs64 (x0), 1 = aapcs64 (x1), 2 = sysv_x64 (rdx)
-ALC_SIZE  = 48
-
-ST_ARENA_CUR   = State.arena_cur
-ST_ARENA_END   = State.arena_end
-ST_ARCH        = State.arch
-ST_ORG         = State.org
-ST_HAS_ORG     = State.has_org
-ST_ORG_BLOCKED = State.org_blocked
-ST_ERR_COUNT   = State.err_count
-ST_OUT_BUF     = State.out_buf
-ST_OUT_LEN     = State.out_len
-ST_OUT_CAP     = State.out_cap
-ST_MODS        = State.mods
-ST_MOD_LEN     = State.mod_len
-ST_MOD_CAP     = State.mod_cap
-ST_SYMS        = State.syms
-ST_SYM_LEN     = State.sym_len
-ST_SYM_CAP     = State.sym_cap
-ST_STMTS       = State.stmts
-ST_STMT_LEN    = State.stmt_len
-ST_STMT_CAP    = State.stmt_cap
-ST_PARSE_ORD   = State.parse_ord
-ST_DIS_BITS    = State.dis_bits
-ST_DIS_SRC     = State.dis_src
-ST_DIS_FD      = State.dis_fd
-ST_TMP_BUF     = State.tmp_buf
-ST_CUR_FILE    = State.cur_file
-ST_CUR_MOD     = State.cur_mod
-ST_CUR_SCOPE   = State.cur_scope
-ST_CUR_DOLLAR  = State.cur_dollar
-ST_ALLOW_UNRES = State.allow_unres
-ST_LAYOUT_ONLY = State.layout_only
-ST_MAX_ORD     = State.max_ord
-ST_HAD_UNRES   = State.had_unres
-ST_MCASES      = State.mcases
-ST_MCASE_LEN   = State.mcase_len
-ST_MCASE_CAP   = State.mcase_cap
-ST_NEXT_MID    = State.next_mid
-ST_INC_DIRS    = State.inc_dirs
-ST_INC_LEN     = State.inc_len
-ST_CLI_DEFS    = State.cli_defs
-ST_CLI_DEF_LEN = State.cli_def_len
-ST_ASSERTS     = State.asserts
-ST_ASSERT_LEN  = State.assert_len
-ST_ASSERT_CAP  = State.assert_cap
-ST_REGIONS     = State.regions
-ST_REG_LEN     = State.reg_len
-ST_ACT_REG     = State.act_reg
-ST_DOLLAR_INV  = State.dollar_inv
-ST_SYM_HT          = State.sym_ht
-ST_LOC_HT          = State.loc_ht
-ST_MAP_PATH        = State.map_path
-ST_LIST_PATH       = State.list_path
-ST_DEP_PATH        = State.dep_path
-ST_DEP_LIST        = State.dep_list
-ST_DEP_LEN         = State.dep_len
-ST_DEP_CAP         = State.dep_cap
-ST_ACT_FRAME       = State.act_frame
-ST_EVAL_FRAME      = State.eval_frame
-ST_NEXT_FRAME      = State.next_frame
-ST_FRAME_CONSTS    = State.frame_consts
-ST_FRAME_CONST_LEN = State.frame_const_len
-ST_FRAME_CONST_CAP = State.frame_const_cap
-ST_OUT_FMT         = State.out_fmt
-ST_EMIT_REG        = State.emit_reg
-ST_EXPORTS         = State.exports
-ST_EXPORT_LEN      = State.export_len
-ST_EV_RSYM         = State.ev_rsym
-ST_EV_RREG         = State.ev_rreg
-ST_EV_RADD         = State.ev_radd
-ST_EV_ROP          = State.ev_rop
-ST_CUR_STMT_OFF    = State.cur_stmt_off
-ST_CONTRACTS       = State.contracts
-ST_CONTRACT_LEN    = State.contract_len
-ST_PINS            = State.pins
-ST_PIN_LEN         = State.pin_len
-ST_ADV_FLAGS       = State.adv_flags
-ST_ADV_HIDES       = State.adv_hides
-ST_ADV_HIDE_LEN    = State.adv_hide_len
-ST_ADV_IGNORES     = State.adv_ignores
-ST_ADV_IGNORE_LEN  = State.adv_ignore_len
-ST_CB_FIELDS       = State.cb_fields
-ST_CB_FIELD_LEN    = State.cb_field_len
-ST_COLLECT_ADV     = State.collect_adv
-ST_DIAG_QUIET      = State.diag_quiet
-ST_EVAL_REGION     = State.eval_region
-ST_SHADERS         = State.shaders
-ST_SHADER_LEN      = State.shader_len
-ST_SHADER_CAP      = State.shader_cap
-ST_SHOW_EXPAND     = State.show_expand
-ST_MARMS           = State.marms
-ST_MARM_LEN        = State.marm_len
-ST_ABI             = State.abi
-ST_ABI_NAME        = State.abi_name
-ST_ARCH_EXPLICIT   = State.arch_explicit
-ST_INC_LOGICAL     = State.inc_logical
-ST_GPU             = State.gpu
-ST_GPU_NAME        = State.gpu_name
-ST_GC_ENABLED      = State.gc_enabled
-ST_GC_KEPT         = State.gc_kept
-ST_GC_PRUNED       = State.gc_pruned
-ST_GC_STMTS_RM     = State.gc_stmts_rm
-ST_DEFOGGER_PATH   = State.defogger_path
-ST_CUR_EXP         = State.cur_exp
-ST_EXP_BUF         = State.exp_buf
-ST_EXP_LEN         = State.exp_len
-ST_EXP_CAP         = State.exp_cap
-ST_FRAMES_BUF      = State.frames_buf
-ST_FRAMES_LEN      = State.frames_len
-ST_DFG_RANGES      = State.defogger_ranges
-ST_DFG_RLEN        = State.defogger_rlen
-ST_DFG_RCAP        = State.defogger_rcap
-ST_DFG_RESV        = State.defogger_resv
-ST_DFG_RESV_LEN    = State.defogger_resv_len
-ST_DFG_ELF         = State.defogger_elf
-ST_PMAP_OLD        = State.pmap_old
-ST_PMAP_NEW        = State.pmap_new
-ST_PMAP_LEN        = State.pmap_len
-ST_DFG_SHADERS     = State.defogger_shaders
-ST_DFG_SHLEN       = State.defogger_shader_len
-ST_DFG_SHCAP       = State.defogger_shader_cap
-ST_DFG_FLC         = State.defogger_flc
-ST_PCHKS           = State.port_chks
-ST_PCHK_LEN        = State.port_chk_len
-ST_PCHK_CAP        = State.port_chk_cap
-ST_EXPAND_NOTES    = State.expand_notes
-ST_EXPAND_NOTE_LEN = State.expand_note_len
-ST_EXPAND_NOTE_CAP = State.expand_note_cap
-ST_EVAL_GEN        = State.eval_gen
-ST_PROJ_ROOT       = State.proj_root
-ST_CONFIG_PATH     = State.config_path
-ST_STD_DIR         = State.std_dir
-ST_PKG_NAMES       = State.pkg_names
-ST_PKG_PATHS       = State.pkg_paths
-ST_PKG_LEN         = State.pkg_len
-ST_PKG_CAP         = State.pkg_cap
-ST_FUZZ_COV        = State.fuzz_cov
-ST_FUZZ_COV_ID     = State.fuzz_cov_id
-ST_DFG_HLOCS       = State.dfg_hlocs
-ST_DFG_HLOC_LEN    = State.dfg_hloc_len
-ST_DFG_HLOC_CAP    = State.dfg_hloc_cap
-ST_DFG_HLOCALS     = State.dfg_hlocals
-ST_DFG_HLOCAL_LEN  = State.dfg_hlocal_len
-ST_DFG_HLOCAL_CAP  = State.dfg_hlocal_cap
-ST_EXPAND_OUT      = State.expand_out
-ST_EXE_CTX         = State.exe_ctx
-ST_AL_CLOBS        = State.al_clobs
-ST_AL_CLOB_LEN     = State.al_clob_len
-ST_SLAB_HEAD       = State.slab_head
-ST_OUT_MMAP        = State.out_mmap
-ST_CWD_CACHE       = State.cwd_cache
-ST_INTERN_TBL       = State.intern_tbl
-ST_LEX_SCRATCH      = State.lex_scratch
-ST_LEX_SCRATCH_CAP  = State.lex_scratch_cap
-ST_LEX_SCRATCH1     = State.lex_scratch1
-ST_LEX_SCRATCH1_CAP = State.lex_scratch1_cap
-ST_LEX_SCRATCH2     = State.lex_scratch2
-ST_LEX_SCRATCH2_CAP = State.lex_scratch2_cap
-ST_LEX_SCRATCH3     = State.lex_scratch3
-ST_LEX_SCRATCH3_CAP = State.lex_scratch3_cap
-ST_DO_SCRATCH       = State.do_scratch
-ST_DO_SCRATCH_CAP   = State.do_scratch_cap
-ST_EMBED_SRC       = State.embed_src
-ST_INCBINS         = State.incbins
-ST_INCBIN_LEN      = State.incbin_len
-ST_INCBIN_CAP      = State.incbin_cap
-ST_EXE_IS_LIB      = State.exe_is_lib
-ST_EXE_LIB_ID      = State.exe_lib_id
-ST_LIB_IMPS        = State.lib_imps
-ST_LIB_IMP_LEN     = State.lib_imp_len
-ST_LIB_IMP_CAP     = State.lib_imp_cap
-ST_LIB_SLOTS       = State.lib_slots
-ST_LIB_SLOT_LEN    = State.lib_slot_len
-ST_LIB_SLOT_CAP    = State.lib_slot_cap
-ST_EXPORT_CAP      = State.export_cap
-ST_CONTRACT_CAP    = State.contract_cap
-ST_REG_CAP         = State.reg_cap
-ST_CONTRACT_STEPS  = State.contract_steps
-ST_STDIN_BUF       = State.stdin_buf
-ST_STDIN_LEN       = State.stdin_len
-ST_ONLY_SYMS       = State.only_syms
-ST_ONLY_LEN        = State.only_len
-ST_ONLY_CAP        = State.only_cap
-ST_BASE_DIR        = State.base_dir
-ST_CLI_PINS        = State.cli_pins
-ST_CLI_PIN_LEN     = State.cli_pin_len
-ST_CLI_PIN_CAP     = State.cli_pin_cap
-ST_LAST_ERR_FILE   = State.last_err_file
-ST_LAST_ERR_LINE   = State.last_err_line
-ST_LAST_ERR_MSG    = State.last_err_msg
-ST_QUERY_LINE      = State.query_line
-ST_QUERY_OUT       = State.query_out
-ST_MOD_ALIAS_HT    = State.mod_alias_ht
-ST_MOD_ALIAS_MASK  = State.mod_alias_mask
-ST_MOD_ALIAS_CNT   = State.mod_alias_cnt
-ST_CT_HT           = State.ct_ht
-ST_CT_HT_MASK      = State.ct_ht_mask
-ST_ADV_CTX_OUT     = State.adv_ctx_out
-ST_SYM_HT_MASK     = State.sym_ht_mask
-ST_LOC_HT_MASK     = State.loc_ht_mask
-ST_SYM_HT_CNT      = State.sym_ht_cnt
-ST_LOC_HT_CNT      = State.loc_ht_cnt
-ST_OPT_LEVEL       = State.opt_level
-ST_OPT_APPLIED     = State.opt_applied
-ST_PROVE_CLAUSES   = State.prove_clauses
-ST_PROVE_CLAUSE_LEN = State.prove_clause_len
-ST_PROVE_CLAUSE_CAP = State.prove_clause_cap
-ST_PROVE_ANNOTS    = State.prove_annots
-ST_PROVE_ANNOT_LEN = State.prove_annot_len
-ST_PROVE_ANNOT_CAP = State.prove_annot_cap
-ST_DLLEXPORT       = State.dllexport
-ST_PROJ_NAME       = State.proj_name
-ST_PROJ_TARGETS    = State.proj_targets
-ST_PROJ_OPT        = State.proj_opt
-ST_PROJ_PRUNE      = State.proj_prune
-ST_PROJ_GPU        = State.proj_gpu
-ST_PROJ_INCLUDE    = State.proj_include
-ST_CHK_PROFILE     = State.chk_profile
-ST_CHK_FLAGS_SET   = State.chk_flags_set
-ST_CHK_FLAGS_VAL   = State.chk_flags_val
-ST_BIN_TBL         = State.bin_tbl
-ST_BIN_LEN         = State.bin_len
-ST_BIN_CAP         = State.bin_cap
-ST_CHK_MAX_STEPS   = State.chk_max_steps
-ST_SIZE            = State.SIZE
-
-// MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
-MAM_FILE       = 0
-MAM_LINE       = 8
-MAM_CMP_START  = 16
-MAM_BODY_START = 24
-MAM_BODY_END   = 32
-MAM_HAS_EXIT   = 40
-MAM_EXIT_IDX   = 48
-MAM_MOD        = 56
-MAM_SIZE       = 64
-
-struct ContractDecl
-	mod_idx:   u64
-	sym_name:  u64
-	file:      u64
-	line:      u64
-	in_mask:   u64
-	in_vec:    u64
-	out_mask:  u64
-	out_vec:   u64
-	clob_mask: u64
-	clob_vec:  u64
-	flags:     u64
-	stack_max: u64
-	stack_net: u64
-end
-assert ContractDecl.SIZE == 104
-CT_MOD       = ContractDecl.mod_idx
-CT_NAME      = ContractDecl.sym_name
-CT_FILE      = ContractDecl.file
-CT_LINE      = ContractDecl.line
-CT_IN_MASK   = ContractDecl.in_mask
-CT_IN_VEC    = ContractDecl.in_vec
-CT_OUT_MASK  = ContractDecl.out_mask
-CT_OUT_VEC   = ContractDecl.out_vec
-CT_CLOB_MASK = ContractDecl.clob_mask
-CT_CLOB_VEC  = ContractDecl.clob_vec
-CT_FLAGS     = ContractDecl.flags
-CT_STACK_MAX = ContractDecl.stack_max
-CT_STACK_NET = ContractDecl.stack_net
-CT_SIZE      = ContractDecl.SIZE
-
-// Formal verification clauses attached to contracts (side-table ST_PROVE_CLAUSES)
-PC_REQUIRES = 1
-PC_ENSURES  = 2
-PC_READS    = 3
-PC_WRITES   = 4
-PC_DISJOINT = 5
-
-struct ProveClause
-	contract_idx: u64
-	kind:         u64
-	file:         u64
-	line:         u64
-	text:         u64
-	mod_idx:      u64
-end
-assert ProveClause.SIZE == 48
-PCL_CT_IDX = ProveClause.contract_idx
-PCL_KIND   = ProveClause.kind
-PCL_FILE   = ProveClause.file
-PCL_LINE   = ProveClause.line
-PCL_TEXT   = ProveClause.text
-PCL_MOD    = ProveClause.mod_idx
-PCL_SIZE   = ProveClause.SIZE
-
-// Inline formal verification annotations from // prove: ... (ST_PROVE_ANNOTS)
-PA_INVARIANT = 1
-PA_ASSERT    = 2
-PA_ASSUME    = 3
-PA_DECREASES = 4
-
-struct ProveAnnot
-	file:     u64
-	line:     u64
-	kind:     u64
-	text:     u64
-	reserved: u64
-end
-assert ProveAnnot.SIZE == 40
-PAN_FILE = ProveAnnot.file
-PAN_LINE = ProveAnnot.line
-PAN_KIND = ProveAnnot.kind
-PAN_TEXT = ProveAnnot.text
-PAN_SIZE = ProveAnnot.SIZE
-
-// Prove mode flags (CliCfg.prove_flags)
-PROVEF_EQUIV       = 1
-PROVEF_CHECK_MEM   = 2
-PROVEF_CHECK_ARITH = 4
-
-struct AdvIgnore
-	file: u64
-	line: u64
-	text: u64
-end
-assert AdvIgnore.SIZE == 24
-AI_IGN_FILE = AdvIgnore.file
-AI_IGN_LINE = AdvIgnore.line
-AI_IGN_TEXT = AdvIgnore.text
-AI_IGN_SIZE = AdvIgnore.SIZE
-
-struct CbFieldRec
-	mod_idx:  u64
-	sname:    u64
-	fname:    u64
-	offset:   u64
-	file:     u64
-	line:     u64
-	cb_text:  u64
-	reserved: u64
-end
-assert CbFieldRec.SIZE == 64
-CBF_MOD    = CbFieldRec.mod_idx
-CBF_SNAME  = CbFieldRec.sname
-CBF_FNAME  = CbFieldRec.fname
-CBF_OFF    = CbFieldRec.offset
-CBF_FILE   = CbFieldRec.file
-CBF_LINE   = CbFieldRec.line
-CBF_TEXT   = CbFieldRec.cb_text
-CBF_SIZE   = CbFieldRec.SIZE
-
-struct RegRec
-	mod_idx:     u64
-	name:        u64
-	emitted:     u64
-	stmts:       u64
-	stmt_len:    u64
-	stmt_cap:    u64
-	asserts:     u64
-	asrt_len:    u64
-	asrt_cap:    u64
-	mcases:      u64
-	mcase_len:   u64
-	mcase_cap:   u64
-	reqs:        u64
-	align_v:     u64
-	has_attrs:   u64
-	attrs:       u64
-	from_import: u64
-	data_buf:    u64
-	data_len:    u64
-	relocs:      u64
-	reloc_len:   u64
-	address_expr: u64
-	address_mod: i64
-	address_scope: i64
-	params:      u64
-	param_len:   u64
-	marms:       u64
-	marm_len:    u64
-	reloc_cap:   u64
-end
-assert RegRec.SIZE == 232
-
-RG_MOD       = RegRec.mod_idx
-RG_NAME      = RegRec.name
-RG_EMITTED   = RegRec.emitted
-RG_STMTS     = RegRec.stmts
-RG_STMT_LEN  = RegRec.stmt_len
-RG_STMT_CAP  = RegRec.stmt_cap
-RG_ASSERTS   = RegRec.asserts
-RG_ASRT_LEN  = RegRec.asrt_len
-RG_ASRT_CAP  = RegRec.asrt_cap
-RG_MCASES    = RegRec.mcases
-RG_MCASE_LEN = RegRec.mcase_len
-RG_MCASE_CAP = RegRec.mcase_cap
-RG_REQS      = RegRec.reqs
-RG_ALIGN     = RegRec.align_v
-RG_HAS_ATTRS = RegRec.has_attrs
-RG_ATTRS     = RegRec.attrs
-RG_FROM_IMP  = RegRec.from_import
-RG_DATA_BUF  = RegRec.data_buf
-RG_DATA_LEN  = RegRec.data_len
-RG_RELOCS    = RegRec.relocs
-RG_RELOC_LEN = RegRec.reloc_len
-RG_ADDR_EXPR = RegRec.address_expr
-RG_ADDR_MOD  = RegRec.address_mod
-RG_ADDR_SCOPE = RegRec.address_scope
-RG_PARAMS    = RegRec.params
-RG_PARAM_LEN = RegRec.param_len
-RG_MARMS     = RegRec.marms
-RG_MARM_LEN  = RegRec.marm_len
-RG_RELOC_CAP = RegRec.reloc_cap
-RG_SIZE      = RegRec.SIZE
-
-struct RegionParam
-	name:      u64
-	default_expr: u64
-	arg_expr:  u64
-	arg_mod:   i64
-	arg_scope: i64
-	arg_region: i64
-	evaluating: u64
-end
-assert RegionParam.SIZE == 56
-RP_NAME = RegionParam.name
-RP_DEFAULT = RegionParam.default_expr
-RP_ARG = RegionParam.arg_expr
-RP_ARG_MOD = RegionParam.arg_mod
-RP_ARG_SCOPE = RegionParam.arg_scope
-RP_ARG_REGION = RegionParam.arg_region
-RP_EVAL = RegionParam.evaluating
-RP_SIZE = RegionParam.SIZE
-
-struct ExportDecl
-	mod_idx: u64
-	name:    u64
-	meta:    u64
-	file:    u64
-	line:    u64
-end
-assert ExportDecl.SIZE == 40
-ED_MOD  = ExportDecl.mod_idx
-ED_NAME = ExportDecl.name
-ED_META = ExportDecl.meta
-ED_FILE = ExportDecl.file
-ED_LINE = ExportDecl.line
-ED_SIZE = ExportDecl.SIZE
-
-struct ObjReloc
-	offset:  u64
-	r_type:  u64
-	sym_idx: u64
-	addend:  u64
-end
-assert ObjReloc.SIZE == 32
-OR_OFFSET = ObjReloc.offset
-OR_TYPE   = ObjReloc.r_type
-OR_SYM    = ObjReloc.sym_idx
-OR_ADDEND = ObjReloc.addend
-OR_SIZE   = ObjReloc.SIZE
-
-struct MatchCase
-	mid:      u64
-	mod_idx:  u64
-	scope:    u64
-	is_zero:  u64
-	expr_ptr: u64
-	line:     u64
-	file:     u64
-	stmt_idx: u64
-end
-assert MatchCase.SIZE == 64
-
-MC_MID      = MatchCase.mid
-MC_MOD      = MatchCase.mod_idx
-MC_SCOPE    = MatchCase.scope
-MC_IS_ZERO  = MatchCase.is_zero
-MC_EXPR     = MatchCase.expr_ptr
-MC_LINE     = MatchCase.line
-MC_FILE     = MatchCase.file
-MC_STMT_IDX = MatchCase.stmt_idx
-MC_SIZE     = MatchCase.SIZE
-
-struct AssertCheck
-	mod_idx:  u64
-	scope:    u64
-	stmt_idx: u64
-	lhs:      u64
-	op:       u64
-	rhs:      u64
-	line:     u64
-	file:     u64
-end
-assert AssertCheck.SIZE == 64
-
-AS_MOD      = AssertCheck.mod_idx
-AS_SCOPE    = AssertCheck.scope
-AS_STMT     = AssertCheck.stmt_idx
-AS_LHS      = AssertCheck.lhs
-AS_OP       = AssertCheck.op
-AS_RHS      = AssertCheck.rhs
-AS_LINE     = AssertCheck.line
-AS_FILE     = AssertCheck.file
-AS_SIZE     = AssertCheck.SIZE
-
-// ---- Token Kinds & Struct ----
-enum Tok
-	EOF
-	NEWLINE
-	IDENT
-	DOT_IDENT
-	INT
-	STRING
-	DOLLAR
-	COLON
-	COMMA
-	LBRACKET
-	RBRACKET
-	LPAREN
-	RPAREN
-	PLUS
-	MINUS
-	STAR
-	TILDE
-	AMP
-	CARET
-	PIPE
-	SHL
-	SHR
-	EQ
-	DOT
-	HASH
-	BANG
-	EQEQ
-	NEQ
-	AT
-	LT
-	LE
-	GT
-	GE
-	PLUSEQ
-	MINUSEQ
-	AMPEQ
-	PIPEEQ
-	SHLEQ
-	SHREQ
-	FLOAT
-	LBRACE
-	RBRACE
-	STAREQ
-	ASHREQ
-	COLONEQ
-	CARETEQ
-end
-assert Tok.COUNT == 46
-
-TOK_EOF       = Tok.EOF
-TOK_NEWLINE   = Tok.NEWLINE
-TOK_IDENT     = Tok.IDENT
-TOK_DOT_IDENT = Tok.DOT_IDENT
-TOK_INT       = Tok.INT
-TOK_STRING    = Tok.STRING
-TOK_DOLLAR    = Tok.DOLLAR
-TOK_COLON     = Tok.COLON
-TOK_COMMA     = Tok.COMMA
-TOK_LBRACKET  = Tok.LBRACKET
-TOK_RBRACKET  = Tok.RBRACKET
-TOK_LPAREN    = Tok.LPAREN
-TOK_RPAREN    = Tok.RPAREN
-TOK_PLUS      = Tok.PLUS
-TOK_MINUS     = Tok.MINUS
-TOK_STAR      = Tok.STAR
-TOK_TILDE     = Tok.TILDE
-TOK_AMP       = Tok.AMP
-TOK_CARET     = Tok.CARET
-TOK_PIPE      = Tok.PIPE
-TOK_SHL       = Tok.SHL
-TOK_SHR       = Tok.SHR
-TOK_EQ        = Tok.EQ
-TOK_DOT       = Tok.DOT
-TOK_HASH      = Tok.HASH
-TOK_BANG      = Tok.BANG
-TOK_EQEQ      = Tok.EQEQ
-TOK_NEQ       = Tok.NEQ
-TOK_AT        = Tok.AT
-TOK_LT        = Tok.LT
-TOK_LE        = Tok.LE
-TOK_GT        = Tok.GT
-TOK_GE        = Tok.GE
-TOK_PLUSEQ    = Tok.PLUSEQ
-TOK_MINUSEQ   = Tok.MINUSEQ
-TOK_AMPEQ     = Tok.AMPEQ
-TOK_PIPEEQ    = Tok.PIPEEQ
-TOK_SHLEQ     = Tok.SHLEQ
-TOK_SHREQ     = Tok.SHREQ
-TOK_FLOAT     = Tok.FLOAT
-TOK_LBRACE    = Tok.LBRACE
-TOK_RBRACE    = Tok.RBRACE
-TOK_STAREQ    = Tok.STAREQ
-TOK_ASHREQ    = Tok.ASHREQ
-TOK_COLONEQ   = Tok.COLONEQ
-TOK_CARETEQ   = Tok.CARETEQ
-
-struct Token
-	kind: u64
-	line: u64
-	text: u64
-	lo:   u64
-	hi:   u64
-end
-assert Token.SIZE == 40
-
-TK_KIND = Token.kind
-TK_LINE = Token.line
-TK_TEXT = Token.text
-TK_LO   = Token.lo
-TK_HI   = Token.hi
-TK_SIZE = Token.SIZE
-
-// ---- Expr Kinds & Struct ----
-enum ExprKind
-	INT
-	DOLLAR
-	SYM
-	LOCAL
-	QUAL
-	UNARY
-	BINARY
-	PRIV_SYM
-	RELOC
-end
-assert ExprKind.COUNT == 9
-
-EXPR_INT      = ExprKind.INT
-EXPR_DOLLAR   = ExprKind.DOLLAR
-EXPR_SYM      = ExprKind.SYM
-EXPR_LOCAL    = ExprKind.LOCAL
-EXPR_QUAL     = ExprKind.QUAL
-EXPR_UNARY    = ExprKind.UNARY
-EXPR_BINARY   = ExprKind.BINARY
-EXPR_PRIV_SYM = ExprKind.PRIV_SYM
-EXPR_RELOC    = ExprKind.RELOC
-
-struct Expr
-	kind: u64
-	line: u64
-	lo:   u64
-	hi:   u64
-	a:    u64
-	b:    u64
-	op:   u64
-	file: u64
-end
-assert Expr.SIZE == 64
-
-EX_KIND = Expr.kind
-EX_LINE = Expr.line
-EX_LO   = Expr.lo
-EX_HI   = Expr.hi
-EX_A    = Expr.a
-EX_B    = Expr.b
-EX_OP   = Expr.op
-EX_FILE = Expr.file
-EX_SIZE = Expr.SIZE
-
-// EvalResult flags (returned in x2 alongside x0=lo, x1=hi)
-EVF_ADDR      = 1
-EVF_LABEL_DEP = 2
-EVF_UNRES     = 4
-
-// ---- Module Struct ----
-// Module.flags packs MODF_UNIT (bit 0), MODF_HAS_VER (bit 1), and SemVer u16s:
-// bits 16..31 = ver_major, bits 32..47 = ver_minor, bits 48..63 = ver_patch.
-struct Module
-	path:     u64
-	norm:     u64
-	name:     u64
-	src:      u64
-	in_stack: u64
-	aliases:  u64
-	flags:    u64
-end
-assert Module.SIZE == 56
-
-MOD_PATH     = Module.path
-MOD_NORM     = Module.norm
-MOD_NAME     = Module.name
-MOD_SRC      = Module.src
-MOD_IN_STACK = Module.in_stack
-MOD_ALIASES  = Module.aliases
-MOD_FLAGS    = Module.flags
-MOD_SIZE     = Module.SIZE
-
-MODF_UNIT    = 1
-MODF_HAS_VER = 2
-
-// ---- Per-Module Lexical Alias Entry ----
-struct ModAlias
-	name:   u64
-	target: u64
-	next:   u64
-end
-assert ModAlias.SIZE == 24
-
-MA_NAME   = ModAlias.name
-MA_TARGET = ModAlias.target
-MA_NEXT   = ModAlias.next
-MA_SIZE   = ModAlias.SIZE
-
-// ---- Symbol Kinds & Struct ----
-enum SymKind
-	LABEL
-	LOCAL_LABEL
-	CONST
-	PRIVATE_LABEL
-	EXTERN
-	ALIAS
-end
-assert SymKind.COUNT == 6
-
-SYM_LABEL         = SymKind.LABEL
-SYM_LOCAL_LABEL   = SymKind.LOCAL_LABEL
-SYM_CONST         = SymKind.CONST
-SYM_PRIVATE_LABEL = SymKind.PRIVATE_LABEL
-SYM_EXTERN        = SymKind.EXTERN
-SYM_ALIAS         = SymKind.ALIAS
-
-struct Symbol
-	kind:      u64
-	name:      u64
-	mod_idx:   u64
-	parent:    u64
-	file:      u64
-	line:      u64
-	order:     u64
-	addr:      u64
-	addr_def:  u64
-	eval_st:   u64
-	cache_lo:  u64
-	cache_hi:  u64
-	cache_flg: u64
-	reg_idx:   u64
-	obj_meta:  u64
-	sym_size:  u64
-end
-assert Symbol.SIZE == 128
-
-SM_KIND      = Symbol.kind
-SM_NAME      = Symbol.name
-SM_MOD       = Symbol.mod_idx
-SM_PARENT    = Symbol.parent
-SM_FILE      = Symbol.file
-SM_LINE      = Symbol.line
-SM_ORDER     = Symbol.order
-SM_ADDR      = Symbol.addr
-SM_ADDR_DEF  = Symbol.addr_def
-SM_EVAL_ST   = Symbol.eval_st
-SM_CACHE_LO  = Symbol.cache_lo
-SM_CACHE_HI  = Symbol.cache_hi
-SM_CACHE_FLG = Symbol.cache_flg
-SM_REG_IDX   = Symbol.reg_idx
-SM_OBJ_META  = Symbol.obj_meta
-SM_SYM_SIZE  = Symbol.sym_size
-SM_SIZE      = Symbol.SIZE
-
-// ---- Stmt Kinds & Struct ----
-enum StmtKind
-	LABEL
-	ANCHOR
-	DATA
-	FILL
-	ALIGN
-	PADTO
-	RESERVE
-	INSN
-	EMIT_REG
-end
-assert StmtKind.COUNT == 9
-
-STMT_LABEL    = StmtKind.LABEL
-STMT_ANCHOR   = StmtKind.ANCHOR
-STMT_DATA     = StmtKind.DATA
-STMT_FILL     = StmtKind.FILL
-STMT_ALIGN    = StmtKind.ALIGN
-STMT_PADTO    = StmtKind.PADTO
-STMT_RESERVE  = StmtKind.RESERVE
-STMT_INSN     = StmtKind.INSN
-STMT_EMIT_REG = StmtKind.EMIT_REG
-
-struct Stmt
-	kind:     u64
-	file:     u64
-	line:     u64
-	mod_id:   u64
-	scope:    u64
-	bits:     u64
-	offset:   u64
-	size_b:   u64
-	arg1:     u64
-	arg2:     u64
-	arg3:     u64
-	src_reg:  u64
-	frame_id: u64
-	sugar:    u64
-	mech_call: u64
-	exp_id:   u64
-end
-assert Stmt.SIZE == 128
-
-SN_KIND     = Stmt.kind
-SN_FILE     = Stmt.file
-SN_LINE     = Stmt.line
-SN_MOD      = Stmt.mod_id
-SN_SCOPE    = Stmt.scope
-SN_BITS     = Stmt.bits
-SN_OFFSET   = Stmt.offset
-SN_SIZE_B   = Stmt.size_b
-SN_ARG1     = Stmt.arg1
-SN_ARG2     = Stmt.arg2
-SN_ARG3     = Stmt.arg3
-SN_SRC_REG  = Stmt.src_reg
-SN_FRAME_ID = Stmt.frame_id
-SN_SUGAR    = Stmt.sugar
-SN_MECH_CALL = Stmt.mech_call
-SN_EXP_ID   = Stmt.exp_id
-SN_SIZE     = Stmt.SIZE
-
-struct DataItem
-	kind: u64
-	line: u64
-	ptr:  u64
-	len:  u64
-end
-assert DataItem.SIZE == 32
-
-DI_KIND = DataItem.kind
-DI_LINE = DataItem.line
-DI_PTR  = DataItem.ptr
-DI_LEN  = DataItem.len
-DI_SIZE = DataItem.SIZE
-
-struct IncbinRec
-	path:   u64
-	data:   u64
-	len:    u64
-	mod_id: u64
-end
-assert IncbinRec.SIZE == 32
-
-IB_PATH = IncbinRec.path
-IB_DATA = IncbinRec.data
-IB_LEN  = IncbinRec.len
-IB_MOD  = IncbinRec.mod_id
-IB_SIZE = IncbinRec.SIZE
 
 // ---- Host Entry (called from spine._start with arg0=argc, arg1=argv, state=State*) ----
 align 4

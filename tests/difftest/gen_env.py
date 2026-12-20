@@ -36,48 +36,56 @@ def _strip_comment(line: str) -> str:
 
 
 def parse_sapphire_decls(sapphire_path: Path) -> Tuple[List[Tuple[str, str, List[str]]], List[Tuple[str, str]]]:
-    """Parse src/sapphire.asm up to host_main: into (blocks, consts).
+    """Parse canonical src/state.asm (if present) + src/sapphire.asm up to host_main: into (blocks, consts).
 
     blocks: list of (kind, name, lines) for each `enum`/`struct` block.
     consts: list of (name, expr) for each top-level `NAME = expr` declaration.
     """
     blocks: List[Tuple[str, str, List[str]]] = []
     consts: List[Tuple[str, str]] = []
+    sources: List[Path] = []
+    state_path = sapphire_path.parent / "state.asm"
+    if state_path.exists():
+        sources.append(state_path)
+    sources.append(sapphire_path)
 
-    in_block: Optional[Tuple[str, str, List[str]]] = None
-    skip_darwin = False
-    for raw in sapphire_path.read_text(encoding="utf-8").splitlines():
-        if raw.startswith("host_main:"):
-            break
-        code = _strip_comment(raw).strip()
-        if in_block is not None:
-            in_block[2].append(raw)
-            if code == "end":
-                blocks.append(in_block)
-                in_block = None
-            continue
-        if code == "if_abi darwin_a64":
-            skip_darwin = True
-            continue
-        if skip_darwin:
-            if code == "else":
-                skip_darwin = False
-            elif code == "end":
-                skip_darwin = False
-            continue
-        if code in ("else", "end"):
-            continue
-        if not code:
-            continue
-        m_blk = _BLOCK_START_RE.match(code)
-        if m_blk:
-            in_block = (m_blk.group(1), m_blk.group(2), [raw])
-            continue
-        if code.startswith(("org ", "include ", "import ", "assert ")):
-            continue
-        m_c = _CONST_RE.match(code)
-        if m_c:
-            consts.append((m_c.group(1), m_c.group(2)))
+    for src_path in sources:
+        in_block: Optional[Tuple[str, str, List[str]]] = None
+        skip_darwin = False
+        for raw in src_path.read_text(encoding="utf-8").splitlines():
+            if raw.startswith("host_main:"):
+                break
+            code = _strip_comment(raw).strip()
+            if in_block is not None:
+                in_block[2].append(raw)
+                if code == "end":
+                    blocks.append(in_block)
+                    in_block = None
+                continue
+            if code == "if_abi darwin_a64":
+                skip_darwin = True
+                continue
+            if skip_darwin:
+                if code == "else":
+                    skip_darwin = False
+                elif code == "end":
+                    skip_darwin = False
+                continue
+            if code in ("else", "end"):
+                continue
+            if not code:
+                continue
+            m_blk = _BLOCK_START_RE.match(code)
+            if m_blk:
+                in_block = (m_blk.group(1), m_blk.group(2), [raw])
+                continue
+            if code.startswith(("org ", "include ", "import ", "assert ", "alias ")):
+                continue
+            m_c = _CONST_RE.match(code)
+            if m_c:
+                if src_path == sapphire_path and m_c.group(2) == f"st.{m_c.group(1)}":
+                    continue
+                consts.append((m_c.group(1), m_c.group(2)))
 
     return blocks, consts
 
