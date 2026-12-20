@@ -1202,7 +1202,6 @@ _parse_face_vtx:
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l3]
 				t0 -= r_s2
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			else
@@ -1224,7 +1223,6 @@ _parse_face_vtx:
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t0 -= 1
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
@@ -1499,18 +1497,14 @@ decode_header:
 			.L56:
 			// @loc obj.hydro:248
 			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l3]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc obj.hydro:249
 			t0 = mem64[stack + frame.l2]
 			t0 += 4
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l4]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc obj.hydro:250
 			r0 = 0
@@ -2219,7 +2213,6 @@ _put_u32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l4
 				mem8[t1 + r_s8] = t0
 				// @loc obj.hydro:355
@@ -2548,7 +2541,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
 				mem8[t1 + r_s0] = t0
 				// @loc obj.hydro:389
@@ -2638,7 +2630,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc obj.hydro:405

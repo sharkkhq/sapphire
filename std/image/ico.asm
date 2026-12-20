@@ -536,7 +536,6 @@ contract _hydro_cb_42
 								// @loc ico.hydro:58
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc ico.hydro:59
 								t0 := r_s6
@@ -547,7 +546,6 @@ contract _hydro_cb_42
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L3:
@@ -571,7 +569,6 @@ contract _hydro_cb_42
 								// @loc ico.hydro:63
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc ico.hydro:64
 								t0 := r_s6
@@ -582,7 +579,6 @@ contract _hydro_cb_42
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc ico.hydro:65
@@ -594,7 +590,6 @@ contract _hydro_cb_42
 								t0 := r_s7
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc ico.hydro:66
@@ -606,7 +601,6 @@ contract _hydro_cb_42
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L4:
@@ -2508,40 +2502,32 @@ contract _hydro_cb_42
 								end
 								// @loc ico.hydro:476
 								t0 = 0
-								t0 = zext8(t0)
 								mem8[r_s2] = t0
 								t0 = 0
-								t0 = zext8(t0)
 								mem8[r_s2 + 1] = t0
 								.L44:
 								// @loc ico.hydro:477
 								t0 = mem64[stack + frame.l1]
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s2 + 2] = t0
 								t0 = mem64[stack + frame.l1]
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s2 + 3] = t0
 								.L45:
 								// @loc ico.hydro:478
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s2 + 4] = t0
 								t0 = 0
-								t0 = zext8(t0)
 								mem8[r_s2 + 5] = t0
 								.L46:
 								// @loc ico.hydro:481
 								t0 := r_s0
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s2 + 6] = t0
 								// @loc ico.hydro:482
 								t0 := r_s4
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s2 + 7] = t0
 								// @loc ico.hydro:483
 								t0 = 0
@@ -2557,12 +2543,10 @@ contract _hydro_cb_42
 									t0 = mem16[t0 + 76]
 									mem64[stack + frame.e0] = t0
 									t0:32 &= 255
-									t0 = zext8(t0)
 									mem8[r_s2 + 10] = t0
 									t0 = mem64[stack + frame.e0]
 									t0 >>= 8
 									t0:32 &= 255
-									t0 = zext8(t0)
 									mem8[r_s2 + 11] = t0
 									.L47:
 									// @loc ico.hydro:487
@@ -2570,29 +2554,23 @@ contract _hydro_cb_42
 									t0 = mem16[t0 + 78]
 									mem64[stack + frame.e0] = t0
 									t0:32 &= 255
-									t0 = zext8(t0)
 									mem8[r_s2 + 12] = t0
 									t0 = mem64[stack + frame.e0]
 									t0 >>= 8
 									t0:32 &= 255
-									t0 = zext8(t0)
 									mem8[r_s2 + 13] = t0
 									.L48:
 								else
 									// @loc ico.hydro:489
 									t0 = 1
-									t0 = zext8(t0)
 									mem8[r_s2 + 10] = t0
 									t0 = 0
-									t0 = zext8(t0)
 									mem8[r_s2 + 11] = t0
 									.L49:
 									// @loc ico.hydro:490
 									t0 = 32
-									t0 = zext8(t0)
 									mem8[r_s2 + 12] = t0
 									t0 = 0
-									t0 = zext8(t0)
 									mem8[r_s2 + 13] = t0
 									.L50:
 								end
@@ -2870,7 +2848,6 @@ contract _hydro_cb_42
 									// @loc ico.hydro:553
 									t0 = mem8[r_s2 + r_s0]
 									t0:32 |= r_s4:32
-									t0 = zext8(t0)
 									mem8[r_s2 + r_s0] = t0
 								end
 								// @loc ico.hydro:555
@@ -3741,6 +3718,6 @@ contract _hydro_cb_42
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=hydro path=ico.hydro ver=1.0.0 blake3=311d7f07050c82183d47260955becdc4f8d61b5b270a5145c4066be8ce85174b
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=d358561084facb012c5b62a966346d20eeab6e7919d6f054fcab70f6b210705c
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=8a624bcef240167076c4d350069dab2fda68754c13073379ce302e8634f2e0e6
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f597ee0dbf38d1d47cea11606a60a607d60a477d8f0ccdf43d59b88adab9627f
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

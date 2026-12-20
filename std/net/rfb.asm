@@ -301,7 +301,6 @@ _write_be16:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc rfb.hydro:78
 			t0 := r_s6
@@ -312,7 +311,6 @@ _write_be16:
 			t0 := r_s7
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L2:
@@ -337,7 +335,6 @@ _write_be32:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc rfb.hydro:83
 			t0 := r_s6
@@ -348,7 +345,6 @@ _write_be32:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc rfb.hydro:84
@@ -360,7 +356,6 @@ _write_be32:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc rfb.hydro:85
@@ -371,7 +366,6 @@ _write_be32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L3:
@@ -402,12 +396,10 @@ _write_server_init:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s0] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s0 + 1] = t0
 			.L5:
 			// @loc rfb.hydro:90
@@ -418,12 +410,10 @@ _write_server_init:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s0 + 2] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s0 + 3] = t0
 			.L6:
 			// @loc rfb.hydro:92
@@ -440,26 +430,20 @@ _write_server_init:
 			mem8[r_s0 + 7] = t0
 			// @loc rfb.hydro:96
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 8] = t0
 			t0 = 255
-			t0 = zext8(t0)
 			mem8[r_s0 + 9] = t0
 			.L7:
 			// @loc rfb.hydro:97
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 10] = t0
 			t0 = 255
-			t0 = zext8(t0)
 			mem8[r_s0 + 11] = t0
 			.L8:
 			// @loc rfb.hydro:98
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 12] = t0
 			t0 = 255
-			t0 = zext8(t0)
 			mem8[r_s0 + 13] = t0
 			.L9:
 			// @loc rfb.hydro:99
@@ -482,16 +466,12 @@ _write_server_init:
 			mem8[r_s0 + 19] = t0
 			// @loc rfb.hydro:106
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 20] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 21] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 22] = t0
 			t0 = 8
-			t0 = zext8(t0)
 			mem8[r_s0 + 23] = t0
 			.L10:
 			// @loc rfb.hydro:107
@@ -723,10 +703,8 @@ _emit_fb_update:
 			mem8[r_s1 + 1] = t0
 			// @loc rfb.hydro:157
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s1 + 2] = t0
 			t0 = 1
-			t0 = zext8(t0)
 			mem8[r_s1 + 3] = t0
 			.L18:
 			// @loc rfb.hydro:159
@@ -737,12 +715,10 @@ _emit_fb_update:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 4] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 5] = t0
 			.L19:
 			// @loc rfb.hydro:160
@@ -753,12 +729,10 @@ _emit_fb_update:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 6] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 7] = t0
 			.L20:
 			// @loc rfb.hydro:161
@@ -769,12 +743,10 @@ _emit_fb_update:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 8] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 9] = t0
 			.L21:
 			// @loc rfb.hydro:162
@@ -785,12 +757,10 @@ _emit_fb_update:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 10] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s1 + 11] = t0
 			.L22:
 			// @loc rfb.hydro:163

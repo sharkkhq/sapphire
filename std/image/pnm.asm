@@ -2298,13 +2298,13 @@ contract _hydro_cb_43
 									if t0 ~= 72 then
 										goto .L69
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 8
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 65 then
 										goto .L69
 									end
@@ -2316,152 +2316,152 @@ contract _hydro_cb_43
 								// @loc pnm.hydro:290
 								if r_s2 == 15 then
 									// @loc pnm.hydro:292
+									a0 := r_s1
 									t0 := r_s0
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 71 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 1
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 82 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 2
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 65 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 3
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 89 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 4
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 83 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 5
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 67 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 6
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 65 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 7
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 76 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 8
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 69 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 9
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 95 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 10
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 65 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 11
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 76 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 12
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 80 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 13
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 72 then
 										goto .L70
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 14
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 65 then
 										goto .L70
 									end
@@ -2473,32 +2473,32 @@ contract _hydro_cb_43
 								// @loc pnm.hydro:296
 								if r_s2 == 3 then
 									// @loc pnm.hydro:298
+									a0 := r_s1
 									t0 := r_s0
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 82 then
 										goto .L71
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 1
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 71 then
 										goto .L71
 									end
+									a0 := r_s1
 									t0 := r_s0
 									t0 += 2
-									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = mem8[t0]
+									a1 := t0
+									invoke _rd_u8
+									t0 := r0
+									t0 = zext8(t0)
 									if t0 ~= 66 then
 										goto .L71
 									end
@@ -3149,43 +3149,43 @@ contract _hydro_cb_43
 								if t0 ~= 65 then
 									goto .L105
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 2
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 88 then
 									goto .L105
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 3
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 86 then
 									goto .L105
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 4
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 65 then
 									goto .L105
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 76 then
 									goto .L105
 								end
@@ -3232,82 +3232,82 @@ contract _hydro_cb_43
 								if t0 ~= 8 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 84 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 1
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 85 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 2
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 80 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 3
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 76 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 4
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 84 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 5
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 89 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 6
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 80 then
 									goto .L108
 								end
+								a0 := r_s0
 								t0 := r_s1
 								t0 += 7
-								mem64[stack + frame.e0] = t0
-								t0 := r_s0
-								t1 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = mem8[t0]
+								a1 := t0
+								invoke _rd_u8
+								t0 := r0
+								t0 = zext8(t0)
 								if t0 ~= 69 then
 									goto .L108
 								end
@@ -3493,10 +3493,8 @@ contract _hydro_cb_43
 								// @loc pnm.hydro:465
 								t0 = mem64[stack + frame.l2]
 								t0 += 1
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = mem64[stack + frame.l7]
-								t0 = zext8(t0)
-								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc pnm.hydro:466
 								t0 = mem64[stack + frame.l2]
@@ -5891,9 +5889,8 @@ contract _hydro_cb_43
 									// @loc pnm.hydro:970
 									t0 = mem64[r_s0 + 48]
 									t0 += 56
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l8]
-									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
 								end
 								// @loc pnm.hydro:972
@@ -6017,7 +6014,6 @@ contract _hydro_cb_43
 									r0 *= t1
 									t0 -= r0
 									t0:32 += 48
-									t0 = zext8(t0)
 									addr_stack @t1, frame.l2
 									mem8[t1 + r_s0] = t0
 									// @loc pnm.hydro:1000
@@ -7932,9 +7928,8 @@ contract _hydro_cb_43
 									// @loc pnm.hydro:1392
 									t0 = mem64[r_s0 + 48]
 									t0 += 56
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l9]
-									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
 								end
 								// @loc pnm.hydro:1394

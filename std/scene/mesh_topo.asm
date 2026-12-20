@@ -2152,31 +2152,26 @@ analyze_topology:
 			// @loc mesh_topo.hydro:261
 			t0 = mem64[stack + frame.l1]
 			t0 += 8
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s1:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s1
 			mem32[t1] = t0
 			// @loc mesh_topo.hydro:262
 			t0 = mem64[stack + frame.l1]
 			t0 += 12
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s3:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc mesh_topo.hydro:263
 			t0 = mem64[stack + frame.l1]
 			t0 += 16
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s2:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc mesh_topo.hydro:264
 			t0 = mem64[stack + frame.l1]
 			t0 += 20
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l15]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc mesh_topo.hydro:265
 			if r_s3 ~= 0 then
@@ -6212,6 +6207,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=68906101a9837d13835a955c0d5c460b5a3500f70147502cb0dc6879bec129ad
-// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=49fa3d7bd6488ed9df8b2ce6c99968c867ccd0e7420eacc17045f9cabb08ba54
+// @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-input kind=hydro path=std/scene/mesh_topo.hydro ver=1.0.0 blake3=6f24ab8ce976900b8002137fbbac369ffe43a400fe47414172ffc6e8ca5dae20
 // @hydro-provenance-end

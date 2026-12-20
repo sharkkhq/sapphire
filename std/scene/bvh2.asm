@@ -1477,9 +1477,8 @@ build_bvh2:
 			t0 <<= 2
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
-			t0:32 := r_s0:32
-			t1 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 := r_s0
 			mem32[t1] = t0
 			// @loc bvh2.hydro:189
 			t0 = mem64[stack + frame.l0]

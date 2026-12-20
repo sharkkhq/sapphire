@@ -1240,24 +1240,20 @@ mip_layout:
 			// @loc tex.hydro:402
 			addr_stack @t0, frame.l16
 			t0 += 12
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s0:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s0
 			mem32[t1] = t0
 			// @loc tex.hydro:403
 			addr_stack @t0, frame.l16
 			t0 += 16
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s1:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s1
 			mem32[t1] = t0
 			// @loc tex.hydro:404
 			addr_stack @t0, frame.l16
 			t0 += 20
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l15]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc tex.hydro:405
 			t0 = mem64[stack + frame.l1]
@@ -4497,10 +4493,8 @@ encode:
 						// @loc tex.hydro:1114
 						addr_stack @t0, frame.l34
 						t0 += 56
-						mem64[stack + frame.e0] = t0
+						t1 := t0
 						t0 = 1
-						t0:32 := t0:32
-						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 						// @loc tex.hydro:1115
 						addr_stack @t0, frame.l34
@@ -4558,9 +4552,8 @@ encode:
 			// @loc tex.hydro:1127
 			addr_stack @t0, frame.l37
 			t0 += 8
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s2:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc tex.hydro:1128
 			addr_stack @t0, frame.l37
@@ -4724,9 +4717,8 @@ encode:
 			// @loc tex.hydro:1156
 			addr_stack @t0, frame.l1
 			t0 = mem64[t0 + 56]
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s0
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc tex.hydro:1157
 			r0 = 0

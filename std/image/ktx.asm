@@ -1384,17 +1384,14 @@ contract _hydro_cb_41
 								mem8[r_s5 + 69] = t0
 								// @loc ktx.hydro:259
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s5 + 70] = t0
 								// @loc ktx.hydro:260
 								if r_s0 ~= 0 then
 									// @loc ktx.hydro:261
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s5 + 64] = t0
 									// @loc ktx.hydro:262
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s5 + 66] = t0
 								end
 								.L31:
@@ -1421,11 +1418,9 @@ contract _hydro_cb_41
 								r_s0 := a3
 								// @loc ktx.hydro:267
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 64] = t0
 								// @loc ktx.hydro:268
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 66] = t0
 								// @loc ktx.hydro:269
 								t0 = 1
@@ -1477,18 +1472,15 @@ contract _hydro_cb_41
 								mem8[r_s0 + 69] = t0
 								// @loc ktx.hydro:277
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 70] = t0
 								// @loc ktx.hydro:278
 								t0 = 35907
 								if r_s1 == t0 then
 									// @loc ktx.hydro:279
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 64] = t0
 									// @loc ktx.hydro:280
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 66] = t0
 								end
 								// @loc ktx.hydro:282
@@ -1531,18 +1523,15 @@ contract _hydro_cb_41
 								mem8[r_s0 + 69] = t0
 								// @loc ktx.hydro:289
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 70] = t0
 								// @loc ktx.hydro:290
 								t0 = 35907
 								if r_s1 == t0 then
 									// @loc ktx.hydro:291
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 64] = t0
 									// @loc ktx.hydro:292
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 66] = t0
 								end
 								// @loc ktx.hydro:294
@@ -1591,11 +1580,9 @@ contract _hydro_cb_41
 								if r_s1 == t0 then
 									// @loc ktx.hydro:303
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 64] = t0
 									// @loc ktx.hydro:304
 									t0 = 0
-									t0 = zext16(t0)
 									mem16[r_s0 + 66] = t0
 								end
 								// @loc ktx.hydro:306
@@ -1634,7 +1621,6 @@ contract _hydro_cb_41
 								mem8[r_s0 + 69] = t0
 								// @loc ktx.hydro:313
 								t0 = 4
-								t0 = zext16(t0)
 								mem16[r_s0 + 64] = t0
 								// @loc ktx.hydro:314
 								t0 = 0
@@ -1664,7 +1650,6 @@ contract _hydro_cb_41
 									mem8[r_s0 + 69] = t0
 									// @loc ktx.hydro:322
 									t0 = 1
-									t0 = zext8(t0)
 									mem8[r_s0 + 70] = t0
 									// @loc ktx.hydro:323
 									r0 = 0
@@ -1691,7 +1676,6 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:330
 										t0 = 8
 										t0 |= 1
-										t0 = zext8(t0)
 										mem8[r_s0 + 70] = t0
 										// @loc ktx.hydro:331
 										r0 = 0
@@ -1718,7 +1702,6 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:338
 											t0 = 8
 											t0 |= 1
-											t0 = zext8(t0)
 											mem8[r_s0 + 70] = t0
 											// @loc ktx.hydro:339
 											r0 = 0
@@ -1783,7 +1766,6 @@ contract _hydro_cb_41
 											mem8[r_s0 + 69] = t0
 											// @loc ktx.hydro:352
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s0 + 70] = t0
 											.L50:
 											// @loc ktx.hydro:354
@@ -1798,11 +1780,9 @@ contract _hydro_cb_41
 											.L52:
 											// @loc ktx.hydro:355
 											t0 = 0
-											t0 = zext16(t0)
 											mem16[r_s0 + 64] = t0
 											// @loc ktx.hydro:356
 											t0 = 0
-											t0 = zext16(t0)
 											mem16[r_s0 + 66] = t0
 											.L51:
 											// @loc ktx.hydro:358
@@ -1843,18 +1823,15 @@ contract _hydro_cb_41
 											mem8[r_s0 + 69] = t0
 											// @loc ktx.hydro:367
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s0 + 70] = t0
 											// @loc ktx.hydro:368
 											t0 = 35918
 											if r_s1 == t0 then
 												// @loc ktx.hydro:369
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 64] = t0
 												// @loc ktx.hydro:370
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 66] = t0
 											end
 											// @loc ktx.hydro:372
@@ -1895,18 +1872,15 @@ contract _hydro_cb_41
 											mem8[r_s0 + 69] = t0
 											// @loc ktx.hydro:381
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s0 + 70] = t0
 											// @loc ktx.hydro:382
 											t0 = 35919
 											if r_s1 == t0 then
 												// @loc ktx.hydro:383
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 64] = t0
 												// @loc ktx.hydro:384
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 66] = t0
 											end
 											// @loc ktx.hydro:386
@@ -1940,7 +1914,6 @@ contract _hydro_cb_41
 												mem8[r_s0 + 69] = t0
 												// @loc ktx.hydro:395
 												t0 = 4
-												t0 = zext16(t0)
 												mem16[r_s0 + 64] = t0
 												// @loc ktx.hydro:396
 												t0 = 0
@@ -2013,18 +1986,15 @@ contract _hydro_cb_41
 													mem8[r_s0 + 69] = t0
 													// @loc ktx.hydro:416
 													t0 = 1
-													t0 = zext8(t0)
 													mem8[r_s0 + 70] = t0
 													// @loc ktx.hydro:417
 													t0 = 36493
 													if r_s1 == t0 then
 														// @loc ktx.hydro:418
 														t0 = 0
-														t0 = zext16(t0)
 														mem16[r_s0 + 64] = t0
 														// @loc ktx.hydro:419
 														t0 = 0
-														t0 = zext16(t0)
 														mem16[r_s0 + 66] = t0
 													end
 													// @loc ktx.hydro:421
@@ -2069,15 +2039,12 @@ contract _hydro_cb_41
 													t0 = 4
 													mem8[r_s0 + 69] = t0
 													t0 = 1
-													t0 = zext8(t0)
 													mem8[r_s0 + 70] = t0
 													t0 = mem64[stack + frame.e0]
 													if t0 ~= 0 then
 														t0 = 0
-														t0 = zext16(t0)
 														mem16[r_s0 + 64] = t0
 														t0 = 0
-														t0 = zext16(t0)
 														mem16[r_s0 + 66] = t0
 													end
 													.L65:
@@ -2124,11 +2091,9 @@ contract _hydro_cb_41
 								r_s0 := a1
 								// @loc ktx.hydro:430
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 64] = t0
 								// @loc ktx.hydro:431
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 66] = t0
 								// @loc ktx.hydro:432
 								t0 = 1
@@ -2155,7 +2120,6 @@ contract _hydro_cb_41
 									mem8[r_s0 + 69] = t0
 									// @loc ktx.hydro:441
 									t0 = 4
-									t0 = zext16(t0)
 									mem16[r_s0 + 64] = t0
 									// @loc ktx.hydro:442
 									t0 = 0
@@ -2194,11 +2158,9 @@ contract _hydro_cb_41
 									if r_s1 == 29 then
 										// @loc ktx.hydro:452
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 64] = t0
 										// @loc ktx.hydro:453
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 66] = t0
 									end
 									// @loc ktx.hydro:455
@@ -2231,17 +2193,14 @@ contract _hydro_cb_41
 									mem8[r_s0 + 69] = t0
 									// @loc ktx.hydro:462
 									t0 = 1
-									t0 = zext8(t0)
 									mem8[r_s0 + 70] = t0
 									// @loc ktx.hydro:463
 									if r_s1 == 43 then
 										// @loc ktx.hydro:464
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 64] = t0
 										// @loc ktx.hydro:465
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 66] = t0
 									end
 									// @loc ktx.hydro:467
@@ -2274,17 +2233,14 @@ contract _hydro_cb_41
 									mem8[r_s0 + 69] = t0
 									// @loc ktx.hydro:474
 									t0 = 1
-									t0 = zext8(t0)
 									mem8[r_s0 + 70] = t0
 									// @loc ktx.hydro:475
 									if r_s1 == 50 then
 										// @loc ktx.hydro:476
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 64] = t0
 										// @loc ktx.hydro:477
 										t0 = 0
-										t0 = zext16(t0)
 										mem16[r_s0 + 66] = t0
 									end
 									// @loc ktx.hydro:479
@@ -2311,7 +2267,6 @@ contract _hydro_cb_41
 										mem8[r_s0 + 69] = t0
 										// @loc ktx.hydro:486
 										t0 = 1
-										t0 = zext8(t0)
 										mem8[r_s0 + 70] = t0
 										// @loc ktx.hydro:487
 										r0 = 0
@@ -2337,7 +2292,6 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:494
 											t0 = 8
 											t0 |= 1
-											t0 = zext8(t0)
 											mem8[r_s0 + 70] = t0
 											// @loc ktx.hydro:495
 											r0 = 0
@@ -2363,7 +2317,6 @@ contract _hydro_cb_41
 												// @loc ktx.hydro:502
 												t0 = 8
 												t0 |= 1
-												t0 = zext8(t0)
 												mem8[r_s0 + 70] = t0
 												// @loc ktx.hydro:503
 												r0 = 0
@@ -2415,7 +2368,6 @@ contract _hydro_cb_41
 												mem8[r_s0 + 69] = t0
 												// @loc ktx.hydro:516
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s0 + 70] = t0
 												.L79:
 												// @loc ktx.hydro:518
@@ -2428,11 +2380,9 @@ contract _hydro_cb_41
 												.L81:
 												// @loc ktx.hydro:519
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 64] = t0
 												// @loc ktx.hydro:520
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s0 + 66] = t0
 												.L80:
 												// @loc ktx.hydro:522
@@ -2471,17 +2421,14 @@ contract _hydro_cb_41
 												mem8[r_s0 + 69] = t0
 												// @loc ktx.hydro:531
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s0 + 70] = t0
 												// @loc ktx.hydro:532
 												if r_s1 == 136 then
 													// @loc ktx.hydro:533
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s0 + 64] = t0
 													// @loc ktx.hydro:534
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s0 + 66] = t0
 												end
 												// @loc ktx.hydro:536
@@ -2520,17 +2467,14 @@ contract _hydro_cb_41
 												mem8[r_s0 + 69] = t0
 												// @loc ktx.hydro:545
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s0 + 70] = t0
 												// @loc ktx.hydro:546
 												if r_s1 == 138 then
 													// @loc ktx.hydro:547
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s0 + 64] = t0
 													// @loc ktx.hydro:548
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s0 + 66] = t0
 												end
 												// @loc ktx.hydro:550
@@ -2563,7 +2507,6 @@ contract _hydro_cb_41
 													mem8[r_s0 + 69] = t0
 													// @loc ktx.hydro:559
 													t0 = 4
-													t0 = zext16(t0)
 													mem16[r_s0 + 64] = t0
 													// @loc ktx.hydro:560
 													t0 = 0
@@ -2640,7 +2583,6 @@ contract _hydro_cb_41
 														mem8[r_s0 + 69] = t0
 														// @loc ktx.hydro:584
 														t0 = 8
-														t0 = zext8(t0)
 														mem8[r_s0 + 70] = t0
 														// @loc ktx.hydro:585
 														r0 = 0
@@ -2678,17 +2620,14 @@ contract _hydro_cb_41
 														mem8[r_s0 + 69] = t0
 														// @loc ktx.hydro:594
 														t0 = 1
-														t0 = zext8(t0)
 														mem8[r_s0 + 70] = t0
 														// @loc ktx.hydro:595
 														if r_s1 == 146 then
 															// @loc ktx.hydro:596
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 64] = t0
 															// @loc ktx.hydro:597
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 66] = t0
 														end
 														// @loc ktx.hydro:599
@@ -2739,11 +2678,9 @@ contract _hydro_cb_41
 														if r_s1 == 148 then
 															// @loc ktx.hydro:611
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 64] = t0
 															// @loc ktx.hydro:612
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 66] = t0
 														end
 														goto .L98
@@ -2767,17 +2704,14 @@ contract _hydro_cb_41
 														mem8[r_s0 + 69] = t0
 														// @loc ktx.hydro:618
 														t0 = 1
-														t0 = zext8(t0)
 														mem8[r_s0 + 70] = t0
 														// @loc ktx.hydro:619
 														if r_s1 == 150 then
 															// @loc ktx.hydro:620
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 64] = t0
 															// @loc ktx.hydro:621
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 66] = t0
 														end
 														goto .L101
@@ -2801,17 +2735,14 @@ contract _hydro_cb_41
 														mem8[r_s0 + 69] = t0
 														// @loc ktx.hydro:627
 														t0 = 1
-														t0 = zext8(t0)
 														mem8[r_s0 + 70] = t0
 														// @loc ktx.hydro:628
 														if r_s1 == 152 then
 															// @loc ktx.hydro:629
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 64] = t0
 															// @loc ktx.hydro:630
 															t0 = 0
-															t0 = zext16(t0)
 															mem16[r_s0 + 66] = t0
 														end
 														goto .L104
@@ -2835,7 +2766,6 @@ contract _hydro_cb_41
 														mem8[r_s0 + 69] = t0
 														// @loc ktx.hydro:636
 														t0 = 4
-														t0 = zext16(t0)
 														mem16[r_s0 + 64] = t0
 														// @loc ktx.hydro:637
 														t0 = 0
@@ -2911,14 +2841,11 @@ contract _hydro_cb_41
 															t0 = 4
 															mem8[r_s0 + 69] = t0
 															t0 = 1
-															t0 = zext8(t0)
 															mem8[r_s0 + 70] = t0
 															if r_s1 ~= 0 then
 																t0 = 0
-																t0 = zext16(t0)
 																mem16[r_s0 + 64] = t0
 																t0 = 0
-																t0 = zext16(t0)
 																mem16[r_s0 + 66] = t0
 															end
 															.L110:
@@ -2941,14 +2868,11 @@ contract _hydro_cb_41
 																t0 = 4
 																mem8[r_s0 + 69] = t0
 																t0 = 1
-																t0 = zext8(t0)
 																mem8[r_s0 + 70] = t0
 																if r_s1 ~= 0 then
 																	t0 = 0
-																	t0 = zext16(t0)
 																	mem16[r_s0 + 64] = t0
 																	t0 = 0
-																	t0 = zext16(t0)
 																	mem16[r_s0 + 66] = t0
 																end
 																.L111:
@@ -2971,14 +2895,11 @@ contract _hydro_cb_41
 																	t0 = 4
 																	mem8[r_s0 + 69] = t0
 																	t0 = 1
-																	t0 = zext8(t0)
 																	mem8[r_s0 + 70] = t0
 																	if r_s1 ~= 0 then
 																		t0 = 0
-																		t0 = zext16(t0)
 																		mem16[r_s0 + 64] = t0
 																		t0 = 0
-																		t0 = zext16(t0)
 																		mem16[r_s0 + 66] = t0
 																	end
 																	.L112:
@@ -5107,7 +5028,6 @@ contract _hydro_cb_41
 								mem8[r_s1 + 37] = t0
 								// @loc ktx.hydro:1122
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s1 + 38] = t0
 								// @loc ktx.hydro:1123
 								t0 = mem8[r_s0 + 70]
@@ -5696,43 +5616,39 @@ contract _hydro_cb_41
 												mem8[t1] = t0
 												.L191:
 												// @loc ktx.hydro:1221
+												t0 := r_s4
+												mem64[stack + frame.e0] = t0
 												t0 := r_s2
 												t0 += 2
-												mem64[stack + frame.e0] = t0
+												mem64[stack + frame.e1] = t0
+												a0 := r_s3
 												t0 := r_s1
 												t0 += 5
-												mem64[stack + frame.e1] = t0
-												t0 := r_s3
-												t1 = mem64[stack + frame.e1]
-												t0 += t1
-												t0 = mem8[t0]
-												mem64[stack + frame.e1] = t0
-												t0 := r_s4
-												t1 = mem64[stack + frame.e0]
-												t0 += t1
-												t1 := t0
-												t0 = mem64[stack + frame.e1]
-												mem8[t1] = t0
-												.L192:
+												a1 := t0
+												invoke _rd_u8
+												t0 := r0
+												t0 = zext8(t0)
+												a2 := t0
+												a0 = mem64[stack + frame.e0]
+												a1 = mem64[stack + frame.e1]
+												invoke _wr_u8
 												// @loc ktx.hydro:1222
+												t0 := r_s4
+												mem64[stack + frame.e0] = t0
 												t0 := r_s2
 												t0 += 3
-												mem64[stack + frame.e0] = t0
+												mem64[stack + frame.e1] = t0
+												a0 := r_s3
 												t0 := r_s1
 												t0 += 7
-												mem64[stack + frame.e1] = t0
-												t0 := r_s3
-												t1 = mem64[stack + frame.e1]
-												t0 += t1
-												t0 = mem8[t0]
-												mem64[stack + frame.e1] = t0
-												t0 := r_s4
-												t1 = mem64[stack + frame.e0]
-												t0 += t1
-												t1 := t0
-												t0 = mem64[stack + frame.e1]
-												mem8[t1] = t0
-												.L193:
+												a1 := t0
+												invoke _rd_u8
+												t0 := r0
+												t0 = zext8(t0)
+												a2 := t0
+												a0 = mem64[stack + frame.e0]
+												a1 = mem64[stack + frame.e1]
+												invoke _wr_u8
 												// @loc ktx.hydro:1223
 												t0 := r_s0
 												t0 += 1
@@ -5826,7 +5742,7 @@ contract _hydro_cb_41
 									mem32[r_s1] = t0
 									// @loc ktx.hydro:1250
 									r0 = 0
-									goto .L194
+									goto .L192
 								else
 									// @loc ktx.hydro:1251
 									if r_s5 == 3 then
@@ -5851,7 +5767,7 @@ contract _hydro_cb_41
 										mem32[r_s1] = t0
 										// @loc ktx.hydro:1260
 										r0 = 0
-										goto .L194
+										goto .L192
 									else
 										// @loc ktx.hydro:1261
 										if r_s5 == 2 then
@@ -5876,7 +5792,7 @@ contract _hydro_cb_41
 											mem32[r_s1] = t0
 											// @loc ktx.hydro:1270
 											r0 = 0
-											goto .L194
+											goto .L192
 										else
 											// @loc ktx.hydro:1271
 											if r_s5 == 5 then
@@ -5894,7 +5810,7 @@ contract _hydro_cb_41
 												mem32[r_s1] = t0
 												// @loc ktx.hydro:1276
 												r0 = 0
-												goto .L194
+												goto .L192
 											else
 												// @loc ktx.hydro:1277
 												if r_s5 == 7 then
@@ -5912,7 +5828,7 @@ contract _hydro_cb_41
 													mem32[r_s1] = t0
 													// @loc ktx.hydro:1282
 													r0 = 0
-													goto .L194
+													goto .L192
 												else
 													// @loc ktx.hydro:1283
 													if r_s5 == 11 then
@@ -5930,7 +5846,7 @@ contract _hydro_cb_41
 														mem32[r_s1] = t0
 														// @loc ktx.hydro:1288
 														r0 = 0
-														goto .L194
+														goto .L192
 													else
 														// @loc ktx.hydro:1289
 														if r_s5 == 13 then
@@ -5948,7 +5864,7 @@ contract _hydro_cb_41
 															mem32[r_s1] = t0
 															// @loc ktx.hydro:1294
 															r0 = 0
-															goto .L194
+															goto .L192
 														else
 															// @loc ktx.hydro:1295
 															if r_s5 == 32 then
@@ -5973,7 +5889,7 @@ contract _hydro_cb_41
 																mem32[r_s1] = t0
 																// @loc ktx.hydro:1304
 																r0 = 0
-																goto .L194
+																goto .L192
 															else
 																// @loc ktx.hydro:1305
 																if r_s5 == 34 then
@@ -5998,7 +5914,7 @@ contract _hydro_cb_41
 																	mem32[r_s1] = t0
 																	// @loc ktx.hydro:1314
 																	r0 = 0
-																	goto .L194
+																	goto .L192
 																else
 																	// @loc ktx.hydro:1315
 																	if r_s5 == 35 then
@@ -6016,7 +5932,7 @@ contract _hydro_cb_41
 																		mem32[r_s1] = t0
 																		// @loc ktx.hydro:1320
 																		r0 = 0
-																		goto .L194
+																		goto .L192
 																	else
 																		// @loc ktx.hydro:1321
 																		if r_s5 == 36 then
@@ -6034,7 +5950,7 @@ contract _hydro_cb_41
 																			mem32[r_s1] = t0
 																			// @loc ktx.hydro:1326
 																			r0 = 0
-																			goto .L194
+																			goto .L192
 																		else
 																			// @loc ktx.hydro:1327
 																			if r_s5 == 39 then
@@ -6059,7 +5975,7 @@ contract _hydro_cb_41
 																				mem32[r_s1] = t0
 																				// @loc ktx.hydro:1336
 																				r0 = 0
-																				goto .L194
+																				goto .L192
 																			else
 																				// @loc ktx.hydro:1337
 																				if r_s5 == 46 then
@@ -6084,7 +6000,7 @@ contract _hydro_cb_41
 																					mem32[r_s1] = t0
 																					// @loc ktx.hydro:1346
 																					r0 = 0
-																					goto .L194
+																					goto .L192
 																				end
 																			end
 																		end
@@ -6101,7 +6017,7 @@ contract _hydro_cb_41
 								// @loc ktx.hydro:1348
 								movi @t0, 18446744073709551613
 								r0 := t0
-								.L194:
+								.L192:
 							end
 							ret
 						end
@@ -6159,7 +6075,7 @@ contract _hydro_cb_41
 								a1 := t0
 								a2 := r_s4
 								invoke _wr_u32_le
-								.L195:
+								.L193:
 							end
 							ret
 						end
@@ -6297,36 +6213,36 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 := r_s1
 								mem8[t1] = t0
-								.L197:
+								.L195:
 								// @loc ktx.hydro:1399
 								t0 := r_s0
 								t0 += 13
 								t1 := t0
 								t0 = 1
 								mem8[t1] = t0
-								.L198:
+								.L196:
 								// @loc ktx.hydro:1400
 								t0 = mem64[stack + frame.l2]
 								if t0 ~= 0 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 5 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 7 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 11 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 13 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 35 then
-									goto .L199
+									goto .L197
 								end
 								if r_s2 == 36 then
-									goto .L199
+									goto .L197
 								end
 								// @loc ktx.hydro:1401
 								t0 := r_s0
@@ -6334,24 +6250,24 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 = 2
 								mem8[t1] = t0
-								.L200:
-								goto .L201
-								.L199:
+								.L198:
+								goto .L199
+								.L197:
 								// @loc ktx.hydro:1403
 								t0 := r_s0
 								t0 += 14
 								t1 := t0
 								t0 = 1
 								mem8[t1] = t0
-								.L202:
-								.L201:
+								.L200:
+								.L199:
 								// @loc ktx.hydro:1405
 								t0 := r_s0
 								t0 += 15
 								t1 := t0
 								t0 = 0
 								mem8[t1] = t0
-								.L203:
+								.L201:
 								// @loc ktx.hydro:1406
 								if r_s4 ~= 0 then
 									// @loc ktx.hydro:1407
@@ -6360,14 +6276,14 @@ contract _hydro_cb_41
 									t1 := t0
 									t0 = 3
 									mem8[t1] = t0
-									.L204:
+									.L202:
 									// @loc ktx.hydro:1408
 									t0 := r_s0
 									t0 += 17
 									t1 := t0
 									t0 = 3
 									mem8[t1] = t0
-									.L205:
+									.L203:
 								else
 									// @loc ktx.hydro:1410
 									t0 := r_s0
@@ -6375,14 +6291,14 @@ contract _hydro_cb_41
 									t1 := t0
 									t0 = 0
 									mem8[t1] = t0
-									.L206:
+									.L204:
 									// @loc ktx.hydro:1411
 									t0 := r_s0
 									t0 += 17
 									t1 := t0
 									t0 = 0
 									mem8[t1] = t0
-									.L207:
+									.L205:
 								end
 								// @loc ktx.hydro:1413
 								t0 := r_s0
@@ -6390,14 +6306,14 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 = 0
 								mem8[t1] = t0
-								.L208:
+								.L206:
 								// @loc ktx.hydro:1414
 								t0 := r_s0
 								t0 += 19
 								t1 := t0
 								t0 = 0
 								mem8[t1] = t0
-								.L209:
+								.L207:
 								// @loc ktx.hydro:1415
 								t0 = mem64[stack + frame.l3]
 								t0 = zext8(t0)
@@ -6407,7 +6323,7 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								.L210:
+								.L208:
 								// @loc ktx.hydro:1417
 								r_s1 = 28
 								// @loc ktx.hydro:1418
@@ -6838,7 +6754,7 @@ contract _hydro_cb_41
 								end
 								// @loc ktx.hydro:1456
 								r0 := r_s3
-								.L196:
+								.L194:
 							end
 							ret
 						end
@@ -6878,7 +6794,7 @@ contract _hydro_cb_41
 										movzx @t0:32, r10b
 									end
 									r0 := t0
-									goto .L211
+									goto .L209
 								else
 									// @loc ktx.hydro:1463
 									if r_s1 == 2 then
@@ -6894,12 +6810,12 @@ contract _hydro_cb_41
 											movzx @t0:32, r10b
 										end
 										r0 := t0
-										goto .L211
+										goto .L209
 									end
 								end
 								// @loc ktx.hydro:1466
 								r0 = 0
-								.L211:
+								.L209:
 							end
 							ret
 						end
@@ -6924,17 +6840,17 @@ contract _hydro_cb_41
 								r_s2 := a2
 								// @loc ktx.hydro:1470
 								if r_s0 == 0 then
-									goto .L214
+									goto .L212
 								end
 								if r_s2 ~= 0 then
-									goto .L213
+									goto .L211
 								end
-								.L214:
+								.L212:
 								// @loc ktx.hydro:1471
 								movi @t0, 18446744073709551615
 								r0 := t0
-								goto .L212
-								.L213:
+								goto .L210
+								.L211:
 								// @loc ktx.hydro:1473
 								// @loc ktx.hydro:1474
 								a0 := r_s0
@@ -6951,7 +6867,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1476
 									t0 = mem64[stack + frame.l4]
 									r0 := t0
-									goto .L212
+									goto .L210
 								end
 								// @loc ktx.hydro:1478
 								// @loc ktx.hydro:1479
@@ -6978,7 +6894,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1481
 									t0 = mem64[stack + frame.l4]
 									r0 := t0
-									goto .L212
+									goto .L210
 								end
 								// @loc ktx.hydro:1483
 								addr_stack @t0, frame.l3
@@ -6987,7 +6903,7 @@ contract _hydro_cb_41
 								a1 := t0
 								a2 := r_s2
 								invoke _fill_image_info
-								.L212:
+								.L210:
 							end
 							ret
 						end
@@ -7013,17 +6929,17 @@ contract _hydro_cb_41
 								r_s2 := a3
 								// @loc ktx.hydro:1487
 								if r_s0 == 0 then
-									goto .L217
+									goto .L215
 								end
 								if r_s2 ~= 0 then
-									goto .L216
+									goto .L214
 								end
-								.L217:
+								.L215:
 								// @loc ktx.hydro:1488
 								movi @t0, 18446744073709551615
 								r0 := t0
-								goto .L215
-								.L216:
+								goto .L213
+								.L214:
 								// @loc ktx.hydro:1490
 								// @loc ktx.hydro:1491
 								a0 := r_s0
@@ -7040,7 +6956,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1493
 									t0 = mem64[stack + frame.l5]
 									r0 := t0
-									goto .L215
+									goto .L213
 								end
 								// @loc ktx.hydro:1495
 								a0 := r_s0
@@ -7058,7 +6974,7 @@ contract _hydro_cb_41
 									mov x4, @t0
 								end
 								invoke _locate_level
-								.L215:
+								.L213:
 							end
 							ret
 						end
@@ -7114,22 +7030,22 @@ contract _hydro_cb_41
 								r_s0 := a0
 								// @loc ktx.hydro:1499
 								if r_s0 == 0 then
-									goto .L220
+									goto .L218
 								end
 								t0 = mem64[r_s0]
 								if t0 == 0 then
-									goto .L220
+									goto .L218
 								end
 								t0 = mem64[r_s0 + 16]
 								if t0 ~= 0 then
-									goto .L219
+									goto .L217
 								end
-								.L220:
+								.L218:
 								// @loc ktx.hydro:1500
 								movi @t0, 18446744073709551615
 								r0 := t0
-								goto .L218
-								.L219:
+								goto .L216
+								.L217:
 								// @loc ktx.hydro:1502
 								// @loc ktx.hydro:1503
 								t0 = mem64[r_s0]
@@ -7147,7 +7063,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1505
 									t0 = mem64[stack + frame.l2]
 									r0 := t0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1507
 								t0 = mem32[r_s0 + 64]
@@ -7157,7 +7073,7 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								if t0 >=u t1 then
-									goto .L222
+									goto .L220
 								end
 								t0 = mem32[r_s0 + 72]
 								mem64[stack + frame.e0] = t0
@@ -7166,14 +7082,14 @@ contract _hydro_cb_41
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								if t0 <u t1 then
-									goto .L221
+									goto .L219
 								end
-								.L222:
+								.L220:
 								// @loc ktx.hydro:1508
 								movi @t0, 18446744073709551609
 								r0 := t0
-								goto .L218
-								.L221:
+								goto .L216
+								.L219:
 								// @loc ktx.hydro:1511
 								// @loc ktx.hydro:1512
 								t0 = mem64[r_s0]
@@ -7201,7 +7117,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1514
 									t0 = mem64[stack + frame.l2]
 									r0 := t0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1517
 								t0 = mem64[r_s0 + 48]
@@ -7251,7 +7167,7 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:1524
 											t0 = mem64[stack + frame.l2]
 											r0 := t0
-											goto .L218
+											goto .L216
 										end
 									end
 									// @loc ktx.hydro:1527
@@ -7270,7 +7186,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1529
 										t0 = mem64[stack + frame.l2]
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 								end
 								// @loc ktx.hydro:1533
@@ -7306,7 +7222,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1539
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1541
 									addr_stack @t0, frame.l3
@@ -7318,18 +7234,18 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1542
 									t0 = mem64[r_s0 + 32]
 									if t0 == 0 then
-										goto .L224
+										goto .L222
 									end
 									t0 = mem64[r_s0 + 40]
 									if t0 >=u r_s3 then
-										goto .L223
+										goto .L221
 									end
-									.L224:
+									.L222:
 									// @loc ktx.hydro:1543
 									movi @t0, 18446744073709551612
 									r0 := t0
-									goto .L218
-									.L223:
+									goto .L216
+									.L221:
 									// @loc ktx.hydro:1545
 									t0 = mem64[r_s0 + 32]
 									mem64[stack + frame.e0] = t0
@@ -7358,7 +7274,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1553
 									t0 := r1
 									if t0 ~= 0 then
-										goto .L226
+										goto .L224
 									end
 									t0 := r_s3
 									mem64[stack + frame.e0] = t0
@@ -7367,14 +7283,14 @@ contract _hydro_cb_41
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									if t0 == t1 then
-										goto .L225
+										goto .L223
 									end
-									.L226:
+									.L224:
 									// @loc ktx.hydro:1554
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L218
-									.L225:
+									goto .L216
+									.L223:
 									// @loc ktx.hydro:1556
 									t0 := r_s2
 									r_s1 := t0
@@ -7398,7 +7314,7 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:1560
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L218
+											goto .L216
 										end
 										// @loc ktx.hydro:1562
 										addr_stack @t0, frame.l3
@@ -7410,18 +7326,18 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1563
 										t0 = mem64[r_s0 + 32]
 										if t0 == 0 then
-											goto .L228
+											goto .L226
 										end
 										t0 = mem64[r_s0 + 40]
 										if t0 >=u r_s3 then
-											goto .L227
+											goto .L225
 										end
-										.L228:
+										.L226:
 										// @loc ktx.hydro:1564
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L218
-										.L227:
+										goto .L216
+										.L225:
 										// @loc ktx.hydro:1566
 										t0 = mem64[r_s0 + 32]
 										mem64[stack + frame.e0] = t0
@@ -7450,7 +7366,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1574
 										t0 := r1
 										if t0 == 0 then
-											goto .L230
+											goto .L228
 										end
 										t0 := r_s3
 										mem64[stack + frame.e0] = t0
@@ -7459,14 +7375,14 @@ contract _hydro_cb_41
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
 										if t0 == t1 then
-											goto .L229
+											goto .L227
 										end
-										.L230:
+										.L228:
 										// @loc ktx.hydro:1575
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L218
-										.L229:
+										goto .L216
+										.L227:
 										// @loc ktx.hydro:1577
 										t0 := r_s2
 										r_s1 := t0
@@ -7518,7 +7434,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1586
 									t0 = mem64[stack + frame.l2]
 									r0 := t0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1589
 								r_s3 := r_s1
@@ -7526,12 +7442,12 @@ contract _hydro_cb_41
 								addr_stack @t0, frame.l1
 								t0 = mem32[t0]
 								if t0 ~= 1 then
-									goto .L231
+									goto .L229
 								end
 								addr_stack @t0, frame.l1
 								t0 = mem8[t0 + 72]
 								if t0 == 0 then
-									goto .L231
+									goto .L229
 								end
 								// @loc ktx.hydro:1591
 								addr_stack @t0, frame.l3
@@ -7555,8 +7471,8 @@ contract _hydro_cb_41
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
 								r_s3 := t0
-								goto .L232
-								.L231:
+								goto .L230
+								.L229:
 								// @loc ktx.hydro:1594
 								t0 = mem32[r_s0 + 64]
 								if t0 ~= 0 then
@@ -7567,7 +7483,7 @@ contract _hydro_cb_41
 									r_s2 := t0
 									// @loc ktx.hydro:1596
 									if r_s2 >u r_s4 then
-										goto .L234
+										goto .L232
 									end
 									t0 = mem64[stack + frame.l20]
 									mem64[stack + frame.e0] = t0
@@ -7576,20 +7492,20 @@ contract _hydro_cb_41
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									if t0 <=u t1 then
-										goto .L233
+										goto .L231
 									end
-									.L234:
+									.L232:
 									// @loc ktx.hydro:1597
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L218
-									.L233:
+									goto .L216
+									.L231:
 									// @loc ktx.hydro:1599
 									t0 := r_s1
 									t0 += r_s2
 									r_s3 := t0
 								end
-								.L232:
+								.L230:
 								// @loc ktx.hydro:1602
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.l25] = t0
@@ -7607,7 +7523,7 @@ contract _hydro_cb_41
 									movzx @t0:32, r10b
 								end
 								if t0 ~= 0 then
-									goto .L235
+									goto .L233
 								end
 								addr_stack @t0, frame.l1
 								t0 = mem8[t0 + 71]
@@ -7621,7 +7537,7 @@ contract _hydro_cb_41
 									movzx @t0:32, r10b
 								end
 								if t0 == 0 then
-									goto .L236
+									goto .L234
 								end
 								t0 = mem32[r_s0 + 68]
 								mem64[stack + frame.e0] = t0
@@ -7637,8 +7553,8 @@ contract _hydro_cb_41
 									sete r10b
 									movzx @t0:32, r10b
 								end
-								.L236:
-								.L235:
+								.L234:
+								.L233:
 								r_s1 := t0
 								// @loc ktx.hydro:1604
 								addr_stack @t0, frame.l1
@@ -7650,23 +7566,23 @@ contract _hydro_cb_41
 								r_s2 := t0
 								// @loc ktx.hydro:1605
 								if r_s1 ~= 0 then
-									goto .L237
+									goto .L235
 								end
 								addr_stack @t0, frame.l1
 								t0 = mem8[t0 + 71]
 								if t0 == 0 then
-									goto .L237
+									goto .L235
 								end
 								t0 = mem32[r_s0 + 68]
 								if t0 ~= 0 then
-									goto .L237
+									goto .L235
 								end
 								if r_s2 ~= 0 then
-									goto .L237
+									goto .L235
 								end
 								// @loc ktx.hydro:1606
 								r_s1 = 1
-								.L237:
+								.L235:
 								// @loc ktx.hydro:1609
 								if r_s1 ~= 0 then
 									// @loc ktx.hydro:1610
@@ -7676,7 +7592,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1611
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1613
 									t0 = mem64[r_s0 + 16]
@@ -7686,7 +7602,7 @@ contract _hydro_cb_41
 									invoke _copy_bytes
 									// @loc ktx.hydro:1614
 									r0 = 0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1617
 								addr_stack @t0, frame.l1
@@ -7702,17 +7618,17 @@ contract _hydro_cb_41
 									end
 									// @loc ktx.hydro:1622
 									if r_s1 ~= 1 then
-										goto .L239
+										goto .L237
 									end
 									if r_s2 ~= 0 then
-										goto .L238
+										goto .L236
 									end
-									.L239:
+									.L237:
 									// @loc ktx.hydro:1623
 									movi @t0, 18446744073709551613
 									r0 := t0
-									goto .L218
-									.L238:
+									goto .L216
+									.L236:
 									// @loc ktx.hydro:1625
 									t0 = mem32[stack + frame.l17]
 									mem64[stack + frame.e0] = t0
@@ -7727,7 +7643,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1627
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1629
 									t0 := r_s1
@@ -7738,7 +7654,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1630
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1632
 									// @loc ktx.hydro:1633
@@ -7749,9 +7665,8 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1634
 									addr_stack @t0, frame.l30
 									t0 += 8
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l20]
-									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
 									// @loc ktx.hydro:1635
 									addr_stack @t0, frame.l30
@@ -7810,16 +7725,16 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:1645
 											movi @t0, 18446744073709551612
 											r0 := t0
-											goto .L218
+											goto .L216
 										end
 										// @loc ktx.hydro:1647
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1649
 									r0 = 0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1653
 								t0 = mem32[r_s0 + 68]
@@ -7830,29 +7745,29 @@ contract _hydro_cb_41
 									addr_stack @t0, frame.l1
 									t0 = mem32[t0 + 36]
 									if t0 == 7 then
-										goto .L241
+										goto .L239
 									end
 									addr_stack @t0, frame.l1
 									t0 = mem32[t0 + 36]
 									if t0 == 11 then
-										goto .L241
+										goto .L239
 									end
 									addr_stack @t0, frame.l1
 									t0 = mem32[t0 + 36]
 									if t0 ~= 13 then
-										goto .L240
+										goto .L238
 									end
-									.L241:
+									.L239:
 									// @loc ktx.hydro:1656
 									addr_stack @t0, frame.l1
 									t0 = mem32[t0 + 36]
 									mem64[stack + frame.l32] = t0
-									goto .L242
-									.L240:
+									goto .L240
+									.L238:
 									// @loc ktx.hydro:1658
 									t0 = 1
 									mem64[stack + frame.l32] = t0
-									.L242:
+									.L240:
 								end
 								// @loc ktx.hydro:1662
 								t0 = mem32[stack + frame.l17]
@@ -7904,7 +7819,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1672
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1674
 									if r_s4 == r_s2 then
@@ -7918,10 +7833,10 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1677
 										r_s1 = 0
 										// @loc ktx.hydro:1678
-										.L243:
+										.L241:
 										t0 = mem64[stack + frame.l35]
 										if r_s1 >=u t0 then
-											goto .L244
+											goto .L242
 										end
 										// @loc ktx.hydro:1679
 										t0 = mem64[r_s0 + 16]
@@ -7949,12 +7864,12 @@ contract _hydro_cb_41
 										t0 := r_s1
 										t0 += 1
 										r_s1 := t0
-										goto .L243
-										.L244:
+										goto .L241
+										.L242:
 									end
 									// @loc ktx.hydro:1683
 									r0 = 0
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1686
 								t0 = mem64[stack + frame.l32]
@@ -7973,7 +7888,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1689
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1691
 									t0 := r_s1
@@ -7984,7 +7899,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1692
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L218
+										goto .L216
 									end
 									// @loc ktx.hydro:1694
 									addr_stack @t0, frame.l1
@@ -8010,12 +7925,12 @@ contract _hydro_cb_41
 										mov x5, @t0
 									end
 									invoke _decode_uncomp_to_rgba8
-									goto .L218
+									goto .L216
 								end
 								// @loc ktx.hydro:1697
 								movi @t0, 18446744073709551613
 								r0 := t0
-								.L218:
+								.L216:
 							end
 							ret
 						end
@@ -8040,16 +7955,16 @@ contract _hydro_cb_41
 								r_s2:32 := a2:32
 								// @loc ktx.hydro:1701
 								if r_s0 == 0 then
-									goto .L247
+									goto .L245
 								end
 								if r_s1 ~= 0 then
-									goto .L246
+									goto .L244
 								end
-								.L247:
+								.L245:
 								// @loc ktx.hydro:1702
 								r0 = 0
-								goto .L245
-								.L246:
+								goto .L243
+								.L244:
 								// @loc ktx.hydro:1704
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
@@ -8063,7 +7978,7 @@ contract _hydro_cb_41
 								if r_s0 >u t0 then
 									// @loc ktx.hydro:1706
 									r0 = 0
-									goto .L245
+									goto .L243
 								end
 								// @loc ktx.hydro:1708
 								t0 := r_s0
@@ -8082,28 +7997,28 @@ contract _hydro_cb_41
 									r_s0 := t0
 									// @loc ktx.hydro:1711
 									if r_s0 == 0 then
-										goto .L249
+										goto .L247
 									end
 									movi @t0, 18446744073709551359
 									if r_s0 <=u t0 then
-										goto .L248
+										goto .L246
 									end
-									.L249:
+									.L247:
 									// @loc ktx.hydro:1712
 									r0 = 0
-									goto .L245
-									.L248:
+									goto .L243
+									.L246:
 									// @loc ktx.hydro:1714
 									t0 := r_s0
 									t0 += 256
 									r0 := t0
-									goto .L245
+									goto .L243
 								end
 								// @loc ktx.hydro:1716
 								t0 := r_s1
 								t0 += 256
 								r0 := t0
-								.L245:
+								.L243:
 							end
 							ret
 						end
@@ -8146,41 +8061,41 @@ contract _hydro_cb_41
 								r_s0 := a0
 								// @loc ktx.hydro:1720
 								if r_s0 == 0 then
-									goto .L252
+									goto .L250
 								end
 								t0 = mem64[r_s0]
 								if t0 == 0 then
-									goto .L252
+									goto .L250
 								end
 								t0 = mem64[r_s0 + 8]
 								if t0 == 0 then
-									goto .L252
+									goto .L250
 								end
 								t0 = mem64[r_s0 + 40]
+								if t0 ~= 0 then
+									goto .L249
+								end
+								.L250:
+								// @loc ktx.hydro:1721
+								movi @t0, 18446744073709551615
+								r0 := t0
+								goto .L248
+								.L249:
+								// @loc ktx.hydro:1723
+								t0 = mem32[r_s0 + 48]
+								if t0 == 0 then
+									goto .L252
+								end
+								t0 = mem32[r_s0 + 52]
 								if t0 ~= 0 then
 									goto .L251
 								end
 								.L252:
-								// @loc ktx.hydro:1721
-								movi @t0, 18446744073709551615
-								r0 := t0
-								goto .L250
-								.L251:
-								// @loc ktx.hydro:1723
-								t0 = mem32[r_s0 + 48]
-								if t0 == 0 then
-									goto .L254
-								end
-								t0 = mem32[r_s0 + 52]
-								if t0 ~= 0 then
-									goto .L253
-								end
-								.L254:
 								// @loc ktx.hydro:1724
 								movi @t0, 18446744073709551615
 								r0 := t0
-								goto .L250
-								.L253:
+								goto .L248
+								.L251:
 								// @loc ktx.hydro:1727
 								t0 = mem32[r_s0 + 60]
 								mem64[stack + frame.l1] = t0
@@ -8235,7 +8150,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1738
 									t0 = mem64[stack + frame.l6]
 									r0 := t0
-									goto .L250
+									goto .L248
 								end
 								// @loc ktx.hydro:1741
 								r_s2 = 0
@@ -8274,7 +8189,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1747
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L250
+										goto .L248
 									end
 									// @loc ktx.hydro:1749
 									t0 = mem32[stack + frame.l5]
@@ -8309,7 +8224,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1753
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L250
+										goto .L248
 									end
 									// @loc ktx.hydro:1755
 									t0 = mem32[r_s0 + 48]
@@ -8342,7 +8257,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1760
 									movi @t0, 18446744073709551611
 									r0 := t0
-									goto .L250
+									goto .L248
 								end
 								// @loc ktx.hydro:1762
 								t0 := r_s2
@@ -8361,7 +8276,7 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1768
 										movi @t0, 18446744073709551615
 										r0 := t0
-										goto .L250
+										goto .L248
 									end
 								end
 								// @loc ktx.hydro:1772
@@ -8373,18 +8288,18 @@ contract _hydro_cb_41
 								// @loc ktx.hydro:1774
 								t0 = mem32[stack + frame.l4]
 								if t0 ~= 0 then
-									goto .L256
+									goto .L254
 								end
 								t0 = mem64[stack + frame.l1]
 								if t0 ~= 5 then
-									goto .L255
+									goto .L253
 								end
-								.L256:
+								.L254:
 								// @loc ktx.hydro:1775
 								t0 = 44
 								mem64[stack + frame.l14] = t0
-								goto .L257
-								.L255:
+								goto .L255
+								.L253:
 								// @loc ktx.hydro:1776
 								t0 = mem64[stack + frame.l1]
 								if t0 == 2 then
@@ -8392,7 +8307,7 @@ contract _hydro_cb_41
 									t0 = 76
 									mem64[stack + frame.l14] = t0
 								end
-								.L257:
+								.L255:
 								// @loc ktx.hydro:1779
 								t0 = mem64[stack + frame.l13]
 								t1 = mem64[stack + frame.l14]
@@ -8413,7 +8328,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1783
 									movi @t0, 18446744073709551612
 									r0 := t0
-									goto .L250
+									goto .L248
 								end
 								// @loc ktx.hydro:1786
 								t0 = mem32[r_s0 + 68]
@@ -8429,7 +8344,7 @@ contract _hydro_cb_41
 									movzx @t0:32, r10b
 								end
 								if t0 == 0 then
-									goto .L260
+									goto .L258
 								end
 								t0 = mem64[r_s0 + 24]
 								t1 = 0
@@ -8441,9 +8356,9 @@ contract _hydro_cb_41
 									setne r10b
 									movzx @t0:32, r10b
 								end
-								.L260:
+								.L258:
 								if t0 == 0 then
-									goto .L259
+									goto .L257
 								end
 								t0 = mem64[r_s0 + 32]
 								mem64[stack + frame.e0] = t0
@@ -8458,9 +8373,9 @@ contract _hydro_cb_41
 									setae r10b
 									movzx @t0:32, r10b
 								end
-								.L259:
+								.L257:
 								if t0 == 0 then
-									goto .L258
+									goto .L256
 								end
 								t0 := r_s4
 								t1 := r_s2
@@ -8472,7 +8387,7 @@ contract _hydro_cb_41
 									sete r10b
 									movzx @t0:32, r10b
 								end
-								.L258:
+								.L256:
 								mem64[stack + frame.l17] = t0
 								// @loc ktx.hydro:1788
 								t0 = 0
@@ -8523,12 +8438,12 @@ contract _hydro_cb_41
 											// @loc ktx.hydro:1803
 											movi @t0, 18446744073709551612
 											r0 := t0
-											goto .L250
+											goto .L248
 										end
 										// @loc ktx.hydro:1805
 										movi @t0, 18446744073709551614
 										r0 := t0
-										goto .L250
+										goto .L248
 									end
 									// @loc ktx.hydro:1807
 									t0 = 2
@@ -8547,14 +8462,14 @@ contract _hydro_cb_41
 										// @loc ktx.hydro:1811
 										movi @t0, 18446744073709551612
 										r0 := t0
-										goto .L250
+										goto .L248
 									end
 									// @loc ktx.hydro:1813
 									r_s1 = 0
 									// @loc ktx.hydro:1814
-									.L261:
+									.L259:
 									if r_s1 >=u r_s3 then
-										goto .L262
+										goto .L260
 									end
 									// @loc ktx.hydro:1815
 									t0 := r_s1
@@ -8582,8 +8497,8 @@ contract _hydro_cb_41
 									t0 := r_s1
 									t0 += 1
 									r_s1 := t0
-									goto .L261
-									.L262:
+									goto .L259
+									.L260:
 								end
 								// @loc ktx.hydro:1821
 								t0 = mem64[r_s0 + 8]
@@ -8731,7 +8646,7 @@ contract _hydro_cb_41
 									// @loc ktx.hydro:1845
 									movi @t0, 18446744073709551614
 									r0 := t0
-									goto .L250
+									goto .L248
 								end
 								// @loc ktx.hydro:1848
 								t0 = mem64[r_s0 + 40]
@@ -8743,7 +8658,7 @@ contract _hydro_cb_41
 								mem64[t1] = t0
 								// @loc ktx.hydro:1849
 								r0 = 0
-								.L250:
+								.L248:
 							end
 							ret
 						end
@@ -8772,8 +8687,8 @@ contract _hydro_cb_41
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c08e51d9f55757776385f2498206c5ed299b4d6aa2c641d58a4bbcc2289e9738
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5061e77c41d6f2e999cfabd1ed0616a077b8dde9e2f58ae0acd7e0a58c2faf74
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b78a216019e5671b0e1db43ddec040a6e40bbf99ad41168c0719e80043d3bd1d
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=784958788e09655062925447151adbb4a3a8fdbf9029bf42cae0f8649775ae5e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

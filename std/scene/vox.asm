@@ -310,7 +310,6 @@ _wr_u32_le:
 			// @loc vox.hydro:90
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc vox.hydro:91
 			t0 := r_s6
@@ -321,7 +320,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc vox.hydro:92
@@ -333,7 +331,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc vox.hydro:93
@@ -345,7 +342,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L1:
@@ -2103,44 +2099,32 @@ encode:
 			r_s3 := t0
 			// @loc vox.hydro:505
 			t0 = 86
-			t0 = zext8(t0)
 			mem8[r_s3] = t0
 			t0 = 79
-			t0 = zext8(t0)
 			mem8[r_s3 + 1] = t0
 			t0 = 88
-			t0 = zext8(t0)
 			mem8[r_s3 + 2] = t0
 			t0 = 32
-			t0 = zext8(t0)
 			mem8[r_s3 + 3] = t0
 			.L41:
 			// @loc vox.hydro:506
 			t0 = 150
-			t0 = zext8(t0)
 			mem8[r_s3 + 4] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s3 + 5] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s3 + 6] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s3 + 7] = t0
 			.L42:
 			// @loc vox.hydro:507
 			t0 = 77
-			t0 = zext8(t0)
 			mem8[r_s3 + 8] = t0
 			t0 = 65
-			t0 = zext8(t0)
 			mem8[r_s3 + 9] = t0
 			t0 = 73
-			t0 = zext8(t0)
 			mem8[r_s3 + 10] = t0
 			t0 = 78
-			t0 = zext8(t0)
 			mem8[r_s3 + 11] = t0
 			.L43:
 			// @loc vox.hydro:508

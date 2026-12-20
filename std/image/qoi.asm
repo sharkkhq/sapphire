@@ -327,7 +327,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc qoi_img.hydro:36
 								t0 := r_s6
@@ -338,7 +337,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc qoi_img.hydro:37
@@ -350,7 +348,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc qoi_img.hydro:38
@@ -361,7 +358,6 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L2:
@@ -1465,7 +1461,6 @@ contract _hydro_cb_40
 									end
 									// @loc qoi_img.hydro:272
 									t0 := r_s4
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.l3]
 									mem8[t1 + r_s3] = t0
 									// @loc qoi_img.hydro:273
@@ -1473,37 +1468,30 @@ contract _hydro_cb_40
 									t0 += 1
 									t1 = mem64[stack + frame.l3]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l44]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc qoi_img.hydro:274
 									t0 := r_s3
 									t0 += 2
 									t1 = mem64[stack + frame.l3]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l45]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc qoi_img.hydro:275
 									t0 := r_s3
 									t0 += 3
 									t1 = mem64[stack + frame.l3]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l46]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc qoi_img.hydro:276
 									r_s3 += 4
 								else
 									// @loc qoi_img.hydro:278
 									t0 := r_s4
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.l3]
 									mem8[t1 + r_s3] = t0
 									// @loc qoi_img.hydro:279
@@ -1511,20 +1499,16 @@ contract _hydro_cb_40
 									t0 += 1
 									t1 = mem64[stack + frame.l3]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l44]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc qoi_img.hydro:280
 									t0 := r_s3
 									t0 += 2
 									t1 = mem64[stack + frame.l3]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l45]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc qoi_img.hydro:281
 									r_s3 += 3
@@ -1939,7 +1923,6 @@ contract _hydro_cb_40
 								invoke _wr_u32_be
 								// @loc qoi_img.hydro:379
 								t0 = mem64[stack + frame.l5]
-								t0 = zext8(t0)
 								mem8[r_s1 + 12] = t0
 								// @loc qoi_img.hydro:380
 								r_s0 = 0
@@ -1952,7 +1935,6 @@ contract _hydro_cb_40
 								end
 								// @loc qoi_img.hydro:384
 								t0 := r_s0
-								t0 = zext8(t0)
 								mem8[r_s1 + 13] = t0
 								// @loc qoi_img.hydro:385
 								r_s0 = 14
@@ -2113,7 +2095,6 @@ contract _hydro_cb_40
 									t0:32 := t0:32
 									t1 = 192
 									t0:32 |= t1:32
-									t0 = zext8(t0)
 									mem8[r_s1 + r_s0] = t0
 									// @loc qoi_img.hydro:419
 									r_s0 += 1
@@ -2136,7 +2117,6 @@ contract _hydro_cb_40
 										t0:32 := t0:32
 										t1 = 192
 										t0:32 |= t1:32
-										t0 = zext8(t0)
 										mem8[r_s1 + r_s0] = t0
 										// @loc qoi_img.hydro:428
 										r_s0 += 1
@@ -2165,7 +2145,6 @@ contract _hydro_cb_40
 										end
 										// @loc qoi_img.hydro:437
 										t0 := r_s3
-										t0 = zext8(t0)
 										mem8[r_s1 + r_s0] = t0
 										// @loc qoi_img.hydro:438
 										r_s0 += 1
@@ -2278,7 +2257,6 @@ contract _hydro_cb_40
 											r_s3 := t0
 											// @loc qoi_img.hydro:457
 											t0 := r_s3
-											t0 = zext8(t0)
 											mem8[r_s1 + r_s0] = t0
 											// @loc qoi_img.hydro:458
 											r_s0 += 1
@@ -2338,18 +2316,13 @@ contract _hydro_cb_40
 											r_s3 := t0
 											// @loc qoi_img.hydro:468
 											t0 = mem64[stack + frame.l42]
-											t0 = zext8(t0)
 											mem8[r_s1 + r_s0] = t0
 											// @loc qoi_img.hydro:469
 											t0 := r_s0
 											t0 += 1
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 := r_s3
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:470
 											r_s0 += 2
 											goto .L51
@@ -2369,33 +2342,21 @@ contract _hydro_cb_40
 											// @loc qoi_img.hydro:476
 											t0 := r_s0
 											t0 += 1
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l24]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:477
 											t0 := r_s0
 											t0 += 2
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l25]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:478
 											t0 := r_s0
 											t0 += 3
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l26]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:479
 											r_s0 += 4
 											.L51:
@@ -2416,43 +2377,27 @@ contract _hydro_cb_40
 											// @loc qoi_img.hydro:487
 											t0 := r_s0
 											t0 += 1
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l24]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:488
 											t0 := r_s0
 											t0 += 2
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l25]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:489
 											t0 := r_s0
 											t0 += 3
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l26]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:490
 											t0 := r_s0
 											t0 += 4
-											t1 := r_s1
-											t0 += t1
-											mem64[stack + frame.e0] = t0
+											t1 := t0
 											t0 = mem64[stack + frame.l27]
-											t0 = zext8(t0)
-											t1 = mem64[stack + frame.e0]
-											mem8[t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc qoi_img.hydro:491
 											r_s0 += 5
 										end
@@ -2514,9 +2459,8 @@ contract _hydro_cb_40
 									// @loc qoi_img.hydro:512
 									t0 = mem64[stack + frame.l0]
 									t0 = mem64[t0 + 40]
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 := r_s0
-									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
 								end
 								// @loc qoi_img.hydro:514

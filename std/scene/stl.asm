@@ -397,7 +397,6 @@ _wr_u32_le:
 			// @loc stl.hydro:85
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc stl.hydro:86
 			t0 := r_s6
@@ -408,7 +407,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc stl.hydro:87
@@ -420,7 +418,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc stl.hydro:88
@@ -432,7 +429,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L1:
@@ -3173,22 +3169,18 @@ encode_binary:
 			t0 = mem32[r_s0 + 52]
 			mem64[stack + frame.e0] = t0
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s1 + 80] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s1 + 81] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s1 + 82] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s1 + 83] = t0
 			.L126:
 			// @loc stl.hydro:430
@@ -3917,7 +3909,6 @@ encode_binary:
 			t0:32 := r0:32
 			mem64[stack + frame.e1] = t0
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s1 + r_s2] = t0
 			t0 := r_s2
 			t0 += 1
@@ -3927,7 +3918,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 := r_s2
@@ -3938,7 +3928,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 := r_s2
@@ -3949,7 +3938,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L134:
@@ -3967,7 +3955,6 @@ encode_binary:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -3978,7 +3965,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -3989,7 +3975,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -4000,7 +3985,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			.L135:
@@ -4495,7 +4479,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
 				mem8[t1 + r_s0] = t0
 				// @loc stl.hydro:499
@@ -4585,7 +4568,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc stl.hydro:515

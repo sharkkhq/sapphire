@@ -1572,11 +1572,9 @@ contract _hydro_cb_40
 								mem32[r_s0 + 28] = t0
 								// @loc astc_file.hydro:236
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 32] = t0
 								// @loc astc_file.hydro:237
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 34] = t0
 								// @loc astc_file.hydro:238
 								t0 = 8
@@ -1586,11 +1584,9 @@ contract _hydro_cb_40
 								mem8[r_s0 + 37] = t0
 								// @loc astc_file.hydro:240
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 38] = t0
 								// @loc astc_file.hydro:241
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 39] = t0
 								// @loc astc_file.hydro:242
 								t0 = 0
@@ -2054,10 +2050,8 @@ contract _hydro_cb_40
 								// @loc astc_file.hydro:334
 								addr_stack @t0, frame.l8
 								t0 += 40
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = 8
-								t0 = zext16(t0)
-								t1 = mem64[stack + frame.e0]
 								mem16[t1] = t0
 								// @loc astc_file.hydro:335
 								addr_stack @t0, frame.l8
@@ -2664,9 +2658,8 @@ contract _hydro_cb_40
 								.L96:
 								// @loc astc_file.hydro:456
 								t0 = mem64[r_s0 + 40]
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = mem64[stack + frame.l17]
-								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
 								// @loc astc_file.hydro:457
 								r0 = 0
@@ -2698,8 +2691,8 @@ contract _hydro_cb_40
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c08e51d9f55757776385f2498206c5ed299b4d6aa2c641d58a4bbcc2289e9738
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5061e77c41d6f2e999cfabd1ed0616a077b8dde9e2f58ae0acd7e0a58c2faf74
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b78a216019e5671b0e1db43ddec040a6e40bbf99ad41168c0719e80043d3bd1d
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=784958788e09655062925447151adbb4a3a8fdbf9029bf42cae0f8649775ae5e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

@@ -340,7 +340,6 @@ _wr_u32_le:
 			// @loc spz.hydro:96
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc spz.hydro:97
 			t0 := r_s6
@@ -351,7 +350,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc spz.hydro:98
@@ -363,7 +361,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc spz.hydro:99
@@ -375,7 +372,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L1:
@@ -876,7 +872,6 @@ _write_i24:
 			// @loc spz.hydro:146
 			t0 := a2
 			t0 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc spz.hydro:147
 			t0 := r_s6
@@ -887,7 +882,6 @@ _write_i24:
 			t0 = mem64[stack + frame.l2]
 			t0 >>>= 8
 			t0 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc spz.hydro:148
@@ -899,7 +893,6 @@ _write_i24:
 			t0 = mem64[stack + frame.l2]
 			t0 >>>= 16
 			t0 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L18:

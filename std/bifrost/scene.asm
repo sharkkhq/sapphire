@@ -20872,7 +20872,6 @@ contract _hydro_cb_159
 					t0 := r_s8
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:1434
@@ -20882,7 +20881,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s8
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					.L178:
@@ -28768,7 +28766,6 @@ contract _hydro_cb_159
 					t0 = mem64[stack + frame.l2]
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2202
@@ -28777,7 +28774,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l2]
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2203
@@ -34411,7 +34407,6 @@ contract _hydro_cb_159
 						t0 := r_s6
 						movi @t1, 4294967295
 						t0 &= t1
-						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 						// @loc scene.hydro:2941
@@ -34421,7 +34416,6 @@ contract _hydro_cb_159
 						mem64[stack + frame.e0] = t0
 						t0 := r_s6
 						t0 >>= 32
-						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 					end
@@ -34463,7 +34457,6 @@ contract _hydro_cb_159
 					t0 := r_s6
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2948
@@ -34473,7 +34466,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s6
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2949
@@ -34483,7 +34475,6 @@ contract _hydro_cb_159
 					t0 := r_s7
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2950
@@ -34493,7 +34484,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s7
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2951
@@ -34503,7 +34493,6 @@ contract _hydro_cb_159
 					t0 := r_s8
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2952
@@ -34513,7 +34502,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s8
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2953
@@ -34523,7 +34511,6 @@ contract _hydro_cb_159
 					t0 := r_s0
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2954
@@ -34533,7 +34520,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					.L493:
@@ -34575,7 +34561,6 @@ contract _hydro_cb_159
 					t0 := r_s6
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2960
@@ -34585,7 +34570,6 @@ contract _hydro_cb_159
 					mem64[stack + frame.e0] = t0
 					t0 := r_s6
 					t0 >>= 32
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc scene.hydro:2961
@@ -34598,12 +34582,10 @@ contract _hydro_cb_159
 					t0 := r_s0
 					movi @t1, 4294967295
 					t0 &= t1
-					t0:32 := t0:32
 					mem32[r_s5 + 364] = t0
 					// @loc scene.hydro:2964
 					t0 := r_s0
 					t0 >>= 32
-					t0:32 := t0:32
 					mem32[r_s5 + 368] = t0
 					.L494:
 				end
@@ -38873,7 +38855,6 @@ contract _hydro_cb_159
 						t0 := r_s3
 						movi @t1, 4294967295
 						t0 &= t1
-						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 						// @loc scene.hydro:3483
@@ -38887,7 +38868,6 @@ contract _hydro_cb_159
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
 						t0 >>= 32
-						t0:32 := t0:32
 						t1 = mem64[stack + frame.e0]
 						mem32[t1] = t0
 						// @loc scene.hydro:3484

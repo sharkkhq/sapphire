@@ -3131,7 +3131,7 @@ contract _hydro_cb_43
 									goto .L106
 									.L117:
 									// @loc xbm.hydro:504
-									t0:32 := r_s3:32
+									t0 := r_s3
 									mem32[r_s4] = t0
 									// @loc xbm.hydro:505
 									t0 = 1
@@ -3161,7 +3161,7 @@ contract _hydro_cb_43
 										goto .L106
 										.L119:
 										// @loc xbm.hydro:510
-										t0:32 := r_s3:32
+										t0 := r_s3
 										mem32[r_s4 + 4] = t0
 										// @loc xbm.hydro:511
 										t0 = 1
@@ -3185,7 +3185,7 @@ contract _hydro_cb_43
 												goto .L106
 											end
 											// @loc xbm.hydro:516
-											t0:32 := r_s3:32
+											t0 := r_s3
 											mem32[r_s4 + 8] = t0
 										else
 											// @loc xbm.hydro:517
@@ -3206,7 +3206,7 @@ contract _hydro_cb_43
 													goto .L106
 												end
 												// @loc xbm.hydro:521
-												t0:32 := r_s3:32
+												t0 := r_s3
 												mem32[r_s4 + 12] = t0
 											end
 										end
@@ -3332,10 +3332,10 @@ contract _hydro_cb_43
 					// @hydro-local _parse_array_byte src const*u8 xbm.hydro 555 1 1 0 8 7
 					// @hydro-local _parse_array_byte src_len usize xbm.hydro 555 1 2 0 8 7
 					// @hydro-local _parse_array_byte pos_ptr *usize xbm.hydro 555 1 3 0 8 7
-					// @hydro-local _parse_array_byte out_val *u8 xbm.hydro 555 0 0 8 8 3
+					// @hydro-local _parse_array_byte out_val *u8 xbm.hydro 555 0 0 0 8 3
 					// @hydro-local _parse_array_byte pos usize xbm.hydro 556 1 0 0 8 6
 					// @hydro-local _parse_array_byte val u64 xbm.hydro 567 1 4 0 8 6
-					// @hydro-local _parse_array_byte nxt usize xbm.hydro 567 0 0 16 8 2
+					// @hydro-local _parse_array_byte nxt usize xbm.hydro 567 0 0 8 8 2
 					// @loc xbm.hydro:555
 					align 4
 					_parse_array_byte:
@@ -3344,7 +3344,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l6: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l6: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
 								r_s3 := a2
@@ -3450,10 +3450,8 @@ contract _hydro_cb_43
 								.L137:
 								// @loc xbm.hydro:575
 								t0 = mem64[stack + frame.l3]
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 := r_s4
-								t0 = zext8(t0)
-								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:576
 								t0 := r_s0
@@ -4408,7 +4406,6 @@ contract _hydro_cb_43
 								mem64[stack + frame.e0] = t0
 								t0 = mem32[stack + frame.l31]
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:764
@@ -4424,7 +4421,6 @@ contract _hydro_cb_43
 								t0 = mem32[stack + frame.l31]
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:765
@@ -4440,7 +4436,6 @@ contract _hydro_cb_43
 								t0 = mem32[stack + frame.l31]
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:766
@@ -4456,7 +4451,6 @@ contract _hydro_cb_43
 								t0 = mem32[stack + frame.l31]
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:767
@@ -4802,7 +4796,6 @@ contract _hydro_cb_43
 										r_s4 := t0
 										// @loc xbm.hydro:824
 										t0 := r_s4
-										t0 = zext8(t0)
 										mem8[r_s0 + r_s2] = t0
 									end
 								end
@@ -5224,11 +5217,9 @@ contract _hydro_cb_43
 								mem8[t1] = t0
 								// @loc xbm.hydro:919
 								t0 = mem32[r_s5 + 8]
-								t0 = zext16(t0)
 								mem16[r_s8 + 44] = t0
 								// @loc xbm.hydro:920
 								t0 = mem32[r_s5 + 12]
-								t0 = zext16(t0)
 								mem16[r_s8 + 46] = t0
 								// @loc xbm.hydro:921
 								t0 = 0
@@ -5741,7 +5732,6 @@ contract _hydro_cb_43
 								r0 *= t1
 								t0 -= r0
 								t0:32 += 48
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc xbm.hydro:1018

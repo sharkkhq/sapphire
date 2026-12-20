@@ -1551,9 +1551,8 @@ bi_set_i64:
 					// @loc bigrat.hydro:216
 					t0 := r_s0
 					t0 += 8
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l1]
-					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 					// @loc bigrat.hydro:217
 					t0 := r_s0
@@ -2288,12 +2287,10 @@ _bi_add_mag:
 			t0 := r_s0
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			mem32[r_s1] = t0
 			// @loc bigrat.hydro:361
 			t0 := r_s0
 			t0 >>= 32
-			t0:32 := t0:32
 			mem32[r_s1 + 4] = t0
 			// @loc bigrat.hydro:362
 			t0 = 1
@@ -2390,7 +2387,6 @@ _bi_add_mag:
 			t0 := r_s1
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.l13]
 			mem32[t1 + r_s0 * 4] = t0
 			// @loc bigrat.hydro:386
@@ -2406,7 +2402,7 @@ _bi_add_mag:
 			// @loc bigrat.hydro:389
 			if r_s3 ~= 0 then
 				// @loc bigrat.hydro:390
-				t0:32 := r_s3:32
+				t0 := r_s3
 				t1 = mem64[stack + frame.l13]
 				mem32[t1 + r_s2 * 4] = t0
 				// @loc bigrat.hydro:391
@@ -2574,7 +2570,6 @@ _bi_sub_mag:
 				// @loc bigrat.hydro:421
 				t0 := r_s1
 				t0 -= r_s2
-				t0:32 := t0:32
 				mem32[r_s4 + r_s0 * 4] = t0
 				// @loc bigrat.hydro:422
 				r_s3 = 0
@@ -2584,7 +2579,6 @@ _bi_sub_mag:
 				t0 <<= 32
 				t0 += r_s1
 				t0 -= r_s2
-				t0:32 := t0:32
 				mem32[r_s4 + r_s0 * 4] = t0
 				// @loc bigrat.hydro:425
 				r_s3 = 1
@@ -3194,7 +3188,6 @@ bi_mul:
 				t0 := r_s2
 				movi @t1, 4294967295
 				t0 &= t1
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 				// @loc bigrat.hydro:528
@@ -3211,13 +3204,9 @@ bi_mul:
 				t0 := r_s1
 				t1 = mem64[stack + frame.l8]
 				t0:32 += t1:32
-				t0 <<= 2
-				t1 := r_s4
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
+				t1 := t0
+				t0 := r_s3
+				mem32[r_s4 + t1 * 4] = t0
 			end
 			// @loc bigrat.hydro:533
 			t0 := r_s1
@@ -3744,7 +3733,6 @@ bi_divmod_trunc:
 						udiv @t0, @t0, @t1
 					end
 				end
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.l16]
 				mem32[t1 + r_s0 * 4] = t0
 				// @loc bigrat.hydro:638
@@ -4217,7 +4205,6 @@ bi_divmod_trunc:
 			t0 = mem64[stack + frame.l45]
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc bigrat.hydro:732
@@ -4253,11 +4240,10 @@ bi_divmod_trunc:
 			t0 = mem64[stack + frame.l46]
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc bigrat.hydro:738
-			t0:32 := r_s4:32
+			t0 := r_s4
 			t1 = mem64[stack + frame.l27]
 			mem32[t1 + r_s2 * 4] = t0
 			// @loc bigrat.hydro:739
@@ -4302,7 +4288,6 @@ bi_divmod_trunc:
 				t0 := r_s4
 				movi @t1, 4294967295
 				t0 &= t1
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 				// @loc bigrat.hydro:747
@@ -4327,7 +4312,6 @@ bi_divmod_trunc:
 				t0 = mem32[r_s1 + t0 * 4]
 				t1 = mem64[stack + frame.l47]
 				t0 += t1
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
@@ -6137,18 +6121,15 @@ _bi_mul_add_u32:
 				t0 = mem64[stack + frame.l9]
 				movi @t1, 4294967295
 				t0 &= t1
-				t0:32 := t0:32
 				mem32[r_s4] = t0
 				// @loc bigrat.hydro:931
 				t0 := r_s2
 				movi @t1, 4294967295
 				t0 &= t1
-				t0:32 := t0:32
 				mem32[r_s4 + 4] = t0
 				// @loc bigrat.hydro:932
 				t0 := r_s2
 				t0 >>= 32
-				t0:32 := t0:32
 				mem32[r_s4 + 8] = t0
 				// @loc bigrat.hydro:933
 				t0 := r_s1
@@ -6216,7 +6197,6 @@ _bi_mul_add_u32:
 			t0 := r_s2
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			mem32[r_s4 + r_s0 * 4] = t0
 			// @loc bigrat.hydro:949
 			t0 := r_s2
@@ -6232,13 +6212,10 @@ _bi_mul_add_u32:
 			if r_s3 ~= 0 then
 				// @loc bigrat.hydro:953
 				t0 = mem64[stack + frame.l11]
-				t0 <<= 2
-				t1 := r_s4
-				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.e0]
-				mem32[t1] = t0
+				t0:32 := t0:32
+				t1 := t0
+				t0 := r_s3
+				mem32[r_s4 + t1 * 4] = t0
 				// @loc bigrat.hydro:954
 				t0 := r_s1
 				t0 += 16
@@ -6682,7 +6659,6 @@ bi_fmt_abs:
 			// @loc bigrat.hydro:1047
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
-			t0:32 := t0:32
 			mem32[r_s3 + r_s2 * 4] = t0
 			// @loc bigrat.hydro:1048
 			t0 := r_s2
@@ -13434,7 +13410,7 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
 // @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=a7b4c052066d18052765af8817bdcdb7582eb1858cbf72d29229b4860915ba11
-// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=4ca4c1deb622a75bcf9f9e81501c6a95a8e98c859ad01a0ebcd2830101cc7984
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=8cb357eb761faffee21c280f69770e90dda8710f3ca8468043983e33caa4189e
 // @hydro-input kind=hydro path=std/math/bigrat.hydro ver=1.0.0 blake3=ea5d821e2ee71c79f5de22236584c81c2d961f5254a601f9b7122b128a4f57c9
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

@@ -2835,16 +2835,14 @@ add_sym:
 			// @loc mex_text.hydro:382
 			addr_stack @t0, frame.l6
 			t0 += 8
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s1:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s1
 			mem32[t1] = t0
 			// @loc mex_text.hydro:383
 			addr_stack @t0, frame.l6
 			t0 += 12
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s2:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc mex_text.hydro:384
 			t0 = mem64[r_s0 + 72]
@@ -3136,7 +3134,6 @@ parse_ref_decl:
 			t0 = sext32(t0)
 			t1 = mem64[stack + frame.l9]
 			t0 |= t1
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_text.hydro:429
@@ -3228,9 +3225,8 @@ parse_ref_decl:
 				// @loc mex_text.hydro:448
 				addr_stack @t0, frame.l5
 				t0 += 44
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s1:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s1
 				mem32[t1] = t0
 				// @loc mex_text.hydro:449
 				t0 = mem64[r_s0 + 88]
@@ -6896,9 +6892,8 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:913
 					addr_stack @t0, frame.l47
 					t0 += 16
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = 32
-					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 					// @loc mex_text.hydro:914
 					addr_stack @t0, frame.l47
@@ -6909,10 +6904,8 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:915
 					addr_stack @t0, frame.l47
 					t0 += 28
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = 32
-					t0:32 := t0:32
-					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc mex_text.hydro:916
 					addr_stack @t0, frame.l27
@@ -7205,9 +7198,8 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:944
 					addr_stack @t0, frame.l47
 					t0 += 16
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l48]
-					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 					// @loc mex_text.hydro:945
 					addr_stack @t0, frame.l47
@@ -7220,10 +7212,8 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:946
 					addr_stack @t0, frame.l47
 					t0 += 28
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = 8
-					t0:32 := t0:32
-					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc mex_text.hydro:947
 					addr_stack @t0, frame.l27
@@ -7367,9 +7357,8 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:976
 				addr_stack @t0, frame.l62
 				t0 += 16
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 := r_s4
-				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				// @loc mex_text.hydro:977
 				addr_stack @t0, frame.l62
@@ -7555,9 +7544,8 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:1009
 				addr_stack @t0, frame.l68
 				t0 += 16
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l64]
-				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				// @loc mex_text.hydro:1010
 				addr_stack @t0, frame.l68
@@ -7570,10 +7558,8 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:1011
 				addr_stack @t0, frame.l68
 				t0 += 28
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = 48
-				t0:32 := t0:32
-				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 				// @loc mex_text.hydro:1012
 				addr_stack @t0, frame.l27
@@ -7801,7 +7787,6 @@ tw_put_u32:
 			r0 *= t1
 			t0 -= r0
 			t0:32 += 48
-			t0 = zext8(t0)
 			addr_stack @t1, frame.l2
 			mem8[t1 + r_s0] = t0
 			// @loc mex_text.hydro:1061
@@ -8191,7 +8176,6 @@ tw_put_f32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc mex_text.hydro:1098
@@ -8223,7 +8207,6 @@ tw_put_f32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc mex_text.hydro:1099
@@ -8255,7 +8238,6 @@ tw_put_f32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc mex_text.hydro:1100
@@ -8278,7 +8260,6 @@ tw_put_f32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc mex_text.hydro:1101
@@ -9268,6 +9249,6 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=2e7d0981c140d841d1c0c5c6c5533a37192859af2f0f342989ea0246ac303e10
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=0299a0b6c13db5567cc40ab3c6d578a6a2a0ffbe91082c8b7117e6e3825191ee
 // @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=145eb398499ba1dac1aecdae804f0324024078213ab07b8b73dd5bd9497fcab1
 // @hydro-provenance-end

@@ -4431,7 +4431,6 @@ _put_u64_dec:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l4
 				mem8[t1 + r_s8] = t0
 				// @loc usda.hydro:704
@@ -4762,7 +4761,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
 				mem8[t1 + r_s0] = t0
 				// @loc usda.hydro:741
@@ -4854,7 +4852,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc usda.hydro:759

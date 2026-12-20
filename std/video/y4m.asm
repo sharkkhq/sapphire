@@ -476,7 +476,6 @@ _y4m_put_u32:
 				r0 *= t1
 				t0 -= r0
 				t0:32 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc y4m.hydro:135
@@ -726,7 +725,7 @@ _y4m_parse_u32:
 				goto .L16
 			end
 			// @loc y4m.hydro:201
-			t0:32 := r_s6:32
+			t0 := r_s6
 			mem32[r_s2] = t0
 			// @loc y4m.hydro:202
 			t0 := r_s8
@@ -1416,7 +1415,6 @@ encode_frame:
 			t0 >>>= 8
 			mem64[stack + frame.l19] = t0
 			// @loc y4m.hydro:364
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.l2]
 			mem8[t1 + r_s4] = t0
 			// @loc y4m.hydro:365
@@ -2918,33 +2916,21 @@ decode_frame:
 			t0 += t1
 			mem64[stack + frame.l49] = t0
 			// @loc y4m.hydro:693
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l46]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			// @loc y4m.hydro:694
 			t0 = mem64[stack + frame.l49]
 			t0 += 1
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l47]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			// @loc y4m.hydro:695
 			t0 = mem64[stack + frame.l49]
 			t0 += 2
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l48]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			// @loc y4m.hydro:696
 			t0 = mem64[stack + frame.l9]
 			if t0 == 4 then
@@ -3028,33 +3014,21 @@ decode_frame:
 				t0 += t1
 				mem64[stack + frame.l54] = t0
 				// @loc y4m.hydro:722
-				t1 := r_s0
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l51]
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
-				mem8[t1] = t0
+				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:723
 				t0 = mem64[stack + frame.l54]
 				t0 += 1
-				t1 := r_s0
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l52]
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
-				mem8[t1] = t0
+				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:724
 				t0 = mem64[stack + frame.l54]
 				t0 += 2
-				t1 := r_s0
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l53]
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
-				mem8[t1] = t0
+				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:725
 				t0 = mem64[stack + frame.l9]
 				if t0 == 4 then
@@ -3140,28 +3114,19 @@ decode_frame:
 				r_s1 := t0
 				// @loc y4m.hydro:752
 				t0 = mem64[stack + frame.l56]
-				t0 = zext8(t0)
 				mem8[r_s0 + r_s1] = t0
 				// @loc y4m.hydro:753
 				t0 := r_s1
 				t0 += 1
-				t1 := r_s0
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l57]
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
-				mem8[t1] = t0
+				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:754
 				t0 := r_s1
 				t0 += 2
-				t1 := r_s0
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l58]
-				t0 = zext8(t0)
-				t1 = mem64[stack + frame.e0]
-				mem8[t1] = t0
+				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:755
 				t0 = mem64[stack + frame.l9]
 				if t0 == 4 then
@@ -3246,28 +3211,19 @@ decode_frame:
 					r_s1 := t0
 					// @loc y4m.hydro:781
 					t0 = mem64[stack + frame.l61]
-					t0 = zext8(t0)
 					mem8[r_s0 + r_s1] = t0
 					// @loc y4m.hydro:782
 					t0 := r_s1
 					t0 += 1
-					t1 := r_s0
-					t0 += t1
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l62]
-					t0 = zext8(t0)
-					t1 = mem64[stack + frame.e0]
-					mem8[t1] = t0
+					mem8[r_s0 + t1] = t0
 					// @loc y4m.hydro:783
 					t0 := r_s1
 					t0 += 2
-					t1 := r_s0
-					t0 += t1
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l63]
-					t0 = zext8(t0)
-					t1 = mem64[stack + frame.e0]
-					mem8[t1] = t0
+					mem8[r_s0 + t1] = t0
 					// @loc y4m.hydro:784
 					t0 = mem64[stack + frame.l9]
 					if t0 == 4 then

@@ -289,7 +289,6 @@ _wr_u16_le:
 			t0 := r_s7
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc gltf_export.hydro:86
 			t0 := r_s6
@@ -301,7 +300,6 @@ _wr_u16_le:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L0:
@@ -325,7 +323,6 @@ _wr_u32_le:
 			// @loc gltf_export.hydro:90
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc gltf_export.hydro:91
 			t0 := r_s6
@@ -336,7 +333,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc gltf_export.hydro:92
@@ -348,7 +344,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc gltf_export.hydro:93
@@ -360,7 +355,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L1:
@@ -405,7 +399,6 @@ _wr_f32_le:
 			t0 = mem32[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s0 + r_s1] = t0
 			t0 := r_s1
 			t0 += 1
@@ -415,7 +408,6 @@ _wr_f32_le:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
@@ -426,7 +418,6 @@ _wr_f32_le:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
@@ -437,7 +428,6 @@ _wr_f32_le:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L3:
@@ -735,7 +725,6 @@ _put_u64:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l4
 				mem8[t1 + r_s8] = t0
 				// @loc gltf_export.hydro:133
@@ -1114,7 +1103,6 @@ _put_f64:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc gltf_export.hydro:170

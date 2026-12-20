@@ -338,7 +338,6 @@ vpos_decode:
 			t0 := r_s7
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:59
@@ -355,7 +354,6 @@ vpos_decode:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:60
@@ -425,7 +423,6 @@ mverts_u16_decode:
 			t0 := r_s7
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:75
@@ -439,7 +436,6 @@ mverts_u16_decode:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:76
@@ -1009,7 +1005,6 @@ vpos_encode:
 			t0 := r_s1
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:161
@@ -1025,7 +1020,6 @@ vpos_encode:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:162
@@ -1094,7 +1088,6 @@ mverts_u16_encode:
 			t0 := r_s6
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			mem8[r_s0 + r_s8] = t0
 			// @loc mex_filter.hydro:177
 			t0 := r_s1
@@ -1106,7 +1099,6 @@ mverts_u16_encode:
 			t0 >>= 8
 			t0 &= 255
 			t0 = zext16(t0)
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_filter.hydro:178
@@ -1420,6 +1412,6 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=2e7d0981c140d841d1c0c5c6c5533a37192859af2f0f342989ea0246ac303e10
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=0299a0b6c13db5567cc40ab3c6d578a6a2a0ffbe91082c8b7117e6e3825191ee
 // @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=145eb398499ba1dac1aecdae804f0324024078213ab07b8b73dd5bd9497fcab1
 // @hydro-provenance-end

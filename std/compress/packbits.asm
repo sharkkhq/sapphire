@@ -471,7 +471,6 @@ compress:
 				// @loc packbits.hydro:129
 				t0 = 257
 				t0 -= r_s8
-				t0 = zext8(t0)
 				mem8[r_s2 + r_s0] = t0
 				// @loc packbits.hydro:130
 				t0 := r_s0
@@ -566,7 +565,6 @@ compress:
 				// @loc packbits.hydro:154
 				t0 := r_s1
 				t0 -= 1
-				t0 = zext8(t0)
 				mem8[r_s2 + r_s0] = t0
 				// @loc packbits.hydro:155
 				t0 := r_s0

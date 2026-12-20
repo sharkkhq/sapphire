@@ -878,7 +878,6 @@ contract _hydro_cb_43
 								t0 >>= 8
 								t0 &= 255
 								t0 = zext16(t0)
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc fits.hydro:106
 								t0 := r_s6
@@ -889,7 +888,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 &= 255
 								t0 = zext16(t0)
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L6:
@@ -914,7 +912,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc fits.hydro:111
 								t0 := r_s6
@@ -925,7 +922,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc fits.hydro:112
@@ -937,7 +933,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc fits.hydro:113
@@ -948,7 +943,6 @@ contract _hydro_cb_43
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L7:
@@ -980,7 +974,6 @@ contract _hydro_cb_43
 								mem64[stack + frame.e0] = t0
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s0 + r_s1] = t0
 								t0 := r_s1
 								t0 += 1
@@ -990,7 +983,6 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.e0]
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								t0 := r_s1
@@ -1001,7 +993,6 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.e0]
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								t0 := r_s1
@@ -1011,7 +1002,6 @@ contract _hydro_cb_43
 								mem64[stack + frame.e1] = t0
 								t0 = mem64[stack + frame.e0]
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L9:
@@ -1031,7 +1021,6 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.e1]
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e2]
 								mem8[t1] = t0
 								t0 = mem64[stack + frame.e0]
@@ -1042,7 +1031,6 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.e1]
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e2]
 								mem8[t1] = t0
 								t0 = mem64[stack + frame.e0]
@@ -1053,7 +1041,6 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.e1]
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e2]
 								mem8[t1] = t0
 								t0 = mem64[stack + frame.e0]
@@ -1063,7 +1050,6 @@ contract _hydro_cb_43
 								mem64[stack + frame.e2] = t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e2]
 								mem8[t1] = t0
 								.L10:
@@ -1089,7 +1075,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 &= 255
 								t0 = zext16(t0)
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc fits.hydro:123
 								t0 := r_s6
@@ -1101,7 +1086,6 @@ contract _hydro_cb_43
 								t0 >>= 8
 								t0 &= 255
 								t0 = zext16(t0)
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L11:
@@ -1125,7 +1109,6 @@ contract _hydro_cb_43
 								// @loc fits.hydro:127
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc fits.hydro:128
 								t0 := r_s6
@@ -1136,7 +1119,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc fits.hydro:129
@@ -1148,7 +1130,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc fits.hydro:130
@@ -1160,7 +1141,6 @@ contract _hydro_cb_43
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L12:
@@ -3124,9 +3104,8 @@ contract _hydro_cb_43
 								// @loc fits.hydro:568
 								t0 = mem64[stack + frame.l2]
 								t0 += 12
-								mem64[stack + frame.e0] = t0
-								t0:32 := r_s1:32
-								t1 = mem64[stack + frame.e0]
+								t1 := t0
+								t0 := r_s1
 								mem32[t1] = t0
 								// @loc fits.hydro:569
 								t0 = mem64[stack + frame.l2]
@@ -4455,7 +4434,6 @@ contract _hydro_cb_43
 									mem64[stack + frame.e2] = t0
 									t0 = mem64[stack + frame.e1]
 									t0:32 &= 255
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									t0 := r_s1
@@ -4466,7 +4444,6 @@ contract _hydro_cb_43
 									t0 = mem64[stack + frame.e1]
 									t0 >>= 8
 									t0:32 &= 255
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									t0 := r_s1
@@ -4477,7 +4454,6 @@ contract _hydro_cb_43
 									t0 = mem64[stack + frame.e1]
 									t0 >>= 16
 									t0:32 &= 255
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									t0 := r_s1
@@ -4488,7 +4464,6 @@ contract _hydro_cb_43
 									t0 = mem64[stack + frame.e1]
 									t0 >>= 24
 									t0:32 &= 255
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									.L125:
@@ -4710,7 +4685,6 @@ contract _hydro_cb_43
 										mem64[stack + frame.e0] = t0
 										t0 := r_s2
 										t0:32 &= 255
-										t0 = zext8(t0)
 										t1 = mem64[stack + frame.e0]
 										mem8[t1] = t0
 									else
@@ -4728,7 +4702,6 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e1]
 										t0 &= 255
 										t0 = zext16(t0)
-										t0 = zext8(t0)
 										t1 = mem64[stack + frame.e2]
 										mem8[t1] = t0
 										t0 := r_s1
@@ -4740,7 +4713,6 @@ contract _hydro_cb_43
 										t0 >>= 8
 										t0 &= 255
 										t0 = zext16(t0)
-										t0 = zext8(t0)
 										t1 = mem64[stack + frame.e2]
 										mem8[t1] = t0
 										.L130:
@@ -4762,7 +4734,7 @@ contract _hydro_cb_43
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 								r_s0 := a0
 								r_s1 := a1
 								// @loc fits.hydro:740
@@ -4788,19 +4760,15 @@ contract _hydro_cb_43
 										t0 := r_s1
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 255
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										t0 := r_s1
 										t0 += 1
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 255
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										.L132:
 									else
@@ -4810,37 +4778,29 @@ contract _hydro_cb_43
 										t0 := r_s1
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 0
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										t0 := r_s1
 										t0 += 1
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 0
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										t0 := r_s1
 										t0 += 2
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 128
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										t0 := r_s1
 										t0 += 3
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
-										mem64[stack + frame.e1] = t0
+										t1 := t0
 										t0 = 63
-										t0 = zext8(t0)
-										t1 = mem64[stack + frame.e1]
 										mem8[t1] = t0
 										.L133:
 									end
@@ -4910,15 +4870,12 @@ contract _hydro_cb_43
 								mem32[r_s0 + 28] = t0
 								// @loc fits.hydro:762
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 32] = t0
 								// @loc fits.hydro:763
 								t0 = 1
-								t0 = zext16(t0)
 								mem16[r_s0 + 34] = t0
 								// @loc fits.hydro:764
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 38] = t0
 								// @loc fits.hydro:765
 								if r_s4 ~= 0 then
@@ -4970,7 +4927,6 @@ contract _hydro_cb_43
 									end
 									// @loc fits.hydro:781
 									t0 := r_s1
-									t0 = zext8(t0)
 									mem8[r_s0 + 39] = t0
 								end
 								// @loc fits.hydro:783
@@ -5943,7 +5899,6 @@ contract _hydro_cb_43
 								// @loc fits.hydro:944
 								t0:32 := r_s3:32
 								t0:32 += 48
-								t0 = zext8(t0)
 								mem8[r_s2 + r_s1] = t0
 								// @loc fits.hydro:945
 								t0 := r_s0
@@ -6277,7 +6232,6 @@ contract _hydro_cb_43
 										t0 >>= 8
 										t0 &= 255
 										t0 = zext16(t0)
-										t0 = zext8(t0)
 										t1 = mem64[stack + frame.e2]
 										mem8[t1] = t0
 										t0 := r_s3
@@ -6288,7 +6242,6 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e1]
 										t0 &= 255
 										t0 = zext16(t0)
-										t0 = zext8(t0)
 										t1 = mem64[stack + frame.e2]
 										mem8[t1] = t0
 										.L163:

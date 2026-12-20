@@ -2100,12 +2100,10 @@ _sfp_bi_set_bit_mag:
 				t0 := r_s4
 				movi @t1, 4294967295
 				t0 &= t1
-				t0:32 := t0:32
 				mem32[r_s3] = t0
 				// @loc softfp.hydro:318
 				t0 := r_s4
 				t0 >>= 32
-				t0:32 := t0:32
 				mem32[r_s3 + 4] = t0
 				// @loc softfp.hydro:319
 				t0 = mem32[r_s3 + r_s0 * 4]
@@ -14368,8 +14366,8 @@ end
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
 // @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=a7b4c052066d18052765af8817bdcdb7582eb1858cbf72d29229b4860915ba11
-// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=4ca4c1deb622a75bcf9f9e81501c6a95a8e98c859ad01a0ebcd2830101cc7984
-// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=3732f99d8474eb7d3d0f892e6fc0629bec8f8a6144d7bba9ddd4d632fc55ec39
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=8cb357eb761faffee21c280f69770e90dda8710f3ca8468043983e33caa4189e
+// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=3fa2fb3ee0a5599690407c28875358c784bf3a9adffe676acde800a564c12ecc
 // @hydro-input kind=hydro path=std/math/softfp.hydro ver=1.0.0 blake3=2a187c65f327545ab97ca7a744ed86e11cb6d23389b72b4486926dbebcf0573e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

@@ -963,7 +963,7 @@ _parse_u32_tok:
 				goto .L23
 			end
 			// @loc bvh_anim.hydro:143
-			t0:32 := r_s6:32
+			t0 := r_s6
 			mem32[r_s2] = t0
 			// @loc bvh_anim.hydro:144
 			r0 = 1
@@ -3279,10 +3279,8 @@ _parse_header_bvh:
 			// @loc bvh_anim.hydro:396
 			t0 = mem64[stack + frame.l2]
 			t0 += 4
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l7]
-			t0:32 := t0:32
-			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc bvh_anim.hydro:397
 			t0 = mem64[stack + frame.l2]
@@ -4137,10 +4135,8 @@ _decode_body:
 					t0 := r_s3
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
-					mem64[stack + frame.e1] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l23]
-					t0 = zext8(t0)
-					t1 = mem64[stack + frame.e1]
 					mem8[t1] = t0
 					.L128:
 					r_s3:32 += 1
@@ -4168,10 +4164,8 @@ _decode_body:
 					// @loc bvh_anim.hydro:505
 					t0 = mem64[stack + frame.l20]
 					t0 += 20
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem32[stack + frame.l19]
-					t0 = zext8(t0)
-					t1 = mem64[stack + frame.e0]
 					mem8[t1] = t0
 					// @loc bvh_anim.hydro:506
 					t0 = mem64[stack + frame.l20]
@@ -5663,7 +5657,6 @@ _put_u64_dec:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l4
 				mem8[t1 + r_s8] = t0
 				// @loc bvh_anim.hydro:668
@@ -5994,7 +5987,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
 				mem8[t1 + r_s0] = t0
 				// @loc bvh_anim.hydro:705
@@ -6086,7 +6078,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc bvh_anim.hydro:723

@@ -1286,7 +1286,6 @@ _wr_u32_le:
 			// @loc ply.hydro:140
 			t0 := r_s7
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc ply.hydro:141
 			t0 := r_s6
@@ -1297,7 +1296,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc ply.hydro:142
@@ -1309,7 +1307,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc ply.hydro:143
@@ -1321,7 +1318,6 @@ _wr_u32_le:
 			t0 := r_s7
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L34:
@@ -4033,7 +4029,6 @@ _parse_header:
 								mem64[stack + frame.l7] = t0
 								// @loc ply.hydro:491
 								t0 = mem64[stack + frame.l22]
-								t0:32 := t0:32
 								mem32[r_s1] = t0
 								// @loc ply.hydro:492
 								t0 = mem64[stack + frame.l8]
@@ -4077,7 +4072,6 @@ _parse_header:
 									mem64[stack + frame.l8] = t0
 									// @loc ply.hydro:497
 									t0 = mem64[stack + frame.l22]
-									t0:32 := t0:32
 									mem32[r_s1 + 4] = t0
 									// @loc ply.hydro:498
 									t0 = 2
@@ -4253,7 +4247,6 @@ _parse_header:
 										t0 += t1
 										mem64[stack + frame.e0] = t0
 										t0 = mem32[r_s1 + 20]
-										t0 = sext32(t0)
 										t1 = mem64[stack + frame.e0]
 										mem32[t1] = t0
 									end
@@ -4615,47 +4608,47 @@ _parse_header:
 	end
 
 // @hydro-local _count_tris src const*u8 ply.hydro 571 1 1 0 8 7
-// @hydro-local _count_tris len u64 ply.hydro 571 0 0 8 8 3
-// @hydro-local _count_tris h *PlyHdr ply.hydro 571 0 0 16 8 3
-// @hydro-local _count_tris out_tri *u32 ply.hydro 571 0 0 24 8 3
-// @hydro-local _count_tris nv u64 ply.hydro 572 0 0 32 8 2
-// @hydro-local _count_tris nf u64 ply.hydro 573 0 0 40 8 2
+// @hydro-local _count_tris len u64 ply.hydro 571 0 0 0 8 3
+// @hydro-local _count_tris h *PlyHdr ply.hydro 571 0 0 8 8 3
+// @hydro-local _count_tris out_tri *u32 ply.hydro 571 0 0 16 8 3
+// @hydro-local _count_tris nv u64 ply.hydro 572 0 0 24 8 2
+// @hydro-local _count_tris nf u64 ply.hydro 573 0 0 32 8 2
 // @hydro-local _count_tris tri u64 ply.hydro 574 1 3 0 8 6
-// @hydro-local _count_tris p u64 ply.hydro 577 0 0 48 8 2
-// @hydro-local _count_tris total u64 ply.hydro 578 0 0 56 8 2
-// @hydro-local _count_tris li u64 ply.hydro 579 0 0 64 8 2
-// @hydro-local _count_tris ls u64 ply.hydro 581 0 0 72 8 2
-// @hydro-local _count_tris le u64 ply.hydro 582 0 0 80 8 2
-// @hydro-local _count_tris nextp u64 ply.hydro 583 0 0 88 8 2
+// @hydro-local _count_tris p u64 ply.hydro 577 0 0 40 8 2
+// @hydro-local _count_tris total u64 ply.hydro 578 0 0 48 8 2
+// @hydro-local _count_tris li u64 ply.hydro 579 0 0 56 8 2
+// @hydro-local _count_tris ls u64 ply.hydro 581 0 0 64 8 2
+// @hydro-local _count_tris le u64 ply.hydro 582 0 0 72 8 2
+// @hydro-local _count_tris nextp u64 ply.hydro 583 0 0 80 8 2
 // @hydro-local _count_tris is_vertex bool ply.hydro 585 1 2 0 1 6
 // @hydro-local _count_tris q u64 ply.hydro 591 1 0 0 8 6
 // @hydro-local _count_tris cnt u64 ply.hydro 593 1 2 0 8 6
-// @hydro-local _count_tris ts u64 ply.hydro 595 0 0 96 8 2
-// @hydro-local _count_tris te u64 ply.hydro 596 0 0 104 8 2
-// @hydro-local _count_tris ks u64 ply.hydro 603 0 0 112 8 2
-// @hydro-local _count_tris ke u64 ply.hydro 604 0 0 120 8 2
-// @hydro-local _count_tris kv i64 ply.hydro 607 0 0 128 8 2
+// @hydro-local _count_tris ts u64 ply.hydro 595 0 0 88 8 2
+// @hydro-local _count_tris te u64 ply.hydro 596 0 0 96 8 2
+// @hydro-local _count_tris ks u64 ply.hydro 603 0 0 104 8 2
+// @hydro-local _count_tris ke u64 ply.hydro 604 0 0 112 8 2
+// @hydro-local _count_tris kv i64 ply.hydro 607 0 0 120 8 2
 // @hydro-local _count_tris kp u64 ply.hydro 608 1 4 0 8 6
 // @hydro-local _count_tris okk bool ply.hydro 608 1 2 0 1 6
-// @hydro-local _count_tris ku u64 ply.hydro 610 0 0 136 8 2
+// @hydro-local _count_tris ku u64 ply.hydro 610 0 0 128 8 2
 // @hydro-local _count_tris cnt u64 ply.hydro 612 1 2 0 8 6
-// @hydro-local _count_tris ts u64 ply.hydro 614 0 0 144 8 2
-// @hydro-local _count_tris te u64 ply.hydro 615 0 0 152 8 2
-// @hydro-local _count_tris iv i64 ply.hydro 618 0 0 160 8 2
+// @hydro-local _count_tris ts u64 ply.hydro 614 0 0 136 8 2
+// @hydro-local _count_tris te u64 ply.hydro 615 0 0 144 8 2
+// @hydro-local _count_tris iv i64 ply.hydro 618 0 0 152 8 2
 // @hydro-local _count_tris vp u64 ply.hydro 619 1 4 0 8 6
-// @hydro-local _count_tris okv bool ply.hydro 619 0 0 168 1 2
+// @hydro-local _count_tris okv bool ply.hydro 619 0 0 160 1 2
 // @hydro-local _count_tris add u64 ply.hydro 624 1 0 0 8 6
-// @hydro-local _count_tris ls2 u64 ply.hydro 631 0 0 176 8 2
-// @hydro-local _count_tris le2 u64 ply.hydro 632 0 0 184 8 2
-// @hydro-local _count_tris _ u64 ply.hydro 633 0 0 192 8 2
+// @hydro-local _count_tris ls2 u64 ply.hydro 631 0 0 168 8 2
+// @hydro-local _count_tris le2 u64 ply.hydro 632 0 0 176 8 2
+// @hydro-local _count_tris _ u64 ply.hydro 633 0 0 184 8 2
 // @hydro-local _count_tris vstride u64 ply.hydro 640 1 0 0 8 6
-// @hydro-local _count_tris vbytes u64 ply.hydro 642 0 0 200 8 2
+// @hydro-local _count_tris vbytes u64 ply.hydro 642 0 0 192 8 2
 // @hydro-local _count_tris face_pos u64 ply.hydro 643 1 0 0 8 6
 // @hydro-local _count_tris pos u64 ply.hydro 648 1 0 0 8 6
-// @hydro-local _count_tris csz u64 ply.hydro 649 0 0 208 8 2
-// @hydro-local _count_tris isz u64 ply.hydro 650 0 0 216 8 2
+// @hydro-local _count_tris csz u64 ply.hydro 649 0 0 200 8 2
+// @hydro-local _count_tris isz u64 ply.hydro 650 0 0 208 8 2
 // @hydro-local _count_tris fi u32 ply.hydro 651 1 4 0 4 6
-// @hydro-local _count_tris k i64 ply.hydro 654 0 0 224 8 2
+// @hydro-local _count_tris k i64 ply.hydro 654 0 0 216 8 2
 // @hydro-local _count_tris ku u64 ply.hydro 656 1 2 0 8 6
 // @hydro-local _count_tris add u64 ply.hydro 660 1 2 0 8 6
 // @loc ply.hydro:571
@@ -4666,7 +4659,7 @@ _count_tris:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l23: u64, l25: u64, l26: u64, l27: u64, l29: u64, l31: u64, l32: u64, l33: u64, l35: u64, l38: u64, l39: u64, l41: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l23: u64, l25: u64, l26: u64, l27: u64, l29: u64, l31: u64, l32: u64, l33: u64, l35: u64, l38: u64, l39: u64, l41: u64), outargs 48, align 16
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -5008,9 +5001,8 @@ _count_tris:
 				t0 <<= 2
 				t1 = mem64[stack + frame.l3]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s3
 				mem32[t1] = t0
 				// @loc ply.hydro:636
 				r0 = 0
@@ -5224,9 +5216,8 @@ _count_tris:
 			t0 <<= 2
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s3:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc ply.hydro:670
 			r0 = 0
@@ -5388,7 +5379,6 @@ decode_header:
 			// @loc ply.hydro:693
 			addr_stack @t0, frame.l3
 			t0 = mem32[t0 + 12]
-			t0 = zext8(t0)
 			mem8[r_s0 + 16] = t0
 			// @loc ply.hydro:694
 			addr_stack @t0, frame.l3
@@ -6915,7 +6905,6 @@ _put_u64_dec:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l4
 				mem8[t1 + r_s8] = t0
 				// @loc ply.hydro:940
@@ -7246,7 +7235,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l9
 				mem8[t1 + r_s0] = t0
 				// @loc ply.hydro:977
@@ -7338,7 +7326,6 @@ _put_f64_fixed6:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc ply.hydro:995
@@ -8035,7 +8022,6 @@ encode_binary:
 			t0:32 := r0:32
 			mem64[stack + frame.e0] = t0
 			t0:32 &= 255
-			t0 = zext8(t0)
 			mem8[r_s2 + r_s0] = t0
 			t0 := r_s0
 			t0 += 1
@@ -8045,7 +8031,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
@@ -8056,7 +8041,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
@@ -8067,7 +8051,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L272:
@@ -8087,7 +8070,6 @@ encode_binary:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -8098,7 +8080,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -8109,7 +8090,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -8120,7 +8100,6 @@ encode_binary:
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L273:
@@ -8151,7 +8130,6 @@ encode_binary:
 				// @loc ply.hydro:1094
 				t0 := r_s4
 				t0:32 &= 255
-				t0 = zext8(t0)
 				mem8[r_s2 + r_s0] = t0
 				// @loc ply.hydro:1095
 				t0 := r_s0
@@ -8162,7 +8140,6 @@ encode_binary:
 				t0 := r_s4
 				t0 >>= 8
 				t0:32 &= 255
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc ply.hydro:1096
@@ -8174,7 +8151,6 @@ encode_binary:
 				t0 := r_s4
 				t0 >>= 16
 				t0:32 &= 255
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc ply.hydro:1097
@@ -8186,7 +8162,6 @@ encode_binary:
 				t0 := r_s4
 				t0 >>= 24
 				t0:32 &= 255
-				t0 = zext8(t0)
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc ply.hydro:1098

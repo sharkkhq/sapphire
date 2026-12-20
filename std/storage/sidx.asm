@@ -3691,9 +3691,8 @@ sidx_merge:
 			r_s1 := t0
 			// @loc sidx.hydro:800
 			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s3
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc sidx.hydro:801
 			r0 = 0
@@ -3731,5 +3730,5 @@ end
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=f58221923f7d19dffc4796b66e93e23b677ce7711f794a231d03591a4f9c8c3e
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=527d3ee0c21769da4df5f9e957075a3495c23795abc48efc1345241d4fde143c
 // @hydro-provenance-end

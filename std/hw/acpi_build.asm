@@ -148,7 +148,6 @@ _store_le32:
 			r_s7:32 := a2:32
 			// @loc acpi_build.hydro:27
 			t0 := r_s7
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc acpi_build.hydro:28
 			t0 := r_s6
@@ -158,7 +157,6 @@ _store_le32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc acpi_build.hydro:29
@@ -169,7 +167,6 @@ _store_le32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc acpi_build.hydro:30
@@ -180,7 +177,6 @@ _store_le32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			.L0:
@@ -209,7 +205,6 @@ _store_le64:
 			t0 &= t1
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
-			t0 = zext8(t0)
 			mem8[r_s0 + r_s1] = t0
 			t0 := r_s1
 			t0 += 1
@@ -218,7 +213,6 @@ _store_le64:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
@@ -228,7 +222,6 @@ _store_le64:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
@@ -238,7 +231,6 @@ _store_le64:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L2:
@@ -251,13 +243,9 @@ _store_le64:
 			t0:32 := t0:32
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e2] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e1]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e2]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := r_s0
@@ -265,7 +253,6 @@ _store_le64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -275,7 +262,6 @@ _store_le64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -285,7 +271,6 @@ _store_le64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L3:
@@ -377,7 +362,6 @@ _write_oem6:
 				lsrv @t0, @t0, @t1
 			end
 			t0 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc acpi_build.hydro:52
@@ -442,7 +426,6 @@ checksum_fix:
 			t0 = 256
 			t0 -= t1
 			t0 &= 255
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s0] = t0
 			.L8:
 		end
@@ -484,36 +467,28 @@ _fill_sdt:
 			r_s3 = zext8(r_s3)
 			// @loc acpi_build.hydro:71
 			t0 := r_s1
-			t0 = zext8(t0)
 			mem8[r_s0] = t0
 			t0 := r_s1
 			t0 >>= 8
-			t0 = zext8(t0)
 			mem8[r_s0 + 1] = t0
 			t0 := r_s1
 			t0 >>= 16
-			t0 = zext8(t0)
 			mem8[r_s0 + 2] = t0
 			t0 := r_s1
 			t0 >>= 24
-			t0 = zext8(t0)
 			mem8[r_s0 + 3] = t0
 			.L14:
 			// @loc acpi_build.hydro:72
 			t0 := r_s2
-			t0 = zext8(t0)
 			mem8[r_s0 + 4] = t0
 			t0 := r_s2
 			t0 >>= 8
-			t0 = zext8(t0)
 			mem8[r_s0 + 5] = t0
 			t0 := r_s2
 			t0 >>= 16
-			t0 = zext8(t0)
 			mem8[r_s0 + 6] = t0
 			t0 := r_s2
 			t0 >>= 24
-			t0 = zext8(t0)
 			mem8[r_s0 + 7] = t0
 			.L15:
 			// @loc acpi_build.hydro:73
@@ -534,30 +509,22 @@ _fill_sdt:
 			invoke _store_le64
 			// @loc acpi_build.hydro:77
 			t0 = 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 24] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 25] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 26] = t0
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s0 + 27] = t0
 			.L16:
 			// @loc acpi_build.hydro:78
 			movi @t0, 1213219155
-			t0 = zext8(t0)
 			mem8[r_s0 + 28] = t0
 			movi @t0, 4739137
-			t0 = zext8(t0)
 			mem8[r_s0 + 29] = t0
 			t0 = 18512
-			t0 = zext8(t0)
 			mem8[r_s0 + 30] = t0
 			t0 = 72
-			t0 = zext8(t0)
 			mem8[r_s0 + 31] = t0
 			.L17:
 			// @loc acpi_build.hydro:79
@@ -1100,7 +1067,6 @@ build_tables:
 			end
 			// @loc acpi_build.hydro:170
 			t0 = 0
-			t0 = zext8(t0)
 			mem8[r_s2 + r_s0] = t0
 			// @loc acpi_build.hydro:171
 			t0 := r_s0
@@ -1116,7 +1082,6 @@ build_tables:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc acpi_build.hydro:173
@@ -1127,7 +1092,6 @@ build_tables:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t0:32 &= 255
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc acpi_build.hydro:174
@@ -1145,7 +1109,6 @@ build_tables:
 			.L24:
 			// @loc acpi_build.hydro:178
 			t0 = 1
-			t0 = zext8(t0)
 			mem8[r_s2 + r_s0] = t0
 			// @loc acpi_build.hydro:179
 			t0 := r_s0

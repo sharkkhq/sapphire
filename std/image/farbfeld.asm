@@ -274,7 +274,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 24
 								t0:32 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc farbfeld.hydro:26
 								t0 := r_s6
@@ -285,7 +284,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 16
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc farbfeld.hydro:27
@@ -297,7 +295,6 @@ contract _hydro_cb_40
 								t0 := r_s7
 								t0 >>= 8
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc farbfeld.hydro:28
@@ -308,7 +305,6 @@ contract _hydro_cb_40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s7
 								t0:32 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L1:
@@ -1211,13 +1207,9 @@ contract _hydro_cb_40
 									// @loc farbfeld.hydro:231
 									t0 = mem64[stack + frame.l19]
 									t0 += r_s0
-									t1 := r_s2
-									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l24]
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
-									mem8[t1] = t0
+									mem8[r_s2 + t1] = t0
 									// @loc farbfeld.hydro:232
 									t0 := r_s0
 									t0 += 1

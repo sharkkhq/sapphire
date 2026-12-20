@@ -4690,9 +4690,8 @@ _read_blob_range_inner:
 			// @loc spk.hydro:1075
 			addr_stack @t0, frame.l26
 			t0 += 24
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l21]
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc spk.hydro:1076
 			addr_stack @t0, frame.l26
@@ -5176,9 +5175,8 @@ _read_blob_range_inner:
 							// @loc spk.hydro:1182
 							addr_stack @t0, frame.l64
 							t0 += 24
-							mem64[stack + frame.e0] = t0
+							t1 := t0
 							t0 := r_s1
-							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
 							// @loc spk.hydro:1183
 							addr_stack @t0, frame.l64
@@ -7404,7 +7402,6 @@ spk_build_add:
 					t0 = 2
 					t1 = 4
 					t0 |= t1
-					t0:32 := t0:32
 					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc spk.hydro:1567
@@ -7500,9 +7497,8 @@ spk_build_add:
 					// @loc spk.hydro:1588
 					addr_stack @t0, frame.l44
 					t0 += 8
-					mem64[stack + frame.e0] = t0
-					t0:32 := r_s2:32
-					t1 = mem64[stack + frame.e0]
+					t1 := t0
+					t0 := r_s2
 					mem32[t1] = t0
 					// @loc spk.hydro:1589
 					addr_stack @t0, frame.l44
@@ -7690,9 +7686,8 @@ spk_build_add:
 						// @loc spk.hydro:1631
 						addr_stack @t0, frame.l56
 						t0 += 8
-						mem64[stack + frame.e0] = t0
+						t1 := t0
 						t0 := r_s2
-						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
 						// @loc spk.hydro:1632
 						addr_stack @t0, frame.l56
@@ -7704,9 +7699,8 @@ spk_build_add:
 						// @loc spk.hydro:1633
 						addr_stack @t0, frame.l56
 						t0 += 24
-						mem64[stack + frame.e0] = t0
+						t1 := t0
 						t0 := r_s4
-						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
 						// @loc spk.hydro:1634
 						addr_stack @t0, frame.l56
@@ -7896,10 +7890,8 @@ spk_build_add:
 							// @loc spk.hydro:1670
 							addr_stack @t0, frame.l64
 							t0 += 56
-							mem64[stack + frame.e0] = t0
+							t1 := t0
 							t0 = 1
-							t0:32 := t0:32
-							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 							// @loc spk.hydro:1671
 							addr_stack @t0, frame.l64
@@ -7969,9 +7961,8 @@ spk_build_add:
 				// @loc spk.hydro:1688
 				addr_stack @t0, frame.l68
 				t0 += 8
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s3
 				mem32[t1] = t0
 				// @loc spk.hydro:1689
 				addr_stack @t0, frame.l68
@@ -8146,10 +8137,8 @@ spk_build_add:
 			// @loc spk.hydro:1723
 			addr_stack @t0, frame.l74
 			t0 += 12
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l12]
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
 			// @loc spk.hydro:1724
 			addr_stack @t0, frame.l74
@@ -8317,10 +8306,8 @@ spk_build_add_tombstone:
 			// @loc spk.hydro:1759
 			addr_stack @t0, frame.l9
 			t0 += 12
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s1
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
 			// @loc spk.hydro:1760
 			addr_stack @t0, frame.l9
@@ -8739,10 +8726,8 @@ spk_build_add_external:
 			// @loc spk.hydro:1840
 			addr_stack @t0, frame.l15
 			t0 += 12
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s2
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
 			// @loc spk.hydro:1841
 			addr_stack @t0, frame.l15
@@ -9748,9 +9733,8 @@ spk_build_finish:
 			end
 			// @loc spk.hydro:2030
 			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s3
-			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc spk.hydro:2031
 			r0 = 0

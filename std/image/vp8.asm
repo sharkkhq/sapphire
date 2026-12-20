@@ -1076,7 +1076,6 @@ contract _hydro_cb_47
 								// @loc vp8.hydro:164
 								t0 := r_s7
 								t0 &= 255
-								t0 = zext8(t0)
 								mem8[r_s5 + r_s6] = t0
 								// @loc vp8.hydro:165
 								t0 := r_s6
@@ -1087,7 +1086,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 8
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:166
@@ -1099,7 +1097,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 16
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:167
@@ -1111,7 +1108,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 24
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:168
@@ -1123,7 +1119,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 32
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:169
@@ -1135,7 +1130,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 40
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:170
@@ -1147,7 +1141,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 48
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc vp8.hydro:171
@@ -1159,7 +1152,6 @@ contract _hydro_cb_47
 								t0 := r_s7
 								t0 >>= 56
 								t0 &= 255
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								.L7:
@@ -2705,7 +2697,6 @@ contract _hydro_cb_47
 									a1 = 8
 									invoke _bd_read_lit
 									t0:32 := r0:32
-									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 								end
@@ -5167,110 +5158,110 @@ contract _hydro_cb_47
 							ret
 						end
 
-					// @hydro-local _predict_4x4 args const*_Pred4x4Args vp8.hydro 970 0 0 32 8 3
+					// @hydro-local _predict_4x4 args const*_Pred4x4Args vp8.hydro 970 0 0 24 8 3
 					// @hydro-local _predict_4x4 yp *u8 vp8.hydro 971 1 0 0 8 6
 					// @hydro-local _predict_4x4 stride u64 vp8.hydro 972 1 1 0 8 6
 					// @hydro-local _predict_4x4 px u64 vp8.hydro 973 1 3 0 8 6
-					// @hydro-local _predict_4x4 py u64 vp8.hydro 974 0 0 40 8 2
+					// @hydro-local _predict_4x4 py u64 vp8.hydro 974 0 0 32 8 2
 					// @hydro-local _predict_4x4 dst u64 vp8.hydro 975 1 2 0 8 6
-					// @hydro-local _predict_4x4 aa [8]i32 vp8.hydro 978 0 0 632 32 2
-					// @hydro-local _predict_4x4 ll [4]i32 vp8.hydro 979 0 0 664 16 2
-					// @hydro-local _predict_4x4 pp i32 vp8.hydro 980 0 0 48 4 2
+					// @hydro-local _predict_4x4 aa [8]i32 vp8.hydro 978 0 0 624 32 2
+					// @hydro-local _predict_4x4 ll [4]i32 vp8.hydro 979 0 0 656 16 2
+					// @hydro-local _predict_4x4 pp i32 vp8.hydro 980 0 0 40 4 2
 					// @hydro-local _predict_4x4 k u64 vp8.hydro 983 1 4 0 8 6
 					// @hydro-local _predict_4x4 arow u64 vp8.hydro 990 1 4 0 8 6
-					// @hydro-local _predict_4x4 top_row u64 vp8.hydro 1008 0 0 56 8 2
-					// @hydro-local _predict_4x4 next_x u64 vp8.hydro 1009 0 0 64 8 2
-					// @hydro-local _predict_4x4 top_row u64 vp8.hydro 1015 0 0 72 8 2
-					// @hydro-local _predict_4x4 rep i32 vp8.hydro 1016 0 0 80 4 2
-					// @hydro-local _predict_4x4 mode u32 vp8.hydro 1041 0 0 88 4 2
+					// @hydro-local _predict_4x4 top_row u64 vp8.hydro 1008 0 0 48 8 2
+					// @hydro-local _predict_4x4 next_x u64 vp8.hydro 1009 0 0 56 8 2
+					// @hydro-local _predict_4x4 top_row u64 vp8.hydro 1015 0 0 64 8 2
+					// @hydro-local _predict_4x4 rep i32 vp8.hydro 1016 0 0 72 4 2
+					// @hydro-local _predict_4x4 mode u32 vp8.hydro 1041 0 0 80 4 2
 					// @hydro-local _predict_4x4 dc u8 vp8.hydro 1044 1 4 0 1 6
-					// @hydro-local _predict_4x4 r u64 vp8.hydro 1045 0 0 96 8 2
+					// @hydro-local _predict_4x4 r u64 vp8.hydro 1045 0 0 88 8 2
 					// @hydro-local _predict_4x4 roff u64 vp8.hydro 1047 1 3 0 8 6
 					// @hydro-local _predict_4x4 r u64 vp8.hydro 1058 1 3 0 8 6
 					// @hydro-local _predict_4x4 roff u64 vp8.hydro 1060 1 4 0 8 6
-					// @hydro-local _predict_4x4 lv i32 vp8.hydro 1061 0 0 104 4 2
-					// @hydro-local _predict_4x4 v_0 u8 vp8.hydro 1072 0 0 112 1 2
-					// @hydro-local _predict_4x4 v_1 u8 vp8.hydro 1073 0 0 120 1 2
-					// @hydro-local _predict_4x4 v_2 u8 vp8.hydro 1074 0 0 128 1 2
-					// @hydro-local _predict_4x4 v_3 u8 vp8.hydro 1075 0 0 136 1 2
+					// @hydro-local _predict_4x4 lv i32 vp8.hydro 1061 0 0 96 4 2
+					// @hydro-local _predict_4x4 v_0 u8 vp8.hydro 1072 0 0 104 1 2
+					// @hydro-local _predict_4x4 v_1 u8 vp8.hydro 1073 0 0 112 1 2
+					// @hydro-local _predict_4x4 v_2 u8 vp8.hydro 1074 0 0 120 1 2
+					// @hydro-local _predict_4x4 v_3 u8 vp8.hydro 1075 0 0 128 1 2
 					// @hydro-local _predict_4x4 r u64 vp8.hydro 1076 1 4 0 8 6
 					// @hydro-local _predict_4x4 roff u64 vp8.hydro 1078 1 3 0 8 6
 					// @hydro-local _predict_4x4 h_0 u8 vp8.hydro 1089 1 3 0 1 6
 					// @hydro-local _predict_4x4 h_1 u8 vp8.hydro 1090 1 4 0 1 6
-					// @hydro-local _predict_4x4 h_2 u8 vp8.hydro 1091 0 0 144 1 2
-					// @hydro-local _predict_4x4 h_3 u8 vp8.hydro 1092 0 0 152 1 2
-					// @hydro-local _predict_4x4 roff0 u64 vp8.hydro 1093 0 0 160 8 2
-					// @hydro-local _predict_4x4 roff1 u64 vp8.hydro 1094 0 0 168 8 2
-					// @hydro-local _predict_4x4 roff2 u64 vp8.hydro 1095 0 0 176 8 2
-					// @hydro-local _predict_4x4 roff3 u64 vp8.hydro 1096 0 0 184 8 2
-					// @hydro-local _predict_4x4 d_0 u8 vp8.hydro 1105 0 0 192 1 2
-					// @hydro-local _predict_4x4 d_1 u8 vp8.hydro 1106 0 0 200 1 2
-					// @hydro-local _predict_4x4 d_2 u8 vp8.hydro 1107 0 0 208 1 2
+					// @hydro-local _predict_4x4 h_2 u8 vp8.hydro 1091 0 0 136 1 2
+					// @hydro-local _predict_4x4 h_3 u8 vp8.hydro 1092 0 0 144 1 2
+					// @hydro-local _predict_4x4 roff0 u64 vp8.hydro 1093 0 0 152 8 2
+					// @hydro-local _predict_4x4 roff1 u64 vp8.hydro 1094 0 0 160 8 2
+					// @hydro-local _predict_4x4 roff2 u64 vp8.hydro 1095 0 0 168 8 2
+					// @hydro-local _predict_4x4 roff3 u64 vp8.hydro 1096 0 0 176 8 2
+					// @hydro-local _predict_4x4 d_0 u8 vp8.hydro 1105 0 0 184 1 2
+					// @hydro-local _predict_4x4 d_1 u8 vp8.hydro 1106 0 0 192 1 2
+					// @hydro-local _predict_4x4 d_2 u8 vp8.hydro 1107 0 0 200 1 2
 					// @hydro-local _predict_4x4 d_3 u8 vp8.hydro 1108 1 3 0 1 6
-					// @hydro-local _predict_4x4 d_4 u8 vp8.hydro 1109 0 0 216 1 2
-					// @hydro-local _predict_4x4 d_5 u8 vp8.hydro 1110 0 0 224 1 2
-					// @hydro-local _predict_4x4 d_6 u8 vp8.hydro 1111 0 0 232 1 2
+					// @hydro-local _predict_4x4 d_4 u8 vp8.hydro 1109 0 0 208 1 2
+					// @hydro-local _predict_4x4 d_5 u8 vp8.hydro 1110 0 0 216 1 2
+					// @hydro-local _predict_4x4 d_6 u8 vp8.hydro 1111 0 0 224 1 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1112 1 4 0 8 6
-					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1113 0 0 240 8 2
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1114 0 0 248 8 2
-					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1115 0 0 256 8 2
-					// @hydro-local _predict_4x4 d_0 u8 vp8.hydro 1124 0 0 264 1 2
-					// @hydro-local _predict_4x4 d_1 u8 vp8.hydro 1125 0 0 272 1 2
-					// @hydro-local _predict_4x4 d_2 u8 vp8.hydro 1126 0 0 280 1 2
+					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1113 0 0 232 8 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1114 0 0 240 8 2
+					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1115 0 0 248 8 2
+					// @hydro-local _predict_4x4 d_0 u8 vp8.hydro 1124 0 0 256 1 2
+					// @hydro-local _predict_4x4 d_1 u8 vp8.hydro 1125 0 0 264 1 2
+					// @hydro-local _predict_4x4 d_2 u8 vp8.hydro 1126 0 0 272 1 2
 					// @hydro-local _predict_4x4 d_3 u8 vp8.hydro 1127 1 3 0 1 6
-					// @hydro-local _predict_4x4 d_4 u8 vp8.hydro 1128 0 0 288 1 2
-					// @hydro-local _predict_4x4 d_5 u8 vp8.hydro 1129 0 0 296 1 2
-					// @hydro-local _predict_4x4 d_6 u8 vp8.hydro 1130 0 0 304 1 2
+					// @hydro-local _predict_4x4 d_4 u8 vp8.hydro 1128 0 0 280 1 2
+					// @hydro-local _predict_4x4 d_5 u8 vp8.hydro 1129 0 0 288 1 2
+					// @hydro-local _predict_4x4 d_6 u8 vp8.hydro 1130 0 0 296 1 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1131 1 4 0 8 6
-					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1132 0 0 312 8 2
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1133 0 0 320 8 2
-					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1134 0 0 328 8 2
+					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1132 0 0 304 8 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1133 0 0 312 8 2
+					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1134 0 0 320 8 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1143 1 3 0 8 6
 					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1144 1 4 0 8 6
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1145 0 0 336 8 2
-					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1146 0 0 344 8 2
-					// @hydro-local _predict_4x4 va0 u8 vp8.hydro 1147 0 0 352 1 2
-					// @hydro-local _predict_4x4 va1 u8 vp8.hydro 1148 0 0 360 1 2
-					// @hydro-local _predict_4x4 va2 u8 vp8.hydro 1149 0 0 368 1 2
-					// @hydro-local _predict_4x4 va3 u8 vp8.hydro 1150 0 0 376 1 2
-					// @hydro-local _predict_4x4 vb0 u8 vp8.hydro 1151 0 0 384 1 2
-					// @hydro-local _predict_4x4 vb1 u8 vp8.hydro 1152 0 0 392 1 2
-					// @hydro-local _predict_4x4 vb2 u8 vp8.hydro 1153 0 0 400 1 2
-					// @hydro-local _predict_4x4 vb3 u8 vp8.hydro 1154 0 0 408 1 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1145 0 0 328 8 2
+					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1146 0 0 336 8 2
+					// @hydro-local _predict_4x4 va0 u8 vp8.hydro 1147 0 0 344 1 2
+					// @hydro-local _predict_4x4 va1 u8 vp8.hydro 1148 0 0 352 1 2
+					// @hydro-local _predict_4x4 va2 u8 vp8.hydro 1149 0 0 360 1 2
+					// @hydro-local _predict_4x4 va3 u8 vp8.hydro 1150 0 0 368 1 2
+					// @hydro-local _predict_4x4 vb0 u8 vp8.hydro 1151 0 0 376 1 2
+					// @hydro-local _predict_4x4 vb1 u8 vp8.hydro 1152 0 0 384 1 2
+					// @hydro-local _predict_4x4 vb2 u8 vp8.hydro 1153 0 0 392 1 2
+					// @hydro-local _predict_4x4 vb3 u8 vp8.hydro 1154 0 0 400 1 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1163 1 3 0 8 6
 					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1164 1 4 0 8 6
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1165 0 0 416 8 2
-					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1166 0 0 424 8 2
-					// @hydro-local _predict_4x4 va0 u8 vp8.hydro 1167 0 0 432 1 2
-					// @hydro-local _predict_4x4 va1 u8 vp8.hydro 1168 0 0 440 1 2
-					// @hydro-local _predict_4x4 va2 u8 vp8.hydro 1169 0 0 448 1 2
-					// @hydro-local _predict_4x4 va3 u8 vp8.hydro 1170 0 0 456 1 2
-					// @hydro-local _predict_4x4 vb0 u8 vp8.hydro 1171 0 0 464 1 2
-					// @hydro-local _predict_4x4 vb1 u8 vp8.hydro 1172 0 0 472 1 2
-					// @hydro-local _predict_4x4 vb2 u8 vp8.hydro 1173 0 0 480 1 2
-					// @hydro-local _predict_4x4 vb3 u8 vp8.hydro 1174 0 0 488 1 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1165 0 0 408 8 2
+					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1166 0 0 416 8 2
+					// @hydro-local _predict_4x4 va0 u8 vp8.hydro 1167 0 0 424 1 2
+					// @hydro-local _predict_4x4 va1 u8 vp8.hydro 1168 0 0 432 1 2
+					// @hydro-local _predict_4x4 va2 u8 vp8.hydro 1169 0 0 440 1 2
+					// @hydro-local _predict_4x4 va3 u8 vp8.hydro 1170 0 0 448 1 2
+					// @hydro-local _predict_4x4 vb0 u8 vp8.hydro 1171 0 0 456 1 2
+					// @hydro-local _predict_4x4 vb1 u8 vp8.hydro 1172 0 0 464 1 2
+					// @hydro-local _predict_4x4 vb2 u8 vp8.hydro 1173 0 0 472 1 2
+					// @hydro-local _predict_4x4 vb3 u8 vp8.hydro 1174 0 0 480 1 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1183 1 3 0 8 6
 					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1184 1 4 0 8 6
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1185 0 0 496 8 2
-					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1186 0 0 504 8 2
-					// @hydro-local _predict_4x4 ha0 u8 vp8.hydro 1187 0 0 512 1 2
-					// @hydro-local _predict_4x4 ha1 u8 vp8.hydro 1188 0 0 520 1 2
-					// @hydro-local _predict_4x4 hb0 u8 vp8.hydro 1189 0 0 528 1 2
-					// @hydro-local _predict_4x4 hb1 u8 vp8.hydro 1190 0 0 536 1 2
-					// @hydro-local _predict_4x4 hc0 u8 vp8.hydro 1191 0 0 544 1 2
-					// @hydro-local _predict_4x4 hc1 u8 vp8.hydro 1192 0 0 552 1 2
-					// @hydro-local _predict_4x4 hd0 u8 vp8.hydro 1193 0 0 560 1 2
-					// @hydro-local _predict_4x4 hd1 u8 vp8.hydro 1194 0 0 568 1 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1185 0 0 488 8 2
+					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1186 0 0 496 8 2
+					// @hydro-local _predict_4x4 ha0 u8 vp8.hydro 1187 0 0 504 1 2
+					// @hydro-local _predict_4x4 ha1 u8 vp8.hydro 1188 0 0 512 1 2
+					// @hydro-local _predict_4x4 hb0 u8 vp8.hydro 1189 0 0 520 1 2
+					// @hydro-local _predict_4x4 hb1 u8 vp8.hydro 1190 0 0 528 1 2
+					// @hydro-local _predict_4x4 hc0 u8 vp8.hydro 1191 0 0 536 1 2
+					// @hydro-local _predict_4x4 hc1 u8 vp8.hydro 1192 0 0 544 1 2
+					// @hydro-local _predict_4x4 hd0 u8 vp8.hydro 1193 0 0 552 1 2
+					// @hydro-local _predict_4x4 hd1 u8 vp8.hydro 1194 0 0 560 1 2
 					// @hydro-local _predict_4x4 r0 u64 vp8.hydro 1203 1 3 0 8 6
 					// @hydro-local _predict_4x4 r1 u64 vp8.hydro 1204 1 4 0 8 6
-					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1205 0 0 576 8 2
+					// @hydro-local _predict_4x4 r2 u64 vp8.hydro 1205 0 0 568 8 2
 					// @hydro-local _predict_4x4 r3 u64 vp8.hydro 1206 1 2 0 8 6
-					// @hydro-local _predict_4x4 ha0 u8 vp8.hydro 1207 0 0 584 1 2
-					// @hydro-local _predict_4x4 ha1 u8 vp8.hydro 1208 0 0 592 1 2
-					// @hydro-local _predict_4x4 hb0 u8 vp8.hydro 1209 0 0 600 1 2
-					// @hydro-local _predict_4x4 hb1 u8 vp8.hydro 1210 0 0 608 1 2
-					// @hydro-local _predict_4x4 hc0 u8 vp8.hydro 1211 0 0 616 1 2
-					// @hydro-local _predict_4x4 hc1 u8 vp8.hydro 1212 0 0 624 1 2
+					// @hydro-local _predict_4x4 ha0 u8 vp8.hydro 1207 0 0 576 1 2
+					// @hydro-local _predict_4x4 ha1 u8 vp8.hydro 1208 0 0 584 1 2
+					// @hydro-local _predict_4x4 hb0 u8 vp8.hydro 1209 0 0 592 1 2
+					// @hydro-local _predict_4x4 hb1 u8 vp8.hydro 1210 0 0 600 1 2
+					// @hydro-local _predict_4x4 hc0 u8 vp8.hydro 1211 0 0 608 1 2
+					// @hydro-local _predict_4x4 hc1 u8 vp8.hydro 1212 0 0 616 1 2
 					// @hydro-local _predict_4x4 hd u8 vp8.hydro 1213 1 1 0 1 6
 					// @loc vp8.hydro:970
 					align 4
@@ -5280,7 +5271,7 @@ contract _hydro_cb_47
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l4: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l51: u64, l52: u64, l53: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l96: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l6: u8[32], l7: u8[16]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l4: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l51: u64, l52: u64, l53: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l96: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l6: u8[32], l7: u8[16]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc vp8.hydro:971
 								t0 := a0
@@ -7076,51 +7067,29 @@ contract _hydro_cb_47
 									// @loc vp8.hydro:1153
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l68] = t0
 									// @loc vp8.hydro:1154
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l69] = t0
 									// @loc vp8.hydro:1155
@@ -7166,22 +7135,13 @@ contract _hydro_cb_47
 									mem64[stack + frame.e0] = t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e2] = t0
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.l8]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a1 := t0
+									a2 = mem64[stack + frame.l8]
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7207,26 +7167,15 @@ contract _hydro_cb_47
 									mem64[stack + frame.e0] = t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e2] = t0
+									a1 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e3] = t0
-									t0 = mem64[stack + frame.e2]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e3]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7277,165 +7226,101 @@ contract _hydro_cb_47
 									// @loc vp8.hydro:1167
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l74] = t0
 									// @loc vp8.hydro:1168
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l75] = t0
 									// @loc vp8.hydro:1169
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l76] = t0
 									// @loc vp8.hydro:1170
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 16]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l77] = t0
 									// @loc vp8.hydro:1171
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l78] = t0
 									// @loc vp8.hydro:1172
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l79] = t0
 									// @loc vp8.hydro:1173
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 16]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l80] = t0
 									// @loc vp8.hydro:1174
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 16]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 20]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l81] = t0
 									// @loc vp8.hydro:1175
@@ -7496,26 +7381,15 @@ contract _hydro_cb_47
 									mem64[stack + frame.e0] = t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 16]
-									mem64[stack + frame.e1] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 20]
-									mem64[stack + frame.e2] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 24]
-									mem64[stack + frame.e3] = t0
-									t0 = mem64[stack + frame.e2]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e3]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7541,26 +7415,15 @@ contract _hydro_cb_47
 									mem64[stack + frame.e0] = t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 20]
-									mem64[stack + frame.e1] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 24]
-									mem64[stack + frame.e2] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 28]
-									mem64[stack + frame.e3] = t0
-									t0 = mem64[stack + frame.e2]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e3]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7596,154 +7459,95 @@ contract _hydro_cb_47
 									// @loc vp8.hydro:1187
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e0] = t0
-									t1 = mem64[stack + frame.l8]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a0 := t0
+									a1 = mem64[stack + frame.l8]
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l86] = t0
 									// @loc vp8.hydro:1188
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
+									a1 = mem64[stack + frame.l8]
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.l8]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l87] = t0
 									// @loc vp8.hydro:1189
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l88] = t0
 									// @loc vp8.hydro:1190
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e1] = t0
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.l8]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a1 := t0
+									a2 = mem64[stack + frame.l8]
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l89] = t0
 									// @loc vp8.hydro:1191
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l90] = t0
 									// @loc vp8.hydro:1192
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l91] = t0
 									// @loc vp8.hydro:1193
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
-									t0 = mem64[stack + frame.e0]
-									t1 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 1
-									t0 = sext32(t0)
-									t0 >>>= 1
+									a1 := t0
+									invoke _avg2
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l92] = t0
 									// @loc vp8.hydro:1194
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 12]
-									mem64[stack + frame.e0] = t0
+									a0 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l7
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e0]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									mem64[stack + frame.l93] = t0
 									// @loc vp8.hydro:1195
@@ -7759,25 +7563,15 @@ contract _hydro_cb_47
 									t1 := r_s0
 									t0 += t1
 									mem64[stack + frame.e0] = t0
+									a0 = mem64[stack + frame.l8]
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e1] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e2] = t0
-									t0 = mem64[stack + frame.e1]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.l8]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e2]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7788,26 +7582,15 @@ contract _hydro_cb_47
 									mem64[stack + frame.e0] = t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0]
-									mem64[stack + frame.e1] = t0
+									a0 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 4]
-									mem64[stack + frame.e2] = t0
+									a1 := t0
 									addr_stack @t0, frame.l6
 									t0 = smem32[t0 + 8]
-									mem64[stack + frame.e3] = t0
-									t0 = mem64[stack + frame.e2]
-									t0 <<= 1
-									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.e1]
-									t0 += t1
-									t0 = sext32(t0)
-									t1 = mem64[stack + frame.e3]
-									t0 += t1
-									t0 = sext32(t0)
-									t0 += 2
-									t0 = sext32(t0)
-									t0 >>>= 2
+									a2 := t0
+									invoke _avg3
+									t0 := r0
 									t0 = zext8(t0)
 									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
@@ -7896,124 +7679,76 @@ contract _hydro_cb_47
 								// @loc vp8.hydro:1207
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 4]
-								mem64[stack + frame.e1] = t0
-								t0 = mem64[stack + frame.e0]
-								t1 = mem64[stack + frame.e1]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 1
-								t0 = sext32(t0)
-								t0 >>>= 1
+								a1 := t0
+								invoke _avg2
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l98] = t0
 								// @loc vp8.hydro:1208
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 4]
-								mem64[stack + frame.e1] = t0
+								a1 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 8]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t0 <<= 1
-								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = sext32(t0)
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 2
-								t0 = sext32(t0)
-								t0 >>>= 2
+								a2 := t0
+								invoke _avg3
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l99] = t0
 								// @loc vp8.hydro:1209
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 4]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 8]
-								mem64[stack + frame.e1] = t0
-								t0 = mem64[stack + frame.e0]
-								t1 = mem64[stack + frame.e1]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 1
-								t0 = sext32(t0)
-								t0 >>>= 1
+								a1 := t0
+								invoke _avg2
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l100] = t0
 								// @loc vp8.hydro:1210
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 4]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 8]
-								mem64[stack + frame.e1] = t0
+								a1 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 12]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t0 <<= 1
-								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = sext32(t0)
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 2
-								t0 = sext32(t0)
-								t0 >>>= 2
+								a2 := t0
+								invoke _avg3
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l101] = t0
 								// @loc vp8.hydro:1211
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 8]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 12]
-								mem64[stack + frame.e1] = t0
-								t0 = mem64[stack + frame.e0]
-								t1 = mem64[stack + frame.e1]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 1
-								t0 = sext32(t0)
-								t0 >>>= 1
+								a1 := t0
+								invoke _avg2
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l102] = t0
 								// @loc vp8.hydro:1212
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 8]
-								mem64[stack + frame.e0] = t0
+								a0 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 12]
-								mem64[stack + frame.e1] = t0
+								a1 := t0
 								addr_stack @t0, frame.l7
 								t0 = smem32[t0 + 12]
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.e1]
-								t0 <<= 1
-								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.e0]
-								t0 += t1
-								t0 = sext32(t0)
-								t1 = mem64[stack + frame.e2]
-								t0 += t1
-								t0 = sext32(t0)
-								t0 += 2
-								t0 = sext32(t0)
-								t0 >>>= 2
+								a2 := t0
+								invoke _avg3
+								t0 := r0
 								t0 = zext8(t0)
 								mem64[stack + frame.l103] = t0
 								// @loc vp8.hydro:1213
@@ -8716,10 +8451,8 @@ contract _hydro_cb_47
 									t0:32 += r_s1:32
 									t1 = mem64[stack + frame.e0]
 									t0 += t1
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 := r_s4
-									t0 = zext8(t0)
-									t1 = mem64[stack + frame.e0]
 									mem8[t1] = t0
 									// @loc vp8.hydro:1329
 									t0 := r_s1
@@ -11803,22 +11536,18 @@ contract _hydro_cb_47
 								mem32[r_s0 + 28] = t0
 								// @loc vp8.hydro:1858
 								t0 = 0
-								t0 = zext16(t0)
 								mem16[r_s0 + 32] = t0
 								// @loc vp8.hydro:1859
 								t0 = 0
-								t0 = zext16(t0)
 								mem16[r_s0 + 34] = t0
 								// @loc vp8.hydro:1860
 								t0 = 8
 								mem8[r_s0 + 36] = t0
 								// @loc vp8.hydro:1861
 								t0 := r_s2
-								t0 = zext8(t0)
 								mem8[r_s0 + 37] = t0
 								// @loc vp8.hydro:1862
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s0 + 38] = t0
 								// @loc vp8.hydro:1863
 								t0 = 0

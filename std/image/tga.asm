@@ -3095,9 +3095,8 @@ contract _hydro_cb_40
 									// @loc tga.hydro:589
 									t0 = mem64[r_s4 + 48]
 									t0 += 56
-									mem64[stack + frame.e0] = t0
+									t1 := t0
 									t0 = mem64[stack + frame.l8]
-									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
 								end
 								// @loc tga.hydro:592

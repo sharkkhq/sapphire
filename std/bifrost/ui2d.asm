@@ -11372,7 +11372,6 @@ flush:
 			t0 := r_s1
 			movi @t1, 4294967295
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc ui2d.hydro:1099
@@ -11386,7 +11385,6 @@ flush:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t0 >>= 32
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			// @loc ui2d.hydro:1100

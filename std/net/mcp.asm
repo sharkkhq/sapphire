@@ -924,7 +924,6 @@ _put_i64:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l6
 				mem8[t1 + r_s8] = t0
 				// @loc mcp.hydro:158
@@ -1045,7 +1044,6 @@ _put_u64:
 				r0 *= t1
 				t0 -= r0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l6
 				mem8[t1 + r_s8] = t0
 				// @loc mcp.hydro:176
@@ -2745,9 +2743,8 @@ _parse_i64_slice:
 				t0 <<= 3
 				t1 = mem64[stack + frame.l3]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 := r_s0
-				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
 			// @loc mcp.hydro:425

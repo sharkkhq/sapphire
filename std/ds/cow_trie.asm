@@ -902,7 +902,6 @@ set:
 				mem32[t1 + r_s1 * 4] = t0
 				// @loc cow_trie.hydro:163
 				t0 = mem64[stack + frame.l12]
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l8
 				mem8[t1 + r_s1] = t0
 				// @loc cow_trie.hydro:164
@@ -1332,7 +1331,6 @@ set:
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
 			t0 = sext32(t0)
-			t0:32 := t0:32
 			mem32[r_s4 + 4] = t0
 			// @loc cow_trie.hydro:236
 			r_s3 := r_s2
@@ -1463,7 +1461,6 @@ remove:
 				mem32[t1 + r_s2 * 4] = t0
 				// @loc cow_trie.hydro:259
 				t0 := r_s3
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l5
 				mem8[t1 + r_s2] = t0
 				// @loc cow_trie.hydro:260

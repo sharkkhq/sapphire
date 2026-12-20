@@ -1543,11 +1543,9 @@ contract _hydro_cb_42
 							mem8[r_s6 + 81] = t0
 							// @loc dds.hydro:262
 							t0 = 1
-							t0 = zext16(t0)
 							mem16[r_s6 + 72] = t0
 							// @loc dds.hydro:263
 							t0 = 1
-							t0 = zext16(t0)
 							mem16[r_s6 + 74] = t0
 							// @loc dds.hydro:264
 							if r_s5 == 2 then
@@ -1569,7 +1567,6 @@ contract _hydro_cb_42
 								// @loc dds.hydro:270
 								t0 = 8
 								t0 |= 1
-								t0 = zext8(t0)
 								mem8[r_s6 + 78] = t0
 								// @loc dds.hydro:271
 								r0 = 0
@@ -1594,7 +1591,6 @@ contract _hydro_cb_42
 									mem8[r_s6 + 77] = t0
 									// @loc dds.hydro:278
 									t0 = 8
-									t0 = zext8(t0)
 									mem8[r_s6 + 78] = t0
 									// @loc dds.hydro:279
 									r0 = 0
@@ -1620,7 +1616,6 @@ contract _hydro_cb_42
 										// @loc dds.hydro:286
 										t0 = 8
 										t0 |= 1
-										t0 = zext8(t0)
 										mem8[r_s6 + 78] = t0
 										// @loc dds.hydro:287
 										r0 = 0
@@ -1645,7 +1640,6 @@ contract _hydro_cb_42
 											mem8[r_s6 + 77] = t0
 											// @loc dds.hydro:294
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s6 + 78] = t0
 											// @loc dds.hydro:295
 											r0 = 0
@@ -1676,17 +1670,14 @@ contract _hydro_cb_42
 											mem8[r_s6 + 77] = t0
 											// @loc dds.hydro:302
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s6 + 78] = t0
 											// @loc dds.hydro:303
 											if r_s5 == 29 then
 												// @loc dds.hydro:304
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s6 + 72] = t0
 												// @loc dds.hydro:305
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s6 + 74] = t0
 											end
 											// @loc dds.hydro:307
@@ -1719,17 +1710,14 @@ contract _hydro_cb_42
 											mem8[r_s6 + 77] = t0
 											// @loc dds.hydro:314
 											t0 = 1
-											t0 = zext8(t0)
 											mem8[r_s6 + 78] = t0
 											// @loc dds.hydro:315
 											if r_s5 == 91 then
 												// @loc dds.hydro:316
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s6 + 72] = t0
 												// @loc dds.hydro:317
 												t0 = 0
-												t0 = zext16(t0)
 												mem16[r_s6 + 74] = t0
 											end
 											// @loc dds.hydro:319
@@ -1756,7 +1744,6 @@ contract _hydro_cb_42
 												mem8[r_s6 + 77] = t0
 												// @loc dds.hydro:326
 												t0 = 4
-												t0 = zext16(t0)
 												mem16[r_s6 + 72] = t0
 												// @loc dds.hydro:327
 												t0 = 0
@@ -1790,17 +1777,14 @@ contract _hydro_cb_42
 												mem8[r_s6 + 77] = t0
 												// @loc dds.hydro:335
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s6 + 78] = t0
 												// @loc dds.hydro:336
 												if r_s5 == 72 then
 													// @loc dds.hydro:337
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 72] = t0
 													// @loc dds.hydro:338
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 74] = t0
 												end
 												// @loc dds.hydro:340
@@ -1833,17 +1817,14 @@ contract _hydro_cb_42
 												mem8[r_s6 + 77] = t0
 												// @loc dds.hydro:347
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s6 + 78] = t0
 												// @loc dds.hydro:348
 												if r_s5 == 75 then
 													// @loc dds.hydro:349
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 72] = t0
 													// @loc dds.hydro:350
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 74] = t0
 												end
 												// @loc dds.hydro:352
@@ -1876,17 +1857,14 @@ contract _hydro_cb_42
 												mem8[r_s6 + 77] = t0
 												// @loc dds.hydro:359
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s6 + 78] = t0
 												// @loc dds.hydro:360
 												if r_s5 == 78 then
 													// @loc dds.hydro:361
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 72] = t0
 													// @loc dds.hydro:362
 													t0 = 0
-													t0 = zext16(t0)
 													mem16[r_s6 + 74] = t0
 												end
 												// @loc dds.hydro:364
@@ -1913,7 +1891,6 @@ contract _hydro_cb_42
 													mem8[r_s6 + 77] = t0
 													// @loc dds.hydro:371
 													t0 = 4
-													t0 = zext16(t0)
 													mem16[r_s6 + 72] = t0
 													// @loc dds.hydro:372
 													t0 = 0
@@ -1965,7 +1942,6 @@ contract _hydro_cb_42
 															mem8[r_s6 + 77] = t0
 															// @loc dds.hydro:388
 															t0 = 8
-															t0 = zext8(t0)
 															mem8[r_s6 + 78] = t0
 															// @loc dds.hydro:389
 															r0 = 0
@@ -1990,7 +1966,6 @@ contract _hydro_cb_42
 																mem8[r_s6 + 77] = t0
 																// @loc dds.hydro:396
 																t0 = 8
-																t0 = zext8(t0)
 																mem8[r_s6 + 78] = t0
 																// @loc dds.hydro:397
 																r0 = 0
@@ -2021,17 +1996,14 @@ contract _hydro_cb_42
 																mem8[r_s6 + 77] = t0
 																// @loc dds.hydro:404
 																t0 = 1
-																t0 = zext8(t0)
 																mem8[r_s6 + 78] = t0
 																// @loc dds.hydro:405
 																if r_s5 == 99 then
 																	// @loc dds.hydro:406
 																	t0 = 0
-																	t0 = zext16(t0)
 																	mem16[r_s6 + 72] = t0
 																	// @loc dds.hydro:407
 																	t0 = 0
-																	t0 = zext16(t0)
 																	mem16[r_s6 + 74] = t0
 																end
 																// @loc dds.hydro:409
@@ -2268,11 +2240,9 @@ contract _hydro_cb_42
 								mem8[r_s0 + 76] = t0
 								// @loc dds.hydro:452
 								t0 = 0
-								t0 = zext16(t0)
 								mem16[r_s0 + 72] = t0
 								// @loc dds.hydro:453
 								t0 = 0
-								t0 = zext16(t0)
 								mem16[r_s0 + 74] = t0
 								// @loc dds.hydro:454
 								t0 = 0
@@ -2495,7 +2465,6 @@ contract _hydro_cb_42
 										mem8[r_s0 + 77] = t0
 										// @loc dds.hydro:476
 										t0 = 1
-										t0 = zext8(t0)
 										mem8[r_s0 + 78] = t0
 									end
 									// @loc dds.hydro:478
@@ -2761,7 +2730,6 @@ contract _hydro_cb_42
 										end
 										// @loc dds.hydro:528
 										t0 = 4
-										t0 = zext16(t0)
 										mem16[r_s0 + 72] = t0
 										// @loc dds.hydro:529
 										if r_s1 ~= 8 then
@@ -2802,7 +2770,6 @@ contract _hydro_cb_42
 										mem8[r_s0 + 77] = t0
 										// @loc dds.hydro:538
 										t0 = 1
-										t0 = zext8(t0)
 										mem8[r_s0 + 78] = t0
 										// @loc dds.hydro:539
 										t0 = 1
@@ -2889,7 +2856,6 @@ contract _hydro_cb_42
 												mem8[r_s0 + 77] = t0
 												// @loc dds.hydro:556
 												t0 = 1
-												t0 = zext8(t0)
 												mem8[r_s0 + 78] = t0
 												// @loc dds.hydro:557
 												t0 = 1
@@ -3185,7 +3151,7 @@ contract _hydro_cb_42
 								t0 = mem64[stack + frame.l12]
 								mem64[r_s1 + 8] = t0
 								// @loc dds.hydro:609
-								t0:32 := r_s2:32
+								t0 := r_s2
 								mem32[r_s1 + 16] = t0
 								// @loc dds.hydro:610
 								t0 := r_s3
@@ -4149,7 +4115,6 @@ contract _hydro_cb_42
 								mem8[r_s1 + 37] = t0
 								// @loc dds.hydro:846
 								t0 = 1
-								t0 = zext8(t0)
 								mem8[r_s1 + 38] = t0
 								// @loc dds.hydro:847
 								t0 = mem8[r_s0 + 78]
@@ -4400,7 +4365,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:900
@@ -4418,7 +4382,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:901
@@ -4436,7 +4399,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:902
@@ -4454,7 +4416,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:903
@@ -4472,7 +4433,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:904
@@ -4490,7 +4450,6 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e1]
 								t0:32 |= t1:32
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:907
@@ -4519,7 +4478,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:908
@@ -4548,7 +4506,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:909
@@ -4577,7 +4534,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:910
@@ -4606,7 +4562,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:911
@@ -4635,7 +4590,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:912
@@ -4664,7 +4618,6 @@ contract _hydro_cb_42
 								r0 += t1
 								r0 >>= 1
 								t0 := r0
-								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
 								// @loc dds.hydro:914
@@ -8100,9 +8053,8 @@ contract _hydro_cb_42
 								.L212:
 								// @loc dds.hydro:1553
 								t0 = mem64[r_s0 + 40]
-								mem64[stack + frame.e0] = t0
+								t1 := t0
 								t0 = mem64[stack + frame.l11]
-								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
 								// @loc dds.hydro:1554
 								r0 = 0
@@ -8489,8 +8441,8 @@ contract _hydro_cb_42
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c08e51d9f55757776385f2498206c5ed299b4d6aa2c641d58a4bbcc2289e9738
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=5061e77c41d6f2e999cfabd1ed0616a077b8dde9e2f58ae0acd7e0a58c2faf74
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b78a216019e5671b0e1db43ddec040a6e40bbf99ad41168c0719e80043d3bd1d
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=784958788e09655062925447151adbb4a3a8fdbf9029bf42cae0f8649775ae5e
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

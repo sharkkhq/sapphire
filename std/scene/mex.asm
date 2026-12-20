@@ -10960,10 +10960,8 @@ mex_build_mexb:
 			// @loc mex.hydro:1979
 			addr_stack @t0, frame.l21
 			t0 += 12
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s4
-			t0 = zext16(t0)
-			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
 			// @loc mex.hydro:1980
 			addr_stack @t0, frame.l21

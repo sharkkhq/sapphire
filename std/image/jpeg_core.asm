@@ -2713,7 +2713,6 @@ parse_dqt:
 				t1 = mem64[stack + frame.e5]
 				t0:32 |= t1:32
 				.L52:
-				t0 = zext16(t0)
 				t1 = mem64[stack + frame.e1]
 				mem16[t1] = t0
 				.L50:
@@ -3479,10 +3478,8 @@ parse_sof:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 25
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 := r_s1
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			// @loc jpeg.hydro:534
 			t0 := r_s0
@@ -3493,10 +3490,8 @@ parse_sof:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 26
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 := r_s2
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			// @loc jpeg.hydro:535
 			t0 := r_s0
@@ -3507,10 +3502,8 @@ parse_sof:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 27
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l17]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			// @loc jpeg.hydro:536
 			t0 = mem64[stack + frame.l8]
@@ -7937,7 +7930,6 @@ decode_block_baseline_to_buf:
 			mem32[r_s1 + 8] = t0
 			// @loc jpeg.hydro:1194
 			t0 = smem32[r_s1 + 8]
-			t0 = sext16(t0)
 			mem16[r_s4] = t0
 			// @loc jpeg.hydro:1196
 			r_s0 = 1
@@ -8047,14 +8039,9 @@ decode_block_baseline_to_buf:
 				mem64[stack + frame.l14] = t0
 				// @loc jpeg.hydro:1215
 				t0 := r_s0
-				t0 <<= 1
-				t1 := r_s4
-				t0 += t1
-				mem64[stack + frame.e0] = t0
+				t1 := t0
 				t0 = mem64[stack + frame.l14]
-				t0 = sext16(t0)
-				t1 = mem64[stack + frame.e0]
-				mem16[t1] = t0
+				mem16[r_s4 + t1 * 2] = t0
 				// @loc jpeg.hydro:1216
 				r_s0:32 += 1
 			end
@@ -8558,7 +8545,6 @@ prog_dc_first_block:
 			t0 = sext32(t0)
 			mem64[stack + frame.l7] = t0
 			// @loc jpeg.hydro:1283
-			t0 = sext16(t0)
 			mem16[r_s2] = t0
 			// @loc jpeg.hydro:1284
 			r0 = 1
@@ -8648,7 +8634,6 @@ prog_dc_refine_block:
 				t0 = smem16[r_s1]
 				t1 = mem64[stack + frame.l3]
 				t0 |= t1
-				t0 = sext16(t0)
 				mem16[r_s1] = t0
 			end
 			// @loc jpeg.hydro:1294
@@ -8943,7 +8928,6 @@ prog_ac_first_block:
 					lslv @t0:32, @t0:32, @t1:32
 				end
 				t0 = sext32(t0)
-				t0 = sext16(t0)
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 				// @loc jpeg.hydro:1331
@@ -9273,7 +9257,6 @@ prog_ac_refine_block:
 							t1 = mem64[stack + frame.l6]
 							t0 += t1
 							t0 = sext32(t0)
-							t0 = sext16(t0)
 							t1 = mem64[stack + frame.e0]
 							mem16[t1] = t0
 						else
@@ -9287,7 +9270,6 @@ prog_ac_refine_block:
 							t1 = mem64[stack + frame.l7]
 							t0 += t1
 							t0 = sext32(t0)
-							t0 = sext16(t0)
 							t1 = mem64[stack + frame.e0]
 							mem16[t1] = t0
 						end
@@ -9315,14 +9297,9 @@ prog_ac_refine_block:
 					end
 					// @loc jpeg.hydro:1397
 					t0 := r_s0
-					t0 <<= 1
-					t1 := r_s2
-					t0 += t1
-					mem64[stack + frame.e0] = t0
+					t1 := t0
 					t0 = mem64[stack + frame.l11]
-					t0 = sext16(t0)
-					t1 = mem64[stack + frame.e0]
-					mem16[t1] = t0
+					mem16[r_s2 + t1 * 2] = t0
 					// @loc jpeg.hydro:1398
 					r_s0:32 += 1
 				else
@@ -9377,7 +9354,6 @@ prog_ac_refine_block:
 							t1 = mem64[stack + frame.l6]
 							t0 += t1
 							t0 = sext32(t0)
-							t0 = sext16(t0)
 							t1 = mem64[stack + frame.e0]
 							mem16[t1] = t0
 						else
@@ -9391,7 +9367,6 @@ prog_ac_refine_block:
 							t1 = mem64[stack + frame.l7]
 							t0 += t1
 							t0 = sext32(t0)
-							t0 = sext16(t0)
 							t1 = mem64[stack + frame.e0]
 							mem16[t1] = t0
 						end
@@ -10296,10 +10271,8 @@ parse_and_decode_sos:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 28
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l8]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			// @loc jpeg.hydro:1574
 			t0 := r_s0
@@ -10310,10 +10283,8 @@ parse_and_decode_sos:
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 += 29
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l9]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L300:
 			r_s4:32 += 1

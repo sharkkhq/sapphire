@@ -233,7 +233,6 @@ _store_be32:
 			// @loc fdt_build.hydro:40
 			t0 := r_s7
 			t0 >>= 24
-			t0 = zext8(t0)
 			mem8[r_s5 + r_s6] = t0
 			// @loc fdt_build.hydro:41
 			t0 := r_s6
@@ -243,7 +242,6 @@ _store_be32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc fdt_build.hydro:42
@@ -254,19 +252,14 @@ _store_be32:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc fdt_build.hydro:43
 			t0 := r_s6
 			t0 += 3
-			t1 := r_s5
-			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 := r_s7
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
-			mem8[t1] = t0
+			mem8[r_s5 + t1] = t0
 			.L0:
 		end
 		ret
@@ -293,7 +286,6 @@ _store_be64:
 			t0:32 := t0:32
 			mem64[stack + frame.e0] = t0
 			t0 >>= 24
-			t0 = zext8(t0)
 			mem8[r_s0 + r_s1] = t0
 			t0 := r_s1
 			t0 += 1
@@ -302,7 +294,6 @@ _store_be64:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
@@ -312,18 +303,13 @@ _store_be64:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 3
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e0]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			.L2:
 			// @loc fdt_build.hydro:48
 			t0 := r_s1
@@ -340,7 +326,6 @@ _store_be64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -350,7 +335,6 @@ _store_be64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
@@ -360,18 +344,13 @@ _store_be64:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 3
-			t1 := r_s0
-			t0 += t1
-			mem64[stack + frame.e2] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e1]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e2]
-			mem8[t1] = t0
+			mem8[r_s0 + t1] = t0
 			.L3:
 			.L1:
 		end
@@ -442,7 +421,6 @@ _reserve:
 			t1 := t0
 			t0 := r_s8
 			t0 += t1
-			t0:32 := t0:32
 			mem32[r_s5 + 16] = t0
 			// @loc fdt_build.hydro:66
 			t0 := r_s8
@@ -662,7 +640,7 @@ _intern:
 			t0 = 0
 			mem8[t1] = t0
 			// @loc fdt_build.hydro:122
-			t0:32 := r_s7:32
+			t0 := r_s7
 			mem32[r_s5 + 20] = t0
 			// @loc fdt_build.hydro:123
 			t0:32 := r_s6:32
@@ -756,7 +734,7 @@ init:
 	end
 
 // @hydro-local begin_node builder *Builder fdt_build.hydro 144 1 1 0 8 7
-// @hydro-local begin_node name const*u8 fdt_build.hydro 144 0 0 16 8 3
+// @hydro-local begin_node name const*u8 fdt_build.hydro 144 0 0 8 8 3
 // @hydro-local begin_node name_len usize fdt_build.hydro 144 1 2 0 8 7
 // @hydro-local begin_node raw u64 fdt_build.hydro 156 1 0 0 8 6
 // @hydro-local begin_node padded u64 fdt_build.hydro 157 1 4 0 8 6
@@ -771,7 +749,7 @@ begin_node:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64), align 16
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
 			r_s2 := a2
@@ -859,37 +837,29 @@ begin_node:
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 1
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L29:
 			// @loc fdt_build.hydro:167
@@ -972,7 +942,7 @@ end_node:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			// @loc fdt_build.hydro:183
 			t0 = 0
@@ -1014,37 +984,29 @@ end_node:
 			t0 := r_s1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 2
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L37:
 			// @loc fdt_build.hydro:195
@@ -1175,37 +1137,29 @@ prop_bytes:
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 3
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L42:
 			// @loc fdt_build.hydro:228
@@ -1223,7 +1177,6 @@ prop_bytes:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1233,7 +1186,6 @@ prop_bytes:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1243,17 +1195,14 @@ prop_bytes:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e3] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e2]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			.L43:
 			// @loc fdt_build.hydro:229
@@ -1267,7 +1216,6 @@ prop_bytes:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s3
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1277,7 +1225,6 @@ prop_bytes:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s3
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1287,17 +1234,14 @@ prop_bytes:
 			mem64[stack + frame.e2] = t0
 			t0 := r_s3
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e2] = t0
+			t1 := t0
 			t0 := r_s3
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L44:
 			// @loc fdt_build.hydro:230
@@ -1389,7 +1333,6 @@ prop_u32:
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 1
@@ -1398,7 +1341,6 @@ prop_u32:
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 2
@@ -1407,16 +1349,13 @@ prop_u32:
 			mem64[stack + frame.e1] = t0
 			t0 := r_s3
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 := r_s3
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L50:
 			// @loc fdt_build.hydro:246
@@ -1651,37 +1590,29 @@ prop_str:
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s0
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 3
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L56:
 			// @loc fdt_build.hydro:296
@@ -1698,7 +1629,6 @@ prop_str:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1708,7 +1638,6 @@ prop_str:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1718,17 +1647,14 @@ prop_str:
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.e2]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e3] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e2]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e3]
 			mem8[t1] = t0
 			.L57:
 			// @loc fdt_build.hydro:297
@@ -1742,7 +1668,6 @@ prop_str:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l2]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1752,7 +1677,6 @@ prop_str:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l2]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
@@ -1762,17 +1686,14 @@ prop_str:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l2]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e2] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l2]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L58:
 			// @loc fdt_build.hydro:298
@@ -1914,37 +1835,29 @@ finish:
 			t0 := r_s1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 := r_s1
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 9
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L66:
 			// @loc fdt_build.hydro:325
@@ -2007,34 +1920,26 @@ finish:
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 208
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 53261
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			movi @t0, 13635070
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			movi @t0, 3490578157
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L69:
 			// @loc fdt_build.hydro:336
@@ -2048,7 +1953,6 @@ finish:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 24
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = 5
@@ -2057,7 +1961,6 @@ finish:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 16
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = 6
@@ -2066,16 +1969,13 @@ finish:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 >>= 8
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			t0 = 7
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e2] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.e1]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e2]
 			mem8[t1] = t0
 			.L70:
 			// @loc fdt_build.hydro:337
@@ -2084,34 +1984,26 @@ finish:
 			t0 = 8
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 9
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 10
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 0
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			t0 = 11
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e1] = t0
+			t1 := t0
 			t0 = 56
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e1]
 			mem8[t1] = t0
 			.L71:
 			// @loc fdt_build.hydro:338

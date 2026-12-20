@@ -904,7 +904,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:179
@@ -931,7 +930,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:180
@@ -958,7 +956,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:181
@@ -985,7 +982,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:182
@@ -1338,7 +1334,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:254
@@ -1365,7 +1360,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:255
@@ -1392,7 +1386,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:256
@@ -1419,7 +1412,6 @@ downscale_box_rgba8:
 					udiv @t0, @t0, @t1
 				end
 			end
-			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:257
@@ -2584,10 +2576,8 @@ upscale_bilinear_rgba8:
 			t0 += r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
+			t1 := t0
 			t0 = mem64[stack + frame.l44]
-			t0 = zext8(t0)
-			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc scale.hydro:362
 			r_s2:32 += 1
