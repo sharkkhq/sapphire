@@ -79,8 +79,9 @@ struct EquivJob
 	cex:         u64
 	fail_line:   u64
 	target_name: u64
+	solver_proc: u64
 end
-assert EquivJob.SIZE == 936
+assert EquivJob.SIZE == 944
 
 // ============================================================================
 // Contracts
@@ -267,7 +268,7 @@ contract _ve_format_cex
 end
 
 contract _ve_extract_cex
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
@@ -2575,19 +2576,20 @@ _ve_format_cex:
 .ve_cex_eq0x: byte "=0x", 0
 
 align 4
-// _ve_extract_cex(arg0=StrBuf* sb, arg1=solver_path, arg2=timeout_ms, arg3=mask, arg4=is_opt)
+// _ve_extract_cex(arg0=StrBuf* sb, arg1=solver_path, arg2=timeout_ms, arg3=mask, arg4=is_opt, arg5=SolverProc*_or_0)
 // Appends `(get-value (...))` and returns formatted counterexample cstring or 0.
 _ve_extract_cex:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_sb @ abi.s0, s_sol @ abi.s1, s_to @ abi.s2, s_mask @ abi.s3, s_opt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(obuf: u64, i: u64, bit: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(obuf: u64, i: u64, bit: u64, sproc: u64), align 16
 			s_sb = a0
 			s_sol = a1
 			s_to = a2
 			s_mask = a3
 			s_opt = a4
+			mem64[stack + frame.sproc] = a5
 			a0 = s_sb
 			addr.near @a1, .ve_gv_open
 			invoke verify_expr.sb_puts
@@ -2655,12 +2657,13 @@ _ve_extract_cex:
 			invoke verify_expr.sb_puts
 			t0 = 0
 			mem64[stack + frame.obuf] = t0
-			a0 = s_sol
-			a1 = mem64[s_sb + verify_expr.StrBuf.data]
-			a2 = mem64[s_sb + verify_expr.StrBuf.len]
-			a3 = s_to
-			addr_stack @a4, frame.obuf
-			invoke verify._pc_run_z3
+			a0 = mem64[stack + frame.sproc]
+			a1 = s_sol
+			a2 = mem64[s_sb + verify_expr.StrBuf.data]
+			a3 = mem64[s_sb + verify_expr.StrBuf.len]
+			a4 = s_to
+			addr_stack @a5, frame.obuf
+			invoke verify._pc_run_solver
 			if r0 ~= VE_SOLVE_SAT then
 				r0 = 0
 				goto .ve_ex_ret
@@ -2685,7 +2688,7 @@ align 4
 // -> ret0=VE_PST_PROVEN|VIOLATED|UNPROVEN; sets job.status/detail/cex
 _ve_build_and_solve:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_job @ abi.s0, s_cfg @ abi.s1, s_sol @ abi.s2, s_to @ abi.s3, s_opt @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sb: u64, oa: u64, ob: u64, f0: u64, f1: u64, fm: u64, n_eq: u64, i: u64, mask: u64, cmask: u64, obuf: u64, detail: u64, cex: u64, status: u64), align 16
@@ -3442,13 +3445,14 @@ _ve_build_and_solve:
 			r0 = VE_PST_UNPROVEN
 			goto .ve_bs_store_fail
 			.ve_bs_have_sol:
-			a0 = s_sol
+			a0 = mem64[s_job + EquivJob.solver_proc]
+			a1 = s_sol
 			t1 = mem64[stack + frame.sb]
-			a1 = mem64[t1 + verify_expr.StrBuf.data]
-			a2 = mem64[t1 + verify_expr.StrBuf.len]
-			a3 = s_to
-			a4 = 0
-			invoke verify._pc_run_z3
+			a2 = mem64[t1 + verify_expr.StrBuf.data]
+			a3 = mem64[t1 + verify_expr.StrBuf.len]
+			a4 = s_to
+			a5 = 0
+			invoke verify._pc_run_solver
 			if r0 == VE_SOLVE_UNSAT then
 				t0 = VE_PST_PROVEN
 				mem64[stack + frame.status] = t0
@@ -3496,6 +3500,7 @@ _ve_build_and_solve:
 			a0 = mem64[stack + frame.sb]
 			a1 = s_sol
 			a2 = s_to
+			a5 = mem64[s_job + EquivJob.solver_proc]
 			invoke _ve_extract_cex
 			mem64[stack + frame.cex] = r0
 			t0 = VE_PST_VIOLATED
@@ -3838,7 +3843,7 @@ run_equiv_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cfg @ abi.s0, s_in @ abi.s1, s_snap @ abi.s2, s_t0 @ abi.s3, s_t1 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(solver: u64, timeout: u64, is_json: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, abi_a_name: u64, abi_b_name: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, status: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(solver: u64, timeout: u64, is_json: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, abi_a_name: u64, abi_b_name: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, status: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
 			s_cfg = a0
 			t0 = mem64[s_cfg + cli.CFG_IN]
 			if t0 == 0 then
@@ -3884,6 +3889,8 @@ run_equiv_cmd:
 				t0 += 8
 			end
 			// Resolve solver, timeout, output mode
+			addr_stack @a0, frame.sproc
+			invoke sys.solver_proc_init
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
 			invoke sys.find_solver
 			mem64[stack + frame.solver] = r0
@@ -4198,6 +4205,8 @@ run_equiv_cmd:
 				goto .re_j_failed
 			end
 			a0 = mem64[stack + frame.jobptr]
+			addr_stack @t0, frame.sproc
+			mem64[a0 + EquivJob.solver_proc] = t0
 			a1 = s_cfg
 			a2 = mem64[stack + frame.solver]
 			a3 = mem64[stack + frame.timeout]
@@ -4245,6 +4254,9 @@ run_equiv_cmd:
 			mem64[stack + frame.jidx] = t0
 			goto .re_j_lp
 			.re_j_dn:
+			addr_stack @a0, frame.sproc
+			a1 = 0
+			invoke sys.solver_proc_close
 			// Finish output
 			t0 = mem64[stack + frame.is_json]
 			if t0 == 0 then
@@ -4356,7 +4368,7 @@ run_opt_equiv_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_cfg @ abi.s0, s_in @ abi.s1, s_snap @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(solver: u64, timeout: u64, is_json: u64, opt_name: u64, opt_lvl: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, ti: u64, ntgts: u64, target_ptr: u64, tgt_name: u64, asm_failed: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(solver: u64, timeout: u64, is_json: u64, opt_name: u64, opt_lvl: u64, jobs_ptr: u64, jobs_len: u64, jobs_cap: u64, jidx: u64, cti: u64, cdptr: u64, jobptr: u64, actx: u64, sym2stmt: u64, json_first: u64, n_proven: u64, n_violated: u64, n_unproven: u64, slot: u64, slot_bit: u64, ti: u64, ntgts: u64, target_ptr: u64, tgt_name: u64, asm_failed: u64, sa_ptr: u64, sa: u8[SideArgs.SIZE], sproc: u8[sys.SP_SIZE]), align 16
 			s_cfg = a0
 			t0 = mem64[s_cfg + cli.CFG_IN]
 			if t0 == 0 then
@@ -4406,6 +4418,8 @@ run_opt_equiv_cmd:
 				mem64[s_snap + t0] = t1
 				t0 += 8
 			end
+			addr_stack @a0, frame.sproc
+			invoke sys.solver_proc_init
 			a0 = mem64[s_cfg + cli.CFG_SOLVER]
 			invoke sys.find_solver
 			mem64[stack + frame.solver] = r0
@@ -4760,6 +4774,8 @@ run_opt_equiv_cmd:
 				goto .ro_j_failed
 			end
 			a0 = mem64[stack + frame.jobptr]
+			addr_stack @t0, frame.sproc
+			mem64[a0 + EquivJob.solver_proc] = t0
 			a1 = s_cfg
 			a2 = mem64[stack + frame.solver]
 			a3 = mem64[stack + frame.timeout]
@@ -4812,6 +4828,9 @@ run_opt_equiv_cmd:
 			mem64[stack + frame.ti] = t0
 			goto .ro_target_lp
 			.ro_target_dn:
+			addr_stack @a0, frame.sproc
+			a1 = 0
+			invoke sys.solver_proc_close
 			// Finish output
 			t0 = mem64[stack + frame.is_json]
 			if t0 == 0 then

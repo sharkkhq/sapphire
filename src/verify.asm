@@ -148,8 +148,9 @@ struct ProveCtx
 	n_bounded:    u64
 	is_json:      u64
 	json_first:   u64
+	solver_proc:  u8[sys.SP_SIZE]
 end
-assert ProveCtx.SIZE == 408
+assert ProveCtx.SIZE == 440
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)
@@ -273,11 +274,18 @@ contract _pc_parse_z3_status
 	stack_max 128
 	stack_net 0
 end
+contract _pc_run_solver
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
 contract _pc_run_z3
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 896
+	stack_max 1024
 	stack_net 0
 end
 contract _pc_extract_cex
@@ -2346,15 +2354,17 @@ _pc_parse_z3_status:
 	end
 
 align 4
-// _pc_run_z3(arg0=solver_path, arg1=smt_ptr, arg2=smt_len, arg3=timeout_ms, arg4=out_buf_ptr_or_0) -> ret0=SOLVE_*
-_pc_run_z3:
+// _pc_run_solver(arg0=SolverProc*_or_0, arg1=solver_path, arg2=smt_ptr, arg3=smt_len, arg4=timeout_ms, arg5=out_buf_ptr_or_0) -> ret0=SOLVE_*
+// Streams via persistent SMT-LIB2 coprocess when arg0 != 0 (falling back to one-shot spawn_pipe on unexpected EOF/error).
+_pc_run_solver:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0
-		let spath @ abi.s0, obp @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(spa: u8[sys.SPA_SIZE], argv: u64[4], obuf: u64, olen: u64), align 16
-			spath = a0
-			obp = a4
+		let sproc @ abi.s0, spath @ abi.s1, obp @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(spa: u8[sys.SPA_SIZE], argv: u64[4], obuf: u64, olen: u64), align 16
+			sproc := a0
+			spath := a1
+			obp := a5
 			mem64[stack + frame.argv] = spath
 			addr.near @t0, .rz_smt2
 			mem64[stack + frame.argv + 8] = t0
@@ -2369,19 +2379,39 @@ _pc_run_z3:
 			mem64[t0 + sys.SPA_EXE] = spath
 			addr_stack @a0, frame.argv
 			mem64[t0 + sys.SPA_ARGV] = a0
-			mem64[t0 + sys.SPA_IN_BUF] = a1
-			mem64[t0 + sys.SPA_IN_LEN] = a2
+			mem64[t0 + sys.SPA_IN_BUF] = a2
+			mem64[t0 + sys.SPA_IN_LEN] = a3
 			addr_stack @a0, frame.obuf
 			mem64[t0 + sys.SPA_OUT_BUF] = a0
 			addr_stack @a0, frame.olen
 			mem64[t0 + sys.SPA_OUT_LEN] = a0
-			mem64[t0 + sys.SPA_TIMEOUT] = a3
-			a0 = t0
+			mem64[t0 + sys.SPA_TIMEOUT] = a4
+
+			if sproc ~= 0 then
+				a0 := sproc
+				addr_stack @a1, frame.spa
+				invoke sys.solver_proc_query
+				if r0 == 0 then
+					goto .rs_parse
+				end
+				t0 = -2
+				if r0 == t0 then
+					r0 = SOLVE_UNKNOWN
+					goto .rs_ret
+				end
+				// Fallback once to one-shot spawn_pipe for custom non-persistent solver wrappers
+				t0 = 0
+				mem64[stack + frame.obuf] = t0
+				mem64[stack + frame.olen] = t0
+			end
+
+			addr_stack @a0, frame.spa
 			invoke sys.spawn_pipe
 			if r0 <s 0 then
 				r0 = SOLVE_UNKNOWN
-				goto .rz_ret
+				goto .rs_ret
 			end
+			.rs_parse:
 			if obp ~= 0 then
 				t0 = mem64[stack + frame.obuf]
 				mem64[obp] = t0
@@ -2389,7 +2419,7 @@ _pc_run_z3:
 			a0 = mem64[stack + frame.obuf]
 			a1 = mem64[stack + frame.olen]
 			invoke _pc_parse_z3_status
-			.rz_ret:
+			.rs_ret:
 		end
 		ret
 	end
@@ -2397,11 +2427,25 @@ _pc_run_z3:
 .rz_in:   byte "-in", 0
 
 align 4
+// _pc_run_z3(arg0=solver_path, arg1=smt_ptr, arg2=smt_len, arg3=timeout_ms, arg4=out_buf_ptr_or_0) -> ret0=SOLVE_*
+_pc_run_z3:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		a5 := a4
+		a4 := a3
+		a3 := a2
+		a2 := a1
+		a1 := a0
+		a0 = 0
+		tail_invoke _pc_run_solver
+	end
+
+align 4
 // _pc_extract_cex(arg0=ProveCtx*, arg1=base_sb*, arg2=base_len, arg3=fail_vc_bool_id) -> ret0=cex_cstr or 0
 // Appends `(assert (not vc_<id>)) (check-sat) (get-value (r<k>_0 ...))` and formats input values cleanly!
 _pc_extract_cex:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, sb @ abi.s1, blen @ abi.s2, vid @ abi.s3, ri @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(in_mask: u64, obuf: u64, out_sb: u8[verify_expr.StrBuf.SIZE], p: u64, first: u64), align 16
@@ -2457,12 +2501,14 @@ _pc_extract_cex:
 
 			t0 = 0
 			mem64[stack + frame.obuf] = t0
-			a0 = mem64[pctx + ProveCtx.solver_path]
-			a1 = mem64[sb + verify_expr.StrBuf.data]
-			a2 = mem64[sb + verify_expr.StrBuf.len]
-			a3 = mem64[pctx + ProveCtx.timeout_ms]
-			addr_stack @a4, frame.obuf
-			invoke _pc_run_z3
+			a0 := pctx
+			a0 += ProveCtx.solver_proc
+			a1 = mem64[pctx + ProveCtx.solver_path]
+			a2 = mem64[sb + verify_expr.StrBuf.data]
+			a3 = mem64[sb + verify_expr.StrBuf.len]
+			a4 = mem64[pctx + ProveCtx.timeout_ms]
+			addr_stack @a5, frame.obuf
+			invoke _pc_run_solver
 			if r0 ~= SOLVE_SAT then
 				r0 = 0
 				goto .ec_ret
@@ -4480,7 +4526,7 @@ align 4
 // _pc_prove_one(arg0=ProveCtx*, arg1=contract_idx) -> ret0=PST_*
 _pc_prove_one:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let pctx @ abi.s0, cd @ abi.s1, is @ abi.s2, sb @ abi.s3, ti @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_buf: u8[verify_isa.IsaState.SIZE], smt_sb: u8[verify_expr.StrBuf.SIZE], env: u8[verify_expr.EmitEnv.SIZE], old_regs: u64[32], entry_st: u64, base_len: u64, nd: u64, st: u64, ai: u64, err_p: u64, pcid: u64, vcid: u64, ei: u64, fail_idx: u64, loop_mode: u64, pass_i: u64, max_pass: u64, ri: u64), align 16
@@ -5561,12 +5607,15 @@ _pc_prove_one:
 				goto .po_ret
 			end
 
-			// Pass 1: Fast combined Z3 check
-			a1 = mem64[sb + verify_expr.StrBuf.data]
-			a2 = mem64[sb + verify_expr.StrBuf.len]
-			a3 = mem64[pctx + ProveCtx.timeout_ms]
-			a4 = 0
-			invoke _pc_run_z3
+			// Pass 1: Fast combined solver check (persistent steady-state coprocess)
+			a0 := pctx
+			a0 += ProveCtx.solver_proc
+			a1 = mem64[pctx + ProveCtx.solver_path]
+			a2 = mem64[sb + verify_expr.StrBuf.data]
+			a3 = mem64[sb + verify_expr.StrBuf.len]
+			a4 = mem64[pctx + ProveCtx.timeout_ms]
+			a5 = 0
+			invoke _pc_run_solver
 			if r0 == SOLVE_UNSAT then
 				t0 = mem64[stack + frame.loop_mode]
 				if t0 == 2 then
@@ -5609,12 +5658,14 @@ _pc_prove_one:
 			a0 = sb
 			addr.near @a1, .po_loc2
 			invoke verify_expr.sb_puts
-			a0 = mem64[pctx + ProveCtx.solver_path]
-			a1 = mem64[sb + verify_expr.StrBuf.data]
-			a2 = mem64[sb + verify_expr.StrBuf.len]
-			a3 = mem64[pctx + ProveCtx.timeout_ms]
-			a4 = 0
-			invoke _pc_run_z3
+			a0 := pctx
+			a0 += ProveCtx.solver_proc
+			a1 = mem64[pctx + ProveCtx.solver_path]
+			a2 = mem64[sb + verify_expr.StrBuf.data]
+			a3 = mem64[sb + verify_expr.StrBuf.len]
+			a4 = mem64[pctx + ProveCtx.timeout_ms]
+			a5 = 0
+			invoke _pc_run_solver
 			if r0 == SOLVE_SAT then
 				mem64[stack + frame.fail_idx] = ti
 				goto .po_loc_done
@@ -5809,6 +5860,9 @@ _pc_prove_target:
 				mem64[pctx + t0] = t1
 				t0 += 8
 			end
+			a0 := pctx
+			a0 += ProveCtx.solver_proc
+			invoke sys.solver_proc_init
 			mem64[pctx + ProveCtx.cfg] = cfg
 			t0 = mem64[stack + frame.actx]
 			mem64[pctx + ProveCtx.actx] = t0
@@ -6095,6 +6149,10 @@ _pc_prove_target:
 			goto .pt_ct_lp
 
 			.pt_summary:
+			a0 := pctx
+			a0 += ProveCtx.solver_proc
+			a1 = 0
+			invoke sys.solver_proc_close
 			t0 = mem64[pctx + ProveCtx.is_json]
 			if t0 ~= 0 then
 				a0 = 1

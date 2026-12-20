@@ -2391,6 +2391,40 @@ contract find_solver
 	stack_max 0
 	stack_net 0
 end
+contract solver_proc_init
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+contract solver_proc_close
+	inputs    abi.arg0, abi.arg1, state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+contract solver_proc_query
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+struct SolverProc
+	pid:    i64
+	in_wr:  i64
+	out_rd: i64
+	exe:    u64
+end
+assert SolverProc.SIZE == 32
+SP_PID    = SolverProc.pid
+SP_IN_WR  = SolverProc.in_wr
+SP_OUT_RD = SolverProc.out_rd
+SP_EXE    = SolverProc.exe
+SP_SIZE   = SolverProc.SIZE
 
 struct SpawnPipeArgs
 	exe_path:    u64
@@ -4282,6 +4316,33 @@ find_solver:
 	do
 		let r0 @ abi.ret0
 		r0 = 0
+		ret
+	end
+
+align 4
+solver_proc_init:
+	do
+		let p @ abi.arg0, t0 @ abi.t0
+		t0 = -1
+		mem64[p + SP_PID] = t0
+		mem64[p + SP_IN_WR] = t0
+		mem64[p + SP_OUT_RD] = t0
+		t0 = 0
+		mem64[p + SP_EXE] = t0
+		ret
+	end
+
+align 4
+solver_proc_close:
+	do
+		ret
+	end
+
+align 4
+solver_proc_query:
+	do
+		let r0 @ abi.ret0
+		r0 = -1
 		ret
 	end
 
