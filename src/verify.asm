@@ -2359,12 +2359,14 @@ align 4
 _pc_run_solver:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, t0 @ abi.t0
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let sproc @ abi.s0, spath @ abi.s1, obp @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(spa: u8[sys.SPA_SIZE], argv: u64[4], obuf: u64, olen: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(spa: u8[sys.SPA_SIZE], argv: u64[4], obuf: u64, olen: u64, q_len: u64, q_tmo: u64), align 16
 			sproc := a0
 			spath := a1
 			obp := a5
+			mem64[stack + frame.q_len] = a3
+			mem64[stack + frame.q_tmo] = a4
 			mem64[stack + frame.argv] = spath
 			addr.near @t0, .rz_smt2
 			mem64[stack + frame.argv + 8] = t0
@@ -2388,6 +2390,51 @@ _pc_run_solver:
 			mem64[t0 + sys.SPA_TIMEOUT] = a4
 
 			if sproc ~= 0 then
+				// SP_PID == -2 marks a batch-EOF solver (does not flush `(echo ...)` without stdin EOF).
+				// Re-probe if solver path changed; otherwise skip persistent coprocess directly.
+				t0 = mem64[sproc + sys.SP_PID]
+				t1 = -2
+				if t0 == t1 then
+					a0 = mem64[sproc + sys.SP_EXE]
+					if a0 == spath then
+						goto .rs_oneshot
+					end
+					if a0 ~= 0 then
+						a1 := spath
+						invoke sys.streq
+						if r0 ~= 0 then
+							goto .rs_oneshot
+						end
+					end
+					t0 = -1
+					mem64[sproc + sys.SP_PID] = t0
+				end
+				if t0 <s 0 then
+					// One-time 250ms streaming probe: empty query sends `(reset)(echo "__SAPPHIRE_END__")`.
+					// Streaming solvers answer in ~2ms; batch-EOF solvers mark SP_PID = -2 cleanly.
+					addr_stack @t0, frame.spa
+					t1 = 0
+					mem64[t0 + sys.SPA_IN_LEN] = t1
+					movi @t1, 250
+					mem64[t0 + sys.SPA_TIMEOUT] = t1
+					a0 := sproc
+					addr_stack @a1, frame.spa
+					invoke sys.solver_proc_query
+					addr_stack @t0, frame.spa
+					t1 = mem64[stack + frame.q_len]
+					mem64[t0 + sys.SPA_IN_LEN] = t1
+					t1 = mem64[stack + frame.q_tmo]
+					mem64[t0 + sys.SPA_TIMEOUT] = t1
+					t1 = 0
+					mem64[stack + frame.obuf] = t1
+					mem64[stack + frame.olen] = t1
+					if r0 ~= 0 then
+						t1 = -2
+						mem64[sproc + sys.SP_PID] = t1
+						mem64[sproc + sys.SP_EXE] = spath
+						goto .rs_oneshot
+					end
+				end
 				a0 := sproc
 				addr_stack @a1, frame.spa
 				invoke sys.solver_proc_query
@@ -2405,6 +2452,7 @@ _pc_run_solver:
 				mem64[stack + frame.olen] = t0
 			end
 
+			.rs_oneshot:
 			addr_stack @a0, frame.spa
 			invoke sys.spawn_pipe
 			if r0 <s 0 then
