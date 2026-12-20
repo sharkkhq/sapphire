@@ -3614,8 +3614,15 @@ can_inline_leaf:
 				goto .no
 			end
 			t0 = mem64[s_sym + defs.Sym.val]
-			if t0 >u 6 then
-				goto .no
+			t1 = mem64[stack + frame.inl_flag]
+			if t1 ~= 0 then
+				if t0 >u defs.MAX_INL_VARS then
+					goto .no
+				end
+			else
+				if t0 >u 6 then
+					goto .no
+				end
 			end
 			a0 = mem32[s_sym + defs.Sym.type_id]
 			if a0 ~= defs.TY_ID_VOID then
@@ -9618,11 +9625,7 @@ calc_spill_expr:
                         end
                     end
                 end
-                // Extended >6-param calls always stage args 0..argc-2 in e-slots
-                kind = mem64[stack + frame.xarg_n]
-                if kind ~= 0 then
-                    op = 1
-                end
+                // Call-free >6-param calls use the direct-arg path (0 e-slot spills; args 5..N-1 pack directly into frame.xargs)
 
                 s_aux = mem32[s_np + defs.AstNode.b]
                 if op == 0 then
@@ -12944,11 +12947,8 @@ call_raw:
                 if s_argc == 1 then
                     tmp = 0
                 end
-                // Extended >6-param calls always stage args in e-slots before filling frame.xargs
-                a0 = mem64[stack + frame.xarg_n]
-                if a0 ~= 0 then
-                    tmp = 1
-                end
+                // Call-free >6-param calls use the direct-arg path: args 0..4 go straight to a0..a4
+                // and args 5..argc-1 pack directly into frame.xargs via emit_wide_arg_t0 (0 e-slot spills).
                 if tmp == 0 then
                     // Direct arg passing: emit constants & scalar locals straight into a<i> (or t0 -> wide arg4/5)
                     s_aux = mem32[s_np + defs.AstNode.b]

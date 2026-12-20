@@ -43,6 +43,38 @@ EOF
 	chmod +x "$bin"
 }
 
+make_runner_with_mod() {
+	# make_runner_with_mod <mod_alias> <mod.asm> <app.asm> <target> <bin>
+	local mod_alias="$1" modasm="$2" appasm="$3" target="$4" bin="$5"
+	local harn="$TMP/multi_h_${mod_alias}_${target}.asm"
+	cat > "$harn" <<EOF
+import "std/elf64_exe.asm" as elf_exe
+import "std/abi/linux.asm" as sys
+import "$modasm" as $mod_alias
+import "$appasm" as prog
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_end, mem_end=_mem_end)
+
+align 16
+_start:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		invoke prog.hydro_main
+		a0 := r0
+		sys_trap sys.SYS_EXIT
+	end
+
+emit $mod_alias.text
+emit prog.text
+_end:
+align 4096
+_mem_end:
+EOF
+	"$SAP" build --target "$target" -I "$TMP" "$harn" -o "$bin"
+	chmod +x "$bin"
+}
+
 echo "=== 1. Contextual inline function / export inline function / recursive fallback ==="
 cat > "$TMP/inline_suite.hydro" <<'EOF'
 module_version 1, 0, 0
@@ -610,5 +642,241 @@ set -e
 [ "$RC_X64" -eq 42 ] || { echo "FAIL: noinl_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
 [ "$RC_A64" -eq 42 ] || { echo "FAIL: noinl_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
 echo "  PASS: noinline & high-fan-in cap runtime exact on sysv_x64 and aapcs64 (both exit 42)"
+
+echo "=== 5. Cross-module .hydro -> .asm -> .hydro import of 7-param export function ==="
+cat > "$TMP/xmod_p7.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+export function sum7(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+	return a + b + c + d + e + f + g
+end
+end
+EOF
+cat > "$TMP/xmod_p7_app.hydro" <<'EOF'
+module_version 1, 0, 0
+import "xmod_p7.asm" as dep
+region text
+export function hydro_main(): u64
+	local r: u64 = dep.sum7(1, 2, 3, 4, 5, 6, 7)
+	if r ~= 28 then
+		return 1
+	end
+	return 42
+end
+end
+EOF
+"$HYDRO" compile --reproducible "$TMP/xmod_p7.hydro" -o "$TMP/xmod_p7.asm"
+"$HYDRO" compile --reproducible -I "$TMP" "$TMP/xmod_p7_app.hydro" -o "$TMP/xmod_p7_app.asm"
+grep -q '^// hydro: function sum7(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64$' "$TMP/xmod_p7.asm" || {
+	echo "FAIL: missing 7-param // hydro: annotation in generated .asm" >&2; exit 1;
+}
+grep -q 'invoke dep\.sum7' "$TMP/xmod_p7_app.asm" || {
+	echo "FAIL: caller did not invoke imported 7-param function" >&2; exit 1;
+}
+CHK_P7="$("$SAP" check --check-unemitted --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/xmod_p7_app.asm" 2>&1)"
+[ "$(printf '%s\n' "$CHK_P7" | grep -c '0 violated, 0 unproven, 0 findings')" -eq 2 ] || {
+	echo "FAIL: imported 7-param contract verification failed:" >&2
+	printf '%s\n' "$CHK_P7" >&2
+	exit 1
+}
+make_runner_with_mod dep "$TMP/xmod_p7.asm" "$TMP/xmod_p7_app.asm" sysv_x64 "$TMP/p7_x64"
+make_runner_with_mod dep "$TMP/xmod_p7.asm" "$TMP/xmod_p7_app.asm" aapcs64 "$TMP/p7_a64"
+set +e
+run_x64 "$TMP/p7_x64"; RC_X64=$?
+run_a64 "$TMP/p7_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: p7_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: p7_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+
+# Negative: hand-written .asm `// hydro: function` with 7 params remains rejected
+cat > "$TMP/hand_p7.asm" <<'EOF'
+module_version 1, 0, 0
+// hydro: function bad7(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64): u64
+region text
+export bad7
+bad7:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end
+end
+EOF
+cat > "$TMP/hand_p7_app.hydro" <<'EOF'
+import "hand_p7.asm" as h
+region text
+export function hydro_main(): u64
+	return h.bad7(1, 2, 3, 4, 5, 6, 7)
+end
+end
+EOF
+set +e
+OUT_P7NEG="$("$HYDRO" check -I "$TMP" "$TMP/hand_p7_app.hydro" 2>&1)"; RC_P7NEG=$?
+set -e
+[ "$RC_P7NEG" -ne 0 ] || { echo "FAIL: hand-written .asm 7-param annotation unexpectedly accepted" >&2; exit 1; }
+printf '%s\n' "$OUT_P7NEG" | grep -q 'exceeds maximum of 6 parameters' || {
+	echo "FAIL: hand-written .asm 7-param diagnostic missing: $OUT_P7NEG" >&2; exit 1;
+}
+echo "  PASS: Hydro-generated .asm 7-param import proven & executed on x64/a64; hand-written .asm 7-param still rejected"
+
+echo "=== 6. Cross-module export inline function inlines from .hydro import ==="
+cat > "$TMP/xmod_inline.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+export inline function xinl(x: u64): u64
+	local a: u64 = x + 1
+	local b: u64 = x * 2
+	local c: u64 = a ^ b
+	if c > 100 then
+		a += 3
+		a += 5
+		a += 7
+		a += 11
+		a += 13
+		a += 17
+		a += 19
+		a += 23
+		a += 29
+		a += 31
+		a += 37
+		a += 41
+		a += 43
+		a += 47
+		a += 53
+		a += 59
+		a += 61
+		a += 67
+		a += 71
+		a += 73
+	end
+	return a + b + c
+end
+end
+EOF
+cat > "$TMP/xmod_inline_app.hydro" <<'EOF'
+module_version 1, 0, 0
+import "xmod_inline.hydro" as xi
+region text
+export function hydro_main(): u64
+	local r: u64 = xi.xinl(10)
+	if r ~= 62 then
+		return 1
+	end
+	return 42
+end
+end
+EOF
+"$HYDRO" compile --reproducible -I "$TMP" "$TMP/xmod_inline_app.hydro" -o "$TMP/xmod_inline_app.asm"
+if grep -q 'invoke .*xinl' "$TMP/xmod_inline_app.asm"; then
+	echo "FAIL: cross-module export inline function was not inlined" >&2
+	exit 1
+fi
+make_runner "$TMP/xmod_inline_app.asm" "$TMP/xmod_inline_h.asm" sysv_x64 "$TMP/xinl_x64"
+make_runner "$TMP/xmod_inline_app.asm" "$TMP/xmod_inline_h.asm" aapcs64 "$TMP/xinl_a64"
+set +e
+run_x64 "$TMP/xinl_x64"; RC_X64=$?
+run_a64 "$TMP/xinl_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: xinl_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: xinl_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: cross-module export inline function retained, inlined (0 invoke), executed on x64/a64"
+
+echo "=== 7. Cross-module export noinline function stays out-of-line ==="
+cat > "$TMP/xmod_noinline.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+export noinline function xno(x: u64): u64
+	return x + 1
+end
+end
+EOF
+cat > "$TMP/xmod_noinline_app.hydro" <<'EOF'
+module_version 1, 0, 0
+import "xmod_noinline.hydro" as xn
+region text
+export function hydro_main(): u64
+	local r: u64 = xn.xno(41)
+	if r ~= 42 then
+		return 1
+	end
+	return 42
+end
+end
+EOF
+"$HYDRO" compile --reproducible -I "$TMP" "$TMP/xmod_noinline.hydro" -o "$TMP/xmod_noinline.asm"
+"$HYDRO" compile --reproducible -I "$TMP" "$TMP/xmod_noinline_app.hydro" -o "$TMP/xmod_noinline_app.asm"
+grep -q '^xno:' "$TMP/xmod_noinline.asm" || { echo "FAIL: missing out-of-line xno label" >&2; exit 1; }
+grep -q 'invoke xn\.xno' "$TMP/xmod_noinline_app.asm" || {
+	echo "FAIL: cross-module export noinline function was unexpectedly inlined" >&2; exit 1;
+}
+make_runner_with_mod xn "$TMP/xmod_noinline.asm" "$TMP/xmod_noinline_app.asm" sysv_x64 "$TMP/xno_x64"
+make_runner_with_mod xn "$TMP/xmod_noinline.asm" "$TMP/xmod_noinline_app.asm" aapcs64 "$TMP/xno_a64"
+set +e
+run_x64 "$TMP/xno_x64"; RC_X64=$?
+run_a64 "$TMP/xno_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: xno_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: xno_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: cross-module export noinline function invoked out-of-line and executed on x64/a64"
+
+echo "=== 8. 8-param inline function (0 xargs/invoke) & call-free 8-param direct-arg (0 e-slots) + win64_x64 check ==="
+cat > "$TMP/inl8_direct.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+inline function inl_sum8(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64): u64
+	local acc: u64 = a + b + c + d
+	acc = acc + e + f + g + h
+	return acc
+end
+noinline function direct_sum8(a: u64, b: u64, c: u64, d: u64, e: u64, f: u64, g: u64, h: u64): u64
+	return a + b + c + d + e + f + g + h
+end
+export function call_inl8(x: u64): u64
+	return inl_sum8(x, 1, 2, 3, 4, 5, 6, 7)
+end
+export function call_direct8(x: u64): u64
+	return direct_sum8(x, 1, 2, 3, 4, 5, 6, 7)
+end
+export function hydro_main(): u64
+	local a: u64 = call_inl8(14)
+	local b: u64 = call_direct8(14)
+	if a ~= 42 then
+		return 1
+	end
+	if b ~= 42 then
+		return 2
+	end
+	return 42
+end
+end
+EOF
+"$HYDRO" compile --reproducible "$TMP/inl8_direct.hydro" -o "$TMP/inl8_direct.asm"
+# call_inl8 must inline inl_sum8 with 0 invoke and 0 xargs
+INL8_BLK="$(awk '/^call_inl8:/{f=1} /^call_direct8:/{f=0} f' "$TMP/inl8_direct.asm")"
+if printf '%s\n' "$INL8_BLK" | grep -qE 'invoke inl_sum8|xargs'; then
+	echo "FAIL: call_inl8 should inline 8-param inline function with 0 invoke and 0 xargs" >&2
+	exit 1
+fi
+# call_direct8 must use 0 e-spill slots (locals(xargs: u64[3]) only)
+DIR8_BLK="$(awk '/^call_direct8:/{f=1} /^hydro_main:/{f=0} f' "$TMP/inl8_direct.asm")"
+if printf '%s\n' "$DIR8_BLK" | grep -q 'frame\.e0'; then
+	echo "FAIL: call-free 8-param call_direct8 unexpectedly spilled to frame.e0" >&2
+	exit 1
+fi
+CHK_W64="$("$SAP" check --check-unemitted --target sysv_x64,aapcs64,win64_x64 --contracts "$TMP/inl8_direct.asm" 2>&1)"
+[ "$(printf '%s\n' "$CHK_W64" | grep -c '0 violated, 0 unproven, 0 findings')" -eq 3 ] || {
+	echo "FAIL: inl8_direct 3-ABI (incl. win64_x64) contract check failed:" >&2
+	printf '%s\n' "$CHK_W64" >&2
+	exit 1
+}
+make_runner "$TMP/inl8_direct.asm" "$TMP/inl8_h.asm" sysv_x64 "$TMP/inl8_x64"
+make_runner "$TMP/inl8_direct.asm" "$TMP/inl8_h.asm" aapcs64 "$TMP/inl8_a64"
+set +e
+run_x64 "$TMP/inl8_x64"; RC_X64=$?
+run_a64 "$TMP/inl8_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: inl8_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: inl8_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: 8-param inline fn (0 invoke/xargs), 8-param direct-arg (0 e-slots), win64_x64 contract & x64/a64 runtime OK"
 
 echo "=== ALL INLINE & PARAMS TESTS PASSED ==="
