@@ -261,7 +261,8 @@ s_union_kw:   byte "union", 0
 s_defer_kw:   byte "defer", 0
 s_s5_reg:     byte "s5", 0
 s_type_kw:    byte "type", 0
-s_inline_kw:  byte "inline", 0
+s_inline_kw:   byte "inline", 0
+s_noinline_kw: byte "noinline", 0
 s_ns_kw:      byte "namespace", 0
 s_mod_ver_kw: byte "module_version", 0
 s_require_kw: byte "require", 0
@@ -4757,7 +4758,7 @@ top_decl:
                     r0 := s_nid
                     goto .ret
                 else
-                    // Check contextual `export inline function ...` (next token must be KW_FUNCTION)
+                    // Check contextual `export inline function ...` or `export noinline function ...` (next token must be KW_FUNCTION)
                     invoke cur_tok
                     t0 := r0
                     t1:32 = mem32[t0 + defs.Token.kind]
@@ -4781,6 +4782,34 @@ top_decl:
                                         invoke advance          // consume 'inline'
                                         invoke advance          // consume 'function'
                                         movi @a0, defs.NFLG_EXPORT | defs.NFLG_INLINE
+                                        a1 := s_line
+                                        invoke func_decl
+                                        goto .ret
+                                    end
+                                end
+                            end
+                        end
+                        invoke cur_tok
+                        t0 := r0
+                        a0 = mem64[t0 + defs.Token.ptr]
+                        a1:32 = mem32[t0 + defs.Token.len]
+                        addr.near @a2, s_noinline_kw
+                        invoke sys.streq_cstr
+                        if r0 ~= 0 then
+                            t0 = mem64[state + defs.State.tok_pos]
+                            t0 += 1
+                            t1 = mem64[state + defs.State.tok_cnt]
+                            if t0 <u t1 then
+                                t0 <<= 6
+                                t1 = mem64[state + defs.State.toks]
+                                t0 += t1
+                                t1:32 = mem32[t0 + defs.Token.kind]
+                                if t1 == defs.TK_KW then
+                                    t1:32 = mem32[t0 + defs.Token.sub]
+                                    if t1 == defs.KW_FUNCTION then
+                                        invoke advance          // consume 'noinline'
+                                        invoke advance          // consume 'function'
+                                        movi @a0, defs.NFLG_EXPORT | defs.NFLG_NOINLINE
                                         a1 := s_line
                                         invoke func_decl
                                         goto .ret
@@ -5318,7 +5347,7 @@ top_decl:
             // Contextual `namespace <Name> ... end`, `type <Name> = <Type>`, or `<lbl>: emit ...`
             invoke peek_kind
             if r0 == defs.TK_IDENT then
-                // Contextual `inline function ...` (only when NEXT token is KW_FUNCTION)
+                // Contextual `inline function ...` or `noinline function ...` (only when NEXT token is KW_FUNCTION)
                 invoke cur_tok
                 t0 := r0
                 a0 = mem64[t0 + defs.Token.ptr]
@@ -5340,6 +5369,34 @@ top_decl:
                                 invoke advance          // consume 'inline'
                                 invoke advance          // consume 'function'
                                 movi @a0, defs.NFLG_INLINE
+                                a1 := s_line
+                                invoke func_decl
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+                invoke cur_tok
+                t0 := r0
+                a0 = mem64[t0 + defs.Token.ptr]
+                a1:32 = mem32[t0 + defs.Token.len]
+                addr.near @a2, s_noinline_kw
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    t0 = mem64[state + defs.State.tok_pos]
+                    t0 += 1
+                    t1 = mem64[state + defs.State.tok_cnt]
+                    if t0 <u t1 then
+                        t0 <<= 6
+                        t1 = mem64[state + defs.State.toks]
+                        t0 += t1
+                        t1:32 = mem32[t0 + defs.Token.kind]
+                        if t1 == defs.TK_KW then
+                            t1:32 = mem32[t0 + defs.Token.sub]
+                            if t1 == defs.KW_FUNCTION then
+                                invoke advance          // consume 'noinline'
+                                invoke advance          // consume 'function'
+                                movi @a0, defs.NFLG_NOINLINE
                                 a1 := s_line
                                 invoke func_decl
                                 goto .ret

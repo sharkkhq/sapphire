@@ -3594,6 +3594,12 @@ can_inline_leaf:
 				end
 			end
 			t0 = mem32[s_sym + defs.Sym.flags]
+			movi @t1, defs.SFLG_NOINLINE
+			t0 &= t1
+			if t0 ~= 0 then
+				goto .no
+			end
+			t0 = mem32[s_sym + defs.Sym.flags]
 			movi @t1, defs.SFLG_INLINE
 			t0 &= t1
 			mem64[stack + frame.inl_flag] = t0
@@ -3659,7 +3665,7 @@ can_inline_leaf:
 				goto .no
 			end
 			t0 = mem32[s_fn + defs.AstNode.flags]
-			movi @t1, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_HAS_RET2 | defs.NFLG_HAS_DEFER | defs.NFLG_ASM_WIDE | defs.NFLG_ASM_FP
+			movi @t1, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_HAS_RET2 | defs.NFLG_HAS_DEFER | defs.NFLG_ASM_WIDE | defs.NFLG_ASM_FP | defs.NFLG_NOINLINE
 			t0 &= t1
 			if t0 ~= 0 then
 				goto .no
@@ -3925,7 +3931,7 @@ scan_inl_vars:
 	end
 
 // gate_check_call(call_id: arg0, gctx: arg1, state)
-// gctx layout (u64[2]): +0 caller_spilled_gp, +8 rem_budget
+// gctx layout (u64[3]): +0 caller_spilled_gp, +8 rem_budget, +16 rem_sites
 contract gate_check_call
 	inputs    abi.arg0, abi.arg1, state
 	outputs   none
@@ -3937,16 +3943,17 @@ gate_check_call:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_call_id @ abi.s0, s_gctx @ abi.s1, s_fn_id @ abi.s2, s_body @ abi.s3, s_extra @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scan: u64[10], ictx: u64[7]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(scan: u64[10], ictx: u64[7], inl_mode: u64), align 16
 			s_call_id := a0
 			s_gctx := a1
 			invoke can_inline_leaf
-			if r0 ~= defs.INL_STMTS then
+			if r0 == defs.INL_NONE then
 				goto .done
 			end
+			mem64[stack + frame.inl_mode] = r0
 			s_fn_id := r1
-			// Explicit `inline function`: generous budget, skip small-leaf pressure gates
-			// (recursion, ABI exclusions and MAX_INL_DEPTH are already enforced by can_inline_leaf)
+			// Explicit `inline function`: generous budget, skip small-leaf pressure/site gates
+			// (recursion, ABI exclusions, noinline, and MAX_INL_DEPTH are already enforced by can_inline_leaf)
 			a0 := s_call_id
 			invoke parser.node_ptr
 			a0 = mem32[r0 + defs.AstNode.d]
@@ -3958,6 +3965,17 @@ gate_check_call:
 				if t0 ~= 0 then
 					goto .done
 				end
+			end
+			// Per-caller auto-inline call-site cap (applies to both INL_EXPR and INL_STMTS)
+			t1 = mem64[s_gctx + 16]
+			if t1 == 0 then
+				goto .reject
+			end
+			t0 = mem64[stack + frame.inl_mode]
+			if t0 == defs.INL_EXPR then
+				t1 -= 1
+				mem64[s_gctx + 16] = t1
+				goto .done
 			end
 			a0 := s_fn_id
 			invoke parser.node_ptr
@@ -4016,6 +4034,9 @@ gate_check_call:
 			end
 			t1 -= t0
 			mem64[s_gctx + 8] = t1
+			t1 = mem64[s_gctx + 16]
+			t1 -= 1
+			mem64[s_gctx + 16] = t1
 			goto .done
 		.reject:
 			a0 := s_call_id
@@ -4267,11 +4288,13 @@ align 4
 gate_caller_inlines:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0
-		frame save abi.lr, locals(gctx: u64[2]), align 16
+		frame save abi.lr, locals(gctx: u64[3]), align 16
 			mem64[stack + frame.gctx] = a1
 			t0 = 160
 			addr_stack @a1, frame.gctx
 			mem64[a1 + 8] = t0
+			t0 = defs.INL_MAX_AUTO_SITES
+			mem64[a1 + 16] = t0
 			invoke gate_caller_inlines_walk
 		end
 		ret

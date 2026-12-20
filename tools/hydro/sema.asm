@@ -8867,6 +8867,11 @@ collect_types:
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_INLINE
                         end
+                        a1 := t0
+                        a1 &= defs.NFLG_NOINLINE
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_NOINLINE
+                        end
                         mem32[r0 + defs.Sym.flags] = t1:32
                     end
                 end
@@ -9219,6 +9224,11 @@ collect_decls:
                         a1 &= defs.NFLG_INLINE
                         if a1 ~= 0 then
                             t1 |= defs.SFLG_INLINE
+                        end
+                        a1 := t0
+                        a1 &= defs.NFLG_NOINLINE
+                        if a1 ~= 0 then
+                            t1 |= defs.SFLG_NOINLINE
                         end
                         mem32[s_tmp + defs.Sym.flags] = t1:32
                         // Link at head of owner_sym.val

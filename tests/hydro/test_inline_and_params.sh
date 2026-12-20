@@ -349,4 +349,266 @@ printf '%s\n' "$OUT1" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAI
 printf '%s\n' "$OUT2" | grep -q 'exceeds maximum of 6 parameters' || { echo "FAIL: extern c diagnostic missing: $OUT2" >&2; exit 1; }
 echo "  PASS: export \"c\" and extern \"c\" >6 params rejected with clear diagnostics"
 
+echo "=== 4. Contextual noinline function / export noinline function & high-fan-in auto-inline cap ==="
+cat > "$TMP/noinline_and_cap.hydro" <<'EOF'
+module_version 1, 0, 0
+region text
+
+struct Rec
+	noinline: u64
+end
+
+// `noinline` remains usable as an ordinary function/param/local/field identifier
+function noinline(noinline: u64): u64
+	local v: u64 = noinline + 5
+	return v
+end
+
+// Trivial 1-line leaf marked `noinline`: must ALWAYS emit invoke (never INL_EXPR)
+noinline function tiny_noinl(x: u64): u64
+	return x + 1
+end
+
+// Exported trivial leaf marked `export noinline`: must ALWAYS emit invoke
+export noinline function exp_noinl(x: u64): u64
+	return x * 2
+end
+
+// Void leaf marked `noinline`: must ALWAYS emit invoke (never INL_STMTS)
+noinline function bump_noinl(p: *u64, delta: u64)
+	p[0] = p[0] + delta
+end
+
+// Ordinary small non-inline INL_EXPR helper: auto-inlines up to 32 sites per caller, then caps
+function auto_inc(x: u64): u64
+	return x + 1
+end
+
+// Ordinary small non-inline INL_STMTS void helper: auto-inlines up to 32 sites per caller, then caps
+function auto_bump(p: *u64)
+	p[0] = p[0] + 1
+end
+
+// Explicit `inline function` helper: honors generous budget even at 40+ call sites
+inline function forced_inc(x: u64): u64
+	return x + 1
+end
+
+function test_auto_expr_cap(x: u64): u64
+	local acc: u64 = x
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	acc = auto_inc(acc)
+	return acc
+end
+
+function test_auto_stmt_cap(p: *u64)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+	auto_bump(p)
+end
+
+function test_explicit_inline_40(x: u64): u64
+	local acc: u64 = x
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	acc = forced_inc(acc)
+	return acc
+end
+
+function local_named_noinline(): u64
+	local noinline: u64 = 10
+	return noinline + 5
+end
+
+export function hydro_main(): u64
+	local r: Rec = { noinline = 3 }
+	local a: u64 = noinline(10)
+	if a ~= 15 then
+		return 1
+	end
+	if local_named_noinline() ~= 15 then
+		return 9
+	end
+	if r.noinline ~= 3 then
+		return 2
+	end
+	local b: u64 = tiny_noinl(41)
+	if b ~= 42 then
+		return 3
+	end
+	local c: u64 = exp_noinl(21)
+	if c ~= 42 then
+		return 4
+	end
+	local cell: [1]u64
+	cell[0] = 5
+	bump_noinl(&cell[0], 7)
+	if cell[0] ~= 12 then
+		return 5
+	end
+	if test_auto_expr_cap(2) ~= 42 then
+		return 6
+	end
+	cell[0] = 2
+	test_auto_stmt_cap(&cell[0])
+	if cell[0] ~= 42 then
+		return 7
+	end
+	if test_explicit_inline_40(2) ~= 42 then
+		return 8
+	end
+	return 42
+end
+end
+EOF
+
+"$HYDRO" compile --reproducible "$TMP/noinline_and_cap.hydro" -o "$TMP/noinline_and_cap.asm"
+
+# Verify noinline functions ALWAYS emit invoke and keep standalone labels
+grep -q '^tiny_noinl:' "$TMP/noinline_and_cap.asm" || { echo "FAIL: missing label tiny_noinl:" >&2; exit 1; }
+grep -q '^exp_noinl:' "$TMP/noinline_and_cap.asm" || { echo "FAIL: missing label exp_noinl:" >&2; exit 1; }
+grep -q '^bump_noinl:' "$TMP/noinline_and_cap.asm" || { echo "FAIL: missing label bump_noinl:" >&2; exit 1; }
+grep -q '^noinline:' "$TMP/noinline_and_cap.asm" || { echo "FAIL: missing label noinline:" >&2; exit 1; }
+grep -q 'invoke tiny_noinl' "$TMP/noinline_and_cap.asm" || { echo "FAIL: tiny_noinl was unexpectedly inlined" >&2; exit 1; }
+grep -q 'invoke exp_noinl' "$TMP/noinline_and_cap.asm" || { echo "FAIL: exp_noinl was unexpectedly inlined" >&2; exit 1; }
+grep -q 'invoke bump_noinl' "$TMP/noinline_and_cap.asm" || { echo "FAIL: bump_noinl was unexpectedly inlined" >&2; exit 1; }
+
+# Verify high-fan-in auto-inlining cap: 40 calls -> 32 auto-inlined + 8 invoke
+AUTO_EXPR_INV="$(grep -c 'invoke auto_inc' "$TMP/noinline_and_cap.asm" || true)"
+AUTO_STMT_INV="$(grep -c 'invoke auto_bump' "$TMP/noinline_and_cap.asm" || true)"
+FORCED_INV="$(grep -c 'invoke forced_inc' "$TMP/noinline_and_cap.asm" || true)"
+[ "$AUTO_EXPR_INV" -eq 8 ] || { echo "FAIL: expected 8 invoke auto_inc (40 - 32 cap), got $AUTO_EXPR_INV" >&2; exit 1; }
+[ "$AUTO_STMT_INV" -ge 8 ] || { echo "FAIL: expected >=8 invoke auto_bump (capped), got $AUTO_STMT_INV" >&2; exit 1; }
+[ "$FORCED_INV" -eq 0 ] || { echo "FAIL: explicit inline forced_inc should inline all 40 sites, got $FORCED_INV invoke" >&2; exit 1; }
+echo "  PASS: noinline always invokes, contextual identifier works, auto-inline capped (auto_inc=$AUTO_EXPR_INV, auto_bump=$AUTO_STMT_INV, forced_inc=$FORCED_INV)"
+
+CHK_NOINL="$("$SAP" check --check-unemitted --target sysv_x64,aapcs64 --contracts "$TMP/noinline_and_cap.asm" 2>&1)"
+[ "$(printf '%s\n' "$CHK_NOINL" | grep -c '0 violated, 0 unproven, 0 findings')" -eq 2 ] || {
+	echo "FAIL: noinline_and_cap contract verification failed:" >&2
+	printf '%s\n' "$CHK_NOINL" >&2
+	exit 1
+}
+
+make_runner "$TMP/noinline_and_cap.asm" "$TMP/noinl_h.asm" sysv_x64 "$TMP/noinl_x64"
+make_runner "$TMP/noinline_and_cap.asm" "$TMP/noinl_h.asm" aapcs64 "$TMP/noinl_a64"
+set +e
+run_x64 "$TMP/noinl_x64"; RC_X64=$?
+run_a64 "$TMP/noinl_a64"; RC_A64=$?
+set -e
+[ "$RC_X64" -eq 42 ] || { echo "FAIL: noinl_x64 exited $RC_X64 (expected 42)" >&2; exit 1; }
+[ "$RC_A64" -eq 42 ] || { echo "FAIL: noinl_a64 exited $RC_A64 (expected 42)" >&2; exit 1; }
+echo "  PASS: noinline & high-fan-in cap runtime exact on sysv_x64 and aapcs64 (both exit 42)"
+
 echo "=== ALL INLINE & PARAMS TESTS PASSED ==="
