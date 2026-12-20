@@ -483,6 +483,20 @@ contract _mono_ms
 	stack_max 64
 	stack_net 0
 end
+contract _sleep_ms
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+contract _sigpipe_set
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
 contract spawn_pipe
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -527,16 +541,20 @@ contract solver_proc_query
 end
 
 struct SolverProc
-	pid:    i64
-	in_wr:  i64
-	out_rd: i64
-	exe:    u64
+	pid:     i64
+	in_wr:   i64
+	out_rd:  i64
+	exe:     u64
+	out_buf: u64
+	out_cap: u64
 end
-assert SolverProc.SIZE == 32
+assert SolverProc.SIZE == 48
 SP_PID    = SolverProc.pid
 SP_IN_WR  = SolverProc.in_wr
 SP_OUT_RD = SolverProc.out_rd
 SP_EXE    = SolverProc.exe
+SP_OBUF   = SolverProc.out_buf
+SP_OCAP   = SolverProc.out_cap
 SP_SIZE   = SolverProc.SIZE
 
 struct SpawnPipeArgs
@@ -4430,6 +4448,98 @@ _mono_ms:
 	end
 
 align 4
+// _sleep_ms(arg0=ms) -> best-effort short sleep (Linux nanosleep, Darwin select)
+_sleep_ms:
+	do
+		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		frame locals(ts: u64[2]), align 16
+			t0 = 0
+			while a0 >=u 1000 do
+				a0 -= 1000
+				t0 += 1
+			end
+			mem64[stack + frame.ts] = t0
+			t1 = 0
+			mem64[stack + frame.ts + 8] = t1
+			if_abi darwin_a64
+				mov x1, 1000
+				mul x0, x0, x1
+				str w0, [sp, frame.ts + 8]
+				mov x0, 0
+				mov x1, 0
+				mov x2, 0
+				mov x3, 0
+				add x4, sp, frame.ts
+				mov x16, 93              // SYS_SELECT(timeval)
+				svc 0x80
+			elseif_arch aarch64
+				mov x1, 15625
+				lsl x1, x1, 6
+				mul x0, x0, x1
+				str x0, [sp, frame.ts + 8]
+				add x0, sp, frame.ts
+				mov x1, 0
+				mov x8, lsys.SYS_NANOSLEEP
+				svc 0
+			elseif_arch x86
+				mov rax, @a0
+				mov r8d, 1000000
+				imul rax, r8
+				mov [rsp + frame.ts + 8], rax
+				lea rdi, [rsp + frame.ts]
+				xor esi, esi
+				mov eax, lsys.SYS_NANOSLEEP
+				syscall
+			end
+		end
+		ret
+	end
+
+align 4
+// _sigpipe_set(arg0=act_ptr, arg1=old_ptr_or_0) -> ret0=0 or -errno
+// On darwin_a64, SYS_SIGACTION input is struct __sigaction (24B: handler, tramp, mask, flags)
+// while output is struct sigaction (16B: handler, mask, flags). When old_ptr != 0, we repack
+// old_ptr in place into struct __sigaction so passing old_ptr back on restore is exact.
+_sigpipe_set:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let t1 @ abi.t1
+		t1 := a1
+		a2 = a1
+		a1 = a0
+		a0 = 13
+		if_abi darwin_a64
+			cbnz x2, .sps_call
+			ldr x9, [x1]
+			cmp x9, 1
+			b.ls .sps_call
+			mov x0, 0
+			b .sps_done
+			.sps_call:
+			mov x16, 46              // SYS_SIGACTION
+			svc 0x80
+			b.cc .sps_ok
+			neg x0, x0
+			b .sps_done
+			.sps_ok:
+			cbz @t1, .sps_done
+			ldr x9, [@t1, 8]
+			str xzr, [@t1, 8]
+			str x9, [@t1, 16]
+			.sps_done:
+		elseif_arch aarch64
+			mov x3, 8
+			mov x8, lsys.SYS_RT_SIGACTION
+			svc 0
+		elseif_arch x86
+			mov r10d, 8
+			mov eax, lsys.SYS_RT_SIGACTION
+			syscall
+		end
+		ret
+	end
+
+align 4
 // spawn_pipe(arg0=SpawnPipeArgs*) -> ret0=child_exit_code (or -1 on error, -2 on timeout)
 // Deadlock-free bidirectional pipe runner with non-blocking ppoll/poll & wall-clock timeout.
 spawn_pipe:
@@ -4437,7 +4547,7 @@ spawn_pipe:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let args @ abi.s0, in_wr @ abi.s1, out_rd @ abi.s2, obuf @ abi.s3, olen @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], wstat: i32, empty_env: u64, pid: u64, in_off: u64, ocap: u64, deadline: u64, timed_out: u64, sigact: u64[4], rem_ms: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], wstat: i32, empty_env: u64, pid: u64, in_off: u64, ocap: u64, deadline: u64, timed_out: u64, sigact: u64[4], sigold: u64[4], sig_err: u64, retv: u64, rem_ms: u64), align 16
 			args = a0
 			t0 = 0
 			mem64[stack + frame.empty_env] = t0
@@ -4446,37 +4556,15 @@ spawn_pipe:
 			mem64[stack + frame.timed_out] = t0
 			mem64[stack + frame.deadline] = t0
 			mem64[stack + frame.rem_ms] = t0
-			// Ignore SIGPIPE (13) so early solver exit yields -EPIPE instead of killing parent
-			t1 = 1
-			mem64[stack + frame.sigact] = t1
-			mem64[stack + frame.sigact + 8] = t0
-			mem64[stack + frame.sigact + 16] = t0
-			mem64[stack + frame.sigact + 24] = t0
-			addr_stack @a1, frame.sigact
-			if_abi darwin_a64
-				mov x0, 13
-				mov x2, 0
-				mov x16, 46              // SYS_SIGACTION
-				svc 0x80
-			elseif_arch aarch64
-				mov x0, 13
-				mov x2, 0
-				mov x3, 8
-				mov x8, 134              // SYS_RT_SIGACTION
-				svc 0
-			elseif_arch x86
-				mov edi, 13
-				xor edx, edx
-				mov r10d, 8
-				mov eax, 13              // SYS_RT_SIGACTION
-				syscall
-			end
+			t0 = -1
+			mem64[stack + frame.sig_err] = t0
 			in_wr = -1
 			out_rd = -1
 
 			// Create stdin pipe (p_in)
 			addr_stack @a0, frame.p_in
 			if_abi darwin_a64
+				mov x1, 0
 				mov x16, dsys.SYS_PIPE
 				svc 0x80
 				b.cc .sp_pi_ok
@@ -4504,6 +4592,7 @@ spawn_pipe:
 			// Create stdout pipe (p_out)
 			addr_stack @a0, frame.p_out
 			if_abi darwin_a64
+				mov x1, 0
 				mov x16, dsys.SYS_PIPE
 				svc 0x80
 				b.cc .sp_po_ok
@@ -4534,6 +4623,7 @@ spawn_pipe:
 
 			// Fork child
 			if_abi darwin_a64
+				mov x1, 0
 				mov x16, dsys.SYS_FORK
 				svc 0x80
 				b.cc .sp_fk_ok
@@ -4683,6 +4773,18 @@ spawn_pipe:
 
 			// Parent process
 			mem64[stack + frame.pid] = r0
+			// Ignore SIGPIPE (13) in parent so early solver exit yields -EPIPE
+			// instead of killing parent; save prior disposition for restore.
+			t0 = 0
+			t1 = 1
+			mem64[stack + frame.sigact] = t1
+			mem64[stack + frame.sigact + 8] = t0
+			mem64[stack + frame.sigact + 16] = t0
+			mem64[stack + frame.sigact + 24] = t0
+			addr_stack @a0, frame.sigact
+			addr_stack @a1, frame.sigold
+			invoke _sigpipe_set
+			mem64[stack + frame.sig_err] = r0
 			a0:32 = mem32[stack + frame.p_in]
 			invoke close_fd
 			a0:32 = mem32[stack + frame.p_out + 4]
@@ -5055,6 +5157,14 @@ spawn_pipe:
 				r0:32 += 128
 			end
 			.sp_ret:
+			t0 = mem64[stack + frame.sig_err]
+			if t0 == 0 then
+				mem64[stack + frame.retv] = r0
+				addr_stack @a0, frame.sigold
+				a1 = 0
+				invoke _sigpipe_set
+				r0 = mem64[stack + frame.retv]
+			end
 		end
 		ret
 	end
@@ -5158,6 +5268,8 @@ solver_proc_init:
 		mem64[p + SP_OUT_RD] = t0
 		t0 = 0
 		mem64[p + SP_EXE] = t0
+		mem64[p + SP_OBUF] = t0
+		mem64[p + SP_OCAP] = t0
 		ret
 	end
 
@@ -5165,13 +5277,15 @@ align 4
 // solver_proc_close(arg0=SolverProc*, arg1=force_kill)
 solver_proc_close:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let proc @ abi.s0, fkill @ abi.s1, pid @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(wstat: i32), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(wstat: i32, tries: u64, phase: u64), align 16
 			proc := a0
 			fkill := a1
 			t0 = 0
 			mem32[stack + frame.wstat] = t0:32
+			mem64[stack + frame.tries] = t0
+			mem64[stack + frame.phase] = t0
 			a0 = mem64[proc + SP_IN_WR]
 			if a0 >=s 0 then
 				invoke close_fd
@@ -5187,20 +5301,93 @@ solver_proc_close:
 			pid = mem64[proc + SP_PID]
 			if pid >s 0 then
 				if fkill ~= 0 then
-					a0 := pid
-					if_abi darwin_a64
-						mov x1, 9
-						mov x16, dsys.SYS_KILL
-						svc 0x80
-					elseif_arch aarch64
-						mov x1, lsys.SIGKILL
-						mov x8, lsys.SYS_KILL
-						svc 0
-					elseif_arch x86
-						mov esi, lsys.SIGKILL
-						mov eax, lsys.SYS_KILL
-						syscall
+					goto .spc_kill_now
+				end
+				// Graceful: bounded WNOHANG polling (~200ms), then SIGTERM,
+				// ~100ms grace, SIGKILL, and blocking reap.
+				.spc_poll:
+				a0 := pid
+				addr_stack @a1, frame.wstat
+				if_abi darwin_a64
+					mov x2, 1               // WNOHANG
+					mov x3, 0
+					mov x16, dsys.SYS_WAIT4
+					svc 0x80
+					b.cc .spc_p_ok
+					neg x0, x0
+					.spc_p_ok:
+				elseif_arch aarch64
+					mov x2, lsys.WNOHANG
+					mov x3, 0
+					mov x8, lsys.SYS_WAIT4
+					svc 0
+				elseif_arch x86
+					mov edx, lsys.WNOHANG
+					xor r10d, r10d
+					mov eax, lsys.SYS_WAIT4
+					syscall
+				end
+				if r0 >s 0 then
+					goto .spc_reaped
+				end
+				if r0 <s 0 then
+					t0 = -4
+					if r0 == t0 then
+						goto .spc_poll
 					end
+					goto .spc_reaped
+				end
+				t0 = mem64[stack + frame.tries]
+				t0 += 1
+				mem64[stack + frame.tries] = t0
+				t1 = mem64[stack + frame.phase]
+				if t1 == 0 then
+					t1 = 20
+				else
+					t1 = 10
+				end
+				if t0 <s t1 then
+					a0 = 10
+					invoke _sleep_ms
+					goto .spc_poll
+				end
+				t0 = mem64[stack + frame.phase]
+				if t0 ~= 0 then
+					goto .spc_kill_now
+				end
+				t0 = 1
+				mem64[stack + frame.phase] = t0
+				t0 = 0
+				mem64[stack + frame.tries] = t0
+				a0 := pid
+				if_abi darwin_a64
+					mov x1, 15              // SIGTERM
+					mov x16, dsys.SYS_KILL
+					svc 0x80
+				elseif_arch aarch64
+					mov x1, lsys.SIGTERM
+					mov x8, lsys.SYS_KILL
+					svc 0
+				elseif_arch x86
+					mov esi, lsys.SIGTERM
+					mov eax, lsys.SYS_KILL
+					syscall
+				end
+				goto .spc_poll
+				.spc_kill_now:
+				a0 := pid
+				if_abi darwin_a64
+					mov x1, 9
+					mov x16, dsys.SYS_KILL
+					svc 0x80
+				elseif_arch aarch64
+					mov x1, lsys.SIGKILL
+					mov x8, lsys.SYS_KILL
+					svc 0
+				elseif_arch x86
+					mov esi, lsys.SIGKILL
+					mov eax, lsys.SYS_KILL
+					syscall
 				end
 				.spc_wait:
 				a0 := pid
@@ -5230,6 +5417,7 @@ solver_proc_close:
 						goto .spc_wait
 					end
 				end
+				.spc_reaped:
 				t0 = -1
 				mem64[proc + SP_PID] = t0
 			end
@@ -5326,7 +5514,7 @@ solver_proc_query:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let proc @ abi.s0, args @ abi.s1, obuf @ abi.s2, olen @ abi.s3, phase @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], empty_env: u64, in_off: u64, ocap: u64, deadline: u64, sigact: u64[4], rem_ms: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(p_in: i32[2], p_out: i32[2], pfd: u64[2], ts: u64[2], empty_env: u64, in_off: u64, ocap: u64, deadline: u64, sigact: u64[4], sigold: u64[4], sig_err: u64, retv: u64, rem_ms: u64), align 16
 			proc := a0
 			args := a1
 			t0 = 0
@@ -5334,6 +5522,8 @@ solver_proc_query:
 			mem64[stack + frame.in_off] = t0
 			mem64[stack + frame.deadline] = t0
 			mem64[stack + frame.rem_ms] = t0
+			t0 = -1
+			mem64[stack + frame.sig_err] = t0
 
 			// Close existing process if solver path changed
 			t0 = mem64[proc + SP_PID]
@@ -5353,36 +5543,10 @@ solver_proc_query:
 			// Lazily spawn persistent solver coprocess if not running
 			t0 = mem64[proc + SP_PID]
 			if t0 <=s 0 then
-				// Ignore SIGPIPE (13)
-				t0 = 0
-				t1 = 1
-				mem64[stack + frame.sigact] = t1
-				mem64[stack + frame.sigact + 8] = t0
-				mem64[stack + frame.sigact + 16] = t0
-				mem64[stack + frame.sigact + 24] = t0
-				addr_stack @a1, frame.sigact
-				if_abi darwin_a64
-					mov x0, 13
-					mov x2, 0
-					mov x16, 46
-					svc 0x80
-				elseif_arch aarch64
-					mov x0, 13
-					mov x2, 0
-					mov x3, 8
-					mov x8, 134
-					svc 0
-				elseif_arch x86
-					mov edi, 13
-					xor edx, edx
-					mov r10d, 8
-					mov eax, 13
-					syscall
-				end
-
 				// Create stdin pipe (p_in)
 				addr_stack @a0, frame.p_in
 				if_abi darwin_a64
+					mov x1, 0
 					mov x16, dsys.SYS_PIPE
 					svc 0x80
 					b.cc .sq_pi_ok
@@ -5410,6 +5574,7 @@ solver_proc_query:
 				// Create stdout pipe (p_out)
 				addr_stack @a0, frame.p_out
 				if_abi darwin_a64
+					mov x1, 0
 					mov x16, dsys.SYS_PIPE
 					svc 0x80
 					b.cc .sq_po_ok
@@ -5440,6 +5605,7 @@ solver_proc_query:
 
 				// Fork child
 				if_abi darwin_a64
+					mov x1, 0
 					mov x16, dsys.SYS_FORK
 					svc 0x80
 					b.cc .sq_fk_ok
@@ -5635,12 +5801,32 @@ solver_proc_query:
 				end
 			end
 
-			// Allocate growable output buffer (4096 initial)
-			movi @t0, 4096
+			// Ignore SIGPIPE (13) in parent for every query (after fork so child inherits original),
+			// saving prior disposition for restore at .sq_ret.
+			t0 = 0
+			t1 = 1
+			mem64[stack + frame.sigact] = t1
+			mem64[stack + frame.sigact + 8] = t0
+			mem64[stack + frame.sigact + 16] = t0
+			mem64[stack + frame.sigact + 24] = t0
+			addr_stack @a0, frame.sigact
+			addr_stack @a1, frame.sigold
+			invoke _sigpipe_set
+			mem64[stack + frame.sig_err] = r0
+
+			// Reuse per-process growable output buffer (4096 initial)
+			obuf = mem64[proc + SP_OBUF]
+			t0 = mem64[proc + SP_OCAP]
 			mem64[stack + frame.ocap] = t0
-			a0 := t0
-			invoke alloc
-			obuf := r0
+			if obuf == 0 then
+				movi @t0, 4096
+				mem64[stack + frame.ocap] = t0
+				mem64[proc + SP_OCAP] = t0
+				a0 := t0
+				invoke alloc
+				obuf := r0
+				mem64[proc + SP_OBUF] = obuf
+			end
 			olen = 0
 
 			// Phase 0 = user in_buf, Phase 1 = reset+echo suffix, Phase 2 = write complete
@@ -5824,6 +6010,7 @@ solver_proc_query:
 						t1 <<= 1
 					end
 					mem64[stack + frame.ocap] = t1
+					mem64[proc + SP_OCAP] = t1
 					a0 := t1
 					invoke alloc
 					a1 := r0
@@ -5834,6 +6021,7 @@ solver_proc_query:
 						t0 += 1
 					end
 					obuf := a1
+					mem64[proc + SP_OBUF] = obuf
 				end
 				a0 = mem64[proc + SP_OUT_RD]
 				a1 := obuf
@@ -5906,6 +6094,14 @@ solver_proc_query:
 			invoke solver_proc_close
 			r0 = -1
 			.sq_ret:
+			t0 = mem64[stack + frame.sig_err]
+			if t0 == 0 then
+				mem64[stack + frame.retv] = r0
+				addr_stack @a0, frame.sigold
+				a1 = 0
+				invoke _sigpipe_set
+				r0 = mem64[stack + frame.retv]
+			end
 		end
 		ret
 	end

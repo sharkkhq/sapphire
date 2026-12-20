@@ -150,7 +150,7 @@ struct ProveCtx
 	json_first:   u64
 	solver_proc:  u8[sys.SP_SIZE]
 end
-assert ProveCtx.SIZE == 440
+assert ProveCtx.SIZE == 456
 
 // ============================================================================
 // Contracts (100% dual-ABI verified on sysv_x64, aapcs64, darwin_a64)

@@ -439,6 +439,7 @@ struct State
 	chk_max_steps:   u64
 end
 assert State.SIZE == 1776
+assert (State.SIZE & 7) == 0
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm

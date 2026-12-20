@@ -380,6 +380,7 @@ struct State
 	chk_max_steps:   u64
 end
 assert State.SIZE == 1776
+assert (State.SIZE & 7) == 0
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -2416,16 +2417,20 @@ contract solver_proc_query
 end
 
 struct SolverProc
-	pid:    i64
-	in_wr:  i64
-	out_rd: i64
-	exe:    u64
+	pid:     i64
+	in_wr:   i64
+	out_rd:  i64
+	exe:     u64
+	out_buf: u64
+	out_cap: u64
 end
-assert SolverProc.SIZE == 32
+assert SolverProc.SIZE == 48
 SP_PID    = SolverProc.pid
 SP_IN_WR  = SolverProc.in_wr
 SP_OUT_RD = SolverProc.out_rd
 SP_EXE    = SolverProc.exe
+SP_OBUF   = SolverProc.out_buf
+SP_OCAP   = SolverProc.out_cap
 SP_SIZE   = SolverProc.SIZE
 
 struct SpawnPipeArgs
@@ -4331,6 +4336,8 @@ solver_proc_init:
 		mem64[p + SP_OUT_RD] = t0
 		t0 = 0
 		mem64[p + SP_EXE] = t0
+		mem64[p + SP_OBUF] = t0
+		mem64[p + SP_OCAP] = t0
 		ret
 	end
 
