@@ -23,6 +23,20 @@ assert PemBlock.label_len == 8
 assert PemBlock.der_len == 16
 assert PemBlock.next_off == 24
 
+struct PemDecodeNextReq, layout=c
+	src:     ptr
+	len:     usize
+	dst_der: ptr
+	dst_cap: usize
+	out:     ptr
+end
+assert PemDecodeNextReq.SIZE == 40
+assert PemDecodeNextReq.src == 0
+assert PemDecodeNextReq.len == 8
+assert PemDecodeNextReq.dst_der == 16
+assert PemDecodeNextReq.dst_cap == 24
+assert PemDecodeNextReq.out == 32
+
 struct PemCertBundleReq, layout=c
 	pem_ptr:   ptr
 	pem_len:   usize
@@ -90,13 +104,25 @@ contract _is_cert_label
 	stack_net 0
 end
 
-// hydro: function decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
-contract decode_next
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+// hydro: function decode_next_desc(req: *const PemDecodeNextReq): bool
+contract decode_next_desc
+	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
 	stack_net 0
+end
+
+if_abi win64_x64
+else
+	// hydro: function decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
+	contract decode_next
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 320
+		stack_net 0
+	end
 end
 
 // hydro: function decode_cert_bundle(req: *const PemCertBundleReq): usize
@@ -104,7 +130,7 @@ contract decode_cert_bundle
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 448
 	stack_net 0
 end
 
@@ -241,22 +267,46 @@ _memeq:
 		ret
 	end
 
-// Decode next PEM block from src[0..len) into dst_der[0..dst_cap) -> 1 on success, 0 on error/EOF
-decode_next:
+// Decode next PEM block described by PemDecodeNextReq -> 1 on success, 0 on error/EOF
+decode_next_desc:
 	do
-		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3, out_in @ abi.arg4
 		let src @ abi.s0, len @ abi.s1, pos @ abi.s2, der_len @ abi.s3, qlen @ abi.s4
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t_a @ abi.arg4, t_b @ abi.arg5
 		let u0 @ abi.t0, u1 @ abi.t1
 		let rv0 @ abi.ret0, rv1 @ abi.ret1
 
+		if a0 == 0 then
+			rv0 = 0
+			ret
+		end
+		u0 = mem64[a0 + PemDecodeNextReq.src]
+		if u0 == 0 then
+			rv0 = 0
+			ret
+		end
+		u0 = mem64[a0 + PemDecodeNextReq.out]
+		if u0 == 0 then
+			rv0 = 0
+			ret
+		end
+		u0 = mem64[a0 + PemDecodeNextReq.dst_der]
+		if u0 == 0 then
+			u1 = mem64[a0 + PemDecodeNextReq.dst_cap]
+			if u1 ~= 0 then
+				rv0 = 0
+				ret
+			end
+		end
+
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_der: u64, dst_cap: u64, out_p: u64, label_ptr: u64, label_len: u64, saw_pad: u64, qbuf: u64, scan_p: u64, at_bol: u64), align 16
-			src = src_in
-			len = len_in
-			mem64[stack + frame.dst_der] = dst_in
-			mem64[stack + frame.dst_cap] = cap_in
-			mem64[stack + frame.out_p] = out_in
+			src = mem64[a0 + PemDecodeNextReq.src]
+			len = mem64[a0 + PemDecodeNextReq.len]
+			u0 = mem64[a0 + PemDecodeNextReq.dst_der]
+			mem64[stack + frame.dst_der] = u0
+			u0 = mem64[a0 + PemDecodeNextReq.dst_cap]
+			mem64[stack + frame.dst_cap] = u0
+			u0 = mem64[a0 + PemDecodeNextReq.out]
+			mem64[stack + frame.out_p] = u0
 			u0 = 0
 			mem64[stack + frame.label_ptr] = u0
 			mem64[stack + frame.label_len] = u0
@@ -285,9 +335,9 @@ decode_next:
 								break
 							end
 							if u1 == '-' then
-								t_a = len
-								t_a -= u0
-								if t_a >=u 5 then
+								a2 = len
+								a2 -= u0
+								if a2 >=u 5 then
 									mem64[stack + frame.scan_p] = u0
 									a0 = src
 									a0 += u0
@@ -302,12 +352,12 @@ decode_next:
 						end
 
 						// u0 is candidate end of label; verify label_len > 0 and "-----" at u0
-						t_a = pos
-						t_a += 11
-						if u0 >u t_a then
-							t_b = len
-							t_b -= u0
-							if t_b >=u 5 then
+						a2 = pos
+						a2 += 11
+						if u0 >u a2 then
+							a3 = len
+							a3 -= u0
+							if a3 >=u 5 then
 								mem64[stack + frame.scan_p] = u0
 								a0 = src
 								a0 += u0
@@ -315,13 +365,13 @@ decode_next:
 								u0 = mem64[stack + frame.scan_p]
 								if rv0 ~= 0 then
 									// Valid label: lbl_ptr = src + pos + 11, lbl_len = u0 - (pos + 11)
-									t_a = pos
-									t_a += 11
-									t_b = u0
-									t_b -= t_a
-									t_a += src
-									mem64[stack + frame.label_ptr] = t_a
-									mem64[stack + frame.label_len] = t_b
+									a2 = pos
+									a2 += 11
+									a3 = u0
+									a3 -= a2
+									a2 += src
+									mem64[stack + frame.label_ptr] = a2
+									mem64[stack + frame.label_len] = a3
 
 									// Advance past "-----" and optional trailing spaces/tabs + newline
 									u0 += 5
@@ -338,7 +388,7 @@ decode_next:
 										end
 									end
 
-									t_a = 0
+									a2 = 0
 									if u0 <u len then
 										u1 = mem8[src + u0]
 										if u1 == '\r' then
@@ -347,22 +397,22 @@ decode_next:
 												u1 = mem8[src + u0]
 												if u1 == '\n' then
 													u0 += 1
-													t_a = 1
+													a2 = 1
 												else
-													t_a = 1
+													a2 = 1
 												end
 											else
-												t_a = 1
+												a2 = 1
 											end
 										else
 											if u1 == '\n' then
 												u0 += 1
-												t_a = 1
+												a2 = 1
 											end
 										end
 									end
 
-									if t_a ~= 0 then
+									if a2 ~= 0 then
 										pos = u0
 										break
 									else
@@ -407,12 +457,12 @@ decode_next:
 					u0 = mem64[stack + frame.at_bol]
 					if u0 ~= 0 then
 						if u1 == '-' then
-							t_a = mem64[stack + frame.label_len]
-							t_b = t_a
-							t_b += 14
+							a2 = mem64[stack + frame.label_len]
+							a3 = a2
+							a3 += 14
 							u0 = len
 							u0 -= pos
-							if u0 <u t_b then
+							if u0 <u a3 then
 								u0 = 2
 								mem64[stack + frame.scan_p] = u0
 								break
@@ -537,8 +587,8 @@ decode_next:
 									end
 
 									// Append to 4-byte quartet buffer on stack
-									addr_stack @t_a, frame.qbuf
-									mem8[t_a + qlen] = u1
+									addr_stack @a2, frame.qbuf
+									mem8[a2 + qlen] = u1
 									qlen += 1
 
 									if qlen == 4 then
@@ -569,13 +619,13 @@ decode_next:
 
 				u0 = mem64[stack + frame.scan_p]
 				if u0 == 1 then
-					t_a = mem64[stack + frame.out_p]
+					a2 = mem64[stack + frame.out_p]
 					u0 = mem64[stack + frame.label_ptr]
-					mem64[t_a + PemBlock.label_ptr] = u0
+					mem64[a2 + PemBlock.label_ptr] = u0
 					u0 = mem64[stack + frame.label_len]
-					mem64[t_a + PemBlock.label_len] = u0
-					mem64[t_a + PemBlock.der_len] = der_len
-					mem64[t_a + PemBlock.next_off] = pos
+					mem64[a2 + PemBlock.label_len] = u0
+					mem64[a2 + PemBlock.der_len] = der_len
+					mem64[a2 + PemBlock.next_off] = pos
 					rv0 = 1
 				else
 					rv0 = 0
@@ -584,6 +634,27 @@ decode_next:
 		end
 		ret
 	end
+
+if_abi win64_x64
+else
+	// Legacy 5-arg wrapper for non-win64_x64 ABIs; prefer decode_next_desc for 6-ABI portability
+	decode_next:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let rv0 @ abi.ret0
+
+			frame save abi.lr, locals(req: PemDecodeNextReq), align 16
+				mem64[stack + frame.req + PemDecodeNextReq.src] = a0
+				mem64[stack + frame.req + PemDecodeNextReq.len] = a1
+				mem64[stack + frame.req + PemDecodeNextReq.dst_der] = a2
+				mem64[stack + frame.req + PemDecodeNextReq.dst_cap] = a3
+				mem64[stack + frame.req + PemDecodeNextReq.out] = a4
+				addr_stack @a0, frame.req
+				invoke decode_next_desc
+			end
+			ret
+		end
+end
 
 // Internal: check ptr[0..11) == "CERTIFICATE" -> 1 or 0
 _is_cert_label:
@@ -655,11 +726,11 @@ decode_cert_bundle:
 	do
 		let req_in @ abi.arg0
 		let req @ abi.s0, off @ abi.s1, der_dst @ abi.s2, der_rem @ abi.s3, count @ abi.s4
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let u0 @ abi.t0, u1 @ abi.t1
 		let rv0 @ abi.ret0
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pblk: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pblk: u8[32], dreq: PemDecodeNextReq), align 16
 			count = 0
 			if req_in ~= 0 then
 				req = req_in
@@ -687,14 +758,18 @@ decode_cert_bundle:
 													break
 												end
 
-												a0 = mem64[req + PemCertBundleReq.pem_ptr]
-												a0 += off
-												a1 = mem64[req + PemCertBundleReq.pem_len]
-												a1 -= off
-												a2 = der_dst
-												a3 = der_rem
-												addr_stack @a4, frame.pblk
-												invoke decode_next
+												u0 = mem64[req + PemCertBundleReq.pem_ptr]
+												u0 += off
+												mem64[stack + frame.dreq + PemDecodeNextReq.src] = u0
+												u0 = mem64[req + PemCertBundleReq.pem_len]
+												u0 -= off
+												mem64[stack + frame.dreq + PemDecodeNextReq.len] = u0
+												mem64[stack + frame.dreq + PemDecodeNextReq.dst_der] = der_dst
+												mem64[stack + frame.dreq + PemDecodeNextReq.dst_cap] = der_rem
+												addr_stack @u0, frame.pblk
+												mem64[stack + frame.dreq + PemDecodeNextReq.out] = u0
+												addr_stack @a0, frame.dreq
+												invoke decode_next_desc
 												if rv0 == 0 then
 													break
 												end

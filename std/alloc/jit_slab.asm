@@ -82,7 +82,7 @@ contract init
 	stack_net 0
 end
 
-// hydro: function publish(pool: *JitSlabPool, src: *const u8, len: usize): (ptr, usize)
+// hydro: function publish(pool: *JitSlabPool, src: *const u8, len: usize): (*u8, usize)
 contract publish
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
@@ -91,7 +91,7 @@ contract publish
 	stack_net 0
 end
 
-// hydro: function free(pool: *JitSlabPool, rx_ptr: ptr, handle_sz: usize): i64
+// hydro: function free(pool: *JitSlabPool, rx_ptr: *u8, handle_sz: usize): i64
 contract free
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0

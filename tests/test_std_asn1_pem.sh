@@ -33,7 +33,7 @@ for f in std/parse/asn1.asm std/parse/pem.asm; do
 done
 echo "PASS: Layer 1 freestanding check (0 OS imports, 0 svc/syscall)"
 
-echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
+echo "=== 2. Multi-Target Contract Verification (sysv_x64,aapcs64,win64_x64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
 import "std/enc/codec.asm" as codec
 import "std/parse/asn1.asm" as asn1
@@ -47,24 +47,25 @@ emit asn1.text
 emit pem.text
 EOF
 
-OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/check_contracts.asm")
+OUT=$("$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64 --contracts "$TMP/check_contracts.asm")
 echo "$OUT"
 if echo "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: contract violation or unproven routine detected"
     exit 1
 fi
 SUM_COUNT=$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)
-if [ "$SUM_COUNT" -ne 2 ]; then
-    echo "FAIL: expected clean check summaries for both targets (got $SUM_COUNT)"
+if [ "$SUM_COUNT" -ne 3 ]; then
+    echo "FAIL: expected clean check summaries for all 3 targets (got $SUM_COUNT)"
     exit 1
 fi
 PROVEN_X64=$(printf '%s\n' "$OUT" | awk '/^# target: sysv_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
 PROVEN_A64=$(printf '%s\n' "$OUT" | awk '/^# target: aapcs64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
-if [ "$PROVEN_X64" -lt 12 ] || [ "$PROVEN_A64" -lt 12 ]; then
-    echo "FAIL: expected >=12 PROVEN contracts on both targets (got sysv_x64=$PROVEN_X64, aapcs64=$PROVEN_A64)"
+PROVEN_W64=$(printf '%s\n' "$OUT" | awk '/^# target: win64_x64/{f=1;next} /^# target:/{f=0} f && /^\[PROVEN/' | wc -l)
+if [ "$PROVEN_X64" -lt 12 ] || [ "$PROVEN_A64" -lt 12 ] || [ "$PROVEN_W64" -lt 12 ]; then
+    echo "FAIL: expected >=12 PROVEN contracts on all 3 targets (got sysv_x64=$PROVEN_X64, aapcs64=$PROVEN_A64, win64_x64=$PROVEN_W64)"
     exit 1
 fi
-echo "PASS: contracts 100% PROVEN on sysv_x64 ($PROVEN_X64) and aapcs64 ($PROVEN_A64), 0 violated, 0 unproven, 0 findings"
+echo "PASS: contracts 100% PROVEN on sysv_x64 ($PROVEN_X64), aapcs64 ($PROVEN_A64), and win64_x64 ($PROVEN_W64), 0 violated, 0 unproven, 0 findings"
 
 echo "=== 3. Generate DER, X.509, Time & PEM Test Vectors via Python ==="
 python3 - "$TMP/vectors.inc" <<'PYEOF'
