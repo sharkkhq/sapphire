@@ -3099,19 +3099,28 @@ parse_include_ex:
 				end
 			end
 
-			// Validate module alias / name
+			// Validate module alias / name; root files may derive a basename that
+			// collides with a target register/directive (e.g. fs.asm on sysv_x64,
+			// x11.asm on aapcs64), so fall back to a safe internal module name.
 			a0 = s_bname
 			invoke sys.is_valid_ident
 			if r0 == 0 then
-				addr.near @a2, _pi_m_bad_mod
-				goto .pi_diag_fail
+				goto .pi_mod_bad
 			end
 			a0 = s_bname
 			invoke is_reserved
 			if r0 ~= 0 then
+				goto .pi_mod_bad
+			end
+			goto .pi_mod_ok
+			.pi_mod_bad:
+			t0 = mem64[s_args + PIA_IS_ROOT]
+			if t0 == 0 then
 				addr.near @a2, _pi_m_bad_mod
 				goto .pi_diag_fail
 			end
+			addr.near @s_bname, _pi_m_root
+			.pi_mod_ok:
 
 			// Check caller-local alias collision
 			t0 = mem64[s_args + PIA_IS_ROOT]
@@ -3448,6 +3457,7 @@ _pi_m_dup_mod: byte "duplicate module alias in current file", 0
 _pi_m_bad_mod: byte "invalid or reserved module name", 0
 _pi_m_read:    byte "cannot read source file", 0
 _pi_m_stdin:   byte "stdin", 0
+_pi_m_root:    byte "root", 0
 align 4
 
 // ============================================================================

@@ -1113,7 +1113,7 @@ expand_address_region_emits:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_i @ abi.s0, s_n @ abi.s1, s_reg @ abi.s2, s_j @ abi.s3, s_cnt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_p: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_p: u64, skip: u64), align 16
 			s_i = 0
 			s_n = mem64[state + sapphire.ST_REG_LEN]
 			while s_i <s s_n do
@@ -1126,6 +1126,8 @@ expand_address_region_emits:
 					t0 = mem64[s_reg + sapphire.RG_FROM_IMP]
 					if t0 == 0 then
 						// Pre-check: reject emitting a region that was already emitted elsewhere
+						t0 = 0
+						mem64[stack + frame.skip] = t0
 						s_cnt = mem64[s_reg + sapphire.RG_STMT_LEN]
 						s_j = 0
 						while s_j <s s_cnt do
@@ -1146,12 +1148,17 @@ expand_address_region_emits:
 									a1 = mem64[t1 + sapphire.SN_LINE]
 									addr.near @a2, .m_addr_reemit
 									invoke sys.diag_err
+									t0 = 1
+									mem64[stack + frame.skip] = t0
 								end
 							end
 							s_j += 1
 						end
-						a0 = s_i
-						invoke core_decl.expand_region_emits
+						t0 = mem64[stack + frame.skip]
+						if t0 == 0 then
+							a0 = s_i
+							invoke core_decl.expand_region_emits
+						end
 					end
 				end
 				s_i += 1

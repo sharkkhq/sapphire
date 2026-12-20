@@ -9599,7 +9599,7 @@ _tiny_eval_const:
 		let res_lo @ abi.ret0, res_ok @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let st @ abi.s0, ex @ abi.s1, out_hi @ abi.s2, sv_err @ abi.s3, sv_allow @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_had: u64, sv_dinv: u64, sv_quiet: u64, had_u: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sv_had: u64, sv_dinv: u64, sv_quiet: u64, had_u: u64, sv_mod: u64, sv_scope: u64, sv_eframe: u64), align 16
 			st = a0
 			ex = a1
 			out_hi = a2
@@ -9608,6 +9608,12 @@ _tiny_eval_const:
 				res_ok = 0
 				goto .ret
 			end
+			t0 = mem64[state + sapphire.ST_CUR_MOD]
+			mem64[stack + frame.sv_mod] = t0
+			t0 = mem64[state + sapphire.ST_CUR_SCOPE]
+			mem64[stack + frame.sv_scope] = t0
+			t0 = mem64[state + sapphire.ST_EVAL_FRAME]
+			mem64[stack + frame.sv_eframe] = t0
 			t0 = mem64[st + sapphire.SN_MOD]
 			mem64[state + sapphire.ST_CUR_MOD] = t0
 			t0 = mem64[st + sapphire.SN_SCOPE]
@@ -9644,6 +9650,12 @@ _tiny_eval_const:
 			mem64[state + sapphire.ST_DOLLAR_INV] = t0
 			t0 = mem64[stack + frame.sv_quiet]
 			mem64[state + sapphire.ST_DIAG_QUIET] = t0
+			t0 = mem64[stack + frame.sv_mod]
+			mem64[state + sapphire.ST_CUR_MOD] = t0
+			t0 = mem64[stack + frame.sv_scope]
+			mem64[state + sapphire.ST_CUR_SCOPE] = t0
+			t0 = mem64[stack + frame.sv_eframe]
+			mem64[state + sapphire.ST_EVAL_FRAME] = t0
 
 			if ev_ok == 0 then
 				goto .no
@@ -10324,12 +10336,11 @@ _inline_remap_marms:
 							if val >=s 0 then
 								mem64[src_p + sapphire.MAM_BODY_START] = val
 								val = mem64[src_p + sapphire.MAM_BODY_END]
-								if val >s 0 then
-									if val <=s old_len then
-										val = mem64[o2n + val * 8]
-										if val >=s 0 then
-											mem64[src_p + sapphire.MAM_BODY_END] = val
-											off = 1
+								if val <=s old_len then
+									val = mem64[o2n + val * 8]
+									if val >=s 0 then
+										mem64[src_p + sapphire.MAM_BODY_END] = val
+										off = 1
 											val = mem64[src_p + sapphire.MAM_HAS_EXIT]
 											if val ~= 0 then
 												val = mem64[src_p + sapphire.MAM_EXIT_IDX]
@@ -10341,10 +10352,9 @@ _inline_remap_marms:
 														val = 0
 														mem64[src_p + sapphire.MAM_HAS_EXIT] = val
 													end
-												else
-													val = 0
-													mem64[src_p + sapphire.MAM_HAS_EXIT] = val
-												end
+											else
+												val = 0
+												mem64[src_p + sapphire.MAM_HAS_EXIT] = val
 											end
 										end
 									end

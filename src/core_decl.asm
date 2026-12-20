@@ -4310,8 +4310,11 @@ expand_region_emits:
 					mem64[r0 + sapphire.SN_SUGAR] = t0
 					t0 = mem64[src + sapphire.SN_MECH_CALL]
 					mem64[r0 + sapphire.SN_MECH_CALL] = t0
-					t0 = mem64[src + sapphire.SN_EXP_ID]
-					mem64[r0 + sapphire.SN_EXP_ID] = t0
+					a0 = mem64[src + sapphire.SN_EXP_ID]
+					a1 = mem64[state + sapphire.ST_CUR_EXP]
+					invoke debug_info.clone_exp_under
+					t0 = mem64[stack + frame.dst_st]
+					mem64[t0 + sapphire.SN_EXP_ID] = r0
 					t0 = mem64[src + sapphire.SN_KIND]
 					if t0 == sapphire.STMT_ANCHOR then
 						a0 = mem64[src + sapphire.SN_ARG1]
