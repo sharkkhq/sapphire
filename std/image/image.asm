@@ -128,6 +128,21 @@ contract _hydro_cb_39
 							stack_net 0
 						end
 					end
+					if_arch x86
+						contract _has_tga2_footer
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  abi.volatile_gp, flags
+							stack_net 0
+						end
+					else
+						contract _has_tga2_footer
+							inputs    abi.arg0, abi.arg1
+							outputs   abi.ret0
+							clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+							stack_net 0
+						end
+					end
 					// hydro: function probe_bytes(head: *const u8, len: usize): u32
 					if_arch x86
 						contract probe_bytes
@@ -597,21 +612,162 @@ contract _hydro_cb_39
 							ret
 						end
 
-					// @hydro-local probe_bytes head const*u8 img_core.hydro 50 1 1 0 8 7
-					// @hydro-local probe_bytes len usize img_core.hydro 50 1 2 0 8 7
-					// @hydro-local probe_bytes c0 u8 img_core.hydro 55 1 4 0 1 6
-					// @hydro-local probe_bytes c1 u8 img_core.hydro 56 1 3 0 1 6
-					// @hydro-local probe_bytes u0 u32 img_core.hydro 59 1 0 0 4 6
-					// @hydro-local probe_bytes u1 u32 img_core.hydro 83 0 0 8 4 2
-					// @hydro-local probe_bytes u1 u32 img_core.hydro 140 0 0 16 4 2
-					// @hydro-local probe_bytes ftyp_size u32 img_core.hydro 152 0 0 24 4 2
-					// @hydro-local probe_bytes brand u32 img_core.hydro 154 0 0 32 4 2
-					// @hydro-local probe_bytes c4 u8 img_core.hydro 163 0 0 40 1 2
-					// @hydro-local probe_bytes c5 u8 img_core.hydro 164 0 0 48 1 2
-					// @hydro-local probe_bytes c4 u8 img_core.hydro 172 0 0 56 1 2
-					// @hydro-local probe_bytes c5 u8 img_core.hydro 173 0 0 64 1 2
-					// @hydro-local probe_bytes c2 u8 img_core.hydro 196 1 0 0 1 6
-					// @loc img_core.hydro:50
+					// @hydro-local _has_tga2_footer head const*u8 img_core.hydro 48 1 0 0 8 7
+					// @hydro-local _has_tga2_footer len usize img_core.hydro 48 1 1 0 8 7
+					// @hydro-local _has_tga2_footer off u64 img_core.hydro 52 1 1 0 8 6
+					// @loc img_core.hydro:48
+					align 4
+					_has_tga2_footer:
+						do
+							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+							let r0 @ abi.ret0, r1 @ abi.ret1
+							let t0 @ abi.t0, t1 @ abi.t1
+							let r_s0 @ abi.s0, r_s1 @ abi.s1
+							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+								r_s0 := a0
+								r_s1 := a1
+								// @loc img_core.hydro:49
+								if r_s1 <u 26 then
+									// @loc img_core.hydro:50
+									r0 = 0
+									goto .L10
+								end
+								// @loc img_core.hydro:52
+								t0 := r_s1
+								t0 -= 18
+								r_s1 := t0
+								// @loc img_core.hydro:54
+								a0 := r_s0
+								a1 := r_s1
+								invoke _rd_u32_le
+								t0:32 := r0:32
+								movi @t1, 1163219540
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								if t0 == 0 then
+									goto .L15
+								end
+								a0 := r_s0
+								t0 := r_s1
+								t0 += 4
+								a1 := t0
+								invoke _rd_u32_le
+								t0:32 := r0:32
+								movi @t1, 1230195030
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								.L15:
+								if t0 == 0 then
+									goto .L14
+								end
+								a0 := r_s0
+								t0 := r_s1
+								t0 += 8
+								a1 := t0
+								invoke _rd_u32_le
+								t0:32 := r0:32
+								movi @t1, 1479364175
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								.L14:
+								if t0 == 0 then
+									goto .L13
+								end
+								a0 := r_s0
+								t0 := r_s1
+								t0 += 12
+								a1 := t0
+								invoke _rd_u32_le
+								t0:32 := r0:32
+								movi @t1, 1162627398
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								.L13:
+								if t0 == 0 then
+									goto .L12
+								end
+								t0 := r_s1
+								t0 += 16
+								mem64[stack + frame.e0] = t0
+								t0 := r_s0
+								t1 = mem64[stack + frame.e0]
+								t0 += t1
+								t0 = mem8[t0]
+								t1 = 46
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								.L12:
+								if t0 == 0 then
+									goto .L11
+								end
+								t0 := r_s1
+								t0 += 17
+								mem64[stack + frame.e0] = t0
+								t0 := r_s0
+								t1 = mem64[stack + frame.e0]
+								t0 += t1
+								t0 = mem8[t0]
+								t1 = 0
+								if_arch aarch64
+									cmp @t0, @t1
+									cset @t0:32, eq
+								elseif_arch x86
+									cmp @t0, @t1
+									sete r10b
+									movzx @t0:32, r10b
+								end
+								.L11:
+								r0 := t0
+								.L10:
+							end
+							ret
+						end
+
+					// @hydro-local probe_bytes head const*u8 img_core.hydro 64 1 1 0 8 7
+					// @hydro-local probe_bytes len usize img_core.hydro 64 1 2 0 8 7
+					// @hydro-local probe_bytes c0 u8 img_core.hydro 69 1 4 0 1 6
+					// @hydro-local probe_bytes c1 u8 img_core.hydro 70 1 3 0 1 6
+					// @hydro-local probe_bytes u0 u32 img_core.hydro 73 1 0 0 4 6
+					// @hydro-local probe_bytes u1 u32 img_core.hydro 97 0 0 8 4 2
+					// @hydro-local probe_bytes u1 u32 img_core.hydro 158 0 0 16 4 2
+					// @hydro-local probe_bytes ftyp_size u32 img_core.hydro 170 0 0 24 4 2
+					// @hydro-local probe_bytes brand u32 img_core.hydro 172 0 0 32 4 2
+					// @hydro-local probe_bytes c4 u8 img_core.hydro 181 0 0 40 1 2
+					// @hydro-local probe_bytes c5 u8 img_core.hydro 182 0 0 48 1 2
+					// @hydro-local probe_bytes c4 u8 img_core.hydro 190 0 0 56 1 2
+					// @hydro-local probe_bytes c5 u8 img_core.hydro 191 0 0 64 1 2
+					// @hydro-local probe_bytes c2 u8 img_core.hydro 214 1 0 0 1 6
+					// @loc img_core.hydro:64
 					align 4
 					probe_bytes:
 						do
@@ -622,44 +778,44 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
-								// @loc img_core.hydro:51
+								// @loc img_core.hydro:65
 								if r_s1 == 0 then
-									goto .L12
+									goto .L18
 								end
 								if r_s2 >=u 2 then
-									goto .L11
+									goto .L17
 								end
-								.L12:
-								// @loc img_core.hydro:52
+								.L18:
+								// @loc img_core.hydro:66
 								t0 = 0
 								t0:32 := t0:32
 								r0 := t0
-								goto .L10
-								.L11:
-								// @loc img_core.hydro:55
+								goto .L16
+								.L17:
+								// @loc img_core.hydro:69
 								t0 := r_s1
 								t0 = mem8[t0]
 								r_s4 := t0
-								// @loc img_core.hydro:56
+								// @loc img_core.hydro:70
 								t0 := r_s1
 								t0 += 1
 								t0 = mem8[t0]
 								r_s3 := t0
-								// @loc img_core.hydro:58
+								// @loc img_core.hydro:72
 								if r_s2 >=u 4 then
-									// @loc img_core.hydro:59
+									// @loc img_core.hydro:73
 									a0 := r_s1
 									a1 = 0
 									invoke _rd_u32_le
 									t0:32 := r0:32
 									r_s0 := t0
-									// @loc img_core.hydro:62
+									// @loc img_core.hydro:76
 									if r_s2 <u 8 then
-										goto .L13
+										goto .L19
 									end
 									movi @t0, 1196314761
 									if r_s0 ~= t0 then
-										goto .L13
+										goto .L19
 									end
 									a0 := r_s1
 									a1 = 4
@@ -667,30 +823,30 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 169478669
 									if t0 ~= t1 then
-										goto .L13
+										goto .L19
 									end
-									// @loc img_core.hydro:63
+									// @loc img_core.hydro:77
 									t0 = 1
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L13:
-									// @loc img_core.hydro:67
+									goto .L16
+									.L19:
+									// @loc img_core.hydro:81
 									movi @t0, 1718185841
 									if r_s0 == t0 then
-										// @loc img_core.hydro:68
+										// @loc img_core.hydro:82
 										t0 = 3
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:72
+									// @loc img_core.hydro:86
 									if r_s2 <u 12 then
-										goto .L14
+										goto .L20
 									end
 									movi @t0, 1179011410
 									if r_s0 ~= t0 then
-										goto .L14
+										goto .L20
 									end
 									a0 := r_s1
 									a1 = 8
@@ -698,30 +854,30 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 1346520407
 									if t0 ~= t1 then
-										goto .L14
+										goto .L20
 									end
-									// @loc img_core.hydro:73
+									// @loc img_core.hydro:87
 									t0 = 6
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L14:
-									// @loc img_core.hydro:77
+									goto .L16
+									.L20:
+									// @loc img_core.hydro:91
 									movi @t0, 542327876
 									if r_s0 == t0 then
-										// @loc img_core.hydro:78
+										// @loc img_core.hydro:92
 										t0 = 14
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:82
+									// @loc img_core.hydro:96
 									if r_s2 <u 12 then
-										goto .L15
+										goto .L21
 									end
 									movi @t0, 1481919403
 									if r_s0 ~= t0 then
-										goto .L15
+										goto .L21
 									end
 									a0 := r_s1
 									a1 = 8
@@ -729,50 +885,50 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 169478669
 									if t0 ~= t1 then
-										goto .L15
+										goto .L21
 									end
-									// @loc img_core.hydro:83
+									// @loc img_core.hydro:97
 									a0 := r_s1
 									a1 = 4
 									invoke _rd_u32_le
 									t0:32 := r0:32
 									mem64[stack + frame.l5] = t0
-									// @loc img_core.hydro:84
+									// @loc img_core.hydro:98
 									movi @t1, 3140563232
 									if t0 == t1 then
-										// @loc img_core.hydro:85
+										// @loc img_core.hydro:99
 										t0 = 15
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:87
+									// @loc img_core.hydro:101
 									t0 = mem64[stack + frame.l5]
 									movi @t1, 3140497952
 									if t0 == t1 then
-										// @loc img_core.hydro:88
+										// @loc img_core.hydro:102
 										t0 = 16
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									.L15:
-									// @loc img_core.hydro:93
+									.L21:
+									// @loc img_core.hydro:107
 									movi @t0, 20000630
 									if r_s0 == t0 then
-										// @loc img_core.hydro:94
+										// @loc img_core.hydro:108
 										t0 = 18
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
-									end
-									// @loc img_core.hydro:98
-									if r_s2 <u 8 then
 										goto .L16
+									end
+									// @loc img_core.hydro:112
+									if r_s2 <u 8 then
+										goto .L22
 									end
 									movi @t0, 1651663206
 									if r_s0 ~= t0 then
-										goto .L16
+										goto .L22
 									end
 									a0 := r_s1
 									a1 = 4
@@ -780,115 +936,127 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 1684825446
 									if t0 ~= t1 then
-										goto .L16
+										goto .L22
 									end
-									// @loc img_core.hydro:99
+									// @loc img_core.hydro:113
 									t0 = 19
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L16:
-									// @loc img_core.hydro:103
+									goto .L16
+									.L22:
+									// @loc img_core.hydro:117
 									movi @t0, 2771273
 									if r_s0 == t0 then
-										goto .L18
+										goto .L24
 									end
 									movi @t0, 704662861
 									if r_s0 == t0 then
-										goto .L18
+										goto .L24
 									end
 									movi @t0, 2836809
 									if r_s0 == t0 then
-										goto .L18
+										goto .L24
 									end
 									movi @t0, 721440077
 									if r_s0 ~= t0 then
-										goto .L17
+										goto .L23
 									end
-									.L18:
-									// @loc img_core.hydro:104
+									.L24:
+									// @loc img_core.hydro:118
 									t0 = 13
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L17:
-									// @loc img_core.hydro:108
+									goto .L16
+									.L23:
+									// @loc img_core.hydro:122
 									movi @t0, 65536
 									if r_s0 == t0 then
-										// @loc img_core.hydro:109
+										// @loc img_core.hydro:123
 										t0 = 11
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:111
+									// @loc img_core.hydro:125
 									movi @t0, 131072
 									if r_s0 == t0 then
-										// @loc img_core.hydro:112
+										// @loc img_core.hydro:127
+										a0 := r_s1
+										a1 := r_s2
+										invoke _has_tga2_footer
+										t0 := r0
+										if t0 ~= 0 then
+											// @loc img_core.hydro:128
+											t0 = 7
+											t0:32 := t0:32
+											r0 := t0
+											goto .L16
+										end
+										// @loc img_core.hydro:130
 										t0 = 12
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:116
+									// @loc img_core.hydro:134
 									movi @t0, 1554098963
 									if r_s0 == t0 then
-										// @loc img_core.hydro:117
+										// @loc img_core.hydro:135
 										t0 = 22
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:121
+									// @loc img_core.hydro:139
 									movi @t0, 55727696
 									if r_s0 == t0 then
-										goto .L20
+										goto .L26
 									end
 									movi @t0, 1347834371
 									if r_s0 ~= t0 then
-										goto .L19
+										goto .L25
 									end
-									.L20:
-									// @loc img_core.hydro:122
+									.L26:
+									// @loc img_core.hydro:140
 									t0 = 23
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L19:
-									// @loc img_core.hydro:126
+									goto .L16
+									.L25:
+									// @loc img_core.hydro:144
 									movi @t0, 1397768760
 									if r_s0 == t0 then
-										// @loc img_core.hydro:127
+										// @loc img_core.hydro:145
 										t0 = 25
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:131
+									// @loc img_core.hydro:149
 									movi @t0, 827868500
 									if r_s0 == t0 then
-										// @loc img_core.hydro:132
+										// @loc img_core.hydro:150
 										t0 = 35
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:136
+									// @loc img_core.hydro:154
 									movi @t0, 1375686655
 									if r_s0 == t0 then
-										// @loc img_core.hydro:137
+										// @loc img_core.hydro:155
 										t0 = 28
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:139
+									// @loc img_core.hydro:157
 									if r_s2 <u 12 then
-										goto .L21
+										goto .L27
 									end
 									movi @t0, 201326592
 									if r_s0 ~= t0 then
-										goto .L21
+										goto .L27
 									end
 									a0 := r_s1
 									a1 = 8
@@ -896,37 +1064,37 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 176622093
 									if t0 ~= t1 then
-										goto .L21
+										goto .L27
 									end
-									// @loc img_core.hydro:140
+									// @loc img_core.hydro:158
 									a0 := r_s1
 									a1 = 4
 									invoke _rd_u32_le
 									t0:32 := r0:32
 									mem64[stack + frame.l6] = t0
-									// @loc img_core.hydro:141
+									// @loc img_core.hydro:159
 									movi @t1, 538988650
 									if t0 == t1 then
-										// @loc img_core.hydro:142
+										// @loc img_core.hydro:160
 										t0 = 28
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									// @loc img_core.hydro:145
+									// @loc img_core.hydro:163
 									t0 = mem64[stack + frame.l6]
 									movi @t1, 541874250
 									if t0 == t1 then
-										// @loc img_core.hydro:146
+										// @loc img_core.hydro:164
 										t0 = 30
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
+										goto .L16
 									end
-									.L21:
-									// @loc img_core.hydro:151
+									.L27:
+									// @loc img_core.hydro:169
 									if r_s2 <u 12 then
-										goto .L22
+										goto .L28
 									end
 									a0 := r_s1
 									a1 = 4
@@ -934,9 +1102,9 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 1887007846
 									if t0 ~= t1 then
-										goto .L22
+										goto .L28
 									end
-									// @loc img_core.hydro:152
+									// @loc img_core.hydro:170
 									t0 := r_s0
 									t0:32 &= 255
 									t0:32 <<= 24
@@ -964,151 +1132,151 @@ contract _hydro_cb_39
 									t0 = mem64[stack + frame.e0]
 									t0:32 |= t1:32
 									mem64[stack + frame.l7] = t0
-									// @loc img_core.hydro:153
+									// @loc img_core.hydro:171
 									if t0 >=u 12 then
-										// @loc img_core.hydro:154
+										// @loc img_core.hydro:172
 										a0 := r_s1
 										a1 = 8
 										invoke _rd_u32_le
 										t0:32 := r0:32
 										mem64[stack + frame.l8] = t0
-										// @loc img_core.hydro:155
+										// @loc img_core.hydro:173
 										movi @t1, 1718187617
 										if t0 == t1 then
-											goto .L24
+											goto .L30
 										end
 										t0 = mem64[stack + frame.l8]
 										movi @t1, 1936291425
 										if t0 ~= t1 then
-											goto .L23
+											goto .L29
 										end
-										.L24:
-										// @loc img_core.hydro:156
+										.L30:
+										// @loc img_core.hydro:174
 										t0 = 29
 										t0:32 := t0:32
 										r0 := t0
-										goto .L10
-										.L23:
+										goto .L16
+										.L29:
 									end
-									.L22:
-									// @loc img_core.hydro:162
-									if r_s2 <u 6 then
-										goto .L25
-									end
-									movi @t0, 944130375
-									if r_s0 ~= t0 then
-										goto .L25
-									end
-									// @loc img_core.hydro:163
-									t0 := r_s1
-									t0 += 4
-									t0 = mem8[t0]
-									mem64[stack + frame.l9] = t0
-									// @loc img_core.hydro:164
-									t0 := r_s1
-									t0 += 5
-									t0 = mem8[t0]
-									mem64[stack + frame.l10] = t0
-									// @loc img_core.hydro:165
-									t0 = mem64[stack + frame.l9]
-									if t0 == 55 then
-										goto .L27
-									end
-									t0 = mem64[stack + frame.l9]
-									if t0 ~= 57 then
-										goto .L26
-									end
-									.L27:
-									t0 = mem64[stack + frame.l10]
-									if t0 ~= 97 then
-										goto .L26
-									end
-									// @loc img_core.hydro:166
-									t0 = 5
-									t0:32 := t0:32
-									r0 := t0
-									goto .L10
-									.L26:
-									.L25:
-									// @loc img_core.hydro:171
-									if r_s2 <u 6 then
-										goto .L28
-									end
-									movi @t0, 541936464
-									if r_s0 ~= t0 then
-										goto .L28
-									end
-									// @loc img_core.hydro:172
-									t0 := r_s1
-									t0 += 4
-									t0 = mem8[t0]
-									mem64[stack + frame.l11] = t0
-									// @loc img_core.hydro:173
-									t0 := r_s1
-									t0 += 5
-									t0 = mem8[t0]
-									mem64[stack + frame.l12] = t0
-									// @loc img_core.hydro:174
-									t0 = mem64[stack + frame.l11]
-									if t0 == 49 then
-										goto .L30
-									end
-									t0 = mem64[stack + frame.l11]
-									if t0 ~= 50 then
-										goto .L29
-									end
-									.L30:
-									t0 = mem64[stack + frame.l12]
-									if t0 ~= 48 then
-										goto .L29
-									end
-									// @loc img_core.hydro:175
-									t0 = 24
-									t0:32 := t0:32
-									r0 := t0
-									goto .L10
-									.L29:
 									.L28:
 									// @loc img_core.hydro:180
 									if r_s2 <u 6 then
 										goto .L31
 									end
-									if r_s4 ~= 35 then
-										goto .L31
-									end
-									if r_s3 ~= 63 then
+									movi @t0, 944130375
+									if r_s0 ~= t0 then
 										goto .L31
 									end
 									// @loc img_core.hydro:181
+									t0 := r_s1
+									t0 += 4
+									t0 = mem8[t0]
+									mem64[stack + frame.l9] = t0
+									// @loc img_core.hydro:182
+									t0 := r_s1
+									t0 += 5
+									t0 = mem8[t0]
+									mem64[stack + frame.l10] = t0
+									// @loc img_core.hydro:183
+									t0 = mem64[stack + frame.l9]
+									if t0 == 55 then
+										goto .L33
+									end
+									t0 = mem64[stack + frame.l9]
+									if t0 ~= 57 then
+										goto .L32
+									end
+									.L33:
+									t0 = mem64[stack + frame.l10]
+									if t0 ~= 97 then
+										goto .L32
+									end
+									// @loc img_core.hydro:184
+									t0 = 5
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+									.L32:
+									.L31:
+									// @loc img_core.hydro:189
+									if r_s2 <u 6 then
+										goto .L34
+									end
+									movi @t0, 541936464
+									if r_s0 ~= t0 then
+										goto .L34
+									end
+									// @loc img_core.hydro:190
+									t0 := r_s1
+									t0 += 4
+									t0 = mem8[t0]
+									mem64[stack + frame.l11] = t0
+									// @loc img_core.hydro:191
+									t0 := r_s1
+									t0 += 5
+									t0 = mem8[t0]
+									mem64[stack + frame.l12] = t0
+									// @loc img_core.hydro:192
+									t0 = mem64[stack + frame.l11]
+									if t0 == 49 then
+										goto .L36
+									end
+									t0 = mem64[stack + frame.l11]
+									if t0 ~= 50 then
+										goto .L35
+									end
+									.L36:
+									t0 = mem64[stack + frame.l12]
+									if t0 ~= 48 then
+										goto .L35
+									end
+									// @loc img_core.hydro:193
+									t0 = 24
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+									.L35:
+									.L34:
+									// @loc img_core.hydro:198
+									if r_s2 <u 6 then
+										goto .L37
+									end
+									if r_s4 ~= 35 then
+										goto .L37
+									end
+									if r_s3 ~= 63 then
+										goto .L37
+									end
+									// @loc img_core.hydro:199
 									movi @t0, 1196572451
 									if r_s0 ~= t0 then
-										goto .L32
+										goto .L38
 									end
 									t0 := r_s1
 									t0 += 4
 									t0 = mem8[t0]
 									if t0 ~= 66 then
-										goto .L32
+										goto .L38
 									end
 									t0 := r_s1
 									t0 += 5
 									t0 = mem8[t0]
 									if t0 ~= 69 then
-										goto .L32
+										goto .L38
 									end
-									// @loc img_core.hydro:182
+									// @loc img_core.hydro:200
 									t0 = 17
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L32:
-									// @loc img_core.hydro:184
+									goto .L16
+									.L38:
+									// @loc img_core.hydro:202
 									if r_s2 <u 10 then
-										goto .L33
+										goto .L39
 									end
 									movi @t0, 1095909155
 									if r_s0 ~= t0 then
-										goto .L33
+										goto .L39
 									end
 									a0 := r_s1
 									a1 = 4
@@ -1116,34 +1284,34 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 1312901444
 									if t0 ~= t1 then
-										goto .L33
+										goto .L39
 									end
 									t0 := r_s1
 									t0 += 8
 									t0 = mem8[t0]
 									if t0 ~= 67 then
-										goto .L33
+										goto .L39
 									end
 									t0 := r_s1
 									t0 += 9
 									t0 = mem8[t0]
 									if t0 ~= 69 then
-										goto .L33
+										goto .L39
 									end
-									// @loc img_core.hydro:185
+									// @loc img_core.hydro:203
 									t0 = 17
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L33:
-									.L31:
-									// @loc img_core.hydro:190
+									goto .L16
+									.L39:
+									.L37:
+									// @loc img_core.hydro:208
 									if r_s2 <u 9 then
-										goto .L34
+										goto .L40
 									end
 									movi @t0, 1347242323
 									if r_s0 ~= t0 then
-										goto .L34
+										goto .L40
 									end
 									a0 := r_s1
 									a1 = 4
@@ -1151,175 +1319,187 @@ contract _hydro_cb_39
 									t0:32 := r0:32
 									movi @t1, 538985804
 									if t0 ~= t1 then
-										goto .L34
+										goto .L40
 									end
 									t0 := r_s1
 									t0 += 8
 									t0 = mem8[t0]
 									if t0 ~= 61 then
-										goto .L34
+										goto .L40
 									end
-									// @loc img_core.hydro:191
+									// @loc img_core.hydro:209
 									t0 = 26
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L34:
+									goto .L16
+									.L40:
 								end
-								// @loc img_core.hydro:195
+								// @loc img_core.hydro:213
 								if r_s2 >=u 3 then
-									// @loc img_core.hydro:196
+									// @loc img_core.hydro:214
 									t0 := r_s1
 									t0 += 2
 									t0 = mem8[t0]
 									r_s0 := t0
-									// @loc img_core.hydro:199
-									if r_s4 ~= 255 then
-										goto .L35
-									end
-									if r_s3 ~= 216 then
-										goto .L35
-									end
-									if r_s0 ~= 255 then
-										goto .L35
-									end
-									// @loc img_core.hydro:200
-									t0 = 2
-									t0:32 := t0:32
-									r0 := t0
-									goto .L10
-									.L35:
-									// @loc img_core.hydro:204
-									if r_s4 ~= 80 then
-										goto .L36
-									end
-									if r_s0 == 32 then
-										goto .L37
-									end
-									if r_s0 == 9 then
-										goto .L37
-									end
-									if r_s0 == 10 then
-										goto .L37
-									end
-									if r_s0 ~= 13 then
-										goto .L36
-									end
-									.L37:
-									// @loc img_core.hydro:205
-									if r_s3 <u 49 then
-										goto .L38
-									end
-									if r_s3 >u 54 then
-										goto .L38
-									end
-									// @loc img_core.hydro:206
-									t0 = 8
-									t0:32 := t0:32
-									r0 := t0
-									goto .L10
-									.L38:
-									// @loc img_core.hydro:208
-									if r_s3 == 55 then
-										// @loc img_core.hydro:209
-										t0 = 9
-										t0:32 := t0:32
-										r0 := t0
-										goto .L10
-									end
-									// @loc img_core.hydro:211
-									if r_s3 == 70 then
-										goto .L40
-									end
-									if r_s3 ~= 102 then
-										goto .L39
-									end
-									.L40:
-									// @loc img_core.hydro:212
-									t0 = 10
-									t0:32 := t0:32
-									r0 := t0
-									goto .L10
-									.L39:
-									.L36:
 									// @loc img_core.hydro:217
-									if r_s4 ~= 10 then
+									if r_s4 ~= 255 then
 										goto .L41
 									end
-									if r_s0 ~= 1 then
+									if r_s3 ~= 216 then
+										goto .L41
+									end
+									if r_s0 ~= 255 then
 										goto .L41
 									end
 									// @loc img_core.hydro:218
-									if r_s3 == 0 then
-										goto .L43
-									end
-									if r_s3 <u 2 then
+									t0 = 2
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+									.L41:
+									// @loc img_core.hydro:222
+									if r_s4 ~= 80 then
 										goto .L42
 									end
-									if r_s3 >u 5 then
+									if r_s0 == 32 then
+										goto .L43
+									end
+									if r_s0 == 9 then
+										goto .L43
+									end
+									if r_s0 == 10 then
+										goto .L43
+									end
+									if r_s0 ~= 13 then
 										goto .L42
 									end
 									.L43:
-									// @loc img_core.hydro:219
+									// @loc img_core.hydro:223
+									if r_s3 <u 49 then
+										goto .L44
+									end
+									if r_s3 >u 54 then
+										goto .L44
+									end
+									// @loc img_core.hydro:224
+									t0 = 8
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+									.L44:
+									// @loc img_core.hydro:226
+									if r_s3 == 55 then
+										// @loc img_core.hydro:227
+										t0 = 9
+										t0:32 := t0:32
+										r0 := t0
+										goto .L16
+									end
+									// @loc img_core.hydro:229
+									if r_s3 == 70 then
+										goto .L46
+									end
+									if r_s3 ~= 102 then
+										goto .L45
+									end
+									.L46:
+									// @loc img_core.hydro:230
+									t0 = 10
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+									.L45:
+									.L42:
+									// @loc img_core.hydro:235
+									if r_s4 ~= 10 then
+										goto .L47
+									end
+									if r_s0 ~= 1 then
+										goto .L47
+									end
+									// @loc img_core.hydro:236
+									if r_s3 == 0 then
+										goto .L49
+									end
+									if r_s3 <u 2 then
+										goto .L48
+									end
+									if r_s3 >u 5 then
+										goto .L48
+									end
+									.L49:
+									// @loc img_core.hydro:237
 									t0 = 20
 									t0:32 := t0:32
 									r0 := t0
-									goto .L10
-									.L42:
-									.L41:
+									goto .L16
+									.L48:
+									.L47:
 								end
-								// @loc img_core.hydro:226
+								// @loc img_core.hydro:244
 								if r_s4 ~= 66 then
-									goto .L44
+									goto .L50
 								end
 								if r_s3 ~= 77 then
-									goto .L44
+									goto .L50
 								end
-								// @loc img_core.hydro:227
+								// @loc img_core.hydro:245
 								t0 = 4
 								t0:32 := t0:32
 								r0 := t0
-								goto .L10
-								.L44:
-								// @loc img_core.hydro:231
+								goto .L16
+								.L50:
+								// @loc img_core.hydro:249
 								if r_s4 ~= 1 then
-									goto .L45
+									goto .L51
 								end
 								if r_s3 ~= 218 then
-									goto .L45
+									goto .L51
 								end
-								// @loc img_core.hydro:232
+								// @loc img_core.hydro:250
 								t0 = 21
 								t0:32 := t0:32
 								r0 := t0
-								goto .L10
-								.L45:
-								// @loc img_core.hydro:236
+								goto .L16
+								.L51:
+								// @loc img_core.hydro:254
 								if r_s4 ~= 255 then
-									goto .L46
+									goto .L52
 								end
 								if r_s3 ~= 10 then
-									goto .L46
+									goto .L52
 								end
-								// @loc img_core.hydro:237
+								// @loc img_core.hydro:255
 								t0 = 30
 								t0:32 := t0:32
 								r0 := t0
-								goto .L10
-								.L46:
-								// @loc img_core.hydro:240
+								goto .L16
+								.L52:
+								// @loc img_core.hydro:259
+								a0 := r_s1
+								a1 := r_s2
+								invoke _has_tga2_footer
+								t0 := r0
+								if t0 ~= 0 then
+									// @loc img_core.hydro:260
+									t0 = 7
+									t0:32 := t0:32
+									r0 := t0
+									goto .L16
+								end
+								// @loc img_core.hydro:263
 								t0 = 0
 								t0:32 := t0:32
 								r0 := t0
-								.L10:
+								.L16:
 							end
 							ret
 						end
 
-					// @hydro-local registry_init_decoders reg *it.CodecRegistry img_core.hydro 245 2 0 0 8 7
-					// @hydro-local registry_init_decoders slots *u64 img_core.hydro 245 2 1 0 8 7
-					// @hydro-local registry_init_decoders capacity u32 img_core.hydro 245 2 2 0 4 7
-					// @loc img_core.hydro:245
+					// @hydro-local registry_init_decoders reg *it.CodecRegistry img_core.hydro 268 2 0 0 8 7
+					// @hydro-local registry_init_decoders slots *u64 img_core.hydro 268 2 1 0 8 7
+					// @hydro-local registry_init_decoders capacity u32 img_core.hydro 268 2 2 0 4 7
+					// @loc img_core.hydro:268
 					align 4
 					registry_init_decoders:
 						do
@@ -1328,48 +1508,48 @@ contract _hydro_cb_39
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							r_s7:32 := a2:32
-							// @loc img_core.hydro:246
+							// @loc img_core.hydro:269
 							if r_s5 == 0 then
-								// @loc img_core.hydro:247
+								// @loc img_core.hydro:270
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L47
+								goto .L53
 							end
-							// @loc img_core.hydro:249
+							// @loc img_core.hydro:272
 							if r_s7 == 0 then
-								goto .L48
+								goto .L54
 							end
 							if r_s6 ~= 0 then
-								goto .L48
+								goto .L54
 							end
-							// @loc img_core.hydro:250
+							// @loc img_core.hydro:273
 							movi @t0, 18446744073709551615
 							t0 = sext32(t0)
 							r0 := t0
-							goto .L47
-							.L48:
-							// @loc img_core.hydro:252
+							goto .L53
+							.L54:
+							// @loc img_core.hydro:275
 							t0 := r_s6
 							mem64[r_s5] = t0
-							// @loc img_core.hydro:253
+							// @loc img_core.hydro:276
 							t0 = 0
 							mem32[r_s5 + 8] = t0
-							// @loc img_core.hydro:254
+							// @loc img_core.hydro:277
 							t0 := r_s7
 							mem32[r_s5 + 12] = t0
-							// @loc img_core.hydro:255
+							// @loc img_core.hydro:278
 							t0 = 0
 							t0 = sext32(t0)
 							r0 := t0
-							.L47:
+							.L53:
 							ret
 						end
 
-					// @hydro-local registry_init_encoders reg *it.CodecRegistry img_core.hydro 258 2 0 0 8 7
-					// @hydro-local registry_init_encoders slots *u64 img_core.hydro 258 2 1 0 8 7
-					// @hydro-local registry_init_encoders capacity u32 img_core.hydro 258 2 2 0 4 7
-					// @loc img_core.hydro:258
+					// @hydro-local registry_init_encoders reg *it.CodecRegistry img_core.hydro 281 2 0 0 8 7
+					// @hydro-local registry_init_encoders slots *u64 img_core.hydro 281 2 1 0 8 7
+					// @hydro-local registry_init_encoders capacity u32 img_core.hydro 281 2 2 0 4 7
+					// @loc img_core.hydro:281
 					align 4
 					registry_init_encoders:
 						do
@@ -1378,51 +1558,51 @@ contract _hydro_cb_39
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							r_s7:32 := a2:32
-							// @loc img_core.hydro:259
+							// @loc img_core.hydro:282
 							if r_s5 == 0 then
-								// @loc img_core.hydro:260
+								// @loc img_core.hydro:283
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L49
+								goto .L55
 							end
-							// @loc img_core.hydro:262
+							// @loc img_core.hydro:285
 							if r_s7 == 0 then
-								goto .L50
+								goto .L56
 							end
 							if r_s6 ~= 0 then
-								goto .L50
+								goto .L56
 							end
-							// @loc img_core.hydro:263
+							// @loc img_core.hydro:286
 							movi @t0, 18446744073709551615
 							t0 = sext32(t0)
 							r0 := t0
-							goto .L49
-							.L50:
-							// @loc img_core.hydro:265
+							goto .L55
+							.L56:
+							// @loc img_core.hydro:288
 							t0 := r_s6
 							mem64[r_s5] = t0
-							// @loc img_core.hydro:266
+							// @loc img_core.hydro:289
 							t0 = 0
 							mem32[r_s5 + 8] = t0
-							// @loc img_core.hydro:267
+							// @loc img_core.hydro:290
 							t0 := r_s7
 							mem32[r_s5 + 12] = t0
-							// @loc img_core.hydro:268
+							// @loc img_core.hydro:291
 							t0 = 0
 							t0 = sext32(t0)
 							r0 := t0
-							.L49:
+							.L55:
 							ret
 						end
 
-					// @hydro-local register_decoder reg *it.CodecRegistry img_core.hydro 271 1 1 0 8 7
-					// @hydro-local register_decoder ops const*it.DecoderOps img_core.hydro 271 1 2 0 8 7
-					// @hydro-local register_decoder i u32 img_core.hydro 275 1 0 0 4 6
-					// @hydro-local register_decoder slot_p *u64 img_core.hydro 277 1 4 0 8 6
-					// @hydro-local register_decoder cur const*it.DecoderOps img_core.hydro 278 1 3 0 8 6
-					// @hydro-local register_decoder dst *u64 img_core.hydro 291 1 0 0 8 6
-					// @loc img_core.hydro:271
+					// @hydro-local register_decoder reg *it.CodecRegistry img_core.hydro 294 1 1 0 8 7
+					// @hydro-local register_decoder ops const*it.DecoderOps img_core.hydro 294 1 2 0 8 7
+					// @hydro-local register_decoder i u32 img_core.hydro 298 1 0 0 4 6
+					// @hydro-local register_decoder slot_p *u64 img_core.hydro 300 1 4 0 8 6
+					// @hydro-local register_decoder cur const*it.DecoderOps img_core.hydro 301 1 3 0 8 6
+					// @hydro-local register_decoder dst *u64 img_core.hydro 314 1 0 0 8 6
+					// @loc img_core.hydro:294
 					align 4
 					register_decoder:
 						do
@@ -1433,56 +1613,56 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
-								// @loc img_core.hydro:272
+								// @loc img_core.hydro:295
 								if r_s1 == 0 then
 									t0 = 0
-									goto .L54
+									goto .L60
 								end
 								t0 = mem32[r_s1 + 8]
 								t1 = mem32[r_s1 + 12]
 								if t0 >u t1 then
 									t0 = 0
-									goto .L54
+									goto .L60
 								end
 								t0 = mem32[r_s1 + 12]
 								if t0 <=u 0 then
-									goto .L55
+									goto .L61
 								end
 								t0 = mem64[r_s1]
 								if t0 ~= 0 then
-									goto .L55
+									goto .L61
 								end
 								t0 = 0
-								goto .L54
-								.L55:
+								goto .L60
+								.L61:
 								t0 = 1
-								.L54:
+								.L60:
 								if t0 == 0 then
-									goto .L53
+									goto .L59
 								end
 								if r_s2 == 0 then
-									goto .L53
+									goto .L59
 								end
 								t0 = mem32[r_s2]
 								if t0 ~= 0 then
-									goto .L52
+									goto .L58
 								end
-								.L53:
-								// @loc img_core.hydro:273
+								.L59:
+								// @loc img_core.hydro:296
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L51
-								.L52:
-								// @loc img_core.hydro:275
+								goto .L57
+								.L58:
+								// @loc img_core.hydro:298
 								r_s0 = 0
-								// @loc img_core.hydro:276
-								.L56:
+								// @loc img_core.hydro:299
+								.L62:
 								t0 = mem32[r_s1 + 8]
 								if r_s0 >=u t0 then
-									goto .L57
+									goto .L63
 								end
-								// @loc img_core.hydro:277
+								// @loc img_core.hydro:300
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								mem64[stack + frame.e1] = t0
@@ -1492,52 +1672,52 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e1]
 								t0 += t1
 								r_s4 := t0
-								// @loc img_core.hydro:278
+								// @loc img_core.hydro:301
 								t0 = mem64[r_s4]
 								r_s3 := t0
-								// @loc img_core.hydro:279
+								// @loc img_core.hydro:302
 								if r_s3 == r_s2 then
-									// @loc img_core.hydro:280
+									// @loc img_core.hydro:303
 									t0 = 0
 									t0 = sext32(t0)
 									r0 := t0
-									goto .L51
+									goto .L57
 								end
-								// @loc img_core.hydro:282
+								// @loc img_core.hydro:305
 								if r_s3 == 0 then
-									goto .L58
+									goto .L64
 								end
 								t0 = mem32[r_s3]
 								t1 = mem32[r_s2]
 								if t0 ~= t1 then
-									goto .L58
+									goto .L64
 								end
-								// @loc img_core.hydro:283
+								// @loc img_core.hydro:306
 								t0 := r_s2
 								mem64[r_s4] = t0
-								// @loc img_core.hydro:284
+								// @loc img_core.hydro:307
 								t0 = 0
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L51
-								.L58:
-								// @loc img_core.hydro:286
+								goto .L57
+								.L64:
+								// @loc img_core.hydro:309
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
-								goto .L56
-								.L57:
-								// @loc img_core.hydro:288
+								goto .L62
+								.L63:
+								// @loc img_core.hydro:311
 								t0 = mem32[r_s1 + 8]
 								t1 = mem32[r_s1 + 12]
 								if t0 >=u t1 then
-									// @loc img_core.hydro:289
+									// @loc img_core.hydro:312
 									movi @t0, 18446744073709551611
 									t0 = sext32(t0)
 									r0 := t0
-									goto .L51
+									goto .L57
 								end
-								// @loc img_core.hydro:291
+								// @loc img_core.hydro:314
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								t0 = mem32[r_s1 + 8]
@@ -1550,29 +1730,29 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e2]
 								t0 += t1
 								r_s0 := t0
-								// @loc img_core.hydro:292
+								// @loc img_core.hydro:315
 								t0 := r_s2
 								mem64[r_s0] = t0
-								// @loc img_core.hydro:293
+								// @loc img_core.hydro:316
 								t0 = mem32[r_s1 + 8]
 								t0:32 += 1
 								mem32[r_s1 + 8] = t0
-								// @loc img_core.hydro:294
+								// @loc img_core.hydro:317
 								t0 = 0
 								t0 = sext32(t0)
 								r0 := t0
-								.L51:
+								.L57:
 							end
 							ret
 						end
 
-					// @hydro-local register_encoder reg *it.CodecRegistry img_core.hydro 297 1 1 0 8 7
-					// @hydro-local register_encoder ops const*it.EncoderOps img_core.hydro 297 1 2 0 8 7
-					// @hydro-local register_encoder i u32 img_core.hydro 301 1 0 0 4 6
-					// @hydro-local register_encoder slot_p *u64 img_core.hydro 303 1 4 0 8 6
-					// @hydro-local register_encoder cur const*it.EncoderOps img_core.hydro 304 1 3 0 8 6
-					// @hydro-local register_encoder dst *u64 img_core.hydro 317 1 0 0 8 6
-					// @loc img_core.hydro:297
+					// @hydro-local register_encoder reg *it.CodecRegistry img_core.hydro 320 1 1 0 8 7
+					// @hydro-local register_encoder ops const*it.EncoderOps img_core.hydro 320 1 2 0 8 7
+					// @hydro-local register_encoder i u32 img_core.hydro 324 1 0 0 4 6
+					// @hydro-local register_encoder slot_p *u64 img_core.hydro 326 1 4 0 8 6
+					// @hydro-local register_encoder cur const*it.EncoderOps img_core.hydro 327 1 3 0 8 6
+					// @hydro-local register_encoder dst *u64 img_core.hydro 340 1 0 0 8 6
+					// @loc img_core.hydro:320
 					align 4
 					register_encoder:
 						do
@@ -1583,56 +1763,56 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64), align 16
 								r_s1 := a0
 								r_s2 := a1
-								// @loc img_core.hydro:298
+								// @loc img_core.hydro:321
 								if r_s1 == 0 then
 									t0 = 0
-									goto .L62
+									goto .L68
 								end
 								t0 = mem32[r_s1 + 8]
 								t1 = mem32[r_s1 + 12]
 								if t0 >u t1 then
 									t0 = 0
-									goto .L62
+									goto .L68
 								end
 								t0 = mem32[r_s1 + 12]
 								if t0 <=u 0 then
-									goto .L63
+									goto .L69
 								end
 								t0 = mem64[r_s1]
 								if t0 ~= 0 then
-									goto .L63
+									goto .L69
 								end
 								t0 = 0
-								goto .L62
-								.L63:
+								goto .L68
+								.L69:
 								t0 = 1
-								.L62:
+								.L68:
 								if t0 == 0 then
-									goto .L61
+									goto .L67
 								end
 								if r_s2 == 0 then
-									goto .L61
+									goto .L67
 								end
 								t0 = mem32[r_s2]
 								if t0 ~= 0 then
-									goto .L60
+									goto .L66
 								end
-								.L61:
-								// @loc img_core.hydro:299
+								.L67:
+								// @loc img_core.hydro:322
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L59
-								.L60:
-								// @loc img_core.hydro:301
+								goto .L65
+								.L66:
+								// @loc img_core.hydro:324
 								r_s0 = 0
-								// @loc img_core.hydro:302
-								.L64:
+								// @loc img_core.hydro:325
+								.L70:
 								t0 = mem32[r_s1 + 8]
 								if r_s0 >=u t0 then
-									goto .L65
+									goto .L71
 								end
-								// @loc img_core.hydro:303
+								// @loc img_core.hydro:326
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								mem64[stack + frame.e1] = t0
@@ -1642,52 +1822,52 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e1]
 								t0 += t1
 								r_s4 := t0
-								// @loc img_core.hydro:304
+								// @loc img_core.hydro:327
 								t0 = mem64[r_s4]
 								r_s3 := t0
-								// @loc img_core.hydro:305
+								// @loc img_core.hydro:328
 								if r_s3 == r_s2 then
-									// @loc img_core.hydro:306
+									// @loc img_core.hydro:329
 									t0 = 0
 									t0 = sext32(t0)
 									r0 := t0
-									goto .L59
+									goto .L65
 								end
-								// @loc img_core.hydro:308
+								// @loc img_core.hydro:331
 								if r_s3 == 0 then
-									goto .L66
+									goto .L72
 								end
 								t0 = mem32[r_s3]
 								t1 = mem32[r_s2]
 								if t0 ~= t1 then
-									goto .L66
+									goto .L72
 								end
-								// @loc img_core.hydro:309
+								// @loc img_core.hydro:332
 								t0 := r_s2
 								mem64[r_s4] = t0
-								// @loc img_core.hydro:310
+								// @loc img_core.hydro:333
 								t0 = 0
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L59
-								.L66:
-								// @loc img_core.hydro:312
+								goto .L65
+								.L72:
+								// @loc img_core.hydro:335
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
-								goto .L64
-								.L65:
-								// @loc img_core.hydro:314
+								goto .L70
+								.L71:
+								// @loc img_core.hydro:337
 								t0 = mem32[r_s1 + 8]
 								t1 = mem32[r_s1 + 12]
 								if t0 >=u t1 then
-									// @loc img_core.hydro:315
+									// @loc img_core.hydro:338
 									movi @t0, 18446744073709551611
 									t0 = sext32(t0)
 									r0 := t0
-									goto .L59
+									goto .L65
 								end
-								// @loc img_core.hydro:317
+								// @loc img_core.hydro:340
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								t0 = mem32[r_s1 + 8]
@@ -1700,28 +1880,28 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e2]
 								t0 += t1
 								r_s0 := t0
-								// @loc img_core.hydro:318
+								// @loc img_core.hydro:341
 								t0 := r_s2
 								mem64[r_s0] = t0
-								// @loc img_core.hydro:319
+								// @loc img_core.hydro:342
 								t0 = mem32[r_s1 + 8]
 								t0:32 += 1
 								mem32[r_s1 + 8] = t0
-								// @loc img_core.hydro:320
+								// @loc img_core.hydro:343
 								t0 = 0
 								t0 = sext32(t0)
 								r0 := t0
-								.L59:
+								.L65:
 							end
 							ret
 						end
 
-					// @hydro-local find_decoder reg const*it.CodecRegistry img_core.hydro 323 1 2 0 8 7
-					// @hydro-local find_decoder codec_id u32 img_core.hydro 323 1 3 0 4 7
-					// @hydro-local find_decoder i u32 img_core.hydro 327 1 0 0 4 6
-					// @hydro-local find_decoder slot_p *u64 img_core.hydro 329 1 1 0 8 6
-					// @hydro-local find_decoder cur const*it.DecoderOps img_core.hydro 330 1 1 0 8 6
-					// @loc img_core.hydro:323
+					// @hydro-local find_decoder reg const*it.CodecRegistry img_core.hydro 346 1 2 0 8 7
+					// @hydro-local find_decoder codec_id u32 img_core.hydro 346 1 3 0 4 7
+					// @hydro-local find_decoder i u32 img_core.hydro 350 1 0 0 4 6
+					// @hydro-local find_decoder slot_p *u64 img_core.hydro 352 1 1 0 8 6
+					// @hydro-local find_decoder cur const*it.DecoderOps img_core.hydro 353 1 1 0 8 6
+					// @loc img_core.hydro:346
 					align 4
 					find_decoder:
 						do
@@ -1732,54 +1912,54 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 								r_s2 := a0
 								r_s3:32 := a1:32
-								// @loc img_core.hydro:324
+								// @loc img_core.hydro:347
 								if r_s2 == 0 then
 									t0 = 0
-									goto .L70
+									goto .L76
 								end
 								t0 = mem32[r_s2 + 8]
 								t1 = mem32[r_s2 + 12]
 								if t0 >u t1 then
 									t0 = 0
-									goto .L70
+									goto .L76
 								end
 								t0 = mem32[r_s2 + 12]
 								if t0 <=u 0 then
-									goto .L71
+									goto .L77
 								end
 								t0 = mem64[r_s2]
 								if t0 ~= 0 then
-									goto .L71
+									goto .L77
 								end
 								t0 = 0
-								goto .L70
-								.L71:
+								goto .L76
+								.L77:
 								t0 = 1
-								.L70:
+								.L76:
 								if t0 == 0 then
-									goto .L69
+									goto .L75
 								end
 								if r_s3 == 0 then
-									goto .L69
+									goto .L75
 								end
 								t0 = mem32[r_s2 + 8]
 								if t0 ~= 0 then
-									goto .L68
+									goto .L74
 								end
-								.L69:
-								// @loc img_core.hydro:325
+								.L75:
+								// @loc img_core.hydro:348
 								r0 = 0
-								goto .L67
-								.L68:
-								// @loc img_core.hydro:327
+								goto .L73
+								.L74:
+								// @loc img_core.hydro:350
 								r_s0 = 0
-								// @loc img_core.hydro:328
-								.L72:
+								// @loc img_core.hydro:351
+								.L78:
 								t0 = mem32[r_s2 + 8]
 								if r_s0 >=u t0 then
-									goto .L73
+									goto .L79
 								end
-								// @loc img_core.hydro:329
+								// @loc img_core.hydro:352
 								t0 = mem64[r_s2]
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -1788,40 +1968,40 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e1]
 								t0 += t1
 								r_s1 := t0
-								// @loc img_core.hydro:330
+								// @loc img_core.hydro:353
 								t0 = mem64[r_s1]
 								r_s1 := t0
-								// @loc img_core.hydro:331
+								// @loc img_core.hydro:354
 								if r_s1 == 0 then
-									goto .L74
+									goto .L80
 								end
 								t0 = mem32[r_s1]
 								if t0 ~= r_s3 then
-									goto .L74
+									goto .L80
 								end
-								// @loc img_core.hydro:332
+								// @loc img_core.hydro:355
 								r0 := r_s1
-								goto .L67
-								.L74:
-								// @loc img_core.hydro:334
+								goto .L73
+								.L80:
+								// @loc img_core.hydro:357
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
-								goto .L72
-								.L73:
-								// @loc img_core.hydro:336
+								goto .L78
+								.L79:
+								// @loc img_core.hydro:359
 								r0 = 0
-								.L67:
+								.L73:
 							end
 							ret
 						end
 
-					// @hydro-local find_encoder reg const*it.CodecRegistry img_core.hydro 339 1 2 0 8 7
-					// @hydro-local find_encoder codec_id u32 img_core.hydro 339 1 3 0 4 7
-					// @hydro-local find_encoder i u32 img_core.hydro 343 1 0 0 4 6
-					// @hydro-local find_encoder slot_p *u64 img_core.hydro 345 1 1 0 8 6
-					// @hydro-local find_encoder cur const*it.EncoderOps img_core.hydro 346 1 1 0 8 6
-					// @loc img_core.hydro:339
+					// @hydro-local find_encoder reg const*it.CodecRegistry img_core.hydro 362 1 2 0 8 7
+					// @hydro-local find_encoder codec_id u32 img_core.hydro 362 1 3 0 4 7
+					// @hydro-local find_encoder i u32 img_core.hydro 366 1 0 0 4 6
+					// @hydro-local find_encoder slot_p *u64 img_core.hydro 368 1 1 0 8 6
+					// @hydro-local find_encoder cur const*it.EncoderOps img_core.hydro 369 1 1 0 8 6
+					// @loc img_core.hydro:362
 					align 4
 					find_encoder:
 						do
@@ -1832,54 +2012,54 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 								r_s2 := a0
 								r_s3:32 := a1:32
-								// @loc img_core.hydro:340
+								// @loc img_core.hydro:363
 								if r_s2 == 0 then
 									t0 = 0
-									goto .L78
+									goto .L84
 								end
 								t0 = mem32[r_s2 + 8]
 								t1 = mem32[r_s2 + 12]
 								if t0 >u t1 then
 									t0 = 0
-									goto .L78
+									goto .L84
 								end
 								t0 = mem32[r_s2 + 12]
 								if t0 <=u 0 then
-									goto .L79
+									goto .L85
 								end
 								t0 = mem64[r_s2]
 								if t0 ~= 0 then
-									goto .L79
+									goto .L85
 								end
 								t0 = 0
-								goto .L78
-								.L79:
+								goto .L84
+								.L85:
 								t0 = 1
-								.L78:
+								.L84:
 								if t0 == 0 then
-									goto .L77
+									goto .L83
 								end
 								if r_s3 == 0 then
-									goto .L77
+									goto .L83
 								end
 								t0 = mem32[r_s2 + 8]
 								if t0 ~= 0 then
-									goto .L76
+									goto .L82
 								end
-								.L77:
-								// @loc img_core.hydro:341
+								.L83:
+								// @loc img_core.hydro:364
 								r0 = 0
-								goto .L75
-								.L76:
-								// @loc img_core.hydro:343
+								goto .L81
+								.L82:
+								// @loc img_core.hydro:366
 								r_s0 = 0
-								// @loc img_core.hydro:344
-								.L80:
+								// @loc img_core.hydro:367
+								.L86:
 								t0 = mem32[r_s2 + 8]
 								if r_s0 >=u t0 then
-									goto .L81
+									goto .L87
 								end
-								// @loc img_core.hydro:345
+								// @loc img_core.hydro:368
 								t0 = mem64[r_s2]
 								mem64[stack + frame.e1] = t0
 								t0 := r_s0
@@ -1888,44 +2068,44 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e1]
 								t0 += t1
 								r_s1 := t0
-								// @loc img_core.hydro:346
+								// @loc img_core.hydro:369
 								t0 = mem64[r_s1]
 								r_s1 := t0
-								// @loc img_core.hydro:347
+								// @loc img_core.hydro:370
 								if r_s1 == 0 then
-									goto .L82
+									goto .L88
 								end
 								t0 = mem32[r_s1]
 								if t0 ~= r_s3 then
-									goto .L82
+									goto .L88
 								end
-								// @loc img_core.hydro:348
+								// @loc img_core.hydro:371
 								r0 := r_s1
-								goto .L75
-								.L82:
-								// @loc img_core.hydro:350
+								goto .L81
+								.L88:
+								// @loc img_core.hydro:373
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
-								goto .L80
-								.L81:
-								// @loc img_core.hydro:352
+								goto .L86
+								.L87:
+								// @loc img_core.hydro:375
 								r0 = 0
-								.L75:
+								.L81:
 							end
 							ret
 						end
 
-					// @hydro-local probe_registry reg const*it.CodecRegistry img_core.hydro 355 1 2 0 8 7
-					// @hydro-local probe_registry head const*u8 img_core.hydro 355 1 4 0 8 7
-					// @hydro-local probe_registry len usize img_core.hydro 355 0 0 16 8 3
-					// @hydro-local probe_registry i u32 img_core.hydro 359 1 1 0 4 6
-					// @hydro-local probe_registry slot_p *u64 img_core.hydro 361 1 0 0 8 6
-					// @hydro-local probe_registry ops const*it.DecoderOps img_core.hydro 362 1 0 0 8 6
-					// @hydro-local probe_registry fn_probe function(const*u8,usize):bool img_core.hydro 364 1 3 0 8 6
-					// @hydro-local probe_registry cid u32 img_core.hydro 371 1 0 0 4 6
-					// @hydro-local probe_registry fallback const*it.DecoderOps img_core.hydro 373 1 0 0 8 6
-					// @loc img_core.hydro:355
+					// @hydro-local probe_registry reg const*it.CodecRegistry img_core.hydro 378 1 2 0 8 7
+					// @hydro-local probe_registry head const*u8 img_core.hydro 378 1 4 0 8 7
+					// @hydro-local probe_registry len usize img_core.hydro 378 0 0 16 8 3
+					// @hydro-local probe_registry i u32 img_core.hydro 382 1 1 0 4 6
+					// @hydro-local probe_registry slot_p *u64 img_core.hydro 384 1 0 0 8 6
+					// @hydro-local probe_registry ops const*it.DecoderOps img_core.hydro 385 1 0 0 8 6
+					// @hydro-local probe_registry fn_probe function(const*u8,usize):bool img_core.hydro 387 1 3 0 8 6
+					// @hydro-local probe_registry cid u32 img_core.hydro 394 1 0 0 4 6
+					// @hydro-local probe_registry fallback const*it.DecoderOps img_core.hydro 396 1 0 0 8 6
+					// @loc img_core.hydro:378
 					align 4
 					probe_registry:
 						do
@@ -1937,58 +2117,58 @@ contract _hydro_cb_39
 								r_s2 := a0
 								r_s4 := a1
 								mem64[stack + frame.l2] = a2
-								// @loc img_core.hydro:356
+								// @loc img_core.hydro:379
 								if r_s2 == 0 then
 									t0 = 0
-									goto .L86
+									goto .L92
 								end
 								t0 = mem32[r_s2 + 8]
 								t1 = mem32[r_s2 + 12]
 								if t0 >u t1 then
 									t0 = 0
-									goto .L86
+									goto .L92
 								end
 								t0 = mem32[r_s2 + 12]
 								if t0 <=u 0 then
-									goto .L87
+									goto .L93
 								end
 								t0 = mem64[r_s2]
 								if t0 ~= 0 then
-									goto .L87
+									goto .L93
 								end
 								t0 = 0
-								goto .L86
-								.L87:
+								goto .L92
+								.L93:
 								t0 = 1
-								.L86:
+								.L92:
 								if t0 == 0 then
-									goto .L85
+									goto .L91
 								end
 								if r_s4 == 0 then
-									goto .L85
+									goto .L91
 								end
 								t0 = mem64[stack + frame.l2]
 								if t0 == 0 then
-									goto .L85
+									goto .L91
 								end
 								t0 = mem32[r_s2 + 8]
 								if t0 ~= 0 then
-									goto .L84
+									goto .L90
 								end
-								.L85:
-								// @loc img_core.hydro:357
+								.L91:
+								// @loc img_core.hydro:380
 								r0 = 0
-								goto .L83
-								.L84:
-								// @loc img_core.hydro:359
+								goto .L89
+								.L90:
+								// @loc img_core.hydro:382
 								r_s1 = 0
-								// @loc img_core.hydro:360
-								.L88:
+								// @loc img_core.hydro:383
+								.L94:
 								t0 = mem32[r_s2 + 8]
 								if r_s1 >=u t0 then
-									goto .L89
+									goto .L95
 								end
-								// @loc img_core.hydro:361
+								// @loc img_core.hydro:384
 								t0 = mem64[r_s2]
 								mem64[stack + frame.e0] = t0
 								mem64[stack + frame.e1] = t0
@@ -1998,21 +2178,21 @@ contract _hydro_cb_39
 								t0 = mem64[stack + frame.e1]
 								t0 += t1
 								r_s0 := t0
-								// @loc img_core.hydro:362
+								// @loc img_core.hydro:385
 								t0 = mem64[r_s0]
 								r_s0 := t0
-								// @loc img_core.hydro:363
+								// @loc img_core.hydro:386
 								if r_s0 == 0 then
-									goto .L90
+									goto .L96
 								end
 								t0 = mem64[r_s0 + 8]
 								if t0 == 0 then
-									goto .L90
+									goto .L96
 								end
-								// @loc img_core.hydro:364
+								// @loc img_core.hydro:387
 								t0 = mem64[r_s0 + 8]
 								r_s3 := t0
-								// @loc img_core.hydro:365
+								// @loc img_core.hydro:388
 								t0 := r_s3
 								mem64[stack + frame.e0] = t0
 								a0 := r_s4
@@ -2021,60 +2201,60 @@ contract _hydro_cb_39
 								invoke_ind @t0 // advise:contract _hydro_cb_39
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc img_core.hydro:366
+									// @loc img_core.hydro:389
 									r0 := r_s0
-									goto .L83
+									goto .L89
 								end
-								.L90:
-								// @loc img_core.hydro:369
+								.L96:
+								// @loc img_core.hydro:392
 								t0 := r_s1
 								t0:32 += 1
 								r_s1 := t0
-								goto .L88
-								.L89:
-								// @loc img_core.hydro:371
+								goto .L94
+								.L95:
+								// @loc img_core.hydro:394
 								a0 := r_s4
 								a1 = mem64[stack + frame.l2]
 								invoke probe_bytes
 								t0:32 := r0:32
 								r_s0 := t0
-								// @loc img_core.hydro:372
+								// @loc img_core.hydro:395
 								t0 = 0
 								t0:32 := t0:32
 								if r_s0 ~= t0 then
-									// @loc img_core.hydro:373
+									// @loc img_core.hydro:396
 									a0 := r_s2
 									a1 := r_s0
 									invoke find_decoder
 									t0 := r0
 									r_s0 := t0
-									// @loc img_core.hydro:374
+									// @loc img_core.hydro:397
 									if r_s0 == 0 then
-										goto .L91
+										goto .L97
 									end
 									t0 = mem64[r_s0 + 8]
 									if t0 ~= 0 then
-										goto .L91
+										goto .L97
 									end
-									// @loc img_core.hydro:375
+									// @loc img_core.hydro:398
 									r0 := r_s0
-									goto .L83
-									.L91:
+									goto .L89
+									.L97:
 								end
-								// @loc img_core.hydro:378
+								// @loc img_core.hydro:401
 								r0 = 0
-								.L83:
+								.L89:
 							end
 							ret
 						end
 
-					// @hydro-local decode_header reg const*it.CodecRegistry img_core.hydro 381 1 2 0 8 7
-					// @hydro-local decode_header src const*u8 img_core.hydro 381 1 0 0 8 7
-					// @hydro-local decode_header src_len usize img_core.hydro 381 1 1 0 8 7
-					// @hydro-local decode_header out_info *it.ImageInfo img_core.hydro 381 1 3 0 8 7
-					// @hydro-local decode_header ops const*it.DecoderOps img_core.hydro 385 1 2 0 8 6
-					// @hydro-local decode_header fn_hdr function(const*u8,usize,*it.ImageInfo):i32 img_core.hydro 389 1 2 0 8 6
-					// @loc img_core.hydro:381
+					// @hydro-local decode_header reg const*it.CodecRegistry img_core.hydro 404 1 2 0 8 7
+					// @hydro-local decode_header src const*u8 img_core.hydro 404 1 0 0 8 7
+					// @hydro-local decode_header src_len usize img_core.hydro 404 1 1 0 8 7
+					// @hydro-local decode_header out_info *it.ImageInfo img_core.hydro 404 1 3 0 8 7
+					// @hydro-local decode_header ops const*it.DecoderOps img_core.hydro 408 1 2 0 8 6
+					// @hydro-local decode_header fn_hdr function(const*u8,usize,*it.ImageInfo):i32 img_core.hydro 412 1 2 0 8 6
+					// @loc img_core.hydro:404
 					align 4
 					decode_header:
 						do
@@ -2087,52 +2267,52 @@ contract _hydro_cb_39
 								r_s0 := a1
 								r_s1 := a2
 								r_s3 := a3
-								// @loc img_core.hydro:382
+								// @loc img_core.hydro:405
 								if r_s2 == 0 then
-									goto .L94
+									goto .L100
 								end
 								if r_s0 == 0 then
-									goto .L94
+									goto .L100
 								end
 								if r_s1 == 0 then
-									goto .L94
+									goto .L100
 								end
 								if r_s3 ~= 0 then
-									goto .L93
+									goto .L99
 								end
-								.L94:
-								// @loc img_core.hydro:383
+								.L100:
+								// @loc img_core.hydro:406
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L92
-								.L93:
-								// @loc img_core.hydro:385
+								goto .L98
+								.L99:
+								// @loc img_core.hydro:408
 								a0 := r_s2
 								a1 := r_s0
 								a2 := r_s1
 								invoke probe_registry
 								t0 := r0
 								r_s2 := t0
-								// @loc img_core.hydro:386
+								// @loc img_core.hydro:409
 								if r_s2 == 0 then
-									goto .L96
+									goto .L102
 								end
 								t0 = mem64[r_s2 + 16]
 								if t0 ~= 0 then
-									goto .L95
+									goto .L101
 								end
-								.L96:
-								// @loc img_core.hydro:387
+								.L102:
+								// @loc img_core.hydro:410
 								movi @t0, 18446744073709551613
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L92
-								.L95:
-								// @loc img_core.hydro:389
+								goto .L98
+								.L101:
+								// @loc img_core.hydro:412
 								t0 = mem64[r_s2 + 16]
 								r_s2 := t0
-								// @loc img_core.hydro:390
+								// @loc img_core.hydro:413
 								t0 := r_s2
 								mem64[stack + frame.e0] = t0
 								a0 := r_s0
@@ -2140,16 +2320,16 @@ contract _hydro_cb_39
 								a2 := r_s3
 								t0 = mem64[stack + frame.e0]
 								invoke_ind @t0 // advise:contract _hydro_cb_40
-								.L92:
+								.L98:
 							end
 							ret
 						end
 
-					// @hydro-local decode reg const*it.CodecRegistry img_core.hydro 393 1 1 0 8 7
-					// @hydro-local decode desc const*it.DecodeDesc img_core.hydro 393 1 0 0 8 7
-					// @hydro-local decode ops const*it.DecoderOps img_core.hydro 397 1 1 0 8 6
-					// @hydro-local decode fn_dec function(const*it.DecodeDesc):i32 img_core.hydro 401 1 1 0 8 6
-					// @loc img_core.hydro:393
+					// @hydro-local decode reg const*it.CodecRegistry img_core.hydro 416 1 1 0 8 7
+					// @hydro-local decode desc const*it.DecodeDesc img_core.hydro 416 1 0 0 8 7
+					// @hydro-local decode ops const*it.DecoderOps img_core.hydro 420 1 1 0 8 6
+					// @hydro-local decode fn_dec function(const*it.DecodeDesc):i32 img_core.hydro 424 1 1 0 8 6
+					// @loc img_core.hydro:416
 					align 4
 					decode:
 						do
@@ -2160,29 +2340,29 @@ contract _hydro_cb_39
 							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 								r_s1 := a0
 								r_s0 := a1
-								// @loc img_core.hydro:394
+								// @loc img_core.hydro:417
 								if r_s1 == 0 then
-									goto .L99
+									goto .L105
 								end
 								if r_s0 == 0 then
-									goto .L99
+									goto .L105
 								end
 								t0 = mem64[r_s0]
 								if t0 == 0 then
-									goto .L99
+									goto .L105
 								end
 								t0 = mem64[r_s0 + 8]
 								if t0 ~= 0 then
-									goto .L98
+									goto .L104
 								end
-								.L99:
-								// @loc img_core.hydro:395
+								.L105:
+								// @loc img_core.hydro:418
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L97
-								.L98:
-								// @loc img_core.hydro:397
+								goto .L103
+								.L104:
+								// @loc img_core.hydro:420
 								a0 := r_s1
 								t0 = mem64[r_s0]
 								a1 := t0
@@ -2191,41 +2371,41 @@ contract _hydro_cb_39
 								invoke probe_registry
 								t0 := r0
 								r_s1 := t0
-								// @loc img_core.hydro:398
+								// @loc img_core.hydro:421
 								if r_s1 == 0 then
-									goto .L101
+									goto .L107
 								end
 								t0 = mem64[r_s1 + 24]
 								if t0 ~= 0 then
-									goto .L100
+									goto .L106
 								end
-								.L101:
-								// @loc img_core.hydro:399
+								.L107:
+								// @loc img_core.hydro:422
 								movi @t0, 18446744073709551613
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L97
-								.L100:
-								// @loc img_core.hydro:401
+								goto .L103
+								.L106:
+								// @loc img_core.hydro:424
 								t0 = mem64[r_s1 + 24]
 								r_s1 := t0
-								// @loc img_core.hydro:402
+								// @loc img_core.hydro:425
 								t0 := r_s1
 								mem64[stack + frame.e0] = t0
 								a0 := r_s0
 								t0 = mem64[stack + frame.e0]
 								invoke_ind @t0 // advise:contract _hydro_cb_42
-								.L97:
+								.L103:
 							end
 							ret
 						end
 
-					// @hydro-local encode reg const*it.CodecRegistry img_core.hydro 405 1 0 0 8 7
-					// @hydro-local encode codec_id u32 img_core.hydro 405 1 1 0 4 7
-					// @hydro-local encode desc const*it.EncodeDesc img_core.hydro 405 1 2 0 8 7
-					// @hydro-local encode ops const*it.EncoderOps img_core.hydro 409 1 0 0 8 6
-					// @hydro-local encode fn_enc function(const*it.EncodeDesc):i32 img_core.hydro 413 1 0 0 8 6
-					// @loc img_core.hydro:405
+					// @hydro-local encode reg const*it.CodecRegistry img_core.hydro 428 1 0 0 8 7
+					// @hydro-local encode codec_id u32 img_core.hydro 428 1 1 0 4 7
+					// @hydro-local encode desc const*it.EncodeDesc img_core.hydro 428 1 2 0 8 7
+					// @hydro-local encode ops const*it.EncoderOps img_core.hydro 432 1 0 0 8 6
+					// @hydro-local encode fn_enc function(const*it.EncodeDesc):i32 img_core.hydro 436 1 0 0 8 6
+					// @loc img_core.hydro:428
 					align 4
 					encode:
 						do
@@ -2237,60 +2417,60 @@ contract _hydro_cb_39
 								r_s0 := a0
 								r_s1:32 := a1:32
 								r_s2 := a2
-								// @loc img_core.hydro:406
+								// @loc img_core.hydro:429
 								if r_s0 == 0 then
-									goto .L104
+									goto .L110
 								end
 								if r_s2 == 0 then
-									goto .L104
+									goto .L110
 								end
 								if r_s1 ~= 0 then
-									goto .L103
+									goto .L109
 								end
-								.L104:
-								// @loc img_core.hydro:407
+								.L110:
+								// @loc img_core.hydro:430
 								movi @t0, 18446744073709551615
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L102
-								.L103:
-								// @loc img_core.hydro:409
+								goto .L108
+								.L109:
+								// @loc img_core.hydro:432
 								a0 := r_s0
 								a1 := r_s1
 								invoke find_encoder
 								t0 := r0
 								r_s0 := t0
-								// @loc img_core.hydro:410
+								// @loc img_core.hydro:433
 								if r_s0 == 0 then
-									goto .L106
+									goto .L112
 								end
 								t0 = mem64[r_s0 + 16]
 								if t0 ~= 0 then
-									goto .L105
+									goto .L111
 								end
-								.L106:
-								// @loc img_core.hydro:411
+								.L112:
+								// @loc img_core.hydro:434
 								movi @t0, 18446744073709551613
 								t0 = sext32(t0)
 								r0 := t0
-								goto .L102
-								.L105:
-								// @loc img_core.hydro:413
+								goto .L108
+								.L111:
+								// @loc img_core.hydro:436
 								t0 = mem64[r_s0 + 16]
 								r_s0 := t0
-								// @loc img_core.hydro:414
+								// @loc img_core.hydro:437
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								a0 := r_s2
 								t0 = mem64[stack + frame.e0]
 								invoke_ind @t0 // advise:contract _hydro_cb_46
-								.L102:
+								.L108:
 							end
 							ret
 						end
 
-					// @hydro-local format_bytes_per_pixel fmt u32 img_core.hydro 419 2 0 0 4 7
-					// @loc img_core.hydro:419
+					// @hydro-local format_bytes_per_pixel fmt u32 img_core.hydro 442 2 0 0 4 7
+					// @loc img_core.hydro:442
 					align 4
 					format_bytes_per_pixel:
 						do
@@ -2299,128 +2479,128 @@ contract _hydro_cb_39
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0
 							r_s5:32 := a0:32
-							// @loc img_core.hydro:420
+							// @loc img_core.hydro:443
 							t0 = 5
 							t0:32 := t0:32
 							if r_s5 == t0 then
-								// @loc img_core.hydro:421
+								// @loc img_core.hydro:444
 								r0 = 1
-								goto .L107
+								goto .L113
 							end
-							// @loc img_core.hydro:423
+							// @loc img_core.hydro:446
 							t0 = 6
-							t0:32 := t0:32
-							if r_s5 == t0 then
-								goto .L109
-							end
-							t0 = 9
-							t0:32 := t0:32
-							if r_s5 ~= t0 then
-								goto .L108
-							end
-							.L109:
-							// @loc img_core.hydro:424
-							r0 = 2
-							goto .L107
-							.L108:
-							// @loc img_core.hydro:426
-							t0 = 2
-							t0:32 := t0:32
-							if r_s5 == t0 then
-								goto .L111
-							end
-							t0 = 4
-							t0:32 := t0:32
-							if r_s5 ~= t0 then
-								goto .L110
-							end
-							.L111:
-							// @loc img_core.hydro:427
-							r0 = 3
-							goto .L107
-							.L110:
-							// @loc img_core.hydro:429
-							t0 = 1
-							t0:32 := t0:32
-							if r_s5 == t0 then
-								goto .L113
-							end
-							t0 = 3
-							t0:32 := t0:32
-							if r_s5 == t0 then
-								goto .L113
-							end
-							t0 = 10
-							t0:32 := t0:32
-							if r_s5 == t0 then
-								goto .L113
-							end
-							t0 = 15
-							t0:32 := t0:32
-							if r_s5 ~= t0 then
-								goto .L112
-							end
-							.L113:
-							// @loc img_core.hydro:430
-							r0 = 4
-							goto .L107
-							.L112:
-							// @loc img_core.hydro:432
-							t0 = 8
 							t0:32 := t0:32
 							if r_s5 == t0 then
 								goto .L115
 							end
-							t0 = 12
+							t0 = 9
 							t0:32 := t0:32
 							if r_s5 ~= t0 then
 								goto .L114
 							end
 							.L115:
-							// @loc img_core.hydro:433
-							r0 = 6
-							goto .L107
+							// @loc img_core.hydro:447
+							r0 = 2
+							goto .L113
 							.L114:
-							// @loc img_core.hydro:435
-							t0 = 7
+							// @loc img_core.hydro:449
+							t0 = 2
 							t0:32 := t0:32
 							if r_s5 == t0 then
 								goto .L117
 							end
-							t0 = 11
+							t0 = 4
 							t0:32 := t0:32
 							if r_s5 ~= t0 then
 								goto .L116
 							end
 							.L117:
-							// @loc img_core.hydro:436
-							r0 = 8
-							goto .L107
+							// @loc img_core.hydro:450
+							r0 = 3
+							goto .L113
 							.L116:
-							// @loc img_core.hydro:438
+							// @loc img_core.hydro:452
+							t0 = 1
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								goto .L119
+							end
+							t0 = 3
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								goto .L119
+							end
+							t0 = 10
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								goto .L119
+							end
+							t0 = 15
+							t0:32 := t0:32
+							if r_s5 ~= t0 then
+								goto .L118
+							end
+							.L119:
+							// @loc img_core.hydro:453
+							r0 = 4
+							goto .L113
+							.L118:
+							// @loc img_core.hydro:455
+							t0 = 8
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								goto .L121
+							end
+							t0 = 12
+							t0:32 := t0:32
+							if r_s5 ~= t0 then
+								goto .L120
+							end
+							.L121:
+							// @loc img_core.hydro:456
+							r0 = 6
+							goto .L113
+							.L120:
+							// @loc img_core.hydro:458
+							t0 = 7
+							t0:32 := t0:32
+							if r_s5 == t0 then
+								goto .L123
+							end
+							t0 = 11
+							t0:32 := t0:32
+							if r_s5 ~= t0 then
+								goto .L122
+							end
+							.L123:
+							// @loc img_core.hydro:459
+							r0 = 8
+							goto .L113
+							.L122:
+							// @loc img_core.hydro:461
 							t0 = 14
 							t0:32 := t0:32
 							if r_s5 == t0 then
-								// @loc img_core.hydro:439
+								// @loc img_core.hydro:462
 								r0 = 12
-								goto .L107
+								goto .L113
 							end
-							// @loc img_core.hydro:441
+							// @loc img_core.hydro:464
 							t0 = 13
 							t0:32 := t0:32
 							if r_s5 == t0 then
-								// @loc img_core.hydro:442
+								// @loc img_core.hydro:465
 								r0 = 16
-								goto .L107
+								goto .L113
 							end
-							// @loc img_core.hydro:444
+							// @loc img_core.hydro:467
 							r0 = 0
-							.L107:
+							.L113:
 							ret
 						end
 
-					// @hydro-local format_is_block fmt u32 img_core.hydro 447 2 0 0 4 7
-					// @loc img_core.hydro:447
+					// @hydro-local format_is_block fmt u32 img_core.hydro 470 2 0 0 4 7
+					// @loc img_core.hydro:470
 					align 4
 					format_is_block:
 						do
@@ -2429,7 +2609,7 @@ contract _hydro_cb_39
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0
 							r_s5:32 := a0:32
-							// @loc img_core.hydro:448
+							// @loc img_core.hydro:471
 							t0 = 32
 							t0:32 := t0:32
 							t1 := t0
@@ -2443,7 +2623,7 @@ contract _hydro_cb_39
 								movzx @t0:32, r10b
 							end
 							if t0 == 0 then
-								goto .L119
+								goto .L125
 							end
 							t0 = 59
 							t0:32 := t0:32
@@ -2457,14 +2637,14 @@ contract _hydro_cb_39
 								setbe r10b
 								movzx @t0:32, r10b
 							end
-							.L119:
+							.L125:
 							r0 := t0
-							.L118:
+							.L124:
 							ret
 						end
 
-					// @hydro-local _block_dims fmt u32 img_core.hydro 451 2 0 0 4 7
-					// @loc img_core.hydro:451
+					// @hydro-local _block_dims fmt u32 img_core.hydro 474 2 0 0 4 7
+					// @loc img_core.hydro:474
 					align 4
 					_block_dims:
 						do
@@ -2474,194 +2654,194 @@ contract _hydro_cb_39
 							let r_s5 @ abi.arg0
 							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
-								// @loc img_core.hydro:452
+								// @loc img_core.hydro:475
 								t0 = 32
 								t0:32 := t0:32
 								if r_s5 <u t0 then
-									goto .L121
+									goto .L127
 								end
 								t0 = 46
 								t0:32 := t0:32
 								if r_s5 >u t0 then
-									goto .L121
+									goto .L127
 								end
-								// @loc img_core.hydro:453
+								// @loc img_core.hydro:476
 								t0 = 4
 								mem64[stack + frame.e0] = t0
 								t0 = 4
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								goto .L120
-								.L121:
-								// @loc img_core.hydro:455
+								goto .L126
+								.L127:
+								// @loc img_core.hydro:478
 								t0 = 47
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:456
+									// @loc img_core.hydro:479
 									t0 = 5
 									mem64[stack + frame.e0] = t0
 									t0 = 4
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:458
+								// @loc img_core.hydro:481
 								t0 = 48
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:459
+									// @loc img_core.hydro:482
 									t0 = 5
 									mem64[stack + frame.e0] = t0
 									t0 = 5
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:461
+								// @loc img_core.hydro:484
 								t0 = 49
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:462
+									// @loc img_core.hydro:485
 									t0 = 6
 									mem64[stack + frame.e0] = t0
 									t0 = 5
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:464
+								// @loc img_core.hydro:487
 								t0 = 50
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:465
+									// @loc img_core.hydro:488
 									t0 = 6
 									mem64[stack + frame.e0] = t0
 									t0 = 6
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:467
+								// @loc img_core.hydro:490
 								t0 = 51
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:468
+									// @loc img_core.hydro:491
 									t0 = 8
 									mem64[stack + frame.e0] = t0
 									t0 = 5
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:470
+								// @loc img_core.hydro:493
 								t0 = 52
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:471
+									// @loc img_core.hydro:494
 									t0 = 8
 									mem64[stack + frame.e0] = t0
 									t0 = 6
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:473
+								// @loc img_core.hydro:496
 								t0 = 53
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:474
+									// @loc img_core.hydro:497
 									t0 = 8
 									mem64[stack + frame.e0] = t0
 									t0 = 8
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:476
+								// @loc img_core.hydro:499
 								t0 = 54
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:477
+									// @loc img_core.hydro:500
 									t0 = 10
 									mem64[stack + frame.e0] = t0
 									t0 = 5
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:479
+								// @loc img_core.hydro:502
 								t0 = 55
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:480
+									// @loc img_core.hydro:503
 									t0 = 10
 									mem64[stack + frame.e0] = t0
 									t0 = 6
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:482
+								// @loc img_core.hydro:505
 								t0 = 56
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:483
+									// @loc img_core.hydro:506
 									t0 = 10
 									mem64[stack + frame.e0] = t0
 									t0 = 8
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:485
+								// @loc img_core.hydro:508
 								t0 = 57
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:486
+									// @loc img_core.hydro:509
 									t0 = 10
 									mem64[stack + frame.e0] = t0
 									t0 = 10
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:488
+								// @loc img_core.hydro:511
 								t0 = 58
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:489
+									// @loc img_core.hydro:512
 									t0 = 12
 									mem64[stack + frame.e0] = t0
 									t0 = 10
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:491
+								// @loc img_core.hydro:514
 								t0 = 59
 								t0:32 := t0:32
 								if r_s5 == t0 then
-									// @loc img_core.hydro:492
+									// @loc img_core.hydro:515
 									t0 = 12
 									mem64[stack + frame.e0] = t0
 									t0 = 12
 									r1 := t0
 									r0 = mem64[stack + frame.e0]
-									goto .L120
+									goto .L126
 								end
-								// @loc img_core.hydro:494
+								// @loc img_core.hydro:517
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
 								r1 := t0
 								r0 = mem64[stack + frame.e0]
-								.L120:
+								.L126:
 							end
 							ret
 						end
 
-					// @hydro-local _block_bytes fmt u32 img_core.hydro 497 1 0 0 4 7
-					// @loc img_core.hydro:497
+					// @hydro-local _block_bytes fmt u32 img_core.hydro 520 1 0 0 4 7
+					// @loc img_core.hydro:520
 					align 4
 					_block_bytes:
 						do
@@ -2671,78 +2851,78 @@ contract _hydro_cb_39
 							let r_s0 @ abi.s0
 							frame save abi.lr, abi.s0, align 16
 								r_s0:32 := a0:32
-								// @loc img_core.hydro:498
+								// @loc img_core.hydro:521
 								t0 = 32
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L124
+									goto .L130
 								end
 								t0 = 35
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L124
+									goto .L130
 								end
 								t0 = 40
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L124
+									goto .L130
 								end
 								t0 = 41
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L124
+									goto .L130
 								end
 								t0 = 42
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L124
+									goto .L130
 								end
 								t0 = 44
 								t0:32 := t0:32
 								if r_s0 ~= t0 then
-									goto .L123
+									goto .L129
 								end
-								.L124:
-								// @loc img_core.hydro:499
+								.L130:
+								// @loc img_core.hydro:522
 								r0 = 8
-								goto .L122
-								.L123:
-								// @loc img_core.hydro:501
+								goto .L128
+								.L129:
+								// @loc img_core.hydro:524
 								t0 = 32
 								t0:32 := t0:32
 								if r_s0 <u t0 then
-									goto .L125
+									goto .L131
 								end
 								t0 = 59
 								t0:32 := t0:32
 								if r_s0 >u t0 then
-									goto .L125
+									goto .L131
 								end
-								// @loc img_core.hydro:502
+								// @loc img_core.hydro:525
 								r0 = 16
-								goto .L122
-								.L125:
-								// @loc img_core.hydro:504
+								goto .L128
+								.L131:
+								// @loc img_core.hydro:527
 								r0 = 0
-								.L122:
+								.L128:
 							end
 							ret
 						end
 
-					// @hydro-local byte_size fmt u32 img_core.hydro 507 1 0 0 4 7
-					// @hydro-local byte_size width u32 img_core.hydro 507 1 1 0 4 7
-					// @hydro-local byte_size height u32 img_core.hydro 507 1 2 0 4 7
-					// @hydro-local byte_size max_u64 u64 img_core.hydro 511 0 0 8 8 2
-					// @hydro-local byte_size bpp u32 img_core.hydro 512 1 3 0 4 6
-					// @hydro-local byte_size pixels u64 img_core.hydro 514 1 4 0 8 6
-					// @hydro-local byte_size bpp64 u64 img_core.hydro 515 1 3 0 8 6
-					// @hydro-local byte_size bw u32 img_core.hydro 521 1 3 0 4 6
-					// @hydro-local byte_size bh u32 img_core.hydro 521 1 4 0 4 6
-					// @hydro-local byte_size bb u64 img_core.hydro 525 1 0 0 8 6
-					// @hydro-local byte_size bx u64 img_core.hydro 529 1 1 0 8 6
-					// @hydro-local byte_size by u64 img_core.hydro 530 1 2 0 8 6
-					// @hydro-local byte_size blocks u64 img_core.hydro 531 1 1 0 8 6
-					// @loc img_core.hydro:507
+					// @hydro-local byte_size fmt u32 img_core.hydro 530 1 0 0 4 7
+					// @hydro-local byte_size width u32 img_core.hydro 530 1 1 0 4 7
+					// @hydro-local byte_size height u32 img_core.hydro 530 1 2 0 4 7
+					// @hydro-local byte_size max_u64 u64 img_core.hydro 534 0 0 8 8 2
+					// @hydro-local byte_size bpp u32 img_core.hydro 535 1 3 0 4 6
+					// @hydro-local byte_size pixels u64 img_core.hydro 537 1 4 0 8 6
+					// @hydro-local byte_size bpp64 u64 img_core.hydro 538 1 3 0 8 6
+					// @hydro-local byte_size bw u32 img_core.hydro 544 1 3 0 4 6
+					// @hydro-local byte_size bh u32 img_core.hydro 544 1 4 0 4 6
+					// @hydro-local byte_size bb u64 img_core.hydro 548 1 0 0 8 6
+					// @hydro-local byte_size bx u64 img_core.hydro 552 1 1 0 8 6
+					// @hydro-local byte_size by u64 img_core.hydro 553 1 2 0 8 6
+					// @hydro-local byte_size blocks u64 img_core.hydro 554 1 1 0 8 6
+					// @loc img_core.hydro:530
 					align 4
 					byte_size:
 						do
@@ -2754,29 +2934,29 @@ contract _hydro_cb_39
 								r_s0:32 := a0:32
 								r_s1:32 := a1:32
 								r_s2:32 := a2:32
-								// @loc img_core.hydro:508
+								// @loc img_core.hydro:531
 								if r_s1 == 0 then
-									goto .L128
+									goto .L134
 								end
 								if r_s2 ~= 0 then
-									goto .L127
+									goto .L133
 								end
-								.L128:
-								// @loc img_core.hydro:509
+								.L134:
+								// @loc img_core.hydro:532
 								r0 = 0
-								goto .L126
-								.L127:
-								// @loc img_core.hydro:511
+								goto .L132
+								.L133:
+								// @loc img_core.hydro:534
 								movi @t0, 18446744073709551615
 								mem64[stack + frame.l3] = t0
-								// @loc img_core.hydro:512
+								// @loc img_core.hydro:535
 								a0 := r_s0
 								invoke format_bytes_per_pixel
 								t0:32 := r0:32
 								r_s3 := t0
-								// @loc img_core.hydro:513
+								// @loc img_core.hydro:536
 								if r_s3 ~= 0 then
-									// @loc img_core.hydro:514
+									// @loc img_core.hydro:537
 									t0 := r_s1
 									mem64[stack + frame.e0] = t0
 									t0 := r_s2
@@ -2784,10 +2964,10 @@ contract _hydro_cb_39
 									t0 = mem64[stack + frame.e0]
 									t0 *= t1
 									r_s4 := t0
-									// @loc img_core.hydro:515
+									// @loc img_core.hydro:538
 									t0 := r_s3
 									r_s3 := t0
-									// @loc img_core.hydro:516
+									// @loc img_core.hydro:539
 									t0 = mem64[stack + frame.l3]
 									t1 := r_s3
 									if t1 == 0 then
@@ -2803,93 +2983,93 @@ contract _hydro_cb_39
 										end
 									end
 									if r_s4 >u t0 then
-										// @loc img_core.hydro:517
+										// @loc img_core.hydro:540
 										r0 = 0
-										goto .L126
+										goto .L132
 									end
-									// @loc img_core.hydro:519
+									// @loc img_core.hydro:542
 									t0 := r_s4
 									t0 *= r_s3
 									r0 := t0
-									goto .L126
+									goto .L132
 								end
-								// @loc img_core.hydro:521
+								// @loc img_core.hydro:544
 								a0 := r_s0
 								invoke _block_dims
 								t0:32 := r0:32
 								r_s3 := t0
 								t0:32 := r1:32
 								r_s4 := t0
-								// @loc img_core.hydro:522
+								// @loc img_core.hydro:545
 								if r_s3 == 0 then
-									goto .L130
+									goto .L136
 								end
 								if r_s4 ~= 0 then
-									goto .L129
+									goto .L135
 								end
-								.L130:
-								// @loc img_core.hydro:523
+								.L136:
+								// @loc img_core.hydro:546
 								r0 = 0
-								goto .L126
-								.L129:
-								// @loc img_core.hydro:525
+								goto .L132
+								.L135:
+								// @loc img_core.hydro:548
 								t0 = 32
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L133
+									goto .L139
 								end
 								t0 = 35
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L133
+									goto .L139
 								end
 								t0 = 40
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L133
+									goto .L139
 								end
 								t0 = 41
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L133
+									goto .L139
 								end
 								t0 = 42
 								t0:32 := t0:32
 								if r_s0 == t0 then
-									goto .L133
+									goto .L139
 								end
 								t0 = 44
 								t0:32 := t0:32
 								if r_s0 ~= t0 then
-									goto .L132
+									goto .L138
 								end
-								.L133:
+								.L139:
 								t0 = 8
-								goto .L131
-								.L132:
+								goto .L137
+								.L138:
 								t0 = 32
 								t0:32 := t0:32
 								if r_s0 <u t0 then
-									goto .L134
+									goto .L140
 								end
 								t0 = 59
 								t0:32 := t0:32
 								if r_s0 >u t0 then
-									goto .L134
+									goto .L140
 								end
 								t0 = 16
-								goto .L131
-								.L134:
+								goto .L137
+								.L140:
 								t0 = 0
-								.L131:
+								.L137:
 								r_s0 := t0
-								// @loc img_core.hydro:526
+								// @loc img_core.hydro:549
 								if r_s0 == 0 then
-									// @loc img_core.hydro:527
+									// @loc img_core.hydro:550
 									r0 = 0
-									goto .L126
+									goto .L132
 								end
-								// @loc img_core.hydro:529
+								// @loc img_core.hydro:552
 								t0 := r_s1
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
@@ -2914,7 +3094,7 @@ contract _hydro_cb_39
 									end
 								end
 								r_s1 := t0
-								// @loc img_core.hydro:530
+								// @loc img_core.hydro:553
 								t0 := r_s2
 								mem64[stack + frame.e0] = t0
 								t0 := r_s4
@@ -2939,11 +3119,11 @@ contract _hydro_cb_39
 									end
 								end
 								r_s2 := t0
-								// @loc img_core.hydro:531
+								// @loc img_core.hydro:554
 								t0 := r_s1
 								t0 *= r_s2
 								r_s1 := t0
-								// @loc img_core.hydro:532
+								// @loc img_core.hydro:555
 								t0 = mem64[stack + frame.l3]
 								t1 := r_s0
 								if t1 == 0 then
@@ -2959,15 +3139,15 @@ contract _hydro_cb_39
 									end
 								end
 								if r_s1 >u t0 then
-									// @loc img_core.hydro:533
+									// @loc img_core.hydro:556
 									r0 = 0
-									goto .L126
+									goto .L132
 								end
-								// @loc img_core.hydro:535
+								// @loc img_core.hydro:558
 								t0 := r_s1
 								t0 *= r_s0
 								r0 := t0
-								.L126:
+								.L132:
 							end
 							ret
 						end
@@ -2976,6 +3156,6 @@ contract _hydro_cb_39
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=img_core.hydro ver=1.0.0 blake3=c3709c1e019de28bb648c049c76c977511bb576115eea542d4a34b670db04c64
+					// @hydro-input kind=hydro path=img_core.hydro ver=1.0.0 blake3=551663c573d64008d2e52159ead864c43dc14d39ae0117fe89b4345bdd77b2c0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

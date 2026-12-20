@@ -45,6 +45,20 @@ region text
 		return true
 	end
 
+	function _has_tga2_footer(head: *const u8, len: usize): bool
+		if len < 26 then
+			return false
+		end
+		local off: u64 = (len as u64) - 18
+		// "TRUEVISION-XFILE.\0"
+		return _rd_u32_le(head, off) == 0x45555254
+			and _rd_u32_le(head, off + 4) == 0x49534956
+			and _rd_u32_le(head, off + 8) == 0x582D4E4F
+			and _rd_u32_le(head, off + 12) == 0x454C4946
+			and _byte_at(head, off + 16) == 0x2E
+			and _byte_at(head, off + 17) == 0x00
+	end
+
 	// ---- 1. Magic-Byte Probing ----
 
 	export function probe_bytes(head: *const u8, len: usize): u32
@@ -109,6 +123,10 @@ region text
 				return it.CODEC_ICO as u32
 			end
 			if u0 == 0x00020000 then
+				// Disambiguate TGA 2.0 uncompressed truecolor (00 00 02 00) from .CUR
+				if _has_tga2_footer(head, len) then
+					return it.CODEC_TGA as u32
+				end
 				return it.CODEC_CUR as u32
 			end
 
@@ -235,6 +253,11 @@ region text
 		// JXL naked codestream: FF 0A
 		if c0 == 0xFF and c1 == 0x0A then
 			return it.CODEC_JXL as u32
+		end
+
+		// TGA 2.0 footer fallback (RLE, grayscale, or non-zero id_len) after all unambiguous magics
+		if _has_tga2_footer(head, len) then
+			return it.CODEC_TGA as u32
 		end
 
 		return it.CODEC_UNKNOWN as u32

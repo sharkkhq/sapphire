@@ -77,6 +77,11 @@ assert DirWalker.path_cap == 36
 assert DirWalker.depth == 40
 assert DirWalker.max_depth == 44
 
+// Canonical Hydro FFI signatures for cross-OS dir_walk_* aliases (bind nominal DirWalker/DirWalkEntry to this facade)
+// hydro: function dir_walk_init(w: *DirWalker, root_path: *const u8, scratch: *u8, scratch_cap: usize, max_depth: usize): i64
+// hydro: function dir_walk_next(w: *DirWalker, out: *DirWalkEntry): i64
+// hydro: function dir_walk_close(w: *DirWalker)
+
 if_abi linux
 	import "linux_fs.asm" as impl
 

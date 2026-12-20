@@ -1012,4 +1012,108 @@ region text
 		return it.ERR_UNSUPPORTED as i32
 	end
 
+	// ---- 4. Premultiplied Alpha & RGBA8 <-> BGRA8 Helpers (In-Place Safe) ----
+
+	function _mul255_u32(c: u32, a: u32): u32
+		local t: u32 = c * a + 128
+		return (t + (t >> 8)) >> 8
+	end
+
+	function _unpremul_u8(c: u32, a: u32): u8
+		if a == 0 then
+			return 0
+		end
+		if a >= 255 then
+			return (c & 0xFF) as u8
+		end
+		local v: u32 = (c * 255 + (a >> 1)) / a
+		if v > 255 then
+			v = 255
+		end
+		return v as u8
+	end
+
+	export function premul_rgba8_inplace(pixels: *u8, pixel_count: u64): i32
+		if pixel_count == 0 then
+			return it.OK as i32
+		end
+		if pixels == nil then
+			return it.ERR_INVALID as i32
+		end
+		local i: u64 = 0
+		while i < pixel_count do
+			local p: *u8 = _ptr_mut_add(pixels, i * 4)
+			local a: u32 = p[3] as u32
+			if a == 0 then
+				p[0] = 0
+				p[1] = 0
+				p[2] = 0
+			elseif a < 255 then
+				p[0] = _mul255_u32(p[0] as u32, a) as u8
+				p[1] = _mul255_u32(p[1] as u32, a) as u8
+				p[2] = _mul255_u32(p[2] as u32, a) as u8
+			end
+			i = i + 1
+		end
+		return it.OK as i32
+	end
+
+	export function rgba8_to_bgra8_inplace(pixels: *u8, pixel_count: u64, premul: bool): i32
+		if pixel_count == 0 then
+			return it.OK as i32
+		end
+		if pixels == nil then
+			return it.ERR_INVALID as i32
+		end
+		local i: u64 = 0
+		while i < pixel_count do
+			local p: *u8 = _ptr_mut_add(pixels, i * 4)
+			local r: u32 = p[0] as u32
+			local g: u32 = p[1] as u32
+			local b: u32 = p[2] as u32
+			local a: u32 = p[3] as u32
+			if premul then
+				if a == 0 then
+					r = 0
+					g = 0
+					b = 0
+				elseif a < 255 then
+					r = _mul255_u32(r, a)
+					g = _mul255_u32(g, a)
+					b = _mul255_u32(b, a)
+				end
+			end
+			p[0] = b as u8
+			p[1] = g as u8
+			p[2] = r as u8
+			p[3] = a as u8
+			i = i + 1
+		end
+		return it.OK as i32
+	end
+
+	export function unpremul_bgra8_to_rgba8(dst: *u8, src: *const u8, pixel_count: u64): i32
+		if pixel_count == 0 then
+			return it.OK as i32
+		end
+		if dst == nil or src == nil then
+			return it.ERR_INVALID as i32
+		end
+		local i: u64 = 0
+		while i < pixel_count do
+			local sp: *const u8 = _ptr_const_add(src, i * 4)
+			local dp: *u8 = _ptr_mut_add(dst, i * 4)
+			local b: u32 = sp[0] as u32
+			local g: u32 = sp[1] as u32
+			local r: u32 = sp[2] as u32
+			local a: u32 = sp[3] as u32
+			dp[0] = _unpremul_u8(r, a)
+			dp[1] = _unpremul_u8(g, a)
+			dp[2] = _unpremul_u8(b, a)
+			dp[3] = a as u8
+			i = i + 1
+		end
+		return it.OK as i32
+	end
+
 end

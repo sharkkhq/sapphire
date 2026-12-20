@@ -122,6 +122,15 @@ contract hc_scratch_size
 	stack_net 0
 end
 
+// hydro: function frame_compress_scratch(level: u32): usize
+contract frame_compress_scratch
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function frame_compress_bound(src_len: usize): usize
 contract frame_compress_bound
 	inputs    abi.arg0
@@ -180,6 +189,17 @@ hc_scratch_size:
 	do
 		let r0 @ abi.ret0
 		movi @r0, LZ4HC_SCRATCH_BYTES
+		ret
+	end
+
+frame_compress_scratch:
+	do
+		let lvl @ abi.arg0, r0 @ abi.ret0
+		if lvl:32 >=u 2 then
+			movi @r0, LZ4HC_SCRATCH_BYTES
+		else
+			movi @r0, lz4.LZ4_SCRATCH_BYTES
+		end
 		ret
 	end
 

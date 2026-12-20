@@ -1213,6 +1213,27 @@ export function spk_read_blob_range(arch: *const SpkArchive, blob_idx: u32, req:
     return _read_blob_range_inner(arch, &b, req)
 end
 
+export function spk_read_scratch_bytes(codec: u32, chunk_bytes: u32): usize
+    local cb: u64 = chunk_bytes as u64
+    if cb == 0 then
+        cb = SPK_CHUNK_BYTES_DEFAULT as u64
+    end
+    local cb_al: u64 = (cb + 7) & (~(7 as u64))
+    local b3_min: u64 = SPK_BLAKE3_CTX_BYTES as u64
+    if codec == (SPK_COMP_ZSTD as u32) then
+        return (cb_al + (SPK_ZSTD_DEC_SCRATCH_BYTES as u64)) as usize
+    elseif codec == (SPK_COMP_CORPHISH as u32) then
+        local c_scr: u64 = spk_corphish_dec_scratch(cb as u32) as u64
+        return (cb_al + c_scr) as usize
+    elseif codec == (SPK_COMP_LZ4 as u32) then
+        if cb_al > b3_min then
+            return cb_al as usize
+        end
+        return b3_min as usize
+    end
+    return b3_min as usize
+end
+
 export function spk_read_range(arch: *const SpkArchive, req: *const SpkReadRange): i32
     if arch == nil or req == nil then
         return SPK_ERR_INVAL
