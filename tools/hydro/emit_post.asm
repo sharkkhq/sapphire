@@ -4426,6 +4426,7 @@ contract _di_word_start
     outputs   abi.ret0
     clobbers  flags
     stack_net 0
+    ensures   abi.ret0 == if((old(abi.arg0) >=u 97 && old(abi.arg0) <=u 122) || (old(abi.arg0) >=u 65 && old(abi.arg0) <=u 90) || old(abi.arg0) == 95, 1, 0)
 end
 align 4
 _di_word_start:
@@ -4456,6 +4457,7 @@ contract _di_word_cont
     outputs   abi.ret0
     clobbers  flags
     stack_net 0
+    ensures   abi.ret0 == if((old(abi.arg0) >=u 48 && old(abi.arg0) <=u 57) || (old(abi.arg0) >=u 97 && old(abi.arg0) <=u 122) || (old(abi.arg0) >=u 65 && old(abi.arg0) <=u 90) || old(abi.arg0) == 95, 1, 0)
 end
 align 4
 _di_word_cont:

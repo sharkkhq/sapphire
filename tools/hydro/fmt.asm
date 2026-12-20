@@ -59,6 +59,7 @@ contract is_ident_start
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((old(abi.arg0) >=u 97 && old(abi.arg0) <=u 122) || (old(abi.arg0) >=u 65 && old(abi.arg0) <=u 90) || old(abi.arg0) == 95 || old(abi.arg0) == 46, 1, 0)
 end
 
 contract is_ident_cont

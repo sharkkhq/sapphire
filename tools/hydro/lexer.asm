@@ -11,6 +11,10 @@ contract hex_val
     clobbers  flags
     stack_max 0
     stack_net 0
+    ensures   ((old(abi.arg0) & 255) >=u 48 && (old(abi.arg0) & 255) <=u 57) ==> (abi.ret0 == (old(abi.arg0) & 255) - 48)
+    ensures   ((old(abi.arg0) & 255) >=u 65 && (old(abi.arg0) & 255) <=u 70) ==> (abi.ret0 == (old(abi.arg0) & 255) - 55)
+    ensures   ((old(abi.arg0) & 255) >=u 97 && (old(abi.arg0) & 255) <=u 102) ==> (abi.ret0 == (old(abi.arg0) & 255) - 87)
+    ensures   (!((old(abi.arg0) & 255) >=u 48 && (old(abi.arg0) & 255) <=u 57) && !((old(abi.arg0) & 255) >=u 65 && (old(abi.arg0) & 255) <=u 70) && !((old(abi.arg0) & 255) >=u 97 && (old(abi.arg0) & 255) <=u 102)) ==> (abi.ret0 == -1)
 end
 
 contract parse_escape

@@ -21,6 +21,7 @@ contract tolower_char
 	clobbers  abi.arg0, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(zext32(old(abi.arg0)) >=u 65 && zext32(old(abi.arg0)) <=u 90, zext32(old(abi.arg0)) + 32, old(abi.arg0))
 end
 contract strcaseeq
 	inputs    abi.arg0, abi.arg1
@@ -35,6 +36,7 @@ contract is_ident_start
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((zext32(old(abi.arg0)) >=u 65 && zext32(old(abi.arg0)) <=u 90) || (zext32(old(abi.arg0)) >=u 97 && zext32(old(abi.arg0)) <=u 122) || zext32(old(abi.arg0)) == 95, 1, 0)
 end
 contract is_ident_char
 	inputs    abi.arg0
@@ -42,6 +44,7 @@ contract is_ident_char
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if((zext32(old(abi.arg0)) >=u 65 && zext32(old(abi.arg0)) <=u 90) || (zext32(old(abi.arg0)) >=u 97 && zext32(old(abi.arg0)) <=u 122) || (zext32(old(abi.arg0)) >=u 48 && zext32(old(abi.arg0)) <=u 57) || zext32(old(abi.arg0)) == 95, 1, 0)
 end
 contract is_valid_ident
 	inputs    abi.arg0
@@ -63,6 +66,8 @@ contract i128_fits_signed
 	clobbers  abi.arg3, abi.arg4, abi.arg5, flags
 	stack_max 0
 	stack_net 0
+	requires  abi.arg2 >=u 1 && abi.arg2 <=u 64
+	ensures   abi.ret0 == if((old(abi.arg1) == 0 && old(abi.arg0) <=u ((1 << (old(abi.arg2) - 1)) - 1)) || (old(abi.arg1) == -1 && old(abi.arg0) >=u (0 - (1 << (old(abi.arg2) - 1)))), 1, 0)
 end
 contract i128_fits_unsigned
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -70,6 +75,8 @@ contract i128_fits_unsigned
 	clobbers  abi.arg3, abi.arg4, flags
 	stack_max 0
 	stack_net 0
+	requires  abi.arg2 >=u 1 && abi.arg2 <=u 64
+	ensures   abi.ret0 == if(old(abi.arg1) == 0 && (old(abi.arg2) == 64 || old(abi.arg0) <=u ((1 << old(abi.arg2)) - 1)), 1, 0)
 end
 contract i128_fits_data_width
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -77,6 +84,8 @@ contract i128_fits_data_width
 	clobbers  abi.arg3, abi.arg4, abi.arg5, flags
 	stack_max 0
 	stack_net 0
+	requires  abi.arg2 >=u 1 && abi.arg2 <=u 64
+	ensures   abi.ret0 == if((old(abi.arg1) == 0 && (old(abi.arg2) == 64 || old(abi.arg0) <=u ((1 << old(abi.arg2)) - 1))) || (old(abi.arg1) == -1 && old(abi.arg0) >=u (0 - (1 << (old(abi.arg2) - 1)))), 1, 0)
 end
 contract str_has_char
 	inputs    abi.arg0, abi.arg1
@@ -91,6 +100,9 @@ contract i128_cmp
 	clobbers  flags
 	stack_max 0
 	stack_net 0
+	ensures   (old(abi.arg1) <s old(abi.arg3) || (old(abi.arg1) == old(abi.arg3) && old(abi.arg0) <u old(abi.arg2))) ==> (abi.ret0 == -1)
+	ensures   (old(abi.arg1) == old(abi.arg3) && old(abi.arg0) == old(abi.arg2)) ==> (abi.ret0 == 0)
+	ensures   (old(abi.arg1) >s old(abi.arg3) || (old(abi.arg1) == old(abi.arg3) && old(abi.arg0) >u old(abi.arg2))) ==> (abi.ret0 == 1)
 end
 contract parse_i64
 	inputs    abi.arg0
@@ -119,6 +131,9 @@ contract semver_caret_matches
 	clobbers  abi.t0, flags
 	stack_max 0
 	stack_net 0
+	ensures   (old(abi.arg3) >u 0) ==> (abi.ret0 == if(old(abi.arg0) == old(abi.arg3) && (old(abi.arg1) >u old(abi.arg4) || (old(abi.arg1) == old(abi.arg4) && old(abi.arg2) >=u old(abi.arg5))), 1, 0))
+	ensures   (old(abi.arg3) == 0 && old(abi.arg4) >u 0) ==> (abi.ret0 == if(old(abi.arg0) == 0 && old(abi.arg1) == old(abi.arg4) && old(abi.arg2) >=u old(abi.arg5), 1, 0))
+	ensures   (old(abi.arg3) == 0 && old(abi.arg4) == 0) ==> (abi.ret0 == if(old(abi.arg0) == 0 && old(abi.arg1) == 0 && old(abi.arg2) == old(abi.arg5), 1, 0))
 end
 contract buf_append_cstr
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -140,6 +155,14 @@ contract solver_proc_init
 	clobbers  abi.t0, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, SP_SIZE)
+	writes    abi.arg0, SP_SIZE
+	ensures   mem64[old(abi.arg0) + SP_PID] == -1
+	ensures   mem64[old(abi.arg0) + SP_IN_WR] == -1
+	ensures   mem64[old(abi.arg0) + SP_OUT_RD] == -1
+	ensures   mem64[old(abi.arg0) + SP_EXE] == 0
+	ensures   mem64[old(abi.arg0) + SP_OBUF] == 0
+	ensures   mem64[old(abi.arg0) + SP_OCAP] == 0
 end
 
 struct SolverProc
