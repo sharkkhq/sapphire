@@ -13,6 +13,7 @@ FAMILY_PCH   = 2 // 82577 / 82579 / I217 / I218 / I219 (FEXTNVM7 at 0x00E4, PHYA
 
 // ---- MMIO Register Offsets (BAR0) ----
 REG_CTRL        = 0x0000
+REG_CTRL_DUP    = 0x0004
 REG_STATUS      = 0x0008
 REG_EECD        = 0x0010
 REG_EERD        = 0x0014
@@ -20,6 +21,7 @@ REG_CTRL_EXT    = 0x0018
 REG_MDIC        = 0x0020
 REG_ICR         = 0x00c0
 REG_ITR         = 0x00c4
+REG_ICS         = 0x00c8
 REG_IMS         = 0x00d0
 REG_IMC         = 0x00d8
 IVAR_82574      = 0x00e4 // 82574L / 82583V ONLY (FEXTNVM7 on PCH!)
@@ -27,21 +29,31 @@ FEXTNVM7_PCH    = 0x00e4 // PCH 82577..I219 ONLY (IVAR on 82574!)
 REG_RCTL        = 0x0100
 REG_TCTL        = 0x0400
 REG_TIPG        = 0x0410
+REG_LEDCTL      = 0x0e00
 REG_EXTCNF_CTRL = 0x0f00
+REG_PBA         = 0x1000
+REG_PBS         = 0x1008
 REG_RDBAL       = 0x2800
 REG_RDBAH       = 0x2804
 REG_RDLEN       = 0x2808
 REG_RDH         = 0x2810
 REG_RDT         = 0x2818
+REG_RXDCTL      = 0x2828
 REG_TDBAL       = 0x3800
 REG_TDBAH       = 0x3804
 REG_TDLEN       = 0x3808
 REG_TDH         = 0x3810
 REG_TDT         = 0x3818
+REG_TXDCTL      = 0x3828
 REG_RXCSUM      = 0x5000
+REG_RFCTL       = 0x5008
 REG_MTA0        = 0x5200
 REG_RAL0        = 0x5400
 REG_RAH0        = 0x5404
+REG_MANC        = 0x5820
+REG_SWSM        = 0x5b50
+REG_FWSM        = 0x5b54
+REG_SW_FW_SYNC  = 0x5b5c
 
 // ---- Register Bitfields ----
 CTRL_GIO_DIS   = 1 << 2
@@ -49,13 +61,19 @@ CTRL_SLU       = 1 << 6
 CTRL_RST       = 1 << 26
 CTRL_KEEP_MASK = 0x7fffff73
 
-STATUS_FD     = 1 << 0
-STATUS_LU     = 1 << 1
-STATUS_GIO_EN = 1 << 19
+STATUS_FD         = 1 << 0
+STATUS_LU         = 1 << 1
+STATUS_SPEED_1000 = 2 << 6
+STATUS_ASDV_1000  = 2 << 8
+STATUS_GIO_EN     = 1 << 19
 
+EECD_PRES    = 1 << 8
 EECD_AUTO_RD = 1 << 9
 EERD_START   = 1 << 0
 EERD_DONE    = 1 << 1
+
+BM82574L_PHY_ID1 = 0x0141
+BM82574L_PHY_ID2 = 0x0cb1
 
 CTRL_EXT_NO_IAME  = 0xf7ffffff
 CTRL_EXT_DRV_LOAD = 1 << 28
@@ -71,11 +89,15 @@ MDIC_OP_READ   = 2 << 26
 MDIC_READY     = 1 << 28
 MDIC_ERROR     = 1 << 30
 
-ICR_LSC        = 1 << 2
-ITR_INIT       = 500
-RXCSUM_IPOFLD  = 1 << 8
-RXCSUM_TUOFLD  = 1 << 9
-RXCSUM_INIT    = RXCSUM_IPOFLD | RXCSUM_TUOFLD
+ICR_TXDW         = 1 << 0
+ICR_LSC          = 1 << 2
+ICR_RXT0         = 1 << 7
+ICR_INT_ASSERTED = 1 << 31
+ITR_INIT         = 500
+RXCSUM_IPOFLD    = 1 << 8
+RXCSUM_TUOFLD    = 1 << 9
+RXCSUM_INIT      = RXCSUM_IPOFLD | RXCSUM_TUOFLD
+RFCTL_EXTEN      = 1 << 15
 IVAR_INIT      = 0x00080808
 IMS_PCH_MASK   = (1 << 7) | (1 << 4) | (1 << 2) | (1 << 0)
 IMS_82574_MASK = (1 << 24) | (1 << 22) | (1 << 20) | (1 << 7) | (1 << 4) | (1 << 2) | (1 << 0)
@@ -96,13 +118,16 @@ TIPG_INIT      = 0x0060200a
 RAH_AV     = 1 << 31
 MTA_DWORDS = 128
 
-// ---- Legacy Descriptor Flags ----
-TXD_CMD_EOP   = 1 << 0
-TXD_CMD_IFCS  = 1 << 1
-TXD_CMD_RS    = 1 << 3
-TXD_CMD_SEND  = TXD_CMD_EOP | TXD_CMD_IFCS | TXD_CMD_RS
-DESC_STAT_DD  = 1 << 0
-DESC_STAT_EOP = 1 << 1
+// ---- Legacy & Extended Descriptor Flags ----
+TXD_CMD_EOP    = 1 << 0
+TXD_CMD_IFCS   = 1 << 1
+TXD_CMD_RS     = 1 << 3
+TXD_CMD_DEXT   = 1 << 5
+TXD_CMD_SEND   = TXD_CMD_EOP | TXD_CMD_IFCS | TXD_CMD_RS
+TXD_POPTS_IXSM = 1 << 0
+TXD_POPTS_TXSM = 1 << 1
+DESC_STAT_DD   = 1 << 0
+DESC_STAT_EOP  = 1 << 1
 
 // ---- Packed 16-Byte Legacy RX & TX Descriptors ----
 struct LegacyRxDesc
