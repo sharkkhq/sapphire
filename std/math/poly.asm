@@ -3885,13 +3885,13 @@ up_sign_at_rat:
 // @hydro-local up_cauchy_bound p const*UPoly poly.hydro 578 1 2 0 8 7
 // @hydro-local up_cauchy_bound one br.BigRat poly.hydro 582 0 0 40 64 2
 // @hydro-local up_cauchy_bound _o bool poly.hydro 584 0 0 24 1 2
-// @hydro-local up_cauchy_bound pc *br.BigRat poly.hydro 588 1 4 0 8 6
+// @hydro-local up_cauchy_bound pc *br.BigRat poly.hydro 588 0 0 32 8 2
 // @hydro-local up_cauchy_bound lead br.BigRat poly.hydro 589 0 0 104 64 2
 // @hydro-local up_cauchy_bound mx br.BigRat poly.hydro 590 0 0 168 64 2
 // @hydro-local up_cauchy_bound ratio br.BigRat poly.hydro 591 0 0 232 64 2
 // @hydro-local up_cauchy_bound i u32 poly.hydro 597 1 1 0 4 6
-// @hydro-local up_cauchy_bound c i32 poly.hydro 603 0 0 32 4 2
-// @hydro-local up_cauchy_bound ok bool poly.hydro 603 1 3 0 1 6
+// @hydro-local up_cauchy_bound c i32 poly.hydro 603 1 3 0 4 6
+// @hydro-local up_cauchy_bound ok bool poly.hydro 603 1 4 0 1 6
 // @loc poly.hydro:578
 align 4
 up_cauchy_bound:
@@ -3900,7 +3900,7 @@ up_cauchy_bound:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l1: u64, l4: u64, l10: u64, l3: u8[64], l6: u8[64], l7: u8[64], l8: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l1: u64, l4: u64, l5: u64, l3: u8[64], l6: u8[64], l7: u8[64], l8: u8[64]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s2 := a2
@@ -3951,13 +3951,13 @@ up_cauchy_bound:
 			// @loc poly.hydro:588
 			t0 := r_s2
 			t0 = mem64[t0]
-			r_s4 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc poly.hydro:589
 			t0 := r_s2
 			t0 = mem32[t0 + 8]
 			t0:32 -= 1
 			t0 <<= 6
-			t1 := r_s4
+			t1 = mem64[stack + frame.l5]
 			t0 += t1
 			addr_stack @t1, frame.l6
 			a0 = mem64[t0]
@@ -4002,7 +4002,7 @@ up_cauchy_bound:
 			a1 := t0
 			t0 := r_s1
 			t0 <<= 6
-			t1 := r_s4
+			t1 = mem64[stack + frame.l5]
 			t0 += t1
 			a2 := t0
 			addr_stack @t0, frame.l6
@@ -4044,10 +4044,10 @@ up_cauchy_bound:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l10] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:604
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L151
 			end
 			// @loc poly.hydro:605
@@ -4067,8 +4067,7 @@ up_cauchy_bound:
 			goto .L145
 			.L151:
 			// @loc poly.hydro:607
-			t0 = mem64[stack + frame.l10]
-			if t0 >s 0 then
+			if r_s3 >s 0 then
 				// @loc poly.hydro:608
 				a0 := r_s0
 				addr_stack @t0, frame.l7
@@ -4928,17 +4927,17 @@ _sturm_build:
 		ret
 	end
 
-// @hydro-local _sturm_var_at a *seg.SegAlloc poly.hydro 733 1 4 0 8 7
-// @hydro-local _sturm_var_at seq const*SturmSeq poly.hydro 733 1 3 0 8 7
-// @hydro-local _sturm_var_at x const*br.BigRat poly.hydro 733 0 0 8 8 3
-// @hydro-local _sturm_var_at out_s0 *i32 poly.hydro 733 0 0 16 8 3
-// @hydro-local _sturm_var_at ps const*UPoly poly.hydro 734 0 0 24 8 2
-// @hydro-local _sturm_var_at changes u32 poly.hydro 735 1 1 0 4 6
-// @hydro-local _sturm_var_at last_s i32 poly.hydro 736 0 0 32 4 2
-// @hydro-local _sturm_var_at s0_sign i32 poly.hydro 737 0 0 40 4 2
+// @hydro-local _sturm_var_at a *seg.SegAlloc poly.hydro 733 0 0 8 8 3
+// @hydro-local _sturm_var_at seq const*SturmSeq poly.hydro 733 0 0 16 8 3
+// @hydro-local _sturm_var_at x const*br.BigRat poly.hydro 733 0 0 24 8 3
+// @hydro-local _sturm_var_at out_s0 *i32 poly.hydro 733 0 0 32 8 3
+// @hydro-local _sturm_var_at ps const*UPoly poly.hydro 734 0 0 40 8 2
+// @hydro-local _sturm_var_at changes u32 poly.hydro 735 1 3 0 4 6
+// @hydro-local _sturm_var_at last_s i32 poly.hydro 736 1 2 0 4 6
+// @hydro-local _sturm_var_at s0_sign i32 poly.hydro 737 0 0 48 4 2
 // @hydro-local _sturm_var_at i u32 poly.hydro 738 1 0 0 4 6
-// @hydro-local _sturm_var_at sg i32 poly.hydro 740 0 0 48 4 2
-// @hydro-local _sturm_var_at ok bool poly.hydro 740 1 2 0 1 6
+// @hydro-local _sturm_var_at sg i32 poly.hydro 740 1 1 0 4 6
+// @hydro-local _sturm_var_at ok bool poly.hydro 740 1 4 0 1 6
 // @loc poly.hydro:733
 align 4
 _sturm_var_at:
@@ -4947,20 +4946,19 @@ _sturm_var_at:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l9: u64), align 16
-			r_s4 := a0
-			r_s3 := a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l7: u64), align 16
+			mem64[stack + frame.l0] = a0
+			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
 			// @loc poly.hydro:734
-			t0 := r_s3
+			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0]
 			mem64[stack + frame.l4] = t0
 			// @loc poly.hydro:735
-			r_s1 = 0
+			r_s3 = 0
 			// @loc poly.hydro:736
-			t0 = 0
-			mem64[stack + frame.l6] = t0
+			r_s2 = 0
 			// @loc poly.hydro:737
 			t0 = 0
 			mem64[stack + frame.l7] = t0
@@ -4968,13 +4966,13 @@ _sturm_var_at:
 			r_s0 = 0
 			// @loc poly.hydro:739
 			.L176:
-			t0 := r_s3
+			t0 = mem64[stack + frame.l1]
 			t0 = mem32[t0 + 8]
 			if r_s0 >=u t0 then
 				goto .L177
 			end
 			// @loc poly.hydro:740
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			t0 := r_s0
 			t0 <<= 4
 			t1 = mem64[stack + frame.l4]
@@ -4984,10 +4982,10 @@ _sturm_var_at:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
-			r_s2 := r1
+			r_s1 := t0
+			r_s4 := r1
 			// @loc poly.hydro:741
-			if r_s2 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L178
 			end
 			// @loc poly.hydro:742
@@ -5001,30 +4999,25 @@ _sturm_var_at:
 			// @loc poly.hydro:744
 			if r_s0 == 0 then
 				// @loc poly.hydro:745
-				t0 = mem64[stack + frame.l9]
+				t0 := r_s1
 				mem64[stack + frame.l7] = t0
 			end
 			// @loc poly.hydro:747
-			t0 = mem64[stack + frame.l9]
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc poly.hydro:748
-				t0 = mem64[stack + frame.l6]
-				if t0 == 0 then
+				if r_s2 == 0 then
 					goto .L179
 				end
-				t0 = mem64[stack + frame.l9]
-				t1 = mem64[stack + frame.l6]
-				if t0 == t1 then
+				if r_s1 == r_s2 then
 					goto .L179
 				end
 				// @loc poly.hydro:749
-				t0 := r_s1
+				t0 := r_s3
 				t0:32 += 1
-				r_s1 := t0
+				r_s3 := t0
 				.L179:
 				// @loc poly.hydro:751
-				t0 = mem64[stack + frame.l9]
-				mem64[stack + frame.l6] = t0
+				r_s2 := r_s1
 			end
 			// @loc poly.hydro:753
 			t0 := r_s0
@@ -5042,7 +5035,7 @@ _sturm_var_at:
 				mem32[t1] = t0
 			end
 			// @loc poly.hydro:758
-			t0 := r_s1
+			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
@@ -5056,8 +5049,8 @@ _sturm_var_at:
 // @hydro-local sturm_count_open p const*UPoly poly.hydro 762 1 1 0 8 7
 // @hydro-local sturm_count_open lo const*br.BigRat poly.hydro 762 1 2 0 8 7
 // @hydro-local sturm_count_open hi const*br.BigRat poly.hydro 762 1 3 0 8 7
-// @hydro-local sturm_count_open c_lh i32 poly.hydro 769 0 0 24 4 2
-// @hydro-local sturm_count_open ok_lh bool poly.hydro 769 1 4 0 1 6
+// @hydro-local sturm_count_open c_lh i32 poly.hydro 769 1 4 0 4 6
+// @hydro-local sturm_count_open ok_lh bool poly.hydro 769 0 0 24 1 2
 // @hydro-local sturm_count_open seq SturmSeq poly.hydro 776 0 0 48 16 2
 // @hydro-local sturm_count_open slo i32 poly.hydro 782 0 0 32 4 2
 // @hydro-local sturm_count_open shi i32 poly.hydro 783 0 0 40 4 2
@@ -5075,7 +5068,7 @@ sturm_count_open:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l4: u64, l7: u64, l8: u64, l6: u8[16]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l5: u64, l7: u64, l8: u64, l6: u8[16]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
@@ -5125,10 +5118,11 @@ sturm_count_open:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
-			r_s4 := r1
+			r_s4 := t0
+			mem64[stack + frame.l5] = r1
 			// @loc poly.hydro:770
-			if r_s4 ~= 0 then
+			t0 := r1
+			if t0 ~= 0 then
 				goto .L183
 			end
 			// @loc poly.hydro:771
@@ -5140,8 +5134,7 @@ sturm_count_open:
 			goto .L180
 			.L183:
 			// @loc poly.hydro:773
-			t0 = mem64[stack + frame.l4]
-			if t0 >=s 0 then
+			if r_s4 >=s 0 then
 				// @loc poly.hydro:774
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -5836,32 +5829,32 @@ ra_set_rat:
 // @hydro-local ra_eval_poly_sign q const*UPoly poly.hydro 898 1 1 0 8 7
 // @hydro-local ra_eval_poly_sign alpha const*RealAlg poly.hydro 898 1 2 0 8 7
 // @hydro-local ra_eval_poly_sign qc *br.BigRat poly.hydro 906 1 3 0 8 6
-// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 910 0 0 40 4 2
-// @hydro-local ra_eval_poly_sign ok bool poly.hydro 910 1 3 0 1 6
-// @hydro-local ra_eval_poly_sign p const*UPoly poly.hydro 914 0 0 48 8 2
-// @hydro-local ra_eval_poly_sign g UPoly poly.hydro 915 0 0 120 16 2
+// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 910 1 3 0 4 6
+// @hydro-local ra_eval_poly_sign ok bool poly.hydro 910 1 4 0 1 6
+// @hydro-local ra_eval_poly_sign p const*UPoly poly.hydro 914 0 0 40 8 2
+// @hydro-local ra_eval_poly_sign g UPoly poly.hydro 915 0 0 96 16 2
 // @hydro-local ra_eval_poly_sign cnt u32 poly.hydro 922 1 3 0 4 6
 // @hydro-local ra_eval_poly_sign ok_g bool poly.hydro 922 1 4 0 1 6
-// @hydro-local ra_eval_poly_sign qseq SturmSeq poly.hydro 932 0 0 136 16 2
-// @hydro-local ra_eval_poly_sign lo br.BigRat poly.hydro 939 0 0 152 64 2
-// @hydro-local ra_eval_poly_sign hi br.BigRat poly.hydro 940 0 0 216 64 2
-// @hydro-local ra_eval_poly_sign mid br.BigRat poly.hydro 941 0 0 280 64 2
-// @hydro-local ra_eval_poly_sign two br.BigRat poly.hydro 942 0 0 344 64 2
-// @hydro-local ra_eval_poly_sign _t2 bool poly.hydro 951 0 0 56 1 2
-// @hydro-local ra_eval_poly_sign s_plo i32 poly.hydro 955 0 0 64 4 2
+// @hydro-local ra_eval_poly_sign qseq SturmSeq poly.hydro 932 0 0 112 16 2
+// @hydro-local ra_eval_poly_sign lo br.BigRat poly.hydro 939 0 0 128 64 2
+// @hydro-local ra_eval_poly_sign hi br.BigRat poly.hydro 940 0 0 192 64 2
+// @hydro-local ra_eval_poly_sign mid br.BigRat poly.hydro 941 0 0 256 64 2
+// @hydro-local ra_eval_poly_sign two br.BigRat poly.hydro 942 0 0 320 64 2
+// @hydro-local ra_eval_poly_sign _t2 bool poly.hydro 951 0 0 48 1 2
+// @hydro-local ra_eval_poly_sign s_plo i32 poly.hydro 955 1 3 0 4 6
 // @hydro-local ra_eval_poly_sign ok_pl bool poly.hydro 955 1 2 0 1 6
-// @hydro-local ra_eval_poly_sign slo i32 poly.hydro 961 0 0 72 4 2
-// @hydro-local ra_eval_poly_sign shi i32 poly.hydro 962 0 0 80 4 2
+// @hydro-local ra_eval_poly_sign slo i32 poly.hydro 961 0 0 56 4 2
+// @hydro-local ra_eval_poly_sign shi i32 poly.hydro 962 0 0 64 4 2
 // @hydro-local ra_eval_poly_sign vlo u32 poly.hydro 963 1 2 0 4 6
-// @hydro-local ra_eval_poly_sign ok1 bool poly.hydro 963 1 3 0 1 6
-// @hydro-local ra_eval_poly_sign vhi u32 poly.hydro 964 1 4 0 4 6
-// @hydro-local ra_eval_poly_sign ok2 bool poly.hydro 964 0 0 88 1 2
-// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 969 0 0 96 4 2
-// @hydro-local ra_eval_poly_sign oks bool poly.hydro 969 1 2 0 1 6
-// @hydro-local ra_eval_poly_sign s_pm i32 poly.hydro 976 0 0 104 4 2
-// @hydro-local ra_eval_poly_sign ok_pm bool poly.hydro 976 1 2 0 1 6
-// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 981 0 0 112 4 2
-// @hydro-local ra_eval_poly_sign oks bool poly.hydro 981 1 2 0 1 6
+// @hydro-local ra_eval_poly_sign ok1 bool poly.hydro 963 1 4 0 1 6
+// @hydro-local ra_eval_poly_sign vhi u32 poly.hydro 964 0 0 72 4 2
+// @hydro-local ra_eval_poly_sign ok2 bool poly.hydro 964 0 0 80 1 2
+// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 969 1 2 0 4 6
+// @hydro-local ra_eval_poly_sign oks bool poly.hydro 969 1 4 0 1 6
+// @hydro-local ra_eval_poly_sign s_pm i32 poly.hydro 976 1 2 0 4 6
+// @hydro-local ra_eval_poly_sign ok_pm bool poly.hydro 976 1 4 0 1 6
+// @hydro-local ra_eval_poly_sign sg i32 poly.hydro 981 1 4 0 4 6
+// @hydro-local ra_eval_poly_sign oks bool poly.hydro 981 0 0 88 1 2
 // @loc poly.hydro:898
 align 4
 ra_eval_poly_sign:
@@ -5870,7 +5863,7 @@ ra_eval_poly_sign:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l4: u64, l6: u64, l15: u64, l16: u64, l18: u64, l19: u64, l23: u64, l24: u64, l26: u64, l28: u64, l7: u8[16], l10: u8[16], l11: u8[64], l12: u8[64], l13: u8[64], l14: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l6: u64, l15: u64, l18: u64, l19: u64, l22: u64, l23: u64, l29: u64, l7: u8[16], l10: u8[16], l11: u8[64], l12: u8[64], l13: u8[64], l14: u8[64]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
@@ -5949,12 +5942,12 @@ ra_eval_poly_sign:
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l4] = t0
-				r_s3 := r1
+				r_s3 := t0
+				r_s4 := r1
 				// @loc poly.hydro:911
-				t0 = mem64[stack + frame.l4]
-				mem64[stack + frame.e0] = t0
 				t0 := r_s3
+				mem64[stack + frame.e0] = t0
+				t0 := r_s4
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L208
@@ -6224,7 +6217,7 @@ ra_eval_poly_sign:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l16] = t0
+			r_s3 := t0
 			r_s2 := r1
 			// @loc poly.hydro:956
 			if r_s2 ~= 0 then
@@ -6291,7 +6284,7 @@ ra_eval_poly_sign:
 			invoke _sturm_var_at
 			t0:32 := r0:32
 			r_s2 := t0
-			r_s3 := r1
+			r_s4 := r1
 			// @loc poly.hydro:964
 			a0 := r_s0
 			addr_stack @t0, frame.l10
@@ -6302,10 +6295,10 @@ ra_eval_poly_sign:
 			a3 := t0
 			invoke _sturm_var_at
 			t0:32 := r0:32
-			r_s4 := t0
+			mem64[stack + frame.l22] = t0
 			mem64[stack + frame.l23] = r1
 			// @loc poly.hydro:965
-			if r_s3 == 0 then
+			if r_s4 == 0 then
 				goto .L221
 			end
 			t0 = mem64[stack + frame.l23]
@@ -6364,7 +6357,8 @@ ra_eval_poly_sign:
 			if t0 == 0 then
 				goto .L222
 			end
-			if r_s2 ~= r_s4 then
+			t0 = mem64[stack + frame.l22]
+			if r_s2 ~= t0 then
 				goto .L222
 			end
 			// @loc poly.hydro:969
@@ -6375,12 +6369,12 @@ ra_eval_poly_sign:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l24] = t0
-			r_s2 := r1
+			r_s2 := t0
+			r_s4 := r1
 			// @loc poly.hydro:970
-			t0 = mem64[stack + frame.l24]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			mem64[stack + frame.dr0] = r0
@@ -6495,10 +6489,10 @@ ra_eval_poly_sign:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l26] = t0
-			r_s2 := r1
+			r_s2 := t0
+			r_s4 := r1
 			// @loc poly.hydro:977
-			if r_s2 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L225
 			end
 			// @loc poly.hydro:978
@@ -6544,8 +6538,7 @@ ra_eval_poly_sign:
 			goto .L208
 			.L225:
 			// @loc poly.hydro:980
-			t0 = mem64[stack + frame.l26]
-			if t0 == 0 then
+			if r_s2 == 0 then
 				// @loc poly.hydro:981
 				a0 := r_s0
 				a1 := r_s1
@@ -6554,12 +6547,12 @@ ra_eval_poly_sign:
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l28] = t0
-				r_s2 := r1
+				r_s4 := t0
+				mem64[stack + frame.l29] = r1
 				// @loc poly.hydro:982
-				t0 = mem64[stack + frame.l28]
+				t0 := r_s4
 				mem64[stack + frame.e0] = t0
-				t0 := r_s2
+				t0 = mem64[stack + frame.l29]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				mem64[stack + frame.dr0] = r0
@@ -6599,9 +6592,8 @@ ra_eval_poly_sign:
 				goto .L208
 			end
 			// @loc poly.hydro:984
-			t0 = mem64[stack + frame.l26]
-			t1 = mem64[stack + frame.l16]
-			t0 *= t1
+			t0 := r_s2
+			t0 *= r_s3
 			t0 = sext32(t0)
 			if t0 <s 0 then
 				// @loc poly.hydro:985
@@ -6712,8 +6704,7 @@ ra_eval_poly_sign:
 				goto .L208
 				.L227:
 				// @loc poly.hydro:992
-				t0 = mem64[stack + frame.l26]
-				mem64[stack + frame.l16] = t0
+				r_s3 := r_s2
 			end
 			goto .L218
 			.L219:
@@ -6796,53 +6787,53 @@ ra_eval_poly_sign:
 // @hydro-local ra_cmp a *seg.SegAlloc poly.hydro 999 1 0 0 8 7
 // @hydro-local ra_cmp x const*RealAlg poly.hydro 999 1 2 0 8 7
 // @hydro-local ra_cmp y const*RealAlg poly.hydro 999 1 1 0 8 7
-// @hydro-local ra_cmp c i32 poly.hydro 1004 0 0 40 4 2
-// @hydro-local ra_cmp ok bool poly.hydro 1004 1 3 0 1 6
-// @hydro-local ra_cmp c_hl i32 poly.hydro 1008 0 0 48 4 2
-// @hydro-local ra_cmp ok1 bool poly.hydro 1008 1 3 0 1 6
-// @hydro-local ra_cmp c_lh i32 poly.hydro 1021 0 0 56 4 2
-// @hydro-local ra_cmp ok2 bool poly.hydro 1021 1 3 0 1 6
+// @hydro-local ra_cmp c i32 poly.hydro 1004 1 3 0 4 6
+// @hydro-local ra_cmp ok bool poly.hydro 1004 1 4 0 1 6
+// @hydro-local ra_cmp c_hl i32 poly.hydro 1008 1 3 0 4 6
+// @hydro-local ra_cmp ok1 bool poly.hydro 1008 1 4 0 1 6
+// @hydro-local ra_cmp c_lh i32 poly.hydro 1021 1 3 0 4 6
+// @hydro-local ra_cmp ok2 bool poly.hydro 1021 1 4 0 1 6
 // @hydro-local ra_cmp p const*UPoly poly.hydro 1038 1 3 0 8 6
-// @hydro-local ra_cmp sx i32 poly.hydro 1039 0 0 64 4 2
-// @hydro-local ra_cmp oks bool poly.hydro 1039 1 4 0 1 6
-// @hydro-local ra_cmp slo i32 poly.hydro 1040 0 0 72 4 2
-// @hydro-local ra_cmp okl bool poly.hydro 1040 1 3 0 1 6
-// @hydro-local ra_cmp c i32 poly.hydro 1052 0 0 80 4 2
-// @hydro-local ra_cmp ok bool poly.hydro 1052 1 3 0 1 6
-// @hydro-local ra_cmp ilo br.BigRat poly.hydro 1057 0 0 176 64 2
-// @hydro-local ra_cmp ihi br.BigRat poly.hydro 1058 0 0 240 64 2
-// @hydro-local ra_cmp c_ll i32 poly.hydro 1063 0 0 88 4 2
-// @hydro-local ra_cmp ok3 bool poly.hydro 1063 1 3 0 1 6
-// @hydro-local ra_cmp c_hh i32 poly.hydro 1064 0 0 96 4 2
-// @hydro-local ra_cmp ok4 bool poly.hydro 1064 1 4 0 1 6
-// @hydro-local ra_cmp g UPoly poly.hydro 1087 0 0 304 16 2
+// @hydro-local ra_cmp sx i32 poly.hydro 1039 1 4 0 4 6
+// @hydro-local ra_cmp oks bool poly.hydro 1039 0 0 40 1 2
+// @hydro-local ra_cmp slo i32 poly.hydro 1040 1 3 0 4 6
+// @hydro-local ra_cmp okl bool poly.hydro 1040 0 0 48 1 2
+// @hydro-local ra_cmp c i32 poly.hydro 1052 1 3 0 4 6
+// @hydro-local ra_cmp ok bool poly.hydro 1052 1 4 0 1 6
+// @hydro-local ra_cmp ilo br.BigRat poly.hydro 1057 0 0 96 64 2
+// @hydro-local ra_cmp ihi br.BigRat poly.hydro 1058 0 0 160 64 2
+// @hydro-local ra_cmp c_ll i32 poly.hydro 1063 1 3 0 4 6
+// @hydro-local ra_cmp ok3 bool poly.hydro 1063 1 4 0 1 6
+// @hydro-local ra_cmp c_hh i32 poly.hydro 1064 0 0 56 4 2
+// @hydro-local ra_cmp ok4 bool poly.hydro 1064 0 0 64 1 2
+// @hydro-local ra_cmp g UPoly poly.hydro 1087 0 0 224 16 2
 // @hydro-local ra_cmp cnt u32 poly.hydro 1094 1 3 0 4 6
 // @hydro-local ra_cmp ok_g bool poly.hydro 1094 1 4 0 1 6
-// @hydro-local ra_cmp xlo br.BigRat poly.hydro 1104 0 0 320 64 2
-// @hydro-local ra_cmp xhi br.BigRat poly.hydro 1105 0 0 384 64 2
-// @hydro-local ra_cmp ylo br.BigRat poly.hydro 1106 0 0 448 64 2
-// @hydro-local ra_cmp yhi br.BigRat poly.hydro 1107 0 0 512 64 2
-// @hydro-local ra_cmp mid br.BigRat poly.hydro 1108 0 0 576 64 2
-// @hydro-local ra_cmp two br.BigRat poly.hydro 1109 0 0 640 64 2
-// @hydro-local ra_cmp _t2 bool poly.hydro 1122 0 0 104 1 2
-// @hydro-local ra_cmp px const*UPoly poly.hydro 1126 1 2 0 8 6
-// @hydro-local ra_cmp py const*UPoly poly.hydro 1127 1 3 0 8 6
-// @hydro-local ra_cmp sxlo i32 poly.hydro 1128 0 0 112 4 2
+// @hydro-local ra_cmp xlo br.BigRat poly.hydro 1104 0 0 240 64 2
+// @hydro-local ra_cmp xhi br.BigRat poly.hydro 1105 0 0 304 64 2
+// @hydro-local ra_cmp ylo br.BigRat poly.hydro 1106 0 0 368 64 2
+// @hydro-local ra_cmp yhi br.BigRat poly.hydro 1107 0 0 432 64 2
+// @hydro-local ra_cmp mid br.BigRat poly.hydro 1108 0 0 496 64 2
+// @hydro-local ra_cmp two br.BigRat poly.hydro 1109 0 0 560 64 2
+// @hydro-local ra_cmp _t2 bool poly.hydro 1122 0 0 72 1 2
+// @hydro-local ra_cmp px const*UPoly poly.hydro 1126 0 0 80 8 2
+// @hydro-local ra_cmp py const*UPoly poly.hydro 1127 0 0 88 8 2
+// @hydro-local ra_cmp sxlo i32 poly.hydro 1128 1 2 0 4 6
 // @hydro-local ra_cmp okx bool poly.hydro 1128 1 1 0 1 6
-// @hydro-local ra_cmp sylo i32 poly.hydro 1129 0 0 120 4 2
+// @hydro-local ra_cmp sylo i32 poly.hydro 1129 1 3 0 4 6
 // @hydro-local ra_cmp oky bool poly.hydro 1129 1 4 0 1 6
-// @hydro-local ra_cmp c1 i32 poly.hydro 1134 0 0 128 4 2
-// @hydro-local ra_cmp okc1 bool poly.hydro 1134 1 1 0 1 6
-// @hydro-local ra_cmp c2 i32 poly.hydro 1141 0 0 136 4 2
-// @hydro-local ra_cmp okc2 bool poly.hydro 1141 1 1 0 1 6
-// @hydro-local ra_cmp cx_o i32 poly.hydro 1149 0 0 144 4 2
-// @hydro-local ra_cmp okxo bool poly.hydro 1149 1 1 0 1 6
-// @hydro-local ra_cmp sm i32 poly.hydro 1157 0 0 152 4 2
-// @hydro-local ra_cmp okm bool poly.hydro 1157 1 1 0 1 6
-// @hydro-local ra_cmp cy_o i32 poly.hydro 1177 0 0 160 4 2
-// @hydro-local ra_cmp okyo bool poly.hydro 1177 1 1 0 1 6
-// @hydro-local ra_cmp smy i32 poly.hydro 1185 0 0 168 4 2
-// @hydro-local ra_cmp okmy bool poly.hydro 1185 1 1 0 1 6
+// @hydro-local ra_cmp c1 i32 poly.hydro 1134 1 1 0 4 6
+// @hydro-local ra_cmp okc1 bool poly.hydro 1134 1 4 0 1 6
+// @hydro-local ra_cmp c2 i32 poly.hydro 1141 1 1 0 4 6
+// @hydro-local ra_cmp okc2 bool poly.hydro 1141 1 4 0 1 6
+// @hydro-local ra_cmp cx_o i32 poly.hydro 1149 1 1 0 4 6
+// @hydro-local ra_cmp okxo bool poly.hydro 1149 1 4 0 1 6
+// @hydro-local ra_cmp sm i32 poly.hydro 1157 1 1 0 4 6
+// @hydro-local ra_cmp okm bool poly.hydro 1157 1 4 0 1 6
+// @hydro-local ra_cmp cy_o i32 poly.hydro 1177 1 1 0 4 6
+// @hydro-local ra_cmp okyo bool poly.hydro 1177 1 4 0 1 6
+// @hydro-local ra_cmp smy i32 poly.hydro 1185 1 1 0 4 6
+// @hydro-local ra_cmp okmy bool poly.hydro 1185 1 4 0 1 6
 // @loc poly.hydro:999
 align 4
 ra_cmp:
@@ -6851,7 +6842,7 @@ ra_cmp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l3: u64, l5: u64, l7: u64, l10: u64, l12: u64, l14: u64, l18: u64, l20: u64, l31: u64, l34: u64, l36: u64, l38: u64, l40: u64, l42: u64, l44: u64, l46: u64, l48: u64, l16: u8[64], l17: u8[64], l22: u8[16], l25: u8[64], l26: u8[64], l27: u8[64], l28: u8[64], l29: u8[64], l30: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, dr0: u64, dr1: u64, l11: u64, l13: u64, l20: u64, l21: u64, l31: u64, l32: u64, l33: u64, l16: u8[64], l17: u8[64], l22: u8[16], l25: u8[64], l26: u8[64], l27: u8[64], l28: u8[64], l29: u8[64], l30: u8[64]), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
@@ -6904,12 +6895,12 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l3] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1005
-			t0 = mem64[stack + frame.l3]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s3
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			goto .L228
@@ -6930,10 +6921,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1009
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L232
 			end
 			// @loc poly.hydro:1010
@@ -6945,11 +6936,9 @@ ra_cmp:
 			goto .L228
 			.L232:
 			// @loc poly.hydro:1012
-			t0 = mem64[stack + frame.l5]
-			if t0 <=s 0 then
+			if r_s3 <=s 0 then
 				// @loc poly.hydro:1013
-				t0 = mem64[stack + frame.l5]
-				if t0 <s 0 then
+				if r_s3 <s 0 then
 					// @loc poly.hydro:1014
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.e0] = t0
@@ -7002,10 +6991,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l7] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1022
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L235
 			end
 			// @loc poly.hydro:1023
@@ -7017,11 +7006,9 @@ ra_cmp:
 			goto .L228
 			.L235:
 			// @loc poly.hydro:1025
-			t0 = mem64[stack + frame.l7]
-			if t0 >=s 0 then
+			if r_s3 >=s 0 then
 				// @loc poly.hydro:1026
-				t0 = mem64[stack + frame.l7]
-				if t0 >s 0 then
+				if r_s3 >s 0 then
 					// @loc poly.hydro:1027
 					t0 = 1
 					mem64[stack + frame.e0] = t0
@@ -7081,8 +7068,8 @@ ra_cmp:
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l10] = t0
-				r_s4 := r1
+				r_s4 := t0
+				mem64[stack + frame.l11] = r1
 				// @loc poly.hydro:1040
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -7097,13 +7084,15 @@ ra_cmp:
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l12] = t0
-				r_s3 := r1
+				r_s3 := t0
+				mem64[stack + frame.l13] = r1
 				// @loc poly.hydro:1041
-				if r_s4 == 0 then
+				t0 = mem64[stack + frame.l11]
+				if t0 == 0 then
 					goto .L239
 				end
-				if r_s3 ~= 0 then
+				t0 = mem64[stack + frame.l13]
+				if t0 ~= 0 then
 					goto .L238
 				end
 				.L239:
@@ -7116,8 +7105,7 @@ ra_cmp:
 				goto .L228
 				.L238:
 				// @loc poly.hydro:1044
-				t0 = mem64[stack + frame.l10]
-				if t0 == 0 then
+				if r_s4 == 0 then
 					// @loc poly.hydro:1045
 					t0 = 0
 					mem64[stack + frame.e0] = t0
@@ -7127,9 +7115,8 @@ ra_cmp:
 					goto .L228
 				end
 				// @loc poly.hydro:1047
-				t0 = mem64[stack + frame.l10]
-				t1 = mem64[stack + frame.l12]
-				t0 *= t1
+				t0 := r_s4
+				t0 *= r_s3
 				t0 = sext32(t0)
 				if t0 >s 0 then
 					// @loc poly.hydro:1048
@@ -7159,14 +7146,14 @@ ra_cmp:
 					invoke ra_cmp
 					t0 := r0
 					t0 = sext32(t0)
-					mem64[stack + frame.l14] = t0
-					r_s3 := r1
+					r_s3 := t0
+					r_s4 := r1
 					// @loc poly.hydro:1053
-					t0 = mem64[stack + frame.l14]
+					t0 := r_s3
 					t0 = -t0
 					t0 = sext32(t0)
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s4
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					goto .L228
@@ -7198,8 +7185,8 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l18] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1064
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
@@ -7217,12 +7204,13 @@ ra_cmp:
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l20] = t0
-			r_s4 := r1
+			mem64[stack + frame.l21] = r1
 			// @loc poly.hydro:1065
-			if r_s3 == 0 then
+			if r_s4 == 0 then
 				goto .L241
 			end
-			if r_s4 ~= 0 then
+			t0 = mem64[stack + frame.l21]
+			if t0 ~= 0 then
 				goto .L240
 			end
 			.L241:
@@ -7249,8 +7237,7 @@ ra_cmp:
 			goto .L228
 			.L240:
 			// @loc poly.hydro:1068
-			t0 = mem64[stack + frame.l18]
-			if t0 >=s 0 then
+			if r_s3 >=s 0 then
 				// @loc poly.hydro:1069
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
@@ -7720,31 +7707,31 @@ ra_cmp:
 			a0 := r_s2
 			invoke ra_poly_c
 			t0 := r0
-			r_s2 := t0
+			mem64[stack + frame.l32] = t0
 			// @loc poly.hydro:1127
 			a0 := r_s1
 			invoke ra_poly_c
 			t0 := r0
-			r_s3 := t0
+			mem64[stack + frame.l33] = t0
 			// @loc poly.hydro:1128
 			a0 := r_s0
-			a1 := r_s2
+			a1 = mem64[stack + frame.l32]
 			addr_stack @t0, frame.l25
 			a2 := t0
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l34] = t0
+			r_s2 := t0
 			r_s1 := r1
 			// @loc poly.hydro:1129
 			a0 := r_s0
-			a1 := r_s3
+			a1 = mem64[stack + frame.l33]
 			addr_stack @t0, frame.l27
 			a2 := t0
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l36] = t0
+			r_s3 := t0
 			r_s4 := r1
 			// @loc poly.hydro:1130
 			if r_s1 == 0 then
@@ -7822,10 +7809,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l38] = t0
-			r_s1 := r1
+			r_s1 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1135
-			if r_s1 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L255
 			end
 			// @loc poly.hydro:1136
@@ -7886,8 +7873,7 @@ ra_cmp:
 			goto .L228
 			.L255:
 			// @loc poly.hydro:1138
-			t0 = mem64[stack + frame.l38]
-			if t0 <=s 0 then
+			if r_s1 <=s 0 then
 				// @loc poly.hydro:1139
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
@@ -7954,10 +7940,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l40] = t0
-			r_s1 := r1
+			r_s1 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1142
-			if r_s1 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L256
 			end
 			// @loc poly.hydro:1143
@@ -8018,8 +8004,7 @@ ra_cmp:
 			goto .L228
 			.L256:
 			// @loc poly.hydro:1145
-			t0 = mem64[stack + frame.l40]
-			if t0 >=s 0 then
+			if r_s1 >=s 0 then
 				// @loc poly.hydro:1146
 				t0 = 1
 				mem64[stack + frame.e0] = t0
@@ -8086,10 +8071,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l42] = t0
-			r_s1 := r1
+			r_s1 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1150
-			if r_s1 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L257
 			end
 			// @loc poly.hydro:1151
@@ -8150,8 +8135,7 @@ ra_cmp:
 			goto .L228
 			.L257:
 			// @loc poly.hydro:1153
-			t0 = mem64[stack + frame.l42]
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				// @loc poly.hydro:1154
 				a0 := r_s0
 				addr_stack @t0, frame.l29
@@ -8237,16 +8221,16 @@ ra_cmp:
 				.L258:
 				// @loc poly.hydro:1157
 				a0 := r_s0
-				a1 := r_s2
+				a1 = mem64[stack + frame.l32]
 				addr_stack @t0, frame.l29
 				a2 := t0
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l44] = t0
-				r_s1 := r1
+				r_s1 := t0
+				r_s4 := r1
 				// @loc poly.hydro:1158
-				if r_s1 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L260
 				end
 				// @loc poly.hydro:1159
@@ -8307,8 +8291,7 @@ ra_cmp:
 				goto .L228
 				.L260:
 				// @loc poly.hydro:1161
-				t0 = mem64[stack + frame.l44]
-				if t0 == 0 then
+				if r_s1 == 0 then
 					// @loc poly.hydro:1162
 					a0 := r_s0
 					addr_stack @t0, frame.l25
@@ -8390,9 +8373,8 @@ ra_cmp:
 					.L261:
 				else
 					// @loc poly.hydro:1165
-					t0 = mem64[stack + frame.l44]
-					t1 = mem64[stack + frame.l34]
-					t0 *= t1
+					t0 := r_s1
+					t0 *= r_s2
 					t0 = sext32(t0)
 					if t0 <s 0 then
 						// @loc poly.hydro:1166
@@ -8533,8 +8515,7 @@ ra_cmp:
 						goto .L228
 						.L264:
 						// @loc poly.hydro:1173
-						t0 = mem64[stack + frame.l44]
-						mem64[stack + frame.l34] = t0
+						r_s2 := r_s1
 					end
 				end
 			end
@@ -8547,10 +8528,10 @@ ra_cmp:
 			invoke br.br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l46] = t0
-			r_s1 := r1
+			r_s1 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1178
-			if r_s1 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L265
 			end
 			// @loc poly.hydro:1179
@@ -8611,8 +8592,7 @@ ra_cmp:
 			goto .L228
 			.L265:
 			// @loc poly.hydro:1181
-			t0 = mem64[stack + frame.l46]
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				// @loc poly.hydro:1182
 				a0 := r_s0
 				addr_stack @t0, frame.l29
@@ -8698,16 +8678,16 @@ ra_cmp:
 				.L266:
 				// @loc poly.hydro:1185
 				a0 := r_s0
-				a1 := r_s3
+				a1 = mem64[stack + frame.l33]
 				addr_stack @t0, frame.l29
 				a2 := t0
 				invoke up_sign_at_rat
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l48] = t0
-				r_s1 := r1
+				r_s1 := t0
+				r_s4 := r1
 				// @loc poly.hydro:1186
-				if r_s1 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L268
 				end
 				// @loc poly.hydro:1187
@@ -8768,8 +8748,7 @@ ra_cmp:
 				goto .L228
 				.L268:
 				// @loc poly.hydro:1189
-				t0 = mem64[stack + frame.l48]
-				if t0 == 0 then
+				if r_s1 == 0 then
 					// @loc poly.hydro:1190
 					a0 := r_s0
 					addr_stack @t0, frame.l27
@@ -8851,9 +8830,8 @@ ra_cmp:
 					.L269:
 				else
 					// @loc poly.hydro:1193
-					t0 = mem64[stack + frame.l48]
-					t1 = mem64[stack + frame.l36]
-					t0 *= t1
+					t0 := r_s1
+					t0 *= r_s3
 					t0 = sext32(t0)
 					if t0 <s 0 then
 						// @loc poly.hydro:1194
@@ -8994,8 +8972,7 @@ ra_cmp:
 						goto .L228
 						.L272:
 						// @loc poly.hydro:1201
-						t0 = mem64[stack + frame.l48]
-						mem64[stack + frame.l36] = t0
+						r_s3 := r_s1
 					end
 				end
 			end
@@ -9113,52 +9090,52 @@ ra_cmp:
 // @hydro-local sturm_isolate_roots out_len *u32 poly.hydro 1213 0 0 40 8 3
 // @hydro-local sturm_isolate_roots out_cap *u32 poly.hydro 1214 0 0 48 8 3
 // @hydro-local sturm_isolate_roots base_len u32 poly.hydro 1222 0 0 56 4 2
-// @hydro-local sturm_isolate_roots seq SturmSeq poly.hydro 1223 0 0 224 16 2
+// @hydro-local sturm_isolate_roots seq SturmSeq poly.hydro 1223 0 0 208 16 2
 // @hydro-local sturm_isolate_roots s0 const*UPoly poly.hydro 1230 0 0 64 8 2
-// @hydro-local sturm_isolate_roots bound br.BigRat poly.hydro 1236 0 0 240 64 2
-// @hydro-local sturm_isolate_roots neg_b br.BigRat poly.hydro 1237 0 0 304 64 2
-// @hydro-local sturm_isolate_roots two br.BigRat poly.hydro 1238 0 0 368 64 2
+// @hydro-local sturm_isolate_roots bound br.BigRat poly.hydro 1236 0 0 224 64 2
+// @hydro-local sturm_isolate_roots neg_b br.BigRat poly.hydro 1237 0 0 288 64 2
+// @hydro-local sturm_isolate_roots two br.BigRat poly.hydro 1238 0 0 352 64 2
 // @hydro-local sturm_isolate_roots _t2 bool poly.hydro 1245 0 0 72 1 2
-// @hydro-local sturm_isolate_roots sl i32 poly.hydro 1254 0 0 80 4 2
-// @hydro-local sturm_isolate_roots ok1 bool poly.hydro 1254 1 1 0 1 6
-// @hydro-local sturm_isolate_roots sh i32 poly.hydro 1255 0 0 88 4 2
-// @hydro-local sturm_isolate_roots ok2 bool poly.hydro 1255 1 2 0 1 6
+// @hydro-local sturm_isolate_roots sl i32 poly.hydro 1254 1 1 0 4 6
+// @hydro-local sturm_isolate_roots ok1 bool poly.hydro 1254 1 2 0 1 6
+// @hydro-local sturm_isolate_roots sh i32 poly.hydro 1255 1 3 0 4 6
+// @hydro-local sturm_isolate_roots ok2 bool poly.hydro 1255 1 4 0 1 6
 // @hydro-local sturm_isolate_roots vlo0 u32 poly.hydro 1267 1 3 0 4 6
 // @hydro-local sturm_isolate_roots okv1 bool poly.hydro 1267 1 1 0 1 6
 // @hydro-local sturm_isolate_roots vhi0 u32 poly.hydro 1268 1 4 0 4 6
 // @hydro-local sturm_isolate_roots okv2 bool poly.hydro 1268 1 2 0 1 6
-// @hydro-local sturm_isolate_roots stk_ptr *u8 poly.hydro 1277 0 0 96 8 2
+// @hydro-local sturm_isolate_roots stk_ptr *u8 poly.hydro 1277 0 0 80 8 2
 // @hydro-local sturm_isolate_roots stk_len u32 poly.hydro 1278 1 1 0 4 6
-// @hydro-local sturm_isolate_roots stk_cap u32 poly.hydro 1279 0 0 104 4 2
+// @hydro-local sturm_isolate_roots stk_cap u32 poly.hydro 1279 0 0 88 4 2
 // @hydro-local sturm_isolate_roots sp0 *u8 poly.hydro 1280 1 2 0 8 6
-// @hydro-local sturm_isolate_roots sc0 u32 poly.hydro 1280 0 0 112 4 2
+// @hydro-local sturm_isolate_roots sc0 u32 poly.hydro 1280 0 0 96 4 2
 // @hydro-local sturm_isolate_roots stk *IsoItem poly.hydro 1286 1 2 0 8 6
 // @hydro-local sturm_isolate_roots ok_all bool poly.hydro 1301 1 3 0 1 6
-// @hydro-local sturm_isolate_roots cur_lo br.BigRat poly.hydro 1305 0 0 432 64 2
-// @hydro-local sturm_isolate_roots cur_hi br.BigRat poly.hydro 1306 0 0 496 64 2
+// @hydro-local sturm_isolate_roots cur_lo br.BigRat poly.hydro 1305 0 0 416 64 2
+// @hydro-local sturm_isolate_roots cur_hi br.BigRat poly.hydro 1306 0 0 480 64 2
 // @hydro-local sturm_isolate_roots ok_cp bool poly.hydro 1309 1 4 0 1 6
-// @hydro-local sturm_isolate_roots cur_vlo u32 poly.hydro 1310 0 0 120 4 2
-// @hydro-local sturm_isolate_roots cur_vhi u32 poly.hydro 1311 0 0 128 4 2
-// @hydro-local sturm_isolate_roots lo_r u32 poly.hydro 1312 0 0 136 4 2
-// @hydro-local sturm_isolate_roots hi_r u32 poly.hydro 1313 0 0 144 4 2
+// @hydro-local sturm_isolate_roots cur_vlo u32 poly.hydro 1310 0 0 104 4 2
+// @hydro-local sturm_isolate_roots cur_vhi u32 poly.hydro 1311 0 0 112 4 2
+// @hydro-local sturm_isolate_roots lo_r u32 poly.hydro 1312 0 0 120 4 2
+// @hydro-local sturm_isolate_roots hi_r u32 poly.hydro 1313 0 0 128 4 2
 // @hydro-local sturm_isolate_roots np *u8 poly.hydro 1331 1 4 0 8 6
-// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1331 0 0 152 4 2
-// @hydro-local sturm_isolate_roots arr *RealAlg poly.hydro 1340 0 0 160 8 2
+// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1331 0 0 136 4 2
+// @hydro-local sturm_isolate_roots arr *RealAlg poly.hydro 1340 0 0 144 8 2
 // @hydro-local sturm_isolate_roots idx u32 poly.hydro 1341 1 4 0 4 6
 // @hydro-local sturm_isolate_roots cnt u32 poly.hydro 1362 1 4 0 4 6
 // @hydro-local sturm_isolate_roots np *u8 poly.hydro 1371 1 4 0 8 6
-// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1371 0 0 168 4 2
-// @hydro-local sturm_isolate_roots arr *RealAlg poly.hydro 1380 0 0 176 8 2
+// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1371 0 0 152 4 2
+// @hydro-local sturm_isolate_roots arr *RealAlg poly.hydro 1380 0 0 160 8 2
 // @hydro-local sturm_isolate_roots idx u32 poly.hydro 1381 1 4 0 4 6
-// @hydro-local sturm_isolate_roots mid br.BigRat poly.hydro 1399 0 0 560 64 2
-// @hydro-local sturm_isolate_roots smid i32 poly.hydro 1408 0 0 184 4 2
-// @hydro-local sturm_isolate_roots vmid u32 poly.hydro 1409 0 0 192 4 2
+// @hydro-local sturm_isolate_roots mid br.BigRat poly.hydro 1399 0 0 544 64 2
+// @hydro-local sturm_isolate_roots smid i32 poly.hydro 1408 0 0 168 4 2
+// @hydro-local sturm_isolate_roots vmid u32 poly.hydro 1409 0 0 176 4 2
 // @hydro-local sturm_isolate_roots okm bool poly.hydro 1409 1 4 0 1 6
-// @hydro-local sturm_isolate_roots v_left_mid u32 poly.hydro 1417 0 0 200 4 2
-// @hydro-local sturm_isolate_roots mid_r u32 poly.hydro 1418 0 0 208 4 2
+// @hydro-local sturm_isolate_roots v_left_mid u32 poly.hydro 1417 0 0 184 4 2
+// @hydro-local sturm_isolate_roots mid_r u32 poly.hydro 1418 0 0 192 4 2
 // @hydro-local sturm_isolate_roots need_push u32 poly.hydro 1425 1 4 0 4 6
 // @hydro-local sturm_isolate_roots np *u8 poly.hydro 1443 1 4 0 8 6
-// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1443 0 0 216 4 2
+// @hydro-local sturm_isolate_roots nc u32 poly.hydro 1443 0 0 200 4 2
 // @hydro-local sturm_isolate_roots si u32 poly.hydro 1507 1 4 0 4 6
 // @loc poly.hydro:1209
 align 4
@@ -9175,7 +9152,7 @@ sturm_isolate_roots:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l11: u64, l12: u64, l14: u64, l20: u64, l22: u64, l24: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l40: u64, l41: u64, l44: u64, l45: u64, l47: u64, l48: u64, l51: u64, l6: u8[16], l8: u8[64], l9: u8[64], l10: u8[64], l27: u8[64], l28: u8[64], l43: u8[64]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l7: u64, l11: u64, l20: u64, l22: u64, l24: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l40: u64, l41: u64, l44: u64, l45: u64, l47: u64, l48: u64, l51: u64, l6: u8[16], l8: u8[64], l9: u8[64], l10: u8[64], l27: u8[64], l28: u8[64], l43: u8[64]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			r_s1 := a1
@@ -9373,8 +9350,8 @@ sturm_isolate_roots:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l12] = t0
-			r_s1 := r1
+			r_s1 := t0
+			r_s2 := r1
 			// @loc poly.hydro:1255
 			a0 := r_s0
 			a1 = mem64[stack + frame.l7]
@@ -9383,13 +9360,13 @@ sturm_isolate_roots:
 			invoke up_sign_at_rat
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
-			r_s2 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc poly.hydro:1256
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				goto .L282
 			end
-			if r_s2 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L281
 			end
 			.L282:
@@ -9420,12 +9397,10 @@ sturm_isolate_roots:
 			goto .L273
 			.L281:
 			// @loc poly.hydro:1259
-			t0 = mem64[stack + frame.l12]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				goto .L283
 			end
-			t0 = mem64[stack + frame.l14]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				goto .L283
 			end
 			// @loc poly.hydro:1260
@@ -11006,8 +10981,8 @@ sturm_isolate_roots:
 // @hydro-local ra_fmt found_k bool poly.hydro 1533 0 0 64 1 2
 // @hydro-local ra_fmt rarr const*RealAlg poly.hydro 1535 0 0 72 8 2
 // @hydro-local ra_fmt i u32 poly.hydro 1536 1 1 0 4 6
-// @hydro-local ra_fmt c i32 poly.hydro 1538 0 0 80 4 2
-// @hydro-local ra_fmt ok bool poly.hydro 1538 1 4 0 1 6
+// @hydro-local ra_fmt c i32 poly.hydro 1538 1 4 0 4 6
+// @hydro-local ra_fmt ok bool poly.hydro 1538 0 0 80 1 2
 // @hydro-local ra_fmt rarr_m *RealAlg poly.hydro 1548 1 3 0 8 6
 // @hydro-local ra_fmt i u32 poly.hydro 1549 1 1 0 4 6
 // @hydro-local ra_fmt s_ro const*u8 poly.hydro 1561 1 1 0 8 6
@@ -11027,7 +11002,7 @@ ra_fmt:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l17: u64, l19: u64, l21: u64, l22: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l17: u64, l19: u64, l21: u64, l22: u64), outargs 48, align 16
 			r_s2 := a0
 			r_s3 := a1
 			r_s0 := a2
@@ -11131,14 +11106,14 @@ ra_fmt:
 				invoke ra_cmp
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l11] = t0
-				r_s4 := r1
+				r_s4 := t0
+				mem64[stack + frame.l12] = r1
 				// @loc poly.hydro:1539
-				if r_s4 == 0 then
+				t0 := r1
+				if t0 == 0 then
 					goto .L319
 				end
-				t0 = mem64[stack + frame.l11]
-				if t0 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L319
 				end
 				// @loc poly.hydro:1540
@@ -11478,9 +11453,9 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
-// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=85db1b94e2ab659b6c151dc4300a13c3bb7e56943299e41b31c962b18a2c9cf0
+// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=86c1effd7ffe02bd936dac20bcd68e6b2aed8c636ea6e1e7f562d7f1c0cddac1
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=8cb357eb761faffee21c280f69770e90dda8710f3ca8468043983e33caa4189e
-// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=a9490b722f1105cae66f8cd2a3880339c76da14a09023557dd80768ed76c0c78
+// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=6204c65fe5bab1b69b9da3232e95d8f4a3049b9b70fd338943468de456a01494
 // @hydro-input kind=hydro path=std/math/poly.hydro ver=1.0.0 blake3=06b2ccbabf10e658bcf03eed98bea05509db1ccd5bf8a32f78094188900eb888
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

@@ -172,9 +172,9 @@ _noise_mix64:
 		ret
 	end
 
-// @hydro-local _noise_hash_u64 x i64 noise.hydro 21 0 0 8 8 3
-// @hydro-local _noise_hash_u64 y i64 noise.hydro 21 0 0 16 8 3
-// @hydro-local _noise_hash_u64 z i64 noise.hydro 21 0 0 24 8 3
+// @hydro-local _noise_hash_u64 x i64 noise.hydro 21 1 0 0 8 7
+// @hydro-local _noise_hash_u64 y i64 noise.hydro 21 1 1 0 8 7
+// @hydro-local _noise_hash_u64 z i64 noise.hydro 21 1 2 0 8 7
 // @hydro-local _noise_hash_u64 h u64 noise.hydro 22 1 0 0 8 6
 // @loc noise.hydro:21
 align 4
@@ -183,23 +183,23 @@ _noise_hash_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(e0: u64, l0: u64, l1: u64, l2: u64), align 16
-			mem64[stack + frame.l0] = a0
-			mem64[stack + frame.l1] = a1
-			mem64[stack + frame.l2] = a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
 			// @loc noise.hydro:22
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s0
 			movi @t1, 11400714819323198485
 			t0 *= t1
 			r_s0 := t0
 			// @loc noise.hydro:23
-			t0 = mem64[stack + frame.l1]
+			t0 := r_s1
 			movi @t1, 14029467366897019727
 			t0 *= t1
 			r_s0 ~= t0
 			// @loc noise.hydro:24
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s2
 			movi @t1, 1609587929392839161
 			t0 *= t1
 			r_s0 ~= t0
@@ -299,7 +299,7 @@ _noise_unit_u64:
 	end
 
 // @hydro-local _noise_floor x f64 noise.hydro 33 3 2 0 8 7
-// @hydro-local _noise_floor t i64 noise.hydro 43 0 0 8 8 2
+// @hydro-local _noise_floor t i64 noise.hydro 43 2 3 0 8 6
 // @hydro-local _noise_floor tf f64 noise.hydro 44 3 3 0 8 6
 // @loc noise.hydro:33
 align 4
@@ -308,7 +308,8 @@ _noise_floor:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(e0: u64, l1: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
 			if_arch aarch64
 				fmov d2, @a0
 			elseif_arch x86
@@ -416,8 +417,9 @@ _noise_floor:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l1] = t0
+			r_s8 := t0
 			// @loc noise.hydro:44
+			t0 := r_s8
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -935,9 +937,9 @@ _noise_lerp:
 		ret
 	end
 
-// @hydro-local hash3 x i64 noise.hydro 97 0 0 16 8 3
-// @hydro-local hash3 y i64 noise.hydro 97 0 0 24 8 3
-// @hydro-local hash3 z i64 noise.hydro 97 0 0 32 8 3
+// @hydro-local hash3 x i64 noise.hydro 97 1 0 0 8 7
+// @hydro-local hash3 y i64 noise.hydro 97 1 1 0 8 7
+// @hydro-local hash3 z i64 noise.hydro 97 1 2 0 8 7
 // @loc noise.hydro:97
 align 4
 hash3:
@@ -945,23 +947,24 @@ hash3:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame save abi.lr, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64), align 16
-			mem64[stack + frame.l0] = a0
-			mem64[stack + frame.l1] = a1
-			mem64[stack + frame.l2] = a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
 			// @loc noise.hydro:98
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s0
 			movi @t1, 11400714819323198485
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
+			t0 := r_s1
 			movi @t1, 14029467366897019727
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s2
 			movi @t1, 1609587929392839161
 			t0 *= t1
 			t1 := t0
@@ -1256,19 +1259,19 @@ smoothstep:
 		ret
 	end
 
-// @hydro-local value_noise3 x f64 noise.hydro 121 1 1 0 8 7
-// @hydro-local value_noise3 y f64 noise.hydro 121 1 2 0 8 7
-// @hydro-local value_noise3 z f64 noise.hydro 121 1 3 0 8 7
-// @hydro-local value_noise3 px f64 noise.hydro 125 1 4 0 8 6
-// @hydro-local value_noise3 py f64 noise.hydro 126 0 0 24 8 2
-// @hydro-local value_noise3 pz f64 noise.hydro 127 0 0 32 8 2
-// @hydro-local value_noise3 ix i64 noise.hydro 128 0 0 40 8 2
-// @hydro-local value_noise3 iy i64 noise.hydro 129 0 0 48 8 2
-// @hydro-local value_noise3 iz i64 noise.hydro 130 0 0 56 8 2
+// @hydro-local value_noise3 x f64 noise.hydro 121 1 4 0 8 7
+// @hydro-local value_noise3 y f64 noise.hydro 121 0 0 24 8 3
+// @hydro-local value_noise3 z f64 noise.hydro 121 0 0 32 8 3
+// @hydro-local value_noise3 px f64 noise.hydro 125 0 0 40 8 2
+// @hydro-local value_noise3 py f64 noise.hydro 126 0 0 48 8 2
+// @hydro-local value_noise3 pz f64 noise.hydro 127 0 0 56 8 2
+// @hydro-local value_noise3 ix i64 noise.hydro 128 1 0 0 8 6
+// @hydro-local value_noise3 iy i64 noise.hydro 129 1 1 0 8 6
+// @hydro-local value_noise3 iz i64 noise.hydro 130 1 2 0 8 6
 // @hydro-local value_noise3 tx f64 noise.hydro 131 0 0 64 8 2
 // @hydro-local value_noise3 ty f64 noise.hydro 132 0 0 72 8 2
 // @hydro-local value_noise3 tz f64 noise.hydro 133 0 0 80 8 2
-// @hydro-local value_noise3 u f64 noise.hydro 134 1 0 0 8 6
+// @hydro-local value_noise3 u f64 noise.hydro 134 1 3 0 8 6
 // @hydro-local value_noise3 v f64 noise.hydro 135 0 0 88 8 2
 // @hydro-local value_noise3 w f64 noise.hydro 136 0 0 96 8 2
 // @hydro-local value_noise3 c000 f64 noise.hydro 137 0 0 104 8 2
@@ -1293,18 +1296,18 @@ value_noise3:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64), align 16
-			r_s1 := a0
-			r_s2 := a1
-			r_s3 := a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64), align 16
+			r_s4 := a0
+			mem64[stack + frame.l1] = a1
+			mem64[stack + frame.l2] = a2
 			// @loc noise.hydro:122
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1343,7 +1346,7 @@ value_noise3:
 			t0 = 0
 			goto .L39
 			.L40:
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1362,7 +1365,7 @@ value_noise3:
 				ucomisd xmm0, xmm1
 				jae .L43
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1414,17 +1417,17 @@ value_noise3:
 			if t0 == 0 then
 				goto .L38
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -1459,11 +1462,11 @@ value_noise3:
 			t0 = 0
 			goto .L44
 			.L45:
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4890909195324358656
 			if_arch aarch64
@@ -1478,11 +1481,11 @@ value_noise3:
 				ucomisd xmm0, xmm1
 				jae .L48
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e0
 			if_arch aarch64
@@ -1530,17 +1533,17 @@ value_noise3:
 			if t0 == 0 then
 				goto .L38
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l2
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l2
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -1575,11 +1578,11 @@ value_noise3:
 			t0 = 0
 			goto .L49
 			.L50:
-			t0 := r_s3
+			addr_stack @t1, frame.l2
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4890909195324358656
 			if_arch aarch64
@@ -1594,11 +1597,11 @@ value_noise3:
 				ucomisd xmm0, xmm1
 				jae .L53
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l2
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e0
 			if_arch aarch64
@@ -1652,13 +1655,13 @@ value_noise3:
 			goto .L36
 			.L37:
 			// @loc noise.hydro:125
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1676,7 +1679,7 @@ value_noise3:
 			t0 = 0
 			goto .L54
 			.L55:
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1695,10 +1698,10 @@ value_noise3:
 				ucomisd xmm0, xmm1
 				jb .L57
 			end
-			t0 := r_s1
+			t0 := r_s4
 			goto .L54
 			.L57:
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -1741,10 +1744,10 @@ value_noise3:
 				ucomisd xmm1, xmm0
 				jb .L58
 			end
-			t0 := r_s1
+			t0 := r_s4
 			goto .L54
 			.L58:
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -1767,7 +1770,7 @@ value_noise3:
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -1806,19 +1809,29 @@ value_noise3:
 			.L59:
 			t0 = mem64[stack + frame.e1]
 			.L54:
-			r_s4 := t0
-			// @loc noise.hydro:126
-			t0 := r_s2
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l3
 			if_arch aarch64
-				fmov d1, @t0
+				str d0, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd [@t1], xmm0
+			end
+			// @loc noise.hydro:126
+			addr_stack @t1, frame.l1
+			if_arch aarch64
+				ldr d0, [@t1]
+			elseif_arch x86
+				movsd xmm0, [@t1]
+			end
+			addr_stack @t1, frame.l1
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -1832,11 +1845,11 @@ value_noise3:
 			t0 = 0
 			goto .L60
 			.L61:
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4841369599423283200
 			if_arch aarch64
@@ -1851,14 +1864,14 @@ value_noise3:
 				ucomisd xmm0, xmm1
 				jb .L63
 			end
-			t0 := r_s2
+			t0 = mem64[stack + frame.l1]
 			goto .L60
 			.L63:
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e2
 			if_arch aarch64
@@ -1897,10 +1910,10 @@ value_noise3:
 				ucomisd xmm1, xmm0
 				jb .L64
 			end
-			t0 := r_s2
+			t0 = mem64[stack + frame.l1]
 			goto .L60
 			.L64:
-			t0 := r_s2
+			t0 = mem64[stack + frame.l1]
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -1923,11 +1936,11 @@ value_noise3:
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -1974,7 +1987,7 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:127
-			a0 := r_s3
+			a0 = mem64[stack + frame.l2]
 			invoke _noise_floor
 			t0 := r0
 			if_arch aarch64
@@ -1989,7 +2002,7 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:128
-			t0 := r_s4
+			t0 = mem64[stack + frame.l3]
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -1997,7 +2010,7 @@ value_noise3:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l6] = t0
+			r_s0 := t0
 			// @loc noise.hydro:129
 			t0 = mem64[stack + frame.l4]
 			if_arch aarch64
@@ -2007,7 +2020,7 @@ value_noise3:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l7] = t0
+			r_s1 := t0
 			// @loc noise.hydro:130
 			t0 = mem64[stack + frame.l5]
 			if_arch aarch64
@@ -2017,19 +2030,19 @@ value_noise3:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l8] = t0
+			r_s2 := t0
 			// @loc noise.hydro:131
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
 				movq xmm0, @t0
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l3
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -2043,11 +2056,11 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:132
-			t0 := r_s2
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l4
 			if_arch aarch64
@@ -2067,11 +2080,11 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:133
-			t0 := r_s3
+			addr_stack @t1, frame.l2
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l5
 			if_arch aarch64
@@ -2184,7 +2197,7 @@ value_noise3:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r_s0 := t0
+			r_s3 := t0
 			// @loc noise.hydro:135
 			addr_stack @t1, frame.l10
 			if_arch aarch64
@@ -2376,9 +2389,9 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:137
-			a0 = mem64[stack + frame.l6]
-			a1 = mem64[stack + frame.l7]
-			a2 = mem64[stack + frame.l8]
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
 			invoke _noise_hash_u64
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -2437,12 +2450,12 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:138
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s0
 			t0 += 1
 			mem64[stack + frame.e0] = t0
 			a0 := t0
-			a1 = mem64[stack + frame.l7]
-			a2 = mem64[stack + frame.l8]
+			a1 := r_s1
+			a2 := r_s2
 			invoke _noise_hash_u64
 			t0 := r0
 			mem64[stack + frame.e1] = t0
@@ -2501,11 +2514,11 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:139
-			a0 = mem64[stack + frame.l6]
-			t0 = mem64[stack + frame.l7]
+			a0 := r_s0
+			t0 := r_s1
 			t0 += 1
 			a1 := t0
-			a2 = mem64[stack + frame.l8]
+			a2 := r_s2
 			invoke hash3
 			t0 := r0
 			if_arch aarch64
@@ -2520,13 +2533,13 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:140
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s0
 			t0 += 1
 			a0 := t0
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			a1 := t0
-			a2 = mem64[stack + frame.l8]
+			a2 := r_s2
 			invoke hash3
 			t0 := r0
 			if_arch aarch64
@@ -2541,9 +2554,9 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:141
-			a0 = mem64[stack + frame.l6]
-			a1 = mem64[stack + frame.l7]
-			t0 = mem64[stack + frame.l8]
+			a0 := r_s0
+			a1 := r_s1
+			t0 := r_s2
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -2560,11 +2573,11 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:142
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s0
 			t0 += 1
 			a0 := t0
-			a1 = mem64[stack + frame.l7]
-			t0 = mem64[stack + frame.l8]
+			a1 := r_s1
+			t0 := r_s2
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -2581,11 +2594,11 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:143
-			a0 = mem64[stack + frame.l6]
-			t0 = mem64[stack + frame.l7]
+			a0 := r_s0
+			t0 := r_s1
 			t0 += 1
 			a1 := t0
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -2602,13 +2615,13 @@ value_noise3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:144
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s0
 			t0 += 1
 			a0 := t0
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			a1 := t0
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -2642,7 +2655,7 @@ value_noise3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s0
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -2688,7 +2701,7 @@ value_noise3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s0
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -2734,7 +2747,7 @@ value_noise3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s0
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -2780,7 +2793,7 @@ value_noise3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s0
+			t0 := r_s3
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -2951,21 +2964,21 @@ value_noise3:
 		ret
 	end
 
-// @hydro-local value_noise3_grad x f64 noise.hydro 154 1 3 0 8 7
-// @hydro-local value_noise3_grad y f64 noise.hydro 154 1 4 0 8 7
-// @hydro-local value_noise3_grad z f64 noise.hydro 154 0 0 24 8 3
+// @hydro-local value_noise3_grad x f64 noise.hydro 154 0 0 24 8 3
+// @hydro-local value_noise3_grad y f64 noise.hydro 154 0 0 32 8 3
+// @hydro-local value_noise3_grad z f64 noise.hydro 154 0 0 40 8 3
 // @hydro-local value_noise3_grad out_grad3 *f64 noise.hydro 154 1 0 0 8 7
-// @hydro-local value_noise3_grad px f64 noise.hydro 163 0 0 32 8 2
-// @hydro-local value_noise3_grad py f64 noise.hydro 164 0 0 40 8 2
-// @hydro-local value_noise3_grad pz f64 noise.hydro 165 0 0 48 8 2
-// @hydro-local value_noise3_grad ix i64 noise.hydro 166 0 0 56 8 2
-// @hydro-local value_noise3_grad iy i64 noise.hydro 167 0 0 64 8 2
-// @hydro-local value_noise3_grad iz i64 noise.hydro 168 0 0 72 8 2
-// @hydro-local value_noise3_grad tx f64 noise.hydro 169 0 0 80 8 2
-// @hydro-local value_noise3_grad ty f64 noise.hydro 170 0 0 88 8 2
-// @hydro-local value_noise3_grad tz f64 noise.hydro 171 0 0 96 8 2
-// @hydro-local value_noise3_grad u f64 noise.hydro 172 1 1 0 8 6
-// @hydro-local value_noise3_grad v f64 noise.hydro 173 1 2 0 8 6
+// @hydro-local value_noise3_grad px f64 noise.hydro 163 0 0 48 8 2
+// @hydro-local value_noise3_grad py f64 noise.hydro 164 0 0 56 8 2
+// @hydro-local value_noise3_grad pz f64 noise.hydro 165 0 0 64 8 2
+// @hydro-local value_noise3_grad ix i64 noise.hydro 166 1 1 0 8 6
+// @hydro-local value_noise3_grad iy i64 noise.hydro 167 1 2 0 8 6
+// @hydro-local value_noise3_grad iz i64 noise.hydro 168 1 3 0 8 6
+// @hydro-local value_noise3_grad tx f64 noise.hydro 169 0 0 72 8 2
+// @hydro-local value_noise3_grad ty f64 noise.hydro 170 0 0 80 8 2
+// @hydro-local value_noise3_grad tz f64 noise.hydro 171 0 0 88 8 2
+// @hydro-local value_noise3_grad u f64 noise.hydro 172 1 4 0 8 6
+// @hydro-local value_noise3_grad v f64 noise.hydro 173 0 0 96 8 2
 // @hydro-local value_noise3_grad w f64 noise.hydro 174 0 0 104 8 2
 // @hydro-local value_noise3_grad c000 f64 noise.hydro 175 0 0 112 8 2
 // @hydro-local value_noise3_grad c100 f64 noise.hydro 176 0 0 120 8 2
@@ -3008,23 +3021,23 @@ value_noise3_grad:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64), align 16
-			r_s3 := a0
-			r_s4 := a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64), align 16
+			mem64[stack + frame.l0] = a0
+			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s0 := a3
 			// @loc noise.hydro:155
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -3059,11 +3072,11 @@ value_noise3_grad:
 			t0 = 0
 			goto .L77
 			.L78:
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4890909195324358656
 			if_arch aarch64
@@ -3078,11 +3091,11 @@ value_noise3_grad:
 				ucomisd xmm0, xmm1
 				jae .L81
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e0
 			if_arch aarch64
@@ -3130,17 +3143,17 @@ value_noise3_grad:
 			if t0 == 0 then
 				goto .L76
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fsub d0, d0, d1
@@ -3175,11 +3188,11 @@ value_noise3_grad:
 			t0 = 0
 			goto .L82
 			.L83:
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4890909195324358656
 			if_arch aarch64
@@ -3194,11 +3207,11 @@ value_noise3_grad:
 				ucomisd xmm0, xmm1
 				jae .L86
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e0
 			if_arch aarch64
@@ -3380,17 +3393,17 @@ value_noise3_grad:
 			goto .L74
 			.L75:
 			// @loc noise.hydro:163
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -3404,11 +3417,11 @@ value_noise3_grad:
 			t0 = 0
 			goto .L92
 			.L93:
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4841369599423283200
 			if_arch aarch64
@@ -3423,14 +3436,14 @@ value_noise3_grad:
 				ucomisd xmm0, xmm1
 				jb .L95
 			end
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			goto .L92
 			.L95:
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e2
 			if_arch aarch64
@@ -3469,10 +3482,10 @@ value_noise3_grad:
 				ucomisd xmm1, xmm0
 				jb .L96
 			end
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			goto .L92
 			.L96:
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -3495,11 +3508,11 @@ value_noise3_grad:
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -3546,17 +3559,17 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:164
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -3570,11 +3583,11 @@ value_noise3_grad:
 			t0 = 0
 			goto .L98
 			.L99:
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			movi @t0, 4841369599423283200
 			if_arch aarch64
@@ -3589,14 +3602,14 @@ value_noise3_grad:
 				ucomisd xmm0, xmm1
 				jb .L101
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l1]
 			goto .L98
 			.L101:
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.e2
 			if_arch aarch64
@@ -3635,10 +3648,10 @@ value_noise3_grad:
 				ucomisd xmm1, xmm0
 				jb .L102
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l1]
 			goto .L98
 			.L102:
-			t0 := r_s4
+			t0 = mem64[stack + frame.l1]
 			if_arch aarch64
 				fmov d0, @t0
 				fcvtzs @t0, d0
@@ -3661,11 +3674,11 @@ value_noise3_grad:
 			elseif_arch x86
 				movsd xmm0, [@t1]
 			end
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fcmp d0, d1
@@ -3735,7 +3748,7 @@ value_noise3_grad:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l7] = t0
+			r_s1 := t0
 			// @loc noise.hydro:167
 			t0 = mem64[stack + frame.l5]
 			if_arch aarch64
@@ -3745,7 +3758,7 @@ value_noise3_grad:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l8] = t0
+			r_s2 := t0
 			// @loc noise.hydro:168
 			t0 = mem64[stack + frame.l6]
 			if_arch aarch64
@@ -3755,13 +3768,13 @@ value_noise3_grad:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l9] = t0
+			r_s3 := t0
 			// @loc noise.hydro:169
-			t0 := r_s3
+			addr_stack @t1, frame.l0
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l4
 			if_arch aarch64
@@ -3781,11 +3794,11 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:170
-			t0 := r_s4
+			addr_stack @t1, frame.l1
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l5
 			if_arch aarch64
@@ -3922,7 +3935,7 @@ value_noise3_grad:
 			elseif_arch x86
 				movq @t0, xmm0
 			end
-			r_s1 := t0
+			r_s4 := t0
 			// @loc noise.hydro:173
 			addr_stack @t1, frame.l11
 			if_arch aarch64
@@ -4012,12 +4025,12 @@ value_noise3_grad:
 			elseif_arch x86
 				mulsd xmm0, xmm2
 			end
+			addr_stack @t1, frame.l14
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			r_s2 := t0
 			// @loc noise.hydro:174
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -4114,9 +4127,9 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:175
-			a0 = mem64[stack + frame.l7]
-			a1 = mem64[stack + frame.l8]
-			a2 = mem64[stack + frame.l9]
+			a0 := r_s1
+			a1 := r_s2
+			a2 := r_s3
 			invoke _noise_hash_u64
 			t0 := r0
 			mem64[stack + frame.e0] = t0
@@ -4175,12 +4188,12 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:176
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			mem64[stack + frame.e0] = t0
 			a0 := t0
-			a1 = mem64[stack + frame.l8]
-			a2 = mem64[stack + frame.l9]
+			a1 := r_s2
+			a2 := r_s3
 			invoke _noise_hash_u64
 			t0 := r0
 			mem64[stack + frame.e1] = t0
@@ -4239,11 +4252,11 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:177
-			a0 = mem64[stack + frame.l7]
-			t0 = mem64[stack + frame.l8]
+			a0 := r_s1
+			t0 := r_s2
 			t0 += 1
 			a1 := t0
-			a2 = mem64[stack + frame.l9]
+			a2 := r_s3
 			invoke hash3
 			t0 := r0
 			if_arch aarch64
@@ -4258,13 +4271,13 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:178
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			a0 := t0
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 += 1
 			a1 := t0
-			a2 = mem64[stack + frame.l9]
+			a2 := r_s3
 			invoke hash3
 			t0 := r0
 			if_arch aarch64
@@ -4279,9 +4292,9 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:179
-			a0 = mem64[stack + frame.l7]
-			a1 = mem64[stack + frame.l8]
-			t0 = mem64[stack + frame.l9]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s3
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -4298,11 +4311,11 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:180
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			a0 := t0
-			a1 = mem64[stack + frame.l8]
-			t0 = mem64[stack + frame.l9]
+			a1 := r_s2
+			t0 := r_s3
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -4319,11 +4332,11 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:181
-			a0 = mem64[stack + frame.l7]
-			t0 = mem64[stack + frame.l8]
+			a0 := r_s1
+			t0 := r_s2
 			t0 += 1
 			a1 := t0
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -4340,13 +4353,13 @@ value_noise3_grad:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:182
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s1
 			t0 += 1
 			a0 := t0
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 += 1
 			a1 := t0
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s3
 			t0 += 1
 			a2 := t0
 			invoke hash3
@@ -4380,7 +4393,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -4426,7 +4439,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -4472,7 +4485,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -4518,7 +4531,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -4564,11 +4577,11 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l14
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -4610,11 +4623,11 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l14
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -4798,11 +4811,11 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l14
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -4844,11 +4857,11 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l14
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -5032,7 +5045,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -5078,7 +5091,7 @@ value_noise3_grad:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				fmov d1, @t0
 			elseif_arch x86
@@ -6523,20 +6536,20 @@ ridged_fbm3:
 // @hydro-local voronoi3 ty f64 noise.hydro 359 0 0 104 8 2
 // @hydro-local voronoi3 tz f64 noise.hydro 360 0 0 112 8 2
 // @hydro-local voronoi3 best f64 noise.hydro 361 0 0 120 8 2
-// @hydro-local voronoi3 j i64 noise.hydro 362 0 0 128 8 2
-// @hydro-local voronoi3 cx i64 noise.hydro 364 0 0 136 8 2
-// @hydro-local voronoi3 k i64 noise.hydro 365 0 0 144 8 2
-// @hydro-local voronoi3 cy i64 noise.hydro 367 0 0 152 8 2
-// @hydro-local voronoi3 l i64 noise.hydro 368 0 0 160 8 2
-// @hydro-local voronoi3 cz i64 noise.hydro 370 0 0 168 8 2
-// @hydro-local voronoi3 h u64 noise.hydro 371 1 0 0 8 6
-// @hydro-local voronoi3 ox f64 noise.hydro 372 0 0 176 8 2
-// @hydro-local voronoi3 oy f64 noise.hydro 373 0 0 184 8 2
-// @hydro-local voronoi3 oz f64 noise.hydro 374 0 0 192 8 2
-// @hydro-local voronoi3 dx f64 noise.hydro 375 1 1 0 8 6
-// @hydro-local voronoi3 dy f64 noise.hydro 376 1 2 0 8 6
-// @hydro-local voronoi3 dz f64 noise.hydro 377 1 3 0 8 6
-// @hydro-local voronoi3 d2 f64 noise.hydro 378 1 4 0 8 6
+// @hydro-local voronoi3 j i64 noise.hydro 362 1 3 0 8 6
+// @hydro-local voronoi3 cx i64 noise.hydro 364 0 0 128 8 2
+// @hydro-local voronoi3 k i64 noise.hydro 365 1 2 0 8 6
+// @hydro-local voronoi3 cy i64 noise.hydro 367 1 4 0 8 6
+// @hydro-local voronoi3 l i64 noise.hydro 368 1 0 0 8 6
+// @hydro-local voronoi3 cz i64 noise.hydro 370 1 1 0 8 6
+// @hydro-local voronoi3 h u64 noise.hydro 371 1 1 0 8 6
+// @hydro-local voronoi3 ox f64 noise.hydro 372 0 0 136 8 2
+// @hydro-local voronoi3 oy f64 noise.hydro 373 0 0 144 8 2
+// @hydro-local voronoi3 oz f64 noise.hydro 374 0 0 152 8 2
+// @hydro-local voronoi3 dx f64 noise.hydro 375 0 0 160 8 2
+// @hydro-local voronoi3 dy f64 noise.hydro 376 0 0 168 8 2
+// @hydro-local voronoi3 dz f64 noise.hydro 377 0 0 176 8 2
+// @hydro-local voronoi3 d2 f64 noise.hydro 378 0 0 184 8 2
 // @loc noise.hydro:348
 align 4
 voronoi3:
@@ -6545,7 +6558,7 @@ voronoi3:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
@@ -7366,56 +7379,47 @@ voronoi3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:362
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l13] = t0
+			movi @r_s3, 18446744073709551615
 			// @loc noise.hydro:363
 			.L158:
-			t0 = mem64[stack + frame.l13]
-			if t0 >s 1 then
+			if r_s3 >s 1 then
 				goto .L159
 			end
 			// @loc noise.hydro:364
 			t0 = mem64[stack + frame.l6]
-			t1 = mem64[stack + frame.l13]
-			t0 += t1
+			t0 += r_s3
 			mem64[stack + frame.l14] = t0
 			// @loc noise.hydro:365
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l15] = t0
+			movi @r_s2, 18446744073709551615
 			// @loc noise.hydro:366
 			.L160:
-			t0 = mem64[stack + frame.l15]
-			if t0 >s 1 then
+			if r_s2 >s 1 then
 				goto .L161
 			end
 			// @loc noise.hydro:367
 			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.l15]
-			t0 += t1
-			mem64[stack + frame.l16] = t0
+			t0 += r_s2
+			r_s4 := t0
 			// @loc noise.hydro:368
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l17] = t0
+			movi @r_s0, 18446744073709551615
 			// @loc noise.hydro:369
 			.L162:
-			t0 = mem64[stack + frame.l17]
-			if t0 >s 1 then
+			if r_s0 >s 1 then
 				goto .L163
 			end
 			// @loc noise.hydro:370
 			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.l17]
-			t0 += t1
-			mem64[stack + frame.l18] = t0
+			t0 += r_s0
+			r_s1 := t0
 			// @loc noise.hydro:371
 			a0 = mem64[stack + frame.l14]
-			a1 = mem64[stack + frame.l16]
-			a2 = mem64[stack + frame.l18]
+			a1 := r_s4
+			a2 := r_s1
 			invoke _noise_hash_u64
 			t0 := r0
-			r_s0 := t0
+			r_s1 := t0
 			// @loc noise.hydro:372
-			t0 := r_s0
+			t0 := r_s1
 			movi @t1, 2611923443488327891
 			t0 ~= t1
 			a0 := t0
@@ -7476,7 +7480,7 @@ voronoi3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:373
-			t0 := r_s0
+			t0 := r_s1
 			movi @t1, 1376283091369227076
 			t0 ~= t1
 			a0 := t0
@@ -7497,7 +7501,7 @@ voronoi3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:374
-			t0 := r_s0
+			t0 := r_s1
 			movi @t1, 11820040416388919760
 			t0 ~= t1
 			a0 := t0
@@ -7518,7 +7522,7 @@ voronoi3:
 				movsd [@t1], xmm0
 			end
 			// @loc noise.hydro:375
-			t0 = mem64[stack + frame.l13]
+			t0 := r_s3
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -7553,14 +7557,14 @@ voronoi3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
+			addr_stack @t1, frame.l23
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			r_s1 := t0
 			// @loc noise.hydro:376
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s2
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -7595,14 +7599,14 @@ voronoi3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
+			addr_stack @t1, frame.l24
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			r_s2 := t0
 			// @loc noise.hydro:377
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s0
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -7637,24 +7641,24 @@ voronoi3:
 			elseif_arch x86
 				subsd xmm0, xmm1
 			end
+			addr_stack @t1, frame.l25
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			r_s3 := t0
 			// @loc noise.hydro:378
-			t0 := r_s1
+			addr_stack @t1, frame.l23
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s1
+			addr_stack @t1, frame.l23
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -7666,17 +7670,17 @@ voronoi3:
 			elseif_arch x86
 				movsd xmm2, xmm0
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l24
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s2
+			addr_stack @t1, frame.l24
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -7693,17 +7697,17 @@ voronoi3:
 			elseif_arch x86
 				movsd xmm2, xmm0
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l25
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
-			t0 := r_s3
+			addr_stack @t1, frame.l25
 			if_arch aarch64
-				fmov d1, @t0
+				ldr d1, [@t1]
 			elseif_arch x86
-				movq xmm1, @t0
+				movsd xmm1, [@t1]
 			end
 			if_arch aarch64
 				fmul d0, d0, d1
@@ -7715,18 +7719,18 @@ voronoi3:
 			elseif_arch x86
 				addsd xmm0, xmm2
 			end
+			addr_stack @t1, frame.l26
 			if_arch aarch64
-				fmov @t0, d0
+				str d0, [@t1]
 			elseif_arch x86
-				movq @t0, xmm0
+				movsd [@t1], xmm0
 			end
-			r_s4 := t0
 			// @loc noise.hydro:379
-			t0 := r_s4
+			addr_stack @t1, frame.l26
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -7742,11 +7746,11 @@ voronoi3:
 				jbe .L167
 			end
 			// @loc noise.hydro:380
-			t0 := r_s4
+			addr_stack @t1, frame.l26
 			if_arch aarch64
-				fmov d0, @t0
+				ldr d0, [@t1]
 			elseif_arch x86
-				movq xmm0, @t0
+				movsd xmm0, [@t1]
 			end
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -7756,21 +7760,15 @@ voronoi3:
 			end
 			.L167:
 			// @loc noise.hydro:382
-			t0 = mem64[stack + frame.l17]
-			t0 += 1
-			mem64[stack + frame.l17] = t0
+			r_s0 += 1
 			goto .L162
 			.L163:
 			// @loc noise.hydro:384
-			t0 = mem64[stack + frame.l15]
-			t0 += 1
-			mem64[stack + frame.l15] = t0
+			r_s2 += 1
 			goto .L160
 			.L161:
 			// @loc noise.hydro:386
-			t0 = mem64[stack + frame.l13]
-			t0 += 1
-			mem64[stack + frame.l13] = t0
+			r_s3 += 1
 			goto .L158
 			.L159:
 			// @loc noise.hydro:388

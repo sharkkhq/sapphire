@@ -5075,27 +5075,27 @@ srgb8_to_linear_f32_strip:
 		ret
 	end
 
-// @hydro-local linear_f32_to_srgb8_strip desc const*SrgbConvertDesc hdr_post.hydro 503 1 1 0 8 7
-// @hydro-local linear_f32_to_srgb8_strip w u32 hdr_post.hydro 507 1 2 0 4 6
+// @hydro-local linear_f32_to_srgb8_strip desc const*SrgbConvertDesc hdr_post.hydro 503 1 2 0 8 7
+// @hydro-local linear_f32_to_srgb8_strip w u32 hdr_post.hydro 507 1 1 0 4 6
 // @hydro-local linear_f32_to_srgb8_strip h u32 hdr_post.hydro 508 1 0 0 4 6
 // @hydro-local linear_f32_to_srgb8_strip y0 u32 hdr_post.hydro 521 1 3 0 4 6
 // @hydro-local linear_f32_to_srgb8_strip y1 u32 hdr_post.hydro 522 0 0 16 4 2
-// @hydro-local linear_f32_to_srgb8_strip mode u32 hdr_post.hydro 529 1 4 0 4 6
-// @hydro-local linear_f32_to_srgb8_strip expo f64 hdr_post.hydro 530 0 0 24 8 2
-// @hydro-local linear_f32_to_srgb8_strip srgb [3]f64 hdr_post.hydro 540 0 0 96 24 2
-// @hydro-local linear_f32_to_srgb8_strip w64 u64 hdr_post.hydro 541 0 0 32 8 2
-// @hydro-local linear_f32_to_srgb8_strip y u64 hdr_post.hydro 542 0 0 40 8 2
-// @hydro-local linear_f32_to_srgb8_strip x u64 hdr_post.hydro 544 1 3 0 8 6
+// @hydro-local linear_f32_to_srgb8_strip mode u32 hdr_post.hydro 529 0 0 24 4 2
+// @hydro-local linear_f32_to_srgb8_strip expo f64 hdr_post.hydro 530 0 0 32 8 2
+// @hydro-local linear_f32_to_srgb8_strip srgb [3]f64 hdr_post.hydro 540 0 0 88 24 2
+// @hydro-local linear_f32_to_srgb8_strip w64 u64 hdr_post.hydro 541 0 0 40 8 2
+// @hydro-local linear_f32_to_srgb8_strip y u64 hdr_post.hydro 542 0 0 48 8 2
+// @hydro-local linear_f32_to_srgb8_strip x u64 hdr_post.hydro 544 1 4 0 8 6
 // @hydro-local linear_f32_to_srgb8_strip pix u64 hdr_post.hydro 546 1 0 0 8 6
-// @hydro-local linear_f32_to_srgb8_strip in_off u64 hdr_post.hydro 547 0 0 48 8 2
-// @hydro-local linear_f32_to_srgb8_strip out_off u64 hdr_post.hydro 548 1 2 0 8 6
+// @hydro-local linear_f32_to_srgb8_strip in_off u64 hdr_post.hydro 547 1 1 0 8 6
+// @hydro-local linear_f32_to_srgb8_strip out_off u64 hdr_post.hydro 548 1 3 0 8 6
 // @hydro-local linear_f32_to_srgb8_strip sp const*f32 hdr_post.hydro 549 1 0 0 8 6
 // @hydro-local linear_f32_to_srgb8_strip r f64 hdr_post.hydro 550 0 0 56 8 2
 // @hydro-local linear_f32_to_srgb8_strip g f64 hdr_post.hydro 551 0 0 64 8 2
 // @hydro-local linear_f32_to_srgb8_strip b f64 hdr_post.hydro 552 0 0 72 8 2
-// @hydro-local linear_f32_to_srgb8_strip c u32 hdr_post.hydro 594 1 0 0 4 6
+// @hydro-local linear_f32_to_srgb8_strip c u32 hdr_post.hydro 594 1 1 0 4 6
 // @hydro-local linear_f32_to_srgb8_strip cv f64 hdr_post.hydro 596 0 0 80 8 2
-// @hydro-local linear_f32_to_srgb8_strip q i64 hdr_post.hydro 598 0 0 88 8 2
+// @hydro-local linear_f32_to_srgb8_strip q i64 hdr_post.hydro 598 1 0 0 8 6
 // @loc hdr_post.hydro:503
 align 4
 linear_f32_to_srgb8_strip:
@@ -5104,23 +5104,23 @@ linear_f32_to_srgb8_strip:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64, l8: u64, l9: u64, l12: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l7: u8[24]), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l15: u64, l16: u64, l17: u64, l19: u64, l7: u8[24]), align 16
+			r_s2 := a0
 			// @loc hdr_post.hydro:504
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				// @loc hdr_post.hydro:505
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L84
 			end
 			// @loc hdr_post.hydro:507
-			t0 = mem32[r_s1 + 16]
-			r_s2 := t0
+			t0 = mem32[r_s2 + 16]
+			r_s1 := t0
 			// @loc hdr_post.hydro:508
-			t0 = mem32[r_s1 + 20]
+			t0 = mem32[r_s2 + 20]
 			r_s0 := t0
 			// @loc hdr_post.hydro:509
-			if r_s2 == 0 then
+			if r_s1 == 0 then
 				goto .L86
 			end
 			if r_s0 ~= 0 then
@@ -5133,7 +5133,7 @@ linear_f32_to_srgb8_strip:
 			goto .L84
 			.L85:
 			// @loc hdr_post.hydro:512
-			t0 = mem32[r_s1 + 36]
+			t0 = mem32[r_s2 + 36]
 			if t0 >u 3 then
 				// @loc hdr_post.hydro:513
 				movi @t0, 18446744073709551615
@@ -5141,7 +5141,7 @@ linear_f32_to_srgb8_strip:
 				goto .L84
 			end
 			// @loc hdr_post.hydro:515
-			t0 := r_s2
+			t0 := r_s1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s0
 			t1 := t0
@@ -5167,11 +5167,11 @@ linear_f32_to_srgb8_strip:
 			goto .L84
 			.L87:
 			// @loc hdr_post.hydro:518
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			if t0 == 0 then
 				goto .L90
 			end
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s2 + 8]
 			if t0 ~= 0 then
 				goto .L89
 			end
@@ -5182,10 +5182,10 @@ linear_f32_to_srgb8_strip:
 			goto .L84
 			.L89:
 			// @loc hdr_post.hydro:521
-			t0 = mem32[r_s1 + 24]
+			t0 = mem32[r_s2 + 24]
 			r_s3 := t0
 			// @loc hdr_post.hydro:522
-			t0 = mem32[r_s1 + 28]
+			t0 = mem32[r_s2 + 28]
 			mem64[stack + frame.l4] = t0
 			// @loc hdr_post.hydro:523
 			if r_s3 ~= 0 then
@@ -5215,10 +5215,10 @@ linear_f32_to_srgb8_strip:
 			goto .L84
 			.L92:
 			// @loc hdr_post.hydro:529
-			t0 = mem32[r_s1 + 36]
-			r_s4 := t0
+			t0 = mem32[r_s2 + 36]
+			mem64[stack + frame.l5] = t0
 			// @loc hdr_post.hydro:530
-			t0 = mem32[r_s1 + 32]
+			t0 = mem32[r_s2 + 32]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -5339,7 +5339,7 @@ linear_f32_to_srgb8_strip:
 			.L97:
 			// @loc hdr_post.hydro:540
 			// @loc hdr_post.hydro:541
-			t0 := r_s2
+			t0 := r_s1
 			mem64[stack + frame.l8] = t0
 			// @loc hdr_post.hydro:542
 			t0 := r_s3
@@ -5353,32 +5353,31 @@ linear_f32_to_srgb8_strip:
 				goto .L99
 			end
 			// @loc hdr_post.hydro:544
-			r_s3 = 0
+			r_s4 = 0
 			// @loc hdr_post.hydro:545
 			.L100:
 			t0 = mem64[stack + frame.l8]
-			if r_s3 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L101
 			end
 			// @loc hdr_post.hydro:546
 			t0 = mem64[stack + frame.l9]
 			t1 = mem64[stack + frame.l8]
 			t0 *= t1
-			t0 += r_s3
+			t0 += r_s4
 			r_s0 := t0
 			// @loc hdr_post.hydro:547
 			t0 := r_s0
 			t1 = 12
 			t0 *= t1
-			mem64[stack + frame.l12] = t0
+			r_s1 := t0
 			// @loc hdr_post.hydro:548
 			t0 := r_s0
 			t0 <<= 2
-			r_s2 := t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:549
-			t0 = mem64[r_s1]
-			t1 = mem64[stack + frame.l12]
-			t0 += t1
+			t0 = mem64[r_s2]
+			t0 += r_s1
 			r_s0 := t0
 			// @loc hdr_post.hydro:550
 			t0 = 0
@@ -5807,7 +5806,8 @@ linear_f32_to_srgb8_strip:
 			end
 			.L110:
 			// @loc hdr_post.hydro:583
-			if r_s4 == 3 then
+			t0 = mem64[stack + frame.l5]
+			if t0 == 3 then
 				// @loc hdr_post.hydro:584
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
@@ -5849,7 +5849,8 @@ linear_f32_to_srgb8_strip:
 				mem64[t1] = t0
 			else
 				// @loc hdr_post.hydro:587
-				if r_s4 == 2 then
+				t0 = mem64[stack + frame.l5]
+				if t0 == 2 then
 					// @loc hdr_post.hydro:588
 					a0 = mem64[stack + frame.l15]
 					a1 = mem64[stack + frame.l16]
@@ -5864,7 +5865,8 @@ linear_f32_to_srgb8_strip:
 					invoke _reinhard_rgb
 				else
 					// @loc hdr_post.hydro:589
-					if r_s4 == 1 then
+					t0 = mem64[stack + frame.l5]
+					if t0 == 1 then
 						// @loc hdr_post.hydro:590
 						a0 = mem64[stack + frame.l15]
 						a1 = mem64[stack + frame.l16]
@@ -5894,14 +5896,14 @@ linear_f32_to_srgb8_strip:
 				end
 			end
 			// @loc hdr_post.hydro:594
-			r_s0 = 0
+			r_s1 = 0
 			// @loc hdr_post.hydro:595
 			.L111:
-			if r_s0 >=u 3 then
+			if r_s1 >=u 3 then
 				goto .L112
 			end
 			// @loc hdr_post.hydro:596
-			t0 := r_s0
+			t0 := r_s1
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr d0, [@t1, @t0, lsl #3]
@@ -5958,40 +5960,37 @@ linear_f32_to_srgb8_strip:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l20] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:599
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc hdr_post.hydro:600
-				t0 = 0
-				mem64[stack + frame.l20] = t0
+				r_s0 = 0
 			end
 			// @loc hdr_post.hydro:602
-			t0 = mem64[stack + frame.l20]
-			if t0 >s 255 then
+			if r_s0 >s 255 then
 				// @loc hdr_post.hydro:603
-				t0 = 255
-				mem64[stack + frame.l20] = t0
+				r_s0 = 255
 			end
 			// @loc hdr_post.hydro:605
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s2 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s0
+			t0 := r_s1
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 := t0
-			t0 = mem64[stack + frame.l20]
+			t0 := r_s0
 			mem8[t1] = t0
 			// @loc hdr_post.hydro:606
-			r_s0:32 += 1
+			r_s1:32 += 1
 			goto .L111
 			.L112:
 			// @loc hdr_post.hydro:608
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s2 + 8]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 3
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
@@ -5999,7 +5998,7 @@ linear_f32_to_srgb8_strip:
 			t0 = 255
 			mem8[t1] = t0
 			// @loc hdr_post.hydro:609
-			r_s3 += 1
+			r_s4 += 1
 			goto .L100
 			.L101:
 			// @loc hdr_post.hydro:611
@@ -6029,42 +6028,42 @@ linear_f32_to_srgb8_strip:
 // @hydro-local firefly_clamp_strip lb f32 hdr_post.hydro 658 0 0 72 4 2
 // @hydro-local firefly_clamp_strip src_u u64 hdr_post.hydro 659 0 0 80 8 2
 // @hydro-local firefly_clamp_strip dst_u u64 hdr_post.hydro 660 0 0 88 8 2
-// @hydro-local firefly_clamp_strip w64 u64 hdr_post.hydro 661 1 4 0 8 6
-// @hydro-local firefly_clamp_strip wi i64 hdr_post.hydro 662 0 0 96 8 2
-// @hydro-local firefly_clamp_strip hi i64 hdr_post.hydro 663 0 0 104 8 2
-// @hydro-local firefly_clamp_strip y u64 hdr_post.hydro 664 0 0 112 8 2
-// @hydro-local firefly_clamp_strip x u64 hdr_post.hydro 666 1 3 0 8 6
-// @hydro-local firefly_clamp_strip boff u64 hdr_post.hydro 668 0 0 120 8 2
+// @hydro-local firefly_clamp_strip w64 u64 hdr_post.hydro 661 0 0 96 8 2
+// @hydro-local firefly_clamp_strip wi i64 hdr_post.hydro 662 0 0 104 8 2
+// @hydro-local firefly_clamp_strip hi i64 hdr_post.hydro 663 0 0 112 8 2
+// @hydro-local firefly_clamp_strip y u64 hdr_post.hydro 664 0 0 120 8 2
+// @hydro-local firefly_clamp_strip x u64 hdr_post.hydro 666 0 0 128 8 2
+// @hydro-local firefly_clamp_strip boff u64 hdr_post.hydro 668 0 0 136 8 2
 // @hydro-local firefly_clamp_strip sp const*f32 hdr_post.hydro 669 1 0 0 8 6
-// @hydro-local firefly_clamp_strip cr f32 hdr_post.hydro 670 0 0 128 4 2
-// @hydro-local firefly_clamp_strip cg f32 hdr_post.hydro 671 0 0 136 4 2
-// @hydro-local firefly_clamp_strip cb f32 hdr_post.hydro 672 0 0 144 4 2
-// @hydro-local firefly_clamp_strip orr f32 hdr_post.hydro 673 0 0 152 4 2
-// @hydro-local firefly_clamp_strip og f32 hdr_post.hydro 674 0 0 160 4 2
-// @hydro-local firefly_clamp_strip ob f32 hdr_post.hydro 675 0 0 168 4 2
+// @hydro-local firefly_clamp_strip cr f32 hdr_post.hydro 670 0 0 144 4 2
+// @hydro-local firefly_clamp_strip cg f32 hdr_post.hydro 671 0 0 152 4 2
+// @hydro-local firefly_clamp_strip cb f32 hdr_post.hydro 672 0 0 160 4 2
+// @hydro-local firefly_clamp_strip orr f32 hdr_post.hydro 673 0 0 168 4 2
+// @hydro-local firefly_clamp_strip og f32 hdr_post.hydro 674 0 0 176 4 2
+// @hydro-local firefly_clamp_strip ob f32 hdr_post.hydro 675 0 0 184 4 2
 // @hydro-local firefly_clamp_strip okc bool hdr_post.hydro 676 1 0 0 1 6
-// @hydro-local firefly_clamp_strip lum f32 hdr_post.hydro 678 0 0 176 4 2
-// @hydro-local firefly_clamp_strip isolated bool hdr_post.hydro 680 1 1 0 1 6
-// @hydro-local firefly_clamp_strip cnt u32 hdr_post.hydro 681 1 2 0 4 6
-// @hydro-local firefly_clamp_strip slum f32 hdr_post.hydro 682 0 0 184 4 2
-// @hydro-local firefly_clamp_strip max_lum f32 hdr_post.hydro 683 0 0 192 4 2
-// @hydro-local firefly_clamp_strip dy i64 hdr_post.hydro 684 0 0 200 8 2
-// @hydro-local firefly_clamp_strip yy i64 hdr_post.hydro 686 0 0 208 8 2
-// @hydro-local firefly_clamp_strip dx i64 hdr_post.hydro 693 0 0 216 8 2
-// @hydro-local firefly_clamp_strip xx i64 hdr_post.hydro 696 0 0 224 8 2
-// @hydro-local firefly_clamp_strip noff u64 hdr_post.hydro 703 1 0 0 8 6
-// @hydro-local firefly_clamp_strip np const*f32 hdr_post.hydro 704 1 0 0 8 6
-// @hydro-local firefly_clamp_strip nr f32 hdr_post.hydro 705 0 0 232 4 2
-// @hydro-local firefly_clamp_strip ng f32 hdr_post.hydro 706 0 0 240 4 2
-// @hydro-local firefly_clamp_strip nb f32 hdr_post.hydro 707 0 0 248 4 2
-// @hydro-local firefly_clamp_strip okn bool hdr_post.hydro 708 1 0 0 1 6
-// @hydro-local firefly_clamp_strip nl f32 hdr_post.hydro 710 0 0 256 4 2
-// @hydro-local firefly_clamp_strip avgl f32 hdr_post.hydro 728 0 0 264 4 2
+// @hydro-local firefly_clamp_strip lum f32 hdr_post.hydro 678 0 0 192 4 2
+// @hydro-local firefly_clamp_strip isolated bool hdr_post.hydro 680 1 4 0 1 6
+// @hydro-local firefly_clamp_strip cnt u32 hdr_post.hydro 681 0 0 200 4 2
+// @hydro-local firefly_clamp_strip slum f32 hdr_post.hydro 682 0 0 208 4 2
+// @hydro-local firefly_clamp_strip max_lum f32 hdr_post.hydro 683 0 0 216 4 2
+// @hydro-local firefly_clamp_strip dy i64 hdr_post.hydro 684 1 3 0 8 6
+// @hydro-local firefly_clamp_strip yy i64 hdr_post.hydro 686 1 0 0 8 6
+// @hydro-local firefly_clamp_strip dx i64 hdr_post.hydro 693 1 1 0 8 6
+// @hydro-local firefly_clamp_strip xx i64 hdr_post.hydro 696 1 2 0 8 6
+// @hydro-local firefly_clamp_strip noff u64 hdr_post.hydro 703 1 2 0 8 6
+// @hydro-local firefly_clamp_strip np const*f32 hdr_post.hydro 704 1 2 0 8 6
+// @hydro-local firefly_clamp_strip nr f32 hdr_post.hydro 705 0 0 224 4 2
+// @hydro-local firefly_clamp_strip ng f32 hdr_post.hydro 706 0 0 232 4 2
+// @hydro-local firefly_clamp_strip nb f32 hdr_post.hydro 707 0 0 240 4 2
+// @hydro-local firefly_clamp_strip okn bool hdr_post.hydro 708 1 2 0 1 6
+// @hydro-local firefly_clamp_strip nl f32 hdr_post.hydro 710 0 0 248 4 2
+// @hydro-local firefly_clamp_strip avgl f32 hdr_post.hydro 728 0 0 256 4 2
 // @hydro-local firefly_clamp_strip should bool hdr_post.hydro 729 1 0 0 1 6
-// @hydro-local firefly_clamp_strip scale f32 hdr_post.hydro 731 0 0 272 4 2
-// @hydro-local firefly_clamp_strip tr f32 hdr_post.hydro 732 0 0 280 4 2
-// @hydro-local firefly_clamp_strip tg f32 hdr_post.hydro 733 0 0 288 4 2
-// @hydro-local firefly_clamp_strip tb f32 hdr_post.hydro 734 0 0 296 4 2
+// @hydro-local firefly_clamp_strip scale f32 hdr_post.hydro 731 0 0 264 4 2
+// @hydro-local firefly_clamp_strip tr f32 hdr_post.hydro 732 0 0 272 4 2
+// @hydro-local firefly_clamp_strip tg f32 hdr_post.hydro 733 0 0 280 4 2
+// @hydro-local firefly_clamp_strip tb f32 hdr_post.hydro 734 0 0 288 4 2
 // @hydro-local firefly_clamp_strip dp *f32 hdr_post.hydro 751 1 0 0 8 6
 // @loc hdr_post.hydro:620
 align 4
@@ -6074,7 +6073,7 @@ firefly_clamp_strip:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l43: u64, l44: u64, l46: u64, l47: u64, l48: u64, l49: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l28: u64, l30: u64, l31: u64, l32: u64, l39: u64, l40: u64, l41: u64, l43: u64, l44: u64, l46: u64, l47: u64, l48: u64, l49: u64), align 16
 			r_s0 := a0
 			// @loc hdr_post.hydro:621
 			if r_s0 == 0 then
@@ -6394,7 +6393,7 @@ firefly_clamp_strip:
 			mem64[stack + frame.l13] = t0
 			// @loc hdr_post.hydro:661
 			t0 := r_s2
-			r_s4 := t0
+			mem64[stack + frame.l14] = t0
 			// @loc hdr_post.hydro:662
 			t0 := r_s2
 			mem64[stack + frame.l15] = t0
@@ -6413,16 +6412,21 @@ firefly_clamp_strip:
 				goto .L128
 			end
 			// @loc hdr_post.hydro:666
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l18] = t0
 			// @loc hdr_post.hydro:667
 			.L129:
-			if r_s3 >=u r_s4 then
+			t0 = mem64[stack + frame.l18]
+			t1 = mem64[stack + frame.l14]
+			if t0 >=u t1 then
 				goto .L130
 			end
 			// @loc hdr_post.hydro:668
 			t0 = mem64[stack + frame.l17]
-			t0 *= r_s4
-			t0 += r_s3
+			t1 = mem64[stack + frame.l14]
+			t0 *= t1
+			t1 = mem64[stack + frame.l18]
+			t0 += t1
 			t1 = 12
 			t0 *= t1
 			mem64[stack + frame.l19] = t0
@@ -6793,9 +6797,10 @@ firefly_clamp_strip:
 				jbe .L138
 			end
 			// @loc hdr_post.hydro:680
-			r_s1 = 1
+			r_s4 = 1
 			// @loc hdr_post.hydro:681
-			r_s2 = 0
+			t0 = 0
+			mem64[stack + frame.l30] = t0
 			// @loc hdr_post.hydro:682
 			if_arch aarch64
 				fmov s0, wzr
@@ -6821,100 +6826,89 @@ firefly_clamp_strip:
 				movss [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:684
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l33] = t0
+			movi @r_s3, 18446744073709551615
 			// @loc hdr_post.hydro:685
 			.L139:
-			t0 = mem64[stack + frame.l33]
-			if t0 >s 1 then
+			if r_s3 >s 1 then
 				goto .L140
 			end
-			if r_s1 == 0 then
+			if r_s4 == 0 then
 				goto .L140
 			end
 			// @loc hdr_post.hydro:686
 			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l33]
-			t0 += t1
-			mem64[stack + frame.l34] = t0
+			t0 += r_s3
+			r_s0 := t0
 			// @loc hdr_post.hydro:687
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc hdr_post.hydro:688
-				t0 = 0
-				mem64[stack + frame.l34] = t0
+				r_s0 = 0
 			end
 			// @loc hdr_post.hydro:690
-			t0 = mem64[stack + frame.l34]
-			t1 = mem64[stack + frame.l16]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l16]
+			if r_s0 >=s t0 then
 				// @loc hdr_post.hydro:691
 				t0 = mem64[stack + frame.l16]
 				t0 -= 1
-				mem64[stack + frame.l34] = t0
+				r_s0 := t0
 			end
 			// @loc hdr_post.hydro:693
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l35] = t0
+			movi @r_s1, 18446744073709551615
 			// @loc hdr_post.hydro:694
 			.L141:
-			t0 = mem64[stack + frame.l35]
-			if t0 >s 1 then
+			if r_s1 >s 1 then
 				goto .L142
 			end
-			if r_s1 == 0 then
+			if r_s4 == 0 then
 				goto .L142
 			end
 			// @loc hdr_post.hydro:695
-			t0 = mem64[stack + frame.l33]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L144
 			end
-			t0 = mem64[stack + frame.l35]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				goto .L143
 			end
 			.L144:
 			// @loc hdr_post.hydro:696
-			t0 := r_s3
-			t1 = mem64[stack + frame.l35]
-			t0 += t1
-			mem64[stack + frame.l36] = t0
+			t0 = mem64[stack + frame.l18]
+			t0 += r_s1
+			r_s2 := t0
 			// @loc hdr_post.hydro:697
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc hdr_post.hydro:698
-				t0 = 0
-				mem64[stack + frame.l36] = t0
+				r_s2 = 0
 			end
 			// @loc hdr_post.hydro:700
-			t0 = mem64[stack + frame.l36]
-			t1 = mem64[stack + frame.l15]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l15]
+			if r_s2 >=s t0 then
 				// @loc hdr_post.hydro:701
 				t0 = mem64[stack + frame.l15]
 				t0 -= 1
-				mem64[stack + frame.l36] = t0
+				r_s2 := t0
 			end
 			// @loc hdr_post.hydro:703
-			t0 = mem64[stack + frame.l34]
-			t0 *= r_s4
+			t0 := r_s0
+			t1 = mem64[stack + frame.l14]
+			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l36]
+			t0 := r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 = 12
 			t0 *= t1
-			r_s0 := t0
+			r_s2 := t0
 			// @loc hdr_post.hydro:704
 			t0 = mem64[stack + frame.l12]
-			t0 += r_s0
-			r_s0 := t0
+			t0 += r_s2
+			r_s2 := t0
 			// @loc hdr_post.hydro:705
 			t0 = 0
 			if_arch aarch64
-				ldr s0, [@r_s0, @t0, lsl #2]
+				ldr s0, [@r_s2, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s0 + @t0 * 4]
+				movss xmm0, [@r_s2 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l39
 			if_arch aarch64
@@ -6925,9 +6919,9 @@ firefly_clamp_strip:
 			// @loc hdr_post.hydro:706
 			t0 = 1
 			if_arch aarch64
-				ldr s0, [@r_s0, @t0, lsl #2]
+				ldr s0, [@r_s2, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s0 + @t0 * 4]
+				movss xmm0, [@r_s2 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l40
 			if_arch aarch64
@@ -6938,9 +6932,9 @@ firefly_clamp_strip:
 			// @loc hdr_post.hydro:707
 			t0 = 2
 			if_arch aarch64
-				ldr s0, [@r_s0, @t0, lsl #2]
+				ldr s0, [@r_s2, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s0 + @t0 * 4]
+				movss xmm0, [@r_s2 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l41
 			if_arch aarch64
@@ -7053,9 +7047,9 @@ firefly_clamp_strip:
 			end
 			.L149:
 			.L145:
-			r_s0 := t0
+			r_s2 := t0
 			// @loc hdr_post.hydro:709
-			if r_s0 ~= 0 then
+			if r_s2 ~= 0 then
 				// @loc hdr_post.hydro:710
 				addr_stack @t1, frame.l9
 				if_arch aarch64
@@ -7225,7 +7219,7 @@ firefly_clamp_strip:
 					jb .L151
 				end
 				// @loc hdr_post.hydro:713
-				r_s1 = 0
+				r_s4 = 0
 				goto .L152
 				.L151:
 				// @loc hdr_post.hydro:715
@@ -7278,31 +7272,30 @@ firefly_clamp_strip:
 				end
 				.L153:
 				// @loc hdr_post.hydro:719
-				r_s2:32 += 1
+				t0 = mem64[stack + frame.l30]
+				t0:32 += 1
+				mem64[stack + frame.l30] = t0
 				.L152:
 			end
 			.L143:
 			// @loc hdr_post.hydro:723
-			t0 = mem64[stack + frame.l35]
-			t0 += 1
-			mem64[stack + frame.l35] = t0
+			r_s1 += 1
 			goto .L141
 			.L142:
 			// @loc hdr_post.hydro:725
-			t0 = mem64[stack + frame.l33]
-			t0 += 1
-			mem64[stack + frame.l33] = t0
+			r_s3 += 1
 			goto .L139
 			.L140:
 			// @loc hdr_post.hydro:727
-			if r_s1 == 0 then
+			if r_s4 == 0 then
 				goto .L154
 			end
-			if r_s2 <=u 0 then
+			t0 = mem64[stack + frame.l30]
+			if t0 <=u 0 then
 				goto .L154
 			end
 			// @loc hdr_post.hydro:728
-			t0 := r_s2
+			t0 = mem64[stack + frame.l30]
 			if_arch aarch64
 				scvtf s0, @t0
 				fmov @t0:32, s0
@@ -7767,7 +7760,9 @@ firefly_clamp_strip:
 			t0 = mem64[stack + frame.l26]
 			mem32[r_s0 + 8] = t0
 			// @loc hdr_post.hydro:755
-			r_s3 += 1
+			t0 = mem64[stack + frame.l18]
+			t0 += 1
+			mem64[stack + frame.l18] = t0
 			goto .L129
 			.L130:
 			// @loc hdr_post.hydro:757
@@ -7834,45 +7829,45 @@ bloom_scratch_bytes:
 		ret
 	end
 
-// @hydro-local _bloom_h_row a_u u64 hdr_post.hydro 779 1 3 0 8 7
-// @hydro-local _bloom_h_row b_u u64 hdr_post.hydro 779 1 4 0 8 7
+// @hydro-local _bloom_h_row a_u u64 hdr_post.hydro 779 0 0 8 8 3
+// @hydro-local _bloom_h_row b_u u64 hdr_post.hydro 779 0 0 16 8 3
 // @hydro-local _bloom_h_row wy u64 hdr_post.hydro 779 1 0 0 8 7
-// @hydro-local _bloom_h_row r u32 hdr_post.hydro 779 0 0 8 4 3
-// @hydro-local _bloom_h_row w u32 hdr_post.hydro 780 1 2 0 4 6
+// @hydro-local _bloom_h_row r u32 hdr_post.hydro 779 1 2 0 4 7
+// @hydro-local _bloom_h_row w u32 hdr_post.hydro 780 1 4 0 4 6
 // @hydro-local _bloom_h_row y u32 hdr_post.hydro 781 1 0 0 4 6
 // @hydro-local _bloom_h_row r64 u64 hdr_post.hydro 782 1 1 0 8 6
-// @hydro-local _bloom_h_row inv f32 hdr_post.hydro 783 0 0 16 4 2
-// @hydro-local _bloom_h_row maxf f32 hdr_post.hydro 784 0 0 24 4 2
+// @hydro-local _bloom_h_row inv f32 hdr_post.hydro 783 0 0 24 4 2
+// @hydro-local _bloom_h_row maxf f32 hdr_post.hydro 784 0 0 32 4 2
 // @hydro-local _bloom_h_row row_off u64 hdr_post.hydro 785 1 1 0 8 6
-// @hydro-local _bloom_h_row ri i64 hdr_post.hydro 786 0 0 32 8 2
-// @hydro-local _bloom_h_row wlim i64 hdr_post.hydro 787 0 0 40 8 2
+// @hydro-local _bloom_h_row ri i64 hdr_post.hydro 786 0 0 40 8 2
+// @hydro-local _bloom_h_row wlim i64 hdr_post.hydro 787 1 2 0 8 6
 // @hydro-local _bloom_h_row sr f64 hdr_post.hydro 788 0 0 48 8 2
 // @hydro-local _bloom_h_row sg f64 hdr_post.hydro 789 0 0 56 8 2
 // @hydro-local _bloom_h_row sb f64 hdr_post.hydro 790 0 0 64 8 2
 // @hydro-local _bloom_h_row inv64 f64 hdr_post.hydro 791 0 0 72 8 2
-// @hydro-local _bloom_h_row k i64 hdr_post.hydro 792 0 0 80 8 2
-// @hydro-local _bloom_h_row idx i64 hdr_post.hydro 794 0 0 88 8 2
+// @hydro-local _bloom_h_row k i64 hdr_post.hydro 792 1 3 0 8 6
+// @hydro-local _bloom_h_row idx i64 hdr_post.hydro 794 1 0 0 8 6
 // @hydro-local _bloom_h_row ap const*f32 hdr_post.hydro 801 1 0 0 8 6
-// @hydro-local _bloom_h_row a0 f32 hdr_post.hydro 802 0 0 96 4 2
-// @hydro-local _bloom_h_row a1 f32 hdr_post.hydro 803 0 0 104 4 2
-// @hydro-local _bloom_h_row a2 f32 hdr_post.hydro 804 0 0 112 4 2
+// @hydro-local _bloom_h_row a0 f32 hdr_post.hydro 802 0 0 80 4 2
+// @hydro-local _bloom_h_row a1 f32 hdr_post.hydro 803 0 0 88 4 2
+// @hydro-local _bloom_h_row a2 f32 hdr_post.hydro 804 0 0 96 4 2
 // @hydro-local _bloom_h_row x u64 hdr_post.hydro 810 1 0 0 8 6
-// @hydro-local _bloom_h_row w64 u64 hdr_post.hydro 811 0 0 120 8 2
-// @hydro-local _bloom_h_row off u64 hdr_post.hydro 813 1 2 0 8 6
-// @hydro-local _bloom_h_row bp *f32 hdr_post.hydro 814 1 2 0 8 6
-// @hydro-local _bloom_h_row vr f32 hdr_post.hydro 815 0 0 128 4 2
-// @hydro-local _bloom_h_row vg f32 hdr_post.hydro 822 0 0 136 4 2
-// @hydro-local _bloom_h_row vb f32 hdr_post.hydro 829 0 0 144 4 2
-// @hydro-local _bloom_h_row xr i64 hdr_post.hydro 839 0 0 152 8 2
-// @hydro-local _bloom_h_row xo i64 hdr_post.hydro 843 0 0 160 8 2
-// @hydro-local _bloom_h_row np const*f32 hdr_post.hydro 847 1 2 0 8 6
-// @hydro-local _bloom_h_row n0 f32 hdr_post.hydro 848 0 0 168 4 2
-// @hydro-local _bloom_h_row n1 f32 hdr_post.hydro 849 0 0 176 4 2
-// @hydro-local _bloom_h_row n2 f32 hdr_post.hydro 850 0 0 184 4 2
-// @hydro-local _bloom_h_row op const*f32 hdr_post.hydro 854 1 2 0 8 6
-// @hydro-local _bloom_h_row o0 f32 hdr_post.hydro 855 0 0 192 4 2
-// @hydro-local _bloom_h_row o1 f32 hdr_post.hydro 856 0 0 200 4 2
-// @hydro-local _bloom_h_row o2 f32 hdr_post.hydro 857 0 0 208 4 2
+// @hydro-local _bloom_h_row w64 u64 hdr_post.hydro 811 0 0 104 8 2
+// @hydro-local _bloom_h_row off u64 hdr_post.hydro 813 1 3 0 8 6
+// @hydro-local _bloom_h_row bp *f32 hdr_post.hydro 814 1 3 0 8 6
+// @hydro-local _bloom_h_row vr f32 hdr_post.hydro 815 0 0 112 4 2
+// @hydro-local _bloom_h_row vg f32 hdr_post.hydro 822 0 0 120 4 2
+// @hydro-local _bloom_h_row vb f32 hdr_post.hydro 829 0 0 128 4 2
+// @hydro-local _bloom_h_row xr i64 hdr_post.hydro 839 1 3 0 8 6
+// @hydro-local _bloom_h_row xo i64 hdr_post.hydro 843 1 4 0 8 6
+// @hydro-local _bloom_h_row np const*f32 hdr_post.hydro 847 1 3 0 8 6
+// @hydro-local _bloom_h_row n0 f32 hdr_post.hydro 848 0 0 136 4 2
+// @hydro-local _bloom_h_row n1 f32 hdr_post.hydro 849 0 0 144 4 2
+// @hydro-local _bloom_h_row n2 f32 hdr_post.hydro 850 0 0 152 4 2
+// @hydro-local _bloom_h_row op const*f32 hdr_post.hydro 854 1 3 0 8 6
+// @hydro-local _bloom_h_row o0 f32 hdr_post.hydro 855 0 0 160 4 2
+// @hydro-local _bloom_h_row o1 f32 hdr_post.hydro 856 0 0 168 4 2
+// @hydro-local _bloom_h_row o2 f32 hdr_post.hydro 857 0 0 176 4 2
 // @loc hdr_post.hydro:779
 align 4
 _bloom_h_row:
@@ -7881,25 +7876,24 @@ _bloom_h_row:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l23: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64), align 16
-			r_s3 := a0
-			r_s4 := a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l19: u64, l20: u64, l21: u64, l23: u64, l26: u64, l27: u64, l28: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64), align 16
+			mem64[stack + frame.l0] = a0
+			mem64[stack + frame.l1] = a1
 			r_s0 := a2
-			t0:32 := a3:32
-			mem64[stack + frame.l3] = t0
+			r_s2:32 := a3:32
 			// @loc hdr_post.hydro:780
 			t0 := r_s0
 			movi @t1, 4294967295
 			t0 &= t1
 			t0:32 := t0:32
-			r_s2 := t0
+			r_s4 := t0
 			// @loc hdr_post.hydro:781
 			t0 := r_s0
 			t0 >>= 32
 			t0:32 := t0:32
 			r_s0 := t0
 			// @loc hdr_post.hydro:782
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s2
 			t0 <<= 1
 			t0 += 1
 			r_s1 := t0
@@ -7969,7 +7963,7 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:785
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
@@ -7977,12 +7971,12 @@ _bloom_h_row:
 			t0 *= t1
 			r_s1 := t0
 			// @loc hdr_post.hydro:786
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s2
 			mem64[stack + frame.l10] = t0
 			// @loc hdr_post.hydro:787
-			t0 := r_s2
+			t0 := r_s4
 			t0 -= 1
-			mem64[stack + frame.l11] = t0
+			r_s2 := t0
 			// @loc hdr_post.hydro:788
 			if_arch aarch64
 				fmov d0, xzr
@@ -8040,36 +8034,30 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:792
 			t0 = mem64[stack + frame.l10]
 			t0 = -t0
-			mem64[stack + frame.l16] = t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:793
 			.L169:
-			t0 = mem64[stack + frame.l16]
-			t1 = mem64[stack + frame.l10]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l10]
+			if r_s3 >s t0 then
 				goto .L170
 			end
 			// @loc hdr_post.hydro:794
-			t0 = mem64[stack + frame.l16]
-			mem64[stack + frame.l17] = t0
+			r_s0 := r_s3
 			// @loc hdr_post.hydro:795
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc hdr_post.hydro:796
-				t0 = 0
-				mem64[stack + frame.l17] = t0
+				r_s0 = 0
 			end
 			// @loc hdr_post.hydro:798
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l11]
-			if t0 >s t1 then
+			if r_s0 >s r_s2 then
 				// @loc hdr_post.hydro:799
-				t0 = mem64[stack + frame.l11]
-				mem64[stack + frame.l17] = t0
+				r_s0 := r_s2
 			end
 			// @loc hdr_post.hydro:801
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			t0 += r_s1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s0
 			t1 = 12
 			t0 *= t1
 			t1 := t0
@@ -8341,15 +8329,13 @@ _bloom_h_row:
 			end
 			mem64[stack + frame.l14] = t0
 			// @loc hdr_post.hydro:808
-			t0 = mem64[stack + frame.l16]
-			t0 += 1
-			mem64[stack + frame.l16] = t0
+			r_s3 += 1
 			goto .L169
 			.L170:
 			// @loc hdr_post.hydro:810
 			r_s0 = 0
 			// @loc hdr_post.hydro:811
-			t0 := r_s2
+			t0 := r_s4
 			mem64[stack + frame.l23] = t0
 			// @loc hdr_post.hydro:812
 			.L177:
@@ -8364,11 +8350,11 @@ _bloom_h_row:
 			t1 := t0
 			t0 := r_s1
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:814
-			t0 := r_s4
-			t0 += r_s2
-			r_s2 := t0
+			t0 = mem64[stack + frame.l1]
+			t0 += r_s3
+			r_s3 := t0
 			// @loc hdr_post.hydro:815
 			addr_stack @t1, frame.l12
 			if_arch aarch64
@@ -8656,54 +8642,51 @@ _bloom_h_row:
 			.L184:
 			// @loc hdr_post.hydro:836
 			t0 = mem64[stack + frame.l26]
-			mem32[r_s2] = t0
+			mem32[r_s3] = t0
 			// @loc hdr_post.hydro:837
 			t0 = mem64[stack + frame.l27]
-			mem32[r_s2 + 4] = t0
+			mem32[r_s3 + 4] = t0
 			// @loc hdr_post.hydro:838
 			t0 = mem64[stack + frame.l28]
-			mem32[r_s2 + 8] = t0
+			mem32[r_s3 + 8] = t0
 			// @loc hdr_post.hydro:839
 			t0 := r_s0
 			t1 = mem64[stack + frame.l10]
 			t0 += t1
 			t0 += 1
-			mem64[stack + frame.l29] = t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:840
-			t1 = mem64[stack + frame.l11]
-			if t0 >s t1 then
+			if r_s3 >s r_s2 then
 				// @loc hdr_post.hydro:841
-				t0 = mem64[stack + frame.l11]
-				mem64[stack + frame.l29] = t0
+				r_s3 := r_s2
 			end
 			// @loc hdr_post.hydro:843
 			t0 := r_s0
 			t1 = mem64[stack + frame.l10]
 			t0 -= t1
-			mem64[stack + frame.l30] = t0
+			r_s4 := t0
 			// @loc hdr_post.hydro:844
-			if t0 <s 0 then
+			if r_s4 <s 0 then
 				// @loc hdr_post.hydro:845
-				t0 = 0
-				mem64[stack + frame.l30] = t0
+				r_s4 = 0
 			end
 			// @loc hdr_post.hydro:847
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			t0 += r_s1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l29]
+			t0 := r_s3
 			t1 = 12
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:848
 			t0 = 0
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l32
 			if_arch aarch64
@@ -8764,9 +8747,9 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:849
 			t0 = 1
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l33
 			if_arch aarch64
@@ -8827,9 +8810,9 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:850
 			t0 = 2
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l34
 			if_arch aarch64
@@ -8963,22 +8946,22 @@ _bloom_h_row:
 			end
 			mem64[stack + frame.l14] = t0
 			// @loc hdr_post.hydro:854
-			t0 := r_s3
+			t0 = mem64[stack + frame.l0]
 			t0 += r_s1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l30]
+			t0 := r_s4
 			t1 = 12
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:855
 			t0 = 0
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l36
 			if_arch aarch64
@@ -9039,9 +9022,9 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:856
 			t0 = 1
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l37
 			if_arch aarch64
@@ -9102,9 +9085,9 @@ _bloom_h_row:
 			// @loc hdr_post.hydro:857
 			t0 = 2
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s3, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s3 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l38
 			if_arch aarch64
@@ -10363,39 +10346,39 @@ bloom_h_strip:
 // @hydro-local bloom_v_strip r64 u64 hdr_post.hydro 1011 1 3 0 8 6
 // @hydro-local bloom_v_strip inv f32 hdr_post.hydro 1012 0 0 48 4 2
 // @hydro-local bloom_v_strip ri i64 hdr_post.hydro 1013 0 0 56 8 2
-// @hydro-local bloom_v_strip hlim i64 hdr_post.hydro 1014 0 0 64 8 2
-// @hydro-local bloom_v_strip a_u u64 hdr_post.hydro 1015 0 0 72 8 2
-// @hydro-local bloom_v_strip b_u u64 hdr_post.hydro 1016 1 4 0 8 6
-// @hydro-local bloom_v_strip w64 u64 hdr_post.hydro 1017 1 3 0 8 6
+// @hydro-local bloom_v_strip hlim i64 hdr_post.hydro 1014 1 3 0 8 6
+// @hydro-local bloom_v_strip a_u u64 hdr_post.hydro 1015 0 0 64 8 2
+// @hydro-local bloom_v_strip b_u u64 hdr_post.hydro 1016 0 0 72 8 2
+// @hydro-local bloom_v_strip w64 u64 hdr_post.hydro 1017 1 4 0 8 6
 // @hydro-local bloom_v_strip x u64 hdr_post.hydro 1018 1 2 0 8 6
 // @hydro-local bloom_v_strip inv64 f64 hdr_post.hydro 1019 0 0 80 8 2
 // @hydro-local bloom_v_strip sr f64 hdr_post.hydro 1021 0 0 88 8 2
 // @hydro-local bloom_v_strip sg f64 hdr_post.hydro 1022 0 0 96 8 2
 // @hydro-local bloom_v_strip sb f64 hdr_post.hydro 1023 0 0 104 8 2
-// @hydro-local bloom_v_strip k i64 hdr_post.hydro 1024 0 0 112 8 2
-// @hydro-local bloom_v_strip idx i64 hdr_post.hydro 1026 0 0 120 8 2
+// @hydro-local bloom_v_strip k i64 hdr_post.hydro 1024 1 1 0 8 6
+// @hydro-local bloom_v_strip idx i64 hdr_post.hydro 1026 1 0 0 8 6
 // @hydro-local bloom_v_strip boff u64 hdr_post.hydro 1033 1 0 0 8 6
 // @hydro-local bloom_v_strip bp const*f32 hdr_post.hydro 1034 1 0 0 8 6
-// @hydro-local bloom_v_strip b0 f32 hdr_post.hydro 1035 0 0 128 4 2
-// @hydro-local bloom_v_strip b1 f32 hdr_post.hydro 1036 0 0 136 4 2
-// @hydro-local bloom_v_strip b2 f32 hdr_post.hydro 1037 0 0 144 4 2
+// @hydro-local bloom_v_strip b0 f32 hdr_post.hydro 1035 0 0 112 4 2
+// @hydro-local bloom_v_strip b1 f32 hdr_post.hydro 1036 0 0 120 4 2
+// @hydro-local bloom_v_strip b2 f32 hdr_post.hydro 1037 0 0 128 4 2
 // @hydro-local bloom_v_strip y u64 hdr_post.hydro 1043 1 1 0 8 6
 // @hydro-local bloom_v_strip off u64 hdr_post.hydro 1045 1 0 0 8 6
 // @hydro-local bloom_v_strip ap *f32 hdr_post.hydro 1046 1 0 0 8 6
-// @hydro-local bloom_v_strip vr f32 hdr_post.hydro 1047 0 0 152 4 2
-// @hydro-local bloom_v_strip vg f32 hdr_post.hydro 1054 0 0 160 4 2
-// @hydro-local bloom_v_strip vb f32 hdr_post.hydro 1061 0 0 168 4 2
+// @hydro-local bloom_v_strip vr f32 hdr_post.hydro 1047 0 0 136 4 2
+// @hydro-local bloom_v_strip vg f32 hdr_post.hydro 1054 0 0 144 4 2
+// @hydro-local bloom_v_strip vb f32 hdr_post.hydro 1061 0 0 152 4 2
 // @hydro-local bloom_v_strip osp *f64 hdr_post.hydro 1071 1 0 0 8 6
-// @hydro-local bloom_v_strip yn i64 hdr_post.hydro 1077 0 0 176 8 2
-// @hydro-local bloom_v_strip yo i64 hdr_post.hydro 1081 0 0 184 8 2
+// @hydro-local bloom_v_strip yn i64 hdr_post.hydro 1077 1 0 0 8 6
+// @hydro-local bloom_v_strip yo i64 hdr_post.hydro 1081 0 0 160 8 2
 // @hydro-local bloom_v_strip onp const*f32 hdr_post.hydro 1085 1 0 0 8 6
-// @hydro-local bloom_v_strip n0 f32 hdr_post.hydro 1086 0 0 192 4 2
-// @hydro-local bloom_v_strip n1 f32 hdr_post.hydro 1087 0 0 200 4 2
-// @hydro-local bloom_v_strip n2 f32 hdr_post.hydro 1088 0 0 208 4 2
+// @hydro-local bloom_v_strip n0 f32 hdr_post.hydro 1086 0 0 168 4 2
+// @hydro-local bloom_v_strip n1 f32 hdr_post.hydro 1087 0 0 176 4 2
+// @hydro-local bloom_v_strip n2 f32 hdr_post.hydro 1088 0 0 184 4 2
 // @hydro-local bloom_v_strip opp const*f32 hdr_post.hydro 1092 1 0 0 8 6
-// @hydro-local bloom_v_strip o0 f32 hdr_post.hydro 1093 0 0 216 4 2
-// @hydro-local bloom_v_strip o1 f32 hdr_post.hydro 1094 0 0 224 4 2
-// @hydro-local bloom_v_strip o2 f32 hdr_post.hydro 1095 0 0 232 4 2
+// @hydro-local bloom_v_strip o0 f32 hdr_post.hydro 1093 0 0 192 4 2
+// @hydro-local bloom_v_strip o1 f32 hdr_post.hydro 1094 0 0 200 4 2
+// @hydro-local bloom_v_strip o2 f32 hdr_post.hydro 1095 0 0 208 4 2
 // @loc hdr_post.hydro:986
 align 4
 bloom_v_strip:
@@ -10404,7 +10387,7 @@ bloom_v_strip:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l4: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l23: u64, l24: u64, l25: u64, l29: u64, l30: u64, l31: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l4: u64, l5: u64, l8: u64, l9: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l23: u64, l24: u64, l25: u64, l29: u64, l30: u64, l31: u64, l34: u64, l36: u64, l37: u64, l38: u64, l40: u64, l41: u64, l42: u64), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc hdr_post.hydro:987
 			t0 := a0
@@ -10591,7 +10574,7 @@ bloom_v_strip:
 			// @loc hdr_post.hydro:1014
 			t0 = mem64[stack + frame.l2]
 			t0 -= 1
-			mem64[stack + frame.l10] = t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:1015
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 8]
@@ -10599,10 +10582,10 @@ bloom_v_strip:
 			// @loc hdr_post.hydro:1016
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 16]
-			r_s4 := t0
+			mem64[stack + frame.l12] = t0
 			// @loc hdr_post.hydro:1017
 			t0 := r_s0
-			r_s3 := t0
+			r_s4 := t0
 			// @loc hdr_post.hydro:1018
 			t0 := r_s1
 			r_s2 := t0
@@ -10669,40 +10652,34 @@ bloom_v_strip:
 			// @loc hdr_post.hydro:1024
 			t0 = mem64[stack + frame.l9]
 			t0 = -t0
-			mem64[stack + frame.l19] = t0
+			r_s1 := t0
 			// @loc hdr_post.hydro:1025
 			.L246:
-			t0 = mem64[stack + frame.l19]
-			t1 = mem64[stack + frame.l9]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l9]
+			if r_s1 >s t0 then
 				goto .L247
 			end
 			// @loc hdr_post.hydro:1026
-			t0 = mem64[stack + frame.l19]
-			mem64[stack + frame.l20] = t0
+			r_s0 := r_s1
 			// @loc hdr_post.hydro:1027
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc hdr_post.hydro:1028
-				t0 = 0
-				mem64[stack + frame.l20] = t0
+				r_s0 = 0
 			end
 			// @loc hdr_post.hydro:1030
-			t0 = mem64[stack + frame.l20]
-			t1 = mem64[stack + frame.l10]
-			if t0 >s t1 then
+			if r_s0 >s r_s3 then
 				// @loc hdr_post.hydro:1031
-				t0 = mem64[stack + frame.l10]
-				mem64[stack + frame.l20] = t0
+				r_s0 := r_s3
 			end
 			// @loc hdr_post.hydro:1033
-			t0 = mem64[stack + frame.l20]
-			t0 *= r_s3
+			t0 := r_s0
+			t0 *= r_s4
 			t0 += r_s2
 			t1 = 12
 			t0 *= t1
 			r_s0 := t0
 			// @loc hdr_post.hydro:1034
-			t0 := r_s4
+			t0 = mem64[stack + frame.l12]
 			t0 += r_s0
 			r_s0 := t0
 			// @loc hdr_post.hydro:1035
@@ -10970,9 +10947,7 @@ bloom_v_strip:
 			end
 			mem64[stack + frame.l18] = t0
 			// @loc hdr_post.hydro:1041
-			t0 = mem64[stack + frame.l19]
-			t0 += 1
-			mem64[stack + frame.l19] = t0
+			r_s1 += 1
 			goto .L246
 			.L247:
 			// @loc hdr_post.hydro:1043
@@ -10985,7 +10960,7 @@ bloom_v_strip:
 			end
 			// @loc hdr_post.hydro:1045
 			t0 := r_s1
-			t0 *= r_s3
+			t0 *= r_s4
 			t0 += r_s2
 			t1 = 12
 			t0 *= t1
@@ -11387,13 +11362,11 @@ bloom_v_strip:
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			t0 += 1
-			mem64[stack + frame.l33] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1078
-			t1 = mem64[stack + frame.l10]
-			if t0 >s t1 then
+			if r_s0 >s r_s3 then
 				// @loc hdr_post.hydro:1079
-				t0 = mem64[stack + frame.l10]
-				mem64[stack + frame.l33] = t0
+				r_s0 := r_s3
 			end
 			// @loc hdr_post.hydro:1081
 			t0 := r_s1
@@ -11407,13 +11380,13 @@ bloom_v_strip:
 				mem64[stack + frame.l34] = t0
 			end
 			// @loc hdr_post.hydro:1085
-			t0 = mem64[stack + frame.l33]
-			t0 *= r_s3
+			t0 := r_s0
+			t0 *= r_s4
 			t0 += r_s2
 			t1 = 12
 			t0 *= t1
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s0 := t0
 			// @loc hdr_post.hydro:1086
@@ -11682,12 +11655,12 @@ bloom_v_strip:
 			mem64[stack + frame.l18] = t0
 			// @loc hdr_post.hydro:1092
 			t0 = mem64[stack + frame.l34]
-			t0 *= r_s3
+			t0 *= r_s4
 			t0 += r_s2
 			t1 = 12
 			t0 *= t1
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l12]
 			t0 += t1
 			r_s0 := t0
 			// @loc hdr_post.hydro:1093
@@ -13355,25 +13328,25 @@ bloom_composite_strip:
 		ret
 	end
 
-// @hydro-local bloom_apply desc const*BloomDesc hdr_post.hydro 1217 1 0 0 8 7
-// @hydro-local bloom_apply w u32 hdr_post.hydro 1221 1 2 0 4 6
-// @hydro-local bloom_apply h u32 hdr_post.hydro 1222 1 1 0 4 6
+// @hydro-local bloom_apply desc const*BloomDesc hdr_post.hydro 1217 1 1 0 8 7
+// @hydro-local bloom_apply w u32 hdr_post.hydro 1221 1 3 0 4 6
+// @hydro-local bloom_apply h u32 hdr_post.hydro 1222 1 2 0 4 6
 // @hydro-local bloom_apply st f64 hdr_post.hydro 1232 0 0 16 8 2
 // @hydro-local bloom_apply s f64 hdr_post.hydro 1236 0 0 24 8 2
 // @hydro-local bloom_apply thr f64 hdr_post.hydro 1237 0 0 32 8 2
 // @hydro-local bloom_apply sf f32 hdr_post.hydro 1241 0 0 40 4 2
 // @hydro-local bloom_apply thrf f32 hdr_post.hydro 1242 0 0 48 4 2
-// @hydro-local bloom_apply r1 u32 hdr_post.hydro 1244 1 3 0 4 6
-// @hydro-local bloom_apply minwh u32 hdr_post.hydro 1246 1 4 0 4 6
-// @hydro-local bloom_apply br u32 hdr_post.hydro 1250 1 4 0 4 6
+// @hydro-local bloom_apply r1 u32 hdr_post.hydro 1244 1 4 0 4 6
+// @hydro-local bloom_apply minwh u32 hdr_post.hydro 1246 1 0 0 4 6
+// @hydro-local bloom_apply br u32 hdr_post.hydro 1250 1 0 0 4 6
 // @hydro-local bloom_apply r2v u64 hdr_post.hydro 1256 0 0 56 8 2
-// @hydro-local bloom_apply r3v u64 hdr_post.hydro 1257 1 4 0 8 6
+// @hydro-local bloom_apply r3v u64 hdr_post.hydro 1257 1 0 0 8 6
 // @hydro-local bloom_apply r2 u32 hdr_post.hydro 1261 0 0 64 4 2
-// @hydro-local bloom_apply r3 u32 hdr_post.hydro 1262 1 4 0 4 6
+// @hydro-local bloom_apply r3 u32 hdr_post.hydro 1262 0 0 72 4 2
 // @hydro-local bloom_apply sums [3]f64 hdr_post.hydro 1264 0 0 104 24 2
 // @hydro-local bloom_apply sums2 [3]f64 hdr_post.hydro 1268 0 0 128 24 2
 // @hydro-local bloom_apply d BloomDesc hdr_post.hydro 1273 0 0 152 72 2
-// @hydro-local bloom_apply rc i64 hdr_post.hydro 1289 0 0 72 8 2
+// @hydro-local bloom_apply rc i64 hdr_post.hydro 1289 1 0 0 8 6
 // @hydro-local bloom_apply sc_r64 f64 hdr_post.hydro 1334 0 0 80 8 2
 // @hydro-local bloom_apply sc_g64 f64 hdr_post.hydro 1338 0 0 88 8 2
 // @hydro-local bloom_apply sc_b64 f64 hdr_post.hydro 1342 0 0 96 8 2
@@ -13385,26 +13358,26 @@ bloom_apply:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l13: u64, l18: u64, l19: u64, l20: u64, l21: u64, l15: u8[24], l16: u8[24], l17: u8[72]), align 16
-			r_s0 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l11: u64, l13: u64, l14: u64, l19: u64, l20: u64, l21: u64, l15: u8[24], l16: u8[24], l17: u8[72]), align 16
+			r_s1 := a0
 			// @loc hdr_post.hydro:1218
-			if r_s0 == 0 then
+			if r_s1 == 0 then
 				// @loc hdr_post.hydro:1219
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1221
-			t0 = mem32[r_s0 + 24]
-			r_s2 := t0
+			t0 = mem32[r_s1 + 24]
+			r_s3 := t0
 			// @loc hdr_post.hydro:1222
-			t0 = mem32[r_s0 + 28]
-			r_s1 := t0
+			t0 = mem32[r_s1 + 28]
+			r_s2 := t0
 			// @loc hdr_post.hydro:1223
-			if r_s2 == 0 then
+			if r_s3 == 0 then
 				goto .L307
 			end
-			if r_s1 ~= 0 then
+			if r_s2 ~= 0 then
 				goto .L306
 			end
 			.L307:
@@ -13414,9 +13387,9 @@ bloom_apply:
 			goto .L305
 			.L306:
 			// @loc hdr_post.hydro:1226
-			t0 := r_s2
+			t0 := r_s3
 			mem64[stack + frame.e1] = t0
-			t0 := r_s1
+			t0 := r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 *= t1
@@ -13440,15 +13413,15 @@ bloom_apply:
 			goto .L305
 			.L308:
 			// @loc hdr_post.hydro:1229
-			t0 = mem64[r_s0]
+			t0 = mem64[r_s1]
 			if t0 == 0 then
 				goto .L311
 			end
-			t0 = mem64[r_s0 + 8]
+			t0 = mem64[r_s1 + 8]
 			if t0 == 0 then
 				goto .L311
 			end
-			t0 = mem64[r_s0 + 16]
+			t0 = mem64[r_s1 + 16]
 			if t0 ~= 0 then
 				goto .L310
 			end
@@ -13459,7 +13432,7 @@ bloom_apply:
 			goto .L305
 			.L310:
 			// @loc hdr_post.hydro:1232
-			t0 = mem32[r_s0 + 32]
+			t0 = mem32[r_s1 + 32]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -13603,7 +13576,7 @@ bloom_apply:
 				movsd [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:1237
-			t0 = mem32[r_s0 + 36]
+			t0 = mem32[r_s1 + 36]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -13709,42 +13682,42 @@ bloom_apply:
 				movss [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:1244
-			t0 = mem32[r_s0 + 40]
-			r_s3 := t0
+			t0 = mem32[r_s1 + 40]
+			r_s4 := t0
 			// @loc hdr_post.hydro:1245
-			if r_s3 == 0 then
+			if r_s4 == 0 then
 				// @loc hdr_post.hydro:1246
-				r_s4 := r_s2
+				r_s0 := r_s3
 				// @loc hdr_post.hydro:1247
-				if r_s1 <u r_s4 then
+				if r_s2 <u r_s0 then
 					// @loc hdr_post.hydro:1248
-					r_s4 := r_s1
+					r_s0 := r_s2
 				end
 				// @loc hdr_post.hydro:1250
-				t0 := r_s4
+				t0 := r_s0
 				t0 >>= 6
-				r_s4 := t0
+				r_s0 := t0
 				// @loc hdr_post.hydro:1251
-				if r_s4 <u 1 then
+				if r_s0 <u 1 then
 					// @loc hdr_post.hydro:1252
-					r_s4 = 1
+					r_s0 = 1
 				end
 				// @loc hdr_post.hydro:1254
-				r_s3 := r_s4
+				r_s4 := r_s0
 			end
 			// @loc hdr_post.hydro:1256
-			t0 := r_s3
+			t0 := r_s4
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.l11] = t0
 			// @loc hdr_post.hydro:1257
-			t0 := r_s3
+			t0 := r_s4
 			t1 = 7
 			t0 *= t1
-			r_s4 := t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1258
 			movi @t0, 4294967295
-			if r_s4 >u t0 then
+			if r_s0 >u t0 then
 				// @loc hdr_post.hydro:1259
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -13755,8 +13728,8 @@ bloom_apply:
 			t0:32 := t0:32
 			mem64[stack + frame.l13] = t0
 			// @loc hdr_post.hydro:1262
-			t0:32 := r_s4:32
-			r_s4 := t0
+			t0:32 := r_s0:32
+			mem64[stack + frame.l14] = t0
 			// @loc hdr_post.hydro:1264
 			// @loc hdr_post.hydro:1265
 			addr_stack @t0, frame.l15
@@ -13823,31 +13796,31 @@ bloom_apply:
 			// @loc hdr_post.hydro:1274
 			addr_stack @t0, frame.l17
 			t1 := t0
-			t0 = mem64[r_s0]
+			t0 = mem64[r_s1]
 			mem64[t1] = t0
 			// @loc hdr_post.hydro:1275
 			addr_stack @t0, frame.l17
 			t0 += 8
 			t1 := t0
-			t0 = mem64[r_s0 + 8]
+			t0 = mem64[r_s1 + 8]
 			mem64[t1] = t0
 			// @loc hdr_post.hydro:1276
 			addr_stack @t0, frame.l17
 			t0 += 16
 			t1 := t0
-			t0 = mem64[r_s0 + 16]
+			t0 = mem64[r_s1 + 16]
 			mem64[t1] = t0
 			// @loc hdr_post.hydro:1277
 			addr_stack @t0, frame.l17
 			t0 += 24
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1278
 			addr_stack @t0, frame.l17
 			t0 += 28
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1279
 			addr_stack @t0, frame.l17
@@ -13865,7 +13838,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 40
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1282
 			addr_stack @t0, frame.l17
@@ -13877,7 +13850,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1284
 			addr_stack @t0, frame.l17
@@ -13914,19 +13887,18 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_extract_h_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1290
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1291
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1293
 			addr_stack @t0, frame.l17
 			t0 += 40
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1294
 			addr_stack @t0, frame.l17
@@ -13938,7 +13910,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1296
 			addr_stack @t0, frame.l17
@@ -13951,12 +13923,11 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_v_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1298
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1299
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1301
@@ -13975,7 +13946,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1304
 			addr_stack @t0, frame.l17
@@ -13988,12 +13959,11 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_h_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1306
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1307
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1309
@@ -14012,7 +13982,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1312
 			addr_stack @t0, frame.l17
@@ -14025,19 +13995,18 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_v_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1314
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1315
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1317
 			addr_stack @t0, frame.l17
 			t0 += 40
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l14]
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1318
 			addr_stack @t0, frame.l17
@@ -14049,7 +14018,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1320
 			addr_stack @t0, frame.l17
@@ -14062,19 +14031,18 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_h_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1322
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1323
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1325
 			addr_stack @t0, frame.l17
 			t0 += 40
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l14]
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1326
 			addr_stack @t0, frame.l17
@@ -14086,7 +14054,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1328
 			addr_stack @t0, frame.l17
@@ -14105,12 +14073,11 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_v_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1330
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1331
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1334
@@ -14525,7 +14492,7 @@ bloom_apply:
 			addr_stack @t0, frame.l17
 			t0 += 48
 			t1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			mem32[t1] = t0
 			// @loc hdr_post.hydro:1352
 			addr_stack @t0, frame.l17
@@ -14538,19 +14505,18 @@ bloom_apply:
 			a0 := t0
 			invoke bloom_composite_strip
 			t0 := r0
-			mem64[stack + frame.l18] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1354
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1355
-				t0 = mem64[stack + frame.l18]
-				r0 := t0
+				r0 := r_s0
 				goto .L305
 			end
 			// @loc hdr_post.hydro:1357
-			t0 = mem64[r_s0 + 64]
+			t0 = mem64[r_s1 + 64]
 			if t0 ~= 0 then
 				// @loc hdr_post.hydro:1358
-				t0 = mem64[r_s0 + 64]
+				t0 = mem64[r_s1 + 64]
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t0 <<= 3
@@ -14562,7 +14528,7 @@ bloom_apply:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				// @loc hdr_post.hydro:1359
-				t0 = mem64[r_s0 + 64]
+				t0 = mem64[r_s1 + 64]
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				t0 <<= 3
@@ -14574,7 +14540,7 @@ bloom_apply:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 				// @loc hdr_post.hydro:1360
-				t0 = mem64[r_s0 + 64]
+				t0 = mem64[r_s1 + 64]
 				mem64[stack + frame.e0] = t0
 				t0 = 2
 				t0 <<= 3
@@ -17620,7 +17586,7 @@ lens_apply_strip:
 // @hydro-local atrous_pass_strip y0 u32 hdr_post.hydro 1626 1 3 0 4 6
 // @hydro-local atrous_pass_strip y1 u32 hdr_post.hydro 1627 0 0 16 4 2
 // @hydro-local atrous_pass_strip step u32 hdr_post.hydro 1634 1 4 0 4 6
-// @hydro-local atrous_pass_strip kw [5]f64 hdr_post.hydro 1638 0 0 680 40 2
+// @hydro-local atrous_pass_strip kw [5]f64 hdr_post.hydro 1638 0 0 664 40 2
 // @hydro-local atrous_pass_strip sw_u u64 hdr_post.hydro 1644 0 0 24 8 2
 // @hydro-local atrous_pass_strip dw_u u64 hdr_post.hydro 1645 0 0 32 8 2
 // @hydro-local atrous_pass_strip alb_u u64 hdr_post.hydro 1646 0 0 40 8 2
@@ -17634,90 +17600,90 @@ lens_apply_strip:
 // @hydro-local atrous_pass_strip hi i64 hdr_post.hydro 1654 0 0 104 8 2
 // @hydro-local atrous_pass_strip step_i i64 hdr_post.hydro 1655 0 0 112 8 2
 // @hydro-local atrous_pass_strip y u64 hdr_post.hydro 1656 0 0 120 8 2
-// @hydro-local atrous_pass_strip x u64 hdr_post.hydro 1658 1 3 0 8 6
+// @hydro-local atrous_pass_strip x u64 hdr_post.hydro 1658 0 0 128 8 2
 // @hydro-local atrous_pass_strip pix u64 hdr_post.hydro 1660 1 1 0 8 6
-// @hydro-local atrous_pass_strip boff u64 hdr_post.hydro 1661 0 0 128 8 2
+// @hydro-local atrous_pass_strip boff u64 hdr_post.hydro 1661 0 0 136 8 2
 // @hydro-local atrous_pass_strip sp const*f32 hdr_post.hydro 1662 1 0 0 8 6
-// @hydro-local atrous_pass_strip maxf_a f32 hdr_post.hydro 1663 0 0 136 4 2
-// @hydro-local atrous_pass_strip crf f32 hdr_post.hydro 1664 0 0 144 4 2
-// @hydro-local atrous_pass_strip cgf f32 hdr_post.hydro 1665 0 0 152 4 2
-// @hydro-local atrous_pass_strip cbf f32 hdr_post.hydro 1666 0 0 160 4 2
-// @hydro-local atrous_pass_strip cr f64 hdr_post.hydro 1667 0 0 168 8 2
-// @hydro-local atrous_pass_strip cg f64 hdr_post.hydro 1668 0 0 176 8 2
-// @hydro-local atrous_pass_strip cb f64 hdr_post.hydro 1669 0 0 184 8 2
-// @hydro-local atrous_pass_strip clum f64 hdr_post.hydro 1670 0 0 192 8 2
-// @hydro-local atrous_pass_strip lum_floor f64 hdr_post.hydro 1671 0 0 200 8 2
-// @hydro-local atrous_pass_strip sig_l f64 hdr_post.hydro 1675 0 0 208 8 2
-// @hydro-local atrous_pass_strip cz f64 hdr_post.hydro 1676 0 0 216 8 2
+// @hydro-local atrous_pass_strip maxf_a f32 hdr_post.hydro 1663 0 0 144 4 2
+// @hydro-local atrous_pass_strip crf f32 hdr_post.hydro 1664 0 0 152 4 2
+// @hydro-local atrous_pass_strip cgf f32 hdr_post.hydro 1665 0 0 160 4 2
+// @hydro-local atrous_pass_strip cbf f32 hdr_post.hydro 1666 0 0 168 4 2
+// @hydro-local atrous_pass_strip cr f64 hdr_post.hydro 1667 0 0 176 8 2
+// @hydro-local atrous_pass_strip cg f64 hdr_post.hydro 1668 0 0 184 8 2
+// @hydro-local atrous_pass_strip cb f64 hdr_post.hydro 1669 0 0 192 8 2
+// @hydro-local atrous_pass_strip clum f64 hdr_post.hydro 1670 0 0 200 8 2
+// @hydro-local atrous_pass_strip lum_floor f64 hdr_post.hydro 1671 0 0 208 8 2
+// @hydro-local atrous_pass_strip sig_l f64 hdr_post.hydro 1675 0 0 216 8 2
+// @hydro-local atrous_pass_strip cz f64 hdr_post.hydro 1676 0 0 224 8 2
 // @hydro-local atrous_pass_strip zp const*f32 hdr_post.hydro 1678 1 0 0 8 6
-// @hydro-local atrous_pass_strip zf f32 hdr_post.hydro 1679 0 0 224 4 2
-// @hydro-local atrous_pass_strip cnx f64 hdr_post.hydro 1682 0 0 232 8 2
-// @hydro-local atrous_pass_strip cny f64 hdr_post.hydro 1683 0 0 240 8 2
-// @hydro-local atrous_pass_strip cnz f64 hdr_post.hydro 1684 0 0 248 8 2
+// @hydro-local atrous_pass_strip zf f32 hdr_post.hydro 1679 0 0 232 4 2
+// @hydro-local atrous_pass_strip cnx f64 hdr_post.hydro 1682 0 0 240 8 2
+// @hydro-local atrous_pass_strip cny f64 hdr_post.hydro 1683 0 0 248 8 2
+// @hydro-local atrous_pass_strip cnz f64 hdr_post.hydro 1684 0 0 256 8 2
 // @hydro-local atrous_pass_strip np0 const*f32 hdr_post.hydro 1686 1 0 0 8 6
-// @hydro-local atrous_pass_strip nxf f32 hdr_post.hydro 1687 0 0 256 4 2
-// @hydro-local atrous_pass_strip nyf f32 hdr_post.hydro 1688 0 0 264 4 2
-// @hydro-local atrous_pass_strip nzf f32 hdr_post.hydro 1689 0 0 272 4 2
-// @hydro-local atrous_pass_strip car f64 hdr_post.hydro 1694 0 0 280 8 2
-// @hydro-local atrous_pass_strip cag f64 hdr_post.hydro 1695 0 0 288 8 2
-// @hydro-local atrous_pass_strip cab f64 hdr_post.hydro 1696 0 0 296 8 2
+// @hydro-local atrous_pass_strip nxf f32 hdr_post.hydro 1687 0 0 264 4 2
+// @hydro-local atrous_pass_strip nyf f32 hdr_post.hydro 1688 0 0 272 4 2
+// @hydro-local atrous_pass_strip nzf f32 hdr_post.hydro 1689 0 0 280 4 2
+// @hydro-local atrous_pass_strip car f64 hdr_post.hydro 1694 0 0 288 8 2
+// @hydro-local atrous_pass_strip cag f64 hdr_post.hydro 1695 0 0 296 8 2
+// @hydro-local atrous_pass_strip cab f64 hdr_post.hydro 1696 0 0 304 8 2
 // @hydro-local atrous_pass_strip ap0 const*f32 hdr_post.hydro 1698 1 0 0 8 6
-// @hydro-local atrous_pass_strip arf f32 hdr_post.hydro 1699 0 0 304 4 2
-// @hydro-local atrous_pass_strip agf f32 hdr_post.hydro 1700 0 0 312 4 2
-// @hydro-local atrous_pass_strip abf f32 hdr_post.hydro 1701 0 0 320 4 2
-// @hydro-local atrous_pass_strip sr f64 hdr_post.hydro 1706 0 0 328 8 2
-// @hydro-local atrous_pass_strip sg f64 hdr_post.hydro 1707 0 0 336 8 2
-// @hydro-local atrous_pass_strip sb f64 hdr_post.hydro 1708 0 0 344 8 2
-// @hydro-local atrous_pass_strip wsum f64 hdr_post.hydro 1709 0 0 352 8 2
-// @hydro-local atrous_pass_strip ky_i i64 hdr_post.hydro 1710 0 0 360 8 2
+// @hydro-local atrous_pass_strip arf f32 hdr_post.hydro 1699 0 0 312 4 2
+// @hydro-local atrous_pass_strip agf f32 hdr_post.hydro 1700 0 0 320 4 2
+// @hydro-local atrous_pass_strip abf f32 hdr_post.hydro 1701 0 0 328 4 2
+// @hydro-local atrous_pass_strip sr f64 hdr_post.hydro 1706 0 0 336 8 2
+// @hydro-local atrous_pass_strip sg f64 hdr_post.hydro 1707 0 0 344 8 2
+// @hydro-local atrous_pass_strip sb f64 hdr_post.hydro 1708 0 0 352 8 2
+// @hydro-local atrous_pass_strip wsum f64 hdr_post.hydro 1709 0 0 360 8 2
+// @hydro-local atrous_pass_strip ky_i i64 hdr_post.hydro 1710 1 2 0 8 6
 // @hydro-local atrous_pass_strip ky i64 hdr_post.hydro 1712 0 0 368 8 2
-// @hydro-local atrous_pass_strip syi i64 hdr_post.hydro 1713 0 0 376 8 2
-// @hydro-local atrous_pass_strip wky f64 hdr_post.hydro 1715 0 0 384 8 2
-// @hydro-local atrous_pass_strip sy64 u64 hdr_post.hydro 1716 1 4 0 8 6
-// @hydro-local atrous_pass_strip kx_i i64 hdr_post.hydro 1717 0 0 392 8 2
-// @hydro-local atrous_pass_strip kx i64 hdr_post.hydro 1719 0 0 400 8 2
-// @hydro-local atrous_pass_strip sxi i64 hdr_post.hydro 1720 0 0 408 8 2
+// @hydro-local atrous_pass_strip syi i64 hdr_post.hydro 1713 1 0 0 8 6
+// @hydro-local atrous_pass_strip wky f64 hdr_post.hydro 1715 0 0 376 8 2
+// @hydro-local atrous_pass_strip sy64 u64 hdr_post.hydro 1716 0 0 384 8 2
+// @hydro-local atrous_pass_strip kx_i i64 hdr_post.hydro 1717 1 1 0 8 6
+// @hydro-local atrous_pass_strip kx i64 hdr_post.hydro 1719 1 4 0 8 6
+// @hydro-local atrous_pass_strip sxi i64 hdr_post.hydro 1720 1 0 0 8 6
 // @hydro-local atrous_pass_strip sx64 u64 hdr_post.hydro 1722 1 0 0 8 6
-// @hydro-local atrous_pass_strip npix u64 hdr_post.hydro 1723 1 2 0 8 6
-// @hydro-local atrous_pass_strip nboff u64 hdr_post.hydro 1724 1 1 0 8 6
-// @hydro-local atrous_pass_strip wt f64 hdr_post.hydro 1725 0 0 416 8 2
+// @hydro-local atrous_pass_strip npix u64 hdr_post.hydro 1723 0 0 392 8 2
+// @hydro-local atrous_pass_strip nboff u64 hdr_post.hydro 1724 1 3 0 8 6
+// @hydro-local atrous_pass_strip wt f64 hdr_post.hydro 1725 0 0 400 8 2
 // @hydro-local atrous_pass_strip accept bool hdr_post.hydro 1726 1 0 0 1 6
-// @hydro-local atrous_pass_strip nr f64 hdr_post.hydro 1727 0 0 424 8 2
-// @hydro-local atrous_pass_strip ng f64 hdr_post.hydro 1728 0 0 432 8 2
-// @hydro-local atrous_pass_strip nb f64 hdr_post.hydro 1729 0 0 440 8 2
-// @hydro-local atrous_pass_strip nzp const*f32 hdr_post.hydro 1736 1 2 0 8 6
-// @hydro-local atrous_pass_strip nzf f32 hdr_post.hydro 1737 0 0 448 4 2
-// @hydro-local atrous_pass_strip nz f64 hdr_post.hydro 1738 0 0 456 8 2
-// @hydro-local atrous_pass_strip dz f64 hdr_post.hydro 1739 0 0 464 8 2
-// @hydro-local atrous_pass_strip zref f64 hdr_post.hydro 1740 0 0 472 8 2
-// @hydro-local atrous_pass_strip nnp const*f32 hdr_post.hydro 1749 1 2 0 8 6
-// @hydro-local atrous_pass_strip nnxf f32 hdr_post.hydro 1750 0 0 480 4 2
-// @hydro-local atrous_pass_strip nnyf f32 hdr_post.hydro 1751 0 0 488 4 2
-// @hydro-local atrous_pass_strip nnzf f32 hdr_post.hydro 1752 0 0 496 4 2
-// @hydro-local atrous_pass_strip nnx f64 hdr_post.hydro 1753 0 0 504 8 2
-// @hydro-local atrous_pass_strip nny f64 hdr_post.hydro 1754 0 0 512 8 2
-// @hydro-local atrous_pass_strip nnz f64 hdr_post.hydro 1755 0 0 520 8 2
-// @hydro-local atrous_pass_strip ndot f64 hdr_post.hydro 1756 0 0 528 8 2
-// @hydro-local atrous_pass_strip anp const*f32 hdr_post.hydro 1762 1 2 0 8 6
-// @hydro-local atrous_pass_strip narf f32 hdr_post.hydro 1763 0 0 536 4 2
-// @hydro-local atrous_pass_strip nagf f32 hdr_post.hydro 1764 0 0 544 4 2
-// @hydro-local atrous_pass_strip nabf f32 hdr_post.hydro 1765 0 0 552 4 2
-// @hydro-local atrous_pass_strip nar f64 hdr_post.hydro 1766 0 0 560 8 2
-// @hydro-local atrous_pass_strip nag f64 hdr_post.hydro 1767 0 0 568 8 2
-// @hydro-local atrous_pass_strip nab f64 hdr_post.hydro 1768 0 0 576 8 2
-// @hydro-local atrous_pass_strip da f64 hdr_post.hydro 1769 0 0 584 8 2
-// @hydro-local atrous_pass_strip nbp const*f32 hdr_post.hydro 1775 1 1 0 8 6
-// @hydro-local atrous_pass_strip nrf f32 hdr_post.hydro 1776 0 0 592 4 2
-// @hydro-local atrous_pass_strip ngf f32 hdr_post.hydro 1777 0 0 600 4 2
-// @hydro-local atrous_pass_strip nbf f32 hdr_post.hydro 1778 0 0 608 4 2
-// @hydro-local atrous_pass_strip nlum f64 hdr_post.hydro 1785 0 0 616 8 2
-// @hydro-local atrous_pass_strip dl f64 hdr_post.hydro 1786 0 0 624 8 2
-// @hydro-local atrous_pass_strip q f64 hdr_post.hydro 1787 0 0 632 8 2
-// @hydro-local atrous_pass_strip wlum f64 hdr_post.hydro 1788 0 0 640 8 2
-// @hydro-local atrous_pass_strip ws f64 hdr_post.hydro 1805 0 0 648 8 2
-// @hydro-local atrous_pass_strip opr f32 hdr_post.hydro 1809 0 0 656 4 2
-// @hydro-local atrous_pass_strip opg f32 hdr_post.hydro 1810 0 0 664 4 2
-// @hydro-local atrous_pass_strip opb f32 hdr_post.hydro 1811 0 0 672 4 2
+// @hydro-local atrous_pass_strip nr f64 hdr_post.hydro 1727 0 0 408 8 2
+// @hydro-local atrous_pass_strip ng f64 hdr_post.hydro 1728 0 0 416 8 2
+// @hydro-local atrous_pass_strip nb f64 hdr_post.hydro 1729 0 0 424 8 2
+// @hydro-local atrous_pass_strip nzp const*f32 hdr_post.hydro 1736 1 4 0 8 6
+// @hydro-local atrous_pass_strip nzf f32 hdr_post.hydro 1737 0 0 432 4 2
+// @hydro-local atrous_pass_strip nz f64 hdr_post.hydro 1738 0 0 440 8 2
+// @hydro-local atrous_pass_strip dz f64 hdr_post.hydro 1739 0 0 448 8 2
+// @hydro-local atrous_pass_strip zref f64 hdr_post.hydro 1740 0 0 456 8 2
+// @hydro-local atrous_pass_strip nnp const*f32 hdr_post.hydro 1749 1 4 0 8 6
+// @hydro-local atrous_pass_strip nnxf f32 hdr_post.hydro 1750 0 0 464 4 2
+// @hydro-local atrous_pass_strip nnyf f32 hdr_post.hydro 1751 0 0 472 4 2
+// @hydro-local atrous_pass_strip nnzf f32 hdr_post.hydro 1752 0 0 480 4 2
+// @hydro-local atrous_pass_strip nnx f64 hdr_post.hydro 1753 0 0 488 8 2
+// @hydro-local atrous_pass_strip nny f64 hdr_post.hydro 1754 0 0 496 8 2
+// @hydro-local atrous_pass_strip nnz f64 hdr_post.hydro 1755 0 0 504 8 2
+// @hydro-local atrous_pass_strip ndot f64 hdr_post.hydro 1756 0 0 512 8 2
+// @hydro-local atrous_pass_strip anp const*f32 hdr_post.hydro 1762 1 4 0 8 6
+// @hydro-local atrous_pass_strip narf f32 hdr_post.hydro 1763 0 0 520 4 2
+// @hydro-local atrous_pass_strip nagf f32 hdr_post.hydro 1764 0 0 528 4 2
+// @hydro-local atrous_pass_strip nabf f32 hdr_post.hydro 1765 0 0 536 4 2
+// @hydro-local atrous_pass_strip nar f64 hdr_post.hydro 1766 0 0 544 8 2
+// @hydro-local atrous_pass_strip nag f64 hdr_post.hydro 1767 0 0 552 8 2
+// @hydro-local atrous_pass_strip nab f64 hdr_post.hydro 1768 0 0 560 8 2
+// @hydro-local atrous_pass_strip da f64 hdr_post.hydro 1769 0 0 568 8 2
+// @hydro-local atrous_pass_strip nbp const*f32 hdr_post.hydro 1775 1 3 0 8 6
+// @hydro-local atrous_pass_strip nrf f32 hdr_post.hydro 1776 0 0 576 4 2
+// @hydro-local atrous_pass_strip ngf f32 hdr_post.hydro 1777 0 0 584 4 2
+// @hydro-local atrous_pass_strip nbf f32 hdr_post.hydro 1778 0 0 592 4 2
+// @hydro-local atrous_pass_strip nlum f64 hdr_post.hydro 1785 0 0 600 8 2
+// @hydro-local atrous_pass_strip dl f64 hdr_post.hydro 1786 0 0 608 8 2
+// @hydro-local atrous_pass_strip q f64 hdr_post.hydro 1787 0 0 616 8 2
+// @hydro-local atrous_pass_strip wlum f64 hdr_post.hydro 1788 0 0 624 8 2
+// @hydro-local atrous_pass_strip ws f64 hdr_post.hydro 1805 0 0 632 8 2
+// @hydro-local atrous_pass_strip opr f32 hdr_post.hydro 1809 0 0 640 4 2
+// @hydro-local atrous_pass_strip opg f32 hdr_post.hydro 1810 0 0 648 4 2
+// @hydro-local atrous_pass_strip opb f32 hdr_post.hydro 1811 0 0 656 4 2
 // @hydro-local atrous_pass_strip dp *f32 hdr_post.hydro 1812 1 0 0 8 6
 // @loc hdr_post.hydro:1608
 align 4
@@ -17727,7 +17693,7 @@ atrous_pass_strip:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l60: u64, l61: u64, l62: u64, l66: u64, l68: u64, l69: u64, l70: u64, l72: u64, l73: u64, l74: u64, l75: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l6: u8[40]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l56: u64, l58: u64, l59: u64, l64: u64, l66: u64, l68: u64, l69: u64, l70: u64, l72: u64, l73: u64, l74: u64, l75: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l6: u8[40]), align 16
 			r_s0 := a0
 			// @loc hdr_post.hydro:1609
 			if r_s0 == 0 then
@@ -17975,18 +17941,21 @@ atrous_pass_strip:
 				goto .L393
 			end
 			// @loc hdr_post.hydro:1658
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l20] = t0
 			// @loc hdr_post.hydro:1659
 			.L394:
-			t0 = mem64[stack + frame.l15]
-			if r_s3 >=u t0 then
+			t0 = mem64[stack + frame.l20]
+			t1 = mem64[stack + frame.l15]
+			if t0 >=u t1 then
 				goto .L395
 			end
 			// @loc hdr_post.hydro:1660
 			t0 = mem64[stack + frame.l19]
 			t1 = mem64[stack + frame.l15]
 			t0 *= t1
-			t0 += r_s3
+			t1 = mem64[stack + frame.l20]
+			t0 += t1
 			r_s1 := t0
 			// @loc hdr_post.hydro:1661
 			t0 := r_s1
@@ -18785,16 +18754,14 @@ atrous_pass_strip:
 				movsd [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:1710
-			t0 = 0
-			mem64[stack + frame.l55] = t0
+			r_s2 = 0
 			// @loc hdr_post.hydro:1711
 			.L403:
-			t0 = mem64[stack + frame.l55]
-			if t0 >=s 5 then
+			if r_s2 >=s 5 then
 				goto .L404
 			end
 			// @loc hdr_post.hydro:1712
-			t0 = mem64[stack + frame.l55]
+			t0 := r_s2
 			t0 -= 2
 			mem64[stack + frame.l56] = t0
 			// @loc hdr_post.hydro:1713
@@ -18806,18 +18773,17 @@ atrous_pass_strip:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l57] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1714
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				goto .L405
 			end
-			t0 = mem64[stack + frame.l57]
-			t1 = mem64[stack + frame.l17]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l17]
+			if r_s0 >=s t0 then
 				goto .L405
 			end
 			// @loc hdr_post.hydro:1715
-			t0 = mem64[stack + frame.l55]
+			t0 := r_s2
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr d0, [@t1, @t0, lsl #3]
@@ -18831,56 +18797,52 @@ atrous_pass_strip:
 				movsd [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:1716
-			t0 = mem64[stack + frame.l57]
-			r_s4 := t0
+			t0 := r_s0
+			mem64[stack + frame.l59] = t0
 			// @loc hdr_post.hydro:1717
-			t0 = 0
-			mem64[stack + frame.l60] = t0
+			r_s1 = 0
 			// @loc hdr_post.hydro:1718
 			.L406:
-			t0 = mem64[stack + frame.l60]
-			if t0 >=s 5 then
+			if r_s1 >=s 5 then
 				goto .L407
 			end
 			// @loc hdr_post.hydro:1719
-			t0 = mem64[stack + frame.l60]
+			t0 := r_s1
 			t0 -= 2
-			mem64[stack + frame.l61] = t0
+			r_s4 := t0
 			// @loc hdr_post.hydro:1720
-			t0 := r_s3
+			t0 = mem64[stack + frame.l20]
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l61]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l18]
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l62] = t0
+			r_s0 := t0
 			// @loc hdr_post.hydro:1721
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				goto .L408
 			end
-			t0 = mem64[stack + frame.l62]
-			t1 = mem64[stack + frame.l16]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l16]
+			if r_s0 >=s t0 then
 				goto .L408
 			end
 			// @loc hdr_post.hydro:1722
-			t0 = mem64[stack + frame.l62]
+			t0 := r_s0
 			r_s0 := t0
 			// @loc hdr_post.hydro:1723
-			t0 := r_s4
+			t0 = mem64[stack + frame.l59]
 			t1 = mem64[stack + frame.l15]
 			t0 *= t1
 			t0 += r_s0
-			r_s2 := t0
+			mem64[stack + frame.l64] = t0
 			// @loc hdr_post.hydro:1724
-			t0 := r_s2
 			t1 = 12
 			t0 *= t1
-			r_s1 := t0
+			r_s3 := t0
 			// @loc hdr_post.hydro:1725
-			t0 = mem64[stack + frame.l60]
+			t0 := r_s1
 			addr_stack @t1, frame.l6
 			if_arch aarch64
 				ldr d0, [@t1, @t0, lsl #3]
@@ -18943,8 +18905,7 @@ atrous_pass_strip:
 				movsd [@t1], xmm0
 			end
 			// @loc hdr_post.hydro:1730
-			t0 = mem64[stack + frame.l61]
-			if t0 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L409
 			end
 			t0 = mem64[stack + frame.l56]
@@ -19001,14 +18962,14 @@ atrous_pass_strip:
 				goto .L411
 			end
 			// @loc hdr_post.hydro:1736
-			t0 := r_s2
+			t0 = mem64[stack + frame.l64]
 			t0 <<= 2
 			t1 := t0
 			t0 = mem64[stack + frame.l11]
 			t0 += t1
-			r_s2 := t0
+			r_s4 := t0
 			// @loc hdr_post.hydro:1737
-			t0 = mem32[r_s2]
+			t0 = mem32[r_s4]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -19208,14 +19169,14 @@ atrous_pass_strip:
 			end
 			// @loc hdr_post.hydro:1749
 			t0 = mem64[stack + frame.l10]
-			t0 += r_s1
-			r_s2 := t0
+			t0 += r_s3
+			r_s4 := t0
 			// @loc hdr_post.hydro:1750
 			t0 = 0
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l77
 			if_arch aarch64
@@ -19226,9 +19187,9 @@ atrous_pass_strip:
 			// @loc hdr_post.hydro:1751
 			t0 = 1
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l78
 			if_arch aarch64
@@ -19239,9 +19200,9 @@ atrous_pass_strip:
 			// @loc hdr_post.hydro:1752
 			t0 = 2
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l79
 			if_arch aarch64
@@ -19415,14 +19376,14 @@ atrous_pass_strip:
 			end
 			// @loc hdr_post.hydro:1762
 			t0 = mem64[stack + frame.l9]
-			t0 += r_s1
-			r_s2 := t0
+			t0 += r_s3
+			r_s4 := t0
 			// @loc hdr_post.hydro:1763
 			t0 = 0
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l85
 			if_arch aarch64
@@ -19433,9 +19394,9 @@ atrous_pass_strip:
 			// @loc hdr_post.hydro:1764
 			t0 = 1
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l86
 			if_arch aarch64
@@ -19446,9 +19407,9 @@ atrous_pass_strip:
 			// @loc hdr_post.hydro:1765
 			t0 = 2
 			if_arch aarch64
-				ldr s0, [@r_s2, @t0, lsl #2]
+				ldr s0, [@r_s4, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s2 + @t0 * 4]
+				movss xmm0, [@r_s4 + @t0 * 4]
 			end
 			addr_stack @t1, frame.l87
 			if_arch aarch64
@@ -19751,14 +19712,14 @@ atrous_pass_strip:
 			if r_s0 ~= 0 then
 				// @loc hdr_post.hydro:1775
 				t0 = mem64[stack + frame.l7]
-				t0 += r_s1
-				r_s1 := t0
+				t0 += r_s3
+				r_s3 := t0
 				// @loc hdr_post.hydro:1776
 				t0 = 0
 				if_arch aarch64
-					ldr s0, [@r_s1, @t0, lsl #2]
+					ldr s0, [@r_s3, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s1 + @t0 * 4]
+					movss xmm0, [@r_s3 + @t0 * 4]
 				end
 				addr_stack @t1, frame.l93
 				if_arch aarch64
@@ -19769,9 +19730,9 @@ atrous_pass_strip:
 				// @loc hdr_post.hydro:1777
 				t0 = 1
 				if_arch aarch64
-					ldr s0, [@r_s1, @t0, lsl #2]
+					ldr s0, [@r_s3, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s1 + @t0 * 4]
+					movss xmm0, [@r_s3 + @t0 * 4]
 				end
 				addr_stack @t1, frame.l94
 				if_arch aarch64
@@ -19782,9 +19743,9 @@ atrous_pass_strip:
 				// @loc hdr_post.hydro:1778
 				t0 = 2
 				if_arch aarch64
-					ldr s0, [@r_s1, @t0, lsl #2]
+					ldr s0, [@r_s3, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s1 + @t0 * 4]
+					movss xmm0, [@r_s3 + @t0 * 4]
 				end
 				addr_stack @t1, frame.l95
 				if_arch aarch64
@@ -20331,16 +20292,12 @@ atrous_pass_strip:
 			end
 			.L408:
 			// @loc hdr_post.hydro:1800
-			t0 = mem64[stack + frame.l60]
-			t0 += 1
-			mem64[stack + frame.l60] = t0
+			r_s1 += 1
 			goto .L406
 			.L407:
 			.L405:
 			// @loc hdr_post.hydro:1803
-			t0 = mem64[stack + frame.l55]
-			t0 += 1
-			mem64[stack + frame.l55] = t0
+			r_s2 += 1
 			goto .L403
 			.L404:
 			// @loc hdr_post.hydro:1805
@@ -20642,7 +20599,9 @@ atrous_pass_strip:
 			t0 = mem64[stack + frame.l103]
 			mem32[r_s0 + 8] = t0
 			// @loc hdr_post.hydro:1816
-			r_s3 += 1
+			t0 = mem64[stack + frame.l20]
+			t0 += 1
+			mem64[stack + frame.l20] = t0
 			goto .L394
 			.L395:
 			// @loc hdr_post.hydro:1818

@@ -322,7 +322,7 @@ _y4m_cells:
 		ret
 	end
 
-// @hydro-local _y4m_clamp_u8 v i64 y4m.hydro 97 0 0 0 8 3
+// @hydro-local _y4m_clamp_u8 v i64 y4m.hydro 97 2 0 0 8 7
 // @loc y4m.hydro:97
 align 4
 _y4m_clamp_u8:
@@ -330,28 +330,24 @@ _y4m_clamp_u8:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64), align 16
-			mem64[stack + frame.l0] = a0
-			// @loc y4m.hydro:98
-			t0 := a0
-			if t0 <s 0 then
-				// @loc y4m.hydro:99
-				r0 = 0
-				goto .L1
-			end
-			// @loc y4m.hydro:101
-			t0 = mem64[stack + frame.l0]
-			if t0 >s 255 then
-				// @loc y4m.hydro:102
-				r0 = 255
-				goto .L1
-			end
-			// @loc y4m.hydro:104
-			t0 = mem64[stack + frame.l0]
-			t0 = zext8(t0)
-			r0 := t0
-			.L1:
+		let r_s5 @ abi.arg0
+		// @loc y4m.hydro:98
+		if r_s5 <s 0 then
+			// @loc y4m.hydro:99
+			r0 = 0
+			goto .L1
 		end
+		// @loc y4m.hydro:101
+		if r_s5 >s 255 then
+			// @loc y4m.hydro:102
+			r0 = 255
+			goto .L1
+		end
+		// @loc y4m.hydro:104
+		t0 := r_s5
+		t0 = zext8(t0)
+		r0 := t0
+		.L1:
 		ret
 	end
 
@@ -831,16 +827,16 @@ frame_bound:
 		ret
 	end
 
-// @hydro-local write_header desc const*Y4mHeaderDesc y4m.hydro 231 1 1 0 8 7
-// @hydro-local write_header dst *u8 y4m.hydro 235 1 2 0 8 6
-// @hydro-local write_header w u32 y4m.hydro 239 1 4 0 4 6
-// @hydro-local write_header h u32 y4m.hydro 240 0 0 8 4 2
-// @hydro-local write_header num u32 y4m.hydro 244 0 0 16 4 2
-// @hydro-local write_header den u32 y4m.hydro 248 1 3 0 4 6
+// @hydro-local write_header desc const*Y4mHeaderDesc y4m.hydro 231 1 2 0 8 7
+// @hydro-local write_header dst *u8 y4m.hydro 235 1 3 0 8 6
+// @hydro-local write_header w u32 y4m.hydro 239 0 0 8 4 2
+// @hydro-local write_header h u32 y4m.hydro 240 0 0 16 4 2
+// @hydro-local write_header num u32 y4m.hydro 244 0 0 24 4 2
+// @hydro-local write_header den u32 y4m.hydro 248 1 4 0 4 6
 // @hydro-local write_header buf [128]u8 y4m.hydro 252 0 0 32 128 2
-// @hydro-local write_header pos u64 y4m.hydro 253 1 0 0 8 6
-// @hydro-local write_header r i64 y4m.hydro 254 0 0 24 8 2
-// @hydro-local write_header i u64 y4m.hydro 303 1 1 0 8 6
+// @hydro-local write_header pos u64 y4m.hydro 253 1 1 0 8 6
+// @hydro-local write_header r i64 y4m.hydro 254 1 0 0 8 6
+// @hydro-local write_header i u64 y4m.hydro 303 1 0 0 8 6
 // @loc y4m.hydro:231
 align 4
 write_header:
@@ -849,33 +845,34 @@ write_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l8: u64, l6: u8[128]), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l6: u8[128]), align 16
+			r_s2 := a0
 			// @loc y4m.hydro:232
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				// @loc y4m.hydro:233
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L25
 			end
 			// @loc y4m.hydro:235
-			t0 = mem64[r_s1]
-			r_s2 := t0
+			t0 = mem64[r_s2]
+			r_s3 := t0
 			// @loc y4m.hydro:236
-			if r_s2 == 0 then
+			if r_s3 == 0 then
 				// @loc y4m.hydro:237
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L25
 			end
 			// @loc y4m.hydro:239
-			t0 = mem32[r_s1 + 16]
-			r_s4 := t0
+			t0 = mem32[r_s2 + 16]
+			mem64[stack + frame.l2] = t0
 			// @loc y4m.hydro:240
-			t0 = mem32[r_s1 + 20]
+			t0 = mem32[r_s2 + 20]
 			mem64[stack + frame.l3] = t0
 			// @loc y4m.hydro:241
-			if r_s4 == 0 then
+			t0 = mem64[stack + frame.l2]
+			if t0 == 0 then
 				goto .L27
 			end
 			t0 = mem64[stack + frame.l3]
@@ -889,7 +886,7 @@ write_header:
 			goto .L25
 			.L26:
 			// @loc y4m.hydro:244
-			t0 = mem32[r_s1 + 24]
+			t0 = mem32[r_s2 + 24]
 			mem64[stack + frame.l4] = t0
 			// @loc y4m.hydro:245
 			if t0 == 0 then
@@ -899,19 +896,18 @@ write_header:
 				goto .L25
 			end
 			// @loc y4m.hydro:248
-			t0 = mem32[r_s1 + 28]
-			r_s3 := t0
+			t0 = mem32[r_s2 + 28]
+			r_s4 := t0
 			// @loc y4m.hydro:249
-			if r_s3 == 0 then
+			if r_s4 == 0 then
 				// @loc y4m.hydro:250
-				r_s3 = 1
+				r_s4 = 1
 			end
 			// @loc y4m.hydro:252
 			// @loc y4m.hydro:253
-			r_s0 = 0
+			r_s1 = 0
 			// @loc y4m.hydro:254
-			t0 = 0
-			mem64[stack + frame.l8] = t0
+			r_s0 = 0
 			// @loc y4m.hydro:255
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -920,22 +916,21 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			addr @t0, _hstr_800
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:256
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:257
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:259
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:260
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -944,21 +939,20 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
-			a3 := r_s4
+			a2 := r_s1
+			a3 = mem64[stack + frame.l2]
 			invoke _y4m_put_u32
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:261
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:262
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:264
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:265
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -967,22 +961,21 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			addr @t0, _hstr_846
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:266
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:267
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:269
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:270
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -991,21 +984,20 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			a3 = mem64[stack + frame.l3]
 			invoke _y4m_put_u32
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:271
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:272
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:274
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:275
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1014,22 +1006,21 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			addr @t0, _hstr_892
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:276
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:277
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:279
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:280
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1038,21 +1029,20 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			a3 = mem64[stack + frame.l4]
 			invoke _y4m_put_u32
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:281
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:282
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:284
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:285
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1061,22 +1051,21 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			addr @t0, _hstr_938
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:286
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:287
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:289
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:290
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1085,21 +1074,20 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
-			a3 := r_s3
+			a2 := r_s1
+			a3 := r_s4
 			invoke _y4m_put_u32
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:291
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:292
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:294
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:295
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
@@ -1108,48 +1096,47 @@ write_header:
 			t0 += t1
 			a0 := t0
 			a1 = 128
-			a2 := r_s0
+			a2 := r_s1
 			addr @t0, _hstr_984
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc y4m.hydro:296
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc y4m.hydro:297
-				t0 = mem64[stack + frame.l8]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc y4m.hydro:299
-			t0 = mem64[stack + frame.l8]
-			r_s0 := t0
+			t0 := r_s0
+			r_s1 := t0
 			// @loc y4m.hydro:300
-			t0 = mem64[r_s1 + 8]
-			if r_s0 >u t0 then
+			t0 = mem64[r_s2 + 8]
+			if r_s1 >u t0 then
 				// @loc y4m.hydro:301
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L25
 			end
 			// @loc y4m.hydro:303
-			r_s1 = 0
+			r_s0 = 0
 			// @loc y4m.hydro:304
 			.L28:
-			if r_s1 >=u r_s0 then
+			if r_s0 >=u r_s1 then
 				goto .L29
 			end
 			// @loc y4m.hydro:305
-			t0 := r_s1
+			t0 := r_s0
 			addr_stack @t1, frame.l6
 			t0 = mem8[t1 + t0]
-			mem8[r_s2 + r_s1] = t0
+			mem8[r_s3 + r_s0] = t0
 			// @loc y4m.hydro:306
-			r_s1 += 1
+			r_s0 += 1
 			goto .L28
 			.L29:
 			// @loc y4m.hydro:308
-			t0 := r_s0
+			t0 := r_s1
 			r0 := t0
 			.L25:
 		end
@@ -1167,36 +1154,36 @@ write_header:
 // @hydro-local encode_frame stride u64 y4m.hydro 331 0 0 32 8 2
 // @hydro-local encode_frame bound u64 y4m.hydro 338 1 3 0 8 6
 // @hydro-local encode_frame pos u64 y4m.hydro 346 1 4 0 8 6
-// @hydro-local encode_frame r i64 y4m.hydro 347 0 0 40 8 2
-// @hydro-local encode_frame row u32 y4m.hydro 354 0 0 48 4 2
-// @hydro-local encode_frame row_off u64 y4m.hydro 356 0 0 56 8 2
+// @hydro-local encode_frame r i64 y4m.hydro 347 1 2 0 8 6
+// @hydro-local encode_frame row u32 y4m.hydro 354 0 0 40 4 2
+// @hydro-local encode_frame row_off u64 y4m.hydro 356 0 0 48 8 2
 // @hydro-local encode_frame col u32 y4m.hydro 357 1 2 0 4 6
 // @hydro-local encode_frame p u64 y4m.hydro 359 1 3 0 8 6
-// @hydro-local encode_frame rr i64 y4m.hydro 360 0 0 64 8 2
-// @hydro-local encode_frame gg i64 y4m.hydro 361 0 0 72 8 2
-// @hydro-local encode_frame bb i64 y4m.hydro 362 0 0 80 8 2
-// @hydro-local encode_frame yy i64 y4m.hydro 363 0 0 88 8 2
-// @hydro-local encode_frame cw u32 y4m.hydro 372 0 0 96 4 2
-// @hydro-local encode_frame ch u32 y4m.hydro 373 0 0 104 4 2
-// @hydro-local encode_frame u_pos u64 y4m.hydro 374 0 0 112 8 2
-// @hydro-local encode_frame v_pos u64 y4m.hydro 375 0 0 120 8 2
-// @hydro-local encode_frame cy u32 y4m.hydro 376 0 0 128 4 2
+// @hydro-local encode_frame rr i64 y4m.hydro 360 0 0 56 8 2
+// @hydro-local encode_frame gg i64 y4m.hydro 361 0 0 64 8 2
+// @hydro-local encode_frame bb i64 y4m.hydro 362 1 3 0 8 6
+// @hydro-local encode_frame yy i64 y4m.hydro 363 1 3 0 8 6
+// @hydro-local encode_frame cw u32 y4m.hydro 372 0 0 72 4 2
+// @hydro-local encode_frame ch u32 y4m.hydro 373 0 0 80 4 2
+// @hydro-local encode_frame u_pos u64 y4m.hydro 374 0 0 88 8 2
+// @hydro-local encode_frame v_pos u64 y4m.hydro 375 0 0 96 8 2
+// @hydro-local encode_frame cy u32 y4m.hydro 376 0 0 104 4 2
 // @hydro-local encode_frame y0 u32 y4m.hydro 378 1 3 0 4 6
 // @hydro-local encode_frame y1 u32 y4m.hydro 379 1 2 0 4 6
-// @hydro-local encode_frame row0 u64 y4m.hydro 383 0 0 136 8 2
-// @hydro-local encode_frame row1 u64 y4m.hydro 384 0 0 144 8 2
+// @hydro-local encode_frame row0 u64 y4m.hydro 383 0 0 112 8 2
+// @hydro-local encode_frame row1 u64 y4m.hydro 384 0 0 120 8 2
 // @hydro-local encode_frame cx u32 y4m.hydro 385 1 3 0 4 6
 // @hydro-local encode_frame x0 u32 y4m.hydro 387 1 4 0 4 6
 // @hydro-local encode_frame x1 u32 y4m.hydro 388 1 2 0 4 6
-// @hydro-local encode_frame off00 u64 y4m.hydro 392 0 0 152 8 2
-// @hydro-local encode_frame off01 u64 y4m.hydro 393 0 0 160 8 2
+// @hydro-local encode_frame off00 u64 y4m.hydro 392 0 0 128 8 2
+// @hydro-local encode_frame off01 u64 y4m.hydro 393 0 0 136 8 2
 // @hydro-local encode_frame off10 u64 y4m.hydro 394 1 4 0 8 6
 // @hydro-local encode_frame off11 u64 y4m.hydro 395 1 2 0 8 6
-// @hydro-local encode_frame rs i64 y4m.hydro 396 0 0 168 8 2
-// @hydro-local encode_frame gs i64 y4m.hydro 397 0 0 176 8 2
-// @hydro-local encode_frame bs i64 y4m.hydro 398 0 0 184 8 2
-// @hydro-local encode_frame uu i64 y4m.hydro 399 0 0 192 8 2
-// @hydro-local encode_frame vv i64 y4m.hydro 400 0 0 200 8 2
+// @hydro-local encode_frame rs i64 y4m.hydro 396 0 0 144 8 2
+// @hydro-local encode_frame gs i64 y4m.hydro 397 0 0 152 8 2
+// @hydro-local encode_frame bs i64 y4m.hydro 398 1 2 0 8 6
+// @hydro-local encode_frame uu i64 y4m.hydro 399 1 4 0 8 6
+// @hydro-local encode_frame vv i64 y4m.hydro 400 1 2 0 8 6
 // @loc y4m.hydro:311
 align 4
 encode_frame:
@@ -1205,7 +1192,7 @@ encode_frame:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l8: u64, l11: u64, l12: u64, l13: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l32: u64, l33: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l8: u64, l12: u64, l13: u64, l16: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l32: u64, l33: u64, l36: u64, l37: u64), align 16
 			r_s2 := a0
 			// @loc y4m.hydro:312
 			if r_s2 == 0 then
@@ -1339,16 +1326,15 @@ encode_frame:
 			a3 := t0
 			invoke _y4m_put_cstr
 			t0 := r0
-			mem64[stack + frame.l11] = t0
+			r_s2 := t0
 			// @loc y4m.hydro:348
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc y4m.hydro:349
-				t0 = mem64[stack + frame.l11]
-				r0 := t0
+				r0 := r_s2
 				goto .L30
 			end
 			// @loc y4m.hydro:351
-			t0 = mem64[stack + frame.l11]
+			t0 := r_s2
 			r_s4 := t0
 			// @loc y4m.hydro:354
 			t0 = 0
@@ -1392,7 +1378,7 @@ encode_frame:
 			t0 := r_s3
 			t0 += 2
 			t0 = mem8[r_s0 + t0]
-			mem64[stack + frame.l18] = t0
+			r_s3 := t0
 			// @loc y4m.hydro:363
 			t0 = 77
 			t1 = mem64[stack + frame.l16]
@@ -1406,15 +1392,15 @@ encode_frame:
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 29
-			t1 = mem64[stack + frame.l18]
-			t0 *= t1
+			t0 *= r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 128
 			t0 >>>= 8
-			mem64[stack + frame.l19] = t0
+			r_s3 := t0
 			// @loc y4m.hydro:364
+			t0 := r_s3
 			t1 = mem64[stack + frame.l2]
 			mem8[t1 + r_s4] = t0
 			// @loc y4m.hydro:365
@@ -1622,8 +1608,9 @@ encode_frame:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			mem64[stack + frame.l38] = t0
+			r_s2 := t0
 			// @loc y4m.hydro:399
+			t0 := r_s2
 			t0 <<= 7
 			mem64[stack + frame.e0] = t0
 			t0 = 43
@@ -1642,7 +1629,7 @@ encode_frame:
 			t0 += 512
 			t0 >>>= 10
 			t0 += 128
-			mem64[stack + frame.l39] = t0
+			r_s4 := t0
 			// @loc y4m.hydro:400
 			t0 = mem64[stack + frame.l36]
 			t0 <<= 7
@@ -1655,31 +1642,28 @@ encode_frame:
 			t0 -= t1
 			mem64[stack + frame.e0] = t0
 			t0 = 21
-			t1 = mem64[stack + frame.l38]
-			t0 *= t1
+			t0 *= r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
 			t0 += 512
 			t0 >>>= 10
 			t0 += 128
-			mem64[stack + frame.l40] = t0
+			r_s2 := t0
 			// @loc y4m.hydro:401
 			t0 = mem64[stack + frame.l22]
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l39]
-			if t0 <s 0 then
+			if r_s4 <s 0 then
 				t0 = 0
 				goto .L47
 			end
-			t0 = mem64[stack + frame.l39]
-			if t0 >s 255 then
+			if r_s4 >s 255 then
 				t0 = 255
 				goto .L47
 			end
-			t0 = mem64[stack + frame.l39]
+			t0 := r_s4
 			t0 = zext8(t0)
 			.L47:
 			t1 = mem64[stack + frame.e0]
@@ -1689,17 +1673,15 @@ encode_frame:
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l40]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				t0 = 0
 				goto .L48
 			end
-			t0 = mem64[stack + frame.l40]
-			if t0 >s 255 then
+			if r_s2 >s 255 then
 				t0 = 255
 				goto .L48
 			end
-			t0 = mem64[stack + frame.l40]
+			t0 := r_s2
 			t0 = zext8(t0)
 			.L48:
 			t1 = mem64[stack + frame.e0]
@@ -1785,15 +1767,15 @@ probe:
 // @hydro-local decode_header tend u64 y4m.hydro 462 1 3 0 8 6
 // @hydro-local decode_header tag u8 y4m.hydro 463 0 0 88 1 2
 // @hydro-local decode_header wv u32 y4m.hydro 466 0 0 96 4 2
-// @hydro-local decode_header rw i64 y4m.hydro 467 0 0 104 8 2
-// @hydro-local decode_header hv u32 y4m.hydro 475 0 0 112 4 2
-// @hydro-local decode_header rh i64 y4m.hydro 476 0 0 120 8 2
-// @hydro-local decode_header colon u64 y4m.hydro 484 0 0 128 8 2
+// @hydro-local decode_header rw i64 y4m.hydro 467 1 2 0 8 6
+// @hydro-local decode_header hv u32 y4m.hydro 475 0 0 104 4 2
+// @hydro-local decode_header rh i64 y4m.hydro 476 1 2 0 8 6
+// @hydro-local decode_header colon u64 y4m.hydro 484 0 0 112 8 2
 // @hydro-local decode_header q u64 y4m.hydro 485 1 2 0 8 6
-// @hydro-local decode_header numv u32 y4m.hydro 496 0 0 136 4 2
-// @hydro-local decode_header denv u32 y4m.hydro 497 0 0 144 4 2
-// @hydro-local decode_header rn i64 y4m.hydro 498 0 0 152 8 2
-// @hydro-local decode_header rd i64 y4m.hydro 502 0 0 160 8 2
+// @hydro-local decode_header numv u32 y4m.hydro 496 0 0 120 4 2
+// @hydro-local decode_header denv u32 y4m.hydro 497 0 0 128 4 2
+// @hydro-local decode_header rn i64 y4m.hydro 498 1 2 0 8 6
+// @hydro-local decode_header rd i64 y4m.hydro 502 1 2 0 8 6
 // @hydro-local decode_header ic u8 y4m.hydro 517 1 2 0 1 6
 // @loc y4m.hydro:420
 align 4
@@ -1803,7 +1785,7 @@ decode_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l19: u64, l21: u64, l23: u64, l24: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -1962,12 +1944,12 @@ decode_header:
 				a3 := t0
 				invoke _y4m_parse_u32
 				t0 := r0
-				mem64[stack + frame.l18] = t0
+				r_s2 := t0
 				// @loc y4m.hydro:468
-				if t0 <s 0 then
+				if r_s2 <s 0 then
 					goto .L65
 				end
-				t0 = mem64[stack + frame.l18]
+				t0 := r_s2
 				if t0 ~= r_s3 then
 					goto .L65
 				end
@@ -2004,12 +1986,12 @@ decode_header:
 					a3 := t0
 					invoke _y4m_parse_u32
 					t0 := r0
-					mem64[stack + frame.l20] = t0
+					r_s2 := t0
 					// @loc y4m.hydro:477
-					if t0 <s 0 then
+					if r_s2 <s 0 then
 						goto .L67
 					end
-					t0 = mem64[stack + frame.l20]
+					t0 := r_s2
 					if t0 ~= r_s3 then
 						goto .L67
 					end
@@ -2092,12 +2074,12 @@ decode_header:
 						a3 := t0
 						invoke _y4m_parse_u32
 						t0 := r0
-						mem64[stack + frame.l25] = t0
+						r_s2 := t0
 						// @loc y4m.hydro:499
-						if t0 <s 0 then
+						if r_s2 <s 0 then
 							goto .L73
 						end
-						t0 = mem64[stack + frame.l25]
+						t0 := r_s2
 						t1 = mem64[stack + frame.l21]
 						if t0 == t1 then
 							goto .L72
@@ -2118,12 +2100,12 @@ decode_header:
 						a3 := t0
 						invoke _y4m_parse_u32
 						t0 := r0
-						mem64[stack + frame.l26] = t0
+						r_s2 := t0
 						// @loc y4m.hydro:503
-						if t0 <s 0 then
+						if r_s2 <s 0 then
 							goto .L75
 						end
-						t0 = mem64[stack + frame.l26]
+						t0 := r_s2
 						if t0 == r_s3 then
 							goto .L74
 						end
@@ -2368,36 +2350,36 @@ decode_header:
 // @hydro-local decode_frame d_row0 u64 y4m.hydro 652 0 0 184 8 2
 // @hydro-local decode_frame d_row1 u64 y4m.hydro 653 0 0 192 8 2
 // @hydro-local decode_frame base_ci u64 y4m.hydro 654 0 0 200 8 2
-// @hydro-local decode_frame cx u64 y4m.hydro 655 1 4 0 8 6
+// @hydro-local decode_frame cx u64 y4m.hydro 655 0 0 208 8 2
 // @hydro-local decode_frame ci u64 y4m.hydro 657 1 1 0 8 6
-// @hydro-local decode_frame cb i64 y4m.hydro 658 0 0 208 8 2
-// @hydro-local decode_frame cr i64 y4m.hydro 659 0 0 216 8 2
-// @hydro-local decode_frame r_add i64 y4m.hydro 660 0 0 224 8 2
-// @hydro-local decode_frame g_sub i64 y4m.hydro 661 0 0 232 8 2
-// @hydro-local decode_frame b_add i64 y4m.hydro 662 0 0 240 8 2
+// @hydro-local decode_frame cb i64 y4m.hydro 658 1 2 0 8 6
+// @hydro-local decode_frame cr i64 y4m.hydro 659 1 1 0 8 6
+// @hydro-local decode_frame r_add i64 y4m.hydro 660 0 0 216 8 2
+// @hydro-local decode_frame g_sub i64 y4m.hydro 661 0 0 224 8 2
+// @hydro-local decode_frame b_add i64 y4m.hydro 662 0 0 232 8 2
 // @hydro-local decode_frame x0 u64 y4m.hydro 664 1 1 0 8 6
 // @hydro-local decode_frame x1 u64 y4m.hydro 665 1 2 0 8 6
-// @hydro-local decode_frame has_x1 bool y4m.hydro 666 0 0 248 1 2
-// @hydro-local decode_frame yy00 i64 y4m.hydro 673 0 0 256 8 2
-// @hydro-local decode_frame rr00 i64 y4m.hydro 674 0 0 264 8 2
-// @hydro-local decode_frame gg00 i64 y4m.hydro 680 0 0 272 8 2
-// @hydro-local decode_frame bb00 i64 y4m.hydro 686 0 0 280 8 2
-// @hydro-local decode_frame do00 u64 y4m.hydro 692 0 0 288 8 2
-// @hydro-local decode_frame yy01 i64 y4m.hydro 702 0 0 296 8 2
-// @hydro-local decode_frame rr01 i64 y4m.hydro 703 0 0 304 8 2
-// @hydro-local decode_frame gg01 i64 y4m.hydro 709 0 0 312 8 2
-// @hydro-local decode_frame bb01 i64 y4m.hydro 715 0 0 320 8 2
-// @hydro-local decode_frame do01 u64 y4m.hydro 721 0 0 328 8 2
-// @hydro-local decode_frame yy10 i64 y4m.hydro 732 0 0 336 8 2
-// @hydro-local decode_frame rr10 i64 y4m.hydro 733 0 0 344 8 2
-// @hydro-local decode_frame gg10 i64 y4m.hydro 739 0 0 352 8 2
-// @hydro-local decode_frame bb10 i64 y4m.hydro 745 0 0 360 8 2
+// @hydro-local decode_frame has_x1 bool y4m.hydro 666 0 0 240 1 2
+// @hydro-local decode_frame yy00 i64 y4m.hydro 673 0 0 248 8 2
+// @hydro-local decode_frame rr00 i64 y4m.hydro 674 1 4 0 8 6
+// @hydro-local decode_frame gg00 i64 y4m.hydro 680 0 0 256 8 2
+// @hydro-local decode_frame bb00 i64 y4m.hydro 686 0 0 264 8 2
+// @hydro-local decode_frame do00 u64 y4m.hydro 692 0 0 272 8 2
+// @hydro-local decode_frame yy01 i64 y4m.hydro 702 0 0 280 8 2
+// @hydro-local decode_frame rr01 i64 y4m.hydro 703 1 4 0 8 6
+// @hydro-local decode_frame gg01 i64 y4m.hydro 709 0 0 288 8 2
+// @hydro-local decode_frame bb01 i64 y4m.hydro 715 0 0 296 8 2
+// @hydro-local decode_frame do01 u64 y4m.hydro 721 0 0 304 8 2
+// @hydro-local decode_frame yy10 i64 y4m.hydro 732 0 0 312 8 2
+// @hydro-local decode_frame rr10 i64 y4m.hydro 733 1 4 0 8 6
+// @hydro-local decode_frame gg10 i64 y4m.hydro 739 0 0 320 8 2
+// @hydro-local decode_frame bb10 i64 y4m.hydro 745 0 0 328 8 2
 // @hydro-local decode_frame do10 u64 y4m.hydro 751 1 1 0 8 6
-// @hydro-local decode_frame yy11 i64 y4m.hydro 761 0 0 368 8 2
-// @hydro-local decode_frame rr11 i64 y4m.hydro 762 0 0 376 8 2
-// @hydro-local decode_frame gg11 i64 y4m.hydro 768 0 0 384 8 2
-// @hydro-local decode_frame bb11 i64 y4m.hydro 774 0 0 392 8 2
-// @hydro-local decode_frame do11 u64 y4m.hydro 780 1 1 0 8 6
+// @hydro-local decode_frame yy11 i64 y4m.hydro 761 0 0 336 8 2
+// @hydro-local decode_frame rr11 i64 y4m.hydro 762 1 1 0 8 6
+// @hydro-local decode_frame gg11 i64 y4m.hydro 768 1 4 0 8 6
+// @hydro-local decode_frame bb11 i64 y4m.hydro 774 0 0 344 8 2
+// @hydro-local decode_frame do11 u64 y4m.hydro 780 1 2 0 8 6
 // @loc y4m.hydro:552
 align 4
 decode_frame:
@@ -2406,7 +2388,7 @@ decode_frame:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l60: u64, l61: u64, l62: u64, l63: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l39: u64, l40: u64, l41: u64, l44: u64, l45: u64, l47: u64, l48: u64, l49: u64, l50: u64, l52: u64, l53: u64, l54: u64, l55: u64, l57: u64, l58: u64, l60: u64, l63: u64), align 16
 			r_s2 := a0
 			// @loc y4m.hydro:553
 			if r_s2 == 0 then
@@ -2775,44 +2757,44 @@ decode_frame:
 			t0 *= t1
 			mem64[stack + frame.l34] = t0
 			// @loc y4m.hydro:655
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l35] = t0
 			// @loc y4m.hydro:656
 			.L93:
-			t0 = mem64[stack + frame.l16]
-			if r_s4 >=u t0 then
+			t0 = mem64[stack + frame.l35]
+			t1 = mem64[stack + frame.l16]
+			if t0 >=u t1 then
 				goto .L94
 			end
 			// @loc y4m.hydro:657
 			t0 = mem64[stack + frame.l34]
-			t0 += r_s4
+			t1 = mem64[stack + frame.l35]
+			t0 += t1
 			r_s1 := t0
 			// @loc y4m.hydro:658
 			t0 = mem64[stack + frame.l24]
 			t0 += r_s1
 			t0 = mem8[r_s3 + t0]
 			t0 -= 128
-			mem64[stack + frame.l37] = t0
+			r_s2 := t0
 			// @loc y4m.hydro:659
 			t0 = mem64[stack + frame.l25]
 			t0 += r_s1
 			t0 = mem8[r_s3 + t0]
 			t0 -= 128
-			mem64[stack + frame.l38] = t0
+			r_s1 := t0
 			// @loc y4m.hydro:660
 			t0 = 359
-			t1 = mem64[stack + frame.l38]
-			t0 *= t1
+			t0 *= r_s1
 			t0 += 128
 			t0 >>>= 8
 			mem64[stack + frame.l39] = t0
 			// @loc y4m.hydro:661
 			t0 = 88
-			t1 = mem64[stack + frame.l37]
-			t0 *= t1
+			t0 *= r_s2
 			mem64[stack + frame.e0] = t0
 			t0 = 183
-			t1 = mem64[stack + frame.l38]
-			t0 *= t1
+			t0 *= r_s1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -2821,13 +2803,12 @@ decode_frame:
 			mem64[stack + frame.l40] = t0
 			// @loc y4m.hydro:662
 			t0 = 454
-			t1 = mem64[stack + frame.l37]
-			t0 *= t1
+			t0 *= r_s2
 			t0 += 128
 			t0 >>>= 8
 			mem64[stack + frame.l41] = t0
 			// @loc y4m.hydro:664
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t0 <<= 1
 			r_s1 := t0
 			// @loc y4m.hydro:665
@@ -2854,19 +2835,16 @@ decode_frame:
 			// @loc y4m.hydro:674
 			t1 = mem64[stack + frame.l39]
 			t0 += t1
-			mem64[stack + frame.l46] = t0
+			r_s4 := t0
 			// @loc y4m.hydro:675
-			if t0 <s 0 then
+			if r_s4 <s 0 then
 				// @loc y4m.hydro:676
-				t0 = 0
-				mem64[stack + frame.l46] = t0
+				r_s4 = 0
 			else
 				// @loc y4m.hydro:677
-				t0 = mem64[stack + frame.l46]
-				if t0 >s 255 then
+				if r_s4 >s 255 then
 					// @loc y4m.hydro:678
-					t0 = 255
-					mem64[stack + frame.l46] = t0
+					r_s4 = 255
 				end
 			end
 			// @loc y4m.hydro:680
@@ -2917,7 +2895,7 @@ decode_frame:
 			mem64[stack + frame.l49] = t0
 			// @loc y4m.hydro:693
 			t1 := t0
-			t0 = mem64[stack + frame.l46]
+			t0 := r_s4
 			mem8[r_s0 + t1] = t0
 			// @loc y4m.hydro:694
 			t0 = mem64[stack + frame.l49]
@@ -2952,19 +2930,16 @@ decode_frame:
 				// @loc y4m.hydro:703
 				t1 = mem64[stack + frame.l39]
 				t0 += t1
-				mem64[stack + frame.l51] = t0
+				r_s4 := t0
 				// @loc y4m.hydro:704
-				if t0 <s 0 then
+				if r_s4 <s 0 then
 					// @loc y4m.hydro:705
-					t0 = 0
-					mem64[stack + frame.l51] = t0
+					r_s4 = 0
 				else
 					// @loc y4m.hydro:706
-					t0 = mem64[stack + frame.l51]
-					if t0 >s 255 then
+					if r_s4 >s 255 then
 						// @loc y4m.hydro:707
-						t0 = 255
-						mem64[stack + frame.l51] = t0
+						r_s4 = 255
 					end
 				end
 				// @loc y4m.hydro:709
@@ -3015,7 +2990,7 @@ decode_frame:
 				mem64[stack + frame.l54] = t0
 				// @loc y4m.hydro:722
 				t1 := t0
-				t0 = mem64[stack + frame.l51]
+				t0 := r_s4
 				mem8[r_s0 + t1] = t0
 				// @loc y4m.hydro:723
 				t0 = mem64[stack + frame.l54]
@@ -3051,19 +3026,16 @@ decode_frame:
 				// @loc y4m.hydro:733
 				t1 = mem64[stack + frame.l39]
 				t0 += t1
-				mem64[stack + frame.l56] = t0
+				r_s4 := t0
 				// @loc y4m.hydro:734
-				if t0 <s 0 then
+				if r_s4 <s 0 then
 					// @loc y4m.hydro:735
-					t0 = 0
-					mem64[stack + frame.l56] = t0
+					r_s4 = 0
 				else
 					// @loc y4m.hydro:736
-					t0 = mem64[stack + frame.l56]
-					if t0 >s 255 then
+					if r_s4 >s 255 then
 						// @loc y4m.hydro:737
-						t0 = 255
-						mem64[stack + frame.l56] = t0
+						r_s4 = 255
 					end
 				end
 				// @loc y4m.hydro:739
@@ -3113,7 +3085,7 @@ decode_frame:
 				t0 += t1
 				r_s1 := t0
 				// @loc y4m.hydro:752
-				t0 = mem64[stack + frame.l56]
+				t0 := r_s4
 				mem8[r_s0 + r_s1] = t0
 				// @loc y4m.hydro:753
 				t0 := r_s1
@@ -3148,38 +3120,32 @@ decode_frame:
 					// @loc y4m.hydro:762
 					t1 = mem64[stack + frame.l39]
 					t0 += t1
-					mem64[stack + frame.l61] = t0
+					r_s1 := t0
 					// @loc y4m.hydro:763
-					if t0 <s 0 then
+					if r_s1 <s 0 then
 						// @loc y4m.hydro:764
-						t0 = 0
-						mem64[stack + frame.l61] = t0
+						r_s1 = 0
 					else
 						// @loc y4m.hydro:765
-						t0 = mem64[stack + frame.l61]
-						if t0 >s 255 then
+						if r_s1 >s 255 then
 							// @loc y4m.hydro:766
-							t0 = 255
-							mem64[stack + frame.l61] = t0
+							r_s1 = 255
 						end
 					end
 					// @loc y4m.hydro:768
 					t0 = mem64[stack + frame.l60]
 					t1 = mem64[stack + frame.l40]
 					t0 -= t1
-					mem64[stack + frame.l62] = t0
+					r_s4 := t0
 					// @loc y4m.hydro:769
-					if t0 <s 0 then
+					if r_s4 <s 0 then
 						// @loc y4m.hydro:770
-						t0 = 0
-						mem64[stack + frame.l62] = t0
+						r_s4 = 0
 					else
 						// @loc y4m.hydro:771
-						t0 = mem64[stack + frame.l62]
-						if t0 >s 255 then
+						if r_s4 >s 255 then
 							// @loc y4m.hydro:772
-							t0 = 255
-							mem64[stack + frame.l62] = t0
+							r_s4 = 255
 						end
 					end
 					// @loc y4m.hydro:774
@@ -3208,18 +3174,18 @@ decode_frame:
 					t1 := t0
 					t0 = mem64[stack + frame.l33]
 					t0 += t1
-					r_s1 := t0
+					r_s2 := t0
 					// @loc y4m.hydro:781
-					t0 = mem64[stack + frame.l61]
-					mem8[r_s0 + r_s1] = t0
-					// @loc y4m.hydro:782
 					t0 := r_s1
+					mem8[r_s0 + r_s2] = t0
+					// @loc y4m.hydro:782
+					t0 := r_s2
 					t0 += 1
 					t1 := t0
-					t0 = mem64[stack + frame.l62]
+					t0 := r_s4
 					mem8[r_s0 + t1] = t0
 					// @loc y4m.hydro:783
-					t0 := r_s1
+					t0 := r_s2
 					t0 += 2
 					t1 := t0
 					t0 = mem64[stack + frame.l63]
@@ -3228,7 +3194,7 @@ decode_frame:
 					t0 = mem64[stack + frame.l9]
 					if t0 == 4 then
 						// @loc y4m.hydro:785
-						t0 := r_s1
+						t0 := r_s2
 						t0 += 3
 						t1 := t0
 						t0 = 255
@@ -3237,7 +3203,9 @@ decode_frame:
 				end
 			end
 			// @loc y4m.hydro:790
-			r_s4 += 1
+			t0 = mem64[stack + frame.l35]
+			t0 += 1
+			mem64[stack + frame.l35] = t0
 			goto .L93
 			.L94:
 			// @loc y4m.hydro:792

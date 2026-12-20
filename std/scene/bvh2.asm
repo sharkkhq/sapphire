@@ -1102,11 +1102,11 @@ _box_area:
 // @hydro-local build_bvh2 idx *u32 bvh2.hydro 208 0 0 176 8 2
 // @hydro-local build_bvh2 used_nodes u32 bvh2.hydro 211 0 0 184 4 2
 // @hydro-local build_bvh2 sp u32 bvh2.hydro 214 0 0 192 4 2
-// @hydro-local build_bvh2 bin_cnt [8]u32 bvh2.hydro 218 0 0 640 32 2
-// @hydro-local build_bvh2 bin_min [24]f32 bvh2.hydro 219 0 0 672 96 2
-// @hydro-local build_bvh2 bin_max [24]f32 bvh2.hydro 220 0 0 768 96 2
-// @hydro-local build_bvh2 l_area [7]f32 bvh2.hydro 221 0 0 864 28 2
-// @hydro-local build_bvh2 l_cnt [7]u32 bvh2.hydro 222 0 0 896 28 2
+// @hydro-local build_bvh2 bin_cnt [8]u32 bvh2.hydro 218 0 0 624 32 2
+// @hydro-local build_bvh2 bin_min [24]f32 bvh2.hydro 219 0 0 656 96 2
+// @hydro-local build_bvh2 bin_max [24]f32 bvh2.hydro 220 0 0 752 96 2
+// @hydro-local build_bvh2 l_area [7]f32 bvh2.hydro 221 0 0 848 28 2
+// @hydro-local build_bvh2 l_cnt [7]u32 bvh2.hydro 222 0 0 880 28 2
 // @hydro-local build_bvh2 ni u32 bvh2.hydro 226 0 0 200 4 2
 // @hydro-local build_bvh2 first u32 bvh2.hydro 227 0 0 208 4 2
 // @hydro-local build_bvh2 count u32 bvh2.hydro 228 0 0 216 4 2
@@ -1137,45 +1137,45 @@ _box_area:
 // @hydro-local build_bvh2 best_cost f32 bvh2.hydro 255 0 0 400 4 2
 // @hydro-local build_bvh2 best_axis u32 bvh2.hydro 256 0 0 408 4 2
 // @hydro-local build_bvh2 best_pos f32 bvh2.hydro 257 0 0 416 4 2
-// @hydro-local build_bvh2 axis u64 bvh2.hydro 259 1 4 0 8 4
-// @hydro-local build_bvh2 cmin f32 bvh2.hydro 260 0 0 424 4 2
-// @hydro-local build_bvh2 cmax f32 bvh2.hydro 260 0 0 432 4 2
-// @hydro-local build_bvh2 ext f32 bvh2.hydro 263 0 0 440 4 2
+// @hydro-local build_bvh2 axis u64 bvh2.hydro 259 0 0 424 8 0
+// @hydro-local build_bvh2 cmin f32 bvh2.hydro 260 0 0 432 4 2
+// @hydro-local build_bvh2 cmax f32 bvh2.hydro 260 0 0 440 4 2
+// @hydro-local build_bvh2 ext f32 bvh2.hydro 263 0 0 448 4 2
 // @hydro-local build_bvh2 b u64 bvh2.hydro 266 1 0 0 8 4
-// @hydro-local build_bvh2 scale f32 bvh2.hydro 271 0 0 448 4 2
-// @hydro-local build_bvh2 k u32 bvh2.hydro 272 0 0 456 4 0
+// @hydro-local build_bvh2 scale f32 bvh2.hydro 271 0 0 456 4 2
+// @hydro-local build_bvh2 k u32 bvh2.hydro 272 1 4 0 4 4
 // @hydro-local build_bvh2 ti u64 bvh2.hydro 273 1 0 0 8 6
 // @hydro-local build_bvh2 cv f32 bvh2.hydro 274 0 0 464 4 2
-// @hydro-local build_bvh2 bi i32 bvh2.hydro 275 0 0 472 4 2
+// @hydro-local build_bvh2 bi i32 bvh2.hydro 275 1 1 0 4 6
 // @hydro-local build_bvh2 bu u64 bvh2.hydro 277 1 1 0 8 6
-// @hydro-local build_bvh2 lmnx f32 bvh2.hydro 288 0 0 480 4 2
-// @hydro-local build_bvh2 lmny f32 bvh2.hydro 288 0 0 488 4 2
-// @hydro-local build_bvh2 lmnz f32 bvh2.hydro 288 0 0 496 4 2
-// @hydro-local build_bvh2 lmxx f32 bvh2.hydro 289 0 0 504 4 2
-// @hydro-local build_bvh2 lmxy f32 bvh2.hydro 289 0 0 512 4 2
-// @hydro-local build_bvh2 lmxz f32 bvh2.hydro 289 0 0 520 4 2
+// @hydro-local build_bvh2 lmnx f32 bvh2.hydro 288 0 0 472 4 2
+// @hydro-local build_bvh2 lmny f32 bvh2.hydro 288 0 0 480 4 2
+// @hydro-local build_bvh2 lmnz f32 bvh2.hydro 288 0 0 488 4 2
+// @hydro-local build_bvh2 lmxx f32 bvh2.hydro 289 0 0 496 4 2
+// @hydro-local build_bvh2 lmxy f32 bvh2.hydro 289 0 0 504 4 2
+// @hydro-local build_bvh2 lmxz f32 bvh2.hydro 289 0 0 512 4 2
 // @hydro-local build_bvh2 lc u32 bvh2.hydro 290 1 1 0 4 6
 // @hydro-local build_bvh2 b u64 bvh2.hydro 291 1 0 0 8 4
-// @hydro-local build_bvh2 rmnx f32 bvh2.hydro 301 0 0 528 4 2
-// @hydro-local build_bvh2 rmny f32 bvh2.hydro 301 0 0 536 4 2
-// @hydro-local build_bvh2 rmnz f32 bvh2.hydro 301 0 0 544 4 2
-// @hydro-local build_bvh2 rmxx f32 bvh2.hydro 302 0 0 552 4 2
-// @hydro-local build_bvh2 rmxy f32 bvh2.hydro 302 0 0 560 4 2
-// @hydro-local build_bvh2 rmxz f32 bvh2.hydro 302 0 0 568 4 2
-// @hydro-local build_bvh2 rc u32 bvh2.hydro 303 1 1 0 4 6
-// @hydro-local build_bvh2 bi_i i32 bvh2.hydro 304 0 0 576 4 2
+// @hydro-local build_bvh2 rmnx f32 bvh2.hydro 301 0 0 520 4 2
+// @hydro-local build_bvh2 rmny f32 bvh2.hydro 301 0 0 528 4 2
+// @hydro-local build_bvh2 rmnz f32 bvh2.hydro 301 0 0 536 4 2
+// @hydro-local build_bvh2 rmxx f32 bvh2.hydro 302 0 0 544 4 2
+// @hydro-local build_bvh2 rmxy f32 bvh2.hydro 302 0 0 552 4 2
+// @hydro-local build_bvh2 rmxz f32 bvh2.hydro 302 0 0 560 4 2
+// @hydro-local build_bvh2 rc u32 bvh2.hydro 303 1 4 0 4 6
+// @hydro-local build_bvh2 bi_i i32 bvh2.hydro 304 1 1 0 4 6
 // @hydro-local build_bvh2 bu u64 bvh2.hydro 306 1 0 0 8 6
 // @hydro-local build_bvh2 lcu u32 bvh2.hydro 312 1 0 0 4 6
-// @hydro-local build_bvh2 cost f32 bvh2.hydro 314 0 0 584 4 2
+// @hydro-local build_bvh2 cost f32 bvh2.hydro 314 0 0 568 4 2
 // @hydro-local build_bvh2 split_axis u32 bvh2.hydro 326 1 4 0 4 6
-// @hydro-local build_bvh2 split_pos f32 bvh2.hydro 327 0 0 592 4 2
-// @hydro-local build_bvh2 ex f32 bvh2.hydro 331 0 0 600 4 2
-// @hydro-local build_bvh2 ey f32 bvh2.hydro 331 0 0 608 4 2
-// @hydro-local build_bvh2 ez f32 bvh2.hydro 331 0 0 616 4 2
+// @hydro-local build_bvh2 split_pos f32 bvh2.hydro 327 0 0 576 4 2
+// @hydro-local build_bvh2 ex f32 bvh2.hydro 331 0 0 584 4 2
+// @hydro-local build_bvh2 ey f32 bvh2.hydro 331 0 0 592 4 2
+// @hydro-local build_bvh2 ez f32 bvh2.hydro 331 0 0 600 4 2
 // @hydro-local build_bvh2 i u32 bvh2.hydro 341 1 0 0 4 6
 // @hydro-local build_bvh2 j u32 bvh2.hydro 342 1 1 0 4 6
-// @hydro-local build_bvh2 ti u64 bvh2.hydro 344 0 0 624 8 2
-// @hydro-local build_bvh2 tmp u32 bvh2.hydro 348 0 0 632 4 2
+// @hydro-local build_bvh2 ti u64 bvh2.hydro 344 0 0 608 8 2
+// @hydro-local build_bvh2 tmp u32 bvh2.hydro 348 0 0 616 4 2
 // @hydro-local build_bvh2 left_cnt u32 bvh2.hydro 353 1 0 0 4 6
 // @hydro-local build_bvh2 left_idx u32 bvh2.hydro 359 1 1 0 4 6
 // @hydro-local build_bvh2 right_idx u32 bvh2.hydro 360 1 4 0 4 6
@@ -1187,7 +1187,7 @@ build_bvh2:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l66: u64, l67: u64, l68: u64, l70: u64, l71: u64, l73: u64, l74: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l91: u64, l94: u64, l96: u64, l97: u64, l98: u64, l99: u64, l102: u64, l103: u64, l30: u8[32], l31: u8[96], l32: u8[96], l33: u8[32], l34: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l3: u64, l7: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l70: u64, l73: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l94: u64, l96: u64, l97: u64, l98: u64, l99: u64, l102: u64, l103: u64, l30: u8[32], l31: u8[96], l32: u8[96], l33: u8[32], l34: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			// @loc bvh2.hydro:160
 			t0 := a0
@@ -3282,9 +3282,10 @@ build_bvh2:
 			end
 			// @loc bvh2.hydro:259
 			t0 = 0
-			r_s4 := t0
+			mem64[stack + frame.l65] = t0
 			.L75:
-			if r_s4 >=u 3 then
+			t0 = mem64[stack + frame.l65]
+			if t0 >=u 3 then
 				goto .L77
 			end
 			// @loc bvh2.hydro:260
@@ -3313,7 +3314,8 @@ build_bvh2:
 				movss [@t1], xmm0
 			end
 			// @loc bvh2.hydro:261
-			if r_s4 == 1 then
+			t0 = mem64[stack + frame.l65]
+			if t0 == 1 then
 				addr_stack @t1, frame.l45
 				if_arch aarch64
 					ldr s0, [@t1]
@@ -3340,7 +3342,8 @@ build_bvh2:
 				end
 			else
 				// @loc bvh2.hydro:262
-				if r_s4 == 2 then
+				t0 = mem64[stack + frame.l65]
+				if t0 == 2 then
 					addr_stack @t1, frame.l46
 					if_arch aarch64
 						ldr s0, [@t1]
@@ -3541,19 +3544,17 @@ build_bvh2:
 			end
 			// @loc bvh2.hydro:272
 			t0 = 0
-			mem64[stack + frame.l71] = t0
+			r_s4 := t0
 			t0 = mem64[stack + frame.l37]
 			mem64[stack + frame.e0] = t0
 			.L82:
 			t1 = mem64[stack + frame.e0]
-			t0 = mem64[stack + frame.l71]
-			if t0 >=u t1 then
+			if r_s4 >=u t1 then
 				goto .L84
 			end
 			// @loc bvh2.hydro:273
 			t0 = mem64[stack + frame.l36]
-			t1 = mem64[stack + frame.l71]
-			t0:32 += t1:32
+			t0:32 += r_s4:32
 			t1 = mem64[stack + frame.l27]
 			t0 = mem32[t1 + t0 * 4]
 			r_s0 := t0
@@ -3562,7 +3563,7 @@ build_bvh2:
 			t1 = 3
 			t0 *= t1
 			mem64[stack + frame.e1] = t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l65]
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 += t1
@@ -3620,20 +3621,17 @@ build_bvh2:
 				cvttss2si @t0, xmm0
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l74] = t0
+			r_s1 := t0
 			// @loc bvh2.hydro:276
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l74] = t0
+			if r_s1 <s 0 then
+				r_s1 = 0
 			else
-				t0 = mem64[stack + frame.l74]
-				if t0 >s 7 then
-					t0 = 7
-					mem64[stack + frame.l74] = t0
+				if r_s1 >s 7 then
+					r_s1 = 7
 				end
 			end
 			// @loc bvh2.hydro:277
-			t0 = mem64[stack + frame.l74]
+			t0 := r_s1
 			r_s1 := t0
 			// @loc bvh2.hydro:278
 			addr_stack @t0, frame.l30
@@ -4012,9 +4010,7 @@ build_bvh2:
 			mem32[t1] = t0
 			.L90:
 			.L83:
-			t0 = mem64[stack + frame.l71]
-			t0:32 += 1
-			mem64[stack + frame.l71] = t0
+			r_s4:32 += 1
 			goto .L82
 			.L84:
 			// @loc bvh2.hydro:288
@@ -4427,25 +4423,23 @@ build_bvh2:
 				movss [@t1], xmm0
 			end
 			// @loc bvh2.hydro:303
-			r_s1 = 0
+			r_s4 = 0
 			// @loc bvh2.hydro:304
-			t0 = 6
-			mem64[stack + frame.l91] = t0
+			r_s1 = 6
 			// @loc bvh2.hydro:305
 			.L98:
-			t0 = mem64[stack + frame.l91]
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				goto .L99
 			end
 			// @loc bvh2.hydro:306
-			t0 = mem64[stack + frame.l91]
+			t0 := r_s1
 			t0 += 1
 			t0 = sext32(t0)
 			r_s0 := t0
 			// @loc bvh2.hydro:307
 			addr_stack @t1, frame.l30
 			t0 = mem32[t1 + r_s0 * 4]
-			r_s1:32 += t0:32
+			r_s4:32 += t0:32
 			// @loc bvh2.hydro:308
 			addr_stack @t1, frame.l30
 			t0 = mem32[t1 + r_s0 * 4]
@@ -4578,7 +4572,7 @@ build_bvh2:
 				end
 			end
 			// @loc bvh2.hydro:312
-			t0 = mem64[stack + frame.l91]
+			t0 := r_s1
 			addr_stack @t1, frame.l34
 			t0 = mem32[t1 + t0 * 4]
 			r_s0 := t0
@@ -4586,7 +4580,7 @@ build_bvh2:
 			if r_s0 <=u 0 then
 				goto .L100
 			end
-			if r_s1 <=u 0 then
+			if r_s4 <=u 0 then
 				goto .L100
 			end
 			// @loc bvh2.hydro:314
@@ -4608,7 +4602,7 @@ build_bvh2:
 			elseif_arch x86
 				movss xmm2, xmm0
 			end
-			t0 = mem64[stack + frame.l91]
+			t0 := r_s1
 			addr_stack @t1, frame.l33
 			if_arch aarch64
 				ldr s0, [@t1, @t0, lsl #2]
@@ -4626,7 +4620,7 @@ build_bvh2:
 			elseif_arch x86
 				movss [@t1], xmm0
 			end
-			t0 := r_s1
+			t0 := r_s4
 			if_arch aarch64
 				scvtf s0, @t0
 				fmov @t0:32, s0
@@ -4744,10 +4738,11 @@ build_bvh2:
 				movss [@t1], xmm0
 			end
 			// @loc bvh2.hydro:317
-			t0:32 := r_s4:32
+			t0 = mem64[stack + frame.l65]
+			t0:32 := t0:32
 			mem64[stack + frame.l63] = t0
 			// @loc bvh2.hydro:318
-			t0 = mem64[stack + frame.l91]
+			t0 := r_s1
 			t0 += 1
 			t0 = sext32(t0)
 			if_arch aarch64
@@ -4809,14 +4804,14 @@ build_bvh2:
 			.L101:
 			.L100:
 			// @loc bvh2.hydro:321
-			t0 = mem64[stack + frame.l91]
-			t0 -= 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l91] = t0
+			r_s1 -= 1
+			r_s1 = sext32(r_s1)
 			goto .L98
 			.L99:
 			.L76:
-			r_s4 += 1
+			t0 = mem64[stack + frame.l65]
+			t0 += 1
+			mem64[stack + frame.l65] = t0
 			goto .L75
 			.L77:
 			// @loc bvh2.hydro:326

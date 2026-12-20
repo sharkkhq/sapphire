@@ -2359,10 +2359,10 @@ contract _hydro_cb_41
 					// @hydro-local _parse_header mip_count u32 pvr.hydro 440 0 0 56 4 2
 					// @hydro-local _parse_header meta_size u32 pvr.hydro 441 0 0 64 4 2
 					// @hydro-local _parse_header fmt u32 pvr.hydro 456 1 1 0 4 6
-					// @hydro-local _parse_header mrc i32 pvr.hydro 460 0 0 72 4 2
+					// @hydro-local _parse_header mrc i32 pvr.hydro 460 1 1 0 4 6
 					// @hydro-local _parse_header data_off u64 pvr.hydro 468 1 1 0 8 6
 					// @hydro-local _parse_header s0 u64 pvr.hydro 485 1 2 0 8 6
-					// @hydro-local _parse_header s0_rc i32 pvr.hydro 485 0 0 80 4 2
+					// @hydro-local _parse_header s0_rc i32 pvr.hydro 485 1 4 0 4 6
 					// @loc pvr.hydro:416
 					align 4
 					_parse_header:
@@ -2371,7 +2371,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l16: u64, l19: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64), align 16
 								r_s1 := a0
 								r_s3 := a1
 								r_s0 := a2
@@ -2559,12 +2559,11 @@ contract _hydro_cb_41
 								invoke _set_fmt_meta
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l16] = t0
+								r_s1 := t0
 								// @loc pvr.hydro:461
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc pvr.hydro:462
-									t0 = mem64[stack + frame.l16]
-									r0 := t0
+									r0 := r_s1
 									goto .L49
 								end
 								// @loc pvr.hydro:464
@@ -2635,12 +2634,11 @@ contract _hydro_cb_41
 								r_s2 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l19] = t0
+								r_s4 := t0
 								// @loc pvr.hydro:486
-								if t0 ~= 0 then
+								if r_s4 ~= 0 then
 									// @loc pvr.hydro:487
-									t0 = mem64[stack + frame.l19]
-									r0 := t0
+									r0 := r_s4
 									goto .L49
 								end
 								// @loc pvr.hydro:489
@@ -2669,18 +2667,18 @@ contract _hydro_cb_41
 					// @hydro-local _locate_slice out_loc *_SliceLoc pvr.hydro 496 0 0 40 8 3
 					// @hydro-local _locate_slice off u64 pvr.hydro 500 1 2 0 8 6
 					// @hydro-local _locate_slice sf_total u64 pvr.hydro 501 0 0 48 8 2
-					// @hydro-local _locate_slice sf_rc i32 pvr.hydro 501 0 0 56 4 2
+					// @hydro-local _locate_slice sf_rc i32 pvr.hydro 501 1 0 0 4 6
 					// @hydro-local _locate_slice m u32 pvr.hydro 505 1 0 0 4 6
 					// @hydro-local _locate_slice mw u32 pvr.hydro 507 1 3 0 4 6
 					// @hydro-local _locate_slice mh u32 pvr.hydro 508 1 4 0 4 6
-					// @hydro-local _locate_slice md u32 pvr.hydro 509 0 0 64 4 2
+					// @hydro-local _locate_slice md u32 pvr.hydro 509 0 0 56 4 2
 					// @hydro-local _locate_slice sb u64 pvr.hydro 510 1 3 0 8 6
-					// @hydro-local _locate_slice sb_rc i32 pvr.hydro 510 0 0 72 4 2
+					// @hydro-local _locate_slice sb_rc i32 pvr.hydro 510 1 4 0 4 6
 					// @hydro-local _locate_slice slices_in_mip u64 pvr.hydro 514 1 4 0 8 6
-					// @hydro-local _locate_slice sim_rc i32 pvr.hydro 514 0 0 80 4 2
-					// @hydro-local _locate_slice mip_bytes u64 pvr.hydro 521 0 0 88 8 2
-					// @hydro-local _locate_slice mb_rc i32 pvr.hydro 521 0 0 96 4 2
-					// @hydro-local _locate_slice fi u64 pvr.hydro 529 0 0 104 8 2
+					// @hydro-local _locate_slice sim_rc i32 pvr.hydro 514 0 0 64 4 2
+					// @hydro-local _locate_slice mip_bytes u64 pvr.hydro 521 0 0 72 8 2
+					// @hydro-local _locate_slice mb_rc i32 pvr.hydro 521 0 0 80 4 2
+					// @hydro-local _locate_slice fi u64 pvr.hydro 529 0 0 88 8 2
 					// @loc pvr.hydro:496
 					align 4
 					_locate_slice:
@@ -2696,7 +2694,7 @@ contract _hydro_cb_41
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l11: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l11: u64, l15: u64, l16: u64, l17: u64, l18: u64), align 16
 								mem64[stack + frame.l4] = t0
 								r_s1 := a0
 								t0:32 := a1:32
@@ -2725,12 +2723,11 @@ contract _hydro_cb_41
 								mem64[stack + frame.l6] = r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s0 := t0
 								// @loc pvr.hydro:502
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc pvr.hydro:503
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s0
 									goto .L56
 								end
 								// @loc pvr.hydro:505
@@ -2818,12 +2815,11 @@ contract _hydro_cb_41
 								r_s3 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l13] = t0
+								r_s4 := t0
 								// @loc pvr.hydro:511
-								if t0 ~= 0 then
+								if r_s4 ~= 0 then
 									// @loc pvr.hydro:512
-									t0 = mem64[stack + frame.l13]
-									r0 := t0
+									r0 := r_s4
 									goto .L56
 								end
 								// @loc pvr.hydro:514
@@ -2941,10 +2937,10 @@ contract _hydro_cb_41
 					// @hydro-local _fill_image_info px u64 pvr.hydro 549 1 2 0 8 6
 					// @hydro-local _fill_image_info rgba8_bytes u64 pvr.hydro 553 1 2 0 8 6
 					// @hydro-local _fill_image_info dec_bytes u64 pvr.hydro 554 1 3 0 8 6
-					// @hydro-local _fill_image_info ds u64 pvr.hydro 556 1 2 0 8 6
-					// @hydro-local _fill_image_info ds_rc i32 pvr.hydro 556 0 0 8 4 2
+					// @hydro-local _fill_image_info ds u64 pvr.hydro 556 1 4 0 8 6
+					// @hydro-local _fill_image_info ds_rc i32 pvr.hydro 556 1 2 0 4 6
 					// @hydro-local _fill_image_info layers u64 pvr.hydro 560 1 2 0 8 6
-					// @hydro-local _fill_image_info layers_rc i32 pvr.hydro 560 0 0 16 4 2
+					// @hydro-local _fill_image_info layers_rc i32 pvr.hydro 560 1 4 0 4 6
 					// @hydro-local _fill_image_info iflags u32 pvr.hydro 585 1 2 0 4 6
 					// @loc pvr.hydro:543
 					align 4
@@ -2953,8 +2949,8 @@ contract _hydro_cb_41
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l8: u64, l10: u64), align 16
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 								r_s1 := a0
 								r_s0 := a1
 								// @loc pvr.hydro:544
@@ -3016,28 +3012,27 @@ contract _hydro_cb_41
 								t0 = mem32[r_s1 + 12]
 								a1 := t0
 								invoke _mul_u64_checked
-								r_s2 := r0
+								r_s4 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l8] = t0
+								r_s2 := t0
 								// @loc pvr.hydro:557
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc pvr.hydro:558
-									t0 = mem64[stack + frame.l8]
-									r0 := t0
+									r0 := r_s2
 									goto .L64
 								end
 								// @loc pvr.hydro:560
-								a0 := r_s2
+								a0 := r_s4
 								t0 = mem32[r_s1 + 16]
 								a1 := t0
 								invoke _mul_u64_checked
 								r_s2 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l10] = t0
+								r_s4 := t0
 								// @loc pvr.hydro:561
-								if t0 ~= 0 then
+								if r_s4 ~= 0 then
 									goto .L67
 								end
 								movi @t0, 4294967295
@@ -3831,8 +3826,8 @@ contract _hydro_cb_41
 					// @hydro-local decode_header src const*u8 pvr.hydro 690 1 0 0 8 7
 					// @hydro-local decode_header src_len usize pvr.hydro 690 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo pvr.hydro 690 1 1 0 8 7
-					// @hydro-local decode_header hdr _PvrHeader pvr.hydro 694 0 0 8 80 2
-					// @hydro-local decode_header rc i32 pvr.hydro 695 0 0 0 4 2
+					// @hydro-local decode_header hdr _PvrHeader pvr.hydro 694 0 0 0 80 2
+					// @hydro-local decode_header rc i32 pvr.hydro 695 1 0 0 4 6
 					// @loc pvr.hydro:690
 					align 4
 					decode_header:
@@ -3841,7 +3836,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[80]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[80]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -3868,12 +3863,11 @@ contract _hydro_cb_41
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc pvr.hydro:696
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc pvr.hydro:697
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s0
 									goto .L108
 								end
 								// @loc pvr.hydro:699
@@ -3888,28 +3882,28 @@ contract _hydro_cb_41
 
 					// @hydro-local decode desc const*it.DecodeDesc pvr.hydro 702 1 0 0 8 7
 					// @hydro-local decode hdr _PvrHeader pvr.hydro 706 0 0 112 80 2
-					// @hydro-local decode rc i32 pvr.hydro 707 0 0 24 4 2
+					// @hydro-local decode rc i32 pvr.hydro 707 1 1 0 4 6
 					// @hydro-local decode mw u32 pvr.hydro 715 1 3 0 4 6
 					// @hydro-local decode mh u32 pvr.hydro 716 1 4 0 4 6
-					// @hydro-local decode md u32 pvr.hydro 717 1 1 0 4 6
-					// @hydro-local decode sf_d u64 pvr.hydro 718 1 2 0 8 6
-					// @hydro-local decode sf_d_rc i32 pvr.hydro 718 0 0 32 4 2
-					// @hydro-local decode max_frames u64 pvr.hydro 722 1 1 0 8 6
-					// @hydro-local decode mf_rc i32 pvr.hydro 722 0 0 40 4 2
+					// @hydro-local decode md u32 pvr.hydro 717 0 0 24 4 2
+					// @hydro-local decode sf_d u64 pvr.hydro 718 0 0 32 8 2
+					// @hydro-local decode sf_d_rc i32 pvr.hydro 718 1 2 0 4 6
+					// @hydro-local decode max_frames u64 pvr.hydro 722 0 0 40 8 2
+					// @hydro-local decode mf_rc i32 pvr.hydro 722 1 2 0 4 6
 					// @hydro-local decode sloc _SliceLoc pvr.hydro 730 0 0 192 16 2
-					// @hydro-local decode slice_off u64 pvr.hydro 735 1 2 0 8 6
-					// @hydro-local decode slice_len u64 pvr.hydro 736 1 1 0 8 6
-					// @hydro-local decode slice_ptr const*u8 pvr.hydro 745 1 2 0 8 6
-					// @hydro-local decode dst_cap u64 pvr.hydro 746 0 0 48 8 2
-					// @hydro-local decode keep_blocks bool pvr.hydro 747 0 0 56 1 2
-					// @hydro-local decode want_fmt u32 pvr.hydro 756 0 0 64 4 2
-					// @hydro-local decode mw64 u64 pvr.hydro 764 0 0 72 8 2
-					// @hydro-local decode mh64 u64 pvr.hydro 765 0 0 80 8 2
-					// @hydro-local decode pixels u64 pvr.hydro 769 0 0 88 8 2
+					// @hydro-local decode slice_off u64 pvr.hydro 735 0 0 48 8 2
+					// @hydro-local decode slice_len u64 pvr.hydro 736 1 2 0 8 6
+					// @hydro-local decode slice_ptr const*u8 pvr.hydro 745 1 1 0 8 6
+					// @hydro-local decode dst_cap u64 pvr.hydro 746 0 0 56 8 2
+					// @hydro-local decode keep_blocks bool pvr.hydro 747 0 0 64 1 2
+					// @hydro-local decode want_fmt u32 pvr.hydro 756 0 0 72 4 2
+					// @hydro-local decode mw64 u64 pvr.hydro 764 0 0 80 8 2
+					// @hydro-local decode mh64 u64 pvr.hydro 765 0 0 88 8 2
+					// @hydro-local decode pixels u64 pvr.hydro 769 0 0 96 8 2
 					// @hydro-local decode req etc.EtcDecodeReq pvr.hydro 783 0 0 208 48 2
-					// @hydro-local decode tfmt u16 pvr.hydro 795 0 0 96 2 2
+					// @hydro-local decode tfmt u16 pvr.hydro 795 0 0 104 2 2
 					// @hydro-local decode treq tex_codec.TexBlockDecodeReq pvr.hydro 800 0 0 256 48 2
-					// @hydro-local decode drc i64 pvr.hydro 810 0 0 104 8 2
+					// @hydro-local decode drc i64 pvr.hydro 810 1 0 0 8 6
 					// @loc pvr.hydro:702
 					align 4
 					decode:
@@ -3918,7 +3912,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l7: u64, l9: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l23: u64, l1: u8[80], l10: u8[16], l20: u8[48], l22: u8[48]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l8: u64, l11: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l1: u8[80], l10: u8[16], l20: u8[48], l22: u8[48]), outargs 48, align 16
 								r_s0 := a0
 								// @loc pvr.hydro:703
 								if r_s0 == 0 then
@@ -3949,12 +3943,11 @@ contract _hydro_cb_41
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l2] = t0
+								r_s1 := t0
 								// @loc pvr.hydro:708
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc pvr.hydro:709
-									t0 = mem64[stack + frame.l2]
-									r0 := t0
+									r0 := r_s1
 									goto .L111
 								end
 								// @loc pvr.hydro:711
@@ -4047,7 +4040,7 @@ contract _hydro_cb_41
 								end
 								t0 = mem64[stack + frame.e2]
 								.L116:
-								r_s1 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc pvr.hydro:718
 								addr_stack @t0, frame.l1
 								t0 = mem32[t0 + 12]
@@ -4056,36 +4049,35 @@ contract _hydro_cb_41
 								t0 = mem32[t0 + 16]
 								a1 := t0
 								invoke _mul_u64_checked
-								r_s2 := r0
+								mem64[stack + frame.l6] = r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s2 := t0
 								// @loc pvr.hydro:719
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc pvr.hydro:720
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s2
 									goto .L111
 								end
 								// @loc pvr.hydro:722
-								a0 := r_s2
-								t0 := r_s1
+								a0 = mem64[stack + frame.l6]
+								t0 = mem64[stack + frame.l5]
 								a1 := t0
 								invoke _mul_u64_checked
-								r_s1 := r0
+								mem64[stack + frame.l8] = r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l9] = t0
+								r_s2 := t0
 								// @loc pvr.hydro:723
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc pvr.hydro:724
-									t0 = mem64[stack + frame.l9]
-									r0 := t0
+									r0 := r_s2
 									goto .L111
 								end
 								// @loc pvr.hydro:726
 								t0 = mem32[r_s0 + 64]
-								if t0 >=u r_s1 then
+								t1 = mem64[stack + frame.l8]
+								if t0 >=u t1 then
 									// @loc pvr.hydro:727
 									movi @t0, 18446744073709551609
 									r0 := t0
@@ -4112,22 +4104,21 @@ contract _hydro_cb_41
 								invoke _locate_slice
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l2] = t0
+								r_s1 := t0
 								// @loc pvr.hydro:732
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc pvr.hydro:733
-									t0 = mem64[stack + frame.l2]
-									r0 := t0
+									r0 := r_s1
 									goto .L111
 								end
 								// @loc pvr.hydro:735
 								addr_stack @t0, frame.l10
 								t0 = mem64[t0]
-								r_s2 := t0
+								mem64[stack + frame.l11] = t0
 								// @loc pvr.hydro:736
 								addr_stack @t0, frame.l10
 								t0 = mem64[t0 + 8]
-								r_s1 := t0
+								r_s2 := t0
 								// @loc pvr.hydro:738
 								t0 = mem64[r_s0 + 48]
 								if t0 ~= 0 then
@@ -4139,20 +4130,20 @@ contract _hydro_cb_41
 									invoke _fill_image_info
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l2] = t0
+									r_s1 := t0
 									// @loc pvr.hydro:740
-									if t0 ~= 0 then
+									if r_s1 ~= 0 then
 										// @loc pvr.hydro:741
-										t0 = mem64[stack + frame.l2]
-										r0 := t0
+										r0 := r_s1
 										goto .L111
 									end
 								end
 								// @loc pvr.hydro:745
 								t0 = mem64[r_s0]
 								mem64[stack + frame.e0] = t0
-								t0 += r_s2
-								r_s2 := t0
+								t1 = mem64[stack + frame.l11]
+								t0 += t1
+								r_s1 := t0
 								// @loc pvr.hydro:746
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.l14] = t0
@@ -4192,7 +4183,7 @@ contract _hydro_cb_41
 								if t0 ~= 0 then
 									// @loc pvr.hydro:749
 									t0 = mem64[stack + frame.l14]
-									if t0 <u r_s1 then
+									if t0 <u r_s2 then
 										// @loc pvr.hydro:750
 										movi @t0, 18446744073709551612
 										r0 := t0
@@ -4201,8 +4192,8 @@ contract _hydro_cb_41
 									// @loc pvr.hydro:752
 									t0 = mem64[r_s0 + 16]
 									a0 := t0
-									a1 := r_s2
-									a2 := r_s1
+									a1 := r_s1
+									a2 := r_s2
 									invoke _copy_bytes
 									// @loc pvr.hydro:753
 									r0 = 0
@@ -4285,7 +4276,7 @@ contract _hydro_cb_41
 									// @loc pvr.hydro:778
 									t0 = mem64[r_s0 + 16]
 									a0 := t0
-									a1 := r_s2
+									a1 := r_s1
 									addr_stack @t0, frame.l1
 									t0 = mem32[t0 + 40]
 									a2 := t0
@@ -4327,13 +4318,13 @@ contract _hydro_cb_41
 								// @loc pvr.hydro:784
 								addr_stack @t0, frame.l20
 								t1 := t0
-								t0 := r_s2
+								t0 := r_s1
 								mem64[t1] = t0
 								// @loc pvr.hydro:785
 								addr_stack @t0, frame.l20
 								t0 += 8
 								t1 := t0
-								t0 := r_s1
+								t0 := r_s2
 								mem64[t1] = t0
 								// @loc pvr.hydro:786
 								addr_stack @t0, frame.l20
@@ -4401,13 +4392,13 @@ contract _hydro_cb_41
 								// @loc pvr.hydro:801
 								addr_stack @t0, frame.l22
 								t1 := t0
-								t0 := r_s2
+								t0 := r_s1
 								mem64[t1] = t0
 								// @loc pvr.hydro:802
 								addr_stack @t0, frame.l22
 								t0 += 8
 								t1 := t0
-								t0 := r_s1
+								t0 := r_s2
 								mem64[t1] = t0
 								// @loc pvr.hydro:803
 								addr_stack @t0, frame.l22
@@ -4456,13 +4447,12 @@ contract _hydro_cb_41
 								a0 := t0
 								invoke tex_codec.decode_blocks
 								t0 := r0
-								mem64[stack + frame.l23] = t0
+								r_s0 := t0
 								// @loc pvr.hydro:811
-								if t0 <s 0 then
+								if r_s0 <s 0 then
 									// @loc pvr.hydro:812
-									t0 = mem64[stack + frame.l23]
-									movi @t1, 18446744073709551613
-									if t0 == t1 then
+									movi @t0, 18446744073709551613
+									if r_s0 == t0 then
 										// @loc pvr.hydro:813
 										movi @t0, 18446744073709551612
 										r0 := t0
@@ -4623,21 +4613,21 @@ contract _hydro_cb_41
 					// @hydro-local encode fmt u32 pvr.hydro 856 1 1 0 4 6
 					// @hydro-local encode pf u64 pvr.hydro 860 0 0 24 8 2
 					// @hydro-local encode ok bool pvr.hydro 860 1 2 0 1 6
-					// @hydro-local encode hdr _PvrHeader pvr.hydro 865 0 0 64 80 2
-					// @hydro-local encode mrc i32 pvr.hydro 866 0 0 32 4 2
+					// @hydro-local encode hdr _PvrHeader pvr.hydro 865 0 0 56 80 2
+					// @hydro-local encode mrc i32 pvr.hydro 866 1 1 0 4 6
 					// @hydro-local encode row_bytes u64 pvr.hydro 871 1 2 0 8 6
 					// @hydro-local encode num_rows u64 pvr.hydro 872 1 3 0 8 6
 					// @hydro-local encode bx u64 pvr.hydro 874 1 1 0 8 6
 					// @hydro-local encode by u64 pvr.hydro 875 1 4 0 8 6
 					// @hydro-local encode nbx u64 pvr.hydro 876 1 1 0 8 6
-					// @hydro-local encode nby u64 pvr.hydro 877 0 0 40 8 2
+					// @hydro-local encode nby u64 pvr.hydro 877 0 0 32 8 2
 					// @hydro-local encode bsize u64 pvr.hydro 878 1 4 0 8 6
 					// @hydro-local encode bpp u64 pvr.hydro 885 1 1 0 8 6
 					// @hydro-local encode payload u64 pvr.hydro 896 1 1 0 8 6
-					// @hydro-local encode total u64 pvr.hydro 900 0 0 48 8 2
+					// @hydro-local encode total u64 pvr.hydro 900 0 0 40 8 2
 					// @hydro-local encode src_stride u64 pvr.hydro 905 1 4 0 8 6
 					// @hydro-local encode cs u32 pvr.hydro 912 1 1 0 4 6
-					// @hydro-local encode dst_data *u8 pvr.hydro 930 0 0 56 8 2
+					// @hydro-local encode dst_data *u8 pvr.hydro 930 0 0 48 8 2
 					// @hydro-local encode y u64 pvr.hydro 931 1 1 0 8 6
 					// @loc pvr.hydro:848
 					align 4
@@ -4647,7 +4637,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l5: u64, l11: u64, l15: u64, l18: u64, l4: u8[80]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l11: u64, l15: u64, l18: u64, l4: u8[80]), align 16
 								r_s0 := a0
 								// @loc pvr.hydro:849
 								if r_s0 == 0 then
@@ -4716,12 +4706,11 @@ contract _hydro_cb_41
 								invoke _set_fmt_meta
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s1 := t0
 								// @loc pvr.hydro:867
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc pvr.hydro:868
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s1
 									goto .L124
 								end
 								// @loc pvr.hydro:871
@@ -5068,10 +5057,10 @@ contract _hydro_cb_41
 					// @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=d0ff014ca5e919f16ccd68d47e44db6383d72c2f89f8146cf26be8e0b5c6bca9
+					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=d090c0409b092899ec37e934a5044478c4874a244ef9e793032526fe54f443a8
 					// @hydro-input kind=hydro path=std/image/pvr.hydro ver=1.0.0 blake3=2699d87f68dc9c27880eaa969a74109bd7a054652756875a03eae17183cc759b
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=39c26a106e2b5bd6952d8e943b15f2ba7e9ad37c042668068d52418ceef82c7c
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=93984b51eee5e76821e21d988d89f22c986dfc980c50c28de932b2c19c24efda
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=c0eb3985b60af908631e644e79a4cd333ddf0c9f7e77312069eb4824bf6f10a6
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=d725c278a9f70d2ed506d072eaf52bd9a81455f58f822e34e854d92daf994451
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end

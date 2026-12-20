@@ -140,7 +140,7 @@ assert DarwinProcs.default_run_loop_mode == 104
 SYS_EXIT            = 1 // advise:ignore enum-opportunity
 SYS_FORK            = 2
 SYS_IOCTL           = 54
-SYS_READ            = 3
+SYS_READ            = 3 // advise:ignore enum-opportunity
 SYS_WRITE           = 4
 SYS_OPEN            = 5
 SYS_CLOSE           = 6

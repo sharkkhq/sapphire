@@ -2604,8 +2604,8 @@ contract _hydro_cb_42
 					// @hydro-local decode_header src const*u8 gif.hydro 593 1 0 0 8 7
 					// @hydro-local decode_header src_len usize gif.hydro 593 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo gif.hydro 593 1 1 0 8 7
-					// @hydro-local decode_header meta _GifMeta gif.hydro 597 0 0 8 184 2
-					// @hydro-local decode_header rc i32 gif.hydro 598 0 0 0 4 2
+					// @hydro-local decode_header meta _GifMeta gif.hydro 597 0 0 0 184 2
+					// @hydro-local decode_header rc i32 gif.hydro 598 1 0 0 4 6
 					// @loc gif.hydro:593
 					align 4
 					decode_header:
@@ -2614,7 +2614,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[184]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[184]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -2642,12 +2642,11 @@ contract _hydro_cb_42
 								invoke _scan_gif
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc gif.hydro:599
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc gif.hydro:600
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s0
 									goto .L58
 								end
 								// @loc gif.hydro:602
@@ -2911,44 +2910,44 @@ contract _hydro_cb_42
 					// @hydro-local decode scratch_len u64 gif.hydro 653 1 2 0 8 6
 					// @hydro-local decode out_fmt u32 gif.hydro 658 0 0 48 4 2
 					// @hydro-local decode out_bpp u64 gif.hydro 662 0 0 56 8 2
-					// @hydro-local decode meta _GifMeta gif.hydro 671 0 0 208 184 2
-					// @hydro-local decode rc i32 gif.hydro 672 0 0 64 4 2
+					// @hydro-local decode meta _GifMeta gif.hydro 671 0 0 176 184 2
+					// @hydro-local decode rc i32 gif.hydro 672 1 0 0 4 6
 					// @hydro-local decode fw u64 gif.hydro 680 1 4 0 8 6
-					// @hydro-local decode fh u64 gif.hydro 681 0 0 72 8 2
-					// @hydro-local decode frame_pixels u64 gif.hydro 682 0 0 80 8 2
-					// @hydro-local decode sub_mode bool gif.hydro 683 0 0 88 1 2
+					// @hydro-local decode fh u64 gif.hydro 681 0 0 64 8 2
+					// @hydro-local decode frame_pixels u64 gif.hydro 682 0 0 72 8 2
+					// @hydro-local decode sub_mode bool gif.hydro 683 0 0 80 1 2
 					// @hydro-local decode out_pixels u64 gif.hydro 684 1 0 0 8 6
-					// @hydro-local decode out_bytes u64 gif.hydro 688 0 0 96 8 2
-					// @hydro-local decode comp_len u64 gif.hydro 693 0 0 104 8 2
-					// @hydro-local decode dec_off u64 gif.hydro 697 0 0 112 8 2
+					// @hydro-local decode out_bytes u64 gif.hydro 688 0 0 88 8 2
+					// @hydro-local decode comp_len u64 gif.hydro 693 0 0 96 8 2
+					// @hydro-local decode dec_off u64 gif.hydro 697 0 0 104 8 2
 					// @hydro-local decode need_scratch u64 gif.hydro 701 1 0 0 8 6
 					// @hydro-local decode pos u64 gif.hydro 710 1 0 0 8 6
 					// @hydro-local decode written u64 gif.hydro 711 1 2 0 8 6
 					// @hydro-local decode blen u64 gif.hydro 716 1 1 0 8 6
-					// @hydro-local decode ldesc lzw.LzwDesc gif.hydro 736 0 0 392 56 2
-					// @hydro-local decode dec_out usize gif.hydro 745 1 0 0 8 6
-					// @hydro-local decode lrc i32 gif.hydro 745 0 0 120 4 2
+					// @hydro-local decode ldesc lzw.LzwDesc gif.hydro 736 0 0 360 56 2
+					// @hydro-local decode dec_out usize gif.hydro 745 1 1 0 8 6
+					// @hydro-local decode lrc i32 gif.hydro 745 1 0 0 4 6
 					// @hydro-local decode pal_off u64 gif.hydro 757 1 1 0 8 6
 					// @hydro-local decode pal_entries u32 gif.hydro 758 1 0 0 4 6
-					// @hydro-local decode wctx _DecWrite gif.hydro 776 0 0 448 32 2
-					// @hydro-local decode decoded_base u64 gif.hydro 784 0 0 128 8 2
+					// @hydro-local decode wctx _DecWrite gif.hydro 776 0 0 416 32 2
+					// @hydro-local decode decoded_base u64 gif.hydro 784 0 0 112 8 2
 					// @hydro-local decode stream_pos u64 gif.hydro 785 1 2 0 8 6
-					// @hydro-local decode base_x u64 gif.hydro 786 0 0 136 8 2
-					// @hydro-local decode base_y u64 gif.hydro 787 0 0 144 8 2
-					// @hydro-local decode canvas_w u64 gif.hydro 788 0 0 152 8 2
+					// @hydro-local decode base_x u64 gif.hydro 786 0 0 120 8 2
+					// @hydro-local decode base_y u64 gif.hydro 787 0 0 128 8 2
+					// @hydro-local decode canvas_w u64 gif.hydro 788 0 0 136 8 2
 					// @hydro-local decode row u64 gif.hydro 795 1 3 0 8 6
 					// @hydro-local decode col u64 gif.hydro 797 1 0 0 8 6
-					// @hydro-local decode idx u32 gif.hydro 799 0 0 160 4 2
+					// @hydro-local decode idx u32 gif.hydro 799 0 0 144 4 2
 					// @hydro-local decode pix u64 gif.hydro 801 1 1 0 8 6
-					// @hydro-local decode wrc i32 gif.hydro 807 0 0 168 4 2
-					// @hydro-local decode pass u32 gif.hydro 816 0 0 176 4 2
+					// @hydro-local decode wrc i32 gif.hydro 807 1 1 0 4 6
+					// @hydro-local decode pass u32 gif.hydro 816 0 0 152 4 2
 					// @hydro-local decode start u32 gif.hydro 818 1 0 0 4 6
-					// @hydro-local decode step u32 gif.hydro 819 0 0 184 4 2
+					// @hydro-local decode step u32 gif.hydro 819 0 0 160 4 2
 					// @hydro-local decode row u32 gif.hydro 833 1 3 0 4 6
 					// @hydro-local decode col u64 gif.hydro 835 1 0 0 8 6
-					// @hydro-local decode idx u32 gif.hydro 837 0 0 192 4 2
+					// @hydro-local decode idx u32 gif.hydro 837 0 0 168 4 2
 					// @hydro-local decode pix u64 gif.hydro 839 1 1 0 8 6
-					// @hydro-local decode wrc2 i32 gif.hydro 845 0 0 200 4 2
+					// @hydro-local decode wrc2 i32 gif.hydro 845 1 1 0 4 6
 					// @hydro-local decode fout *it.FrameInfo gif.hydro 858 1 0 0 8 6
 					// @hydro-local decode bg_packed u32 gif.hydro 866 1 2 0 4 6
 					// @hydro-local decode bp u64 gif.hydro 868 1 1 0 8 6
@@ -2963,7 +2962,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l25: u64, l29: u64, l31: u64, l32: u64, l33: u64, l36: u64, l38: u64, l39: u64, l41: u64, l44: u64, l46: u64, l9: u8[184], l23: u8[56], l28: u8[32]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l3: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l29: u64, l31: u64, l32: u64, l33: u64, l36: u64, l39: u64, l41: u64, l44: u64, l9: u8[184], l23: u8[56], l28: u8[32]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc gif.hydro:645
 								t0 := a0
@@ -3061,12 +3060,11 @@ contract _hydro_cb_42
 								invoke _scan_gif
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l10] = t0
+								r_s0 := t0
 								// @loc gif.hydro:673
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc gif.hydro:674
-									t0 = mem64[stack + frame.l10]
-									r0 := t0
+									r0 := r_s0
 									goto .L63
 								end
 								// @loc gif.hydro:676
@@ -3342,16 +3340,15 @@ contract _hydro_cb_42
 								addr_stack @t0, frame.l23
 								a0 := t0
 								invoke lzw.decompress
-								r_s0 := r0
+								r_s1 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l25] = t0
+								r_s0 := t0
 								// @loc gif.hydro:746
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc gif.hydro:747
-									t0 = mem64[stack + frame.l25]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										// @loc gif.hydro:748
 										movi @t0, 18446744073709551615
 										r0 := t0
@@ -3363,7 +3360,7 @@ contract _hydro_cb_42
 									goto .L63
 								end
 								// @loc gif.hydro:752
-								t0 := r_s0
+								t0 := r_s1
 								t1 = mem64[stack + frame.l13]
 								if t0 ~= t1 then
 									// @loc gif.hydro:753
@@ -3557,12 +3554,11 @@ contract _hydro_cb_42
 									invoke _write_dec_pixel
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l38] = t0
+									r_s1 := t0
 									// @loc gif.hydro:808
-									if t0 ~= 0 then
+									if r_s1 ~= 0 then
 										// @loc gif.hydro:809
-										t0 = mem64[stack + frame.l38]
-										r0 := t0
+										r0 := r_s1
 										goto .L63
 									end
 									// @loc gif.hydro:811
@@ -3687,12 +3683,11 @@ contract _hydro_cb_42
 									invoke _write_dec_pixel
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l46] = t0
+									r_s1 := t0
 									// @loc gif.hydro:846
-									if t0 ~= 0 then
+									if r_s1 ~= 0 then
 										// @loc gif.hydro:847
-										t0 = mem64[stack + frame.l46]
-										r0 := t0
+										r0 := r_s1
 										goto .L63
 									end
 									// @loc gif.hydro:849
@@ -4792,7 +4787,7 @@ contract _hydro_cb_42
 					// @hydro-local encode bpp u64 gif.hydro 1096 1 3 0 8 6
 					// @hydro-local encode row_bytes u64 gif.hydro 1100 0 0 64 8 2
 					// @hydro-local encode stride u64 gif.hydro 1101 1 1 0 8 6
-					// @hydro-local encode sv _SrcView gif.hydro 1108 0 0 240 32 2
+					// @hydro-local encode sv _SrcView gif.hydro 1108 0 0 232 32 2
 					// @hydro-local encode exact_count u32 gif.hydro 1117 1 3 0 4 6
 					// @hydro-local encode overflow bool gif.hydro 1118 0 0 72 1 2
 					// @hydro-local encode has_trans bool gif.hydro 1119 0 0 80 1 2
@@ -4822,16 +4817,16 @@ contract _hydro_cb_42
 					// @hydro-local encode pbase u64 gif.hydro 1237 1 4 0 8 6
 					// @hydro-local encode data_start u64 gif.hydro 1285 0 0 200 8 2
 					// @hydro-local encode comp_cap u64 gif.hydro 1288 1 1 0 8 6
-					// @hydro-local encode ldesc lzw.LzwDesc gif.hydro 1289 0 0 272 56 2
-					// @hydro-local encode clen usize gif.hydro 1298 1 0 0 8 6
-					// @hydro-local encode lrc i32 gif.hydro 1298 0 0 208 4 2
-					// @hydro-local encode clen64 u64 gif.hydro 1308 0 0 216 8 2
-					// @hydro-local encode chunks u64 gif.hydro 1309 0 0 224 8 2
+					// @hydro-local encode ldesc lzw.LzwDesc gif.hydro 1289 0 0 264 56 2
+					// @hydro-local encode clen usize gif.hydro 1298 1 1 0 8 6
+					// @hydro-local encode lrc i32 gif.hydro 1298 1 0 0 4 6
+					// @hydro-local encode clen64 u64 gif.hydro 1308 0 0 208 8 2
+					// @hydro-local encode chunks u64 gif.hydro 1309 0 0 216 8 2
 					// @hydro-local encode need_out u64 gif.hydro 1310 1 0 0 8 6
 					// @hydro-local encode ci u64 gif.hydro 1316 1 1 0 8 6
 					// @hydro-local encode chunk_src u64 gif.hydro 1319 1 3 0 8 6
 					// @hydro-local encode chunk_len u64 gif.hydro 1320 1 4 0 8 6
-					// @hydro-local encode chunk_dst u64 gif.hydro 1324 0 0 232 8 2
+					// @hydro-local encode chunk_dst u64 gif.hydro 1324 0 0 224 8 2
 					// @hydro-local encode j u64 gif.hydro 1325 1 0 0 8 6
 					// @hydro-local encode term_pos u64 gif.hydro 1332 1 0 0 8 6
 					// @loc gif.hydro:1070
@@ -4842,7 +4837,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l13: u64, l17: u64, l18: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l37: u64, l38: u64, l43: u64, l47: u64, l48: u64, l49: u64, l54: u64, l15: u8[32], l45: u8[56]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l13: u64, l17: u64, l18: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l37: u64, l38: u64, l43: u64, l48: u64, l49: u64, l54: u64, l15: u8[32], l45: u8[56]), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc gif.hydro:1071
 								t0 := a0
@@ -5712,25 +5707,23 @@ contract _hydro_cb_42
 								addr_stack @t0, frame.l45
 								a0 := t0
 								invoke lzw.compress
-								r_s0 := r0
+								r_s1 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l47] = t0
+								r_s0 := t0
 								// @loc gif.hydro:1299
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc gif.hydro:1300
-									t0 = mem64[stack + frame.l47]
-									movi @t1, 18446744073709551613
-									if t0 == t1 then
+									movi @t0, 18446744073709551613
+									if r_s0 == t0 then
 										// @loc gif.hydro:1301
 										movi @t0, 18446744073709551612
 										r0 := t0
 										goto .L107
 									end
 									// @loc gif.hydro:1303
-									t0 = mem64[stack + frame.l47]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										// @loc gif.hydro:1304
 										movi @t0, 18446744073709551615
 										r0 := t0
@@ -5742,7 +5735,7 @@ contract _hydro_cb_42
 									goto .L107
 								end
 								// @loc gif.hydro:1308
-								t0 := r_s0
+								t0 := r_s1
 								mem64[stack + frame.l48] = t0
 								// @loc gif.hydro:1309
 								t0 += 254

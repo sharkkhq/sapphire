@@ -1609,17 +1609,17 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local _inspect_entry src const*u8 ico.hydro 287 1 2 0 8 7
-					// @hydro-local _inspect_entry src_len u64 ico.hydro 287 1 3 0 8 7
-					// @hydro-local _inspect_entry dir const*_IcoDir ico.hydro 287 1 1 0 8 7
+					// @hydro-local _inspect_entry src const*u8 ico.hydro 287 1 3 0 8 7
+					// @hydro-local _inspect_entry src_len u64 ico.hydro 287 1 1 0 8 7
+					// @hydro-local _inspect_entry dir const*_IcoDir ico.hydro 287 1 2 0 8 7
 					// @hydro-local _inspect_entry idx u32 ico.hydro 287 1 4 0 4 7
 					// @hydro-local _inspect_entry out_info *it.ImageInfo ico.hydro 287 1 0 0 8 7
-					// @hydro-local _inspect_entry ent _IcoEntry ico.hydro 288 0 0 16 32 2
-					// @hydro-local _inspect_entry rc i32 ico.hydro 289 0 0 8 4 2
-					// @hydro-local _inspect_entry payload const*u8 ico.hydro 293 1 2 0 8 6
-					// @hydro-local _inspect_entry pixels u64 ico.hydro 299 1 3 0 8 6
-					// @hydro-local _inspect_entry dib _DibHeader ico.hydro 314 0 0 48 64 2
-					// @hydro-local _inspect_entry pixels2 u64 ico.hydro 319 1 2 0 8 6
+					// @hydro-local _inspect_entry ent _IcoEntry ico.hydro 288 0 0 8 32 2
+					// @hydro-local _inspect_entry rc i32 ico.hydro 289 1 1 0 4 6
+					// @hydro-local _inspect_entry payload const*u8 ico.hydro 293 1 3 0 8 6
+					// @hydro-local _inspect_entry pixels u64 ico.hydro 299 1 4 0 8 6
+					// @hydro-local _inspect_entry dib _DibHeader ico.hydro 314 0 0 40 64 2
+					// @hydro-local _inspect_entry pixels2 u64 ico.hydro 319 1 1 0 8 6
 					// @loc ico.hydro:287
 					align 4
 					_inspect_entry:
@@ -1635,17 +1635,17 @@ contract _hydro_cb_42
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l5: u8[32], l9: u8[64]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u8[32], l9: u8[64]), outargs 48, align 16
 								r_s0 := t0
-								r_s2 := a0
-								r_s3 := a1
-								r_s1 := a2
+								r_s3 := a0
+								r_s1 := a1
+								r_s2 := a2
 								r_s4:32 := a3:32
 								// @loc ico.hydro:288
 								// @loc ico.hydro:289
-								a0 := r_s2
-								a1 := r_s3
-								a2 := r_s1
+								a0 := r_s3
+								a1 := r_s1
+								a2 := r_s2
 								a3 := r_s4
 								addr_stack @t0, frame.l5
 								if_abi win64_x64
@@ -1658,24 +1658,23 @@ contract _hydro_cb_42
 								invoke _read_entry
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l6] = t0
+								r_s1 := t0
 								// @loc ico.hydro:290
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:291
-									t0 = mem64[stack + frame.l6]
-									r0 := t0
+									r0 := r_s1
 									goto .L26
 								end
 								// @loc ico.hydro:293
 								addr_stack @t0, frame.l5
 								t0 = mem64[t0 + 24]
 								mem64[stack + frame.e0] = t0
-								t0 := r_s2
+								t0 := r_s3
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
-								r_s2 := t0
+								r_s3 := t0
 								// @loc ico.hydro:294
-								a0 := r_s2
+								a0 := r_s3
 								addr_stack @t0, frame.l5
 								t0 = mem64[t0 + 16]
 								a1 := t0
@@ -1683,7 +1682,7 @@ contract _hydro_cb_42
 								t0 := r0
 								if t0 ~= 0 then
 									// @loc ico.hydro:295
-									a0 := r_s2
+									a0 := r_s3
 									addr_stack @t0, frame.l5
 									t0 = mem64[t0 + 16]
 									a1 := t0
@@ -1691,12 +1690,11 @@ contract _hydro_cb_42
 									invoke png.decode_header
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l6] = t0
+									r_s1 := t0
 									// @loc ico.hydro:296
-									if t0 ~= 0 then
+									if r_s1 ~= 0 then
 										// @loc ico.hydro:297
-										t0 = mem64[stack + frame.l6]
-										r0 := t0
+										r0 := r_s1
 										goto .L26
 									end
 									// @loc ico.hydro:299
@@ -1706,23 +1704,23 @@ contract _hydro_cb_42
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 *= t1
-									r_s3 := t0
+									r_s4 := t0
 									// @loc ico.hydro:300
 									movi @t0, 4611686018427387903
-									if r_s3 >u t0 then
+									if r_s4 >u t0 then
 										// @loc ico.hydro:301
 										movi @t0, 18446744073709551611
 										r0 := t0
 										goto .L26
 									end
 									// @loc ico.hydro:303
-									t0 = mem32[r_s1 + 4]
+									t0 = mem32[r_s2 + 4]
 									mem32[r_s0 + 16] = t0
 									// @loc ico.hydro:304
 									t0 = 0
 									mem32[r_s0 + 20] = t0
 									// @loc ico.hydro:305
-									t0 = mem32[r_s1]
+									t0 = mem32[r_s2]
 									mem64[stack + frame.e0] = t0
 									if t0 == 2 then
 										t0 = 12
@@ -1749,7 +1747,7 @@ contract _hydro_cb_42
 									t0 = mem16[t0 + 10]
 									mem16[r_s0 + 46] = t0
 									// @loc ico.hydro:311
-									t0 := r_s3
+									t0 := r_s4
 									t0 <<= 2
 									mem64[r_s0 + 56] = t0
 									// @loc ico.hydro:312
@@ -1758,7 +1756,7 @@ contract _hydro_cb_42
 								end
 								// @loc ico.hydro:314
 								// @loc ico.hydro:315
-								a0 := r_s2
+								a0 := r_s3
 								addr_stack @t0, frame.l5
 								t0 = mem64[t0 + 16]
 								a1 := t0
@@ -1767,12 +1765,11 @@ contract _hydro_cb_42
 								invoke _parse_dib
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l6] = t0
+								r_s1 := t0
 								// @loc ico.hydro:316
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:317
-									t0 = mem64[stack + frame.l6]
-									r0 := t0
+									r0 := r_s1
 									goto .L26
 								end
 								// @loc ico.hydro:319
@@ -1784,23 +1781,23 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
-								r_s2 := t0
+								r_s1 := t0
 								// @loc ico.hydro:320
 								movi @t0, 4611686018427387903
-								if r_s2 >u t0 then
+								if r_s1 >u t0 then
 									// @loc ico.hydro:321
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L26
 								end
 								// @loc ico.hydro:323
-								a0 := r_s1
+								a0 := r_s2
 								addr_stack @t0, frame.l5
 								a1 := t0
 								addr_stack @t0, frame.l9
 								a2 := t0
 								a3 = 1
-								t0 := r_s2
+								t0 := r_s1
 								t0 <<= 2
 								if_abi win64_x64
 									mov [rsp + 32], @t0
@@ -2981,12 +2978,12 @@ contract _hydro_cb_42
 							ret
 						end
 
-					// @hydro-local decode_header src const*u8 ico.hydro 587 1 2 0 8 7
-					// @hydro-local decode_header src_len usize ico.hydro 587 1 4 0 8 7
-					// @hydro-local decode_header out_info *it.ImageInfo ico.hydro 587 1 3 0 8 7
+					// @hydro-local decode_header src const*u8 ico.hydro 587 1 3 0 8 7
+					// @hydro-local decode_header src_len usize ico.hydro 587 0 0 0 8 3
+					// @hydro-local decode_header out_info *it.ImageInfo ico.hydro 587 1 4 0 8 7
 					// @hydro-local decode_header dir _IcoDir ico.hydro 591 0 0 8 16 2
-					// @hydro-local decode_header rc i32 ico.hydro 592 0 0 0 4 2
-					// @hydro-local decode_header max_scratch u64 ico.hydro 596 1 1 0 8 6
+					// @hydro-local decode_header rc i32 ico.hydro 592 1 1 0 4 6
+					// @hydro-local decode_header max_scratch u64 ico.hydro 596 1 2 0 8 6
 					// @hydro-local decode_header cur it.ImageInfo ico.hydro 597 0 0 24 64 2
 					// @hydro-local decode_header i u32 ico.hydro 598 1 0 0 4 6
 					// @loc ico.hydro:587
@@ -2997,15 +2994,15 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64, l3: u8[16], l6: u8[64]), outargs 48, align 16
-								r_s2 := a0
-								r_s4 := a1
-								r_s3 := a2
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u8[16], l6: u8[64]), outargs 48, align 16
+								r_s3 := a0
+								mem64[stack + frame.l1] = a1
+								r_s4 := a2
 								// @loc ico.hydro:588
-								if r_s2 == 0 then
+								if r_s3 == 0 then
 									goto .L63
 								end
-								if r_s3 ~= 0 then
+								if r_s4 ~= 0 then
 									goto .L62
 								end
 								.L63:
@@ -3016,24 +3013,23 @@ contract _hydro_cb_42
 								.L62:
 								// @loc ico.hydro:591
 								// @loc ico.hydro:592
-								a0 := r_s2
-								t0 := r_s4
+								a0 := r_s3
+								t0 = mem64[stack + frame.l1]
 								a1 := t0
 								addr_stack @t0, frame.l3
 								a2 := t0
 								invoke _parse_dir
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s1 := t0
 								// @loc ico.hydro:593
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:594
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s1
 									goto .L61
 								end
 								// @loc ico.hydro:596
-								r_s1 = 0
+								r_s2 = 0
 								// @loc ico.hydro:597
 								// @loc ico.hydro:598
 								r_s0 = 0
@@ -3045,8 +3041,8 @@ contract _hydro_cb_42
 									goto .L65
 								end
 								// @loc ico.hydro:600
-								a0 := r_s2
-								t0 := r_s4
+								a0 := r_s3
+								t0 = mem64[stack + frame.l1]
 								a1 := t0
 								addr_stack @t0, frame.l3
 								a2 := t0
@@ -3062,27 +3058,26 @@ contract _hydro_cb_42
 								invoke _inspect_entry
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s1 := t0
 								// @loc ico.hydro:601
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:602
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s1
 									goto .L61
 								end
 								// @loc ico.hydro:604
 								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 48]
-								if t0 >u r_s1 then
+								if t0 >u r_s2 then
 									// @loc ico.hydro:605
 									addr_stack @t0, frame.l6
 									t0 = mem64[t0 + 48]
-									r_s1 := t0
+									r_s2 := t0
 								end
 								// @loc ico.hydro:607
 								if r_s0 == 0 then
 									// @loc ico.hydro:608
-									a0 := r_s3
+									a0 := r_s4
 									addr_stack @t0, frame.l6
 									a1 := t0
 									invoke _copy_info
@@ -3094,8 +3089,8 @@ contract _hydro_cb_42
 								goto .L64
 								.L65:
 								// @loc ico.hydro:612
-								t0 := r_s1
-								mem64[r_s3 + 48] = t0
+								t0 := r_s2
+								mem64[r_s4 + 48] = t0
 								// @loc ico.hydro:613
 								r0 = 0
 								.L61:
@@ -3105,10 +3100,10 @@ contract _hydro_cb_42
 
 					// @hydro-local decode_entry_info src const*u8 ico.hydro 616 1 0 0 8 7
 					// @hydro-local decode_entry_info src_len usize ico.hydro 616 1 1 0 8 7
-					// @hydro-local decode_entry_info entry_index u32 ico.hydro 616 1 3 0 4 7
+					// @hydro-local decode_entry_info entry_index u32 ico.hydro 616 1 4 0 4 7
 					// @hydro-local decode_entry_info out_info *it.ImageInfo ico.hydro 616 1 2 0 8 7
-					// @hydro-local decode_entry_info dir _IcoDir ico.hydro 620 0 0 8 16 2
-					// @hydro-local decode_entry_info rc i32 ico.hydro 621 0 0 0 4 2
+					// @hydro-local decode_entry_info dir _IcoDir ico.hydro 620 0 0 0 16 2
+					// @hydro-local decode_entry_info rc i32 ico.hydro 621 1 3 0 4 6
 					// @loc ico.hydro:616
 					align 4
 					decode_entry_info:
@@ -3116,11 +3111,11 @@ contract _hydro_cb_42
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l5: u64, l4: u8[16]), outargs 48, align 16
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u8[16]), outargs 48, align 16
 								r_s0 := a0
 								r_s1 := a1
-								r_s3:32 := a2:32
+								r_s4:32 := a2:32
 								r_s2 := a3
 								// @loc ico.hydro:617
 								if r_s0 == 0 then
@@ -3145,12 +3140,11 @@ contract _hydro_cb_42
 								invoke _parse_dir
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s3 := t0
 								// @loc ico.hydro:622
-								if t0 ~= 0 then
+								if r_s3 ~= 0 then
 									// @loc ico.hydro:623
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s3
 									goto .L66
 								end
 								// @loc ico.hydro:625
@@ -3159,7 +3153,7 @@ contract _hydro_cb_42
 								a1 := t0
 								addr_stack @t0, frame.l4
 								a2 := t0
-								a3 := r_s3
+								a3 := r_s4
 								t0 := r_s2
 								if_abi win64_x64
 									mov [rsp + 32], @t0
@@ -3175,20 +3169,20 @@ contract _hydro_cb_42
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc ico.hydro 628 1 0 0 8 7
-					// @hydro-local decode src const*u8 ico.hydro 632 1 1 0 8 6
+					// @hydro-local decode src const*u8 ico.hydro 632 1 2 0 8 6
 					// @hydro-local decode dst *u8 ico.hydro 633 0 0 8 8 2
-					// @hydro-local decode fmt u32 ico.hydro 637 1 2 0 4 6
+					// @hydro-local decode fmt u32 ico.hydro 637 1 3 0 4 6
 					// @hydro-local decode dir _IcoDir ico.hydro 644 0 0 24 16 2
-					// @hydro-local decode rc i32 ico.hydro 645 0 0 16 4 2
+					// @hydro-local decode rc i32 ico.hydro 645 1 1 0 4 6
 					// @hydro-local decode ent _IcoEntry ico.hydro 649 0 0 40 32 2
-					// @hydro-local decode payload const*u8 ico.hydro 654 1 3 0 8 6
-					// @hydro-local decode out_bpp u64 ico.hydro 655 1 4 0 8 6
+					// @hydro-local decode payload const*u8 ico.hydro 654 1 4 0 8 6
+					// @hydro-local decode out_bpp u64 ico.hydro 655 0 0 16 8 2
 					// @hydro-local decode sub_info it.ImageInfo ico.hydro 660 0 0 72 64 2
 					// @hydro-local decode sub it.DecodeDesc ico.hydro 661 0 0 136 80 2
-					// @hydro-local decode info *it.ImageInfo ico.hydro 678 1 1 0 8 6
+					// @hydro-local decode info *it.ImageInfo ico.hydro 678 1 2 0 8 6
 					// @hydro-local decode dib _DibHeader ico.hydro 698 0 0 216 64 2
-					// @hydro-local decode pixels u64 ico.hydro 703 1 1 0 8 6
-					// @hydro-local decode out_bytes u64 ico.hydro 707 1 1 0 8 6
+					// @hydro-local decode pixels u64 ico.hydro 703 1 2 0 8 6
+					// @hydro-local decode out_bytes u64 ico.hydro 707 1 2 0 8 6
 					// @hydro-local decode info2 *it.ImageInfo ico.hydro 715 1 0 0 8 6
 					// @loc ico.hydro:628
 					align 4
@@ -3198,7 +3192,7 @@ contract _hydro_cb_42
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64, l4: u8[16], l6: u8[32], l9: u8[64], l10: u8[80], l12: u8[64]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l8: u64, l4: u8[16], l6: u8[32], l9: u8[64], l10: u8[80], l12: u8[64]), outargs 48, align 16
 								r_s0 := a0
 								// @loc ico.hydro:629
 								if r_s0 == 0 then
@@ -3209,12 +3203,12 @@ contract _hydro_cb_42
 								end
 								// @loc ico.hydro:632
 								t0 = mem64[r_s0]
-								r_s1 := t0
+								r_s2 := t0
 								// @loc ico.hydro:633
 								t0 = mem64[r_s0 + 16]
 								mem64[stack + frame.l2] = t0
 								// @loc ico.hydro:634
-								if r_s1 == 0 then
+								if r_s2 == 0 then
 									goto .L71
 								end
 								t0 = mem64[stack + frame.l2]
@@ -3229,17 +3223,17 @@ contract _hydro_cb_42
 								.L70:
 								// @loc ico.hydro:637
 								t0 = mem32[r_s0 + 68]
-								r_s2 := t0
+								r_s3 := t0
 								// @loc ico.hydro:638
-								if r_s2 == 0 then
+								if r_s3 == 0 then
 									// @loc ico.hydro:639
-									r_s2 = 1
+									r_s3 = 1
 								end
 								// @loc ico.hydro:641
-								if r_s2 == 1 then
+								if r_s3 == 1 then
 									goto .L72
 								end
-								if r_s2 == 2 then
+								if r_s3 == 2 then
 									goto .L72
 								end
 								// @loc ico.hydro:642
@@ -3249,7 +3243,7 @@ contract _hydro_cb_42
 								.L72:
 								// @loc ico.hydro:644
 								// @loc ico.hydro:645
-								a0 := r_s1
+								a0 := r_s2
 								t0 = mem64[r_s0 + 8]
 								a1 := t0
 								addr_stack @t0, frame.l4
@@ -3257,17 +3251,16 @@ contract _hydro_cb_42
 								invoke _parse_dir
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s1 := t0
 								// @loc ico.hydro:646
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:647
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s1
 									goto .L69
 								end
 								// @loc ico.hydro:649
 								// @loc ico.hydro:650
-								a0 := r_s1
+								a0 := r_s2
 								t0 = mem64[r_s0 + 8]
 								a1 := t0
 								addr_stack @t0, frame.l4
@@ -3285,31 +3278,32 @@ contract _hydro_cb_42
 								invoke _read_entry
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s1 := t0
 								// @loc ico.hydro:651
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:652
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s1
 									goto .L69
 								end
 								// @loc ico.hydro:654
 								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 24]
 								mem64[stack + frame.e0] = t0
-								t0 := r_s1
+								t0 := r_s2
 								t1 = mem64[stack + frame.e0]
 								t0 += t1
-								r_s3 := t0
+								r_s4 := t0
 								// @loc ico.hydro:655
-								r_s4 = 4
+								t0 = 4
+								mem64[stack + frame.l8] = t0
 								// @loc ico.hydro:656
-								if r_s2 == 2 then
+								if r_s3 == 2 then
 									// @loc ico.hydro:657
-									r_s4 = 3
+									t0 = 3
+									mem64[stack + frame.l8] = t0
 								end
 								// @loc ico.hydro:659
-								a0 := r_s3
+								a0 := r_s4
 								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 16]
 								a1 := t0
@@ -3321,7 +3315,7 @@ contract _hydro_cb_42
 									// @loc ico.hydro:662
 									addr_stack @t0, frame.l10
 									t1 := t0
-									t0 := r_s3
+									t0 := r_s4
 									mem64[t1] = t0
 									// @loc ico.hydro:663
 									addr_stack @t0, frame.l10
@@ -3378,7 +3372,7 @@ contract _hydro_cb_42
 									addr_stack @t0, frame.l10
 									t0 += 68
 									t1 := t0
-									t0 := r_s2
+									t0 := r_s3
 									mem32[t1] = t0
 									// @loc ico.hydro:672
 									addr_stack @t0, frame.l10
@@ -3398,31 +3392,30 @@ contract _hydro_cb_42
 									invoke png.decode
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l5] = t0
+									r_s1 := t0
 									// @loc ico.hydro:675
-									if t0 ~= 0 then
+									if r_s1 ~= 0 then
 										// @loc ico.hydro:676
-										t0 = mem64[stack + frame.l5]
-										r0 := t0
+										r0 := r_s1
 										goto .L69
 									end
 									// @loc ico.hydro:678
 									t0 = mem64[r_s0 + 48]
-									r_s1 := t0
+									r_s2 := t0
 									// @loc ico.hydro:679
-									if r_s1 ~= 0 then
+									if r_s2 ~= 0 then
 										// @loc ico.hydro:680
-										a0 := r_s1
+										a0 := r_s2
 										addr_stack @t0, frame.l9
 										a1 := t0
 										invoke _copy_info
 										// @loc ico.hydro:681
 										addr_stack @t0, frame.l4
 										t0 = mem32[t0 + 4]
-										mem32[r_s1 + 16] = t0
+										mem32[r_s2 + 16] = t0
 										// @loc ico.hydro:682
 										t0 = 0
-										mem32[r_s1 + 20] = t0
+										mem32[r_s2 + 20] = t0
 										// @loc ico.hydro:683
 										addr_stack @t0, frame.l4
 										t0 = mem32[t0]
@@ -3433,20 +3426,20 @@ contract _hydro_cb_42
 										end
 										t0 = 11
 										.L73:
-										mem32[r_s1 + 24] = t0
+										mem32[r_s2 + 24] = t0
 										// @loc ico.hydro:684
-										t0 := r_s2
-										mem32[r_s1 + 28] = t0
+										t0 := r_s3
+										mem32[r_s2 + 28] = t0
 										// @loc ico.hydro:685
 										t0 = 8
-										mem8[r_s1 + 36] = t0
+										mem8[r_s2 + 36] = t0
 										// @loc ico.hydro:686
-										if r_s2 == 2 then
+										if r_s3 == 2 then
 											// @loc ico.hydro:687
 											t0 = 3
-											mem8[r_s1 + 37] = t0
+											mem8[r_s2 + 37] = t0
 											// @loc ico.hydro:688
-											t0 = mem8[r_s1 + 39]
+											t0 = mem8[r_s2 + 39]
 											mem64[stack + frame.e0] = t0
 											t0 = 1
 											t0:32 := t0:32
@@ -3455,20 +3448,20 @@ contract _hydro_cb_42
 											t1 := t0
 											t0 = mem64[stack + frame.e0]
 											t0 &= t1
-											mem8[r_s1 + 39] = t0
+											mem8[r_s2 + 39] = t0
 										else
 											// @loc ico.hydro:690
 											t0 = 4
-											mem8[r_s1 + 37] = t0
+											mem8[r_s2 + 37] = t0
 										end
 										// @loc ico.hydro:692
 										addr_stack @t0, frame.l6
 										t0 = mem16[t0 + 8]
-										mem16[r_s1 + 44] = t0
+										mem16[r_s2 + 44] = t0
 										// @loc ico.hydro:693
 										addr_stack @t0, frame.l6
 										t0 = mem16[t0 + 10]
-										mem16[r_s1 + 46] = t0
+										mem16[r_s2 + 46] = t0
 										// @loc ico.hydro:694
 										addr_stack @t0, frame.l9
 										t0 = mem32[t0]
@@ -3478,8 +3471,9 @@ contract _hydro_cb_42
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
 										t0 *= t1
-										t0 *= r_s4
-										mem64[r_s1 + 56] = t0
+										t1 = mem64[stack + frame.l8]
+										t0 *= t1
+										mem64[r_s2 + 56] = t0
 									end
 									// @loc ico.hydro:696
 									r0 = 0
@@ -3487,7 +3481,7 @@ contract _hydro_cb_42
 								end
 								// @loc ico.hydro:698
 								// @loc ico.hydro:699
-								a0 := r_s3
+								a0 := r_s4
 								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 16]
 								a1 := t0
@@ -3496,12 +3490,11 @@ contract _hydro_cb_42
 								invoke _parse_dib
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s1 := t0
 								// @loc ico.hydro:700
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:701
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s1
 									goto .L69
 								end
 								// @loc ico.hydro:703
@@ -3513,10 +3506,10 @@ contract _hydro_cb_42
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
-								r_s1 := t0
+								r_s2 := t0
 								// @loc ico.hydro:704
 								movi @t0, 18446744073709551615
-								t1 := r_s4
+								t1 = mem64[stack + frame.l8]
 								if t1 == 0 then
 									t0 = 0
 								else
@@ -3529,39 +3522,39 @@ contract _hydro_cb_42
 										udiv @t0, @t0, @t1
 									end
 								end
-								if r_s1 >u t0 then
+								if r_s2 >u t0 then
 									// @loc ico.hydro:705
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L69
 								end
 								// @loc ico.hydro:707
-								t0 := r_s1
-								t0 *= r_s4
-								r_s1 := t0
+								t0 := r_s2
+								t1 = mem64[stack + frame.l8]
+								t0 *= t1
+								r_s2 := t0
 								// @loc ico.hydro:708
 								t0 = mem64[r_s0 + 24]
-								if t0 <u r_s1 then
+								if t0 <u r_s2 then
 									// @loc ico.hydro:709
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L69
 								end
 								// @loc ico.hydro:711
-								a0 := r_s3
+								a0 := r_s4
 								addr_stack @t0, frame.l12
 								a1 := t0
 								a2 = mem64[stack + frame.l2]
-								a3 := r_s2
+								a3 := r_s3
 								invoke _decode_dib
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l5] = t0
+								r_s1 := t0
 								// @loc ico.hydro:712
-								if t0 ~= 0 then
+								if r_s1 ~= 0 then
 									// @loc ico.hydro:713
-									t0 = mem64[stack + frame.l5]
-									r0 := t0
+									r0 := r_s1
 									goto .L69
 								end
 								// @loc ico.hydro:715
@@ -3576,8 +3569,8 @@ contract _hydro_cb_42
 									a1 := t0
 									addr_stack @t0, frame.l12
 									a2 := t0
-									a3 := r_s2
-									t0 := r_s1
+									a3 := r_s3
+									t0 := r_s2
 									if_abi win64_x64
 										mov [rsp + 32], @t0
 									elseif_arch x86_64
@@ -3718,6 +3711,6 @@ contract _hydro_cb_42
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
 					// @hydro-input kind=hydro path=std/image/ico.hydro ver=1.0.0 blake3=5ff60af05bcc8fab980f18d468dd4ec0b79b8d110977e883cc6f4f7ff71a4914
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=0e7fb4abfb819dabe344a772aed40dfc5c11baff27fc2d0b6e21a474dbe73916
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=19ed6c3384c617e10a8d4b7a5ff91ae6890e813b57be98a52ba3b60a1e1032d7
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

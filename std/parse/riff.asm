@@ -1189,11 +1189,11 @@ reader_next:
 	end
 
 // @hydro-local reader_find r *RiffReader riff.hydro 199 1 0 0 8 7
-// @hydro-local reader_find fourcc u32 riff.hydro 199 1 3 0 4 7
+// @hydro-local reader_find fourcc u32 riff.hydro 199 1 4 0 4 7
 // @hydro-local reader_find out_chunk *RiffChunk riff.hydro 199 1 1 0 8 7
-// @hydro-local reader_find saved_cursor u64 riff.hydro 204 1 2 0 8 6
-// @hydro-local reader_find chunk RiffChunk riff.hydro 207 0 0 8 24 2
-// @hydro-local reader_find rc i32 riff.hydro 209 0 0 0 4 2
+// @hydro-local reader_find saved_cursor u64 riff.hydro 204 1 3 0 8 6
+// @hydro-local reader_find chunk RiffChunk riff.hydro 207 0 0 0 24 2
+// @hydro-local reader_find rc i32 riff.hydro 209 1 2 0 4 6
 // @loc riff.hydro:199
 align 4
 reader_find:
@@ -1201,10 +1201,10 @@ reader_find:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l5: u64, l4: u8[24]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u8[24]), align 16
 			r_s0 := a0
-			r_s3:32 := a1:32
+			r_s4:32 := a1:32
 			r_s1 := a2
 			// @loc riff.hydro:200
 			if r_s0 == 0 then
@@ -1225,7 +1225,7 @@ reader_find:
 			.L57:
 			// @loc riff.hydro:204
 			t0 = mem64[r_s0 + 32]
-			r_s2 := t0
+			r_s3 := t0
 			// @loc riff.hydro:205
 			t0 = 12
 			mem64[r_s0 + 32] = t0
@@ -1239,13 +1239,13 @@ reader_find:
 			invoke reader_next
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
+			r_s2 := t0
 			// @loc riff.hydro:210
-			if t0 == 0 then
+			if r_s2 == 0 then
 				// @loc riff.hydro:211
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0]
-				if t0 == r_s3 then
+				if t0 == r_s4 then
 					// @loc riff.hydro:212
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0]
@@ -1263,7 +1263,7 @@ reader_find:
 					t0 = mem64[t0 + 16]
 					mem64[r_s1 + 16] = t0
 					// @loc riff.hydro:216
-					t0 := r_s2
+					t0 := r_s3
 					mem64[r_s0 + 32] = t0
 					// @loc riff.hydro:217
 					r0 = 0
@@ -1271,11 +1271,10 @@ reader_find:
 				end
 			else
 				// @loc riff.hydro:219
-				t0 = mem64[stack + frame.l5]
-				movi @t1, 18446744073709551612
-				if t0 == t1 then
+				movi @t0, 18446744073709551612
+				if r_s2 == t0 then
 					// @loc riff.hydro:220
-					t0 := r_s2
+					t0 := r_s3
 					mem64[r_s0 + 32] = t0
 					// @loc riff.hydro:221
 					movi @t0, 18446744073709551611
@@ -1283,18 +1282,17 @@ reader_find:
 					goto .L56
 				else
 					// @loc riff.hydro:223
-					t0 := r_s2
+					t0 := r_s3
 					mem64[r_s0 + 32] = t0
 					// @loc riff.hydro:224
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+					r0 := r_s2
 					goto .L56
 				end
 			end
 			goto .L59
 			.L60:
 			// @loc riff.hydro:227
-			t0 := r_s2
+			t0 := r_s3
 			mem64[r_s0 + 32] = t0
 			// @loc riff.hydro:228
 			movi @t0, 18446744073709551611

@@ -2588,10 +2588,10 @@ _pad4:
 		ret
 	end
 
-// @hydro-local _write_dna_payload dst *u8 blend.hydro 494 1 0 0 8 7
-// @hydro-local _write_dna_payload cap u64 blend.hydro 494 1 1 0 8 7
-// @hydro-local _write_dna_payload pos_in u64 blend.hydro 494 1 2 0 8 7
-// @hydro-local _write_dna_payload p i64 blend.hydro 495 0 0 8 8 2
+// @hydro-local _write_dna_payload dst *u8 blend.hydro 494 1 1 0 8 7
+// @hydro-local _write_dna_payload cap u64 blend.hydro 494 1 2 0 8 7
+// @hydro-local _write_dna_payload pos_in u64 blend.hydro 494 1 0 0 8 7
+// @hydro-local _write_dna_payload p i64 blend.hydro 495 1 0 0 8 6
 // @loc blend.hydro:494
 align 4
 _write_dna_payload:
@@ -2600,17 +2600,17 @@ _write_dna_payload:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), outargs 48, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s0 := a2
 			// @loc blend.hydro:495
-			t0 := r_s2
-			mem64[stack + frame.l3] = t0
+			t0 := r_s0
+			r_s0 := t0
 			// @loc blend.hydro:496
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2169
 			a3 := t0
@@ -2624,16 +2624,15 @@ _write_dna_payload:
 			end
 			invoke _put_n
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:497
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2187
 			a3 := t0
@@ -2647,303 +2646,282 @@ _write_dna_payload:
 			end
 			invoke _put_n
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:498
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 4
-			if t0 >u r_s1 then
+			if t0 >u r_s2 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L67
 			end
 			// @loc blend.hydro:499
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 17
 			a3 = 0
 			invoke _wr_u32
 			// @loc blend.hydro:500
-			t0 = mem64[stack + frame.l3]
-			t0 += 4
-			mem64[stack + frame.l3] = t0
+			r_s0 += 4
 			// @loc blend.hydro:501
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2228
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:502
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2245
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:503
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2262
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:504
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2279
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:505
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2296
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:506
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2313
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:507
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2330
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:508
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2347
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:509
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2364
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:510
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2381
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:511
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2398
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:512
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2415
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:513
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2432
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:514
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2449
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:515
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2466
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:516
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2483
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:517
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2500
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:518
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			invoke _pad4
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:519
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2533
 			a3 := t0
@@ -2957,198 +2935,184 @@ _write_dna_payload:
 			end
 			invoke _put_n
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:520
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 4
-			if t0 >u r_s1 then
+			if t0 >u r_s2 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L67
 			end
 			// @loc blend.hydro:521
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 10
 			a3 = 0
 			invoke _wr_u32
 			// @loc blend.hydro:522
-			t0 = mem64[stack + frame.l3]
-			t0 += 4
-			mem64[stack + frame.l3] = t0
+			r_s0 += 4
 			// @loc blend.hydro:523
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2574
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:524
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2591
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:525
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2608
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:526
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2625
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:527
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2642
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:528
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2659
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:529
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2676
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:530
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2693
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:531
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2710
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:532
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2727
 			a3 := t0
 			invoke _put_cstrz
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:533
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			invoke _pad4
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:534
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2760
 			a3 := t0
@@ -3162,150 +3126,135 @@ _write_dna_payload:
 			end
 			invoke _put_n
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:535
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 20
-			if t0 >u r_s1 then
+			if t0 >u r_s2 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L67
 			end
 			// @loc blend.hydro:536
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 1
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L68:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:537
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 1
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L69:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:538
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 2
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L70:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:539
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 2
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L71:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:540
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 4
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L72:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:541
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 4
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L73:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:542
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t1 := t0
 			t0 = 16
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			t1 := t0
 			t0 = 0
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			.L74:
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:543
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 20
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:544
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 8
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:545
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 12
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:546
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2899
 			a3 := t0
@@ -3319,360 +3268,281 @@ _write_dna_payload:
 			end
 			invoke _put_n
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc blend.hydro:547
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 4
-			if t0 >u r_s1 then
+			if t0 >u r_s2 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L67
 			end
 			// @loc blend.hydro:548
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			a3 = 0
 			invoke _wr_u32
 			// @loc blend.hydro:549
-			t0 = mem64[stack + frame.l3]
-			t0 += 4
-			mem64[stack + frame.l3] = t0
+			r_s0 += 4
 			// @loc blend.hydro:551
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 6
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:552
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:553
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 1
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:554
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 2
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:555
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 3
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:556
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:558
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 7
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:559
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:560
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 5
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 6
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:561
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 2
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 7
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:562
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 0
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 8
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:563
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 0
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 9
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:565
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 8
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:566
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 2
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:567
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 11
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:568
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 12
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:570
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 9
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:571
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 5
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:572
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 14
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:573
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 4
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 3
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:574
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 2
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 15
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:575
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 1
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 8
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:576
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 1
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
-			a0 := r_s0
-			t0 = mem64[stack + frame.l3]
+			r_s0 += 2
+			a0 := r_s1
+			t0 := r_s0
 			a1 := t0
 			a2 = 16
 			invoke _wr_u16_le
-			t0 = mem64[stack + frame.l3]
-			t0 += 2
-			mem64[stack + frame.l3] = t0
+			r_s0 += 2
 			// @loc blend.hydro:577
-			r0 := t0
+			r0 := r_s0
 			.L67:
 		end
 		ret
@@ -3816,25 +3686,25 @@ encode_bound:
 // @hydro-local encode_mesh dst *u8 blend.hydro 617 1 0 0 8 6
 // @hydro-local encode_mesh cap u64 blend.hydro 618 0 0 24 8 2
 // @hydro-local encode_mesh p i64 blend.hydro 623 0 0 32 8 2
-// @hydro-local encode_mesh mep [16]u8 blend.hydro 626 0 0 96 16 2
+// @hydro-local encode_mesh mep [16]u8 blend.hydro 626 0 0 104 16 2
 // @hydro-local encode_mesh mk u64 blend.hydro 627 1 2 0 8 6
 // @hydro-local encode_mesh tvb *u8 blend.hydro 629 1 2 0 8 6
 // @hydro-local encode_mesh loops64 u64 blend.hydro 632 0 0 40 8 2
-// @hydro-local encode_mesh f BHeadFields blend.hydro 636 0 0 112 24 2
-// @hydro-local encode_mesh pp i64 blend.hydro 642 0 0 48 8 2
-// @hydro-local encode_mesh mv_len64 u64 blend.hydro 648 0 0 56 8 2
-// @hydro-local encode_mesh mv_off u64 blend.hydro 658 0 0 64 8 2
-// @hydro-local encode_mesh vi u32 blend.hydro 659 1 4 0 4 6
+// @hydro-local encode_mesh f BHeadFields blend.hydro 636 0 0 120 24 2
+// @hydro-local encode_mesh pp i64 blend.hydro 642 1 4 0 8 6
+// @hydro-local encode_mesh mv_len64 u64 blend.hydro 648 0 0 48 8 2
+// @hydro-local encode_mesh mv_off u64 blend.hydro 658 0 0 56 8 2
+// @hydro-local encode_mesh vi u32 blend.hydro 659 0 0 64 4 2
 // @hydro-local encode_mesh base u64 blend.hydro 661 1 3 0 8 6
 // @hydro-local encode_mesh z u64 blend.hydro 665 1 2 0 8 6
 // @hydro-local encode_mesh ml_len64 u64 blend.hydro 675 0 0 72 8 2
-// @hydro-local encode_mesh ml_off u64 blend.hydro 686 1 4 0 8 6
+// @hydro-local encode_mesh ml_off u64 blend.hydro 686 0 0 80 8 2
 // @hydro-local encode_mesh ti u32 blend.hydro 687 1 2 0 4 6
 // @hydro-local encode_mesh lbase u64 blend.hydro 689 1 3 0 8 6
-// @hydro-local encode_mesh mp_len64 u64 blend.hydro 701 0 0 80 8 2
-// @hydro-local encode_mesh mp_off u64 blend.hydro 711 1 4 0 8 6
+// @hydro-local encode_mesh mp_len64 u64 blend.hydro 701 0 0 88 8 2
+// @hydro-local encode_mesh mp_off u64 blend.hydro 711 0 0 96 8 2
 // @hydro-local encode_mesh base u64 blend.hydro 714 1 3 0 8 6
-// @hydro-local encode_mesh dpos i64 blend.hydro 733 0 0 88 8 2
+// @hydro-local encode_mesh dpos i64 blend.hydro 733 1 1 0 8 6
 // @loc blend.hydro:599
 align 4
 encode_mesh:
@@ -3843,7 +3713,7 @@ encode_mesh:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l10: u64, l12: u64, l13: u64, l14: u64, l18: u64, l22: u64, l25: u64, l7: u8[16], l11: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l5: u64, l6: u64, l10: u64, l13: u64, l14: u64, l15: u64, l18: u64, l19: u64, l22: u64, l23: u64, l7: u8[16], l11: u8[24]), outargs 48, align 16
 			r_s2 := a0
 			// @loc blend.hydro:600
 			t0 := r_s2
@@ -4105,17 +3975,16 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:643
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:644
 			a0 := r_s0
 			a1 = mem64[stack + frame.l5]
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			a2 := t0
 			a3 := r_s2
 			t0 = 16
@@ -4185,20 +4054,19 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:656
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:657
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l5]
 			if t0 >u t1 then
 				goto .L94
 			end
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			t0 -= t1
@@ -4213,18 +4081,20 @@ encode_mesh:
 			goto .L79
 			.L93:
 			// @loc blend.hydro:658
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			mem64[stack + frame.l14] = t0
 			// @loc blend.hydro:659
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l15] = t0
 			// @loc blend.hydro:660
 			.L95:
-			t0 = mem32[r_s1 + 48]
-			if r_s4 >=u t0 then
+			t0 = mem64[stack + frame.l15]
+			t1 = mem32[r_s1 + 48]
+			if t0 >=u t1 then
 				goto .L96
 			end
 			// @loc blend.hydro:661
-			t0 := r_s4
+			t0 = mem64[stack + frame.l15]
 			t1 = 20
 			t0 *= t1
 			t1 := t0
@@ -4237,7 +4107,12 @@ encode_mesh:
 			t0 := r_s3
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[r_s1]
-			t0 = mem64[t0 + r_s4 * 8]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l15]
+			t0 <<= 3
+			t1 = mem64[stack + frame.e2]
+			t0 += t1
+			t0 = mem64[t0]
 			a0 := t0
 			invoke _f32_bits_from_f64
 			t0:32 := r0:32
@@ -4254,7 +4129,12 @@ encode_mesh:
 			t0 += 4
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[r_s1 + 8]
-			t0 = mem64[t0 + r_s4 * 8]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l15]
+			t0 <<= 3
+			t1 = mem64[stack + frame.e2]
+			t0 += t1
+			t0 = mem64[t0]
 			a0 := t0
 			invoke _f32_bits_from_f64
 			t0:32 := r0:32
@@ -4271,7 +4151,12 @@ encode_mesh:
 			t0 += 8
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[r_s1 + 16]
-			t0 = mem64[t0 + r_s4 * 8]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l15]
+			t0 <<= 3
+			t1 = mem64[stack + frame.e2]
+			t0 += t1
+			t0 = mem64[t0]
 			a0 := t0
 			invoke _f32_bits_from_f64
 			t0:32 := r0:32
@@ -4299,7 +4184,9 @@ encode_mesh:
 			goto .L97
 			.L98:
 			// @loc blend.hydro:670
-			r_s4:32 += 1
+			t0 = mem64[stack + frame.l15]
+			t0:32 += 1
+			mem64[stack + frame.l15] = t0
 			goto .L95
 			.L96:
 			// @loc blend.hydro:672
@@ -4364,20 +4251,19 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:684
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:685
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l5]
 			if t0 >u t1 then
 				goto .L100
 			end
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			t0 -= t1
@@ -4392,8 +4278,8 @@ encode_mesh:
 			goto .L79
 			.L99:
 			// @loc blend.hydro:686
-			t0 = mem64[stack + frame.l12]
-			r_s4 := t0
+			t0 := r_s4
+			mem64[stack + frame.l19] = t0
 			// @loc blend.hydro:687
 			r_s2 = 0
 			// @loc blend.hydro:688
@@ -4407,7 +4293,7 @@ encode_mesh:
 			t1 = 24
 			t0 *= t1
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l19]
 			t0 += t1
 			r_s3 := t0
 			// @loc blend.hydro:690
@@ -4467,7 +4353,7 @@ encode_mesh:
 			goto .L101
 			.L102:
 			// @loc blend.hydro:698
-			t0 := r_s4
+			t0 = mem64[stack + frame.l19]
 			t1 = mem64[stack + frame.l18]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
@@ -4521,20 +4407,19 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:709
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:710
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l5]
 			if t0 >u t1 then
 				goto .L104
 			end
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			t0 -= t1
@@ -4549,8 +4434,8 @@ encode_mesh:
 			goto .L79
 			.L103:
 			// @loc blend.hydro:711
-			t0 = mem64[stack + frame.l12]
-			r_s4 := t0
+			t0 := r_s4
+			mem64[stack + frame.l23] = t0
 			// @loc blend.hydro:712
 			r_s2 = 0
 			// @loc blend.hydro:713
@@ -4564,7 +4449,7 @@ encode_mesh:
 			t1 = 12
 			t0 *= t1
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l23]
 			t0 += t1
 			r_s3 := t0
 			// @loc blend.hydro:715
@@ -4613,7 +4498,7 @@ encode_mesh:
 			goto .L105
 			.L106:
 			// @loc blend.hydro:723
-			t0 := r_s4
+			t0 = mem64[stack + frame.l23]
 			t1 = mem64[stack + frame.l22]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
@@ -4655,29 +4540,27 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:732
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:733
 			a0 := r_s0
 			a1 = mem64[stack + frame.l5]
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s4
 			a2 := t0
 			invoke _write_dna_payload
 			t0 := r0
-			mem64[stack + frame.l25] = t0
+			r_s1 := t0
 			// @loc blend.hydro:734
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l25]
-				r0 := t0
+			if r_s1 <s 0 then
+				r0 := r_s1
 				goto .L79
 			end
 			// @loc blend.hydro:735
-			t0 = mem64[stack + frame.l25]
+			t0 := r_s1
 			mem64[stack + frame.l6] = t0
 			// @loc blend.hydro:738
 			addr_stack @t0, frame.l11
@@ -4717,16 +4600,14 @@ encode_mesh:
 			a3 := t0
 			invoke _write_bhead_le
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc blend.hydro:744
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+			if r_s4 <s 0 then
+				r0 := r_s4
 				goto .L79
 			end
 			// @loc blend.hydro:745
-			t0 = mem64[stack + frame.l12]
-			r0 := t0
+			r0 := r_s4
 			.L79:
 		end
 		ret
@@ -5185,21 +5066,21 @@ _locate_blocks:
 	end
 
 // @hydro-local decode_mesh desc const*MeshDecodeDesc blend.hydro 834 1 0 0 8 7
-// @hydro-local decode_mesh hd BlendHeader blend.hydro 838 0 0 72 32 2
-// @hydro-local decode_mesh rc i64 blend.hydro 839 0 0 8 8 2
+// @hydro-local decode_mesh hd BlendHeader blend.hydro 838 0 0 64 32 2
+// @hydro-local decode_mesh rc i64 blend.hydro 839 1 1 0 8 6
 // @hydro-local decode_mesh out *MeshOut blend.hydro 841 1 3 0 8 6
-// @hydro-local decode_mesh loc MeshBlockLoc blend.hydro 849 0 0 104 64 2
-// @hydro-local decode_mesh be bool blend.hydro 853 0 0 16 1 2
-// @hydro-local decode_mesh src const*u8 blend.hydro 854 0 0 24 8 2
+// @hydro-local decode_mesh loc MeshBlockLoc blend.hydro 849 0 0 96 64 2
+// @hydro-local decode_mesh be bool blend.hydro 853 0 0 8 1 2
+// @hydro-local decode_mesh src const*u8 blend.hydro 854 0 0 16 8 2
 // @hydro-local decode_mesh vi u32 blend.hydro 855 1 0 0 4 6
 // @hydro-local decode_mesh base u64 blend.hydro 857 1 1 0 8 6
 // @hydro-local decode_mesh ti u32 blend.hydro 863 1 1 0 4 6
-// @hydro-local decode_mesh mi u32 blend.hydro 864 0 0 32 4 2
-// @hydro-local decode_mesh total_loops u64 blend.hydro 865 0 0 40 8 2
+// @hydro-local decode_mesh mi u32 blend.hydro 864 0 0 24 4 2
+// @hydro-local decode_mesh total_loops u64 blend.hydro 865 0 0 32 8 2
 // @hydro-local decode_mesh base u64 blend.hydro 867 1 0 0 8 6
-// @hydro-local decode_mesh lstart u32 blend.hydro 868 0 0 48 4 2
-// @hydro-local decode_mesh lcount u32 blend.hydro 869 0 0 56 4 2
-// @hydro-local decode_mesh first u32 blend.hydro 874 0 0 64 4 2
+// @hydro-local decode_mesh lstart u32 blend.hydro 868 0 0 40 4 2
+// @hydro-local decode_mesh lcount u32 blend.hydro 869 0 0 48 4 2
+// @hydro-local decode_mesh first u32 blend.hydro 874 0 0 56 4 2
 // @hydro-local decode_mesh prev u32 blend.hydro 875 1 4 0 4 6
 // @hydro-local decode_mesh k u32 blend.hydro 876 1 0 0 4 6
 // @hydro-local decode_mesh lb u64 blend.hydro 878 1 2 0 8 6
@@ -5212,7 +5093,7 @@ decode_mesh:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64, l6: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l1: u8[32], l4: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l1: u8[32], l4: u8[64]), align 16
 			r_s0 := a0
 			// @loc blend.hydro:835
 			t0 := r_s0
@@ -5247,11 +5128,10 @@ decode_mesh:
 			a2 := t0
 			invoke _parse_hdr
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s1 := t0
 			// @loc blend.hydro:840
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L115
 			end
 			// @loc blend.hydro:841
@@ -5333,11 +5213,10 @@ decode_mesh:
 			a3 := t0
 			invoke _locate_blocks
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s1 := t0
 			// @loc blend.hydro:851
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L115
 			end
 			// @loc blend.hydro:852

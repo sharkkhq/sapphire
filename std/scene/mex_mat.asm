@@ -1375,7 +1375,7 @@ has_nul_in_range:
 
 // @hydro-local mex_validate_mats buf const*u8 mex_mat.hydro 382 1 4 0 8 7
 // @hydro-local mex_validate_mats len usize mex_mat.hydro 382 0 0 8 8 3
-// @hydro-local mex_validate_mats hdr MexMatSectionHeader mex_mat.hydro 388 0 0 48 64 2
+// @hydro-local mex_validate_mats hdr MexMatSectionHeader mex_mat.hydro 388 0 0 40 64 2
 // @hydro-local mex_validate_mats _p *u8 mex_mat.hydro 389 0 0 16 8 2
 // @hydro-local mex_validate_mats has_loss_flag bool mex_mat.hydro 396 1 0 0 1 6
 // @hydro-local mex_validate_mats total u64 mex_mat.hydro 402 0 0 24 8 2
@@ -1391,18 +1391,18 @@ has_nul_in_range:
 // @hydro-local mex_validate_mats _end4 u64 mex_mat.hydro 412 0 0 32 8 2
 // @hydro-local mex_validate_mats ok4 bool mex_mat.hydro 412 1 0 0 1 6
 // @hydro-local mex_validate_mats i u32 mex_mat.hydro 416 1 0 0 4 6
-// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 418 0 0 112 48 2
-// @hydro-local mex_validate_mats sl MexMaterialSlotDesc mex_mat.hydro 432 0 0 160 32 2
+// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 418 0 0 104 48 2
+// @hydro-local mex_validate_mats sl MexMaterialSlotDesc mex_mat.hydro 432 0 0 152 32 2
 // @hydro-local mex_validate_mats slot_mask u32 mex_mat.hydro 451 1 2 0 4 6
 // @hydro-local mex_validate_mats t u32 mex_mat.hydro 452 1 1 0 4 6
-// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 454 0 0 192 48 2
+// @hydro-local mex_validate_mats tr MexTextureRef mex_mat.hydro 454 0 0 184 48 2
 // @hydro-local mex_validate_mats tidx u32 mex_mat.hydro 455 1 3 0 4 6
 // @hydro-local mex_validate_mats bit u32 mex_mat.hydro 457 1 3 0 4 6
-// @hydro-local mex_validate_mats mp MexMaterialParams mex_mat.hydro 468 0 0 240 128 2
-// @hydro-local mex_validate_mats rc i32 mex_mat.hydro 470 0 0 40 4 2
-// @hydro-local mex_validate_mats tb MexTintBinding mex_mat.hydro 478 0 0 368 32 2
+// @hydro-local mex_validate_mats mp MexMaterialParams mex_mat.hydro 468 0 0 232 128 2
+// @hydro-local mex_validate_mats rc i32 mex_mat.hydro 470 1 1 0 4 6
+// @hydro-local mex_validate_mats tb MexTintBinding mex_mat.hydro 478 0 0 360 32 2
 // @hydro-local mex_validate_mats c u32 mex_mat.hydro 480 1 1 0 4 6
-// @hydro-local mex_validate_mats ld MexLossDisclosure mex_mat.hydro 498 0 0 400 32 2
+// @hydro-local mex_validate_mats ld MexLossDisclosure mex_mat.hydro 498 0 0 392 32 2
 // @loc mex_mat.hydro:382
 align 4
 mex_validate_mats:
@@ -1411,7 +1411,7 @@ mex_validate_mats:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64, l15: u64, l26: u64, l2: u8[64], l18: u8[48], l19: u8[32], l22: u8[48], l25: u8[128], l27: u8[32], l29: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64, l15: u64, l2: u8[64], l18: u8[48], l19: u8[32], l22: u8[48], l25: u8[128], l27: u8[32], l29: u8[32]), outargs 48, align 16
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc mex_mat.hydro:383
@@ -2040,11 +2040,10 @@ mex_validate_mats:
 			invoke mex_validate_material_params
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l26] = t0
+			r_s1 := t0
 			// @loc mex_mat.hydro:471
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l26]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L44
 			end
 			// @loc mex_mat.hydro:472
@@ -2296,8 +2295,8 @@ mex_validate_mats:
 // @hydro-local mex_build_mats tints_off u64 mex_mat.hydro 529 0 0 24 8 2
 // @hydro-local mex_build_mats losses_off u64 mex_mat.hydro 532 0 0 32 8 2
 // @hydro-local mex_build_mats _p *u8 mex_mat.hydro 539 1 3 0 8 6
-// @hydro-local mex_build_mats hdr MexMatSectionHeader mex_mat.hydro 541 0 0 48 64 2
-// @hydro-local mex_build_mats rc i32 mex_mat.hydro 574 0 0 40 4 2
+// @hydro-local mex_build_mats hdr MexMatSectionHeader mex_mat.hydro 541 0 0 40 64 2
+// @hydro-local mex_build_mats rc i32 mex_mat.hydro 574 1 0 0 4 6
 // @loc mex_mat.hydro:514
 align 4
 mex_build_mats:
@@ -2306,7 +2305,7 @@ mex_build_mats:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l10: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u8[64]), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s3 := a2
@@ -2649,13 +2648,13 @@ mex_build_mats:
 			invoke mex_validate_mats
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l11] = t0
+			r_s0 := t0
 			// @loc mex_mat.hydro:575
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc mex_mat.hydro:576
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l11]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L78

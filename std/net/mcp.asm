@@ -839,10 +839,10 @@ _put_ch:
 // @hydro-local _put_i64 dst *u8 mcp.hydro 140 1 2 0 8 7
 // @hydro-local _put_i64 cap u64 mcp.hydro 140 1 3 0 8 7
 // @hydro-local _put_i64 pos_in u64 mcp.hydro 140 1 0 0 8 7
-// @hydro-local _put_i64 v_in i64 mcp.hydro 140 0 0 8 8 3
+// @hydro-local _put_i64 v_in i64 mcp.hydro 140 2 3 0 8 7
 // @hydro-local _put_i64 p u64 mcp.hydro 141 1 0 0 8 6
 // @hydro-local _put_i64 u u64 mcp.hydro 142 1 1 0 8 6
-// @hydro-local _put_i64 tmp [24]u8 mcp.hydro 151 0 0 16 24 2
+// @hydro-local _put_i64 tmp [24]u8 mcp.hydro 151 0 0 8 24 2
 // @hydro-local _put_i64 n u64 mcp.hydro 152 2 3 0 8 6
 // @loc mcp.hydro:140
 align 4
@@ -852,17 +852,15 @@ _put_i64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u64, l6: u8[24]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l6: u8[24]), align 16
 			r_s2 := a0
 			r_s3 := a1
 			r_s0 := a2
-			mem64[stack + frame.l3] = a3
 			// @loc mcp.hydro:141
 			// @loc mcp.hydro:142
 			r_s1 = 0
 			// @loc mcp.hydro:143
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
+			if r_s8 <s 0 then
 				// @loc mcp.hydro:144
 				if r_s0 >=u r_s3 then
 					movi @t0, 18446744073709551612
@@ -874,14 +872,14 @@ _put_i64:
 				mem8[r_s2 + r_s0] = t0
 				r_s0 += 1
 				// @loc mcp.hydro:147
-				t0 = mem64[stack + frame.l3]
+				t0 := r_s8
 				t1 := t0
 				t0 = 0
 				t0 -= t1
 				r_s1 := t0
 			else
 				// @loc mcp.hydro:149
-				t0 = mem64[stack + frame.l3]
+				t0 := r_s8
 				r_s1 := t0
 			end
 			// @loc mcp.hydro:151
@@ -1127,15 +1125,15 @@ _hex_digit:
 		ret
 	end
 
-// @hydro-local _put_json_escaped dst *u8 mcp.hydro 190 1 0 0 8 7
-// @hydro-local _put_json_escaped cap u64 mcp.hydro 190 1 2 0 8 7
-// @hydro-local _put_json_escaped pos_in u64 mcp.hydro 190 1 1 0 8 7
+// @hydro-local _put_json_escaped dst *u8 mcp.hydro 190 1 1 0 8 7
+// @hydro-local _put_json_escaped cap u64 mcp.hydro 190 1 3 0 8 7
+// @hydro-local _put_json_escaped pos_in u64 mcp.hydro 190 1 0 0 8 7
 // @hydro-local _put_json_escaped s const*u8 mcp.hydro 190 0 0 24 8 3
 // @hydro-local _put_json_escaped len u64 mcp.hydro 190 0 0 32 8 3
-// @hydro-local _put_json_escaped p i64 mcp.hydro 191 0 0 40 8 2
-// @hydro-local _put_json_escaped i u64 mcp.hydro 193 1 4 0 8 4
-// @hydro-local _put_json_escaped c u8 mcp.hydro 194 1 1 0 1 6
-// @hydro-local _put_json_escaped pu u64 mcp.hydro 211 1 3 0 8 6
+// @hydro-local _put_json_escaped p i64 mcp.hydro 191 1 0 0 8 6
+// @hydro-local _put_json_escaped i u64 mcp.hydro 193 0 0 40 8 0
+// @hydro-local _put_json_escaped c u8 mcp.hydro 194 1 2 0 1 6
+// @hydro-local _put_json_escaped pu u64 mcp.hydro 211 1 4 0 8 6
 // @loc mcp.hydro:190
 align 4
 _put_json_escaped:
@@ -1151,172 +1149,173 @@ _put_json_escaped:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l3: u64, l4: u64, l6: u64), align 16
 			mem64[stack + frame.l4] = t0
-			r_s0 := a0
-			r_s2 := a1
-			r_s1 := a2
+			r_s1 := a0
+			r_s3 := a1
+			r_s0 := a2
 			mem64[stack + frame.l3] = a3
 			// @loc mcp.hydro:191
-			if r_s1 >=u r_s2 then
+			if r_s0 >=u r_s3 then
 				movi @t0, 18446744073709551612
 				goto .L32
 			end
 			t0 = 34
-			mem8[r_s0 + r_s1] = t0
-			t0 := r_s1
+			mem8[r_s1 + r_s0] = t0
+			t0 := r_s0
 			t0 += 1
 			.L32:
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:192
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L31
 			end
 			// @loc mcp.hydro:193
 			t0 = 0
-			r_s4 := t0
+			mem64[stack + frame.l6] = t0
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.e0] = t0
 			.L33:
 			t1 = mem64[stack + frame.e0]
-			if r_s4 >=u t1 then
+			t0 = mem64[stack + frame.l6]
+			if t0 >=u t1 then
 				goto .L35
 			end
 			// @loc mcp.hydro:194
+			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l3]
-			t0 = mem8[t1 + r_s4]
-			r_s1 := t0
+			t0 = mem8[t1 + t0]
+			r_s2 := t0
 			// @loc mcp.hydro:195
-			if r_s1 == 34 then
+			if r_s2 == 34 then
 				// @loc mcp.hydro:196
-				a0 := r_s0
-				a1 := r_s2
-				t0 = mem64[stack + frame.l5]
+				a0 := r_s1
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_627
 				a3 := t0
 				invoke _put_z
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:197
-				if r_s1 == 92 then
+				if r_s2 == 92 then
 					// @loc mcp.hydro:198
-					a0 := r_s0
-					a1 := r_s2
-					t0 = mem64[stack + frame.l5]
+					a0 := r_s1
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
 					addr @t0, _hstr_642
 					a3 := t0
 					invoke _put_z
 					t0 := r0
-					mem64[stack + frame.l5] = t0
+					r_s0 := t0
 				else
 					// @loc mcp.hydro:199
-					if r_s1 == 10 then
+					if r_s2 == 10 then
 						// @loc mcp.hydro:200
-						a0 := r_s0
-						a1 := r_s2
-						t0 = mem64[stack + frame.l5]
+						a0 := r_s1
+						a1 := r_s3
+						t0 := r_s0
 						a2 := t0
 						addr @t0, _hstr_657
 						a3 := t0
 						invoke _put_z
 						t0 := r0
-						mem64[stack + frame.l5] = t0
+						r_s0 := t0
 					else
 						// @loc mcp.hydro:201
-						if r_s1 == 13 then
+						if r_s2 == 13 then
 							// @loc mcp.hydro:202
-							a0 := r_s0
-							a1 := r_s2
-							t0 = mem64[stack + frame.l5]
+							a0 := r_s1
+							a1 := r_s3
+							t0 := r_s0
 							a2 := t0
 							addr @t0, _hstr_672
 							a3 := t0
 							invoke _put_z
 							t0 := r0
-							mem64[stack + frame.l5] = t0
+							r_s0 := t0
 						else
 							// @loc mcp.hydro:203
-							if r_s1 == 9 then
+							if r_s2 == 9 then
 								// @loc mcp.hydro:204
-								a0 := r_s0
-								a1 := r_s2
-								t0 = mem64[stack + frame.l5]
+								a0 := r_s1
+								a1 := r_s3
+								t0 := r_s0
 								a2 := t0
 								addr @t0, _hstr_687
 								a3 := t0
 								invoke _put_z
 								t0 := r0
-								mem64[stack + frame.l5] = t0
+								r_s0 := t0
 							else
 								// @loc mcp.hydro:205
-								if r_s1 == 8 then
+								if r_s2 == 8 then
 									// @loc mcp.hydro:206
-									a0 := r_s0
-									a1 := r_s2
-									t0 = mem64[stack + frame.l5]
+									a0 := r_s1
+									a1 := r_s3
+									t0 := r_s0
 									a2 := t0
 									addr @t0, _hstr_702
 									a3 := t0
 									invoke _put_z
 									t0 := r0
-									mem64[stack + frame.l5] = t0
+									r_s0 := t0
 								else
 									// @loc mcp.hydro:207
-									if r_s1 == 12 then
+									if r_s2 == 12 then
 										// @loc mcp.hydro:208
-										a0 := r_s0
-										a1 := r_s2
-										t0 = mem64[stack + frame.l5]
+										a0 := r_s1
+										a1 := r_s3
+										t0 := r_s0
 										a2 := t0
 										addr @t0, _hstr_717
 										a3 := t0
 										invoke _put_z
 										t0 := r0
-										mem64[stack + frame.l5] = t0
+										r_s0 := t0
 									else
 										// @loc mcp.hydro:209
-										if r_s1 <u 32 then
+										if r_s2 <u 32 then
 											// @loc mcp.hydro:210
-											t0 = mem64[stack + frame.l5]
+											t0 := r_s0
 											t0 += 6
-											if t0 >u r_s2 then
+											if t0 >u r_s3 then
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L31
 											end
 											// @loc mcp.hydro:211
-											t0 = mem64[stack + frame.l5]
-											r_s3 := t0
+											t0 := r_s0
+											r_s4 := t0
 											// @loc mcp.hydro:212
 											t0 = 92
-											mem8[r_s0 + r_s3] = t0
-											t0 := r_s3
+											mem8[r_s1 + r_s4] = t0
+											t0 := r_s4
 											t0 += 1
 											t1 := t0
 											t0 = 117
-											mem8[r_s0 + t1] = t0
-											t0 := r_s3
+											mem8[r_s1 + t1] = t0
+											t0 := r_s4
 											t0 += 2
 											t1 := t0
 											t0 = 48
-											mem8[r_s0 + t1] = t0
-											t0 := r_s3
+											mem8[r_s1 + t1] = t0
+											t0 := r_s4
 											t0 += 3
 											t1 := t0
 											t0 = 48
-											mem8[r_s0 + t1] = t0
+											mem8[r_s1 + t1] = t0
 											// @loc mcp.hydro:213
-											t0 := r_s3
+											t0 := r_s4
 											t0 += 4
-											t1 := r_s0
+											t1 := r_s1
 											t0 += t1
 											mem64[stack + frame.e1] = t0
-											t0 := r_s1
+											t0 := r_s2
 											t0 >>= 4
 											t0 &= 15
 											t0 = zext8(t0)
@@ -1334,12 +1333,12 @@ _put_json_escaped:
 											t1 = mem64[stack + frame.e1]
 											mem8[t1] = t0
 											// @loc mcp.hydro:214
-											t0 := r_s3
+											t0 := r_s4
 											t0 += 5
-											t1 := r_s0
+											t1 := r_s1
 											t0 += t1
 											mem64[stack + frame.e1] = t0
-											t0 := r_s1
+											t0 := r_s2
 											t0 &= 15
 											t0 = zext8(t0)
 											mem64[stack + frame.e2] = t0
@@ -1356,25 +1355,25 @@ _put_json_escaped:
 											t1 = mem64[stack + frame.e1]
 											mem8[t1] = t0
 											// @loc mcp.hydro:215
-											t0 := r_s3
+											t0 := r_s4
 											t0 += 6
-											mem64[stack + frame.l5] = t0
+											r_s0 := t0
 										else
 											// @loc mcp.hydro:217
-											t0 = mem64[stack + frame.l5]
+											t0 := r_s0
 											mem64[stack + frame.e1] = t0
-											if t0 >=u r_s2 then
+											if t0 >=u r_s3 then
 												movi @t0, 18446744073709551612
 												goto .L38
 											end
 											t0 = mem64[stack + frame.e1]
 											t1 := t0
-											t0 := r_s1
-											mem8[r_s0 + t1] = t0
+											t0 := r_s2
+											mem8[r_s1 + t1] = t0
 											t0 = mem64[stack + frame.e1]
 											t0 += 1
 											.L38:
-											mem64[stack + frame.l5] = t0
+											r_s0 := t0
 										end
 									end
 								end
@@ -1384,27 +1383,27 @@ _put_json_escaped:
 				end
 			end
 			// @loc mcp.hydro:219
-			t0 = mem64[stack + frame.l5]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L31
 			end
 			.L34:
-			r_s4 += 1
+			t0 = mem64[stack + frame.l6]
+			t0 += 1
+			mem64[stack + frame.l6] = t0
 			goto .L33
 			.L35:
 			// @loc mcp.hydro:221
-			t0 = mem64[stack + frame.l5]
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			if t0 >=u r_s2 then
+			if t0 >=u r_s3 then
 				movi @t0, 18446744073709551612
 				goto .L39
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 := t0
 			t0 = 34
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			.L39:
@@ -1858,11 +1857,11 @@ frame_lsp_decode:
 		ret
 	end
 
-// @hydro-local frame_lsp_encode body const*u8 mcp.hydro 290 1 3 0 8 7
-// @hydro-local frame_lsp_encode body_len u64 mcp.hydro 290 1 2 0 8 7
-// @hydro-local frame_lsp_encode dst *u8 mcp.hydro 290 1 0 0 8 7
-// @hydro-local frame_lsp_encode dst_cap u64 mcp.hydro 290 1 1 0 8 7
-// @hydro-local frame_lsp_encode p i64 mcp.hydro 292 0 0 0 8 2
+// @hydro-local frame_lsp_encode body const*u8 mcp.hydro 290 1 4 0 8 7
+// @hydro-local frame_lsp_encode body_len u64 mcp.hydro 290 1 3 0 8 7
+// @hydro-local frame_lsp_encode dst *u8 mcp.hydro 290 1 1 0 8 7
+// @hydro-local frame_lsp_encode dst_cap u64 mcp.hydro 290 1 2 0 8 7
+// @hydro-local frame_lsp_encode p i64 mcp.hydro 292 1 0 0 8 6
 // @loc mcp.hydro:290
 align 4
 frame_lsp_encode:
@@ -1870,21 +1869,21 @@ frame_lsp_encode:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u64), outargs 48, align 16
-			r_s3 := a0
-			r_s2 := a1
-			r_s0 := a2
-			r_s1 := a3
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
+			r_s4 := a0
+			r_s3 := a1
+			r_s1 := a2
+			r_s2 := a3
 			// @loc mcp.hydro:291
-			t0 := r_s0
+			t0 := r_s1
 			if t0 == 0 then
 				goto .L77
 			end
-			if r_s2 <=u 0 then
+			if r_s3 <=u 0 then
 				goto .L76
 			end
-			t0 := r_s3
+			t0 := r_s4
 			if t0 ~= 0 then
 				goto .L76
 			end
@@ -1894,56 +1893,53 @@ frame_lsp_encode:
 			goto .L75
 			.L76:
 			// @loc mcp.hydro:292
-			a0 := r_s0
-			a1 := r_s1
+			a0 := r_s1
+			a1 := r_s2
 			a2 = 0
 			addr @t0, _hstr_1227
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:293
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L75
 			end
 			// @loc mcp.hydro:294
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l4]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l4] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L75
 			end
 			// @loc mcp.hydro:295
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l4]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_1261
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l4] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L75
 			end
 			// @loc mcp.hydro:296
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l4]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s3
-			t0 := r_s2
+			a3 := r_s4
+			t0 := r_s3
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -1953,9 +1949,9 @@ frame_lsp_encode:
 			end
 			invoke _put_raw
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:297
-			r0 := t0
+			r0 := r_s0
 			.L75:
 		end
 		ret
@@ -2078,7 +2074,7 @@ frame_ndjson_decode:
 // @hydro-local frame_ndjson_encode body_len u64 mcp.hydro 318 1 2 0 8 7
 // @hydro-local frame_ndjson_encode dst *u8 mcp.hydro 318 1 0 0 8 7
 // @hydro-local frame_ndjson_encode dst_cap u64 mcp.hydro 318 1 3 0 8 7
-// @hydro-local frame_ndjson_encode p i64 mcp.hydro 320 0 0 8 8 2
+// @hydro-local frame_ndjson_encode p i64 mcp.hydro 320 1 1 0 8 6
 // @loc mcp.hydro:318
 align 4
 frame_ndjson_encode:
@@ -2087,7 +2083,7 @@ frame_ndjson_encode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -2124,15 +2120,14 @@ frame_ndjson_encode:
 			end
 			invoke _put_raw
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc mcp.hydro:321
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s1 <s 0 then
+				r0 := r_s1
 				goto .L87
 			end
 			// @loc mcp.hydro:322
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			if t0 >=u r_s3 then
 				movi @t0, 18446744073709551612
@@ -3621,11 +3616,11 @@ decode_message:
 		ret
 	end
 
-// @hydro-local _put_id_int dst *u8 mcp.hydro 545 1 0 0 8 7
-// @hydro-local _put_id_int cap u64 mcp.hydro 545 1 1 0 8 7
-// @hydro-local _put_id_int pos u64 mcp.hydro 545 1 2 0 8 7
-// @hydro-local _put_id_int id_int i64 mcp.hydro 545 0 0 0 8 3
-// @hydro-local _put_id_int p i64 mcp.hydro 546 0 0 8 8 2
+// @hydro-local _put_id_int dst *u8 mcp.hydro 545 1 1 0 8 7
+// @hydro-local _put_id_int cap u64 mcp.hydro 545 1 2 0 8 7
+// @hydro-local _put_id_int pos u64 mcp.hydro 545 1 0 0 8 7
+// @hydro-local _put_id_int id_int i64 mcp.hydro 545 1 3 0 8 7
+// @hydro-local _put_id_int p i64 mcp.hydro 546 1 0 0 8 6
 // @loc mcp.hydro:545
 align 4
 _put_id_int:
@@ -3633,45 +3628,44 @@ _put_id_int:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64, l4: u64), align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
-			mem64[stack + frame.l3] = a3
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s0 := a2
+			r_s3 := a3
 			// @loc mcp.hydro:546
-			a0 := r_s0
-			a1 := r_s1
-			a2 := r_s2
+			a0 := r_s1
+			a1 := r_s2
+			a2 := r_s0
 			addr @t0, _hstr_2704
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:547
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L158
 			end
 			// @loc mcp.hydro:548
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l4]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 = mem64[stack + frame.l3]
+			a3 := r_s3
 			invoke _put_i64
 			.L158:
 		end
 		ret
 	end
 
-// @hydro-local _put_id_str dst *u8 mcp.hydro 551 1 0 0 8 7
-// @hydro-local _put_id_str cap u64 mcp.hydro 551 1 1 0 8 7
-// @hydro-local _put_id_str pos u64 mcp.hydro 551 1 4 0 8 7
-// @hydro-local _put_id_str id_str const*u8 mcp.hydro 551 1 2 0 8 7
-// @hydro-local _put_id_str id_len u64 mcp.hydro 551 1 3 0 8 7
-// @hydro-local _put_id_str p i64 mcp.hydro 553 0 0 0 8 2
+// @hydro-local _put_id_str dst *u8 mcp.hydro 551 1 1 0 8 7
+// @hydro-local _put_id_str cap u64 mcp.hydro 551 1 2 0 8 7
+// @hydro-local _put_id_str pos u64 mcp.hydro 551 1 0 0 8 7
+// @hydro-local _put_id_str id_str const*u8 mcp.hydro 551 1 3 0 8 7
+// @hydro-local _put_id_str id_len u64 mcp.hydro 551 1 4 0 8 7
+// @hydro-local _put_id_str p i64 mcp.hydro 553 1 0 0 8 6
 // @loc mcp.hydro:551
 align 4
 _put_id_str:
@@ -3687,17 +3681,17 @@ _put_id_str:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), outargs 48, align 16
-			r_s3 := t0
-			r_s0 := a0
-			r_s1 := a1
-			r_s4 := a2
-			r_s2 := a3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
+			r_s4 := t0
+			r_s1 := a0
+			r_s2 := a1
+			r_s0 := a2
+			r_s3 := a3
 			// @loc mcp.hydro:552
-			if r_s3 <=u 0 then
+			if r_s4 <=u 0 then
 				goto .L160
 			end
-			t0 := r_s2
+			t0 := r_s3
 			if t0 ~= 0 then
 				goto .L160
 			end
@@ -3706,27 +3700,26 @@ _put_id_str:
 			goto .L159
 			.L160:
 			// @loc mcp.hydro:553
-			a0 := r_s0
-			a1 := r_s1
-			a2 := r_s4
+			a0 := r_s1
+			a1 := r_s2
+			a2 := r_s0
 			addr @t0, _hstr_2756
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:554
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L159
 			end
 			// @loc mcp.hydro:555
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
-			t0 := r_s3
+			a3 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -3740,10 +3733,10 @@ _put_id_str:
 		ret
 	end
 
-// @hydro-local encode_request desc const*RequestDesc mcp.hydro 558 1 0 0 8 7
-// @hydro-local encode_request dst *u8 mcp.hydro 558 1 1 0 8 7
-// @hydro-local encode_request dst_cap u64 mcp.hydro 558 1 2 0 8 7
-// @hydro-local encode_request p i64 mcp.hydro 562 0 0 8 8 2
+// @hydro-local encode_request desc const*RequestDesc mcp.hydro 558 1 1 0 8 7
+// @hydro-local encode_request dst *u8 mcp.hydro 558 1 2 0 8 7
+// @hydro-local encode_request dst_cap u64 mcp.hydro 558 1 3 0 8 7
+// @hydro-local encode_request p i64 mcp.hydro 562 1 0 0 8 6
 // @loc mcp.hydro:558
 align 4
 encode_request:
@@ -3751,25 +3744,25 @@ encode_request:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), outargs 48, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s3 := a2
 			// @loc mcp.hydro:559
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L163
-			end
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L163
 			end
-			t0 = mem64[r_s0 + 32]
+			t0 := r_s2
 			if t0 == 0 then
 				goto .L163
 			end
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 32]
+			if t0 == 0 then
+				goto .L163
+			end
+			t0 = mem64[r_s1 + 40]
 			if t0 ~= 0 then
 				goto .L162
 			end
@@ -3780,45 +3773,44 @@ encode_request:
 			goto .L161
 			.L162:
 			// @loc mcp.hydro:562
-			a0 := r_s1
-			a1 := r_s2
+			a0 := r_s2
+			a1 := r_s3
 			a2 = 0
 			addr @t0, _hstr_2819
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:563
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			// @loc mcp.hydro:564
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s1]
 			if t0 == 1 then
 				// @loc mcp.hydro:565
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
-				t0 = mem64[r_s0 + 8]
+				t0 = mem64[r_s1 + 8]
 				a3 := t0
 				invoke _put_id_int
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:566
-				t0 = mem32[r_s0]
+				t0 = mem32[r_s1]
 				if t0 == 2 then
 					// @loc mcp.hydro:567
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
-					t0 = mem64[r_s0 + 16]
+					t0 = mem64[r_s1 + 16]
 					a3 := t0
-					t0 = mem64[r_s0 + 24]
+					t0 = mem64[r_s1 + 24]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -3828,39 +3820,36 @@ encode_request:
 					end
 					invoke _put_id_str
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc mcp.hydro:569
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			// @loc mcp.hydro:570
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2879
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			// @loc mcp.hydro:571
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 32]
+			t0 = mem64[r_s1 + 32]
 			a3 := t0
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 40]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -3870,44 +3859,42 @@ encode_request:
 			end
 			invoke _put_json_escaped
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			// @loc mcp.hydro:572
-			t0 = mem64[r_s0 + 48]
+			t0 = mem64[r_s1 + 48]
 			if t0 == 0 then
 				goto .L164
 			end
-			t0 = mem64[r_s0 + 56]
+			t0 = mem64[r_s1 + 56]
 			if t0 <=u 0 then
 				goto .L164
 			end
 			// @loc mcp.hydro:573
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2928
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			// @loc mcp.hydro:574
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 48]
+			t0 = mem64[r_s1 + 48]
 			a3 := t0
-			t0 = mem64[r_s0 + 56]
+			t0 = mem64[r_s1 + 56]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -3917,24 +3904,23 @@ encode_request:
 			end
 			invoke _put_raw
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L161
 			end
 			.L164:
 			// @loc mcp.hydro:576
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			if t0 >=u r_s2 then
+			if t0 >=u r_s3 then
 				movi @t0, 18446744073709551612
 				goto .L165
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 := t0
 			t0 = 125
-			mem8[r_s1 + t1] = t0
+			mem8[r_s2 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			.L165:
@@ -3944,10 +3930,10 @@ encode_request:
 		ret
 	end
 
-// @hydro-local encode_result desc const*ResultDesc mcp.hydro 579 1 0 0 8 7
-// @hydro-local encode_result dst *u8 mcp.hydro 579 1 1 0 8 7
-// @hydro-local encode_result dst_cap u64 mcp.hydro 579 1 2 0 8 7
-// @hydro-local encode_result p i64 mcp.hydro 583 0 0 8 8 2
+// @hydro-local encode_result desc const*ResultDesc mcp.hydro 579 1 1 0 8 7
+// @hydro-local encode_result dst *u8 mcp.hydro 579 1 2 0 8 7
+// @hydro-local encode_result dst_cap u64 mcp.hydro 579 1 3 0 8 7
+// @hydro-local encode_result p i64 mcp.hydro 583 1 0 0 8 6
 // @loc mcp.hydro:579
 align 4
 encode_result:
@@ -3955,25 +3941,25 @@ encode_result:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), outargs 48, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s3 := a2
 			// @loc mcp.hydro:580
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L168
-			end
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L168
 			end
-			t0 = mem64[r_s0 + 32]
+			t0 := r_s2
 			if t0 == 0 then
 				goto .L168
 			end
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 32]
+			if t0 == 0 then
+				goto .L168
+			end
+			t0 = mem64[r_s1 + 40]
 			if t0 ~= 0 then
 				goto .L167
 			end
@@ -3984,45 +3970,44 @@ encode_result:
 			goto .L166
 			.L167:
 			// @loc mcp.hydro:583
-			a0 := r_s1
-			a1 := r_s2
+			a0 := r_s2
+			a1 := r_s3
 			a2 = 0
 			addr @t0, _hstr_3011
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:584
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L166
 			end
 			// @loc mcp.hydro:585
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s1]
 			if t0 == 1 then
 				// @loc mcp.hydro:586
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
-				t0 = mem64[r_s0 + 8]
+				t0 = mem64[r_s1 + 8]
 				a3 := t0
 				invoke _put_id_int
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:587
-				t0 = mem32[r_s0]
+				t0 = mem32[r_s1]
 				if t0 == 2 then
 					// @loc mcp.hydro:588
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
-					t0 = mem64[r_s0 + 16]
+					t0 = mem64[r_s1 + 16]
 					a3 := t0
-					t0 = mem64[r_s0 + 24]
+					t0 = mem64[r_s1 + 24]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -4032,50 +4017,47 @@ encode_result:
 					end
 					invoke _put_id_str
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				else
 					// @loc mcp.hydro:590
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
 					addr @t0, _hstr_3065
 					a3 := t0
 					invoke _put_z
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc mcp.hydro:592
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L166
 			end
 			// @loc mcp.hydro:593
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3082
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L166
 			end
 			// @loc mcp.hydro:594
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 32]
+			t0 = mem64[r_s1 + 32]
 			a3 := t0
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 40]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -4085,23 +4067,22 @@ encode_result:
 			end
 			invoke _put_raw
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L166
 			end
 			// @loc mcp.hydro:595
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			if t0 >=u r_s2 then
+			if t0 >=u r_s3 then
 				movi @t0, 18446744073709551612
 				goto .L169
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 := t0
 			t0 = 125
-			mem8[r_s1 + t1] = t0
+			mem8[r_s2 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			.L169:
@@ -4111,10 +4092,10 @@ encode_result:
 		ret
 	end
 
-// @hydro-local encode_error desc const*ErrorDesc mcp.hydro 598 1 0 0 8 7
-// @hydro-local encode_error dst *u8 mcp.hydro 598 1 1 0 8 7
-// @hydro-local encode_error dst_cap u64 mcp.hydro 598 1 2 0 8 7
-// @hydro-local encode_error p i64 mcp.hydro 602 0 0 0 8 2
+// @hydro-local encode_error desc const*ErrorDesc mcp.hydro 598 1 1 0 8 7
+// @hydro-local encode_error dst *u8 mcp.hydro 598 1 2 0 8 7
+// @hydro-local encode_error dst_cap u64 mcp.hydro 598 1 3 0 8 7
+// @hydro-local encode_error p i64 mcp.hydro 602 1 0 0 8 6
 // @loc mcp.hydro:598
 align 4
 encode_error:
@@ -4122,25 +4103,25 @@ encode_error:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s3 := a2
 			// @loc mcp.hydro:599
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L172
-			end
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L172
 			end
-			t0 = mem64[r_s0 + 48]
+			t0 := r_s2
+			if t0 == 0 then
+				goto .L172
+			end
+			t0 = mem64[r_s1 + 48]
 			if t0 <=u 0 then
 				goto .L171
 			end
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 40]
 			if t0 ~= 0 then
 				goto .L171
 			end
@@ -4151,45 +4132,44 @@ encode_error:
 			goto .L170
 			.L171:
 			// @loc mcp.hydro:602
-			a0 := r_s1
-			a1 := r_s2
+			a0 := r_s2
+			a1 := r_s3
 			a2 = 0
 			addr @t0, _hstr_3164
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:603
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:604
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s1]
 			if t0 == 1 then
 				// @loc mcp.hydro:605
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
-				t0 = mem64[r_s0 + 8]
+				t0 = mem64[r_s1 + 8]
 				a3 := t0
 				invoke _put_id_int
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:606
-				t0 = mem32[r_s0]
+				t0 = mem32[r_s1]
 				if t0 == 2 then
 					// @loc mcp.hydro:607
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
-					t0 = mem64[r_s0 + 16]
+					t0 = mem64[r_s1 + 16]
 					a3 := t0
-					t0 = mem64[r_s0 + 24]
+					t0 = mem64[r_s1 + 24]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -4199,80 +4179,75 @@ encode_error:
 					end
 					invoke _put_id_str
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				else
 					// @loc mcp.hydro:609
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
 					addr @t0, _hstr_3218
 					a3 := t0
 					invoke _put_z
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc mcp.hydro:611
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:612
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3235
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:613
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 32]
+			t0 = mem64[r_s1 + 32]
 			a3 := t0
 			invoke _put_i64
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:614
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3270
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:615
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 40]
 			a3 := t0
-			t0 = mem64[r_s0 + 48]
+			t0 = mem64[r_s1 + 48]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -4282,16 +4257,15 @@ encode_error:
 			end
 			invoke _put_json_escaped
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L170
 			end
 			// @loc mcp.hydro:616
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3306
 			a3 := t0
@@ -4301,10 +4275,10 @@ encode_error:
 		ret
 	end
 
-// @hydro-local encode_tool_text_result desc const*ToolTextDesc mcp.hydro 619 1 0 0 8 7
-// @hydro-local encode_tool_text_result dst *u8 mcp.hydro 619 1 1 0 8 7
-// @hydro-local encode_tool_text_result dst_cap u64 mcp.hydro 619 1 2 0 8 7
-// @hydro-local encode_tool_text_result p i64 mcp.hydro 623 0 0 0 8 2
+// @hydro-local encode_tool_text_result desc const*ToolTextDesc mcp.hydro 619 1 1 0 8 7
+// @hydro-local encode_tool_text_result dst *u8 mcp.hydro 619 1 2 0 8 7
+// @hydro-local encode_tool_text_result dst_cap u64 mcp.hydro 619 1 3 0 8 7
+// @hydro-local encode_tool_text_result p i64 mcp.hydro 623 1 0 0 8 6
 // @loc mcp.hydro:619
 align 4
 encode_tool_text_result:
@@ -4312,25 +4286,25 @@ encode_tool_text_result:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u64), outargs 48, align 16
-			r_s0 := a0
-			r_s1 := a1
-			r_s2 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s3 := a2
 			// @loc mcp.hydro:620
-			t0 := r_s0
-			if t0 == 0 then
-				goto .L175
-			end
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L175
 			end
-			t0 = mem64[r_s0 + 40]
+			t0 := r_s2
+			if t0 == 0 then
+				goto .L175
+			end
+			t0 = mem64[r_s1 + 40]
 			if t0 <=u 0 then
 				goto .L174
 			end
-			t0 = mem64[r_s0 + 32]
+			t0 = mem64[r_s1 + 32]
 			if t0 ~= 0 then
 				goto .L174
 			end
@@ -4341,45 +4315,44 @@ encode_tool_text_result:
 			goto .L173
 			.L174:
 			// @loc mcp.hydro:623
-			a0 := r_s1
-			a1 := r_s2
+			a0 := r_s2
+			a1 := r_s3
 			a2 = 0
 			addr @t0, _hstr_3352
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
+			r_s0 := t0
 			// @loc mcp.hydro:624
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L173
 			end
 			// @loc mcp.hydro:625
-			t0 = mem32[r_s0]
+			t0 = mem32[r_s1]
 			if t0 == 1 then
 				// @loc mcp.hydro:626
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
-				t0 = mem64[r_s0 + 8]
+				t0 = mem64[r_s1 + 8]
 				a3 := t0
 				invoke _put_id_int
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:627
-				t0 = mem32[r_s0]
+				t0 = mem32[r_s1]
 				if t0 == 2 then
 					// @loc mcp.hydro:628
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
-					t0 = mem64[r_s0 + 16]
+					t0 = mem64[r_s1 + 16]
 					a3 := t0
-					t0 = mem64[r_s0 + 24]
+					t0 = mem64[r_s1 + 24]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -4389,50 +4362,47 @@ encode_tool_text_result:
 					end
 					invoke _put_id_str
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				else
 					// @loc mcp.hydro:630
-					a0 := r_s1
-					a1 := r_s2
-					t0 = mem64[stack + frame.l3]
+					a0 := r_s2
+					a1 := r_s3
+					t0 := r_s0
 					a2 := t0
 					addr @t0, _hstr_3406
 					a3 := t0
 					invoke _put_z
 					t0 := r0
-					mem64[stack + frame.l3] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc mcp.hydro:632
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L173
 			end
 			// @loc mcp.hydro:633
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3423
 			a3 := t0
 			invoke _put_z
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L173
 			end
 			// @loc mcp.hydro:634
-			a0 := r_s1
-			a1 := r_s2
-			t0 = mem64[stack + frame.l3]
+			a0 := r_s2
+			a1 := r_s3
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s0 + 32]
+			t0 = mem64[r_s1 + 32]
 			a3 := t0
-			t0 = mem64[r_s0 + 40]
+			t0 = mem64[r_s1 + 40]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -4442,40 +4412,38 @@ encode_tool_text_result:
 			end
 			invoke _put_json_escaped
 			t0 := r0
-			mem64[stack + frame.l3] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l3]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L173
 			end
 			// @loc mcp.hydro:635
-			t0 = mem32[r_s0 + 4]
+			t0 = mem32[r_s1 + 4]
 			if t0 ~= 0 then
 				// @loc mcp.hydro:636
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3465
 				a3 := t0
 				invoke _put_z
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			else
 				// @loc mcp.hydro:638
-				a0 := r_s1
-				a1 := r_s2
-				t0 = mem64[stack + frame.l3]
+				a0 := r_s2
+				a1 := r_s3
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3477
 				a3 := t0
 				invoke _put_z
 				t0 := r0
-				mem64[stack + frame.l3] = t0
+				r_s0 := t0
 			end
 			// @loc mcp.hydro:640
-			t0 = mem64[stack + frame.l3]
-			r0 := t0
+			r0 := r_s0
 			.L173:
 		end
 		ret

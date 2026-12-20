@@ -504,62 +504,62 @@ _st_hdr_f32:
 	end
 
 // @hydro-local downscale_box_rgba8 desc const*ScaleDesc scale.hydro 119 1 0 0 8 7
-// @hydro-local downscale_box_rgba8 rc i64 scale.hydro 120 0 0 8 8 2
-// @hydro-local downscale_box_rgba8 sw u32 scale.hydro 124 0 0 16 4 2
-// @hydro-local downscale_box_rgba8 sh u32 scale.hydro 125 0 0 24 4 2
-// @hydro-local downscale_box_rgba8 dw u32 scale.hydro 126 0 0 32 4 2
-// @hydro-local downscale_box_rgba8 dh u32 scale.hydro 127 0 0 40 4 2
-// @hydro-local downscale_box_rgba8 y0 u32 scale.hydro 131 0 0 48 4 2
-// @hydro-local downscale_box_rgba8 y1 u32 scale.hydro 132 0 0 56 4 2
-// @hydro-local downscale_box_rgba8 ss u64 scale.hydro 136 0 0 64 8 2
-// @hydro-local downscale_box_rgba8 ds u64 scale.hydro 140 0 0 72 8 2
-// @hydro-local downscale_box_rgba8 kx u64 scale.hydro 146 0 0 80 8 2
-// @hydro-local downscale_box_rgba8 ky u64 scale.hydro 147 0 0 88 8 2
-// @hydro-local downscale_box_rgba8 area u64 scale.hydro 148 0 0 96 8 2
-// @hydro-local downscale_box_rgba8 half u64 scale.hydro 152 0 0 104 8 2
-// @hydro-local downscale_box_rgba8 y u64 scale.hydro 153 0 0 112 8 2
-// @hydro-local downscale_box_rgba8 x u64 scale.hydro 155 0 0 120 8 2
+// @hydro-local downscale_box_rgba8 rc i64 scale.hydro 120 1 1 0 8 6
+// @hydro-local downscale_box_rgba8 sw u32 scale.hydro 124 0 0 8 4 2
+// @hydro-local downscale_box_rgba8 sh u32 scale.hydro 125 0 0 16 4 2
+// @hydro-local downscale_box_rgba8 dw u32 scale.hydro 126 0 0 24 4 2
+// @hydro-local downscale_box_rgba8 dh u32 scale.hydro 127 0 0 32 4 2
+// @hydro-local downscale_box_rgba8 y0 u32 scale.hydro 131 0 0 40 4 2
+// @hydro-local downscale_box_rgba8 y1 u32 scale.hydro 132 0 0 48 4 2
+// @hydro-local downscale_box_rgba8 ss u64 scale.hydro 136 0 0 56 8 2
+// @hydro-local downscale_box_rgba8 ds u64 scale.hydro 140 0 0 64 8 2
+// @hydro-local downscale_box_rgba8 kx u64 scale.hydro 146 0 0 72 8 2
+// @hydro-local downscale_box_rgba8 ky u64 scale.hydro 147 0 0 80 8 2
+// @hydro-local downscale_box_rgba8 area u64 scale.hydro 148 0 0 88 8 2
+// @hydro-local downscale_box_rgba8 half u64 scale.hydro 152 0 0 96 8 2
+// @hydro-local downscale_box_rgba8 y u64 scale.hydro 153 0 0 104 8 2
+// @hydro-local downscale_box_rgba8 x u64 scale.hydro 155 0 0 112 8 2
 // @hydro-local downscale_box_rgba8 sr u64 scale.hydro 157 1 4 0 8 6
-// @hydro-local downscale_box_rgba8 sg u64 scale.hydro 158 0 0 128 8 2
-// @hydro-local downscale_box_rgba8 sb u64 scale.hydro 159 0 0 136 8 2
-// @hydro-local downscale_box_rgba8 sa u64 scale.hydro 160 0 0 144 8 2
+// @hydro-local downscale_box_rgba8 sg u64 scale.hydro 158 0 0 120 8 2
+// @hydro-local downscale_box_rgba8 sb u64 scale.hydro 159 0 0 128 8 2
+// @hydro-local downscale_box_rgba8 sa u64 scale.hydro 160 0 0 136 8 2
 // @hydro-local downscale_box_rgba8 dy u64 scale.hydro 161 1 3 0 8 6
 // @hydro-local downscale_box_rgba8 sy u64 scale.hydro 163 1 1 0 8 6
-// @hydro-local downscale_box_rgba8 row u64 scale.hydro 164 0 0 152 8 2
+// @hydro-local downscale_box_rgba8 row u64 scale.hydro 164 0 0 144 8 2
 // @hydro-local downscale_box_rgba8 dx u64 scale.hydro 165 1 1 0 8 6
 // @hydro-local downscale_box_rgba8 sx u64 scale.hydro 167 1 2 0 8 6
 // @hydro-local downscale_box_rgba8 off u64 scale.hydro 168 1 2 0 8 6
 // @hydro-local downscale_box_rgba8 doff u64 scale.hydro 177 1 1 0 8 6
-// @hydro-local downscale_box_rgba8 denom u64 scale.hydro 190 0 0 160 8 2
-// @hydro-local downscale_box_rgba8 half u64 scale.hydro 194 0 0 168 8 2
-// @hydro-local downscale_box_rgba8 dw64 u64 scale.hydro 195 0 0 176 8 2
-// @hydro-local downscale_box_rgba8 dh64 u64 scale.hydro 196 0 0 184 8 2
-// @hydro-local downscale_box_rgba8 sw64 u64 scale.hydro 197 0 0 192 8 2
-// @hydro-local downscale_box_rgba8 sh64 u64 scale.hydro 198 0 0 200 8 2
-// @hydro-local downscale_box_rgba8 y u64 scale.hydro 199 0 0 208 8 2
-// @hydro-local downscale_box_rgba8 y_start_num u64 scale.hydro 201 0 0 216 8 2
-// @hydro-local downscale_box_rgba8 y_end_num u64 scale.hydro 202 0 0 224 8 2
-// @hydro-local downscale_box_rgba8 sy0 u64 scale.hydro 203 0 0 232 8 2
-// @hydro-local downscale_box_rgba8 sy1 u64 scale.hydro 204 0 0 240 8 2
-// @hydro-local downscale_box_rgba8 x u64 scale.hydro 205 0 0 248 8 2
-// @hydro-local downscale_box_rgba8 x_start_num u64 scale.hydro 207 0 0 256 8 2
-// @hydro-local downscale_box_rgba8 x_end_num u64 scale.hydro 208 0 0 264 8 2
-// @hydro-local downscale_box_rgba8 sx0 u64 scale.hydro 209 0 0 272 8 2
-// @hydro-local downscale_box_rgba8 sx1 u64 scale.hydro 210 0 0 280 8 2
-// @hydro-local downscale_box_rgba8 sr u64 scale.hydro 211 0 0 288 8 2
-// @hydro-local downscale_box_rgba8 sg u64 scale.hydro 212 0 0 296 8 2
-// @hydro-local downscale_box_rgba8 sb u64 scale.hydro 213 0 0 304 8 2
-// @hydro-local downscale_box_rgba8 sa u64 scale.hydro 214 0 0 312 8 2
+// @hydro-local downscale_box_rgba8 denom u64 scale.hydro 190 0 0 152 8 2
+// @hydro-local downscale_box_rgba8 half u64 scale.hydro 194 0 0 160 8 2
+// @hydro-local downscale_box_rgba8 dw64 u64 scale.hydro 195 0 0 168 8 2
+// @hydro-local downscale_box_rgba8 dh64 u64 scale.hydro 196 0 0 176 8 2
+// @hydro-local downscale_box_rgba8 sw64 u64 scale.hydro 197 0 0 184 8 2
+// @hydro-local downscale_box_rgba8 sh64 u64 scale.hydro 198 0 0 192 8 2
+// @hydro-local downscale_box_rgba8 y u64 scale.hydro 199 0 0 200 8 2
+// @hydro-local downscale_box_rgba8 y_start_num u64 scale.hydro 201 0 0 208 8 2
+// @hydro-local downscale_box_rgba8 y_end_num u64 scale.hydro 202 0 0 216 8 2
+// @hydro-local downscale_box_rgba8 sy0 u64 scale.hydro 203 0 0 224 8 2
+// @hydro-local downscale_box_rgba8 sy1 u64 scale.hydro 204 0 0 232 8 2
+// @hydro-local downscale_box_rgba8 x u64 scale.hydro 205 0 0 240 8 2
+// @hydro-local downscale_box_rgba8 x_start_num u64 scale.hydro 207 0 0 248 8 2
+// @hydro-local downscale_box_rgba8 x_end_num u64 scale.hydro 208 0 0 256 8 2
+// @hydro-local downscale_box_rgba8 sx0 u64 scale.hydro 209 0 0 264 8 2
+// @hydro-local downscale_box_rgba8 sx1 u64 scale.hydro 210 0 0 272 8 2
+// @hydro-local downscale_box_rgba8 sr u64 scale.hydro 211 0 0 280 8 2
+// @hydro-local downscale_box_rgba8 sg u64 scale.hydro 212 0 0 288 8 2
+// @hydro-local downscale_box_rgba8 sb u64 scale.hydro 213 0 0 296 8 2
+// @hydro-local downscale_box_rgba8 sa u64 scale.hydro 214 0 0 304 8 2
 // @hydro-local downscale_box_rgba8 sy u64 scale.hydro 215 1 2 0 8 6
 // @hydro-local downscale_box_rgba8 oy_s u64 scale.hydro 217 1 3 0 8 6
 // @hydro-local downscale_box_rgba8 oy_e u64 scale.hydro 218 1 4 0 8 6
 // @hydro-local downscale_box_rgba8 iy_s u64 scale.hydro 219 1 1 0 8 6
 // @hydro-local downscale_box_rgba8 iy_e u64 scale.hydro 223 1 3 0 8 6
-// @hydro-local downscale_box_rgba8 wy u64 scale.hydro 227 0 0 320 8 2
-// @hydro-local downscale_box_rgba8 row u64 scale.hydro 228 0 0 328 8 2
+// @hydro-local downscale_box_rgba8 wy u64 scale.hydro 227 0 0 312 8 2
+// @hydro-local downscale_box_rgba8 row u64 scale.hydro 228 0 0 320 8 2
 // @hydro-local downscale_box_rgba8 sx u64 scale.hydro 229 1 1 0 8 6
 // @hydro-local downscale_box_rgba8 ox_s u64 scale.hydro 231 1 4 0 8 6
-// @hydro-local downscale_box_rgba8 ox_e u64 scale.hydro 232 0 0 336 8 2
+// @hydro-local downscale_box_rgba8 ox_e u64 scale.hydro 232 0 0 328 8 2
 // @hydro-local downscale_box_rgba8 ix_s u64 scale.hydro 233 1 3 0 8 6
 // @hydro-local downscale_box_rgba8 ix_e u64 scale.hydro 237 1 4 0 8 6
 // @hydro-local downscale_box_rgba8 wx u64 scale.hydro 241 1 3 0 8 6
@@ -574,19 +574,18 @@ downscale_box_rgba8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l52: u64, l53: u64, l56: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l52: u64, l53: u64, l56: u64), align 16
 			r_s0 := a0
 			// @loc scale.hydro:120
 			a0 := r_s0
 			a1 = 4
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s1 := t0
 			// @loc scale.hydro:121
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc scale.hydro:122
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s1
 				goto .L14
 			end
 			// @loc scale.hydro:124
@@ -1433,42 +1432,42 @@ downscale_box_rgba8:
 		ret
 	end
 
-// @hydro-local upscale_bilinear_rgba8 desc const*ScaleDesc scale.hydro 265 1 1 0 8 7
-// @hydro-local upscale_bilinear_rgba8 rc i64 scale.hydro 266 0 0 8 8 2
+// @hydro-local upscale_bilinear_rgba8 desc const*ScaleDesc scale.hydro 265 1 2 0 8 7
+// @hydro-local upscale_bilinear_rgba8 rc i64 scale.hydro 266 1 0 0 8 6
 // @hydro-local upscale_bilinear_rgba8 sw u32 scale.hydro 270 1 0 0 4 6
-// @hydro-local upscale_bilinear_rgba8 sh u32 scale.hydro 271 1 2 0 4 6
-// @hydro-local upscale_bilinear_rgba8 dw u32 scale.hydro 272 0 0 16 4 2
+// @hydro-local upscale_bilinear_rgba8 sh u32 scale.hydro 271 1 1 0 4 6
+// @hydro-local upscale_bilinear_rgba8 dw u32 scale.hydro 272 0 0 8 4 2
 // @hydro-local upscale_bilinear_rgba8 dh u32 scale.hydro 273 1 3 0 4 6
 // @hydro-local upscale_bilinear_rgba8 y0 u32 scale.hydro 274 1 4 0 4 6
-// @hydro-local upscale_bilinear_rgba8 y1 u32 scale.hydro 275 0 0 24 4 2
-// @hydro-local upscale_bilinear_rgba8 ss u64 scale.hydro 279 0 0 32 8 2
-// @hydro-local upscale_bilinear_rgba8 ds u64 scale.hydro 283 0 0 40 8 2
-// @hydro-local upscale_bilinear_rgba8 sw_f f64 scale.hydro 287 0 0 48 8 2
-// @hydro-local upscale_bilinear_rgba8 sh_f f64 scale.hydro 288 0 0 56 8 2
-// @hydro-local upscale_bilinear_rgba8 dw_f f64 scale.hydro 289 0 0 64 8 2
-// @hydro-local upscale_bilinear_rgba8 dh_f f64 scale.hydro 290 0 0 72 8 2
-// @hydro-local upscale_bilinear_rgba8 maxx f64 scale.hydro 291 0 0 80 8 2
-// @hydro-local upscale_bilinear_rgba8 maxy f64 scale.hydro 292 0 0 88 8 2
-// @hydro-local upscale_bilinear_rgba8 sw64 u64 scale.hydro 293 0 0 96 8 2
-// @hydro-local upscale_bilinear_rgba8 sh64 u64 scale.hydro 294 0 0 104 8 2
-// @hydro-local upscale_bilinear_rgba8 y u64 scale.hydro 295 0 0 112 8 2
-// @hydro-local upscale_bilinear_rgba8 sy f64 scale.hydro 297 0 0 120 8 2
+// @hydro-local upscale_bilinear_rgba8 y1 u32 scale.hydro 275 0 0 16 4 2
+// @hydro-local upscale_bilinear_rgba8 ss u64 scale.hydro 279 0 0 24 8 2
+// @hydro-local upscale_bilinear_rgba8 ds u64 scale.hydro 283 0 0 32 8 2
+// @hydro-local upscale_bilinear_rgba8 sw_f f64 scale.hydro 287 0 0 40 8 2
+// @hydro-local upscale_bilinear_rgba8 sh_f f64 scale.hydro 288 0 0 48 8 2
+// @hydro-local upscale_bilinear_rgba8 dw_f f64 scale.hydro 289 0 0 56 8 2
+// @hydro-local upscale_bilinear_rgba8 dh_f f64 scale.hydro 290 0 0 64 8 2
+// @hydro-local upscale_bilinear_rgba8 maxx f64 scale.hydro 291 0 0 72 8 2
+// @hydro-local upscale_bilinear_rgba8 maxy f64 scale.hydro 292 0 0 80 8 2
+// @hydro-local upscale_bilinear_rgba8 sw64 u64 scale.hydro 293 0 0 88 8 2
+// @hydro-local upscale_bilinear_rgba8 sh64 u64 scale.hydro 294 0 0 96 8 2
+// @hydro-local upscale_bilinear_rgba8 y u64 scale.hydro 295 0 0 104 8 2
+// @hydro-local upscale_bilinear_rgba8 sy f64 scale.hydro 297 0 0 112 8 2
 // @hydro-local upscale_bilinear_rgba8 iy0 u64 scale.hydro 304 1 0 0 8 6
-// @hydro-local upscale_bilinear_rgba8 iy1 u64 scale.hydro 308 1 2 0 8 6
-// @hydro-local upscale_bilinear_rgba8 fy f64 scale.hydro 312 0 0 128 8 2
-// @hydro-local upscale_bilinear_rgba8 row0 u64 scale.hydro 313 0 0 136 8 2
-// @hydro-local upscale_bilinear_rgba8 row1 u64 scale.hydro 314 0 0 144 8 2
-// @hydro-local upscale_bilinear_rgba8 x u64 scale.hydro 315 1 3 0 8 6
-// @hydro-local upscale_bilinear_rgba8 sx f64 scale.hydro 317 0 0 152 8 2
+// @hydro-local upscale_bilinear_rgba8 iy1 u64 scale.hydro 308 1 1 0 8 6
+// @hydro-local upscale_bilinear_rgba8 fy f64 scale.hydro 312 0 0 120 8 2
+// @hydro-local upscale_bilinear_rgba8 row0 u64 scale.hydro 313 0 0 128 8 2
+// @hydro-local upscale_bilinear_rgba8 row1 u64 scale.hydro 314 0 0 136 8 2
+// @hydro-local upscale_bilinear_rgba8 x u64 scale.hydro 315 1 4 0 8 6
+// @hydro-local upscale_bilinear_rgba8 sx f64 scale.hydro 317 0 0 144 8 2
 // @hydro-local upscale_bilinear_rgba8 ix0 u64 scale.hydro 324 1 0 0 8 6
-// @hydro-local upscale_bilinear_rgba8 ix1 u64 scale.hydro 328 1 2 0 8 6
-// @hydro-local upscale_bilinear_rgba8 fx f64 scale.hydro 332 0 0 160 8 2
-// @hydro-local upscale_bilinear_rgba8 o00 u64 scale.hydro 333 1 4 0 8 6
+// @hydro-local upscale_bilinear_rgba8 ix1 u64 scale.hydro 328 1 1 0 8 6
+// @hydro-local upscale_bilinear_rgba8 fx f64 scale.hydro 332 0 0 152 8 2
+// @hydro-local upscale_bilinear_rgba8 o00 u64 scale.hydro 333 0 0 160 8 2
 // @hydro-local upscale_bilinear_rgba8 o10 u64 scale.hydro 334 0 0 168 8 2
 // @hydro-local upscale_bilinear_rgba8 o01 u64 scale.hydro 335 0 0 176 8 2
 // @hydro-local upscale_bilinear_rgba8 o11 u64 scale.hydro 336 0 0 184 8 2
 // @hydro-local upscale_bilinear_rgba8 doff u64 scale.hydro 337 0 0 192 8 2
-// @hydro-local upscale_bilinear_rgba8 c u32 scale.hydro 338 1 2 0 4 6
+// @hydro-local upscale_bilinear_rgba8 c u32 scale.hydro 338 1 3 0 4 6
 // @hydro-local upscale_bilinear_rgba8 c64 u64 scale.hydro 340 1 0 0 8 6
 // @hydro-local upscale_bilinear_rgba8 v00 f64 scale.hydro 341 0 0 200 8 2
 // @hydro-local upscale_bilinear_rgba8 v10 f64 scale.hydro 342 0 0 208 8 2
@@ -1477,7 +1476,7 @@ downscale_box_rgba8:
 // @hydro-local upscale_bilinear_rgba8 top f64 scale.hydro 345 0 0 232 8 2
 // @hydro-local upscale_bilinear_rgba8 bot f64 scale.hydro 346 0 0 240 8 2
 // @hydro-local upscale_bilinear_rgba8 val f64 scale.hydro 347 0 0 248 8 2
-// @hydro-local upscale_bilinear_rgba8 q i64 scale.hydro 354 0 0 256 8 2
+// @hydro-local upscale_bilinear_rgba8 q i64 scale.hydro 354 1 1 0 8 6
 // @loc scale.hydro:265
 align 4
 upscale_bilinear_rgba8:
@@ -1486,38 +1485,37 @@ upscale_bilinear_rgba8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l22: u64, l23: u64, l24: u64, l26: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l22: u64, l23: u64, l24: u64, l26: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64), align 16
+			r_s2 := a0
 			// @loc scale.hydro:266
-			a0 := r_s1
+			a0 := r_s2
 			a1 = 4
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s0 := t0
 			// @loc scale.hydro:267
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc scale.hydro:268
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s0
 				goto .L35
 			end
 			// @loc scale.hydro:270
-			t0 = mem32[r_s1 + 16]
+			t0 = mem32[r_s2 + 16]
 			r_s0 := t0
 			// @loc scale.hydro:271
-			t0 = mem32[r_s1 + 20]
-			r_s2 := t0
+			t0 = mem32[r_s2 + 20]
+			r_s1 := t0
 			// @loc scale.hydro:272
-			t0 = mem32[r_s1 + 28]
+			t0 = mem32[r_s2 + 28]
 			mem64[stack + frame.l4] = t0
 			// @loc scale.hydro:273
-			t0 = mem32[r_s1 + 32]
+			t0 = mem32[r_s2 + 32]
 			r_s3 := t0
 			// @loc scale.hydro:274
-			t0 = mem32[r_s1 + 40]
+			t0 = mem32[r_s2 + 40]
 			r_s4 := t0
 			// @loc scale.hydro:275
-			t0 = mem32[r_s1 + 44]
+			t0 = mem32[r_s2 + 44]
 			mem64[stack + frame.l7] = t0
 			// @loc scale.hydro:276
 			if r_s4 ~= 0 then
@@ -1532,10 +1530,10 @@ upscale_bilinear_rgba8:
 			mem64[stack + frame.l7] = t0
 			.L36:
 			// @loc scale.hydro:279
-			t0 = mem32[r_s1 + 24]
+			t0 = mem32[r_s2 + 24]
 			mem64[stack + frame.l8] = t0
 			// @loc scale.hydro:280
-			t0 = mem32[r_s1 + 24]
+			t0 = mem32[r_s2 + 24]
 			if t0 == 0 then
 				// @loc scale.hydro:281
 				t0 := r_s0
@@ -1543,10 +1541,10 @@ upscale_bilinear_rgba8:
 				mem64[stack + frame.l8] = t0
 			end
 			// @loc scale.hydro:283
-			t0 = mem32[r_s1 + 36]
+			t0 = mem32[r_s2 + 36]
 			mem64[stack + frame.l9] = t0
 			// @loc scale.hydro:284
-			t0 = mem32[r_s1 + 36]
+			t0 = mem32[r_s2 + 36]
 			if t0 == 0 then
 				// @loc scale.hydro:285
 				t0 = mem64[stack + frame.l4]
@@ -1574,7 +1572,7 @@ upscale_bilinear_rgba8:
 				movsd [@t1], xmm0
 			end
 			// @loc scale.hydro:288
-			t0 := r_s2
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -1685,7 +1683,7 @@ upscale_bilinear_rgba8:
 			t0 := r_s0
 			mem64[stack + frame.l16] = t0
 			// @loc scale.hydro:294
-			t0 := r_s2
+			t0 := r_s1
 			mem64[stack + frame.l17] = t0
 			// @loc scale.hydro:295
 			t0 := r_s4
@@ -1872,14 +1870,14 @@ upscale_bilinear_rgba8:
 			// @loc scale.hydro:308
 			t0 := r_s0
 			t0 += 1
-			r_s2 := t0
+			r_s1 := t0
 			// @loc scale.hydro:309
 			t0 = mem64[stack + frame.l17]
-			if r_s2 >=u t0 then
+			if r_s1 >=u t0 then
 				// @loc scale.hydro:310
 				t0 = mem64[stack + frame.l17]
 				t0 -= 1
-				r_s2 := t0
+				r_s1 := t0
 			end
 			// @loc scale.hydro:312
 			t0 := r_s0
@@ -1930,20 +1928,20 @@ upscale_bilinear_rgba8:
 			t0 *= t1
 			mem64[stack + frame.l23] = t0
 			// @loc scale.hydro:314
-			t0 := r_s2
+			t0 := r_s1
 			t1 = mem64[stack + frame.l8]
 			t0 *= t1
 			mem64[stack + frame.l24] = t0
 			// @loc scale.hydro:315
-			r_s3 = 0
+			r_s4 = 0
 			// @loc scale.hydro:316
 			.L47:
 			t0 = mem64[stack + frame.l4]
-			if r_s3 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L48
 			end
 			// @loc scale.hydro:317
-			t0 := r_s3
+			t0 := r_s4
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
@@ -2116,14 +2114,14 @@ upscale_bilinear_rgba8:
 			// @loc scale.hydro:328
 			t0 := r_s0
 			t0 += 1
-			r_s2 := t0
+			r_s1 := t0
 			// @loc scale.hydro:329
 			t0 = mem64[stack + frame.l16]
-			if r_s2 >=u t0 then
+			if r_s1 >=u t0 then
 				// @loc scale.hydro:330
 				t0 = mem64[stack + frame.l16]
 				t0 -= 1
-				r_s2 := t0
+				r_s1 := t0
 			end
 			// @loc scale.hydro:332
 			t0 := r_s0
@@ -2174,9 +2172,9 @@ upscale_bilinear_rgba8:
 			t1 := t0
 			t0 = mem64[stack + frame.l23]
 			t0 += t1
-			r_s4 := t0
+			mem64[stack + frame.l30] = t0
 			// @loc scale.hydro:334
-			t0 := r_s2
+			t0 := r_s1
 			t0 <<= 2
 			t1 := t0
 			t0 = mem64[stack + frame.l23]
@@ -2190,7 +2188,7 @@ upscale_bilinear_rgba8:
 			t0 += t1
 			mem64[stack + frame.l32] = t0
 			// @loc scale.hydro:336
-			t0 := r_s2
+			t0 := r_s1
 			t0 <<= 2
 			t1 := t0
 			t0 = mem64[stack + frame.l24]
@@ -2201,26 +2199,26 @@ upscale_bilinear_rgba8:
 			t1 = mem64[stack + frame.l9]
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s4
 			t0 <<= 2
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l34] = t0
 			// @loc scale.hydro:338
-			r_s2 = 0
+			r_s3 = 0
 			// @loc scale.hydro:339
 			.L57:
-			if r_s2 >=u 4 then
+			if r_s3 >=u 4 then
 				goto .L58
 			end
 			// @loc scale.hydro:340
-			t0 := r_s2
+			t0 := r_s3
 			r_s0 := t0
 			// @loc scale.hydro:341
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l30]
 			t0 += r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
@@ -2244,7 +2242,7 @@ upscale_bilinear_rgba8:
 				movsd [@t1], xmm0
 			end
 			// @loc scale.hydro:342
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l31]
 			t0 += r_s0
@@ -2270,7 +2268,7 @@ upscale_bilinear_rgba8:
 				movsd [@t1], xmm0
 			end
 			// @loc scale.hydro:343
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l32]
 			t0 += r_s0
@@ -2296,7 +2294,7 @@ upscale_bilinear_rgba8:
 				movsd [@t1], xmm0
 			end
 			// @loc scale.hydro:344
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l33]
 			t0 += r_s0
@@ -2555,36 +2553,33 @@ upscale_bilinear_rgba8:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l44] = t0
+			r_s1 := t0
 			// @loc scale.hydro:355
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				// @loc scale.hydro:356
-				t0 = 0
-				mem64[stack + frame.l44] = t0
+				r_s1 = 0
 			end
 			// @loc scale.hydro:358
-			t0 = mem64[stack + frame.l44]
-			if t0 >s 255 then
+			if r_s1 >s 255 then
 				// @loc scale.hydro:359
-				t0 = 255
-				mem64[stack + frame.l44] = t0
+				r_s1 = 255
 			end
 			// @loc scale.hydro:361
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s2 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l34]
 			t0 += r_s0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t1 := t0
-			t0 = mem64[stack + frame.l44]
+			t0 := r_s1
 			mem8[t1] = t0
 			// @loc scale.hydro:362
-			r_s2:32 += 1
+			r_s3:32 += 1
 			goto .L57
 			.L58:
 			// @loc scale.hydro:364
-			r_s3 += 1
+			r_s4 += 1
 			goto .L47
 			.L48:
 			// @loc scale.hydro:366
@@ -2601,15 +2596,15 @@ upscale_bilinear_rgba8:
 	end
 
 // @hydro-local resample_rgba8 desc const*ScaleDesc scale.hydro 372 1 1 0 8 7
-// @hydro-local resample_rgba8 rc i64 scale.hydro 373 0 0 16 8 2
+// @hydro-local resample_rgba8 rc i64 scale.hydro 373 1 0 0 8 6
 // @hydro-local resample_rgba8 sw u32 scale.hydro 378 1 3 0 4 6
 // @hydro-local resample_rgba8 dw u32 scale.hydro 379 1 0 0 4 6
 // @hydro-local resample_rgba8 dh u32 scale.hydro 380 1 4 0 4 6
 // @hydro-local resample_rgba8 y0 u32 scale.hydro 381 1 2 0 4 6
-// @hydro-local resample_rgba8 y1 u32 scale.hydro 382 0 0 24 4 2
-// @hydro-local resample_rgba8 ss u64 scale.hydro 386 0 0 32 8 2
-// @hydro-local resample_rgba8 ds u64 scale.hydro 390 0 0 40 8 2
-// @hydro-local resample_rgba8 row_bytes u64 scale.hydro 394 0 0 48 8 2
+// @hydro-local resample_rgba8 y1 u32 scale.hydro 382 0 0 16 4 2
+// @hydro-local resample_rgba8 ss u64 scale.hydro 386 0 0 24 8 2
+// @hydro-local resample_rgba8 ds u64 scale.hydro 390 0 0 32 8 2
+// @hydro-local resample_rgba8 row_bytes u64 scale.hydro 394 0 0 40 8 2
 // @hydro-local resample_rgba8 y u64 scale.hydro 395 1 2 0 8 6
 // @hydro-local resample_rgba8 so u64 scale.hydro 397 1 3 0 8 6
 // @hydro-local resample_rgba8 doff u64 scale.hydro 398 1 4 0 8 6
@@ -2622,19 +2617,18 @@ resample_rgba8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 			r_s1 := a0
 			// @loc scale.hydro:373
 			a0 := r_s1
 			a1 = 4
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s0 := t0
 			// @loc scale.hydro:374
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc scale.hydro:375
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s0
 				goto .L61
 			end
 			// @loc scale.hydro:377
@@ -2782,72 +2776,72 @@ resample_rgba8:
 	end
 
 // @hydro-local downscale_box_rgb_f32 desc const*ScaleDesc scale.hydro 415 1 0 0 8 7
-// @hydro-local downscale_box_rgb_f32 rc i64 scale.hydro 416 0 0 16 8 2
-// @hydro-local downscale_box_rgb_f32 sw u32 scale.hydro 420 0 0 24 4 2
-// @hydro-local downscale_box_rgb_f32 sh u32 scale.hydro 421 0 0 32 4 2
-// @hydro-local downscale_box_rgb_f32 dw u32 scale.hydro 422 0 0 40 4 2
-// @hydro-local downscale_box_rgb_f32 dh u32 scale.hydro 423 0 0 48 4 2
-// @hydro-local downscale_box_rgb_f32 y0 u32 scale.hydro 427 0 0 56 4 2
-// @hydro-local downscale_box_rgb_f32 y1 u32 scale.hydro 428 0 0 64 4 2
-// @hydro-local downscale_box_rgb_f32 ss u64 scale.hydro 432 0 0 72 8 2
-// @hydro-local downscale_box_rgb_f32 ds u64 scale.hydro 436 0 0 80 8 2
+// @hydro-local downscale_box_rgb_f32 rc i64 scale.hydro 416 1 1 0 8 6
+// @hydro-local downscale_box_rgb_f32 sw u32 scale.hydro 420 0 0 16 4 2
+// @hydro-local downscale_box_rgb_f32 sh u32 scale.hydro 421 0 0 24 4 2
+// @hydro-local downscale_box_rgb_f32 dw u32 scale.hydro 422 0 0 32 4 2
+// @hydro-local downscale_box_rgb_f32 dh u32 scale.hydro 423 0 0 40 4 2
+// @hydro-local downscale_box_rgb_f32 y0 u32 scale.hydro 427 0 0 48 4 2
+// @hydro-local downscale_box_rgb_f32 y1 u32 scale.hydro 428 0 0 56 4 2
+// @hydro-local downscale_box_rgb_f32 ss u64 scale.hydro 432 0 0 64 8 2
+// @hydro-local downscale_box_rgb_f32 ds u64 scale.hydro 436 0 0 72 8 2
 // @hydro-local downscale_box_rgb_f32 src_u u64 scale.hydro 440 1 2 0 8 6
-// @hydro-local downscale_box_rgb_f32 dst_u u64 scale.hydro 441 0 0 88 8 2
-// @hydro-local downscale_box_rgb_f32 kx u64 scale.hydro 444 0 0 96 8 2
-// @hydro-local downscale_box_rgb_f32 ky u64 scale.hydro 445 0 0 104 8 2
-// @hydro-local downscale_box_rgb_f32 area_f f64 scale.hydro 446 0 0 112 8 2
-// @hydro-local downscale_box_rgb_f32 y u64 scale.hydro 447 0 0 120 8 2
+// @hydro-local downscale_box_rgb_f32 dst_u u64 scale.hydro 441 0 0 80 8 2
+// @hydro-local downscale_box_rgb_f32 kx u64 scale.hydro 444 0 0 88 8 2
+// @hydro-local downscale_box_rgb_f32 ky u64 scale.hydro 445 0 0 96 8 2
+// @hydro-local downscale_box_rgb_f32 area_f f64 scale.hydro 446 0 0 104 8 2
+// @hydro-local downscale_box_rgb_f32 y u64 scale.hydro 447 0 0 112 8 2
 // @hydro-local downscale_box_rgb_f32 x u64 scale.hydro 449 1 4 0 8 6
-// @hydro-local downscale_box_rgb_f32 sr f64 scale.hydro 451 0 0 128 8 2
-// @hydro-local downscale_box_rgb_f32 sg f64 scale.hydro 452 0 0 136 8 2
-// @hydro-local downscale_box_rgb_f32 sb f64 scale.hydro 453 0 0 144 8 2
+// @hydro-local downscale_box_rgb_f32 sr f64 scale.hydro 451 0 0 120 8 2
+// @hydro-local downscale_box_rgb_f32 sg f64 scale.hydro 452 0 0 128 8 2
+// @hydro-local downscale_box_rgb_f32 sb f64 scale.hydro 453 0 0 136 8 2
 // @hydro-local downscale_box_rgb_f32 dy u64 scale.hydro 454 1 1 0 8 6
 // @hydro-local downscale_box_rgb_f32 sy u64 scale.hydro 456 1 0 0 8 6
-// @hydro-local downscale_box_rgb_f32 row u64 scale.hydro 457 0 0 152 8 2
+// @hydro-local downscale_box_rgb_f32 row u64 scale.hydro 457 0 0 144 8 2
 // @hydro-local downscale_box_rgb_f32 dx u64 scale.hydro 458 1 0 0 8 6
 // @hydro-local downscale_box_rgb_f32 sx u64 scale.hydro 460 1 3 0 8 6
 // @hydro-local downscale_box_rgb_f32 off u64 scale.hydro 461 1 3 0 8 6
 // @hydro-local downscale_box_rgb_f32 doff u64 scale.hydro 469 1 0 0 8 6
-// @hydro-local downscale_box_rgb_f32 _r1 f64 scale.hydro 470 0 0 160 8 2
-// @hydro-local downscale_box_rgb_f32 _r2 f64 scale.hydro 471 0 0 168 8 2
-// @hydro-local downscale_box_rgb_f32 _r3 f64 scale.hydro 472 0 0 176 8 2
-// @hydro-local downscale_box_rgb_f32 denom_f f64 scale.hydro 480 0 0 184 8 2
-// @hydro-local downscale_box_rgb_f32 dw64 u64 scale.hydro 481 0 0 192 8 2
-// @hydro-local downscale_box_rgb_f32 dh64 u64 scale.hydro 482 0 0 200 8 2
-// @hydro-local downscale_box_rgb_f32 sw64 u64 scale.hydro 483 0 0 208 8 2
-// @hydro-local downscale_box_rgb_f32 sh64 u64 scale.hydro 484 0 0 216 8 2
-// @hydro-local downscale_box_rgb_f32 y u64 scale.hydro 485 0 0 224 8 2
-// @hydro-local downscale_box_rgb_f32 y_start_num u64 scale.hydro 487 0 0 232 8 2
-// @hydro-local downscale_box_rgb_f32 y_end_num u64 scale.hydro 488 0 0 240 8 2
-// @hydro-local downscale_box_rgb_f32 sy0 u64 scale.hydro 489 0 0 248 8 2
-// @hydro-local downscale_box_rgb_f32 sy1 u64 scale.hydro 490 0 0 256 8 2
-// @hydro-local downscale_box_rgb_f32 x u64 scale.hydro 491 0 0 264 8 2
-// @hydro-local downscale_box_rgb_f32 x_start_num u64 scale.hydro 493 0 0 272 8 2
-// @hydro-local downscale_box_rgb_f32 x_end_num u64 scale.hydro 494 0 0 280 8 2
-// @hydro-local downscale_box_rgb_f32 sx0 u64 scale.hydro 495 0 0 288 8 2
-// @hydro-local downscale_box_rgb_f32 sx1 u64 scale.hydro 496 0 0 296 8 2
-// @hydro-local downscale_box_rgb_f32 sr f64 scale.hydro 497 0 0 304 8 2
-// @hydro-local downscale_box_rgb_f32 sg f64 scale.hydro 498 0 0 312 8 2
-// @hydro-local downscale_box_rgb_f32 sb f64 scale.hydro 499 0 0 320 8 2
+// @hydro-local downscale_box_rgb_f32 _r1 f64 scale.hydro 470 0 0 152 8 2
+// @hydro-local downscale_box_rgb_f32 _r2 f64 scale.hydro 471 0 0 160 8 2
+// @hydro-local downscale_box_rgb_f32 _r3 f64 scale.hydro 472 0 0 168 8 2
+// @hydro-local downscale_box_rgb_f32 denom_f f64 scale.hydro 480 0 0 176 8 2
+// @hydro-local downscale_box_rgb_f32 dw64 u64 scale.hydro 481 0 0 184 8 2
+// @hydro-local downscale_box_rgb_f32 dh64 u64 scale.hydro 482 0 0 192 8 2
+// @hydro-local downscale_box_rgb_f32 sw64 u64 scale.hydro 483 0 0 200 8 2
+// @hydro-local downscale_box_rgb_f32 sh64 u64 scale.hydro 484 0 0 208 8 2
+// @hydro-local downscale_box_rgb_f32 y u64 scale.hydro 485 0 0 216 8 2
+// @hydro-local downscale_box_rgb_f32 y_start_num u64 scale.hydro 487 0 0 224 8 2
+// @hydro-local downscale_box_rgb_f32 y_end_num u64 scale.hydro 488 0 0 232 8 2
+// @hydro-local downscale_box_rgb_f32 sy0 u64 scale.hydro 489 0 0 240 8 2
+// @hydro-local downscale_box_rgb_f32 sy1 u64 scale.hydro 490 0 0 248 8 2
+// @hydro-local downscale_box_rgb_f32 x u64 scale.hydro 491 0 0 256 8 2
+// @hydro-local downscale_box_rgb_f32 x_start_num u64 scale.hydro 493 0 0 264 8 2
+// @hydro-local downscale_box_rgb_f32 x_end_num u64 scale.hydro 494 0 0 272 8 2
+// @hydro-local downscale_box_rgb_f32 sx0 u64 scale.hydro 495 0 0 280 8 2
+// @hydro-local downscale_box_rgb_f32 sx1 u64 scale.hydro 496 0 0 288 8 2
+// @hydro-local downscale_box_rgb_f32 sr f64 scale.hydro 497 0 0 296 8 2
+// @hydro-local downscale_box_rgb_f32 sg f64 scale.hydro 498 0 0 304 8 2
+// @hydro-local downscale_box_rgb_f32 sb f64 scale.hydro 499 0 0 312 8 2
 // @hydro-local downscale_box_rgb_f32 sy u64 scale.hydro 500 1 1 0 8 6
 // @hydro-local downscale_box_rgb_f32 oy_s u64 scale.hydro 502 1 3 0 8 6
 // @hydro-local downscale_box_rgb_f32 oy_e u64 scale.hydro 503 1 4 0 8 6
 // @hydro-local downscale_box_rgb_f32 iy_s u64 scale.hydro 504 1 0 0 8 6
 // @hydro-local downscale_box_rgb_f32 iy_e u64 scale.hydro 508 1 3 0 8 6
-// @hydro-local downscale_box_rgb_f32 wy u64 scale.hydro 512 0 0 328 8 2
-// @hydro-local downscale_box_rgb_f32 row u64 scale.hydro 513 0 0 336 8 2
+// @hydro-local downscale_box_rgb_f32 wy u64 scale.hydro 512 0 0 320 8 2
+// @hydro-local downscale_box_rgb_f32 row u64 scale.hydro 513 0 0 328 8 2
 // @hydro-local downscale_box_rgb_f32 sx u64 scale.hydro 514 1 0 0 8 6
 // @hydro-local downscale_box_rgb_f32 ox_s u64 scale.hydro 516 1 4 0 8 6
-// @hydro-local downscale_box_rgb_f32 ox_e u64 scale.hydro 517 0 0 344 8 2
+// @hydro-local downscale_box_rgb_f32 ox_e u64 scale.hydro 517 0 0 336 8 2
 // @hydro-local downscale_box_rgb_f32 ix_s u64 scale.hydro 518 1 3 0 8 6
 // @hydro-local downscale_box_rgb_f32 ix_e u64 scale.hydro 522 1 4 0 8 6
 // @hydro-local downscale_box_rgb_f32 wx u64 scale.hydro 526 1 3 0 8 6
-// @hydro-local downscale_box_rgb_f32 wf f64 scale.hydro 527 0 0 352 8 2
+// @hydro-local downscale_box_rgb_f32 wf f64 scale.hydro 527 0 0 344 8 2
 // @hydro-local downscale_box_rgb_f32 off u64 scale.hydro 528 1 3 0 8 6
 // @hydro-local downscale_box_rgb_f32 doff u64 scale.hydro 536 1 0 0 8 6
-// @hydro-local downscale_box_rgb_f32 _r1 f64 scale.hydro 537 0 0 360 8 2
-// @hydro-local downscale_box_rgb_f32 _r2 f64 scale.hydro 538 0 0 368 8 2
-// @hydro-local downscale_box_rgb_f32 _r3 f64 scale.hydro 539 0 0 376 8 2
+// @hydro-local downscale_box_rgb_f32 _r1 f64 scale.hydro 537 0 0 352 8 2
+// @hydro-local downscale_box_rgb_f32 _r2 f64 scale.hydro 538 0 0 360 8 2
+// @hydro-local downscale_box_rgb_f32 _r3 f64 scale.hydro 539 0 0 368 8 2
 // @loc scale.hydro:415
 align 4
 downscale_box_rgb_f32:
@@ -2856,19 +2850,18 @@ downscale_box_rgb_f32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l53: u64, l54: u64, l57: u64, l61: u64, l64: u64, l65: u64, l66: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l53: u64, l54: u64, l57: u64, l61: u64, l64: u64, l65: u64, l66: u64), align 16
 			r_s0 := a0
 			// @loc scale.hydro:416
 			a0 := r_s0
 			a1 = 12
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s1 := t0
 			// @loc scale.hydro:417
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc scale.hydro:418
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s1
 				goto .L69
 			end
 			// @loc scale.hydro:420
@@ -4057,52 +4050,52 @@ downscale_box_rgb_f32:
 	end
 
 // @hydro-local upscale_bilinear_rgb_f32 desc const*ScaleDesc scale.hydro 548 1 0 0 8 7
-// @hydro-local upscale_bilinear_rgb_f32 rc i64 scale.hydro 549 0 0 8 8 2
+// @hydro-local upscale_bilinear_rgb_f32 rc i64 scale.hydro 549 1 1 0 8 6
 // @hydro-local upscale_bilinear_rgb_f32 sw u32 scale.hydro 553 1 1 0 4 6
 // @hydro-local upscale_bilinear_rgb_f32 sh u32 scale.hydro 554 1 3 0 4 6
-// @hydro-local upscale_bilinear_rgb_f32 dw u32 scale.hydro 555 0 0 16 4 2
+// @hydro-local upscale_bilinear_rgb_f32 dw u32 scale.hydro 555 0 0 8 4 2
 // @hydro-local upscale_bilinear_rgb_f32 dh u32 scale.hydro 556 1 4 0 4 6
-// @hydro-local upscale_bilinear_rgb_f32 y0 u32 scale.hydro 557 0 0 24 4 2
-// @hydro-local upscale_bilinear_rgb_f32 y1 u32 scale.hydro 558 0 0 32 4 2
-// @hydro-local upscale_bilinear_rgb_f32 ss u64 scale.hydro 562 0 0 40 8 2
-// @hydro-local upscale_bilinear_rgb_f32 ds u64 scale.hydro 566 0 0 48 8 2
+// @hydro-local upscale_bilinear_rgb_f32 y0 u32 scale.hydro 557 0 0 16 4 2
+// @hydro-local upscale_bilinear_rgb_f32 y1 u32 scale.hydro 558 0 0 24 4 2
+// @hydro-local upscale_bilinear_rgb_f32 ss u64 scale.hydro 562 0 0 32 8 2
+// @hydro-local upscale_bilinear_rgb_f32 ds u64 scale.hydro 566 0 0 40 8 2
 // @hydro-local upscale_bilinear_rgb_f32 src_u u64 scale.hydro 570 1 2 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 dst_u u64 scale.hydro 571 0 0 56 8 2
-// @hydro-local upscale_bilinear_rgb_f32 sw_f f64 scale.hydro 572 0 0 64 8 2
-// @hydro-local upscale_bilinear_rgb_f32 sh_f f64 scale.hydro 573 0 0 72 8 2
-// @hydro-local upscale_bilinear_rgb_f32 dw_f f64 scale.hydro 574 0 0 80 8 2
-// @hydro-local upscale_bilinear_rgb_f32 dh_f f64 scale.hydro 575 0 0 88 8 2
-// @hydro-local upscale_bilinear_rgb_f32 maxx f64 scale.hydro 576 0 0 96 8 2
-// @hydro-local upscale_bilinear_rgb_f32 maxy f64 scale.hydro 577 0 0 104 8 2
-// @hydro-local upscale_bilinear_rgb_f32 sw64 u64 scale.hydro 578 0 0 112 8 2
-// @hydro-local upscale_bilinear_rgb_f32 sh64 u64 scale.hydro 579 0 0 120 8 2
-// @hydro-local upscale_bilinear_rgb_f32 y u64 scale.hydro 580 0 0 128 8 2
-// @hydro-local upscale_bilinear_rgb_f32 sy f64 scale.hydro 582 0 0 136 8 2
+// @hydro-local upscale_bilinear_rgb_f32 dst_u u64 scale.hydro 571 0 0 48 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sw_f f64 scale.hydro 572 0 0 56 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sh_f f64 scale.hydro 573 0 0 64 8 2
+// @hydro-local upscale_bilinear_rgb_f32 dw_f f64 scale.hydro 574 0 0 72 8 2
+// @hydro-local upscale_bilinear_rgb_f32 dh_f f64 scale.hydro 575 0 0 80 8 2
+// @hydro-local upscale_bilinear_rgb_f32 maxx f64 scale.hydro 576 0 0 88 8 2
+// @hydro-local upscale_bilinear_rgb_f32 maxy f64 scale.hydro 577 0 0 96 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sw64 u64 scale.hydro 578 0 0 104 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sh64 u64 scale.hydro 579 0 0 112 8 2
+// @hydro-local upscale_bilinear_rgb_f32 y u64 scale.hydro 580 0 0 120 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sy f64 scale.hydro 582 0 0 128 8 2
 // @hydro-local upscale_bilinear_rgb_f32 iy0 u64 scale.hydro 589 1 0 0 8 6
 // @hydro-local upscale_bilinear_rgb_f32 iy1 u64 scale.hydro 593 1 1 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 fy f64 scale.hydro 597 0 0 144 8 2
-// @hydro-local upscale_bilinear_rgb_f32 row0 u64 scale.hydro 598 0 0 152 8 2
-// @hydro-local upscale_bilinear_rgb_f32 row1 u64 scale.hydro 599 0 0 160 8 2
+// @hydro-local upscale_bilinear_rgb_f32 fy f64 scale.hydro 597 0 0 136 8 2
+// @hydro-local upscale_bilinear_rgb_f32 row0 u64 scale.hydro 598 0 0 144 8 2
+// @hydro-local upscale_bilinear_rgb_f32 row1 u64 scale.hydro 599 0 0 152 8 2
 // @hydro-local upscale_bilinear_rgb_f32 x u64 scale.hydro 600 1 3 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 sx f64 scale.hydro 602 0 0 168 8 2
+// @hydro-local upscale_bilinear_rgb_f32 sx f64 scale.hydro 602 0 0 160 8 2
 // @hydro-local upscale_bilinear_rgb_f32 ix0 u64 scale.hydro 609 1 0 0 8 6
 // @hydro-local upscale_bilinear_rgb_f32 ix1 u64 scale.hydro 613 1 1 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 fx f64 scale.hydro 617 0 0 176 8 2
+// @hydro-local upscale_bilinear_rgb_f32 fx f64 scale.hydro 617 0 0 168 8 2
 // @hydro-local upscale_bilinear_rgb_f32 o00 u64 scale.hydro 618 1 4 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 o10 u64 scale.hydro 619 0 0 184 8 2
-// @hydro-local upscale_bilinear_rgb_f32 o01 u64 scale.hydro 620 0 0 192 8 2
-// @hydro-local upscale_bilinear_rgb_f32 o11 u64 scale.hydro 621 0 0 200 8 2
-// @hydro-local upscale_bilinear_rgb_f32 doff u64 scale.hydro 622 0 0 208 8 2
+// @hydro-local upscale_bilinear_rgb_f32 o10 u64 scale.hydro 619 0 0 176 8 2
+// @hydro-local upscale_bilinear_rgb_f32 o01 u64 scale.hydro 620 0 0 184 8 2
+// @hydro-local upscale_bilinear_rgb_f32 o11 u64 scale.hydro 621 0 0 192 8 2
+// @hydro-local upscale_bilinear_rgb_f32 doff u64 scale.hydro 622 0 0 200 8 2
 // @hydro-local upscale_bilinear_rgb_f32 c u32 scale.hydro 623 1 1 0 4 6
 // @hydro-local upscale_bilinear_rgb_f32 c4 u64 scale.hydro 625 1 0 0 8 6
-// @hydro-local upscale_bilinear_rgb_f32 v00 f64 scale.hydro 626 0 0 216 8 2
-// @hydro-local upscale_bilinear_rgb_f32 v10 f64 scale.hydro 627 0 0 224 8 2
-// @hydro-local upscale_bilinear_rgb_f32 v01 f64 scale.hydro 628 0 0 232 8 2
-// @hydro-local upscale_bilinear_rgb_f32 v11 f64 scale.hydro 629 0 0 240 8 2
-// @hydro-local upscale_bilinear_rgb_f32 top f64 scale.hydro 630 0 0 248 8 2
-// @hydro-local upscale_bilinear_rgb_f32 bot f64 scale.hydro 631 0 0 256 8 2
-// @hydro-local upscale_bilinear_rgb_f32 val f64 scale.hydro 632 0 0 264 8 2
-// @hydro-local upscale_bilinear_rgb_f32 _rv f64 scale.hydro 633 0 0 272 8 2
+// @hydro-local upscale_bilinear_rgb_f32 v00 f64 scale.hydro 626 0 0 208 8 2
+// @hydro-local upscale_bilinear_rgb_f32 v10 f64 scale.hydro 627 0 0 216 8 2
+// @hydro-local upscale_bilinear_rgb_f32 v01 f64 scale.hydro 628 0 0 224 8 2
+// @hydro-local upscale_bilinear_rgb_f32 v11 f64 scale.hydro 629 0 0 232 8 2
+// @hydro-local upscale_bilinear_rgb_f32 top f64 scale.hydro 630 0 0 240 8 2
+// @hydro-local upscale_bilinear_rgb_f32 bot f64 scale.hydro 631 0 0 248 8 2
+// @hydro-local upscale_bilinear_rgb_f32 val f64 scale.hydro 632 0 0 256 8 2
+// @hydro-local upscale_bilinear_rgb_f32 _rv f64 scale.hydro 633 0 0 264 8 2
 // @loc scale.hydro:548
 align 4
 upscale_bilinear_rgb_f32:
@@ -4111,19 +4104,18 @@ upscale_bilinear_rgb_f32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l28: u64, l31: u64, l33: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l26: u64, l28: u64, l31: u64, l33: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64), align 16
 			r_s0 := a0
 			// @loc scale.hydro:549
 			a0 := r_s0
 			a1 = 12
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s1 := t0
 			// @loc scale.hydro:550
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc scale.hydro:551
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s1
 				goto .L98
 			end
 			// @loc scale.hydro:553
@@ -5108,15 +5100,15 @@ upscale_bilinear_rgb_f32:
 	end
 
 // @hydro-local resample_rgb_f32 desc const*ScaleDesc scale.hydro 644 1 1 0 8 7
-// @hydro-local resample_rgb_f32 rc i64 scale.hydro 645 0 0 16 8 2
+// @hydro-local resample_rgb_f32 rc i64 scale.hydro 645 1 0 0 8 6
 // @hydro-local resample_rgb_f32 sw u32 scale.hydro 650 1 3 0 4 6
 // @hydro-local resample_rgb_f32 dw u32 scale.hydro 651 1 0 0 4 6
 // @hydro-local resample_rgb_f32 dh u32 scale.hydro 652 1 4 0 4 6
 // @hydro-local resample_rgb_f32 y0 u32 scale.hydro 653 1 2 0 4 6
-// @hydro-local resample_rgb_f32 y1 u32 scale.hydro 654 0 0 24 4 2
-// @hydro-local resample_rgb_f32 ss u64 scale.hydro 658 0 0 32 8 2
-// @hydro-local resample_rgb_f32 ds u64 scale.hydro 662 0 0 40 8 2
-// @hydro-local resample_rgb_f32 row_bytes u64 scale.hydro 666 0 0 48 8 2
+// @hydro-local resample_rgb_f32 y1 u32 scale.hydro 654 0 0 16 4 2
+// @hydro-local resample_rgb_f32 ss u64 scale.hydro 658 0 0 24 8 2
+// @hydro-local resample_rgb_f32 ds u64 scale.hydro 662 0 0 32 8 2
+// @hydro-local resample_rgb_f32 row_bytes u64 scale.hydro 666 0 0 40 8 2
 // @hydro-local resample_rgb_f32 y u64 scale.hydro 667 1 2 0 8 6
 // @hydro-local resample_rgb_f32 so u64 scale.hydro 669 1 3 0 8 6
 // @hydro-local resample_rgb_f32 doff u64 scale.hydro 670 1 4 0 8 6
@@ -5129,19 +5121,18 @@ resample_rgb_f32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
 			r_s1 := a0
 			// @loc scale.hydro:645
 			a0 := r_s1
 			a1 = 12
 			invoke _scale_check
 			t0 := r0
-			mem64[stack + frame.l1] = t0
+			r_s0 := t0
 			// @loc scale.hydro:646
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc scale.hydro:647
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
+				r0 := r_s0
 				goto .L122
 			end
 			// @loc scale.hydro:649

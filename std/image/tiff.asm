@@ -2230,7 +2230,7 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _map_tif rc i32 tiff.hydro 367 0 0 0 4 3
+					// @hydro-local _map_tif rc i32 tiff.hydro 367 2 0 0 4 7
 					// @loc tiff.hydro:367
 					align 4
 					_map_tif:
@@ -2238,30 +2238,26 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							frame locals(l0: u64), align 16
-								t0 := a0
-								t0 = sext32(t0)
-								mem64[stack + frame.l0] = t0
-								// @loc tiff.hydro:368
-								if t0 == 0 then
-									// @loc tiff.hydro:369
-									r0 = 0
-									goto .L67
-								end
-								// @loc tiff.hydro:371
-								t0 = mem64[stack + frame.l0]
-								movi @t1, 18446744073709551615
-								if t0 == t1 then
-									// @loc tiff.hydro:372
-									movi @t0, 18446744073709551615
-									r0 := t0
-									goto .L67
-								end
-								// @loc tiff.hydro:374
-								movi @t0, 18446744073709551614
-								r0 := t0
-								.L67:
+							let r_s5 @ abi.arg0
+							r_s5 = sext32(r_s5)
+							// @loc tiff.hydro:368
+							if r_s5 == 0 then
+								// @loc tiff.hydro:369
+								r0 = 0
+								goto .L67
 							end
+							// @loc tiff.hydro:371
+							movi @t0, 18446744073709551615
+							if r_s5 == t0 then
+								// @loc tiff.hydro:372
+								movi @t0, 18446744073709551615
+								r0 := t0
+								goto .L67
+							end
+							// @loc tiff.hydro:374
+							movi @t0, 18446744073709551614
+							r0 := t0
+							.L67:
 							ret
 						end
 
@@ -2300,8 +2296,8 @@ contract _hydro_cb_44
 					// @hydro-local _read_first doc const*tif.TiffDoc tiff.hydro 386 1 1 0 8 7
 					// @hydro-local _read_first e const*tif.TiffEntry tiff.hydro 386 1 0 0 8 7
 					// @hydro-local _read_first outv *u64 tiff.hydro 386 1 2 0 8 7
-					// @hydro-local _read_first v u64 tiff.hydro 390 1 0 0 8 6
-					// @hydro-local _read_first rc i32 tiff.hydro 390 0 0 0 4 2
+					// @hydro-local _read_first v u64 tiff.hydro 390 1 1 0 8 6
+					// @hydro-local _read_first rc i32 tiff.hydro 390 1 0 0 4 6
 					// @loc tiff.hydro:386
 					align 4
 					_read_first:
@@ -2310,7 +2306,7 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 								r_s1 := a0
 								r_s0 := a1
 								r_s2 := a2
@@ -2327,21 +2323,19 @@ contract _hydro_cb_44
 								a1 := r_s0
 								a2 = 0
 								invoke tif.read_u64
-								r_s0 := r0
+								r_s1 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:391
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:392
-									t0 = mem64[stack + frame.l4]
-									if t0 == 0 then
+									if r_s0 == 0 then
 										t0 = 0
 										goto .L70
 									end
-									t0 = mem64[stack + frame.l4]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L70
 									end
@@ -2351,7 +2345,7 @@ contract _hydro_cb_44
 									goto .L69
 								end
 								// @loc tiff.hydro:394
-								t0 := r_s0
+								t0 := r_s1
 								mem64[r_s2] = t0
 								// @loc tiff.hydro:395
 								r0 = 0
@@ -2365,14 +2359,14 @@ contract _hydro_cb_44
 					// @hydro-local _walk_chain want_ifd u32 tiff.hydro 398 1 4 0 4 7
 					// @hydro-local _walk_chain out_ifd *u64 tiff.hydro 398 0 0 8 8 3
 					// @hydro-local _walk_chain out_pages *u32 tiff.hydro 398 0 0 16 8 3
-					// @hydro-local _walk_chain visited [256]u64 tiff.hydro 405 0 0 48 2048 2
+					// @hydro-local _walk_chain visited [256]u64 tiff.hydro 405 0 0 40 2048 2
 					// @hydro-local _walk_chain count u32 tiff.hydro 406 1 1 0 4 6
 					// @hydro-local _walk_chain found u32 tiff.hydro 407 0 0 24 4 2
 					// @hydro-local _walk_chain found_off u64 tiff.hydro 408 0 0 32 8 2
 					// @hydro-local _walk_chain off u64 tiff.hydro 409 1 2 0 8 6
 					// @hydro-local _walk_chain i u32 tiff.hydro 414 1 0 0 4 6
-					// @hydro-local _walk_chain iter tif.TiffIfdIter tiff.hydro 426 0 0 2096 40 2
-					// @hydro-local _walk_chain rc i32 tiff.hydro 427 0 0 40 4 2
+					// @hydro-local _walk_chain iter tif.TiffIfdIter tiff.hydro 426 0 0 2088 40 2
+					// @hydro-local _walk_chain rc i32 tiff.hydro 427 1 0 0 4 6
 					// @loc tiff.hydro:398
 					align 4
 					_walk_chain:
@@ -2388,7 +2382,7 @@ contract _hydro_cb_44
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l12: u64, l5: u8[2048], l11: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l5: u8[2048], l11: u8[40]), align 16
 								mem64[stack + frame.l4] = t0
 								r_s3 := a0
 								t0:32 := a1:32
@@ -2491,18 +2485,16 @@ contract _hydro_cb_44
 								invoke tif.ifd_open
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l12] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:428
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:429
-									t0 = mem64[stack + frame.l12]
-									if t0 == 0 then
+									if r_s0 == 0 then
 										t0 = 0
 										goto .L79
 									end
-									t0 = mem64[stack + frame.l12]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L79
 									end
@@ -2552,52 +2544,52 @@ contract _hydro_cb_44
 					// @hydro-local _parse_page m *_TiffMeta tiff.hydro 444 1 0 0 8 7
 					// @hydro-local _parse_page doc const*tif.TiffDoc tiff.hydro 444 1 1 0 8 7
 					// @hydro-local _parse_page ifd_off u64 tiff.hydro 444 1 2 0 8 7
-					// @hydro-local _parse_page iter tif.TiffIfdIter tiff.hydro 486 0 0 312 40 2
-					// @hydro-local _parse_page irc i32 tiff.hydro 487 0 0 24 4 2
-					// @hydro-local _parse_page e tif.TiffEntry tiff.hydro 492 0 0 352 32 2
-					// @hydro-local _parse_page rc i32 tiff.hydro 494 0 0 32 4 2
-					// @hydro-local _parse_page v u64 tiff.hydro 503 0 0 40 8 2
-					// @hydro-local _parse_page r1 i32 tiff.hydro 504 0 0 48 4 2
-					// @hydro-local _parse_page v2 u64 tiff.hydro 513 0 0 56 8 2
-					// @hydro-local _parse_page r2 i32 tiff.hydro 514 0 0 64 4 2
-					// @hydro-local _parse_page v3 u64 tiff.hydro 526 0 0 72 8 2
-					// @hydro-local _parse_page r3 i32 tiff.hydro 527 0 0 80 4 2
-					// @hydro-local _parse_page v4 u64 tiff.hydro 536 0 0 88 8 2
-					// @hydro-local _parse_page r4 i32 tiff.hydro 537 0 0 96 4 2
-					// @hydro-local _parse_page vf u64 tiff.hydro 547 0 0 104 8 2
-					// @hydro-local _parse_page rf i32 tiff.hydro 548 0 0 112 4 2
-					// @hydro-local _parse_page v5 u64 tiff.hydro 560 0 0 120 8 2
-					// @hydro-local _parse_page r5 i32 tiff.hydro 561 0 0 128 4 2
-					// @hydro-local _parse_page v6 u64 tiff.hydro 570 0 0 136 8 2
-					// @hydro-local _parse_page r6 i32 tiff.hydro 571 0 0 144 4 2
-					// @hydro-local _parse_page v7 u64 tiff.hydro 580 0 0 152 8 2
-					// @hydro-local _parse_page r7 i32 tiff.hydro 581 0 0 160 4 2
-					// @hydro-local _parse_page v8 u64 tiff.hydro 595 0 0 168 8 2
-					// @hydro-local _parse_page r8 i32 tiff.hydro 596 0 0 176 4 2
-					// @hydro-local _parse_page v9 u64 tiff.hydro 605 0 0 184 8 2
-					// @hydro-local _parse_page r9 i32 tiff.hydro 606 0 0 192 4 2
-					// @hydro-local _parse_page va u64 tiff.hydro 618 0 0 200 8 2
-					// @hydro-local _parse_page ra i32 tiff.hydro 619 0 0 208 4 2
-					// @hydro-local _parse_page vb u64 tiff.hydro 629 0 0 216 8 2
-					// @hydro-local _parse_page rb i32 tiff.hydro 630 0 0 224 4 2
+					// @hydro-local _parse_page iter tif.TiffIfdIter tiff.hydro 486 0 0 160 40 2
+					// @hydro-local _parse_page irc i32 tiff.hydro 487 1 2 0 4 6
+					// @hydro-local _parse_page e tif.TiffEntry tiff.hydro 492 0 0 200 32 2
+					// @hydro-local _parse_page rc i32 tiff.hydro 494 1 2 0 4 6
+					// @hydro-local _parse_page v u64 tiff.hydro 503 0 0 24 8 2
+					// @hydro-local _parse_page r1 i32 tiff.hydro 504 1 2 0 4 6
+					// @hydro-local _parse_page v2 u64 tiff.hydro 513 0 0 32 8 2
+					// @hydro-local _parse_page r2 i32 tiff.hydro 514 1 2 0 4 6
+					// @hydro-local _parse_page v3 u64 tiff.hydro 526 0 0 40 8 2
+					// @hydro-local _parse_page r3 i32 tiff.hydro 527 1 2 0 4 6
+					// @hydro-local _parse_page v4 u64 tiff.hydro 536 0 0 48 8 2
+					// @hydro-local _parse_page r4 i32 tiff.hydro 537 1 2 0 4 6
+					// @hydro-local _parse_page vf u64 tiff.hydro 547 0 0 56 8 2
+					// @hydro-local _parse_page rf i32 tiff.hydro 548 1 2 0 4 6
+					// @hydro-local _parse_page v5 u64 tiff.hydro 560 0 0 64 8 2
+					// @hydro-local _parse_page r5 i32 tiff.hydro 561 1 2 0 4 6
+					// @hydro-local _parse_page v6 u64 tiff.hydro 570 0 0 72 8 2
+					// @hydro-local _parse_page r6 i32 tiff.hydro 571 1 2 0 4 6
+					// @hydro-local _parse_page v7 u64 tiff.hydro 580 0 0 80 8 2
+					// @hydro-local _parse_page r7 i32 tiff.hydro 581 1 2 0 4 6
+					// @hydro-local _parse_page v8 u64 tiff.hydro 595 0 0 88 8 2
+					// @hydro-local _parse_page r8 i32 tiff.hydro 596 1 2 0 4 6
+					// @hydro-local _parse_page v9 u64 tiff.hydro 605 0 0 96 8 2
+					// @hydro-local _parse_page r9 i32 tiff.hydro 606 1 2 0 4 6
+					// @hydro-local _parse_page va u64 tiff.hydro 618 0 0 104 8 2
+					// @hydro-local _parse_page ra i32 tiff.hydro 619 1 2 0 4 6
+					// @hydro-local _parse_page vb u64 tiff.hydro 629 0 0 112 8 2
+					// @hydro-local _parse_page rb i32 tiff.hydro 630 1 2 0 4 6
 					// @hydro-local _parse_page bv u64 tiff.hydro 694 1 2 0 8 6
-					// @hydro-local _parse_page brc i32 tiff.hydro 694 0 0 232 4 2
+					// @hydro-local _parse_page brc i32 tiff.hydro 694 1 3 0 4 6
 					// @hydro-local _parse_page ci u64 tiff.hydro 705 1 2 0 8 6
-					// @hydro-local _parse_page bv2 u64 tiff.hydro 707 1 3 0 8 6
-					// @hydro-local _parse_page brc2 i32 tiff.hydro 707 0 0 240 4 2
+					// @hydro-local _parse_page bv2 u64 tiff.hydro 707 1 4 0 8 6
+					// @hydro-local _parse_page brc2 i32 tiff.hydro 707 1 3 0 4 6
 					// @hydro-local _parse_page sfv u64 tiff.hydro 727 1 2 0 8 6
-					// @hydro-local _parse_page sfrc i32 tiff.hydro 727 0 0 248 4 2
+					// @hydro-local _parse_page sfrc i32 tiff.hydro 727 1 3 0 4 6
 					// @hydro-local _parse_page si u64 tiff.hydro 738 1 2 0 8 6
-					// @hydro-local _parse_page sfv2 u64 tiff.hydro 740 1 3 0 8 6
-					// @hydro-local _parse_page sfrc2 i32 tiff.hydro 740 0 0 256 4 2
+					// @hydro-local _parse_page sfv2 u64 tiff.hydro 740 1 4 0 8 6
+					// @hydro-local _parse_page sfrc2 i32 tiff.hydro 740 1 3 0 4 6
 					// @hydro-local _parse_page exv u64 tiff.hydro 767 1 2 0 8 6
-					// @hydro-local _parse_page exrc i32 tiff.hydro 767 0 0 264 4 2
+					// @hydro-local _parse_page exrc i32 tiff.hydro 767 1 3 0 4 6
 					// @hydro-local _parse_page cm_entries u64 tiff.hydro 796 1 2 0 8 6
 					// @hydro-local _parse_page planar_planes u64 tiff.hydro 864 1 2 0 8 6
 					// @hydro-local _parse_page tw64 u64 tiff.hydro 877 1 3 0 8 6
 					// @hydro-local _parse_page tl64 u64 tiff.hydro 878 1 4 0 8 6
-					// @hydro-local _parse_page w64 u64 tiff.hydro 881 0 0 272 8 2
-					// @hydro-local _parse_page h64 u64 tiff.hydro 882 0 0 280 8 2
+					// @hydro-local _parse_page w64 u64 tiff.hydro 881 0 0 120 8 2
+					// @hydro-local _parse_page h64 u64 tiff.hydro 882 0 0 128 8 2
 					// @hydro-local _parse_page tiles_down u64 tiff.hydro 884 1 3 0 8 6
 					// @hydro-local _parse_page h64s u64 tiff.hydro 904 1 4 0 8 6
 					// @hydro-local _parse_page rps64 u64 tiff.hydro 905 1 3 0 8 6
@@ -2606,9 +2598,9 @@ contract _hydro_cb_44
 					// @hydro-local _parse_page bi u64 tiff.hydro 937 1 2 0 8 6
 					// @hydro-local _parse_page src_len64 u64 tiff.hydro 938 1 4 0 8 6
 					// @hydro-local _parse_page ov u64 tiff.hydro 940 1 3 0 8 6
-					// @hydro-local _parse_page orc i32 tiff.hydro 940 0 0 288 4 2
-					// @hydro-local _parse_page cv u64 tiff.hydro 944 0 0 296 8 2
-					// @hydro-local _parse_page crc i32 tiff.hydro 944 0 0 304 4 2
+					// @hydro-local _parse_page orc i32 tiff.hydro 940 0 0 136 4 2
+					// @hydro-local _parse_page cv u64 tiff.hydro 944 0 0 144 8 2
+					// @hydro-local _parse_page crc i32 tiff.hydro 944 0 0 152 4 2
 					// @hydro-local _parse_page codec_scratch u64 tiff.hydro 954 1 1 0 8 6
 					// @hydro-local _parse_page def_fmt u32 tiff.hydro 966 1 1 0 4 6
 					// @hydro-local _parse_page bpp_nat u64 tiff.hydro 967 1 3 0 8 6
@@ -2623,7 +2615,7 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l32: u64, l35: u64, l37: u64, l40: u64, l42: u64, l47: u64, l48: u64, l57: u64, l58: u64, l59: u64, l3: u8[40], l5: u8[32]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l7: u64, l9: u64, l11: u64, l13: u64, l15: u64, l17: u64, l19: u64, l21: u64, l23: u64, l25: u64, l27: u64, l29: u64, l47: u64, l48: u64, l57: u64, l58: u64, l59: u64, l3: u8[40], l5: u8[32]), align 16
 								r_s0 := a0
 								r_s1 := a1
 								r_s2 := a2
@@ -2756,18 +2748,16 @@ contract _hydro_cb_44
 								invoke tif.ifd_open
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s2 := t0
 								// @loc tiff.hydro:488
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc tiff.hydro:489
-									t0 = mem64[stack + frame.l4]
-									if t0 == 0 then
+									if r_s2 == 0 then
 										t0 = 0
 										goto .L81
 									end
-									t0 = mem64[stack + frame.l4]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s2 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L81
 									end
@@ -2787,25 +2777,22 @@ contract _hydro_cb_44
 								invoke tif.ifd_next
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l6] = t0
+								r_s2 := t0
 								// @loc tiff.hydro:495
-								movi @t1, 18446744073709551612
-								if t0 == t1 then
+								movi @t0, 18446744073709551612
+								if r_s2 == t0 then
 									// @loc tiff.hydro:496
 									goto .L83
 								end
 								// @loc tiff.hydro:498
-								t0 = mem64[stack + frame.l6]
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc tiff.hydro:499
-									t0 = mem64[stack + frame.l6]
-									if t0 == 0 then
+									if r_s2 == 0 then
 										t0 = 0
 										goto .L84
 									end
-									t0 = mem64[stack + frame.l6]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s2 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L84
 									end
@@ -2830,12 +2817,11 @@ contract _hydro_cb_44
 									invoke _read_first
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l8] = t0
+									r_s2 := t0
 									// @loc tiff.hydro:505
-									if t0 ~= 0 then
+									if r_s2 ~= 0 then
 										// @loc tiff.hydro:506
-										t0 = mem64[stack + frame.l8]
-										r0 := t0
+										r0 := r_s2
 										goto .L80
 									end
 									// @loc tiff.hydro:508
@@ -2874,12 +2860,11 @@ contract _hydro_cb_44
 										invoke _read_first
 										t0 := r0
 										t0 = sext32(t0)
-										mem64[stack + frame.l10] = t0
+										r_s2 := t0
 										// @loc tiff.hydro:515
-										if t0 ~= 0 then
+										if r_s2 ~= 0 then
 											// @loc tiff.hydro:516
-											t0 = mem64[stack + frame.l10]
-											r0 := t0
+											r0 := r_s2
 											goto .L80
 										end
 										// @loc tiff.hydro:518
@@ -2974,12 +2959,11 @@ contract _hydro_cb_44
 												invoke _read_first
 												t0 := r0
 												t0 = sext32(t0)
-												mem64[stack + frame.l12] = t0
+												r_s2 := t0
 												// @loc tiff.hydro:528
-												if t0 ~= 0 then
+												if r_s2 ~= 0 then
 													// @loc tiff.hydro:529
-													t0 = mem64[stack + frame.l12]
-													r0 := t0
+													r0 := r_s2
 													goto .L80
 												end
 												// @loc tiff.hydro:531
@@ -3011,12 +2995,11 @@ contract _hydro_cb_44
 													invoke _read_first
 													t0 := r0
 													t0 = sext32(t0)
-													mem64[stack + frame.l14] = t0
+													r_s2 := t0
 													// @loc tiff.hydro:538
-													if t0 ~= 0 then
+													if r_s2 ~= 0 then
 														// @loc tiff.hydro:539
-														t0 = mem64[stack + frame.l14]
-														r0 := t0
+														r0 := r_s2
 														goto .L80
 													end
 													// @loc tiff.hydro:541
@@ -3051,12 +3034,11 @@ contract _hydro_cb_44
 														invoke _read_first
 														t0 := r0
 														t0 = sext32(t0)
-														mem64[stack + frame.l16] = t0
+														r_s2 := t0
 														// @loc tiff.hydro:549
-														if t0 ~= 0 then
+														if r_s2 ~= 0 then
 															// @loc tiff.hydro:550
-															t0 = mem64[stack + frame.l16]
-															r0 := t0
+															r0 := r_s2
 															goto .L80
 														end
 														// @loc tiff.hydro:552
@@ -3143,12 +3125,11 @@ contract _hydro_cb_44
 																invoke _read_first
 																t0 := r0
 																t0 = sext32(t0)
-																mem64[stack + frame.l18] = t0
+																r_s2 := t0
 																// @loc tiff.hydro:562
-																if t0 ~= 0 then
+																if r_s2 ~= 0 then
 																	// @loc tiff.hydro:563
-																	t0 = mem64[stack + frame.l18]
-																	r0 := t0
+																	r0 := r_s2
 																	goto .L80
 																end
 																// @loc tiff.hydro:565
@@ -3186,12 +3167,11 @@ contract _hydro_cb_44
 																	invoke _read_first
 																	t0 := r0
 																	t0 = sext32(t0)
-																	mem64[stack + frame.l20] = t0
+																	r_s2 := t0
 																	// @loc tiff.hydro:572
-																	if t0 ~= 0 then
+																	if r_s2 ~= 0 then
 																		// @loc tiff.hydro:573
-																		t0 = mem64[stack + frame.l20]
-																		r0 := t0
+																		r0 := r_s2
 																		goto .L80
 																	end
 																	// @loc tiff.hydro:575
@@ -3230,12 +3210,11 @@ contract _hydro_cb_44
 																		invoke _read_first
 																		t0 := r0
 																		t0 = sext32(t0)
-																		mem64[stack + frame.l22] = t0
+																		r_s2 := t0
 																		// @loc tiff.hydro:582
-																		if t0 ~= 0 then
+																		if r_s2 ~= 0 then
 																			// @loc tiff.hydro:583
-																			t0 = mem64[stack + frame.l22]
-																			r0 := t0
+																			r0 := r_s2
 																			goto .L80
 																		end
 																		// @loc tiff.hydro:585
@@ -3329,12 +3308,11 @@ contract _hydro_cb_44
 																				invoke _read_first
 																				t0 := r0
 																				t0 = sext32(t0)
-																				mem64[stack + frame.l24] = t0
+																				r_s2 := t0
 																				// @loc tiff.hydro:597
-																				if t0 ~= 0 then
+																				if r_s2 ~= 0 then
 																					// @loc tiff.hydro:598
-																					t0 = mem64[stack + frame.l24]
-																					r0 := t0
+																					r0 := r_s2
 																					goto .L80
 																				end
 																				// @loc tiff.hydro:600
@@ -3366,12 +3344,11 @@ contract _hydro_cb_44
 																					invoke _read_first
 																					t0 := r0
 																					t0 = sext32(t0)
-																					mem64[stack + frame.l26] = t0
+																					r_s2 := t0
 																					// @loc tiff.hydro:607
-																					if t0 ~= 0 then
+																					if r_s2 ~= 0 then
 																						// @loc tiff.hydro:608
-																						t0 = mem64[stack + frame.l26]
-																						r0 := t0
+																						r0 := r_s2
 																						goto .L80
 																					end
 																					// @loc tiff.hydro:610
@@ -3459,12 +3436,11 @@ contract _hydro_cb_44
 																							invoke _read_first
 																							t0 := r0
 																							t0 = sext32(t0)
-																							mem64[stack + frame.l28] = t0
+																							r_s2 := t0
 																							// @loc tiff.hydro:620
-																							if t0 ~= 0 then
+																							if r_s2 ~= 0 then
 																								// @loc tiff.hydro:621
-																								t0 = mem64[stack + frame.l28]
-																								r0 := t0
+																								r0 := r_s2
 																								goto .L80
 																							end
 																							// @loc tiff.hydro:623
@@ -3499,12 +3475,11 @@ contract _hydro_cb_44
 																								invoke _read_first
 																								t0 := r0
 																								t0 = sext32(t0)
-																								mem64[stack + frame.l30] = t0
+																								r_s2 := t0
 																								// @loc tiff.hydro:631
-																								if t0 ~= 0 then
+																								if r_s2 ~= 0 then
 																									// @loc tiff.hydro:632
-																									t0 = mem64[stack + frame.l30]
-																									r0 := t0
+																									r0 := r_s2
 																									goto .L80
 																								end
 																								// @loc tiff.hydro:634
@@ -3756,11 +3731,11 @@ contract _hydro_cb_44
 									r_s2 := r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l32] = t0
+									r_s3 := t0
 									// @loc tiff.hydro:695
-									if t0 ~= 0 then
+									if r_s3 ~= 0 then
 										// @loc tiff.hydro:696
-										a0 = mem64[stack + frame.l32]
+										a0 := r_s3
 										invoke _map_tif
 										goto .L80
 									end
@@ -3818,20 +3793,20 @@ contract _hydro_cb_44
 									a1 := t0
 									a2 := r_s2
 									invoke tif.read_u64
-									r_s3 := r0
+									r_s4 := r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l35] = t0
+									r_s3 := t0
 									// @loc tiff.hydro:708
-									if t0 ~= 0 then
+									if r_s3 ~= 0 then
 										// @loc tiff.hydro:709
-										a0 = mem64[stack + frame.l35]
+										a0 := r_s3
 										invoke _map_tif
 										goto .L80
 									end
 									// @loc tiff.hydro:711
 									t0 = mem32[r_s0 + 8]
-									if r_s3 ~= t0 then
+									if r_s4 ~= t0 then
 										// @loc tiff.hydro:712
 										movi @t0, 18446744073709551613
 										r0 := t0
@@ -3897,11 +3872,11 @@ contract _hydro_cb_44
 									r_s2 := r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l37] = t0
+									r_s3 := t0
 									// @loc tiff.hydro:728
-									if t0 ~= 0 then
+									if r_s3 ~= 0 then
 										// @loc tiff.hydro:729
-										a0 = mem64[stack + frame.l37]
+										a0 := r_s3
 										invoke _map_tif
 										goto .L80
 									end
@@ -3959,20 +3934,20 @@ contract _hydro_cb_44
 									a1 := t0
 									a2 := r_s2
 									invoke tif.read_u64
-									r_s3 := r0
+									r_s4 := r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l40] = t0
+									r_s3 := t0
 									// @loc tiff.hydro:741
-									if t0 ~= 0 then
+									if r_s3 ~= 0 then
 										// @loc tiff.hydro:742
-										a0 = mem64[stack + frame.l40]
+										a0 := r_s3
 										invoke _map_tif
 										goto .L80
 									end
 									// @loc tiff.hydro:744
 									t0 = mem32[r_s0 + 36]
-									if r_s3 ~= t0 then
+									if r_s4 ~= t0 then
 										// @loc tiff.hydro:745
 										movi @t0, 18446744073709551613
 										r0 := t0
@@ -4047,11 +4022,11 @@ contract _hydro_cb_44
 								r_s2 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l42] = t0
+								r_s3 := t0
 								// @loc tiff.hydro:768
-								if t0 ~= 0 then
+								if r_s3 ~= 0 then
 									// @loc tiff.hydro:769
-									a0 = mem64[stack + frame.l42]
+									a0 := r_s3
 									invoke _map_tif
 									goto .L80
 								end
@@ -5302,13 +5277,13 @@ contract _hydro_cb_44
 					// @hydro-local decode_header src const*u8 tiff.hydro 1079 1 0 0 8 7
 					// @hydro-local decode_header src_len usize tiff.hydro 1079 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo tiff.hydro 1079 1 1 0 8 7
-					// @hydro-local decode_header doc tif.TiffDoc tiff.hydro 1083 0 0 40 32 2
-					// @hydro-local decode_header orc i32 tiff.hydro 1084 0 0 0 4 2
-					// @hydro-local decode_header dummy u64 tiff.hydro 1088 0 0 8 8 2
-					// @hydro-local decode_header pages u32 tiff.hydro 1089 0 0 16 4 2
-					// @hydro-local decode_header wrc i32 tiff.hydro 1090 0 0 24 4 2
-					// @hydro-local decode_header m _TiffMeta tiff.hydro 1097 0 0 72 512 2
-					// @hydro-local decode_header prc i32 tiff.hydro 1098 0 0 32 4 2
+					// @hydro-local decode_header doc tif.TiffDoc tiff.hydro 1083 0 0 16 32 2
+					// @hydro-local decode_header orc i32 tiff.hydro 1084 1 0 0 4 6
+					// @hydro-local decode_header dummy u64 tiff.hydro 1088 0 0 0 8 2
+					// @hydro-local decode_header pages u32 tiff.hydro 1089 0 0 8 4 2
+					// @hydro-local decode_header wrc i32 tiff.hydro 1090 1 0 0 4 6
+					// @hydro-local decode_header m _TiffMeta tiff.hydro 1097 0 0 48 512 2
+					// @hydro-local decode_header prc i32 tiff.hydro 1098 1 0 0 4 6
 					// @loc tiff.hydro:1079
 					align 4
 					decode_header:
@@ -5317,7 +5292,7 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l3: u8[32], l8: u8[512]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l5: u64, l6: u64, l3: u8[32], l8: u8[512]), outargs 48, align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -5343,18 +5318,16 @@ contract _hydro_cb_44
 								invoke tif.open
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1085
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1086
-									t0 = mem64[stack + frame.l4]
-									if t0 == 0 then
+									if r_s0 == 0 then
 										t0 = 0
 										goto .L163
 									end
-									t0 = mem64[stack + frame.l4]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L163
 									end
@@ -5387,12 +5360,11 @@ contract _hydro_cb_44
 								invoke _walk_chain
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1091
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1092
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s0
 									goto .L160
 								end
 								// @loc tiff.hydro:1094
@@ -5415,12 +5387,11 @@ contract _hydro_cb_44
 								invoke _parse_page
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l9] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1099
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1100
-									t0 = mem64[stack + frame.l9]
-									r0 := t0
+									r0 := r_s0
 									goto .L160
 								end
 								// @loc tiff.hydro:1102
@@ -7080,66 +7051,66 @@ contract _hydro_cb_44
 					// @hydro-local decode dst_cap u64 tiff.hydro 1370 1 3 0 8 6
 					// @hydro-local decode scratch *u8 tiff.hydro 1371 0 0 40 8 2
 					// @hydro-local decode scratch_len u64 tiff.hydro 1372 1 4 0 8 6
-					// @hydro-local decode doc tif.TiffDoc tiff.hydro 1377 0 0 280 32 2
-					// @hydro-local decode orc i32 tiff.hydro 1378 0 0 48 4 2
-					// @hydro-local decode ifd_off u64 tiff.hydro 1382 0 0 56 8 2
-					// @hydro-local decode pages u32 tiff.hydro 1383 0 0 64 4 2
-					// @hydro-local decode wrc i32 tiff.hydro 1384 0 0 72 4 2
-					// @hydro-local decode m _TiffMeta tiff.hydro 1389 0 0 312 512 2
-					// @hydro-local decode prc i32 tiff.hydro 1390 0 0 80 4 2
-					// @hydro-local decode fmt u32 tiff.hydro 1395 0 0 88 4 2
-					// @hydro-local decode out_ch u32 tiff.hydro 1399 0 0 96 4 2
-					// @hydro-local decode out_depth u32 tiff.hydro 1400 0 0 104 4 2
+					// @hydro-local decode doc tif.TiffDoc tiff.hydro 1377 0 0 240 32 2
+					// @hydro-local decode orc i32 tiff.hydro 1378 1 0 0 4 6
+					// @hydro-local decode ifd_off u64 tiff.hydro 1382 0 0 48 8 2
+					// @hydro-local decode pages u32 tiff.hydro 1383 0 0 56 4 2
+					// @hydro-local decode wrc i32 tiff.hydro 1384 1 0 0 4 6
+					// @hydro-local decode m _TiffMeta tiff.hydro 1389 0 0 272 512 2
+					// @hydro-local decode prc i32 tiff.hydro 1390 1 0 0 4 6
+					// @hydro-local decode fmt u32 tiff.hydro 1395 0 0 64 4 2
+					// @hydro-local decode out_ch u32 tiff.hydro 1399 0 0 72 4 2
+					// @hydro-local decode out_depth u32 tiff.hydro 1400 0 0 80 4 2
 					// @hydro-local decode dst_bpp u64 tiff.hydro 1404 1 1 0 8 6
 					// @hydro-local decode pixels u64 tiff.hydro 1405 1 0 0 8 6
-					// @hydro-local decode total u64 tiff.hydro 1409 0 0 112 8 2
+					// @hydro-local decode total u64 tiff.hydro 1409 0 0 88 8 2
 					// @hydro-local decode codec_scratch u64 tiff.hydro 1423 1 0 0 8 6
 					// @hydro-local decode block_ptr *u8 tiff.hydro 1429 1 0 0 8 6
-					// @hydro-local decode ctx _DecCtx tiff.hydro 1431 0 0 824 40 2
-					// @hydro-local decode pal_rgb [768]u8 tiff.hydro 1446 0 0 864 768 2
+					// @hydro-local decode ctx _DecCtx tiff.hydro 1431 0 0 784 40 2
+					// @hydro-local decode pal_rgb [768]u8 tiff.hydro 1446 0 0 824 768 2
 					// @hydro-local decode entries u64 tiff.hydro 1448 1 2 0 8 6
 					// @hydro-local decode pi u64 tiff.hydro 1449 1 1 0 8 6
 					// @hydro-local decode rv u64 tiff.hydro 1451 1 3 0 8 6
-					// @hydro-local decode rrc i32 tiff.hydro 1451 0 0 120 4 2
+					// @hydro-local decode rrc i32 tiff.hydro 1451 1 4 0 4 6
 					// @hydro-local decode gv u64 tiff.hydro 1455 1 4 0 8 6
-					// @hydro-local decode grc i32 tiff.hydro 1455 0 0 128 4 2
-					// @hydro-local decode bv u64 tiff.hydro 1459 0 0 136 8 2
-					// @hydro-local decode brc i32 tiff.hydro 1459 0 0 144 4 2
-					// @hydro-local decode env _BlockDec tiff.hydro 1470 0 0 1632 48 2
-					// @hydro-local decode is_planar bool tiff.hydro 1478 0 0 152 1 2
-					// @hydro-local decode bi u64 tiff.hydro 1479 0 0 160 8 2
-					// @hydro-local decode plane u32 tiff.hydro 1481 0 0 168 4 2
+					// @hydro-local decode grc i32 tiff.hydro 1455 0 0 96 4 2
+					// @hydro-local decode bv u64 tiff.hydro 1459 0 0 104 8 2
+					// @hydro-local decode brc i32 tiff.hydro 1459 0 0 112 4 2
+					// @hydro-local decode env _BlockDec tiff.hydro 1470 0 0 1592 48 2
+					// @hydro-local decode is_planar bool tiff.hydro 1478 0 0 120 1 2
+					// @hydro-local decode bi u64 tiff.hydro 1479 0 0 128 8 2
+					// @hydro-local decode plane u32 tiff.hydro 1481 0 0 136 4 2
 					// @hydro-local decode in_plane u64 tiff.hydro 1482 1 2 0 8 6
-					// @hydro-local decode x0 u64 tiff.hydro 1487 0 0 176 8 2
-					// @hydro-local decode y0 u64 tiff.hydro 1488 0 0 184 8 2
-					// @hydro-local decode w_this u64 tiff.hydro 1489 0 0 192 8 2
-					// @hydro-local decode h_this u64 tiff.hydro 1490 0 0 200 8 2
+					// @hydro-local decode x0 u64 tiff.hydro 1487 0 0 144 8 2
+					// @hydro-local decode y0 u64 tiff.hydro 1488 0 0 152 8 2
+					// @hydro-local decode w_this u64 tiff.hydro 1489 0 0 160 8 2
+					// @hydro-local decode h_this u64 tiff.hydro 1490 0 0 168 8 2
 					// @hydro-local decode full_rows u64 tiff.hydro 1491 1 3 0 8 6
 					// @hydro-local decode expected u64 tiff.hydro 1492 1 1 0 8 6
 					// @hydro-local decode tx u64 tiff.hydro 1494 1 4 0 8 6
-					// @hydro-local decode ty u64 tiff.hydro 1495 0 0 208 8 2
+					// @hydro-local decode ty u64 tiff.hydro 1495 0 0 176 8 2
 					// @hydro-local decode rem_w u64 tiff.hydro 1498 1 4 0 8 6
 					// @hydro-local decode rem_h u64 tiff.hydro 1503 1 4 0 8 6
 					// @hydro-local decode rem_h2 u64 tiff.hydro 1514 1 2 0 8 6
-					// @hydro-local decode drc i32 tiff.hydro 1523 0 0 216 4 2
+					// @hydro-local decode drc i32 tiff.hydro 1523 1 2 0 4 6
 					// @hydro-local decode py u64 tiff.hydro 1539 1 2 0 8 6
 					// @hydro-local decode row_off u64 tiff.hydro 1541 1 4 0 8 6
 					// @hydro-local decode px u64 tiff.hydro 1542 1 1 0 8 6
 					// @hydro-local decode raw u32 tiff.hydro 1544 1 3 0 4 6
-					// @hydro-local decode cy u64 tiff.hydro 1551 0 0 224 8 2
+					// @hydro-local decode cy u64 tiff.hydro 1551 0 0 184 8 2
 					// @hydro-local decode row_off2 u64 tiff.hydro 1553 1 1 0 8 6
 					// @hydro-local decode cx u64 tiff.hydro 1554 1 2 0 8 6
 					// @hydro-local decode sx u64 tiff.hydro 1556 1 4 0 8 6
-					// @hydro-local decode sy u64 tiff.hydro 1557 0 0 232 8 2
-					// @hydro-local decode pix _Pix tiff.hydro 1558 0 0 1680 16 2
+					// @hydro-local decode sy u64 tiff.hydro 1557 0 0 192 8 2
+					// @hydro-local decode pix _Pix tiff.hydro 1558 0 0 1640 16 2
 					// @hydro-local decode pidx u32 tiff.hydro 1560 1 3 0 4 6
-					// @hydro-local decode entries2 u64 tiff.hydro 1561 0 0 240 8 2
+					// @hydro-local decode entries2 u64 tiff.hydro 1561 0 0 200 8 2
 					// @hydro-local decode chb u64 tiff.hydro 1571 1 3 0 8 6
-					// @hydro-local decode base u64 tiff.hydro 1572 0 0 248 8 2
+					// @hydro-local decode base u64 tiff.hydro 1572 0 0 208 8 2
 					// @hydro-local decode gv u32 tiff.hydro 1573 1 3 0 4 6
-					// @hydro-local decode maxv2 u32 tiff.hydro 1575 0 0 256 4 2
-					// @hydro-local decode av u32 tiff.hydro 1578 0 0 264 4 2
-					// @hydro-local decode chb2 u64 tiff.hydro 1588 0 0 272 8 2
+					// @hydro-local decode maxv2 u32 tiff.hydro 1575 0 0 216 4 2
+					// @hydro-local decode av u32 tiff.hydro 1578 0 0 224 4 2
+					// @hydro-local decode chb2 u64 tiff.hydro 1588 0 0 232 8 2
 					// @hydro-local decode base2 u64 tiff.hydro 1589 1 3 0 8 6
 					// @hydro-local decode fout *it.FrameInfo tiff.hydro 1609 1 0 0 8 6
 					// @loc tiff.hydro:1363
@@ -7150,7 +7121,7 @@ contract _hydro_cb_44
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l27: u64, l29: u64, l30: u64, l31: u64, l33: u64, l34: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l48: u64, l53: u64, l57: u64, l60: u64, l62: u64, l64: u64, l65: u64, l66: u64, l7: u8[32], l12: u8[512], l22: u8[40], l23: u8[768], l32: u8[48], l58: u8[16]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64, l5: u64, l9: u64, l10: u64, l14: u64, l15: u64, l16: u64, l19: u64, l29: u64, l30: u64, l31: u64, l33: u64, l34: u64, l35: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l53: u64, l57: u64, l60: u64, l62: u64, l64: u64, l65: u64, l66: u64, l7: u8[32], l12: u8[512], l22: u8[40], l23: u8[768], l32: u8[48], l58: u8[16]), outargs 48, align 16
 								mem64[stack + frame.l0] = a0
 								// @loc tiff.hydro:1364
 								t0 := a0
@@ -7208,18 +7179,16 @@ contract _hydro_cb_44
 								invoke tif.open
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l8] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1379
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1380
-									t0 = mem64[stack + frame.l8]
-									if t0 == 0 then
+									if r_s0 == 0 then
 										t0 = 0
 										goto .L202
 									end
-									t0 = mem64[stack + frame.l8]
-									movi @t1, 18446744073709551615
-									if t0 == t1 then
+									movi @t0, 18446744073709551615
+									if r_s0 == t0 then
 										movi @t0, 18446744073709551615
 										goto .L202
 									end
@@ -7254,12 +7223,11 @@ contract _hydro_cb_44
 								invoke _walk_chain
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l11] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1385
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1386
-									t0 = mem64[stack + frame.l11]
-									r0 := t0
+									r0 := r_s0
 									goto .L199
 								end
 								// @loc tiff.hydro:1389
@@ -7272,12 +7240,11 @@ contract _hydro_cb_44
 								invoke _parse_page
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l13] = t0
+								r_s0 := t0
 								// @loc tiff.hydro:1391
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc tiff.hydro:1392
-									t0 = mem64[stack + frame.l13]
-									r0 := t0
+									r0 := r_s0
 									goto .L199
 								end
 								// @loc tiff.hydro:1395
@@ -7552,9 +7519,9 @@ contract _hydro_cb_44
 									r_s3 := r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l27] = t0
+									r_s4 := t0
 									// @loc tiff.hydro:1452
-									if t0 ~= 0 then
+									if r_s4 ~= 0 then
 										// @loc tiff.hydro:1453
 										movi @t0, 18446744073709551614
 										r0 := t0
@@ -7924,12 +7891,11 @@ contract _hydro_cb_44
 								invoke _decompress_block
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l48] = t0
+								r_s2 := t0
 								// @loc tiff.hydro:1524
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc tiff.hydro:1525
-									t0 = mem64[stack + frame.l48]
-									r0 := t0
+									r0 := r_s2
 									goto .L199
 								end
 								// @loc tiff.hydro:1527
@@ -10461,5 +10427,5 @@ contract _hydro_cb_44
 					// @hydro-input kind=asm path=std/compress/packbits.asm ver=1.0.0 blake3=b596fa52cbab86e93194662b885b76488a61a059f8cbb7769abdfc1b6ba78fb8
 					// @hydro-input kind=hydro path=std/image/tiff.hydro ver=1.0.0 blake3=392d1a6b1de7b631a749db295ee9b2009da34a4c96f4691d8a8acd40f0418503
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=asm path=std/parse/tiff_ifd.asm ver=1.0.0 blake3=148c5df6765bc126b78675b0ada50b8e60439ebdf70afd7124ec78493ada36ae
+					// @hydro-input kind=asm path=std/parse/tiff_ifd.asm ver=1.0.0 blake3=1561cc6d0f082241c430dae2e636433d0e71bb7049f2263016b7aeca34879d27
 					// @hydro-provenance-end

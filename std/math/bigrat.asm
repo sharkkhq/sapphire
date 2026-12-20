@@ -1432,7 +1432,7 @@ bi_set_zero:
 
 // @hydro-local bi_set_u64 x *BigInt bigrat.hydro 197 1 0 0 8 7
 // @hydro-local bi_set_u64 mag u64 bigrat.hydro 197 1 1 0 8 7
-// @hydro-local bi_set_u64 sgn i32 bigrat.hydro 197 0 0 0 4 3
+// @hydro-local bi_set_u64 sgn i32 bigrat.hydro 197 1 2 0 4 7
 // @loc bigrat.hydro:197
 align 4
 bi_set_u64:
@@ -1440,19 +1440,17 @@ bi_set_u64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
 			r_s1 := a1
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
+			r_s2 := a2
+			r_s2 = sext32(r_s2)
 			// @loc bigrat.hydro:198
 			if r_s1 == 0 then
 				goto .L14
 			end
-			t0 = mem64[stack + frame.l2]
-			if t0 ~= 0 then
+			if r_s2 ~= 0 then
 				goto .L13
 			end
 			.L14:
@@ -1489,8 +1487,7 @@ bi_set_u64:
 			t0 = 0
 			mem32[t1] = t0
 			// @loc bigrat.hydro:204
-			t0 = mem64[stack + frame.l2]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc bigrat.hydro:205
 				t0 := r_s0
 				t0 += 24
@@ -1511,7 +1508,7 @@ bi_set_u64:
 	end
 
 // @hydro-local bi_set_i64 x *BigInt bigrat.hydro 211 1 0 0 8 7
-// @hydro-local bi_set_i64 v i64 bigrat.hydro 211 0 0 8 8 3
+// @hydro-local bi_set_i64 v i64 bigrat.hydro 211 1 1 0 8 7
 // @loc bigrat.hydro:211
 align 4
 bi_set_i64:
@@ -1519,13 +1516,12 @@ bi_set_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(e0: u64, l1: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
-			mem64[stack + frame.l1] = a1
+			r_s1 := a1
 			// @loc bigrat.hydro:212
-			t0 := a1
-			if t0 == 0 then
+			if r_s1 == 0 then
 				// @loc bigrat.hydro:213
 				t0 := r_s0
 				t0 += 8
@@ -1546,13 +1542,12 @@ bi_set_i64:
 				// @loc bigrat.hydro:214
 			else
 				// @loc bigrat.hydro:215
-				t0 = mem64[stack + frame.l1]
-				if t0 >s 0 then
+				if r_s1 >s 0 then
 					// @loc bigrat.hydro:216
 					t0 := r_s0
 					t0 += 8
 					t1 := t0
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s1
 					mem64[t1] = t0
 					// @loc bigrat.hydro:217
 					t0 := r_s0
@@ -1571,7 +1566,7 @@ bi_set_i64:
 					t0 := r_s0
 					t0 += 8
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s1
 					t1 := t0
 					t0 = 0
 					t0 -= t1
@@ -1601,7 +1596,7 @@ bi_set_i64:
 // @hydro-local bi_copy src const*BigInt bigrat.hydro 227 1 1 0 8 7
 // @hydro-local bi_copy slen u32 bigrat.hydro 231 1 3 0 4 6
 // @hydro-local bi_copy sv u64 bigrat.hydro 233 1 3 0 8 6
-// @hydro-local bi_copy ss i32 bigrat.hydro 234 0 0 8 4 2
+// @hydro-local bi_copy ss i32 bigrat.hydro 234 1 4 0 4 6
 // @hydro-local bi_copy dl *u32 bigrat.hydro 247 1 3 0 8 6
 // @hydro-local bi_copy sl const*u32 bigrat.hydro 248 1 4 0 8 6
 // @hydro-local bi_copy i u32 bigrat.hydro 249 1 0 0 4 6
@@ -1613,7 +1608,7 @@ bi_copy:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
@@ -1641,7 +1636,7 @@ bi_copy:
 				// @loc bigrat.hydro:234
 				t0 := r_s1
 				t0 = smem32[t0 + 24]
-				mem64[stack + frame.l5] = t0
+				r_s4 := t0
 				// @loc bigrat.hydro:235
 				t0 := r_s2
 				t0 += 8
@@ -1658,7 +1653,7 @@ bi_copy:
 				t0 := r_s2
 				t0 += 24
 				t1 := t0
-				t0 = mem64[stack + frame.l5]
+				t0 := r_s4
 				mem32[t1] = t0
 				// @loc bigrat.hydro:238
 				r0 = 1
@@ -2117,7 +2112,7 @@ bi_cmp_abs:
 
 // @hydro-local bi_cmp x const*BigInt bigrat.hydro 325 1 0 0 8 7
 // @hydro-local bi_cmp y const*BigInt bigrat.hydro 325 1 1 0 8 7
-// @hydro-local bi_cmp c i32 bigrat.hydro 333 0 0 8 4 2
+// @hydro-local bi_cmp c i32 bigrat.hydro 333 1 1 0 4 6
 // @loc bigrat.hydro:325
 align 4
 bi_cmp:
@@ -2126,7 +2121,7 @@ bi_cmp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc bigrat.hydro:326
@@ -2172,21 +2167,20 @@ bi_cmp:
 			invoke bi_cmp_abs
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
+			r_s1 := t0
 			// @loc bigrat.hydro:334
 			t0 := r_s0
 			t0 = smem32[t0 + 24]
 			if t0 <s 0 then
 				// @loc bigrat.hydro:335
-				t0 = mem64[stack + frame.l2]
+				t0 := r_s1
 				t0 = -t0
 				t0 = sext32(t0)
 				r0 := t0
 				goto .L38
 			end
 			// @loc bigrat.hydro:337
-			t0 = mem64[stack + frame.l2]
-			r0 := t0
+			r0 := r_s1
 			.L38:
 		end
 		ret
@@ -2629,7 +2623,7 @@ _bi_sub_mag:
 // @hydro-local bi_add dst *BigInt bigrat.hydro 437 1 2 0 8 7
 // @hydro-local bi_add x const*BigInt bigrat.hydro 437 1 0 0 8 7
 // @hydro-local bi_add y const*BigInt bigrat.hydro 437 1 1 0 8 7
-// @hydro-local bi_add c i32 bigrat.hydro 447 0 0 8 4 2
+// @hydro-local bi_add c i32 bigrat.hydro 447 1 4 0 4 6
 // @loc bigrat.hydro:437
 align 4
 bi_add:
@@ -2637,8 +2631,8 @@ bi_add:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u64), outargs 48, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), outargs 48, align 16
 			r_s3 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -2697,9 +2691,9 @@ bi_add:
 			invoke bi_cmp_abs
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s4 := t0
 			// @loc bigrat.hydro:448
-			if t0 == 0 then
+			if r_s4 == 0 then
 				// @loc bigrat.hydro:449
 				t0 := r_s2
 				t0 += 8
@@ -2722,8 +2716,7 @@ bi_add:
 				goto .L50
 			else
 				// @loc bigrat.hydro:451
-				t0 = mem64[stack + frame.l4]
-				if t0 >s 0 then
+				if r_s4 >s 0 then
 					// @loc bigrat.hydro:452
 					a0 := r_s3
 					a1 := r_s2
@@ -2766,7 +2759,7 @@ bi_add:
 // @hydro-local bi_sub dst *BigInt bigrat.hydro 457 1 1 0 8 7
 // @hydro-local bi_sub x const*BigInt bigrat.hydro 457 1 0 0 8 7
 // @hydro-local bi_sub y const*BigInt bigrat.hydro 457 1 2 0 8 7
-// @hydro-local bi_sub c i32 bigrat.hydro 471 0 0 8 4 2
+// @hydro-local bi_sub c i32 bigrat.hydro 471 1 4 0 4 6
 // @loc bigrat.hydro:457
 align 4
 bi_sub:
@@ -2774,8 +2767,8 @@ bi_sub:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u64), outargs 48, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), outargs 48, align 16
 			r_s3 := a0
 			r_s1 := a1
 			r_s0 := a2
@@ -2859,9 +2852,9 @@ bi_sub:
 			invoke bi_cmp_abs
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s4 := t0
 			// @loc bigrat.hydro:472
-			if t0 == 0 then
+			if r_s4 == 0 then
 				// @loc bigrat.hydro:473
 				t0 := r_s1
 				t0 += 8
@@ -2884,8 +2877,7 @@ bi_sub:
 				goto .L52
 			else
 				// @loc bigrat.hydro:475
-				t0 = mem64[stack + frame.l4]
-				if t0 >s 0 then
+				if r_s4 >s 0 then
 					// @loc bigrat.hydro:476
 					a0 := r_s3
 					a1 := r_s1
@@ -3299,45 +3291,45 @@ _clz32:
 // @hydro-local bi_divmod_trunc r_sgn i32 bigrat.hydro 576 0 0 72 4 2
 // @hydro-local bi_divmod_trunc qv u64 bigrat.hydro 580 1 0 0 8 6
 // @hydro-local bi_divmod_trunc rv u64 bigrat.hydro 581 1 1 0 8 6
-// @hydro-local bi_divmod_trunc cmp i32 bigrat.hydro 591 0 0 80 4 2
-// @hydro-local bi_divmod_trunc rtmp BigInt bigrat.hydro 593 0 0 264 32 2
-// @hydro-local bi_divmod_trunc ok_r bool bigrat.hydro 604 1 0 0 1 6
-// @hydro-local bi_divmod_trunc lx u32 bigrat.hydro 619 0 0 88 4 2
+// @hydro-local bi_divmod_trunc cmp i32 bigrat.hydro 591 1 0 0 4 6
+// @hydro-local bi_divmod_trunc rtmp BigInt bigrat.hydro 593 0 0 256 32 2
+// @hydro-local bi_divmod_trunc ok_r bool bigrat.hydro 604 1 1 0 1 6
+// @hydro-local bi_divmod_trunc lx u32 bigrat.hydro 619 0 0 80 4 2
 // @hydro-local bi_divmod_trunc ly u32 bigrat.hydro 620 1 3 0 4 6
-// @hydro-local bi_divmod_trunc d u64 bigrat.hydro 624 0 0 96 8 2
-// @hydro-local bi_divmod_trunc qtmp BigInt bigrat.hydro 625 0 0 296 32 2
-// @hydro-local bi_divmod_trunc ql *u32 bigrat.hydro 631 0 0 104 8 2
+// @hydro-local bi_divmod_trunc d u64 bigrat.hydro 624 0 0 88 8 2
+// @hydro-local bi_divmod_trunc qtmp BigInt bigrat.hydro 625 0 0 288 32 2
+// @hydro-local bi_divmod_trunc ql *u32 bigrat.hydro 631 0 0 96 8 2
 // @hydro-local bi_divmod_trunc rem u64 bigrat.hydro 632 1 4 0 8 6
 // @hydro-local bi_divmod_trunc i u32 bigrat.hydro 633 1 0 0 4 6
 // @hydro-local bi_divmod_trunc cur u64 bigrat.hydro 636 1 1 0 8 6
-// @hydro-local bi_divmod_trunc m u32 bigrat.hydro 655 0 0 112 4 2
-// @hydro-local bi_divmod_trunc shift u32 bigrat.hydro 656 0 0 120 4 2
-// @hydro-local bi_divmod_trunc u_ptr *u8 bigrat.hydro 657 0 0 128 8 2
-// @hydro-local bi_divmod_trunc v_ptr *u8 bigrat.hydro 658 0 0 136 8 2
-// @hydro-local bi_divmod_trunc q_ptr *u8 bigrat.hydro 659 0 0 144 8 2
+// @hydro-local bi_divmod_trunc m u32 bigrat.hydro 655 0 0 104 4 2
+// @hydro-local bi_divmod_trunc shift u32 bigrat.hydro 656 0 0 112 4 2
+// @hydro-local bi_divmod_trunc u_ptr *u8 bigrat.hydro 657 0 0 120 8 2
+// @hydro-local bi_divmod_trunc v_ptr *u8 bigrat.hydro 658 0 0 128 8 2
+// @hydro-local bi_divmod_trunc q_ptr *u8 bigrat.hydro 659 0 0 136 8 2
 // @hydro-local bi_divmod_trunc u *u32 bigrat.hydro 669 1 1 0 8 6
-// @hydro-local bi_divmod_trunc v *u32 bigrat.hydro 670 0 0 152 8 2
-// @hydro-local bi_divmod_trunc q *u32 bigrat.hydro 671 0 0 160 8 2
+// @hydro-local bi_divmod_trunc v *u32 bigrat.hydro 670 0 0 144 8 2
+// @hydro-local bi_divmod_trunc q *u32 bigrat.hydro 671 0 0 152 8 2
 // @hydro-local bi_divmod_trunc k u32 bigrat.hydro 675 1 0 0 4 6
-// @hydro-local bi_divmod_trunc rsh u32 bigrat.hydro 687 0 0 168 4 2
+// @hydro-local bi_divmod_trunc rsh u32 bigrat.hydro 687 0 0 160 4 2
 // @hydro-local bi_divmod_trunc carry u32 bigrat.hydro 688 1 4 0 4 6
 // @hydro-local bi_divmod_trunc k u32 bigrat.hydro 689 1 0 0 4 6
-// @hydro-local bi_divmod_trunc wk u32 bigrat.hydro 691 0 0 176 4 2
-// @hydro-local bi_divmod_trunc wk u32 bigrat.hydro 699 0 0 184 4 2
-// @hydro-local bi_divmod_trunc vn1 u64 bigrat.hydro 707 0 0 192 8 2
-// @hydro-local bi_divmod_trunc vn2 u64 bigrat.hydro 708 0 0 200 8 2
-// @hydro-local bi_divmod_trunc base u64 bigrat.hydro 709 0 0 208 8 2
-// @hydro-local bi_divmod_trunc j i64 bigrat.hydro 711 0 0 216 8 2
+// @hydro-local bi_divmod_trunc wk u32 bigrat.hydro 691 0 0 168 4 2
+// @hydro-local bi_divmod_trunc wk u32 bigrat.hydro 699 0 0 176 4 2
+// @hydro-local bi_divmod_trunc vn1 u64 bigrat.hydro 707 0 0 184 8 2
+// @hydro-local bi_divmod_trunc vn2 u64 bigrat.hydro 708 0 0 192 8 2
+// @hydro-local bi_divmod_trunc base u64 bigrat.hydro 709 0 0 200 8 2
+// @hydro-local bi_divmod_trunc j i64 bigrat.hydro 711 0 0 208 8 2
 // @hydro-local bi_divmod_trunc ju u32 bigrat.hydro 713 1 2 0 4 6
 // @hydro-local bi_divmod_trunc top u64 bigrat.hydro 714 1 0 0 8 6
 // @hydro-local bi_divmod_trunc qhat u64 bigrat.hydro 715 1 4 0 8 6
 // @hydro-local bi_divmod_trunc rhat u64 bigrat.hydro 716 1 0 0 8 6
-// @hydro-local bi_divmod_trunc borrow i64 bigrat.hydro 726 0 0 224 8 2
+// @hydro-local bi_divmod_trunc borrow i64 bigrat.hydro 726 0 0 216 8 2
 // @hydro-local bi_divmod_trunc k u32 bigrat.hydro 727 1 0 0 4 6
-// @hydro-local bi_divmod_trunc p u64 bigrat.hydro 729 0 0 232 8 2
-// @hydro-local bi_divmod_trunc t i64 bigrat.hydro 730 0 0 240 8 2
-// @hydro-local bi_divmod_trunc t_top i64 bigrat.hydro 735 0 0 248 8 2
-// @hydro-local bi_divmod_trunc c2 u64 bigrat.hydro 742 0 0 256 8 2
+// @hydro-local bi_divmod_trunc p u64 bigrat.hydro 729 0 0 224 8 2
+// @hydro-local bi_divmod_trunc t i64 bigrat.hydro 730 0 0 232 8 2
+// @hydro-local bi_divmod_trunc t_top i64 bigrat.hydro 735 0 0 240 8 2
+// @hydro-local bi_divmod_trunc c2 u64 bigrat.hydro 742 0 0 248 8 2
 // @hydro-local bi_divmod_trunc s2 u64 bigrat.hydro 745 1 4 0 8 6
 // @hydro-local bi_divmod_trunc ql *u32 bigrat.hydro 759 1 2 0 8 6
 // @hydro-local bi_divmod_trunc k u32 bigrat.hydro 760 1 0 0 4 6
@@ -3360,7 +3352,7 @@ bi_divmod_trunc:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l9: u64, l12: u64, l14: u64, l16: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l10: u8[32], l15: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l12: u64, l14: u64, l16: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l29: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l10: u8[32], l15: u8[32]), align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
@@ -3543,9 +3535,9 @@ bi_divmod_trunc:
 			invoke bi_cmp_abs
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
+			r_s0 := t0
 			// @loc bigrat.hydro:592
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc bigrat.hydro:593
 				// @loc bigrat.hydro:594
 				addr_stack @t0, frame.l10
@@ -3600,14 +3592,14 @@ bi_divmod_trunc:
 					a2 := t0
 					invoke bi_copy
 					t0 := r0
-					r_s0 := t0
+					r_s1 := t0
 					// @loc bigrat.hydro:605
 					a0 = mem64[stack + frame.l0]
 					addr_stack @t0, frame.l10
 					a1 := t0
 					invoke bi_free
 					// @loc bigrat.hydro:606
-					r0 := r_s0
+					r0 := r_s1
 					goto .L71
 				end
 				// @loc bigrat.hydro:608
@@ -3615,8 +3607,7 @@ bi_divmod_trunc:
 				goto .L71
 			else
 				// @loc bigrat.hydro:609
-				t0 = mem64[stack + frame.l9]
-				if t0 == 0 then
+				if r_s0 == 0 then
 					// @loc bigrat.hydro:610
 					t0 = mem64[stack + frame.l1]
 					if t0 ~= 0 then
@@ -7740,10 +7731,10 @@ br_normalize:
 		ret
 	end
 
-// @hydro-local br_set_i64 a *seg.SegAlloc bigrat.hydro 1182 1 1 0 8 7
+// @hydro-local br_set_i64 a *seg.SegAlloc bigrat.hydro 1182 1 2 0 8 7
 // @hydro-local br_set_i64 r *BigRat bigrat.hydro 1182 1 0 0 8 7
-// @hydro-local br_set_i64 n i64 bigrat.hydro 1182 0 0 8 8 3
-// @hydro-local br_set_i64 d i64 bigrat.hydro 1182 0 0 16 8 3
+// @hydro-local br_set_i64 n i64 bigrat.hydro 1182 1 3 0 8 7
+// @hydro-local br_set_i64 d i64 bigrat.hydro 1182 1 1 0 8 7
 // @loc bigrat.hydro:1182
 align 4
 br_set_i64:
@@ -7751,15 +7742,14 @@ br_set_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u64, l3: u64), align 16
-			r_s1 := a0
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s2 := a0
 			r_s0 := a1
-			mem64[stack + frame.l2] = a2
-			mem64[stack + frame.l3] = a3
+			r_s3 := a2
+			r_s1 := a3
 			// @loc bigrat.hydro:1183
-			t0 := a3
-			if t0 == 0 then
+			if r_s1 == 0 then
 				// @loc bigrat.hydro:1184
 				r0 = 0
 				goto .L219
@@ -7767,7 +7757,7 @@ br_set_i64:
 			// @loc bigrat.hydro:1186
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s3
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke bi_set_i64
@@ -7776,12 +7766,12 @@ br_set_i64:
 			invoke br_den
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s1
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke bi_set_i64
 			// @loc bigrat.hydro:1188
-			a0 := r_s1
+			a0 := r_s2
 			a1 := r_s0
 			invoke br_normalize
 			.L219:
@@ -7892,8 +7882,8 @@ br_set_bi:
 // @hydro-local br_copy snl u32 bigrat.hydro 1203 1 3 0 4 6
 // @hydro-local br_copy sdl u32 bigrat.hydro 1204 1 4 0 4 6
 // @hydro-local br_copy snv u64 bigrat.hydro 1206 1 3 0 8 6
-// @hydro-local br_copy sns i32 bigrat.hydro 1207 0 0 16 4 2
-// @hydro-local br_copy sdv u64 bigrat.hydro 1208 1 4 0 8 6
+// @hydro-local br_copy sns i32 bigrat.hydro 1207 1 4 0 4 6
+// @hydro-local br_copy sdv u64 bigrat.hydro 1208 0 0 16 8 2
 // @hydro-local br_copy sds i32 bigrat.hydro 1209 0 0 24 4 2
 // @loc bigrat.hydro:1199
 align 4
@@ -7903,7 +7893,7 @@ br_copy:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l8: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l7: u64, l8: u64), align 16
 			r_s2 := a0
 			r_s0 := a1
 			r_s1 := a2
@@ -7940,11 +7930,11 @@ br_copy:
 			// @loc bigrat.hydro:1207
 			t0 := r_s1
 			t0 = smem32[t0 + 24]
-			mem64[stack + frame.l6] = t0
+			r_s4 := t0
 			// @loc bigrat.hydro:1208
 			t0 := r_s1
 			t0 = mem64[t0 + 40]
-			r_s4 := t0
+			mem64[stack + frame.l7] = t0
 			// @loc bigrat.hydro:1209
 			t0 := r_s1
 			t0 = smem32[t0 + 56]
@@ -7965,13 +7955,13 @@ br_copy:
 			t0 := r_s0
 			t0 += 24
 			t1 := t0
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc bigrat.hydro:1213
 			t0 := r_s0
 			t0 += 40
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l7]
 			mem64[t1] = t0
 			// @loc bigrat.hydro:1214
 			t0 := r_s0
@@ -8197,27 +8187,27 @@ br_is_int:
 		ret
 	end
 
-// @hydro-local br_cmp a *seg.SegAlloc bigrat.hydro 1244 1 4 0 8 7
+// @hydro-local br_cmp a *seg.SegAlloc bigrat.hydro 1244 0 0 24 8 3
 // @hydro-local br_cmp x const*BigRat bigrat.hydro 1244 1 0 0 8 7
 // @hydro-local br_cmp y const*BigRat bigrat.hydro 1244 1 1 0 8 7
-// @hydro-local br_cmp xs i32 bigrat.hydro 1245 0 0 24 4 2
-// @hydro-local br_cmp ys i32 bigrat.hydro 1246 0 0 32 4 2
+// @hydro-local br_cmp xs i32 bigrat.hydro 1245 1 4 0 4 6
+// @hydro-local br_cmp ys i32 bigrat.hydro 1246 1 2 0 4 6
 // @hydro-local br_cmp xnl u32 bigrat.hydro 1254 1 2 0 4 6
 // @hydro-local br_cmp ynl u32 bigrat.hydro 1255 1 3 0 4 6
-// @hydro-local br_cmp xdl u32 bigrat.hydro 1256 0 0 40 4 2
-// @hydro-local br_cmp ydl u32 bigrat.hydro 1257 0 0 48 4 2
+// @hydro-local br_cmp xdl u32 bigrat.hydro 1256 0 0 32 4 2
+// @hydro-local br_cmp ydl u32 bigrat.hydro 1257 0 0 40 4 2
 // @hydro-local br_cmp xv u64 bigrat.hydro 1259 1 2 0 8 6
 // @hydro-local br_cmp yv u64 bigrat.hydro 1260 1 3 0 8 6
-// @hydro-local br_cmp xdv u64 bigrat.hydro 1261 0 0 56 8 2
-// @hydro-local br_cmp ydv u64 bigrat.hydro 1262 0 0 64 8 2
+// @hydro-local br_cmp xdv u64 bigrat.hydro 1261 0 0 48 8 2
+// @hydro-local br_cmp ydv u64 bigrat.hydro 1262 0 0 56 8 2
 // @hydro-local br_cmp l u64 bigrat.hydro 1281 1 2 0 8 6
 // @hydro-local br_cmp r u64 bigrat.hydro 1282 1 3 0 8 6
 // @hydro-local br_cmp xn const*BigInt bigrat.hydro 1300 1 2 0 8 6
 // @hydro-local br_cmp yn const*BigInt bigrat.hydro 1301 1 3 0 8 6
 // @hydro-local br_cmp xd const*BigInt bigrat.hydro 1302 1 0 0 8 6
 // @hydro-local br_cmp yd const*BigInt bigrat.hydro 1303 1 1 0 8 6
-// @hydro-local br_cmp lhs BigInt bigrat.hydro 1307 0 0 72 32 2
-// @hydro-local br_cmp rhs BigInt bigrat.hydro 1308 0 0 104 32 2
+// @hydro-local br_cmp lhs BigInt bigrat.hydro 1307 0 0 64 32 2
+// @hydro-local br_cmp rhs BigInt bigrat.hydro 1308 0 0 96 32 2
 // @loc bigrat.hydro:1244
 align 4
 br_cmp:
@@ -8226,22 +8216,20 @@ br_cmp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l7: u64, l8: u64, l11: u64, l12: u64, l19: u8[32], l20: u8[32]), align 16
-			r_s4 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l0: u64, l7: u64, l8: u64, l11: u64, l12: u64, l19: u8[32], l20: u8[32]), align 16
+			mem64[stack + frame.l0] = a0
 			r_s0 := a1
 			r_s1 := a2
 			// @loc bigrat.hydro:1245
 			t0 := r_s0
 			t0 = smem32[t0 + 24]
-			mem64[stack + frame.l3] = t0
+			r_s4 := t0
 			// @loc bigrat.hydro:1246
 			t0 := r_s1
 			t0 = smem32[t0 + 24]
-			mem64[stack + frame.l4] = t0
+			r_s2 := t0
 			// @loc bigrat.hydro:1247
-			t0 = mem64[stack + frame.l3]
-			t1 = mem64[stack + frame.l4]
-			if t0 <s t1 then
+			if r_s4 <s r_s2 then
 				// @loc bigrat.hydro:1248
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.e0] = t0
@@ -8251,9 +8239,7 @@ br_cmp:
 				goto .L238
 			else
 				// @loc bigrat.hydro:1249
-				t0 = mem64[stack + frame.l3]
-				t1 = mem64[stack + frame.l4]
-				if t0 >s t1 then
+				if r_s4 >s r_s2 then
 					// @loc bigrat.hydro:1250
 					t0 = 1
 					mem64[stack + frame.e0] = t0
@@ -8263,8 +8249,7 @@ br_cmp:
 					goto .L238
 				else
 					// @loc bigrat.hydro:1251
-					t0 = mem64[stack + frame.l3]
-					if t0 == 0 then
+					if r_s4 == 0 then
 						// @loc bigrat.hydro:1252
 						t0 = 0
 						mem64[stack + frame.e0] = t0
@@ -8327,8 +8312,7 @@ br_cmp:
 			t1 = mem64[stack + frame.l12]
 			if t0 == t1 then
 				// @loc bigrat.hydro:1264
-				t0 = mem64[stack + frame.l3]
-				if t0 >s 0 then
+				if r_s4 >s 0 then
 					// @loc bigrat.hydro:1265
 					if r_s2 <u r_s3 then
 						// @loc bigrat.hydro:1266
@@ -8418,8 +8402,7 @@ br_cmp:
 			t0 *= t1
 			r_s3 := t0
 			// @loc bigrat.hydro:1283
-			t0 = mem64[stack + frame.l3]
-			if t0 >s 0 then
+			if r_s4 >s 0 then
 				// @loc bigrat.hydro:1284
 				if r_s2 <u r_s3 then
 					// @loc bigrat.hydro:1285
@@ -8526,7 +8509,7 @@ br_cmp:
 			a0 := t0
 			invoke bi_init
 			// @loc bigrat.hydro:1313
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l19
 			a1 := t0
 			a2 := r_s2
@@ -8536,7 +8519,7 @@ br_cmp:
 			if t0 == 0 then
 				goto .L242
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l20
 			a1 := t0
 			a2 := r_s3
@@ -8556,12 +8539,12 @@ br_cmp:
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc bigrat.hydro:1312
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l20
 			a1 := t0
 			invoke bi_free
 			// @loc bigrat.hydro:1311
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l19
 			a1 := t0
 			invoke bi_free
@@ -8584,12 +8567,12 @@ br_cmp:
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc bigrat.hydro:1312
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l20
 			a1 := t0
 			invoke bi_free
 			// @loc bigrat.hydro:1311
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l19
 			a1 := t0
 			invoke bi_free
@@ -8597,12 +8580,12 @@ br_cmp:
 			r1 = mem64[stack + frame.dr1]
 			goto .L238
 			// @loc bigrat.hydro:1312
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l20
 			a1 := t0
 			invoke bi_free
 			// @loc bigrat.hydro:1311
-			a0 := r_s4
+			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l19
 			a1 := t0
 			invoke bi_free
@@ -12889,7 +12872,7 @@ dr_copy:
 // @hydro-local dr_set_rat a *seg.SegAlloc bigrat.hydro 1863 1 0 0 8 7
 // @hydro-local dr_set_rat dst *DeltaRat bigrat.hydro 1863 1 1 0 8 7
 // @hydro-local dr_set_rat v const*BigRat bigrat.hydro 1863 1 2 0 8 7
-// @hydro-local dr_set_rat d_i64 i64 bigrat.hydro 1863 0 0 24 8 3
+// @hydro-local dr_set_rat d_i64 i64 bigrat.hydro 1863 1 3 0 8 7
 // @loc bigrat.hydro:1863
 align 4
 dr_set_rat:
@@ -12897,12 +12880,12 @@ dr_set_rat:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, l3: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			mem64[stack + frame.l3] = a3
+			r_s3 := a3
 			// @loc bigrat.hydro:1864
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
@@ -12928,7 +12911,7 @@ dr_set_rat:
 			invoke dr_d
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s3
 			mem64[stack + frame.e2] = t0
 			a3 = 1
 			a0 = mem64[stack + frame.e0]
@@ -13080,12 +13063,12 @@ dr_set_rat_eps:
 // @hydro-local dr_cmp y const*DeltaRat bigrat.hydro 1887 1 2 0 8 7
 // @hydro-local dr_cmp xv const*BigRat bigrat.hydro 1888 1 3 0 8 6
 // @hydro-local dr_cmp yv const*BigRat bigrat.hydro 1889 1 4 0 8 6
-// @hydro-local dr_cmp c1 i32 bigrat.hydro 1890 0 0 8 4 2
-// @hydro-local dr_cmp ok1 bool bigrat.hydro 1890 1 3 0 1 6
+// @hydro-local dr_cmp c1 i32 bigrat.hydro 1890 1 3 0 4 6
+// @hydro-local dr_cmp ok1 bool bigrat.hydro 1890 1 4 0 1 6
 // @hydro-local dr_cmp xd const*BigRat bigrat.hydro 1897 1 1 0 8 6
 // @hydro-local dr_cmp yd const*BigRat bigrat.hydro 1898 1 2 0 8 6
-// @hydro-local dr_cmp c2 i32 bigrat.hydro 1902 0 0 16 4 2
-// @hydro-local dr_cmp ok2 bool bigrat.hydro 1902 1 0 0 1 6
+// @hydro-local dr_cmp c2 i32 bigrat.hydro 1902 1 0 0 4 6
+// @hydro-local dr_cmp ok2 bool bigrat.hydro 1902 1 1 0 1 6
 // @loc bigrat.hydro:1887
 align 4
 dr_cmp:
@@ -13094,7 +13077,7 @@ dr_cmp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l9: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
@@ -13111,10 +13094,10 @@ dr_cmp:
 			invoke br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
-			r_s3 := r1
+			r_s3 := t0
+			r_s4 := r1
 			// @loc bigrat.hydro:1891
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L364
 			end
 			// @loc bigrat.hydro:1892
@@ -13126,10 +13109,9 @@ dr_cmp:
 			goto .L363
 			.L364:
 			// @loc bigrat.hydro:1894
-			t0 = mem64[stack + frame.l5]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				// @loc bigrat.hydro:1895
-				t0 = mem64[stack + frame.l5]
+				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
@@ -13176,12 +13158,12 @@ dr_cmp:
 			invoke br_cmp
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
-			r_s0 := r1
+			r_s0 := t0
+			r_s1 := r1
 			// @loc bigrat.hydro:1903
-			t0 = mem64[stack + frame.l9]
-			mem64[stack + frame.e0] = t0
 			t0 := r_s0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			.L363:
@@ -13409,7 +13391,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
-// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=85db1b94e2ab659b6c151dc4300a13c3bb7e56943299e41b31c962b18a2c9cf0
+// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=86c1effd7ffe02bd936dac20bcd68e6b2aed8c636ea6e1e7f562d7f1c0cddac1
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=8cb357eb761faffee21c280f69770e90dda8710f3ca8468043983e33caa4189e
 // @hydro-input kind=hydro path=std/math/bigrat.hydro ver=1.0.0 blake3=ea5d821e2ee71c79f5de22236584c81c2d961f5254a601f9b7122b128a4f57c9
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3

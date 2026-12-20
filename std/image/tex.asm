@@ -928,21 +928,21 @@ _check_format_and_dims:
 
 // @hydro-local mip_layout q const*TexMipQuery tex.hydro 320 1 0 0 8 7
 // @hydro-local mip_layout out *TexMipLayout tex.hydro 320 0 0 8 8 3
-// @hydro-local mip_layout lq TexMipQuery tex.hydro 325 0 0 72 16 2
+// @hydro-local mip_layout lq TexMipQuery tex.hydro 325 0 0 64 16 2
 // @hydro-local mip_layout tmp *u8 tex.hydro 326 0 0 16 8 2
-// @hydro-local mip_layout rc i64 tex.hydro 328 0 0 24 8 2
+// @hydro-local mip_layout rc i64 tex.hydro 328 1 0 0 8 6
 // @hydro-local mip_layout shift u32 tex.hydro 343 1 0 0 4 6
 // @hydro-local mip_layout mw u32 tex.hydro 344 1 2 0 4 6
 // @hydro-local mip_layout mh u32 tex.hydro 348 1 3 0 4 6
 // @hydro-local mip_layout md u32 tex.hydro 352 1 4 0 4 6
 // @hydro-local mip_layout row_pitch u64 tex.hydro 360 1 0 0 8 6
 // @hydro-local mip_layout slice_pitch u64 tex.hydro 361 1 1 0 8 6
-// @hydro-local mip_layout bpb u64 tex.hydro 364 0 0 32 8 2
-// @hydro-local mip_layout bx u64 tex.hydro 368 0 0 40 8 2
-// @hydro-local mip_layout by u64 tex.hydro 369 0 0 48 8 2
-// @hydro-local mip_layout bpp u64 tex.hydro 379 0 0 56 8 2
-// @hydro-local mip_layout total u64 tex.hydro 393 0 0 64 8 2
-// @hydro-local mip_layout res TexMipLayout tex.hydro 398 0 0 88 24 2
+// @hydro-local mip_layout bpb u64 tex.hydro 364 0 0 24 8 2
+// @hydro-local mip_layout bx u64 tex.hydro 368 0 0 32 8 2
+// @hydro-local mip_layout by u64 tex.hydro 369 0 0 40 8 2
+// @hydro-local mip_layout bpp u64 tex.hydro 379 0 0 48 8 2
+// @hydro-local mip_layout total u64 tex.hydro 393 0 0 56 8 2
+// @hydro-local mip_layout res TexMipLayout tex.hydro 398 0 0 80 24 2
 // @loc tex.hydro:320
 align 4
 mip_layout:
@@ -951,7 +951,7 @@ mip_layout:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l2: u8[16], l16: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l2: u8[16], l16: u8[24]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			// @loc tex.hydro:321
@@ -1009,12 +1009,11 @@ mip_layout:
 			end
 			invoke _check_format_and_dims
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc tex.hydro:336
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc tex.hydro:337
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+				r0 := r_s0
 				goto .L25
 			end
 			// @loc tex.hydro:339
@@ -1350,10 +1349,10 @@ mip_layout_hdr:
 // @hydro-local open_header buf const*u8 tex.hydro 425 1 0 0 8 7
 // @hydro-local open_header len usize tex.hydro 425 1 2 0 8 7
 // @hydro-local open_header out_hdr *TexHeader tex.hydro 425 1 1 0 8 7
-// @hydro-local open_header h TexHeader tex.hydro 433 0 0 16 128 2
+// @hydro-local open_header h TexHeader tex.hydro 433 0 0 8 128 2
 // @hydro-local open_header tmp *u8 tex.hydro 434 1 2 0 8 6
 // @hydro-local open_header calc_crc u32 tex.hydro 452 1 0 0 4 6
-// @hydro-local open_header rc i64 tex.hydro 457 0 0 8 8 2
+// @hydro-local open_header rc i64 tex.hydro 457 1 0 0 8 6
 // @hydro-local open_header page_bytes u64 tex.hydro 498 1 0 0 8 6
 // @hydro-local open_header table_bytes u64 tex.hydro 503 1 0 0 8 6
 // @hydro-local open_header table_end u64 tex.hydro 507 1 0 0 8 6
@@ -1365,7 +1364,7 @@ open_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l6: u64, l3: u8[128]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[128]), outargs 48, align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
@@ -1518,12 +1517,11 @@ open_header:
 			end
 			invoke _check_format_and_dims
 			t0 := r0
-			mem64[stack + frame.l6] = t0
+			r_s0 := t0
 			// @loc tex.hydro:465
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc tex.hydro:466
-				t0 = mem64[stack + frame.l6]
-				r0 := t0
+				r0 := r_s0
 				goto .L37
 			end
 			// @loc tex.hydro:469
@@ -1834,8 +1832,8 @@ open_header:
 // @hydro-local _validate_mip_desc d const*TexMipDesc tex.hydro 526 1 0 0 8 7
 // @hydro-local _validate_mip_desc expected_mip u8 tex.hydro 527 1 2 0 1 7
 // @hydro-local _validate_mip_desc min_off u64 tex.hydro 528 1 3 0 8 7
-// @hydro-local _validate_mip_desc lay TexMipLayout tex.hydro 552 0 0 16 24 2
-// @hydro-local _validate_mip_desc rc i64 tex.hydro 553 0 0 8 8 2
+// @hydro-local _validate_mip_desc lay TexMipLayout tex.hydro 552 0 0 8 24 2
+// @hydro-local _validate_mip_desc rc i64 tex.hydro 553 1 1 0 8 6
 // @loc tex.hydro:524
 align 4
 _validate_mip_desc:
@@ -1844,7 +1842,7 @@ _validate_mip_desc:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l5: u64, l4: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u8[24]), align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s2 := a2
@@ -1929,12 +1927,11 @@ _validate_mip_desc:
 			a2 := t0
 			invoke mip_layout_hdr
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s1 := t0
 			// @loc tex.hydro:554
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc tex.hydro:555
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+				r0 := r_s1
 				goto .L63
 			end
 			// @loc tex.hydro:557
@@ -2003,14 +2000,14 @@ _validate_mip_desc:
 // @hydro-local get_mip_desc hdr const*TexHeader tex.hydro 576 1 1 0 8 7
 // @hydro-local get_mip_desc mip_level u8 tex.hydro 577 1 0 0 1 7
 // @hydro-local get_mip_desc out_desc *TexMipDesc tex.hydro 578 1 3 0 8 7
-// @hydro-local get_mip_desc h TexHeader tex.hydro 583 0 0 40 128 2
+// @hydro-local get_mip_desc h TexHeader tex.hydro 583 0 0 32 128 2
 // @hydro-local get_mip_desc tmp *u8 tex.hydro 584 1 4 0 8 6
 // @hydro-local get_mip_desc idx u64 tex.hydro 592 1 1 0 8 6
 // @hydro-local get_mip_desc rel_off u64 tex.hydro 593 1 1 0 8 6
 // @hydro-local get_mip_desc desc_off u64 tex.hydro 597 1 1 0 8 6
 // @hydro-local get_mip_desc len64 u64 tex.hydro 598 0 0 24 8 2
-// @hydro-local get_mip_desc d TexMipDesc tex.hydro 603 0 0 168 32 2
-// @hydro-local get_mip_desc rc i64 tex.hydro 606 0 0 32 8 2
+// @hydro-local get_mip_desc d TexMipDesc tex.hydro 603 0 0 160 32 2
+// @hydro-local get_mip_desc rc i64 tex.hydro 606 1 0 0 8 6
 // @loc tex.hydro:573
 align 4
 get_mip_desc:
@@ -2026,7 +2023,7 @@ get_mip_desc:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l10: u64, l12: u64, l5: u8[128], l11: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l10: u64, l5: u8[128], l11: u8[32]), align 16
 			r_s3 := t0
 			r_s2 := a0
 			mem64[stack + frame.l1] = a1
@@ -2162,12 +2159,11 @@ get_mip_desc:
 			a3 := t0
 			invoke _validate_mip_desc
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s0 := t0
 			// @loc tex.hydro:607
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc tex.hydro:608
-				t0 = mem64[stack + frame.l12]
-				r0 := t0
+				r0 := r_s0
 				goto .L67
 			end
 			// @loc tex.hydro:611
@@ -2186,22 +2182,22 @@ get_mip_desc:
 		ret
 	end
 
-// @hydro-local validate buf const*u8 tex.hydro 617 1 1 0 8 7
+// @hydro-local validate buf const*u8 tex.hydro 617 1 2 0 8 7
 // @hydro-local validate len usize tex.hydro 617 1 0 0 8 7
-// @hydro-local validate scratch_b3 *u8 tex.hydro 617 1 2 0 8 7
-// @hydro-local validate h TexHeader tex.hydro 622 0 0 40 128 2
-// @hydro-local validate rc i64 tex.hydro 623 0 0 24 8 2
+// @hydro-local validate scratch_b3 *u8 tex.hydro 617 1 3 0 8 7
+// @hydro-local validate h TexHeader tex.hydro 622 0 0 56 128 2
+// @hydro-local validate rc i64 tex.hydro 623 1 1 0 8 6
 // @hydro-local validate len64 u64 tex.hydro 628 1 0 0 8 6
 // @hydro-local validate b3_ctx *blake3.Blake3Ctx tex.hydro 634 1 0 0 8 6
-// @hydro-local validate digest [32]u8 tex.hydro 635 0 0 168 32 2
-// @hydro-local validate prev_end u64 tex.hydro 644 1 2 0 8 6
+// @hydro-local validate digest [32]u8 tex.hydro 635 0 0 184 32 2
+// @hydro-local validate prev_end u64 tex.hydro 644 1 3 0 8 6
 // @hydro-local validate i u64 tex.hydro 645 1 0 0 8 6
-// @hydro-local validate count u64 tex.hydro 646 1 3 0 8 6
-// @hydro-local validate tmp *u8 tex.hydro 647 0 0 32 8 2
-// @hydro-local validate desc_off u64 tex.hydro 649 1 4 0 8 6
-// @hydro-local validate d TexMipDesc tex.hydro 650 0 0 200 32 2
-// @hydro-local validate expected_mip u8 tex.hydro 653 1 4 0 1 6
-// @hydro-local validate mip_crc u32 tex.hydro 659 1 4 0 4 6
+// @hydro-local validate count u64 tex.hydro 646 1 4 0 8 6
+// @hydro-local validate tmp *u8 tex.hydro 647 0 0 24 8 2
+// @hydro-local validate desc_off u64 tex.hydro 649 0 0 32 8 2
+// @hydro-local validate d TexMipDesc tex.hydro 650 0 0 216 32 2
+// @hydro-local validate expected_mip u8 tex.hydro 653 0 0 40 1 2
+// @hydro-local validate mip_crc u32 tex.hydro 659 0 0 48 4 2
 // @loc tex.hydro:617
 align 4
 validate:
@@ -2210,15 +2206,15 @@ validate:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l4: u64, l11: u64, l3: u8[128], l7: u8[32], l13: u8[32]), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l11: u64, l12: u64, l14: u64, l15: u64, l3: u8[128], l7: u8[32], l13: u8[32]), align 16
+			r_s2 := a0
 			r_s0 := a1
-			r_s2 := a2
+			r_s3 := a2
 			// @loc tex.hydro:618
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				goto .L76
 			end
-			if r_s2 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L75
 			end
 			.L76:
@@ -2229,18 +2225,17 @@ validate:
 			.L75:
 			// @loc tex.hydro:622
 			// @loc tex.hydro:623
-			a0 := r_s1
+			a0 := r_s2
 			a1 := r_s0
 			addr_stack @t0, frame.l3
 			a2 := t0
 			invoke open_header
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc tex.hydro:624
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc tex.hydro:625
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+				r0 := r_s1
 				goto .L74
 			end
 			// @loc tex.hydro:628
@@ -2256,7 +2251,7 @@ validate:
 				goto .L74
 			end
 			// @loc tex.hydro:634
-			t0 := r_s2
+			t0 := r_s3
 			r_s0 := t0
 			// @loc tex.hydro:635
 			// @loc tex.hydro:636
@@ -2268,7 +2263,7 @@ validate:
 			addr_stack @t0, frame.l3
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.e1] = t0
-			t0 := r_s1
+			t0 := r_s2
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.e1] = t0
@@ -2322,19 +2317,19 @@ validate:
 			// @loc tex.hydro:644
 			addr_stack @t0, frame.l3
 			t0 = mem64[t0 + 40]
-			r_s2 := t0
+			r_s3 := t0
 			// @loc tex.hydro:645
 			r_s0 = 0
 			// @loc tex.hydro:646
 			addr_stack @t0, frame.l3
 			t0 = mem8[t0 + 26]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc tex.hydro:647
 			t0 = 0
 			mem64[stack + frame.l11] = t0
 			// @loc tex.hydro:648
 			.L78:
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L79
 			end
 			// @loc tex.hydro:649
@@ -2348,13 +2343,14 @@ validate:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s4 := t0
+			mem64[stack + frame.l12] = t0
 			// @loc tex.hydro:650
 			// @loc tex.hydro:651
 			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
-			t0 += r_s4
+			t0 := r_s2
+			t1 = mem64[stack + frame.l12]
+			t0 += t1
 			mem64[stack + frame.e1] = t0
 			a2 = 32
 			a0 = mem64[stack + frame.e0]
@@ -2363,33 +2359,32 @@ validate:
 			t0 := r0
 			mem64[stack + frame.l11] = t0
 			// @loc tex.hydro:653
-			t0 := r_s3
+			t0 := r_s4
 			t0 -= 1
 			t0 -= r_s0
 			t0 = zext8(t0)
-			r_s4 := t0
+			mem64[stack + frame.l14] = t0
 			// @loc tex.hydro:654
 			addr_stack @t0, frame.l3
 			a0 := t0
 			addr_stack @t0, frame.l13
 			a1 := t0
-			a2 := r_s4
-			a3 := r_s2
+			a2 = mem64[stack + frame.l14]
+			a3 := r_s3
 			invoke _validate_mip_desc
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc tex.hydro:655
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc tex.hydro:656
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+				r0 := r_s1
 				goto .L74
 			end
 			// @loc tex.hydro:659
 			addr_stack @t0, frame.l13
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
@@ -2399,11 +2394,13 @@ validate:
 			a0 = mem64[stack + frame.e0]
 			invoke crc32c.hash
 			t0:32 := r0:32
-			r_s4 := t0
+			mem64[stack + frame.l15] = t0
 			// @loc tex.hydro:660
 			addr_stack @t0, frame.l13
 			t0 = mem32[t0 + 28]
-			if r_s4 ~= t0 then
+			t1 := t0
+			t0 = mem64[stack + frame.l15]
+			if t0 ~= t1 then
 				// @loc tex.hydro:661
 				movi @t0, 18446744073709551614
 				r0 := t0
@@ -2418,7 +2415,7 @@ validate:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc tex.hydro:665
 			t0 := r_s0
 			t0 += 1
@@ -2545,19 +2542,19 @@ tex_corphish_dec_scratch:
 	end
 
 // @hydro-local decode_mip_ex req const*TexDecodeMipReq tex.hydro 694 1 0 0 8 7
-// @hydro-local decode_mip_ex r TexDecodeMipReq tex.hydro 699 0 0 24 56 2
+// @hydro-local decode_mip_ex r TexDecodeMipReq tex.hydro 699 0 0 16 56 2
 // @hydro-local decode_mip_ex tmp *u8 tex.hydro 700 1 1 0 8 6
-// @hydro-local decode_mip_ex d TexMipDesc tex.hydro 705 0 0 80 32 2
+// @hydro-local decode_mip_ex d TexMipDesc tex.hydro 705 0 0 72 32 2
 // @hydro-local decode_mip_ex len64 u64 tex.hydro 718 1 0 0 8 6
 // @hydro-local decode_mip_ex src const*u8 tex.hydro 723 1 0 0 8 6
 // @hydro-local decode_mip_ex calc_crc u32 tex.hydro 724 1 2 0 4 6
 // @hydro-local decode_mip_ex out_len usize tex.hydro 738 1 2 0 8 6
 // @hydro-local decode_mip_ex ok bool tex.hydro 738 1 3 0 1 6
 // @hydro-local decode_mip_ex z_len usize tex.hydro 752 1 2 0 8 6
-// @hydro-local decode_mip_ex z_err i64 tex.hydro 752 0 0 16 8 2
-// @hydro-local decode_mip_ex fh crph.FrameHeader tex.hydro 760 0 0 112 16 2
+// @hydro-local decode_mip_ex z_err i64 tex.hydro 752 1 3 0 8 6
+// @hydro-local decode_mip_ex fh crph.FrameHeader tex.hydro 760 0 0 104 16 2
 // @hydro-local decode_mip_ex need usize tex.hydro 767 1 2 0 8 6
-// @hydro-local decode_mip_ex dp crph.CorphishDecParams tex.hydro 775 0 0 128 48 2
+// @hydro-local decode_mip_ex dp crph.CorphishDecParams tex.hydro 775 0 0 120 48 2
 // @hydro-local decode_mip_ex out_len usize tex.hydro 783 1 0 0 8 6
 // @hydro-local decode_mip_ex ok bool tex.hydro 783 1 1 0 1 6
 // @loc tex.hydro:694
@@ -2568,7 +2565,7 @@ decode_mip_ex:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l10: u64, l1: u8[56], l3: u8[32], l11: u8[16], l13: u8[48]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l1: u8[56], l3: u8[32], l11: u8[16], l13: u8[48]), outargs 48, align 16
 			r_s0 := a0
 			// @loc tex.hydro:695
 			if r_s0 == 0 then
@@ -2840,10 +2837,9 @@ decode_mip_ex:
 				end
 				invoke zstd.decompress
 				r_s2 := r0
-				mem64[stack + frame.l10] = r1
+				r_s3 := r1
 				// @loc tex.hydro:753
-				t0 := r1
-				if t0 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L98
 				end
 				addr_stack @t0, frame.l3

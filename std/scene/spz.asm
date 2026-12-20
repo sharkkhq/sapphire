@@ -858,7 +858,7 @@ _quant_i24:
 
 // @hydro-local _write_i24 dst *u8 spz.hydro 145 2 0 0 8 7
 // @hydro-local _write_i24 off u64 spz.hydro 145 2 1 0 8 7
-// @hydro-local _write_i24 q i64 spz.hydro 145 0 0 8 8 3
+// @hydro-local _write_i24 q i64 spz.hydro 145 2 2 0 8 7
 // @loc spz.hydro:145
 align 4
 _write_i24:
@@ -866,11 +866,10 @@ _write_i24:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		frame locals(e0: u64, l2: u64), align 16
-			mem64[stack + frame.l2] = a2
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+		frame locals(e0: u64), align 16
 			// @loc spz.hydro:146
-			t0 := a2
+			t0 := r_s7
 			t0 &= 255
 			mem8[r_s5 + r_s6] = t0
 			// @loc spz.hydro:147
@@ -879,7 +878,7 @@ _write_i24:
 			t1 := r_s5
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s7
 			t0 >>>= 8
 			t0 &= 255
 			t1 = mem64[stack + frame.e0]
@@ -890,7 +889,7 @@ _write_i24:
 			t1 := r_s5
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s7
 			t0 >>>= 16
 			t0 &= 255
 			t1 = mem64[stack + frame.e0]
@@ -2301,25 +2300,25 @@ decode_header:
 
 // @hydro-local decode desc const*SpzDecodeDesc spz.hydro 212 1 0 0 8 7
 // @hydro-local decode hdr SpzHeader spz.hydro 214 0 0 16 8 2
-// @hydro-local decode rc i64 spz.hydro 215 0 0 24 8 2
+// @hydro-local decode rc i64 spz.hydro 215 1 1 0 8 6
 // @hydro-local decode src const*u8 spz.hydro 220 1 2 0 8 6
 // @hydro-local decode out *Gaussian spz.hydro 221 1 1 0 8 6
 // @hydro-local decode n u64 spz.hydro 222 1 0 0 8 6
-// @hydro-local decode pos_base u64 spz.hydro 223 0 0 32 8 2
-// @hydro-local decode alp_base u64 spz.hydro 224 0 0 40 8 2
-// @hydro-local decode rgb_base u64 spz.hydro 225 0 0 48 8 2
-// @hydro-local decode scl_base u64 spz.hydro 226 0 0 56 8 2
-// @hydro-local decode rot_base u64 spz.hydro 227 0 0 64 8 2
+// @hydro-local decode pos_base u64 spz.hydro 223 0 0 24 8 2
+// @hydro-local decode alp_base u64 spz.hydro 224 0 0 32 8 2
+// @hydro-local decode rgb_base u64 spz.hydro 225 0 0 40 8 2
+// @hydro-local decode scl_base u64 spz.hydro 226 0 0 48 8 2
+// @hydro-local decode rot_base u64 spz.hydro 227 0 0 56 8 2
 // @hydro-local decode i u32 spz.hydro 229 1 0 0 4 6
 // @hydro-local decode iu u64 spz.hydro 231 1 3 0 8 6
 // @hydro-local decode po u64 spz.hydro 232 1 4 0 8 6
 // @hydro-local decode co u64 spz.hydro 238 1 4 0 8 6
 // @hydro-local decode so u64 spz.hydro 243 1 4 0 8 6
 // @hydro-local decode ro u64 spz.hydro 248 1 3 0 8 6
-// @hydro-local decode qx f64 spz.hydro 249 0 0 72 8 2
-// @hydro-local decode qy f64 spz.hydro 250 0 0 80 8 2
-// @hydro-local decode qz f64 spz.hydro 251 0 0 88 8 2
-// @hydro-local decode rest f64 spz.hydro 252 0 0 96 8 2
+// @hydro-local decode qx f64 spz.hydro 249 0 0 64 8 2
+// @hydro-local decode qy f64 spz.hydro 250 0 0 72 8 2
+// @hydro-local decode qz f64 spz.hydro 251 0 0 80 8 2
+// @hydro-local decode rest f64 spz.hydro 252 0 0 88 8 2
 // @loc spz.hydro:212
 align 4
 decode:
@@ -2328,7 +2327,7 @@ decode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l17: u64, l18: u64, l19: u64, l20: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l17: u64, l18: u64, l19: u64, l20: u64), align 16
 			r_s0 := a0
 			// @loc spz.hydro:213
 			t0 := r_s0
@@ -2358,11 +2357,10 @@ decode:
 			a2 := t0
 			invoke decode_header
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s1 := t0
 			// @loc spz.hydro:216
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L61
 			end
 			// @loc spz.hydro:217

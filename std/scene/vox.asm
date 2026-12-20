@@ -790,8 +790,8 @@ probe:
 // @hydro-local decode_header src const*u8 vox.hydro 164 1 1 0 8 7
 // @hydro-local decode_header src_len u64 vox.hydro 164 1 2 0 8 7
 // @hydro-local decode_header out_info *VoxInfo vox.hydro 164 1 0 0 8 7
-// @hydro-local decode_header pv VoxParsed vox.hydro 166 0 0 8 48 2
-// @hydro-local decode_header rc i64 vox.hydro 167 0 0 0 8 2
+// @hydro-local decode_header pv VoxParsed vox.hydro 166 0 0 0 48 2
+// @hydro-local decode_header rc i64 vox.hydro 167 1 1 0 8 6
 // @loc vox.hydro:164
 align 4
 decode_header:
@@ -800,7 +800,7 @@ decode_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[48]), align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -829,11 +829,10 @@ decode_header:
 			a2 := t0
 			invoke _parse_vox
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc vox.hydro:168
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L18
 			end
 			// @loc vox.hydro:169
@@ -1645,8 +1644,8 @@ _fill_default_palette:
 	end
 
 // @hydro-local decode desc const*VoxDecodeDesc vox.hydro 436 1 1 0 8 7
-// @hydro-local decode pv VoxParsed vox.hydro 438 0 0 64 48 2
-// @hydro-local decode rc i64 vox.hydro 439 0 0 56 8 2
+// @hydro-local decode pv VoxParsed vox.hydro 438 0 0 56 48 2
+// @hydro-local decode rc i64 vox.hydro 439 1 0 0 8 6
 // @hydro-local decode src const*u8 vox.hydro 444 1 3 0 8 6
 // @hydro-local decode dp u64 vox.hydro 446 1 2 0 8 6
 // @hydro-local decode i u32 vox.hydro 447 1 0 0 4 6
@@ -1660,7 +1659,7 @@ decode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l2: u64, l1: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, e6: u64, l1: u8[48]), align 16
 			r_s1 := a0
 			// @loc vox.hydro:437
 			t0 := r_s1
@@ -1686,11 +1685,10 @@ decode:
 			a2 := t0
 			invoke _parse_vox
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s0 := t0
 			// @loc vox.hydro:440
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L22
 			end
 			// @loc vox.hydro:441

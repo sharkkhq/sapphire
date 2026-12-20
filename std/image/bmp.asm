@@ -2360,7 +2360,7 @@ contract _hydro_cb_41
 					// @hydro-local _decode_uncompressed ry u64 bmp.hydro 485 1 4 0 8 6
 					// @hydro-local _decode_uncompressed rx u64 bmp.hydro 487 1 1 0 8 6
 					// @hydro-local _decode_uncompressed off u64 bmp.hydro 489 1 2 0 8 6
-					// @hydro-local _decode_uncompressed col _PxColor bmp.hydro 499 0 0 232 16 2
+					// @hydro-local _decode_uncompressed col _PxColor bmp.hydro 499 0 0 208 16 2
 					// @hydro-local _decode_uncompressed rgb u32 bmp.hydro 500 0 0 168 4 2
 					// @hydro-local _decode_uncompressed y u64 bmp.hydro 501 0 0 176 8 2
 					// @hydro-local _decode_uncompressed sy u64 bmp.hydro 503 1 1 0 8 6
@@ -2369,16 +2369,16 @@ contract _hydro_cb_41
 					// @hydro-local _decode_uncompressed packed u32 bmp.hydro 515 1 2 0 4 6
 					// @hydro-local _decode_uncompressed bitpos u32 bmp.hydro 516 0 0 184 4 2
 					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 517 1 2 0 4 6
-					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 518 0 0 192 4 2
+					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 518 1 2 0 4 6
 					// @hydro-local _decode_uncompressed packed u32 bmp.hydro 526 1 2 0 4 6
-					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 527 0 0 200 4 2
-					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 531 0 0 208 4 2
+					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 527 0 0 192 4 2
+					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 531 1 2 0 4 6
 					// @hydro-local _decode_uncompressed idx u32 bmp.hydro 539 1 2 0 4 6
-					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 540 0 0 216 4 2
+					// @hydro-local _decode_uncompressed rc i32 bmp.hydro 540 1 2 0 4 6
 					// @hydro-local _decode_uncompressed v u32 bmp.hydro 548 1 2 0 4 6
 					// @hydro-local _decode_uncompressed off u64 bmp.hydro 565 1 2 0 8 6
 					// @hydro-local _decode_uncompressed off2 u64 bmp.hydro 571 1 2 0 8 6
-					// @hydro-local _decode_uncompressed v2 u32 bmp.hydro 573 0 0 224 4 2
+					// @hydro-local _decode_uncompressed v2 u32 bmp.hydro 573 0 0 200 4 2
 					// @hydro-local _decode_uncompressed dst_off u64 bmp.hydro 599 1 2 0 8 6
 					// @loc bmp.hydro:463
 					align 4
@@ -2388,7 +2388,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l24: u64, l25: u64, l30: u64, l32: u64, l34: u64, l35: u64, l37: u64, l41: u64, l23: u8[16]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l24: u64, l25: u64, l30: u64, l34: u64, l41: u64, l23: u8[16]), align 16
 								r_s3 := a0
 								r_s0 := a1
 								mem64[stack + frame.l2] = a2
@@ -2616,12 +2616,11 @@ contract _hydro_cb_41
 									invoke _pal_lookup
 									t0 := r0
 									t0 = sext32(t0)
-									mem64[stack + frame.l32] = t0
+									r_s2 := t0
 									// @loc bmp.hydro:519
-									if t0 ~= 0 then
+									if r_s2 ~= 0 then
 										// @loc bmp.hydro:520
-										t0 = mem64[stack + frame.l32]
-										r0 := t0
+										r0 := r_s2
 										goto .L47
 									end
 									// @loc bmp.hydro:522
@@ -2684,12 +2683,11 @@ contract _hydro_cb_41
 										invoke _pal_lookup
 										t0 := r0
 										t0 = sext32(t0)
-										mem64[stack + frame.l35] = t0
+										r_s2 := t0
 										// @loc bmp.hydro:532
-										if t0 ~= 0 then
+										if r_s2 ~= 0 then
 											// @loc bmp.hydro:533
-											t0 = mem64[stack + frame.l35]
-											r0 := t0
+											r0 := r_s2
 											goto .L47
 										end
 										// @loc bmp.hydro:535
@@ -2735,12 +2733,11 @@ contract _hydro_cb_41
 											invoke _pal_lookup
 											t0 := r0
 											t0 = sext32(t0)
-											mem64[stack + frame.l37] = t0
+											r_s2 := t0
 											// @loc bmp.hydro:541
-											if t0 ~= 0 then
+											if r_s2 ~= 0 then
 												// @loc bmp.hydro:542
-												t0 = mem64[stack + frame.l37]
-												r0 := t0
+												r0 := r_s2
 												goto .L47
 											end
 											// @loc bmp.hydro:544
@@ -3294,36 +3291,36 @@ contract _hydro_cb_41
 					// @hydro-local _decode_rle x u64 bmp.hydro 624 1 2 0 8 6
 					// @hydro-local _decode_rle row u64 bmp.hydro 625 0 0 56 8 2
 					// @hydro-local _decode_rle rle4 u32 bmp.hydro 626 0 0 64 4 2
-					// @hydro-local _decode_rle col _PxColor bmp.hydro 630 0 0 248 16 2
+					// @hydro-local _decode_rle col _PxColor bmp.hydro 630 0 0 240 16 2
 					// @hydro-local _decode_rle rgb u32 bmp.hydro 631 0 0 72 4 2
 					// @hydro-local _decode_rle b u32 bmp.hydro 634 1 3 0 4 6
 					// @hydro-local _decode_rle v u32 bmp.hydro 640 0 0 80 4 2
 					// @hydro-local _decode_rle run u64 bmp.hydro 642 0 0 88 8 2
 					// @hydro-local _decode_rle y u64 bmp.hydro 649 0 0 96 8 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 654 0 0 104 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 654 1 3 0 4 6
 					// @hydro-local _decode_rle k u64 bmp.hydro 662 1 3 0 8 6
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 664 0 0 112 8 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 664 0 0 104 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 669 1 3 0 8 6
-					// @hydro-local _decode_rle idx u32 bmp.hydro 671 0 0 120 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 675 0 0 128 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 683 0 0 136 8 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 671 0 0 112 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 675 0 0 120 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 683 0 0 128 8 2
 					// @hydro-local _decode_rle e u32 bmp.hydro 693 1 3 0 4 6
-					// @hydro-local _decode_rle dx u64 bmp.hydro 707 0 0 144 8 2
-					// @hydro-local _decode_rle dy u64 bmp.hydro 708 0 0 152 8 2
-					// @hydro-local _decode_rle count u64 bmp.hydro 719 0 0 160 8 2
-					// @hydro-local _decode_rle y u64 bmp.hydro 726 0 0 168 8 2
-					// @hydro-local _decode_rle padded u64 bmp.hydro 731 0 0 176 8 2
+					// @hydro-local _decode_rle dx u64 bmp.hydro 707 0 0 136 8 2
+					// @hydro-local _decode_rle dy u64 bmp.hydro 708 0 0 144 8 2
+					// @hydro-local _decode_rle count u64 bmp.hydro 719 0 0 152 8 2
+					// @hydro-local _decode_rle y u64 bmp.hydro 726 0 0 160 8 2
+					// @hydro-local _decode_rle padded u64 bmp.hydro 731 0 0 168 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 735 1 3 0 8 6
-					// @hydro-local _decode_rle idx u32 bmp.hydro 737 0 0 184 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 738 0 0 192 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 746 0 0 200 8 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 737 0 0 176 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 738 0 0 184 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 746 0 0 192 8 2
 					// @hydro-local _decode_rle data_bytes u64 bmp.hydro 752 1 3 0 8 6
-					// @hydro-local _decode_rle padded u64 bmp.hydro 753 0 0 208 8 2
+					// @hydro-local _decode_rle padded u64 bmp.hydro 753 0 0 200 8 2
 					// @hydro-local _decode_rle k u64 bmp.hydro 757 1 3 0 8 6
-					// @hydro-local _decode_rle byte u32 bmp.hydro 759 0 0 216 4 2
-					// @hydro-local _decode_rle idx u32 bmp.hydro 760 0 0 224 4 2
-					// @hydro-local _decode_rle rc i32 bmp.hydro 764 0 0 232 4 2
-					// @hydro-local _decode_rle d_off u64 bmp.hydro 772 0 0 240 8 2
+					// @hydro-local _decode_rle byte u32 bmp.hydro 759 0 0 208 4 2
+					// @hydro-local _decode_rle idx u32 bmp.hydro 760 0 0 216 4 2
+					// @hydro-local _decode_rle rc i32 bmp.hydro 764 0 0 224 4 2
+					// @hydro-local _decode_rle d_off u64 bmp.hydro 772 0 0 232 8 2
 					// @loc bmp.hydro:608
 					align 4
 					_decode_rle:
@@ -3332,7 +3329,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l10: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l14: u8[16]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l3: u64, l5: u64, l6: u64, l10: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l19: u64, l22: u64, l24: u64, l25: u64, l26: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l42: u64, l43: u64, l14: u8[16]), align 16
 								mem64[stack + frame.l0] = a0
 								r_s1 := a1
 								mem64[stack + frame.l2] = a2
@@ -3486,12 +3483,11 @@ contract _hydro_cb_41
 										invoke _pal_lookup
 										t0 := r0
 										t0 = sext32(t0)
-										mem64[stack + frame.l20] = t0
+										r_s3 := t0
 										// @loc bmp.hydro:655
-										if t0 ~= 0 then
+										if r_s3 ~= 0 then
 											// @loc bmp.hydro:656
-											t0 = mem64[stack + frame.l20]
-											r0 := t0
+											r0 := r_s3
 											goto .L62
 										end
 										// @loc bmp.hydro:658
@@ -4087,8 +4083,8 @@ contract _hydro_cb_41
 					// @hydro-local decode_header src const*u8 bmp.hydro 792 1 0 0 8 7
 					// @hydro-local decode_header src_len usize bmp.hydro 792 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo bmp.hydro 792 1 1 0 8 7
-					// @hydro-local decode_header hdr _BmpHeader bmp.hydro 796 0 0 16 128 2
-					// @hydro-local decode_header rc i32 bmp.hydro 797 0 0 8 4 2
+					// @hydro-local decode_header hdr _BmpHeader bmp.hydro 796 0 0 8 128 2
+					// @hydro-local decode_header rc i32 bmp.hydro 797 1 0 0 4 6
 					// @hydro-local decode_header pixels u64 bmp.hydro 801 1 0 0 8 6
 					// @loc bmp.hydro:792
 					align 4
@@ -4098,7 +4094,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64, l3: u8[128]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[128]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -4126,12 +4122,11 @@ contract _hydro_cb_41
 								invoke _bmp_parse
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc bmp.hydro:798
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc bmp.hydro:799
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s0
 									goto .L79
 								end
 								// @loc bmp.hydro:801
@@ -4169,16 +4164,16 @@ contract _hydro_cb_41
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc bmp.hydro 809 1 1 0 8 7
-					// @hydro-local decode src const*u8 bmp.hydro 813 1 2 0 8 6
-					// @hydro-local decode src_len u64 bmp.hydro 814 1 4 0 8 6
-					// @hydro-local decode dst *u8 bmp.hydro 815 1 3 0 8 6
+					// @hydro-local decode src const*u8 bmp.hydro 813 1 3 0 8 6
+					// @hydro-local decode src_len u64 bmp.hydro 814 1 2 0 8 6
+					// @hydro-local decode dst *u8 bmp.hydro 815 1 4 0 8 6
 					// @hydro-local decode cap u64 bmp.hydro 816 0 0 8 8 2
 					// @hydro-local decode fmt u32 bmp.hydro 820 1 0 0 4 6
-					// @hydro-local decode hdr _BmpHeader bmp.hydro 827 0 0 32 128 2
-					// @hydro-local decode rc i32 bmp.hydro 828 0 0 16 4 2
-					// @hydro-local decode out_bpp u64 bmp.hydro 832 1 4 0 8 6
+					// @hydro-local decode hdr _BmpHeader bmp.hydro 827 0 0 40 128 2
+					// @hydro-local decode rc i32 bmp.hydro 828 1 2 0 4 6
+					// @hydro-local decode out_bpp u64 bmp.hydro 832 0 0 16 8 2
 					// @hydro-local decode pixels u64 bmp.hydro 836 0 0 24 8 2
-					// @hydro-local decode out_bytes u64 bmp.hydro 840 1 4 0 8 6
+					// @hydro-local decode out_bytes u64 bmp.hydro 840 0 0 32 8 2
 					// @hydro-local decode info *it.ImageInfo bmp.hydro 852 1 1 0 8 6
 					// @loc bmp.hydro:809
 					align 4
@@ -4188,7 +4183,7 @@ contract _hydro_cb_41
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l7: u64, l9: u64, l6: u8[128]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l8: u64, l9: u64, l10: u64, l6: u8[128]), align 16
 								r_s1 := a0
 								// @loc bmp.hydro:810
 								if r_s1 == 0 then
@@ -4199,21 +4194,21 @@ contract _hydro_cb_41
 								end
 								// @loc bmp.hydro:813
 								t0 = mem64[r_s1]
-								r_s2 := t0
+								r_s3 := t0
 								// @loc bmp.hydro:814
 								t0 = mem64[r_s1 + 8]
-								r_s4 := t0
+								r_s2 := t0
 								// @loc bmp.hydro:815
 								t0 = mem64[r_s1 + 16]
-								r_s3 := t0
+								r_s4 := t0
 								// @loc bmp.hydro:816
 								t0 = mem64[r_s1 + 24]
 								mem64[stack + frame.l4] = t0
 								// @loc bmp.hydro:817
-								if r_s2 == 0 then
+								if r_s3 == 0 then
 									goto .L84
 								end
-								if r_s3 ~= 0 then
+								if r_s4 ~= 0 then
 									goto .L83
 								end
 								.L84:
@@ -4247,28 +4242,29 @@ contract _hydro_cb_41
 								.L85:
 								// @loc bmp.hydro:827
 								// @loc bmp.hydro:828
-								a0 := r_s2
-								a1 := r_s4
+								a0 := r_s3
+								a1 := r_s2
 								addr_stack @t0, frame.l6
 								a2 := t0
 								a3 = 1
 								invoke _bmp_parse
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s2 := t0
 								// @loc bmp.hydro:829
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc bmp.hydro:830
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s2
 									goto .L82
 								end
 								// @loc bmp.hydro:832
-								r_s4 = 4
+								t0 = 4
+								mem64[stack + frame.l8] = t0
 								// @loc bmp.hydro:833
 								if r_s0 == 2 then
 									// @loc bmp.hydro:834
-									r_s4 = 3
+									t0 = 3
+									mem64[stack + frame.l8] = t0
 								end
 								// @loc bmp.hydro:836
 								addr_stack @t0, frame.l6
@@ -4282,7 +4278,7 @@ contract _hydro_cb_41
 								mem64[stack + frame.l9] = t0
 								// @loc bmp.hydro:837
 								movi @t0, 18446744073709551615
-								t1 := r_s4
+								t1 = mem64[stack + frame.l8]
 								if t1 == 0 then
 									t0 = 0
 								else
@@ -4305,11 +4301,13 @@ contract _hydro_cb_41
 								end
 								// @loc bmp.hydro:840
 								t0 = mem64[stack + frame.l9]
-								t0 *= r_s4
-								r_s4 := t0
+								t1 = mem64[stack + frame.l8]
+								t0 *= t1
+								mem64[stack + frame.l10] = t0
 								// @loc bmp.hydro:841
 								t0 = mem64[stack + frame.l4]
-								if t0 <u r_s4 then
+								t1 = mem64[stack + frame.l10]
+								if t0 <u t1 then
 									// @loc bmp.hydro:842
 									movi @t0, 18446744073709551612
 									r0 := t0
@@ -4330,32 +4328,30 @@ contract _hydro_cb_41
 								// @loc bmp.hydro:845
 								addr_stack @t0, frame.l6
 								a0 := t0
-								a1 := r_s2
-								a2 := r_s3
+								a1 := r_s3
+								a2 := r_s4
 								a3 := r_s0
 								invoke _decode_rle
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s2 := t0
 								goto .L88
 								.L86:
 								// @loc bmp.hydro:847
 								addr_stack @t0, frame.l6
 								a0 := t0
-								a1 := r_s2
-								a2 := r_s3
+								a1 := r_s3
+								a2 := r_s4
 								a3 := r_s0
 								invoke _decode_uncompressed
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s2 := t0
 								.L88:
 								// @loc bmp.hydro:849
-								t0 = mem64[stack + frame.l7]
-								if t0 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc bmp.hydro:850
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s2
 									goto .L82
 								end
 								// @loc bmp.hydro:852
@@ -4367,7 +4363,7 @@ contract _hydro_cb_41
 									addr_stack @t0, frame.l6
 									a0 := t0
 									a1 := r_s0
-									a2 := r_s4
+									a2 = mem64[stack + frame.l10]
 									a3 := r_s1
 									invoke _fill_info
 								end

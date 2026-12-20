@@ -390,12 +390,12 @@ _sqrt:
 // @hydro-local _sin_cos two_pi f64 pbr_bsdf.hydro 87 3 4 0 8 6
 // @hydro-local _sin_cos half_pi f64 pbr_bsdf.hydro 88 0 0 24 8 2
 // @hydro-local _sin_cos x f64 pbr_bsdf.hydro 89 3 2 0 8 6
-// @hydro-local _sin_cos k i64 pbr_bsdf.hydro 90 0 0 32 8 2
+// @hydro-local _sin_cos k i64 pbr_bsdf.hydro 90 2 3 0 8 6
 // @hydro-local _sin_cos s_sign f64 pbr_bsdf.hydro 93 3 5 0 8 6
-// @hydro-local _sin_cos c_sign f64 pbr_bsdf.hydro 94 0 0 40 8 2
+// @hydro-local _sin_cos c_sign f64 pbr_bsdf.hydro 94 0 0 32 8 2
 // @hydro-local _sin_cos x2 f64 pbr_bsdf.hydro 97 3 3 0 8 6
-// @hydro-local _sin_cos s f64 pbr_bsdf.hydro 99 0 0 48 8 2
-// @hydro-local _sin_cos c f64 pbr_bsdf.hydro 100 0 0 56 8 2
+// @hydro-local _sin_cos s f64 pbr_bsdf.hydro 99 0 0 40 8 2
+// @hydro-local _sin_cos c f64 pbr_bsdf.hydro 100 0 0 48 8 2
 // @loc pbr_bsdf.hydro:86
 align 4
 _sin_cos:
@@ -403,7 +403,8 @@ _sin_cos:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(e0: u64, e1: u64, l0: u64, l2: u64, l4: u64, l6: u64, l8: u64, l9: u64), align 16
+		let r_s8 @ abi.arg3
+		frame locals(e0: u64, e1: u64, l0: u64, l2: u64, l6: u64, l8: u64, l9: u64), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc pbr_bsdf.hydro:87
 			movi @t0, 4618760256179416344
@@ -465,8 +466,9 @@ _sin_cos:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l4] = t0
+			r_s8 := t0
 			// @loc pbr_bsdf.hydro:91
+			t0 := r_s8
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0

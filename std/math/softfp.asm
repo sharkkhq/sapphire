@@ -3043,7 +3043,7 @@ _sfp_bi_isqrt:
 // @hydro-local _sfp_decode_class is_zero u32 softfp.hydro 499 0 0 72 4 2
 // @hydro-local _sfp_decode_class is_sub u32 softfp.hydro 500 1 3 0 4 6
 // @hydro-local _sfp_decode_class bias i64 softfp.hydro 514 0 0 80 8 2
-// @hydro-local _sfp_decode_class exp2 i64 softfp.hydro 515 0 0 88 8 2
+// @hydro-local _sfp_decode_class exp2 i64 softfp.hydro 515 1 4 0 8 6
 // @loc softfp.hydro:484
 align 4
 _sfp_decode_class:
@@ -3052,7 +3052,7 @@ _sfp_decode_class:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64), align 16
 			r_s3 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
@@ -3265,7 +3265,7 @@ _sfp_decode_class:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			mem64[stack + frame.l18] = t0
+			r_s4 := t0
 			// @loc softfp.hydro:516
 			if r_s3 ~= 0 then
 				// @loc softfp.hydro:517
@@ -3278,7 +3278,7 @@ _sfp_decode_class:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
-				mem64[stack + frame.l18] = t0
+				r_s4 := t0
 			end
 			// @loc softfp.hydro:519
 			t0 := r_s0
@@ -3331,7 +3331,7 @@ _sfp_decode_class:
 			t0 := r_s0
 			t0 += 32
 			t1 := t0
-			t0 = mem64[stack + frame.l18]
+			t0 := r_s4
 			mem64[t1] = t0
 			// @loc softfp.hydro:528
 			r0 = 1
@@ -3804,7 +3804,7 @@ _sfp_cmp_mag:
 // @hydro-local _sfp_cmp_nonnan b u64 softfp.hydro 596 1 3 0 8 7
 // @hydro-local _sfp_cmp_nonnan c0 const*SoftfpClass softfp.hydro 596 1 0 0 8 7
 // @hydro-local _sfp_cmp_nonnan c1 const*SoftfpClass softfp.hydro 596 1 1 0 8 7
-// @hydro-local _sfp_cmp_nonnan mc i32 softfp.hydro 606 0 0 48 4 2
+// @hydro-local _sfp_cmp_nonnan mc i32 softfp.hydro 606 1 1 0 4 6
 // @loc softfp.hydro:596
 align 4
 _sfp_cmp_nonnan:
@@ -3813,7 +3813,7 @@ _sfp_cmp_nonnan:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
 			r_s2 := a0
 			r_s3 := a1
 			r_s0 := a2
@@ -3893,21 +3893,20 @@ _sfp_cmp_nonnan:
 			end
 			t0 = 0
 			.L79:
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc softfp.hydro:607
 			t0 := r_s0
 			t0 = mem32[t0 + 16]
 			if t0 ~= 0 then
 				// @loc softfp.hydro:608
-				t0 = mem64[stack + frame.l4]
+				t0 := r_s1
 				t0 = -t0
 				t0 = sext32(t0)
 				r0 := t0
 				goto .L77
 			end
 			// @loc softfp.hydro:610
-			t0 = mem64[stack + frame.l4]
-			r0 := t0
+			r0 := r_s1
 			.L77:
 		end
 		ret
@@ -5954,26 +5953,26 @@ _sfp_round_inc:
 // @hydro-local _sfp_pack rm u32 softfp.hydro 886 0 0 40 4 2
 // @hydro-local _sfp_pack sign u32 softfp.hydro 887 0 0 48 4 2
 // @hydro-local _sfp_pack mant const*big.BigInt softfp.hydro 888 1 2 0 8 6
-// @hydro-local _sfp_pack exp2 i64 softfp.hydro 889 0 0 56 8 2
-// @hydro-local _sfp_pack sticky i32 softfp.hydro 890 0 0 64 4 2
-// @hydro-local _sfp_pack eb u32 softfp.hydro 891 0 0 72 4 2
-// @hydro-local _sfp_pack sb u32 softfp.hydro 892 0 0 80 4 2
-// @hydro-local _sfp_pack sw u32 softfp.hydro 903 0 0 88 4 2
-// @hydro-local _sfp_pack w u32 softfp.hydro 904 0 0 96 4 2
-// @hydro-local _sfp_pack bl u64 softfp.hydro 905 0 0 104 8 2
-// @hydro-local _sfp_pack bias i64 softfp.hydro 910 0 0 112 8 2
-// @hydro-local _sfp_pack e_min i64 softfp.hydro 911 0 0 120 8 2
-// @hydro-local _sfp_pack e_val i64 softfp.hydro 912 0 0 128 8 2
-// @hydro-local _sfp_pack is_sub u32 softfp.hydro 916 0 0 136 4 2
-// @hydro-local _sfp_pack target_exp i64 softfp.hydro 920 0 0 144 8 2
-// @hydro-local _sfp_pack shift i64 softfp.hydro 924 0 0 152 8 2
-// @hydro-local _sfp_pack q big.BigInt softfp.hydro 926 0 0 168 32 2
-// @hydro-local _sfp_pack aux big.BigInt softfp.hydro 927 0 0 200 32 2
-// @hydro-local _sfp_pack one big.BigInt softfp.hydro 928 0 0 232 32 2
+// @hydro-local _sfp_pack exp2 i64 softfp.hydro 889 1 3 0 8 6
+// @hydro-local _sfp_pack sticky i32 softfp.hydro 890 0 0 56 4 2
+// @hydro-local _sfp_pack eb u32 softfp.hydro 891 0 0 64 4 2
+// @hydro-local _sfp_pack sb u32 softfp.hydro 892 0 0 72 4 2
+// @hydro-local _sfp_pack sw u32 softfp.hydro 903 0 0 80 4 2
+// @hydro-local _sfp_pack w u32 softfp.hydro 904 0 0 88 4 2
+// @hydro-local _sfp_pack bl u64 softfp.hydro 905 0 0 96 8 2
+// @hydro-local _sfp_pack bias i64 softfp.hydro 910 0 0 104 8 2
+// @hydro-local _sfp_pack e_min i64 softfp.hydro 911 1 0 0 8 6
+// @hydro-local _sfp_pack e_val i64 softfp.hydro 912 0 0 112 8 2
+// @hydro-local _sfp_pack is_sub u32 softfp.hydro 916 0 0 120 4 2
+// @hydro-local _sfp_pack target_exp i64 softfp.hydro 920 1 4 0 8 6
+// @hydro-local _sfp_pack shift i64 softfp.hydro 924 0 0 128 8 2
+// @hydro-local _sfp_pack q big.BigInt softfp.hydro 926 0 0 144 32 2
+// @hydro-local _sfp_pack aux big.BigInt softfp.hydro 927 0 0 176 32 2
+// @hydro-local _sfp_pack one big.BigInt softfp.hydro 928 0 0 208 32 2
 // @hydro-local _sfp_pack g u32 softfp.hydro 937 1 3 0 4 6
 // @hydro-local _sfp_pack s u32 softfp.hydro 938 1 0 0 4 6
 // @hydro-local _sfp_pack k u64 softfp.hydro 940 1 4 0 8 6
-// @hydro-local _sfp_pack blm u64 softfp.hydro 948 0 0 160 8 2
+// @hydro-local _sfp_pack blm u64 softfp.hydro 948 0 0 136 8 2
 // @hydro-local _sfp_pack d u64 softfp.hydro 1029 1 4 0 8 6
 // @hydro-local _sfp_pack blq u64 softfp.hydro 1053 1 2 0 8 6
 // @hydro-local _sfp_pack lsb u32 softfp.hydro 1064 1 2 0 4 6
@@ -5992,7 +5991,7 @@ _sfp_pack:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l25: u64, l19: u8[32], l20: u8[32], l21: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l25: u64, l19: u8[32], l20: u8[32], l21: u8[32]), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
@@ -6011,7 +6010,7 @@ _sfp_pack:
 			// @loc softfp.hydro:889
 			t0 := r_s0
 			t0 = mem64[t0 + 8]
-			mem64[stack + frame.l6] = t0
+			r_s3 := t0
 			// @loc softfp.hydro:890
 			t0 := r_s0
 			t0 = smem32[t0 + 24]
@@ -6173,11 +6172,11 @@ _sfp_pack:
 			t0 = 1
 			t1 = mem64[stack + frame.l13]
 			t0 -= t1
-			mem64[stack + frame.l14] = t0
+			r_s0 := t0
 			// @loc softfp.hydro:912
 			t0 = mem64[stack + frame.l12]
 			t1 := t0
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s3
 			t0 += t1
 			t0 -= 1
 			mem64[stack + frame.l15] = t0
@@ -6205,8 +6204,7 @@ _sfp_pack:
 			mem64[stack + frame.l16] = t0
 			// @loc softfp.hydro:917
 			t0 = mem64[stack + frame.l15]
-			t1 = mem64[stack + frame.l14]
-			if t0 <s t1 then
+			if t0 <s r_s0 then
 				// @loc softfp.hydro:918
 				t0 = 1
 				mem64[stack + frame.l16] = t0
@@ -6216,21 +6214,20 @@ _sfp_pack:
 			t1 := t0
 			t0 = mem64[stack + frame.l15]
 			t0 -= t1
-			mem64[stack + frame.l17] = t0
+			r_s4 := t0
 			// @loc softfp.hydro:921
 			t0 = mem64[stack + frame.l16]
 			if t0 ~= 0 then
 				// @loc softfp.hydro:922
 				t0 = mem64[stack + frame.l10]
 				t1 := t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				t0 -= t1
-				mem64[stack + frame.l17] = t0
+				r_s4 := t0
 			end
 			// @loc softfp.hydro:924
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l6]
-			t0 -= t1
+			t0 := r_s4
+			t0 -= r_s3
 			mem64[stack + frame.l18] = t0
 			// @loc softfp.hydro:926
 			// @loc softfp.hydro:927
@@ -7413,17 +7410,17 @@ _sfp_pack:
 
 // @hydro-local _sfp_round_to_int_mag a *seg.SegAlloc softfp.hydro 1130 0 0 16 8 3
 // @hydro-local _sfp_round_to_int_mag m const*big.BigInt softfp.hydro 1130 1 3 0 8 7
-// @hydro-local _sfp_round_to_int_mag exp2 i64 softfp.hydro 1130 0 0 24 8 3
-// @hydro-local _sfp_round_to_int_mag sign u32 softfp.hydro 1130 0 0 32 4 3
-// @hydro-local _sfp_round_to_int_mag rm u32 softfp.hydro 1130 0 0 40 4 3
+// @hydro-local _sfp_round_to_int_mag exp2 i64 softfp.hydro 1130 1 1 0 8 7
+// @hydro-local _sfp_round_to_int_mag sign u32 softfp.hydro 1130 0 0 24 4 3
+// @hydro-local _sfp_round_to_int_mag rm u32 softfp.hydro 1130 0 0 32 4 3
 // @hydro-local _sfp_round_to_int_mag q *big.BigInt softfp.hydro 1130 1 0 0 8 7
 // @hydro-local _sfp_round_to_int_mag k u64 softfp.hydro 1134 1 1 0 8 6
-// @hydro-local _sfp_round_to_int_mag bl u64 softfp.hydro 1135 0 0 48 8 2
+// @hydro-local _sfp_round_to_int_mag bl u64 softfp.hydro 1135 0 0 40 8 2
 // @hydro-local _sfp_round_to_int_mag g u32 softfp.hydro 1136 1 4 0 4 6
 // @hydro-local _sfp_round_to_int_mag s u32 softfp.hydro 1137 1 2 0 4 6
 // @hydro-local _sfp_round_to_int_mag lsb u32 softfp.hydro 1161 1 1 0 4 6
 // @hydro-local _sfp_round_to_int_mag inc u32 softfp.hydro 1165 1 1 0 4 6
-// @hydro-local _sfp_round_to_int_mag one big.BigInt softfp.hydro 1167 0 0 56 32 2
+// @hydro-local _sfp_round_to_int_mag one big.BigInt softfp.hydro 1167 0 0 48 32 2
 // @loc softfp.hydro:1130
 align 4
 _sfp_round_to_int_mag:
@@ -7442,25 +7439,24 @@ _sfp_round_to_int_mag:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l0: u64, l2: u64, l3: u64, l4: u64, l7: u64, l12: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l0: u64, l3: u64, l4: u64, l7: u64, l12: u8[32]), outargs 48, align 16
 			t0:32 := t0:32
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			r_s0 := t0
 			mem64[stack + frame.l0] = a0
 			r_s3 := a1
-			mem64[stack + frame.l2] = a2
+			r_s1 := a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
 			// @loc softfp.hydro:1131
-			t0 = mem64[stack + frame.l2]
-			if t0 >=s 0 then
+			if r_s1 >=s 0 then
 				// @loc softfp.hydro:1132
 				r0 = 0
 				goto .L198
 			end
 			// @loc softfp.hydro:1134
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s1
 			t0 = -t0
 			r_s1 := t0
 			// @loc softfp.hydro:1135
@@ -9509,26 +9505,26 @@ fp_mul:
 
 // @hydro-local fp_div al *seg.SegAlloc softfp.hydro 1433 1 0 0 8 7
 // @hydro-local fp_div fmt const*FpFormat softfp.hydro 1433 1 1 0 8 7
-// @hydro-local fp_div rm u32 softfp.hydro 1433 1 4 0 4 7
-// @hydro-local fp_div a u64 softfp.hydro 1433 0 0 32 8 3
-// @hydro-local fp_div b u64 softfp.hydro 1433 0 0 40 8 3
+// @hydro-local fp_div rm u32 softfp.hydro 1433 0 0 56 4 3
+// @hydro-local fp_div a u64 softfp.hydro 1433 1 3 0 8 7
+// @hydro-local fp_div b u64 softfp.hydro 1433 0 0 64 8 3
 // @hydro-local fp_div eb u32 softfp.hydro 1440 1 2 0 4 6
 // @hydro-local fp_div sb u32 softfp.hydro 1441 1 1 0 4 6
-// @hydro-local fp_div c1 SoftfpClass softfp.hydro 1442 0 0 88 40 2
-// @hydro-local fp_div c2 SoftfpClass softfp.hydro 1443 0 0 128 40 2
-// @hydro-local fp_div sign u32 softfp.hydro 1450 1 3 0 4 6
-// @hydro-local fp_div m1 big.BigInt softfp.hydro 1463 0 0 168 32 2
-// @hydro-local fp_div m2 big.BigInt softfp.hydro 1464 0 0 200 32 2
-// @hydro-local fp_div num big.BigInt softfp.hydro 1465 0 0 232 32 2
-// @hydro-local fp_div den big.BigInt softfp.hydro 1466 0 0 264 32 2
-// @hydro-local fp_div q big.BigInt softfp.hydro 1467 0 0 296 32 2
-// @hydro-local fp_div r big.BigInt softfp.hydro 1468 0 0 328 32 2
-// @hydro-local fp_div bl1 u64 softfp.hydro 1487 0 0 48 8 2
-// @hydro-local fp_div bl2 u64 softfp.hydro 1488 0 0 56 8 2
-// @hydro-local fp_div k i64 softfp.hydro 1489 0 0 64 8 2
-// @hydro-local fp_div sticky i32 softfp.hydro 1505 0 0 72 4 2
-// @hydro-local fp_div pa SoftfpPackArgs softfp.hydro 1509 0 0 360 40 2
-// @hydro-local fp_div out_bits u64 softfp.hydro 1518 0 0 80 8 2
+// @hydro-local fp_div c1 SoftfpClass softfp.hydro 1442 0 0 96 40 2
+// @hydro-local fp_div c2 SoftfpClass softfp.hydro 1443 0 0 136 40 2
+// @hydro-local fp_div sign u32 softfp.hydro 1450 1 4 0 4 6
+// @hydro-local fp_div m1 big.BigInt softfp.hydro 1463 0 0 176 32 2
+// @hydro-local fp_div m2 big.BigInt softfp.hydro 1464 0 0 208 32 2
+// @hydro-local fp_div num big.BigInt softfp.hydro 1465 0 0 240 32 2
+// @hydro-local fp_div den big.BigInt softfp.hydro 1466 0 0 272 32 2
+// @hydro-local fp_div q big.BigInt softfp.hydro 1467 0 0 304 32 2
+// @hydro-local fp_div r big.BigInt softfp.hydro 1468 0 0 336 32 2
+// @hydro-local fp_div bl1 u64 softfp.hydro 1487 1 3 0 8 6
+// @hydro-local fp_div bl2 u64 softfp.hydro 1488 0 0 72 8 2
+// @hydro-local fp_div k i64 softfp.hydro 1489 1 3 0 8 6
+// @hydro-local fp_div sticky i32 softfp.hydro 1505 0 0 80 4 2
+// @hydro-local fp_div pa SoftfpPackArgs softfp.hydro 1509 0 0 368 40 2
+// @hydro-local fp_div out_bits u64 softfp.hydro 1518 0 0 88 8 2
 // @loc softfp.hydro:1433
 align 4
 fp_div:
@@ -9544,12 +9540,13 @@ fp_div:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l3: u64, l4: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l7: u8[40], l8: u8[40], l10: u8[32], l11: u8[32], l12: u8[32], l13: u8[32], l14: u8[32], l15: u8[32], l20: u8[40]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l2: u64, l4: u64, l17: u64, l19: u64, l21: u64, l7: u8[40], l8: u8[40], l10: u8[32], l11: u8[32], l12: u8[32], l13: u8[32], l14: u8[32], l15: u8[32], l20: u8[40]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			r_s1 := a1
-			r_s4:32 := a2:32
-			mem64[stack + frame.l3] = a3
+			t0:32 := a2:32
+			mem64[stack + frame.l2] = t0
+			r_s3 := a3
 			// @loc softfp.hydro:1434
 			t0 := r_s1
 			if t0 == 0 then
@@ -9577,7 +9574,8 @@ fp_div:
 			goto .L247
 			.L248:
 			// @loc softfp.hydro:1437
-			if r_s4 >u 4 then
+			t0 = mem64[stack + frame.l2]
+			if t0 >u 4 then
 				// @loc softfp.hydro:1438
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -9597,7 +9595,7 @@ fp_div:
 			// @loc softfp.hydro:1442
 			// @loc softfp.hydro:1443
 			// @loc softfp.hydro:1444
-			a0 = mem64[stack + frame.l3]
+			a0 := r_s3
 			a1 := r_s2
 			a2 := r_s1
 			addr_stack @t0, frame.l7
@@ -9643,7 +9641,7 @@ fp_div:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 ~= t1:32
-			r_s3 := t0
+			r_s4 := t0
 			// @loc softfp.hydro:1451
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0]
@@ -9657,10 +9655,44 @@ fp_div:
 			end
 			.L253:
 			// @loc softfp.hydro:1452
-			a0 := r_s2
-			a1 := r_s1
-			invoke _sfp_nan_bits
-			t0 := r0
+			t0 := r_s1
+			t0:32 -= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			t0 -= 1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 -= 1
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 |= t1
+			.L254:
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
@@ -9671,77 +9703,153 @@ fp_div:
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L256
+				goto .L257
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 8]
 			if t0 ~= 0 then
-				goto .L255
+				goto .L256
 			end
-			.L256:
+			.L257:
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L254
+				goto .L255
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L254
+				goto .L255
 			end
-			.L255:
+			.L256:
 			// @loc softfp.hydro:1455
-			a0 := r_s2
-			a1 := r_s1
-			invoke _sfp_nan_bits
-			t0 := r0
+			t0 := r_s1
+			t0:32 -= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			t0 -= 1
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e1]
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 -= 1
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			t0 |= t1
+			.L258:
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			goto .L247
-			.L254:
+			.L255:
 			// @loc softfp.hydro:1457
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				goto .L258
+				goto .L260
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L257
+				goto .L259
 			end
-			.L258:
+			.L260:
 			// @loc softfp.hydro:1458
-			a0 := r_s2
-			a1 := r_s1
-			a2 := r_s3
-			invoke _sfp_inf_bits
-			t0 := r0
+			t0 := r_s1
+			t0:32 -= 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t0:32 += r_s1:32
+			mem64[stack + frame.e1] = t0
+			t0 := r_s2
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			t0 -= 1
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 = mem64[stack + frame.e2]
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			mem64[stack + frame.e3] = t0
+			if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.e3]
+				mem64[stack + frame.e4] = t0
+				t0 = mem64[stack + frame.e1]
+				t0:32 -= 1
+				t1 := t0
+				t0 = 1
+				if_arch x86
+					mov rcx, @t1
+					shl @t0, cl
+				elseif_arch aarch64
+					lslv @t0, @t0, @t1
+				end
+				t1 := t0
+				t0 = mem64[stack + frame.e4]
+				t0 |= t1
+				mem64[stack + frame.e3] = t0
+			end
+			t0 = mem64[stack + frame.e3]
+			.L261:
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			goto .L247
-			.L257:
+			.L259:
 			// @loc softfp.hydro:1460
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			if t0 ~= 0 then
-				goto .L260
+				goto .L263
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L259
+				goto .L262
 			end
-			.L260:
+			.L263:
 			// @loc softfp.hydro:1461
 			t0 := r_s2
 			t0:32 += r_s1:32
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				t0 = mem64[stack + frame.e0]
 				t0:32 -= 1
 				t1 := t0
@@ -9752,16 +9860,16 @@ fp_div:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				goto .L261
+				goto .L264
 			end
 			t0 = 0
-			.L261:
+			.L264:
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			goto .L247
-			.L259:
+			.L262:
 			// @loc softfp.hydro:1463
 			// @loc softfp.hydro:1464
 			// @loc softfp.hydro:1465
@@ -9793,7 +9901,7 @@ fp_div:
 			a0 := t0
 			invoke big.bi_init
 			// @loc softfp.hydro:1481
-			a0 = mem64[stack + frame.l3]
+			a0 := r_s3
 			addr_stack @t0, frame.l7
 			a1 := t0
 			addr_stack @t0, frame.l10
@@ -9801,7 +9909,7 @@ fp_div:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L262
+				goto .L265
 			end
 			// @loc softfp.hydro:1482
 			t0 = 0
@@ -9844,7 +9952,7 @@ fp_div:
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
 			goto .L247
-			.L262:
+			.L265:
 			// @loc softfp.hydro:1484
 			a0 = mem64[stack + frame.l4]
 			addr_stack @t0, frame.l8
@@ -9854,7 +9962,7 @@ fp_div:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L263
+				goto .L266
 			end
 			// @loc softfp.hydro:1485
 			t0 = 0
@@ -9897,13 +10005,13 @@ fp_div:
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
 			goto .L247
-			.L263:
+			.L266:
 			// @loc softfp.hydro:1487
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke _sfp_bi_bitlen
 			t0 := r0
-			mem64[stack + frame.l16] = t0
+			r_s3 := t0
 			// @loc softfp.hydro:1488
 			addr_stack @t0, frame.l11
 			a0 := t0
@@ -9912,7 +10020,7 @@ fp_div:
 			mem64[stack + frame.l17] = t0
 			// @loc softfp.hydro:1489
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l16]
+			t0 := r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
@@ -9922,21 +10030,21 @@ fp_div:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 += 3
-			mem64[stack + frame.l18] = t0
+			r_s3 := t0
 			// @loc softfp.hydro:1490
-			if t0 >=s 0 then
+			if r_s3 >=s 0 then
 				// @loc softfp.hydro:1491
 				a0 := r_s0
 				addr_stack @t0, frame.l12
 				a1 := t0
 				addr_stack @t0, frame.l10
 				a2 := t0
-				t0 = mem64[stack + frame.l18]
+				t0 := r_s3
 				a3 := t0
 				invoke _sfp_bi_shl
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L264
+					goto .L267
 				end
 				// @loc softfp.hydro:1492
 				t0 = 0
@@ -9979,7 +10087,7 @@ fp_div:
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
 				goto .L247
-				.L264:
+				.L267:
 				// @loc softfp.hydro:1494
 				a0 := r_s0
 				addr_stack @t0, frame.l14
@@ -9999,7 +10107,7 @@ fp_div:
 				invoke big.bi_divmod_trunc
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L265
+					goto .L268
 				end
 				// @loc softfp.hydro:1495
 				t0 = 0
@@ -10042,7 +10150,7 @@ fp_div:
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
 				goto .L247
-				.L265:
+				.L268:
 			else
 				// @loc softfp.hydro:1498
 				a0 := r_s0
@@ -10050,13 +10158,13 @@ fp_div:
 				a1 := t0
 				addr_stack @t0, frame.l11
 				a2 := t0
-				t0 = mem64[stack + frame.l18]
+				t0 := r_s3
 				t0 = -t0
 				a3 := t0
 				invoke _sfp_bi_shl
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L266
+					goto .L269
 				end
 				// @loc softfp.hydro:1499
 				t0 = 0
@@ -10099,7 +10207,7 @@ fp_div:
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
 				goto .L247
-				.L266:
+				.L269:
 				// @loc softfp.hydro:1501
 				a0 := r_s0
 				addr_stack @t0, frame.l14
@@ -10119,7 +10227,7 @@ fp_div:
 				invoke big.bi_divmod_trunc
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L267
+					goto .L270
 				end
 				// @loc softfp.hydro:1502
 				t0 = 0
@@ -10162,7 +10270,7 @@ fp_div:
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
 				goto .L247
-				.L267:
+				.L270:
 			end
 			// @loc softfp.hydro:1505
 			t0 = 1
@@ -10196,21 +10304,20 @@ fp_div:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 -= t1
-			t1 = mem64[stack + frame.l18]
-			t0 -= t1
+			t0 -= r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc softfp.hydro:1512
 			addr_stack @t0, frame.l20
 			t0 += 16
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l2]
 			mem32[t1] = t0
 			// @loc softfp.hydro:1513
 			addr_stack @t0, frame.l20
 			t0 += 20
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc softfp.hydro:1514
 			addr_stack @t0, frame.l20
@@ -10248,7 +10355,7 @@ fp_div:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L268
+				goto .L271
 			end
 			// @loc softfp.hydro:1520
 			t0 = 0
@@ -10291,7 +10398,7 @@ fp_div:
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
 			goto .L247
-			.L268:
+			.L271:
 			// @loc softfp.hydro:1522
 			t0 = mem64[stack + frame.l21]
 			mem64[stack + frame.e0] = t0
@@ -10370,23 +10477,23 @@ fp_div:
 
 // @hydro-local fp_sqrt al *seg.SegAlloc softfp.hydro 1525 1 0 0 8 7
 // @hydro-local fp_sqrt fmt const*FpFormat softfp.hydro 1525 1 1 0 8 7
-// @hydro-local fp_sqrt rm u32 softfp.hydro 1525 1 4 0 4 7
+// @hydro-local fp_sqrt rm u32 softfp.hydro 1525 0 0 56 4 3
 // @hydro-local fp_sqrt a u64 softfp.hydro 1525 1 3 0 8 7
 // @hydro-local fp_sqrt eb u32 softfp.hydro 1532 1 2 0 4 6
 // @hydro-local fp_sqrt sb u32 softfp.hydro 1533 1 1 0 4 6
-// @hydro-local fp_sqrt w u32 softfp.hydro 1534 0 0 56 4 2
-// @hydro-local fp_sqrt c1 SoftfpClass softfp.hydro 1535 0 0 104 40 2
-// @hydro-local fp_sqrt m1 big.BigInt softfp.hydro 1551 0 0 144 32 2
-// @hydro-local fp_sqrt rad big.BigInt softfp.hydro 1552 0 0 176 32 2
-// @hydro-local fp_sqrt root big.BigInt softfp.hydro 1553 0 0 208 32 2
-// @hydro-local fp_sqrt sq big.BigInt softfp.hydro 1554 0 0 240 32 2
-// @hydro-local fp_sqrt bl1 u64 softfp.hydro 1566 0 0 64 8 2
-// @hydro-local fp_sqrt need_bits u64 softfp.hydro 1567 0 0 72 8 2
+// @hydro-local fp_sqrt w u32 softfp.hydro 1534 1 4 0 4 6
+// @hydro-local fp_sqrt c1 SoftfpClass softfp.hydro 1535 0 0 80 40 2
+// @hydro-local fp_sqrt m1 big.BigInt softfp.hydro 1551 0 0 120 32 2
+// @hydro-local fp_sqrt rad big.BigInt softfp.hydro 1552 0 0 152 32 2
+// @hydro-local fp_sqrt root big.BigInt softfp.hydro 1553 0 0 184 32 2
+// @hydro-local fp_sqrt sq big.BigInt softfp.hydro 1554 0 0 216 32 2
+// @hydro-local fp_sqrt bl1 u64 softfp.hydro 1566 1 4 0 8 6
+// @hydro-local fp_sqrt need_bits u64 softfp.hydro 1567 0 0 64 8 2
 // @hydro-local fp_sqrt k u64 softfp.hydro 1568 1 3 0 8 6
-// @hydro-local fp_sqrt exp_new i64 softfp.hydro 1572 0 0 80 8 2
-// @hydro-local fp_sqrt sticky i32 softfp.hydro 1586 0 0 88 4 2
-// @hydro-local fp_sqrt pa SoftfpPackArgs softfp.hydro 1590 0 0 272 40 2
-// @hydro-local fp_sqrt out_bits u64 softfp.hydro 1599 0 0 96 8 2
+// @hydro-local fp_sqrt exp_new i64 softfp.hydro 1572 1 4 0 8 6
+// @hydro-local fp_sqrt sticky i32 softfp.hydro 1586 1 3 0 4 6
+// @hydro-local fp_sqrt pa SoftfpPackArgs softfp.hydro 1590 0 0 248 40 2
+// @hydro-local fp_sqrt out_bits u64 softfp.hydro 1599 0 0 72 8 2
 // @loc softfp.hydro:1525
 align 4
 fp_sqrt:
@@ -10395,16 +10502,17 @@ fp_sqrt:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l6: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l7: u8[40], l8: u8[32], l9: u8[32], l10: u8[32], l11: u8[32], l17: u8[40]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l2: u64, l13: u64, l18: u64, l7: u8[40], l8: u8[32], l9: u8[32], l10: u8[32], l11: u8[32], l17: u8[40]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			r_s4:32 := a2:32
+			t0:32 := a2:32
+			mem64[stack + frame.l2] = t0
 			r_s3 := a3
 			// @loc softfp.hydro:1526
 			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L271
+				goto .L274
 			end
 			t0 := r_s1
 			t0 = mem32[t0]
@@ -10414,9 +10522,9 @@ fp_sqrt:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L271:
+			.L274:
 			if t0 ~= 0 then
-				goto .L270
+				goto .L273
 			end
 			// @loc softfp.hydro:1527
 			t0 = 0
@@ -10424,17 +10532,18 @@ fp_sqrt:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L269
-			.L270:
+			goto .L272
+			.L273:
 			// @loc softfp.hydro:1529
-			if r_s4 >u 4 then
+			t0 = mem64[stack + frame.l2]
+			if t0 >u 4 then
 				// @loc softfp.hydro:1530
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L269
+				goto .L272
 			end
 			// @loc softfp.hydro:1532
 			t0 := r_s1
@@ -10447,7 +10556,7 @@ fp_sqrt:
 			// @loc softfp.hydro:1534
 			t0 := r_s2
 			t0:32 += r_s1:32
-			mem64[stack + frame.l6] = t0
+			r_s4 := t0
 			// @loc softfp.hydro:1535
 			// @loc softfp.hydro:1536
 			a0 := r_s3
@@ -10458,7 +10567,7 @@ fp_sqrt:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L272
+				goto .L275
 			end
 			// @loc softfp.hydro:1537
 			t0 = 0
@@ -10466,8 +10575,8 @@ fp_sqrt:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L269
-			.L272:
+			goto .L272
+			.L275:
 			// @loc softfp.hydro:1539
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0]
@@ -10510,29 +10619,27 @@ fp_sqrt:
 				t1 := t0
 				t0 = mem64[stack + frame.e2]
 				t0 |= t1
-				.L273:
+				.L276:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L269
+				goto .L272
 			end
 			// @loc softfp.hydro:1542
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			if t0 ~= 0 then
 				// @loc softfp.hydro:1543
-				t0 = mem64[stack + frame.l6]
-				if t0 >=u 64 then
+				if r_s4 >=u 64 then
 					movi @t0, 18446744073709551615
-					goto .L274
+					goto .L277
 				end
-				t0 = mem64[stack + frame.l6]
-				if t0 == 0 then
+				if r_s4 == 0 then
 					t0 = 0
-					goto .L274
+					goto .L277
 				end
-				t0 = mem64[stack + frame.l6]
+				t0 := r_s4
 				t1 := t0
 				t0 = 1
 				if_arch x86
@@ -10542,7 +10649,7 @@ fp_sqrt:
 					lslv @t0, @t0, @t1
 				end
 				t0 -= 1
-				.L274:
+				.L277:
 				t1 := t0
 				t0 := r_s3
 				t0 &= t1
@@ -10550,7 +10657,7 @@ fp_sqrt:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L269
+				goto .L272
 			end
 			// @loc softfp.hydro:1545
 			addr_stack @t0, frame.l7
@@ -10594,12 +10701,12 @@ fp_sqrt:
 				t1 := t0
 				t0 = mem64[stack + frame.e2]
 				t0 |= t1
-				.L275:
+				.L278:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L269
+				goto .L272
 			end
 			// @loc softfp.hydro:1548
 			addr_stack @t0, frame.l7
@@ -10653,12 +10760,12 @@ fp_sqrt:
 					mem64[stack + frame.e3] = t0
 				end
 				t0 = mem64[stack + frame.e3]
-				.L276:
+				.L279:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L269
+				goto .L272
 			end
 			// @loc softfp.hydro:1551
 			// @loc softfp.hydro:1552
@@ -10689,7 +10796,7 @@ fp_sqrt:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L277
+				goto .L280
 			end
 			// @loc softfp.hydro:1564
 			t0 = 0
@@ -10721,14 +10828,14 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
-			.L277:
+			goto .L272
+			.L280:
 			// @loc softfp.hydro:1566
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke _sfp_bi_bitlen
 			t0 := r0
-			mem64[stack + frame.l12] = t0
+			r_s4 := t0
 			// @loc softfp.hydro:1567
 			t0 := r_s1
 			t0 += 3
@@ -10740,12 +10847,10 @@ fp_sqrt:
 			r_s3 = 0
 			// @loc softfp.hydro:1569
 			t0 = mem64[stack + frame.l13]
-			t1 = mem64[stack + frame.l12]
-			if t0 >u t1 then
+			if t0 >u r_s4 then
 				// @loc softfp.hydro:1570
 				t0 = mem64[stack + frame.l13]
-				t1 = mem64[stack + frame.l12]
-				t0 -= t1
+				t0 -= r_s4
 				r_s3 := t0
 			end
 			// @loc softfp.hydro:1572
@@ -10756,8 +10861,9 @@ fp_sqrt:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 -= t1
-			mem64[stack + frame.l15] = t0
+			r_s4 := t0
 			// @loc softfp.hydro:1573
+			t0 := r_s4
 			t1 = 0
 			if t0 <s 0 then
 				t1 = 1
@@ -10793,7 +10899,7 @@ fp_sqrt:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
-				mem64[stack + frame.l15] = t0
+				r_s4 := t0
 			end
 			// @loc softfp.hydro:1577
 			a0 := r_s0
@@ -10805,7 +10911,7 @@ fp_sqrt:
 			invoke _sfp_bi_shl
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L278
+				goto .L281
 			end
 			// @loc softfp.hydro:1578
 			t0 = 0
@@ -10837,8 +10943,8 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
-			.L278:
+			goto .L272
+			.L281:
 			// @loc softfp.hydro:1580
 			a0 := r_s0
 			addr_stack @t0, frame.l10
@@ -10848,7 +10954,7 @@ fp_sqrt:
 			invoke _sfp_bi_isqrt
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L279
+				goto .L282
 			end
 			// @loc softfp.hydro:1581
 			t0 = 0
@@ -10880,8 +10986,8 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
-			.L279:
+			goto .L272
+			.L282:
 			// @loc softfp.hydro:1583
 			a0 := r_s0
 			addr_stack @t0, frame.l11
@@ -10893,7 +10999,7 @@ fp_sqrt:
 			invoke big.bi_mul
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L280
+				goto .L283
 			end
 			// @loc softfp.hydro:1584
 			t0 = 0
@@ -10925,11 +11031,10 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
-			.L280:
+			goto .L272
+			.L283:
 			// @loc softfp.hydro:1586
-			t0 = 1
-			mem64[stack + frame.l16] = t0
+			r_s3 = 1
 			// @loc softfp.hydro:1587
 			addr_stack @t0, frame.l11
 			a0 := t0
@@ -10940,8 +11045,7 @@ fp_sqrt:
 			t0 = sext32(t0)
 			if t0 == 0 then
 				// @loc softfp.hydro:1588
-				t0 = 0
-				mem64[stack + frame.l16] = t0
+				r_s3 = 0
 			end
 			// @loc softfp.hydro:1590
 			// @loc softfp.hydro:1591
@@ -10954,7 +11058,7 @@ fp_sqrt:
 			addr_stack @t0, frame.l17
 			t0 += 8
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s4
 			t1 = 0
 			if t0 <s 0 then
 				t1 = 1
@@ -10981,7 +11085,7 @@ fp_sqrt:
 			addr_stack @t0, frame.l17
 			t0 += 16
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l2]
 			mem32[t1] = t0
 			// @loc softfp.hydro:1594
 			addr_stack @t0, frame.l17
@@ -10993,7 +11097,7 @@ fp_sqrt:
 			addr_stack @t0, frame.l17
 			t0 += 24
 			t1 := t0
-			t0 = mem64[stack + frame.l16]
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc softfp.hydro:1596
 			addr_stack @t0, frame.l17
@@ -11025,7 +11129,7 @@ fp_sqrt:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L281
+				goto .L284
 			end
 			// @loc softfp.hydro:1601
 			t0 = 0
@@ -11057,8 +11161,8 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
-			.L281:
+			goto .L272
+			.L284:
 			// @loc softfp.hydro:1603
 			t0 = mem64[stack + frame.l18]
 			mem64[stack + frame.e0] = t0
@@ -11089,7 +11193,7 @@ fp_sqrt:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L269
+			goto .L272
 			// @loc softfp.hydro:1562
 			a0 := r_s0
 			addr_stack @t0, frame.l11
@@ -11110,7 +11214,7 @@ fp_sqrt:
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke big.bi_free
-			.L269:
+			.L272:
 		end
 		ret
 	end
@@ -11171,7 +11275,7 @@ fp_fma:
 			t0 := r_s0
 			if t0 == 0 then
 				t0 = 0
-				goto .L284
+				goto .L287
 			end
 			t0 := r_s0
 			t0 = mem32[t0]
@@ -11181,9 +11285,9 @@ fp_fma:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L284:
+			.L287:
 			if t0 ~= 0 then
-				goto .L283
+				goto .L286
 			end
 			// @loc softfp.hydro:1608
 			t0 = 0
@@ -11191,8 +11295,8 @@ fp_fma:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L283:
+			goto .L285
+			.L286:
 			// @loc softfp.hydro:1610
 			if r_s4 >u 4 then
 				// @loc softfp.hydro:1611
@@ -11201,7 +11305,7 @@ fp_fma:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L282
+				goto .L285
 			end
 			// @loc softfp.hydro:1613
 			t0 := r_s0
@@ -11218,11 +11322,11 @@ fp_fma:
 			// @loc softfp.hydro:1616
 			if r_s3 >=u 64 then
 				movi @t0, 18446744073709551615
-				goto .L285
+				goto .L288
 			end
 			if r_s3 == 0 then
 				t0 = 0
-				goto .L285
+				goto .L288
 			end
 			t0 := r_s3
 			t1 := t0
@@ -11234,7 +11338,7 @@ fp_fma:
 				lslv @t0, @t0, @t1
 			end
 			t0 -= 1
-			.L285:
+			.L288:
 			mem64[stack + frame.l9] = t0
 			// @loc softfp.hydro:1617
 			// @loc softfp.hydro:1618
@@ -11248,7 +11352,7 @@ fp_fma:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L286
+				goto .L289
 			end
 			// @loc softfp.hydro:1621
 			t0 = 0
@@ -11256,8 +11360,8 @@ fp_fma:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L286:
+			goto .L285
+			.L289:
 			// @loc softfp.hydro:1623
 			a0 = mem64[stack + frame.l4]
 			a1 := r_s1
@@ -11267,7 +11371,7 @@ fp_fma:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L287
+				goto .L290
 			end
 			// @loc softfp.hydro:1624
 			t0 = 0
@@ -11275,8 +11379,8 @@ fp_fma:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L287:
+			goto .L285
+			.L290:
 			// @loc softfp.hydro:1626
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s1
@@ -11286,7 +11390,7 @@ fp_fma:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L288
+				goto .L291
 			end
 			// @loc softfp.hydro:1627
 			t0 = 0
@@ -11294,25 +11398,25 @@ fp_fma:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L288:
+			goto .L285
+			.L291:
 			// @loc softfp.hydro:1629
 			addr_stack @t0, frame.l10
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				goto .L290
+				goto .L293
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				goto .L290
+				goto .L293
 			end
 			addr_stack @t0, frame.l12
 			t0 = mem32[t0]
 			if t0 == 0 then
-				goto .L289
+				goto .L292
 			end
-			.L290:
+			.L293:
 			// @loc softfp.hydro:1630
 			a0 := r_s1
 			a1 := r_s0
@@ -11322,8 +11426,8 @@ fp_fma:
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L289:
+			goto .L285
+			.L292:
 			// @loc softfp.hydro:1632
 			addr_stack @t0, frame.l10
 			t0 = mem32[t0 + 8]
@@ -11337,7 +11441,7 @@ fp_fma:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L291
+				goto .L294
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 8]
@@ -11350,7 +11454,7 @@ fp_fma:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L291:
+			.L294:
 			mem64[stack + frame.l13] = t0
 			// @loc softfp.hydro:1633
 			addr_stack @t0, frame.l10
@@ -11365,7 +11469,7 @@ fp_fma:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L292
+				goto .L295
 			end
 			addr_stack @t0, frame.l11
 			t0 = mem32[t0 + 4]
@@ -11378,7 +11482,7 @@ fp_fma:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L292:
+			.L295:
 			mem64[stack + frame.l14] = t0
 			// @loc softfp.hydro:1634
 			addr_stack @t0, frame.l10
@@ -11393,11 +11497,11 @@ fp_fma:
 			// @loc softfp.hydro:1635
 			t0 = mem64[stack + frame.l13]
 			if t0 == 0 then
-				goto .L293
+				goto .L296
 			end
 			t0 = mem64[stack + frame.l14]
 			if t0 == 0 then
-				goto .L293
+				goto .L296
 			end
 			// @loc softfp.hydro:1636
 			a0 := r_s1
@@ -11408,8 +11512,8 @@ fp_fma:
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L282
-			.L293:
+			goto .L285
+			.L296:
 			// @loc softfp.hydro:1638
 			t0 = mem64[stack + frame.l14]
 			if t0 ~= 0 then
@@ -11417,12 +11521,12 @@ fp_fma:
 				addr_stack @t0, frame.l12
 				t0 = mem32[t0 + 4]
 				if t0 == 0 then
-					goto .L294
+					goto .L297
 				end
 				addr_stack @t0, frame.l12
 				t0 = mem32[t0 + 16]
 				if t0 == r_s3 then
-					goto .L294
+					goto .L297
 				end
 				// @loc softfp.hydro:1640
 				a0 := r_s1
@@ -11433,8 +11537,8 @@ fp_fma:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L282
-				.L294:
+				goto .L285
+				.L297:
 				// @loc softfp.hydro:1642
 				a0 := r_s1
 				a1 := r_s0
@@ -11445,7 +11549,7 @@ fp_fma:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L282
+				goto .L285
 			end
 			// @loc softfp.hydro:1644
 			addr_stack @t0, frame.l12
@@ -11463,7 +11567,7 @@ fp_fma:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L282
+				goto .L285
 			end
 			// @loc softfp.hydro:1647
 			t0 = mem64[stack + frame.l13]
@@ -11505,15 +11609,15 @@ fp_fma:
 						elseif_arch aarch64
 							lslv @t0, @t0, @t1
 						end
-						goto .L295
+						goto .L298
 					end
 					t0 = 0
-					.L295:
+					.L298:
 					mem64[stack + frame.e0] = t0
 					t0 = 1
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L282
+					goto .L285
 				end
 				// @loc softfp.hydro:1658
 				t0 = mem64[stack + frame.l5]
@@ -11523,7 +11627,7 @@ fp_fma:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L282
+				goto .L285
 			end
 			// @loc softfp.hydro:1660
 			// @loc softfp.hydro:1661
@@ -11554,7 +11658,7 @@ fp_fma:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L296
+				goto .L299
 			end
 			// @loc softfp.hydro:1673
 			t0 = 0
@@ -11586,8 +11690,8 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
-			.L296:
+			goto .L285
+			.L299:
 			// @loc softfp.hydro:1675
 			a0 = mem64[stack + frame.l4]
 			addr_stack @t0, frame.l11
@@ -11597,7 +11701,7 @@ fp_fma:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L297
+				goto .L300
 			end
 			// @loc softfp.hydro:1676
 			t0 = 0
@@ -11629,8 +11733,8 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
-			.L297:
+			goto .L285
+			.L300:
 			// @loc softfp.hydro:1678
 			a0 := r_s2
 			addr_stack @t0, frame.l19
@@ -11642,7 +11746,7 @@ fp_fma:
 			invoke big.bi_mul
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L298
+				goto .L301
 			end
 			// @loc softfp.hydro:1679
 			t0 = 0
@@ -11674,8 +11778,8 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
-			.L298:
+			goto .L285
+			.L301:
 			// @loc softfp.hydro:1681
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 32]
@@ -11751,7 +11855,7 @@ fp_fma:
 				invoke _sfp_pack
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L299
+					goto .L302
 				end
 				// @loc softfp.hydro:1694
 				t0 = 0
@@ -11783,8 +11887,8 @@ fp_fma:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L282
-				.L299:
+				goto .L285
+				.L302:
 				// @loc softfp.hydro:1696
 				t0 = mem64[stack + frame.l23]
 				mem64[stack + frame.e0] = t0
@@ -11815,7 +11919,7 @@ fp_fma:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L282
+				goto .L285
 			end
 			// @loc softfp.hydro:1698
 			a0 = mem64[stack + frame.l5]
@@ -11826,7 +11930,7 @@ fp_fma:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L300
+				goto .L303
 			end
 			// @loc softfp.hydro:1699
 			t0 = 0
@@ -11858,8 +11962,8 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
-			.L300:
+			goto .L285
+			.L303:
 			// @loc softfp.hydro:1701
 			// @loc softfp.hydro:1702
 			addr_stack @t0, frame.l24
@@ -11949,7 +12053,7 @@ fp_fma:
 			invoke _sfp_dyadic_add_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L301
+				goto .L304
 			end
 			// @loc softfp.hydro:1715
 			t0 = 0
@@ -11981,8 +12085,8 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
-			.L301:
+			goto .L285
+			.L304:
 			// @loc softfp.hydro:1717
 			t0 = mem64[stack + frame.l25]
 			mem64[stack + frame.e0] = t0
@@ -12013,7 +12117,7 @@ fp_fma:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L282
+			goto .L285
 			// @loc softfp.hydro:1671
 			a0 := r_s2
 			addr_stack @t0, frame.l20
@@ -12034,7 +12138,7 @@ fp_fma:
 			addr_stack @t0, frame.l17
 			a1 := t0
 			invoke big.bi_free
-			.L282:
+			.L285:
 		end
 		ret
 	end
@@ -12068,7 +12172,7 @@ fp_rti:
 			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L304
+				goto .L307
 			end
 			t0 := r_s1
 			t0 = mem32[t0]
@@ -12078,9 +12182,9 @@ fp_rti:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L304:
+			.L307:
 			if t0 ~= 0 then
-				goto .L303
+				goto .L306
 			end
 			// @loc softfp.hydro:1722
 			t0 = 0
@@ -12088,8 +12192,8 @@ fp_rti:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L302
-			.L303:
+			goto .L305
+			.L306:
 			// @loc softfp.hydro:1724
 			if r_s4 >u 4 then
 				// @loc softfp.hydro:1725
@@ -12098,7 +12202,7 @@ fp_rti:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L302
+				goto .L305
 			end
 			// @loc softfp.hydro:1727
 			t0 := r_s1
@@ -12122,7 +12226,7 @@ fp_rti:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L305
+				goto .L308
 			end
 			// @loc softfp.hydro:1732
 			t0 = 0
@@ -12130,8 +12234,8 @@ fp_rti:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L302
-			.L305:
+			goto .L305
+			.L308:
 			// @loc softfp.hydro:1734
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0]
@@ -12174,35 +12278,35 @@ fp_rti:
 				t1 := t0
 				t0 = mem64[stack + frame.e2]
 				t0 |= t1
-				.L306:
+				.L309:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L302
+				goto .L305
 			end
 			// @loc softfp.hydro:1737
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				goto .L308
+				goto .L311
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 8]
 			if t0 == 0 then
-				goto .L307
+				goto .L310
 			end
-			.L308:
+			.L311:
 			// @loc softfp.hydro:1738
 			t0 = mem64[stack + frame.l6]
 			if t0 >=u 64 then
 				movi @t0, 18446744073709551615
-				goto .L309
+				goto .L312
 			end
 			t0 = mem64[stack + frame.l6]
 			if t0 == 0 then
 				t0 = 0
-				goto .L309
+				goto .L312
 			end
 			t0 = mem64[stack + frame.l6]
 			t1 := t0
@@ -12214,7 +12318,7 @@ fp_rti:
 				lslv @t0, @t0, @t1
 			end
 			t0 -= 1
-			.L309:
+			.L312:
 			t1 := t0
 			t0 := r_s3
 			t0 &= t1
@@ -12222,8 +12326,8 @@ fp_rti:
 			t0 = 1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L302
-			.L307:
+			goto .L305
+			.L310:
 			// @loc softfp.hydro:1740
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 32]
@@ -12232,12 +12336,12 @@ fp_rti:
 				t0 = mem64[stack + frame.l6]
 				if t0 >=u 64 then
 					movi @t0, 18446744073709551615
-					goto .L310
+					goto .L313
 				end
 				t0 = mem64[stack + frame.l6]
 				if t0 == 0 then
 					t0 = 0
-					goto .L310
+					goto .L313
 				end
 				t0 = mem64[stack + frame.l6]
 				t1 := t0
@@ -12249,7 +12353,7 @@ fp_rti:
 					lslv @t0, @t0, @t1
 				end
 				t0 -= 1
-				.L310:
+				.L313:
 				t1 := t0
 				t0 := r_s3
 				t0 &= t1
@@ -12257,7 +12361,7 @@ fp_rti:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L302
+				goto .L305
 			end
 			// @loc softfp.hydro:1743
 			// @loc softfp.hydro:1744
@@ -12278,7 +12382,7 @@ fp_rti:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L311
+				goto .L314
 			end
 			// @loc softfp.hydro:1750
 			t0 = 0
@@ -12300,8 +12404,8 @@ fp_rti:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L302
-			.L311:
+			goto .L305
+			.L314:
 			// @loc softfp.hydro:1752
 			a0 := r_s2
 			addr_stack @t0, frame.l8
@@ -12331,7 +12435,7 @@ fp_rti:
 			invoke _sfp_round_to_int_mag
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L312
+				goto .L315
 			end
 			// @loc softfp.hydro:1753
 			t0 = 0
@@ -12353,8 +12457,8 @@ fp_rti:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L302
-			.L312:
+			goto .L305
+			.L315:
 			// @loc softfp.hydro:1755
 			addr_stack @t0, frame.l9
 			a0 := t0
@@ -12380,10 +12484,10 @@ fp_rti:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					goto .L313
+					goto .L316
 				end
 				t0 = 0
-				.L313:
+				.L316:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
@@ -12402,7 +12506,7 @@ fp_rti:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L302
+				goto .L305
 			end
 			// @loc softfp.hydro:1758
 			// @loc softfp.hydro:1759
@@ -12467,7 +12571,7 @@ fp_rti:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L314
+				goto .L317
 			end
 			// @loc softfp.hydro:1769
 			t0 = 0
@@ -12489,8 +12593,8 @@ fp_rti:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L302
-			.L314:
+			goto .L305
+			.L317:
 			// @loc softfp.hydro:1771
 			t0 = mem64[stack + frame.l11]
 			mem64[stack + frame.e0] = t0
@@ -12511,7 +12615,7 @@ fp_rti:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L302
+			goto .L305
 			// @loc softfp.hydro:1748
 			a0 := r_s2
 			addr_stack @t0, frame.l9
@@ -12522,7 +12626,7 @@ fp_rti:
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke big.bi_free
-			.L302:
+			.L305:
 		end
 		ret
 	end
@@ -12565,7 +12669,7 @@ fp_convert:
 			t0 := r_s0
 			if t0 == 0 then
 				t0 = 0
-				goto .L317
+				goto .L320
 			end
 			t0 := r_s0
 			t0 = mem32[t0]
@@ -12575,9 +12679,9 @@ fp_convert:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L317:
+			.L320:
 			if t0 ~= 0 then
-				goto .L316
+				goto .L319
 			end
 			// @loc softfp.hydro:1776
 			t0 = 0
@@ -12585,13 +12689,13 @@ fp_convert:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L315
-			.L316:
+			goto .L318
+			.L319:
 			// @loc softfp.hydro:1778
 			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L319
+				goto .L322
 			end
 			t0 := r_s1
 			t0 = mem32[t0]
@@ -12601,9 +12705,9 @@ fp_convert:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L319:
+			.L322:
 			if t0 ~= 0 then
-				goto .L318
+				goto .L321
 			end
 			// @loc softfp.hydro:1779
 			t0 = 0
@@ -12611,8 +12715,8 @@ fp_convert:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L315
-			.L318:
+			goto .L318
+			.L321:
 			// @loc softfp.hydro:1781
 			if r_s3 >u 4 then
 				// @loc softfp.hydro:1782
@@ -12621,7 +12725,7 @@ fp_convert:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L315
+				goto .L318
 			end
 			// @loc softfp.hydro:1784
 			t0 := r_s0
@@ -12649,7 +12753,7 @@ fp_convert:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L320
+				goto .L323
 			end
 			// @loc softfp.hydro:1790
 			t0 = 0
@@ -12657,8 +12761,8 @@ fp_convert:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L315
-			.L320:
+			goto .L318
+			.L323:
 			// @loc softfp.hydro:1792
 			addr_stack @t0, frame.l9
 			t0 = mem32[t0]
@@ -12701,12 +12805,12 @@ fp_convert:
 				t1 := t0
 				t0 = mem64[stack + frame.e2]
 				t0 |= t1
-				.L321:
+				.L324:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L315
+				goto .L318
 			end
 			// @loc softfp.hydro:1795
 			addr_stack @t0, frame.l9
@@ -12763,12 +12867,12 @@ fp_convert:
 					mem64[stack + frame.e4] = t0
 				end
 				t0 = mem64[stack + frame.e4]
-				.L322:
+				.L325:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L315
+				goto .L318
 			end
 			// @loc softfp.hydro:1798
 			addr_stack @t0, frame.l9
@@ -12793,15 +12897,15 @@ fp_convert:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					goto .L323
+					goto .L326
 				end
 				t0 = 0
-				.L323:
+				.L326:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L315
+				goto .L318
 			end
 			// @loc softfp.hydro:1801
 			// @loc softfp.hydro:1802
@@ -12817,7 +12921,7 @@ fp_convert:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L324
+				goto .L327
 			end
 			// @loc softfp.hydro:1805
 			t0 = 0
@@ -12834,8 +12938,8 @@ fp_convert:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L315
-			.L324:
+			goto .L318
+			.L327:
 			// @loc softfp.hydro:1807
 			// @loc softfp.hydro:1808
 			addr_stack @t0, frame.l11
@@ -12901,7 +13005,7 @@ fp_convert:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L325
+				goto .L328
 			end
 			// @loc softfp.hydro:1818
 			t0 = 0
@@ -12918,8 +13022,8 @@ fp_convert:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L315
-			.L325:
+			goto .L318
+			.L328:
 			// @loc softfp.hydro:1820
 			t0 = mem64[stack + frame.l12]
 			mem64[stack + frame.e0] = t0
@@ -12935,23 +13039,23 @@ fp_convert:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L315
+			goto .L318
 			a0 := r_s2
 			addr_stack @t0, frame.l10
 			a1 := t0
 			invoke big.bi_free
-			.L315:
+			.L318:
 		end
 		ret
 	end
 
-// @hydro-local fp_from_i64 al *seg.SegAlloc softfp.hydro 1823 1 1 0 8 7
-// @hydro-local fp_from_i64 fmt const*FpFormat softfp.hydro 1823 1 0 0 8 7
-// @hydro-local fp_from_i64 rm u32 softfp.hydro 1823 1 2 0 4 7
-// @hydro-local fp_from_i64 v i64 softfp.hydro 1823 0 0 24 8 3
-// @hydro-local fp_from_i64 eb u32 softfp.hydro 1830 1 3 0 4 6
-// @hydro-local fp_from_i64 sb u32 softfp.hydro 1831 1 0 0 4 6
-// @hydro-local fp_from_i64 sign u32 softfp.hydro 1835 1 4 0 4 6
+// @hydro-local fp_from_i64 al *seg.SegAlloc softfp.hydro 1823 1 2 0 8 7
+// @hydro-local fp_from_i64 fmt const*FpFormat softfp.hydro 1823 1 1 0 8 7
+// @hydro-local fp_from_i64 rm u32 softfp.hydro 1823 1 3 0 4 7
+// @hydro-local fp_from_i64 v i64 softfp.hydro 1823 1 0 0 8 7
+// @hydro-local fp_from_i64 eb u32 softfp.hydro 1830 1 4 0 4 6
+// @hydro-local fp_from_i64 sb u32 softfp.hydro 1831 1 1 0 4 6
+// @hydro-local fp_from_i64 sign u32 softfp.hydro 1835 0 0 24 4 2
 // @hydro-local fp_from_i64 mag u64 softfp.hydro 1836 0 0 32 8 2
 // @hydro-local fp_from_i64 m big.BigInt softfp.hydro 1841 0 0 48 32 2
 // @hydro-local fp_from_i64 pa SoftfpPackArgs softfp.hydro 1845 0 0 80 40 2
@@ -12964,28 +13068,28 @@ fp_from_i64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l3: u64, l7: u64, l10: u64, l8: u8[32], l9: u8[40]), align 16
-			r_s1 := a0
-			r_s0 := a1
-			r_s2:32 := a2:32
-			mem64[stack + frame.l3] = a3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l6: u64, l7: u64, l10: u64, l8: u8[32], l9: u8[40]), align 16
+			r_s2 := a0
+			r_s1 := a1
+			r_s3:32 := a2:32
+			r_s0 := a3
 			// @loc softfp.hydro:1824
-			t0 := r_s0
+			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L328
+				goto .L331
 			end
-			t0 := r_s0
+			t0 := r_s1
 			t0 = mem32[t0]
 			a0 := t0
-			t0 := r_s0
+			t0 := r_s1
 			t0 = mem32[t0 + 4]
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L328:
+			.L331:
 			if t0 ~= 0 then
-				goto .L327
+				goto .L330
 			end
 			// @loc softfp.hydro:1825
 			t0 = 0
@@ -12993,32 +13097,31 @@ fp_from_i64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L326
-			.L327:
+			goto .L329
+			.L330:
 			// @loc softfp.hydro:1827
-			if r_s2 >u 4 then
+			if r_s3 >u 4 then
 				// @loc softfp.hydro:1828
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L326
+				goto .L329
 			end
 			// @loc softfp.hydro:1830
-			t0 := r_s0
+			t0 := r_s1
 			t0 = mem32[t0]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc softfp.hydro:1831
-			t0 := r_s0
+			t0 := r_s1
 			t0 = mem32[t0 + 4]
-			r_s0 := t0
+			r_s1 := t0
 			// @loc softfp.hydro:1832
-			t0 = mem64[stack + frame.l3]
-			if t0 == 0 then
+			if r_s0 == 0 then
 				// @loc softfp.hydro:1833
-				t0 := r_s3
-				t0:32 += r_s0:32
+				t0 := r_s4
+				t0:32 += r_s1:32
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				if t0 ~= 0 then
@@ -13032,28 +13135,29 @@ fp_from_i64:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					goto .L329
+					goto .L332
 				end
 				t0 = 0
-				.L329:
+				.L332:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L326
+				goto .L329
 			end
 			// @loc softfp.hydro:1835
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l6] = t0
 			// @loc softfp.hydro:1836
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			mem64[stack + frame.l7] = t0
 			// @loc softfp.hydro:1837
-			t0 = mem64[stack + frame.l3]
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc softfp.hydro:1838
-				r_s4 = 1
+				t0 = 1
+				mem64[stack + frame.l6] = t0
 				// @loc softfp.hydro:1839
-				t0 = mem64[stack + frame.l3]
+				t0 := r_s0
 				t1 := t0
 				t0 = 0
 				t0 -= t1
@@ -13087,13 +13191,13 @@ fp_from_i64:
 			addr_stack @t0, frame.l9
 			t0 += 16
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s3
 			mem32[t1] = t0
 			// @loc softfp.hydro:1849
 			addr_stack @t0, frame.l9
 			t0 += 20
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l6]
 			mem32[t1] = t0
 			// @loc softfp.hydro:1850
 			addr_stack @t0, frame.l9
@@ -13105,13 +13209,13 @@ fp_from_i64:
 			addr_stack @t0, frame.l9
 			t0 += 28
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			mem32[t1] = t0
 			// @loc softfp.hydro:1852
 			addr_stack @t0, frame.l9
 			t0 += 32
 			t1 := t0
-			t0 := r_s0
+			t0 := r_s1
 			mem32[t1] = t0
 			// @loc softfp.hydro:1853
 			addr_stack @t0, frame.l9
@@ -13123,7 +13227,7 @@ fp_from_i64:
 			t0 = 0
 			mem64[stack + frame.l10] = t0
 			// @loc softfp.hydro:1855
-			a0 := r_s1
+			a0 := r_s2
 			addr_stack @t0, frame.l9
 			a1 := t0
 			addr_stack @t0, frame.l10
@@ -13131,7 +13235,7 @@ fp_from_i64:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L330
+				goto .L333
 			end
 			// @loc softfp.hydro:1856
 			t0 = 0
@@ -13142,14 +13246,14 @@ fp_from_i64:
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc softfp.hydro:1843
-			a0 := r_s1
+			a0 := r_s2
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L326
-			.L330:
+			goto .L329
+			.L333:
 			// @loc softfp.hydro:1858
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.e0] = t0
@@ -13159,18 +13263,18 @@ fp_from_i64:
 			mem64[stack + frame.dr0] = r0
 			mem64[stack + frame.dr1] = r1
 			// @loc softfp.hydro:1843
-			a0 := r_s1
+			a0 := r_s2
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L326
-			a0 := r_s1
+			goto .L329
+			a0 := r_s2
 			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke big.bi_free
-			.L326:
+			.L329:
 		end
 		ret
 	end
@@ -13201,7 +13305,7 @@ fp_from_u64:
 			t0 := r_s0
 			if t0 == 0 then
 				t0 = 0
-				goto .L333
+				goto .L336
 			end
 			t0 := r_s0
 			t0 = mem32[t0]
@@ -13211,9 +13315,9 @@ fp_from_u64:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L333:
+			.L336:
 			if t0 ~= 0 then
-				goto .L332
+				goto .L335
 			end
 			// @loc softfp.hydro:1863
 			t0 = 0
@@ -13221,8 +13325,8 @@ fp_from_u64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L331
-			.L332:
+			goto .L334
+			.L335:
 			// @loc softfp.hydro:1865
 			if r_s2 >u 4 then
 				// @loc softfp.hydro:1866
@@ -13231,7 +13335,7 @@ fp_from_u64:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L331
+				goto .L334
 			end
 			// @loc softfp.hydro:1868
 			t0 := r_s0
@@ -13259,15 +13363,15 @@ fp_from_u64:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					goto .L334
+					goto .L337
 				end
 				t0 = 0
-				.L334:
+				.L337:
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L331
+				goto .L334
 			end
 			// @loc softfp.hydro:1873
 			// @loc softfp.hydro:1874
@@ -13341,7 +13445,7 @@ fp_from_u64:
 			invoke _sfp_pack
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L335
+				goto .L338
 			end
 			// @loc softfp.hydro:1888
 			t0 = 0
@@ -13358,8 +13462,8 @@ fp_from_u64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L331
-			.L335:
+			goto .L334
+			.L338:
 			// @loc softfp.hydro:1890
 			t0 = mem64[stack + frame.l8]
 			mem64[stack + frame.e0] = t0
@@ -13375,12 +13479,12 @@ fp_from_u64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L331
+			goto .L334
 			a0 := r_s1
 			addr_stack @t0, frame.l6
 			a1 := t0
 			invoke big.bi_free
-			.L331:
+			.L334:
 		end
 		ret
 	end
@@ -13414,7 +13518,7 @@ fp_to_u64:
 			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L338
+				goto .L341
 			end
 			t0 := r_s1
 			t0 = mem32[t0]
@@ -13424,9 +13528,9 @@ fp_to_u64:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L338:
+			.L341:
 			if t0 ~= 0 then
-				goto .L337
+				goto .L340
 			end
 			// @loc softfp.hydro:1895
 			t0 = 0
@@ -13434,8 +13538,8 @@ fp_to_u64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L336
-			.L337:
+			goto .L339
+			.L340:
 			// @loc softfp.hydro:1897
 			if r_s2 >u 4 then
 				// @loc softfp.hydro:1898
@@ -13444,7 +13548,7 @@ fp_to_u64:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L336
+				goto .L339
 			end
 			// @loc softfp.hydro:1900
 			t0 := r_s1
@@ -13464,7 +13568,7 @@ fp_to_u64:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L339
+				goto .L342
 			end
 			// @loc softfp.hydro:1904
 			t0 = 0
@@ -13472,28 +13576,28 @@ fp_to_u64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L336
-			.L339:
+			goto .L339
+			.L342:
 			// @loc softfp.hydro:1906
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				goto .L341
+				goto .L344
 			end
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L340
+				goto .L343
 			end
-			.L341:
+			.L344:
 			// @loc softfp.hydro:1907
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L336
-			.L340:
+			goto .L339
+			.L343:
 			// @loc softfp.hydro:1909
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 8]
@@ -13504,7 +13608,7 @@ fp_to_u64:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L336
+				goto .L339
 			end
 			// @loc softfp.hydro:1912
 			// @loc softfp.hydro:1913
@@ -13525,7 +13629,7 @@ fp_to_u64:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L342
+				goto .L345
 			end
 			// @loc softfp.hydro:1919
 			t0 = 0
@@ -13547,8 +13651,8 @@ fp_to_u64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L336
-			.L342:
+			goto .L339
+			.L345:
 			// @loc softfp.hydro:1921
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 32]
@@ -13590,7 +13694,7 @@ fp_to_u64:
 					invoke big.bi_free
 					r0 = mem64[stack + frame.dr0]
 					r1 = mem64[stack + frame.dr1]
-					goto .L336
+					goto .L339
 				end
 				// @loc softfp.hydro:1927
 				if r_s1 >u 64 then
@@ -13614,7 +13718,7 @@ fp_to_u64:
 					invoke big.bi_free
 					r0 = mem64[stack + frame.dr0]
 					r1 = mem64[stack + frame.dr1]
-					goto .L336
+					goto .L339
 				end
 				// @loc softfp.hydro:1930
 				a0 := r_s0
@@ -13628,7 +13732,7 @@ fp_to_u64:
 				invoke _sfp_bi_shl
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L343
+					goto .L346
 				end
 				// @loc softfp.hydro:1931
 				t0 = 0
@@ -13650,8 +13754,8 @@ fp_to_u64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L336
-				.L343:
+				goto .L339
+				.L346:
 				// @loc softfp.hydro:1933
 				addr_stack @t0, frame.l8
 				a0 := t0
@@ -13675,7 +13779,7 @@ fp_to_u64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L336
+				goto .L339
 			end
 			// @loc softfp.hydro:1935
 			a0 := r_s0
@@ -13706,7 +13810,7 @@ fp_to_u64:
 			invoke _sfp_round_to_int_mag
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L344
+				goto .L347
 			end
 			// @loc softfp.hydro:1936
 			t0 = 0
@@ -13728,8 +13832,8 @@ fp_to_u64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L336
-			.L344:
+			goto .L339
+			.L347:
 			// @loc softfp.hydro:1938
 			addr_stack @t0, frame.l8
 			a0 := t0
@@ -13762,7 +13866,7 @@ fp_to_u64:
 					invoke big.bi_free
 					r0 = mem64[stack + frame.dr0]
 					r1 = mem64[stack + frame.dr1]
-					goto .L336
+					goto .L339
 				end
 				// @loc softfp.hydro:1943
 				t0 = 0
@@ -13784,7 +13888,7 @@ fp_to_u64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L336
+				goto .L339
 			end
 			// @loc softfp.hydro:1945
 			if r_s1 >u 64 then
@@ -13808,7 +13912,7 @@ fp_to_u64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L336
+				goto .L339
 			end
 			// @loc softfp.hydro:1948
 			addr_stack @t0, frame.l8
@@ -13833,7 +13937,7 @@ fp_to_u64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L336
+			goto .L339
 			// @loc softfp.hydro:1917
 			a0 := r_s0
 			addr_stack @t0, frame.l8
@@ -13844,7 +13948,7 @@ fp_to_u64:
 			addr_stack @t0, frame.l7
 			a1 := t0
 			invoke big.bi_free
-			.L336:
+			.L339:
 		end
 		ret
 	end
@@ -13855,14 +13959,14 @@ fp_to_u64:
 // @hydro-local fp_to_i64 a u64 softfp.hydro 1951 1 3 0 8 7
 // @hydro-local fp_to_i64 eb u32 softfp.hydro 1958 1 4 0 4 6
 // @hydro-local fp_to_i64 sb u32 softfp.hydro 1959 1 1 0 4 6
-// @hydro-local fp_to_i64 cls SoftfpClass softfp.hydro 1960 0 0 32 40 2
-// @hydro-local fp_to_i64 m1 big.BigInt softfp.hydro 1970 0 0 72 32 2
-// @hydro-local fp_to_i64 mag big.BigInt softfp.hydro 1971 0 0 104 32 2
+// @hydro-local fp_to_i64 cls SoftfpClass softfp.hydro 1960 0 0 24 40 2
+// @hydro-local fp_to_i64 m1 big.BigInt softfp.hydro 1970 0 0 64 32 2
+// @hydro-local fp_to_i64 mag big.BigInt softfp.hydro 1971 0 0 96 32 2
 // @hydro-local fp_to_i64 bl_m u64 softfp.hydro 1980 1 3 0 8 6
 // @hydro-local fp_to_i64 tb u64 softfp.hydro 1981 1 1 0 8 6
 // @hydro-local fp_to_i64 blq u64 softfp.hydro 2002 1 1 0 8 6
 // @hydro-local fp_to_i64 raw u64 softfp.hydro 2017 1 1 0 8 6
-// @hydro-local fp_to_i64 res i64 softfp.hydro 2021 0 0 24 8 2
+// @hydro-local fp_to_i64 res i64 softfp.hydro 2021 1 1 0 8 6
 // @loc softfp.hydro:1951
 align 4
 fp_to_i64:
@@ -13871,7 +13975,7 @@ fp_to_i64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l13: u64, l6: u8[40], l7: u8[32], l8: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l6: u8[40], l7: u8[32], l8: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2:32 := a2:32
@@ -13880,7 +13984,7 @@ fp_to_i64:
 			t0 := r_s1
 			if t0 == 0 then
 				t0 = 0
-				goto .L347
+				goto .L350
 			end
 			t0 := r_s1
 			t0 = mem32[t0]
@@ -13890,9 +13994,9 @@ fp_to_i64:
 			a1 := t0
 			invoke is_valid_format
 			t0 := r0
-			.L347:
+			.L350:
 			if t0 ~= 0 then
-				goto .L346
+				goto .L349
 			end
 			// @loc softfp.hydro:1953
 			t0 = 0
@@ -13900,8 +14004,8 @@ fp_to_i64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L345
-			.L346:
+			goto .L348
+			.L349:
 			// @loc softfp.hydro:1955
 			if r_s2 >u 4 then
 				// @loc softfp.hydro:1956
@@ -13910,7 +14014,7 @@ fp_to_i64:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L345
+				goto .L348
 			end
 			// @loc softfp.hydro:1958
 			t0 := r_s1
@@ -13930,7 +14034,7 @@ fp_to_i64:
 			invoke _sfp_decode_class
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L348
+				goto .L351
 			end
 			// @loc softfp.hydro:1962
 			t0 = 0
@@ -13938,28 +14042,28 @@ fp_to_i64:
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L345
-			.L348:
+			goto .L348
+			.L351:
 			// @loc softfp.hydro:1964
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0]
 			if t0 ~= 0 then
-				goto .L350
+				goto .L353
 			end
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				goto .L349
+				goto .L352
 			end
-			.L350:
+			.L353:
 			// @loc softfp.hydro:1965
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L345
-			.L349:
+			goto .L348
+			.L352:
 			// @loc softfp.hydro:1967
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 8]
@@ -13970,7 +14074,7 @@ fp_to_i64:
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L345
+				goto .L348
 			end
 			// @loc softfp.hydro:1970
 			// @loc softfp.hydro:1971
@@ -13991,7 +14095,7 @@ fp_to_i64:
 			invoke _sfp_decode_mant
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L351
+				goto .L354
 			end
 			// @loc softfp.hydro:1977
 			t0 = 0
@@ -14013,8 +14117,8 @@ fp_to_i64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L345
-			.L351:
+			goto .L348
+			.L354:
 			// @loc softfp.hydro:1979
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 32]
@@ -14058,7 +14162,7 @@ fp_to_i64:
 						invoke big.bi_free
 						r0 = mem64[stack + frame.dr0]
 						r1 = mem64[stack + frame.dr1]
-						goto .L345
+						goto .L348
 					end
 				else
 					// @loc softfp.hydro:1987
@@ -14083,7 +14187,7 @@ fp_to_i64:
 						invoke big.bi_free
 						r0 = mem64[stack + frame.dr0]
 						r1 = mem64[stack + frame.dr1]
-						goto .L345
+						goto .L348
 					else
 						// @loc softfp.hydro:1989
 						if r_s1 == 64 then
@@ -14116,7 +14220,7 @@ fp_to_i64:
 								invoke big.bi_free
 								r0 = mem64[stack + frame.dr0]
 								r1 = mem64[stack + frame.dr1]
-								goto .L345
+								goto .L348
 							end
 						end
 					end
@@ -14133,7 +14237,7 @@ fp_to_i64:
 				invoke _sfp_bi_shl
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L352
+					goto .L355
 				end
 				// @loc softfp.hydro:1996
 				t0 = 0
@@ -14155,8 +14259,8 @@ fp_to_i64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L345
-				.L352:
+				goto .L348
+				.L355:
 			else
 				// @loc softfp.hydro:1999
 				a0 := r_s0
@@ -14187,7 +14291,7 @@ fp_to_i64:
 				invoke _sfp_round_to_int_mag
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L353
+					goto .L356
 				end
 				// @loc softfp.hydro:2000
 				t0 = 0
@@ -14209,8 +14313,8 @@ fp_to_i64:
 				invoke big.bi_free
 				r0 = mem64[stack + frame.dr0]
 				r1 = mem64[stack + frame.dr1]
-				goto .L345
-				.L353:
+				goto .L348
+				.L356:
 				// @loc softfp.hydro:2002
 				addr_stack @t0, frame.l8
 				a0 := t0
@@ -14243,7 +14347,7 @@ fp_to_i64:
 						invoke big.bi_free
 						r0 = mem64[stack + frame.dr0]
 						r1 = mem64[stack + frame.dr1]
-						goto .L345
+						goto .L348
 					end
 				else
 					// @loc softfp.hydro:2008
@@ -14268,7 +14372,7 @@ fp_to_i64:
 						invoke big.bi_free
 						r0 = mem64[stack + frame.dr0]
 						r1 = mem64[stack + frame.dr1]
-						goto .L345
+						goto .L348
 					else
 						// @loc softfp.hydro:2010
 						if r_s1 == 64 then
@@ -14301,7 +14405,7 @@ fp_to_i64:
 								invoke big.bi_free
 								r0 = mem64[stack + frame.dr0]
 								r1 = mem64[stack + frame.dr1]
-								goto .L345
+								goto .L348
 							end
 						end
 					end
@@ -14324,8 +14428,9 @@ fp_to_i64:
 			end
 			// @loc softfp.hydro:2021
 			t0 := r_s1
-			mem64[stack + frame.l13] = t0
+			r_s1 := t0
 			// @loc softfp.hydro:2022
+			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
 			r1 := t0
@@ -14344,7 +14449,7 @@ fp_to_i64:
 			invoke big.bi_free
 			r0 = mem64[stack + frame.dr0]
 			r1 = mem64[stack + frame.dr1]
-			goto .L345
+			goto .L348
 			// @loc softfp.hydro:1975
 			a0 := r_s0
 			addr_stack @t0, frame.l8
@@ -14355,7 +14460,7 @@ fp_to_i64:
 			addr_stack @t0, frame.l7
 			a1 := t0
 			invoke big.bi_free
-			.L345:
+			.L348:
 		end
 		ret
 	end
@@ -14365,9 +14470,9 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
-// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=85db1b94e2ab659b6c151dc4300a13c3bb7e56943299e41b31c962b18a2c9cf0
+// @hydro-input kind=asm path=std/ds/outbuf.asm ver=1.0.0 blake3=86c1effd7ffe02bd936dac20bcd68e6b2aed8c636ea6e1e7f562d7f1c0cddac1
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=8cb357eb761faffee21c280f69770e90dda8710f3ca8468043983e33caa4189e
-// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=a9490b722f1105cae66f8cd2a3880339c76da14a09023557dd80768ed76c0c78
+// @hydro-input kind=asm path=std/math/bigrat.asm ver=1.0.0 blake3=6204c65fe5bab1b69b9da3232e95d8f4a3049b9b70fd338943468de456a01494
 // @hydro-input kind=hydro path=std/math/softfp.hydro ver=1.0.0 blake3=2a187c65f327545ab97ca7a744ed86e11cb6d23389b72b4486926dbebcf0573e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=asm path=std/str.asm ver=1.0.0 blake3=768f9f538e9d9b9e81b0bd8f7135dd90c579a4ad9354f50f9dbc4844d3f956f3

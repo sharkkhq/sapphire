@@ -1727,31 +1727,31 @@ _locate_arrays:
 		ret
 	end
 
-// @hydro-local _parse_f64_point src const*u8 usda.hydro 294 1 2 0 8 7
+// @hydro-local _parse_f64_point src const*u8 usda.hydro 294 1 3 0 8 7
 // @hydro-local _parse_f64_point p_in u64 usda.hydro 294 1 0 0 8 7
-// @hydro-local _parse_f64_point lim u64 usda.hydro 294 1 3 0 8 7
+// @hydro-local _parse_f64_point lim u64 usda.hydro 294 1 4 0 8 7
 // @hydro-local _parse_f64_point out_v *f64 usda.hydro 294 0 0 8 8 3
 // @hydro-local _parse_f64_point p u64 usda.hydro 295 1 0 0 8 6
 // @hydro-local _parse_f64_point neg bool usda.hydro 298 0 0 16 1 2
 // @hydro-local _parse_f64_point digs u32 usda.hydro 305 0 0 24 4 2
 // @hydro-local _parse_f64_point sig u32 usda.hydro 306 1 1 0 4 6
 // @hydro-local _parse_f64_point mant f64 usda.hydro 307 0 0 32 8 2
-// @hydro-local _parse_f64_point exp_off i64 usda.hydro 308 0 0 40 8 2
-// @hydro-local _parse_f64_point c u8 usda.hydro 310 1 4 0 1 6
-// @hydro-local _parse_f64_point c u8 usda.hydro 329 1 4 0 1 6
-// @hydro-local _parse_f64_point expv i64 usda.hydro 346 0 0 48 8 2
-// @hydro-local _parse_f64_point eneg bool usda.hydro 347 0 0 56 1 2
-// @hydro-local _parse_f64_point edig u32 usda.hydro 356 1 4 0 4 6
+// @hydro-local _parse_f64_point exp_off i64 usda.hydro 308 1 2 0 8 6
+// @hydro-local _parse_f64_point c u8 usda.hydro 310 0 0 40 1 2
+// @hydro-local _parse_f64_point c u8 usda.hydro 329 0 0 48 1 2
+// @hydro-local _parse_f64_point expv i64 usda.hydro 346 0 0 56 8 2
+// @hydro-local _parse_f64_point eneg bool usda.hydro 347 0 0 64 1 2
+// @hydro-local _parse_f64_point edig u32 usda.hydro 356 0 0 72 4 2
 // @hydro-local _parse_f64_point c u8 usda.hydro 358 1 1 0 1 6
 // @hydro-local _parse_f64_point c u8 usda.hydro 370 1 1 0 1 6
-// @hydro-local _parse_f64_point val f64 usda.hydro 373 0 0 64 8 2
-// @hydro-local _parse_f64_point tot_exp i64 usda.hydro 375 0 0 72 8 2
-// @hydro-local _parse_f64_point ee i64 usda.hydro 381 0 0 80 8 2
-// @hydro-local _parse_f64_point neg_e bool usda.hydro 382 1 1 0 1 6
+// @hydro-local _parse_f64_point val f64 usda.hydro 373 0 0 80 8 2
+// @hydro-local _parse_f64_point tot_exp i64 usda.hydro 375 1 1 0 8 6
+// @hydro-local _parse_f64_point ee i64 usda.hydro 381 1 1 0 8 6
+// @hydro-local _parse_f64_point neg_e bool usda.hydro 382 1 3 0 1 6
 // @hydro-local _parse_f64_point base f64 usda.hydro 384 0 0 88 8 2
 // @hydro-local _parse_f64_point sc f64 usda.hydro 385 0 0 96 8 2
-// @hydro-local _parse_f64_point e1 i64 usda.hydro 386 0 0 104 8 2
-// @hydro-local _parse_f64_point rem i64 usda.hydro 388 0 0 112 8 2
+// @hydro-local _parse_f64_point e1 i64 usda.hydro 386 1 2 0 8 6
+// @hydro-local _parse_f64_point rem i64 usda.hydro 388 1 1 0 8 6
 // @loc usda.hydro:294
 align 4
 _parse_f64_point:
@@ -1760,18 +1760,18 @@ _parse_f64_point:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, l13: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64), align 16
-			r_s2 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l21: u64, l22: u64), align 16
+			r_s3 := a0
 			r_s0 := a1
-			r_s3 := a2
+			r_s4 := a2
 			mem64[stack + frame.l3] = a3
 			// @loc usda.hydro:295
 			// @loc usda.hydro:296
 			.L99:
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L100
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			mem64[stack + frame.e0] = t0
 			if t0 == 32 then
 				goto .L101
@@ -1793,7 +1793,7 @@ _parse_f64_point:
 			goto .L99
 			.L100:
 			// @loc usda.hydro:297
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -1805,7 +1805,7 @@ _parse_f64_point:
 			t0 = 0
 			mem64[stack + frame.l5] = t0
 			// @loc usda.hydro:299
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 == 45 then
 				// @loc usda.hydro:300
 				t0 = 1
@@ -1814,7 +1814,7 @@ _parse_f64_point:
 				r_s0 += 1
 			else
 				// @loc usda.hydro:302
-				t0 = mem8[r_s2 + r_s0]
+				t0 = mem8[r_s3 + r_s0]
 				if t0 == 43 then
 					// @loc usda.hydro:303
 					r_s0 += 1
@@ -1838,27 +1838,28 @@ _parse_f64_point:
 				movsd [@t1], xmm0
 			end
 			// @loc usda.hydro:308
-			t0 = 0
-			mem64[stack + frame.l9] = t0
+			r_s2 = 0
 			// @loc usda.hydro:309
 			.L102:
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L103
 			end
 			// @loc usda.hydro:310
-			t0 = mem8[r_s2 + r_s0]
-			r_s4 := t0
+			t0 = mem8[r_s3 + r_s0]
+			mem64[stack + frame.l10] = t0
 			// @loc usda.hydro:311
-			if r_s4 <u 48 then
+			if t0 <u 48 then
 				goto .L104
 			end
-			if r_s4 >u 57 then
+			t0 = mem64[stack + frame.l10]
+			if t0 >u 57 then
 				goto .L104
 			end
 			// @loc usda.hydro:312
 			if r_s1 <u 18 then
 				// @loc usda.hydro:313
-				if r_s4 ~= 48 then
+				t0 = mem64[stack + frame.l10]
+				if t0 ~= 48 then
 					goto .L106
 				end
 				if r_s1 <=u 0 then
@@ -1888,7 +1889,7 @@ _parse_f64_point:
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
-				t0 := r_s4
+				t0 = mem64[stack + frame.l10]
 				t0 -= 48
 				t0 = zext8(t0)
 				if_arch aarch64
@@ -1919,11 +1920,8 @@ _parse_f64_point:
 				.L105:
 			else
 				// @loc usda.hydro:318
-				t0 = mem64[stack + frame.l9]
-				if t0 <s 1000 then
-					t0 = mem64[stack + frame.l9]
-					t0 += 1
-					mem64[stack + frame.l9] = t0
+				if r_s2 <s 1000 then
+					r_s2 += 1
 				end
 			end
 			// @loc usda.hydro:320
@@ -1940,10 +1938,10 @@ _parse_f64_point:
 			goto .L102
 			.L103:
 			// @loc usda.hydro:326
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L108
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 ~= 46 then
 				goto .L108
 			end
@@ -1951,23 +1949,25 @@ _parse_f64_point:
 			r_s0 += 1
 			// @loc usda.hydro:328
 			.L109:
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L110
 			end
 			// @loc usda.hydro:329
-			t0 = mem8[r_s2 + r_s0]
-			r_s4 := t0
+			t0 = mem8[r_s3 + r_s0]
+			mem64[stack + frame.l11] = t0
 			// @loc usda.hydro:330
-			if r_s4 <u 48 then
+			if t0 <u 48 then
 				goto .L111
 			end
-			if r_s4 >u 57 then
+			t0 = mem64[stack + frame.l11]
+			if t0 >u 57 then
 				goto .L111
 			end
 			// @loc usda.hydro:331
 			if r_s1 <u 18 then
 				// @loc usda.hydro:332
-				if r_s4 ~= 48 then
+				t0 = mem64[stack + frame.l11]
+				if t0 ~= 48 then
 					goto .L113
 				end
 				if r_s1 <=u 0 then
@@ -1997,7 +1997,7 @@ _parse_f64_point:
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
-				t0 := r_s4
+				t0 = mem64[stack + frame.l11]
 				t0 -= 48
 				t0 = zext8(t0)
 				if_arch aarch64
@@ -2027,12 +2027,9 @@ _parse_f64_point:
 				r_s1:32 += 1
 				.L112:
 				// @loc usda.hydro:336
-				t0 = mem64[stack + frame.l9]
-				movi @t1, 18446744073709550616
-				if t0 >s t1 then
-					t0 = mem64[stack + frame.l9]
-					t0 -= 1
-					mem64[stack + frame.l9] = t0
+				movi @t0, 18446744073709550616
+				if r_s2 >s t0 then
+					r_s2 -= 1
 				end
 			end
 			// @loc usda.hydro:338
@@ -2066,14 +2063,14 @@ _parse_f64_point:
 			t0 = 0
 			mem64[stack + frame.l13] = t0
 			// @loc usda.hydro:348
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L115
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 == 101 then
 				goto .L116
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 ~= 69 then
 				goto .L115
 			end
@@ -2081,10 +2078,10 @@ _parse_f64_point:
 			// @loc usda.hydro:349
 			r_s0 += 1
 			// @loc usda.hydro:350
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L117
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 ~= 45 then
 				goto .L117
 			end
@@ -2096,10 +2093,10 @@ _parse_f64_point:
 			goto .L118
 			.L117:
 			// @loc usda.hydro:353
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L119
 			end
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			if t0 ~= 43 then
 				goto .L119
 			end
@@ -2108,14 +2105,15 @@ _parse_f64_point:
 			.L119:
 			.L118:
 			// @loc usda.hydro:356
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l14] = t0
 			// @loc usda.hydro:357
 			.L120:
-			if r_s0 >=u r_s3 then
+			if r_s0 >=u r_s4 then
 				goto .L121
 			end
 			// @loc usda.hydro:358
-			t0 = mem8[r_s2 + r_s0]
+			t0 = mem8[r_s3 + r_s0]
 			r_s1 := t0
 			// @loc usda.hydro:359
 			if r_s1 <u 48 then
@@ -2140,7 +2138,9 @@ _parse_f64_point:
 				mem64[stack + frame.l12] = t0
 			end
 			// @loc usda.hydro:361
-			r_s4:32 += 1
+			t0 = mem64[stack + frame.l14]
+			t0:32 += 1
+			mem64[stack + frame.l14] = t0
 			// @loc usda.hydro:362
 			r_s0 += 1
 			goto .L123
@@ -2151,7 +2151,8 @@ _parse_f64_point:
 			goto .L120
 			.L121:
 			// @loc usda.hydro:367
-			if r_s4 == 0 then
+			t0 = mem64[stack + frame.l14]
+			if t0 == 0 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -2161,9 +2162,9 @@ _parse_f64_point:
 			end
 			.L115:
 			// @loc usda.hydro:369
-			if r_s0 <u r_s3 then
+			if r_s0 <u r_s4 then
 				// @loc usda.hydro:370
-				t0 = mem8[r_s2 + r_s0]
+				t0 = mem8[r_s3 + r_s0]
 				r_s1 := t0
 				// @loc usda.hydro:371
 				if r_s1 == 32 then
@@ -2224,21 +2225,20 @@ _parse_f64_point:
 				jbe .L125
 			end
 			// @loc usda.hydro:375
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s2
 			t1 = mem64[stack + frame.l12]
 			t0 += t1
-			mem64[stack + frame.l18] = t0
+			r_s1 := t0
 			// @loc usda.hydro:376
 			t0 = mem64[stack + frame.l13]
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l9]
+				t0 := r_s2
 				t1 = mem64[stack + frame.l12]
 				t0 -= t1
-				mem64[stack + frame.l18] = t0
+				r_s1 := t0
 			end
 			// @loc usda.hydro:377
-			t0 = mem64[stack + frame.l18]
-			if t0 >s 308 then
+			if r_s1 >s 308 then
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -2247,9 +2247,8 @@ _parse_f64_point:
 				goto .L98
 			end
 			// @loc usda.hydro:378
-			t0 = mem64[stack + frame.l18]
-			movi @t1, 18446744073709551292
-			if t0 <s t1 then
+			movi @t0, 18446744073709551292
+			if r_s1 <s t0 then
 				// @loc usda.hydro:379
 				if_arch aarch64
 					fmov d0, xzr
@@ -2264,17 +2263,14 @@ _parse_f64_point:
 				end
 			else
 				// @loc usda.hydro:381
-				t0 = mem64[stack + frame.l18]
-				mem64[stack + frame.l19] = t0
 				// @loc usda.hydro:382
-				r_s1 = 0
+				r_s3 = 0
 				// @loc usda.hydro:383
-				t0 = mem64[stack + frame.l19]
-				if t0 <s 0 then
-					r_s1 = 1
-					t0 = mem64[stack + frame.l19]
+				if r_s1 <s 0 then
+					r_s3 = 1
+					t0 := r_s1
 					t0 = -t0
-					mem64[stack + frame.l19] = t0
+					r_s1 := t0
 				end
 				// @loc usda.hydro:384
 				movi @t0, 4621819117588971520
@@ -2303,26 +2299,22 @@ _parse_f64_point:
 					movsd [@t1], xmm0
 				end
 				// @loc usda.hydro:386
-				t0 = mem64[stack + frame.l19]
-				mem64[stack + frame.l23] = t0
+				r_s2 := r_s1
 				// @loc usda.hydro:387
-				if t0 >s 300 then
-					t0 = 300
-					mem64[stack + frame.l23] = t0
+				if r_s2 >s 300 then
+					r_s2 = 300
 				end
 				// @loc usda.hydro:388
-				t0 = mem64[stack + frame.l19]
-				t1 = mem64[stack + frame.l23]
-				t0 -= t1
-				mem64[stack + frame.l24] = t0
+				t0 := r_s1
+				t0 -= r_s2
+				r_s1 := t0
 				// @loc usda.hydro:389
 				.L126:
-				t0 = mem64[stack + frame.l23]
-				if t0 <=s 0 then
+				if r_s2 <=s 0 then
 					goto .L127
 				end
 				// @loc usda.hydro:390
-				t0 = mem64[stack + frame.l23]
+				t0 := r_s2
 				t0 &= 1
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l22]
@@ -2356,13 +2348,11 @@ _parse_f64_point:
 				end
 				mem64[stack + frame.l21] = t0
 				// @loc usda.hydro:392
-				t0 = mem64[stack + frame.l23]
-				t0 >>>= 1
-				mem64[stack + frame.l23] = t0
+				r_s2 >>>= 1
 				goto .L126
 				.L127:
 				// @loc usda.hydro:394
-				if r_s1 ~= 0 then
+				if r_s3 ~= 0 then
 					// @loc usda.hydro:395
 					addr_stack @t1, frame.l8
 					if_arch aarch64
@@ -2389,8 +2379,7 @@ _parse_f64_point:
 					end
 					// @loc usda.hydro:396
 					.L128:
-					t0 = mem64[stack + frame.l24]
-					if t0 <=s 0 then
+					if r_s1 <=s 0 then
 						goto .L129
 					end
 					t0 = mem64[stack + frame.l17]
@@ -2407,9 +2396,7 @@ _parse_f64_point:
 						movq @t0, xmm0
 					end
 					mem64[stack + frame.l17] = t0
-					t0 = mem64[stack + frame.l24]
-					t0 -= 1
-					mem64[stack + frame.l24] = t0
+					r_s1 -= 1
 					goto .L128
 					.L129:
 				else
@@ -2439,8 +2426,7 @@ _parse_f64_point:
 					end
 					// @loc usda.hydro:399
 					.L130:
-					t0 = mem64[stack + frame.l24]
-					if t0 <=s 0 then
+					if r_s1 <=s 0 then
 						goto .L131
 					end
 					t0 = mem64[stack + frame.l17]
@@ -2457,9 +2443,7 @@ _parse_f64_point:
 						movq @t0, xmm0
 					end
 					mem64[stack + frame.l17] = t0
-					t0 = mem64[stack + frame.l24]
-					t0 -= 1
-					mem64[stack + frame.l24] = t0
+					r_s1 -= 1
 					goto .L130
 					.L131:
 				end
@@ -3178,7 +3162,7 @@ _parse_points:
 // @hydro-local _scan_counts sumd u64 usda.hydro 495 1 2 0 8 6
 // @hydro-local _scan_counts deg u64 usda.hydro 497 0 0 40 8 2
 // @hydro-local _scan_counts np u64 usda.hydro 498 0 0 48 8 2
-// @hydro-local _scan_counts st i32 usda.hydro 499 0 0 56 4 2
+// @hydro-local _scan_counts st i32 usda.hydro 499 1 3 0 4 6
 // @hydro-local _scan_counts add u64 usda.hydro 506 1 3 0 8 6
 // @loc usda.hydro:490
 align 4
@@ -3195,7 +3179,7 @@ _scan_counts:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l10: u64, l11: u64, l12: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l2: u64, l3: u64, l4: u64, l6: u64, l10: u64, l11: u64), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			mem64[stack + frame.l0] = a0
 			r_s0 := a1
@@ -3238,16 +3222,15 @@ _scan_counts:
 			invoke _parse_list_u64
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l12] = t0
+			r_s3 := t0
 			// @loc usda.hydro:500
-			if t0 <s 0 then
+			if r_s3 <s 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L171
 			end
 			// @loc usda.hydro:501
-			t0 = mem64[stack + frame.l12]
-			if t0 == 0 then
+			if r_s3 == 0 then
 				goto .L173
 			end
 			// @loc usda.hydro:502
@@ -3331,16 +3314,16 @@ _scan_counts:
 		ret
 	end
 
-// @hydro-local _validate_indices src const*u8 usda.hydro 518 1 2 0 8 7
+// @hydro-local _validate_indices src const*u8 usda.hydro 518 1 3 0 8 7
 // @hydro-local _validate_indices sc const*UsdaScan usda.hydro 518 1 0 0 8 7
-// @hydro-local _validate_indices vert_count u32 usda.hydro 518 1 3 0 4 7
+// @hydro-local _validate_indices vert_count u32 usda.hydro 518 1 4 0 4 7
 // @hydro-local _validate_indices out_count *u64 usda.hydro 518 0 0 8 8 3
-// @hydro-local _validate_indices p u64 usda.hydro 519 1 1 0 8 6
-// @hydro-local _validate_indices rb u64 usda.hydro 520 1 4 0 8 6
+// @hydro-local _validate_indices p u64 usda.hydro 519 1 2 0 8 6
+// @hydro-local _validate_indices rb u64 usda.hydro 520 0 0 16 8 2
 // @hydro-local _validate_indices count u64 usda.hydro 521 1 0 0 8 6
-// @hydro-local _validate_indices iv u64 usda.hydro 523 0 0 16 8 2
-// @hydro-local _validate_indices np u64 usda.hydro 524 0 0 24 8 2
-// @hydro-local _validate_indices st i32 usda.hydro 525 0 0 32 4 2
+// @hydro-local _validate_indices iv u64 usda.hydro 523 0 0 24 8 2
+// @hydro-local _validate_indices np u64 usda.hydro 524 0 0 32 8 2
+// @hydro-local _validate_indices st i32 usda.hydro 525 1 1 0 4 6
 // @loc usda.hydro:518
 align 4
 _validate_indices:
@@ -3349,17 +3332,17 @@ _validate_indices:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l8: u64, l9: u64), outargs 48, align 16
-			r_s2 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l7: u64, l8: u64), outargs 48, align 16
+			r_s3 := a0
 			r_s0 := a1
-			r_s3:32 := a2:32
+			r_s4:32 := a2:32
 			mem64[stack + frame.l3] = a3
 			// @loc usda.hydro:519
 			t0 = mem64[r_s0 + 32]
-			r_s1 := t0
+			r_s2 := t0
 			// @loc usda.hydro:520
 			t0 = mem64[r_s0 + 40]
-			r_s4 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc usda.hydro:521
 			r_s0 = 0
 			// @loc usda.hydro:522
@@ -3371,9 +3354,9 @@ _validate_indices:
 			t0 = 0
 			mem64[stack + frame.l8] = t0
 			// @loc usda.hydro:525
-			a0 := r_s2
-			a1 := r_s1
-			a2 := r_s4
+			a0 := r_s3
+			a1 := r_s2
+			a2 = mem64[stack + frame.l5]
 			addr_stack @t0, frame.l7
 			a3 := t0
 			addr_stack @t0, frame.l8
@@ -3387,24 +3370,23 @@ _validate_indices:
 			invoke _parse_list_u64
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
+			r_s1 := t0
 			// @loc usda.hydro:526
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L174
 			end
 			// @loc usda.hydro:527
-			t0 = mem64[stack + frame.l9]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				goto .L176
 			end
 			// @loc usda.hydro:528
-			r_s1 = mem64[stack + frame.l8]
+			r_s2 = mem64[stack + frame.l8]
 			// @loc usda.hydro:529
 			t0 = mem64[stack + frame.l7]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
+			t0 := r_s4
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
@@ -3449,16 +3431,16 @@ _validate_indices:
 // @hydro-local _decode_tris ti u32 usda.hydro 542 1 0 0 4 6
 // @hydro-local _decode_tris deg u64 usda.hydro 544 0 0 64 8 2
 // @hydro-local _decode_tris np u64 usda.hydro 545 0 0 72 8 2
-// @hydro-local _decode_tris st i32 usda.hydro 546 0 0 80 4 2
-// @hydro-local _decode_tris first u32 usda.hydro 551 0 0 88 4 2
+// @hydro-local _decode_tris st i32 usda.hydro 546 1 1 0 4 6
+// @hydro-local _decode_tris first u32 usda.hydro 551 0 0 80 4 2
 // @hydro-local _decode_tris prev u32 usda.hydro 552 1 4 0 4 6
 // @hydro-local _decode_tris k u64 usda.hydro 553 1 1 0 8 6
-// @hydro-local _decode_tris iv u64 usda.hydro 555 0 0 96 8 2
-// @hydro-local _decode_tris np2 u64 usda.hydro 556 0 0 104 8 2
-// @hydro-local _decode_tris st2 i32 usda.hydro 557 0 0 112 4 2
+// @hydro-local _decode_tris iv u64 usda.hydro 555 0 0 88 8 2
+// @hydro-local _decode_tris np2 u64 usda.hydro 556 0 0 96 8 2
+// @hydro-local _decode_tris st2 i32 usda.hydro 557 1 2 0 4 6
 // @hydro-local _decode_tris idx u32 usda.hydro 561 1 2 0 4 6
-// @hydro-local _decode_tris dummy u64 usda.hydro 577 0 0 120 8 2
-// @hydro-local _decode_tris np3 u64 usda.hydro 578 0 0 128 8 2
+// @hydro-local _decode_tris dummy u64 usda.hydro 577 0 0 104 8 2
+// @hydro-local _decode_tris np3 u64 usda.hydro 578 0 0 112 8 2
 // @loc usda.hydro:537
 align 4
 _decode_tris:
@@ -3467,7 +3449,7 @@ _decode_tris:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l12: u64, l15: u64, l16: u64, l19: u64, l20: u64), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
@@ -3515,16 +3497,15 @@ _decode_tris:
 			invoke _parse_list_u64
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l11] = t0
+			r_s1 := t0
 			// @loc usda.hydro:547
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L177
 			end
 			// @loc usda.hydro:548
-			t0 = mem64[stack + frame.l11]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				goto .L179
 			end
 			// @loc usda.hydro:549
@@ -3573,9 +3554,9 @@ _decode_tris:
 			invoke _parse_list_u64
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l17] = t0
+			r_s2 := t0
 			// @loc usda.hydro:558
-			if t0 ~= 1 then
+			if r_s2 ~= 1 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L177
@@ -3732,18 +3713,18 @@ _decode_tris:
 		ret
 	end
 
-// @hydro-local _process_usda src const*u8 usda.hydro 586 1 0 0 8 7
-// @hydro-local _process_usda len u64 usda.hydro 586 1 3 0 8 7
-// @hydro-local _process_usda mc const*UsdaMeshCtx usda.hydro 586 1 1 0 8 7
-// @hydro-local _process_usda out_info *UsdaInfo usda.hydro 586 1 2 0 8 7
-// @hydro-local _process_usda sc UsdaScan usda.hydro 588 0 0 56 64 2
-// @hydro-local _process_usda rc i64 usda.hydro 595 0 0 0 8 2
-// @hydro-local _process_usda vc u32 usda.hydro 597 0 0 8 4 2
-// @hydro-local _process_usda nf u32 usda.hydro 601 0 0 16 4 2
-// @hydro-local _process_usda tri u32 usda.hydro 602 0 0 24 4 2
-// @hydro-local _process_usda sumd u64 usda.hydro 603 0 0 32 8 2
-// @hydro-local _process_usda icount u64 usda.hydro 606 0 0 40 8 2
-// @hydro-local _process_usda out_t u32 usda.hydro 612 0 0 48 4 2
+// @hydro-local _process_usda src const*u8 usda.hydro 586 1 1 0 8 7
+// @hydro-local _process_usda len u64 usda.hydro 586 1 0 0 8 7
+// @hydro-local _process_usda mc const*UsdaMeshCtx usda.hydro 586 1 2 0 8 7
+// @hydro-local _process_usda out_info *UsdaInfo usda.hydro 586 1 3 0 8 7
+// @hydro-local _process_usda sc UsdaScan usda.hydro 588 0 0 48 64 2
+// @hydro-local _process_usda rc i64 usda.hydro 595 1 0 0 8 6
+// @hydro-local _process_usda vc u32 usda.hydro 597 0 0 0 4 2
+// @hydro-local _process_usda nf u32 usda.hydro 601 0 0 8 4 2
+// @hydro-local _process_usda tri u32 usda.hydro 602 0 0 16 4 2
+// @hydro-local _process_usda sumd u64 usda.hydro 603 0 0 24 8 2
+// @hydro-local _process_usda icount u64 usda.hydro 606 0 0 32 8 2
+// @hydro-local _process_usda out_t u32 usda.hydro 612 0 0 40 4 2
 // @loc usda.hydro:586
 align 4
 _process_usda:
@@ -3752,14 +3733,14 @@ _process_usda:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l4: u8[64]), outargs 48, align 16
-			r_s0 := a0
-			r_s3 := a1
-			r_s1 := a2
-			r_s2 := a3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l4: u8[64]), outargs 48, align 16
+			r_s1 := a0
+			r_s0 := a1
+			r_s2 := a2
+			r_s3 := a3
 			// @loc usda.hydro:587
-			a0 := r_s0
-			a1 := r_s3
+			a0 := r_s1
+			a1 := r_s0
 			invoke _has_header
 			t0 := r0
 			if t0 ~= 0 then
@@ -3821,36 +3802,34 @@ _process_usda:
 			t0 = 0
 			mem32[t1] = t0
 			// @loc usda.hydro:595
-			a0 := r_s0
-			a1 := r_s3
+			a0 := r_s1
+			a1 := r_s0
 			addr_stack @t0, frame.l4
 			a2 := t0
 			invoke _locate_arrays
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:596
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L182
 			end
 			// @loc usda.hydro:597
 			t0 = 0
 			mem32[stack + frame.l6] = t0
 			// @loc usda.hydro:598
-			a0 := r_s0
+			a0 := r_s1
 			addr_stack @t0, frame.l4
 			a1 := t0
-			a2 := r_s1
+			a2 := r_s2
 			addr_stack @t0, frame.l6
 			a3 := t0
 			invoke _parse_points
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:599
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L182
 			end
 			// @loc usda.hydro:600
@@ -3869,7 +3848,7 @@ _process_usda:
 			t0 = 0
 			mem64[stack + frame.l9] = t0
 			// @loc usda.hydro:604
-			a0 := r_s0
+			a0 := r_s1
 			addr_stack @t0, frame.l4
 			a1 := t0
 			addr_stack @t0, frame.l7
@@ -3886,18 +3865,17 @@ _process_usda:
 			end
 			invoke _scan_counts
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:605
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L182
 			end
 			// @loc usda.hydro:606
 			t0 = 0
 			mem64[stack + frame.l10] = t0
 			// @loc usda.hydro:607
-			a0 := r_s0
+			a0 := r_s1
 			addr_stack @t0, frame.l4
 			a1 := t0
 			a2 = mem32[stack + frame.l6]
@@ -3905,11 +3883,10 @@ _process_usda:
 			a3 := t0
 			invoke _validate_indices
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:608
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L182
 			end
 			// @loc usda.hydro:609
@@ -3927,38 +3904,37 @@ _process_usda:
 			t0 = mem32[stack + frame.l8]
 			mem32[t1] = t0
 			// @loc usda.hydro:611
-			t0 = mem8[r_s1 + 56]
+			t0 = mem8[r_s2 + 56]
 			if t0 ~= 0 then
 				// @loc usda.hydro:612
 				t0 = 0
 				mem32[stack + frame.l11] = t0
 				// @loc usda.hydro:613
-				a0 := r_s0
+				a0 := r_s1
 				addr_stack @t0, frame.l4
 				a1 := t0
-				a2 := r_s1
+				a2 := r_s2
 				addr_stack @t0, frame.l11
 				a3 := t0
 				invoke _decode_tris
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s0 := t0
 				// @loc usda.hydro:614
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				if r_s0 ~= 0 then
+					r0 := r_s0
 					goto .L182
 				end
 				// @loc usda.hydro:615
 				t0 = mem32[stack + frame.l11]
-				mem32[r_s2 + 4] = t0
+				mem32[r_s3 + 4] = t0
 			else
 				// @loc usda.hydro:617
 				t0 = mem32[stack + frame.l8]
-				mem32[r_s2 + 4] = t0
+				mem32[r_s3 + 4] = t0
 			end
 			// @loc usda.hydro:619
 			t0 = mem32[stack + frame.l6]
-			mem32[r_s2] = t0
+			mem32[r_s3] = t0
 			// @loc usda.hydro:620
 			r0 = 0
 			.L182:
@@ -4107,11 +4083,11 @@ decode_header:
 
 // @hydro-local decode desc const*DecodeDesc usda.hydro 643 1 1 0 8 7
 // @hydro-local decode info UsdaInfo usda.hydro 647 0 0 0 8 2
-// @hydro-local decode hrc i64 usda.hydro 648 0 0 8 8 2
+// @hydro-local decode hrc i64 usda.hydro 648 1 0 0 8 6
 // @hydro-local decode out *MeshOut usda.hydro 650 1 0 0 8 6
-// @hydro-local decode mc UsdaMeshCtx usda.hydro 662 0 0 32 64 2
-// @hydro-local decode finfo UsdaInfo usda.hydro 672 0 0 16 8 2
-// @hydro-local decode rc i64 usda.hydro 673 0 0 24 8 2
+// @hydro-local decode mc UsdaMeshCtx usda.hydro 662 0 0 16 64 2
+// @hydro-local decode finfo UsdaInfo usda.hydro 672 0 0 8 8 2
+// @hydro-local decode rc i64 usda.hydro 673 1 1 0 8 6
 // @loc usda.hydro:643
 align 4
 decode:
@@ -4120,7 +4096,7 @@ decode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l2: u64, l5: u64, l6: u64, l4: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l5: u64, l4: u8[64]), align 16
 			r_s1 := a0
 			// @loc usda.hydro:644
 			t0 := r_s1
@@ -4155,11 +4131,10 @@ decode:
 			a2 := t0
 			invoke decode_header
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s0 := t0
 			// @loc usda.hydro:649
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L190
 			end
 			// @loc usda.hydro:650
@@ -4297,11 +4272,10 @@ decode:
 			a3 := t0
 			invoke _process_usda
 			t0 := r0
-			mem64[stack + frame.l6] = t0
+			r_s1 := t0
 			// @loc usda.hydro:674
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l6]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L190
 			end
 			// @loc usda.hydro:675
@@ -4502,12 +4476,12 @@ _put_u64_dec:
 // @hydro-local _put_f64_fixed6 scaled u64 usda.hydro 729 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 ipart u64 usda.hydro 730 1 1 0 8 6
 // @hydro-local _put_f64_fixed6 fpart u64 usda.hydro 731 1 4 0 8 6
-// @hydro-local _put_f64_fixed6 tmp [24]u8 usda.hydro 732 0 0 24 24 2
+// @hydro-local _put_f64_fixed6 tmp [24]u8 usda.hydro 732 0 0 16 24 2
 // @hydro-local _put_f64_fixed6 n u64 usda.hydro 733 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 x u64 usda.hydro 738 1 1 0 8 6
 // @hydro-local _put_f64_fixed6 fbuf [6]u8 usda.hydro 754 0 0 8 6 2
-// @hydro-local _put_f64_fixed6 f u64 usda.hydro 755 1 0 0 8 6
-// @hydro-local _put_f64_fixed6 k i64 usda.hydro 756 0 0 16 8 2
+// @hydro-local _put_f64_fixed6 f u64 usda.hydro 755 1 1 0 8 6
+// @hydro-local _put_f64_fixed6 k i64 usda.hydro 756 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 flen u64 usda.hydro 762 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 i u64 usda.hydro 764 1 1 0 8 4
 // @loc usda.hydro:718
@@ -4518,7 +4492,7 @@ _put_f64_fixed6:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l12: u64, l14: u64, l9: u8[24]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l12: u64, l9: u8[24]), align 16
 			r_s2 := a0
 			r_s3 := a1
 			r_s0 := a2
@@ -4817,24 +4791,22 @@ _put_f64_fixed6:
 				r_s8 += 1
 				// @loc usda.hydro:754
 				// @loc usda.hydro:755
-				r_s0 := r_s4
+				r_s1 := r_s4
 				// @loc usda.hydro:756
-				t0 = 5
-				mem64[stack + frame.l14] = t0
+				r_s0 = 5
 				// @loc usda.hydro:757
 				.L220:
-				t0 = mem64[stack + frame.l14]
-				if t0 <s 0 then
+				if r_s0 <s 0 then
 					goto .L221
 				end
 				// @loc usda.hydro:758
 				addr_stack @t0, frame.l12
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s1
 				movi @t1, 11068046444225730970
 				if_arch x86
 					mov rax, @t1
@@ -4855,7 +4827,7 @@ _put_f64_fixed6:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc usda.hydro:759
-				t0 := r_s0
+				t0 := r_s1
 				t1 = 10
 				if t1 == 0 then
 					t0 = 0
@@ -4869,11 +4841,9 @@ _put_f64_fixed6:
 						udiv @t0, @t0, @t1
 					end
 				end
-				r_s0 := t0
+				r_s1 := t0
 				// @loc usda.hydro:760
-				t0 = mem64[stack + frame.l14]
-				t0 -= 1
-				mem64[stack + frame.l14] = t0
+				r_s0 -= 1
 				goto .L220
 				.L221:
 				// @loc usda.hydro:762
@@ -4983,17 +4953,17 @@ encode_bound:
 		ret
 	end
 
-// @hydro-local encode desc const*EncodeDesc usda.hydro 784 1 1 0 8 7
-// @hydro-local encode m const*MeshIn usda.hydro 786 1 2 0 8 6
-// @hydro-local encode need u64 usda.hydro 793 1 0 0 8 6
-// @hydro-local encode dst *u8 usda.hydro 795 1 0 0 8 6
-// @hydro-local encode cap u64 usda.hydro 796 1 1 0 8 6
-// @hydro-local encode p i64 usda.hydro 797 0 0 0 8 2
-// @hydro-local encode ti u32 usda.hydro 799 1 3 0 4 6
-// @hydro-local encode a u32 usda.hydro 810 1 4 0 4 6
+// @hydro-local encode desc const*EncodeDesc usda.hydro 784 1 0 0 8 7
+// @hydro-local encode m const*MeshIn usda.hydro 786 1 3 0 8 6
+// @hydro-local encode need u64 usda.hydro 793 1 1 0 8 6
+// @hydro-local encode dst *u8 usda.hydro 795 1 1 0 8 6
+// @hydro-local encode cap u64 usda.hydro 796 1 2 0 8 6
+// @hydro-local encode p i64 usda.hydro 797 1 0 0 8 6
+// @hydro-local encode ti u32 usda.hydro 799 1 4 0 4 6
+// @hydro-local encode a u32 usda.hydro 810 0 0 0 4 2
 // @hydro-local encode b u32 usda.hydro 811 0 0 8 4 2
 // @hydro-local encode c u32 usda.hydro 812 0 0 16 4 2
-// @hydro-local encode vi u32 usda.hydro 825 1 3 0 4 6
+// @hydro-local encode vi u32 usda.hydro 825 1 4 0 4 6
 // @loc usda.hydro:784
 align 4
 encode:
@@ -5002,18 +4972,18 @@ encode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l8: u64, l9: u64), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l7: u64, l8: u64, l9: u64), align 16
+			r_s0 := a0
 			// @loc usda.hydro:785
-			t0 := r_s1
+			t0 := r_s0
 			if t0 == 0 then
 				goto .L230
 			end
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s0]
 			if t0 == 0 then
 				goto .L230
 			end
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s0 + 8]
 			if t0 ~= 0 then
 				goto .L229
 			end
@@ -5023,21 +4993,21 @@ encode:
 			goto .L228
 			.L229:
 			// @loc usda.hydro:786
-			t0 = mem64[r_s1]
-			r_s2 := t0
+			t0 = mem64[r_s0]
+			r_s3 := t0
 			// @loc usda.hydro:787
-			t0 = mem32[r_s2 + 48]
+			t0 = mem32[r_s3 + 48]
 			if t0 >u 0 then
 				// @loc usda.hydro:788
-				t0 = mem64[r_s2]
+				t0 = mem64[r_s3]
 				if t0 == 0 then
 					goto .L232
 				end
-				t0 = mem64[r_s2 + 8]
+				t0 = mem64[r_s3 + 8]
 				if t0 == 0 then
 					goto .L232
 				end
-				t0 = mem64[r_s2 + 16]
+				t0 = mem64[r_s3 + 16]
 				if t0 ~= 0 then
 					goto .L231
 				end
@@ -5048,18 +5018,18 @@ encode:
 				.L231:
 			end
 			// @loc usda.hydro:790
-			t0 = mem32[r_s2 + 52]
+			t0 = mem32[r_s3 + 52]
 			if t0 >u 0 then
 				// @loc usda.hydro:791
-				t0 = mem64[r_s2 + 24]
+				t0 = mem64[r_s3 + 24]
 				if t0 == 0 then
 					goto .L234
 				end
-				t0 = mem64[r_s2 + 32]
+				t0 = mem64[r_s3 + 32]
 				if t0 == 0 then
 					goto .L234
 				end
-				t0 = mem64[r_s2 + 40]
+				t0 = mem64[r_s3 + 40]
 				if t0 ~= 0 then
 					goto .L233
 				end
@@ -5070,133 +5040,130 @@ encode:
 				.L233:
 			end
 			// @loc usda.hydro:793
-			t0 = mem32[r_s2 + 48]
+			t0 = mem32[r_s3 + 48]
 			a0 := t0
-			t0 = mem32[r_s2 + 52]
+			t0 = mem32[r_s3 + 52]
 			a1 := t0
 			invoke encode_bound
 			t0 := r0
-			r_s0 := t0
+			r_s1 := t0
 			// @loc usda.hydro:794
-			t0 = mem64[r_s1 + 16]
-			if t0 <u r_s0 then
+			t0 = mem64[r_s0 + 16]
+			if t0 <u r_s1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L228
 			end
 			// @loc usda.hydro:795
-			t0 = mem64[r_s1 + 8]
-			r_s0 := t0
-			// @loc usda.hydro:796
-			t0 = mem64[r_s1 + 16]
+			t0 = mem64[r_s0 + 8]
 			r_s1 := t0
+			// @loc usda.hydro:796
+			t0 = mem64[r_s0 + 16]
+			r_s2 := t0
 			// @loc usda.hydro:797
-			a0 := r_s0
-			a1 := r_s1
+			a0 := r_s1
+			a1 := r_s2
 			a2 = 0
 			addr @t0, _hstr_3790
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:798
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:799
-			r_s3 = 0
+			r_s4 = 0
 			// @loc usda.hydro:800
 			.L235:
-			t0 = mem32[r_s2 + 52]
-			if r_s3 >=u t0 then
+			t0 = mem32[r_s3 + 52]
+			if r_s4 >=u t0 then
 				goto .L236
 			end
 			// @loc usda.hydro:801
-			if r_s3 >u 0 then
+			if r_s4 >u 0 then
 				// @loc usda.hydro:802
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l5]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3819
 				a3 := t0
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l5] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L228
 				end
 			end
 			// @loc usda.hydro:804
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3837
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:805
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L235
 			.L236:
 			// @loc usda.hydro:807
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3858
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:808
-			r_s3 = 0
+			r_s4 = 0
 			// @loc usda.hydro:809
 			.L237:
-			t0 = mem32[r_s2 + 52]
-			if r_s3 >=u t0 then
+			t0 = mem32[r_s3 + 52]
+			if r_s4 >=u t0 then
 				goto .L238
 			end
 			// @loc usda.hydro:810
-			t0 = mem64[r_s2 + 24]
-			t0 = mem32[t0 + r_s3 * 4]
-			r_s4 := t0
+			t0 = mem64[r_s3 + 24]
+			t0 = mem32[t0 + r_s4 * 4]
+			mem64[stack + frame.l7] = t0
 			// @loc usda.hydro:811
-			t0 = mem64[r_s2 + 32]
-			t0 = mem32[t0 + r_s3 * 4]
+			t0 = mem64[r_s3 + 32]
+			t0 = mem32[t0 + r_s4 * 4]
 			mem64[stack + frame.l8] = t0
 			// @loc usda.hydro:812
-			t0 = mem64[r_s2 + 40]
-			t0 = mem32[t0 + r_s3 * 4]
+			t0 = mem64[r_s3 + 40]
+			t0 = mem32[t0 + r_s4 * 4]
 			mem64[stack + frame.l9] = t0
 			// @loc usda.hydro:813
-			t0 = mem32[r_s2 + 48]
-			if r_s4 >=u t0 then
+			t0 = mem64[stack + frame.l7]
+			t1 = mem32[r_s3 + 48]
+			if t0 >=u t1 then
 				goto .L240
 			end
 			t0 = mem64[stack + frame.l8]
-			t1 = mem32[r_s2 + 48]
+			t1 = mem32[r_s3 + 48]
 			if t0 >=u t1 then
 				goto .L240
 			end
 			t0 = mem64[stack + frame.l9]
-			t1 = mem32[r_s2 + 48]
+			t1 = mem32[r_s3 + 48]
 			if t0 <u t1 then
 				goto .L239
 			end
@@ -5206,274 +5173,257 @@ encode:
 			goto .L228
 			.L239:
 			// @loc usda.hydro:814
-			if r_s3 >u 0 then
+			if r_s4 >u 0 then
 				// @loc usda.hydro:815
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l5]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3923
 				a3 := t0
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l5] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L228
 				end
 			end
 			// @loc usda.hydro:817
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l7]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:818
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3960
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:819
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			t0 = mem64[stack + frame.l8]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:820
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3996
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:821
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			t0 = mem64[stack + frame.l9]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:822
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L237
 			.L238:
 			// @loc usda.hydro:824
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4036
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:825
-			r_s3 = 0
+			r_s4 = 0
 			// @loc usda.hydro:826
 			.L241:
-			t0 = mem32[r_s2 + 48]
-			if r_s3 >=u t0 then
+			t0 = mem32[r_s3 + 48]
+			if r_s4 >=u t0 then
 				goto .L242
 			end
 			// @loc usda.hydro:827
-			if r_s3 >u 0 then
+			if r_s4 >u 0 then
 				// @loc usda.hydro:828
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l5]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4065
 				a3 := t0
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l5] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L228
 				end
 			end
 			// @loc usda.hydro:830
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4083
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:831
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:832
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4120
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:833
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2 + 8]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3 + 8]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:834
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4157
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:835
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2 + 16]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3 + 16]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:836
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4194
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:837
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L241
 			.L242:
 			// @loc usda.hydro:839
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4215
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc usda.hydro:840
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L228
 			end
 			// @loc usda.hydro:841
-			t0 = mem64[stack + frame.l5]
-			r0 := t0
+			r0 := r_s0
 			.L228:
 		end
 		ret

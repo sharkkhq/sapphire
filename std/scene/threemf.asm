@@ -669,21 +669,21 @@ _find_lit:
 // @hydro-local _parse_f64_exact digs u32 threemf.hydro 150 0 0 24 4 2
 // @hydro-local _parse_f64_exact sig u32 threemf.hydro 151 1 2 0 4 6
 // @hydro-local _parse_f64_exact mant f64 threemf.hydro 152 0 0 32 8 2
-// @hydro-local _parse_f64_exact exp_off i64 threemf.hydro 153 0 0 40 8 2
-// @hydro-local _parse_f64_exact c u8 threemf.hydro 155 1 4 0 1 6
-// @hydro-local _parse_f64_exact c u8 threemf.hydro 174 1 4 0 1 6
-// @hydro-local _parse_f64_exact expv i64 threemf.hydro 191 0 0 48 8 2
-// @hydro-local _parse_f64_exact eneg bool threemf.hydro 192 0 0 56 1 2
-// @hydro-local _parse_f64_exact edig u32 threemf.hydro 201 1 4 0 4 6
+// @hydro-local _parse_f64_exact exp_off i64 threemf.hydro 153 1 4 0 8 6
+// @hydro-local _parse_f64_exact c u8 threemf.hydro 155 0 0 40 1 2
+// @hydro-local _parse_f64_exact c u8 threemf.hydro 174 0 0 48 1 2
+// @hydro-local _parse_f64_exact expv i64 threemf.hydro 191 0 0 56 8 2
+// @hydro-local _parse_f64_exact eneg bool threemf.hydro 192 0 0 64 1 2
+// @hydro-local _parse_f64_exact edig u32 threemf.hydro 201 0 0 72 4 2
 // @hydro-local _parse_f64_exact c u8 threemf.hydro 203 1 2 0 1 6
-// @hydro-local _parse_f64_exact val f64 threemf.hydro 215 0 0 64 8 2
-// @hydro-local _parse_f64_exact tot_exp i64 threemf.hydro 217 0 0 72 8 2
-// @hydro-local _parse_f64_exact ee i64 threemf.hydro 223 0 0 80 8 2
-// @hydro-local _parse_f64_exact neg_e bool threemf.hydro 224 1 0 0 1 6
+// @hydro-local _parse_f64_exact val f64 threemf.hydro 215 0 0 80 8 2
+// @hydro-local _parse_f64_exact tot_exp i64 threemf.hydro 217 1 0 0 8 6
+// @hydro-local _parse_f64_exact ee i64 threemf.hydro 223 1 0 0 8 6
+// @hydro-local _parse_f64_exact neg_e bool threemf.hydro 224 1 2 0 1 6
 // @hydro-local _parse_f64_exact base f64 threemf.hydro 226 0 0 88 8 2
 // @hydro-local _parse_f64_exact sc f64 threemf.hydro 227 0 0 96 8 2
-// @hydro-local _parse_f64_exact e1 i64 threemf.hydro 228 0 0 104 8 2
-// @hydro-local _parse_f64_exact rem i64 threemf.hydro 230 0 0 112 8 2
+// @hydro-local _parse_f64_exact e1 i64 threemf.hydro 228 1 1 0 8 6
+// @hydro-local _parse_f64_exact rem i64 threemf.hydro 230 1 0 0 8 6
 // @loc threemf.hydro:136
 align 4
 _parse_f64_exact:
@@ -692,7 +692,7 @@ _parse_f64_exact:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l8: u64, l10: u64, l11: u64, l14: u64, l15: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l22: u64, l23: u64), align 16
 			r_s3 := a0
 			r_s0 := a1
 			r_s1 := a2
@@ -796,8 +796,7 @@ _parse_f64_exact:
 				movsd [@t1], xmm0
 			end
 			// @loc threemf.hydro:153
-			t0 = 0
-			mem64[stack + frame.l11] = t0
+			r_s4 = 0
 			// @loc threemf.hydro:154
 			.L31:
 			if r_s0 >=u r_s1 then
@@ -805,18 +804,20 @@ _parse_f64_exact:
 			end
 			// @loc threemf.hydro:155
 			t0 = mem8[r_s3 + r_s0]
-			r_s4 := t0
+			mem64[stack + frame.l12] = t0
 			// @loc threemf.hydro:156
-			if r_s4 <u 48 then
+			if t0 <u 48 then
 				goto .L33
 			end
-			if r_s4 >u 57 then
+			t0 = mem64[stack + frame.l12]
+			if t0 >u 57 then
 				goto .L33
 			end
 			// @loc threemf.hydro:157
 			if r_s2 <u 18 then
 				// @loc threemf.hydro:158
-				if r_s4 ~= 48 then
+				t0 = mem64[stack + frame.l12]
+				if t0 ~= 48 then
 					goto .L35
 				end
 				if r_s2 <=u 0 then
@@ -846,7 +847,7 @@ _parse_f64_exact:
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
-				t0 := r_s4
+				t0 = mem64[stack + frame.l12]
 				t0 -= 48
 				t0 = zext8(t0)
 				if_arch aarch64
@@ -877,11 +878,8 @@ _parse_f64_exact:
 				.L34:
 			else
 				// @loc threemf.hydro:163
-				t0 = mem64[stack + frame.l11]
-				if t0 <s 1000 then
-					t0 = mem64[stack + frame.l11]
-					t0 += 1
-					mem64[stack + frame.l11] = t0
+				if r_s4 <s 1000 then
+					r_s4 += 1
 				end
 			end
 			// @loc threemf.hydro:165
@@ -914,18 +912,20 @@ _parse_f64_exact:
 			end
 			// @loc threemf.hydro:174
 			t0 = mem8[r_s3 + r_s0]
-			r_s4 := t0
+			mem64[stack + frame.l13] = t0
 			// @loc threemf.hydro:175
-			if r_s4 <u 48 then
+			if t0 <u 48 then
 				goto .L40
 			end
-			if r_s4 >u 57 then
+			t0 = mem64[stack + frame.l13]
+			if t0 >u 57 then
 				goto .L40
 			end
 			// @loc threemf.hydro:176
 			if r_s2 <u 18 then
 				// @loc threemf.hydro:177
-				if r_s4 ~= 48 then
+				t0 = mem64[stack + frame.l13]
+				if t0 ~= 48 then
 					goto .L42
 				end
 				if r_s2 <=u 0 then
@@ -955,7 +955,7 @@ _parse_f64_exact:
 				elseif_arch x86
 					movsd xmm2, xmm0
 				end
-				t0 := r_s4
+				t0 = mem64[stack + frame.l13]
 				t0 -= 48
 				t0 = zext8(t0)
 				if_arch aarch64
@@ -985,12 +985,9 @@ _parse_f64_exact:
 				r_s2:32 += 1
 				.L41:
 				// @loc threemf.hydro:181
-				t0 = mem64[stack + frame.l11]
-				movi @t1, 18446744073709550616
-				if t0 >s t1 then
-					t0 = mem64[stack + frame.l11]
-					t0 -= 1
-					mem64[stack + frame.l11] = t0
+				movi @t0, 18446744073709550616
+				if r_s4 >s t0 then
+					r_s4 -= 1
 				end
 			end
 			// @loc threemf.hydro:183
@@ -1062,7 +1059,8 @@ _parse_f64_exact:
 			.L48:
 			.L47:
 			// @loc threemf.hydro:201
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l16] = t0
 			// @loc threemf.hydro:202
 			.L49:
 			if r_s0 >=u r_s1 then
@@ -1094,7 +1092,9 @@ _parse_f64_exact:
 				mem64[stack + frame.l14] = t0
 			end
 			// @loc threemf.hydro:206
-			r_s4:32 += 1
+			t0 = mem64[stack + frame.l16]
+			t0:32 += 1
+			mem64[stack + frame.l16] = t0
 			// @loc threemf.hydro:207
 			r_s0 += 1
 			goto .L52
@@ -1105,7 +1105,8 @@ _parse_f64_exact:
 			goto .L49
 			.L50:
 			// @loc threemf.hydro:212
-			if r_s4 == 0 then
+			t0 = mem64[stack + frame.l16]
+			if t0 == 0 then
 				r0 = 0
 				goto .L24
 			end
@@ -1147,28 +1148,26 @@ _parse_f64_exact:
 				jbe .L53
 			end
 			// @loc threemf.hydro:217
-			t0 = mem64[stack + frame.l11]
+			t0 := r_s4
 			t1 = mem64[stack + frame.l14]
 			t0 += t1
-			mem64[stack + frame.l19] = t0
+			r_s0 := t0
 			// @loc threemf.hydro:218
 			t0 = mem64[stack + frame.l15]
 			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l11]
+				t0 := r_s4
 				t1 = mem64[stack + frame.l14]
 				t0 -= t1
-				mem64[stack + frame.l19] = t0
+				r_s0 := t0
 			end
 			// @loc threemf.hydro:219
-			t0 = mem64[stack + frame.l19]
-			if t0 >s 308 then
+			if r_s0 >s 308 then
 				r0 = 0
 				goto .L24
 			end
 			// @loc threemf.hydro:220
-			t0 = mem64[stack + frame.l19]
-			movi @t1, 18446744073709551292
-			if t0 <s t1 then
+			movi @t0, 18446744073709551292
+			if r_s0 <s t0 then
 				// @loc threemf.hydro:221
 				if_arch aarch64
 					fmov d0, xzr
@@ -1183,17 +1182,14 @@ _parse_f64_exact:
 				end
 			else
 				// @loc threemf.hydro:223
-				t0 = mem64[stack + frame.l19]
-				mem64[stack + frame.l20] = t0
 				// @loc threemf.hydro:224
-				r_s0 = 0
+				r_s2 = 0
 				// @loc threemf.hydro:225
-				t0 = mem64[stack + frame.l20]
-				if t0 <s 0 then
-					r_s0 = 1
-					t0 = mem64[stack + frame.l20]
+				if r_s0 <s 0 then
+					r_s2 = 1
+					t0 := r_s0
 					t0 = -t0
-					mem64[stack + frame.l20] = t0
+					r_s0 := t0
 				end
 				// @loc threemf.hydro:226
 				movi @t0, 4621819117588971520
@@ -1222,26 +1218,22 @@ _parse_f64_exact:
 					movsd [@t1], xmm0
 				end
 				// @loc threemf.hydro:228
-				t0 = mem64[stack + frame.l20]
-				mem64[stack + frame.l24] = t0
+				r_s1 := r_s0
 				// @loc threemf.hydro:229
-				if t0 >s 300 then
-					t0 = 300
-					mem64[stack + frame.l24] = t0
+				if r_s1 >s 300 then
+					r_s1 = 300
 				end
 				// @loc threemf.hydro:230
-				t0 = mem64[stack + frame.l20]
-				t1 = mem64[stack + frame.l24]
-				t0 -= t1
-				mem64[stack + frame.l25] = t0
+				t0 := r_s0
+				t0 -= r_s1
+				r_s0 := t0
 				// @loc threemf.hydro:231
 				.L54:
-				t0 = mem64[stack + frame.l24]
-				if t0 <=s 0 then
+				if r_s1 <=s 0 then
 					goto .L55
 				end
 				// @loc threemf.hydro:232
-				t0 = mem64[stack + frame.l24]
+				t0 := r_s1
 				t0 &= 1
 				if t0 ~= 0 then
 					t0 = mem64[stack + frame.l23]
@@ -1275,13 +1267,11 @@ _parse_f64_exact:
 				end
 				mem64[stack + frame.l22] = t0
 				// @loc threemf.hydro:234
-				t0 = mem64[stack + frame.l24]
-				t0 >>>= 1
-				mem64[stack + frame.l24] = t0
+				r_s1 >>>= 1
 				goto .L54
 				.L55:
 				// @loc threemf.hydro:236
-				if r_s0 ~= 0 then
+				if r_s2 ~= 0 then
 					// @loc threemf.hydro:237
 					addr_stack @t1, frame.l10
 					if_arch aarch64
@@ -1308,8 +1298,7 @@ _parse_f64_exact:
 					end
 					// @loc threemf.hydro:238
 					.L56:
-					t0 = mem64[stack + frame.l25]
-					if t0 <=s 0 then
+					if r_s0 <=s 0 then
 						goto .L57
 					end
 					t0 = mem64[stack + frame.l18]
@@ -1326,9 +1315,7 @@ _parse_f64_exact:
 						movq @t0, xmm0
 					end
 					mem64[stack + frame.l18] = t0
-					t0 = mem64[stack + frame.l25]
-					t0 -= 1
-					mem64[stack + frame.l25] = t0
+					r_s0 -= 1
 					goto .L56
 					.L57:
 				else
@@ -1358,8 +1345,7 @@ _parse_f64_exact:
 					end
 					// @loc threemf.hydro:241
 					.L58:
-					t0 = mem64[stack + frame.l25]
-					if t0 <=s 0 then
+					if r_s0 <=s 0 then
 						goto .L59
 					end
 					t0 = mem64[stack + frame.l18]
@@ -1376,9 +1362,7 @@ _parse_f64_exact:
 						movq @t0, xmm0
 					end
 					mem64[stack + frame.l18] = t0
-					t0 = mem64[stack + frame.l25]
-					t0 -= 1
-					mem64[stack + frame.l25] = t0
+					r_s0 -= 1
 					goto .L58
 					.L59:
 				end
@@ -1804,46 +1788,46 @@ _skip_to_gt:
 
 // @hydro-local _scan_xml src const*u8 threemf.hydro 313 1 1 0 8 7
 // @hydro-local _scan_xml len u64 threemf.hydro 313 1 2 0 8 7
-// @hydro-local _scan_xml sc *ScanCtx threemf.hydro 313 1 4 0 8 7
-// @hydro-local _scan_xml p u64 threemf.hydro 322 1 3 0 8 6
+// @hydro-local _scan_xml sc *ScanCtx threemf.hydro 313 0 0 8 8 3
+// @hydro-local _scan_xml p u64 threemf.hydro 322 1 4 0 8 6
 // @hydro-local _scan_xml c1 u8 threemf.hydro 327 1 0 0 1 6
-// @hydro-local _scan_xml np u64 threemf.hydro 331 0 0 8 8 2
+// @hydro-local _scan_xml np u64 threemf.hydro 331 1 3 0 8 6
 // @hydro-local _scan_xml okc bool threemf.hydro 331 0 0 16 1 2
-// @hydro-local _scan_xml np u64 threemf.hydro 335 0 0 24 8 2
-// @hydro-local _scan_xml okd bool threemf.hydro 335 0 0 32 1 2
-// @hydro-local _scan_xml np u64 threemf.hydro 339 0 0 40 8 2
-// @hydro-local _scan_xml okg bool threemf.hydro 339 0 0 48 1 2
-// @hydro-local _scan_xml np u64 threemf.hydro 345 0 0 56 8 2
-// @hydro-local _scan_xml okp bool threemf.hydro 345 0 0 64 1 2
-// @hydro-local _scan_xml ns u64 threemf.hydro 350 0 0 72 8 2
+// @hydro-local _scan_xml np u64 threemf.hydro 335 1 3 0 8 6
+// @hydro-local _scan_xml okd bool threemf.hydro 335 0 0 24 1 2
+// @hydro-local _scan_xml np u64 threemf.hydro 339 1 3 0 8 6
+// @hydro-local _scan_xml okg bool threemf.hydro 339 0 0 32 1 2
+// @hydro-local _scan_xml np u64 threemf.hydro 345 1 3 0 8 6
+// @hydro-local _scan_xml okp bool threemf.hydro 345 0 0 40 1 2
+// @hydro-local _scan_xml ns u64 threemf.hydro 350 1 3 0 8 6
 // @hydro-local _scan_xml q u64 threemf.hydro 351 1 0 0 8 6
-// @hydro-local _scan_xml ns u64 threemf.hydro 364 0 0 80 8 2
+// @hydro-local _scan_xml ns u64 threemf.hydro 364 1 3 0 8 6
 // @hydro-local _scan_xml q u64 threemf.hydro 365 1 0 0 8 6
-// @hydro-local _scan_xml ne u64 threemf.hydro 368 0 0 88 8 2
-// @hydro-local _scan_xml kind u32 threemf.hydro 369 0 0 96 4 2
-// @hydro-local _scan_xml av_s [3]u64 threemf.hydro 380 0 0 272 24 2
-// @hydro-local _scan_xml av_e [3]u64 threemf.hydro 381 0 0 296 24 2
-// @hydro-local _scan_xml k u64 threemf.hydro 382 0 0 104 8 0
-// @hydro-local _scan_xml mask u32 threemf.hydro 386 0 0 112 4 2
-// @hydro-local _scan_xml self_close bool threemf.hydro 387 0 0 120 1 2
-// @hydro-local _scan_xml done bool threemf.hydro 388 0 0 128 1 2
-// @hydro-local _scan_xml ch u8 threemf.hydro 392 0 0 136 1 2
-// @hydro-local _scan_xml ans u64 threemf.hydro 402 0 0 144 8 2
-// @hydro-local _scan_xml ane u64 threemf.hydro 405 0 0 152 8 2
-// @hydro-local _scan_xml quote u8 threemf.hydro 411 0 0 160 1 2
-// @hydro-local _scan_xml vs u64 threemf.hydro 414 0 0 168 8 2
-// @hydro-local _scan_xml ve u64 threemf.hydro 420 0 0 176 8 2
-// @hydro-local _scan_xml slot i32 threemf.hydro 423 0 0 184 4 2
-// @hydro-local _scan_xml su u64 threemf.hydro 436 0 0 192 8 2
-// @hydro-local _scan_xml bit u32 threemf.hydro 437 0 0 200 4 2
-// @hydro-local _scan_xml x f64 threemf.hydro 459 0 0 208 8 2
-// @hydro-local _scan_xml y f64 threemf.hydro 460 0 0 216 8 2
-// @hydro-local _scan_xml z f64 threemf.hydro 461 0 0 224 8 2
-// @hydro-local _scan_xml a u32 threemf.hydro 476 0 0 232 4 2
-// @hydro-local _scan_xml b u32 threemf.hydro 477 0 0 240 4 2
-// @hydro-local _scan_xml c u32 threemf.hydro 478 0 0 248 4 2
-// @hydro-local _scan_xml rel u32 threemf.hydro 482 0 0 256 4 2
-// @hydro-local _scan_xml base u32 threemf.hydro 487 0 0 264 4 2
+// @hydro-local _scan_xml ne u64 threemf.hydro 368 0 0 48 8 2
+// @hydro-local _scan_xml kind u32 threemf.hydro 369 0 0 56 4 2
+// @hydro-local _scan_xml av_s [3]u64 threemf.hydro 380 0 0 176 24 2
+// @hydro-local _scan_xml av_e [3]u64 threemf.hydro 381 0 0 200 24 2
+// @hydro-local _scan_xml k u64 threemf.hydro 382 1 3 0 8 4
+// @hydro-local _scan_xml mask u32 threemf.hydro 386 0 0 64 4 2
+// @hydro-local _scan_xml self_close bool threemf.hydro 387 0 0 72 1 2
+// @hydro-local _scan_xml done bool threemf.hydro 388 0 0 80 1 2
+// @hydro-local _scan_xml ch u8 threemf.hydro 392 1 3 0 1 6
+// @hydro-local _scan_xml ans u64 threemf.hydro 402 0 0 88 8 2
+// @hydro-local _scan_xml ane u64 threemf.hydro 405 0 0 96 8 2
+// @hydro-local _scan_xml quote u8 threemf.hydro 411 1 3 0 1 6
+// @hydro-local _scan_xml vs u64 threemf.hydro 414 0 0 104 8 2
+// @hydro-local _scan_xml ve u64 threemf.hydro 420 0 0 112 8 2
+// @hydro-local _scan_xml slot i32 threemf.hydro 423 1 3 0 4 6
+// @hydro-local _scan_xml su u64 threemf.hydro 436 0 0 120 8 2
+// @hydro-local _scan_xml bit u32 threemf.hydro 437 1 3 0 4 6
+// @hydro-local _scan_xml x f64 threemf.hydro 459 0 0 128 8 2
+// @hydro-local _scan_xml y f64 threemf.hydro 460 0 0 136 8 2
+// @hydro-local _scan_xml z f64 threemf.hydro 461 0 0 144 8 2
+// @hydro-local _scan_xml a u32 threemf.hydro 476 0 0 152 4 2
+// @hydro-local _scan_xml b u32 threemf.hydro 477 0 0 160 4 2
+// @hydro-local _scan_xml c u32 threemf.hydro 478 0 0 168 4 2
+// @hydro-local _scan_xml rel u32 threemf.hydro 482 1 3 0 4 6
+// @hydro-local _scan_xml base u32 threemf.hydro 487 1 3 0 4 6
 // @loc threemf.hydro:313
 align 4
 _scan_xml:
@@ -1852,56 +1836,77 @@ _scan_xml:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l17: u64, l18: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l19: u8[24], l20: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l6: u64, l8: u64, l10: u64, l12: u64, l17: u64, l18: u64, l22: u64, l23: u64, l24: u64, l26: u64, l27: u64, l29: u64, l30: u64, l32: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l19: u8[24], l20: u8[24]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
-			r_s4 := a2
+			mem64[stack + frame.l2] = a2
 			// @loc threemf.hydro:314
+			t0 := a2
+			t0 += 60
+			t1 := t0
 			t0 = 0
-			mem32[r_s4 + 60] = t0
+			mem32[t1] = t0
 			// @loc threemf.hydro:315
+			t0 = mem64[stack + frame.l2]
+			t0 += 64
+			t1 := t0
 			t0 = 0
-			mem32[r_s4 + 64] = t0
+			mem32[t1] = t0
 			// @loc threemf.hydro:316
+			t0 = mem64[stack + frame.l2]
+			t0 += 68
+			t1 := t0
 			t0 = 0
-			mem32[r_s4 + 68] = t0
+			mem32[t1] = t0
 			// @loc threemf.hydro:317
+			t0 = mem64[stack + frame.l2]
+			t0 += 72
+			t1 := t0
 			t0 = 0
-			mem8[r_s4 + 72] = t0
+			mem8[t1] = t0
 			// @loc threemf.hydro:318
+			t0 = mem64[stack + frame.l2]
+			t0 += 73
+			t1 := t0
 			t0 = 0
-			mem8[r_s4 + 73] = t0
+			mem8[t1] = t0
 			// @loc threemf.hydro:319
+			t0 = mem64[stack + frame.l2]
+			t0 += 74
+			t1 := t0
 			t0 = 0
-			mem8[r_s4 + 74] = t0
+			mem8[t1] = t0
 			// @loc threemf.hydro:320
+			t0 = mem64[stack + frame.l2]
+			t0 += 75
+			t1 := t0
 			t0 = 0
-			mem8[r_s4 + 75] = t0
+			mem8[t1] = t0
 			// @loc threemf.hydro:322
-			r_s3 = 0
+			r_s4 = 0
 			// @loc threemf.hydro:323
 			.L86:
-			if r_s3 >=u r_s2 then
+			if r_s4 >=u r_s2 then
 				goto .L87
 			end
 			// @loc threemf.hydro:324
 			.L88:
-			if r_s3 >=u r_s2 then
+			if r_s4 >=u r_s2 then
 				goto .L89
 			end
-			t0 = mem8[r_s1 + r_s3]
+			t0 = mem8[r_s1 + r_s4]
 			if t0 == 60 then
 				goto .L89
 			end
-			r_s3 += 1
+			r_s4 += 1
 			goto .L88
 			.L89:
 			// @loc threemf.hydro:325
-			if r_s3 >=u r_s2 then
+			if r_s4 >=u r_s2 then
 				goto .L87
 			end
 			// @loc threemf.hydro:326
-			t0 := r_s3
+			t0 := r_s4
 			t0 += 1
 			if t0 >=u r_s2 then
 				movi @t0, 18446744073709551614
@@ -1909,25 +1914,25 @@ _scan_xml:
 				goto .L85
 			end
 			// @loc threemf.hydro:327
-			t0 := r_s3
+			t0 := r_s4
 			t0 += 1
 			t0 = mem8[r_s1 + t0]
 			r_s0 := t0
 			// @loc threemf.hydro:328
 			if r_s0 == 33 then
 				// @loc threemf.hydro:330
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 3
 				if t0 >=u r_s2 then
 					goto .L90
 				end
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 2
 				t0 = mem8[r_s1 + t0]
 				if t0 ~= 45 then
 					goto .L90
 				end
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 3
 				t0 = mem8[r_s1 + t0]
 				if t0 ~= 45 then
@@ -1936,7 +1941,7 @@ _scan_xml:
 				// @loc threemf.hydro:331
 				a0 := r_s1
 				a1 := r_s2
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 4
 				a2 := t0
 				addr @t0, _hstr_1285
@@ -1950,7 +1955,7 @@ _scan_xml:
 					mov x4, @t0
 				end
 				invoke _skip_until
-				mem64[stack + frame.l5] = r0
+				r_s3 := r0
 				mem64[stack + frame.l6] = r1
 				// @loc threemf.hydro:332
 				t0 := r1
@@ -1962,18 +1967,18 @@ _scan_xml:
 				goto .L85
 				.L91:
 				// @loc threemf.hydro:333
-				r_s3 = mem64[stack + frame.l5]
+				r_s4 := r_s3
 				goto .L92
 				.L90:
 				// @loc threemf.hydro:334
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 8
 				if t0 >=u r_s2 then
 					goto .L93
 				end
 				a0 := r_s1
-				a1 := r_s3
-				t0 := r_s3
+				a1 := r_s4
+				t0 := r_s4
 				t0 += 9
 				a2 := t0
 				addr @t0, _hstr_1311
@@ -1994,7 +1999,7 @@ _scan_xml:
 				// @loc threemf.hydro:335
 				a0 := r_s1
 				a1 := r_s2
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 9
 				a2 := t0
 				addr @t0, _hstr_1322
@@ -2008,7 +2013,7 @@ _scan_xml:
 					mov x4, @t0
 				end
 				invoke _skip_until
-				mem64[stack + frame.l7] = r0
+				r_s3 := r0
 				mem64[stack + frame.l8] = r1
 				// @loc threemf.hydro:336
 				t0 := r1
@@ -2020,17 +2025,17 @@ _scan_xml:
 				goto .L85
 				.L94:
 				// @loc threemf.hydro:337
-				r_s3 = mem64[stack + frame.l7]
+				r_s4 := r_s3
 				goto .L95
 				.L93:
 				// @loc threemf.hydro:339
 				a0 := r_s1
 				a1 := r_s2
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 2
 				a2 := t0
 				invoke _skip_to_gt
-				mem64[stack + frame.l9] = r0
+				r_s3 := r0
 				mem64[stack + frame.l10] = r1
 				// @loc threemf.hydro:340
 				t0 := r1
@@ -2042,7 +2047,7 @@ _scan_xml:
 				goto .L85
 				.L96:
 				// @loc threemf.hydro:341
-				r_s3 = mem64[stack + frame.l9]
+				r_s4 := r_s3
 				.L95:
 				.L92:
 			else
@@ -2051,7 +2056,7 @@ _scan_xml:
 					// @loc threemf.hydro:345
 					a0 := r_s1
 					a1 := r_s2
-					t0 := r_s3
+					t0 := r_s4
 					t0 += 2
 					a2 := t0
 					addr @t0, _hstr_1367
@@ -2065,7 +2070,7 @@ _scan_xml:
 						mov x4, @t0
 					end
 					invoke _skip_until
-					mem64[stack + frame.l11] = r0
+					r_s3 := r0
 					mem64[stack + frame.l12] = r1
 					// @loc threemf.hydro:346
 					t0 := r1
@@ -2077,16 +2082,16 @@ _scan_xml:
 					goto .L85
 					.L97:
 					// @loc threemf.hydro:347
-					r_s3 = mem64[stack + frame.l11]
+					r_s4 := r_s3
 				else
 					// @loc threemf.hydro:348
 					if r_s0 == 47 then
 						// @loc threemf.hydro:350
-						t0 := r_s3
+						t0 := r_s4
 						t0 += 2
-						mem64[stack + frame.l13] = t0
+						r_s3 := t0
 						// @loc threemf.hydro:351
-						r_s0 = mem64[stack + frame.l13]
+						r_s0 := r_s3
 						// @loc threemf.hydro:352
 						.L98:
 						if r_s0 >=u r_s2 then
@@ -2103,15 +2108,14 @@ _scan_xml:
 						goto .L98
 						.L99:
 						// @loc threemf.hydro:353
-						t0 = mem64[stack + frame.l13]
-						if r_s0 == t0 then
+						if r_s0 == r_s3 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L85
 						end
 						// @loc threemf.hydro:354
 						a0 := r_s1
-						a1 = mem64[stack + frame.l13]
+						a1 := r_s3
 						a2 := r_s0
 						addr @t0, _hstr_1419
 						a3 := t0
@@ -2127,12 +2131,15 @@ _scan_xml:
 						t0 := r0
 						if t0 ~= 0 then
 							// @loc threemf.hydro:355
+							t0 = mem64[stack + frame.l2]
+							t0 += 74
+							t1 := t0
 							t0 = 1
-							mem8[r_s4 + 74] = t0
+							mem8[t1] = t0
 						else
 							// @loc threemf.hydro:356
 							a0 := r_s1
-							a1 = mem64[stack + frame.l13]
+							a1 := r_s3
 							a2 := r_s0
 							addr @t0, _hstr_1432
 							a3 := t0
@@ -2148,8 +2155,11 @@ _scan_xml:
 							t0 := r0
 							if t0 ~= 0 then
 								// @loc threemf.hydro:357
+								t0 = mem64[stack + frame.l2]
+								t0 += 72
+								t1 := t0
 								t0 = 0
-								mem8[r_s4 + 72] = t0
+								mem8[t1] = t0
 							end
 						end
 						// @loc threemf.hydro:359
@@ -2173,14 +2183,14 @@ _scan_xml:
 						// @loc threemf.hydro:361
 						t0 := r_s0
 						t0 += 1
-						r_s3 := t0
+						r_s4 := t0
 					else
 						// @loc threemf.hydro:364
-						t0 := r_s3
+						t0 := r_s4
 						t0 += 1
-						mem64[stack + frame.l15] = t0
+						r_s3 := t0
 						// @loc threemf.hydro:365
-						r_s0 = mem64[stack + frame.l15]
+						r_s0 := r_s3
 						// @loc threemf.hydro:366
 						.L102:
 						if r_s0 >=u r_s2 then
@@ -2197,8 +2207,7 @@ _scan_xml:
 						goto .L102
 						.L103:
 						// @loc threemf.hydro:367
-						t0 = mem64[stack + frame.l15]
-						if r_s0 == t0 then
+						if r_s0 == r_s3 then
 							movi @t0, 18446744073709551614
 							r0 := t0
 							goto .L85
@@ -2211,7 +2220,7 @@ _scan_xml:
 						mem64[stack + frame.l18] = t0
 						// @loc threemf.hydro:370
 						a0 := r_s1
-						a1 = mem64[stack + frame.l15]
+						a1 := r_s3
 						a2 = mem64[stack + frame.l17]
 						addr @t0, _hstr_1508
 						a3 := t0
@@ -2232,7 +2241,7 @@ _scan_xml:
 						else
 							// @loc threemf.hydro:372
 							a0 := r_s1
-							a1 = mem64[stack + frame.l15]
+							a1 := r_s3
 							a2 = mem64[stack + frame.l17]
 							addr @t0, _hstr_1520
 							a3 := t0
@@ -2253,7 +2262,7 @@ _scan_xml:
 							else
 								// @loc threemf.hydro:374
 								a0 := r_s1
-								a1 = mem64[stack + frame.l15]
+								a1 := r_s3
 								a2 = mem64[stack + frame.l17]
 								addr @t0, _hstr_1532
 								a3 := t0
@@ -2274,7 +2283,7 @@ _scan_xml:
 								else
 									// @loc threemf.hydro:376
 									a0 := r_s1
-									a1 = mem64[stack + frame.l15]
+									a1 := r_s3
 									a2 = mem64[stack + frame.l17]
 									addr @t0, _hstr_1544
 									a3 := t0
@@ -2300,36 +2309,21 @@ _scan_xml:
 						// @loc threemf.hydro:381
 						// @loc threemf.hydro:382
 						t0 = 0
-						mem64[stack + frame.l21] = t0
+						r_s3 := t0
 						.L104:
-						t0 = mem64[stack + frame.l21]
-						if t0 >=u 3 then
+						if r_s3 >=u 3 then
 							goto .L106
 						end
 						// @loc threemf.hydro:383
-						addr_stack @t0, frame.l19
-						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l21]
-						t0 <<= 3
-						t1 = mem64[stack + frame.e0]
-						t0 += t1
-						t1 := t0
 						t0 = 0
-						mem64[t1] = t0
+						addr_stack @t1, frame.l19
+						mem64[t1 + r_s3 * 8] = t0
 						// @loc threemf.hydro:384
-						addr_stack @t0, frame.l20
-						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l21]
-						t0 <<= 3
-						t1 = mem64[stack + frame.e0]
-						t0 += t1
-						t1 := t0
 						t0 = 0
-						mem64[t1] = t0
+						addr_stack @t1, frame.l20
+						mem64[t1 + r_s3 * 8] = t0
 						.L105:
-						t0 = mem64[stack + frame.l21]
-						t0 += 1
-						mem64[stack + frame.l21] = t0
+						r_s3 += 1
 						goto .L104
 						.L106:
 						// @loc threemf.hydro:386
@@ -2381,9 +2375,9 @@ _scan_xml:
 						end
 						// @loc threemf.hydro:392
 						t0 = mem8[r_s1 + r_s0]
-						mem64[stack + frame.l25] = t0
+						r_s3 := t0
 						// @loc threemf.hydro:393
-						if t0 == 47 then
+						if r_s3 == 47 then
 							// @loc threemf.hydro:394
 							t0 := r_s0
 							t0 += 1
@@ -2411,8 +2405,7 @@ _scan_xml:
 							mem64[stack + frame.l24] = t0
 						else
 							// @loc threemf.hydro:398
-							t0 = mem64[stack + frame.l25]
-							if t0 == 62 then
+							if r_s3 == 62 then
 								// @loc threemf.hydro:399
 								r_s0 += 1
 								// @loc threemf.hydro:400
@@ -2522,13 +2515,12 @@ _scan_xml:
 								end
 								// @loc threemf.hydro:411
 								t0 = mem8[r_s1 + r_s0]
-								mem64[stack + frame.l28] = t0
+								r_s3 := t0
 								// @loc threemf.hydro:412
-								if t0 == 34 then
+								if r_s3 == 34 then
 									goto .L124
 								end
-								t0 = mem64[stack + frame.l28]
-								if t0 == 39 then
+								if r_s3 == 39 then
 									goto .L124
 								end
 								movi @t0, 18446744073709551614
@@ -2546,8 +2538,7 @@ _scan_xml:
 									goto .L126
 								end
 								t0 = mem8[r_s1 + r_s0]
-								t1 = mem64[stack + frame.l28]
-								if t0 == t1 then
+								if t0 == r_s3 then
 									goto .L126
 								end
 								// @loc threemf.hydro:416
@@ -2583,8 +2574,7 @@ _scan_xml:
 								end
 								.L128:
 								// @loc threemf.hydro:423
-								movi @t0, 18446744073709551615
-								mem64[stack + frame.l31] = t0
+								movi @r_s3, 18446744073709551615
 								// @loc threemf.hydro:424
 								t0 = mem64[stack + frame.l18]
 								if t0 == 1 then
@@ -2605,8 +2595,7 @@ _scan_xml:
 									invoke _tok_eq
 									t0 := r0
 									if t0 ~= 0 then
-										t0 = 0
-										mem64[stack + frame.l31] = t0
+										r_s3 = 0
 									else
 										// @loc threemf.hydro:426
 										a0 := r_s1
@@ -2625,8 +2614,7 @@ _scan_xml:
 										invoke _tok_eq
 										t0 := r0
 										if t0 ~= 0 then
-											t0 = 1
-											mem64[stack + frame.l31] = t0
+											r_s3 = 1
 										else
 											// @loc threemf.hydro:427
 											a0 := r_s1
@@ -2645,8 +2633,7 @@ _scan_xml:
 											invoke _tok_eq
 											t0 := r0
 											if t0 ~= 0 then
-												t0 = 2
-												mem64[stack + frame.l31] = t0
+												r_s3 = 2
 											end
 										end
 									end
@@ -2668,8 +2655,7 @@ _scan_xml:
 									invoke _tok_eq
 									t0 := r0
 									if t0 ~= 0 then
-										t0 = 0
-										mem64[stack + frame.l31] = t0
+										r_s3 = 0
 									else
 										// @loc threemf.hydro:431
 										a0 := r_s1
@@ -2688,8 +2674,7 @@ _scan_xml:
 										invoke _tok_eq
 										t0 := r0
 										if t0 ~= 0 then
-											t0 = 1
-											mem64[stack + frame.l31] = t0
+											r_s3 = 1
 										else
 											// @loc threemf.hydro:432
 											a0 := r_s1
@@ -2708,21 +2693,18 @@ _scan_xml:
 											invoke _tok_eq
 											t0 := r0
 											if t0 ~= 0 then
-												t0 = 2
-												mem64[stack + frame.l31] = t0
+												r_s3 = 2
 											end
 										end
 									end
 								end
 								// @loc threemf.hydro:435
-								t0 = mem64[stack + frame.l31]
-								if t0 >=s 0 then
+								if r_s3 >=s 0 then
 									// @loc threemf.hydro:436
-									t0 = mem64[stack + frame.l31]
+									t0 := r_s3
 									mem64[stack + frame.l32] = t0
 									// @loc threemf.hydro:437
-									t0 = mem64[stack + frame.l31]
-									t0:32 := t0:32
+									t0:32 := r_s3:32
 									t1 := t0
 									t0 = 1
 									if_arch x86
@@ -2731,11 +2713,10 @@ _scan_xml:
 									elseif_arch aarch64
 										lslv @t0:32, @t0:32, @t1:32
 									end
-									mem64[stack + frame.l33] = t0
+									r_s3 := t0
 									// @loc threemf.hydro:438
 									t0 = mem64[stack + frame.l22]
-									t1 = mem64[stack + frame.l33]
-									t0:32 &= t1:32
+									t0:32 &= r_s3:32
 									if t0 ~= 0 then
 										movi @t0, 18446744073709551614
 										r0 := t0
@@ -2743,8 +2724,7 @@ _scan_xml:
 									end
 									// @loc threemf.hydro:439
 									t0 = mem64[stack + frame.l22]
-									t1 = mem64[stack + frame.l33]
-									t0:32 |= t1:32
+									t0:32 |= r_s3:32
 									mem64[stack + frame.l22] = t0
 									// @loc threemf.hydro:440
 									addr_stack @t0, frame.l19
@@ -2776,40 +2756,56 @@ _scan_xml:
 						t0 = mem64[stack + frame.l18]
 						if t0 == 3 then
 							// @loc threemf.hydro:448
+							t0 = mem64[stack + frame.l2]
+							t0 += 75
+							t1 := t0
 							t0 = 1
-							mem8[r_s4 + 75] = t0
+							mem8[t1] = t0
 							// @loc threemf.hydro:449
 							t0 = mem64[stack + frame.l23]
 							if t0 ~= 0 then
 								goto .L129
 							end
 							// @loc threemf.hydro:450
-							t0 = mem8[r_s4 + 72]
+							t0 = mem64[stack + frame.l2]
+							t0 = mem8[t0 + 72]
 							if t0 ~= 0 then
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L85
 							end
 							// @loc threemf.hydro:451
+							t0 = mem64[stack + frame.l2]
+							t0 += 72
+							t1 := t0
 							t0 = 1
-							mem8[r_s4 + 72] = t0
+							mem8[t1] = t0
 							// @loc threemf.hydro:452
-							t0 = mem32[r_s4 + 60]
-							mem32[r_s4 + 68] = t0
+							t0 = mem64[stack + frame.l2]
+							t0 += 68
+							mem64[stack + frame.e0] = t0
+							t0 = mem64[stack + frame.l2]
+							t0 = mem32[t0 + 60]
+							t1 = mem64[stack + frame.e0]
+							mem32[t1] = t0
 							.L129:
 						else
 							// @loc threemf.hydro:454
 							t0 = mem64[stack + frame.l18]
 							if t0 == 4 then
 								// @loc threemf.hydro:455
+								t0 = mem64[stack + frame.l2]
+								t0 += 73
+								t1 := t0
 								t0 = 1
-								mem8[r_s4 + 73] = t0
+								mem8[t1] = t0
 							else
 								// @loc threemf.hydro:456
 								t0 = mem64[stack + frame.l18]
 								if t0 == 1 then
 									// @loc threemf.hydro:457
-									t0 = mem8[r_s4 + 72]
+									t0 = mem64[stack + frame.l2]
+									t0 = mem8[t0 + 72]
 									if t0 ~= 0 then
 										goto .L130
 									end
@@ -2918,7 +2914,8 @@ _scan_xml:
 									goto .L85
 									.L133:
 									// @loc threemf.hydro:465
-									t0 = mem32[r_s4 + 60]
+									t0 = mem64[stack + frame.l2]
+									t0 = mem32[t0 + 60]
 									movi @t1, 4294967295
 									if t0 == t1 then
 										movi @t0, 18446744073709551611
@@ -2926,20 +2923,28 @@ _scan_xml:
 										goto .L85
 									end
 									// @loc threemf.hydro:466
-									t0 = mem8[r_s4 + 56]
+									t0 = mem64[stack + frame.l2]
+									t0 = mem8[t0 + 56]
 									if t0 ~= 0 then
 										// @loc threemf.hydro:467
-										t0 = mem32[r_s4 + 60]
-										t1 = mem32[r_s4 + 48]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 60]
+										mem64[stack + frame.e0] = t0
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 48]
+										t1 := t0
+										t0 = mem64[stack + frame.e0]
 										if t0 >=u t1 then
 											movi @t0, 18446744073709551612
 											r0 := t0
 											goto .L85
 										end
 										// @loc threemf.hydro:468
-										t0 = mem64[r_s4]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem64[t0]
 										mem64[stack + frame.e0] = t0
-										t0 = mem32[r_s4 + 60]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 60]
 										t0 <<= 3
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
@@ -2947,9 +2952,11 @@ _scan_xml:
 										t0 = mem64[stack + frame.l34]
 										mem64[t1] = t0
 										// @loc threemf.hydro:469
-										t0 = mem64[r_s4 + 8]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem64[t0 + 8]
 										mem64[stack + frame.e0] = t0
-										t0 = mem32[r_s4 + 60]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 60]
 										t0 <<= 3
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
@@ -2957,9 +2964,11 @@ _scan_xml:
 										t0 = mem64[stack + frame.l35]
 										mem64[t1] = t0
 										// @loc threemf.hydro:470
-										t0 = mem64[r_s4 + 16]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem64[t0 + 16]
 										mem64[stack + frame.e0] = t0
-										t0 = mem32[r_s4 + 60]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 60]
 										t0 <<= 3
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
@@ -2968,15 +2977,20 @@ _scan_xml:
 										mem64[t1] = t0
 									end
 									// @loc threemf.hydro:472
-									t0 = mem32[r_s4 + 60]
+									t0 = mem64[stack + frame.l2]
+									t0 += 60
+									mem64[stack + frame.e0] = t0
+									t0 = mem32[t0]
 									t0:32 += 1
-									mem32[r_s4 + 60] = t0
+									t1 = mem64[stack + frame.e0]
+									mem32[t1] = t0
 								else
 									// @loc threemf.hydro:473
 									t0 = mem64[stack + frame.l18]
 									if t0 == 2 then
 										// @loc threemf.hydro:474
-										t0 = mem8[r_s4 + 72]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem8[t0 + 72]
 										if t0 ~= 0 then
 											goto .L134
 										end
@@ -3058,24 +3072,26 @@ _scan_xml:
 										goto .L85
 										.L137:
 										// @loc threemf.hydro:482
-										t0 = mem32[r_s4 + 60]
-										t1 = mem32[r_s4 + 68]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 60]
+										mem64[stack + frame.e0] = t0
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 68]
+										t1 := t0
+										t0 = mem64[stack + frame.e0]
 										t0:32 -= t1:32
-										mem64[stack + frame.l40] = t0
+										r_s3 := t0
 										// @loc threemf.hydro:483
 										t0 = mem32[stack + frame.l37]
-										t1 = mem64[stack + frame.l40]
-										if t0 >=u t1 then
+										if t0 >=u r_s3 then
 											goto .L139
 										end
 										t0 = mem32[stack + frame.l38]
-										t1 = mem64[stack + frame.l40]
-										if t0 >=u t1 then
+										if t0 >=u r_s3 then
 											goto .L139
 										end
 										t0 = mem32[stack + frame.l39]
-										t1 = mem64[stack + frame.l40]
-										if t0 <u t1 then
+										if t0 <u r_s3 then
 											goto .L138
 										end
 										.L139:
@@ -3084,7 +3100,8 @@ _scan_xml:
 										goto .L85
 										.L138:
 										// @loc threemf.hydro:484
-										t0 = mem32[r_s4 + 64]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem32[t0 + 64]
 										movi @t1, 4294967295
 										if t0 == t1 then
 											movi @t0, 18446744073709551611
@@ -3092,84 +3109,104 @@ _scan_xml:
 											goto .L85
 										end
 										// @loc threemf.hydro:485
-										t0 = mem8[r_s4 + 56]
+										t0 = mem64[stack + frame.l2]
+										t0 = mem8[t0 + 56]
 										if t0 ~= 0 then
 											// @loc threemf.hydro:486
-											t0 = mem32[r_s4 + 64]
-											t1 = mem32[r_s4 + 52]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 64]
+											mem64[stack + frame.e0] = t0
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 52]
+											t1 := t0
+											t0 = mem64[stack + frame.e0]
 											if t0 >=u t1 then
 												movi @t0, 18446744073709551612
 												r0 := t0
 												goto .L85
 											end
 											// @loc threemf.hydro:487
-											t0 = mem32[r_s4 + 68]
-											mem64[stack + frame.l41] = t0
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 68]
+											r_s3 := t0
 											// @loc threemf.hydro:488
-											t0 = mem64[r_s4 + 24]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem64[t0 + 24]
 											mem64[stack + frame.e0] = t0
-											t0 = mem32[r_s4 + 64]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 64]
 											t0 <<= 2
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
 											mem64[stack + frame.e0] = t0
-											t0 = mem64[stack + frame.l41]
+											t0 := r_s3
 											t1 = mem32[stack + frame.l37]
 											t0:32 += t1:32
 											t1 = mem64[stack + frame.e0]
 											mem32[t1] = t0
 											// @loc threemf.hydro:489
-											t0 = mem64[r_s4 + 32]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem64[t0 + 32]
 											mem64[stack + frame.e0] = t0
-											t0 = mem32[r_s4 + 64]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 64]
 											t0 <<= 2
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
 											mem64[stack + frame.e0] = t0
-											t0 = mem64[stack + frame.l41]
+											t0 := r_s3
 											t1 = mem32[stack + frame.l38]
 											t0:32 += t1:32
 											t1 = mem64[stack + frame.e0]
 											mem32[t1] = t0
 											// @loc threemf.hydro:490
-											t0 = mem64[r_s4 + 40]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem64[t0 + 40]
 											mem64[stack + frame.e0] = t0
-											t0 = mem32[r_s4 + 64]
+											t0 = mem64[stack + frame.l2]
+											t0 = mem32[t0 + 64]
 											t0 <<= 2
 											t1 = mem64[stack + frame.e0]
 											t0 += t1
 											mem64[stack + frame.e0] = t0
-											t0 = mem64[stack + frame.l41]
+											t0 := r_s3
 											t1 = mem32[stack + frame.l39]
 											t0:32 += t1:32
 											t1 = mem64[stack + frame.e0]
 											mem32[t1] = t0
 										end
 										// @loc threemf.hydro:492
-										t0 = mem32[r_s4 + 64]
+										t0 = mem64[stack + frame.l2]
+										t0 += 64
+										mem64[stack + frame.e0] = t0
+										t0 = mem32[t0]
 										t0:32 += 1
-										mem32[r_s4 + 64] = t0
+										t1 = mem64[stack + frame.e0]
+										mem32[t1] = t0
 									end
 								end
 							end
 						end
 						// @loc threemf.hydro:494
-						r_s3 := r_s0
+						r_s4 := r_s0
 					end
 				end
 			end
 			goto .L86
 			.L87:
 			// @loc threemf.hydro:498
-			t0 = mem8[r_s4 + 73]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem8[t0 + 73]
 			if t0 == 0 then
 				goto .L141
 			end
-			t0 = mem8[r_s4 + 74]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem8[t0 + 74]
 			if t0 == 0 then
 				goto .L141
 			end
-			t0 = mem8[r_s4 + 75]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem8[t0 + 75]
 			if t0 ~= 0 then
 				goto .L140
 			end
@@ -3179,7 +3216,8 @@ _scan_xml:
 			goto .L85
 			.L140:
 			// @loc threemf.hydro:499
-			t0 = mem8[r_s4 + 72]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem8[t0 + 72]
 			if t0 ~= 0 then
 				movi @t0, 18446744073709551614
 				r0 := t0
@@ -3269,8 +3307,8 @@ probe:
 // @hydro-local decode_header src const*u8 threemf.hydro 511 1 1 0 8 7
 // @hydro-local decode_header src_len u64 threemf.hydro 511 1 2 0 8 7
 // @hydro-local decode_header out_info *ModelInfo threemf.hydro 511 1 0 0 8 7
-// @hydro-local decode_header sc ScanCtx threemf.hydro 513 0 0 16 80 2
-// @hydro-local decode_header rc i64 threemf.hydro 530 0 0 8 8 2
+// @hydro-local decode_header sc ScanCtx threemf.hydro 513 0 0 8 80 2
+// @hydro-local decode_header rc i64 threemf.hydro 530 1 1 0 8 6
 // @loc threemf.hydro:511
 align 4
 decode_header:
@@ -3279,7 +3317,7 @@ decode_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64, l3: u8[80]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u8[80]), align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
@@ -3409,11 +3447,10 @@ decode_header:
 			a2 := t0
 			invoke _scan_xml
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc threemf.hydro:531
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L148
 			end
 			// @loc threemf.hydro:532
@@ -3433,10 +3470,10 @@ decode_header:
 
 // @hydro-local decode desc const*DecodeDesc threemf.hydro 537 1 1 0 8 7
 // @hydro-local decode info ModelInfo threemf.hydro 541 0 0 0 8 2
-// @hydro-local decode hrc i64 threemf.hydro 542 0 0 8 8 2
+// @hydro-local decode hrc i64 threemf.hydro 542 1 0 0 8 6
 // @hydro-local decode out *MeshOut threemf.hydro 544 1 0 0 8 6
-// @hydro-local decode sc ScanCtx threemf.hydro 556 0 0 24 80 2
-// @hydro-local decode rc i64 threemf.hydro 573 0 0 16 8 2
+// @hydro-local decode sc ScanCtx threemf.hydro 556 0 0 8 80 2
+// @hydro-local decode rc i64 threemf.hydro 573 1 1 0 8 6
 // @loc threemf.hydro:537
 align 4
 decode:
@@ -3445,7 +3482,7 @@ decode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l2: u64, l5: u64, l4: u8[80]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l4: u8[80]), align 16
 			r_s1 := a0
 			// @loc threemf.hydro:538
 			t0 := r_s1
@@ -3480,11 +3517,10 @@ decode:
 			a2 := t0
 			invoke decode_header
 			t0 := r0
-			mem64[stack + frame.l2] = t0
+			r_s0 := t0
 			// @loc threemf.hydro:543
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l2]
-				r0 := t0
+			if r_s0 ~= 0 then
+				r0 := r_s0
 				goto .L151
 			end
 			// @loc threemf.hydro:544
@@ -3661,11 +3697,10 @@ decode:
 			a2 := t0
 			invoke _scan_xml
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s1 := t0
 			// @loc threemf.hydro:574
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L151
 			end
 			// @loc threemf.hydro:575
@@ -3866,12 +3901,12 @@ _put_u64_dec:
 // @hydro-local _put_f64_fixed6 scaled u64 threemf.hydro 629 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 ipart u64 threemf.hydro 630 1 1 0 8 6
 // @hydro-local _put_f64_fixed6 fpart u64 threemf.hydro 631 1 4 0 8 6
-// @hydro-local _put_f64_fixed6 tmp [24]u8 threemf.hydro 632 0 0 24 24 2
+// @hydro-local _put_f64_fixed6 tmp [24]u8 threemf.hydro 632 0 0 16 24 2
 // @hydro-local _put_f64_fixed6 n u64 threemf.hydro 633 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 x u64 threemf.hydro 638 1 1 0 8 6
 // @hydro-local _put_f64_fixed6 fbuf [6]u8 threemf.hydro 654 0 0 8 6 2
-// @hydro-local _put_f64_fixed6 f u64 threemf.hydro 655 1 0 0 8 6
-// @hydro-local _put_f64_fixed6 k i64 threemf.hydro 656 0 0 16 8 2
+// @hydro-local _put_f64_fixed6 f u64 threemf.hydro 655 1 1 0 8 6
+// @hydro-local _put_f64_fixed6 k i64 threemf.hydro 656 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 flen u64 threemf.hydro 662 1 0 0 8 6
 // @hydro-local _put_f64_fixed6 i u64 threemf.hydro 664 1 1 0 8 4
 // @loc threemf.hydro:618
@@ -3882,7 +3917,7 @@ _put_f64_fixed6:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s8 @ abi.arg3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l12: u64, l14: u64, l9: u8[24]), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l12: u64, l9: u8[24]), align 16
 			r_s2 := a0
 			r_s3 := a1
 			r_s0 := a2
@@ -4181,24 +4216,22 @@ _put_f64_fixed6:
 				r_s8 += 1
 				// @loc threemf.hydro:654
 				// @loc threemf.hydro:655
-				r_s0 := r_s4
+				r_s1 := r_s4
 				// @loc threemf.hydro:656
-				t0 = 5
-				mem64[stack + frame.l14] = t0
+				r_s0 = 5
 				// @loc threemf.hydro:657
 				.L181:
-				t0 = mem64[stack + frame.l14]
-				if t0 <s 0 then
+				if r_s0 <s 0 then
 					goto .L182
 				end
 				// @loc threemf.hydro:658
 				addr_stack @t0, frame.l12
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s1
 				movi @t1, 11068046444225730970
 				if_arch x86
 					mov rax, @t1
@@ -4219,7 +4252,7 @@ _put_f64_fixed6:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc threemf.hydro:659
-				t0 := r_s0
+				t0 := r_s1
 				t1 = 10
 				if t1 == 0 then
 					t0 = 0
@@ -4233,11 +4266,9 @@ _put_f64_fixed6:
 						udiv @t0, @t0, @t1
 					end
 				end
-				r_s0 := t0
+				r_s1 := t0
 				// @loc threemf.hydro:660
-				t0 = mem64[stack + frame.l14]
-				t0 -= 1
-				mem64[stack + frame.l14] = t0
+				r_s0 -= 1
 				goto .L181
 				.L182:
 				// @loc threemf.hydro:662
@@ -4336,15 +4367,15 @@ encode_bound:
 		ret
 	end
 
-// @hydro-local encode desc const*EncodeDesc threemf.hydro 682 1 1 0 8 7
-// @hydro-local encode m const*MeshIn threemf.hydro 684 1 2 0 8 6
-// @hydro-local encode need u64 threemf.hydro 691 1 0 0 8 6
-// @hydro-local encode dst *u8 threemf.hydro 693 1 0 0 8 6
-// @hydro-local encode cap u64 threemf.hydro 694 1 1 0 8 6
-// @hydro-local encode p i64 threemf.hydro 695 0 0 0 8 2
-// @hydro-local encode vi u32 threemf.hydro 697 1 3 0 4 6
-// @hydro-local encode ti u32 threemf.hydro 709 1 3 0 4 6
-// @hydro-local encode a u32 threemf.hydro 711 1 4 0 4 6
+// @hydro-local encode desc const*EncodeDesc threemf.hydro 682 1 0 0 8 7
+// @hydro-local encode m const*MeshIn threemf.hydro 684 1 3 0 8 6
+// @hydro-local encode need u64 threemf.hydro 691 1 1 0 8 6
+// @hydro-local encode dst *u8 threemf.hydro 693 1 1 0 8 6
+// @hydro-local encode cap u64 threemf.hydro 694 1 2 0 8 6
+// @hydro-local encode p i64 threemf.hydro 695 1 0 0 8 6
+// @hydro-local encode vi u32 threemf.hydro 697 1 4 0 4 6
+// @hydro-local encode ti u32 threemf.hydro 709 1 4 0 4 6
+// @hydro-local encode a u32 threemf.hydro 711 0 0 0 4 2
 // @hydro-local encode b u32 threemf.hydro 712 0 0 8 4 2
 // @hydro-local encode c u32 threemf.hydro 713 0 0 16 4 2
 // @loc threemf.hydro:682
@@ -4355,18 +4386,18 @@ encode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l9: u64, l10: u64), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l8: u64, l9: u64, l10: u64), align 16
+			r_s0 := a0
 			// @loc threemf.hydro:683
-			t0 := r_s1
+			t0 := r_s0
 			if t0 == 0 then
 				goto .L191
 			end
-			t0 = mem64[r_s1]
+			t0 = mem64[r_s0]
 			if t0 == 0 then
 				goto .L191
 			end
-			t0 = mem64[r_s1 + 8]
+			t0 = mem64[r_s0 + 8]
 			if t0 ~= 0 then
 				goto .L190
 			end
@@ -4376,21 +4407,21 @@ encode:
 			goto .L189
 			.L190:
 			// @loc threemf.hydro:684
-			t0 = mem64[r_s1]
-			r_s2 := t0
+			t0 = mem64[r_s0]
+			r_s3 := t0
 			// @loc threemf.hydro:685
-			t0 = mem32[r_s2 + 48]
+			t0 = mem32[r_s3 + 48]
 			if t0 >u 0 then
 				// @loc threemf.hydro:686
-				t0 = mem64[r_s2]
+				t0 = mem64[r_s3]
 				if t0 == 0 then
 					goto .L193
 				end
-				t0 = mem64[r_s2 + 8]
+				t0 = mem64[r_s3 + 8]
 				if t0 == 0 then
 					goto .L193
 				end
-				t0 = mem64[r_s2 + 16]
+				t0 = mem64[r_s3 + 16]
 				if t0 ~= 0 then
 					goto .L192
 				end
@@ -4401,18 +4432,18 @@ encode:
 				.L192:
 			end
 			// @loc threemf.hydro:688
-			t0 = mem32[r_s2 + 52]
+			t0 = mem32[r_s3 + 52]
 			if t0 >u 0 then
 				// @loc threemf.hydro:689
-				t0 = mem64[r_s2 + 24]
+				t0 = mem64[r_s3 + 24]
 				if t0 == 0 then
 					goto .L195
 				end
-				t0 = mem64[r_s2 + 32]
+				t0 = mem64[r_s3 + 32]
 				if t0 == 0 then
 					goto .L195
 				end
-				t0 = mem64[r_s2 + 40]
+				t0 = mem64[r_s3 + 40]
 				if t0 ~= 0 then
 					goto .L194
 				end
@@ -4423,208 +4454,200 @@ encode:
 				.L194:
 			end
 			// @loc threemf.hydro:691
-			t0 = mem32[r_s2 + 48]
+			t0 = mem32[r_s3 + 48]
 			a0 := t0
-			t0 = mem32[r_s2 + 52]
+			t0 = mem32[r_s3 + 52]
 			a1 := t0
 			invoke encode_bound
 			t0 := r0
-			r_s0 := t0
+			r_s1 := t0
 			// @loc threemf.hydro:692
-			t0 = mem64[r_s1 + 16]
-			if t0 <u r_s0 then
+			t0 = mem64[r_s0 + 16]
+			if t0 <u r_s1 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L189
 			end
 			// @loc threemf.hydro:693
-			t0 = mem64[r_s1 + 8]
-			r_s0 := t0
-			// @loc threemf.hydro:694
-			t0 = mem64[r_s1 + 16]
+			t0 = mem64[r_s0 + 8]
 			r_s1 := t0
+			// @loc threemf.hydro:694
+			t0 = mem64[r_s0 + 16]
+			r_s2 := t0
 			// @loc threemf.hydro:695
-			a0 := r_s0
-			a1 := r_s1
+			a0 := r_s1
+			a1 := r_s2
 			a2 = 0
 			addr @t0, _hstr_3247
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc threemf.hydro:696
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:697
-			r_s3 = 0
+			r_s4 = 0
 			// @loc threemf.hydro:698
 			.L196:
-			t0 = mem32[r_s2 + 48]
-			if r_s3 >=u t0 then
+			t0 = mem32[r_s3 + 48]
+			if r_s4 >=u t0 then
 				goto .L197
 			end
 			// @loc threemf.hydro:699
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3272
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:700
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:701
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3309
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:702
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2 + 8]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3 + 8]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:703
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3346
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:704
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem64[r_s2 + 16]
-			t0 = mem64[t0 + r_s3 * 8]
+			t0 = mem64[r_s3 + 16]
+			t0 = mem64[t0 + r_s4 * 8]
 			a3 := t0
 			invoke _put_f64_fixed6
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:705
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3383
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:706
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L196
 			.L197:
 			// @loc threemf.hydro:708
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3404
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:709
-			r_s3 = 0
+			r_s4 = 0
 			// @loc threemf.hydro:710
 			.L198:
-			t0 = mem32[r_s2 + 52]
-			if r_s3 >=u t0 then
+			t0 = mem32[r_s3 + 52]
+			if r_s4 >=u t0 then
 				goto .L199
 			end
 			// @loc threemf.hydro:711
-			t0 = mem64[r_s2 + 24]
-			t0 = mem32[t0 + r_s3 * 4]
-			r_s4 := t0
+			t0 = mem64[r_s3 + 24]
+			t0 = mem32[t0 + r_s4 * 4]
+			mem64[stack + frame.l8] = t0
 			// @loc threemf.hydro:712
-			t0 = mem64[r_s2 + 32]
-			t0 = mem32[t0 + r_s3 * 4]
+			t0 = mem64[r_s3 + 32]
+			t0 = mem32[t0 + r_s4 * 4]
 			mem64[stack + frame.l9] = t0
 			// @loc threemf.hydro:713
-			t0 = mem64[r_s2 + 40]
-			t0 = mem32[t0 + r_s3 * 4]
+			t0 = mem64[r_s3 + 40]
+			t0 = mem32[t0 + r_s4 * 4]
 			mem64[stack + frame.l10] = t0
 			// @loc threemf.hydro:714
-			t0 = mem32[r_s2 + 48]
-			if r_s4 >=u t0 then
+			t0 = mem64[stack + frame.l8]
+			t1 = mem32[r_s3 + 48]
+			if t0 >=u t1 then
 				goto .L201
 			end
 			t0 = mem64[stack + frame.l9]
-			t1 = mem32[r_s2 + 48]
+			t1 = mem32[r_s3 + 48]
 			if t0 >=u t1 then
 				goto .L201
 			end
 			t0 = mem64[stack + frame.l10]
-			t1 = mem32[r_s2 + 48]
+			t1 = mem32[r_s3 + 48]
 			if t0 <u t1 then
 				goto .L200
 			end
@@ -4634,133 +4657,124 @@ encode:
 			goto .L189
 			.L200:
 			// @loc threemf.hydro:715
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3465
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:716
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l8]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:717
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3501
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:718
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			t0 = mem64[stack + frame.l9]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:719
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3537
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:720
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			t0 = mem64[stack + frame.l10]
 			a3 := t0
 			invoke _put_u64_dec
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:721
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3573
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:722
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L198
 			.L199:
 			// @loc threemf.hydro:724
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l5]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3594
 			a3 := t0
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l5] = t0
+			r_s0 := t0
 			// @loc threemf.hydro:725
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L189
 			end
 			// @loc threemf.hydro:726
-			t0 = mem64[stack + frame.l5]
-			r0 := t0
+			r0 := r_s0
 			.L189:
 		end
 		ret

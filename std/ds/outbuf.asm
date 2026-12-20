@@ -675,8 +675,8 @@ push_u64:
 	end
 
 // @hydro-local push_i64 o *OutBuf outbuf.hydro 156 1 0 0 8 7
-// @hydro-local push_i64 val i64 outbuf.hydro 156 0 0 8 8 3
-// @hydro-local push_i64 tmp [32]u8 outbuf.hydro 157 0 0 16 32 2
+// @hydro-local push_i64 val i64 outbuf.hydro 156 1 1 0 8 7
+// @hydro-local push_i64 tmp [32]u8 outbuf.hydro 157 0 0 8 32 2
 // @hydro-local push_i64 n usize outbuf.hydro 158 1 1 0 8 6
 // @hydro-local push_i64 ok bool outbuf.hydro 158 1 2 0 1 6
 // @loc outbuf.hydro:156
@@ -687,9 +687,9 @@ push_i64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l1: u64, l2: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l2: u8[32]), align 16
 			r_s0 := a0
-			mem64[stack + frame.l1] = a1
+			r_s1 := a1
 			// @loc outbuf.hydro:157
 			// @loc outbuf.hydro:158
 			addr_stack @t0, frame.l2
@@ -699,7 +699,7 @@ push_i64:
 			t0 += t1
 			a0 := t0
 			a1 = 32
-			a2 = mem64[stack + frame.l1]
+			a2 := r_s1
 			invoke sfmt.i64_dec
 			r_s1 := r0
 			r_s2 := r1

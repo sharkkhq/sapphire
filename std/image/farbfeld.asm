@@ -748,8 +748,8 @@ contract _hydro_cb_40
 					// @hydro-local decode_header src_len usize farbfeld.hydro 138 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo farbfeld.hydro 138 1 1 0 8 7
 					// @hydro-local decode_header hdr _FarbHeader farbfeld.hydro 142 0 0 40 8 2
-					// @hydro-local decode_header rc i32 farbfeld.hydro 143 0 0 48 4 2
-					// @hydro-local decode_header data_bytes u64 farbfeld.hydro 147 0 0 56 8 2
+					// @hydro-local decode_header rc i32 farbfeld.hydro 143 1 0 0 4 6
+					// @hydro-local decode_header data_bytes u64 farbfeld.hydro 147 0 0 48 8 2
 					// @loc farbfeld.hydro:138
 					align 4
 					decode_header:
@@ -758,7 +758,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l3: u64, l4: u64, l5: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l3: u64, l5: u64), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -785,12 +785,11 @@ contract _hydro_cb_40
 								invoke _ff_parse
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc farbfeld.hydro:144
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc farbfeld.hydro:145
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s0
 									goto .L14
 								end
 								// @loc farbfeld.hydro:147
@@ -825,12 +824,11 @@ contract _hydro_cb_40
 								mem64[t1] = t0
 								t0 = 0
 								.L17:
-								mem64[stack + frame.l4] = t0
+								r_s0 := t0
 								// @loc farbfeld.hydro:149
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc farbfeld.hydro:150
-									t0 = mem64[stack + frame.l4]
-									r0 := t0
+									r0 := r_s0
 									goto .L14
 								end
 								// @loc farbfeld.hydro:152
@@ -858,29 +856,29 @@ contract _hydro_cb_40
 
 					// @hydro-local decode desc const*it.DecodeDesc farbfeld.hydro 159 0 0 40 8 3
 					// @hydro-local decode src const*u8 farbfeld.hydro 163 1 1 0 8 6
-					// @hydro-local decode src_len u64 farbfeld.hydro 164 1 0 0 8 6
+					// @hydro-local decode src_len u64 farbfeld.hydro 164 1 3 0 8 6
 					// @hydro-local decode dst *u8 farbfeld.hydro 165 1 2 0 8 6
-					// @hydro-local decode cap u64 farbfeld.hydro 166 1 3 0 8 6
+					// @hydro-local decode cap u64 farbfeld.hydro 166 1 4 0 8 6
 					// @hydro-local decode fmt u32 farbfeld.hydro 170 0 0 48 4 2
 					// @hydro-local decode hdr _FarbHeader farbfeld.hydro 177 0 0 56 8 2
-					// @hydro-local decode rc i32 farbfeld.hydro 178 0 0 64 4 2
-					// @hydro-local decode data_bytes u64 farbfeld.hydro 182 0 0 72 8 2
-					// @hydro-local decode total_src u64 farbfeld.hydro 190 1 4 0 8 6
-					// @hydro-local decode pixels u64 farbfeld.hydro 194 0 0 80 8 2
-					// @hydro-local decode out_bytes u64 farbfeld.hydro 195 0 0 88 8 2
+					// @hydro-local decode rc i32 farbfeld.hydro 178 1 0 0 4 6
+					// @hydro-local decode data_bytes u64 farbfeld.hydro 182 0 0 64 8 2
+					// @hydro-local decode total_src u64 farbfeld.hydro 190 1 0 0 8 6
+					// @hydro-local decode pixels u64 farbfeld.hydro 194 0 0 72 8 2
+					// @hydro-local decode out_bytes u64 farbfeld.hydro 195 0 0 80 8 2
 					// @hydro-local decode i u64 farbfeld.hydro 206 1 3 0 8 6
 					// @hydro-local decode s u64 farbfeld.hydro 209 1 4 0 8 6
-					// @hydro-local decode d u64 farbfeld.hydro 210 0 0 96 8 2
+					// @hydro-local decode d u64 farbfeld.hydro 210 0 0 88 8 2
 					// @hydro-local decode ch u64 farbfeld.hydro 211 1 0 0 8 6
-					// @hydro-local decode hi u8 farbfeld.hydro 213 0 0 104 1 2
-					// @hydro-local decode lo u8 farbfeld.hydro 214 0 0 112 1 2
+					// @hydro-local decode hi u8 farbfeld.hydro 213 0 0 96 1 2
+					// @hydro-local decode lo u8 farbfeld.hydro 214 0 0 104 1 2
 					// @hydro-local decode s2 u64 farbfeld.hydro 223 1 4 0 8 6
-					// @hydro-local decode d2 u64 farbfeld.hydro 224 0 0 120 8 2
+					// @hydro-local decode d2 u64 farbfeld.hydro 224 0 0 112 8 2
 					// @hydro-local decode ch2 u64 farbfeld.hydro 225 1 0 0 8 6
-					// @hydro-local decode hi2 u32 farbfeld.hydro 227 0 0 128 4 2
-					// @hydro-local decode lo2 u32 farbfeld.hydro 228 0 0 136 4 2
-					// @hydro-local decode v u32 farbfeld.hydro 229 0 0 144 4 2
-					// @hydro-local decode c8 u32 farbfeld.hydro 230 0 0 152 4 2
+					// @hydro-local decode hi2 u32 farbfeld.hydro 227 0 0 120 4 2
+					// @hydro-local decode lo2 u32 farbfeld.hydro 228 0 0 128 4 2
+					// @hydro-local decode v u32 farbfeld.hydro 229 0 0 136 4 2
+					// @hydro-local decode c8 u32 farbfeld.hydro 230 0 0 144 4 2
 					// @hydro-local decode info *it.ImageInfo farbfeld.hydro 237 1 0 0 8 6
 					// @loc farbfeld.hydro:159
 					align 4
@@ -890,7 +888,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l5: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l14: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l14: u64, l16: u64, l17: u64, l19: u64, l21: u64, l22: u64, l23: u64, l24: u64), align 16
 								mem64[stack + frame.l0] = a0
 								// @loc farbfeld.hydro:160
 								t0 := a0
@@ -907,7 +905,7 @@ contract _hydro_cb_40
 								// @loc farbfeld.hydro:164
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 8]
-								r_s0 := t0
+								r_s3 := t0
 								// @loc farbfeld.hydro:165
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 16]
@@ -915,7 +913,7 @@ contract _hydro_cb_40
 								// @loc farbfeld.hydro:166
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 24]
-								r_s3 := t0
+								r_s4 := t0
 								// @loc farbfeld.hydro:167
 								if r_s1 == 0 then
 									goto .L20
@@ -956,18 +954,17 @@ contract _hydro_cb_40
 								// @loc farbfeld.hydro:177
 								// @loc farbfeld.hydro:178
 								a0 := r_s1
-								a1 := r_s0
+								a1 := r_s3
 								addr_stack @t0, frame.l6
 								a2 := t0
 								invoke _ff_parse
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s0 := t0
 								// @loc farbfeld.hydro:179
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc farbfeld.hydro:180
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s0
 									goto .L18
 								end
 								// @loc farbfeld.hydro:182
@@ -1002,12 +999,11 @@ contract _hydro_cb_40
 								mem64[t1] = t0
 								t0 = 0
 								.L22:
-								mem64[stack + frame.l7] = t0
+								r_s0 := t0
 								// @loc farbfeld.hydro:184
-								if t0 ~= 0 then
+								if r_s0 ~= 0 then
 									// @loc farbfeld.hydro:185
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+									r0 := r_s0
 									goto .L18
 								end
 								// @loc farbfeld.hydro:187
@@ -1022,9 +1018,9 @@ contract _hydro_cb_40
 								// @loc farbfeld.hydro:190
 								t0 = mem64[stack + frame.l8]
 								t0 += 16
-								r_s4 := t0
+								r_s0 := t0
 								// @loc farbfeld.hydro:191
-								if r_s0 <u r_s4 then
+								if r_s3 <u r_s0 then
 									// @loc farbfeld.hydro:192
 									movi @t0, 18446744073709551614
 									r0 := t0
@@ -1062,7 +1058,7 @@ contract _hydro_cb_40
 								end
 								// @loc farbfeld.hydro:202
 								t0 = mem64[stack + frame.l11]
-								if r_s3 <u t0 then
+								if r_s4 <u t0 then
 									// @loc farbfeld.hydro:203
 									movi @t0, 18446744073709551612
 									r0 := t0

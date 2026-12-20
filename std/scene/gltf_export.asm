@@ -793,12 +793,12 @@ _put_u64:
 // @hydro-local _put_f64 pos u64 gltf_export.hydro 147 1 0 0 8 6
 // @hydro-local _put_f64 v f64 gltf_export.hydro 148 0 0 16 8 2
 // @hydro-local _put_f64 scaled u64 gltf_export.hydro 156 1 2 0 8 6
-// @hydro-local _put_f64 ipart u64 gltf_export.hydro 157 1 4 0 8 6
-// @hydro-local _put_f64 fpart u64 gltf_export.hydro 158 1 2 0 8 6
-// @hydro-local _put_f64 p2 i64 gltf_export.hydro 159 0 0 24 8 2
+// @hydro-local _put_f64 ipart u64 gltf_export.hydro 157 0 0 24 8 2
+// @hydro-local _put_f64 fpart u64 gltf_export.hydro 158 1 4 0 8 6
+// @hydro-local _put_f64 p2 i64 gltf_export.hydro 159 1 2 0 8 6
 // @hydro-local _put_f64 fbuf [6]u8 gltf_export.hydro 165 0 0 32 6 2
-// @hydro-local _put_f64 f u64 gltf_export.hydro 166 1 1 0 8 6
-// @hydro-local _put_f64 k i64 gltf_export.hydro 167 0 0 40 8 2
+// @hydro-local _put_f64 f u64 gltf_export.hydro 166 1 2 0 8 6
+// @hydro-local _put_f64 k i64 gltf_export.hydro 167 1 1 0 8 6
 // @hydro-local _put_f64 flen u64 gltf_export.hydro 173 1 1 0 8 6
 // @hydro-local _put_f64 i u64 gltf_export.hydro 175 1 2 0 8 4
 // @loc gltf_export.hydro:146
@@ -809,7 +809,7 @@ _put_f64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l9: u64, l10: u64, l12: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l7: u64, l10: u64), align 16
 			r_s3 := a0
 			r_s1 := a1
 			r_s0 := a2
@@ -1015,7 +1015,7 @@ _put_f64:
 			r0 += t1
 			r0 >>= 19
 			t0 := r0
-			r_s4 := t0
+			mem64[stack + frame.l7] = t0
 			// @loc gltf_export.hydro:158
 			t0 := r_s2
 			movi @t1, 896069040124515180
@@ -1034,26 +1034,25 @@ _put_f64:
 			movi @t1, 1000000
 			r0 *= t1
 			t0 -= r0
-			r_s2 := t0
+			r_s4 := t0
 			// @loc gltf_export.hydro:159
 			a0 := r_s3
 			a1 := r_s1
 			a2 := r_s0
-			a3 := r_s4
+			a3 = mem64[stack + frame.l7]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l9] = t0
+			r_s2 := t0
 			// @loc gltf_export.hydro:160
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l9]
-				r0 := t0
+			if r_s2 <s 0 then
+				r0 := r_s2
 				goto .L24
 			end
 			// @loc gltf_export.hydro:161
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s2
 			r_s0 := t0
 			// @loc gltf_export.hydro:162
-			if r_s2 >u 0 then
+			if r_s4 >u 0 then
 				// @loc gltf_export.hydro:163
 				t0 := r_s0
 				t0 += 7
@@ -1068,24 +1067,22 @@ _put_f64:
 				r_s0 += 1
 				// @loc gltf_export.hydro:165
 				// @loc gltf_export.hydro:166
-				r_s1 := r_s2
+				r_s2 := r_s4
 				// @loc gltf_export.hydro:167
-				t0 = 5
-				mem64[stack + frame.l12] = t0
+				r_s1 = 5
 				// @loc gltf_export.hydro:168
 				.L31:
-				t0 = mem64[stack + frame.l12]
-				if t0 <s 0 then
+				if r_s1 <s 0 then
 					goto .L32
 				end
 				// @loc gltf_export.hydro:169
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l12]
+				t0 := r_s1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s1
+				t0 := r_s2
 				movi @t1, 11068046444225730970
 				if_arch x86
 					mov rax, @t1
@@ -1106,7 +1103,7 @@ _put_f64:
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
 				// @loc gltf_export.hydro:170
-				t0 := r_s1
+				t0 := r_s2
 				t1 = 10
 				if t1 == 0 then
 					t0 = 0
@@ -1120,11 +1117,9 @@ _put_f64:
 						udiv @t0, @t0, @t1
 					end
 				end
-				r_s1 := t0
+				r_s2 := t0
 				// @loc gltf_export.hydro:171
-				t0 = mem64[stack + frame.l12]
-				t0 -= 1
-				mem64[stack + frame.l12] = t0
+				r_s1 -= 1
 				goto .L31
 				.L32:
 				// @loc gltf_export.hydro:173
@@ -1171,11 +1166,11 @@ _put_f64:
 		ret
 	end
 
-// @hydro-local _put_json_str dst *u8 gltf_export.hydro 180 1 3 0 8 7
-// @hydro-local _put_json_str cap u64 gltf_export.hydro 180 1 4 0 8 7
+// @hydro-local _put_json_str dst *u8 gltf_export.hydro 180 1 4 0 8 7
+// @hydro-local _put_json_str cap u64 gltf_export.hydro 180 0 0 8 8 3
 // @hydro-local _put_json_str pos_in u64 gltf_export.hydro 180 1 0 0 8 7
-// @hydro-local _put_json_str s_z const*u8 gltf_export.hydro 180 1 2 0 8 7
-// @hydro-local _put_json_str p i64 gltf_export.hydro 181 0 0 8 8 2
+// @hydro-local _put_json_str s_z const*u8 gltf_export.hydro 180 1 3 0 8 7
+// @hydro-local _put_json_str p i64 gltf_export.hydro 181 1 2 0 8 6
 // @hydro-local _put_json_str i u64 gltf_export.hydro 184 1 1 0 8 6
 // @hydro-local _put_json_str c u8 gltf_export.hydro 186 1 0 0 1 6
 // @loc gltf_export.hydro:180
@@ -1186,36 +1181,36 @@ _put_json_str:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64), align 16
-			r_s3 := a0
-			r_s4 := a1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64), align 16
+			r_s4 := a0
+			mem64[stack + frame.l1] = a1
 			r_s0 := a2
-			r_s2 := a3
+			r_s3 := a3
 			// @loc gltf_export.hydro:181
-			if r_s0 >=u r_s4 then
+			t0 = mem64[stack + frame.l1]
+			if r_s0 >=u t0 then
 				movi @t0, 18446744073709551612
 				goto .L39
 			end
 			t0 = 34
-			mem8[r_s3 + r_s0] = t0
+			mem8[r_s4 + r_s0] = t0
 			t0 := r_s0
 			t0 += 1
 			.L39:
-			mem64[stack + frame.l4] = t0
+			r_s2 := t0
 			// @loc gltf_export.hydro:182
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l4]
-				r0 := t0
+			if r_s2 <s 0 then
+				r0 := r_s2
 				goto .L38
 			end
 			// @loc gltf_export.hydro:183
-			t0 := r_s2
+			t0 := r_s3
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:184
 				r_s1 = 0
 				// @loc gltf_export.hydro:185
 				.L40:
-				t0 = mem8[r_s2 + r_s1]
+				t0 = mem8[r_s3 + r_s1]
 				if t0 == 0 then
 					goto .L41
 				end
@@ -1223,7 +1218,7 @@ _put_json_str:
 					goto .L41
 				end
 				// @loc gltf_export.hydro:186
-				t0 = mem8[r_s2 + r_s1]
+				t0 = mem8[r_s3 + r_s1]
 				r_s0 := t0
 				// @loc gltf_export.hydro:187
 				if r_s0 == 34 then
@@ -1239,24 +1234,24 @@ _put_json_str:
 				r_s0 = 95
 				.L42:
 				// @loc gltf_export.hydro:188
-				t0 = mem64[stack + frame.l4]
+				t0 := r_s2
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s4 then
+				t1 = mem64[stack + frame.l1]
+				if t0 >=u t1 then
 					movi @t0, 18446744073709551612
 					goto .L44
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 := r_s0
-				mem8[r_s3 + t1] = t0
+				mem8[r_s4 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L44:
-				mem64[stack + frame.l4] = t0
+				r_s2 := t0
 				// @loc gltf_export.hydro:189
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l4]
-					r0 := t0
+				if r_s2 <s 0 then
+					r0 := r_s2
 					goto .L38
 				end
 				// @loc gltf_export.hydro:190
@@ -1265,16 +1260,17 @@ _put_json_str:
 				.L41:
 			end
 			// @loc gltf_export.hydro:193
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s2
 			mem64[stack + frame.e0] = t0
-			if t0 >=u r_s4 then
+			t1 = mem64[stack + frame.l1]
+			if t0 >=u t1 then
 				movi @t0, 18446744073709551612
 				goto .L45
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 := t0
 			t0 = 34
-			mem8[r_s3 + t1] = t0
+			mem8[r_s4 + t1] = t0
 			t0 = mem64[stack + frame.e0]
 			t0 += 1
 			.L45:
@@ -3557,8 +3553,8 @@ encode_bound:
 	end
 
 // @hydro-local encode desc const*SceneDesc gltf_export.hydro 287 0 0 32 8 3
-// @hydro-local encode dst *u8 gltf_export.hydro 291 1 0 0 8 6
-// @hydro-local encode cap u64 gltf_export.hydro 292 1 1 0 8 6
+// @hydro-local encode dst *u8 gltf_export.hydro 291 1 1 0 8 6
+// @hydro-local encode cap u64 gltf_export.hydro 292 1 2 0 8 6
 // @hydro-local encode total_bin u64 gltf_export.hydro 296 0 0 40 8 2
 // @hydro-local encode use_trans bool gltf_export.hydro 297 0 0 48 1 2
 // @hydro-local encode use_ior bool gltf_export.hydro 298 0 0 56 1 2
@@ -3567,106 +3563,106 @@ encode_bound:
 // @hydro-local encode use_emstr bool gltf_export.hydro 301 0 0 80 1 2
 // @hydro-local encode use_lights bool gltf_export.hydro 302 0 0 88 1 2
 // @hydro-local encode mi u32 gltf_export.hydro 304 1 4 0 4 4
-// @hydro-local encode m const*MeshDesc gltf_export.hydro 305 1 2 0 8 6
+// @hydro-local encode m const*MeshDesc gltf_export.hydro 305 1 0 0 8 6
 // @hydro-local encode vc u64 gltf_export.hydro 309 1 3 0 8 6
 // @hydro-local encode tc u64 gltf_export.hydro 310 0 0 96 8 2
 // @hydro-local encode idx_b u64 gltf_export.hydro 319 0 0 104 8 2
-// @hydro-local encode p i64 gltf_export.hydro 330 0 0 112 8 2
-// @hydro-local encode first_e bool gltf_export.hydro 337 1 2 0 1 6
-// @hydro-local encode has_cam bool gltf_export.hydro 370 0 0 120 1 2
-// @hydro-local encode n_nodes u64 gltf_export.hydro 371 1 3 0 8 6
-// @hydro-local encode ni u64 gltf_export.hydro 376 1 2 0 8 4
-// @hydro-local encode node_first bool gltf_export.hydro 382 1 3 0 1 6
-// @hydro-local encode mi u32 gltf_export.hydro 383 1 2 0 4 4
-// @hydro-local encode nm const*u8 gltf_export.hydro 388 1 4 0 8 6
-// @hydro-local encode li u32 gltf_export.hydro 396 1 4 0 4 4
-// @hydro-local encode lt const*LightDesc gltf_export.hydro 397 1 2 0 8 6
-// @hydro-local encode q [4]f64 gltf_export.hydro 406 0 0 560 32 2
-// @hydro-local encode cm const*CameraDesc gltf_export.hydro 422 1 2 0 8 6
-// @hydro-local encode q [4]f64 gltf_export.hydro 430 0 0 592 32 2
-// @hydro-local encode cm const*CameraDesc gltf_export.hydro 446 1 2 0 8 6
-// @hydro-local encode yfov f64 gltf_export.hydro 447 0 0 128 8 2
-// @hydro-local encode znear f64 gltf_export.hydro 449 0 0 136 8 2
-// @hydro-local encode li u32 gltf_export.hydro 465 1 3 0 4 4
-// @hydro-local encode lt const*LightDesc gltf_export.hydro 466 1 2 0 8 6
-// @hydro-local encode oc f64 gltf_export.hydro 475 0 0 144 8 2
-// @hydro-local encode mi u32 gltf_export.hydro 497 1 4 0 4 4
-// @hydro-local encode m const*MeshDesc gltf_export.hydro 498 1 2 0 8 6
-// @hydro-local encode mt bool gltf_export.hydro 525 0 0 152 1 2
-// @hydro-local encode mior bool gltf_export.hydro 526 0 0 160 1 2
-// @hydro-local encode mcc bool gltf_export.hydro 527 0 0 168 1 2
-// @hydro-local encode msh bool gltf_export.hydro 528 0 0 176 1 2
-// @hydro-local encode mem bool gltf_export.hydro 529 0 0 184 1 2
-// @hydro-local encode fm bool gltf_export.hydro 532 1 3 0 1 6
-// @hydro-local encode acc_cur u64 gltf_export.hydro 581 1 2 0 8 6
-// @hydro-local encode mi u32 gltf_export.hydro 582 1 3 0 4 4
-// @hydro-local encode m const*MeshDesc gltf_export.hydro 583 0 0 192 8 2
-// @hydro-local encode a_pos u64 gltf_export.hydro 585 0 0 200 8 2
-// @hydro-local encode a_nrm u64 gltf_export.hydro 586 0 0 208 8 2
-// @hydro-local encode a_uv u64 gltf_export.hydro 587 1 4 0 8 6
-// @hydro-local encode has_uv bool gltf_export.hydro 588 0 0 216 1 2
-// @hydro-local encode a_idx u64 gltf_export.hydro 590 0 0 224 8 2
-// @hydro-local encode bv_idx u64 gltf_export.hydro 609 1 4 0 8 6
-// @hydro-local encode mi u32 gltf_export.hydro 610 0 0 232 4 0
-// @hydro-local encode m const*MeshDesc gltf_export.hydro 611 1 3 0 8 6
-// @hydro-local encode vc u64 gltf_export.hydro 612 0 0 240 8 2
-// @hydro-local encode tc u64 gltf_export.hydro 613 0 0 248 8 2
-// @hydro-local encode mnx f64 gltf_export.hydro 615 0 0 256 8 2
-// @hydro-local encode mny f64 gltf_export.hydro 615 0 0 264 8 2
-// @hydro-local encode mnz f64 gltf_export.hydro 615 0 0 272 8 2
-// @hydro-local encode mxx f64 gltf_export.hydro 616 0 0 280 8 2
-// @hydro-local encode mxy f64 gltf_export.hydro 616 0 0 288 8 2
-// @hydro-local encode mxz f64 gltf_export.hydro 616 0 0 296 8 2
-// @hydro-local encode have_b bool gltf_export.hydro 617 0 0 304 1 2
-// @hydro-local encode vi u64 gltf_export.hydro 618 1 2 0 8 4
-// @hydro-local encode x f64 gltf_export.hydro 619 0 0 312 8 2
-// @hydro-local encode y f64 gltf_export.hydro 620 0 0 320 8 2
-// @hydro-local encode z f64 gltf_export.hydro 621 0 0 328 8 2
-// @hydro-local encode ctype u64 gltf_export.hydro 667 1 2 0 8 6
-// @hydro-local encode boff u64 gltf_export.hydro 680 1 2 0 8 6
-// @hydro-local encode first_bv bool gltf_export.hydro 681 0 0 336 1 2
-// @hydro-local encode mi u32 gltf_export.hydro 682 0 0 344 4 0
-// @hydro-local encode m const*MeshDesc gltf_export.hydro 683 1 4 0 8 6
-// @hydro-local encode vc u64 gltf_export.hydro 684 0 0 352 8 2
-// @hydro-local encode tc u64 gltf_export.hydro 685 0 0 360 8 2
-// @hydro-local encode pbytes u64 gltf_export.hydro 686 1 3 0 8 6
-// @hydro-local encode ubytes u64 gltf_export.hydro 705 1 3 0 8 6
-// @hydro-local encode idx_b u64 gltf_export.hydro 714 1 3 0 8 6
-// @hydro-local encode ibytes u64 gltf_export.hydro 716 1 3 0 8 6
-// @hydro-local encode json_end u64 gltf_export.hydro 730 1 2 0 8 6
+// @hydro-local encode p i64 gltf_export.hydro 330 1 0 0 8 6
+// @hydro-local encode first_e bool gltf_export.hydro 337 1 3 0 1 6
+// @hydro-local encode has_cam bool gltf_export.hydro 370 0 0 112 1 2
+// @hydro-local encode n_nodes u64 gltf_export.hydro 371 1 4 0 8 6
+// @hydro-local encode ni u64 gltf_export.hydro 376 1 3 0 8 4
+// @hydro-local encode node_first bool gltf_export.hydro 382 1 4 0 1 6
+// @hydro-local encode mi u32 gltf_export.hydro 383 1 3 0 4 4
+// @hydro-local encode nm const*u8 gltf_export.hydro 388 0 0 120 8 2
+// @hydro-local encode li u32 gltf_export.hydro 396 0 0 128 4 0
+// @hydro-local encode lt const*LightDesc gltf_export.hydro 397 1 3 0 8 6
+// @hydro-local encode q [4]f64 gltf_export.hydro 406 0 0 600 32 2
+// @hydro-local encode cm const*CameraDesc gltf_export.hydro 422 1 3 0 8 6
+// @hydro-local encode q [4]f64 gltf_export.hydro 430 0 0 632 32 2
+// @hydro-local encode cm const*CameraDesc gltf_export.hydro 446 1 3 0 8 6
+// @hydro-local encode yfov f64 gltf_export.hydro 447 0 0 136 8 2
+// @hydro-local encode znear f64 gltf_export.hydro 449 0 0 144 8 2
+// @hydro-local encode li u32 gltf_export.hydro 465 1 4 0 4 4
+// @hydro-local encode lt const*LightDesc gltf_export.hydro 466 1 3 0 8 6
+// @hydro-local encode oc f64 gltf_export.hydro 475 0 0 152 8 2
+// @hydro-local encode mi u32 gltf_export.hydro 497 0 0 160 4 0
+// @hydro-local encode m const*MeshDesc gltf_export.hydro 498 1 3 0 8 6
+// @hydro-local encode mt bool gltf_export.hydro 525 0 0 168 1 2
+// @hydro-local encode mior bool gltf_export.hydro 526 0 0 176 1 2
+// @hydro-local encode mcc bool gltf_export.hydro 527 0 0 184 1 2
+// @hydro-local encode msh bool gltf_export.hydro 528 0 0 192 1 2
+// @hydro-local encode mem bool gltf_export.hydro 529 0 0 200 1 2
+// @hydro-local encode fm bool gltf_export.hydro 532 1 4 0 1 6
+// @hydro-local encode acc_cur u64 gltf_export.hydro 581 1 3 0 8 6
+// @hydro-local encode mi u32 gltf_export.hydro 582 1 4 0 4 4
+// @hydro-local encode m const*MeshDesc gltf_export.hydro 583 0 0 208 8 2
+// @hydro-local encode a_pos u64 gltf_export.hydro 585 0 0 216 8 2
+// @hydro-local encode a_nrm u64 gltf_export.hydro 586 0 0 224 8 2
+// @hydro-local encode a_uv u64 gltf_export.hydro 587 0 0 232 8 2
+// @hydro-local encode has_uv bool gltf_export.hydro 588 0 0 240 1 2
+// @hydro-local encode a_idx u64 gltf_export.hydro 590 0 0 248 8 2
+// @hydro-local encode bv_idx u64 gltf_export.hydro 609 0 0 256 8 2
+// @hydro-local encode mi u32 gltf_export.hydro 610 0 0 264 4 0
+// @hydro-local encode m const*MeshDesc gltf_export.hydro 611 1 4 0 8 6
+// @hydro-local encode vc u64 gltf_export.hydro 612 0 0 272 8 2
+// @hydro-local encode tc u64 gltf_export.hydro 613 0 0 280 8 2
+// @hydro-local encode mnx f64 gltf_export.hydro 615 0 0 288 8 2
+// @hydro-local encode mny f64 gltf_export.hydro 615 0 0 296 8 2
+// @hydro-local encode mnz f64 gltf_export.hydro 615 0 0 304 8 2
+// @hydro-local encode mxx f64 gltf_export.hydro 616 0 0 312 8 2
+// @hydro-local encode mxy f64 gltf_export.hydro 616 0 0 320 8 2
+// @hydro-local encode mxz f64 gltf_export.hydro 616 0 0 328 8 2
+// @hydro-local encode have_b bool gltf_export.hydro 617 0 0 336 1 2
+// @hydro-local encode vi u64 gltf_export.hydro 618 1 3 0 8 4
+// @hydro-local encode x f64 gltf_export.hydro 619 0 0 344 8 2
+// @hydro-local encode y f64 gltf_export.hydro 620 0 0 352 8 2
+// @hydro-local encode z f64 gltf_export.hydro 621 0 0 360 8 2
+// @hydro-local encode ctype u64 gltf_export.hydro 667 1 3 0 8 6
+// @hydro-local encode boff u64 gltf_export.hydro 680 1 3 0 8 6
+// @hydro-local encode first_bv bool gltf_export.hydro 681 0 0 368 1 2
+// @hydro-local encode mi u32 gltf_export.hydro 682 0 0 376 4 0
+// @hydro-local encode m const*MeshDesc gltf_export.hydro 683 0 0 384 8 2
+// @hydro-local encode vc u64 gltf_export.hydro 684 0 0 392 8 2
+// @hydro-local encode tc u64 gltf_export.hydro 685 0 0 400 8 2
+// @hydro-local encode pbytes u64 gltf_export.hydro 686 1 4 0 8 6
+// @hydro-local encode ubytes u64 gltf_export.hydro 705 1 4 0 8 6
+// @hydro-local encode idx_b u64 gltf_export.hydro 714 1 4 0 8 6
+// @hydro-local encode ibytes u64 gltf_export.hydro 716 1 4 0 8 6
+// @hydro-local encode json_end u64 gltf_export.hydro 730 1 0 0 8 6
 // @hydro-local encode json_len u64 gltf_export.hydro 736 1 3 0 8 6
-// @hydro-local encode total_len u64 gltf_export.hydro 740 0 0 368 8 2
-// @hydro-local encode wp u64 gltf_export.hydro 753 1 1 0 8 6
-// @hydro-local encode mi u32 gltf_export.hydro 754 0 0 376 4 0
+// @hydro-local encode total_len u64 gltf_export.hydro 740 0 0 408 8 2
+// @hydro-local encode wp u64 gltf_export.hydro 753 1 0 0 8 6
+// @hydro-local encode mi u32 gltf_export.hydro 754 0 0 416 4 0
 // @hydro-local encode m const*MeshDesc gltf_export.hydro 755 1 2 0 8 6
-// @hydro-local encode vc u64 gltf_export.hydro 756 0 0 384 8 2
-// @hydro-local encode tc u64 gltf_export.hydro 757 0 0 392 8 2
+// @hydro-local encode vc u64 gltf_export.hydro 756 0 0 424 8 2
+// @hydro-local encode tc u64 gltf_export.hydro 757 0 0 432 8 2
 // @hydro-local encode vi u64 gltf_export.hydro 759 1 3 0 8 4
 // @hydro-local encode vi u64 gltf_export.hydro 765 1 3 0 8 4
 // @hydro-local encode nbuf *f32 gltf_export.hydro 770 1 3 0 8 6
 // @hydro-local encode vi u64 gltf_export.hydro 771 1 4 0 8 4
-// @hydro-local encode ti u64 gltf_export.hydro 772 0 0 400 8 0
+// @hydro-local encode ti u64 gltf_export.hydro 772 0 0 440 8 0
 // @hydro-local encode a u32 gltf_export.hydro 773 1 4 0 4 6
-// @hydro-local encode b u32 gltf_export.hydro 774 0 0 408 4 2
-// @hydro-local encode c u32 gltf_export.hydro 775 0 0 416 4 2
-// @hydro-local encode x0 f64 gltf_export.hydro 777 0 0 424 8 2
-// @hydro-local encode y0 f64 gltf_export.hydro 778 0 0 432 8 2
-// @hydro-local encode z0 f64 gltf_export.hydro 779 0 0 440 8 2
-// @hydro-local encode e1x f64 gltf_export.hydro 780 0 0 448 8 2
-// @hydro-local encode e1y f64 gltf_export.hydro 781 0 0 456 8 2
-// @hydro-local encode e1z f64 gltf_export.hydro 782 0 0 464 8 2
-// @hydro-local encode e2x f64 gltf_export.hydro 783 0 0 472 8 2
-// @hydro-local encode e2y f64 gltf_export.hydro 784 0 0 480 8 2
-// @hydro-local encode e2z f64 gltf_export.hydro 785 0 0 488 8 2
-// @hydro-local encode nx f32 gltf_export.hydro 786 0 0 496 4 2
-// @hydro-local encode ny f32 gltf_export.hydro 787 0 0 504 4 2
-// @hydro-local encode nz f32 gltf_export.hydro 788 0 0 512 4 2
+// @hydro-local encode b u32 gltf_export.hydro 774 0 0 448 4 2
+// @hydro-local encode c u32 gltf_export.hydro 775 0 0 456 4 2
+// @hydro-local encode x0 f64 gltf_export.hydro 777 0 0 464 8 2
+// @hydro-local encode y0 f64 gltf_export.hydro 778 0 0 472 8 2
+// @hydro-local encode z0 f64 gltf_export.hydro 779 0 0 480 8 2
+// @hydro-local encode e1x f64 gltf_export.hydro 780 0 0 488 8 2
+// @hydro-local encode e1y f64 gltf_export.hydro 781 0 0 496 8 2
+// @hydro-local encode e1z f64 gltf_export.hydro 782 0 0 504 8 2
+// @hydro-local encode e2x f64 gltf_export.hydro 783 0 0 512 8 2
+// @hydro-local encode e2y f64 gltf_export.hydro 784 0 0 520 8 2
+// @hydro-local encode e2z f64 gltf_export.hydro 785 0 0 528 8 2
+// @hydro-local encode nx f32 gltf_export.hydro 786 0 0 536 4 2
+// @hydro-local encode ny f32 gltf_export.hydro 787 0 0 544 4 2
+// @hydro-local encode nz f32 gltf_export.hydro 788 0 0 552 4 2
 // @hydro-local encode vi u64 gltf_export.hydro 793 1 4 0 8 4
-// @hydro-local encode nx f64 gltf_export.hydro 794 0 0 520 8 2
-// @hydro-local encode ny f64 gltf_export.hydro 795 0 0 528 8 2
-// @hydro-local encode nz f64 gltf_export.hydro 796 0 0 536 8 2
-// @hydro-local encode l2 f64 gltf_export.hydro 797 0 0 544 8 2
-// @hydro-local encode inv f64 gltf_export.hydro 799 0 0 552 8 2
+// @hydro-local encode nx f64 gltf_export.hydro 794 0 0 560 8 2
+// @hydro-local encode ny f64 gltf_export.hydro 795 0 0 568 8 2
+// @hydro-local encode nz f64 gltf_export.hydro 796 0 0 576 8 2
+// @hydro-local encode l2 f64 gltf_export.hydro 797 0 0 584 8 2
+// @hydro-local encode inv f64 gltf_export.hydro 799 0 0 592 8 2
 // @hydro-local encode vi u64 gltf_export.hydro 812 1 3 0 8 4
 // @hydro-local encode ii u64 gltf_export.hydro 819 1 3 0 8 4
 // @hydro-local encode idx u32 gltf_export.hydro 820 1 4 0 4 6
@@ -3680,7 +3676,7 @@ encode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l15: u64, l17: u64, l29: u64, l30: u64, l33: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l45: u64, l46: u64, l48: u64, l49: u64, l51: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l63: u64, l64: u64, l65: u64, l68: u64, l69: u64, l71: u64, l72: u64, l79: u64, l81: u64, l83: u64, l84: u64, l89: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l25: u8[32], l27: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l17: u64, l22: u64, l23: u64, l29: u64, l30: u64, l33: u64, l34: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l63: u64, l64: u64, l65: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l79: u64, l81: u64, l83: u64, l84: u64, l89: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l25: u8[32], l27: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			// @loc gltf_export.hydro:288
 			t0 := a0
@@ -3711,13 +3707,13 @@ encode:
 			// @loc gltf_export.hydro:291
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 32]
-			r_s0 := t0
+			r_s1 := t0
 			// @loc gltf_export.hydro:292
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 40]
-			r_s1 := t0
+			r_s2 := t0
 			// @loc gltf_export.hydro:293
-			if r_s1 <u 64 then
+			if r_s2 <u 64 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L68
@@ -3788,21 +3784,21 @@ encode:
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
-			r_s2 := t0
+			r_s0 := t0
 			// @loc gltf_export.hydro:306
-			t0 = mem32[r_s2 + 32]
+			t0 = mem32[r_s0 + 32]
 			if t0 == 0 then
 				goto .L76
 			end
-			t0 = mem32[r_s2 + 36]
+			t0 = mem32[r_s0 + 36]
 			if t0 == 0 then
 				goto .L76
 			end
-			t0 = mem64[r_s2]
+			t0 = mem64[r_s0]
 			if t0 == 0 then
 				goto .L76
 			end
-			t0 = mem64[r_s2 + 24]
+			t0 = mem64[r_s0 + 24]
 			if t0 ~= 0 then
 				goto .L75
 			end
@@ -3813,10 +3809,10 @@ encode:
 			goto .L68
 			.L75:
 			// @loc gltf_export.hydro:309
-			t0 = mem32[r_s2 + 32]
+			t0 = mem32[r_s0 + 32]
 			r_s3 := t0
 			// @loc gltf_export.hydro:310
-			t0 = mem32[r_s2 + 36]
+			t0 = mem32[r_s0 + 36]
 			mem64[stack + frame.l13] = t0
 			// @loc gltf_export.hydro:311
 			movi @t0, 83886080
@@ -3834,7 +3830,7 @@ encode:
 			goto .L68
 			.L77:
 			// @loc gltf_export.hydro:312
-			t0 = mem64[r_s2 + 8]
+			t0 = mem64[r_s0 + 8]
 			if t0 == 0 then
 				// @loc gltf_export.hydro:313
 				t0 = mem64[stack + frame.l0]
@@ -3892,7 +3888,7 @@ encode:
 			t0 += t1
 			mem64[stack + frame.l3] = t0
 			// @loc gltf_export.hydro:318
-			t0 = mem64[r_s2 + 16]
+			t0 = mem64[r_s0 + 16]
 			if t0 ~= 0 then
 				t0 := r_s3
 				t0 <<= 3
@@ -3937,7 +3933,7 @@ encode:
 			t0 += t1
 			mem64[stack + frame.l3] = t0
 			// @loc gltf_export.hydro:322
-			t0 = mem32[r_s2 + 80]
+			t0 = mem32[r_s0 + 80]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -3960,7 +3956,7 @@ encode:
 			mem64[stack + frame.l4] = t0
 			.L81:
 			// @loc gltf_export.hydro:323
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s0 + 84]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -3979,7 +3975,7 @@ encode:
 				ucomiss xmm0, xmm1
 				jbe .L82
 			end
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s0 + 84]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -4015,7 +4011,7 @@ encode:
 			elseif_arch x86
 				movd xmm0, @t0:32
 			end
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s0 + 84]
 			if_arch aarch64
 				fmov s1, @t0:32
 			elseif_arch x86
@@ -4044,7 +4040,7 @@ encode:
 			mem64[stack + frame.l5] = t0
 			.L82:
 			// @loc gltf_export.hydro:324
-			t0 = mem32[r_s2 + 88]
+			t0 = mem32[r_s0 + 88]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -4067,7 +4063,7 @@ encode:
 			mem64[stack + frame.l6] = t0
 			.L84:
 			// @loc gltf_export.hydro:325
-			t0 := r_s2
+			t0 := r_s0
 			t0 += 96
 			mem64[stack + frame.e1] = t0
 			t0 = 0
@@ -4093,7 +4089,7 @@ encode:
 				ucomiss xmm0, xmm1
 				ja .L86
 			end
-			t0 := r_s2
+			t0 := r_s0
 			t0 += 96
 			mem64[stack + frame.e1] = t0
 			t0 = 1
@@ -4119,7 +4115,7 @@ encode:
 				ucomiss xmm0, xmm1
 				ja .L86
 			end
-			t0 := r_s2
+			t0 := r_s0
 			t0 += 96
 			mem64[stack + frame.e1] = t0
 			t0 = 2
@@ -4150,7 +4146,7 @@ encode:
 			mem64[stack + frame.l7] = t0
 			.L85:
 			// @loc gltf_export.hydro:326
-			t0 = mem32[r_s2 + 76]
+			t0 = mem32[r_s0 + 76]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -4177,12 +4173,11 @@ encode:
 			goto .L72
 			.L74:
 			// @loc gltf_export.hydro:330
-			t0 = 20
-			mem64[stack + frame.l15] = t0
+			r_s0 = 20
 			// @loc gltf_export.hydro:331
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_1666
 			a3 := t0
@@ -4196,11 +4191,10 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
+			r_s0 := t0
 			// @loc gltf_export.hydro:332
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:335
@@ -4230,9 +4224,9 @@ encode:
 			end
 			.L89:
 			// @loc gltf_export.hydro:336
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_1696
 			a3 := t0
@@ -4246,21 +4240,20 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:337
-			r_s2 = 1
+			r_s3 = 1
 			// @loc gltf_export.hydro:338
 			t0 = mem64[stack + frame.l4]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:339
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1719
 				a3 := t0
@@ -4274,46 +4267,44 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:340
-				r_s2 = 0
+				r_s3 = 0
 			end
 			// @loc gltf_export.hydro:342
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:343
-				if r_s2 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L90
 				end
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L91
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L91:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L90:
 				// @loc gltf_export.hydro:344
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1764
 				a3 := t0
@@ -4327,46 +4318,44 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:345
-				r_s2 = 0
+				r_s3 = 0
 			end
 			// @loc gltf_export.hydro:347
 			t0 = mem64[stack + frame.l6]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:348
-				if r_s2 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L92
 				end
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L93
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L93:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L92:
 				// @loc gltf_export.hydro:349
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1809
 				a3 := t0
@@ -4380,46 +4369,44 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:350
-				r_s2 = 0
+				r_s3 = 0
 			end
 			// @loc gltf_export.hydro:352
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:353
-				if r_s2 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L94
 				end
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L95
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L95:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L94:
 				// @loc gltf_export.hydro:354
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1854
 				a3 := t0
@@ -4433,46 +4420,44 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:355
-				r_s2 = 0
+				r_s3 = 0
 			end
 			// @loc gltf_export.hydro:357
 			t0 = mem64[stack + frame.l8]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:358
-				if r_s2 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L96
 				end
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L97
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L97:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L96:
 				// @loc gltf_export.hydro:359
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1899
 				a3 := t0
@@ -4486,46 +4471,44 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:360
-				r_s2 = 0
+				r_s3 = 0
 			end
 			// @loc gltf_export.hydro:362
 			t0 = mem64[stack + frame.l9]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:363
-				if r_s2 ~= 0 then
+				if r_s3 ~= 0 then
 					goto .L98
 				end
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				mem64[stack + frame.e0] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L99
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e0]
 				t0 += 1
 				.L99:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L98:
 				// @loc gltf_export.hydro:364
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_1944
 				a3 := t0
@@ -4539,17 +4522,16 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:366
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_1963
 			a3 := t0
@@ -4563,10 +4545,9 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L88:
@@ -4602,23 +4583,23 @@ encode:
 			// @loc gltf_export.hydro:371
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
-			r_s3 := t0
+			r_s4 := t0
 			// @loc gltf_export.hydro:372
 			t0 = mem64[stack + frame.l9]
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 12]
-				r_s3 += t0
+				r_s4 += t0
 			end
 			// @loc gltf_export.hydro:373
 			t0 = mem64[stack + frame.l17]
 			if t0 ~= 0 then
-				r_s3 += 1
+				r_s4 += 1
 			end
 			// @loc gltf_export.hydro:375
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2017
 			a3 := t0
@@ -4632,66 +4613,63 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:376
 			t0 = 0
-			r_s2 := t0
-			t0 := r_s3
+			r_s3 := t0
+			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			.L101:
 			t1 = mem64[stack + frame.e0]
-			if r_s2 >=u t1 then
+			if r_s3 >=u t1 then
 				goto .L103
 			end
 			// @loc gltf_export.hydro:377
-			if r_s2 >u 0 then
-				t0 = mem64[stack + frame.l15]
+			if r_s3 >u 0 then
+				t0 := r_s0
 				mem64[stack + frame.e1] = t0
-				if t0 >=u r_s1 then
+				if t0 >=u r_s2 then
 					movi @t0, 18446744073709551612
 					goto .L104
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 := t0
 				t0 = 44
-				mem8[r_s0 + t1] = t0
+				mem8[r_s1 + t1] = t0
 				t0 = mem64[stack + frame.e1]
 				t0 += 1
 				.L104:
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:378
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L102:
-			r_s2 += 1
+			r_s3 += 1
 			goto .L101
 			.L103:
 			// @loc gltf_export.hydro:380
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2078
 			a3 := t0
@@ -4705,55 +4683,53 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:382
-			r_s3 = 1
+			r_s4 = 1
 			// @loc gltf_export.hydro:383
 			t0 = 0
-			r_s2 := t0
+			r_s3 := t0
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			.L105:
 			t1 = mem64[stack + frame.e0]
-			if r_s2 >=u t1 then
+			if r_s3 >=u t1 then
 				goto .L107
 			end
 			// @loc gltf_export.hydro:384
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L108
 			end
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s0
 			mem64[stack + frame.e1] = t0
-			if t0 >=u r_s1 then
+			if t0 >=u r_s2 then
 				movi @t0, 18446744073709551612
 				goto .L109
 			end
 			t0 = mem64[stack + frame.e1]
 			t1 := t0
 			t0 = 44
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 1
 			.L109:
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L108:
 			// @loc gltf_export.hydro:385
-			r_s3 = 0
+			r_s4 = 0
 			// @loc gltf_export.hydro:386
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2127
 			a3 := t0
@@ -4767,51 +4743,49 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:387
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			a3 := t0
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:388
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = 120
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t0 = mem64[t0 + 112]
-			r_s4 := t0
+			mem64[stack + frame.l22] = t0
 			// @loc gltf_export.hydro:389
-			t0 := r_s4
 			if t0 == 0 then
 				goto .L110
 			end
-			t0 = mem8[r_s4]
+			t0 = mem64[stack + frame.l22]
+			t0 = mem8[t0]
 			if t0 == 0 then
 				goto .L110
 			end
 			// @loc gltf_export.hydro:390
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2184
 			a3 := t0
@@ -4825,49 +4799,46 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:391
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s4
+			a3 = mem64[stack + frame.l22]
 			invoke _put_json_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L110:
 			// @loc gltf_export.hydro:393
-			t0 = mem64[stack + frame.l15]
+			t0 := r_s0
 			mem64[stack + frame.e1] = t0
-			if t0 >=u r_s1 then
+			if t0 >=u r_s2 then
 				movi @t0, 18446744073709551612
 				goto .L111
 			end
 			t0 = mem64[stack + frame.e1]
 			t1 := t0
 			t0 = 125
-			mem8[r_s0 + t1] = t0
+			mem8[r_s1 + t1] = t0
 			t0 = mem64[stack + frame.e1]
 			t0 += 1
 			.L111:
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L106:
-			r_s2:32 += 1
+			r_s3:32 += 1
 			goto .L105
 			.L107:
 			// @loc gltf_export.hydro:395
@@ -4875,49 +4846,49 @@ encode:
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:396
 				t0 = 0
-				r_s4 := t0
+				mem64[stack + frame.l23] = t0
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 12]
 				mem64[stack + frame.e0] = t0
 				.L112:
 				t1 = mem64[stack + frame.e0]
-				if r_s4 >=u t1 then
+				t0 = mem64[stack + frame.l23]
+				if t0 >=u t1 then
 					goto .L114
 				end
 				// @loc gltf_export.hydro:397
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 16]
 				mem64[stack + frame.e1] = t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l23]
 				t1 = 56
 				t0 *= t1
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
-				r_s2 := t0
+				r_s3 := t0
 				// @loc gltf_export.hydro:398
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L115
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L115:
 				// @loc gltf_export.hydro:399
-				r_s3 = 0
+				r_s4 = 0
 				// @loc gltf_export.hydro:400
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2276
 				a3 := t0
@@ -4931,18 +4902,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:401
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0]
 				if_arch aarch64
@@ -4957,32 +4927,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:402
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:403
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0 + 4]
 				if_arch aarch64
@@ -4997,32 +4965,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:404
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:405
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0 + 8]
 				if_arch aarch64
@@ -5037,15 +5003,14 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:406
 				// @loc gltf_export.hydro:407
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				t0 = mem32[t0]
 				if_arch aarch64
@@ -5058,7 +5023,7 @@ encode:
 					movq @t0, xmm0
 				end
 				a0 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				t0 = mem32[t0 + 4]
 				if_arch aarch64
@@ -5071,7 +5036,7 @@ encode:
 					movq @t0, xmm0
 				end
 				a1 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				t0 = mem32[t0 + 8]
 				if_arch aarch64
@@ -5093,9 +5058,9 @@ encode:
 				a3 := t0
 				invoke _look_quat
 				// @loc gltf_export.hydro:408
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2423
 				a3 := t0
@@ -5109,122 +5074,114 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:409
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l25
 				t0 = mem64[t0]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:410
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:411
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l25
 				t0 = mem64[t0 + 8]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:412
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:413
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l25
 				t0 = mem64[t0 + 16]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:414
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:415
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l25
 				t0 = mem64[t0 + 24]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:416
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2568
 				a3 := t0
@@ -5238,31 +5195,29 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:417
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l23]
 				a3 := t0
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:418
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2605
 				a3 := t0
@@ -5276,14 +5231,15 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L113:
-				r_s4:32 += 1
+				t0 = mem64[stack + frame.l23]
+				t0:32 += 1
+				mem64[stack + frame.l23] = t0
 				goto .L112
 				.L114:
 			end
@@ -5293,29 +5249,28 @@ encode:
 				// @loc gltf_export.hydro:422
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 24]
-				r_s2 := t0
+				r_s3 := t0
 				// @loc gltf_export.hydro:423
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L116
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L116:
 				// @loc gltf_export.hydro:424
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2653
 				a3 := t0
@@ -5329,18 +5284,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:425
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0]
 				if_arch aarch64
@@ -5355,32 +5309,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:426
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:427
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0 + 4]
 				if_arch aarch64
@@ -5395,32 +5347,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:428
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:429
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				t0 = mem32[t0 + 8]
 				if_arch aarch64
@@ -5435,15 +5385,14 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:430
 				// @loc gltf_export.hydro:431
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -5461,7 +5410,7 @@ encode:
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -5504,7 +5453,7 @@ encode:
 					movq @t0, xmm0
 				end
 				a0 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				mem64[stack + frame.e0] = t0
 				t0 = 1
@@ -5522,7 +5471,7 @@ encode:
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				mem64[stack + frame.e0] = t0
 				t0 = 1
@@ -5565,7 +5514,7 @@ encode:
 					movq @t0, xmm0
 				end
 				a1 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 20
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -5583,7 +5532,7 @@ encode:
 				elseif_arch x86
 					movss xmm2, xmm0
 				end
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 8
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -5635,9 +5584,9 @@ encode:
 				a3 := t0
 				invoke _look_quat
 				// @loc gltf_export.hydro:432
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2815
 				a3 := t0
@@ -5651,122 +5600,114 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:433
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l27
 				t0 = mem64[t0]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:434
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:435
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l27
 				t0 = mem64[t0 + 8]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:436
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:437
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l27
 				t0 = mem64[t0 + 16]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:438
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:439
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr_stack @t0, frame.l27
 				t0 = mem64[t0 + 24]
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:440
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_2960
 				a3 := t0
@@ -5780,17 +5721,16 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:442
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_2979
 			a3 := t0
@@ -5804,10 +5744,9 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:445
@@ -5816,9 +5755,9 @@ encode:
 				// @loc gltf_export.hydro:446
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 24]
-				r_s2 := t0
+				r_s3 := t0
 				// @loc gltf_export.hydro:447
-				t0 = mem32[r_s2 + 32]
+				t0 = mem32[r_s3 + 32]
 				if_arch aarch64
 					fmov s0, @t0:32
 				elseif_arch x86
@@ -5869,7 +5808,7 @@ encode:
 				end
 				.L117:
 				// @loc gltf_export.hydro:449
-				t0 = mem32[r_s2 + 40]
+				t0 = mem32[r_s3 + 40]
 				if_arch aarch64
 					fmov s0, @t0:32
 				elseif_arch x86
@@ -5919,9 +5858,9 @@ encode:
 				end
 				.L118:
 				// @loc gltf_export.hydro:451
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3032
 				a3 := t0
@@ -5935,28 +5874,26 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:452
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = mem64[stack + frame.l29]
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:453
-				t0 = mem32[r_s2 + 36]
+				t0 = mem32[r_s3 + 36]
 				if_arch aarch64
 					fmov s0, @t0:32
 				elseif_arch x86
@@ -5976,9 +5913,9 @@ encode:
 					jbe .L119
 				end
 				// @loc gltf_export.hydro:454
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3072
 				a3 := t0
@@ -5992,18 +5929,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:455
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 36]
+				t0 = mem32[r_s3 + 36]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -6016,17 +5952,16 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L119:
 				// @loc gltf_export.hydro:457
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3111
 				a3 := t0
@@ -6040,30 +5975,28 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:458
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = mem64[stack + frame.l30]
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:459
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3146
 				a3 := t0
@@ -6077,10 +6010,9 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
@@ -6088,9 +6020,9 @@ encode:
 			t0 = mem64[stack + frame.l9]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:464
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3167
 				a3 := t0
@@ -6104,53 +6036,51 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:465
 				t0 = 0
-				r_s3 := t0
+				r_s4 := t0
 				t0 = mem64[stack + frame.l0]
 				t0 = mem32[t0 + 12]
 				mem64[stack + frame.e0] = t0
 				.L120:
 				t1 = mem64[stack + frame.e0]
-				if r_s3 >=u t1 then
+				if r_s4 >=u t1 then
 					goto .L122
 				end
 				// @loc gltf_export.hydro:466
 				t0 = mem64[stack + frame.l0]
 				t0 = mem64[t0 + 16]
 				mem64[stack + frame.e1] = t0
-				t0 := r_s3
+				t0 := r_s4
 				t1 = 56
 				t0 *= t1
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
-				r_s2 := t0
+				r_s3 := t0
 				// @loc gltf_export.hydro:467
-				if r_s3 >u 0 then
-					a0 := r_s0
-					a1 := r_s1
-					t0 = mem64[stack + frame.l15]
+				if r_s4 >u 0 then
+					a0 := r_s1
+					a1 := r_s2
+					t0 := r_s0
 					a2 := t0
 					a3 = 44
 					invoke _put_ch
 					t0 := r0
-					mem64[stack + frame.l15] = t0
-					if t0 <s 0 then
-						t0 = mem64[stack + frame.l15]
-						r0 := t0
+					r_s0 := t0
+					if r_s0 <s 0 then
+						r0 := r_s0
 						goto .L68
 					end
 				end
 				// @loc gltf_export.hydro:468
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3219
 				a3 := t0
@@ -6164,19 +6094,18 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:469
-				t0 = mem32[r_s2]
+				t0 = mem32[r_s3]
 				if t0 == 2 then
 					// @loc gltf_export.hydro:470
-					a0 := r_s0
-					a1 := r_s1
-					t0 = mem64[stack + frame.l15]
+					a0 := r_s1
+					a1 := r_s2
+					t0 := r_s0
 					a2 := t0
 					addr @t0, _hstr_3242
 					a3 := t0
@@ -6190,20 +6119,19 @@ encode:
 					end
 					invoke _put_str
 					t0 := r0
-					mem64[stack + frame.l15] = t0
-					if t0 <s 0 then
-						t0 = mem64[stack + frame.l15]
-						r0 := t0
+					r_s0 := t0
+					if r_s0 <s 0 then
+						r0 := r_s0
 						goto .L68
 					end
 				else
 					// @loc gltf_export.hydro:471
-					t0 = mem32[r_s2]
+					t0 = mem32[r_s3]
 					if t0 == 1 then
 						// @loc gltf_export.hydro:472
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
 						addr @t0, _hstr_3266
 						a3 := t0
@@ -6217,18 +6145,17 @@ encode:
 						end
 						invoke _put_str
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 						// @loc gltf_export.hydro:473
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
-						t0 = mem32[r_s2 + 48]
+						t0 = mem32[r_s3 + 48]
 						if_arch aarch64
 							fmov s0, @t0:32
 							fcvt d0, s0
@@ -6241,16 +6168,15 @@ encode:
 						a3 := t0
 						invoke _put_f64
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 						// @loc gltf_export.hydro:474
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
 						addr @t0, _hstr_3304
 						a3 := t0
@@ -6264,14 +6190,13 @@ encode:
 						end
 						invoke _put_str
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 						// @loc gltf_export.hydro:475
-						t0 = mem32[r_s2 + 52]
+						t0 = mem32[r_s3 + 52]
 						if_arch aarch64
 							fmov s0, @t0:32
 						elseif_arch x86
@@ -6322,38 +6247,36 @@ encode:
 						end
 						.L123:
 						// @loc gltf_export.hydro:477
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
 						a3 = mem64[stack + frame.l33]
 						invoke _put_f64
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 						// @loc gltf_export.hydro:478
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
 						a3 = 125
 						invoke _put_ch
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 					else
 						// @loc gltf_export.hydro:480
-						a0 := r_s0
-						a1 := r_s1
-						t0 = mem64[stack + frame.l15]
+						a0 := r_s1
+						a1 := r_s2
+						t0 := r_s0
 						a2 := t0
 						addr @t0, _hstr_3372
 						a3 := t0
@@ -6367,18 +6290,17 @@ encode:
 						end
 						invoke _put_str
 						t0 := r0
-						mem64[stack + frame.l15] = t0
-						if t0 <s 0 then
-							t0 = mem64[stack + frame.l15]
-							r0 := t0
+						r_s0 := t0
+						if r_s0 <s 0 then
+							r0 := r_s0
 							goto .L68
 						end
 					end
 				end
 				// @loc gltf_export.hydro:482
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3390
 				a3 := t0
@@ -6392,18 +6314,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:483
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 32
 				t0 = mem32[t0]
 				if_arch aarch64
@@ -6418,32 +6339,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:484
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:485
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 32
 				t0 = mem32[t0 + 4]
 				if_arch aarch64
@@ -6458,32 +6377,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:486
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:487
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 32
 				t0 = mem32[t0 + 8]
 				if_arch aarch64
@@ -6498,16 +6415,15 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:488
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3508
 				a3 := t0
@@ -6521,18 +6437,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:489
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 44]
+				t0 = mem32[r_s3 + 44]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -6545,34 +6460,32 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:490
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L121:
-				r_s3:32 += 1
+				r_s4:32 += 1
 				goto .L120
 				.L122:
 				// @loc gltf_export.hydro:492
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_3564
 				a3 := t0
@@ -6586,17 +6499,16 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:496
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3583
 			a3 := t0
@@ -6610,53 +6522,53 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:497
 			t0 = 0
-			r_s4 := t0
+			mem64[stack + frame.l34] = t0
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			.L124:
 			t1 = mem64[stack + frame.e0]
-			if r_s4 >=u t1 then
+			t0 = mem64[stack + frame.l34]
+			if t0 >=u t1 then
 				goto .L126
 			end
 			// @loc gltf_export.hydro:498
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l34]
 			t1 = 120
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
-			r_s2 := t0
+			r_s3 := t0
 			// @loc gltf_export.hydro:499
-			if r_s4 >u 0 then
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+			t0 = mem64[stack + frame.l34]
+			if t0 >u 0 then
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:500
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3635
 			a3 := t0
@@ -6670,18 +6582,17 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:501
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 40
 			t0 = mem32[t0]
 			if_arch aarch64
@@ -6696,32 +6607,30 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:502
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:503
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 40
 			t0 = mem32[t0 + 4]
 			if_arch aarch64
@@ -6736,32 +6645,30 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:504
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:505
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 40
 			t0 = mem32[t0 + 8]
 			if_arch aarch64
@@ -6776,32 +6683,30 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:506
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:507
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 40
 			t0 = mem32[t0 + 12]
 			if_arch aarch64
@@ -6816,16 +6721,15 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:508
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3792
 			a3 := t0
@@ -6839,18 +6743,17 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:509
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem32[r_s2 + 56]
+			t0 = mem32[r_s3 + 56]
 			if_arch aarch64
 				fmov s0, @t0:32
 				fcvt d0, s0
@@ -6863,16 +6766,15 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:510
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3830
 			a3 := t0
@@ -6886,18 +6788,17 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:511
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 = mem32[r_s2 + 60]
+			t0 = mem32[r_s3 + 60]
 			if_arch aarch64
 				fmov s0, @t0:32
 				fcvt d0, s0
@@ -6910,28 +6811,26 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:512
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 125
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:513
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 40
 			mem64[stack + frame.e1] = t0
 			t0 = 3
@@ -6958,9 +6857,9 @@ encode:
 				jbe .L127
 			end
 			// @loc gltf_export.hydro:514
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3892
 			a3 := t0
@@ -6974,15 +6873,14 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L127:
 			// @loc gltf_export.hydro:516
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			mem64[stack + frame.e1] = t0
 			t0 = 0
@@ -7008,7 +6906,7 @@ encode:
 				ucomiss xmm0, xmm1
 				ja .L129
 			end
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			mem64[stack + frame.e1] = t0
 			t0 = 1
@@ -7034,7 +6932,7 @@ encode:
 				ucomiss xmm0, xmm1
 				ja .L129
 			end
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			mem64[stack + frame.e1] = t0
 			t0 = 2
@@ -7062,9 +6960,9 @@ encode:
 			end
 			.L129:
 			// @loc gltf_export.hydro:517
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_3932
 			a3 := t0
@@ -7078,18 +6976,17 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:518
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			t0 = mem32[t0]
 			if_arch aarch64
@@ -7104,32 +7001,30 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:519
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:520
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			t0 = mem32[t0 + 4]
 			if_arch aarch64
@@ -7144,32 +7039,30 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:521
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:522
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 64
 			t0 = mem32[t0 + 8]
 			if_arch aarch64
@@ -7184,29 +7077,27 @@ encode:
 			a3 := t0
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:523
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 93
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L128:
 			// @loc gltf_export.hydro:525
-			t0 = mem32[r_s2 + 80]
+			t0 = mem32[r_s3 + 80]
 			movi @t1, 953267991
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7222,7 +7113,7 @@ encode:
 			end
 			mem64[stack + frame.l36] = t0
 			// @loc gltf_export.hydro:526
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s3 + 84]
 			movi @t1, 953267991
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7239,7 +7130,7 @@ encode:
 			if t0 == 0 then
 				goto .L130
 			end
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s3 + 84]
 			if_arch aarch64
 				fmov s0, @t0:32
 			elseif_arch x86
@@ -7283,7 +7174,7 @@ encode:
 			elseif_arch x86
 				movd xmm0, @t0:32
 			end
-			t0 = mem32[r_s2 + 84]
+			t0 = mem32[r_s3 + 84]
 			if_arch aarch64
 				fmov s1, @t0:32
 			elseif_arch x86
@@ -7316,7 +7207,7 @@ encode:
 			.L130:
 			mem64[stack + frame.l37] = t0
 			// @loc gltf_export.hydro:527
-			t0 = mem32[r_s2 + 88]
+			t0 = mem32[r_s3 + 88]
 			movi @t1, 953267991
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7332,7 +7223,7 @@ encode:
 			end
 			mem64[stack + frame.l38] = t0
 			// @loc gltf_export.hydro:528
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 96
 			t0 = mem32[t0]
 			movi @t1, 953267991
@@ -7351,7 +7242,7 @@ encode:
 			if t0 ~= 0 then
 				goto .L133
 			end
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 96
 			t0 = mem32[t0 + 4]
 			movi @t1, 953267991
@@ -7371,7 +7262,7 @@ encode:
 			if t0 ~= 0 then
 				goto .L132
 			end
-			t0 := r_s2
+			t0 := r_s3
 			t0 += 96
 			t0 = mem32[t0 + 8]
 			movi @t1, 953267991
@@ -7390,7 +7281,7 @@ encode:
 			.L132:
 			mem64[stack + frame.l39] = t0
 			// @loc gltf_export.hydro:529
-			t0 = mem32[r_s2 + 76]
+			t0 = mem32[r_s3 + 76]
 			movi @t1, 1065354055
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -7428,9 +7319,9 @@ encode:
 			end
 			.L135:
 			// @loc gltf_export.hydro:531
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4138
 			a3 := t0
@@ -7444,21 +7335,20 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:532
-			r_s3 = 1
+			r_s4 = 1
 			// @loc gltf_export.hydro:533
 			t0 = mem64[stack + frame.l36]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:534
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4161
 				a3 := t0
@@ -7472,18 +7362,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:535
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 80]
+				t0 = mem32[r_s3 + 80]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -7496,54 +7385,51 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:536
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:537
-				r_s3 = 0
+				r_s4 = 0
 			end
 			// @loc gltf_export.hydro:539
 			t0 = mem64[stack + frame.l37]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:540
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L136
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L136:
 				// @loc gltf_export.hydro:541
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4243
 				a3 := t0
@@ -7557,18 +7443,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:542
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 84]
+				t0 = mem32[r_s3 + 84]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -7581,54 +7466,51 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:543
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:544
-				r_s3 = 0
+				r_s4 = 0
 			end
 			// @loc gltf_export.hydro:546
 			t0 = mem64[stack + frame.l38]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:547
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L137
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L137:
 				// @loc gltf_export.hydro:548
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4325
 				a3 := t0
@@ -7642,18 +7524,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:549
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 88]
+				t0 = mem32[r_s3 + 88]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -7666,16 +7547,15 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:550
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4363
 				a3 := t0
@@ -7689,18 +7569,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:551
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 92]
+				t0 = mem32[r_s3 + 92]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -7713,54 +7592,51 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:552
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:553
-				r_s3 = 0
+				r_s4 = 0
 			end
 			// @loc gltf_export.hydro:555
 			t0 = mem64[stack + frame.l39]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:556
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L138
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L138:
 				// @loc gltf_export.hydro:557
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4445
 				a3 := t0
@@ -7774,18 +7650,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:558
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 96
 				t0 = mem32[t0]
 				if_arch aarch64
@@ -7800,32 +7675,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:559
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:560
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 96
 				t0 = mem32[t0 + 4]
 				if_arch aarch64
@@ -7840,32 +7713,30 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:561
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:562
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 := r_s2
+				t0 := r_s3
 				t0 += 96
 				t0 = mem32[t0 + 8]
 				if_arch aarch64
@@ -7880,16 +7751,15 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:563
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4563
 				a3 := t0
@@ -7903,18 +7773,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:564
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 108]
+				t0 = mem32[r_s3 + 108]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -7927,54 +7796,51 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:565
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:566
-				r_s3 = 0
+				r_s4 = 0
 			end
 			// @loc gltf_export.hydro:568
 			t0 = mem64[stack + frame.l40]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:569
-				if r_s3 ~= 0 then
+				if r_s4 ~= 0 then
 					goto .L139
 				end
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				.L139:
 				// @loc gltf_export.hydro:570
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4645
 				a3 := t0
@@ -7988,18 +7854,17 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:571
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				t0 = mem32[r_s2 + 76]
+				t0 = mem32[r_s3 + 76]
 				if_arch aarch64
 					fmov s0, @t0:32
 					fcvt d0, s0
@@ -8012,64 +7877,62 @@ encode:
 				a3 := t0
 				invoke _put_f64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:572
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 125
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:574
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 125
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L134:
 			// @loc gltf_export.hydro:576
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 125
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L125:
-			r_s4:32 += 1
+			t0 = mem64[stack + frame.l34]
+			t0:32 += 1
+			mem64[stack + frame.l34] = t0
 			goto .L124
 			.L126:
 			// @loc gltf_export.hydro:578
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4737
 			a3 := t0
@@ -8083,61 +7946,60 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:581
-			r_s2 = 0
+			r_s3 = 0
 			// @loc gltf_export.hydro:582
 			t0 = 0
-			r_s3 := t0
+			r_s4 := t0
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.e0] = t0
 			.L140:
 			t1 = mem64[stack + frame.e0]
-			if r_s3 >=u t1 then
+			if r_s4 >=u t1 then
 				goto .L142
 			end
 			// @loc gltf_export.hydro:583
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
-			t0 := r_s3
+			t0 := r_s4
 			t1 = 120
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			mem64[stack + frame.l44] = t0
 			// @loc gltf_export.hydro:584
-			if r_s3 >u 0 then
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+			if r_s4 >u 0 then
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:585
-			t0 := r_s2
+			t0 := r_s3
 			mem64[stack + frame.l45] = t0
-			r_s2 += 1
+			r_s3 += 1
 			// @loc gltf_export.hydro:586
-			t0 := r_s2
+			t0 := r_s3
 			mem64[stack + frame.l46] = t0
-			r_s2 += 1
+			r_s3 += 1
 			// @loc gltf_export.hydro:587
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l47] = t0
 			// @loc gltf_export.hydro:588
 			t0 = mem64[stack + frame.l44]
 			t0 = mem64[t0 + 16]
@@ -8153,17 +8015,18 @@ encode:
 			mem64[stack + frame.l48] = t0
 			// @loc gltf_export.hydro:589
 			if t0 ~= 0 then
-				r_s4 := r_s2
-				r_s2 += 1
+				t0 := r_s3
+				mem64[stack + frame.l47] = t0
+				r_s3 += 1
 			end
 			// @loc gltf_export.hydro:590
-			t0 := r_s2
+			t0 := r_s3
 			mem64[stack + frame.l49] = t0
-			r_s2 += 1
+			r_s3 += 1
 			// @loc gltf_export.hydro:592
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4830
 			a3 := t0
@@ -8177,30 +8040,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:593
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l45]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:594
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4865
 			a3 := t0
@@ -8214,33 +8075,31 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:595
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l46]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:596
 			t0 = mem64[stack + frame.l48]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:597
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_4902
 				a3 := t0
@@ -8254,31 +8113,29 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:598
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				a3 := r_s4
+				a3 = mem64[stack + frame.l47]
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:600
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4938
 			a3 := t0
@@ -8292,30 +8149,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:601
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l49]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:602
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_4973
 			a3 := t0
@@ -8329,31 +8184,29 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:603
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			t0 := r_s3
+			t0 := r_s4
 			a3 := t0
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:604
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5010
 			a3 := t0
@@ -8367,20 +8220,19 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L141:
-			r_s3:32 += 1
+			r_s4:32 += 1
 			goto .L140
 			.L142:
 			// @loc gltf_export.hydro:606
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5029
 			a3 := t0
@@ -8394,14 +8246,14 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:609
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l50] = t0
 			// @loc gltf_export.hydro:610
 			t0 = 0
 			mem64[stack + frame.l51] = t0
@@ -8423,12 +8275,12 @@ encode:
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
-			r_s3 := t0
+			r_s4 := t0
 			// @loc gltf_export.hydro:612
-			t0 = mem32[r_s3 + 32]
+			t0 = mem32[r_s4 + 32]
 			mem64[stack + frame.l53] = t0
 			// @loc gltf_export.hydro:613
-			t0 = mem32[r_s3 + 36]
+			t0 = mem32[r_s4 + 36]
 			mem64[stack + frame.l54] = t0
 			// @loc gltf_export.hydro:615
 			if_arch aarch64
@@ -8503,18 +8355,18 @@ encode:
 			mem64[stack + frame.l61] = t0
 			// @loc gltf_export.hydro:618
 			t0 = 0
-			r_s2 := t0
+			r_s3 := t0
 			t0 = mem64[stack + frame.l53]
 			mem64[stack + frame.e1] = t0
 			.L146:
 			t1 = mem64[stack + frame.e1]
-			if r_s2 >=u t1 then
+			if r_s3 >=u t1 then
 				goto .L148
 			end
 			// @loc gltf_export.hydro:619
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			mem64[stack + frame.e2] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = 3
 			t0 *= t1
 			t0 <<= 2
@@ -8538,9 +8390,9 @@ encode:
 				movsd [@t1], xmm0
 			end
 			// @loc gltf_export.hydro:620
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			mem64[stack + frame.e2] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = 3
 			t0 *= t1
 			t0 += 1
@@ -8565,9 +8417,9 @@ encode:
 				movsd [@t1], xmm0
 			end
 			// @loc gltf_export.hydro:621
-			t0 = mem64[r_s3]
+			t0 = mem64[r_s4]
 			mem64[stack + frame.e2] = t0
-			t0 := r_s2
+			t0 := r_s3
 			t1 = 3
 			t0 *= t1
 			t0 += 2
@@ -8939,29 +8791,29 @@ encode:
 			.L151:
 			.L149:
 			.L147:
-			r_s2 += 1
+			r_s3 += 1
 			goto .L146
 			.L148:
 			// @loc gltf_export.hydro:633
-			if r_s4 >u 0 then
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+			t0 = mem64[stack + frame.l50]
+			if t0 >u 0 then
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = 44
 				invoke _put_ch
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:635
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5242
 			a3 := t0
@@ -8975,31 +8827,31 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:636
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s4
+			a3 = mem64[stack + frame.l50]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
-			r_s4 += 1
+			t0 = mem64[stack + frame.l50]
+			t0 += 1
+			mem64[stack + frame.l50] = t0
 			// @loc gltf_export.hydro:637
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5280
 			a3 := t0
@@ -9013,30 +8865,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:638
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l53]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:639
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5315
 			a3 := t0
@@ -9050,86 +8900,80 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:640
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l55]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:641
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:642
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l56]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:643
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:644
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l57]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:645
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5418
 			a3 := t0
@@ -9143,86 +8987,80 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:646
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l58]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:647
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:648
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l59]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:649
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:650
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l60]
 			invoke _put_f64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:651
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5521
 			a3 := t0
@@ -9236,16 +9074,15 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:653
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5539
 			a3 := t0
@@ -9259,31 +9096,31 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:654
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s4
+			a3 = mem64[stack + frame.l50]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
-			r_s4 += 1
+			t0 = mem64[stack + frame.l50]
+			t0 += 1
+			mem64[stack + frame.l50] = t0
 			// @loc gltf_export.hydro:655
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5577
 			a3 := t0
@@ -9297,30 +9134,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:656
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l53]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:657
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5612
 			a3 := t0
@@ -9334,19 +9169,18 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:659
-			t0 = mem64[r_s3 + 16]
+			t0 = mem64[r_s4 + 16]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:660
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_5637
 				a3 := t0
@@ -9360,31 +9194,31 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:661
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				a3 := r_s4
+				a3 = mem64[stack + frame.l50]
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
-				r_s4 += 1
+				t0 = mem64[stack + frame.l50]
+				t0 += 1
+				mem64[stack + frame.l50] = t0
 				// @loc gltf_export.hydro:662
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_5675
 				a3 := t0
@@ -9398,30 +9232,28 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:663
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				a3 = mem64[stack + frame.l53]
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:664
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_5710
 				a3 := t0
@@ -9435,25 +9267,24 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 			end
 			// @loc gltf_export.hydro:667
-			r_s2 = 5125
+			r_s3 = 5125
 			// @loc gltf_export.hydro:668
 			t0 = mem64[stack + frame.l53]
 			t1 = 65535
 			if t0 <=u t1 then
-				r_s2 = 5123
+				r_s3 = 5123
 			end
 			// @loc gltf_export.hydro:669
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5740
 			a3 := t0
@@ -9467,31 +9298,31 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:670
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s4
+			a3 = mem64[stack + frame.l50]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
-			r_s4 += 1
+			t0 = mem64[stack + frame.l50]
+			t0 += 1
+			mem64[stack + frame.l50] = t0
 			// @loc gltf_export.hydro:671
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5778
 			a3 := t0
@@ -9505,30 +9336,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:672
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:673
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5813
 			a3 := t0
@@ -9542,16 +9371,15 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:674
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			t0 = mem64[stack + frame.l54]
 			t1 = 3
@@ -9559,16 +9387,15 @@ encode:
 			a3 := t0
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:675
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5850
 			a3 := t0
@@ -9582,10 +9409,9 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L144:
@@ -9595,9 +9421,9 @@ encode:
 			goto .L143
 			.L145:
 			// @loc gltf_export.hydro:677
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5869
 			a3 := t0
@@ -9611,14 +9437,13 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:680
-			r_s2 = 0
+			r_s3 = 0
 			// @loc gltf_export.hydro:681
 			t0 = 1
 			mem64[stack + frame.l68] = t0
@@ -9643,34 +9468,34 @@ encode:
 			t0 *= t1
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
-			r_s4 := t0
+			mem64[stack + frame.l70] = t0
 			// @loc gltf_export.hydro:684
-			t0 = mem32[r_s4 + 32]
+			t0 = mem32[t0 + 32]
 			mem64[stack + frame.l71] = t0
 			// @loc gltf_export.hydro:685
-			t0 = mem32[r_s4 + 36]
+			t0 = mem64[stack + frame.l70]
+			t0 = mem32[t0 + 36]
 			mem64[stack + frame.l72] = t0
 			// @loc gltf_export.hydro:686
 			t0 = mem64[stack + frame.l71]
 			t1 = 12
 			t0 *= t1
-			r_s3 := t0
+			r_s4 := t0
 			// @loc gltf_export.hydro:687
 			t0 = mem64[stack + frame.l68]
 			if t0 ~= 0 then
 				goto .L164
 			end
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = 44
 			invoke _put_ch
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			.L164:
@@ -9678,9 +9503,9 @@ encode:
 			t0 = 0
 			mem64[stack + frame.l68] = t0
 			// @loc gltf_export.hydro:690
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5946
 			a3 := t0
@@ -9694,30 +9519,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:691
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:692
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_5981
 			a3 := t0
@@ -9731,30 +9554,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:693
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s3
+			a3 := r_s4
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:694
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6016
 			a3 := t0
@@ -9768,14 +9589,13 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:695
-			t0 := r_s3
+			t0 := r_s4
 			t0 += 3
 			mem64[stack + frame.e1] = t0
 			t0 = 3
@@ -9783,11 +9603,11 @@ encode:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			r_s2 += t0
+			r_s3 += t0
 			// @loc gltf_export.hydro:697
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6039
 			a3 := t0
@@ -9801,30 +9621,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:698
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:699
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6074
 			a3 := t0
@@ -9838,30 +9656,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:700
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s3
+			a3 := r_s4
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:701
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6109
 			a3 := t0
@@ -9875,14 +9691,13 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:702
-			t0 := r_s3
+			t0 := r_s4
 			t0 += 3
 			mem64[stack + frame.e1] = t0
 			t0 = 3
@@ -9890,18 +9705,19 @@ encode:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			r_s2 += t0
+			r_s3 += t0
 			// @loc gltf_export.hydro:704
-			t0 = mem64[r_s4 + 16]
+			t0 = mem64[stack + frame.l70]
+			t0 = mem64[t0 + 16]
 			if t0 ~= 0 then
 				// @loc gltf_export.hydro:705
 				t0 = mem64[stack + frame.l71]
 				t0 <<= 3
-				r_s3 := t0
+				r_s4 := t0
 				// @loc gltf_export.hydro:706
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_6144
 				a3 := t0
@@ -9915,30 +9731,28 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:707
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				a3 := r_s2
+				a3 := r_s3
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:708
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_6179
 				a3 := t0
@@ -9952,30 +9766,28 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:709
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
-				a3 := r_s3
+				a3 := r_s4
 				invoke _put_u64
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:710
-				a0 := r_s0
-				a1 := r_s1
-				t0 = mem64[stack + frame.l15]
+				a0 := r_s1
+				a1 := r_s2
+				t0 := r_s0
 				a2 := t0
 				addr @t0, _hstr_6214
 				a3 := t0
@@ -9989,14 +9801,13 @@ encode:
 				end
 				invoke _put_str
 				t0 := r0
-				mem64[stack + frame.l15] = t0
-				if t0 <s 0 then
-					t0 = mem64[stack + frame.l15]
-					r0 := t0
+				r_s0 := t0
+				if r_s0 <s 0 then
+					r0 := r_s0
 					goto .L68
 				end
 				// @loc gltf_export.hydro:711
-				t0 := r_s3
+				t0 := r_s4
 				t0 += 3
 				mem64[stack + frame.e1] = t0
 				t0 = 3
@@ -10004,26 +9815,26 @@ encode:
 				t1 := t0
 				t0 = mem64[stack + frame.e1]
 				t0 &= t1
-				r_s2 += t0
+				r_s3 += t0
 			end
 			// @loc gltf_export.hydro:714
-			r_s3 = 4
+			r_s4 = 4
 			// @loc gltf_export.hydro:715
 			t0 = mem64[stack + frame.l71]
 			t1 = 65535
 			if t0 <=u t1 then
-				r_s3 = 2
+				r_s4 = 2
 			end
 			// @loc gltf_export.hydro:716
 			t0 = mem64[stack + frame.l72]
 			t1 = 3
 			t0 *= t1
-			t0 *= r_s3
-			r_s3 := t0
+			t0 *= r_s4
+			r_s4 := t0
 			// @loc gltf_export.hydro:717
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6256
 			a3 := t0
@@ -10037,30 +9848,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:718
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:719
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6291
 			a3 := t0
@@ -10074,30 +9883,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:720
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
-			a3 := r_s3
+			a3 := r_s4
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:721
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6326
 			a3 := t0
@@ -10111,14 +9918,13 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:722
-			t0 := r_s3
+			t0 := r_s4
 			t0 += 3
 			mem64[stack + frame.e1] = t0
 			t0 = 3
@@ -10126,7 +9932,7 @@ encode:
 			t1 := t0
 			t0 = mem64[stack + frame.e1]
 			t0 &= t1
-			r_s2 += t0
+			r_s3 += t0
 			.L162:
 			t0 = mem64[stack + frame.l69]
 			t0:32 += 1
@@ -10134,9 +9940,9 @@ encode:
 			goto .L161
 			.L163:
 			// @loc gltf_export.hydro:725
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6350
 			a3 := t0
@@ -10150,30 +9956,28 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:726
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			a3 = mem64[stack + frame.l3]
 			invoke _put_u64
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:727
-			a0 := r_s0
-			a1 := r_s1
-			t0 = mem64[stack + frame.l15]
+			a0 := r_s1
+			a1 := r_s2
+			t0 := r_s0
 			a2 := t0
 			addr @t0, _hstr_6385
 			a3 := t0
@@ -10187,37 +9991,36 @@ encode:
 			end
 			invoke _put_str
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l15]
-				r0 := t0
+			r_s0 := t0
+			if r_s0 <s 0 then
+				r0 := r_s0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:730
-			t0 = mem64[stack + frame.l15]
-			r_s2 := t0
+			t0 := r_s0
+			r_s0 := t0
 			// @loc gltf_export.hydro:731
 			.L165:
-			t0 := r_s2
+			t0 := r_s0
 			t0 &= 3
 			if t0 == 0 then
 				goto .L166
 			end
 			// @loc gltf_export.hydro:732
-			if r_s2 >=u r_s1 then
+			if r_s0 >=u r_s2 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L68
 			end
 			// @loc gltf_export.hydro:733
 			t0 = 32
-			mem8[r_s0 + r_s2] = t0
+			mem8[r_s1 + r_s0] = t0
 			// @loc gltf_export.hydro:734
-			r_s2 += 1
+			r_s0 += 1
 			goto .L165
 			.L166:
 			// @loc gltf_export.hydro:736
-			t0 := r_s2
+			t0 := r_s0
 			t0 -= 20
 			r_s3 := t0
 			// @loc gltf_export.hydro:737
@@ -10236,13 +10039,13 @@ encode:
 			goto .L68
 			.L167:
 			// @loc gltf_export.hydro:740
-			t0 := r_s2
+			t0 := r_s0
 			t0 += 8
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
 			mem64[stack + frame.l79] = t0
 			// @loc gltf_export.hydro:741
-			if t0 >u r_s1 then
+			if t0 >u r_s2 then
 				goto .L170
 			end
 			t0 = mem64[stack + frame.l79]
@@ -10256,51 +10059,51 @@ encode:
 			goto .L68
 			.L169:
 			// @loc gltf_export.hydro:744
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 0
 			movi @a2, 1179937895
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:745
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 4
 			a2 = 2
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:746
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 8
 			t0 = mem64[stack + frame.l79]
 			t0:32 := t0:32
 			a2 := t0
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:747
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 12
 			t0:32 := r_s3:32
 			a2 := t0
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:748
-			a0 := r_s0
+			a0 := r_s1
 			a1 = 16
 			movi @a2, 1313821514
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:749
-			a0 := r_s0
-			a1 := r_s2
+			a0 := r_s1
+			a1 := r_s0
 			t0 = mem64[stack + frame.l3]
 			t0:32 := t0:32
 			a2 := t0
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:750
-			a0 := r_s0
-			t0 := r_s2
+			a0 := r_s1
+			t0 := r_s0
 			t0 += 4
 			a1 := t0
 			movi @a2, 5130562
 			invoke _wr_u32_le
 			// @loc gltf_export.hydro:753
-			t0 := r_s2
+			t0 := r_s0
 			t0 += 8
-			r_s1 := t0
+			r_s0 := t0
 			// @loc gltf_export.hydro:754
 			t0 = 0
 			mem64[stack + frame.l81] = t0
@@ -10342,14 +10145,14 @@ encode:
 				goto .L176
 			end
 			// @loc gltf_export.hydro:760
-			a0 := r_s0
-			a1 := r_s1
+			a0 := r_s1
+			a1 := r_s0
 			t0 = mem64[r_s2]
 			t0 = mem32[t0 + r_s3 * 4]
 			a2 := t0
 			invoke _wr_f32_le
 			// @loc gltf_export.hydro:761
-			r_s1 += 4
+			r_s0 += 4
 			.L175:
 			r_s3 += 1
 			goto .L174
@@ -10370,14 +10173,14 @@ encode:
 					goto .L179
 				end
 				// @loc gltf_export.hydro:766
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s0
 				t0 = mem64[r_s2 + 8]
 				t0 = mem32[t0 + r_s3 * 4]
 				a2 := t0
 				invoke _wr_f32_le
 				// @loc gltf_export.hydro:767
-				r_s1 += 4
+				r_s0 += 4
 				.L178:
 				r_s3 += 1
 				goto .L177
@@ -11475,8 +11278,8 @@ encode:
 				end
 				.L192:
 				// @loc gltf_export.hydro:804
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s0
 				t0 = mem64[stack + frame.l106]
 				if_arch aarch64
 					fmov d0, @t0
@@ -11490,8 +11293,8 @@ encode:
 				a2 := t0
 				invoke _wr_f32_le
 				// @loc gltf_export.hydro:805
-				a0 := r_s0
-				t0 := r_s1
+				a0 := r_s1
+				t0 := r_s0
 				t0 += 4
 				a1 := t0
 				t0 = mem64[stack + frame.l107]
@@ -11507,8 +11310,8 @@ encode:
 				a2 := t0
 				invoke _wr_f32_le
 				// @loc gltf_export.hydro:806
-				a0 := r_s0
-				t0 := r_s1
+				a0 := r_s1
+				t0 := r_s0
 				t0 += 8
 				a1 := t0
 				t0 = mem64[stack + frame.l108]
@@ -11524,7 +11327,7 @@ encode:
 				a2 := t0
 				invoke _wr_f32_le
 				// @loc gltf_export.hydro:807
-				r_s1 += 12
+				r_s0 += 12
 				.L189:
 				r_s4 += 1
 				goto .L188
@@ -11545,14 +11348,14 @@ encode:
 					goto .L195
 				end
 				// @loc gltf_export.hydro:813
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s0
 				t0 = mem64[r_s2 + 16]
 				t0 = mem32[t0 + r_s3 * 4]
 				a2 := t0
 				invoke _wr_f32_le
 				// @loc gltf_export.hydro:814
-				r_s1 += 4
+				r_s0 += 4
 				.L194:
 				r_s3 += 1
 				goto .L193
@@ -11586,29 +11389,29 @@ encode:
 					goto .L68
 				end
 				// @loc gltf_export.hydro:822
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s0
 				t0 := r_s4
 				t0 = zext16(t0)
 				a2 := t0
 				invoke _wr_u16_le
 				// @loc gltf_export.hydro:823
-				r_s1 += 2
+				r_s0 += 2
 				.L197:
 				r_s3 += 1
 				goto .L196
 				.L198:
 				// @loc gltf_export.hydro:825
 				.L199:
-				t0 := r_s1
+				t0 := r_s0
 				t0 &= 3
 				if t0 == 0 then
 					goto .L200
 				end
 				// @loc gltf_export.hydro:826
 				t0 = 0
-				mem8[r_s0 + r_s1] = t0
-				r_s1 += 1
+				mem8[r_s1 + r_s0] = t0
+				r_s0 += 1
 				goto .L199
 				.L200:
 			else
@@ -11636,12 +11439,12 @@ encode:
 					goto .L68
 				end
 				// @loc gltf_export.hydro:832
-				a0 := r_s0
-				a1 := r_s1
+				a0 := r_s1
+				a1 := r_s0
 				a2 := r_s4
 				invoke _wr_u32_le
 				// @loc gltf_export.hydro:833
-				r_s1 += 4
+				r_s0 += 4
 				.L202:
 				r_s3 += 1
 				goto .L201

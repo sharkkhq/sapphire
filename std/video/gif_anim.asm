@@ -1083,18 +1083,18 @@ _bayer4x4:
 	end
 
 // @hydro-local _quant_pixel r u8 gif_anim.hydro 256 1 0 0 1 7
-// @hydro-local _quant_pixel g u8 gif_anim.hydro 256 1 1 0 1 7
-// @hydro-local _quant_pixel b u8 gif_anim.hydro 256 1 2 0 1 7
-// @hydro-local _quant_pixel x u64 gif_anim.hydro 256 1 3 0 8 7
+// @hydro-local _quant_pixel g u8 gif_anim.hydro 256 1 2 0 1 7
+// @hydro-local _quant_pixel b u8 gif_anim.hydro 256 1 3 0 1 7
+// @hydro-local _quant_pixel x u64 gif_anim.hydro 256 1 1 0 8 7
 // @hydro-local _quant_pixel y u64 gif_anim.hydro 256 1 4 0 8 7
-// @hydro-local _quant_pixel bval i32 gif_anim.hydro 257 0 0 8 4 2
-// @hydro-local _quant_pixel d2 i32 gif_anim.hydro 258 0 0 16 4 2
-// @hydro-local _quant_pixel nr i32 gif_anim.hydro 260 0 0 24 4 2
-// @hydro-local _quant_pixel ri u32 gif_anim.hydro 263 1 0 0 4 6
-// @hydro-local _quant_pixel ng i32 gif_anim.hydro 265 0 0 32 4 2
-// @hydro-local _quant_pixel gi u32 gif_anim.hydro 268 1 1 0 4 6
-// @hydro-local _quant_pixel nb i32 gif_anim.hydro 270 0 0 40 4 2
-// @hydro-local _quant_pixel bi u32 gif_anim.hydro 273 1 2 0 4 6
+// @hydro-local _quant_pixel bval i32 gif_anim.hydro 257 1 1 0 4 6
+// @hydro-local _quant_pixel d2 i32 gif_anim.hydro 258 1 1 0 4 6
+// @hydro-local _quant_pixel nr i32 gif_anim.hydro 260 1 0 0 4 6
+// @hydro-local _quant_pixel ri u32 gif_anim.hydro 263 1 4 0 4 6
+// @hydro-local _quant_pixel ng i32 gif_anim.hydro 265 1 0 0 4 6
+// @hydro-local _quant_pixel gi u32 gif_anim.hydro 268 1 2 0 4 6
+// @hydro-local _quant_pixel nb i32 gif_anim.hydro 270 1 0 0 4 6
+// @hydro-local _quant_pixel bi u32 gif_anim.hydro 273 1 0 0 4 6
 // @loc gif_anim.hydro:256
 align 4
 _quant_pixel:
@@ -1110,34 +1110,35 @@ _quant_pixel:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64, l9: u64, l11: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
 			r_s4 := t0
 			r_s0 := a0
 			r_s0 = zext8(r_s0)
-			r_s1 := a1
-			r_s1 = zext8(r_s1)
-			r_s2 := a2
+			r_s2 := a1
 			r_s2 = zext8(r_s2)
-			r_s3 := a3
+			r_s3 := a2
+			r_s3 = zext8(r_s3)
+			r_s1 := a3
 			// @loc gif_anim.hydro:257
-			a0 := r_s3
+			a0 := r_s1
 			a1 := r_s4
 			invoke _bayer4x4
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
+			r_s1 := t0
 			// @loc gif_anim.hydro:258
+			t0 := r_s1
 			t0 <<= 1
 			t0 = sext32(t0)
 			t0 -= 15
 			t0 = sext32(t0)
-			mem64[stack + frame.l6] = t0
+			r_s1 := t0
 			// @loc gif_anim.hydro:260
 			t0 := r_s0
 			t0 <<= 5
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
+			t0 := r_s1
 			t1 = 51
 			t0 *= t1
 			t0 = sext32(t0)
@@ -1145,21 +1146,120 @@ _quant_pixel:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l7] = t0
+			r_s0 := t0
 			// @loc gif_anim.hydro:261
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l7] = t0
+			if r_s0 <s 0 then
+				r_s0 = 0
 			end
 			// @loc gif_anim.hydro:262
-			t0 = mem64[stack + frame.l7]
-			t1 = 8160
-			if t0 >s t1 then
-				t0 = 8160
-				mem64[stack + frame.l7] = t0
+			t0 = 8160
+			if r_s0 >s t0 then
+				r_s0 = 8160
 			end
 			// @loc gif_anim.hydro:263
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s0
+			t0 >>>= 5
+			t1 = 5
+			t0 *= t1
+			t0 = sext32(t0)
+			t0 += 127
+			t0 = sext32(t0)
+			t1 = 0
+			if t0 <s 0 then
+				t1 = 1
+				t0 = -t0
+			end
+			movi @r1, 16843010
+			r1 *= t0
+			r1 >>= 32
+			r0 := t0
+			r0 -= r1
+			r0 >>= 1
+			r0 += r1
+			r0 >>= 7
+			t0 := r0
+			if t1 ~= 0 then
+				t0 = -t0
+			end
+			t0 = sext32(t0)
+			t0:32 := t0:32
+			r_s4 := t0
+			// @loc gif_anim.hydro:265
+			t0 := r_s2
+			t0 <<= 5
+			t0 = sext32(t0)
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = 42
+			t0 *= t1
+			t0 = sext32(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = sext32(t0)
+			r_s0 := t0
+			// @loc gif_anim.hydro:266
+			if r_s0 <s 0 then
+				r_s0 = 0
+			end
+			// @loc gif_anim.hydro:267
+			t0 = 8160
+			if r_s0 >s t0 then
+				r_s0 = 8160
+			end
+			// @loc gif_anim.hydro:268
+			t0 := r_s0
+			t0 >>>= 5
+			t1 = 6
+			t0 *= t1
+			t0 = sext32(t0)
+			t0 += 127
+			t0 = sext32(t0)
+			t1 = 0
+			if t0 <s 0 then
+				t1 = 1
+				t0 = -t0
+			end
+			movi @r1, 16843010
+			r1 *= t0
+			r1 >>= 32
+			r0 := t0
+			r0 -= r1
+			r0 >>= 1
+			r0 += r1
+			r0 >>= 7
+			t0 := r0
+			if t1 ~= 0 then
+				t0 = -t0
+			end
+			t0 = sext32(t0)
+			t0:32 := t0:32
+			r_s2 := t0
+			// @loc gif_anim.hydro:270
+			t0 := r_s3
+			t0 <<= 5
+			t0 = sext32(t0)
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			t1 = 51
+			t0 *= t1
+			t0 = sext32(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = sext32(t0)
+			r_s0 := t0
+			// @loc gif_anim.hydro:271
+			if r_s0 <s 0 then
+				r_s0 = 0
+			end
+			// @loc gif_anim.hydro:272
+			t0 = 8160
+			if r_s0 >s t0 then
+				r_s0 = 8160
+			end
+			// @loc gif_anim.hydro:273
+			t0 := r_s0
 			t0 >>>= 5
 			t1 = 5
 			t0 *= t1
@@ -1186,122 +1286,14 @@ _quant_pixel:
 			t0 = sext32(t0)
 			t0:32 := t0:32
 			r_s0 := t0
-			// @loc gif_anim.hydro:265
-			t0 := r_s1
-			t0 <<= 5
-			t0 = sext32(t0)
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
-			t1 = 42
-			t0 *= t1
-			t0 = sext32(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
-			// @loc gif_anim.hydro:266
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l9] = t0
-			end
-			// @loc gif_anim.hydro:267
-			t0 = mem64[stack + frame.l9]
-			t1 = 8160
-			if t0 >s t1 then
-				t0 = 8160
-				mem64[stack + frame.l9] = t0
-			end
-			// @loc gif_anim.hydro:268
-			t0 = mem64[stack + frame.l9]
-			t0 >>>= 5
-			t1 = 6
-			t0 *= t1
-			t0 = sext32(t0)
-			t0 += 127
-			t0 = sext32(t0)
-			t1 = 0
-			if t0 <s 0 then
-				t1 = 1
-				t0 = -t0
-			end
-			movi @r1, 16843010
-			r1 *= t0
-			r1 >>= 32
-			r0 := t0
-			r0 -= r1
-			r0 >>= 1
-			r0 += r1
-			r0 >>= 7
-			t0 := r0
-			if t1 ~= 0 then
-				t0 = -t0
-			end
-			t0 = sext32(t0)
-			t0:32 := t0:32
-			r_s1 := t0
-			// @loc gif_anim.hydro:270
-			t0 := r_s2
-			t0 <<= 5
-			t0 = sext32(t0)
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
-			t1 = 51
-			t0 *= t1
-			t0 = sext32(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 += t1
-			t0 = sext32(t0)
-			mem64[stack + frame.l11] = t0
-			// @loc gif_anim.hydro:271
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l11] = t0
-			end
-			// @loc gif_anim.hydro:272
-			t0 = mem64[stack + frame.l11]
-			t1 = 8160
-			if t0 >s t1 then
-				t0 = 8160
-				mem64[stack + frame.l11] = t0
-			end
-			// @loc gif_anim.hydro:273
-			t0 = mem64[stack + frame.l11]
-			t0 >>>= 5
-			t1 = 5
-			t0 *= t1
-			t0 = sext32(t0)
-			t0 += 127
-			t0 = sext32(t0)
-			t1 = 0
-			if t0 <s 0 then
-				t1 = 1
-				t0 = -t0
-			end
-			movi @r1, 16843010
-			r1 *= t0
-			r1 >>= 32
-			r0 := t0
-			r0 -= r1
-			r0 >>= 1
-			r0 += r1
-			r0 >>= 7
-			t0 := r0
-			if t1 ~= 0 then
-				t0 = -t0
-			end
-			t0 = sext32(t0)
-			t0:32 := t0:32
-			r_s2 := t0
 			// @loc gif_anim.hydro:275
-			t0 := r_s0
+			t0 := r_s4
 			t1 = 7
 			t0:32 *= t1:32
-			t0:32 += r_s1:32
+			t0:32 += r_s2:32
 			t1 = 6
 			t0:32 *= t1:32
-			t0:32 += r_s2:32
+			t0:32 += r_s0:32
 			r0 := t0
 			.L22:
 		end
@@ -1452,28 +1444,28 @@ _flush_sub:
 // @hydro-local encode_frame dst_cap u64 gif_anim.hydro 331 0 0 88 8 2
 // @hydro-local encode_frame delay u16 gif_anim.hydro 336 1 0 0 2 6
 // @hydro-local encode_frame out_pos u64 gif_anim.hydro 366 1 3 0 8 6
-// @hydro-local encode_frame sub_buf [255]u8 gif_anim.hydro 367 0 0 232 255 2
+// @hydro-local encode_frame sub_buf [255]u8 gif_anim.hydro 367 0 0 184 255 2
 // @hydro-local encode_frame sub_len u64 gif_anim.hydro 368 1 0 0 8 6
 // @hydro-local encode_frame bit_buf u64 gif_anim.hydro 369 1 2 0 8 6
 // @hydro-local encode_frame bit_cnt u32 gif_anim.hydro 370 1 1 0 4 6
-// @hydro-local encode_frame era u32 gif_anim.hydro 372 1 4 0 4 6
-// @hydro-local encode_frame code_size u32 gif_anim.hydro 373 0 0 96 4 2
-// @hydro-local encode_frame next_code u32 gif_anim.hydro 374 0 0 104 4 2
-// @hydro-local encode_frame limit_code u32 gif_anim.hydro 375 0 0 112 4 2
-// @hydro-local encode_frame prefix u32 gif_anim.hydro 388 0 0 120 4 2
-// @hydro-local encode_frame y u64 gif_anim.hydro 390 0 0 128 8 0
-// @hydro-local encode_frame row_off u64 gif_anim.hydro 391 0 0 136 8 2
-// @hydro-local encode_frame x_start u64 gif_anim.hydro 392 0 0 144 8 2
-// @hydro-local encode_frame x u64 gif_anim.hydro 396 0 0 152 8 0
-// @hydro-local encode_frame px_off u64 gif_anim.hydro 397 0 0 160 8 2
+// @hydro-local encode_frame era u32 gif_anim.hydro 372 0 0 96 4 2
+// @hydro-local encode_frame code_size u32 gif_anim.hydro 373 0 0 104 4 2
+// @hydro-local encode_frame next_code u32 gif_anim.hydro 374 0 0 112 4 2
+// @hydro-local encode_frame limit_code u32 gif_anim.hydro 375 0 0 120 4 2
+// @hydro-local encode_frame prefix u32 gif_anim.hydro 388 0 0 128 4 2
+// @hydro-local encode_frame y u64 gif_anim.hydro 390 0 0 136 8 0
+// @hydro-local encode_frame row_off u64 gif_anim.hydro 391 0 0 144 8 2
+// @hydro-local encode_frame x_start u64 gif_anim.hydro 392 0 0 152 8 2
+// @hydro-local encode_frame x u64 gif_anim.hydro 396 0 0 160 8 0
+// @hydro-local encode_frame px_off u64 gif_anim.hydro 397 1 4 0 8 6
 // @hydro-local encode_frame k u32 gif_anim.hydro 398 0 0 168 4 2
 // @hydro-local encode_frame tidx u64 gif_anim.hydro 399 0 0 176 8 2
-// @hydro-local encode_frame entry u32 gif_anim.hydro 400 0 0 184 4 2
-// @hydro-local encode_frame np i64 gif_anim.hydro 413 0 0 192 8 2
-// @hydro-local encode_frame np2 i64 gif_anim.hydro 440 0 0 200 8 2
-// @hydro-local encode_frame np3 i64 gif_anim.hydro 469 0 0 208 8 2
-// @hydro-local encode_frame np4 i64 gif_anim.hydro 493 0 0 216 8 2
-// @hydro-local encode_frame np5 i64 gif_anim.hydro 511 0 0 224 8 2
+// @hydro-local encode_frame entry u32 gif_anim.hydro 400 1 4 0 4 6
+// @hydro-local encode_frame np i64 gif_anim.hydro 413 1 4 0 8 6
+// @hydro-local encode_frame np2 i64 gif_anim.hydro 440 1 4 0 8 6
+// @hydro-local encode_frame np3 i64 gif_anim.hydro 469 1 4 0 8 6
+// @hydro-local encode_frame np4 i64 gif_anim.hydro 493 1 4 0 8 6
+// @hydro-local encode_frame np5 i64 gif_anim.hydro 511 1 0 0 8 6
 // @loc gif_anim.hydro:304
 align 4
 encode_frame:
@@ -1482,7 +1474,7 @@ encode_frame:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l13: u8[256]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l9: u64, l10: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l27: u64, l28: u64, l13: u8[256]), outargs 48, align 16
 			r_s0 := a0
 			// @loc gif_anim.hydro:305
 			if r_s0 == 0 then
@@ -1768,7 +1760,7 @@ encode_frame:
 			a1 := t0
 			invoke _advance_era
 			t0:32 := r0:32
-			r_s4 := t0
+			mem64[stack + frame.l17] = t0
 			// @loc gif_anim.hydro:373
 			t0 = 9
 			mem64[stack + frame.l18] = t0
@@ -1876,17 +1868,17 @@ encode_frame:
 			t1 := t0
 			t0 = mem64[stack + frame.l23]
 			t0 += t1
-			mem64[stack + frame.l26] = t0
+			r_s4 := t0
 			// @loc gif_anim.hydro:398
 			t1 = mem64[stack + frame.l1]
-			t0 = mem8[t1 + t0]
+			t0 = mem8[t1 + r_s4]
 			a0 := t0
-			t0 = mem64[stack + frame.l26]
+			t0 := r_s4
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			t0 = mem8[t1 + t0]
 			a1 := t0
-			t0 = mem64[stack + frame.l26]
+			t0 := r_s4
 			t0 += 2
 			t1 = mem64[stack + frame.l1]
 			t0 = mem8[t1 + t0]
@@ -1915,12 +1907,14 @@ encode_frame:
 			// @loc gif_anim.hydro:400
 			t1 = mem64[stack + frame.l3]
 			t0 = mem32[t1 + t0 * 4]
-			mem64[stack + frame.l29] = t0
+			r_s4 := t0
 			// @loc gif_anim.hydro:401
+			t0 := r_s4
 			t0 >>= 12
-			if t0 == r_s4 then
+			t1 = mem64[stack + frame.l17]
+			if t0 == t1 then
 				// @loc gif_anim.hydro:402
-				t0 = mem64[stack + frame.l29]
+				t0 := r_s4
 				t0:32 &= 4095
 				mem64[stack + frame.l21] = t0
 			else
@@ -1978,21 +1972,20 @@ encode_frame:
 					end
 					invoke _flush_sub
 					t0 := r0
-					mem64[stack + frame.l30] = t0
+					r_s4 := t0
 					// @loc gif_anim.hydro:414
-					if t0 <s 0 then
+					if r_s4 <s 0 then
 						// @loc gif_anim.hydro:415
 						t0 = mem64[stack + frame.l4]
 						t1 := t0
-						t0 := r_s4
+						t0 = mem64[stack + frame.l17]
 						mem32[t1] = t0
 						// @loc gif_anim.hydro:416
-						t0 = mem64[stack + frame.l30]
-						r0 := t0
+						r0 := r_s4
 						goto .L31
 					end
 					// @loc gif_anim.hydro:418
-					t0 = mem64[stack + frame.l30]
+					t0 := r_s4
 					r_s3 := t0
 					// @loc gif_anim.hydro:419
 					r_s0 = 0
@@ -2009,7 +2002,7 @@ encode_frame:
 					t1 = mem64[stack + frame.l3]
 					t0 += t1
 					mem64[stack + frame.e2] = t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l17]
 					t0:32 <<= 12
 					t1 = mem64[stack + frame.l19]
 					t0:32 |= t1:32
@@ -2090,21 +2083,20 @@ encode_frame:
 						end
 						invoke _flush_sub
 						t0 := r0
-						mem64[stack + frame.l31] = t0
+						r_s4 := t0
 						// @loc gif_anim.hydro:441
-						if t0 <s 0 then
+						if r_s4 <s 0 then
 							// @loc gif_anim.hydro:442
 							t0 = mem64[stack + frame.l4]
 							t1 := t0
-							t0 := r_s4
+							t0 = mem64[stack + frame.l17]
 							mem32[t1] = t0
 							// @loc gif_anim.hydro:443
-							t0 = mem64[stack + frame.l31]
-							r0 := t0
+							r0 := r_s4
 							goto .L31
 						end
 						// @loc gif_anim.hydro:445
-						t0 = mem64[stack + frame.l31]
+						t0 := r_s4
 						r_s3 := t0
 						// @loc gif_anim.hydro:446
 						r_s0 = 0
@@ -2113,10 +2105,10 @@ encode_frame:
 					.L49:
 					// @loc gif_anim.hydro:449
 					a0 = mem64[stack + frame.l3]
-					a1 := r_s4
+					a1 = mem64[stack + frame.l17]
 					invoke _advance_era
 					t0:32 := r0:32
-					r_s4 := t0
+					mem64[stack + frame.l17] = t0
 					// @loc gif_anim.hydro:450
 					t0 = 9
 					mem64[stack + frame.l18] = t0
@@ -2197,21 +2189,20 @@ encode_frame:
 				end
 				invoke _flush_sub
 				t0 := r0
-				mem64[stack + frame.l32] = t0
+				r_s4 := t0
 				// @loc gif_anim.hydro:470
-				if t0 <s 0 then
+				if r_s4 <s 0 then
 					// @loc gif_anim.hydro:471
 					t0 = mem64[stack + frame.l4]
 					t1 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l17]
 					mem32[t1] = t0
 					// @loc gif_anim.hydro:472
-					t0 = mem64[stack + frame.l32]
-					r0 := t0
+					r0 := r_s4
 					goto .L31
 				end
 				// @loc gif_anim.hydro:474
-				t0 = mem64[stack + frame.l32]
+				t0 := r_s4
 				r_s3 := t0
 				// @loc gif_anim.hydro:475
 				r_s0 = 0
@@ -2285,21 +2276,20 @@ encode_frame:
 				end
 				invoke _flush_sub
 				t0 := r0
-				mem64[stack + frame.l33] = t0
+				r_s4 := t0
 				// @loc gif_anim.hydro:494
-				if t0 <s 0 then
+				if r_s4 <s 0 then
 					// @loc gif_anim.hydro:495
 					t0 = mem64[stack + frame.l4]
 					t1 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l17]
 					mem32[t1] = t0
 					// @loc gif_anim.hydro:496
-					t0 = mem64[stack + frame.l33]
-					r0 := t0
+					r0 := r_s4
 					goto .L31
 				end
 				// @loc gif_anim.hydro:498
-				t0 = mem64[stack + frame.l33]
+				t0 := r_s4
 				r_s3 := t0
 				// @loc gif_anim.hydro:499
 				r_s0 = 0
@@ -2338,21 +2328,20 @@ encode_frame:
 				end
 				invoke _flush_sub
 				t0 := r0
-				mem64[stack + frame.l34] = t0
+				r_s0 := t0
 				// @loc gif_anim.hydro:512
-				if t0 <s 0 then
+				if r_s0 <s 0 then
 					// @loc gif_anim.hydro:513
 					t0 = mem64[stack + frame.l4]
 					t1 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l17]
 					mem32[t1] = t0
 					// @loc gif_anim.hydro:514
-					t0 = mem64[stack + frame.l34]
-					r0 := t0
+					r0 := r_s0
 					goto .L31
 				end
 				// @loc gif_anim.hydro:516
-				t0 = mem64[stack + frame.l34]
+				t0 := r_s0
 				r_s3 := t0
 			end
 			// @loc gif_anim.hydro:520
@@ -2363,7 +2352,7 @@ encode_frame:
 				// @loc gif_anim.hydro:521
 				t0 = mem64[stack + frame.l4]
 				t1 := t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l17]
 				mem32[t1] = t0
 				// @loc gif_anim.hydro:522
 				movi @t0, 18446744073709551612
@@ -2379,7 +2368,7 @@ encode_frame:
 			// @loc gif_anim.hydro:527
 			t0 = mem64[stack + frame.l4]
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l17]
 			mem32[t1] = t0
 			// @loc gif_anim.hydro:528
 			t0 := r_s3
@@ -2835,12 +2824,12 @@ _gif_clear_prev:
 	end
 
 // @hydro-local _gif_chain scratch *u8 gif_anim.hydro 663 2 0 0 8 7
-// @hydro-local _gif_chain code u32 gif_anim.hydro 663 2 3 0 4 7
+// @hydro-local _gif_chain code u32 gif_anim.hydro 663 2 1 0 4 7
 // @hydro-local _gif_chain clear_code u32 gif_anim.hydro 663 1 0 0 4 7
-// @hydro-local _gif_chain prefix *u16 gif_anim.hydro 664 2 1 0 8 6
-// @hydro-local _gif_chain sp i64 gif_anim.hydro 665 0 0 8 8 2
+// @hydro-local _gif_chain prefix *u16 gif_anim.hydro 664 1 1 0 8 6
+// @hydro-local _gif_chain sp i64 gif_anim.hydro 665 2 2 0 8 6
 // @hydro-local _gif_chain cur u32 gif_anim.hydro 666 2 3 0 4 6
-// @hydro-local _gif_chain steps u32 gif_anim.hydro 667 2 2 0 4 6
+// @hydro-local _gif_chain steps u32 gif_anim.hydro 667 2 1 0 4 6
 // @loc gif_anim.hydro:663
 align 4
 _gif_chain:
@@ -2848,19 +2837,19 @@ _gif_chain:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, locals(e0: u64, l4: u64), align 16
-			r_s8:32 := a1:32
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, locals(e0: u64), align 16
+			r_s6:32 := a1:32
 			r_s0:32 := a2:32
 			// @loc gif_anim.hydro:664
 			t0 := r_s5
-			r_s6 := t0
+			r_s1 := t0
 			// @loc gif_anim.hydro:665
-			t0 = 4095
-			mem64[stack + frame.l4] = t0
+			r_s7 = 4095
 			// @loc gif_anim.hydro:666
+			r_s8 := r_s6
 			// @loc gif_anim.hydro:667
-			r_s7 = 0
+			r_s6 = 0
 			// @loc gif_anim.hydro:668
 			.L78:
 			t0 := r_s0
@@ -2874,11 +2863,10 @@ _gif_chain:
 				goto .L81
 			end
 			t0 = 4096
-			if r_s7 >=u t0 then
+			if r_s6 >=u t0 then
 				goto .L81
 			end
-			t0 = mem64[stack + frame.l4]
-			if t0 >=s 0 then
+			if r_s7 >=s 0 then
 				goto .L80
 			end
 			.L81:
@@ -2888,7 +2876,7 @@ _gif_chain:
 			goto .L77
 			.L80:
 			// @loc gif_anim.hydro:672
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s7
 			t1 := t0
 			t0 = 12288
 			t0 += t1
@@ -2903,14 +2891,12 @@ _gif_chain:
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc gif_anim.hydro:673
-			t0 = mem64[stack + frame.l4]
-			t0 -= 1
-			mem64[stack + frame.l4] = t0
+			r_s7 -= 1
 			// @loc gif_anim.hydro:674
-			r_s7:32 += 1
+			r_s6:32 += 1
 			// @loc gif_anim.hydro:675
 			t0 := r_s8
-			t0 = mem16[r_s6 + t0 * 2]
+			t0 = mem16[r_s1 + t0 * 2]
 			r_s8 := t0
 			goto .L78
 			.L79:
@@ -2918,8 +2904,7 @@ _gif_chain:
 			if r_s8 >=u r_s0 then
 				goto .L83
 			end
-			t0 = mem64[stack + frame.l4]
-			if t0 >=s 0 then
+			if r_s7 >=s 0 then
 				goto .L82
 			end
 			.L83:
@@ -2929,7 +2914,7 @@ _gif_chain:
 			goto .L77
 			.L82:
 			// @loc gif_anim.hydro:680
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s7
 			t1 := t0
 			t0 = 12288
 			t0 += t1
@@ -2937,8 +2922,7 @@ _gif_chain:
 			t0 := r_s8
 			mem8[r_s5 + t1] = t0
 			// @loc gif_anim.hydro:681
-			t0 = mem64[stack + frame.l4]
-			r0 := t0
+			r0 := r_s7
 			.L77:
 		end
 		ret
@@ -4207,8 +4191,8 @@ probe:
 	end
 
 // @hydro-local decode_header src const*u8 gif_anim.hydro 1033 1 1 0 8 7
-// @hydro-local decode_header src_len u64 gif_anim.hydro 1033 1 2 0 8 7
-// @hydro-local decode_header state *GifStreamState gif_anim.hydro 1033 1 3 0 8 7
+// @hydro-local decode_header src_len u64 gif_anim.hydro 1033 1 3 0 8 7
+// @hydro-local decode_header state *GifStreamState gif_anim.hydro 1033 1 4 0 8 7
 // @hydro-local decode_header cw u16 gif_anim.hydro 1043 0 0 8 2 2
 // @hydro-local decode_header ch u16 gif_anim.hydro 1044 0 0 16 2 2
 // @hydro-local decode_header packed u8 gif_anim.hydro 1048 1 0 0 1 6
@@ -4221,9 +4205,9 @@ probe:
 // @hydro-local decode_header table_bytes u64 gif_anim.hydro 1059 1 0 0 8 6
 // @hydro-local decode_header loop_count u16 gif_anim.hydro 1067 0 0 64 2 2
 // @hydro-local decode_header scan u64 gif_anim.hydro 1068 1 0 0 8 6
-// @hydro-local decode_header b u8 gif_anim.hydro 1070 1 4 0 1 6
-// @hydro-local decode_header ext_label u8 gif_anim.hydro 1081 1 4 0 1 6
-// @hydro-local decode_header rpos i64 gif_anim.hydro 1083 0 0 72 8 2
+// @hydro-local decode_header b u8 gif_anim.hydro 1070 1 2 0 1 6
+// @hydro-local decode_header ext_label u8 gif_anim.hydro 1081 0 0 72 1 2
+// @hydro-local decode_header rpos i64 gif_anim.hydro 1083 1 2 0 8 6
 // @loc gif_anim.hydro:1033
 align 4
 decode_header:
@@ -4232,15 +4216,15 @@ decode_header:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l17: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l16: u64), align 16
 			r_s1 := a0
-			r_s2 := a1
-			r_s3 := a2
+			r_s3 := a1
+			r_s4 := a2
 			// @loc gif_anim.hydro:1034
 			if r_s1 == 0 then
 				goto .L119
 			end
-			if r_s3 ~= 0 then
+			if r_s4 ~= 0 then
 				goto .L118
 			end
 			.L119:
@@ -4251,7 +4235,7 @@ decode_header:
 			.L118:
 			// @loc gif_anim.hydro:1037
 			a0 := r_s1
-			a1 := r_s2
+			a1 := r_s3
 			invoke probe
 			t0 := r0
 			if t0 ~= 0 then
@@ -4263,7 +4247,7 @@ decode_header:
 			goto .L117
 			.L120:
 			// @loc gif_anim.hydro:1040
-			if r_s2 <u 13 then
+			if r_s3 <u 13 then
 				// @loc gif_anim.hydro:1041
 				movi @t0, 18446744073709551614
 				r0 := t0
@@ -4355,7 +4339,7 @@ decode_header:
 				t0 *= t1
 				r_s0 := t0
 				// @loc gif_anim.hydro:1060
-				t0 := r_s2
+				t0 := r_s3
 				t1 = mem64[stack + frame.l10]
 				t0 -= t1
 				if r_s0 >u t0 then
@@ -4377,17 +4361,17 @@ decode_header:
 			r_s0 = mem64[stack + frame.l10]
 			// @loc gif_anim.hydro:1069
 			.L123:
-			if r_s0 >=u r_s2 then
+			if r_s0 >=u r_s3 then
 				goto .L124
 			end
 			// @loc gif_anim.hydro:1070
 			t0 = mem8[r_s1 + r_s0]
-			r_s4 := t0
+			r_s2 := t0
 			// @loc gif_anim.hydro:1071
-			if r_s4 == 59 then
+			if r_s2 == 59 then
 				goto .L126
 			end
-			if r_s4 ~= 44 then
+			if r_s2 ~= 44 then
 				goto .L125
 			end
 			.L126:
@@ -4395,7 +4379,7 @@ decode_header:
 			goto .L124
 			.L125:
 			// @loc gif_anim.hydro:1074
-			if r_s4 ~= 33 then
+			if r_s2 ~= 33 then
 				// @loc gif_anim.hydro:1075
 				movi @t0, 18446744073709551615
 				r0 := t0
@@ -4404,7 +4388,7 @@ decode_header:
 			// @loc gif_anim.hydro:1077
 			r_s0 += 1
 			// @loc gif_anim.hydro:1078
-			if r_s0 >=u r_s2 then
+			if r_s0 >=u r_s3 then
 				// @loc gif_anim.hydro:1079
 				movi @t0, 18446744073709551614
 				r0 := t0
@@ -4412,93 +4396,91 @@ decode_header:
 			end
 			// @loc gif_anim.hydro:1081
 			t0 = mem8[r_s1 + r_s0]
-			r_s4 := t0
+			mem64[stack + frame.l16] = t0
 			// @loc gif_anim.hydro:1082
 			r_s0 += 1
 			// @loc gif_anim.hydro:1083
-			t0 = 0
-			mem64[stack + frame.l17] = t0
+			r_s2 = 0
 			// @loc gif_anim.hydro:1084
-			if r_s4 == 255 then
+			t0 = mem64[stack + frame.l16]
+			if t0 == 255 then
 				// @loc gif_anim.hydro:1085
 				a0 := r_s1
-				a1 := r_s2
+				a1 := r_s3
 				a2 := r_s0
 				addr_stack @t0, frame.l13
 				a3 := t0
 				invoke _gif_skip_app
 				t0 := r0
-				mem64[stack + frame.l17] = t0
+				r_s2 := t0
 			else
 				// @loc gif_anim.hydro:1087
 				a0 := r_s1
-				a1 := r_s2
+				a1 := r_s3
 				a2 := r_s0
 				invoke _gif_skip_blocks
 				t0 := r0
-				mem64[stack + frame.l17] = t0
+				r_s2 := t0
 			end
 			// @loc gif_anim.hydro:1089
-			t0 = mem64[stack + frame.l17]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				// @loc gif_anim.hydro:1090
-				t0 = mem64[stack + frame.l17]
-				r0 := t0
+				r0 := r_s2
 				goto .L117
 			end
 			// @loc gif_anim.hydro:1092
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s2
 			r_s0 := t0
 			goto .L123
 			.L124:
 			// @loc gif_anim.hydro:1095
 			t0 := r_s1
-			mem64[r_s3] = t0
+			mem64[r_s4] = t0
 			// @loc gif_anim.hydro:1096
-			t0 := r_s2
-			mem64[r_s3 + 8] = t0
+			t0 := r_s3
+			mem64[r_s4 + 8] = t0
 			// @loc gif_anim.hydro:1097
 			t0 = mem64[stack + frame.l10]
-			mem64[r_s3 + 16] = t0
+			mem64[r_s4 + 16] = t0
 			// @loc gif_anim.hydro:1098
 			t0 = mem64[stack + frame.l3]
-			mem16[r_s3 + 24] = t0
+			mem16[r_s4 + 24] = t0
 			// @loc gif_anim.hydro:1099
 			t0 = mem64[stack + frame.l4]
-			mem16[r_s3 + 26] = t0
+			mem16[r_s4 + 26] = t0
 			// @loc gif_anim.hydro:1100
 			t0 = mem64[stack + frame.l6]
-			mem8[r_s3 + 28] = t0
+			mem8[r_s4 + 28] = t0
 			// @loc gif_anim.hydro:1101
 			t0 = mem64[stack + frame.l7]
-			mem8[r_s3 + 29] = t0
+			mem8[r_s4 + 29] = t0
 			// @loc gif_anim.hydro:1102
 			t0 = mem64[stack + frame.l8]
-			mem16[r_s3 + 30] = t0
+			mem16[r_s4 + 30] = t0
 			// @loc gif_anim.hydro:1103
 			t0 = mem16[stack + frame.l13]
-			mem16[r_s3 + 32] = t0
+			mem16[r_s4 + 32] = t0
 			// @loc gif_anim.hydro:1104
 			t0 = 0
-			mem32[r_s3 + 36] = t0
+			mem32[r_s4 + 36] = t0
 			// @loc gif_anim.hydro:1105
 			t0 = mem64[stack + frame.l9]
-			mem64[r_s3 + 40] = t0
+			mem64[r_s4 + 40] = t0
 			// @loc gif_anim.hydro:1106
 			t0 = 0
-			mem8[r_s3 + 48] = t0
+			mem8[r_s4 + 48] = t0
 			// @loc gif_anim.hydro:1107
 			t0 = 0
-			mem16[r_s3 + 50] = t0
+			mem16[r_s4 + 50] = t0
 			// @loc gif_anim.hydro:1108
 			t0 = 0
-			mem16[r_s3 + 52] = t0
+			mem16[r_s4 + 52] = t0
 			// @loc gif_anim.hydro:1109
 			t0 = 0
-			mem16[r_s3 + 54] = t0
+			mem16[r_s4 + 54] = t0
 			// @loc gif_anim.hydro:1110
 			t0 = 0
-			mem16[r_s3 + 56] = t0
+			mem16[r_s4 + 56] = t0
 			// @loc gif_anim.hydro:1111
 			r0 = 0
 			.L117:
@@ -4521,33 +4503,33 @@ decode_header:
 // @hydro-local decode_frame gce_trans_flag u8 gif_anim.hydro 1142 0 0 72 1 2
 // @hydro-local decode_frame gce_trans_idx u8 gif_anim.hydro 1143 0 0 80 1 2
 // @hydro-local decode_frame found_image bool gif_anim.hydro 1144 0 0 88 1 2
-// @hydro-local decode_frame b u8 gif_anim.hydro 1148 1 4 0 1 6
-// @hydro-local decode_frame ext_label u8 gif_anim.hydro 1158 0 0 96 1 2
-// @hydro-local decode_frame bs u8 gif_anim.hydro 1164 0 0 104 1 2
-// @hydro-local decode_frame gpacked u8 gif_anim.hydro 1172 0 0 112 1 2
-// @hydro-local decode_frame dlo u8 gif_anim.hydro 1173 0 0 120 1 2
-// @hydro-local decode_frame dhi u8 gif_anim.hydro 1174 0 0 128 1 2
-// @hydro-local decode_frame tidx u8 gif_anim.hydro 1175 0 0 136 1 2
-// @hydro-local decode_frame rpos i64 gif_anim.hydro 1189 0 0 144 8 2
-// @hydro-local decode_frame tmp_loop u16 gif_anim.hydro 1191 0 0 152 2 2
-// @hydro-local decode_frame left u32 gif_anim.hydro 1221 0 0 160 4 2
-// @hydro-local decode_frame top u32 gif_anim.hydro 1222 0 0 168 4 2
-// @hydro-local decode_frame fw u32 gif_anim.hydro 1223 0 0 176 4 2
-// @hydro-local decode_frame fh u32 gif_anim.hydro 1224 0 0 184 4 2
-// @hydro-local decode_frame ipacked u8 gif_anim.hydro 1225 0 0 192 1 2
-// @hydro-local decode_frame left64 u64 gif_anim.hydro 1230 0 0 200 8 2
-// @hydro-local decode_frame top64 u64 gif_anim.hydro 1231 0 0 208 8 2
-// @hydro-local decode_frame fw64 u64 gif_anim.hydro 1232 0 0 216 8 2
-// @hydro-local decode_frame fh64 u64 gif_anim.hydro 1233 0 0 224 8 2
-// @hydro-local decode_frame pal_off u64 gif_anim.hydro 1239 0 0 232 8 2
+// @hydro-local decode_frame b u8 gif_anim.hydro 1148 0 0 96 1 2
+// @hydro-local decode_frame ext_label u8 gif_anim.hydro 1158 0 0 104 1 2
+// @hydro-local decode_frame bs u8 gif_anim.hydro 1164 1 4 0 1 6
+// @hydro-local decode_frame gpacked u8 gif_anim.hydro 1172 1 4 0 1 6
+// @hydro-local decode_frame dlo u8 gif_anim.hydro 1173 0 0 112 1 2
+// @hydro-local decode_frame dhi u8 gif_anim.hydro 1174 0 0 120 1 2
+// @hydro-local decode_frame tidx u8 gif_anim.hydro 1175 0 0 128 1 2
+// @hydro-local decode_frame rpos i64 gif_anim.hydro 1189 1 4 0 8 6
+// @hydro-local decode_frame tmp_loop u16 gif_anim.hydro 1191 0 0 136 2 2
+// @hydro-local decode_frame left u32 gif_anim.hydro 1221 0 0 144 4 2
+// @hydro-local decode_frame top u32 gif_anim.hydro 1222 0 0 152 4 2
+// @hydro-local decode_frame fw u32 gif_anim.hydro 1223 0 0 160 4 2
+// @hydro-local decode_frame fh u32 gif_anim.hydro 1224 0 0 168 4 2
+// @hydro-local decode_frame ipacked u8 gif_anim.hydro 1225 0 0 176 1 2
+// @hydro-local decode_frame left64 u64 gif_anim.hydro 1230 0 0 184 8 2
+// @hydro-local decode_frame top64 u64 gif_anim.hydro 1231 0 0 192 8 2
+// @hydro-local decode_frame fw64 u64 gif_anim.hydro 1232 0 0 200 8 2
+// @hydro-local decode_frame fh64 u64 gif_anim.hydro 1233 0 0 208 8 2
+// @hydro-local decode_frame pal_off u64 gif_anim.hydro 1239 0 0 216 8 2
 // @hydro-local decode_frame pal_entries u32 gif_anim.hydro 1240 1 4 0 4 6
-// @hydro-local decode_frame lct_bits u32 gif_anim.hydro 1242 0 0 240 4 2
-// @hydro-local decode_frame pbytes u64 gif_anim.hydro 1245 0 0 248 8 2
-// @hydro-local decode_frame min_cs u8 gif_anim.hydro 1268 0 0 256 1 2
-// @hydro-local decode_frame nbytes u64 gif_anim.hydro 1279 0 0 264 8 2
-// @hydro-local decode_frame nbytes2 u64 gif_anim.hydro 1289 0 0 272 8 2
-// @hydro-local decode_frame img _GifLzwImage gif_anim.hydro 1293 0 0 288 112 2
-// @hydro-local decode_frame lr i64 gif_anim.hydro 1310 0 0 280 8 2
+// @hydro-local decode_frame lct_bits u32 gif_anim.hydro 1242 0 0 224 4 2
+// @hydro-local decode_frame pbytes u64 gif_anim.hydro 1245 0 0 232 8 2
+// @hydro-local decode_frame min_cs u8 gif_anim.hydro 1268 0 0 240 1 2
+// @hydro-local decode_frame nbytes u64 gif_anim.hydro 1279 0 0 248 8 2
+// @hydro-local decode_frame nbytes2 u64 gif_anim.hydro 1289 0 0 256 8 2
+// @hydro-local decode_frame img _GifLzwImage gif_anim.hydro 1293 0 0 264 112 2
+// @hydro-local decode_frame lr i64 gif_anim.hydro 1310 1 0 0 8 6
 // @loc gif_anim.hydro:1114
 align 4
 decode_frame:
@@ -4556,7 +4538,7 @@ decode_frame:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l41: u64, l40: u8[112]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l2: u64, l3: u64, l4: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u8[112]), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc gif_anim.hydro:1115
 			t0 := a0
@@ -4672,9 +4654,9 @@ decode_frame:
 			end
 			// @loc gif_anim.hydro:1148
 			t0 = mem8[r_s1 + r_s0]
-			r_s4 := t0
+			mem64[stack + frame.l15] = t0
 			// @loc gif_anim.hydro:1149
-			if r_s4 == 59 then
+			if t0 == 59 then
 				// @loc gif_anim.hydro:1150
 				t0 := r_s0
 				t0 += 1
@@ -4684,7 +4666,8 @@ decode_frame:
 				goto .L127
 			end
 			// @loc gif_anim.hydro:1153
-			if r_s4 == 33 then
+			t0 = mem64[stack + frame.l15]
+			if t0 == 33 then
 				// @loc gif_anim.hydro:1154
 				r_s0 += 1
 				// @loc gif_anim.hydro:1155
@@ -4711,12 +4694,11 @@ decode_frame:
 					end
 					// @loc gif_anim.hydro:1164
 					t0 = mem8[r_s1 + r_s0]
-					mem64[stack + frame.l17] = t0
+					r_s4 := t0
 					// @loc gif_anim.hydro:1165
 					r_s0 += 1
 					// @loc gif_anim.hydro:1166
-					t0 = mem64[stack + frame.l17]
-					if t0 ~= 4 then
+					if r_s4 ~= 4 then
 						// @loc gif_anim.hydro:1167
 						movi @t0, 18446744073709551615
 						r0 := t0
@@ -4733,7 +4715,7 @@ decode_frame:
 					end
 					// @loc gif_anim.hydro:1172
 					t0 = mem8[r_s1 + r_s0]
-					mem64[stack + frame.l18] = t0
+					r_s4 := t0
 					// @loc gif_anim.hydro:1173
 					t0 := r_s0
 					t0 += 1
@@ -4779,13 +4761,13 @@ decode_frame:
 					t0 |= t1
 					mem64[stack + frame.l10] = t0
 					// @loc gif_anim.hydro:1185
-					t0 = mem64[stack + frame.l18]
+					t0 := r_s4
 					t0 >>= 2
 					t0 &= 7
 					t0 = zext8(t0)
 					mem64[stack + frame.l11] = t0
 					// @loc gif_anim.hydro:1186
-					t0 = mem64[stack + frame.l18]
+					t0 := r_s4
 					t0 &= 1
 					t0 = zext8(t0)
 					mem64[stack + frame.l12] = t0
@@ -4794,8 +4776,7 @@ decode_frame:
 					mem64[stack + frame.l13] = t0
 				else
 					// @loc gif_anim.hydro:1189
-					t0 = 0
-					mem64[stack + frame.l22] = t0
+					r_s4 = 0
 					// @loc gif_anim.hydro:1190
 					t0 = mem64[stack + frame.l16]
 					if t0 == 255 then
@@ -4810,9 +4791,9 @@ decode_frame:
 						a3 := t0
 						invoke _gif_skip_app
 						t0 := r0
-						mem64[stack + frame.l22] = t0
+						r_s4 := t0
 						// @loc gif_anim.hydro:1193
-						if t0 >=s 0 then
+						if r_s4 >=s 0 then
 							// @loc gif_anim.hydro:1194
 							t0 = mem16[stack + frame.l23]
 							mem16[r_s3 + 32] = t0
@@ -4824,25 +4805,24 @@ decode_frame:
 						a2 := r_s0
 						invoke _gif_skip_blocks
 						t0 := r0
-						mem64[stack + frame.l22] = t0
+						r_s4 := t0
 					end
 					// @loc gif_anim.hydro:1199
-					t0 = mem64[stack + frame.l22]
-					if t0 <s 0 then
+					if r_s4 <s 0 then
 						// @loc gif_anim.hydro:1200
-						t0 = mem64[stack + frame.l22]
-						r0 := t0
+						r0 := r_s4
 						goto .L127
 					end
 					// @loc gif_anim.hydro:1202
-					t0 = mem64[stack + frame.l22]
+					t0 := r_s4
 					r_s0 := t0
 				end
 				// @loc gif_anim.hydro:1204
 				goto .L134
 			end
 			// @loc gif_anim.hydro:1206
-			if r_s4 == 44 then
+			t0 = mem64[stack + frame.l15]
+			if t0 == 44 then
 				// @loc gif_anim.hydro:1207
 				r_s0 += 1
 				// @loc gif_anim.hydro:1208
@@ -5272,12 +5252,11 @@ decode_frame:
 			a0 := t0
 			invoke _gif_lzw_decode
 			t0 := r0
-			mem64[stack + frame.l41] = t0
+			r_s0 := t0
 			// @loc gif_anim.hydro:1311
-			if t0 <s 0 then
+			if r_s0 <s 0 then
 				// @loc gif_anim.hydro:1312
-				t0 = mem64[stack + frame.l41]
-				r0 := t0
+				r0 := r_s0
 				goto .L127
 			end
 			// @loc gif_anim.hydro:1315

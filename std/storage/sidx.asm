@@ -376,7 +376,7 @@ read_u64_le:
 // @hydro-local cmp_bytes b const*u8 sidx.hydro 168 1 4 0 8 7
 // @hydro-local cmp_bytes b_len usize sidx.hydro 168 1 0 0 8 7
 // @hydro-local cmp_bytes min_len usize sidx.hydro 169 1 1 0 8 6
-// @hydro-local cmp_bytes c i64 sidx.hydro 174 0 0 0 8 2
+// @hydro-local cmp_bytes c i64 sidx.hydro 174 1 1 0 8 6
 // @loc sidx.hydro:168
 align 4
 cmp_bytes:
@@ -385,7 +385,7 @@ cmp_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			r_s3 := a0
 			r_s2 := a1
 			r_s4 := a2
@@ -405,12 +405,11 @@ cmp_bytes:
 				a2 := r_s1
 				invoke smem.cmp
 				t0 := r0
-				mem64[stack + frame.l5] = t0
+				r_s1 := t0
 				// @loc sidx.hydro:175
-				if t0 ~= 0 then
+				if r_s1 ~= 0 then
 					// @loc sidx.hydro:176
-					t0 = mem64[stack + frame.l5]
-					r0 := t0
+					r0 := r_s1
 					goto .L4
 				end
 			end
@@ -1325,17 +1324,17 @@ sidx_validate:
 // @hydro-local sidx_find path_len usize sidx.hydro 343 1 3 0 8 7
 // @hydro-local sidx_find out_entry *SidxEntry sidx.hydro 343 0 0 16 8 3
 // @hydro-local sidx_find h u64 sidx.hydro 347 1 4 0 8 6
-// @hydro-local sidx_find nerr i32 sidx.hydro 347 0 0 24 4 2
-// @hydro-local sidx_find count u64 sidx.hydro 352 0 0 32 8 2
-// @hydro-local sidx_find entries_base usize sidx.hydro 357 0 0 40 8 2
-// @hydro-local sidx_find strings_base usize sidx.hydro 358 0 0 48 8 2
+// @hydro-local sidx_find nerr i32 sidx.hydro 347 1 1 0 4 6
+// @hydro-local sidx_find count u64 sidx.hydro 352 0 0 24 8 2
+// @hydro-local sidx_find entries_base usize sidx.hydro 357 0 0 32 8 2
+// @hydro-local sidx_find strings_base usize sidx.hydro 358 0 0 40 8 2
 // @hydro-local sidx_find lo u64 sidx.hydro 360 1 0 0 8 6
 // @hydro-local sidx_find hi u64 sidx.hydro 361 1 2 0 8 6
 // @hydro-local sidx_find mid u64 sidx.hydro 363 1 1 0 8 6
-// @hydro-local sidx_find mp const*u8 sidx.hydro 364 0 0 56 8 2
-// @hydro-local sidx_find mh u64 sidx.hydro 365 0 0 64 8 2
+// @hydro-local sidx_find mp const*u8 sidx.hydro 364 0 0 48 8 2
+// @hydro-local sidx_find mh u64 sidx.hydro 365 0 0 56 8 2
 // @hydro-local sidx_find i u64 sidx.hydro 373 1 0 0 8 6
-// @hydro-local sidx_find se SidxEntry sidx.hydro 375 0 0 72 24 2
+// @hydro-local sidx_find se SidxEntry sidx.hydro 375 0 0 64 24 2
 // @hydro-local sidx_find ep const*u8 sidx.hydro 376 1 1 0 8 6
 // @hydro-local sidx_find _e *u8 sidx.hydro 377 1 1 0 8 6
 // @hydro-local sidx_find sp const*u8 sidx.hydro 382 1 2 0 8 6
@@ -1347,7 +1346,7 @@ sidx_find:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l5: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l15: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l15: u8[24]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
@@ -1373,12 +1372,11 @@ sidx_find:
 			r_s4 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
+			r_s1 := t0
 			// @loc sidx.hydro:348
-			if t0 ~= 0 then
+			if r_s1 ~= 0 then
 				// @loc sidx.hydro:349
-				t0 = mem64[stack + frame.l5]
-				r0 := t0
+				r0 := r_s1
 				goto .L42
 			end
 			// @loc sidx.hydro:352
@@ -2171,7 +2169,7 @@ sift_down_entries:
 // @hydro-local sidx_merge b3_sz u64 sidx.hydro 555 1 3 0 8 6
 // @hydro-local sidx_merge b3_ptr *blake3.Blake3Ctx sidx.hydro 557 0 0 80 8 2
 // @hydro-local sidx_merge pi u32 sidx.hydro 561 1 0 0 4 6
-// @hydro-local sidx_merge p_in SidxPackInput sidx.hydro 563 0 0 208 32 2
+// @hydro-local sidx_merge p_in SidxPackInput sidx.hydro 563 0 0 200 32 2
 // @hydro-local sidx_merge p_in_ptr const*u8 sidx.hydro 564 1 1 0 8 6
 // @hydro-local sidx_merge _p *u8 sidx.hydro 565 1 1 0 8 6
 // @hydro-local sidx_merge hi_p u32 sidx.hydro 578 1 0 0 4 6
@@ -2181,59 +2179,59 @@ sift_down_entries:
 // @hydro-local sidx_merge item_count u32 sidx.hydro 595 1 4 0 4 6
 // @hydro-local sidx_merge p_ord u32 sidx.hydro 596 0 0 96 4 2
 // @hydro-local sidx_merge orig_idx u32 sidx.hydro 598 1 0 0 4 6
-// @hydro-local sidx_merge p_in SidxPackInput sidx.hydro 599 0 0 240 32 2
+// @hydro-local sidx_merge p_in SidxPackInput sidx.hydro 599 0 0 232 32 2
 // @hydro-local sidx_merge p_in_ptr const*u8 sidx.hydro 600 1 0 0 8 6
 // @hydro-local sidx_merge _c *u8 sidx.hydro 601 1 0 0 8 6
 // @hydro-local sidx_merge name_off u32 sidx.hydro 607 1 1 0 4 6
 // @hydro-local sidx_merge n_dst *u8 sidx.hydro 608 1 2 0 8 6
-// @hydro-local sidx_merge pref SidxPackRef sidx.hydro 613 0 0 272 64 2
+// @hydro-local sidx_merge pref SidxPackRef sidx.hydro 613 0 0 264 64 2
 // @hydro-local sidx_merge pref_dst *u8 sidx.hydro 624 1 1 0 8 6
 // @hydro-local sidx_merge dcount u32 sidx.hydro 628 0 0 104 4 2
 // @hydro-local sidx_merge arch_strings usize sidx.hydro 629 0 0 112 8 2
 // @hydro-local sidx_merge di u32 sidx.hydro 630 1 3 0 4 6
-// @hydro-local sidx_merge de spk.SpkDirEntry sidx.hydro 632 0 0 336 24 2
-// @hydro-local sidx_merge derr i32 sidx.hydro 633 0 0 120 4 2
-// @hydro-local sidx_merge dpath const*u8 sidx.hydro 637 0 0 128 8 2
+// @hydro-local sidx_merge de spk.SpkDirEntry sidx.hydro 632 0 0 328 24 2
+// @hydro-local sidx_merge derr i32 sidx.hydro 633 1 0 0 4 6
+// @hydro-local sidx_merge dpath const*u8 sidx.hydro 637 0 0 120 8 2
 // @hydro-local sidx_merge dlen usize sidx.hydro 638 1 1 0 8 6
-// @hydro-local sidx_merge is_tomb u16 sidx.hydro 639 0 0 136 2 2
-// @hydro-local sidx_merge found bool sidx.hydro 645 0 0 144 1 2
+// @hydro-local sidx_merge is_tomb u16 sidx.hydro 639 0 0 128 2 2
+// @hydro-local sidx_merge found bool sidx.hydro 645 0 0 136 1 2
 // @hydro-local sidx_merge mi u32 sidx.hydro 646 1 0 0 4 6
-// @hydro-local sidx_merge it MergeItem sidx.hydro 648 0 0 360 32 2
+// @hydro-local sidx_merge it MergeItem sidx.hydro 648 0 0 352 32 2
 // @hydro-local sidx_merge ip *u8 sidx.hydro 649 1 2 0 8 6
-// @hydro-local sidx_merge _mi *u8 sidx.hydro 650 0 0 152 8 2
-// @hydro-local sidx_merge ep const*u8 sidx.hydro 652 0 0 160 8 2
+// @hydro-local sidx_merge _mi *u8 sidx.hydro 650 0 0 144 8 2
+// @hydro-local sidx_merge ep const*u8 sidx.hydro 652 0 0 152 8 2
 // @hydro-local sidx_merge soff u32 sidx.hydro 673 1 0 0 4 6
 // @hydro-local sidx_merge sdst *u8 sidx.hydro 674 1 2 0 8 6
 // @hydro-local sidx_merge _sc *u8 sidx.hydro 675 1 2 0 8 6
-// @hydro-local sidx_merge nit MergeItem sidx.hydro 678 0 0 392 32 2
+// @hydro-local sidx_merge nit MergeItem sidx.hydro 678 0 0 384 32 2
 // @hydro-local sidx_merge nip *u8 sidx.hydro 686 1 0 0 8 6
 // @hydro-local sidx_merge entry_count u32 sidx.hydro 698 1 0 0 4 6
 // @hydro-local sidx_merge fi u32 sidx.hydro 699 1 1 0 4 6
-// @hydro-local sidx_merge it MergeItem sidx.hydro 701 0 0 424 32 2
+// @hydro-local sidx_merge it MergeItem sidx.hydro 701 0 0 416 32 2
 // @hydro-local sidx_merge ip const*u8 sidx.hydro 702 1 2 0 8 6
 // @hydro-local sidx_merge _f *u8 sidx.hydro 703 1 2 0 8 6
-// @hydro-local sidx_merge se SidxEntry sidx.hydro 705 0 0 456 24 2
+// @hydro-local sidx_merge se SidxEntry sidx.hydro 705 0 0 448 24 2
 // @hydro-local sidx_merge ep *u8 sidx.hydro 712 1 3 0 8 6
 // @hydro-local sidx_merge hi_e u32 sidx.hydro 721 1 1 0 4 6
 // @hydro-local sidx_merge end_e u32 sidx.hydro 726 1 1 0 4 6
 // @hydro-local sidx_merge p0 *u8 sidx.hydro 728 1 3 0 8 6
 // @hydro-local sidx_merge pe *u8 sidx.hydro 729 1 4 0 8 6
-// @hydro-local sidx_merge t0 SidxEntry sidx.hydro 730 0 0 480 24 2
-// @hydro-local sidx_merge te SidxEntry sidx.hydro 731 0 0 504 24 2
+// @hydro-local sidx_merge t0 SidxEntry sidx.hydro 730 0 0 472 24 2
+// @hydro-local sidx_merge te SidxEntry sidx.hydro 731 0 0 496 24 2
 // @hydro-local sidx_merge _hs *u8 sidx.hydro 732 1 2 0 8 6
 // @hydro-local sidx_merge page_size u64 sidx.hydro 742 1 1 0 8 6
 // @hydro-local sidx_merge packs_bytes u64 sidx.hydro 743 1 4 0 8 6
-// @hydro-local sidx_merge entries_bytes u64 sidx.hydro 744 0 0 168 8 2
-// @hydro-local sidx_merge strings_padded u64 sidx.hydro 745 0 0 176 8 2
+// @hydro-local sidx_merge entries_bytes u64 sidx.hydro 744 0 0 160 8 2
+// @hydro-local sidx_merge strings_padded u64 sidx.hydro 745 0 0 168 8 2
 // @hydro-local sidx_merge packs_off u64 sidx.hydro 747 1 2 0 8 6
-// @hydro-local sidx_merge entries_off u64 sidx.hydro 748 0 0 184 8 2
-// @hydro-local sidx_merge strings_off u64 sidx.hydro 749 0 0 192 8 2
+// @hydro-local sidx_merge entries_off u64 sidx.hydro 748 0 0 176 8 2
+// @hydro-local sidx_merge strings_off u64 sidx.hydro 749 0 0 184 8 2
 // @hydro-local sidx_merge file_bytes u64 sidx.hydro 750 1 3 0 8 6
 // @hydro-local sidx_merge _o *u8 sidx.hydro 756 1 1 0 8 6
-// @hydro-local sidx_merge p_dst *u8 sidx.hydro 759 0 0 200 8 2
+// @hydro-local sidx_merge p_dst *u8 sidx.hydro 759 0 0 192 8 2
 // @hydro-local sidx_merge e_dst *u8 sidx.hydro 763 1 4 0 8 6
 // @hydro-local sidx_merge s_dst *u8 sidx.hydro 767 1 4 0 8 6
-// @hydro-local sidx_merge hdr SidxHeader sidx.hydro 775 0 0 528 128 2
+// @hydro-local sidx_merge hdr SidxHeader sidx.hydro 775 0 0 520 128 2
 // @hydro-local sidx_merge body_ptr const*u8 sidx.hydro 792 1 0 0 8 6
 // @loc sidx.hydro:508
 align 4
@@ -2243,7 +2241,7 @@ sidx_merge:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l6: u64, l8: u64, l10: u64, l12: u64, l14: u64, l16: u64, l24: u64, l26: u64, l35: u64, l36: u64, l39: u64, l40: u64, l42: u64, l43: u64, l47: u64, l48: u64, l70: u64, l71: u64, l73: u64, l74: u64, l77: u64, l18: u8[32], l28: u8[32], l33: u8[64], l38: u8[24], l45: u8[32], l52: u8[32], l56: u8[32], l59: u8[24], l65: u8[24], l66: u8[24], l80: u8[128]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l0: u64, l1: u64, l6: u64, l8: u64, l10: u64, l12: u64, l14: u64, l16: u64, l24: u64, l26: u64, l35: u64, l36: u64, l40: u64, l42: u64, l43: u64, l47: u64, l48: u64, l70: u64, l71: u64, l73: u64, l74: u64, l77: u64, l18: u8[32], l28: u8[32], l33: u8[64], l38: u8[24], l45: u8[32], l52: u8[32], l56: u8[32], l59: u8[24], l65: u8[24], l66: u8[24], l80: u8[128]), align 16
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			// @loc sidx.hydro:509
@@ -2929,12 +2927,11 @@ sidx_merge:
 			invoke spk.spk_get_dir
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l39] = t0
+			r_s0 := t0
 			// @loc sidx.hydro:634
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				// @loc sidx.hydro:635
-				t0 = mem64[stack + frame.l39]
-				r0 := t0
+				r0 := r_s0
 				goto .L59
 			end
 			// @loc sidx.hydro:637
@@ -3730,5 +3727,5 @@ end
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=std/storage/sidx.hydro ver=1.0.0 blake3=23620e56440ba3352d4190adf64070582e4cb12fe05fa6c8a300dc484cb9e240
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=f84e0445fe0663be51ee7dd623417704ae0db88a90120c25ea8d2d8e5ab803c6
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=e27c625f9b6e30361e445938ae3baa88ce6f3bf863ecf0a434b35e7831518e0a
 // @hydro-provenance-end

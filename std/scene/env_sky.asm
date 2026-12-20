@@ -6824,9 +6824,9 @@ env_build_cdf:
 		ret
 	end
 
-// @hydro-local _wrap_i64 v i64 env_sky.hydro 449 0 0 0 8 3
-// @hydro-local _wrap_i64 n i64 env_sky.hydro 449 0 0 8 8 3
-// @hydro-local _wrap_i64 r i64 env_sky.hydro 450 0 0 16 8 2
+// @hydro-local _wrap_i64 v i64 env_sky.hydro 449 2 3 0 8 7
+// @hydro-local _wrap_i64 n i64 env_sky.hydro 449 1 0 0 8 7
+// @hydro-local _wrap_i64 r i64 env_sky.hydro 450 2 3 0 8 6
 // @loc env_sky.hydro:449
 align 4
 _wrap_i64:
@@ -6834,12 +6834,13 @@ _wrap_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64, l1: u64, l2: u64), align 16
-			mem64[stack + frame.l0] = a0
-			mem64[stack + frame.l1] = a1
+		let r_s0 @ abi.s0, r_s8 @ abi.arg3
+		frame save abi.s0, align 16
+			r_s8 := a0
+			r_s0 := a1
 			// @loc env_sky.hydro:450
-			t0 = mem64[stack + frame.l0]
-			t1 = mem64[stack + frame.l1]
+			t0 := r_s8
+			t1 := r_s0
 			if t1 == 0 then
 				t0 = 0
 			else
@@ -6859,25 +6860,22 @@ _wrap_i64:
 					msub @t0, @r0, @t1, @t0
 				end
 			end
-			mem64[stack + frame.l2] = t0
+			r_s8 := t0
 			// @loc env_sky.hydro:451
-			if t0 <s 0 then
+			if r_s8 <s 0 then
 				// @loc env_sky.hydro:452
-				t0 = mem64[stack + frame.l2]
-				t1 = mem64[stack + frame.l1]
-				t0 += t1
-				mem64[stack + frame.l2] = t0
+				r_s8 += r_s0
 			end
 			// @loc env_sky.hydro:454
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s8
 			r0 := t0
 			.L116:
 		end
 		ret
 	end
 
-// @hydro-local _clamp_i64 v i64 env_sky.hydro 457 0 0 0 8 3
-// @hydro-local _clamp_i64 hi i64 env_sky.hydro 457 0 0 8 8 3
+// @hydro-local _clamp_i64 v i64 env_sky.hydro 457 2 0 0 8 7
+// @hydro-local _clamp_i64 hi i64 env_sky.hydro 457 2 1 0 8 7
 // @loc env_sky.hydro:457
 align 4
 _clamp_i64:
@@ -6885,35 +6883,29 @@ _clamp_i64:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64, l1: u64), align 16
-			mem64[stack + frame.l0] = a0
-			mem64[stack + frame.l1] = a1
-			// @loc env_sky.hydro:458
-			t0 = mem64[stack + frame.l0]
-			if t0 <s 0 then
-				r0 = 0
-				goto .L119
-			end
-			// @loc env_sky.hydro:459
-			t0 = mem64[stack + frame.l0]
-			t1 = mem64[stack + frame.l1]
-			if t0 >s t1 then
-				t0 = mem64[stack + frame.l1]
-				r0 := t0
-				goto .L119
-			end
-			// @loc env_sky.hydro:460
-			t0 = mem64[stack + frame.l0]
-			r0 := t0
-			.L119:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		// @loc env_sky.hydro:458
+		if r_s5 <s 0 then
+			r0 = 0
+			goto .L119
 		end
+		// @loc env_sky.hydro:459
+		if r_s5 >s r_s6 then
+			t0 := r_s6
+			r0 := t0
+			goto .L119
+		end
+		// @loc env_sky.hydro:460
+		t0 := r_s5
+		r0 := t0
+		.L119:
 		ret
 	end
 
 // @hydro-local env_eval_dir env const*HdrEnv env_sky.hydro 464 1 0 0 8 7
 // @hydro-local env_eval_dir dir3 const*f64 env_sky.hydro 464 1 1 0 8 7
 // @hydro-local env_eval_dir out_rgb3 *f64 env_sky.hydro 464 1 2 0 8 7
-// @hydro-local env_eval_dir d [3]f64 env_sky.hydro 475 0 0 272 24 2
+// @hydro-local env_eval_dir d [3]f64 env_sky.hydro 475 0 0 256 24 2
 // @hydro-local env_eval_dir dx f64 env_sky.hydro 477 0 0 16 8 2
 // @hydro-local env_eval_dir dy f64 env_sky.hydro 478 0 0 24 8 2
 // @hydro-local env_eval_dir dz f64 env_sky.hydro 479 0 0 32 8 2
@@ -6927,31 +6919,31 @@ _clamp_i64:
 // @hydro-local env_eval_dir hi i64 env_sky.hydro 490 0 0 80 8 2
 // @hydro-local env_eval_dir fx f64 env_sky.hydro 492 0 0 88 8 2
 // @hydro-local env_eval_dir fy f64 env_sky.hydro 493 0 0 96 8 2
-// @hydro-local env_eval_dir ix0 i64 env_sky.hydro 494 0 0 104 8 2
-// @hydro-local env_eval_dir iy0 i64 env_sky.hydro 495 0 0 112 8 2
-// @hydro-local env_eval_dir tx f64 env_sky.hydro 496 0 0 120 8 2
-// @hydro-local env_eval_dir ty f64 env_sky.hydro 497 0 0 128 8 2
-// @hydro-local env_eval_dir x0 u64 env_sky.hydro 499 0 0 136 8 2
-// @hydro-local env_eval_dir x1 u64 env_sky.hydro 500 0 0 144 8 2
-// @hydro-local env_eval_dir y0 u64 env_sky.hydro 501 0 0 152 8 2
-// @hydro-local env_eval_dir y1 u64 env_sky.hydro 502 0 0 160 8 2
+// @hydro-local env_eval_dir ix0 i64 env_sky.hydro 494 1 1 0 8 6
+// @hydro-local env_eval_dir iy0 i64 env_sky.hydro 495 1 4 0 8 6
+// @hydro-local env_eval_dir tx f64 env_sky.hydro 496 0 0 104 8 2
+// @hydro-local env_eval_dir ty f64 env_sky.hydro 497 0 0 112 8 2
+// @hydro-local env_eval_dir x0 u64 env_sky.hydro 499 0 0 120 8 2
+// @hydro-local env_eval_dir x1 u64 env_sky.hydro 500 0 0 128 8 2
+// @hydro-local env_eval_dir y0 u64 env_sky.hydro 501 0 0 136 8 2
+// @hydro-local env_eval_dir y1 u64 env_sky.hydro 502 0 0 144 8 2
 // @hydro-local env_eval_dir rgb const*f32 env_sky.hydro 504 1 1 0 8 6
 // @hydro-local env_eval_dir i00 u64 env_sky.hydro 505 1 4 0 8 6
-// @hydro-local env_eval_dir i10 u64 env_sky.hydro 506 0 0 168 8 2
-// @hydro-local env_eval_dir i01 u64 env_sky.hydro 507 0 0 176 8 2
+// @hydro-local env_eval_dir i10 u64 env_sky.hydro 506 0 0 152 8 2
+// @hydro-local env_eval_dir i01 u64 env_sky.hydro 507 0 0 160 8 2
 // @hydro-local env_eval_dir i11 u64 env_sky.hydro 508 1 3 0 8 6
-// @hydro-local env_eval_dir wx0 f64 env_sky.hydro 510 0 0 184 8 2
-// @hydro-local env_eval_dir wy0 f64 env_sky.hydro 511 0 0 192 8 2
-// @hydro-local env_eval_dir w00 f64 env_sky.hydro 512 0 0 200 8 2
-// @hydro-local env_eval_dir w10 f64 env_sky.hydro 513 0 0 208 8 2
-// @hydro-local env_eval_dir w01 f64 env_sky.hydro 514 0 0 216 8 2
-// @hydro-local env_eval_dir w11 f64 env_sky.hydro 515 0 0 224 8 2
-// @hydro-local env_eval_dir str f64 env_sky.hydro 517 0 0 232 8 2
+// @hydro-local env_eval_dir wx0 f64 env_sky.hydro 510 0 0 168 8 2
+// @hydro-local env_eval_dir wy0 f64 env_sky.hydro 511 0 0 176 8 2
+// @hydro-local env_eval_dir w00 f64 env_sky.hydro 512 0 0 184 8 2
+// @hydro-local env_eval_dir w10 f64 env_sky.hydro 513 0 0 192 8 2
+// @hydro-local env_eval_dir w01 f64 env_sky.hydro 514 0 0 200 8 2
+// @hydro-local env_eval_dir w11 f64 env_sky.hydro 515 0 0 208 8 2
+// @hydro-local env_eval_dir str f64 env_sky.hydro 517 0 0 216 8 2
 // @hydro-local env_eval_dir c u64 env_sky.hydro 521 1 0 0 8 4
-// @hydro-local env_eval_dir c00 f64 env_sky.hydro 522 0 0 240 8 2
-// @hydro-local env_eval_dir c10 f64 env_sky.hydro 523 0 0 248 8 2
-// @hydro-local env_eval_dir c01 f64 env_sky.hydro 524 0 0 256 8 2
-// @hydro-local env_eval_dir c11 f64 env_sky.hydro 525 0 0 264 8 2
+// @hydro-local env_eval_dir c00 f64 env_sky.hydro 522 0 0 224 8 2
+// @hydro-local env_eval_dir c10 f64 env_sky.hydro 523 0 0 232 8 2
+// @hydro-local env_eval_dir c01 f64 env_sky.hydro 524 0 0 240 8 2
+// @hydro-local env_eval_dir c11 f64 env_sky.hydro 525 0 0 248 8 2
 // @loc env_sky.hydro:464
 align 4
 env_eval_dir:
@@ -6960,7 +6952,7 @@ env_eval_dir:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l3: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l3: u8[24]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
@@ -7489,7 +7481,7 @@ env_eval_dir:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l17] = t0
+			r_s1 := t0
 			// @loc env_sky.hydro:495
 			a0 = mem64[stack + frame.l16]
 			invoke _floor
@@ -7501,9 +7493,9 @@ env_eval_dir:
 				movq xmm0, @t0
 				cvttsd2si @t0, xmm0
 			end
-			mem64[stack + frame.l18] = t0
+			r_s4 := t0
 			// @loc env_sky.hydro:496
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s1
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -7535,7 +7527,7 @@ env_eval_dir:
 				movsd [@t1], xmm0
 			end
 			// @loc env_sky.hydro:497
-			t0 = mem64[stack + frame.l18]
+			t0 := r_s4
 			if_arch aarch64
 				scvtf d0, @t0
 				fmov @t0, d0
@@ -7567,7 +7559,7 @@ env_eval_dir:
 				movsd [@t1], xmm0
 			end
 			// @loc env_sky.hydro:499
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s1
 			t1 = mem64[stack + frame.l13]
 			if t1 == 0 then
 				t0 = 0
@@ -7600,7 +7592,7 @@ env_eval_dir:
 			.L137:
 			mem64[stack + frame.l21] = t0
 			// @loc env_sky.hydro:500
-			t0 = mem64[stack + frame.l17]
+			t0 := r_s1
 			t0 += 1
 			mem64[stack + frame.e0] = t0
 			t1 = mem64[stack + frame.l13]
@@ -7635,22 +7627,20 @@ env_eval_dir:
 			.L140:
 			mem64[stack + frame.l22] = t0
 			// @loc env_sky.hydro:501
-			t0 = mem64[stack + frame.l18]
-			if t0 <s 0 then
+			if r_s4 <s 0 then
 				t0 = 0
 				goto .L143
 			end
-			t0 = mem64[stack + frame.l18]
-			t1 = mem64[stack + frame.l14]
-			if t0 >s t1 then
+			t0 = mem64[stack + frame.l14]
+			if r_s4 >s t0 then
 				t0 = mem64[stack + frame.l14]
 				goto .L143
 			end
-			t0 = mem64[stack + frame.l18]
+			t0 := r_s4
 			.L143:
 			mem64[stack + frame.l23] = t0
 			// @loc env_sky.hydro:502
-			t0 = mem64[stack + frame.l18]
+			t0 := r_s4
 			t0 += 1
 			mem64[stack + frame.e0] = t0
 			if t0 <s 0 then

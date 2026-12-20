@@ -5048,9 +5048,9 @@ _quant_cell:
 		ret
 	end
 
-// @hydro-local _cell_hash cx i64 mesh_topo.hydro 444 0 0 16 8 3
-// @hydro-local _cell_hash cy i64 mesh_topo.hydro 444 0 0 24 8 3
-// @hydro-local _cell_hash cz i64 mesh_topo.hydro 444 0 0 32 8 3
+// @hydro-local _cell_hash cx i64 mesh_topo.hydro 444 1 0 0 8 7
+// @hydro-local _cell_hash cy i64 mesh_topo.hydro 444 1 1 0 8 7
+// @hydro-local _cell_hash cz i64 mesh_topo.hydro 444 1 2 0 8 7
 // @hydro-local _cell_hash h u64 mesh_topo.hydro 445 1 0 0 8 6
 // @loc mesh_topo.hydro:444
 align 4
@@ -5059,24 +5059,24 @@ _cell_hash:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(e0: u64, e1: u64, l0: u64, l1: u64, l2: u64), align 16
-			mem64[stack + frame.l0] = a0
-			mem64[stack + frame.l1] = a1
-			mem64[stack + frame.l2] = a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
 			// @loc mesh_topo.hydro:445
-			t0 = mem64[stack + frame.l0]
+			t0 := r_s0
 			movi @t1, 11400714819323198485
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
+			t0 := r_s1
 			movi @t1, 14029467366897019727
 			t0 *= t1
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s2
 			movi @t1, 1609587929392839161
 			t0 *= t1
 			t1 := t0
@@ -5134,35 +5134,35 @@ _cell_hash:
 // @hydro-local weld_vertices cx_arr *i64 mesh_topo.hydro 476 0 0 56 8 2
 // @hydro-local weld_vertices cy_arr *i64 mesh_topo.hydro 477 0 0 64 8 2
 // @hydro-local weld_vertices cz_arr *i64 mesh_topo.hydro 478 0 0 72 8 2
-// @hydro-local weld_vertices head *u32 mesh_topo.hydro 479 1 2 0 8 6
+// @hydro-local weld_vertices head *u32 mesh_topo.hydro 479 1 4 0 8 6
 // @hydro-local weld_vertices next *u32 mesh_topo.hydro 480 0 0 80 8 2
 // @hydro-local weld_vertices remap *u32 mesh_topo.hydro 481 0 0 88 8 2
 // @hydro-local weld_vertices s u64 mesh_topo.hydro 482 1 0 0 8 6
-// @hydro-local weld_vertices pos const*f32 mesh_topo.hydro 488 1 4 0 8 6
-// @hydro-local weld_vertices inv_eps f64 mesh_topo.hydro 489 0 0 96 8 2
-// @hydro-local weld_vertices eps2 f64 mesh_topo.hydro 490 0 0 104 8 2
-// @hydro-local weld_vertices new_count u32 mesh_topo.hydro 491 0 0 112 4 2
-// @hydro-local weld_vertices i u64 mesh_topo.hydro 492 0 0 120 8 2
-// @hydro-local weld_vertices xi f64 mesh_topo.hydro 494 0 0 128 8 2
-// @hydro-local weld_vertices yi f64 mesh_topo.hydro 495 0 0 136 8 2
-// @hydro-local weld_vertices zi f64 mesh_topo.hydro 496 0 0 144 8 2
-// @hydro-local weld_vertices cx i64 mesh_topo.hydro 497 0 0 152 8 2
-// @hydro-local weld_vertices cy i64 mesh_topo.hydro 498 0 0 160 8 2
-// @hydro-local weld_vertices cz i64 mesh_topo.hydro 499 0 0 168 8 2
-// @hydro-local weld_vertices found bool mesh_topo.hydro 500 1 3 0 1 6
-// @hydro-local weld_vertices found_rep u32 mesh_topo.hydro 501 0 0 176 4 2
-// @hydro-local weld_vertices dx i64 mesh_topo.hydro 502 0 0 184 8 2
-// @hydro-local weld_vertices dy i64 mesh_topo.hydro 504 0 0 192 8 2
-// @hydro-local weld_vertices dz i64 mesh_topo.hydro 506 0 0 200 8 2
-// @hydro-local weld_vertices nxq i64 mesh_topo.hydro 508 0 0 208 8 2
-// @hydro-local weld_vertices nyq i64 mesh_topo.hydro 509 0 0 216 8 2
-// @hydro-local weld_vertices nzq i64 mesh_topo.hydro 510 0 0 224 8 2
+// @hydro-local weld_vertices pos const*f32 mesh_topo.hydro 488 0 0 96 8 2
+// @hydro-local weld_vertices inv_eps f64 mesh_topo.hydro 489 0 0 104 8 2
+// @hydro-local weld_vertices eps2 f64 mesh_topo.hydro 490 0 0 112 8 2
+// @hydro-local weld_vertices new_count u32 mesh_topo.hydro 491 0 0 120 4 2
+// @hydro-local weld_vertices i u64 mesh_topo.hydro 492 0 0 128 8 2
+// @hydro-local weld_vertices xi f64 mesh_topo.hydro 494 0 0 136 8 2
+// @hydro-local weld_vertices yi f64 mesh_topo.hydro 495 0 0 144 8 2
+// @hydro-local weld_vertices zi f64 mesh_topo.hydro 496 0 0 152 8 2
+// @hydro-local weld_vertices cx i64 mesh_topo.hydro 497 0 0 160 8 2
+// @hydro-local weld_vertices cy i64 mesh_topo.hydro 498 0 0 168 8 2
+// @hydro-local weld_vertices cz i64 mesh_topo.hydro 499 0 0 176 8 2
+// @hydro-local weld_vertices found bool mesh_topo.hydro 500 0 0 184 1 2
+// @hydro-local weld_vertices found_rep u32 mesh_topo.hydro 501 0 0 192 4 2
+// @hydro-local weld_vertices dx i64 mesh_topo.hydro 502 0 0 200 8 2
+// @hydro-local weld_vertices dy i64 mesh_topo.hydro 504 1 3 0 8 6
+// @hydro-local weld_vertices dz i64 mesh_topo.hydro 506 1 1 0 8 6
+// @hydro-local weld_vertices nxq i64 mesh_topo.hydro 508 1 2 0 8 6
+// @hydro-local weld_vertices nyq i64 mesh_topo.hydro 509 0 0 208 8 2
+// @hydro-local weld_vertices nzq i64 mesh_topo.hydro 510 0 0 216 8 2
 // @hydro-local weld_vertices slot u64 mesh_topo.hydro 511 1 0 0 8 6
-// @hydro-local weld_vertices pcode u32 mesh_topo.hydro 519 1 1 0 4 6
+// @hydro-local weld_vertices pcode u32 mesh_topo.hydro 519 1 2 0 4 6
 // @hydro-local weld_vertices p u64 mesh_topo.hydro 521 1 0 0 8 6
-// @hydro-local weld_vertices ddx f64 mesh_topo.hydro 522 0 0 232 8 2
-// @hydro-local weld_vertices ddy f64 mesh_topo.hydro 523 0 0 240 8 2
-// @hydro-local weld_vertices ddz f64 mesh_topo.hydro 524 0 0 248 8 2
+// @hydro-local weld_vertices ddx f64 mesh_topo.hydro 522 0 0 224 8 2
+// @hydro-local weld_vertices ddy f64 mesh_topo.hydro 523 0 0 232 8 2
+// @hydro-local weld_vertices ddz f64 mesh_topo.hydro 524 0 0 240 8 2
 // @hydro-local weld_vertices nxt u32 mesh_topo.hydro 530 1 0 0 4 6
 // @hydro-local weld_vertices rep u32 mesh_topo.hydro 548 1 1 0 4 6
 // @hydro-local weld_vertices outp *f32 mesh_topo.hydro 552 1 0 0 8 6
@@ -5182,7 +5182,7 @@ weld_vertices:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l0: u64, l2: u64, l3: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l36: u64, l37: u64, l41: u64, l42: u64, l43: u64), align 16
 			mem64[stack + frame.l0] = a0
 			// @loc mesh_topo.hydro:450
 			t0 := a0
@@ -5375,7 +5375,7 @@ weld_vertices:
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
-			r_s2 := t0
+			r_s4 := t0
 			// @loc mesh_topo.hydro:480
 			t0 := r_s1
 			t1 = 28
@@ -5407,7 +5407,7 @@ weld_vertices:
 			end
 			// @loc mesh_topo.hydro:484
 			t0 = 0
-			mem32[r_s2 + r_s0 * 4] = t0
+			mem32[r_s4 + r_s0 * 4] = t0
 			// @loc mesh_topo.hydro:485
 			r_s0 += 1
 			goto .L86
@@ -5415,7 +5415,7 @@ weld_vertices:
 			// @loc mesh_topo.hydro:488
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0]
-			r_s4 := t0
+			mem64[stack + frame.l19] = t0
 			// @loc mesh_topo.hydro:489
 			movi @t0, 4607182418800017408
 			if_arch aarch64
@@ -5481,10 +5481,11 @@ weld_vertices:
 			t0 = mem64[stack + frame.l23]
 			t1 = 3
 			t0 *= t1
+			t1 = mem64[stack + frame.l19]
 			if_arch aarch64
-				ldr s0, [@r_s4, @t0, lsl #2]
+				ldr s0, [@t1, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s4 + @t0 * 4]
+				movss xmm0, [@t1 + @t0 * 4]
 			end
 			if_arch aarch64
 				fcvt d0, s0
@@ -5502,10 +5503,11 @@ weld_vertices:
 			t1 = 3
 			t0 *= t1
 			t0 += 1
+			t1 = mem64[stack + frame.l19]
 			if_arch aarch64
-				ldr s0, [@r_s4, @t0, lsl #2]
+				ldr s0, [@t1, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s4 + @t0 * 4]
+				movss xmm0, [@t1 + @t0 * 4]
 			end
 			if_arch aarch64
 				fcvt d0, s0
@@ -5523,10 +5525,11 @@ weld_vertices:
 			t1 = 3
 			t0 *= t1
 			t0 += 2
+			t1 = mem64[stack + frame.l19]
 			if_arch aarch64
-				ldr s0, [@r_s4, @t0, lsl #2]
+				ldr s0, [@t1, @t0, lsl #2]
 			elseif_arch x86
-				movss xmm0, [@r_s4 + @t0 * 4]
+				movss xmm0, [@t1 + @t0 * 4]
 			end
 			if_arch aarch64
 				fcvt d0, s0
@@ -5558,7 +5561,8 @@ weld_vertices:
 			t0 := r0
 			mem64[stack + frame.l29] = t0
 			// @loc mesh_topo.hydro:500
-			r_s3 = 0
+			t0 = 0
+			mem64[stack + frame.l30] = t0
 			// @loc mesh_topo.hydro:501
 			t0 = 0
 			mem64[stack + frame.l31] = t0
@@ -5571,50 +5575,47 @@ weld_vertices:
 			if t0 >s 1 then
 				goto .L91
 			end
-			if r_s3 ~= 0 then
+			t0 = mem64[stack + frame.l30]
+			if t0 ~= 0 then
 				goto .L91
 			end
 			// @loc mesh_topo.hydro:504
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l33] = t0
+			movi @r_s3, 18446744073709551615
 			// @loc mesh_topo.hydro:505
 			.L92:
-			t0 = mem64[stack + frame.l33]
-			if t0 >s 1 then
+			if r_s3 >s 1 then
 				goto .L93
 			end
-			if r_s3 ~= 0 then
+			t0 = mem64[stack + frame.l30]
+			if t0 ~= 0 then
 				goto .L93
 			end
 			// @loc mesh_topo.hydro:506
-			movi @t0, 18446744073709551615
-			mem64[stack + frame.l34] = t0
+			movi @r_s1, 18446744073709551615
 			// @loc mesh_topo.hydro:507
 			.L94:
-			t0 = mem64[stack + frame.l34]
-			if t0 >s 1 then
+			if r_s1 >s 1 then
 				goto .L95
 			end
-			if r_s3 ~= 0 then
+			t0 = mem64[stack + frame.l30]
+			if t0 ~= 0 then
 				goto .L95
 			end
 			// @loc mesh_topo.hydro:508
 			t0 = mem64[stack + frame.l27]
 			t1 = mem64[stack + frame.l32]
 			t0 += t1
-			mem64[stack + frame.l35] = t0
+			r_s2 := t0
 			// @loc mesh_topo.hydro:509
 			t0 = mem64[stack + frame.l28]
-			t1 = mem64[stack + frame.l33]
-			t0 += t1
+			t0 += r_s3
 			mem64[stack + frame.l36] = t0
 			// @loc mesh_topo.hydro:510
 			t0 = mem64[stack + frame.l29]
-			t1 = mem64[stack + frame.l34]
-			t0 += t1
+			t0 += r_s1
 			mem64[stack + frame.l37] = t0
 			// @loc mesh_topo.hydro:511
-			t0 = mem64[stack + frame.l35]
+			t0 := r_s2
 			movi @t1, 11400714819323198485
 			t0 *= t1
 			mem64[stack + frame.e1] = t0
@@ -5641,15 +5642,14 @@ weld_vertices:
 			r_s0 := t0
 			// @loc mesh_topo.hydro:512
 			.L97:
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t0 = mem32[r_s4 + r_s0 * 4]
 			if t0 == 0 then
 				goto .L98
 			end
 			// @loc mesh_topo.hydro:513
 			t1 = mem64[stack + frame.l12]
 			t0 = mem64[t1 + r_s0 * 8]
-			t1 = mem64[stack + frame.l35]
-			if t0 ~= t1 then
+			if t0 ~= r_s2 then
 				goto .L99
 			end
 			t1 = mem64[stack + frame.l13]
@@ -5676,28 +5676,29 @@ weld_vertices:
 			goto .L97
 			.L98:
 			// @loc mesh_topo.hydro:518
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t0 = mem32[r_s4 + r_s0 * 4]
 			if t0 ~= 0 then
 				// @loc mesh_topo.hydro:519
-				t0 = mem32[r_s2 + r_s0 * 4]
-				r_s1 := t0
+				t0 = mem32[r_s4 + r_s0 * 4]
+				r_s2 := t0
 				// @loc mesh_topo.hydro:520
 				.L100:
-				if r_s1 == 0 then
+				if r_s2 == 0 then
 					goto .L101
 				end
 				// @loc mesh_topo.hydro:521
-				t0 := r_s1
+				t0 := r_s2
 				t0:32 -= 1
 				r_s0 := t0
 				// @loc mesh_topo.hydro:522
 				t0 := r_s0
 				t1 = 3
 				t0 *= t1
+				t1 = mem64[stack + frame.l19]
 				if_arch aarch64
-					ldr s0, [@r_s4, @t0, lsl #2]
+					ldr s0, [@t1, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s4 + @t0 * 4]
+					movss xmm0, [@t1 + @t0 * 4]
 				end
 				if_arch aarch64
 					fcvt d0, s0
@@ -5727,10 +5728,11 @@ weld_vertices:
 				t1 = 3
 				t0 *= t1
 				t0 += 1
+				t1 = mem64[stack + frame.l19]
 				if_arch aarch64
-					ldr s0, [@r_s4, @t0, lsl #2]
+					ldr s0, [@t1, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s4 + @t0 * 4]
+					movss xmm0, [@t1 + @t0 * 4]
 				end
 				if_arch aarch64
 					fcvt d0, s0
@@ -5760,10 +5762,11 @@ weld_vertices:
 				t1 = 3
 				t0 *= t1
 				t0 += 2
+				t1 = mem64[stack + frame.l19]
 				if_arch aarch64
-					ldr s0, [@r_s4, @t0, lsl #2]
+					ldr s0, [@t1, @t0, lsl #2]
 				elseif_arch x86
-					movss xmm0, [@r_s4 + @t0 * 4]
+					movss xmm0, [@t1 + @t0 * 4]
 				end
 				if_arch aarch64
 					fcvt d0, s0
@@ -5874,7 +5877,8 @@ weld_vertices:
 					jb .L102
 				end
 				// @loc mesh_topo.hydro:526
-				r_s3 = 1
+				t0 = 1
+				mem64[stack + frame.l30] = t0
 				// @loc mesh_topo.hydro:527
 				t1 = mem64[stack + frame.l17]
 				t0 = mem32[t1 + r_s0 * 4]
@@ -5890,26 +5894,22 @@ weld_vertices:
 				movi @t0, 4294967295
 				if r_s0 == t0 then
 					// @loc mesh_topo.hydro:532
-					r_s1 = 0
+					r_s2 = 0
 				else
 					// @loc mesh_topo.hydro:534
 					t0 := r_s0
 					t0:32 += 1
-					r_s1 := t0
+					r_s2 := t0
 				end
 				goto .L100
 				.L101:
 			end
 			// @loc mesh_topo.hydro:538
-			t0 = mem64[stack + frame.l34]
-			t0 += 1
-			mem64[stack + frame.l34] = t0
+			r_s1 += 1
 			goto .L94
 			.L95:
 			// @loc mesh_topo.hydro:540
-			t0 = mem64[stack + frame.l33]
-			t0 += 1
-			mem64[stack + frame.l33] = t0
+			r_s3 += 1
 			goto .L92
 			.L93:
 			// @loc mesh_topo.hydro:542
@@ -5919,7 +5919,8 @@ weld_vertices:
 			goto .L90
 			.L91:
 			// @loc mesh_topo.hydro:545
-			if r_s3 ~= 0 then
+			t0 = mem64[stack + frame.l30]
+			if t0 ~= 0 then
 				// @loc mesh_topo.hydro:546
 				t0 = mem64[stack + frame.l23]
 				t0 <<= 2
@@ -6046,7 +6047,7 @@ weld_vertices:
 			r_s0 := t0
 			// @loc mesh_topo.hydro:562
 			.L104:
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t0 = mem32[r_s4 + r_s0 * 4]
 			if t0 == 0 then
 				goto .L105
 			end
@@ -6081,7 +6082,7 @@ weld_vertices:
 			goto .L104
 			.L105:
 			// @loc mesh_topo.hydro:568
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t0 = mem32[r_s4 + r_s0 * 4]
 			if t0 == 0 then
 				// @loc mesh_topo.hydro:569
 				t0 = mem64[stack + frame.l27]
@@ -6097,7 +6098,7 @@ weld_vertices:
 				mem64[t1 + r_s0 * 8] = t0
 			end
 			// @loc mesh_topo.hydro:574
-			t0 = mem32[r_s2 + r_s0 * 4]
+			t0 = mem32[r_s4 + r_s0 * 4]
 			if t0 == 0 then
 				// @loc mesh_topo.hydro:575
 				t0 = mem64[stack + frame.l23]
@@ -6114,7 +6115,7 @@ weld_vertices:
 				t1 = mem64[stack + frame.l16]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem32[r_s2 + r_s0 * 4]
+				t0 = mem32[r_s4 + r_s0 * 4]
 				t0:32 -= 1
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
@@ -6123,7 +6124,7 @@ weld_vertices:
 			t0 = mem64[stack + frame.l23]
 			t0:32 := t0:32
 			t0:32 += 1
-			mem32[r_s2 + r_s0 * 4] = t0
+			mem32[r_s4 + r_s0 * 4] = t0
 			// @loc mesh_topo.hydro:580
 			t0 = mem64[stack + frame.l23]
 			t0 += 1

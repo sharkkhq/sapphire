@@ -1844,10 +1844,10 @@ parse_u32_tok:
 // @hydro-local parse_f32_tok neg bool mex_text.hydro 268 0 0 8 1 2
 // @hydro-local parse_f32_tok val f64 mex_text.hydro 277 0 0 16 8 2
 // @hydro-local parse_f32_tok frac_div f64 mex_text.hydro 288 0 0 24 8 2
-// @hydro-local parse_f32_tok eneg bool mex_text.hydro 298 1 4 0 1 6
-// @hydro-local parse_f32_tok exp_v i32 mex_text.hydro 306 0 0 32 4 2
-// @hydro-local parse_f32_tok e i32 mex_text.hydro 312 0 0 40 4 2
-// @hydro-local parse_f32_tok res f32 mex_text.hydro 323 0 0 48 4 2
+// @hydro-local parse_f32_tok eneg bool mex_text.hydro 298 0 0 32 1 2
+// @hydro-local parse_f32_tok exp_v i32 mex_text.hydro 306 1 4 0 4 6
+// @hydro-local parse_f32_tok e i32 mex_text.hydro 312 1 1 0 4 6
+// @hydro-local parse_f32_tok res f32 mex_text.hydro 323 0 0 40 4 2
 // @loc mex_text.hydro:252
 align 4
 parse_f32_tok:
@@ -1856,7 +1856,7 @@ parse_f32_tok:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64), align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s3 := a2
@@ -2209,7 +2209,8 @@ parse_f32_tok:
 			// @loc mex_text.hydro:297
 			r_s0 += 1
 			// @loc mex_text.hydro:298
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l9] = t0
 			// @loc mex_text.hydro:299
 			if r_s0 >=u r_s3 then
 				goto .L100
@@ -2240,7 +2241,7 @@ parse_f32_tok:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			r_s4 := t0
+			mem64[stack + frame.l9] = t0
 			// @loc mex_text.hydro:301
 			r_s0 += 1
 			.L100:
@@ -2270,8 +2271,7 @@ parse_f32_tok:
 			goto .L80
 			.L102:
 			// @loc mex_text.hydro:306
-			t0 = 0
-			mem64[stack + frame.l10] = t0
+			r_s4 = 0
 			// @loc mex_text.hydro:307
 			.L105:
 			if r_s0 >=u r_s3 then
@@ -2289,7 +2289,7 @@ parse_f32_tok:
 				goto .L106
 			end
 			// @loc mex_text.hydro:308
-			t0 = mem64[stack + frame.l10]
+			t0 := r_s4
 			t1 = 10
 			t0 *= t1
 			t0 = sext32(t0)
@@ -2303,9 +2303,9 @@ parse_f32_tok:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l10] = t0
+			r_s4 := t0
 			// @loc mex_text.hydro:309
-			if t0 >s 60 then
+			if r_s4 >s 60 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551613
@@ -2318,17 +2318,15 @@ parse_f32_tok:
 			goto .L105
 			.L106:
 			// @loc mex_text.hydro:312
-			t0 = 0
-			mem64[stack + frame.l11] = t0
+			r_s1 = 0
 			// @loc mex_text.hydro:313
 			.L107:
-			t0 = mem64[stack + frame.l11]
-			t1 = mem64[stack + frame.l10]
-			if t0 >=s t1 then
+			if r_s1 >=s r_s4 then
 				goto .L108
 			end
 			// @loc mex_text.hydro:314
-			if r_s4 ~= 0 then
+			t0 = mem64[stack + frame.l9]
+			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l7]
 				movi @t1, 4621819117588971520
 				if_arch aarch64
@@ -2360,10 +2358,8 @@ parse_f32_tok:
 				mem64[stack + frame.l7] = t0
 			end
 			// @loc mex_text.hydro:315
-			t0 = mem64[stack + frame.l11]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l11] = t0
+			r_s1 += 1
+			r_s1 = sext32(r_s1)
 			goto .L107
 			.L108:
 			.L98:
@@ -2448,7 +2444,7 @@ parse_f32_tok:
 // @hydro-local read_f32 off usize mex_text.hydro 331 1 1 0 8 6
 // @hydro-local read_f32 len usize mex_text.hydro 331 1 2 0 8 6
 // @hydro-local read_f32 v f32 mex_text.hydro 332 1 3 0 4 6
-// @hydro-local read_f32 rc i32 mex_text.hydro 332 0 0 8 4 2
+// @hydro-local read_f32 rc i32 mex_text.hydro 332 1 0 0 4 6
 // @loc mex_text.hydro:330
 align 4
 read_f32:
@@ -2457,7 +2453,7 @@ read_f32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
 			// @loc mex_text.hydro:331
 			a0 := r_s0
@@ -2473,11 +2469,11 @@ read_f32:
 			r_s3 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			// @loc mex_text.hydro:333
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			.L110:
@@ -2489,7 +2485,7 @@ read_f32:
 // @hydro-local read_u32 off usize mex_text.hydro 337 1 1 0 8 6
 // @hydro-local read_u32 len usize mex_text.hydro 337 1 2 0 8 6
 // @hydro-local read_u32 v u32 mex_text.hydro 338 1 0 0 4 6
-// @hydro-local read_u32 rc i32 mex_text.hydro 338 0 0 8 4 2
+// @hydro-local read_u32 rc i32 mex_text.hydro 338 1 1 0 4 6
 // @loc mex_text.hydro:336
 align 4
 read_u32:
@@ -2498,7 +2494,7 @@ read_u32:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
 			// @loc mex_text.hydro:337
 			a0 := r_s0
@@ -2515,11 +2511,11 @@ read_u32:
 			r_s0 := t0
 			t0 := r1
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:339
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			.L111:
@@ -2955,20 +2951,20 @@ resolve_ref_tok:
 	end
 
 // @hydro-local parse_ref_decl a *ParseArena mex_text.hydro 409 1 0 0 8 7
-// @hydro-local parse_ref_decl name_off usize mex_text.hydro 410 1 3 0 8 6
-// @hydro-local parse_ref_decl name_len usize mex_text.hydro 410 1 4 0 8 6
-// @hydro-local parse_ref_decl h_off usize mex_text.hydro 413 1 2 0 8 6
+// @hydro-local parse_ref_decl name_off usize mex_text.hydro 410 0 0 16 8 2
+// @hydro-local parse_ref_decl name_len usize mex_text.hydro 410 0 0 24 8 2
+// @hydro-local parse_ref_decl h_off usize mex_text.hydro 413 1 4 0 8 6
 // @hydro-local parse_ref_decl h_len usize mex_text.hydro 413 1 1 0 8 6
-// @hydro-local parse_ref_decl er mex.MexExternalRef mex_text.hydro 418 0 0 48 48 2
-// @hydro-local parse_ref_decl _p *u8 mex_text.hydro 419 0 0 16 8 2
+// @hydro-local parse_ref_decl er mex.MexExternalRef mex_text.hydro 418 0 0 40 48 2
+// @hydro-local parse_ref_decl _p *u8 mex_text.hydro 419 0 0 32 8 2
 // @hydro-local parse_ref_decl b usize mex_text.hydro 423 1 1 0 8 6
-// @hydro-local parse_ref_decl hi i32 mex_text.hydro 425 0 0 24 4 2
-// @hydro-local parse_ref_decl lo i32 mex_text.hydro 426 0 0 32 4 2
+// @hydro-local parse_ref_decl hi i32 mex_text.hydro 425 1 2 0 4 6
+// @hydro-local parse_ref_decl lo i32 mex_text.hydro 426 1 3 0 4 6
 // @hydro-local parse_ref_decl opt_off usize mex_text.hydro 433 1 2 0 8 6
 // @hydro-local parse_ref_decl opt_len usize mex_text.hydro 433 1 1 0 8 6
 // @hydro-local parse_ref_decl q_off usize mex_text.hydro 438 1 2 0 8 6
 // @hydro-local parse_ref_decl q_len usize mex_text.hydro 438 1 1 0 8 6
-// @hydro-local parse_ref_decl eol_rc i32 mex_text.hydro 453 0 0 40 4 2
+// @hydro-local parse_ref_decl eol_rc i32 mex_text.hydro 453 1 1 0 4 6
 // @hydro-local parse_ref_decl idx u32 mex_text.hydro 456 1 1 0 4 6
 // @loc mex_text.hydro:409
 align 4
@@ -2978,18 +2974,18 @@ parse_ref_decl:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64, l8: u64, l9: u64, l14: u64, l5: u8[48]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l6: u64, l5: u8[48]), outargs 48, align 16
 			r_s0 := a0
 			// @loc mex_text.hydro:410
 			a0 := r_s0
 			invoke read_tok
-			r_s3 := r0
-			r_s4 := r1
+			mem64[stack + frame.l1] = r0
+			mem64[stack + frame.l2] = r1
 			// @loc mex_text.hydro:411
 			t0 = mem64[r_s0]
 			a0 := t0
-			a1 := r_s3
-			a2 := r_s4
+			a1 = mem64[stack + frame.l1]
+			a2 = mem64[stack + frame.l2]
 			invoke validate_ident
 			t0 := r0
 			if t0 ~= 0 then
@@ -3002,7 +2998,7 @@ parse_ref_decl:
 			// @loc mex_text.hydro:413
 			a0 := r_s0
 			invoke read_tok
-			r_s2 := r0
+			r_s4 := r0
 			r_s1 := r1
 			// @loc mex_text.hydro:414
 			if r_s1 ~= 71 then
@@ -3021,7 +3017,7 @@ parse_ref_decl:
 				goto .L139
 			end
 			t0 = mem64[stack + frame.e0]
-			t0 += r_s2
+			t0 += r_s4
 			a0 := t0
 			a1 = mem64[stack + frame.e1]
 			a2 = 7
@@ -3071,7 +3067,7 @@ parse_ref_decl:
 			// @loc mex_text.hydro:425
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s4
 			t0 += 7
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
@@ -3086,11 +3082,11 @@ parse_ref_decl:
 			invoke hex_val
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l8] = t0
+			r_s2 := t0
 			// @loc mex_text.hydro:426
 			t0 = mem64[r_s0]
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s4
 			t0 += 7
 			mem64[stack + frame.e1] = t0
 			t0 := r_s1
@@ -3106,14 +3102,12 @@ parse_ref_decl:
 			invoke hex_val
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
+			r_s3 := t0
 			// @loc mex_text.hydro:427
-			t0 = mem64[stack + frame.l8]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				goto .L143
 			end
-			t0 = mem64[stack + frame.l9]
-			if t0 >=s 0 then
+			if r_s3 >=s 0 then
 				goto .L142
 			end
 			.L143:
@@ -3129,11 +3123,10 @@ parse_ref_decl:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l8]
+			t0 := r_s2
 			t0 <<= 4
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l9]
-			t0 |= t1
+			t0 |= r_s3
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
 			// @loc mex_text.hydro:429
@@ -3261,11 +3254,10 @@ parse_ref_decl:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:454
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l14]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L136
 			end
 			// @loc mex_text.hydro:456
@@ -3295,8 +3287,8 @@ parse_ref_decl:
 			a0 := r_s0
 			a1 = 1
 			a2 := r_s1
-			a3 := r_s3
-			t0 := r_s4
+			a3 = mem64[stack + frame.l1]
+			t0 = mem64[stack + frame.l2]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -3461,46 +3453,46 @@ add_mat_tex_ref:
 // @hydro-local parse_mat_decl name_off usize mex_text.hydro 483 0 0 16 8 2
 // @hydro-local parse_mat_decl name_len usize mex_text.hydro 483 0 0 24 8 2
 // @hydro-local parse_mat_decl eol_rc i32 mex_text.hydro 485 0 0 32 4 2
-// @hydro-local parse_mat_decl mp mmat.MexMaterialParams mex_text.hydro 490 0 0 264 128 2
-// @hydro-local parse_mat_decl sl mmat.MexMaterialSlotDesc mex_text.hydro 493 0 0 392 32 2
+// @hydro-local parse_mat_decl mp mmat.MexMaterialParams mex_text.hydro 490 0 0 152 128 2
+// @hydro-local parse_mat_decl sl mmat.MexMaterialSlotDesc mex_text.hydro 493 0 0 280 32 2
 // @hydro-local parse_mat_decl _p *u8 mex_text.hydro 494 0 0 40 8 2
-// @hydro-local parse_mat_decl digest [32]u8 mex_text.hydro 495 0 0 424 32 2
+// @hydro-local parse_mat_decl digest [32]u8 mex_text.hydro 495 0 0 312 32 2
 // @hydro-local parse_mat_decl kw_off usize mex_text.hydro 508 1 2 0 8 6
 // @hydro-local parse_mat_decl kw_len usize mex_text.hydro 508 1 1 0 8 6
 // @hydro-local parse_mat_decl p_off usize mex_text.hydro 516 1 3 0 8 6
 // @hydro-local parse_mat_decl p_len usize mex_text.hydro 516 1 4 0 8 6
 // @hydro-local parse_mat_decl c u32 mex_text.hydro 519 1 3 0 4 6
 // @hydro-local parse_mat_decl v f32 mex_text.hydro 521 0 0 48 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 521 0 0 56 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 521 1 4 0 4 6
 // @hydro-local parse_mat_decl c u32 mex_text.hydro 527 1 3 0 4 6
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 529 0 0 64 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 529 0 0 72 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 535 0 0 80 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 535 0 0 88 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 539 0 0 96 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 539 0 0 104 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 543 0 0 112 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 543 0 0 120 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 547 0 0 128 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 547 0 0 136 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 551 0 0 144 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 551 0 0 152 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 555 0 0 160 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 555 0 0 168 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 559 0 0 176 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 559 0 0 184 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 564 0 0 192 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 564 0 0 200 4 2
-// @hydro-local parse_mat_decl v f32 mex_text.hydro 568 0 0 208 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 568 0 0 216 4 2
-// @hydro-local parse_mat_decl ridx u32 mex_text.hydro 572 0 0 224 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 573 0 0 232 4 2
-// @hydro-local parse_mat_decl ridx u32 mex_text.hydro 579 0 0 240 4 2
-// @hydro-local parse_mat_decl rc i32 mex_text.hydro 580 0 0 248 4 2
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 529 0 0 56 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 529 1 4 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 535 0 0 64 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 535 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 539 0 0 72 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 539 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 543 0 0 80 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 543 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 547 0 0 88 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 547 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 551 0 0 96 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 551 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 555 0 0 104 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 555 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 559 0 0 112 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 559 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 564 0 0 120 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 564 1 3 0 4 6
+// @hydro-local parse_mat_decl v f32 mex_text.hydro 568 0 0 128 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 568 1 3 0 4 6
+// @hydro-local parse_mat_decl ridx u32 mex_text.hydro 572 0 0 136 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 573 1 3 0 4 6
+// @hydro-local parse_mat_decl ridx u32 mex_text.hydro 579 0 0 144 4 2
+// @hydro-local parse_mat_decl rc i32 mex_text.hydro 580 1 3 0 4 6
 // @hydro-local parse_mat_decl fcnt u32 mex_text.hydro 586 1 3 0 4 6
 // @hydro-local parse_mat_decl f_off usize mex_text.hydro 588 1 2 0 8 6
 // @hydro-local parse_mat_decl f_len usize mex_text.hydro 588 1 1 0 8 6
-// @hydro-local parse_mat_decl vrc i32 mex_text.hydro 615 0 0 256 4 2
+// @hydro-local parse_mat_decl vrc i32 mex_text.hydro 615 1 1 0 4 6
 // @hydro-local parse_mat_decl idx u32 mex_text.hydro 618 1 1 0 4 6
 // @loc mex_text.hydro:482
 align 4
@@ -3510,7 +3502,7 @@ parse_mat_decl:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l6: u64, l13: u64, l14: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l43: u64, l4: u8[128], l5: u8[32], l7: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l6: u64, l13: u64, l16: u64, l18: u64, l20: u64, l22: u64, l24: u64, l26: u64, l28: u64, l30: u64, l32: u64, l34: u64, l36: u64, l38: u64, l4: u8[128], l5: u8[32], l7: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			// @loc mex_text.hydro:483
 			a0 := r_s0
@@ -3753,11 +3745,10 @@ parse_mat_decl:
 						mem64[stack + frame.l13] = r0
 						t0 := r1
 						t0 = sext32(t0)
-						mem64[stack + frame.l14] = t0
+						r_s4 := t0
 						// @loc mex_text.hydro:522
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.l14]
-							r0 := t0
+						if r_s4 ~= 0 then
+							r0 := r_s4
 							goto .L148
 						end
 						// @loc mex_text.hydro:523
@@ -3806,11 +3797,10 @@ parse_mat_decl:
 							mem64[stack + frame.l16] = r0
 							t0 := r1
 							t0 = sext32(t0)
-							mem64[stack + frame.l17] = t0
+							r_s4 := t0
 							// @loc mex_text.hydro:530
-							if t0 ~= 0 then
-								t0 = mem64[stack + frame.l17]
-								r0 := t0
+							if r_s4 ~= 0 then
+								r0 := r_s4
 								goto .L148
 							end
 							// @loc mex_text.hydro:531
@@ -3853,11 +3843,10 @@ parse_mat_decl:
 								mem64[stack + frame.l18] = r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l19] = t0
+								r_s3 := t0
 								// @loc mex_text.hydro:536
-								if t0 ~= 0 then
-									t0 = mem64[stack + frame.l19]
-									r0 := t0
+								if r_s3 ~= 0 then
+									r0 := r_s3
 									goto .L148
 								end
 								// @loc mex_text.hydro:537
@@ -3896,11 +3885,10 @@ parse_mat_decl:
 									mem64[stack + frame.l20] = r0
 									t0 := r1
 									t0 = sext32(t0)
-									mem64[stack + frame.l21] = t0
+									r_s3 := t0
 									// @loc mex_text.hydro:540
-									if t0 ~= 0 then
-										t0 = mem64[stack + frame.l21]
-										r0 := t0
+									if r_s3 ~= 0 then
+										r0 := r_s3
 										goto .L148
 									end
 									// @loc mex_text.hydro:541
@@ -3934,11 +3922,10 @@ parse_mat_decl:
 										mem64[stack + frame.l22] = r0
 										t0 := r1
 										t0 = sext32(t0)
-										mem64[stack + frame.l23] = t0
+										r_s3 := t0
 										// @loc mex_text.hydro:544
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.l23]
-											r0 := t0
+										if r_s3 ~= 0 then
+											r0 := r_s3
 											goto .L148
 										end
 										// @loc mex_text.hydro:545
@@ -3972,11 +3959,10 @@ parse_mat_decl:
 											mem64[stack + frame.l24] = r0
 											t0 := r1
 											t0 = sext32(t0)
-											mem64[stack + frame.l25] = t0
+											r_s3 := t0
 											// @loc mex_text.hydro:548
-											if t0 ~= 0 then
-												t0 = mem64[stack + frame.l25]
-												r0 := t0
+											if r_s3 ~= 0 then
+												r0 := r_s3
 												goto .L148
 											end
 											// @loc mex_text.hydro:549
@@ -4010,11 +3996,10 @@ parse_mat_decl:
 												mem64[stack + frame.l26] = r0
 												t0 := r1
 												t0 = sext32(t0)
-												mem64[stack + frame.l27] = t0
+												r_s3 := t0
 												// @loc mex_text.hydro:552
-												if t0 ~= 0 then
-													t0 = mem64[stack + frame.l27]
-													r0 := t0
+												if r_s3 ~= 0 then
+													r0 := r_s3
 													goto .L148
 												end
 												// @loc mex_text.hydro:553
@@ -4048,11 +4033,10 @@ parse_mat_decl:
 													mem64[stack + frame.l28] = r0
 													t0 := r1
 													t0 = sext32(t0)
-													mem64[stack + frame.l29] = t0
+													r_s3 := t0
 													// @loc mex_text.hydro:556
-													if t0 ~= 0 then
-														t0 = mem64[stack + frame.l29]
-														r0 := t0
+													if r_s3 ~= 0 then
+														r0 := r_s3
 														goto .L148
 													end
 													// @loc mex_text.hydro:557
@@ -4086,11 +4070,10 @@ parse_mat_decl:
 														mem64[stack + frame.l30] = r0
 														t0 := r1
 														t0 = sext32(t0)
-														mem64[stack + frame.l31] = t0
+														r_s3 := t0
 														// @loc mex_text.hydro:560
-														if t0 ~= 0 then
-															t0 = mem64[stack + frame.l31]
-															r0 := t0
+														if r_s3 ~= 0 then
+															r0 := r_s3
 															goto .L148
 														end
 														// @loc mex_text.hydro:561
@@ -4152,11 +4135,10 @@ parse_mat_decl:
 															mem64[stack + frame.l32] = r0
 															t0 := r1
 															t0 = sext32(t0)
-															mem64[stack + frame.l33] = t0
+															r_s3 := t0
 															// @loc mex_text.hydro:565
-															if t0 ~= 0 then
-																t0 = mem64[stack + frame.l33]
-																r0 := t0
+															if r_s3 ~= 0 then
+																r0 := r_s3
 																goto .L148
 															end
 															// @loc mex_text.hydro:566
@@ -4190,11 +4172,10 @@ parse_mat_decl:
 																mem64[stack + frame.l34] = r0
 																t0 := r1
 																t0 = sext32(t0)
-																mem64[stack + frame.l35] = t0
+																r_s3 := t0
 																// @loc mex_text.hydro:569
-																if t0 ~= 0 then
-																	t0 = mem64[stack + frame.l35]
-																	r0 := t0
+																if r_s3 ~= 0 then
+																	r0 := r_s3
 																	goto .L148
 																end
 																// @loc mex_text.hydro:570
@@ -4233,11 +4214,10 @@ parse_mat_decl:
 																	invoke resolve_ref_tok
 																	t0 := r0
 																	t0 = sext32(t0)
-																	mem64[stack + frame.l37] = t0
+																	r_s3 := t0
 																	// @loc mex_text.hydro:574
-																	if t0 ~= 0 then
-																		t0 = mem64[stack + frame.l37]
-																		r0 := t0
+																	if r_s3 ~= 0 then
+																		r0 := r_s3
 																		goto .L148
 																	end
 																	// @loc mex_text.hydro:575
@@ -4250,11 +4230,10 @@ parse_mat_decl:
 																	invoke add_mat_tex_ref
 																	t0 := r0
 																	t0 = sext32(t0)
-																	mem64[stack + frame.l37] = t0
+																	r_s3 := t0
 																	// @loc mex_text.hydro:576
-																	if t0 ~= 0 then
-																		t0 = mem64[stack + frame.l37]
-																		r0 := t0
+																	if r_s3 ~= 0 then
+																		r0 := r_s3
 																		goto .L148
 																	end
 																	// @loc mex_text.hydro:577
@@ -4296,11 +4275,10 @@ parse_mat_decl:
 																		invoke resolve_ref_tok
 																		t0 := r0
 																		t0 = sext32(t0)
-																		mem64[stack + frame.l39] = t0
+																		r_s3 := t0
 																		// @loc mex_text.hydro:581
-																		if t0 ~= 0 then
-																			t0 = mem64[stack + frame.l39]
-																			r0 := t0
+																		if r_s3 ~= 0 then
+																			r0 := r_s3
 																			goto .L148
 																		end
 																		// @loc mex_text.hydro:582
@@ -4313,11 +4291,10 @@ parse_mat_decl:
 																		invoke add_mat_tex_ref
 																		t0 := r0
 																		t0 = sext32(t0)
-																		mem64[stack + frame.l39] = t0
+																		r_s3 := t0
 																		// @loc mex_text.hydro:583
-																		if t0 ~= 0 then
-																			t0 = mem64[stack + frame.l39]
-																			r0 := t0
+																		if r_s3 ~= 0 then
+																			r0 := r_s3
 																			goto .L148
 																		end
 																		// @loc mex_text.hydro:584
@@ -4591,11 +4568,10 @@ parse_mat_decl:
 			invoke mmat.mex_validate_material_params
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l43] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:616
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l43]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L148
 			end
 			// @loc mex_text.hydro:618
@@ -4660,56 +4636,56 @@ parse_mat_decl:
 // @hydro-local parse_mesh_decl opt_off usize mex_text.hydro 630 1 2 0 8 6
 // @hydro-local parse_mesh_decl opt_len usize mex_text.hydro 630 1 1 0 8 6
 // @hydro-local parse_mesh_decl ridx u32 mex_text.hydro 633 0 0 32 4 2
-// @hydro-local parse_mesh_decl rrc i32 mex_text.hydro 634 0 0 40 4 2
-// @hydro-local parse_mesh_decl eol_rc i32 mex_text.hydro 638 0 0 48 4 2
-// @hydro-local parse_mesh_decl kw_off usize mex_text.hydro 644 1 2 0 8 6
-// @hydro-local parse_mesh_decl kw_len usize mex_text.hydro 644 1 1 0 8 6
-// @hydro-local parse_mesh_decl tv TextVert mex_text.hydro 656 0 0 288 32 2
-// @hydro-local parse_mesh_decl f0 f32 mex_text.hydro 657 0 0 56 4 2
-// @hydro-local parse_mesh_decl rc0 i32 mex_text.hydro 657 0 0 64 4 2
-// @hydro-local parse_mesh_decl f1 f32 mex_text.hydro 659 0 0 72 4 2
-// @hydro-local parse_mesh_decl rc1 i32 mex_text.hydro 659 0 0 80 4 2
-// @hydro-local parse_mesh_decl f2 f32 mex_text.hydro 661 0 0 88 4 2
-// @hydro-local parse_mesh_decl rc2 i32 mex_text.hydro 661 0 0 96 4 2
-// @hydro-local parse_mesh_decl f3 f32 mex_text.hydro 663 0 0 104 4 2
-// @hydro-local parse_mesh_decl rc3 i32 mex_text.hydro 663 0 0 112 4 2
-// @hydro-local parse_mesh_decl f4 f32 mex_text.hydro 665 0 0 120 4 2
-// @hydro-local parse_mesh_decl rc4 i32 mex_text.hydro 665 0 0 128 4 2
-// @hydro-local parse_mesh_decl f5 f32 mex_text.hydro 667 0 0 136 4 2
-// @hydro-local parse_mesh_decl rc5 i32 mex_text.hydro 667 0 0 144 4 2
-// @hydro-local parse_mesh_decl f6 f32 mex_text.hydro 669 0 0 152 4 2
-// @hydro-local parse_mesh_decl rc6 i32 mex_text.hydro 669 0 0 160 4 2
-// @hydro-local parse_mesh_decl f7 f32 mex_text.hydro 671 0 0 168 4 2
-// @hydro-local parse_mesh_decl rc7 i32 mex_text.hydro 671 0 0 176 4 2
-// @hydro-local parse_mesh_decl _p *u8 mex_text.hydro 682 1 3 0 8 6
-// @hydro-local parse_mesh_decl i0 u32 mex_text.hydro 686 1 3 0 4 6
-// @hydro-local parse_mesh_decl rc0 i32 mex_text.hydro 686 0 0 184 4 2
-// @hydro-local parse_mesh_decl i1 u32 mex_text.hydro 688 1 4 0 4 6
-// @hydro-local parse_mesh_decl rc1 i32 mex_text.hydro 688 0 0 192 4 2
-// @hydro-local parse_mesh_decl i2 u32 mex_text.hydro 690 0 0 200 4 2
-// @hydro-local parse_mesh_decl rc2 i32 mex_text.hydro 690 0 0 208 4 2
-// @hydro-local parse_mesh_decl s_off usize mex_text.hydro 697 1 3 0 8 6
-// @hydro-local parse_mesh_decl s_len usize mex_text.hydro 697 1 4 0 8 6
-// @hydro-local parse_mesh_decl ridx u32 mex_text.hydro 699 0 0 216 4 2
-// @hydro-local parse_mesh_decl rrc i32 mex_text.hydro 700 0 0 224 4 2
-// @hydro-local parse_mesh_decl _l u32 mex_text.hydro 703 1 1 0 4 6
-// @hydro-local parse_mesh_decl lrc i32 mex_text.hydro 703 0 0 232 4 2
-// @hydro-local parse_mesh_decl _d f32 mex_text.hydro 705 0 0 240 4 2
-// @hydro-local parse_mesh_decl drc i32 mex_text.hydro 705 0 0 248 4 2
-// @hydro-local parse_mesh_decl sk_off usize mex_text.hydro 712 1 1 0 8 6
-// @hydro-local parse_mesh_decl sk_len usize mex_text.hydro 712 1 2 0 8 6
-// @hydro-local parse_mesh_decl sn_off usize mex_text.hydro 716 1 1 0 8 6
-// @hydro-local parse_mesh_decl sn_len usize mex_text.hydro 716 1 2 0 8 6
-// @hydro-local parse_mesh_decl mk_off usize mex_text.hydro 718 1 1 0 8 6
-// @hydro-local parse_mesh_decl mk_len usize mex_text.hydro 718 1 2 0 8 6
-// @hydro-local parse_mesh_decl midx u32 mex_text.hydro 720 0 0 256 4 2
-// @hydro-local parse_mesh_decl mrc i32 mex_text.hydro 721 0 0 264 4 2
-// @hydro-local parse_mesh_decl ml_off usize mex_text.hydro 723 1 1 0 8 6
-// @hydro-local parse_mesh_decl ml_len usize mex_text.hydro 723 1 2 0 8 6
-// @hydro-local parse_mesh_decl _f u32 mex_text.hydro 725 1 1 0 4 6
-// @hydro-local parse_mesh_decl frc i32 mex_text.hydro 725 0 0 272 4 2
-// @hydro-local parse_mesh_decl _c u32 mex_text.hydro 727 1 1 0 4 6
-// @hydro-local parse_mesh_decl crc i32 mex_text.hydro 727 0 0 280 4 2
+// @hydro-local parse_mesh_decl rrc i32 mex_text.hydro 634 1 1 0 4 6
+// @hydro-local parse_mesh_decl eol_rc i32 mex_text.hydro 638 1 1 0 4 6
+// @hydro-local parse_mesh_decl kw_off usize mex_text.hydro 644 1 3 0 8 6
+// @hydro-local parse_mesh_decl kw_len usize mex_text.hydro 644 1 2 0 8 6
+// @hydro-local parse_mesh_decl tv TextVert mex_text.hydro 656 0 0 160 32 2
+// @hydro-local parse_mesh_decl f0 f32 mex_text.hydro 657 0 0 40 4 2
+// @hydro-local parse_mesh_decl rc0 i32 mex_text.hydro 657 1 4 0 4 6
+// @hydro-local parse_mesh_decl f1 f32 mex_text.hydro 659 0 0 48 4 2
+// @hydro-local parse_mesh_decl rc1 i32 mex_text.hydro 659 1 4 0 4 6
+// @hydro-local parse_mesh_decl f2 f32 mex_text.hydro 661 0 0 56 4 2
+// @hydro-local parse_mesh_decl rc2 i32 mex_text.hydro 661 1 4 0 4 6
+// @hydro-local parse_mesh_decl f3 f32 mex_text.hydro 663 0 0 64 4 2
+// @hydro-local parse_mesh_decl rc3 i32 mex_text.hydro 663 1 4 0 4 6
+// @hydro-local parse_mesh_decl f4 f32 mex_text.hydro 665 0 0 72 4 2
+// @hydro-local parse_mesh_decl rc4 i32 mex_text.hydro 665 1 4 0 4 6
+// @hydro-local parse_mesh_decl f5 f32 mex_text.hydro 667 0 0 80 4 2
+// @hydro-local parse_mesh_decl rc5 i32 mex_text.hydro 667 1 4 0 4 6
+// @hydro-local parse_mesh_decl f6 f32 mex_text.hydro 669 0 0 88 4 2
+// @hydro-local parse_mesh_decl rc6 i32 mex_text.hydro 669 1 4 0 4 6
+// @hydro-local parse_mesh_decl f7 f32 mex_text.hydro 671 0 0 96 4 2
+// @hydro-local parse_mesh_decl rc7 i32 mex_text.hydro 671 1 4 0 4 6
+// @hydro-local parse_mesh_decl _p *u8 mex_text.hydro 682 1 4 0 8 6
+// @hydro-local parse_mesh_decl i0 u32 mex_text.hydro 686 0 0 104 4 2
+// @hydro-local parse_mesh_decl rc0 i32 mex_text.hydro 686 1 4 0 4 6
+// @hydro-local parse_mesh_decl i1 u32 mex_text.hydro 688 0 0 112 4 2
+// @hydro-local parse_mesh_decl rc1 i32 mex_text.hydro 688 1 4 0 4 6
+// @hydro-local parse_mesh_decl i2 u32 mex_text.hydro 690 0 0 120 4 2
+// @hydro-local parse_mesh_decl rc2 i32 mex_text.hydro 690 1 4 0 4 6
+// @hydro-local parse_mesh_decl s_off usize mex_text.hydro 697 1 4 0 8 6
+// @hydro-local parse_mesh_decl s_len usize mex_text.hydro 697 0 0 128 8 2
+// @hydro-local parse_mesh_decl ridx u32 mex_text.hydro 699 0 0 136 4 2
+// @hydro-local parse_mesh_decl rrc i32 mex_text.hydro 700 1 4 0 4 6
+// @hydro-local parse_mesh_decl _l u32 mex_text.hydro 703 1 3 0 4 6
+// @hydro-local parse_mesh_decl lrc i32 mex_text.hydro 703 1 2 0 4 6
+// @hydro-local parse_mesh_decl _d f32 mex_text.hydro 705 0 0 144 4 2
+// @hydro-local parse_mesh_decl drc i32 mex_text.hydro 705 1 2 0 4 6
+// @hydro-local parse_mesh_decl sk_off usize mex_text.hydro 712 1 2 0 8 6
+// @hydro-local parse_mesh_decl sk_len usize mex_text.hydro 712 1 3 0 8 6
+// @hydro-local parse_mesh_decl sn_off usize mex_text.hydro 716 1 2 0 8 6
+// @hydro-local parse_mesh_decl sn_len usize mex_text.hydro 716 1 3 0 8 6
+// @hydro-local parse_mesh_decl mk_off usize mex_text.hydro 718 1 2 0 8 6
+// @hydro-local parse_mesh_decl mk_len usize mex_text.hydro 718 1 3 0 8 6
+// @hydro-local parse_mesh_decl midx u32 mex_text.hydro 720 0 0 152 4 2
+// @hydro-local parse_mesh_decl mrc i32 mex_text.hydro 721 1 2 0 4 6
+// @hydro-local parse_mesh_decl ml_off usize mex_text.hydro 723 1 2 0 8 6
+// @hydro-local parse_mesh_decl ml_len usize mex_text.hydro 723 1 3 0 8 6
+// @hydro-local parse_mesh_decl _f u32 mex_text.hydro 725 1 3 0 4 6
+// @hydro-local parse_mesh_decl frc i32 mex_text.hydro 725 1 2 0 4 6
+// @hydro-local parse_mesh_decl _c u32 mex_text.hydro 727 1 3 0 4 6
+// @hydro-local parse_mesh_decl crc i32 mex_text.hydro 727 1 2 0 4 6
 // @hydro-local parse_mesh_decl idx u32 mex_text.hydro 743 1 1 0 4 6
 // @loc mex_text.hydro:625
 align 4
@@ -4719,7 +4695,7 @@ parse_mesh_decl:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l29: u64, l31: u64, l32: u64, l33: u64, l36: u64, l37: u64, l39: u64, l40: u64, l41: u64, l48: u64, l49: u64, l53: u64, l55: u64, l10: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l11: u64, l13: u64, l15: u64, l17: u64, l19: u64, l21: u64, l23: u64, l25: u64, l28: u64, l30: u64, l32: u64, l35: u64, l36: u64, l40: u64, l48: u64, l10: u8[32]), outargs 48, align 16
 			r_s0 := a0
 			// @loc mex_text.hydro:626
 			a0 := r_s0
@@ -4782,11 +4758,10 @@ parse_mesh_decl:
 				invoke resolve_ref_tok
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l6] = t0
+				r_s1 := t0
 				// @loc mex_text.hydro:635
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l6]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L172
 				end
 			end
@@ -4795,11 +4770,10 @@ parse_mesh_decl:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l7] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:639
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l7]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L172
 			end
 			// @loc mex_text.hydro:641
@@ -4818,10 +4792,10 @@ parse_mesh_decl:
 			// @loc mex_text.hydro:644
 			a0 := r_s0
 			invoke read_tok
-			r_s2 := r0
-			r_s1 := r1
+			r_s3 := r0
+			r_s2 := r1
 			// @loc mex_text.hydro:645
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				movi @t0, 18446744073709551612
 				r0 := t0
 				goto .L172
@@ -4831,15 +4805,15 @@ parse_mesh_decl:
 			mem64[stack + frame.e0] = t0
 			addr @t0, _hstr_3439
 			mem64[stack + frame.e1] = t0
-			if r_s1 ~= 3 then
+			if r_s2 ~= 3 then
 				t0 = 0
 				goto .L178
 			end
 			t0 = mem64[stack + frame.e0]
-			t0 += r_s2
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e1]
-			a2 := r_s1
+			a2 := r_s2
 			invoke smem.eq
 			t0 := r0
 			.L178:
@@ -4849,11 +4823,10 @@ parse_mesh_decl:
 				invoke skip_comment_and_eol
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l7] = t0
+				r_s1 := t0
 				// @loc mex_text.hydro:649
-				if t0 ~= 0 then
-					t0 = mem64[stack + frame.l7]
-					r0 := t0
+				if r_s1 ~= 0 then
+					r0 := r_s1
 					goto .L172
 				end
 				// @loc mex_text.hydro:650
@@ -4864,15 +4837,15 @@ parse_mesh_decl:
 				mem64[stack + frame.e0] = t0
 				addr @t0, _hstr_3463
 				mem64[stack + frame.e1] = t0
-				if r_s1 ~= 1 then
+				if r_s2 ~= 1 then
 					t0 = 0
 					goto .L179
 				end
 				t0 = mem64[stack + frame.e0]
-				t0 += r_s2
+				t0 += r_s3
 				a0 := t0
 				a1 = mem64[stack + frame.e1]
-				a2 := r_s1
+				a2 := r_s2
 				invoke smem.eq
 				t0 := r0
 				.L179:
@@ -4892,11 +4865,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l11] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l12] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:658
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l12]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:659
@@ -4905,11 +4877,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l13] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l14] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:660
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l14]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:661
@@ -4918,11 +4889,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l15] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l16] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:662
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l16]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:663
@@ -4931,11 +4901,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l17] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l18] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:664
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l18]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:665
@@ -4944,11 +4913,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l19] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l20] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:666
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l20]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:667
@@ -4957,11 +4925,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l21] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l22] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:668
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l22]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:669
@@ -4970,11 +4937,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l23] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l24] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:670
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l24]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:671
@@ -4983,11 +4949,10 @@ parse_mesh_decl:
 					mem64[stack + frame.l25] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l26] = t0
+					r_s4 := t0
 					// @loc mex_text.hydro:672
-					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l26]
-						r0 := t0
+					if r_s4 ~= 0 then
+						r0 := r_s4
 						goto .L172
 					end
 					// @loc mex_text.hydro:674
@@ -5117,7 +5082,7 @@ parse_mesh_decl:
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s3 := t0
+					r_s4 := t0
 					// @loc mex_text.hydro:683
 					t0 = mem32[r_s0 + 52]
 					t0:32 += 1
@@ -5128,15 +5093,15 @@ parse_mesh_decl:
 					mem64[stack + frame.e0] = t0
 					addr @t0, _hstr_3661
 					mem64[stack + frame.e1] = t0
-					if r_s1 ~= 3 then
+					if r_s2 ~= 3 then
 						t0 = 0
 						goto .L180
 					end
 					t0 = mem64[stack + frame.e0]
-					t0 += r_s2
+					t0 += r_s3
 					a0 := t0
 					a1 = mem64[stack + frame.e1]
-					a2 := r_s1
+					a2 := r_s2
 					invoke smem.eq
 					t0 := r0
 					.L180:
@@ -5153,28 +5118,26 @@ parse_mesh_decl:
 						a0 := r_s0
 						invoke read_u32
 						t0:32 := r0:32
-						r_s3 := t0
+						mem64[stack + frame.l28] = t0
 						t0 := r1
 						t0 = sext32(t0)
-						mem64[stack + frame.l29] = t0
+						r_s4 := t0
 						// @loc mex_text.hydro:687
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.l29]
-							r0 := t0
+						if r_s4 ~= 0 then
+							r0 := r_s4
 							goto .L172
 						end
 						// @loc mex_text.hydro:688
 						a0 := r_s0
 						invoke read_u32
 						t0:32 := r0:32
-						r_s4 := t0
+						mem64[stack + frame.l30] = t0
 						t0 := r1
 						t0 = sext32(t0)
-						mem64[stack + frame.l31] = t0
+						r_s4 := t0
 						// @loc mex_text.hydro:689
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.l31]
-							r0 := t0
+						if r_s4 ~= 0 then
+							r0 := r_s4
 							goto .L172
 						end
 						// @loc mex_text.hydro:690
@@ -5184,20 +5147,21 @@ parse_mesh_decl:
 						mem64[stack + frame.l32] = t0
 						t0 := r1
 						t0 = sext32(t0)
-						mem64[stack + frame.l33] = t0
+						r_s4 := t0
 						// @loc mex_text.hydro:691
-						if t0 ~= 0 then
-							t0 = mem64[stack + frame.l33]
-							r0 := t0
+						if r_s4 ~= 0 then
+							r0 := r_s4
 							goto .L172
 						end
 						// @loc mex_text.hydro:692
-						t0 = mem32[r_s0 + 52]
-						if r_s3 >=u t0 then
+						t0 = mem64[stack + frame.l28]
+						t1 = mem32[r_s0 + 52]
+						if t0 >=u t1 then
 							goto .L182
 						end
-						t0 = mem32[r_s0 + 52]
-						if r_s4 >=u t0 then
+						t0 = mem64[stack + frame.l30]
+						t1 = mem32[r_s0 + 52]
+						if t0 >=u t1 then
 							goto .L182
 						end
 						t0 = mem64[stack + frame.l32]
@@ -5221,15 +5185,15 @@ parse_mesh_decl:
 						mem64[stack + frame.e0] = t0
 						addr @t0, _hstr_3742
 						mem64[stack + frame.e1] = t0
-						if r_s1 ~= 6 then
+						if r_s2 ~= 6 then
 							t0 = 0
 							goto .L183
 						end
 						t0 = mem64[stack + frame.e0]
-						t0 += r_s2
+						t0 += r_s3
 						a0 := t0
 						a1 = mem64[stack + frame.e1]
-						a2 := r_s1
+						a2 := r_s2
 						invoke smem.eq
 						t0 := r0
 						.L183:
@@ -5237,13 +5201,13 @@ parse_mesh_decl:
 							// @loc mex_text.hydro:697
 							a0 := r_s0
 							invoke read_tok
-							r_s3 := r0
-							r_s4 := r1
+							r_s4 := r0
+							mem64[stack + frame.l35] = r1
 							// @loc mex_text.hydro:698
 							t0 = mem64[r_s0]
 							a0 := t0
-							a1 := r_s3
-							a2 := r_s4
+							a1 := r_s4
+							a2 = mem64[stack + frame.l35]
 							invoke validate_ident
 							t0 := r0
 							if t0 ~= 0 then
@@ -5264,11 +5228,10 @@ parse_mesh_decl:
 							invoke resolve_ref_tok
 							t0 := r0
 							t0 = sext32(t0)
-							mem64[stack + frame.l37] = t0
+							r_s4 := t0
 							// @loc mex_text.hydro:701
-							if t0 ~= 0 then
-								t0 = mem64[stack + frame.l37]
-								r0 := t0
+							if r_s4 ~= 0 then
+								r0 := r_s4
 								goto .L172
 							end
 						else
@@ -5277,15 +5240,15 @@ parse_mesh_decl:
 							mem64[stack + frame.e0] = t0
 							addr @t0, _hstr_3788
 							mem64[stack + frame.e1] = t0
-							if r_s1 ~= 3 then
+							if r_s2 ~= 3 then
 								t0 = 0
 								goto .L185
 							end
 							t0 = mem64[stack + frame.e0]
-							t0 += r_s2
+							t0 += r_s3
 							a0 := t0
 							a1 = mem64[stack + frame.e1]
-							a2 := r_s1
+							a2 := r_s2
 							invoke smem.eq
 							t0 := r0
 							.L185:
@@ -5294,14 +5257,13 @@ parse_mesh_decl:
 								a0 := r_s0
 								invoke read_u32
 								t0:32 := r0:32
-								r_s1 := t0
+								r_s3 := t0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l39] = t0
+								r_s2 := t0
 								// @loc mex_text.hydro:704
-								if t0 ~= 0 then
-									t0 = mem64[stack + frame.l39]
-									r0 := t0
+								if r_s2 ~= 0 then
+									r0 := r_s2
 									goto .L172
 								end
 								// @loc mex_text.hydro:705
@@ -5310,11 +5272,10 @@ parse_mesh_decl:
 								mem64[stack + frame.l40] = r0
 								t0 := r1
 								t0 = sext32(t0)
-								mem64[stack + frame.l41] = t0
+								r_s2 := t0
 								// @loc mex_text.hydro:706
-								if t0 ~= 0 then
-									t0 = mem64[stack + frame.l41]
-									r0 := t0
+								if r_s2 ~= 0 then
+									r0 := r_s2
 									goto .L172
 								end
 								// @loc mex_text.hydro:707
@@ -5322,11 +5283,10 @@ parse_mesh_decl:
 								invoke skip_comment_and_eol
 								t0 := r0
 								t0 = sext32(t0)
-								mem64[stack + frame.l7] = t0
+								r_s1 := t0
 								// @loc mex_text.hydro:708
-								if t0 ~= 0 then
-									t0 = mem64[stack + frame.l7]
-									r0 := t0
+								if r_s1 ~= 0 then
+									r0 := r_s1
 									goto .L172
 								end
 								// @loc mex_text.hydro:709
@@ -5345,22 +5305,22 @@ parse_mesh_decl:
 								// @loc mex_text.hydro:712
 								a0 := r_s0
 								invoke read_tok
-								r_s1 := r0
-								r_s2 := r1
+								r_s2 := r0
+								r_s3 := r1
 								// @loc mex_text.hydro:713
 								t0 = mem64[r_s0]
 								mem64[stack + frame.e0] = t0
 								addr @t0, _hstr_3857
 								mem64[stack + frame.e1] = t0
-								if r_s2 ~= 3 then
+								if r_s3 ~= 3 then
 									t0 = 0
 									goto .L188
 								end
 								t0 = mem64[stack + frame.e0]
-								t0 += r_s1
+								t0 += r_s2
 								a0 := t0
 								a1 = mem64[stack + frame.e1]
-								a2 := r_s2
+								a2 := r_s3
 								invoke smem.eq
 								t0 := r0
 								.L188:
@@ -5373,15 +5333,15 @@ parse_mesh_decl:
 									mem64[stack + frame.e0] = t0
 									addr @t0, _hstr_3868
 									mem64[stack + frame.e1] = t0
-									if r_s2 ~= 7 then
+									if r_s3 ~= 7 then
 										t0 = 0
 										goto .L189
 									end
 									t0 = mem64[stack + frame.e0]
-									t0 += r_s1
+									t0 += r_s2
 									a0 := t0
 									a1 = mem64[stack + frame.e1]
-									a2 := r_s2
+									a2 := r_s3
 									invoke smem.eq
 									t0 := r0
 									.L189:
@@ -5389,13 +5349,13 @@ parse_mesh_decl:
 										// @loc mex_text.hydro:716
 										a0 := r_s0
 										invoke read_tok
-										r_s1 := r0
-										r_s2 := r1
+										r_s2 := r0
+										r_s3 := r1
 										// @loc mex_text.hydro:717
 										t0 = mem64[r_s0]
 										a0 := t0
-										a1 := r_s1
-										a2 := r_s2
+										a1 := r_s2
+										a2 := r_s3
 										invoke validate_ident
 										t0 := r0
 										if t0 ~= 0 then
@@ -5408,22 +5368,22 @@ parse_mesh_decl:
 										// @loc mex_text.hydro:718
 										a0 := r_s0
 										invoke read_tok
-										r_s1 := r0
-										r_s2 := r1
+										r_s2 := r0
+										r_s3 := r1
 										// @loc mex_text.hydro:719
 										t0 = mem64[r_s0]
 										mem64[stack + frame.e0] = t0
 										addr @t0, _hstr_3899
 										mem64[stack + frame.e1] = t0
-										if r_s2 ~= 3 then
+										if r_s3 ~= 3 then
 											t0 = 0
 											goto .L192
 										end
 										t0 = mem64[stack + frame.e0]
-										t0 += r_s1
+										t0 += r_s2
 										a0 := t0
 										a1 = mem64[stack + frame.e1]
-										a2 := r_s2
+										a2 := r_s3
 										invoke smem.eq
 										t0 := r0
 										.L192:
@@ -5445,23 +5405,22 @@ parse_mesh_decl:
 										invoke resolve_ref_tok
 										t0 := r0
 										t0 = sext32(t0)
-										mem64[stack + frame.l49] = t0
+										r_s2 := t0
 										// @loc mex_text.hydro:722
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.l49]
-											r0 := t0
+										if r_s2 ~= 0 then
+											r0 := r_s2
 											goto .L172
 										end
 										// @loc mex_text.hydro:723
 										a0 := r_s0
 										invoke read_tok
-										r_s1 := r0
-										r_s2 := r1
+										r_s2 := r0
+										r_s3 := r1
 										// @loc mex_text.hydro:724
 										t0 = mem64[r_s0]
 										a0 := t0
-										a1 := r_s1
-										a2 := r_s2
+										a1 := r_s2
+										a2 := r_s3
 										addr @t0, _hstr_3937
 										a3 := t0
 										t0 = 8
@@ -5485,28 +5444,26 @@ parse_mesh_decl:
 										a0 := r_s0
 										invoke read_u32
 										t0:32 := r0:32
-										r_s1 := t0
+										r_s3 := t0
 										t0 := r1
 										t0 = sext32(t0)
-										mem64[stack + frame.l53] = t0
+										r_s2 := t0
 										// @loc mex_text.hydro:726
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.l53]
-											r0 := t0
+										if r_s2 ~= 0 then
+											r0 := r_s2
 											goto .L172
 										end
 										// @loc mex_text.hydro:727
 										a0 := r_s0
 										invoke read_u32
 										t0:32 := r0:32
-										r_s1 := t0
+										r_s3 := t0
 										t0 := r1
 										t0 = sext32(t0)
-										mem64[stack + frame.l55] = t0
+										r_s2 := t0
 										// @loc mex_text.hydro:728
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.l55]
-											r0 := t0
+										if r_s2 ~= 0 then
+											r0 := r_s2
 											goto .L172
 										end
 										// @loc mex_text.hydro:729
@@ -5514,11 +5471,10 @@ parse_mesh_decl:
 										invoke skip_comment_and_eol
 										t0 := r0
 										t0 = sext32(t0)
-										mem64[stack + frame.l7] = t0
+										r_s1 := t0
 										// @loc mex_text.hydro:730
-										if t0 ~= 0 then
-											t0 = mem64[stack + frame.l7]
-											r0 := t0
+										if r_s1 ~= 0 then
+											r0 := r_s1
 											goto .L172
 										end
 									else
@@ -5545,11 +5501,10 @@ parse_mesh_decl:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l7] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:740
-			if t0 ~= 0 then
-				t0 = mem64[stack + frame.l7]
-				r0 := t0
+			if r_s1 ~= 0 then
+				r0 := r_s1
 				goto .L172
 			end
 			goto .L176
@@ -5761,77 +5716,77 @@ round_lattice_f64:
 		ret
 	end
 
-// @hydro-local mex_text_compile_to_mexb src const*u8 mex_text.hydro 765 1 0 0 8 7
-// @hydro-local mex_text_compile_to_mexb src_len usize mex_text.hydro 765 1 2 0 8 7
+// @hydro-local mex_text_compile_to_mexb src const*u8 mex_text.hydro 765 1 1 0 8 7
+// @hydro-local mex_text_compile_to_mexb src_len usize mex_text.hydro 765 1 0 0 8 7
 // @hydro-local mex_text_compile_to_mexb scratch *u8 mex_text.hydro 765 1 3 0 8 7
 // @hydro-local mex_text_compile_to_mexb scratch_bytes usize mex_text.hydro 765 1 4 0 8 7
 // @hydro-local mex_text_compile_to_mexb out_buf *u8 mex_text.hydro 765 0 0 16 8 3
 // @hydro-local mex_text_compile_to_mexb out_cap usize mex_text.hydro 765 0 0 24 8 3
-// @hydro-local mex_text_compile_to_mexb enc_rc i32 mex_text.hydro 770 0 0 32 4 2
-// @hydro-local mex_text_compile_to_mexb a ParseArena mex_text.hydro 773 0 0 240 144 2
-// @hydro-local mex_text_compile_to_mexb _p *u8 mex_text.hydro 774 1 1 0 8 6
-// @hydro-local mex_text_compile_to_mexb base usize mex_text.hydro 781 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb t0_off usize mex_text.hydro 801 1 2 0 8 6
+// @hydro-local mex_text_compile_to_mexb enc_rc i32 mex_text.hydro 770 1 2 0 4 6
+// @hydro-local mex_text_compile_to_mexb a ParseArena mex_text.hydro 773 0 0 224 144 2
+// @hydro-local mex_text_compile_to_mexb _p *u8 mex_text.hydro 774 1 2 0 8 6
+// @hydro-local mex_text_compile_to_mexb base usize mex_text.hydro 781 1 0 0 8 6
+// @hydro-local mex_text_compile_to_mexb t0_off usize mex_text.hydro 801 1 0 0 8 6
 // @hydro-local mex_text_compile_to_mexb t0_len usize mex_text.hydro 801 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb v_off usize mex_text.hydro 803 1 2 0 8 6
+// @hydro-local mex_text_compile_to_mexb v_off usize mex_text.hydro 803 1 0 0 8 6
 // @hydro-local mex_text_compile_to_mexb v_len usize mex_text.hydro 803 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb rc i32 mex_text.hydro 805 0 0 40 4 2
-// @hydro-local mex_text_compile_to_mexb u0_off usize mex_text.hydro 809 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb u0_len usize mex_text.hydro 809 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb u1_off usize mex_text.hydro 811 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb u1_len usize mex_text.hydro 811 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb c0_off usize mex_text.hydro 825 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb c0_len usize mex_text.hydro 825 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb c1_off usize mex_text.hydro 827 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb c1_len usize mex_text.hydro 827 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb c2_off usize mex_text.hydro 829 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb c2_len usize mex_text.hydro 829 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb kw_off usize mex_text.hydro 838 1 3 0 8 6
-// @hydro-local mex_text_compile_to_mexb kw_len usize mex_text.hydro 838 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb secs [16]mex.MexBuildSection mex_text.hydro 853 0 0 384 512 2
-// @hydro-local mex_text_compile_to_mexb sec_cnt u32 mex_text.hydro 854 1 3 0 4 6
-// @hydro-local mex_text_compile_to_mexb tmp_cur usize mex_text.hydro 855 1 2 0 8 6
-// @hydro-local mex_text_compile_to_mexb opts mex.MexBuildOpts mex_text.hydro 857 0 0 896 48 2
-// @hydro-local mex_text_compile_to_mexb scale_f f32 mex_text.hydro 870 0 0 48 4 2
-// @hydro-local mex_text_compile_to_mexb sc_err i32 mex_text.hydro 870 0 0 56 4 2
-// @hydro-local mex_text_compile_to_mexb inv_scale f64 mex_text.hydro 872 0 0 64 8 2
-// @hydro-local mex_text_compile_to_mexb min_gx i32 mex_text.hydro 875 0 0 72 4 2
-// @hydro-local mex_text_compile_to_mexb min_gy i32 mex_text.hydro 876 0 0 80 4 2
-// @hydro-local mex_text_compile_to_mexb min_gz i32 mex_text.hydro 877 0 0 88 4 2
-// @hydro-local mex_text_compile_to_mexb vi u32 mex_text.hydro 878 1 0 0 4 6
-// @hydro-local mex_text_compile_to_mexb tv TextVert mex_text.hydro 880 0 0 944 32 2
-// @hydro-local mex_text_compile_to_mexb gx i32 mex_text.hydro 882 0 0 96 4 2
-// @hydro-local mex_text_compile_to_mexb rx i32 mex_text.hydro 882 0 0 104 4 2
-// @hydro-local mex_text_compile_to_mexb gy i32 mex_text.hydro 884 0 0 112 4 2
-// @hydro-local mex_text_compile_to_mexb ry i32 mex_text.hydro 884 0 0 120 4 2
-// @hydro-local mex_text_compile_to_mexb gz i32 mex_text.hydro 886 0 0 128 4 2
-// @hydro-local mex_text_compile_to_mexb rz i32 mex_text.hydro 886 0 0 136 4 2
-// @hydro-local mex_text_compile_to_mexb vchunk_ptr *u8 mex_text.hydro 895 1 4 0 8 6
-// @hydro-local mex_text_compile_to_mexb ch mex.MexVertexChunk mex_text.hydro 896 0 0 976 32 2
-// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 909 0 0 1008 32 2
-// @hydro-local mex_text_compile_to_mexb vpos_bytes usize mex_text.hydro 920 0 0 144 8 2
-// @hydro-local mex_text_compile_to_mexb vpos_ptr *u8 mex_text.hydro 922 1 4 0 8 6
-// @hydro-local mex_text_compile_to_mexb tv TextVert mex_text.hydro 925 0 0 1040 32 2
-// @hydro-local mex_text_compile_to_mexb gx i32 mex_text.hydro 927 0 0 152 4 2
-// @hydro-local mex_text_compile_to_mexb rx i32 mex_text.hydro 927 0 0 160 4 2
-// @hydro-local mex_text_compile_to_mexb gy i32 mex_text.hydro 929 0 0 168 4 2
-// @hydro-local mex_text_compile_to_mexb ry i32 mex_text.hydro 929 0 0 176 4 2
-// @hydro-local mex_text_compile_to_mexb gz i32 mex_text.hydro 931 0 0 184 4 2
-// @hydro-local mex_text_compile_to_mexb rz i32 mex_text.hydro 931 0 0 192 4 2
-// @hydro-local mex_text_compile_to_mexb vp mex.MexVpos mex_text.hydro 933 0 0 200 8 2
-// @hydro-local mex_text_compile_to_mexb mi mmat.MexMatsBuildInput mex_text.hydro 956 0 0 1072 64 2
+// @hydro-local mex_text_compile_to_mexb rc i32 mex_text.hydro 805 1 0 0 4 6
+// @hydro-local mex_text_compile_to_mexb u0_off usize mex_text.hydro 809 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb u0_len usize mex_text.hydro 809 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb u1_off usize mex_text.hydro 811 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb u1_len usize mex_text.hydro 811 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb c0_off usize mex_text.hydro 825 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb c0_len usize mex_text.hydro 825 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb c1_off usize mex_text.hydro 827 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb c1_len usize mex_text.hydro 827 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb c2_off usize mex_text.hydro 829 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb c2_len usize mex_text.hydro 829 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb kw_off usize mex_text.hydro 838 1 4 0 8 6
+// @hydro-local mex_text_compile_to_mexb kw_len usize mex_text.hydro 838 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb secs [16]mex.MexBuildSection mex_text.hydro 853 0 0 368 512 2
+// @hydro-local mex_text_compile_to_mexb sec_cnt u32 mex_text.hydro 854 1 4 0 4 6
+// @hydro-local mex_text_compile_to_mexb tmp_cur usize mex_text.hydro 855 1 3 0 8 6
+// @hydro-local mex_text_compile_to_mexb opts mex.MexBuildOpts mex_text.hydro 857 0 0 880 48 2
+// @hydro-local mex_text_compile_to_mexb scale_f f32 mex_text.hydro 870 0 0 32 4 2
+// @hydro-local mex_text_compile_to_mexb sc_err i32 mex_text.hydro 870 1 1 0 4 6
+// @hydro-local mex_text_compile_to_mexb inv_scale f64 mex_text.hydro 872 0 0 40 8 2
+// @hydro-local mex_text_compile_to_mexb min_gx i32 mex_text.hydro 875 0 0 48 4 2
+// @hydro-local mex_text_compile_to_mexb min_gy i32 mex_text.hydro 876 0 0 56 4 2
+// @hydro-local mex_text_compile_to_mexb min_gz i32 mex_text.hydro 877 0 0 64 4 2
+// @hydro-local mex_text_compile_to_mexb vi u32 mex_text.hydro 878 1 1 0 4 6
+// @hydro-local mex_text_compile_to_mexb tv TextVert mex_text.hydro 880 0 0 928 32 2
+// @hydro-local mex_text_compile_to_mexb gx i32 mex_text.hydro 882 0 0 72 4 2
+// @hydro-local mex_text_compile_to_mexb rx i32 mex_text.hydro 882 0 0 80 4 2
+// @hydro-local mex_text_compile_to_mexb gy i32 mex_text.hydro 884 0 0 88 4 2
+// @hydro-local mex_text_compile_to_mexb ry i32 mex_text.hydro 884 0 0 96 4 2
+// @hydro-local mex_text_compile_to_mexb gz i32 mex_text.hydro 886 0 0 104 4 2
+// @hydro-local mex_text_compile_to_mexb rz i32 mex_text.hydro 886 0 0 112 4 2
+// @hydro-local mex_text_compile_to_mexb vchunk_ptr *u8 mex_text.hydro 895 0 0 120 8 2
+// @hydro-local mex_text_compile_to_mexb ch mex.MexVertexChunk mex_text.hydro 896 0 0 960 32 2
+// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 909 0 0 992 32 2
+// @hydro-local mex_text_compile_to_mexb vpos_bytes usize mex_text.hydro 920 0 0 128 8 2
+// @hydro-local mex_text_compile_to_mexb vpos_ptr *u8 mex_text.hydro 922 0 0 136 8 2
+// @hydro-local mex_text_compile_to_mexb tv TextVert mex_text.hydro 925 0 0 1024 32 2
+// @hydro-local mex_text_compile_to_mexb gx i32 mex_text.hydro 927 0 0 144 4 2
+// @hydro-local mex_text_compile_to_mexb rx i32 mex_text.hydro 927 0 0 152 4 2
+// @hydro-local mex_text_compile_to_mexb gy i32 mex_text.hydro 929 0 0 160 4 2
+// @hydro-local mex_text_compile_to_mexb ry i32 mex_text.hydro 929 0 0 168 4 2
+// @hydro-local mex_text_compile_to_mexb gz i32 mex_text.hydro 931 0 0 176 4 2
+// @hydro-local mex_text_compile_to_mexb rz i32 mex_text.hydro 931 0 0 184 4 2
+// @hydro-local mex_text_compile_to_mexb vp mex.MexVpos mex_text.hydro 933 0 0 192 8 2
+// @hydro-local mex_text_compile_to_mexb mi mmat.MexMatsBuildInput mex_text.hydro 956 0 0 1056 64 2
 // @hydro-local mex_text_compile_to_mexb mats_ptr *u8 mex_text.hydro 967 1 0 0 8 6
-// @hydro-local mex_text_compile_to_mexb mats_len usize mex_text.hydro 968 1 4 0 8 6
-// @hydro-local mex_text_compile_to_mexb mats_rc i32 mex_text.hydro 968 0 0 208 4 2
-// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 972 0 0 1136 32 2
-// @hydro-local mex_text_compile_to_mexb refs_tbl_bytes usize mex_text.hydro 985 1 4 0 8 6
-// @hydro-local mex_text_compile_to_mexb mref_bytes usize mex_text.hydro 986 0 0 216 8 2
-// @hydro-local mex_text_compile_to_mexb mref_ptr *u8 mex_text.hydro 988 0 0 224 8 2
+// @hydro-local mex_text_compile_to_mexb mats_len usize mex_text.hydro 968 1 1 0 8 6
+// @hydro-local mex_text_compile_to_mexb mats_rc i32 mex_text.hydro 968 0 0 200 4 2
+// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 972 0 0 1120 32 2
+// @hydro-local mex_text_compile_to_mexb refs_tbl_bytes usize mex_text.hydro 985 1 1 0 8 6
+// @hydro-local mex_text_compile_to_mexb mref_bytes usize mex_text.hydro 986 0 0 208 8 2
+// @hydro-local mex_text_compile_to_mexb mref_ptr *u8 mex_text.hydro 988 0 0 216 8 2
 // @hydro-local mex_text_compile_to_mexb ri u32 mex_text.hydro 990 1 0 0 4 6
-// @hydro-local mex_text_compile_to_mexb er mex.MexExternalRef mex_text.hydro 992 0 0 1168 48 2
-// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 1005 0 0 1216 32 2
+// @hydro-local mex_text_compile_to_mexb er mex.MexExternalRef mex_text.hydro 992 0 0 1152 48 2
+// @hydro-local mex_text_compile_to_mexb bs mex.MexBuildSection mex_text.hydro 1005 0 0 1200 32 2
 // @hydro-local mex_text_compile_to_mexb out_n usize mex_text.hydro 1016 1 0 0 8 6
-// @hydro-local mex_text_compile_to_mexb out_rc i32 mex_text.hydro 1016 0 0 232 4 2
+// @hydro-local mex_text_compile_to_mexb out_rc i32 mex_text.hydro 1016 1 1 0 4 6
 // @loc mex_text.hydro:765
 align 4
 mex_text_compile_to_mexb:
@@ -5850,12 +5805,12 @@ mex_text_compile_to_mexb:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l6: u64, l14: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l48: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l61: u64, l64: u64, l65: u64, l70: u64, l7: u8[144], l27: u8[512], l30: u8[48], l38: u8[32], l46: u8[32], l47: u8[32], l50: u8[32], l58: u8[64], l62: u8[32], l67: u8[48], l68: u8[32]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l31: u64, l33: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l48: u64, l49: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l61: u64, l64: u64, l65: u64, l7: u8[144], l27: u8[512], l30: u8[48], l38: u8[32], l46: u8[32], l47: u8[32], l50: u8[32], l58: u8[64], l62: u8[32], l67: u8[48], l68: u8[32]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
-			r_s0 := a0
-			r_s2 := a1
+			r_s1 := a0
+			r_s0 := a1
 			r_s3 := a2
 			r_s4 := a3
 			// @loc mex_text.hydro:766
@@ -5877,17 +5832,17 @@ mex_text_compile_to_mexb:
 			goto .L199
 			.L200:
 			// @loc mex_text.hydro:770
-			a0 := r_s0
-			a1 := r_s2
+			a0 := r_s1
+			a1 := r_s0
 			invoke check_encoding
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l6] = t0
+			r_s2 := t0
 			// @loc mex_text.hydro:771
-			if t0 ~= 0 then
+			if r_s2 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l6]
+				t0 := r_s2
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L199
@@ -5899,17 +5854,17 @@ mex_text_compile_to_mexb:
 			a1 = 144
 			invoke smem.zero
 			t0 := r0
-			r_s1 := t0
+			r_s2 := t0
 			// @loc mex_text.hydro:775
 			addr_stack @t0, frame.l7
 			t1 := t0
-			t0 := r_s0
+			t0 := r_s1
 			mem64[t1] = t0
 			// @loc mex_text.hydro:776
 			addr_stack @t0, frame.l7
 			t0 += 8
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s0
 			mem64[t1] = t0
 			// @loc mex_text.hydro:777
 			addr_stack @t0, frame.l7
@@ -5925,77 +5880,77 @@ mex_text_compile_to_mexb:
 			mem32[t1] = t0
 			// @loc mex_text.hydro:781
 			t0 := r_s3
-			r_s2 := t0
+			r_s0 := t0
 			// @loc mex_text.hydro:782
 			addr_stack @t0, frame.l7
 			t0 += 72
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:783
-			r_s2 += 2048
+			r_s0 += 2048
 			// @loc mex_text.hydro:784
 			addr_stack @t0, frame.l7
 			t0 += 80
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:785
-			r_s2 += 3072
+			r_s0 += 3072
 			// @loc mex_text.hydro:786
 			addr_stack @t0, frame.l7
 			t0 += 88
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:787
-			r_s2 += 2048
+			r_s0 += 2048
 			// @loc mex_text.hydro:788
 			addr_stack @t0, frame.l7
 			t0 += 96
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:789
-			r_s2 += 1024
+			r_s0 += 1024
 			// @loc mex_text.hydro:790
 			addr_stack @t0, frame.l7
 			t0 += 104
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:791
 			t0 = 4096
-			r_s2 += t0
+			r_s0 += t0
 			// @loc mex_text.hydro:792
 			addr_stack @t0, frame.l7
 			t0 += 112
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:793
-			r_s2 += 3072
+			r_s0 += 3072
 			// @loc mex_text.hydro:794
 			addr_stack @t0, frame.l7
 			t0 += 120
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:795
 			movi @t0, 131072
-			r_s2 += t0
+			r_s0 += t0
 			// @loc mex_text.hydro:796
 			addr_stack @t0, frame.l7
 			t0 += 128
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:797
@@ -6004,7 +5959,7 @@ mex_text_compile_to_mexb:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			t1 := t0
-			t0 := r_s2
+			t0 := r_s0
 			t0 -= t1
 			t1 := t0
 			t0 := r_s4
@@ -6019,7 +5974,7 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
+			r_s0 := r0
 			r_s3 := r1
 			// @loc mex_text.hydro:802
 			addr @t0, _hstr_4266
@@ -6028,8 +5983,8 @@ mex_text_compile_to_mexb:
 				t0 = 0
 				goto .L203
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s0
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
 			a2 := r_s3
@@ -6050,7 +6005,7 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
+			r_s0 := r0
 			r_s3 := r1
 			// @loc mex_text.hydro:804
 			addr @t0, _hstr_4286
@@ -6059,8 +6014,8 @@ mex_text_compile_to_mexb:
 				t0 = 0
 				goto .L205
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s0
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
 			a2 := r_s3
@@ -6083,12 +6038,12 @@ mex_text_compile_to_mexb:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
+			r_s0 := t0
 			// @loc mex_text.hydro:806
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L199
@@ -6101,20 +6056,20 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
-			r_s3 := r1
+			r_s3 := r0
+			r_s4 := r1
 			// @loc mex_text.hydro:810
 			addr @t0, _hstr_4326
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 5 then
+			if r_s4 ~= 5 then
 				t0 = 0
 				goto .L207
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
-			a2 := r_s3
+			a2 := r_s4
 			invoke smem.eq
 			t0 := r0
 			.L207:
@@ -6132,20 +6087,20 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
-			r_s3 := r1
+			r_s3 := r0
+			r_s4 := r1
 			// @loc mex_text.hydro:812
 			addr @t0, _hstr_4346
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 1 then
+			if r_s4 ~= 1 then
 				t0 = 0
 				goto .L208
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
-			a2 := r_s3
+			a2 := r_s4
 			invoke smem.eq
 			t0 := r0
 			.L208:
@@ -6160,15 +6115,15 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:814
 				addr @t0, _hstr_4359
 				mem64[stack + frame.e0] = t0
-				if r_s3 ~= 2 then
+				if r_s4 ~= 2 then
 					t0 = 0
 					goto .L209
 				end
-				t0 := r_s0
-				t0 += r_s2
+				t0 := r_s1
+				t0 += r_s3
 				a0 := t0
 				a1 = mem64[stack + frame.e0]
-				a2 := r_s3
+				a2 := r_s4
 				invoke smem.eq
 				t0 := r0
 				.L209:
@@ -6183,15 +6138,15 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:816
 					addr @t0, _hstr_4372
 					mem64[stack + frame.e0] = t0
-					if r_s3 ~= 2 then
+					if r_s4 ~= 2 then
 						t0 = 0
 						goto .L210
 					end
-					t0 := r_s0
-					t0 += r_s2
+					t0 := r_s1
+					t0 += r_s3
 					a0 := t0
 					a1 = mem64[stack + frame.e0]
-					a2 := r_s3
+					a2 := r_s4
 					invoke smem.eq
 					t0 := r0
 					.L210:
@@ -6219,12 +6174,12 @@ mex_text_compile_to_mexb:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
+			r_s0 := t0
 			// @loc mex_text.hydro:822
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L199
@@ -6237,20 +6192,20 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
-			r_s3 := r1
+			r_s3 := r0
+			r_s4 := r1
 			// @loc mex_text.hydro:826
 			addr @t0, _hstr_4416
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 6 then
+			if r_s4 ~= 6 then
 				t0 = 0
 				goto .L212
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
-			a2 := r_s3
+			a2 := r_s4
 			invoke smem.eq
 			t0 := r0
 			.L212:
@@ -6268,20 +6223,20 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
-			r_s3 := r1
+			r_s3 := r0
+			r_s4 := r1
 			// @loc mex_text.hydro:828
 			addr @t0, _hstr_4436
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 4 then
+			if r_s4 ~= 4 then
 				t0 = 0
 				goto .L214
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
-			a2 := r_s3
+			a2 := r_s4
 			invoke smem.eq
 			t0 := r0
 			.L214:
@@ -6299,20 +6254,20 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s2 := r0
-			r_s3 := r1
+			r_s3 := r0
+			r_s4 := r1
 			// @loc mex_text.hydro:830
 			addr @t0, _hstr_4456
 			mem64[stack + frame.e0] = t0
-			if r_s3 ~= 12 then
+			if r_s4 ~= 12 then
 				t0 = 0
 				goto .L216
 			end
-			t0 := r_s0
-			t0 += r_s2
+			t0 := r_s1
+			t0 += r_s3
 			a0 := t0
 			a1 = mem64[stack + frame.e0]
-			a2 := r_s3
+			a2 := r_s4
 			invoke smem.eq
 			t0 := r0
 			.L216:
@@ -6332,12 +6287,12 @@ mex_text_compile_to_mexb:
 			invoke skip_comment_and_eol
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
+			r_s0 := t0
 			// @loc mex_text.hydro:832
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L199
@@ -6363,16 +6318,16 @@ mex_text_compile_to_mexb:
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke read_tok
-			r_s3 := r0
-			r_s2 := r1
+			r_s4 := r0
+			r_s3 := r1
 			// @loc mex_text.hydro:839
-			if r_s2 == 0 then
+			if r_s3 == 0 then
 				goto .L218
 			end
 			// @loc mex_text.hydro:840
-			a0 := r_s0
-			a1 := r_s3
-			a2 := r_s2
+			a0 := r_s1
+			a1 := r_s4
+			a2 := r_s3
 			addr @t0, _hstr_4512
 			a3 := t0
 			t0 = 3
@@ -6392,12 +6347,12 @@ mex_text_compile_to_mexb:
 				invoke parse_ref_decl
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l14] = t0
+				r_s0 := t0
 			else
 				// @loc mex_text.hydro:842
-				a0 := r_s0
-				a1 := r_s3
-				a2 := r_s2
+				a0 := r_s1
+				a1 := r_s4
+				a2 := r_s3
 				addr @t0, _hstr_4527
 				a3 := t0
 				t0 = 8
@@ -6417,12 +6372,12 @@ mex_text_compile_to_mexb:
 					invoke parse_mat_decl
 					t0 := r0
 					t0 = sext32(t0)
-					mem64[stack + frame.l14] = t0
+					r_s0 := t0
 				else
 					// @loc mex_text.hydro:844
-					a0 := r_s0
-					a1 := r_s3
-					a2 := r_s2
+					a0 := r_s1
+					a1 := r_s4
+					a2 := r_s3
 					addr @t0, _hstr_4542
 					a3 := t0
 					t0 = 4
@@ -6442,7 +6397,7 @@ mex_text_compile_to_mexb:
 						invoke parse_mesh_decl
 						t0 := r0
 						t0 = sext32(t0)
-						mem64[stack + frame.l14] = t0
+						r_s0 := t0
 					else
 						// @loc mex_text.hydro:847
 						t0 = 0
@@ -6455,11 +6410,10 @@ mex_text_compile_to_mexb:
 				end
 			end
 			// @loc mex_text.hydro:849
-			t0 = mem64[stack + frame.l14]
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
+				t0 := r_s0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L199
@@ -6468,9 +6422,9 @@ mex_text_compile_to_mexb:
 			.L218:
 			// @loc mex_text.hydro:853
 			// @loc mex_text.hydro:854
-			r_s3 = 0
+			r_s4 = 0
 			// @loc mex_text.hydro:855
-			r_s2 = 0
+			r_s3 = 0
 			// @loc mex_text.hydro:857
 			// @loc mex_text.hydro:858
 			addr_stack @t0, frame.l30
@@ -6478,7 +6432,7 @@ mex_text_compile_to_mexb:
 			a1 = 48
 			invoke smem.zero
 			t0 := r0
-			r_s1 := t0
+			r_s2 := t0
 			// @loc mex_text.hydro:859
 			addr_stack @t0, frame.l30
 			t0 += 1
@@ -6538,12 +6492,12 @@ mex_text_compile_to_mexb:
 					mem64[stack + frame.l31] = r0
 					t0 := r1
 					t0 = sext32(t0)
-					mem64[stack + frame.l32] = t0
+					r_s1 := t0
 					// @loc mex_text.hydro:871
-					if t0 ~= 0 then
+					if r_s1 ~= 0 then
 						t0 = 0
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l32]
+						t0 := r_s1
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
 						goto .L199
@@ -6588,12 +6542,12 @@ mex_text_compile_to_mexb:
 					movi @t0, 2147483647
 					mem64[stack + frame.l36] = t0
 					// @loc mex_text.hydro:878
-					r_s0 = 0
+					r_s1 = 0
 					// @loc mex_text.hydro:879
 					.L219:
 					addr_stack @t0, frame.l7
 					t0 = mem32[t0 + 52]
-					if r_s0 >=u t0 then
+					if r_s1 >=u t0 then
 						goto .L220
 					end
 					// @loc mex_text.hydro:880
@@ -6603,7 +6557,7 @@ mex_text_compile_to_mexb:
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 120]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s1
 					t0 <<= 5
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
@@ -6612,7 +6566,7 @@ mex_text_compile_to_mexb:
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:882
 					addr_stack @t0, frame.l38
 					t0 = mem32[t0]
@@ -6773,14 +6727,14 @@ mex_text_compile_to_mexb:
 						mem64[stack + frame.l36] = t0
 					end
 					// @loc mex_text.hydro:891
-					r_s0:32 += 1
+					r_s1:32 += 1
 					goto .L219
 					.L220:
 					// @loc mex_text.hydro:895
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 128]
-					t0 += r_s2
-					r_s4 := t0
+					t0 += r_s3
+					mem64[stack + frame.l45] = t0
 					// @loc mex_text.hydro:896
 					// @loc mex_text.hydro:897
 					addr_stack @t0, frame.l46
@@ -6788,7 +6742,7 @@ mex_text_compile_to_mexb:
 					a1 = 32
 					invoke smem.zero
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:898
 					addr_stack @t0, frame.l46
 					mem64[stack + frame.e0] = t0
@@ -6846,7 +6800,7 @@ mex_text_compile_to_mexb:
 					t0 = 0
 					mem32[t1] = t0
 					// @loc mex_text.hydro:905
-					t0 := r_s2
+					t0 := r_s3
 					t0 += 32
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l7
@@ -6862,15 +6816,15 @@ mex_text_compile_to_mexb:
 						goto .L199
 					end
 					// @loc mex_text.hydro:906
-					a0 := r_s4
+					a0 = mem64[stack + frame.l45]
 					addr_stack @t0, frame.l46
 					a1 := t0
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:907
-					r_s2 += 32
+					r_s3 += 32
 					// @loc mex_text.hydro:909
 					// @loc mex_text.hydro:910
 					addr_stack @t0, frame.l47
@@ -6887,7 +6841,7 @@ mex_text_compile_to_mexb:
 					addr_stack @t0, frame.l47
 					t0 += 8
 					t1 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l45]
 					mem64[t1] = t0
 					// @loc mex_text.hydro:913
 					addr_stack @t0, frame.l47
@@ -6915,7 +6869,7 @@ mex_text_compile_to_mexb:
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s4
 					t0 <<= 5
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
@@ -6926,16 +6880,16 @@ mex_text_compile_to_mexb:
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:917
-					r_s3:32 += 1
+					r_s4:32 += 1
 					// @loc mex_text.hydro:920
 					addr_stack @t0, frame.l7
 					t0 = mem32[t0 + 52]
 					t0 <<= 3
 					mem64[stack + frame.l48] = t0
 					// @loc mex_text.hydro:921
-					t0 := r_s2
+					t0 := r_s3
 					t1 = mem64[stack + frame.l48]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
@@ -6954,15 +6908,15 @@ mex_text_compile_to_mexb:
 					// @loc mex_text.hydro:922
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 128]
-					t0 += r_s2
-					r_s4 := t0
+					t0 += r_s3
+					mem64[stack + frame.l49] = t0
 					// @loc mex_text.hydro:923
-					r_s0 = 0
+					r_s1 = 0
 					// @loc mex_text.hydro:924
 					.L221:
 					addr_stack @t0, frame.l7
 					t0 = mem32[t0 + 52]
-					if r_s0 >=u t0 then
+					if r_s1 >=u t0 then
 						goto .L222
 					end
 					// @loc mex_text.hydro:925
@@ -6972,7 +6926,7 @@ mex_text_compile_to_mexb:
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 120]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s1
 					t0 <<= 5
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
@@ -6981,7 +6935,7 @@ mex_text_compile_to_mexb:
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:927
 					addr_stack @t0, frame.l50
 					t0 = mem32[t0]
@@ -7146,20 +7100,20 @@ mex_text_compile_to_mexb:
 					invoke mex.mex_lattice_encode_vpos
 					t0 := r0
 					t0 = sext32(t0)
-					mem64[stack + frame.l14] = t0
+					r_s0 := t0
 					// @loc mex_text.hydro:935
-					if t0 ~= 0 then
+					if r_s0 ~= 0 then
 						t0 = 0
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l14]
+						t0 := r_s0
 						r1 := t0
 						r0 = mem64[stack + frame.e0]
 						goto .L199
 					end
 					// @loc mex_text.hydro:936
-					t0 := r_s4
+					t0 = mem64[stack + frame.l49]
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s1
 					t0 <<= 3
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
@@ -7170,14 +7124,14 @@ mex_text_compile_to_mexb:
 					a2 = 8
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:937
-					r_s0:32 += 1
+					r_s1:32 += 1
 					goto .L221
 					.L222:
 					// @loc mex_text.hydro:939
 					t0 = mem64[stack + frame.l48]
-					r_s2 += t0
+					r_s3 += t0
 					// @loc mex_text.hydro:941
 					addr_stack @t0, frame.l47
 					t1 := t0
@@ -7193,7 +7147,7 @@ mex_text_compile_to_mexb:
 					addr_stack @t0, frame.l47
 					t0 += 8
 					t1 := t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l49]
 					mem64[t1] = t0
 					// @loc mex_text.hydro:944
 					addr_stack @t0, frame.l47
@@ -7223,7 +7177,7 @@ mex_text_compile_to_mexb:
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 := r_s3
+					t0 := r_s4
 					t0 <<= 5
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
@@ -7234,9 +7188,9 @@ mex_text_compile_to_mexb:
 					a2 = 32
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 					// @loc mex_text.hydro:948
-					r_s3:32 += 1
+					r_s4:32 += 1
 				end
 			else
 				// @loc mex_text.hydro:951
@@ -7256,7 +7210,7 @@ mex_text_compile_to_mexb:
 				a1 = 64
 				invoke smem.zero
 				t0 := r0
-				r_s1 := t0
+				r_s2 := t0
 				// @loc mex_text.hydro:958
 				addr_stack @t0, frame.l30
 				t0 = mem8[t0]
@@ -7310,7 +7264,7 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:967
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0 + 128]
-				t0 += r_s2
+				t0 += r_s3
 				r_s0 := t0
 				// @loc mex_text.hydro:968
 				addr_stack @t0, frame.l58
@@ -7318,10 +7272,10 @@ mex_text_compile_to_mexb:
 				a1 := r_s0
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0 + 136]
-				t0 -= r_s2
+				t0 -= r_s3
 				a2 := t0
 				invoke mmat.mex_build_mats
-				r_s4 := r0
+				r_s1 := r0
 				t0 := r1
 				t0 = sext32(t0)
 				mem64[stack + frame.l61] = t0
@@ -7335,7 +7289,7 @@ mex_text_compile_to_mexb:
 					goto .L199
 				end
 				// @loc mex_text.hydro:970
-				r_s2 += r_s4
+				r_s3 += r_s1
 				// @loc mex_text.hydro:972
 				// @loc mex_text.hydro:973
 				addr_stack @t0, frame.l62
@@ -7358,7 +7312,7 @@ mex_text_compile_to_mexb:
 				addr_stack @t0, frame.l62
 				t0 += 16
 				t1 := t0
-				t0 := r_s4
+				t0 := r_s1
 				mem64[t1] = t0
 				// @loc mex_text.hydro:977
 				addr_stack @t0, frame.l62
@@ -7382,7 +7336,7 @@ mex_text_compile_to_mexb:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 := r_s4
 				t0 <<= 5
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
@@ -7393,9 +7347,9 @@ mex_text_compile_to_mexb:
 				a2 = 32
 				invoke smem.copy
 				t0 := r0
-				r_s1 := t0
+				r_s2 := t0
 				// @loc mex_text.hydro:980
-				r_s3:32 += 1
+				r_s4:32 += 1
 			end
 			// @loc mex_text.hydro:984
 			addr_stack @t0, frame.l7
@@ -7406,16 +7360,16 @@ mex_text_compile_to_mexb:
 				t0 = mem32[t0 + 32]
 				t1 = 48
 				t0 *= t1
-				r_s4 := t0
+				r_s1 := t0
 				// @loc mex_text.hydro:986
 				addr_stack @t0, frame.l7
 				t0 = mem32[t0 + 60]
 				t1 := t0
-				t0 := r_s4
+				t0 := r_s1
 				t0 += t1
 				mem64[stack + frame.l64] = t0
 				// @loc mex_text.hydro:987
-				t0 := r_s2
+				t0 := r_s3
 				t1 = mem64[stack + frame.l64]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
@@ -7434,7 +7388,7 @@ mex_text_compile_to_mexb:
 				// @loc mex_text.hydro:988
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0 + 128]
-				t0 += r_s2
+				t0 += r_s3
 				mem64[stack + frame.l65] = t0
 				// @loc mex_text.hydro:990
 				r_s0 = 0
@@ -7462,7 +7416,7 @@ mex_text_compile_to_mexb:
 				a2 = 48
 				invoke smem.copy
 				t0 := r0
-				r_s1 := t0
+				r_s2 := t0
 				// @loc mex_text.hydro:994
 				addr_stack @t0, frame.l67
 				t0 = mem32[t0 + 4]
@@ -7473,7 +7427,7 @@ mex_text_compile_to_mexb:
 					addr_stack @t0, frame.l67
 					t0 += 40
 					mem64[stack + frame.e0] = t0
-					t0:32 := r_s4:32
+					t0:32 := r_s1:32
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.e0]
 					t0 = mem32[t0]
@@ -7497,7 +7451,7 @@ mex_text_compile_to_mexb:
 				a2 = 48
 				invoke smem.copy
 				t0 := r0
-				r_s1 := t0
+				r_s2 := t0
 				// @loc mex_text.hydro:998
 				r_s0:32 += 1
 				goto .L223
@@ -7508,7 +7462,7 @@ mex_text_compile_to_mexb:
 				if t0 >u 0 then
 					// @loc mex_text.hydro:1001
 					t0 = mem64[stack + frame.l65]
-					t0 += r_s4
+					t0 += r_s1
 					a0 := t0
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 88]
@@ -7518,11 +7472,11 @@ mex_text_compile_to_mexb:
 					a2 := t0
 					invoke smem.copy
 					t0 := r0
-					r_s1 := t0
+					r_s2 := t0
 				end
 				// @loc mex_text.hydro:1003
 				t0 = mem64[stack + frame.l64]
-				r_s2 += t0
+				r_s3 += t0
 				// @loc mex_text.hydro:1005
 				// @loc mex_text.hydro:1006
 				addr_stack @t0, frame.l68
@@ -7569,7 +7523,7 @@ mex_text_compile_to_mexb:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 := r_s4
 				t0 <<= 5
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
@@ -7580,9 +7534,9 @@ mex_text_compile_to_mexb:
 				a2 = 32
 				invoke smem.copy
 				t0 := r0
-				r_s1 := t0
+				r_s2 := t0
 				// @loc mex_text.hydro:1013
-				r_s3:32 += 1
+				r_s4:32 += 1
 			end
 			// @loc mex_text.hydro:1016
 			addr_stack @t0, frame.l30
@@ -7594,7 +7548,7 @@ mex_text_compile_to_mexb:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			a2 := r_s3
+			a2 := r_s4
 			a3 = mem64[stack + frame.l4]
 			t0 = mem64[stack + frame.l5]
 			if_abi win64_x64
@@ -7608,11 +7562,11 @@ mex_text_compile_to_mexb:
 			r_s0 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			mem64[stack + frame.l70] = t0
+			r_s1 := t0
 			// @loc mex_text.hydro:1017
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l70]
+			t0 := r_s1
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
 			.L199:
@@ -8321,9 +8275,9 @@ tw_put_f32:
 // @hydro-local mex_text_write_material name const*u8 mex_text.hydro 1109 1 1 0 8 7
 // @hydro-local mex_text_write_material name_len usize mex_text.hydro 1109 1 2 0 8 7
 // @hydro-local mex_text_write_material params const*mmat.MexMaterialParams mex_text.hydro 1109 1 0 0 8 7
-// @hydro-local mex_text_write_material out_buf *u8 mex_text.hydro 1109 1 3 0 8 7
-// @hydro-local mex_text_write_material out_cap usize mex_text.hydro 1109 1 4 0 8 7
-// @hydro-local mex_text_write_material vrc i32 mex_text.hydro 1111 0 0 32 4 2
+// @hydro-local mex_text_write_material out_buf *u8 mex_text.hydro 1109 1 4 0 8 7
+// @hydro-local mex_text_write_material out_cap usize mex_text.hydro 1109 0 0 32 8 3
+// @hydro-local mex_text_write_material vrc i32 mex_text.hydro 1111 1 3 0 4 6
 // @hydro-local mex_text_write_material w TextWriter mex_text.hydro 1114 0 0 40 32 2
 // @hydro-local mex_text_write_material wf u32 mex_text.hydro 1172 1 0 0 4 6
 // @loc mex_text.hydro:1109
@@ -8341,12 +8295,12 @@ mex_text_write_material:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l5: u64, l6: u8[32]), align 16
-			r_s4 := t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l4: u64, l6: u8[32]), align 16
+			mem64[stack + frame.l4] = t0
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			r_s3 := a3
+			r_s4 := a3
 			// @loc mex_text.hydro:1110
 			a0 := r_s1
 			a1 = 0
@@ -8369,12 +8323,12 @@ mex_text_write_material:
 			invoke mmat.mex_validate_material_params
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l5] = t0
+			r_s3 := t0
 			// @loc mex_text.hydro:1112
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l5]
+				t0 := r_s3
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L247
@@ -8383,13 +8337,13 @@ mex_text_write_material:
 			// @loc mex_text.hydro:1115
 			addr_stack @t0, frame.l6
 			t1 := t0
-			t0 := r_s3
+			t0 := r_s4
 			mem64[t1] = t0
 			// @loc mex_text.hydro:1116
 			addr_stack @t0, frame.l6
 			t0 += 8
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l4]
 			mem64[t1] = t0
 			// @loc mex_text.hydro:1117
 			addr_stack @t0, frame.l6
@@ -9248,7 +9202,7 @@ end
 // @hydro-input kind=asm path=std/crypto/blake3.asm ver=1.0.0 blake3=5b3a127ee789c7424268bafe70c9ffbad9437cbf3587f31ee547329a9586d7bf
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=a927fbcae4b9ff9543a3e94425209cc0d27ec22c11d6905be9afd88df9f041be
-// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=47cecaea0a12435bc2b0a427fa6358dab793b7b4fb5210007a8fa4e70aada345
+// @hydro-input kind=asm path=std/scene/mex.asm ver=1.0.0 blake3=8d25df74364250302bb59b0e11131ffc698631d50c870ad76d468a635376bf28
+// @hydro-input kind=asm path=std/scene/mex_mat.asm ver=1.0.0 blake3=672ec175af57c72b8977d8b0af2b89451b41c708be9ab72376537985b265bd54
 // @hydro-input kind=hydro path=std/scene/mex_text.hydro ver=1.0.0 blake3=4538a7b206bbfa3f74b74f5f68aa0ab7a8b9659d83c9ddfc80038ba8755eac62
 // @hydro-provenance-end
