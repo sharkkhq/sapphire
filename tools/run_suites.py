@@ -124,6 +124,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-math-ops", "bash tests/test_std_math_ops.sh", 1.5),
         Suite("test-std-bigint", "bash tests/test_std_bigint.sh", 2.0),
         Suite("test-std-bigrat", "bash tests/test_std_bigrat.sh", 2.0),
+        Suite("test-std-softfp", "bash tests/test_std_softfp.sh", 2.0),
         Suite("test-std-immix-tzif", "bash tests/test_std_immix_tzif.sh", 2.0),
         Suite("test-std-archive", "bash tests/test_std_archive.sh", 2.0),
         Suite("test-std-sha512", "bash tests/test_std_sha512.sh", 1.5),

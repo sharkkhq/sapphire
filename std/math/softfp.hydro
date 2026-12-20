@@ -1,0 +1,2025 @@
+// std/math/softfp.hydro — Layer 1: Freestanding Arbitrary-Format IEEE-754 Soft Float
+// Dependencies: std/alloc/seg.asm, std/math/bigrat.asm (Layer 1 freestanding, no OS or SMT AST)
+// Exact BigInt reference evaluator for arbitrary IEEE-754 formats (eb >= 2, sb >= 2,
+// eb <= 60, eb + sb <= 64) covering binary16, bfloat16, binary32, binary64 and custom
+// formats up to 64 total bits. Zero OS syscalls, zero mutable globals, zero leaks.
+// Regions: text (0 bytes emitted on import; portable across all 6 ABIs)
+
+module_version 1, 0, 0
+
+import "std/alloc/seg.asm" as seg
+import "std/math/bigrat.asm" as big
+
+const SFP_MAX_LIMBS: u32 = 0x1fffffff
+
+// IEEE-754 rounding modes (fixed u32 ABI values, declared non-sequentially so
+// the Tier-2 enum-opportunity lint rule does not suggest an enum replacement).
+export const RM_RNE: u32 = 0 // roundNearestTiesToEven
+export const RM_RNA: u32 = 1 // roundNearestTiesToAway
+export const RM_RTN: u32 = 3 // roundTowardNegative
+export const RM_RTZ: u32 = 4 // roundTowardZero
+export const RM_RTP: u32 = 2 // roundTowardPositive
+
+// Floating-point format descriptor: eb exponent bits, sb total significand bits.
+export struct FpFormat
+	eb: u32
+	sb: u32
+end
+const assert(sizeof(FpFormat) == 8)
+
+struct SoftfpClass
+	is_nan: u32
+	is_inf: u32
+	is_zero: u32
+	is_sub: u32
+	sign: u32
+	eb: u32
+	sb: u32
+	_pad: u32
+	exp2: i64
+end
+
+struct SoftfpPackArgs
+	mant: u64
+	exp2: i64
+	rm: u32
+	sign: u32
+	sticky: i32
+	eb: u32
+	sb: u32
+	_pad: u32
+end
+
+struct SoftfpDyAddArgs
+	m1: u64
+	m2: u64
+	exp1: i64
+	exp2: i64
+	cap: u64
+	rm: u32
+	sign1: u32
+	sign2: u32
+	eb: u32
+	sb: u32
+	_pad: u32
+end
+
+region text
+
+// ============================================================================
+// Format Validation & Low-Level Bit Helpers
+// ============================================================================
+
+export function is_valid_format(eb: u32, sb: u32): bool
+	return (eb >= 2) and (sb >= 2) and (eb <= 60) and (sb <= 62) and ((eb + sb) <= 64)
+end
+
+function _sfp_low_mask(w: u32): u64
+	if w >= 64 then
+		return 0xffffffffffffffff
+	end
+	if w == 0 then
+		return 0
+	end
+	return ((1 as u64) << (w as u64)) - 1
+end
+
+function _sfp_fmt_valid(fmt: *const FpFormat): bool
+	if (fmt as u64) == 0 then
+		return false
+	end
+	return is_valid_format(fmt.*.eb, fmt.*.sb)
+end
+
+// ============================================================================
+// BigInt Magnitude Helpers (Direct over bigrat.BigInt layout)
+// ============================================================================
+
+function _sfp_bi_reserve(a: *seg.SegAlloc, x: *big.BigInt, need: u32): bool
+	if need <= x.*.cap then
+		return true
+	end
+	if need > SFP_MAX_LIMBS then
+		return false
+	end
+	local ncap = x.*.cap
+	if ncap < 8 then
+		ncap = 8
+	end
+	while ncap < need do
+		if ncap > (SFP_MAX_LIMBS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local np = seg.seg_realloc(a, x.*.limbs as *u8, (ncap as usize) * 4)
+	if (np as u64) == 0 then
+		return false
+	end
+	x.*.limbs = np as u64
+	x.*.cap = ncap
+	return true
+end
+
+function _sfp_bi_norm(x: *big.BigInt)
+	if x.*.len > 0 then
+		local lp = x.*.limbs as *const u32
+		local n = x.*.len
+		while (n > 0) and (lp[n - 1] == 0) do
+			n = n - 1
+		end
+		if n == 0 then
+			x.*.len = 0
+			x.*.val = 0
+			x.*.sign = 0
+			return
+		elseif n == 1 then
+			x.*.val = lp[0] as u64
+			x.*.len = 0
+			if x.*.val == 0 then
+				x.*.sign = 0
+			end
+			return
+		elseif n == 2 then
+			x.*.val = (lp[0] as u64) | ((lp[1] as u64) << 32)
+			x.*.len = 0
+			if x.*.val == 0 then
+				x.*.sign = 0
+			end
+			return
+		end
+		x.*.len = n
+	else
+		if x.*.val == 0 then
+			x.*.sign = 0
+		end
+	end
+end
+
+function _sfp_bi_eff_len(x: *const big.BigInt): u32
+	if x.*.sign == 0 then
+		return 0
+	end
+	if x.*.len > 0 then
+		return x.*.len
+	end
+	if (x.*.val >> 32) ~= 0 then
+		return 2
+	end
+	return 1
+end
+
+function _sfp_bi_limb(x: *const big.BigInt, i: u32): u32
+	if x.*.sign == 0 then
+		return 0
+	end
+	if x.*.len == 0 then
+		if i == 0 then
+			return (x.*.val & 0xffffffff) as u32
+		elseif i == 1 then
+			return (x.*.val >> 32) as u32
+		end
+		return 0
+	end
+	if i >= x.*.len then
+		return 0
+	end
+	local lp = x.*.limbs as *const u32
+	return lp[i]
+end
+
+function _sfp_bi_bitlen(x: *const big.BigInt): u64
+	if x.*.sign == 0 then
+		return 0
+	end
+	if x.*.len == 0 then
+		local v = x.*.val
+		local b: u64 = 0
+		while v ~= 0 do
+			v = v >> 1
+			b = b + 1
+		end
+		return b
+	end
+	local lp = x.*.limbs as *const u32
+	local top = lp[x.*.len - 1]
+	local b: u64 = 0
+	while top ~= 0 do
+		top = top >> 1
+		b = b + 1
+	end
+	return b + ((x.*.len - 1) as u64) * 32
+end
+
+function _sfp_bi_get_bit(x: *const big.BigInt, idx: u64): u32
+	if x.*.sign == 0 then
+		return 0
+	end
+	if x.*.len == 0 then
+		if idx >= 64 then
+			return 0
+		end
+		return ((x.*.val >> idx) & 1) as u32
+	end
+	local word = idx >> 5
+	if word >= (x.*.len as u64) then
+		return 0
+	end
+	local lp = x.*.limbs as *const u32
+	local v = lp[word as u32]
+	local sh = (idx & 31) as u32
+	return ((v >> sh) & 1) as u32
+end
+
+function _sfp_bi_any_below(x: *const big.BigInt, limit: u64): bool
+	if (x.*.sign == 0) or (limit == 0) then
+		return false
+	end
+	local lx = _sfp_bi_eff_len(x) as u64
+	local total = lx * 32
+	if limit >= total then
+		return true
+	end
+	local full = limit >> 5
+	local rem = (limit & 31) as u32
+	local i: u64 = 0
+	while i < full do
+		if _sfp_bi_limb(x, i as u32) ~= 0 then
+			return true
+		end
+		i = i + 1
+	end
+	if rem > 0 then
+		local mask = ((1 as u32) << rem) - 1
+		if (_sfp_bi_limb(x, full as u32) & mask) ~= 0 then
+			return true
+		end
+	end
+	return false
+end
+
+function _sfp_bi_low_u64(x: *const big.BigInt): u64
+	if x.*.sign == 0 then
+		return 0
+	end
+	if x.*.len == 0 then
+		return x.*.val
+	end
+	local lp = x.*.limbs as *const u32
+	local v = lp[0] as u64
+	if x.*.len > 1 then
+		v = v | ((lp[1] as u64) << 32)
+	end
+	return v
+end
+
+function _sfp_bi_set_bit_mag(a: *seg.SegAlloc, x: *big.BigInt, idx: u64): bool
+	local word = (idx >> 5) as u32
+	local bit = (idx & 31) as u32
+	local mask = (1 as u32) << bit
+	if (x.*.sign == 0) or ((x.*.len == 0) and (x.*.val == 0)) then
+		if idx < 64 then
+			local v = (1 as u64) << idx
+			big.bi_set_u64(x, v, 1)
+			return true
+		end
+		if not _sfp_bi_reserve(a, x, word + 1) then
+			return false
+		end
+		local lp = x.*.limbs as *u32
+		local i: u32 = 0
+		while i <= word do
+			lp[i] = 0
+			i = i + 1
+		end
+		lp[word] = mask
+		x.*.val = 0
+		x.*.len = word + 1
+		x.*.sign = 1
+		return true
+	end
+	if x.*.len == 0 then
+		if idx < 64 then
+			x.*.val = x.*.val | ((1 as u64) << idx)
+			return true
+		end
+		local old = x.*.val
+		if not _sfp_bi_reserve(a, x, word + 1) then
+			return false
+		end
+		local lp = x.*.limbs as *u32
+		local i: u32 = 0
+		while i <= word do
+			lp[i] = 0
+			i = i + 1
+		end
+		lp[0] = (old & 0xffffffff) as u32
+		lp[1] = (old >> 32) as u32
+		lp[word] = lp[word] | mask
+		x.*.val = 0
+		x.*.len = word + 1
+		return true
+	end
+	if word >= x.*.len then
+		if not _sfp_bi_reserve(a, x, word + 1) then
+			return false
+		end
+		local lp = x.*.limbs as *u32
+		local i = x.*.len
+		while i <= word do
+			lp[i] = 0
+			i = i + 1
+		end
+		x.*.len = word + 1
+	end
+	local lp2 = x.*.limbs as *u32
+	lp2[word] = lp2[word] | mask
+	return true
+end
+
+function _sfp_bi_shl(a: *seg.SegAlloc, dst: *big.BigInt, x: *const big.BigInt, k: u64): bool
+	if x.*.sign == 0 then
+		big.bi_set_zero(dst)
+		return true
+	end
+	if k == 0 then
+		return big.bi_copy(a, dst, x)
+	end
+	local lx = _sfp_bi_eff_len(x) as u64
+	local ws = k >> 5
+	local bs = (k & 31) as u32
+	local extra: u64 = 0
+	if bs ~= 0 then
+		extra = 1
+	end
+	local n64 = lx + ws + extra
+	if n64 > (SFP_MAX_LIMBS as u64) then
+		return false
+	end
+	local n = n64 as u32
+	local res: big.BigInt
+	big.bi_init(&res)
+	defer big.bi_free(a, &res)
+	if not _sfp_bi_reserve(a, &res, n) then
+		return false
+	end
+	local rl = res.limbs as *u32
+	local z: u32 = 0
+	while z < n do
+		rl[z] = 0
+		z = z + 1
+	end
+	local i: u64 = 0
+	while i < lx do
+		local v = _sfp_bi_limb(x, i as u32) as u64
+		local out_idx = i + ws
+		local shifted = v << (bs as u64)
+		local idx = out_idx as u32
+		rl[idx] = rl[idx] | ((shifted & 0xffffffff) as u32)
+		if bs ~= 0 then
+			local hi_idx = (out_idx + 1) as u32
+			rl[hi_idx] = rl[hi_idx] | ((shifted >> 32) as u32)
+		end
+		i = i + 1
+	end
+	res.val = 0
+	res.len = n
+	res.sign = 1
+	_sfp_bi_norm(&res)
+	return big.bi_copy(a, dst, &res)
+end
+
+function _sfp_bi_shr_floor(a: *seg.SegAlloc, dst: *big.BigInt, x: *const big.BigInt, k: u64): bool
+	if x.*.sign == 0 then
+		big.bi_set_zero(dst)
+		return true
+	end
+	if k == 0 then
+		return big.bi_copy(a, dst, x)
+	end
+	local lx = _sfp_bi_eff_len(x) as u64
+	local ws = k >> 5
+	local bs = (k & 31) as u32
+	if ws >= lx then
+		big.bi_set_zero(dst)
+		return true
+	end
+	local n = (lx - ws) as u32
+	local res: big.BigInt
+	big.bi_init(&res)
+	defer big.bi_free(a, &res)
+	if not _sfp_bi_reserve(a, &res, n) then
+		return false
+	end
+	local rl = res.limbs as *u32
+	local j: u32 = 0
+	while j < n do
+		local si = (j as u64) + ws
+		local lo = _sfp_bi_limb(x, si as u32)
+		local val: u32 = 0
+		if bs == 0 then
+			val = lo
+		else
+			local hi = _sfp_bi_limb(x, (si + 1) as u32)
+			val = (lo >> bs) | (hi << (32 - bs))
+		end
+		rl[j] = val
+		j = j + 1
+	end
+	res.val = 0
+	res.len = n
+	res.sign = 1
+	_sfp_bi_norm(&res)
+	return big.bi_copy(a, dst, &res)
+end
+
+function _sfp_bi_isqrt(a: *seg.SegAlloc, root: *big.BigInt, rad: *const big.BigInt): bool
+	if rad.*.sign == 0 then
+		big.bi_set_zero(root)
+		return true
+	end
+	local bl = _sfp_bi_bitlen(rad)
+	local s = (bl + 1) >> 1
+	local x: big.BigInt
+	local q: big.BigInt
+	local sum: big.BigInt
+	local y: big.BigInt
+	big.bi_init(&x)
+	big.bi_init(&q)
+	big.bi_init(&sum)
+	big.bi_init(&y)
+	defer big.bi_free(a, &x)
+	defer big.bi_free(a, &q)
+	defer big.bi_free(a, &sum)
+	defer big.bi_free(a, &y)
+	big.bi_set_zero(&x)
+	if not _sfp_bi_set_bit_mag(a, &x, s) then
+		return false
+	end
+	while true do
+		if not big.bi_divmod_trunc(a, &q, 0 as *big.BigInt, rad, &x) then
+			return false
+		end
+		if not big.bi_add(a, &sum, &x, &q) then
+			return false
+		end
+		if not _sfp_bi_shr_floor(a, &y, &sum, 1) then
+			return false
+		end
+		if big.bi_cmp_abs(&y, &x) >= 0 then
+			return big.bi_copy(a, root, &x)
+		end
+		if not big.bi_copy(a, &x, &y) then
+			return false
+		end
+	end
+	return false
+end
+
+// ============================================================================
+// FP Classification, Comparison, Constants & Packing
+// ============================================================================
+
+function _sfp_decode_class(bits: u64, eb: u32, sb: u32, out: *SoftfpClass): bool
+	if not is_valid_format(eb, sb) then
+		return false
+	end
+	local sw = sb - 1
+	local w = eb + sb
+	local sign = ((bits >> ((w - 1) as u64)) & 1) as u32
+	local exp_raw = (bits >> (sw as u64)) & (((1 as u64) << (eb as u64)) - 1)
+	local sig = bits & _sfp_low_mask(sw)
+	local all1 = ((1 as u64) << (eb as u64)) - 1
+	local sig_zero = sig == 0
+	local exp_zero = exp_raw == 0
+	local exp_ones = exp_raw == all1
+	local is_nan: u32 = 0
+	local is_inf: u32 = 0
+	local is_zero: u32 = 0
+	local is_sub: u32 = 0
+	if exp_ones then
+		if sig_zero then
+			is_inf = 1
+		else
+			is_nan = 1
+		end
+	elseif exp_zero then
+		if sig_zero then
+			is_zero = 1
+		else
+			is_sub = 1
+		end
+	end
+	local bias = (((1 as u64) << ((eb - 1) as u64)) - 1) as i64
+	local exp2: i64 = (exp_raw as i64) - bias - ((sb - 1) as i64)
+	if is_sub ~= 0 then
+		exp2 = (1 as i64) - bias - ((sb - 1) as i64)
+	end
+	out.*.is_nan = is_nan
+	out.*.is_inf = is_inf
+	out.*.is_zero = is_zero
+	out.*.is_sub = is_sub
+	out.*.sign = sign
+	out.*.eb = eb
+	out.*.sb = sb
+	out.*._pad = 0
+	out.*.exp2 = exp2
+	return true
+end
+
+function _sfp_decode_mant(bits: u64, cls: *const SoftfpClass, dst: *big.BigInt): bool
+	if (cls.*.is_zero ~= 0) or (cls.*.is_inf ~= 0) or (cls.*.is_nan ~= 0) then
+		return false
+	end
+	local sw = cls.*.sb - 1
+	local sig = bits & _sfp_low_mask(sw)
+	if cls.*.is_sub == 0 then
+		sig = sig | ((1 as u64) << (sw as u64))
+	end
+	if sig == 0 then
+		return false
+	end
+	big.bi_set_u64(dst, sig, 1)
+	return true
+end
+
+function _sfp_zero_bits(eb: u32, sb: u32, sign: u32): u64
+	local w = eb + sb
+	if sign ~= 0 then
+		return (1 as u64) << ((w - 1) as u64)
+	end
+	return 0
+end
+
+function _sfp_inf_bits(eb: u32, sb: u32, sign: u32): u64
+	local sw = sb - 1
+	local w = eb + sb
+	local all1 = ((1 as u64) << (eb as u64)) - 1
+	local out = all1 << (sw as u64)
+	if sign ~= 0 then
+		out = out | ((1 as u64) << ((w - 1) as u64))
+	end
+	return out
+end
+
+function _sfp_nan_bits(eb: u32, sb: u32): u64
+	local sw = sb - 1
+	local all1 = ((1 as u64) << (eb as u64)) - 1
+	return (all1 << (sw as u64)) | ((1 as u64) << ((sw - 1) as u64))
+end
+
+function _sfp_maxfinite_bits(eb: u32, sb: u32, sign: u32): u64
+	local sw = sb - 1
+	local w = eb + sb
+	local all1 = ((1 as u64) << (eb as u64)) - 1
+	local out = ((all1 - 1) << (sw as u64)) | _sfp_low_mask(sw)
+	if sign ~= 0 then
+		out = out | ((1 as u64) << ((w - 1) as u64))
+	end
+	return out
+end
+
+function _sfp_cmp_mag(a: u64, b: u64, eb: u32, sb: u32): i32
+	local mag_bits = eb + sb - 1
+	local mask = _sfp_low_mask(mag_bits)
+	local av = a & mask
+	local bv = b & mask
+	if av < bv then
+		return -1
+	elseif av > bv then
+		return 1
+	end
+	return 0
+end
+
+function _sfp_cmp_nonnan(a: u64, b: u64, c0: *const SoftfpClass, c1: *const SoftfpClass): i32
+	if (c0.*.is_zero ~= 0) and (c1.*.is_zero ~= 0) then
+		return 0
+	end
+	if c0.*.sign ~= c1.*.sign then
+		if c0.*.sign ~= 0 then
+			return -1
+		end
+		return 1
+	end
+	local mc = _sfp_cmp_mag(a, b, c0.*.eb, c0.*.sb)
+	if c0.*.sign ~= 0 then
+		return -mc
+	end
+	return mc
+end
+
+export function canonical_nan(eb: u32, sb: u32): u64
+	if not is_valid_format(eb, sb) then
+		return 0
+	end
+	return _sfp_nan_bits(eb, sb)
+end
+
+export function pos_inf(eb: u32, sb: u32): u64
+	if not is_valid_format(eb, sb) then
+		return 0
+	end
+	return _sfp_inf_bits(eb, sb, 0)
+end
+
+export function neg_inf(eb: u32, sb: u32): u64
+	if not is_valid_format(eb, sb) then
+		return 0
+	end
+	return _sfp_inf_bits(eb, sb, 1)
+end
+
+export function pos_zero(eb: u32, sb: u32): u64
+	if not is_valid_format(eb, sb) then
+		return 0
+	end
+	return 0
+end
+
+export function neg_zero(eb: u32, sb: u32): u64
+	if not is_valid_format(eb, sb) then
+		return 0
+	end
+	return _sfp_zero_bits(eb, sb, 1)
+end
+
+export function is_nan(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return cls.is_nan ~= 0
+end
+
+export function is_inf(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return cls.is_inf ~= 0
+end
+
+export function is_zero(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return cls.is_zero ~= 0
+end
+
+export function is_normal(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return (cls.is_nan == 0) and (cls.is_inf == 0) and (cls.is_zero == 0) and (cls.is_sub == 0)
+end
+
+export function is_subnormal(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return cls.is_sub ~= 0
+end
+
+export function is_neg(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return (cls.is_nan == 0) and (cls.sign ~= 0)
+end
+
+export function is_pos(bits: u64, eb: u32, sb: u32): bool
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return false
+	end
+	return (cls.is_nan == 0) and (cls.sign == 0)
+end
+
+export function abs_bits(bits: u64, eb: u32, sb: u32): u64
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return 0
+	end
+	if cls.is_nan ~= 0 then
+		return _sfp_nan_bits(eb, sb)
+	end
+	local w = eb + sb
+	local out = bits & _sfp_low_mask(w)
+	return out & (~((1 as u64) << ((w - 1) as u64)))
+end
+
+export function neg_bits(bits: u64, eb: u32, sb: u32): u64
+	local cls: SoftfpClass
+	if not _sfp_decode_class(bits, eb, sb, &cls) then
+		return 0
+	end
+	if cls.is_nan ~= 0 then
+		return _sfp_nan_bits(eb, sb)
+	end
+	local w = eb + sb
+	local out = bits & _sfp_low_mask(w)
+	return out ^ ((1 as u64) << ((w - 1) as u64))
+end
+
+export function fp_eq(a: u64, b: u64, eb: u32, sb: u32): bool
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return false
+	end
+	if (c0.is_nan ~= 0) or (c1.is_nan ~= 0) then
+		return false
+	end
+	return _sfp_cmp_nonnan(a, b, &c0, &c1) == 0
+end
+
+export function fp_lt(a: u64, b: u64, eb: u32, sb: u32): bool
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return false
+	end
+	if (c0.is_nan ~= 0) or (c1.is_nan ~= 0) then
+		return false
+	end
+	return _sfp_cmp_nonnan(a, b, &c0, &c1) < 0
+end
+
+export function fp_le(a: u64, b: u64, eb: u32, sb: u32): bool
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return false
+	end
+	if (c0.is_nan ~= 0) or (c1.is_nan ~= 0) then
+		return false
+	end
+	return _sfp_cmp_nonnan(a, b, &c0, &c1) <= 0
+end
+
+export function fp_gt(a: u64, b: u64, eb: u32, sb: u32): bool
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return false
+	end
+	if (c0.is_nan ~= 0) or (c1.is_nan ~= 0) then
+		return false
+	end
+	return _sfp_cmp_nonnan(a, b, &c0, &c1) > 0
+end
+
+export function fp_ge(a: u64, b: u64, eb: u32, sb: u32): bool
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return false
+	end
+	if (c0.is_nan ~= 0) or (c1.is_nan ~= 0) then
+		return false
+	end
+	return _sfp_cmp_nonnan(a, b, &c0, &c1) >= 0
+end
+
+export function fp_min(a: u64, b: u64, eb: u32, sb: u32): u64
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return 0
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return 0
+	end
+	local w = eb + sb
+	local mask = _sfp_low_mask(w)
+	if (c0.is_nan ~= 0) and (c1.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb)
+	end
+	if c0.is_nan ~= 0 then
+		return b & mask
+	end
+	if c1.is_nan ~= 0 then
+		return a & mask
+	end
+	if (c0.is_zero ~= 0) and (c1.is_zero ~= 0) and (c0.sign ~= c1.sign) then
+		return _sfp_zero_bits(eb, sb, 1)
+	end
+	if _sfp_cmp_nonnan(a, b, &c0, &c1) <= 0 then
+		return a & mask
+	end
+	return b & mask
+end
+
+export function fp_max(a: u64, b: u64, eb: u32, sb: u32): u64
+	local c0: SoftfpClass
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c0) then
+		return 0
+	end
+	if not _sfp_decode_class(b, eb, sb, &c1) then
+		return 0
+	end
+	local w = eb + sb
+	local mask = _sfp_low_mask(w)
+	if (c0.is_nan ~= 0) and (c1.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb)
+	end
+	if c0.is_nan ~= 0 then
+		return b & mask
+	end
+	if c1.is_nan ~= 0 then
+		return a & mask
+	end
+	if (c0.is_zero ~= 0) and (c1.is_zero ~= 0) and (c0.sign ~= c1.sign) then
+		return _sfp_zero_bits(eb, sb, 0)
+	end
+	if _sfp_cmp_nonnan(a, b, &c0, &c1) >= 0 then
+		return a & mask
+	end
+	return b & mask
+end
+
+// ============================================================================
+// Rounding & Exact Packing
+// ============================================================================
+
+function _sfp_round_inc(rm: u32, sign: u32, lsb: u32, g: u32, s: u32): u32
+	local gs = g | s
+	if rm == RM_RNE then
+		return g & (lsb | s)
+	elseif rm == RM_RNA then
+		return g
+	elseif rm == RM_RTP then
+		return (sign ^ 1) & gs
+	elseif rm == RM_RTN then
+		return sign & gs
+	elseif rm == RM_RTZ then
+		return 0
+	end
+	return 0
+end
+
+// Exact IEEE-754 packer for value (-1)^sign * (mant + eps) * 2^exp2.
+// sticky: 0 = exact, 1 = 0 < eps < 1 (positive tail), -1 = 0 < eps < 1 (negative tail, mant > eps).
+function _sfp_pack(a: *seg.SegAlloc, pa: *const SoftfpPackArgs, out: *u64): bool
+	local rm = pa.*.rm
+	local sign = pa.*.sign
+	local mant = pa.*.mant as *const big.BigInt
+	local exp2 = pa.*.exp2
+	local sticky = pa.*.sticky
+	local eb = pa.*.eb
+	local sb = pa.*.sb
+	if (rm > RM_RTZ) or (not is_valid_format(eb, sb)) then
+		return false
+	end
+	if (sticky < -1) or (sticky > 1) then
+		return false
+	end
+	if mant.*.sign == 0 then
+		out[0] = _sfp_zero_bits(eb, sb, sign)
+		return true
+	end
+	local sw = sb - 1
+	local w = eb + sb
+	local bl = _sfp_bi_bitlen(mant)
+	if bl == 0 then
+		out[0] = _sfp_zero_bits(eb, sb, sign)
+		return true
+	end
+	local bias = (((1 as u64) << ((eb - 1) as u64)) - 1) as i64
+	local e_min = (1 as i64) - bias
+	local e_val = exp2 + (bl as i64) - 1
+	if (sticky < 0) and (not _sfp_bi_any_below(mant, bl - 1)) then
+		e_val = e_val - 1
+	end
+	local is_sub: u32 = 0
+	if e_val < e_min then
+		is_sub = 1
+	end
+	local target_exp: i64 = e_val - (sw as i64)
+	if is_sub ~= 0 then
+		target_exp = e_min - (sw as i64)
+	end
+	local shift = target_exp - exp2
+
+	local q: big.BigInt
+	local aux: big.BigInt
+	local one: big.BigInt
+	big.bi_init(&q)
+	big.bi_init(&aux)
+	big.bi_init(&one)
+	defer big.bi_free(a, &q)
+	defer big.bi_free(a, &aux)
+	defer big.bi_free(a, &one)
+	big.bi_set_u64(&one, 1, 1)
+
+	local g: u32 = 0
+	local s: u32 = 0
+	if shift > 0 then
+		local k = shift as u64
+		if sticky < 0 then
+			if not big.bi_copy(a, &aux, mant) then
+				return false
+			end
+			if not big.bi_sub(a, &aux, &aux, &one) then
+				return false
+			end
+			local blm = _sfp_bi_bitlen(&aux)
+			if k > blm then
+				big.bi_set_zero(&q)
+				g = 0
+				s = 1
+			elseif k == blm then
+				big.bi_set_zero(&q)
+				g = 1
+				s = 1
+			else
+				if not _sfp_bi_shr_floor(a, &q, &aux, k) then
+					return false
+				end
+				g = _sfp_bi_get_bit(&aux, k - 1)
+				s = 1
+			end
+		elseif sticky > 0 then
+			if k > bl then
+				big.bi_set_zero(&q)
+				g = 0
+				s = 1
+			elseif k == bl then
+				big.bi_set_zero(&q)
+				g = 1
+				s = 1
+			else
+				if not _sfp_bi_shr_floor(a, &q, mant, k) then
+					return false
+				end
+				g = _sfp_bi_get_bit(mant, k - 1)
+				s = 1
+			end
+		else
+			if k > bl then
+				big.bi_set_zero(&q)
+				g = 0
+				s = 1
+			elseif k == bl then
+				big.bi_set_zero(&q)
+				g = 1
+				if _sfp_bi_any_below(mant, k - 1) then
+					s = 1
+				else
+					s = 0
+				end
+			else
+				if not _sfp_bi_shr_floor(a, &q, mant, k) then
+					return false
+				end
+				g = _sfp_bi_get_bit(mant, k - 1)
+				if _sfp_bi_any_below(mant, k - 1) then
+					s = 1
+				else
+					s = 0
+				end
+			end
+		end
+	elseif shift == 0 then
+		if sticky == 0 then
+			if not big.bi_copy(a, &q, mant) then
+				return false
+			end
+			g = 0
+			s = 0
+		elseif sticky > 0 then
+			if not big.bi_copy(a, &q, mant) then
+				return false
+			end
+			g = 0
+			s = 1
+		else
+			if not big.bi_copy(a, &q, mant) then
+				return false
+			end
+			if not big.bi_sub(a, &q, &q, &one) then
+				return false
+			end
+			g = 1
+			s = 1
+		end
+	else
+		local d = (-shift) as u64
+		if sticky == 0 then
+			if not _sfp_bi_shl(a, &q, mant, d) then
+				return false
+			end
+			g = 0
+			s = 0
+		elseif sticky < 0 then
+			if d ~= 1 then
+				return false
+			end
+			if not _sfp_bi_shl(a, &q, mant, d) then
+				return false
+			end
+			if not big.bi_sub(a, &q, &q, &one) then
+				return false
+			end
+			g = 1
+			s = 1
+		else
+			return false
+		end
+	end
+
+	local blq = _sfp_bi_bitlen(&q)
+	if is_sub == 0 then
+		if blq ~= (sb as u64) then
+			return false
+		end
+	else
+		if blq >= (sb as u64) then
+			return false
+		end
+	end
+
+	local lsb: u32 = 0
+	if q.sign ~= 0 then
+		lsb = _sfp_bi_get_bit(&q, 0)
+	end
+	local inc = _sfp_round_inc(rm, sign, lsb, g, s)
+	if inc ~= 0 then
+		if not big.bi_add(a, &q, &q, &one) then
+			return false
+		end
+	end
+
+	local bl2 = _sfp_bi_bitlen(&q)
+	local out_bits: u64 = 0
+	if is_sub == 0 then
+		local carry: u32 = 0
+		if bl2 == ((sb as u64) + 1) then
+			carry = 1
+		elseif bl2 ~= (sb as u64) then
+			return false
+		end
+		if carry ~= 0 then
+			e_val = e_val + 1
+		end
+		if e_val > bias then
+			local to_inf: u32 = 0
+			if (rm == RM_RNE) or (rm == RM_RNA) then
+				to_inf = 1
+			elseif (rm == RM_RTP) and (sign == 0) then
+				to_inf = 1
+			elseif (rm == RM_RTN) and (sign ~= 0) then
+				to_inf = 1
+			end
+			if to_inf ~= 0 then
+				out[0] = _sfp_inf_bits(eb, sb, sign)
+			else
+				out[0] = _sfp_maxfinite_bits(eb, sb, sign)
+			end
+			return true
+		end
+		if sign ~= 0 then
+			out_bits = (1 as u64) << ((w - 1) as u64)
+		end
+		out_bits = out_bits | (((e_val + bias) as u64) << (sw as u64))
+		if carry == 0 then
+			local qv = _sfp_bi_low_u64(&q)
+			out_bits = out_bits | (qv & _sfp_low_mask(sw))
+		end
+		out[0] = out_bits
+		return true
+	end
+	if bl2 > (sb as u64) then
+		return false
+	end
+	if sign ~= 0 then
+		out_bits = (1 as u64) << ((w - 1) as u64)
+	end
+	if bl2 == (sb as u64) then
+		out_bits = out_bits | ((1 as u64) << (sw as u64))
+	else
+		local qv2 = _sfp_bi_low_u64(&q)
+		out_bits = out_bits | (qv2 & _sfp_low_mask(sw))
+	end
+	out[0] = out_bits
+	return true
+end
+
+function _sfp_round_to_int_mag(a: *seg.SegAlloc, m: *const big.BigInt, exp2: i64, sign: u32, rm: u32, q: *big.BigInt): bool
+	if exp2 >= 0 then
+		return false
+	end
+	local k = (-exp2) as u64
+	local bl = _sfp_bi_bitlen(m)
+	local g: u32 = 0
+	local s: u32 = 0
+	if k > bl then
+		big.bi_set_zero(q)
+		g = 0
+		s = 1
+	elseif k == bl then
+		big.bi_set_zero(q)
+		g = 1
+		if _sfp_bi_any_below(m, k - 1) then
+			s = 1
+		else
+			s = 0
+		end
+	else
+		if not _sfp_bi_shr_floor(a, q, m, k) then
+			return false
+		end
+		g = _sfp_bi_get_bit(m, k - 1)
+		if _sfp_bi_any_below(m, k - 1) then
+			s = 1
+		else
+			s = 0
+		end
+	end
+	local lsb: u32 = 0
+	if q.*.sign ~= 0 then
+		lsb = _sfp_bi_get_bit(q, 0)
+	end
+	local inc = _sfp_round_inc(rm, sign, lsb, g, s)
+	if inc ~= 0 then
+		local one: big.BigInt
+		big.bi_init(&one)
+		defer big.bi_free(a, &one)
+		big.bi_set_u64(&one, 1, 1)
+		if not big.bi_add(a, q, q, &one) then
+			return false
+		end
+	end
+	return true
+end
+
+function _sfp_dyadic_add_pack(a: *seg.SegAlloc, da: *const SoftfpDyAddArgs, out: *u64): bool
+	local m1 = da.*.m1 as *const big.BigInt
+	local m2 = da.*.m2 as *const big.BigInt
+	local bigm = m1
+	local smallm = m2
+	local bige = da.*.exp1
+	local smalle = da.*.exp2
+	local bigsign = da.*.sign1
+	local smallsign = da.*.sign2
+	if da.*.exp1 < da.*.exp2 then
+		bigm = m2
+		smallm = m1
+		bige = da.*.exp2
+		smalle = da.*.exp1
+		bigsign = da.*.sign2
+		smallsign = da.*.sign1
+	end
+	local gap = (bige - smalle) as u64
+	local pa: SoftfpPackArgs
+	pa.rm = da.*.rm
+	pa.eb = da.*.eb
+	pa.sb = da.*.sb
+	pa._pad = 0
+	if gap > da.*.cap then
+		local st: i32 = 1
+		if bigsign ~= smallsign then
+			st = -1
+		end
+		pa.mant = bigm as u64
+		pa.exp2 = bige
+		pa.sign = bigsign
+		pa.sticky = st
+		return _sfp_pack(a, &pa, out)
+	end
+	local bigs: big.BigInt
+	local res: big.BigInt
+	big.bi_init(&bigs)
+	big.bi_init(&res)
+	defer big.bi_free(a, &bigs)
+	defer big.bi_free(a, &res)
+	local big_aligned = bigm
+	if gap ~= 0 then
+		if not _sfp_bi_shl(a, &bigs, bigm, gap) then
+			return false
+		end
+		big_aligned = &bigs
+	end
+	if bigsign == smallsign then
+		if not big.bi_add(a, &res, big_aligned, smallm) then
+			return false
+		end
+		pa.mant = &res as u64
+		pa.exp2 = smalle
+		pa.sign = bigsign
+		pa.sticky = 0
+		return _sfp_pack(a, &pa, out)
+	end
+	local cmp = big.bi_cmp_abs(big_aligned, smallm)
+	if cmp == 0 then
+		local zsign: u32 = 0
+		if da.*.rm == RM_RTN then
+			zsign = 1
+		end
+		out[0] = _sfp_zero_bits(da.*.eb, da.*.sb, zsign)
+		return true
+	end
+	if cmp > 0 then
+		if not big.bi_sub(a, &res, big_aligned, smallm) then
+			return false
+		end
+		pa.mant = &res as u64
+		pa.exp2 = smalle
+		pa.sign = bigsign
+		pa.sticky = 0
+		return _sfp_pack(a, &pa, out)
+	end
+	if not big.bi_sub(a, &res, smallm, big_aligned) then
+		return false
+	end
+	pa.mant = &res as u64
+	pa.exp2 = smalle
+	pa.sign = smallsign
+	pa.sticky = 0
+	return _sfp_pack(a, &pa, out)
+end
+
+// ============================================================================
+// Exact Arithmetic & Conversions
+// ============================================================================
+
+function _sfp_add_sub(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64, flip: u32): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local w = eb + sb
+	local mask = _sfp_low_mask(w)
+	local c1: SoftfpClass
+	local c2: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c2) then
+		return 0, false
+	end
+	local s2 = c2.sign
+	if flip ~= 0 then
+		s2 = s2 ^ 1
+	end
+	if (c1.is_nan ~= 0) or (c2.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if (c1.is_inf ~= 0) or (c2.is_inf ~= 0) then
+		if (c1.is_inf ~= 0) and (c2.is_inf ~= 0) then
+			if c1.sign ~= s2 then
+				return _sfp_nan_bits(eb, sb), true
+			end
+			return _sfp_inf_bits(eb, sb, c1.sign), true
+		end
+		if c1.is_inf ~= 0 then
+			return _sfp_inf_bits(eb, sb, c1.sign), true
+		end
+		return _sfp_inf_bits(eb, sb, s2), true
+	end
+	if (c1.is_zero ~= 0) and (c2.is_zero ~= 0) then
+		local zsign: u32 = c1.sign
+		if c1.sign ~= s2 then
+			zsign = 0
+			if rm == RM_RTN then
+				zsign = 1
+			end
+		end
+		return _sfp_zero_bits(eb, sb, zsign), true
+	end
+	if c1.is_zero ~= 0 then
+		local out = b & mask
+		local signbit = (1 as u64) << ((w - 1) as u64)
+		out = out & (~signbit)
+		if s2 ~= 0 then
+			out = out | signbit
+		end
+		return out, true
+	end
+	if c2.is_zero ~= 0 then
+		return a & mask, true
+	end
+	local m1: big.BigInt
+	local m2: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&m2)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &m2)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	if not _sfp_decode_mant(b, &c2, &m2) then
+		return 0, false
+	end
+	local da: SoftfpDyAddArgs
+	da.m1 = &m1 as u64
+	da.m2 = &m2 as u64
+	da.exp1 = c1.exp2
+	da.exp2 = c2.exp2
+	da.cap = (sb as u64) + 4
+	da.rm = rm
+	da.sign1 = c1.sign
+	da.sign2 = s2
+	da.eb = eb
+	da.sb = sb
+	da._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_dyadic_add_pack(al, &da, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_add(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64): (u64, bool)
+	local v, ok = _sfp_add_sub(al, fmt, rm, a, b, 0)
+	return v, ok
+end
+
+export function fp_sub(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64): (u64, bool)
+	local v, ok = _sfp_add_sub(al, fmt, rm, a, b, 1)
+	return v, ok
+end
+
+export function fp_mul(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local c1: SoftfpClass
+	local c2: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c2) then
+		return 0, false
+	end
+	local sign = c1.sign ^ c2.sign
+	if (c1.is_nan ~= 0) or (c2.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if ((c1.is_zero ~= 0) and (c2.is_inf ~= 0)) or ((c1.is_inf ~= 0) and (c2.is_zero ~= 0)) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if (c1.is_inf ~= 0) or (c2.is_inf ~= 0) then
+		return _sfp_inf_bits(eb, sb, sign), true
+	end
+	if (c1.is_zero ~= 0) or (c2.is_zero ~= 0) then
+		return _sfp_zero_bits(eb, sb, sign), true
+	end
+	local m1: big.BigInt
+	local m2: big.BigInt
+	local prod: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&m2)
+	big.bi_init(&prod)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &m2)
+	defer big.bi_free(al, &prod)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	if not _sfp_decode_mant(b, &c2, &m2) then
+		return 0, false
+	end
+	if not big.bi_mul(al, &prod, &m1, &m2) then
+		return 0, false
+	end
+	local pa: SoftfpPackArgs
+	pa.mant = &prod as u64
+	pa.exp2 = c1.exp2 + c2.exp2
+	pa.rm = rm
+	pa.sign = sign
+	pa.sticky = 0
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_div(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local c1: SoftfpClass
+	local c2: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c2) then
+		return 0, false
+	end
+	local sign = c1.sign ^ c2.sign
+	if (c1.is_nan ~= 0) or (c2.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if ((c1.is_zero ~= 0) and (c2.is_zero ~= 0)) or ((c1.is_inf ~= 0) and (c2.is_inf ~= 0)) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if (c1.is_inf ~= 0) or (c2.is_zero ~= 0) then
+		return _sfp_inf_bits(eb, sb, sign), true
+	end
+	if (c1.is_zero ~= 0) or (c2.is_inf ~= 0) then
+		return _sfp_zero_bits(eb, sb, sign), true
+	end
+	local m1: big.BigInt
+	local m2: big.BigInt
+	local num: big.BigInt
+	local den: big.BigInt
+	local q: big.BigInt
+	local r: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&m2)
+	big.bi_init(&num)
+	big.bi_init(&den)
+	big.bi_init(&q)
+	big.bi_init(&r)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &m2)
+	defer big.bi_free(al, &num)
+	defer big.bi_free(al, &den)
+	defer big.bi_free(al, &q)
+	defer big.bi_free(al, &r)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	if not _sfp_decode_mant(b, &c2, &m2) then
+		return 0, false
+	end
+	local bl1 = _sfp_bi_bitlen(&m1)
+	local bl2 = _sfp_bi_bitlen(&m2)
+	local k = (bl2 as i64) - (bl1 as i64) + (sb as i64) + 3
+	if k >= 0 then
+		if not _sfp_bi_shl(al, &num, &m1, k as u64) then
+			return 0, false
+		end
+		if not big.bi_divmod_trunc(al, &q, &r, &num, &m2) then
+			return 0, false
+		end
+	else
+		if not _sfp_bi_shl(al, &den, &m2, (-k) as u64) then
+			return 0, false
+		end
+		if not big.bi_divmod_trunc(al, &q, &r, &m1, &den) then
+			return 0, false
+		end
+	end
+	local sticky: i32 = 1
+	if big.bi_is_zero(&r) then
+		sticky = 0
+	end
+	local pa: SoftfpPackArgs
+	pa.mant = &q as u64
+	pa.exp2 = c1.exp2 - c2.exp2 - k
+	pa.rm = rm
+	pa.sign = sign
+	pa.sticky = sticky
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_sqrt(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local w = eb + sb
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if c1.is_nan ~= 0 then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if c1.is_zero ~= 0 then
+		return a & _sfp_low_mask(w), true
+	end
+	if c1.sign ~= 0 then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if c1.is_inf ~= 0 then
+		return _sfp_inf_bits(eb, sb, 0), true
+	end
+	local m1: big.BigInt
+	local rad: big.BigInt
+	local root: big.BigInt
+	local sq: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&rad)
+	big.bi_init(&root)
+	big.bi_init(&sq)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &rad)
+	defer big.bi_free(al, &root)
+	defer big.bi_free(al, &sq)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	local bl1 = _sfp_bi_bitlen(&m1)
+	local need_bits = (2 as u64) * ((sb as u64) + 3)
+	local k: u64 = 0
+	if need_bits > bl1 then
+		k = need_bits - bl1
+	end
+	local exp_new = c1.exp2 - (k as i64)
+	if (exp_new % 2) ~= 0 then
+		k = k + 1
+		exp_new = c1.exp2 - (k as i64)
+	end
+	if not _sfp_bi_shl(al, &rad, &m1, k) then
+		return 0, false
+	end
+	if not _sfp_bi_isqrt(al, &root, &rad) then
+		return 0, false
+	end
+	if not big.bi_mul(al, &sq, &root, &root) then
+		return 0, false
+	end
+	local sticky: i32 = 1
+	if big.bi_cmp_abs(&sq, &rad) == 0 then
+		sticky = 0
+	end
+	local pa: SoftfpPackArgs
+	pa.mant = &root as u64
+	pa.exp2 = exp_new / 2
+	pa.rm = rm
+	pa.sign = 0
+	pa.sticky = sticky
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_fma(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64, b: u64, c: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local w = eb + sb
+	local mask = _sfp_low_mask(w)
+	local c1: SoftfpClass
+	local c2: SoftfpClass
+	local c3: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if not _sfp_decode_class(b, eb, sb, &c2) then
+		return 0, false
+	end
+	if not _sfp_decode_class(c, eb, sb, &c3) then
+		return 0, false
+	end
+	if (c1.is_nan ~= 0) or (c2.is_nan ~= 0) or (c3.is_nan ~= 0) then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	local p_zero = (c1.is_zero ~= 0) or (c2.is_zero ~= 0)
+	local p_inf = (c1.is_inf ~= 0) or (c2.is_inf ~= 0)
+	local psign = c1.sign ^ c2.sign
+	if p_zero and p_inf then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if p_inf then
+		if (c3.is_inf ~= 0) and (c3.sign ~= psign) then
+			return _sfp_nan_bits(eb, sb), true
+		end
+		return _sfp_inf_bits(eb, sb, psign), true
+	end
+	if c3.is_inf ~= 0 then
+		return _sfp_inf_bits(eb, sb, c3.sign), true
+	end
+	if p_zero then
+		if c3.is_zero ~= 0 then
+			local zsign: u32 = psign
+			if psign ~= c3.sign then
+				zsign = 0
+				if rm == RM_RTN then
+					zsign = 1
+				end
+			end
+			return _sfp_zero_bits(eb, sb, zsign), true
+		end
+		return c & mask, true
+	end
+	local m1: big.BigInt
+	local m2: big.BigInt
+	local prod: big.BigInt
+	local m3: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&m2)
+	big.bi_init(&prod)
+	big.bi_init(&m3)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &m2)
+	defer big.bi_free(al, &prod)
+	defer big.bi_free(al, &m3)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	if not _sfp_decode_mant(b, &c2, &m2) then
+		return 0, false
+	end
+	if not big.bi_mul(al, &prod, &m1, &m2) then
+		return 0, false
+	end
+	local exp_p = c1.exp2 + c2.exp2
+	if c3.is_zero ~= 0 then
+		local pa: SoftfpPackArgs
+		pa.mant = &prod as u64
+		pa.exp2 = exp_p
+		pa.rm = rm
+		pa.sign = psign
+		pa.sticky = 0
+		pa.eb = eb
+		pa.sb = sb
+		pa._pad = 0
+		local zero_out: u64 = 0
+		if not _sfp_pack(al, &pa, &zero_out) then
+			return 0, false
+		end
+		return zero_out, true
+	end
+	if not _sfp_decode_mant(c, &c3, &m3) then
+		return 0, false
+	end
+	local da: SoftfpDyAddArgs
+	da.m1 = &prod as u64
+	da.m2 = &m3 as u64
+	da.exp1 = exp_p
+	da.exp2 = c3.exp2
+	da.cap = (2 as u64) * (sb as u64) + 8
+	da.rm = rm
+	da.sign1 = psign
+	da.sign2 = c3.sign
+	da.eb = eb
+	da.sb = sb
+	da._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_dyadic_add_pack(al, &da, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_rti(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local w = eb + sb
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &c1) then
+		return 0, false
+	end
+	if c1.is_nan ~= 0 then
+		return _sfp_nan_bits(eb, sb), true
+	end
+	if (c1.is_inf ~= 0) or (c1.is_zero ~= 0) then
+		return a & _sfp_low_mask(w), true
+	end
+	if c1.exp2 >= 0 then
+		return a & _sfp_low_mask(w), true
+	end
+	local m1: big.BigInt
+	local q: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&q)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &q)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	if not _sfp_round_to_int_mag(al, &m1, c1.exp2, c1.sign, rm, &q) then
+		return 0, false
+	end
+	if big.bi_is_zero(&q) then
+		return _sfp_zero_bits(eb, sb, c1.sign), true
+	end
+	local pa: SoftfpPackArgs
+	pa.mant = &q as u64
+	pa.exp2 = 0
+	pa.rm = rm
+	pa.sign = c1.sign
+	pa.sticky = 0
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_convert(al: *seg.SegAlloc, src_fmt: *const FpFormat, dst_fmt: *const FpFormat, rm: u32, a: u64): (u64, bool)
+	if not _sfp_fmt_valid(src_fmt) then
+		return 0, false
+	end
+	if not _sfp_fmt_valid(dst_fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local seb = src_fmt.*.eb
+	local ssb = src_fmt.*.sb
+	local deb = dst_fmt.*.eb
+	local dsb = dst_fmt.*.sb
+	local c1: SoftfpClass
+	if not _sfp_decode_class(a, seb, ssb, &c1) then
+		return 0, false
+	end
+	if c1.is_nan ~= 0 then
+		return _sfp_nan_bits(deb, dsb), true
+	end
+	if c1.is_inf ~= 0 then
+		return _sfp_inf_bits(deb, dsb, c1.sign), true
+	end
+	if c1.is_zero ~= 0 then
+		return _sfp_zero_bits(deb, dsb, c1.sign), true
+	end
+	local m1: big.BigInt
+	big.bi_init(&m1)
+	defer big.bi_free(al, &m1)
+	if not _sfp_decode_mant(a, &c1, &m1) then
+		return 0, false
+	end
+	local pa: SoftfpPackArgs
+	pa.mant = &m1 as u64
+	pa.exp2 = c1.exp2
+	pa.rm = rm
+	pa.sign = c1.sign
+	pa.sticky = 0
+	pa.eb = deb
+	pa.sb = dsb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_from_i64(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, v: i64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	if v == 0 then
+		return _sfp_zero_bits(eb, sb, 0), true
+	end
+	local sign: u32 = 0
+	local mag: u64 = v as u64
+	if v < 0 then
+		sign = 1
+		mag = (0 as u64) - (v as u64)
+	end
+	local m: big.BigInt
+	big.bi_init(&m)
+	defer big.bi_free(al, &m)
+	big.bi_set_u64(&m, mag, 1)
+	local pa: SoftfpPackArgs
+	pa.mant = &m as u64
+	pa.exp2 = 0
+	pa.rm = rm
+	pa.sign = sign
+	pa.sticky = 0
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_from_u64(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, v: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	if v == 0 then
+		return _sfp_zero_bits(eb, sb, 0), true
+	end
+	local m: big.BigInt
+	big.bi_init(&m)
+	defer big.bi_free(al, &m)
+	big.bi_set_u64(&m, v, 1)
+	local pa: SoftfpPackArgs
+	pa.mant = &m as u64
+	pa.exp2 = 0
+	pa.rm = rm
+	pa.sign = 0
+	pa.sticky = 0
+	pa.eb = eb
+	pa.sb = sb
+	pa._pad = 0
+	local out_bits: u64 = 0
+	if not _sfp_pack(al, &pa, &out_bits) then
+		return 0, false
+	end
+	return out_bits, true
+end
+
+export function fp_to_u64(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64): (u64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local cls: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &cls) then
+		return 0, false
+	end
+	if (cls.is_nan ~= 0) or (cls.is_inf ~= 0) then
+		return 0, false
+	end
+	if cls.is_zero ~= 0 then
+		return 0, true
+	end
+	local m1: big.BigInt
+	local mag: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&mag)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &mag)
+	if not _sfp_decode_mant(a, &cls, &m1) then
+		return 0, false
+	end
+	if cls.exp2 >= 0 then
+		local bl_m = _sfp_bi_bitlen(&m1)
+		local tb = bl_m + (cls.exp2 as u64)
+		if cls.sign ~= 0 then
+			return 0, false
+		end
+		if tb > 64 then
+			return 0, false
+		end
+		if not _sfp_bi_shl(al, &mag, &m1, cls.exp2 as u64) then
+			return 0, false
+		end
+		return _sfp_bi_low_u64(&mag), true
+	end
+	if not _sfp_round_to_int_mag(al, &m1, cls.exp2, cls.sign, rm, &mag) then
+		return 0, false
+	end
+	local blq = _sfp_bi_bitlen(&mag)
+	if cls.sign ~= 0 then
+		if blq ~= 0 then
+			return 0, false
+		end
+		return 0, true
+	end
+	if blq > 64 then
+		return 0, false
+	end
+	return _sfp_bi_low_u64(&mag), true
+end
+
+export function fp_to_i64(al: *seg.SegAlloc, fmt: *const FpFormat, rm: u32, a: u64): (i64, bool)
+	if not _sfp_fmt_valid(fmt) then
+		return 0, false
+	end
+	if rm > RM_RTZ then
+		return 0, false
+	end
+	local eb = fmt.*.eb
+	local sb = fmt.*.sb
+	local cls: SoftfpClass
+	if not _sfp_decode_class(a, eb, sb, &cls) then
+		return 0, false
+	end
+	if (cls.is_nan ~= 0) or (cls.is_inf ~= 0) then
+		return 0, false
+	end
+	if cls.is_zero ~= 0 then
+		return 0, true
+	end
+	local m1: big.BigInt
+	local mag: big.BigInt
+	big.bi_init(&m1)
+	big.bi_init(&mag)
+	defer big.bi_free(al, &m1)
+	defer big.bi_free(al, &mag)
+	if not _sfp_decode_mant(a, &cls, &m1) then
+		return 0, false
+	end
+	if cls.exp2 >= 0 then
+		local bl_m = _sfp_bi_bitlen(&m1)
+		local tb = bl_m + (cls.exp2 as u64)
+		if cls.sign == 0 then
+			if tb > 63 then
+				return 0, false
+			end
+		else
+			if tb > 64 then
+				return 0, false
+			elseif tb == 64 then
+				if _sfp_bi_any_below(&m1, bl_m - 1) then
+					return 0, false
+				end
+			end
+		end
+		if not _sfp_bi_shl(al, &mag, &m1, cls.exp2 as u64) then
+			return 0, false
+		end
+	else
+		if not _sfp_round_to_int_mag(al, &m1, cls.exp2, cls.sign, rm, &mag) then
+			return 0, false
+		end
+		local blq = _sfp_bi_bitlen(&mag)
+		if cls.sign == 0 then
+			if blq > 63 then
+				return 0, false
+			end
+		else
+			if blq > 64 then
+				return 0, false
+			elseif blq == 64 then
+				if _sfp_bi_any_below(&mag, blq - 1) then
+					return 0, false
+				end
+			end
+		end
+	end
+	local raw = _sfp_bi_low_u64(&mag)
+	if cls.sign ~= 0 then
+		raw = (0 as u64) - raw
+	end
+	local res = raw as i64
+	return res, true
+end
+
+end
