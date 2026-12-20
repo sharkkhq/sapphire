@@ -907,14 +907,20 @@ apply_toml_defaults:
 				end
 			end
 
-			t0 = mem64[cfg + CFG_FLAGS]
-			movi @t1, CFGF_EXP_PRUNE
+			// Never inherit [project] prune = true into check / advise / fix unless explicitly passed on CLI
+			movi @t1, VERB_CHECK | VERB_ADVISE | VERB_FIX
+			t0 = verb
 			t0 &= t1
 			if t0 == 0 then
-				t1 = mem64[state + sapphire.ST_PROJ_PRUNE]
-				if t1 ~= 0 then
-					t1 -= 1
-					mem64[state + sapphire.ST_GC_ENABLED] = t1
+				t0 = mem64[cfg + CFG_FLAGS]
+				movi @t1, CFGF_EXP_PRUNE
+				t0 &= t1
+				if t0 == 0 then
+					t1 = mem64[state + sapphire.ST_PROJ_PRUNE]
+					if t1 ~= 0 then
+						t1 -= 1
+						mem64[state + sapphire.ST_GC_ENABLED] = t1
+					end
 				end
 			end
 
@@ -1027,6 +1033,14 @@ apply_toml_defaults:
 							a1 &= a2
 						end
 						mem64[state + sapphire.ST_ADV_FLAGS] = a1
+					end
+				end
+
+				t0 = mem64[state + sapphire.ST_CONTRACT_STEPS]
+				if t0 == 0 then
+					t1 = mem64[state + sapphire.ST_CHK_MAX_STEPS]
+					if t1 ~= 0 then
+						mem64[state + sapphire.ST_CONTRACT_STEPS] = t1
 					end
 				end
 			end

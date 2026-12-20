@@ -170,6 +170,13 @@ contract parse_bool_val
 	stack_max 128
 	stack_net 0
 end
+contract parse_u64_val
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
 contract parse_str_or_array_val
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -268,6 +275,7 @@ s_k_fail_only:     byte "failures_only", 0
 s_k_lint:          byte "lint", 0
 s_k_fmt:           byte "fmt", 0
 s_k_pin_safe:      byte "pin_safe", 0
+s_k_max_steps:     byte "max_steps", 0
 s_k_hydro:         byte "hydro", 0
 s_k_unown:         byte "unown", 0
 s_k_sapphire:      byte "sapphire", 0
@@ -309,6 +317,7 @@ err_val_empty:     byte "empty package path in sapphire.toml", 0
 err_val_abs:       byte "package path in sapphire.toml must be relative", 0
 err_val_trail:     byte "unexpected trailing tokens after value in sapphire.toml", 0
 err_val_bool:      byte "expected boolean ('true' or 'false') in sapphire.toml", 0
+err_val_int:       byte "expected positive integer in sapphire.toml", 0
 err_val_arr:       byte "expected string or string array in sapphire.toml", 0
 err_val_enum:      byte "invalid option value in sapphire.toml", 0
 err_bin_name:      byte "invalid [bin.<name>] target name in sapphire.toml", 0
@@ -947,6 +956,94 @@ parse_bool_val:
 		ret
 	end
 
+// parse_u64_val(arg0=p, arg1=eol) -> (ret0=val, ret1=ok)
+// Parses a positive decimal integer (1..0x7FFFFFFF, allowing '_' separators) followed by ws/#comment.
+parse_u64_val:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let cur @ abi.s0, lim @ abi.s1, acc @ abi.s2, ndig @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			cur = a0
+			lim = a1
+			acc = 0
+			ndig = 0
+			if cur >=s lim then
+				r0 = 0
+				r1 = 0
+				goto .puv_ret
+			end
+			while cur <s lim do
+				t0:32 = mem8[cur]
+				if t0:32 == ' ' then
+					break
+				end
+				if t0:32 == 9 then
+					break
+				end
+				if t0:32 == '#' then
+					break
+				end
+				if t0:32 == '_' then
+					if ndig == 0 then
+						r0 = 0
+						r1 = 0
+						goto .puv_ret
+					end
+					cur += 1
+					continue
+				end
+				if t0:32 <u '0' then
+					r0 = 0
+					r1 = 0
+					goto .puv_ret
+				end
+				if t0:32 >u '9' then
+					r0 = 0
+					r1 = 0
+					goto .puv_ret
+				end
+				t0 -= '0'
+				t1 = acc
+				t1 <<= 2
+				t1 += acc
+				t1 <<= 1
+				t1 += t0
+				movi @t0, 0x7FFFFFFF
+				if t1 >u t0 then
+					r0 = 0
+					r1 = 0
+					goto .puv_ret
+				end
+				acc = t1
+				ndig += 1
+				cur += 1
+			end
+			if ndig == 0 then
+				r0 = 0
+				r1 = 0
+				goto .puv_ret
+			end
+			if acc == 0 then
+				r0 = 0
+				r1 = 0
+				goto .puv_ret
+			end
+			a0 = cur
+			a1 = lim
+			invoke check_eol_trailing
+			if r0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .puv_ret
+			end
+			r0 = acc
+			r1 = 1
+			.puv_ret:
+		end
+		ret
+	end
+
 // parse_str_or_array_val(arg0=p, arg1=eol) -> ret0=csv_cstr_or_0
 // Accepts either "a,b" or ["a", "b"] on one line, normalized to comma-separated cstr.
 parse_str_or_array_val:
@@ -1495,7 +1592,7 @@ parse_kv_line:
 parse_v2_kv:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
-		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let p @ abi.s0, eol @ abi.s1, kstart @ abi.s2, klen @ abi.s3, ctx @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_s: u64, bit: u64), align 16
 			p = a0
@@ -1704,6 +1801,22 @@ parse_v2_kv:
 						end
 						addr.near @a2, err_val_enum
 						goto .v2_err
+					end
+					addr.near @a0, s_k_max_steps
+					a1 = kstart
+					a2 = klen
+					invoke streq_n
+					if r0 ~= 0 then
+						a0 = p
+						a1 = eol
+						invoke parse_u64_val
+						if r1 == 0 then
+							addr.near @a2, err_val_int
+							goto .v2_err
+						end
+						mem64[state + sapphire.ST_CHK_MAX_STEPS] = r0
+						r0 = 1
+						goto .v2_ret
 					end
 					t1 = 0
 					addr.near @a0, s_k_fail_only

@@ -133,6 +133,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-parse-f64-exact", "bash tests/test_std_parse_f64_exact.sh", 2.0),
         Suite("test-std-time-calendar", "bash tests/test_std_time_calendar.sh", 2.0),
         Suite("test-std-unicode-ext", "bash tests/test_std_unicode_ext.sh", 2.5),
+        Suite("test-check-config", "bash tests/test_check_config.sh", 1.0),
         Suite("test-std-archive", "bash tests/test_std_archive.sh", 2.0),
         Suite("test-std-sha512", "bash tests/test_std_sha512.sh", 1.5),
         Suite("test-std-x25519", "bash tests/test_std_x25519.sh", 2.0),

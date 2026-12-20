@@ -436,8 +436,9 @@ struct State
 	bin_tbl:         u64
 	bin_len:         u64
 	bin_cap:         u64
+	chk_max_steps:   u64
 end
-assert State.SIZE == 1768
+assert State.SIZE == 1776
 assert State.lex_scratch3_cap + 8 == State.lex_scratch + 64
 
 // AliasClobRec (48 bytes): cross-target `let` alias clobber record from ext.asm
@@ -670,6 +671,7 @@ ST_CHK_FLAGS_VAL   = State.chk_flags_val
 ST_BIN_TBL         = State.bin_tbl
 ST_BIN_LEN         = State.bin_len
 ST_BIN_CAP         = State.bin_cap
+ST_CHK_MAX_STEPS   = State.chk_max_steps
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
