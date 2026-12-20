@@ -15,7 +15,7 @@ endif
 
 $(HYDRO_BIN): tools/hydro/hydro.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(HYDRO_DEP))
-	$(SAPPHIRE) build --target $(HOST_ABI) --deps $(HYDRO_DEP) tools/hydro/hydro.asm -o $(HYDRO_BIN)
+	$(SAPPHIRE) build --opt safe --target $(HOST_ABI) --deps $(HYDRO_DEP) tools/hydro/hydro.asm -o $(HYDRO_BIN)
 ifeq ($(HOST_ABI),darwin_a64)
 	codesign -s - -f -i hydro $(HYDRO_BIN) >/dev/null 2>&1
 endif

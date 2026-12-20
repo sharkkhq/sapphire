@@ -72,19 +72,19 @@ endif
 $(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE) $(DEFOGGER_LIVE_DEP)
 	@mkdir -p $(dir $(DEFOGGER_DEP))
 	@rm -f $(DEFOGGER_BIN)
-	nice -n 10 $(SAPPHIRE) build --target $(HOST_ABI) --deps $(DEFOGGER_DEP) $(DEFOGGER_ENTRY) -o $(DEFOGGER_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --target $(HOST_ABI) --deps $(DEFOGGER_DEP) $(DEFOGGER_ENTRY) -o $(DEFOGGER_BIN)
 	chmod +x $(DEFOGGER_BIN)
 
 $(DEFOGGER_LINUX_LIVE_BIN): tools/defogger/linux_live.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_LINUX_LIVE_DEP))
 	@rm -f $(DEFOGGER_LINUX_LIVE_BIN)
-	nice -n 10 $(SAPPHIRE) build --target sysv_x64 --deps $(DEFOGGER_LINUX_LIVE_DEP) tools/defogger/linux_live.asm -o $(DEFOGGER_LINUX_LIVE_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --target sysv_x64 --deps $(DEFOGGER_LINUX_LIVE_DEP) tools/defogger/linux_live.asm -o $(DEFOGGER_LINUX_LIVE_BIN)
 	chmod +x $(DEFOGGER_LINUX_LIVE_BIN)
 
 $(DEFOGGER_REMOTE_BIN): tools/defogger/main_remote.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_REMOTE_DEP))
 	@rm -f $(DEFOGGER_REMOTE_BIN)
-	nice -n 10 $(SAPPHIRE) build --target $(DEFOGGER_REMOTE_ABI) --deps $(DEFOGGER_REMOTE_DEP) tools/defogger/main_remote.asm -o $(DEFOGGER_REMOTE_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --target $(DEFOGGER_REMOTE_ABI) --deps $(DEFOGGER_REMOTE_DEP) tools/defogger/main_remote.asm -o $(DEFOGGER_REMOTE_BIN)
 	chmod +x $(DEFOGGER_REMOTE_BIN)
 
 ifneq ($(DEFOGGER_REMOTE_BIN),defogger-remote)
@@ -112,7 +112,7 @@ test-defogger: $(DEFOGGER_BIN)
 $(DEFOGGER_WB_BIN): tools/defogger/wb/main.asm $(SAPPHIRE)
 	@mkdir -p $(dir $(DEFOGGER_WB_DEP))
 	@rm -f $(DEFOGGER_WB_BIN)
-	nice -n 10 $(SAPPHIRE) build --target $(HOST_ABI) --deps $(DEFOGGER_WB_DEP) tools/defogger/wb/main.asm -o $(DEFOGGER_WB_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --target $(HOST_ABI) --deps $(DEFOGGER_WB_DEP) tools/defogger/wb/main.asm -o $(DEFOGGER_WB_BIN)
 	chmod +x $(DEFOGGER_WB_BIN)
 
 advise-defogger-wb:
