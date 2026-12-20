@@ -1,0 +1,232 @@
+// std/ds/vec.hydro — Layer 1: Freestanding Grow-by-2x Dynamic Vector over SegAlloc
+// Dependencies: std/alloc/seg.asm, std/mem.asm (zero OS imports, zero syscalls, zero globals)
+// Regions: text (0 bytes emitted on import; portable across all 6 ABIs, pin-safe)
+
+module_version 1, 0, 0
+
+import "std/alloc/seg.asm" as seg
+import "std/mem.asm" as smem
+
+export struct Vec
+	alloc: *seg.SegAlloc
+	data:  *u8
+	len:   u64
+	cap:   u64
+end
+
+const assert(sizeof(Vec) == 32)
+
+const MAX_BYTES: u64 = 0x3fffffffffffffff
+
+region text
+
+export function init(v: *Vec, alloc: *seg.SegAlloc)
+	if (v as usize) == 0 then
+		return
+	end
+	v.alloc = alloc
+	v.data = 0 as *u8
+	v.len = 0
+	v.cap = 0
+end
+
+export function destroy(v: *Vec)
+	if (v as usize) == 0 then
+		return
+	end
+	if ((v.data as usize) ~= 0) and ((v.alloc as usize) ~= 0) then
+		seg.seg_free(v.alloc, v.data)
+	end
+	v.data = 0 as *u8
+	v.len = 0
+	v.cap = 0
+end
+
+export function reset(v: *Vec)
+	if (v as usize) == 0 then
+		return
+	end
+	v.len = 0
+end
+
+export function len(v: *const Vec): u64
+	if (v as usize) == 0 then
+		return 0
+	end
+	return v.len
+end
+
+export function capacity(v: *const Vec): u64
+	if (v as usize) == 0 then
+		return 0
+	end
+	return v.cap
+end
+
+export function data(v: *const Vec): *u8
+	if (v as usize) == 0 then
+		return 0 as *u8
+	end
+	return v.data
+end
+
+export function truncate(v: *Vec, new_len: u64): bool
+	if ((v as usize) == 0) or (new_len > v.len) then
+		return false
+	end
+	v.len = new_len
+	return true
+end
+
+export function ensure_capacity(v: *Vec, extra: u64): bool
+	if ((v as usize) == 0) or ((v.alloc as usize) == 0) then
+		return false
+	end
+	if extra == 0 then
+		return true
+	end
+	if extra > (MAX_BYTES - v.len) then
+		return false
+	end
+	local need = v.len + extra
+	if need <= v.cap then
+		return true
+	end
+	local ncap = v.cap
+	if ncap < 32 then
+		ncap = 32
+	end
+	while ncap < need do
+		if ncap > (MAX_BYTES >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local np = seg.seg_realloc(v.alloc, v.data, ncap as usize)
+	if (np as usize) == 0 then
+		return false
+	end
+	v.data = np
+	v.cap = ncap
+	return true
+end
+
+export function push_bytes(v: *Vec, src: *const u8, count: usize): bool
+	if (v as usize) == 0 then
+		return false
+	end
+	if count == 0 then
+		return true
+	end
+	if (src as usize) == 0 then
+		return false
+	end
+	if not ensure_capacity(v, count as u64) then
+		return false
+	end
+	local dst = v.data
+	local _ = smem.copy(&dst[v.len as usize], src, count)
+	v.len = v.len + (count as u64)
+	return true
+end
+
+export function push_u32(v: *Vec, val: u32): bool
+	if not ensure_capacity(v, 4) then
+		return false
+	end
+	local dst = v.data
+	local p = &dst[v.len as usize] as *u32
+	p.* = val
+	v.len = v.len + 4
+	return true
+end
+
+export function push_u64(v: *Vec, val: u64): bool
+	if not ensure_capacity(v, 8) then
+		return false
+	end
+	local dst = v.data
+	local p = &dst[v.len as usize] as *u64
+	p.* = val
+	v.len = v.len + 8
+	return true
+end
+
+export function pop_u32(v: *Vec): (u32, bool)
+	if ((v as usize) == 0) or (v.len < 4) then
+		return 0, false
+	end
+	local nlen = v.len - 4
+	local dst = v.data
+	local p = &dst[nlen as usize] as *const u32
+	v.len = nlen
+	return p.*, true
+end
+
+export function pop_u64(v: *Vec): (u64, bool)
+	if ((v as usize) == 0) or (v.len < 8) then
+		return 0, false
+	end
+	local nlen = v.len - 8
+	local dst = v.data
+	local p = &dst[nlen as usize] as *const u64
+	v.len = nlen
+	return p.*, true
+end
+
+export function get_u32(v: *const Vec, idx: u64): (u32, bool)
+	if ((v as usize) == 0) or (idx > (MAX_BYTES >> 2)) then
+		return 0, false
+	end
+	local off = idx * 4
+	if (off + 4) > v.len then
+		return 0, false
+	end
+	local src = v.data
+	local p = &src[off as usize] as *const u32
+	return p.*, true
+end
+
+export function get_u64(v: *const Vec, idx: u64): (u64, bool)
+	if ((v as usize) == 0) or (idx > (MAX_BYTES >> 3)) then
+		return 0, false
+	end
+	local off = idx * 8
+	if (off + 8) > v.len then
+		return 0, false
+	end
+	local src = v.data
+	local p = &src[off as usize] as *const u64
+	return p.*, true
+end
+
+export function set_u32(v: *Vec, idx: u64, val: u32): bool
+	if ((v as usize) == 0) or (idx > (MAX_BYTES >> 2)) then
+		return false
+	end
+	local off = idx * 4
+	if (off + 4) > v.len then
+		return false
+	end
+	local dst = v.data
+	local p = &dst[off as usize] as *u32
+	p.* = val
+	return true
+end
+
+export function set_u64(v: *Vec, idx: u64, val: u64): bool
+	if ((v as usize) == 0) or (idx > (MAX_BYTES >> 3)) then
+		return false
+	end
+	local off = idx * 8
+	if (off + 8) > v.len then
+		return false
+	end
+	local dst = v.data
+	local p = &dst[off as usize] as *u64
+	p.* = val
+	return true
+end
+
+end

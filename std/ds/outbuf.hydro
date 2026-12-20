@@ -1,0 +1,192 @@
+// std/ds/outbuf.hydro — Layer 1: Freestanding Dynamic Byte & Formatting Buffer over SegAlloc
+// Dependencies: std/alloc/seg.asm, std/mem.asm, std/fmt.asm, std/str.asm
+// Zero OS imports, zero syscalls, zero global mutable state, 0 bytes emitted on import, pin-safe.
+// Regions: text (all 6 ABIs)
+
+module_version 1, 0, 0
+
+import "std/alloc/seg.asm" as seg
+import "std/mem.asm" as smem
+import "std/fmt.asm" as sfmt
+import "std/str.asm" as sstr
+
+export struct OutBuf
+	alloc: *seg.SegAlloc
+	data:  *u8
+	len:   u64
+	cap:   u64
+end
+
+const assert(sizeof(OutBuf) == 32)
+
+const MAX_BYTES: u64 = 0x3fffffffffffffff
+
+region text
+
+export function init(o: *OutBuf, alloc: *seg.SegAlloc)
+	if (o as usize) == 0 then
+		return
+	end
+	o.alloc = alloc
+	o.data = 0 as *u8
+	o.len = 0
+	o.cap = 0
+end
+
+export function destroy(o: *OutBuf)
+	if (o as usize) == 0 then
+		return
+	end
+	if ((o.data as usize) ~= 0) and ((o.alloc as usize) ~= 0) then
+		seg.seg_free(o.alloc, o.data)
+	end
+	o.data = 0 as *u8
+	o.len = 0
+	o.cap = 0
+end
+
+export function reset(o: *OutBuf)
+	if (o as usize) == 0 then
+		return
+	end
+	o.len = 0
+end
+
+export function len(o: *const OutBuf): u64
+	if (o as usize) == 0 then
+		return 0
+	end
+	return o.len
+end
+
+export function capacity(o: *const OutBuf): u64
+	if (o as usize) == 0 then
+		return 0
+	end
+	return o.cap
+end
+
+export function data(o: *const OutBuf): *u8
+	if (o as usize) == 0 then
+		return 0 as *u8
+	end
+	return o.data
+end
+
+export function ensure_capacity(o: *OutBuf, extra: u64): bool
+	if ((o as usize) == 0) or ((o.alloc as usize) == 0) then
+		return false
+	end
+	if extra == 0 then
+		return true
+	end
+	if extra > (MAX_BYTES - o.len) then
+		return false
+	end
+	local need = o.len + extra
+	if need <= o.cap then
+		return true
+	end
+	local ncap = o.cap
+	if ncap < 64 then
+		ncap = 64
+	end
+	while ncap < need do
+		if ncap > (MAX_BYTES >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local np = seg.seg_realloc(o.alloc, o.data, ncap as usize)
+	if (np as usize) == 0 then
+		return false
+	end
+	o.data = np
+	o.cap = ncap
+	return true
+end
+
+export function push_byte(o: *OutBuf, b: u8): bool
+	if not ensure_capacity(o, 1) then
+		return false
+	end
+	local dst = o.data
+	dst[o.len as usize] = b
+	o.len = o.len + 1
+	return true
+end
+
+export function push_bytes(o: *OutBuf, src: *const u8, count: usize): bool
+	if (o as usize) == 0 then
+		return false
+	end
+	if count == 0 then
+		return true
+	end
+	if (src as usize) == 0 then
+		return false
+	end
+	if not ensure_capacity(o, count as u64) then
+		return false
+	end
+	local dst = o.data
+	local _ = smem.copy(&dst[o.len as usize], src, count)
+	o.len = o.len + (count as u64)
+	return true
+end
+
+export function push_cstr(o: *OutBuf, s: *const u8): bool
+	if ((o as usize) == 0) or ((s as usize) == 0) then
+		return false
+	end
+	local n = sstr.len(s)
+	return push_bytes(o, s, n)
+end
+
+export function push_u64(o: *OutBuf, val: u64): bool
+	local tmp: [32]u8
+	local n, ok = sfmt.u64_dec(&tmp[0], 32, val)
+	if not ok then
+		return false
+	end
+	return push_bytes(o, &tmp[0], n)
+end
+
+export function push_i64(o: *OutBuf, val: i64): bool
+	local tmp: [32]u8
+	local n, ok = sfmt.i64_dec(&tmp[0], 32, val)
+	if not ok then
+		return false
+	end
+	return push_bytes(o, &tmp[0], n)
+end
+
+export function push_hex(o: *OutBuf, val: u64): bool
+	local tmp: [32]u8
+	local n, ok = sfmt.u64_hex(&tmp[0], 32, val)
+	if not ok then
+		return false
+	end
+	return push_bytes(o, &tmp[0], n)
+end
+
+export function push_hex_padded(o: *OutBuf, val: u64, min_digits: u32): bool
+	local tmp: [32]u8
+	local n, ok = sfmt.u64_hex(&tmp[0], 32, val)
+	if not ok then
+		return false
+	end
+	if (min_digits as usize) > n then
+		local pad = (min_digits as usize) - n
+		if not ensure_capacity(o, (min_digits as u64)) then
+			return false
+		end
+		local dst = o.data
+		local _ = smem.set(&dst[o.len as usize], 48, pad)
+		o.len = o.len + (pad as u64)
+	end
+	return push_bytes(o, &tmp[0], n)
+end
+
+end
