@@ -750,6 +750,11 @@ write_u64_fd:
                     mov rax, @val
                     xor edx, edx
                     div @ten
+                    if_abi win64_x64
+                        mov @rem, rdx
+                    else
+                        mov @rem:32, edx
+                    end
                 end
                 rem:32 += '0'
                 ptr -= 1
@@ -1525,6 +1530,11 @@ diag_err:
 						mov rax, @a1
 						xor edx, edx
 						div @t0
+						if_abi win64_x64
+							mov @a2, rdx
+						else
+							mov @a2:32, edx
+						end
 					end
 					a2:32 += '0'
 					ptr -= 1
@@ -1585,6 +1595,11 @@ diag_err:
 						mov rax, @a1
 						xor edx, edx
 						div @t0
+						if_abi win64_x64
+							mov @a2, rdx
+						else
+							mov @a2:32, edx
+						end
 					end
 					a2:32 += '0'
 					ptr -= 1
@@ -2037,6 +2052,11 @@ out_u64:
                     mov rax, @val
                     xor edx, edx
                     div @ten
+                    if_abi win64_x64
+                        mov @rem, rdx
+                    else
+                        mov @rem:32, edx
+                    end
                 end
                 rem:32 += '0'
                 ptr -= 1

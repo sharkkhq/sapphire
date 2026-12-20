@@ -3098,7 +3098,8 @@ func_decl:
                 t0 = mem64[state + defs.State.import_depth]
                 if t0 ~= 0 then
                     t1 := s_flags
-                    t1 &= defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM
+                    movi @t0, defs.NFLG_EXPORT_C | defs.NFLG_EXTERN_C | defs.NFLG_EXTERN_ASM | defs.NFLG_NOINLINE
+                    t1 &= t0
                     if t1 ~= 0 then
                         goto .imp_reclaim
                     end
@@ -3110,8 +3111,18 @@ func_decl:
                     s_nid = mem64[stack + frame.saved_nc]
                     t1 := s_ptail
                     t1 -= s_nid
-                    if t1 >u 56 then
-                        goto .imp_reclaim
+                    // Explicit `inline` imported bodies get can_inline_leaf's 4x budget headroom
+                    // (4 * INL_BUDGET = 192 nodes + decl overhead = 224 AST nodes).
+                    t0 := s_flags
+                    t0 &= defs.NFLG_INLINE
+                    if t0 ~= 0 then
+                        if t1 >u 224 then
+                            goto .imp_reclaim
+                        end
+                    else
+                        if t1 >u 56 then
+                            goto .imp_reclaim
+                        end
                     end
                     t1 = mem64[stack + frame.body]
                     if t1 == 0 then

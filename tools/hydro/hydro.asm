@@ -2,16 +2,16 @@
 // Builds natively on AArch64 (--target aapcs64 / darwin_a64) and x86-64 (--target sysv_x64) with zero libc.
 
 if_abi darwin_a64
-    org 0x200000000
+	org 0x200000000
 else
-    org 0x400000
+	org 0x400000
 end
 
 include once "defs.asm"
 include once "spine.asm"
 import "std/crypto/blake3.asm" as blake3
 if_abi sysv_x64
-    import "std/arch/cpu.asm" as cpu
+	import "std/arch/cpu.asm" as cpu
 end
 include once "sys.asm"
 include once "lexer.asm"
@@ -24,11 +24,11 @@ include once "emit.asm" as codegen
 include once "main.asm"
 emit blake3.text
 if_abi sysv_x64
-    emit cpu.text
-    emit blake3.text_avx2
+	emit cpu.text
+	emit blake3.text_avx2
 end
 
 if_abi darwin_a64
-    align 0x4000
+	align 0x4000
 end
 file_end:

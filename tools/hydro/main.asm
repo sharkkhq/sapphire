@@ -342,22 +342,43 @@ write_depfile:
             t0 = 0
             mem64[state + defs.State.out_len] = t0
 
-            // Target name: -MT override, else -o output path, else input path
+            // Target name(s): -MT list ([count, ptr...]), else -o output path, else input path
             t0 = mem64[state + defs.State.dep_target]
-            if t0 == 0 then
-                t0 = mem64[state + defs.State.out_path]
-            end
-            if t0 == 0 then
-                t0 = mem64[state + defs.State.src_path]
-            end
             if t0 ~= 0 then
-                s_cur := t0
-                a0 := t0
-                invoke sys.strlen
-                a1 := res
-                a0 := s_cur
-                a2 = 1
-                invoke _dep_emit_escaped
+                s_cur = t0
+                s_cnt = mem64[s_cur]
+                s_i = 0
+                while s_i <u s_cnt do
+                    if s_i ~= 0 then
+                        a0 = ' '
+                        invoke sys.out_ch
+                    end
+                    t0 := s_i
+                    t0 += 1
+                    t0 <<= 3
+                    s_j = mem64[s_cur + t0]
+                    a0 := s_j
+                    invoke sys.strlen
+                    a1 := res
+                    a0 := s_j
+                    a2 = 1
+                    invoke _dep_emit_escaped
+                    s_i += 1
+                end
+            else
+                t0 = mem64[state + defs.State.out_path]
+                if t0 == 0 then
+                    t0 = mem64[state + defs.State.src_path]
+                end
+                if t0 ~= 0 then
+                    s_cur := t0
+                    a0 := t0
+                    invoke sys.strlen
+                    a1 := res
+                    a0 := s_cur
+                    a2 = 1
+                    invoke _dep_emit_escaped
+                end
             end
             a0 = ':'
             invoke sys.out_ch
@@ -2006,7 +2027,7 @@ host_main:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_argc @ abi.s0, s_argv @ abi.s1, idx @ abi.s2, cur_arg @ abi.s3, root @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, out_p: u64, abi_mode: u64, cmd_mode: u64, ver_toml: u64, reproducible: u64, mt_old: u64, mt_new: u64, mt_cnt: u64), align 16
             s_argc = a0
             s_argv = a1
 
@@ -2520,8 +2541,51 @@ host_main:
                     end
                     t0 = idx
                     t0 <<= 3
-                    a0 = mem64[s_argv + t0]
-                    mem64[state + defs.State.dep_target] = a0
+                    cur_arg = mem64[s_argv + t0]
+                    t0 = mem64[state + defs.State.dep_target]
+                    if t0 == 0 then
+                        // First -MT: heap table [count=1, target_ptr]
+                        a0 = 16
+                        invoke sys.alloc
+                        t0 = 1
+                        mem64[r0] = t0
+                        mem64[r0 + 8] = cur_arg
+                        mem64[state + defs.State.dep_target] = r0
+                    else
+                        // Subsequent -MT: grow [count, ptr...] table by one target
+                        mem64[stack + frame.mt_old] = t0
+                        t0 = mem64[t0]
+                        mem64[stack + frame.mt_cnt] = t0
+                        t0 += 2
+                        t0 <<= 3
+                        a0 := t0
+                        invoke sys.alloc
+                        mem64[stack + frame.mt_new] = r0
+                        t0 = 0
+                        t1 = mem64[stack + frame.mt_cnt]
+                        t1 += 1
+                        while t0 <u t1 do
+                            a0 := t0
+                            a0 <<= 3
+                            a1 = mem64[stack + frame.mt_old]
+                            a1 += a0
+                            a2 = mem64[a1]
+                            a3 = mem64[stack + frame.mt_new]
+                            a3 += a0
+                            mem64[a3] = a2
+                            t0 += 1
+                        end
+                        a0 = mem64[stack + frame.mt_new]
+                        t0 = mem64[stack + frame.mt_cnt]
+                        t0 += 1
+                        mem64[a0] = t0
+                        t1 := t0
+                        t1 <<= 3
+                        a0 += t1
+                        mem64[a0] = cur_arg
+                        a0 = mem64[stack + frame.mt_new]
+                        mem64[state + defs.State.dep_target] = a0
+                    end
                     idx += 1
                     continue
                 end
@@ -2618,7 +2682,42 @@ host_main:
                 goto .done
             end
 
+            // -MF with stdin requires an explicit real target (-o <file> or -MT)
+            a0 = mem64[state + defs.State.dep_path]
+            if a0 ~= 0 then
+                a0 = mem64[state + defs.State.dep_target]
+                if a0 == 0 then
+                    a0 = mem64[stack + frame.src_p]
+                    t0:32 = mem8[a0]
+                    if t0:32 == '-' then
+                        t0:32 = mem8[a0 + 1]
+                        if t0:32 == 0 then
+                            a0 = mem64[stack + frame.out_p]
+                            if a0 == 0 then
+                                goto .mf_stdin_bad
+                            end
+                            t0:32 = mem8[a0]
+                            if t0:32 == '-' then
+                                t0:32 = mem8[a0 + 1]
+                                if t0:32 == 0 then
+                                    goto .mf_stdin_bad
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            goto .mf_stdin_ok
+        .mf_stdin_bad:
+            a0 = 2
+            addr.near @a1, .s_err_mf_stdin
+            invoke sys.write_cstr
+            r0 = 1
+            goto .done
+        .mf_stdin_ok:
+
             // Store CLI configuration into global State
+            a0 = mem64[stack + frame.src_p]
             mem64[state + defs.State.src_path] = a0
             a1 = mem64[stack + frame.out_p]
             mem64[state + defs.State.out_path] = a1
@@ -2798,12 +2897,13 @@ host_main:
 .s_err_I_max:      byte "hydro: too many -I/--include directories\n", 0
 .s_err_S_arg:      byte "hydro: missing argument for -S/--std\n", 0
 .s_err_extra:      byte "hydro: unexpected extra argument\n", 0
+.s_err_mf_stdin:   byte "hydro: -MF with stdin requires -o <output> or -MT <target>\n", 0
 .s_err_no_input:   byte "hydro: missing input file\n", 0
 .s_err_read:       byte "hydro: failed to read input file\n", 0
 .s_err_read_msg:   byte "failed to read input file", 0
 .s_usage:
     byte "Usage:\n"
-    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>]\n"
+    byte "  hydro compile <in.hydro> [-o, --output <out.asm>] [-t, --target portable|aapcs64|sysv_x64|darwin_a64|darwin_x64|win64_x64|win64_a64] [-I, --include <dir>] [-S, --std <dir>] [-MF <depfile>] [-MT <target>] [--reproducible]\n"
     byte "  hydro lex     <in.hydro> [-o, --output <out>]\n"
     byte "  hydro parse   <in.hydro> [-o, --output <out>]\n"
     byte "  hydro check   <in.hydro|-> [--json] [-t, --target ...] [-I, --include <dir>] [-S, --std <dir>]\n"

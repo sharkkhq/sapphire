@@ -312,8 +312,15 @@ contract is_asm_blk_open
 end
 
 contract parse_hydro_line
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_net 0
+end
+
+contract buf_has_hydro_prov
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
     stack_net 0
 end
 
@@ -416,6 +423,7 @@ end
 // ---- String Constants ----
 
 s_hydro_pfx:      byte "hydro:", 0
+s_prov_marker:    byte "// @hydro-tool ", 0
 s_function_kw:    byte "function", 0
 s_struct_kw:      byte "struct", 0
 s_layout_kw:      byte "layout", 0
@@ -604,6 +612,63 @@ skip_ws:
             end
         end
         r0 := p
+        ret
+    end
+
+// buf_has_hydro_prov(buf: arg0, end: arg1) -> ret0 = 1 iff buffer contains a line starting (after optional ws) with "// @hydro-tool "
+buf_has_hydro_prov:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, t0 @ abi.t0
+        let s_start @ abi.s0, s_last @ abi.s1, s_off @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_start := a0
+            t0 := a1
+            t0 -= a0
+            if t0 <u 15 then
+                r0 = 0
+                goto .bhp_done
+            end
+            t0 -= 15
+            s_last := t0
+            s_off = 0
+            while s_off <=u s_last do
+                // Skip leading spaces/tabs on each line
+                while s_off <=u s_last do
+                    t0 = mem8[s_start + s_off]
+                    if t0 ~= 32 then
+                        if t0 ~= 9 then
+                            break
+                        end
+                    end
+                    s_off += 1
+                end
+                if s_off >u s_last then
+                    break
+                end
+                t0 = mem8[s_start + s_off]
+                if t0 == '/' then
+                    a0 := s_start
+                    a0 += s_off
+                    a1 = 15
+                    addr.near @a2, s_prov_marker
+                    invoke sys.streq_cstr
+                    if r0 ~= 0 then
+                        r0 = 1
+                        goto .bhp_done
+                    end
+                end
+                // Advance to next line
+                while s_off <=u s_last do
+                    t0 = mem8[s_start + s_off]
+                    s_off += 1
+                    if t0 == 10 then
+                        break
+                    end
+                end
+            end
+            r0 = 0
+        .bhp_done:
+        end
         ret
     end
 
@@ -2266,7 +2331,7 @@ parse_sig_type:
 
 // ---- Annotation Line Scanner ----
 
-// parse_hydro_line(p: arg0, end_p: arg1, mod_sym_id: arg2, import_line: arg3)
+// parse_hydro_line(p: arg0, end_p: arg1, mod_sym_id: arg2, import_line: arg3, allow_gt6: arg4)
 // Matches: [ws] "//" [ws] "hydro:" [ws] "function" ws <name> "(" [params] ")" [":" (T | "(" T1 "," T2 ")")]
 parse_hydro_line:
     do
@@ -2274,10 +2339,11 @@ parse_hydro_line:
         let r0 @ abi.ret0, r1 @ abi.ret1
         let t0 @ abi.t0, t1 @ abi.t1
         let s_p @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_tmp @ abi.s4
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, owner_sym: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(fn_ptr: u64, fn_len: u64, owner_sym: u64, phead: u64, ptail: u64, pidx: u64, pn_ptr: u64, pn_len: u64, ptid: u64, ret1: u64, ret2: u64, fn_nid: u64, allow_gt6: u64), align 16
             s_end := a1
             s_mod := a2
             s_line := a3
+            mem64[stack + frame.allow_gt6] = a4
             t0 = 0
             mem64[stack + frame.owner_sym] = t0
             invoke skip_ws
@@ -2587,10 +2653,15 @@ parse_hydro_line:
         .prm_done:
             t0 = mem64[stack + frame.pidx]
             if t0 >u 6 then
-                a0 := s_line
-                addr.near @a1, m_sig_too_many
-                invoke sys.diag_err
-                goto .ret
+                // Hydro-generated .asm modules carry `// @hydro-tool ` provenance and use the
+                // internal xargs stack-pack convention for >6 params; hand-written .asm FFI stays 6 GP args.
+                t1 = mem64[stack + frame.allow_gt6]
+                if t1 == 0 then
+                    a0 := s_line
+                    addr.near @a1, m_sig_too_many
+                    invoke sys.diag_err
+                    goto .ret
+                end
             end
 
             // Optional return type: `: T` or `: (T1, T2)`
@@ -9822,7 +9893,7 @@ load_asm_import:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let s_cur @ abi.s0, s_end @ abi.s1, s_mod @ abi.s2, s_line @ abi.s3, s_lstart @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64, alias_head: u64, hidx: u64, scan_out: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf_start: u64, rpath: u64, rlen: u64, sv_spath: u64, cidx: u64, cached_mod: u64, hptr: u64, alias_head: u64, hidx: u64, has_prov: u64, scan_out: u8[64]), align 16
 			mem64[stack + frame.rpath] = a0
 			mem64[stack + frame.rlen] = a1
 			s_mod := a2
@@ -9913,6 +9984,12 @@ load_asm_import:
 			s_cur := r0
 			s_end := r0
 			s_end += r1
+
+			// Detect Hydro provenance marker once per imported .asm buffer (enables >6-param xargs interop)
+			a0 := s_cur
+			a1 := s_end
+			invoke buf_has_hydro_prov
+			mem64[stack + frame.has_prov] = r0
 
 			// Compute BLAKE3-256 digest of exact raw bytes for provenance (skip on shadow ABI clobber probes)
 			t0 = mem64[state + defs.State.shadow_probe]
@@ -10041,6 +10118,7 @@ load_asm_import:
 			a1 = mem64[t1 + 8]
 			a2 := s_mod
 			a3 = mem64[t1 + 16]
+			a4 = mem64[stack + frame.has_prov]
 			invoke parse_hydro_line
 			goto .hline_loop
 		.hlines_done:

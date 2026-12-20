@@ -6,6 +6,7 @@
 #   3. Hydro direct `std/os/fs.asm::dir_walk_*` FFI via facade `// hydro:` annotations
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
+HYDRO="${HYDRO:-./hydro}"
 
 TMP=$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_core_up.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT
@@ -95,23 +96,33 @@ grep -q "region already emitted; cannot emit inside 'address=' region" "$TMP/ree
 echo "PASS: emit inside address= region verified on x64 & a64 (code & duplicate emit rejected)."
 
 echo "=== 2. Hydro compile -MF <depfile> [-MT <target>] ==="
-./hydro compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d.asm" -MF "$TMP/ui2d.d" -MT custom/target.asm
+"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d.asm" -MF "$TMP/ui2d.d" -MT custom/target.asm
 test -f "$TMP/ui2d.d"
 grep -q "^custom/target\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d.d"
 grep -q "std/bifrost/types\.asm" "$TMP/ui2d.d"
 grep -q "std/bifrost/bifrost\.asm" "$TMP/ui2d.d"
 # Default target without -MT must use -o path
-./hydro compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d2.asm" -MF "$TMP/ui2d2.d"
+"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d2.asm" -MF "$TMP/ui2d2.d"
 grep -q "^$TMP/ui2d2\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d2.d"
 # Escaping of ':', space, '#', and '$' in -MT target
-./hydro compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d3.asm" -MF "$TMP/ui2d3.d" -MT 'C:/a#b c$d.asm'
+"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d3.asm" -MF "$TMP/ui2d3.d" -MT 'C:/a#b c$d.asm'
 grep -Fq 'C\:/a\#b\ c$$d.asm: tools/bifrost/ui2d.hydro ' "$TMP/ui2d3.d"
+# Multiple -MT flags accumulate space-separated targets
+"$HYDRO" compile --reproducible tools/bifrost/ui2d.hydro -o "$TMP/ui2d4.asm" -MF "$TMP/ui2d4.d" -MT foo.asm -MT bar.asm
+grep -q "^foo\.asm bar\.asm: tools/bifrost/ui2d\.hydro " "$TMP/ui2d4.d"
 # -MF on `check` must be rejected
-if ./hydro check tools/bifrost/ui2d.hydro -MF "$TMP/bad.d" 2>/dev/null; then
+if "$HYDRO" check tools/bifrost/ui2d.hydro -MF "$TMP/bad.d" 2>/dev/null; then
 	echo "FAIL: -MF on hydro check should fail" >&2
 	exit 1
 fi
-echo "PASS: Hydro -MF / -MT depfile generation verified."
+# -MF on stdin with neither -o nor -MT must fail with a clear diagnostic
+if printf 'module_version 1, 0, 0\nregion text\nexport function hydro_main(): u64\nreturn 42\nend\nend\n' | \
+	"$HYDRO" compile - -MF "$TMP/stdin_bad.d" 2>"$TMP/stdin_bad.err"; then
+	echo "FAIL: -MF on stdin without -o/-MT should fail" >&2
+	exit 1
+fi
+grep -q "requires -o <output> or -MT <target>" "$TMP/stdin_bad.err"
+echo "PASS: Hydro -MF / -MT depfile generation verified (incl. repeated -MT and stdin guard)."
 
 echo "=== 3. Hydro direct std/os/fs.asm DirWalker FFI (zero bridge!) ==="
 cat > "$TMP/fs_walk.hydro" <<'EOF'
@@ -129,8 +140,8 @@ region text
 	end
 end
 EOF
-./hydro check "$TMP/fs_walk.hydro"
-./hydro compile --reproducible "$TMP/fs_walk.hydro" -o "$TMP/fs_walk.asm" -MF "$TMP/fs_walk.d"
+"$HYDRO" check "$TMP/fs_walk.hydro"
+"$HYDRO" compile --reproducible "$TMP/fs_walk.hydro" -o "$TMP/fs_walk.asm" -MF "$TMP/fs_walk.d"
 # Shadow-ABI probes (hash_ptr == 0, e.g. darwin_fs/win32_fs on Linux) must NOT leak into depfile
 if grep -q "darwin_fs\|win32_fs" "$TMP/fs_walk.d"; then
 	echo "FAIL: shadow-ABI probe leaked into depfile: $(cat "$TMP/fs_walk.d")" >&2
