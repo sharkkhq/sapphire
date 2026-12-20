@@ -1129,5 +1129,255 @@ else
 	fail "rule [abi-div-clobber] falsely fired on clean routine: $OUT"
 fi
 
+# ----------------------------------------------------------------------------
+# 21. Milestone 1A Regressions: dead-import include, hydro Type.method, abi-div-clobber
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_inc_helper.asm" <<'EOF'
+region text
+helper_exit:
+	do
+		let r0 @ abi.ret0
+		r0 = lsys.SYS_EXIT
+		ret
+	end
+end
+EOF
+
+cat > "$TMP/t_inc_root.asm" <<'EOF'
+import "std/abi/linux.asm" as lsys
+import "std/abi/darwin.asm" as dsys
+include once "t_inc_helper.asm"
+emit t_inc_helper.text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_inc_root.asm")"
+if echo "$OUT" | grep -q "\[dead-import\]" && echo "$OUT" | grep -q "'dsys'" && ! echo "$OUT" | grep -q "'lsys'"; then
+	ok "rule 4 [dead-import] respects include-unit usage (lsys live, dsys dead)"
+else
+	fail "rule 4 [dead-import] include-unit check failed: $OUT"
+fi
+
+cat > "$TMP/t_hydro_method.asm" <<'EOF'
+// hydro: function Camera.perspective(self: *Camera)
+contract Camera__perspective
+	inputs    abi.arg0
+	outputs   none
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function Camera.foo(self: *Camera)
+contract Camera__bar
+	inputs    abi.arg0
+	outputs   none
+	clobbers  flags
+	stack_max 0
+	stack_net 0
+end
+
+region text
+Camera__perspective:
+	do
+		ret
+	end
+Camera__bar:
+	do
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_hydro_method.asm")"
+if echo "$OUT" | grep -q "'Camera.foo'" && ! echo "$OUT" | grep -q "'Camera.perspective'"; then
+	ok "rule 6 [hydro-annotation-drift] matches Type.method to Type__method while flagging real mismatch"
+else
+	fail "rule 6 [hydro-annotation-drift] Type.method check failed: $OUT"
+fi
+
+cat > "$TMP/t_div_livein.asm" <<'EOF'
+region text
+livein_sysv:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @a0, rax
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_livein.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] catches live-in abi.arg2 read after div without prior mention (sysv_x64)"
+else
+	fail "rule [abi-div-clobber] missed live-in abi.arg2 on sysv_x64: $OUT"
+fi
+
+cat > "$TMP/t_div_livein_w64.asm" <<'EOF'
+region text
+livein_w64:
+	do
+		let a0 @ abi.arg0, live @ abi.arg1, d @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov @a0, rax
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_div_livein_w64.asm")"
+if echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] catches live-in abi.arg1 read after div without prior mention (win64_x64)"
+else
+	fail "rule [abi-div-clobber] missed live-in abi.arg1 on win64_x64: $OUT"
+fi
+
+cat > "$TMP/t_div_phys_restore.asm" <<'EOF'
+region text
+phys_restore:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, x @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			cqo
+			idiv @d
+			xor edx, edx
+		elseif_arch aarch64
+			nop
+		end
+		a0 += x
+		if_arch x86_64
+			mov rax, @a0
+			cwd
+			mov rdx, rax
+		elseif_arch aarch64
+			nop
+		end
+		a0 += x
+		if_arch x86_64
+			mov rax, @a0
+			mul @d
+			sub edx, edx
+		elseif_arch aarch64
+			nop
+		end
+		a0 += x
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_phys_restore.asm")"
+if ! echo "$OUT" | grep -q '\[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] clears clobber on physical rdx/edx restore (xor/mov/sub)"
+else
+	fail "rule [abi-div-clobber] falsely fired after physical rdx/edx restore: $OUT"
+fi
+
+cat > "$TMP/t_div_mul_ops.asm" <<'EOF'
+region text
+one_op_mul:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			mul @d
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+one_op_imul:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			imul @d
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+two_op_imul_ok:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			imul rax, @d
+			imul rax, @d, 3
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_mul_ops.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-div-clobber\]' || true)"
+if [ "$CNT" -eq 2 ] && echo "$OUT" | grep -q ':11:1 \[abi-div-clobber\]' && echo "$OUT" | grep -q ':23:1 \[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] flags 1-op mul/imul and ignores 2/3-op imul"
+else
+	fail "rule [abi-div-clobber] mul/imul check failed (cnt=$CNT): $OUT"
+fi
+
+cat > "$TMP/t_div_port_ident_and_partial.asm" <<'EOF'
+region text
+port_ident_ok:
+	do
+		let a0 @ abi.arg0, cwd @ abi.arg1, live @ abi.arg2
+		cwd = a0
+		a0 += live
+		ret
+	end
+partial_dl_clob:
+	do
+		let a0 @ abi.arg0, d @ abi.arg1, live @ abi.arg2
+		if_arch x86_64
+			mov rax, @a0
+			xor edx, edx
+			div @d
+			mov dl, 0
+		elseif_arch aarch64
+			nop
+		end
+		a0 += live
+		ret
+	end
+end
+emit text
+EOF
+
+OUT="$("$SAPPHIRE" advise --target sysv_x64 --lint "$TMP/t_div_port_ident_and_partial.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-div-clobber\]' || true)"
+if [ "$CNT" -eq 1 ] && echo "$OUT" | grep -q ':20:1 \[abi-div-clobber\]'; then
+	ok "rule [abi-div-clobber] ignores portable cwd/mul idents and does not clear clobber on partial dl/dx write"
+else
+	fail "rule [abi-div-clobber] portable-ident/partial-width check failed (cnt=$CNT): $OUT"
+fi
+
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

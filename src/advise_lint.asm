@@ -70,6 +70,14 @@ contract span_eq
 	stack_net 0
 end
 
+contract hydro_name_eq
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 contract trim_code_span
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
@@ -538,6 +546,58 @@ span_eq:
 			p1 += 1
 			p2 += 1
 			n1 -= 1
+		end
+		res = 1
+		ret
+	end
+
+align 4
+// hydro_name_eq(arg0=hp, arg1=hn, arg2=cp, arg3=cn) -> ret0=1/0
+// Matches Hydro annotation name against contract name where '.' matches '__'.
+hydro_name_eq:
+	do
+		let hp @ abi.arg0, hn @ abi.arg1, cp @ abi.arg2, cn @ abi.arg3
+		let c1 @ abi.t0, c2 @ abi.t1, res @ abi.ret0
+		while hn ~= 0 do
+			if cn == 0 then
+				res = 0
+				ret
+			end
+			c1 = mem8[hp]
+			if c1 == '.' then
+				if cn <u 2 then
+					res = 0
+					ret
+				end
+				c2 = mem8[cp]
+				if c2 ~= '_' then
+					res = 0
+					ret
+				end
+				c2 = mem8[cp + 1]
+				if c2 ~= '_' then
+					res = 0
+					ret
+				end
+				hp += 1
+				hn -= 1
+				cp += 2
+				cn -= 2
+			else
+				c2 = mem8[cp]
+				if c1 ~= c2 then
+					res = 0
+					ret
+				end
+				hp += 1
+				hn -= 1
+				cp += 1
+				cn -= 1
+			end
+		end
+		if cn ~= 0 then
+			res = 0
+			ret
 		end
 		res = 1
 		ret
@@ -2349,19 +2409,23 @@ alias_used_in_src:
 	end
 
 align 4
-// check_dead_import(arg0=ctx, arg1=file, arg2=src, arg3=slen, arg4=lines, arg5=nlines)
+// check_dead_import(arg0=ctx, arg1=mod_idx, arg2=src, arg3=slen, arg4=lines, arg5=nlines)
 check_dead_import:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
-		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0
+		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, slen: u64, cptr: u64, clen: u64, pos: u64, aptr: u64, alen: u64, soff: u64, eoff: u64, sbp: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(midx: u64, src: u64, slen: u64, cptr: u64, clen: u64, pos: u64, aptr: u64, alen: u64, soff: u64, eoff: u64, sbp: u64, m: u64, msrc: u64, found: u64), align 16
 			ctx = a0
-			file = a1
+			mem64[stack + frame.midx] = a1
 			mem64[stack + frame.src] = a2
 			mem64[stack + frame.slen] = a3
 			lines = a4
 			nlines = a5
+
+			a0 = a1
+			invoke core.mod_ptr
+			file = mem64[r0 + sapphire.MOD_PATH]
 
 			i = 0
 			while i <s nlines do
@@ -2439,6 +2503,46 @@ check_dead_import:
 				a3 = mem64[stack + frame.alen]
 				a4 = i
 				invoke alias_used_in_src
+				if r0 == 0 then
+					// Root module (midx == 0) lexical aliases are visible to all include-unit modules (MODF_UNIT)
+					t0 = mem64[stack + frame.midx]
+					if t0 == 0 then
+						t0 = 0
+						mem64[stack + frame.found] = t0
+						t0 = 1
+						mem64[stack + frame.m] = t0
+						t1 = mem64[state + sapphire.ST_MOD_LEN]
+						while t0 <s t1 do
+							a0 = t0
+							invoke core.mod_ptr
+							a1 = mem64[r0 + sapphire.MOD_FLAGS]
+							a1 &= sapphire.MODF_UNIT
+							if a1 ~= 0 then
+								a0 = mem64[r0 + sapphire.MOD_SRC]
+								if a0 ~= 0 then
+									mem64[stack + frame.msrc] = a0
+									invoke sys.strlen
+									a1 := r0
+									a0 = mem64[stack + frame.msrc]
+									a2 = mem64[stack + frame.aptr]
+									a3 = mem64[stack + frame.alen]
+									a4 = -1
+									invoke alias_used_in_src
+									if r0 ~= 0 then
+										t0 = 1
+										mem64[stack + frame.found] = t0
+										break
+									end
+								end
+							end
+							t0 = mem64[stack + frame.m]
+							t0 += 1
+							mem64[stack + frame.m] = t0
+							t1 = mem64[state + sapphire.ST_MOD_LEN]
+						end
+						r0 = mem64[stack + frame.found]
+					end
+				end
 				if r0 == 0 then
 					addr.near @a0, r_dead_imp
 					a1 = file
@@ -2855,12 +2959,12 @@ check_hydro_drift:
 				mem64[stack + frame.bar_p] = r0
 				mem64[stack + frame.bar_n] = r1
 
-				// Compare <foo> vs <bar>
+				// Compare <foo> vs <bar> (allowing '.' in annotation to match '__' in contract)
 				a0 = mem64[stack + frame.hptr]
 				a1 = mem64[stack + frame.hlen]
 				a2 = mem64[stack + frame.bar_p]
 				a3 = mem64[stack + frame.bar_n]
-				invoke span_eq
+				invoke hydro_name_eq
 				if r0 == 0 then
 					addr.near @a0, r_hydro_drift
 					a1 = file
@@ -4997,7 +5101,7 @@ run_lint:
 								invoke check_contract_volatile_gp
 
 								a0 = ctx
-								a1 = file
+								a1 = midx
 								a2 = mem64[stack + frame.src]
 								a3 = mem64[stack + frame.slen]
 								a4 = mem64[stack + frame.lines]
@@ -6490,7 +6594,7 @@ check_abi_div_clobber:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let ctx @ abi.s0, file @ abi.s1, lines @ abi.s2, nlines @ abi.s3, i @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, tmp_p: u64, tmp_n: u64, cur_abi: u64, want_mask: u64, in_do: u64, btop: u64, blk_ovf: u64, x86_d: u64, non_x86_d: u64, al_cnt: u64, scan_pos: u64, hit_k: u64, k: u64, pend_blk: u64, al_ptr: u64[4], al_len: u64[4], al_st: u64[4], al_pre: u64[4], loop_ln: u64[4], blk_stk: u8[64], blk_ent: u8[64], blk_ext: u8[64], blk_els: u8[64], blk_lrd: u8[64], blk_lwr: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cptr: u64, clen: u64, pos: u64, tok_p: u64, tok_n: u64, tmp_p: u64, tmp_n: u64, cur_abi: u64, want_mask: u64, in_do: u64, btop: u64, blk_ovf: u64, x86_d: u64, non_x86_d: u64, al_cnt: u64, scan_pos: u64, hit_k: u64, k: u64, pend_blk: u64, al_ptr: u64[4], al_len: u64[4], al_st: u64[4], loop_ln: u64[4], blk_stk: u8[64], blk_ent: u8[64], blk_ext: u8[64], blk_els: u8[64], blk_lrd: u8[64], blk_lwr: u8[64]), align 16
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_AARCH64 then
 				goto .adc_ret
@@ -7208,8 +7312,6 @@ check_abi_div_clobber:
 							addr_stack @a1, frame.al_st
 							a2 = 0
 							mem64[a1 + a0] = a2
-							addr_stack @a1, frame.al_pre
-							mem64[a1 + a0] = a2
 							t1 += 1
 							mem64[stack + frame.al_cnt] = t1
 						end
@@ -7230,7 +7332,7 @@ check_abi_div_clobber:
 					goto .adc_next_line
 				end
 
-				// 13. Detect x86 div/idiv/cqo/cdq inside active x86 arm
+				// 13. Detect x86 div/idiv/cqo/cdq/cwd/mul and 1-operand imul (only inside x86 native arms)
 				t0 = mem64[stack + frame.x86_d]
 				if t0 ~= 0 then
 					a0 = mem64[stack + frame.tok_p]
@@ -7248,25 +7350,69 @@ check_abi_div_clobber:
 								goto .adc_next_line
 							end
 						end
-						// Mark only aliases seen (written/read) BEFORE div as clobbered
+						.adc_mark_clob:
+						// Mark ALL active aliases (including live-in inputs) as clobbered
 						a0 = 0
 						a1 = mem64[stack + frame.al_cnt]
 						addr_stack @a2, frame.al_st
-						addr_stack @a3, frame.al_pre
 						while a0 <u a1 do
 							a4 = a0
 							a4 <<= 3
 							t0 = mem64[a2 + a4]
 							if t0 == 0 then
-								t1 = mem64[a3 + a4]
-								if t1 ~= 0 then
-									t1 = 1
-									mem64[a2 + a4] = t1
-								end
+								t1 = 1
+								mem64[a2 + a4] = t1
 							end
 							a0 += 1
 						end
 						goto .adc_next_line
+					end
+
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_imul
+					invoke advise_fmt.tok_eq
+					if r0 ~= 0 then
+						a2 = mem64[stack + frame.pos]
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.clen]
+						invoke next_tok_span
+						if r1 == 1 then
+							t0 = mem8[r0]
+							if t0 == ':' then
+								goto .adc_next_line
+							end
+						end
+						// 1-operand `imul src` has no comma; 2/3-operand `imul dst, src[, imm]` has ','
+						if r1 ~= 0 then
+							mem64[stack + frame.scan_pos] = a3
+							t0 = 0
+							mem64[stack + frame.k] = t0
+							.adc_imul_lp:
+							a2 = mem64[stack + frame.scan_pos]
+							a1 = mem64[stack + frame.clen]
+							if a2 <u a1 then
+								a0 = mem64[stack + frame.cptr]
+								invoke next_tok_span
+								mem64[stack + frame.scan_pos] = a3
+								if r1 ~= 0 then
+									if r1 == 1 then
+										t0 = mem8[r0]
+										if t0 == ',' then
+											t0 = 1
+											mem64[stack + frame.k] = t0
+											goto .adc_imul_done
+										end
+									end
+									goto .adc_imul_lp
+								end
+							end
+							.adc_imul_done:
+							t0 = mem64[stack + frame.k]
+							if t0 == 0 then
+								goto .adc_mark_clob
+							end
+						end
 					end
 				end
 
@@ -7367,7 +7513,7 @@ check_abi_div_clobber:
 					goto .adc_after_scan
 				end
 
-				// Reassignment via `mov/lea/movzx/movsx/movsxd/pop @<alias>[:width], <rhs>`
+				// Reassignment via `mov/lea/movzx/movsx/movsxd/pop @<alias>[:width]|rdx|edx|dx|dl, <rhs>`
 				a0 = mem64[stack + frame.tok_p]
 				a1 = mem64[stack + frame.tok_n]
 				addr.near @a2, tbl_x86_wr_op
@@ -7378,6 +7524,8 @@ check_abi_div_clobber:
 					a2 = mem64[stack + frame.pos]
 					invoke next_tok_span
 					mem64[stack + frame.pos] = a3
+					mem64[stack + frame.tmp_p] = r0
+					mem64[stack + frame.tmp_n] = r1
 					if r1 == 1 then
 						t0 = mem8[r0]
 						if t0 == '@' then
@@ -7433,9 +7581,75 @@ check_abi_div_clobber:
 									goto .adc_wr_lp
 								end
 							end
+							goto .adc_scan_reads
 						end
 					end
+					a0 = mem64[stack + frame.tmp_p]
+					a1 = mem64[stack + frame.tmp_n]
+					addr.near @a2, tbl_rdx_reg
+					invoke advise_fmt.tok_in_tbl
+					if r0 ~= 0 then
+						t0 = 4
+						mem64[stack + frame.hit_k] = t0
+						t0 = mem64[stack + frame.pos]
+						mem64[stack + frame.scan_pos] = t0
+					end
 					goto .adc_scan_reads
+				end
+
+				// Reassignment via `xor/sub rdx|edx, <same>` (only inside x86 native arms)
+				t0 = mem64[stack + frame.x86_d]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.tok_p]
+					a1 = mem64[stack + frame.tok_n]
+					addr.near @a2, kw_xor
+					invoke advise_fmt.tok_eq
+					if r0 == 0 then
+						a0 = mem64[stack + frame.tok_p]
+						a1 = mem64[stack + frame.tok_n]
+						addr.near @a2, kw_sub
+						invoke advise_fmt.tok_eq
+					end
+					if r0 ~= 0 then
+						a0 = mem64[stack + frame.cptr]
+						a1 = mem64[stack + frame.clen]
+						a2 = mem64[stack + frame.pos]
+						invoke next_tok_span
+						mem64[stack + frame.pos] = a3
+						mem64[stack + frame.tmp_p] = r0
+						mem64[stack + frame.tmp_n] = r1
+						a0 := r0
+						a1 := r1
+						addr.near @a2, tbl_rdx_reg
+						invoke advise_fmt.tok_in_tbl
+						if r0 ~= 0 then
+							a0 = mem64[stack + frame.cptr]
+							a1 = mem64[stack + frame.clen]
+							a2 = mem64[stack + frame.pos]
+							invoke next_tok_span
+							mem64[stack + frame.pos] = a3
+							if r1 == 1 then
+								t0 = mem8[r0]
+								if t0 == ',' then
+									a0 = mem64[stack + frame.cptr]
+									a1 = mem64[stack + frame.clen]
+									a2 = mem64[stack + frame.pos]
+									invoke next_tok_span
+									a0 := r0
+									a1 := r1
+									a2 = mem64[stack + frame.tmp_p]
+									a3 = mem64[stack + frame.tmp_n]
+									invoke span_eq
+									if r0 ~= 0 then
+										t0 = 4
+										mem64[stack + frame.hit_k] = t0
+										goto .adc_after_scan
+									end
+								end
+							end
+						end
+						goto .adc_scan_reads
+					end
 				end
 
 				// Check `<alias>[:width] = <rhs>` or `<alias>[:width] := <rhs>`
@@ -7569,10 +7783,7 @@ check_abi_div_clobber:
 								mem64[t1 + t0] = a0
 							end
 						elseif a4 == 0 then
-							// Mark alias seen before div, and record loop pre-read if not written-first in loop
-							addr_stack @t1, frame.al_pre
-							a0 = 1
-							mem64[t1 + a3] = a0
+							// Record loop pre-read if not written-first in loop
 							a5 = 1
 							if t0 == 1 then
 								a5 = 2
@@ -7621,9 +7832,42 @@ check_abi_div_clobber:
 				goto .adc_rd_lp
 
 				.adc_after_scan:
-				// If this line was a reassignment of hit_k, mark seen_pre, restored, and loop written-first
+				// If this line was a reassignment of hit_k (0..3) or physical rdx (4), clear clobber & mark loop written-first
 				t0 = mem64[stack + frame.hit_k]
-				if t0 >=s 0 then
+				if t0 == 4 then
+					a1 = mem64[stack + frame.btop]
+					addr_stack @a2, frame.blk_stk
+					while a1 >s 0 do
+						a1 -= 1
+						t1 = mem8[a2 + a1]
+						if t1 == 1 then
+							break
+						end
+						if t1 == 8 then
+							addr_stack @a4, frame.blk_lrd
+							t1 = mem8[a4 + a1]
+							t1 &= 15
+							t1 ^= 15
+							addr_stack @a4, frame.blk_lwr
+							a0 = mem8[a4 + a1]
+							a0 |= t1
+							mem8[a4 + a1] = a0:32
+						end
+					end
+					a0 = 0
+					a1 = mem64[stack + frame.al_cnt]
+					addr_stack @a2, frame.al_st
+					while a0 <u a1 do
+						a3 = a0
+						a3 <<= 3
+						t1 = mem64[a2 + a3]
+						if t1 == 1 then
+							t1 = 0
+							mem64[a2 + a3] = t1
+						end
+						a0 += 1
+					end
+				elseif t0 >=s 0 then
 					a5 = 1
 					if t0 == 1 then
 						a5 = 2
@@ -7653,9 +7897,6 @@ check_abi_div_clobber:
 						end
 					end
 					t0 <<= 3
-					addr_stack @t1, frame.al_pre
-					a0 = 1
-					mem64[t1 + t0] = a0
 					addr_stack @t1, frame.al_st
 					a0 = mem64[t1 + t0]
 					if a0 == 1 then
@@ -8106,6 +8347,12 @@ kw_div:        byte "div", 0
 kw_idiv:       byte "idiv", 0
 kw_cqo:        byte "cqo", 0
 kw_cdq:        byte "cdq", 0
+kw_cwd:        byte "cwd", 0
+kw_mul:        byte "mul", 0
+kw_imul:       byte "imul", 0
+kw_xor:        byte "xor", 0
+kw_rdx:        byte "rdx", 0
+kw_edx:        byte "edx", 0
 kw_addr:       byte "addr", 0
 kw_addr_near:  byte "addr.near", 0
 kw_movi:       byte "movi", 0
@@ -8133,7 +8380,9 @@ tbl_linux_abi:
 tbl_darwin_abi:
 	qword kw_darwin_x64 - tbl_darwin_abi, kw_darwin - tbl_darwin_abi, kw_macos - tbl_darwin_abi, kw_macos_x64 - tbl_darwin_abi, 0
 tbl_div_op:
-	qword kw_div - tbl_div_op, kw_idiv - tbl_div_op, kw_cqo - tbl_div_op, kw_cdq - tbl_div_op, 0
+	qword kw_div - tbl_div_op, kw_idiv - tbl_div_op, kw_cqo - tbl_div_op, kw_cdq - tbl_div_op, kw_cwd - tbl_div_op, kw_mul - tbl_div_op, 0
+tbl_rdx_reg:
+	qword kw_rdx - tbl_rdx_reg, kw_edx - tbl_rdx_reg, 0
 tbl_x86_wr_op:
 	qword er_mov - tbl_x86_wr_op, kw_lea - tbl_x86_wr_op, kw_movzx - tbl_x86_wr_op, kw_movsx - tbl_x86_wr_op, kw_movsxd - tbl_x86_wr_op, er_pop - tbl_x86_wr_op, 0
 tbl_addr_op:

@@ -358,7 +358,7 @@ apply_edits_to_buf:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let src @ abi.s0, slen @ abi.s1, edits @ abi.s2, idx_arr @ abi.s3, mcnt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nedits: u64, file: u64, mtier: u64, cursor: u64, out_buf: u64, out_pos: u64, applied: u64, i: u64, j: u64, key_e: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(nedits: u64, file: u64, mtier: u64, cursor: u64, out_buf: u64, out_pos: u64, applied: u64, i: u64), align 16
 			src = a0
 			slen = a1
 			edits = a2
