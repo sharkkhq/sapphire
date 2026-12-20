@@ -201,13 +201,20 @@ contract _cb_alloc_pages
 
 				t0 = sz
 				t0 >>= 9
-				t1 = 16
-				while t0 ~= 0 do
-					if t1 >=u 31 then
-						break
-					end
-					t1 += 1
-					t0 >>= 1
+				if t0 == 0 then
+					r0 = 16
+					ret
+				end
+				if_arch x86
+					bsr @t1, @t0
+					add @t1, 17
+				elseif_arch aarch64
+					clz @t1, @t0
+					mov @t0, 80
+					sub @t1, @t0, @t1
+				end
+				if t1 >u 31 then
+					t1 = 31
 				end
 				r0 = t1
 				ret
@@ -451,7 +458,8 @@ contract _cb_alloc_pages
 						goto .done
 					end
 
-					// Check exact bin first (for bins >= 16, blocks in same bin may be smaller than need)
+					// Check exact bin first (bins 0..15 hold exact 16-byte classes -> O(1) immediate hit;
+					// bins 16..31 hold power-of-2 ranges so scan until block_size >= need).
 					t1 = t0
 					t1 &= 1
 					if t1 ~= 0 then
@@ -460,6 +468,9 @@ contract _cb_alloc_pages
 						t1 += SegAlloc.bins
 						t1 += a
 						r0 = mem64[t1]
+						if bin <u 16 then
+							goto .done
+						end
 						while r0 ~= 0 do
 							t1 = mem64[r0]
 							movi @a1, -16
@@ -471,22 +482,24 @@ contract _cb_alloc_pages
 						end
 					end
 
-					// Search strictly larger non-empty bins (every block there is guaranteed >= need)
+					// Jump directly to lowest strictly larger non-empty bin via bsf / rbit+clz
+					// (every block in a strictly larger bin is guaranteed >= need).
 					bin += 1
 					t0 >>= 1
-					while t0 ~= 0 do
-						t1 = t0
-						t1 &= 1
-						if t1 ~= 0 then
-							t1 = bin
-							t1 <<= 3
-							t1 += SegAlloc.bins
-							t1 += a
-							r0 = mem64[t1]
-							goto .done
+					if t0 ~= 0 then
+						if_arch x86
+							bsf @t1, @t0
+						elseif_arch aarch64
+							rbit @t1, @t0
+							clz @t1, @t1
 						end
-						bin += 1
-						t0 >>= 1
+						bin += t1
+						t1 = bin
+						t1 <<= 3
+						t1 += SegAlloc.bins
+						t1 += a
+						r0 = mem64[t1]
+						goto .done
 					end
 					r0 = 0
 					.done:

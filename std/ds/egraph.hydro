@@ -1,0 +1,1257 @@
+// std/ds/egraph.hydro — Layer 1: Freestanding Backtrackable Proof-Producing E-Graph
+// Dependencies: std/alloc/seg.asm, std/mem.asm (zero OS imports, zero syscalls, zero globals)
+// Regions: text (0 bytes emitted on import; all 6 ABIs, pin-safe)
+//
+// Features:
+//   - Backtrackable union-find (union-by-size, no path compression) + congruence closure
+//   - Nieuwenhuis-Oliveras proof forest with involution reroot & iterative LCA explanations
+//   - Chained-bucket signature hash table with exact undo on scope_pop
+//   - Dynamic grow-by-2x arrays over SegAlloc, exact 0-byte cleanup in destroy()
+
+module_version 1, 0, 0
+
+import "std/alloc/seg.asm" as seg
+import "std/mem.asm" as smem
+
+export const ID_NONE: u32 = 0xffffffff
+
+const MAX_ITEMS: u32 = 0x1fffffff
+const INIT_NODE_CAP: u32 = 64
+const INIT_SIG_CAP: u32 = 128
+
+const KIND_DIRECT: u32 = 0
+const KIND_CONG: u32 = 1
+const KIND_NONE: u32 = 2
+
+export struct EGraphNode
+	uf_parent:    u32
+	uf_size:      u32
+	op_sym:       u32
+	arity:        u32
+	args_off:     u32
+	sig_next:     u32
+	in_sig:       u32
+	proof_parent: u32
+	proof_kind:   u32
+	proof_reason: u32
+	proof_src:    u32
+	proof_dst:    u32
+	visit_stamp:  u32
+	edge_stamp:   u32
+	use_ptr:      *u32
+	use_len:      u32
+	use_cap:      u32
+end
+const assert(sizeof(EGraphNode) == 72)
+
+export struct MergeRec
+	r1:              u32
+	r2:              u32
+	old_u2_len:      u32
+	edge_a:          u32
+	old_root:        u32
+	old_dropped_len: u32
+end
+const assert(sizeof(MergeRec) == 24)
+
+export struct ScopeRec
+	merge_len: u32
+end
+const assert(sizeof(ScopeRec) == 4)
+
+export struct EGraph
+	alloc:       *seg.SegAlloc
+	nodes:       *EGraphNode
+	args_buf:    *u32
+	sig_buckets: *u32
+	merges:      *MergeRec
+	dropped:     *u32
+	scopes:      *ScopeRec
+	num_nodes:   u32
+	node_cap:    u32
+	args_len:    u32
+	args_cap:    u32
+	sig_ht_cap:  u32
+	sig_ht_live: u32
+	visit_mark:  u32
+	edge_mark:   u32
+	merges_len:  u32
+	merges_cap:  u32
+	dropped_len: u32
+	dropped_cap: u32
+	scopes_len:  u32
+	scopes_cap:  u32
+	oom:         u32
+end
+
+struct MergeWork
+	a:      u32
+	b:      u32
+	kind:   u32
+	reason: u32
+end
+
+struct ExplainPair
+	a: u32
+	b: u32
+end
+
+region text
+
+function _zero(dst: *u8, len: usize)
+	if len > 0 then
+		local _ = smem.zero(dst, len)
+	end
+end
+
+function _grow_nodes(g: *EGraph, need: u32): bool
+	if need <= g.*.node_cap then
+		return true
+	end
+	if need > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local old_cap = g.*.node_cap
+	local ncap = old_cap
+	if ncap < INIT_NODE_CAP then
+		ncap = INIT_NODE_CAP
+	end
+	while ncap < need do
+		if ncap > (MAX_ITEMS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local np = seg.seg_realloc(a, g.*.nodes as *u8, (ncap as usize) * sizeof(EGraphNode))
+	if (np as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	local nd = np as *EGraphNode
+	local base = &nd[old_cap] as *u8
+	_zero(base, ((ncap - old_cap) as usize) * sizeof(EGraphNode))
+	g.*.nodes = nd
+	g.*.node_cap = ncap
+	return true
+end
+
+function _grow_args(g: *EGraph, need: u32): bool
+	if need <= g.*.args_cap then
+		return true
+	end
+	if need > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local ncap = g.*.args_cap
+	if ncap < 64 then
+		ncap = 64
+	end
+	while ncap < need do
+		if ncap > (MAX_ITEMS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local np = seg.seg_realloc(a, g.*.args_buf as *u8, (ncap as usize) * 4)
+	if (np as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	g.*.args_buf = np as *u32
+	g.*.args_cap = ncap
+	return true
+end
+
+function _grow_merges(g: *EGraph, need: u32): bool
+	if need <= g.*.merges_cap then
+		return true
+	end
+	if need > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local ncap = g.*.merges_cap
+	if ncap < 16 then
+		ncap = 16
+	end
+	while ncap < need do
+		if ncap > (MAX_ITEMS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local np = seg.seg_realloc(a, g.*.merges as *u8, (ncap as usize) * sizeof(MergeRec))
+	if (np as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	g.*.merges = np as *MergeRec
+	g.*.merges_cap = ncap
+	return true
+end
+
+function _grow_dropped(g: *EGraph, need: u32): bool
+	if need <= g.*.dropped_cap then
+		return true
+	end
+	if need > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local ncap = g.*.dropped_cap
+	if ncap < 16 then
+		ncap = 16
+	end
+	while ncap < need do
+		if ncap > (MAX_ITEMS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local np = seg.seg_realloc(a, g.*.dropped as *u8, (ncap as usize) * 4)
+	if (np as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	g.*.dropped = np as *u32
+	g.*.dropped_cap = ncap
+	return true
+end
+
+function _grow_scopes(g: *EGraph, need: u32): bool
+	if need <= g.*.scopes_cap then
+		return true
+	end
+	if need > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local ncap = g.*.scopes_cap
+	if ncap < 16 then
+		ncap = 16
+	end
+	while ncap < need do
+		if ncap > (MAX_ITEMS >> 1) then
+			ncap = need
+			break
+		end
+		ncap = ncap * 2
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local np = seg.seg_realloc(a, g.*.scopes as *u8, (ncap as usize) * sizeof(ScopeRec))
+	if (np as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	g.*.scopes = np as *ScopeRec
+	g.*.scopes_cap = ncap
+	return true
+end
+
+// ============================================================================
+// Union-Find Queries (No Path Compression: scope_pop Is Exact)
+// ============================================================================
+
+export function find(g: *const EGraph, u: u32): u32
+	if (g as usize) == 0 then
+		return ID_NONE
+	end
+	if u >= g.*.num_nodes then
+		return ID_NONE
+	end
+	local nodes = g.*.nodes as *const EGraphNode
+	local cur = u
+	while nodes[cur].uf_parent ~= cur do
+		cur = nodes[cur].uf_parent
+	end
+	return cur
+end
+
+export function are_equal(g: *const EGraph, u: u32, v: u32): bool
+	if (g as usize) == 0 then
+		return false
+	end
+	if (u >= g.*.num_nodes) or (v >= g.*.num_nodes) then
+		return false
+	end
+	return find(g, u) == find(g, v)
+end
+
+export function num_nodes(g: *const EGraph): u32
+	if (g as usize) == 0 then
+		return 0
+	end
+	return g.*.num_nodes
+end
+
+export function scope_depth(g: *const EGraph): u32
+	if (g as usize) == 0 then
+		return 0
+	end
+	return g.*.scopes_len
+end
+
+// ============================================================================
+// Node Allocation & Use Lists
+// ============================================================================
+
+function _new_node(g: *EGraph): u32
+	local id = g.*.num_nodes
+	if not _grow_nodes(g, id + 1) then
+		return ID_NONE
+	end
+	local nodes = g.*.nodes as *EGraphNode
+	local nd = &nodes[id]
+	nd.uf_parent = id
+	nd.uf_size = 1
+	nd.op_sym = 0
+	nd.arity = 0
+	nd.args_off = 0
+	nd.sig_next = ID_NONE
+	nd.in_sig = 0
+	nd.proof_parent = ID_NONE
+	nd.proof_kind = KIND_NONE
+	nd.proof_reason = 0
+	nd.proof_src = 0
+	nd.proof_dst = 0
+	nd.visit_stamp = 0
+	nd.edge_stamp = 0
+	nd.use_ptr = 0 as *u32
+	nd.use_len = 0
+	nd.use_cap = 0
+	g.*.num_nodes = id + 1
+	return id
+end
+
+function _use_push(g: *EGraph, root: u32, app_node: u32): bool
+	local nodes = g.*.nodes as *EGraphNode
+	local nd = &nodes[root]
+	if (nd.use_len > 0) and ((nd.use_ptr as *const u32)[nd.use_len - 1] == app_node) then
+		return true
+	end
+	if nd.use_len >= nd.use_cap then
+		local ncap = nd.use_cap * 2
+		if ncap < 8 then
+			ncap = 8
+		end
+		if ncap > MAX_ITEMS then
+			g.*.oom = 1
+			return false
+		end
+		local a = g.*.alloc as *seg.SegAlloc
+		local np = seg.seg_realloc(a, nd.use_ptr as *u8, (ncap as usize) * 4)
+		if (np as usize) == 0 then
+			g.*.oom = 1
+			return false
+		end
+		nd.use_ptr = np as *u32
+		nd.use_cap = ncap
+	end
+	local uarr = nd.use_ptr
+	uarr[nd.use_len] = app_node
+	nd.use_len = nd.use_len + 1
+	return true
+end
+
+// ============================================================================
+// Signature Hash Table (Chained Buckets, Exact Undo, Zero Tombstones)
+// ============================================================================
+
+function _hash_u32(h: u64, v: u32): u64
+	local x = h ^ (v as u64)
+	x = x * 0x100000001b3
+	x = x ^ (x >> 32)
+	return x
+end
+
+function _hash_begin(op_sym: u32, arity: u32): u64
+	local h: u64 = 0xcbf29ce484222325
+	h = _hash_u32(h, op_sym)
+	h = _hash_u32(h, arity)
+	return h
+end
+
+function _sig_hash_node(g: *const EGraph, node: u32): u64
+	local nodes = g.*.nodes as *const EGraphNode
+	local nd = nodes[node]
+	local h = _hash_begin(nd.op_sym, nd.arity)
+	local ab = g.*.args_buf as *const u32
+	local base = nd.args_off
+	local i: u32 = 0
+	while i < nd.arity do
+		local r = find(g, ab[base + i])
+		h = _hash_u32(h, r)
+		i = i + 1
+	end
+	return h
+end
+
+function _sig_hash_query(g: *const EGraph, op_sym: u32, args: *const u32, arity: u32): u64
+	local h = _hash_begin(op_sym, arity)
+	local i: u32 = 0
+	while i < arity do
+		local r = find(g, args[i])
+		h = _hash_u32(h, r)
+		i = i + 1
+	end
+	return h
+end
+
+function _sig_match_query(g: *const EGraph, node: u32, op_sym: u32, args: *const u32, arity: u32): bool
+	local nodes = g.*.nodes as *const EGraphNode
+	local nd = nodes[node]
+	if (nd.op_sym ~= op_sym) or (nd.arity ~= arity) then
+		return false
+	end
+	if arity == 0 then
+		return true
+	end
+	local ab = g.*.args_buf as *const u32
+	local i: u32 = 0
+	while i < arity do
+		local ra = find(g, ab[nd.args_off + i])
+		local rb = find(g, args[i])
+		if ra ~= rb then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+function _sig_lookup_query(g: *const EGraph, op_sym: u32, args: *const u32, arity: u32): u32
+	if g.*.sig_ht_cap == 0 then
+		return ID_NONE
+	end
+	local mask = (g.*.sig_ht_cap - 1) as u64
+	local b = (_sig_hash_query(g, op_sym, args, arity) & mask) as u32
+	local buckets = g.*.sig_buckets as *const u32
+	local nodes = g.*.nodes as *const EGraphNode
+	local cur = buckets[b]
+	while cur ~= ID_NONE do
+		if _sig_match_query(g, cur, op_sym, args, arity) then
+			return cur
+		end
+		cur = nodes[cur].sig_next
+	end
+	return ID_NONE
+end
+
+function _sig_lookup_node(g: *const EGraph, node: u32): u32
+	if g.*.sig_ht_cap == 0 then
+		return ID_NONE
+	end
+	local mask = (g.*.sig_ht_cap - 1) as u64
+	local b = (_sig_hash_node(g, node) & mask) as u32
+	local buckets = g.*.sig_buckets as *const u32
+	local nodes = g.*.nodes as *const EGraphNode
+	local cur = buckets[b]
+	while cur ~= ID_NONE do
+		if cur ~= node then
+			local nda = nodes[cur]
+			local ndb = nodes[node]
+			if (nda.op_sym == ndb.op_sym) and (nda.arity == ndb.arity) then
+				local ok = true
+				local ab = g.*.args_buf as *const u32
+				local i: u32 = 0
+				while i < nda.arity do
+					if find(g, ab[nda.args_off + i]) ~= find(g, ab[ndb.args_off + i]) then
+						ok = false
+						break
+					end
+					i = i + 1
+				end
+				if ok then
+					return cur
+				end
+			end
+		end
+		cur = nodes[cur].sig_next
+	end
+	return ID_NONE
+end
+
+function _sig_rehash(g: *EGraph, new_cap: u32): bool
+	if new_cap > MAX_ITEMS then
+		g.*.oom = 1
+		return false
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	local nb_ptr = seg.seg_alloc(a, (new_cap as usize) * 4)
+	if (nb_ptr as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	local nb = nb_ptr as *u32
+	local i: u32 = 0
+	while i < new_cap do
+		nb[i] = ID_NONE
+		i = i + 1
+	end
+	local mask = (new_cap - 1) as u64
+	local nodes = g.*.nodes as *EGraphNode
+	local n: u32 = 0
+	while n < g.*.num_nodes do
+		if nodes[n].in_sig ~= 0 then
+			local b = (_sig_hash_node(g, n) & mask) as u32
+			nodes[n].sig_next = nb[b]
+			nb[b] = n
+		else
+			nodes[n].sig_next = ID_NONE
+		end
+		n = n + 1
+	end
+	if (g.*.sig_buckets as usize) ~= 0 then
+		seg.seg_free(a, g.*.sig_buckets as *u8)
+	end
+	g.*.sig_buckets = nb
+	g.*.sig_ht_cap = new_cap
+	return true
+end
+
+function _sig_rebuild(g: *EGraph): bool
+	if g.*.sig_ht_cap == 0 then
+		return _sig_rehash(g, INIT_SIG_CAP)
+	end
+	local buckets = g.*.sig_buckets as *u32
+	local i: u32 = 0
+	while i < g.*.sig_ht_cap do
+		buckets[i] = ID_NONE
+		i = i + 1
+	end
+	local mask = (g.*.sig_ht_cap - 1) as u64
+	local nodes = g.*.nodes as *EGraphNode
+	local live: u32 = 0
+	local n: u32 = 0
+	while n < g.*.num_nodes do
+		if nodes[n].in_sig ~= 0 then
+			local b = (_sig_hash_node(g, n) & mask) as u32
+			nodes[n].sig_next = buckets[b]
+			buckets[b] = n
+			live = live + 1
+		else
+			nodes[n].sig_next = ID_NONE
+		end
+		n = n + 1
+	end
+	g.*.sig_ht_live = live
+	return true
+end
+
+function _sig_insert(g: *EGraph, node: u32): bool
+	local nodes = g.*.nodes as *EGraphNode
+	if nodes[node].in_sig ~= 0 then
+		return true
+	end
+	local live64 = (g.*.sig_ht_live as u64) + 1
+	local cap64 = (g.*.sig_ht_cap as u64) * 3
+	if (g.*.sig_ht_cap == 0) or ((live64 * 4) >= cap64) then
+		local ncap = g.*.sig_ht_cap * 2
+		if ncap < INIT_SIG_CAP then
+			ncap = INIT_SIG_CAP
+		end
+		if not _sig_rehash(g, ncap) then
+			return false
+		end
+		nodes = g.*.nodes as *EGraphNode
+	end
+	local mask = (g.*.sig_ht_cap - 1) as u64
+	local b = (_sig_hash_node(g, node) & mask) as u32
+	local buckets = g.*.sig_buckets as *u32
+	nodes[node].sig_next = buckets[b]
+	buckets[b] = node
+	nodes[node].in_sig = 1
+	g.*.sig_ht_live = g.*.sig_ht_live + 1
+	return true
+end
+
+function _sig_remove(g: *EGraph, node: u32)
+	local nodes = g.*.nodes as *EGraphNode
+	if (nodes[node].in_sig == 0) or (g.*.sig_ht_cap == 0) then
+		return
+	end
+	local mask = (g.*.sig_ht_cap - 1) as u64
+	local b = (_sig_hash_node(g, node) & mask) as u32
+	local buckets = g.*.sig_buckets as *u32
+	local prev: u32 = ID_NONE
+	local cur = buckets[b]
+	while cur ~= ID_NONE do
+		if cur == node then
+			if prev == ID_NONE then
+				buckets[b] = nodes[cur].sig_next
+			else
+				nodes[prev].sig_next = nodes[cur].sig_next
+			end
+			nodes[node].sig_next = ID_NONE
+			nodes[node].in_sig = 0
+			if g.*.sig_ht_live > 0 then
+				g.*.sig_ht_live = g.*.sig_ht_live - 1
+			end
+			return
+		end
+		prev = cur
+		cur = nodes[cur].sig_next
+	end
+	nodes[node].in_sig = 0
+end
+
+// ============================================================================
+// Proof Forest: Involutive Re-Root & Linear-Time LCA Explanation
+// ============================================================================
+
+function _proof_reroot(g: *EGraph, x: u32): u32
+	local nodes = g.*.nodes as *EGraphNode
+
+	local prev: u32 = ID_NONE
+	local cur: u32 = x
+	local prev_src: u32 = 0
+	local prev_dst: u32 = 0
+	local prev_kind: u32 = KIND_NONE
+	local prev_reason: u32 = 0
+
+	while cur ~= ID_NONE do
+		local nxt = nodes[cur].proof_parent
+		local cur_src = nodes[cur].proof_src
+		local cur_dst = nodes[cur].proof_dst
+		local cur_kind = nodes[cur].proof_kind
+		local cur_reason = nodes[cur].proof_reason
+
+		nodes[cur].proof_parent = prev
+		nodes[cur].proof_src = prev_src
+		nodes[cur].proof_dst = prev_dst
+		nodes[cur].proof_kind = prev_kind
+		nodes[cur].proof_reason = prev_reason
+
+		prev = cur
+		prev_src = cur_src
+		prev_dst = cur_dst
+		prev_kind = cur_kind
+		prev_reason = cur_reason
+		cur = nxt
+	end
+	return prev
+end
+
+function _next_visit_mark(g: *EGraph): u32
+	if g.*.visit_mark == 0xffffffff then
+		local nodes = g.*.nodes as *EGraphNode
+		local i: u32 = 0
+		while i < g.*.node_cap do
+			nodes[i].visit_stamp = 0
+			i = i + 1
+		end
+		g.*.visit_mark = 1
+		return 1
+	end
+	g.*.visit_mark = g.*.visit_mark + 1
+	return g.*.visit_mark
+end
+
+function _next_edge_mark(g: *EGraph): u32
+	if g.*.edge_mark == 0xffffffff then
+		local nodes = g.*.nodes as *EGraphNode
+		local i: u32 = 0
+		while i < g.*.node_cap do
+			nodes[i].edge_stamp = 0
+			i = i + 1
+		end
+		g.*.edge_mark = 1
+		return 1
+	end
+	g.*.edge_mark = g.*.edge_mark + 1
+	return g.*.edge_mark
+end
+
+function _proof_lca(g: *EGraph, a: u32, b: u32): u32
+	local mark = _next_visit_mark(g)
+	local nodes = g.*.nodes as *EGraphNode
+	local cur = a
+	while cur ~= ID_NONE do
+		nodes[cur].visit_stamp = mark
+		cur = nodes[cur].proof_parent
+	end
+	cur = b
+	while cur ~= ID_NONE do
+		if nodes[cur].visit_stamp == mark then
+			return cur
+		end
+		cur = nodes[cur].proof_parent
+	end
+	return ID_NONE
+end
+
+// ============================================================================
+// Lifecycle
+// ============================================================================
+
+export function init(g: *EGraph, alloc: *seg.SegAlloc): bool
+	if ((g as usize) == 0) or ((alloc as usize) == 0) then
+		return false
+	end
+	_zero(g as *u8, sizeof(EGraph))
+	g.*.alloc = alloc
+	g.*.visit_mark = 1
+	g.*.edge_mark = 1
+	if not _grow_nodes(g, INIT_NODE_CAP) then
+		destroy(g)
+		return false
+	end
+	if not _sig_rehash(g, INIT_SIG_CAP) then
+		destroy(g)
+		return false
+	end
+	return true
+end
+
+export function destroy(g: *EGraph)
+	if (g as usize) == 0 then
+		return
+	end
+	local a = g.*.alloc as *seg.SegAlloc
+	if (a as usize) == 0 then
+		return
+	end
+	if (g.*.nodes as usize) ~= 0 then
+		local nodes = g.*.nodes as *EGraphNode
+		local i: u32 = 0
+		while i < g.*.node_cap do
+			if (nodes[i].use_ptr as usize) ~= 0 then
+				seg.seg_free(a, nodes[i].use_ptr as *u8)
+			end
+			i = i + 1
+		end
+		seg.seg_free(a, g.*.nodes as *u8)
+	end
+	seg.seg_free(a, g.*.args_buf as *u8)
+	seg.seg_free(a, g.*.sig_buckets as *u8)
+	seg.seg_free(a, g.*.merges as *u8)
+	seg.seg_free(a, g.*.dropped as *u8)
+	seg.seg_free(a, g.*.scopes as *u8)
+	_zero(g as *u8, sizeof(EGraph))
+end
+
+// ============================================================================
+// Terms: Leaves & Function Applications
+// ============================================================================
+
+export function add_leaf(g: *EGraph, tag: u32): u32
+	if ((g as usize) == 0) or ((g.*.alloc as usize) == 0) or (g.*.oom ~= 0) then
+		return ID_NONE
+	end
+	local existing = _sig_lookup_query(g, tag, 0 as *const u32, 0)
+	if existing ~= ID_NONE then
+		return existing
+	end
+	local id = _new_node(g)
+	if id == ID_NONE then
+		return ID_NONE
+	end
+	local nodes = g.*.nodes as *EGraphNode
+	nodes[id].op_sym = tag
+	nodes[id].arity = 0
+	nodes[id].args_off = 0
+	if not _sig_insert(g, id) then
+		return ID_NONE
+	end
+	return id
+end
+
+export function add_app(g: *EGraph, op_sym: u32, args: *const u32, arity: u32): u32
+	if ((g as usize) == 0) or ((g.*.alloc as usize) == 0) or (g.*.oom ~= 0) then
+		return ID_NONE
+	end
+	if (arity == 0) or (arity > MAX_ITEMS) or ((args as usize) == 0) then
+		return ID_NONE
+	end
+	local n = g.*.num_nodes
+	local i: u32 = 0
+	while i < arity do
+		if args[i] >= n then
+			return ID_NONE
+		end
+		i = i + 1
+	end
+	local existing = _sig_lookup_query(g, op_sym, args, arity)
+	if existing ~= ID_NONE then
+		return existing
+	end
+	if g.*.args_len > (MAX_ITEMS - arity) then
+		g.*.oom = 1
+		return ID_NONE
+	end
+	local need = g.*.args_len + arity
+	if not _grow_args(g, need) then
+		return ID_NONE
+	end
+	local id = _new_node(g)
+	if id == ID_NONE then
+		return ID_NONE
+	end
+	local nodes = g.*.nodes as *EGraphNode
+	local ab = g.*.args_buf as *u32
+	local off = g.*.args_len
+	i = 0
+	while i < arity do
+		ab[off + i] = args[i]
+		i = i + 1
+	end
+	g.*.args_len = need
+	nodes[id].op_sym = op_sym
+	nodes[id].arity = arity
+	nodes[id].args_off = off
+	i = 0
+	while i < arity do
+		local r = find(g, args[i])
+		if not _use_push(g, r, id) then
+			return ID_NONE
+		end
+		i = i + 1
+	end
+	if not _sig_insert(g, id) then
+		return ID_NONE
+	end
+	return id
+end
+
+// ============================================================================
+// Congruence Closure Merge
+// ============================================================================
+
+function _merge_core(g: *EGraph, u: u32, v: u32, init_kind: u32, init_reason: u32): bool
+	if g.*.oom ~= 0 then
+		return false
+	end
+	if (u >= g.*.num_nodes) or (v >= g.*.num_nodes) then
+		return false
+	end
+	if find(g, u) == find(g, v) then
+		return true
+	end
+
+	local a = g.*.alloc as *seg.SegAlloc
+	local q_cap: u32 = 32
+	local q_ptr = seg.seg_alloc(a, (q_cap as usize) * sizeof(MergeWork))
+	if (q_ptr as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	defer seg.seg_free(a, q_ptr)
+
+	local ch_cap: u32 = 32
+	local ch_ptr = seg.seg_alloc(a, (ch_cap as usize) * 4)
+	if (ch_ptr as usize) == 0 then
+		g.*.oom = 1
+		return false
+	end
+	defer seg.seg_free(a, ch_ptr)
+
+	local q = q_ptr as *MergeWork
+	q[0].a = u
+	q[0].b = v
+	q[0].kind = init_kind
+	q[0].reason = init_reason
+	local q_head: u32 = 0
+	local q_tail: u32 = 1
+
+	while q_head < q_tail do
+		q = q_ptr as *MergeWork
+		local ma = q[q_head].a
+		local mb = q[q_head].b
+		local mkind = q[q_head].kind
+		local mreason = q[q_head].reason
+		q_head = q_head + 1
+
+		local r1 = find(g, ma)
+		local r2 = find(g, mb)
+		if r1 == r2 then
+			continue
+		end
+
+		local nodes = g.*.nodes as *EGraphNode
+		if nodes[r1].uf_size > nodes[r2].uf_size then
+			local tr = r1
+			r1 = r2
+			r2 = tr
+			local te = ma
+			ma = mb
+			mb = te
+		end
+
+		// 1. Ensure undo log capacity BEFORE mutating signature table / union-find
+		if not _grow_merges(g, g.*.merges_len + 1) then
+			return false
+		end
+
+		// 2. Remove every active signature entry in use_lists[r1] before union
+		local u1_len = nodes[r1].use_len
+		local ch_len: u32 = 0
+		if u1_len > 0 then
+			local u1_arr = nodes[r1].use_ptr as *const u32
+			local i: u32 = 0
+			while i < u1_len do
+				local p = u1_arr[i]
+				if nodes[p].in_sig ~= 0 then
+					_sig_remove(g, p)
+					if ch_len >= ch_cap then
+						local ncap = ch_cap * 2
+						if ncap > MAX_ITEMS then
+							g.*.oom = 1
+							return false
+						end
+						local np = seg.seg_realloc(a, ch_ptr, (ncap as usize) * 4)
+						if (np as usize) == 0 then
+							g.*.oom = 1
+							return false
+						end
+						ch_ptr = np
+						ch_cap = ncap
+					end
+					nodes = g.*.nodes as *EGraphNode
+					local ch_w = ch_ptr as *u32
+					ch_w[ch_len] = p
+					ch_len = ch_len + 1
+				end
+				i = i + 1
+			end
+		end
+
+		// 3. Union-by-size & append use_lists[r1] to use_lists[r2]
+		nodes = g.*.nodes as *EGraphNode
+		local old_u2_len = nodes[r2].use_len
+		if u1_len > 0 then
+			local u1_arr2 = nodes[r1].use_ptr as *const u32
+			local j: u32 = 0
+			while j < u1_len do
+				if not _use_push(g, r2, u1_arr2[j]) then
+					return false
+				end
+				j = j + 1
+			end
+		end
+		nodes = g.*.nodes as *EGraphNode
+		nodes[r1].uf_parent = r2
+		nodes[r2].uf_size = nodes[r2].uf_size + nodes[r1].uf_size
+
+		// 4. Proof-forest merge: re-root smaller class at ma and attach to mb
+		local old_root = _proof_reroot(g, ma)
+		nodes = g.*.nodes as *EGraphNode
+		nodes[ma].proof_parent = mb
+		nodes[ma].proof_src = ma
+		nodes[ma].proof_dst = mb
+		nodes[ma].proof_kind = mkind
+		nodes[ma].proof_reason = mreason
+
+		// 5. Record zero-copy undo trail entry
+		local mrec = g.*.merges as *MergeRec
+		local mi = g.*.merges_len
+		mrec[mi].r1 = r1
+		mrec[mi].r2 = r2
+		mrec[mi].old_u2_len = old_u2_len
+		mrec[mi].edge_a = ma
+		mrec[mi].old_root = old_root
+		mrec[mi].old_dropped_len = g.*.dropped_len
+		g.*.merges_len = mi + 1
+
+		// 6. Re-insert changed app nodes; cascade congruence merges
+		local ch = ch_ptr as *const u32
+		local ci: u32 = 0
+		while ci < ch_len do
+			local p = ch[ci]
+			local existing = _sig_lookup_node(g, p)
+			if existing ~= ID_NONE then
+				if not _grow_dropped(g, g.*.dropped_len + 1) then
+					return false
+				end
+				local sd = g.*.dropped as *u32
+				sd[g.*.dropped_len] = p
+				g.*.dropped_len = g.*.dropped_len + 1
+
+				if q_tail >= q_cap then
+					local ncap = q_cap * 2
+					if ncap > MAX_ITEMS then
+						g.*.oom = 1
+						return false
+					end
+					local np = seg.seg_realloc(a, q_ptr, (ncap as usize) * sizeof(MergeWork))
+					if (np as usize) == 0 then
+						g.*.oom = 1
+						return false
+					end
+					q_ptr = np
+					q_cap = ncap
+				end
+				q = q_ptr as *MergeWork
+				q[q_tail].a = p
+				q[q_tail].b = existing
+				q[q_tail].kind = KIND_CONG
+				q[q_tail].reason = 0
+				q_tail = q_tail + 1
+			else
+				if not _sig_insert(g, p) then
+					return false
+				end
+			end
+			ci = ci + 1
+		end
+	end
+
+	return true
+end
+
+export function merge(g: *EGraph, u: u32, v: u32, reason: u32): bool
+	if ((g as usize) == 0) or (u >= g.*.num_nodes) or (v >= g.*.num_nodes) then
+		return false
+	end
+	return _merge_core(g, u, v, KIND_DIRECT, reason)
+end
+
+// ============================================================================
+// Backtracking Scopes (Zero-Copy Undo Trail)
+// ============================================================================
+
+export function scope_push(g: *EGraph): bool
+	if ((g as usize) == 0) or ((g.*.alloc as usize) == 0) or (g.*.oom ~= 0) then
+		return false
+	end
+	if not _grow_scopes(g, g.*.scopes_len + 1) then
+		return false
+	end
+	local sc = g.*.scopes as *ScopeRec
+	local idx = g.*.scopes_len
+	sc[idx].merge_len = g.*.merges_len
+	g.*.scopes_len = idx + 1
+	return true
+end
+
+export function scope_pop(g: *EGraph): bool
+	if ((g as usize) == 0) or ((g.*.alloc as usize) == 0) or (g.*.oom ~= 0) then
+		return false
+	end
+	if g.*.scopes_len == 0 then
+		return false
+	end
+	g.*.scopes_len = g.*.scopes_len - 1
+	local sc = (g.*.scopes as *const ScopeRec)[g.*.scopes_len]
+	local target = sc.merge_len
+	if g.*.merges_len <= target then
+		return true
+	end
+
+	while g.*.merges_len > target do
+		g.*.merges_len = g.*.merges_len - 1
+		local rec = (g.*.merges as *const MergeRec)[g.*.merges_len]
+		local r1 = rec.r1
+		local r2 = rec.r2
+		local nodes = g.*.nodes as *EGraphNode
+
+		// 1. Undo union-find merge
+		nodes[r1].uf_parent = r1
+		nodes[r2].uf_size = nodes[r2].uf_size - nodes[r1].uf_size
+
+		// 2. Cut proof edge & re-root restored class back at old_root
+		nodes[rec.edge_a].proof_parent = ID_NONE
+		local _ = _proof_reroot(g, rec.old_root)
+
+		// 3. Restore dropped signature membership flags
+		nodes = g.*.nodes as *EGraphNode
+		while g.*.dropped_len > rec.old_dropped_len do
+			g.*.dropped_len = g.*.dropped_len - 1
+			local dp = (g.*.dropped as *const u32)[g.*.dropped_len]
+			nodes[dp].in_sig = 1
+		end
+	end
+
+	// 4. Rebuild use_lists under the restored union-find so app nodes created inside
+	// a scope after merges remain attached to their true restored argument roots.
+	local nodes_r = g.*.nodes as *EGraphNode
+	local nn = g.*.num_nodes
+	local ui: u32 = 0
+	while ui < nn do
+		nodes_r[ui].use_len = 0
+		ui = ui + 1
+	end
+	ui = 0
+	while ui < nn do
+		local ar = nodes_r[ui].arity
+		if ar > 0 then
+			local aoff = nodes_r[ui].args_off
+			local ai: u32 = 0
+			while ai < ar do
+				local ab_r = g.*.args_buf as *const u32
+				local r_arg = find(g, ab_r[aoff + ai])
+				if not _use_push(g, r_arg, ui) then
+					return false
+				end
+				nodes_r = g.*.nodes as *EGraphNode
+				ai = ai + 1
+			end
+		end
+		ui = ui + 1
+	end
+
+	// 5. Rebuild signature buckets under the restored union-find
+	if not _sig_rebuild(g) then
+		return false
+	end
+	local live64 = g.*.sig_ht_live as u64
+	local cap64 = (g.*.sig_ht_cap as u64) * 3
+	if (live64 * 4) >= cap64 then
+		local ncap = g.*.sig_ht_cap * 2
+		while ((ncap as u64) * 3) <= (live64 * 4) do
+			if ncap > (MAX_ITEMS >> 1) then
+				g.*.oom = 1
+				return false
+			end
+			ncap = ncap * 2
+		end
+		if not _sig_rehash(g, ncap) then
+			return false
+		end
+	end
+	return true
+end
+
+// ============================================================================
+// Proof-Forest Explanation Extraction (Iterative, Deduplicated)
+// ============================================================================
+
+export function explain(g: *EGraph, u: u32, v: u32, out_reasons: *u32, out_cap: u32): (u32, bool)
+	if ((g as usize) == 0) or (g.*.oom ~= 0) then
+		return 0, false
+	end
+	if (u >= g.*.num_nodes) or (v >= g.*.num_nodes) then
+		return 0, false
+	end
+	if u == v then
+		return 0, true
+	end
+	if find(g, u) ~= find(g, v) then
+		return 0, false
+	end
+	if ((out_reasons as usize) == 0) and (out_cap > 0) then
+		return 0, false
+	end
+
+	local a = g.*.alloc as *seg.SegAlloc
+	local emark = _next_edge_mark(g)
+
+	local stk_cap: u32 = 32
+	local stk_ptr = seg.seg_alloc(a, (stk_cap as usize) * sizeof(ExplainPair))
+	if (stk_ptr as usize) == 0 then
+		g.*.oom = 1
+		return 0, false
+	end
+	defer seg.seg_free(a, stk_ptr)
+	local stk_len: u32 = 1
+	local stk0 = stk_ptr as *ExplainPair
+	stk0[0].a = u
+	stk0[0].b = v
+	local out_len: u32 = 0
+
+	while stk_len > 0 do
+		stk_len = stk_len - 1
+		local stk = stk_ptr as *ExplainPair
+		local pa = stk[stk_len].a
+		local pb = stk[stk_len].b
+		if pa == pb then
+			continue
+		end
+		local lca = _proof_lca(g, pa, pb)
+		if lca == ID_NONE then
+			return 0, false
+		end
+		local nodes = g.*.nodes as *EGraphNode
+
+		// Walk both sides up to LCA (side 0 = pa, side 1 = pb)
+		local side: u32 = 0
+		while side < 2 do
+			local cur: u32 = pa
+			if side == 1 then
+				cur = pb
+			end
+			while cur ~= lca do
+				local par = nodes[cur].proof_parent
+				if par == ID_NONE then
+					return 0, false
+				end
+				if nodes[cur].edge_stamp ~= emark then
+					nodes[cur].edge_stamp = emark
+					local k = nodes[cur].proof_kind
+					if k == KIND_DIRECT then
+						local r = nodes[cur].proof_reason
+						local dup = false
+						local di: u32 = 0
+						while di < out_len do
+							if out_reasons[di] == r then
+								dup = true
+								break
+							end
+							di = di + 1
+						end
+						if not dup then
+							if out_len >= out_cap then
+								return 0, false
+							end
+							out_reasons[out_len] = r
+							out_len = out_len + 1
+						end
+					elseif k == KIND_CONG then
+						local n1 = nodes[cur].proof_src
+						local n2 = nodes[cur].proof_dst
+						if (nodes[n1].op_sym ~= nodes[n2].op_sym) or (nodes[n1].arity ~= nodes[n2].arity) then
+							return 0, false
+						end
+						local ar = nodes[n1].arity
+						local off1 = nodes[n1].args_off
+						local off2 = nodes[n2].args_off
+						local ab = g.*.args_buf as *const u32
+						local i: u32 = 0
+						while i < ar do
+							local c1 = ab[off1 + i]
+							local c2 = ab[off2 + i]
+							if c1 ~= c2 then
+								if stk_len >= stk_cap then
+									local ncap = stk_cap * 2
+									if ncap > MAX_ITEMS then
+										g.*.oom = 1
+										return 0, false
+									end
+									local np = seg.seg_realloc(a, stk_ptr, (ncap as usize) * sizeof(ExplainPair))
+									if (np as usize) == 0 then
+										g.*.oom = 1
+										return 0, false
+									end
+									stk_ptr = np
+									stk_cap = ncap
+								end
+								stk = stk_ptr as *ExplainPair
+								stk[stk_len].a = c1
+								stk[stk_len].b = c2
+								stk_len = stk_len + 1
+							end
+							i = i + 1
+						end
+					else
+						return 0, false
+					end
+				end
+				cur = par
+			end
+			side = side + 1
+		end
+	end
+
+	return out_len, true
+end
+
+end
