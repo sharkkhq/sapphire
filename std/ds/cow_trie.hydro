@@ -1,0 +1,469 @@
+// std/ds/cow_trie.hydro — Layer 1: Freestanding Persistent Copy-on-Write 16-Way Radix Trie (u64 -> u64)
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Features:
+//   - Immutable O(log16 N) structural-sharing snapshots backed by caller-provided TrieNode slab
+//   - Full 64-bit keys & 64-bit values with leaf compression (no wasted depth for sparse keys)
+//   - Zero recursion (fixed depth <= 16 nibbles), zero global state, zero hidden allocation
+//   - O(1) snapshot count, O(log16 N) get/set/remove, O(delta * log16 N) structural-sharing diff!
+//
+// Node IDs are 1-based u32 indices into pool.nodes (0 = empty trie / nil node).
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_NOTFOUND: i64 = -3
+export const ERR_FULL:     i64 = -4
+
+export const KIND_EMPTY:  u32 = 0
+export const KIND_LEAF:   u32 = 1
+export const KIND_BRANCH: u32 = 2
+
+export struct TrieNode
+	kind:  u32
+	len:   u32
+	key:   u64
+	val:   u64
+	child: [16]u32
+end
+
+export struct TriePool
+	nodes: *TrieNode   // caller-provided node slab of node_cap entries (node_id i stored at nodes[i - 1])
+	cap:   u32         // max nodes in slab
+	used:  u32         // bump-allocated node count (1..cap)
+end
+
+export struct IterOut
+	keys: *u64
+	vals: *u64
+	cap:  u32
+	_pad: u32
+end
+
+const assert(sizeof(TrieNode) == 88)
+const assert(sizeof(TriePool) == 16)
+const assert(sizeof(IterOut) == 24)
+
+region text
+
+export function pool_init(pool: *TriePool, slab: *TrieNode, cap: u32): i64
+	if (pool as usize) == 0 or (slab as usize) == 0 or cap == 0 then return ERR_INVALID end
+	pool.nodes = slab
+	pool.cap = cap
+	pool.used = 0
+	return OK
+end
+
+export function pool_used(pool: *const TriePool): u32
+	if (pool as usize) == 0 then return 0 end
+	return pool.used
+end
+
+export function pool_capacity(pool: *const TriePool): u32
+	if (pool as usize) == 0 then return 0 end
+	return pool.cap
+end
+
+function _alloc_node(pool: *TriePool): u32
+	if pool.used >= pool.cap then return 0 end
+	pool.used += 1
+	local id: u32 = pool.used
+	local nd: *TrieNode = &pool.nodes[(id - 1) as u64]
+	nd.kind = KIND_EMPTY
+	nd.len = 0
+	nd.key = 0
+	nd.val = 0
+	for i in 0 ..< 16 do nd.child[i] = 0 end
+	return id
+end
+
+function _clone_node(pool: *TriePool, src_id: u32): u32
+	if pool.used >= pool.cap then return 0 end
+	pool.used += 1
+	local id: u32 = pool.used
+	local dst: *TrieNode = &pool.nodes[(id - 1) as u64]
+	local src: *const TrieNode = &pool.nodes[(src_id - 1) as u64]
+	dst.kind = src.kind
+	dst.len = src.len
+	dst.key = src.key
+	dst.val = src.val
+	for i in 0 ..< 16 do dst.child[i] = src.child[i] end
+	return id
+end
+
+function _nibble(k: u64, depth: u32): u64
+	local sh: u64 = ((15 - depth) as u64) * 4
+	return (k >> sh) & 0xF
+end
+
+export function count(pool: *const TriePool, root: u32): u32
+	if (pool as usize) == 0 or root == 0 or root > pool.used then return 0 end
+	return pool.nodes[(root - 1) as u64].len
+end
+
+export function get(pool: *const TriePool, root: u32, key: u64, out_val: *u64): i64
+	if (pool as usize) == 0 then return ERR_INVALID end
+	local cur: u32 = root
+	local depth: u32 = 0
+	while cur ~= 0 and depth < 16 do
+		if cur > pool.used then return ERR_INVALID end
+		local nd: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+		if nd.kind == KIND_LEAF then
+			if nd.key == key then
+				if (out_val as usize) ~= 0 then out_val[0] = nd.val end
+				return OK
+			end
+			return ERR_NOTFOUND
+		elseif nd.kind == KIND_BRANCH then
+			local nib: u64 = _nibble(key, depth)
+			cur = nd.child[nib]
+			depth += 1
+		else
+			return ERR_NOTFOUND
+		end
+	end
+	if cur ~= 0 and cur <= pool.used then
+		local nd: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+		if nd.kind == KIND_LEAF and nd.key == key then
+			if (out_val as usize) ~= 0 then out_val[0] = nd.val end
+			return OK
+		end
+	end
+	return ERR_NOTFOUND
+end
+
+// Persistent COW set: returns new root ID (> 0) on success, or negative error (previous root untouched!).
+export function set(pool: *TriePool, root: u32, key: u64, val: u64): i64
+	if (pool as usize) == 0 or (pool.nodes as usize) == 0 then return ERR_INVALID end
+	if root > pool.used then return ERR_INVALID end
+	local saved_used: u32 = pool.used
+
+	if root == 0 then
+		local lid: u32 = _alloc_node(pool)
+		if lid == 0 then return ERR_FULL end
+		local lnd: *TrieNode = &pool.nodes[(lid - 1) as u64]
+		lnd.kind = KIND_LEAF; lnd.len = 1; lnd.key = key; lnd.val = val
+		return lid as i64
+	end
+
+	// Walk down recording ancestor path (max 16 branch levels)
+	local path_id: [16]u32
+	local path_nib: [16]u8
+	local depth: u32 = 0
+	local cur: u32 = root
+
+	while cur ~= 0 and depth < 16 do
+		if cur > pool.used then return ERR_INVALID end
+		local nd: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+		if nd.kind == KIND_BRANCH then
+			local nib: u64 = _nibble(key, depth)
+			path_id[depth] = cur
+			path_nib[depth] = nib as u8
+			cur = nd.child[nib]
+			depth += 1
+		else
+			break
+		end
+	end
+
+	local sub_root: u32 = 0
+	local delta_len: i32 = 0
+
+	if cur == 0 then
+		// Insert new leaf into empty branch slot
+		local lid: u32 = _alloc_node(pool)
+		if lid == 0 then pool.used = saved_used; return ERR_FULL end
+		local lnd: *TrieNode = &pool.nodes[(lid - 1) as u64]
+		lnd.kind = KIND_LEAF; lnd.len = 1; lnd.key = key; lnd.val = val
+		sub_root = lid
+		delta_len = 1
+	else
+		local existing: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+		if existing.key == key then
+			// Replace existing leaf value (len unchanged)
+			local lid: u32 = _alloc_node(pool)
+			if lid == 0 then pool.used = saved_used; return ERR_FULL end
+			local lnd: *TrieNode = &pool.nodes[(lid - 1) as u64]
+			lnd.kind = KIND_LEAF; lnd.len = 1; lnd.key = key; lnd.val = val
+			sub_root = lid
+			delta_len = 0
+		else
+			// Collision between existing leaf (ex_k) and new leaf (key): expand branches until nibbles diverge
+			local ex_k: u64 = existing.key
+			local ex_id: u32 = cur
+			local new_lid: u32 = _alloc_node(pool)
+			if new_lid == 0 then pool.used = saved_used; return ERR_FULL end
+			local nl: *TrieNode = &pool.nodes[(new_lid - 1) as u64]
+			nl.kind = KIND_LEAF; nl.len = 1; nl.key = key; nl.val = val
+
+			local d: u32 = depth
+			local split_start: u32 = depth
+			while d < 16 and _nibble(ex_k, d) == _nibble(key, d) do
+				d += 1
+			end
+			// Bottom diverging branch at level d
+			local bid: u32 = _alloc_node(pool)
+			if bid == 0 then pool.used = saved_used; return ERR_FULL end
+			local bnd: *TrieNode = &pool.nodes[(bid - 1) as u64]
+			bnd.kind = KIND_BRANCH; bnd.len = 2
+			bnd.child[_nibble(ex_k, d)] = ex_id
+			bnd.child[_nibble(key, d)] = new_lid
+			sub_root = bid
+			// Wrap intermediate shared-nibble branches from d-1 down to split_start
+			while d > split_start do
+				d -= 1
+				local pbid: u32 = _alloc_node(pool)
+				if pbid == 0 then pool.used = saved_used; return ERR_FULL end
+				local pb: *TrieNode = &pool.nodes[(pbid - 1) as u64]
+				pb.kind = KIND_BRANCH; pb.len = 2
+				pb.child[_nibble(key, d)] = sub_root
+				sub_root = pbid
+			end
+			delta_len = 1
+		end
+	end
+
+	// Clone ancestor branches bottom-up (structural sharing of all untouched sibling subtrees!)
+	while depth > 0 do
+		depth -= 1
+		local cid: u32 = _clone_node(pool, path_id[depth])
+		if cid == 0 then pool.used = saved_used; return ERR_FULL end
+		local cnd: *TrieNode = &pool.nodes[(cid - 1) as u64]
+		cnd.child[path_nib[depth] as u64] = sub_root
+		cnd.len = ((cnd.len as i32) + delta_len) as u32
+		sub_root = cid
+	end
+	return sub_root as i64
+end
+
+// Persistent COW remove: returns new root ID (>= 0, 0 if empty), or ERR_NOTFOUND if key absent.
+export function remove(pool: *TriePool, root: u32, key: u64): i64
+	if (pool as usize) == 0 or (pool.nodes as usize) == 0 then return ERR_INVALID end
+	if root == 0 then return ERR_NOTFOUND end
+	if root > pool.used then return ERR_INVALID end
+	local saved_used: u32 = pool.used
+
+	local path_id: [16]u32
+	local path_nib: [16]u8
+	local depth: u32 = 0
+	local cur: u32 = root
+
+	while cur ~= 0 and depth < 16 do
+		if cur > pool.used then return ERR_INVALID end
+		local nd: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+		if nd.kind == KIND_BRANCH then
+			local nib: u64 = _nibble(key, depth)
+			path_id[depth] = cur
+			path_nib[depth] = nib as u8
+			cur = nd.child[nib]
+			depth += 1
+		else
+			break
+		end
+	end
+
+	if cur == 0 or cur > pool.used then return ERR_NOTFOUND end
+	local leaf: *const TrieNode = &pool.nodes[(cur - 1) as u64]
+	if leaf.kind ~= KIND_LEAF or leaf.key ~= key then return ERR_NOTFOUND end
+
+	local sub_root: u32 = 0
+	while depth > 0 do
+		depth -= 1
+		local orig: *const TrieNode = &pool.nodes[(path_id[depth] - 1) as u64]
+		local mod_nib: u64 = path_nib[depth] as u64
+		// Check remaining non-empty children to see if we can collapse branch -> leaf or empty
+		local live_cnt: u32 = 0
+		local only_id: u32 = 0
+		for i in 0 ..< 16 do
+			local ch: u32 = orig.child[i]
+			if i == mod_nib then ch = sub_root end
+			if ch ~= 0 then
+				live_cnt += 1
+				only_id = ch
+			end
+		end
+		if live_cnt == 0 then
+			sub_root = 0
+		elseif live_cnt == 1 and pool.nodes[(only_id - 1) as u64].kind == KIND_LEAF then
+			sub_root = only_id
+		else
+			local cid: u32 = _clone_node(pool, path_id[depth])
+			if cid == 0 then pool.used = saved_used; return ERR_FULL end
+			local cnd: *TrieNode = &pool.nodes[(cid - 1) as u64]
+			cnd.child[mod_nib] = sub_root
+			if cnd.len > 0 then cnd.len -= 1 end
+			sub_root = cid
+		end
+	end
+	return sub_root as i64
+end
+
+// Iterative in-order (ascending u64 key order!) snapshot collection into caller buffers.
+export function collect(pool: *const TriePool, root: u32, out: *const IterOut): i64
+	if (pool as usize) == 0 or (out as usize) == 0 then return ERR_INVALID end
+	if root == 0 then return 0 end
+	if root > pool.used then return ERR_INVALID end
+
+	local stk_id: [20]u32
+	local stk_ch: [20]u8
+	local sp: u32 = 1
+	stk_id[0] = root
+	stk_ch[0] = 0
+	local emitted: u64 = 0
+
+	while sp > 0 do
+		local top: u32 = sp - 1
+		local id: u32 = stk_id[top]
+		if id == 0 or id > pool.used then sp -= 1; continue end
+		local nd: *const TrieNode = &pool.nodes[(id - 1) as u64]
+		if nd.kind == KIND_LEAF then
+			if (out.keys as usize) ~= 0 and emitted < (out.cap as u64) then
+				out.keys[emitted] = nd.key
+			end
+			if (out.vals as usize) ~= 0 and emitted < (out.cap as u64) then
+				out.vals[emitted] = nd.val
+			end
+			emitted += 1
+			sp -= 1
+		elseif nd.kind == KIND_BRANCH then
+			local ci: u8 = stk_ch[top]
+			while ci < 16 and nd.child[ci as u64] == 0 do ci += 1 end
+			if ci >= 16 then
+				sp -= 1
+			else
+				stk_ch[top] = ci + 1
+				if sp < 20 then
+					stk_id[sp] = nd.child[ci as u64]
+					stk_ch[sp] = 0
+					sp += 1
+				end
+			end
+		else
+			sp -= 1
+		end
+	end
+	return emitted as i64
+end
+
+// Structural-sharing O(delta * log16 N) snapshot diff: collects keys that were added, removed, or modified
+// between root_a and root_b (skipping identical node IDs in O(1)!). Writes into out.keys[0..out.cap).
+export function diff_keys(pool: *const TriePool, root_a: u32, root_b: u32, out: *const IterOut): i64
+	if (pool as usize) == 0 then return ERR_INVALID end
+	local out_keys: *u64 = 0 as *u64
+	local out_cap: u32 = 0
+	if (out as usize) ~= 0 then out_keys = out.keys; out_cap = out.cap end
+	if root_a == root_b then return 0 end
+	if root_a > pool.used or root_b > pool.used then return ERR_INVALID end
+
+	// Stack of (node_a, node_b, child_cursor) pairs; max depth <= 18
+	local sa: [20]u32
+	local sb: [20]u32
+	local sc: [20]u8
+	local sp: u32 = 1
+	sa[0] = root_a; sb[0] = root_b; sc[0] = 0
+	local n_diff: u64 = 0
+
+	while sp > 0 do
+		local top: u32 = sp - 1
+		local a: u32 = sa[top]
+		local b: u32 = sb[top]
+		if a == b then sp -= 1; continue end
+		if a > pool.used or b > pool.used then return ERR_INVALID end
+
+		// One side empty -> emit all keys from the non-empty side
+		if a == 0 or b == 0 then
+			local only: u32 = a
+			if only == 0 then only = b end
+			local nd: *const TrieNode = &pool.nodes[(only - 1) as u64]
+			if nd.kind == KIND_LEAF then
+				if (out_keys as usize) ~= 0 and n_diff < (out_cap as u64) then out_keys[n_diff] = nd.key end
+				n_diff += 1
+				sp -= 1
+			elseif nd.kind == KIND_BRANCH then
+				local ci: u8 = sc[top]
+				while ci < 16 and nd.child[ci as u64] == 0 do ci += 1 end
+				if ci >= 16 then
+					sp -= 1
+				else
+					sc[top] = ci + 1
+					if sp < 20 then
+						if a ~= 0 then sa[sp] = nd.child[ci as u64]; sb[sp] = 0
+						else sa[sp] = 0; sb[sp] = nd.child[ci as u64] end
+						sc[sp] = 0; sp += 1
+					end
+				end
+			else
+				sp -= 1
+			end
+			continue
+		end
+
+		local na: *const TrieNode = &pool.nodes[(a - 1) as u64]
+		local nb: *const TrieNode = &pool.nodes[(b - 1) as u64]
+		if na.kind == KIND_LEAF and nb.kind == KIND_LEAF then
+			if na.key == nb.key then
+				if na.val ~= nb.val then
+					if (out_keys as usize) ~= 0 and n_diff < (out_cap as u64) then out_keys[n_diff] = na.key end
+					n_diff += 1
+				end
+			else
+				if (out_keys as usize) ~= 0 and n_diff < (out_cap as u64) then out_keys[n_diff] = na.key end
+				n_diff += 1
+				if (out_keys as usize) ~= 0 and n_diff < (out_cap as u64) then out_keys[n_diff] = nb.key end
+				n_diff += 1
+			end
+			sp -= 1
+		elseif na.kind == KIND_BRANCH and nb.kind == KIND_BRANCH then
+			local ci: u8 = sc[top]
+			while ci < 16 and na.child[ci as u64] == nb.child[ci as u64] do ci += 1 end
+			if ci >= 16 then
+				sp -= 1
+			else
+				sc[top] = ci + 1
+				if sp < 20 then
+					sa[sp] = na.child[ci as u64]
+					sb[sp] = nb.child[ci as u64]
+					sc[sp] = 0
+					sp += 1
+				end
+			end
+		elseif na.kind == KIND_LEAF and nb.kind == KIND_BRANCH then
+			// Leaf a vs Branch b: check leaf against b, and descend b's children skipping a's exact key match
+			local depth: u32 = top
+			local a_nib: u8 = _nibble(na.key, depth) as u8
+			local ci: u8 = sc[top]
+			if ci >= 16 then
+				sp -= 1
+			else
+				sc[top] = ci + 1
+				local bch: u32 = nb.child[ci as u64]
+				if ci == a_nib then
+					if sp < 20 then sa[sp] = a; sb[sp] = bch; sc[sp] = 0; sp += 1 end
+				elseif bch ~= 0 then
+					if sp < 20 then sa[sp] = 0; sb[sp] = bch; sc[sp] = 0; sp += 1 end
+				end
+			end
+		else
+			// Branch a vs Leaf b
+			local depth: u32 = top
+			local b_nib: u8 = _nibble(nb.key, depth) as u8
+			local ci: u8 = sc[top]
+			if ci >= 16 then
+				sp -= 1
+			else
+				sc[top] = ci + 1
+				local ach: u32 = na.child[ci as u64]
+				if ci == b_nib then
+					if sp < 20 then sa[sp] = ach; sb[sp] = b; sc[sp] = 0; sp += 1 end
+				elseif ach ~= 0 then
+					if sp < 20 then sa[sp] = ach; sb[sp] = 0; sc[sp] = 0; sp += 1 end
+				end
+			end
+		end
+	end
+	return n_diff as i64
+end
+
+end

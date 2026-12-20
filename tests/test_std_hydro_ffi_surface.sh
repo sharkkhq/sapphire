@@ -30,7 +30,7 @@ import "std/str.asm" as sstr
 import "std/fmt.asm" as sfmt
 import "std/fmt_float.asm" as sfmtf
 import "std/algo.asm" as salgo
-import "std/math.asm" as smath
+import "std/math/math.asm" as smath
 import "std/crypto/blake3.asm" as blake3
 import "std/crypto/sha256.asm" as sha256
 import "std/crypto/blake2b.asm" as blake2b
@@ -40,12 +40,12 @@ import "std/net/url.asm" as surl
 import "std/enc/codec.asm" as codec
 import "std/net/ws.asm" as sws
 import "std/net/dns.asm" as sdns
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 import "ffi_mod.asm" as ffi
 
 org 0x400000
@@ -180,12 +180,12 @@ import "std/crypto/blake2b.asm" as blake2b
 import "std/crypto/blake3.asm" as blake3
 import "std/crypto/argon2.asm" as argon2
 import "std/net/http.asm" as shttp
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 
 emit sstr.text
 emit sfmt.text
@@ -207,12 +207,12 @@ echo "  PASS: all 14 modified modules contract-proven & pin-safe on sysv_x64 + a
 
 cat <<'EOF' > "$TMP/contracts_simd_win64.asm"
 pin rt @ win64_x64:r15
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 
 emit scpu.text
 emit smem.text
@@ -239,12 +239,12 @@ import "std/crypto/blake2b.asm" as blake2b
 import "std/crypto/blake3.asm" as blake3
 import "std/crypto/argon2.asm" as argon2
 import "std/net/http.asm" as shttp
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$SAPPHIRE" build --target "$tgt" "$TMP/zero_import.asm" -o "$TMP/zero_$tgt.bin"
@@ -255,12 +255,12 @@ for tgt in sysv_x64 aapcs64; do
 	fi
 done
 cat <<'EOF' > "$TMP/zero_simd_win64.asm"
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 EOF
 "$SAPPHIRE" build --target win64_x64 "$TMP/zero_simd_win64.asm" -o "$TMP/zero_win64.bin"
 sz="$(wc -c < "$TMP/zero_win64.bin")"

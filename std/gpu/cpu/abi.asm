@@ -6,10 +6,10 @@
 
 module_version 1, 0, 0
 
-import "../../math_f64.asm" as m64
-import "../../math_f64_bits.asm" as fb
+import "std/math/float64.asm" as m64
+import "std/math/f64_bits.asm" as fb
 import "../../mem.asm" as smem
-import "../../gfx/tex_codec.asm" as tcodec
+import "std/image/tex_codec.asm" as tcodec
 
 // ---- CPU Wave ISA Constants ----
 CPU_ISA_NONE = 0 // advise:ignore enum-opportunity

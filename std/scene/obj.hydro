@@ -1,0 +1,462 @@
+// std/scene/obj.hydro — Layer 1: Freestanding Bidirectional Wavefront OBJ Mesh Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_info): i64
+//   - decode(desc): i64      (supports v x y z, arbitrary n-gon fan f, v/vt/vn, v//vn, positive & negative indices)
+//   - encode(desc): i64      (writes clean v + 1-based f lines into caller buffer)
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_CORRUPT:  i64 = -2
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct ObjInfo
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct ObjMeshIn
+	vx:         *const f64
+	vy:         *const f64
+	vz:         *const f64
+	i0:         *const u32
+	i1:         *const u32
+	i2:         *const u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct ObjMeshOut
+	vx:         *f64
+	vy:         *f64
+	vz:         *f64
+	i0:         *u32
+	i1:         *u32
+	i2:         *u32
+	vert_cap:   u32
+	tri_cap:    u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct ObjDecodeDesc
+	src:     *const u8
+	src_len: u64
+	out:     *ObjMeshOut
+end
+
+export struct ObjEncodeDesc
+	mesh:    *const ObjMeshIn
+	dst:     *u8
+	dst_cap: u64
+end
+
+const assert(sizeof(ObjInfo) == 8)
+const assert(sizeof(ObjMeshIn) == 56)
+const assert(sizeof(ObjMeshOut) == 64)
+const assert(sizeof(ObjDecodeDesc) == 24)
+const assert(sizeof(ObjEncodeDesc) == 24)
+
+region text
+
+function _is_hspace(c: u8): bool
+	return c == 32 or c == 9
+end
+
+function _skip_line(src: *const u8, len: u64, pos_in: u64): u64
+	local p: u64 = pos_in
+	while p < len and src[p] ~= 10 do p += 1 end
+	if p < len then p += 1 end
+	return p
+end
+
+function _parse_f64_line(src: *const u8, end_p: u64, pos_in: u64, out_v: *f64): (u64, bool)
+	local p: u64 = pos_in
+	while p < end_p and _is_hspace(src[p]) do p += 1 end
+	if p >= end_p then return p, false end
+	local neg: bool = false
+	if src[p] == 45 then neg = true; p += 1
+	elseif src[p] == 43 then p += 1 end
+	local digs: u32 = 0
+	local sig: u32 = 0
+	local mant: f64 = 0.0
+	local exp_off: i64 = 0
+	while p < end_p do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if sig < 18 then
+				if c ~= 48 or sig > 0 then
+					mant = mant * 10.0 + ((c - 48) as f64)
+					sig += 1
+				end
+			else
+				if exp_off < 1000 then exp_off += 1 end
+			end
+			digs += 1; p += 1
+		else
+			break
+		end
+	end
+	if p < end_p and src[p] == 46 then
+		p += 1
+		while p < end_p do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if sig < 18 then
+					if c ~= 48 or sig > 0 then
+						mant = mant * 10.0 + ((c - 48) as f64)
+						sig += 1
+					end
+					if exp_off > -1000 then exp_off -= 1 end
+				end
+				digs += 1; p += 1
+			else
+				break
+			end
+		end
+	end
+	if digs == 0 then return p, false end
+	local expv: i64 = 0
+	local eneg: bool = false
+	if p < end_p and (src[p] == 101 or src[p] == 69) then
+		p += 1
+		if p < end_p and src[p] == 45 then eneg = true; p += 1
+		elseif p < end_p and src[p] == 43 then p += 1 end
+		local edig: u32 = 0
+		while p < end_p do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if expv < 1000 then expv = expv * 10 + ((c - 48) as i64) end
+				edig += 1; p += 1
+			else
+				break
+			end
+		end
+		if edig == 0 then return p, false end
+	end
+	local val: f64 = 0.0
+	if mant > 0.0 then
+		local tot_exp: i64 = exp_off + expv
+		if eneg then tot_exp = exp_off - expv end
+		if tot_exp > 308 then
+			val = 1.0e308
+		elseif tot_exp < -324 then
+			val = 0.0
+		else
+			local e: i64 = tot_exp
+			local neg_e: bool = false
+			if e < 0 then neg_e = true; e = -e end
+			local base: f64 = 10.0
+			local sc: f64 = 1.0
+			local e1: i64 = e
+			if e1 > 300 then e1 = 300 end
+			local rem: i64 = e - e1
+			while e1 > 0 do
+				if (e1 & 1) ~= 0 then sc *= base end
+				base *= base
+				e1 >>= 1
+			end
+			if neg_e then
+				val = mant / sc
+				while rem > 0 do val *= 0.1; rem -= 1 end
+			else
+				val = mant * sc
+				while rem > 0 do val *= 10.0; rem -= 1 end
+			end
+		end
+	end
+	if neg then val = -val end
+	out_v[0] = val
+	return p, true
+end
+
+// Parse one face vertex token (e.g., "12", "-3", "12/4/5", "12//5"), resolving to 0-based vertex index.
+function _parse_face_vtx(src: *const u8, end_p: u64, pos_in: u64, cur_vc: u32, out_idx: *u32): (u64, bool)
+	local p: u64 = pos_in
+	while p < end_p and _is_hspace(src[p]) do p += 1 end
+	if p >= end_p or src[p] == 35 then return p, false end
+	local neg: bool = false
+	if src[p] == 45 then neg = true; p += 1 end
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < end_p do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if acc < 0x100000000 then acc = acc * 10 + ((c - 48) as u64) end
+			digs += 1; p += 1
+		else
+			break
+		end
+	end
+	if digs == 0 or acc == 0 then return p, false end
+	// Skip optional /vt/vn suffix
+	while p < end_p and not _is_hspace(src[p]) and src[p] ~= 35 do p += 1 end
+	if neg then
+		if acc > (cur_vc as u64) then return p, false end
+		out_idx[0] = ((cur_vc as u64) - acc) as u32
+	else
+		if acc > (cur_vc as u64) then return p, false end
+		out_idx[0] = (acc - 1) as u32
+	end
+	return p, true
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *ObjInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len == 0 then
+		return ERR_INVALID
+	end
+	local vc: u64 = 0
+	local tc: u64 = 0
+	local p: u64 = 0
+	while p < src_len do
+		local line_end: u64 = p
+		while line_end < src_len and src[line_end] ~= 10 do line_end += 1 end
+		local le: u64 = line_end
+		if le > p and src[le - 1] == 13 then le -= 1 end
+		local q: u64 = p
+		while q < le and _is_hspace(src[q]) do q += 1 end
+		if q + 1 < le then
+			local c0: u8 = src[q]
+			local c1: u8 = src[q + 1]
+			if c0 == 118 and _is_hspace(c1) then
+				vc += 1
+				if vc > 0x7FFFFFFF then return ERR_OVERFLOW end
+			elseif c0 == 102 and _is_hspace(c1) then
+				local cnt: u64 = 0
+				local fp: u64 = q + 2
+				while fp < le do
+					while fp < le and _is_hspace(src[fp]) do fp += 1 end
+					if fp >= le or src[fp] == 35 then break end
+					cnt += 1
+					while fp < le and not _is_hspace(src[fp]) and src[fp] ~= 35 do fp += 1 end
+				end
+				if cnt >= 3 then
+					tc += (cnt - 2)
+					if tc > 0x7FFFFFFF then return ERR_OVERFLOW end
+				end
+			end
+		end
+		p = line_end
+		if p < src_len then p += 1 end
+	end
+	out_info.vert_count = vc as u32
+	out_info.tri_count = tc as u32
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 6 then return false end
+	local info: ObjInfo
+	if decode_header(src, src_len, &info) ~= OK then return false end
+	return info.vert_count >= 3 and info.tri_count >= 1
+end
+
+export function decode(desc: *const ObjDecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out as usize) == 0 or desc.src_len == 0 then
+		return ERR_INVALID
+	end
+	local info: ObjInfo
+	local hrc: i64 = decode_header(desc.src, desc.src_len, &info)
+	if hrc ~= OK then return hrc end
+	local out: *ObjMeshOut = desc.out
+	if info.vert_count > out.vert_cap or info.tri_count > out.tri_cap then
+		return ERR_BUFFER
+	end
+	if info.vert_count > 0 then
+		if (out.vx as usize) == 0 or (out.vy as usize) == 0 or (out.vz as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+	if info.tri_count > 0 then
+		if (out.i0 as usize) == 0 or (out.i1 as usize) == 0 or (out.i2 as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+
+	local src: *const u8 = desc.src
+	local len: u64 = desc.src_len
+	local vc: u32 = 0
+	local tc: u32 = 0
+	local p: u64 = 0
+	while p < len do
+		local line_end: u64 = p
+		while line_end < len and src[line_end] ~= 10 do line_end += 1 end
+		local le: u64 = line_end
+		if le > p and src[le - 1] == 13 then le -= 1 end
+		local q: u64 = p
+		while q < le and _is_hspace(src[q]) do q += 1 end
+		if q + 1 < le then
+			local c0: u8 = src[q]
+			local c1: u8 = src[q + 1]
+			if c0 == 118 and _is_hspace(c1) then
+				local x: f64 = 0.0; local y: f64 = 0.0; local z: f64 = 0.0
+				local p1, ok1 = _parse_f64_line(src, le, q + 2, &x)
+				if not ok1 then return ERR_CORRUPT end
+				local p2, ok2 = _parse_f64_line(src, le, p1, &y)
+				if not ok2 then return ERR_CORRUPT end
+				local _, ok3 = _parse_f64_line(src, le, p2, &z)
+				if not ok3 then return ERR_CORRUPT end
+				if vc >= out.vert_cap then return ERR_BUFFER end
+				out.vx[vc] = x; out.vy[vc] = y; out.vz[vc] = z
+				vc += 1
+			elseif c0 == 102 and _is_hspace(c1) then
+				// Streaming fan triangulation: supports arbitrary n-gon degree with zero cap!
+				local fp: u64 = q + 2
+				local v_first: u32 = 0
+				local v_prev: u32 = 0
+				local k: u32 = 0
+				while fp < le do
+					while fp < le and _is_hspace(src[fp]) do fp += 1 end
+					if fp >= le or src[fp] == 35 then break end
+					local vi: u32 = 0
+					local np, okv = _parse_face_vtx(src, le, fp, vc, &vi)
+					if not okv then return ERR_CORRUPT end
+					fp = np
+					if k == 0 then
+						v_first = vi
+					elseif k == 1 then
+						v_prev = vi
+					else
+						if tc >= out.tri_cap then return ERR_BUFFER end
+						out.i0[tc] = v_first
+						out.i1[tc] = v_prev
+						out.i2[tc] = vi
+						tc += 1
+						v_prev = vi
+					end
+					k += 1
+				end
+				if k < 3 then return ERR_CORRUPT end
+			end
+		end
+		p = line_end
+		if p < len then p += 1 end
+	end
+	out.vert_count = vc
+	out.tri_count = tc
+	return OK
+end
+
+function _put_u32(dst: *u8, cap: u64, pos_in: u64, v_in: u32): i64
+	local tmp: [16]u8
+	local n: u64 = 0
+	local v: u32 = v_in
+	if v == 0 then
+		tmp[0] = 48; n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local pos: u64 = pos_in
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]; pos += 1
+	end
+	return pos as i64
+end
+
+function _put_f64_fixed6(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45; pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local tmp: [24]u8
+	local n: u64 = 0
+	if ipart == 0 then
+		tmp[0] = 48; n = 1
+	else
+		local x: u64 = ipart
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x /= 10
+			n += 1
+		end
+	end
+	if pos + n + 7 > cap then return ERR_BUFFER end
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]; pos += 1
+	end
+	if fpart > 0 then
+		dst[pos] = 46; pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do dst[pos] = fbuf[i]; pos += 1 end
+	end
+	return pos as i64
+end
+
+export function encode(desc: *const ObjEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.mesh as usize) == 0 or (desc.dst as usize) == 0 then
+		return ERR_INVALID
+	end
+	local m: *const ObjMeshIn = desc.mesh
+	if m.vert_count > 0 then
+		if (m.vx as usize) == 0 or (m.vy as usize) == 0 or (m.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if m.tri_count > 0 then
+		if (m.i0 as usize) == 0 or (m.i1 as usize) == 0 or (m.i2 as usize) == 0 then return ERR_INVALID end
+	end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	local p: i64 = 0
+	for vi in 0 ..< m.vert_count do
+		if (p as u64) + 2 > cap then return ERR_BUFFER end
+		dst[p as u64] = 118; dst[(p as u64) + 1] = 32; p += 2
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vx[vi]); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 32; p += 1
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vy[vi]); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 32; p += 1
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vz[vi]); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 10; p += 1
+	end
+	for ti in 0 ..< m.tri_count do
+		local a: u32 = m.i0[ti]
+		local b: u32 = m.i1[ti]
+		local c: u32 = m.i2[ti]
+		if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+		if (p as u64) + 2 > cap then return ERR_BUFFER end
+		dst[p as u64] = 102; dst[(p as u64) + 1] = 32; p += 2
+		p = _put_u32(dst, cap, p as u64, a + 1); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 32; p += 1
+		p = _put_u32(dst, cap, p as u64, b + 1); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 32; p += 1
+		p = _put_u32(dst, cap, p as u64, c + 1); if p < 0 then return p end
+		if (p as u64) >= cap then return ERR_BUFFER end
+		dst[p as u64] = 10; p += 1
+	end
+	return p
+end
+
+end

@@ -26,7 +26,7 @@ if [ -f "$VAPOR_DIR/vapor/lib.asm" ]; then
 	cat > "$TMP/audio_spatial_vapor.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/audio/types.asm" as at
 import "std/audio/spatial.asm" as spa
 import "std/audio/mixer.asm" as mx
@@ -982,7 +982,7 @@ import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/os/io.asm" as osio
 import "std/fmt.asm" as fmt
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/audio/types.asm" as at
 import "std/audio/spatial.asm" as spa
 import "std/audio/mixer.asm" as mx
@@ -1175,7 +1175,7 @@ import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
 import "std/audio/types.asm" as at
 import "std/audio/spatial.asm" as spa
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 org 0x400000
 emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)

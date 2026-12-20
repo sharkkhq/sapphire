@@ -1,6 +1,6 @@
 // std/audio/resample.asm — Layer 1: Freestanding Streaming Audio Resampler
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/types.asm, std/math_f64_bits.asm (0 bytes on import, zero OS imports).
+// Dependencies: std/audio/types.asm, std/math/f64_bits.asm (0 bytes on import, zero OS imports).
 // Regions: text (align=16; callers emitting resample.text must also emit fb.text)
 // ABI:
 //   All public and internal routines take <= 4 GP arguments (abi.arg0..arg3).
@@ -11,7 +11,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ---- IEEE-754 & Resampler Constants ----
 _F32_ONE      = 0x3F800000

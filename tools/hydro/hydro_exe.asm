@@ -8,7 +8,7 @@ export _start
 include once "defs.asm"
 import "std/crypto/blake3.asm" as blake3
 if_abi sysv_x64
-	import "std/simd/cpu.asm" as cpu
+	import "std/arch/cpu.asm" as cpu
 end
 
 region text, exec, align=16

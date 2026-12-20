@@ -2,10 +2,10 @@
 // ZERO MSVC, ZERO clang, ZERO linker, ZERO CRT, ZERO D3D12, ZERO Vulkan, ZERO DXIL, ZERO HLSL!
 // 100% pure selfhosted Sapphire AArch64 assembly:
 //   1. Parses an embedded multi-mesh glTF 2.0 GLB (POSITION + NORMAL + TEXCOORD_0 + 3-node scene graph)
-//      via std/parse.asm + std/json.asm + std/gfx/gltf.asm
-//   2. Encodes & round-trip parses a reusable `.kmat` PBR material via std/gfx/material.asm
+//      via std/parse.asm + std/json.asm + std/scene/gltf.asm
+//   2. Encodes & round-trip parses a reusable `.kmat` PBR material via std/scene/material.asm
 //   3. Generates a 64x64 architectural emerald & copper-gold PBR tile -> QOI encode -> QOI decode
-//      directly into Adreno GPU VRAM via std/gfx/image.asm
+//      directly into Adreno GPU VRAM via std/image/{proc,qoi}.asm
 //   4. Declares unified portable `shader vertex` + `shader fragment` shaders using `texture` + `sample2d`
 //      (lowerable to BOTH `adreno_a7xx` AND `spirv10`!), lowered at assembly time into PE32+ .rdata
 //   5. Drives live Qualcomm Adreno X1-85 3D hardware rasterizer (std/gpu/adreno/gfx.asm + adreno_win32.asm):
@@ -33,11 +33,13 @@ import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-import "std/gfx/material.asm" as mat
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/image.asm" as img
-import "std/gfx/gltf.asm" as gltf
-import "std/gfx/ppm.asm" as ppm
+import "std/scene/material.asm" as mat
+import "std/math/math3d.asm" as m3d
+import "std/image/types.asm" as it
+import "std/image/proc.asm" as iproc
+import "std/image/qoi.asm" as qoi
+import "std/scene/gltf.asm" as gltf
+import "std/image/ppm.asm" as ppm
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
@@ -274,7 +276,8 @@ emit json.text
 emit json.text_fp
 emit mat.text
 emit m3d.text
-emit img.text
+emit iproc.text
+emit qoi.text
 emit gltf.text
 emit ppm.text
 emit gmem.text
@@ -735,25 +738,39 @@ main_entry:
         add x0, x0, SCR_RAW_TEX
         mov w1, TEX_W
         mov w2, TEX_H
-        bl img.generate_pbr_tile
+        bl iproc.generate_pbr_tile
         cbnz x0, .gen_ok
         mov x3, -1
         addr x2, s_st_img
         b .fail
 .gen_ok:
+        addr x0, g_imged
+        mov x1, it.EncodeDesc.SIZE
+        bl mem.zero
+        str xzr, [x19, ViewerApp.qoi_bytes]
+        addr x10, g_imged
         ldr x9, [x19, ViewerApp.scratch]
-        add x0, x9, SCR_RAW_TEX
-        mov w1, TEX_W
-        mov w2, TEX_H
-        add x3, x9, SCR_QOI_BUF
-        movi x4, 24576
-        bl img.encode_qoi
-        cbnz x0, .qoi_ok
+        add x11, x9, SCR_RAW_TEX
+        str x11, [x10, it.EncodeDesc.src]
+        add x11, x9, SCR_QOI_BUF
+        str x11, [x10, it.EncodeDesc.dst]
+        movi x11, 24576
+        str x11, [x10, it.EncodeDesc.dst_capacity]
+        add x11, x19, ViewerApp.qoi_bytes
+        str x11, [x10, it.EncodeDesc.out_bytes]
+        mov w11, TEX_W
+        str w11, [x10, it.EncodeDesc.width]
+        mov w11, TEX_H
+        str w11, [x10, it.EncodeDesc.height]
+        mov w11, it.FMT_RGBA8
+        str w11, [x10, it.EncodeDesc.src_format]
+        mov x0, x10
+        bl qoi.encode
+        cbz w0, .qoi_ok
         mov x3, -2
         addr x2, s_st_img
         b .fail
 .qoi_ok:
-        str x0, [x19, ViewerApp.qoi_bytes]
 
         // 4. Resolve glTF scene graph transforms & extract + pack textured GPU vertices for both meshes
         ldr x0, [x19, ViewerApp.scratch]
@@ -816,7 +833,7 @@ main_entry:
         addr x3, g_av_ped
         bl pack_gltf_tex_verts
 
-        // 5. Compute camera VP matrix via std/gfx/math3d.asm + prepare per-mesh PBR material uniforms
+        // 5. Compute camera VP matrix via std/math/math3d.asm + prepare per-mesh PBR material uniforms
         addr x0, g_mat_p
         addr x9, f_cam_proj
         ldr s0, [x9, 0]                 // fovy
@@ -980,15 +997,27 @@ main_entry:
         b .teardown_err_msg
 .arena_ok:
         // 7. Decode QOI directly into Adreno GPU VRAM & verify bit-exact round-trip!
-        ldr x0, [x19, ViewerApp.scratch]
-        add x0, x0, SCR_QOI_BUF
-        ldr x1, [x19, ViewerApp.qoi_bytes]
+        addr x0, g_imgdd
+        mov x1, it.DecodeDesc.SIZE
+        bl mem.zero
+        addr x10, g_imgdd
+        ldr x9, [x19, ViewerApp.scratch]
+        add x11, x9, SCR_QOI_BUF
+        str x11, [x10, it.DecodeDesc.src]
+        ldr x11, [x19, ViewerApp.qoi_bytes]
+        str x11, [x10, it.DecodeDesc.src_len]
         addr x9, g_b_tex
-        ldr x2, [x9, gt.GpuBuffer.cpu_va]
-        movi x3, TEX_BYTES
-        addr x4, g_imginfo
-        bl img.decode_qoi
-        cbnz x0, .qoi_dec_ok
+        ldr x11, [x9, gt.GpuBuffer.cpu_va]
+        str x11, [x10, it.DecodeDesc.dst]
+        movi x11, TEX_BYTES
+        str x11, [x10, it.DecodeDesc.dst_capacity]
+        addr x11, g_imginfo
+        str x11, [x10, it.DecodeDesc.info_out]
+        mov w11, it.FMT_RGBA8
+        str w11, [x10, it.DecodeDesc.desired_format]
+        mov x0, x10
+        bl qoi.decode
+        cbz w0, .qoi_dec_ok
         mov x3, -3
         addr x2, s_st_img
         b .teardown_err_msg
@@ -1117,7 +1146,7 @@ main_entry:
         cmp x24, 4000
         b.lo .snap_vfail
 
-        // Pack BGRA8 -> RGB24 P6 PPM via std/gfx/ppm.asm (`is_bgra = 1`) and write to `--snapshot` path!
+        // Pack BGRA8 -> RGB24 P6 PPM via std/image/ppm.asm (`is_bgra = 1`) and write to `--snapshot` path!
         movi x0, RGB_BYTES
         bl wio.vmem_alloc
         mov x25, x0
@@ -1517,7 +1546,9 @@ region demo_data, address=data_start
     g_pm4:       reserve pm4.Pm4Stream, align=8
     g_cmd:       reserve gt.GpuCmdBuf, align=8
     g_fence:     reserve gt.GpuFence, align=8
-    g_imginfo:   reserve img.ImageInfo, align=8
+    g_imginfo:   reserve it.ImageInfo, align=8
+    g_imged:     reserve it.EncodeDesc, align=8
+    g_imgdd:     reserve it.DecodeDesc, align=8
     g_ped_mat:   reserve mat.MaterialPbr, align=8
     g_kmat_bin:  reserve u8[256], align=8
     g_mat_p:     reserve u8[64], align=16

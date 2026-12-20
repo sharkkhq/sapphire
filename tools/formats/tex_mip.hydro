@@ -3,7 +3,7 @@
 
 module_version 1, 0, 0
 
-import "std/gfx/tex.asm" as tex
+import "std/image/tex.asm" as tex
 
 // ---- Semantic Mip Filter Modes ----
 

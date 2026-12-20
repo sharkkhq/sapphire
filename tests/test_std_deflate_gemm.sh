@@ -8,7 +8,7 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/compress/deflate.asm" as deflate
-import "std/simd/gemm.asm" as gemm
+import "std/math/gemm.asm" as gemm
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -21,7 +21,7 @@ for target in aapcs64 sysv_x64; do
 done
 
 # Verify Layer 1 freestanding: zero OS imports and zero svc/syscall instructions
-for f in std/compress/deflate.asm std/simd/gemm.asm; do
+for f in std/compress/deflate.asm std/math/gemm.asm; do
     if grep -qE '^\s*import\b' "$f"; then
         echo "FAIL: $f has an import statement (must be Layer 1 freestanding)"
         exit 1
@@ -36,7 +36,7 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and both modules ar
 echo "=== 2. Dual-Arch Contract & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 import "std/compress/deflate.asm" as deflate
-import "std/simd/gemm.asm" as gemm
+import "std/math/gemm.asm" as gemm
 
 org 0x400000
 
@@ -785,7 +785,7 @@ cat > "$TMP/gemm_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/simd/gemm.asm" as gemm
+import "std/math/gemm.asm" as gemm
 
 org 0x400000
 

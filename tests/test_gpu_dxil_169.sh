@@ -8,11 +8,11 @@ KY="${SAPPHIRE:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/gpu_dxil_169.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Zero-byte import & 6-ABI Pin-Safe Contract Proofs (std/gpu/dxil.asm & std/gfx/d3d12.asm) ==="
+echo "=== 1. Zero-byte import & 6-ABI Pin-Safe Contract Proofs (std/gpu/dxil.asm & std/abi/d3d12.asm) ==="
 cat > "$TMP/chk_dxil.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/dxil.asm" as dxil
-import "std/gfx/d3d12.asm" as d3d
+import "std/abi/d3d12.asm" as d3d
 
 assert d3d.D3D_ROOT_SIGNATURE_VERSION_1_1 == 2
 assert d3d.D3D12_ROOT_SIGNATURE_FLAG_CBV_SRV_UAV_HEAP_DIRECTLY_INDEXED == 0x400
@@ -26,7 +26,7 @@ for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$KY" check --target "$abi" --contracts "$TMP/chk_dxil.asm" >/dev/null \
 		|| { echo "FAIL: dxil contracts failed on $abi"; exit 1; }
 done
-echo "  PASS: std/gpu/dxil.asm + std/gfx/d3d12.asm 100% PROVEN across all 6 ABIs"
+echo "  PASS: std/gpu/dxil.asm + std/abi/d3d12.asm 100% PROVEN across all 6 ABIs"
 
 echo "=== 2. Compiler --gpu dxil + emit ... as gpu.target / as dxil (Compute, Vertex, Fragment) ==="
 cat > "$TMP/dxil_sh.asm" << 'EOF'

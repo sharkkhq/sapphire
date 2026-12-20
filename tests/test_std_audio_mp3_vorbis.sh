@@ -293,7 +293,7 @@ cat > "$TMP/test_m5_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/atomic.asm" as atom
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/enc/bitstream.asm" as bs
 import "std/audio/types.asm" as at
 import "std/audio/stream.asm" as astream

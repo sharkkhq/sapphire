@@ -1,10 +1,10 @@
 // examples/gpu/adreno_gltf_render.asm — Live Adreno X1-85 Hardware 3D GLB 2.0 + `.kmat` PBR Renderer
 //
 // End-to-end bare-metal silicon proof combining:
-//   - std/gfx/gltf.asm      : parses an embedded 2-node, 2-mesh, 2-material GLB 2.0 binary asset,
+//   - std/scene/gltf.asm      : parses an embedded 2-node, 2-mesh, 2-material GLB 2.0 binary asset,
 //                             resolves parent-child node world transforms (SceneRoot -> GemNode + PedestalNode),
 //                             extracts interleaved POSITION+NORMAL + u16 indices, and bakes GGX-lit Adreno vertices
-//   - std/gfx/material.asm  : parses a human-readable `.kmat` material override, round-trips it through
+//   - std/scene/material.asm  : parses a human-readable `.kmat` material override, round-trips it through
 //                             binary `.kmat` (pack -> parse -> validate), and shades with GGX + Schlick Fresnel
 //   - std/gpu/adreno/gfx.asm: rasterizes BOTH GLB nodes in one PM4 IB1 onto Qualcomm Adreno X1-85 hardware 3D
 //                             silicon with first-class `shader vertex` + `shader fragment` and TILE6_3 Z32 depth!
@@ -20,9 +20,9 @@ import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-import "std/gfx/material.asm" as mat
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/gltf.asm" as gltf
+import "std/scene/material.asm" as mat
+import "std/math/math3d.asm" as m3d
+import "std/scene/gltf.asm" as gltf
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
@@ -163,7 +163,7 @@ _start:
     mov x20, 1
 .args_done:
 
-    // 1. Parse embedded GLB 2.0 binary asset using freestanding std/gfx/gltf.asm
+    // 1. Parse embedded GLB 2.0 binary asset using freestanding std/scene/gltf.asm
     addr x0, glb_asset
     movi x1, glb_asset_end - glb_asset
     addr x2, g_asset

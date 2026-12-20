@@ -11,12 +11,12 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. std/simd/ Layer 1 Zero-Byte Import, Freestanding Boundary & SPEC.md ==="
-test -f std/simd/SPEC.md
+test -f docs/simd-spec.md
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 EOF
 
 for arch in aarch64 x86; do
@@ -27,17 +27,17 @@ for arch in aarch64 x86; do
     fi
 done
 
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/simd/*.asm; then
-    echo "FAIL: std/simd/ Layer 1 modules must be genuinely freestanding"; exit 1
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/arch/cpu.asm std/arch/dispatch.asm std/mem_simd.asm std/scan.asm std/math/vec_f16.asm std/math/vec_f32.asm std/math/vec_f64.asm std/math/gemm.asm std/math/geom.asm std/draw2d/pixel.asm; then
+    echo "FAIL: SIMD Layer 1 modules must be genuinely freestanding"; exit 1
 fi
 echo "PASS: std/simd/ emits 0 bytes on import, maintains Layer 1 freestanding boundaries, and ships SPEC.md!"
 
 echo "=== 2. Explicit Region CPU Feature Requirements, --map Exposure & Advisor Hygiene ==="
 cat > "$TMP/emit_all_a64.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 
 org 0x400000
 emit cpu.text
@@ -47,8 +47,8 @@ emit sf64.text
 EOF
 
 cat > "$TMP/emit_mem_avx2_only.asm" <<'EOF'
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
 bits 64
 org 0x400000
 emit smem.text
@@ -57,10 +57,10 @@ emit sf32.text_avx2
 EOF
 
 cat > "$TMP/emit_all_x64.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 
 bits 64
 org 0x400000
@@ -123,7 +123,7 @@ echo "PASS: --map feature exposure verified, 35/35 AArch64 & 56/56 x86-64 contra
 
 echo "=== 3. Advisor Mutation Tests (Vector Clobbers & Feature Mismatch) ==="
 # Mutate AArch64 mem.copy contract: remove v3 from v0..v3 -> must report VIOLATED
-sed 's/clobbers  x1\.\.x5, v0\.\.v3, flags/clobbers  x1..x5, v0..v2, flags/' std/simd/mem.asm > "$TMP/mem_mut_a64.asm"
+sed 's/clobbers  x1\.\.x5, v0\.\.v3, flags/clobbers  x1..x5, v0..v2, flags/' std/mem_simd.asm > "$TMP/mem_mut_a64.asm"
 cat > "$TMP/mut_a64.asm" <<EOF
 import "$TMP/mem_mut_a64.asm" as smem
 org 0x400000
@@ -135,7 +135,7 @@ if ! printf '%s\n' "$mut_out_a64" | grep -q '^\[VIOLATED\] smem\.copy'; then
 fi
 
 # Mutate x86-64 mem.copy_avx2 contract: remove ymm3 from ymm0..ymm3 -> must report VIOLATED
-sed 's/clobbers  rcx, rdx, rsi, rdi, ymm0\.\.ymm3, flags/clobbers  rcx, rdx, rsi, rdi, ymm0..ymm2, flags/' std/simd/mem.asm > "$TMP/mem_mut_x64.asm"
+sed 's/clobbers  rcx, rdx, rsi, rdi, ymm0\.\.ymm3, flags/clobbers  rcx, rdx, rsi, rdi, ymm0..ymm2, flags/' std/mem_simd.asm > "$TMP/mem_mut_x64.asm"
 cat > "$TMP/mut_x64.asm" <<EOF
 import "$TMP/mem_mut_x64.asm" as smem
 bits 64
@@ -216,10 +216,10 @@ echo "PASS: x86-64 oracle (xgetbv/psadbw/vpsadbw/vextractf128) matched clang byt
 
 echo "=== 5. Native AArch64 Guard-Page, ABI, Randomized Diff, Feature-Decode & Edge-Case Suite ==="
 cat > "$TMP/a64_lib.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 
 export k_cpu_features, function
 export k_cpu_has_avx2, function

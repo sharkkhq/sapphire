@@ -108,7 +108,7 @@ region text
 		return up.*
 	end
 
-	// Exact IEEE-754 binary16 -> binary32 bit-level conversion (matches std/math_f16.asm)
+	// Exact IEEE-754 binary16 -> binary32 bit-level conversion (matches std/math/f16.asm)
 	function _f16_to_f32_bits(h: u16): u32
 		local hu: u32 = h as u32
 		local sign: u32 = (hu & 0x8000) << 16
@@ -135,7 +135,7 @@ region text
 		return sign | ((exp + 112) << 23) | (mant << 13)
 	end
 
-	// Exact IEEE-754 binary32 -> binary16 RNE bit-level conversion (matches std/math_f16.asm)
+	// Exact IEEE-754 binary32 -> binary16 RNE bit-level conversion (matches std/math/f16.asm)
 	function _f32_to_f16_bits(f_bits: u32): u16
 		local sign: u32 = (f_bits >> 16) & 0x8000
 		local abs_f: u32 = f_bits & 0x7FFFFFFF

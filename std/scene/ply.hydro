@@ -1,0 +1,1187 @@
+// std/scene/ply.hydro — Layer 1: Freestanding Bidirectional Binary LE & ASCII PLY Mesh Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_info): i64
+//   - decode(desc): i64              (binary_little_endian 1.0 + ascii 1.0, n-gon fan)
+//   - encode_binary_bound(vert_count, tri_count, has_color): u64
+//   - encode_binary(desc): i64       (float x y z + optional uchar r g b a + uchar 3 + 3xi32)
+//   - encode_ascii(desc): i64        (clean ASCII 1.0 writer)
+
+module_version 1, 0, 0
+
+export const OK:          i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_CORRUPT: i64 = -2
+export const ERR_BUFFER:  i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export const ASCII:     u32 = 0
+export const BINARY_LE: u32 = 1
+
+export struct PlyInfo
+	vert_count: u32
+	face_count: u32
+	tri_count:  u32
+	format:     u32
+	has_color:  u8
+	header_len: u64
+end
+
+export struct PlyMeshIn
+	vx:         *const f64
+	vy:         *const f64
+	vz:         *const f64
+	rgba:       *const u32
+	i0:         *const u32
+	i1:         *const u32
+	i2:         *const u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct PlyMeshOut
+	vx:         *f64
+	vy:         *f64
+	vz:         *f64
+	rgba:       *u32
+	i0:         *u32
+	i1:         *u32
+	i2:         *u32
+	vert_cap:   u32
+	tri_cap:    u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct PlyDecodeDesc
+	src:     *const u8
+	src_len: u64
+	out:     *PlyMeshOut
+end
+
+export struct PlyEncodeDesc
+	mesh:    *const PlyMeshIn
+	dst:     *u8
+	dst_cap: u64
+end
+
+const assert(sizeof(PlyInfo) == 32)
+const assert(offsetof(PlyInfo, header_len) == 24)
+const assert(sizeof(PlyMeshIn) == 64)
+const assert(sizeof(PlyMeshOut) == 72)
+const assert(sizeof(PlyDecodeDesc) == 24)
+const assert(sizeof(PlyEncodeDesc) == 24)
+
+struct PlyHdr
+	vert_count:      u32
+	face_count:      u32
+	format:          u32
+	has_color:       u32
+	vfirst:          u32
+	prop_count:      u32
+	face_cnt_ty:     u32
+	face_idx_ty:     u32
+	face_list_found: u32
+	found_mask:      u32
+	idxs:            [7]i32
+	tys:             [7]u32
+	header_len:      u64
+	vstride:         u64
+	face_end:        u64
+	offs:            [7]u64
+end
+
+region text
+
+function _tok_eq(src: *const u8, s: u64, e: u64, lit: *const u8, llen: u64): bool
+	if e < s or (e - s) ~= llen then return false end
+	for i in 0 ..< llen do
+		if src[s + i] ~= lit[i] then return false end
+	end
+	return true
+end
+
+// Type codes: 0=i8, 1=u8, 2=i16, 3=u16, 4=i32, 5=u32, 6=f32, 7=f64
+function _type_size(code: u32): u64
+	if code == 0 or code == 1 then return 1 end
+	if code == 2 or code == 3 then return 2 end
+	if code == 4 or code == 5 or code == 6 then return 4 end
+	return 8
+end
+
+function _type_code(src: *const u8, s: u64, e: u64): u32
+	if _tok_eq(src, s, e, "char", 4) or _tok_eq(src, s, e, "int8", 4) then return 0 end
+	if _tok_eq(src, s, e, "uchar", 5) or _tok_eq(src, s, e, "uint8", 5) then return 1 end
+	if _tok_eq(src, s, e, "short", 5) or _tok_eq(src, s, e, "int16", 5) then return 2 end
+	if _tok_eq(src, s, e, "ushort", 6) or _tok_eq(src, s, e, "uint16", 6) then return 3 end
+	if _tok_eq(src, s, e, "int", 3) or _tok_eq(src, s, e, "int32", 5) then return 4 end
+	if _tok_eq(src, s, e, "uint", 4) or _tok_eq(src, s, e, "uint32", 6) then return 5 end
+	if _tok_eq(src, s, e, "float", 5) or _tok_eq(src, s, e, "float32", 7) then return 6 end
+	if _tok_eq(src, s, e, "double", 6) or _tok_eq(src, s, e, "float64", 7) then return 7 end
+	return 8
+end
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _rd_u64_le(p: *const u8, off: u64): u64
+	return (_rd_u32_le(p, off) as u64) | ((_rd_u32_le(p, off + 4) as u64) << 32)
+end
+
+function _wr_u32_le(p: *u8, off: u64, v: u32)
+	p[off]     = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _f32_to_f64(bits: u32): f64
+	local b: u32 = bits
+	local fp: *const f32 = (&b) as *const f32
+	return fp[0] as f64
+end
+
+function _f64_from_bits(bits: u64): f64
+	local b: u64 = bits
+	local fp: *const f64 = (&b) as *const f64
+	return fp[0]
+end
+
+function _f64_to_f32_bits(v: f64): u32
+	local f: f32 = v as f32
+	local up: *const u32 = (&f) as *const u32
+	return up[0]
+end
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _next_tok(src: *const u8, len: u64, pos_in: u64, out_s: *u64, out_e: *u64): u64
+	local p: u64 = pos_in
+	while p < len and _is_ws(src[p]) do p += 1 end
+	local s: u64 = p
+	while p < len and not _is_ws(src[p]) do p += 1 end
+	out_s[0] = s
+	out_e[0] = p
+	return p
+end
+
+function _next_line_bounds(src: *const u8, len: u64, pos_in: u64, out_ls: *u64, out_le: *u64): u64
+	local p: u64 = pos_in
+	while p < len do
+		local raw_end: u64 = p
+		while raw_end < len and src[raw_end] ~= 10 do raw_end += 1 end
+		local le: u64 = raw_end
+		if le > p and src[le - 1] == 13 then le -= 1 end
+		local nextp: u64 = raw_end
+		if nextp < len then nextp += 1 end
+		local q: u64 = p
+		while q < le and _is_ws(src[q]) do q += 1 end
+		if q < le then
+			out_ls[0] = p
+			out_le[0] = le
+			return nextp
+		end
+		p = nextp
+	end
+	out_ls[0] = len
+	out_le[0] = len
+	return len
+end
+
+function _parse_u64_tok(src: *const u8, end_p: u64, pos_in: u64, out_v: *u64): (u64, bool)
+	local p: u64 = pos_in
+	while p < end_p and _is_ws(src[p]) do p += 1 end
+	if p >= end_p then return p, false end
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < end_p do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if acc > 1844674407370955161 then return p, false end
+			acc = acc * 10 + ((c - 48) as u64)
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if digs == 0 then return p, false end
+	if p < end_p and not _is_ws(src[p]) then return p, false end
+	out_v[0] = acc
+	return p, true
+end
+
+function _parse_i64_tok(src: *const u8, end_p: u64, pos_in: u64, out_v: *i64): (u64, bool)
+	local p: u64 = pos_in
+	while p < end_p and _is_ws(src[p]) do p += 1 end
+	if p >= end_p then return p, false end
+	local neg: bool = false
+	if src[p] == 45 then
+		neg = true
+		p += 1
+	elseif src[p] == 43 then
+		p += 1
+	end
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < end_p do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if acc > 922337203685477580 then return p, false end
+			acc = acc * 10 + ((c - 48) as u64)
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if digs == 0 then return p, false end
+	if p < end_p and not _is_ws(src[p]) then return p, false end
+	local v: i64 = acc as i64
+	if neg then v = -v end
+	out_v[0] = v
+	return p, true
+end
+
+// Parse ASCII decimal/scientific f64 at src[pos_in..end_p), advancing pos.
+function _parse_f64_lex(src: *const u8, end_p: u64, pos_in: u64, out_val: *f64): (u64, bool)
+	local p: u64 = pos_in
+	while p < end_p and _is_ws(src[p]) do p += 1 end
+	if p >= end_p then return p, false end
+	local neg: bool = false
+	if src[p] == 45 then
+		neg = true
+		p += 1
+	elseif src[p] == 43 then
+		p += 1
+	end
+	local digs: u32 = 0
+	local sig: u32 = 0
+	local mant: f64 = 0.0
+	local exp_off: i64 = 0
+	while p < end_p do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if sig < 18 then
+				if c ~= 48 or sig > 0 then
+					mant = mant * 10.0 + ((c - 48) as f64)
+					sig += 1
+				end
+			else
+				if exp_off < 1000 then exp_off += 1 end
+			end
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if p < end_p and src[p] == 46 then
+		p += 1
+		while p < end_p do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if sig < 18 then
+					if c ~= 48 or sig > 0 then
+						mant = mant * 10.0 + ((c - 48) as f64)
+						sig += 1
+					end
+					if exp_off > -1000 then exp_off -= 1 end
+				end
+				digs += 1
+				p += 1
+			else
+				break
+			end
+		end
+	end
+	if digs == 0 then return p, false end
+	local expv: i64 = 0
+	local eneg: bool = false
+	if p < end_p and (src[p] == 101 or src[p] == 69) then
+		p += 1
+		if p < end_p and src[p] == 45 then
+			eneg = true
+			p += 1
+		elseif p < end_p and src[p] == 43 then
+			p += 1
+		end
+		local edig: u32 = 0
+		while p < end_p do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if expv < 1000 then expv = expv * 10 + ((c - 48) as i64) end
+				edig += 1
+				p += 1
+			else
+				break
+			end
+		end
+		if edig == 0 then return p, false end
+	end
+	local val: f64 = 0.0
+	if mant > 0.0 then
+		local tot_exp: i64 = exp_off + expv
+		if eneg then tot_exp = exp_off - expv end
+		if tot_exp > 308 then
+			val = 1.0e308
+		elseif tot_exp < -324 then
+			val = 0.0
+		else
+			local e: i64 = tot_exp
+			local neg_e: bool = false
+			if e < 0 then neg_e = true; e = -e end
+			local base: f64 = 10.0
+			local scale: f64 = 1.0
+			local e1: i64 = e
+			if e1 > 300 then e1 = 300 end
+			local rem: i64 = e - e1
+			while e1 > 0 do
+				if (e1 & 1) ~= 0 then scale *= base end
+				base *= base
+				e1 >>= 1
+			end
+			if neg_e then
+				val = mant / scale
+				while rem > 0 do val *= 0.1; rem -= 1 end
+			else
+				val = mant * scale
+				while rem > 0 do val *= 10.0; rem -= 1 end
+			end
+		end
+	end
+	if p < end_p and not _is_ws(src[p]) then return p, false end
+	if neg then val = -val end
+	out_val[0] = val
+	return p, true
+end
+
+function _read_scalar_i64(src: *const u8, pos: u64, code: u32): i64
+	if code == 0 then
+		local b: u64 = src[pos] as u64
+		local iv: i64 = b as i64
+		if b >= 128 then iv -= 256 end
+		return iv
+	elseif code == 1 then
+		return src[pos] as i64
+	elseif code == 2 then
+		local raw: u64 = (src[pos] as u64) | ((src[pos + 1] as u64) << 8)
+		local iv: i64 = raw as i64
+		if raw >= 0x8000 then iv -= 0x10000 end
+		return iv
+	elseif code == 3 then
+		return (src[pos] as i64) | ((src[pos + 1] as i64) << 8)
+	elseif code == 4 then
+		local raw: u64 = _rd_u32_le(src, pos) as u64
+		if raw >= 0x80000000 then return (raw as i64) - 0x100000000 end
+		return raw as i64
+	elseif code == 5 then
+		return _rd_u32_le(src, pos) as i64
+	end
+	return 0
+end
+
+function _read_scalar_f64(src: *const u8, pos: u64, code: u32): f64
+	if code == 6 then return _f32_to_f64(_rd_u32_le(src, pos)) end
+	if code == 7 then return _f64_from_bits(_rd_u64_le(src, pos)) end
+	return _read_scalar_i64(src, pos, code) as f64
+end
+
+function _clamp_round_u8(v: f64): u32
+	local x: f64 = v
+	if not (x == x) then x = 0.0 end
+	if x <= 0.0 then return 0 end
+	if x >= 255.0 then return 255 end
+	return (x + 0.5) as u32
+end
+
+function _prop_slot(src: *const u8, s: u64, e: u64): u32
+	if _tok_eq(src, s, e, "x", 1) then return 0 end
+	if _tok_eq(src, s, e, "y", 1) then return 1 end
+	if _tok_eq(src, s, e, "z", 1) then return 2 end
+	if _tok_eq(src, s, e, "red", 3) then return 3 end
+	if _tok_eq(src, s, e, "green", 5) then return 4 end
+	if _tok_eq(src, s, e, "blue", 4) then return 5 end
+	if _tok_eq(src, s, e, "alpha", 5) then return 6 end
+	return 7
+end
+
+function _parse_header(src: *const u8, len: u64, h: *PlyHdr): i64
+	h.vert_count = 0
+	h.face_count = 0
+	h.format = 0
+	h.has_color = 0
+	h.vfirst = 0
+	h.prop_count = 0
+	h.face_cnt_ty = 0
+	h.face_idx_ty = 0
+	h.face_list_found = 0
+	h.found_mask = 0
+	h.header_len = 0
+	h.vstride = 0
+	h.face_end = 0
+	for k in 0 ..< 7 do
+		h.idxs[k] = -1
+		h.tys[k] = 0
+		h.offs[k] = 0
+	end
+
+	local saw_ply: bool = false
+	local found_end: bool = false
+	local format_set: bool = false
+	local seen_vertex: bool = false
+	local seen_face: bool = false
+	local cur_elem: u32 = 0
+	local p: u64 = 0
+	while p < len and not found_end do
+		local raw_end: u64 = p
+		while raw_end < len and src[raw_end] ~= 10 do raw_end += 1 end
+		local lend: u64 = raw_end
+		if lend > p and src[lend - 1] == 13 then lend -= 1 end
+		local ts: u64 = 0
+		local te: u64 = 0
+		local tpos: u64 = _next_tok(src, lend, p, &ts, &te)
+		if ts < te then
+			if not saw_ply then
+				if not _tok_eq(src, ts, te, "ply", 3) then return ERR_CORRUPT end
+				saw_ply = true
+			elseif _tok_eq(src, ts, te, "end_header", 10) then
+				found_end = true
+				if raw_end < len then h.header_len = raw_end + 1 else h.header_len = raw_end end
+			elseif _tok_eq(src, ts, te, "comment", 7) or _tok_eq(src, ts, te, "obj_info", 8) then
+				// skip comment line
+			elseif _tok_eq(src, ts, te, "format", 6) then
+				if format_set then return ERR_CORRUPT end
+				local s2: u64 = 0
+				local e2: u64 = 0
+				tpos = _next_tok(src, lend, tpos, &s2, &e2)
+				if s2 >= e2 then return ERR_CORRUPT end
+				if _tok_eq(src, s2, e2, "ascii", 5) then
+					h.format = ASCII
+				elseif _tok_eq(src, s2, e2, "binary_little_endian", 20) then
+					h.format = BINARY_LE
+				else
+					return ERR_CORRUPT
+				end
+				format_set = true
+			elseif _tok_eq(src, ts, te, "element", 7) then
+				local ns: u64 = 0
+				local ne: u64 = 0
+				tpos = _next_tok(src, lend, tpos, &ns, &ne)
+				local cs: u64 = 0
+				local ce: u64 = 0
+				tpos = _next_tok(src, lend, tpos, &cs, &ce)
+				if ns >= ne or cs >= ce then return ERR_CORRUPT end
+				local nval: u64 = 0
+				local np, okn = _parse_u64_tok(src, ce, cs, &nval)
+				if not okn or nval > 0xFFFFFFFF then return ERR_CORRUPT end
+				if _tok_eq(src, ns, ne, "vertex", 6) then
+					if seen_vertex then return ERR_CORRUPT end
+					seen_vertex = true
+					h.vert_count = nval as u32
+					if seen_face then h.vfirst = 0 else h.vfirst = 1 end
+					cur_elem = 1
+				elseif _tok_eq(src, ns, ne, "face", 4) then
+					if seen_face then return ERR_CORRUPT end
+					seen_face = true
+					h.face_count = nval as u32
+					cur_elem = 2
+				else
+					return ERR_CORRUPT
+				end
+			elseif _tok_eq(src, ts, te, "property", 8) then
+				if cur_elem == 1 then
+					local tys_s: u64 = 0
+					local tys_e: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &tys_s, &tys_e)
+					local nm_s: u64 = 0
+					local nm_e: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &nm_s, &nm_e)
+					if tys_s >= tys_e or nm_s >= nm_e then return ERR_CORRUPT end
+					local code: u32 = _type_code(src, tys_s, tys_e)
+					if code > 7 then return ERR_CORRUPT end
+					local off: u64 = h.vstride
+					local slot: u32 = _prop_slot(src, nm_s, nm_e)
+					if slot < 7 then
+						local bit: u32 = (1 as u32) << slot
+						if (h.found_mask & bit) ~= 0 then return ERR_CORRUPT end
+						h.found_mask = h.found_mask | bit
+						h.offs[slot] = off
+						h.tys[slot] = code
+						h.idxs[slot] = h.prop_count as i32
+					end
+					local sz: u64 = _type_size(code)
+					if h.vstride > 0xFFFFFFFFFFFFFFFF - sz then return ERR_OVERFLOW end
+					h.vstride = h.vstride + sz
+					h.prop_count += 1
+				elseif cur_elem == 2 then
+					local ls: u64 = 0
+					local le: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &ls, &le)
+					if ls >= le or not _tok_eq(src, ls, le, "list", 4) then return ERR_CORRUPT end
+					local cs: u64 = 0
+					local ce: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &cs, &ce)
+					local is: u64 = 0
+					local ie: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &is, &ie)
+					local ns: u64 = 0
+					local ne: u64 = 0
+					tpos = _next_tok(src, lend, tpos, &ns, &ne)
+					if cs >= ce or is >= ie or ns >= ne then return ERR_CORRUPT end
+					local cc: u32 = _type_code(src, cs, ce)
+					local ic: u32 = _type_code(src, is, ie)
+					if cc > 5 or ic > 5 then return ERR_CORRUPT end
+					if not (_tok_eq(src, ns, ne, "vertex_indices", 14) or _tok_eq(src, ns, ne, "vertex_index", 12)) then
+						return ERR_CORRUPT
+					end
+					if h.face_list_found ~= 0 then return ERR_CORRUPT end
+					h.face_cnt_ty = cc
+					h.face_idx_ty = ic
+					h.face_list_found = 1
+				else
+					return ERR_CORRUPT
+				end
+			else
+				return ERR_CORRUPT
+			end
+		end
+		p = raw_end
+		if p < len then p += 1 end
+	end
+
+	if not saw_ply or not found_end or not format_set or not seen_vertex then return ERR_CORRUPT end
+	if (h.found_mask & 7) ~= 7 then return ERR_CORRUPT end
+	if seen_face and h.face_list_found == 0 then return ERR_CORRUPT end
+	if h.header_len > len then return ERR_CORRUPT end
+	if (h.found_mask & 56) == 56 then h.has_color = 1 else h.has_color = 0 end
+	return OK
+end
+
+function _count_tris(src: *const u8, len: u64, h: *PlyHdr, out_tri: *u32): i64
+	local nv: u64 = h.vert_count as u64
+	local nf: u64 = h.face_count as u64
+	local tri: u64 = 0
+
+	if h.format == ASCII then
+		local p: u64 = h.header_len
+		local total: u64 = nv + nf
+		local li: u64 = 0
+		while li < total do
+			local ls: u64 = 0
+			local le: u64 = 0
+			local nextp: u64 = _next_line_bounds(src, len, p, &ls, &le)
+			if ls >= le then return ERR_CORRUPT end
+			local is_vertex: bool = false
+			if h.vfirst ~= 0 then
+				if li < nv then is_vertex = true end
+			else
+				if li >= nf then is_vertex = true end
+			end
+			local q: u64 = ls
+			if is_vertex then
+				local cnt: u64 = 0
+				while true do
+					local ts: u64 = 0
+					local te: u64 = 0
+					q = _next_tok(src, le, q, &ts, &te)
+					if ts >= te then break end
+					cnt += 1
+				end
+				if cnt ~= (h.prop_count as u64) then return ERR_CORRUPT end
+			else
+				local ks: u64 = 0
+				local ke: u64 = 0
+				q = _next_tok(src, le, q, &ks, &ke)
+				if ks >= ke then return ERR_CORRUPT end
+				local kv: i64 = 0
+				local kp, okk = _parse_i64_tok(src, ke, ks, &kv)
+				if not okk or kv < 3 then return ERR_CORRUPT end
+				local ku: u64 = kv as u64
+				if ku > 0xFFFFFFFF then return ERR_CORRUPT end
+				local cnt: u64 = 0
+				while true do
+					local ts: u64 = 0
+					local te: u64 = 0
+					q = _next_tok(src, le, q, &ts, &te)
+					if ts >= te then break end
+					local iv: i64 = 0
+					local vp, okv = _parse_i64_tok(src, te, ts, &iv)
+					if not okv or vp ~= te then return ERR_CORRUPT end
+					cnt += 1
+				end
+				if cnt ~= ku then return ERR_CORRUPT end
+				local add: u64 = ku - 2
+				if tri > 0xFFFFFFFF or add > 0xFFFFFFFF - tri then return ERR_OVERFLOW end
+				tri += add
+			end
+			p = nextp
+			li += 1
+		end
+		local ls2: u64 = 0
+		local le2: u64 = 0
+		local _ = _next_line_bounds(src, len, p, &ls2, &le2)
+		if ls2 < le2 then return ERR_CORRUPT end
+		out_tri[0] = tri as u32
+		return OK
+	end
+
+	// Binary LE
+	local vstride: u64 = h.vstride
+	if nv > 0 and vstride > 0xFFFFFFFFFFFFFFFF / nv then return ERR_OVERFLOW end
+	local vbytes: u64 = vstride * nv
+	local face_pos: u64 = h.header_len
+	if h.vfirst ~= 0 then
+		if vbytes > len - h.header_len then return ERR_CORRUPT end
+		face_pos = h.header_len + vbytes
+	end
+	local pos: u64 = face_pos
+	local csz: u64 = _type_size(h.face_cnt_ty)
+	local isz: u64 = _type_size(h.face_idx_ty)
+	local fi: u32 = 0
+	while fi < h.face_count do
+		if pos > len or csz > len - pos then return ERR_CORRUPT end
+		local k: i64 = _read_scalar_i64(src, pos, h.face_cnt_ty)
+		if k < 3 then return ERR_CORRUPT end
+		local ku: u64 = k as u64
+		pos += csz
+		if ku > (len - pos) / isz then return ERR_CORRUPT end
+		pos += ku * isz
+		local add: u64 = ku - 2
+		if tri > 0xFFFFFFFF or add > 0xFFFFFFFF - tri then return ERR_OVERFLOW end
+		tri += add
+		fi += 1
+	end
+	if h.vfirst == 0 then
+		if nv > 0 and vbytes > len - pos then return ERR_CORRUPT end
+	end
+	h.face_end = pos
+	out_tri[0] = tri as u32
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 4 then return false end
+	if src[0] ~= 112 or src[1] ~= 108 or src[2] ~= 121 then return false end
+	if src[3] == 10 then return true end
+	if src_len >= 5 and src[3] == 13 and src[4] == 10 then return true end
+	return false
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *PlyInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len < 4 then return ERR_INVALID end
+	local h: PlyHdr
+	local rc: i64 = _parse_header(src, src_len, &h)
+	if rc ~= OK then return rc end
+	local tri: u32 = 0
+	rc = _count_tris(src, src_len, &h, &tri)
+	if rc ~= OK then return rc end
+	out_info.vert_count = h.vert_count
+	out_info.face_count = h.face_count
+	out_info.tri_count = tri
+	out_info.format = h.format
+	out_info.has_color = h.has_color as u8
+	out_info.header_len = h.header_len
+	return OK
+end
+
+export function decode(desc: *const PlyDecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out as usize) == 0 then return ERR_INVALID end
+	local h: PlyHdr
+	local rc: i64 = _parse_header(desc.src, desc.src_len, &h)
+	if rc ~= OK then return rc end
+	local tri: u32 = 0
+	rc = _count_tris(desc.src, desc.src_len, &h, &tri)
+	if rc ~= OK then return rc end
+
+	local out: *PlyMeshOut = desc.out
+	if h.vert_count > out.vert_cap or tri > out.tri_cap then return ERR_BUFFER end
+	if h.vert_count > 0 then
+		if (out.vx as usize) == 0 or (out.vy as usize) == 0 or (out.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if tri > 0 then
+		if (out.i0 as usize) == 0 or (out.i1 as usize) == 0 or (out.i2 as usize) == 0 then return ERR_INVALID end
+	end
+
+	local src: *const u8 = desc.src
+	local len: u64 = desc.src_len
+	local nv: u64 = h.vert_count as u64
+	local nf: u64 = h.face_count as u64
+	local has_rgba: bool = (out.rgba as usize) ~= 0
+
+	if h.format == BINARY_LE then
+		local vbytes: u64 = h.vstride * nv
+		local vbase: u64 = h.header_len
+		local fbase: u64 = h.header_len
+		if h.vfirst ~= 0 then
+			fbase = h.header_len + vbytes
+		else
+			vbase = h.face_end
+		end
+		local vi: u32 = 0
+		while vi < h.vert_count do
+			local base: u64 = vbase + (vi as u64) * h.vstride
+			if vi < out.vert_cap then
+				out.vx[vi] = _read_scalar_f64(src, base + h.offs[0], h.tys[0])
+				out.vy[vi] = _read_scalar_f64(src, base + h.offs[1], h.tys[1])
+				out.vz[vi] = _read_scalar_f64(src, base + h.offs[2], h.tys[2])
+			end
+			if has_rgba then
+				if h.has_color ~= 0 then
+					local r: u32 = _clamp_round_u8(_read_scalar_f64(src, base + h.offs[3], h.tys[3]))
+					local g: u32 = _clamp_round_u8(_read_scalar_f64(src, base + h.offs[4], h.tys[4]))
+					local b: u32 = _clamp_round_u8(_read_scalar_f64(src, base + h.offs[5], h.tys[5]))
+					local a: u32 = 255
+					if (h.found_mask & 64) ~= 0 then
+						a = _clamp_round_u8(_read_scalar_f64(src, base + h.offs[6], h.tys[6]))
+					end
+					out.rgba[vi] = r | (g << 8) | (b << 16) | (a << 24)
+				else
+					out.rgba[vi] = 0xFFFFFFFF
+				end
+			end
+			vi += 1
+		end
+		local csz: u64 = _type_size(h.face_cnt_ty)
+		local isz: u64 = _type_size(h.face_idx_ty)
+		local pos: u64 = fbase
+		local ti: u32 = 0
+		local fi: u32 = 0
+		while fi < h.face_count do
+			local k: i64 = _read_scalar_i64(src, pos, h.face_cnt_ty)
+			if k < 3 then return ERR_CORRUPT end
+			local ku: u64 = k as u64
+			pos += csz
+			local v0: u32 = 0
+			local vprev: u32 = 0
+			local j: u64 = 0
+			while j < ku do
+				local iv: i64 = _read_scalar_i64(src, pos, h.face_idx_ty)
+				pos += isz
+				if iv < 0 or iv >= (h.vert_count as i64) then return ERR_CORRUPT end
+				local idx: u32 = iv as u32
+				if j == 0 then
+					v0 = idx
+				elseif j == 1 then
+					vprev = idx
+				else
+					if ti >= out.tri_cap then return ERR_BUFFER end
+					out.i0[ti] = v0
+					out.i1[ti] = vprev
+					out.i2[ti] = idx
+					ti += 1
+					vprev = idx
+				end
+				j += 1
+			end
+			fi += 1
+		end
+		out.vert_count = h.vert_count
+		out.tri_count = ti
+		return OK
+	end
+
+	// ASCII decode
+	local p: u64 = h.header_len
+	local total: u64 = nv + nf
+	local li: u64 = 0
+	local vi: u32 = 0
+	local ti: u32 = 0
+	while li < total do
+		local ls: u64 = 0
+		local le: u64 = 0
+		local nextp: u64 = _next_line_bounds(src, len, p, &ls, &le)
+		if ls >= le then return ERR_CORRUPT end
+		local is_vertex: bool = false
+		if h.vfirst ~= 0 then
+			if li < nv then is_vertex = true end
+		else
+			if li >= nf then is_vertex = true end
+		end
+		local q: u64 = ls
+		if is_vertex then
+			local vals: [7]f64
+			for k in 0 ..< 7 do vals[k] = 0.0 end
+			local pi: u64 = 0
+			while pi < (h.prop_count as u64) do
+				local val: f64 = 0.0
+				local np, okp = _parse_f64_lex(src, le, q, &val)
+				if not okp then return ERR_CORRUPT end
+				q = np
+				for k in 0 ..< 7 do
+					if h.idxs[k] >= 0 and (h.idxs[k] as u64) == pi then
+						vals[k] = val
+					end
+				end
+				pi += 1
+			end
+			// Only trailing whitespace is permitted after the vertex fields
+			while q < le and _is_ws(src[q]) do q += 1 end
+			if q < le then return ERR_CORRUPT end
+			if vi >= out.vert_cap then return ERR_BUFFER end
+			out.vx[vi] = vals[0]
+			out.vy[vi] = vals[1]
+			out.vz[vi] = vals[2]
+			if has_rgba then
+				if h.has_color ~= 0 then
+					local r: u32 = _clamp_round_u8(vals[3])
+					local g: u32 = _clamp_round_u8(vals[4])
+					local b: u32 = _clamp_round_u8(vals[5])
+					local a: u32 = 255
+					if (h.found_mask & 64) ~= 0 then a = _clamp_round_u8(vals[6]) end
+					out.rgba[vi] = r | (g << 8) | (b << 16) | (a << 24)
+				else
+					out.rgba[vi] = 0xFFFFFFFF
+				end
+			end
+			vi += 1
+		else
+			local ks: u64 = 0
+			local ke: u64 = 0
+			q = _next_tok(src, le, q, &ks, &ke)
+			if ks >= ke then return ERR_CORRUPT end
+			local kv: i64 = 0
+			local kp, okk = _parse_i64_tok(src, ke, ks, &kv)
+			if not okk or kv < 3 then return ERR_CORRUPT end
+			local ku: u64 = kv as u64
+			local v0: u32 = 0
+			local vprev: u32 = 0
+			local j: u64 = 0
+			while j < ku do
+				local ts: u64 = 0
+				local te: u64 = 0
+				q = _next_tok(src, le, q, &ts, &te)
+				if ts >= te then return ERR_CORRUPT end
+				local iv: i64 = 0
+				local ip, oki = _parse_i64_tok(src, te, ts, &iv)
+				if not oki or ip ~= te then return ERR_CORRUPT end
+				if iv < 0 or iv >= (h.vert_count as i64) then return ERR_CORRUPT end
+				local idx: u32 = iv as u32
+				if j == 0 then
+					v0 = idx
+				elseif j == 1 then
+					vprev = idx
+				else
+					if ti >= out.tri_cap then return ERR_BUFFER end
+					out.i0[ti] = v0
+					out.i1[ti] = vprev
+					out.i2[ti] = idx
+					ti += 1
+					vprev = idx
+				end
+				j += 1
+			end
+			while q < le and _is_ws(src[q]) do q += 1 end
+			if q < le then return ERR_CORRUPT end
+		end
+		p = nextp
+		li += 1
+	end
+	local ls2: u64 = 0
+	local le2: u64 = 0
+	local _ = _next_line_bounds(src, len, p, &ls2, &le2)
+	if ls2 < le2 then return ERR_CORRUPT end
+	out.vert_count = vi
+	out.tri_count = ti
+	return OK
+end
+
+// ---- Encoding ----
+
+function _cstr_len(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do n += 1 end
+	return n
+end
+
+function _u64_digits(v: u64): u64
+	if v == 0 then return 1 end
+	local x: u64 = v
+	local n: u64 = 0
+	while x > 0 do
+		x /= 10
+		n += 1
+	end
+	return n
+end
+
+function _put_cstr(dst: *u8, cap: u64, pos_in: u64, s: *const u8): i64
+	local p: u64 = pos_in
+	local i: u64 = 0
+	while s[i] ~= 0 do
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = s[i]
+		p += 1
+		i += 1
+	end
+	return p as i64
+end
+
+function _put_u64_dec(dst: *u8, cap: u64, pos_in: u64, v_in: u64): i64
+	local tmp: [24]u8
+	local n: u64 = 0
+	local v: u64 = v_in
+	if v == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local pos: u64 = pos_in
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	return pos as i64
+end
+
+function _put_f64_fixed6(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45
+		pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local tmp: [24]u8
+	local n: u64 = 0
+	if ipart == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		local x: u64 = ipart
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x /= 10
+			n += 1
+		end
+	end
+	if pos + n + 7 > cap then return ERR_BUFFER end
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	if fpart > 0 then
+		dst[pos] = 46
+		pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do
+			dst[pos] = fbuf[i]
+			pos += 1
+		end
+	end
+	return pos as i64
+end
+
+function _bin_header_len(vert_count: u32, tri_count: u32, has_color: bool): u64
+	local n: u64 = _cstr_len("ply\nformat binary_little_endian 1.0\ncomment Regigigas PLY\nelement vertex ")
+	n += _u64_digits(vert_count as u64)
+	n += _cstr_len("\nproperty float x\nproperty float y\nproperty float z\n")
+	if has_color then
+		n += _cstr_len("property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n")
+	end
+	n += _cstr_len("element face ")
+	n += _u64_digits(tri_count as u64)
+	n += _cstr_len("\nproperty list uchar int vertex_indices\nend_header\n")
+	return n
+end
+
+function _write_bin_header(dst: *u8, cap: u64, pos_in: u64, vert_count: u32, tri_count: u32, has_color: bool): i64
+	local p: i64 = pos_in as i64
+	p = _put_cstr(dst, cap, p as u64, "ply\nformat binary_little_endian 1.0\ncomment Regigigas PLY\nelement vertex ")
+	if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, vert_count as u64)
+	if p < 0 then return p end
+	p = _put_cstr(dst, cap, p as u64, "\nproperty float x\nproperty float y\nproperty float z\n")
+	if p < 0 then return p end
+	if has_color then
+		p = _put_cstr(dst, cap, p as u64, "property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n")
+		if p < 0 then return p end
+	end
+	p = _put_cstr(dst, cap, p as u64, "element face ")
+	if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, tri_count as u64)
+	if p < 0 then return p end
+	p = _put_cstr(dst, cap, p as u64, "\nproperty list uchar int vertex_indices\nend_header\n")
+	return p
+end
+
+function _write_ascii_header(dst: *u8, cap: u64, pos_in: u64, vert_count: u32, tri_count: u32, has_color: bool): i64
+	local p: i64 = pos_in as i64
+	p = _put_cstr(dst, cap, p as u64, "ply\nformat ascii 1.0\ncomment Regigigas PLY\nelement vertex ")
+	if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, vert_count as u64)
+	if p < 0 then return p end
+	p = _put_cstr(dst, cap, p as u64, "\nproperty float x\nproperty float y\nproperty float z\n")
+	if p < 0 then return p end
+	if has_color then
+		p = _put_cstr(dst, cap, p as u64, "property uchar red\nproperty uchar green\nproperty uchar blue\nproperty uchar alpha\n")
+		if p < 0 then return p end
+	end
+	p = _put_cstr(dst, cap, p as u64, "element face ")
+	if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, tri_count as u64)
+	if p < 0 then return p end
+	p = _put_cstr(dst, cap, p as u64, "\nproperty list uchar int vertex_indices\nend_header\n")
+	return p
+end
+
+export function encode_binary_bound(vert_count: u32, tri_count: u32, has_color: bool): u64
+	local hdr: u64 = _bin_header_len(vert_count, tri_count, has_color)
+	local vbytes: u64 = (vert_count as u64) * 12
+	if has_color then vbytes += (vert_count as u64) * 4 end
+	local fbytes: u64 = (tri_count as u64) * 13
+	return hdr + vbytes + fbytes
+end
+
+export function encode_binary(desc: *const PlyEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.mesh as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	local m: *const PlyMeshIn = desc.mesh
+	if m.vert_count > 0 then
+		if (m.vx as usize) == 0 or (m.vy as usize) == 0 or (m.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if m.tri_count > 0 then
+		if (m.i0 as usize) == 0 or (m.i1 as usize) == 0 or (m.i2 as usize) == 0 then return ERR_INVALID end
+	end
+	local has_color: bool = (m.rgba as usize) ~= 0
+	local need: u64 = encode_binary_bound(m.vert_count, m.tri_count, has_color)
+	if desc.dst_cap < need then return ERR_BUFFER end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	local p: i64 = _write_bin_header(dst, cap, 0, m.vert_count, m.tri_count, has_color)
+	if p < 0 then return p end
+	local off: u64 = p as u64
+	local vi: u32 = 0
+	while vi < m.vert_count do
+		_wr_u32_le(dst, off, _f64_to_f32_bits(m.vx[vi]))
+		_wr_u32_le(dst, off + 4, _f64_to_f32_bits(m.vy[vi]))
+		_wr_u32_le(dst, off + 8, _f64_to_f32_bits(m.vz[vi]))
+		off += 12
+		if has_color then
+			local c: u32 = m.rgba[vi]
+			dst[off] = (c & 0xFF) as u8
+			dst[off + 1] = ((c >> 8) & 0xFF) as u8
+			dst[off + 2] = ((c >> 16) & 0xFF) as u8
+			dst[off + 3] = ((c >> 24) & 0xFF) as u8
+			off += 4
+		end
+		vi += 1
+	end
+	local ti: u32 = 0
+	while ti < m.tri_count do
+		local a: u32 = m.i0[ti]
+		local b: u32 = m.i1[ti]
+		local c: u32 = m.i2[ti]
+		if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+		dst[off] = 3
+		off += 1
+		_wr_u32_le(dst, off, a)
+		_wr_u32_le(dst, off + 4, b)
+		_wr_u32_le(dst, off + 8, c)
+		off += 12
+		ti += 1
+	end
+	return off as i64
+end
+
+function _put_sp(dst: *u8, cap: u64, pos_in: u64): i64
+	if pos_in >= cap then return ERR_BUFFER end
+	dst[pos_in] = 32
+	return (pos_in + 1) as i64
+end
+
+function _put_nl(dst: *u8, cap: u64, pos_in: u64): i64
+	if pos_in >= cap then return ERR_BUFFER end
+	dst[pos_in] = 10
+	return (pos_in + 1) as i64
+end
+
+export function encode_ascii(desc: *const PlyEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.mesh as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	local m: *const PlyMeshIn = desc.mesh
+	if m.vert_count > 0 then
+		if (m.vx as usize) == 0 or (m.vy as usize) == 0 or (m.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if m.tri_count > 0 then
+		if (m.i0 as usize) == 0 or (m.i1 as usize) == 0 or (m.i2 as usize) == 0 then return ERR_INVALID end
+	end
+	local has_color: bool = (m.rgba as usize) ~= 0
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	local p: i64 = _write_ascii_header(dst, cap, 0, m.vert_count, m.tri_count, has_color)
+	if p < 0 then return p end
+	local vi: u32 = 0
+	while vi < m.vert_count do
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vx[vi]); if p < 0 then return p end
+		p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vy[vi]); if p < 0 then return p end
+		p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vz[vi]); if p < 0 then return p end
+		if has_color then
+			local c: u32 = m.rgba[vi]
+			p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+			p = _put_u64_dec(dst, cap, p as u64, (c & 0xFF) as u64); if p < 0 then return p end
+			p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+			p = _put_u64_dec(dst, cap, p as u64, ((c >> 8) & 0xFF) as u64); if p < 0 then return p end
+			p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+			p = _put_u64_dec(dst, cap, p as u64, ((c >> 16) & 0xFF) as u64); if p < 0 then return p end
+			p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+			p = _put_u64_dec(dst, cap, p as u64, ((c >> 24) & 0xFF) as u64); if p < 0 then return p end
+		end
+		p = _put_nl(dst, cap, p as u64); if p < 0 then return p end
+		vi += 1
+	end
+	local ti: u32 = 0
+	while ti < m.tri_count do
+		local a: u32 = m.i0[ti]
+		local b: u32 = m.i1[ti]
+		local c: u32 = m.i2[ti]
+		if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+		if (p as u64) + 2 > cap then return ERR_BUFFER end
+		dst[p as u64] = 51
+		dst[(p as u64) + 1] = 32
+		p += 2
+		p = _put_u64_dec(dst, cap, p as u64, a as u64); if p < 0 then return p end
+		p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, b as u64); if p < 0 then return p end
+		p = _put_sp(dst, cap, p as u64); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, c as u64); if p < 0 then return p end
+		p = _put_nl(dst, cap, p as u64); if p < 0 then return p end
+		ti += 1
+	end
+	return p
+end
+
+end

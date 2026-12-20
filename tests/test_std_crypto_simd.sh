@@ -56,8 +56,8 @@ echo "PASS: 0 store-reload-pair, 0 dead-frame-slot across all 4 ABIs"
 
 echo "=== 4. Full Emitted Dispatch Harness Contract Proof (sysv_x64, aapcs64, darwin_a64, win64_x64) ==="
 cat > "$TMP/check_dispatch.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
 import "std/crypto/chacha20_poly1305.asm" as cc
 emit cpu.text
 emit disp.text
@@ -87,8 +87,8 @@ echo "=== 5. Dual-Arch Runtime Bit-Exact Parity (sysv_x64 native + aapcs64 QEMU)
 cat > "$TMP/test_chacha20_simd_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
 import "std/crypto/chacha20_poly1305.asm" as cc
 
 org 0x400000
@@ -473,8 +473,8 @@ echo "=== 6. Live 1 MiB Throughput Benchmark (Scalar vs AVX2 vs Auto on sysv_x64
 cat > "$TMP/bench_chacha20_simd.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
 import "std/crypto/chacha20_poly1305.asm" as cc
 
 org 0x400000

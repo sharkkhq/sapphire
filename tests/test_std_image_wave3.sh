@@ -252,8 +252,8 @@ import "std/compress/packbits.asm" as packbits
 import "std/parse/riff.asm" as riff
 import "std/parse/tiff_ifd.asm" as tif
 import "std/image/pixel.asm" as px
-import "std/gfx/jpeg.asm" as gjpeg
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/jpeg_core.asm" as gjpeg
+import "std/image/tex_codec.asm" as tex_codec
 import "std/image/ktx.asm" as ktx
 import "std/image/astc.asm" as astc
 import "std/image/exr.asm" as exr

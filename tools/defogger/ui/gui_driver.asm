@@ -49,8 +49,8 @@ import "defogger/ui/gpu_views.asm" as gvw
 import "defogger/ui/model_offline.asm" as off
 import "defogger/ui/font8x16.asm" as font
 import "std/fmt.asm" as stdfmt
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
 import "defogger/ui/raster.asm" as rast
 import "std/os/xkb.asm" as xkb
 import "defogger/ui/gui_wl.asm" as gwl

@@ -1,8 +1,8 @@
 // tests/hydro/fixtures/interop.hydro — Bidirectional Sapphire <-> Hydro interop fixture
-// Imports std/math.asm directly (zero shadow headers), wraps code in `region text`,
+// Imports std/math/math.asm directly (zero shadow headers), wraps code in `region text`,
 // and exercises qualified calls + 2-value call destructuring (`local a, b = ...` and `local a, _ = ...`).
 
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 
 region text
     function div_mod_pow2(val: u64, shift: u64): (u64, u64)

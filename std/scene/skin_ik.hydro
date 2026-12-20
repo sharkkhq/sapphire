@@ -1,0 +1,713 @@
+// std/scene/skin_ik.hydro — Layer 1: Freestanding Skinning (LBS + Dual Quaternion) & IK (2-Bone + FABRIK)
+// Dependencies: std/math/f64_bits.asm (portable IEEE-754 f64 sqrt/acos, all 6 ABIs)
+// Regions: text (0 bytes emitted on import; zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+//
+// - Mat4: column-major 4x4 f32 rigid transform.
+// - DualQuat: real + dual quaternion in [x, y, z, w] convention.
+// - skin_lbs: 4-bone weighted Linear Blend Skinning with strict bone-index bounds checking and
+//   weight normalization (positions + optional normals).
+// - mat4_to_dual_quat: rigid SE(3) matrix -> unit dual quaternion.
+// - skin_dqs: 4-bone Dual-Quaternion Skinning with antipodal hemisphere alignment and exact dual
+//   normalization (no candy-wrapper collapse).
+// - solve_ik_two_bone: exact analytical 2-bone IK via law of cosines.
+// - solve_ik_fabrik: in-place iterative FABRIK for arbitrary n-joint chains (n >= 2).
+
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct Mat4
+	m: [16]f32   // column-major: m[col * 4 + row]
+end
+
+export struct DualQuat
+	real: [4]f32    // [x, y, z, w]
+	dual: [4]f32    // [x, y, z, w]
+end
+
+export struct LbsDesc
+	in_pos:     *const f32   // 3 * vert_count
+	in_nrm:     *const f32   // optional 3 * vert_count
+	out_pos:    *f32         // 3 * vert_count
+	out_nrm:    *f32         // optional 3 * vert_count
+	joint_idx:  *const u16   // 4 * vert_count
+	joint_wt:   *const f32   // 4 * vert_count
+	bone_mats:  *const Mat4  // bone_count
+	vert_count: u32
+	bone_count: u32
+end
+
+export struct DqsDesc
+	in_pos:     *const f32   // 3 * vert_count
+	in_nrm:     *const f32   // optional 3 * vert_count
+	out_pos:    *f32         // 3 * vert_count
+	out_nrm:    *f32         // optional 3 * vert_count
+	joint_idx:  *const u16   // 4 * vert_count
+	joint_wt:   *const f32   // 4 * vert_count
+	bone_dqs:   *const DualQuat // optional precomputed bone dual quats
+	bone_mats:  *const Mat4  // optional fallback bone matrices (one of bone_dqs/bone_mats required)
+	vert_count: u32
+	bone_count: u32
+end
+
+export struct TwoBoneIkDesc
+	root:     [3]f64
+	mid:      [3]f64
+	end_pos:  [3]f64
+	target:   [3]f64
+	pole_vec: [3]f64
+end
+
+export struct TwoBoneIkOut
+	mid_pos: [3]f64
+	end_pos: [3]f64
+end
+
+export struct FabrikDesc
+	joints_xyz:   *f32         // 3 * joint_count, updated in-place
+	bone_lengths: *const f32   // joint_count - 1 lengths
+	target:       [3]f32
+	joint_count:  u32
+	max_iter:     u32
+	tolerance:    f32
+end
+
+const assert(sizeof(Mat4) == 64)
+const assert(sizeof(DualQuat) == 32)
+const assert(sizeof(LbsDesc) == 64)
+const assert(offsetof(LbsDesc, vert_count) == 56)
+const assert(sizeof(DqsDesc) == 72)
+const assert(offsetof(DqsDesc, vert_count) == 64)
+const assert(sizeof(TwoBoneIkDesc) == 120)
+const assert(sizeof(TwoBoneIkOut) == 48)
+const assert(sizeof(FabrikDesc) == 40)
+const assert(offsetof(FabrikDesc, target) == 16)
+const assert(offsetof(FabrikDesc, joint_count) == 28)
+
+region text
+
+function _f64_bits(x: f64): u64
+	local tmp: f64 = x
+	local p: *const u64 = (&tmp) as *const u64
+	return p[0]
+end
+
+function _bits_f64(b: u64): f64
+	local tmp: u64 = b
+	local p: *const f64 = (&tmp) as *const f64
+	return p[0]
+end
+
+function _sqrt(x: f64): f64
+	if x <= 0.0 then return 0.0 end
+	return _bits_f64(fb.sqrt(_f64_bits(x)))
+end
+
+function _acos(x: f64): f64
+	if x <= -1.0 then return 3.14159265358979323846 end
+	if x >= 1.0 then return 0.0 end
+	return _bits_f64(fb.acos(_f64_bits(x)))
+end
+
+function _abs(x: f64): f64
+	if x < 0.0 then return -x end
+	return x
+end
+
+function _mat4_to_dq(m: *const Mat4, out_dq: *DualQuat)
+	local r00: f64 = m.m[0] as f64
+	local r10: f64 = m.m[1] as f64
+	local r20: f64 = m.m[2] as f64
+	local r01: f64 = m.m[4] as f64
+	local r11: f64 = m.m[5] as f64
+	local r21: f64 = m.m[6] as f64
+	local r02: f64 = m.m[8] as f64
+	local r12: f64 = m.m[9] as f64
+	local r22: f64 = m.m[10] as f64
+	local tx: f64 = m.m[12] as f64
+	local ty: f64 = m.m[13] as f64
+	local tz: f64 = m.m[14] as f64
+	local qx: f64 = 0.0
+	local qy: f64 = 0.0
+	local qz: f64 = 0.0
+	local qw: f64 = 1.0
+	local trace: f64 = r00 + r11 + r22
+	if trace > 0.0 then
+		local s: f64 = _sqrt(trace + 1.0) * 2.0
+		if s > 1.0e-12 then
+			qw = 0.25 * s
+			qx = (r21 - r12) / s
+			qy = (r02 - r20) / s
+			qz = (r10 - r01) / s
+		end
+	elseif r00 > r11 and r00 > r22 then
+		local s: f64 = _sqrt(1.0 + r00 - r11 - r22) * 2.0
+		if s > 1.0e-12 then
+			qw = (r21 - r12) / s
+			qx = 0.25 * s
+			qy = (r01 + r10) / s
+			qz = (r02 + r20) / s
+		end
+	elseif r11 > r22 then
+		local s: f64 = _sqrt(1.0 + r11 - r00 - r22) * 2.0
+		if s > 1.0e-12 then
+			qw = (r02 - r20) / s
+			qx = (r01 + r10) / s
+			qy = 0.25 * s
+			qz = (r12 + r21) / s
+		end
+	else
+		local s: f64 = _sqrt(1.0 + r22 - r00 - r11) * 2.0
+		if s > 1.0e-12 then
+			qw = (r10 - r01) / s
+			qx = (r02 + r20) / s
+			qy = (r12 + r21) / s
+			qz = 0.25 * s
+		end
+	end
+	local ql: f64 = _sqrt(qx * qx + qy * qy + qz * qz + qw * qw)
+	if ql > 0.0 and ql < 1.0e300 then
+		local inv: f64 = 1.0 / ql
+		qx *= inv; qy *= inv; qz *= inv; qw *= inv
+	else
+		qx = 0.0; qy = 0.0; qz = 0.0; qw = 1.0
+	end
+	local dx: f64 = 0.5 * (qw * tx + ty * qz - tz * qy)
+	local dy: f64 = 0.5 * (qw * ty + tz * qx - tx * qz)
+	local dz: f64 = 0.5 * (qw * tz + tx * qy - ty * qx)
+	local dw: f64 = 0.5 * (-(tx * qx + ty * qy + tz * qz))
+	out_dq.real[0] = qx as f32
+	out_dq.real[1] = qy as f32
+	out_dq.real[2] = qz as f32
+	out_dq.real[3] = qw as f32
+	out_dq.dual[0] = dx as f32
+	out_dq.dual[1] = dy as f32
+	out_dq.dual[2] = dz as f32
+	out_dq.dual[3] = dw as f32
+end
+
+export function mat4_to_dual_quat(m: *const Mat4, out_dq: *DualQuat)
+	if (m as usize) == 0 or (out_dq as usize) == 0 then return end
+	_mat4_to_dq(m, out_dq)
+end
+
+export function skin_lbs(desc: *const LbsDesc): i64
+	if (desc as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	local bc: u32 = desc.bone_count
+	if vc == 0 then return OK end
+	if (desc.in_pos as usize) == 0 or (desc.out_pos as usize) == 0 then return ERR_INVALID end
+	if (desc.joint_idx as usize) == 0 or (desc.joint_wt as usize) == 0 or (desc.bone_mats as usize) == 0 then return ERR_INVALID end
+	if bc == 0 then return ERR_INVALID end
+	local has_nrm: bool = (desc.in_nrm as usize) ~= 0 or (desc.out_nrm as usize) ~= 0
+	if has_nrm and ((desc.in_nrm as usize) == 0 or (desc.out_nrm as usize) == 0) then return ERR_INVALID end
+
+	local inp: *const f32 = desc.in_pos
+	local outp: *f32 = desc.out_pos
+	local jidx: *const u16 = desc.joint_idx
+	local jwt: *const f32 = desc.joint_wt
+	local mats: *const Mat4 = desc.bone_mats
+	local v: u64 = 0
+	local v64: u64 = vc as u64
+	while v < v64 do
+		local j0: u32 = jidx[v * 4] as u32
+		local j1: u32 = jidx[v * 4 + 1] as u32
+		local j2: u32 = jidx[v * 4 + 2] as u32
+		local j3: u32 = jidx[v * 4 + 3] as u32
+		if j0 >= bc or j1 >= bc or j2 >= bc or j3 >= bc then return ERR_INVALID end
+		local w0: f64 = jwt[v * 4] as f64
+		local w1: f64 = jwt[v * 4 + 1] as f64
+		local w2: f64 = jwt[v * 4 + 2] as f64
+		local w3: f64 = jwt[v * 4 + 3] as f64
+		if not (w0 >= 0.0 and w1 >= 0.0 and w2 >= 0.0 and w3 >= 0.0) then return ERR_INVALID end
+		local sum: f64 = w0 + w1 + w2 + w3
+		if not (sum > 0.0) then return ERR_INVALID end
+		local invs: f64 = 1.0 / sum
+		w0 *= invs; w1 *= invs; w2 *= invs; w3 *= invs
+
+		local px: f64 = inp[v * 3] as f64
+		local py: f64 = inp[v * 3 + 1] as f64
+		local pz: f64 = inp[v * 3 + 2] as f64
+		local ox: f64 = 0.0
+		local oy: f64 = 0.0
+		local oz: f64 = 0.0
+		local nx: f64 = 0.0
+		local ny: f64 = 0.0
+		local nz: f64 = 0.0
+		local inx: f64 = 0.0
+		local iny: f64 = 0.0
+		local inz: f64 = 0.0
+		if has_nrm then
+			inx = desc.in_nrm[v * 3] as f64
+			iny = desc.in_nrm[v * 3 + 1] as f64
+			inz = desc.in_nrm[v * 3 + 2] as f64
+		end
+		local ji: u32 = 0
+		while ji < 4 do
+			local bi: u32 = 0
+			local w: f64 = 0.0
+			if ji == 0 then
+				bi = j0; w = w0
+			elseif ji == 1 then
+				bi = j1; w = w1
+			elseif ji == 2 then
+				bi = j2; w = w2
+			else
+				bi = j3; w = w3
+			end
+			if w ~= 0.0 then
+				local mm: *const Mat4 = &mats[bi]
+				local m00: f64 = mm.m[0] as f64
+				local m10: f64 = mm.m[1] as f64
+				local m20: f64 = mm.m[2] as f64
+				local m01: f64 = mm.m[4] as f64
+				local m11: f64 = mm.m[5] as f64
+				local m21: f64 = mm.m[6] as f64
+				local m02: f64 = mm.m[8] as f64
+				local m12: f64 = mm.m[9] as f64
+				local m22: f64 = mm.m[10] as f64
+				local tx: f64 = mm.m[12] as f64
+				local ty: f64 = mm.m[13] as f64
+				local tz: f64 = mm.m[14] as f64
+				ox += w * (m00 * px + m01 * py + m02 * pz + tx)
+				oy += w * (m10 * px + m11 * py + m12 * pz + ty)
+				oz += w * (m20 * px + m21 * py + m22 * pz + tz)
+				if has_nrm then
+					nx += w * (m00 * inx + m01 * iny + m02 * inz)
+					ny += w * (m10 * inx + m11 * iny + m12 * inz)
+					nz += w * (m20 * inx + m21 * iny + m22 * inz)
+				end
+			end
+			ji += 1
+		end
+		outp[v * 3] = ox as f32
+		outp[v * 3 + 1] = oy as f32
+		outp[v * 3 + 2] = oz as f32
+		if has_nrm then
+			local nl2: f64 = nx * nx + ny * ny + nz * nz
+			if nl2 > 0.0 then
+				local invn: f64 = 1.0 / _sqrt(nl2)
+				nx *= invn; ny *= invn; nz *= invn
+			else
+				nx = 0.0; ny = 0.0; nz = 1.0
+			end
+			local outn: *f32 = desc.out_nrm
+			outn[v * 3] = nx as f32
+			outn[v * 3 + 1] = ny as f32
+			outn[v * 3 + 2] = nz as f32
+		end
+		v += 1
+	end
+	return OK
+end
+
+function _load_bone_dq(desc: *const DqsDesc, bi: u32, out_dq: *DualQuat)
+	if (desc.bone_dqs as usize) ~= 0 then
+		local src: *const DualQuat = desc.bone_dqs
+		local p: *const DualQuat = &src[bi]
+		out_dq.real[0] = p.real[0]
+		out_dq.real[1] = p.real[1]
+		out_dq.real[2] = p.real[2]
+		out_dq.real[3] = p.real[3]
+		out_dq.dual[0] = p.dual[0]
+		out_dq.dual[1] = p.dual[1]
+		out_dq.dual[2] = p.dual[2]
+		out_dq.dual[3] = p.dual[3]
+	else
+		local mats: *const Mat4 = desc.bone_mats
+		_mat4_to_dq(&mats[bi], out_dq)
+	end
+end
+
+export function skin_dqs(desc: *const DqsDesc): i64
+	if (desc as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	local bc: u32 = desc.bone_count
+	if vc == 0 then return OK end
+	if (desc.in_pos as usize) == 0 or (desc.out_pos as usize) == 0 then return ERR_INVALID end
+	if (desc.joint_idx as usize) == 0 or (desc.joint_wt as usize) == 0 then return ERR_INVALID end
+	if (desc.bone_dqs as usize) == 0 and (desc.bone_mats as usize) == 0 then return ERR_INVALID end
+	if bc == 0 then return ERR_INVALID end
+	local has_nrm: bool = (desc.in_nrm as usize) ~= 0 or (desc.out_nrm as usize) ~= 0
+	if has_nrm and ((desc.in_nrm as usize) == 0 or (desc.out_nrm as usize) == 0) then return ERR_INVALID end
+
+	local inp: *const f32 = desc.in_pos
+	local outp: *f32 = desc.out_pos
+	local jidx: *const u16 = desc.joint_idx
+	local jwt: *const f32 = desc.joint_wt
+	local v: u64 = 0
+	local v64: u64 = vc as u64
+	while v < v64 do
+		local j0: u32 = jidx[v * 4] as u32
+		local j1: u32 = jidx[v * 4 + 1] as u32
+		local j2: u32 = jidx[v * 4 + 2] as u32
+		local j3: u32 = jidx[v * 4 + 3] as u32
+		if j0 >= bc or j1 >= bc or j2 >= bc or j3 >= bc then return ERR_INVALID end
+		local w0: f64 = jwt[v * 4] as f64
+		local w1: f64 = jwt[v * 4 + 1] as f64
+		local w2: f64 = jwt[v * 4 + 2] as f64
+		local w3: f64 = jwt[v * 4 + 3] as f64
+		if not (w0 >= 0.0 and w1 >= 0.0 and w2 >= 0.0 and w3 >= 0.0) then return ERR_INVALID end
+		local sum: f64 = w0 + w1 + w2 + w3
+		if not (sum > 0.0) then return ERR_INVALID end
+		local invs: f64 = 1.0 / sum
+		w0 *= invs; w1 *= invs; w2 *= invs; w3 *= invs
+
+		local arx: f64 = 0.0; local ary: f64 = 0.0; local arz: f64 = 0.0; local arw: f64 = 0.0
+		local adx: f64 = 0.0; local ady: f64 = 0.0; local adz: f64 = 0.0; local adw: f64 = 0.0
+		local have_ref: bool = false
+		local rrx: f64 = 0.0; local rry: f64 = 0.0; local rrz: f64 = 0.0; local rrw: f64 = 1.0
+		local ji: u32 = 0
+		while ji < 4 do
+			local bi: u32 = 0
+			local w: f64 = 0.0
+			if ji == 0 then
+				bi = j0; w = w0
+			elseif ji == 1 then
+				bi = j1; w = w1
+			elseif ji == 2 then
+				bi = j2; w = w2
+			else
+				bi = j3; w = w3
+			end
+			if w ~= 0.0 then
+				local q: DualQuat
+				_load_bone_dq(desc, bi, &q)
+				local qrx: f64 = q.real[0] as f64
+				local qry: f64 = q.real[1] as f64
+				local qrz: f64 = q.real[2] as f64
+				local qrw: f64 = q.real[3] as f64
+				local qdx: f64 = q.dual[0] as f64
+				local qdy: f64 = q.dual[1] as f64
+				local qdz: f64 = q.dual[2] as f64
+				local qdw: f64 = q.dual[3] as f64
+				// Normalize the bone dual quaternion (unit real, orthogonal dual part).
+				local rl: f64 = _sqrt(qrx * qrx + qry * qry + qrz * qrz + qrw * qrw)
+				if not (rl > 0.0) then return ERR_INVALID end
+				local invr: f64 = 1.0 / rl
+				qrx *= invr; qry *= invr; qrz *= invr; qrw *= invr
+				qdx *= invr; qdy *= invr; qdz *= invr; qdw *= invr
+				local dc: f64 = qrx * qdx + qry * qdy + qrz * qdz + qrw * qdw
+				qdx -= dc * qrx
+				qdy -= dc * qry
+				qdz -= dc * qrz
+				qdw -= dc * qrw
+				if have_ref then
+					local dt: f64 = rrx * qrx + rry * qry + rrz * qrz + rrw * qrw
+					if dt < 0.0 then
+						qrx = -qrx; qry = -qry; qrz = -qrz; qrw = -qrw
+						qdx = -qdx; qdy = -qdy; qdz = -qdz; qdw = -qdw
+					end
+				else
+					rrx = qrx; rry = qry; rrz = qrz; rrw = qrw
+					have_ref = true
+				end
+				arx += w * qrx; ary += w * qry; arz += w * qrz; arw += w * qrw
+				adx += w * qdx; ady += w * qdy; adz += w * qdz; adw += w * qdw
+			end
+			ji += 1
+		end
+
+		// Exact dual-quaternion normalization of the blended result.
+		local blen: f64 = _sqrt(arx * arx + ary * ary + arz * arz + arw * arw)
+		if not (blen > 0.0) then return ERR_INVALID end
+		local invb: f64 = 1.0 / blen
+		arx *= invb; ary *= invb; arz *= invb; arw *= invb
+		adx *= invb; ady *= invb; adz *= invb; adw *= invb
+		local bdot: f64 = arx * adx + ary * ady + arz * adz + arw * adw
+		adx -= bdot * arx
+		ady -= bdot * ary
+		adz -= bdot * arz
+		adw -= bdot * arw
+
+		// Translation t = 2 * vec(dual * conj(real)).
+		local cx: f64 = ady * arz - adz * ary
+		local cy: f64 = adz * arx - adx * arz
+		local cz: f64 = adx * ary - ady * arx
+		local ttx: f64 = 2.0 * (arw * adx - adw * arx - cx)
+		local tty: f64 = 2.0 * (arw * ady - adw * ary - cy)
+		local ttz: f64 = 2.0 * (arw * adz - adw * arz - cz)
+
+		local px: f64 = inp[v * 3] as f64
+		local py: f64 = inp[v * 3 + 1] as f64
+		local pz: f64 = inp[v * 3 + 2] as f64
+		local c1x: f64 = ary * pz - arz * py
+		local c1y: f64 = arz * px - arx * pz
+		local c1z: f64 = arx * py - ary * px
+		local inx: f64 = c1x + arw * px
+		local iny: f64 = c1y + arw * py
+		local inz: f64 = c1z + arw * pz
+		local c2x: f64 = ary * inz - arz * iny
+		local c2y: f64 = arz * inx - arx * inz
+		local c2z: f64 = arx * iny - ary * inx
+		outp[v * 3] = (px + 2.0 * c2x + ttx) as f32
+		outp[v * 3 + 1] = (py + 2.0 * c2y + tty) as f32
+		outp[v * 3 + 2] = (pz + 2.0 * c2z + ttz) as f32
+
+		if has_nrm then
+			local nx: f64 = desc.in_nrm[v * 3] as f64
+			local ny: f64 = desc.in_nrm[v * 3 + 1] as f64
+			local nz: f64 = desc.in_nrm[v * 3 + 2] as f64
+			local nc1x: f64 = ary * nz - arz * ny
+			local nc1y: f64 = arz * nx - arx * nz
+			local nc1z: f64 = arx * ny - ary * nx
+			local ninx: f64 = nc1x + arw * nx
+			local niny: f64 = nc1y + arw * ny
+			local ninz: f64 = nc1z + arw * nz
+			local nc2x: f64 = ary * ninz - arz * niny
+			local nc2y: f64 = arz * ninx - arx * ninz
+			local nc2z: f64 = arx * niny - ary * ninx
+			local rnx: f64 = nx + 2.0 * nc2x
+			local rny: f64 = ny + 2.0 * nc2y
+			local rnz: f64 = nz + 2.0 * nc2z
+			local nl2: f64 = rnx * rnx + rny * rny + rnz * rnz
+			if nl2 > 0.0 then
+				local invn: f64 = 1.0 / _sqrt(nl2)
+				rnx *= invn; rny *= invn; rnz *= invn
+			else
+				rnx = 0.0; rny = 0.0; rnz = 1.0
+			end
+			local outn: *f32 = desc.out_nrm
+			outn[v * 3] = rnx as f32
+			outn[v * 3 + 1] = rny as f32
+			outn[v * 3 + 2] = rnz as f32
+		end
+		v += 1
+	end
+	return OK
+end
+
+export function solve_ik_two_bone(desc: *const TwoBoneIkDesc, out: *TwoBoneIkOut): i64
+	if (desc as usize) == 0 or (out as usize) == 0 then return ERR_INVALID end
+	local rx: f64 = desc.root[0]
+	local ry: f64 = desc.root[1]
+	local rz: f64 = desc.root[2]
+	local m0x: f64 = desc.mid[0]
+	local m0y: f64 = desc.mid[1]
+	local m0z: f64 = desc.mid[2]
+	local e0x: f64 = desc.end_pos[0]
+	local e0y: f64 = desc.end_pos[1]
+	local e0z: f64 = desc.end_pos[2]
+	local d1x: f64 = m0x - rx
+	local d1y: f64 = m0y - ry
+	local d1z: f64 = m0z - rz
+	local l1: f64 = _sqrt(d1x * d1x + d1y * d1y + d1z * d1z)
+	local d2x: f64 = e0x - m0x
+	local d2y: f64 = e0y - m0y
+	local d2z: f64 = e0z - m0z
+	local l2: f64 = _sqrt(d2x * d2x + d2y * d2y + d2z * d2z)
+	if not (l1 > 0.0) or not (l2 > 0.0) then return ERR_INVALID end
+
+	local tx: f64 = desc.target[0] - rx
+	local ty: f64 = desc.target[1] - ry
+	local tz: f64 = desc.target[2] - rz
+	local dist: f64 = _sqrt(tx * tx + ty * ty + tz * tz)
+	if not (dist >= 0.0) then return ERR_INVALID end
+	local maxr: f64 = l1 + l2
+	local minr: f64 = _abs(l1 - l2)
+
+	local ax: f64 = 0.0
+	local ay: f64 = 0.0
+	local az: f64 = 0.0
+	local px: f64 = desc.pole_vec[0]
+	local py: f64 = desc.pole_vec[1]
+	local pz: f64 = desc.pole_vec[2]
+	if not (px == px and py == py and pz == pz) then return ERR_INVALID end
+
+	if dist < 1.0e-12 then
+		local pl: f64 = _sqrt(px * px + py * py + pz * pz)
+		if pl > 0.0 then
+			ax = px / pl; ay = py / pl; az = pz / pl
+		else
+			ax = 0.0; ay = 0.0; az = 1.0
+		end
+		if minr <= 0.0 then
+			out.mid_pos[0] = rx + ax * l1
+			out.mid_pos[1] = ry + ay * l1
+			out.mid_pos[2] = rz + az * l1
+			out.end_pos[0] = rx
+			out.end_pos[1] = ry
+			out.end_pos[2] = rz
+			return OK
+		end
+		dist = minr
+	else
+		ax = tx / dist
+		ay = ty / dist
+		az = tz / dist
+		if dist > maxr then
+			dist = maxr
+		elseif dist < minr then
+			dist = minr
+		end
+	end
+
+	local cos_a: f64 = (l1 * l1 + dist * dist - l2 * l2) / (2.0 * l1 * dist)
+	if cos_a > 1.0 then cos_a = 1.0 end
+	if cos_a < -1.0 then cos_a = -1.0 end
+	local sin2: f64 = 1.0 - cos_a * cos_a
+	if sin2 < 0.0 then sin2 = 0.0 end
+	local sin_a: f64 = _sqrt(sin2)
+
+	// Build plane basis u perpendicular to axis, biased toward pole_vec.
+	local pdot: f64 = px * ax + py * ay + pz * az
+	local ux: f64 = px - ax * pdot
+	local uy: f64 = py - ay * pdot
+	local uz: f64 = pz - az * pdot
+	local ul: f64 = _sqrt(ux * ux + uy * uy + uz * uz)
+	if ul < 1.0e-12 then
+		// Fallback perpendicular axis.
+		if _abs(ax) < 0.9 then
+			ux = 0.0
+			uy = az
+			uz = -ay
+		else
+			ux = -az
+			uy = 0.0
+			uz = ax
+		end
+		ul = _sqrt(ux * ux + uy * uy + uz * uz)
+		if ul < 1.0e-12 then
+			ux = 0.0; uy = 1.0; uz = 0.0
+			ul = 1.0
+		end
+	end
+	ux /= ul; uy /= ul; uz /= ul
+
+	local mdist: f64 = l1 * cos_a
+	local moff: f64 = l1 * sin_a
+	out.mid_pos[0] = rx + ax * mdist + ux * moff
+	out.mid_pos[1] = ry + ay * mdist + uy * moff
+	out.mid_pos[2] = rz + az * mdist + uz * moff
+	out.end_pos[0] = rx + ax * dist
+	out.end_pos[1] = ry + ay * dist
+	out.end_pos[2] = rz + az * dist
+	return OK
+end
+
+export function solve_ik_fabrik(desc: *const FabrikDesc): i64
+	if (desc as usize) == 0 then return ERR_INVALID end
+	local n: u32 = desc.joint_count
+	if n < 2 then return ERR_INVALID end
+	if (desc.joints_xyz as usize) == 0 or (desc.bone_lengths as usize) == 0 then return ERR_INVALID end
+	local jp: *f32 = desc.joints_xyz
+	local bl: *const f32 = desc.bone_lengths
+	local total: f64 = 0.0
+	local i: u32 = 0
+	while i < n - 1 do
+		local lv: f64 = bl[i] as f64
+		if not (lv > 0.0) then return ERR_INVALID end
+		total += lv
+		i += 1
+	end
+	local max_iter: u32 = desc.max_iter
+	if max_iter == 0 then max_iter = 16 end
+	local tol: f64 = desc.tolerance as f64
+	if not (tol > 0.0) then tol = 1.0e-4 end
+
+	local rootx: f64 = jp[0] as f64
+	local rooty: f64 = jp[1] as f64
+	local rootz: f64 = jp[2] as f64
+	local tgtx: f64 = desc.target[0] as f64
+	local tgty: f64 = desc.target[1] as f64
+	local tgtz: f64 = desc.target[2] as f64
+
+	local dx: f64 = tgtx - rootx
+	local dy: f64 = tgty - rooty
+	local dz: f64 = tgtz - rootz
+	local dist: f64 = _sqrt(dx * dx + dy * dy + dz * dz)
+	if not (dist >= 0.0) then return ERR_INVALID end
+
+	if dist >= total then
+		// Unreachable: stretch straight toward target preserving lengths.
+		local ux: f64 = 0.0
+		local uy: f64 = 0.0
+		local uz: f64 = 1.0
+		if dist > 0.0 then
+			ux = dx / dist
+			uy = dy / dist
+			uz = dz / dist
+		end
+		local pref: f64 = 0.0
+		local k: u32 = 0
+		while k < n do
+			if k > 0 then
+				pref += bl[k - 1] as f64
+			end
+			jp[k * 3] = (rootx + ux * pref) as f32
+			jp[k * 3 + 1] = (rooty + uy * pref) as f32
+			jp[k * 3 + 2] = (rootz + uz * pref) as f32
+			k += 1
+		end
+		return OK
+	end
+
+	local iter: u32 = 0
+	while iter < max_iter do
+		local last: u32 = n - 1
+		jp[last * 3] = tgtx as f32
+		jp[last * 3 + 1] = tgty as f32
+		jp[last * 3 + 2] = tgtz as f32
+		// Backward pass: child -> parent.
+		local bi: u32 = n - 1
+		while bi > 0 do
+			bi -= 1
+			local cx: f64 = jp[(bi + 1) * 3] as f64
+			local cy: f64 = jp[(bi + 1) * 3 + 1] as f64
+			local cz: f64 = jp[(bi + 1) * 3 + 2] as f64
+			local vx: f64 = (jp[bi * 3] as f64) - cx
+			local vy: f64 = (jp[bi * 3 + 1] as f64) - cy
+			local vz: f64 = (jp[bi * 3 + 2] as f64) - cz
+			local vl: f64 = _sqrt(vx * vx + vy * vy + vz * vz)
+			if vl < 1.0e-12 then
+				vx = 0.0; vy = 0.0; vz = 1.0; vl = 1.0
+			end
+			local lv: f64 = bl[bi] as f64
+			local inv: f64 = lv / vl
+			jp[bi * 3] = (cx + vx * inv) as f32
+			jp[bi * 3 + 1] = (cy + vy * inv) as f32
+			jp[bi * 3 + 2] = (cz + vz * inv) as f32
+		end
+		// Forward pass: root -> tip.
+		jp[0] = rootx as f32
+		jp[1] = rooty as f32
+		jp[2] = rootz as f32
+		local fi: u32 = 0
+		while fi < n - 1 do
+			local cxp: f64 = jp[fi * 3] as f64
+			local cyp: f64 = jp[fi * 3 + 1] as f64
+			local czp: f64 = jp[fi * 3 + 2] as f64
+			local vx: f64 = (jp[(fi + 1) * 3] as f64) - cxp
+			local vy: f64 = (jp[(fi + 1) * 3 + 1] as f64) - cyp
+			local vz: f64 = (jp[(fi + 1) * 3 + 2] as f64) - czp
+			local vl: f64 = _sqrt(vx * vx + vy * vy + vz * vz)
+			if vl < 1.0e-12 then
+				vx = 0.0; vy = 0.0; vz = 1.0; vl = 1.0
+			end
+			local lv: f64 = bl[fi] as f64
+			local inv: f64 = lv / vl
+			jp[(fi + 1) * 3] = (cxp + vx * inv) as f32
+			jp[(fi + 1) * 3 + 1] = (cyp + vy * inv) as f32
+			jp[(fi + 1) * 3 + 2] = (czp + vz * inv) as f32
+			fi += 1
+		end
+		local lx: f64 = jp[(n - 1) * 3] as f64
+		local ly: f64 = jp[(n - 1) * 3 + 1] as f64
+		local lz: f64 = jp[(n - 1) * 3 + 2] as f64
+		local ex: f64 = lx - tgtx
+		local ey: f64 = ly - tgty
+		local ez: f64 = lz - tgtz
+		if _sqrt(ex * ex + ey * ey + ez * ez) <= tol then
+			break
+		end
+		iter += 1
+	end
+	return OK
+end
+
+end

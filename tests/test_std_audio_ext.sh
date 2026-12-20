@@ -87,7 +87,7 @@ pin rt @ sysv_x64:r15, aapcs64:x28, darwin_a64:x28
 
 import "std/audio/ogg.asm" as ogg
 import "std/enc/bitstream.asm" as bs
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/audio/vorbis.asm" as vorbis
 import "std/os/audio.asm" as audio
 
@@ -288,7 +288,7 @@ import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
 import "std/audio/ogg.asm" as ogg
 import "std/enc/bitstream.asm" as bs
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/audio/vorbis.asm" as vorbis
 import "std/os/audio.asm" as audio
 
@@ -2487,12 +2487,12 @@ for order in bfa_first vorbis_first; do
 import "std/audio/vorbis.asm" as vorbis
 import "std/audio/ogg.asm" as ogg
 import "std/enc/bitstream.asm" as bs
-import "std/math_f64_bits.asm" as fb'
+import "std/math/f64_bits.asm" as fb'
 	else
 		IMPORTS='import "std/audio/vorbis.asm" as vorbis
 import "std/audio/ogg.asm" as ogg
 import "std/enc/bitstream.asm" as bs
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/bifrost/auto.asm" as bfa'
 	fi
 	cat <<EOF > "$TMP/test_coexist_${order}.asm"

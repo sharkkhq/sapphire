@@ -11,7 +11,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Core Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -23,14 +23,14 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-# Verify region text in std/slab.asm is 100% Layer 1 freestanding (zero svc/syscall/sys_trap or sys.* references)
-TEXT_REGION=$(sed -n '/^region text/,/^region linux/p' "$ROOT/std/slab.asm")
+# Verify region text in std/alloc/slab.asm is 100% Layer 1 freestanding (zero svc/syscall/sys_trap or sys.* references)
+TEXT_REGION=$(sed -n '/^region text/,/^region linux/p' "$ROOT/std/alloc/slab.asm")
 if printf '%s\n' "$TEXT_REGION" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
-    echo "FAIL: std/slab.asm region text must have 0 svc/syscall/sys_trap instructions"
+    echo "FAIL: std/alloc/slab.asm region text must have 0 svc/syscall/sys_trap instructions"
     exit 1
 fi
 if printf '%s\n' "$TEXT_REGION" | grep -qE '\bsys\.'; then
-    echo "FAIL: std/slab.asm region text must not reference sys.* (Layer 1 freestanding)"
+    echo "FAIL: std/alloc/slab.asm region text must not reference sys.* (Layer 1 freestanding)"
     exit 1
 fi
 echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; slab.text is Layer 1 freestanding."
@@ -39,7 +39,7 @@ echo "=== 2. Multi-Target Contract Check (Core-Only & Full Linux, with pinned r1
 cat > "$TMP/check_core.asm" <<'EOF'
 pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 
 org 0x400000
 
@@ -50,7 +50,7 @@ EOF
 cat > "$TMP/check_full.asm" <<'EOF'
 pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 
 org 0x400000
 
@@ -89,7 +89,7 @@ cat > "$TMP/test_slab.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
-import "std/slab.asm" as slab
+import "std/alloc/slab.asm" as slab
 import "std/os/linux_proc.asm" as proc
 
 org 0x400000

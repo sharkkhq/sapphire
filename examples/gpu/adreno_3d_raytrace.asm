@@ -25,7 +25,7 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
-import "std/gfx/ppm.asm" as ppm
+import "std/image/ppm.asm" as ppm
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/compute.asm" as cs

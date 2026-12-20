@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/test_std_f16.sh — Dual-Arch (aapcs64 + sysv_x64) IEEE-754 binary16 (f16) Test Suite
-# Verifies std/math_f16.asm (Layer 1 GP) and std/simd/f16.asm (Layer 1 SIMD: NEON / SSE2)
+# Verifies std/math/f16.asm (Layer 1 GP) and std/math/vec_f16.asm (Layer 1 SIMD: NEON / SSE2)
 set -euo pipefail
 source "$(dirname "$0")/test_common.sh"
 
@@ -11,8 +11,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte & Layer 1 Freestanding Purity Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/math_f16.asm" as f16
-import "std/simd/f16.asm" as sf16
+import "std/math/f16.asm" as f16
+import "std/math/vec_f16.asm" as sf16
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -25,7 +25,7 @@ for tgt in aapcs64 sysv_x64; do
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
 
-for mod in std/math_f16.asm std/simd/f16.asm; do
+for mod in std/math/f16.asm std/math/vec_f16.asm; do
     if grep -qE '^\s*(import|include)\b' "$mod"; then
         echo "FAIL: $mod must be Layer 1 freestanding (zero import/include)"
         exit 1
@@ -40,17 +40,17 @@ for mod in std/math_f16.asm std/simd/f16.asm; do
     fi
 done
 
-# Verify std/math_f16.asm touches zero FP/SIMD registers or instructions
-if sed 's|//.*||' std/math_f16.asm | grep -qE '\b(xmm[0-9]+|ymm[0-9]+|zmm[0-9]+|v[0-9]+|q[0-9]+|d[0-9]+|s[0-9]+|h[0-9]+|fcvt[a-z0-9]*|fmov|movd|movq|movdqu|movdqa)\b'; then
-    echo "FAIL: std/math_f16.asm must touch zero FP/SIMD registers"
+# Verify std/math/f16.asm touches zero FP/SIMD registers or instructions
+if sed 's|//.*||' std/math/f16.asm | grep -qE '\b(xmm[0-9]+|ymm[0-9]+|zmm[0-9]+|v[0-9]+|q[0-9]+|d[0-9]+|s[0-9]+|h[0-9]+|fcvt[a-z0-9]*|fmov|movd|movq|movdqu|movdqa)\b'; then
+    echo "FAIL: std/math/f16.asm must touch zero FP/SIMD registers"
     exit 1
 fi
 echo "PASS: Layer 1 freestanding purity verified (0 imports, 0 data/bss, 0 syscalls, math_f16 touches 0 FP/SIMD regs)"
 
 echo "=== 2. Dual-Target Contract & Feature Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_f16.asm" <<'EOF'
-import "std/math_f16.asm" as f16
-import "std/simd/f16.asm" as sf16
+import "std/math/f16.asm" as f16
+import "std/math/vec_f16.asm" as sf16
 
 org 0x400000
 
@@ -249,8 +249,8 @@ cat > "$TMP/test_f16_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
-import "std/math_f16.asm" as f16
-import "std/simd/f16.asm" as sf16
+import "std/math/f16.asm" as f16
+import "std/math/vec_f16.asm" as sf16
 
 org 0x400000
 
@@ -915,4 +915,4 @@ for tgt in aapcs64 sysv_x64; do
     fi
 done
 
-echo "ALL std/math_f16.asm + std/simd/f16.asm TESTS PASSED!"
+echo "ALL std/math/f16.asm + std/math/vec_f16.asm TESTS PASSED!"

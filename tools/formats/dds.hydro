@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tex_codec
 
 const _DDS_MAGIC: u32 = 0x20534444
 const _DDS_HEADER_SIZE: u32 = 124

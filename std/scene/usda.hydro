@@ -1,0 +1,844 @@
+// std/scene/usda.hydro — Layer 1: Freestanding Bidirectional OpenUSD ASCII (.usda) Mesh Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_info): i64
+//   - decode(desc): i64       (points + arbitrary n-gon fan triangulation)
+//   - encode_bound(vert_count, tri_count): u64
+//   - encode(desc): i64       (#usda 1.0, upAxis = "Z", def Mesh "Mesh")
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_CORRUPT:  i64 = -2
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct UsdaInfo
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct MeshIn
+	vx:         *const f64
+	vy:         *const f64
+	vz:         *const f64
+	i0:         *const u32
+	i1:         *const u32
+	i2:         *const u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct MeshOut
+	vx:         *f64
+	vy:         *f64
+	vz:         *f64
+	i0:         *u32
+	i1:         *u32
+	i2:         *u32
+	vert_cap:   u32
+	tri_cap:    u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct DecodeDesc
+	src:     *const u8
+	src_len: u64
+	out:     *MeshOut
+end
+
+export struct EncodeDesc
+	mesh:    *const MeshIn
+	dst:     *u8
+	dst_cap: u64
+end
+
+const assert(sizeof(UsdaInfo) == 8)
+const assert(sizeof(MeshIn) == 56)
+const assert(sizeof(MeshOut) == 64)
+const assert(sizeof(DecodeDesc) == 24)
+const assert(sizeof(EncodeDesc) == 24)
+
+struct UsdaScan
+	pv_lb:      u64
+	pv_rb:      u64
+	fc_lb:      u64
+	fc_rb:      u64
+	fi_lb:      u64
+	fi_rb:      u64
+	found:      u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+struct UsdaMeshCtx
+	vx:       *f64
+	vy:       *f64
+	vz:       *f64
+	i0:       *u32
+	i1:       *u32
+	i2:       *u32
+	vert_cap: u32
+	tri_cap:  u32
+	write:    bool
+end
+
+region text
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _is_ident_char(c: u8): bool
+	if c == 95 or c == 58 then return true end
+	if c >= 48 and c <= 57 then return true end
+	if c >= 65 and c <= 90 then return true end
+	if c >= 97 and c <= 122 then return true end
+	return false
+end
+
+function _tok_eq(src: *const u8, s: u64, e: u64, lit: *const u8, llen: u64): bool
+	if e < s or (e - s) ~= llen then return false end
+	for i in 0 ..< llen do
+		if src[s + i] ~= lit[i] then return false end
+	end
+	return true
+end
+
+function _cstr_len(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do n += 1 end
+	return n
+end
+
+function _has_header(src: *const u8, len: u64): bool
+	local p: u64 = 0
+	if len >= 3 and src[0] == 0xEF and src[1] == 0xBB and src[2] == 0xBF then p = 3 end
+	while p < len and _is_ws(src[p]) do p += 1 end
+	if len - p < 9 then return false end
+	local lit: *const u8 = "#usda 1.0"
+	local i: u64 = 0
+	while i < 9 do
+		if src[p + i] ~= lit[i] then return false end
+		i += 1
+	end
+	p += 9
+	if p >= len then return true end
+	local c: u8 = src[p]
+	return _is_ws(c) or c == 40
+end
+
+function _skip_ws_comments(src: *const u8, len: u64, pos_in: u64): (u64, bool)
+	local p: u64 = pos_in
+	while true do
+		while p < len and _is_ws(src[p]) do p += 1 end
+		if p >= len then return p, true end
+		if src[p] == 35 or (p + 1 < len and src[p] == 47 and src[p + 1] == 47) then
+			while p < len and src[p] ~= 10 do p += 1 end
+		elseif p + 1 < len and src[p] == 47 and src[p + 1] == 42 then
+			p += 2
+			local found: bool = false
+			while p < len do
+				if p + 1 < len and src[p] == 42 and src[p + 1] == 47 then
+					p += 2
+					found = true
+					break
+				end
+				p += 1
+			end
+			if not found then return len, false end
+		else
+			return p, true
+		end
+	end
+	return p, true
+end
+
+function _find_bracket(src: *const u8, len: u64, pos_in: u64): (u64, bool)
+	local p: u64 = pos_in
+	local depth: u32 = 1
+	while p < len do
+		local c: u8 = src[p]
+		if c == 34 or c == 39 then
+			local q: u8 = c
+			p += 1
+			local closed: bool = false
+			while p < len do
+				if src[p] == 92 then
+					p += 2
+				elseif src[p] == q then
+					p += 1
+					closed = true
+					break
+				else
+					p += 1
+				end
+			end
+			if not closed then return len, false end
+		elseif c == 35 then
+			while p < len and src[p] ~= 10 do p += 1 end
+		elseif c == 47 and p + 1 < len and src[p + 1] == 47 then
+			while p < len and src[p] ~= 10 do p += 1 end
+		elseif c == 47 and p + 1 < len and src[p + 1] == 42 then
+			p += 2
+			local closed: bool = false
+			while p < len do
+				if p + 1 < len and src[p] == 42 and src[p + 1] == 47 then
+					p += 2
+					closed = true
+					break
+				end
+				p += 1
+			end
+			if not closed then return len, false end
+		elseif c == 91 then
+			depth += 1
+			p += 1
+		elseif c == 93 then
+			depth -= 1
+			if depth == 0 then return p, true end
+			p += 1
+		else
+			p += 1
+		end
+	end
+	return len, false
+end
+
+function _locate_arrays(src: *const u8, len: u64, sc: *UsdaScan): i64
+	sc.found = 0
+	sc.pv_lb = 0; sc.pv_rb = 0
+	sc.fc_lb = 0; sc.fc_rb = 0
+	sc.fi_lb = 0; sc.fi_rb = 0
+	local p: u64 = 0
+	while p < len do
+		local c: u8 = src[p]
+		if _is_ws(c) then
+			p += 1
+		elseif c == 35 or (c == 47 and p + 1 < len and src[p + 1] == 47) then
+			while p < len and src[p] ~= 10 do p += 1 end
+		elseif c == 47 and p + 1 < len and src[p + 1] == 42 then
+			p += 2
+			local closed: bool = false
+			while p < len do
+				if p + 1 < len and src[p] == 42 and src[p + 1] == 47 then
+					p += 2
+					closed = true
+					break
+				end
+				p += 1
+			end
+			if not closed then return ERR_CORRUPT end
+		elseif c == 34 or c == 39 then
+			local q: u8 = c
+			p += 1
+			local closed: bool = false
+			while p < len do
+				if src[p] == 92 then
+					p += 2
+				elseif src[p] == q then
+					p += 1
+					closed = true
+					break
+				else
+					p += 1
+				end
+			end
+			if not closed then return ERR_CORRUPT end
+		elseif _is_ident_char(c) then
+			local ts: u64 = p
+			while p < len and _is_ident_char(src[p]) do p += 1 end
+			local te: u64 = p
+			local which: u32 = 0
+			if _tok_eq(src, ts, te, "points", 6) then
+				which = 1
+			elseif _tok_eq(src, ts, te, "faceVertexCounts", 16) then
+				which = 2
+			elseif _tok_eq(src, ts, te, "faceVertexIndices", 17) then
+				which = 3
+			end
+			if which ~= 0 then
+				local bit: u32 = (1 as u32) << (which - 1)
+				if (sc.found & bit) ~= 0 then return ERR_CORRUPT end
+				local np, ok1 = _skip_ws_comments(src, len, p)
+				if not ok1 or np >= len or src[np] ~= 61 then return ERR_CORRUPT end
+				np += 1
+				local np2, ok2 = _skip_ws_comments(src, len, np)
+				if not ok2 or np2 >= len or src[np2] ~= 91 then return ERR_CORRUPT end
+				local lb: u64 = np2 + 1
+				local rb, okb = _find_bracket(src, len, lb)
+				if not okb then return ERR_CORRUPT end
+				sc.found = sc.found | bit
+				if which == 1 then
+					sc.pv_lb = lb; sc.pv_rb = rb
+				elseif which == 2 then
+					sc.fc_lb = lb; sc.fc_rb = rb
+				else
+					sc.fi_lb = lb; sc.fi_rb = rb
+				end
+				p = rb + 1
+			end
+		else
+			p += 1
+		end
+	end
+	if sc.found ~= 7 then return ERR_CORRUPT end
+	return OK
+end
+
+function _parse_f64_point(src: *const u8, p_in: u64, lim: u64, out_v: *f64): (u64, bool)
+	local p: u64 = p_in
+	while p < lim and _is_ws(src[p]) do p += 1 end
+	if p >= lim then return p, false end
+	local neg: bool = false
+	if src[p] == 45 then
+		neg = true
+		p += 1
+	elseif src[p] == 43 then
+		p += 1
+	end
+	local digs: u32 = 0
+	local sig: u32 = 0
+	local mant: f64 = 0.0
+	local exp_off: i64 = 0
+	while p < lim do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if sig < 18 then
+				if c ~= 48 or sig > 0 then
+					mant = mant * 10.0 + ((c - 48) as f64)
+					sig += 1
+				end
+			else
+				if exp_off < 1000 then exp_off += 1 end
+			end
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if p < lim and src[p] == 46 then
+		p += 1
+		while p < lim do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if sig < 18 then
+					if c ~= 48 or sig > 0 then
+						mant = mant * 10.0 + ((c - 48) as f64)
+						sig += 1
+					end
+					if exp_off > -1000 then exp_off -= 1 end
+				end
+				digs += 1
+				p += 1
+			else
+				break
+			end
+		end
+	end
+	if digs == 0 then return p, false end
+	local expv: i64 = 0
+	local eneg: bool = false
+	if p < lim and (src[p] == 101 or src[p] == 69) then
+		p += 1
+		if p < lim and src[p] == 45 then
+			eneg = true
+			p += 1
+		elseif p < lim and src[p] == 43 then
+			p += 1
+		end
+		local edig: u32 = 0
+		while p < lim do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if expv < 1000 then expv = expv * 10 + ((c - 48) as i64) end
+				edig += 1
+				p += 1
+			else
+				break
+			end
+		end
+		if edig == 0 then return p, false end
+	end
+	if p < lim then
+		local c: u8 = src[p]
+		if not _is_ws(c) and c ~= 44 and c ~= 41 then return p, false end
+	end
+	local val: f64 = 0.0
+	if mant > 0.0 then
+		local tot_exp: i64 = exp_off + expv
+		if eneg then tot_exp = exp_off - expv end
+		if tot_exp > 308 then return p, false end
+		if tot_exp < -324 then
+			val = 0.0
+		else
+			local ee: i64 = tot_exp
+			local neg_e: bool = false
+			if ee < 0 then neg_e = true; ee = -ee end
+			local base: f64 = 10.0
+			local sc: f64 = 1.0
+			local e1: i64 = ee
+			if e1 > 300 then e1 = 300 end
+			local rem: i64 = ee - e1
+			while e1 > 0 do
+				if (e1 & 1) ~= 0 then sc *= base end
+				base *= base
+				e1 >>= 1
+			end
+			if neg_e then
+				val = mant / sc
+				while rem > 0 do val *= 0.1; rem -= 1 end
+			else
+				val = mant * sc
+				while rem > 0 do val *= 10.0; rem -= 1 end
+			end
+		end
+	end
+	if not (val == val) or not (val - val == 0.0) then return p, false end
+	if neg then val = -val end
+	out_v[0] = val
+	return p, true
+end
+
+function _parse_list_u64(src: *const u8, p_in: u64, lim: u64, out_v: *u64, out_next: *u64): i32
+	local p: u64 = p_in
+	while p < lim and _is_ws(src[p]) do p += 1 end
+	if p >= lim then
+		out_v[0] = 0
+		out_next[0] = p
+		return 0
+	end
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < lim do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if acc > 0xFFFFFFFF then
+				acc = 0x100000000
+			else
+				acc = acc * 10 + ((c - 48) as u64)
+			end
+			if acc > 0xFFFFFFFF then return -1 end
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if digs == 0 then return -1 end
+	while p < lim and _is_ws(src[p]) do p += 1 end
+	if p < lim then
+		if src[p] ~= 44 then return -1 end
+		p += 1
+	end
+	out_v[0] = acc
+	out_next[0] = p
+	return 1
+end
+
+function _parse_points(src: *const u8, sc: *const UsdaScan, mc: *const UsdaMeshCtx, out_vc: *u32): i64
+	local p: u64 = sc.pv_lb
+	local rb: u64 = sc.pv_rb
+	local vc: u32 = 0
+	while true do
+		while p < rb and _is_ws(src[p]) do p += 1 end
+		if p >= rb then break end
+		if src[p] ~= 40 then return ERR_CORRUPT end
+		p += 1
+		local x: f64 = 0.0
+		local y: f64 = 0.0
+		local z: f64 = 0.0
+		local np1, okx1 = _parse_f64_point(src, p, rb, &x)
+		if not okx1 then return ERR_CORRUPT end
+		p = np1
+		while p < rb and _is_ws(src[p]) do p += 1 end
+		if p < rb and src[p] == 44 then p += 1 end
+		local np2, okx2 = _parse_f64_point(src, p, rb, &y)
+		if not okx2 then return ERR_CORRUPT end
+		p = np2
+		while p < rb and _is_ws(src[p]) do p += 1 end
+		if p < rb and src[p] == 44 then p += 1 end
+		local np3, okx3 = _parse_f64_point(src, p, rb, &z)
+		if not okx3 then return ERR_CORRUPT end
+		p = np3
+		while p < rb and _is_ws(src[p]) do p += 1 end
+		if p >= rb or src[p] ~= 41 then return ERR_CORRUPT end
+		p += 1
+		if vc == 0xFFFFFFFF then return ERR_OVERFLOW end
+		if mc.write then
+			if vc >= mc.vert_cap then return ERR_BUFFER end
+			mc.vx[vc] = x
+			mc.vy[vc] = y
+			mc.vz[vc] = z
+		end
+		vc += 1
+		while p < rb and _is_ws(src[p]) do p += 1 end
+		if p >= rb then break end
+		if src[p] ~= 44 then return ERR_CORRUPT end
+		p += 1
+	end
+	out_vc[0] = vc
+	return OK
+end
+
+function _scan_counts(src: *const u8, sc: *const UsdaScan, out_face: *u32, out_tri: *u32, out_sum: *u64): i64
+	local p: u64 = sc.fc_lb
+	local rb: u64 = sc.fc_rb
+	local nf: u32 = 0
+	local tri: u32 = 0
+	local sumd: u64 = 0
+	while true do
+		local deg: u64 = 0
+		local np: u64 = 0
+		local st: i32 = _parse_list_u64(src, p, rb, &deg, &np)
+		if st < 0 then return ERR_CORRUPT end
+		if st == 0 then break end
+		p = np
+		if deg < 3 then return ERR_CORRUPT end
+		if nf == 0xFFFFFFFF then return ERR_OVERFLOW end
+		nf += 1
+		local add: u64 = deg - 2
+		if (tri as u64) + add > 0xFFFFFFFF then return ERR_OVERFLOW end
+		tri = ((tri as u64) + add) as u32
+		if sumd > 0xFFFFFFFFFFFFFFFF - deg then return ERR_OVERFLOW end
+		sumd += deg
+	end
+	out_face[0] = nf
+	out_tri[0] = tri
+	out_sum[0] = sumd
+	return OK
+end
+
+function _validate_indices(src: *const u8, sc: *const UsdaScan, vert_count: u32, out_count: *u64): i64
+	local p: u64 = sc.fi_lb
+	local rb: u64 = sc.fi_rb
+	local count: u64 = 0
+	while true do
+		local iv: u64 = 0
+		local np: u64 = 0
+		local st: i32 = _parse_list_u64(src, p, rb, &iv, &np)
+		if st < 0 then return ERR_CORRUPT end
+		if st == 0 then break end
+		p = np
+		if iv >= (vert_count as u64) then return ERR_CORRUPT end
+		if count == 0xFFFFFFFFFFFFFFFF then return ERR_OVERFLOW end
+		count += 1
+	end
+	out_count[0] = count
+	return OK
+end
+
+function _decode_tris(src: *const u8, sc: *const UsdaScan, mc: *const UsdaMeshCtx, out_tri: *u32): i64
+	local fcp: u64 = sc.fc_lb
+	local fcrb: u64 = sc.fc_rb
+	local idxp: u64 = sc.fi_lb
+	local idxrb: u64 = sc.fi_rb
+	local ti: u32 = 0
+	while true do
+		local deg: u64 = 0
+		local np: u64 = 0
+		local st: i32 = _parse_list_u64(src, fcp, fcrb, &deg, &np)
+		if st < 0 then return ERR_CORRUPT end
+		if st == 0 then break end
+		fcp = np
+		if deg < 3 then return ERR_CORRUPT end
+		local first: u32 = 0
+		local prev: u32 = 0
+		local k: u64 = 0
+		while k < deg do
+			local iv: u64 = 0
+			local np2: u64 = 0
+			local st2: i32 = _parse_list_u64(src, idxp, idxrb, &iv, &np2)
+			if st2 ~= 1 then return ERR_CORRUPT end
+			idxp = np2
+			if iv >= (sc.vert_count as u64) then return ERR_CORRUPT end
+			local idx: u32 = iv as u32
+			if k == 0 then
+				first = idx
+			elseif k == 1 then
+				prev = idx
+			else
+				if ti >= mc.tri_cap then return ERR_BUFFER end
+				mc.i0[ti] = first
+				mc.i1[ti] = prev
+				mc.i2[ti] = idx
+				ti += 1
+				prev = idx
+			end
+			k += 1
+		end
+	end
+	local dummy: u64 = 0
+	local np3: u64 = 0
+	if _parse_list_u64(src, idxp, idxrb, &dummy, &np3) ~= 0 then return ERR_CORRUPT end
+	if _parse_list_u64(src, fcp, fcrb, &dummy, &np3) ~= 0 then return ERR_CORRUPT end
+	if ti ~= sc.tri_count then return ERR_CORRUPT end
+	out_tri[0] = ti
+	return OK
+end
+
+function _process_usda(src: *const u8, len: u64, mc: *const UsdaMeshCtx, out_info: *UsdaInfo): i64
+	if not _has_header(src, len) then return ERR_CORRUPT end
+	local sc: UsdaScan
+	sc.pv_lb = 0; sc.pv_rb = 0
+	sc.fc_lb = 0; sc.fc_rb = 0
+	sc.fi_lb = 0; sc.fi_rb = 0
+	sc.found = 0
+	sc.vert_count = 0
+	sc.tri_count = 0
+	local rc: i64 = _locate_arrays(src, len, &sc)
+	if rc ~= OK then return rc end
+	local vc: u32 = 0
+	rc = _parse_points(src, &sc, mc, &vc)
+	if rc ~= OK then return rc end
+	sc.vert_count = vc
+	local nf: u32 = 0
+	local tri: u32 = 0
+	local sumd: u64 = 0
+	rc = _scan_counts(src, &sc, &nf, &tri, &sumd)
+	if rc ~= OK then return rc end
+	local icount: u64 = 0
+	rc = _validate_indices(src, &sc, vc, &icount)
+	if rc ~= OK then return rc end
+	if icount ~= sumd then return ERR_CORRUPT end
+	sc.tri_count = tri
+	if mc.write then
+		local out_t: u32 = 0
+		rc = _decode_tris(src, &sc, mc, &out_t)
+		if rc ~= OK then return rc end
+		out_info.tri_count = out_t
+	else
+		out_info.tri_count = tri
+	end
+	out_info.vert_count = vc
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 9 then return false end
+	return _has_header(src, src_len)
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *UsdaInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len == 0 then return ERR_INVALID end
+	local mc: UsdaMeshCtx
+	mc.vx = 0 as *f64
+	mc.vy = 0 as *f64
+	mc.vz = 0 as *f64
+	mc.i0 = 0 as *u32
+	mc.i1 = 0 as *u32
+	mc.i2 = 0 as *u32
+	mc.vert_cap = 0
+	mc.tri_cap = 0
+	mc.write = false
+	return _process_usda(src, src_len, &mc, out_info)
+end
+
+export function decode(desc: *const DecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out as usize) == 0 or desc.src_len == 0 then
+		return ERR_INVALID
+	end
+	local info: UsdaInfo
+	local hrc: i64 = decode_header(desc.src, desc.src_len, &info)
+	if hrc ~= OK then return hrc end
+	local out: *MeshOut = desc.out
+	if info.vert_count > out.vert_cap or info.tri_count > out.tri_cap then return ERR_BUFFER end
+	if info.vert_count > 0 then
+		if (out.vx as usize) == 0 or (out.vy as usize) == 0 or (out.vz as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+	if info.tri_count > 0 then
+		if (out.i0 as usize) == 0 or (out.i1 as usize) == 0 or (out.i2 as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+	local mc: UsdaMeshCtx
+	mc.vx = out.vx
+	mc.vy = out.vy
+	mc.vz = out.vz
+	mc.i0 = out.i0
+	mc.i1 = out.i1
+	mc.i2 = out.i2
+	mc.vert_cap = out.vert_cap
+	mc.tri_cap = out.tri_cap
+	mc.write = true
+	local finfo: UsdaInfo
+	local rc: i64 = _process_usda(desc.src, desc.src_len, &mc, &finfo)
+	if rc ~= OK then return rc end
+	out.vert_count = finfo.vert_count
+	out.tri_count = finfo.tri_count
+	return OK
+end
+
+// ---- Encoding ----
+
+function _put_str(dst: *u8, cap: u64, pos_in: u64, s: *const u8): i64
+	local p: u64 = pos_in
+	local i: u64 = 0
+	while s[i] ~= 0 do
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = s[i]
+		p += 1
+		i += 1
+	end
+	return p as i64
+end
+
+function _put_u64_dec(dst: *u8, cap: u64, pos_in: u64, v_in: u64): i64
+	local tmp: [24]u8
+	local n: u64 = 0
+	local v: u64 = v_in
+	if v == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local pos: u64 = pos_in
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	return pos as i64
+end
+
+function _put_f64_fixed6(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45
+		pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local tmp: [24]u8
+	local n: u64 = 0
+	if ipart == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		local x: u64 = ipart
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x /= 10
+			n += 1
+		end
+	end
+	if pos + n + 7 > cap then return ERR_BUFFER end
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	if fpart > 0 then
+		dst[pos] = 46
+		pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do
+			dst[pos] = fbuf[i]
+			pos += 1
+		end
+	end
+	return pos as i64
+end
+
+export function encode_bound(vert_count: u32, tri_count: u32): u64
+	local n: u64 = 0
+	n += _cstr_len("#usda 1.0\n(\n    metersPerUnit = 1\n    upAxis = \"Z\"\n)\n\ndef Mesh \"Mesh\"\n{\n    int[] faceVertexCounts = [")
+	n += _cstr_len("]\n    int[] faceVertexIndices = [")
+	n += _cstr_len("]\n    point3f[] points = [")
+	n += _cstr_len("]\n}\n")
+	n += (tri_count as u64) * 4
+	n += (tri_count as u64) * 36
+	n += (vert_count as u64) * 80
+	return n
+end
+
+export function encode(desc: *const EncodeDesc): i64
+	if (desc as usize) == 0 or (desc.mesh as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	local m: *const MeshIn = desc.mesh
+	if m.vert_count > 0 then
+		if (m.vx as usize) == 0 or (m.vy as usize) == 0 or (m.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if m.tri_count > 0 then
+		if (m.i0 as usize) == 0 or (m.i1 as usize) == 0 or (m.i2 as usize) == 0 then return ERR_INVALID end
+	end
+	local need: u64 = encode_bound(m.vert_count, m.tri_count)
+	if desc.dst_cap < need then return ERR_BUFFER end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	local p: i64 = _put_str(dst, cap, 0, "#usda 1.0\n(\n    metersPerUnit = 1\n    upAxis = \"Z\"\n)\n\ndef Mesh \"Mesh\"\n{\n    int[] faceVertexCounts = [")
+	if p < 0 then return p end
+	local ti: u32 = 0
+	while ti < m.tri_count do
+		if ti > 0 then
+			p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, "3"); if p < 0 then return p end
+		ti += 1
+	end
+	p = _put_str(dst, cap, p as u64, "]\n    int[] faceVertexIndices = ["); if p < 0 then return p end
+	ti = 0
+	while ti < m.tri_count do
+		local a: u32 = m.i0[ti]
+		local b: u32 = m.i1[ti]
+		local c: u32 = m.i2[ti]
+		if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+		if ti > 0 then
+			p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		end
+		p = _put_u64_dec(dst, cap, p as u64, a as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, b as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, c as u64); if p < 0 then return p end
+		ti += 1
+	end
+	p = _put_str(dst, cap, p as u64, "]\n    point3f[] points = ["); if p < 0 then return p end
+	local vi: u32 = 0
+	while vi < m.vert_count do
+		if vi > 0 then
+			p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, "("); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vx[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vy[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ", "); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vz[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ")"); if p < 0 then return p end
+		vi += 1
+	end
+	p = _put_str(dst, cap, p as u64, "]\n}\n")
+	if p < 0 then return p end
+	return p
+end
+
+end

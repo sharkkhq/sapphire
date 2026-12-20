@@ -5,7 +5,7 @@
 //   2. Lowers the portable ShaderIr -> native 64-bit Adreno A7xx `ir3` machine code (std/gpu/adreno/ir3.asm)
 //   3. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   4. Verifies ALL 65,536 GPU-computed pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
-//   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm and writes to disk
+//   5. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.asm and writes to disk
 //
 // Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
 //   ./sapphire build --target aarch64 examples/gpu/adreno_compute_ppm.asm -o adreno_compute_ppm
@@ -21,7 +21,7 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
-import "std/gfx/ppm.asm" as ppm
+import "std/image/ppm.asm" as ppm
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/pm4.asm" as pm4
@@ -798,7 +798,7 @@ _start:
     adr x0, s_nl
     bl print_cstr
 
-    // 11. Optional `--out <path.ppm>`: pack 256x256 RGBA8 -> P6 PPM via std/gfx/ppm.asm!
+    // 11. Optional `--out <path.ppm>`: pack 256x256 RGBA8 -> P6 PPM via std/image/ppm.asm!
     addr x9, g_out_path
     ldr x10, [x9]
     cbz x10, .skip_ppm

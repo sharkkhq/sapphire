@@ -1,5 +1,5 @@
 // std/crypto/aes_simd.asm — Layer 1 SIMD: Parallel Bitsliced Constant-Time AES-128/192/256-CTR
-// Dependencies: std/crypto/aes.asm, std/crypto/ct.asm, std/simd/dispatch.asm
+// Dependencies: std/crypto/aes.asm, std/crypto/ct.asm, std/arch/dispatch.asm
 // Zero S-box tables, zero cache-timing side channels, 0 bytes on import, pin-safe (never touches r15/x28/x18).
 //
 // Parallelism & Bitslice Layout:
@@ -10,7 +10,7 @@
 //       8 AES blocks (128 bytes) simultaneously in 8 x 128-bit NEON bit-planes P0..P7.
 //       Lane b (u16, b=0..7) holds the 16 state bytes of block b in bits 0..15.
 //   - Auto-dispatch (region text_dispatch, pure GP):
-//       ctr_xor_auto selects AVX2 / ASIMD / scalar aes.ctr_xor via std/simd/dispatch.asm
+//       ctr_xor_auto selects AVX2 / ASIMD / scalar aes.ctr_xor via std/arch/dispatch.asm
 //       with zero advisor suppressions.
 //   - Trailing < 256 (AVX2) / < 128 (ASIMD) bytes delegate directly to aes.ctr_xor,
 //     preserving 100% bit-exact parity with aes.ctr_xor (including p.iv update & in-place src==dst).
@@ -19,7 +19,7 @@ module_version 1, 0, 0
 
 import "std/crypto/aes.asm" as aes
 import "std/crypto/ct.asm" as ct
-import "std/simd/dispatch.asm" as disp
+import "std/arch/dispatch.asm" as disp
 
 struct _AesSimdBatch, layout=c
 	rk_bp: u64

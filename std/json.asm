@@ -8074,13 +8074,13 @@ end
 //   - text_simd : json_index_structural (scalar), json_index_structural_simd (SSE2/NEON),
 //                 writer_string_simd, validate_simd
 //   - text_avx2 : (x86-64 only) json_index_structural_avx2, writer_string_avx2, validate_avx2
-// Dependencies: Layer 1 only (std/simd/scan.asm, std/mem.asm). Emits 0 bytes on import.
+// Dependencies: Layer 1 only (std/scan.asm, std/mem.asm). Emits 0 bytes on import.
 // ============================================================================
 
 if_abi none
 else
 
-	import "simd/scan.asm" as jscan
+	import "std/scan.asm" as jscan
 	import "mem.asm" as jmem
 
 	contract json_index_structural

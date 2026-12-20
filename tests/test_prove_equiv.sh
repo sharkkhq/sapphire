@@ -7,12 +7,12 @@ KY="${SAPPHIRE_BIN:-$ROOT/sapphire}"
 TMP="$(mktemp -d /tmp/opencode/test_prove_eq.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Real std/math_f64_bits.asm Cross-ABI --equiv & --opt-equiv safe Proofs ==="
-"$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math_f64_bits.asm" > "$TMP/std_eq.out"
+echo "=== 1. Real std/math/f64_bits.asm Cross-ABI --equiv & --opt-equiv safe Proofs ==="
+"$KY" prove --check-unemitted --equiv --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.asm" > "$TMP/std_eq.out"
 cat "$TMP/std_eq.out"
 grep -q '# equiv summary: 4 proven, 0 violated, 0 unproven' "$TMP/std_eq.out"
 
-"$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math_f64_bits.asm" > "$TMP/std_opt.out"
+"$KY" prove --check-unemitted --opt-equiv safe --target sysv_x64,aapcs64 --only neg,abs,is_nan,is_finite "$ROOT/std/math/f64_bits.asm" > "$TMP/std_opt.out"
 cat "$TMP/std_opt.out"
 grep -q '# opt-equiv summary: 8 proven, 0 violated, 0 unproven' "$TMP/std_opt.out"
 echo "  PASS: Real std/ IEEE-754 bit routines PROVEN equivalent across x86-64/AArch64 & --opt safe!"

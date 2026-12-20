@@ -279,7 +279,7 @@ import "std/abi/linux.asm" as lsys
 import "std/mem.asm" as smem
 import "std/compress/packbits.asm" as packbits
 import "std/parse/riff.asm" as riff
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex_codec.asm" as tex_codec
 import "std/image/etc.asm" as etc
 import "std/image/pkm.asm" as pkm
 import "std/image/pvr.asm" as pvr

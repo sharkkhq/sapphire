@@ -29,7 +29,7 @@ echo "PASS: 0-byte import, freestanding, and 6-ABI lint/fmt clean!"
 echo "=== 2. 6-ABI Pin-Safe Contract Proofs ==="
 cat > "$TMP/contracts.asm" <<'EOF'
 import "std/mem.asm" as mem
-import "std/simd/scan.asm" as scan
+import "std/scan.asm" as scan
 import "std/regex.asm" as re
 
 pin rt @ sysv_x64:r15, aapcs64:x28
@@ -48,8 +48,8 @@ echo "=== 3. Dual-Arch Comprehensive Runtime, Spec-Trap, ReDoS & Fuel Verificati
 cat > "$TMP/test_regex.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/mem.asm" as mem
-import "std/simd/cpu.asm" as cpu
-import "std/simd/scan.asm" as scan
+import "std/arch/cpu.asm" as cpu
+import "std/scan.asm" as scan
 import "std/regex.asm" as re
 import "std/os/io.asm" as osio
 import "std/os/vm.asm" as osvm

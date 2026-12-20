@@ -233,7 +233,7 @@ fi
 # 6. 0-byte semantic invariance on real std/ modules (qoi.asm & bytebuf.asm)
 #    on BOTH sysv_x64 and aapcs64!
 # ----------------------------------------------------------------------------
-cp std/gfx/qoi.asm "$TMP/qoi.asm"
+cp std/image/qoi.asm "$TMP/qoi.asm"
 cp std/ds/bytebuf.asm "$TMP/bytebuf.asm"
 # Fix relative imports inside copied bytebuf.asm so it resolves via std/
 sed -i 's|"\.\./abi/linux.asm"|"std/abi/linux.asm"|; s|"\.\./fmt_float.asm"|"std/fmt_float.asm"|; s|"\.\./os/vm.asm"|"std/os/vm.asm"|' "$TMP/bytebuf.asm"
@@ -267,7 +267,7 @@ for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/use_qoi.asm" -o "$TMP/qoi_${tgt}_after.bin"
     "$SAPPHIRE" build --target "$tgt" "$TMP/use_bb.asm" -o "$TMP/bb_${tgt}_after.bin"
     if cmp -s "$TMP/qoi_${tgt}_before.bin" "$TMP/qoi_${tgt}_after.bin"; then
-        ok "0-byte semantic invariance on std/gfx/qoi.asm ($tgt)"
+        ok "0-byte semantic invariance on std/image/qoi.asm ($tgt)"
     else
         fail "qoi.asm binary differed after formatting ($tgt)"
     fi

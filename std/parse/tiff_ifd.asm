@@ -1490,13 +1490,13 @@ ifd_next:
 		ret
 	end
 
-// @hydro-local ifd_find doc const*TiffDoc tiff_ifd.hydro 362 1 1 0 8 7
+// @hydro-local ifd_find doc const*TiffDoc tiff_ifd.hydro 362 1 2 0 8 7
 // @hydro-local ifd_find ifd_off u64 tiff_ifd.hydro 362 1 3 0 8 7
-// @hydro-local ifd_find tag u16 tiff_ifd.hydro 362 1 2 0 2 7
+// @hydro-local ifd_find tag u16 tiff_ifd.hydro 362 1 1 0 2 7
 // @hydro-local ifd_find out_entry *TiffEntry tiff_ifd.hydro 362 1 0 0 8 7
-// @hydro-local ifd_find iter TiffIfdIter tiff_ifd.hydro 367 0 0 0 40 2
-// @hydro-local ifd_find rc i32 tiff_ifd.hydro 368 1 1 0 4 6
-// @hydro-local ifd_find entry TiffEntry tiff_ifd.hydro 373 0 0 40 32 2
+// @hydro-local ifd_find iter TiffIfdIter tiff_ifd.hydro 367 0 0 8 40 2
+// @hydro-local ifd_find rc i32 tiff_ifd.hydro 368 0 0 0 4 2
+// @hydro-local ifd_find entry TiffEntry tiff_ifd.hydro 373 0 0 48 32 2
 // @loc tiff_ifd.hydro:362
 align 4
 ifd_find:
@@ -1505,14 +1505,14 @@ ifd_find:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u8[40], l6: u8[32]), align 16
-			r_s1 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l5: u64, l4: u8[40], l6: u8[32]), align 16
+			r_s2 := a0
 			r_s3 := a1
-			r_s2 := a2
-			r_s2 = zext16(r_s2)
+			r_s1 := a2
+			r_s1 = zext16(r_s1)
 			r_s0 := a3
 			// @loc tiff_ifd.hydro:363
-			if r_s1 == 0 then
+			if r_s2 == 0 then
 				goto .L54
 			end
 			if r_s0 ~= 0 then
@@ -1528,16 +1528,17 @@ ifd_find:
 			// @loc tiff_ifd.hydro:368
 			addr_stack @t0, frame.l4
 			a0 := t0
-			a1 := r_s1
+			a1 := r_s2
 			a2 := r_s3
 			invoke ifd_open
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc tiff_ifd.hydro:369
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				// @loc tiff_ifd.hydro:370
-				r0 := r_s1
+				t0 = mem64[stack + frame.l5]
+				r0 := t0
 				goto .L52
 			end
 			// @loc tiff_ifd.hydro:373
@@ -1551,13 +1552,13 @@ ifd_find:
 			invoke ifd_next
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc tiff_ifd.hydro:376
-			if r_s1 == 0 then
+			if t0 == 0 then
 				// @loc tiff_ifd.hydro:377
 				addr_stack @t0, frame.l6
 				t0 = mem16[t0]
-				if t0 == r_s2 then
+				if t0 == r_s1 then
 					// @loc tiff_ifd.hydro:378
 					addr_stack @t0, frame.l6
 					t0 = mem16[t0]
@@ -1587,15 +1588,17 @@ ifd_find:
 				end
 			else
 				// @loc tiff_ifd.hydro:386
-				movi @t0, 18446744073709551612
-				if r_s1 == t0 then
+				t0 = mem64[stack + frame.l5]
+				movi @t1, 18446744073709551612
+				if t0 == t1 then
 					// @loc tiff_ifd.hydro:387
 					movi @t0, 18446744073709551611
 					r0 := t0
 					goto .L52
 				else
 					// @loc tiff_ifd.hydro:389
-					r0 := r_s1
+					t0 = mem64[stack + frame.l5]
+					r0 := t0
 					goto .L52
 				end
 			end
@@ -1735,7 +1738,7 @@ _elem_offset:
 // @hydro-local read_u64 ft u16 tiff_ifd.hydro 422 1 2 0 2 6
 // @hydro-local read_u64 size u64 tiff_ifd.hydro 423 1 1 0 8 6
 // @hydro-local read_u64 off u64 tiff_ifd.hydro 436 1 2 0 8 6
-// @hydro-local read_u64 rc i32 tiff_ifd.hydro 436 1 3 0 4 6
+// @hydro-local read_u64 rc i32 tiff_ifd.hydro 436 0 0 48 4 2
 // @loc tiff_ifd.hydro:417
 align 4
 read_u64:
@@ -1744,7 +1747,7 @@ read_u64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l6: u64), align 16
 			r_s0 := a0
 			r_s3 := a1
 			r_s4 := a2
@@ -1827,13 +1830,13 @@ read_u64:
 			r_s2 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			r_s3 := t0
+			mem64[stack + frame.l6] = t0
 			// @loc tiff_ifd.hydro:437
-			if r_s3 ~= 0 then
+			if t0 ~= 0 then
 				// @loc tiff_ifd.hydro:438
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 = mem64[stack + frame.l6]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L60
@@ -1940,7 +1943,7 @@ read_u64:
 // @hydro-local read_i64 ft u16 tiff_ifd.hydro 456 1 2 0 2 6
 // @hydro-local read_i64 size u64 tiff_ifd.hydro 457 1 1 0 8 6
 // @hydro-local read_i64 off u64 tiff_ifd.hydro 470 1 2 0 8 6
-// @hydro-local read_i64 rc i32 tiff_ifd.hydro 470 1 3 0 4 6
+// @hydro-local read_i64 rc i32 tiff_ifd.hydro 470 0 0 48 4 2
 // @loc tiff_ifd.hydro:451
 align 4
 read_i64:
@@ -1949,7 +1952,7 @@ read_i64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l6: u64), align 16
 			r_s0 := a0
 			r_s3 := a1
 			r_s4 := a2
@@ -2018,13 +2021,13 @@ read_i64:
 			r_s2 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			r_s3 := t0
+			mem64[stack + frame.l6] = t0
 			// @loc tiff_ifd.hydro:471
-			if r_s3 ~= 0 then
+			if t0 ~= 0 then
 				// @loc tiff_ifd.hydro:472
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 := r_s3
+				t0 = mem64[stack + frame.l6]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L73
@@ -2133,7 +2136,7 @@ read_i64:
 // @hydro-local read_rational elem_index u64 tiff_ifd.hydro 485 1 3 0 8 7
 // @hydro-local read_rational ft u16 tiff_ifd.hydro 490 1 2 0 2 6
 // @hydro-local read_rational off u64 tiff_ifd.hydro 495 1 1 0 8 6
-// @hydro-local read_rational rc i32 tiff_ifd.hydro 495 1 2 0 4 6
+// @hydro-local read_rational rc i32 tiff_ifd.hydro 495 0 0 8 4 2
 // @hydro-local read_rational num u64 tiff_ifd.hydro 500 1 2 0 8 6
 // @hydro-local read_rational den u64 tiff_ifd.hydro 501 1 0 0 8 6
 // @loc tiff_ifd.hydro:485
@@ -2144,7 +2147,7 @@ read_rational:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l5: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s3 := a2
@@ -2195,13 +2198,13 @@ read_rational:
 			r_s1 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			r_s2 := t0
+			mem64[stack + frame.l5] = t0
 			// @loc tiff_ifd.hydro:496
-			if r_s2 ~= 0 then
+			if t0 ~= 0 then
 				// @loc tiff_ifd.hydro:497
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 := r_s2
+				t0 = mem64[stack + frame.l5]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L80
@@ -2243,10 +2246,10 @@ read_rational:
 // @hydro-local parse_exif_orientation src_len usize tiff_ifd.hydro 505 1 1 0 8 7
 // @hydro-local parse_exif_orientation base const*u8 tiff_ifd.hydro 510 1 0 0 8 6
 // @hydro-local parse_exif_orientation rem usize tiff_ifd.hydro 511 1 1 0 8 6
-// @hydro-local parse_exif_orientation doc TiffDoc tiff_ifd.hydro 519 0 0 8 32 2
-// @hydro-local parse_exif_orientation entry TiffEntry tiff_ifd.hydro 527 0 0 40 32 2
+// @hydro-local parse_exif_orientation doc TiffDoc tiff_ifd.hydro 519 0 0 16 32 2
+// @hydro-local parse_exif_orientation entry TiffEntry tiff_ifd.hydro 527 0 0 48 32 2
 // @hydro-local parse_exif_orientation val u64 tiff_ifd.hydro 532 1 0 0 8 6
-// @hydro-local parse_exif_orientation rc i32 tiff_ifd.hydro 532 1 1 0 4 6
+// @hydro-local parse_exif_orientation rc i32 tiff_ifd.hydro 532 0 0 8 4 2
 // @loc tiff_ifd.hydro:505
 align 4
 parse_exif_orientation:
@@ -2255,7 +2258,7 @@ parse_exif_orientation:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l4: u8[32], l5: u8[32]), align 16
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l7: u64, l4: u8[32], l5: u8[32]), align 16
 			r_s0 := a0
 			r_s1 := a1
 			// @loc tiff_ifd.hydro:506
@@ -2376,9 +2379,9 @@ parse_exif_orientation:
 			r_s0 := r0
 			t0 := r1
 			t0 = sext32(t0)
-			r_s1 := t0
+			mem64[stack + frame.l7] = t0
 			// @loc tiff_ifd.hydro:533
-			if r_s1 ~= 0 then
+			if t0 ~= 0 then
 				goto .L95
 			end
 			if r_s0 <u 1 then

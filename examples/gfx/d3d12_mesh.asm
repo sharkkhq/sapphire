@@ -17,12 +17,12 @@ import "std/abi/win32.asm" as w32
 import "std/cli.asm" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/gfx/d3d12.asm" as d3d
-import "std/gfx/d3d12_rt.asm" as d12rt
-import "std/gfx/d3d12_win32.asm" as d12w
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/ppm.asm" as ppm
+import "std/abi/d3d12.asm" as d3d
+import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/win32.asm" as d12w
+import "std/math/math3d.asm" as m3d
+import "std/scene/mesh.asm" as mesh
+import "std/image/ppm.asm" as ppm
 
 WIN_W     = 1280
 WIN_H     = 720
@@ -269,7 +269,7 @@ main_entry:
         ldr x0, [x19, DemoApp.rb_res]
         bl draw_torus
 
-        // Readback -> PPM P6 via composable std/gfx/ppm.asm + std/os/win32_io.asm
+        // Readback -> PPM P6 via composable std/image/ppm.asm + std/os/win32_io.asm
         ldr x0, [x19, DemoApp.rb_res]
         add x1, sp, frame.vb_ptr
         bl d12w.map_resource

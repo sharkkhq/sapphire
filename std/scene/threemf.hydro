@@ -1,0 +1,729 @@
+// std/scene/threemf.hydro — Layer 1: Freestanding Bidirectional 3MF Core 1.2 Model XML Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Operates on the 3D/3dmodel.model XML payload (3MF Core Spec 1.2); callers wrap/unwrap
+// .3mf ZIP containers separately via std/compress/zip.asm when needed.
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_info): i64
+//   - decode(desc): i64
+//   - encode_bound(vert_count, tri_count): u64
+//   - encode(desc): i64
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_CORRUPT:  i64 = -2
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct ModelInfo
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct MeshIn
+	vx:         *const f64
+	vy:         *const f64
+	vz:         *const f64
+	i0:         *const u32
+	i1:         *const u32
+	i2:         *const u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct MeshOut
+	vx:         *f64
+	vy:         *f64
+	vz:         *f64
+	i0:         *u32
+	i1:         *u32
+	i2:         *u32
+	vert_cap:   u32
+	tri_cap:    u32
+	vert_count: u32
+	tri_count:  u32
+end
+
+export struct DecodeDesc
+	src:     *const u8
+	src_len: u64
+	out:     *MeshOut
+end
+
+export struct EncodeDesc
+	mesh:    *const MeshIn
+	dst:     *u8
+	dst_cap: u64
+end
+
+const assert(sizeof(ModelInfo) == 8)
+const assert(sizeof(MeshIn) == 56)
+const assert(sizeof(MeshOut) == 64)
+const assert(sizeof(DecodeDesc) == 24)
+const assert(sizeof(EncodeDesc) == 24)
+
+struct ScanCtx
+	vx:           *f64
+	vy:           *f64
+	vz:           *f64
+	i0:           *u32
+	i1:           *u32
+	i2:           *u32
+	vert_cap:     u32
+	tri_cap:      u32
+	write:        bool
+	vert_count:   u32
+	tri_count:    u32
+	mesh_vbase:   u32
+	in_mesh:      bool
+	saw_model:    bool
+	saw_modelend: bool
+	saw_mesh:     bool
+end
+
+region text
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _is_name_char(c: u8): bool
+	if c == 95 or c == 58 or c == 45 or c == 46 then return true end
+	if c >= 48 and c <= 57 then return true end
+	if c >= 65 and c <= 90 then return true end
+	if c >= 97 and c <= 122 then return true end
+	return false
+end
+
+function _tok_eq(src: *const u8, s: u64, e: u64, lit: *const u8, llen: u64): bool
+	if e < s or (e - s) ~= llen then return false end
+	for i in 0 ..< llen do
+		if src[s + i] ~= lit[i] then return false end
+	end
+	return true
+end
+
+function _cstr_len(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do n += 1 end
+	return n
+end
+
+function _find_lit(src: *const u8, len: u64, lit: *const u8, llen: u64): bool
+	if len < llen then return false end
+	local i: u64 = 0
+	while i <= len - llen do
+		local ok: bool = true
+		local j: u64 = 0
+		while j < llen do
+			if src[i + j] ~= lit[j] then
+				ok = false
+				break
+			end
+			j += 1
+		end
+		if ok then return true end
+		i += 1
+	end
+	return false
+end
+
+function _parse_f64_exact(src: *const u8, s_in: u64, e_in: u64, out_v: *f64): bool
+	local s: u64 = s_in
+	local e: u64 = e_in
+	while s < e and _is_ws(src[s]) do s += 1 end
+	while e > s and _is_ws(src[e - 1]) do e -= 1 end
+	if s >= e then return false end
+	local p: u64 = s
+	local neg: bool = false
+	if src[p] == 45 then
+		neg = true
+		p += 1
+	elseif src[p] == 43 then
+		p += 1
+	end
+	local digs: u32 = 0
+	local sig: u32 = 0
+	local mant: f64 = 0.0
+	local exp_off: i64 = 0
+	while p < e do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if sig < 18 then
+				if c ~= 48 or sig > 0 then
+					mant = mant * 10.0 + ((c - 48) as f64)
+					sig += 1
+				end
+			else
+				if exp_off < 1000 then exp_off += 1 end
+			end
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if p < e and src[p] == 46 then
+		p += 1
+		while p < e do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if sig < 18 then
+					if c ~= 48 or sig > 0 then
+						mant = mant * 10.0 + ((c - 48) as f64)
+						sig += 1
+					end
+					if exp_off > -1000 then exp_off -= 1 end
+				end
+				digs += 1
+				p += 1
+			else
+				break
+			end
+		end
+	end
+	if digs == 0 then return false end
+	local expv: i64 = 0
+	local eneg: bool = false
+	if p < e and (src[p] == 101 or src[p] == 69) then
+		p += 1
+		if p < e and src[p] == 45 then
+			eneg = true
+			p += 1
+		elseif p < e and src[p] == 43 then
+			p += 1
+		end
+		local edig: u32 = 0
+		while p < e do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if expv < 1000 then expv = expv * 10 + ((c - 48) as i64) end
+				edig += 1
+				p += 1
+			else
+				break
+			end
+		end
+		if edig == 0 then return false end
+	end
+	if p ~= e then return false end
+	local val: f64 = 0.0
+	if mant > 0.0 then
+		local tot_exp: i64 = exp_off + expv
+		if eneg then tot_exp = exp_off - expv end
+		if tot_exp > 308 then return false end
+		if tot_exp < -324 then
+			val = 0.0
+		else
+			local ee: i64 = tot_exp
+			local neg_e: bool = false
+			if ee < 0 then neg_e = true; ee = -ee end
+			local base: f64 = 10.0
+			local sc: f64 = 1.0
+			local e1: i64 = ee
+			if e1 > 300 then e1 = 300 end
+			local rem: i64 = ee - e1
+			while e1 > 0 do
+				if (e1 & 1) ~= 0 then sc *= base end
+				base *= base
+				e1 >>= 1
+			end
+			if neg_e then
+				val = mant / sc
+				while rem > 0 do val *= 0.1; rem -= 1 end
+			else
+				val = mant * sc
+				while rem > 0 do val *= 10.0; rem -= 1 end
+			end
+		end
+	end
+	if not (val == val) or not (val - val == 0.0) then return false end
+	if neg then val = -val end
+	out_v[0] = val
+	return true
+end
+
+function _parse_u32_exact(src: *const u8, s_in: u64, e_in: u64, out_v: *u32): bool
+	local s: u64 = s_in
+	local e: u64 = e_in
+	while s < e and _is_ws(src[s]) do s += 1 end
+	while e > s and _is_ws(src[e - 1]) do e -= 1 end
+	if s >= e then return false end
+	local p: u64 = s
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < e do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			acc = acc * 10 + ((c - 48) as u64)
+			if acc > 0xFFFFFFFF then return false end
+			digs += 1
+			p += 1
+		else
+			return false
+		end
+	end
+	if digs == 0 then return false end
+	out_v[0] = acc as u32
+	return true
+end
+
+function _skip_until(src: *const u8, len: u64, pos_in: u64, wanted: *const u8, wlen: u64): (u64, bool)
+	local p: u64 = pos_in
+	while p < len do
+		if len - p >= wlen then
+			local ok: bool = true
+			local j: u64 = 0
+			while j < wlen do
+				if src[p + j] ~= wanted[j] then
+					ok = false
+					break
+				end
+				j += 1
+			end
+			if ok then return p + wlen, true end
+		end
+		p += 1
+	end
+	return len, false
+end
+
+function _skip_to_gt(src: *const u8, len: u64, pos_in: u64): (u64, bool)
+	local p: u64 = pos_in
+	local quote: u8 = 0
+	while p < len do
+		local c: u8 = src[p]
+		if quote ~= 0 then
+			if c == quote then quote = 0 end
+		elseif c == 34 or c == 39 then
+			quote = c
+		elseif c == 62 then
+			return p + 1, true
+		end
+		p += 1
+	end
+	return len, false
+end
+
+function _scan_xml(src: *const u8, len: u64, sc: *ScanCtx): i64
+	sc.vert_count = 0
+	sc.tri_count = 0
+	sc.mesh_vbase = 0
+	sc.in_mesh = false
+	sc.saw_model = false
+	sc.saw_modelend = false
+	sc.saw_mesh = false
+
+	local p: u64 = 0
+	while p < len do
+		while p < len and src[p] ~= 60 do p += 1 end
+		if p >= len then break end
+		if p + 1 >= len then return ERR_CORRUPT end
+		local c1: u8 = src[p + 1]
+		if c1 == 33 then
+			// <!-- comment --> or <!DOCTYPE ...> / <![CDATA[ ... ]]>
+			if p + 3 < len and src[p + 2] == 45 and src[p + 3] == 45 then
+				local np, okc = _skip_until(src, len, p + 4, "-->", 3)
+				if not okc then return ERR_CORRUPT end
+				p = np
+			elseif p + 8 < len and _tok_eq(src, p, p + 9, "<![CDATA[", 9) then
+				local np, okd = _skip_until(src, len, p + 9, "]]>", 3)
+				if not okd then return ERR_CORRUPT end
+				p = np
+			else
+				local np, okg = _skip_to_gt(src, len, p + 2)
+				if not okg then return ERR_CORRUPT end
+				p = np
+			end
+		elseif c1 == 63 then
+			// <? processing instruction ?>
+			local np, okp = _skip_until(src, len, p + 2, "?>", 2)
+			if not okp then return ERR_CORRUPT end
+			p = np
+		elseif c1 == 47 then
+			// closing tag </name>
+			local ns: u64 = p + 2
+			local q: u64 = ns
+			while q < len and _is_name_char(src[q]) do q += 1 end
+			if q == ns then return ERR_CORRUPT end
+			if _tok_eq(src, ns, q, "model", 5) then
+				sc.saw_modelend = true
+			elseif _tok_eq(src, ns, q, "mesh", 4) then
+				sc.in_mesh = false
+			end
+			while q < len and src[q] ~= 62 do q += 1 end
+			if q >= len then return ERR_CORRUPT end
+			p = q + 1
+		else
+			// opening tag <name ...>
+			local ns: u64 = p + 1
+			local q: u64 = ns
+			while q < len and _is_name_char(src[q]) do q += 1 end
+			if q == ns then return ERR_CORRUPT end
+			local ne: u64 = q
+			local kind: u32 = 0
+			if _tok_eq(src, ns, ne, "vertex", 6) then
+				kind = 1
+			elseif _tok_eq(src, ns, ne, "triangle", 8) then
+				kind = 2
+			elseif _tok_eq(src, ns, ne, "mesh", 4) then
+				kind = 3
+			elseif _tok_eq(src, ns, ne, "model", 5) then
+				kind = 4
+			end
+
+			local av_s: [3]u64
+			local av_e: [3]u64
+			for k in 0 ..< 3 do
+				av_s[k] = 0
+				av_e[k] = 0
+			end
+			local mask: u32 = 0
+			local self_close: bool = false
+			local done: bool = false
+			while not done do
+				while q < len and _is_ws(src[q]) do q += 1 end
+				if q >= len then return ERR_CORRUPT end
+				local ch: u8 = src[q]
+				if ch == 47 then
+					if q + 1 >= len or src[q + 1] ~= 62 then return ERR_CORRUPT end
+					self_close = true
+					q += 2
+					done = true
+				elseif ch == 62 then
+					q += 1
+					done = true
+				else
+					local ans: u64 = q
+					while q < len and _is_name_char(src[q]) do q += 1 end
+					if q == ans then return ERR_CORRUPT end
+					local ane: u64 = q
+					while q < len and _is_ws(src[q]) do q += 1 end
+					if q >= len or src[q] ~= 61 then return ERR_CORRUPT end
+					q += 1
+					while q < len and _is_ws(src[q]) do q += 1 end
+					if q >= len then return ERR_CORRUPT end
+					local quote: u8 = src[q]
+					if quote ~= 34 and quote ~= 39 then return ERR_CORRUPT end
+					q += 1
+					local vs: u64 = q
+					while q < len and src[q] ~= quote do
+						if src[q] == 60 then return ERR_CORRUPT end
+						q += 1
+					end
+					if q >= len then return ERR_CORRUPT end
+					local ve: u64 = q
+					q += 1
+					if kind == 1 or kind == 2 then
+						local slot: i32 = -1
+						if kind == 1 then
+							if _tok_eq(src, ans, ane, "x", 1) then slot = 0
+							elseif _tok_eq(src, ans, ane, "y", 1) then slot = 1
+							elseif _tok_eq(src, ans, ane, "z", 1) then slot = 2
+							end
+						else
+							if _tok_eq(src, ans, ane, "v1", 2) then slot = 0
+							elseif _tok_eq(src, ans, ane, "v2", 2) then slot = 1
+							elseif _tok_eq(src, ans, ane, "v3", 2) then slot = 2
+							end
+						end
+						if slot >= 0 then
+							local su: u64 = slot as u64
+							local bit: u32 = (1 as u32) << (slot as u32)
+							if (mask & bit) ~= 0 then return ERR_CORRUPT end
+							mask = mask | bit
+							av_s[su] = vs
+							av_e[su] = ve
+						end
+					end
+				end
+			end
+
+			if kind == 3 then
+				sc.saw_mesh = true
+				if not self_close then
+					if sc.in_mesh then return ERR_CORRUPT end
+					sc.in_mesh = true
+					sc.mesh_vbase = sc.vert_count
+				end
+			elseif kind == 4 then
+				sc.saw_model = true
+			elseif kind == 1 then
+				if not sc.in_mesh then return ERR_CORRUPT end
+				if mask ~= 7 then return ERR_CORRUPT end
+				local x: f64 = 0.0
+				local y: f64 = 0.0
+				local z: f64 = 0.0
+				if not _parse_f64_exact(src, av_s[0], av_e[0], &x) then return ERR_CORRUPT end
+				if not _parse_f64_exact(src, av_s[1], av_e[1], &y) then return ERR_CORRUPT end
+				if not _parse_f64_exact(src, av_s[2], av_e[2], &z) then return ERR_CORRUPT end
+				if sc.vert_count == 0xFFFFFFFF then return ERR_OVERFLOW end
+				if sc.write then
+					if sc.vert_count >= sc.vert_cap then return ERR_BUFFER end
+					sc.vx[sc.vert_count] = x
+					sc.vy[sc.vert_count] = y
+					sc.vz[sc.vert_count] = z
+				end
+				sc.vert_count += 1
+			elseif kind == 2 then
+				if not sc.in_mesh then return ERR_CORRUPT end
+				if mask ~= 7 then return ERR_CORRUPT end
+				local a: u32 = 0
+				local b: u32 = 0
+				local c: u32 = 0
+				if not _parse_u32_exact(src, av_s[0], av_e[0], &a) then return ERR_CORRUPT end
+				if not _parse_u32_exact(src, av_s[1], av_e[1], &b) then return ERR_CORRUPT end
+				if not _parse_u32_exact(src, av_s[2], av_e[2], &c) then return ERR_CORRUPT end
+				local rel: u32 = sc.vert_count - sc.mesh_vbase
+				if a >= rel or b >= rel or c >= rel then return ERR_CORRUPT end
+				if sc.tri_count == 0xFFFFFFFF then return ERR_OVERFLOW end
+				if sc.write then
+					if sc.tri_count >= sc.tri_cap then return ERR_BUFFER end
+					local base: u32 = sc.mesh_vbase
+					sc.i0[sc.tri_count] = base + a
+					sc.i1[sc.tri_count] = base + b
+					sc.i2[sc.tri_count] = base + c
+				end
+				sc.tri_count += 1
+			end
+			p = q
+		end
+	end
+
+	if not sc.saw_model or not sc.saw_modelend or not sc.saw_mesh then return ERR_CORRUPT end
+	if sc.in_mesh then return ERR_CORRUPT end
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 16 then return false end
+	if not _find_lit(src, src_len, "<model", 6) then return false end
+	if not _find_lit(src, src_len, "</model>", 8) then return false end
+	if not _find_lit(src, src_len, "<mesh", 5) then return false end
+	return true
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *ModelInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len == 0 then return ERR_INVALID end
+	local sc: ScanCtx
+	sc.vx = 0 as *f64
+	sc.vy = 0 as *f64
+	sc.vz = 0 as *f64
+	sc.i0 = 0 as *u32
+	sc.i1 = 0 as *u32
+	sc.i2 = 0 as *u32
+	sc.vert_cap = 0
+	sc.tri_cap = 0
+	sc.write = false
+	sc.vert_count = 0
+	sc.tri_count = 0
+	sc.mesh_vbase = 0
+	sc.in_mesh = false
+	sc.saw_model = false
+	sc.saw_modelend = false
+	sc.saw_mesh = false
+	local rc: i64 = _scan_xml(src, src_len, &sc)
+	if rc ~= OK then return rc end
+	out_info.vert_count = sc.vert_count
+	out_info.tri_count = sc.tri_count
+	return OK
+end
+
+export function decode(desc: *const DecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out as usize) == 0 or desc.src_len == 0 then
+		return ERR_INVALID
+	end
+	local info: ModelInfo
+	local hrc: i64 = decode_header(desc.src, desc.src_len, &info)
+	if hrc ~= OK then return hrc end
+	local out: *MeshOut = desc.out
+	if info.vert_count > out.vert_cap or info.tri_count > out.tri_cap then return ERR_BUFFER end
+	if info.vert_count > 0 then
+		if (out.vx as usize) == 0 or (out.vy as usize) == 0 or (out.vz as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+	if info.tri_count > 0 then
+		if (out.i0 as usize) == 0 or (out.i1 as usize) == 0 or (out.i2 as usize) == 0 then
+			return ERR_INVALID
+		end
+	end
+	local sc: ScanCtx
+	sc.vx = out.vx
+	sc.vy = out.vy
+	sc.vz = out.vz
+	sc.i0 = out.i0
+	sc.i1 = out.i1
+	sc.i2 = out.i2
+	sc.vert_cap = out.vert_cap
+	sc.tri_cap = out.tri_cap
+	sc.write = true
+	sc.vert_count = 0
+	sc.tri_count = 0
+	sc.mesh_vbase = 0
+	sc.in_mesh = false
+	sc.saw_model = false
+	sc.saw_modelend = false
+	sc.saw_mesh = false
+	local rc: i64 = _scan_xml(desc.src, desc.src_len, &sc)
+	if rc ~= OK then return rc end
+	out.vert_count = sc.vert_count
+	out.tri_count = sc.tri_count
+	return OK
+end
+
+// ---- Encoding ----
+
+function _put_str(dst: *u8, cap: u64, pos_in: u64, s: *const u8): i64
+	local p: u64 = pos_in
+	local i: u64 = 0
+	while s[i] ~= 0 do
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = s[i]
+		p += 1
+		i += 1
+	end
+	return p as i64
+end
+
+function _put_u64_dec(dst: *u8, cap: u64, pos_in: u64, v_in: u64): i64
+	local tmp: [24]u8
+	local n: u64 = 0
+	local v: u64 = v_in
+	if v == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local pos: u64 = pos_in
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	return pos as i64
+end
+
+function _put_f64_fixed6(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45
+		pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local tmp: [24]u8
+	local n: u64 = 0
+	if ipart == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		local x: u64 = ipart
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x /= 10
+			n += 1
+		end
+	end
+	if pos + n + 7 > cap then return ERR_BUFFER end
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	if fpart > 0 then
+		dst[pos] = 46
+		pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do
+			dst[pos] = fbuf[i]
+			pos += 1
+		end
+	end
+	return pos as i64
+end
+
+export function encode_bound(vert_count: u32, tri_count: u32): u64
+	local n: u64 = 0
+	n += _cstr_len("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources><object id=\"1\" type=\"model\"><mesh><vertices>\n")
+	n += _cstr_len("</vertices><triangles>\n")
+	n += _cstr_len("</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>\n")
+	n += (vert_count as u64) * 100
+	n += (tri_count as u64) * 64
+	return n
+end
+
+export function encode(desc: *const EncodeDesc): i64
+	if (desc as usize) == 0 or (desc.mesh as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	local m: *const MeshIn = desc.mesh
+	if m.vert_count > 0 then
+		if (m.vx as usize) == 0 or (m.vy as usize) == 0 or (m.vz as usize) == 0 then return ERR_INVALID end
+	end
+	if m.tri_count > 0 then
+		if (m.i0 as usize) == 0 or (m.i1 as usize) == 0 or (m.i2 as usize) == 0 then return ERR_INVALID end
+	end
+	local need: u64 = encode_bound(m.vert_count, m.tri_count)
+	if desc.dst_cap < need then return ERR_BUFFER end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	local p: i64 = _put_str(dst, cap, 0, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\"><resources><object id=\"1\" type=\"model\"><mesh><vertices>\n")
+	if p < 0 then return p end
+	local vi: u32 = 0
+	while vi < m.vert_count do
+		p = _put_str(dst, cap, p as u64, "<vertex x=\""); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vx[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\" y=\""); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vy[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\" z=\""); if p < 0 then return p end
+		p = _put_f64_fixed6(dst, cap, p as u64, m.vz[vi]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\"/>\n"); if p < 0 then return p end
+		vi += 1
+	end
+	p = _put_str(dst, cap, p as u64, "</vertices><triangles>\n"); if p < 0 then return p end
+	local ti: u32 = 0
+	while ti < m.tri_count do
+		local a: u32 = m.i0[ti]
+		local b: u32 = m.i1[ti]
+		local c: u32 = m.i2[ti]
+		if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+		p = _put_str(dst, cap, p as u64, "<triangle v1=\""); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, a as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\" v2=\""); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, b as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\" v3=\""); if p < 0 then return p end
+		p = _put_u64_dec(dst, cap, p as u64, c as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "\"/>\n"); if p < 0 then return p end
+		ti += 1
+	end
+	p = _put_str(dst, cap, p as u64, "</triangles></mesh></object></resources><build><item objectid=\"1\"/></build></model>\n")
+	if p < 0 then return p end
+	return p
+end
+
+end

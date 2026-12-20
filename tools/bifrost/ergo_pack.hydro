@@ -9,11 +9,11 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/storage/spk.asm" as spk
 import "std/storage/sidx.asm" as sidx
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_codec.asm" as tcodec
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex_filter.asm" as mflt
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tcodec
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_filter.asm" as mflt
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/scene.asm" as three

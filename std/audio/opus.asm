@@ -1,6 +1,6 @@
 // std/audio/opus.asm — Layer 1: Freestanding RFC 6716 Opus Framing / Hybrid / PLC & RFC 7845 OggOpus Decoder
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/{types,ogg,pcm,opus_ec,opus_celt,opus_silk}.asm, std/math_f64_bits.asm
+// Dependencies: std/audio/{types,ogg,pcm,opus_ec,opus_celt,opus_silk}.asm, std/math/f64_bits.asm
 // Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes on import, pin-safe.
 // Regions: rodata (align=16), text (align=16)
 
@@ -9,7 +9,7 @@ module_version 1, 0, 0
 import "types.asm" as at
 import "ogg.asm" as ogg
 import "pcm.asm" as pcm
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "opus_ec.asm" as ec
 import "opus_celt.asm" as celt
 import "opus_silk.asm" as silk

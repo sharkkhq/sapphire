@@ -73,8 +73,8 @@ import "std/abi/linux.asm" as lsys
 import "std/crypto/aes.asm" as aes
 import "std/crypto/ct.asm" as ct
 import "std/crypto/aes_simd.asm" as aes_simd
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
 
 org hex.ORG_BASE
 emit hex.header_wx(entry=_start, text_end=text_end, mem_end=mem_end)

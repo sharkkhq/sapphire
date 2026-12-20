@@ -1,17 +1,19 @@
 // examples/gpu/m4_gpu_png.asm — Zero-C Apple M4 GPU Procedural Render -> RFC 2083 PNG Encode & Decode Round-Trip!
 // Built with ONLY `./sapphire build --target darwin_a64 --gpu apple_msl` + `sapphire_sign` (NO C, NO libpng, NO zlib!).
 //   1. Renders a 64x64 RGBA8 procedural pattern on the Apple M4 10-core GPU via unified `std/gpu/backend.asm`
-//   2. Encodes the M4 GPU framebuffer into a real RFC 2083 Deflate-compressed PNG via `std/gfx/png.asm`
+//   2. Encodes the M4 GPU framebuffer into a real RFC 2083 Deflate-compressed PNG via `std/image/png.asm`
 //   3. Optionally writes the PNG file to argv[1] for external inspection/validation (e.g. macOS `sips` / Python)
-//   4. Decodes the PNG right back via `std/gfx/png.asm` + `std/compress/deflate.asm` and verifies all 4,096 pixels bit-exact!
+//   4. Decodes the PNG right back via `std/image/png.asm` + `std/compress/deflate.asm` and verifies all 4,096 pixels bit-exact!
 
 org 0x100000000
 
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
+import "std/mem.asm" as mem
 import "std/os/darwin.asm" as dos
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/backend.asm" as gbe
@@ -53,7 +55,7 @@ mach_hdr:
 
 align 4
 _start:
-    frame save x19..x26, x29, x30, locals(out_path: u64, dev: u8[288], slab: u8[48], arena: u8[48], b_ib: u8[40], b_fb: u8[40], sdesc: u8[56], pipe: u8[88], cb: u8[48], disp: u8[96], fence: u8[24], pscr: png.PngScratch, pinfo: png.PngInfo), align 16
+    frame save x19..x26, x29, x30, locals(out_path: u64, dev: u8[288], slab: u8[48], arena: u8[48], b_ib: u8[40], b_fb: u8[40], sdesc: u8[56], pipe: u8[88], cb: u8[48], disp: u8[96], fence: u8[24], ed: it.EncodeDesc, dd: it.DecodeDesc, pinfo: it.ImageInfo, png_len: u64), align 16
         str xzr, [sp, frame.out_path]
         cmp x0, 2
         b.lt .no_arg
@@ -159,22 +161,32 @@ _start:
         movz x9, 0x0001, lsl 16
         add x20, x19, x9                // dec_rgba (16 KiB)
         add x21, x20, FB_BYTES          // scratch (432 KiB)
-        str x21, [sp, frame.pscr + png.PngScratch.buf]
-        movz x9, 0x0006, lsl 16         // 384 KiB scratch cap
-        str x9, [sp, frame.pscr + png.PngScratch.cap]
 
         // 3. Encode M4 GPU 64x64 RGBA8 framebuffer -> RFC 2083 PNG!
         ldr x22, [sp, frame.b_fb + gt.GpuBuffer.cpu_va]
-        mov x0, x22
-        mov x1, IMG_W
-        mov x2, IMG_H
-        mov x3, x19
-        movz x4, 0x0001, lsl 16         // 64 KiB dst cap
-        add x5, sp, frame.pscr
+        add x0, sp, frame.ed
+        mov x1, it.EncodeDesc.SIZE
+        bl mem.zero
+        str xzr, [sp, frame.png_len]
+        str x22, [sp, frame.ed + it.EncodeDesc.src]
+        str x19, [sp, frame.ed + it.EncodeDesc.dst]
+        movz x9, 0x0001, lsl 16         // 64 KiB dst cap
+        str x9, [sp, frame.ed + it.EncodeDesc.dst_capacity]
+        str x21, [sp, frame.ed + it.EncodeDesc.scratch_ptr]
+        movz x9, 0x0006, lsl 16         // 384 KiB scratch cap
+        str x9, [sp, frame.ed + it.EncodeDesc.scratch_len]
+        add x9, sp, frame.png_len
+        str x9, [sp, frame.ed + it.EncodeDesc.out_bytes]
+        mov w9, IMG_W
+        str w9, [sp, frame.ed + it.EncodeDesc.width]
+        mov w9, IMG_H
+        str w9, [sp, frame.ed + it.EncodeDesc.height]
+        mov w9, it.FMT_RGBA8
+        str w9, [sp, frame.ed + it.EncodeDesc.src_format]
+        add x0, sp, frame.ed
         bl png.encode
-        cmp x1, 1
-        b.ne .fail
-        mov x23, x0                     // x23 = encoded PNG length
+        cbnz w0, .fail
+        ldr x23, [sp, frame.png_len]    // x23 = encoded PNG length
         cmp x23, 64
         b.lo .fail
         movz x9, 0x0001, lsl 16         // < 64 KiB
@@ -209,20 +221,29 @@ _start:
         bl dos.close
     .skip_write:
 
-        // 5. Decode encoded PNG right back with std/gfx/png.asm & verify all 4,096 pixels bit-exact!
-        mov x0, x19
-        mov x1, x23
-        mov x2, x20
-        mov x3, FB_BYTES
-        add x4, sp, frame.pinfo
-        add x5, sp, frame.pscr
+        // 5. Decode encoded PNG right back with std/image/png.asm & verify all 4,096 pixels bit-exact!
+        add x0, sp, frame.dd
+        mov x1, it.DecodeDesc.SIZE
+        bl mem.zero
+        str x19, [sp, frame.dd + it.DecodeDesc.src]
+        str x23, [sp, frame.dd + it.DecodeDesc.src_len]
+        str x20, [sp, frame.dd + it.DecodeDesc.dst]
+        mov x9, FB_BYTES
+        str x9, [sp, frame.dd + it.DecodeDesc.dst_capacity]
+        str x21, [sp, frame.dd + it.DecodeDesc.scratch_ptr]
+        movz x9, 0x0006, lsl 16
+        str x9, [sp, frame.dd + it.DecodeDesc.scratch_len]
+        add x9, sp, frame.pinfo
+        str x9, [sp, frame.dd + it.DecodeDesc.info_out]
+        mov w9, it.FMT_RGBA8
+        str w9, [sp, frame.dd + it.DecodeDesc.desired_format]
+        add x0, sp, frame.dd
         bl png.decode
-        cmp x0, 1
-        b.ne .fail
-        ldr w9, [sp, frame.pinfo + png.PngInfo.width]
+        cbnz w0, .fail
+        ldr w9, [sp, frame.pinfo + it.ImageInfo.width]
         cmp w9, IMG_W
         b.ne .fail
-        ldr w9, [sp, frame.pinfo + png.PngInfo.height]
+        ldr w9, [sp, frame.pinfo + it.ImageInfo.height]
         cmp w9, IMG_H
         b.ne .fail
 
@@ -258,10 +279,10 @@ s_pass_end:
 s_fail: byte "FAIL: M4 GPU PNG round-trip failed!\n"
 s_fail_end:
 
+emit mem.text
 emit dos.text
 emit deflate.rodata
 emit deflate.text
-emit png.rodata
 emit png.text
 emit gmem.text
 emit gbe.text

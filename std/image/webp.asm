@@ -37,6 +37,7 @@ contract _hydro_cb_53
 					end
 
 					module_version 1, 0, 0
+					import "std/image/types.asm" as it
 					import "std/image/vp8.asm" as vp8
 					import "std/parse/riff.asm" as riff
 					FOURCC_VP8 = 540561494
@@ -2139,9 +2140,9 @@ contract _hydro_cb_53
 						// @hydro-local _plane_to_code xsize u32 webp.hydro 393 1 1 0 4 7
 						// @hydro-local _plane_to_code plane_code u32 webp.hydro 393 1 0 0 4 7
 						// @hydro-local _plane_to_code entry u32 webp.hydro 400 1 0 0 4 6
-						// @hydro-local _plane_to_code dx i32 webp.hydro 401 1 2 0 4 6
-						// @hydro-local _plane_to_code dy i32 webp.hydro 402 1 0 0 4 6
-						// @hydro-local _plane_to_code dist i64 webp.hydro 403 1 0 0 8 6
+						// @hydro-local _plane_to_code dx i32 webp.hydro 401 0 0 8 4 2
+						// @hydro-local _plane_to_code dy i32 webp.hydro 402 0 0 16 4 2
+						// @hydro-local _plane_to_code dist i64 webp.hydro 403 0 0 24 8 2
 						// @loc webp.hydro:393
 						align 4
 					_plane_to_code:
@@ -2149,8 +2150,8 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
+							let r_s0 @ abi.s0, r_s1 @ abi.s1
+							frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l3: u64, l4: u64, l5: u64), align 16
 								r_s1:32 := a0:32
 								r_s0:32 := a1:32
 								// @loc webp.hydro:394
@@ -2180,33 +2181,33 @@ contract _hydro_cb_53
 								t0 = sext32(t0)
 								t0 -= 7
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l3] = t0
 								// @loc webp.hydro:402
 								t0 := r_s0
 								t0:32 &= 15
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l4] = t0
 								// @loc webp.hydro:403
-								t0 := r_s0
 								mem64[stack + frame.e0] = t0
 								t0 := r_s1
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								mem64[stack + frame.e0] = t0
-								t0 := r_s2
+								t0 = mem64[stack + frame.l3]
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 += t1
-								r_s0 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:404
-								if r_s0 <s 1 then
+								if t0 <s 1 then
 									// @loc webp.hydro:405
 									r0 = 1
 									goto .L42
 								end
 								// @loc webp.hydro:407
-								t0:32 := r_s0:32
+								t0 = mem64[stack + frame.l5]
+								t0:32 := t0:32
 								r0 := t0
 								.L42:
 							end
@@ -2368,7 +2369,7 @@ contract _hydro_cb_53
 							ret
 						end
 
-					// @hydro-local _abs_i32 x i32 webp.hydro 431 2 0 0 4 7
+					// @hydro-local _abs_i32 x i32 webp.hydro 431 0 0 0 4 3
 					// @loc webp.hydro:431
 					align 4
 					_abs_i32:
@@ -2376,24 +2377,28 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							r_s5 = sext32(r_s5)
-							// @loc webp.hydro:432
-							if r_s5 <s 0 then
-								// @loc webp.hydro:433
-								t0 := r_s5
-								t0 = -t0
+							frame locals(l0: u64), align 16
+								t0 := a0
 								t0 = sext32(t0)
+								mem64[stack + frame.l0] = t0
+								// @loc webp.hydro:432
+								if t0 <s 0 then
+									// @loc webp.hydro:433
+									t0 = mem64[stack + frame.l0]
+									t0 = -t0
+									t0 = sext32(t0)
+									r0 := t0
+									goto .L46
+								end
+								// @loc webp.hydro:435
+								t0 = mem64[stack + frame.l0]
 								r0 := t0
-								goto .L46
+								.L46:
 							end
-							// @loc webp.hydro:435
-							r0 := r_s5
-							.L46:
 							ret
 						end
 
-					// @hydro-local _clamp_u8 x i32 webp.hydro 438 2 0 0 4 7
+					// @hydro-local _clamp_u8 x i32 webp.hydro 438 0 0 0 4 3
 					// @loc webp.hydro:438
 					align 4
 					_clamp_u8:
@@ -2401,37 +2406,42 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0
-							r_s5 = sext32(r_s5)
-							// @loc webp.hydro:439
-							if r_s5 <s 0 then
-								// @loc webp.hydro:440
-								r0 = 0
-								goto .L47
+							frame locals(l0: u64), align 16
+								t0 := a0
+								t0 = sext32(t0)
+								mem64[stack + frame.l0] = t0
+								// @loc webp.hydro:439
+								if t0 <s 0 then
+									// @loc webp.hydro:440
+									r0 = 0
+									goto .L47
+								end
+								// @loc webp.hydro:442
+								t0 = mem64[stack + frame.l0]
+								if t0 >s 255 then
+									// @loc webp.hydro:443
+									r0 = 255
+									goto .L47
+								end
+								// @loc webp.hydro:445
+								t0 = mem64[stack + frame.l0]
+								t0:32 := t0:32
+								r0 := t0
+								.L47:
 							end
-							// @loc webp.hydro:442
-							if r_s5 >s 255 then
-								// @loc webp.hydro:443
-								r0 = 255
-								goto .L47
-							end
-							// @loc webp.hydro:445
-							t0:32 := r_s5:32
-							r0 := t0
-							.L47:
 							ret
 						end
 
-					// @hydro-local _pred_select left u32 webp.hydro 448 0 0 8 4 3
-					// @hydro-local _pred_select top u32 webp.hydro 448 0 0 16 4 3
-					// @hydro-local _pred_select tl u32 webp.hydro 448 0 0 24 4 3
-					// @hydro-local _pred_select pL i32 webp.hydro 449 1 4 0 4 6
-					// @hydro-local _pred_select pT i32 webp.hydro 450 0 0 32 4 2
+					// @hydro-local _pred_select left u32 webp.hydro 448 1 1 0 4 7
+					// @hydro-local _pred_select top u32 webp.hydro 448 1 2 0 4 7
+					// @hydro-local _pred_select tl u32 webp.hydro 448 1 3 0 4 7
+					// @hydro-local _pred_select pL i32 webp.hydro 449 0 0 8 4 2
+					// @hydro-local _pred_select pT i32 webp.hydro 450 0 0 16 4 2
 					// @hydro-local _pred_select shift u32 webp.hydro 451 1 0 0 4 6
-					// @hydro-local _pred_select lc i32 webp.hydro 453 1 1 0 4 6
-					// @hydro-local _pred_select tc i32 webp.hydro 454 1 2 0 4 6
-					// @hydro-local _pred_select tlc i32 webp.hydro 455 1 3 0 4 6
-					// @hydro-local _pred_select pred i32 webp.hydro 456 1 3 0 4 6
+					// @hydro-local _pred_select lc i32 webp.hydro 453 0 0 24 4 2
+					// @hydro-local _pred_select tc i32 webp.hydro 454 0 0 32 4 2
+					// @hydro-local _pred_select tlc i32 webp.hydro 455 0 0 40 4 2
+					// @hydro-local _pred_select pred i32 webp.hydro 456 0 0 48 4 2
 					// @loc webp.hydro:448
 					align 4
 					_pred_select:
@@ -2439,16 +2449,14 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l4: u64), align 16
-								t0:32 := a0:32
-								mem64[stack + frame.l0] = t0
-								t0:32 := a1:32
-								mem64[stack + frame.l1] = t0
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64), align 16
+								r_s1:32 := a0:32
+								r_s2:32 := a1:32
+								r_s3:32 := a2:32
 								// @loc webp.hydro:449
-								r_s4 = 0
+								t0 = 0
+								mem64[stack + frame.l3] = t0
 								// @loc webp.hydro:450
 								t0 = 0
 								mem64[stack + frame.l4] = t0
@@ -2460,51 +2468,53 @@ contract _hydro_cb_53
 									goto .L50
 								end
 								// @loc webp.hydro:453
-								t0 = mem64[stack + frame.l0]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s1 := t0
-								// @loc webp.hydro:454
-								t0 = mem64[stack + frame.l1]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s2 := t0
-								// @loc webp.hydro:455
-								t0 = mem64[stack + frame.l2]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s3 := t0
-								// @loc webp.hydro:456
 								t0 := r_s1
-								t0 += r_s2
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
 								t0 = sext32(t0)
-								t0 -= r_s3
+								mem64[stack + frame.l6] = t0
+								// @loc webp.hydro:454
+								t0 := r_s2
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
 								t0 = sext32(t0)
-								r_s3 := t0
-								// @loc webp.hydro:457
+								mem64[stack + frame.l7] = t0
+								// @loc webp.hydro:455
 								t0 := r_s3
-								t0 -= r_s1
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
+								t0 = sext32(t0)
+								mem64[stack + frame.l8] = t0
+								// @loc webp.hydro:456
+								t0 = mem64[stack + frame.l6]
+								t1 = mem64[stack + frame.l7]
+								t0 += t1
+								t0 = sext32(t0)
+								t1 = mem64[stack + frame.l8]
+								t0 -= t1
+								t0 = sext32(t0)
+								mem64[stack + frame.l9] = t0
+								// @loc webp.hydro:457
+								t1 = mem64[stack + frame.l6]
+								t0 -= t1
 								t0 = sext32(t0)
 								mem64[stack + frame.e0] = t0
 								if t0 <s 0 then
@@ -2516,13 +2526,14 @@ contract _hydro_cb_53
 								t0 = mem64[stack + frame.e0]
 								.L51:
 								t1 := t0
-								t0 := r_s4
+								t0 = mem64[stack + frame.l3]
 								t0 += t1
 								t0 = sext32(t0)
-								r_s4 := t0
+								mem64[stack + frame.l3] = t0
 								// @loc webp.hydro:458
-								t0 := r_s3
-								t0 -= r_s2
+								t0 = mem64[stack + frame.l9]
+								t1 = mem64[stack + frame.l7]
+								t0 -= t1
 								t0 = sext32(t0)
 								mem64[stack + frame.e0] = t0
 								if t0 <s 0 then
@@ -2545,29 +2556,28 @@ contract _hydro_cb_53
 								goto .L49
 								.L50:
 								// @loc webp.hydro:461
-								t0 = mem64[stack + frame.l4]
-								if r_s4 <s t0 then
+								t0 = mem64[stack + frame.l3]
+								t1 = mem64[stack + frame.l4]
+								if t0 <s t1 then
 									// @loc webp.hydro:462
-									t0 = mem64[stack + frame.l0]
-									r0 := t0
+									r0 := r_s1
 									goto .L48
 								end
 								// @loc webp.hydro:464
-								t0 = mem64[stack + frame.l1]
-								r0 := t0
+								r0 := r_s2
 								.L48:
 							end
 							ret
 						end
 
-					// @hydro-local _pred_clamp_full left u32 webp.hydro 467 0 0 8 4 3
-					// @hydro-local _pred_clamp_full top u32 webp.hydro 467 0 0 16 4 3
-					// @hydro-local _pred_clamp_full tl u32 webp.hydro 467 0 0 24 4 3
+					// @hydro-local _pred_clamp_full left u32 webp.hydro 467 1 2 0 4 7
+					// @hydro-local _pred_clamp_full top u32 webp.hydro 467 1 3 0 4 7
+					// @hydro-local _pred_clamp_full tl u32 webp.hydro 467 1 4 0 4 7
 					// @hydro-local _pred_clamp_full out u32 webp.hydro 468 1 1 0 4 6
 					// @hydro-local _pred_clamp_full shift u32 webp.hydro 469 1 0 0 4 6
-					// @hydro-local _pred_clamp_full lc i32 webp.hydro 471 1 2 0 4 6
-					// @hydro-local _pred_clamp_full tc i32 webp.hydro 472 1 3 0 4 6
-					// @hydro-local _pred_clamp_full tlc i32 webp.hydro 473 1 4 0 4 6
+					// @hydro-local _pred_clamp_full lc i32 webp.hydro 471 0 0 8 4 2
+					// @hydro-local _pred_clamp_full tc i32 webp.hydro 472 0 0 16 4 2
+					// @hydro-local _pred_clamp_full tlc i32 webp.hydro 473 0 0 24 4 2
 					// @loc webp.hydro:467
 					align 4
 					_pred_clamp_full:
@@ -2576,13 +2586,10 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64), align 16
-								t0:32 := a0:32
-								mem64[stack + frame.l0] = t0
-								t0:32 := a1:32
-								mem64[stack + frame.l1] = t0
-								t0:32 := a2:32
-								mem64[stack + frame.l2] = t0
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64), align 16
+								r_s2:32 := a0:32
+								r_s3:32 := a1:32
+								r_s4:32 := a2:32
 								// @loc webp.hydro:468
 								r_s1 = 0
 								// @loc webp.hydro:469
@@ -2593,46 +2600,48 @@ contract _hydro_cb_53
 									goto .L55
 								end
 								// @loc webp.hydro:471
-								t0 = mem64[stack + frame.l0]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s2 := t0
-								// @loc webp.hydro:472
-								t0 = mem64[stack + frame.l1]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s3 := t0
-								// @loc webp.hydro:473
-								t0 = mem64[stack + frame.l2]
-								t1 := r_s0
-								if_arch x86
-									mov ecx, @t1:32
-									shr @t0:32, cl
-								elseif_arch aarch64
-									lsrv @t0:32, @t0:32, @t1:32
-								end
-								t0:32 &= 255
-								t0 = sext32(t0)
-								r_s4 := t0
-								// @loc webp.hydro:474
 								t0 := r_s2
-								t0 += r_s3
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
 								t0 = sext32(t0)
-								t0 -= r_s4
+								mem64[stack + frame.l5] = t0
+								// @loc webp.hydro:472
+								t0 := r_s3
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
+								t0 = sext32(t0)
+								mem64[stack + frame.l6] = t0
+								// @loc webp.hydro:473
+								t0 := r_s4
+								t1 := r_s0
+								if_arch x86
+									mov ecx, @t1:32
+									shr @t0:32, cl
+								elseif_arch aarch64
+									lsrv @t0:32, @t0:32, @t1:32
+								end
+								t0:32 &= 255
+								t0 = sext32(t0)
+								mem64[stack + frame.l7] = t0
+								// @loc webp.hydro:474
+								t0 = mem64[stack + frame.l5]
+								t1 = mem64[stack + frame.l6]
+								t0 += t1
+								t0 = sext32(t0)
+								t1 = mem64[stack + frame.l7]
+								t0 -= t1
 								t0 = sext32(t0)
 								mem64[stack + frame.e0] = t0
 								if t0 <s 0 then
@@ -2671,13 +2680,13 @@ contract _hydro_cb_53
 							ret
 						end
 
-					// @hydro-local _pred_clamp_half a u32 webp.hydro 480 1 4 0 4 7
-					// @hydro-local _pred_clamp_half b u32 webp.hydro 480 0 0 0 4 3
-					// @hydro-local _pred_clamp_half out u32 webp.hydro 481 1 2 0 4 6
+					// @hydro-local _pred_clamp_half a u32 webp.hydro 480 1 2 0 4 7
+					// @hydro-local _pred_clamp_half b u32 webp.hydro 480 1 3 0 4 7
+					// @hydro-local _pred_clamp_half out u32 webp.hydro 481 1 1 0 4 6
 					// @hydro-local _pred_clamp_half shift u32 webp.hydro 482 1 0 0 4 6
-					// @hydro-local _pred_clamp_half ac i32 webp.hydro 484 1 1 0 4 6
-					// @hydro-local _pred_clamp_half bc i32 webp.hydro 485 1 3 0 4 6
-					// @hydro-local _pred_clamp_half val i32 webp.hydro 486 1 1 0 4 6
+					// @hydro-local _pred_clamp_half ac i32 webp.hydro 484 0 0 0 4 2
+					// @hydro-local _pred_clamp_half bc i32 webp.hydro 485 0 0 8 4 2
+					// @hydro-local _pred_clamp_half val i32 webp.hydro 486 0 0 16 4 2
 					// @loc webp.hydro:480
 					align 4
 					_pred_clamp_half:
@@ -2685,13 +2694,12 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64), align 16
-								r_s4:32 := a0:32
-								t0:32 := a1:32
-								mem64[stack + frame.l1] = t0
+							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(l4: u64, l5: u64, l6: u64), align 16
+								r_s2:32 := a0:32
+								r_s3:32 := a1:32
 								// @loc webp.hydro:481
-								r_s2 = 0
+								r_s1 = 0
 								// @loc webp.hydro:482
 								r_s0 = 0
 								// @loc webp.hydro:483
@@ -2700,7 +2708,7 @@ contract _hydro_cb_53
 									goto .L59
 								end
 								// @loc webp.hydro:484
-								t0 := r_s4
+								t0 := r_s2
 								t1 := r_s0
 								if_arch x86
 									mov ecx, @t1:32
@@ -2710,9 +2718,9 @@ contract _hydro_cb_53
 								end
 								t0:32 &= 255
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l4] = t0
 								// @loc webp.hydro:485
-								t0 = mem64[stack + frame.l1]
+								t0 := r_s3
 								t1 := r_s0
 								if_arch x86
 									mov ecx, @t1:32
@@ -2722,10 +2730,11 @@ contract _hydro_cb_53
 								end
 								t0:32 &= 255
 								t0 = sext32(t0)
-								r_s3 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:486
-								t0 := r_s1
-								t0 -= r_s3
+								t0 = mem64[stack + frame.l4]
+								t1 = mem64[stack + frame.l5]
+								t0 -= t1
 								t0 = sext32(t0)
 								t1 = 0
 								if t0 <s 0 then
@@ -2745,20 +2754,22 @@ contract _hydro_cb_53
 								end
 								t0 = sext32(t0)
 								t1 := t0
-								t0 := r_s1
+								t0 = mem64[stack + frame.l4]
 								t0 += t1
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l6] = t0
 								// @loc webp.hydro:487
-								if r_s1 <s 0 then
+								if t0 <s 0 then
 									t0 = 0
 									goto .L60
 								end
-								if r_s1 >s 255 then
+								t0 = mem64[stack + frame.l6]
+								if t0 >s 255 then
 									t0 = 255
 									goto .L60
 								end
-								t0:32 := r_s1:32
+								t0 = mem64[stack + frame.l6]
+								t0:32 := t0:32
 								.L60:
 								t1 := r_s0
 								if_arch x86
@@ -2768,9 +2779,9 @@ contract _hydro_cb_53
 									lslv @t0:32, @t0:32, @t1:32
 								end
 								t1 := t0
-								t0 := r_s2
+								t0 := r_s1
 								t0:32 |= t1:32
-								r_s2 := t0
+								r_s1 := t0
 								// @loc webp.hydro:488
 								t0 := r_s0
 								t0:32 += 8
@@ -2778,7 +2789,7 @@ contract _hydro_cb_53
 								goto .L58
 								.L59:
 								// @loc webp.hydro:490
-								r0 := r_s2
+								r0 := r_s1
 								.L57:
 							end
 							ret
@@ -3047,8 +3058,8 @@ contract _hydro_cb_53
 
 						// @hydro-local _color_delta t u32 webp.hydro 513 2 0 0 4 7
 						// @hydro-local _color_delta c u32 webp.hydro 513 2 1 0 4 7
-						// @hydro-local _color_delta ts i32 webp.hydro 514 2 3 0 4 6
-						// @hydro-local _color_delta cs i32 webp.hydro 515 2 2 0 4 6
+						// @hydro-local _color_delta ts i32 webp.hydro 514 0 0 0 4 2
+						// @hydro-local _color_delta cs i32 webp.hydro 515 0 0 8 4 2
 						// @loc webp.hydro:513
 						align 4
 					_color_delta:
@@ -3056,28 +3067,31 @@ contract _hydro_cb_53
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-							r_s5:32 := a0:32
-							r_s6:32 := a1:32
-							// @loc webp.hydro:514
-							t0 := r_s5
-							t0:32 &= 255
-							t0 = zext8(t0)
-							t0 = sext8(t0)
-							r_s8 := t0
-							// @loc webp.hydro:515
-							t0 := r_s6
-							t0:32 &= 255
-							t0 = zext8(t0)
-							t0 = sext8(t0)
-							r_s7 := t0
-							// @loc webp.hydro:516
-							t0 := r_s8
-							t0 *= r_s7
-							t0 = sext32(t0)
-							t0 >>>= 5
-							r0 := t0
-							.L77:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+							frame locals(l2: u64, l3: u64), align 16
+								r_s5:32 := a0:32
+								r_s6:32 := a1:32
+								// @loc webp.hydro:514
+								t0 := r_s5
+								t0:32 &= 255
+								t0 = zext8(t0)
+								t0 = sext8(t0)
+								mem64[stack + frame.l2] = t0
+								// @loc webp.hydro:515
+								t0 := r_s6
+								t0:32 &= 255
+								t0 = zext8(t0)
+								t0 = sext8(t0)
+								mem64[stack + frame.l3] = t0
+								// @loc webp.hydro:516
+								t0 = mem64[stack + frame.l2]
+								t1 = mem64[stack + frame.l3]
+								t0 *= t1
+								t0 = sext32(t0)
+								t0 >>>= 5
+								r0 := t0
+								.L77:
+							end
 							ret
 						end
 
@@ -3327,27 +3341,27 @@ contract _hydro_cb_53
 							ret
 						end
 
-					// @hydro-local _inv_color pix *u32 webp.hydro 569 0 0 8 8 3
-					// @hydro-local _inv_color w u32 webp.hydro 569 0 0 16 4 3
-					// @hydro-local _inv_color h u32 webp.hydro 569 0 0 24 4 3
+					// @hydro-local _inv_color pix *u32 webp.hydro 569 1 4 0 8 7
+					// @hydro-local _inv_color w u32 webp.hydro 569 0 0 8 4 3
+					// @hydro-local _inv_color h u32 webp.hydro 569 0 0 16 4 3
 					// @hydro-local _inv_color tr const*_TransformRec webp.hydro 569 1 0 0 8 7
-					// @hydro-local _inv_color sub *u32 webp.hydro 570 0 0 32 8 2
-					// @hydro-local _inv_color sub_w u32 webp.hydro 571 0 0 40 4 2
-					// @hydro-local _inv_color sb u32 webp.hydro 572 0 0 48 4 2
-					// @hydro-local _inv_color y u32 webp.hydro 574 0 0 56 4 2
-					// @hydro-local _inv_color row_off u64 webp.hydro 576 0 0 64 8 2
-					// @hydro-local _inv_color sub_row u64 webp.hydro 577 0 0 72 8 2
-					// @hydro-local _inv_color x u32 webp.hydro 578 1 1 0 4 6
-					// @hydro-local _inv_color cte u32 webp.hydro 580 1 0 0 4 6
-					// @hydro-local _inv_color g2r u32 webp.hydro 581 0 0 80 4 2
-					// @hydro-local _inv_color g2b u32 webp.hydro 582 0 0 88 4 2
-					// @hydro-local _inv_color r2b u32 webp.hydro 583 0 0 96 4 2
-					// @hydro-local _inv_color idx u64 webp.hydro 585 1 4 0 8 6
-					// @hydro-local _inv_color argb u32 webp.hydro 586 1 0 0 4 6
-					// @hydro-local _inv_color alpha u32 webp.hydro 587 0 0 104 4 2
-					// @hydro-local _inv_color r i32 webp.hydro 588 1 2 0 4 6
-					// @hydro-local _inv_color g u32 webp.hydro 589 1 3 0 4 6
-					// @hydro-local _inv_color b i32 webp.hydro 590 1 0 0 4 6
+					// @hydro-local _inv_color sub *u32 webp.hydro 570 0 0 24 8 2
+					// @hydro-local _inv_color sub_w u32 webp.hydro 571 0 0 32 4 2
+					// @hydro-local _inv_color sb u32 webp.hydro 572 0 0 40 4 2
+					// @hydro-local _inv_color y u32 webp.hydro 574 0 0 48 4 2
+					// @hydro-local _inv_color row_off u64 webp.hydro 576 0 0 56 8 2
+					// @hydro-local _inv_color sub_row u64 webp.hydro 577 0 0 64 8 2
+					// @hydro-local _inv_color x u32 webp.hydro 578 1 0 0 4 6
+					// @hydro-local _inv_color cte u32 webp.hydro 580 1 1 0 4 6
+					// @hydro-local _inv_color g2r u32 webp.hydro 581 0 0 72 4 2
+					// @hydro-local _inv_color g2b u32 webp.hydro 582 0 0 80 4 2
+					// @hydro-local _inv_color r2b u32 webp.hydro 583 0 0 88 4 2
+					// @hydro-local _inv_color idx u64 webp.hydro 585 1 3 0 8 6
+					// @hydro-local _inv_color argb u32 webp.hydro 586 1 1 0 4 6
+					// @hydro-local _inv_color alpha u32 webp.hydro 587 0 0 96 4 2
+					// @hydro-local _inv_color r i32 webp.hydro 588 0 0 104 4 2
+					// @hydro-local _inv_color g u32 webp.hydro 589 1 2 0 4 6
+					// @hydro-local _inv_color b i32 webp.hydro 590 0 0 112 4 2
 					// @loc webp.hydro:569
 					align 4
 					_inv_color:
@@ -3356,8 +3370,8 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l13: u64, l14: u64, l17: u64), align 16
-								mem64[stack + frame.l0] = a0
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l13: u64, l14: u64, l17: u64, l18: u64, l20: u64), align 16
+								r_s4 := a0
 								t0:32 := a1:32
 								mem64[stack + frame.l1] = t0
 								t0:32 := a2:32
@@ -3406,15 +3420,15 @@ contract _hydro_cb_53
 								t0 *= t1
 								mem64[stack + frame.l9] = t0
 								// @loc webp.hydro:578
-								r_s1 = 0
+								r_s0 = 0
 								// @loc webp.hydro:579
 								.L88:
 								t0 = mem64[stack + frame.l1]
-								if r_s1 >=u t0 then
+								if r_s0 >=u t0 then
 									goto .L89
 								end
 								// @loc webp.hydro:580
-								t0 := r_s1
+								t0 := r_s0
 								t1 = mem64[stack + frame.l6]
 								if_arch x86
 									mov ecx, @t1:32
@@ -3427,118 +3441,119 @@ contract _hydro_cb_53
 								t0 += t1
 								t1 = mem64[stack + frame.l4]
 								t0 = mem32[t1 + t0 * 4]
-								r_s0 := t0
+								r_s1 := t0
 								// @loc webp.hydro:581
-								t0 := r_s0
+								t0 := r_s1
 								t0:32 &= 255
 								mem64[stack + frame.l12] = t0
 								// @loc webp.hydro:582
-								t0 := r_s0
+								t0 := r_s1
 								t0 >>= 8
 								t0:32 &= 255
 								mem64[stack + frame.l13] = t0
 								// @loc webp.hydro:583
-								t0 := r_s0
+								t0 := r_s1
 								t0 >>= 16
 								t0:32 &= 255
 								mem64[stack + frame.l14] = t0
 								// @loc webp.hydro:585
-								t0 := r_s1
+								t0 := r_s0
 								t1 := t0
 								t0 = mem64[stack + frame.l8]
 								t0 += t1
-								r_s4 := t0
+								r_s3 := t0
 								// @loc webp.hydro:586
-								t1 = mem64[stack + frame.l0]
-								t0 = mem32[t1 + r_s4 * 4]
-								r_s0 := t0
+								t0 = mem32[r_s4 + r_s3 * 4]
+								r_s1 := t0
 								// @loc webp.hydro:587
-								t0 := r_s0
+								t0 := r_s1
 								t0 >>= 24
 								t0:32 &= 255
 								mem64[stack + frame.l17] = t0
 								// @loc webp.hydro:588
-								t0 := r_s0
+								t0 := r_s1
 								t0 >>= 16
 								t0:32 &= 255
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l18] = t0
 								// @loc webp.hydro:589
-								t0 := r_s0
+								t0 := r_s1
 								t0 >>= 8
 								t0:32 &= 255
-								r_s3 := t0
+								r_s2 := t0
 								// @loc webp.hydro:590
-								t0 := r_s0
+								t0 := r_s1
 								t0:32 &= 255
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l20] = t0
 								// @loc webp.hydro:592
 								a0 = mem64[stack + frame.l12]
-								a1 := r_s3
+								a1 := r_s2
 								invoke _color_delta
 								t0 := r0
 								t0 = sext32(t0)
 								t1 := t0
-								t0 := r_s2
+								t0 = mem64[stack + frame.l18]
 								t0 += t1
 								t0 = sext32(t0)
 								t0 &= 255
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l18] = t0
 								// @loc webp.hydro:593
 								a0 = mem64[stack + frame.l13]
-								a1 := r_s3
+								a1 := r_s2
 								invoke _color_delta
 								t0 := r0
 								t0 = sext32(t0)
 								t1 := t0
-								t0 := r_s0
+								t0 = mem64[stack + frame.l20]
 								t0 += t1
 								t0 = sext32(t0)
 								t0 &= 255
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l20] = t0
 								// @loc webp.hydro:594
 								a0 = mem64[stack + frame.l14]
-								t0:32 := r_s2:32
+								t0 = mem64[stack + frame.l18]
+								t0:32 := t0:32
 								a1 := t0
 								invoke _color_delta
 								t0 := r0
 								t0 = sext32(t0)
 								t1 := t0
-								t0 := r_s0
+								t0 = mem64[stack + frame.l20]
 								t0 += t1
 								t0 = sext32(t0)
 								t0 &= 255
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l20] = t0
 								// @loc webp.hydro:596
 								t0 = mem64[stack + frame.l17]
 								t0:32 <<= 24
 								mem64[stack + frame.e0] = t0
-								t0:32 := r_s2:32
+								t0 = mem64[stack + frame.l18]
+								t0:32 := t0:32
 								t0:32 <<= 16
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
-								t0 := r_s3
+								t0 := r_s2
 								t0:32 <<= 8
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0:32 |= t1:32
 								mem64[stack + frame.e0] = t0
-								t0:32 := r_s0:32
+								t0 = mem64[stack + frame.l20]
+								t0:32 := t0:32
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0:32 |= t1:32
-								t1 = mem64[stack + frame.l0]
-								mem32[t1 + r_s4 * 4] = t0
+								mem32[r_s4 + r_s3 * 4] = t0
 								// @loc webp.hydro:597
-								t0 := r_s1
+								t0 := r_s0
 								t0:32 += 1
-								r_s1 := t0
+								r_s0 := t0
 								goto .L88
 								.L89:
 								// @loc webp.hydro:599
@@ -3623,25 +3638,25 @@ contract _hydro_cb_53
 					// @hydro-local _inv_color_indexing pix *u32 webp.hydro 615 1 0 0 8 7
 					// @hydro-local _inv_color_indexing h u32 webp.hydro 615 1 2 0 4 7
 					// @hydro-local _inv_color_indexing tr const*_TransformRec webp.hydro 615 2 2 0 8 7
-					// @hydro-local _inv_color_indexing pal *u32 webp.hydro 616 0 0 8 8 2
-					// @hydro-local _inv_color_indexing table_size u32 webp.hydro 617 0 0 16 4 2
-					// @hydro-local _inv_color_indexing orig_w u32 webp.hydro 618 0 0 24 4 2
-					// @hydro-local _inv_color_indexing xbits u32 webp.hydro 619 1 4 0 4 6
+					// @hydro-local _inv_color_indexing pal *u32 webp.hydro 616 1 4 0 8 6
+					// @hydro-local _inv_color_indexing table_size u32 webp.hydro 617 0 0 8 4 2
+					// @hydro-local _inv_color_indexing orig_w u32 webp.hydro 618 0 0 16 4 2
+					// @hydro-local _inv_color_indexing xbits u32 webp.hydro 619 1 3 0 4 6
 					// @hydro-local _inv_color_indexing total u64 webp.hydro 622 1 1 0 8 6
 					// @hydro-local _inv_color_indexing i u64 webp.hydro 623 2 2 0 8 6
 					// @hydro-local _inv_color_indexing idx u32 webp.hydro 625 2 1 0 4 6
-					// @hydro-local _inv_color_indexing bundled_w u32 webp.hydro 636 0 0 32 4 2
-					// @hydro-local _inv_color_indexing bpp u32 webp.hydro 637 0 0 40 4 2
-					// @hydro-local _inv_color_indexing mask u32 webp.hydro 638 0 0 48 4 2
-					// @hydro-local _inv_color_indexing pix_mask u32 webp.hydro 639 0 0 56 4 2
-					// @hydro-local _inv_color_indexing y i64 webp.hydro 642 0 0 64 8 2
-					// @hydro-local _inv_color_indexing src_row u64 webp.hydro 644 0 0 72 8 2
-					// @hydro-local _inv_color_indexing dst_row u64 webp.hydro 645 1 2 0 8 6
-					// @hydro-local _inv_color_indexing x i64 webp.hydro 646 2 1 0 8 6
+					// @hydro-local _inv_color_indexing bundled_w u32 webp.hydro 636 0 0 24 4 2
+					// @hydro-local _inv_color_indexing bpp u32 webp.hydro 637 0 0 32 4 2
+					// @hydro-local _inv_color_indexing mask u32 webp.hydro 638 0 0 40 4 2
+					// @hydro-local _inv_color_indexing pix_mask u32 webp.hydro 639 0 0 48 4 2
+					// @hydro-local _inv_color_indexing y i64 webp.hydro 642 0 0 56 8 2
+					// @hydro-local _inv_color_indexing src_row u64 webp.hydro 644 0 0 64 8 2
+					// @hydro-local _inv_color_indexing dst_row u64 webp.hydro 645 1 1 0 8 6
+					// @hydro-local _inv_color_indexing x i64 webp.hydro 646 0 0 72 8 2
 					// @hydro-local _inv_color_indexing xu u32 webp.hydro 648 2 2 0 4 6
-					// @hydro-local _inv_color_indexing packed u32 webp.hydro 649 1 1 0 4 6
-					// @hydro-local _inv_color_indexing shift u32 webp.hydro 650 1 3 0 4 6
-					// @hydro-local _inv_color_indexing idx u32 webp.hydro 651 1 1 0 4 6
+					// @hydro-local _inv_color_indexing packed u32 webp.hydro 649 2 1 0 4 6
+					// @hydro-local _inv_color_indexing shift u32 webp.hydro 650 1 2 0 4 6
+					// @hydro-local _inv_color_indexing idx u32 webp.hydro 651 2 1 0 4 6
 					// @loc webp.hydro:615
 					align 4
 					_inv_color_indexing:
@@ -3650,12 +3665,12 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-							frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64), align 16
+							frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64), align 16
 								r_s0 := a0
 								r_s2:32 := a1:32
 								// @loc webp.hydro:616
 								t0 = mem64[r_s7 + 32]
-								mem64[stack + frame.l3] = t0
+								r_s4 := t0
 								// @loc webp.hydro:617
 								t0 = mem32[r_s7 + 20]
 								mem64[stack + frame.l4] = t0
@@ -3664,9 +3679,9 @@ contract _hydro_cb_53
 								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:619
 								t0 = mem32[r_s7 + 24]
-								r_s4 := t0
+								r_s3 := t0
 								// @loc webp.hydro:621
-								if r_s4 == 0 then
+								if r_s3 == 0 then
 									// @loc webp.hydro:622
 									t0 = mem64[stack + frame.l5]
 									mem64[stack + frame.e0] = t0
@@ -3692,8 +3707,7 @@ contract _hydro_cb_53
 									if r_s6 <u t0 then
 										// @loc webp.hydro:627
 										t0 := r_s6
-										t1 = mem64[stack + frame.l3]
-										t0 = mem32[t1 + t0 * 4]
+										t0 = mem32[r_s4 + t0 * 4]
 										mem32[r_s0 + r_s7 * 4] = t0
 									else
 										// @loc webp.hydro:629
@@ -3711,7 +3725,7 @@ contract _hydro_cb_53
 								end
 								// @loc webp.hydro:636
 								t0 = 1
-								t1 := r_s4
+								t1 := r_s3
 								if_arch x86
 									mov ecx, @t1:32
 									shl @t0:32, cl
@@ -3722,7 +3736,7 @@ contract _hydro_cb_53
 								t0 = mem64[stack + frame.l5]
 								t0:32 += t1:32
 								t0:32 -= 1
-								t1 := r_s4
+								t1 := r_s3
 								if_arch x86
 									mov ecx, @t1:32
 									shr @t0:32, cl
@@ -3732,7 +3746,7 @@ contract _hydro_cb_53
 								mem64[stack + frame.l10] = t0
 								// @loc webp.hydro:637
 								t0 = 8
-								t1 := r_s4
+								t1 := r_s3
 								if_arch x86
 									mov ecx, @t1:32
 									shr @t0:32, cl
@@ -3753,7 +3767,7 @@ contract _hydro_cb_53
 								mem64[stack + frame.l12] = t0
 								// @loc webp.hydro:639
 								t0 = 1
-								t1 := r_s4
+								t1 := r_s3
 								if_arch x86
 									mov ecx, @t1:32
 									shl @t0:32, cl
@@ -3787,22 +3801,24 @@ contract _hydro_cb_53
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
-								r_s2 := t0
+								r_s1 := t0
 								// @loc webp.hydro:646
 								t0 = mem64[stack + frame.l5]
 								t0 -= 1
-								r_s6 := t0
+								mem64[stack + frame.l17] = t0
 								// @loc webp.hydro:647
 								.L98:
-								if r_s6 <s 0 then
+								t0 = mem64[stack + frame.l17]
+								if t0 <s 0 then
 									goto .L99
 								end
 								// @loc webp.hydro:648
-								t0:32 := r_s6:32
+								t0 = mem64[stack + frame.l17]
+								t0:32 := t0:32
 								r_s7 := t0
 								// @loc webp.hydro:649
 								t0 := r_s7
-								t1 := r_s4
+								t1 := r_s3
 								if_arch x86
 									mov ecx, @t1:32
 									shr @t0:32, cl
@@ -3815,17 +3831,17 @@ contract _hydro_cb_53
 								t0 = mem32[r_s0 + t0 * 4]
 								t0 >>= 8
 								t0:32 &= 255
-								r_s1 := t0
+								r_s6 := t0
 								// @loc webp.hydro:650
 								t0 := r_s7
 								t1 = mem64[stack + frame.l13]
 								t0:32 &= t1:32
 								t1 = mem64[stack + frame.l11]
 								t0:32 *= t1:32
-								r_s3 := t0
+								r_s2 := t0
 								// @loc webp.hydro:651
-								t0 := r_s1
-								t1 := r_s3
+								t0 := r_s6
+								t1 := r_s2
 								if_arch x86
 									mov ecx, @t1:32
 									shr @t0:32, cl
@@ -3834,38 +3850,37 @@ contract _hydro_cb_53
 								end
 								t1 = mem64[stack + frame.l12]
 								t0:32 &= t1:32
-								r_s1 := t0
+								r_s6 := t0
 								// @loc webp.hydro:652
 								t0 = mem64[stack + frame.l4]
-								if r_s1 <u t0 then
+								if r_s6 <u t0 then
 									// @loc webp.hydro:653
 									t0 := r_s7
 									t1 := t0
-									t0 := r_s2
+									t0 := r_s1
 									t0 += t1
 									t0 <<= 2
 									t1 := r_s0
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 := r_s1
-									t1 = mem64[stack + frame.l3]
-									t0 = mem32[t1 + t0 * 4]
+									t0 := r_s6
+									t0 = mem32[r_s4 + t0 * 4]
 									t1 = mem64[stack + frame.e0]
 									mem32[t1] = t0
 								else
 									// @loc webp.hydro:655
 									t0 := r_s7
 									t1 := t0
-									t0 := r_s2
+									t0 := r_s1
 									t0 += t1
 									t1 := t0
 									t0 = 0
 									mem32[r_s0 + t1 * 4] = t0
 								end
 								// @loc webp.hydro:657
-								t0 := r_s6
+								t0 = mem64[stack + frame.l17]
 								t0 -= 1
-								r_s6 := t0
+								mem64[stack + frame.l17] = t0
 								goto .L98
 								.L99:
 								// @loc webp.hydro:659
@@ -4505,18 +4520,18 @@ contract _hydro_cb_53
 					// @hydro-local _read_prefix_code e1 u32 webp.hydro 824 1 4 0 4 6
 					// @hydro-local _read_prefix_code k u32 webp.hydro 825 1 0 0 4 6
 					// @hydro-local _read_prefix_code num_clc u32 webp.hydro 835 1 1 0 4 6
-					// @hydro-local _read_prefix_code clc_lens [19]u8 webp.hydro 836 0 0 64 19 2
+					// @hydro-local _read_prefix_code clc_lens [19]u8 webp.hydro 836 0 0 72 19 2
 					// @hydro-local _read_prefix_code i u32 webp.hydro 837 1 0 0 4 6
 					// @hydro-local _read_prefix_code saved_pos u64 webp.hydro 852 0 0 24 8 2
-					// @hydro-local _read_prefix_code rc i32 webp.hydro 853 1 0 0 4 6
-					// @hydro-local _read_prefix_code use_max u32 webp.hydro 859 0 0 32 4 2
-					// @hydro-local _read_prefix_code max_tokens u32 webp.hydro 860 0 0 40 4 2
+					// @hydro-local _read_prefix_code rc i32 webp.hydro 853 0 0 32 4 2
+					// @hydro-local _read_prefix_code use_max u32 webp.hydro 859 0 0 40 4 2
+					// @hydro-local _read_prefix_code max_tokens u32 webp.hydro 860 0 0 48 4 2
 					// @hydro-local _read_prefix_code len_nbits u32 webp.hydro 862 1 0 0 4 6
-					// @hydro-local _read_prefix_code prev_len u32 webp.hydro 875 0 0 48 4 2
+					// @hydro-local _read_prefix_code prev_len u32 webp.hydro 875 0 0 56 4 2
 					// @hydro-local _read_prefix_code sym u32 webp.hydro 876 1 1 0 4 6
 					// @hydro-local _read_prefix_code cl u32 webp.hydro 884 1 0 0 4 6
 					// @hydro-local _read_prefix_code repeat u32 webp.hydro 896 1 4 0 4 6
-					// @hydro-local _read_prefix_code rval u8 webp.hydro 897 0 0 56 1 2
+					// @hydro-local _read_prefix_code rval u8 webp.hydro 897 0 0 64 1 2
 					// @hydro-local _read_prefix_code r u32 webp.hydro 912 1 0 0 4 6
 					// @loc webp.hydro:793
 					align 4
@@ -4526,7 +4541,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l15: u64, l17: u64, l18: u64, l20: u64, l24: u64, l13: u8[24]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l24: u64, l13: u8[24]), align 16
 								r_s2 := a0
 								mem64[stack + frame.l1] = a1
 								t0:32 := a2:32
@@ -4776,9 +4791,9 @@ contract _hydro_cb_53
 								invoke _huff_build
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l16] = t0
 								// @loc webp.hydro:854
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:855
 									t0 := r_s2
 									t0 += 40
@@ -4787,7 +4802,8 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l15]
 									mem64[t1] = t0
 									// @loc webp.hydro:856
-									r0 := r_s0
+									t0 = mem64[stack + frame.l16]
+									r0 := t0
 									goto .L117
 								end
 								// @loc webp.hydro:859
@@ -5120,33 +5136,33 @@ contract _hydro_cb_53
 					// @hydro-local _decode_image_data meta_h u32 webp.hydro 986 1 0 0 4 6
 					// @hydro-local _decode_image_data meta_n u64 webp.hydro 987 0 0 96 8 2
 					// @hydro-local _decode_image_data meta_mem *u8 webp.hydro 988 1 1 0 8 6
-					// @hydro-local _decode_image_data rc i32 webp.hydro 994 1 0 0 4 6
+					// @hydro-local _decode_image_data rc i32 webp.hydro 994 0 0 104 4 2
 					// @hydro-local _decode_image_data max_g u32 webp.hydro 999 1 3 0 4 6
 					// @hydro-local _decode_image_data mi u64 webp.hydro 1000 1 0 0 8 6
 					// @hydro-local _decode_image_data g u32 webp.hydro 1002 1 1 0 4 6
 					// @hydro-local _decode_image_data groups_mem *u8 webp.hydro 1013 1 0 0 8 6
-					// @hydro-local _decode_image_data groups *_HuffGroup webp.hydro 1018 0 0 104 8 2
-					// @hydro-local _decode_image_data green_alpha u32 webp.hydro 1019 0 0 112 4 2
-					// @hydro-local _decode_image_data gi u32 webp.hydro 1021 1 3 0 4 6
-					// @hydro-local _decode_image_data grp *_HuffGroup webp.hydro 1023 1 1 0 8 6
-					// @hydro-local _decode_image_data rc i32 webp.hydro 1024 1 0 0 4 6
-					// @hydro-local _decode_image_data total u64 webp.hydro 1053 0 0 120 8 2
+					// @hydro-local _decode_image_data groups *_HuffGroup webp.hydro 1018 0 0 112 8 2
+					// @hydro-local _decode_image_data green_alpha u32 webp.hydro 1019 1 3 0 4 6
+					// @hydro-local _decode_image_data gi u32 webp.hydro 1021 1 1 0 4 6
+					// @hydro-local _decode_image_data grp *_HuffGroup webp.hydro 1023 1 0 0 8 6
+					// @hydro-local _decode_image_data rc i32 webp.hydro 1024 0 0 120 4 2
+					// @hydro-local _decode_image_data total u64 webp.hydro 1053 0 0 128 8 2
 					// @hydro-local _decode_image_data pos u64 webp.hydro 1054 1 0 0 8 6
 					// @hydro-local _decode_image_data x u32 webp.hydro 1055 1 1 0 4 6
 					// @hydro-local _decode_image_data y u32 webp.hydro 1056 1 4 0 4 6
 					// @hydro-local _decode_image_data gidx u32 webp.hydro 1059 1 3 0 4 6
-					// @hydro-local _decode_image_data m_off u64 webp.hydro 1061 0 0 128 8 2
+					// @hydro-local _decode_image_data m_off u64 webp.hydro 1061 0 0 136 8 2
 					// @hydro-local _decode_image_data grp *_HuffGroup webp.hydro 1064 1 3 0 8 6
-					// @hydro-local _decode_image_data sym u32 webp.hydro 1065 0 0 136 4 2
-					// @hydro-local _decode_image_data r u32 webp.hydro 1072 0 0 144 4 2
-					// @hydro-local _decode_image_data b u32 webp.hydro 1073 0 0 152 4 2
-					// @hydro-local _decode_image_data a u32 webp.hydro 1074 0 0 160 4 2
-					// @hydro-local _decode_image_data argb u32 webp.hydro 1079 0 0 168 4 2
-					// @hydro-local _decode_image_data mlen u32 webp.hydro 1091 0 0 176 4 2
+					// @hydro-local _decode_image_data sym u32 webp.hydro 1065 0 0 144 4 2
+					// @hydro-local _decode_image_data r u32 webp.hydro 1072 0 0 152 4 2
+					// @hydro-local _decode_image_data b u32 webp.hydro 1073 0 0 160 4 2
+					// @hydro-local _decode_image_data a u32 webp.hydro 1074 0 0 168 4 2
+					// @hydro-local _decode_image_data argb u32 webp.hydro 1079 0 0 176 4 2
+					// @hydro-local _decode_image_data mlen u32 webp.hydro 1091 0 0 184 4 2
 					// @hydro-local _decode_image_data dsym u32 webp.hydro 1092 1 3 0 4 6
 					// @hydro-local _decode_image_data dcode u32 webp.hydro 1093 1 3 0 4 6
-					// @hydro-local _decode_image_data dist u32 webp.hydro 1098 0 0 184 4 2
-					// @hydro-local _decode_image_data k u32 webp.hydro 1103 0 0 192 4 2
+					// @hydro-local _decode_image_data dist u32 webp.hydro 1098 0 0 192 4 2
+					// @hydro-local _decode_image_data k u32 webp.hydro 1103 0 0 200 4 2
 					// @hydro-local _decode_image_data argb u32 webp.hydro 1105 1 3 0 4 6
 					// @hydro-local _decode_image_data cc_idx u32 webp.hydro 1119 1 3 0 4 6
 					// @loc webp.hydro:938
@@ -5164,7 +5180,7 @@ contract _hydro_cb_53
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l19: u64, l26: u64, l27: u64, l31: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l47: u64), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l19: u64, l21: u64, l26: u64, l30: u64, l31: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l46: u64, l47: u64), outargs 48, align 16
 								t0:32 := t0:32
 								r_s1 := t0
 								r_s2 := a0
@@ -5436,9 +5452,9 @@ contract _hydro_cb_53
 										invoke _decode_image_data
 										t0 := r0
 										t0 = sext32(t0)
-										r_s0 := t0
+										mem64[stack + frame.l21] = t0
 										// @loc webp.hydro:995
-										if r_s0 ~= 0 then
+										if t0 ~= 0 then
 											// @loc webp.hydro:996
 											t0 := r_s2
 											t0 += 40
@@ -5447,7 +5463,8 @@ contract _hydro_cb_53
 											t0 = mem64[stack + frame.l6]
 											mem64[t1] = t0
 											// @loc webp.hydro:997
-											r0 := r_s0
+											t0 = mem64[stack + frame.l21]
+											r0 := t0
 											goto .L135
 										end
 										// @loc webp.hydro:999
@@ -5517,32 +5534,32 @@ contract _hydro_cb_53
 								// @loc webp.hydro:1019
 								t0 = mem64[stack + frame.l9]
 								t0:32 += 280
-								mem64[stack + frame.l27] = t0
+								r_s3 := t0
 								// @loc webp.hydro:1021
-								r_s3 = 0
+								r_s1 = 0
 								// @loc webp.hydro:1022
 								.L140:
-								if r_s3 >=u r_s4 then
+								if r_s1 >=u r_s4 then
 									goto .L141
 								end
 								// @loc webp.hydro:1023
-								t0 := r_s3
+								t0 := r_s1
 								t1 = 6200
 								t0 *= t1
 								t1 = mem64[stack + frame.l26]
 								t0 += t1
-								r_s1 := t0
+								r_s0 := t0
 								// @loc webp.hydro:1024
 								a0 := r_s2
-								t0 := r_s1
+								t0 := r_s0
 								a1 := t0
-								a2 = mem64[stack + frame.l27]
+								a2 := r_s3
 								invoke _read_prefix_code
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1025
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1026
 									t0 := r_s2
 									t0 += 40
@@ -5551,21 +5568,22 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l6]
 									mem64[t1] = t0
 									// @loc webp.hydro:1027
-									r0 := r_s0
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L135
 								end
 								// @loc webp.hydro:1029
 								a0 := r_s2
-								t0 := r_s1
+								t0 := r_s0
 								t0 += 1240
 								a1 := t0
 								a2 = 256
 								invoke _read_prefix_code
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1030
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1031
 									t0 := r_s2
 									t0 += 40
@@ -5574,21 +5592,22 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l6]
 									mem64[t1] = t0
 									// @loc webp.hydro:1032
-									r0 := r_s0
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L135
 								end
 								// @loc webp.hydro:1034
 								a0 := r_s2
-								t0 := r_s1
+								t0 := r_s0
 								t0 += 2480
 								a1 := t0
 								a2 = 256
 								invoke _read_prefix_code
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1035
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1036
 									t0 := r_s2
 									t0 += 40
@@ -5597,21 +5616,22 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l6]
 									mem64[t1] = t0
 									// @loc webp.hydro:1037
-									r0 := r_s0
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L135
 								end
 								// @loc webp.hydro:1039
 								a0 := r_s2
-								t0 := r_s1
+								t0 := r_s0
 								t0 += 3720
 								a1 := t0
 								a2 = 256
 								invoke _read_prefix_code
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1040
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1041
 									t0 := r_s2
 									t0 += 40
@@ -5620,12 +5640,13 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l6]
 									mem64[t1] = t0
 									// @loc webp.hydro:1042
-									r0 := r_s0
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L135
 								end
 								// @loc webp.hydro:1044
 								a0 := r_s2
-								t0 := r_s1
+								t0 := r_s0
 								t1 = 4960
 								t0 += t1
 								a1 := t0
@@ -5633,9 +5654,9 @@ contract _hydro_cb_53
 								invoke _read_prefix_code
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1045
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1046
 									t0 := r_s2
 									t0 += 40
@@ -5644,13 +5665,14 @@ contract _hydro_cb_53
 									t0 = mem64[stack + frame.l6]
 									mem64[t1] = t0
 									// @loc webp.hydro:1047
-									r0 := r_s0
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L135
 								end
 								// @loc webp.hydro:1049
-								t0 := r_s3
+								t0 := r_s1
 								t0:32 += 1
-								r_s3 := t0
+								r_s1 := t0
 								goto .L140
 								.L141:
 								// @loc webp.hydro:1053
@@ -6077,12 +6099,12 @@ contract _hydro_cb_53
 					// @hydro-local _decode_vp8l_stream out *_Vp8lOut webp.hydro 1138 0 0 16 8 3
 					// @hydro-local _decode_vp8l_stream w u32 webp.hydro 1139 0 0 24 4 2
 					// @hydro-local _decode_vp8l_stream h u32 webp.hydro 1140 1 3 0 4 6
-					// @hydro-local _decode_vp8l_stream ctx _Vp8lDecCtx webp.hydro 1145 0 0 88 80 2
+					// @hydro-local _decode_vp8l_stream ctx _Vp8lDecCtx webp.hydro 1145 0 0 120 80 2
 					// @hydro-local _decode_vp8l_stream main_bytes u64 webp.hydro 1152 1 0 0 8 6
 					// @hydro-local _decode_vp8l_stream main_mem *u8 webp.hydro 1153 1 0 0 8 6
 					// @hydro-local _decode_vp8l_stream main_argb *u32 webp.hydro 1157 1 4 0 8 6
 					// @hydro-local _decode_vp8l_stream clc_mem *u8 webp.hydro 1161 1 0 0 8 6
-					// @hydro-local _decode_vp8l_stream transforms [4]_TransformRec webp.hydro 1168 0 0 168 160 2
+					// @hydro-local _decode_vp8l_stream transforms [4]_TransformRec webp.hydro 1168 0 0 200 160 2
 					// @hydro-local _decode_vp8l_stream num_tr u32 webp.hydro 1169 0 0 32 4 2
 					// @hydro-local _decode_vp8l_stream seen_mask u32 webp.hydro 1170 0 0 40 4 2
 					// @hydro-local _decode_vp8l_stream cur_w u32 webp.hydro 1171 0 0 48 4 2
@@ -6094,14 +6116,14 @@ contract _hydro_cb_53
 					// @hydro-local _decode_vp8l_stream sw u32 webp.hydro 1203 0 0 64 4 2
 					// @hydro-local _decode_vp8l_stream sh u32 webp.hydro 1204 0 0 72 4 2
 					// @hydro-local _decode_vp8l_stream sub_mem *u8 webp.hydro 1205 0 0 80 8 2
-					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1213 1 2 0 4 6
+					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1213 0 0 88 4 2
 					// @hydro-local _decode_vp8l_stream tsize u32 webp.hydro 1218 1 2 0 4 6
 					// @hydro-local _decode_vp8l_stream pal_mem *u8 webp.hydro 1222 1 1 0 8 6
-					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1228 1 1 0 4 6
+					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1228 0 0 96 4 2
 					// @hydro-local _decode_vp8l_stream pi u32 webp.hydro 1233 1 1 0 4 6
 					// @hydro-local _decode_vp8l_stream xb u32 webp.hydro 1238 1 1 0 4 6
-					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1258 1 2 0 4 6
-					// @hydro-local _decode_vp8l_stream ti i32 webp.hydro 1264 1 1 0 4 6
+					// @hydro-local _decode_vp8l_stream rc i32 webp.hydro 1258 0 0 104 4 2
+					// @hydro-local _decode_vp8l_stream ti i32 webp.hydro 1264 0 0 112 4 2
 					// @hydro-local _decode_vp8l_stream tr const*_TransformRec webp.hydro 1266 1 0 0 8 6
 					// @loc webp.hydro:1138
 					align 4
@@ -6118,7 +6140,7 @@ contract _hydro_cb_53
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l13: u64, l14: u64, l15: u64, l20: u64, l21: u64, l22: u64, l23: u64, l7: u8[80], l12: u8[160]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u64, l13: u64, l14: u64, l15: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l27: u64, l30: u64, l31: u64, l7: u8[80], l12: u8[160]), outargs 48, align 16
 								mem64[stack + frame.l4] = t0
 								r_s0 := a0
 								r_s1 := a1
@@ -6493,11 +6515,12 @@ contract _hydro_cb_53
 								invoke _decode_image_data
 								t0 := r0
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l24] = t0
 								// @loc webp.hydro:1214
-								if r_s2 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1215
-									r0 := r_s2
+									t0 = mem64[stack + frame.l24]
+									r0 := t0
 									goto .L152
 								end
 								goto .L164
@@ -6563,11 +6586,12 @@ contract _hydro_cb_53
 									invoke _decode_image_data
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l27] = t0
 									// @loc webp.hydro:1229
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1230
-										r0 := r_s1
+										t0 = mem64[stack + frame.l27]
+										r0 := t0
 										goto .L152
 									end
 									// @loc webp.hydro:1233
@@ -6692,11 +6716,12 @@ contract _hydro_cb_53
 								invoke _decode_image_data
 								t0 := r0
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l30] = t0
 								// @loc webp.hydro:1259
-								if r_s2 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1260
-									r0 := r_s2
+									t0 = mem64[stack + frame.l30]
+									r0 := t0
 									goto .L152
 								end
 								// @loc webp.hydro:1264
@@ -6704,16 +6729,17 @@ contract _hydro_cb_53
 								t0 = sext32(t0)
 								t0 -= 1
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l31] = t0
 								// @loc webp.hydro:1265
 								.L167:
-								if r_s1 <s 0 then
+								t0 = mem64[stack + frame.l31]
+								if t0 <s 0 then
 									goto .L168
 								end
 								// @loc webp.hydro:1266
 								addr_stack @t0, frame.l12
 								mem64[stack + frame.e0] = t0
-								t0 := r_s1
+								t0 = mem64[stack + frame.l31]
 								t1 = 40
 								t0 *= t1
 								t1 = mem64[stack + frame.e0]
@@ -6735,11 +6761,12 @@ contract _hydro_cb_53
 									invoke _inv_predictor
 									t0 := r0
 									t0 = sext32(t0)
-									r_s2 := t0
+									mem64[stack + frame.l30] = t0
 									// @loc webp.hydro:1269
-									if r_s2 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1270
-										r0 := r_s2
+										t0 = mem64[stack + frame.l30]
+										r0 := t0
 										goto .L152
 									end
 								else
@@ -6793,10 +6820,10 @@ contract _hydro_cb_53
 									end
 								end
 								// @loc webp.hydro:1279
-								t0 := r_s1
+								t0 = mem64[stack + frame.l31]
 								t0 -= 1
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l31] = t0
 								goto .L167
 								.L168:
 								// @loc webp.hydro:1282
@@ -6971,24 +6998,24 @@ contract _hydro_cb_53
 					// @hydro-local _decode_and_apply_alph fw u32 webp.hydro 1321 0 0 32 4 2
 					// @hydro-local _decode_and_apply_alph fh u32 webp.hydro 1322 0 0 40 4 2
 					// @hydro-local _decode_and_apply_alph total_px u64 webp.hydro 1323 1 4 0 8 6
-					// @hydro-local _decode_and_apply_alph vout _Vp8lOut webp.hydro 1325 0 0 136 16 2
+					// @hydro-local _decode_and_apply_alph vout _Vp8lOut webp.hydro 1325 0 0 144 16 2
 					// @hydro-local _decode_and_apply_alph src_argb const*u32 webp.hydro 1326 0 0 48 8 2
-					// @hydro-local _decode_and_apply_alph rc i32 webp.hydro 1334 1 1 0 4 6
+					// @hydro-local _decode_and_apply_alph rc i32 webp.hydro 1334 0 0 56 4 2
 					// @hydro-local _decode_and_apply_alph dst *u8 webp.hydro 1345 1 1 0 8 6
-					// @hydro-local _decode_and_apply_alph stride_px u64 webp.hydro 1346 0 0 56 8 2
-					// @hydro-local _decode_and_apply_alph fx64 u64 webp.hydro 1347 0 0 64 8 2
-					// @hydro-local _decode_and_apply_alph fy64 u64 webp.hydro 1348 0 0 72 8 2
-					// @hydro-local _decode_and_apply_alph fw64 u64 webp.hydro 1349 0 0 80 8 2
+					// @hydro-local _decode_and_apply_alph stride_px u64 webp.hydro 1346 0 0 64 8 2
+					// @hydro-local _decode_and_apply_alph fx64 u64 webp.hydro 1347 0 0 72 8 2
+					// @hydro-local _decode_and_apply_alph fy64 u64 webp.hydro 1348 0 0 80 8 2
+					// @hydro-local _decode_and_apply_alph fw64 u64 webp.hydro 1349 0 0 88 8 2
 					// @hydro-local _decode_and_apply_alph y u32 webp.hydro 1350 1 3 0 4 6
-					// @hydro-local _decode_and_apply_alph src_row u64 webp.hydro 1352 0 0 88 8 2
-					// @hydro-local _decode_and_apply_alph dst_row_px u64 webp.hydro 1353 0 0 96 8 2
+					// @hydro-local _decode_and_apply_alph src_row u64 webp.hydro 1352 0 0 96 8 2
+					// @hydro-local _decode_and_apply_alph dst_row_px u64 webp.hydro 1353 0 0 104 8 2
 					// @hydro-local _decode_and_apply_alph prev_row_px u64 webp.hydro 1354 1 4 0 8 6
 					// @hydro-local _decode_and_apply_alph x u32 webp.hydro 1358 1 0 0 4 6
-					// @hydro-local _decode_and_apply_alph raw u32 webp.hydro 1360 0 0 104 4 2
+					// @hydro-local _decode_and_apply_alph raw u32 webp.hydro 1360 0 0 112 4 2
 					// @hydro-local _decode_and_apply_alph pred u32 webp.hydro 1366 1 2 0 4 6
-					// @hydro-local _decode_and_apply_alph l_val i32 webp.hydro 1387 0 0 112 4 2
-					// @hydro-local _decode_and_apply_alph t_val i32 webp.hydro 1388 0 0 120 4 2
-					// @hydro-local _decode_and_apply_alph tl_val i32 webp.hydro 1389 0 0 128 4 2
+					// @hydro-local _decode_and_apply_alph l_val i32 webp.hydro 1387 0 0 120 4 2
+					// @hydro-local _decode_and_apply_alph t_val i32 webp.hydro 1388 0 0 128 4 2
+					// @hydro-local _decode_and_apply_alph tl_val i32 webp.hydro 1389 0 0 136 4 2
 					// @loc webp.hydro:1308
 					align 4
 					_decode_and_apply_alph:
@@ -6997,7 +7024,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l24: u64, l26: u64, l27: u64, l28: u64, l11: u8[16]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64, l20: u64, l21: u64, l24: u64, l26: u64, l27: u64, l28: u64, l11: u8[16]), outargs 48, align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s3 := a2
@@ -7095,11 +7122,12 @@ contract _hydro_cb_53
 									invoke _decode_vp8l_stream
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l13] = t0
 									// @loc webp.hydro:1335
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1336
-										r0 := r_s1
+										t0 = mem64[stack + frame.l13]
+										r0 := t0
 										goto .L173
 									end
 									// @loc webp.hydro:1338
@@ -7785,47 +7813,47 @@ contract _hydro_cb_53
 					// @hydro-local _scan_webp src_len usize webp.hydro 1468 1 2 0 8 7
 					// @hydro-local _scan_webp want_frame u32 webp.hydro 1468 0 0 8 4 3
 					// @hydro-local _scan_webp meta *_WebpMeta webp.hydro 1468 1 0 0 8 7
-					// @hydro-local _scan_webp rr riff.RiffReader webp.hydro 1471 0 0 184 40 2
-					// @hydro-local _scan_webp rc i32 webp.hydro 1472 1 1 0 4 6
-					// @hydro-local _scan_webp chunk riff.RiffChunk webp.hydro 1480 0 0 224 24 2
-					// @hydro-local _scan_webp w u32 webp.hydro 1487 0 0 16 4 2
-					// @hydro-local _scan_webp h u32 webp.hydro 1488 0 0 24 4 2
-					// @hydro-local _scan_webp alpha u32 webp.hydro 1489 0 0 32 4 2
-					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1514 0 0 248 64 2
-					// @hydro-local _scan_webp w u32 webp.hydro 1519 1 2 0 4 6
-					// @hydro-local _scan_webp h u32 webp.hydro 1520 1 3 0 4 6
-					// @hydro-local _scan_webp vp8x const*u8 webp.hydro 1548 1 2 0 8 6
-					// @hydro-local _scan_webp xflags u32 webp.hydro 1549 1 3 0 4 6
-					// @hydro-local _scan_webp cw u32 webp.hydro 1550 0 0 40 4 2
-					// @hydro-local _scan_webp ch u32 webp.hydro 1551 0 0 48 4 2
-					// @hydro-local _scan_webp max_scratch u64 webp.hydro 1566 1 2 0 8 6
-					// @hydro-local _scan_webp have_still_bit u32 webp.hydro 1567 0 0 56 4 2
-					// @hydro-local _scan_webp still_alph_ptr const*u8 webp.hydro 1568 0 0 64 8 2
-					// @hydro-local _scan_webp still_alph_len u32 webp.hydro 1569 0 0 72 4 2
-					// @hydro-local _scan_webp still_has_alph u32 webp.hydro 1570 0 0 80 4 2
-					// @hydro-local _scan_webp bg_b u32 webp.hydro 1587 1 3 0 4 6
-					// @hydro-local _scan_webp bg_g u32 webp.hydro 1588 1 4 0 4 6
-					// @hydro-local _scan_webp bg_r u32 webp.hydro 1589 0 0 88 4 2
+					// @hydro-local _scan_webp rr riff.RiffReader webp.hydro 1471 0 0 168 40 2
+					// @hydro-local _scan_webp rc i32 webp.hydro 1472 0 0 16 4 2
+					// @hydro-local _scan_webp chunk riff.RiffChunk webp.hydro 1480 0 0 208 24 2
+					// @hydro-local _scan_webp w u32 webp.hydro 1487 0 0 24 4 2
+					// @hydro-local _scan_webp h u32 webp.hydro 1488 0 0 32 4 2
+					// @hydro-local _scan_webp alpha u32 webp.hydro 1489 0 0 40 4 2
+					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1514 0 0 232 64 2
+					// @hydro-local _scan_webp w u32 webp.hydro 1519 1 1 0 4 6
+					// @hydro-local _scan_webp h u32 webp.hydro 1520 1 2 0 4 6
+					// @hydro-local _scan_webp vp8x const*u8 webp.hydro 1548 1 1 0 8 6
+					// @hydro-local _scan_webp xflags u32 webp.hydro 1549 1 2 0 4 6
+					// @hydro-local _scan_webp cw u32 webp.hydro 1550 0 0 48 4 2
+					// @hydro-local _scan_webp ch u32 webp.hydro 1551 0 0 56 4 2
+					// @hydro-local _scan_webp max_scratch u64 webp.hydro 1566 1 1 0 8 6
+					// @hydro-local _scan_webp have_still_bit u32 webp.hydro 1567 0 0 64 4 2
+					// @hydro-local _scan_webp still_alph_ptr const*u8 webp.hydro 1568 0 0 72 8 2
+					// @hydro-local _scan_webp still_alph_len u32 webp.hydro 1569 0 0 80 4 2
+					// @hydro-local _scan_webp still_has_alph u32 webp.hydro 1570 0 0 88 4 2
+					// @hydro-local _scan_webp bg_b u32 webp.hydro 1587 1 2 0 4 6
+					// @hydro-local _scan_webp bg_g u32 webp.hydro 1588 1 3 0 4 6
+					// @hydro-local _scan_webp bg_r u32 webp.hydro 1589 1 4 0 4 6
 					// @hydro-local _scan_webp bg_a u32 webp.hydro 1590 0 0 96 4 2
-					// @hydro-local _scan_webp anmf const*u8 webp.hydro 1597 1 3 0 8 6
+					// @hydro-local _scan_webp anmf const*u8 webp.hydro 1597 1 2 0 8 6
 					// @hydro-local _scan_webp fx u32 webp.hydro 1598 0 0 104 4 2
 					// @hydro-local _scan_webp fy u32 webp.hydro 1599 0 0 112 4 2
-					// @hydro-local _scan_webp fw u32 webp.hydro 1600 1 4 0 4 6
-					// @hydro-local _scan_webp fh u32 webp.hydro 1601 0 0 120 4 2
-					// @hydro-local _scan_webp dur u32 webp.hydro 1605 0 0 128 4 2
-					// @hydro-local _scan_webp fflags u32 webp.hydro 1606 0 0 136 4 2
-					// @hydro-local _scan_webp ab _AnmfBits webp.hydro 1607 0 0 312 32 2
-					// @hydro-local _scan_webp fs u64 webp.hydro 1613 1 3 0 8 6
-					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1618 0 0 344 64 2
-					// @hydro-local _scan_webp fs u64 webp.hydro 1626 1 3 0 8 6
-					// @hydro-local _scan_webp ascr u64 webp.hydro 1636 0 0 144 8 2
-					// @hydro-local _scan_webp w u32 webp.hydro 1683 0 0 152 4 2
-					// @hydro-local _scan_webp h u32 webp.hydro 1684 0 0 160 4 2
-					// @hydro-local _scan_webp alpha u32 webp.hydro 1685 0 0 168 4 2
-					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1710 0 0 408 64 2
-					// @hydro-local _scan_webp w u32 webp.hydro 1715 1 3 0 4 6
-					// @hydro-local _scan_webp h u32 webp.hydro 1716 1 4 0 4 6
-					// @hydro-local _scan_webp ascr u64 webp.hydro 1725 0 0 176 8 2
+					// @hydro-local _scan_webp fw u32 webp.hydro 1600 1 3 0 4 6
+					// @hydro-local _scan_webp fh u32 webp.hydro 1601 1 4 0 4 6
+					// @hydro-local _scan_webp dur u32 webp.hydro 1605 0 0 120 4 2
+					// @hydro-local _scan_webp fflags u32 webp.hydro 1606 0 0 128 4 2
+					// @hydro-local _scan_webp ab _AnmfBits webp.hydro 1607 0 0 296 32 2
+					// @hydro-local _scan_webp fs u64 webp.hydro 1613 1 2 0 8 6
+					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1618 0 0 328 64 2
+					// @hydro-local _scan_webp fs u64 webp.hydro 1626 1 2 0 8 6
+					// @hydro-local _scan_webp ascr u64 webp.hydro 1636 0 0 136 8 2
+					// @hydro-local _scan_webp w u32 webp.hydro 1683 0 0 144 4 2
+					// @hydro-local _scan_webp h u32 webp.hydro 1684 0 0 152 4 2
+					// @hydro-local _scan_webp alpha u32 webp.hydro 1685 0 0 160 4 2
+					// @hydro-local _scan_webp vinfo it.ImageInfo webp.hydro 1710 0 0 392 64 2
+					// @hydro-local _scan_webp w u32 webp.hydro 1715 1 2 0 4 6
+					// @hydro-local _scan_webp h u32 webp.hydro 1716 1 3 0 4 6
+					// @hydro-local _scan_webp ascr u64 webp.hydro 1725 1 4 0 8 6
 					// @loc webp.hydro:1468
 					align 4
 					_scan_webp:
@@ -7834,7 +7862,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l7: u64, l8: u64, l9: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l24: u64, l25: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l37: u64, l38: u64, l39: u64, l40: u64, l44: u64, l4: u8[40], l6: u8[24], l10: u8[64], l33: u8[32], l35: u8[64], l41: u8[64]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64, l7: u64, l8: u64, l9: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l25: u64, l27: u64, l28: u64, l31: u64, l32: u64, l37: u64, l38: u64, l39: u64, l40: u64, l4: u8[40], l6: u8[24], l10: u8[64], l33: u8[32], l35: u8[64], l41: u8[64]), outargs 48, align 16
 								r_s1 := a0
 								r_s2 := a1
 								t0:32 := a2:32
@@ -7855,9 +7883,9 @@ contract _hydro_cb_53
 								invoke riff.reader_open
 								t0 := r0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:1473
-								if r_s1 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1474
 									movi @t0, 18446744073709551614
 									r0 := t0
@@ -7890,9 +7918,9 @@ contract _hydro_cb_53
 								invoke riff.reader_next
 								t0 := r0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:1482
-								if r_s1 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:1483
 									movi @t0, 18446744073709551614
 									r0 := t0
@@ -7905,13 +7933,13 @@ contract _hydro_cb_53
 								if t0 == t1 then
 									// @loc webp.hydro:1487
 									t0 = 0
-									mem64[stack + frame.l7] = t0
+									mem32[stack + frame.l7] = t0
 									// @loc webp.hydro:1488
 									t0 = 0
-									mem64[stack + frame.l8] = t0
+									mem32[stack + frame.l8] = t0
 									// @loc webp.hydro:1489
 									t0 = 0
-									mem64[stack + frame.l9] = t0
+									mem32[stack + frame.l9] = t0
 									// @loc webp.hydro:1490
 									addr_stack @t0, frame.l6
 									t0 = mem64[t0 + 16]
@@ -7934,37 +7962,38 @@ contract _hydro_cb_53
 									invoke _parse_vp8l_header
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l5] = t0
 									// @loc webp.hydro:1491
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1492
-										r0 := r_s1
+										t0 = mem64[stack + frame.l5]
+										r0 := t0
 										goto .L192
 									end
 									// @loc webp.hydro:1494
-									t0 = mem64[stack + frame.l7]
+									t0 = mem32[stack + frame.l7]
 									mem32[r_s0] = t0
 									// @loc webp.hydro:1495
-									t0 = mem64[stack + frame.l8]
+									t0 = mem32[stack + frame.l8]
 									mem32[r_s0 + 4] = t0
 									// @loc webp.hydro:1496
-									t0 = mem64[stack + frame.l9]
+									t0 = mem32[stack + frame.l9]
 									mem32[r_s0 + 20] = t0
 									// @loc webp.hydro:1497
 									t0 = 1
 									mem32[r_s0 + 24] = t0
 									// @loc webp.hydro:1498
-									t0 = mem64[stack + frame.l7]
+									t0 = mem32[stack + frame.l7]
 									mem64[stack + frame.e0] = t0
-									t0 = mem64[stack + frame.l8]
+									t0 = mem32[stack + frame.l8]
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 *= t1
 									t0 <<= 2
 									mem64[r_s0 + 104] = t0
 									// @loc webp.hydro:1499
-									a0 = mem64[stack + frame.l7]
-									a1 = mem64[stack + frame.l8]
+									a0 = mem32[stack + frame.l7]
+									a1 = mem32[stack + frame.l8]
 									invoke _calc_vp8l_scratch
 									t0 := r0
 									mem64[r_s0 + 96] = t0
@@ -7975,10 +8004,10 @@ contract _hydro_cb_53
 										t0 = 1
 										mem32[r_s0 + 36] = t0
 										// @loc webp.hydro:1502
-										t0 = mem64[stack + frame.l7]
+										t0 = mem32[stack + frame.l7]
 										mem32[r_s0 + 48] = t0
 										// @loc webp.hydro:1503
-										t0 = mem64[stack + frame.l8]
+										t0 = mem32[stack + frame.l8]
 										mem32[r_s0 + 52] = t0
 										// @loc webp.hydro:1504
 										addr_stack @t0, frame.l6
@@ -8022,26 +8051,27 @@ contract _hydro_cb_53
 									invoke vp8.decode_header
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l5] = t0
 									// @loc webp.hydro:1516
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1517
-										r0 := r_s1
+										t0 = mem64[stack + frame.l5]
+										r0 := t0
 										goto .L192
 									end
 									// @loc webp.hydro:1519
 									addr_stack @t0, frame.l10
 									t0 = mem32[t0]
-									r_s2 := t0
+									r_s1 := t0
 									// @loc webp.hydro:1520
 									addr_stack @t0, frame.l10
 									t0 = mem32[t0 + 4]
-									r_s3 := t0
+									r_s2 := t0
 									// @loc webp.hydro:1521
-									t0 := r_s2
+									t0 := r_s1
 									mem32[r_s0] = t0
 									// @loc webp.hydro:1522
-									t0 := r_s3
+									t0 := r_s2
 									mem32[r_s0 + 4] = t0
 									// @loc webp.hydro:1523
 									t0 = 1
@@ -8053,9 +8083,9 @@ contract _hydro_cb_53
 									t0 = 1
 									mem32[r_s0 + 24] = t0
 									// @loc webp.hydro:1526
-									t0 := r_s2
+									t0 := r_s1
 									mem64[stack + frame.e0] = t0
-									t0 := r_s3
+									t0 := r_s2
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 *= t1
@@ -8073,10 +8103,10 @@ contract _hydro_cb_53
 										t0 = 1
 										mem32[r_s0 + 36] = t0
 										// @loc webp.hydro:1530
-										t0 := r_s2
+										t0 := r_s1
 										mem32[r_s0 + 48] = t0
 										// @loc webp.hydro:1531
-										t0 := r_s3
+										t0 := r_s2
 										mem32[r_s0 + 52] = t0
 										// @loc webp.hydro:1532
 										addr_stack @t0, frame.l6
@@ -8124,19 +8154,19 @@ contract _hydro_cb_53
 								// @loc webp.hydro:1548
 								addr_stack @t0, frame.l6
 								t0 = mem64[t0 + 16]
-								r_s2 := t0
+								r_s1 := t0
 								// @loc webp.hydro:1549
-								t0 = mem8[r_s2]
-								r_s3 := t0
+								t0 = mem8[r_s1]
+								r_s2 := t0
 								// @loc webp.hydro:1550
-								a0 := r_s2
+								a0 := r_s1
 								a1 = 4
 								invoke _rd_u24_le
 								t0:32 := r0:32
 								t0:32 += 1
 								mem64[stack + frame.l15] = t0
 								// @loc webp.hydro:1551
-								a0 := r_s2
+								a0 := r_s1
 								a1 = 7
 								invoke _rd_u24_le
 								t0:32 := r0:32
@@ -8166,7 +8196,7 @@ contract _hydro_cb_53
 								t0 = mem64[stack + frame.l16]
 								mem32[r_s0 + 4] = t0
 								// @loc webp.hydro:1559
-								t0 := r_s3
+								t0 := r_s2
 								t1 = 16
 								t0:32 &= t1:32
 								if t0 ~= 0 then
@@ -8175,7 +8205,7 @@ contract _hydro_cb_53
 									mem32[r_s0 + 20] = t0
 								end
 								// @loc webp.hydro:1562
-								t0 := r_s3
+								t0 := r_s2
 								t1 = 2
 								t0:32 &= t1:32
 								if t0 ~= 0 then
@@ -8184,7 +8214,7 @@ contract _hydro_cb_53
 									mem32[r_s0 + 12] = t0
 								end
 								// @loc webp.hydro:1566
-								r_s2 = 0
+								r_s1 = 0
 								// @loc webp.hydro:1567
 								t0 = 0
 								mem64[stack + frame.l18] = t0
@@ -8207,15 +8237,16 @@ contract _hydro_cb_53
 								invoke riff.reader_next
 								t0 := r0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l5] = t0
 								// @loc webp.hydro:1574
-								movi @t0, 18446744073709551612
-								if r_s1 == t0 then
+								movi @t1, 18446744073709551612
+								if t0 == t1 then
 									// @loc webp.hydro:1575
 									goto .L196
 								end
 								// @loc webp.hydro:1577
-								if r_s1 ~= 0 then
+								t0 = mem64[stack + frame.l5]
+								if t0 ~= 0 then
 									// @loc webp.hydro:1578
 									movi @t0, 18446744073709551614
 									r0 := t0
@@ -8242,30 +8273,30 @@ contract _hydro_cb_53
 										addr_stack @t0, frame.l6
 										t0 = mem64[t0 + 16]
 										t0 = mem8[t0]
-										r_s3 := t0
+										r_s2 := t0
 										// @loc webp.hydro:1588
 										addr_stack @t0, frame.l6
 										t0 = mem64[t0 + 16]
 										t0 = mem8[t0 + 1]
-										r_s4 := t0
+										r_s3 := t0
 										// @loc webp.hydro:1589
 										addr_stack @t0, frame.l6
 										t0 = mem64[t0 + 16]
 										t0 = mem8[t0 + 2]
-										mem64[stack + frame.l24] = t0
+										r_s4 := t0
 										// @loc webp.hydro:1590
 										addr_stack @t0, frame.l6
 										t0 = mem64[t0 + 16]
 										t0 = mem8[t0 + 3]
 										mem64[stack + frame.l25] = t0
 										// @loc webp.hydro:1591
-										t0 := r_s4
+										t0 := r_s3
 										t0:32 <<= 8
 										t1 := t0
-										t0 = mem64[stack + frame.l24]
+										t0 := r_s4
 										t0:32 |= t1:32
 										mem64[stack + frame.e0] = t0
-										t0 := r_s3
+										t0 := r_s2
 										t0:32 <<= 16
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
@@ -8303,39 +8334,39 @@ contract _hydro_cb_53
 											// @loc webp.hydro:1597
 											addr_stack @t0, frame.l6
 											t0 = mem64[t0 + 16]
-											r_s3 := t0
+											r_s2 := t0
 											// @loc webp.hydro:1598
-											a0 := r_s3
+											a0 := r_s2
 											a1 = 0
 											invoke _rd_u24_le
 											t0:32 := r0:32
 											t0:32 <<= 1
 											mem64[stack + frame.l27] = t0
 											// @loc webp.hydro:1599
-											a0 := r_s3
+											a0 := r_s2
 											a1 = 3
 											invoke _rd_u24_le
 											t0:32 := r0:32
 											t0:32 <<= 1
 											mem64[stack + frame.l28] = t0
 											// @loc webp.hydro:1600
-											a0 := r_s3
+											a0 := r_s2
 											a1 = 6
 											invoke _rd_u24_le
 											t0:32 := r0:32
 											t0:32 += 1
-											r_s4 := t0
+											r_s3 := t0
 											// @loc webp.hydro:1601
-											a0 := r_s3
+											a0 := r_s2
 											a1 = 9
 											invoke _rd_u24_le
 											t0:32 := r0:32
 											t0:32 += 1
-											mem64[stack + frame.l30] = t0
+											r_s4 := t0
 											// @loc webp.hydro:1602
 											t0 = mem64[stack + frame.l27]
 											mem64[stack + frame.e0] = t0
-											t0 := r_s4
+											t0 := r_s3
 											t1 := t0
 											t0 = mem64[stack + frame.e0]
 											t0 += t1
@@ -8348,7 +8379,7 @@ contract _hydro_cb_53
 											end
 											t0 = mem64[stack + frame.l28]
 											mem64[stack + frame.e0] = t0
-											t0 = mem64[stack + frame.l30]
+											t0 := r_s4
 											t1 := t0
 											t0 = mem64[stack + frame.e0]
 											t0 += t1
@@ -8366,17 +8397,17 @@ contract _hydro_cb_53
 											goto .L192
 											.L197:
 											// @loc webp.hydro:1605
-											a0 := r_s3
+											a0 := r_s2
 											a1 = 12
 											invoke _rd_u24_le
 											t0:32 := r0:32
 											mem64[stack + frame.l31] = t0
 											// @loc webp.hydro:1606
-											t0 = mem8[r_s3 + 15]
+											t0 = mem8[r_s2 + 15]
 											mem64[stack + frame.l32] = t0
 											// @loc webp.hydro:1607
 											// @loc webp.hydro:1608
-											a0 := r_s3
+											a0 := r_s2
 											addr_stack @t0, frame.l6
 											t0 = mem32[t0 + 4]
 											a1 := t0
@@ -8385,11 +8416,12 @@ contract _hydro_cb_53
 											invoke _find_anmf_bitstream
 											t0 := r0
 											t0 = sext32(t0)
-											r_s1 := t0
+											mem64[stack + frame.l5] = t0
 											// @loc webp.hydro:1609
-											if r_s1 ~= 0 then
+											if t0 ~= 0 then
 												// @loc webp.hydro:1610
-												r0 := r_s1
+												t0 = mem64[stack + frame.l5]
+												r0 := t0
 												goto .L192
 											end
 											// @loc webp.hydro:1612
@@ -8397,15 +8429,15 @@ contract _hydro_cb_53
 											t0 = mem32[t0 + 12]
 											if t0 == 0 then
 												// @loc webp.hydro:1613
-												a0 := r_s4
-												a1 = mem64[stack + frame.l30]
+												a0 := r_s3
+												a1 := r_s4
 												invoke _calc_vp8l_scratch
 												t0 := r0
-												r_s3 := t0
+												r_s2 := t0
 												// @loc webp.hydro:1614
-												if r_s3 >u r_s2 then
+												if r_s2 >u r_s1 then
 													// @loc webp.hydro:1615
-													r_s2 := r_s3
+													r_s1 := r_s2
 												end
 											else
 												// @loc webp.hydro:1618
@@ -8421,23 +8453,23 @@ contract _hydro_cb_53
 												invoke vp8.decode_header
 												t0 := r0
 												t0 = sext32(t0)
-												r_s1 := t0
+												mem64[stack + frame.l5] = t0
 												// @loc webp.hydro:1620
-												if r_s1 ~= 0 then
+												if t0 ~= 0 then
 													// @loc webp.hydro:1621
-													r0 := r_s1
+													t0 = mem64[stack + frame.l5]
+													r0 := t0
 													goto .L192
 												end
 												// @loc webp.hydro:1623
 												addr_stack @t0, frame.l35
 												t0 = mem32[t0]
-												if t0 ~= r_s4 then
+												if t0 ~= r_s3 then
 													goto .L200
 												end
 												addr_stack @t0, frame.l35
 												t0 = mem32[t0 + 4]
-												t1 = mem64[stack + frame.l30]
-												if t0 == t1 then
+												if t0 == r_s4 then
 													goto .L199
 												end
 												.L200:
@@ -8449,7 +8481,7 @@ contract _hydro_cb_53
 												// @loc webp.hydro:1626
 												addr_stack @t0, frame.l35
 												t0 = mem64[t0 + 48]
-												r_s3 := t0
+												r_s2 := t0
 												// @loc webp.hydro:1627
 												t0 = mem64[stack + frame.l27]
 												if t0 ~= 0 then
@@ -8460,19 +8492,18 @@ contract _hydro_cb_53
 													goto .L202
 												end
 												t0 = mem64[stack + frame.l15]
-												if r_s4 ~= t0 then
+												if r_s3 ~= t0 then
 													goto .L202
 												end
-												t0 = mem64[stack + frame.l30]
-												t1 = mem64[stack + frame.l16]
-												if t0 == t1 then
+												t0 = mem64[stack + frame.l16]
+												if r_s4 == t0 then
 													goto .L201
 												end
 												.L202:
 												// @loc webp.hydro:1628
-												t0 := r_s4
+												t0 := r_s3
 												mem64[stack + frame.e0] = t0
-												t0 = mem64[stack + frame.l30]
+												t0 := r_s4
 												t1 := t0
 												t0 = mem64[stack + frame.e0]
 												t0 *= t1
@@ -8481,9 +8512,9 @@ contract _hydro_cb_53
 												movi @t1, 18446744073709551608
 												t0 &= t1
 												t1 := t0
-												t0 := r_s3
+												t0 := r_s2
 												t0 += t1
-												r_s3 := t0
+												r_s2 := t0
 												.L201:
 												// @loc webp.hydro:1630
 												addr_stack @t0, frame.l33
@@ -8518,22 +8549,22 @@ contract _hydro_cb_53
 													t0:32 &= 3
 													if t0 == 1 then
 														// @loc webp.hydro:1636
-														a0 := r_s4
-														a1 = mem64[stack + frame.l30]
+														a0 := r_s3
+														a1 := r_s4
 														invoke _calc_vp8l_scratch
 														t0 := r0
 														mem64[stack + frame.l37] = t0
 														// @loc webp.hydro:1637
-														if t0 >u r_s3 then
+														if t0 >u r_s2 then
 															// @loc webp.hydro:1638
-															r_s3 = mem64[stack + frame.l37]
+															r_s2 = mem64[stack + frame.l37]
 														end
 													end
 												end
 												// @loc webp.hydro:1642
-												if r_s3 >u r_s2 then
+												if r_s2 >u r_s1 then
 													// @loc webp.hydro:1643
-													r_s2 := r_s3
+													r_s1 := r_s2
 												end
 											end
 											// @loc webp.hydro:1646
@@ -8550,10 +8581,10 @@ contract _hydro_cb_53
 												t0 = mem64[stack + frame.l28]
 												mem32[r_s0 + 44] = t0
 												// @loc webp.hydro:1650
-												t0 := r_s4
+												t0 := r_s3
 												mem32[r_s0 + 48] = t0
 												// @loc webp.hydro:1651
-												t0 = mem64[stack + frame.l30]
+												t0 := r_s4
 												mem32[r_s0 + 52] = t0
 												// @loc webp.hydro:1652
 												t0 = mem64[stack + frame.l31]
@@ -8678,13 +8709,13 @@ contract _hydro_cb_53
 									end
 									// @loc webp.hydro:1683
 									t0 = 0
-									mem64[stack + frame.l38] = t0
+									mem32[stack + frame.l38] = t0
 									// @loc webp.hydro:1684
 									t0 = 0
-									mem64[stack + frame.l39] = t0
+									mem32[stack + frame.l39] = t0
 									// @loc webp.hydro:1685
 									t0 = 0
-									mem64[stack + frame.l40] = t0
+									mem32[stack + frame.l40] = t0
 									// @loc webp.hydro:1686
 									addr_stack @t0, frame.l6
 									t0 = mem64[t0 + 16]
@@ -8707,20 +8738,21 @@ contract _hydro_cb_53
 									invoke _parse_vp8l_header
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l5] = t0
 									// @loc webp.hydro:1687
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1688
-										r0 := r_s1
+										t0 = mem64[stack + frame.l5]
+										r0 := t0
 										goto .L192
 									end
 									// @loc webp.hydro:1690
-									t0 = mem64[stack + frame.l38]
+									t0 = mem32[stack + frame.l38]
 									t1 = mem64[stack + frame.l15]
 									if t0 ~= t1 then
 										goto .L211
 									end
-									t0 = mem64[stack + frame.l39]
+									t0 = mem32[stack + frame.l39]
 									t1 = mem64[stack + frame.l16]
 									if t0 == t1 then
 										goto .L210
@@ -8732,7 +8764,7 @@ contract _hydro_cb_53
 									goto .L192
 									.L210:
 									// @loc webp.hydro:1693
-									t0 = mem64[stack + frame.l40]
+									t0 = mem32[stack + frame.l40]
 									if t0 ~= 0 then
 										// @loc webp.hydro:1694
 										t0 = 1
@@ -8745,11 +8777,11 @@ contract _hydro_cb_53
 									t0 = 1
 									mem32[r_s0 + 24] = t0
 									// @loc webp.hydro:1698
-									a0 = mem64[stack + frame.l38]
-									a1 = mem64[stack + frame.l39]
+									a0 = mem32[stack + frame.l38]
+									a1 = mem32[stack + frame.l39]
 									invoke _calc_vp8l_scratch
 									t0 := r0
-									r_s2 := t0
+									r_s1 := t0
 									// @loc webp.hydro:1699
 									t0 = mem64[stack + frame.l2]
 									if t0 == 0 then
@@ -8757,10 +8789,10 @@ contract _hydro_cb_53
 										t0 = 1
 										mem32[r_s0 + 36] = t0
 										// @loc webp.hydro:1701
-										t0 = mem64[stack + frame.l38]
+										t0 = mem32[stack + frame.l38]
 										mem32[r_s0 + 48] = t0
 										// @loc webp.hydro:1702
-										t0 = mem64[stack + frame.l39]
+										t0 = mem32[stack + frame.l39]
 										mem32[r_s0 + 52] = t0
 										// @loc webp.hydro:1703
 										addr_stack @t0, frame.l6
@@ -8808,28 +8840,29 @@ contract _hydro_cb_53
 									invoke vp8.decode_header
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l5] = t0
 									// @loc webp.hydro:1712
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc webp.hydro:1713
-										r0 := r_s1
+										t0 = mem64[stack + frame.l5]
+										r0 := t0
 										goto .L192
 									end
 									// @loc webp.hydro:1715
 									addr_stack @t0, frame.l41
 									t0 = mem32[t0]
-									r_s3 := t0
+									r_s2 := t0
 									// @loc webp.hydro:1716
 									addr_stack @t0, frame.l41
 									t0 = mem32[t0 + 4]
-									r_s4 := t0
+									r_s3 := t0
 									// @loc webp.hydro:1717
 									t0 = mem64[stack + frame.l15]
-									if r_s3 ~= t0 then
+									if r_s2 ~= t0 then
 										goto .L215
 									end
 									t0 = mem64[stack + frame.l16]
-									if r_s4 == t0 then
+									if r_s3 == t0 then
 										goto .L214
 									end
 									.L215:
@@ -8850,7 +8883,7 @@ contract _hydro_cb_53
 									// @loc webp.hydro:1723
 									addr_stack @t0, frame.l41
 									t0 = mem64[t0 + 48]
-									r_s2 := t0
+									r_s1 := t0
 									// @loc webp.hydro:1724
 									t0 = mem64[stack + frame.l21]
 									if t0 == 0 then
@@ -8863,15 +8896,15 @@ contract _hydro_cb_53
 										goto .L216
 									end
 									// @loc webp.hydro:1725
-									a0 := r_s3
-									a1 := r_s4
+									a0 := r_s2
+									a1 := r_s3
 									invoke _calc_vp8l_scratch
 									t0 := r0
-									mem64[stack + frame.l44] = t0
+									r_s4 := t0
 									// @loc webp.hydro:1726
-									if t0 >u r_s2 then
+									if r_s4 >u r_s1 then
 										// @loc webp.hydro:1727
-										r_s2 = mem64[stack + frame.l44]
+										r_s1 := r_s4
 									end
 									.L216:
 									// @loc webp.hydro:1730
@@ -8881,10 +8914,10 @@ contract _hydro_cb_53
 										t0 = 1
 										mem32[r_s0 + 36] = t0
 										// @loc webp.hydro:1732
-										t0 := r_s3
+										t0 := r_s2
 										mem32[r_s0 + 48] = t0
 										// @loc webp.hydro:1733
-										t0 := r_s4
+										t0 := r_s3
 										mem32[r_s0 + 52] = t0
 										// @loc webp.hydro:1734
 										addr_stack @t0, frame.l6
@@ -8930,7 +8963,7 @@ contract _hydro_cb_53
 									goto .L192
 								end
 								// @loc webp.hydro:1750
-								t0 := r_s2
+								t0 := r_s1
 								mem64[r_s0 + 96] = t0
 								// @loc webp.hydro:1751
 								t0 = mem32[r_s0 + 16]
@@ -9417,22 +9450,22 @@ contract _hydro_cb_53
 					// @hydro-local _build_huff_lengths n1 u32 webp.hydro 1925 0 0 88 4 2
 					// @hydro-local _build_huff_lengths n2 u32 webp.hydro 1926 0 0 96 4 2
 					// @hydro-local _build_huff_lengths new_node u32 webp.hydro 1927 1 0 0 4 6
-					// @hydro-local _build_huff_lengths overflow u32 webp.hydro 1942 1 4 0 4 6
+					// @hydro-local _build_huff_lengths overflow u32 webp.hydro 1942 1 2 0 4 6
 					// @hydro-local _build_huff_lengths li u32 webp.hydro 1943 1 0 0 4 6
-					// @hydro-local _build_huff_lengths depth u32 webp.hydro 1945 1 2 0 4 6
-					// @hydro-local _build_huff_lengths cur i32 webp.hydro 1946 1 1 0 4 6
-					// @hydro-local _build_huff_lengths target u32 webp.hydro 1961 0 0 104 4 2
+					// @hydro-local _build_huff_lengths depth u32 webp.hydro 1945 1 1 0 4 6
+					// @hydro-local _build_huff_lengths cur i32 webp.hydro 1946 0 0 104 4 2
+					// @hydro-local _build_huff_lengths target u32 webp.hydro 1961 0 0 112 4 2
 					// @hydro-local _build_huff_lengths kraft u32 webp.hydro 1962 1 2 0 4 6
 					// @hydro-local _build_huff_lengths cl u32 webp.hydro 1965 1 1 0 4 6
-					// @hydro-local _build_huff_lengths best_s u32 webp.hydro 1971 0 0 112 4 2
-					// @hydro-local _build_huff_lengths best_l u32 webp.hydro 1972 0 0 120 4 2
+					// @hydro-local _build_huff_lengths best_s u32 webp.hydro 1971 0 0 120 4 2
+					// @hydro-local _build_huff_lengths best_l u32 webp.hydro 1972 0 0 128 4 2
 					// @hydro-local _build_huff_lengths si u32 webp.hydro 1975 1 4 0 4 6
 					// @hydro-local _build_huff_lengths cl u32 webp.hydro 1976 1 1 0 4 6
-					// @hydro-local _build_huff_lengths rem u32 webp.hydro 1988 0 0 128 4 2
-					// @hydro-local _build_huff_lengths picked u32 webp.hydro 1989 0 0 136 4 2
+					// @hydro-local _build_huff_lengths rem u32 webp.hydro 1988 0 0 136 4 2
+					// @hydro-local _build_huff_lengths picked u32 webp.hydro 1989 0 0 144 4 2
 					// @hydro-local _build_huff_lengths si u32 webp.hydro 1992 1 4 0 4 6
 					// @hydro-local _build_huff_lengths cl u32 webp.hydro 1993 1 1 0 4 6
-					// @hydro-local _build_huff_lengths gain u32 webp.hydro 1995 0 0 144 4 2
+					// @hydro-local _build_huff_lengths gain u32 webp.hydro 1995 0 0 152 4 2
 					// @loc webp.hydro:1868
 					align 4
 					_build_huff_lengths:
@@ -9448,7 +9481,7 @@ contract _hydro_cb_53
 							elseif_arch aarch64
 								mov @t0, x4
 							end
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l18: u64, l24: u64, l27: u64, l28: u64, l31: u64, l32: u64, l35: u64), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l11: u64, l12: u64, l14: u64, l16: u64, l17: u64, l18: u64, l23: u64, l24: u64, l27: u64, l28: u64, l31: u64, l32: u64, l35: u64), align 16
 								r_s0 := t0
 								r_s4 := a0
 								t0:32 := a1:32
@@ -9721,7 +9754,7 @@ contract _hydro_cb_53
 								goto .L235
 								.L236:
 								// @loc webp.hydro:1942
-								r_s4 = 0
+								r_s2 = 0
 								// @loc webp.hydro:1943
 								r_s0 = 0
 								// @loc webp.hydro:1944
@@ -9730,37 +9763,37 @@ contract _hydro_cb_53
 									goto .L240
 								end
 								// @loc webp.hydro:1945
-								r_s2 = 0
+								r_s1 = 0
 								// @loc webp.hydro:1946
 								t0 := r_s0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l23] = t0
 								// @loc webp.hydro:1947
 								.L241:
-								t0 := r_s1
+								t0 = mem64[stack + frame.l23]
 								t1 = mem64[stack + frame.l6]
 								t0 = smem32[t1 + t0 * 4]
 								if t0 <s 0 then
 									goto .L242
 								end
 								// @loc webp.hydro:1948
-								t0 := r_s2
-								t0:32 += 1
-								r_s2 := t0
-								// @loc webp.hydro:1949
 								t0 := r_s1
+								t0:32 += 1
+								r_s1 := t0
+								// @loc webp.hydro:1949
+								t0 = mem64[stack + frame.l23]
 								t1 = mem64[stack + frame.l6]
 								t0 = smem32[t1 + t0 * 4]
-								r_s1 := t0
+								mem64[stack + frame.l23] = t0
 								goto .L241
 								.L242:
 								// @loc webp.hydro:1951
 								t0 = mem64[stack + frame.l2]
-								if r_s2 >u t0 then
+								if r_s1 >u t0 then
 									// @loc webp.hydro:1952
-									r_s2 = mem64[stack + frame.l2]
+									r_s1 = mem64[stack + frame.l2]
 									// @loc webp.hydro:1953
-									r_s4 = 1
+									r_s2 = 1
 								end
 								// @loc webp.hydro:1955
 								t0 := r_s0
@@ -9769,7 +9802,7 @@ contract _hydro_cb_53
 								t1 = mem64[stack + frame.l3]
 								t0 += t1
 								mem64[stack + frame.e0] = t0
-								t0 := r_s2
+								t0 := r_s1
 								t0 = zext8(t0)
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
@@ -9780,7 +9813,7 @@ contract _hydro_cb_53
 								goto .L239
 								.L240:
 								// @loc webp.hydro:1960
-								if r_s4 ~= 0 then
+								if r_s2 ~= 0 then
 									// @loc webp.hydro:1961
 									t0 = 1
 									t1 = mem64[stack + frame.l2]
@@ -10917,8 +10950,8 @@ contract _hydro_cb_53
 
 					// @hydro-local probe src const*u8 webp.hydro 2233 1 0 0 8 7
 					// @hydro-local probe src_len usize webp.hydro 2233 1 1 0 8 7
-					// @hydro-local probe rr riff.RiffReader webp.hydro 2237 0 0 0 40 2
-					// @hydro-local probe rc i32 webp.hydro 2238 1 0 0 4 6
+					// @hydro-local probe rr riff.RiffReader webp.hydro 2237 0 0 8 40 2
+					// @hydro-local probe rc i32 webp.hydro 2238 0 0 0 4 2
 					// @loc webp.hydro:2233
 					align 4
 					probe:
@@ -10927,7 +10960,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1
-							frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, l2: u8[40]), align 16
 								r_s0 := a0
 								r_s1 := a1
 								// @loc webp.hydro:2234
@@ -10952,9 +10985,9 @@ contract _hydro_cb_53
 								invoke riff.reader_open
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l3] = t0
 								// @loc webp.hydro:2239
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:2240
 									r0 = 0
 									goto .L289
@@ -10995,8 +11028,8 @@ contract _hydro_cb_53
 					// @hydro-local decode_header src const*u8 webp.hydro 2245 1 0 0 8 7
 					// @hydro-local decode_header src_len usize webp.hydro 2245 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo webp.hydro 2245 1 1 0 8 7
-					// @hydro-local decode_header meta _WebpMeta webp.hydro 2249 0 0 0 112 2
-					// @hydro-local decode_header rc i32 webp.hydro 2250 1 0 0 4 6
+					// @hydro-local decode_header meta _WebpMeta webp.hydro 2249 0 0 8 112 2
+					// @hydro-local decode_header rc i32 webp.hydro 2250 0 0 0 4 2
 					// @loc webp.hydro:2245
 					align 4
 					decode_header:
@@ -11005,7 +11038,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[112]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[112]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -11032,11 +11065,12 @@ contract _hydro_cb_53
 								invoke _scan_webp
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l4] = t0
 								// @loc webp.hydro:2251
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:2252
-									r0 := r_s0
+									t0 = mem64[stack + frame.l4]
+									r0 := t0
 									goto .L293
 								end
 								// @loc webp.hydro:2254
@@ -12215,8 +12249,8 @@ contract _hydro_cb_53
 					// @hydro-local encode vp8l_dst *u8 webp.hydro 2646 0 0 368 8 2
 					// @hydro-local encode vp8l_cap u64 webp.hydro 2647 1 2 0 8 6
 					// @hydro-local encode vhdr u32 webp.hydro 2654 1 0 0 4 6
-					// @hydro-local encode bw _BitWriter webp.hydro 2660 0 0 448 40 2
-					// @hydro-local encode td _EncTreeData webp.hydro 2672 0 0 488 24 2
+					// @hydro-local encode bw _BitWriter webp.hydro 2660 0 0 464 40 2
+					// @hydro-local encode td _EncTreeData webp.hydro 2672 0 0 504 24 2
 					// @hydro-local encode ti u64 webp.hydro 2699 1 2 0 8 6
 					// @hydro-local encode t u64 webp.hydro 2701 1 0 0 8 6
 					// @hydro-local encode mlen u32 webp.hydro 2703 1 3 0 4 6
@@ -12234,11 +12268,11 @@ contract _hydro_cb_53
 					// @hydro-local encode r u64 webp.hydro 2727 0 0 432 8 2
 					// @hydro-local encode b u64 webp.hydro 2728 0 0 440 8 2
 					// @hydro-local encode a u64 webp.hydro 2729 1 0 0 8 6
-					// @hydro-local encode vp8l_len u64 webp.hydro 2746 1 2 0 8 6
-					// @hydro-local encode rw riff.RiffWriter webp.hydro 2754 0 0 512 32 2
-					// @hydro-local encode rrc i32 webp.hydro 2755 1 0 0 4 6
+					// @hydro-local encode vp8l_len u64 webp.hydro 2746 1 0 0 8 6
+					// @hydro-local encode rw riff.RiffWriter webp.hydro 2754 0 0 528 32 2
+					// @hydro-local encode rrc i32 webp.hydro 2755 0 0 448 4 2
 					// @hydro-local encode total_bytes usize webp.hydro 2763 1 0 0 8 6
-					// @hydro-local encode fin_rc i32 webp.hydro 2763 1 2 0 4 6
+					// @hydro-local encode fin_rc i32 webp.hydro 2763 0 0 456 4 2
 					// @loc webp.hydro:2460
 					align 4
 					encode:
@@ -12247,7 +12281,7 @@ contract _hydro_cb_53
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l22: u64, l25: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l37: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l69: u64, l70: u64, l71: u64, l72: u64, l75: u64, l76: u64, l77: u64, l80: u64, l81: u64, l64: u8[40], l65: u8[24], l84: u8[32]), outargs 48, align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l1: u64, l2: u64, l3: u64, l4: u64, l7: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l20: u64, l22: u64, l25: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l37: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l69: u64, l70: u64, l71: u64, l72: u64, l75: u64, l76: u64, l77: u64, l80: u64, l81: u64, l85: u64, l87: u64, l64: u8[40], l65: u8[24], l84: u8[32]), outargs 48, align 16
 								r_s1 := a0
 								// @loc webp.hydro:2461
 								if r_s1 == 0 then
@@ -12773,13 +12807,13 @@ contract _hydro_cb_53
 									r_s4 := t0
 									// @loc webp.hydro:2594
 									t0 = 0
-									mem64[stack + frame.l42] = t0
+									mem32[stack + frame.l42] = t0
 									// @loc webp.hydro:2595
 									t0 = 0
-									mem64[stack + frame.l43] = t0
+									mem32[stack + frame.l43] = t0
 									// @loc webp.hydro:2596
 									t0 = 0
-									mem64[stack + frame.l44] = t0
+									mem32[stack + frame.l44] = t0
 									// @loc webp.hydro:2597
 									a0 := r_s3
 									addr_stack @t0, frame.l42
@@ -12790,13 +12824,13 @@ contract _hydro_cb_53
 									a3 := t0
 									invoke _lz77_prefix_encode
 									// @loc webp.hydro:2598
-									t0 = mem64[stack + frame.l42]
+									t0 = mem32[stack + frame.l42]
 									t0:32 += 256
 									t0 <<= 2
 									t1 = mem64[stack + frame.l28]
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 = mem64[stack + frame.l42]
+									t0 = mem32[stack + frame.l42]
 									t0:32 += 256
 									t1 = mem64[stack + frame.l28]
 									t0 = mem32[t1 + t0 * 4]
@@ -12811,13 +12845,13 @@ contract _hydro_cb_53
 									mem64[stack + frame.l45] = t0
 									// @loc webp.hydro:2601
 									t0 = 0
-									mem64[stack + frame.l46] = t0
+									mem32[stack + frame.l46] = t0
 									// @loc webp.hydro:2602
 									t0 = 0
-									mem64[stack + frame.l47] = t0
+									mem32[stack + frame.l47] = t0
 									// @loc webp.hydro:2603
 									t0 = 0
-									mem64[stack + frame.l48] = t0
+									mem32[stack + frame.l48] = t0
 									// @loc webp.hydro:2604
 									a0 = mem64[stack + frame.l45]
 									addr_stack @t0, frame.l46
@@ -12828,7 +12862,7 @@ contract _hydro_cb_53
 									a3 := t0
 									invoke _lz77_prefix_encode
 									// @loc webp.hydro:2605
-									t0 = mem64[stack + frame.l46]
+									t0 = mem32[stack + frame.l46]
 									if t0 >=u 40 then
 										// @loc webp.hydro:2606
 										movi @t0, 18446744073709551614
@@ -12836,12 +12870,12 @@ contract _hydro_cb_53
 										goto .L327
 									end
 									// @loc webp.hydro:2608
-									t0 = mem64[stack + frame.l46]
+									t0 = mem32[stack + frame.l46]
 									t0 <<= 2
 									t1 = mem64[stack + frame.l32]
 									t0 += t1
 									mem64[stack + frame.e0] = t0
-									t0 = mem64[stack + frame.l46]
+									t0 = mem32[stack + frame.l46]
 									t1 = mem64[stack + frame.l32]
 									t0 = mem32[t1 + t0 * 4]
 									t0:32 += 1
@@ -13352,13 +13386,13 @@ contract _hydro_cb_53
 									mem64[stack + frame.l69] = t0
 									// @loc webp.hydro:2706
 									t0 = 0
-									mem64[stack + frame.l70] = t0
+									mem32[stack + frame.l70] = t0
 									// @loc webp.hydro:2707
 									t0 = 0
-									mem64[stack + frame.l71] = t0
+									mem32[stack + frame.l71] = t0
 									// @loc webp.hydro:2708
 									t0 = 0
-									mem64[stack + frame.l72] = t0
+									mem32[stack + frame.l72] = t0
 									// @loc webp.hydro:2709
 									a0 := r_s3
 									addr_stack @t0, frame.l70
@@ -13369,7 +13403,7 @@ contract _hydro_cb_53
 									a3 := t0
 									invoke _lz77_prefix_encode
 									// @loc webp.hydro:2710
-									t0 = mem64[stack + frame.l70]
+									t0 = mem32[stack + frame.l70]
 									t0:32 += 256
 									r_s3 := t0
 									// @loc webp.hydro:2711
@@ -13385,8 +13419,8 @@ contract _hydro_cb_53
 									// @loc webp.hydro:2712
 									addr_stack @t0, frame.l64
 									a0 := t0
-									a1 = mem64[stack + frame.l71]
-									a2 = mem64[stack + frame.l72]
+									a1 = mem32[stack + frame.l71]
+									a2 = mem32[stack + frame.l72]
 									invoke _bw_put
 									// @loc webp.hydro:2714
 									a0 = mem64[stack + frame.l1]
@@ -13396,13 +13430,13 @@ contract _hydro_cb_53
 									r_s3 := t0
 									// @loc webp.hydro:2715
 									t0 = 0
-									mem64[stack + frame.l75] = t0
+									mem32[stack + frame.l75] = t0
 									// @loc webp.hydro:2716
 									t0 = 0
-									mem64[stack + frame.l76] = t0
+									mem32[stack + frame.l76] = t0
 									// @loc webp.hydro:2717
 									t0 = 0
-									mem64[stack + frame.l77] = t0
+									mem32[stack + frame.l77] = t0
 									// @loc webp.hydro:2718
 									a0 := r_s3
 									addr_stack @t0, frame.l75
@@ -13413,7 +13447,7 @@ contract _hydro_cb_53
 									a3 := t0
 									invoke _lz77_prefix_encode
 									// @loc webp.hydro:2719
-									t0 = mem64[stack + frame.l75]
+									t0 = mem32[stack + frame.l75]
 									if t0 >=u 40 then
 										// @loc webp.hydro:2720
 										movi @t0, 18446744073709551614
@@ -13423,11 +13457,11 @@ contract _hydro_cb_53
 									// @loc webp.hydro:2722
 									addr_stack @t0, frame.l64
 									a0 := t0
-									t0 = mem64[stack + frame.l75]
+									t0 = mem32[stack + frame.l75]
 									t1 = mem64[stack + frame.l60]
 									t0 = mem32[t1 + t0 * 4]
 									a1 := t0
-									t0 = mem64[stack + frame.l75]
+									t0 = mem32[stack + frame.l75]
 									t1 = mem64[stack + frame.l55]
 									t0 = mem8[t1 + t0]
 									a2 := t0
@@ -13435,8 +13469,8 @@ contract _hydro_cb_53
 									// @loc webp.hydro:2723
 									addr_stack @t0, frame.l64
 									a0 := t0
-									a1 = mem64[stack + frame.l76]
-									a2 = mem64[stack + frame.l77]
+									a1 = mem32[stack + frame.l76]
+									a2 = mem32[stack + frame.l77]
 									invoke _bw_put
 								else
 									// @loc webp.hydro:2725
@@ -13541,10 +13575,10 @@ contract _hydro_cb_53
 								addr_stack @t0, frame.l64
 								t0 = mem64[t0 + 16]
 								t0 += 5
-								r_s2 := t0
+								r_s0 := t0
 								// @loc webp.hydro:2747
 								movi @t0, 4294967295
-								if r_s2 >u t0 then
+								if r_s0 >u t0 then
 									// @loc webp.hydro:2748
 									movi @t0, 18446744073709551611
 									r0 := t0
@@ -13562,9 +13596,9 @@ contract _hydro_cb_53
 								invoke riff.writer_init
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l85] = t0
 								// @loc webp.hydro:2756
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:2757
 									movi @t0, 18446744073709551612
 									r0 := t0
@@ -13576,14 +13610,14 @@ contract _hydro_cb_53
 								movi @a1, 1278758998
 								t0 = mem64[stack + frame.l61]
 								a2 := t0
-								t0:32 := r_s2:32
+								t0:32 := r_s0:32
 								a3 := t0
 								invoke riff.writer_append_chunk
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l85] = t0
 								// @loc webp.hydro:2760
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:2761
 									movi @t0, 18446744073709551612
 									r0 := t0
@@ -13596,9 +13630,9 @@ contract _hydro_cb_53
 								r_s0 := r0
 								t0 := r1
 								t0 = sext32(t0)
-								r_s2 := t0
+								mem64[stack + frame.l87] = t0
 								// @loc webp.hydro:2764
-								if r_s2 ~= 0 then
+								if t0 ~= 0 then
 									// @loc webp.hydro:2765
 									movi @t0, 18446744073709551612
 									r0 := t0
@@ -13621,7 +13655,7 @@ contract _hydro_cb_53
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=03845e91ea91166df0407e590c9540ed7a6bdf9ff835fbab6dfc3d609181edc9
-					// @hydro-input kind=asm path=std/parse/riff.asm ver=1.0.0 blake3=59f7ec033dd3274441c81e80ee41742445e7692c8b93df39d2af39d51993f19d
+					// @hydro-input kind=asm path=std/image/vp8.asm ver=1.0.0 blake3=0ccfec826cf16b1525960d5c2e0dc24d0838269d69fd29fb427f47b609adbe91
+					// @hydro-input kind=asm path=std/parse/riff.asm ver=1.0.0 blake3=17263aa9ab34123b06d230495c0b2328e9e4f283a69e0c658eb80ab696554970
 					// @hydro-input kind=hydro path=webp.hydro ver=1.0.0 blake3=a43d53eb05ec616fd6cbb2e1a5df4f8f0285421c634ce5d7ec7be2f8e81ff4d1
 					// @hydro-provenance-end

@@ -1,15 +1,15 @@
 # Reusable PBR Material Format (`.kmat`) & glTF 2.0 / GLB 2.0 Library
 
-Sapphire provides two freestanding Layer 0/1 graphics libraries built directly on top of Sapphire's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/gfx/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`sapphire advise --contracts`):
+Sapphire provides two freestanding Layer 0/1 graphics libraries built directly on top of Sapphire's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/math/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`sapphire advise --contracts`):
 
-- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading (`8` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
-- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/gfx/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker (`16` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
+- **`std/scene/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading (`8` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
+- **`std/scene/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/math/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker (`16` contracts in `region text, requires=asimd`; Layer 0 constants/structs are dual-arch `aarch64`/`x86`, Layer 1 routines are AArch64).
 
-> **Required region emits**: Programs calling `std/gfx/material.asm` must also emit `prs.text` + `prs.text_fp`; programs calling `std/gfx/gltf.asm` must emit `prs.text`, `prs.text_fp`, `json.text`, `json.text_fp`, `m3d.text`, `mat.text`, and `gltf.text`. See [`docs/json-and-parse.md`](json-and-parse.md) for the underlying parsing libraries.
+> **Required region emits**: Programs calling `std/scene/material.asm` must also emit `prs.text` + `prs.text_fp`; programs calling `std/scene/gltf.asm` must emit `prs.text`, `prs.text_fp`, `json.text`, `json.text_fp`, `m3d.text`, `mat.text`, and `gltf.text`. See [`docs/json-and-parse.md`](json-and-parse.md) for the underlying parsing libraries.
 
 ---
 
-## 1. Reusable Material Format (`std/gfx/material.asm`)
+## 1. Reusable Material Format (`std/scene/material.asm`)
 
 ### `MaterialPbr` Layout (64 bytes = 4 × `vec4`, 16-byte GPU uniform aligned)
 
@@ -63,7 +63,7 @@ Parsed into `MaterialPbr` via `mat.parse_text(src, src_len, mat_out*) -> 1|0`.
 
 ---
 
-## 2. Freestanding glTF 2.0 / GLB 2.0 Library (`std/gfx/gltf.asm`)
+## 2. Freestanding glTF 2.0 / GLB 2.0 Library (`std/scene/gltf.asm`)
 
 - **Caller-owned `GltfAsset` (8,368 bytes)**: Zero internal heap allocation (`32` bufferViews, `64` accessors, `16` `MaterialPbr` materials, `16` meshes, `32` primitives, `32` hierarchical nodes).
 - **Entry points**:
@@ -73,9 +73,9 @@ Parsed into `MaterialPbr` via `mat.parse_text(src, src_len, mat_out*) -> 1|0`.
   - `gltf.extract_primitive(asset*, prim_idx, verts_out*, max_verts, idx_out*, max_idx, out_nv_ni*) -> 1|0`: Extracts `POSITION`, optional `NORMAL`, `TEXCOORD_0` (`f32`/`u8n`/`u16n`), `COLOR_0` (`VEC3`/`VEC4` `f32`/`u8n`/`u16n`, default white), and expands `u8`/`u16`/`u32` (or sequential) indices into `u32[]` with strict bounds and primitive-restart sentinel rejection.
   - `gltf.bake_adreno_vertices(verts_in*, count, mat_or_null*, model_mat_or_null*, cam_pos3*, light_dir3*, out_32b*) -> 1|0`: Transforms positions by `model_mat`, transforms normals by the 3×3 cofactor (inverse-transpose) matrix, shades via `mat.shade_lit`, and outputs 32-byte `AdrenoVertex` records directly consumable by `std/gpu/adreno/gfx.asm`.
 
-## 3. Freestanding Image Codec & Procedural Textures (`std/gfx/image.asm`)
+## 3. Freestanding Image Codecs & Procedural Textures (`std/image/`)
 
-Zero-dependency Layer 1 RGBA8 image library (`5/5` contracts PROVEN in pure-scalar `region text`, Layer 0 constants/structs dual-arch `aarch64`/`x86`, Layer 1 routines dual-arch via `std/gfx/image_abisysv_x64.asm`, 0 bytes emitted on import, preserves `x18`):
+Zero-dependency Layer 1 RGBA8 image library (`std/image/{types,qoi,tga,png,proc}.asm`, 0 bytes emitted on import, pin-safe across all 6 ABIs):
 
 - `img.encode_qoi(rgba*, w, h, dst*, dst_cap) -> bytes|0` & `img.decode_qoi(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Lossless QOI (Quite OK Image) encoder/decoder implementing all 6 opcodes (`RUN`, `INDEX`, `DIFF`, `LUMA`, `RGB`, `RGBA`).
 - `img.decode_tga(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Truevision TGA 24-bit BGR & 32-bit BGRA decoder supporting uncompressed (type 2) and RLE (type 10), bottom-up and top-down origins.

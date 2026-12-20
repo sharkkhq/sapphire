@@ -385,7 +385,7 @@ import "std/crypto/ct.asm" as ct
 import "std/crypto/sha256.asm" as sha256
 import "std/enc/rans.asm" as rans
 import "std/enc/transforms.asm" as transforms
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/unicode.asm" as uni
 import "std/net/tls13.asm" as tls13
 import "std/net/tls13_record.asm" as tls13_rec
@@ -429,7 +429,6 @@ emit codec.rodata
 emit enigma.rodata
 emit des.rodata
 emit tiger.rodata
-emit png.rodata
 emit uni.rodata
 emit uni.rodata_props
 emit sha512.rodata

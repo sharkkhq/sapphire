@@ -1,0 +1,385 @@
+// std/scene/pbr_bsdf.hydro — Layer 1: Freestanding Principled PBR BSDF (Eval + Importance Sampling + MIS)
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Features:
+//   - make_onb(n, out_t, out_b): Duff et al. 2017 branchless orthonormal basis
+//   - fresnel_schlick(cos_t, f0): scalar & RGB Schlick Fresnel
+//   - fresnel_metal_f82(cos_t, base, edge_tint): Adobe/OpenPBR F82-tint conductor Fresnel
+//   - fresnel_dielectric(cos_i, eta_i, eta_t): exact unpolarized dielectric Fresnel
+//   - ggx_d(ndh, alpha) & smith_g2(ndv, ndl, alpha): Trowbridge-Reitz NDF + height-correlated Smith G2
+//   - power_heuristic(pdf_a, pdf_b): Veach beta=2 MIS weight
+//   - regularize_roughness(rough, after_diffuse, min_blur): path-space roughness regularization
+//   - eval_bsdf(desc, out_eval): Principled metallic-roughness + clearcoat + sheen BSDF eval + PDF
+//   - sample_bsdf(desc, out_sample): importance sampling (cosine diffuse + GGX VNDF/NDF specular + clearcoat)
+
+module_version 1, 0, 0
+
+export const PI:     f64 = 3.14159265358979323846
+export const INV_PI: f64 = 0.31830988618379067154
+
+export struct Material
+	base_rgb:        [3]f32
+	metallic:        f32
+	roughness:       f32
+	ior:             f32
+	clearcoat:       f32
+	clearcoat_rough: f32
+	sheen_rgb:       [3]f32
+	sheen_rough:     f32
+	edge_tint:       [3]f32  // F82 conductor grazing tint (set to base_rgb for standard Schlick)
+	_pad:            f32
+end
+
+export struct EvalDesc
+	mat: *const Material
+	n:   [3]f64              // unit shading normal
+	wo:  [3]f64              // unit outgoing (view) direction
+	wi:  [3]f64              // unit incoming (light) direction
+end
+
+export struct EvalOut
+	f_rgb: [3]f64            // BSDF value f(wo, wi) (without cos_theta_i)
+	pdf:   f64               // combined solid-angle sampling PDF p(wi | wo)
+end
+
+export struct SampleDesc
+	mat: *const Material
+	n:   [3]f64
+	wo:  [3]f64
+	u0:  f64                 // uniform random [0, 1) for lobe selection
+	u1:  f64                 // uniform random [0, 1)
+	u2:  f64                 // uniform random [0, 1)
+end
+
+export struct SampleOut
+	wi:     [3]f64
+	weight: [3]f64           // throughput weight = f(wo, wi) * |n.wi| / pdf
+	pdf:    f64
+	valid:  u32
+	_pad:   u32
+end
+
+const assert(sizeof(Material) == 64)
+const assert(sizeof(EvalOut) == 32)
+const assert(sizeof(SampleOut) == 64)
+
+region text
+
+function _clamp(x: f64, lo: f64, hi: f64): f64
+	if not (x == x) or x < lo then return lo end
+	if x > hi then return hi end
+	return x
+end
+
+function _sqrt(x: f64): f64
+	if not (x == x) or x <= 0.0 then return 0.0 end
+	local r: f64 = x
+	if r < 1.0 then r = 1.0 end
+	for _ in 0 ..< 20 do
+		r = 0.5 * (r + x / r)
+	end
+	return r
+end
+
+// Fast minimax sin/cos on [-pi, pi] accurate to < 1e-11
+function _sin_cos(ang_in: f64): (f64, f64)
+	local two_pi: f64 = 6.28318530717958647692
+	local half_pi: f64 = 1.57079632679489661923
+	local x: f64 = ang_in
+	local k: i64 = (x / two_pi) as i64
+	x -= (k as f64) * two_pi
+	if x > PI then x -= two_pi elseif x < -PI then x += two_pi end
+	local s_sign: f64 = 1.0
+	local c_sign: f64 = 1.0
+	if x < 0.0 then x = -x; s_sign = -1.0 end
+	if x > half_pi then x = PI - x; c_sign = -1.0 end
+	local x2: f64 = x * x
+	// Degree-11 Taylor for sin, degree-10 Taylor for cos on [0, pi/2] (err < 2e-11)
+	local s: f64 = x * (1.0 + x2 * (-0.16666666666666666 + x2 * (0.008333333333333333 + x2 * (-0.0001984126984126984 + x2 * (0.000002755731922398589 - 2.505210838544172e-8 * x2)))))
+	local c: f64 = 1.0 + x2 * (-0.5 + x2 * (0.041666666666666664 + x2 * (-0.001388888888888889 + x2 * (0.0000248015873015873 - 2.755731922398589e-7 * x2))))
+	return s * s_sign, c * c_sign
+end
+
+export function make_onb(n: *const f64, out_t: *f64, out_b: *f64)
+	if (n as usize) == 0 or (out_t as usize) == 0 or (out_b as usize) == 0 then return end
+	local nx: f64 = n[0]; local ny: f64 = n[1]; local nz: f64 = n[2]
+	local sign: f64 = 1.0
+	if nz < 0.0 then sign = -1.0 end
+	local a: f64 = -1.0 / (sign + nz)
+	local b: f64 = nx * ny * a
+	out_t[0] = 1.0 + sign * nx * nx * a
+	out_t[1] = sign * b
+	out_t[2] = -sign * nx
+	out_b[0] = b
+	out_b[1] = sign + ny * ny * a
+	out_b[2] = -ny
+end
+
+export function fresnel_schlick(cos_t: f64, f0: f64): f64
+	local m: f64 = _clamp(1.0 - cos_t, 0.0, 1.0)
+	local m2: f64 = m * m
+	return f0 + (1.0 - f0) * m2 * m2 * m
+end
+
+// Adobe / OpenPBR F82-tint conductor Fresnel (Hoffman 2019)
+export function fresnel_metal_f82(cos_t: f64, f0: f64, f82: f64): f64
+	local mu: f64 = _clamp(cos_t, 0.0, 1.0)
+	local om: f64 = 1.0 - mu
+	local om2: f64 = om * om
+	local om5: f64 = om2 * om2 * om
+	local sch: f64 = f0 + (1.0 - f0) * om5
+	// At cos_t = 1/7 (81.8 deg), b = mu * (1-mu)^6 peaks at (1/7)*(6/7)^6 = 0.05665278...
+	// 1 / ((1/7) * (6/7)^6) = 17.651384...
+	local f_sch_82: f64 = f0 + (1.0 - f0) * 0.46266436603796037 // (6/7)^5
+	local b: f64 = 17.65138408304498 * (f_sch_82 - f82)
+	local res: f64 = sch - b * mu * om5 * om
+	return _clamp(res, 0.0, 1.0)
+end
+
+export function fresnel_dielectric(cos_i_in: f64, eta_i_in: f64, eta_t_in: f64): f64
+	local ci: f64 = _clamp(cos_i_in, -1.0, 1.0)
+	local ei: f64 = eta_i_in
+	local et: f64 = eta_t_in
+	if ci < 0.0 then
+		ci = -ci
+		local tmp: f64 = ei; ei = et; et = tmp
+	end
+	if et <= 1.0e-9 or ei <= 1.0e-9 then return 1.0 end
+	local sin_t_sq: f64 = (ei / et) * (ei / et) * (1.0 - ci * ci)
+	if sin_t_sq >= 1.0 then return 1.0 end
+	local ct: f64 = _sqrt(1.0 - sin_t_sq)
+	local r_parl: f64 = (et * ci - ei * ct) / (et * ci + ei * ct)
+	local r_perp: f64 = (ei * ci - et * ct) / (ei * ci + et * ct)
+	return 0.5 * (r_parl * r_parl + r_perp * r_perp)
+end
+
+export function ggx_d(ndh: f64, alpha: f64): f64
+	if not (ndh > 0.0) then return 0.0 end
+	local a: f64 = _clamp(alpha, 0.0005, 1.0)
+	local a2: f64 = a * a
+	local d: f64 = ndh * ndh * (a2 - 1.0) + 1.0
+	local denom: f64 = PI * d * d
+	if not (denom > 1.0e-30) then return 0.0 end
+	return a2 / denom
+end
+
+export function smith_g2(ndv: f64, ndl: f64, alpha: f64): f64
+	if not (ndv > 0.0) or not (ndl > 0.0) then return 0.0 end
+	local a2: f64 = _clamp(alpha, 0.0005, 1.0)
+	a2 = a2 * a2
+	local gv: f64 = ndl * _sqrt(a2 + (1.0 - a2) * ndv * ndv)
+	local gl: f64 = ndv * _sqrt(a2 + (1.0 - a2) * ndl * ndl)
+	local denom: f64 = gv + gl
+	if not (denom > 1.0e-30) then return 0.0 end
+	return (2.0 * ndv * ndl) / denom
+end
+
+export function power_heuristic(pdf_a: f64, pdf_b: f64): f64
+	if not (pdf_a > 0.0) then return 0.0 end
+	local a2: f64 = pdf_a * pdf_a
+	local b2: f64 = 0.0
+	if pdf_b > 0.0 then b2 = pdf_b * pdf_b end
+	local den: f64 = a2 + b2
+	if den <= 1.0e-30 then return 0.0 end
+	return a2 / den
+end
+
+export function regularize_roughness(rough: f64, after_diffuse: u32, min_blur: f64): f64
+	local r: f64 = _clamp(rough, 0.001, 1.0)
+	if after_diffuse ~= 0 then
+		local mb: f64 = _clamp(min_blur, 0.0, 1.0)
+		if r < mb then r = mb end
+	end
+	return r
+end
+
+function _lobe_weights(m: *const Material, out_w: *f64)
+	local met: f64 = _clamp(m.metallic as f64, 0.0, 1.0)
+	local cc: f64 = _clamp(m.clearcoat as f64, 0.0, 1.0)
+	local w_diff: f64 = (1.0 - met) * 0.5
+	local w_spec: f64 = 0.5 + 0.5 * met
+	local w_cc: f64 = 0.25 * cc
+	local s: f64 = w_diff + w_spec + w_cc
+	if s <= 1.0e-12 then
+		out_w[0] = 0.5; out_w[1] = 0.5; out_w[2] = 0.0
+		return
+	end
+	out_w[0] = w_diff / s; out_w[1] = w_spec / s; out_w[2] = w_cc / s
+end
+
+export function eval_bsdf(desc: *const EvalDesc, out: *EvalOut)
+	if (desc as usize) == 0 or (out as usize) == 0 or (desc.mat as usize) == 0 then return end
+	local m: *const Material = desc.mat
+	local nx: f64 = desc.n[0]; local ny: f64 = desc.n[1]; local nz: f64 = desc.n[2]
+	local v_x: f64 = desc.wo[0]; local v_y: f64 = desc.wo[1]; local v_z: f64 = desc.wo[2]
+	local l_x: f64 = desc.wi[0]; local l_y: f64 = desc.wi[1]; local l_z: f64 = desc.wi[2]
+
+	local ndv: f64 = nx * v_x + ny * v_y + nz * v_z
+	local ndl: f64 = nx * l_x + ny * l_y + nz * l_z
+	if not (ndv > 1.0e-8) or not (ndl > 1.0e-8) then
+		out.f_rgb[0] = 0.0; out.f_rgb[1] = 0.0; out.f_rgb[2] = 0.0; out.pdf = 0.0
+		return
+	end
+
+	local hx: f64 = v_x + l_x; local hy: f64 = v_y + l_y; local hz: f64 = v_z + l_z
+	local hl: f64 = _sqrt(hx * hx + hy * hy + hz * hz)
+	if not (hl > 1.0e-12) then
+		out.f_rgb[0] = 0.0; out.f_rgb[1] = 0.0; out.f_rgb[2] = 0.0; out.pdf = 0.0
+		return
+	end
+	hx /= hl; hy /= hl; hz /= hl
+	local ndh: f64 = _clamp(nx * hx + ny * hy + nz * hz, 0.0, 1.0)
+	local vdh: f64 = _clamp(v_x * hx + v_y * hy + v_z * hz, 0.0, 1.0)
+
+	local met: f64 = _clamp(m.metallic as f64, 0.0, 1.0)
+	local rgh: f64 = _clamp(m.roughness as f64, 0.02, 1.0)
+	local alpha: f64 = rgh * rgh
+	local ior: f64 = _clamp(m.ior as f64, 1.0, 3.0)
+	local f0_d: f64 = (ior - 1.0) / (ior + 1.0)
+	f0_d = f0_d * f0_d
+
+	local br: f64 = _clamp(m.base_rgb[0] as f64, 0.0, 1.0)
+	local bg: f64 = _clamp(m.base_rgb[1] as f64, 0.0, 1.0)
+	local bb: f64 = _clamp(m.base_rgb[2] as f64, 0.0, 1.0)
+	local er: f64 = _clamp(m.edge_tint[0] as f64, 0.0, 1.0)
+	local eg: f64 = _clamp(m.edge_tint[1] as f64, 0.0, 1.0)
+	local eb: f64 = _clamp(m.edge_tint[2] as f64, 0.0, 1.0)
+
+	// Blend dielectric Schlick Fresnel & F82-tint conductor Fresnel
+	local f_die: f64 = fresnel_schlick(vdh, f0_d)
+	local fr: f64 = (1.0 - met) * f_die + met * fresnel_metal_f82(vdh, br, er)
+	local fg: f64 = (1.0 - met) * f_die + met * fresnel_metal_f82(vdh, bg, eg)
+	local fb: f64 = (1.0 - met) * f_die + met * fresnel_metal_f82(vdh, bb, eb)
+
+	// Base GGX specular
+	local d_ggx: f64 = ggx_d(ndh, alpha)
+	local g_ggx: f64 = smith_g2(ndv, ndl, alpha)
+	local spec_k: f64 = (d_ggx * g_ggx) / (4.0 * ndv * ndl)
+
+	// Diffuse (energy-conserving Lambertian scaled by (1 - met) * (1 - f_die))
+	local kd: f64 = (1.0 - met) * (1.0 - f_die) * INV_PI
+	local out_r: f64 = kd * br + spec_k * fr
+	local out_g: f64 = kd * bg + spec_k * fg
+	local out_b: f64 = kd * bb + spec_k * fb
+
+	// Optional grazing sheen (velvet/fabric)
+	local sr: f64 = _clamp(m.sheen_rgb[0] as f64, 0.0, 1.0)
+	local sg: f64 = _clamp(m.sheen_rgb[1] as f64, 0.0, 1.0)
+	local sb: f64 = _clamp(m.sheen_rgb[2] as f64, 0.0, 1.0)
+	if sr > 1.0e-5 or sg > 1.0e-5 or sb > 1.0e-5 then
+		local om: f64 = 1.0 - vdh
+		local om5: f64 = om * om * om * om * om
+		local sk: f64 = om5 * INV_PI
+		out_r += sr * sk; out_g += sg * sk; out_b += sb * sk
+	end
+
+	// Optional dielectric clearcoat (IOR 1.5 -> F0 = 0.04)
+	local cc: f64 = _clamp(m.clearcoat as f64, 0.0, 1.0)
+	local d_cc: f64 = 0.0
+	if cc > 1.0e-5 then
+		local ccr: f64 = _clamp(m.clearcoat_rough as f64, 0.02, 1.0)
+		local cca: f64 = ccr * ccr
+		d_cc = ggx_d(ndh, cca)
+		local g_cc: f64 = smith_g2(ndv, ndl, cca)
+		local f_cc: f64 = fresnel_schlick(vdh, 0.04) * cc
+		local atten: f64 = 1.0 - f_cc
+		local coat_s: f64 = (d_cc * g_cc * f_cc) / (4.0 * ndv * ndl)
+		out_r = out_r * atten + coat_s
+		out_g = out_g * atten + coat_s
+		out_b = out_b * atten + coat_s
+	end
+
+	// Combined mixture PDF
+	local lw: [3]f64
+	_lobe_weights(m, &lw[0])
+	local pdf_diff: f64 = ndl * INV_PI
+	local pdf_spec: f64 = (d_ggx * ndh) / (4.0 * vdh + 1.0e-12)
+	local pdf_cc: f64 = 0.0
+	if cc > 1.0e-5 then
+		pdf_cc = (d_cc * ndh) / (4.0 * vdh + 1.0e-12)
+	end
+
+	out.f_rgb[0] = out_r
+	out.f_rgb[1] = out_g
+	out.f_rgb[2] = out_b
+	out.pdf = lw[0] * pdf_diff + lw[1] * pdf_spec + lw[2] * pdf_cc
+end
+
+export function sample_bsdf(desc: *const SampleDesc, out: *SampleOut)
+	if (desc as usize) == 0 or (out as usize) == 0 or (desc.mat as usize) == 0 then return end
+	out.valid = 0; out.pdf = 0.0
+	out.weight[0] = 0.0; out.weight[1] = 0.0; out.weight[2] = 0.0
+
+	local m: *const Material = desc.mat
+	local ndv: f64 = desc.n[0] * desc.wo[0] + desc.n[1] * desc.wo[1] + desc.n[2] * desc.wo[2]
+	if not (ndv > 1.0e-8) then return end
+
+	local t: [3]f64; local b: [3]f64
+	make_onb(&desc.n[0], &t[0], &b[0])
+
+	local lw: [3]f64
+	_lobe_weights(m, &lw[0])
+	local w_diff: f64 = lw[0]
+	local w_spec: f64 = lw[1]
+	local u0: f64 = _clamp(desc.u0, 0.0, 0.999999999)
+	local u1: f64 = _clamp(desc.u1, 0.0, 0.999999999)
+	local u2: f64 = _clamp(desc.u2, 0.0, 0.999999999)
+
+	local wix: f64 = 0.0; local wiy: f64 = 0.0; local wiz: f64 = 0.0
+
+	if u0 < w_diff then
+		// Cosine-weighted hemisphere sample
+		local r: f64 = _sqrt(u1)
+		local phi: f64 = 2.0 * PI * u2
+		local sp, cp = _sin_cos(phi)
+		local lx: f64 = r * cp
+		local ly: f64 = r * sp
+		local lz: f64 = _sqrt(_clamp(1.0 - u1, 0.0, 1.0))
+		wix = t[0] * lx + b[0] * ly + desc.n[0] * lz
+		wiy = t[1] * lx + b[1] * ly + desc.n[1] * lz
+		wiz = t[2] * lx + b[2] * ly + desc.n[2] * lz
+	else
+		// GGX NDF half-vector sample (base specular or clearcoat)
+		local rgh: f64 = _clamp(m.roughness as f64, 0.02, 1.0)
+		if u0 >= w_diff + w_spec then
+			rgh = _clamp(m.clearcoat_rough as f64, 0.02, 1.0)
+		end
+		local a2: f64 = rgh * rgh * rgh * rgh
+		local cos2_t: f64 = (1.0 - u1) / (1.0 + (a2 - 1.0) * u1)
+		local cos_t: f64 = _sqrt(_clamp(cos2_t, 0.0, 1.0))
+		local sin_t: f64 = _sqrt(_clamp(1.0 - cos2_t, 0.0, 1.0))
+		local phi: f64 = 2.0 * PI * u2
+		local sp, cp = _sin_cos(phi)
+		local hx: f64 = t[0] * (sin_t * cp) + b[0] * (sin_t * sp) + desc.n[0] * cos_t
+		local hy: f64 = t[1] * (sin_t * cp) + b[1] * (sin_t * sp) + desc.n[1] * cos_t
+		local hz: f64 = t[2] * (sin_t * cp) + b[2] * (sin_t * sp) + desc.n[2] * cos_t
+		local vdh: f64 = desc.wo[0] * hx + desc.wo[1] * hy + desc.wo[2] * hz
+		if not (vdh > 1.0e-8) then return end
+		wix = 2.0 * vdh * hx - desc.wo[0]
+		wiy = 2.0 * vdh * hy - desc.wo[1]
+		wiz = 2.0 * vdh * hz - desc.wo[2]
+	end
+
+	local ndl: f64 = desc.n[0] * wix + desc.n[1] * wiy + desc.n[2] * wiz
+	if not (ndl > 1.0e-8) then return end
+
+	local ed: EvalDesc
+	ed.mat = m
+	ed.n[0] = desc.n[0]; ed.n[1] = desc.n[1]; ed.n[2] = desc.n[2]
+	ed.wo[0] = desc.wo[0]; ed.wo[1] = desc.wo[1]; ed.wo[2] = desc.wo[2]
+	ed.wi[0] = wix; ed.wi[1] = wiy; ed.wi[2] = wiz
+	local eo: EvalOut
+	eval_bsdf(&ed, &eo)
+	if not (eo.pdf > 1.0e-12) then return end
+
+	out.wi[0] = wix; out.wi[1] = wiy; out.wi[2] = wiz
+	local k: f64 = ndl / eo.pdf
+	out.weight[0] = eo.f_rgb[0] * k
+	out.weight[1] = eo.f_rgb[1] * k
+	out.weight[2] = eo.f_rgb[2] * k
+	out.pdf = eo.pdf
+	out.valid = 1
+end
+
+end

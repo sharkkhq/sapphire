@@ -28,10 +28,10 @@ NEW_MODS=(
 	std/ds/heap.asm
 )
 UPD_MODS=(
-	std/slab.asm
+	std/alloc/slab.asm
 	std/ds/bytebuf.asm
 	std/mem.asm
-	std/arena.asm
+	std/alloc/arena.asm
 	std/ds/hashmap.asm
 	std/ds/interner.asm
 )
@@ -42,8 +42,8 @@ trap 'rm -rf "$TMP"' EXIT
 echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/mem.asm" as mem
-import "std/arena.asm" as arena
-import "std/slab.asm" as slab
+import "std/alloc/arena.asm" as arena
+import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/hashmap.asm" as hm
 import "std/ds/interner.asm" as strint
@@ -98,8 +98,8 @@ cat > "$TMP/emit_all_6abi.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/os/vm.asm" as vm
 import "std/mem.asm" as mem
-import "std/arena.asm" as arena
-import "std/slab.asm" as slab
+import "std/alloc/arena.asm" as arena
+import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/hashmap.asm" as hm
 import "std/ds/interner.asm" as strint
@@ -156,8 +156,8 @@ done
 echo "=== 4. Hydro FFI Check Importing All 10 Modules ==="
 cat > "$TMP/hydro_imports.hydro" <<'EOF'
 import "std/mem.asm" as mem
-import "std/arena.asm" as arena
-import "std/slab.asm" as slab
+import "std/alloc/arena.asm" as arena
+import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/hashmap.asm" as hm
 import "std/ds/interner.asm" as strint
@@ -188,8 +188,8 @@ import "std/os/vm.asm" as vm
 import "std/os/sync_linux.asm" as sync
 import "std/os/thread.asm" as thr
 import "std/mem.asm" as mem
-import "std/arena.asm" as arena
-import "std/slab.asm" as slab
+import "std/alloc/arena.asm" as arena
+import "std/alloc/slab.asm" as slab
 import "std/ds/bytebuf.asm" as bb
 import "std/ds/hashmap.asm" as hm
 import "std/ds/interner.asm" as strint

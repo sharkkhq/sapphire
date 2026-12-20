@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_gfx_sdf.sh — Dual-arch verification of std/gfx/sdf.asm (#73)
+# tests/test_std_gfx_sdf.sh — Dual-arch verification of std/draw2d/sdf.asm (#73)
 # Verifies: 0-byte import guarantee, zero syscalls, 41/41 PROVEN contracts on sysv_x64 + aapcs64,
 # Hydro interop (with canonical diamond blit.BlitSurface identity), and live dual-arch execution
 # of disc+ring zero-halo invariant, vgrad round-rect, single-pass bezel, long thin aa_seg16,
@@ -17,7 +17,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee & Freestanding Check ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/sdf.asm" as sdf
+import "std/draw2d/sdf.asm" as sdf
 EOF
 for target in aapcs64 sysv_x64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
@@ -27,15 +27,15 @@ for target in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gfx/sdf.asm"; then
-    echo "FAIL: std/gfx/sdf.asm must have 0 syscall instructions"; exit 1
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/draw2d/sdf.asm"; then
+    echo "FAIL: std/draw2d/sdf.asm must have 0 syscall instructions"; exit 1
 fi
-echo "PASS: std/gfx/sdf.asm emits 0 bytes on import and has 0 syscalls."
+echo "PASS: std/draw2d/sdf.asm emits 0 bytes on import and has 0 syscalls."
 
 echo "=== 2. Dual-Arch Contract Verification ==="
 cat > "$TMP/chk_sdf.asm" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/sdf.asm" as sdf
+import "std/draw2d/blit.asm" as blit
+import "std/draw2d/sdf.asm" as sdf
 org 0x400000
 emit blit.text
 emit sdf.text
@@ -57,8 +57,8 @@ if [ ! -x "$HYDRO" ]; then
 fi
 
 cat > "$TMP/sdf_tests.hydro" <<'EOF'
-import "std/gfx/blit.asm" as blt
-import "std/gfx/sdf.asm" as sdf
+import "std/draw2d/blit.asm" as blt
+import "std/draw2d/sdf.asm" as sdf
 
 region text
 export function run_sdf_all(pix_a: *u32, pix_b: *u32): u64
@@ -196,8 +196,8 @@ EOF
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/gfx/blit.asm" as blit
-import "std/gfx/sdf.asm" as sdf
+import "std/draw2d/blit.asm" as blit
+import "std/draw2d/sdf.asm" as sdf
 import "sdf_tests.asm" as app
 
 org 0x400000

@@ -98,7 +98,7 @@ python3 "$ROOT/tools/svg2sapphire.py" \
 
 echo "=== 3. Import-Only 0-Byte Guarantee & PIC org-Invariance Check ==="
 cat > "$TMP/import_only.asm" <<EOF
-import "std/gfx/icon.asm" as ico
+import "std/draw2d/icon.asm" as ico
 import "$TMP/ui_icons.asm" as atlas
 EOF
 
@@ -131,7 +131,7 @@ echo "PASS: 0-byte import & 100% PIC org-invariance verified on aapcs64 & sysv_x
 
 echo "=== 4. Multi-Target Contract Verification ==="
 cat > "$TMP/check_icon.asm" <<EOF
-import "std/gfx/icon.asm" as ico
+import "std/draw2d/icon.asm" as ico
 import "$TMP/ui_icons.asm" as atlas
 
 org 0x400000
@@ -158,7 +158,7 @@ echo "=== 5. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
 cat > "$TMP/test_icon.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/gfx/icon.asm" as ico
+import "std/draw2d/icon.asm" as ico
 import "$TMP/ui_icons.asm" as atlas
 
 org 0x400000

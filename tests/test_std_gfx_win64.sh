@@ -16,19 +16,20 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Pin-Safety Check across ALL 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/sdf.asm" as sdf
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/icon.asm" as icon
-import "std/gfx/qoi.asm" as qoi
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/material.asm" as mat
-import "std/gfx/gltf.asm" as gltf
-import "std/gfx/png.asm" as png
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/sdf.asm" as sdf
+import "std/font/boxdraw.asm" as bd
+import "std/draw2d/icon.asm" as icon
+import "std/image/types.asm" as it
+import "std/image/qoi.asm" as qoi
+import "std/image/proc.asm" as iproc
+import "std/math/math3d.asm" as m3d
+import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/scene/material.asm" as mat
+import "std/scene/gltf.asm" as gltf
+import "std/image/png.asm" as png
 
 assert m3d.Vec3.SIZE == 12
 assert m3d.Vec4.SIZE == 16
@@ -50,18 +51,18 @@ echo "=== 2. Emitted 6-ABI Contract & Pin-Safety Proofs (--contracts --pin-safe)
 cat > "$TMP/emit_all_gfx.asm" <<'EOF'
 import "std/parse.asm" as prs
 import "std/json.asm" as js
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/sdf.asm" as sdf
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/icon.asm" as icon
-import "std/gfx/qoi.asm" as qoi
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/material.asm" as mat
-import "std/gfx/gltf.asm" as gltf
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/sdf.asm" as sdf
+import "std/font/boxdraw.asm" as bd
+import "std/draw2d/icon.asm" as icon
+import "std/image/qoi.asm" as qoi
+import "std/image/proc.asm" as iproc
+import "std/math/math3d.asm" as m3d
+import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/scene/material.asm" as mat
+import "std/scene/gltf.asm" as gltf
 
 org 0x400000
 emit prs.text
@@ -75,7 +76,7 @@ emit sdf.text
 emit bd.text
 emit icon.text
 emit qoi.text
-emit img.text
+emit iproc.text
 emit m3d.text
 emit f57.text
 emit mesh.text
@@ -104,19 +105,20 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/parse.asm" as prs
 import "std/json.asm" as js
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/sdf.asm" as sdf
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/icon.asm" as icon
-import "std/gfx/qoi.asm" as qoi
-import "std/gfx/png.asm" as png
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/material.asm" as mat
-import "std/gfx/gltf.asm" as gltf
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/sdf.asm" as sdf
+import "std/font/boxdraw.asm" as bd
+import "std/draw2d/icon.asm" as icon
+import "std/image/types.asm" as it
+import "std/image/qoi.asm" as qoi
+import "std/image/png.asm" as png
+import "std/image/proc.asm" as iproc
+import "std/math/math3d.asm" as m3d
+import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/scene/material.asm" as mat
+import "std/scene/gltf.asm" as gltf
 
 VADDR = 0x400000
 org VADDR
@@ -341,7 +343,7 @@ _start:
 	call ttf.draw_tofu
 	call check_sentinels
 
-	// ---- 5. image.generate_checker (6 args) + image.encode_qoi (5 args) + image.decode_qoi (5 args) ----
+	// ---- 5 & 6. iproc.generate_checker (6 args) + qoi.encode + qoi.decode ----
 	call load_sentinels
 	lea rcx, [rel fb]
 	mov rdx, 8
@@ -351,63 +353,52 @@ _start:
 	mov [rsp + 32], r10
 	mov r10d, 0xffaabbcc
 	mov [rsp + 40], r10
-	call img.generate_checker
+	call iproc.generate_checker
 	call check_sentinels
 	cmp rax, 1
 	jne .fail_5
 
+	lea r10, [rel img_ed]
+	lea r11, [rel fb]
+	mov [r10 + it.EncodeDesc.src], r11
+	lea r11, [rel qoi_buf]
+	mov [r10 + it.EncodeDesc.dst], r11
+	mov qword [r10 + it.EncodeDesc.dst_capacity], 1024
+	lea r11, [rel out_len]
+	mov [r10 + it.EncodeDesc.out_bytes], r11
+	mov dword [r10 + it.EncodeDesc.width], 8
+	mov dword [r10 + it.EncodeDesc.height], 8
+	mov dword [r10 + it.EncodeDesc.src_format], it.FMT_RGBA8
 	call load_sentinels
-	lea rcx, [rel fb]
-	mov rdx, 8
-	mov r8, 8
-	lea r9, [rel qoi_buf]
-	mov qword [rsp + 32], 1024
-	call img.encode_qoi
+	lea rcx, [rel img_ed]
+	call qoi.encode
 	call check_sentinels
-	cmp rax, 22
+	test eax, eax
+	jnz .fail_5
+	mov r12, [rel out_len]
+	cmp r12, 22
 	jb .fail_5
-	mov r12, rax
 
+	lea r10, [rel img_dd]
+	lea r11, [rel qoi_buf]
+	mov [r10 + it.DecodeDesc.src], r11
+	mov [r10 + it.DecodeDesc.src_len], r12
+	lea r11, [rel fb2]
+	mov [r10 + it.DecodeDesc.dst], r11
+	mov qword [r10 + it.DecodeDesc.dst_capacity], 256
+	lea r11, [rel img_info]
+	mov [r10 + it.DecodeDesc.info_out], r11
+	mov dword [r10 + it.DecodeDesc.desired_format], it.FMT_RGBA8
 	call load_sentinels
-	lea rcx, [rel qoi_buf]
-	mov rdx, r12
-	lea r8, [rel fb2]
-	mov r9, 256
-	lea r10, [rel img_info]
-	mov [rsp + 32], r10
-	call img.decode_qoi
+	lea rcx, [rel img_dd]
+	call qoi.decode
 	call check_sentinels
-	cmp rax, 1
-	jne .fail_5
+	test eax, eax
+	jnz .fail_6
 	lea r10, [rel fb]
 	lea r11, [rel fb2]
 	mov eax, [r10]
 	cmp eax, [r11]
-	jne .fail_5
-
-	// ---- 6. qoi.encode_rgba8 (5 args) + qoi.decode_rgba8 (5 args) ----
-	call load_sentinels
-	lea rcx, [rel fb]
-	mov edx, 8
-	mov r8d, 8
-	lea r9, [rel qoi_buf]
-	mov qword [rsp + 32], 1024
-	call qoi.encode_rgba8
-	call check_sentinels
-	cmp rdx, 1
-	jne .fail_6
-	mov r12, rax
-
-	call load_sentinels
-	lea rcx, [rel qoi_buf]
-	mov rdx, r12
-	lea r8, [rel fb2]
-	mov r9, 256
-	lea r10, [rel qoi_info]
-	mov [rsp + 32], r10
-	call qoi.decode_rgba8
-	call check_sentinels
-	cmp rax, 1
 	jne .fail_6
 
 	// ---- 7. math3d (identity, rot_y, mul, orbit_mvp_f32, inverse) with xmm6..xmm15 sentinels! ----
@@ -626,43 +617,54 @@ _start:
 	call sdf.disc_ring
 	call check_sentinels
 
-	// ---- 13. png.encode (6 args) + png.decode (6 args) RGBA8 round-trip ----
-	lea r10, [rel png_scratch]
+	// ---- 13. png.encode + png.decode RGBA8 round-trip ----
+	lea r10, [rel png_ed]
+	lea r11, [rel fb]
+	mov [r10 + it.EncodeDesc.src], r11
+	lea r11, [rel png_buf]
+	mov [r10 + it.EncodeDesc.dst], r11
+	mov qword [r10 + it.EncodeDesc.dst_capacity], 1024
 	lea r11, [rel png_sbuf]
-	mov qword [r10 + png.PngScratch.buf], r11
-	mov qword [r10 + png.PngScratch.cap], 16384
+	mov [r10 + it.EncodeDesc.scratch_ptr], r11
+	mov qword [r10 + it.EncodeDesc.scratch_len], 16384
+	lea r11, [rel out_len]
+	mov [r10 + it.EncodeDesc.out_bytes], r11
+	mov dword [r10 + it.EncodeDesc.width], 4
+	mov dword [r10 + it.EncodeDesc.height], 4
+	mov dword [r10 + it.EncodeDesc.src_format], it.FMT_RGBA8
 
 	call load_sentinels
-	lea rcx, [rel fb]
-	mov edx, 4
-	mov r8d, 4
-	lea r9, [rel png_buf]
-	mov qword [rsp + 32], 1024
-	lea r10, [rel png_scratch]
-	mov [rsp + 40], r10
+	lea rcx, [rel png_ed]
 	call png.encode
 	call check_sentinels
-	cmp rdx, 1
-	jne .fail_13
-	mov r12, rax
+	test eax, eax
+	jnz .fail_13
+	mov r12, [rel out_len]
+
+	lea r10, [rel png_dd]
+	lea r11, [rel png_buf]
+	mov [r10 + it.DecodeDesc.src], r11
+	mov [r10 + it.DecodeDesc.src_len], r12
+	lea r11, [rel fb2]
+	mov [r10 + it.DecodeDesc.dst], r11
+	mov qword [r10 + it.DecodeDesc.dst_capacity], 256
+	lea r11, [rel png_sbuf]
+	mov [r10 + it.DecodeDesc.scratch_ptr], r11
+	mov qword [r10 + it.DecodeDesc.scratch_len], 16384
+	lea r11, [rel png_info]
+	mov [r10 + it.DecodeDesc.info_out], r11
+	mov dword [r10 + it.DecodeDesc.desired_format], it.FMT_RGBA8
 
 	call load_sentinels
-	lea rcx, [rel png_buf]
-	mov rdx, r12
-	lea r8, [rel fb2]
-	mov r9, 256
-	lea r10, [rel png_info]
-	mov [rsp + 32], r10
-	lea r10, [rel png_scratch]
-	mov [rsp + 40], r10
+	lea rcx, [rel png_dd]
 	call png.decode
 	call check_sentinels
-	cmp rax, 1
-	jne .fail_13
+	test eax, eax
+	jnz .fail_13
 	lea r10, [rel png_info]
-	cmp dword [r10 + png.PngInfo.width], 4
+	cmp dword [r10 + it.ImageInfo.width], 4
 	jne .fail_13
-	cmp dword [r10 + png.PngInfo.height], 4
+	cmp dword [r10 + it.ImageInfo.height], 4
 	jne .fail_13
 	lea r10, [rel fb]
 	lea r11, [rel fb2]
@@ -711,7 +713,6 @@ _start:
 	jmp do_exit
 
 emit deflate.rodata
-emit png.rodata
 emit prs.text
 emit prs.text_fp
 emit js.text
@@ -725,7 +726,7 @@ emit bd.text
 emit icon.text
 emit qoi.text
 emit png.text
-emit img.text
+emit iproc.text
 emit m3d.text
 emit f57.text
 emit mesh.text
@@ -768,8 +769,10 @@ fb_big:       reserve u32[2048]
 mask_a:       reserve u8[64]
 mask_b:       reserve u8[64]
 qoi_buf:      reserve u8[1024]
-img_info:     reserve u8[16]
-qoi_info:     reserve u8[16]
+img_info:     reserve it.ImageInfo
+img_ed:       reserve it.EncodeDesc
+img_dd:       reserve it.DecodeDesc
+out_len:      reserve u64
 mat_a:        reserve f32[16]
 mat_b:        reserve f32[16]
 mat_c:        reserve f32[16]
@@ -783,8 +786,9 @@ gltf_idx:     reserve u32[16]
 gltf_nv_ni:   reserve u32[4]
 adreno_out:   reserve u8[256]
 disc_op:      reserve u8[32]
-png_scratch:  reserve u8[16]
-png_info:     reserve u8[16]
+png_ed:       reserve it.EncodeDesc
+png_dd:       reserve it.DecodeDesc
+png_info:     reserve it.ImageInfo
 png_buf:      reserve u8[1024]
 png_sbuf:     reserve u8[16384]
 _mem_end:

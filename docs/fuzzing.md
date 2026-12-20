@@ -40,7 +40,7 @@ make fuzz
 | `parse` | `t_parse.asm` | 2000 | Ground-truth `u32`/`u64`/`i64`/`hex`/`f64`/`f32` round-trips, overflow/syntax negative oracle, `-0.0` & subnormals, mutated guard-page slices |
 | `json` | `t_json.asm` | 1500 | Ground-truth `JsonWriter` → `json.validate`/`json.parse`/`json.skip_value`/DOM/`json.unescape` round-trip, UTF-16 surrogates, depth 64/65, tight `cap`, RFC 8259 negative oracle |
 | `material` | `t_material.asm` | 1500 | `.kmat` text/binary unaligned round-trip, `mat.validate`, degenerate-vector GGX shading finiteness, `math3d` `M^T*N == I` + `dst==src` aliasing |
-| `image` | `t_image.asm` | 1500 | `std/gfx/image.asm` (`img.encode_qoi`/`decode_qoi`, `img.decode_tga`) lossless round-trip across all opcodes, TGA 24/32-bit raw & RLE ground-truth, adversarial mutated/truncated guard-page streams |
+| `image` | `t_image.asm` | 1500 | `std/image/{qoi,tga}.asm` (`qoi.encode`/`decode`, `tga.decode`) lossless round-trip across all opcodes, TGA 24/32-bit raw & RLE ground-truth, adversarial mutated/truncated guard-page streams |
 | `gltf` | `t_gltf.asm` | 1000 | Valid GLB 2.0 hierarchy/extract/bake (`gltf.parse_glb`, `gltf.extract_primitive`, `gltf.bake_adreno_vertices`) ground-truth + cyclic/OOB/`matrix`+TRS/alignment negative oracle + mutated GLB guard pages |
 | `gpu_mem` | `t_gpu_mem.asm` | 500 | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
 | `gpu_ir` | `t_gpu_ir.asm` | 1000 | Structured + raw random `ShaderIr` → `ir3` + `spirv` + `amd/rdna` lowering, native SPIR-V 1.0 structural/merge-CFG validator, 256B RDNA/`ir3` alignment & register/unit bounds, tight `cap` |

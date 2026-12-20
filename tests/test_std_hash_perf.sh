@@ -32,8 +32,8 @@ echo "=== 2. Dual-Arch Bit-Exact Parity (Scalar vs AVX2 on x86-64, Scalar vs ASI
 cat > "$TMP/parity.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
 import "std/hash/xxhash.asm" as xxhash
 import "std/hash/crc32.asm" as crc32
 import "std/hash/crc32c.asm" as crc32c

@@ -6,39 +6,40 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import & Layer 1 Freestanding Boundary ==="
-for mod in geom pixel dispatch; do
+for modpath in std/math/geom.asm std/draw2d/pixel.asm std/arch/dispatch.asm; do
+	mod=$(basename "$modpath" .asm)
 	cat > "$TMP/imp_${mod}.asm" <<EOF
-import "std/simd/${mod}.asm" as m
+import "${modpath}" as m
 EOF
 	for tgt in sysv_x64 aapcs64; do
 		./sapphire build --target "$tgt" "$TMP/imp_${mod}.asm" -o "$TMP/imp_${mod}_${tgt}.bin"
 		sz=$(wc -c < "$TMP/imp_${mod}_${tgt}.bin")
 		if [ "$sz" -ne 0 ]; then
-			echo "FAIL: importing std/simd/${mod}.asm emitted $sz bytes on $tgt"
+			echo "FAIL: importing ${modpath} emitted $sz bytes on $tgt"
 			exit 1
 		fi
 	done
-	if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' "std/simd/${mod}.asm"; then
-		echo "FAIL: std/simd/${mod}.asm must be Layer 1 freestanding"
+	if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' "${modpath}"; then
+		echo "FAIL: ${modpath} must be Layer 1 freestanding"
 		exit 1
 	fi
 done
 echo "PASS: 0-byte import and freestanding verified for geom, pixel, dispatch!"
 
 echo "=== 2. 6-ABI Contract, Pin-Safe, Lint & Fmt Verification ==="
-for mod in geom pixel dispatch; do
+for modpath in std/math/geom.asm std/draw2d/pixel.asm std/arch/dispatch.asm; do
 	./sapphire check \
 		--target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt \
-		"std/simd/${mod}.asm"
+		"${modpath}"
 done
 echo "PASS: All 6-ABI contracts proven with 0 findings!"
 
 echo "=== 3. Zero-advise:ignore Consumer Dispatch Static Check ==="
 cat > "$TMP/dispatch_consumer.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
-import "std/simd/pixel.asm" as px
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
+import "std/draw2d/pixel.asm" as px
 
 contract cb_unpack
 	callback
@@ -108,10 +109,10 @@ echo "PASS: Consumer dispatch verified with ZERO advise:ignore annotations!"
 
 echo "=== 4. Dual-Arch C Reference Differential & Edge-Case Tests ==="
 cat > "$TMP/lib_wrap.asm" <<'EOF'
-import "std/simd/cpu.asm" as cpu
-import "std/simd/dispatch.asm" as disp
-import "std/simd/geom.asm" as geom
-import "std/simd/pixel.asm" as px
+import "std/arch/cpu.asm" as cpu
+import "std/arch/dispatch.asm" as disp
+import "std/math/geom.asm" as geom
+import "std/draw2d/pixel.asm" as px
 
 export k_cpu_features, function
 export k_cpu_has_avx2, function

@@ -1,5 +1,5 @@
 // std/audio/vorbis.asm — Layer 1: Freestanding Vorbis I Audio Decoder
-// Dependencies: std/audio/types.asm, std/audio/ogg.asm, std/enc/bitstream.asm, std/math_f64_bits.asm
+// Dependencies: std/audio/types.asm, std/audio/ogg.asm, std/enc/bitstream.asm, std/math/f64_bits.asm
 // Zero OS imports, zero syscalls, zero heap, zero hidden globals, 0 bytes on import, pin-safe.
 // Regions: rodata, text
 
@@ -8,7 +8,7 @@ module_version 1, 0, 0
 import "types.asm" as at
 import "ogg.asm" as ogg
 import "../enc/bitstream.asm" as bs
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ============================================================================
 // Public Constants

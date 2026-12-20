@@ -1,6 +1,6 @@
 // tools/formats/jpeg_img.hydro — Freestanding Layer 1 Uniform JPEG Codec
 // Pure Layer 1: zero OS imports, zero heap, zero global mutable state, 0 bytes on import, pin-safe.
-// Decodes via std/gfx/jpeg.asm (Baseline SOF0/SOF1 + Progressive SOF2), scans JPEG APP1 EXIF
+// Decodes via std/image/jpeg_core.asm (Baseline SOF0/SOF1 + Progressive SOF2), scans JPEG APP1 EXIF
 // orientation via std/parse/tiff_ifd.asm, applies rotation via std/image/pixel.asm, and includes
 // a complete freestanding ITU-T T.81 Baseline JPEG (SOF0, 4:4:4 YCbCr / 1-comp grayscale) encoder
 // with deterministic fixed-point integer 8x8 FDCT, Annex K quantization scaling and Huffman tables.
@@ -8,7 +8,7 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/gfx/jpeg.asm" as gjpeg
+import "std/image/jpeg_core.asm" as gjpeg
 import "std/parse/tiff_ifd.asm" as tif
 import "std/image/pixel.asm" as px
 

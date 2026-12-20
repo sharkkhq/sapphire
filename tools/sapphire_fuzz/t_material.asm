@@ -1,13 +1,13 @@
 // tools/sapphire_fuzz/t_material.asm
-// Fuzz target "material" — tests std/gfx/material.asm (.kmat binary/text round-trip, NaN/Inf/flag
-// validation, GGX shading finiteness on degenerate vectors) AND (on AArch64) std/gfx/math3d.asm
+// Fuzz target "material" — tests std/scene/material.asm (.kmat binary/text round-trip, NaN/Inf/flag
+// validation, GGX shading finiteness on degenerate vectors) AND (on AArch64) std/math/math3d.asm
 // (M^T * N == I inverse-transpose algebraic identity + dst==src aliasing bit-identity).
 
 import "std/mem.asm" as mem
 if_arch aarch64
-    import "std/gfx/math3d.asm" as m3d
+    import "std/math/math3d.asm" as m3d
 end
-import "std/gfx/material.asm" as mat
+import "std/scene/material.asm" as mat
 import "core.asm" as fc
 
 if_arch x86

@@ -6,8 +6,8 @@ module_version 1, 0, 0
 
 import "std/image/types.asm" as it
 import "std/image/etc.asm" as etc
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tex_codec
 
 const _PVR_MAGIC_LE: u32 = 0x03525650 // 'P', 'V', 'R', 0x03
 const _PVR_MAGIC_BE: u32 = 0x50565203 // reversed endian

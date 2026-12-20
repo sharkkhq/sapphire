@@ -1605,7 +1605,7 @@ contract _hydro_cb_167
 
 		// @hydro-local _wrap_time time f32 ergo_anim.hydro 201 3 4 0 4 7
 		// @hydro-local _wrap_time dur f32 ergo_anim.hydro 201 3 3 0 4 7
-		// @hydro-local _wrap_time k i32 ergo_anim.hydro 203 2 3 0 4 6
+		// @hydro-local _wrap_time k i32 ergo_anim.hydro 203 0 0 0 4 2
 		// @hydro-local _wrap_time t f32 ergo_anim.hydro 204 3 2 0 4 6
 		// @loc ergo_anim.hydro:201
 		align 4
@@ -1614,159 +1614,159 @@ contract _hydro_cb_167
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let r0 @ abi.ret0, r1 @ abi.ret1
 				let t0 @ abi.t0, t1 @ abi.t1
-				let r_s8 @ abi.arg3
-				if_arch aarch64
-					fmov s4, @a0:32
-				elseif_arch x86
-					movd xmm4, @a0:32
+				frame locals(l2: u64), align 16
+					if_arch aarch64
+						fmov s4, @a0:32
+					elseif_arch x86
+						movd xmm4, @a0:32
+					end
+					if_arch aarch64
+						fmov s3, @a1:32
+					elseif_arch x86
+						movd xmm3, @a1:32
+					end
+					// @loc ergo_anim.hydro:202
+					movi @t0, 897988541
+					if_arch aarch64
+						fmov s1, @t0:32
+					elseif_arch x86
+						movd xmm1, @t0:32
+					end
+					if_arch aarch64
+						fcmp s3, s1
+						b.hi .L38
+					elseif_arch x86
+						ucomiss xmm1, xmm3
+						jb .L38
+					end
+					r0 = 0
+					goto .L37
+					.L38:
+					// @loc ergo_anim.hydro:203
+					if_arch aarch64
+						fmov s0, s4
+					elseif_arch x86
+						movss xmm0, xmm4
+					end
+					if_arch aarch64
+						fdiv s0, s0, s3
+					elseif_arch x86
+						divss xmm0, xmm3
+					end
+					if_arch aarch64
+						fmov @t0:32, s0
+					elseif_arch x86
+						movd @t0:32, xmm0
+					end
+					if_arch aarch64
+						fmov s0, @t0:32
+						fcvtzs @t0, s0
+					elseif_arch x86
+						movd xmm0, @t0:32
+						cvttss2si @t0, xmm0
+					end
+					t0 = sext32(t0)
+					mem64[stack + frame.l2] = t0
+					// @loc ergo_anim.hydro:204
+					if_arch aarch64
+						scvtf s0, @t0
+						fmov @t0:32, s0
+					elseif_arch x86
+						cvtsi2ss xmm0, @t0
+						movd @t0:32, xmm0
+					end
+					if_arch aarch64
+						fmov s0, @t0:32
+					elseif_arch x86
+						movd xmm0, @t0:32
+					end
+					if_arch aarch64
+						fmul s0, s0, s3
+					elseif_arch x86
+						mulss xmm0, xmm3
+					end
+					if_arch aarch64
+						fmov s1, s4
+					elseif_arch x86
+						movss xmm1, xmm4
+					end
+					if_arch aarch64
+						fsub s0, s1, s0
+					elseif_arch x86
+						subss xmm1, xmm0
+						movss xmm0, xmm1
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					// @loc ergo_anim.hydro:205
+					if_arch aarch64
+						fmov s1, wzr
+					elseif_arch x86
+						xorps xmm1, xmm1
+					end
+					if_arch aarch64
+						fcmp s2, s1
+						b.pl .L39
+					elseif_arch x86
+						ucomiss xmm1, xmm2
+						jbe .L39
+					end
+					// @loc ergo_anim.hydro:206
+					if_arch aarch64
+						fmov s0, s2
+					elseif_arch x86
+						movss xmm0, xmm2
+					end
+					if_arch aarch64
+						fadd s0, s0, s3
+					elseif_arch x86
+						addss xmm0, xmm3
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					goto .L40
+					.L39:
+					// @loc ergo_anim.hydro:207
+					if_arch aarch64
+						fcmp s2, s3
+						b.lt .L41
+					elseif_arch x86
+						ucomiss xmm2, xmm3
+						jb .L41
+					end
+					// @loc ergo_anim.hydro:208
+					if_arch aarch64
+						fmov s0, s2
+					elseif_arch x86
+						movss xmm0, xmm2
+					end
+					if_arch aarch64
+						fsub s0, s0, s3
+					elseif_arch x86
+						subss xmm0, xmm3
+					end
+					if_arch aarch64
+						fmov s2, s0
+					elseif_arch x86
+						movss xmm2, xmm0
+					end
+					.L41:
+					.L40:
+					// @loc ergo_anim.hydro:210
+					if_arch aarch64
+						fmov @t0:32, s2
+					elseif_arch x86
+						movd @t0:32, xmm2
+					end
+					r0 := t0
+					.L37:
 				end
-				if_arch aarch64
-					fmov s3, @a1:32
-				elseif_arch x86
-					movd xmm3, @a1:32
-				end
-				// @loc ergo_anim.hydro:202
-				movi @t0, 897988541
-				if_arch aarch64
-					fmov s1, @t0:32
-				elseif_arch x86
-					movd xmm1, @t0:32
-				end
-				if_arch aarch64
-					fcmp s3, s1
-					b.hi .L38
-				elseif_arch x86
-					ucomiss xmm1, xmm3
-					jb .L38
-				end
-				r0 = 0
-				goto .L37
-				.L38:
-				// @loc ergo_anim.hydro:203
-				if_arch aarch64
-					fmov s0, s4
-				elseif_arch x86
-					movss xmm0, xmm4
-				end
-				if_arch aarch64
-					fdiv s0, s0, s3
-				elseif_arch x86
-					divss xmm0, xmm3
-				end
-				if_arch aarch64
-					fmov @t0:32, s0
-				elseif_arch x86
-					movd @t0:32, xmm0
-				end
-				if_arch aarch64
-					fmov s0, @t0:32
-					fcvtzs @t0, s0
-				elseif_arch x86
-					movd xmm0, @t0:32
-					cvttss2si @t0, xmm0
-				end
-				t0 = sext32(t0)
-				r_s8 := t0
-				// @loc ergo_anim.hydro:204
-				t0 := r_s8
-				if_arch aarch64
-					scvtf s0, @t0
-					fmov @t0:32, s0
-				elseif_arch x86
-					cvtsi2ss xmm0, @t0
-					movd @t0:32, xmm0
-				end
-				if_arch aarch64
-					fmov s0, @t0:32
-				elseif_arch x86
-					movd xmm0, @t0:32
-				end
-				if_arch aarch64
-					fmul s0, s0, s3
-				elseif_arch x86
-					mulss xmm0, xmm3
-				end
-				if_arch aarch64
-					fmov s1, s4
-				elseif_arch x86
-					movss xmm1, xmm4
-				end
-				if_arch aarch64
-					fsub s0, s1, s0
-				elseif_arch x86
-					subss xmm1, xmm0
-					movss xmm0, xmm1
-				end
-				if_arch aarch64
-					fmov s2, s0
-				elseif_arch x86
-					movss xmm2, xmm0
-				end
-				// @loc ergo_anim.hydro:205
-				if_arch aarch64
-					fmov s1, wzr
-				elseif_arch x86
-					xorps xmm1, xmm1
-				end
-				if_arch aarch64
-					fcmp s2, s1
-					b.pl .L39
-				elseif_arch x86
-					ucomiss xmm1, xmm2
-					jbe .L39
-				end
-				// @loc ergo_anim.hydro:206
-				if_arch aarch64
-					fmov s0, s2
-				elseif_arch x86
-					movss xmm0, xmm2
-				end
-				if_arch aarch64
-					fadd s0, s0, s3
-				elseif_arch x86
-					addss xmm0, xmm3
-				end
-				if_arch aarch64
-					fmov s2, s0
-				elseif_arch x86
-					movss xmm2, xmm0
-				end
-				goto .L40
-				.L39:
-				// @loc ergo_anim.hydro:207
-				if_arch aarch64
-					fcmp s2, s3
-					b.lt .L41
-				elseif_arch x86
-					ucomiss xmm2, xmm3
-					jb .L41
-				end
-				// @loc ergo_anim.hydro:208
-				if_arch aarch64
-					fmov s0, s2
-				elseif_arch x86
-					movss xmm0, xmm2
-				end
-				if_arch aarch64
-					fsub s0, s0, s3
-				elseif_arch x86
-					subss xmm0, xmm3
-				end
-				if_arch aarch64
-					fmov s2, s0
-				elseif_arch x86
-					movss xmm2, xmm0
-				end
-				.L41:
-				.L40:
-				// @loc ergo_anim.hydro:210
-				if_arch aarch64
-					fmov @t0:32, s2
-				elseif_arch x86
-					movd @t0:32, xmm2
-				end
-				r0 := t0
-				.L37:
 				ret
 			end
 
@@ -11557,10 +11557,10 @@ contract _hydro_cb_167
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 		// @hydro-input kind=hydro path=ergo_anim.hydro ver=1.0.0 blake3=684e5f81713b9b112eaf1898ee9cfc64b12dfbed11a58bb09beaa26580b3ed41
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=247ae9cea1316ff1cef8cae0227e22e80194d184f7d7047013231183d3764017
-		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=b34d1a2bd5b747b96cbd665d02a3a300deb30fef2a85781bc75c9a8afe1b5f7d
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=a08dfd1b17565b6a69c38be762ecd0f35439ceeec09f55fd7e5345f0d6ec8ed4
-		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=68de60029bce7cdc032d62a1340af5047a7c84f8ab474bcb31e2395554351a66
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=bb8f3cfc2ad0ce5ec9bee078cb1f97b65cb78410290e704fdf44aab3a3abbdb3
+		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=ee63ceaafe4aa7bfcf3d48dca1f2eb8f924b97638dfcf4adff12d3af9988e23a
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=63c9b4529ee6cf75308c4b79759405f8f02e4bafb8dcee8e3adc7756ce70cc05
+		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=1ba93a5c9ac7ba2fdf1815161c8a59ce591bc35c19d41c82b75a6caef5cd4e1d
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=c58c60df221e66b852527d96936d83149c9f8defe484c32468a7d67f115ba80b
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=df01a6fbab31ad72634c3b680ce60190c89cea52d6408dff3d5d59915a5a0af8
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8d86f2de5f4c62ac82ea094b7c47823a152fa0a9c4b2cc85123eda7abd6ca364
 		// @hydro-provenance-end

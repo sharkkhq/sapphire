@@ -308,6 +308,6 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 - **Sapphire Language & ABI:** [`docs/bare-metal-assembly.md`](docs/bare-metal-assembly.md) · [`docs/scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md) · [`docs/abi-profiles.md`](docs/abi-profiles.md) · [`docs/portable-assembly.md`](docs/portable-assembly.md)
 - **Contracts & Static Analysis:** [`docs/assembly-guidance.md`](docs/assembly-guidance.md)
 - **Hydro Language:** [`docs/hydro-language.md`](docs/hydro-language.md) · [`docs/hydro-vs-assembly.md`](docs/hydro-vs-assembly.md) · [`docs/hydro-shaders.md`](docs/hydro-shaders.md)
-- **GPU Shaders & Stdlib:** [`docs/portable-gpu-shaders.md`](docs/portable-gpu-shaders.md) · [`std/README.md`](std/README.md) · [`std/simd/SPEC.md`](std/simd/SPEC.md)
+- **GPU Shaders & Stdlib:** [`docs/portable-gpu-shaders.md`](docs/portable-gpu-shaders.md) · [`std/README.md`](std/README.md) · [`docs/simd-spec.md`](docs/simd-spec.md)
 - **Defogger Debugger:** [`docs/defogger/architecture.md`](docs/defogger/architecture.md) · [`docs/defogger/ROADMAP.md`](docs/defogger/ROADMAP.md)
 - **Testing & ISA Coverage:** [`docs/testing.md`](docs/testing.md) · [`docs/fuzzing.md`](docs/fuzzing.md) · [`docs/isa-coverage/`](docs/isa-coverage/)

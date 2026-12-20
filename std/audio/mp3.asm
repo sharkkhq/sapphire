@@ -1,6 +1,6 @@
 // std/audio/mp3.asm — Layer 1: Freestanding ISO/IEC 11172-3 & 13818-3 MPEG-1/2/2.5 Layer III Decoder
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/types.asm (L0), std/audio/stream.asm (L1), std/audio/pcm.asm (L1), std/math_f64_bits.asm (L1).
+// Dependencies: std/audio/types.asm (L0), std/audio/stream.asm (L1), std/audio/pcm.asm (L1), std/math/f64_bits.asm (L1).
 // Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes on import.
 // Pin-safe: never touches abi.s5, r15, x28, x18, or callee-saved FP regs (xmm6..15 / d8..15).
 // All public and internal routines take <= 4 GP arguments.
@@ -11,7 +11,7 @@ module_version 1, 0, 0
 import "types.asm" as at
 import "stream.asm" as astream
 import "pcm.asm" as pcm
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ============================================================================
 // Constants & Scratch Buffer Layout (total 65536 bytes, all 16-byte aligned)

@@ -2296,8 +2296,7 @@ finalize_gpu_opt:
 
 LAYER_L0 = 0
 LAYER_L1 = 1
-LAYER_L1_SIMD = 2
-LAYER_L2 = 3
+LAYER_L2 = 2
 
 struct ManifestMod
 	fs_path:  u64
@@ -3275,68 +3274,6 @@ classify_std_layer:
 						mem64[stack + frame.tbl_p] = a2
 						goto .csl_ropt_lp
 						.csl_ropt_done:
-
-						// Classify code region as SIMD (requires=) vs scalar (ignoring data/rodata/bss)
-						a0 = mem64[stack + frame.qs]
-						a1 = s_ce
-						a1 -= a0
-						addr.near @a2, s_kw_requires
-						invoke slice_contains
-						if r0 ~= 0 then
-							s_flgs |= 2
-						else
-							// Ignore pure data regions when checking for scalar code regions
-							addr.near @a2, s_reg_data_tbl
-							mem64[stack + frame.tbl_p] = a2
-							.csl_rdat_lp:
-							a2 = mem64[stack + frame.tbl_p]
-							t0 = mem8[a2]
-							if t0 == 0 then
-								s_flgs |= 8
-								goto .csl_rdat_done
-							end
-							a0 = mem64[stack + frame.qs]
-							t1 = 0
-							while t1 <u 64 do
-								t0 = mem8[a2 + t1]
-								if t0 == 0 then
-									a1 = a0
-									a1 += t1
-									if a1 >=u s_ce then
-										goto .csl_rdat_done
-									end
-									t0 = mem8[a1]
-									if t0 == ' ' then
-										goto .csl_rdat_done
-									elseif t0 == 9 then
-										goto .csl_rdat_done
-									elseif t0 == ',' then
-										goto .csl_rdat_done
-									end
-									break
-								end
-								a1 = a0
-								a1 += t1
-								if a1 >=u s_ce then
-									break
-								end
-								a1 = mem8[a1]
-								if a1 ~= t0 then
-									break
-								end
-								t1 += 1
-							end
-							a2 = mem64[stack + frame.tbl_p]
-							t0 = mem8[a2]
-							while t0 ~= 0 do
-								a2 += 1
-								t0 = mem8[a2]
-							end
-							a2 += 1
-							mem64[stack + frame.tbl_p] = a2
-							goto .csl_rdat_lp
-							.csl_rdat_done:
-						end
 					end
 				end
 			end
@@ -3649,37 +3586,6 @@ classify_std_layer:
 			t0 &= 4
 			if t0 ~= 0 then
 				r0 = LAYER_L2
-				goto .csl_ret
-			end
-
-			// L1-SIMD: only when all code regions require SIMD, or dedicated SIMD module path
-			t0 = s_flgs
-			t1 = 10
-			t0 &= t1
-			if t0 == 2 then
-				r0 = LAYER_L1_SIMD
-				goto .csl_ret
-			end
-
-			a0 = s_path
-			addr.near @a1, s_pfx_std_simd
-			invoke cstr_starts_with
-			if r0 ~= 0 then
-				r0 = LAYER_L1_SIMD
-				goto .csl_ret
-			end
-			a0 = s_path
-			addr.near @a1, s_path_img_x64
-			invoke sys.streq
-			if r0 ~= 0 then
-				r0 = LAYER_L1_SIMD
-				goto .csl_ret
-			end
-			a0 = s_path
-			addr.near @a1, s_path_m3d_x64
-			invoke sys.streq
-			if r0 ~= 0 then
-				r0 = LAYER_L1_SIMD
 				goto .csl_ret
 			end
 
@@ -4462,11 +4368,7 @@ run_std_manifest:
 					if t0 == LAYER_L1 then
 						addr.near @a0, s_layer_l1
 					else
-						if t0 == LAYER_L1_SIMD then
-							addr.near @a0, s_layer_l1_simd
-						else
-							addr.near @a0, s_layer_l2
-						end
+						addr.near @a0, s_layer_l2
 					end
 				end
 				invoke sys.out_cstr
@@ -4735,11 +4637,9 @@ s_man_mod_layer:     byte "\"\nlayer = \"", 0
 s_man_mod_3:         byte "\"\nblake3 = \"", 0
 s_layer_l0:          byte "L0", 0
 s_layer_l1:          byte "L1", 0
-s_layer_l1_simd:     byte "L1-SIMD", 0
 s_layer_l2:          byte "L2", 0
 s_kw_region:         byte "region", 0
 s_kw_shader:         byte "shader", 0
-s_kw_requires:       byte "requires=", 0
 s_kw_import:         byte "import", 0
 s_l2_kw_systrap:     byte "sys_trap", 0
 s_l2_kw_dllimp:      byte "dll_import", 0
@@ -4753,20 +4653,10 @@ s_pfx_std_abi:       byte "std/abi/", 0
 s_path_gpu_types:    byte "std/gpu/types.asm", 0
 s_pfx_std_os:        byte "std/os/", 0
 s_path_std_xkb:      byte "std/os/xkb.asm", 0
-s_pfx_std_simd:      byte "std/simd/", 0
-s_path_img_x64:      byte "std/gfx/image_abisysv_x64.asm", 0
-s_path_m3d_x64:      byte "std/gfx/math3d_abisysv_x64.asm", 0
 s_reg_opt_tbl:
 	byte "linux", 0
 	byte "vm", 0
 	byte "start_main", 0
-	byte 0
-s_reg_data_tbl:
-	byte "rodata", 0
-	byte "rdata", 0
-	byte "data", 0
-	byte "bss", 0
-	byte "pe_rdata", 0
 	byte 0
 s_l2_imp_tbl:
 	byte "gpu/drm/", 0
@@ -4781,9 +4671,9 @@ s_l2_imp_tbl:
 	byte "driver_intel", 0
 	byte "driver_metal", 0
 	byte "driver_nvidia", 0
-	byte "vk_linux", 0
-	byte "vk_win32", 0
-	byte "d3d12_win32", 0
+	byte "gpu/vk/linux", 0
+	byte "gpu/vk/win32", 0
+	byte "gpu/d3d12/win32", 0
 	byte "backend_vk13", 0
 	byte "backend_d3d12", 0
 	byte "backend_metal", 0
@@ -4794,7 +4684,6 @@ s_l2_path_pfx_tbl:
 	byte "std/gpu/drm/", 0
 	byte "std/gpu/dxg/", 0
 	byte "std/gpu/apple/metal_", 0
-	byte "std/gfx/backend_", 0
 	byte 0
 s_l2_path_eq_tbl:
 	byte "std/io.asm", 0
@@ -4810,8 +4699,12 @@ s_l2_path_eq_tbl:
 	byte "std/crypto/random_win32.asm", 0
 	byte "std/bifrost/auto.asm", 0
 	byte "std/bifrost/window_present.asm", 0
-	byte "std/gfx/facade.asm", 0
-	byte "std/gfx/vk_linux.asm", 0
+	byte "std/gpu/rhi/facade.asm", 0
+	byte "std/gpu/rhi/backend_d3d12.asm", 0
+	byte "std/gpu/rhi/backend_metal.asm", 0
+	byte "std/gpu/rhi/backend_ruby.asm", 0
+	byte "std/gpu/rhi/backend_vk13.asm", 0
+	byte "std/gpu/vk/linux.asm", 0
 	byte 0
 s_err_no_std:        byte "error: cannot locate std/ directory (pass -S <dir>)\n", 0
 s_err_walk_std:      byte "error: failed to read std/ directory\n", 0

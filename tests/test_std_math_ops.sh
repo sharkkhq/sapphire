@@ -8,24 +8,24 @@ TMP=$(mktemp -d /tmp/opencode/test_std_math_ops.XXXXXX 2>/dev/null || mktemp -d 
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte & Layer 1 Freestanding Check (aapcs64 + sysv_x64) ==="
-if grep -qE '^\s*(import|include)\b' std/math_ops.asm; then
-    echo "FAIL: std/math_ops.asm must be Layer 1 freestanding (no import/include)"
+if grep -qE '^\s*(import|include)\b' std/math/ops.asm; then
+    echo "FAIL: std/math/ops.asm must be Layer 1 freestanding (no import/include)"
     exit 1
 fi
-if grep -qE '^\s*region\s+(data|bss)\b' std/math_ops.asm; then
-    echo "FAIL: std/math_ops.asm must have zero mutable globals (no data/bss regions)"
+if grep -qE '^\s*region\s+(data|bss)\b' std/math/ops.asm; then
+    echo "FAIL: std/math/ops.asm must have zero mutable globals (no data/bss regions)"
     exit 1
 fi
 
-CONTRACT_CNT=$(grep -c '^contract ' std/math_ops.asm)
-HYDRO_CNT=$(grep -c '^// hydro: function ' std/math_ops.asm)
+CONTRACT_CNT=$(grep -c '^contract ' std/math/ops.asm)
+HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.asm)
 if [ "$CONTRACT_CNT" -ne 19 ] || [ "$HYDRO_CNT" -ne 19 ]; then
     echo "FAIL: expected 19 contracts and 19 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/math_ops.asm" as m
+import "std/math/ops.asm" as m
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -41,7 +41,7 @@ echo "PASS: Layer 1 freestanding check passed (19 contracts, 19 hydro signatures
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
-import "std/math_ops.asm" as m
+import "std/math/ops.asm" as m
 org 0x400000
 emit m.text
 EOF
@@ -76,7 +76,7 @@ echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
-import "std/math_ops.asm" as m
+import "std/math/ops.asm" as m
 
 org 0x400000
 
@@ -803,4 +803,4 @@ chmod +x "$TMP/test_x64"
 run_x64 "$TMP/test_x64"
 echo "PASS: sysv_x64 freestanding W^X ELF64 runtime tests passed via qemu-x86_64 (exit 0)!"
 
-echo "ALL std/math_ops.asm TESTS PASSED!"
+echo "ALL std/math/ops.asm TESTS PASSED!"

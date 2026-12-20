@@ -7,7 +7,7 @@
 //      `k_xor.BUF_CBASE`, `k_xor.USER_CBASE`, `k_xor.LOCAL_X/Y/Z`) directly into `std/gpu/adreno/compute.asm`
 //   4. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   5. Exhaustively verifies ALL 65,536 GPU-computed RGBA8 pixels bit-for-bit on CPU (R=x, G=y, B=x^y, A=255)
-//   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/gfx/ppm.asm
+//   6. Optional `--out <path.ppm>` packs RGBA8 -> P6 PPM via std/image/ppm.asm
 //
 // Build (byte-for-byte identical under ./sapphire and ./bootstrap/sapphire):
 //   ./sapphire build --target aarch64 examples/gpu/adreno_shader_lang.asm -o adreno_shader_lang
@@ -23,7 +23,7 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
-import "std/gfx/ppm.asm" as ppm
+import "std/image/ppm.asm" as ppm
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/compute.asm" as cs

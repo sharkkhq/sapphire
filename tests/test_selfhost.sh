@@ -973,10 +973,10 @@ cmp "$TMP/sh_a64_128.bin" "$TMP/sh_a64_128_rt.bin"
 # Assemble entire std/simd library on AArch64 via selfhost vs C17
 cat > "$TMP/std_simd_a64.asm" <<'EOF'
 org 0x400000
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 emit scpu.text
 emit smem.text
 emit sf32.text
@@ -999,10 +999,10 @@ cmp "$TMP/sh_x64_simd.bin" "$TMP/sh_x64_simd_rt.bin"
 cat > "$TMP/std_simd_x64.asm" <<'EOF'
 bits 64
 org 0x400000
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 emit scpu.text
 emit smem.text
 emit smem.text_avx2
@@ -1090,10 +1090,10 @@ echo "PASS: src/sapphire.asm advise matches C17 byte-for-byte ($SH_PROV PROVEN, 
 # 14b. std/simd/ AArch64 (34/34 PROVEN) & x86-64 (55/55 PROVEN) character-for-character parity with C17
 cat > "$TMP/adv_simd_a64.asm" << 'EOF'
 bits 64
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 emit scpu.text
 emit smem.text
 emit sf32.text
@@ -1110,10 +1110,10 @@ fi
 
 cat > "$TMP/adv_simd_x64.asm" << 'EOF'
 bits 64
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 emit scpu.text
 emit smem.text
 emit smem.text_avx2

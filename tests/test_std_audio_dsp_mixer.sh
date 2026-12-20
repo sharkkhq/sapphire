@@ -168,7 +168,7 @@ PY
 cat > "$TMP/test_m3_rt.asm" <<EOF
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "std/audio/types.asm" as at
 import "std/audio/pcm.asm" as pcm
 import "std/audio/resample.asm" as rs

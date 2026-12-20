@@ -37,6 +37,7 @@ contract _hydro_cb_40
 					end
 
 					module_version 1, 0, 0
+					import "std/image/types.asm" as it
 					import "std/image/etc.asm" as etc
 					_PKM_HEADER_SIZE = 16
 					_PKM_MAGIC_HI = 1347112224
@@ -1449,8 +1450,8 @@ contract _hydro_cb_40
 					// @hydro-local decode_header src const*u8 pkm.hydro 251 1 0 0 8 7
 					// @hydro-local decode_header src_len usize pkm.hydro 251 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo pkm.hydro 251 1 1 0 8 7
-					// @hydro-local decode_header hdr _PkmHeader pkm.hydro 255 0 0 0 40 2
-					// @hydro-local decode_header rc i32 pkm.hydro 256 1 0 0 4 6
+					// @hydro-local decode_header hdr _PkmHeader pkm.hydro 255 0 0 8 40 2
+					// @hydro-local decode_header rc i32 pkm.hydro 256 0 0 0 4 2
 					// @loc pkm.hydro:251
 					align 4
 					decode_header:
@@ -1459,7 +1460,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[40]), align 16
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
@@ -1486,11 +1487,12 @@ contract _hydro_cb_40
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l4] = t0
 								// @loc pkm.hydro:257
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc pkm.hydro:258
-									r0 := r_s0
+									t0 = mem64[stack + frame.l4]
+									r0 := t0
 									goto .L41
 								end
 								// @loc pkm.hydro:260
@@ -1504,13 +1506,13 @@ contract _hydro_cb_40
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc pkm.hydro 263 1 0 0 8 7
-					// @hydro-local decode hdr _PkmHeader pkm.hydro 267 0 0 8 40 2
-					// @hydro-local decode rc i32 pkm.hydro 268 1 1 0 4 6
+					// @hydro-local decode hdr _PkmHeader pkm.hydro 267 0 0 16 40 2
+					// @hydro-local decode rc i32 pkm.hydro 268 0 0 8 4 2
 					// @hydro-local decode src_blocks const*u8 pkm.hydro 283 1 2 0 8 6
 					// @hydro-local decode dst_cap u64 pkm.hydro 284 1 1 0 8 6
 					// @hydro-local decode keep_blocks bool pkm.hydro 285 1 3 0 1 6
 					// @hydro-local decode want_fmt u32 pkm.hydro 294 1 1 0 4 6
-					// @hydro-local decode req etc.EtcDecodeReq pkm.hydro 302 0 0 48 48 2
+					// @hydro-local decode req etc.EtcDecodeReq pkm.hydro 302 0 0 56 48 2
 					// @loc pkm.hydro:263
 					align 4
 					decode:
@@ -1519,7 +1521,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l1: u8[40], l7: u8[48]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l2: u64, l1: u8[40], l7: u8[48]), align 16
 								r_s0 := a0
 								// @loc pkm.hydro:264
 								if r_s0 == 0 then
@@ -1550,11 +1552,12 @@ contract _hydro_cb_40
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l2] = t0
 								// @loc pkm.hydro:269
-								if r_s1 ~= 0 then
+								if t0 ~= 0 then
 									// @loc pkm.hydro:270
-									r0 := r_s1
+									t0 = mem64[stack + frame.l2]
+									r0 := t0
 									goto .L44
 								end
 								// @loc pkm.hydro:272
@@ -1583,11 +1586,12 @@ contract _hydro_cb_40
 									invoke _fill_image_info
 									t0 := r0
 									t0 = sext32(t0)
-									r_s1 := t0
+									mem64[stack + frame.l2] = t0
 									// @loc pkm.hydro:278
-									if r_s1 ~= 0 then
+									if t0 ~= 0 then
 										// @loc pkm.hydro:279
-										r0 := r_s1
+										t0 = mem64[stack + frame.l2]
+										r0 := t0
 										goto .L44
 									end
 								end
@@ -2065,6 +2069,6 @@ contract _hydro_cb_40
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=hydro path=pkm.hydro ver=1.0.0 blake3=0ebd5466f6adc6f641195046ec69d706e3bba42af9b2679b9601a84f9f9efb17
-					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=a185451cee57caa9df3094c3bce6c16476e6ac5e9e0bed11aa99733b86eceb2f
+					// @hydro-input kind=asm path=std/image/etc.asm ver=1.0.0 blake3=4c26fc7be72d9abf0ab654af105fff61ee344a468a14e2dfb700ef81534b969c
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

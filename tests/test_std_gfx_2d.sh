@@ -11,9 +11,9 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only 0-Byte Guarantee & Layer 1 Freestanding Checks ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/blit.asm" as blt
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/ttf.asm" as ttf
+import "std/draw2d/blit.asm" as blt
+import "std/font/boxdraw.asm" as bd
+import "std/font/ttf.asm" as ttf
 EOF
 
 for target in aapcs64 sysv_x64; do
@@ -25,7 +25,7 @@ for target in aapcs64 sysv_x64; do
     fi
 done
 
-for f in std/gfx/blit.asm std/gfx/boxdraw.asm std/gfx/ttf.asm; do
+for f in std/draw2d/blit.asm std/font/boxdraw.asm std/font/ttf.asm; do
     if grep -qE '^\s*import\b' "$ROOT/$f"; then
         echo "FAIL: $f must have 0 imports (Layer 1 freestanding)"
         exit 1
@@ -39,7 +39,7 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64; all 3 modules are L
 
 echo "=== 2. Multi-Target Contract Verification ==="
 cat > "$TMP/check_blit.asm" <<'EOF'
-import "std/gfx/blit.asm" as blt
+import "std/draw2d/blit.asm" as blt
 
 org 0x400000
 
@@ -56,9 +56,9 @@ fi
 echo "PASS: sapphire check blit.asm (sysv_x64+aapcs64) -> 30/30 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 cat > "$TMP/check_gfx2d.asm" <<'EOF'
-import "std/gfx/blit.asm" as blt
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/ttf.asm" as ttf
+import "std/draw2d/blit.asm" as blt
+import "std/font/boxdraw.asm" as bd
+import "std/font/ttf.asm" as ttf
 
 org 0x400000
 
@@ -209,9 +209,9 @@ echo "=== 4. Build & Run Dual-Arch Freestanding W^X ELF64 Runtime Test ==="
 cat > "$TMP/test_gfx2d.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/gfx/blit.asm" as blt
-import "std/gfx/boxdraw.asm" as bd
-import "std/gfx/ttf.asm" as ttf
+import "std/draw2d/blit.asm" as blt
+import "std/font/boxdraw.asm" as bd
+import "std/font/ttf.asm" as ttf
 
 org 0x400000
 
@@ -269,7 +269,7 @@ _start:
         let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
 
         // ====================================================================
-        // PART A: std/gfx/blit.asm (mul255, premul_rgb, blend_over, rects, masks, round_rect/disc)
+        // PART A: std/draw2d/blit.asm (mul255, premul_rgb, blend_over, rects, masks, round_rect/disc)
         // ====================================================================
 
         // A1: mul255 exactness
@@ -726,7 +726,7 @@ _start:
         end
 
         // ====================================================================
-        // PART B: std/gfx/boxdraw.asm (Box, Blocks, Braille, Powerline + padding canaries)
+        // PART B: std/font/boxdraw.asm (Box, Blocks, Braille, Powerline + padding canaries)
         // ====================================================================
         movi @a0, 0x2500
         invoke bd.is_supported
@@ -839,7 +839,7 @@ _start:
         end
 
         // ====================================================================
-        // PART C: std/gfx/ttf.asm (synthetic SFNT init, cmap, simple, curve, compound, tofu, cache, blit)
+        // PART C: std/font/ttf.asm (synthetic SFNT init, cmap, simple, curve, compound, tofu, cache, blit)
         // ====================================================================
 
         // C1: Reject undersized workspace & truncated font
@@ -1088,7 +1088,7 @@ if [ ! -x "$HYDRO" ]; then
 fi
 
 cat > "$TMP/blit71.hydro" <<'EOF'
-import "std/gfx/blit.asm" as blt
+import "std/draw2d/blit.asm" as blt
 
 region text
 export function run_blit71(): u64
@@ -1225,7 +1225,7 @@ EOF
 cat > "$TMP/harness71.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/gfx/blit.asm" as blt
+import "std/draw2d/blit.asm" as blt
 import "blit71.asm" as app
 
 org 0x400000

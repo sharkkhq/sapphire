@@ -16,8 +16,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee (sysv_x64 & aapcs64) ==="
 cat > "$TMP/imp.asm" <<'EOF'
-import "std/gfx/noise.asm" as noise
-import "std/gfx/y4m.asm" as y4m
+import "std/math/noise.asm" as noise
+import "std/video/y4m.asm" as y4m
 EOF
 for tgt in sysv_x64 aapcs64; do
 	"$KY" build --target "$tgt" "$TMP/imp.asm" -o "$TMP/imp_${tgt}.bin"
@@ -30,7 +30,7 @@ done
 echo "PASS: 0-byte import verified on sysv_x64 and aapcs64."
 
 echo "=== 2. Layer 1 Freestanding Check ==="
-for f in std/gfx/noise.asm std/gfx/y4m.asm; do
+for f in std/math/noise.asm std/video/y4m.asm; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f contains syscall/svc/sys_trap (must be Layer 1 freestanding)"
 		exit 1
@@ -43,7 +43,7 @@ done
 echo "PASS: both modules are freestanding with zero OS imports and zero syscalls."
 
 echo "=== 3. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/gfx/noise.asm std/gfx/y4m.asm; do
+for f in std/math/noise.asm std/video/y4m.asm; do
 	OUT="$("$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f")"
 	CLEAN="$(echo "$OUT" | grep -c '0 violated, 0 unproven, 0 findings' || true)"
@@ -59,8 +59,8 @@ echo "=== 4. Dual-Arch Hydro Runtime Vectors (noise + y4m) ==="
 cat > "$TMP/gfx_rt.hydro" <<'EOF'
 module_version 1, 0, 0
 
-import "std/gfx/noise.asm" as noise
-import "std/gfx/y4m.asm" as y4m
+import "std/math/noise.asm" as noise
+import "std/video/y4m.asm" as y4m
 
 region text
 
@@ -269,6 +269,294 @@ function check_pattern(w: u32, h: u32): bool
 		cy += 1
 	end
 	return true
+end
+
+function c_len_str(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do
+		n += 1
+	end
+	return n
+end
+
+function check_y4m_roundtrip(w: u32, h: u32, bpp: u32, stride_in: u32): u64
+	local src: [2048]u8
+	local stream: [2048]u8
+	local dec: [2048]u8
+	local hd: y4m.Y4mHeaderDesc = {
+		dst = &stream[0],
+		dst_cap = 2048,
+		width = w,
+		height = h,
+		fps_num = 30,
+		fps_den = 1
+	}
+	local hlen: i64 = y4m.write_header(&hd)
+	if hlen <= 0 then return 1 end
+	local total: u64 = hlen as u64
+	local f: u32 = 0
+	while f < 3 do
+		local yy: u32 = 0
+		while yy < h do
+			local xx: u32 = 0
+			while xx < w do
+				local bx: u32 = xx / 2
+				local by: u32 = yy / 2
+				local rr: u8 = ((bx * 37 + by * 53 + f * 71 + 11) & 255) as u8
+				local gg: u8 = ((bx * 29 + by * 61 + f * 43 + 37) & 255) as u8
+				local bb: u8 = ((bx * 97 + by * 17 + f * 83 + 83) & 255) as u8
+				local so: u64 = ((yy as u64) * (w as u64) + (xx as u64)) * (bpp as u64)
+				src[so] = rr
+				src[so + 1] = gg
+				src[so + 2] = bb
+				if bpp == 4 then
+					src[so + 3] = 0x5A
+				end
+				xx += 1
+			end
+			yy += 1
+		end
+		local fd: y4m.Y4mFrameDesc = {
+			src = &src[0],
+			dst = &stream[total],
+			dst_cap = 2048 - total,
+			width = w,
+			height = h,
+			bpp = bpp,
+			row_stride = 0,
+			_pad = 0
+		}
+		local flen: i64 = y4m.encode_frame(&fd)
+		if flen <= 0 then return 2 end
+		if (flen as u64) ~= y4m.frame_bound(w, h) then return 3 end
+		total += flen as u64
+		f += 1
+	end
+	if not y4m.probe(&stream[0], total) then return 4 end
+	if y4m.probe(&stream[0], 9) then return 5 end
+	if y4m.probe(nil, total) then return 6 end
+	local saved0: u8 = stream[0]
+	stream[0] = 88
+	if y4m.probe(&stream[0], total) then return 7 end
+	stream[0] = saved0
+
+	local info: y4m.Y4mInfo
+	local gh: i64 = y4m.decode_header(&stream[0], total, &info)
+	if gh ~= hlen then return 8 end
+	if info.width ~= w or info.height ~= h then return 9 end
+	if info.fps_num ~= 30 or info.fps_den ~= 1 then return 10 end
+	if info.header_len ~= (hlen as u64) or info.chroma ~= 0 or info.interlace ~= 0 then return 11 end
+
+	local cw: u32 = (w / 2) + (w & 1)
+	local ch: u32 = (h / 2) + (h & 1)
+	local stride_eff: u32 = stride_in
+	if stride_eff == 0 then
+		stride_eff = w * bpp
+	end
+	local pos: u64 = hlen as u64
+	f = 0
+	while f < 3 do
+		local i: u64 = 0
+		while i < 2048 do
+			dec[i] = 0xA5
+			i += 1
+		end
+		local d: y4m.Y4mDecodeDesc = {
+			src = &stream[pos],
+			src_len = total - pos,
+			dst = &dec[0],
+			dst_cap = 2048,
+			width = w,
+			height = h,
+			bpp = bpp,
+			row_stride = stride_in
+		}
+		local dn: i64 = y4m.decode_frame(&d)
+		if dn ~= (y4m.frame_bound(w, h) as i64) then return 12 end
+		local yoff: u64 = pos + 6
+		local uoff: u64 = yoff + (w as u64) * (h as u64)
+		local voff: u64 = uoff + (cw as u64) * (ch as u64)
+		local yy2: u32 = 0
+		while yy2 < h do
+			local xx2: u32 = 0
+			while xx2 < w do
+				local ci: u64 = ((yy2 / 2) as u64) * (cw as u64) + ((xx2 / 2) as u64)
+				local yv: i64 = stream[yoff + (yy2 as u64) * (w as u64) + (xx2 as u64)] as i64
+				local cb: i64 = (stream[uoff + ci] as i64) - 128
+				local cr: i64 = (stream[voff + ci] as i64) - 128
+				local er: i64 = yv + ((359 * cr + 128) >> 8)
+				local eg: i64 = yv - ((88 * cb + 183 * cr + 128) >> 8)
+				local eb: i64 = yv + ((454 * cb + 128) >> 8)
+				if er < 0 then er = 0 elseif er > 255 then er = 255 end
+				if eg < 0 then eg = 0 elseif eg > 255 then eg = 255 end
+				if eb < 0 then eb = 0 elseif eb > 255 then eb = 255 end
+				local doff: u64 = (yy2 as u64) * (stride_eff as u64) + (xx2 as u64) * (bpp as u64)
+				if dec[doff] ~= (er as u8) or dec[doff + 1] ~= (eg as u8) or dec[doff + 2] ~= (eb as u8) then
+					return 13
+				end
+				if bpp == 4 and dec[doff + 3] ~= 255 then return 14 end
+				local bx2: u32 = xx2 / 2
+				local by2: u32 = yy2 / 2
+				local orr: i64 = ((bx2 * 37 + by2 * 53 + f * 71 + 11) & 255) as i64
+				local ogg: i64 = ((bx2 * 29 + by2 * 61 + f * 43 + 37) & 255) as i64
+				local obb: i64 = ((bx2 * 97 + by2 * 17 + f * 83 + 83) & 255) as i64
+				local dr: i64 = (dec[doff] as i64) - orr
+				if dr < 0 then dr = -dr end
+				if dr > 2 then return 15 end
+				local dg: i64 = (dec[doff + 1] as i64) - ogg
+				if dg < 0 then dg = -dg end
+				if dg > 2 then return 16 end
+				local db: i64 = (dec[doff + 2] as i64) - obb
+				if db < 0 then db = -db end
+				if db > 2 then return 17 end
+				xx2 += 1
+			end
+			yy2 += 1
+		end
+		pos += dn as u64
+		f += 1
+	end
+	if pos ~= total then return 18 end
+	return 0
+end
+
+function _test_y4m_decode(): u64
+	local rc: u64 = check_y4m_roundtrip(17, 13, 3, 0)
+	if rc ~= 0 then return 200 + rc end
+	rc = check_y4m_roundtrip(17, 13, 4, 17 * 4 + 8)
+	if rc ~= 0 then return 230 + rc end
+
+	local info: y4m.Y4mInfo
+	local ok1: *const u8 = "YUV4MPEG2 W2 H2 F24:1 C420\n"
+	local ok1len: u64 = c_len_str(ok1)
+	if y4m.decode_header(ok1, ok1len, &info) ~= (ok1len as i64) then return 260 end
+	if info.width ~= 2 or info.height ~= 2 or info.fps_num ~= 24 or info.fps_den ~= 1 then return 261 end
+	if info.chroma ~= 0 or info.interlace ~= 0 or info.header_len ~= ok1len then return 262 end
+
+	local ok2: *const u8 = "YUV4MPEG2 W4 H6 F25:2 It C420paldv XFOO=1\n"
+	local ok2len: u64 = c_len_str(ok2)
+	if y4m.decode_header(ok2, ok2len, &info) ~= (ok2len as i64) then return 263 end
+	if info.width ~= 4 or info.height ~= 6 or info.fps_num ~= 25 or info.fps_den ~= 2 then return 264 end
+	if info.interlace ~= 1 or info.chroma ~= 0 then return 265 end
+
+	local ok3: *const u8 = "YUV4MPEG2 W8 H9 F60:1 Ib C420mpeg2\n"
+	local ok3len: u64 = c_len_str(ok3)
+	if y4m.decode_header(ok3, ok3len, &info) ~= (ok3len as i64) then return 266 end
+	if info.interlace ~= 2 then return 267 end
+
+	local b1: *const u8 = "YUV4MPEG2 W2 H2 F30:1 Ip C422\n"
+	if y4m.decode_header(b1, c_len_str(b1), &info) >= 0 then return 268 end
+	local b2: *const u8 = "YUV4MPEG2 W0 H2 F30:1 Ip C420\n"
+	if y4m.decode_header(b2, c_len_str(b2), &info) >= 0 then return 269 end
+	local b3: *const u8 = "YUV4MPEG2 W2 H0 F30:1 Ip C420\n"
+	if y4m.decode_header(b3, c_len_str(b3), &info) >= 0 then return 270 end
+	local b4: *const u8 = "YUV4MPEG2 W4294967296 H2 F30:1 Ip C420\n"
+	if y4m.decode_header(b4, c_len_str(b4), &info) >= 0 then return 271 end
+	local b5: *const u8 = "YUV4MPEG2 W2 H2 F30:0 Ip C420\n"
+	if y4m.decode_header(b5, c_len_str(b5), &info) >= 0 then return 272 end
+	local b6: *const u8 = "YUV4MPEG2 W2 H2 F30:1 Ip C420"
+	if y4m.decode_header(b6, c_len_str(b6), &info) >= 0 then return 273 end
+	local b7: *const u8 = "YUV4MPEG2 W2 H2 Ip C420\n"
+	if y4m.decode_header(b7, c_len_str(b7), &info) >= 0 then return 274 end
+	if y4m.decode_header(nil, 32, &info) >= 0 then return 275 end
+	if y4m.decode_header(ok1, ok1len, nil) >= 0 then return 276 end
+
+	// decode_frame negative / bounds rejection
+	local fsrc: [12]u8
+	for i in 0 ..< (12 as u64) do
+		fsrc[i] = ((i * 21 + 7) & 255) as u8
+	end
+	local fbuf: [64]u8
+	local fd: y4m.Y4mFrameDesc = {
+		src = &fsrc[0],
+		dst = &fbuf[0],
+		dst_cap = 64,
+		width = 2,
+		height = 2,
+		bpp = 3,
+		row_stride = 0,
+		_pad = 0
+	}
+	if y4m.encode_frame(&fd) ~= 12 then return 280 end
+	local out: [64]u8
+	local dd: y4m.Y4mDecodeDesc = {
+		src = &fbuf[0],
+		src_len = 12,
+		dst = &out[0],
+		dst_cap = 64,
+		width = 2,
+		height = 2,
+		bpp = 3,
+		row_stride = 0
+	}
+	if y4m.decode_frame(nil) ~= -1 then return 281 end
+	if y4m.decode_frame(&dd) ~= 12 then return 282 end
+	dd.src_len = 11
+	if y4m.decode_frame(&dd) ~= -2 then return 283 end
+	dd.src_len = 3
+	if y4m.decode_frame(&dd) ~= -2 then return 284 end
+	dd.src_len = 12
+	dd.src = nil
+	if y4m.decode_frame(&dd) ~= -1 then return 285 end
+	dd.src = &fbuf[0]
+	dd.dst = nil
+	if y4m.decode_frame(&dd) ~= -1 then return 286 end
+	dd.dst = &out[0]
+	dd.width = 0
+	if y4m.decode_frame(&dd) ~= -1 then return 287 end
+	dd.width = 2
+	dd.height = 0
+	if y4m.decode_frame(&dd) ~= -1 then return 288 end
+	dd.height = 2
+	dd.bpp = 2
+	if y4m.decode_frame(&dd) ~= -1 then return 289 end
+	dd.bpp = 3
+	dd.row_stride = 5
+	if y4m.decode_frame(&dd) ~= -1 then return 290 end
+	dd.row_stride = 0
+	dd.dst_cap = 11
+	if y4m.decode_frame(&dd) ~= -4 then return 291 end
+	dd.dst_cap = 64
+	local s0: u8 = fbuf[0]
+	fbuf[0] = 88
+	if y4m.decode_frame(&dd) ~= -1 then return 292 end
+	fbuf[0] = s0
+	local s5: u8 = fbuf[5]
+	fbuf[5] = 88
+	if y4m.decode_frame(&dd) ~= -1 then return 293 end
+	fbuf[5] = s5
+
+	// Frame parameters up to '\n' are accepted and skipped.
+	local pbuf: [32]u8
+	local pstr: *const u8 = "FRAME XTEST=1\n"
+	local plen: u64 = c_len_str(pstr)
+	local pi: u64 = 0
+	while pi < plen do
+		pbuf[pi] = pstr[pi]
+		pi += 1
+	end
+	pbuf[plen] = 128
+	pbuf[plen + 1] = 128
+	pbuf[plen + 2] = 128
+	pbuf[plen + 3] = 128
+	pbuf[plen + 4] = 128
+	pbuf[plen + 5] = 128
+	dd.src = &pbuf[0]
+	dd.src_len = plen + 6
+	dd.dst = &out[0]
+	dd.dst_cap = 64
+	dd.width = 2
+	dd.height = 2
+	dd.bpp = 3
+	dd.row_stride = 0
+	if y4m.decode_frame(&dd) ~= ((plen + 6) as i64) then return 294 end
+	for i in 0 ..< (12 as u64) do
+		if out[i] ~= 128 then return 295 end
+	end
+	dd.src_len = 7
+	if y4m.decode_frame(&dd) ~= -2 then return 296 end
+
+	return 0
 end
 
 export function run_gfx_tests(): u64
@@ -647,6 +935,10 @@ export function run_gfx_tests(): u64
 	nd.dst_cap = 64
 	if y4m.encode_frame(&nd) ~= -1 then return 100 end
 
+	// ---- y4m bidirectional decoder (streaming + odd dims + malformed rejection) ----
+	local yrc: u64 = _test_y4m_decode()
+	if yrc ~= 0 then return yrc end
+
 	return 0
 end
 
@@ -659,8 +951,8 @@ EOF
 cat > "$TMP/gfx_host.asm" <<EOF
 import "std/elf64_exe.asm" as elf
 import "std/os/proc.asm" as osproc
-import "std/gfx/noise.asm" as noise
-import "std/gfx/y4m.asm" as y4m
+import "std/math/noise.asm" as noise
+import "std/video/y4m.asm" as y4m
 import "$TMP/gfx_rt.asm" as rt
 
 org 0x400000

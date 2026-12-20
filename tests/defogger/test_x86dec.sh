@@ -230,9 +230,9 @@ echo "=== 4. Oracle 1: Sapphire std/ x86-64 Code (GP + SSE2 + AVX2 + FMA3) ==="
 cat > "$SCRATCH/std_corpus.asm" <<'EOF'
 import "std/mem.asm" as mem
 import "std/str.asm" as str
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "std/fmt.asm" as fmt
-import "std/simd/f32.asm" as sf32
+import "std/math/vec_f32.asm" as sf32
 bits 64
 org 0
 emit mem.text

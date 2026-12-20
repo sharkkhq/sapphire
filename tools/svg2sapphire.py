@@ -6,7 +6,7 @@ Parses filled SVG geometry (<path>, <rect>, <circle>, <ellipse>, <polygon>, <pol
 <g transform/fill-rule>) including full W3C F.6.5/F.6.6 elliptical arcs, rasterizes with
 per-element span-union NxN supersampled anti-aliasing (default 16x16), and emits a
 standalone, PIC-safe, zero-relocation, contract-verified Layer 1 Sapphire `region text`
-icon atlas compatible with `std/gfx/icon.asm` (`IconDesc` + `icon_get`).
+icon atlas compatible with `std/draw2d/icon.asm` (`IconDesc` + `icon_get`).
 
 Usage:
   python3 tools/svg2sapphire.py -o icons.asm --prefix ui_icons --size 16x16 [--ssaa 16] [--inset 0] \\

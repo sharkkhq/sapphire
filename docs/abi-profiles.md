@@ -130,7 +130,7 @@ Pass `--gpu <target>` orthogonally alongside `--target` on `sapphire build`, `sa
 - **Combined file resolution specificity** (per search directory: containing file directory, then `-I` in order, then project root):
   1. `<stem>_gpu<gpu>_abi<abi><ext>` (e.g., `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`)
   2. `<stem>_gpu<gpu><ext>` (e.g., `std/gpu/backend_gpuamd_rdna2.asm`)
-  3. `<stem>_abi<abi><ext>` (e.g., `std/gfx/math3d_abisysv_x64.asm`)
+  3. `<stem>_abi<abi><ext>` (e.g., `std/math/math3d_abisysv_x64.asm`)
   4. `<stem><ext>` (generic fallback)
 - **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
   - `import "std/gpu/backend.asm" as gpu` (resolved via `--gpu`/`--target` to `backend_gpuadreno_a7xx_abiaapcs64.asm`, `backend_gpuadreno_a7xx_abiwin64_a64.asm`, `backend_gpuamd_rdna2.asm`, or `backend_gpuamd_rdna3.asm`) exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).

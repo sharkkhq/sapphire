@@ -13,7 +13,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/simd/cpu.asm" as cpu
+import "std/arch/cpu.asm" as cpu
 import "std/crypto/sha256.asm" as sha
 import "std/crypto/blake2b.asm" as b2b
 import "std/crypto/blake3.asm" as blake3
@@ -298,7 +298,7 @@ _start:
     lea rdi, [rel s_bhdr]
     call write_cstr
 
-    // Probe CPU capabilities explicitly via std/simd/cpu.asm
+    // Probe CPU capabilities explicitly via std/arch/cpu.asm
     call cpu.has_sha_ni
     mov [rel g_has_shani], eax
     call cpu.has_avx2

@@ -1,0 +1,686 @@
+// std/image/scale.hydro — Layer 1: Bidirectional RGBA8 & Linear RGB-f32 Resampler
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Strip-parallel (y0..y1 rows; y0 == 0 && y1 == 0 means full 0..dst_h), pin-safe, 6-ABI clean.
+// Arbitrary dimensions with u64 overflow guards (no artificial caps).
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_OVERFLOW: i64 = -5
+
+export struct ScaleDesc
+	src:        *const u8
+	dst:        *u8
+	src_w:      u32
+	src_h:      u32
+	src_stride: u32
+	dst_w:      u32
+	dst_h:      u32
+	dst_stride: u32
+	y0:         u32
+	y1:         u32
+end
+
+const assert(sizeof(ScaleDesc) == 48)
+const assert(offsetof(ScaleDesc, src) == 0)
+const assert(offsetof(ScaleDesc, dst) == 8)
+const assert(offsetof(ScaleDesc, src_w) == 16)
+const assert(offsetof(ScaleDesc, src_h) == 20)
+const assert(offsetof(ScaleDesc, src_stride) == 24)
+const assert(offsetof(ScaleDesc, dst_w) == 28)
+const assert(offsetof(ScaleDesc, dst_h) == 32)
+const assert(offsetof(ScaleDesc, dst_stride) == 36)
+const assert(offsetof(ScaleDesc, y0) == 40)
+const assert(offsetof(ScaleDesc, y1) == 44)
+
+const U64_MAX: u64 = 0xFFFFFFFFFFFFFFFF
+const FLT_MAX: f64 = 3.4028234663852886e38
+
+region text
+
+	// Validate descriptor geometry, strips and strides for a bpp-byte pixel format.
+	function _scale_check(desc: *const ScaleDesc, bpp: u64): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return ERR_INVALID
+		end
+		if desc.src_w == 0 or desc.src_h == 0 or desc.dst_w == 0 or desc.dst_h == 0 then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = desc.dst_h
+		end
+		if y0 >= y1 or y1 > desc.dst_h then
+			return ERR_INVALID
+		end
+		local src_row: u64 = (desc.src_w as u64) * bpp
+		local dst_row: u64 = (desc.dst_w as u64) * bpp
+		if desc.src_stride == 0 then
+			if src_row > 0xFFFFFFFF then
+				return ERR_OVERFLOW
+			end
+		elseif (desc.src_stride as u64) < src_row then
+			return ERR_INVALID
+		end
+		if desc.dst_stride == 0 then
+			if dst_row > 0xFFFFFFFF then
+				return ERR_OVERFLOW
+			end
+		elseif (desc.dst_stride as u64) < dst_row then
+			return ERR_INVALID
+		end
+		return OK
+	end
+
+	function _f32_bits(v: f32): u32
+		local tmp: f32 = v
+		local p: *const u32 = (&tmp) as *const u32
+		return p.*
+	end
+
+	// Sanitized linear-HDR f32 load: NaN/Inf/negative -> 0, finite positive preserved.
+	function _ld_hdr_f32(src_u: u64, off: u64): f64
+		local p: *const f32 = (src_u + off) as *const f32
+		local raw: f32 = p.*
+		local bits: u32 = _f32_bits(raw)
+		if (bits & 0x7F800000) == 0x7F800000 then
+			return 0.0
+		end
+		if (bits & 0x80000000) ~= 0 then
+			return 0.0
+		end
+		local d: f64 = raw as f64
+		if not (d > 0.0) then
+			return 0.0
+		end
+		return d
+	end
+
+	// Sanitized linear-HDR f32 store: finite non-negative clamped to [0, FLT_MAX].
+	function _st_hdr_f32(dst_u: u64, off: u64, v: f64): f64
+		local d: f64 = v
+		if not (d > 0.0) then
+			d = 0.0
+		end
+		if d > FLT_MAX then
+			d = FLT_MAX
+		end
+		local p: *f32 = (dst_u + off) as *f32
+		p.* = d as f32
+		return d
+	end
+
+	// Exact integer/area box downscale for RGBA8 (fast kx*ky path + rational area filter).
+	export function downscale_box_rgba8(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 4)
+		if rc ~= OK then
+			return rc
+		end
+		local sw: u32 = desc.src_w
+		local sh: u32 = desc.src_h
+		local dw: u32 = desc.dst_w
+		local dh: u32 = desc.dst_h
+		if dw > sw or dh > sh then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = dh
+		end
+		local ss: u64 = desc.src_stride as u64
+		if desc.src_stride == 0 then
+			ss = (sw as u64) * 4
+		end
+		local ds: u64 = desc.dst_stride as u64
+		if desc.dst_stride == 0 then
+			ds = (dw as u64) * 4
+		end
+
+		if (sw % dw) == 0 and (sh % dh) == 0 then
+			local kx: u64 = (sw / dw) as u64
+			local ky: u64 = (sh / dh) as u64
+			local area: u64 = kx * ky
+			if area > (U64_MAX / 256) then
+				return ERR_OVERFLOW
+			end
+			local half: u64 = area / 2
+			local y: u64 = y0 as u64
+			while y < (y1 as u64) do
+				local x: u64 = 0
+				while x < (dw as u64) do
+					local sr: u64 = 0
+					local sg: u64 = 0
+					local sb: u64 = 0
+					local sa: u64 = 0
+					local dy: u64 = 0
+					while dy < ky do
+						local sy: u64 = y * ky + dy
+						local row: u64 = sy * ss
+						local dx: u64 = 0
+						while dx < kx do
+							local sx: u64 = x * kx + dx
+							local off: u64 = row + sx * 4
+							sr += desc.src[off] as u64
+							sg += desc.src[off + 1] as u64
+							sb += desc.src[off + 2] as u64
+							sa += desc.src[off + 3] as u64
+							dx += 1
+						end
+						dy += 1
+					end
+					local doff: u64 = y * ds + x * 4
+					desc.dst[doff] = ((sr + half) / area) as u8
+					desc.dst[doff + 1] = ((sg + half) / area) as u8
+					desc.dst[doff + 2] = ((sb + half) / area) as u8
+					desc.dst[doff + 3] = ((sa + half) / area) as u8
+					x += 1
+				end
+				y += 1
+			end
+			return OK
+		end
+
+		// General rational area-averaging box filter over arbitrary downscale ratios.
+		local denom: u64 = (sw as u64) * (sh as u64)
+		if denom > (U64_MAX / 256) then
+			return ERR_OVERFLOW
+		end
+		local half: u64 = denom / 2
+		local dw64: u64 = dw as u64
+		local dh64: u64 = dh as u64
+		local sw64: u64 = sw as u64
+		local sh64: u64 = sh as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local y_start_num: u64 = y * sh64
+			local y_end_num: u64 = (y + 1) * sh64
+			local sy0: u64 = y_start_num / dh64
+			local sy1: u64 = (y_end_num - 1) / dh64
+			local x: u64 = 0
+			while x < dw64 do
+				local x_start_num: u64 = x * sw64
+				local x_end_num: u64 = (x + 1) * sw64
+				local sx0: u64 = x_start_num / dw64
+				local sx1: u64 = (x_end_num - 1) / dw64
+				local sr: u64 = 0
+				local sg: u64 = 0
+				local sb: u64 = 0
+				local sa: u64 = 0
+				local sy: u64 = sy0
+				while sy <= sy1 do
+					local oy_s: u64 = sy * dh64
+					local oy_e: u64 = (sy + 1) * dh64
+					local iy_s: u64 = y_start_num
+					if oy_s > iy_s then
+						iy_s = oy_s
+					end
+					local iy_e: u64 = y_end_num
+					if oy_e < iy_e then
+						iy_e = oy_e
+					end
+					local wy: u64 = iy_e - iy_s
+					local row: u64 = sy * ss
+					local sx: u64 = sx0
+					while sx <= sx1 do
+						local ox_s: u64 = sx * dw64
+						local ox_e: u64 = (sx + 1) * dw64
+						local ix_s: u64 = x_start_num
+						if ox_s > ix_s then
+							ix_s = ox_s
+						end
+						local ix_e: u64 = x_end_num
+						if ox_e < ix_e then
+							ix_e = ox_e
+						end
+						local wx: u64 = ix_e - ix_s
+						local w: u64 = wx * wy
+						local off: u64 = row + sx * 4
+						sr += (desc.src[off] as u64) * w
+						sg += (desc.src[off + 1] as u64) * w
+						sb += (desc.src[off + 2] as u64) * w
+						sa += (desc.src[off + 3] as u64) * w
+						sx += 1
+					end
+					sy += 1
+				end
+				local doff: u64 = y * ds + x * 4
+				desc.dst[doff] = ((sr + half) / denom) as u8
+				desc.dst[doff + 1] = ((sg + half) / denom) as u8
+				desc.dst[doff + 2] = ((sb + half) / denom) as u8
+				desc.dst[doff + 3] = ((sa + half) / denom) as u8
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// Center-aligned bilinear interpolation for RGBA8.
+	export function upscale_bilinear_rgba8(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 4)
+		if rc ~= OK then
+			return rc
+		end
+		local sw: u32 = desc.src_w
+		local sh: u32 = desc.src_h
+		local dw: u32 = desc.dst_w
+		local dh: u32 = desc.dst_h
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = dh
+		end
+		local ss: u64 = desc.src_stride as u64
+		if desc.src_stride == 0 then
+			ss = (sw as u64) * 4
+		end
+		local ds: u64 = desc.dst_stride as u64
+		if desc.dst_stride == 0 then
+			ds = (dw as u64) * 4
+		end
+		local sw_f: f64 = sw as f64
+		local sh_f: f64 = sh as f64
+		local dw_f: f64 = dw as f64
+		local dh_f: f64 = dh as f64
+		local maxx: f64 = sw_f - 1.0
+		local maxy: f64 = sh_f - 1.0
+		local sw64: u64 = sw as u64
+		local sh64: u64 = sh as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local sy: f64 = (((y as f64) + 0.5) * sh_f / dh_f) - 0.5
+			if sy < 0.0 then
+				sy = 0.0
+			end
+			if sy > maxy then
+				sy = maxy
+			end
+			local iy0: u64 = sy as u64
+			if iy0 >= sh64 then
+				iy0 = sh64 - 1
+			end
+			local iy1: u64 = iy0 + 1
+			if iy1 >= sh64 then
+				iy1 = sh64 - 1
+			end
+			local fy: f64 = sy - (iy0 as f64)
+			local row0: u64 = iy0 * ss
+			local row1: u64 = iy1 * ss
+			local x: u64 = 0
+			while x < (dw as u64) do
+				local sx: f64 = (((x as f64) + 0.5) * sw_f / dw_f) - 0.5
+				if sx < 0.0 then
+					sx = 0.0
+				end
+				if sx > maxx then
+					sx = maxx
+				end
+				local ix0: u64 = sx as u64
+				if ix0 >= sw64 then
+					ix0 = sw64 - 1
+				end
+				local ix1: u64 = ix0 + 1
+				if ix1 >= sw64 then
+					ix1 = sw64 - 1
+				end
+				local fx: f64 = sx - (ix0 as f64)
+				local o00: u64 = row0 + ix0 * 4
+				local o10: u64 = row0 + ix1 * 4
+				local o01: u64 = row1 + ix0 * 4
+				local o11: u64 = row1 + ix1 * 4
+				local doff: u64 = y * ds + x * 4
+				local c: u32 = 0
+				while c < 4 do
+					local c64: u64 = c as u64
+					local v00: f64 = desc.src[o00 + c64] as f64
+					local v10: f64 = desc.src[o10 + c64] as f64
+					local v01: f64 = desc.src[o01 + c64] as f64
+					local v11: f64 = desc.src[o11 + c64] as f64
+					local top: f64 = v00 + (v10 - v00) * fx
+					local bot: f64 = v01 + (v11 - v01) * fx
+					local val: f64 = top + (bot - top) * fy
+					if val < 0.0 then
+						val = 0.0
+					end
+					if val > 255.0 then
+						val = 255.0
+					end
+					local q: i64 = (val + 0.5) as i64
+					if q < 0 then
+						q = 0
+					end
+					if q > 255 then
+						q = 255
+					end
+					desc.dst[doff + c64] = q as u8
+					c += 1
+				end
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// Bidirectional RGBA8 dispatcher: exact copy, box downscale, or bilinear upscale/mix.
+	export function resample_rgba8(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 4)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.dst_w == desc.src_w and desc.dst_h == desc.src_h then
+			local sw: u32 = desc.src_w
+			local dw: u32 = desc.dst_w
+			local dh: u32 = desc.dst_h
+			local y0: u32 = desc.y0
+			local y1: u32 = desc.y1
+			if y0 == 0 and y1 == 0 then
+				y1 = dh
+			end
+			local ss: u64 = desc.src_stride as u64
+			if desc.src_stride == 0 then
+				ss = (sw as u64) * 4
+			end
+			local ds: u64 = desc.dst_stride as u64
+			if desc.dst_stride == 0 then
+				ds = (dw as u64) * 4
+			end
+			local row_bytes: u64 = (dw as u64) * 4
+			local y: u64 = y0 as u64
+			while y < (y1 as u64) do
+				local so: u64 = y * ss
+				local doff: u64 = y * ds
+				local i: u64 = 0
+				while i < row_bytes do
+					desc.dst[doff + i] = desc.src[so + i]
+					i += 1
+				end
+				y += 1
+			end
+			return OK
+		end
+		if desc.dst_w <= desc.src_w and desc.dst_h <= desc.src_h then
+			return downscale_box_rgba8(desc)
+		end
+		return upscale_bilinear_rgba8(desc)
+	end
+
+	// Linear HDR f32[3] area-averaging box downscale (sanitizes NaN/Inf/neg).
+	export function downscale_box_rgb_f32(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 12)
+		if rc ~= OK then
+			return rc
+		end
+		local sw: u32 = desc.src_w
+		local sh: u32 = desc.src_h
+		local dw: u32 = desc.dst_w
+		local dh: u32 = desc.dst_h
+		if dw > sw or dh > sh then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = dh
+		end
+		local ss: u64 = desc.src_stride as u64
+		if desc.src_stride == 0 then
+			ss = (sw as u64) * 12
+		end
+		local ds: u64 = desc.dst_stride as u64
+		if desc.dst_stride == 0 then
+			ds = (dw as u64) * 12
+		end
+		local src_u: u64 = desc.src as u64
+		local dst_u: u64 = desc.dst as u64
+
+		if (sw % dw) == 0 and (sh % dh) == 0 then
+			local kx: u64 = (sw / dw) as u64
+			local ky: u64 = (sh / dh) as u64
+			local area_f: f64 = ((kx as f64) * (ky as f64))
+			local y: u64 = y0 as u64
+			while y < (y1 as u64) do
+				local x: u64 = 0
+				while x < (dw as u64) do
+					local sr: f64 = 0.0
+					local sg: f64 = 0.0
+					local sb: f64 = 0.0
+					local dy: u64 = 0
+					while dy < ky do
+						local sy: u64 = y * ky + dy
+						local row: u64 = sy * ss
+						local dx: u64 = 0
+						while dx < kx do
+							local sx: u64 = x * kx + dx
+							local off: u64 = row + sx * 12
+							sr += _ld_hdr_f32(src_u, off)
+							sg += _ld_hdr_f32(src_u, off + 4)
+							sb += _ld_hdr_f32(src_u, off + 8)
+							dx += 1
+						end
+						dy += 1
+					end
+					local doff: u64 = y * ds + x * 12
+					local _r1: f64 = _st_hdr_f32(dst_u, doff, sr / area_f)
+					local _r2: f64 = _st_hdr_f32(dst_u, doff + 4, sg / area_f)
+					local _r3: f64 = _st_hdr_f32(dst_u, doff + 8, sb / area_f)
+					x += 1
+				end
+				y += 1
+			end
+			return OK
+		end
+
+		local denom_f: f64 = ((sw as f64) * (sh as f64))
+		local dw64: u64 = dw as u64
+		local dh64: u64 = dh as u64
+		local sw64: u64 = sw as u64
+		local sh64: u64 = sh as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local y_start_num: u64 = y * sh64
+			local y_end_num: u64 = (y + 1) * sh64
+			local sy0: u64 = y_start_num / dh64
+			local sy1: u64 = (y_end_num - 1) / dh64
+			local x: u64 = 0
+			while x < dw64 do
+				local x_start_num: u64 = x * sw64
+				local x_end_num: u64 = (x + 1) * sw64
+				local sx0: u64 = x_start_num / dw64
+				local sx1: u64 = (x_end_num - 1) / dw64
+				local sr: f64 = 0.0
+				local sg: f64 = 0.0
+				local sb: f64 = 0.0
+				local sy: u64 = sy0
+				while sy <= sy1 do
+					local oy_s: u64 = sy * dh64
+					local oy_e: u64 = (sy + 1) * dh64
+					local iy_s: u64 = y_start_num
+					if oy_s > iy_s then
+						iy_s = oy_s
+					end
+					local iy_e: u64 = y_end_num
+					if oy_e < iy_e then
+						iy_e = oy_e
+					end
+					local wy: u64 = iy_e - iy_s
+					local row: u64 = sy * ss
+					local sx: u64 = sx0
+					while sx <= sx1 do
+						local ox_s: u64 = sx * dw64
+						local ox_e: u64 = (sx + 1) * dw64
+						local ix_s: u64 = x_start_num
+						if ox_s > ix_s then
+							ix_s = ox_s
+						end
+						local ix_e: u64 = x_end_num
+						if ox_e < ix_e then
+							ix_e = ox_e
+						end
+						local wx: u64 = ix_e - ix_s
+						local wf: f64 = (wx as f64) * (wy as f64)
+						local off: u64 = row + sx * 12
+						sr += _ld_hdr_f32(src_u, off) * wf
+						sg += _ld_hdr_f32(src_u, off + 4) * wf
+						sb += _ld_hdr_f32(src_u, off + 8) * wf
+						sx += 1
+					end
+					sy += 1
+				end
+				local doff: u64 = y * ds + x * 12
+				local _r1: f64 = _st_hdr_f32(dst_u, doff, sr / denom_f)
+				local _r2: f64 = _st_hdr_f32(dst_u, doff + 4, sg / denom_f)
+				local _r3: f64 = _st_hdr_f32(dst_u, doff + 8, sb / denom_f)
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// Linear HDR f32[3] center-aligned bilinear upscale.
+	export function upscale_bilinear_rgb_f32(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 12)
+		if rc ~= OK then
+			return rc
+		end
+		local sw: u32 = desc.src_w
+		local sh: u32 = desc.src_h
+		local dw: u32 = desc.dst_w
+		local dh: u32 = desc.dst_h
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = dh
+		end
+		local ss: u64 = desc.src_stride as u64
+		if desc.src_stride == 0 then
+			ss = (sw as u64) * 12
+		end
+		local ds: u64 = desc.dst_stride as u64
+		if desc.dst_stride == 0 then
+			ds = (dw as u64) * 12
+		end
+		local src_u: u64 = desc.src as u64
+		local dst_u: u64 = desc.dst as u64
+		local sw_f: f64 = sw as f64
+		local sh_f: f64 = sh as f64
+		local dw_f: f64 = dw as f64
+		local dh_f: f64 = dh as f64
+		local maxx: f64 = sw_f - 1.0
+		local maxy: f64 = sh_f - 1.0
+		local sw64: u64 = sw as u64
+		local sh64: u64 = sh as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local sy: f64 = (((y as f64) + 0.5) * sh_f / dh_f) - 0.5
+			if sy < 0.0 then
+				sy = 0.0
+			end
+			if sy > maxy then
+				sy = maxy
+			end
+			local iy0: u64 = sy as u64
+			if iy0 >= sh64 then
+				iy0 = sh64 - 1
+			end
+			local iy1: u64 = iy0 + 1
+			if iy1 >= sh64 then
+				iy1 = sh64 - 1
+			end
+			local fy: f64 = sy - (iy0 as f64)
+			local row0: u64 = iy0 * ss
+			local row1: u64 = iy1 * ss
+			local x: u64 = 0
+			while x < (dw as u64) do
+				local sx: f64 = (((x as f64) + 0.5) * sw_f / dw_f) - 0.5
+				if sx < 0.0 then
+					sx = 0.0
+				end
+				if sx > maxx then
+					sx = maxx
+				end
+				local ix0: u64 = sx as u64
+				if ix0 >= sw64 then
+					ix0 = sw64 - 1
+				end
+				local ix1: u64 = ix0 + 1
+				if ix1 >= sw64 then
+					ix1 = sw64 - 1
+				end
+				local fx: f64 = sx - (ix0 as f64)
+				local o00: u64 = row0 + ix0 * 12
+				local o10: u64 = row0 + ix1 * 12
+				local o01: u64 = row1 + ix0 * 12
+				local o11: u64 = row1 + ix1 * 12
+				local doff: u64 = y * ds + x * 12
+				local c: u32 = 0
+				while c < 3 do
+					local c4: u64 = (c as u64) * 4
+					local v00: f64 = _ld_hdr_f32(src_u, o00 + c4)
+					local v10: f64 = _ld_hdr_f32(src_u, o10 + c4)
+					local v01: f64 = _ld_hdr_f32(src_u, o01 + c4)
+					local v11: f64 = _ld_hdr_f32(src_u, o11 + c4)
+					local top: f64 = v00 + (v10 - v00) * fx
+					local bot: f64 = v01 + (v11 - v01) * fx
+					local val: f64 = top + (bot - top) * fy
+					local _rv: f64 = _st_hdr_f32(dst_u, doff + c4, val)
+					c += 1
+				end
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// Bidirectional linear HDR f32[3] dispatcher: exact copy, box downscale, or bilinear.
+	export function resample_rgb_f32(desc: *const ScaleDesc): i64
+		local rc: i64 = _scale_check(desc, 12)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.dst_w == desc.src_w and desc.dst_h == desc.src_h then
+			local sw: u32 = desc.src_w
+			local dw: u32 = desc.dst_w
+			local dh: u32 = desc.dst_h
+			local y0: u32 = desc.y0
+			local y1: u32 = desc.y1
+			if y0 == 0 and y1 == 0 then
+				y1 = dh
+			end
+			local ss: u64 = desc.src_stride as u64
+			if desc.src_stride == 0 then
+				ss = (sw as u64) * 12
+			end
+			local ds: u64 = desc.dst_stride as u64
+			if desc.dst_stride == 0 then
+				ds = (dw as u64) * 12
+			end
+			local row_bytes: u64 = (dw as u64) * 12
+			local y: u64 = y0 as u64
+			while y < (y1 as u64) do
+				local so: u64 = y * ss
+				local doff: u64 = y * ds
+				local i: u64 = 0
+				while i < row_bytes do
+					desc.dst[doff + i] = desc.src[so + i]
+					i += 1
+				end
+				y += 1
+			end
+			return OK
+		end
+		if desc.dst_w <= desc.src_w and desc.dst_h <= desc.src_h then
+			return downscale_box_rgb_f32(desc)
+		end
+		return upscale_bilinear_rgb_f32(desc)
+	end
+
+end

@@ -19,10 +19,10 @@ echo "=== x86-64 std/simd/ Object Build, ABI/Guard-Page/31B-Align Harness ==="
 
 cat > "$TMP/x64_lib.asm" <<'EOF'
 bits 64
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 
 export k_cpu_features, function
 export k_cpu_has_avx2, function
@@ -381,10 +381,10 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
 
 ehdr:
     byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3

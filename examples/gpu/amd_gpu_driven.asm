@@ -47,8 +47,8 @@ import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11
 import "std/os/linux_window.asm" as lwin
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/font/font5x7.asm" as f57
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/amd/pm4_regs.asm" as apm4r
@@ -1056,7 +1056,7 @@ write_frame_cam:
     ret
 
 // ============================================================================
-// Live 64px Telemetry HUD Bar (via std/gfx/font5x7.asm!)
+// Live 64px Telemetry HUD Bar (via std/font/font5x7.asm!)
 // ============================================================================
 align 16
 draw_hud_bar:

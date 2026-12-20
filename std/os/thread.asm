@@ -53,7 +53,9 @@ if_abi linux
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
 	// hydro: function cpu_count(): u32
-	alias cpu_count    = impl.cpu_count
+	alias cpu_count      = impl.cpu_count
+	// hydro: function effective_cpus(): u32
+	alias effective_cpus = impl.effective_cpus
 
 	// Low-level & backwards-compatible Linux aliases
 	// hydro: function spawn_raw(fn_ptr: *const u8, arg: u64, stack_top: *u8, ctid_ptr: *u32): i64
@@ -98,7 +100,9 @@ elseif_abi darwin
 	// hydro: function current_id(): u64
 	alias current_id   = impl.current_id
 	// hydro: function cpu_count(): u32
-	alias cpu_count    = impl.cpu_count
+	alias cpu_count      = impl.cpu_count
+	// hydro: function effective_cpus(): u32
+	alias effective_cpus = impl.cpu_count
 
 	// Low-level & backwards-compatible Darwin aliases
 	alias spawn_raw            = impl.spawn
@@ -239,7 +243,9 @@ elseif_abi win64
 						// hydro: function join(t: *Thread): i64
 						alias join       = join_thread
 						// hydro: function current_id(): u64
-						alias current_id = thread_id
+						alias current_id     = thread_id
+						// hydro: function effective_cpus(): u32
+						alias effective_cpus = cpu_count
 
 						region text, align=16
 

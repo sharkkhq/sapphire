@@ -47,7 +47,7 @@ module_version 1, 0, 0
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/ergo_assets.asm" as ast
-import "std/gfx/tex_codec.asm" as tcodec
+import "std/image/tex_codec.asm" as tcodec
 
 const TEX_FMT_BC1:      u16 = 1
 const TEX_FMT_BC3:      u16 = 3

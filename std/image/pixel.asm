@@ -37,6 +37,7 @@ contract _hydro_cb_42
 					end
 
 					module_version 1, 0, 0
+					import "std/image/types.asm" as it
 					struct PixelConvertDesc, layout=c
 						src: u64 // hydro: *const u8
 						src_len: u64 // hydro: usize
@@ -935,7 +936,7 @@ contract _hydro_cb_42
 									r_s5:32 := a0:32
 									// @loc img_pixel.hydro:100
 									t0 := r_s5
-									mem64[stack + frame.l1] = t0
+									mem32[stack + frame.l1] = t0
 									// @loc img_pixel.hydro:101
 									addr_stack @t0, frame.l1
 									r_s8 := t0
@@ -6242,25 +6243,25 @@ contract _hydro_cb_42
 							end
 
 						// @hydro-local composite_frame desc const*CompositeDesc img_pixel.hydro 872 1 1 0 8 7
-						// @hydro-local composite_frame rc i32 img_pixel.hydro 873 1 0 0 4 6
-						// @hydro-local composite_frame f const*it.FrameInfo img_pixel.hydro 880 0 0 16 8 2
-						// @hydro-local composite_frame cw u64 img_pixel.hydro 891 0 0 24 8 2
+						// @hydro-local composite_frame rc i32 img_pixel.hydro 873 0 0 16 4 2
+						// @hydro-local composite_frame f const*it.FrameInfo img_pixel.hydro 880 0 0 24 8 2
+						// @hydro-local composite_frame cw u64 img_pixel.hydro 891 0 0 32 8 2
 						// @hydro-local composite_frame ch u64 img_pixel.hydro 892 1 0 0 8 6
 						// @hydro-local composite_frame fw u64 img_pixel.hydro 893 1 2 0 8 6
-						// @hydro-local composite_frame fh u64 img_pixel.hydro 894 0 0 32 8 2
-						// @hydro-local composite_frame fx0 u64 img_pixel.hydro 895 0 0 40 8 2
-						// @hydro-local composite_frame fy0 u64 img_pixel.hydro 896 0 0 48 8 2
+						// @hydro-local composite_frame fh u64 img_pixel.hydro 894 0 0 40 8 2
+						// @hydro-local composite_frame fx0 u64 img_pixel.hydro 895 0 0 48 8 2
+						// @hydro-local composite_frame fy0 u64 img_pixel.hydro 896 0 0 56 8 2
 						// @hydro-local composite_frame max_u64 u64 img_pixel.hydro 898 1 3 0 8 6
 						// @hydro-local composite_frame canvas_bytes u64 img_pixel.hydro 899 1 4 0 8 6
 						// @hydro-local composite_frame frame_bytes u64 img_pixel.hydro 900 1 0 0 8 6
-						// @hydro-local composite_frame c_addr u64 img_pixel.hydro 901 0 0 56 8 2
-						// @hydro-local composite_frame f_addr u64 img_pixel.hydro 902 0 0 64 8 2
-						// @hydro-local composite_frame p_addr u64 img_pixel.hydro 910 0 0 72 8 2
+						// @hydro-local composite_frame c_addr u64 img_pixel.hydro 901 0 0 64 8 2
+						// @hydro-local composite_frame f_addr u64 img_pixel.hydro 902 0 0 72 8 2
+						// @hydro-local composite_frame p_addr u64 img_pixel.hydro 910 0 0 80 8 2
 						// @hydro-local composite_frame sy u64 img_pixel.hydro 921 1 3 0 8 6
 						// @hydro-local composite_frame sx u64 img_pixel.hydro 923 1 0 0 8 6
 						// @hydro-local composite_frame cp const*u8 img_pixel.hydro 925 1 4 0 8 6
-						// @hydro-local composite_frame bp *u8 img_pixel.hydro 926 0 0 80 8 2
-						// @hydro-local composite_frame fy u64 img_pixel.hydro 934 0 0 88 8 2
+						// @hydro-local composite_frame bp *u8 img_pixel.hydro 926 0 0 88 8 2
+						// @hydro-local composite_frame fy u64 img_pixel.hydro 934 0 0 96 8 2
 						// @hydro-local composite_frame fx u64 img_pixel.hydro 936 1 0 0 8 6
 						// @hydro-local composite_frame src_p const*u8 img_pixel.hydro 938 1 3 0 8 6
 						// @hydro-local composite_frame dst_p *u8 img_pixel.hydro 939 1 4 0 8 6
@@ -6272,20 +6273,23 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l12: u64, l13: u64, l14: u64, l18: u64, l19: u64), align 16
 									r_s1 := a0
 									// @loc img_pixel.hydro:873
 									a0 := r_s1
 									invoke _validate_frame_rect
 									t0 := r0
 									t0 = sext32(t0)
-									r_s0 := t0
+									mem64[stack + frame.l1] = t0
 									// @loc img_pixel.hydro:874
 									t0 = 0
 									t0 = sext32(t0)
-									if r_s0 ~= t0 then
+									t1 := t0
+									t0 = mem64[stack + frame.l1]
+									if t0 ~= t1 then
 										// @loc img_pixel.hydro:875
-										r0 := r_s0
+										t0 = mem64[stack + frame.l1]
+										r0 := t0
 										goto .L164
 									end
 									// @loc img_pixel.hydro:877
@@ -6773,26 +6777,26 @@ contract _hydro_cb_42
 							end
 
 						// @hydro-local dispose_frame desc const*CompositeDesc img_pixel.hydro 952 1 1 0 8 7
-						// @hydro-local dispose_frame rc i32 img_pixel.hydro 953 1 0 0 4 6
-						// @hydro-local dispose_frame f const*it.FrameInfo img_pixel.hydro 957 0 0 16 8 2
+						// @hydro-local dispose_frame rc i32 img_pixel.hydro 953 0 0 16 4 2
+						// @hydro-local dispose_frame f const*it.FrameInfo img_pixel.hydro 957 0 0 24 8 2
 						// @hydro-local dispose_frame cw u64 img_pixel.hydro 962 1 4 0 8 6
 						// @hydro-local dispose_frame fw u64 img_pixel.hydro 963 1 2 0 8 6
-						// @hydro-local dispose_frame fh u64 img_pixel.hydro 964 0 0 24 8 2
-						// @hydro-local dispose_frame fx0 u64 img_pixel.hydro 965 0 0 32 8 2
-						// @hydro-local dispose_frame fy0 u64 img_pixel.hydro 966 0 0 40 8 2
-						// @hydro-local dispose_frame bg u32 img_pixel.hydro 969 0 0 48 4 2
-						// @hydro-local dispose_frame fy u64 img_pixel.hydro 970 0 0 56 8 2
+						// @hydro-local dispose_frame fh u64 img_pixel.hydro 964 0 0 32 8 2
+						// @hydro-local dispose_frame fx0 u64 img_pixel.hydro 965 0 0 40 8 2
+						// @hydro-local dispose_frame fy0 u64 img_pixel.hydro 966 0 0 48 8 2
+						// @hydro-local dispose_frame bg u32 img_pixel.hydro 969 0 0 56 4 2
+						// @hydro-local dispose_frame fy u64 img_pixel.hydro 970 0 0 64 8 2
 						// @hydro-local dispose_frame fx u64 img_pixel.hydro 972 1 0 0 8 6
 						// @hydro-local dispose_frame dp *u8 img_pixel.hydro 974 1 3 0 8 6
 						// @hydro-local dispose_frame max_u64 u64 img_pixel.hydro 987 1 0 0 8 6
 						// @hydro-local dispose_frame canvas_bytes u64 img_pixel.hydro 988 1 3 0 8 6
-						// @hydro-local dispose_frame frame_bytes u64 img_pixel.hydro 989 0 0 64 8 2
-						// @hydro-local dispose_frame c_addr u64 img_pixel.hydro 990 0 0 72 8 2
-						// @hydro-local dispose_frame p_addr u64 img_pixel.hydro 991 0 0 80 8 2
+						// @hydro-local dispose_frame frame_bytes u64 img_pixel.hydro 989 0 0 72 8 2
+						// @hydro-local dispose_frame c_addr u64 img_pixel.hydro 990 0 0 80 8 2
+						// @hydro-local dispose_frame p_addr u64 img_pixel.hydro 991 0 0 88 8 2
 						// @hydro-local dispose_frame fy u64 img_pixel.hydro 998 1 3 0 8 6
 						// @hydro-local dispose_frame fx u64 img_pixel.hydro 1000 1 0 0 8 6
-						// @hydro-local dispose_frame bp const*u8 img_pixel.hydro 1002 0 0 88 8 2
-						// @hydro-local dispose_frame dst_p *u8 img_pixel.hydro 1003 0 0 96 8 2
+						// @hydro-local dispose_frame bp const*u8 img_pixel.hydro 1002 0 0 96 8 2
+						// @hydro-local dispose_frame dst_p *u8 img_pixel.hydro 1003 0 0 104 8 2
 						// @loc img_pixel.hydro:952
 						align 4
 						dispose_frame:
@@ -6801,20 +6805,23 @@ contract _hydro_cb_42
 								let r0 @ abi.ret0, r1 @ abi.ret1
 								let t0 @ abi.t0, t1 @ abi.t1
 								let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64), align 16
+								frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64), align 16
 									r_s1 := a0
 									// @loc img_pixel.hydro:953
 									a0 := r_s1
 									invoke _validate_frame_rect
 									t0 := r0
 									t0 = sext32(t0)
-									r_s0 := t0
+									mem64[stack + frame.l1] = t0
 									// @loc img_pixel.hydro:954
 									t0 = 0
 									t0 = sext32(t0)
-									if r_s0 ~= t0 then
+									t1 := t0
+									t0 = mem64[stack + frame.l1]
+									if t0 ~= t1 then
 										// @loc img_pixel.hydro:955
-										r0 := r_s0
+										t0 = mem64[stack + frame.l1]
+										r0 := t0
 										goto .L192
 									end
 									// @loc img_pixel.hydro:957
@@ -7118,6 +7125,6 @@ contract _hydro_cb_42
 
 						// @hydro-provenance v1
 						// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-						// @hydro-input kind=hydro path=img_pixel.hydro ver=1.0.0 blake3=6483234e7a661f7e3258b9f96d511002b97ca6163ea88c7730e9a3e61ce1399c
+						// @hydro-input kind=hydro path=img_pixel.hydro ver=1.0.0 blake3=97a929d02bc64da80d7d5ec31a8be9a27ed264705a77c8b955c6b7a368d5052a
 						// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 						// @hydro-provenance-end

@@ -1,5 +1,5 @@
 // std/regex/types.asm — Layer 0: Shared Constants & Struct Layouts for std/regex
-// Dependencies: std/simd/scan.asm (Layer 0 structs only; 0 bytes emitted on import)
+// Dependencies: std/scan.asm (Layer 0 structs only; 0 bytes emitted on import)
 // Regions: none (pure Layer 0)
 
 module_version 1, 0, 0

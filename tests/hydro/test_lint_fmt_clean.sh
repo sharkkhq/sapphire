@@ -45,7 +45,7 @@ fi
 
 cat > "$TMP/lint_clean.hydro" <<'HYDRO'
 import "std/tui/vt.asm" as vt        // type-only .asm import (never emitted as vt.*)
-import "std/math.asm" as math        // used .asm import (emitted invoke math.clz_u64)
+import "std/math/math.asm" as math        // used .asm import (emitted invoke math.clz_u64)
 
 struct Pair
     a: u64
@@ -170,8 +170,8 @@ if printf '%s\n' "$OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|err
     printf '%s\n' "$OUT"
     exit 1
 fi
-! grep -q '^import "std/gfx/tex\.asm" as tex$' "$TMP/tex_codec.asm"
-grep -q '^// @hydro-input kind=asm path=std/gfx/tex\.asm ' "$TMP/tex_codec.asm"
+! grep -q '^import "std/image/tex\.asm" as tex$' "$TMP/tex_codec.asm"
+grep -q '^// @hydro-input kind=asm path=std/image/tex\.asm ' "$TMP/tex_codec.asm"
 if grep -q '^    ' "$TMP/tex_codec.asm"; then
     echo "FAIL: tex_codec.asm still contains 4-space indented lines"
     exit 1

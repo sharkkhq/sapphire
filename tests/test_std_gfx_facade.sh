@@ -11,11 +11,11 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import Guarantee & Layer 1 Freestanding Check ==="
 cat > "$TMP/imp_common.asm" <<'EOF'
-import "std/gfx/device.asm" as gd
-import "std/gfx/backend_headless.asm" as hl
-import "std/gfx/facade.asm" as gfx
-import "std/gfx/backend_vk13.asm" as bvk
-import "std/gfx/backend_ruby.asm" as bruby
+import "std/gpu/rhi/device.asm" as gd
+import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/facade.asm" as gfx
+import "std/gpu/rhi/backend_vk13.asm" as bvk
+import "std/gpu/rhi/backend_ruby.asm" as bruby
 EOF
 
 for target in sysv_x64 aapcs64; do
@@ -28,7 +28,7 @@ for target in sysv_x64 aapcs64; do
 done
 
 cat > "$TMP/imp_metal.asm" <<'EOF'
-import "std/gfx/backend_metal.asm" as bmtl
+import "std/gpu/rhi/backend_metal.asm" as bmtl
 EOF
 "$KY" build --target darwin_a64 "$TMP/imp_metal.asm" -o "$TMP/imp_metal.bin"
 if [ "$(wc -c < "$TMP/imp_metal.bin")" -ne 0 ]; then
@@ -37,7 +37,7 @@ if [ "$(wc -c < "$TMP/imp_metal.bin")" -ne 0 ]; then
 fi
 
 cat > "$TMP/imp_d3d12.asm" <<'EOF'
-import "std/gfx/backend_d3d12.asm" as bd12
+import "std/gpu/rhi/backend_d3d12.asm" as bd12
 EOF
 "$KY" build --target win64_x64 "$TMP/imp_d3d12.asm" -o "$TMP/imp_d3d12.bin"
 if [ "$(wc -c < "$TMP/imp_d3d12.bin")" -ne 0 ]; then
@@ -45,23 +45,23 @@ if [ "$(wc -c < "$TMP/imp_d3d12.bin")" -ne 0 ]; then
 	exit 1
 fi
 
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gfx/backend_headless.asm"; then
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gpu/rhi/backend_headless.asm"; then
 	echo "FAIL: backend_headless.asm must have 0 syscall instructions (Layer 1 freestanding)"
 	exit 1
 fi
 echo "PASS: 0-byte import verified across all targets; backend_headless.asm is Layer 1 freestanding."
 
 echo "=== 2. Pin-Safe Lint & Format Gate (all 6 ABIs) ==="
-for f in std/gfx/device.asm std/gfx/backend_headless.asm std/gfx/facade.asm; do
+for f in std/gpu/rhi/device.asm std/gpu/rhi/backend_headless.asm std/gpu/rhi/facade.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 echo "PASS: device.asm, backend_headless.asm, facade.asm -> 0 errors, 0 findings across all 6 ABIs."
 
 echo "=== 3. 6-ABI Pin-Safe Contract Proofs (device + backend_headless + facade) ==="
 cat > "$TMP/chk_6abi.asm" <<'EOF'
-import "std/gfx/device.asm" as gd
-import "std/gfx/backend_headless.asm" as hl
-import "std/gfx/facade.asm" as gfx
+import "std/gpu/rhi/device.asm" as gd
+import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/facade.asm" as gfx
 
 pin rt @ sysv_x64:r15, win64_x64:r15, darwin_x64:r15, aapcs64:x28, win64_a64:x28, darwin_a64:x28
 
@@ -81,9 +81,9 @@ echo "PASS: 65/65 contracts PROVEN across all 6 ABIs (pin-safe)."
 
 echo "=== 4. Hardware Backend Contract Proofs (vk13, metal, d3d12, ruby) ==="
 cat > "$TMP/chk_vk13.asm" <<'EOF'
-import "std/gfx/vk_rt.asm" as vkrt
-import "std/gfx/vk_linux.asm" as vkl
-import "std/gfx/backend_vk13.asm" as bvk
+import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/linux.asm" as vkl
+import "std/gpu/rhi/backend_vk13.asm" as bvk
 pin rt @ sysv_x64:r15, win64_x64:r15, aapcs64:x28, win64_a64:x28
 org 0x400000
 emit vkrt.text
@@ -95,7 +95,7 @@ EOF
 cat > "$TMP/chk_metal.asm" <<'EOF'
 import "std/gpu/apple/metal_rt.asm" as mtl
 import "std/gpu/apple/metal_gfx.asm" as mgfx
-import "std/gfx/backend_metal.asm" as bmtl
+import "std/gpu/rhi/backend_metal.asm" as bmtl
 pin rt @ darwin_a64:x28, darwin_x64:r15
 org 0x400000
 emit mtl.text
@@ -105,8 +105,8 @@ EOF
 "$KY" check --target darwin_a64,darwin_x64 --contracts "$TMP/chk_metal.asm" >/dev/null
 
 cat > "$TMP/chk_d3d12.asm" <<'EOF'
-import "std/gfx/d3d12_rt.asm" as d12rt
-import "std/gfx/backend_d3d12.asm" as bd12
+import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/rhi/backend_d3d12.asm" as bd12
 pin rt @ win64_x64:r15, win64_a64:x28
 org 0x400000
 emit d12rt.text
@@ -115,7 +115,7 @@ EOF
 "$KY" check --target win64_x64,win64_a64 --contracts "$TMP/chk_d3d12.asm" >/dev/null
 
 cat > "$TMP/chk_ruby.asm" <<'EOF'
-import "std/gfx/backend_ruby.asm" as bruby
+import "std/gpu/rhi/backend_ruby.asm" as bruby
 pin rt @ sysv_x64:r15, aapcs64:x28
 org 0x400000
 emit bruby.text
@@ -127,9 +127,9 @@ echo "=== 5. Dual-Arch Runtime Verification (Compute + Triangle Rasterization + 
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/host_exe.asm" as host
 import "std/os/io.asm" as osio
-import "std/gfx/device.asm" as gd
-import "std/gfx/backend_headless.asm" as hl
-import "std/gfx/facade.asm" as gfx
+import "std/gpu/rhi/device.asm" as gd
+import "std/gpu/rhi/backend_headless.asm" as hl
+import "std/gpu/rhi/facade.asm" as gfx
 import "std/gpu/shader_ir.asm" as shir
 import "std/hash/crc32c.asm" as crc32c
 

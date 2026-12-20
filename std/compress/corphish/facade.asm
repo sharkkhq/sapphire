@@ -7,13 +7,13 @@
 //   text          — GP scalar (--no-simd)
 //   text_avx2     — opt-in x86-64 AVX2 (requires=avx2; encode_avx2, decode_avx2)
 //   text_asimd    — opt-in AArch64 ASIMD/NEON (requires=asimd; encode_asimd, decode_asimd)
-//   text_dispatch — opt-in runtime SIMD auto-dispatch (encode_auto, decode_auto via std/simd/dispatch.asm)
+//   text_dispatch — opt-in runtime SIMD auto-dispatch (encode_auto, decode_auto via std/arch/dispatch.asm)
 
 module_version 1, 0, 0
 
 import "std/compress/corphish/format.asm" as fmt
 import "std/enc/transforms.asm" as xform
-import "std/simd/dispatch.asm" as disp
+import "std/arch/dispatch.asm" as disp
 
 // ============================================================================
 // Structs (layout=c)

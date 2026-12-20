@@ -1,6 +1,6 @@
 // std/audio/opus_celt.asm — Layer 1: Freestanding RFC 6716 Section 4.3 Opus CELT Decoder
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/types.asm, std/audio/opus_ec.asm, std/math_f64_bits.asm
+// Dependencies: std/audio/types.asm, std/audio/opus_ec.asm, std/math/f64_bits.asm
 // Zero OS imports, zero syscalls, zero hidden mutable globals, 0 bytes on import, pin-safe.
 // Regions: rodata, text
 
@@ -8,7 +8,7 @@ module_version 1, 0, 0
 
 import "types.asm" as at
 import "opus_ec.asm" as ec
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ============================================================================
 // Public Constants

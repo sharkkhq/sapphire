@@ -8,7 +8,7 @@
 //   - `emit viewer_vs as gpu.target` / `emit viewer_fs as gpu.target` + `gpu.SHADER_ALIGN` / `gpu.DEPTH_ALIGN`
 //   - Unified 3D pass API (`gpu.cmd_begin_pass`, `gpu.cmd_set_viewport`, `gpu.cmd_draw_fast`, `gpu.cmd_end_pass`, `gpu.tex_write_desc`)
 //   - Zero-copy N-slot async DMA-BUF swapchain (`std/gpu/swapchain.asm`: Wayland DMA-BUF + X11/SHM fallback + 32px chrome)
-//   - Dual-arch `std/gfx/math3d.asm` (`m3d.orbit_mvp_f32`) + strict W^X ELF64 (`elf.elf64_wx_header`)
+//   - Dual-arch `std/math/math3d.asm` (`m3d.orbit_mvp_f32`) + strict W^X ELF64 (`elf.elf64_wx_header`)
 //
 // Controls: Left-drag / WASD / Arrows = orbit | Space = pause | R = reset | [X]/Esc/Q = quit
 // Flags:    --wayland | --x11 | --dev <path> | --frames <N>
@@ -24,8 +24,8 @@ import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11
 import "std/os/linux_window.asm" as lwin
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/math3d.asm" as m3d
+import "std/font/font5x7.asm" as f57
+import "std/math/math3d.asm" as m3d
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/backend.asm" as gpu

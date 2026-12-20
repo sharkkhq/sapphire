@@ -104,11 +104,11 @@ echo "  PASS: importing interop_mod.asm emits 0 bytes on both aapcs64 and sysv_x
 
 echo "=== 3. Verify emit alias.region Emission ==="
 cat > "$TMP/test_emit.hydro" << 'EOF'
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 emit math.text
 EOF
 "$HYDRO_HOST" compile "$TMP/test_emit.hydro" -o "$TMP/test_emit.asm"
-grep -q '^import "std/math.asm" as math$' "$TMP/test_emit.asm"
+grep -q '^import "std/math/math.asm" as math$' "$TMP/test_emit.asm"
 grep -q '^emit math.text$' "$TMP/test_emit.asm"
 echo "  PASS: emit math.text emitted verbatim"
 
@@ -165,33 +165,33 @@ check_neg() {
 }
 
 check_neg "neg_unk_member" '
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 function f(): u64
     return math.nope(1)
 end
 '
 
 check_neg "neg_wrong_arity" '
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 function f(): u64
     return math.clz_u64(1, 2)
 end
 '
 
 check_neg "neg_wrong_type" '
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 function f(): bool
     return math.is_pow2(true)
 end
 '
 
 check_neg "neg_dup_alias" '
-import "std/math.asm" as math
-import "std/math.asm" as math
+import "std/math/math.asm" as math
+import "std/math/math.asm" as math
 '
 
 check_neg "neg_destr_single" '
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 function f(): u64
     local a, b = math.clz_u64(1)
     return a

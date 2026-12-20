@@ -1,0 +1,603 @@
+// std/math/poly2d.hydro — Layer 1: Freestanding 2D Polygon Geometry, Bridging, Clipping, Hull & Ear-Clipping
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Capabilities:
+//   - signed_area(pts_xy, n): f64                  (shoelace signed area; >0 CCW, <0 CW)
+//   - polygon_centroid(pts_xy, n, out_x, out_y): i64
+//   - point_in_tri(px, py, tri_xy): bool           (robust inclusive orientation test)
+//   - point_in_poly(px, py, pts_xy, n): bool       (odd-even ray casting)
+//   - clip_halfplane(desc): i64                    (Sutherland-Hodgman clip against nx*x + ny*y <= d)
+//   - bridge_hole(desc): i64                       (O(R) visible bridge merging CW hole into CCW outer ring)
+//   - triangulate_scratch_bytes(n): u64            (exact scratch requirement for ear-clipping n verts)
+//   - triangulate_earclip(desc): i64               (doubly-linked reflex+AABB ear clipper, O(n*r) fast path)
+//   - convex_hull_scratch_bytes(n): u64            (exact scratch requirement for Andrew's monotone chain)
+//   - convex_hull(desc): i64                       (O(n log n) Andrew's monotone chain returning CCW indices)
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct ClipHalfplaneDesc
+	in_xy:   *const f64    // 2 * in_count f64 interleaved [x0, y0, x1, y1, ...]
+	in_n:    u32
+	out_cap: u32
+	out_xy:  *f64          // 2 * out_cap f64
+	nx:      f64
+	ny:      f64
+	d:       f64           // keep points where nx*x + ny*y <= d
+end
+
+export struct BridgeHoleDesc
+	outer_xy: *const f64   // 2 * outer_n f64 (CCW)
+	outer_n:  u32
+	hole_n:   u32
+	hole_xy:  *const f64   // 2 * hole_n f64 (CW)
+	out_xy:   *f64         // 2 * out_cap f64 (needs outer_n + hole_n + 2 points)
+	out_cap:  u32
+	_pad:     u32
+end
+
+export struct EarclipDesc
+	pts_xy:      *const f64 // 2 * n f64
+	n:           u32
+	tri_cap:     u32        // needs at least n - 2 triangles
+	out_tris:    *u32       // 3 * tri_cap u32 vertex indices
+	scratch:     *u8        // caller scratch >= triangulate_scratch_bytes(n)
+	scratch_cap: u64
+end
+
+export struct ConvexHullDesc
+	pts_xy:      *const f64 // 2 * n f64
+	n:           u32
+	out_cap:     u32        // needs at least n indices
+	out_idx:     *u32       // CCW hull vertex indices into pts_xy
+	scratch:     *u8        // caller scratch >= convex_hull_scratch_bytes(n)
+	scratch_cap: u64
+end
+
+const assert(sizeof(ClipHalfplaneDesc) == 48)
+const assert(sizeof(BridgeHoleDesc) == 40)
+const assert(sizeof(EarclipDesc) == 40)
+const assert(sizeof(ConvexHullDesc) == 40)
+
+region text
+
+function _cross2(ax: f64, ay: f64, bx: f64, by: f64, cx: f64, cy: f64): f64
+	return (bx - ax) * (cy - ay) - (by - ay) * (cx - ax)
+end
+
+function _abs_f64(x: f64): f64
+	if x < 0.0 then return -x end
+	return x
+end
+
+export function signed_area(pts_xy: *const f64, n: u32): f64
+	if (pts_xy as usize) == 0 or n < 3 then return 0.0 end
+	local sum: f64 = 0.0
+	local nn: u64 = n as u64
+	for i in 0 ..< nn do
+		local j: u64 = i + 1
+		if j == nn then j = 0 end
+		local xi: f64 = pts_xy[i * 2]
+		local yi: f64 = pts_xy[i * 2 + 1]
+		local xj: f64 = pts_xy[j * 2]
+		local yj: f64 = pts_xy[j * 2 + 1]
+		sum += xi * yj - xj * yi
+	end
+	return 0.5 * sum
+end
+
+export function polygon_centroid(pts_xy: *const f64, n: u32, out_x: *f64, out_y: *f64): i64
+	if (pts_xy as usize) == 0 or (out_x as usize) == 0 or (out_y as usize) == 0 or n < 3 then
+		return ERR_INVALID
+	end
+	local a2: f64 = 0.0
+	local cx: f64 = 0.0
+	local cy: f64 = 0.0
+	local nn: u64 = n as u64
+	for i in 0 ..< nn do
+		local j: u64 = i + 1
+		if j == nn then j = 0 end
+		local xi: f64 = pts_xy[i * 2]
+		local yi: f64 = pts_xy[i * 2 + 1]
+		local xj: f64 = pts_xy[j * 2]
+		local yj: f64 = pts_xy[j * 2 + 1]
+		local cr: f64 = xi * yj - xj * yi
+		a2 += cr
+		cx += (xi + xj) * cr
+		cy += (yi + yj) * cr
+	end
+	if _abs_f64(a2) <= 1.0e-30 then
+		local sx: f64 = 0.0; local sy: f64 = 0.0
+		for i in 0 ..< nn do sx += pts_xy[i * 2]; sy += pts_xy[i * 2 + 1] end
+		out_x[0] = sx / (nn as f64)
+		out_y[0] = sy / (nn as f64)
+		return OK
+	end
+	local inv: f64 = 1.0 / (3.0 * a2)
+	out_x[0] = cx * inv
+	out_y[0] = cy * inv
+	return OK
+end
+
+export function point_in_tri(px: f64, py: f64, tri_xy: *const f64): bool
+	if (tri_xy as usize) == 0 then return false end
+	local ax: f64 = tri_xy[0]; local ay: f64 = tri_xy[1]
+	local bx: f64 = tri_xy[2]; local by: f64 = tri_xy[3]
+	local cx: f64 = tri_xy[4]; local cy: f64 = tri_xy[5]
+	local d1: f64 = _cross2(ax, ay, bx, by, px, py)
+	local d2: f64 = _cross2(bx, by, cx, cy, px, py)
+	local d3: f64 = _cross2(cx, cy, ax, ay, px, py)
+	local has_neg: bool = (d1 < -1.0e-12) or (d2 < -1.0e-12) or (d3 < -1.0e-12)
+	local has_pos: bool = (d1 > 1.0e-12) or (d2 > 1.0e-12) or (d3 > 1.0e-12)
+	return not (has_neg and has_pos)
+end
+
+export function point_in_poly(px: f64, py: f64, pts_xy: *const f64, n: u32): bool
+	if (pts_xy as usize) == 0 or n < 3 then return false end
+	local inside: bool = false
+	local nn: u64 = n as u64
+	local j: u64 = nn - 1
+	for i in 0 ..< nn do
+		local xi: f64 = pts_xy[i * 2]; local yi: f64 = pts_xy[i * 2 + 1]
+		local xj: f64 = pts_xy[j * 2]; local yj: f64 = pts_xy[j * 2 + 1]
+		if ((yi > py) ~= (yj > py)) then
+			local xint: f64 = xj + (py - yj) * (xi - xj) / (yi - yj)
+			if px < xint then inside = not inside end
+		end
+		j = i
+	end
+	return inside
+end
+
+export function clip_halfplane(desc: *const ClipHalfplaneDesc): i64
+	if (desc as usize) == 0 or (desc.in_xy as usize) == 0 or (desc.out_xy as usize) == 0 then
+		return ERR_INVALID
+	end
+	local n: u64 = desc.in_n as u64
+	if n == 0 then return 0 end
+	local cap: u64 = desc.out_cap as u64
+	local out_n: u64 = 0
+	local nx: f64 = desc.nx; local ny: f64 = desc.ny; local d: f64 = desc.d
+	local px: f64 = desc.in_xy[(n - 1) * 2]
+	local py: f64 = desc.in_xy[(n - 1) * 2 + 1]
+	local pd: f64 = nx * px + ny * py - d
+	for i in 0 ..< n do
+		local cx: f64 = desc.in_xy[i * 2]
+		local cy: f64 = desc.in_xy[i * 2 + 1]
+		local cd: f64 = nx * cx + ny * cy - d
+		local p_in: bool = pd <= 1.0e-12
+		local c_in: bool = cd <= 1.0e-12
+		if p_in ~= c_in then
+			local denom: f64 = pd - cd
+			local t: f64 = 0.0
+			if _abs_f64(denom) > 1.0e-30 then t = pd / denom end
+			if t < 0.0 then t = 0.0 elseif t > 1.0 then t = 1.0 end
+			if out_n >= cap then return ERR_BUFFER end
+			desc.out_xy[out_n * 2]     = px + t * (cx - px)
+			desc.out_xy[out_n * 2 + 1] = py + t * (cy - py)
+			out_n += 1
+		end
+		if c_in then
+			if out_n >= cap then return ERR_BUFFER end
+			desc.out_xy[out_n * 2]     = cx
+			desc.out_xy[out_n * 2 + 1] = cy
+			out_n += 1
+		end
+		px = cx; py = cy; pd = cd
+	end
+	return out_n as i64
+end
+
+// O(R) visible bridge merger: joins a hole loop into a CCW outer loop using Eberly's rightmost-vertex ray method.
+export function bridge_hole(desc: *const BridgeHoleDesc): i64
+	if (desc as usize) == 0 or (desc.outer_xy as usize) == 0 or (desc.hole_xy as usize) == 0 or (desc.out_xy as usize) == 0 then
+		return ERR_INVALID
+	end
+	local on: u64 = desc.outer_n as u64
+	local hn: u64 = desc.hole_n as u64
+	if on < 3 or hn < 3 then return ERR_INVALID end
+	local need: u64 = on + hn + 2
+	if need > (desc.out_cap as u64) then return ERR_BUFFER end
+
+	// 1. Find rightmost vertex M in hole
+	local m_idx: u64 = 0
+	local mx: f64 = desc.hole_xy[0]
+	local my: f64 = desc.hole_xy[1]
+	for i in 1 ..< hn do
+		local hx: f64 = desc.hole_xy[i * 2]
+		local hy: f64 = desc.hole_xy[i * 2 + 1]
+		if hx > mx or (hx == mx and hy > my) then
+			mx = hx; my = hy; m_idx = i
+		end
+	end
+
+	// 2. Shoot +X ray from M to find closest intersection I on outer boundary
+	local best_x: f64 = 1.0e300
+	local best_edge: u64 = 0
+	local hit_exact_v: bool = false
+	local best_v: u64 = 0
+	for i in 0 ..< on do
+		local j: u64 = i + 1
+		if j == on then j = 0 end
+		local ax: f64 = desc.outer_xy[i * 2]; local ay: f64 = desc.outer_xy[i * 2 + 1]
+		local bx: f64 = desc.outer_xy[j * 2]; local by: f64 = desc.outer_xy[j * 2 + 1]
+		if (ay <= my and by > my) or (by <= my and ay > my) then
+			local ix: f64 = ax + (my - ay) * (bx - ax) / (by - ay)
+			if ix >= mx - 1.0e-12 and ix < best_x then
+				best_x = ix
+				best_edge = i
+				if _abs_f64(ay - my) <= 1.0e-12 and _abs_f64(ax - ix) <= 1.0e-12 then
+					hit_exact_v = true; best_v = i
+				elseif _abs_f64(by - my) <= 1.0e-12 and _abs_f64(bx - ix) <= 1.0e-12 then
+					hit_exact_v = true; best_v = j
+				else
+					hit_exact_v = false
+					if ax >= bx then best_v = i else best_v = j end
+				end
+			end
+		end
+	end
+
+	// 3. If not an exact vertex hit, check all outer reflex vertices strictly inside triangle (M, I, P)
+	local p_idx: u64 = best_v
+	if not hit_exact_v and best_x < 1.0e299 then
+		local px: f64 = desc.outer_xy[p_idx * 2]
+		local py: f64 = desc.outer_xy[p_idx * 2 + 1]
+		local tri: [6]f64
+		tri[0] = mx; tri[1] = my
+		tri[2] = best_x; tri[3] = my
+		tri[4] = px; tri[5] = py
+		local best_cos: f64 = -2.0
+		local best_d2: f64 = 1.0e300
+		for i in 0 ..< on do
+			if i == p_idx then continue end
+			local rx: f64 = desc.outer_xy[i * 2]
+			local ry: f64 = desc.outer_xy[i * 2 + 1]
+			if rx < mx - 1.0e-12 then continue end
+			local prev: u64 = on - 1
+			if i > 0 then prev = i - 1 end
+			local next: u64 = i + 1
+			if next == on then next = 0 end
+			local cr: f64 = _cross2(desc.outer_xy[prev * 2], desc.outer_xy[prev * 2 + 1], rx, ry, desc.outer_xy[next * 2], desc.outer_xy[next * 2 + 1])
+			if cr >= 1.0e-12 then continue end // only reflex vertices can block visibility
+			if point_in_tri(rx, ry, &tri[0]) then
+				local dx: f64 = rx - mx; local dy: f64 = ry - my
+				local d2: f64 = dx * dx + dy * dy
+				if d2 > 1.0e-24 then
+					// Minimize angle with +X ray == maximize dx / sqrt(d2) (or dx*dx/d2 since dx >= 0)
+					local c2: f64 = (dx * dx) / d2
+					if dx < 0.0 then c2 = -c2 end
+					if c2 > best_cos + 1.0e-12 or (_abs_f64(c2 - best_cos) <= 1.0e-12 and d2 < best_d2) then
+						best_cos = c2; best_d2 = d2; p_idx = i
+					end
+				end
+			end
+		end
+	end
+
+	// 4. Emit merged polygon: outer[0..p_idx], hole[m_idx..m_idx], outer[p_idx..on-1]
+	local k: u64 = 0
+	for i in 0 ..< p_idx + 1 do
+		desc.out_xy[k * 2] = desc.outer_xy[i * 2]
+		desc.out_xy[k * 2 + 1] = desc.outer_xy[i * 2 + 1]
+		k += 1
+	end
+	for j in 0 ..< hn + 1 do
+		local idx: u64 = (m_idx + j) % hn
+		desc.out_xy[k * 2] = desc.hole_xy[idx * 2]
+		desc.out_xy[k * 2 + 1] = desc.hole_xy[idx * 2 + 1]
+		k += 1
+	end
+	for i in p_idx ..< on do
+		desc.out_xy[k * 2] = desc.outer_xy[i * 2]
+		desc.out_xy[k * 2 + 1] = desc.outer_xy[i * 2 + 1]
+		k += 1
+	end
+	return k as i64
+end
+
+export function triangulate_scratch_bytes(n: u32): u64
+	// Needs prev[n], next[n], reflex_flag[n] -> 3 * n * 4 bytes (aligned to 8)
+	local b: u64 = (n as u64) * 12
+	return (b + 7) & (~(7 as u64))
+end
+
+// Doubly-linked reflex-aware ear-clipping triangulator (handles CCW or CW automatically).
+export function triangulate_earclip(desc: *const EarclipDesc): i64
+	if (desc as usize) == 0 or (desc.pts_xy as usize) == 0 or (desc.out_tris as usize) == 0 then
+		return ERR_INVALID
+	end
+	local n: u32 = desc.n
+	if n < 3 then return 0 end
+	if desc.tri_cap < n - 2 then return ERR_BUFFER end
+	local need_scr: u64 = triangulate_scratch_bytes(n)
+	if (desc.scratch as usize) == 0 or desc.scratch_cap < need_scr then
+		return ERR_BUFFER
+	end
+
+	local pts: *const f64 = desc.pts_xy
+	local area: f64 = signed_area(pts, n)
+	local flip: bool = area < 0.0
+
+	local prev: *u32 = desc.scratch as *u32
+	local next: *u32 = ((desc.scratch as u64) + (n as u64) * 4) as *u32
+	local is_ref: *u32 = ((desc.scratch as u64) + (n as u64) * 8) as *u32
+
+	// Initialize doubly-linked circular ring in CCW order
+	for i in 0 ..< n do
+		if not flip then
+			if i == 0 then prev[i] = n - 1 else prev[i] = i - 1 end
+			if i + 1 == n then next[i] = 0 else next[i] = i + 1 end
+		else
+			if i == 0 then next[i] = n - 1 else next[i] = i - 1 end
+			if i + 1 == n then prev[i] = 0 else prev[i] = i + 1 end
+		end
+	end
+
+	// Classify initial reflex vertices
+	local ref_cnt: u32 = 0
+	for i in 0 ..< n do
+		local a: u64 = prev[i] as u64
+		local b: u64 = i as u64
+		local c: u64 = next[i] as u64
+		local cr: f64 = _cross2(pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], pts[c * 2], pts[c * 2 + 1])
+		if cr < -1.0e-12 then
+			is_ref[i] = 1
+			ref_cnt += 1
+		else
+			is_ref[i] = 0
+		end
+	end
+
+	local rem: u32 = n
+	local cur: u32 = 0
+	local tc: u32 = 0
+	local guard: u32 = 0
+	local max_guard: u32 = n * 4
+
+	while rem > 3 and guard < max_guard do
+		guard += 1
+		local a: u32 = prev[cur]
+		local b: u32 = cur
+		local c: u32 = next[cur]
+		local ax: f64 = pts[(a as u64) * 2]; local ay: f64 = pts[(a as u64) * 2 + 1]
+		local bx: f64 = pts[(b as u64) * 2]; local by: f64 = pts[(b as u64) * 2 + 1]
+		local cx: f64 = pts[(c as u64) * 2]; local cy: f64 = pts[(c as u64) * 2 + 1]
+		local cr: f64 = _cross2(ax, ay, bx, by, cx, cy)
+		local is_ear: bool = false
+		if cr >= -1.0e-12 then
+			is_ear = true
+			if ref_cnt > 0 and cr > 1.0e-12 then
+				// Fast AABB rejection before point-in-triangle check against reflex vertices
+				local mnx: f64 = ax; local mxx: f64 = ax
+				if bx < mnx then mnx = bx elseif bx > mxx then mxx = bx end
+				if cx < mnx then mnx = cx elseif cx > mxx then mxx = cx end
+				local mny: f64 = ay; local mxy: f64 = ay
+				if by < mny then mny = by elseif by > mxy then mxy = by end
+				if cy < mny then mny = cy elseif cy > mxy then mxy = cy end
+
+				local p: u32 = next[c]
+				while p ~= a do
+					if is_ref[p] ~= 0 then
+						local px: f64 = pts[(p as u64) * 2]
+						local py: f64 = pts[(p as u64) * 2 + 1]
+						if px >= mnx - 1.0e-12 and px <= mxx + 1.0e-12 and py >= mny - 1.0e-12 and py <= mxy + 1.0e-12 then
+							// Skip duplicate bridge vertices coincident with triangle corners
+							local same_a: bool = _abs_f64(px - ax) <= 1.0e-12 and _abs_f64(py - ay) <= 1.0e-12
+							local same_b: bool = _abs_f64(px - bx) <= 1.0e-12 and _abs_f64(py - by) <= 1.0e-12
+							local same_c: bool = _abs_f64(px - cx) <= 1.0e-12 and _abs_f64(py - cy) <= 1.0e-12
+							if not same_a and not same_b and not same_c then
+								local d1: f64 = _cross2(ax, ay, bx, by, px, py)
+								local d2: f64 = _cross2(bx, by, cx, cy, px, py)
+								local d3: f64 = _cross2(cx, cy, ax, ay, px, py)
+								if d1 >= -1.0e-12 and d2 >= -1.0e-12 and d3 >= -1.0e-12 then
+									is_ear = false
+									break
+								end
+							end
+						end
+					end
+					p = next[p]
+				end
+			end
+		end
+
+		if is_ear then
+			if flip then
+				desc.out_tris[(tc as u64) * 3]     = a
+				desc.out_tris[(tc as u64) * 3 + 1] = c
+				desc.out_tris[(tc as u64) * 3 + 2] = b
+			else
+				desc.out_tris[(tc as u64) * 3]     = a
+				desc.out_tris[(tc as u64) * 3 + 1] = b
+				desc.out_tris[(tc as u64) * 3 + 2] = c
+			end
+			tc += 1
+			// Unlink b
+			next[a] = c
+			prev[c] = a
+			if is_ref[b] ~= 0 then is_ref[b] = 0; ref_cnt -= 1 end
+			rem -= 1
+			// Reclassify neighbors a and c
+			local pa: u64 = prev[a] as u64; local na: u64 = next[a] as u64
+			local cra: f64 = _cross2(pts[pa * 2], pts[pa * 2 + 1], ax, ay, pts[na * 2], pts[na * 2 + 1])
+			local was_ra: u32 = is_ref[a]
+			if cra < -1.0e-12 then
+				if was_ra == 0 then is_ref[a] = 1; ref_cnt += 1 end
+			else
+				if was_ra ~= 0 then is_ref[a] = 0; ref_cnt -= 1 end
+			end
+			local pc: u64 = prev[c] as u64; local nc: u64 = next[c] as u64
+			local crc: f64 = _cross2(pts[pc * 2], pts[pc * 2 + 1], cx, cy, pts[nc * 2], pts[nc * 2 + 1])
+			local was_rc: u32 = is_ref[c]
+			if crc < -1.0e-12 then
+				if was_rc == 0 then is_ref[c] = 1; ref_cnt += 1 end
+			else
+				if was_rc ~= 0 then is_ref[c] = 0; ref_cnt -= 1 end
+			end
+			cur = c
+			guard = 0
+		else
+			cur = c
+		end
+	end
+
+	// Fallback for nearly degenerate self-touching remainders: fan remaining ring cleanly
+	while rem > 3 do
+		local a: u32 = prev[cur]
+		local b: u32 = cur
+		local c: u32 = next[cur]
+		if flip then
+			desc.out_tris[(tc as u64) * 3]     = a
+			desc.out_tris[(tc as u64) * 3 + 1] = c
+			desc.out_tris[(tc as u64) * 3 + 2] = b
+		else
+			desc.out_tris[(tc as u64) * 3]     = a
+			desc.out_tris[(tc as u64) * 3 + 1] = b
+			desc.out_tris[(tc as u64) * 3 + 2] = c
+		end
+		tc += 1
+		next[a] = c; prev[c] = a
+		rem -= 1
+		cur = c
+	end
+
+	if rem == 3 then
+		local a: u32 = prev[cur]
+		local b: u32 = cur
+		local c: u32 = next[cur]
+		if flip then
+			desc.out_tris[(tc as u64) * 3]     = a
+			desc.out_tris[(tc as u64) * 3 + 1] = c
+			desc.out_tris[(tc as u64) * 3 + 2] = b
+		else
+			desc.out_tris[(tc as u64) * 3]     = a
+			desc.out_tris[(tc as u64) * 3 + 1] = b
+			desc.out_tris[(tc as u64) * 3 + 2] = c
+		end
+		tc += 1
+	end
+	return tc as i64
+end
+
+export function convex_hull_scratch_bytes(n: u32): u64
+	// Needs ord[n] + hull[2*n] -> 3 * n * 4 bytes (aligned to 8)
+	local b: u64 = (n as u64) * 12
+	return (b + 7) & (~(7 as u64))
+end
+
+function _pt_less(pts: *const f64, a: u32, b: u32): bool
+	local ax: f64 = pts[(a as u64) * 2]; local bx: f64 = pts[(b as u64) * 2]
+	if ax < bx then return true end
+	if ax > bx then return false end
+	return pts[(a as u64) * 2 + 1] < pts[(b as u64) * 2 + 1]
+end
+
+// Iterative in-place heapsort O(n log n) with O(1) stack (zero recursion!)
+function _heapsort_pts(pts: *const f64, arr: *u32, n: u64)
+	if n < 2 then return end
+	local start: u64 = n / 2
+	while start > 0 do
+		start -= 1
+		local root: u64 = start
+		while root * 2 + 1 < n do
+			local ch: u64 = root * 2 + 1
+			if ch + 1 < n and _pt_less(pts, arr[ch], arr[ch + 1]) then ch += 1 end
+			if _pt_less(pts, arr[root], arr[ch]) then
+				local tmp: u32 = arr[root]; arr[root] = arr[ch]; arr[ch] = tmp
+				root = ch
+			else
+				break
+			end
+		end
+	end
+	local end_i: u64 = n
+	while end_i > 1 do
+		end_i -= 1
+		local tmp: u32 = arr[end_i]; arr[end_i] = arr[0]; arr[0] = tmp
+		local root: u64 = 0
+		while root * 2 + 1 < end_i do
+			local ch: u64 = root * 2 + 1
+			if ch + 1 < end_i and _pt_less(pts, arr[ch], arr[ch + 1]) then ch += 1 end
+			if _pt_less(pts, arr[root], arr[ch]) then
+				local t2: u32 = arr[root]; arr[root] = arr[ch]; arr[ch] = t2
+				root = ch
+			else
+				break
+			end
+		end
+	end
+end
+
+export function convex_hull(desc: *const ConvexHullDesc): i64
+	if (desc as usize) == 0 or (desc.pts_xy as usize) == 0 or (desc.out_idx as usize) == 0 then
+		return ERR_INVALID
+	end
+	local n: u32 = desc.n
+	if n == 0 then return 0 end
+	if desc.out_cap < n then return ERR_BUFFER end
+	if n == 1 then
+		desc.out_idx[0] = 0
+		return 1
+	end
+	local need: u64 = convex_hull_scratch_bytes(n)
+	if (desc.scratch as usize) == 0 or desc.scratch_cap < need then return ERR_BUFFER end
+
+	local pts: *const f64 = desc.pts_xy
+	local ord: *u32 = desc.scratch as *u32
+	local hull: *u32 = ((desc.scratch as u64) + (n as u64) * 4) as *u32
+	for i in 0 ..< n do ord[i] = i end
+	_heapsort_pts(pts, ord, n as u64)
+
+	local k: u64 = 0
+	// Lower hull
+	for i in 0 ..< (n as u64) do
+		local pi: u32 = ord[i]
+		local px: f64 = pts[(pi as u64) * 2]; local py: f64 = pts[(pi as u64) * 2 + 1]
+		while k >= 2 do
+			local a: u64 = hull[k - 2] as u64
+			local b: u64 = hull[k - 1] as u64
+			if _cross2(pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], px, py) <= 1.0e-12 then
+				k -= 1
+			else
+				break
+			end
+		end
+		hull[k] = pi; k += 1
+	end
+	// Upper hull
+	local t: u64 = k + 1
+	local idx: i64 = (n as i64) - 2
+	while idx >= 0 do
+		local pi: u32 = ord[idx as u64]
+		local px: f64 = pts[(pi as u64) * 2]; local py: f64 = pts[(pi as u64) * 2 + 1]
+		while k >= t do
+			local a: u64 = hull[k - 2] as u64
+			local b: u64 = hull[k - 1] as u64
+			if _cross2(pts[a * 2], pts[a * 2 + 1], pts[b * 2], pts[b * 2 + 1], px, py) <= 1.0e-12 then
+				k -= 1
+			else
+				break
+			end
+		end
+		hull[k] = pi; k += 1
+		idx -= 1
+	end
+	if k > 1 then k -= 1 end
+	if k == 2 then
+		local i0: u64 = hull[0] as u64
+		local i1: u64 = hull[1] as u64
+		if pts[i0 * 2] == pts[i1 * 2] and pts[i0 * 2 + 1] == pts[i1 * 2 + 1] then
+			k = 1
+		end
+	end
+	for i in 0 ..< k do desc.out_idx[i] = hull[i] end
+	return k as i64
+end
+
+end

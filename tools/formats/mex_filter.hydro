@@ -4,7 +4,7 @@
 module_version 1, 0, 0
 
 import "std/mem.asm" as smem
-import "std/gfx/mex.asm" as mex
+import "std/scene/mex.asm" as mex
 
 // ============================================================================
 // Pay-for-what-you-use regions:

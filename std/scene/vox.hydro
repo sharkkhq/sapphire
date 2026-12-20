@@ -1,0 +1,553 @@
+// std/scene/vox.hydro — Layer 1: Freestanding Bidirectional MagicaVoxel (.vox v150) Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_info): i64
+//   - decode(desc): i64          (SIZE + XYZI + optional RGBA, default palette fallback)
+//   - encode_bound(voxel_count, include_palette): u64
+//   - encode(desc): i64          (VOX 150 + MAIN -> SIZE + XYZI + optional RGBA)
+
+module_version 1, 0, 0
+
+export const OK:          i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_CORRUPT: i64 = -2
+export const ERR_BUFFER:  i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export const MAGIC:      u32 = 0x20584F56
+export const VERSION:    u32 = 150
+export const CHUNK_MAIN: u32 = 0x4E49414D
+export const CHUNK_SIZE: u32 = 0x455A4953
+export const CHUNK_XYZI: u32 = 0x495A5958
+export const CHUNK_RGBA: u32 = 0x41424752
+
+export struct VoxInfo
+	size_x:       u32
+	size_y:       u32
+	size_z:       u32
+	voxel_count:  u32
+	has_palette:  u32
+end
+
+export struct Voxel
+	x:         u8
+	y:         u8
+	z:         u8
+	color_idx: u8
+end
+
+export struct VoxDecodeDesc
+	src:       *const u8
+	src_len:   u64
+	voxels:    *Voxel
+	palette:   *u32
+	voxel_cap: u32
+end
+
+export struct VoxEncodeDesc
+	size_x:      u32
+	size_y:      u32
+	size_z:      u32
+	voxel_count: u32
+	voxels:      *const Voxel
+	palette:     *const u32
+	dst:         *u8
+	dst_cap:     u64
+end
+
+const assert(sizeof(VoxInfo) == 20)
+const assert(sizeof(Voxel) == 4)
+const assert(sizeof(VoxDecodeDesc) == 40)
+const assert(sizeof(VoxEncodeDesc) == 48)
+
+struct VoxParsed
+	size_x:      u32
+	size_y:      u32
+	size_z:      u32
+	voxel_count: u32
+	has_palette: u32
+	size_found:  u32
+	xyzi_found:  u32
+	_pad:        u32
+	xyzi_pos:    u64
+	rgba_pos:    u64
+end
+
+region text
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u32_le(p: *u8, off: u64, v: u32)
+	p[off]     = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _parse_vox(src: *const u8, len: u64, pv: *VoxParsed): i64
+	pv.size_x = 0
+	pv.size_y = 0
+	pv.size_z = 0
+	pv.voxel_count = 0
+	pv.has_palette = 0
+	pv.size_found = 0
+	pv.xyzi_found = 0
+	pv.xyzi_pos = 0
+	pv.rgba_pos = 0
+
+	if len < 8 then return ERR_CORRUPT end
+	if _rd_u32_le(src, 0) ~= MAGIC then return ERR_CORRUPT end
+	if _rd_u32_le(src, 4) ~= VERSION then return ERR_CORRUPT end
+	if len < 20 then return ERR_CORRUPT end
+
+	// Root MAIN chunk
+	if _rd_u32_le(src, 8) ~= CHUNK_MAIN then return ERR_CORRUPT end
+	local main_csz: u64 = _rd_u32_le(src, 12) as u64
+	local main_chsz: u64 = _rd_u32_le(src, 16) as u64
+	if main_csz > len - 20 then return ERR_CORRUPT end
+	local child_start: u64 = 20 + main_csz
+	if main_chsz > len - child_start then return ERR_CORRUPT end
+	local child_end: u64 = child_start + main_chsz
+
+	local pos: u64 = child_start
+	while pos < child_end do
+		if child_end - pos < 12 then return ERR_CORRUPT end
+		local id: u32 = _rd_u32_le(src, pos)
+		local csz: u64 = _rd_u32_le(src, pos + 4) as u64
+		local chsz: u64 = _rd_u32_le(src, pos + 8) as u64
+		local content_pos: u64 = pos + 12
+		if csz > child_end - content_pos then return ERR_CORRUPT end
+		local nextp: u64 = content_pos + csz
+		if chsz > child_end - nextp then return ERR_CORRUPT end
+
+		if id == CHUNK_SIZE then
+			if csz < 12 or pv.size_found ~= 0 then return ERR_CORRUPT end
+			pv.size_x = _rd_u32_le(src, content_pos)
+			pv.size_y = _rd_u32_le(src, content_pos + 4)
+			pv.size_z = _rd_u32_le(src, content_pos + 8)
+			pv.size_found = 1
+		elseif id == CHUNK_XYZI then
+			if csz < 4 or pv.xyzi_found ~= 0 then return ERR_CORRUPT end
+			local vc: u32 = _rd_u32_le(src, content_pos)
+			local need: u64 = 4 + (vc as u64) * 4
+			if need > csz then return ERR_CORRUPT end
+			pv.voxel_count = vc
+			pv.xyzi_pos = content_pos
+			pv.xyzi_found = 1
+		elseif id == CHUNK_RGBA then
+			if csz < 1024 or pv.has_palette ~= 0 then return ERR_CORRUPT end
+			pv.has_palette = 1
+			pv.rgba_pos = content_pos
+		end
+		pos = nextp
+	end
+
+	if pv.size_found == 0 or pv.xyzi_found == 0 then return ERR_CORRUPT end
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 8 then return false end
+	if _rd_u32_le(src, 0) ~= MAGIC then return false end
+	return _rd_u32_le(src, 4) == VERSION
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *VoxInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len < 8 then return ERR_INVALID end
+	local pv: VoxParsed
+	local rc: i64 = _parse_vox(src, src_len, &pv)
+	if rc ~= OK then return rc end
+	out_info.size_x = pv.size_x
+	out_info.size_y = pv.size_y
+	out_info.size_z = pv.size_z
+	out_info.voxel_count = pv.voxel_count
+	out_info.has_palette = pv.has_palette
+	return OK
+end
+
+function _fill_default_palette(pal: *u32)
+	pal[0] = 0x00000000
+	pal[1] = 0xffffffff
+	pal[2] = 0xffccffff
+	pal[3] = 0xff99ffff
+	pal[4] = 0xff66ffff
+	pal[5] = 0xff33ffff
+	pal[6] = 0xff00ffff
+	pal[7] = 0xffffccff
+	pal[8] = 0xffccccff
+	pal[9] = 0xff99ccff
+	pal[10] = 0xff66ccff
+	pal[11] = 0xff33ccff
+	pal[12] = 0xff00ccff
+	pal[13] = 0xffff99ff
+	pal[14] = 0xffcc99ff
+	pal[15] = 0xff9999ff
+	pal[16] = 0xff6699ff
+	pal[17] = 0xff3399ff
+	pal[18] = 0xff0099ff
+	pal[19] = 0xffff66ff
+	pal[20] = 0xffcc66ff
+	pal[21] = 0xff9966ff
+	pal[22] = 0xff6666ff
+	pal[23] = 0xff3366ff
+	pal[24] = 0xff0066ff
+	pal[25] = 0xffff33ff
+	pal[26] = 0xffcc33ff
+	pal[27] = 0xff9933ff
+	pal[28] = 0xff6633ff
+	pal[29] = 0xff3333ff
+	pal[30] = 0xff0033ff
+	pal[31] = 0xffff00ff
+	pal[32] = 0xffcc00ff
+	pal[33] = 0xff9900ff
+	pal[34] = 0xff6600ff
+	pal[35] = 0xff3300ff
+	pal[36] = 0xff0000ff
+	pal[37] = 0xffffffcc
+	pal[38] = 0xffccffcc
+	pal[39] = 0xff99ffcc
+	pal[40] = 0xff66ffcc
+	pal[41] = 0xff33ffcc
+	pal[42] = 0xff00ffcc
+	pal[43] = 0xffffcccc
+	pal[44] = 0xffcccccc
+	pal[45] = 0xff99cccc
+	pal[46] = 0xff66cccc
+	pal[47] = 0xff33cccc
+	pal[48] = 0xff00cccc
+	pal[49] = 0xffff99cc
+	pal[50] = 0xffcc99cc
+	pal[51] = 0xff9999cc
+	pal[52] = 0xff6699cc
+	pal[53] = 0xff3399cc
+	pal[54] = 0xff0099cc
+	pal[55] = 0xffff66cc
+	pal[56] = 0xffcc66cc
+	pal[57] = 0xff9966cc
+	pal[58] = 0xff6666cc
+	pal[59] = 0xff3366cc
+	pal[60] = 0xff0066cc
+	pal[61] = 0xffff33cc
+	pal[62] = 0xffcc33cc
+	pal[63] = 0xff9933cc
+	pal[64] = 0xff6633cc
+	pal[65] = 0xff3333cc
+	pal[66] = 0xff0033cc
+	pal[67] = 0xffff00cc
+	pal[68] = 0xffcc00cc
+	pal[69] = 0xff9900cc
+	pal[70] = 0xff6600cc
+	pal[71] = 0xff3300cc
+	pal[72] = 0xff0000cc
+	pal[73] = 0xffffff99
+	pal[74] = 0xffccff99
+	pal[75] = 0xff99ff99
+	pal[76] = 0xff66ff99
+	pal[77] = 0xff33ff99
+	pal[78] = 0xff00ff99
+	pal[79] = 0xffffcc99
+	pal[80] = 0xffcccc99
+	pal[81] = 0xff99cc99
+	pal[82] = 0xff66cc99
+	pal[83] = 0xff33cc99
+	pal[84] = 0xff00cc99
+	pal[85] = 0xffff9999
+	pal[86] = 0xffcc9999
+	pal[87] = 0xff999999
+	pal[88] = 0xff669999
+	pal[89] = 0xff339999
+	pal[90] = 0xff009999
+	pal[91] = 0xffff6699
+	pal[92] = 0xffcc6699
+	pal[93] = 0xff996699
+	pal[94] = 0xff666699
+	pal[95] = 0xff336699
+	pal[96] = 0xff006699
+	pal[97] = 0xffff3399
+	pal[98] = 0xffcc3399
+	pal[99] = 0xff993399
+	pal[100] = 0xff663399
+	pal[101] = 0xff333399
+	pal[102] = 0xff003399
+	pal[103] = 0xffff0099
+	pal[104] = 0xffcc0099
+	pal[105] = 0xff990099
+	pal[106] = 0xff660099
+	pal[107] = 0xff330099
+	pal[108] = 0xff000099
+	pal[109] = 0xffffff66
+	pal[110] = 0xffccff66
+	pal[111] = 0xff99ff66
+	pal[112] = 0xff66ff66
+	pal[113] = 0xff33ff66
+	pal[114] = 0xff00ff66
+	pal[115] = 0xffffcc66
+	pal[116] = 0xffcccc66
+	pal[117] = 0xff99cc66
+	pal[118] = 0xff66cc66
+	pal[119] = 0xff33cc66
+	pal[120] = 0xff00cc66
+	pal[121] = 0xffff9966
+	pal[122] = 0xffcc9966
+	pal[123] = 0xff999966
+	pal[124] = 0xff669966
+	pal[125] = 0xff339966
+	pal[126] = 0xff009966
+	pal[127] = 0xffff6666
+	pal[128] = 0xffcc6666
+	pal[129] = 0xff996666
+	pal[130] = 0xff666666
+	pal[131] = 0xff336666
+	pal[132] = 0xff006666
+	pal[133] = 0xffff3366
+	pal[134] = 0xffcc3366
+	pal[135] = 0xff993366
+	pal[136] = 0xff663366
+	pal[137] = 0xff333366
+	pal[138] = 0xff003366
+	pal[139] = 0xffff0066
+	pal[140] = 0xffcc0066
+	pal[141] = 0xff990066
+	pal[142] = 0xff660066
+	pal[143] = 0xff330066
+	pal[144] = 0xff000066
+	pal[145] = 0xffffff33
+	pal[146] = 0xffccff33
+	pal[147] = 0xff99ff33
+	pal[148] = 0xff66ff33
+	pal[149] = 0xff33ff33
+	pal[150] = 0xff00ff33
+	pal[151] = 0xffffcc33
+	pal[152] = 0xffcccc33
+	pal[153] = 0xff99cc33
+	pal[154] = 0xff66cc33
+	pal[155] = 0xff33cc33
+	pal[156] = 0xff00cc33
+	pal[157] = 0xffff9933
+	pal[158] = 0xffcc9933
+	pal[159] = 0xff999933
+	pal[160] = 0xff669933
+	pal[161] = 0xff339933
+	pal[162] = 0xff009933
+	pal[163] = 0xffff6633
+	pal[164] = 0xffcc6633
+	pal[165] = 0xff996633
+	pal[166] = 0xff666633
+	pal[167] = 0xff336633
+	pal[168] = 0xff006633
+	pal[169] = 0xffff3333
+	pal[170] = 0xffcc3333
+	pal[171] = 0xff993333
+	pal[172] = 0xff663333
+	pal[173] = 0xff333333
+	pal[174] = 0xff003333
+	pal[175] = 0xffff0033
+	pal[176] = 0xffcc0033
+	pal[177] = 0xff990033
+	pal[178] = 0xff660033
+	pal[179] = 0xff330033
+	pal[180] = 0xff000033
+	pal[181] = 0xffffff00
+	pal[182] = 0xffccff00
+	pal[183] = 0xff99ff00
+	pal[184] = 0xff66ff00
+	pal[185] = 0xff33ff00
+	pal[186] = 0xff00ff00
+	pal[187] = 0xffffcc00
+	pal[188] = 0xffcccc00
+	pal[189] = 0xff99cc00
+	pal[190] = 0xff66cc00
+	pal[191] = 0xff33cc00
+	pal[192] = 0xff00cc00
+	pal[193] = 0xffff9900
+	pal[194] = 0xffcc9900
+	pal[195] = 0xff999900
+	pal[196] = 0xff669900
+	pal[197] = 0xff339900
+	pal[198] = 0xff009900
+	pal[199] = 0xffff6600
+	pal[200] = 0xffcc6600
+	pal[201] = 0xff996600
+	pal[202] = 0xff666600
+	pal[203] = 0xff336600
+	pal[204] = 0xff006600
+	pal[205] = 0xffff3300
+	pal[206] = 0xffcc3300
+	pal[207] = 0xff993300
+	pal[208] = 0xff663300
+	pal[209] = 0xff333300
+	pal[210] = 0xff003300
+	pal[211] = 0xffff0000
+	pal[212] = 0xffcc0000
+	pal[213] = 0xff990000
+	pal[214] = 0xff660000
+	pal[215] = 0xff330000
+	pal[216] = 0xff0000ee
+	pal[217] = 0xff0000dd
+	pal[218] = 0xff0000bb
+	pal[219] = 0xff0000aa
+	pal[220] = 0xff000088
+	pal[221] = 0xff000077
+	pal[222] = 0xff000055
+	pal[223] = 0xff000044
+	pal[224] = 0xff000022
+	pal[225] = 0xff000011
+	pal[226] = 0xff00ee00
+	pal[227] = 0xff00dd00
+	pal[228] = 0xff00bb00
+	pal[229] = 0xff00aa00
+	pal[230] = 0xff008800
+	pal[231] = 0xff007700
+	pal[232] = 0xff005500
+	pal[233] = 0xff004400
+	pal[234] = 0xff002200
+	pal[235] = 0xff001100
+	pal[236] = 0xffee0000
+	pal[237] = 0xffdd0000
+	pal[238] = 0xffbb0000
+	pal[239] = 0xffaa0000
+	pal[240] = 0xff880000
+	pal[241] = 0xff770000
+	pal[242] = 0xff550000
+	pal[243] = 0xff440000
+	pal[244] = 0xff220000
+	pal[245] = 0xff110000
+	pal[246] = 0xffeeeeee
+	pal[247] = 0xffdddddd
+	pal[248] = 0xffbbbbbb
+	pal[249] = 0xffaaaaaa
+	pal[250] = 0xff888888
+	pal[251] = 0xff777777
+	pal[252] = 0xff555555
+	pal[253] = 0xff444444
+	pal[254] = 0xff222222
+	pal[255] = 0xff111111
+end
+
+export function decode(desc: *const VoxDecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 then return ERR_INVALID end
+	local pv: VoxParsed
+	local rc: i64 = _parse_vox(desc.src, desc.src_len, &pv)
+	if rc ~= OK then return rc end
+	if pv.voxel_count > desc.voxel_cap then return ERR_BUFFER end
+	if pv.voxel_count > 0 and (desc.voxels as usize) == 0 then return ERR_INVALID end
+
+	local src: *const u8 = desc.src
+	if pv.voxel_count > 0 then
+		local dp: u64 = pv.xyzi_pos + 4
+		local i: u32 = 0
+		while i < pv.voxel_count do
+			desc.voxels[i].x = src[dp]
+			desc.voxels[i].y = src[dp + 1]
+			desc.voxels[i].z = src[dp + 2]
+			desc.voxels[i].color_idx = src[dp + 3]
+			dp += 4
+			i += 1
+		end
+	end
+
+	if (desc.palette as usize) ~= 0 then
+		local pal: *u32 = desc.palette
+		if pv.has_palette ~= 0 then
+			pal[0] = 0
+			local i: u32 = 0
+			while i < 255 do
+				pal[i + 1] = _rd_u32_le(src, pv.rgba_pos + (i as u64) * 4)
+				i += 1
+			end
+		else
+			_fill_default_palette(pal)
+		end
+	end
+	return OK
+end
+
+export function encode_bound(voxel_count: u32, include_palette: bool): u64
+	local n: u64 = 60 + (voxel_count as u64) * 4
+	if include_palette then n += 1036 end
+	return n
+end
+
+export function encode(desc: *const VoxEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	if desc.voxel_count > 0 and (desc.voxels as usize) == 0 then return ERR_INVALID end
+	local include_palette: bool = (desc.palette as usize) ~= 0
+	local n: u64 = desc.voxel_count as u64
+	local xyzi_content: u64 = 4 + n * 4
+	if xyzi_content > 0xFFFFFFFF then return ERR_OVERFLOW end
+	local children: u64 = 24 + 12 + xyzi_content
+	if include_palette then children += 1036 end
+	if children > 0xFFFFFFFF then return ERR_OVERFLOW end
+	local need: u64 = encode_bound(desc.voxel_count, include_palette)
+	if desc.dst_cap < need then return ERR_BUFFER end
+
+	local i: u32 = 0
+	while i < desc.voxel_count do
+		local vx: u8 = desc.voxels[i].x
+		local vy: u8 = desc.voxels[i].y
+		local vz: u8 = desc.voxels[i].z
+		if (vx as u32) >= desc.size_x or (vy as u32) >= desc.size_y or (vz as u32) >= desc.size_z then
+			return ERR_INVALID
+		end
+		i += 1
+	end
+
+	local dst: *u8 = desc.dst
+	_wr_u32_le(dst, 0, MAGIC)
+	_wr_u32_le(dst, 4, VERSION)
+	_wr_u32_le(dst, 8, CHUNK_MAIN)
+	_wr_u32_le(dst, 12, 0)
+	_wr_u32_le(dst, 16, children as u32)
+
+	// SIZE chunk
+	_wr_u32_le(dst, 20, CHUNK_SIZE)
+	_wr_u32_le(dst, 24, 12)
+	_wr_u32_le(dst, 28, 0)
+	_wr_u32_le(dst, 32, desc.size_x)
+	_wr_u32_le(dst, 36, desc.size_y)
+	_wr_u32_le(dst, 40, desc.size_z)
+
+	// XYZI chunk
+	_wr_u32_le(dst, 44, CHUNK_XYZI)
+	_wr_u32_le(dst, 48, xyzi_content as u32)
+	_wr_u32_le(dst, 52, 0)
+	_wr_u32_le(dst, 56, desc.voxel_count)
+	local off: u64 = 60
+	i = 0
+	while i < desc.voxel_count do
+		dst[off] = desc.voxels[i].x
+		dst[off + 1] = desc.voxels[i].y
+		dst[off + 2] = desc.voxels[i].z
+		dst[off + 3] = desc.voxels[i].color_idx
+		off += 4
+		i += 1
+	end
+
+	if include_palette then
+		_wr_u32_le(dst, off, CHUNK_RGBA)
+		_wr_u32_le(dst, off + 4, 1024)
+		_wr_u32_le(dst, off + 8, 0)
+		off += 12
+		local pal: *const u32 = desc.palette
+		i = 0
+		while i < 255 do
+			_wr_u32_le(dst, off, pal[i + 1])
+			off += 4
+			i += 1
+		end
+		_wr_u32_le(dst, off, 0)
+		off += 4
+	end
+	return off as i64
+end
+
+end

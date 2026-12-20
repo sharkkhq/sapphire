@@ -1,5 +1,5 @@
 // std/gpu/spirv.asm — Layer 1: Freestanding Portable ShaderIr -> SPIR-V 1.0 Lowerer (Portable)
-// Dependencies: Layer 0 (std/gfx/spirv.asm), Layer 1 (std/gpu/shader_ir.asm).
+// Dependencies: Layer 0 (std/gpu/spirv_spec.asm), Layer 1 (std/gpu/shader_ir.asm).
 // Zero OS/Vulkan/vendor dependencies; 0 bytes emitted on import.
 // Lowers ALL Phase 2, Phase 3, Track 3, Track 4/5 & Extended ShaderIr ops (0..69) to Khronos SPIR-V 1.0 + Vulkan 1.0 binary modules:
 //   - Storage buffers buf0..buf3: StorageClass Uniform + Decoration BufferBlock (Set 0, Binding 0..3)
@@ -12,10 +12,10 @@
 
 module_version 1, 0, 0
 
-import "../gfx/spirv.asm" as spv
+import "std/gpu/spirv_spec.asm" as spv
 import "shader_ir.asm" as shir
 
-// Additional SPIR-V 1.0 constants (complementing std/gfx/spirv.asm)
+// Additional SPIR-V 1.0 constants (complementing std/gpu/spirv_spec.asm)
 SPV_CAP_GEOMETRY             = 2
 SPV_CAP_COMPUTE_DERIV_QUADS  = 5288     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupQuadsKHR
 SPV_CAP_COMPUTE_DERIV_LINEAR = 5350     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupLinearKHR

@@ -1,0 +1,1823 @@
+// std/image/hdr_post.hydro — Layer 1: Bidirectional Linear-HDR <-> sRGB8 & Strip-Parallel HDR Post-FX
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Caller-owned scratch only (no vm.alloc_rw / thread spawn); callers may run single-threaded
+// bare-metal or dispatch strips across std/os/pool. Pin-safe, 6-ABI clean.
+// Math: exact IEC 61966-2-1 sRGB, AgX/ACES 2.0/Reinhard/Linear tonemap, 3x3 firefly clamp,
+// 3-pass energy-conserving separable bloom, lens vignette+CA+deterministic grain, 5x5 A-Trous.
+
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const TONE_AGX:     u32 = 0
+export const TONE_ACES:    u32 = 1
+export const TONE_LINEAR:  u32 = 3
+export const TONE_REINHARD: u32 = 2
+
+export struct SrgbConvertDesc
+	src:      *const u8
+	dst:      *u8
+	width:    u32
+	height:   u32
+	y0:       u32
+	y1:       u32
+	exposure: f32
+	mode:     u32
+end
+
+const assert(sizeof(SrgbConvertDesc) == 40)
+const assert(offsetof(SrgbConvertDesc, src) == 0)
+const assert(offsetof(SrgbConvertDesc, dst) == 8)
+const assert(offsetof(SrgbConvertDesc, width) == 16)
+const assert(offsetof(SrgbConvertDesc, height) == 20)
+const assert(offsetof(SrgbConvertDesc, y0) == 24)
+const assert(offsetof(SrgbConvertDesc, y1) == 28)
+const assert(offsetof(SrgbConvertDesc, exposure) == 32)
+const assert(offsetof(SrgbConvertDesc, mode) == 36)
+
+export struct FireflyDesc
+	src_rgb:   *const f32
+	dst_rgb:   *f32
+	width:     u32
+	height:    u32
+	y0:        u32
+	y1:        u32
+	max_ratio: f32
+	floor_lum: f32
+end
+
+const assert(sizeof(FireflyDesc) == 40)
+const assert(offsetof(FireflyDesc, src_rgb) == 0)
+const assert(offsetof(FireflyDesc, dst_rgb) == 8)
+const assert(offsetof(FireflyDesc, width) == 16)
+const assert(offsetof(FireflyDesc, height) == 20)
+const assert(offsetof(FireflyDesc, y0) == 24)
+const assert(offsetof(FireflyDesc, y1) == 28)
+const assert(offsetof(FireflyDesc, max_ratio) == 32)
+const assert(offsetof(FireflyDesc, floor_lum) == 36)
+
+export struct BloomDesc
+	hdr:         *f32
+	scratch_a:   *f32
+	scratch_b:   *f32
+	width:       u32
+	height:      u32
+	strength:    f32
+	threshold:   f32
+	radius:      u32
+	start:       u32
+	end_idx:     u32
+	scale_r:     f32
+	scale_g:     f32
+	scale_b:     f32
+	out_sum_rgb: *f64
+end
+
+const assert(sizeof(BloomDesc) == 72)
+const assert(offsetof(BloomDesc, hdr) == 0)
+const assert(offsetof(BloomDesc, scratch_a) == 8)
+const assert(offsetof(BloomDesc, scratch_b) == 16)
+const assert(offsetof(BloomDesc, width) == 24)
+const assert(offsetof(BloomDesc, height) == 28)
+const assert(offsetof(BloomDesc, strength) == 32)
+const assert(offsetof(BloomDesc, threshold) == 36)
+const assert(offsetof(BloomDesc, radius) == 40)
+const assert(offsetof(BloomDesc, start) == 44)
+const assert(offsetof(BloomDesc, end_idx) == 48)
+const assert(offsetof(BloomDesc, scale_r) == 52)
+const assert(offsetof(BloomDesc, scale_g) == 56)
+const assert(offsetof(BloomDesc, scale_b) == 60)
+const assert(offsetof(BloomDesc, out_sum_rgb) == 64)
+
+export struct LensDesc
+	src_rgb:      *const f32
+	dst_rgb:      *f32
+	width:        u32
+	height:       u32
+	y0:           u32
+	y1:           u32
+	strength:     f32
+	tan_half_fov: f32
+	seed:         u64
+end
+
+const assert(sizeof(LensDesc) == 48)
+const assert(offsetof(LensDesc, src_rgb) == 0)
+const assert(offsetof(LensDesc, dst_rgb) == 8)
+const assert(offsetof(LensDesc, width) == 16)
+const assert(offsetof(LensDesc, height) == 20)
+const assert(offsetof(LensDesc, y0) == 24)
+const assert(offsetof(LensDesc, y1) == 28)
+const assert(offsetof(LensDesc, strength) == 32)
+const assert(offsetof(LensDesc, tan_half_fov) == 36)
+const assert(offsetof(LensDesc, seed) == 40)
+
+export struct AtrousDesc
+	src_beauty: *const f32
+	dst_beauty: *f32
+	albedo:     *const f32
+	normal:     *const f32
+	depth:      *const f32
+	width:      u32
+	height:     u32
+	y0:         u32
+	y1:         u32
+	step:       u32
+end
+
+const assert(sizeof(AtrousDesc) == 64)
+const assert(offsetof(AtrousDesc, src_beauty) == 0)
+const assert(offsetof(AtrousDesc, dst_beauty) == 8)
+const assert(offsetof(AtrousDesc, albedo) == 16)
+const assert(offsetof(AtrousDesc, normal) == 24)
+const assert(offsetof(AtrousDesc, depth) == 32)
+const assert(offsetof(AtrousDesc, width) == 40)
+const assert(offsetof(AtrousDesc, height) == 44)
+const assert(offsetof(AtrousDesc, y0) == 48)
+const assert(offsetof(AtrousDesc, y1) == 52)
+const assert(offsetof(AtrousDesc, step) == 56)
+
+const MAX_U64: u64 = 0xFFFFFFFFFFFFFFFF
+const FLT_MAX_F64: f64 = 3.4028234663852886e38
+
+region text
+
+	// ------------------------------------------------------------------------
+	// Bit & Math Helpers (portable IEEE-754 f64 via std/math/f64_bits.asm)
+	// ------------------------------------------------------------------------
+
+	function _f64_bits(x: f64): u64
+		local tmp: f64 = x
+		local p: *const u64 = (&tmp) as *const u64
+		return p.*
+	end
+
+	function _bits_f64(b: u64): f64
+		local tmp: u64 = b
+		local p: *const f64 = (&tmp) as *const f64
+		return p.*
+	end
+
+	function _is_finite_f64(x: f64): bool
+		local b: u64 = _f64_bits(x)
+		return (b & 0x7FF0000000000000) ~= 0x7FF0000000000000
+	end
+
+	function _f64_log(x: f64): f64
+		return _bits_f64(fb.log(_f64_bits(x)))
+	end
+
+	function _f64_exp(x: f64): f64
+		return _bits_f64(fb.exp(_f64_bits(x)))
+	end
+
+	function _f64_pow(x: f64, y: f64): f64
+		return _bits_f64(fb.pow(_f64_bits(x), _f64_bits(y)))
+	end
+
+	function _abs_f64(x: f64): f64
+		if x < 0.0 then
+			return -x
+		end
+		return x
+	end
+
+	function _clamp01_f64(x: f64): f64
+		local v: f64 = x
+		if v ~= v then
+			return 0.0
+		end
+		if v < 0.0 then
+			return 0.0
+		end
+		if v > 1.0 then
+			return 1.0
+		end
+		return v
+	end
+
+	function _f32_bits(v: f32): u32
+		local tmp: f32 = v
+		local p: *const u32 = (&tmp) as *const u32
+		return p.*
+	end
+
+	function _f32_from_bits(b: u32): f32
+		local tmp: u32 = b
+		local p: *const f32 = (&tmp) as *const f32
+		return p.*
+	end
+
+	function _pix_ok(w: u32, h: u32): bool
+		local n: u64 = (w as u64) * (h as u64)
+		return n <= (MAX_U64 / 12)
+	end
+
+	// ------------------------------------------------------------------------
+	// Exact IEC 61966-2-1 sRGB Transfer Functions
+	// ------------------------------------------------------------------------
+
+	function _srgb_u8_to_linear(c: u8): f64
+		local s: f64 = ((c as u32) as f64) / 255.0
+		if s <= 0.04045 then
+			return s / 12.92
+		end
+		local u: f64 = (s + 0.055) / 1.055
+		return _f64_pow(u, 2.4)
+	end
+
+	function _linear_to_srgb_ch(x: f64): f64
+		local v: f64 = x
+		if not (v > 0.0) then
+			v = 0.0
+		end
+		if v > 1.0 then
+			v = 1.0
+		end
+		local r: f64 = 0.0
+		if v <= 0.0031308 then
+			r = v * 12.92
+		else
+			local lv: f64 = _f64_log(v) / 2.4
+			local ev: f64 = _f64_exp(lv)
+			r = ev * 1.055 - 0.055
+			if r < 0.0 then
+				r = 0.0
+			end
+			if r > 1.0 then
+				r = 1.0
+			end
+		end
+		return r
+	end
+
+	function _reinhard_ch(x: f64): f64
+		local v: f64 = x
+		if not (v > 0.0) then
+			v = 0.0
+		end
+		if v > 1.0e15 then
+			return 1.0
+		end
+		local y: f64 = v / (1.0 + v)
+		return _linear_to_srgb_ch(y)
+	end
+
+	// ------------------------------------------------------------------------
+	// AgX (matches proven path_trace AgX polynomial + sRGB OETF)
+	// ------------------------------------------------------------------------
+
+	function _agx_contrast_ch(x: f64): f64
+		local v: f64 = x
+		if v < 1.0e-10 then
+			v = 1.0e-10
+		end
+		local lv: f64 = _f64_log(v)
+		local e: f64 = lv * 1.4426950408889634
+		e = e - (-12.47393)
+		e = e * 0.06060606060606061
+		if e < 0.0 then
+			e = 0.0
+		end
+		if e > 1.0 then
+			e = 1.0
+		end
+		local p: f64 = e * 15.5 + (-40.14)
+		p = p * e + 31.96
+		p = p * e + (-6.868)
+		p = p * e + 0.4298
+		p = p * e + 0.1191
+		p = p * e + (-0.00232)
+		if p < 0.0 then
+			p = 0.0
+		end
+		if p > 1.0 then
+			p = 1.0
+		end
+		return p
+	end
+
+	function _agx_rgb(r: f64, g: f64, b: f64, out: *f64)
+		local ir: f64 = r
+		local ig: f64 = g
+		local ib: f64 = b
+		if not (ir > 0.0) then
+			ir = 0.0
+		end
+		if not (ig > 0.0) then
+			ig = 0.0
+		end
+		if not (ib > 0.0) then
+			ib = 0.0
+		end
+
+		local a0: f64 = ir * 0.842479062253094
+		a0 = a0 + ig * 0.0784335999999992
+		a0 = a0 + ib * 0.0792237451477643
+		local cr: f64 = _agx_contrast_ch(a0)
+
+		local a1: f64 = ir * 0.0423282422610123
+		a1 = a1 + ig * 0.878468636469772
+		a1 = a1 + ib * 0.0791661274605434
+		local cg: f64 = _agx_contrast_ch(a1)
+
+		local a2: f64 = ir * 0.0423756549057051
+		a2 = a2 + ig * 0.0784336
+		a2 = a2 + ib * 0.879142973793104
+		local cb: f64 = _agx_contrast_ch(a2)
+
+		local orv: f64 = cr * 1.19687900512017
+		orv = orv + cg * (-0.0980208811401368)
+		orv = orv + cb * (-0.0990297440797205)
+		if orv < 0.0 then
+			orv = 0.0
+		end
+		if orv > 1.0 then
+			orv = 1.0
+		end
+		local rres: f64 = 0.0
+		if orv > 0.0 then
+			local lr: f64 = _f64_log(orv) * 2.2
+			local er: f64 = _f64_exp(lr)
+			rres = _linear_to_srgb_ch(er)
+		end
+		out[0] = rres
+
+		local ogv: f64 = cr * (-0.0528968517574562)
+		ogv = ogv + cg * 1.15190312990417
+		ogv = ogv + cb * (-0.0989611768448433)
+		if ogv < 0.0 then
+			ogv = 0.0
+		end
+		if ogv > 1.0 then
+			ogv = 1.0
+		end
+		local gres: f64 = 0.0
+		if ogv > 0.0 then
+			local lg: f64 = _f64_log(ogv) * 2.2
+			local eg: f64 = _f64_exp(lg)
+			gres = _linear_to_srgb_ch(eg)
+		end
+		out[1] = gres
+
+		local obv: f64 = cr * (-0.0529716355144438)
+		obv = obv + cg * (-0.0980434501171241)
+		obv = obv + cb * 1.15107367264116
+		if obv < 0.0 then
+			obv = 0.0
+		end
+		if obv > 1.0 then
+			obv = 1.0
+		end
+		local bres: f64 = 0.0
+		if obv > 0.0 then
+			local lb: f64 = _f64_log(obv) * 2.2
+			local eb: f64 = _f64_exp(lb)
+			bres = _linear_to_srgb_ch(eb)
+		end
+		out[2] = bres
+	end
+
+	// ------------------------------------------------------------------------
+	// ACES 2.0 RRT+ODT (matches proven path_trace ACES 2.0 implementation)
+	// ------------------------------------------------------------------------
+
+	function _aces2_rgb(r: f64, g: f64, b: f64, out: *f64)
+		local ir: f64 = r
+		local ig: f64 = g
+		local ib: f64 = b
+		if not (ir > 0.0) then
+			ir = 0.0
+		end
+		if not (ig > 0.0) then
+			ig = 0.0
+		end
+		if not (ib > 0.0) then
+			ib = 0.0
+		end
+		if ir > 1.0e15 then
+			ir = 1.0e15
+		end
+		if ig > 1.0e15 then
+			ig = 1.0e15
+		end
+		if ib > 1.0e15 then
+			ib = 1.0e15
+		end
+
+		local v: f64 = ir * 0.59719
+		v = v + ig * 0.35458
+		v = v + ib * 0.04823
+		local num: f64 = (v + 0.0245786) * v - 9.0537e-05
+		local den: f64 = (v * 0.983729 + 0.432951) * v + 0.238081
+		local cr: f64 = num / den
+
+		local v1: f64 = ir * 0.076
+		v1 = v1 + ig * 0.90834
+		v1 = v1 + ib * 0.01566
+		local num1: f64 = (v1 + 0.0245786) * v1 - 9.0537e-05
+		local den1: f64 = (v1 * 0.983729 + 0.432951) * v1 + 0.238081
+		local cg: f64 = num1 / den1
+
+		local v2: f64 = ir * 0.0284
+		v2 = v2 + ig * 0.13383
+		v2 = v2 + ib * 0.83777
+		local num2: f64 = (v2 + 0.0245786) * v2 - 9.0537e-05
+		local den2: f64 = (v2 * 0.983729 + 0.432951) * v2 + 0.238081
+		local cb: f64 = num2 / den2
+
+		local orv: f64 = cr * 1.60475
+		orv = orv + cg * (-0.53108)
+		orv = orv + cb * (-0.07367)
+		out[0] = _linear_to_srgb_ch(orv)
+
+		local ogv: f64 = cr * (-0.10208)
+		ogv = ogv + cg * 1.10813
+		ogv = ogv + cb * (-0.00605)
+		out[1] = _linear_to_srgb_ch(ogv)
+
+		local obv: f64 = cr * (-0.00327)
+		obv = obv + cg * (-0.07276)
+		obv = obv + cb * 1.07602
+		out[2] = _linear_to_srgb_ch(obv)
+	end
+
+	function _reinhard_rgb(r: f64, g: f64, b: f64, out: *f64)
+		out[0] = _reinhard_ch(r)
+		out[1] = _reinhard_ch(g)
+		out[2] = _reinhard_ch(b)
+	end
+
+	// ------------------------------------------------------------------------
+	// Bidirectional sRGB8 <-> Linear RGB-f32 Strip Converters
+	// ------------------------------------------------------------------------
+
+	export function srgb8_to_linear_f32_strip(desc: *const SrgbConvertDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return ERR_BUFFER
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = h
+		end
+		if y0 >= y1 or y1 > h then
+			return ERR_INVALID
+		end
+		local w64: u64 = w as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local x: u64 = 0
+			while x < w64 do
+				local pix: u64 = y * w64 + x
+				local in_off: u64 = pix * 4
+				local out_off: u64 = pix * 12
+				local lr: f64 = _srgb_u8_to_linear(desc.src[in_off])
+				local lg: f64 = _srgb_u8_to_linear(desc.src[in_off + 1])
+				local lb: f64 = _srgb_u8_to_linear(desc.src[in_off + 2])
+				local dp: *f32 = ((desc.dst as u64) + out_off) as *f32
+				dp[0] = lr as f32
+				dp[1] = lg as f32
+				dp[2] = lb as f32
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	export function linear_f32_to_srgb8_strip(desc: *const SrgbConvertDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if desc.mode > TONE_LINEAR then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.src == nil or desc.dst == nil then
+			return ERR_BUFFER
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = h
+		end
+		if y0 >= y1 or y1 > h then
+			return ERR_INVALID
+		end
+		local mode: u32 = desc.mode
+		local expo: f64 = desc.exposure as f64
+		if expo ~= expo then
+			expo = 1.0
+		end
+		if expo < 0.0 then
+			expo = 0.0
+		end
+		if expo > 1.0e30 then
+			expo = 1.0e30
+		end
+		local srgb: [3]f64
+		local w64: u64 = w as u64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local x: u64 = 0
+			while x < w64 do
+				local pix: u64 = y * w64 + x
+				local in_off: u64 = pix * 12
+				local out_off: u64 = pix * 4
+				local sp: *const f32 = ((desc.src as u64) + in_off) as *const f32
+				local r: f64 = sp[0] as f64
+				local g: f64 = sp[1] as f64
+				local b: f64 = sp[2] as f64
+				if not (r > 0.0) then
+					r = 0.0
+				end
+				if not (g > 0.0) then
+					g = 0.0
+				end
+				if not (b > 0.0) then
+					b = 0.0
+				end
+				if r > 1.0e30 then
+					r = 1.0e30
+				end
+				if g > 1.0e30 then
+					g = 1.0e30
+				end
+				if b > 1.0e30 then
+					b = 1.0e30
+				end
+				r = r * expo
+				g = g * expo
+				b = b * expo
+				if r > 1.0e30 then
+					r = 1.0e30
+				end
+				if g > 1.0e30 then
+					g = 1.0e30
+				end
+				if b > 1.0e30 then
+					b = 1.0e30
+				end
+				if mode == TONE_LINEAR then
+					srgb[0] = _linear_to_srgb_ch(r)
+					srgb[1] = _linear_to_srgb_ch(g)
+					srgb[2] = _linear_to_srgb_ch(b)
+				elseif mode == TONE_REINHARD then
+					_reinhard_rgb(r, g, b, &srgb[0])
+				elseif mode == TONE_ACES then
+					_aces2_rgb(r, g, b, &srgb[0])
+				else
+					_agx_rgb(r, g, b, &srgb[0])
+				end
+				local c: u32 = 0
+				while c < 3 do
+					local cv: f64 = srgb[c as usize] * 255.0
+					cv = cv + 0.5
+					local q: i64 = cv as i64
+					if q < 0 then
+						q = 0
+					end
+					if q > 255 then
+						q = 255
+					end
+					desc.dst[out_off + (c as u64)] = q as u8
+					c += 1
+				end
+				desc.dst[out_off + 3] = 255
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// 3x3 Isolated Firefly Clamp (non-aliasing src/dst for parallel strips)
+	// ------------------------------------------------------------------------
+
+	export function firefly_clamp_strip(desc: *const FireflyDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.src_rgb == nil or desc.dst_rgb == nil then
+			return ERR_BUFFER
+		end
+		if (desc.src_rgb as u64) == (desc.dst_rgb as u64) then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = h
+		end
+		if y0 >= y1 or y1 > h then
+			return ERR_INVALID
+		end
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local mr: f32 = desc.max_ratio
+		if not (mr > 0.0) or mr > maxf then
+			mr = 2.0
+		end
+		local fl: f32 = desc.floor_lum
+		if not (fl >= 0.0) or fl > maxf then
+			fl = 0.0
+		end
+		local eps: f32 = 1.0e-20
+		local lr: f32 = 0.2126
+		local lg: f32 = 0.7152
+		local lb: f32 = 0.0722
+		local src_u: u64 = desc.src_rgb as u64
+		local dst_u: u64 = desc.dst_rgb as u64
+		local w64: u64 = w as u64
+		local wi: i64 = w as i64
+		local hi: i64 = h as i64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local x: u64 = 0
+			while x < w64 do
+				local boff: u64 = (y * w64 + x) * 12
+				local sp: *const f32 = (src_u + boff) as *const f32
+				local cr: f32 = sp[0]
+				local cg: f32 = sp[1]
+				local cb: f32 = sp[2]
+				local orr: f32 = cr
+				local og: f32 = cg
+				local ob: f32 = cb
+				local okc: bool = (cr >= -maxf and cr <= maxf) and (cg >= -maxf and cg <= maxf) and (cb >= -maxf and cb <= maxf)
+				if okc and (cr > 0.0 or cg > 0.0 or cb > 0.0) then
+					local lum: f32 = lr * cr + lg * cg + lb * cb
+					if lum > 0.0 then
+						local isolated: bool = true
+						local cnt: u32 = 0
+						local slum: f32 = 0.0
+						local max_lum: f32 = 0.0
+						local dy: i64 = -1
+						while dy <= 1 and isolated do
+							local yy: i64 = (y as i64) + dy
+							if yy < 0 then
+								yy = 0
+							end
+							if yy >= hi then
+								yy = hi - 1
+							end
+							local dx: i64 = -1
+							while dx <= 1 and isolated do
+								if dy ~= 0 or dx ~= 0 then
+									local xx: i64 = (x as i64) + dx
+									if xx < 0 then
+										xx = 0
+									end
+									if xx >= wi then
+										xx = wi - 1
+									end
+									local noff: u64 = ((yy as u64) * w64 + (xx as u64)) * 12
+									local np: *const f32 = (src_u + noff) as *const f32
+									local nr: f32 = np[0]
+									local ng: f32 = np[1]
+									local nb: f32 = np[2]
+									local okn: bool = (nr >= 0.0 and nr <= maxf) and (ng >= 0.0 and ng <= maxf) and (nb >= 0.0 and nb <= maxf)
+									if okn then
+										local nl: f32 = lr * nr + lg * ng + lb * nb
+										if nl < 0.0 then nl = 0.0 end
+										if lum <= nl * mr + eps then
+											isolated = false
+										else
+											slum += nl
+											if nl > max_lum then
+												max_lum = nl
+											end
+											cnt += 1
+										end
+									end
+								end
+								dx += 1
+							end
+							dy += 1
+						end
+						if isolated and cnt > 0 then
+							local avgl: f32 = slum / (cnt as f32)
+							local should: bool = lum > max_lum * mr + eps and lum > avgl * mr + eps and lum > fl
+							if should then
+								local scale: f32 = avgl / lum
+								local tr: f32 = cr * scale
+								local tg: f32 = cg * scale
+								local tb: f32 = cb * scale
+								if not (tr >= 0.0) or tr > maxf then
+									tr = 0.0
+								end
+								if not (tg >= 0.0) or tg > maxf then
+									tg = 0.0
+								end
+								if not (tb >= 0.0) or tb > maxf then
+									tb = 0.0
+								end
+								orr = tr
+								og = tg
+								ob = tb
+							end
+						end
+					end
+				end
+				local dp: *f32 = (dst_u + boff) as *f32
+				dp[0] = orr
+				dp[1] = og
+				dp[2] = ob
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// Energy-Conserving 3-Pass Separable Bloom
+	// ------------------------------------------------------------------------
+
+	export function bloom_scratch_bytes(width: u32, height: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local n: u64 = (width as u64) * (height as u64)
+		if n > (MAX_U64 / 24) then
+			return 0
+		end
+		return n * 24
+	end
+
+	// Horizontal clamped-edge box blur of one row: a -> b (f32 RGB).
+	// wy packs width (low 32) and y (high 32).
+	function _bloom_h_row(a_u: u64, b_u: u64, wy: u64, r: u32): f64
+		local w: u32 = (wy & 0xFFFFFFFF) as u32
+		local y: u32 = (wy >> 32) as u32
+		local r64: u64 = (r as u64) * 2 + 1
+		local inv: f32 = (1.0 / (r64 as f64)) as f32
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local row_off: u64 = (y as u64) * (w as u64) * 12
+		local ri: i64 = r as i64
+		local wlim: i64 = (w as i64) - 1
+		local sr: f64 = 0.0
+		local sg: f64 = 0.0
+		local sb: f64 = 0.0
+		local inv64: f64 = inv as f64
+		local k: i64 = -ri
+		while k <= ri do
+			local idx: i64 = k
+			if idx < 0 then
+				idx = 0
+			end
+			if idx > wlim then
+				idx = wlim
+			end
+			local ap: *const f32 = (a_u + row_off + (idx as u64) * 12) as *const f32
+			local a0: f32 = ap[0]; if not (a0 >= 0.0) or a0 > maxf then a0 = 0.0 end
+			local a1: f32 = ap[1]; if not (a1 >= 0.0) or a1 > maxf then a1 = 0.0 end
+			local a2: f32 = ap[2]; if not (a2 >= 0.0) or a2 > maxf then a2 = 0.0 end
+			sr += a0 as f64
+			sg += a1 as f64
+			sb += a2 as f64
+			k += 1
+		end
+		local x: u64 = 0
+		local w64: u64 = w as u64
+		while x < w64 do
+			local off: u64 = row_off + x * 12
+			local bp: *f32 = (b_u + off) as *f32
+			local vr: f32 = (sr * inv64) as f32
+			if not (vr >= 0.0) then
+				vr = 0.0
+			end
+			if vr > maxf then
+				vr = maxf
+			end
+			local vg: f32 = (sg * inv64) as f32
+			if not (vg >= 0.0) then
+				vg = 0.0
+			end
+			if vg > maxf then
+				vg = maxf
+			end
+			local vb: f32 = (sb * inv64) as f32
+			if not (vb >= 0.0) then
+				vb = 0.0
+			end
+			if vb > maxf then
+				vb = maxf
+			end
+			bp[0] = vr
+			bp[1] = vg
+			bp[2] = vb
+			local xr: i64 = (x as i64) + ri + 1
+			if xr > wlim then
+				xr = wlim
+			end
+			local xo: i64 = (x as i64) - ri
+			if xo < 0 then
+				xo = 0
+			end
+			local np: *const f32 = (a_u + row_off + (xr as u64) * 12) as *const f32
+			local n0: f32 = np[0]; if not (n0 >= 0.0) or n0 > maxf then n0 = 0.0 end
+			local n1: f32 = np[1]; if not (n1 >= 0.0) or n1 > maxf then n1 = 0.0 end
+			local n2: f32 = np[2]; if not (n2 >= 0.0) or n2 > maxf then n2 = 0.0 end
+			sr += n0 as f64
+			sg += n1 as f64
+			sb += n2 as f64
+			local op: *const f32 = (a_u + row_off + (xo as u64) * 12) as *const f32
+			local o0: f32 = op[0]; if not (o0 >= 0.0) or o0 > maxf then o0 = 0.0 end
+			local o1: f32 = op[1]; if not (o1 >= 0.0) or o1 > maxf then o1 = 0.0 end
+			local o2: f32 = op[2]; if not (o2 >= 0.0) or o2 > maxf then o2 = 0.0 end
+			sr -= o0 as f64
+			sg -= o1 as f64
+			sb -= o2 as f64
+			x += 1
+		end
+		return 0.0
+	end
+
+	export function bloom_extract_h_strip(desc: *const BloomDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.hdr == nil or desc.scratch_a == nil or desc.scratch_b == nil then
+			return ERR_BUFFER
+		end
+		local s: u32 = desc.start
+		local e: u32 = desc.end_idx
+		if s == 0 and e == 0 then
+			e = h
+		end
+		if s >= e or e > h then
+			return ERR_INVALID
+		end
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local thrf: f32 = desc.threshold
+		if not (thrf >= 0.0) then
+			thrf = 0.0
+		end
+		local lr: f32 = 0.2126
+		local lg: f32 = 0.7152
+		local lb: f32 = 0.0722
+		local hdr_u: u64 = desc.hdr as u64
+		local a_u: u64 = desc.scratch_a as u64
+		local b_u: u64 = desc.scratch_b as u64
+		local w64: u64 = w as u64
+		local y: u64 = s as u64
+		while y < (e as u64) do
+			local row_off: u64 = y * w64 * 12
+			local x: u64 = 0
+			while x < w64 do
+				local off: u64 = row_off + x * 12
+				local hp: *const f32 = (hdr_u + off) as *const f32
+				local cr: f32 = hp[0]
+				local cg: f32 = hp[1]
+				local cb: f32 = hp[2]
+				if not (cr >= 0.0) or cr > maxf then
+					cr = 0.0
+				end
+				if not (cg >= 0.0) or cg > maxf then
+					cg = 0.0
+				end
+				if not (cb >= 0.0) or cb > maxf then
+					cb = 0.0
+				end
+				local lum: f32 = lr * cr + lg * cg + lb * cb
+				local er: f32 = 0.0
+				local eg: f32 = 0.0
+				local eb: f32 = 0.0
+				if lum > thrf and lum > 0.0 then
+					local k: f32 = (lum - thrf) / lum
+					if k > 1.0 then
+						k = 1.0
+					end
+					er = cr * k
+					eg = cg * k
+					eb = cb * k
+				end
+				local ap: *f32 = (a_u + off) as *f32
+				ap[0] = er
+				ap[1] = eg
+				ap[2] = eb
+				local osp: *f64 = desc.out_sum_rgb
+				if osp ~= nil then
+					osp[0] = osp[0] + (er as f64)
+					osp[1] = osp[1] + (eg as f64)
+					osp[2] = osp[2] + (eb as f64)
+				end
+				x += 1
+			end
+			local wy: u64 = (w as u64) | ((y as u64) << 32)
+			local _hr: f64 = _bloom_h_row(a_u, b_u, wy, desc.radius)
+			y += 1
+		end
+		return OK
+	end
+
+	export function bloom_h_strip(desc: *const BloomDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.scratch_a == nil or desc.scratch_b == nil then
+			return ERR_BUFFER
+		end
+		local s: u32 = desc.start
+		local e: u32 = desc.end_idx
+		if s == 0 and e == 0 then
+			e = h
+		end
+		if s >= e or e > h then
+			return ERR_INVALID
+		end
+		local a_u: u64 = desc.scratch_a as u64
+		local b_u: u64 = desc.scratch_b as u64
+		local y: u64 = s as u64
+		while y < (e as u64) do
+			local wy: u64 = (w as u64) | ((y as u64) << 32)
+			local _hr: f64 = _bloom_h_row(a_u, b_u, wy, desc.radius)
+			y += 1
+		end
+		return OK
+	end
+
+	export function bloom_v_strip(desc: *const BloomDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.scratch_a == nil or desc.scratch_b == nil then
+			return ERR_BUFFER
+		end
+		local s: u32 = desc.start
+		local e: u32 = desc.end_idx
+		if s == 0 and e == 0 then
+			e = w
+		end
+		if s >= e or e > w then
+			return ERR_INVALID
+		end
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local r: u32 = desc.radius
+		local r64: u64 = (r as u64) * 2 + 1
+		local inv: f32 = (1.0 / (r64 as f64)) as f32
+		local ri: i64 = r as i64
+		local hlim: i64 = (h as i64) - 1
+		local a_u: u64 = desc.scratch_a as u64
+		local b_u: u64 = desc.scratch_b as u64
+		local w64: u64 = w as u64
+		local x: u64 = s as u64
+		local inv64: f64 = inv as f64
+		while x < (e as u64) do
+			local sr: f64 = 0.0
+			local sg: f64 = 0.0
+			local sb: f64 = 0.0
+			local k: i64 = -ri
+			while k <= ri do
+				local idx: i64 = k
+				if idx < 0 then
+					idx = 0
+				end
+				if idx > hlim then
+					idx = hlim
+				end
+				local boff: u64 = ((idx as u64) * w64 + x) * 12
+				local bp: *const f32 = (b_u + boff) as *const f32
+				local b0: f32 = bp[0]; if not (b0 >= 0.0) or b0 > maxf then b0 = 0.0 end
+				local b1: f32 = bp[1]; if not (b1 >= 0.0) or b1 > maxf then b1 = 0.0 end
+				local b2: f32 = bp[2]; if not (b2 >= 0.0) or b2 > maxf then b2 = 0.0 end
+				sr += b0 as f64
+				sg += b1 as f64
+				sb += b2 as f64
+				k += 1
+			end
+			local y: u64 = 0
+			while y < (h as u64) do
+				local off: u64 = (y * w64 + x) * 12
+				local ap: *f32 = (a_u + off) as *f32
+				local vr: f32 = (sr * inv64) as f32
+				if not (vr >= 0.0) then
+					vr = 0.0
+				end
+				if vr > maxf then
+					vr = maxf
+				end
+				local vg: f32 = (sg * inv64) as f32
+				if not (vg >= 0.0) then
+					vg = 0.0
+				end
+				if vg > maxf then
+					vg = maxf
+				end
+				local vb: f32 = (sb * inv64) as f32
+				if not (vb >= 0.0) then
+					vb = 0.0
+				end
+				if vb > maxf then
+					vb = maxf
+				end
+				ap[0] = vr
+				ap[1] = vg
+				ap[2] = vb
+				local osp: *f64 = desc.out_sum_rgb
+				if osp ~= nil then
+					osp[0] = osp[0] + (vr as f64)
+					osp[1] = osp[1] + (vg as f64)
+					osp[2] = osp[2] + (vb as f64)
+				end
+				local yn: i64 = (y as i64) + ri + 1
+				if yn > hlim then
+					yn = hlim
+				end
+				local yo: i64 = (y as i64) - ri
+				if yo < 0 then
+					yo = 0
+				end
+				local onp: *const f32 = (b_u + ((yn as u64) * w64 + x) * 12) as *const f32
+				local n0: f32 = onp[0]; if not (n0 >= 0.0) or n0 > maxf then n0 = 0.0 end
+				local n1: f32 = onp[1]; if not (n1 >= 0.0) or n1 > maxf then n1 = 0.0 end
+				local n2: f32 = onp[2]; if not (n2 >= 0.0) or n2 > maxf then n2 = 0.0 end
+				sr += n0 as f64
+				sg += n1 as f64
+				sb += n2 as f64
+				local opp: *const f32 = (b_u + ((yo as u64) * w64 + x) * 12) as *const f32
+				local o0: f32 = opp[0]; if not (o0 >= 0.0) or o0 > maxf then o0 = 0.0 end
+				local o1: f32 = opp[1]; if not (o1 >= 0.0) or o1 > maxf then o1 = 0.0 end
+				local o2: f32 = opp[2]; if not (o2 >= 0.0) or o2 > maxf then o2 = 0.0 end
+				sr -= o0 as f64
+				sg -= o1 as f64
+				sb -= o2 as f64
+				y += 1
+			end
+			x += 1
+		end
+		return OK
+	end
+
+	export function bloom_composite_strip(desc: *const BloomDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.hdr == nil or desc.scratch_a == nil then
+			return ERR_BUFFER
+		end
+		local s: u32 = desc.start
+		local e: u32 = desc.end_idx
+		if s == 0 and e == 0 then
+			e = h
+		end
+		if s >= e or e > h then
+			return ERR_INVALID
+		end
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local thrf: f32 = desc.threshold
+		if not (thrf >= 0.0) then
+			thrf = 0.0
+		end
+		local sf: f32 = desc.strength
+		if not (sf > 0.0) then
+			sf = 0.0
+		end
+		if sf > 1.0 then
+			sf = 1.0
+		end
+		local sc_r: f32 = desc.scale_r
+		local sc_g: f32 = desc.scale_g
+		local sc_b: f32 = desc.scale_b
+		local lr: f32 = 0.2126
+		local lg: f32 = 0.7152
+		local lb: f32 = 0.0722
+		local hdr_u: u64 = desc.hdr as u64
+		local a_u: u64 = desc.scratch_a as u64
+		local w64: u64 = w as u64
+		local y: u64 = s as u64
+		while y < (e as u64) do
+			local row_off: u64 = y * w64 * 12
+			local x: u64 = 0
+			while x < w64 do
+				local off: u64 = row_off + x * 12
+				local hp: *f32 = (hdr_u + off) as *f32
+				local cr: f32 = hp[0]
+				local cg: f32 = hp[1]
+				local cb: f32 = hp[2]
+				if not (cr >= 0.0) or cr > maxf then
+					cr = 0.0
+				end
+				if not (cg >= 0.0) or cg > maxf then
+					cg = 0.0
+				end
+				if not (cb >= 0.0) or cb > maxf then
+					cb = 0.0
+				end
+				local lum: f32 = lr * cr + lg * cg + lb * cb
+				local er: f32 = 0.0
+				local eg: f32 = 0.0
+				local eb: f32 = 0.0
+				if lum > thrf and lum > 0.0 then
+					local k: f32 = (lum - thrf) / lum
+					if k > 1.0 then
+						k = 1.0
+					end
+					er = cr * k
+					eg = cg * k
+					eb = cb * k
+				end
+				local ap: *const f32 = (a_u + off) as *const f32
+				local gr: f32 = ap[0] * sc_r
+				local gg: f32 = ap[1] * sc_g
+				local gb: f32 = ap[2] * sc_b
+				local o_r: f32 = cr - sf * er + sf * gr
+				local o_g: f32 = cg - sf * eg + sf * gg
+				local o_b: f32 = cb - sf * eb + sf * gb
+				if not (o_r >= 0.0) then
+					o_r = 0.0
+				end
+				if not (o_g >= 0.0) then
+					o_g = 0.0
+				end
+				if not (o_b >= 0.0) then
+					o_b = 0.0
+				end
+				if o_r > maxf then
+					o_r = maxf
+				end
+				if o_g > maxf then
+					o_g = maxf
+				end
+				if o_b > maxf then
+					o_b = maxf
+				end
+				hp[0] = o_r
+				hp[1] = o_g
+				hp[2] = o_b
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	export function bloom_apply(desc: *const BloomDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.hdr == nil or desc.scratch_a == nil or desc.scratch_b == nil then
+			return ERR_BUFFER
+		end
+		local st: f64 = desc.strength as f64
+		if not _is_finite_f64(st) or st <= 0.0 then
+			return OK
+		end
+		local s: f64 = _clamp01_f64(st)
+		local thr: f64 = desc.threshold as f64
+		if not _is_finite_f64(thr) or thr < 0.0 then
+			thr = 0.0
+		end
+		local sf: f32 = s as f32
+		local thrf: f32 = thr as f32
+
+		local r1: u32 = desc.radius
+		if r1 == 0 then
+			local minwh: u32 = w
+			if h < minwh then
+				minwh = h
+			end
+			local br: u32 = minwh / 64
+			if br < 1 then
+				br = 1
+			end
+			r1 = br
+		end
+		local r2v: u64 = (r1 as u64) * 3
+		local r3v: u64 = (r1 as u64) * 7
+		if r3v > 0xFFFFFFFF then
+			return ERR_INVALID
+		end
+		local r2: u32 = r2v as u32
+		local r3: u32 = r3v as u32
+
+		local sums: [3]f64
+		sums[0] = 0.0
+		sums[1] = 0.0
+		sums[2] = 0.0
+		local sums2: [3]f64
+		sums2[0] = 0.0
+		sums2[1] = 0.0
+		sums2[2] = 0.0
+
+		local d: BloomDesc
+		d.hdr = desc.hdr
+		d.scratch_a = desc.scratch_a
+		d.scratch_b = desc.scratch_b
+		d.width = w
+		d.height = h
+		d.strength = sf
+		d.threshold = thrf
+		d.radius = r1
+		d.start = 0
+		d.end_idx = h
+		d.scale_r = 1.0
+		d.scale_g = 1.0
+		d.scale_b = 1.0
+		d.out_sum_rgb = &sums[0]
+
+		local rc: i64 = bloom_extract_h_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		d.radius = r1
+		d.start = 0
+		d.end_idx = w
+		d.out_sum_rgb = nil
+		rc = bloom_v_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		d.radius = r2
+		d.start = 0
+		d.end_idx = h
+		d.out_sum_rgb = nil
+		rc = bloom_h_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		d.radius = r2
+		d.start = 0
+		d.end_idx = w
+		d.out_sum_rgb = nil
+		rc = bloom_v_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		d.radius = r3
+		d.start = 0
+		d.end_idx = h
+		d.out_sum_rgb = nil
+		rc = bloom_h_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		d.radius = r3
+		d.start = 0
+		d.end_idx = w
+		d.out_sum_rgb = &sums2[0]
+		rc = bloom_v_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+
+		local sc_r64: f64 = 1.0
+		if sums[0] > 1.0e-30 and sums2[0] > 1.0e-30 and _is_finite_f64(sums2[0]) then
+			sc_r64 = sums[0] / sums2[0]
+		end
+		local sc_g64: f64 = 1.0
+		if sums[1] > 1.0e-30 and sums2[1] > 1.0e-30 and _is_finite_f64(sums2[1]) then
+			sc_g64 = sums[1] / sums2[1]
+		end
+		local sc_b64: f64 = 1.0
+		if sums[2] > 1.0e-30 and sums2[2] > 1.0e-30 and _is_finite_f64(sums2[2]) then
+			sc_b64 = sums[2] / sums2[2]
+		end
+
+		d.scale_r = sc_r64 as f32
+		d.scale_g = sc_g64 as f32
+		d.scale_b = sc_b64 as f32
+		d.start = 0
+		d.end_idx = h
+		d.out_sum_rgb = nil
+		rc = bloom_composite_strip(&d)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.out_sum_rgb ~= nil then
+			desc.out_sum_rgb[0] = sums[0]
+			desc.out_sum_rgb[1] = sums[1]
+			desc.out_sum_rgb[2] = sums[2]
+		end
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// Optical Lens: cos^4 Vignette + Bilinear Lateral CA + Deterministic Grain
+	// ------------------------------------------------------------------------
+
+	// Bilinear sample of one channel from a 12-byte-per-pixel RGB f32 buffer.
+	// src_ch_u is base + channel*4; dims packs width (low 32) and height (high 32).
+	function _lens_bilinear(src_ch_u: u64, dims: u64, sx_in: f32, sy_in: f32): f32
+		local w: u32 = (dims & 0xFFFFFFFF) as u32
+		local h: u32 = (dims >> 32) as u32
+		local maxx: f32 = ((w - 1) as u32) as f32
+		local maxy: f32 = ((h - 1) as u32) as f32
+		local sx: f32 = sx_in
+		local sy: f32 = sy_in
+		if not (sx >= 0.0) then
+			sx = 0.0
+		end
+		if not (sy >= 0.0) then
+			sy = 0.0
+		end
+		if sx > maxx then
+			sx = maxx
+		end
+		if sy > maxy then
+			sy = maxy
+		end
+		local x0: u32 = sx as u32
+		local y0: u32 = sy as u32
+		local wm1: u32 = w - 1
+		local hm1: u32 = h - 1
+		if x0 > wm1 then
+			x0 = wm1
+		end
+		if y0 > hm1 then
+			y0 = hm1
+		end
+		local x1: u32 = x0 + 1
+		if x1 > wm1 then
+			x1 = wm1
+		end
+		local y1: u32 = y0 + 1
+		if y1 > hm1 then
+			y1 = hm1
+		end
+		local fx: f32 = sx - (x0 as f32)
+		local fy: f32 = sy - (y0 as f32)
+		local w64: u64 = w as u64
+		local o00: u64 = ((y0 as u64) * w64 + (x0 as u64)) * 12
+		local o10: u64 = ((y0 as u64) * w64 + (x1 as u64)) * 12
+		local o01: u64 = ((y1 as u64) * w64 + (x0 as u64)) * 12
+		local o11: u64 = ((y1 as u64) * w64 + (x1 as u64)) * 12
+		local p00: *const f32 = (src_ch_u + o00) as *const f32
+		local p10: *const f32 = (src_ch_u + o10) as *const f32
+		local p01: *const f32 = (src_ch_u + o01) as *const f32
+		local p11: *const f32 = (src_ch_u + o11) as *const f32
+		local v00: f32 = p00.*
+		local v10: f32 = p10.*
+		local v01: f32 = p01.*
+		local v11: f32 = p11.*
+		local top: f32 = v00 + (v10 - v00) * fx
+		local bot: f32 = v01 + (v11 - v01) * fx
+		return top + (bot - top) * fy
+	end
+
+	export function lens_apply_strip(desc: *const LensDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.src_rgb == nil or desc.dst_rgb == nil then
+			return ERR_BUFFER
+		end
+		if (desc.src_rgb as u64) == (desc.dst_rgb as u64) then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = h
+		end
+		if y0 >= y1 or y1 > h then
+			return ERR_INVALID
+		end
+		local src_u: u64 = desc.src_rgb as u64
+		local dst_u: u64 = desc.dst_rgb as u64
+		local w64: u64 = w as u64
+		local st64: f64 = desc.strength as f64
+		if not _is_finite_f64(st64) or st64 <= 0.0 then
+			// Identity copy.
+			local row_bytes: u64 = w64 * 12
+			local yc: u64 = y0 as u64
+			while yc < (y1 as u64) do
+				local so: u64 = yc * row_bytes
+				local doff: u64 = yc * row_bytes
+				local i: u64 = 0
+				while i < row_bytes do
+					local sp: *const u8 = (src_u + so + i) as *const u8
+					local dp: *u8 = (dst_u + doff + i) as *u8
+					dp.* = sp.*
+					i += 1
+				end
+				yc += 1
+			end
+			return OK
+		end
+		if st64 > 1.0e6 then
+			st64 = 1.0e6
+		end
+		local st_f: f32 = st64 as f32
+		local tan64: f64 = desc.tan_half_fov as f64
+		if not _is_finite_f64(tan64) or tan64 <= 0.0 then
+			tan64 = 0.45
+		end
+		local tanf: f32 = tan64 as f32
+		local ca: f64 = 0.02 * st64
+		local sr64: f64 = 1.0 + ca
+		local sb64: f64 = 1.0 - ca
+		if sb64 < 0.05 then
+			sb64 = 0.05
+		end
+		local sr_f: f32 = sr64 as f32
+		local sb_f: f32 = sb64 as f32
+		local grain_amp: f32 = (0.02 * st64) as f32
+		local seed: u64 = desc.seed
+		local seed0: u64 = seed & 0x7FFFFFFFFFFFFFFF
+		local seed1: u64 = (seed >> 33) & 0x7FFFFFFF
+		local seed2: u64 = (seed >> 16) & 0x7FFFFFFF
+		local hz: u64 = seed2 * 1609587929392839161
+		local dims: u64 = (w as u64) | ((h as u64) << 32)
+		local src_ch_r: u64 = src_u
+		local src_ch_b: u64 = src_u + 8
+		local wf: f32 = w as f32
+		local hf: f32 = h as f32
+		local cx: f32 = (wf - 1.0) * 0.5
+		local cy: f32 = (hf - 1.0) * 0.5
+		local invw2: f32 = 2.0 / wf
+		local invh2: f32 = 2.0 / hf
+		local maxf: f32 = _f32_from_bits(0x7F7FFFFF)
+		local lr: f32 = 0.2126
+		local lg: f32 = 0.7152
+		local lb: f32 = 0.0722
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local yf: f32 = y as f32
+			local ny: f32 = (yf + 0.5) * invh2 - 1.0
+			local dy: f32 = yf - cy
+			local diry: f32 = ny * tanf
+			local syr: f32 = cy + dy * sr_f
+			local syb: f32 = cy + dy * sb_f
+			local hy: u64 = (seed1 + y) * 14029467366897019727
+			local hx: u64 = seed0 * 11400714819323198485
+			local row_pix: u64 = y * w64
+			local x: u64 = 0
+			while x < w64 do
+				local xf: f32 = x as f32
+				local nx: f32 = (xf + 0.5) * invw2 - 1.0
+				local dx: f32 = xf - cx
+				local dirx: f32 = nx * tanf
+				local r2: f32 = dirx * dirx + diry * diry
+				local t1: f32 = 1.0 + r2
+				local cos4: f32 = 1.0 / (t1 * t1)
+				local vig: f32 = 1.0 - st_f * (1.0 - cos4)
+				if not (vig >= 0.0) or vig > maxf then
+					vig = 0.0
+				end
+				local sx: f32 = cx + dx * sr_f
+				local r: f32 = _lens_bilinear(src_ch_r, dims, sx, syr)
+				local bx: f32 = cx + dx * sb_f
+				local b: f32 = _lens_bilinear(src_ch_b, dims, bx, syb)
+				local bpix: u64 = row_pix + x
+				local off: u64 = bpix * 12
+				local gp: *const f32 = (src_u + off) as *const f32
+				local g: f32 = gp[1]
+				if not (r >= 0.0) or r > maxf then
+					r = 0.0
+				end
+				if not (g >= 0.0) or g > maxf then
+					g = 0.0
+				end
+				if not (b >= 0.0) or b > maxf then
+					b = 0.0
+				end
+				r = r * vig
+				g = g * vig
+				b = b * vig
+				local hh: u64 = hx ^ hy ^ hz
+				hh ^= hh >> 30
+				hh *= 13787848793156543929
+				hh ^= hh >> 27
+				hh *= 10723151780598845931
+				hh ^= hh >> 31
+				local h1f: f32 = ((((hh >> 11) as f64) * 1.1102230246251565e-16) as f32)
+				local lum: f32 = lr * r + lg * g + lb * b
+				if not (lum >= 0.0) then
+					lum = 0.0
+				end
+				if lum > 8.0 then
+					lum = 8.0
+				end
+				local gr: f32 = (h1f * 2.0 - 1.0) * grain_amp * (1.0 + lum)
+				r = r + gr
+				g = g + gr
+				b = b + gr
+				if not (r >= 0.0) then
+					r = 0.0
+				end
+				if not (g >= 0.0) then
+					g = 0.0
+				end
+				if not (b >= 0.0) then
+					b = 0.0
+				end
+				if r > maxf then
+					r = maxf
+				end
+				if g > maxf then
+					g = maxf
+				end
+				if b > maxf then
+					b = maxf
+				end
+				local dp: *f32 = (dst_u + off) as *f32
+				dp[0] = r
+				dp[1] = g
+				dp[2] = b
+				hx += 11400714819323198485
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// 5x5 Edge-Stopping A-Trous Wavelet Denoiser (B3 spline kernel)
+	// ------------------------------------------------------------------------
+
+	export function atrous_pass_strip(desc: *const AtrousDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		if not _pix_ok(w, h) then
+			return ERR_INVALID
+		end
+		if desc.src_beauty == nil or desc.dst_beauty == nil then
+			return ERR_BUFFER
+		end
+		if (desc.src_beauty as u64) == (desc.dst_beauty as u64) then
+			return ERR_INVALID
+		end
+		local y0: u32 = desc.y0
+		local y1: u32 = desc.y1
+		if y0 == 0 and y1 == 0 then
+			y1 = h
+		end
+		if y0 >= y1 or y1 > h then
+			return ERR_INVALID
+		end
+		local step: u32 = desc.step
+		if step == 0 then
+			step = 1
+		end
+		local kw: [5]f64
+		kw[0] = 0.0625
+		kw[1] = 0.25
+		kw[2] = 0.375
+		kw[3] = 0.25
+		kw[4] = 0.0625
+		local sw_u: u64 = desc.src_beauty as u64
+		local dw_u: u64 = desc.dst_beauty as u64
+		local alb_u: u64 = desc.albedo as u64
+		local nrm_u: u64 = desc.normal as u64
+		local dep_u: u64 = desc.depth as u64
+		local has_alb: bool = desc.albedo ~= nil
+		local has_nrm: bool = desc.normal ~= nil
+		local has_dep: bool = desc.depth ~= nil
+		local w64: u64 = w as u64
+		local wi: i64 = w as i64
+		local hi: i64 = h as i64
+		local step_i: i64 = step as i64
+		local y: u64 = y0 as u64
+		while y < (y1 as u64) do
+			local x: u64 = 0
+			while x < w64 do
+				local pix: u64 = y * w64 + x
+				local boff: u64 = pix * 12
+				local sp: *const f32 = (sw_u + boff) as *const f32
+				local maxf_a: f32 = _f32_from_bits(0x7F7FFFFF)
+				local crf: f32 = sp[0]; if not (crf >= 0.0) or crf > maxf_a then crf = 0.0 end
+				local cgf: f32 = sp[1]; if not (cgf >= 0.0) or cgf > maxf_a then cgf = 0.0 end
+				local cbf: f32 = sp[2]; if not (cbf >= 0.0) or cbf > maxf_a then cbf = 0.0 end
+				local cr: f64 = crf as f64
+				local cg: f64 = cgf as f64
+				local cb: f64 = cbf as f64
+				local clum: f64 = 0.2126 * cr + 0.7152 * cg + 0.0722 * cb
+				local lum_floor: f64 = 1.0
+				if clum > 1.0 then
+					lum_floor = clum
+				end
+				local sig_l: f64 = 0.25 * lum_floor
+				local cz: f64 = 0.0
+				if has_dep then
+					local zp: *const f32 = (dep_u + pix * 4) as *const f32
+					local zf: f32 = zp.*
+					cz = zf as f64
+				end
+				local cnx: f64 = 0.0
+				local cny: f64 = 0.0
+				local cnz: f64 = 1.0
+				if has_nrm then
+					local np0: *const f32 = (nrm_u + boff) as *const f32
+					local nxf: f32 = np0[0]
+					local nyf: f32 = np0[1]
+					local nzf: f32 = np0[2]
+					cnx = nxf as f64
+					cny = nyf as f64
+					cnz = nzf as f64
+				end
+				local car: f64 = 0.0
+				local cag: f64 = 0.0
+				local cab: f64 = 0.0
+				if has_alb then
+					local ap0: *const f32 = (alb_u + boff) as *const f32
+					local arf: f32 = ap0[0]
+					local agf: f32 = ap0[1]
+					local abf: f32 = ap0[2]
+					car = arf as f64
+					cag = agf as f64
+					cab = abf as f64
+				end
+				local sr: f64 = 0.0
+				local sg: f64 = 0.0
+				local sb: f64 = 0.0
+				local wsum: f64 = 0.0
+				local ky_i: i64 = 0
+				while ky_i < 5 do
+					local ky: i64 = ky_i - 2
+					local syi: i64 = (y as i64) + ky * step_i
+					if syi >= 0 and syi < hi then
+						local wky: f64 = kw[ky_i as usize]
+						local sy64: u64 = syi as u64
+						local kx_i: i64 = 0
+						while kx_i < 5 do
+							local kx: i64 = kx_i - 2
+							local sxi: i64 = (x as i64) + kx * step_i
+							if sxi >= 0 and sxi < wi then
+								local sx64: u64 = sxi as u64
+								local npix: u64 = sy64 * w64 + sx64
+								local nboff: u64 = npix * 12
+								local wt: f64 = wky * kw[kx_i as usize]
+								local accept: bool = true
+								local nr: f64 = 0.0
+								local ng: f64 = 0.0
+								local nb: f64 = 0.0
+								if kx == 0 and ky == 0 then
+									nr = cr
+									ng = cg
+									nb = cb
+								else
+									if accept and has_dep then
+										local nzp: *const f32 = (dep_u + npix * 4) as *const f32
+										local nzf: f32 = nzp.*
+										local nz: f64 = nzf as f64
+										local dz: f64 = _abs_f64(nz - cz)
+										local zref: f64 = 1.0
+										if cz > 1.0 then
+											zref = cz
+										end
+										if not (dz <= 0.15 * zref) then
+											accept = false
+										end
+									end
+									if accept and has_nrm then
+										local nnp: *const f32 = (nrm_u + nboff) as *const f32
+										local nnxf: f32 = nnp[0]
+										local nnyf: f32 = nnp[1]
+										local nnzf: f32 = nnp[2]
+										local nnx: f64 = nnxf as f64
+										local nny: f64 = nnyf as f64
+										local nnz: f64 = nnzf as f64
+										local ndot: f64 = nnx * cnx + nny * cny + nnz * cnz
+										if not (ndot > 0.85) then
+											accept = false
+										end
+									end
+									if accept and has_alb then
+										local anp: *const f32 = (alb_u + nboff) as *const f32
+										local narf: f32 = anp[0]
+										local nagf: f32 = anp[1]
+										local nabf: f32 = anp[2]
+										local nar: f64 = narf as f64
+										local nag: f64 = nagf as f64
+										local nab: f64 = nabf as f64
+										local da: f64 = _abs_f64(nar - car) + _abs_f64(nag - cag) + _abs_f64(nab - cab)
+										if not (da < 0.25) then
+											accept = false
+										end
+									end
+									if accept then
+										local nbp: *const f32 = (sw_u + nboff) as *const f32
+										local nrf: f32 = nbp[0]
+										local ngf: f32 = nbp[1]
+										local nbf: f32 = nbp[2]
+										if not (nrf >= 0.0 and nrf <= maxf_a and ngf >= 0.0 and ngf <= maxf_a and nbf >= 0.0 and nbf <= maxf_a) then
+											accept = false
+										else
+											nr = nrf as f64
+											ng = ngf as f64
+											nb = nbf as f64
+											local nlum: f64 = 0.2126 * nr + 0.7152 * ng + 0.0722 * nb
+											local dl: f64 = _abs_f64(nlum - clum)
+											local q: f64 = dl / sig_l
+											local wlum: f64 = 1.0 / (1.0 + q * q)
+											wt = wt * wlum
+										end
+									end
+								end
+								if accept then
+									sr += nr * wt
+									sg += ng * wt
+									sb += nb * wt
+									wsum += wt
+								end
+							end
+							kx_i += 1
+						end
+					end
+					ky_i += 1
+				end
+				local ws: f64 = wsum
+				if not (ws > 1.0e-30) then
+					ws = 1.0e-30
+				end
+				local opr: f32 = (sr / ws) as f32; if not (opr >= 0.0) or opr > maxf_a then opr = 0.0 end
+				local opg: f32 = (sg / ws) as f32; if not (opg >= 0.0) or opg > maxf_a then opg = 0.0 end
+				local opb: f32 = (sb / ws) as f32; if not (opb >= 0.0) or opb > maxf_a then opb = 0.0 end
+				local dp: *f32 = (dw_u + boff) as *f32
+				dp[0] = opr
+				dp[1] = opg
+				dp[2] = opb
+				x += 1
+			end
+			y += 1
+		end
+		return OK
+	end
+
+end

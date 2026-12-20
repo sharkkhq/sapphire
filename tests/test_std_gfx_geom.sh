@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# tests/test_std_gfx_geom.sh — Dual-arch verification of std/gfx/geom.asm (#72)
+# tests/test_std_gfx_geom.sh — Dual-arch verification of std/draw2d/geom.asm (#72)
 # Verifies: Layer 1 freestanding (0 imports, 0 syscalls, 0 bytes on import),
 # 14/14 PROVEN contracts on sysv_x64 + aapcs64, Hydro interop, and live execution
 # of Q16.16 fixed-point, seam-free pt_to_px_rect sweeps, checked_surface_bytes,
@@ -17,7 +17,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Layer 1 Freestanding & 0-Byte Import Guarantee ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/geom.asm" as geom
+import "std/draw2d/geom.asm" as geom
 EOF
 for target in aapcs64 sysv_x64; do
     "$KY" build --target "$target" "$TMP/import_only.asm" -o "$TMP/imp_${target}.bin"
@@ -27,17 +27,17 @@ for target in aapcs64 sysv_x64; do
         exit 1
     fi
 done
-if grep -qE '^\s*import\b' "$ROOT/std/gfx/geom.asm"; then
-    echo "FAIL: std/gfx/geom.asm must have 0 imports (Layer 1 freestanding)"; exit 1
+if grep -qE '^\s*import\b' "$ROOT/std/draw2d/geom.asm"; then
+    echo "FAIL: std/draw2d/geom.asm must have 0 imports (Layer 1 freestanding)"; exit 1
 fi
-if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/gfx/geom.asm"; then
-    echo "FAIL: std/gfx/geom.asm must have 0 syscall instructions"; exit 1
+if grep -qE '\b(svc|syscall|sys_trap)\b' "$ROOT/std/draw2d/geom.asm"; then
+    echo "FAIL: std/draw2d/geom.asm must have 0 syscall instructions"; exit 1
 fi
-echo "PASS: std/gfx/geom.asm is Layer 1 freestanding (0 imports, 0 syscalls, 0 bytes on import)."
+echo "PASS: std/draw2d/geom.asm is Layer 1 freestanding (0 imports, 0 syscalls, 0 bytes on import)."
 
 echo "=== 2. Dual-Arch Contract Verification ==="
 cat > "$TMP/chk_geom.asm" <<'EOF'
-import "std/gfx/geom.asm" as geom
+import "std/draw2d/geom.asm" as geom
 org 0x400000
 emit geom.text
 EOF
@@ -48,11 +48,11 @@ if [ "$OK_CNT" -ne 2 ]; then
     echo "FAIL: expected 14 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: sapphire check std/gfx/geom.asm (sysv_x64 + aapcs64) -> 14/14 PROVEN, 0 findings."
+echo "PASS: sapphire check std/draw2d/geom.asm (sysv_x64 + aapcs64) -> 14/14 PROVEN, 0 findings."
 
 echo "=== 3. Hydro Interop + Dual-Arch Runtime Verification ==="
 cat > "$TMP/geom_tests.hydro" <<'EOF'
-import "std/gfx/geom.asm" as geom
+import "std/draw2d/geom.asm" as geom
 
 region text
 export function run_all(): u64
@@ -176,7 +176,7 @@ EOF
 cat > "$TMP/harness.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "std/gfx/geom.asm" as geom
+import "std/draw2d/geom.asm" as geom
 import "geom_tests.asm" as app
 
 org 0x400000

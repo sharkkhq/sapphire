@@ -6,7 +6,7 @@
 //   4. SIMD mix_chan_gains_f32 guard-page bit-exact parity across channels 1..33, frames 1..8
 
 import "std/mem.asm" as mem
-import "std/math_f64_bits.asm" as f64b
+import "std/math/f64_bits.asm" as f64b
 import "std/audio/types.asm" as at
 import "std/audio/spatial.asm" as spat
 import "std/audio/mixer.asm" as mx

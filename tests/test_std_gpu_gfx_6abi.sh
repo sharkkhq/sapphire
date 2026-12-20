@@ -9,12 +9,12 @@ TMP="$(mktemp -d /tmp/opencode/test_gpu_gfx_6abi.XXXXXX 2>/dev/null || mktemp -d
 trap 'rm -rf "$TMP"' EXIT
 
 ALL_MODS=(
-	"std/gfx/vk_rt.asm"
-	"std/gfx/spirv_emit.asm"
-	"std/gfx/vk_win32.asm"
-	"std/gfx/d3d12_rt.asm"
-	"std/gfx/d3d12_win32.asm"
-	"std/gfx/vk_linux.asm"
+	"std/gpu/vk/rt.asm"
+	"std/gpu/spirv_emit.asm"
+	"std/gpu/vk/win32.asm"
+	"std/gpu/d3d12/rt.asm"
+	"std/gpu/d3d12/win32.asm"
+	"std/gpu/vk/linux.asm"
 	"std/gpu/apple/metal_rt.asm"
 	"std/gpu/apple/metal_gfx.asm"
 	"std/gpu/backend_gpuapple_msl_abidarwin_x64.asm"
@@ -51,12 +51,12 @@ EOF
 	done
 }
 
-check_zero "std/gfx/vk_rt.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
-check_zero "std/gfx/spirv_emit.asm" sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
-check_zero "std/gfx/vk_win32.asm"   win64_x64 win64_a64
-check_zero "std/gfx/d3d12_rt.asm"   win64_x64 win64_a64
-check_zero "std/gfx/d3d12_win32.asm" win64_x64 win64_a64
-check_zero "std/gfx/vk_linux.asm"   sysv_x64 aapcs64
+check_zero "std/gpu/vk/rt.asm"      sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gpu/spirv_emit.asm" sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64
+check_zero "std/gpu/vk/win32.asm"   win64_x64 win64_a64
+check_zero "std/gpu/d3d12/rt.asm"   win64_x64 win64_a64
+check_zero "std/gpu/d3d12/win32.asm" win64_x64 win64_a64
+check_zero "std/gpu/vk/linux.asm"   sysv_x64 aapcs64
 check_zero "std/gpu/apple/metal_rt.asm"  darwin_a64 darwin_x64
 check_zero "std/gpu/apple/metal_gfx.asm" darwin_a64 darwin_x64
 check_zero "std/gpu/backend_gpuapple_msl_abidarwin_x64.asm" darwin_x64
@@ -69,8 +69,8 @@ echo "PASS: all 13 modules emit 0 bytes on import across all required ABIs"
 echo "=== 3. Static contract & pin-safe proofs across ALL required ABIs ==="
 # 3a. 6-ABI Layer 1: vk_rt + spirv_emit
 cat > "$TMP/chk_6abi.asm" <<'EOF'
-import "std/gfx/vk_rt.asm" as vkrt
-import "std/gfx/spirv_emit.asm" as spve
+import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/spirv_emit.asm" as spve
 emit vkrt.text
 emit spve.text
 EOF
@@ -79,8 +79,8 @@ echo "PASS: vk_rt + spirv_emit -> 13/13 PROVEN across all 6 ABIs (0 findings)"
 
 # 3b. Win64 x64 + Win64 a64: vk_win32, d3d12_rt, d3d12_win32
 cat > "$TMP/chk_win64_vk.asm" <<'EOF'
-import "std/gfx/vk_rt.asm" as vkrt
-import "std/gfx/vk_win32.asm" as vkw
+import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/vk/win32.asm" as vkw
 emit vkrt.text
 emit vkw.text
 emit vkw.iat
@@ -90,8 +90,8 @@ EOF
 "$SAPPHIRE" check --target win64_x64,win64_a64 --contracts --pin-safe "$TMP/chk_win64_vk.asm" >/dev/null
 
 cat > "$TMP/chk_win64_d12.asm" <<'EOF'
-import "std/gfx/d3d12_rt.asm" as d12rt
-import "std/gfx/d3d12_win32.asm" as d12w
+import "std/gpu/d3d12/rt.asm" as d12rt
+import "std/gpu/d3d12/win32.asm" as d12w
 emit d12rt.text
 emit d12w.text
 emit d12w.iat
@@ -103,12 +103,12 @@ echo "PASS: vk_win32 + d3d12_rt + d3d12_win32 -> PROVEN on win64_x64 & win64_a64
 
 # 3c. Linux sysv_x64 + aapcs64: vk_linux
 cat > "$TMP/chk_vk_linux.asm" <<'EOF'
-import "std/gfx/vk_linux.asm" as vkl
+import "std/gpu/vk/linux.asm" as vkl
 emit vkl.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/chk_vk_linux.asm" >/dev/null
 cat > "$TMP/chk_vk_linux_pin.asm" <<'EOF'
-import "std/gfx/vk_linux.asm" as vkl
+import "std/gpu/vk/linux.asm" as vkl
 pin rt @ sysv_x64:r15, aapcs64:x28
 emit vkl.text
 EOF
@@ -175,11 +175,11 @@ echo "=== 4. Dual-arch runtime test: spirv_emit + vk_rt + vk_linux + intel/gfx (
 cat > "$TMP/rt_dual.asm" <<'EOF'
 import "std/abi/linux.asm" as sys
 import "std/elf64_exe.asm" as elf_exe
-import "std/gfx/vulkan.asm" as vk
-import "std/gfx/vk_rt.asm" as vkrt
-import "std/gfx/spirv.asm" as spv
-import "std/gfx/spirv_emit.asm" as spve
-import "std/gfx/vk_linux.asm" as vkl
+import "std/abi/vulkan.asm" as vk
+import "std/gpu/vk/rt.asm" as vkrt
+import "std/gpu/spirv_spec.asm" as spv
+import "std/gpu/spirv_emit.asm" as spve
+import "std/gpu/vk/linux.asm" as vkl
 import "std/gpu/types.asm" as gt
 import "std/gpu/intel/mi_regs.asm" as mi
 import "std/gpu/intel/cmd.asm" as icmd

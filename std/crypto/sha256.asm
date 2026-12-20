@@ -802,7 +802,7 @@ if_arch x86_64
 		stack_net 0
 	end
 
-	// Hardware-accelerated x86-64 SHA-NI region (explicitly gate via std/simd/cpu.asm::has_sha_ni).
+	// Hardware-accelerated x86-64 SHA-NI region (explicitly gate via std/arch/cpu.asm::has_sha_ni).
 	// Processes arbitrary block counts keeping state in XMM5/XMM6 across the entire loop (~2.5+ GiB/s on Zen 4).
 	region text_shani, align=16, requires=sse41+shani
 

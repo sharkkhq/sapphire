@@ -14,12 +14,12 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/test_std_gfx_jpeg.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Zero-Byte Import & 6-ABI Contract Proofs (std/gfx/jpeg.asm) ==="
-printf 'import "std/gfx/jpeg.asm" as jpeg\n' > "$TMP/imp_only.asm"
+echo "=== 1. Zero-Byte Import & 6-ABI Contract Proofs (std/image/jpeg_core.asm) ==="
+printf 'import "std/image/jpeg_core.asm" as jpeg\n' > "$TMP/imp_only.asm"
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/imp_only.asm" -o "$TMP/imp_$abi.bin"
 	[ "$(wc -c < "$TMP/imp_$abi.bin")" -eq 0 ] || { echo "FAIL: jpeg.asm emitted bytes on $abi"; exit 1; }
-	out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --fmt std/gfx/jpeg.asm)"
+	out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --fmt std/image/jpeg_core.asm)"
 	echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || {
 		echo "FAIL: contract check on $abi:"
 		echo "$out"
@@ -32,8 +32,8 @@ echo "=== 2. Reproducible Hydro Compilation Parity (tools/formats/jpeg.hydro) ==
 "$HYDRO" check tools/formats/jpeg.hydro >/dev/null
 "$HYDRO" compile --reproducible tools/formats/jpeg.hydro -o "$TMP/jpeg_repro.asm"
 "$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/jpeg_repro.asm" >/dev/null
-cmp std/gfx/jpeg.asm "$TMP/jpeg_repro.asm"
-echo "  PASS: reproducible Hydro compilation matches std/gfx/jpeg.asm byte-for-byte"
+cmp std/image/jpeg_core.asm "$TMP/jpeg_repro.asm"
+echo "  PASS: reproducible Hydro compilation matches std/image/jpeg_core.asm byte-for-byte"
 
 echo "=== 3. Generate Baseline, DRI-Restart & Progressive JPEG Fixtures ==="
 python3 - "$TMP" <<'PY'
@@ -107,7 +107,7 @@ PY
 
 echo "=== 4. Dual-Arch Runtime & Cross-Arch Bit-Parity Tests ==="
 cat > "$TMP/driver.hydro" <<'EOF'
-import "std/gfx/jpeg.asm" as jpeg
+import "std/image/jpeg_core.asm" as jpeg
 
 export struct JpegTestArgs
 	base_ptr:    *const u8
@@ -233,7 +233,7 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/gfx/jpeg.asm" as jpeg
+import "std/image/jpeg_core.asm" as jpeg
 import "$TMP/driver.asm" as drv
 
 org hex.ORG_BASE

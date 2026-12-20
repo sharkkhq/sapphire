@@ -1,0 +1,643 @@
+// std/net/mcp.hydro — Layer 1: Freestanding Sans-IO Bidirectional JSON-RPC 2.0 & MCP Codec + Framing
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Bidirectional Sans-IO Protocol Stack:
+//   1. Framing (LSP Content-Length & NDJSON):
+//      - frame_lsp_decode(src, src_len, out_frame): i64
+//      - frame_lsp_encode(body, body_len, dst, dst_cap): i64
+//      - frame_ndjson_decode(src, src_len, out_frame): i64
+//      - frame_ndjson_encode(body, body_len, dst, dst_cap): i64
+//   2. JSON-RPC 2.0 / MCP Messages:
+//      - decode_message(json, json_len, out_msg): i64
+//      - encode_request(desc, dst, dst_cap): i64
+//      - encode_result(desc, dst, dst_cap): i64
+//      - encode_error(desc, dst, dst_cap): i64
+//      - encode_tool_text_result(desc, dst, dst_cap): i64
+
+module_version 1, 0, 0
+
+export const OK:             i64 = 0
+export const ERR_INVALID:    i64 = -1
+export const ERR_CORRUPT:    i64 = -2
+export const ERR_INCOMPLETE: i64 = -3
+export const ERR_BUFFER:     i64 = -4
+export const ERR_OVERFLOW:   i64 = -5
+
+export const REQUEST:      u32 = 1
+export const NOTIFICATION: u32 = 2
+export const RESULT:       u32 = 3
+export const ERROR:        u32 = 4
+
+export const ID_NONE:   u32 = 0
+export const ID_INT:    u32 = 1
+export const ID_STRING: u32 = 2
+
+export struct FrameView
+	body_off: u64
+	body_len: u64
+	consumed: u64
+end
+
+export struct Slice
+	off: u64
+	len: u64
+end
+
+export struct RpcMessage
+	kind:        u32
+	id_kind:     u32
+	id_int:      i64
+	id_str:      Slice
+	method:      Slice
+	params:      Slice
+	result:      Slice
+	error_code:  i64
+	error_msg:   Slice
+end
+
+export struct RequestDesc
+	id_kind:     u32        // ID_NONE (notification), ID_INT, or ID_STRING
+	_pad:        u32
+	id_int:      i64
+	id_str:      *const u8
+	id_str_len:  u64
+	method:      *const u8
+	method_len:  u64
+	params_json: *const u8  // optional raw JSON object/array (nil -> omitted)
+	params_len:  u64
+end
+
+export struct ResultDesc
+	id_kind:     u32
+	_pad:        u32
+	id_int:      i64
+	id_str:      *const u8
+	id_str_len:  u64
+	result_json: *const u8
+	result_len:  u64
+end
+
+export struct ErrorDesc
+	id_kind:    u32
+	_pad:       u32
+	id_int:     i64
+	id_str:     *const u8
+	id_str_len: u64
+	code:       i64
+	msg:        *const u8
+	msg_len:    u64
+end
+
+export struct ToolTextDesc
+	id_kind:    u32
+	is_error:   u32
+	id_int:     i64
+	id_str:     *const u8
+	id_str_len: u64
+	text:       *const u8
+	text_len:   u64
+end
+
+const assert(sizeof(FrameView) == 24)
+const assert(sizeof(Slice) == 16)
+const assert(sizeof(RpcMessage) == 104)
+
+region text
+
+function _to_lower(c: u8): u8
+	if c >= 65 and c <= 90 then return c + 32 end
+	return c
+end
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _put_raw(dst: *u8, cap: u64, pos: u64, s: *const u8, len: u64): i64
+	if pos > cap or len > cap - pos then return ERR_BUFFER end
+	for i in 0 ..< len do dst[pos + i] = s[i] end
+	return (pos + len) as i64
+end
+
+function _put_z(dst: *u8, cap: u64, pos: u64, s: *const u8): i64
+	local p: u64 = pos
+	local i: u64 = 0
+	while s[i] ~= 0 do
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = s[i]
+		p += 1; i += 1
+	end
+	return p as i64
+end
+
+function _put_ch(dst: *u8, cap: u64, pos: u64, c: u8): i64
+	if pos >= cap then return ERR_BUFFER end
+	dst[pos] = c
+	return (pos + 1) as i64
+end
+
+function _put_i64(dst: *u8, cap: u64, pos_in: u64, v_in: i64): i64
+	local p: u64 = pos_in
+	local u: u64 = 0
+	if v_in < 0 then
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = 45; p += 1
+		// Careful with INT64_MIN
+		u = (0 - (v_in as u64))
+	else
+		u = v_in as u64
+	end
+	local tmp: [24]u8
+	local n: u64 = 0
+	if u == 0 then
+		tmp[0] = 48; n = 1
+	else
+		while u > 0 do
+			tmp[n] = (48 + (u % 10)) as u8
+			u /= 10; n += 1
+		end
+	end
+	if p > cap or n > cap - p then return ERR_BUFFER end
+	while n > 0 do n -= 1; dst[p] = tmp[n]; p += 1 end
+	return p as i64
+end
+
+function _put_u64(dst: *u8, cap: u64, pos_in: u64, v_in: u64): i64
+	local p: u64 = pos_in
+	local u: u64 = v_in
+	local tmp: [24]u8
+	local n: u64 = 0
+	if u == 0 then
+		tmp[0] = 48; n = 1
+	else
+		while u > 0 do
+			tmp[n] = (48 + (u % 10)) as u8
+			u /= 10; n += 1
+		end
+	end
+	if p > cap or n > cap - p then return ERR_BUFFER end
+	while n > 0 do n -= 1; dst[p] = tmp[n]; p += 1 end
+	return p as i64
+end
+
+function _hex_digit(n: u8): u8
+	if n < 10 then return 48 + n end
+	return 87 + n
+end
+
+// RFC 8259 compliant JSON string emitter (quotes + full control-char escaping)
+function _put_json_escaped(dst: *u8, cap: u64, pos_in: u64, s: *const u8, len: u64): i64
+	local p: i64 = _put_ch(dst, cap, pos_in, 34)
+	if p < 0 then return p end
+	for i in 0 ..< len do
+		local c: u8 = s[i]
+		if c == 34 then
+			p = _put_z(dst, cap, p as u64, "\\\"")
+		elseif c == 92 then
+			p = _put_z(dst, cap, p as u64, "\\\\")
+		elseif c == 10 then
+			p = _put_z(dst, cap, p as u64, "\\n")
+		elseif c == 13 then
+			p = _put_z(dst, cap, p as u64, "\\r")
+		elseif c == 9 then
+			p = _put_z(dst, cap, p as u64, "\\t")
+		elseif c == 8 then
+			p = _put_z(dst, cap, p as u64, "\\b")
+		elseif c == 12 then
+			p = _put_z(dst, cap, p as u64, "\\f")
+		elseif c < 32 then
+			if (p as u64) + 6 > cap then return ERR_BUFFER end
+			local pu: u64 = p as u64
+			dst[pu] = 92; dst[pu + 1] = 117; dst[pu + 2] = 48; dst[pu + 3] = 48
+			dst[pu + 4] = _hex_digit((c >> 4) & 0xF)
+			dst[pu + 5] = _hex_digit(c & 0xF)
+			p = (pu + 6) as i64
+		else
+			p = _put_ch(dst, cap, p as u64, c)
+		end
+		if p < 0 then return p end
+	end
+	return _put_ch(dst, cap, p as u64, 34)
+end
+
+// ----------------------------------------------------------------------------
+// 1. Transport Framing (LSP Content-Length & NDJSON)
+// ----------------------------------------------------------------------------
+
+function _match_ci(src: *const u8, off: u64, len: u64, pat: *const u8, plen: u64): bool
+	if off > len or plen > len - off then return false end
+	for i in 0 ..< plen do
+		if _to_lower(src[off + i]) ~= _to_lower(pat[i]) then return false end
+	end
+	return true
+end
+
+export function frame_lsp_decode(src: *const u8, src_len: u64, out: *FrameView): i64
+	if (src as usize) == 0 or (out as usize) == 0 then return ERR_INVALID end
+	if src_len == 0 then return ERR_INCOMPLETE end
+
+	// Locate \r\n\r\n header terminator
+	local hdr_end: u64 = 0
+	local found_sep: bool = false
+	if src_len >= 4 then
+		for i in 0 ..< (src_len - 3) do
+			if src[i] == 13 and src[i + 1] == 10 and src[i + 2] == 13 and src[i + 3] == 10 then
+				hdr_end = i + 4
+				found_sep = true
+				break
+			end
+		end
+	end
+	if not found_sep then
+		if src_len > 8192 then return ERR_CORRUPT end
+		return ERR_INCOMPLETE
+	end
+
+	// Scan header lines for Content-Length (case-insensitive)
+	local have_cl: bool = false
+	local cl: u64 = 0
+	local p: u64 = 0
+	while p < hdr_end - 2 do
+		local le: u64 = p
+		while le + 1 < hdr_end and not (src[le] == 13 and src[le + 1] == 10) do le += 1 end
+		if _match_ci(src, p, le, "content-length:", 15) then
+			local q: u64 = p + 15
+			while q < le and (src[q] == 32 or src[q] == 9) do q += 1 end
+			local digs: u32 = 0
+			local acc: u64 = 0
+			while q < le and src[q] >= 48 and src[q] <= 57 do
+				if acc > 0x0FFFFFFFFFFFFFFF then return ERR_OVERFLOW end
+				acc = acc * 10 + ((src[q] - 48) as u64)
+				digs += 1; q += 1
+			end
+			while q < le and (src[q] == 32 or src[q] == 9) do q += 1 end
+			if digs == 0 or q ~= le then return ERR_CORRUPT end
+			if have_cl and cl ~= acc then return ERR_CORRUPT end
+			cl = acc; have_cl = true
+		end
+		p = le + 2
+	end
+	if not have_cl then return ERR_CORRUPT end
+	if cl > src_len - hdr_end then return ERR_INCOMPLETE end
+
+	out.body_off = hdr_end
+	out.body_len = cl
+	out.consumed = hdr_end + cl
+	return OK
+end
+
+export function frame_lsp_encode(body: *const u8, body_len: u64, dst: *u8, dst_cap: u64): i64
+	if (dst as usize) == 0 or (body_len > 0 and (body as usize) == 0) then return ERR_INVALID end
+	local p: i64 = _put_z(dst, dst_cap, 0, "Content-Length: ")
+	if p < 0 then return p end
+	p = _put_u64(dst, dst_cap, p as u64, body_len); if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, "\r\n\r\n"); if p < 0 then return p end
+	p = _put_raw(dst, dst_cap, p as u64, body, body_len)
+	return p
+end
+
+export function frame_ndjson_decode(src: *const u8, src_len: u64, out: *FrameView): i64
+	if (src as usize) == 0 or (out as usize) == 0 then return ERR_INVALID end
+	if src_len == 0 then return ERR_INCOMPLETE end
+	local p: u64 = 0
+	// Skip leading blank lines
+	while p < src_len and (src[p] == 10 or src[p] == 13) do p += 1 end
+	if p >= src_len then return ERR_INCOMPLETE end
+	local nl: u64 = p
+	while nl < src_len and src[nl] ~= 10 do nl += 1 end
+	if nl >= src_len then return ERR_INCOMPLETE end
+	local end_b: u64 = nl
+	if end_b > p and src[end_b - 1] == 13 then end_b -= 1 end
+	out.body_off = p
+	out.body_len = end_b - p
+	out.consumed = nl + 1
+	return OK
+end
+
+export function frame_ndjson_encode(body: *const u8, body_len: u64, dst: *u8, dst_cap: u64): i64
+	if (dst as usize) == 0 or (body_len > 0 and (body as usize) == 0) then return ERR_INVALID end
+	local p: i64 = _put_raw(dst, dst_cap, 0, body, body_len)
+	if p < 0 then return p end
+	return _put_ch(dst, dst_cap, p as u64, 10)
+end
+
+// ----------------------------------------------------------------------------
+// 2. Zero-Copy JSON-RPC 2.0 / MCP Message Scanner
+// ----------------------------------------------------------------------------
+
+function _skip_ws(s: *const u8, len: u64, pos_in: u64): u64
+	local p: u64 = pos_in
+	while p < len and _is_ws(s[p]) do p += 1 end
+	return p
+end
+
+// Skip a JSON string starting at opening '"' -> returns (pos_after_closing_quote, ok)
+function _skip_json_str(s: *const u8, len: u64, pos_in: u64): (u64, bool)
+	if pos_in >= len or s[pos_in] ~= 34 then return pos_in, false end
+	local p: u64 = pos_in + 1
+	while p < len do
+		local c: u8 = s[p]
+		if c == 92 then
+			if p + 1 >= len then return p, false end
+			p += 2
+		elseif c == 34 then
+			return p + 1, true
+		elseif c < 32 then
+			return p, false
+		else
+			p += 1
+		end
+	end
+	return p, false
+end
+
+// Skip any balanced JSON value (object, array, string, number, bool, null) iteratively!
+function _skip_json_val(s: *const u8, len: u64, pos_in: u64): (u64, bool)
+	local p: u64 = _skip_ws(s, len, pos_in)
+	if p >= len then return p, false end
+	local c: u8 = s[p]
+	if c == 34 then
+		local np, ok = _skip_json_str(s, len, p)
+		return np, ok
+	elseif c == 123 or c == 91 then
+		local depth: u32 = 1
+		p += 1
+		while p < len and depth > 0 do
+			local ch: u8 = s[p]
+			if ch == 34 then
+				local np, ok = _skip_json_str(s, len, p)
+				if not ok then return np, false end
+				p = np
+			elseif ch == 123 or ch == 91 then
+				depth += 1; p += 1
+			elseif ch == 125 or ch == 93 then
+				depth -= 1; p += 1
+			else
+				p += 1
+			end
+		end
+		if depth ~= 0 then return p, false end
+		return p, true
+	else
+		local start: u64 = p
+		while p < len and not _is_ws(s[p]) and s[p] ~= 44 and s[p] ~= 125 and s[p] ~= 93 do
+			p += 1
+		end
+		if p == start then return p, false end
+		return p, true
+	end
+end
+
+function _slice_eq(s: *const u8, off: u64, slen: u64, lit: *const u8, llen: u64): bool
+	if slen ~= llen then return false end
+	for i in 0 ..< llen do
+		if s[off + i] ~= lit[i] then return false end
+	end
+	return true
+end
+
+function _parse_i64_slice(s: *const u8, off: u64, slen: u64, out_v: *i64): bool
+	if slen == 0 then return false end
+	local p: u64 = off
+	local end_p: u64 = off + slen
+	local neg: bool = false
+	if s[p] == 45 then neg = true; p += 1 end
+	if p >= end_p then return false end
+	local limit: u64 = 9223372036854775807
+	if neg then limit = 9223372036854775808 end
+	local lim_div: u64 = limit / 10
+	local lim_rem: u64 = limit % 10
+	local acc: u64 = 0
+	while p < end_p do
+		local c: u8 = s[p]
+		if c < 48 or c > 57 then return false end
+		local d: u64 = (c - 48) as u64
+		if acc > lim_div or (acc == lim_div and d > lim_rem) then return false end
+		acc = acc * 10 + d
+		p += 1
+	end
+	if neg then
+		out_v[0] = (0 - acc) as i64
+	else
+		out_v[0] = acc as i64
+	end
+	return true
+end
+
+function _parse_error_obj(s: *const u8, start: u64, end_p: u64, out: *RpcMessage): bool
+	local p: u64 = _skip_ws(s, end_p, start)
+	if p >= end_p or s[p] ~= 123 then return false end
+	p += 1
+	while p < end_p do
+		p = _skip_ws(s, end_p, p)
+		if p >= end_p or s[p] == 125 then break end
+		if s[p] == 44 then p += 1; continue end
+		if s[p] ~= 34 then return false end
+		local ks: u64 = p + 1
+		local ke_after, okk = _skip_json_str(s, end_p, p)
+		if not okk then return false end
+		local klen: u64 = (ke_after - 1) - ks
+		p = _skip_ws(s, end_p, ke_after)
+		if p >= end_p or s[p] ~= 58 then return false end
+		p = _skip_ws(s, end_p, p + 1)
+		local vs: u64 = p
+		local ve, okv = _skip_json_val(s, end_p, p)
+		if not okv then return false end
+		if _slice_eq(s, ks, klen, "code", 4) then
+			local code: i64 = 0
+			if _parse_i64_slice(s, vs, ve - vs, &code) then out.error_code = code end
+		elseif _slice_eq(s, ks, klen, "message", 7) then
+			if ve >= vs + 2 and s[vs] == 34 then
+				out.error_msg.off = vs + 1
+				out.error_msg.len = (ve - vs) - 2
+			end
+		end
+		p = ve
+	end
+	return true
+end
+
+export function decode_message(json: *const u8, json_len: u64, out: *RpcMessage): i64
+	if (json as usize) == 0 or (out as usize) == 0 or json_len < 2 then return ERR_INVALID end
+	out.kind = 0
+	out.id_kind = ID_NONE; out.id_int = 0; out.id_str.off = 0; out.id_str.len = 0
+	out.method.off = 0; out.method.len = 0
+	out.params.off = 0; out.params.len = 0
+	out.result.off = 0; out.result.len = 0
+	out.error_code = 0; out.error_msg.off = 0; out.error_msg.len = 0
+
+	local p: u64 = _skip_ws(json, json_len, 0)
+	if p >= json_len or json[p] ~= 123 then return ERR_CORRUPT end
+	p += 1
+
+	local has_jsonrpc: bool = false
+	local has_method: bool = false
+	local has_result: bool = false
+	local has_error: bool = false
+	local saw_close: bool = false
+
+	while p < json_len do
+		p = _skip_ws(json, json_len, p)
+		if p >= json_len then return ERR_CORRUPT end
+		if json[p] == 125 then saw_close = true; break end
+		if json[p] == 44 then p += 1; continue end
+		if json[p] ~= 34 then return ERR_CORRUPT end
+
+		local ks: u64 = p + 1
+		local ke_after, okk = _skip_json_str(json, json_len, p)
+		if not okk then return ERR_CORRUPT end
+		local klen: u64 = (ke_after - 1) - ks
+		p = _skip_ws(json, json_len, ke_after)
+		if p >= json_len or json[p] ~= 58 then return ERR_CORRUPT end
+		p = _skip_ws(json, json_len, p + 1)
+		local vs: u64 = p
+		local ve, okv = _skip_json_val(json, json_len, p)
+		if not okv then return ERR_CORRUPT end
+		local vlen: u64 = ve - vs
+
+		if _slice_eq(json, ks, klen, "jsonrpc", 7) then
+			if vlen == 5 and _slice_eq(json, vs, 5, "\"2.0\"", 5) then has_jsonrpc = true end
+		elseif _slice_eq(json, ks, klen, "id", 2) then
+			if vlen >= 2 and json[vs] == 34 then
+				out.id_kind = ID_STRING
+				out.id_str.off = vs + 1; out.id_str.len = vlen - 2
+			elseif _slice_eq(json, vs, vlen, "null", 4) then
+				out.id_kind = ID_NONE
+			else
+				local iv: i64 = 0
+				if not _parse_i64_slice(json, vs, vlen, &iv) then return ERR_CORRUPT end
+				out.id_kind = ID_INT; out.id_int = iv
+			end
+		elseif _slice_eq(json, ks, klen, "method", 6) then
+			if vlen < 2 or json[vs] ~= 34 then return ERR_CORRUPT end
+			out.method.off = vs + 1; out.method.len = vlen - 2
+			has_method = true
+		elseif _slice_eq(json, ks, klen, "params", 6) then
+			out.params.off = vs; out.params.len = vlen
+		elseif _slice_eq(json, ks, klen, "result", 6) then
+			out.result.off = vs; out.result.len = vlen
+			has_result = true
+		elseif _slice_eq(json, ks, klen, "error", 5) then
+			if not _parse_error_obj(json, vs, ve, out) then return ERR_CORRUPT end
+			has_error = true
+		end
+		p = ve
+	end
+
+	if not saw_close or not has_jsonrpc then return ERR_CORRUPT end
+	if has_method then
+		if out.id_kind == ID_NONE then out.kind = NOTIFICATION else out.kind = REQUEST end
+	elseif has_error then
+		out.kind = ERROR
+	elseif has_result then
+		out.kind = RESULT
+	else
+		return ERR_CORRUPT
+	end
+	return OK
+end
+
+// ----------------------------------------------------------------------------
+// 3. JSON-RPC 2.0 & MCP Message Encoders
+// ----------------------------------------------------------------------------
+
+function _put_id_int(dst: *u8, cap: u64, pos: u64, id_int: i64): i64
+	local p: i64 = _put_z(dst, cap, pos, ",\"id\":")
+	if p < 0 then return p end
+	return _put_i64(dst, cap, p as u64, id_int)
+end
+
+function _put_id_str(dst: *u8, cap: u64, pos: u64, id_str: *const u8, id_len: u64): i64
+	if id_len > 0 and (id_str as usize) == 0 then return ERR_INVALID end
+	local p: i64 = _put_z(dst, cap, pos, ",\"id\":")
+	if p < 0 then return p end
+	return _put_json_escaped(dst, cap, p as u64, id_str, id_len)
+end
+
+export function encode_request(desc: *const RequestDesc, dst: *u8, dst_cap: u64): i64
+	if (desc as usize) == 0 or (dst as usize) == 0 or (desc.method as usize) == 0 or desc.method_len == 0 then
+		return ERR_INVALID
+	end
+	local p: i64 = _put_z(dst, dst_cap, 0, "{\"jsonrpc\":\"2.0\"")
+	if p < 0 then return p end
+	if desc.id_kind == ID_INT then
+		p = _put_id_int(dst, dst_cap, p as u64, desc.id_int)
+	elseif desc.id_kind == ID_STRING then
+		p = _put_id_str(dst, dst_cap, p as u64, desc.id_str, desc.id_str_len)
+	end
+	if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, ",\"method\":"); if p < 0 then return p end
+	p = _put_json_escaped(dst, dst_cap, p as u64, desc.method, desc.method_len); if p < 0 then return p end
+	if (desc.params_json as usize) ~= 0 and desc.params_len > 0 then
+		p = _put_z(dst, dst_cap, p as u64, ",\"params\":"); if p < 0 then return p end
+		p = _put_raw(dst, dst_cap, p as u64, desc.params_json, desc.params_len); if p < 0 then return p end
+	end
+	return _put_ch(dst, dst_cap, p as u64, 125)
+end
+
+export function encode_result(desc: *const ResultDesc, dst: *u8, dst_cap: u64): i64
+	if (desc as usize) == 0 or (dst as usize) == 0 or (desc.result_json as usize) == 0 or desc.result_len == 0 then
+		return ERR_INVALID
+	end
+	local p: i64 = _put_z(dst, dst_cap, 0, "{\"jsonrpc\":\"2.0\"")
+	if p < 0 then return p end
+	if desc.id_kind == ID_INT then
+		p = _put_id_int(dst, dst_cap, p as u64, desc.id_int)
+	elseif desc.id_kind == ID_STRING then
+		p = _put_id_str(dst, dst_cap, p as u64, desc.id_str, desc.id_str_len)
+	else
+		p = _put_z(dst, dst_cap, p as u64, ",\"id\":null")
+	end
+	if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, ",\"result\":"); if p < 0 then return p end
+	p = _put_raw(dst, dst_cap, p as u64, desc.result_json, desc.result_len); if p < 0 then return p end
+	return _put_ch(dst, dst_cap, p as u64, 125)
+end
+
+export function encode_error(desc: *const ErrorDesc, dst: *u8, dst_cap: u64): i64
+	if (desc as usize) == 0 or (dst as usize) == 0 or (desc.msg_len > 0 and (desc.msg as usize) == 0) then
+		return ERR_INVALID
+	end
+	local p: i64 = _put_z(dst, dst_cap, 0, "{\"jsonrpc\":\"2.0\"")
+	if p < 0 then return p end
+	if desc.id_kind == ID_INT then
+		p = _put_id_int(dst, dst_cap, p as u64, desc.id_int)
+	elseif desc.id_kind == ID_STRING then
+		p = _put_id_str(dst, dst_cap, p as u64, desc.id_str, desc.id_str_len)
+	else
+		p = _put_z(dst, dst_cap, p as u64, ",\"id\":null")
+	end
+	if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, ",\"error\":{\"code\":"); if p < 0 then return p end
+	p = _put_i64(dst, dst_cap, p as u64, desc.code); if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, ",\"message\":"); if p < 0 then return p end
+	p = _put_json_escaped(dst, dst_cap, p as u64, desc.msg, desc.msg_len); if p < 0 then return p end
+	return _put_z(dst, dst_cap, p as u64, "}}")
+end
+
+export function encode_tool_text_result(desc: *const ToolTextDesc, dst: *u8, dst_cap: u64): i64
+	if (desc as usize) == 0 or (dst as usize) == 0 or (desc.text_len > 0 and (desc.text as usize) == 0) then
+		return ERR_INVALID
+	end
+	local p: i64 = _put_z(dst, dst_cap, 0, "{\"jsonrpc\":\"2.0\"")
+	if p < 0 then return p end
+	if desc.id_kind == ID_INT then
+		p = _put_id_int(dst, dst_cap, p as u64, desc.id_int)
+	elseif desc.id_kind == ID_STRING then
+		p = _put_id_str(dst, dst_cap, p as u64, desc.id_str, desc.id_str_len)
+	else
+		p = _put_z(dst, dst_cap, p as u64, ",\"id\":null")
+	end
+	if p < 0 then return p end
+	p = _put_z(dst, dst_cap, p as u64, ",\"result\":{\"content\":[{\"type\":\"text\",\"text\":"); if p < 0 then return p end
+	p = _put_json_escaped(dst, dst_cap, p as u64, desc.text, desc.text_len); if p < 0 then return p end
+	if desc.is_error ~= 0 then
+		p = _put_z(dst, dst_cap, p as u64, "}],\"isError\":true}}")
+	else
+		p = _put_z(dst, dst_cap, p as u64, "}],\"isError\":false}}")
+	end
+	return p
+end
+
+end

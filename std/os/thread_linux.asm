@@ -243,6 +243,15 @@ if_abi linux
 			stack_net 0
 		end
 
+		// hydro: function effective_cpus(): u32
+		contract effective_cpus
+			inputs    none
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, abi.syscall_clobbers, flags
+			stack_max 960
+			stack_net 0
+		end
+
 		// ============================================================================
 		// Region: text (Layer 2 Linux threading & barrier)
 		// ============================================================================
@@ -661,6 +670,237 @@ if_abi linux
 						res = 1
 					end
 					.done:
+				end
+				ret
+			end
+
+		// effective_cpus() -> ret0=u32 container-aware CPU count (>= 1)
+		// Returns min(cpu_count(), ceil(cgroup_v2 cpu.max quota / period)), falling back cleanly
+		// to cpu_count() when unthrottled ("max") or outside cgroup v2. Zero rodata, pin-safe.
+		align 4
+		effective_cpus:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
+
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pbuf: u8[320], rbuf: u8[256], cbuf: u8[64]), align 16
+					let aff @ abi.s0, p @ abi.s1, n @ abi.s2, q @ abi.s3, per @ abi.s4
+
+					invoke cpu_count
+					aff = res
+					if aff == 0 then
+						aff = 1
+					end
+
+					// 1. Build "/proc/self/cgroup\0" in pbuf
+					addr_stack @p, frame.pbuf
+					movi @t0, 0x666C65732F636F72 // "roc/self"
+					t1 = '/'
+					mem8[p + 0] = t1
+					t1 = 'p'
+					mem8[p + 1] = t1
+					mem64[p + 2] = t0            // p[2..9] = "roc/self"
+					movi @t0, 0x70756F7267632F   // "/cgroup\0"
+					mem64[p + 10] = t0           // p[10..17] = "/cgroup\0"
+
+					// openat(AT_FDCWD, "/proc/self/cgroup", O_RDONLY|O_CLOEXEC, 0)
+					movi @a0, sys.AT_FDCWD
+					a1 = p
+					movi @a2, sys.O_RDONLY | sys.O_CLOEXEC
+					a3 = 0
+					sys_trap sys.SYS_OPENAT
+					n = 0
+					if res >=s 0 then
+						q = res
+						a0 = q
+						addr_stack @a1, frame.rbuf
+						a2 = 255
+						sys_trap sys.SYS_READ
+						if res >s 0 then
+							n = res
+						end
+						a0 = q
+						sys_trap sys.SYS_CLOSE
+					end
+
+					// 2. Build "/sys/fs/cgroup" prefix in pbuf[0..13]
+					addr_stack @p, frame.pbuf
+					movi @t0, 0x2F73662F7379732F // "/sys/fs/"
+					mem64[p + 0] = t0
+					movi @t0, 0x000070756F726763 // "cgroup\0\0"
+					mem64[p + 8] = t0
+					q = 14                       // write cursor in pbuf
+
+					// Find "0::" line in rbuf[0..n) and append relative cgroup path
+					if n >=u 3 then
+						addr_stack @a0, frame.rbuf
+						a1 = 0
+						while a1 <u n do
+							t0 = n
+							t0 -= a1
+							if t0 >=u 3 then
+								t0 = mem8[a0 + a1]
+								if t0 == '0' then
+									t1 = a1
+									t1 += 1
+									t0 = mem8[a0 + t1]
+									if t0 == ':' then
+										t1 += 1
+										t0 = mem8[a0 + t1]
+										if t0 == ':' then
+											a1 += 3
+											while a1 <u n do
+												t0 = mem8[a0 + a1]
+												if t0 == 10 then
+													break
+												elseif t0 == 13 then
+													break
+												elseif t0 == 0 then
+													break
+												end
+												if q <u 300 then
+													mem8[p + q] = t0
+													q += 1
+												end
+												a1 += 1
+											end
+											break
+										end
+									end
+								end
+							end
+							// Advance to next newline
+							while a1 <u n do
+								t0 = mem8[a0 + a1]
+								a1 += 1
+								if t0 == 10 then
+									break
+								end
+							end
+						end
+					end
+
+					// Strip trailing '/' from pbuf[14..q)
+					while q >u 14 do
+						t1 = q
+						t1 -= 1
+						t0 = mem8[p + t1]
+						if t0 == '/' then
+							q = t1
+						else
+							break
+						end
+					end
+
+					// Append "/cpu.max\0"
+					movi @t0, 0x78616D2E7570632F // "/cpu.max"
+					mem64[p + q] = t0
+					q += 8
+					t0 = 0
+					mem8[p + q] = t0
+
+					// 3. Open and read cpu.max
+					movi @a0, sys.AT_FDCWD
+					a1 = p
+					movi @a2, sys.O_RDONLY | sys.O_CLOEXEC
+					a3 = 0
+					sys_trap sys.SYS_OPENAT
+					n = 0
+					if res >=s 0 then
+						q = res
+						a0 = q
+						addr_stack @a1, frame.cbuf
+						a2 = 63
+						sys_trap sys.SYS_READ
+						if res >s 0 then
+							n = res
+						end
+						a0 = q
+						sys_trap sys.SYS_CLOSE
+					end
+
+					// 4. Parse "<quota> <period>" (skip if "max" or unreadable)
+					if n >=u 3 then
+						addr_stack @p, frame.cbuf
+						a0 = 0
+						t0 = mem8[p]
+						if t0 >=u '0' then
+							if t0 <=u '9' then
+								q = 0
+								while a0 <u n do
+									t0 = mem8[p + a0]
+									if t0 <u '0' then
+										break
+									elseif t0 >u '9' then
+										break
+									end
+									t0 -= '0'
+									t1 = q
+									movi @a2, 1000000000000000
+									if t1 <u a2 then
+										t1 = 10
+										q *= t1
+										q += t0
+									end
+									a0 += 1
+								end
+								// Skip spaces
+								while a0 <u n do
+									t0 = mem8[p + a0]
+									if t0 == ' ' then
+										a0 += 1
+									elseif t0 == 9 then
+										a0 += 1
+									else
+										break
+									end
+								end
+								per = 0
+								while a0 <u n do
+									t0 = mem8[p + a0]
+									if t0 <u '0' then
+										break
+									elseif t0 >u '9' then
+										break
+									end
+									t0 -= '0'
+									t1 = per
+									movi @a2, 1000000000000000
+									if t1 <u a2 then
+										t1 = 10
+										per *= t1
+										per += t0
+									end
+									a0 += 1
+								end
+								if q >u 0 then
+									if per >u 0 then
+										// cg = (q + per - 1) / per
+										t0 = q
+										t0 += per
+										t0 -= 1
+										t1 = per
+										if_arch x86
+											mov rax, @t0
+											xor edx, edx
+											div @t1
+											mov @t0, rax
+										elseif_arch aarch64
+											udiv @t0, @t0, @t1
+										end
+										if t0 == 0 then
+											t0 = 1
+										end
+										if t0 <u aff then
+											aff = t0
+										end
+									end
+								end
+							end
+						end
+					end
+
+					res = aff
 				end
 				ret
 			end

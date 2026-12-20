@@ -634,7 +634,7 @@ if_arch x86_64
 		stack_net 0
 	end
 
-	// AVX2 4-lane u64 SIMD region for BLAKE2b (explicitly gate via std/simd/cpu.asm::has_avx2).
+	// AVX2 4-lane u64 SIMD region for BLAKE2b (explicitly gate via std/arch/cpu.asm::has_avx2).
 	// Keeps all 16 u64 state words in ymm0..ymm3, uses 1-cycle vpshufb for ror 32/24/16 and vpermq for diagonalization.
 	region text_avx2, align=32, requires=avx2
 

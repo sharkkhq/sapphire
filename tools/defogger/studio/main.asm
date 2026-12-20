@@ -4,15 +4,14 @@
 
 import "std/host_exe.asm" as host
 import "std/mem.asm" as mem
-import "std/simd/mem.asm" as spmem
-import "std/simd/scan.asm" as scan
-import "std/simd/cpu.asm" as scpu
+import "std/mem_simd.asm" as spmem
+import "std/scan.asm" as scan
+import "std/arch/cpu.asm" as scpu
 import "std/enc/codec.asm" as codec
 import "std/compress/deflate.asm" as deflate
 import "std/compress/lz4.asm" as lz4
-import "std/gfx/png.asm" as png
 import "std/image/png.asm" as imgpng
-import "std/gfx/blit.asm" as blit
+import "std/draw2d/blit.asm" as blit
 import "simd_ops.asm" as simd_ops
 import "std/abi/window.asm" as wabi
 import "std/os/window.asm" as oswin
@@ -136,7 +135,6 @@ _enter:
 	emit deflate.text
 	emit lz4.text
 	emit codec.text
-	emit png.text
 	emit imgpng.text
 	emit semir.text
 	emit wb.text
@@ -154,7 +152,6 @@ end
 region rodata, align=16
 	emit deflate.rodata
 	emit codec.rodata
-	emit png.rodata
 	emit math.rodata
 	emit color.rodata
 	emit vec.rodata

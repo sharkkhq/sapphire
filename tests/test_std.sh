@@ -14,8 +14,8 @@ import "std/arch/aarch64.asm" as aa64
 import "std/types.asm" as types
 import "std/mem.asm" as mem
 import "std/str.asm" as str
-import "std/math.asm" as math
-import "std/arena.asm" as arena
+import "std/math/math.asm" as math
+import "std/alloc/arena.asm" as arena
 import "std/algo.asm" as algo
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -41,8 +41,8 @@ import "std/abi/linux.asm" as sys
 import "std/types.asm" as types
 import "std/mem.asm" as mem
 import "std/str.asm" as str
-import "std/math.asm" as math
-import "std/arena.asm" as arena
+import "std/math/math.asm" as math
+import "std/alloc/arena.asm" as arena
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 
@@ -83,8 +83,8 @@ import "std/abi/linux.asm" as sys
 import "std/types.asm" as types
 import "std/mem.asm" as mem
 import "std/str.asm" as str
-import "std/math.asm" as math
-import "std/arena.asm" as arena
+import "std/math/math.asm" as math
+import "std/alloc/arena.asm" as arena
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
 
@@ -570,7 +570,7 @@ if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm; then
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math/math.asm std/alloc/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via sapphire disasm

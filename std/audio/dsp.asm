@@ -1,17 +1,17 @@
 // std/audio/dsp.asm — Layer 1: Freestanding Audio DSP (Biquad, Compressor, Delay, Reverb, Spatializer, Osc, ADSR)
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/types.asm, std/math_f64_bits.asm (0 bytes on import, zero OS imports, zero globals).
+// Dependencies: std/audio/types.asm, std/math/f64_bits.asm (0 bytes on import, zero OS imports, zero globals).
 // Regions: rodata (align=16), text (align=16) (callers emitting dsp.text must also emit dsp.rodata and fb.text).
 // ABI:
 //   All public and internal routines take <= 4 GP arguments (abi.arg0..arg3).
 //   Float arguments in GP contracts are IEEE-754 f32 bit patterns (or packed u64 of two f32 bit patterns).
-//   All FP arithmetic delegates to std/math_f64_bits.asm (volatile FP regs only; zero callee-saved FP regs touched).
+//   All FP arithmetic delegates to std/math/f64_bits.asm (volatile FP regs only; zero callee-saved FP regs touched).
 //   Pin-safe: never touches abi.s5, r15, x28, or x18.
 
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ---- IEEE-754 Constants ----
 _F64_ZERO = 0x0000000000000000

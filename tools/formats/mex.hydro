@@ -6,7 +6,7 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex_mat.asm" as mmat
+import "std/scene/mex_mat.asm" as mmat
 
 // ============================================================================
 // Status / Error Codes

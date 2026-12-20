@@ -509,7 +509,7 @@ EOF
 run_x64 "$TMP/hydro_x64" compile "$TMP/fp_provider.hydro" -o "$TMP/fp_provider.asm"
 
 cat > "$TMP/fp_consumer.hydro" << 'EOF'
-import "std/math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 import "fp_provider.asm" as fp_prov
 region text
 export function call_std_fp(x: u64, y: u64): u64

@@ -1,12 +1,12 @@
 // std/gpu/spirv_v2.asm — Layer 1: Unbounded Bindless SPIR-V 1.5 (ShaderIr2) Lowering Backend
-// Dependencies: Layer 0 (std/gfx/spirv.asm), Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
+// Dependencies: Layer 0 (std/gpu/spirv_spec.asm), Layer 1 (std/gpu/shader_ir.asm). 0 bytes on import, 6-ABI pin-safe.
 
 module_version 1, 0, 0
 
-import "../gfx/spirv.asm" as spv
+import "std/gpu/spirv_spec.asm" as spv
 import "shader_ir.asm" as shir
 
-// Additional SPIR-V 1.0 constants (complementing std/gfx/spirv.asm)
+// Additional SPIR-V 1.0 constants (complementing std/gpu/spirv_spec.asm)
 SPV_CAP_GEOMETRY             = 2
 SPV_CAP_COMPUTE_DERIV_QUADS  = 5288     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupQuadsKHR
 SPV_CAP_COMPUTE_DERIV_LINEAR = 5350     // SPV_KHR_compute_shader_derivatives: ComputeDerivativeGroupLinearKHR

@@ -32,11 +32,11 @@ import "../compress/zstd.asm" as zstd
 import "../compress/corphish.asm" as crph
 import "../storage/spk.asm" as spk
 import "../storage/sidx.asm" as sidx
-import "../gfx/tex.asm" as tex
-import "../gfx/tex_codec.asm" as tcodec
-import "../gfx/mex.asm" as mex
-import "../gfx/mex_mat.asm" as mmat
-import "../gfx/mex_filter.asm" as mflt
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tcodec
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_filter.asm" as mflt
 import "../parse.asm" as prs
 import "../json.asm" as json
 import "scene.asm" as sc

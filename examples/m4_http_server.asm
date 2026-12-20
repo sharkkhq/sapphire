@@ -5,7 +5,7 @@
 //   - std/os/kqueue_darwin.asm (XNU kqueue(2)/kevent(2) readiness loop)
 //   - std/net/http.asm         (freestanding HTTP/1.1 request parser & response builder)
 //   - std/gpu/backend.asm      (unified Apple Silicon Metal compute backend)
-//   - std/gfx/png.asm + std/compress/deflate.asm (freestanding RFC 2083 PNG encoder)
+//   - std/image/png.asm + std/compress/deflate.asm (freestanding RFC 2083 PNG encoder)
 //
 // Usage: m4_http_server [port=18080] [max_requests=0(forever)]
 //   Prints `PORT=<bound_port>\n` immediately after bind+listen (supports port=0 ephemeral).
@@ -17,12 +17,14 @@ org 0x100000000
 
 import "std/abi/darwin.asm" as dar
 import "std/macho64_exe.asm" as mo_exe
+import "std/mem.asm" as mem
 import "std/os/darwin.asm" as dos
 import "std/os/net_darwin.asm" as net
 import "std/os/kqueue_darwin.asm" as kq
 import "std/net/http.asm" as http
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/backend.asm" as gbe
@@ -117,7 +119,7 @@ print_port_line:
 
 align 4
 _start:
-    frame save x19..x27, x29, x30, locals(port: u64, max_req: u64, req_cnt: u64, lfd: u64, kqfd: u64, cfd: u64, dev: u8[288], slab: u8[48], arena: u8[48], b_ib: u8[40], b_fb: u8[40], sdesc: u8[56], pipe: u8[88], cb: u8[48], disp: u8[96], fence: u8[24], pscr: png.PngScratch, hreq: http.HttpRequest, kev: dar.Kevent), align 16
+    frame save x19..x27, x29, x30, locals(port: u64, max_req: u64, req_cnt: u64, lfd: u64, kqfd: u64, cfd: u64, dev: u8[288], slab: u8[48], arena: u8[48], b_ib: u8[40], b_fb: u8[40], sdesc: u8[56], pipe: u8[88], cb: u8[48], disp: u8[96], fence: u8[24], ed: it.EncodeDesc, png_len: u64, hreq: http.HttpRequest, kev: dar.Kevent), align 16
         // Parse optional argv[1]=port (default 18080), argv[2]=max_requests (default 0=forever)
         mov x19, x0                     // argc
         mov x20, x1                     // argv
@@ -206,10 +208,7 @@ _start:
         movz x9, 0x0001, lsl 16
         add x21, x20, x9                // tx_buf (128 KiB)
         movz x9, 0x0002, lsl 16
-        add x22, x21, x9                // PngScratch (316 KiB)
-        str x22, [sp, frame.pscr + png.PngScratch.buf]
-        movz x9, 0x0004, lsl 16         // 256 KiB scratch cap
-        str x9, [sp, frame.pscr + png.PngScratch.cap]
+        add x22, x21, x9                // PNG scratch (316 KiB)
 
         // 3. Listen on 127.0.0.1:<port> & attach to kqueue
         movz w0, 0x007f
@@ -350,16 +349,30 @@ _start:
         cbnz x0, .resp_404
 
         // Encode M4 GPU 64x64 RGBA8 framebuffer -> PNG into png_buf (x20)
-        ldr x0, [sp, frame.b_fb + gt.GpuBuffer.cpu_va]
-        mov x1, IMG_W
-        mov x2, IMG_H
-        mov x3, x20
-        movz x4, 0x0001, lsl 16
-        add x5, sp, frame.pscr
+        add x0, sp, frame.ed
+        mov x1, it.EncodeDesc.SIZE
+        bl mem.zero
+        str xzr, [sp, frame.png_len]
+        ldr x9, [sp, frame.b_fb + gt.GpuBuffer.cpu_va]
+        str x9, [sp, frame.ed + it.EncodeDesc.src]
+        str x20, [sp, frame.ed + it.EncodeDesc.dst]
+        movz x9, 0x0001, lsl 16
+        str x9, [sp, frame.ed + it.EncodeDesc.dst_capacity]
+        str x22, [sp, frame.ed + it.EncodeDesc.scratch_ptr]
+        movz x9, 0x0004, lsl 16
+        str x9, [sp, frame.ed + it.EncodeDesc.scratch_len]
+        add x9, sp, frame.png_len
+        str x9, [sp, frame.ed + it.EncodeDesc.out_bytes]
+        mov w9, IMG_W
+        str w9, [sp, frame.ed + it.EncodeDesc.width]
+        mov w9, IMG_H
+        str w9, [sp, frame.ed + it.EncodeDesc.height]
+        mov w9, it.FMT_RGBA8
+        str w9, [sp, frame.ed + it.EncodeDesc.src_format]
+        add x0, sp, frame.ed
         bl png.encode
-        cmp x1, 1
-        b.ne .resp_404
-        mov x26, x0                     // PNG length
+        cbnz w0, .resp_404
+        ldr x26, [sp, frame.png_len]    // PNG length
 
         mov x0, x21                     // tx_buf
         movz x1, 0x0002, lsl 16
@@ -430,7 +443,7 @@ emit kq.text
 emit http.text
 emit deflate.rodata
 emit deflate.text
-emit png.rodata
+emit mem.text
 emit png.text
 emit gmem.text
 emit gbe.text

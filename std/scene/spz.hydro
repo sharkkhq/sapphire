@@ -1,0 +1,340 @@
+// std/scene/spz.hydro — Layer 1: Freestanding Bidirectional Niantic SPZ v2 Gaussian Splat Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Wire format matches regigigas src/l6_io/codec/usd_scene.asm canonical uncompressed SPZ v2:
+//   Header (16 B): "NGSP" u32 LE | version u32 = 2 | num_points u32 |
+//                  sh_degree u8 (0) | fractional_bits u8 (12) | flags u8 | reserved u8
+//   Payload (19 B / point, planar):
+//     positions   9 B/pt : 3 x signed int24 LE (coord * 4096, clamped)
+//     alpha       1 B/pt : clamp(round(alpha * 255))
+//     rgb         3 B/pt : SH DC clamp(round(c * 255)) for R,G,B
+//     scales      3 B/pt : clamp(round((log_scale + 10) * 16))
+//     rotation    3 B/pt : normalized quaternion (canonical qw >= 0),
+//                          clamp(round(q_i * 127.5 + 127.5)) for i=x,y,z;
+//                          decode reconstructs qw = sqrt(max(0, 1 - qx^2 - qy^2 - qz^2))
+//
+// Uniform Bidirectional API:
+//   - probe(src, src_len): bool
+//   - decode_header(src, src_len, out_hdr): i64
+//   - decode(desc): i64
+//   - encode_bound(num_points, sh_degree): u64
+//   - encode(desc): i64
+
+module_version 1, 0, 0
+
+export const OK:          i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_CORRUPT: i64 = -2
+export const ERR_BUFFER:  i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export const MAGIC:            u32 = 0x5053474E
+export const VERSION:          u32 = 2
+export const HEADER_SIZE:      u32 = 16
+export const FRAC_BITS:        u32 = 12
+export const BYTES_PER_POINT:  u32 = 19
+
+export struct SpzHeader
+	num_points:      u32
+	sh_degree:       u8
+	fractional_bits: u8
+	flags:           u8
+	reserved:        u8
+end
+
+export struct Gaussian
+	px:    f32
+	py:    f32
+	pz:    f32
+	sx:    f32
+	sy:    f32
+	sz:    f32
+	qx:    f32
+	qy:    f32
+	qz:    f32
+	qw:    f32
+	alpha: f32
+	r:     f32
+	g:     f32
+	b:     f32
+end
+
+export struct SpzDecodeDesc
+	src:     *const u8
+	src_len: u64
+	out:     *Gaussian
+	cap:     u32
+end
+
+export struct SpzEncodeDesc
+	points:     *const Gaussian
+	num_points: u32
+	sh_degree:  u8
+	flags:      u8
+	_pad:       u16
+	dst:        *u8
+	dst_cap:    u64
+end
+
+const assert(sizeof(SpzHeader) == 8)
+const assert(sizeof(Gaussian) == 56)
+const assert(sizeof(SpzDecodeDesc) == 32)
+const assert(sizeof(SpzEncodeDesc) == 32)
+
+region text
+
+function _rd_u32_le(p: *const u8, off: u64): u32
+	local b0: u32 = p[off] as u32
+	local b1: u32 = p[off + 1] as u32
+	local b2: u32 = p[off + 2] as u32
+	local b3: u32 = p[off + 3] as u32
+	return b0 | (b1 << 8) | (b2 << 16) | (b3 << 24)
+end
+
+function _wr_u32_le(p: *u8, off: u64, v: u32)
+	p[off]     = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _f64_bits(v: f64): u64
+	local f: f64 = v
+	local p: *const u64 = (&f) as *const u64
+	return p[0]
+end
+
+function _bits_f64(bits: u64): f64
+	local b: u64 = bits
+	local p: *const f64 = (&b) as *const f64
+	return p[0]
+end
+
+function _sqrt_f64(x: f64): f64
+	if x <= 0.0 then return 0.0 end
+	if not (x == x) then return 0.0 end
+	// Exponent-halving bit estimate gives a full-range seed; 4 Newton steps reach f64 precision.
+	local bits: u64 = _f64_bits(x)
+	local r: f64 = _bits_f64((bits >> 1) + 0x1FF8000000000000)
+	for _ in 0 ..< 4 do
+		r = 0.5 * (r + x / r)
+	end
+	return r
+end
+
+function _read_i24(p: *const u8, off: u64): i64
+	local b0: u64 = p[off] as u64
+	local b1: u64 = p[off + 1] as u64
+	local b2: u64 = p[off + 2] as u64
+	local raw: u64 = b0 | (b1 << 8) | (b2 << 16)
+	if raw >= 0x800000 then return (raw as i64) - 0x1000000 end
+	return raw as i64
+end
+
+function _quant_i24(v_in: f64): i64
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	local scaled: f64 = v * 4096.0
+	if scaled >= 8388607.0 then return 8388607 end
+	if scaled <= -8388608.0 then return -8388608 end
+	if scaled >= 0.0 then return (scaled + 0.5) as i64 end
+	return (scaled - 0.5) as i64
+end
+
+function _write_i24(dst: *u8, off: u64, q: i64)
+	dst[off]     = (q & 0xFF) as u8
+	dst[off + 1] = ((q >> 8) & 0xFF) as u8
+	dst[off + 2] = ((q >> 16) & 0xFF) as u8
+end
+
+function _quant_u8(v_in: f64): u8
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v <= 0.0 then return 0 end
+	if v >= 255.0 then return 255 end
+	return ((v + 0.5) as u32) as u8
+end
+
+function _quant_scale(s_in: f64): u8
+	return _quant_u8((s_in + 10.0) * 16.0)
+end
+
+function _unquant_scale(b: u8): f32
+	return (((b as u32) as f64) / 16.0 - 10.0) as f32
+end
+
+function _quant_rot(qx: f32, qy: f32, qz: f32, qw: f32, dst: *u8, off: u64)
+	local x: f64 = qx as f64
+	local y: f64 = qy as f64
+	local z: f64 = qz as f64
+	local w: f64 = qw as f64
+	local n2: f64 = x * x + y * y + z * z + w * w
+	if not (n2 == n2) or n2 <= 1.0e-30 or n2 > 1.0e300 then
+		dst[off] = 128
+		dst[off + 1] = 128
+		dst[off + 2] = 128
+		return
+	end
+	local norm: f64 = _sqrt_f64(n2)
+	local scale: f64 = 127.5 / norm
+	if w < 0.0 then scale = -scale end
+	dst[off] = _quant_u8(x * scale + 127.5)
+	dst[off + 1] = _quant_u8(y * scale + 127.5)
+	dst[off + 2] = _quant_u8(z * scale + 127.5)
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 16 then return false end
+	if _rd_u32_le(src, 0) ~= MAGIC then return false end
+	return _rd_u32_le(src, 4) == VERSION
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_hdr: *SpzHeader): i64
+	if (src as usize) == 0 or (out_hdr as usize) == 0 or src_len < 16 then return ERR_INVALID end
+	if _rd_u32_le(src, 0) ~= MAGIC then return ERR_CORRUPT end
+	if _rd_u32_le(src, 4) ~= VERSION then return ERR_CORRUPT end
+	local npts: u32 = _rd_u32_le(src, 8)
+	local shd: u8 = src[12]
+	local frac: u8 = src[13]
+	if shd ~= 0 then return ERR_CORRUPT end
+	if (frac as u32) ~= FRAC_BITS then return ERR_CORRUPT end
+	local need: u64 = 16 + (npts as u64) * 19
+	if src_len ~= need then return ERR_CORRUPT end
+	out_hdr.num_points = npts
+	out_hdr.sh_degree = shd
+	out_hdr.fractional_bits = frac
+	out_hdr.flags = src[14]
+	out_hdr.reserved = src[15]
+	return OK
+end
+
+export function decode(desc: *const SpzDecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out as usize) == 0 then return ERR_INVALID end
+	local hdr: SpzHeader
+	local rc: i64 = decode_header(desc.src, desc.src_len, &hdr)
+	if rc ~= OK then return rc end
+	if hdr.num_points > desc.cap then return ERR_BUFFER end
+	if hdr.num_points == 0 then return OK end
+
+	local src: *const u8 = desc.src
+	local out: *Gaussian = desc.out
+	local n: u64 = hdr.num_points as u64
+	local pos_base: u64 = 16
+	local alp_base: u64 = pos_base + 9 * n
+	local rgb_base: u64 = alp_base + n
+	local scl_base: u64 = rgb_base + 3 * n
+	local rot_base: u64 = scl_base + 3 * n
+
+	local i: u32 = 0
+	while i < hdr.num_points do
+		local iu: u64 = i as u64
+		local po: u64 = pos_base + iu * 9
+		out[i].px = (_read_i24(src, po) as f64 / 4096.0) as f32
+		out[i].py = (_read_i24(src, po + 3) as f64 / 4096.0) as f32
+		out[i].pz = (_read_i24(src, po + 6) as f64 / 4096.0) as f32
+
+		out[i].alpha = ((src[alp_base + iu] as u32) as f64 / 255.0) as f32
+		local co: u64 = rgb_base + iu * 3
+		out[i].r = ((src[co] as u32) as f64 / 255.0) as f32
+		out[i].g = ((src[co + 1] as u32) as f64 / 255.0) as f32
+		out[i].b = ((src[co + 2] as u32) as f64 / 255.0) as f32
+
+		local so: u64 = scl_base + iu * 3
+		out[i].sx = _unquant_scale(src[so])
+		out[i].sy = _unquant_scale(src[so + 1])
+		out[i].sz = _unquant_scale(src[so + 2])
+
+		local ro: u64 = rot_base + iu * 3
+		local qx: f64 = ((src[ro] as u32) as f64) / 127.5 - 1.0
+		local qy: f64 = ((src[ro + 1] as u32) as f64) / 127.5 - 1.0
+		local qz: f64 = ((src[ro + 2] as u32) as f64) / 127.5 - 1.0
+		local rest: f64 = 1.0 - (qx * qx + qy * qy + qz * qz)
+		if rest < 0.0 then rest = 0.0 end
+		out[i].qx = qx as f32
+		out[i].qy = qy as f32
+		out[i].qz = qz as f32
+		out[i].qw = _sqrt_f64(rest) as f32
+		i += 1
+	end
+	return OK
+end
+
+export function encode_bound(num_points: u32, sh_degree: u32): u64
+	if sh_degree ~= 0 then return 0 end
+	return 16 + (num_points as u64) * 19
+end
+
+export function encode(desc: *const SpzEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	if desc.num_points > 0 and (desc.points as usize) == 0 then return ERR_INVALID end
+	if (desc.sh_degree as u32) ~= 0 then return ERR_INVALID end
+	local need: u64 = 16 + (desc.num_points as u64) * 19
+	if desc.dst_cap < need then return ERR_BUFFER end
+
+	local dst: *u8 = desc.dst
+	_wr_u32_le(dst, 0, MAGIC)
+	_wr_u32_le(dst, 4, VERSION)
+	_wr_u32_le(dst, 8, desc.num_points)
+	dst[12] = 0
+	dst[13] = 12
+	dst[14] = desc.flags
+	dst[15] = 0
+
+	local n: u64 = desc.num_points as u64
+	local pos_base: u64 = 16
+	local alp_base: u64 = pos_base + 9 * n
+	local rgb_base: u64 = alp_base + n
+	local scl_base: u64 = rgb_base + 3 * n
+	local rot_base: u64 = scl_base + 3 * n
+	local pts: *const Gaussian = desc.points
+
+	local i: u32 = 0
+	while i < desc.num_points do
+		local iu: u64 = i as u64
+		local po: u64 = pos_base + iu * 9
+		_write_i24(dst, po, _quant_i24(pts[i].px as f64))
+		_write_i24(dst, po + 3, _quant_i24(pts[i].py as f64))
+		_write_i24(dst, po + 6, _quant_i24(pts[i].pz as f64))
+		i += 1
+	end
+
+	i = 0
+	while i < desc.num_points do
+		local iu: u64 = i as u64
+		dst[alp_base + iu] = _quant_u8((pts[i].alpha as f64) * 255.0)
+		i += 1
+	end
+
+	i = 0
+	while i < desc.num_points do
+		local iu: u64 = i as u64
+		local co: u64 = rgb_base + iu * 3
+		dst[co] = _quant_u8((pts[i].r as f64) * 255.0)
+		dst[co + 1] = _quant_u8((pts[i].g as f64) * 255.0)
+		dst[co + 2] = _quant_u8((pts[i].b as f64) * 255.0)
+		i += 1
+	end
+
+	i = 0
+	while i < desc.num_points do
+		local iu: u64 = i as u64
+		local so: u64 = scl_base + iu * 3
+		dst[so] = _quant_scale(pts[i].sx as f64)
+		dst[so + 1] = _quant_scale(pts[i].sy as f64)
+		dst[so + 2] = _quant_scale(pts[i].sz as f64)
+		i += 1
+	end
+
+	i = 0
+	while i < desc.num_points do
+		local iu: u64 = i as u64
+		local ro: u64 = rot_base + iu * 3
+		_quant_rot(pts[i].qx, pts[i].qy, pts[i].qz, pts[i].qw, dst, ro)
+		i += 1
+	end
+
+	return need as i64
+end
+
+end

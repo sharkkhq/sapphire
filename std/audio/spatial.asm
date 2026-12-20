@@ -1,18 +1,18 @@
 // std/audio/spatial.asm — Layer 1: Freestanding 3D Spatial Audio, VBAP, FOA Ambisonics & Binaural Renderer
 // Targets: All 6 ABI profiles (sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, darwin_a64).
-// Dependencies: std/audio/types.asm, std/math_f64_bits.asm (0 bytes on import, zero OS imports, zero globals).
+// Dependencies: std/audio/types.asm, std/math/f64_bits.asm (0 bytes on import, zero OS imports, zero globals).
 // Regions: rodata (align=16), text (align=16) (callers emitting spatial.text must emit spatial.rodata & fb.text).
 // ABI:
 //   All public routines take <= 4 GP arguments (abi.arg0..arg3).
 //   Float arguments/fields are IEEE-754 f32 bit patterns in GP registers / structs.
-//   Control-rate 3D math delegates to std/math_f64_bits.asm for bit-identical x86-64/AArch64 results.
+//   Control-rate 3D math delegates to std/math/f64_bits.asm for bit-identical x86-64/AArch64 results.
 //   Pin-safe: never touches abi.s5, r15, x28, or x18.
 //   Zero artificial caps on speaker count, sample rate, or render block size.
 
 module_version 1, 0, 0
 
 import "types.asm" as at
-import "../math_f64_bits.asm" as fb
+import "std/math/f64_bits.asm" as fb
 
 // ============================================================================
 // Constants & Enums

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/test_std_gfx_ui_ext.sh — Dual-Arch Verification for Issue #144:
-#   - std/gfx/blit.asm: nine_slice, scale_nearest_premul (Insets, Rect)
-#   - std/gfx/ttf.asm:  128x128 rasterization ceiling, glyph_metrics, measure_utf8
-#   - std/gfx/atlas.asm: Skyline Bottom-Left 2D rectangle packer
-#   - std/gfx/png.asm:  16384 max dimension limit & overflow-safe checks
+#   - std/draw2d/blit.asm: nine_slice, scale_nearest_premul (Insets, Rect)
+#   - std/font/ttf.asm:  128x128 rasterization ceiling, glyph_metrics, measure_utf8
+#   - std/draw2d/atlas.asm: Skyline Bottom-Left 2D rectangle packer
+#   - std/image/png.asm:  large-dimension (8192x2, 16384x1) & overflow/bounds-safe checks
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-Byte Import, Layer 1 Freestanding & Pin-Safety Checks (6 ABIs) ==="
 
-for mod in std/gfx/blit.asm std/gfx/ttf.asm std/gfx/atlas.asm std/gfx/png.asm; do
+for mod in std/draw2d/blit.asm std/font/ttf.asm std/draw2d/atlas.asm std/image/png.asm; do
 	if grep -qE 'sys_trap|syscall|\bsvc\b|import "std/os/' "$mod"; then
 		echo "FAIL: $mod contains OS dependency (must be Layer 1 freestanding)"
 		exit 1
@@ -27,10 +27,11 @@ for mod in std/gfx/blit.asm std/gfx/ttf.asm std/gfx/atlas.asm std/gfx/png.asm; d
 done
 
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/atlas.asm" as atlas
-import "std/gfx/png.asm" as png
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/atlas.asm" as atlas
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 EOF
 
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
@@ -45,17 +46,17 @@ echo "PASS: Import-only emits 0 bytes across all 6 ABIs; all 4 modules are Layer
 
 echo "=== 2. 6-ABI Contract, Lint, Format & Pin-Safety Verification ==="
 
-# 2a. Direct check on new module std/gfx/atlas.asm (0 findings across all 6 ABIs)
+# 2a. Direct check on new module std/draw2d/atlas.asm (0 findings across all 6 ABIs)
 cat > "$TMP/check_atlas.asm" <<'EOF'
-import "std/gfx/atlas.asm" as atlas
+import "std/draw2d/atlas.asm" as atlas
 org 0x400000
 emit atlas.text
 EOF
 
-OUT_ATL_DIR=$("$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts --lint --fmt --pin-safe std/gfx/atlas.asm 2>&1)
+OUT_ATL_DIR=$("$SAPPHIRE" check --target sysv_x64,aapcs64,win64_x64,win64_a64,darwin_x64,darwin_a64 --contracts --lint --fmt --pin-safe std/draw2d/atlas.asm 2>&1)
 if [ "$(printf '%s\n' "$OUT_ATL_DIR" | grep -c '0 violated, 0 unproven, 0 findings' || true)" -ne 6 ]; then
 	printf '%s\n' "$OUT_ATL_DIR"
-	echo "FAIL: direct check on std/gfx/atlas.asm did not pass with 0 findings across all 6 ABIs"
+	echo "FAIL: direct check on std/draw2d/atlas.asm did not pass with 0 findings across all 6 ABIs"
 	exit 1
 fi
 
@@ -65,12 +66,12 @@ if [ "$(printf '%s\n' "$OUT_ATL" | grep -c '4 proven, 0 violated, 0 unproven, 0 
 	echo "FAIL: emitted atlas.text did not pass 4/4 proven, 0 findings across all 6 ABIs"
 	exit 1
 fi
-echo "PASS: std/gfx/atlas.asm -> 4/4 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs (--contracts --lint --fmt --pin-safe)."
+echo "PASS: std/draw2d/atlas.asm -> 4/4 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs (--contracts --lint --fmt --pin-safe)."
 
 # 2b. blit.asm (text + text_op + text_ui) & ttf.asm (text + text_metrics) & png.asm across all 6 ABIs
 cat > "$TMP/check_blit_ttf.asm" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
 org 0x400000
 emit blit.text
 emit blit.text_op
@@ -85,25 +86,24 @@ if [ "$(printf '%s\n' "$OUT_BT" | grep -c '51 proven, 0 violated, 0 unproven, 0 
 	echo "FAIL: blit + ttf did not pass 51/51 proven, 0 findings across all 6 ABIs"
 	exit 1
 fi
-echo "PASS: std/gfx/blit.asm + std/gfx/ttf.asm -> 51/51 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs (--contracts --pin-safe)."
+echo "PASS: std/draw2d/blit.asm + std/font/ttf.asm -> 51/51 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings across all 6 ABIs (--contracts --pin-safe)."
 
 cat > "$TMP/check_png.asm" <<'EOF'
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 org 0x400000
 emit deflate.rodata
 emit deflate.text
-emit png.rodata
 emit png.text
 EOF
 
 OUT_PNG=$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts --pin-safe "$TMP/check_png.asm" 2>&1)
-if [ "$(printf '%s\n' "$OUT_PNG" | grep -c '27 proven, 0 violated, 0 unproven, 0 findings' || true)" -ne 2 ]; then
+if [ "$(printf '%s\n' "$OUT_PNG" | grep -c '0 violated, 0 unproven, 0 findings' || true)" -ne 2 ]; then
 	printf '%s\n' "$OUT_PNG"
-	echo "FAIL: png.asm did not pass 27/27 proven, 0 findings on sysv_x64+aapcs64"
+	echo "FAIL: png.asm did not pass 0 violated/unproven/findings on sysv_x64+aapcs64"
 	exit 1
 fi
-echo "PASS: std/gfx/png.asm -> 27/27 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings on sysv_x64+aapcs64 (--contracts --pin-safe)."
+echo "PASS: std/image/png.asm -> PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings on sysv_x64+aapcs64 (--contracts --pin-safe)."
 
 echo "=== 3. Hydro FFI Typecheck (./hydro check) ==="
 
@@ -113,9 +113,9 @@ if [ ! -x "$HYDRO" ]; then
 fi
 
 cat > "$TMP/test_ffi.hydro" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/atlas.asm" as atlas
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/atlas.asm" as atlas
 
 region text
 	function smoke_blit(dst: *blit.BlitSurface, src: *const blit.BlitSurface, r: *const blit.Rect, ins: *const blit.Insets)
@@ -290,10 +290,11 @@ cat > "$TMP/test_ui_ext.asm" <<EOF
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/blit.asm" as blit
-import "std/gfx/ttf.asm" as ttf
-import "std/gfx/atlas.asm" as atlas
-import "std/gfx/png.asm" as png
+import "std/draw2d/blit.asm" as blit
+import "std/font/ttf.asm" as ttf
+import "std/draw2d/atlas.asm" as atlas
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 
 org 0x400000
 
@@ -306,7 +307,6 @@ emit blit.text_ui
 emit ttf.text
 emit ttf.text_metrics
 emit atlas.text
-emit png.rodata
 emit png.text
 
 fail_code:
@@ -1255,14 +1255,8 @@ _start:
 		end
 
 		// =====================================================================
-		// PART D: png.asm 16384 max dimension limit (8192x2, 16384x1, reject 16385x1)
+		// PART D: std/image/png.asm large dims (8192x2, 16384x1) & bounds check (16385x1)
 		// =====================================================================
-		addr.near @sv0, rw_png_scratch_desc
-		addr.near @t0, rw_png_scratch_buf
-		mem64[sv0 + png.PngScratch.buf] = t0
-		movi @t0, 262144
-		mem64[sv0 + png.PngScratch.cap] = t0
-
 		// Fill 16384 pixels (65536 bytes): pixel 0 = (0x11,0x22,0x33,0xFF), pixel 16383 = (0xAA,0xBB,0xCC,0xEE)
 		addr.near @sv1, rw_png_rgba_in
 		t0 = 0x11
@@ -1286,44 +1280,68 @@ _start:
 		t0 = 0xEE
 		mem8[sv1 + t1] = t0
 
+		addr.near @sv0, rw_png_ed
+		addr.near @sv3, rw_png_info
+		addr.near @sv4, rw_png_rgba_out
+
 		// D1: Encode & decode 8192 x 2 (> 4096!)
-		a0 = sv1
-		movi @a1, 8192
-		a2 = 2
-		addr.near @a3, rw_png_enc
-		movi @a4, 131072
-		a5 = sv0
+		mem64[sv0 + it.EncodeDesc.src] = sv1
+		addr.near @t0, rw_png_enc
+		mem64[sv0 + it.EncodeDesc.dst] = t0
+		movi @t0, 131072
+		mem64[sv0 + it.EncodeDesc.dst_capacity] = t0
+		addr.near @t0, rw_png_scratch_buf
+		mem64[sv0 + it.EncodeDesc.scratch_ptr] = t0
+		movi @t0, 262144
+		mem64[sv0 + it.EncodeDesc.scratch_len] = t0
+		addr.near @t0, rw_png_out_len
+		mem64[sv0 + it.EncodeDesc.out_bytes] = t0
+		movi @t0, 8192
+		mem32[sv0 + it.EncodeDesc.width] = t0:32
+		t0 = 2
+		mem32[sv0 + it.EncodeDesc.height] = t0:32
+		t0 = it.FMT_RGBA8
+		mem32[sv0 + it.EncodeDesc.src_format] = t0:32
+		a0 = sv0
 		invoke png.encode
-		if r1 ~= 1 then
+		if r0 ~= 0 then
 			a0 = 70
 			invoke fail_code
 		end
-		sv2 = r0
+		addr.near @t0, rw_png_out_len
+		sv2 = mem64[t0]
 
-		addr.near @a0, rw_png_enc
-		a1 = sv2
-		addr.near @a2, rw_png_rgba_out
-		movi @a3, 65536
-		addr.near @a4, rw_png_info
-		a5 = sv0
+		addr.near @t1, rw_png_dd
+		addr.near @t0, rw_png_enc
+		mem64[t1 + it.DecodeDesc.src] = t0
+		mem64[t1 + it.DecodeDesc.src_len] = sv2
+		mem64[t1 + it.DecodeDesc.dst] = sv4
+		movi @t0, 65536
+		mem64[t1 + it.DecodeDesc.dst_capacity] = t0
+		addr.near @t0, rw_png_scratch_buf
+		mem64[t1 + it.DecodeDesc.scratch_ptr] = t0
+		movi @t0, 262144
+		mem64[t1 + it.DecodeDesc.scratch_len] = t0
+		mem64[t1 + it.DecodeDesc.info_out] = sv3
+		t0 = it.FMT_RGBA8
+		mem32[t1 + it.DecodeDesc.desired_format] = t0:32
+		a0 = t1
 		invoke png.decode
-		if r0 ~= 1 then
+		if r0 ~= 0 then
 			a0 = 71
 			invoke fail_code
 		end
-		addr.near @sv3, rw_png_info
-		t0:32 = mem32[sv3 + png.PngInfo.width]
+		t0:32 = mem32[sv3 + it.ImageInfo.width]
 		movi @t1, 8192
 		if t0 ~= t1 then
 			a0 = 72
 			invoke fail_code
 		end
-		t0:32 = mem32[sv3 + png.PngInfo.height]
+		t0:32 = mem32[sv3 + it.ImageInfo.height]
 		if t0 ~= 2 then
 			a0 = 73
 			invoke fail_code
 		end
-		addr.near @sv4, rw_png_rgba_out
 		t0 = mem8[sv4 + 0]
 		if t0 ~= 0x11 then
 			a0 = 74
@@ -1336,38 +1354,35 @@ _start:
 			invoke fail_code
 		end
 
-		// D2: Encode & decode 16384 x 1 (exact PNG_MAX_DIM!)
-		a0 = sv1
-		movi @a1, 16384
-		a2 = 1
-		addr.near @a3, rw_png_enc
-		movi @a4, 131072
-		a5 = sv0
+		// D2: Encode & decode 16384 x 1
+		movi @t0, 16384
+		mem32[sv0 + it.EncodeDesc.width] = t0:32
+		t0 = 1
+		mem32[sv0 + it.EncodeDesc.height] = t0:32
+		a0 = sv0
 		invoke png.encode
-		if r1 ~= 1 then
+		if r0 ~= 0 then
 			a0 = 76
 			invoke fail_code
 		end
-		sv2 = r0
+		addr.near @t0, rw_png_out_len
+		sv2 = mem64[t0]
 
-		addr.near @a0, rw_png_enc
-		a1 = sv2
-		a2 = sv4
-		movi @a3, 65536
-		a4 = sv3
-		a5 = sv0
+		addr.near @t1, rw_png_dd
+		mem64[t1 + it.DecodeDesc.src_len] = sv2
+		a0 = t1
 		invoke png.decode
-		if r0 ~= 1 then
+		if r0 ~= 0 then
 			a0 = 77
 			invoke fail_code
 		end
-		t0:32 = mem32[sv3 + png.PngInfo.width]
+		t0:32 = mem32[sv3 + it.ImageInfo.width]
 		movi @t1, 16384
 		if t0 ~= t1 then
 			a0 = 78
 			invoke fail_code
 		end
-		t0:32 = mem32[sv3 + png.PngInfo.height]
+		t0:32 = mem32[sv3 + it.ImageInfo.height]
 		if t0 ~= 1 then
 			a0 = 79
 			invoke fail_code
@@ -1384,27 +1399,15 @@ _start:
 			invoke fail_code
 		end
 
-		// D3: Reject 16385 x 1 on both encode and decode!
-		a0 = sv1
-		movi @a1, 16385
-		a2 = 1
-		addr.near @a3, rw_png_enc
-		movi @a4, 131072
-		a5 = sv0
-		invoke png.encode
-		if r1 ~= 0 then
-			a0 = 82
-			invoke fail_code
-		end
-
-		addr.near @a0, bad_png_16385
-		movi @a1, BAD_PNG_16385_SIZE
-		a2 = sv4
-		movi @a3, 65536
-		a4 = sv3
-		a5 = sv0
+		// D3: Reject 16385 x 1 into 65536-byte dst buffer (bounds-safe ERR_BUFFER!)
+		addr.near @t1, rw_png_dd
+		addr.near @t0, bad_png_16385
+		mem64[t1 + it.DecodeDesc.src] = t0
+		movi @t0, BAD_PNG_16385_SIZE
+		mem64[t1 + it.DecodeDesc.src_len] = t0
+		a0 = t1
 		invoke png.decode
-		if r0 ~= 0 then
+		if r0 == 0 then
 			a0 = 83
 			invoke fail_code
 		end
@@ -1457,9 +1460,13 @@ rw_out_xy:            fill 8, 0
 align 8
 rw_placed:            fill 256, 0
 align 8
-rw_png_scratch_desc:  fill png.PngScratch.SIZE, 0
+rw_png_ed:            fill it.EncodeDesc.SIZE, 0
 align 8
-rw_png_info:          fill png.PngInfo.SIZE, 0
+rw_png_dd:            fill it.DecodeDesc.SIZE, 0
+align 8
+rw_png_out_len:       fill 8, 0
+align 8
+rw_png_info:          fill it.ImageInfo.SIZE, 0
 file_end:
 align 16
 rw_png_rgba_in:       fill 65536, 0

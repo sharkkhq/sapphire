@@ -4524,7 +4524,7 @@ _synth_def:
 // Main Entrypoint: run_export_cmd(arg0=CliCfg*, arg1=classify_fn_or_0) -> ret0=0 (ok) / 1 (err)
 // ============================================================================
 
-EXP_LAYER_L2 = 3
+EXP_LAYER_L2 = 2
 
 align 4
 run_export_cmd:

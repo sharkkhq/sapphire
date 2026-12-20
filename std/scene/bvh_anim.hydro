@@ -1,0 +1,938 @@
+// std/scene/bvh_anim.hydro — Layer 1: Freestanding Bidirectional Biovision Hierarchy (.bvh) Codec
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Parses / emits canonical Biovision Hierarchy skeletal animation:
+//   HIERARCHY
+//   ROOT <name> { OFFSET x y z CHANNELS n <names...> [JOINT <name> {...} | End Site {OFFSET...}] }
+//   MOTION
+//   Frames: <N>
+//   Frame Time: <dt>
+//   <N rows of total_channels floats>
+//
+// Channel order codes in Joint.channel_order: 0=Xpos, 1=Ypos, 2=Zpos, 3=Xrot, 4=Yrot, 5=Zrot.
+// Joint.channel_mask is the bitmask over those six logical channel kinds.
+// Joint.channel_offset is the per-frame float offset within a motion row.
+// Arbitrary hierarchy depth and joint/frame counts are supported with zero caps; outputs are
+// caller-sized via decode_header and encode_bound(joint_count, total_channels, frame_count).
+
+module_version 1, 0, 0
+
+export const OK:              i64 = 0
+export const ERR_INVALID:     i64 = -1
+export const ERR_CORRUPT:     i64 = -2
+export const ERR_BUFFER:      i64 = -4
+export const ERR_OVERFLOW:    i64 = -5
+export const ERR_UNSUPPORTED: i64 = -6
+
+export struct Joint
+	parent:         i32
+	offset_x:       f32
+	offset_y:       f32
+	offset_z:       f32
+	channel_offset: u32
+	channel_count:  u8
+	channel_mask:   u8
+	reserved:       u16
+	channel_order:  [6]u8
+	_pad:           [2]u8
+	name:           [32]u8
+end
+
+export struct BvhInfo
+	joint_count:    u32
+	total_channels: u32
+	frame_count:    u32
+	_pad:           u32
+	frame_time:     f32
+	_pad2:          u32
+end
+
+export struct BvhDecodeDesc
+	src:         *const u8
+	src_len:     u64
+	joints_out:  *Joint
+	joints_cap:  u32
+	frames_out:  *f32
+	frames_cap:  u64
+	out_info:    *BvhInfo
+end
+
+export struct BvhEncodeDesc
+	joints:      *const Joint
+	joint_count: u32
+	frames:      *const f32
+	frame_count: u32
+	frame_time:  f32
+	dst:         *u8
+	dst_cap:     u64
+end
+
+const assert(sizeof(Joint) == 64)
+const assert(offsetof(Joint, parent) == 0)
+const assert(offsetof(Joint, channel_offset) == 16)
+const assert(offsetof(Joint, channel_order) == 24)
+const assert(offsetof(Joint, name) == 32)
+const assert(sizeof(BvhInfo) == 24)
+const assert(sizeof(BvhDecodeDesc) == 56)
+const assert(sizeof(BvhEncodeDesc) == 48)
+
+region text
+
+function _is_ws(c: u8): bool
+	return c == 32 or c == 9 or c == 10 or c == 13
+end
+
+function _tok_eq(src: *const u8, s: u64, e: u64, lit: *const u8, llen: u64): bool
+	if e < s or (e - s) ~= llen then return false end
+	for i in 0 ..< llen do
+		if src[s + i] ~= lit[i] then return false end
+	end
+	return true
+end
+
+function _cstr_len(s: *const u8): u64
+	local n: u64 = 0
+	while s[n] ~= 0 do n += 1 end
+	return n
+end
+
+function _next_tok(src: *const u8, len: u64, pos_in: u64, out_s: *u64, out_e: *u64): u64
+	local p: u64 = pos_in
+	while p < len and _is_ws(src[p]) do p += 1 end
+	if p >= len then
+		out_s[0] = len
+		out_e[0] = len
+		return len
+	end
+	local c: u8 = src[p]
+	if c == 123 or c == 125 then
+		out_s[0] = p
+		out_e[0] = p + 1
+		return p + 1
+	end
+	local s: u64 = p
+	while p < len and not _is_ws(src[p]) and src[p] ~= 123 and src[p] ~= 125 do p += 1 end
+	out_s[0] = s
+	out_e[0] = p
+	return p
+end
+
+function _is_brace_tok(src: *const u8, s: u64, e: u64): bool
+	if (e - s) ~= 1 then return false end
+	return src[s] == 123 or src[s] == 125
+end
+
+function _parse_u32_tok(src: *const u8, s: u64, e: u64, out_v: *u32): bool
+	if s >= e then return false end
+	local p: u64 = s
+	local digs: u32 = 0
+	local acc: u64 = 0
+	while p < e do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			acc = acc * 10 + ((c - 48) as u64)
+			if acc > 0xFFFFFFFF then return false end
+			digs += 1
+			p += 1
+		else
+			return false
+		end
+	end
+	if digs == 0 then return false end
+	out_v[0] = acc as u32
+	return true
+end
+
+function _parse_f32_tok(src: *const u8, s: u64, e: u64, out_v: *f32): bool
+	if s >= e then return false end
+	local p: u64 = s
+	local neg: bool = false
+	if src[p] == 45 then
+		neg = true
+		p += 1
+	elseif src[p] == 43 then
+		p += 1
+	end
+	local digs: u32 = 0
+	local sig: u32 = 0
+	local mant: f64 = 0.0
+	local exp_off: i64 = 0
+	while p < e do
+		local c: u8 = src[p]
+		if c >= 48 and c <= 57 then
+			if sig < 18 then
+				if c ~= 48 or sig > 0 then
+					mant = mant * 10.0 + ((c - 48) as f64)
+					sig += 1
+				end
+			else
+				if exp_off < 1000 then exp_off += 1 end
+			end
+			digs += 1
+			p += 1
+		else
+			break
+		end
+	end
+	if p < e and src[p] == 46 then
+		p += 1
+		while p < e do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if sig < 18 then
+					if c ~= 48 or sig > 0 then
+						mant = mant * 10.0 + ((c - 48) as f64)
+						sig += 1
+					end
+					if exp_off > -1000 then exp_off -= 1 end
+				end
+				digs += 1
+				p += 1
+			else
+				break
+			end
+		end
+	end
+	if digs == 0 then return false end
+	local expv: i64 = 0
+	local eneg: bool = false
+	if p < e and (src[p] == 101 or src[p] == 69) then
+		p += 1
+		if p < e and src[p] == 45 then
+			eneg = true
+			p += 1
+		elseif p < e and src[p] == 43 then
+			p += 1
+		end
+		local edig: u32 = 0
+		while p < e do
+			local c: u8 = src[p]
+			if c >= 48 and c <= 57 then
+				if expv < 1000 then expv = expv * 10 + ((c - 48) as i64) end
+				edig += 1
+				p += 1
+			else
+				break
+			end
+		end
+		if edig == 0 then return false end
+	end
+	if p ~= e then return false end
+	local val: f64 = 0.0
+	if mant > 0.0 then
+		local tot_exp: i64 = exp_off + expv
+		if eneg then tot_exp = exp_off - expv end
+		if tot_exp > 38 then return false end
+		if tot_exp < -45 then
+			val = 0.0
+		else
+			local ee: i64 = tot_exp
+			local neg_e: bool = false
+			if ee < 0 then neg_e = true; ee = -ee end
+			local base: f64 = 10.0
+			local sc: f64 = 1.0
+			while ee > 0 do
+				if (ee & 1) ~= 0 then sc *= base end
+				base *= base
+				ee >>= 1
+			end
+			if neg_e then val = mant / sc else val = mant * sc end
+		end
+	end
+	if not (val == val) or val > 3.4e38 then return false end
+	if neg then val = -val end
+	local fv: f32 = val as f32
+	out_v[0] = fv
+	return true
+end
+
+function _chan_code(src: *const u8, s: u64, e: u64): i32
+	if _tok_eq(src, s, e, "Xposition", 9) then return 0 end
+	if _tok_eq(src, s, e, "Yposition", 9) then return 1 end
+	if _tok_eq(src, s, e, "Zposition", 9) then return 2 end
+	if _tok_eq(src, s, e, "Xrotation", 9) then return 3 end
+	if _tok_eq(src, s, e, "Yrotation", 9) then return 4 end
+	if _tok_eq(src, s, e, "Zrotation", 9) then return 5 end
+	return -1
+end
+
+function _chan_name(code: u8): *const u8
+	if code == 0 then return "Xposition" end
+	if code == 1 then return "Yposition" end
+	if code == 2 then return "Zposition" end
+	if code == 3 then return "Xrotation" end
+	if code == 4 then return "Yrotation" end
+	return "Zrotation"
+end
+
+function _valid_name_tok(src: *const u8, s: u64, e: u64): bool
+	if s >= e then return false end
+	if _is_brace_tok(src, s, e) then return false end
+	return true
+end
+
+function _parse_vec3_f32(src: *const u8, len: u64, pos_in: u64, p_out: *u64, out_xyz: *f32): bool
+	local p: u64 = pos_in
+	local s: u64 = 0
+	local e: u64 = 0
+	p = _next_tok(src, len, p, &s, &e)
+	if not _parse_f32_tok(src, s, e, &out_xyz[0]) then return false end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _parse_f32_tok(src, s, e, &out_xyz[1]) then return false end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _parse_f32_tok(src, s, e, &out_xyz[2]) then return false end
+	p_out[0] = p
+	return true
+end
+
+function _parse_header_bvh(src: *const u8, len: u64, info: *BvhInfo): i64
+	local p: u64 = 0
+	local s: u64 = 0
+	local e: u64 = 0
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "HIERARCHY", 9) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "ROOT", 4) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _valid_name_tok(src, s, e) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+
+	local joint_count: u32 = 1
+	local total64: u64 = 0
+	local depth: u32 = 1
+	local phase: u32 = 0
+
+	while true do
+		if phase == 0 then
+			p = _next_tok(src, len, p, &s, &e)
+			if not _tok_eq(src, s, e, "OFFSET", 6) then return ERR_CORRUPT end
+			local xyz: [3]f32
+			xyz[0] = 0.0; xyz[1] = 0.0; xyz[2] = 0.0
+			if not _parse_vec3_f32(src, len, p, &p, &xyz[0]) then return ERR_CORRUPT end
+			phase = 1
+		elseif phase == 1 then
+			p = _next_tok(src, len, p, &s, &e)
+			if not _tok_eq(src, s, e, "CHANNELS", 8) then return ERR_CORRUPT end
+			p = _next_tok(src, len, p, &s, &e)
+			local n: u32 = 0
+			if not _parse_u32_tok(src, s, e, &n) then return ERR_CORRUPT end
+			if n > 6 then return ERR_CORRUPT end
+			local cmask: u8 = 0
+			for _k in 0 ..< n do
+				p = _next_tok(src, len, p, &s, &e)
+				local code: i32 = _chan_code(src, s, e)
+				if code < 0 then return ERR_CORRUPT end
+				local bit: u8 = (1 as u8) << (code as u8)
+				if (cmask & bit) ~= 0 then return ERR_CORRUPT end
+				cmask = cmask | bit
+			end
+			total64 += n as u64
+			if total64 > 0xFFFFFFFF then return ERR_OVERFLOW end
+			phase = 2
+		else
+			p = _next_tok(src, len, p, &s, &e)
+			if s >= e then return ERR_CORRUPT end
+			if _tok_eq(src, s, e, "JOINT", 5) then
+				p = _next_tok(src, len, p, &s, &e)
+				if not _valid_name_tok(src, s, e) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+				if joint_count == 0xFFFFFFFF then return ERR_OVERFLOW end
+				joint_count += 1
+				depth += 1
+				phase = 0
+			elseif _tok_eq(src, s, e, "End", 3) then
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "Site", 4) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "OFFSET", 6) then return ERR_CORRUPT end
+				local xyz: [3]f32
+				xyz[0] = 0.0; xyz[1] = 0.0; xyz[2] = 0.0
+				if not _parse_vec3_f32(src, len, p, &p, &xyz[0]) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "}", 1) then return ERR_CORRUPT end
+			elseif _tok_eq(src, s, e, "}", 1) then
+				depth -= 1
+				if depth == 0 then break end
+				phase = 2
+			else
+				return ERR_CORRUPT
+			end
+		end
+	end
+
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "MOTION", 6) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Frames:", 7) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	local frame_count: u32 = 0
+	if not _parse_u32_tok(src, s, e, &frame_count) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Frame", 5) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Time:", 5) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	local frame_time: f32 = 0.0
+	if not _parse_f32_tok(src, s, e, &frame_time) then return ERR_CORRUPT end
+
+	local total_frames: u64 = (frame_count as u64) * (total64 as u64)
+	local fi: u64 = 0
+	local fval: f32 = 0.0
+	while fi < total_frames do
+		p = _next_tok(src, len, p, &s, &e)
+		if s >= e then return ERR_CORRUPT end
+		if not _parse_f32_tok(src, s, e, &fval) then return ERR_CORRUPT end
+		fi += 1
+	end
+	p = _next_tok(src, len, p, &s, &e)
+	if s < e then return ERR_CORRUPT end
+
+	info.joint_count = joint_count
+	info.total_channels = total64 as u32
+	info.frame_count = frame_count
+	info._pad = 0
+	info.frame_time = frame_time
+	info._pad2 = 0
+	return OK
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if (src as usize) == 0 or src_len < 9 then return false end
+	local lit: *const u8 = "HIERARCHY"
+	local i: u64 = 0
+	while i < 9 do
+		if src[i] ~= lit[i] then return false end
+		i += 1
+	end
+	return true
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *BvhInfo): i64
+	if (src as usize) == 0 or (out_info as usize) == 0 or src_len == 0 then return ERR_INVALID end
+	return _parse_header_bvh(src, src_len, out_info)
+end
+
+function _clear_joint(jp: *Joint, parent: i32)
+	jp.parent = parent
+	jp.offset_x = 0.0
+	jp.offset_y = 0.0
+	jp.offset_z = 0.0
+	jp.channel_offset = 0
+	jp.channel_count = 0
+	jp.channel_mask = 0
+	jp.reserved = 0
+	for k in 0 ..< 6 do jp.channel_order[k] = 0 end
+	jp._pad[0] = 0
+	jp._pad[1] = 0
+	for k in 0 ..< 32 do jp.name[k] = 0 end
+end
+
+function _set_joint_name(jp: *Joint, src: *const u8, s: u64, e: u64)
+	local n: u64 = e - s
+	if n > 31 then n = 31 end
+	local k: u64 = 0
+	while k < n do
+		jp.name[k] = src[s + k]
+		k += 1
+	end
+end
+
+function _decode_body(src: *const u8, len: u64, desc: *const BvhDecodeDesc, info: *const BvhInfo): i64
+	local joints: *Joint = desc.joints_out
+	local frames: *f32 = desc.frames_out
+	local p: u64 = 0
+	local s: u64 = 0
+	local e: u64 = 0
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "HIERARCHY", 9) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "ROOT", 4) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _valid_name_tok(src, s, e) then return ERR_CORRUPT end
+	local root_name_s: u64 = s
+	local root_name_e: u64 = e
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+
+	if desc.joints_cap < 1 then return ERR_BUFFER end
+	local j0: *Joint = &joints[0]
+	_clear_joint(j0, -1)
+	_set_joint_name(j0, src, root_name_s, root_name_e)
+
+	local joint_n: u32 = 1
+	local cur_parent: i32 = 0
+	local total_ch: u32 = 0
+	local depth: u32 = 1
+	local phase: u32 = 0
+
+	while true do
+		if phase == 0 then
+			p = _next_tok(src, len, p, &s, &e)
+			if not _tok_eq(src, s, e, "OFFSET", 6) then return ERR_CORRUPT end
+			local xyz: [3]f32
+			xyz[0] = 0.0; xyz[1] = 0.0; xyz[2] = 0.0
+			if not _parse_vec3_f32(src, len, p, &p, &xyz[0]) then return ERR_CORRUPT end
+			local jp: *Joint = &joints[cur_parent as u32]
+			jp.offset_x = xyz[0]
+			jp.offset_y = xyz[1]
+			jp.offset_z = xyz[2]
+			phase = 1
+		elseif phase == 1 then
+			p = _next_tok(src, len, p, &s, &e)
+			if not _tok_eq(src, s, e, "CHANNELS", 8) then return ERR_CORRUPT end
+			p = _next_tok(src, len, p, &s, &e)
+			local n: u32 = 0
+			if not _parse_u32_tok(src, s, e, &n) then return ERR_CORRUPT end
+			if n > 6 then return ERR_CORRUPT end
+			local jp: *Joint = &joints[cur_parent as u32]
+			local cmask: u8 = 0
+			for k in 0 ..< n do
+				p = _next_tok(src, len, p, &s, &e)
+				local code: i32 = _chan_code(src, s, e)
+				if code < 0 then return ERR_CORRUPT end
+				local bit: u8 = (1 as u8) << (code as u8)
+				if (cmask & bit) ~= 0 then return ERR_CORRUPT end
+				cmask = cmask | bit
+				jp.channel_order[k] = code as u8
+			end
+			if (total_ch as u64) + (n as u64) > 0xFFFFFFFF then return ERR_OVERFLOW end
+			jp.channel_offset = total_ch
+			jp.channel_count = n as u8
+			jp.channel_mask = cmask
+			total_ch += n
+			phase = 2
+		else
+			p = _next_tok(src, len, p, &s, &e)
+			if s >= e then return ERR_CORRUPT end
+			if _tok_eq(src, s, e, "JOINT", 5) then
+				p = _next_tok(src, len, p, &s, &e)
+				if not _valid_name_tok(src, s, e) then return ERR_CORRUPT end
+				local jn_s: u64 = s
+				local jn_e: u64 = e
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+				if joint_n == 0xFFFFFFFF then return ERR_OVERFLOW end
+				if joint_n >= desc.joints_cap then return ERR_BUFFER end
+				local child: *Joint = &joints[joint_n]
+				_clear_joint(child, cur_parent)
+				_set_joint_name(child, src, jn_s, jn_e)
+				cur_parent = joint_n as i32
+				joint_n += 1
+				depth += 1
+				phase = 0
+			elseif _tok_eq(src, s, e, "End", 3) then
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "Site", 4) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "{", 1) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "OFFSET", 6) then return ERR_CORRUPT end
+				local xyz: [3]f32
+				xyz[0] = 0.0; xyz[1] = 0.0; xyz[2] = 0.0
+				if not _parse_vec3_f32(src, len, p, &p, &xyz[0]) then return ERR_CORRUPT end
+				p = _next_tok(src, len, p, &s, &e)
+				if not _tok_eq(src, s, e, "}", 1) then return ERR_CORRUPT end
+			elseif _tok_eq(src, s, e, "}", 1) then
+				if cur_parent < 0 then return ERR_CORRUPT end
+				local jp: *Joint = &joints[cur_parent as u32]
+				cur_parent = jp.parent
+				depth -= 1
+				if depth == 0 then break end
+				phase = 2
+			else
+				return ERR_CORRUPT
+			end
+		end
+	end
+
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "MOTION", 6) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Frames:", 7) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	local frame_count: u32 = 0
+	if not _parse_u32_tok(src, s, e, &frame_count) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Frame", 5) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	if not _tok_eq(src, s, e, "Time:", 5) then return ERR_CORRUPT end
+	p = _next_tok(src, len, p, &s, &e)
+	local frame_time: f32 = 0.0
+	if not _parse_f32_tok(src, s, e, &frame_time) then return ERR_CORRUPT end
+
+	local total_frames: u64 = (frame_count as u64) * (total_ch as u64)
+	local fi: u64 = 0
+	local fval: f32 = 0.0
+	while fi < total_frames do
+		p = _next_tok(src, len, p, &s, &e)
+		if s >= e then return ERR_CORRUPT end
+		if not _parse_f32_tok(src, s, e, &fval) then return ERR_CORRUPT end
+		if fi >= desc.frames_cap then return ERR_BUFFER end
+		frames[fi] = fval
+		fi += 1
+	end
+	p = _next_tok(src, len, p, &s, &e)
+	if s < e then return ERR_CORRUPT end
+	return OK
+end
+
+export function decode(desc: *const BvhDecodeDesc): i64
+	if (desc as usize) == 0 or (desc.src as usize) == 0 or (desc.out_info as usize) == 0 or desc.src_len == 0 then
+		return ERR_INVALID
+	end
+	local info: BvhInfo
+	local rc: i64 = decode_header(desc.src, desc.src_len, &info)
+	if rc ~= OK then return rc end
+	if info.joint_count > desc.joints_cap then return ERR_BUFFER end
+	local frames_needed: u64 = (info.frame_count as u64) * (info.total_channels as u64)
+	if frames_needed > desc.frames_cap then return ERR_BUFFER end
+	if info.joint_count > 0 and (desc.joints_out as usize) == 0 then return ERR_INVALID end
+	if frames_needed > 0 and (desc.frames_out as usize) == 0 then return ERR_INVALID end
+	rc = _decode_body(desc.src, desc.src_len, desc, &info)
+	if rc ~= OK then return rc end
+	desc.out_info.joint_count = info.joint_count
+	desc.out_info.total_channels = info.total_channels
+	desc.out_info.frame_count = info.frame_count
+	desc.out_info._pad = 0
+	desc.out_info.frame_time = info.frame_time
+	desc.out_info._pad2 = 0
+	return OK
+end
+
+// ---- Encoding ----
+
+function _sat_add(a: u64, b: u64): u64
+	if a > 0xFFFFFFFFFFFFFFFF - b then return 0xFFFFFFFFFFFFFFFF end
+	return a + b
+end
+
+function _sat_mul(a: u64, b: u64): u64
+	if a == 0 or b == 0 then return 0 end
+	if a > 0xFFFFFFFFFFFFFFFF / b then return 0xFFFFFFFFFFFFFFFF end
+	return a * b
+end
+
+export function encode_bound(joint_count: u32, total_channels: u32, frame_count: u32): u64
+	local n: u64 = joint_count as u64
+	local fc: u64 = frame_count as u64
+	local tc: u64 = total_channels as u64
+	local hier: u64 = 64
+	hier = _sat_add(hier, _sat_mul(n, 512))
+	local pair: u64 = 0
+	if n > 1 then pair = _sat_mul(_sat_mul(n, n - 1), 16) end
+	hier = _sat_add(hier, pair)
+	local mot: u64 = 96
+	mot = _sat_add(mot, _sat_mul(fc, 4))
+	mot = _sat_add(mot, _sat_mul(_sat_mul(fc, tc), 28))
+	return _sat_add(hier, mot)
+end
+
+function _le_put_str(dst: *u8, cap: u64, pos_in: u64, s: *const u8): i64
+	local p: u64 = pos_in
+	local i: u64 = 0
+	while s[i] ~= 0 do
+		if p >= cap then return ERR_BUFFER end
+		dst[p] = s[i]
+		p += 1
+		i += 1
+	end
+	return p as i64
+end
+
+function _put_indent(dst: *u8, cap: u64, pos_in: u64, spaces: u64): i64
+	local p: u64 = pos_in
+	if p > cap or spaces > cap - p then return ERR_BUFFER end
+	local i: u64 = 0
+	while i < spaces do
+		dst[p + i] = 32
+		i += 1
+	end
+	return (p + spaces) as i64
+end
+
+function _put_u64_dec(dst: *u8, cap: u64, pos_in: u64, v_in: u64): i64
+	local tmp: [24]u8
+	local n: u64 = 0
+	local v: u64 = v_in
+	if v == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local pos: u64 = pos_in
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	return pos as i64
+end
+
+function _put_f64_fixed6(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45
+		pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local tmp: [24]u8
+	local n: u64 = 0
+	if ipart == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		local x: u64 = ipart
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x /= 10
+			n += 1
+		end
+	end
+	if pos + n + 7 > cap then return ERR_BUFFER end
+	while n > 0 do
+		n -= 1
+		dst[pos] = tmp[n]
+		pos += 1
+	end
+	if fpart > 0 then
+		dst[pos] = 46
+		pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do
+			dst[pos] = fbuf[i]
+			pos += 1
+		end
+	end
+	return pos as i64
+end
+
+function _name_len(j: *const Joint, out_n: *u64): bool
+	local n: u64 = 0
+	while n < 32 do
+		if j.name[n] == 0 then
+			if n == 0 then return false end
+			out_n[0] = n
+			return true
+		end
+		local c: u8 = j.name[n]
+		if c <= 32 or c >= 127 or c == 123 or c == 125 then return false end
+		n += 1
+	end
+	return false
+end
+
+function _put_name(dst: *u8, cap: u64, pos_in: u64, j: *const Joint): i64
+	local n: u64 = 0
+	local ok: bool = _name_len(j, &n)
+	if not ok then return ERR_INVALID end
+	if pos_in > cap or n > cap - pos_in then return ERR_BUFFER end
+	local i: u64 = 0
+	while i < n do
+		dst[pos_in + i] = j.name[i]
+		i += 1
+	end
+	return (pos_in + n) as i64
+end
+
+function _has_child(joints: *const Joint, joint_count: u32, idx: u32): bool
+	local target: i32 = idx as i32
+	local i: u32 = 0
+	while i < joint_count do
+		local jp: *const Joint = &joints[i]
+		if i ~= idx and jp.parent == target then return true end
+		i += 1
+	end
+	return false
+end
+
+function _depth_of(joints: *const Joint, idx: u32): u32
+	local d: u32 = 0
+	local cur: i32 = joints[idx].parent
+	local guard: u32 = 0
+	while cur >= 0 and guard <= idx do
+		d += 1
+		cur = joints[cur as u32].parent
+		guard += 1
+	end
+	return d
+end
+
+function _emit_close(dst: *u8, cap: u64, pos_in: u64, joints: *const Joint, joint_count: u32, idx: u32): i64
+	local p: i64 = pos_in as i64
+	local d: u32 = _depth_of(joints, idx)
+	if not _has_child(joints, joint_count, idx) then
+		p = _put_indent(dst, cap, p as u64, ((d + 1) as u64) * 2); if p < 0 then return p end
+		p = _le_put_str(dst, cap, p as u64, "End Site\n"); if p < 0 then return p end
+		p = _put_indent(dst, cap, p as u64, ((d + 1) as u64) * 2); if p < 0 then return p end
+		p = _le_put_str(dst, cap, p as u64, "{\n"); if p < 0 then return p end
+		p = _put_indent(dst, cap, p as u64, ((d + 2) as u64) * 2); if p < 0 then return p end
+		p = _le_put_str(dst, cap, p as u64, "OFFSET 0 0 0\n"); if p < 0 then return p end
+		p = _put_indent(dst, cap, p as u64, ((d + 1) as u64) * 2); if p < 0 then return p end
+		p = _le_put_str(dst, cap, p as u64, "}\n"); if p < 0 then return p end
+	end
+	p = _put_indent(dst, cap, p as u64, (d as u64) * 2); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "}\n")
+	return p
+end
+
+function _emit_joint(dst: *u8, cap: u64, pos_in: u64, joints: *const Joint, idx: u32): i64
+	local p: i64 = pos_in as i64
+	local jp: *const Joint = &joints[idx]
+	local d: u32 = _depth_of(joints, idx)
+	local ind: u64 = (d as u64) * 2
+	p = _put_indent(dst, cap, p as u64, ind); if p < 0 then return p end
+	if idx == 0 then
+		p = _le_put_str(dst, cap, p as u64, "ROOT "); if p < 0 then return p end
+	else
+		p = _le_put_str(dst, cap, p as u64, "JOINT "); if p < 0 then return p end
+	end
+	p = _put_name(dst, cap, p as u64, jp); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "\n"); if p < 0 then return p end
+	p = _put_indent(dst, cap, p as u64, ind); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "{\n"); if p < 0 then return p end
+	p = _put_indent(dst, cap, p as u64, ind + 2); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "OFFSET "); if p < 0 then return p end
+	p = _put_f64_fixed6(dst, cap, p as u64, jp.offset_x as f64); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, " "); if p < 0 then return p end
+	p = _put_f64_fixed6(dst, cap, p as u64, jp.offset_y as f64); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, " "); if p < 0 then return p end
+	p = _put_f64_fixed6(dst, cap, p as u64, jp.offset_z as f64); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "\n"); if p < 0 then return p end
+	p = _put_indent(dst, cap, p as u64, ind + 2); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "CHANNELS "); if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, jp.channel_count as u64); if p < 0 then return p end
+	local k: u32 = 0
+	while k < jp.channel_count as u32 do
+		p = _le_put_str(dst, cap, p as u64, " "); if p < 0 then return p end
+		local cn: *const u8 = _chan_name(jp.channel_order[k])
+		p = _le_put_str(dst, cap, p as u64, cn); if p < 0 then return p end
+		k += 1
+	end
+	p = _le_put_str(dst, cap, p as u64, "\n")
+	return p
+end
+
+export function encode(desc: *const BvhEncodeDesc): i64
+	if (desc as usize) == 0 or (desc.joints as usize) == 0 or (desc.dst as usize) == 0 then return ERR_INVALID end
+	local joints: *const Joint = desc.joints
+	local jc: u32 = desc.joint_count
+	if jc == 0 or jc > 0x7FFFFFFF then return ERR_INVALID end
+
+	local total64: u64 = 0
+	local i: u32 = 0
+	while i < jc do
+		local jp: *const Joint = &joints[i]
+		local p: i32 = jp.parent
+		if i == 0 then
+			if p ~= -1 then return ERR_INVALID end
+		else
+			if p < 0 or (p as u32) >= i then return ERR_INVALID end
+		end
+		local nl: u64 = 0
+		if not _name_len(jp, &nl) then return ERR_INVALID end
+		local cnt: u32 = jp.channel_count as u32
+		if cnt > 6 then return ERR_INVALID end
+		if jp.channel_offset as u64 ~= total64 then return ERR_INVALID end
+		local cmask: u8 = 0
+		local k: u32 = 0
+		while k < cnt do
+			local code: u8 = jp.channel_order[k]
+			if code >= 6 then return ERR_INVALID end
+			local bit: u8 = (1 as u8) << code
+			if (cmask & bit) ~= 0 then return ERR_INVALID end
+			cmask = cmask | bit
+			k += 1
+		end
+		if cmask ~= jp.channel_mask then return ERR_INVALID end
+		total64 += cnt as u64
+		if total64 > 0xFFFFFFFF then return ERR_OVERFLOW end
+		i += 1
+	end
+
+	local total_ch: u32 = total64 as u32
+	local frames_needed: u64 = (desc.frame_count as u64) * total64
+	if frames_needed > 0 and (desc.frames as usize) == 0 then return ERR_INVALID end
+	local need: u64 = encode_bound(jc, total_ch, desc.frame_count)
+	if desc.dst_cap < need then return ERR_BUFFER end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+
+	local p: i64 = _le_put_str(dst, cap, 0, "HIERARCHY\n")
+	if p < 0 then return p end
+	local last_emitted: i32 = -1
+	i = 0
+	while i < jc do
+		if i > 0 then
+			local target_parent: i32 = joints[i].parent
+			local cur: i32 = last_emitted
+			while cur ~= target_parent do
+				if cur < 0 then return ERR_INVALID end
+				p = _emit_close(dst, cap, p as u64, joints, jc, cur as u32)
+				if p < 0 then return p end
+				cur = joints[cur as u32].parent
+			end
+		end
+		p = _emit_joint(dst, cap, p as u64, joints, i)
+		if p < 0 then return p end
+		last_emitted = i as i32
+		i += 1
+	end
+	local cur2: i32 = last_emitted
+	while cur2 >= 0 do
+		p = _emit_close(dst, cap, p as u64, joints, jc, cur2 as u32)
+		if p < 0 then return p end
+		cur2 = joints[cur2 as u32].parent
+	end
+
+	p = _le_put_str(dst, cap, p as u64, "MOTION\nFrames: "); if p < 0 then return p end
+	p = _put_u64_dec(dst, cap, p as u64, desc.frame_count as u64); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "\nFrame Time: "); if p < 0 then return p end
+	p = _put_f64_fixed6(dst, cap, p as u64, desc.frame_time as f64); if p < 0 then return p end
+	p = _le_put_str(dst, cap, p as u64, "\n"); if p < 0 then return p end
+
+	local frames: *const f32 = desc.frames
+	local f: u32 = 0
+	while f < desc.frame_count do
+		local c: u32 = 0
+		while c < total_ch do
+			if c > 0 then
+				p = _le_put_str(dst, cap, p as u64, " "); if p < 0 then return p end
+			end
+			local idx: u64 = (f as u64) * total64 + (c as u64)
+			p = _put_f64_fixed6(dst, cap, p as u64, frames[idx] as f64); if p < 0 then return p end
+			c += 1
+		end
+		p = _le_put_str(dst, cap, p as u64, "\n"); if p < 0 then return p end
+		f += 1
+	end
+	return p
+end
+
+end

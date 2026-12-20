@@ -1,15 +1,15 @@
 // std/crypto/chacha20_poly1305.asm — Layer 1: Dual-Arch RFC 8439 ChaCha20-Poly1305 AEAD
 // Dependencies: none for `region text` (freestanding, zero OS, zero heap, zero hidden mutable globals);
-//               `region text_dispatch` uses `std/simd/dispatch.asm` (0-byte import unless emitted).
+//               `region text_dispatch` uses `std/arch/dispatch.asm` (0-byte import unless emitted).
 // Regions:
 //   text          — 100% GP scalar portable `do ... end` (zero SIMD instructions)
 //   text_avx2     — opt-in x86-64 AVX2 8-block parallel ChaCha20 (`stream_xor_avx2`, requires=avx2)
 //   text_asimd    — opt-in AArch64 ASIMD 4-block parallel ChaCha20 (`stream_xor_asimd`, requires=asimd)
-//   text_dispatch — opt-in runtime SIMD auto-dispatch (`stream_xor_auto` via std/simd/dispatch.asm)
+//   text_dispatch — opt-in runtime SIMD auto-dispatch (`stream_xor_auto` via std/arch/dispatch.asm)
 
 module_version 1, 0, 0
 
-import "std/simd/dispatch.asm" as disp
+import "std/arch/dispatch.asm" as disp
 
 // ---- Constants ----
 CHACHA20_KEY_SIZE   = 32

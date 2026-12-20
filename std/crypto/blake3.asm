@@ -1258,7 +1258,7 @@ if_arch x86_64
 			stack_net 0
 		end
 
-		// AVX2 8-chunk lockstep parallel Merkle-tree engine for BLAKE3 (explicitly gate via std/simd/cpu.asm::has_avx2).
+		// AVX2 8-chunk lockstep parallel Merkle-tree engine for BLAKE3 (explicitly gate via std/arch/cpu.asm::has_avx2).
 		// Compresses 8 independent 1,024-byte chunks (8 KiB) simultaneously across 8x32-bit YMM lanes!
 		region text_avx2, align=32, requires=avx2
 

@@ -1,11 +1,11 @@
 // std/regex/compile.asm — Layer 1: Freestanding Non-Recursive Thompson NFA + Reverse NFA + ByteClasses + Prefilter Compiler
-// Dependencies: std/mem.asm, std/simd/scan.asm, std/regex/types.asm (0 bytes emitted on import)
+// Dependencies: std/mem.asm, std/scan.asm, std/regex/types.asm (0 bytes emitted on import)
 // Regions: text (GP-only, pin-safe, 6-ABI)
 
 module_version 1, 0, 0
 
 import "std/mem.asm" as mem
-import "std/simd/scan.asm" as scan
+import "std/scan.asm" as scan
 import "std/regex/types.asm" as rt
 
 // ============================================================================

@@ -1045,7 +1045,7 @@ if_arch x86_64
 		stack_net 0
 	end
 
-	// AVX2 4-lane u64 SIMD region for Argon2d/2i/2id (explicitly gate via std/simd/cpu.asm::has_avx2).
+	// AVX2 4-lane u64 SIMD region for Argon2d/2i/2id (explicitly gate via std/arch/cpu.asm::has_avx2).
 	// Runs all 4 G_B quarter-rounds in parallel using vpmuludq, vpaddq, vpxor, vpshufb (ror 32/24/16), and vpermq.
 	region text_avx2, align=32, requires=avx2
 

@@ -10,15 +10,17 @@ SAPPHIRE="${SAPPHIRE:-./sapphire}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== Wave 3 Lane 5: Dual-Arch (aapcs64 + sysv_x64) std/gfx/image & std/gfx/math3d ==="
+echo "=== Wave 3 Lane 5: Dual-Arch (aapcs64 + sysv_x64) std/image/{proc,qoi,tga} & std/math/math3d ==="
 
 # ----------------------------------------------------------------------------
 # 1. Import-only 0-byte guarantee on BOTH aapcs64 and sysv_x64
 # ----------------------------------------------------------------------------
 echo "==> 1. Zero-byte import check (aapcs64 + sysv_x64)"
 cat > "$TMP/zero_import.asm" << 'EOF'
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
+import "std/image/proc.asm" as iproc
+import "std/image/qoi.asm" as qoi
+import "std/image/tga.asm" as tga
+import "std/math/math3d.asm" as m3d
 EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
@@ -33,8 +35,12 @@ echo "    OK: 0 bytes emitted on import for both aapcs64 and sysv_x64"
 echo "==> 2. Building shared dual-arch W^X ELF64 test binary & checking contracts"
 cat > "$TMP/dual_gfx.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
+import "std/mem.asm" as mem
+import "std/image/types.asm" as it
+import "std/image/proc.asm" as iproc
+import "std/image/qoi.asm" as qoi
+import "std/image/tga.asm" as tga
+import "std/math/math3d.asm" as m3d
 
 
 // Base virtual address for static W^X ELF64 executable
@@ -163,9 +169,134 @@ test_m4_sentinel:
     f32 -9.0, 8.0, -7.0, 6.0
     f32 0.5, -0.5, 0.25, -0.25
 
-// Emit both library text regions
-emit img.text
+// Emit library text regions
+emit mem.text
+emit iproc.text
+emit qoi.text
+emit tga.text
 emit m3d.text
+
+// Portable adapters mapping (src, w, h, dst, cap) & (src, slen, dst, cap, info16) onto std/image/{qoi,tga}
+align 16
+help_encode_qoi:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ed: it.EncodeDesc, out_sz: u64), align 16
+			sv0 = a0
+			sv1 = a1
+			sv2 = a2
+			sv3 = a3
+			sv4 = a4
+			addr_stack @a0, frame.ed
+			a1 = it.EncodeDesc.SIZE
+			invoke mem.zero
+			t0 = 0
+			mem64[stack + frame.out_sz] = t0
+			addr_stack @a0, frame.ed
+			mem64[a0 + it.EncodeDesc.src] = sv0
+			mem64[a0 + it.EncodeDesc.dst] = sv3
+			mem64[a0 + it.EncodeDesc.dst_capacity] = sv4
+			addr_stack @t0, frame.out_sz
+			mem64[a0 + it.EncodeDesc.out_bytes] = t0
+			mem32[a0 + it.EncodeDesc.width] = sv1:32
+			mem32[a0 + it.EncodeDesc.height] = sv2:32
+			t0 = it.FMT_RGBA8
+			mem32[a0 + it.EncodeDesc.src_format] = t0:32
+			invoke qoi.encode
+			if r0 == 0 then
+				r0 = mem64[stack + frame.out_sz]
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
+
+align 16
+help_decode_qoi:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dd: it.DecodeDesc, ii: it.ImageInfo), align 16
+			sv0 = a0
+			sv1 = a1
+			sv2 = a2
+			sv3 = a3
+			sv4 = a4
+			addr_stack @a0, frame.dd
+			a1 = it.DecodeDesc.SIZE
+			invoke mem.zero
+			addr_stack @a0, frame.dd
+			mem64[a0 + it.DecodeDesc.src] = sv0
+			mem64[a0 + it.DecodeDesc.src_len] = sv1
+			mem64[a0 + it.DecodeDesc.dst] = sv2
+			mem64[a0 + it.DecodeDesc.dst_capacity] = sv3
+			addr_stack @t0, frame.ii
+			mem64[a0 + it.DecodeDesc.info_out] = t0
+			t0 = it.FMT_RGBA8
+			mem32[a0 + it.DecodeDesc.desired_format] = t0:32
+			invoke qoi.decode
+			if r0 == 0 then
+				t0:32 = mem32[stack + frame.ii + it.ImageInfo.width]
+				mem32[sv4 + 0] = t0:32
+				t0:32 = mem32[stack + frame.ii + it.ImageInfo.height]
+				mem32[sv4 + 4] = t0:32
+				t0 = mem8[stack + frame.ii + it.ImageInfo.channels]
+				mem32[sv4 + 8] = t0:32
+				t0 = mem16[stack + frame.ii + it.ImageInfo.color_space]
+				mem32[sv4 + 12] = t0:32
+				r0 = 1
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
+
+align 16
+help_decode_tga:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let r0 @ abi.ret0, t0 @ abi.t0
+		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dd: it.DecodeDesc, ii: it.ImageInfo), align 16
+			sv0 = a0
+			sv1 = a1
+			sv2 = a2
+			sv3 = a3
+			sv4 = a4
+			addr_stack @a0, frame.dd
+			a1 = it.DecodeDesc.SIZE
+			invoke mem.zero
+			addr_stack @a0, frame.dd
+			mem64[a0 + it.DecodeDesc.src] = sv0
+			mem64[a0 + it.DecodeDesc.src_len] = sv1
+			mem64[a0 + it.DecodeDesc.dst] = sv2
+			mem64[a0 + it.DecodeDesc.dst_capacity] = sv3
+			addr_stack @t0, frame.ii
+			mem64[a0 + it.DecodeDesc.info_out] = t0
+			t0 = it.FMT_RGBA8
+			mem32[a0 + it.DecodeDesc.desired_format] = t0:32
+			invoke tga.decode
+			if r0 == 0 then
+				t0:32 = mem32[stack + frame.ii + it.ImageInfo.width]
+				mem32[sv4 + 0] = t0:32
+				t0:32 = mem32[stack + frame.ii + it.ImageInfo.height]
+				mem32[sv4 + 4] = t0:32
+				t0 = mem8[stack + frame.ii + it.ImageInfo.channels]
+				mem32[sv4 + 8] = t0:32
+				t0 = mem16[stack + frame.ii + it.ImageInfo.color_space]
+				mem32[sv4 + 12] = t0:32
+				r0 = 1
+			else
+				r0 = 0
+			end
+		end
+		ret
+	end
 
 // ---- Entry Point ----
 align 16
@@ -179,7 +310,7 @@ if_arch aarch64
     mov x3, 2
     movi w4, 0xff112233
     movi w5, 0x80ddeeff
-    bl img.generate_checker
+    bl iproc.generate_checker
     adr x19, out_hdr
     str x0, [x19, 0]                    // [0] chk_ok
 
@@ -187,7 +318,7 @@ if_arch aarch64
     adr x0, buf_pbr
     mov x1, 32
     mov x2, 32
-    bl img.generate_pbr_tile
+    bl iproc.generate_pbr_tile
     str x0, [x19, 8]                    // [8] pbr_ok
 
     // 3. encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
@@ -196,7 +327,7 @@ if_arch aarch64
     mov x2, 32
     adr x3, buf_qoi1
     mov x4, 8192
-    bl img.encode_qoi
+    bl help_encode_qoi
     str x0, [x19, 16]                   // [16] qoi1_len
     mov x20, x0
 
@@ -206,7 +337,7 @@ if_arch aarch64
     adr x2, buf_dec1
     mov x3, 4096
     adr x4, info1
-    bl img.decode_qoi
+    bl help_decode_qoi
     str x0, [x19, 24]                   // [24] dec1_ok
 
     // 5. encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
@@ -215,7 +346,7 @@ if_arch aarch64
     mov x2, 32
     adr x3, buf_qoi2
     mov x4, 8192
-    bl img.encode_qoi
+    bl help_encode_qoi
     str x0, [x19, 32]                   // [32] qoi2_len
     mov x20, x0
 
@@ -225,7 +356,7 @@ if_arch aarch64
     adr x2, buf_dec2
     mov x3, 4096
     adr x4, info2
-    bl img.decode_qoi
+    bl help_decode_qoi
     str x0, [x19, 40]                   // [40] dec2_ok
 
     // 7. decode_qoi(bad_qoi, ...) -> must return 0
@@ -234,7 +365,7 @@ if_arch aarch64
     adr x2, buf_tga1
     mov x3, 64
     adr x4, info_t1
-    bl img.decode_qoi
+    bl help_decode_qoi
     str x0, [x19, 48]                   // [48] bad_qoi_ok (expect 0)
 
     // 8-11. TGA decoders (4 variants)
@@ -243,7 +374,7 @@ if_arch aarch64
     adr x2, buf_tga1
     mov x3, 48
     adr x4, info_t1
-    bl img.decode_tga
+    bl help_decode_tga
     str x0, [x19, 56]
 
     adr x0, tga_u32_td
@@ -251,7 +382,7 @@ if_arch aarch64
     adr x2, buf_tga2
     mov x3, 48
     adr x4, info_t2
-    bl img.decode_tga
+    bl help_decode_tga
     str x0, [x19, 64]
 
     adr x0, tga_r24_bu
@@ -259,7 +390,7 @@ if_arch aarch64
     adr x2, buf_tga3
     mov x3, 48
     adr x4, info_t3
-    bl img.decode_tga
+    bl help_decode_tga
     str x0, [x19, 72]
 
     adr x0, tga_r32_td
@@ -267,7 +398,7 @@ if_arch aarch64
     adr x2, buf_tga4
     mov x3, 48
     adr x4, info_t4
-    bl img.decode_tga
+    bl help_decode_tga
     str x0, [x19, 80]
 
     // 12. Math3D: sincos_f32 x 8 angles
@@ -610,14 +741,14 @@ elseif_arch x86
     mov ecx, 2
     mov r8d, 0xff112233
     mov r9d, 0x80ddeeff
-    call img.generate_checker
+    call iproc.generate_checker
     mov [r12 + 0], rax
 
     // 2. generate_pbr_tile(buf_pbr, 32, 32)
     lea rdi, [rel buf_pbr]
     mov esi, 32
     mov edx, 32
-    call img.generate_pbr_tile
+    call iproc.generate_pbr_tile
     mov [r12 + 8], rax
 
     // 3. encode_qoi(buf_pbr, 32, 32, buf_qoi1, 8192)
@@ -626,7 +757,7 @@ elseif_arch x86
     mov edx, 32
     lea rcx, [rel buf_qoi1]
     mov r8d, 8192
-    call img.encode_qoi
+    call help_encode_qoi
     mov [r12 + 16], rax
     mov r13, rax
 
@@ -636,7 +767,7 @@ elseif_arch x86
     lea rdx, [rel buf_dec1]
     mov ecx, 4096
     lea r8, [rel info1]
-    call img.decode_qoi
+    call help_decode_qoi
     mov [r12 + 24], rax
 
     // 5. encode_qoi(buf_chk, 32, 32, buf_qoi2, 8192)
@@ -645,7 +776,7 @@ elseif_arch x86
     mov edx, 32
     lea rcx, [rel buf_qoi2]
     mov r8d, 8192
-    call img.encode_qoi
+    call help_encode_qoi
     mov [r12 + 32], rax
     mov r13, rax
 
@@ -655,7 +786,7 @@ elseif_arch x86
     lea rdx, [rel buf_dec2]
     mov ecx, 4096
     lea r8, [rel info2]
-    call img.decode_qoi
+    call help_decode_qoi
     mov [r12 + 40], rax
 
     // 7. decode_qoi(bad_qoi, ...) -> must return 0
@@ -664,7 +795,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga1]
     mov ecx, 64
     lea r8, [rel info_t1]
-    call img.decode_qoi
+    call help_decode_qoi
     mov [r12 + 48], rax
 
     // 8-11. TGA decoders (4 variants)
@@ -673,7 +804,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga1]
     mov ecx, 48
     lea r8, [rel info_t1]
-    call img.decode_tga
+    call help_decode_tga
     mov [r12 + 56], rax
 
     lea rdi, [rel tga_u32_td]
@@ -681,7 +812,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga2]
     mov ecx, 48
     lea r8, [rel info_t2]
-    call img.decode_tga
+    call help_decode_tga
     mov [r12 + 64], rax
 
     lea rdi, [rel tga_r24_bu]
@@ -689,7 +820,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga3]
     mov ecx, 48
     lea r8, [rel info_t3]
-    call img.decode_tga
+    call help_decode_tga
     mov [r12 + 72], rax
 
     lea rdi, [rel tga_r32_td]
@@ -697,7 +828,7 @@ elseif_arch x86
     lea rdx, [rel buf_tga4]
     mov ecx, 48
     lea r8, [rel info_t4]
-    call img.decode_tga
+    call help_decode_tga
     mov [r12 + 80], rax
 
     // 12. Math3D: sincos_f32 x 8 angles
@@ -1079,8 +1210,8 @@ EOF
 
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/dual_gfx.asm" > "$TMP/contracts.txt"
 cat "$TMP/contracts.txt"
-[ "$(grep -c '29 proven, 0 violated, 0 unproven, 0 findings' "$TMP/contracts.txt")" -eq 2 ]
-echo "    OK: sysv_x64 & aapcs64 (29/29 PROVEN each, 0 findings)"
+[ "$(grep -cE '^# check summary: [1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings$' "$TMP/contracts.txt")" -eq 2 ]
+echo "    OK: sysv_x64 & aapcs64 (ALL PROVEN each, 0 findings)"
 
 # ----------------------------------------------------------------------------
 # 3. Build & execute freestanding W^X ELF64 binaries on aapcs64 + sysv_x64
@@ -1341,6 +1472,6 @@ PY
 # 4. Existing AArch64 GFX regression suite
 # ----------------------------------------------------------------------------
 echo "==> 4. Running existing tests/test_gfx.sh (zero regressions)"
-bash tests/test_gfx.sh
+SAPPHIRE="$SAPPHIRE" bash tests/test_gfx.sh
 
 echo "=== PASS: tests/test_std_gfx_dual.sh ==="

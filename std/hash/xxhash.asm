@@ -1,11 +1,11 @@
 // std/hash/xxhash.asm — Layer 1: Complete Official xxHash Family (XXH32, XXH64, XXH3-64, XXH3-128)
 // Matches Yann Collet's official xxHash v0.8.2 specification bit-for-bit across all length tiers.
 // Dependencies: none (freestanding, zero OS/syscalls, zero global mutable state, 0-byte import, pin-safe).
-// Regions: rodata, text, text_avx2 (x86-64 requires=avx2), text_asimd (AArch64 requires=asimd), text_dispatch (runtime SIMD dispatch via std/simd/dispatch.asm)
+// Regions: rodata, text, text_avx2 (x86-64 requires=avx2), text_asimd (AArch64 requires=asimd), text_dispatch (runtime SIMD dispatch via std/arch/dispatch.asm)
 
 module_version 1, 0, 0
 
-import "std/simd/dispatch.asm" as disp
+import "std/arch/dispatch.asm" as disp
 
 XXH_PRIME32_1 = 0x9E3779B1
 XXH_PRIME32_2 = 0x85EBCA77

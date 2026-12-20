@@ -18,11 +18,13 @@ import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
 import "std/json.asm" as json
 import "std/os/linux.asm" as linux
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/material.asm" as mat
-import "std/gfx/image.asm" as img
-import "std/gfx/gltf.asm" as gltf
-import "std/math_f64_bits.asm" as f64b
+import "std/math/math3d.asm" as m3d
+import "std/scene/material.asm" as mat
+import "std/image/types.asm" as it
+import "std/image/qoi.asm" as qoi
+import "std/image/tga.asm" as tga
+import "std/scene/gltf.asm" as gltf
+import "std/math/f64_bits.asm" as f64b
 import "std/audio/pcm.asm" as apcm
 import "std/audio/mixer.asm" as amix
 import "std/audio/spatial.asm" as aspat
@@ -85,9 +87,9 @@ end
 
 s_d_parse:   byte "std/parse.asm ground-truth round-trip + overflow/guard-page oracle", 0
 s_d_json:    byte "std/json.asm RFC 8259 DOM/writer/surrogate/depth/guard-page oracle", 0
-s_d_mat:     byte "std/gfx/material.asm (.kmat + GGX) & math3d inverse-transpose oracle", 0
-s_d_img:     byte "std/gfx/image.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
-s_d_gltf:    byte "std/gfx/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
+s_d_mat:     byte "std/scene/material.asm (.kmat + GGX) & math3d inverse-transpose oracle", 0
+s_d_img:     byte "std/image/{qoi,tga}.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
+s_d_gltf:    byte "std/scene/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
 s_d_audio:   byte "std/audio/{spatial,mixer,simd}.asm VBAP/IIR/FOA/invariance/SIMD guard-page oracle", 0
 s_d_gmem:    byte "std/gpu/mem.asm TigerBeetle GpuPool/GpuArena state-machine model checker", 0
 s_d_gir:     byte "std/gpu/adreno/ir3 + spirv + amd/rdna lowering & structural/CFG validator", 0
@@ -686,7 +688,8 @@ emit json.text_fp
 emit linux.text
 emit m3d.text
 emit mat.text
-emit img.text
+emit qoi.text
+emit tga.text
 emit gltf.text
 emit f64b.text
 emit apcm.text

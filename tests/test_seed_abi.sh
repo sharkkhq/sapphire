@@ -662,11 +662,11 @@ done
 
 echo "=== 10. Repo std/ Modules & tests/fixtures/** Parity ==="
 cat > "$TMP/std_math3d.asm" <<'EOF'
-import "std/gfx/math3d.asm" as m3d
+import "std/math/math3d.asm" as m3d
 emit m3d.text
 EOF
-parity_raw "std/gfx/math3d.asm sysv_x64 (_abisysv_x64)" --target sysv_x64 "$TMP/std_math3d.asm"
-parity_raw "std/gfx/math3d.asm aapcs64 (generic)" --target aapcs64 "$TMP/std_math3d.asm"
+parity_raw "std/math/math3d.asm sysv_x64 (_abisysv_x64)" --target sysv_x64 "$TMP/std_math3d.asm"
+parity_raw "std/math/math3d.asm aapcs64 (generic)" --target aapcs64 "$TMP/std_math3d.asm"
 
 cat > "$TMP/std_abi_hdrs.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf

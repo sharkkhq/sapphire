@@ -1,6 +1,6 @@
 // std/regex/exec.asm — Layer 1: Multi-Engine Meta-Regex Execution Engine
 // Engines: SIMD Prefilters + Forward/Reverse Hybrid Lazy DFA + Windowed Sparse-Set PikeVM
-// Dependencies: std/regex/types.asm, std/simd/scan.asm (Layer 0 structs only; 0 bytes emitted on import)
+// Dependencies: std/regex/types.asm, std/scan.asm (Layer 0 structs only; 0 bytes emitted on import)
 // Regions:
 //   rodata — 8-byte bit-mask lookup table
 //   text   — GP-only portable 6-ABI, pin-safe execution engine
@@ -8,7 +8,7 @@
 module_version 1, 0, 0
 
 import "types.asm" as ty
-import "../simd/scan.asm" as scan
+import "std/scan.asm" as scan
 
 // ============================================================================
 // Internal Constants & Stack Argument Structs (0 bytes emitted)

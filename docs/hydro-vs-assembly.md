@@ -11,7 +11,7 @@
 |---|---|---|---|
 | **1. CLI Hex & Clock Helpers** (`examples/crypto/khash.asm`) | Hand-written x86-64 only; manual `contract`, `frame locals`, index math, `lea`/`movzx` | Single dual-arch source; typed `Timespec`, `for i in 0 ..< len`, auto-generated `contract` | Same `frame locals(...)` + `do portable`, zero heap, verified by `advise` |
 | **2. HTTP Router & JSON Builder** (`examples/net/khttp_server.asm`) | 120+ lines of manual `rdi`/`rsi`/`rdx` argument setup, `path_eq` branches, `rbx`/`r12..r15` bookkeeping | Flat `if`/`elseif` router, `JsonBuf:str(...)` / `JsonBuf:u64(...)` method sugar, typed `HttpRequest` | Same zero-copy static `g_body_buf` writes, same `sha256_hash_shani` runtime dispatch |
-| **3. Bump Arena Allocator** (`std/arena.asm`) | Duplicated `if_arch aarch64` + `elseif_arch x86_64` implementations and contracts | One 18-line `Arena.alloc8` returning `(*u8, bool)` in `abi.ret0, abi.ret1` | Frameless leaf (`stack_max 0`, `stack_net 0`) on both `aapcs64` and `sysv_x64` |
+| **3. Bump Arena Allocator** (`std/alloc/arena.asm`) | Duplicated `if_arch aarch64` + `elseif_arch x86_64` implementations and contracts | One 18-line `Arena.alloc8` returning `(*u8, bool)` in `abi.ret0, abi.ret1` | Frameless leaf (`stack_max 0`, `stack_net 0`) on both `aapcs64` and `sysv_x64` |
 | **4. Compiler AST Parser** (`src/expr.asm`) | `do portable` with 12 `let @ abi.*` aliases, manual `frame save`, `mem64[stack + frame.tok_p]`, per-arch `contract`s | `pin state`, typed `*Token` / `*Expr`, `match tok.kind`, automatic frame & `contract` | Nearly byte-identical `do portable` output under Tier 1 linear scan |
 | **5. Live-Silicon GPU Compute App** (`examples/gpu/adreno_shader_lang.asm`) | Manual `str w10, [x9, cs.CsDispatchDesc.local_x]` boilerplate + nested `w11`/`w12` verification loops | Identical `shader compute` payload + record literal `{ ... }` + `for y`/`for x` verification + inline `dsb sy` | Identical native `ir3` GPU binary (`k_xor.*`), identical PM4 dispatch, zero runtime |
 | **6. Hardware Escape Hatch** (`bswap32`, raw SIMD/sys) | Raw `if_arch` native instructions | Explicit `asm portable (...) [=[ ... ]=]` (or `.asm` module import) | Exact 1:1 native instruction (`bswap` / `rev`) |
@@ -360,7 +360,7 @@ end
 
 ## 3. Freestanding Data Structure: Caller-Owned Bump Arena
 
-**Source basis:** `std/arena.asm` (currently maintains two separate hand-written implementations — one for `aarch64`, one for `x86_64`, plus two separate `contract` blocks!).
+**Source basis:** `std/alloc/arena.asm` (currently maintains two separate hand-written implementations — one for `aarch64`, one for `x86_64`, plus two separate `contract` blocks!).
 
 ### Current Sapphire Assembly (Dual-Arch Duplicated)
 
@@ -481,7 +481,7 @@ end
 
 ### What This Proves
 
-- **Multi-return `(ptr, bool)` maps 1:1 to Sapphire's existing `std/arena.asm` ABI** (`x0, x1` on `aapcs64`; `rax, rdx` on `sysv_x64`) — callers write `local p, ok = arena:alloc(64, 16)` with zero out-parameter ceremony and zero heap/tuple overhead.
+- **Multi-return `(ptr, bool)` maps 1:1 to Sapphire's existing `std/alloc/arena.asm` ABI** (`x0, x1` on `aapcs64`; `rax, rdx` on `sysv_x64`) — callers write `local p, ok = arena:alloc(64, 16)` with zero out-parameter ceremony and zero heap/tuple overhead.
 - **Overflow-checked without reading hardware carry flags:** checking `pad > left or size > left - pad` before forming `start + size` is 100% portable across AArch64 and x86-64 without flag-sense divergence (`b.cs` vs `jc`).
 - **Frameless leaf:** Every function in `Arena` lowers with `stack_max 0, stack_net 0`.
 

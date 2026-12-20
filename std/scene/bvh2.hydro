@@ -1,0 +1,618 @@
+// std/scene/bvh2.hydro — Layer 1: Freestanding SAH BVH2 Accelerator (Build + Ray Closest-Hit + Any-Hit + AABB Query)
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Features:
+//   - Compact 32-byte cache-line-aligned Bvh2Node (2 nodes per 64B cache line)
+//   - Compact 48-byte precomputed Möller-Trumbore TriAccel (v0, e1, e2, tri_id)
+//   - Iterative binned SAH (8-bucket) top-down builder with caller-provided scratch (zero recursion!)
+//   - Near-child-first iterative ray traversal (closest hit & fast shadow any-hit)
+//   - Iterative AABB overlap query returning matching triangle IDs
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+// 32-byte cache-aligned BVH2 node:
+//   If tri_count > 0: leaf node, triangles are tri_indices[left_first .. left_first + tri_count)
+//   If tri_count == 0: internal node, left child = left_first, right child = left_first + 1
+export struct Bvh2Node
+	bmin:       [3]f32
+	left_first: u32
+	bmax:       [3]f32
+	tri_count:  u32
+end
+
+// 48-byte precomputed Möller-Trumbore triangle accelerator
+export struct TriAccel
+	v0:     [3]f32
+	tri_id: u32
+	e1:     [3]f32
+	_pad1:  u32
+	e2:     [3]f32
+	_pad2:  u32
+end
+
+export struct BuildTrisDesc
+	vx:        *const f64
+	vy:        *const f64
+	vz:        *const f64
+	i0:        *const u32
+	i1:        *const u32
+	i2:        *const u32
+	vert_count: u32
+	tri_count:  u32
+	out_tris:  *TriAccel
+end
+
+export struct Bvh2BuildDesc
+	tris:         *const TriAccel
+	tri_count:    u32
+	node_cap:     u32       // caller node buffer capacity (>= max_nodes_for(tri_count) = 2 * tri_count)
+	nodes_out:    *Bvh2Node
+	tri_idx_out:  *u32      // tri_count u32 permuted triangle indices
+	scratch:      *u8       // caller scratch >= build_scratch_bytes(tri_count)
+	scratch_cap:  u64
+	out_node_cnt: *u32
+end
+
+export struct RayHit
+	t:      f32
+	u:      f32
+	v:      f32
+	tri_id: u32
+end
+
+export struct RayQueryDesc
+	nodes:       *const Bvh2Node
+	tris:        *const TriAccel
+	tri_indices: *const u32
+	node_count:  u32
+	_pad:        u32
+	orig:        [3]f32
+	t_min:       f32
+	dir:         [3]f32
+	t_max:       f32
+end
+
+export struct AabbQueryDesc
+	nodes:       *const Bvh2Node
+	tris:        *const TriAccel
+	tri_indices: *const u32
+	node_count:  u32
+	out_cap:     u32
+	out_ids:     *u32
+	qmin:        [3]f32
+	_pad0:       u32
+	qmax:        [3]f32
+	_pad1:       u32
+end
+
+const assert(sizeof(Bvh2Node) == 32)
+const assert(sizeof(TriAccel) == 48)
+const assert(sizeof(RayHit) == 16)
+
+region text
+
+export function max_nodes_for(tri_count: u32): u32
+	if tri_count == 0 then return 1 end
+	return tri_count * 2
+end
+
+export function build_scratch_bytes(tri_count: u32): u64
+	// Needs: tri_bmin[3*n]*4 + tri_bmax[3*n]*4 + tri_cent[3*n]*4 = 36 * n bytes + 1024B build stack
+	local b: u64 = (tri_count as u64) * 36 + 1024
+	return (b + 15) & (~(15 as u64))
+end
+
+export function build_tri_accel(desc: *const BuildTrisDesc): i64
+	if (desc as usize) == 0 or (desc.out_tris as usize) == 0 then return ERR_INVALID end
+	local tc: u32 = desc.tri_count
+	if tc == 0 then return OK end
+	if (desc.vx as usize) == 0 or (desc.vy as usize) == 0 or (desc.vz as usize) == 0 then return ERR_INVALID end
+	if (desc.i0 as usize) == 0 or (desc.i1 as usize) == 0 or (desc.i2 as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	for t in 0 ..< tc do
+		local a: u32 = desc.i0[t]
+		local b: u32 = desc.i1[t]
+		local c: u32 = desc.i2[t]
+		if a >= vc or b >= vc or c >= vc then return ERR_INVALID end
+		local x0: f32 = desc.vx[a] as f32
+		local y0: f32 = desc.vy[a] as f32
+		local z0: f32 = desc.vz[a] as f32
+		local ta: *TriAccel = &desc.out_tris[t]
+		ta.v0[0] = x0; ta.v0[1] = y0; ta.v0[2] = z0
+		ta.tri_id = t
+		ta.e1[0] = (desc.vx[b] as f32) - x0
+		ta.e1[1] = (desc.vy[b] as f32) - y0
+		ta.e1[2] = (desc.vz[b] as f32) - z0
+		ta._pad1 = 0
+		ta.e2[0] = (desc.vx[c] as f32) - x0
+		ta.e2[1] = (desc.vy[c] as f32) - y0
+		ta.e2[2] = (desc.vz[c] as f32) - z0
+		ta._pad2 = 0
+	end
+	return OK
+end
+
+function _f32_min(a: f32, b: f32): f32
+	if b < a then return b end
+	return a
+end
+
+function _f32_max(a: f32, b: f32): f32
+	if b > a then return b end
+	return a
+end
+
+function _box_area(bmin_x: f32, bmin_y: f32, bmin_z: f32, bmax_x: f32, bmax_y: f32, bmax_z: f32): f32
+	local dx: f32 = bmax_x - bmin_x
+	local dy: f32 = bmax_y - bmin_y
+	local dz: f32 = bmax_z - bmin_z
+	if dx < 0.0 or dy < 0.0 or dz < 0.0 then return 0.0 end
+	return dx * dy + dy * dz + dz * dx
+end
+
+export function build_bvh2(desc: *const Bvh2BuildDesc): i64
+	if (desc as usize) == 0 or (desc.nodes_out as usize) == 0 or (desc.out_node_cnt as usize) == 0 then
+		return ERR_INVALID
+	end
+	local n: u32 = desc.tri_count
+	if n == 0 then
+		if desc.node_cap < 1 then return ERR_BUFFER end
+		desc.nodes_out[0].bmin[0] = 0.0; desc.nodes_out[0].bmin[1] = 0.0; desc.nodes_out[0].bmin[2] = 0.0
+		desc.nodes_out[0].bmax[0] = 0.0; desc.nodes_out[0].bmax[1] = 0.0; desc.nodes_out[0].bmax[2] = 0.0
+		desc.nodes_out[0].left_first = 0
+		desc.nodes_out[0].tri_count = 0
+		desc.out_node_cnt[0] = 1
+		return OK
+	end
+	if (desc.tris as usize) == 0 or (desc.tri_idx_out as usize) == 0 then return ERR_INVALID end
+	if n > 0x3FFFFFFF then return ERR_OVERFLOW end
+	if desc.node_cap < n * 2 then return ERR_BUFFER end
+	local need_scr: u64 = build_scratch_bytes(n)
+	if (desc.scratch as usize) == 0 or desc.scratch_cap < need_scr then return ERR_BUFFER end
+
+	local n64: u64 = n as u64
+	local scr_u: u64 = desc.scratch as u64
+	local tbmin: *f32 = scr_u as *f32
+	local tbmax: *f32 = (scr_u + n64 * 12) as *f32
+	local tcent: *f32 = (scr_u + n64 * 24) as *f32
+	local bstack: *u32 = (scr_u + n64 * 36) as *u32
+
+	// Precompute per-triangle AABBs & centroids + identity index array
+	for i in 0 ..< n64 do
+		desc.tri_idx_out[i] = i as u32
+		local t: *const TriAccel = &desc.tris[i]
+		local x0: f32 = t.v0[0]; local y0: f32 = t.v0[1]; local z0: f32 = t.v0[2]
+		local x1: f32 = x0 + t.e1[0]; local y1: f32 = y0 + t.e1[1]; local z1: f32 = z0 + t.e1[2]
+		local x2: f32 = x0 + t.e2[0]; local y2: f32 = y0 + t.e2[1]; local z2: f32 = z0 + t.e2[2]
+		local mnx: f32 = _f32_min(x0, _f32_min(x1, x2))
+		local mny: f32 = _f32_min(y0, _f32_min(y1, y2))
+		local mnz: f32 = _f32_min(z0, _f32_min(z1, z2))
+		local mxx: f32 = _f32_max(x0, _f32_max(x1, x2))
+		local mxy: f32 = _f32_max(y0, _f32_max(y1, y2))
+		local mxz: f32 = _f32_max(z0, _f32_max(z1, z2))
+		tbmin[i * 3] = mnx; tbmin[i * 3 + 1] = mny; tbmin[i * 3 + 2] = mnz
+		tbmax[i * 3] = mxx; tbmax[i * 3 + 1] = mxy; tbmax[i * 3 + 2] = mxz
+		tcent[i * 3] = 0.5 * (mnx + mxx)
+		tcent[i * 3 + 1] = 0.5 * (mny + mxy)
+		tcent[i * 3 + 2] = 0.5 * (mnz + mxz)
+	end
+
+	// Root node = 0
+	local nodes: *Bvh2Node = desc.nodes_out
+	local idx: *u32 = desc.tri_idx_out
+	nodes[0].left_first = 0
+	nodes[0].tri_count = n
+	local used_nodes: u32 = 1
+
+	// Explicit iterative work stack (node indices; max depth <= 128)
+	local sp: u32 = 0
+	bstack[0] = 0
+	sp = 1
+
+	local bin_cnt: [8]u32
+	local bin_min: [24]f32
+	local bin_max: [24]f32
+	local l_area: [7]f32
+	local l_cnt: [7]u32
+
+	while sp > 0 do
+		sp -= 1
+		local ni: u32 = bstack[sp]
+		local first: u32 = nodes[ni].left_first
+		local count: u32 = nodes[ni].tri_count
+
+		// Compute node AABB & centroid AABB
+		local bmnx: f32 = 1.0e30; local bmny: f32 = 1.0e30; local bmnz: f32 = 1.0e30
+		local bmxx: f32 = -1.0e30; local bmxy: f32 = -1.0e30; local bmxz: f32 = -1.0e30
+		local cmnx: f32 = 1.0e30; local cmny: f32 = 1.0e30; local cmnz: f32 = 1.0e30
+		local cmxx: f32 = -1.0e30; local cmxy: f32 = -1.0e30; local cmxz: f32 = -1.0e30
+
+		for k in 0 ..< count do
+			local ti: u64 = idx[first + k] as u64
+			local x0: f32 = tbmin[ti * 3]; local y0: f32 = tbmin[ti * 3 + 1]; local z0: f32 = tbmin[ti * 3 + 2]
+			local x1: f32 = tbmax[ti * 3]; local y1: f32 = tbmax[ti * 3 + 1]; local z1: f32 = tbmax[ti * 3 + 2]
+			local cx: f32 = tcent[ti * 3]; local cy: f32 = tcent[ti * 3 + 1]; local cz: f32 = tcent[ti * 3 + 2]
+			if x0 < bmnx then bmnx = x0 end; if y0 < bmny then bmny = y0 end; if z0 < bmnz then bmnz = z0 end
+			if x1 > bmxx then bmxx = x1 end; if y1 > bmxy then bmxy = y1 end; if z1 > bmxz then bmxz = z1 end
+			if cx < cmnx then cmnx = cx end; if cy < cmny then cmny = cy end; if cz < cmnz then cmnz = cz end
+			if cx > cmxx then cmxx = cx end; if cy > cmxy then cmxy = cy end; if cz > cmxz then cmxz = cz end
+		end
+		nodes[ni].bmin[0] = bmnx; nodes[ni].bmin[1] = bmny; nodes[ni].bmin[2] = bmnz
+		nodes[ni].bmax[0] = bmxx; nodes[ni].bmax[1] = bmxy; nodes[ni].bmax[2] = bmxz
+
+		if count <= 2 or used_nodes + 2 > desc.node_cap or sp + 2 >= 256 then
+			continue
+		end
+
+		// Evaluate 8-bucket binned SAH across all 3 axes
+		local parent_cost: f32 = (count as f32) * _box_area(bmnx, bmny, bmnz, bmxx, bmxy, bmxz)
+		local best_cost: f32 = parent_cost
+		local best_axis: u32 = 3
+		local best_pos: f32 = 0.0
+
+		for axis in 0 ..< 3 do
+			local cmin: f32 = cmnx; local cmax: f32 = cmxx
+			if axis == 1 then cmin = cmny; cmax = cmxy
+			elseif axis == 2 then cmin = cmnz; cmax = cmxz end
+			local ext: f32 = cmax - cmin
+			if ext <= 1.0e-7 then continue end
+
+			for b in 0 ..< 8 do
+				bin_cnt[b] = 0
+				bin_min[b * 3] = 1.0e30; bin_min[b * 3 + 1] = 1.0e30; bin_min[b * 3 + 2] = 1.0e30
+				bin_max[b * 3] = -1.0e30; bin_max[b * 3 + 1] = -1.0e30; bin_max[b * 3 + 2] = -1.0e30
+			end
+			local scale: f32 = 8.0 / ext
+			for k in 0 ..< count do
+				local ti: u64 = idx[first + k] as u64
+				local cv: f32 = tcent[ti * 3 + (axis as u64)]
+				local bi: i32 = ((cv - cmin) * scale) as i32
+				if bi < 0 then bi = 0 elseif bi > 7 then bi = 7 end
+				local bu: u64 = bi as u64
+				bin_cnt[bu] += 1
+				if tbmin[ti * 3]     < bin_min[bu * 3]     then bin_min[bu * 3]     = tbmin[ti * 3] end
+				if tbmin[ti * 3 + 1] < bin_min[bu * 3 + 1] then bin_min[bu * 3 + 1] = tbmin[ti * 3 + 1] end
+				if tbmin[ti * 3 + 2] < bin_min[bu * 3 + 2] then bin_min[bu * 3 + 2] = tbmin[ti * 3 + 2] end
+				if tbmax[ti * 3]     > bin_max[bu * 3]     then bin_max[bu * 3]     = tbmax[ti * 3] end
+				if tbmax[ti * 3 + 1] > bin_max[bu * 3 + 1] then bin_max[bu * 3 + 1] = tbmax[ti * 3 + 1] end
+				if tbmax[ti * 3 + 2] > bin_max[bu * 3 + 2] then bin_max[bu * 3 + 2] = tbmax[ti * 3 + 2] end
+			end
+
+			// Prefix sweep left->right
+			local lmnx: f32 = 1.0e30; local lmny: f32 = 1.0e30; local lmnz: f32 = 1.0e30
+			local lmxx: f32 = -1.0e30; local lmxy: f32 = -1.0e30; local lmxz: f32 = -1.0e30
+			local lc: u32 = 0
+			for b in 0 ..< 7 do
+				lc += bin_cnt[b]
+				if bin_cnt[b] > 0 then
+					lmnx = _f32_min(lmnx, bin_min[b * 3]); lmny = _f32_min(lmny, bin_min[b * 3 + 1]); lmnz = _f32_min(lmnz, bin_min[b * 3 + 2])
+					lmxx = _f32_max(lmxx, bin_max[b * 3]); lmxy = _f32_max(lmxy, bin_max[b * 3 + 1]); lmxz = _f32_max(lmxz, bin_max[b * 3 + 2])
+				end
+				l_cnt[b] = lc
+				l_area[b] = _box_area(lmnx, lmny, lmnz, lmxx, lmxy, lmxz)
+			end
+			// Suffix sweep right->left
+			local rmnx: f32 = 1.0e30; local rmny: f32 = 1.0e30; local rmnz: f32 = 1.0e30
+			local rmxx: f32 = -1.0e30; local rmxy: f32 = -1.0e30; local rmxz: f32 = -1.0e30
+			local rc: u32 = 0
+			local bi_i: i32 = 6
+			while bi_i >= 0 do
+				local bu: u64 = (bi_i + 1) as u64
+				rc += bin_cnt[bu]
+				if bin_cnt[bu] > 0 then
+					rmnx = _f32_min(rmnx, bin_min[bu * 3]); rmny = _f32_min(rmny, bin_min[bu * 3 + 1]); rmnz = _f32_min(rmnz, bin_min[bu * 3 + 2])
+					rmxx = _f32_max(rmxx, bin_max[bu * 3]); rmxy = _f32_max(rmxy, bin_max[bu * 3 + 1]); rmxz = _f32_max(rmxz, bin_max[bu * 3 + 2])
+				end
+				local lcu: u32 = l_cnt[bi_i as u64]
+				if lcu > 0 and rc > 0 then
+					local cost: f32 = (lcu as f32) * l_area[bi_i as u64] + (rc as f32) * _box_area(rmnx, rmny, rmnz, rmxx, rmxy, rmxz)
+					if cost < best_cost then
+						best_cost = cost
+						best_axis = axis as u32
+						best_pos = cmin + ((bi_i + 1) as f32) * (ext * 0.125)
+					end
+				end
+				bi_i -= 1
+			end
+		end
+
+		// Partition triangles around best_pos (or midpoint split if SAH didn't beat leaf on large node)
+		local split_axis: u32 = best_axis
+		local split_pos: f32 = best_pos
+		if split_axis == 3 then
+			if count <= 4 then continue end
+			// Midpoint split on longest centroid axis
+			local ex: f32 = cmxx - cmnx; local ey: f32 = cmxy - cmny; local ez: f32 = cmxz - cmnz
+			if ex >= ey and ex >= ez then
+				split_axis = 0; split_pos = 0.5 * (cmnx + cmxx)
+			elseif ey >= ez then
+				split_axis = 1; split_pos = 0.5 * (cmny + cmxy)
+			else
+				split_axis = 2; split_pos = 0.5 * (cmnz + cmxz)
+			end
+		end
+
+		local i: u32 = first
+		local j: u32 = first + count - 1
+		while i <= j do
+			local ti: u64 = idx[i] as u64
+			if tcent[ti * 3 + (split_axis as u64)] < split_pos then
+				i += 1
+			else
+				local tmp: u32 = idx[i]; idx[i] = idx[j]; idx[j] = tmp
+				if j == first then break end
+				j -= 1
+			end
+		end
+		local left_cnt: u32 = i - first
+		if left_cnt == 0 or left_cnt == count then
+			// All centroids coincident -> median split
+			left_cnt = count / 2
+		end
+
+		local left_idx: u32 = used_nodes
+		local right_idx: u32 = used_nodes + 1
+		used_nodes += 2
+		nodes[ni].left_first = left_idx
+		nodes[ni].tri_count = 0
+		nodes[left_idx].left_first = first
+		nodes[left_idx].tri_count = left_cnt
+		nodes[right_idx].left_first = first + left_cnt
+		nodes[right_idx].tri_count = count - left_cnt
+
+		// Push larger child first so smaller child is popped first (bounds stack depth to O(log N))
+		if left_cnt > count - left_cnt then
+			bstack[sp] = left_idx; sp += 1
+			bstack[sp] = right_idx; sp += 1
+		else
+			bstack[sp] = right_idx; sp += 1
+			bstack[sp] = left_idx; sp += 1
+		end
+	end
+
+	desc.out_node_cnt[0] = used_nodes
+	return OK
+end
+
+struct _RayInv
+	ox: f32; oy: f32; oz: f32; tmin: f32
+	ix: f32; iy: f32; iz: f32; tmax: f32
+end
+
+function _hit_aabb(node: *const Bvh2Node, r: *const _RayInv): f32
+	local tx1: f32 = (node.bmin[0] - r.ox) * r.ix
+	local tx2: f32 = (node.bmax[0] - r.ox) * r.ix
+	local tn: f32 = _f32_min(tx1, tx2)
+	local tf: f32 = _f32_max(tx1, tx2)
+
+	local ty1: f32 = (node.bmin[1] - r.oy) * r.iy
+	local ty2: f32 = (node.bmax[1] - r.oy) * r.iy
+	tn = _f32_max(tn, _f32_min(ty1, ty2))
+	tf = _f32_min(tf, _f32_max(ty1, ty2))
+
+	local tz1: f32 = (node.bmin[2] - r.oz) * r.iz
+	local tz2: f32 = (node.bmax[2] - r.oz) * r.iz
+	tn = _f32_max(tn, _f32_min(tz1, tz2))
+	tf = _f32_min(tf, _f32_max(tz1, tz2))
+
+	if tf >= _f32_max(tn, r.tmin) and tn < r.tmax then
+		return _f32_max(tn, r.tmin)
+	end
+	return 1.0e30
+end
+
+function _safe_inv(d: f32): f32
+	if d > 1.0e-20 or d < -1.0e-20 then return 1.0 / d end
+	if d < 0.0 then return -1.0e20 end
+	return 1.0e20
+end
+
+export function hit_closest(desc: *const RayQueryDesc, out_hit: *RayHit): bool
+	if (desc as usize) == 0 or (out_hit as usize) == 0 or desc.node_count == 0 then return false end
+	if (desc.nodes as usize) == 0 or (desc.tris as usize) == 0 or (desc.tri_indices as usize) == 0 then return false end
+
+	local ox: f32 = desc.orig[0]; local oy: f32 = desc.orig[1]; local oz: f32 = desc.orig[2]
+	local dx: f32 = desc.dir[0];  local dy: f32 = desc.dir[1];  local dz: f32 = desc.dir[2]
+	local ri: _RayInv
+	ri.ox = ox; ri.oy = oy; ri.oz = oz; ri.tmin = desc.t_min
+	ri.ix = _safe_inv(dx); ri.iy = _safe_inv(dy); ri.iz = _safe_inv(dz); ri.tmax = desc.t_max
+
+	local best_t: f32 = desc.t_max
+	local best_u: f32 = 0.0
+	local best_v: f32 = 0.0
+	local best_id: u32 = 0
+	local hit: bool = false
+	local tmin: f32 = desc.t_min
+
+	if _hit_aabb(&desc.nodes[0], &ri) >= 1.0e29 then
+		return false
+	end
+
+	local stk: [256]u32
+	local sp: u32 = 1
+	stk[0] = 0
+
+	while sp > 0 do
+		sp -= 1
+		local ni: u32 = stk[sp]
+		if ni >= desc.node_count then continue end
+		local nd: *const Bvh2Node = &desc.nodes[ni]
+		if nd.tri_count > 0 then
+			local first: u32 = nd.left_first
+			for k in 0 ..< nd.tri_count do
+				local t: *const TriAccel = &desc.tris[desc.tri_indices[first + k]]
+				// Möller-Trumbore intersection
+				local px: f32 = dy * t.e2[2] - dz * t.e2[1]
+				local py: f32 = dz * t.e2[0] - dx * t.e2[2]
+				local pz: f32 = dx * t.e2[1] - dy * t.e2[0]
+				local det: f32 = t.e1[0] * px + t.e1[1] * py + t.e1[2] * pz
+				if det > -1.0e-12 and det < 1.0e-12 then continue end
+				local inv_det: f32 = 1.0 / det
+				local sx: f32 = ox - t.v0[0]; local sy: f32 = oy - t.v0[1]; local sz: f32 = oz - t.v0[2]
+				local u: f32 = (sx * px + sy * py + sz * pz) * inv_det
+				if u < -1.0e-6 or u > 1.000001 then continue end
+				local qx: f32 = sy * t.e1[2] - sz * t.e1[1]
+				local qy: f32 = sz * t.e1[0] - sx * t.e1[2]
+				local qz: f32 = sx * t.e1[1] - sy * t.e1[0]
+				local v: f32 = (dx * qx + dy * qy + dz * qz) * inv_det
+				if v < -1.0e-6 or u + v > 1.000001 then continue end
+				local rt: f32 = (t.e2[0] * qx + t.e2[1] * qy + t.e2[2] * qz) * inv_det
+				if rt >= tmin and rt < best_t then
+					best_t = rt; ri.tmax = rt; best_u = u; best_v = v; best_id = t.tri_id; hit = true
+				end
+			end
+		else
+			local c0: u32 = nd.left_first
+			if c0 >= desc.node_count or (c0 as u64) + 1 >= (desc.node_count as u64) then continue end
+			local c1: u32 = c0 + 1
+			local d0: f32 = _hit_aabb(&desc.nodes[c0], &ri)
+			local d1: f32 = _hit_aabb(&desc.nodes[c1], &ri)
+			if d0 < 1.0e29 and d1 < 1.0e29 then
+				if sp + 2 <= 256 then
+					if d0 < d1 then
+						stk[sp] = c1; sp += 1; stk[sp] = c0; sp += 1
+					else
+						stk[sp] = c0; sp += 1; stk[sp] = c1; sp += 1
+					end
+				end
+			elseif d0 < 1.0e29 then
+				if sp < 256 then stk[sp] = c0; sp += 1 end
+			elseif d1 < 1.0e29 then
+				if sp < 256 then stk[sp] = c1; sp += 1 end
+			end
+		end
+	end
+
+	if hit then
+		out_hit.t = best_t; out_hit.u = best_u; out_hit.v = best_v; out_hit.tri_id = best_id
+	end
+	return hit
+end
+
+export function hit_any(desc: *const RayQueryDesc): bool
+	if (desc as usize) == 0 or desc.node_count == 0 then return false end
+	if (desc.nodes as usize) == 0 or (desc.tris as usize) == 0 or (desc.tri_indices as usize) == 0 then return false end
+
+	local ox: f32 = desc.orig[0]; local oy: f32 = desc.orig[1]; local oz: f32 = desc.orig[2]
+	local dx: f32 = desc.dir[0];  local dy: f32 = desc.dir[1];  local dz: f32 = desc.dir[2]
+	local ri: _RayInv
+	ri.ox = ox; ri.oy = oy; ri.oz = oz; ri.tmin = desc.t_min
+	ri.ix = _safe_inv(dx); ri.iy = _safe_inv(dy); ri.iz = _safe_inv(dz); ri.tmax = desc.t_max
+	local tmin: f32 = desc.t_min
+	local tmax: f32 = desc.t_max
+
+	if _hit_aabb(&desc.nodes[0], &ri) >= 1.0e29 then
+		return false
+	end
+
+	local stk: [256]u32
+	local sp: u32 = 1
+	stk[0] = 0
+
+	while sp > 0 do
+		sp -= 1
+		local ni: u32 = stk[sp]
+		if ni >= desc.node_count then continue end
+		local nd: *const Bvh2Node = &desc.nodes[ni]
+		if nd.tri_count > 0 then
+			local first: u32 = nd.left_first
+			for k in 0 ..< nd.tri_count do
+				local t: *const TriAccel = &desc.tris[desc.tri_indices[first + k]]
+				local px: f32 = dy * t.e2[2] - dz * t.e2[1]
+				local py: f32 = dz * t.e2[0] - dx * t.e2[2]
+				local pz: f32 = dx * t.e2[1] - dy * t.e2[0]
+				local det: f32 = t.e1[0] * px + t.e1[1] * py + t.e1[2] * pz
+				if det > -1.0e-12 and det < 1.0e-12 then continue end
+				local inv_det: f32 = 1.0 / det
+				local sx: f32 = ox - t.v0[0]; local sy: f32 = oy - t.v0[1]; local sz: f32 = oz - t.v0[2]
+				local u: f32 = (sx * px + sy * py + sz * pz) * inv_det
+				if u < -1.0e-6 or u > 1.000001 then continue end
+				local qx: f32 = sy * t.e1[2] - sz * t.e1[1]
+				local qy: f32 = sz * t.e1[0] - sx * t.e1[2]
+				local qz: f32 = sx * t.e1[1] - sy * t.e1[0]
+				local v: f32 = (dx * qx + dy * qy + dz * qz) * inv_det
+				if v < -1.0e-6 or u + v > 1.000001 then continue end
+				local rt: f32 = (t.e2[0] * qx + t.e2[1] * qy + t.e2[2] * qz) * inv_det
+				if rt >= tmin and rt < tmax then return true end
+			end
+		else
+			local c0: u32 = nd.left_first
+			if c0 >= desc.node_count or (c0 as u64) + 1 >= (desc.node_count as u64) then continue end
+			local c1: u32 = c0 + 1
+			if _hit_aabb(&desc.nodes[c0], &ri) < 1.0e29 and sp < 256 then
+				stk[sp] = c0; sp += 1
+			end
+			if _hit_aabb(&desc.nodes[c1], &ri) < 1.0e29 and sp < 256 then
+				stk[sp] = c1; sp += 1
+			end
+		end
+	end
+	return false
+end
+
+function _aabb_overlap(nd: *const Bvh2Node, qmin: *const f32, qmax: *const f32): bool
+	return nd.bmin[0] <= qmax[0] and nd.bmax[0] >= qmin[0]
+	   and nd.bmin[1] <= qmax[1] and nd.bmax[1] >= qmin[1]
+	   and nd.bmin[2] <= qmax[2] and nd.bmax[2] >= qmin[2]
+end
+
+export function query_aabb(desc: *const AabbQueryDesc): i64
+	if (desc as usize) == 0 or desc.node_count == 0 or (desc.nodes as usize) == 0 or (desc.tris as usize) == 0 or (desc.tri_indices as usize) == 0 then
+		return ERR_INVALID
+	end
+	if not _aabb_overlap(&desc.nodes[0], &desc.qmin[0], &desc.qmax[0]) then return 0 end
+
+	local stk: [256]u32
+	local sp: u32 = 1
+	stk[0] = 0
+	local found: u64 = 0
+
+	while sp > 0 do
+		sp -= 1
+		local ni: u32 = stk[sp]
+		if ni >= desc.node_count then continue end
+		local nd: *const Bvh2Node = &desc.nodes[ni]
+		if nd.tri_count > 0 then
+			local first: u32 = nd.left_first
+			for k in 0 ..< nd.tri_count do
+				local t: *const TriAccel = &desc.tris[desc.tri_indices[first + k]]
+				local x0: f32 = t.v0[0]; local y0: f32 = t.v0[1]; local z0: f32 = t.v0[2]
+				local x1: f32 = x0 + t.e1[0]; local y1: f32 = y0 + t.e1[1]; local z1: f32 = z0 + t.e1[2]
+				local x2: f32 = x0 + t.e2[0]; local y2: f32 = y0 + t.e2[1]; local z2: f32 = z0 + t.e2[2]
+				local mnx: f32 = _f32_min(x0, _f32_min(x1, x2))
+				local mny: f32 = _f32_min(y0, _f32_min(y1, y2))
+				local mnz: f32 = _f32_min(z0, _f32_min(z1, z2))
+				local mxx: f32 = _f32_max(x0, _f32_max(x1, x2))
+				local mxy: f32 = _f32_max(y0, _f32_max(y1, y2))
+				local mxz: f32 = _f32_max(z0, _f32_max(z1, z2))
+				if mnx <= desc.qmax[0] and mxx >= desc.qmin[0]
+				and mny <= desc.qmax[1] and mxy >= desc.qmin[1]
+				and mnz <= desc.qmax[2] and mxz >= desc.qmin[2] then
+					if (desc.out_ids as usize) ~= 0 and found < (desc.out_cap as u64) then
+						desc.out_ids[found] = t.tri_id
+					end
+					found += 1
+				end
+			end
+		else
+			local c0: u32 = nd.left_first
+			if c0 >= desc.node_count or (c0 as u64) + 1 >= (desc.node_count as u64) then continue end
+			local c1: u32 = c0 + 1
+			if _aabb_overlap(&desc.nodes[c0], &desc.qmin[0], &desc.qmax[0]) and sp < 256 then
+				stk[sp] = c0; sp += 1
+			end
+			if _aabb_overlap(&desc.nodes[c1], &desc.qmin[0], &desc.qmax[0]) and sp < 256 then
+				stk[sp] = c1; sp += 1
+			end
+		end
+	end
+	return found as i64
+end
+
+end

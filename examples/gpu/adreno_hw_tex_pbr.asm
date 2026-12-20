@@ -1,8 +1,8 @@
 // examples/gpu/adreno_hw_tex_pbr.asm — Bare-Metal Adreno X1-85 TPL1 Hardware Texturing + Fragment PBR
 // ZERO Vulkan, ZERO OpenGL, ZERO D3D12, ZERO Mesa, ZERO libc!
 // 100% pure self-hosted Sapphire AArch64 assembly:
-//   1. Generates a 64x64 architectural tile RGBA8 texture via `std/gfx/image.asm`, compresses it
-//      losslessly to QOI (`encode_qoi`), and decodes it (`decode_qoi`) into Adreno GPU VRAM.
+//   1. Generates a 64x64 architectural tile RGBA8 texture via `std/image/proc.asm`, compresses it
+//      losslessly to QOI (`qoi.encode`), and decodes it (`qoi.decode`) into Adreno GPU VRAM.
 //   2. Declares a portable `shader vertex` + textured PBR `shader fragment` compiled AT ASSEMBLY TIME
 //      to BOTH bare-metal `adreno_a7xx` (Cat5 `sam.f32`) AND Khronos `spirv10` (`OpImageSampleImplicitLod`)!
 //   3. Drives Adreno A7xx hardware 3D rasterization + 8-varying VPC + TPL1 hardware bilinear texture
@@ -17,9 +17,11 @@ import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
-import "std/gfx/image.asm" as img
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/ppm.asm" as ppm
+import "std/image/types.asm" as it
+import "std/image/proc.asm" as iproc
+import "std/image/qoi.asm" as qoi
+import "std/math/math3d.asm" as m3d
+import "std/image/ppm.asm" as ppm
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
@@ -231,7 +233,9 @@ WS_EXT      = 512
 WS_TEXD     = 576
 WS_PM4      = 608
 WS_FENCE    = 640
-WS_IMGINFO  = 672
+WS_IMGINFO  = 2048
+WS_IMGDESC  = 2112
+WS_IMGLEN   = 2208
 WS_CMDBUF   = 704
 WS_VS_C     = 800
 WS_FS_C     = 864
@@ -316,17 +320,32 @@ _start:
     add x0, x19, WS_RAW_TEX
     mov x1, TEX_W
     mov x2, TEX_H
-    bl img.generate_pbr_tile
+    bl iproc.generate_pbr_tile
     cbz x0, .err_img
 
-    add x0, x19, WS_RAW_TEX
-    mov x1, TEX_W
-    mov x2, TEX_H
-    add x3, x19, WS_QOI_BUF
-    mov x4, 32768
-    bl img.encode_qoi
-    cbz x0, .err_img
-    mov x27, x0                         // qoi_bytes
+    add x0, x19, WS_IMGDESC
+    mov x1, it.EncodeDesc.SIZE
+    bl mem.zero
+    str xzr, [x19, WS_IMGLEN]
+    add x9, x19, WS_RAW_TEX
+    str x9, [x19, WS_IMGDESC + it.EncodeDesc.src]
+    add x9, x19, WS_QOI_BUF
+    str x9, [x19, WS_IMGDESC + it.EncodeDesc.dst]
+    mov x9, 32768
+    str x9, [x19, WS_IMGDESC + it.EncodeDesc.dst_capacity]
+    add x9, x19, WS_IMGLEN
+    str x9, [x19, WS_IMGDESC + it.EncodeDesc.out_bytes]
+    mov w9, TEX_W
+    str w9, [x19, WS_IMGDESC + it.EncodeDesc.width]
+    mov w9, TEX_H
+    str w9, [x19, WS_IMGDESC + it.EncodeDesc.height]
+    mov w9, it.FMT_RGBA8
+    str w9, [x19, WS_IMGDESC + it.EncodeDesc.src_format]
+    add x0, x19, WS_IMGDESC
+    bl qoi.encode
+    cbnz w0, .err_img
+    ldr x27, [x19, WS_IMGLEN]           // qoi_bytes
+    cbz x27, .err_img
 
     // 2. Open Adreno X1-85 GPU via /dev/dxg and allocate 2 MiB GPU slab
     mov x0, x19
@@ -414,13 +433,23 @@ _start:
     bl gmem.buf_fill_u32
 
     // 4. Decode QOI directly into Adreno GPU texture VRAM (`tex_buf.cpu_va`)!
-    add x0, x19, WS_QOI_BUF
-    mov x1, x27
-    ldr x2, [x19, WS_B_TEX + gt.GpuBuffer.cpu_va]
-    mov x3, 16384
-    add x4, x19, WS_IMGINFO
-    bl img.decode_qoi
-    cbz x0, .err_img
+    add x0, x19, WS_IMGDESC
+    mov x1, it.DecodeDesc.SIZE
+    bl mem.zero
+    add x9, x19, WS_QOI_BUF
+    str x9, [x19, WS_IMGDESC + it.DecodeDesc.src]
+    str x27, [x19, WS_IMGDESC + it.DecodeDesc.src_len]
+    ldr x9, [x19, WS_B_TEX + gt.GpuBuffer.cpu_va]
+    str x9, [x19, WS_IMGDESC + it.DecodeDesc.dst]
+    mov x9, 16384
+    str x9, [x19, WS_IMGDESC + it.DecodeDesc.dst_capacity]
+    add x9, x19, WS_IMGINFO
+    str x9, [x19, WS_IMGDESC + it.DecodeDesc.info_out]
+    mov w9, it.FMT_RGBA8
+    str w9, [x19, WS_IMGDESC + it.DecodeDesc.desired_format]
+    add x0, x19, WS_IMGDESC
+    bl qoi.decode
+    cbnz w0, .err_img
 
     add x0, x19, WS_RAW_TEX
     ldr x1, [x19, WS_B_TEX + gt.GpuBuffer.cpu_va]
@@ -449,7 +478,7 @@ _start:
     mov x2, CUBE_IDX_BYTES
     bl mem.copy
 
-    // 6. Compute MVP matrix via std/gfx/math3d.asm + copy FS PBR uniforms
+    // 6. Compute MVP matrix via std/math/math3d.asm + copy FS PBR uniforms
     add x0, x19, WS_MAT_P
     adr x1, f_fovy
     ldr s0, [x1, 0]
@@ -785,7 +814,8 @@ _start:
 emit mem.text
 emit fmt.text
 emit linux.text
-emit img.text
+emit iproc.text
+emit qoi.text
 emit m3d.text
 emit ppm.text
 emit gmem.text

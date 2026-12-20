@@ -1,0 +1,394 @@
+// std/math/noise.hydro — Layer 1: Freestanding Deterministic Noise Primitives
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, zero global state)
+// Regions: text
+
+module_version 1, 0, 0
+
+region text
+
+// ---- Private Helpers ----
+
+function _noise_mix64(h: u64): u64
+	local x: u64 = h
+	x ^= x >> 30
+	x *= 0xbf58476d1ce4e5b9
+	x ^= x >> 27
+	x *= 0x94d049bb133111eb
+	x ^= x >> 31
+	return x
+end
+
+function _noise_hash_u64(x: i64, y: i64, z: i64): u64
+	local h: u64 = (x as u64) * 0x9e3779b97f4a7c15
+	h ^= (y as u64) * 0xc2b2ae3d27d4eb4f
+	h ^= (z as u64) * 0x165667b19e3779f9
+	return _noise_mix64(h)
+end
+
+function _noise_unit_u64(h: u64): f64
+	local u: u64 = h >> 11
+	return (u as f64) * 1.1102230246251565e-16
+end
+
+function _noise_floor(x: f64): f64
+	if x ~= x then
+		return 0.0
+	end
+	if x >= 4503599627370496.0 then
+		return x
+	end
+	if x <= -4503599627370496.0 then
+		return x
+	end
+	local t: i64 = x as i64
+	local tf: f64 = t as f64
+	if tf > x then
+		return tf - 1.0
+	end
+	return tf
+end
+
+function _noise_finite(x: f64): bool
+	local d: f64 = x - x
+	return d == 0.0
+end
+
+function _noise_coord_ok(x: f64): bool
+	if not _noise_finite(x) then
+		return false
+	end
+	if x >= 9223372036854775808.0 or x <= -9223372036854775808.0 then
+		return false
+	end
+	return true
+end
+
+function _noise_sqrt(x: f64): f64
+	local out: f64 = 0.0
+	asm portable (in(v = x @ abi.arg0), out(r = out @ abi.ret0), clobber(abi.volatile, flags)) [=[
+		if_arch aarch64
+			fmov d0, @v
+			fsqrt d0, d0
+			fmov @r, d0
+		elseif_arch x86
+			movq xmm0, @v
+			sqrtsd xmm0, xmm0
+			movq @r, xmm0
+		end
+	]=]
+	return out
+end
+
+function _noise_fade(t: f64): f64
+	return t * t * t * (t * (t * 6.0 - 15.0) + 10.0)
+end
+
+function _noise_fade_d(t: f64): f64
+	local q: f64 = t * (1.0 - t)
+	return 30.0 * q * q
+end
+
+function _noise_lerp(a: f64, b: f64, t: f64): f64
+	return a + (b - a) * t
+end
+
+// ---- Exported API ----
+
+export function hash3(x: i64, y: i64, z: i64): f64
+	return _noise_unit_u64(_noise_hash_u64(x, y, z))
+end
+
+export function smoothstep(edge0: f64, edge1: f64, x: f64): f64
+	if x ~= x or edge0 ~= edge0 or edge1 ~= edge1 then
+		return 0.0
+	end
+	if edge0 == edge1 then
+		return 0.0
+	end
+	local t: f64 = (x - edge0) / (edge1 - edge0)
+	if t ~= t then
+		return 0.0
+	end
+	if t <= 0.0 then
+		return 0.0
+	end
+	if t >= 1.0 then
+		return 1.0
+	end
+	return t * t * (3.0 - 2.0 * t)
+end
+
+export function value_noise3(x: f64, y: f64, z: f64): f64
+	if not _noise_coord_ok(x) or not _noise_coord_ok(y) or not _noise_coord_ok(z) then
+		return 0.0
+	end
+	local px: f64 = _noise_floor(x)
+	local py: f64 = _noise_floor(y)
+	local pz: f64 = _noise_floor(z)
+	local ix: i64 = px as i64
+	local iy: i64 = py as i64
+	local iz: i64 = pz as i64
+	local tx: f64 = x - px
+	local ty: f64 = y - py
+	local tz: f64 = z - pz
+	local u: f64 = _noise_fade(tx)
+	local v: f64 = _noise_fade(ty)
+	local w: f64 = _noise_fade(tz)
+	local c000: f64 = hash3(ix, iy, iz)
+	local c100: f64 = hash3(ix + 1, iy, iz)
+	local c010: f64 = hash3(ix, iy + 1, iz)
+	local c110: f64 = hash3(ix + 1, iy + 1, iz)
+	local c001: f64 = hash3(ix, iy, iz + 1)
+	local c101: f64 = hash3(ix + 1, iy, iz + 1)
+	local c011: f64 = hash3(ix, iy + 1, iz + 1)
+	local c111: f64 = hash3(ix + 1, iy + 1, iz + 1)
+	local z0b: f64 = _noise_lerp(c000, c100, u)
+	local z0t: f64 = _noise_lerp(c010, c110, u)
+	local z1b: f64 = _noise_lerp(c001, c101, u)
+	local z1t: f64 = _noise_lerp(c011, c111, u)
+	local z0: f64 = _noise_lerp(z0b, z0t, v)
+	local z1: f64 = _noise_lerp(z1b, z1t, v)
+	return _noise_lerp(z0, z1, w)
+end
+
+export function value_noise3_grad(x: f64, y: f64, z: f64, out_grad3: *f64): f64
+	if not _noise_coord_ok(x) or not _noise_coord_ok(y) or not _noise_coord_ok(z) then
+		if out_grad3 ~= nil then
+			out_grad3[0] = 0.0
+			out_grad3[1] = 0.0
+			out_grad3[2] = 0.0
+		end
+		return 0.0
+	end
+	local px: f64 = _noise_floor(x)
+	local py: f64 = _noise_floor(y)
+	local pz: f64 = _noise_floor(z)
+	local ix: i64 = px as i64
+	local iy: i64 = py as i64
+	local iz: i64 = pz as i64
+	local tx: f64 = x - px
+	local ty: f64 = y - py
+	local tz: f64 = z - pz
+	local u: f64 = _noise_fade(tx)
+	local v: f64 = _noise_fade(ty)
+	local w: f64 = _noise_fade(tz)
+	local c000: f64 = hash3(ix, iy, iz)
+	local c100: f64 = hash3(ix + 1, iy, iz)
+	local c010: f64 = hash3(ix, iy + 1, iz)
+	local c110: f64 = hash3(ix + 1, iy + 1, iz)
+	local c001: f64 = hash3(ix, iy, iz + 1)
+	local c101: f64 = hash3(ix + 1, iy, iz + 1)
+	local c011: f64 = hash3(ix, iy + 1, iz + 1)
+	local c111: f64 = hash3(ix + 1, iy + 1, iz + 1)
+
+	local z0b: f64 = _noise_lerp(c000, c100, u)
+	local z0t: f64 = _noise_lerp(c010, c110, u)
+	local z1b: f64 = _noise_lerp(c001, c101, u)
+	local z1t: f64 = _noise_lerp(c011, c111, u)
+	local z0: f64 = _noise_lerp(z0b, z0t, v)
+	local z1: f64 = _noise_lerp(z1b, z1t, v)
+	local val: f64 = _noise_lerp(z0, z1, w)
+
+	local d000: f64 = c100 - c000
+	local d010: f64 = c110 - c010
+	local d001: f64 = c101 - c001
+	local d011: f64 = c111 - c011
+	local ddu0: f64 = _noise_lerp(d000, d010, v)
+	local ddu1: f64 = _noise_lerp(d001, d011, v)
+	local ddu: f64 = _noise_lerp(ddu0, ddu1, w)
+
+	local e000: f64 = c010 - c000
+	local e100: f64 = c110 - c100
+	local e001: f64 = c011 - c001
+	local e101: f64 = c111 - c101
+	local ddv0: f64 = _noise_lerp(e000, e100, u)
+	local ddv1: f64 = _noise_lerp(e001, e101, u)
+	local ddv: f64 = _noise_lerp(ddv0, ddv1, w)
+
+	local ddw: f64 = z1 - z0
+
+	local gx: f64 = ddu * _noise_fade_d(tx)
+	local gy: f64 = ddv * _noise_fade_d(ty)
+	local gz: f64 = ddw * _noise_fade_d(tz)
+
+	if out_grad3 ~= nil then
+		out_grad3[0] = gx
+		out_grad3[1] = gy
+		out_grad3[2] = gz
+	end
+	return val
+end
+
+export function fbm3(x: f64, y: f64, z: f64, octaves: u32): f64
+	if octaves == 0 then
+		return 0.0
+	end
+	local sum: f64 = 0.0
+	local norm: f64 = 0.0
+	local amp: f64 = 1.0
+	local px: f64 = x
+	local py: f64 = y
+	local pz: f64 = z
+	local i: u32 = 0
+	while i < octaves do
+		local n: f64 = value_noise3(px, py, pz)
+		sum += amp * n
+		norm += amp
+		i += 1
+		amp *= 0.5
+		px *= 2.0
+		py *= 2.0
+		pz *= 2.0
+		if amp == 0.0 then
+			break
+		end
+	end
+	if norm == 0.0 then
+		return 0.0
+	end
+	return sum / norm
+end
+
+export function fbm3_grad(p3: *const f64, octaves: u32, out_grad3: *f64): f64
+	if p3 == nil then
+		if out_grad3 ~= nil then
+			out_grad3[0] = 0.0
+			out_grad3[1] = 0.0
+			out_grad3[2] = 0.0
+		end
+		return 0.0
+	end
+	if octaves == 0 then
+		if out_grad3 ~= nil then
+			out_grad3[0] = 0.0
+			out_grad3[1] = 0.0
+			out_grad3[2] = 0.0
+		end
+		return 0.0
+	end
+	local px: f64 = p3[0]
+	local py: f64 = p3[1]
+	local pz: f64 = p3[2]
+	local sum: f64 = 0.0
+	local norm: f64 = 0.0
+	local amp: f64 = 1.0
+	local gx: f64 = 0.0
+	local gy: f64 = 0.0
+	local gz: f64 = 0.0
+	local lg: [3]f64
+	local i: u32 = 0
+	while i < octaves do
+		local n: f64 = value_noise3_grad(px, py, pz, &lg[0])
+		sum += amp * n
+		gx += lg[0]
+		gy += lg[1]
+		gz += lg[2]
+		norm += amp
+		i += 1
+		amp *= 0.5
+		px *= 2.0
+		py *= 2.0
+		pz *= 2.0
+		if amp == 0.0 then
+			break
+		end
+	end
+	if norm == 0.0 then
+		if out_grad3 ~= nil then
+			out_grad3[0] = 0.0
+			out_grad3[1] = 0.0
+			out_grad3[2] = 0.0
+		end
+		return 0.0
+	end
+	local inv: f64 = 1.0 / norm
+	if out_grad3 ~= nil then
+		out_grad3[0] = gx * inv
+		out_grad3[1] = gy * inv
+		out_grad3[2] = gz * inv
+	end
+	return sum * inv
+end
+
+export function ridged_fbm3(x: f64, y: f64, z: f64, octaves: u32): f64
+	if octaves == 0 then
+		return 0.0
+	end
+	local sum: f64 = 0.0
+	local norm: f64 = 0.0
+	local amp: f64 = 1.0
+	local px: f64 = x
+	local py: f64 = y
+	local pz: f64 = z
+	local i: u32 = 0
+	while i < octaves do
+		local n: f64 = value_noise3(px, py, pz)
+		local d: f64 = 2.0 * n - 1.0
+		if d < 0.0 then
+			d = -d
+		end
+		local ridge: f64 = 1.0 - d
+		sum += amp * ridge * ridge
+		norm += amp
+		i += 1
+		amp *= 0.5
+		px *= 2.0
+		py *= 2.0
+		pz *= 2.0
+		if amp == 0.0 then
+			break
+		end
+	end
+	if norm == 0.0 then
+		return 0.0
+	end
+	return sum / norm
+end
+
+export function voronoi3(x: f64, y: f64, z: f64): f64
+	if not _noise_coord_ok(x) or not _noise_coord_ok(y) or not _noise_coord_ok(z) then
+		return 0.0
+	end
+	local px: f64 = _noise_floor(x)
+	local py: f64 = _noise_floor(y)
+	local pz: f64 = _noise_floor(z)
+	local ix: i64 = px as i64
+	local iy: i64 = py as i64
+	local iz: i64 = pz as i64
+	local tx: f64 = x - px
+	local ty: f64 = y - py
+	local tz: f64 = z - pz
+	local best: f64 = 1.0e300
+	local j: i64 = -1
+	while j <= 1 do
+		local cx: i64 = ix + j
+		local k: i64 = -1
+		while k <= 1 do
+			local cy: i64 = iy + k
+			local l: i64 = -1
+			while l <= 1 do
+				local cz: i64 = iz + l
+				local h: u64 = _noise_hash_u64(cx, cy, cz)
+				local ox: f64 = _noise_unit_u64(_noise_mix64(h ^ 0x243f6a8885a308d3))
+				local oy: f64 = _noise_unit_u64(_noise_mix64(h ^ 0x13198a2e03707344))
+				local oz: f64 = _noise_unit_u64(_noise_mix64(h ^ 0xa4093822299f31d0))
+				local dx: f64 = (j as f64) + ox - tx
+				local dy: f64 = (k as f64) + oy - ty
+				local dz: f64 = (l as f64) + oz - tz
+				local d2: f64 = dx * dx + dy * dy + dz * dz
+				if d2 < best then
+					best = d2
+				end
+				l += 1
+			end
+			k += 1
+		end
+		j += 1
+	end
+	if best < 0.0 then
+		best = 0.0
+	end
+	return _noise_sqrt(best)
+end
+
+end

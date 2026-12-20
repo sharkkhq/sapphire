@@ -1,0 +1,840 @@
+// std/scene/gltf_export.hydro — Layer 1: Freestanding glTF 2.0 / GLB 2.0 Scene Exporter
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+// Regions: text (0 bytes emitted on import; all 6 ABIs)
+//
+// Complements std/scene/gltf.asm (reader) to provide full fast bidirectional glTF 2.0 / GLB 2.0 flow:
+//   - Multi-mesh / multi-node binary GLB 2.0 (12B header + 0x20-padded JSON + 0x00-padded BIN)
+//   - Interleaved f32 POSITION (with exact min/max bounds), NORMAL (supplied or auto-computed),
+//     optional TEXCOORD_0, automatic u16/u32 INDICES
+//   - PBR metallic-roughness + dynamic KHR_materials_transmission / ior / clearcoat / sheen / emissive_strength
+//   - KHR_lights_punctual (point, spot, directional) + perspective camera node with look-at quaternion
+
+module_version 1, 0, 0
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export const LIGHT_POINT:       u32 = 0
+export const LIGHT_SPOT:        u32 = 1
+export const LIGHT_DIRECTIONAL: u32 = 2
+
+export struct LightDesc
+	kind:           u32
+	_pad:           u32
+	pos:            [3]f32
+	dir:            [3]f32
+	color:          [3]f32
+	intensity:      f32
+	inner_cone_rad: f32
+	outer_cone_rad: f32
+end
+
+export struct CameraDesc
+	enabled:  u32
+	_pad:     u32
+	pos:      [3]f32
+	target:   [3]f32
+	yfov_rad: f32
+	aspect:   f32
+	znear:    f32
+	_pad2:    u32
+end
+
+export struct MeshDesc
+	pos_xyz:           *const f32   // 3 * vert_count f32 (Y-up glTF coords)
+	norm_xyz:          *const f32   // optional 3 * vert_count f32 (nil -> auto flat/smooth vertex normals via scratch)
+	uv:                *const f32   // optional 2 * vert_count f32
+	indices:           *const u32   // 3 * tri_count u32
+	vert_count:        u32
+	tri_count:         u32
+	base_rgba:         [4]f32
+	metallic:          f32
+	roughness:         f32
+	emissive_rgb:      [3]f32
+	emissive_strength: f32
+	transmission:      f32
+	ior:               f32
+	clearcoat:         f32
+	clearcoat_rough:   f32
+	sheen_rgb:         [3]f32
+	sheen_rough:       f32
+	name_z:            *const u8    // optional NUL-terminated node/mesh name
+end
+
+export struct SceneDesc
+	meshes:      *const MeshDesc
+	mesh_count:  u32
+	light_count: u32
+	lights:      *const LightDesc
+	camera:      *const CameraDesc
+	dst:         *u8
+	dst_cap:     u64
+	scratch:     *u8                // optional 12 * max(vert_count) bytes for auto normals when norm_xyz == nil
+	scratch_cap: u64
+end
+
+const assert(sizeof(LightDesc) == 56)
+const assert(sizeof(CameraDesc) == 48)
+const assert(sizeof(SceneDesc) == 64)
+
+region text
+
+function _wr_u16_le(p: *u8, off: u64, v: u16)
+	p[off]     = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+end
+
+function _wr_u32_le(p: *u8, off: u64, v: u32)
+	p[off]     = (v & 0xFF) as u8
+	p[off + 1] = ((v >> 8) & 0xFF) as u8
+	p[off + 2] = ((v >> 16) & 0xFF) as u8
+	p[off + 3] = ((v >> 24) & 0xFF) as u8
+end
+
+function _wr_f32_le(p: *u8, off: u64, v: f32)
+	local fv: f32 = v
+	local up: *const u32 = (&fv) as *const u32
+	_wr_u32_le(p, off, up[0])
+end
+
+function _sqrt_f64(x: f64): f64
+	if x <= 0.0 then return 0.0 end
+	local r: f64 = x
+	if r < 1.0 then r = 1.0 end
+	for _ in 0 ..< 16 do
+		r = 0.5 * (r + x / r)
+	end
+	return r
+end
+
+function _put_str(dst: *u8, cap: u64, pos: u64, s: *const u8, slen: u64): i64
+	if pos > cap or slen > cap - pos then return ERR_BUFFER end
+	for i in 0 ..< slen do dst[pos + i] = s[i] end
+	return (pos + slen) as i64
+end
+
+function _put_ch(dst: *u8, cap: u64, pos: u64, c: u8): i64
+	if pos >= cap then return ERR_BUFFER end
+	dst[pos] = c
+	return (pos + 1) as i64
+end
+
+function _put_u64(dst: *u8, cap: u64, pos: u64, v_in: u64): i64
+	local tmp: [24]u8
+	local n: u64 = 0
+	local v: u64 = v_in
+	if v == 0 then
+		tmp[0] = 48; n = 1
+	else
+		while v > 0 do
+			tmp[n] = (48 + (v % 10)) as u8
+			v /= 10
+			n += 1
+		end
+	end
+	if pos > cap or n > cap - pos then return ERR_BUFFER end
+	local p: u64 = pos
+	while n > 0 do
+		n -= 1
+		dst[p] = tmp[n]; p += 1
+	end
+	return p as i64
+end
+
+function _put_f64(dst: *u8, cap: u64, pos_in: u64, v_in: f64): i64
+	local pos: u64 = pos_in
+	local v: f64 = v_in
+	if not (v == v) then v = 0.0 end
+	if v < 0.0 then
+		if pos >= cap then return ERR_BUFFER end
+		dst[pos] = 45; pos += 1
+		v = -v
+	end
+	if v > 1.0e12 then v = 1.0e12 end
+	local scaled: u64 = (v * 1000000.0 + 0.5) as u64
+	local ipart: u64 = scaled / 1000000
+	local fpart: u64 = scaled % 1000000
+	local p2: i64 = _put_u64(dst, cap, pos, ipart)
+	if p2 < 0 then return p2 end
+	pos = p2 as u64
+	if fpart > 0 then
+		if pos + 7 > cap then return ERR_BUFFER end
+		dst[pos] = 46; pos += 1
+		local fbuf: [6]u8
+		local f: u64 = fpart
+		local k: i64 = 5
+		while k >= 0 do
+			fbuf[k as u64] = (48 + (f % 10)) as u8
+			f /= 10
+			k -= 1
+		end
+		local flen: u64 = 6
+		while flen > 1 and fbuf[flen - 1] == 48 do flen -= 1 end
+		for i in 0 ..< flen do dst[pos] = fbuf[i]; pos += 1 end
+	end
+	return pos as i64
+end
+
+function _put_json_str(dst: *u8, cap: u64, pos_in: u64, s_z: *const u8): i64
+	local p: i64 = _put_ch(dst, cap, pos_in, 34)
+	if p < 0 then return p end
+	if (s_z as usize) ~= 0 then
+		local i: u64 = 0
+		while s_z[i] ~= 0 and i < 128 do
+			local c: u8 = s_z[i]
+			if c == 34 or c == 92 or c < 32 then c = 95 end
+			p = _put_ch(dst, cap, p as u64, c)
+			if p < 0 then return p end
+			i += 1
+		end
+	end
+	return _put_ch(dst, cap, p as u64, 34)
+end
+
+function _align4(n: u64): u64
+	return (n + 3) & (~(3 as u64))
+end
+
+// Compute look-at unit quaternion (qx, qy, qz, qw) for glTF camera/light (-Z forward, +Y up)
+function _look_quat(dx: f64, dy: f64, dz: f64, out_q: *f64)
+	local flen: f64 = _sqrt_f64(dx * dx + dy * dy + dz * dz)
+	if flen < 1.0e-12 then
+		out_q[0] = 0.0; out_q[1] = 0.0; out_q[2] = 0.0; out_q[3] = 1.0
+		return
+	end
+	// glTF local -Z points along look dir => local +Z = -dir
+	local zx: f64 = -dx / flen; local zy: f64 = -dy / flen; local zz: f64 = -dz / flen
+	local ux: f64 = 0.0; local uy: f64 = 1.0; local uz: f64 = 0.0
+	if (zy > 0.999) or (zy < -0.999) then
+		uy = 0.0; uz = 1.0
+	end
+	// x = normalize(cross(up, z))
+	local xx: f64 = uy * zz - uz * zy
+	local xy: f64 = uz * zx - ux * zz
+	local xz: f64 = ux * zy - uy * zx
+	local xl: f64 = _sqrt_f64(xx * xx + xy * xy + xz * xz)
+	if xl < 1.0e-12 then
+		xx = 1.0; xy = 0.0; xz = 0.0
+	else
+		xx /= xl; xy /= xl; xz /= xl
+	end
+	// y = cross(z, x)
+	local yx: f64 = zy * xz - zz * xy
+	local yy: f64 = zz * xx - zx * xz
+	local yz: f64 = zx * xy - zy * xx
+	// Matrix columns = (x, y, z) -> quaternion via Shepperd's method
+	local tr: f64 = xx + yy + zz
+	local qx: f64 = 0.0; local qy: f64 = 0.0; local qz: f64 = 0.0; local qw: f64 = 1.0
+	if tr > 0.0 then
+		local s: f64 = 2.0 * _sqrt_f64(tr + 1.0)
+		qw = 0.25 * s
+		qx = (yz - zy) / s
+		qy = (zx - xz) / s
+		qz = (xy - yx) / s
+	elseif xx > yy and xx > zz then
+		local s: f64 = 2.0 * _sqrt_f64(1.0 + xx - yy - zz)
+		qw = (yz - zy) / s
+		qx = 0.25 * s
+		qy = (yx + xy) / s
+		qz = (zx + xz) / s
+	elseif yy > zz then
+		local s: f64 = 2.0 * _sqrt_f64(1.0 + yy - xx - zz)
+		qw = (zx - xz) / s
+		qx = (yx + xy) / s
+		qy = 0.25 * s
+		qz = (zy + yz) / s
+	else
+		local s: f64 = 2.0 * _sqrt_f64(1.0 + zz - xx - yy)
+		qw = (xy - yx) / s
+		qx = (zx + xz) / s
+		qy = (zy + yz) / s
+		qz = 0.25 * s
+	end
+	local ql: f64 = _sqrt_f64(qx * qx + qy * qy + qz * qz + qw * qw)
+	if ql > 1.0e-12 then
+		qx /= ql; qy /= ql; qz /= ql; qw /= ql
+	end
+	out_q[0] = qx; out_q[1] = qy; out_q[2] = qz; out_q[3] = qw
+end
+
+export function encode_bound(desc: *const SceneDesc): u64
+	if (desc as usize) == 0 or desc.mesh_count == 0 or (desc.meshes as usize) == 0 then
+		return 0
+	end
+	local bin_sz: u64 = 0
+	local json_est: u64 = 2048
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		local vc: u64 = m.vert_count as u64
+		local tc: u64 = m.tri_count as u64
+		if vc > 0x05000000 or tc > 0x05000000 then return 0 end
+		bin_sz += _align4(vc * 12)      // POSITION
+		bin_sz += _align4(vc * 12)      // NORMAL
+		if (m.uv as usize) ~= 0 then
+			bin_sz += _align4(vc * 8)   // TEXCOORD_0
+		end
+		local idx_b: u64 = 4
+		if vc <= 65535 then idx_b = 2 end
+		bin_sz += _align4(tc * 3 * idx_b)
+		json_est += 2048
+	end
+	json_est += (desc.light_count as u64) * 512 + 512
+	return 28 + _align4(json_est) + _align4(bin_sz)
+end
+
+export function encode(desc: *const SceneDesc): i64
+	if (desc as usize) == 0 or desc.mesh_count == 0 or (desc.meshes as usize) == 0 or (desc.dst as usize) == 0 then
+		return ERR_INVALID
+	end
+	local dst: *u8 = desc.dst
+	local cap: u64 = desc.dst_cap
+	if cap < 64 then return ERR_BUFFER end
+
+	// 1. Pre-validate meshes, compute BIN layout size & extension flags
+	local total_bin: u64 = 0
+	local use_trans: bool = false
+	local use_ior: bool = false
+	local use_cc: bool = false
+	local use_sheen: bool = false
+	local use_emstr: bool = false
+	local use_lights: bool = desc.light_count > 0 and (desc.lights as usize) ~= 0
+
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		if m.vert_count == 0 or m.tri_count == 0 or (m.pos_xyz as usize) == 0 or (m.indices as usize) == 0 then
+			return ERR_INVALID
+		end
+		local vc: u64 = m.vert_count as u64
+		local tc: u64 = m.tri_count as u64
+		if vc > 0x05000000 or tc > 0x05000000 then return ERR_OVERFLOW end
+		if (m.norm_xyz as usize) == 0 then
+			if (desc.scratch as usize) == 0 or desc.scratch_cap < vc * 12 then
+				return ERR_BUFFER
+			end
+		end
+		total_bin += _align4(vc * 12) + _align4(vc * 12)
+		if (m.uv as usize) ~= 0 then total_bin += _align4(vc * 8) end
+		local idx_b: u64 = 4
+		if vc <= 65535 then idx_b = 2 end
+		total_bin += _align4(tc * 3 * idx_b)
+		if m.transmission > 0.0001 then use_trans = true end
+		if m.ior > 0.0001 and ((m.ior - 1.5) > 0.0001 or (1.5 - m.ior) > 0.0001) then use_ior = true end
+		if m.clearcoat > 0.0001 then use_cc = true end
+		if m.sheen_rgb[0] > 0.0001 or m.sheen_rgb[1] > 0.0001 or m.sheen_rgb[2] > 0.0001 then use_sheen = true end
+		if m.emissive_strength > 1.0001 then use_emstr = true end
+	end
+
+	// 2. Build JSON chunk starting at offset 20 (12B GLB header + 8B JSON chunk header)
+	local p: i64 = 20
+	p = _put_str(dst, cap, p as u64, "{\"asset\":{\"version\":\"2.0\",\"generator\":\"sapphire-gltf\"},", 55)
+	if p < 0 then return p end
+
+	// Optional extensionsUsed
+	if use_trans or use_ior or use_cc or use_sheen or use_emstr or use_lights then
+		p = _put_str(dst, cap, p as u64, "\"extensionsUsed\":[", 18); if p < 0 then return p end
+		local first_e: bool = true
+		if use_trans then
+			p = _put_str(dst, cap, p as u64, "\"KHR_materials_transmission\"", 28); if p < 0 then return p end
+			first_e = false
+		end
+		if use_ior then
+			if not first_e then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "\"KHR_materials_ior\"", 19); if p < 0 then return p end
+			first_e = false
+		end
+		if use_cc then
+			if not first_e then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "\"KHR_materials_clearcoat\"", 25); if p < 0 then return p end
+			first_e = false
+		end
+		if use_sheen then
+			if not first_e then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "\"KHR_materials_sheen\"", 21); if p < 0 then return p end
+			first_e = false
+		end
+		if use_emstr then
+			if not first_e then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "\"KHR_materials_emissive_strength\"", 33); if p < 0 then return p end
+			first_e = false
+		end
+		if use_lights then
+			if not first_e then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "\"KHR_lights_punctual\"", 21); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, "],", 2); if p < 0 then return p end
+	end
+
+	// Scene + nodes list
+	local has_cam: bool = (desc.camera as usize) ~= 0 and desc.camera.enabled ~= 0
+	local n_nodes: u64 = desc.mesh_count as u64
+	if use_lights then n_nodes += desc.light_count as u64 end
+	if has_cam then n_nodes += 1 end
+
+	p = _put_str(dst, cap, p as u64, "\"scene\":0,\"scenes\":[{\"nodes\":[", 30); if p < 0 then return p end
+	for ni in 0 ..< n_nodes do
+		if ni > 0 then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		p = _put_u64(dst, cap, p as u64, ni); if p < 0 then return p end
+	end
+	p = _put_str(dst, cap, p as u64, "]}],\"nodes\":[", 13); if p < 0 then return p end
+
+	local node_first: bool = true
+	for mi in 0 ..< desc.mesh_count do
+		if not node_first then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		node_first = false
+		p = _put_str(dst, cap, p as u64, "{\"mesh\":", 8); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, mi as u64); if p < 0 then return p end
+		local nm: *const u8 = desc.meshes[mi].name_z
+		if (nm as usize) ~= 0 and nm[0] ~= 0 then
+			p = _put_str(dst, cap, p as u64, ",\"name\":", 8); if p < 0 then return p end
+			p = _put_json_str(dst, cap, p as u64, nm); if p < 0 then return p end
+		end
+		p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+	end
+	if use_lights then
+		for li in 0 ..< desc.light_count do
+			local lt: *const LightDesc = &desc.lights[li]
+			if not node_first then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			node_first = false
+			p = _put_str(dst, cap, p as u64, "{\"translation\":[", 16); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.pos[0] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.pos[1] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.pos[2] as f64); if p < 0 then return p end
+			local q: [4]f64
+			_look_quat(lt.dir[0] as f64, lt.dir[1] as f64, lt.dir[2] as f64, &q[0])
+			p = _put_str(dst, cap, p as u64, "],\"rotation\":[", 14); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, q[0]); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, q[1]); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, q[2]); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, q[3]); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, "],\"extensions\":{\"KHR_lights_punctual\":{\"light\":", 47); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, li as u64); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, "}}}", 3); if p < 0 then return p end
+		end
+	end
+	if has_cam then
+		local cm: *const CameraDesc = desc.camera
+		if not node_first then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		p = _put_str(dst, cap, p as u64, "{\"camera\":0,\"translation\":[", 27); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, cm.pos[0] as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, cm.pos[1] as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, cm.pos[2] as f64); if p < 0 then return p end
+		local q: [4]f64
+		_look_quat((cm.target[0] - cm.pos[0]) as f64, (cm.target[1] - cm.pos[1]) as f64, (cm.target[2] - cm.pos[2]) as f64, &q[0])
+		p = _put_str(dst, cap, p as u64, "],\"rotation\":[", 14); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, q[0]); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, q[1]); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, q[2]); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, q[3]); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "]}", 2); if p < 0 then return p end
+	end
+	p = _put_str(dst, cap, p as u64, "],", 2); if p < 0 then return p end
+
+	// Cameras
+	if has_cam then
+		local cm: *const CameraDesc = desc.camera
+		local yfov: f64 = cm.yfov_rad as f64
+		if yfov <= 0.01 then yfov = 0.785398 end
+		local znear: f64 = cm.znear as f64
+		if znear <= 0.0 then znear = 0.01 end
+		p = _put_str(dst, cap, p as u64, "\"cameras\":[{\"type\":\"perspective\",\"perspective\":{\"yfov\":", 55); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, yfov); if p < 0 then return p end
+		if cm.aspect > 0.01 then
+			p = _put_str(dst, cap, p as u64, ",\"aspectRatio\":", 15); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, cm.aspect as f64); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, ",\"znear\":", 9); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, znear); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "}}],", 4); if p < 0 then return p end
+	end
+
+	// Extensions (KHR_lights_punctual)
+	if use_lights then
+		p = _put_str(dst, cap, p as u64, "\"extensions\":{\"KHR_lights_punctual\":{\"lights\":[", 47); if p < 0 then return p end
+		for li in 0 ..< desc.light_count do
+			local lt: *const LightDesc = &desc.lights[li]
+			if li > 0 then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+			p = _put_str(dst, cap, p as u64, "{\"type\":", 8); if p < 0 then return p end
+			if lt.kind == LIGHT_DIRECTIONAL then
+				p = _put_str(dst, cap, p as u64, "\"directional\"", 13); if p < 0 then return p end
+			elseif lt.kind == LIGHT_SPOT then
+				p = _put_str(dst, cap, p as u64, "\"spot\",\"spot\":{\"innerConeAngle\":", 32); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, lt.inner_cone_rad as f64); if p < 0 then return p end
+				p = _put_str(dst, cap, p as u64, ",\"outerConeAngle\":", 18); if p < 0 then return p end
+				local oc: f64 = lt.outer_cone_rad as f64
+				if oc <= 0.01 then oc = 0.785398 end
+				p = _put_f64(dst, cap, p as u64, oc); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+			else
+				p = _put_str(dst, cap, p as u64, "\"point\"", 7); if p < 0 then return p end
+			end
+			p = _put_str(dst, cap, p as u64, ",\"color\":[", 10); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.color[0] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.color[1] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.color[2] as f64); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, "],\"intensity\":", 14); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, lt.intensity as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, "]}},", 4); if p < 0 then return p end
+	end
+
+	// Materials
+	p = _put_str(dst, cap, p as u64, "\"materials\":[", 13); if p < 0 then return p end
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		if mi > 0 then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		p = _put_str(dst, cap, p as u64, "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[", 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.base_rgba[0] as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.base_rgba[1] as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.base_rgba[2] as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.base_rgba[3] as f64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "],\"metallicFactor\":", 19); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.metallic as f64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"roughnessFactor\":", 19); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, m.roughness as f64); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+		if m.base_rgba[3] < 0.999 then
+			p = _put_str(dst, cap, p as u64, ",\"alphaMode\":\"BLEND\"", 20); if p < 0 then return p end
+		end
+		if m.emissive_rgb[0] > 0.0001 or m.emissive_rgb[1] > 0.0001 or m.emissive_rgb[2] > 0.0001 then
+			p = _put_str(dst, cap, p as u64, ",\"emissiveFactor\":[", 19); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, m.emissive_rgb[0] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, m.emissive_rgb[1] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+			p = _put_f64(dst, cap, p as u64, m.emissive_rgb[2] as f64); if p < 0 then return p end
+			p = _put_ch(dst, cap, p as u64, 93); if p < 0 then return p end
+		end
+		local mt: bool = m.transmission > 0.0001
+		local mior: bool = m.ior > 0.0001 and ((m.ior - 1.5) > 0.0001 or (1.5 - m.ior) > 0.0001)
+		local mcc: bool = m.clearcoat > 0.0001
+		local msh: bool = m.sheen_rgb[0] > 0.0001 or m.sheen_rgb[1] > 0.0001 or m.sheen_rgb[2] > 0.0001
+		local mem: bool = m.emissive_strength > 1.0001
+		if mt or mior or mcc or msh or mem then
+			p = _put_str(dst, cap, p as u64, ",\"extensions\":{", 15); if p < 0 then return p end
+			local fm: bool = true
+			if mt then
+				p = _put_str(dst, cap, p as u64, "\"KHR_materials_transmission\":{\"transmissionFactor\":", 51); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.transmission as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+				fm = false
+			end
+			if mior then
+				if not fm then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+				p = _put_str(dst, cap, p as u64, "\"KHR_materials_ior\":{\"ior\":", 27); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.ior as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+				fm = false
+			end
+			if mcc then
+				if not fm then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+				p = _put_str(dst, cap, p as u64, "\"KHR_materials_clearcoat\":{\"clearcoatFactor\":", 45); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.clearcoat as f64); if p < 0 then return p end
+				p = _put_str(dst, cap, p as u64, ",\"clearcoatRoughnessFactor\":", 28); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.clearcoat_rough as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+				fm = false
+			end
+			if msh then
+				if not fm then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+				p = _put_str(dst, cap, p as u64, "\"KHR_materials_sheen\":{\"sheenColorFactor\":[", 43); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.sheen_rgb[0] as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.sheen_rgb[1] as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.sheen_rgb[2] as f64); if p < 0 then return p end
+				p = _put_str(dst, cap, p as u64, "],\"sheenRoughnessFactor\":", 25); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.sheen_rough as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+				fm = false
+			end
+			if mem then
+				if not fm then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+				p = _put_str(dst, cap, p as u64, "\"KHR_materials_emissive_strength\":{\"emissiveStrength\":", 54); if p < 0 then return p end
+				p = _put_f64(dst, cap, p as u64, m.emissive_strength as f64); if p < 0 then return p end
+				p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+			end
+			p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+		end
+		p = _put_ch(dst, cap, p as u64, 125); if p < 0 then return p end
+	end
+	p = _put_str(dst, cap, p as u64, "],\"meshes\":[", 12); if p < 0 then return p end
+
+	// Meshes (accessor indices assigned sequentially: POS, NORM, [UV], INDICES)
+	local acc_cur: u64 = 0
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		if mi > 0 then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		local a_pos: u64 = acc_cur; acc_cur += 1
+		local a_nrm: u64 = acc_cur; acc_cur += 1
+		local a_uv: u64 = 0
+		local has_uv: bool = (m.uv as usize) ~= 0
+		if has_uv then a_uv = acc_cur; acc_cur += 1 end
+		local a_idx: u64 = acc_cur; acc_cur += 1
+
+		p = _put_str(dst, cap, p as u64, "{\"primitives\":[{\"attributes\":{\"POSITION\":", 41); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, a_pos); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"NORMAL\":", 10); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, a_nrm); if p < 0 then return p end
+		if has_uv then
+			p = _put_str(dst, cap, p as u64, ",\"TEXCOORD_0\":", 14); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, a_uv); if p < 0 then return p end
+		end
+		p = _put_str(dst, cap, p as u64, "},\"indices\":", 12); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, a_idx); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"material\":", 12); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, mi as u64); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "}]}", 3); if p < 0 then return p end
+	end
+	p = _put_str(dst, cap, p as u64, "],\"accessors\":[", 15); if p < 0 then return p end
+
+	// Accessors (1:1 with bufferViews)
+	local bv_idx: u64 = 0
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		local vc: u64 = m.vert_count as u64
+		local tc: u64 = m.tri_count as u64
+		// Compute exact POSITION min/max (ignoring non-finite NaN coordinates)
+		local mnx: f64 = 0.0; local mny: f64 = 0.0; local mnz: f64 = 0.0
+		local mxx: f64 = 0.0; local mxy: f64 = 0.0; local mxz: f64 = 0.0
+		local have_b: bool = false
+		for vi in 0 ..< vc do
+			local x: f64 = m.pos_xyz[vi * 3] as f64
+			local y: f64 = m.pos_xyz[vi * 3 + 1] as f64
+			local z: f64 = m.pos_xyz[vi * 3 + 2] as f64
+			if x == x and y == y and z == z then
+				if not have_b then
+					mnx = x; mxx = x; mny = y; mxy = y; mnz = z; mxz = z
+					have_b = true
+				else
+					if x < mnx then mnx = x elseif x > mxx then mxx = x end
+					if y < mny then mny = y elseif y > mxy then mxy = y end
+					if z < mnz then mnz = z elseif z > mxz then mxz = z end
+				end
+			end
+		end
+		if bv_idx > 0 then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		// POSITION
+		p = _put_str(dst, cap, p as u64, "{\"bufferView\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, bv_idx); if p < 0 then return p end; bv_idx += 1
+		p = _put_str(dst, cap, p as u64, ",\"componentType\":5126,\"count\":", 30); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, vc); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"type\":\"VEC3\",\"min\":[", 22); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mnx); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mny); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mnz); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "],\"max\":[", 9); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mxx); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mxy); if p < 0 then return p end
+		p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end
+		p = _put_f64(dst, cap, p as u64, mxz); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, "]},", 3); if p < 0 then return p end
+		// NORMAL
+		p = _put_str(dst, cap, p as u64, "{\"bufferView\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, bv_idx); if p < 0 then return p end; bv_idx += 1
+		p = _put_str(dst, cap, p as u64, ",\"componentType\":5126,\"count\":", 30); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, vc); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"type\":\"VEC3\"},", 16); if p < 0 then return p end
+		// optional TEXCOORD_0
+		if (m.uv as usize) ~= 0 then
+			p = _put_str(dst, cap, p as u64, "{\"bufferView\":", 14); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, bv_idx); if p < 0 then return p end; bv_idx += 1
+			p = _put_str(dst, cap, p as u64, ",\"componentType\":5126,\"count\":", 30); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, vc); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, ",\"type\":\"VEC2\"},", 16); if p < 0 then return p end
+		end
+		// INDICES
+		local ctype: u64 = 5125
+		if vc <= 65535 then ctype = 5123 end
+		p = _put_str(dst, cap, p as u64, "{\"bufferView\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, bv_idx); if p < 0 then return p end; bv_idx += 1
+		p = _put_str(dst, cap, p as u64, ",\"componentType\":", 17); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, ctype); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"count\":", 9); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, tc * 3); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"type\":\"SCALAR\"}", 17); if p < 0 then return p end
+	end
+	p = _put_str(dst, cap, p as u64, "],\"bufferViews\":[", 17); if p < 0 then return p end
+
+	// BufferViews
+	local boff: u64 = 0
+	local first_bv: bool = true
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		local vc: u64 = m.vert_count as u64
+		local tc: u64 = m.tri_count as u64
+		local pbytes: u64 = vc * 12
+		if not first_bv then p = _put_ch(dst, cap, p as u64, 44); if p < 0 then return p end end
+		first_bv = false
+		// POSITION
+		p = _put_str(dst, cap, p as u64, "{\"buffer\":0,\"byteOffset\":", 25); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, boff); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"byteLength\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, pbytes); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"target\":34962},", 17); if p < 0 then return p end
+		boff += _align4(pbytes)
+		// NORMAL
+		p = _put_str(dst, cap, p as u64, "{\"buffer\":0,\"byteOffset\":", 25); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, boff); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"byteLength\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, pbytes); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"target\":34962},", 17); if p < 0 then return p end
+		boff += _align4(pbytes)
+		// optional UV
+		if (m.uv as usize) ~= 0 then
+			local ubytes: u64 = vc * 8
+			p = _put_str(dst, cap, p as u64, "{\"buffer\":0,\"byteOffset\":", 25); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, boff); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, ",\"byteLength\":", 14); if p < 0 then return p end
+			p = _put_u64(dst, cap, p as u64, ubytes); if p < 0 then return p end
+			p = _put_str(dst, cap, p as u64, ",\"target\":34962},", 17); if p < 0 then return p end
+			boff += _align4(ubytes)
+		end
+		// INDICES
+		local idx_b: u64 = 4
+		if vc <= 65535 then idx_b = 2 end
+		local ibytes: u64 = tc * 3 * idx_b
+		p = _put_str(dst, cap, p as u64, "{\"buffer\":0,\"byteOffset\":", 25); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, boff); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"byteLength\":", 14); if p < 0 then return p end
+		p = _put_u64(dst, cap, p as u64, ibytes); if p < 0 then return p end
+		p = _put_str(dst, cap, p as u64, ",\"target\":34963}", 16); if p < 0 then return p end
+		boff += _align4(ibytes)
+	end
+
+	p = _put_str(dst, cap, p as u64, "],\"buffers\":[{\"byteLength\":", 27); if p < 0 then return p end
+	p = _put_u64(dst, cap, p as u64, total_bin); if p < 0 then return p end
+	p = _put_str(dst, cap, p as u64, "}]}", 3); if p < 0 then return p end
+
+	// Pad JSON chunk with 0x20 to 4-byte boundary
+	local json_end: u64 = p as u64
+	while (json_end & 3) ~= 0 do
+		if json_end >= cap then return ERR_BUFFER end
+		dst[json_end] = 32
+		json_end += 1
+	end
+	local json_len: u64 = json_end - 20
+	if json_len > 0xFFFFFFFF or total_bin > 0xFFFFFFFF then return ERR_OVERFLOW end
+
+	// Check total output buffer capacity
+	local total_len: u64 = json_end + 8 + total_bin
+	if total_len > cap or total_len > 0xFFFFFFFF then return ERR_BUFFER end
+
+	// Write GLB header + JSON chunk header + BIN chunk header
+	_wr_u32_le(dst, 0, 0x46546C67)         // "glTF"
+	_wr_u32_le(dst, 4, 2)                  // version 2
+	_wr_u32_le(dst, 8, total_len as u32)
+	_wr_u32_le(dst, 12, json_len as u32)
+	_wr_u32_le(dst, 16, 0x4E4F534A)        // "JSON"
+	_wr_u32_le(dst, json_end, total_bin as u32)
+	_wr_u32_le(dst, json_end + 4, 0x004E4942) // "BIN\0"
+
+	// 3. Stream BIN chunk payloads
+	local wp: u64 = json_end + 8
+	for mi in 0 ..< desc.mesh_count do
+		local m: *const MeshDesc = &desc.meshes[mi]
+		local vc: u64 = m.vert_count as u64
+		local tc: u64 = m.tri_count as u64
+		// POSITION
+		for vi in 0 ..< vc * 3 do
+			_wr_f32_le(dst, wp, m.pos_xyz[vi])
+			wp += 4
+		end
+		// NORMAL (supplied or area-weighted smooth vertex normals into scratch)
+		if (m.norm_xyz as usize) ~= 0 then
+			for vi in 0 ..< vc * 3 do
+				_wr_f32_le(dst, wp, m.norm_xyz[vi])
+				wp += 4
+			end
+		else
+			local nbuf: *f32 = desc.scratch as *f32
+			for vi in 0 ..< vc * 3 do nbuf[vi] = 0.0 end
+			for ti in 0 ..< tc do
+				local a: u32 = m.indices[ti * 3]
+				local b: u32 = m.indices[ti * 3 + 1]
+				local c: u32 = m.indices[ti * 3 + 2]
+				if a >= m.vert_count or b >= m.vert_count or c >= m.vert_count then return ERR_INVALID end
+				local x0: f64 = m.pos_xyz[(a as u64) * 3] as f64
+				local y0: f64 = m.pos_xyz[(a as u64) * 3 + 1] as f64
+				local z0: f64 = m.pos_xyz[(a as u64) * 3 + 2] as f64
+				local e1x: f64 = (m.pos_xyz[(b as u64) * 3] as f64) - x0
+				local e1y: f64 = (m.pos_xyz[(b as u64) * 3 + 1] as f64) - y0
+				local e1z: f64 = (m.pos_xyz[(b as u64) * 3 + 2] as f64) - z0
+				local e2x: f64 = (m.pos_xyz[(c as u64) * 3] as f64) - x0
+				local e2y: f64 = (m.pos_xyz[(c as u64) * 3 + 1] as f64) - y0
+				local e2z: f64 = (m.pos_xyz[(c as u64) * 3 + 2] as f64) - z0
+				local nx: f32 = (e1y * e2z - e1z * e2y) as f32
+				local ny: f32 = (e1z * e2x - e1x * e2z) as f32
+				local nz: f32 = (e1x * e2y - e1y * e2x) as f32
+				nbuf[(a as u64) * 3] += nx; nbuf[(a as u64) * 3 + 1] += ny; nbuf[(a as u64) * 3 + 2] += nz
+				nbuf[(b as u64) * 3] += nx; nbuf[(b as u64) * 3 + 1] += ny; nbuf[(b as u64) * 3 + 2] += nz
+				nbuf[(c as u64) * 3] += nx; nbuf[(c as u64) * 3 + 1] += ny; nbuf[(c as u64) * 3 + 2] += nz
+			end
+			for vi in 0 ..< vc do
+				local nx: f64 = nbuf[vi * 3] as f64
+				local ny: f64 = nbuf[vi * 3 + 1] as f64
+				local nz: f64 = nbuf[vi * 3 + 2] as f64
+				local l2: f64 = nx * nx + ny * ny + nz * nz
+				if l2 > 1.0e-30 then
+					local inv: f64 = 1.0 / _sqrt_f64(l2)
+					nx *= inv; ny *= inv; nz *= inv
+				else
+					nx = 0.0; ny = 1.0; nz = 0.0
+				end
+				_wr_f32_le(dst, wp,     nx as f32)
+				_wr_f32_le(dst, wp + 4, ny as f32)
+				_wr_f32_le(dst, wp + 8, nz as f32)
+				wp += 12
+			end
+		end
+		// optional TEXCOORD_0
+		if (m.uv as usize) ~= 0 then
+			for vi in 0 ..< vc * 2 do
+				_wr_f32_le(dst, wp, m.uv[vi])
+				wp += 4
+			end
+		end
+		// INDICES
+		if vc <= 65535 then
+			for ii in 0 ..< tc * 3 do
+				local idx: u32 = m.indices[ii]
+				if idx >= m.vert_count then return ERR_INVALID end
+				_wr_u16_le(dst, wp, idx as u16)
+				wp += 2
+			end
+			while (wp & 3) ~= 0 do
+				dst[wp] = 0; wp += 1
+			end
+		else
+			for ii in 0 ..< tc * 3 do
+				local idx: u32 = m.indices[ii]
+				if idx >= m.vert_count then return ERR_INVALID end
+				_wr_u32_le(dst, wp, idx)
+				wp += 4
+			end
+		end
+	end
+	return total_len as i64
+end
+
+end

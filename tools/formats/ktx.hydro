@@ -5,8 +5,8 @@
 module_version 1, 0, 0
 
 import "std/image/types.asm" as it
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tex_codec
 import "std/compress/zstd.asm" as zstd
 import "std/compress/deflate.asm" as deflate
 

@@ -37,8 +37,8 @@ import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11
 import "std/os/linux_window.asm" as lwin
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/math3d.asm" as m3d
+import "std/font/font5x7.asm" as f57
+import "std/math/math3d.asm" as m3d
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/backend.asm" as gpu

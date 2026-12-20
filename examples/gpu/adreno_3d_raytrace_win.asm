@@ -27,8 +27,8 @@ import "std/mem.asm" as mem
 import "std/cli.asm" as cli
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/ppm.asm" as ppm
+import "std/math/math3d.asm" as m3d
+import "std/image/ppm.asm" as ppm
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/compute.asm" as cs

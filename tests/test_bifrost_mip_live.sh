@@ -21,7 +21,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 cat > "$TMP/mip_rt.hydro" <<'EOF'
 import "std/mem.asm" as smem
-import "std/gfx/tex.asm" as tex
+import "std/image/tex.asm" as tex
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa

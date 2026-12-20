@@ -37,6 +37,7 @@ contract _hydro_cb_39
 					end
 
 					module_version 1, 0, 0
+					import "std/image/types.asm" as it
 					if_arch x86
 						contract _ptr_const_add
 							inputs    abi.arg0, abi.arg1

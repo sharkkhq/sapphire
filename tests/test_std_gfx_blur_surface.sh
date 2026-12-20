@@ -16,13 +16,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Zero-Byte Import & 6-ABI Proofs (blur.asm + surface.asm) ==="
 cat > "$TMP/imp_only.asm" <<'EOF'
-import "std/gfx/blur.asm" as blur
-import "std/gfx/surface.asm" as surf
+import "std/draw2d/blur.asm" as blur
+import "std/draw2d/surface.asm" as surf
 EOF
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
 	"$SAPPHIRE" build --target "$abi" "$TMP/imp_only.asm" -o "$TMP/imp_$abi.bin"
 	[ "$(wc -c < "$TMP/imp_$abi.bin")" -eq 0 ] || { echo "FAIL: 0-byte import on $abi"; exit 1; }
-	for mod in std/gfx/blur.asm std/gfx/surface.asm; do
+	for mod in std/draw2d/blur.asm std/draw2d/surface.asm; do
 		out="$("$SAPPHIRE" check --target "$abi" --check-unemitted --std-pin --pin-safe --lint --fmt "$mod")"
 		echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || {
 			echo "FAIL: 6-ABI check on $mod ($abi):"
@@ -35,10 +35,10 @@ echo "  PASS: 0-byte import & 100% contracts PROVEN (0 findings) across all 6 AB
 
 echo "=== 2. Dual-Arch Runtime & Cross-Arch Bit-Parity Tests ==="
 cat > "$TMP/suite.hydro" <<'EOF'
-import "std/gfx/blit.asm" as blit
-import "std/gfx/color.asm" as col
-import "std/gfx/blur.asm" as blur
-import "std/gfx/surface.asm" as surf
+import "std/draw2d/blit.asm" as blit
+import "std/draw2d/color.asm" as col
+import "std/draw2d/blur.asm" as blur
+import "std/draw2d/surface.asm" as surf
 
 export struct GfxArena
 	fb:       [4096]u32        // 64x64 primary ARGB framebuffer
@@ -235,11 +235,11 @@ EOF
 cat > "$TMP/harness.asm" <<EOF
 import "std/host_exe.asm" as hex
 import "std/abi/linux.asm" as lsys
-import "std/math_fixed.asm" as mf
-import "std/gfx/blit.asm" as blit
-import "std/gfx/color.asm" as col
-import "std/gfx/blur.asm" as blur
-import "std/gfx/surface.asm" as surf
+import "std/math/fixed.asm" as mf
+import "std/draw2d/blit.asm" as blit
+import "std/draw2d/color.asm" as col
+import "std/draw2d/blur.asm" as blur
+import "std/draw2d/surface.asm" as surf
 import "$TMP/suite.asm" as suite
 
 org hex.ORG_BASE

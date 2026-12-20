@@ -124,12 +124,12 @@ EOF
 org 0x100000000
 import "std/abi/macho64.asm" as mo
 import "std/abi/darwin.asm" as dsys
-import "std/simd/cpu.asm" as cpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/f16.asm" as sf16
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as cpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/vec_f16.asm" as sf16
+import "std/math/gemm.asm" as sgemm
 import "std/os/macos_window.asm" as macwin
 
 mach_hdr:

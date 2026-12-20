@@ -1,0 +1,798 @@
+// std/video/y4m.hydro — Layer 1: Freestanding Streaming YUV4MPEG2 (4:2:0) Encoder
+// Dependencies: none (zero OS imports, zero syscalls, zero hidden allocation, zero global state)
+// Regions: text
+
+module_version 1, 0, 0
+
+export const ERR_INVALID: i64 = -1
+export const ERR_EOF:     i64 = -2
+export const ERR_BUFFER:  i64 = -4
+
+export struct Y4mInfo
+	width:      u32
+	height:     u32
+	fps_num:    u32
+	fps_den:    u32
+	header_len: u64
+	chroma:     u32
+	interlace:  u32
+end
+
+const assert(sizeof(Y4mInfo) == 32)
+const assert(offsetof(Y4mInfo, width) == 0)
+const assert(offsetof(Y4mInfo, height) == 4)
+const assert(offsetof(Y4mInfo, fps_num) == 8)
+const assert(offsetof(Y4mInfo, fps_den) == 12)
+const assert(offsetof(Y4mInfo, header_len) == 16)
+const assert(offsetof(Y4mInfo, chroma) == 24)
+const assert(offsetof(Y4mInfo, interlace) == 28)
+
+export struct Y4mDecodeDesc
+	src:        *const u8
+	src_len:    u64
+	dst:        *u8
+	dst_cap:    u64
+	width:      u32
+	height:     u32
+	bpp:        u32
+	row_stride: u32
+end
+
+const assert(sizeof(Y4mDecodeDesc) == 48)
+const assert(offsetof(Y4mDecodeDesc, src) == 0)
+const assert(offsetof(Y4mDecodeDesc, src_len) == 8)
+const assert(offsetof(Y4mDecodeDesc, dst) == 16)
+const assert(offsetof(Y4mDecodeDesc, dst_cap) == 24)
+const assert(offsetof(Y4mDecodeDesc, width) == 32)
+const assert(offsetof(Y4mDecodeDesc, height) == 36)
+const assert(offsetof(Y4mDecodeDesc, bpp) == 40)
+const assert(offsetof(Y4mDecodeDesc, row_stride) == 44)
+
+export struct Y4mFrameDesc
+	src: *const u8
+	dst: *u8
+	dst_cap: u64
+	width: u32
+	height: u32
+	bpp: u32
+	row_stride: u32
+	_pad: u32
+end
+
+export struct Y4mHeaderDesc
+	dst: *u8
+	dst_cap: u64
+	width: u32
+	height: u32
+	fps_num: u32
+	fps_den: u32
+end
+
+const assert(sizeof(Y4mFrameDesc) == 48)
+const assert(offsetof(Y4mFrameDesc, src) == 0)
+const assert(offsetof(Y4mFrameDesc, dst) == 8)
+const assert(offsetof(Y4mFrameDesc, dst_cap) == 16)
+const assert(offsetof(Y4mFrameDesc, width) == 24)
+const assert(offsetof(Y4mFrameDesc, height) == 28)
+const assert(offsetof(Y4mFrameDesc, bpp) == 32)
+const assert(offsetof(Y4mFrameDesc, row_stride) == 36)
+const assert(offsetof(Y4mFrameDesc, _pad) == 40)
+
+const assert(sizeof(Y4mHeaderDesc) == 32)
+const assert(offsetof(Y4mHeaderDesc, dst) == 0)
+const assert(offsetof(Y4mHeaderDesc, dst_cap) == 8)
+const assert(offsetof(Y4mHeaderDesc, width) == 16)
+const assert(offsetof(Y4mHeaderDesc, height) == 20)
+const assert(offsetof(Y4mHeaderDesc, fps_num) == 24)
+const assert(offsetof(Y4mHeaderDesc, fps_den) == 28)
+
+region text
+
+// ---- Private Helpers ----
+
+function _y4m_cells(n: u32): u32
+	return (n / 2) + (n & 1)
+end
+
+function _y4m_clamp_u8(v: i64): u8
+	if v < 0 then
+		return 0
+	end
+	if v > 255 then
+		return 255
+	end
+	return v as u8
+end
+
+function _y4m_put_cstr(dst: *u8, cap: u64, pos_in: u64, s: *const u8): i64
+	local pos: u64 = pos_in
+	local i: u64 = 0
+	while true do
+		local b: u8 = s[i]
+		if b == 0 then
+			break
+		end
+		if pos >= cap then
+			return -4
+		end
+		dst[pos] = b
+		pos += 1
+		i += 1
+	end
+	return pos as i64
+end
+
+function _y4m_put_u32(dst: *u8, cap: u64, pos_in: u64, v: u32): i64
+	local digits: [10]u8
+	local n: u32 = 0
+	local val: u32 = v
+	if val == 0 then
+		digits[0] = 48
+		n = 1
+	else
+		while val > 0 do
+			digits[n as usize] = (48 + (val % 10)) as u8
+			n += 1
+			val = val / 10
+		end
+	end
+	local pos: u64 = pos_in
+	local i: u32 = n
+	while i > 0 do
+		i -= 1
+		if pos >= cap then
+			return -4
+		end
+		dst[pos] = digits[i as usize]
+		pos += 1
+	end
+	return pos as i64
+end
+
+function _y4m_has_prefix(src: *const u8, len: u64, s: *const u8, n: u64): bool
+	if len < n then
+		return false
+	end
+	local i: u64 = 0
+	while i < n do
+		if src[i] ~= s[i] then
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
+function _y4m_tok_eq(src: *const u8, start: u64, stop: u64, s: *const u8): bool
+	local n: u64 = stop - start
+	local i: u64 = 0
+	while i < n do
+		local c: u8 = s[i]
+		if c == 0 then
+			return false
+		end
+		if src[start + i] ~= c then
+			return false
+		end
+		i += 1
+	end
+	return s[i] == 0
+end
+
+function _y4m_parse_u32(src: *const u8, pos_in: u64, limit: u64, out_val: *u32): i64
+	local p: u64 = pos_in
+	local acc: u64 = 0
+	local digits: u32 = 0
+	while p < limit do
+		local b: u8 = src[p]
+		if b < 48 or b > 57 then
+			break
+		end
+		acc = acc * 10 + ((b - 48) as u64)
+		if acc > 0xffffffff then
+			return -1
+		end
+		p += 1
+		digits += 1
+	end
+	if digits == 0 then
+		return -1
+	end
+	out_val.* = acc as u32
+	return p as i64
+end
+
+// ---- Exported API ----
+
+export function header_bound(): u64
+	return 128
+end
+
+export function frame_bound(w: u32, h: u32): u64
+	if w == 0 or h == 0 then
+		return 0
+	end
+	local w64: u64 = w as u64
+	local h64: u64 = h as u64
+	local cw: u64 = (w64 + 1) / 2
+	local ch: u64 = (h64 + 1) / 2
+	local y_bytes: u64 = w64 * h64
+	local c_bytes: u64 = (cw * ch) * 2
+	if y_bytes > 0xffffffffffffffff - 6 then
+		return 0
+	end
+	local total: u64 = 6 + y_bytes
+	if c_bytes > 0xffffffffffffffff - total then
+		return 0
+	end
+	return total + c_bytes
+end
+
+export function write_header(desc: *const Y4mHeaderDesc): i64
+	if desc == nil then
+		return -1
+	end
+	local dst: *u8 = desc.dst
+	if dst == nil then
+		return -1
+	end
+	local w: u32 = desc.width
+	local h: u32 = desc.height
+	if w == 0 or h == 0 then
+		return -1
+	end
+	local num: u32 = desc.fps_num
+	if num == 0 then
+		return -1
+	end
+	local den: u32 = desc.fps_den
+	if den == 0 then
+		den = 1
+	end
+	local buf: [128]u8
+	local pos: u64 = 0
+	local r: i64 = 0
+	r = _y4m_put_cstr(&buf[0], 128, pos, "YUV4MPEG2 W")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_u32(&buf[0], 128, pos, w)
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_cstr(&buf[0], 128, pos, " H")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_u32(&buf[0], 128, pos, h)
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_cstr(&buf[0], 128, pos, " F")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_u32(&buf[0], 128, pos, num)
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_cstr(&buf[0], 128, pos, ":")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_u32(&buf[0], 128, pos, den)
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	r = _y4m_put_cstr(&buf[0], 128, pos, " Ip A1:1 C420jpeg XCOLORRANGE=FULL\n")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+	if pos > desc.dst_cap then
+		return -4
+	end
+	local i: u64 = 0
+	while i < pos do
+		dst[i] = buf[i as usize]
+		i += 1
+	end
+	return pos as i64
+end
+
+export function encode_frame(desc: *const Y4mFrameDesc): i64
+	if desc == nil then
+		return -1
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	if src == nil or dst == nil then
+		return -1
+	end
+	local w: u32 = desc.width
+	local h: u32 = desc.height
+	if w == 0 or h == 0 then
+		return -1
+	end
+	local bpp: u32 = desc.bpp
+	if bpp ~= 3 and bpp ~= 4 then
+		return -1
+	end
+	local bpp64: u64 = bpp as u64
+	local min_row: u64 = (w as u64) * bpp64
+	local stride: u64 = desc.row_stride as u64
+	if stride ~= 0 and stride < min_row then
+		return -1
+	end
+	if stride == 0 then
+		stride = min_row
+	end
+	local bound: u64 = frame_bound(w, h)
+	if bound == 0 or bound > 9223372036854775807 then
+		return -1
+	end
+	if desc.dst_cap < bound then
+		return -4
+	end
+
+	local pos: u64 = 0
+	local r: i64 = _y4m_put_cstr(dst, desc.dst_cap, pos, "FRAME\n")
+	if r < 0 then
+		return r
+	end
+	pos = r as u64
+
+	// Y plane (BT.601 full-range)
+	local row: u32 = 0
+	while row < h do
+		local row_off: u64 = (row as u64) * stride
+		local col: u32 = 0
+		while col < w do
+			local p: u64 = row_off + (col as u64) * bpp64
+			local rr: i64 = src[p] as i64
+			local gg: i64 = src[p + 1] as i64
+			local bb: i64 = src[p + 2] as i64
+			local yy: i64 = (77 * rr + 150 * gg + 29 * bb + 128) >> 8
+			dst[pos] = yy as u8
+			pos += 1
+			col += 1
+		end
+		row += 1
+	end
+
+	// U & V planes (2x2 box-averaged, edge-clamped, full-range BT.601)
+	local cw: u32 = _y4m_cells(w)
+	local ch: u32 = _y4m_cells(h)
+	local u_pos: u64 = pos
+	local v_pos: u64 = pos + (cw as u64) * (ch as u64)
+	local cy: u32 = 0
+	while cy < ch do
+		local y0: u32 = cy * 2
+		local y1: u32 = y0 + 1
+		if y1 >= h then
+			y1 = h - 1
+		end
+		local row0: u64 = (y0 as u64) * stride
+		local row1: u64 = (y1 as u64) * stride
+		local cx: u32 = 0
+		while cx < cw do
+			local x0: u32 = cx * 2
+			local x1: u32 = x0 + 1
+			if x1 >= w then
+				x1 = w - 1
+			end
+			local off00: u64 = row0 + (x0 as u64) * bpp64
+			local off01: u64 = row0 + (x1 as u64) * bpp64
+			local off10: u64 = row1 + (x0 as u64) * bpp64
+			local off11: u64 = row1 + (x1 as u64) * bpp64
+			local rs: i64 = (src[off00] as i64) + (src[off01] as i64) + (src[off10] as i64) + (src[off11] as i64)
+			local gs: i64 = (src[off00 + 1] as i64) + (src[off01 + 1] as i64) + (src[off10 + 1] as i64) + (src[off11 + 1] as i64)
+			local bs: i64 = (src[off00 + 2] as i64) + (src[off01 + 2] as i64) + (src[off10 + 2] as i64) + (src[off11 + 2] as i64)
+			local uu: i64 = 128 + ((128 * bs - 43 * rs - 85 * gs + 512) >> 10)
+			local vv: i64 = 128 + ((128 * rs - 107 * gs - 21 * bs + 512) >> 10)
+			dst[u_pos] = _y4m_clamp_u8(uu)
+			dst[v_pos] = _y4m_clamp_u8(vv)
+			u_pos += 1
+			v_pos += 1
+			cx += 1
+		end
+		cy += 1
+	end
+
+	return v_pos as i64
+end
+
+export function probe(src: *const u8, src_len: u64): bool
+	if src == nil or src_len < 10 then
+		return false
+	end
+	return _y4m_has_prefix(src, src_len, "YUV4MPEG2 ", 10)
+end
+
+export function decode_header(src: *const u8, src_len: u64, out_info: *Y4mInfo): i64
+	if src == nil or out_info == nil or src_len < 10 then
+		return ERR_INVALID
+	end
+	if not _y4m_has_prefix(src, src_len, "YUV4MPEG2 ", 10) then
+		return ERR_INVALID
+	end
+	local nl: u64 = 10
+	while nl < src_len do
+		if src[nl] == 10 then
+			break
+		end
+		nl += 1
+	end
+	if nl >= src_len then
+		return ERR_INVALID
+	end
+	local header_len: u64 = nl + 1
+	if header_len > 0x7fffffffffffffff then
+		return ERR_INVALID
+	end
+
+	local have_w: bool = false
+	local have_h: bool = false
+	local have_f: bool = false
+	local width: u32 = 0
+	local height: u32 = 0
+	local fps_num: u32 = 0
+	local fps_den: u32 = 0
+	local interlace: u32 = 0
+	local p: u64 = 10
+	while p < nl do
+		while p < nl and src[p] == 32 do
+			p += 1
+		end
+		if p >= nl then
+			break
+		end
+		local tstart: u64 = p
+		while p < nl and src[p] ~= 32 do
+			p += 1
+		end
+		local tend: u64 = p
+		local tag: u8 = src[tstart]
+		if tag == 87 then
+			// W<width>
+			local wv: u32 = 0
+			local rw: i64 = _y4m_parse_u32(src, tstart + 1, tend, &wv)
+			if rw < 0 or (rw as u64) ~= tend or wv == 0 then
+				return ERR_INVALID
+			end
+			width = wv
+			have_w = true
+		elseif tag == 72 then
+			// H<height>
+			local hv: u32 = 0
+			local rh: i64 = _y4m_parse_u32(src, tstart + 1, tend, &hv)
+			if rh < 0 or (rh as u64) ~= tend or hv == 0 then
+				return ERR_INVALID
+			end
+			height = hv
+			have_h = true
+		elseif tag == 70 then
+			// F<num>:<den>
+			local colon: u64 = tend
+			local q: u64 = tstart + 1
+			while q < tend do
+				if src[q] == 58 then
+					colon = q
+					break
+				end
+				q += 1
+			end
+			if colon == tend or colon <= tstart + 1 then
+				return ERR_INVALID
+			end
+			local numv: u32 = 0
+			local denv: u32 = 0
+			local rn: i64 = _y4m_parse_u32(src, tstart + 1, colon, &numv)
+			if rn < 0 or (rn as u64) ~= colon then
+				return ERR_INVALID
+			end
+			local rd: i64 = _y4m_parse_u32(src, colon + 1, tend, &denv)
+			if rd < 0 or (rd as u64) ~= tend then
+				return ERR_INVALID
+			end
+			if numv == 0 or denv == 0 then
+				return ERR_INVALID
+			end
+			fps_num = numv
+			fps_den = denv
+			have_f = true
+		elseif tag == 73 then
+			// I<p|t|b|m>
+			if tend - tstart ~= 2 then
+				return ERR_INVALID
+			end
+			local ic: u8 = src[tstart + 1]
+			if ic == 112 then
+				interlace = 0
+			elseif ic == 116 then
+				interlace = 1
+			elseif ic == 98 then
+				interlace = 2
+			elseif ic == 109 then
+				interlace = 3
+			else
+				return ERR_INVALID
+			end
+		elseif tag == 67 then
+			// C420 / C420jpeg / C420mpeg2 / C420paldv
+			if not (_y4m_tok_eq(src, tstart, tend, "C420") or
+				_y4m_tok_eq(src, tstart, tend, "C420jpeg") or
+				_y4m_tok_eq(src, tstart, tend, "C420mpeg2") or
+				_y4m_tok_eq(src, tstart, tend, "C420paldv")) then
+				return ERR_INVALID
+			end
+		end
+	end
+	if not have_w or not have_h or not have_f then
+		return ERR_INVALID
+	end
+	out_info.width = width
+	out_info.height = height
+	out_info.fps_num = fps_num
+	out_info.fps_den = fps_den
+	out_info.header_len = header_len
+	out_info.chroma = 0
+	out_info.interlace = interlace
+	return header_len as i64
+end
+
+export function decode_frame(desc: *const Y4mDecodeDesc): i64
+	if desc == nil then
+		return ERR_INVALID
+	end
+	local src: *const u8 = desc.src
+	local dst: *u8 = desc.dst
+	if src == nil or dst == nil then
+		return ERR_INVALID
+	end
+	local src_len: u64 = desc.src_len
+	if src_len < 5 then
+		return ERR_EOF
+	end
+	if not _y4m_has_prefix(src, src_len, "FRAME", 5) then
+		return ERR_INVALID
+	end
+	if src_len < 6 then
+		return ERR_EOF
+	end
+	local b5: u8 = src[5]
+	if b5 ~= 10 and b5 ~= 32 then
+		return ERR_INVALID
+	end
+	local nl: u64 = 5
+	while nl < src_len do
+		if src[nl] == 10 then
+			break
+		end
+		nl += 1
+	end
+	if nl >= src_len then
+		return ERR_EOF
+	end
+	local hdr_len: u64 = nl + 1
+	if hdr_len > 0x7fffffffffffffff then
+		return ERR_INVALID
+	end
+
+	local w: u32 = desc.width
+	local h: u32 = desc.height
+	if w == 0 or h == 0 then
+		return ERR_INVALID
+	end
+	local bpp: u32 = desc.bpp
+	if bpp ~= 3 and bpp ~= 4 then
+		return ERR_INVALID
+	end
+	local w64: u64 = w as u64
+	local h64: u64 = h as u64
+	local bpp64: u64 = bpp as u64
+	local min_row: u64 = w64 * bpp64
+	local stride: u64 = desc.row_stride as u64
+	if stride == 0 then
+		stride = min_row
+	elseif stride < min_row then
+		return ERR_INVALID
+	end
+	if (h64 - 1) > (0xffffffffffffffff - min_row) / stride then
+		return ERR_INVALID
+	end
+	local dst_req: u64 = (h64 - 1) * stride + min_row
+	if desc.dst_cap < dst_req then
+		return ERR_BUFFER
+	end
+
+	local cw: u64 = (w64 + 1) / 2
+	local ch: u64 = (h64 + 1) / 2
+	local y_bytes: u64 = w64 * h64
+	local uv: u64 = cw * ch
+	if uv > 0x4000000000000000 then
+		return ERR_INVALID
+	end
+	local uv2: u64 = uv * 2
+	if y_bytes > 0xffffffffffffffff - uv2 then
+		return ERR_INVALID
+	end
+	local payload: u64 = y_bytes + uv2
+	if payload > 0x7fffffffffffffff - hdr_len then
+		return ERR_INVALID
+	end
+	local total: u64 = hdr_len + payload
+	if src_len < total then
+		return ERR_EOF
+	end
+
+	local y_base: u64 = hdr_len
+	local u_base: u64 = y_base + y_bytes
+	local v_base: u64 = u_base + uv
+
+	local cy: u64 = 0
+	while cy < ch do
+		local y0: u64 = cy * 2
+		local y1: u64 = y0 + 1
+		local has_y1: bool = true
+		if y1 >= h64 then
+			y1 = y0
+			has_y1 = false
+		end
+		local y_row0: u64 = y_base + y0 * w64
+		local y_row1: u64 = y_base + y1 * w64
+		local d_row0: u64 = y0 * stride
+		local d_row1: u64 = y1 * stride
+		local base_ci: u64 = cy * cw
+		local cx: u64 = 0
+		while cx < cw do
+			local ci: u64 = base_ci + cx
+			local cb: i64 = (src[u_base + ci] as i64) - 128
+			local cr: i64 = (src[v_base + ci] as i64) - 128
+			local r_add: i64 = (359 * cr + 128) >> 8
+			local g_sub: i64 = (88 * cb + 183 * cr + 128) >> 8
+			local b_add: i64 = (454 * cb + 128) >> 8
+
+			local x0: u64 = cx * 2
+			local x1: u64 = x0 + 1
+			local has_x1: bool = true
+			if x1 >= w64 then
+				x1 = x0
+				has_x1 = false
+			end
+
+			// Top-left pixel (y0, x0)
+			local yy00: i64 = src[y_row0 + x0] as i64
+			local rr00: i64 = yy00 + r_add
+			if rr00 < 0 then
+				rr00 = 0
+			elseif rr00 > 255 then
+				rr00 = 255
+			end
+			local gg00: i64 = yy00 - g_sub
+			if gg00 < 0 then
+				gg00 = 0
+			elseif gg00 > 255 then
+				gg00 = 255
+			end
+			local bb00: i64 = yy00 + b_add
+			if bb00 < 0 then
+				bb00 = 0
+			elseif bb00 > 255 then
+				bb00 = 255
+			end
+			local do00: u64 = d_row0 + x0 * bpp64
+			dst[do00] = rr00 as u8
+			dst[do00 + 1] = gg00 as u8
+			dst[do00 + 2] = bb00 as u8
+			if bpp == 4 then
+				dst[do00 + 3] = 255
+			end
+
+			if has_x1 then
+				// Top-right pixel (y0, x1)
+				local yy01: i64 = src[y_row0 + x1] as i64
+				local rr01: i64 = yy01 + r_add
+				if rr01 < 0 then
+					rr01 = 0
+				elseif rr01 > 255 then
+					rr01 = 255
+				end
+				local gg01: i64 = yy01 - g_sub
+				if gg01 < 0 then
+					gg01 = 0
+				elseif gg01 > 255 then
+					gg01 = 255
+				end
+				local bb01: i64 = yy01 + b_add
+				if bb01 < 0 then
+					bb01 = 0
+				elseif bb01 > 255 then
+					bb01 = 255
+				end
+				local do01: u64 = d_row0 + x1 * bpp64
+				dst[do01] = rr01 as u8
+				dst[do01 + 1] = gg01 as u8
+				dst[do01 + 2] = bb01 as u8
+				if bpp == 4 then
+					dst[do01 + 3] = 255
+				end
+			end
+
+			if has_y1 then
+				// Bottom-left pixel (y1, x0)
+				local yy10: i64 = src[y_row1 + x0] as i64
+				local rr10: i64 = yy10 + r_add
+				if rr10 < 0 then
+					rr10 = 0
+				elseif rr10 > 255 then
+					rr10 = 255
+				end
+				local gg10: i64 = yy10 - g_sub
+				if gg10 < 0 then
+					gg10 = 0
+				elseif gg10 > 255 then
+					gg10 = 255
+				end
+				local bb10: i64 = yy10 + b_add
+				if bb10 < 0 then
+					bb10 = 0
+				elseif bb10 > 255 then
+					bb10 = 255
+				end
+				local do10: u64 = d_row1 + x0 * bpp64
+				dst[do10] = rr10 as u8
+				dst[do10 + 1] = gg10 as u8
+				dst[do10 + 2] = bb10 as u8
+				if bpp == 4 then
+					dst[do10 + 3] = 255
+				end
+
+				if has_x1 then
+					// Bottom-right pixel (y1, x1)
+					local yy11: i64 = src[y_row1 + x1] as i64
+					local rr11: i64 = yy11 + r_add
+					if rr11 < 0 then
+						rr11 = 0
+					elseif rr11 > 255 then
+						rr11 = 255
+					end
+					local gg11: i64 = yy11 - g_sub
+					if gg11 < 0 then
+						gg11 = 0
+					elseif gg11 > 255 then
+						gg11 = 255
+					end
+					local bb11: i64 = yy11 + b_add
+					if bb11 < 0 then
+						bb11 = 0
+					elseif bb11 > 255 then
+						bb11 = 255
+					end
+					local do11: u64 = d_row1 + x1 * bpp64
+					dst[do11] = rr11 as u8
+					dst[do11 + 1] = gg11 as u8
+					dst[do11 + 2] = bb11 as u8
+					if bpp == 4 then
+						dst[do11 + 3] = 255
+					end
+				end
+			end
+
+			cx += 1
+		end
+		cy += 1
+	end
+
+	return total as i64
+end
+
+end

@@ -46,7 +46,7 @@ for m in "${MODULES[@]}"; do
 		exit 1
 	fi
 	if [ "$m" = "std/hash/xxhash.asm" ]; then
-		if grep -vE '^[[:space:]]*//' "$m" | grep -E '\bimport\b' | grep -qv 'std/simd/dispatch\.asm'; then
+		if grep -vE '^[[:space:]]*//' "$m" | grep -E '\bimport\b' | grep -qv 'std/arch/dispatch\.asm'; then
 			echo "FAIL: $m has unexpected imports"
 			exit 1
 		fi

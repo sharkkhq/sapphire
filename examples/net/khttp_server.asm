@@ -22,7 +22,7 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
-import "std/simd/cpu.asm" as cpu
+import "std/arch/cpu.asm" as cpu
 import "std/net/http.asm" as http
 import "std/net/dns.asm" as dns
 import "std/os/net_linux.asm" as net

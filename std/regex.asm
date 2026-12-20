@@ -1,5 +1,5 @@
 // std/regex.asm — Layer 1: Freestanding Multi-Engine Meta-Regex Library (Rust regex-automata inspired)
-// Dependencies: Layer 1 only (std/mem.asm, std/simd/scan.asm). Zero OS, zero syscalls, zero hidden allocation.
+// Dependencies: Layer 1 only (std/mem.asm, std/scan.asm). Zero OS, zero syscalls, zero hidden allocation.
 // Emits 0 bytes on import, GP-only scalar (zero FP/SIMD in core; pluggable SIMD prefilters via RegexConfig),
 // pin-safe (preserves r15/x28/x18), full 6-ABI compatibility (all public APIs <= 4 args), zero artificial caps.
 //

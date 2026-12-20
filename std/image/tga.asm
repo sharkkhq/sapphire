@@ -37,6 +37,7 @@ contract _hydro_cb_40
 					end
 
 					module_version 1, 0, 0
+					import "std/image/types.asm" as it
 					_HEADER_SIZE = 18
 					_FOOTER_SIZE = 26
 					struct _TgaHeader, layout=c
@@ -2273,8 +2274,8 @@ contract _hydro_cb_40
 
 					// @hydro-local probe src const*u8 tga.hydro 380 1 0 0 8 7
 					// @hydro-local probe src_len usize tga.hydro 380 1 1 0 8 7
-					// @hydro-local probe hdr _TgaHeader tga.hydro 381 0 0 0 40 2
-					// @hydro-local probe rc i32 tga.hydro 382 1 0 0 4 6
+					// @hydro-local probe hdr _TgaHeader tga.hydro 381 0 0 8 40 2
+					// @hydro-local probe rc i32 tga.hydro 382 0 0 0 4 2
 					// @loc tga.hydro:380
 					align 4
 					probe:
@@ -2283,7 +2284,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1
-							frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, locals(l3: u64, l2: u8[40]), align 16
 								r_s0 := a0
 								r_s1 := a1
 								// @loc tga.hydro:381
@@ -2295,9 +2296,8 @@ contract _hydro_cb_40
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l3] = t0
 								// @loc tga.hydro:383
-								t0 := r_s0
 								t1 = 0
 								if_arch aarch64
 									cmp @t0, @t1
@@ -2316,8 +2316,8 @@ contract _hydro_cb_40
 					// @hydro-local decode_header src const*u8 tga.hydro 386 1 1 0 8 7
 					// @hydro-local decode_header src_len usize tga.hydro 386 1 2 0 8 7
 					// @hydro-local decode_header out_info *it.ImageInfo tga.hydro 386 1 0 0 8 7
-					// @hydro-local decode_header hdr _TgaHeader tga.hydro 390 0 0 0 40 2
-					// @hydro-local decode_header rc i32 tga.hydro 391 1 1 0 4 6
+					// @hydro-local decode_header hdr _TgaHeader tga.hydro 390 0 0 8 40 2
+					// @hydro-local decode_header rc i32 tga.hydro 391 0 0 0 4 2
 					// @loc tga.hydro:386
 					align 4
 					decode_header:
@@ -2326,7 +2326,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l3: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l4: u64, l3: u8[40]), align 16
 								r_s1 := a0
 								r_s2 := a1
 								r_s0 := a2
@@ -2347,11 +2347,12 @@ contract _hydro_cb_40
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								r_s1 := t0
+								mem64[stack + frame.l4] = t0
 								// @loc tga.hydro:392
-								if r_s1 ~= 0 then
+								if t0 ~= 0 then
 									// @loc tga.hydro:393
-									r0 := r_s1
+									t0 = mem64[stack + frame.l4]
+									r0 := t0
 									goto .L96
 								end
 								// @loc tga.hydro:395
@@ -2367,41 +2368,41 @@ contract _hydro_cb_40
 						end
 
 					// @hydro-local decode desc const*it.DecodeDesc tga.hydro 399 1 4 0 8 7
-					// @hydro-local decode hdr _TgaHeader tga.hydro 407 0 0 240 40 2
-					// @hydro-local decode rc i32 tga.hydro 408 1 0 0 4 6
-					// @hydro-local decode out_fmt u32 tga.hydro 413 0 0 16 4 2
+					// @hydro-local decode hdr _TgaHeader tga.hydro 407 0 0 248 40 2
+					// @hydro-local decode rc i32 tga.hydro 408 0 0 16 4 2
+					// @hydro-local decode out_fmt u32 tga.hydro 413 0 0 24 4 2
 					// @hydro-local decode out_bpp usize tga.hydro 417 1 0 0 8 6
 					// @hydro-local decode w usize tga.hydro 436 1 2 0 8 6
-					// @hydro-local decode h usize tga.hydro 437 0 0 24 8 2
-					// @hydro-local decode total_pixels usize tga.hydro 438 0 0 32 8 2
-					// @hydro-local decode out_bytes usize tga.hydro 439 0 0 40 8 2
-					// @hydro-local decode src_bpp usize tga.hydro 444 0 0 48 8 2
-					// @hydro-local decode is_rle bool tga.hydro 445 0 0 56 1 2
-					// @hydro-local decode right_to_left bool tga.hydro 446 0 0 64 1 2
-					// @hydro-local decode top_to_bottom bool tga.hydro 447 0 0 72 1 2
+					// @hydro-local decode h usize tga.hydro 437 0 0 32 8 2
+					// @hydro-local decode total_pixels usize tga.hydro 438 0 0 40 8 2
+					// @hydro-local decode out_bytes usize tga.hydro 439 0 0 48 8 2
+					// @hydro-local decode src_bpp usize tga.hydro 444 0 0 56 8 2
+					// @hydro-local decode is_rle bool tga.hydro 445 0 0 64 1 2
+					// @hydro-local decode right_to_left bool tga.hydro 446 0 0 72 1 2
+					// @hydro-local decode top_to_bottom bool tga.hydro 447 0 0 80 1 2
 					// @hydro-local decode pos usize tga.hydro 449 1 3 0 8 6
 					// @hydro-local decode px usize tga.hydro 450 1 0 0 8 6
 					// @hydro-local decode py usize tga.hydro 451 1 1 0 8 6
-					// @hydro-local decode decoded usize tga.hydro 452 0 0 80 8 2
-					// @hydro-local decode any_nonzero_alpha bool tga.hydro 453 0 0 88 1 2
-					// @hydro-local decode need_src usize tga.hydro 456 0 0 96 8 2
-					// @hydro-local decode rgba u32 tga.hydro 461 0 0 104 4 2
-					// @hydro-local decode prc i32 tga.hydro 461 0 0 112 4 2
-					// @hydro-local decode dst_x usize tga.hydro 469 0 0 120 8 2
-					// @hydro-local decode dst_y usize tga.hydro 473 0 0 128 8 2
-					// @hydro-local decode pkt u8 tga.hydro 490 0 0 136 1 2
-					// @hydro-local decode run_len usize tga.hydro 492 0 0 144 8 2
-					// @hydro-local decode rgba u32 tga.hydro 501 0 0 152 4 2
-					// @hydro-local decode prc i32 tga.hydro 501 0 0 160 4 2
-					// @hydro-local decode r usize tga.hydro 509 0 0 168 8 2
-					// @hydro-local decode dst_x usize tga.hydro 511 0 0 176 8 2
-					// @hydro-local decode dst_y usize tga.hydro 515 0 0 184 8 2
-					// @hydro-local decode raw_bytes usize tga.hydro 530 0 0 192 8 2
-					// @hydro-local decode r usize tga.hydro 534 0 0 200 8 2
-					// @hydro-local decode rgba u32 tga.hydro 536 0 0 208 4 2
-					// @hydro-local decode prc i32 tga.hydro 536 0 0 216 4 2
-					// @hydro-local decode dst_x usize tga.hydro 544 0 0 224 8 2
-					// @hydro-local decode dst_y usize tga.hydro 548 0 0 232 8 2
+					// @hydro-local decode decoded usize tga.hydro 452 0 0 88 8 2
+					// @hydro-local decode any_nonzero_alpha bool tga.hydro 453 0 0 96 1 2
+					// @hydro-local decode need_src usize tga.hydro 456 0 0 104 8 2
+					// @hydro-local decode rgba u32 tga.hydro 461 0 0 112 4 2
+					// @hydro-local decode prc i32 tga.hydro 461 0 0 120 4 2
+					// @hydro-local decode dst_x usize tga.hydro 469 0 0 128 8 2
+					// @hydro-local decode dst_y usize tga.hydro 473 0 0 136 8 2
+					// @hydro-local decode pkt u8 tga.hydro 490 0 0 144 1 2
+					// @hydro-local decode run_len usize tga.hydro 492 0 0 152 8 2
+					// @hydro-local decode rgba u32 tga.hydro 501 0 0 160 4 2
+					// @hydro-local decode prc i32 tga.hydro 501 0 0 168 4 2
+					// @hydro-local decode r usize tga.hydro 509 0 0 176 8 2
+					// @hydro-local decode dst_x usize tga.hydro 511 0 0 184 8 2
+					// @hydro-local decode dst_y usize tga.hydro 515 0 0 192 8 2
+					// @hydro-local decode raw_bytes usize tga.hydro 530 0 0 200 8 2
+					// @hydro-local decode r usize tga.hydro 534 0 0 208 8 2
+					// @hydro-local decode rgba u32 tga.hydro 536 0 0 216 4 2
+					// @hydro-local decode prc i32 tga.hydro 536 0 0 224 4 2
+					// @hydro-local decode dst_x usize tga.hydro 544 0 0 232 8 2
+					// @hydro-local decode dst_y usize tga.hydro 548 0 0 240 8 2
 					// @hydro-local decode is_32bit_alpha bool tga.hydro 566 1 0 0 1 6
 					// @hydro-local decode i usize tga.hydro 579 1 0 0 8 6
 					// @loc tga.hydro:399
@@ -2412,7 +2413,7 @@ contract _hydro_cb_40
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l1: u8[40]), align 16
+							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l1: u8[40]), align 16
 								r_s4 := a0
 								// @loc tga.hydro:400
 								t0 := r_s4
@@ -2448,11 +2449,12 @@ contract _hydro_cb_40
 								invoke _parse_header
 								t0 := r0
 								t0 = sext32(t0)
-								r_s0 := t0
+								mem64[stack + frame.l2] = t0
 								// @loc tga.hydro:409
-								if r_s0 ~= 0 then
+								if t0 ~= 0 then
 									// @loc tga.hydro:410
-									r0 := r_s0
+									t0 = mem64[stack + frame.l2]
+									r0 := t0
 									goto .L97
 								end
 								// @loc tga.hydro:413

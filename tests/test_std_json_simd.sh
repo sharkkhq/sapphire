@@ -24,8 +24,8 @@ echo "PASS: 0-byte import and 6-ABI contracts/lint/fmt clean!"
 echo "=== 2. Dual-Arch SIMD JSON Runtime Parity, Edge Cases, Guard-Page & Benchmark ==="
 cat > "$TMP/test_json_simd.asm" <<'EOF'
 import "std/host_exe.asm" as host
-import "std/simd/cpu.asm" as cpu
-import "std/simd/scan.asm" as scan
+import "std/arch/cpu.asm" as cpu
+import "std/scan.asm" as scan
 import "std/mem.asm" as mem
 import "std/parse.asm" as prs
 import "std/json.asm" as json

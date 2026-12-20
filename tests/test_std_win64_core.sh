@@ -10,13 +10,13 @@ ALL_ABIS="sysv_x64,aapcs64,darwin_a64,darwin_x64,win64_x64,win64_a64"
 MODULES=(
     std/atomic.asm
     std/ds/bitset.asm
-    std/math_ops.asm
-    std/math_f64.asm
-    std/arena.asm
+    std/math/ops.asm
+    std/math/float64.asm
+    std/alloc/arena.asm
     std/mem.asm
     std/str.asm
     std/fmt.asm
-    std/math.asm
+    std/math/math.asm
     std/algo.asm
 )
 
@@ -27,13 +27,13 @@ echo "=== 1. 0-Byte Import & Layer 1 Purity across all 6 ABIs ==="
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/ds/bitset.asm" as bs
-import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as mf
-import "std/arena.asm" as arena
+import "std/math/ops.asm" as mops
+import "std/math/float64.asm" as mf
+import "std/alloc/arena.asm" as arena
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "std/algo.asm" as algo
 EOF
 
@@ -73,13 +73,13 @@ echo "=== 3. Combined Emitted 6-ABI Contract Proofs (148/148 per ABI, pin-safe) 
 cat > "$TMP/emit_all_10.asm" <<'EOF'
 import "std/atomic.asm" as atom
 import "std/ds/bitset.asm" as bs
-import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as mf
-import "std/arena.asm" as arena
+import "std/math/ops.asm" as mops
+import "std/math/float64.asm" as mf
+import "std/alloc/arena.asm" as arena
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "std/algo.asm" as algo
 
 org 0x400000
@@ -117,13 +117,13 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/types.asm" as types
 import "std/atomic.asm" as atom
 import "std/ds/bitset.asm" as bs
-import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as mf
-import "std/arena.asm" as arena
+import "std/math/ops.asm" as mops
+import "std/math/float64.asm" as mf
+import "std/alloc/arena.asm" as arena
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "std/algo.asm" as algo
 
 VADDR = 0x400000
@@ -302,7 +302,7 @@ _start:
 	cmp rax, 3                  // bits 0, 1, 71 remain set
 	jne .fail_12
 
-	// ---- 2. std/math_ops.asm (x & 63 != n, plus div/mod on win64 rdx=arg1!) ----
+	// ---- 2. std/math/ops.asm (x & 63 != n, plus div/mod on win64 rdx=arg1!) ----
 	call load_sentinels
 	mov rcx, 0x123456789abcdef5 // low 6 bits = 53
 	mov rdx, 11                 // shift by 11 != 53
@@ -421,7 +421,7 @@ _start:
 	cmp rax, 123
 	jne .fail_24
 
-	// ---- 4. std/math_f64.asm (xmm6 preservation in tan_f64/pow_f64 + *_bits via rcx!) ----
+	// ---- 4. std/math/float64.asm (xmm6 preservation in tan_f64/pow_f64 + *_bits via rcx!) ----
 	call load_sentinels
 	movsd xmm0, qword [rel f64_one]
 	call mf.tan_f64
@@ -458,7 +458,7 @@ _start:
 	cmp rax, r10
 	jne .fail_28
 
-	// ---- 5. std/arena.asm ----
+	// ---- 5. std/alloc/arena.asm ----
 	call load_sentinels
 	lea rcx, [rel arena_hdr]
 	lea rdx, [rel arena_buf]
@@ -554,7 +554,7 @@ _start:
 	cmp rax, -12345
 	jne .fail_36
 
-	// ---- 9. std/math.asm ----
+	// ---- 9. std/math/math.asm ----
 	call load_sentinels
 	mov rcx, 64
 	call math.is_pow2
@@ -788,13 +788,13 @@ import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
 import "std/atomic.asm" as atom
 import "std/ds/bitset.asm" as bs
-import "std/math_ops.asm" as mops
-import "std/math_f64.asm" as mf
-import "std/arena.asm" as arena
+import "std/math/ops.asm" as mops
+import "std/math/float64.asm" as mf
+import "std/alloc/arena.asm" as arena
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "std/algo.asm" as algo
 
 VADDR = 0x400000

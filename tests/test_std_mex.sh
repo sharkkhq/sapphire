@@ -13,19 +13,19 @@ TMP=$(mktemp -d /tmp/opencode/test_std_mex.XXXXXX)
 trap 'rm -rf "$TMP"' EXIT
 
 MODULES=(
-	std/gfx/mex_mat.asm
-	std/gfx/mex.asm
-	std/gfx/mex_filter.asm
-	std/gfx/mex_text.asm
+	std/scene/mex_mat.asm
+	std/scene/mex.asm
+	std/scene/mex_filter.asm
+	std/scene/mex_text.asm
 )
 ALL_ABIS=(sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64)
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_filter.asm" as mflt
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_filter.asm" as mflt
+import "std/scene/mex_text.asm" as mtxt
 EOF
 
 for abi in "${ALL_ABIS[@]}"; do
@@ -80,10 +80,10 @@ cat > "$TMP/mex_lib.asm" <<'EOF'
 import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_filter.asm" as mflt
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_filter.asm" as mflt
+import "std/scene/mex_text.asm" as mtxt
 
 export mex_build_mexb, function
 export mex_validate_mexb, function
@@ -227,10 +227,10 @@ module_version 1, 0, 0
 
 import "std/mem.asm" as smem
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex_filter.asm" as mflt
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_filter.asm" as mflt
+import "std/scene/mex_text.asm" as mtxt
 
 region text
 
@@ -1289,10 +1289,10 @@ import "std/os/io.asm" as osio
 import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/mex.asm" as mex
-import "std/gfx/mex_mat.asm" as mmat
-import "std/gfx/mex_filter.asm" as mflt
-import "std/gfx/mex_text.asm" as mtxt
+import "std/scene/mex.asm" as mex
+import "std/scene/mex_mat.asm" as mmat
+import "std/scene/mex_filter.asm" as mflt
+import "std/scene/mex_text.asm" as mtxt
 import "$TMP/test_core.asm" as tc
 
 ARENA_BYTES = 524288

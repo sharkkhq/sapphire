@@ -17,8 +17,8 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. 0-byte import check on sysv_x64 and aapcs64 ==="
 cat <<'EOF' > "$TMP/zero_import.asm"
-import "std/gfx/gif_anim.asm" as ga
-import "std/gfx/env_sky.asm" as envsky
+import "std/video/gif_anim.asm" as ga
+import "std/scene/env_sky.asm" as envsky
 EOF
 for tgt in sysv_x64 aapcs64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/zero_import.asm" -o "$TMP/zero_${tgt}.bin"
@@ -32,15 +32,15 @@ echo "  PASS: 0-byte import on sysv_x64 and aapcs64"
 
 echo "=== 2. 6-ABI contract / pin-safe / lint / fmt proofs ==="
 ALL6="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/gfx/gif_anim.asm
-"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/gfx/env_sky.asm
+"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/video/gif_anim.asm
+"$SAPPHIRE" check --target "$ALL6" --check-unemitted --std-pin --pin-safe --lint --fmt std/scene/env_sky.asm
 echo "  PASS: 6-ABI proofs clean for both modules"
 
 echo "=== 3. Dual-arch runtime tests (GIF89a multi-frame + LZW clear + Sky + Height Fog + HDRI CDF) ==="
 cat <<'EOF' > "$TMP/run_tests.hydro"
-import "std/gfx/gif_anim.asm" as ga
-import "std/gfx/env_sky.asm" as envsky
-import "std/math_f64_bits.asm" as fb
+import "std/video/gif_anim.asm" as ga
+import "std/scene/env_sky.asm" as envsky
+import "std/math/f64_bits.asm" as fb
 import "std/image/types.asm" as it
 import "std/image/gif.asm" as gif
 
@@ -74,6 +74,766 @@ region text
 
 	function _is_fin(x: f64): bool
 		return fb.is_finite(_f64_bits(x))
+	end
+
+	function _bayer4_ref(x: u64, y: u64): i32
+		local row: u64 = y & 3
+		local col: u64 = x & 3
+		local idx: u64 = (row << 2) | col
+		if idx == 0 then return 0 end
+		if idx == 1 then return 8 end
+		if idx == 2 then return 2 end
+		if idx == 3 then return 10 end
+		if idx == 4 then return 12 end
+		if idx == 5 then return 4 end
+		if idx == 6 then return 14 end
+		if idx == 7 then return 6 end
+		if idx == 8 then return 3 end
+		if idx == 9 then return 11 end
+		if idx == 10 then return 1 end
+		if idx == 11 then return 9 end
+		if idx == 12 then return 15 end
+		if idx == 13 then return 7 end
+		if idx == 14 then return 13 end
+		return 5
+	end
+
+	function _quant_ref(r: u8, g: u8, b: u8, x: u64, y: u64): u32
+		local bval: i32 = _bayer4_ref(x, y)
+		local d2: i32 = (bval << 1) - 15
+		local nr: i32 = ((r as i32) << 5) + d2 * 51
+		if nr < 0 then nr = 0 end
+		if nr > 8160 then nr = 8160 end
+		local ri: u32 = ((((nr >> 5) * 5) + 127) / 255) as u32
+		local ng: i32 = ((g as i32) << 5) + d2 * 42
+		if ng < 0 then ng = 0 end
+		if ng > 8160 then ng = 8160 end
+		local gi: u32 = ((((ng >> 5) * 6) + 127) / 255) as u32
+		local nb: i32 = ((b as i32) << 5) + d2 * 51
+		if nb < 0 then nb = 0 end
+		if nb > 8160 then nb = 8160 end
+		local bi: u32 = ((((nb >> 5) * 5) + 127) / 255) as u32
+		return (ri * 7 + gi) * 6 + bi
+	end
+
+	function _pack_codes3(dst: *u8, codes: *const u32, n: u32): u64
+		local acc: u64 = 0
+		local bits: u32 = 0
+		local outp: u64 = 0
+		local i: u32 = 0
+		while i < n do
+			acc |= (codes[i as u64] as u64) << (bits as u64)
+			bits += 3
+			while bits >= 8 do
+				dst[outp] = (acc & 0xFF) as u8
+				outp += 1
+				acc >>= 8
+				bits -= 8
+			end
+			i += 1
+		end
+		if bits > 0 then
+			dst[outp] = (acc & 0xFF) as u8
+			outp += 1
+		end
+		return outp
+	end
+
+	function _test_gif_decode(bufs: *const TestBufs): u64
+		if ga.DECODE_SCRATCH_BYTES ~= 16384 then return 300 end
+		if ga.decode_scratch_bytes() ~= 16384 then return 301 end
+
+		local g: *u8 = bufs.gif_out
+		local rgb: *u8 = bufs.rgb_in
+		local decscr: *u8 = bufs.dec_scr
+		local era: u32 = 0x20000
+
+		// ---- 1. Encode 3-frame looping 16x16 GIF89a and stream-decode ----
+		local hd: ga.GifHeaderDesc = {
+			dst = g,
+			dst_cap = 131072,
+			width = 16,
+			height = 16,
+			loop_count = 3,
+			_pad = 0
+		}
+		if ga.write_header(&hd) ~= 800 then return 302 end
+		local pos: u64 = 800
+		local f: u32 = 0
+		while f < 3 do
+			local fbpp: u32 = 3
+			local fstride: u32 = 0
+			if f == 1 then
+				fbpp = 4
+				fstride = 16 * 4 + 16
+			end
+			local eff: u64 = fstride as u64
+			if eff == 0 then
+				eff = (16 * fbpp) as u64
+			end
+			local yy: u32 = 0
+			while yy < 16 do
+				local xx: u32 = 0
+				while xx < 16 do
+					local rr: u8 = ((xx * 37 + yy * 11 + f * 71 + 13) & 255) as u8
+					local gg: u8 = ((xx * 17 + yy * 53 + f * 29 + 41) & 255) as u8
+					local bb: u8 = ((xx * 71 + yy * 23 + f * 97 + 7) & 255) as u8
+					local off: u64 = (yy as u64) * eff + (xx as u64) * (fbpp as u64)
+					rgb[off] = rr
+					rgb[off + 1] = gg
+					rgb[off + 2] = bb
+					if fbpp == 4 then
+						rgb[off + 3] = 0x33
+					end
+					xx += 1
+				end
+				yy += 1
+			end
+			local fdesc: ga.GifFrameDesc = {
+				src = rgb,
+				dst = &g[pos],
+				dst_cap = 131072 - pos,
+				scratch = bufs.scratch,
+				era_ptr = &era,
+				width = 16,
+				height = 16,
+				delay_cs = 0,
+				bpp = fbpp as u16,
+				row_stride = fstride,
+				_pad = 0
+			}
+			if f == 1 then
+				fdesc.delay_cs = 10
+			elseif f == 2 then
+				fdesc.delay_cs = 12
+			end
+			local flen: i64 = ga.encode_frame(&fdesc)
+			if flen <= 20 then return 303 end
+			pos += flen as u64
+			f += 1
+		end
+		if ga.write_trailer(&g[pos], 131072 - pos) ~= 1 then return 304 end
+		pos += 1
+		local total: u64 = pos
+
+		local g87: *const u8 = "GIF87a"
+		if not ga.probe(g87, 6) then return 305 end
+		if not ga.probe(g, total) then return 306 end
+		if ga.probe(g, 5) then return 307 end
+		if ga.probe(nil, 6) then return 308 end
+
+		local st: ga.GifStreamState = { src = nil, ..0 }
+		if ga.decode_header(g, total, &st) ~= 0 then return 309 end
+		if st.canvas_w ~= 16 or st.canvas_h ~= 16 then return 310 end
+		if st.gct_entries ~= 256 or st.has_gct ~= 1 then return 311 end
+		if st.bg_index ~= 0 or st.gct_off ~= 13 then return 312 end
+		if st.loop_count ~= 3 or st.frame_index ~= 0 then return 313 end
+		if st.src ~= g or st.src_len ~= total then return 314 end
+
+		local canvas: [1024]u8
+		local prev: [1024]u8
+		for i in 0 ..< (1024 as u64) do
+			canvas[i] = 0
+			prev[i] = 0
+		end
+		local delay: u16 = 0
+		local dd: ga.GifDecodeFrameDesc = {
+			state = &st,
+			canvas = &canvas[0],
+			prev_canvas = &prev[0],
+			scratch = decscr,
+			out_delay_cs = &delay
+		}
+		f = 0
+		while f < 3 do
+			if ga.decode_frame(&dd) ~= 1 then return 320 end
+			local edelay: u16 = 0
+			if f == 0 then
+				edelay = 2
+			elseif f == 1 then
+				edelay = 10
+			else
+				edelay = 12
+			end
+			if delay ~= edelay then return 321 end
+			if st.frame_index ~= (f + 1) then return 322 end
+			local yy2: u32 = 0
+			while yy2 < 16 do
+				local xx2: u32 = 0
+				while xx2 < 16 do
+					local rr2: u8 = ((xx2 * 37 + yy2 * 11 + f * 71 + 13) & 255) as u8
+					local gg2: u8 = ((xx2 * 17 + yy2 * 53 + f * 29 + 41) & 255) as u8
+					local bb2: u8 = ((xx2 * 71 + yy2 * 23 + f * 97 + 7) & 255) as u8
+					local q: u32 = _quant_ref(rr2, gg2, bb2, xx2 as u64, yy2 as u64)
+					local bi: u32 = q % 6
+					local tq: u32 = q / 6
+					local gi: u32 = tq % 7
+					local ri: u32 = tq / 7
+					local er: u8 = (ri * 51) as u8
+					local eg: u8 = ((gi * 255) / 6) as u8
+					local eb: u8 = (bi * 51) as u8
+					local doff: u64 = ((yy2 as u64) * 16 + (xx2 as u64)) * 4
+					if canvas[doff] ~= er or canvas[doff + 1] ~= eg or canvas[doff + 2] ~= eb then
+						return 323
+					end
+					if canvas[doff + 3] ~= 255 then return 324 end
+					xx2 += 1
+				end
+				yy2 += 1
+			end
+			f += 1
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 325 end
+		if st.pos ~= total then return 326 end
+		if ga.decode_frame(nil) ~= -1 then return 327 end
+		dd.state = nil
+		if ga.decode_frame(&dd) ~= -1 then return 328 end
+		dd.state = &st
+		dd.canvas = nil
+		if ga.decode_frame(&dd) ~= -1 then return 329 end
+		dd.canvas = &canvas[0]
+		dd.scratch = nil
+		if ga.decode_frame(&dd) ~= -1 then return 330 end
+		dd.scratch = decscr
+
+		// ---- 2. Disposal=2 + transparency + loop count + delay ----
+		local hd2: ga.GifHeaderDesc = {
+			dst = g,
+			dst_cap = 131072,
+			width = 8,
+			height = 8,
+			loop_count = 2,
+			_pad = 0
+		}
+		if ga.write_header(&hd2) ~= 800 then return 331 end
+		pos = 800
+		local fidx: u32 = 0
+		while fidx < 3 do
+			local cr: u8 = 0
+			local cg: u8 = 0
+			local cb: u8 = 0
+			if fidx == 0 then
+				cr = 255
+			elseif fidx == 1 then
+				cg = 255
+			else
+				cb = 255
+			end
+			for i in 0 ..< (64 as u64) do
+				rgb[i * 3] = cr
+				rgb[i * 3 + 1] = cg
+				rgb[i * 3 + 2] = cb
+			end
+			local fd2: ga.GifFrameDesc = {
+				src = rgb,
+				dst = &g[pos],
+				dst_cap = 131072 - pos,
+				scratch = bufs.scratch,
+				era_ptr = &era,
+				width = 8,
+				height = 8,
+				delay_cs = 5,
+				bpp = 3,
+				row_stride = 0,
+				_pad = 0
+			}
+			if fidx == 1 then
+				fd2.delay_cs = 6
+			elseif fidx == 2 then
+				fd2.delay_cs = 7
+			end
+			local fl: i64 = ga.encode_frame(&fd2)
+			if fl <= 20 then return 332 end
+			if fidx == 0 then
+				g[pos + 3] = 0x08
+			elseif fidx == 1 then
+				g[pos + 3] = 0x05
+				g[pos + 6] = (_quant_ref(0, 255, 0, 0, 0) & 0xFF) as u8
+			end
+			pos += fl as u64
+			fidx += 1
+		end
+		if ga.write_trailer(&g[pos], 131072 - pos) ~= 1 then return 333 end
+		pos += 1
+		if ga.decode_header(g, pos, &st) ~= 0 then return 334 end
+		if st.loop_count ~= 2 then return 335 end
+		for i in 0 ..< (1024 as u64) do
+			canvas[i] = 0
+			prev[i] = 0
+		end
+		delay = 0
+		if ga.decode_frame(&dd) ~= 1 then return 336 end
+		if delay ~= 5 then return 337 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 255 or canvas[o + 1] ~= 0 or canvas[o + 2] ~= 0 or canvas[o + 3] ~= 255 then
+				return 338
+			end
+		end
+		if ga.decode_frame(&dd) ~= 1 then return 339 end
+		if delay ~= 6 then return 340 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 0 or canvas[o + 1] ~= 0 or canvas[o + 2] ~= 0 or canvas[o + 3] ~= 0 then
+				return 341
+			end
+		end
+		if ga.decode_frame(&dd) ~= 1 then return 342 end
+		if delay ~= 7 then return 343 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 0 or canvas[o + 1] ~= 0 or canvas[o + 2] ~= 255 or canvas[o + 3] ~= 255 then
+				return 344
+			end
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 345 end
+
+		// ---- 3. Disposal=3 Restore-to-Previous (with and without prev_canvas) ----
+		hd2.loop_count = 0
+		if ga.write_header(&hd2) ~= 800 then return 346 end
+		pos = 800
+		fidx = 0
+		while fidx < 3 do
+			local cr: u8 = 0
+			local cg: u8 = 0
+			local cb: u8 = 0
+			if fidx == 0 then
+				cr = 255
+			elseif fidx == 1 then
+				cg = 255
+			else
+				cb = 255
+			end
+			for i in 0 ..< (64 as u64) do
+				rgb[i * 3] = cr
+				rgb[i * 3 + 1] = cg
+				rgb[i * 3 + 2] = cb
+			end
+			local fd3: ga.GifFrameDesc = {
+				src = rgb,
+				dst = &g[pos],
+				dst_cap = 131072 - pos,
+				scratch = bufs.scratch,
+				era_ptr = &era,
+				width = 8,
+				height = 8,
+				delay_cs = 4,
+				bpp = 3,
+				row_stride = 0,
+				_pad = 0
+			}
+			local fl2: i64 = ga.encode_frame(&fd3)
+			if fl2 <= 20 then return 347 end
+			if fidx == 1 then
+				g[pos + 3] = 0x0C
+			elseif fidx == 2 then
+				g[pos + 3] = 0x05
+				g[pos + 6] = (_quant_ref(0, 0, 255, 0, 0) & 0xFF) as u8
+			end
+			pos += fl2 as u64
+			fidx += 1
+		end
+		if ga.write_trailer(&g[pos], 131072 - pos) ~= 1 then return 348 end
+		pos += 1
+
+		if ga.decode_header(g, pos, &st) ~= 0 then return 349 end
+		if st.loop_count ~= 0 then return 350 end
+		for i in 0 ..< (1024 as u64) do
+			canvas[i] = 0
+			prev[i] = 0
+		end
+		if ga.decode_frame(&dd) ~= 1 then return 351 end
+		if ga.decode_frame(&dd) ~= 1 then return 352 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 0 or canvas[o + 1] ~= 255 or canvas[o + 2] ~= 0 or canvas[o + 3] ~= 255 then
+				return 353
+			end
+		end
+		if ga.decode_frame(&dd) ~= 1 then return 354 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 255 or canvas[o + 1] ~= 0 or canvas[o + 2] ~= 0 or canvas[o + 3] ~= 255 then
+				return 355
+			end
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 356 end
+
+		// prev_canvas = nil -> disposal=3 degrades safely to clear (disposal=2)
+		if ga.decode_header(g, pos, &st) ~= 0 then return 357 end
+		for i in 0 ..< (1024 as u64) do
+			canvas[i] = 0
+			prev[i] = 0
+		end
+		dd.prev_canvas = nil
+		if ga.decode_frame(&dd) ~= 1 then return 358 end
+		if ga.decode_frame(&dd) ~= 1 then return 359 end
+		if ga.decode_frame(&dd) ~= 1 then return 360 end
+		for i in 0 ..< (64 as u64) do
+			local o: u64 = i * 4
+			if canvas[o] ~= 0 or canvas[o + 1] ~= 0 or canvas[o + 2] ~= 0 or canvas[o + 3] ~= 0 then
+				return 361
+			end
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 362 end
+		dd.prev_canvas = &prev[0]
+
+		// ---- 4. Large noisy 96x96 frame (12-bit LZW widths, dictionary clears) ----
+		local hd3: ga.GifHeaderDesc = {
+			dst = g,
+			dst_cap = 131072,
+			width = 96,
+			height = 96,
+			loop_count = 0,
+			_pad = 0
+		}
+		if ga.write_header(&hd3) ~= 800 then return 363 end
+		pos = 800
+		local rng: u32 = 0x9E3779B9
+		for i in 0 ..< (9216 as u64) do
+			rng ^= rng << 13
+			rng ^= rng >> 17
+			rng ^= rng << 5
+			rgb[i * 3] = (rng & 0xFF) as u8
+			rgb[i * 3 + 1] = ((rng >> 8) & 0xFF) as u8
+			rgb[i * 3 + 2] = ((rng >> 16) & 0xFF) as u8
+		end
+		local fd4: ga.GifFrameDesc = {
+			src = rgb,
+			dst = &g[pos],
+			dst_cap = 131072 - pos,
+			scratch = bufs.scratch,
+			era_ptr = &era,
+			width = 96,
+			height = 96,
+			delay_cs = 4,
+			bpp = 3,
+			row_stride = 0,
+			_pad = 0
+		}
+		local flbig: i64 = ga.encode_frame(&fd4)
+		if flbig <= 100 then return 364 end
+		if (flbig as u64) > ga.frame_bound(96, 96) then return 365 end
+		pos += flbig as u64
+		if ga.write_trailer(&g[pos], 131072 - pos) ~= 1 then return 366 end
+		pos += 1
+		if ga.decode_header(g, pos, &st) ~= 0 then return 367 end
+		dd.canvas = bufs.dec_out
+		dd.prev_canvas = nil
+		delay = 0
+		if ga.decode_frame(&dd) ~= 1 then return 368 end
+		if delay ~= 4 then return 369 end
+		rng = 0x9E3779B9
+		local yy3: u32 = 0
+		while yy3 < 96 do
+			local xx3: u32 = 0
+			while xx3 < 96 do
+				rng ^= rng << 13
+				rng ^= rng >> 17
+				rng ^= rng << 5
+				local rr3: u8 = (rng & 0xFF) as u8
+				local gg3: u8 = ((rng >> 8) & 0xFF) as u8
+				local bb3: u8 = ((rng >> 16) & 0xFF) as u8
+				local q3: u32 = _quant_ref(rr3, gg3, bb3, xx3 as u64, yy3 as u64)
+				local bi3: u32 = q3 % 6
+				local tq3: u32 = q3 / 6
+				local gi3: u32 = tq3 % 7
+				local ri3: u32 = tq3 / 7
+				local er3: u8 = (ri3 * 51) as u8
+				local eg3: u8 = ((gi3 * 255) / 6) as u8
+				local eb3: u8 = (bi3 * 51) as u8
+				local boff: u64 = ((yy3 as u64) * 96 + (xx3 as u64)) * 4
+				if bufs.dec_out[boff] ~= er3 or bufs.dec_out[boff + 1] ~= eg3 or
+					bufs.dec_out[boff + 2] ~= eb3 or bufs.dec_out[boff + 3] ~= 255 then
+					return 370
+				end
+				xx3 += 1
+			end
+			yy3 += 1
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 371 end
+
+		return 0
+	end
+
+	function _test_gif_custom(bufs: *const TestBufs): u64
+		local cbuf: [512]u8
+		local codes: [64]u32
+		local sb: [32]u8
+		local decscr: *u8 = bufs.dec_scr
+		local pos: u64 = 0
+
+		// GIF89a signature
+		cbuf[0] = 0x47
+		cbuf[1] = 0x49
+		cbuf[2] = 0x46
+		cbuf[3] = 0x38
+		cbuf[4] = 0x39
+		cbuf[5] = 0x61
+		pos = 6
+		// LSD: 4x4, GCT=1, 4 entries (size=1), bg=0
+		cbuf[pos] = 4
+		cbuf[pos + 1] = 0
+		cbuf[pos + 2] = 4
+		cbuf[pos + 3] = 0
+		cbuf[pos + 4] = 0x81
+		cbuf[pos + 5] = 0
+		cbuf[pos + 6] = 0
+		pos += 7
+		// GCT 4 entries: black, red, green, blue
+		cbuf[pos] = 0; cbuf[pos + 1] = 0; cbuf[pos + 2] = 0
+		cbuf[pos + 3] = 255; cbuf[pos + 4] = 0; cbuf[pos + 5] = 0
+		cbuf[pos + 6] = 0; cbuf[pos + 7] = 255; cbuf[pos + 8] = 0
+		cbuf[pos + 9] = 0; cbuf[pos + 10] = 0; cbuf[pos + 11] = 255
+		pos += 12
+		// Comment extension (must be skipped)
+		cbuf[pos] = 0x21
+		cbuf[pos + 1] = 0xFE
+		cbuf[pos + 2] = 3
+		cbuf[pos + 3] = 97
+		cbuf[pos + 4] = 98
+		cbuf[pos + 5] = 99
+		cbuf[pos + 6] = 0
+		pos += 7
+		// Frame A: sub-rect at (1,1) 2x2 using GCT, no interlace
+		local fa_desc_off: u64 = pos
+		cbuf[pos] = 0x2C
+		cbuf[pos + 1] = 1
+		cbuf[pos + 2] = 0
+		cbuf[pos + 3] = 1
+		cbuf[pos + 4] = 0
+		cbuf[pos + 5] = 2
+		cbuf[pos + 6] = 0
+		cbuf[pos + 7] = 2
+		cbuf[pos + 8] = 0
+		cbuf[pos + 9] = 0
+		pos += 10
+		local fa_mincs_off: u64 = pos
+		cbuf[pos] = 2
+		pos += 1
+		local fa_len_off: u64 = pos
+		codes[0] = 4
+		codes[1] = 1
+		codes[2] = 2
+		codes[3] = 4
+		codes[4] = 3
+		codes[5] = 0
+		codes[6] = 5
+		local sbn: u64 = _pack_codes3(&sb[0], &codes[0], 7)
+		cbuf[pos] = sbn as u8
+		pos += 1
+		local fa_data_off: u64 = pos
+		local si: u64 = 0
+		while si < sbn do
+			cbuf[pos + si] = sb[si]
+			si += 1
+		end
+		pos += sbn
+		local fa_term_off: u64 = pos
+		cbuf[pos] = 0
+		pos += 1
+		// Frame B: full 4x4, LCT 2 entries, interlaced
+		cbuf[pos] = 0x2C
+		pos += 1
+		cbuf[pos] = 0
+		cbuf[pos + 1] = 0
+		cbuf[pos + 2] = 0
+		cbuf[pos + 3] = 0
+		cbuf[pos + 4] = 4
+		cbuf[pos + 5] = 0
+		cbuf[pos + 6] = 4
+		cbuf[pos + 7] = 0
+		cbuf[pos + 8] = 0xC0
+		pos += 9
+		// LCT: (10,20,30), (250,150,50)
+		cbuf[pos] = 10; cbuf[pos + 1] = 20; cbuf[pos + 2] = 30
+		cbuf[pos + 3] = 250; cbuf[pos + 4] = 150; cbuf[pos + 5] = 50
+		pos += 6
+		cbuf[pos] = 2
+		pos += 1
+		local ci: u32 = 0
+		local pix: u32 = 0
+		while pix < 16 do
+			codes[ci] = 4
+			ci += 1
+			local pv: u32 = 0
+			if pix >= 8 then
+				pv = 1
+			end
+			codes[ci] = pv
+			ci += 1
+			codes[ci] = pv
+			ci += 1
+			pix += 2
+		end
+		codes[ci] = 5
+		ci += 1
+		local sbn2: u64 = _pack_codes3(&sb[0], &codes[0], ci)
+		cbuf[pos] = sbn2 as u8
+		pos += 1
+		si = 0
+		while si < sbn2 do
+			cbuf[pos + si] = sb[si]
+			si += 1
+		end
+		pos += sbn2
+		cbuf[pos] = 0
+		pos += 1
+		cbuf[pos] = 0x3B
+		pos += 1
+		local total: u64 = pos
+
+		if not ga.probe(&cbuf[0], total) then return 400 end
+		local st: ga.GifStreamState = { src = nil, ..0 }
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 401 end
+		if st.canvas_w ~= 4 or st.canvas_h ~= 4 then return 402 end
+		if st.gct_entries ~= 4 or st.has_gct ~= 1 then return 403 end
+		if st.gct_off ~= 13 or st.loop_count ~= 0 then return 404 end
+
+		local canvas: [64]u8
+		local prev: [64]u8
+		for i in 0 ..< (64 as u64) do
+			canvas[i] = 0
+			prev[i] = 0
+		end
+		local delay: u16 = 0xFFFF
+		local dd: ga.GifDecodeFrameDesc = {
+			state = &st,
+			canvas = &canvas[0],
+			prev_canvas = nil,
+			scratch = decscr,
+			out_delay_cs = &delay
+		}
+		if ga.decode_frame(&dd) ~= 1 then return 405 end
+		if delay ~= 0 then return 406 end
+		// Frame A: 2x2 sub-rect only, rest remains transparent 0
+		local yy: u32 = 0
+		while yy < 4 do
+			local xx: u32 = 0
+			while xx < 4 do
+				local er: u32 = 0
+				local eg: u32 = 0
+				local eb: u32 = 0
+				local ea: u32 = 0
+				if xx >= 1 and xx <= 2 and yy >= 1 and yy <= 2 then
+					ea = 255
+					if yy == 1 and xx == 1 then
+						er = 255
+					elseif yy == 1 and xx == 2 then
+						eg = 255
+					elseif yy == 2 and xx == 1 then
+						eb = 255
+					end
+				end
+				local o: u64 = ((yy as u64) * 4 + (xx as u64)) * 4
+				if canvas[o] ~= (er as u8) or canvas[o + 1] ~= (eg as u8) or
+					canvas[o + 2] ~= (eb as u8) or canvas[o + 3] ~= (ea as u8) then
+					return 407
+				end
+				xx += 1
+			end
+			yy += 1
+		end
+		// Frame B: 4x4 LCT + interlaced (row parity selects local palette entry)
+		if ga.decode_frame(&dd) ~= 1 then return 408 end
+		yy = 0
+		while yy < 4 do
+			local xx2: u32 = 0
+			while xx2 < 4 do
+				local er2: u32 = 10
+				local eg2: u32 = 20
+				local eb2: u32 = 30
+				if (yy & 1) ~= 0 then
+					er2 = 250
+					eg2 = 150
+					eb2 = 50
+				end
+				local o2: u64 = ((yy as u64) * 4 + (xx2 as u64)) * 4
+				if canvas[o2] ~= (er2 as u8) or canvas[o2 + 1] ~= (eg2 as u8) or
+					canvas[o2 + 2] ~= (eb2 as u8) or canvas[o2 + 3] ~= 255 then
+					return 409
+				end
+				xx2 += 1
+			end
+			yy += 1
+		end
+		if ga.decode_frame(&dd) ~= 0 then return 410 end
+
+		// ---- Malformed / adversarial cases ----
+		if ga.decode_header(nil, 10, &st) >= 0 then return 411 end
+		if ga.decode_header(&cbuf[0], total, nil) >= 0 then return 412 end
+		local badsig: *const u8 = "GIF99a"
+		if ga.probe(badsig, 6) then return 413 end
+		if ga.probe(nil, 6) then return 414 end
+		if ga.decode_header(&cbuf[0], 20, &st) >= 0 then return 415 end
+
+		// zero logical screen width
+		local save_w0: u8 = cbuf[6]
+		cbuf[6] = 0
+		if ga.decode_header(&cbuf[0], total, &st) >= 0 then return 416 end
+		cbuf[6] = save_w0
+
+		// min_code_size < 2 or > 8
+		local save_mcs: u8 = cbuf[fa_mincs_off]
+		cbuf[fa_mincs_off] = 1
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 417 end
+		if ga.decode_frame(&dd) ~= -1 then return 418 end
+		cbuf[fa_mincs_off] = 9
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 419 end
+		if ga.decode_frame(&dd) ~= -1 then return 420 end
+		cbuf[fa_mincs_off] = save_mcs
+
+		// sub-rect outside canvas (left=3 + width=2 > 4)
+		local save_left: u8 = cbuf[fa_desc_off + 1]
+		cbuf[fa_desc_off + 1] = 3
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 421 end
+		if ga.decode_frame(&dd) ~= -1 then return 422 end
+		cbuf[fa_desc_off + 1] = save_left
+
+		// 0x0 image dimensions
+		local save_fw: u8 = cbuf[fa_desc_off + 5]
+		cbuf[fa_desc_off + 5] = 0
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 423 end
+		if ga.decode_frame(&dd) ~= -1 then return 424 end
+		cbuf[fa_desc_off + 5] = save_fw
+
+		// truncated LZW sub-block -> ERR_EOF
+		if ga.decode_header(&cbuf[0], fa_data_off + 1, &st) ~= 0 then return 425 end
+		if ga.decode_frame(&dd) ~= -2 then return 426 end
+
+		// corrupt LZW code > next_code -> ERR_INVALID
+		local save_len: u8 = cbuf[fa_len_off]
+		local save_d0: u8 = cbuf[fa_data_off]
+		local save_d1: u8 = cbuf[fa_data_off + 1]
+		local save_d2: u8 = cbuf[fa_data_off + 2]
+		local save_term: u8 = cbuf[fa_term_off]
+		codes[0] = 4
+		codes[1] = 1
+		codes[2] = 7
+		codes[3] = 5
+		local bsn: u64 = _pack_codes3(&sb[0], &codes[0], 4)
+		cbuf[fa_len_off] = bsn as u8
+		si = 0
+		while si < bsn do
+			cbuf[fa_data_off + si] = sb[si]
+			si += 1
+		end
+		cbuf[fa_data_off + bsn] = 0
+		if ga.decode_header(&cbuf[0], total, &st) ~= 0 then return 427 end
+		if ga.decode_frame(&dd) ~= -1 then return 428 end
+		cbuf[fa_len_off] = save_len
+		cbuf[fa_data_off] = save_d0
+		cbuf[fa_data_off + 1] = save_d1
+		cbuf[fa_data_off + 2] = save_d2
+		cbuf[fa_term_off] = save_term
+
+		// missing trailer after valid frames -> ERR_EOF on EOF call
+		if ga.decode_header(&cbuf[0], total - 1, &st) ~= 0 then return 429 end
+		if ga.decode_frame(&dd) ~= 1 then return 430 end
+		if ga.decode_frame(&dd) ~= 1 then return 431 end
+		if ga.decode_frame(&dd) ~= -2 then return 432 end
+
+		return 0
 	end
 
 	function _test_gif(bufs: *const TestBufs): u64
@@ -575,8 +1335,12 @@ region text
 	export function run_all(bufs: *const TestBufs): u64
 		local rc1: u64 = _test_gif(bufs)
 		if rc1 ~= 0 then return rc1 end
-		local rc2: u64 = _test_sky_fog_env(bufs)
+		local rc2: u64 = _test_gif_decode(bufs)
 		if rc2 ~= 0 then return rc2 end
+		local rc3: u64 = _test_gif_custom(bufs)
+		if rc3 ~= 0 then return rc3 end
+		local rc4: u64 = _test_sky_fog_env(bufs)
+		if rc4 ~= 0 then return rc4 end
 		return 0
 	end
 end
@@ -587,9 +1351,9 @@ EOF
 cat <<'EOF' > "$TMP/driver.asm"
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "std/gfx/gif_anim.asm" as ga
-import "std/gfx/env_sky.asm" as envsky
-import "std/math_f64_bits.asm" as fb
+import "std/video/gif_anim.asm" as ga
+import "std/scene/env_sky.asm" as envsky
+import "std/math/f64_bits.asm" as fb
 import "std/compress/lzw.asm" as lzw
 import "std/image/gif.asm" as gif
 import "run_tests.asm" as rt
@@ -622,7 +1386,9 @@ _start:
 	end
 
 emit rt.text
+emit rt.rodata
 emit ga.text
+emit ga.rodata
 emit envsky.text
 emit fb.text
 emit gif.text

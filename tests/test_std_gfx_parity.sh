@@ -17,11 +17,11 @@ echo "=== Issue #9: Dual-Arch (aapcs64 + sysv_x64) std/gfx/ Parity Suite ==="
 # ----------------------------------------------------------------------------
 echo "==> Stage 1: Zero-byte import check (aapcs64 + sysv_x64)"
 cat > "$TMP/zero_import.asm" << 'EOF'
-import "std/gfx/ppm.asm" as ppm
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/material.asm" as mat
-import "std/gfx/gltf.asm" as gltf
+import "std/image/ppm.asm" as ppm
+import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/scene/material.asm" as mat
+import "std/scene/gltf.asm" as gltf
 EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/zero_import.asm" -o "$TMP/z_a64.bin"
@@ -117,12 +117,12 @@ cat > "$TMP/parity_gfx.asm" << 'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/parse.asm" as prs
 import "std/json.asm" as json
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/ppm.asm" as ppm
-import "std/gfx/font5x7.asm" as f57
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/material.asm" as mat
-import "std/gfx/gltf.asm" as gltf
+import "std/math/math3d.asm" as m3d
+import "std/image/ppm.asm" as ppm
+import "std/font/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/scene/material.asm" as mat
+import "std/scene/gltf.asm" as gltf
 
 
 org 0x400000
@@ -207,7 +207,7 @@ align 16
 _start:
 if_arch aarch64
     // ========================================================================
-    // 1. std/gfx/ppm.asm (write_header + 7-arg pack_rgba8 RGBA & BGRA)
+    // 1. std/image/ppm.asm (write_header + 7-arg pack_rgba8 RGBA & BGRA)
     // ========================================================================
     adr x0, out_ppm_hdr
     mov w1, 1280
@@ -239,7 +239,7 @@ if_arch aarch64
     str x0, [x19, 16]
 
     // ========================================================================
-    // 2. std/gfx/font5x7.asm (all 7 routines)
+    // 2. std/font/font5x7.asm (all 7 routines)
     // ========================================================================
     adr x20, out_f57_fb
     adr x21, out_f57_ret
@@ -307,7 +307,7 @@ if_arch aarch64
     str x0, [x21, 24]
 
     // ========================================================================
-    // 3. std/gfx/mesh.asm (all 6 routines)
+    // 3. std/scene/mesh.asm (all 6 routines)
     // ========================================================================
     // 3a. mesh_sin_f32 x 8 angles
     adr x20, mesh_test_angles
@@ -386,7 +386,7 @@ if_arch aarch64
     str x1, [x19, 72]
 
     // ========================================================================
-    // 4. std/gfx/material.asm (all 8 routines)
+    // 4. std/scene/material.asm (all 8 routines)
     // ========================================================================
     adr x19, out_mat_flags
 
@@ -484,7 +484,7 @@ if_arch aarch64
     bl mat.shade_lit
 
     // ========================================================================
-    // 5. std/gfx/gltf.asm (5 key entry points)
+    // 5. std/scene/gltf.asm (5 key entry points)
     // ========================================================================
     adr x19, out_gltf_flags
 
@@ -559,7 +559,7 @@ elseif_arch x86
     and rsp, -16
 
     // ========================================================================
-    // 1. std/gfx/ppm.asm (write_header + 7-arg pack_rgba8 RGBA & BGRA)
+    // 1. std/image/ppm.asm (write_header + 7-arg pack_rgba8 RGBA & BGRA)
     // ========================================================================
     lea r12, [rel out_ppm_meta]
 
@@ -596,7 +596,7 @@ elseif_arch x86
     mov [r12 + 16], rax
 
     // ========================================================================
-    // 2. std/gfx/font5x7.asm (all 7 routines)
+    // 2. std/font/font5x7.asm (all 7 routines)
     // ========================================================================
     lea r12, [rel out_f57_fb]
     lea r13, [rel out_f57_ret]
@@ -664,7 +664,7 @@ elseif_arch x86
     mov [r13 + 24], rax
 
     // ========================================================================
-    // 3. std/gfx/mesh.asm (all 6 routines)
+    // 3. std/scene/mesh.asm (all 6 routines)
     // ========================================================================
     // 3a. mesh_sin_f32 x 8 angles
     lea r12, [rel mesh_test_angles]
@@ -735,7 +735,7 @@ elseif_arch x86
     mov [r12 + 72], rdx
 
     // ========================================================================
-    // 4. std/gfx/material.asm (all 8 routines)
+    // 4. std/scene/material.asm (all 8 routines)
     // ========================================================================
     lea r12, [rel out_mat_flags]
 
@@ -823,7 +823,7 @@ elseif_arch x86
     call mat.shade_lit
 
     // ========================================================================
-    // 5. std/gfx/gltf.asm (5 key entry points)
+    // 5. std/scene/gltf.asm (5 key entry points)
     // ========================================================================
     lea r12, [rel out_gltf_flags]
 
@@ -1030,7 +1030,7 @@ assert ra == rx, "ppm pack_rgba8 RGBA mismatch!"
 assert ba == bx, "ppm pack_rgba8 BGRA mismatch!"
 assert list(ra[0:3]) == [10, 20, 30] and list(ba[0:3]) == [30, 20, 10]
 assert list(ra[9:12]) == [200, 100, 50] and list(ba[9:12]) == [50, 100, 200]
-print("    OK: std/gfx/ppm.asm byte-identical (write_header + 7-arg pack_rgba8 RGBA/BGRA)")
+print("    OK: std/image/ppm.asm byte-identical (write_header + 7-arg pack_rgba8 RGBA/BGRA)")
 
 # ---- 2. Font5x7 (byte-identical) ----
 fra, frx = take(32)
@@ -1044,7 +1044,7 @@ assert nx_fix == 60 + 4 * 12, f"draw_fixed1 next_x={nx_fix}"
 fba, fbx = take(40960)
 assert fba == fbx, "font5x7 framebuffer mismatch between aapcs64 and sysv_x64!"
 assert any(b != 0 for b in fba), "font5x7 framebuffer unexpectedly all zeros!"
-print("    OK: std/gfx/font5x7.asm byte-identical (all 7 routines, 40960B framebuffer + 4 return values)")
+print("    OK: std/font/font5x7.asm byte-identical (all 7 routines, 40960B framebuffer + 4 return values)")
 
 # ---- 3. Mesh (exact counts, byte-identical indices, floats within 5e-4) ----
 sa, sx = take(32)
@@ -1070,7 +1070,7 @@ for name, valloc, vused, ibytes in mesh_specs:
     _, _, w = check_floats(name, va[:vused], vx[:vused], 5e-4)
     if w > w_mesh:
         w_mesh = w
-print(f"    OK: std/gfx/mesh.asm parity (all 6 routines, exact counts, byte-identical indices, max float delta={w_mesh:.2e} <= 5e-4)")
+print(f"    OK: std/scene/mesh.asm parity (all 6 routines, exact counts, byte-identical indices, max float delta={w_mesh:.2e} <= 5e-4)")
 
 # ---- 4. Material (pack/parse/validate byte-identical, shade_lit within 1e-5) ----
 mfa, mfx = take(72)
@@ -1091,7 +1091,7 @@ sh2_a, sh2_x = take(16)
 s1a, _, w_sh1 = check_floats("shade_lit(vcol)", sh1_a, sh1_x, 1e-5)
 s2a, _, w_sh2 = check_floats("shade_lit(null)", sh2_a, sh2_x, 1e-5)
 assert s1a[0] > 0.0 and s1a[3] == 1.0 and s2a[0] > 0.0 and s2a[3] == 1.0
-print(f"    OK: std/gfx/material.asm parity (all 8 routines, pack/parse/validate byte-identical, shade_lit max delta={max(w_sh1, w_sh2):.2e} <= 1e-5)")
+print(f"    OK: std/scene/material.asm parity (all 8 routines, pack/parse/validate byte-identical, shade_lit max delta={max(w_sh1, w_sh2):.2e} <= 1e-5)")
 
 # ---- 5. glTF (exact counts & float parity within 1e-5) ----
 gfa, gfx = take(40)
@@ -1117,7 +1117,7 @@ ad_a, _, w_av = check_floats("bake_adreno_vertices", ava[:96], avx[:96], 1e-5)
 assert ad_a[3] == 1.0 and ad_a[4] > 0.0 and ad_a[7] == 1.0
 
 w_gltf = max(w_gw, w_gv, w_av)
-print(f"    OK: std/gfx/gltf.asm parity (parse_glb + validate + world_matrix + 7-arg extract + 7-arg bake, max float delta={w_gltf:.2e} <= 1e-5)")
+print(f"    OK: std/scene/gltf.asm parity (parse_glb + validate + world_matrix + 7-arg extract + 7-arg bake, max float delta={w_gltf:.2e} <= 1e-5)")
 
 assert off == len(a64), f"unconsumed dump bytes: {off} != {len(a64)}"
 print("PASS: All 5 dual-arch std/gfx/ modules verified (aapcs64 native vs sysv_x64 QEMU)!")

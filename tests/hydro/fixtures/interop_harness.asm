@@ -10,7 +10,7 @@ end
 
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
-import "std/math.asm" as math
+import "std/math/math.asm" as math
 import "interop_mod.asm" as hm
 
 org 0x400000

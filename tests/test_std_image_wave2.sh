@@ -282,8 +282,8 @@ import "std/abi/linux.asm" as lsys
 import "std/mem.asm" as smem
 import "std/compress/deflate.asm" as deflate
 import "std/compress/lzw.asm" as lzw
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tex_codec
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4

@@ -20,8 +20,8 @@ import "std/cli.asm" as cli
 import "std/pe64_exe.asm" as peexe
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
-import "std/gfx/math3d.asm" as m3d
-import "std/gfx/ppm.asm" as ppm
+import "std/math/math3d.asm" as m3d
+import "std/image/ppm.asm" as ppm
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4.asm" as pm4

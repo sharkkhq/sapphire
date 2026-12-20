@@ -7,7 +7,7 @@
 - **Single Canonical Coordinate System**: Y-up, right-handed (`+X` right, `+Y` up, `+Z` toward viewer), `1.0 unit = 1.0 meter`, Counter-Clockwise (CCW) front-face winding, `(0, 0)` top-left texture UVs, `+Y` tangent-space normal maps with explicit `bitangent_sign` in `qtangent32` bit 31. Headers carry zero axis/handedness/winding flags.
 - **Explicit Refusals**: No embedded scripts or IK VMs, no raw shader source strings, no scene graphs/cameras/lights, no external URIs or path traversals (`..`, leading `/`, `\`, `:`), no serial arithmetic/range coders, and no `>= 4,096`-vertex inline ASCII dumps in `.mex`.
 - **Companion Formats**:
-  - Textures are content-addressed **`TEX1`** (`.tex`, `std/gfx/tex.asm`) assets referenced by `BLAKE3-256` hash.
+  - Textures are content-addressed **`TEX1`** (`.tex`, `std/image/tex.asm`) assets referenced by `BLAKE3-256` hash.
   - Archive streaming pairs `mex_filter`-pre-filtered `.mexb` payloads with **`SPK1`** (`std/storage/spk.asm`) `64 KiB` LZ4/ZSTD chunks.
 
 ---
@@ -176,7 +176,7 @@ When `MEX_MAT_F_LAYER_BLEND` (`1 << 12`) is set in `MexMaterialParams.material_f
 
 ## 8. Pay-for-What-You-Use Library Regions (`decode` / `encode` / `text`)
 
-`std/gfx/mex.asm` (compiled from `tools/formats/mex.hydro`) and `std/gfx/mex_filter.asm` (compiled from `tools/formats/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
+`std/scene/mex.asm` (compiled from `tools/formats/mex.hydro`) and `std/scene/mex_filter.asm` (compiled from `tools/formats/mex_filter.hydro`) expose three regions so callers only link the surface they use; importing a module emits 0 bytes until a region is emitted:
 
 - **`mex.decode`**: shared math, UTF-8, CRC32C, alignment, and section-stride validation helpers plus all read/validate exports (`mex_lattice_decode_pos`, `mex_unpack_qtangent32`, `mex_skel_read_ibm`, `mex_skel_read_name`, `mex_find_section`, `mex_validate_mexb`). Standalone `emit mex.decode` has **zero references** to any encoder/builder function.
 - **`mex.encode`**: all encode/quantize/build exports and encoder-only helpers (`mex_lattice_encode_vpos`, `mex_pack_qtangent32`, `mex_quantize_skin2_bone`, `mex_quantize_skin4_compact`, `mex_quantize_skin4_wide`, `mex_skel_build_extended`, `mex_build_mexb`). Self-emits `emit_once decode` for shared helpers.

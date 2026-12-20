@@ -559,7 +559,7 @@ Whenever hand-allocated `v0..v31` shader control is desired, keep the raw Sapphi
 
 ### 9.1 Frameless Leaf with Multi-Return: `Arena.alloc8`
 
-Compare against hand-written `std/arena.asm`:
+Compare against hand-written `std/alloc/arena.asm`:
 
 #### Hydro Source
 

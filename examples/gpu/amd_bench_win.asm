@@ -1,7 +1,7 @@
 // examples/gpu/amd_bench_win.asm — Interactive Visual Bare-Metal AMD RDNA 2 3D Stress Benchmark
 // ZERO Vulkan, ZERO OpenGL, ZERO Mesa, ZERO libwayland-client, ZERO libX11, ZERO libc!
 // 100% pure self-hosted Sapphire x86-64 assembly showcasing:
-//   - Real procedural 3D PBR meshes from std/gfx/mesh.asm:
+//   - Real procedural 3D PBR meshes from std/scene/mesh.asm:
 //       Hero Gold Torus (1152 tris) + Orbit Toruses (360 tris) + Smooth UV Spheres (320 tris)
 //       + Faceted Diamond Crystals (12 tris) + Micro-Tiled PBR Cubes (12 tris)
 //   - Exact view-space rotated normals, metallic specular PBR, Fresnel rim glow, and 8 material palettes
@@ -9,7 +9,7 @@
 //   - GPU CP-DMA clears (color + Z32 depth), 56B fast-path multi-mesh draws, 2-slot async GFX pipelining
 //   - Live toggleable Concurrent Async Compute (AMDGPU_HW_IP_COMPUTE Wave32 FMA/SFU alongside GFX)
 //   - Real hardware BOTTOM_OF_PIPE_TS GPU utilization % + live GDDR6 VRAM streaming bandwidth (GB/s)
-//   - Strict W^X ELF64 (`elf.elf64_wx_header`) + 64px live telemetry HUD (`std/gfx/font5x7.asm`)
+//   - Strict W^X ELF64 (`elf.elf64_wx_header`) + 64px live telemetry HUD (`std/font/font5x7.asm`)
 //
 // Interactive Controls:
 //   1 / 2 / 3 / 4 / 5       : set object count (64 / 256 / 512 / 1024 / 2048; or --objects 4096)
@@ -43,8 +43,8 @@ import "std/os/linux.asm" as linux
 import "std/os/wayland.asm" as wayland
 import "std/os/x11.asm" as x11
 import "std/os/linux_window.asm" as lwin
-import "std/gfx/mesh.asm" as mesh
-import "std/gfx/font5x7.asm" as f57
+import "std/scene/mesh.asm" as mesh
+import "std/font/font5x7.asm" as f57
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/amd/pm4_regs.asm" as apm4r
@@ -1021,7 +1021,7 @@ fill_galaxy_mvps:
     ret
 
 // ============================================================================
-// Live 64px Two-Row Telemetry HUD Header (via std/gfx/font5x7.asm!)
+// Live 64px Two-Row Telemetry HUD Header (via std/font/font5x7.asm!)
 // ============================================================================
 // draw_hud_bar(rdi=u32* fb, esi=stride_px, edx=vis_w)
 align 16
@@ -2315,7 +2315,7 @@ _start:
     mov edx, bw_cs_bin.SIZE
     call mem.copy
 
-    // 6. Generate 5 Real 3D Procedural Meshes into ONE shared VBO + IBO via std/gfx/mesh.asm!
+    // 6. Generate 5 Real 3D Procedural Meshes into ONE shared VBO + IBO via std/scene/mesh.asm!
     //   Mesh 0: Hero Torus (32x18, R=0.82, r=0.27)
     //   Mesh 1: Orbit Torus (18x10, R=0.68, r=0.25)
     //   Mesh 2: Smooth UV Sphere (16x10, r=0.72)

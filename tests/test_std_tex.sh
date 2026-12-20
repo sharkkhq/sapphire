@@ -22,13 +22,13 @@ trap 'rm -rf "$TMP"' EXIT
 
 ALL_ABIS="sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64"
 ALL_ABIS_CSV="sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64"
-TEX_MODS="std/gfx/tex.asm std/gfx/tex_mip.asm std/gfx/tex_codec.asm"
+TEX_MODS="std/image/tex.asm std/image/tex_mip.asm std/image/tex_codec.asm"
 
 echo "=== 1. Zero-Byte Import & Layer-1 Freestanding Checks (All 6 ABIs) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
 EOF
 
 for target in $ALL_ABIS; do
@@ -87,9 +87,9 @@ import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as crph
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
 
 export tex_mip_layout
 export tex_mip_layout_hdr
@@ -226,9 +226,9 @@ module_version 1, 0, 0
 import "std/mem.asm" as smem
 import "std/hash/crc32c.asm" as crc32c
 import "std/crypto/blake3.asm" as blake3
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
 
 export struct TestWorkspace
     b3_scratch:   [1872]u8
@@ -2084,9 +2084,9 @@ import "std/crypto/blake3.asm" as blake3
 import "std/compress/lz4.asm" as lz4
 import "std/compress/zstd.asm" as zstd
 import "std/compress/corphish.asm" as crph
-import "std/gfx/tex.asm" as tex
-import "std/gfx/tex_mip.asm" as tex_mip
-import "std/gfx/tex_codec.asm" as tex_codec
+import "std/image/tex.asm" as tex
+import "std/image/tex_mip.asm" as tex_mip
+import "std/image/tex_codec.asm" as tex_codec
 import "$TMP/test_core.asm" as tc
 
 ehdr:

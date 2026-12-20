@@ -4,12 +4,12 @@
 
 import "std/types.asm" as stypes
 import "std/mem.asm" as smem0
-import "std/arena.asm" as sarena
+import "std/alloc/arena.asm" as sarena
 import "std/str.asm" as sstr
 import "std/fmt.asm" as sfmt
 import "std/fmt_float.asm" as sfmtf
 import "std/algo.asm" as salgo
-import "std/math.asm" as smath
+import "std/math/math.asm" as smath
 
 import "std/crypto/blake3.asm" as blake3
 import "std/crypto/sha256.asm" as sha256
@@ -26,12 +26,12 @@ import "std/net/url.asm" as surl
 import "std/net/ws.asm" as sws
 import "std/net/dns.asm" as sdns
 
-import "std/simd/cpu.asm" as scpu
-import "std/simd/mem.asm" as smem
-import "std/simd/f16.asm" as sf16
-import "std/simd/f32.asm" as sf32
-import "std/simd/f64.asm" as sf64
-import "std/simd/gemm.asm" as sgemm
+import "std/arch/cpu.asm" as scpu
+import "std/mem_simd.asm" as smem
+import "std/math/vec_f16.asm" as sf16
+import "std/math/vec_f32.asm" as sf32
+import "std/math/vec_f64.asm" as sf64
+import "std/math/gemm.asm" as sgemm
 
 region text
 	function _eq32(a: *const u8, b: *const u8): bool

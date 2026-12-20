@@ -1,0 +1,604 @@
+// std/scene/mesh_topo.hydro — Layer 1: Freestanding O(n) Mesh Topology Analysis, Smooth Normals & Vertex Welding
+// Dependencies: std/math/f64_bits.asm (portable IEEE-754 f64 sqrt/floor, all 6 ABIs)
+// Regions: text (0 bytes emitted on import; zero OS imports, zero syscalls, zero hidden allocation, pin-safe)
+//
+// - analyze_topology: exact open-addressed undirected-edge hash table (no quadratic scans) computing
+//   unique/boundary/non-manifold edge counts, degenerate triangles, watertight/manifold flags,
+//   Euler characteristic, exact signed volume and surface area.
+// - compute_vertex_normals: area-weighted smooth unit vertex normals into planar f64 or interleaved f32.
+// - weld_vertices: O(n) quantized spatial-grid (3x3x3 neighbor) vertex welding within eps with
+//   index remapping and optional compacted position output.
+
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct TopoReport
+	vert_count:        u32
+	tri_count:         u32
+	unique_edges:      u32
+	boundary_edges:    u32
+	non_manifold_edges: u32
+	degenerate_tris:   u32
+	is_watertight:     u32
+	is_manifold:       u32
+	euler_chi:         i64
+	signed_volume:     f64
+	surface_area:      f64
+end
+
+export struct TopoDesc
+	pos_xyz:     *const f32   // 3 * vert_count
+	indices:     *const u32   // 3 * tri_count
+	vert_count:  u32
+	tri_count:   u32
+	scratch:     *u8          // >= topo_scratch_bytes(tri_count)
+	scratch_cap: u64
+end
+
+export struct NormalsDesc
+	pos_xyz:    *const f32    // 3 * vert_count
+	indices:    *const u32    // 3 * tri_count
+	vert_count: u32
+	tri_count:  u32
+	nx:         *f64          // planar f64 outputs: optional pair mode
+	ny:         *f64
+	nz:         *f64
+	out_f32:    *f32          // optional interleaved f32 output (3 * vert_count)
+end
+
+export struct WeldDesc
+	pos_xyz:     *const f32   // 3 * vert_count
+	vert_count:  u32
+	tri_count:   u32
+	eps:         f32
+	_pad:        u32
+	indices:     *u32         // 3 * tri_count, remapped in place (optional)
+	remap:       *u32         // vert_count old->new map (optional)
+	out_pos_xyz: *f32         // optional 3 * vert_count welded positions
+	scratch:     *u8          // >= weld_scratch_bytes(vert_count)
+	scratch_cap: u64
+end
+
+const assert(sizeof(TopoReport) == 56)
+const assert(offsetof(TopoReport, euler_chi) == 32)
+const assert(offsetof(TopoReport, signed_volume) == 40)
+const assert(offsetof(TopoReport, surface_area) == 48)
+const assert(sizeof(TopoDesc) == 40)
+const assert(offsetof(TopoDesc, scratch) == 24)
+const assert(sizeof(NormalsDesc) == 56)
+const assert(offsetof(NormalsDesc, nx) == 24)
+const assert(offsetof(NormalsDesc, out_f32) == 48)
+const assert(sizeof(WeldDesc) == 64)
+const assert(offsetof(WeldDesc, indices) == 24)
+const assert(offsetof(WeldDesc, scratch) == 48)
+
+region text
+
+function _f64_bits(x: f64): u64
+	local tmp: f64 = x
+	local p: *const u64 = (&tmp) as *const u64
+	return p[0]
+end
+
+function _bits_f64(b: u64): f64
+	local tmp: u64 = b
+	local p: *const f64 = (&tmp) as *const f64
+	return p[0]
+end
+
+function _sqrt(x: f64): f64
+	if x <= 0.0 then return 0.0 end
+	return _bits_f64(fb.sqrt(_f64_bits(x)))
+end
+
+function _floor(x: f64): f64
+	return _bits_f64(fb.floor(_f64_bits(x)))
+end
+
+function _abs(x: f64): f64
+	if x < 0.0 then return -x end
+	return x
+end
+
+function _next_pow2(n: u64): u64
+	local c: u64 = 1
+	while c < n do
+		c <<= 1
+	end
+	return c
+end
+
+function _mix64(x: u64): u64
+	local h: u64 = x + 0x9E3779B97F4A7C15
+	h = (h ^ (h >> 30)) * 0xBF58476D1CE4E5B9
+	h = (h ^ (h >> 27)) * 0x94D049BB133111EB
+	return h ^ (h >> 31)
+end
+
+export function topo_scratch_bytes(tri_count: u32): u64
+	// Open-addressed undirected-edge table: cap * 8B keys + cap * 4B counts, 16B aligned.
+	local cap: u64 = _next_pow2((tri_count as u64) * 6)
+	return (cap * 12 + 15) & (~(15 as u64))
+end
+
+function _edge_add(keys: *u64, counts: *u32, mask: u64, u: u32, v: u32): bool
+	local a: u32 = u
+	local b: u32 = v
+	if a > b then
+		local tmp: u32 = a
+		a = b
+		b = tmp
+	end
+	local key: u64 = ((a as u64) << 32) | (b as u64)
+	local slot: u64 = _mix64(key) & mask
+	while counts[slot] ~= 0 do
+		if keys[slot] == key then
+			counts[slot] = counts[slot] + 1
+			return false
+		end
+		slot = (slot + 1) & mask
+	end
+	keys[slot] = key
+	counts[slot] = 1
+	return true
+end
+
+export function analyze_topology(desc: *const TopoDesc, out: *TopoReport): i64
+	if (desc as usize) == 0 or (out as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	local tc: u32 = desc.tri_count
+	if tc == 0 then
+		out.vert_count = vc
+		out.tri_count = 0
+		out.unique_edges = 0
+		out.boundary_edges = 0
+		out.non_manifold_edges = 0
+		out.degenerate_tris = 0
+		out.is_watertight = 0
+		out.is_manifold = 1
+		out.euler_chi = vc as i64
+		out.signed_volume = 0.0
+		out.surface_area = 0.0
+		return OK
+	end
+	if (desc.pos_xyz as usize) == 0 or (desc.indices as usize) == 0 then return ERR_INVALID end
+	local need: u64 = topo_scratch_bytes(tc)
+	if (desc.scratch as usize) == 0 or desc.scratch_cap < need then return ERR_BUFFER end
+
+	local cap: u64 = _next_pow2((tc as u64) * 6)
+	local mask: u64 = cap - 1
+	local scr_u: u64 = desc.scratch as u64
+	local keys: *u64 = scr_u as *u64
+	local counts: *u32 = (scr_u + cap * 8) as *u32
+	local si: u64 = 0
+	while si < cap do
+		counts[si] = 0
+		si += 1
+	end
+
+	local pos: *const f32 = desc.pos_xyz
+	local idx: *const u32 = desc.indices
+	local volume: f64 = 0.0
+	local area: f64 = 0.0
+	local deg_tris: u64 = 0
+	local unique: u64 = 0
+
+	local t: u32 = 0
+	while t < tc do
+		local t3: u64 = (t as u64) * 3
+		local a: u32 = idx[t3]
+		local b: u32 = idx[t3 + 1]
+		local c: u32 = idx[t3 + 2]
+		if a >= vc or b >= vc or c >= vc then return ERR_INVALID end
+		local a3: u64 = (a as u64) * 3
+		local b3: u64 = (b as u64) * 3
+		local c3: u64 = (c as u64) * 3
+		local x0: f64 = pos[a3] as f64
+		local y0: f64 = pos[a3 + 1] as f64
+		local z0: f64 = pos[a3 + 2] as f64
+		local x1: f64 = pos[b3] as f64
+		local y1: f64 = pos[b3 + 1] as f64
+		local z1: f64 = pos[b3 + 2] as f64
+		local x2: f64 = pos[c3] as f64
+		local y2: f64 = pos[c3 + 1] as f64
+		local z2: f64 = pos[c3 + 2] as f64
+		local e1x: f64 = x1 - x0
+		local e1y: f64 = y1 - y0
+		local e1z: f64 = z1 - z0
+		local e2x: f64 = x2 - x0
+		local e2y: f64 = y2 - y0
+		local e2z: f64 = z2 - z0
+		local cx: f64 = e1y * e2z - e1z * e2y
+		local cy: f64 = e1z * e2x - e1x * e2z
+		local cz: f64 = e1x * e2y - e1y * e2x
+		local cl2: f64 = cx * cx + cy * cy + cz * cz
+		if cl2 > 0.0 then
+			area += 0.5 * _sqrt(cl2)
+		end
+		// signed tetra volume: dot(v0, cross(v1, v2)) / 6
+		local vx: f64 = y1 * z2 - z1 * y2
+		local vy: f64 = z1 * x2 - x1 * z2
+		local vz: f64 = x1 * y2 - y1 * x2
+		local tv: f64 = (x0 * vx + y0 * vy + z0 * vz) / 6.0
+		if tv == tv then volume += tv end
+		local repeated: bool = a == b or b == c or c == a
+		if repeated or not (cl2 > 0.0) then
+			deg_tris += 1
+		end
+		if not repeated then
+			if _edge_add(keys, counts, mask, a, b) then unique += 1 end
+			if _edge_add(keys, counts, mask, b, c) then unique += 1 end
+			if _edge_add(keys, counts, mask, c, a) then unique += 1 end
+		end
+		t += 1
+	end
+
+	local boundary: u64 = 0
+	local nonmanifold: u64 = 0
+	local s: u64 = 0
+	while s < cap do
+		local cnt: u32 = counts[s]
+		if cnt == 1 then
+			boundary += 1
+		elseif cnt > 2 then
+			nonmanifold += 1
+		end
+		s += 1
+	end
+
+	if unique > 0xFFFFFFFF or boundary > 0xFFFFFFFF or nonmanifold > 0xFFFFFFFF or deg_tris > 0xFFFFFFFF then
+		return ERR_OVERFLOW
+	end
+
+	out.vert_count = vc
+	out.tri_count = tc
+	out.unique_edges = unique as u32
+	out.boundary_edges = boundary as u32
+	out.non_manifold_edges = nonmanifold as u32
+	out.degenerate_tris = deg_tris as u32
+	if boundary == 0 and nonmanifold == 0 and tc >= 4 then
+		out.is_watertight = 1
+	else
+		out.is_watertight = 0
+	end
+	if nonmanifold == 0 then
+		out.is_manifold = 1
+	else
+		out.is_manifold = 0
+	end
+	out.euler_chi = (vc as i64) - (unique as i64) + (tc as i64)
+	out.signed_volume = volume
+	out.surface_area = area
+	return OK
+end
+
+export function compute_vertex_normals(desc: *const NormalsDesc): i64
+	if (desc as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	local tc: u32 = desc.tri_count
+	local has_f64: bool = (desc.nx as usize) ~= 0 or (desc.ny as usize) ~= 0 or (desc.nz as usize) ~= 0
+	if has_f64 then
+		if (desc.nx as usize) == 0 or (desc.ny as usize) == 0 or (desc.nz as usize) == 0 then return ERR_INVALID end
+	end
+	local has_f32: bool = (desc.out_f32 as usize) ~= 0
+	if not has_f64 and not has_f32 then return ERR_INVALID end
+	if vc == 0 then
+		if tc ~= 0 then return ERR_INVALID end
+		return OK
+	end
+	if (desc.pos_xyz as usize) == 0 then return ERR_INVALID end
+	if tc > 0 and (desc.indices as usize) == 0 then return ERR_INVALID end
+
+	local v64: u64 = vc as u64
+	if has_f64 then
+		local nx: *f64 = desc.nx
+		local ny: *f64 = desc.ny
+		local nz: *f64 = desc.nz
+		local i: u64 = 0
+		while i < v64 do
+			nx[i] = 0.0
+			ny[i] = 0.0
+			nz[i] = 0.0
+			i += 1
+		end
+		local pos: *const f32 = desc.pos_xyz
+		local idx: *const u32 = desc.indices
+		local t: u32 = 0
+		while t < tc do
+			local a: u32 = idx[t * 3]
+			local b: u32 = idx[t * 3 + 1]
+			local c: u32 = idx[t * 3 + 2]
+			if a >= vc or b >= vc or c >= vc then return ERR_INVALID end
+			local x0: f64 = pos[a * 3] as f64
+			local y0: f64 = pos[a * 3 + 1] as f64
+			local z0: f64 = pos[a * 3 + 2] as f64
+			local e1x: f64 = (pos[b * 3] as f64) - x0
+			local e1y: f64 = (pos[b * 3 + 1] as f64) - y0
+			local e1z: f64 = (pos[b * 3 + 2] as f64) - z0
+			local e2x: f64 = (pos[c * 3] as f64) - x0
+			local e2y: f64 = (pos[c * 3 + 1] as f64) - y0
+			local e2z: f64 = (pos[c * 3 + 2] as f64) - z0
+			local cx: f64 = e1y * e2z - e1z * e2y
+			local cy: f64 = e1z * e2x - e1x * e2z
+			local cz: f64 = e1x * e2y - e1y * e2x
+			local a64: u64 = a as u64
+			local b64: u64 = b as u64
+			local c64: u64 = c as u64
+			nx[a64] += cx; ny[a64] += cy; nz[a64] += cz
+			nx[b64] += cx; ny[b64] += cy; nz[b64] += cz
+			nx[c64] += cx; ny[c64] += cy; nz[c64] += cz
+			t += 1
+		end
+		local i2: u64 = 0
+		while i2 < v64 do
+			local x: f64 = nx[i2]
+			local y: f64 = ny[i2]
+			local z: f64 = nz[i2]
+			local l2: f64 = x * x + y * y + z * z
+			if l2 > 0.0 then
+				local inv: f64 = 1.0 / _sqrt(l2)
+				x *= inv
+				y *= inv
+				z *= inv
+			else
+				x = 0.0; y = 0.0; z = 1.0
+			end
+			nx[i2] = x
+			ny[i2] = y
+			nz[i2] = z
+			if has_f32 then
+				local out: *f32 = desc.out_f32
+				out[i2 * 3] = x as f32
+				out[i2 * 3 + 1] = y as f32
+				out[i2 * 3 + 2] = z as f32
+			end
+			i2 += 1
+		end
+		return OK
+	end
+
+	// f32 interleaved accumulation mode
+	local out: *f32 = desc.out_f32
+	local n3: u64 = v64 * 3
+	local k: u64 = 0
+	while k < n3 do
+		out[k] = 0.0
+		k += 1
+	end
+	local pos: *const f32 = desc.pos_xyz
+	local idx: *const u32 = desc.indices
+	local t: u32 = 0
+	while t < tc do
+		local a: u32 = idx[t * 3]
+		local b: u32 = idx[t * 3 + 1]
+		local c: u32 = idx[t * 3 + 2]
+		if a >= vc or b >= vc or c >= vc then return ERR_INVALID end
+		local x0: f64 = pos[a * 3] as f64
+		local y0: f64 = pos[a * 3 + 1] as f64
+		local z0: f64 = pos[a * 3 + 2] as f64
+		local e1x: f64 = (pos[b * 3] as f64) - x0
+		local e1y: f64 = (pos[b * 3 + 1] as f64) - y0
+		local e1z: f64 = (pos[b * 3 + 2] as f64) - z0
+		local e2x: f64 = (pos[c * 3] as f64) - x0
+		local e2y: f64 = (pos[c * 3 + 1] as f64) - y0
+		local e2z: f64 = (pos[c * 3 + 2] as f64) - z0
+		local cx: f64 = e1y * e2z - e1z * e2y
+		local cy: f64 = e1z * e2x - e1x * e2z
+		local cz: f64 = e1x * e2y - e1y * e2x
+		local a3: u64 = (a as u64) * 3
+		local b3: u64 = (b as u64) * 3
+		local c3: u64 = (c as u64) * 3
+		out[a3] = (out[a3] as f64 + cx) as f32
+		out[a3 + 1] = (out[a3 + 1] as f64 + cy) as f32
+		out[a3 + 2] = (out[a3 + 2] as f64 + cz) as f32
+		out[b3] = (out[b3] as f64 + cx) as f32
+		out[b3 + 1] = (out[b3 + 1] as f64 + cy) as f32
+		out[b3 + 2] = (out[b3 + 2] as f64 + cz) as f32
+		out[c3] = (out[c3] as f64 + cx) as f32
+		out[c3 + 1] = (out[c3 + 1] as f64 + cy) as f32
+		out[c3 + 2] = (out[c3 + 2] as f64 + cz) as f32
+		t += 1
+	end
+	local i3: u64 = 0
+	while i3 < v64 do
+		local x: f64 = out[i3 * 3] as f64
+		local y: f64 = out[i3 * 3 + 1] as f64
+		local z: f64 = out[i3 * 3 + 2] as f64
+		local l2: f64 = x * x + y * y + z * z
+		if l2 > 0.0 then
+			local inv: f64 = 1.0 / _sqrt(l2)
+			out[i3 * 3] = (x * inv) as f32
+			out[i3 * 3 + 1] = (y * inv) as f32
+			out[i3 * 3 + 2] = (z * inv) as f32
+		else
+			out[i3 * 3] = 0.0
+			out[i3 * 3 + 1] = 0.0
+			out[i3 * 3 + 2] = 1.0
+		end
+		i3 += 1
+	end
+	return OK
+end
+
+export function weld_scratch_bytes(vert_count: u32): u64
+	// Spatial grid hash: cap * (3*i64 coords + u32 head) + next[u32] + remap[u32], 16B aligned.
+	local cap: u64 = _next_pow2((vert_count as u64) * 2)
+	local total: u64 = cap * 28 + (vert_count as u64) * 8
+	return (total + 15) & (~(15 as u64))
+end
+
+function _quant_cell(x: f64, inv_eps: f64): i64
+	if not (x == x) then return 0 end
+	local q: f64 = _floor(x * inv_eps)
+	if not (q >= -4000000000000000.0) then q = -4000000000000000.0 end
+	if q > 4000000000000000.0 then q = 4000000000000000.0 end
+	return q as i64
+end
+
+function _cell_hash(cx: i64, cy: i64, cz: i64): u64
+	local h: u64 = ((cx as u64) * 0x9E3779B97F4A7C15) ^ ((cy as u64) * 0xC2B2AE3D27D4EB4F) ^ ((cz as u64) * 0x165667B19E3779F9)
+	return _mix64(h)
+end
+
+export function weld_vertices(desc: *const WeldDesc): i64
+	if (desc as usize) == 0 then return ERR_INVALID end
+	local vc: u32 = desc.vert_count
+	local tc: u32 = desc.tri_count
+	if vc == 0 then return 0 end
+	if (desc.pos_xyz as usize) == 0 then return ERR_INVALID end
+	if (desc.out_pos_xyz as usize) ~= 0 and (desc.out_pos_xyz as usize) == (desc.pos_xyz as usize) then
+		return ERR_INVALID
+	end
+	local eps: f64 = desc.eps as f64
+	if not (eps > 0.0) then return ERR_INVALID end
+	local need: u64 = weld_scratch_bytes(vc)
+	if (desc.scratch as usize) == 0 or desc.scratch_cap < need then return ERR_BUFFER end
+	if tc > 0 and (desc.indices as usize) ~= 0 then
+		local idx_chk: *const u32 = desc.indices
+		local nchk: u64 = (tc as u64) * 3
+		local k: u64 = 0
+		while k < nchk do
+			if idx_chk[k] >= vc then return ERR_INVALID end
+			k += 1
+		end
+	end
+
+	local v64: u64 = vc as u64
+	local cap: u64 = _next_pow2(v64 * 2)
+	local mask: u64 = cap - 1
+	local scr_u: u64 = desc.scratch as u64
+	local cx_arr: *i64 = scr_u as *i64
+	local cy_arr: *i64 = (scr_u + cap * 8) as *i64
+	local cz_arr: *i64 = (scr_u + cap * 16) as *i64
+	local head: *u32 = (scr_u + cap * 24) as *u32
+	local next: *u32 = (scr_u + cap * 28) as *u32
+	local remap: *u32 = (scr_u + cap * 28 + v64 * 4) as *u32
+	local s: u64 = 0
+	while s < cap do
+		head[s] = 0
+		s += 1
+	end
+
+	local pos: *const f32 = desc.pos_xyz
+	local inv_eps: f64 = 1.0 / eps
+	local eps2: f64 = eps * eps
+	local new_count: u32 = 0
+	local i: u64 = 0
+	while i < v64 do
+		local xi: f64 = pos[i * 3] as f64
+		local yi: f64 = pos[i * 3 + 1] as f64
+		local zi: f64 = pos[i * 3 + 2] as f64
+		local cx: i64 = _quant_cell(xi, inv_eps)
+		local cy: i64 = _quant_cell(yi, inv_eps)
+		local cz: i64 = _quant_cell(zi, inv_eps)
+		local found: bool = false
+		local found_rep: u32 = 0
+		local dx: i64 = -1
+		while dx <= 1 and not found do
+			local dy: i64 = -1
+			while dy <= 1 and not found do
+				local dz: i64 = -1
+				while dz <= 1 and not found do
+					local nxq: i64 = cx + dx
+					local nyq: i64 = cy + dy
+					local nzq: i64 = cz + dz
+					local slot: u64 = _cell_hash(nxq, nyq, nzq) & mask
+					while head[slot] ~= 0 do
+						if cx_arr[slot] == nxq and cy_arr[slot] == nyq and cz_arr[slot] == nzq then
+							break
+						end
+						slot = (slot + 1) & mask
+					end
+					if head[slot] ~= 0 then
+						local pcode: u32 = head[slot]
+						while pcode ~= 0 do
+							local p: u64 = (pcode - 1) as u64
+							local ddx: f64 = xi - (pos[p * 3] as f64)
+							local ddy: f64 = yi - (pos[p * 3 + 1] as f64)
+							local ddz: f64 = zi - (pos[p * 3 + 2] as f64)
+							if ddx * ddx + ddy * ddy + ddz * ddz <= eps2 then
+								found = true
+								found_rep = remap[p]
+								break
+							end
+							local nxt: u32 = next[p]
+							if nxt == 0xFFFFFFFF then
+								pcode = 0
+							else
+								pcode = nxt + 1
+							end
+						end
+					end
+					dz += 1
+				end
+				dy += 1
+			end
+			dx += 1
+		end
+
+		if found then
+			remap[i] = found_rep
+		else
+			local rep: u32 = new_count
+			new_count += 1
+			remap[i] = rep
+			if (desc.out_pos_xyz as usize) ~= 0 then
+				local outp: *f32 = desc.out_pos_xyz
+				local r64: u64 = rep as u64
+				outp[r64 * 3] = xi as f32
+				outp[r64 * 3 + 1] = yi as f32
+				outp[r64 * 3 + 2] = zi as f32
+			end
+		end
+
+		// Insert vertex into its own grid cell chain.
+		local slot2: u64 = _cell_hash(cx, cy, cz) & mask
+		while head[slot2] ~= 0 do
+			if cx_arr[slot2] == cx and cy_arr[slot2] == cy and cz_arr[slot2] == cz then
+				break
+			end
+			slot2 = (slot2 + 1) & mask
+		end
+		if head[slot2] == 0 then
+			cx_arr[slot2] = cx
+			cy_arr[slot2] = cy
+			cz_arr[slot2] = cz
+		end
+		// head stores vertex index + 1; empty is 0. Encode chain sentinel via 0xFFFFFFFF.
+		if head[slot2] == 0 then
+			next[i] = 0xFFFFFFFF
+		else
+			next[i] = head[slot2] - 1
+		end
+		head[slot2] = (i as u32) + 1
+		i += 1
+	end
+
+	if (desc.remap as usize) ~= 0 then
+		local rm: *u32 = desc.remap
+		local j: u64 = 0
+		while j < v64 do
+			rm[j] = remap[j]
+			j += 1
+		end
+	end
+	if tc > 0 and (desc.indices as usize) ~= 0 then
+		local idx: *u32 = desc.indices
+		local n3: u64 = (tc as u64) * 3
+		local k: u64 = 0
+		while k < n3 do
+			local old: u32 = idx[k]
+			idx[k] = remap[old as u64]
+			k += 1
+		end
+	end
+	return new_count as i64
+end
+
+end

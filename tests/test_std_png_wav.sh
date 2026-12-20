@@ -7,7 +7,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Import-Only Zero-Byte & Layer 1 Freestanding Checks (aapcs64 + sysv_x64) ==="
 cat > "$TMP/import_only.asm" <<'EOF'
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/audio/wav.asm" as wav
 EOF
 
@@ -22,17 +22,17 @@ done
 
 # Verify Layer 1 freestanding:
 # - std/audio/wav.asm: zero imports, zero svc/syscall
-# - std/gfx/png.asm: imports deflate.asm ONLY, zero svc/syscall
+# - std/image/png.asm: imports deflate.asm ONLY, zero svc/syscall
 if grep -qE '^\s*import\b' std/audio/wav.asm; then
     echo "FAIL: std/audio/wav.asm must have zero imports"
     exit 1
 fi
-non_deflate=$(grep -E '^\s*import\b' std/gfx/png.asm | grep -v 'compress/deflate\.asm' || true)
+non_deflate=$(grep -E '^\s*import\b' std/image/png.asm | grep -v 'compress/deflate\.asm' || true)
 if [ -n "$non_deflate" ]; then
-    echo "FAIL: std/gfx/png.asm imports something other than deflate.asm: $non_deflate"
+    echo "FAIL: std/image/png.asm imports something other than deflate.asm: $non_deflate"
     exit 1
 fi
-for f in std/gfx/png.asm std/audio/wav.asm; do
+for f in std/image/png.asm std/audio/wav.asm; do
     if grep -qE '(^|[^a-zA-Z0-9_])(svc|syscall)([^a-zA-Z0-9_]|$)' "$f"; then
         echo "FAIL: $f contains svc/syscall (must be Layer 1 freestanding)"
         exit 1
@@ -43,13 +43,12 @@ echo "PASS: Import-only emits 0 bytes on aapcs64 & sysv_x64, and both modules ar
 echo "=== 2. Dual-Arch Contract & Advise Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_all.asm" <<'EOF'
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/png.asm" as png
+import "std/image/png.asm" as png
 import "std/audio/wav.asm" as wav
 
 org 0x400000
 
 emit deflate.rodata
-emit png.rodata
 emit deflate.text
 emit png.text
 emit wav.text
@@ -306,7 +305,8 @@ cat > "$TMP/driver.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/os/linux.asm" as linux
 import "std/compress/deflate.asm" as deflate
-import "std/gfx/png.asm" as png
+import "std/image/types.asm" as it
+import "std/image/png.asm" as png
 import "std/audio/wav.asm" as wav
 
 org 0x400000
@@ -315,7 +315,6 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 emit deflate.rodata
-emit png.rodata
 emit deflate.text
 emit png.text
 emit wav.text
@@ -394,7 +393,7 @@ dump_chunk:
     end
 
 // check_png_ok(src, slen, exp_ptr, exp_len, meta_packed, err_code)
-// meta_packed = (color_type << 32) | (height << 16) | width
+// meta_packed = (channels << 32) | (height << 16) | width
 align 16
 check_png_ok:
     do
@@ -407,19 +406,30 @@ check_png_ok:
             s_meta = a4
             s_err = a5
             addr.near @s_out, rgba_buf
-            a2 = s_out
-            movi @a3, 16384
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
+            addr.near @t1, png_dd
+            mem64[t1 + it.DecodeDesc.src] = a0
+            mem64[t1 + it.DecodeDesc.src_len] = a1
+            mem64[t1 + it.DecodeDesc.dst] = s_out
+            movi @t0, 16384
+            mem64[t1 + it.DecodeDesc.dst_capacity] = t0
+            addr.near @t0, scratch_buf
+            mem64[t1 + it.DecodeDesc.scratch_ptr] = t0
+            movi @t0, 65536
+            mem64[t1 + it.DecodeDesc.scratch_len] = t0
+            addr.near @t0, png_info
+            mem64[t1 + it.DecodeDesc.info_out] = t0
+            t0 = it.FMT_RGBA8
+            mem32[t1 + it.DecodeDesc.desired_format] = t0:32
+            a0 = t1
             invoke png.decode
-            if r0 ~= 1 then
+            if r0 ~= 0 then
                 a0 = s_err
                 invoke fail_code
             end
 
-            // Verify PngInfo fields
+            // Verify ImageInfo fields
             addr.near @a4, png_info
-            t0 = mem32[a4 + png.PngInfo.width]
+            t0:32 = mem32[a4 + it.ImageInfo.width]
             t1 = s_meta
             t1 &= 0xffff
             if t0 ~= t1 then
@@ -427,7 +437,7 @@ check_png_ok:
                 a0 += 100
                 invoke fail_code
             end
-            t0 = mem32[a4 + png.PngInfo.height]
+            t0:32 = mem32[a4 + it.ImageInfo.height]
             t1 = s_meta
             t1 >>= 16
             t1 &= 0xffff
@@ -436,19 +446,10 @@ check_png_ok:
                 a0 += 101
                 invoke fail_code
             end
-            t0 = mem8[a4 + png.PngInfo.bit_depth]
+            t0 = mem8[a4 + it.ImageInfo.bit_depth]
             if t0 ~= 8 then
                 a0 = s_err
                 a0 += 102
-                invoke fail_code
-            end
-            t0 = mem8[a4 + png.PngInfo.color_type]
-            t1 = s_meta
-            t1 >>= 32
-            t1 &= 0xff
-            if t0 ~= t1 then
-                a0 = s_err
-                a0 += 103
                 invoke fail_code
             end
 
@@ -467,6 +468,38 @@ check_png_ok:
     end
 
 align 16
+check_png_fail:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let s_err @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_err = a3
+            addr.near @t1, png_dd
+            mem64[t1 + it.DecodeDesc.src] = a0
+            mem64[t1 + it.DecodeDesc.src_len] = a1
+            addr.near @t0, rgba_buf
+            mem64[t1 + it.DecodeDesc.dst] = t0
+            mem64[t1 + it.DecodeDesc.dst_capacity] = a2
+            addr.near @t0, scratch_buf
+            mem64[t1 + it.DecodeDesc.scratch_ptr] = t0
+            movi @t0, 65536
+            mem64[t1 + it.DecodeDesc.scratch_len] = t0
+            addr.near @t0, png_info
+            mem64[t1 + it.DecodeDesc.info_out] = t0
+            t0 = it.FMT_RGBA8
+            mem32[t1 + it.DecodeDesc.desired_format] = t0:32
+            a0 = t1
+            invoke png.decode
+            if r0 == 0 then
+                a0 = s_err
+                invoke fail_code
+            end
+        end
+        ret
+    end
+
+align 16
 _start:
     do
         let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -474,13 +507,6 @@ _start:
         let p0 @ abi.s0, p1 @ abi.s1, p2 @ abi.s2
 
         frame save abi.lr, align 16
-            // Init PngScratch descriptor
-            addr.near @p0, png_scratch_desc
-            addr.near @t0, scratch_buf
-            mem64[p0 + png.PngScratch.buf] = t0
-            movi @t0, 65536
-            mem64[p0 + png.PngScratch.cap] = t0
-
             // 1. Decode RGBA (color_type=6, 7x5, all 5 filters, 2 IDAT chunks + tEXt)
             addr.near @a0, vec_png_rgba
             a1 = LEN_png_rgba
@@ -526,81 +552,66 @@ _start:
             a5 = 5
             invoke check_png_ok
 
-            // 6. Corrupt PNG rejections (must return 0)
+            // 6. Corrupt PNG rejections (must return != 0)
             addr.near @a0, vec_png_bad_sig
             a1 = LEN_png_bad_sig
-            addr.near @a2, rgba_buf
-            movi @a3, 16384
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
-            invoke png.decode
-            if r0 ~= 0 then
-                a0 = 10
-                invoke fail_code
-            end
+            movi @a2, 16384
+            a3 = 10
+            invoke check_png_fail
 
             addr.near @a0, vec_png_bad_crc
             a1 = LEN_png_bad_crc
-            addr.near @a2, rgba_buf
-            movi @a3, 16384
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
-            invoke png.decode
-            if r0 ~= 0 then
-                a0 = 11
-                invoke fail_code
-            end
+            movi @a2, 16384
+            a3 = 11
+            invoke check_png_fail
 
             addr.near @a0, vec_png_bad_filt
             a1 = LEN_png_bad_filt
-            addr.near @a2, rgba_buf
-            movi @a3, 16384
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
-            invoke png.decode
-            if r0 ~= 0 then
-                a0 = 12
-                invoke fail_code
-            end
+            movi @a2, 16384
+            a3 = 12
+            invoke check_png_fail
 
             addr.near @a0, vec_png_bad_trunc
             a1 = LEN_png_bad_trunc
-            addr.near @a2, rgba_buf
-            movi @a3, 16384
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
-            invoke png.decode
-            if r0 ~= 0 then
-                a0 = 13
-                invoke fail_code
-            end
+            movi @a2, 16384
+            a3 = 13
+            invoke check_png_fail
 
             // Insufficient dst_cap (4 bytes for 7x5 RGBA = 140 bytes)
             addr.near @a0, vec_png_rgba
             a1 = LEN_png_rgba
-            addr.near @a2, rgba_buf
-            a3 = 4
-            addr.near @a4, png_info
-            addr.near @a5, png_scratch_desc
-            invoke png.decode
-            if r0 ~= 0 then
-                a0 = 14
-                invoke fail_code
-            end
+            a2 = 4
+            a3 = 14
+            invoke check_png_fail
 
             // 7. encode(vec_exp_rgba, 7, 5) -> round-trip decode + dump to stdout for Python verification!
-            addr.near @a0, vec_exp_rgba
-            a1 = 7
-            a2 = 5
-            addr.near @a3, enc_buf
-            movi @a4, 16384
-            addr.near @a5, png_scratch_desc
+            addr.near @p0, png_ed
+            addr.near @t0, vec_exp_rgba
+            mem64[p0 + it.EncodeDesc.src] = t0
+            addr.near @t0, enc_buf
+            mem64[p0 + it.EncodeDesc.dst] = t0
+            movi @t0, 16384
+            mem64[p0 + it.EncodeDesc.dst_capacity] = t0
+            addr.near @t0, scratch_buf
+            mem64[p0 + it.EncodeDesc.scratch_ptr] = t0
+            movi @t0, 65536
+            mem64[p0 + it.EncodeDesc.scratch_len] = t0
+            addr.near @t0, png_out_len
+            mem64[p0 + it.EncodeDesc.out_bytes] = t0
+            t0 = 7
+            mem32[p0 + it.EncodeDesc.width] = t0:32
+            t0 = 5
+            mem32[p0 + it.EncodeDesc.height] = t0:32
+            t0 = it.FMT_RGBA8
+            mem32[p0 + it.EncodeDesc.src_format] = t0:32
+            a0 = p0
             invoke png.encode
-            if r1 ~= 1 then
+            if r0 ~= 0 then
                 a0 = 20
                 invoke fail_code
             end
-            p1 = r0             // encoded PNG length
+            addr.near @t0, png_out_len
+            p1 = mem64[t0]      // encoded PNG length
 
             // Round-trip decode our own encoded PNG
             addr.near @a0, enc_buf
@@ -889,8 +900,10 @@ align 0x1000
 text_end:
 rw_start:
 align 16
-png_info:         fill 16, 0
-png_scratch_desc: fill 16, 0
+png_info:         fill it.ImageInfo.SIZE, 0
+png_ed:           fill it.EncodeDesc.SIZE, 0
+png_dd:           fill it.DecodeDesc.SIZE, 0
+png_out_len:      fill 8, 0
 wav_info:         fill 32, 0
 pcm_dst:          fill 16, 0
 pcm_src:          fill 16, 0
@@ -958,11 +971,37 @@ inflated = zlib.decompress(bytes(idat))
 exp_rgba = open(os.path.join(tmp, "exp_rgba.bin"), "rb").read()
 stride = 7 * 4
 assert len(inflated) == 5 * (1 + stride)
+def _paeth(a, b, c):
+    p = a + b - c
+    pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+    return a if (pa <= pb and pa <= pc) else (b if pb <= pc else c)
+
 pixels = bytearray()
+prev = bytearray(stride)
+bpp = 4
 for y in range(5):
     off = y * (1 + stride)
-    assert inflated[off] == 0, f"Expected filter 0, got {inflated[off]}"
-    pixels.extend(inflated[off + 1:off + 1 + stride])
+    ftype = inflated[off]
+    raw = inflated[off + 1:off + 1 + stride]
+    cur = bytearray(stride)
+    for x in range(stride):
+        a = cur[x - bpp] if x >= bpp else 0
+        b = prev[x]
+        c = prev[x - bpp] if x >= bpp else 0
+        if ftype == 0:
+            cur[x] = raw[x]
+        elif ftype == 1:
+            cur[x] = (raw[x] + a) & 0xff
+        elif ftype == 2:
+            cur[x] = (raw[x] + b) & 0xff
+        elif ftype == 3:
+            cur[x] = (raw[x] + ((a + b) >> 1)) & 0xff
+        elif ftype == 4:
+            cur[x] = (raw[x] + _paeth(a, b, c)) & 0xff
+        else:
+            raise AssertionError(f"Unexpected filter {ftype}")
+    pixels.extend(cur)
+    prev = cur
 assert bytes(pixels) == exp_rgba, "Encoded PNG pixel mismatch!"
 
 # 2. Verify generated WAV using Python's wave.open

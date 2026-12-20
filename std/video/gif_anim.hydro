@@ -1,0 +1,1327 @@
+// std/video/gif_anim.hydro — Layer 1: Streaming Multi-Frame Looping GIF89a Encoder
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Features: 6x7x6 color cube global palette, 4x4 Bayer ordered dithering, era-tagged direct-trie LZW.
+
+module_version 1, 0, 0
+
+export const ERR_INVALID: i64 = -1
+export const ERR_EOF:     i64 = -2
+export const ERR_BUFFER:  i64 = -4
+
+export const SCRATCH_ENTRIES: u64 = 1048576   // 4096 * 256 direct-mapped LZW trie
+export const SCRATCH_BYTES:   u64 = 4194304   // 1048576 * 4 bytes (4 MiB)
+export const HEADER_BYTES:    u64 = 800       // 6 + 7 + 768 + 19 exact bytes
+export const DECODE_SCRATCH_BYTES: u64 = 16384 // prefix u16[4096] + suffix u8[4096] + stack u8[4096]
+
+export struct GifStreamState
+	src:            *const u8
+	src_len:        u64
+	pos:            u64
+	canvas_w:       u16
+	canvas_h:       u16
+	bg_index:       u8
+	has_gct:        u8
+	gct_entries:    u16
+	loop_count:     u16
+	frame_index:    u32
+	gct_off:        u64
+	prev_disposal:  u8
+	prev_x:         u16
+	prev_y:         u16
+	prev_w:         u16
+	prev_h:         u16
+end
+
+const assert(sizeof(GifStreamState) == 64)
+const assert(offsetof(GifStreamState, src) == 0)
+const assert(offsetof(GifStreamState, src_len) == 8)
+const assert(offsetof(GifStreamState, pos) == 16)
+const assert(offsetof(GifStreamState, canvas_w) == 24)
+const assert(offsetof(GifStreamState, canvas_h) == 26)
+const assert(offsetof(GifStreamState, bg_index) == 28)
+const assert(offsetof(GifStreamState, has_gct) == 29)
+const assert(offsetof(GifStreamState, gct_entries) == 30)
+const assert(offsetof(GifStreamState, loop_count) == 32)
+const assert(offsetof(GifStreamState, frame_index) == 36)
+const assert(offsetof(GifStreamState, gct_off) == 40)
+const assert(offsetof(GifStreamState, prev_disposal) == 48)
+const assert(offsetof(GifStreamState, prev_x) == 50)
+const assert(offsetof(GifStreamState, prev_y) == 52)
+const assert(offsetof(GifStreamState, prev_w) == 54)
+const assert(offsetof(GifStreamState, prev_h) == 56)
+
+export struct GifDecodeFrameDesc
+	state:        *GifStreamState
+	canvas:       *u8
+	prev_canvas:  *u8
+	scratch:      *u8
+	out_delay_cs: *u16
+end
+
+const assert(sizeof(GifDecodeFrameDesc) == 40)
+const assert(offsetof(GifDecodeFrameDesc, state) == 0)
+const assert(offsetof(GifDecodeFrameDesc, canvas) == 8)
+const assert(offsetof(GifDecodeFrameDesc, prev_canvas) == 16)
+const assert(offsetof(GifDecodeFrameDesc, scratch) == 24)
+const assert(offsetof(GifDecodeFrameDesc, out_delay_cs) == 32)
+
+struct _GifLzwImage
+	src:           *const u8
+	src_len:       u64
+	data_pos:      u64
+	canvas:        *u8
+	scratch:       *u8
+	pal_off:       u64
+	canvas_w:      u64
+	left:          u64
+	top:           u64
+	width:         u64
+	height:        u64
+	pal_entries:   u32
+	min_code_size: u32
+	interlace:     u32
+	trans_flag:    u32
+	trans_idx:     u32
+end
+
+const assert(sizeof(_GifLzwImage) == 112)
+
+export struct GifHeaderDesc
+	dst:        *u8
+	dst_cap:    u64
+	width:      u16
+	height:     u16
+	loop_count: u16
+	_pad:       u16
+end
+
+const assert(sizeof(GifHeaderDesc) == 24)
+const assert(offsetof(GifHeaderDesc, dst) == 0)
+const assert(offsetof(GifHeaderDesc, dst_cap) == 8)
+const assert(offsetof(GifHeaderDesc, width) == 16)
+const assert(offsetof(GifHeaderDesc, height) == 18)
+const assert(offsetof(GifHeaderDesc, loop_count) == 20)
+
+export struct GifFrameDesc
+	src:        *const u8
+	dst:        *u8
+	dst_cap:    u64
+	scratch:    *u32
+	era_ptr:    *u32
+	width:      u16
+	height:     u16
+	delay_cs:   u16
+	bpp:        u16
+	row_stride: u32
+	_pad:       u32
+end
+
+const assert(sizeof(GifFrameDesc) == 56)
+const assert(offsetof(GifFrameDesc, src) == 0)
+const assert(offsetof(GifFrameDesc, dst) == 8)
+const assert(offsetof(GifFrameDesc, dst_cap) == 16)
+const assert(offsetof(GifFrameDesc, scratch) == 24)
+const assert(offsetof(GifFrameDesc, era_ptr) == 32)
+const assert(offsetof(GifFrameDesc, width) == 40)
+const assert(offsetof(GifFrameDesc, height) == 42)
+const assert(offsetof(GifFrameDesc, delay_cs) == 44)
+const assert(offsetof(GifFrameDesc, bpp) == 46)
+const assert(offsetof(GifFrameDesc, row_stride) == 48)
+
+region text
+	export function scratch_bytes(): u64
+		return SCRATCH_BYTES
+	end
+
+	export function decode_scratch_bytes(): u64
+		return DECODE_SCRATCH_BYTES
+	end
+
+	export function header_bound(): u64
+		return HEADER_BYTES
+	end
+
+	export function frame_bound(w: u32, h: u32): u64
+		if w == 0 or h == 0 or w > 65535 or h > 65535 then
+			return 0
+		end
+		local npix: u64 = (w as u64) * (h as u64)
+		// Worst-case 12-bit code per pixel (1.5 bytes/px) + periodic CLEAR codes + EOI + rounding
+		local lzw_bytes: u64 = ((npix * 3) >> 1) + (npix >> 8) + 32
+		// 1 sub-block length byte per 255 bytes
+		local sub_hdrs: u64 = (lzw_bytes / 255) + 2
+		// 8 (GCE) + 10 (ImageDesc) + 1 (LZW min code size) + 1 (block terminator) = 20
+		return 20 + lzw_bytes + sub_hdrs
+	end
+
+	export function write_header(desc: *const GifHeaderDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local dst: *u8 = desc.dst
+		if dst == nil or desc.width == 0 or desc.height == 0 then
+			return ERR_INVALID
+		end
+		if desc.dst_cap < HEADER_BYTES then
+			return ERR_BUFFER
+		end
+
+		// Header: "GIF89a" (6 bytes)
+		dst[0] = 0x47  // 'G'
+		dst[1] = 0x49  // 'I'
+		dst[2] = 0x46  // 'F'
+		dst[3] = 0x38  // '8'
+		dst[4] = 0x39  // '9'
+		dst[5] = 0x61  // 'a'
+
+		// Logical Screen Descriptor (7 bytes)
+		local w: u16 = desc.width
+		local h: u16 = desc.height
+		dst[6]  = (w & 0xFF) as u8
+		dst[7]  = (w >> 8) as u8
+		dst[8]  = (h & 0xFF) as u8
+		dst[9]  = (h >> 8) as u8
+		dst[10] = 0xF7 // GCT=1, ColorRes=7 (8-bit), Sort=0, GCTSize=7 (256 entries)
+		dst[11] = 0x00 // Background color index
+		dst[12] = 0x00 // Pixel aspect ratio
+
+		// Global Color Table: 6x7x6 = 252 color cube + 4 black entries (768 bytes at offset 13..780)
+		local off: u64 = 13
+		for ri in 0 ..< (6 as u64) do
+			local rv: u8 = (ri * 51) as u8
+			for gi in 0 ..< (7 as u64) do
+				local gv: u8 = ((gi * 255) / 6) as u8
+				for bi in 0 ..< (6 as u64) do
+					local bv: u8 = (bi * 51) as u8
+					dst[off]     = rv
+					dst[off + 1] = gv
+					dst[off + 2] = bv
+					off += 3
+				end
+			end
+		end
+		// Remaining 4 entries (252..255) = black
+		for zi in 0 ..< (12 as u64) do
+			dst[off + zi] = 0
+		end
+		off += 12
+
+		// NETSCAPE2.0 Application Extension (19 bytes at offset 781..799)
+		dst[off]      = 0x21
+		dst[off + 1]  = 0xFF
+		dst[off + 2]  = 0x0B
+		dst[off + 3]  = 0x4E // 'N'
+		dst[off + 4]  = 0x45 // 'E'
+		dst[off + 5]  = 0x54 // 'T'
+		dst[off + 6]  = 0x53 // 'S'
+		dst[off + 7]  = 0x43 // 'C'
+		dst[off + 8]  = 0x41 // 'A'
+		dst[off + 9]  = 0x50 // 'P'
+		dst[off + 10] = 0x45 // 'E'
+		dst[off + 11] = 0x32 // '2'
+		dst[off + 12] = 0x2E // '.'
+		dst[off + 13] = 0x30 // '0'
+		dst[off + 14] = 0x03 // sub-block size
+		dst[off + 15] = 0x01 // loop sub-block id
+		local lc: u16 = desc.loop_count
+		dst[off + 16] = (lc & 0xFF) as u8
+		dst[off + 17] = (lc >> 8) as u8
+		dst[off + 18] = 0x00 // block terminator
+
+		return HEADER_BYTES as i64
+	end
+
+	function _bayer4x4(x: u64, y: u64): i32
+		local row: u64 = y & 3
+		local col: u64 = x & 3
+		local idx: u64 = (row << 2) | col
+		if idx == 0 then return 0 end
+		if idx == 1 then return 8 end
+		if idx == 2 then return 2 end
+		if idx == 3 then return 10 end
+		if idx == 4 then return 12 end
+		if idx == 5 then return 4 end
+		if idx == 6 then return 14 end
+		if idx == 7 then return 6 end
+		if idx == 8 then return 3 end
+		if idx == 9 then return 11 end
+		if idx == 10 then return 1 end
+		if idx == 11 then return 9 end
+		if idx == 12 then return 15 end
+		if idx == 13 then return 7 end
+		if idx == 14 then return 13 end
+		return 5
+	end
+
+	function _quant_pixel(r: u8, g: u8, b: u8, x: u64, y: u64): u32
+		local bval: i32 = _bayer4x4(x, y)
+		local d2: i32 = (bval << 1) - 15  // symmetric in [-15, +15]
+
+		local nr: i32 = ((r as i32) << 5) + d2 * 51
+		if nr < 0 then nr = 0 end
+		if nr > 8160 then nr = 8160 end
+		local ri: u32 = ((((nr >> 5) * 5) + 127) / 255) as u32
+
+		local ng: i32 = ((g as i32) << 5) + d2 * 42
+		if ng < 0 then ng = 0 end
+		if ng > 8160 then ng = 8160 end
+		local gi: u32 = ((((ng >> 5) * 6) + 127) / 255) as u32
+
+		local nb: i32 = ((b as i32) << 5) + d2 * 51
+		if nb < 0 then nb = 0 end
+		if nb > 8160 then nb = 8160 end
+		local bi: u32 = ((((nb >> 5) * 5) + 127) / 255) as u32
+
+		return (ri * 7 + gi) * 6 + bi
+	end
+
+	function _advance_era(scratch: *u32, cur_era: u32): u32
+		if cur_era >= 0xFFFFF then
+			local p64: *u64 = scratch as *u64
+			for i in 0 ..< (524288 as u64) do
+				p64[i] = 0
+			end
+			return 1
+		end
+		return cur_era + 1
+	end
+
+	function _flush_sub(dst: *u8, dst_cap: u64, out_pos: u64, sub_buf: *const u8, sub_len: u64): i64
+		if sub_len == 0 then
+			return out_pos as i64
+		end
+		if out_pos + 1 + sub_len > dst_cap then
+			return ERR_BUFFER
+		end
+		dst[out_pos] = sub_len as u8
+		local base: u64 = out_pos + 1
+		for i in 0 ..< sub_len do
+			dst[base + i] = sub_buf[i]
+		end
+		return (base + sub_len) as i64
+	end
+
+	export function encode_frame(desc: *const GifFrameDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local src: *const u8 = desc.src
+		local dst: *u8 = desc.dst
+		local scratch: *u32 = desc.scratch
+		local era_ptr: *u32 = desc.era_ptr
+		if src == nil or dst == nil or scratch == nil or era_ptr == nil then
+			return ERR_INVALID
+		end
+		local w: u64 = desc.width as u64
+		local h: u64 = desc.height as u64
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		local bpp: u64 = desc.bpp as u64
+		if bpp ~= 3 and bpp ~= 4 then
+			return ERR_INVALID
+		end
+		local min_stride: u64 = w * bpp
+		local stride: u64 = desc.row_stride as u64
+		if stride == 0 then
+			stride = min_stride
+		elseif stride < min_stride then
+			return ERR_INVALID
+		end
+		local dst_cap: u64 = desc.dst_cap
+		if dst_cap < 20 then
+			return ERR_BUFFER
+		end
+
+		local delay: u16 = desc.delay_cs
+		if delay == 0 then
+			delay = 2
+		end
+
+		// Graphic Control Extension (8 bytes)
+		dst[0] = 0x21
+		dst[1] = 0xF9
+		dst[2] = 0x04
+		dst[3] = 0x04 // Disposal=1 (do not dispose), UserInput=0, Trans=0
+		dst[4] = (delay & 0xFF) as u8
+		dst[5] = (delay >> 8) as u8
+		dst[6] = 0x00
+		dst[7] = 0x00
+
+		// Image Descriptor (10 bytes)
+		dst[8]  = 0x2C
+		dst[9]  = 0x00
+		dst[10] = 0x00
+		dst[11] = 0x00
+		dst[12] = 0x00
+		dst[13] = (w & 0xFF) as u8
+		dst[14] = ((w >> 8) & 0xFF) as u8
+		dst[15] = (h & 0xFF) as u8
+		dst[16] = ((h >> 8) & 0xFF) as u8
+		dst[17] = 0x00 // no LCT, not interlaced
+
+		// LZW Minimum Code Size = 8
+		dst[18] = 0x08
+
+		local out_pos: u64 = 19
+		local sub_buf: [255]u8
+		local sub_len: u64 = 0
+		local bit_buf: u64 = 0
+		local bit_cnt: u32 = 0
+
+		local era: u32 = _advance_era(scratch, era_ptr.*)
+		local code_size: u32 = 9
+		local next_code: u32 = 258
+		local limit_code: u32 = 512
+
+		// Emit initial CLEAR code (256) at 9 bits
+		bit_buf |= (256 as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+		end
+
+		// Seed prefix with pixel (0, 0)
+		local prefix: u32 = _quant_pixel(src[0], src[1], src[2], 0, 0)
+
+		for y in 0 ..< h do
+			local row_off: u64 = y * stride
+			local x_start: u64 = 0
+			if y == 0 then
+				x_start = 1
+			end
+			for x in x_start ..< w do
+				local px_off: u64 = row_off + x * bpp
+				local k: u32 = _quant_pixel(src[px_off], src[px_off + 1], src[px_off + 2], x, y)
+				local tidx: u64 = ((prefix as u64) << 8) | (k as u64)
+				local entry: u32 = scratch[tidx]
+				if (entry >> 12) == era then
+					prefix = entry & 0xFFF
+				else
+					// Emit prefix
+					bit_buf |= (prefix as u64) << (bit_cnt as u64)
+					bit_cnt += code_size
+					while bit_cnt >= 8 do
+						sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+						sub_len += 1
+						bit_buf >>= 8
+						bit_cnt -= 8
+						if sub_len == 255 then
+							local np: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+							if np < 0 then
+								era_ptr.* = era
+								return np
+							end
+							out_pos = np as u64
+							sub_len = 0
+						end
+					end
+
+					if next_code < 4096 then
+						scratch[tidx] = (era << 12) | next_code
+						next_code += 1
+						if next_code > limit_code and code_size < 12 then
+							code_size += 1
+							limit_code <<= 1
+						end
+					else
+						// Dictionary full: emit CLEAR code and bump era
+						bit_buf |= (256 as u64) << (bit_cnt as u64)
+						bit_cnt += code_size
+						while bit_cnt >= 8 do
+							sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+							sub_len += 1
+							bit_buf >>= 8
+							bit_cnt -= 8
+							if sub_len == 255 then
+								local np2: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+								if np2 < 0 then
+									era_ptr.* = era
+									return np2
+								end
+								out_pos = np2 as u64
+								sub_len = 0
+							end
+						end
+						era = _advance_era(scratch, era)
+						code_size = 9
+						next_code = 258
+						limit_code = 512
+					end
+
+					prefix = k
+				end
+			end
+		end
+
+		// Emit final prefix
+		bit_buf |= (prefix as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+			if sub_len == 255 then
+				local np3: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+				if np3 < 0 then
+					era_ptr.* = era
+					return np3
+				end
+				out_pos = np3 as u64
+				sub_len = 0
+			end
+		end
+
+		// If the final prefix pushed decoder's next_code to limit_code, decoder bumps code_size before EOI.
+		if next_code == limit_code and code_size < 12 then
+			code_size += 1
+		end
+
+		// Emit EOI code (257)
+		bit_buf |= (257 as u64) << (bit_cnt as u64)
+		bit_cnt += code_size
+		while bit_cnt >= 8 do
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+			bit_buf >>= 8
+			bit_cnt -= 8
+			if sub_len == 255 then
+				local np4: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], 255)
+				if np4 < 0 then
+					era_ptr.* = era
+					return np4
+				end
+				out_pos = np4 as u64
+				sub_len = 0
+			end
+		end
+
+		// Flush remaining partial byte
+		if bit_cnt > 0 then
+			sub_buf[sub_len] = (bit_buf & 0xFF) as u8
+			sub_len += 1
+		end
+
+		// Flush final sub-block
+		if sub_len > 0 then
+			local np5: i64 = _flush_sub(dst, dst_cap, out_pos, &sub_buf[0], sub_len)
+			if np5 < 0 then
+				era_ptr.* = era
+				return np5
+			end
+			out_pos = np5 as u64
+		end
+
+		// Block terminator (0x00)
+		if out_pos + 1 > dst_cap then
+			era_ptr.* = era
+			return ERR_BUFFER
+		end
+		dst[out_pos] = 0x00
+		out_pos += 1
+
+		era_ptr.* = era
+		return out_pos as i64
+	end
+
+	export function write_trailer(dst: *u8, dst_cap: u64): i64
+		if dst == nil then
+			return ERR_INVALID
+		end
+		if dst_cap < 1 then
+			return ERR_BUFFER
+		end
+		dst[0] = 0x3B
+		return 1
+	end
+
+	// ---- Decoder Helpers ----
+
+	function _gif_match(src: *const u8, off: u64, src_len: u64, s: *const u8): bool
+		if off >= src_len then
+			return false
+		end
+		local avail: u64 = src_len - off
+		local i: u64 = 0
+		while true do
+			local c: u8 = s[i]
+			if c == 0 then
+				return true
+			end
+			if i >= avail then
+				return false
+			end
+			if src[off + i] ~= c then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _gif_skip_blocks(src: *const u8, src_len: u64, pos_in: u64): i64
+		local p: u64 = pos_in
+		while true do
+			if p >= src_len then
+				return ERR_EOF
+			end
+			local bl: u8 = src[p]
+			p += 1
+			if bl == 0 then
+				return p as i64
+			end
+			local bl64: u64 = bl as u64
+			if bl64 > src_len - p then
+				return ERR_EOF
+			end
+			p += bl64
+		end
+		return ERR_INVALID
+	end
+
+	function _gif_skip_app(src: *const u8, src_len: u64, pos_in: u64, out_loop: *u16): i64
+		local p: u64 = pos_in
+		local netscape: bool = false
+		local first_block: bool = true
+		while true do
+			if p >= src_len then
+				return ERR_EOF
+			end
+			local bl: u8 = src[p]
+			p += 1
+			if bl == 0 then
+				return p as i64
+			end
+			local bl64: u64 = bl as u64
+			if bl64 > src_len - p then
+				return ERR_EOF
+			end
+			if first_block then
+				if bl64 == 11 and _gif_match(src, p, src_len, "NETSCAPE2.0") then
+					netscape = true
+				end
+				first_block = false
+			elseif netscape and bl64 >= 3 then
+				if src[p] == 1 then
+					local lo: u16 = src[p + 1] as u16
+					local hi: u16 = src[p + 2] as u16
+					out_loop.* = lo | (hi << 8)
+				end
+			end
+			p += bl64
+		end
+		return ERR_INVALID
+	end
+
+	function _gif_copy(dst: *u8, src: *const u8, n: u64)
+		local i: u64 = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _gif_clear_prev(canvas: *u8, state: *const GifStreamState)
+		local cw: u64 = state.canvas_w as u64
+		local ch: u64 = state.canvas_h as u64
+		local px: u64 = state.prev_x as u64
+		local py: u64 = state.prev_y as u64
+		local pw: u64 = state.prev_w as u64
+		local ph: u64 = state.prev_h as u64
+		if px >= cw or py >= ch then
+			return
+		end
+		local x_end: u64 = px + pw
+		if x_end > cw then
+			x_end = cw
+		end
+		local y_end: u64 = py + ph
+		if y_end > ch then
+			y_end = ch
+		end
+		local y: u64 = py
+		while y < y_end do
+			local x: u64 = px
+			while x < x_end do
+				local off: u64 = (y * cw + x) * 4
+				canvas[off] = 0
+				canvas[off + 1] = 0
+				canvas[off + 2] = 0
+				canvas[off + 3] = 0
+				x += 1
+			end
+			y += 1
+		end
+	end
+
+	// Decode string(code) into scratch stack in forward order at [4096-len, 4096).
+	// Returns start index (>= 0) or ERR_INVALID on corrupt/cyclic prefix chain.
+	function _gif_chain(scratch: *u8, code: u32, clear_code: u32): i64
+		local prefix: *u16 = scratch as *u16
+		local sp: i64 = 4095
+		local cur: u32 = code
+		local steps: u32 = 0
+		while cur >= clear_code + 2 do
+			if cur >= 4096 or steps >= 4096 or sp < 0 then
+				return ERR_INVALID
+			end
+			scratch[(12288 as u64) + (sp as u64)] = scratch[(8192 as u64) + (cur as u64)]
+			sp -= 1
+			steps += 1
+			cur = prefix[cur as u64] as u32
+		end
+		if cur >= clear_code or sp < 0 then
+			return ERR_INVALID
+		end
+		scratch[(12288 as u64) + (sp as u64)] = cur as u8
+		return sp
+	end
+
+	function _gif_lzw_decode(img: *_GifLzwImage): i64
+		local src: *const u8 = img.src
+		local src_len: u64 = img.src_len
+		local data_pos: u64 = img.data_pos
+		local canvas: *u8 = img.canvas
+		local scratch: *u8 = img.scratch
+		local prefix: *u16 = scratch as *u16
+		local cw: u64 = img.canvas_w
+		local left: u64 = img.left
+		local top: u64 = img.top
+		local width: u64 = img.width
+		local height: u64 = img.height
+		local pal_off: u64 = img.pal_off
+		local pal_entries: u32 = img.pal_entries
+		local min_cs: u32 = img.min_code_size
+		local interlace: u32 = img.interlace
+		local trans_flag: u32 = img.trans_flag
+		local trans_idx: u32 = img.trans_idx
+		if min_cs < 2 or min_cs > 8 then
+			return ERR_INVALID
+		end
+		if width == 0 or height == 0 then
+			return ERR_INVALID
+		end
+
+		local clear_code: u32 = (1 as u32) << min_cs
+		local eoi_code: u32 = clear_code + 1
+		local next_code: u32 = clear_code + 2
+		local code_size: u32 = min_cs + 1
+		local limit_code: u32 = (1 as u32) << code_size
+		local have_prev: bool = false
+		local prev_code: u32 = 0
+		local prev_first: u32 = 0
+
+		local pixels_left: u64 = width * height
+		local col: u64 = 0
+		local row: u64 = 0
+		local pass: u32 = 0
+
+		local sub_left: u32 = 0
+		local bit_buf: u64 = 0
+		local bit_cnt: u32 = 0
+		local data_end: bool = false
+		local done: bool = false
+
+		while not done do
+			// ---- Read next variable-width LZW code ----
+			while bit_cnt < code_size do
+				if data_end then
+					break
+				end
+				if sub_left == 0 then
+					if data_pos >= src_len then
+						return ERR_EOF
+					end
+					local blen: u8 = src[data_pos]
+					data_pos += 1
+					if blen == 0 then
+						data_end = true
+					else
+						sub_left = blen as u32
+					end
+				end
+				if not data_end and sub_left > 0 then
+					if data_pos >= src_len then
+						return ERR_EOF
+					end
+					bit_buf |= (src[data_pos] as u64) << (bit_cnt as u64)
+					data_pos += 1
+					bit_cnt += 8
+					sub_left -= 1
+				end
+			end
+			if bit_cnt < code_size then
+				return ERR_EOF
+			end
+			local mask: u64 = ((1 as u64) << (code_size as u64)) - 1
+			local code: u32 = (bit_buf & mask) as u32
+			bit_buf = bit_buf >> (code_size as u64)
+			bit_cnt -= code_size
+
+			if code == clear_code then
+				next_code = clear_code + 2
+				code_size = min_cs + 1
+				limit_code = (1 as u32) << code_size
+				have_prev = false
+				prev_code = 0
+				prev_first = 0
+				continue
+			end
+			if code == eoi_code then
+				done = true
+				break
+			end
+
+			local start_idx: u64 = 0
+			local extra_valid: bool = false
+			local extra_val: u32 = 0
+			local first_char: u32 = 0
+
+			if code < clear_code then
+				// Literal color index
+				scratch[16383] = code as u8
+				start_idx = 4095
+				first_char = code
+				if have_prev then
+					if next_code < 4096 then
+						prefix[next_code as u64] = prev_code as u16
+						scratch[(8192 as u64) + (next_code as u64)] = first_char as u8
+						next_code += 1
+						if next_code == limit_code and code_size < 12 then
+							code_size += 1
+							limit_code <<= 1
+						end
+					end
+				end
+				prev_code = code
+				prev_first = first_char
+				have_prev = true
+			else
+				if not have_prev then
+					return ERR_INVALID
+				end
+				if code > next_code then
+					return ERR_INVALID
+				end
+				if code == next_code then
+					if next_code >= 4096 then
+						return ERR_INVALID
+					end
+					// KwKwK: previous string + its first character
+					local st: i64 = _gif_chain(scratch, prev_code, clear_code)
+					if st < 0 then
+						return ERR_INVALID
+					end
+					start_idx = st as u64
+					extra_valid = true
+					extra_val = prev_first
+					first_char = prev_first
+					prefix[next_code as u64] = prev_code as u16
+					scratch[(8192 as u64) + (next_code as u64)] = prev_first as u8
+					next_code += 1
+					if next_code == limit_code and code_size < 12 then
+						code_size += 1
+						limit_code <<= 1
+					end
+					prev_code = code
+					prev_first = first_char
+				else
+					// Existing dictionary string
+					local st2: i64 = _gif_chain(scratch, code, clear_code)
+					if st2 < 0 then
+						return ERR_INVALID
+					end
+					start_idx = st2 as u64
+					first_char = scratch[(12288 as u64) + start_idx] as u32
+					if next_code < 4096 then
+						prefix[next_code as u64] = prev_code as u16
+						scratch[(8192 as u64) + (next_code as u64)] = first_char as u8
+						next_code += 1
+						if next_code == limit_code and code_size < 12 then
+							code_size += 1
+							limit_code <<= 1
+						end
+					end
+					prev_code = code
+					prev_first = first_char
+				end
+			end
+
+			// ---- Emit decoded color indices into canvas ----
+			local si: u64 = start_idx
+			while si < 4096 do
+				local idx: u32 = scratch[(12288 as u64) + si] as u32
+				if pixels_left > 0 then
+					if trans_flag == 0 or idx ~= trans_idx then
+						local ay: u64 = top + row
+						local ax: u64 = left + col
+						local off: u64 = (ay * cw + ax) * 4
+						if idx < pal_entries then
+							local po: u64 = pal_off + (idx as u64) * 3
+							canvas[off] = src[po]
+							canvas[off + 1] = src[po + 1]
+							canvas[off + 2] = src[po + 2]
+							canvas[off + 3] = 255
+						else
+							canvas[off] = 0
+							canvas[off + 1] = 0
+							canvas[off + 2] = 0
+							canvas[off + 3] = 0
+						end
+					end
+					col += 1
+					pixels_left -= 1
+					if col == width then
+						col = 0
+						if interlace ~= 0 then
+							local advancing: bool = true
+							while advancing do
+								if pass == 0 then
+									row += 8
+								elseif pass == 1 then
+									row += 8
+								elseif pass == 2 then
+									row += 4
+								else
+									row += 2
+								end
+								if row < height then
+									advancing = false
+								else
+									pass += 1
+									if pass >= 4 then
+										advancing = false
+									else
+										if pass == 1 then
+											row = 4
+										elseif pass == 2 then
+											row = 2
+										else
+											row = 1
+										end
+										if row < height then
+											advancing = false
+										end
+									end
+								end
+							end
+						else
+							row += 1
+						end
+					end
+				end
+				si += 1
+			end
+			if extra_valid then
+				local eidx: u32 = extra_val
+				if pixels_left > 0 then
+					if trans_flag == 0 or eidx ~= trans_idx then
+						local ey: u64 = top + row
+						local ex: u64 = left + col
+						local eoff: u64 = (ey * cw + ex) * 4
+						if eidx < pal_entries then
+							local epo: u64 = pal_off + (eidx as u64) * 3
+							canvas[eoff] = src[epo]
+							canvas[eoff + 1] = src[epo + 1]
+							canvas[eoff + 2] = src[epo + 2]
+							canvas[eoff + 3] = 255
+						else
+							canvas[eoff] = 0
+							canvas[eoff + 1] = 0
+							canvas[eoff + 2] = 0
+							canvas[eoff + 3] = 0
+						end
+					end
+					col += 1
+					pixels_left -= 1
+					if col == width then
+						col = 0
+						if interlace ~= 0 then
+							local advancing2: bool = true
+							while advancing2 do
+								if pass == 0 then
+									row += 8
+								elseif pass == 1 then
+									row += 8
+								elseif pass == 2 then
+									row += 4
+								else
+									row += 2
+								end
+								if row < height then
+									advancing2 = false
+								else
+									pass += 1
+									if pass >= 4 then
+										advancing2 = false
+									else
+										if pass == 1 then
+											row = 4
+										elseif pass == 2 then
+											row = 2
+										else
+											row = 1
+										end
+										if row < height then
+											advancing2 = false
+										end
+									end
+								end
+							end
+						else
+							row += 1
+						end
+					end
+				end
+			end
+		end
+
+		if pixels_left ~= 0 then
+			return ERR_INVALID
+		end
+
+		// Consume remainder of current sub-block and sub-block chain terminator.
+		if not data_end then
+			if sub_left > 0 then
+				local left64: u64 = sub_left as u64
+				if left64 > src_len - data_pos then
+					return ERR_EOF
+				end
+				data_pos += left64
+				sub_left = 0
+			end
+			while true do
+				if data_pos >= src_len then
+					return ERR_EOF
+				end
+				local bl2: u8 = src[data_pos]
+				data_pos += 1
+				if bl2 == 0 then
+					break
+				end
+				local bl2_64: u64 = bl2 as u64
+				if bl2_64 > src_len - data_pos then
+					return ERR_EOF
+				end
+				data_pos += bl2_64
+			end
+		end
+		img.data_pos = data_pos
+		return 0
+	end
+
+	// ---- Exported Decoder API ----
+
+	export function probe(src: *const u8, src_len: u64): bool
+		if src == nil or src_len < 6 then
+			return false
+		end
+		if src[0] ~= 0x47 or src[1] ~= 0x49 or src[2] ~= 0x46 or src[3] ~= 0x38 then
+			return false
+		end
+		local v: u8 = src[4]
+		if v ~= 0x39 and v ~= 0x37 then
+			return false
+		end
+		return src[5] == 0x61
+	end
+
+	export function decode_header(src: *const u8, src_len: u64, state: *GifStreamState): i64
+		if src == nil or state == nil then
+			return ERR_INVALID
+		end
+		if not probe(src, src_len) then
+			return ERR_INVALID
+		end
+		if src_len < 13 then
+			return ERR_EOF
+		end
+		local cw: u16 = (src[6] as u16) | ((src[7] as u16) << 8)
+		local ch: u16 = (src[8] as u16) | ((src[9] as u16) << 8)
+		if cw == 0 or ch == 0 then
+			return ERR_INVALID
+		end
+		local packed: u8 = src[10]
+		local bg: u8 = src[11]
+		local has_gct: u8 = 0
+		local gct_entries: u16 = 0
+		local gct_off: u64 = 0
+		local pos: u64 = 13
+		if (packed & 0x80) ~= 0 then
+			has_gct = 1
+			local szbits: u32 = (packed & 7) as u32
+			gct_entries = (2 as u32 << szbits) as u16
+			gct_off = 13
+			local table_bytes: u64 = (gct_entries as u64) * 3
+			if table_bytes > src_len - pos then
+				return ERR_EOF
+			end
+			pos += table_bytes
+		end
+
+		// Peek-scan leading extensions for optional NETSCAPE2.0 loop count.
+		local loop_count: u16 = 0
+		local scan: u64 = pos
+		while scan < src_len do
+			local b: u8 = src[scan]
+			if b == 0x3B or b == 0x2C then
+				break
+			end
+			if b ~= 0x21 then
+				return ERR_INVALID
+			end
+			scan += 1
+			if scan >= src_len then
+				return ERR_EOF
+			end
+			local ext_label: u8 = src[scan]
+			scan += 1
+			local rpos: i64 = 0
+			if ext_label == 0xFF then
+				rpos = _gif_skip_app(src, src_len, scan, &loop_count)
+			else
+				rpos = _gif_skip_blocks(src, src_len, scan)
+			end
+			if rpos < 0 then
+				return rpos
+			end
+			scan = rpos as u64
+		end
+
+		state.src = src
+		state.src_len = src_len
+		state.pos = pos
+		state.canvas_w = cw
+		state.canvas_h = ch
+		state.bg_index = bg
+		state.has_gct = has_gct
+		state.gct_entries = gct_entries
+		state.loop_count = loop_count
+		state.frame_index = 0
+		state.gct_off = gct_off
+		state.prev_disposal = 0
+		state.prev_x = 0
+		state.prev_y = 0
+		state.prev_w = 0
+		state.prev_h = 0
+		return 0
+	end
+
+	export function decode_frame(desc: *const GifDecodeFrameDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local state: *GifStreamState = desc.state
+		local canvas: *u8 = desc.canvas
+		local prev_canvas: *u8 = desc.prev_canvas
+		local scratch: *u8 = desc.scratch
+		if state == nil or canvas == nil or scratch == nil then
+			return ERR_INVALID
+		end
+		local src: *const u8 = state.src
+		local src_len: u64 = state.src_len
+		if src == nil or src_len < 13 then
+			return ERR_INVALID
+		end
+		local cw: u64 = state.canvas_w as u64
+		local ch: u64 = state.canvas_h as u64
+		if cw == 0 or ch == 0 then
+			return ERR_INVALID
+		end
+		local pos: u64 = state.pos
+		if pos > src_len then
+			return ERR_EOF
+		end
+
+		local gce_delay: u16 = 0
+		local gce_disposal: u8 = 0
+		local gce_trans_flag: u8 = 0
+		local gce_trans_idx: u8 = 0
+		local found_image: bool = false
+
+		// Scan extensions (GCE, NETSCAPE, comments/application/plain text) to next image or trailer.
+		while pos < src_len do
+			local b: u8 = src[pos]
+			if b == 0x3B then
+				state.pos = pos + 1
+				return 0
+			end
+			if b == 0x21 then
+				pos += 1
+				if pos >= src_len then
+					return ERR_EOF
+				end
+				local ext_label: u8 = src[pos]
+				pos += 1
+				if ext_label == 0xF9 then
+					if pos >= src_len then
+						return ERR_EOF
+					end
+					local bs: u8 = src[pos]
+					pos += 1
+					if bs ~= 4 then
+						return ERR_INVALID
+					end
+					if src_len - pos < 4 then
+						return ERR_EOF
+					end
+					local gpacked: u8 = src[pos]
+					local dlo: u8 = src[pos + 1]
+					local dhi: u8 = src[pos + 2]
+					local tidx: u8 = src[pos + 3]
+					pos += 4
+					if pos >= src_len then
+						return ERR_EOF
+					end
+					if src[pos] ~= 0 then
+						return ERR_INVALID
+					end
+					pos += 1
+					gce_delay = (dlo as u16) | ((dhi as u16) << 8)
+					gce_disposal = (gpacked >> 2) & 7
+					gce_trans_flag = gpacked & 1
+					gce_trans_idx = tidx
+				else
+					local rpos: i64 = 0
+					if ext_label == 0xFF then
+						local tmp_loop: u16 = state.loop_count
+						rpos = _gif_skip_app(src, src_len, pos, &tmp_loop)
+						if rpos >= 0 then
+							state.loop_count = tmp_loop
+						end
+					else
+						rpos = _gif_skip_blocks(src, src_len, pos)
+					end
+					if rpos < 0 then
+						return rpos
+					end
+					pos = rpos as u64
+				end
+				continue
+			end
+			if b == 0x2C then
+				pos += 1
+				found_image = true
+				break
+			end
+			return ERR_INVALID
+		end
+		if not found_image then
+			return ERR_EOF
+		end
+
+		// Image Descriptor (9 bytes after 0x2C)
+		if pos >= src_len or src_len - pos < 9 then
+			return ERR_EOF
+		end
+		local left: u32 = (src[pos] as u32) | ((src[pos + 1] as u32) << 8)
+		local top: u32 = (src[pos + 2] as u32) | ((src[pos + 3] as u32) << 8)
+		local fw: u32 = (src[pos + 4] as u32) | ((src[pos + 5] as u32) << 8)
+		local fh: u32 = (src[pos + 6] as u32) | ((src[pos + 7] as u32) << 8)
+		local ipacked: u8 = src[pos + 8]
+		pos += 9
+		if fw == 0 or fh == 0 then
+			return ERR_INVALID
+		end
+		local left64: u64 = left as u64
+		local top64: u64 = top as u64
+		local fw64: u64 = fw as u64
+		local fh64: u64 = fh as u64
+		if left64 + fw64 > cw or top64 + fh64 > ch then
+			return ERR_INVALID
+		end
+
+		// Color table (Local or Global)
+		local pal_off: u64 = 0
+		local pal_entries: u32 = 0
+		if (ipacked & 0x80) ~= 0 then
+			local lct_bits: u32 = (ipacked & 7) as u32
+			pal_entries = (2 as u32) << lct_bits
+			pal_off = pos
+			local pbytes: u64 = (pal_entries as u64) * 3
+			if pbytes > src_len - pos then
+				return ERR_EOF
+			end
+			pos += pbytes
+		else
+			if state.has_gct == 0 then
+				return ERR_INVALID
+			end
+			pal_entries = state.gct_entries as u32
+			pal_off = state.gct_off
+			if pal_entries == 0 or pal_off > src_len then
+				return ERR_INVALID
+			end
+			if (pal_entries as u64) * 3 > src_len - pal_off then
+				return ERR_INVALID
+			end
+		end
+
+		// LZW Minimum Code Size
+		if pos >= src_len then
+			return ERR_EOF
+		end
+		local min_cs: u8 = src[pos]
+		pos += 1
+		if min_cs < 2 or min_cs > 8 then
+			return ERR_INVALID
+		end
+
+		// Apply previous frame's disposal now that another frame is present.
+		if state.prev_disposal == 2 then
+			_gif_clear_prev(canvas, state)
+		elseif state.prev_disposal == 3 then
+			if prev_canvas ~= nil then
+				local nbytes: u64 = cw * ch * 4
+				_gif_copy(canvas, prev_canvas, nbytes)
+			else
+				_gif_clear_prev(canvas, state)
+			end
+		end
+		state.prev_disposal = 0
+
+		// Backup canvas before drawing a Restore-to-Previous frame.
+		if gce_disposal == 3 and prev_canvas ~= nil then
+			local nbytes2: u64 = cw * ch * 4
+			_gif_copy(prev_canvas, canvas, nbytes2)
+		end
+
+		local img: _GifLzwImage
+		img.src = src
+		img.src_len = src_len
+		img.data_pos = pos
+		img.canvas = canvas
+		img.scratch = scratch
+		img.pal_off = pal_off
+		img.canvas_w = cw
+		img.left = left64
+		img.top = top64
+		img.width = fw64
+		img.height = fh64
+		img.pal_entries = pal_entries
+		img.min_code_size = min_cs as u32
+		img.interlace = ((ipacked >> 6) & 1) as u32
+		img.trans_flag = gce_trans_flag as u32
+		img.trans_idx = gce_trans_idx as u32
+		local lr: i64 = _gif_lzw_decode(&img)
+		if lr < 0 then
+			return lr
+		end
+
+		state.pos = img.data_pos
+		state.frame_index += 1
+		state.prev_disposal = gce_disposal
+		state.prev_x = left as u16
+		state.prev_y = top as u16
+		state.prev_w = fw as u16
+		state.prev_h = fh as u16
+		if desc.out_delay_cs ~= nil then
+			desc.out_delay_cs.* = gce_delay
+		end
+		return 1
+	end
+end
