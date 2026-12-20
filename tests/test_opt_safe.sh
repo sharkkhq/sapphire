@@ -1544,7 +1544,7 @@ if "$TMP/slf_246_x64.bin"; then
 else
 	bad "issue #246: x86-64 --opt safe Rule S-SLF runtime check failed!"
 fi
-if [ -n "$QEMU_A64" ]; then
+if command -v "$QEMU_A64" >/dev/null 2>&1; then
 	if "$QEMU_A64" "$TMP/slf_246_a64.bin"; then
 		ok "issue #246: AArch64 --opt safe Rule A-SLF runtime semantics (incl. 32-bit zero-ext & live stack)"
 	else
@@ -1568,6 +1568,227 @@ if awk '/slf_label_barrier:/,/_start:/' "$TMP/slf_246_a64.lst" | grep -qE 'ldr\s
 	ok "issue #246: AArch64 Rule A-SLF preserves label-separated str/ldr across .mid:"
 else
 	bad "issue #246: AArch64 Rule A-SLF illegally folded across label .mid:!"
+fi
+
+# ============================================================================
+# Wave 3: S17e/3d copy-prop-rhs, S16-lea-add, 2b-shr/A-zext32-lsr,
+#         S-and-all1/A-and-all1, and S/A-dead-zext-store (+ adversarial guards)
+# ============================================================================
+cat > "$TMP/wave3_opt.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf
+import "std/os/proc.asm" as proc
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+
+contract w3_folds
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract w3_adversarial
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
+// Exercises S17e/3d, S16-lea-add, 2b-shr/A-zext32-lsr, S/A-and-all1, S/A-dead-zext-store
+w3_folds:
+	do
+		let p @ abi.arg0, off @ abi.arg1, val @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame locals(tmp: u64), align 16
+			// S17e + S16-lea-add (x64) / Rule 3d (A64): p + (off + 1)
+			t0 := off
+			t0 += 1
+			t1 := p
+			t0 += t1
+			mem64[stack + frame.tmp] = t0
+
+			// Dead zext8 before adjacent mem8 store
+			t0 := val
+			t0 = zext8(t0)
+			mem8[p + off] = t0
+
+			// Dead zext8 across 1 non-interfering reload + mem8 store
+			t0 := val
+			t0 >>= 8
+			t0 = zext8(t0)
+			t1 = mem64[stack + frame.tmp]
+			mem8[t1] = t0
+
+			// Dead zext16 before adjacent mem16 store
+			t0 := val
+			t0 >>= 16
+			t0 = zext16(t0)
+			mem16[p + 2] = t0
+
+			// 2b-shr / A-zext32-lsr: shr by 32 followed by redundant 32-bit zero-ext
+			t0 := val
+			t0 >>= 32
+			t0:32 := t0:32
+			mem64[stack + frame.tmp] = t0
+
+			// S-and-all1 / A-and-all1: & 0xffffffff followed by 32-bit zero-ext
+			t0 := val
+			movi @t1, 0xffffffff
+			t0 &= t1
+			t0:32 := t0:32
+
+			// S17e/A-copy-prop-cmp
+			t1 = mem64[stack + frame.tmp]
+			if t0 <u t1 then
+				t0 += t1
+			else
+				t0 ^= t1
+			end
+			r0 := t0
+		end
+		ret
+	end
+
+// Adversarial cases that MUST NOT mis-fold!
+w3_adversarial:
+	do
+		let p @ abi.arg0, val @ abi.arg1
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let acc @ abi.s0
+		frame save abi.s0, align 16
+			acc = 0
+			// 1. shr by 31 leaves bit 32 set when bit 63 is 1 -> zext32 MUST be kept!
+			t0 := val
+			t0 >>= 31
+			t0:32 := t0:32
+			acc += t0
+
+			// 2. zext8 value is LIVE after mem8 store -> zext8 MUST be kept!
+			t0 := val
+			t0 = zext8(t0)
+			mem8[p] = t0
+			acc += t0
+
+			// 3. lea dst, [base + 1]; add dst, dst (idx == dst!) -> MUST NOT fold to lea [base + dst + 1]!
+			t0 := val
+			t0 &= 0xff
+			t0 += 1
+			t0 += t0
+			acc += t0
+
+			r0 := acc
+		end
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let st @ abi.s0
+		frame save abi.s0, locals(buf: u8[16]), align 16
+			addr_stack @st, frame.buf
+			a0 := st
+			a1 = 0
+			movi @a2, 0x0000000211223344
+			invoke w3_folds
+			// lo=0x11223344, hi=2 -> !(lo <u hi) -> lo ^ hi = 0x11223346
+			movi @t0, 0x11223346
+			if r0 ~= t0 then
+				a0 = 1
+				invoke proc.exit
+			end
+			// Verify bytes stored: buf[0]=0x44, buf[1]=0x33, buf[2]=0x22, buf[3]=0x11
+			t0 = mem32[st]
+			movi @t1, 0x11223344
+			if t0 ~= t1 then
+				a0 = 2
+				invoke proc.exit
+			end
+
+			// Adversarial: val = 0x8000000000000105
+			// 1: (val >> 31) as u32 = 0 (NOT 0x100000000!)
+			// 2: zext8(val) = 0x05 (NOT 0x8000000000000105!)
+			// 3: ((0x05) + 1) * 2 = 12 (NOT 11!)
+			// total = 0 + 5 + 12 = 17
+			a0 := st
+			movi @a1, 0x8000000000000105
+			invoke w3_adversarial
+			if r0 ~= 17 then
+				a0 = 3
+				invoke proc.exit
+			end
+			t0 = mem8[st]
+			if t0 ~= 5 then
+				a0 = 4
+				invoke proc.exit
+			end
+
+			a0 = 0
+			invoke proc.exit
+		end
+	end
+
+emit proc.text
+align 4096
+text_end:
+mem_end:
+EOF
+
+if "$SAP" check --target sysv_x64 --opt safe --contracts "$TMP/wave3_opt.asm" >/dev/null 2>&1 \
+   && "$SAP" check --target sysv_x64 --opt max --contracts "$TMP/wave3_opt.asm" >/dev/null 2>&1; then
+	ok "Wave 3 (sysv_x64): contracts PROVEN under --opt safe & --opt max"
+else
+	bad "Wave 3 (sysv_x64): contract check failed!"
+fi
+if "$SAP" check --target aapcs64 --opt safe --contracts "$TMP/wave3_opt.asm" >/dev/null 2>&1 \
+   && "$SAP" check --target aapcs64 --opt max --contracts "$TMP/wave3_opt.asm" >/dev/null 2>&1; then
+	ok "Wave 3 (aapcs64): contracts PROVEN under --opt safe & --opt max"
+else
+	bad "Wave 3 (aapcs64): contract check failed!"
+fi
+
+"$SAP" build --target sysv_x64 --opt none "$TMP/wave3_opt.asm" -o "$TMP/w3_x64_none"
+"$SAP" build --target sysv_x64 --opt safe --list "$TMP/w3_x64_safe.lst" "$TMP/wave3_opt.asm" -o "$TMP/w3_x64_safe"
+"$SAP" build --target sysv_x64 --opt max  --list "$TMP/w3_x64_max.lst"  "$TMP/wave3_opt.asm" -o "$TMP/w3_x64_max"
+"$SAP" build --target aapcs64  --opt safe --list "$TMP/w3_a64_safe.lst" "$TMP/wave3_opt.asm" -o "$TMP/w3_a64_safe"
+"$SAP" build --target aapcs64  --opt max  --list "$TMP/w3_a64_max.lst"  "$TMP/wave3_opt.asm" -o "$TMP/w3_a64_max"
+chmod +x "$TMP/w3_x64_none" "$TMP/w3_x64_safe" "$TMP/w3_x64_max" "$TMP/w3_a64_safe" "$TMP/w3_a64_max"
+
+if "$TMP/w3_x64_none" && "$TMP/w3_x64_safe" && "$TMP/w3_x64_max"; then
+	ok "Wave 3 (x86-64): differential runtime pass across none/safe/max (incl. shr31/live-zext8/add-self guards)"
+else
+	bad "Wave 3 (x86-64): runtime verification failed!"
+fi
+if command -v "$QEMU_A64" >/dev/null 2>&1; then
+	if "$QEMU_A64" "$TMP/w3_a64_safe" && "$QEMU_A64" "$TMP/w3_a64_max"; then
+		ok "Wave 3 (aapcs64): runtime pass under safe/max (incl. lsr31/live-uxtb guards)"
+	else
+		bad "Wave 3 (aapcs64): runtime verification failed!"
+	fi
+fi
+if awk '/w3_folds:/,/w3_adversarial:/' "$TMP/w3_x64_safe.lst" | grep -E 'lea\s+r[0-9a-z]+,\s*\[rsi \+ rdi( \* 1)? \+ (0x)?1\]' >/dev/null; then
+	ok "Wave 3 x64 S17e+S16-lea-add: folded mov+add into 3-component lea [rsi + rdi + 1]"
+else
+	bad "Wave 3 x64 S17e+S16-lea-add: expected folded lea in w3_folds!"
+fi
+if ! awk '/w3_folds:/,/w3_adversarial:/' "$TMP/w3_x64_safe.lst" | grep -E '\bmovzx\b' >/dev/null; then
+	ok "Wave 3 x64 S-dead-zext-store: eliminated adjacent & across-reload movzx before byte/word stores"
+else
+	bad "Wave 3 x64 S-dead-zext-store: unexpected movzx remained in w3_folds!"
+fi
+if ! awk '/w3_folds:/,/w3_adversarial:/' "$TMP/w3_a64_safe.lst" | grep -E '\b(uxtb|uxth)\b' >/dev/null; then
+	ok "Wave 3 A64 A-dead-zext-store: eliminated adjacent & across-reload uxtb/uxth before strb/strh"
+else
+	bad "Wave 3 A64 A-dead-zext-store: unexpected uxtb/uxth remained in w3_folds!"
+fi
+if ! awk '/w3_folds:/,/w3_adversarial:/' "$TMP/w3_a64_safe.lst" | grep -E '0xffffffff|4294967295' >/dev/null; then
+	ok "Wave 3 A64 A-and-all1: folded mov #0xffffffff + and W into mov W"
+else
+	bad "Wave 3 A64 A-and-all1: unexpected 0xffffffff mask remained in w3_folds!"
 fi
 
 echo "=== Summary: $pass passed, $fail failed ==="
