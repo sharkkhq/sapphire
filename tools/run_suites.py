@@ -316,6 +316,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-bitfield", "bash tests/test_bitfield.sh", 1.5),
         Suite("test-portable-hw", "bash tests/test_portable_hw.sh && bash tests/test_portable_fp_ops.sh", 2.5),
         Suite("test-exe", "bash tests/test_exe.sh", 3.0),
+        Suite("test-exe-seams", "bash tests/test_exe_seams.sh", 10.0),
         Suite("test-exe-dep0", "bash tests/test_exe_dep0.sh", 3.5),
         Suite("test-exe-sign-cli", "bash tests/test_exe_sign_cli.sh", 3.5),
         Suite("test-exe-ops", "bash tests/test_exe_ops.sh", 4.0),
