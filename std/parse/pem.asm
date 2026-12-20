@@ -7,10 +7,6 @@ module_version 1, 0, 0
 
 import "std/enc/codec.asm" as codec
 
-if_arch x86
-	bits 64
-end
-
 // ============================================================================
 // Structs
 // ============================================================================
@@ -26,6 +22,24 @@ assert PemBlock.label_ptr == 0
 assert PemBlock.label_len == 8
 assert PemBlock.der_len == 16
 assert PemBlock.next_off == 24
+
+struct PemCertBundleReq, layout=c
+	pem_ptr:   ptr
+	pem_len:   usize
+	der_buf:   ptr
+	der_cap:   usize
+	ders_out:  ptr
+	lens_out:  ptr
+	max_certs: usize
+end
+assert PemCertBundleReq.SIZE == 56
+assert PemCertBundleReq.pem_ptr == 0
+assert PemCertBundleReq.pem_len == 8
+assert PemCertBundleReq.der_buf == 16
+assert PemCertBundleReq.der_cap == 24
+assert PemCertBundleReq.ders_out == 32
+assert PemCertBundleReq.lens_out == 40
+assert PemCertBundleReq.max_certs == 48
 
 // ============================================================================
 // Contracts (Unified Portable ABI)
@@ -67,12 +81,30 @@ contract _memeq
 	stack_net 0
 end
 
+// Internal helper: check ptr[0..11) == "CERTIFICATE"
+contract _is_cert_label
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function decode_next(src: *const u8, len: usize, dst_der: *u8, dst_cap: usize, out: *PemBlock): bool
 contract decode_next
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+// hydro: function decode_cert_bundle(req: *const PemCertBundleReq): usize
+contract decode_cert_bundle
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -549,6 +581,164 @@ decode_next:
 					rv0 = 0
 				end
 			end
+		end
+		ret
+	end
+
+// Internal: check ptr[0..11) == "CERTIFICATE" -> 1 or 0
+_is_cert_label:
+	do
+		let ptr @ abi.arg0, bv @ abi.t0, rv0 @ abi.ret0
+
+		bv = mem8[ptr + 0]
+		if bv ~= 'C' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 1]
+		if bv ~= 'E' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 2]
+		if bv ~= 'R' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 3]
+		if bv ~= 'T' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 4]
+		if bv ~= 'I' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 5]
+		if bv ~= 'F' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 6]
+		if bv ~= 'I' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 7]
+		if bv ~= 'C' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 8]
+		if bv ~= 'A' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 9]
+		if bv ~= 'T' then
+			rv0 = 0
+			ret
+		end
+		bv = mem8[ptr + 10]
+		if bv ~= 'E' then
+			rv0 = 0
+			ret
+		end
+		rv0 = 1
+		ret
+	end
+
+// Decode all "CERTIFICATE" PEM blocks from req->pem_ptr[0..req->pem_len) into req->der_buf
+// -> total number of decoded CERTIFICATE entries
+decode_cert_bundle:
+	do
+		let req_in @ abi.arg0
+		let req @ abi.s0, off @ abi.s1, der_dst @ abi.s2, der_rem @ abi.s3, count @ abi.s4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let u0 @ abi.t0, u1 @ abi.t1
+		let rv0 @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pblk: u8[32]), align 16
+			count = 0
+			if req_in ~= 0 then
+				req = req_in
+				u0 = mem64[req + PemCertBundleReq.pem_ptr]
+				u1 = mem64[req + PemCertBundleReq.pem_len]
+				der_dst = mem64[req + PemCertBundleReq.der_buf]
+				der_rem = mem64[req + PemCertBundleReq.der_cap]
+				a0 = mem64[req + PemCertBundleReq.ders_out]
+				a1 = mem64[req + PemCertBundleReq.lens_out]
+				a2 = mem64[req + PemCertBundleReq.max_certs]
+				if u0 ~= 0 then
+					if u1 ~= 0 then
+						if der_dst ~= 0 then
+							if der_rem ~= 0 then
+								if a0 ~= 0 then
+									if a1 ~= 0 then
+										if a2 ~= 0 then
+											off = 0
+											while off <u u1 do
+												u0 = mem64[req + PemCertBundleReq.max_certs]
+												if count >=u u0 then
+													break
+												end
+												if der_rem == 0 then
+													break
+												end
+
+												a0 = mem64[req + PemCertBundleReq.pem_ptr]
+												a0 += off
+												a1 = mem64[req + PemCertBundleReq.pem_len]
+												a1 -= off
+												a2 = der_dst
+												a3 = der_rem
+												addr_stack @a4, frame.pblk
+												invoke decode_next
+												if rv0 == 0 then
+													break
+												end
+
+												u0 = mem64[stack + frame.pblk + PemBlock.next_off]
+												if u0 == 0 then
+													break
+												end
+												off += u0
+
+												u0 = mem64[stack + frame.pblk + PemBlock.label_len]
+												if u0 == 11 then
+													a0 = mem64[stack + frame.pblk + PemBlock.label_ptr]
+													invoke _is_cert_label
+													if rv0 ~= 0 then
+														u0 = mem64[stack + frame.pblk + PemBlock.der_len]
+														if u0 ~= 0 then
+															if u0 <=u der_rem then
+																u1 = count
+																u1 <<= 3
+																a0 = mem64[req + PemCertBundleReq.ders_out]
+																mem64[a0 + u1] = der_dst
+																a1 = mem64[req + PemCertBundleReq.lens_out]
+																mem64[a1 + u1] = u0
+																der_dst += u0
+																der_rem -= u0
+																count += 1
+															else
+																break
+															end
+														end
+													end
+												end
+												u1 = mem64[req + PemCertBundleReq.pem_len]
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			rv0 = count
 		end
 		ret
 	end

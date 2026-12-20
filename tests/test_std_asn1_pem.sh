@@ -118,12 +118,14 @@ cert1_der = der_tlv(0x30, tbs_cert + alg_id + der_tlv(0x03, b"\x00" + b"\xAB" * 
 
 # Second smaller DER cert for multi-cert PEM bundle
 cert2_der = der_tlv(0x30, der_int(65537) + der_tlv(0x06, oid_cn) + der_tlv(0x04, b"LeafCertPayload"))
+cert3_der = der_tlv(0x30, der_int(42) + der_tlv(0x06, oid_cn) + der_tlv(0x04, b"ThirdCertPayload"))
 
 out.append(emit_bytes("OID_SHA256_RSA", oid_sha256_rsa))
 out.append(emit_bytes("OID_CN", oid_cn))
 out.append(emit_bytes("SERIAL_RAW", serial_raw))
 out.append(emit_bytes("CERT1_DER", cert1_der))
 out.append(emit_bytes("CERT2_DER", cert2_der))
+out.append(emit_bytes("CERT3_DER", cert3_der))
 
 # 2. Integer vectors
 rsa_mod_256 = bytes([0xC3] + [(i * 37 + 11) & 0xFF for i in range(1, 256)])
@@ -188,6 +190,35 @@ pem_bundle = (
 out.append(emit_bytes("PEM_BUNDLE", pem_bundle))
 out.append(emit_bytes("LBL_CERT1", b"CERTIFICATE"))
 out.append(emit_bytes("LBL_CERT2", b"X509 CERTIFICATE"))
+
+# Multi-block CA bundle for decode_cert_bundle: comments + PRIVATE KEY + CERTIFICATE #1 + empty CERTIFICATE + PUBLIC KEY + CERTIFICATE #2 + X509 CERTIFICATE + CERTIFICATE #3
+pem_ca_bundle = (
+    b"# Root CA Bundle\r\n"
+    b"Subject: Mixed PEM test\r\n"
+    b"-----BEGIN PRIVATE KEY-----\n"
+    + wrap_b64(b"\x30\x05\x02\x01\x01\x05\x00", 64, b"\n")
+    + b"-----END PRIVATE KEY-----\n"
+    b"# First valid certificate (CRLF)\r\n"
+    b"-----BEGIN CERTIFICATE-----\r\n"
+    + wrap_b64(cert1_der, 64, b"\r\n")
+    + b"-----END CERTIFICATE-----\r\n"
+    b"-----BEGIN CERTIFICATE-----\n"
+    b"-----END CERTIFICATE-----\n"
+    b"-----BEGIN PUBLIC KEY-----\n"
+    + wrap_b64(b"\x30\x03\x02\x01\x05", 64, b"\n")
+    + b"-----END PUBLIC KEY-----\n"
+    b"-----BEGIN CERTIFICATE-----\n"
+    + wrap_b64(cert2_der, 48, b"\n")
+    + b"-----END CERTIFICATE-----\n"
+    b"-----BEGIN X509 CERTIFICATE-----\n"
+    + wrap_b64(cert2_der, 48, b"\n")
+    + b"-----END X509 CERTIFICATE-----\n"
+    b"-----BEGIN CERTIFICATE-----\n"
+    + wrap_b64(cert3_der, 64, b"\n")
+    + b"-----END CERTIFICATE-----\n"
+    b"# Trailing comment\n"
+)
+out.append(emit_bytes("PEM_CA_BUNDLE", pem_ca_bundle))
 
 # Invalid PEM vectors
 pem_bad_mismatch = (
@@ -1105,6 +1136,174 @@ _start:
                 invoke fail
             end
 
+            // ----------------------------------------------------------------
+            // TEST 6: decode_cert_bundle (mixed PEM + max_certs + der_cap)
+            // ----------------------------------------------------------------
+            // 6a. Full decode of PEM_CA_BUNDLE -> expects 3 CERTIFICATE blocks
+            addr.near @p0, bundle_req
+            addr.near @u0, PEM_CA_BUNDLE
+            mem64[p0 + pem.PemCertBundleReq.pem_ptr] = u0
+            movi @u0, PEM_CA_BUNDLE_LEN
+            mem64[p0 + pem.PemCertBundleReq.pem_len] = u0
+            addr.near @u0, out_buf
+            mem64[p0 + pem.PemCertBundleReq.der_buf] = u0
+            u0 = 1024
+            mem64[p0 + pem.PemCertBundleReq.der_cap] = u0
+            addr.near @u0, ders_arr
+            mem64[p0 + pem.PemCertBundleReq.ders_out] = u0
+            addr.near @u0, lens_arr
+            mem64[p0 + pem.PemCertBundleReq.lens_out] = u0
+            u0 = 8
+            mem64[p0 + pem.PemCertBundleReq.max_certs] = u0
+
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 3 then
+                a0 = 110
+                invoke fail
+            end
+
+            // Verify entry 0 == CERT1_DER at out_buf + 0
+            addr.near @p1, ders_arr
+            addr.near @p2, lens_arr
+            u0 = mem64[p2 + 0]
+            if u0 ~= CERT1_DER_LEN then
+                a0 = 111
+                invoke fail
+            end
+            a0 = mem64[p1 + 0]
+            addr.near @u0, out_buf
+            if a0 ~= u0 then
+                a0 = 112
+                invoke fail
+            end
+            addr.near @a1, CERT1_DER
+            a2 = CERT1_DER_LEN
+            invoke memeq
+            if rv0 == 0 then
+                a0 = 113
+                invoke fail
+            end
+
+            // Verify entry 1 == CERT2_DER at out_buf + CERT1_DER_LEN
+            u0 = mem64[p2 + 8]
+            if u0 ~= CERT2_DER_LEN then
+                a0 = 114
+                invoke fail
+            end
+            a0 = mem64[p1 + 8]
+            addr.near @u0, out_buf
+            u0 += CERT1_DER_LEN
+            if a0 ~= u0 then
+                a0 = 115
+                invoke fail
+            end
+            addr.near @a1, CERT2_DER
+            a2 = CERT2_DER_LEN
+            invoke memeq
+            if rv0 == 0 then
+                a0 = 116
+                invoke fail
+            end
+
+            // Verify entry 2 == CERT3_DER at out_buf + CERT1_DER_LEN + CERT2_DER_LEN
+            u0 = mem64[p2 + 16]
+            if u0 ~= CERT3_DER_LEN then
+                a0 = 117
+                invoke fail
+            end
+            a0 = mem64[p1 + 16]
+            addr.near @u0, out_buf
+            u0 += CERT1_DER_LEN
+            u0 += CERT2_DER_LEN
+            if a0 ~= u0 then
+                a0 = 118
+                invoke fail
+            end
+            addr.near @a1, CERT3_DER
+            a2 = CERT3_DER_LEN
+            invoke memeq
+            if rv0 == 0 then
+                a0 = 119
+                invoke fail
+            end
+
+            // 6b. max_certs truncation limit (max_certs = 2 -> returns 2)
+            u0 = 2
+            mem64[p0 + pem.PemCertBundleReq.max_certs] = u0
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 2 then
+                a0 = 120
+                invoke fail
+            end
+            a0 = mem64[p1 + 8]
+            addr.near @a1, CERT2_DER
+            a2 = CERT2_DER_LEN
+            invoke memeq
+            if rv0 == 0 then
+                a0 = 121
+                invoke fail
+            end
+
+            // 6c. der_cap exact-fit truncation limit (CERT1 + CERT2 -> returns 2)
+            u0 = 8
+            mem64[p0 + pem.PemCertBundleReq.max_certs] = u0
+            u0 = CERT1_DER_LEN
+            u0 += CERT2_DER_LEN
+            mem64[p0 + pem.PemCertBundleReq.der_cap] = u0
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 2 then
+                a0 = 122
+                invoke fail
+            end
+
+            // 6d. der_cap partial truncation limit (CERT1 + 4 -> returns 1)
+            u0 = CERT1_DER_LEN
+            u0 += 4
+            mem64[p0 + pem.PemCertBundleReq.der_cap] = u0
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 1 then
+                a0 = 123
+                invoke fail
+            end
+            a0 = mem64[p1 + 0]
+            addr.near @a1, CERT1_DER
+            a2 = CERT1_DER_LEN
+            invoke memeq
+            if rv0 == 0 then
+                a0 = 124
+                invoke fail
+            end
+
+            // 6e. Null req and zero-limit guards
+            a0 = 0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 0 then
+                a0 = 125
+                invoke fail
+            end
+            u0 = 0
+            mem64[p0 + pem.PemCertBundleReq.max_certs] = u0
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 0 then
+                a0 = 126
+                invoke fail
+            end
+            u0 = 8
+            mem64[p0 + pem.PemCertBundleReq.max_certs] = u0
+            u0 = 0
+            mem64[p0 + pem.PemCertBundleReq.der_cap] = u0
+            a0 = p0
+            invoke pem.decode_cert_bundle
+            if rv0 ~= 0 then
+                a0 = 127
+                invoke fail
+            end
+
             // All tests passed! Exit 0.
             a0 = 0
             invoke fail
@@ -1119,6 +1318,9 @@ el_tbs:     fill 32, 0
 el_cur:     fill 32, 0
 el_tmp:     fill 32, 0
 pem_blk:    fill 32, 0
+bundle_req: fill 56, 0
+ders_arr:   fill 64, 0
+lens_arr:   fill 64, 0
 out_buf:    fill 1024, 0
 file_end:
 mem_end:
