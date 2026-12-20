@@ -117,6 +117,8 @@ if_abi linux
 	// Linux-native exports
 	alias file_exists             = impl.file_exists
 	alias openat                  = impl.openat
+	alias open_excl_temp          = impl.open_excl_temp
+	alias ioctl                   = impl.ioctl
 	alias mkdirat                 = impl.mkdirat
 	alias unlinkat                = impl.unlinkat
 	alias renameat                = impl.renameat
@@ -177,6 +179,8 @@ elseif_abi darwin
 	// Darwin-native exports
 	alias file_exists     = impl.file_exists
 	alias openat          = impl.openat
+	alias open_excl_temp  = impl.open_excl_temp
+	alias ioctl           = impl.ioctl
 	alias mkdirat         = impl.mkdirat
 	alias unlinkat        = impl.unlinkat
 	alias renameat        = impl.renameat

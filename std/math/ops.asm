@@ -178,6 +178,24 @@ contract mul128_u64
 	stack_net 0
 end
 
+// hydro: function mul_i64_checked(a: i64, b: i64): (i64, bool)
+contract mul_i64_checked
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function mul_i48_checked(a: i64, b: i64): (i64, bool)
+contract mul_i48_checked
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
 // ---- Implementation ----
 
 region text, align=16
@@ -578,6 +596,80 @@ mul128_u64:
 			mov @lo, @a
 			mul @b
 		end
+		ret
+	end
+
+// mul_i64_checked — exact signed 64x64 multiply; returns (a * b, 1) if exact product fits in i64, else (0, 0)
+mul_i64_checked:
+	do
+		let a @ abi.arg0, b @ abi.arg1
+		let lo @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_arch aarch64
+			mul @t0, @a, @b
+			smulh @t1, @a, @b
+			asr @ok, @t0, 63
+			cmp @t1, @ok
+			b.ne .ovf
+			mov @lo, @t0
+			mov @ok, 1
+			ret
+		elseif_arch x86_64
+			mov @lo, @a
+			imul @b
+			mov @t0, @lo
+			sar @t0, 63
+			cmp rdx, @t0
+			jne .ovf
+			mov @ok, 1
+			ret
+		end
+		.ovf:
+		lo = 0
+		ok = 0
+		ret
+	end
+
+// mul_i48_checked — exact signed 128-bit multiply checked to fit in signed 48-bit [-2^47, 2^47 - 1];
+// returns (a * b, 1) if exact product fits in i48, else (0, 0)
+mul_i48_checked:
+	do
+		let a @ abi.arg0, b @ abi.arg1
+		let lo @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_arch aarch64
+			mul @t0, @a, @b
+			smulh @t1, @a, @b
+			asr @ok, @t0, 63
+			cmp @t1, @ok
+			b.ne .ovf
+			lsl @ok, @t0, 16
+			asr @ok, @ok, 16
+			cmp @ok, @t0
+			b.ne .ovf
+			mov @lo, @t0
+			mov @ok, 1
+			ret
+		elseif_arch x86_64
+			mov @lo, @a
+			imul @b
+			mov @t0, @lo
+			sar @t0, 63
+			cmp rdx, @t0
+			jne .ovf
+			mov @t0, @lo
+			shl @t0, 16
+			sar @t0, 16
+			cmp @t0, @lo
+			jne .ovf
+			mov @ok, 1
+			ret
+		end
+		.ovf:
+		lo = 0
+		ok = 0
 		ret
 	end
 

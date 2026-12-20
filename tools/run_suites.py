@@ -107,6 +107,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std", "bash tests/test_std.sh", 2.2),
         Suite("test-std-linux-fs", "bash tests/test_std_linux_fs.sh", 1.5),
         Suite("test-std-os-fs-ext", "bash tests/test_std_os_fs_ext.sh", 2.0),
+        Suite("test-std-os-posix", "bash tests/test_std_os_posix.sh", 2.0),
         Suite("test-std-vm", "bash tests/test_std_vm.sh", 1.5),
         Suite("test-std-pin-safety", "bash tests/test_std_pin_safety.sh", 1.0),
         Suite("test-prune-align", "bash tests/test_prune_align.sh", 1.5),

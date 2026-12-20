@@ -83,6 +83,24 @@ if_abi linux
 		stack_net 0
 	end
 
+	// hydro: function mmap_raw(req_buf: *const u64): i64
+	contract mmap_raw
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function munmap_raw(addr: u64, length: u64): i64
+	contract munmap_raw
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	// hydro: function jit_alloc(size: usize): *u8
 	contract jit_alloc
 		inputs    abi.arg0
@@ -193,6 +211,35 @@ if_abi linux
 			if res >=u t0 then
 				res = 0
 			end
+			ret
+		end
+
+	mmap_raw:
+		do
+			if_arch aarch64
+				mov x9, x0
+				mov x0, 0
+				ldr x1, [x9, 0]
+				ldr x2, [x9, 8]
+				ldr x3, [x9, 16]
+				ldr x4, [x9, 24]
+				ldr x5, [x9, 32]
+				sys_trap sys.SYS_MMAP
+			elseif_arch x86
+				mov rsi, qword [rdi + 0]
+				mov rdx, qword [rdi + 8]
+				mov r10, qword [rdi + 16]
+				mov r8, qword [rdi + 24]
+				mov r9, qword [rdi + 32]
+				xor edi, edi
+				sys_trap sys.SYS_MMAP
+			end
+			ret
+		end
+
+	munmap_raw:
+		do
+			sys_trap sys.SYS_MUNMAP
 			ret
 		end
 
@@ -394,6 +441,24 @@ elseif_abi darwin
 		stack_net 0
 	end
 
+	// hydro: function mmap_raw(req_buf: *const u64): i64
+	contract mmap_raw
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function munmap_raw(addr: u64, length: u64): i64
+	contract munmap_raw
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	contract cb_jit_wp
 		callback
 			inputs    abi.arg0
@@ -535,6 +600,31 @@ elseif_abi darwin
 					mov x0, 0
 					ret
 
+					align 4
+				mmap_raw:
+					mov x9, x0
+					mov x0, 0
+					ldr x1, [x9, 0]
+					ldr x2, [x9, 8]
+					ldr x3, [x9, 16]
+					ldr x4, [x9, 24]
+					ldr x5, [x9, 32]
+					mov x16, dar.SYS_MMAP
+					svc 0x80
+					b.cc .dar_a64_mraw_ok
+					neg x0, x0
+				.dar_a64_mraw_ok:
+					ret
+
+					align 4
+				munmap_raw:
+					mov x16, dar.SYS_MUNMAP
+					svc 0x80
+					b.cc .dar_a64_munraw_ok
+					neg x0, x0
+				.dar_a64_munraw_ok:
+					ret
+
 				elseif_arch x86_64
 					align 16
 				alloc_rw:
@@ -628,6 +718,30 @@ elseif_abi darwin
 					ret
 				.dar_x64_rm_zero:
 					xor eax, eax
+					ret
+
+					align 16
+				mmap_raw:
+					mov rsi, qword [rdi + 0]
+					mov rdx, qword [rdi + 8]
+					mov r10, qword [rdi + 16]
+					mov r8, qword [rdi + 24]
+					mov r9, qword [rdi + 32]
+					xor edi, edi
+					mov eax, 0x2000000 | dar.SYS_MMAP
+					syscall
+					jnc .dar_x64_mraw_ok
+					neg rax
+				.dar_x64_mraw_ok:
+					ret
+
+					align 16
+				munmap_raw:
+					mov eax, 0x2000000 | dar.SYS_MUNMAP
+					syscall
+					jnc .dar_x64_munraw_ok
+					neg rax
+				.dar_x64_munraw_ok:
 					ret
 				else
 					assert 0

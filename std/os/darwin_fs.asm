@@ -194,6 +194,24 @@ if_abi darwin
 		stack_net 0
 	end
 
+	// hydro: function ioctl(fd: i64, req: i64, arg: u64): i64
+	contract ioctl
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function open_excl_temp(path_cstr: *const u8): i64
+	contract open_excl_temp
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	// hydro: function stat64(path: *const u8, buf: *u8): i32
 	contract stat64
 		inputs    abi.arg0, abi.arg1
@@ -589,6 +607,32 @@ if_abi darwin
 			align 4
 		flock:
 			mov x16, dar.SYS_FLOCK
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// ioctl(x0=fd, x1=req, x2=arg) -> x0=result or -errno
+			align 4
+		ioctl:
+			mov x16, dar.SYS_IOCTL
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// open_excl_temp(x0=path_cstr) -> x0=fd or -errno (O_RDWR|O_CREAT|O_EXCL, 0600)
+			align 4
+		open_excl_temp:
+			mov x1, x0
+			mov x0, dar.AT_FDCWD
+			movi x2, dar.O_RDWR | dar.O_CREAT | dar.O_EXCL
+			mov x3, 0x180
+			mov x16, dar.SYS_OPENAT
 			svc 0x80
 			b.cs .err
 			ret
@@ -1671,6 +1715,32 @@ if_abi darwin
 			align 16
 		flock:
 			mov eax, 0x2000000 | dar.SYS_FLOCK
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// ioctl(rdi=fd, rsi=req, rdx=arg) -> rax=result or -errno
+			align 16
+		ioctl:
+			mov eax, 0x2000000 | dar.SYS_IOCTL
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// open_excl_temp(rdi=path_cstr) -> rax=fd or -errno (O_RDWR|O_CREAT|O_EXCL, 0600)
+			align 16
+		open_excl_temp:
+			mov rsi, rdi
+			mov rdi, dar.AT_FDCWD
+			mov edx, dar.O_RDWR | dar.O_CREAT | dar.O_EXCL
+			mov r10d, 0x180
+			mov eax, 0x2000000 | dar.SYS_OPENAT
 			syscall
 			jc .err
 			ret

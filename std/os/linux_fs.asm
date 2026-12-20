@@ -272,6 +272,24 @@ contract flock
 	stack_net 0
 end
 
+// hydro: function ioctl(fd: i64, req: i64, arg: u64): i64
+contract ioctl
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function open_excl_temp(path_cstr: *const u8): i64
+contract open_excl_temp
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
 // hydro: function auxv_get(envp: **const u8, tag: u64): (u64, u64)
 contract auxv_get
 	inputs    abi.arg0, abi.arg1
@@ -700,6 +718,29 @@ openat2:
 flock:
 	do
 		sys_trap sys.SYS_FLOCK
+		ret
+	end
+
+// ioctl(arg0=fd, arg1=req, arg2=arg) -> ret0=result or -errno
+ioctl:
+	do
+		sys_trap sys.SYS_IOCTL
+		ret
+	end
+
+// open_excl_temp(arg0=path_cstr) -> ret0=fd or -errno (O_RDWR|O_CREAT|O_EXCL, 0600)
+open_excl_temp:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		a1 = a0
+		a0 = sys.AT_FDCWD
+		movi @a2, sys.O_RDWR | sys.O_CREAT | sys.O_EXCL
+		if_arch x86
+			mov r10d, 0x180
+		elseif_arch aarch64
+			mov @a3, 0x180
+		end
+		sys_trap sys.SYS_OPENAT
 		ret
 	end
 

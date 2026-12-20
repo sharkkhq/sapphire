@@ -19,13 +19,14 @@ fi
 
 CONTRACT_CNT=$(grep -c '^contract ' std/math/ops.asm)
 HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.asm)
-if [ "$CONTRACT_CNT" -ne 19 ] || [ "$HYDRO_CNT" -ne 19 ]; then
-    echo "FAIL: expected 19 contracts and 19 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
+if [ "$CONTRACT_CNT" -ne 21 ] || [ "$HYDRO_CNT" -ne 21 ]; then
+    echo "FAIL: expected 21 contracts and 21 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1
 fi
 
 cat > "$TMP/import_only.asm" <<'EOF'
 import "std/math/ops.asm" as m
+import "std/math/float64.asm" as mf
 EOF
 
 for tgt in aapcs64 sysv_x64; do
@@ -37,7 +38,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (19 contracts, 19 hydro signatures, 0 OS deps, 0 globals)"
+echo "PASS: Layer 1 freestanding check passed (21 contracts, 21 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
@@ -59,7 +60,7 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 19 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 21 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
@@ -70,13 +71,14 @@ if [ "$NONZERO_STACK" -ne 0 ]; then
     echo "FAIL: found $NONZERO_STACK routines with non-zero stack peak/net"
     exit 1
 fi
-echo "PASS: 19/19 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
+echo "PASS: 21/21 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/math/ops.asm" as m
+import "std/math/float64.asm" as mf
 
 org 0x400000
 
@@ -84,6 +86,9 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 emit m.text
+emit mf.rodata
+emit mf.text
+emit mf.text_gp
 
 contract exit_code
     inputs    abi.arg0
@@ -776,6 +781,309 @@ _start:
             end
             if r1 ~= exp2 then
                 a0 = 107
+                invoke exit_code
+            end
+
+            // ================================================================
+            // 9. mul_i64_checked
+            // ================================================================
+            // INT64_MIN * -1 -> (0, 0) overflow
+            movi @a0, 0x8000000000000000
+            a1 = -1
+            invoke m.mul_i64_checked
+            if r0 ~= 0 then
+                a0 = 110
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 111
+                invoke exit_code
+            end
+
+            // INT64_MAX * 2 -> (0, 0) overflow
+            movi @a0, 0x7fffffffffffffff
+            a1 = 2
+            invoke m.mul_i64_checked
+            if r0 ~= 0 then
+                a0 = 112
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 113
+                invoke exit_code
+            end
+
+            // INT64_MIN * 1 -> (INT64_MIN, 1)
+            movi @a0, 0x8000000000000000
+            a1 = 1
+            invoke m.mul_i64_checked
+            movi @exp, 0x8000000000000000
+            if r0 ~= exp then
+                a0 = 114
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 115
+                invoke exit_code
+            end
+
+            // INT64_MAX * -1 -> (0x8000000000000001, 1)
+            movi @a0, 0x7fffffffffffffff
+            a1 = -1
+            invoke m.mul_i64_checked
+            movi @exp, 0x8000000000000001
+            if r0 ~= exp then
+                a0 = 116
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 117
+                invoke exit_code
+            end
+
+            // 0 * INT64_MIN -> (0, 1)
+            a0 = 0
+            movi @a1, 0x8000000000000000
+            invoke m.mul_i64_checked
+            if r0 ~= 0 then
+                a0 = 118
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 119
+                invoke exit_code
+            end
+
+            // -7 * 6 == (-42, 1)
+            a0 = -7
+            a1 = 6
+            invoke m.mul_i64_checked
+            exp = -42
+            if r0 ~= exp then
+                a0 = 120
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 121
+                invoke exit_code
+            end
+
+            // -7 * -6 == (42, 1)
+            a0 = -7
+            a1 = -6
+            invoke m.mul_i64_checked
+            if r0 ~= 42 then
+                a0 = 122
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 123
+                invoke exit_code
+            end
+
+            // (1 << 32) * (1 << 31) == +2^63 -> overflow (0, 0)
+            movi @a0, 0x0000000100000000
+            movi @a1, 0x0000000080000000
+            invoke m.mul_i64_checked
+            if r0 ~= 0 then
+                a0 = 124
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 125
+                invoke exit_code
+            end
+
+            // -(1 << 32) * (1 << 31) == -2^63 == INT64_MIN -> (INT64_MIN, 1)
+            movi @a0, 0xffffffff00000000
+            movi @a1, 0x0000000080000000
+            invoke m.mul_i64_checked
+            movi @exp, 0x8000000000000000
+            if r0 ~= exp then
+                a0 = 126
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 127
+                invoke exit_code
+            end
+
+            // ================================================================
+            // 10. mul_i48_checked
+            // ================================================================
+            // (1 << 46) * 2 == +(1 << 47) -> overflow (0, 0)
+            movi @a0, 0x0000400000000000
+            a1 = 2
+            invoke m.mul_i48_checked
+            if r0 ~= 0 then
+                a0 = 130
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 131
+                invoke exit_code
+            end
+
+            // -(1 << 47) * -1 == +(1 << 47) -> overflow (0, 0)
+            movi @a0, 0xffff800000000000
+            a1 = -1
+            invoke m.mul_i48_checked
+            if r0 ~= 0 then
+                a0 = 132
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 133
+                invoke exit_code
+            end
+
+            // -(1 << 47) * 1 == (-(1 << 47), 1)
+            movi @a0, 0xffff800000000000
+            a1 = 1
+            invoke m.mul_i48_checked
+            movi @exp, 0xffff800000000000
+            if r0 ~= exp then
+                a0 = 134
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 135
+                invoke exit_code
+            end
+
+            // ((1 << 47) - 1) * 1 == ((1 << 47) - 1, 1)
+            movi @a0, 0x00007fffffffffff
+            a1 = 1
+            invoke m.mul_i48_checked
+            movi @exp, 0x00007fffffffffff
+            if r0 ~= exp then
+                a0 = 136
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 137
+                invoke exit_code
+            end
+
+            // ((1 << 47) - 1) * ((1 << 47) - 1) -> 94-bit wraparound -> overflow (0, 0)
+            movi @a0, 0x00007fffffffffff
+            movi @a1, 0x00007fffffffffff
+            invoke m.mul_i48_checked
+            if r0 ~= 0 then
+                a0 = 138
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 139
+                invoke exit_code
+            end
+
+            // (1 << 32) * (1 << 32) == 2^64 (lo == 0, hi == 1) -> overflow (0, 0)
+            movi @a0, 0x0000000100000000
+            movi @a1, 0x0000000100000000
+            invoke m.mul_i48_checked
+            if r0 ~= 0 then
+                a0 = 140
+                invoke exit_code
+            end
+            if r1 ~= 0 then
+                a0 = 141
+                invoke exit_code
+            end
+
+            // -1000000 * 1000000 == (-1000000000000, 1)
+            movi @a0, 0xfffffffffff0bdc0
+            movi @a1, 1000000
+            invoke m.mul_i48_checked
+            movi @exp, 0xffffff172b5af000
+            if r0 ~= exp then
+                a0 = 142
+                invoke exit_code
+            end
+            if r1 ~= 1 then
+                a0 = 143
+                invoke exit_code
+            end
+
+            // ================================================================
+            // 11. float64.asm region text_gp (gp_sin_f64, gp_exp_f64, gp_pow_f64, gp_atan2_f64)
+            // ================================================================
+            // gp_sin_f64(0.0) == 0.0
+            a0 = 0
+            invoke mf.gp_sin_f64
+            if r0 ~= 0 then
+                a0 = 150
+                invoke exit_code
+            end
+
+            // gp_sin_f64(pi/2) ~= 1.0 (within <= 4 ULP of 0x3ff0000000000000)
+            movi @a0, 0x3ff921fb54442d18
+            invoke mf.gp_sin_f64
+            movi @exp, 0x3ff0000000000000
+            if r0 >u exp then
+                r0 -= exp
+            else
+                exp -= r0
+                r0 = exp
+            end
+            if r0 >u 4 then
+                a0 = 151
+                invoke exit_code
+            end
+
+            // gp_exp_f64(0.0) == 1.0
+            a0 = 0
+            invoke mf.gp_exp_f64
+            movi @exp, 0x3ff0000000000000
+            if r0 ~= exp then
+                a0 = 152
+                invoke exit_code
+            end
+
+            // gp_exp_f64(1.0) ~= e (within <= 4 ULP of 0x4005bf0a8b145769)
+            movi @a0, 0x3ff0000000000000
+            invoke mf.gp_exp_f64
+            movi @exp, 0x4005bf0a8b145769
+            if r0 >u exp then
+                r0 -= exp
+            else
+                exp -= r0
+                r0 = exp
+            end
+            if r0 >u 4 then
+                a0 = 153
+                invoke exit_code
+            end
+
+            // gp_pow_f64(2.0, 10.0) ~= 1024.0 (within <= 4 ULP of 0x4090000000000000)
+            movi @a0, 0x4000000000000000
+            movi @a1, 0x4024000000000000
+            invoke mf.gp_pow_f64
+            movi @exp, 0x4090000000000000
+            if r0 >u exp then
+                r0 -= exp
+            else
+                exp -= r0
+                r0 = exp
+            end
+            if r0 >u 4 then
+                a0 = 154
+                invoke exit_code
+            end
+
+            // gp_atan2_f64(1.0, 1.0) ~= pi/4 (within <= 4 ULP of 0x3fe921fb54442d18)
+            movi @a0, 0x3ff0000000000000
+            movi @a1, 0x3ff0000000000000
+            invoke mf.gp_atan2_f64
+            movi @exp, 0x3fe921fb54442d18
+            if r0 >u exp then
+                r0 -= exp
+            else
+                exp -= r0
+                r0 = exp
+            end
+            if r0 >u 4 then
+                a0 = 155
                 invoke exit_code
             end
 

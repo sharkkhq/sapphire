@@ -1,6 +1,6 @@
 // std/math/float64.asm — Layer 1: Dual-Arch Freestanding IEEE-754 f64 Math Library
 // Dependencies: none (genuinely freestanding, zero OS, zero mutable global state)
-// Regions: rodata, text
+// Regions: rodata, text, text_gp (opt-in GP-ABI wrappers)
 // ABI:
 //   FP-ABI routines:
 //     aapcs64  : inputs d0 [, d1], output d0
@@ -721,6 +721,200 @@ elseif_arch x86_64
 	end
 end
 
+// ---- Opt-in GP-ABI Hydro-FFI Wrapper Contracts (region text_gp) ----
+
+// hydro: function gp_abs_f64(x: u64): u64
+contract gp_abs_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_sqrt_f64(x: u64): u64
+contract gp_sqrt_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_floor_f64(x: u64): u64
+contract gp_floor_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_ceil_f64(x: u64): u64
+contract gp_ceil_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_trunc_f64(x: u64): u64
+contract gp_trunc_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_min_f64(x: u64, y: u64): u64
+contract gp_min_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_max_f64(x: u64, y: u64): u64
+contract gp_max_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_exp_f64(x: u64): u64
+contract gp_exp_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_exp2_f64(x: u64): u64
+contract gp_exp2_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_log_f64(x: u64): u64
+contract gp_log_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_log2_f64(x: u64): u64
+contract gp_log2_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_sin_f64(x: u64): u64
+contract gp_sin_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_cos_f64(x: u64): u64
+contract gp_cos_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_tan_f64(x: u64): u64
+contract gp_tan_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_asin_f64(x: u64): u64
+contract gp_asin_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_acos_f64(x: u64): u64
+contract gp_acos_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_atan_f64(x: u64): u64
+contract gp_atan_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_atan2_f64(y: u64, x: u64): u64
+contract gp_atan2_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_pow_f64(x: u64, y: u64): u64
+contract gp_pow_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_hypot_f64(x: u64, y: u64): u64
+contract gp_hypot_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_tanh_f64(x: u64): u64
+contract gp_tanh_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_sigmoid_f64(x: u64): u64
+contract gp_sigmoid_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_cbrt_f64(x: u64): u64
+contract gp_cbrt_f64
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
+// hydro: function gp_fmod_f64(x: u64, y: u64): u64
+contract gp_fmod_f64
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+
 // ============================================================================
 // Read-Only Constant Tables
 // ============================================================================
@@ -877,7 +1071,7 @@ if_arch aarch64
 
 		// exp_f64(d0) -> d0
 	exp_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		ldr d1, [x9, MF64_EXP_MAX]
@@ -903,7 +1097,7 @@ if_arch aarch64
 		fsub d1, d1, d3
 
 		// Horner degree-12 Taylor for exp(r)
-		adr x10, tbl_exp_c
+		addr x10, tbl_exp_c
 		ldr d2, [x10], 8
 		mov x11, 12
 	.poly:
@@ -935,7 +1129,7 @@ if_arch aarch64
 
 		// exp2_f64(d0) -> d0
 	exp2_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		ldr d1, [x9, MF64_EXP2_MAX]
@@ -952,7 +1146,7 @@ if_arch aarch64
 		ldr d3, [x9, MF64_LN2]
 		fmul d1, d1, d3
 
-		adr x10, tbl_exp_c
+		addr x10, tbl_exp_c
 		ldr d2, [x10], 8
 		mov x11, 12
 	.poly:
@@ -983,7 +1177,7 @@ if_arch aarch64
 
 		// log_f64(d0) -> d0
 	log_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1027,7 +1221,7 @@ if_arch aarch64
 		fmul d3, d2, d2         // d3 = z
 
 		// p = sum z^k / (2k+1)
-		adr x10, tbl_log_c
+		addr x10, tbl_log_c
 		ldr d4, [x10], 8
 		mov x11, 8
 	.poly:
@@ -1060,7 +1254,7 @@ if_arch aarch64
 
 		// log2_f64(d0) -> d0
 	log2_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1099,7 +1293,7 @@ if_arch aarch64
 		fdiv d2, d2, d3
 		fmul d3, d2, d2
 
-		adr x10, tbl_log_c
+		addr x10, tbl_log_c
 		ldr d4, [x10], 8
 		mov x11, 8
 	.poly:
@@ -1127,7 +1321,7 @@ if_arch aarch64
 
 		// sin_f64(d0) -> d0
 	sin_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_self       // ±0.0 -> ±0.0
@@ -1160,7 +1354,7 @@ if_arch aarch64
 		b.ne .do_cos
 
 		// sin_poly(r) = r + r*r^2*P(r^2)
-		adr x10, tbl_sin_c
+		addr x10, tbl_sin_c
 		ldr d3, [x10], 8
 		mov x11, 6
 	.sin_p:
@@ -1176,7 +1370,7 @@ if_arch aarch64
 
 	.do_cos:
 		// cos_poly(r) = 1 + r^2*Q(r^2)
-		adr x10, tbl_cos_c
+		addr x10, tbl_cos_c
 		ldr d3, [x10], 8
 		mov x11, 7
 	.cos_p:
@@ -1201,7 +1395,7 @@ if_arch aarch64
 
 		// cos_f64(d0) -> d0
 	cos_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_one
@@ -1232,7 +1426,7 @@ if_arch aarch64
 		tst x1, 1
 		b.ne .do_cos
 
-		adr x10, tbl_sin_c
+		addr x10, tbl_sin_c
 		ldr d3, [x10], 8
 		mov x11, 6
 	.sin_p:
@@ -1247,7 +1441,7 @@ if_arch aarch64
 		b .sign_chk
 
 	.do_cos:
-		adr x10, tbl_cos_c
+		addr x10, tbl_cos_c
 		ldr d3, [x10], 8
 		mov x11, 7
 	.cos_p:
@@ -1275,7 +1469,7 @@ if_arch aarch64
 
 		// tan_f64(d0) -> d0
 	tan_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0
 		lsl x1, x0, 1
 		cbz x1, .ret_self
@@ -1302,7 +1496,7 @@ if_arch aarch64
 		fmul d2, d1, d1         // d2 = r^2
 
 		// Compute sin_poly(r) -> d5
-		adr x10, tbl_sin_c
+		addr x10, tbl_sin_c
 		ldr d3, [x10], 8
 		mov x11, 6
 	.sin_p:
@@ -1316,7 +1510,7 @@ if_arch aarch64
 		fadd d5, d1, d3
 
 		// Compute cos_poly(r) -> d6
-		adr x10, tbl_cos_c
+		addr x10, tbl_cos_c
 		ldr d3, [x10], 8
 		mov x11, 7
 	.cos_p:
@@ -1344,7 +1538,7 @@ if_arch aarch64
 
 		// atan_f64(d0) -> d0
 	atan_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fmov x0, d0
@@ -1385,7 +1579,7 @@ if_arch aarch64
 		ldr d5, [x9, MF64_PIO4]
 	.eval:
 		fmul d2, d1, d1         // z = t^2
-		adr x10, tbl_atan_c
+		addr x10, tbl_atan_c
 		ldr d3, [x10], 8
 		mov x11, 17
 	.poly:
@@ -1408,7 +1602,7 @@ if_arch aarch64
 
 		// atan2_f64(d0=y, d1=x) -> d0
 	atan2_f64:
-		adr x9, _consts
+		addr x9, _consts
 		// NaN check
 		fcmp d0, d0
 		b.vs .ret_nan
@@ -1476,7 +1670,7 @@ if_arch aarch64
 		add sp, sp, 32
 
 		cbz x3, .done_leaf      // x > 0 -> atan(y/x)
-		adr x9, _consts
+		addr x9, _consts
 		ldr d1, [x9, MF64_PI]
 		cbnz x2, .sub_pi
 		fadd d0, d0, d1
@@ -1491,7 +1685,7 @@ if_arch aarch64
 
 		// pow_f64(d0=base, d1=exp) -> d0
 	pow_f64:
-		adr x9, _consts
+		addr x9, _consts
 		// exp == 0 -> 1.0 (even if base is NaN)
 		fcmp d1, 0.0
 		b.eq .ret_one
@@ -1561,7 +1755,7 @@ if_arch aarch64
 
 		// tanh_f64(d0) -> d0
 	tanh_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fmov x0, d0
@@ -1588,7 +1782,7 @@ if_arch aarch64
 		ldr x2, [sp, 8]
 		add sp, sp, 32
 
-		adr x9, _consts
+		addr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fsub d2, d0, d1
 		fadd d3, d0, d1
@@ -1621,7 +1815,7 @@ if_arch aarch64
 
 		// sigmoid_f64(d0) -> d0
 	sigmoid_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_self
 		fcmp d0, 0.0
@@ -1637,7 +1831,7 @@ if_arch aarch64
 		bl exp_f64
 		ldr x30, [sp]
 		add sp, sp, 32
-		adr x9, _consts
+		addr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fadd d2, d1, d0
 		fdiv d0, d1, d2
@@ -1653,7 +1847,7 @@ if_arch aarch64
 		bl exp_f64
 		ldr x30, [sp]
 		add sp, sp, 32
-		adr x9, _consts
+		addr x9, _consts
 		ldr d1, [x9, MF64_ONE]
 		fadd d2, d1, d0
 		fdiv d0, d0, d2
@@ -1669,7 +1863,7 @@ if_arch aarch64
 
 		// asin_f64(d0=x) -> d0
 	asin_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_nan
 		fabs d1, d0             // d1 = |x|
@@ -1705,7 +1899,7 @@ if_arch aarch64
 
 		// acos_f64(d0=x) -> d0
 	acos_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fcmp d0, d0
 		b.vs .ret_nan
 		fabs d1, d0             // d1 = |x|
@@ -1747,7 +1941,7 @@ if_arch aarch64
 
 		// hypot_f64(d0=x, d1=y) -> d0
 	hypot_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0
 		fmov x1, d1
 		ldr x2, [x9, MF64_ABS_MASK]
@@ -1792,7 +1986,7 @@ if_arch aarch64
 
 		// cbrt_f64(d0=x) -> d0
 	cbrt_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0
 		ldr x1, [x9, MF64_SIGN_MASK]
 		and x10, x0, x1         // x10 = sign bit
@@ -1871,7 +2065,7 @@ if_arch aarch64
 
 		// fmod_f64(d0=x, d1=y) -> d0
 	fmod_f64:
-		adr x9, _consts
+		addr x9, _consts
 		fmov x0, d0             // ux
 		fmov x1, d1             // uy
 		ldr x2, [x9, MF64_SIGN_MASK]
@@ -3617,4 +3811,479 @@ elseif_arch x86_64
 		ret
 
 	end
+end
+
+// ============================================================================
+// Opt-in GP-ABI Hydro-FFI Wrappers (0 bytes unless emitted via `emit mf.text_gp`)
+// ============================================================================
+region text_gp, align=16
+
+gp_abs_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call abs_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl abs_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_sqrt_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call sqrt_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl sqrt_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_floor_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call floor_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl floor_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_ceil_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call ceil_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl ceil_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_trunc_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call trunc_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl trunc_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_min_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call min_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl min_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_max_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call max_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl max_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_exp_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call exp_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl exp_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_exp2_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call exp2_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl exp2_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_log_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call log_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl log_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_log2_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call log2_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl log2_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_sin_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call sin_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl sin_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_cos_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call cos_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl cos_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_tan_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call tan_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl tan_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_asin_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call asin_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl asin_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_acos_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call acos_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl acos_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_atan_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call atan_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl atan_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_atan2_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call atan2_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl atan2_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_pow_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call pow_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl pow_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_hypot_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call hypot_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl hypot_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_tanh_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call tanh_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl tanh_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_sigmoid_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call sigmoid_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl sigmoid_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_cbrt_f64:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			call cbrt_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			bl cbrt_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
+gp_fmod_f64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		if_arch x86_64
+			sub rsp, 8
+			movq xmm0, @a0
+			movq xmm1, @a1
+			call fmod_f64
+			movq @r0, xmm0
+			add rsp, 8
+		elseif_arch aarch64
+			stp x29, x30, [sp, -16]!
+			fmov d0, @a0
+			fmov d1, @a1
+			bl fmod_f64
+			fmov @r0, d0
+			ldp x29, x30, [sp], 16
+		end
+		ret
+	end
+
 end

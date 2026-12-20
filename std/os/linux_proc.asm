@@ -10,9 +10,19 @@ SPAWN_IO_MERGE_STDERR = 1 << 0
 
 _POLLNVAL = 0x0020
 if_arch x86
+	_SYS_GETRUSAGE     = 98
+	_SYS_GETGID        = 104
+	_SYS_GETEUID       = 107
+	_SYS_GETEGID       = 108
 	_SYS_RT_SIGTIMEDWAIT = 128
+	_SYS_PRLIMIT64     = 302
 elseif_arch aarch64
 	_SYS_RT_SIGTIMEDWAIT = 137
+	_SYS_GETRUSAGE     = 165
+	_SYS_GETEUID       = 175
+	_SYS_GETGID        = 176
+	_SYS_GETEGID       = 177
+	_SYS_PRLIMIT64     = 261
 else
 	assert 0
 end
@@ -74,6 +84,87 @@ contract getppid
 	inputs    none
 	outputs   abi.ret0
 	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function getpid(): i64
+contract getpid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function getuid(): i64
+contract getuid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function geteuid(): i64
+contract geteuid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function getgid(): i64
+contract getgid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function getegid(): i64
+contract getegid
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function get_ids(out_buf: *u64): i64
+contract get_ids
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function sigpipe_set(ignore: i64): i64
+contract sigpipe_set
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
+	stack_max 48
+	stack_net 0
+end
+
+// hydro: function getrusage(who: i64, out_buf: *u8): i64
+contract getrusage
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function rlimit_op(res: i64, is_set: i64, lim_buf: *u64): i64
+contract rlimit_op
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.syscall_clobbers, flags
 	stack_max 0
 	stack_net 0
 end
@@ -259,6 +350,122 @@ kill:
 getppid:
 	do
 		sys_trap sys.SYS_GETPPID
+		ret
+	end
+
+// getpid() -> ret0=current pid
+getpid:
+	do
+		sys_trap sys.SYS_GETPID
+		ret
+	end
+
+// getuid() -> ret0=real uid
+getuid:
+	do
+		sys_trap sys.SYS_GETUID
+		ret
+	end
+
+// geteuid() -> ret0=effective uid
+geteuid:
+	do
+		sys_trap _SYS_GETEUID
+		ret
+	end
+
+// getgid() -> ret0=real gid
+getgid:
+	do
+		sys_trap _SYS_GETGID
+		ret
+	end
+
+// getegid() -> ret0=effective gid
+getegid:
+	do
+		sys_trap _SYS_GETEGID
+		ret
+	end
+
+// get_ids(arg0=out_buf: *u64) -> ret0=0 (writes [uid, euid, gid, egid, ppid])
+get_ids:
+	do
+		let a0 @ abi.arg0, out_p @ abi.t0, res @ abi.ret0
+		out_p := a0
+		sys_trap sys.SYS_GETUID
+		mem64[out_p + 0] = res
+		sys_trap _SYS_GETEUID
+		mem64[out_p + 8] = res
+		sys_trap _SYS_GETGID
+		mem64[out_p + 16] = res
+		sys_trap _SYS_GETEGID
+		mem64[out_p + 24] = res
+		sys_trap sys.SYS_GETPPID
+		mem64[out_p + 32] = res
+		res = 0
+		ret
+	end
+
+// sigpipe_set(arg0=ignore: i64) -> ret0=0 or -errno
+// ignore != 0 sets SIGPIPE to SIG_IGN; ignore == 0 sets SIG_DFL.
+sigpipe_set:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0
+		frame locals(act: u8[32]), align 16
+			t0 = 0
+			if a0 ~= 0 then
+				t0 = 1
+			end
+			mem64[stack + frame.act + 0] = t0
+			t0 = 0
+			mem64[stack + frame.act + 8] = t0
+			mem64[stack + frame.act + 16] = t0
+			mem64[stack + frame.act + 24] = t0
+			a0 = sys.SIGPIPE
+			addr_stack @a1, frame.act
+			a2 = 0
+			if_arch x86
+				mov r10d, sys.SIGSET_SIZE
+			elseif_arch aarch64
+				mov @a3, sys.SIGSET_SIZE
+			end
+			sys_trap sys.SYS_RT_SIGACTION
+		end
+		ret
+	end
+
+// getrusage(arg0=who, arg1=out_buf) -> ret0=0 or -errno
+getrusage:
+	do
+		sys_trap _SYS_GETRUSAGE
+		ret
+	end
+
+// rlimit_op(arg0=res, arg1=is_set, arg2=lim_buf) -> ret0=0 or -errno
+rlimit_op:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0
+		t0 := a1
+		a1 := a0
+		a0 = 0
+		if t0 == 0 then
+			if_arch x86
+				mov r10, rdx
+			elseif_arch aarch64
+				mov @a3, @a2
+			end
+			a2 = 0
+		else
+			if_arch x86
+				xor r10d, r10d
+			elseif_arch aarch64
+				mov @a3, 0
+			end
+		end
+		sys_trap _SYS_PRLIMIT64
 		ret
 	end
 

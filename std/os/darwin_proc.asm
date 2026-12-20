@@ -36,7 +36,16 @@ if_abi darwin
 	end
 	assert _DarPollFd.SIZE == 8
 
+	_SYS_GETUID     = 24
+	_SYS_GETEUID    = 25
+	_SYS_GETEGID    = 43
+	_SYS_SIGACTION  = 46
+	_SYS_GETGID     = 47
+	_SYS_GETRUSAGE  = 117
+	_SYS_GETRLIMIT  = 194
+	_SYS_SETRLIMIT  = 195
 	_SYS_POLL       = 230
+	_SIGPIPE        = 13
 	_POLLIN         = 0x0001
 	_POLLOUT        = 0x0004
 	_POLLERR        = 0x0008
@@ -81,6 +90,87 @@ if_abi darwin
 		inputs    none
 		outputs   abi.ret0
 		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function getpid(): i64
+	contract getpid
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function getuid(): i64
+	contract getuid
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function geteuid(): i64
+	contract geteuid
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function getgid(): i64
+	contract getgid
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function getegid(): i64
+	contract getegid
+		inputs    none
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function get_ids(out_buf: *u64): i64
+	contract get_ids
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function sigpipe_set(ignore: i64): i64
+	contract sigpipe_set
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret1, abi.t0, abi.syscall_clobbers, flags
+		stack_max 48
+		stack_net 0
+	end
+
+	// hydro: function getrusage(who: i64, out_buf: *u8): i64
+	contract getrusage
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.ret1, abi.syscall_clobbers, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function rlimit_op(res: i64, is_set: i64, lim_buf: *u64): i64
+	contract rlimit_op
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.arg1, abi.ret1, abi.syscall_clobbers, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -204,6 +294,111 @@ if_abi darwin
 		getppid:
 			mov x16, dar.SYS_GETPPID
 			svc 0x80
+			ret
+
+			// getpid() -> x0=current_pid
+			align 4
+		getpid:
+			mov x16, dar.SYS_GETPID
+			svc 0x80
+			ret
+
+			// getuid() -> x0=real_uid
+			align 4
+		getuid:
+			mov x16, _SYS_GETUID
+			svc 0x80
+			ret
+
+			// geteuid() -> x0=effective_uid
+			align 4
+		geteuid:
+			mov x16, _SYS_GETEUID
+			svc 0x80
+			ret
+
+			// getgid() -> x0=real_gid
+			align 4
+		getgid:
+			mov x16, _SYS_GETGID
+			svc 0x80
+			ret
+
+			// getegid() -> x0=effective_gid
+			align 4
+		getegid:
+			mov x16, _SYS_GETEGID
+			svc 0x80
+			ret
+
+			// get_ids(x0=out_buf: *u64) -> x0=0 (writes [uid, euid, gid, egid, ppid])
+			align 4
+		get_ids:
+			mov x9, x0
+			mov x16, _SYS_GETUID
+			svc 0x80
+			str x0, [x9, 0]
+			mov x16, _SYS_GETEUID
+			svc 0x80
+			str x0, [x9, 8]
+			mov x16, _SYS_GETGID
+			svc 0x80
+			str x0, [x9, 16]
+			mov x16, _SYS_GETEGID
+			svc 0x80
+			str x0, [x9, 24]
+			mov x16, dar.SYS_GETPPID
+			svc 0x80
+			str x0, [x9, 32]
+			mov x0, 0
+			ret
+
+			// sigpipe_set(x0=ignore: i64) -> x0=0 or -errno
+			align 4
+		sigpipe_set:
+			frame locals(act: u8[32]), align 16
+				cmp x0, 0
+				cset x9, ne
+				str x9, [sp, frame.act + 0]
+				str xzr, [sp, frame.act + 8]
+				str xzr, [sp, frame.act + 16]
+				str xzr, [sp, frame.act + 24]
+				mov x0, _SIGPIPE
+				add x1, sp, frame.act
+				mov x2, 0
+				mov x16, _SYS_SIGACTION
+				svc 0x80
+				b.cc .sp_ok
+				neg x0, x0
+			.sp_ok:
+			end
+			ret
+
+			// getrusage(x0=who, x1=out_buf) -> x0=0 or -errno
+			align 4
+		getrusage:
+			mov x16, _SYS_GETRUSAGE
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
+			ret
+
+			// rlimit_op(x0=res, x1=is_set, x2=lim_buf) -> x0=0 or -errno
+			align 4
+		rlimit_op:
+			cmp x1, 0
+			mov x1, x2
+			mov x16, _SYS_GETRLIMIT
+			b.eq .rl_call
+			mov x16, _SYS_SETRLIMIT
+		.rl_call:
+			svc 0x80
+			b.cs .err
+			ret
+		.err:
+			neg x0, x0
 			ret
 
 			// dup2(x0=oldfd, x1=newfd) -> x0=newfd or -errno
@@ -712,6 +907,111 @@ if_abi darwin
 		getppid:
 			mov eax, 0x2000000 | dar.SYS_GETPPID
 			syscall
+			ret
+
+			// getpid() -> rax=current_pid
+			align 16
+		getpid:
+			mov eax, 0x2000000 | dar.SYS_GETPID
+			syscall
+			ret
+
+			// getuid() -> rax=real_uid
+			align 16
+		getuid:
+			mov eax, 0x2000000 | _SYS_GETUID
+			syscall
+			ret
+
+			// geteuid() -> rax=effective_uid
+			align 16
+		geteuid:
+			mov eax, 0x2000000 | _SYS_GETEUID
+			syscall
+			ret
+
+			// getgid() -> rax=real_gid
+			align 16
+		getgid:
+			mov eax, 0x2000000 | _SYS_GETGID
+			syscall
+			ret
+
+			// getegid() -> rax=effective_gid
+			align 16
+		getegid:
+			mov eax, 0x2000000 | _SYS_GETEGID
+			syscall
+			ret
+
+			// get_ids(rdi=out_buf: *u64) -> rax=0 (writes [uid, euid, gid, egid, ppid])
+			align 16
+		get_ids:
+			mov eax, 0x2000000 | _SYS_GETUID
+			syscall
+			mov qword [rdi + 0], rax
+			mov eax, 0x2000000 | _SYS_GETEUID
+			syscall
+			mov qword [rdi + 8], rax
+			mov eax, 0x2000000 | _SYS_GETGID
+			syscall
+			mov qword [rdi + 16], rax
+			mov eax, 0x2000000 | _SYS_GETEGID
+			syscall
+			mov qword [rdi + 24], rax
+			mov eax, 0x2000000 | dar.SYS_GETPPID
+			syscall
+			mov qword [rdi + 32], rax
+			xor eax, eax
+			ret
+
+			// sigpipe_set(rdi=ignore: i64) -> rax=0 or -errno
+			align 16
+		sigpipe_set:
+			frame locals(act: u8[32]), align 16
+				xor eax, eax
+				test rdi, rdi
+				setne al
+				mov qword [rsp + frame.act + 0], rax
+				mov qword [rsp + frame.act + 8], 0
+				mov qword [rsp + frame.act + 16], 0
+				mov qword [rsp + frame.act + 24], 0
+				mov edi, _SIGPIPE
+				lea rsi, [rsp + frame.act]
+				xor edx, edx
+				mov eax, 0x2000000 | _SYS_SIGACTION
+				syscall
+				jnc .sp_ok
+				neg rax
+			.sp_ok:
+			end
+			ret
+
+			// getrusage(rdi=who, rsi=out_buf) -> rax=0 or -errno
+			align 16
+		getrusage:
+			mov eax, 0x2000000 | _SYS_GETRUSAGE
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
+			ret
+
+			// rlimit_op(rdi=res, rsi=is_set, rdx=lim_buf) -> rax=0 or -errno
+			align 16
+		rlimit_op:
+			test rsi, rsi
+			mov rsi, rdx
+			mov eax, 0x2000000 | _SYS_GETRLIMIT
+			jz .rl_call
+			mov eax, 0x2000000 | _SYS_SETRLIMIT
+		.rl_call:
+			syscall
+			jc .err
+			ret
+		.err:
+			neg rax
 			ret
 
 			// dup2(rdi=oldfd, rsi=newfd) -> rax=newfd or -errno
