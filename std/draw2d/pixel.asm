@@ -96,6 +96,46 @@ if_arch aarch64
 		stack_max 96
 		stack_net 0
 	end
+
+	// hydro: function swizzle_rb_row(pixels: *u32, count: u64)
+	contract swizzle_rb_row
+		inputs    x0, x1
+		clobbers  x0, x1, x9, x10, x11, v0..v2, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function swizzle_rb_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
+	contract swizzle_rb_rect
+		inputs    x0, x1, x2, x3
+		clobbers  x0..x3, x9, x10, x11, x12, x13, v0..v2, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+	contract fill_u32_rect
+		inputs    x0, x1, x2, x3
+		clobbers  x0, x1, x9, x10, x12, x13, v0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function premul_rgba8_to_bgra8(dst: *u8, src: *const u8, count: u64)
+	contract premul_rgba8_to_bgra8
+		inputs    x0, x1, x2
+		clobbers  x0..x10, v0..v8, v16, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function unpremul_bgra8_to_rgba8(dst: *u8, src: *const u8, count: u64)
+	contract unpremul_bgra8_to_rgba8
+		inputs    x0, x1, x2
+		clobbers  x0..x9, flags
+		stack_max 0
+		stack_net 0
+	end
 elseif_arch x86_64
 	if_abi win64_x64
 		contract _rgba8_to_f32x4_linear_sysv
@@ -230,6 +270,110 @@ elseif_arch x86_64
 			stack_max 48
 			stack_net 0
 		end
+		contract _swizzle_rb_row_sse2_sysv
+			inputs    rdi, rsi
+			clobbers  rax, rcx, rdi, rsi, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _swizzle_rb_rect_sse2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _fill_u32_rect_sse2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _premul_rgba8_to_bgra8_sysv
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _unpremul_bgra8_to_rgba8_sysv
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_row(pixels: *u32, count: u64)
+		contract swizzle_rb_row
+			inputs    rcx, rdx
+			clobbers  rax, rcx, rdx, xmm0..xmm3, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		contract swizzle_rb_rect
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8..r10, xmm0..xmm3, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		contract fill_u32_rect
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8..r10, xmm0, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function premul_rgba8_to_bgra8(dst: *u8, src: *const u8, count: u64)
+		contract premul_rgba8_to_bgra8
+			inputs    rcx, rdx, r8
+			clobbers  rax, rcx, rdx, r8..r10, xmm0..xmm5, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function unpremul_bgra8_to_rgba8(dst: *u8, src: *const u8, count: u64)
+		contract unpremul_bgra8_to_rgba8
+			inputs    rcx, rdx, r8
+			clobbers  rax, rcx, rdx, r8..r11, flags
+			stack_max 32
+			stack_net 0
+		end
+		contract _swizzle_rb_row_avx2_sysv
+			inputs    rdi, rsi
+			clobbers  rax, rcx, rdi, rsi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _swizzle_rb_rect_avx2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _fill_u32_rect_avx2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rcx, rdi, rsi, r8..r11, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_row_avx2(pixels: *u32, count: u64)
+		contract swizzle_rb_row_avx2
+			inputs    rcx, rdx
+			clobbers  rax, rcx, rdx, ymm0..ymm1, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_rect_avx2(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		contract swizzle_rb_rect_avx2
+			inputs    rcx, rdx, r8, r9
+			clobbers  rax, rcx, rdx, r8..r11, ymm0..ymm1, flags
+			stack_max 32
+			stack_net 0
+		end
+		// hydro: function fill_u32_rect_avx2(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		contract fill_u32_rect_avx2
+			inputs    rcx, rdx, r8, r9
+			clobbers  rcx, rdx, r8..r11, ymm0, flags
+			stack_max 32
+			stack_net 0
+		end
 	else
 		contract rgba8_to_f32x4_linear
 			inputs    rdi, rsi, rdx
@@ -297,6 +441,62 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		// hydro: function swizzle_rb_row(pixels: *u32, count: u64)
+		contract swizzle_rb_row
+			inputs    rdi, rsi
+			clobbers  rax, rcx, rdi, rsi, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_rect(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		contract swizzle_rb_rect
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0..xmm3, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function fill_u32_rect(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		contract fill_u32_rect
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function premul_rgba8_to_bgra8(dst: *u8, src: *const u8, count: u64)
+		contract premul_rgba8_to_bgra8
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r10, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function unpremul_bgra8_to_rgba8(dst: *u8, src: *const u8, count: u64)
+		contract unpremul_bgra8_to_rgba8
+			inputs    rdi, rsi, rdx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_row_avx2(pixels: *u32, count: u64)
+		contract swizzle_rb_row_avx2
+			inputs    rdi, rsi
+			clobbers  rax, rcx, rdi, rsi, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function swizzle_rb_rect_avx2(pixels: *u32, stride_px: u64, width: u64, height: u64)
+		contract swizzle_rb_rect_avx2
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rax, rcx, rdx, rdi, rsi, r8..r11, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function fill_u32_rect_avx2(pixels: *u32, stride_px: u64, dims_wh: u64, color: u32)
+		contract fill_u32_rect_avx2
+			inputs    rdi, rsi, rdx, rcx
+			clobbers  rcx, rdi, rsi, r8..r11, ymm0, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -341,6 +541,18 @@ _srgb_to_lin_lut:
 	// Canonical 1D B3-spline A-Trous kernel: [1/16, 1/4, 3/8, 1/4, 1/16]
 _b3_kernel:
 	dword 0x3d800000, 0x3e800000, 0x3ec00000, 0x3e800000, 0x3d800000
+
+	align 16
+	// R<->B swizzle masks: swap bytes 0 and 2 of each LE u32 (0xAARRGGBB <-> 0xAABBGGRR)
+_rb_mask_neon:
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
+	align 16
+_rb_mask_sse2:
+	dword 0x00FF00FF, 0x00FF00FF, 0x00FF00FF, 0x00FF00FF
+	align 16
+_rb_mask_avx2:
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
+	byte 2, 1, 0, 3, 6, 5, 4, 7, 10, 9, 8, 11, 14, 13, 12, 15
 end
 
 if_arch aarch64
@@ -943,6 +1155,241 @@ if_arch aarch64
 		ldp x21, x22, [sp, 16]
 		ldp x19, x20, [sp], 96
 		ret
+
+		align 4
+		// swizzle_rb_row(pixels=x0, count=x1)
+		// Swaps bytes 0 and 2 of each LE u32: 0xAARRGGBB <-> 0xAABBGGRR.
+	swizzle_rb_row:
+		cbz x1, .done
+		addr x9, _rb_mask_neon
+		ldr q2, [x9]
+	.loop8:
+		cmp x1, 8
+		b.lo .check4
+		ldp q0, q1, [x0]
+		tbl v0.16b, {v0.16b}, v2.16b
+		tbl v1.16b, {v1.16b}, v2.16b
+		stp q0, q1, [x0], 32
+		sub x1, x1, 8
+		b .loop8
+	.check4:
+		cmp x1, 4
+		b.lo .tail
+		ldr q0, [x0]
+		tbl v0.16b, {v0.16b}, v2.16b
+		str q0, [x0], 16
+		sub x1, x1, 4
+	.tail:
+		cbz x1, .done
+	.tail_loop:
+		ldrb w10, [x0, 0]
+		ldrb w11, [x0, 2]
+		strb w11, [x0, 0]
+		strb w10, [x0, 2]
+		add x0, x0, 4
+		subs x1, x1, 1
+		b.ne .tail_loop
+	.done:
+		ret
+
+		align 4
+		// swizzle_rb_rect(pixels=x0, stride_px=x1, width=x2, height=x3)
+	swizzle_rb_rect:
+		cbz x2, .rdone
+		cbz x3, .rdone
+		lsl x12, x1, 2
+		addr x9, _rb_mask_neon
+		ldr q2, [x9]
+	.rrow:
+		mov x13, x0
+		mov x1, x2
+	.rloop8:
+		cmp x1, 8
+		b.lo .rcheck4
+		ldp q0, q1, [x13]
+		tbl v0.16b, {v0.16b}, v2.16b
+		tbl v1.16b, {v1.16b}, v2.16b
+		stp q0, q1, [x13], 32
+		sub x1, x1, 8
+		b .rloop8
+	.rcheck4:
+		cmp x1, 4
+		b.lo .rtail
+		ldr q0, [x13]
+		tbl v0.16b, {v0.16b}, v2.16b
+		str q0, [x13], 16
+		sub x1, x1, 4
+	.rtail:
+		cbz x1, .rnext
+	.rtail_loop:
+		ldrb w10, [x13, 0]
+		ldrb w11, [x13, 2]
+		strb w11, [x13, 0]
+		strb w10, [x13, 2]
+		add x13, x13, 4
+		subs x1, x1, 1
+		b.ne .rtail_loop
+	.rnext:
+		add x0, x0, x12
+		subs x3, x3, 1
+		b.ne .rrow
+	.rdone:
+		ret
+
+		align 4
+		// fill_u32_rect(pixels=x0, stride_px=x1, dims_wh=x2 (w | h<<32), color=w3)
+	fill_u32_rect:
+		mov w12, w2
+		lsr x13, x2, 32
+		cbz w12, .fdone
+		cbz x13, .fdone
+		lsl x1, x1, 2
+		dup v0.4s, w3
+	.frow:
+		mov x9, x0
+		mov x10, x12
+	.floop8:
+		cmp x10, 8
+		b.lo .fcheck4
+		stp q0, q0, [x9], 32
+		sub x10, x10, 8
+		b .floop8
+	.fcheck4:
+		cmp x10, 4
+		b.lo .ftail
+		str q0, [x9], 16
+		sub x10, x10, 4
+	.ftail:
+		cbz x10, .fnext
+	.ftail_loop:
+		str w3, [x9], 4
+		subs x10, x10, 1
+		b.ne .ftail_loop
+	.fnext:
+		add x0, x0, x1
+		subs x13, x13, 1
+		b.ne .frow
+	.fdone:
+		ret
+
+		align 4
+		// premul_rgba8_to_bgra8(dst=x0, src=x1, count=x2)
+		// Straight RGBA8 -> premultiplied BGRA8 (LE 0xAARRGGBB), in-place safe.
+	premul_rgba8_to_bgra8:
+		cbz x2, .done
+		cmp x2, 8
+		b.lo .tail
+		movi v16.8h, 128
+	.bulk:
+		ld4 {v0.8b, v1.8b, v2.8b, v3.8b}, [x1]
+		add x1, x1, 32
+		uxtl v4.8h, v0.8b
+		uxtl v5.8h, v1.8b
+		uxtl v6.8h, v2.8b
+		uxtl v7.8h, v3.8b
+		mul v4.8h, v4.8h, v7.8h
+		add v4.8h, v4.8h, v16.8h
+		ushr v8.8h, v4.8h, 8
+		add v4.8h, v4.8h, v8.8h
+		ushr v4.8h, v4.8h, 8
+		mul v5.8h, v5.8h, v7.8h
+		add v5.8h, v5.8h, v16.8h
+		ushr v8.8h, v5.8h, 8
+		add v5.8h, v5.8h, v8.8h
+		ushr v5.8h, v5.8h, 8
+		mul v6.8h, v6.8h, v7.8h
+		add v6.8h, v6.8h, v16.8h
+		ushr v8.8h, v6.8h, 8
+		add v6.8h, v6.8h, v8.8h
+		ushr v6.8h, v6.8h, 8
+		xtn v0.8b, v6.8h
+		xtn v1.8b, v5.8h
+		xtn v2.8b, v4.8h
+		st4 {v0.8b, v1.8b, v2.8b, v3.8b}, [x0]
+		add x0, x0, 32
+		sub x2, x2, 8
+		cmp x2, 8
+		b.hs .bulk
+	.tail:
+		cbz x2, .done
+	.tail_loop:
+		ldrb w3, [x1, 0]
+		ldrb w4, [x1, 1]
+		ldrb w5, [x1, 2]
+		ldrb w6, [x1, 3]
+		add x1, x1, 4
+		mul w7, w5, w6
+		add w7, w7, 128
+		lsr w8, w7, 8
+		add w7, w7, w8
+		lsr w7, w7, 8
+		mul w9, w4, w6
+		add w9, w9, 128
+		lsr w8, w9, 8
+		add w9, w9, w8
+		lsr w9, w9, 8
+		mul w10, w3, w6
+		add w10, w10, 128
+		lsr w8, w10, 8
+		add w10, w10, w8
+		lsr w10, w10, 8
+		strb w7, [x0, 0]
+		strb w9, [x0, 1]
+		strb w10, [x0, 2]
+		strb w6, [x0, 3]
+		add x0, x0, 4
+		subs x2, x2, 1
+		b.ne .tail_loop
+	.done:
+		ret
+
+		align 4
+		// unpremul_bgra8_to_rgba8(dst=x0, src=x1, count=x2)
+		// Premultiplied BGRA8 -> straight RGBA8 with exact rounding and clamping; in-place safe.
+	unpremul_bgra8_to_rgba8:
+		cbz x2, .done
+	.loop:
+		ldrb w3, [x1, 0]
+		ldrb w4, [x1, 1]
+		ldrb w5, [x1, 2]
+		ldrb w6, [x1, 3]
+		add x1, x1, 4
+		cbz w6, .zero
+		cmp w6, 255
+		b.ne .div
+		strb w5, [x0, 0]
+		strb w4, [x0, 1]
+		strb w3, [x0, 2]
+		strb w6, [x0, 3]
+		b .next
+	.zero:
+		str wzr, [x0]
+		b .next
+	.div:
+		movz w9, 255
+		lsr w7, w6, 1
+		madd w8, w5, w9, w7
+		udiv w8, w8, w6
+		cmp w8, w9
+		csel w8, w9, w8, hi
+		strb w8, [x0, 0]
+		madd w8, w4, w9, w7
+		udiv w8, w8, w6
+		cmp w8, w9
+		csel w8, w9, w8, hi
+		strb w8, [x0, 1]
+		madd w8, w3, w9, w7
+		udiv w8, w8, w6
+		cmp w8, w9
+		csel w8, w9, w8, hi
+		strb w8, [x0, 2]
+		strb w6, [x0, 3]
+	.next:
+		add x0, x0, 4
+		subs x2, x2, 1
+		b.ne .loop
+	.done:
+		ret
 	end
 
 elseif_arch x86_64
@@ -1081,6 +1528,72 @@ elseif_arch x86_64
 			movdqu xmm14, oword [rsp + 128]
 			movdqu xmm15, oword [rsp + 144]
 			add rsp, 168
+			pop rsi
+			pop rdi
+			ret
+
+		swizzle_rb_row:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _swizzle_rb_row_sse2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		swizzle_rb_rect:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _swizzle_rb_rect_sse2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		fill_u32_rect:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _fill_u32_rect_sse2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		premul_rgba8_to_bgra8:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _premul_rgba8_to_bgra8_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		unpremul_bgra8_to_rgba8:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			call _unpremul_bgra8_to_rgba8_sysv
+			add rsp, 8
 			pop rsi
 			pop rdi
 			ret
@@ -1835,6 +2348,309 @@ elseif_arch x86_64
 		mov rbx, qword [rsp + 72]
 		add rsp, 104
 		ret
+
+		align 4
+		// swizzle_rb_row(pixels=rdi, count=rsi)
+		if_abi win64_x64
+		_swizzle_rb_row_sse2_sysv:
+		else
+		swizzle_rb_row:
+		end
+		test rsi, rsi
+		jz .done
+		movdqu xmm2, oword [rip + _rb_mask_sse2]
+		cmp rsi, 4
+		jb .tail
+	.loop4:
+		movdqu xmm0, oword [rdi]
+		movdqa xmm1, xmm0
+		pand xmm1, xmm2
+		pxor xmm0, xmm1
+		movdqa xmm3, xmm1
+		pslld xmm1, 16
+		psrld xmm3, 16
+		por xmm0, xmm1
+		por xmm0, xmm3
+		movdqu oword [rdi], xmm0
+		add rdi, 16
+		sub rsi, 4
+		cmp rsi, 4
+		jae .loop4
+	.tail:
+		test rsi, rsi
+		jz .done
+	.tail_loop:
+		movzx eax, byte [rdi]
+		movzx ecx, byte [rdi + 2]
+		mov byte [rdi], cl
+		mov byte [rdi + 2], al
+		add rdi, 4
+		sub rsi, 1
+		jnz .tail_loop
+	.done:
+		ret
+
+		align 4
+		// swizzle_rb_rect(pixels=rdi, stride_px=rsi, width=rdx, height=rcx)
+		if_abi win64_x64
+		_swizzle_rb_rect_sse2_sysv:
+		else
+		swizzle_rb_rect:
+		end
+		test rdx, rdx
+		jz .done
+		test rcx, rcx
+		jz .done
+		shl rsi, 2
+		movdqu xmm2, oword [rip + _rb_mask_sse2]
+	.row:
+		mov r8, rdi
+		mov r9, rdx
+		cmp r9, 4
+		jb .tail
+	.loop4:
+		movdqu xmm0, oword [r8]
+		movdqa xmm1, xmm0
+		pand xmm1, xmm2
+		pxor xmm0, xmm1
+		movdqa xmm3, xmm1
+		pslld xmm1, 16
+		psrld xmm3, 16
+		por xmm0, xmm1
+		por xmm0, xmm3
+		movdqu oword [r8], xmm0
+		add r8, 16
+		sub r9, 4
+		cmp r9, 4
+		jae .loop4
+	.tail:
+		test r9, r9
+		jz .next
+	.tail_loop:
+		movzx eax, byte [r8]
+		movzx r10d, byte [r8 + 2]
+		mov byte [r8], r10b
+		mov byte [r8 + 2], al
+		add r8, 4
+		sub r9, 1
+		jnz .tail_loop
+	.next:
+		add rdi, rsi
+		sub rcx, 1
+		jnz .row
+	.done:
+		ret
+
+		align 4
+		// fill_u32_rect(pixels=rdi, stride_px=rsi, dims_wh=rdx, color=ecx)
+		if_abi win64_x64
+		_fill_u32_rect_sse2_sysv:
+		else
+		fill_u32_rect:
+		end
+		mov eax, edx
+		test eax, eax
+		jz .done
+		mov r8, rdx
+		shr r8, 32
+		test r8, r8
+		jz .done
+		shl rsi, 2
+		movd xmm0, ecx
+		pshufd xmm0, xmm0, 0
+	.row:
+		mov r9, rdi
+		mov r10, rax
+		cmp r10, 4
+		jb .tail
+	.loop4:
+		movdqu oword [r9], xmm0
+		add r9, 16
+		sub r10, 4
+		cmp r10, 4
+		jae .loop4
+	.tail:
+		test r10, r10
+		jz .next
+	.tail_loop:
+		mov dword [r9], ecx
+		add r9, 4
+		sub r10, 1
+		jnz .tail_loop
+	.next:
+		add rdi, rsi
+		sub r8, 1
+		jnz .row
+	.done:
+		ret
+
+		align 4
+		// premul_rgba8_to_bgra8(dst=rdi, src=rsi, count=rdx)
+		if_abi win64_x64
+		_premul_rgba8_to_bgra8_sysv:
+		else
+		premul_rgba8_to_bgra8:
+		end
+		test rdx, rdx
+		jz .done
+		pxor xmm4, xmm4
+		mov eax, 0x00800080
+		movd xmm5, eax
+		pshufd xmm5, xmm5, 0
+		cmp rdx, 4
+		jb .tail
+	.loop4:
+		movdqu xmm0, oword [rsi]
+		movdqa xmm1, xmm0
+		movdqa xmm2, xmm0
+		punpcklbw xmm1, xmm4
+		punpckhbw xmm2, xmm4
+		movdqa xmm3, xmm1
+		pshuflw xmm3, xmm3, 0xFF
+		pshufhw xmm3, xmm3, 0xFF
+		pmullw xmm1, xmm3
+		paddw xmm1, xmm5
+		movdqa xmm3, xmm1
+		psrlw xmm3, 8
+		paddw xmm1, xmm3
+		psrlw xmm1, 8
+		movdqa xmm3, xmm2
+		pshuflw xmm3, xmm3, 0xFF
+		pshufhw xmm3, xmm3, 0xFF
+		pmullw xmm2, xmm3
+		paddw xmm2, xmm5
+		movdqa xmm3, xmm2
+		psrlw xmm3, 8
+		paddw xmm2, xmm3
+		psrlw xmm2, 8
+		packuswb xmm1, xmm2
+		movdqu xmm2, oword [rip + _rb_mask_sse2]
+		movdqa xmm3, xmm1
+		pand xmm3, xmm2
+		pxor xmm1, xmm3
+		movdqa xmm2, xmm3
+		pslld xmm3, 16
+		psrld xmm2, 16
+		por xmm1, xmm3
+		por xmm1, xmm2
+		pcmpeqd xmm2, xmm2
+		pslld xmm2, 24
+		movdqa xmm3, xmm0
+		pand xmm3, xmm2
+		pandn xmm2, xmm1
+		por xmm2, xmm3
+		movdqu oword [rdi], xmm2
+		add rsi, 16
+		add rdi, 16
+		sub rdx, 4
+		cmp rdx, 4
+		jae .loop4
+	.tail:
+		test rdx, rdx
+		jz .done
+	.tail_loop:
+		movzx r8d, byte [rsi]
+		movzx ecx, byte [rsi + 1]
+		movzx eax, byte [rsi + 2]
+		movzx r9d, byte [rsi + 3]
+		add rsi, 4
+		imul r8d, r9d
+		add r8d, 128
+		mov r10d, r8d
+		shr r10d, 8
+		add r8d, r10d
+		shr r8d, 8
+		imul ecx, r9d
+		add ecx, 128
+		mov r10d, ecx
+		shr r10d, 8
+		add ecx, r10d
+		shr ecx, 8
+		imul eax, r9d
+		add eax, 128
+		mov r10d, eax
+		shr r10d, 8
+		add eax, r10d
+		shr eax, 8
+		mov byte [rdi], al
+		mov byte [rdi + 1], cl
+		mov byte [rdi + 2], r8b
+		mov byte [rdi + 3], r9b
+		add rdi, 4
+		sub rdx, 1
+		jnz .tail_loop
+	.done:
+		ret
+
+		align 4
+		// unpremul_bgra8_to_rgba8(dst=rdi, src=rsi, count=rdx)
+		if_abi win64_x64
+		_unpremul_bgra8_to_rgba8_sysv:
+		else
+		unpremul_bgra8_to_rgba8:
+		end
+		test rdx, rdx
+		jz .done
+		mov r11, rdx
+	.loop:
+		movzx r8d, byte [rsi]
+		movzx r9d, byte [rsi + 1]
+		movzx r10d, byte [rsi + 2]
+		movzx ecx, byte [rsi + 3]
+		add rsi, 4
+		test ecx, ecx
+		jz .zero
+		cmp ecx, 255
+		jne .div
+		mov byte [rdi], r10b
+		mov byte [rdi + 1], r9b
+		mov byte [rdi + 2], r8b
+		mov byte [rdi + 3], cl
+		jmp .next
+	.zero:
+		mov dword [rdi], 0
+		jmp .next
+	.div:
+		imul eax, r10d, 255
+		mov edx, ecx
+		shr edx, 1
+		add eax, edx
+		xor edx, edx
+		div ecx
+		cmp eax, 255
+		jbe .r_ok
+		mov eax, 255
+	.r_ok:
+		mov byte [rdi], al
+		imul eax, r9d, 255
+		mov edx, ecx
+		shr edx, 1
+		add eax, edx
+		xor edx, edx
+		div ecx
+		cmp eax, 255
+		jbe .g_ok
+		mov eax, 255
+	.g_ok:
+		mov byte [rdi + 1], al
+		imul eax, r8d, 255
+		mov edx, ecx
+		shr edx, 1
+		add eax, edx
+		xor edx, edx
+		div ecx
+		cmp eax, 255
+		jbe .b_ok
+		mov eax, 255
+	.b_ok:
+		mov byte [rdi + 2], al
+		mov byte [rdi + 3], cl
+	.next:
+		add rdi, 4
+		sub r11, 1
+		jnz .loop
+	.done:
+		ret
 	end
 
 	region text_avx2, requires=avx2
@@ -1879,6 +2695,46 @@ elseif_arch x86_64
 			call _color_mat3x3_f32x4_avx2_sysv
 			vmovdqu xmm6, oword [rsp + 0]
 			add rsp, 24
+			pop rsi
+			pop rdi
+			ret
+
+		swizzle_rb_row_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _swizzle_rb_row_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		swizzle_rb_rect_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _swizzle_rb_rect_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+
+		fill_u32_rect_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _fill_u32_rect_avx2_sysv
+			add rsp, 8
 			pop rsi
 			pop rdi
 			ret
@@ -2039,6 +2895,136 @@ elseif_arch x86_64
 		vandps xmm0, xmm0, xmm6
 		vorps xmm1, xmm1, xmm0
 		vmovups oword [rdi], xmm1
+	.done:
+		vzeroupper
+		ret
+
+		align 4
+		// swizzle_rb_row_avx2(pixels=rdi, count=rsi)
+		if_abi win64_x64
+		_swizzle_rb_row_avx2_sysv:
+		else
+		swizzle_rb_row_avx2:
+		end
+		test rsi, rsi
+		jz .done
+		vmovdqu ymm1, ymmword [rip + _rb_mask_avx2]
+		cmp rsi, 8
+		jb .tail
+	.loop8:
+		vmovdqu ymm0, ymmword [rdi]
+		vpshufb ymm0, ymm0, ymm1
+		vmovdqu ymmword [rdi], ymm0
+		add rdi, 32
+		sub rsi, 8
+		cmp rsi, 8
+		jae .loop8
+	.tail:
+		test rsi, rsi
+		jz .done
+	.tail_loop:
+		movzx eax, byte [rdi]
+		movzx ecx, byte [rdi + 2]
+		mov byte [rdi], cl
+		mov byte [rdi + 2], al
+		add rdi, 4
+		sub rsi, 1
+		jnz .tail_loop
+	.done:
+		vzeroupper
+		ret
+
+		align 4
+		// swizzle_rb_rect_avx2(pixels=rdi, stride_px=rsi, width=rdx, height=rcx)
+		if_abi win64_x64
+		_swizzle_rb_rect_avx2_sysv:
+		else
+		swizzle_rb_rect_avx2:
+		end
+		test rdx, rdx
+		jz .done
+		test rcx, rcx
+		jz .done
+		shl rsi, 2
+		vmovdqu ymm1, ymmword [rip + _rb_mask_avx2]
+	.row:
+		mov r8, rdi
+		mov r9, rdx
+		cmp r9, 8
+		jb .tail
+	.loop8:
+		vmovdqu ymm0, ymmword [r8]
+		vpshufb ymm0, ymm0, ymm1
+		vmovdqu ymmword [r8], ymm0
+		add r8, 32
+		sub r9, 8
+		cmp r9, 8
+		jae .loop8
+	.tail:
+		test r9, r9
+		jz .next
+	.tail_loop:
+		movzx eax, byte [r8]
+		movzx r10d, byte [r8 + 2]
+		mov byte [r8], r10b
+		mov byte [r8 + 2], al
+		add r8, 4
+		sub r9, 1
+		jnz .tail_loop
+	.next:
+		add rdi, rsi
+		sub rcx, 1
+		jnz .row
+	.done:
+		vzeroupper
+		ret
+
+		align 4
+		// fill_u32_rect_avx2(pixels=rdi, stride_px=rsi, dims_wh=rdx, color=ecx)
+		if_abi win64_x64
+		_fill_u32_rect_avx2_sysv:
+		else
+		fill_u32_rect_avx2:
+		end
+		mov r11d, edx
+		test r11d, r11d
+		jz .done
+		mov r8, rdx
+		shr r8, 32
+		test r8, r8
+		jz .done
+		shl rsi, 2
+		vmovd xmm0, ecx
+		vpbroadcastd ymm0, xmm0
+	.row:
+		mov r9, rdi
+		mov r10, r11
+		cmp r10, 8
+		jb .check4
+	.loop8:
+		vmovdqu ymmword [r9], ymm0
+		add r9, 32
+		sub r10, 8
+		cmp r10, 8
+		jae .loop8
+	.check4:
+		cmp r10, 4
+		jb .tail
+		vmovdqu oword [r9], xmm0
+		add r9, 16
+		sub r10, 4
+	.tail:
+		test r10, r10
+		jz .next
+	.tail_loop:
+		mov dword [r9], ecx
+		add r9, 4
+		sub r10, 1
+		jnz .tail_loop
+	.next:
+		add rdi, rsi
+		sub r8, 1
+		jnz .row
 	.done:
 		vzeroupper
 		ret
