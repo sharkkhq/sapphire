@@ -133,8 +133,13 @@ assert d["ok"] is False and d["target"] == "sysv_x64" and "error" in d, d
 PY
 ok
 
-# Advise --explain --json with JSON-escaping edge cases (quotes/backslashes in symbol/message)
-J_ADV="$("$KY" advise --target sysv_x64 --explain --json "$ROOT/std/json.asm")"
+# Advise --explain --json with guaranteed finding (std/json.asm is now 0-finding clean)
+cat > "$TMP/adv_explain.asm" <<'EOF'
+f:
+	mov rax, 0
+	ret
+EOF
+J_ADV="$("$KY" advise --target sysv_x64 --explain --json "$TMP/adv_explain.asm")"
 python3 - "$J_ADV" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])

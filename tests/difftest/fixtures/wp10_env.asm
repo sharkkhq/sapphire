@@ -46,12 +46,20 @@ ST_MCASE_CAP    = 496
 ST_TST_CALLS    = 504
 ST_EXPORT_CAP   = 216
 ST_REG_CAP      = 200
+ST_SYM_CAP      = 200
+ST_SYM_HT_MASK  = 496
+ST_LOC_HT_MASK  = 496
+ST_SYM_HT_CNT   = 496
+ST_LOC_HT_CNT   = 496
 ST_ADV_FLAGS       = 496
 ST_LEX_SCRATCH     = 440
 ST_DO_SCRATCH      = 496
 ST_DO_SCRATCH_CAP  = 496
 ST_FUZZ_COV        = 504
 ST_WP10_SIZE       = 512
+
+// Compact Stmt (128 bytes for wp10_write_list_file.spec vectors)
+SN_SIZE      = 128
 
 // Compact RegRec (128 bytes)
 RG_MCASES    = 48

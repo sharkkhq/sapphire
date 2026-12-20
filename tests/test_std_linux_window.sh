@@ -560,7 +560,7 @@ test_x11:
     jne .x11_ev_bad
     cmp dword [rel g_ev + wl.InputEvent.code], 0
     jne .x11_ev_bad
-    cmp dword [rel g_ev + wl.InputEvent.val], -256
+    cmp dword [rel g_ev + wl.InputEvent.val], -120
     jne .x11_ev_bad
 
     // Ensure ButtonRelease(4) did NOT enqueue a duplicate scroll event
@@ -1135,7 +1135,7 @@ test_x11:
     ldr w10, [x9, wl.InputEvent.code]
     cbnz w10, .x11_ev_bad
     ldr w10, [x9, wl.InputEvent.val]
-    cmn w10, 256
+    cmn w10, 120
     b.ne .x11_ev_bad
 
     addr x0, g_win

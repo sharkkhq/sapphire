@@ -682,8 +682,8 @@ cat > "$TMP/xarch_astk_rng.asm" <<'ASM'
 f:
     do
         let p @ abi.ret0
-        frame locals(b: u8[8192]), align 16
-            addr_stack @p, 4097
+        frame locals(b: u8[16777232]), align 16
+            addr_stack @p, 16777216
         end
         ret
     end
@@ -691,7 +691,7 @@ ASM
 cat > "$TMP/xarch_frame_sz.asm" <<'ASM'
 f:
     do
-        frame locals(b: u8[5000]), align 16
+        frame locals(b: u8[16777232]), align 16
         end
         ret
     end
@@ -753,14 +753,15 @@ bar: do
     ret
 end
 ASM
-for f in xarch_mdisp.asm xarch_smem_disp.asm xarch_astk_rng.asm xarch_match_imm.asm xarch_unary_alias.asm xarch_nonex_arm.asm xarch_inact_at.asm; do
+for f in xarch_mdisp.asm xarch_smem_disp.asm xarch_match_imm.asm xarch_unary_alias.asm xarch_nonex_arm.asm xarch_inact_at.asm; do
     for abi in aapcs64 sysv_x64; do
         check_neg_exact "$SELF" ce "$f ($abi)" --target "$abi" "$TMP/$f"
     done
 done
 for abi in aapcs64 sysv_x64; do
-    check_neg_enc "$SELF" ce "xarch_bin_alias.asm ($abi)" --target "$abi" "$TMP/xarch_bin_alias.asm"
-    check_neg_enc "$SELF" ce "xarch_frame_sz.asm ($abi)" --target "$abi" "$TMP/xarch_frame_sz.asm"
+    check_neg_enc "$SELF" "xarch_astk_rng.asm ($abi)" --target "$abi" "$TMP/xarch_astk_rng.asm"
+    check_neg_enc "$SELF" "xarch_bin_alias.asm ($abi)" --target "$abi" "$TMP/xarch_bin_alias.asm"
+    check_neg_enc "$SELF" "xarch_frame_sz.asm ($abi)" --target "$abi" "$TMP/xarch_frame_sz.asm"
     check_pos "$SELF" ce "xarch_label_do.asm ($abi)" --target "$abi" "$TMP/xarch_label_do.asm"
 done
 

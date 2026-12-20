@@ -76,6 +76,7 @@ SN_ARG1    = 24
 SN_ARG2    = 32
 SN_ARG3    = 40
 SN_SRC_REG = 48
+SN_FLAGS   = 112
 SN_SIZE    = 120
 
 // Compact DataItem (16 bytes)

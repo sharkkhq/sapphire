@@ -11,6 +11,7 @@ check_direct_match_dispatch:
 check_x86_proven_rules:
 check_proven_cleanup:
 check_flag_source:
+check_store_reload_pair:
 next_insn_idx:
     do
         let r0 @ abi.ret0

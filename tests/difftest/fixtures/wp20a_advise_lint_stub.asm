@@ -116,3 +116,18 @@ run_lint:
 	do
 		ret
 	end
+
+contract is_exported_sym
+	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+align 4
+is_exported_sym:
+	do
+		let r0 @ abi.ret0
+		r0 = 0
+		ret
+	end

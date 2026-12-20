@@ -848,8 +848,8 @@ def check_disasm(name, mcpu, must_contain, must_not_contain=()):
 #   vb_va = s[0:1], vb_stride = s2, uniform = s[4:5], sample2d = s[6:7] (T#=s[56:63], S#=s[64:67]),
 #   buf0 = s[8:9], buf1 = s[10:11], buf2 = s[12:13], buf3 = s[14:15]
 for fname, mcpu, smem_w, smem_x8, smem_x4, gload, gstore, gatom in [
-    ("vs_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20", "global_load_dword", "global_store_dword", "global_atomic_add"),
-    ("vs_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20",    "global_load_b32",   "global_store_b32",   "global_atomic_add_u32"),
+    ("vs_r2.bin", "gfx1030", "s_load_dword s24, s[4:5]", "s_load_dwordx8 s[56:63], s[6:7]", "s_load_dwordx4 s[64:67], s[6:7], 0x20", "global_load_dword", "global_store_dword", "global_atomic_add"),
+    ("vs_r3.bin", "gfx1100", "s_load_b32 s24, s[4:5]",   "s_load_b256 s[56:63], s[6:7]",    "s_load_b128 s[64:67], s[6:7], 0x20",    "global_load_b32",   "global_store_b32",   "global_atomic_add_u32"),
 ]:
     check_disasm(fname, mcpu, [
         f"{gload} v4, v20, s[0:1]",              # in_pos vb -> s[0:1] (hardware saddr)
@@ -871,8 +871,8 @@ for fname, mcpu, smem_w, smem_x8, smem_x4, gload, gstore, gatom in [
 # Fragment shader (num_bufs = 1, RDNA2 & RDNA3):
 #   sample2d = s[0:1] (T#=s[8:15], S#=s[16:19]), buf0 = s[2:3], uniform = s[4:5], prim_mask = s6, exec_save = s7
 for fname, mcpu, smem_w, smem_x8, smem_x4, gstore in [
-    ("fs1_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[8:15], s[0:1]", "s_load_dwordx4 s[16:19], s[0:1], 0x20", "global_store_dword"),
-    ("fs1_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[8:15], s[0:1]",    "s_load_b128 s[16:19], s[0:1], 0x20",    "global_store_b32"),
+    ("fs1_r2.bin", "gfx1030", "s_load_dword s24, s[4:5]", "s_load_dwordx8 s[8:15], s[0:1]", "s_load_dwordx4 s[16:19], s[0:1], 0x20", "global_store_dword"),
+    ("fs1_r3.bin", "gfx1100", "s_load_b32 s24, s[4:5]",   "s_load_b256 s[8:15], s[0:1]",    "s_load_b128 s[16:19], s[0:1], 0x20",    "global_store_b32"),
 ]:
     check_disasm(fname, mcpu, [
         "s_mov_b32 m0, s6",
@@ -895,8 +895,8 @@ for fname, mcpu, smem_w, smem_x8, smem_x4, gstore in [
 #   sample2d = s[0:1] (T#=s[56:63], S#=s[64:67]), buf0 = s[2:3], uniform = s[4:5],
 #   buf1 = s[6:7], buf2 = s[8:9], buf3 = s[10:11], prim_mask = s12, exec_save = s13
 for fname, mcpu, smem_w, smem_x8, smem_x4, gload, gstore in [
-    ("fs4_r2.bin", "gfx1030", "s_load_dword s19, s[4:5]", "s_load_dwordx8 s[56:63], s[0:1]", "s_load_dwordx4 s[64:67], s[0:1], 0x20", "global_load_dword", "global_store_dword"),
-    ("fs4_r3.bin", "gfx1100", "s_load_b32 s19, s[4:5]",   "s_load_b256 s[56:63], s[0:1]",    "s_load_b128 s[64:67], s[0:1], 0x20",    "global_load_b32",   "global_store_b32"),
+    ("fs4_r2.bin", "gfx1030", "s_load_dword s24, s[4:5]", "s_load_dwordx8 s[56:63], s[0:1]", "s_load_dwordx4 s[64:67], s[0:1], 0x20", "global_load_dword", "global_store_dword"),
+    ("fs4_r3.bin", "gfx1100", "s_load_b32 s24, s[4:5]",   "s_load_b256 s[56:63], s[0:1]",    "s_load_b128 s[64:67], s[0:1], 0x20",    "global_load_b32",   "global_store_b32"),
 ]:
     check_disasm(fname, mcpu, [
         "s_mov_b32 m0, s12",

@@ -95,9 +95,16 @@ EOF
 out=$("$SH" check --target win64_x64,aapcs64 --contracts "$TMP/win64_ok.asm")
 printf '%s\n' "$out" | grep -q "0 violated, 0 unproven, 0 findings"
 "$SH" build --target win64_x64 "$TMP/win64_ok.asm" -o "$TMP/w64_sh.bin"
-"$SEED" build --target win64_x64 "$TMP/win64_ok.asm" -o "$TMP/w64_c.bin"
-cmp "$TMP/w64_sh.bin" "$TMP/w64_c.bin"
-echo "  PASS: win64_x64 arg1/ret1 alias & 4080B frame auto-shadow pass with 0 findings"
+w64_dis=$("$SH" disasm --target x86 --bits 64 "$TMP/w64_sh.bin")
+echo "$w64_dis" | grep -q "sub rsp, 0x1000"
+echo "$w64_dis" | grep -q "test dword \[rsp\], 0x0"
+echo "$w64_dis" | grep -q "lea rax, \[rsp + 0x20\]"
+# Sub-4KiB Win64 frame (no guard-page probes) remains byte-identical with C17 bootstrap seed
+sed 's/u8\[4080\]/u8[64]/' "$TMP/win64_ok.asm" > "$TMP/win64_small.asm"
+"$SH" build --target win64_x64 "$TMP/win64_small.asm" -o "$TMP/w64_sm_sh.bin"
+"$SEED" build --target win64_x64 "$TMP/win64_small.asm" -o "$TMP/w64_sm_c.bin"
+cmp "$TMP/w64_sm_sh.bin" "$TMP/w64_sm_c.bin"
+echo "  PASS: win64_x64 arg1/ret1 alias, 4080B auto-probed frame & sub-4KiB seed parity pass with 0 findings"
 
 echo "=== M5.3: 6-ABI pin conflict caught across non-active targets ==="
 cat > "$TMP/pin6.asm" <<'EOF'

@@ -565,8 +565,8 @@ fi
 echo "PASS: Native AArch64 std/ runtime binary executed cleanly (all mem/str/math/arena/fmt/linux checks passed)!"
 
 echo "=== 4. Layer Dependency Hierarchy & x86-64 Disassembly Verification ==="
-# Layer 0 must have zero import/include dependencies
-if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm; then
+# Layer 0 must have zero import/include dependencies (std/arch/dispatch.asm is L1)
+if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm | grep -v '^std/arch/dispatch.asm:'; then
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)

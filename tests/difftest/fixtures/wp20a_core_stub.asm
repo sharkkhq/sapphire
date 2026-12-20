@@ -58,6 +58,13 @@ contract resolve_alias_sym
     stack_max 0
     stack_net 0
 end
+contract add_stmt
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 0
+    stack_net 0
+end
 
 align 4
 stmt_ptr:
@@ -122,5 +129,11 @@ resolve_alias_sym:
     do
         let a0 @ abi.arg0, r0 @ abi.ret0
         r0 := a0
+        ret
+    end
+add_stmt:
+    do
+        let r0 @ abi.ret0
+        r0 = 0
         ret
     end

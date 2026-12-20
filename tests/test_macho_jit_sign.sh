@@ -48,7 +48,7 @@ emit vm.text
 emit vm.text_jit
 EOF
 OUT="$("$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/vm_linux.asm" 2>&1)"
-CNT="$(printf '%s\n' "$OUT" | grep -c '8 proven, 0 violated, 0 unproven, 0 findings' || true)"
+CNT="$(printf '%s\n' "$OUT" | grep -c '13 proven, 0 violated, 0 unproven, 0 findings' || true)"
 test "$CNT" -eq 2 || { printf '%s\n' "$OUT"; echo "FAIL: Linux vm+jit contracts"; exit 1; }
 
 cat > "$TMP/vm_darwin.asm" <<'EOF'
@@ -59,7 +59,7 @@ emit vm.text
 emit vm.text_jit
 EOF
 OUT="$("$SAPPHIRE" check --target darwin_a64,darwin_x64 --contracts "$TMP/vm_darwin.asm" 2>&1)"
-CNT="$(printf '%s\n' "$OUT" | grep -c '8 proven, 0 violated, 0 unproven, 0 findings' || true)"
+CNT="$(printf '%s\n' "$OUT" | grep -c '13 proven, 0 violated, 0 unproven, 0 findings' || true)"
 test "$CNT" -eq 2 || { printf '%s\n' "$OUT"; echo "FAIL: Darwin vm+jit contracts"; exit 1; }
 
 cat > "$TMP/vm_win64.asm" <<'EOF'
@@ -75,9 +75,9 @@ align 8
 emit vm.rdata
 EOF
 OUT="$("$SAPPHIRE" check --target win64_x64,win64_a64 --contracts "$TMP/vm_win64.asm" 2>&1)"
-CNT="$(printf '%s\n' "$OUT" | grep -c '8 proven, 0 violated, 0 unproven, 0 findings' || true)"
+CNT="$(printf '%s\n' "$OUT" | grep -c '11 proven, 0 violated, 0 unproven, 0 findings' || true)"
 test "$CNT" -eq 2 || { printf '%s\n' "$OUT"; echo "FAIL: Win64 vm+jit contracts"; exit 1; }
-echo "PASS: 8 proven, 0 violated, 0 unproven, 0 findings across all 6 ABIs."
+echo "PASS: 13 (Linux/Darwin) and 11 (Win64) proven, 0 violated, 0 unproven, 0 findings across all 6 ABIs."
 
 echo "=== 4. Mach-O Templates (hdr_cocoa_bss, hdr_metal_cocoa_bss, got_jit + start_main) & --sign-macho ==="
 cat > "$TMP/cocoa_bss.asm" <<'EOF'

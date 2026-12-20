@@ -1090,11 +1090,15 @@ verify_fill_pm4:
 					goto .done
 				end
 
-				// Expected chunk = min(covered, total_dw - covered)
+				// Expected chunk = min(covered, total_dw - covered, 0x40000)
 				a1 = mem64[argp + 32]
 				a1 -= covered
 				if a1 >u covered then
 					a1 := covered
+				end
+				movi @t0, 0x40000
+				if a1 >u t0 then
+					a1 := t0
 				end
 				t0:32 = mem32[a0 + 4]
 				if t0:32 ~= a1:32 then
@@ -1333,7 +1337,7 @@ _start:
 				goto .fail
 			end
 
-			// Case 7: 3440x1440 R32U (19,814,400 B = 4,953,600 dw) with cursor=16 -> 664 B PM4 (< 2 KiB!)
+			// Case 7: 3440x1440 R32U (19,814,400 B = 4,953,600 dw) with cursor=16 -> 1028 B PM4 (1 MiB-capped chunks, < 2 KiB!)
 			t0 = 16
 			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
 			movi @t0, 0x280000000
@@ -1350,7 +1354,7 @@ _start:
 				goto .fail
 			end
 			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
-			if t0 ~= 680 then
+			if t0 ~= 1044 then
 				a0 = 15
 				goto .fail
 			end

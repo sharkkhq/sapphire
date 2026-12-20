@@ -25,8 +25,8 @@ done
 
 HYDRO_MF64=$(grep -cE '^\s*// hydro: function ' std/math/float64.asm)
 HYDRO_FF=$(grep -cE '^\s*// hydro: function ' std/fmt_float.asm)
-if [ "$HYDRO_MF64" -ne 5 ] || [ "$HYDRO_FF" -ne 5 ]; then
-    echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 5, fmt_float=$HYDRO_FF expected 5)"
+if [ "$HYDRO_MF64" -ne 29 ] || [ "$HYDRO_FF" -ne 5 ]; then
+    echo "FAIL: unexpected hydro signature counts (math_f64=$HYDRO_MF64 expected 29, fmt_float=$HYDRO_FF expected 5)"
     exit 1
 fi
 
@@ -44,7 +44,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (0 OS imports, 0 syscalls, 0 globals, hydro tags: math_f64=5, fmt_float=5)"
+echo "PASS: Layer 1 freestanding check passed (0 OS imports, 0 syscalls, 0 globals, hydro tags: math_f64=29, fmt_float=5)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_both.asm" <<'EOF'

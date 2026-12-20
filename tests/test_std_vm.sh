@@ -48,13 +48,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
 	echo "FAIL: Linux contract/pin-safety check had VIOLATED or UNPROVEN entries"
 	exit 1
 fi
-OK_CNT=$(printf '%s\n' "$OUT" | grep -c '4 proven, 0 violated, 0 unproven, 0 findings' || true)
+OK_CNT=$(printf '%s\n' "$OUT" | grep -c '6 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_CNT" -ne 2 ]; then
 	printf '%s\n' "$OUT"
-	echo "FAIL: Linux contract/pin-safety check did not report 4 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+	echo "FAIL: Linux contract/pin-safety check did not report 6 proven, 0 findings on BOTH sysv_x64 and aapcs64"
 	exit 1
 fi
-echo "PASS: Linux contracts + pin-safety (sysv_x64, aapcs64): 4 PROVEN each, 0 findings."
+echo "PASS: Linux contracts + pin-safety (sysv_x64, aapcs64): 6 PROVEN each, 0 findings."
 
 cat > "$TMP/check_darwin.asm" <<'EOF'
 import "std/os/vm.asm" as vm
@@ -69,13 +69,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
 	echo "FAIL: Darwin contract check had VIOLATED or UNPROVEN entries"
 	exit 1
 fi
-OK_CNT=$(printf '%s\n' "$OUT" | grep -c '4 proven, 0 violated, 0 unproven, 0 findings' || true)
+OK_CNT=$(printf '%s\n' "$OUT" | grep -c '6 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$OK_CNT" -ne 2 ]; then
 	printf '%s\n' "$OUT"
-	echo "FAIL: Darwin contract check did not report 4 proven, 0 findings on BOTH darwin_a64 and darwin_x64"
+	echo "FAIL: Darwin contract check did not report 6 proven, 0 findings on BOTH darwin_a64 and darwin_x64"
 	exit 1
 fi
-echo "PASS: Darwin contracts (darwin_a64, darwin_x64): 4 PROVEN each, 0 findings."
+echo "PASS: Darwin contracts (darwin_a64, darwin_x64): 6 PROVEN each, 0 findings."
 
 cat > "$TMP/check_win64.asm" <<'EOF'
 import "std/os/vm.asm" as vm

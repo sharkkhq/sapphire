@@ -9,6 +9,7 @@ preamble include once "src/sys.asm" as sys
 preamble include once "tests/difftest/fixtures/wp20b_core_stub.asm" as core
 preamble include once "tests/difftest/fixtures/wp20b_advise_stub.asm" as advise
 preamble include once "tests/difftest/fixtures/wp20b_advise_fix_stub.asm" as advise_fix
+preamble include once "tests/difftest/fixtures/wp20a_advise_lint_stub.asm" as advise_lint
 ref_aapcs64 tests/difftest/ref/advise_contracts_a64.asm
 ref_const pin state @ sysv_x64:r15, aapcs64:x28
 ref_const include once "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire

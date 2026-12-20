@@ -283,7 +283,7 @@ _start:
 			addr_stack @a1, frame.ev
 			invoke wl.push_ev
 
-			// Vertical scroll (+2560 = +1 step down)
+			// Vertical scroll (+2560 legacy 24.8 fixed -> +120 = +1 detent down)
 			t0 = wl_abi.WIN_EV_SCROLL
 			mem32[stack + frame.ev + wl_abi.InputEvent.type] = t0:32
 			t0 = 0
@@ -390,7 +390,7 @@ _start:
 				invoke fail_at
 			end
 
-			// Pop 5: EV_POINTER_AXIS(a=1)
+			// Pop 5: EV_POINTER_AXIS(a=120)
 			addr_stack @a0, frame.w
 			addr_stack @a1, frame.ev
 			invoke win.next_event
@@ -404,7 +404,7 @@ _start:
 				invoke fail_at
 			end
 			t0:32 = mem32[stack + frame.ev + wabi.InputEvent.a]
-			if t0:32 ~= 1 then
+			if t0:32 ~= 120 then
 				a0 = 37
 				invoke fail_at
 			end

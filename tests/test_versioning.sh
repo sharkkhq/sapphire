@@ -409,6 +409,7 @@ import "std/mem.asm" as mem require ^1.0
 
 emit h120.text
 emit h153.text
+emit mem.text
 
 function main(x: u64): u64
     return h120.add_one(x) + h153.add_two(x)

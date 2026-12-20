@@ -71,7 +71,15 @@ tmp = sys.argv[1]
 
 dos_lines = open("std/os/darwin.asm").read().splitlines()
 s0 = next(i for i, l in enumerate(dos_lines) if l.strip() == "exe_path:")
-e0 = next(i for i in range(s0, len(dos_lines)) if dos_lines[i].strip() == "end")
+indent0 = len(dos_lines[s0]) - len(dos_lines[s0].lstrip("\t"))
+# Stop at the next top-level (same-indent) non-dotted label, not an inner frame's `end`.
+e0 = next(
+    i for i in range(s0 + 1, len(dos_lines))
+    if dos_lines[i].strip()
+    and (len(dos_lines[i]) - len(dos_lines[i].lstrip("\t"))) == indent0
+    and not dos_lines[i].lstrip().startswith((".", "//"))
+    and dos_lines[i].strip().endswith(":")
+)
 exe_path_body = "\n".join(dos_lines[s0:e0])
 exe_path_body = re.sub(r"\bsvc 0x80\b", "stp x29, x30, [sp, -16]!\n\t\tbl mock_svc_darwin\n\t\tldp x29, x30, [sp], 16", exe_path_body)
 

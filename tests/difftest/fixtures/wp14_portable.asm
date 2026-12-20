@@ -10,22 +10,33 @@ include once "tests/difftest/fixtures/wp14_core_decl.asm" as core_decl
 include once "src/expr.asm" as expr
 include once "std/gpu/shader_ir.asm" as shir
 include once "std/gpu/adreno/ir3.asm" as gpu_ir3
+include once "std/gpu/adreno/ir3_v2.asm" as gpu_ir3_2
 include once "std/gpu/spirv.asm" as gpu_spv
+include once "std/gpu/spirv_v2.asm" as gpu_spv2
 include once "std/gpu/amd/rdna.asm" as gpu_rdna
+include once "std/gpu/amd/rdna_v2.asm" as gpu_rdna2
 include once "std/gpu/apple/msl.asm" as gpu_msl
+include once "std/gpu/apple/msl_v2.asm" as gpu_msl2
 include once "std/gpu/dxil.asm" as gpu_dxil
 include once "std/gpu/intel/eu.asm" as gpu_eu
+include once "std/gpu/intel/eu_v2.asm" as gpu_eu2
 include once "std/gpu/nvidia/sass.asm" as gpu_sass
 include once "std/gpu/nvidia/sass64.asm" as gpu_sass64
 include once "std/gpu/cpu/a64_neon.asm" as gpu_cpu_neon
 include once "std/gpu/cpu/x64_sse2.asm" as gpu_cpu_sse2
 include once "std/gpu/cpu/x64_avx2.asm" as gpu_cpu_avx2
+emit shir.text
 emit gpu_ir3.text
+emit gpu_ir3_2.text
 emit gpu_spv.text
+emit gpu_spv2.text
 emit gpu_rdna.text
+emit gpu_rdna2.text
 emit gpu_msl.text
+emit gpu_msl2.text
 emit gpu_dxil.text
 emit gpu_eu.text
+emit gpu_eu2.text
 emit gpu_sass.text
 emit gpu_sass64.text
 emit gpu_cpu_neon.text
