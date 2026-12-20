@@ -28,6 +28,11 @@ contract apply_exports
 	stack_max 512
 	stack_net 0
 end
+contract expand_address_region_emits
+	inputs    state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract validate_match_cases
 	inputs    state
 	clobbers  abi.volatile_gp, flags
@@ -671,6 +676,7 @@ assemble_file:
 			goto .lay_stmt
 
 			.lay_after:
+			invoke expand_address_region_emits
 			invoke core.layout_address_regions
 			if r0 == 0 then
 				goto .fail
@@ -1099,8 +1105,63 @@ assemble_file:
 .m_pad_ov:       byte "'padto' overrun: current file offset exceeds target offset", 0
 .m_after_nobits: byte "cannot emit bytes after a 'nobits' region in flat-binary output", 0
 
-align 4
 // ---- Relocatable ELF64 Object Layout & Emission (--format elf64-obj) ----
+align 4
+// expand_address_region_emits() — expand deferred STMT_EMIT_REG inside non-imported `address=` regions;
+// diagnose if a child region was already emitted elsewhere instead of silently dropping it.
+expand_address_region_emits:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_i @ abi.s0, s_n @ abi.s1, s_reg @ abi.s2, s_j @ abi.s3, s_cnt @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(st_p: u64), align 16
+			s_i = 0
+			s_n = mem64[state + sapphire.ST_REG_LEN]
+			while s_i <s s_n do
+				a0 = s_i
+				invoke core.reg_ptr
+				s_reg = r0
+				t0 = mem64[s_reg + sapphire.RG_ATTRS]
+				t0 &= sapphire.REG_ATTR_ADDRESS
+				if t0 ~= 0 then
+					t0 = mem64[s_reg + sapphire.RG_FROM_IMP]
+					if t0 == 0 then
+						// Pre-check: reject emitting a region that was already emitted elsewhere
+						s_cnt = mem64[s_reg + sapphire.RG_STMT_LEN]
+						s_j = 0
+						while s_j <s s_cnt do
+							t0 = sapphire.SN_SIZE
+							t1 = s_j
+							t1 *= t0
+							t0 = mem64[s_reg + sapphire.RG_STMTS]
+							t1 += t0
+							t0 = mem64[t1 + sapphire.SN_KIND]
+							if t0 == sapphire.STMT_EMIT_REG then
+								mem64[stack + frame.st_p] = t1
+								a0 = mem64[t1 + sapphire.SN_ARG1]
+								invoke core.reg_ptr
+								t0 = mem64[r0 + sapphire.RG_EMITTED]
+								if t0 ~= 0 then
+									t1 = mem64[stack + frame.st_p]
+									a0 = mem64[t1 + sapphire.SN_FILE]
+									a1 = mem64[t1 + sapphire.SN_LINE]
+									addr.near @a2, .m_addr_reemit
+									invoke sys.diag_err
+								end
+							end
+							s_j += 1
+						end
+						a0 = s_i
+						invoke core_decl.expand_region_emits
+					end
+				end
+				s_i += 1
+			end
+		end
+		ret
+	end
+.m_addr_reemit: byte "region already emitted; cannot emit inside 'address=' region", 0
+
+align 4
 apply_exports:
 	do
 		let a0 @ abi.arg0

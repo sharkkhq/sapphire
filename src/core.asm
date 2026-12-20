@@ -6356,11 +6356,20 @@ dir_emit:
 					goto .pem_diag
 				end
 				// Allow idempotent emit inside library regions (composed facades) or via explicit emit_once;
-				// keep bare top-level duplicate `emit` strict for C17 parity.
+				// keep bare top-level duplicate `emit` (and `emit` inside `address=` regions) strict.
 				t0 = mem64[s_ctx + PC_CUR_REG]
 				if t0 <s 0 then
 					t0 = mem64[stack + frame.allow_dup]
 					if t0 == 0 then
+						addr.near @a2, _m_emit_dup
+						goto .pem_diag
+					end
+				else
+					a0 = t0
+					invoke reg_ptr
+					t0 = mem64[r0 + sapphire.RG_ATTRS]
+					t0 &= sapphire.REG_ATTR_ADDRESS
+					if t0 ~= 0 then
 						addr.near @a2, _m_emit_dup
 						goto .pem_diag
 					end

@@ -450,6 +450,12 @@ contract check_alias_clobber
 	stack_max 512
 	stack_net 0
 end
+contract flatten_obj_stmts_for_advise
+	inputs    state
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
 contract run_advise
 	inputs    state
 	outputs   abi.ret0
@@ -6000,6 +6006,98 @@ sort_findings:
 // ============================================================================
 
 align 4
+// flatten_obj_stmts_for_advise() — copy emitted --emit obj region statements into flat ST_STMTS
+// with STMT_FILL section barriers so CFG, contracts, --no-simd, and lint analyze object files identically.
+flatten_obj_stmts_for_advise:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ri @ abi.s0, rlen @ abi.s1, reg @ abi.s2, sidx @ abi.s3, slen @ abi.s4
+		t0 = mem64[state + sapphire.ST_OUT_FMT]
+		if t0 ~= sapphire.FMT_ELF64_OBJ then
+			ret
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, sv_act: u64, last_file: u64, last_line: u64), align 16
+			t0 = mem64[state + sapphire.ST_ACT_REG]
+			mem64[stack + frame.sv_act] = t0
+			t0 = -1
+			mem64[state + sapphire.ST_ACT_REG] = t0
+			// Reset flat ST_STMTS (which in --emit obj only holds top-level STMT_ANCHORs) before flattening
+			t0 = 0
+			mem64[state + sapphire.ST_STMT_LEN] = t0
+			ri = 0
+			rlen = mem64[state + sapphire.ST_REG_LEN]
+			while ri <s rlen do
+				a0 = ri
+				invoke core.reg_ptr
+				reg = r0
+				t0 = mem64[reg + sapphire.RG_EMITTED]
+				if t0 ~= 0 then
+					slen = mem64[reg + sapphire.RG_STMT_LEN]
+					if slen >s 0 then
+						t0 = 0
+						mem64[stack + frame.last_file] = t0
+						mem64[stack + frame.last_line] = t0
+						sidx = 0
+						while sidx <s slen do
+							t0 = sapphire.SN_SIZE
+							t1 = sidx
+							t1 *= t0
+							t0 = mem64[reg + sapphire.RG_STMTS]
+							t1 += t0
+							mem64[stack + frame.src_p] = t1
+							t0 = mem64[t1 + sapphire.SN_FILE]
+							if t0 ~= 0 then
+								mem64[stack + frame.last_file] = t0
+								t0 = mem64[t1 + sapphire.SN_LINE]
+								mem64[stack + frame.last_line] = t0
+							end
+							a0 = 0
+							a1 = 0
+							a2 = 0
+							a3 = 0
+							a4 = -1
+							a5 = 64
+							invoke core.add_stmt
+							// Copy all 128 bytes (SN_SIZE) verbatim from region stmt to flat stmt
+							a1 = mem64[stack + frame.src_p]
+							a2 = 0
+							while a2 <u sapphire.SN_SIZE do
+								t0 = mem64[a1 + a2]
+								mem64[r0 + a2] = t0
+								a2 += 8
+							end
+							t0 = mem64[r0 + sapphire.SN_SRC_REG]
+							if t0 <s 0 then
+								mem64[r0 + sapphire.SN_SRC_REG] = ri
+							end
+							sidx += 1
+						end
+						// Insert a 0-byte STMT_FILL section barrier so CFG cannot fall through across regions
+						a0 = sapphire.STMT_FILL
+						a1 = mem64[stack + frame.last_file]
+						a2 = mem64[stack + frame.last_line]
+						a3 = 0
+						a4 = -1
+						a5 = 64
+						invoke core.add_stmt
+						t0 = 0
+						mem64[r0 + sapphire.SN_ARG1] = t0
+						mem64[r0 + sapphire.SN_ARG2] = t0
+						t0 = -1
+						mem64[r0 + sapphire.SN_SRC_REG] = t0
+					end
+				end
+				ri += 1
+			end
+			t0 = mem64[stack + frame.sv_act]
+			mem64[state + sapphire.ST_ACT_REG] = t0
+		end
+		ret
+	end
+
+align 4
 run_advise:
 	do
 		let a0 @ abi.arg0, r0 @ abi.ret0
@@ -6020,6 +6118,8 @@ run_advise:
 			mem64[ctx + AC_FINDINGS] = r0
 			movi @t0, 1024
 			mem64[ctx + AC_FIND_CAP] = t0
+
+			invoke flatten_obj_stmts_for_advise
 
 			// Compute mode flags: run_proven, run_lint, run_fmt, pin_only
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
