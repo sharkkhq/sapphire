@@ -163,14 +163,18 @@ for p in sys.argv[1:]:
     assert magic == 0xfeedfacf and cputype == 0x0100000c, (p, hex(magic), hex(cputype))
     off = 32
     has_sig = False
+    has_fixups = False
     for _ in range(ncmds):
         cmd, cmdsize = struct.unpack_from("<II", b, off)
         if cmd == 0x1d:
             has_sig = True
+        if cmd in (0x80000022, 0x80000034):  # dyld info or chained fixups
+            has_fixups = True
         off += cmdsize
     assert has_sig, f"{p} missing LC_CODE_SIGNATURE"
+    assert has_fixups, f"{p} missing dyld fixup information"
 PY
-			echo "  PASS: $label Mach-O arm64 + ad-hoc LC_CODE_SIGNATURE check"
+			echo "  PASS: $label Mach-O arm64 + dyld fixups + ad-hoc LC_CODE_SIGNATURE check"
 			;;
 	esac
 

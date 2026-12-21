@@ -15,20 +15,22 @@ jobs:
   bootstrap-check-and-crossbuild:
     name: Golden Bootstrap, Check & All-ABI Cross-Build (Linux)
     runs-on: ubuntu-latest
+    # The zstd oracle needs Python 3.14 and Defogger uses QEMU plugin API v7.
+    container: archlinux@sha256:02487d5634a88ef78f93874fa4008dfd60c20cd785cb7dccb0757b130cf49662
+    defaults:
+      run:
+        shell: bash
     steps:
-      - name: Checkout repository (zero submodules)
-        uses: actions/checkout@v4
-
       - name: Install verification & cross-test tools
         run: |
-          set -euo pipefail
-          if command -v apt-get >/dev/null 2>&1; then
-            SUDO=""
-            command -v sudo >/dev/null 2>&1 && SUDO="sudo"
-            $SUDO apt-get update -qq
-            $SUDO apt-get install -y -qq build-essential python3 qemu-user openssl ca-certificates \
-              git clang llvm lld gcc-aarch64-linux-gnu libc6-dev-arm64-cross spirv-tools xxd
-          fi
+          pacman -Syu --needed --noconfirm git nodejs make python qemu-user openssl ca-certificates \
+            clang llvm lld gcc aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc spirv-tools \
+            xxd ffmpeg brotli lz4 xxhash diffutils file which findutils gzip tar xz bzip2
+
+      - name: Checkout repository (zero submodules)
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Verify golden seeds & bootstrap Stage-0 -> Stage-1 == Stage-2 (zero C compiler)
         run: |
@@ -61,6 +63,9 @@ jobs:
           echo "UNOWN=$PWD/unown" >> "$GITHUB_ENV"
 
       - name: Run full check tier
+        env:
+          # Keep nested solver jobs from starving each other on small runners.
+          PROVE_JOBS: '2'
         run: make check
 
       - name: Cross-build & verify all supported release ABIs

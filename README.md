@@ -10,7 +10,7 @@ Sapphire is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-meta
 
 ## Why Sapphire?
 
-- **One Self-Hosting Codebase (`src/`)** — `./sapphire` is written in Sapphire's own portable assembly. `make` bootstraps it from the C17 Stage-0 seed (`bootstrap/`) into a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
+- **One Self-Hosting Codebase (`src/`)** — `./sapphire` is written in Sapphire's own portable assembly. `make` verifies the [Stage-0 golden](bootstrap/) for the host and builds a native **x86-64** or **AArch64** binary at a byte-identical fixed point (`s1 == s2`), with zero libc and zero runtime dependencies.
 - **Machine-Checkable Contracts (`sapphire check` / `sapphire advise`)** — Annotate routines with `contract` blocks (inputs, outputs, clobbers, flags, `stack_max`, `stack_net`, `noreturn`) and hardware gates (`requires=avx2+fma3`). `sapphire check` and `sapphire advise` statically prove or refute every path without ever rewriting a single instruction.
 - **Zero-Overhead Structure & Portability** — Lexical register aliases (`let acc @ abi.arg0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, checked `frame save ... locals(...)` blocks, and portable-by-default `do … end` blocks (with `if_arch`/`if_abi` and `do native` escape hatches) that emit native x86-64 and AArch64 from one source while enforcing cross-arch contracts as an assembler invariant.
 - **Hydro (`./hydro`)** — A clean, Lua-inspired systems language (written itself in pure portable Sapphire assembly) that compiles straight to readable, contract-proven Sapphire `.asm` for both `aapcs64` and `sysv_x64`.
@@ -213,13 +213,15 @@ Both AArch64-hosted and x86-64-hosted `./hydro` binaries emit **byte-identical**
 ## Quick Start
 
 ```bash
-make                # Bootstrap & verify native ./sapphire (HOST_ABI=sysv_x64 or aapcs64)
+make                # Bootstrap & verify native ./sapphire (sysv_x64, aapcs64 or darwin_a64)
 make hydro          # Build the pure-assembly Hydro compiler (./hydro)
 make defogger       # Build the pure-assembly CPU/GPU debugger (./defogger)
 make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler needed)
 ```
 
 ### Testing
+
+The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
 ```bash
 make check          # Fast parallel verification gate (~1–3 min)
@@ -295,7 +297,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 | Path | What lives here |
 | --- | --- |
 | [`src/`](src/) | Self-hosted portable-assembly toolchain (`./sapphire`) — assembler, disassembler, ELF64 writer, GPU shader compiler, and `advise` engine |
-| [`bootstrap/`](bootstrap/) | C17 Stage-0 seed submodule (`sharkkhq/sapphire-c17`) used for initial bootstrapping |
+| [`bootstrap/`](bootstrap/) | Checked-in Stage-0 Sapphire binaries for Linux x86-64, Linux AArch64 and macOS Apple Silicon, with SHA-256 checksums |
 | [`tools/hydro/`](tools/hydro/) | Pure-assembly Hydro compiler (`./hydro`, [`tools/hydro/README.md`](tools/hydro/README.md)) |
 | [`tools/defogger/`](tools/defogger/) | Pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`./defogger`, [`tools/defogger/README.md`](tools/defogger/README.md)) |
 | [`std/`](std/) | Optional zero-byte-on-import standard library: OS, ABI, SIMD, crypto, JSON, net, GFX & GPU runtimes ([`std/README.md`](std/README.md)) |
