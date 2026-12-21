@@ -2605,17 +2605,9 @@ contract _hydro_cb_43
 											t0 := r_s3
 											t1 = 255
 											t0:32 *= t1:32
-											t1 = 32767
+											t1 = 32895
 											t0:32 += t1:32
-											movi @t1, 65538
-											t1 *= t0
-											t1 >>= 32
-											r0 := t0
-											r0 -= t1
-											r0 >>= 1
-											r0 += t1
-											r0 >>= 15
-											t0 := r0
+											t0 >>= 16
 											r_s0 := t0
 										end
 									end
@@ -8334,5 +8326,5 @@ contract _hydro_cb_43
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
-					// @hydro-input kind=hydro path=std/image/xbm.hydro ver=1.0.0 blake3=5283eaa9e8cb8eb4a36d80c406687275165f11250135686549f3d3e08953a69a
+					// @hydro-input kind=hydro path=std/image/xbm.hydro ver=1.0.0 blake3=e01adbc3ab467965495eabd00632abf5b83f5f896a037fe4a430558a055ed5cb
 					// @hydro-provenance-end

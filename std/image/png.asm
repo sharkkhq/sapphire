@@ -3973,7 +3973,7 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _downscale_16_to_8 v16 u32 png.hydro 938 2 3 0 4 7
+					// @hydro-local _downscale_16_to_8 v16 u32 png.hydro 938 2 0 0 4 7
 					// @loc png.hydro:938
 					align 4
 					_downscale_16_to_8:
@@ -3981,44 +3981,30 @@ contract _hydro_cb_44
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s8 @ abi.arg3
-							r_s8:32 := a0:32
-							// @loc png.hydro:939
-							t0 := r_s8
+							let r_s5 @ abi.arg0
+							r_s5:32 := a0:32
+							// @loc png.hydro:940
+							t0 := r_s5
 							t1 = 255
-							t0 *= t1
-							t1 = 32768
-							t0 += t1
-							movi @t1, 281479271743490
-							if_arch x86
-								mov rax, @t1
-								mul @t0
-								mov @t1, rdx
-							elseif_arch aarch64
-								umulh @t1, @t1, @t0
-							end
-							r0 := t0
-							r0 -= t1
-							r0 >>= 1
-							r0 += t1
-							r0 >>= 15
-							t0 := r0
-							t0:32 := t0:32
+							t0:32 *= t1:32
+							t1 = 32895
+							t0:32 += t1:32
+							t0 >>= 16
 							r0 := t0
 							.L89:
 							ret
 						end
 
-					// @hydro-local _extract_subbyte row const*u8 png.hydro 942 1 0 0 8 7
-					// @hydro-local _extract_subbyte px u32 png.hydro 942 2 1 0 4 7
-					// @hydro-local _extract_subbyte bit_depth u32 png.hydro 942 2 2 0 4 7
-					// @hydro-local _extract_subbyte b u32 png.hydro 944 1 1 0 4 6
-					// @hydro-local _extract_subbyte sh u32 png.hydro 945 1 2 0 4 6
-					// @hydro-local _extract_subbyte b u32 png.hydro 948 1 1 0 4 6
-					// @hydro-local _extract_subbyte sh u32 png.hydro 949 1 2 0 4 6
-					// @hydro-local _extract_subbyte b u32 png.hydro 952 2 2 0 4 6
-					// @hydro-local _extract_subbyte sh u32 png.hydro 953 1 1 0 4 6
-					// @loc png.hydro:942
+					// @hydro-local _extract_subbyte row const*u8 png.hydro 943 1 0 0 8 7
+					// @hydro-local _extract_subbyte px u32 png.hydro 943 2 1 0 4 7
+					// @hydro-local _extract_subbyte bit_depth u32 png.hydro 943 2 2 0 4 7
+					// @hydro-local _extract_subbyte b u32 png.hydro 945 1 1 0 4 6
+					// @hydro-local _extract_subbyte sh u32 png.hydro 946 1 2 0 4 6
+					// @hydro-local _extract_subbyte b u32 png.hydro 949 1 1 0 4 6
+					// @hydro-local _extract_subbyte sh u32 png.hydro 950 1 2 0 4 6
+					// @hydro-local _extract_subbyte b u32 png.hydro 953 2 2 0 4 6
+					// @hydro-local _extract_subbyte sh u32 png.hydro 954 1 1 0 4 6
+					// @loc png.hydro:943
 					align 4
 					_extract_subbyte:
 						do
@@ -4030,21 +4016,21 @@ contract _hydro_cb_44
 								r_s0 := a0
 								r_s6:32 := a1:32
 								r_s7:32 := a2:32
-								// @loc png.hydro:943
+								// @loc png.hydro:944
 								if r_s7 == 1 then
-									// @loc png.hydro:944
+									// @loc png.hydro:945
 									t0 := r_s6
 									t0 >>= 3
 									t0 = mem8[r_s0 + t0]
 									r_s1 := t0
-									// @loc png.hydro:945
+									// @loc png.hydro:946
 									t0 := r_s6
 									t0:32 &= 7
 									t1 := t0
 									t0 = 7
 									t0:32 -= t1:32
 									r_s2 := t0
-									// @loc png.hydro:946
+									// @loc png.hydro:947
 									t0 := r_s1
 									t1 := r_s2
 									if_arch x86
@@ -4057,14 +4043,14 @@ contract _hydro_cb_44
 									r0 := t0
 									goto .L90
 								else
-									// @loc png.hydro:947
+									// @loc png.hydro:948
 									if r_s7 == 2 then
-										// @loc png.hydro:948
+										// @loc png.hydro:949
 										t0 := r_s6
 										t0 >>= 2
 										t0 = mem8[r_s0 + t0]
 										r_s1 := t0
-										// @loc png.hydro:949
+										// @loc png.hydro:950
 										t0 := r_s6
 										t0:32 &= 3
 										t0:32 <<= 1
@@ -4072,7 +4058,7 @@ contract _hydro_cb_44
 										t0 = 6
 										t0:32 -= t1:32
 										r_s2 := t0
-										// @loc png.hydro:950
+										// @loc png.hydro:951
 										t0 := r_s1
 										t1 := r_s2
 										if_arch x86
@@ -4085,14 +4071,14 @@ contract _hydro_cb_44
 										r0 := t0
 										goto .L90
 									else
-										// @loc png.hydro:951
+										// @loc png.hydro:952
 										if r_s7 == 4 then
-											// @loc png.hydro:952
+											// @loc png.hydro:953
 											t0 := r_s6
 											t0 >>= 1
 											t0 = mem8[r_s0 + t0]
 											r_s7 := t0
-											// @loc png.hydro:953
+											// @loc png.hydro:954
 											t0 := r_s6
 											t0:32 &= 1
 											t0:32 <<= 2
@@ -4100,7 +4086,7 @@ contract _hydro_cb_44
 											t0 = 4
 											t0:32 -= t1:32
 											r_s1 := t0
-											// @loc png.hydro:954
+											// @loc png.hydro:955
 											t0 := r_s7
 											t1 := r_s1
 											if_arch x86
@@ -4115,7 +4101,7 @@ contract _hydro_cb_44
 										end
 									end
 								end
-								// @loc png.hydro:956
+								// @loc png.hydro:957
 								t0 := r_s6
 								t0 = mem8[r_s0 + t0]
 								r0 := t0
@@ -4124,9 +4110,9 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _scale_subbyte_gray raw u32 png.hydro 959 2 0 0 4 7
-					// @hydro-local _scale_subbyte_gray bit_depth u32 png.hydro 959 2 1 0 4 7
-					// @loc png.hydro:959
+					// @hydro-local _scale_subbyte_gray raw u32 png.hydro 960 2 0 0 4 7
+					// @hydro-local _scale_subbyte_gray bit_depth u32 png.hydro 960 2 1 0 4 7
+					// @loc png.hydro:960
 					align 4
 					_scale_subbyte_gray:
 						do
@@ -4136,27 +4122,27 @@ contract _hydro_cb_44
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 							r_s5:32 := a0:32
 							r_s6:32 := a1:32
-							// @loc png.hydro:960
+							// @loc png.hydro:961
 							if r_s6 == 1 then
-								// @loc png.hydro:961
+								// @loc png.hydro:962
 								t0 := r_s5
 								t1 = 255
 								t0:32 *= t1:32
 								r0 := t0
 								goto .L91
 							else
-								// @loc png.hydro:962
+								// @loc png.hydro:963
 								if r_s6 == 2 then
-									// @loc png.hydro:963
+									// @loc png.hydro:964
 									t0 := r_s5
 									t1 = 85
 									t0:32 *= t1:32
 									r0 := t0
 									goto .L91
 								else
-									// @loc png.hydro:964
+									// @loc png.hydro:965
 									if r_s6 == 4 then
-										// @loc png.hydro:965
+										// @loc png.hydro:966
 										t0 := r_s5
 										t1 = 17
 										t0:32 *= t1:32
@@ -4165,63 +4151,63 @@ contract _hydro_cb_44
 									end
 								end
 							end
-							// @loc png.hydro:967
+							// @loc png.hydro:968
 							r0 := r_s5
 							.L91:
 							ret
 						end
 
-					// @hydro-local _decode_pixel row const*u8 png.hydro 970 1 1 0 8 7
-					// @hydro-local _decode_pixel px u32 png.hydro 970 1 3 0 4 7
-					// @hydro-local _decode_pixel work const*_ExpandWork png.hydro 970 0 0 8 8 3
-					// @hydro-local _decode_pixel out *_PngPixel png.hydro 970 1 0 0 8 7
-					// @hydro-local _decode_pixel meta const*_PngMeta png.hydro 971 1 2 0 8 6
-					// @hydro-local _decode_pixel ct u32 png.hydro 972 0 0 16 4 2
-					// @hydro-local _decode_pixel bd u32 png.hydro 973 0 0 24 4 2
-					// @hydro-local _decode_pixel want16 bool png.hydro 974 1 4 0 1 6
-					// @hydro-local _decode_pixel off u64 png.hydro 978 0 0 32 8 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 979 0 0 40 4 2
-					// @hydro-local _decode_pixel a16 u32 png.hydro 980 0 0 48 4 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 990 0 0 56 4 2
-					// @hydro-local _decode_pixel raw u32 png.hydro 1001 0 0 64 4 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1002 0 0 72 4 2
-					// @hydro-local _decode_pixel a8 u32 png.hydro 1003 0 0 80 4 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 1008 0 0 88 4 2
-					// @hydro-local _decode_pixel off u64 png.hydro 1022 0 0 96 8 2
-					// @hydro-local _decode_pixel r16 u32 png.hydro 1023 0 0 104 4 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 1024 0 0 112 4 2
-					// @hydro-local _decode_pixel b16 u32 png.hydro 1025 0 0 120 4 2
-					// @hydro-local _decode_pixel a16 u32 png.hydro 1026 0 0 128 4 2
-					// @hydro-local _decode_pixel off u64 png.hydro 1046 0 0 136 8 2
-					// @hydro-local _decode_pixel r8 u32 png.hydro 1047 0 0 144 4 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1048 0 0 152 4 2
-					// @hydro-local _decode_pixel b8 u32 png.hydro 1049 0 0 160 4 2
-					// @hydro-local _decode_pixel a8 u32 png.hydro 1050 0 0 168 4 2
-					// @hydro-local _decode_pixel idx u32 png.hydro 1067 0 0 176 4 2
-					// @hydro-local _decode_pixel plte_off u64 png.hydro 1071 1 2 0 8 6
-					// @hydro-local _decode_pixel r8 u32 png.hydro 1072 0 0 184 4 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1073 0 0 192 4 2
-					// @hydro-local _decode_pixel b8 u32 png.hydro 1074 1 2 0 4 6
-					// @hydro-local _decode_pixel a8 u32 png.hydro 1075 0 0 200 4 2
-					// @hydro-local _decode_pixel off u64 png.hydro 1089 0 0 208 8 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 1090 1 2 0 4 6
-					// @hydro-local _decode_pixel a16 u32 png.hydro 1091 0 0 216 4 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1098 1 2 0 4 6
-					// @hydro-local _decode_pixel off u64 png.hydro 1105 0 0 224 8 2
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1106 1 2 0 4 6
-					// @hydro-local _decode_pixel a8 u32 png.hydro 1107 0 0 232 4 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 1109 0 0 240 4 2
-					// @hydro-local _decode_pixel off u64 png.hydro 1124 1 2 0 8 6
-					// @hydro-local _decode_pixel r16 u32 png.hydro 1125 0 0 248 4 2
-					// @hydro-local _decode_pixel g16 u32 png.hydro 1126 0 0 256 4 2
-					// @hydro-local _decode_pixel b16 u32 png.hydro 1127 0 0 264 4 2
-					// @hydro-local _decode_pixel a16 u32 png.hydro 1128 1 2 0 4 6
-					// @hydro-local _decode_pixel off u64 png.hydro 1141 1 2 0 8 6
-					// @hydro-local _decode_pixel r8 u32 png.hydro 1142 1 3 0 4 6
-					// @hydro-local _decode_pixel g8 u32 png.hydro 1143 0 0 272 4 2
-					// @hydro-local _decode_pixel b8 u32 png.hydro 1144 0 0 280 4 2
-					// @hydro-local _decode_pixel a8 u32 png.hydro 1145 1 1 0 4 6
-					// @loc png.hydro:970
+					// @hydro-local _decode_pixel row const*u8 png.hydro 971 1 1 0 8 7
+					// @hydro-local _decode_pixel px u32 png.hydro 971 1 3 0 4 7
+					// @hydro-local _decode_pixel work const*_ExpandWork png.hydro 971 0 0 8 8 3
+					// @hydro-local _decode_pixel out *_PngPixel png.hydro 971 1 0 0 8 7
+					// @hydro-local _decode_pixel meta const*_PngMeta png.hydro 972 1 2 0 8 6
+					// @hydro-local _decode_pixel ct u32 png.hydro 973 0 0 16 4 2
+					// @hydro-local _decode_pixel bd u32 png.hydro 974 0 0 24 4 2
+					// @hydro-local _decode_pixel want16 bool png.hydro 975 1 4 0 1 6
+					// @hydro-local _decode_pixel off u64 png.hydro 979 0 0 32 8 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 980 0 0 40 4 2
+					// @hydro-local _decode_pixel a16 u32 png.hydro 981 0 0 48 4 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 991 0 0 56 4 2
+					// @hydro-local _decode_pixel raw u32 png.hydro 1002 0 0 64 4 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1003 0 0 72 4 2
+					// @hydro-local _decode_pixel a8 u32 png.hydro 1004 0 0 80 4 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 1009 0 0 88 4 2
+					// @hydro-local _decode_pixel off u64 png.hydro 1023 0 0 96 8 2
+					// @hydro-local _decode_pixel r16 u32 png.hydro 1024 0 0 104 4 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 1025 0 0 112 4 2
+					// @hydro-local _decode_pixel b16 u32 png.hydro 1026 0 0 120 4 2
+					// @hydro-local _decode_pixel a16 u32 png.hydro 1027 0 0 128 4 2
+					// @hydro-local _decode_pixel off u64 png.hydro 1047 0 0 136 8 2
+					// @hydro-local _decode_pixel r8 u32 png.hydro 1048 0 0 144 4 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1049 0 0 152 4 2
+					// @hydro-local _decode_pixel b8 u32 png.hydro 1050 0 0 160 4 2
+					// @hydro-local _decode_pixel a8 u32 png.hydro 1051 0 0 168 4 2
+					// @hydro-local _decode_pixel idx u32 png.hydro 1068 0 0 176 4 2
+					// @hydro-local _decode_pixel plte_off u64 png.hydro 1072 1 2 0 8 6
+					// @hydro-local _decode_pixel r8 u32 png.hydro 1073 0 0 184 4 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1074 0 0 192 4 2
+					// @hydro-local _decode_pixel b8 u32 png.hydro 1075 1 2 0 4 6
+					// @hydro-local _decode_pixel a8 u32 png.hydro 1076 0 0 200 4 2
+					// @hydro-local _decode_pixel off u64 png.hydro 1090 0 0 208 8 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 1091 1 2 0 4 6
+					// @hydro-local _decode_pixel a16 u32 png.hydro 1092 0 0 216 4 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1099 1 2 0 4 6
+					// @hydro-local _decode_pixel off u64 png.hydro 1106 0 0 224 8 2
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1107 1 2 0 4 6
+					// @hydro-local _decode_pixel a8 u32 png.hydro 1108 0 0 232 4 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 1110 0 0 240 4 2
+					// @hydro-local _decode_pixel off u64 png.hydro 1125 1 2 0 8 6
+					// @hydro-local _decode_pixel r16 u32 png.hydro 1126 0 0 248 4 2
+					// @hydro-local _decode_pixel g16 u32 png.hydro 1127 0 0 256 4 2
+					// @hydro-local _decode_pixel b16 u32 png.hydro 1128 0 0 264 4 2
+					// @hydro-local _decode_pixel a16 u32 png.hydro 1129 1 2 0 4 6
+					// @hydro-local _decode_pixel off u64 png.hydro 1142 1 2 0 8 6
+					// @hydro-local _decode_pixel r8 u32 png.hydro 1143 1 3 0 4 6
+					// @hydro-local _decode_pixel g8 u32 png.hydro 1144 0 0 272 4 2
+					// @hydro-local _decode_pixel b8 u32 png.hydro 1145 0 0 280 4 2
+					// @hydro-local _decode_pixel a8 u32 png.hydro 1146 1 1 0 4 6
+					// @loc png.hydro:971
 					align 4
 					_decode_pixel:
 						do
@@ -4234,17 +4220,17 @@ contract _hydro_cb_44
 								r_s3:32 := a1:32
 								mem64[stack + frame.l2] = a2
 								r_s0 := a3
-								// @loc png.hydro:971
+								// @loc png.hydro:972
 								t0 = mem64[stack + frame.l2]
 								t0 = mem64[t0]
 								r_s2 := t0
-								// @loc png.hydro:972
+								// @loc png.hydro:973
 								t0 = mem32[r_s2 + 12]
 								mem64[stack + frame.l5] = t0
-								// @loc png.hydro:973
+								// @loc png.hydro:974
 								t0 = mem32[r_s2 + 8]
 								mem64[stack + frame.l6] = t0
-								// @loc png.hydro:974
+								// @loc png.hydro:975
 								t0 = mem64[stack + frame.l2]
 								t0 = mem32[t0 + 24]
 								t1 = 7
@@ -4257,26 +4243,26 @@ contract _hydro_cb_44
 									movzx @t0:32, r10b
 								end
 								r_s4 := t0
-								// @loc png.hydro:976
+								// @loc png.hydro:977
 								t0 = mem64[stack + frame.l5]
 								if t0 == 0 then
-									// @loc png.hydro:977
+									// @loc png.hydro:978
 									t0 = mem64[stack + frame.l6]
 									if t0 == 16 then
-										// @loc png.hydro:978
+										// @loc png.hydro:979
 										t0 := r_s3
 										t0 <<= 1
 										mem64[stack + frame.l8] = t0
-										// @loc png.hydro:979
+										// @loc png.hydro:980
 										a0 := r_s1
 										a1 = mem64[stack + frame.l8]
 										invoke _rd_u16_be
 										t0:32 := r0:32
 										mem64[stack + frame.l9] = t0
-										// @loc png.hydro:980
+										// @loc png.hydro:981
 										t0 = 65535
 										mem64[stack + frame.l10] = t0
-										// @loc png.hydro:981
+										// @loc png.hydro:982
 										t0 = mem32[r_s2 + 48]
 										if t0 == 0 then
 											goto .L93
@@ -4286,85 +4272,71 @@ contract _hydro_cb_44
 										if t0 ~= t1 then
 											goto .L93
 										end
-										// @loc png.hydro:982
+										// @loc png.hydro:983
 										t0 = 0
 										mem64[stack + frame.l10] = t0
 										.L93:
-										// @loc png.hydro:984
+										// @loc png.hydro:985
 										if r_s4 ~= 0 then
-											// @loc png.hydro:985
-											t0 = mem64[stack + frame.l9]
-											mem32[r_s0] = t0
 											// @loc png.hydro:986
 											t0 = mem64[stack + frame.l9]
-											mem32[r_s0 + 4] = t0
+											mem32[r_s0] = t0
 											// @loc png.hydro:987
 											t0 = mem64[stack + frame.l9]
-											mem32[r_s0 + 8] = t0
+											mem32[r_s0 + 4] = t0
 											// @loc png.hydro:988
+											t0 = mem64[stack + frame.l9]
+											mem32[r_s0 + 8] = t0
+											// @loc png.hydro:989
 											t0 = mem64[stack + frame.l10]
 											mem32[r_s0 + 12] = t0
 										else
-											// @loc png.hydro:990
+											// @loc png.hydro:991
 											t0 = mem64[stack + frame.l9]
 											t1 = 255
-											t0 *= t1
-											t1 = 32768
-											t0 += t1
-											movi @t1, 281479271743490
-											if_arch x86
-												mov rax, @t1
-												mul @t0
-												mov @t1, rdx
-											elseif_arch aarch64
-												umulh @t1, @t1, @t0
-											end
-											r0 := t0
-											r0 -= t1
-											r0 >>= 1
-											r0 += t1
-											r0 >>= 15
-											t0 := r0
-											t0:32 := t0:32
+											t0:32 *= t1:32
+											t1 = 32895
+											t0:32 += t1:32
+											t0 >>= 16
 											mem64[stack + frame.l11] = t0
-											// @loc png.hydro:991
-											mem32[r_s0] = t0
 											// @loc png.hydro:992
-											t0 = mem64[stack + frame.l11]
-											mem32[r_s0 + 4] = t0
+											mem32[r_s0] = t0
 											// @loc png.hydro:993
 											t0 = mem64[stack + frame.l11]
-											mem32[r_s0 + 8] = t0
+											mem32[r_s0 + 4] = t0
 											// @loc png.hydro:994
+											t0 = mem64[stack + frame.l11]
+											mem32[r_s0 + 8] = t0
+											// @loc png.hydro:995
 											t0 = mem64[stack + frame.l10]
 											if t0 == 0 then
-												// @loc png.hydro:995
+												// @loc png.hydro:996
 												t0 = 0
 												mem32[r_s0 + 12] = t0
 											else
-												// @loc png.hydro:997
+												// @loc png.hydro:998
 												t0 = 255
 												mem32[r_s0 + 12] = t0
 											end
 										end
 									else
-										// @loc png.hydro:1001
+										// @loc png.hydro:1002
 										a0 := r_s1
 										a1 := r_s3
 										a2 = mem64[stack + frame.l6]
 										invoke _extract_subbyte
 										t0:32 := r0:32
 										mem64[stack + frame.l12] = t0
-										// @loc png.hydro:1002
+										// @loc png.hydro:1003
 										a0 := t0
 										a1 = mem64[stack + frame.l6]
 										invoke _scale_subbyte_gray
 										t0:32 := r0:32
 										mem64[stack + frame.l13] = t0
-										// @loc png.hydro:1003
+										// @loc png.hydro:1004
 										t0 = 255
 										mem64[stack + frame.l14] = t0
-										// @loc png.hydro:1004
+										// @loc png.hydro:1005
 										t0 = mem32[r_s2 + 48]
 										if t0 == 0 then
 											goto .L94
@@ -4374,64 +4346,64 @@ contract _hydro_cb_44
 										if t0 ~= t1 then
 											goto .L94
 										end
-										// @loc png.hydro:1005
+										// @loc png.hydro:1006
 										t0 = 0
 										mem64[stack + frame.l14] = t0
 										.L94:
-										// @loc png.hydro:1007
+										// @loc png.hydro:1008
 										if r_s4 ~= 0 then
-											// @loc png.hydro:1008
+											// @loc png.hydro:1009
 											t0 = mem64[stack + frame.l13]
 											t1 = 257
 											t0:32 *= t1:32
 											mem64[stack + frame.l15] = t0
-											// @loc png.hydro:1009
-											mem32[r_s0] = t0
 											// @loc png.hydro:1010
-											t0 = mem64[stack + frame.l15]
-											mem32[r_s0 + 4] = t0
+											mem32[r_s0] = t0
 											// @loc png.hydro:1011
 											t0 = mem64[stack + frame.l15]
-											mem32[r_s0 + 8] = t0
+											mem32[r_s0 + 4] = t0
 											// @loc png.hydro:1012
+											t0 = mem64[stack + frame.l15]
+											mem32[r_s0 + 8] = t0
+											// @loc png.hydro:1013
 											t0 = mem64[stack + frame.l14]
 											t1 = 257
 											t0:32 *= t1:32
 											mem32[r_s0 + 12] = t0
 										else
-											// @loc png.hydro:1014
-											t0 = mem64[stack + frame.l13]
-											mem32[r_s0] = t0
 											// @loc png.hydro:1015
 											t0 = mem64[stack + frame.l13]
-											mem32[r_s0 + 4] = t0
+											mem32[r_s0] = t0
 											// @loc png.hydro:1016
 											t0 = mem64[stack + frame.l13]
-											mem32[r_s0 + 8] = t0
+											mem32[r_s0 + 4] = t0
 											// @loc png.hydro:1017
+											t0 = mem64[stack + frame.l13]
+											mem32[r_s0 + 8] = t0
+											// @loc png.hydro:1018
 											t0 = mem64[stack + frame.l14]
 											mem32[r_s0 + 12] = t0
 										end
 									end
 								else
-									// @loc png.hydro:1020
+									// @loc png.hydro:1021
 									t0 = mem64[stack + frame.l5]
 									if t0 == 2 then
-										// @loc png.hydro:1021
+										// @loc png.hydro:1022
 										t0 = mem64[stack + frame.l6]
 										if t0 == 16 then
-											// @loc png.hydro:1022
+											// @loc png.hydro:1023
 											t0 := r_s3
 											t1 = 6
 											t0 *= t1
 											mem64[stack + frame.l16] = t0
-											// @loc png.hydro:1023
+											// @loc png.hydro:1024
 											a0 := r_s1
 											a1 = mem64[stack + frame.l16]
 											invoke _rd_u16_be
 											t0:32 := r0:32
 											mem64[stack + frame.l17] = t0
-											// @loc png.hydro:1024
+											// @loc png.hydro:1025
 											a0 := r_s1
 											t0 = mem64[stack + frame.l16]
 											t0 += 2
@@ -4439,7 +4411,7 @@ contract _hydro_cb_44
 											invoke _rd_u16_be
 											t0:32 := r0:32
 											mem64[stack + frame.l18] = t0
-											// @loc png.hydro:1025
+											// @loc png.hydro:1026
 											a0 := r_s1
 											t0 = mem64[stack + frame.l16]
 											t0 += 4
@@ -4447,10 +4419,10 @@ contract _hydro_cb_44
 											invoke _rd_u16_be
 											t0:32 := r0:32
 											mem64[stack + frame.l19] = t0
-											// @loc png.hydro:1026
+											// @loc png.hydro:1027
 											t0 = 65535
 											mem64[stack + frame.l20] = t0
-											// @loc png.hydro:1027
+											// @loc png.hydro:1028
 											t0 = mem32[r_s2 + 48]
 											if t0 == 0 then
 												goto .L95
@@ -4470,126 +4442,84 @@ contract _hydro_cb_44
 											if t0 ~= t1 then
 												goto .L95
 											end
-											// @loc png.hydro:1028
+											// @loc png.hydro:1029
 											t0 = 0
 											mem64[stack + frame.l20] = t0
 											.L95:
-											// @loc png.hydro:1030
+											// @loc png.hydro:1031
 											if r_s4 ~= 0 then
-												// @loc png.hydro:1031
+												// @loc png.hydro:1032
 												t0 = mem64[stack + frame.l17]
 												mem32[r_s0] = t0
-												// @loc png.hydro:1032
+												// @loc png.hydro:1033
 												t0 = mem64[stack + frame.l18]
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1033
+												// @loc png.hydro:1034
 												t0 = mem64[stack + frame.l19]
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1034
+												// @loc png.hydro:1035
 												t0 = mem64[stack + frame.l20]
 												mem32[r_s0 + 12] = t0
 											else
-												// @loc png.hydro:1036
+												// @loc png.hydro:1037
 												t0 = mem64[stack + frame.l17]
 												t1 = 255
-												t0 *= t1
-												t1 = 32768
-												t0 += t1
-												movi @t1, 281479271743490
-												if_arch x86
-													mov rax, @t1
-													mul @t0
-													mov @t1, rdx
-												elseif_arch aarch64
-													umulh @t1, @t1, @t0
-												end
-												r0 := t0
-												r0 -= t1
-												r0 >>= 1
-												r0 += t1
-												r0 >>= 15
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 *= t1:32
+												t1 = 32895
+												t0:32 += t1:32
+												t0 >>= 16
 												mem32[r_s0] = t0
-												// @loc png.hydro:1037
+												// @loc png.hydro:1038
 												t0 = mem64[stack + frame.l18]
 												t1 = 255
-												t0 *= t1
-												t1 = 32768
-												t0 += t1
-												movi @t1, 281479271743490
-												if_arch x86
-													mov rax, @t1
-													mul @t0
-													mov @t1, rdx
-												elseif_arch aarch64
-													umulh @t1, @t1, @t0
-												end
-												r0 := t0
-												r0 -= t1
-												r0 >>= 1
-												r0 += t1
-												r0 >>= 15
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 *= t1:32
+												t1 = 32895
+												t0:32 += t1:32
+												t0 >>= 16
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1038
+												// @loc png.hydro:1039
 												t0 = mem64[stack + frame.l19]
 												t1 = 255
-												t0 *= t1
-												t1 = 32768
-												t0 += t1
-												movi @t1, 281479271743490
-												if_arch x86
-													mov rax, @t1
-													mul @t0
-													mov @t1, rdx
-												elseif_arch aarch64
-													umulh @t1, @t1, @t0
-												end
-												r0 := t0
-												r0 -= t1
-												r0 >>= 1
-												r0 += t1
-												r0 >>= 15
-												t0 := r0
-												t0:32 := t0:32
+												t0:32 *= t1:32
+												t1 = 32895
+												t0:32 += t1:32
+												t0 >>= 16
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1039
+												// @loc png.hydro:1040
 												t0 = mem64[stack + frame.l20]
 												if t0 == 0 then
-													// @loc png.hydro:1040
+													// @loc png.hydro:1041
 													t0 = 0
 													mem32[r_s0 + 12] = t0
 												else
-													// @loc png.hydro:1042
+													// @loc png.hydro:1043
 													t0 = 255
 													mem32[r_s0 + 12] = t0
 												end
 											end
 										else
-											// @loc png.hydro:1046
+											// @loc png.hydro:1047
 											t0 := r_s3
 											t1 = 3
 											t0 *= t1
 											mem64[stack + frame.l21] = t0
-											// @loc png.hydro:1047
+											// @loc png.hydro:1048
 											t0 = mem8[r_s1 + t0]
 											mem64[stack + frame.l22] = t0
-											// @loc png.hydro:1048
+											// @loc png.hydro:1049
 											t0 = mem64[stack + frame.l21]
 											t0 += 1
 											t0 = mem8[r_s1 + t0]
 											mem64[stack + frame.l23] = t0
-											// @loc png.hydro:1049
+											// @loc png.hydro:1050
 											t0 = mem64[stack + frame.l21]
 											t0 += 2
 											t0 = mem8[r_s1 + t0]
 											mem64[stack + frame.l24] = t0
-											// @loc png.hydro:1050
+											// @loc png.hydro:1051
 											t0 = 255
 											mem64[stack + frame.l25] = t0
-											// @loc png.hydro:1051
+											// @loc png.hydro:1052
 											t0 = mem32[r_s2 + 48]
 											if t0 == 0 then
 												goto .L96
@@ -4609,79 +4539,79 @@ contract _hydro_cb_44
 											if t0 ~= t1 then
 												goto .L96
 											end
-											// @loc png.hydro:1052
+											// @loc png.hydro:1053
 											t0 = 0
 											mem64[stack + frame.l25] = t0
 											.L96:
-											// @loc png.hydro:1054
+											// @loc png.hydro:1055
 											if r_s4 ~= 0 then
-												// @loc png.hydro:1055
+												// @loc png.hydro:1056
 												t0 = mem64[stack + frame.l22]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0] = t0
-												// @loc png.hydro:1056
+												// @loc png.hydro:1057
 												t0 = mem64[stack + frame.l23]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1057
+												// @loc png.hydro:1058
 												t0 = mem64[stack + frame.l24]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1058
+												// @loc png.hydro:1059
 												t0 = mem64[stack + frame.l25]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 12] = t0
 											else
-												// @loc png.hydro:1060
+												// @loc png.hydro:1061
 												t0 = mem64[stack + frame.l22]
 												mem32[r_s0] = t0
-												// @loc png.hydro:1061
+												// @loc png.hydro:1062
 												t0 = mem64[stack + frame.l23]
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1062
+												// @loc png.hydro:1063
 												t0 = mem64[stack + frame.l24]
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1063
+												// @loc png.hydro:1064
 												t0 = mem64[stack + frame.l25]
 												mem32[r_s0 + 12] = t0
 											end
 										end
 									else
-										// @loc png.hydro:1066
+										// @loc png.hydro:1067
 										t0 = mem64[stack + frame.l5]
 										if t0 == 3 then
-											// @loc png.hydro:1067
+											// @loc png.hydro:1068
 											a0 := r_s1
 											a1 := r_s3
 											a2 = mem64[stack + frame.l6]
 											invoke _extract_subbyte
 											t0:32 := r0:32
 											mem64[stack + frame.l26] = t0
-											// @loc png.hydro:1068
+											// @loc png.hydro:1069
 											t1 = mem32[r_s2 + 36]
 											if t0 >=u t1 then
-												// @loc png.hydro:1069
+												// @loc png.hydro:1070
 												movi @t0, 18446744073709551614
 												r0 := t0
 												goto .L92
 											end
-											// @loc png.hydro:1071
+											// @loc png.hydro:1072
 											t0 = mem64[stack + frame.l26]
 											t1 = 3
 											t0 *= t1
 											t1 = 8192
 											t0 += t1
 											r_s2 := t0
-											// @loc png.hydro:1072
+											// @loc png.hydro:1073
 											t0 = mem64[stack + frame.l2]
 											t0 = mem64[t0 + 8]
 											t0 = mem8[t0 + r_s2]
 											mem64[stack + frame.l28] = t0
-											// @loc png.hydro:1073
+											// @loc png.hydro:1074
 											t0 = mem64[stack + frame.l2]
 											t0 = mem64[t0 + 8]
 											mem64[stack + frame.e0] = t0
@@ -4691,7 +4621,7 @@ contract _hydro_cb_44
 											t0 += t1
 											t0 = mem8[t0]
 											mem64[stack + frame.l29] = t0
-											// @loc png.hydro:1074
+											// @loc png.hydro:1075
 											t0 = mem64[stack + frame.l2]
 											t0 = mem64[t0 + 8]
 											mem64[stack + frame.e0] = t0
@@ -4701,7 +4631,7 @@ contract _hydro_cb_44
 											t0 += t1
 											t0 = mem8[t0]
 											r_s2 := t0
-											// @loc png.hydro:1075
+											// @loc png.hydro:1076
 											t0 = mem64[stack + frame.l2]
 											t0 = mem64[t0 + 8]
 											mem64[stack + frame.e0] = t0
@@ -4712,60 +4642,60 @@ contract _hydro_cb_44
 											t0 += t1
 											t0 = mem8[t0]
 											mem64[stack + frame.l31] = t0
-											// @loc png.hydro:1076
+											// @loc png.hydro:1077
 											if r_s4 ~= 0 then
-												// @loc png.hydro:1077
+												// @loc png.hydro:1078
 												t0 = mem64[stack + frame.l28]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0] = t0
-												// @loc png.hydro:1078
+												// @loc png.hydro:1079
 												t0 = mem64[stack + frame.l29]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1079
+												// @loc png.hydro:1080
 												t0 := r_s2
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1080
+												// @loc png.hydro:1081
 												t0 = mem64[stack + frame.l31]
 												t1 = 257
 												t0:32 *= t1:32
 												mem32[r_s0 + 12] = t0
 											else
-												// @loc png.hydro:1082
+												// @loc png.hydro:1083
 												t0 = mem64[stack + frame.l28]
 												mem32[r_s0] = t0
-												// @loc png.hydro:1083
+												// @loc png.hydro:1084
 												t0 = mem64[stack + frame.l29]
 												mem32[r_s0 + 4] = t0
-												// @loc png.hydro:1084
+												// @loc png.hydro:1085
 												t0 := r_s2
 												mem32[r_s0 + 8] = t0
-												// @loc png.hydro:1085
+												// @loc png.hydro:1086
 												t0 = mem64[stack + frame.l31]
 												mem32[r_s0 + 12] = t0
 											end
 										else
-											// @loc png.hydro:1087
+											// @loc png.hydro:1088
 											t0 = mem64[stack + frame.l5]
 											if t0 == 4 then
-												// @loc png.hydro:1088
+												// @loc png.hydro:1089
 												t0 = mem64[stack + frame.l6]
 												if t0 == 16 then
-													// @loc png.hydro:1089
+													// @loc png.hydro:1090
 													t0 := r_s3
 													t0 <<= 2
 													mem64[stack + frame.l32] = t0
-													// @loc png.hydro:1090
+													// @loc png.hydro:1091
 													a0 := r_s1
 													a1 = mem64[stack + frame.l32]
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													r_s2 := t0
-													// @loc png.hydro:1091
+													// @loc png.hydro:1092
 													a0 := r_s1
 													t0 = mem64[stack + frame.l32]
 													t0 += 2
@@ -4773,138 +4703,110 @@ contract _hydro_cb_44
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													mem64[stack + frame.l34] = t0
-													// @loc png.hydro:1092
+													// @loc png.hydro:1093
 													if r_s4 ~= 0 then
-														// @loc png.hydro:1093
-														t0 := r_s2
-														mem32[r_s0] = t0
 														// @loc png.hydro:1094
 														t0 := r_s2
-														mem32[r_s0 + 4] = t0
+														mem32[r_s0] = t0
 														// @loc png.hydro:1095
 														t0 := r_s2
-														mem32[r_s0 + 8] = t0
+														mem32[r_s0 + 4] = t0
 														// @loc png.hydro:1096
+														t0 := r_s2
+														mem32[r_s0 + 8] = t0
+														// @loc png.hydro:1097
 														t0 = mem64[stack + frame.l34]
 														mem32[r_s0 + 12] = t0
 													else
-														// @loc png.hydro:1098
-														t0 := r_s2
-														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
-														r_s2 := t0
 														// @loc png.hydro:1099
 														t0 := r_s2
-														mem32[r_s0] = t0
+														t1 = 255
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
+														r_s2 := t0
 														// @loc png.hydro:1100
 														t0 := r_s2
-														mem32[r_s0 + 4] = t0
+														mem32[r_s0] = t0
 														// @loc png.hydro:1101
 														t0 := r_s2
-														mem32[r_s0 + 8] = t0
+														mem32[r_s0 + 4] = t0
 														// @loc png.hydro:1102
+														t0 := r_s2
+														mem32[r_s0 + 8] = t0
+														// @loc png.hydro:1103
 														t0 = mem64[stack + frame.l34]
 														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
 														mem32[r_s0 + 12] = t0
 													end
 												else
-													// @loc png.hydro:1105
+													// @loc png.hydro:1106
 													t0 := r_s3
 													t0 <<= 1
 													mem64[stack + frame.l36] = t0
-													// @loc png.hydro:1106
+													// @loc png.hydro:1107
 													t0 = mem8[r_s1 + t0]
 													r_s2 := t0
-													// @loc png.hydro:1107
+													// @loc png.hydro:1108
 													t0 = mem64[stack + frame.l36]
 													t0 += 1
 													t0 = mem8[r_s1 + t0]
 													mem64[stack + frame.l38] = t0
-													// @loc png.hydro:1108
+													// @loc png.hydro:1109
 													if r_s4 ~= 0 then
-														// @loc png.hydro:1109
+														// @loc png.hydro:1110
 														t0 := r_s2
 														t1 = 257
 														t0:32 *= t1:32
 														mem64[stack + frame.l39] = t0
-														// @loc png.hydro:1110
-														mem32[r_s0] = t0
 														// @loc png.hydro:1111
-														t0 = mem64[stack + frame.l39]
-														mem32[r_s0 + 4] = t0
+														mem32[r_s0] = t0
 														// @loc png.hydro:1112
 														t0 = mem64[stack + frame.l39]
-														mem32[r_s0 + 8] = t0
+														mem32[r_s0 + 4] = t0
 														// @loc png.hydro:1113
+														t0 = mem64[stack + frame.l39]
+														mem32[r_s0 + 8] = t0
+														// @loc png.hydro:1114
 														t0 = mem64[stack + frame.l38]
 														t1 = 257
 														t0:32 *= t1:32
 														mem32[r_s0 + 12] = t0
 													else
-														// @loc png.hydro:1115
-														t0 := r_s2
-														mem32[r_s0] = t0
 														// @loc png.hydro:1116
 														t0 := r_s2
-														mem32[r_s0 + 4] = t0
+														mem32[r_s0] = t0
 														// @loc png.hydro:1117
 														t0 := r_s2
-														mem32[r_s0 + 8] = t0
+														mem32[r_s0 + 4] = t0
 														// @loc png.hydro:1118
+														t0 := r_s2
+														mem32[r_s0 + 8] = t0
+														// @loc png.hydro:1119
 														t0 = mem64[stack + frame.l38]
 														mem32[r_s0 + 12] = t0
 													end
 												end
 											else
-												// @loc png.hydro:1123
+												// @loc png.hydro:1124
 												t0 = mem64[stack + frame.l6]
 												if t0 == 16 then
-													// @loc png.hydro:1124
+													// @loc png.hydro:1125
 													t0 := r_s3
 													t0 <<= 3
 													r_s2 := t0
-													// @loc png.hydro:1125
+													// @loc png.hydro:1126
 													a0 := r_s1
 													a1 := r_s2
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													mem64[stack + frame.l41] = t0
-													// @loc png.hydro:1126
+													// @loc png.hydro:1127
 													a0 := r_s1
 													t0 := r_s2
 													t0 += 2
@@ -4912,7 +4814,7 @@ contract _hydro_cb_44
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													mem64[stack + frame.l42] = t0
-													// @loc png.hydro:1127
+													// @loc png.hydro:1128
 													a0 := r_s1
 													t0 := r_s2
 													t0 += 4
@@ -4920,7 +4822,7 @@ contract _hydro_cb_44
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													mem64[stack + frame.l43] = t0
-													// @loc png.hydro:1128
+													// @loc png.hydro:1129
 													a0 := r_s1
 													t0 := r_s2
 													t0 += 6
@@ -4928,166 +4830,110 @@ contract _hydro_cb_44
 													invoke _rd_u16_be
 													t0:32 := r0:32
 													r_s2 := t0
-													// @loc png.hydro:1129
+													// @loc png.hydro:1130
 													if r_s4 ~= 0 then
-														// @loc png.hydro:1130
+														// @loc png.hydro:1131
 														t0 = mem64[stack + frame.l41]
 														mem32[r_s0] = t0
-														// @loc png.hydro:1131
+														// @loc png.hydro:1132
 														t0 = mem64[stack + frame.l42]
 														mem32[r_s0 + 4] = t0
-														// @loc png.hydro:1132
+														// @loc png.hydro:1133
 														t0 = mem64[stack + frame.l43]
 														mem32[r_s0 + 8] = t0
-														// @loc png.hydro:1133
+														// @loc png.hydro:1134
 														t0 := r_s2
 														mem32[r_s0 + 12] = t0
 													else
-														// @loc png.hydro:1135
+														// @loc png.hydro:1136
 														t0 = mem64[stack + frame.l41]
 														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
 														mem32[r_s0] = t0
-														// @loc png.hydro:1136
+														// @loc png.hydro:1137
 														t0 = mem64[stack + frame.l42]
 														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
 														mem32[r_s0 + 4] = t0
-														// @loc png.hydro:1137
+														// @loc png.hydro:1138
 														t0 = mem64[stack + frame.l43]
 														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
 														mem32[r_s0 + 8] = t0
-														// @loc png.hydro:1138
+														// @loc png.hydro:1139
 														t0 := r_s2
 														t1 = 255
-														t0 *= t1
-														t1 = 32768
-														t0 += t1
-														movi @t1, 281479271743490
-														if_arch x86
-															mov rax, @t1
-															mul @t0
-															mov @t1, rdx
-														elseif_arch aarch64
-															umulh @t1, @t1, @t0
-														end
-														r0 := t0
-														r0 -= t1
-														r0 >>= 1
-														r0 += t1
-														r0 >>= 15
-														t0 := r0
-														t0:32 := t0:32
+														t0:32 *= t1:32
+														t1 = 32895
+														t0:32 += t1:32
+														t0 >>= 16
 														mem32[r_s0 + 12] = t0
 													end
 												else
-													// @loc png.hydro:1141
+													// @loc png.hydro:1142
 													t0 := r_s3
 													t0 <<= 2
 													r_s2 := t0
-													// @loc png.hydro:1142
+													// @loc png.hydro:1143
 													t0 = mem8[r_s1 + r_s2]
 													r_s3 := t0
-													// @loc png.hydro:1143
+													// @loc png.hydro:1144
 													t0 := r_s2
 													t0 += 1
 													t0 = mem8[r_s1 + t0]
 													mem64[stack + frame.l47] = t0
-													// @loc png.hydro:1144
+													// @loc png.hydro:1145
 													t0 := r_s2
 													t0 += 2
 													t0 = mem8[r_s1 + t0]
 													mem64[stack + frame.l48] = t0
-													// @loc png.hydro:1145
+													// @loc png.hydro:1146
 													t0 := r_s2
 													t0 += 3
 													t0 = mem8[r_s1 + t0]
 													r_s1 := t0
-													// @loc png.hydro:1146
+													// @loc png.hydro:1147
 													if r_s4 ~= 0 then
-														// @loc png.hydro:1147
+														// @loc png.hydro:1148
 														t0 := r_s3
 														t1 = 257
 														t0:32 *= t1:32
 														mem32[r_s0] = t0
-														// @loc png.hydro:1148
+														// @loc png.hydro:1149
 														t0 = mem64[stack + frame.l47]
 														t1 = 257
 														t0:32 *= t1:32
 														mem32[r_s0 + 4] = t0
-														// @loc png.hydro:1149
+														// @loc png.hydro:1150
 														t0 = mem64[stack + frame.l48]
 														t1 = 257
 														t0:32 *= t1:32
 														mem32[r_s0 + 8] = t0
-														// @loc png.hydro:1150
+														// @loc png.hydro:1151
 														t0 := r_s1
 														t1 = 257
 														t0:32 *= t1:32
 														mem32[r_s0 + 12] = t0
 													else
-														// @loc png.hydro:1152
+														// @loc png.hydro:1153
 														t0 := r_s3
 														mem32[r_s0] = t0
-														// @loc png.hydro:1153
+														// @loc png.hydro:1154
 														t0 = mem64[stack + frame.l47]
 														mem32[r_s0 + 4] = t0
-														// @loc png.hydro:1154
+														// @loc png.hydro:1155
 														t0 = mem64[stack + frame.l48]
 														mem32[r_s0 + 8] = t0
-														// @loc png.hydro:1155
+														// @loc png.hydro:1156
 														t0 := r_s1
 														mem32[r_s0 + 12] = t0
 													end
@@ -5096,19 +4942,19 @@ contract _hydro_cb_44
 										end
 									end
 								end
-								// @loc png.hydro:1159
+								// @loc png.hydro:1160
 								r0 = 0
 								.L92:
 							end
 							ret
 						end
 
-					// @hydro-local _store_pixel dst *u8 png.hydro 1162 1 1 0 8 7
-					// @hydro-local _store_pixel off u64 png.hydro 1162 1 2 0 8 7
-					// @hydro-local _store_pixel fmt u32 png.hydro 1162 1 3 0 4 7
-					// @hydro-local _store_pixel p const*_PngPixel png.hydro 1162 1 0 0 8 7
-					// @hydro-local _store_pixel luma u32 png.hydro 1173 1 3 0 4 6
-					// @loc png.hydro:1162
+					// @hydro-local _store_pixel dst *u8 png.hydro 1163 1 1 0 8 7
+					// @hydro-local _store_pixel off u64 png.hydro 1163 1 2 0 8 7
+					// @hydro-local _store_pixel fmt u32 png.hydro 1163 1 3 0 4 7
+					// @hydro-local _store_pixel p const*_PngPixel png.hydro 1163 1 0 0 8 7
+					// @hydro-local _store_pixel luma u32 png.hydro 1174 1 3 0 4 6
+					// @loc png.hydro:1163
 					align 4
 					_store_pixel:
 						do
@@ -5121,9 +4967,9 @@ contract _hydro_cb_44
 								r_s2 := a1
 								r_s3:32 := a2:32
 								r_s0 := a3
-								// @loc png.hydro:1163
+								// @loc png.hydro:1164
 								if r_s3 == 7 then
-									// @loc png.hydro:1164
+									// @loc png.hydro:1165
 									t0 = mem32[r_s0]
 									mem64[stack + frame.e0] = t0
 									t0:32 &= 255
@@ -5139,7 +4985,7 @@ contract _hydro_cb_44
 									t1 = mem64[stack + frame.e1]
 									mem8[t1] = t0
 									.L98:
-									// @loc png.hydro:1165
+									// @loc png.hydro:1166
 									t0 := r_s2
 									t0 += 2
 									mem64[stack + frame.e0] = t0
@@ -5164,7 +5010,7 @@ contract _hydro_cb_44
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									.L99:
-									// @loc png.hydro:1166
+									// @loc png.hydro:1167
 									t0 := r_s2
 									t0 += 4
 									mem64[stack + frame.e0] = t0
@@ -5189,7 +5035,7 @@ contract _hydro_cb_44
 									t1 = mem64[stack + frame.e2]
 									mem8[t1] = t0
 									.L100:
-									// @loc png.hydro:1167
+									// @loc png.hydro:1168
 									t0 := r_s2
 									t0 += 6
 									mem64[stack + frame.e0] = t0
@@ -5215,12 +5061,12 @@ contract _hydro_cb_44
 									mem8[t1] = t0
 									.L101:
 								else
-									// @loc png.hydro:1168
+									// @loc png.hydro:1169
 									if r_s3 == 2 then
-										// @loc png.hydro:1169
+										// @loc png.hydro:1170
 										t0 = mem32[r_s0]
 										mem8[r_s1 + r_s2] = t0
-										// @loc png.hydro:1170
+										// @loc png.hydro:1171
 										t0 := r_s2
 										t0 += 1
 										t1 := r_s1
@@ -5229,7 +5075,7 @@ contract _hydro_cb_44
 										t0 = mem32[r_s0 + 4]
 										t1 = mem64[stack + frame.e0]
 										mem8[t1] = t0
-										// @loc png.hydro:1171
+										// @loc png.hydro:1172
 										t0 := r_s2
 										t0 += 2
 										t1 := r_s1
@@ -5239,9 +5085,9 @@ contract _hydro_cb_44
 										t1 = mem64[stack + frame.e0]
 										mem8[t1] = t0
 									else
-										// @loc png.hydro:1172
+										// @loc png.hydro:1173
 										if r_s3 == 5 then
-											// @loc png.hydro:1173
+											// @loc png.hydro:1174
 											t0 = mem32[r_s0]
 											t1 = 77
 											t0:32 *= t1:32
@@ -5262,14 +5108,14 @@ contract _hydro_cb_44
 											t0:32 += 128
 											t0 >>= 8
 											r_s3 := t0
-											// @loc png.hydro:1174
+											// @loc png.hydro:1175
 											t0 := r_s3
 											mem8[r_s1 + r_s2] = t0
 										else
-											// @loc png.hydro:1177
+											// @loc png.hydro:1178
 											t0 = mem32[r_s0]
 											mem8[r_s1 + r_s2] = t0
-											// @loc png.hydro:1178
+											// @loc png.hydro:1179
 											t0 := r_s2
 											t0 += 1
 											t1 := r_s1
@@ -5278,7 +5124,7 @@ contract _hydro_cb_44
 											t0 = mem32[r_s0 + 4]
 											t1 = mem64[stack + frame.e0]
 											mem8[t1] = t0
-											// @loc png.hydro:1179
+											// @loc png.hydro:1180
 											t0 := r_s2
 											t0 += 2
 											t1 := r_s1
@@ -5287,7 +5133,7 @@ contract _hydro_cb_44
 											t0 = mem32[r_s0 + 8]
 											t1 = mem64[stack + frame.e0]
 											mem8[t1] = t0
-											// @loc png.hydro:1180
+											// @loc png.hydro:1181
 											t0 := r_s2
 											t0 += 3
 											t1 := r_s1
@@ -5304,22 +5150,22 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _expand_pass rows *u8 png.hydro 1184 0 0 8 8 3
-					// @hydro-local _expand_pass geom const*_PassGeom png.hydro 1184 1 1 0 8 7
-					// @hydro-local _expand_pass work const*_ExpandWork png.hydro 1184 1 2 0 8 7
-					// @hydro-local _expand_pass meta const*_PngMeta png.hydro 1185 1 0 0 8 6
-					// @hydro-local _expand_pass rc i32 png.hydro 1186 1 3 0 4 6
-					// @hydro-local _expand_pass py u32 png.hydro 1191 0 0 16 4 2
-					// @hydro-local _expand_pass row_off u64 png.hydro 1192 0 0 24 8 2
-					// @hydro-local _expand_pass px_val _PngPixel png.hydro 1193 0 0 64 16 2
-					// @hydro-local _expand_pass fw64 u64 png.hydro 1194 0 0 32 8 2
-					// @hydro-local _expand_pass dbpp u64 png.hydro 1195 0 0 40 8 2
-					// @hydro-local _expand_pass dy_coord u64 png.hydro 1197 1 0 0 8 6
-					// @hydro-local _expand_pass dst_row_off u64 png.hydro 1198 0 0 48 8 2
-					// @hydro-local _expand_pass cur_row const*u8 png.hydro 1199 0 0 56 8 2
-					// @hydro-local _expand_pass px u32 png.hydro 1200 1 0 0 4 6
-					// @hydro-local _expand_pass dx_coord u64 png.hydro 1206 1 4 0 8 6
-					// @loc png.hydro:1184
+					// @hydro-local _expand_pass rows *u8 png.hydro 1185 0 0 8 8 3
+					// @hydro-local _expand_pass geom const*_PassGeom png.hydro 1185 1 1 0 8 7
+					// @hydro-local _expand_pass work const*_ExpandWork png.hydro 1185 1 2 0 8 7
+					// @hydro-local _expand_pass meta const*_PngMeta png.hydro 1186 1 0 0 8 6
+					// @hydro-local _expand_pass rc i32 png.hydro 1187 1 3 0 4 6
+					// @hydro-local _expand_pass py u32 png.hydro 1192 0 0 16 4 2
+					// @hydro-local _expand_pass row_off u64 png.hydro 1193 0 0 24 8 2
+					// @hydro-local _expand_pass px_val _PngPixel png.hydro 1194 0 0 64 16 2
+					// @hydro-local _expand_pass fw64 u64 png.hydro 1195 0 0 32 8 2
+					// @hydro-local _expand_pass dbpp u64 png.hydro 1196 0 0 40 8 2
+					// @hydro-local _expand_pass dy_coord u64 png.hydro 1198 1 0 0 8 6
+					// @hydro-local _expand_pass dst_row_off u64 png.hydro 1199 0 0 48 8 2
+					// @hydro-local _expand_pass cur_row const*u8 png.hydro 1200 0 0 56 8 2
+					// @hydro-local _expand_pass px u32 png.hydro 1201 1 0 0 4 6
+					// @hydro-local _expand_pass dx_coord u64 png.hydro 1207 1 4 0 8 6
+					// @loc png.hydro:1185
 					align 4
 					_expand_pass:
 						do
@@ -5331,10 +5177,10 @@ contract _hydro_cb_44
 								mem64[stack + frame.l0] = a0
 								r_s1 := a1
 								r_s2 := a2
-								// @loc png.hydro:1185
+								// @loc png.hydro:1186
 								t0 = mem64[r_s2]
 								r_s0 := t0
-								// @loc png.hydro:1186
+								// @loc png.hydro:1187
 								a0 = mem64[stack + frame.l0]
 								t0 = mem32[r_s1 + 20]
 								a1 := t0
@@ -5346,33 +5192,33 @@ contract _hydro_cb_44
 								t0 := r0
 								t0 = sext32(t0)
 								r_s3 := t0
-								// @loc png.hydro:1187
+								// @loc png.hydro:1188
 								if r_s3 ~= 0 then
-									// @loc png.hydro:1188
+									// @loc png.hydro:1189
 									r0 := r_s3
 									goto .L102
 								end
-								// @loc png.hydro:1191
-								t0 = 0
-								mem64[stack + frame.l5] = t0
 								// @loc png.hydro:1192
 								t0 = 0
-								mem64[stack + frame.l6] = t0
+								mem64[stack + frame.l5] = t0
 								// @loc png.hydro:1193
+								t0 = 0
+								mem64[stack + frame.l6] = t0
 								// @loc png.hydro:1194
+								// @loc png.hydro:1195
 								t0 = mem32[r_s2 + 40]
 								mem64[stack + frame.l8] = t0
-								// @loc png.hydro:1195
+								// @loc png.hydro:1196
 								t0 = mem64[r_s2 + 32]
 								mem64[stack + frame.l9] = t0
-								// @loc png.hydro:1196
+								// @loc png.hydro:1197
 								.L103:
 								t0 = mem64[stack + frame.l5]
 								t1 = mem32[r_s1 + 20]
 								if t0 >=u t1 then
 									goto .L104
 								end
-								// @loc png.hydro:1197
+								// @loc png.hydro:1198
 								t0 = mem32[r_s1 + 4]
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l5]
@@ -5382,28 +5228,28 @@ contract _hydro_cb_44
 								t0 = mem64[stack + frame.e0]
 								t0:32 += t1:32
 								r_s0 := t0
-								// @loc png.hydro:1198
+								// @loc png.hydro:1199
 								t0 := r_s0
 								t1 = mem64[stack + frame.l8]
 								t0 *= t1
 								t1 = mem64[stack + frame.l9]
 								t0 *= t1
 								mem64[stack + frame.l11] = t0
-								// @loc png.hydro:1199
+								// @loc png.hydro:1200
 								t0 = mem64[stack + frame.l6]
 								t0 += 1
 								t1 = mem64[stack + frame.l0]
 								t0 += t1
 								mem64[stack + frame.l12] = t0
-								// @loc png.hydro:1200
-								r_s0 = 0
 								// @loc png.hydro:1201
+								r_s0 = 0
+								// @loc png.hydro:1202
 								.L105:
 								t0 = mem32[r_s1 + 16]
 								if r_s0 >=u t0 then
 									goto .L106
 								end
-								// @loc png.hydro:1202
+								// @loc png.hydro:1203
 								a0 = mem64[stack + frame.l12]
 								a1 := r_s0
 								a2 := r_s2
@@ -5413,13 +5259,13 @@ contract _hydro_cb_44
 								t0 := r0
 								t0 = sext32(t0)
 								r_s3 := t0
-								// @loc png.hydro:1203
+								// @loc png.hydro:1204
 								if r_s3 ~= 0 then
-									// @loc png.hydro:1204
+									// @loc png.hydro:1205
 									r0 := r_s3
 									goto .L102
 								end
-								// @loc png.hydro:1206
+								// @loc png.hydro:1207
 								t0 = mem32[r_s1]
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -5429,7 +5275,7 @@ contract _hydro_cb_44
 								t0 = mem64[stack + frame.e0]
 								t0:32 += t1:32
 								r_s4 := t0
-								// @loc png.hydro:1207
+								// @loc png.hydro:1208
 								t0 = mem64[r_s2 + 16]
 								a0 := t0
 								t0 := r_s4
@@ -5444,50 +5290,50 @@ contract _hydro_cb_44
 								addr_stack @t0, frame.l7
 								a3 := t0
 								invoke _store_pixel
-								// @loc png.hydro:1208
+								// @loc png.hydro:1209
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
 								goto .L105
 								.L106:
-								// @loc png.hydro:1210
+								// @loc png.hydro:1211
 								t0 = mem64[stack + frame.l6]
 								t0 += 1
 								t1 = mem64[r_s1 + 24]
 								t0 += t1
 								mem64[stack + frame.l6] = t0
-								// @loc png.hydro:1211
+								// @loc png.hydro:1212
 								t0 = mem64[stack + frame.l5]
 								t0:32 += 1
 								mem64[stack + frame.l5] = t0
 								goto .L103
 								.L104:
-								// @loc png.hydro:1213
+								// @loc png.hydro:1214
 								r0 = 0
 								.L102:
 							end
 							ret
 						end
 
-					// @hydro-local _collect_frame_zdata src const*u8 png.hydro 1216 1 4 0 8 7
-					// @hydro-local _collect_frame_zdata src_len u64 png.hydro 1216 0 0 8 8 3
-					// @hydro-local _collect_frame_zdata target_frame u32 png.hydro 1216 0 0 16 4 3
-					// @hydro-local _collect_frame_zdata dst_zdata *u8 png.hydro 1216 0 0 24 8 3
-					// @hydro-local _collect_frame_zdata zdata_cap usize png.hydro 1216 1 0 0 8 7
-					// @hydro-local _collect_frame_zdata pos u64 png.hydro 1217 1 2 0 8 6
-					// @hydro-local _collect_frame_zdata written u64 png.hydro 1218 1 1 0 8 6
-					// @hydro-local _collect_frame_zdata cap64 u64 png.hydro 1219 0 0 32 8 2
-					// @hydro-local _collect_frame_zdata seen_idat u32 png.hydro 1220 0 0 40 4 2
-					// @hydro-local _collect_frame_zdata fctl_count u32 png.hydro 1221 0 0 48 4 2
-					// @hydro-local _collect_frame_zdata use_idat u32 png.hydro 1222 0 0 56 4 2
-					// @hydro-local _collect_frame_zdata active_fdat u32 png.hydro 1223 0 0 64 4 2
-					// @hydro-local _collect_frame_zdata has_actl u32 png.hydro 1224 0 0 72 4 2
-					// @hydro-local _collect_frame_zdata clen u64 png.hydro 1230 1 0 0 8 6
-					// @hydro-local _collect_frame_zdata ctype u32 png.hydro 1234 1 3 0 4 6
-					// @hydro-local _collect_frame_zdata doff u64 png.hydro 1235 0 0 80 8 2
-					// @hydro-local _collect_frame_zdata idx u32 png.hydro 1243 0 0 88 4 2
-					// @hydro-local _collect_frame_zdata payload u64 png.hydro 1267 0 0 96 8 2
-					// @loc png.hydro:1216
+					// @hydro-local _collect_frame_zdata src const*u8 png.hydro 1217 1 4 0 8 7
+					// @hydro-local _collect_frame_zdata src_len u64 png.hydro 1217 0 0 8 8 3
+					// @hydro-local _collect_frame_zdata target_frame u32 png.hydro 1217 0 0 16 4 3
+					// @hydro-local _collect_frame_zdata dst_zdata *u8 png.hydro 1217 0 0 24 8 3
+					// @hydro-local _collect_frame_zdata zdata_cap usize png.hydro 1217 1 0 0 8 7
+					// @hydro-local _collect_frame_zdata pos u64 png.hydro 1218 1 2 0 8 6
+					// @hydro-local _collect_frame_zdata written u64 png.hydro 1219 1 1 0 8 6
+					// @hydro-local _collect_frame_zdata cap64 u64 png.hydro 1220 0 0 32 8 2
+					// @hydro-local _collect_frame_zdata seen_idat u32 png.hydro 1221 0 0 40 4 2
+					// @hydro-local _collect_frame_zdata fctl_count u32 png.hydro 1222 0 0 48 4 2
+					// @hydro-local _collect_frame_zdata use_idat u32 png.hydro 1223 0 0 56 4 2
+					// @hydro-local _collect_frame_zdata active_fdat u32 png.hydro 1224 0 0 64 4 2
+					// @hydro-local _collect_frame_zdata has_actl u32 png.hydro 1225 0 0 72 4 2
+					// @hydro-local _collect_frame_zdata clen u64 png.hydro 1231 1 0 0 8 6
+					// @hydro-local _collect_frame_zdata ctype u32 png.hydro 1235 1 3 0 4 6
+					// @hydro-local _collect_frame_zdata doff u64 png.hydro 1236 0 0 80 8 2
+					// @hydro-local _collect_frame_zdata idx u32 png.hydro 1244 0 0 88 4 2
+					// @hydro-local _collect_frame_zdata payload u64 png.hydro 1268 0 0 96 8 2
+					// @loc png.hydro:1217
 					align 4
 					_collect_frame_zdata:
 						do
@@ -5509,39 +5355,39 @@ contract _hydro_cb_44
 								t0:32 := a2:32
 								mem64[stack + frame.l2] = t0
 								mem64[stack + frame.l3] = a3
-								// @loc png.hydro:1217
-								r_s2 = 8
 								// @loc png.hydro:1218
-								r_s1 = 0
+								r_s2 = 8
 								// @loc png.hydro:1219
+								r_s1 = 0
+								// @loc png.hydro:1220
 								t0 := r_s0
 								mem64[stack + frame.l7] = t0
-								// @loc png.hydro:1220
-								t0 = 0
-								mem64[stack + frame.l8] = t0
 								// @loc png.hydro:1221
 								t0 = 0
-								mem64[stack + frame.l9] = t0
+								mem64[stack + frame.l8] = t0
 								// @loc png.hydro:1222
 								t0 = 0
-								mem64[stack + frame.l10] = t0
+								mem64[stack + frame.l9] = t0
 								// @loc png.hydro:1223
 								t0 = 0
-								mem64[stack + frame.l11] = t0
+								mem64[stack + frame.l10] = t0
 								// @loc png.hydro:1224
 								t0 = 0
+								mem64[stack + frame.l11] = t0
+								// @loc png.hydro:1225
+								t0 = 0
 								mem64[stack + frame.l12] = t0
-								// @loc png.hydro:1226
+								// @loc png.hydro:1227
 								.L108:
 								t0 = mem64[stack + frame.l1]
 								if r_s2 >=u t0 then
 									goto .L109
 								end
-								// @loc png.hydro:1227
+								// @loc png.hydro:1228
 								t0 = mem64[stack + frame.l1]
 								t0 -= r_s2
 								if t0 <u 12 then
-									// @loc png.hydro:1228
+									// @loc png.hydro:1229
 									t0 = 0
 									mem64[stack + frame.e0] = t0
 									movi @t0, 18446744073709551614
@@ -5549,13 +5395,13 @@ contract _hydro_cb_44
 									r0 = mem64[stack + frame.e0]
 									goto .L107
 								end
-								// @loc png.hydro:1230
+								// @loc png.hydro:1231
 								a0 := r_s4
 								a1 := r_s2
 								invoke _rd_u32_be
 								t0:32 := r0:32
 								r_s0 := t0
-								// @loc png.hydro:1231
+								// @loc png.hydro:1232
 								movi @t0, 2147483647
 								if r_s0 >u t0 then
 									goto .L111
@@ -5567,7 +5413,7 @@ contract _hydro_cb_44
 									goto .L110
 								end
 								.L111:
-								// @loc png.hydro:1232
+								// @loc png.hydro:1233
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								movi @t0, 18446744073709551614
@@ -5575,7 +5421,7 @@ contract _hydro_cb_44
 								r0 = mem64[stack + frame.e0]
 								goto .L107
 								.L110:
-								// @loc png.hydro:1234
+								// @loc png.hydro:1235
 								a0 := r_s4
 								t0 := r_s2
 								t0 += 4
@@ -5583,21 +5429,21 @@ contract _hydro_cb_44
 								invoke _rd_u32_be
 								t0:32 := r0:32
 								r_s3 := t0
-								// @loc png.hydro:1235
+								// @loc png.hydro:1236
 								t0 := r_s2
 								t0 += 8
 								mem64[stack + frame.l15] = t0
-								// @loc png.hydro:1237
+								// @loc png.hydro:1238
 								movi @t0, 1633899596
 								if r_s3 == t0 then
-									// @loc png.hydro:1238
+									// @loc png.hydro:1239
 									t0 = 1
 									mem64[stack + frame.l12] = t0
 								else
-									// @loc png.hydro:1239
+									// @loc png.hydro:1240
 									movi @t0, 1717785676
 									if r_s3 == t0 then
-										// @loc png.hydro:1240
+										// @loc png.hydro:1241
 										t0 = mem64[stack + frame.l12]
 										if t0 == 0 then
 											goto .L113
@@ -5606,7 +5452,7 @@ contract _hydro_cb_44
 											goto .L112
 										end
 										.L113:
-										// @loc png.hydro:1241
+										// @loc png.hydro:1242
 										t0 = 0
 										mem64[stack + frame.e0] = t0
 										movi @t0, 18446744073709551614
@@ -5614,21 +5460,21 @@ contract _hydro_cb_44
 										r0 = mem64[stack + frame.e0]
 										goto .L107
 										.L112:
-										// @loc png.hydro:1243
+										// @loc png.hydro:1244
 										t0 = mem64[stack + frame.l9]
 										mem64[stack + frame.l16] = t0
-										// @loc png.hydro:1244
+										// @loc png.hydro:1245
 										t0 = mem64[stack + frame.l9]
 										t0:32 += 1
 										mem64[stack + frame.l9] = t0
-										// @loc png.hydro:1245
+										// @loc png.hydro:1246
 										t0 = 0
 										mem64[stack + frame.l11] = t0
-										// @loc png.hydro:1246
+										// @loc png.hydro:1247
 										t0 = mem64[stack + frame.l16]
 										t1 = mem64[stack + frame.l2]
 										if t0 == t1 then
-											// @loc png.hydro:1247
+											// @loc png.hydro:1248
 											t0 = mem64[stack + frame.l8]
 											if t0 ~= 0 then
 												goto .L114
@@ -5637,24 +5483,24 @@ contract _hydro_cb_44
 											if t0 ~= 0 then
 												goto .L114
 											end
-											// @loc png.hydro:1248
+											// @loc png.hydro:1249
 											t0 = 1
 											mem64[stack + frame.l10] = t0
 											goto .L115
 											.L114:
-											// @loc png.hydro:1250
+											// @loc png.hydro:1251
 											t0 = 1
 											mem64[stack + frame.l11] = t0
 											.L115:
 										end
 									else
-										// @loc png.hydro:1253
+										// @loc png.hydro:1254
 										movi @t0, 1229209940
 										if r_s3 == t0 then
-											// @loc png.hydro:1254
+											// @loc png.hydro:1255
 											t0 = 1
 											mem64[stack + frame.l8] = t0
-											// @loc png.hydro:1255
+											// @loc png.hydro:1256
 											t0 = mem64[stack + frame.l10]
 											if t0 ~= 0 then
 												goto .L117
@@ -5668,11 +5514,11 @@ contract _hydro_cb_44
 												goto .L116
 											end
 											.L117:
-											// @loc png.hydro:1256
+											// @loc png.hydro:1257
 											t0 = mem64[stack + frame.l7]
 											t0 -= r_s1
 											if r_s0 >u t0 then
-												// @loc png.hydro:1257
+												// @loc png.hydro:1258
 												t0 = 0
 												mem64[stack + frame.e0] = t0
 												movi @t0, 18446744073709551612
@@ -5680,7 +5526,7 @@ contract _hydro_cb_44
 												r0 = mem64[stack + frame.e0]
 												goto .L107
 											end
-											// @loc png.hydro:1259
+											// @loc png.hydro:1260
 											t0 := r_s1
 											t1 = mem64[stack + frame.l3]
 											t0 += t1
@@ -5691,16 +5537,16 @@ contract _hydro_cb_44
 											a1 := t0
 											a2 := r_s0
 											invoke _copy_bytes
-											// @loc png.hydro:1260
+											// @loc png.hydro:1261
 											t0 := r_s1
 											t0 += r_s0
 											r_s1 := t0
 											.L116:
 										else
-											// @loc png.hydro:1262
+											// @loc png.hydro:1263
 											movi @t0, 1717846356
 											if r_s3 == t0 then
-												// @loc png.hydro:1263
+												// @loc png.hydro:1264
 												t0 = mem64[stack + frame.l12]
 												if t0 == 0 then
 													goto .L119
@@ -5717,7 +5563,7 @@ contract _hydro_cb_44
 													goto .L118
 												end
 												.L119:
-												// @loc png.hydro:1264
+												// @loc png.hydro:1265
 												t0 = 0
 												mem64[stack + frame.e0] = t0
 												movi @t0, 18446744073709551614
@@ -5725,20 +5571,20 @@ contract _hydro_cb_44
 												r0 = mem64[stack + frame.e0]
 												goto .L107
 												.L118:
-												// @loc png.hydro:1266
+												// @loc png.hydro:1267
 												t0 = mem64[stack + frame.l11]
 												if t0 ~= 0 then
-													// @loc png.hydro:1267
+													// @loc png.hydro:1268
 													t0 := r_s0
 													t0 -= 4
 													mem64[stack + frame.l17] = t0
-													// @loc png.hydro:1268
+													// @loc png.hydro:1269
 													t0 = mem64[stack + frame.l7]
 													t0 -= r_s1
 													t1 := t0
 													t0 = mem64[stack + frame.l17]
 													if t0 >u t1 then
-														// @loc png.hydro:1269
+														// @loc png.hydro:1270
 														t0 = 0
 														mem64[stack + frame.e0] = t0
 														movi @t0, 18446744073709551612
@@ -5746,7 +5592,7 @@ contract _hydro_cb_44
 														r0 = mem64[stack + frame.e0]
 														goto .L107
 													end
-													// @loc png.hydro:1271
+													// @loc png.hydro:1272
 													t0 := r_s1
 													t1 = mem64[stack + frame.l3]
 													t0 += t1
@@ -5758,31 +5604,31 @@ contract _hydro_cb_44
 													a1 := t0
 													a2 = mem64[stack + frame.l17]
 													invoke _copy_bytes
-													// @loc png.hydro:1272
+													// @loc png.hydro:1273
 													t0 := r_s1
 													t1 = mem64[stack + frame.l17]
 													t0 += t1
 													r_s1 := t0
 												end
 											else
-												// @loc png.hydro:1274
+												// @loc png.hydro:1275
 												movi @t0, 1229278788
 												if r_s3 == t0 then
-													// @loc png.hydro:1275
+													// @loc png.hydro:1276
 													goto .L109
 												end
 											end
 										end
 									end
 								end
-								// @loc png.hydro:1278
+								// @loc png.hydro:1279
 								t0 := r_s2
 								t0 += 12
 								t0 += r_s0
 								r_s2 := t0
 								goto .L108
 								.L109:
-								// @loc png.hydro:1280
+								// @loc png.hydro:1281
 								t0 := r_s1
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -5793,9 +5639,9 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local probe src const*u8 png.hydro 1287 1 0 0 8 7
-					// @hydro-local probe src_len usize png.hydro 1287 1 1 0 8 7
-					// @loc png.hydro:1287
+					// @hydro-local probe src const*u8 png.hydro 1288 1 0 0 8 7
+					// @hydro-local probe src_len usize png.hydro 1288 1 1 0 8 7
+					// @loc png.hydro:1288
 					align 4
 					probe:
 						do
@@ -5806,7 +5652,7 @@ contract _hydro_cb_44
 							frame save abi.lr, abi.s0, abi.s1, align 16
 								r_s0 := a0
 								r_s1 := a1
-								// @loc png.hydro:1288
+								// @loc png.hydro:1289
 								a0 := r_s0
 								t0 := r_s1
 								a1 := t0
@@ -5816,12 +5662,12 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local decode_header src const*u8 png.hydro 1291 1 0 0 8 7
-					// @hydro-local decode_header src_len usize png.hydro 1291 1 2 0 8 7
-					// @hydro-local decode_header out_info *it.ImageInfo png.hydro 1291 1 1 0 8 7
-					// @hydro-local decode_header meta _PngMeta png.hydro 1295 0 0 0 208 2
-					// @hydro-local decode_header rc i32 png.hydro 1296 1 0 0 4 6
-					// @loc png.hydro:1291
+					// @hydro-local decode_header src const*u8 png.hydro 1292 1 0 0 8 7
+					// @hydro-local decode_header src_len usize png.hydro 1292 1 2 0 8 7
+					// @hydro-local decode_header out_info *it.ImageInfo png.hydro 1292 1 1 0 8 7
+					// @hydro-local decode_header meta _PngMeta png.hydro 1296 0 0 0 208 2
+					// @hydro-local decode_header rc i32 png.hydro 1297 1 0 0 4 6
+					// @loc png.hydro:1292
 					align 4
 					decode_header:
 						do
@@ -5833,7 +5679,7 @@ contract _hydro_cb_44
 								r_s0 := a0
 								r_s2 := a1
 								r_s1 := a2
-								// @loc png.hydro:1292
+								// @loc png.hydro:1293
 								if r_s0 == 0 then
 									goto .L123
 								end
@@ -5841,13 +5687,13 @@ contract _hydro_cb_44
 									goto .L122
 								end
 								.L123:
-								// @loc png.hydro:1293
+								// @loc png.hydro:1294
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L121
 								.L122:
-								// @loc png.hydro:1295
 								// @loc png.hydro:1296
+								// @loc png.hydro:1297
 								a0 := r_s0
 								t0 := r_s2
 								a1 := t0
@@ -5858,55 +5704,55 @@ contract _hydro_cb_44
 								t0 := r0
 								t0 = sext32(t0)
 								r_s0 := t0
-								// @loc png.hydro:1297
+								// @loc png.hydro:1298
 								if r_s0 ~= 0 then
-									// @loc png.hydro:1298
+									// @loc png.hydro:1299
 									r0 := r_s0
 									goto .L121
 								end
-								// @loc png.hydro:1300
+								// @loc png.hydro:1301
 								addr_stack @t0, frame.l3
 								a0 := t0
 								a1 := r_s1
 								invoke _fill_image_info
-								// @loc png.hydro:1301
+								// @loc png.hydro:1302
 								r0 = 0
 								.L121:
 							end
 							ret
 						end
 
-					// @hydro-local decode desc const*it.DecodeDesc png.hydro 1304 1 2 0 8 7
-					// @hydro-local decode src const*u8 png.hydro 1308 0 0 16 8 2
-					// @hydro-local decode src_len u64 png.hydro 1309 0 0 24 8 2
-					// @hydro-local decode dst *u8 png.hydro 1310 0 0 32 8 2
-					// @hydro-local decode dst_cap u64 png.hydro 1311 0 0 40 8 2
-					// @hydro-local decode scratch *u8 png.hydro 1312 1 0 0 8 6
-					// @hydro-local decode scratch_len u64 png.hydro 1313 0 0 48 8 2
-					// @hydro-local decode fmt u32 png.hydro 1319 1 4 0 4 6
-					// @hydro-local decode dst_bpp u64 png.hydro 1323 0 0 56 8 2
-					// @hydro-local decode meta _PngMeta png.hydro 1336 0 0 112 208 2
-					// @hydro-local decode rc i32 png.hydro 1337 1 1 0 4 6
-					// @hydro-local decode fw u32 png.hydro 1349 0 0 64 4 2
-					// @hydro-local decode fh u32 png.hydro 1350 0 0 72 4 2
-					// @hydro-local decode pixels u64 png.hydro 1351 1 3 0 8 6
-					// @hydro-local decode need_dst u64 png.hydro 1355 1 3 0 8 6
-					// @hydro-local decode frame_inf u64 png.hydro 1360 0 0 80 8 2
-					// @hydro-local decode inf_rc i32 png.hydro 1360 1 3 0 4 6
-					// @hydro-local decode zdata_off u64 png.hydro 1367 0 0 88 8 2
-					// @hydro-local decode need_scratch u64 png.hydro 1371 1 3 0 8 6
-					// @hydro-local decode ti u64 png.hydro 1380 1 3 0 8 6
-					// @hydro-local decode zwritten u64 png.hydro 1390 1 3 0 8 6
-					// @hydro-local decode zrc i32 png.hydro 1390 0 0 96 4 2
-					// @hydro-local decode inf_out usize png.hydro 1399 1 3 0 8 6
-					// @hydro-local decode inf_ok bool png.hydro 1399 0 0 104 1 2
-					// @hydro-local decode work _ExpandWork png.hydro 1411 0 0 320 56 2
-					// @hydro-local decode geom _PassGeom png.hydro 1422 0 0 376 32 2
-					// @hydro-local decode pass_off u64 png.hydro 1435 1 4 0 8 6
-					// @hydro-local decode pass_idx u32 png.hydro 1436 1 3 0 4 6
-					// @hydro-local decode geom _PassGeom png.hydro 1437 0 0 408 32 2
-					// @hydro-local decode fout *it.FrameInfo png.hydro 1457 1 0 0 8 6
-					// @loc png.hydro:1304
+					// @hydro-local decode desc const*it.DecodeDesc png.hydro 1305 1 2 0 8 7
+					// @hydro-local decode src const*u8 png.hydro 1309 0 0 16 8 2
+					// @hydro-local decode src_len u64 png.hydro 1310 0 0 24 8 2
+					// @hydro-local decode dst *u8 png.hydro 1311 0 0 32 8 2
+					// @hydro-local decode dst_cap u64 png.hydro 1312 0 0 40 8 2
+					// @hydro-local decode scratch *u8 png.hydro 1313 1 0 0 8 6
+					// @hydro-local decode scratch_len u64 png.hydro 1314 0 0 48 8 2
+					// @hydro-local decode fmt u32 png.hydro 1320 1 4 0 4 6
+					// @hydro-local decode dst_bpp u64 png.hydro 1324 0 0 56 8 2
+					// @hydro-local decode meta _PngMeta png.hydro 1337 0 0 112 208 2
+					// @hydro-local decode rc i32 png.hydro 1338 1 1 0 4 6
+					// @hydro-local decode fw u32 png.hydro 1350 0 0 64 4 2
+					// @hydro-local decode fh u32 png.hydro 1351 0 0 72 4 2
+					// @hydro-local decode pixels u64 png.hydro 1352 1 3 0 8 6
+					// @hydro-local decode need_dst u64 png.hydro 1356 1 3 0 8 6
+					// @hydro-local decode frame_inf u64 png.hydro 1361 0 0 80 8 2
+					// @hydro-local decode inf_rc i32 png.hydro 1361 1 3 0 4 6
+					// @hydro-local decode zdata_off u64 png.hydro 1368 0 0 88 8 2
+					// @hydro-local decode need_scratch u64 png.hydro 1372 1 3 0 8 6
+					// @hydro-local decode ti u64 png.hydro 1381 1 3 0 8 6
+					// @hydro-local decode zwritten u64 png.hydro 1391 1 3 0 8 6
+					// @hydro-local decode zrc i32 png.hydro 1391 0 0 96 4 2
+					// @hydro-local decode inf_out usize png.hydro 1400 1 3 0 8 6
+					// @hydro-local decode inf_ok bool png.hydro 1400 0 0 104 1 2
+					// @hydro-local decode work _ExpandWork png.hydro 1412 0 0 320 56 2
+					// @hydro-local decode geom _PassGeom png.hydro 1423 0 0 376 32 2
+					// @hydro-local decode pass_off u64 png.hydro 1436 1 4 0 8 6
+					// @hydro-local decode pass_idx u32 png.hydro 1437 1 3 0 4 6
+					// @hydro-local decode geom _PassGeom png.hydro 1438 0 0 408 32 2
+					// @hydro-local decode fout *it.FrameInfo png.hydro 1458 1 0 0 8 6
+					// @loc png.hydro:1305
 					align 4
 					decode:
 						do
@@ -5916,32 +5762,32 @@ contract _hydro_cb_44
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l8: u64, l11: u64, l12: u64, l15: u64, l17: u64, l21: u64, l23: u64, l9: u8[208], l24: u8[56], l25: u8[32], l28: u8[32]), outargs 48, align 16
 								r_s2 := a0
-								// @loc png.hydro:1305
+								// @loc png.hydro:1306
 								if r_s2 == 0 then
-									// @loc png.hydro:1306
+									// @loc png.hydro:1307
 									movi @t0, 18446744073709551615
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1308
+								// @loc png.hydro:1309
 								t0 = mem64[r_s2]
 								mem64[stack + frame.l1] = t0
-								// @loc png.hydro:1309
+								// @loc png.hydro:1310
 								t0 = mem64[r_s2 + 8]
 								mem64[stack + frame.l2] = t0
-								// @loc png.hydro:1310
+								// @loc png.hydro:1311
 								t0 = mem64[r_s2 + 16]
 								mem64[stack + frame.l3] = t0
-								// @loc png.hydro:1311
+								// @loc png.hydro:1312
 								t0 = mem64[r_s2 + 24]
 								mem64[stack + frame.l4] = t0
-								// @loc png.hydro:1312
+								// @loc png.hydro:1313
 								t0 = mem64[r_s2 + 32]
 								r_s0 := t0
-								// @loc png.hydro:1313
+								// @loc png.hydro:1314
 								t0 = mem64[r_s2 + 40]
 								mem64[stack + frame.l6] = t0
-								// @loc png.hydro:1315
+								// @loc png.hydro:1316
 								t0 = mem64[stack + frame.l1]
 								if t0 == 0 then
 									goto .L126
@@ -5954,47 +5800,47 @@ contract _hydro_cb_44
 									goto .L125
 								end
 								.L126:
-								// @loc png.hydro:1316
+								// @loc png.hydro:1317
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L124
 								.L125:
-								// @loc png.hydro:1319
+								// @loc png.hydro:1320
 								t0 = mem32[r_s2 + 68]
 								r_s4 := t0
-								// @loc png.hydro:1320
+								// @loc png.hydro:1321
 								if r_s4 == 0 then
-									// @loc png.hydro:1321
+									// @loc png.hydro:1322
 									r_s4 = 1
 								end
-								// @loc png.hydro:1323
+								// @loc png.hydro:1324
 								t0 = 0
 								mem64[stack + frame.l8] = t0
-								// @loc png.hydro:1324
+								// @loc png.hydro:1325
 								if r_s4 == 1 then
-									// @loc png.hydro:1325
+									// @loc png.hydro:1326
 									t0 = 4
 									mem64[stack + frame.l8] = t0
 								else
-									// @loc png.hydro:1326
+									// @loc png.hydro:1327
 									if r_s4 == 7 then
-										// @loc png.hydro:1327
+										// @loc png.hydro:1328
 										t0 = 8
 										mem64[stack + frame.l8] = t0
 									else
-										// @loc png.hydro:1328
+										// @loc png.hydro:1329
 										if r_s4 == 2 then
-											// @loc png.hydro:1329
+											// @loc png.hydro:1330
 											t0 = 3
 											mem64[stack + frame.l8] = t0
 										else
-											// @loc png.hydro:1330
+											// @loc png.hydro:1331
 											if r_s4 == 5 then
-												// @loc png.hydro:1331
+												// @loc png.hydro:1332
 												t0 = 1
 												mem64[stack + frame.l8] = t0
 											else
-												// @loc png.hydro:1333
+												// @loc png.hydro:1334
 												movi @t0, 18446744073709551613
 												r0 := t0
 												goto .L124
@@ -6002,8 +5848,8 @@ contract _hydro_cb_44
 										end
 									end
 								end
-								// @loc png.hydro:1336
 								// @loc png.hydro:1337
+								// @loc png.hydro:1338
 								a0 = mem64[stack + frame.l1]
 								a1 = mem64[stack + frame.l2]
 								t0 = mem32[r_s2 + 64]
@@ -6014,13 +5860,13 @@ contract _hydro_cb_44
 								t0 := r0
 								t0 = sext32(t0)
 								r_s1 := t0
-								// @loc png.hydro:1338
+								// @loc png.hydro:1339
 								if r_s1 ~= 0 then
-									// @loc png.hydro:1339
+									// @loc png.hydro:1340
 									r0 := r_s1
 									goto .L124
 								end
-								// @loc png.hydro:1342
+								// @loc png.hydro:1343
 								t0 = mem32[r_s2 + 64]
 								mem64[stack + frame.e0] = t0
 								addr_stack @t0, frame.l9
@@ -6036,29 +5882,29 @@ contract _hydro_cb_44
 									goto .L127
 								end
 								.L128:
-								// @loc png.hydro:1343
+								// @loc png.hydro:1344
 								movi @t0, 18446744073709551609
 								r0 := t0
 								goto .L124
 								.L127:
-								// @loc png.hydro:1345
+								// @loc png.hydro:1346
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 200]
 								if t0 == 0 then
-									// @loc png.hydro:1346
+									// @loc png.hydro:1347
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1349
+								// @loc png.hydro:1350
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 180]
 								mem64[stack + frame.l11] = t0
-								// @loc png.hydro:1350
+								// @loc png.hydro:1351
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 184]
 								mem64[stack + frame.l12] = t0
-								// @loc png.hydro:1351
+								// @loc png.hydro:1352
 								t0 = mem64[stack + frame.l11]
 								mem64[stack + frame.e0] = t0
 								t0 = mem64[stack + frame.l12]
@@ -6066,7 +5912,7 @@ contract _hydro_cb_44
 								t0 = mem64[stack + frame.e0]
 								t0 *= t1
 								r_s3 := t0
-								// @loc png.hydro:1352
+								// @loc png.hydro:1353
 								movi @t0, 18446744073709551615
 								t1 = mem64[stack + frame.l8]
 								if t1 == 0 then
@@ -6082,25 +5928,25 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s3 >u t0 then
-									// @loc png.hydro:1353
+									// @loc png.hydro:1354
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1355
+								// @loc png.hydro:1356
 								t0 := r_s3
 								t1 = mem64[stack + frame.l8]
 								t0 *= t1
 								r_s3 := t0
-								// @loc png.hydro:1356
+								// @loc png.hydro:1357
 								t0 = mem64[stack + frame.l4]
 								if t0 <u r_s3 then
-									// @loc png.hydro:1357
+									// @loc png.hydro:1358
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1360
+								// @loc png.hydro:1361
 								a0 = mem64[stack + frame.l11]
 								a1 = mem64[stack + frame.l12]
 								addr_stack @t0, frame.l9
@@ -6114,27 +5960,27 @@ contract _hydro_cb_44
 								t0 := r1
 								t0 = sext32(t0)
 								r_s3 := t0
-								// @loc png.hydro:1361
+								// @loc png.hydro:1362
 								if r_s3 ~= 0 then
-									// @loc png.hydro:1362
+									// @loc png.hydro:1363
 									r0 := r_s3
 									goto .L124
 								end
-								// @loc png.hydro:1364
+								// @loc png.hydro:1365
 								t0 = mem64[stack + frame.l15]
 								movi @t1, 18446744073709542399
 								if t0 >u t1 then
-									// @loc png.hydro:1365
+									// @loc png.hydro:1366
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1367
+								// @loc png.hydro:1368
 								t0 = 9216
 								t1 = mem64[stack + frame.l15]
 								t0 += t1
 								mem64[stack + frame.l17] = t0
-								// @loc png.hydro:1368
+								// @loc png.hydro:1369
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 200]
 								t1 := t0
@@ -6143,31 +5989,31 @@ contract _hydro_cb_44
 								t1 := t0
 								t0 = mem64[stack + frame.l17]
 								if t0 >u t1 then
-									// @loc png.hydro:1369
+									// @loc png.hydro:1370
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1371
+								// @loc png.hydro:1372
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 200]
 								t1 := t0
 								t0 = mem64[stack + frame.l17]
 								t0 += t1
 								r_s3 := t0
-								// @loc png.hydro:1372
+								// @loc png.hydro:1373
 								t0 = mem64[stack + frame.l6]
 								if t0 <u r_s3 then
-									// @loc png.hydro:1373
+									// @loc png.hydro:1374
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1377
+								// @loc png.hydro:1378
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 32]
 								if t0 ~= 0 then
-									// @loc png.hydro:1378
+									// @loc png.hydro:1379
 									t0 = 8192
 									t1 := r_s0
 									t0 += t1
@@ -6184,26 +6030,26 @@ contract _hydro_cb_44
 									a2 := t0
 									invoke _copy_bytes
 								end
-								// @loc png.hydro:1380
-								r_s3 = 0
 								// @loc png.hydro:1381
+								r_s3 = 0
+								// @loc png.hydro:1382
 								.L129:
 								if r_s3 >=u 256 then
 									goto .L130
 								end
-								// @loc png.hydro:1382
+								// @loc png.hydro:1383
 								t0 = 8960
 								t0 += r_s3
 								t1 := t0
 								t0 = 255
 								mem8[r_s0 + t1] = t0
-								// @loc png.hydro:1383
+								// @loc png.hydro:1384
 								t0 := r_s3
 								t0 += 1
 								r_s3 := t0
 								goto .L129
 								.L130:
-								// @loc png.hydro:1385
+								// @loc png.hydro:1386
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 12]
 								if t0 ~= 3 then
@@ -6214,7 +6060,7 @@ contract _hydro_cb_44
 								if t0 == 0 then
 									goto .L131
 								end
-								// @loc png.hydro:1386
+								// @loc png.hydro:1387
 								t0 = 8960
 								t1 := r_s0
 								t0 += t1
@@ -6229,7 +6075,7 @@ contract _hydro_cb_44
 								a2 := t0
 								invoke _copy_bytes
 								.L131:
-								// @loc png.hydro:1390
+								// @loc png.hydro:1391
 								a0 = mem64[stack + frame.l1]
 								a1 = mem64[stack + frame.l2]
 								t0 = mem32[r_s2 + 64]
@@ -6252,23 +6098,23 @@ contract _hydro_cb_44
 								t0 := r1
 								t0 = sext32(t0)
 								mem64[stack + frame.l21] = t0
-								// @loc png.hydro:1391
+								// @loc png.hydro:1392
 								if t0 ~= 0 then
-									// @loc png.hydro:1392
+									// @loc png.hydro:1393
 									t0 = mem64[stack + frame.l21]
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1394
+								// @loc png.hydro:1395
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 200]
 								if r_s3 ~= t0 then
-									// @loc png.hydro:1395
+									// @loc png.hydro:1396
 									movi @t0, 18446744073709551614
 									r0 := t0
 									goto .L124
 								end
-								// @loc png.hydro:1399
+								// @loc png.hydro:1400
 								t0 = mem64[stack + frame.l17]
 								t1 := r_s0
 								t0 += t1
@@ -6292,7 +6138,7 @@ contract _hydro_cb_44
 								invoke deflate.zlib_decompress
 								r_s3 := r0
 								mem64[stack + frame.l23] = r1
-								// @loc png.hydro:1406
+								// @loc png.hydro:1407
 								t0 := r1
 								if t0 == 0 then
 									goto .L133
@@ -6303,101 +6149,101 @@ contract _hydro_cb_44
 									goto .L132
 								end
 								.L133:
-								// @loc png.hydro:1407
+								// @loc png.hydro:1408
 								movi @t0, 18446744073709551614
 								r0 := t0
 								goto .L124
 								.L132:
-								// @loc png.hydro:1411
 								// @loc png.hydro:1412
+								// @loc png.hydro:1413
 								addr_stack @t0, frame.l24
 								mem64[stack + frame.e0] = t0
 								addr_stack @t0, frame.l9
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc png.hydro:1413
+								// @loc png.hydro:1414
 								addr_stack @t0, frame.l24
 								t0 += 8
 								t1 := t0
 								t0 := r_s0
 								mem64[t1] = t0
-								// @loc png.hydro:1414
+								// @loc png.hydro:1415
 								addr_stack @t0, frame.l24
 								t0 += 16
 								t1 := t0
 								t0 = mem64[stack + frame.l3]
 								mem64[t1] = t0
-								// @loc png.hydro:1415
+								// @loc png.hydro:1416
 								addr_stack @t0, frame.l24
 								t0 += 24
 								t1 := t0
 								t0 := r_s4
 								mem32[t1] = t0
-								// @loc png.hydro:1416
+								// @loc png.hydro:1417
 								addr_stack @t0, frame.l24
 								t0 += 32
 								t1 := t0
 								t0 = mem64[stack + frame.l8]
 								mem64[t1] = t0
-								// @loc png.hydro:1417
+								// @loc png.hydro:1418
 								addr_stack @t0, frame.l24
 								t0 += 40
 								t1 := t0
 								t0 = mem64[stack + frame.l11]
 								mem32[t1] = t0
-								// @loc png.hydro:1418
+								// @loc png.hydro:1419
 								addr_stack @t0, frame.l24
 								t0 += 44
 								t1 := t0
 								t0 = mem64[stack + frame.l12]
 								mem32[t1] = t0
-								// @loc png.hydro:1419
+								// @loc png.hydro:1420
 								addr_stack @t0, frame.l24
 								t0 += 48
 								t1 := t0
 								t0 = 0
 								mem32[t1] = t0
-								// @loc png.hydro:1421
+								// @loc png.hydro:1422
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 16]
 								if t0 == 0 then
-									// @loc png.hydro:1422
 									// @loc png.hydro:1423
-									addr_stack @t0, frame.l25
-									t1 := t0
-									t0 = 0
-									mem32[t1] = t0
 									// @loc png.hydro:1424
 									addr_stack @t0, frame.l25
-									t0 += 4
 									t1 := t0
 									t0 = 0
 									mem32[t1] = t0
 									// @loc png.hydro:1425
 									addr_stack @t0, frame.l25
-									t0 += 8
+									t0 += 4
 									t1 := t0
-									t0 = 1
+									t0 = 0
 									mem32[t1] = t0
 									// @loc png.hydro:1426
 									addr_stack @t0, frame.l25
-									t0 += 12
+									t0 += 8
 									t1 := t0
 									t0 = 1
 									mem32[t1] = t0
 									// @loc png.hydro:1427
 									addr_stack @t0, frame.l25
+									t0 += 12
+									t1 := t0
+									t0 = 1
+									mem32[t1] = t0
+									// @loc png.hydro:1428
+									addr_stack @t0, frame.l25
 									t0 += 16
 									t1 := t0
 									t0 = mem64[stack + frame.l11]
 									mem32[t1] = t0
-									// @loc png.hydro:1428
+									// @loc png.hydro:1429
 									addr_stack @t0, frame.l25
 									t0 += 20
 									t1 := t0
 									t0 = mem64[stack + frame.l12]
 									mem32[t1] = t0
-									// @loc png.hydro:1429
+									// @loc png.hydro:1430
 									addr_stack @t0, frame.l25
 									t0 += 24
 									mem64[stack + frame.e0] = t0
@@ -6412,7 +6258,7 @@ contract _hydro_cb_44
 									t0 >>= 3
 									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
-									// @loc png.hydro:1430
+									// @loc png.hydro:1431
 									t0 = 9216
 									t1 := r_s0
 									t0 += t1
@@ -6425,31 +6271,31 @@ contract _hydro_cb_44
 									t0 := r0
 									t0 = sext32(t0)
 									r_s1 := t0
-									// @loc png.hydro:1431
+									// @loc png.hydro:1432
 									if r_s1 ~= 0 then
-										// @loc png.hydro:1432
+										// @loc png.hydro:1433
 										r0 := r_s1
 										goto .L124
 									end
 								else
-									// @loc png.hydro:1435
-									r_s4 = 9216
 									// @loc png.hydro:1436
-									r_s3 = 0
+									r_s4 = 9216
 									// @loc png.hydro:1437
+									r_s3 = 0
 									// @loc png.hydro:1438
+									// @loc png.hydro:1439
 									.L134:
 									if r_s3 >=u 7 then
 										goto .L135
 									end
-									// @loc png.hydro:1439
+									// @loc png.hydro:1440
 									a0 := r_s3
 									a1 = mem64[stack + frame.l11]
 									a2 = mem64[stack + frame.l12]
 									addr_stack @t0, frame.l28
 									a3 := t0
 									invoke _adam7_pass_geom
-									// @loc png.hydro:1440
+									// @loc png.hydro:1441
 									addr_stack @t0, frame.l28
 									t0 = mem32[t0 + 16]
 									if t0 <=u 0 then
@@ -6460,7 +6306,7 @@ contract _hydro_cb_44
 									if t0 <=u 0 then
 										goto .L136
 									end
-									// @loc png.hydro:1441
+									// @loc png.hydro:1442
 									addr_stack @t0, frame.l28
 									t0 += 24
 									mem64[stack + frame.e0] = t0
@@ -6476,7 +6322,7 @@ contract _hydro_cb_44
 									t0 >>= 3
 									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
-									// @loc png.hydro:1442
+									// @loc png.hydro:1443
 									t0 := r_s4
 									t1 := r_s0
 									t0 += t1
@@ -6489,13 +6335,13 @@ contract _hydro_cb_44
 									t0 := r0
 									t0 = sext32(t0)
 									r_s1 := t0
-									// @loc png.hydro:1443
+									// @loc png.hydro:1444
 									if r_s1 ~= 0 then
-										// @loc png.hydro:1444
+										// @loc png.hydro:1445
 										r0 := r_s1
 										goto .L124
 									end
-									// @loc png.hydro:1446
+									// @loc png.hydro:1447
 									addr_stack @t0, frame.l28
 									t0 = mem32[t0 + 20]
 									mem64[stack + frame.e0] = t0
@@ -6510,74 +6356,74 @@ contract _hydro_cb_44
 									t0 += t1
 									r_s4 := t0
 									.L136:
-									// @loc png.hydro:1448
+									// @loc png.hydro:1449
 									t0 := r_s3
 									t0:32 += 1
 									r_s3 := t0
 									goto .L134
 									.L135:
 								end
-								// @loc png.hydro:1453
+								// @loc png.hydro:1454
 								t0 = mem64[r_s2 + 48]
 								if t0 ~= 0 then
-									// @loc png.hydro:1454
+									// @loc png.hydro:1455
 									addr_stack @t0, frame.l9
 									a0 := t0
 									t0 = mem64[r_s2 + 48]
 									a1 := t0
 									invoke _fill_image_info
 								end
-								// @loc png.hydro:1456
+								// @loc png.hydro:1457
 								t0 = mem64[r_s2 + 56]
 								if t0 ~= 0 then
-									// @loc png.hydro:1457
+									// @loc png.hydro:1458
 									t0 = mem64[r_s2 + 56]
 									r_s0 := t0
-									// @loc png.hydro:1458
+									// @loc png.hydro:1459
 									addr_stack @t0, frame.l9
 									t0 = mem32[t0 + 172]
 									mem32[r_s0] = t0
-									// @loc png.hydro:1459
+									// @loc png.hydro:1460
 									addr_stack @t0, frame.l9
 									t0 = mem32[t0 + 176]
 									mem32[r_s0 + 4] = t0
-									// @loc png.hydro:1460
+									// @loc png.hydro:1461
 									t0 = mem64[stack + frame.l11]
 									mem32[r_s0 + 8] = t0
-									// @loc png.hydro:1461
+									// @loc png.hydro:1462
 									t0 = mem64[stack + frame.l12]
 									mem32[r_s0 + 12] = t0
-									// @loc png.hydro:1462
+									// @loc png.hydro:1463
 									addr_stack @t0, frame.l9
 									t0 = mem32[t0 + 188]
 									mem32[r_s0 + 16] = t0
-									// @loc png.hydro:1463
+									// @loc png.hydro:1464
 									t0 = mem32[r_s2 + 64]
 									mem32[r_s0 + 20] = t0
-									// @loc png.hydro:1464
+									// @loc png.hydro:1465
 									t0 = 0
 									mem32[r_s0 + 24] = t0
-									// @loc png.hydro:1465
+									// @loc png.hydro:1466
 									addr_stack @t0, frame.l9
 									t0 = mem8[t0 + 192]
 									mem8[r_s0 + 28] = t0
-									// @loc png.hydro:1466
+									// @loc png.hydro:1467
 									addr_stack @t0, frame.l9
 									t0 = mem8[t0 + 193]
 									mem8[r_s0 + 29] = t0
-									// @loc png.hydro:1467
+									// @loc png.hydro:1468
 									t0 = 0
 									mem16[r_s0 + 30] = t0
 								end
-								// @loc png.hydro:1470
+								// @loc png.hydro:1471
 								r0 = 0
 								.L124:
 							end
 							ret
 						end
 
-					// @hydro-local _enc_format_info src_format u32 png.hydro 1477 2 0 0 4 7
-					// @loc png.hydro:1477
+					// @hydro-local _enc_format_info src_format u32 png.hydro 1478 2 0 0 4 7
+					// @loc png.hydro:1478
 					align 4
 					_enc_format_info:
 						do
@@ -6587,9 +6433,9 @@ contract _hydro_cb_44
 							let r_s5 @ abi.arg0
 							frame locals(e0: u64), align 16
 								r_s5:32 := a0:32
-								// @loc png.hydro:1479
+								// @loc png.hydro:1480
 								if r_s5 == 1 then
-									// @loc png.hydro:1480
+									// @loc png.hydro:1481
 									t0 = 2054
 									mem64[stack + frame.e0] = t0
 									t0 = 4
@@ -6597,9 +6443,9 @@ contract _hydro_cb_44
 									r0 = mem64[stack + frame.e0]
 									goto .L137
 								else
-									// @loc png.hydro:1481
+									// @loc png.hydro:1482
 									if r_s5 == 2 then
-										// @loc png.hydro:1482
+										// @loc png.hydro:1483
 										t0 = 2050
 										mem64[stack + frame.e0] = t0
 										t0 = 3
@@ -6607,9 +6453,9 @@ contract _hydro_cb_44
 										r0 = mem64[stack + frame.e0]
 										goto .L137
 									else
-										// @loc png.hydro:1483
+										// @loc png.hydro:1484
 										if r_s5 == 5 then
-											// @loc png.hydro:1484
+											// @loc png.hydro:1485
 											t0 = 2048
 											mem64[stack + frame.e0] = t0
 											t0 = 1
@@ -6617,9 +6463,9 @@ contract _hydro_cb_44
 											r0 = mem64[stack + frame.e0]
 											goto .L137
 										else
-											// @loc png.hydro:1485
+											// @loc png.hydro:1486
 											if r_s5 == 6 then
-												// @loc png.hydro:1486
+												// @loc png.hydro:1487
 												t0 = 2052
 												mem64[stack + frame.e0] = t0
 												t0 = 2
@@ -6627,9 +6473,9 @@ contract _hydro_cb_44
 												r0 = mem64[stack + frame.e0]
 												goto .L137
 											else
-												// @loc png.hydro:1487
+												// @loc png.hydro:1488
 												if r_s5 == 7 then
-													// @loc png.hydro:1488
+													// @loc png.hydro:1489
 													movi @t0, 69638
 													mem64[stack + frame.e0] = t0
 													t0 = 8
@@ -6637,9 +6483,9 @@ contract _hydro_cb_44
 													r0 = mem64[stack + frame.e0]
 													goto .L137
 												else
-													// @loc png.hydro:1489
+													// @loc png.hydro:1490
 													if r_s5 == 8 then
-														// @loc png.hydro:1490
+														// @loc png.hydro:1491
 														movi @t0, 69634
 														mem64[stack + frame.e0] = t0
 														t0 = 6
@@ -6652,7 +6498,7 @@ contract _hydro_cb_44
 										end
 									end
 								end
-								// @loc png.hydro:1492
+								// @loc png.hydro:1493
 								t0 = 0
 								mem64[stack + frame.e0] = t0
 								t0 = 0
@@ -6663,10 +6509,10 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _enc_byte row const*u8 png.hydro 1495 2 0 0 8 7
-					// @hydro-local _enc_byte col u64 png.hydro 1495 2 1 0 8 7
-					// @hydro-local _enc_byte is_16be u32 png.hydro 1495 2 2 0 4 7
-					// @loc png.hydro:1495
+					// @hydro-local _enc_byte row const*u8 png.hydro 1496 2 0 0 8 7
+					// @hydro-local _enc_byte col u64 png.hydro 1496 2 1 0 8 7
+					// @hydro-local _enc_byte is_16be u32 png.hydro 1496 2 2 0 4 7
+					// @loc png.hydro:1496
 					align 4
 					_enc_byte:
 						do
@@ -6675,27 +6521,27 @@ contract _hydro_cb_44
 							let t0 @ abi.t0, t1 @ abi.t1
 							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 							r_s7:32 := a2:32
-							// @loc png.hydro:1496
+							// @loc png.hydro:1497
 							if r_s7 ~= 0 then
-								// @loc png.hydro:1497
+								// @loc png.hydro:1498
 								t0 := r_s6
 								t0 ^= 1
 								t0 = mem8[r_s5 + t0]
 								r0 := t0
 								goto .L138
 							end
-							// @loc png.hydro:1499
+							// @loc png.hydro:1500
 							t0 = mem8[r_s5 + r_s6]
 							r0 := t0
 							.L138:
 							ret
 						end
 
-					// @hydro-local _filter_pred ftype u32 png.hydro 1502 1 0 0 4 7
-					// @hydro-local _filter_pred left u32 png.hydro 1502 1 1 0 4 7
-					// @hydro-local _filter_pred up u32 png.hydro 1502 1 2 0 4 7
-					// @hydro-local _filter_pred ul u32 png.hydro 1502 1 3 0 4 7
-					// @loc png.hydro:1502
+					// @hydro-local _filter_pred ftype u32 png.hydro 1503 1 0 0 4 7
+					// @hydro-local _filter_pred left u32 png.hydro 1503 1 1 0 4 7
+					// @hydro-local _filter_pred up u32 png.hydro 1503 1 2 0 4 7
+					// @hydro-local _filter_pred ul u32 png.hydro 1503 1 3 0 4 7
+					// @loc png.hydro:1503
 					align 4
 					_filter_pred:
 						do
@@ -6708,27 +6554,27 @@ contract _hydro_cb_44
 								r_s1:32 := a1:32
 								r_s2:32 := a2:32
 								r_s3:32 := a3:32
-								// @loc png.hydro:1503
+								// @loc png.hydro:1504
 								if r_s0 == 0 then
-									// @loc png.hydro:1504
+									// @loc png.hydro:1505
 									r0 = 0
 									goto .L139
 								else
-									// @loc png.hydro:1505
+									// @loc png.hydro:1506
 									if r_s0 == 1 then
-										// @loc png.hydro:1506
+										// @loc png.hydro:1507
 										r0 := r_s1
 										goto .L139
 									else
-										// @loc png.hydro:1507
+										// @loc png.hydro:1508
 										if r_s0 == 2 then
-											// @loc png.hydro:1508
+											// @loc png.hydro:1509
 											r0 := r_s2
 											goto .L139
 										else
-											// @loc png.hydro:1509
+											// @loc png.hydro:1510
 											if r_s0 == 3 then
-												// @loc png.hydro:1510
+												// @loc png.hydro:1511
 												t0 := r_s1
 												t0:32 += r_s2:32
 												t0 >>= 1
@@ -6738,7 +6584,7 @@ contract _hydro_cb_44
 										end
 									end
 								end
-								// @loc png.hydro:1512
+								// @loc png.hydro:1513
 								a0 := r_s1
 								a1 := r_s2
 								a2 := r_s3
@@ -6748,23 +6594,23 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _score_filter st const*_EncRowState png.hydro 1525 1 1 0 8 7
-					// @hydro-local _score_filter ftype u32 png.hydro 1525 0 0 16 4 3
-					// @hydro-local _score_filter best_score u64 png.hydro 1525 0 0 24 8 3
-					// @hydro-local _score_filter score u64 png.hydro 1526 1 2 0 8 6
-					// @hydro-local _score_filter x u64 png.hydro 1527 1 0 0 8 6
-					// @hydro-local _score_filter row_bytes u64 png.hydro 1528 0 0 32 8 2
-					// @hydro-local _score_filter bpp u64 png.hydro 1529 1 3 0 8 6
-					// @hydro-local _score_filter is16 u32 png.hydro 1530 1 4 0 4 6
-					// @hydro-local _score_filter has_prev u32 png.hydro 1531 0 0 40 4 2
-					// @hydro-local _score_filter cur u32 png.hydro 1533 0 0 48 4 2
-					// @hydro-local _score_filter left u32 png.hydro 1534 0 0 56 4 2
-					// @hydro-local _score_filter up u32 png.hydro 1538 0 0 64 4 2
-					// @hydro-local _score_filter ul u32 png.hydro 1539 0 0 72 4 2
-					// @hydro-local _score_filter pred u32 png.hydro 1546 0 0 80 4 2
-					// @hydro-local _score_filter diff u32 png.hydro 1547 0 0 88 4 2
-					// @hydro-local _score_filter mag u64 png.hydro 1548 0 0 96 8 2
-					// @loc png.hydro:1525
+					// @hydro-local _score_filter st const*_EncRowState png.hydro 1526 1 1 0 8 7
+					// @hydro-local _score_filter ftype u32 png.hydro 1526 0 0 16 4 3
+					// @hydro-local _score_filter best_score u64 png.hydro 1526 0 0 24 8 3
+					// @hydro-local _score_filter score u64 png.hydro 1527 1 2 0 8 6
+					// @hydro-local _score_filter x u64 png.hydro 1528 1 0 0 8 6
+					// @hydro-local _score_filter row_bytes u64 png.hydro 1529 0 0 32 8 2
+					// @hydro-local _score_filter bpp u64 png.hydro 1530 1 3 0 8 6
+					// @hydro-local _score_filter is16 u32 png.hydro 1531 1 4 0 4 6
+					// @hydro-local _score_filter has_prev u32 png.hydro 1532 0 0 40 4 2
+					// @hydro-local _score_filter cur u32 png.hydro 1534 0 0 48 4 2
+					// @hydro-local _score_filter left u32 png.hydro 1535 0 0 56 4 2
+					// @hydro-local _score_filter up u32 png.hydro 1539 0 0 64 4 2
+					// @hydro-local _score_filter ul u32 png.hydro 1540 0 0 72 4 2
+					// @hydro-local _score_filter pred u32 png.hydro 1547 0 0 80 4 2
+					// @hydro-local _score_filter diff u32 png.hydro 1548 0 0 88 4 2
+					// @hydro-local _score_filter mag u64 png.hydro 1549 0 0 96 8 2
+					// @loc png.hydro:1526
 					align 4
 					_score_filter:
 						do
@@ -6777,29 +6623,29 @@ contract _hydro_cb_44
 								t0:32 := a1:32
 								mem64[stack + frame.l1] = t0
 								mem64[stack + frame.l2] = a2
-								// @loc png.hydro:1526
-								r_s2 = 0
 								// @loc png.hydro:1527
-								r_s0 = 0
+								r_s2 = 0
 								// @loc png.hydro:1528
+								r_s0 = 0
+								// @loc png.hydro:1529
 								t0 = mem64[r_s1 + 24]
 								mem64[stack + frame.l5] = t0
-								// @loc png.hydro:1529
+								// @loc png.hydro:1530
 								t0 = mem64[r_s1 + 32]
 								r_s3 := t0
-								// @loc png.hydro:1530
+								// @loc png.hydro:1531
 								t0 = mem32[r_s1 + 40]
 								r_s4 := t0
-								// @loc png.hydro:1531
+								// @loc png.hydro:1532
 								t0 = mem32[r_s1 + 44]
 								mem64[stack + frame.l8] = t0
-								// @loc png.hydro:1532
+								// @loc png.hydro:1533
 								.L141:
 								t0 = mem64[stack + frame.l5]
 								if r_s0 >=u t0 then
 									goto .L142
 								end
-								// @loc png.hydro:1533
+								// @loc png.hydro:1534
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								if r_s4 ~= 0 then
@@ -6814,12 +6660,12 @@ contract _hydro_cb_44
 								t0 = mem8[t0 + r_s0]
 								.L143:
 								mem64[stack + frame.l9] = t0
-								// @loc png.hydro:1534
+								// @loc png.hydro:1535
 								t0 = 0
 								mem64[stack + frame.l10] = t0
-								// @loc png.hydro:1535
+								// @loc png.hydro:1536
 								if r_s0 >=u r_s3 then
-									// @loc png.hydro:1536
+									// @loc png.hydro:1537
 									t0 = mem64[r_s1]
 									mem64[stack + frame.e0] = t0
 									t0 := r_s0
@@ -6840,16 +6686,16 @@ contract _hydro_cb_44
 									.L144:
 									mem64[stack + frame.l10] = t0
 								end
-								// @loc png.hydro:1538
-								t0 = 0
-								mem64[stack + frame.l11] = t0
 								// @loc png.hydro:1539
 								t0 = 0
-								mem64[stack + frame.l12] = t0
+								mem64[stack + frame.l11] = t0
 								// @loc png.hydro:1540
+								t0 = 0
+								mem64[stack + frame.l12] = t0
+								// @loc png.hydro:1541
 								t0 = mem64[stack + frame.l8]
 								if t0 ~= 0 then
-									// @loc png.hydro:1541
+									// @loc png.hydro:1542
 									t0 = mem64[r_s1 + 8]
 									mem64[stack + frame.e0] = t0
 									if r_s4 ~= 0 then
@@ -6864,9 +6710,9 @@ contract _hydro_cb_44
 									t0 = mem8[t0 + r_s0]
 									.L145:
 									mem64[stack + frame.l11] = t0
-									// @loc png.hydro:1542
+									// @loc png.hydro:1543
 									if r_s0 >=u r_s3 then
-										// @loc png.hydro:1543
+										// @loc png.hydro:1544
 										t0 = mem64[r_s1 + 8]
 										mem64[stack + frame.e0] = t0
 										t0 := r_s0
@@ -6888,7 +6734,7 @@ contract _hydro_cb_44
 										mem64[stack + frame.l12] = t0
 									end
 								end
-								// @loc png.hydro:1546
+								// @loc png.hydro:1547
 								a0 = mem64[stack + frame.l1]
 								a1 = mem64[stack + frame.l10]
 								a2 = mem64[stack + frame.l11]
@@ -6896,62 +6742,62 @@ contract _hydro_cb_44
 								invoke _filter_pred
 								t0:32 := r0:32
 								mem64[stack + frame.l13] = t0
-								// @loc png.hydro:1547
+								// @loc png.hydro:1548
 								t0 = mem64[stack + frame.l9]
 								t1 = mem64[stack + frame.l13]
 								t0:32 -= t1:32
 								t0:32 &= 255
 								mem64[stack + frame.l14] = t0
-								// @loc png.hydro:1548
-								mem64[stack + frame.l15] = t0
 								// @loc png.hydro:1549
+								mem64[stack + frame.l15] = t0
+								// @loc png.hydro:1550
 								t0 = mem64[stack + frame.l14]
 								if t0 >=u 128 then
-									// @loc png.hydro:1550
+									// @loc png.hydro:1551
 									t0 = 256
 									t1 = mem64[stack + frame.l14]
 									t0:32 -= t1:32
 									mem64[stack + frame.l15] = t0
 								end
-								// @loc png.hydro:1552
+								// @loc png.hydro:1553
 								t0 := r_s2
 								t1 = mem64[stack + frame.l15]
 								t0 += t1
 								r_s2 := t0
-								// @loc png.hydro:1553
+								// @loc png.hydro:1554
 								t0 = mem64[stack + frame.l2]
 								if r_s2 >=u t0 then
-									// @loc png.hydro:1554
+									// @loc png.hydro:1555
 									r0 := r_s2
 									goto .L140
 								end
-								// @loc png.hydro:1556
+								// @loc png.hydro:1557
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
 								goto .L141
 								.L142:
-								// @loc png.hydro:1558
+								// @loc png.hydro:1559
 								r0 := r_s2
 								.L140:
 							end
 							ret
 						end
 
-					// @hydro-local _emit_filtered_row st const*_EncRowState png.hydro 1561 1 1 0 8 7
-					// @hydro-local _emit_filtered_row ftype u32 png.hydro 1561 0 0 16 4 3
-					// @hydro-local _emit_filtered_row dst *u8 png.hydro 1562 0 0 24 8 2
-					// @hydro-local _emit_filtered_row x u64 png.hydro 1564 1 0 0 8 6
-					// @hydro-local _emit_filtered_row row_bytes u64 png.hydro 1565 0 0 32 8 2
-					// @hydro-local _emit_filtered_row bpp u64 png.hydro 1566 1 2 0 8 6
-					// @hydro-local _emit_filtered_row is16 u32 png.hydro 1567 1 3 0 4 6
-					// @hydro-local _emit_filtered_row has_prev u32 png.hydro 1568 0 0 40 4 2
-					// @hydro-local _emit_filtered_row cur u32 png.hydro 1570 0 0 48 4 2
-					// @hydro-local _emit_filtered_row left u32 png.hydro 1571 1 4 0 4 6
-					// @hydro-local _emit_filtered_row up u32 png.hydro 1575 0 0 56 4 2
-					// @hydro-local _emit_filtered_row ul u32 png.hydro 1576 0 0 64 4 2
-					// @hydro-local _emit_filtered_row pred u32 png.hydro 1583 1 4 0 4 6
-					// @loc png.hydro:1561
+					// @hydro-local _emit_filtered_row st const*_EncRowState png.hydro 1562 1 1 0 8 7
+					// @hydro-local _emit_filtered_row ftype u32 png.hydro 1562 0 0 16 4 3
+					// @hydro-local _emit_filtered_row dst *u8 png.hydro 1563 0 0 24 8 2
+					// @hydro-local _emit_filtered_row x u64 png.hydro 1565 1 0 0 8 6
+					// @hydro-local _emit_filtered_row row_bytes u64 png.hydro 1566 0 0 32 8 2
+					// @hydro-local _emit_filtered_row bpp u64 png.hydro 1567 1 2 0 8 6
+					// @hydro-local _emit_filtered_row is16 u32 png.hydro 1568 1 3 0 4 6
+					// @hydro-local _emit_filtered_row has_prev u32 png.hydro 1569 0 0 40 4 2
+					// @hydro-local _emit_filtered_row cur u32 png.hydro 1571 0 0 48 4 2
+					// @hydro-local _emit_filtered_row left u32 png.hydro 1572 1 4 0 4 6
+					// @hydro-local _emit_filtered_row up u32 png.hydro 1576 0 0 56 4 2
+					// @hydro-local _emit_filtered_row ul u32 png.hydro 1577 0 0 64 4 2
+					// @hydro-local _emit_filtered_row pred u32 png.hydro 1584 1 4 0 4 6
+					// @loc png.hydro:1562
 					align 4
 					_emit_filtered_row:
 						do
@@ -6963,37 +6809,37 @@ contract _hydro_cb_44
 								r_s1 := a0
 								t0:32 := a1:32
 								mem64[stack + frame.l1] = t0
-								// @loc png.hydro:1562
+								// @loc png.hydro:1563
 								t0 = mem64[r_s1 + 16]
 								mem64[stack + frame.l2] = t0
-								// @loc png.hydro:1563
+								// @loc png.hydro:1564
 								t0 = 0
 								t1 = mem64[stack + frame.l2]
 								t0 += t1
 								t1 := t0
 								t0 = mem64[stack + frame.l1]
 								mem8[t1] = t0
-								// @loc png.hydro:1564
-								r_s0 = 0
 								// @loc png.hydro:1565
+								r_s0 = 0
+								// @loc png.hydro:1566
 								t0 = mem64[r_s1 + 24]
 								mem64[stack + frame.l4] = t0
-								// @loc png.hydro:1566
+								// @loc png.hydro:1567
 								t0 = mem64[r_s1 + 32]
 								r_s2 := t0
-								// @loc png.hydro:1567
+								// @loc png.hydro:1568
 								t0 = mem32[r_s1 + 40]
 								r_s3 := t0
-								// @loc png.hydro:1568
+								// @loc png.hydro:1569
 								t0 = mem32[r_s1 + 44]
 								mem64[stack + frame.l7] = t0
-								// @loc png.hydro:1569
+								// @loc png.hydro:1570
 								.L148:
 								t0 = mem64[stack + frame.l4]
 								if r_s0 >=u t0 then
 									goto .L149
 								end
-								// @loc png.hydro:1570
+								// @loc png.hydro:1571
 								t0 = mem64[r_s1]
 								mem64[stack + frame.e0] = t0
 								if r_s3 ~= 0 then
@@ -7008,11 +6854,11 @@ contract _hydro_cb_44
 								t0 = mem8[t0 + r_s0]
 								.L150:
 								mem64[stack + frame.l8] = t0
-								// @loc png.hydro:1571
-								r_s4 = 0
 								// @loc png.hydro:1572
+								r_s4 = 0
+								// @loc png.hydro:1573
 								if r_s0 >=u r_s2 then
-									// @loc png.hydro:1573
+									// @loc png.hydro:1574
 									t0 = mem64[r_s1]
 									mem64[stack + frame.e0] = t0
 									t0 := r_s0
@@ -7033,16 +6879,16 @@ contract _hydro_cb_44
 									.L151:
 									r_s4 := t0
 								end
-								// @loc png.hydro:1575
-								t0 = 0
-								mem64[stack + frame.l10] = t0
 								// @loc png.hydro:1576
 								t0 = 0
-								mem64[stack + frame.l11] = t0
+								mem64[stack + frame.l10] = t0
 								// @loc png.hydro:1577
+								t0 = 0
+								mem64[stack + frame.l11] = t0
+								// @loc png.hydro:1578
 								t0 = mem64[stack + frame.l7]
 								if t0 ~= 0 then
-									// @loc png.hydro:1578
+									// @loc png.hydro:1579
 									t0 = mem64[r_s1 + 8]
 									mem64[stack + frame.e0] = t0
 									if r_s3 ~= 0 then
@@ -7057,9 +6903,9 @@ contract _hydro_cb_44
 									t0 = mem8[t0 + r_s0]
 									.L152:
 									mem64[stack + frame.l10] = t0
-									// @loc png.hydro:1579
+									// @loc png.hydro:1580
 									if r_s0 >=u r_s2 then
-										// @loc png.hydro:1580
+										// @loc png.hydro:1581
 										t0 = mem64[r_s1 + 8]
 										mem64[stack + frame.e0] = t0
 										t0 := r_s0
@@ -7081,7 +6927,7 @@ contract _hydro_cb_44
 										mem64[stack + frame.l11] = t0
 									end
 								end
-								// @loc png.hydro:1583
+								// @loc png.hydro:1584
 								a0 = mem64[stack + frame.l1]
 								a1 := r_s4
 								a2 = mem64[stack + frame.l10]
@@ -7089,7 +6935,7 @@ contract _hydro_cb_44
 								invoke _filter_pred
 								t0:32 := r0:32
 								r_s4 := t0
-								// @loc png.hydro:1584
+								// @loc png.hydro:1585
 								t0 := r_s0
 								t0 += 1
 								t1 = mem64[stack + frame.l2]
@@ -7100,7 +6946,7 @@ contract _hydro_cb_44
 								t0:32 &= 255
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc png.hydro:1585
+								// @loc png.hydro:1586
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
@@ -7111,12 +6957,12 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local _write_chunk_crc dst *u8 png.hydro 1589 1 1 0 8 7
-					// @hydro-local _write_chunk_crc chunk_start u64 png.hydro 1589 1 0 0 8 7
-					// @hydro-local _write_chunk_crc ctype u32 png.hydro 1589 1 3 0 4 7
-					// @hydro-local _write_chunk_crc payload_len u64 png.hydro 1589 1 2 0 8 7
-					// @hydro-local _write_chunk_crc crc u32 png.hydro 1592 1 3 0 4 6
-					// @loc png.hydro:1589
+					// @hydro-local _write_chunk_crc dst *u8 png.hydro 1590 1 1 0 8 7
+					// @hydro-local _write_chunk_crc chunk_start u64 png.hydro 1590 1 0 0 8 7
+					// @hydro-local _write_chunk_crc ctype u32 png.hydro 1590 1 3 0 4 7
+					// @hydro-local _write_chunk_crc payload_len u64 png.hydro 1590 1 2 0 8 7
+					// @hydro-local _write_chunk_crc crc u32 png.hydro 1593 1 3 0 4 6
+					// @loc png.hydro:1590
 					align 4
 					_write_chunk_crc:
 						do
@@ -7129,7 +6975,7 @@ contract _hydro_cb_44
 								r_s0 := a1
 								r_s3:32 := a2:32
 								r_s2 := a3
-								// @loc png.hydro:1590
+								// @loc png.hydro:1591
 								t0:32 := r_s2:32
 								mem64[stack + frame.e0] = t0
 								t0 >>= 24
@@ -7165,7 +7011,7 @@ contract _hydro_cb_44
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L155:
-								// @loc png.hydro:1591
+								// @loc png.hydro:1592
 								t0 := r_s0
 								t0 += 4
 								mem64[stack + frame.e0] = t0
@@ -7207,7 +7053,7 @@ contract _hydro_cb_44
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L156:
-								// @loc png.hydro:1592
+								// @loc png.hydro:1593
 								a0 = 0
 								t0 := r_s0
 								t0 += 4
@@ -7220,7 +7066,7 @@ contract _hydro_cb_44
 								invoke deflate.crc32_ieee_update
 								t0:32 := r0:32
 								r_s3 := t0
-								// @loc png.hydro:1593
+								// @loc png.hydro:1594
 								t0 := r_s0
 								t0 += 8
 								t0 += r_s2
@@ -7263,7 +7109,7 @@ contract _hydro_cb_44
 								t1 = mem64[stack + frame.e1]
 								mem8[t1] = t0
 								.L157:
-								// @loc png.hydro:1594
+								// @loc png.hydro:1595
 								t0 := r_s0
 								t0 += 12
 								t0 += r_s2
@@ -7273,16 +7119,16 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local encode_scratch_size width u32 png.hydro 1597 1 0 0 4 7
-					// @hydro-local encode_scratch_size height u32 png.hydro 1597 1 1 0 4 7
-					// @hydro-local encode_scratch_size src_format u32 png.hydro 1597 1 2 0 4 7
-					// @hydro-local encode_scratch_size bpp u32 png.hydro 1604 1 2 0 4 6
-					// @hydro-local encode_scratch_size w64 u64 png.hydro 1608 1 0 0 8 6
-					// @hydro-local encode_scratch_size h64 u64 png.hydro 1609 1 1 0 8 6
-					// @hydro-local encode_scratch_size bpp64 u64 png.hydro 1610 1 2 0 8 6
-					// @hydro-local encode_scratch_size line_bytes u64 png.hydro 1614 1 0 0 8 6
-					// @hydro-local encode_scratch_size raw_len u64 png.hydro 1618 1 0 0 8 6
-					// @loc png.hydro:1597
+					// @hydro-local encode_scratch_size width u32 png.hydro 1598 1 0 0 4 7
+					// @hydro-local encode_scratch_size height u32 png.hydro 1598 1 1 0 4 7
+					// @hydro-local encode_scratch_size src_format u32 png.hydro 1598 1 2 0 4 7
+					// @hydro-local encode_scratch_size bpp u32 png.hydro 1605 1 2 0 4 6
+					// @hydro-local encode_scratch_size w64 u64 png.hydro 1609 1 0 0 8 6
+					// @hydro-local encode_scratch_size h64 u64 png.hydro 1610 1 1 0 8 6
+					// @hydro-local encode_scratch_size bpp64 u64 png.hydro 1611 1 2 0 8 6
+					// @hydro-local encode_scratch_size line_bytes u64 png.hydro 1615 1 0 0 8 6
+					// @hydro-local encode_scratch_size raw_len u64 png.hydro 1619 1 0 0 8 6
+					// @loc png.hydro:1598
 					align 4
 					encode_scratch_size:
 						do
@@ -7294,7 +7140,7 @@ contract _hydro_cb_44
 								r_s0:32 := a0:32
 								r_s1:32 := a1:32
 								r_s2:32 := a2:32
-								// @loc png.hydro:1598
+								// @loc png.hydro:1599
 								if r_s0 == 0 then
 									goto .L160
 								end
@@ -7302,11 +7148,11 @@ contract _hydro_cb_44
 									goto .L159
 								end
 								.L160:
-								// @loc png.hydro:1599
+								// @loc png.hydro:1600
 								r0 = 0
 								goto .L158
 								.L159:
-								// @loc png.hydro:1601
+								// @loc png.hydro:1602
 								movi @t0, 2147483647
 								if r_s0 >u t0 then
 									goto .L162
@@ -7316,31 +7162,31 @@ contract _hydro_cb_44
 									goto .L161
 								end
 								.L162:
-								// @loc png.hydro:1602
+								// @loc png.hydro:1603
 								r0 = 0
 								goto .L158
 								.L161:
-								// @loc png.hydro:1604
+								// @loc png.hydro:1605
 								a0 := r_s2
 								invoke _enc_format_info
 								t0:32 := r1:32
 								r_s2 := t0
-								// @loc png.hydro:1605
+								// @loc png.hydro:1606
 								if r_s2 == 0 then
-									// @loc png.hydro:1606
+									// @loc png.hydro:1607
 									r0 = 0
 									goto .L158
 								end
-								// @loc png.hydro:1608
+								// @loc png.hydro:1609
 								t0 := r_s0
 								r_s0 := t0
-								// @loc png.hydro:1609
+								// @loc png.hydro:1610
 								t0 := r_s1
 								r_s1 := t0
-								// @loc png.hydro:1610
+								// @loc png.hydro:1611
 								t0 := r_s2
 								r_s2 := t0
-								// @loc png.hydro:1611
+								// @loc png.hydro:1612
 								movi @t0, 18446744073709551614
 								t1 := r_s2
 								if t1 == 0 then
@@ -7356,16 +7202,16 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s0 >u t0 then
-									// @loc png.hydro:1612
+									// @loc png.hydro:1613
 									r0 = 0
 									goto .L158
 								end
-								// @loc png.hydro:1614
+								// @loc png.hydro:1615
 								t0 := r_s0
 								t0 *= r_s2
 								t0 += 1
 								r_s0 := t0
-								// @loc png.hydro:1615
+								// @loc png.hydro:1616
 								movi @t0, 18446744073709551615
 								t1 := r_s0
 								if t1 == 0 then
@@ -7381,22 +7227,22 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s1 >u t0 then
-									// @loc png.hydro:1616
+									// @loc png.hydro:1617
 									r0 = 0
 									goto .L158
 								end
-								// @loc png.hydro:1618
+								// @loc png.hydro:1619
 								t0 := r_s1
 								t0 *= r_s0
 								r_s0 := t0
-								// @loc png.hydro:1619
+								// @loc png.hydro:1620
 								movi @t0, 18446744073709543423
 								if r_s0 >u t0 then
-									// @loc png.hydro:1620
+									// @loc png.hydro:1621
 									r0 = 0
 									goto .L158
 								end
-								// @loc png.hydro:1622
+								// @loc png.hydro:1623
 								t0 = 8192
 								t0 += r_s0
 								r0 := t0
@@ -7405,16 +7251,16 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local encode_bound width u32 png.hydro 1625 2 3 0 4 7
-					// @hydro-local encode_bound height u32 png.hydro 1625 1 0 0 4 7
-					// @hydro-local encode_bound flags u32 png.hydro 1625 1 1 0 4 7
-					// @hydro-local encode_bound _unused_flags u32 png.hydro 1626 0 0 0 4 2
-					// @hydro-local encode_bound w64 u64 png.hydro 1633 2 3 0 8 6
-					// @hydro-local encode_bound h64 u64 png.hydro 1634 1 0 0 8 6
-					// @hydro-local encode_bound line_bytes u64 png.hydro 1639 2 3 0 8 6
-					// @hydro-local encode_bound raw_len u64 png.hydro 1643 2 3 0 8 6
-					// @hydro-local encode_bound extra u64 png.hydro 1644 1 0 0 8 6
-					// @loc png.hydro:1625
+					// @hydro-local encode_bound width u32 png.hydro 1626 2 3 0 4 7
+					// @hydro-local encode_bound height u32 png.hydro 1626 1 0 0 4 7
+					// @hydro-local encode_bound flags u32 png.hydro 1626 1 1 0 4 7
+					// @hydro-local encode_bound _unused_flags u32 png.hydro 1627 0 0 0 4 2
+					// @hydro-local encode_bound w64 u64 png.hydro 1634 2 3 0 8 6
+					// @hydro-local encode_bound h64 u64 png.hydro 1635 1 0 0 8 6
+					// @hydro-local encode_bound line_bytes u64 png.hydro 1640 2 3 0 8 6
+					// @hydro-local encode_bound raw_len u64 png.hydro 1644 2 3 0 8 6
+					// @hydro-local encode_bound extra u64 png.hydro 1645 1 0 0 8 6
+					// @loc png.hydro:1626
 					align 4
 					encode_bound:
 						do
@@ -7426,10 +7272,10 @@ contract _hydro_cb_44
 								r_s8:32 := a0:32
 								r_s0:32 := a1:32
 								r_s1:32 := a2:32
-								// @loc png.hydro:1626
+								// @loc png.hydro:1627
 								t0 := r_s1
 								mem64[stack + frame.l3] = t0
-								// @loc png.hydro:1627
+								// @loc png.hydro:1628
 								if r_s8 == 0 then
 									goto .L165
 								end
@@ -7437,11 +7283,11 @@ contract _hydro_cb_44
 									goto .L164
 								end
 								.L165:
-								// @loc png.hydro:1628
+								// @loc png.hydro:1629
 								r0 = 0
 								goto .L163
 								.L164:
-								// @loc png.hydro:1630
+								// @loc png.hydro:1631
 								movi @t0, 2147483647
 								if r_s8 >u t0 then
 									goto .L167
@@ -7451,29 +7297,29 @@ contract _hydro_cb_44
 									goto .L166
 								end
 								.L167:
-								// @loc png.hydro:1631
+								// @loc png.hydro:1632
 								r0 = 0
 								goto .L163
 								.L166:
-								// @loc png.hydro:1633
+								// @loc png.hydro:1634
 								t0 := r_s8
 								r_s8 := t0
-								// @loc png.hydro:1634
+								// @loc png.hydro:1635
 								t0 := r_s0
 								r_s0 := t0
-								// @loc png.hydro:1636
+								// @loc png.hydro:1637
 								movi @t0, 2305843009213693951
 								if r_s8 >u t0 then
-									// @loc png.hydro:1637
+									// @loc png.hydro:1638
 									r0 = 0
 									goto .L163
 								end
-								// @loc png.hydro:1639
+								// @loc png.hydro:1640
 								t0 := r_s8
 								t0 <<= 3
 								t0 += 1
 								r_s8 := t0
-								// @loc png.hydro:1640
+								// @loc png.hydro:1641
 								movi @t0, 18446744073709551615
 								t1 := r_s8
 								if t1 == 0 then
@@ -7489,28 +7335,28 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s0 >u t0 then
-									// @loc png.hydro:1641
+									// @loc png.hydro:1642
 									r0 = 0
 									goto .L163
 								end
-								// @loc png.hydro:1643
+								// @loc png.hydro:1644
 								t0 := r_s0
 								t0 *= r_s8
 								r_s8 := t0
-								// @loc png.hydro:1644
+								// @loc png.hydro:1645
 								t0 := r_s8
 								t0 >>= 3
 								t0 += 256
 								r_s0 := t0
-								// @loc png.hydro:1645
+								// @loc png.hydro:1646
 								movi @t0, 18446744073709551615
 								t0 -= r_s0
 								if r_s8 >u t0 then
-									// @loc png.hydro:1646
+									// @loc png.hydro:1647
 									r0 = 0
 									goto .L163
 								end
-								// @loc png.hydro:1648
+								// @loc png.hydro:1649
 								t0 := r_s8
 								t0 += r_s0
 								r0 := t0
@@ -7519,45 +7365,45 @@ contract _hydro_cb_44
 							ret
 						end
 
-					// @hydro-local encode desc const*it.EncodeDesc png.hydro 1651 0 0 8 8 3
-					// @hydro-local encode src const*u8 png.hydro 1655 0 0 16 8 2
-					// @hydro-local encode dst *u8 png.hydro 1656 1 4 0 8 6
-					// @hydro-local encode dst_cap u64 png.hydro 1657 0 0 24 8 2
-					// @hydro-local encode scratch *u8 png.hydro 1658 0 0 32 8 2
-					// @hydro-local encode scratch_len u64 png.hydro 1659 1 3 0 8 6
-					// @hydro-local encode fmt_packed u32 png.hydro 1671 1 0 0 4 6
-					// @hydro-local encode bpp u32 png.hydro 1671 1 1 0 4 6
-					// @hydro-local encode color_type u32 png.hydro 1675 0 0 40 4 2
-					// @hydro-local encode bit_depth u32 png.hydro 1676 0 0 48 4 2
-					// @hydro-local encode is_16be u32 png.hydro 1677 0 0 56 4 2
-					// @hydro-local encode w64 u64 png.hydro 1679 1 0 0 8 6
-					// @hydro-local encode h64 u64 png.hydro 1680 1 2 0 8 6
-					// @hydro-local encode bpp64 u64 png.hydro 1681 1 1 0 8 6
-					// @hydro-local encode row_bytes u64 png.hydro 1685 1 0 0 8 6
-					// @hydro-local encode src_stride u64 png.hydro 1686 0 0 64 8 2
-					// @hydro-local encode line_bytes u64 png.hydro 1693 0 0 72 8 2
-					// @hydro-local encode raw_len u64 png.hydro 1697 0 0 80 8 2
-					// @hydro-local encode emit_cicp u32 png.hydro 1706 0 0 88 4 2
-					// @hydro-local encode emit_srgb u32 png.hydro 1707 0 0 96 4 2
-					// @hydro-local encode color_chunk_bytes u64 png.hydro 1708 1 2 0 8 6
-					// @hydro-local encode cspace u32 png.hydro 1709 0 0 104 4 2
-					// @hydro-local encode xfer u32 png.hydro 1710 0 0 112 4 2
-					// @hydro-local encode fixed_overhead u64 png.hydro 1720 1 2 0 8 6
-					// @hydro-local encode fast_mode bool png.hydro 1726 0 0 120 1 2
-					// @hydro-local encode row_st _EncRowState png.hydro 1727 0 0 144 48 2
-					// @hydro-local encode y u32 png.hydro 1731 1 3 0 4 6
-					// @hydro-local encode chosen_filter u32 png.hydro 1743 0 0 128 4 2
-					// @hydro-local encode best_f u32 png.hydro 1745 0 0 136 4 2
-					// @hydro-local encode best_score u64 png.hydro 1746 1 1 0 8 6
-					// @hydro-local encode f u32 png.hydro 1747 1 0 0 4 6
-					// @hydro-local encode sc u64 png.hydro 1749 1 2 0 8 6
-					// @hydro-local encode out_pos u64 png.hydro 1771 1 0 0 8 6
-					// @hydro-local encode prim u8 png.hydro 1785 1 2 0 1 6
-					// @hydro-local encode trc u8 png.hydro 1791 1 1 0 1 6
-					// @hydro-local encode idat_avail u64 png.hydro 1810 1 1 0 8 6
-					// @hydro-local encode zlen usize png.hydro 1811 1 1 0 8 6
-					// @hydro-local encode zok bool png.hydro 1811 1 2 0 1 6
-					// @loc png.hydro:1651
+					// @hydro-local encode desc const*it.EncodeDesc png.hydro 1652 0 0 8 8 3
+					// @hydro-local encode src const*u8 png.hydro 1656 0 0 16 8 2
+					// @hydro-local encode dst *u8 png.hydro 1657 1 4 0 8 6
+					// @hydro-local encode dst_cap u64 png.hydro 1658 0 0 24 8 2
+					// @hydro-local encode scratch *u8 png.hydro 1659 0 0 32 8 2
+					// @hydro-local encode scratch_len u64 png.hydro 1660 1 3 0 8 6
+					// @hydro-local encode fmt_packed u32 png.hydro 1672 1 0 0 4 6
+					// @hydro-local encode bpp u32 png.hydro 1672 1 1 0 4 6
+					// @hydro-local encode color_type u32 png.hydro 1676 0 0 40 4 2
+					// @hydro-local encode bit_depth u32 png.hydro 1677 0 0 48 4 2
+					// @hydro-local encode is_16be u32 png.hydro 1678 0 0 56 4 2
+					// @hydro-local encode w64 u64 png.hydro 1680 1 0 0 8 6
+					// @hydro-local encode h64 u64 png.hydro 1681 1 2 0 8 6
+					// @hydro-local encode bpp64 u64 png.hydro 1682 1 1 0 8 6
+					// @hydro-local encode row_bytes u64 png.hydro 1686 1 0 0 8 6
+					// @hydro-local encode src_stride u64 png.hydro 1687 0 0 64 8 2
+					// @hydro-local encode line_bytes u64 png.hydro 1694 0 0 72 8 2
+					// @hydro-local encode raw_len u64 png.hydro 1698 0 0 80 8 2
+					// @hydro-local encode emit_cicp u32 png.hydro 1707 0 0 88 4 2
+					// @hydro-local encode emit_srgb u32 png.hydro 1708 0 0 96 4 2
+					// @hydro-local encode color_chunk_bytes u64 png.hydro 1709 1 2 0 8 6
+					// @hydro-local encode cspace u32 png.hydro 1710 0 0 104 4 2
+					// @hydro-local encode xfer u32 png.hydro 1711 0 0 112 4 2
+					// @hydro-local encode fixed_overhead u64 png.hydro 1721 1 2 0 8 6
+					// @hydro-local encode fast_mode bool png.hydro 1727 0 0 120 1 2
+					// @hydro-local encode row_st _EncRowState png.hydro 1728 0 0 144 48 2
+					// @hydro-local encode y u32 png.hydro 1732 1 3 0 4 6
+					// @hydro-local encode chosen_filter u32 png.hydro 1744 0 0 128 4 2
+					// @hydro-local encode best_f u32 png.hydro 1746 0 0 136 4 2
+					// @hydro-local encode best_score u64 png.hydro 1747 1 1 0 8 6
+					// @hydro-local encode f u32 png.hydro 1748 1 0 0 4 6
+					// @hydro-local encode sc u64 png.hydro 1750 1 2 0 8 6
+					// @hydro-local encode out_pos u64 png.hydro 1772 1 0 0 8 6
+					// @hydro-local encode prim u8 png.hydro 1786 1 2 0 1 6
+					// @hydro-local encode trc u8 png.hydro 1792 1 1 0 1 6
+					// @hydro-local encode idat_avail u64 png.hydro 1811 1 1 0 8 6
+					// @hydro-local encode zlen usize png.hydro 1812 1 1 0 8 6
+					// @hydro-local encode zok bool png.hydro 1812 1 2 0 1 6
+					// @loc png.hydro:1652
 					align 4
 					encode:
 						do
@@ -7567,35 +7413,35 @@ contract _hydro_cb_44
 							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l3: u64, l4: u64, l8: u64, l9: u64, l10: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l21: u64, l22: u64, l24: u64, l27: u64, l28: u64, l25: u8[48]), outargs 48, align 16
 								mem64[stack + frame.l0] = a0
-								// @loc png.hydro:1652
+								// @loc png.hydro:1653
 								t0 := a0
 								if t0 == 0 then
-									// @loc png.hydro:1653
+									// @loc png.hydro:1654
 									movi @t0, 18446744073709551615
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1655
+								// @loc png.hydro:1656
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0]
 								mem64[stack + frame.l1] = t0
-								// @loc png.hydro:1656
+								// @loc png.hydro:1657
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 8]
 								r_s4 := t0
-								// @loc png.hydro:1657
+								// @loc png.hydro:1658
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 16]
 								mem64[stack + frame.l3] = t0
-								// @loc png.hydro:1658
+								// @loc png.hydro:1659
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 24]
 								mem64[stack + frame.l4] = t0
-								// @loc png.hydro:1659
+								// @loc png.hydro:1660
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 32]
 								r_s3 := t0
-								// @loc png.hydro:1661
+								// @loc png.hydro:1662
 								t0 = mem64[stack + frame.l1]
 								if t0 == 0 then
 									goto .L170
@@ -7608,12 +7454,12 @@ contract _hydro_cb_44
 									goto .L169
 								end
 								.L170:
-								// @loc png.hydro:1662
+								// @loc png.hydro:1663
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L168
 								.L169:
-								// @loc png.hydro:1664
+								// @loc png.hydro:1665
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 48]
 								if t0 == 0 then
@@ -7625,12 +7471,12 @@ contract _hydro_cb_44
 									goto .L171
 								end
 								.L172:
-								// @loc png.hydro:1665
+								// @loc png.hydro:1666
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L168
 								.L171:
-								// @loc png.hydro:1667
+								// @loc png.hydro:1668
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 48]
 								movi @t1, 2147483647
@@ -7644,12 +7490,12 @@ contract _hydro_cb_44
 									goto .L173
 								end
 								.L174:
-								// @loc png.hydro:1668
+								// @loc png.hydro:1669
 								movi @t0, 18446744073709551615
 								r0 := t0
 								goto .L168
 								.L173:
-								// @loc png.hydro:1671
+								// @loc png.hydro:1672
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 60]
 								a0 := t0
@@ -7658,39 +7504,39 @@ contract _hydro_cb_44
 								r_s0 := t0
 								t0:32 := r1:32
 								r_s1 := t0
-								// @loc png.hydro:1672
+								// @loc png.hydro:1673
 								if r_s1 == 0 then
-									// @loc png.hydro:1673
+									// @loc png.hydro:1674
 									movi @t0, 18446744073709551613
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1675
+								// @loc png.hydro:1676
 								t0 := r_s0
 								t0:32 &= 255
 								mem64[stack + frame.l8] = t0
-								// @loc png.hydro:1676
+								// @loc png.hydro:1677
 								t0 := r_s0
 								t0 >>= 8
 								t0:32 &= 255
 								mem64[stack + frame.l9] = t0
-								// @loc png.hydro:1677
+								// @loc png.hydro:1678
 								t0 := r_s0
 								t0 >>= 16
 								t0:32 &= 1
 								mem64[stack + frame.l10] = t0
-								// @loc png.hydro:1679
+								// @loc png.hydro:1680
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 48]
 								r_s0 := t0
-								// @loc png.hydro:1680
+								// @loc png.hydro:1681
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 52]
 								r_s2 := t0
-								// @loc png.hydro:1681
+								// @loc png.hydro:1682
 								t0 := r_s1
 								r_s1 := t0
-								// @loc png.hydro:1682
+								// @loc png.hydro:1683
 								movi @t0, 18446744073709551614
 								t1 := r_s1
 								if t1 == 0 then
@@ -7706,39 +7552,39 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s0 >u t0 then
-									// @loc png.hydro:1683
+									// @loc png.hydro:1684
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1685
+								// @loc png.hydro:1686
 								t0 := r_s0
 								t0 *= r_s1
 								r_s0 := t0
-								// @loc png.hydro:1686
+								// @loc png.hydro:1687
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 56]
 								mem64[stack + frame.l15] = t0
-								// @loc png.hydro:1687
+								// @loc png.hydro:1688
 								if t0 == 0 then
-									// @loc png.hydro:1688
+									// @loc png.hydro:1689
 									t0 := r_s0
 									mem64[stack + frame.l15] = t0
 								else
-									// @loc png.hydro:1689
+									// @loc png.hydro:1690
 									t0 = mem64[stack + frame.l15]
 									if t0 <u r_s0 then
-										// @loc png.hydro:1690
+										// @loc png.hydro:1691
 										movi @t0, 18446744073709551615
 										r0 := t0
 										goto .L168
 									end
 								end
-								// @loc png.hydro:1693
+								// @loc png.hydro:1694
 								t0 := r_s0
 								t0 += 1
 								mem64[stack + frame.l16] = t0
-								// @loc png.hydro:1694
+								// @loc png.hydro:1695
 								movi @t0, 18446744073709551615
 								t1 = mem64[stack + frame.l16]
 								if t1 == 0 then
@@ -7754,51 +7600,51 @@ contract _hydro_cb_44
 									end
 								end
 								if r_s2 >u t0 then
-									// @loc png.hydro:1695
+									// @loc png.hydro:1696
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1697
+								// @loc png.hydro:1698
 								t0 := r_s2
 								t1 = mem64[stack + frame.l16]
 								t0 *= t1
 								mem64[stack + frame.l17] = t0
-								// @loc png.hydro:1698
+								// @loc png.hydro:1699
 								movi @t1, 18446744073709543423
 								if t0 >u t1 then
-									// @loc png.hydro:1699
+									// @loc png.hydro:1700
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1701
+								// @loc png.hydro:1702
 								t0 = 8192
 								t1 = mem64[stack + frame.l17]
 								t0 += t1
 								if r_s3 <u t0 then
-									// @loc png.hydro:1702
+									// @loc png.hydro:1703
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1706
-								t0 = 0
-								mem64[stack + frame.l18] = t0
 								// @loc png.hydro:1707
 								t0 = 0
-								mem64[stack + frame.l19] = t0
+								mem64[stack + frame.l18] = t0
 								// @loc png.hydro:1708
-								r_s2 = 0
+								t0 = 0
+								mem64[stack + frame.l19] = t0
 								// @loc png.hydro:1709
+								r_s2 = 0
+								// @loc png.hydro:1710
 								t0 = mem64[stack + frame.l0]
 								t0 = mem16[t0 + 72]
 								mem64[stack + frame.l21] = t0
-								// @loc png.hydro:1710
+								// @loc png.hydro:1711
 								t0 = mem64[stack + frame.l0]
 								t0 = mem16[t0 + 74]
 								mem64[stack + frame.l22] = t0
-								// @loc png.hydro:1711
+								// @loc png.hydro:1712
 								t0 = mem64[stack + frame.l21]
 								if t0 == 2 then
 									goto .L176
@@ -7816,14 +7662,14 @@ contract _hydro_cb_44
 									goto .L175
 								end
 								.L176:
-								// @loc png.hydro:1712
+								// @loc png.hydro:1713
 								t0 = 1
 								mem64[stack + frame.l18] = t0
-								// @loc png.hydro:1713
+								// @loc png.hydro:1714
 								r_s2 = 16
 								goto .L177
 								.L175:
-								// @loc png.hydro:1714
+								// @loc png.hydro:1715
 								t0 = mem64[stack + frame.l21]
 								if t0 ~= 0 then
 									goto .L178
@@ -7832,26 +7678,26 @@ contract _hydro_cb_44
 								if t0 ~= 0 then
 									goto .L178
 								end
-								// @loc png.hydro:1715
+								// @loc png.hydro:1716
 								t0 = 1
 								mem64[stack + frame.l19] = t0
-								// @loc png.hydro:1716
+								// @loc png.hydro:1717
 								r_s2 = 13
 								.L178:
 								.L177:
-								// @loc png.hydro:1720
+								// @loc png.hydro:1721
 								t0 := r_s2
 								t0 += 57
 								r_s2 := t0
-								// @loc png.hydro:1721
+								// @loc png.hydro:1722
 								t0 = mem64[stack + frame.l3]
 								if t0 <u r_s2 then
-									// @loc png.hydro:1722
+									// @loc png.hydro:1723
 									movi @t0, 18446744073709551612
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1726
+								// @loc png.hydro:1727
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 68]
 								t1 = 8
@@ -7866,35 +7712,35 @@ contract _hydro_cb_44
 									movzx @t0:32, r10b
 								end
 								mem64[stack + frame.l24] = t0
-								// @loc png.hydro:1727
 								// @loc png.hydro:1728
+								// @loc png.hydro:1729
 								addr_stack @t0, frame.l25
 								t0 += 24
 								t1 := t0
 								t0 := r_s0
 								mem64[t1] = t0
-								// @loc png.hydro:1729
+								// @loc png.hydro:1730
 								addr_stack @t0, frame.l25
 								t0 += 32
 								t1 := t0
 								t0 := r_s1
 								mem64[t1] = t0
-								// @loc png.hydro:1730
+								// @loc png.hydro:1731
 								addr_stack @t0, frame.l25
 								t0 += 40
 								t1 := t0
 								t0 = mem64[stack + frame.l10]
 								mem32[t1] = t0
-								// @loc png.hydro:1731
-								r_s3 = 0
 								// @loc png.hydro:1732
+								r_s3 = 0
+								// @loc png.hydro:1733
 								.L179:
 								t0 = mem64[stack + frame.l0]
 								t0 = mem32[t0 + 52]
 								if r_s3 >=u t0 then
 									goto .L180
 								end
-								// @loc png.hydro:1733
+								// @loc png.hydro:1734
 								addr_stack @t0, frame.l25
 								mem64[stack + frame.e0] = t0
 								t0 := r_s3
@@ -7904,9 +7750,9 @@ contract _hydro_cb_44
 								t0 += t1
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc png.hydro:1734
+								// @loc png.hydro:1735
 								if r_s3 >u 0 then
-									// @loc png.hydro:1735
+									// @loc png.hydro:1736
 									addr_stack @t0, frame.l25
 									t0 += 8
 									mem64[stack + frame.e0] = t0
@@ -7918,14 +7764,14 @@ contract _hydro_cb_44
 									t0 += t1
 									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
-									// @loc png.hydro:1736
+									// @loc png.hydro:1737
 									addr_stack @t0, frame.l25
 									t0 += 44
 									t1 := t0
 									t0 = 1
 									mem32[t1] = t0
 								else
-									// @loc png.hydro:1738
+									// @loc png.hydro:1739
 									addr_stack @t0, frame.l25
 									t0 += 8
 									mem64[stack + frame.e0] = t0
@@ -7933,14 +7779,14 @@ contract _hydro_cb_44
 									t0 = mem64[t0]
 									t1 = mem64[stack + frame.e0]
 									mem64[t1] = t0
-									// @loc png.hydro:1739
+									// @loc png.hydro:1740
 									addr_stack @t0, frame.l25
 									t0 += 44
 									t1 := t0
 									t0 = 0
 									mem32[t1] = t0
 								end
-								// @loc png.hydro:1741
+								// @loc png.hydro:1742
 								addr_stack @t0, frame.l25
 								t0 += 16
 								mem64[stack + frame.e0] = t0
@@ -7953,18 +7799,18 @@ contract _hydro_cb_44
 								t0 += t1
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc png.hydro:1743
+								// @loc png.hydro:1744
 								t0 = 1
 								mem64[stack + frame.l27] = t0
-								// @loc png.hydro:1744
+								// @loc png.hydro:1745
 								t0 = mem64[stack + frame.l24]
 								if t0 ~= 0 then
 									goto .L181
 								end
-								// @loc png.hydro:1745
+								// @loc png.hydro:1746
 								t0 = 0
 								mem64[stack + frame.l28] = t0
-								// @loc png.hydro:1746
+								// @loc png.hydro:1747
 								addr_stack @t0, frame.l25
 								a0 := t0
 								a1 = 0
@@ -7972,14 +7818,14 @@ contract _hydro_cb_44
 								invoke _score_filter
 								t0 := r0
 								r_s1 := t0
-								// @loc png.hydro:1747
-								r_s0 = 1
 								// @loc png.hydro:1748
+								r_s0 = 1
+								// @loc png.hydro:1749
 								.L182:
 								if r_s0 >=u 5 then
 									goto .L183
 								end
-								// @loc png.hydro:1749
+								// @loc png.hydro:1750
 								addr_stack @t0, frame.l25
 								a0 := t0
 								a1 := r_s0
@@ -7987,62 +7833,62 @@ contract _hydro_cb_44
 								invoke _score_filter
 								t0 := r0
 								r_s2 := t0
-								// @loc png.hydro:1750
+								// @loc png.hydro:1751
 								if r_s2 <u r_s1 then
-									// @loc png.hydro:1751
-									r_s1 := r_s2
 									// @loc png.hydro:1752
+									r_s1 := r_s2
+									// @loc png.hydro:1753
 									t0 := r_s0
 									mem64[stack + frame.l28] = t0
 								end
-								// @loc png.hydro:1754
+								// @loc png.hydro:1755
 								t0 := r_s0
 								t0:32 += 1
 								r_s0 := t0
 								goto .L182
 								.L183:
-								// @loc png.hydro:1756
+								// @loc png.hydro:1757
 								t0 = mem64[stack + frame.l28]
 								mem64[stack + frame.l27] = t0
 								.L181:
-								// @loc png.hydro:1758
+								// @loc png.hydro:1759
 								addr_stack @t0, frame.l25
 								a0 := t0
 								a1 = mem64[stack + frame.l27]
 								invoke _emit_filtered_row
-								// @loc png.hydro:1759
+								// @loc png.hydro:1760
 								t0 := r_s3
 								t0:32 += 1
 								r_s3 := t0
 								goto .L179
 								.L180:
-								// @loc png.hydro:1763
+								// @loc png.hydro:1764
 								t0 = 137
 								mem8[r_s4] = t0
-								// @loc png.hydro:1764
+								// @loc png.hydro:1765
 								t0 = 80
 								mem8[r_s4 + 1] = t0
-								// @loc png.hydro:1765
+								// @loc png.hydro:1766
 								t0 = 78
 								mem8[r_s4 + 2] = t0
-								// @loc png.hydro:1766
+								// @loc png.hydro:1767
 								t0 = 71
 								mem8[r_s4 + 3] = t0
-								// @loc png.hydro:1767
+								// @loc png.hydro:1768
 								t0 = 13
 								mem8[r_s4 + 4] = t0
-								// @loc png.hydro:1768
+								// @loc png.hydro:1769
 								t0 = 10
 								mem8[r_s4 + 5] = t0
-								// @loc png.hydro:1769
+								// @loc png.hydro:1770
 								t0 = 26
 								mem8[r_s4 + 6] = t0
-								// @loc png.hydro:1770
+								// @loc png.hydro:1771
 								t0 = 10
 								mem8[r_s4 + 7] = t0
-								// @loc png.hydro:1771
+								// @loc png.hydro:1772
 								r_s0 = 8
-								// @loc png.hydro:1774
+								// @loc png.hydro:1775
 								a0 := r_s4
 								t0 := r_s0
 								t0 += 8
@@ -8051,7 +7897,7 @@ contract _hydro_cb_44
 								t0 = mem32[t0 + 48]
 								a2 := t0
 								invoke _wr_u32_be
-								// @loc png.hydro:1775
+								// @loc png.hydro:1776
 								a0 := r_s4
 								t0 := r_s0
 								t0 += 12
@@ -8060,37 +7906,37 @@ contract _hydro_cb_44
 								t0 = mem32[t0 + 52]
 								a2 := t0
 								invoke _wr_u32_be
-								// @loc png.hydro:1776
+								// @loc png.hydro:1777
 								t0 := r_s0
 								t0 += 16
 								t1 := t0
 								t0 = mem64[stack + frame.l9]
 								mem8[r_s4 + t1] = t0
-								// @loc png.hydro:1777
+								// @loc png.hydro:1778
 								t0 := r_s0
 								t0 += 17
 								t1 := t0
 								t0 = mem64[stack + frame.l8]
 								mem8[r_s4 + t1] = t0
-								// @loc png.hydro:1778
+								// @loc png.hydro:1779
 								t0 := r_s0
 								t0 += 18
 								t1 := t0
 								t0 = 0
 								mem8[r_s4 + t1] = t0
-								// @loc png.hydro:1779
+								// @loc png.hydro:1780
 								t0 := r_s0
 								t0 += 19
 								t1 := t0
 								t0 = 0
 								mem8[r_s4 + t1] = t0
-								// @loc png.hydro:1780
+								// @loc png.hydro:1781
 								t0 := r_s0
 								t0 += 20
 								t1 := t0
 								t0 = 0
 								mem8[r_s4 + t1] = t0
-								// @loc png.hydro:1781
+								// @loc png.hydro:1782
 								a0 := r_s4
 								a1 := r_s0
 								movi @a2, 1229472850
@@ -8098,71 +7944,71 @@ contract _hydro_cb_44
 								invoke _write_chunk_crc
 								t0 := r0
 								r_s0 := t0
-								// @loc png.hydro:1784
+								// @loc png.hydro:1785
 								t0 = mem64[stack + frame.l18]
 								if t0 ~= 0 then
-									// @loc png.hydro:1785
-									r_s2 = 1
 									// @loc png.hydro:1786
+									r_s2 = 1
+									// @loc png.hydro:1787
 									t0 = mem64[stack + frame.l21]
 									if t0 == 2 then
-										// @loc png.hydro:1787
+										// @loc png.hydro:1788
 										r_s2 = 12
 									else
-										// @loc png.hydro:1788
+										// @loc png.hydro:1789
 										t0 = mem64[stack + frame.l21]
 										if t0 == 3 then
-											// @loc png.hydro:1789
+											// @loc png.hydro:1790
 											r_s2 = 9
 										end
 									end
-									// @loc png.hydro:1791
-									r_s1 = 13
 									// @loc png.hydro:1792
+									r_s1 = 13
+									// @loc png.hydro:1793
 									t0 = mem64[stack + frame.l22]
 									if t0 == 2 then
-										// @loc png.hydro:1793
+										// @loc png.hydro:1794
 										r_s1 = 16
 									else
-										// @loc png.hydro:1794
+										// @loc png.hydro:1795
 										t0 = mem64[stack + frame.l22]
 										if t0 == 3 then
-											// @loc png.hydro:1795
+											// @loc png.hydro:1796
 											r_s1 = 18
 										else
-											// @loc png.hydro:1796
+											// @loc png.hydro:1797
 											t0 = mem64[stack + frame.l22]
 											if t0 == 1 then
-												// @loc png.hydro:1797
+												// @loc png.hydro:1798
 												r_s1 = 8
 											end
 										end
 									end
-									// @loc png.hydro:1799
+									// @loc png.hydro:1800
 									t0 := r_s0
 									t0 += 8
 									t1 := t0
 									t0 := r_s2
 									mem8[r_s4 + t1] = t0
-									// @loc png.hydro:1800
+									// @loc png.hydro:1801
 									t0 := r_s0
 									t0 += 9
 									t1 := t0
 									t0 := r_s1
 									mem8[r_s4 + t1] = t0
-									// @loc png.hydro:1801
+									// @loc png.hydro:1802
 									t0 := r_s0
 									t0 += 10
 									t1 := t0
 									t0 = 0
 									mem8[r_s4 + t1] = t0
-									// @loc png.hydro:1802
+									// @loc png.hydro:1803
 									t0 := r_s0
 									t0 += 11
 									t1 := t0
 									t0 = 1
 									mem8[r_s4 + t1] = t0
-									// @loc png.hydro:1803
+									// @loc png.hydro:1804
 									a0 := r_s4
 									a1 := r_s0
 									movi @a2, 1665745744
@@ -8171,16 +8017,16 @@ contract _hydro_cb_44
 									t0 := r0
 									r_s0 := t0
 								else
-									// @loc png.hydro:1804
+									// @loc png.hydro:1805
 									t0 = mem64[stack + frame.l19]
 									if t0 ~= 0 then
-										// @loc png.hydro:1805
+										// @loc png.hydro:1806
 										t0 := r_s0
 										t0 += 8
 										t1 := t0
 										t0 = 0
 										mem8[r_s4 + t1] = t0
-										// @loc png.hydro:1806
+										// @loc png.hydro:1807
 										a0 := r_s4
 										a1 := r_s0
 										movi @a2, 1934772034
@@ -8190,12 +8036,12 @@ contract _hydro_cb_44
 										r_s0 := t0
 									end
 								end
-								// @loc png.hydro:1810
+								// @loc png.hydro:1811
 								t0 = mem64[stack + frame.l3]
 								t0 -= r_s0
 								t0 -= 24
 								r_s1 := t0
-								// @loc png.hydro:1811
+								// @loc png.hydro:1812
 								t0 = 8192
 								t1 = mem64[stack + frame.l4]
 								t0 += t1
@@ -8220,25 +8066,25 @@ contract _hydro_cb_44
 								invoke deflate.zlib_compress
 								r_s1 := r0
 								r_s2 := r1
-								// @loc png.hydro:1818
+								// @loc png.hydro:1819
 								if r_s2 ~= 0 then
 									goto .L184
 								end
-								// @loc png.hydro:1819
+								// @loc png.hydro:1820
 								movi @t0, 18446744073709551612
 								r0 := t0
 								goto .L168
 								.L184:
-								// @loc png.hydro:1821
+								// @loc png.hydro:1822
 								t0 := r_s1
 								movi @t1, 2147483647
 								if t0 >u t1 then
-									// @loc png.hydro:1822
+									// @loc png.hydro:1823
 									movi @t0, 18446744073709551611
 									r0 := t0
 									goto .L168
 								end
-								// @loc png.hydro:1824
+								// @loc png.hydro:1825
 								a0 := r_s4
 								a1 := r_s0
 								movi @a2, 1229209940
@@ -8247,7 +8093,7 @@ contract _hydro_cb_44
 								invoke _write_chunk_crc
 								t0 := r0
 								r_s0 := t0
-								// @loc png.hydro:1827
+								// @loc png.hydro:1828
 								a0 := r_s4
 								a1 := r_s0
 								movi @a2, 1229278788
@@ -8255,18 +8101,18 @@ contract _hydro_cb_44
 								invoke _write_chunk_crc
 								t0 := r0
 								r_s0 := t0
-								// @loc png.hydro:1829
+								// @loc png.hydro:1830
 								t0 = mem64[stack + frame.l0]
 								t0 = mem64[t0 + 40]
 								if t0 ~= 0 then
-									// @loc png.hydro:1830
+									// @loc png.hydro:1831
 									t0 = mem64[stack + frame.l0]
 									t0 = mem64[t0 + 40]
 									t1 := t0
 									t0 := r_s0
 									mem64[t1] = t0
 								end
-								// @loc png.hydro:1832
+								// @loc png.hydro:1833
 								r0 = 0
 								.L168:
 							end
@@ -8278,6 +8124,6 @@ contract _hydro_cb_44
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
-					// @hydro-input kind=hydro path=std/image/png.hydro ver=1.0.0 blake3=3c80a5ee88348f68ae97326c8c8785475b1e6506283342f0966032b015ed7785
+					// @hydro-input kind=hydro path=std/image/png.hydro ver=1.0.0 blake3=13effd4c5a5aeb4110d6f3015079b6d1c27aa1521d388b854d20f34b41e6e835
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

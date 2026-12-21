@@ -1051,18 +1051,13 @@ lerp_linear_rgb:
 			t0 >>= 1
 			mem64[stack + frame.half_w] = t0
 
-			// out_a = round(w_sum / 65535); divisor in t1 avoids rdx collision on win64_x64
-			movi @t0, 32767
-			t0 += w_sum_r
-			movi @t1, 65535
-			if_arch aarch64
-				udiv @t0, @t0, @t1
-			elseif_arch x86_64
-				mov rax, @t0
-				xor edx, edx
-				div @t1
-				mov @t0, rax
-			end
+			// out_a = round(w_sum / 65535); bit-exact across [0, 255*65535] via (w_sum * 65537 + 0x80000000) >> 32
+			t0 := w_sum_r
+			movi @t1, 65537
+			t0 *= t1
+			movi @t1, 0x80000000
+			t0 += t1
+			t0 >>= 32
 			if t0 >u 255 then
 				t0 = 255
 			end

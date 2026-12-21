@@ -1996,16 +1996,17 @@ lerp_srgb_premul:
 			t0 >>= 1
 			mem64[stack + frame.half_w] = t0
 
-			// out_a = (w_sum + 32767) / 65535
-			a0 := w_sum
-			movi @t0, 32767
-			a0 += t0
-			movi @a1, 65535
-			invoke math.divide_unsigned_64
-			if r0 >u 255 then
-				r0 = 255
+			// out_a = round(w_sum / 65535); bit-exact across [0, 255*65535] via (w_sum * 65537 + 0x80000000) >> 32
+			t0 := w_sum
+			movi @t1, 65537
+			t0 *= t1
+			movi @t1, 0x80000000
+			t0 += t1
+			t0 >>= 32
+			if t0 >u 255 then
+				t0 = 255
 			end
-			acc := r0
+			acc := t0
 			acc <<= 24
 
 			ch_s = 16

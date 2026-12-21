@@ -3711,6 +3711,6 @@ contract _hydro_cb_42
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 					// @hydro-input kind=asm path=std/compress/deflate.asm ver=1.0.0 blake3=26ea5f909f20e3e677f71f1ea241866b5f430a39b8ff0d39be0187d41c8c4fea
 					// @hydro-input kind=hydro path=std/image/ico.hydro ver=1.0.0 blake3=5ff60af05bcc8fab980f18d468dd4ec0b79b8d110977e883cc6f4f7ff71a4914
-					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=19ed6c3384c617e10a8d4b7a5ff91ae6890e813b57be98a52ba3b60a1e1032d7
+					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=7fb35b4412f950b19fda7036b54855475b081589f282626b1edc45de34edfdd0
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

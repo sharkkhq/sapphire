@@ -1639,9 +1639,9 @@ contract _hydro_cb_43
 							ret
 						end
 
-					// @hydro-local _scale_sample val u32 sgi.hydro 314 2 3 0 4 7
-					// @hydro-local _scale_sample src_bpc u8 sgi.hydro 314 1 0 0 1 7
-					// @hydro-local _scale_sample dst_bpc u8 sgi.hydro 314 1 1 0 1 7
+					// @hydro-local _scale_sample val u32 sgi.hydro 314 2 0 0 4 7
+					// @hydro-local _scale_sample src_bpc u8 sgi.hydro 314 2 1 0 1 7
+					// @hydro-local _scale_sample dst_bpc u8 sgi.hydro 314 2 2 0 1 7
 					// @loc sgi.hydro:314
 					align 4
 					_scale_sample:
@@ -1649,46 +1649,34 @@ contract _hydro_cb_43
 							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 							let r0 @ abi.ret0, r1 @ abi.ret1
 							let t0 @ abi.t0, t1 @ abi.t1
-							let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s8 @ abi.arg3
-							frame save abi.s0, abi.s1, align 16
-								r_s8:32 := a0:32
-								r_s0 := a1
-								r_s0 = zext8(r_s0)
-								r_s1 := a2
-								r_s1 = zext8(r_s1)
-								// @loc sgi.hydro:315
-								if r_s0 == r_s1 then
-									// @loc sgi.hydro:316
-									r0 := r_s8
-									goto .L28
-								end
-								// @loc sgi.hydro:318
-								if r_s0 == 1 then
-									// @loc sgi.hydro:319
-									t0 := r_s8
-									t0:32 <<= 8
-									t0:32 |= r_s8:32
-									r0 := t0
-									goto .L28
-								end
-								// @loc sgi.hydro:321
-								t0 := r_s8
-								t1 = 255
-								t0:32 *= t1:32
-								t1 = 32768
-								t0:32 += t1:32
-								movi @t1, 65538
-								t1 *= t0
-								t1 >>= 32
-								r0 := t0
-								r0 -= t1
-								r0 >>= 1
-								r0 += t1
-								r0 >>= 15
-								t0 := r0
-								r0 := t0
-								.L28:
+							let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
+							r_s5:32 := a0:32
+							r_s6 = zext8(r_s6)
+							r_s7 = zext8(r_s7)
+							// @loc sgi.hydro:315
+							if r_s6 == r_s7 then
+								// @loc sgi.hydro:316
+								r0 := r_s5
+								goto .L28
 							end
+							// @loc sgi.hydro:318
+							if r_s6 == 1 then
+								// @loc sgi.hydro:319
+								t0 := r_s5
+								t0:32 <<= 8
+								t0:32 |= r_s5:32
+								r0 := t0
+								goto .L28
+							end
+							// @loc sgi.hydro:321
+							t0 := r_s5
+							t1 = 255
+							t0:32 *= t1:32
+							t1 = 32895
+							t0:32 += t1:32
+							t0 >>= 16
+							r0 := t0
+							.L28:
 							ret
 						end
 
@@ -2268,17 +2256,9 @@ contract _hydro_cb_43
 								t0 := r_s1
 								t1 = 255
 								t0:32 *= t1:32
-								t1 = 32768
+								t1 = 32895
 								t0:32 += t1:32
-								movi @t1, 65538
-								t1 *= t0
-								t1 >>= 32
-								r0 := t0
-								r0 -= t1
-								r0 >>= 1
-								r0 += t1
-								r0 >>= 15
-								t0 := r0
+								t0 >>= 16
 								.L43:
 								r_s1 := t0
 								// @loc sgi.hydro:416
@@ -2512,17 +2492,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L49:
 										mem64[stack + frame.l20] = t0
 									end
@@ -2613,17 +2585,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L50:
 										mem64[stack + frame.l20] = t0
 									end
@@ -2648,17 +2612,9 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.l17]
 								t1 = 255
 								t0:32 *= t1:32
-								t1 = 32768
+								t1 = 32895
 								t0:32 += t1:32
-								movi @t1, 65538
-								t1 *= t0
-								t1 >>= 32
-								r0 := t0
-								r0 -= t1
-								r0 >>= 1
-								r0 += t1
-								r0 >>= 15
-								t0 := r0
+								t0 >>= 16
 								.L51:
 								mem64[stack + frame.l21] = t0
 								// @loc sgi.hydro:469
@@ -2681,17 +2637,9 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.l18]
 								t1 = 255
 								t0:32 *= t1:32
-								t1 = 32768
+								t1 = 32895
 								t0:32 += t1:32
-								movi @t1, 65538
-								t1 *= t0
-								t1 >>= 32
-								r0 := t0
-								r0 -= t1
-								r0 >>= 1
-								r0 += t1
-								r0 >>= 15
-								t0 := r0
+								t0 >>= 16
 								.L52:
 								mem64[stack + frame.l22] = t0
 								// @loc sgi.hydro:470
@@ -2714,17 +2662,9 @@ contract _hydro_cb_43
 								t0 = mem64[stack + frame.l19]
 								t1 = 255
 								t0:32 *= t1:32
-								t1 = 32768
+								t1 = 32895
 								t0:32 += t1:32
-								movi @t1, 65538
-								t1 *= t0
-								t1 >>= 32
-								r0 := t0
-								r0 -= t1
-								r0 >>= 1
-								r0 += t1
-								r0 >>= 15
-								t0 := r0
+								t0 >>= 16
 								.L53:
 								mem64[stack + frame.l23] = t0
 								// @loc sgi.hydro:471
@@ -3157,17 +3097,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L64:
 										mem64[stack + frame.l19] = t0
 										// @loc sgi.hydro:536
@@ -3230,17 +3162,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L65:
 										mem64[stack + frame.l20] = t0
 										// @loc sgi.hydro:546
@@ -3380,17 +3304,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L72:
 										mem64[stack + frame.l25] = t0
 										// @loc sgi.hydro:573
@@ -3460,17 +3376,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L73:
 										mem64[stack + frame.l26] = t0
 										// @loc sgi.hydro:583
@@ -3771,17 +3679,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L86:
 										mem64[stack + frame.l15] = t0
 										// @loc sgi.hydro:652
@@ -3855,17 +3755,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L87:
 										t1 = mem64[stack + frame.l2]
 										t0:32 *= t1:32
@@ -4012,17 +3904,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L94:
 										mem64[stack + frame.l23] = t0
 										// @loc sgi.hydro:691
@@ -4105,17 +3989,9 @@ contract _hydro_cb_43
 										t0 = mem64[stack + frame.e0]
 										t1 = 255
 										t0:32 *= t1:32
-										t1 = 32768
+										t1 = 32895
 										t0:32 += t1:32
-										movi @t1, 65538
-										t1 *= t0
-										t1 >>= 32
-										r0 := t0
-										r0 -= t1
-										r0 >>= 1
-										r0 += t1
-										r0 >>= 15
-										t0 := r0
+										t0 >>= 16
 										.L95:
 										t1 = mem64[stack + frame.l2]
 										t0:32 *= t1:32
@@ -6297,6 +6173,6 @@ contract _hydro_cb_43
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=std/image/sgi.hydro ver=1.0.0 blake3=3713b058c53cf53aa494129f61a2bf017bd59bd9b08e71aae1e5567043075433
+					// @hydro-input kind=hydro path=std/image/sgi.hydro ver=1.0.0 blake3=432ed855ad76f942b04a69faddd73df4aafe87f2caebaff4de93960b8a13e4e5
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

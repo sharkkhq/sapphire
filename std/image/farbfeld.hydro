@@ -227,7 +227,7 @@ end
                     local hi2: u32 = src[s2 + ch2 * 2] as u32
                     local lo2: u32 = src[s2 + ch2 * 2 + 1] as u32
                     local v: u32 = (hi2 << 8) | lo2
-                    local c8: u32 = (v * 255 + 32768) / 65535
+                    local c8: u32 = (v * 255 + 32895) >> 16
                     dst[d2 + ch2] = c8 as u8
                     ch2 = ch2 + 1
                 end

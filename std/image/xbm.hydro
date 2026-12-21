@@ -397,7 +397,7 @@ region text
 			elseif per == 3 then
 				s8 = (v * 255 + 2047) / 4095
 			else
-				s8 = (v * 255 + 32767) / 65535
+				s8 = (v * 255 + 32895) >> 16
 			end
 			if c == 0 then
 				r8 = s8

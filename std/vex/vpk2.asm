@@ -8329,7 +8329,7 @@ contract _hydro_cb_118
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/math/fixed.asm ver=1.0.0 blake3=2dbafb93351bd4e5a17905ab47b3b021c4c2df1a57ef83402aa73359bcd86451
 					// @hydro-input kind=asm path=std/vex/parse.asm ver=1.0.0 blake3=a5c8979b91cf3012f19bd5677a2cbceb4f02a944a73034afb5388f931ea512ae
-					// @hydro-input kind=asm path=std/vex/rast.asm ver=1.0.0 blake3=d0505434e815d5d37981c6aa97693757ee682daaa40e6ff1c35ecb89f5203805
+					// @hydro-input kind=asm path=std/vex/rast.asm ver=1.0.0 blake3=4c3c0cd3ec7fe33e357f28d76417d7578ab05042c487de0f82b3476cb1f403b3
 					// @hydro-input kind=asm path=std/vex/vex.asm ver=1.0.0 blake3=e9d067ab677b6add4fe4e16f2d7f76953afff7f3cd7348209c561fa5607080bf
 					// @hydro-input kind=hydro path=std/vex/vpk2.hydro ver=1.0.0 blake3=f6bf785fce97d3e0bf6a226cb0dde39534428e7156fc64d699f6d46efb05f907
 					// @hydro-provenance-end

@@ -1188,17 +1188,9 @@ contract _hydro_cb_40
 									// @loc farbfeld.hydro:230
 									t1 = 255
 									t0:32 *= t1:32
-									t1 = 32768
+									t1 = 32895
 									t0:32 += t1:32
-									movi @t1, 65538
-									t1 *= t0
-									t1 >>= 32
-									r0 := t0
-									r0 -= t1
-									r0 >>= 1
-									r0 += t1
-									r0 >>= 15
-									t0 := r0
+									t0 >>= 16
 									mem64[stack + frame.l24] = t0
 									// @loc farbfeld.hydro:231
 									t0 = mem64[stack + frame.l19]
@@ -1707,6 +1699,6 @@ contract _hydro_cb_40
 
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-					// @hydro-input kind=hydro path=std/image/farbfeld.hydro ver=1.0.0 blake3=185dbbc90c5678cb238fda64ac02e55ff941c7565991434828a21a968c071959
+					// @hydro-input kind=hydro path=std/image/farbfeld.hydro ver=1.0.0 blake3=36a0e6ecfb8e2eb35063bf0ca806f66bce5edd9df4727717b5717dca95a434c9
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-provenance-end

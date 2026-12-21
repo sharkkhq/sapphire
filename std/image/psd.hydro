@@ -217,7 +217,7 @@ region text
 
 	function _write_from_src16(dst: *u8, off: u64, dst_bpc: u8, val: u32)
 		if dst_bpc == 1 then
-			local c8: u32 = (val * 255 + 32768) / 65535
+			local c8: u32 = (val * 255 + 32895) >> 16
 			dst[off] = (c8 & 0xFF) as u8
 		elseif dst_bpc == 2 then
 			_wr_u16_le(dst, off, (val & 0xFFFF) as u16)

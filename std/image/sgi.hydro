@@ -318,7 +318,7 @@ region text
 		if src_bpc == 1 then
 			return (val << 8) | val
 		end
-		return (val * 255 + 32768) / 65535
+		return (val * 255 + 32895) >> 16
 	end
 
 	function _store_sample(dst: *u8, off: u64, dst_bpc: u64, val: u32)
