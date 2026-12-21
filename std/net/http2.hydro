@@ -70,6 +70,7 @@ export const EV_PING: u32                         = 9
 export const ERR_CONNECT_ERROR: u32               = 0x0A
 export const EV_WINDOW_UPDATE: u32                = 10
 export const ERR_ENHANCE_YOUR_CALM: u32           = 0x0B
+export const H2_ERR_ENHANCE_YOUR_CALM: u32        = 0x0B
 export const ERR_INADEQUATE_SECURITY: u32         = 0x0C
 export const ERR_HTTP_1_1_REQUIRED: u32           = 0x0D
 
@@ -84,6 +85,9 @@ export const MAX_STREAMS: usize          = 32
 export const MAX_HEADERS: usize          = 64
 export const HBLOCK_BUF_CAP: usize       = 8192
 export const HSTR_BUF_CAP: usize         = 8192
+export const DEFAULT_MAX_RST_FRAMES: u32  = 64
+export const DEFAULT_MAX_CONT_FRAMES: u32 = 32
+export const DEFAULT_MAX_EMPTY_CTRL: u32  = 64
 
 export struct H2Header
 	name:     *const u8
@@ -135,6 +139,12 @@ export struct H2Conn
 	use_huffman:                 u32
 	expect_cont_sid:             u32
 	expect_cont_end_stream:      u32
+	rst_count:                   u32
+	max_rst_frames:              u32
+	cont_frames:                 u32
+	max_cont_frames:             u32
+	empty_ctrl_count:            u32
+	max_empty_ctrl:              u32
 	send_window:                 i64
 	recv_window:                 i64
 	hblock_len:                  usize
@@ -232,6 +242,12 @@ region text
 		conn.use_huffman = 1
 		conn.expect_cont_sid = 0
 		conn.expect_cont_end_stream = 0
+		conn.rst_count = 0
+		conn.max_rst_frames = DEFAULT_MAX_RST_FRAMES
+		conn.cont_frames = 0
+		conn.max_cont_frames = DEFAULT_MAX_CONT_FRAMES
+		conn.empty_ctrl_count = 0
+		conn.max_empty_ctrl = DEFAULT_MAX_EMPTY_CTRL
 		conn.send_window = DEFAULT_WINDOW_SIZE as i64
 		conn.recv_window = DEFAULT_WINDOW_SIZE as i64
 		conn.hblock_len = 0
@@ -256,6 +272,15 @@ region text
 
 	export function server_init(conn: *H2Conn)
 		_init_common(conn, 1)
+	end
+
+	export function set_dos_limits(conn: *H2Conn, max_rst: u32, max_cont: u32, max_empty_ctrl: u32)
+		if (conn as usize) == 0 then
+			return
+		end
+		conn.max_rst_frames = max_rst
+		conn.max_cont_frames = max_cont
+		conn.max_empty_ctrl = max_empty_ctrl
 	end
 
 	// Find stream index (0..MAX_STREAMS-1) or -1 if not found
@@ -376,8 +401,18 @@ region text
 	end
 
 	export function send_rst_stream(conn: *H2Conn, stream_id: u32, err_code: u32, tx: *u8, tx_cap: usize): isize
-		if stream_id == 0 or tx_cap < 13 then
+		if (conn as usize) == 0 or stream_id == 0 or tx_cap < 13 then
 			return -1
+		end
+		// CVE-2025-8671 (MadeYouReset): count server-triggered stream resets against rst_count
+		if conn.rst_count < 0xFFFFFFFF then
+			conn.rst_count += 1
+		end
+		if conn.rst_count > conn.max_rst_frames then
+			if conn.goaway_sent == 0 and tx_cap >= 17 then
+				local _gn: isize = send_goaway(conn, conn.last_peer_stream_id, ERR_ENHANCE_YOUR_CALM, tx, tx_cap)
+			end
+			return -(ERR_ENHANCE_YOUR_CALM as isize)
 		end
 		local _h = write_frame_header(tx, tx_cap, 4, FRAME_RST_STREAM, 0, stream_id)
 		_write_be32(tx, 9, err_code)
@@ -915,6 +950,16 @@ region text
 					return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
 				end
 			end
+			local dlen: usize = plen - data_off - pad_len
+			local is_end: bool = (flags & FLAG_END_STREAM) ~= 0
+			if dlen == 0 and (not is_end) then
+				if conn.empty_ctrl_count < 0xFFFFFFFF then
+					conn.empty_ctrl_count += 1
+				end
+				if conn.empty_ctrl_count > conn.max_empty_ctrl then
+					return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
+				end
+			end
 			// Flow control accounts for entire frame payload including padding (RFC 9113 §6.9.1)
 			conn.recv_window -= plen as i64
 			conn.streams[si].recv_window -= plen as i64
@@ -922,7 +967,6 @@ region text
 				return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
 			end
 
-			local is_end: bool = (flags & FLAG_END_STREAM) ~= 0
 			local tx_written: usize = 0
 			// Auto-replenish connection & stream flow-control windows when consumed >= 16384
 			local conn_used: i64 = (conn.local_initial_window_size as i64) - conn.recv_window
@@ -949,7 +993,6 @@ region text
 				end
 			end
 
-			local dlen: usize = plen - data_off - pad_len
 			ev_out.flags = flags as u32
 			ev_out.stream_id = sid
 			if dlen == 0 and is_end then
@@ -1017,6 +1060,7 @@ region text
 				_copy(&conn.hblock_buf[0], &pay[off], frag_len)
 			end
 			conn.hblock_len = frag_len
+			conn.cont_frames = 0
 
 			if (flags & FLAG_END_HEADERS) == 0 then
 				conn.expect_cont_sid = sid
@@ -1038,6 +1082,15 @@ region text
 		elseif ftype == FRAME_CONTINUATION then
 			if conn.expect_cont_sid == 0 or sid ~= conn.expect_cont_sid then
 				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			// CVE-2024-27316 (CONTINUATION Flood)
+			if conn.cont_frames < 0xFFFFFFFF then
+				conn.cont_frames += 1
+			end
+			if conn.cont_frames > conn.max_cont_frames then
+				conn.expect_cont_sid = 0
+				conn.hblock_len = 0
+				return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
 			end
 			if (conn.hblock_len + plen) > HBLOCK_BUF_CAP then
 				conn.expect_cont_sid = 0
@@ -1080,6 +1133,13 @@ region text
 			if plen ~= 4 then
 				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
 			end
+			// CVE-2023-44487 (Rapid Reset)
+			if conn.rst_count < 0xFFFFFFFF then
+				conn.rst_count += 1
+			end
+			if conn.rst_count > conn.max_rst_frames then
+				return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
+			end
 			local ec: u32 = _read_be32(pay, 0)
 			local sidx: isize = _find_stream(conn, sid)
 			if sidx >= 0 then
@@ -1103,6 +1163,14 @@ region text
 			end
 			if (plen % 6) ~= 0 then
 				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen == 0 then
+				if conn.empty_ctrl_count < 0xFFFFFFFF then
+					conn.empty_ctrl_count += 1
+				end
+				if conn.empty_ctrl_count > conn.max_empty_ctrl then
+					return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
+				end
 			end
 			local off: usize = 0
 			while off < plen do
@@ -1162,6 +1230,12 @@ region text
 				ev_out.kind = EV_PING_ACK
 				ev_out.flags = FLAG_ACK as u32
 				return total_frame as isize, 0
+			end
+			if conn.empty_ctrl_count < 0xFFFFFFFF then
+				conn.empty_ctrl_count += 1
+			end
+			if conn.empty_ctrl_count > conn.max_empty_ctrl then
+				return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
 			end
 			local txw: i64 = 0
 			if tx_cap >= 17 then

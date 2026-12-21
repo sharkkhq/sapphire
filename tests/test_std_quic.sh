@@ -385,10 +385,37 @@ export function run_all_tests(
 	if not quic.client_init(c_conn, &c_cfg) then return 53 end
 	if not quic.server_init(s_conn, &s_cfg) then return 54 end
 
+	// CVE-2026-35189: verify initial addr_validated & anti-amplification invariants
+	if c_conn.addr_validated ~= 1 or s_conn.addr_validated ~= 0 then return 150 end
+	if s_conn.amplif_rx_bytes ~= 0 or s_conn.amplif_tx_bytes ~= 0 then return 151 end
+
+	// Forged/unauthenticated Initial datagram must NOT credit amplif_rx_bytes
+	local forged: [1200]u8
+	mem.zero(&forged[0], 1200)
+	forged[0] = 0xC0
+	forged[1] = 0x00; forged[2] = 0x00; forged[3] = 0x00; forged[4] = 0x01
+	forged[5] = 8; forged[14] = 8; forged[23] = 0; forged[24] = 0x44; forged[25] = 0x80
+	if quic.feed_rx(s_conn, 900, &forged[0], 1200) >= 0 then return 152 end
+	if s_conn.amplif_rx_bytes ~= 0 or s_conn.addr_validated ~= 0 then return 153 end
+
+	// Server with 0 rx bytes must NOT transmit anything while unvalidated
+	local dummy_tx: [2048]u8
+	if quic.poll_tx(s_conn, 900, &dummy_tx[0], 2048) ~= 0 then return 154 end
+
 	local c_addr: udp.UdpAddr
 	local got_c_addr: u8 = 0
 	local init_checked: u8 = 0
 	local now_ms: u64 = 1000
+
+	// Pump Client Initial -> Server: verify amplif_rx_bytes credited ONCE and 3x limit enforced
+	local r_init: i64 = _pump_one(c_conn, &c_sock, &s_addr, s_conn, &s_sock, now_ms, &c_addr, &got_c_addr, &init_checked)
+	if r_init <= 0 then return 155 end
+	if s_conn.amplif_rx_bytes ~= 1200 or s_conn.addr_validated ~= 0 then return 156 end
+	// When 3x budget (3600B) is exhausted while unvalidated, poll_tx MUST return 0 without mutating TX state
+	s_conn.amplif_tx_bytes = 3600
+	if quic.poll_tx(s_conn, now_ms, &dummy_tx[0], 2048) ~= 0 then return 158 end
+	s_conn.amplif_tx_bytes = 0
+	now_ms = now_ms + 10
 
 	// Pump handshake to completion (including HANDSHAKE_DONE)
 	local round: usize = 0
@@ -412,6 +439,7 @@ export function run_all_tests(
 	if (not quic.is_established(c_conn)) or (not quic.is_established(s_conn)) then return 56 end
 	if c_conn.handshake_confirmed == 0 or s_conn.handshake_confirmed == 0 then return 57 end
 	if c_conn.peer_tp_parsed == 0 or s_conn.peer_tp_parsed == 0 then return 58 end
+	if s_conn.addr_validated ~= 1 then return 157 end
 
 	// Verify ALPN == "h3" on both sides
 	local c_alpn: [16]u8
@@ -504,6 +532,32 @@ export function run_all_tests(
 	s_fin = 0
 	if quic.stream_read(s_conn, 4, &s_rx[0], 64, &s_fin) ~= 13 or s_fin ~= 1 then return 82 end
 	if not mem.eq(&s_rx[0], &rtx_msg[0], 13) then return 83 end
+
+	// === CVE-2026-95690: Bounded Stream Reclamation (> MAX_STREAMS sequential streams) ===
+	local rec_i: usize = 0
+	while rec_i < 20 do
+		local sid_r: i64 = quic.open_stream(c_conn, true)
+		if sid_r < 0 then return 160 end
+		local ping_b: [4]u8
+		ping_b[0] = 80; ping_b[1] = 73; ping_b[2] = 78; ping_b[3] = 71
+		if quic.stream_write(c_conn, sid_r as u64, &ping_b[0], 4, true) ~= 4 then return 161 end
+		local r_a: i64 = _pump_one(c_conn, &c_sock, &s_addr, s_conn, &s_sock, now_ms, 0 as *udp.UdpAddr, 0 as *u8, 0 as *u8)
+		if r_a <= 0 then return 162 end
+		now_ms = now_ms + 10
+		s_fin = 0
+		if quic.stream_read(s_conn, sid_r as u64, &s_rx[0], 64, &s_fin) ~= 4 or s_fin ~= 1 then return 163 end
+		if quic.stream_write(s_conn, sid_r as u64, &ping_b[0], 4, true) ~= 4 then return 164 end
+		local r_b: i64 = _pump_one(s_conn, &s_sock, &c_addr, c_conn, &c_sock, now_ms, 0 as *udp.UdpAddr, 0 as *u8, 0 as *u8)
+		if r_b <= 0 then return 165 end
+		now_ms = now_ms + 10
+		c_fin = 0
+		if quic.stream_read(c_conn, sid_r as u64, &c_rx[0], 64, &c_fin) ~= 4 or c_fin ~= 1 then return 166 end
+		// Deliver client ACK back to server so server's TX is ACKed and reclaimed
+		local r_c2: i64 = _pump_one(c_conn, &c_sock, &s_addr, s_conn, &s_sock, now_ms, 0 as *udp.UdpAddr, 0 as *u8, 0 as *u8)
+		if r_c2 < 0 then return 167 end
+		now_ms = now_ms + 10
+		rec_i = rec_i + 1
+	end
 
 	// === Clean CONNECTION_CLOSE ===
 	quic.close(c_conn, true, 0)

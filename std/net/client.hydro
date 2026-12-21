@@ -43,6 +43,7 @@ export const ERR_DECOMPRESS: i64 = -7
 export const ERR_BUFFER:     i64 = -8
 export const ERR_PROXY:      i64 = -9
 export const ERR_TIMEOUT:    i64 = -10
+export const ERR_SSRF:       i64 = -11
 
 const IO_BUF_CAP:      usize = 32768
 const RAW_BUF_CAP:     usize = 32768
@@ -84,15 +85,17 @@ export struct FetchReq
 	tls_cfg:         *const tls.TlsConfig
 	proto:           u32
 	max_redirects:   u32
-	auto_decompress: u8
-	_pad0:           [3]u8
-	timeout_ms:      u32
+	auto_decompress:   u8
+	_pad0:             [2]u8
+	block_private_ips: u8
+	timeout_ms:        u32
 end
 
 const assert(sizeof(FetchReq) == 112)
 const assert(offsetof(FetchReq, proto) == 96)
 const assert(offsetof(FetchReq, max_redirects) == 100)
 const assert(offsetof(FetchReq, auto_decompress) == 104)
+const assert(offsetof(FetchReq, block_private_ips) == 107)
 const assert(offsetof(FetchReq, timeout_ms) == 108)
 
 export struct FetchResp
@@ -183,6 +186,22 @@ function _to_lower(c: u8): u8
 		return c + 32
 	end
 	return c
+end
+
+// CVE-2026-33752: reject SSRF targets (loopback, RFC1918, CGNAT, link-local/cloud metadata,
+// multicast/reserved) from a network-order IPv4 u32 (byte0 in low bits, matching net.resolve_ipv4).
+export function is_private_ipv4(ip_net: u32): bool
+	local b0: u32 = ip_net & 0xFF
+	local b1: u32 = (ip_net >> 8) & 0xFF
+	if b0 == 0 then return true end
+	if b0 == 10 then return true end
+	if b0 == 100 and (b1 & 0xC0) == 64 then return true end
+	if b0 == 127 then return true end
+	if b0 == 169 and b1 == 254 then return true end
+	if b0 == 172 and b1 >= 16 and b1 <= 31 then return true end
+	if b0 == 192 and b1 == 168 then return true end
+	if b0 >= 224 then return true end
+	return false
 end
 
 function _ci_eq(a: *const u8, alen: usize, b: *const u8, blen: usize): bool
@@ -455,6 +474,7 @@ function _connect_via_proxy(
 	target_host_len: usize,
 	target_port: u16,
 	do_connect_tunnel: bool,
+	block_private: bool,
 	scratch: *FetchScratch
 ): (i64, i64)
 	local pu: url.Url
@@ -475,6 +495,9 @@ function _connect_via_proxy(
 	local ip: i64 = net.resolve_ipv4(&phost[0])
 	if ip < 0 then
 		return -1, ERR_PROXY
+	end
+	if block_private and is_private_ipv4(ip as u32) then
+		return -1, ERR_SSRF
 	end
 	local fd: i64 = net.tcp_connect(ip as u32, pport)
 	if fd < 0 then
@@ -551,6 +574,7 @@ function _exec_http1(
 	is_https: bool,
 	body_len: usize,
 	strip_auth: bool,
+	strip_referer: bool,
 	now_unix: i64
 ): i64
 	// 1. Format HTTP/1.1 request headers into scratch.io_buf
@@ -599,6 +623,9 @@ function _exec_http1(
 				continue
 			end
 			if strip_auth and (_ci_eq(kv.name, kv.name_len, "authorization", 13) or _ci_eq(kv.name, kv.name_len, "cookie", 6) or _ci_eq(kv.name, kv.name_len, "proxy-authorization", 19)) then
+				continue
+			end
+			if strip_referer and _ci_eq(kv.name, kv.name_len, "referer", 7) then
 				continue
 			end
 			if _has_crlf_or_nul(kv.name, kv.name_len) or _has_crlf_or_nul(kv.val, kv.val_len) then
@@ -853,6 +880,7 @@ function _build_h2_extra_headers(
 	path_len: usize,
 	is_https: bool,
 	strip_auth: bool,
+	strip_referer: bool,
 	now_unix: i64
 ): (usize, bool)
 	local cnt: usize = 0
@@ -888,6 +916,9 @@ function _build_h2_extra_headers(
 				continue
 			end
 			if strip_auth and (_ci_eq(kv.name, kv.name_len, "authorization", 13) or _ci_eq(kv.name, kv.name_len, "cookie", 6) or _ci_eq(kv.name, kv.name_len, "proxy-authorization", 19)) then
+				continue
+			end
+			if strip_referer and _ci_eq(kv.name, kv.name_len, "referer", 7) then
 				continue
 			end
 			if _has_crlf_or_nul(kv.name, kv.name_len) or _has_crlf_or_nul(kv.val, kv.val_len) then
@@ -934,6 +965,7 @@ function _exec_http2(
 	path_len: usize,
 	body_len: usize,
 	strip_auth: bool,
+	strip_referer: bool,
 	now_unix: i64
 ): i64
 	local hc: *http2.H2Conn = &scratch.work.tcp_h2.h2_conn
@@ -947,7 +979,7 @@ function _exec_http2(
 		return ERR_CONNECT
 	end
 
-	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, now_unix)
+	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, strip_referer, now_unix)
 	if not hok then
 		return ERR_BUFFER
 	end
@@ -1105,6 +1137,7 @@ function _exec_http3(
 	path_len: usize,
 	body_len: usize,
 	strip_auth: bool,
+	strip_referer: bool,
 	timeout_ms: u32,
 	now_unix: i64
 ): i64
@@ -1237,7 +1270,7 @@ function _exec_http3(
 	end
 
 	// 3. Build extra headers (reuse H2/H3 identical 32-byte layout via h3_hdrs)
-	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, now_unix)
+	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, strip_referer, now_unix)
 	if not hok then
 		udp.close(&sock)
 		return ERR_BUFFER
@@ -1548,7 +1581,10 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 	local orig_host: [256]u8
 	local orig_host_len: usize = 0
 	local orig_port: u16 = 0
+	local orig_https: bool = false
 	local have_orig: bool = false
+	// CVE-2026-9546: once an https:// origin redirects to http://, strip Referer too.
+	local downgraded_https_to_http: bool = false
 
 	while true do
 		// Reset per-hop response outputs
@@ -1607,10 +1643,27 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			_copy(&orig_host[0], host_ptr, host_len)
 			orig_host_len = host_len
 			orig_port = port
+			orig_https = is_https
 			have_orig = true
 		else
+			if orig_https and (not is_https) then
+				downgraded_https_to_http = true
+			end
 			if not hu.same_origin(&orig_scheme[0], orig_scheme_len, &orig_host[0], orig_host_len, orig_port, sch_ptr, sch_len, host_ptr, host_len, port) then
 				strip_auth = true
+			end
+		end
+
+		// CVE-2026-33752: SSRF block on every hop (direct, redirect, and DNS rebound hostnames)
+		// BEFORE any socket is opened. Resolve once and reuse the checked IP on the direct path.
+		local resolved_ip: i64 = -1
+		if req.block_private_ips ~= 0 then
+			resolved_ip = net.resolve_ipv4(&host_cstr[0])
+			if resolved_ip < 0 then
+				return ERR_CONNECT
+			end
+			if is_private_ipv4(resolved_ip as u32) then
+				return ERR_SSRF
 			end
 		end
 
@@ -1642,15 +1695,18 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			end
 			local fd: i64 = -1
 			if use_proxy then
-				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, false, scratch)
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, false, req.block_private_ips ~= 0, scratch)
 				if prc ~= OK then
 					return prc
 				end
 				fd = pfd
 				// For plain HTTP via proxy, send absolute URI as request-target
-				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &scratch.url_buf[0], cur_url_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, now_unix)
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &scratch.url_buf[0], cur_url_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
 			else
-				local ip: i64 = net.resolve_ipv4(&host_cstr[0])
+				local ip: i64 = resolved_ip
+				if ip < 0 then
+					ip = net.resolve_ipv4(&host_cstr[0])
+				end
 				if ip < 0 then
 					return ERR_CONNECT
 				end
@@ -1658,14 +1714,14 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 				if fd < 0 then
 					return ERR_CONNECT
 				end
-				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, now_unix)
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
 			end
 			local _ = net.close(fd as i32)
 		elseif req.proto == PROTO_HTTP3 then
 			if use_proxy then
 				return ERR_PROXY
 			end
-			hop_rc = _exec_http3(req, resp, scratch, &meta, &host_cstr[0], host_ptr, host_len, port, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, path_ptr, path_len, cur_body_len, strip_auth, timeout_ms, now_unix)
+			hop_rc = _exec_http3(req, resp, scratch, &meta, &host_cstr[0], host_ptr, host_len, port, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, timeout_ms, now_unix)
 		else
 			// HTTPS over TLS (PROTO_AUTO, PROTO_HTTP1, or PROTO_HTTP2)
 			local eff_cfg: tls.TlsConfig
@@ -1695,7 +1751,7 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			local tc: *tls.TlsConn = &scratch.work.tcp_h2.tls_conn
 			local proxy_fd: i64 = -1
 			if use_proxy then
-				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, scratch)
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, req.block_private_ips ~= 0, scratch)
 				if prc ~= OK then
 					return prc
 				end
@@ -1729,9 +1785,9 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			end
 
 			if is_h2 and req.proto ~= PROTO_HTTP1 then
-				hop_rc = _exec_http2(req, resp, scratch, &meta, tc, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, host_ptr, host_len, path_ptr, path_len, cur_body_len, strip_auth, now_unix)
+				hop_rc = _exec_http2(req, resp, scratch, &meta, tc, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, host_ptr, host_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
 			else
-				hop_rc = _exec_http1(req, resp, scratch, &meta, true, -1, tc, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, true, cur_body_len, strip_auth, now_unix)
+				hop_rc = _exec_http1(req, resp, scratch, &meta, true, -1, tc, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, true, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
 			end
 
 			tls.close(tc)

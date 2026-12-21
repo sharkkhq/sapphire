@@ -227,7 +227,7 @@ struct QuicStream, layout=c
 	rx_read: u32
 	rx_have_len: u32
 	rx_fin_off: u32
-	_pad1: u32
+	tx_acked: u32
 	peer_max_data: u64
 	local_max_data: u64
 	tx_buf: u8[4096] // hydro: [4096]u8
@@ -249,7 +249,7 @@ assert QuicStream.tx_sent == 20
 assert QuicStream.rx_read == 24
 assert QuicStream.rx_have_len == 28
 assert QuicStream.rx_fin_off == 32
-assert QuicStream._pad1 == 36
+assert QuicStream.tx_acked == 36
 assert QuicStream.peer_max_data == 40
 assert QuicStream.local_max_data == 48
 assert QuicStream.tx_buf == 56
@@ -301,6 +301,10 @@ struct QuicConn, layout=c
 	path_resp_pending: u8
 	key_phase: u8
 	peer_tp_parsed: u8
+	addr_validated: u8
+	_pad_av: u8[7] // hydro: [7]u8
+	amplif_rx_bytes: u64
+	amplif_tx_bytes: u64
 	close_err_code: u64
 	path_challenge_data: u8[8] // hydro: [8]u8
 	scid: u8[20] // hydro: [20]u8
@@ -344,7 +348,7 @@ struct QuicConn, layout=c
 	tls_tx_scratch: u8[8192] // hydro: [8192]u8
 	rx_scratch: u8[2048] // hydro: [2048]u8
 end
-assert QuicConn.SIZE == 240456
+assert QuicConn.SIZE == 240480
 assert QuicConn.role == 0
 assert QuicConn.state == 4
 assert QuicConn.handshake_confirmed == 8
@@ -355,48 +359,52 @@ assert QuicConn.send_max_data == 12
 assert QuicConn.path_resp_pending == 13
 assert QuicConn.key_phase == 14
 assert QuicConn.peer_tp_parsed == 15
-assert QuicConn.close_err_code == 16
-assert QuicConn.path_challenge_data == 24
-assert QuicConn.scid == 32
-assert QuicConn.scid_len == 52
-assert QuicConn.dcid_len == 53
-assert QuicConn.orig_dcid_len == 54
-assert QuicConn.has_rtt_sample == 55
-assert QuicConn.dcid == 56
-assert QuicConn.orig_dcid == 76
-assert QuicConn.local_tp_buf == 96
-assert QuicConn.local_tp_len == 256
-assert QuicConn.pto_count == 260
-assert QuicConn.local_tp == 264
-assert QuicConn.peer_tp == 384
-assert QuicConn.tls_client_cfg == 504
-assert QuicConn.tls_server_cfg == 600
-assert QuicConn.rng == 696
-assert QuicConn.tls == 744
-assert QuicConn.tx_keys == 35440
-assert QuicConn.rx_keys == 35704
-assert QuicConn.spaces == 35968
-assert QuicConn.streams == 88384
-assert QuicConn.next_bidi_id == 228544
-assert QuicConn.next_uni_id == 228552
-assert QuicConn.peer_max_data == 228560
-assert QuicConn.tx_total_data == 228568
-assert QuicConn.local_max_data == 228576
-assert QuicConn.rx_total_data == 228584
-assert QuicConn.min_rtt_ms == 228592
-assert QuicConn.smoothed_rtt_ms == 228600
-assert QuicConn.rttvar_ms == 228608
-assert QuicConn.latest_rtt_ms == 228616
-assert QuicConn.max_ack_delay_ms == 228624
-assert QuicConn.last_rx_ms == 228632
-assert QuicConn.last_ack_eliciting_ms == 228640
-assert QuicConn.cwnd == 228648
-assert QuicConn.ssthresh == 228656
-assert QuicConn.bytes_in_flight == 228664
-assert QuicConn.recovery_start_ms == 228672
-assert QuicConn.sent == 228680
-assert QuicConn.tls_tx_scratch == 230216
-assert QuicConn.rx_scratch == 238408
+assert QuicConn.addr_validated == 16
+assert QuicConn._pad_av == 17
+assert QuicConn.amplif_rx_bytes == 24
+assert QuicConn.amplif_tx_bytes == 32
+assert QuicConn.close_err_code == 40
+assert QuicConn.path_challenge_data == 48
+assert QuicConn.scid == 56
+assert QuicConn.scid_len == 76
+assert QuicConn.dcid_len == 77
+assert QuicConn.orig_dcid_len == 78
+assert QuicConn.has_rtt_sample == 79
+assert QuicConn.dcid == 80
+assert QuicConn.orig_dcid == 100
+assert QuicConn.local_tp_buf == 120
+assert QuicConn.local_tp_len == 280
+assert QuicConn.pto_count == 284
+assert QuicConn.local_tp == 288
+assert QuicConn.peer_tp == 408
+assert QuicConn.tls_client_cfg == 528
+assert QuicConn.tls_server_cfg == 624
+assert QuicConn.rng == 720
+assert QuicConn.tls == 768
+assert QuicConn.tx_keys == 35464
+assert QuicConn.rx_keys == 35728
+assert QuicConn.spaces == 35992
+assert QuicConn.streams == 88408
+assert QuicConn.next_bidi_id == 228568
+assert QuicConn.next_uni_id == 228576
+assert QuicConn.peer_max_data == 228584
+assert QuicConn.tx_total_data == 228592
+assert QuicConn.local_max_data == 228600
+assert QuicConn.rx_total_data == 228608
+assert QuicConn.min_rtt_ms == 228616
+assert QuicConn.smoothed_rtt_ms == 228624
+assert QuicConn.rttvar_ms == 228632
+assert QuicConn.latest_rtt_ms == 228640
+assert QuicConn.max_ack_delay_ms == 228648
+assert QuicConn.last_rx_ms == 228656
+assert QuicConn.last_ack_eliciting_ms == 228664
+assert QuicConn.cwnd == 228672
+assert QuicConn.ssthresh == 228680
+assert QuicConn.bytes_in_flight == 228688
+assert QuicConn.recovery_start_ms == 228696
+assert QuicConn.sent == 228704
+assert QuicConn.tls_tx_scratch == 230240
+assert QuicConn.rx_scratch == 238432
 
 // hydro: function varint_encode(val: u64, dst: *u8, cap: usize): isize
 if_arch x86
@@ -726,6 +734,36 @@ else
 		stack_net 0
 	end
 end
+if_arch x86
+	contract _stream_has_in_flight
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _stream_has_in_flight
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _maybe_reclaim_stream
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _maybe_reclaim_stream
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
 contract _alloc_stream
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -1038,10 +1076,10 @@ contract get_alpn
 	stack_net 0
 end
 region text
-// @hydro-local varint_encode val u64 quic.hydro 296 2 0 0 8 7
-// @hydro-local varint_encode dst *u8 quic.hydro 296 2 1 0 8 7
-// @hydro-local varint_encode cap usize quic.hydro 296 2 2 0 8 7
-// @loc quic.hydro:296
+// @hydro-local varint_encode val u64 quic.hydro 300 2 0 0 8 7
+// @hydro-local varint_encode dst *u8 quic.hydro 300 2 1 0 8 7
+// @hydro-local varint_encode cap usize quic.hydro 300 2 2 0 8 7
+// @loc quic.hydro:300
 align 4
 varint_encode:
 	do
@@ -1049,7 +1087,7 @@ varint_encode:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc quic.hydro:297
+		// @loc quic.hydro:301
 		t0 := r_s6
 		if t0 == 0 then
 			goto .L2
@@ -1059,145 +1097,145 @@ varint_encode:
 			goto .L1
 		end
 		.L2:
-		// @loc quic.hydro:298
+		// @loc quic.hydro:302
 		movi @t0, 18446744073709551615
 		r0 := t0
 		goto .L0
 		.L1:
-		// @loc quic.hydro:300
+		// @loc quic.hydro:304
 		if r_s5 <=u 63 then
-			// @loc quic.hydro:301
+			// @loc quic.hydro:305
 			if r_s7 <u 1 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L0
 			end
-			// @loc quic.hydro:302
+			// @loc quic.hydro:306
 			t0 := r_s5
 			mem8[r_s6] = t0
-			// @loc quic.hydro:303
+			// @loc quic.hydro:307
 			r0 = 1
 			goto .L0
 		end
-		// @loc quic.hydro:305
+		// @loc quic.hydro:309
 		t0 = 16383
 		if r_s5 <=u t0 then
-			// @loc quic.hydro:306
+			// @loc quic.hydro:310
 			if r_s7 <u 2 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L0
 			end
-			// @loc quic.hydro:307
+			// @loc quic.hydro:311
 			t0 := r_s5
 			t0 >>= 8
 			t0 &= 63
 			t1 = 64
 			t0 |= t1
 			mem8[r_s6] = t0
-			// @loc quic.hydro:308
+			// @loc quic.hydro:312
 			t0 := r_s5
 			t0 &= 255
 			mem8[r_s6 + 1] = t0
-			// @loc quic.hydro:309
+			// @loc quic.hydro:313
 			r0 = 2
 			goto .L0
 		end
-		// @loc quic.hydro:311
+		// @loc quic.hydro:315
 		movi @t0, 1073741823
 		if r_s5 <=u t0 then
-			// @loc quic.hydro:312
+			// @loc quic.hydro:316
 			if r_s7 <u 4 then
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L0
 			end
-			// @loc quic.hydro:313
+			// @loc quic.hydro:317
 			t0 := r_s5
 			t0 >>= 24
 			t0 &= 63
 			t1 = 128
 			t0 |= t1
 			mem8[r_s6] = t0
-			// @loc quic.hydro:314
+			// @loc quic.hydro:318
 			t0 := r_s5
 			t0 >>= 16
 			t0 &= 255
 			mem8[r_s6 + 1] = t0
-			// @loc quic.hydro:315
+			// @loc quic.hydro:319
 			t0 := r_s5
 			t0 >>= 8
 			t0 &= 255
 			mem8[r_s6 + 2] = t0
-			// @loc quic.hydro:316
+			// @loc quic.hydro:320
 			t0 := r_s5
 			t0 &= 255
 			mem8[r_s6 + 3] = t0
-			// @loc quic.hydro:317
+			// @loc quic.hydro:321
 			r0 = 4
 			goto .L0
 		end
-		// @loc quic.hydro:319
+		// @loc quic.hydro:323
 		if r_s7 <u 8 then
 			movi @t0, 18446744073709551614
 			r0 := t0
 			goto .L0
 		end
-		// @loc quic.hydro:320
+		// @loc quic.hydro:324
 		t0 := r_s5
 		t0 >>= 56
 		t0 &= 63
 		t1 = 192
 		t0 |= t1
 		mem8[r_s6] = t0
-		// @loc quic.hydro:321
+		// @loc quic.hydro:325
 		t0 := r_s5
 		t0 >>= 48
 		t0 &= 255
 		mem8[r_s6 + 1] = t0
-		// @loc quic.hydro:322
+		// @loc quic.hydro:326
 		t0 := r_s5
 		t0 >>= 40
 		t0 &= 255
 		mem8[r_s6 + 2] = t0
-		// @loc quic.hydro:323
+		// @loc quic.hydro:327
 		t0 := r_s5
 		t0 >>= 32
 		t0 &= 255
 		mem8[r_s6 + 3] = t0
-		// @loc quic.hydro:324
+		// @loc quic.hydro:328
 		t0 := r_s5
 		t0 >>= 24
 		t0 &= 255
 		mem8[r_s6 + 4] = t0
-		// @loc quic.hydro:325
+		// @loc quic.hydro:329
 		t0 := r_s5
 		t0 >>= 16
 		t0 &= 255
 		mem8[r_s6 + 5] = t0
-		// @loc quic.hydro:326
+		// @loc quic.hydro:330
 		t0 := r_s5
 		t0 >>= 8
 		t0 &= 255
 		mem8[r_s6 + 6] = t0
-		// @loc quic.hydro:327
+		// @loc quic.hydro:331
 		t0 := r_s5
 		t0 &= 255
 		mem8[r_s6 + 7] = t0
-		// @loc quic.hydro:328
+		// @loc quic.hydro:332
 		r0 = 8
 		.L0:
 		ret
 	end
 
-// @hydro-local varint_decode src const*u8 quic.hydro 331 1 0 0 8 7
-// @hydro-local varint_decode len usize quic.hydro 331 2 1 0 8 7
-// @hydro-local varint_decode b0 u8 quic.hydro 335 2 2 0 1 6
-// @hydro-local varint_decode prefix usize quic.hydro 336 1 1 0 8 6
-// @hydro-local varint_decode n usize quic.hydro 337 1 1 0 8 6
-// @hydro-local varint_decode v u64 quic.hydro 341 2 1 0 8 6
-// @hydro-local varint_decode i usize quic.hydro 342 2 2 0 8 6
-// @loc quic.hydro:331
+// @hydro-local varint_decode src const*u8 quic.hydro 335 1 0 0 8 7
+// @hydro-local varint_decode len usize quic.hydro 335 2 1 0 8 7
+// @hydro-local varint_decode b0 u8 quic.hydro 339 2 2 0 1 6
+// @hydro-local varint_decode prefix usize quic.hydro 340 1 1 0 8 6
+// @hydro-local varint_decode n usize quic.hydro 341 1 1 0 8 6
+// @hydro-local varint_decode v u64 quic.hydro 345 2 1 0 8 6
+// @hydro-local varint_decode i usize quic.hydro 346 2 2 0 8 6
+// @loc quic.hydro:335
 align 4
 varint_decode:
 	do
@@ -1207,7 +1245,7 @@ varint_decode:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc quic.hydro:332
+			// @loc quic.hydro:336
 			t0 := r_s0
 			if t0 == 0 then
 				goto .L5
@@ -1216,7 +1254,7 @@ varint_decode:
 				goto .L4
 			end
 			.L5:
-			// @loc quic.hydro:333
+			// @loc quic.hydro:337
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			movi @t0, 18446744073709551613
@@ -1224,16 +1262,16 @@ varint_decode:
 			r0 = mem64[stack + frame.e0]
 			goto .L3
 			.L4:
-			// @loc quic.hydro:335
+			// @loc quic.hydro:339
 			t0 = mem8[r_s0]
 			r_s7 := t0
-			// @loc quic.hydro:336
+			// @loc quic.hydro:340
 			t0 := r_s7
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
 			r_s1 := t0
-			// @loc quic.hydro:337
+			// @loc quic.hydro:341
 			t0 = 1
 			t1 := r_s1
 			if_arch x86
@@ -1243,9 +1281,9 @@ varint_decode:
 				lslv @t0, @t0, @t1
 			end
 			r_s1 := t0
-			// @loc quic.hydro:338
+			// @loc quic.hydro:342
 			if r_s6 <u r_s1 then
-				// @loc quic.hydro:339
+				// @loc quic.hydro:343
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				movi @t0, 18446744073709551613
@@ -1253,19 +1291,19 @@ varint_decode:
 				r0 = mem64[stack + frame.e0]
 				goto .L3
 			end
-			// @loc quic.hydro:341
+			// @loc quic.hydro:345
 			t0 := r_s7
 			t0 &= 63
 			t0 = zext8(t0)
 			r_s6 := t0
-			// @loc quic.hydro:342
+			// @loc quic.hydro:346
 			r_s7 = 1
-			// @loc quic.hydro:343
+			// @loc quic.hydro:347
 			.L6:
 			if r_s7 >=u r_s1 then
 				goto .L7
 			end
-			// @loc quic.hydro:344
+			// @loc quic.hydro:348
 			t0 := r_s6
 			t0 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -1274,13 +1312,13 @@ varint_decode:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s6 := t0
-			// @loc quic.hydro:345
+			// @loc quic.hydro:349
 			t0 := r_s7
 			t0 += 1
 			r_s7 := t0
 			goto .L6
 			.L7:
-			// @loc quic.hydro:347
+			// @loc quic.hydro:351
 			t0 := r_s6
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1291,8 +1329,8 @@ varint_decode:
 		ret
 	end
 
-// @hydro-local _varint_len val u64 quic.hydro 350 2 0 0 8 7
-// @loc quic.hydro:350
+// @hydro-local _varint_len val u64 quic.hydro 354 2 0 0 8 7
+// @loc quic.hydro:354
 align 4
 _varint_len:
 	do
@@ -1300,39 +1338,39 @@ _varint_len:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc quic.hydro:351
+		// @loc quic.hydro:355
 		if r_s5 <=u 63 then
 			r0 = 1
 			goto .L8
 		end
-		// @loc quic.hydro:352
+		// @loc quic.hydro:356
 		t0 = 16383
 		if r_s5 <=u t0 then
 			r0 = 2
 			goto .L8
 		end
-		// @loc quic.hydro:353
+		// @loc quic.hydro:357
 		movi @t0, 1073741823
 		if r_s5 <=u t0 then
 			r0 = 4
 			goto .L8
 		end
-		// @loc quic.hydro:354
+		// @loc quic.hydro:358
 		r0 = 8
 		.L8:
 		ret
 	end
 
-// @hydro-local pn_decode largest_pn u64 quic.hydro 358 1 0 0 8 7
-// @hydro-local pn_decode truncated_pn u64 quic.hydro 358 1 1 0 8 7
-// @hydro-local pn_decode pn_nbits u32 quic.hydro 358 2 2 0 4 7
-// @hydro-local pn_decode expected_pn u64 quic.hydro 362 1 0 0 8 6
-// @hydro-local pn_decode pn_win u64 quic.hydro 363 2 1 0 8 6
-// @hydro-local pn_decode pn_hwin u64 quic.hydro 364 1 2 0 8 6
-// @hydro-local pn_decode pn_mask u64 quic.hydro 365 2 2 0 8 6
-// @hydro-local pn_decode candidate_pn u64 quic.hydro 366 2 2 0 8 6
-// @hydro-local pn_decode max_pn u64 quic.hydro 367 1 1 0 8 6
-// @loc quic.hydro:358
+// @hydro-local pn_decode largest_pn u64 quic.hydro 362 1 0 0 8 7
+// @hydro-local pn_decode truncated_pn u64 quic.hydro 362 1 1 0 8 7
+// @hydro-local pn_decode pn_nbits u32 quic.hydro 362 2 2 0 4 7
+// @hydro-local pn_decode expected_pn u64 quic.hydro 366 1 0 0 8 6
+// @hydro-local pn_decode pn_win u64 quic.hydro 367 2 1 0 8 6
+// @hydro-local pn_decode pn_hwin u64 quic.hydro 368 1 2 0 8 6
+// @hydro-local pn_decode pn_mask u64 quic.hydro 369 2 2 0 8 6
+// @hydro-local pn_decode candidate_pn u64 quic.hydro 370 2 2 0 8 6
+// @hydro-local pn_decode max_pn u64 quic.hydro 371 1 1 0 8 6
+// @loc quic.hydro:362
 align 4
 pn_decode:
 	do
@@ -1344,7 +1382,7 @@ pn_decode:
 			r_s0 := a0
 			r_s1 := a1
 			r_s7:32 := a2:32
-			// @loc quic.hydro:359
+			// @loc quic.hydro:363
 			if r_s7 == 0 then
 				goto .L11
 			end
@@ -1352,15 +1390,15 @@ pn_decode:
 				goto .L10
 			end
 			.L11:
-			// @loc quic.hydro:360
+			// @loc quic.hydro:364
 			r0 := r_s1
 			goto .L9
 			.L10:
-			// @loc quic.hydro:362
+			// @loc quic.hydro:366
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc quic.hydro:363
+			// @loc quic.hydro:367
 			t0 := r_s7
 			t1 := t0
 			t0 = 1
@@ -1371,15 +1409,15 @@ pn_decode:
 				lslv @t0, @t0, @t1
 			end
 			r_s6 := t0
-			// @loc quic.hydro:364
+			// @loc quic.hydro:368
 			t0 := r_s6
 			t0 >>= 1
 			r_s2 := t0
-			// @loc quic.hydro:365
+			// @loc quic.hydro:369
 			t0 := r_s6
 			t0 -= 1
 			r_s7 := t0
-			// @loc quic.hydro:366
+			// @loc quic.hydro:370
 			t0 := r_s7
 			t0 = ~t0
 			t1 := t0
@@ -1392,11 +1430,11 @@ pn_decode:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s7 := t0
-			// @loc quic.hydro:367
+			// @loc quic.hydro:371
 			t0 = 1
 			t0 <<= 62
 			r_s1 := t0
-			// @loc quic.hydro:368
+			// @loc quic.hydro:372
 			t0 := r_s7
 			t0 += r_s2
 			if t0 >u r_s0 then
@@ -1407,13 +1445,13 @@ pn_decode:
 			if r_s7 >=u t0 then
 				goto .L12
 			end
-			// @loc quic.hydro:369
+			// @loc quic.hydro:373
 			t0 := r_s7
 			t0 += r_s6
 			r0 := t0
 			goto .L9
 			.L12:
-			// @loc quic.hydro:371
+			// @loc quic.hydro:375
 			t0 := r_s0
 			t0 += r_s2
 			if r_s7 <=u t0 then
@@ -1422,21 +1460,21 @@ pn_decode:
 			if r_s7 <u r_s6 then
 				goto .L13
 			end
-			// @loc quic.hydro:372
+			// @loc quic.hydro:376
 			t0 := r_s7
 			t0 -= r_s6
 			r0 := t0
 			goto .L9
 			.L13:
-			// @loc quic.hydro:374
+			// @loc quic.hydro:378
 			r0 := r_s7
 			.L9:
 		end
 		ret
 	end
 
-// @hydro-local _be32_load p const*u8 quic.hydro 377 2 0 0 8 7
-// @loc quic.hydro:377
+// @hydro-local _be32_load p const*u8 quic.hydro 381 2 0 0 8 7
+// @loc quic.hydro:381
 align 4
 _be32_load:
 	do
@@ -1445,7 +1483,7 @@ _be32_load:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		frame locals(e0: u64), align 16
-			// @loc quic.hydro:378
+			// @loc quic.hydro:382
 			t0 = mem8[r_s5]
 			t0:32 <<= 24
 			mem64[stack + frame.e0] = t0
@@ -1471,9 +1509,9 @@ _be32_load:
 		ret
 	end
 
-// @hydro-local _be32_store p *u8 quic.hydro 381 2 0 0 8 7
-// @hydro-local _be32_store v u32 quic.hydro 381 2 1 0 4 7
-// @loc quic.hydro:381
+// @hydro-local _be32_store p *u8 quic.hydro 385 2 0 0 8 7
+// @hydro-local _be32_store v u32 quic.hydro 385 2 1 0 4 7
+// @loc quic.hydro:385
 align 4
 _be32_store:
 	do
@@ -1482,22 +1520,22 @@ _be32_store:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		r_s6:32 := a1:32
-		// @loc quic.hydro:382
+		// @loc quic.hydro:386
 		t0 := r_s6
 		t0 >>= 24
 		t0:32 &= 255
 		mem8[r_s5] = t0
-		// @loc quic.hydro:383
+		// @loc quic.hydro:387
 		t0 := r_s6
 		t0 >>= 16
 		t0:32 &= 255
 		mem8[r_s5 + 1] = t0
-		// @loc quic.hydro:384
+		// @loc quic.hydro:388
 		t0 := r_s6
 		t0 >>= 8
 		t0:32 &= 255
 		mem8[r_s5 + 2] = t0
-		// @loc quic.hydro:385
+		// @loc quic.hydro:389
 		t0 := r_s6
 		t0:32 &= 255
 		mem8[r_s5 + 3] = t0
@@ -1505,8 +1543,8 @@ _be32_store:
 		ret
 	end
 
-// @hydro-local _le32_load p const*u8 quic.hydro 388 2 0 0 8 7
-// @loc quic.hydro:388
+// @hydro-local _le32_load p const*u8 quic.hydro 392 2 0 0 8 7
+// @loc quic.hydro:392
 align 4
 _le32_load:
 	do
@@ -1515,7 +1553,7 @@ _le32_load:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		frame locals(e0: u64), align 16
-			// @loc quic.hydro:389
+			// @loc quic.hydro:393
 			t0 = mem8[r_s5]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s5 + 1]
@@ -1541,8 +1579,8 @@ _le32_load:
 		ret
 	end
 
-// @hydro-local tp_default tp *QuicTransportParams quic.hydro 396 1 0 0 8 7
-// @loc quic.hydro:396
+// @hydro-local tp_default tp *QuicTransportParams quic.hydro 400 1 0 0 8 7
+// @loc quic.hydro:400
 align 4
 tp_default:
 	do
@@ -1552,42 +1590,42 @@ tp_default:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc quic.hydro:397
+			// @loc quic.hydro:401
 			t0 := r_s0
 			if t0 == 0 then
 				goto .L17
 			end
-			// @loc quic.hydro:398
+			// @loc quic.hydro:402
 			t0 := r_s0
 			a0 := t0
 			a1 = 120
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:399
+			// @loc quic.hydro:403
 			t0 = 30000
 			mem64[r_s0] = t0
-			// @loc quic.hydro:400
+			// @loc quic.hydro:404
 			t0 = 1280
 			mem64[r_s0 + 8] = t0
-			// @loc quic.hydro:401
+			// @loc quic.hydro:405
 			movi @t0, 65536
 			mem64[r_s0 + 16] = t0
-			// @loc quic.hydro:402
+			// @loc quic.hydro:406
 			t0 = 4096
 			mem64[r_s0 + 24] = t0
-			// @loc quic.hydro:403
+			// @loc quic.hydro:407
 			t0 = 4096
 			mem64[r_s0 + 32] = t0
-			// @loc quic.hydro:404
+			// @loc quic.hydro:408
 			t0 = 4096
 			mem64[r_s0 + 40] = t0
-			// @loc quic.hydro:405
+			// @loc quic.hydro:409
 			t0 = 16
 			mem64[r_s0 + 48] = t0
-			// @loc quic.hydro:406
+			// @loc quic.hydro:410
 			t0 = 16
 			mem64[r_s0 + 56] = t0
-			// @loc quic.hydro:407
+			// @loc quic.hydro:411
 			t0 = 2
 			mem64[r_s0 + 64] = t0
 			.L17:
@@ -1595,17 +1633,17 @@ tp_default:
 		ret
 	end
 
-// @hydro-local _tp_put_int id u64 quic.hydro 410 1 3 0 8 7
-// @hydro-local _tp_put_int val u64 quic.hydro 410 1 4 0 8 7
-// @hydro-local _tp_put_int dst *u8 quic.hydro 410 1 1 0 8 7
-// @hydro-local _tp_put_int pos usize quic.hydro 410 1 0 0 8 7
-// @hydro-local _tp_put_int cap usize quic.hydro 410 1 2 0 8 7
-// @hydro-local _tp_put_int vlen usize quic.hydro 411 0 0 0 8 2
-// @hydro-local _tp_put_int n1 isize quic.hydro 412 1 3 0 8 6
-// @hydro-local _tp_put_int p usize quic.hydro 414 1 0 0 8 6
-// @hydro-local _tp_put_int n2 isize quic.hydro 415 1 3 0 8 6
-// @hydro-local _tp_put_int n3 isize quic.hydro 418 1 1 0 8 6
-// @loc quic.hydro:410
+// @hydro-local _tp_put_int id u64 quic.hydro 414 1 3 0 8 7
+// @hydro-local _tp_put_int val u64 quic.hydro 414 1 4 0 8 7
+// @hydro-local _tp_put_int dst *u8 quic.hydro 414 1 1 0 8 7
+// @hydro-local _tp_put_int pos usize quic.hydro 414 1 0 0 8 7
+// @hydro-local _tp_put_int cap usize quic.hydro 414 1 2 0 8 7
+// @hydro-local _tp_put_int vlen usize quic.hydro 415 0 0 0 8 2
+// @hydro-local _tp_put_int n1 isize quic.hydro 416 1 3 0 8 6
+// @hydro-local _tp_put_int p usize quic.hydro 418 1 0 0 8 6
+// @hydro-local _tp_put_int n2 isize quic.hydro 419 1 3 0 8 6
+// @hydro-local _tp_put_int n3 isize quic.hydro 422 1 1 0 8 6
+// @loc quic.hydro:414
 align 4
 _tp_put_int:
 	do
@@ -1626,7 +1664,7 @@ _tp_put_int:
 			r_s4 := a1
 			r_s1 := a2
 			r_s0 := a3
-			// @loc quic.hydro:411
+			// @loc quic.hydro:415
 			if r_s4 <=u 63 then
 				t0 = 1
 				goto .L19
@@ -1644,7 +1682,7 @@ _tp_put_int:
 			t0 = 8
 			.L19:
 			mem64[stack + frame.l5] = t0
-			// @loc quic.hydro:412
+			// @loc quic.hydro:416
 			a0 := r_s3
 			t0 := r_s0
 			t1 := r_s1
@@ -1656,18 +1694,18 @@ _tp_put_int:
 			invoke varint_encode
 			t0 := r0
 			r_s3 := t0
-			// @loc quic.hydro:413
+			// @loc quic.hydro:417
 			if r_s3 <s 0 then
 				r0 := r_s3
 				goto .L18
 			end
-			// @loc quic.hydro:414
+			// @loc quic.hydro:418
 			t0 := r_s3
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:415
+			// @loc quic.hydro:419
 			t0 = mem64[stack + frame.l5]
 			a0 := t0
 			t0 := r_s0
@@ -1680,18 +1718,18 @@ _tp_put_int:
 			invoke varint_encode
 			t0 := r0
 			r_s3 := t0
-			// @loc quic.hydro:416
+			// @loc quic.hydro:420
 			if r_s3 <s 0 then
 				r0 := r_s3
 				goto .L18
 			end
-			// @loc quic.hydro:417
+			// @loc quic.hydro:421
 			t0 := r_s3
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:418
+			// @loc quic.hydro:422
 			a0 := r_s4
 			t0 := r_s0
 			t1 := r_s1
@@ -1703,12 +1741,12 @@ _tp_put_int:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:419
+			// @loc quic.hydro:423
 			if r_s1 <s 0 then
 				r0 := r_s1
 				goto .L18
 			end
-			// @loc quic.hydro:420
+			// @loc quic.hydro:424
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
@@ -1719,16 +1757,16 @@ _tp_put_int:
 		ret
 	end
 
-// @hydro-local _tp_put_bytes id u64 quic.hydro 423 1 4 0 8 7
-// @hydro-local _tp_put_bytes data const*u8 quic.hydro 423 0 0 0 8 3
-// @hydro-local _tp_put_bytes dlen usize quic.hydro 423 1 1 0 8 7
-// @hydro-local _tp_put_bytes dst *u8 quic.hydro 423 1 2 0 8 7
-// @hydro-local _tp_put_bytes pos usize quic.hydro 423 1 0 0 8 7
-// @hydro-local _tp_put_bytes cap usize quic.hydro 423 1 3 0 8 7
-// @hydro-local _tp_put_bytes n1 isize quic.hydro 424 1 4 0 8 6
-// @hydro-local _tp_put_bytes p usize quic.hydro 426 1 0 0 8 6
-// @hydro-local _tp_put_bytes n2 isize quic.hydro 427 1 4 0 8 6
-// @loc quic.hydro:423
+// @hydro-local _tp_put_bytes id u64 quic.hydro 427 1 4 0 8 7
+// @hydro-local _tp_put_bytes data const*u8 quic.hydro 427 0 0 0 8 3
+// @hydro-local _tp_put_bytes dlen usize quic.hydro 427 1 1 0 8 7
+// @hydro-local _tp_put_bytes dst *u8 quic.hydro 427 1 2 0 8 7
+// @hydro-local _tp_put_bytes pos usize quic.hydro 427 1 0 0 8 7
+// @hydro-local _tp_put_bytes cap usize quic.hydro 427 1 3 0 8 7
+// @hydro-local _tp_put_bytes n1 isize quic.hydro 428 1 4 0 8 6
+// @hydro-local _tp_put_bytes p usize quic.hydro 430 1 0 0 8 6
+// @hydro-local _tp_put_bytes n2 isize quic.hydro 431 1 4 0 8 6
+// @loc quic.hydro:427
 align 4
 _tp_put_bytes:
 	do
@@ -1754,7 +1792,7 @@ _tp_put_bytes:
 			mem64[stack + frame.l1] = a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc quic.hydro:424
+			// @loc quic.hydro:428
 			a0 := r_s4
 			t0 := r_s0
 			t1 := r_s2
@@ -1766,18 +1804,18 @@ _tp_put_bytes:
 			invoke varint_encode
 			t0 := r0
 			r_s4 := t0
-			// @loc quic.hydro:425
+			// @loc quic.hydro:429
 			if r_s4 <s 0 then
 				r0 := r_s4
 				goto .L20
 			end
-			// @loc quic.hydro:426
+			// @loc quic.hydro:430
 			t0 := r_s4
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:427
+			// @loc quic.hydro:431
 			t0 := r_s1
 			a0 := t0
 			t0 := r_s0
@@ -1790,29 +1828,29 @@ _tp_put_bytes:
 			invoke varint_encode
 			t0 := r0
 			r_s4 := t0
-			// @loc quic.hydro:428
+			// @loc quic.hydro:432
 			if r_s4 <s 0 then
 				r0 := r_s4
 				goto .L20
 			end
-			// @loc quic.hydro:429
+			// @loc quic.hydro:433
 			t0 := r_s4
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:430
+			// @loc quic.hydro:434
 			t0 := r_s3
 			t0 -= r_s0
 			if t0 <u r_s1 then
-				// @loc quic.hydro:431
+				// @loc quic.hydro:435
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L20
 			end
-			// @loc quic.hydro:433
+			// @loc quic.hydro:437
 			if r_s1 >u 0 then
-				// @loc quic.hydro:434
+				// @loc quic.hydro:438
 				t0 := r_s0
 				t1 := r_s2
 				t0 += t1
@@ -1822,7 +1860,7 @@ _tp_put_bytes:
 				invoke mem.copy
 				t0 := r0
 			end
-			// @loc quic.hydro:436
+			// @loc quic.hydro:440
 			t0 := r_s0
 			t0 += r_s1
 			r0 := t0
@@ -1831,11 +1869,11 @@ _tp_put_bytes:
 		ret
 	end
 
-// @hydro-local tp_encode tp const*QuicTransportParams quic.hydro 439 1 1 0 8 7
-// @hydro-local tp_encode dst *u8 quic.hydro 439 1 2 0 8 7
-// @hydro-local tp_encode cap usize quic.hydro 439 1 3 0 8 7
-// @hydro-local tp_encode p isize quic.hydro 443 1 0 0 8 6
-// @loc quic.hydro:439
+// @hydro-local tp_encode tp const*QuicTransportParams quic.hydro 443 1 1 0 8 7
+// @hydro-local tp_encode dst *u8 quic.hydro 443 1 2 0 8 7
+// @hydro-local tp_encode cap usize quic.hydro 443 1 3 0 8 7
+// @hydro-local tp_encode p isize quic.hydro 447 1 0 0 8 6
+// @loc quic.hydro:443
 align 4
 tp_encode:
 	do
@@ -1847,7 +1885,7 @@ tp_encode:
 			r_s1 := a0
 			r_s2 := a1
 			r_s3 := a2
-			// @loc quic.hydro:440
+			// @loc quic.hydro:444
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L23
@@ -1857,17 +1895,17 @@ tp_encode:
 				goto .L22
 			end
 			.L23:
-			// @loc quic.hydro:441
+			// @loc quic.hydro:445
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L21
 			.L22:
-			// @loc quic.hydro:443
+			// @loc quic.hydro:447
 			r_s0 = 0
-			// @loc quic.hydro:444
+			// @loc quic.hydro:448
 			t0 = mem8[r_s1 + 93]
 			if t0 ~= 0 then
-				// @loc quic.hydro:445
+				// @loc quic.hydro:449
 				a0 = 0
 				t0 := r_s1
 				t0 += 96
@@ -1898,33 +1936,6 @@ tp_encode:
 				invoke _tp_put_bytes
 				t0 := r0
 				r_s0 := t0
-				// @loc quic.hydro:446
-				if r_s0 <s 0 then
-					r0 := r_s0
-					goto .L21
-				end
-			end
-			// @loc quic.hydro:448
-			t0 = mem64[r_s1]
-			if t0 >u 0 then
-				// @loc quic.hydro:449
-				a0 = 1
-				t0 = mem64[r_s1]
-				a1 := t0
-				a2 := r_s2
-				t0 := r_s0
-				a3 := t0
-				t0 := r_s3
-				if_abi win64_x64
-					mov [rsp + 32], @t0
-				elseif_arch x86_64
-					mov r8, @t0
-				elseif_arch aarch64
-					mov x4, @t0
-				end
-				invoke _tp_put_int
-				t0 := r0
-				r_s0 := t0
 				// @loc quic.hydro:450
 				if r_s0 <s 0 then
 					r0 := r_s0
@@ -1932,11 +1943,11 @@ tp_encode:
 				end
 			end
 			// @loc quic.hydro:452
-			t0 = mem64[r_s1 + 8]
-			if t0 >=u 1200 then
+			t0 = mem64[r_s1]
+			if t0 >u 0 then
 				// @loc quic.hydro:453
-				a0 = 3
-				t0 = mem64[r_s1 + 8]
+				a0 = 1
+				t0 = mem64[r_s1]
 				a1 := t0
 				a2 := r_s2
 				t0 := r_s0
@@ -1959,54 +1970,35 @@ tp_encode:
 				end
 			end
 			// @loc quic.hydro:456
-			a0 = 4
-			t0 = mem64[r_s1 + 16]
-			a1 := t0
-			a2 := r_s2
-			t0 := r_s0
-			a3 := t0
-			t0 := r_s3
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke _tp_put_int
-			t0 := r0
-			r_s0 := t0
-			// @loc quic.hydro:457
-			if r_s0 <s 0 then
-				r0 := r_s0
-				goto .L21
-			end
-			// @loc quic.hydro:458
-			a0 = 5
-			t0 = mem64[r_s1 + 24]
-			a1 := t0
-			a2 := r_s2
-			t0 := r_s0
-			a3 := t0
-			t0 := r_s3
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke _tp_put_int
-			t0 := r0
-			r_s0 := t0
-			// @loc quic.hydro:459
-			if r_s0 <s 0 then
-				r0 := r_s0
-				goto .L21
+			t0 = mem64[r_s1 + 8]
+			if t0 >=u 1200 then
+				// @loc quic.hydro:457
+				a0 = 3
+				t0 = mem64[r_s1 + 8]
+				a1 := t0
+				a2 := r_s2
+				t0 := r_s0
+				a3 := t0
+				t0 := r_s3
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke _tp_put_int
+				t0 := r0
+				r_s0 := t0
+				// @loc quic.hydro:458
+				if r_s0 <s 0 then
+					r0 := r_s0
+					goto .L21
+				end
 			end
 			// @loc quic.hydro:460
-			a0 = 6
-			t0 = mem64[r_s1 + 32]
+			a0 = 4
+			t0 = mem64[r_s1 + 16]
 			a1 := t0
 			a2 := r_s2
 			t0 := r_s0
@@ -2028,8 +2020,8 @@ tp_encode:
 				goto .L21
 			end
 			// @loc quic.hydro:462
-			a0 = 7
-			t0 = mem64[r_s1 + 40]
+			a0 = 5
+			t0 = mem64[r_s1 + 24]
 			a1 := t0
 			a2 := r_s2
 			t0 := r_s0
@@ -2051,8 +2043,8 @@ tp_encode:
 				goto .L21
 			end
 			// @loc quic.hydro:464
-			a0 = 8
-			t0 = mem64[r_s1 + 48]
+			a0 = 6
+			t0 = mem64[r_s1 + 32]
 			a1 := t0
 			a2 := r_s2
 			t0 := r_s0
@@ -2074,8 +2066,8 @@ tp_encode:
 				goto .L21
 			end
 			// @loc quic.hydro:466
-			a0 = 9
-			t0 = mem64[r_s1 + 56]
+			a0 = 7
+			t0 = mem64[r_s1 + 40]
 			a1 := t0
 			a2 := r_s2
 			t0 := r_s0
@@ -2097,9 +2089,55 @@ tp_encode:
 				goto .L21
 			end
 			// @loc quic.hydro:468
+			a0 = 8
+			t0 = mem64[r_s1 + 48]
+			a1 := t0
+			a2 := r_s2
+			t0 := r_s0
+			a3 := t0
+			t0 := r_s3
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _tp_put_int
+			t0 := r0
+			r_s0 := t0
+			// @loc quic.hydro:469
+			if r_s0 <s 0 then
+				r0 := r_s0
+				goto .L21
+			end
+			// @loc quic.hydro:470
+			a0 = 9
+			t0 = mem64[r_s1 + 56]
+			a1 := t0
+			a2 := r_s2
+			t0 := r_s0
+			a3 := t0
+			t0 := r_s3
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _tp_put_int
+			t0 := r0
+			r_s0 := t0
+			// @loc quic.hydro:471
+			if r_s0 <s 0 then
+				r0 := r_s0
+				goto .L21
+			end
+			// @loc quic.hydro:472
 			t0 = mem64[r_s1 + 64]
 			if t0 >=u 2 then
-				// @loc quic.hydro:469
+				// @loc quic.hydro:473
 				a0 = 14
 				t0 = mem64[r_s1 + 64]
 				a1 := t0
@@ -2117,13 +2155,13 @@ tp_encode:
 				invoke _tp_put_int
 				t0 := r0
 				r_s0 := t0
-				// @loc quic.hydro:470
+				// @loc quic.hydro:474
 				if r_s0 <s 0 then
 					r0 := r_s0
 					goto .L21
 				end
 			end
-			// @loc quic.hydro:472
+			// @loc quic.hydro:476
 			a0 = 15
 			t0 := r_s1
 			t0 += 72
@@ -2154,46 +2192,46 @@ tp_encode:
 			invoke _tp_put_bytes
 			t0 := r0
 			r_s0 := t0
-			// @loc quic.hydro:473
+			// @loc quic.hydro:477
 			if r_s0 <s 0 then
 				r0 := r_s0
 				goto .L21
 			end
-			// @loc quic.hydro:474
+			// @loc quic.hydro:478
 			r0 := r_s0
 			.L21:
 		end
 		ret
 	end
 
-// @hydro-local tp_decode src const*u8 quic.hydro 477 1 3 0 8 7
-// @hydro-local tp_decode len usize quic.hydro 477 0 0 8 8 3
-// @hydro-local tp_decode out *QuicTransportParams quic.hydro 477 1 2 0 8 7
-// @hydro-local tp_decode pos usize quic.hydro 484 1 1 0 8 6
-// @hydro-local tp_decode pid u64 quic.hydro 486 1 4 0 8 6
-// @hydro-local tp_decode n1 isize quic.hydro 486 1 0 0 8 6
-// @hydro-local tp_decode plen u64 quic.hydro 489 1 0 0 8 6
-// @hydro-local tp_decode n2 isize quic.hydro 489 0 0 16 8 2
-// @hydro-local tp_decode vlen usize quic.hydro 493 1 0 0 8 6
-// @hydro-local tp_decode v u64 quic.hydro 505 0 0 24 8 2
-// @hydro-local tp_decode vn isize quic.hydro 505 0 0 32 8 2
-// @hydro-local tp_decode v u64 quic.hydro 509 0 0 40 8 2
-// @hydro-local tp_decode vn isize quic.hydro 509 0 0 48 8 2
-// @hydro-local tp_decode v u64 quic.hydro 513 0 0 56 8 2
-// @hydro-local tp_decode vn isize quic.hydro 513 0 0 64 8 2
-// @hydro-local tp_decode v u64 quic.hydro 517 0 0 72 8 2
-// @hydro-local tp_decode vn isize quic.hydro 517 0 0 80 8 2
-// @hydro-local tp_decode v u64 quic.hydro 521 0 0 88 8 2
-// @hydro-local tp_decode vn isize quic.hydro 521 0 0 96 8 2
-// @hydro-local tp_decode v u64 quic.hydro 525 0 0 104 8 2
-// @hydro-local tp_decode vn isize quic.hydro 525 0 0 112 8 2
-// @hydro-local tp_decode v u64 quic.hydro 529 0 0 120 8 2
-// @hydro-local tp_decode vn isize quic.hydro 529 0 0 128 8 2
-// @hydro-local tp_decode v u64 quic.hydro 533 0 0 136 8 2
-// @hydro-local tp_decode vn isize quic.hydro 533 0 0 144 8 2
-// @hydro-local tp_decode v u64 quic.hydro 537 1 4 0 8 6
-// @hydro-local tp_decode vn isize quic.hydro 537 0 0 152 8 2
-// @loc quic.hydro:477
+// @hydro-local tp_decode src const*u8 quic.hydro 481 1 3 0 8 7
+// @hydro-local tp_decode len usize quic.hydro 481 0 0 8 8 3
+// @hydro-local tp_decode out *QuicTransportParams quic.hydro 481 1 2 0 8 7
+// @hydro-local tp_decode pos usize quic.hydro 488 1 1 0 8 6
+// @hydro-local tp_decode pid u64 quic.hydro 490 1 4 0 8 6
+// @hydro-local tp_decode n1 isize quic.hydro 490 1 0 0 8 6
+// @hydro-local tp_decode plen u64 quic.hydro 493 1 0 0 8 6
+// @hydro-local tp_decode n2 isize quic.hydro 493 0 0 16 8 2
+// @hydro-local tp_decode vlen usize quic.hydro 497 1 0 0 8 6
+// @hydro-local tp_decode v u64 quic.hydro 509 0 0 24 8 2
+// @hydro-local tp_decode vn isize quic.hydro 509 0 0 32 8 2
+// @hydro-local tp_decode v u64 quic.hydro 513 0 0 40 8 2
+// @hydro-local tp_decode vn isize quic.hydro 513 0 0 48 8 2
+// @hydro-local tp_decode v u64 quic.hydro 517 0 0 56 8 2
+// @hydro-local tp_decode vn isize quic.hydro 517 0 0 64 8 2
+// @hydro-local tp_decode v u64 quic.hydro 521 0 0 72 8 2
+// @hydro-local tp_decode vn isize quic.hydro 521 0 0 80 8 2
+// @hydro-local tp_decode v u64 quic.hydro 525 0 0 88 8 2
+// @hydro-local tp_decode vn isize quic.hydro 525 0 0 96 8 2
+// @hydro-local tp_decode v u64 quic.hydro 529 0 0 104 8 2
+// @hydro-local tp_decode vn isize quic.hydro 529 0 0 112 8 2
+// @hydro-local tp_decode v u64 quic.hydro 533 0 0 120 8 2
+// @hydro-local tp_decode vn isize quic.hydro 533 0 0 128 8 2
+// @hydro-local tp_decode v u64 quic.hydro 537 0 0 136 8 2
+// @hydro-local tp_decode vn isize quic.hydro 537 0 0 144 8 2
+// @hydro-local tp_decode v u64 quic.hydro 541 1 4 0 8 6
+// @hydro-local tp_decode vn isize quic.hydro 541 0 0 152 8 2
+// @loc quic.hydro:481
 align 4
 tp_decode:
 	do
@@ -2205,13 +2243,13 @@ tp_decode:
 			r_s3 := a0
 			mem64[stack + frame.l1] = a1
 			r_s2 := a2
-			// @loc quic.hydro:478
+			// @loc quic.hydro:482
 			t0 := r_s2
 			if t0 == 0 then
 				r0 = 0
 				goto .L24
 			end
-			// @loc quic.hydro:479
+			// @loc quic.hydro:483
 			t0 = mem64[stack + frame.l1]
 			if t0 <=u 0 then
 				goto .L25
@@ -2223,27 +2261,27 @@ tp_decode:
 			r0 = 0
 			goto .L24
 			.L25:
-			// @loc quic.hydro:480
+			// @loc quic.hydro:484
 			t0 := r_s2
 			a0 := t0
 			a1 = 120
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:481
+			// @loc quic.hydro:485
 			t0 = 65527
 			mem64[r_s2 + 8] = t0
-			// @loc quic.hydro:482
+			// @loc quic.hydro:486
 			t0 = 2
 			mem64[r_s2 + 64] = t0
-			// @loc quic.hydro:484
+			// @loc quic.hydro:488
 			r_s1 = 0
-			// @loc quic.hydro:485
+			// @loc quic.hydro:489
 			.L26:
 			t0 = mem64[stack + frame.l1]
 			if r_s1 >=u t0 then
 				goto .L27
 			end
-			// @loc quic.hydro:486
+			// @loc quic.hydro:490
 			t0 := r_s1
 			t1 := r_s3
 			t0 += t1
@@ -2254,18 +2292,18 @@ tp_decode:
 			invoke varint_decode
 			r_s4 := r0
 			r_s0 := r1
-			// @loc quic.hydro:487
+			// @loc quic.hydro:491
 			if r_s0 <s 0 then
 				r0 = 0
 				goto .L24
 			end
-			// @loc quic.hydro:488
+			// @loc quic.hydro:492
 			t0 := r_s0
 			t1 := t0
 			t0 := r_s1
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:489
+			// @loc quic.hydro:493
 			t0 := r_s1
 			t1 := r_s3
 			t0 += t1
@@ -2276,36 +2314,36 @@ tp_decode:
 			invoke varint_decode
 			r_s0 := r0
 			mem64[stack + frame.l7] = r1
-			// @loc quic.hydro:490
+			// @loc quic.hydro:494
 			t0 := r1
 			if t0 <s 0 then
 				r0 = 0
 				goto .L24
 			end
-			// @loc quic.hydro:491
+			// @loc quic.hydro:495
 			t0 = mem64[stack + frame.l7]
 			t1 := t0
 			t0 := r_s1
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:492
+			// @loc quic.hydro:496
 			t0 = mem64[stack + frame.l1]
 			t0 -= r_s1
 			if r_s0 >u t0 then
 				r0 = 0
 				goto .L24
 			end
-			// @loc quic.hydro:493
+			// @loc quic.hydro:497
 			t0 := r_s0
 			r_s0 := t0
-			// @loc quic.hydro:495
+			// @loc quic.hydro:499
 			if r_s4 == 0 then
-				// @loc quic.hydro:496
+				// @loc quic.hydro:500
 				if r_s0 >u 20 then
 					r0 = 0
 					goto .L24
 				end
-				// @loc quic.hydro:497
+				// @loc quic.hydro:501
 				if r_s0 >u 0 then
 					t0 := r_s2
 					t0 += 96
@@ -2322,21 +2360,21 @@ tp_decode:
 					invoke mem.copy
 					t0 := r0
 				end
-				// @loc quic.hydro:498
+				// @loc quic.hydro:502
 				t0 := r_s0
 				mem8[r_s2 + 94] = t0
-				// @loc quic.hydro:499
+				// @loc quic.hydro:503
 				t0 = 1
 				mem8[r_s2 + 93] = t0
 			else
-				// @loc quic.hydro:500
+				// @loc quic.hydro:504
 				if r_s4 == 15 then
-					// @loc quic.hydro:501
+					// @loc quic.hydro:505
 					if r_s0 >u 20 then
 						r0 = 0
 						goto .L24
 					end
-					// @loc quic.hydro:502
+					// @loc quic.hydro:506
 					if r_s0 >u 0 then
 						t0 := r_s2
 						t0 += 72
@@ -2353,13 +2391,13 @@ tp_decode:
 						invoke mem.copy
 						t0 := r0
 					end
-					// @loc quic.hydro:503
+					// @loc quic.hydro:507
 					t0 := r_s0
 					mem8[r_s2 + 92] = t0
 				else
-					// @loc quic.hydro:504
+					// @loc quic.hydro:508
 					if r_s4 == 1 then
-						// @loc quic.hydro:505
+						// @loc quic.hydro:509
 						t0 := r_s1
 						t1 := r_s3
 						t0 += t1
@@ -2368,7 +2406,7 @@ tp_decode:
 						invoke varint_decode
 						mem64[stack + frame.l9] = r0
 						mem64[stack + frame.l10] = r1
-						// @loc quic.hydro:506
+						// @loc quic.hydro:510
 						t0 := r1
 						if t0 <s 0 then
 							goto .L29
@@ -2381,13 +2419,13 @@ tp_decode:
 						r0 = 0
 						goto .L24
 						.L28:
-						// @loc quic.hydro:507
+						// @loc quic.hydro:511
 						t0 = mem64[stack + frame.l9]
 						mem64[r_s2] = t0
 					else
-						// @loc quic.hydro:508
+						// @loc quic.hydro:512
 						if r_s4 == 3 then
-							// @loc quic.hydro:509
+							// @loc quic.hydro:513
 							t0 := r_s1
 							t1 := r_s3
 							t0 += t1
@@ -2396,7 +2434,7 @@ tp_decode:
 							invoke varint_decode
 							mem64[stack + frame.l11] = r0
 							mem64[stack + frame.l12] = r1
-							// @loc quic.hydro:510
+							// @loc quic.hydro:514
 							t0 := r1
 							if t0 <s 0 then
 								goto .L31
@@ -2413,13 +2451,13 @@ tp_decode:
 							r0 = 0
 							goto .L24
 							.L30:
-							// @loc quic.hydro:511
+							// @loc quic.hydro:515
 							t0 = mem64[stack + frame.l11]
 							mem64[r_s2 + 8] = t0
 						else
-							// @loc quic.hydro:512
+							// @loc quic.hydro:516
 							if r_s4 == 4 then
-								// @loc quic.hydro:513
+								// @loc quic.hydro:517
 								t0 := r_s1
 								t1 := r_s3
 								t0 += t1
@@ -2428,7 +2466,7 @@ tp_decode:
 								invoke varint_decode
 								mem64[stack + frame.l13] = r0
 								mem64[stack + frame.l14] = r1
-								// @loc quic.hydro:514
+								// @loc quic.hydro:518
 								t0 := r1
 								if t0 <s 0 then
 									goto .L33
@@ -2441,13 +2479,13 @@ tp_decode:
 								r0 = 0
 								goto .L24
 								.L32:
-								// @loc quic.hydro:515
+								// @loc quic.hydro:519
 								t0 = mem64[stack + frame.l13]
 								mem64[r_s2 + 16] = t0
 							else
-								// @loc quic.hydro:516
+								// @loc quic.hydro:520
 								if r_s4 == 5 then
-									// @loc quic.hydro:517
+									// @loc quic.hydro:521
 									t0 := r_s1
 									t1 := r_s3
 									t0 += t1
@@ -2456,7 +2494,7 @@ tp_decode:
 									invoke varint_decode
 									mem64[stack + frame.l15] = r0
 									mem64[stack + frame.l16] = r1
-									// @loc quic.hydro:518
+									// @loc quic.hydro:522
 									t0 := r1
 									if t0 <s 0 then
 										goto .L35
@@ -2469,13 +2507,13 @@ tp_decode:
 									r0 = 0
 									goto .L24
 									.L34:
-									// @loc quic.hydro:519
+									// @loc quic.hydro:523
 									t0 = mem64[stack + frame.l15]
 									mem64[r_s2 + 24] = t0
 								else
-									// @loc quic.hydro:520
+									// @loc quic.hydro:524
 									if r_s4 == 6 then
-										// @loc quic.hydro:521
+										// @loc quic.hydro:525
 										t0 := r_s1
 										t1 := r_s3
 										t0 += t1
@@ -2484,7 +2522,7 @@ tp_decode:
 										invoke varint_decode
 										mem64[stack + frame.l17] = r0
 										mem64[stack + frame.l18] = r1
-										// @loc quic.hydro:522
+										// @loc quic.hydro:526
 										t0 := r1
 										if t0 <s 0 then
 											goto .L37
@@ -2497,13 +2535,13 @@ tp_decode:
 										r0 = 0
 										goto .L24
 										.L36:
-										// @loc quic.hydro:523
+										// @loc quic.hydro:527
 										t0 = mem64[stack + frame.l17]
 										mem64[r_s2 + 32] = t0
 									else
-										// @loc quic.hydro:524
+										// @loc quic.hydro:528
 										if r_s4 == 7 then
-											// @loc quic.hydro:525
+											// @loc quic.hydro:529
 											t0 := r_s1
 											t1 := r_s3
 											t0 += t1
@@ -2512,7 +2550,7 @@ tp_decode:
 											invoke varint_decode
 											mem64[stack + frame.l19] = r0
 											mem64[stack + frame.l20] = r1
-											// @loc quic.hydro:526
+											// @loc quic.hydro:530
 											t0 := r1
 											if t0 <s 0 then
 												goto .L39
@@ -2525,13 +2563,13 @@ tp_decode:
 											r0 = 0
 											goto .L24
 											.L38:
-											// @loc quic.hydro:527
+											// @loc quic.hydro:531
 											t0 = mem64[stack + frame.l19]
 											mem64[r_s2 + 40] = t0
 										else
-											// @loc quic.hydro:528
+											// @loc quic.hydro:532
 											if r_s4 == 8 then
-												// @loc quic.hydro:529
+												// @loc quic.hydro:533
 												t0 := r_s1
 												t1 := r_s3
 												t0 += t1
@@ -2540,7 +2578,7 @@ tp_decode:
 												invoke varint_decode
 												mem64[stack + frame.l21] = r0
 												mem64[stack + frame.l22] = r1
-												// @loc quic.hydro:530
+												// @loc quic.hydro:534
 												t0 := r1
 												if t0 <s 0 then
 													goto .L41
@@ -2553,13 +2591,13 @@ tp_decode:
 												r0 = 0
 												goto .L24
 												.L40:
-												// @loc quic.hydro:531
+												// @loc quic.hydro:535
 												t0 = mem64[stack + frame.l21]
 												mem64[r_s2 + 48] = t0
 											else
-												// @loc quic.hydro:532
+												// @loc quic.hydro:536
 												if r_s4 == 9 then
-													// @loc quic.hydro:533
+													// @loc quic.hydro:537
 													t0 := r_s1
 													t1 := r_s3
 													t0 += t1
@@ -2568,7 +2606,7 @@ tp_decode:
 													invoke varint_decode
 													mem64[stack + frame.l23] = r0
 													mem64[stack + frame.l24] = r1
-													// @loc quic.hydro:534
+													// @loc quic.hydro:538
 													t0 := r1
 													if t0 <s 0 then
 														goto .L43
@@ -2581,13 +2619,13 @@ tp_decode:
 													r0 = 0
 													goto .L24
 													.L42:
-													// @loc quic.hydro:535
+													// @loc quic.hydro:539
 													t0 = mem64[stack + frame.l23]
 													mem64[r_s2 + 56] = t0
 												else
-													// @loc quic.hydro:536
+													// @loc quic.hydro:540
 													if r_s4 == 14 then
-														// @loc quic.hydro:537
+														// @loc quic.hydro:541
 														t0 := r_s1
 														t1 := r_s3
 														t0 += t1
@@ -2596,7 +2634,7 @@ tp_decode:
 														invoke varint_decode
 														r_s4 := r0
 														mem64[stack + frame.l26] = r1
-														// @loc quic.hydro:538
+														// @loc quic.hydro:542
 														t0 := r1
 														if t0 <s 0 then
 															goto .L45
@@ -2612,7 +2650,7 @@ tp_decode:
 														r0 = 0
 														goto .L24
 														.L44:
-														// @loc quic.hydro:539
+														// @loc quic.hydro:543
 														t0 := r_s4
 														mem64[r_s2 + 64] = t0
 													end
@@ -2626,32 +2664,32 @@ tp_decode:
 					end
 				end
 			end
-			// @loc quic.hydro:541
+			// @loc quic.hydro:545
 			t0 := r_s1
 			t0 += r_s0
 			r_s1 := t0
 			goto .L26
 			.L27:
-			// @loc quic.hydro:543
+			// @loc quic.hydro:547
 			r0 = 1
 			.L24:
 		end
 		ret
 	end
 
-// @hydro-local derive_keys_from_secret cipher u32 quic.hydro 550 1 3 0 4 7
-// @hydro-local derive_keys_from_secret secret const*u8 quic.hydro 550 1 1 0 8 7
-// @hydro-local derive_keys_from_secret out *QuicKeys quic.hydro 550 1 0 0 8 7
-// @hydro-local derive_keys_from_secret klen usize quic.hydro 556 1 2 0 8 6
-// @hydro-local derive_keys_from_secret use384 bool quic.hydro 557 1 4 0 1 6
-// @hydro-local derive_keys_from_secret lbl_key [9]u8 quic.hydro 572 0 0 56 9 2
-// @hydro-local derive_keys_from_secret lbl_iv [8]u8 quic.hydro 576 0 0 8 8 2
-// @hydro-local derive_keys_from_secret lbl_hp [8]u8 quic.hydro 580 0 0 16 8 2
-// @hydro-local derive_keys_from_secret empty u8 quic.hydro 584 0 0 24 1 2
-// @hydro-local derive_keys_from_secret ok1 bool quic.hydro 585 0 0 32 1 2
-// @hydro-local derive_keys_from_secret ok2 bool quic.hydro 586 0 0 40 1 2
-// @hydro-local derive_keys_from_secret ok3 bool quic.hydro 587 0 0 48 1 2
-// @loc quic.hydro:550
+// @hydro-local derive_keys_from_secret cipher u32 quic.hydro 554 1 3 0 4 7
+// @hydro-local derive_keys_from_secret secret const*u8 quic.hydro 554 1 1 0 8 7
+// @hydro-local derive_keys_from_secret out *QuicKeys quic.hydro 554 1 0 0 8 7
+// @hydro-local derive_keys_from_secret klen usize quic.hydro 560 1 2 0 8 6
+// @hydro-local derive_keys_from_secret use384 bool quic.hydro 561 1 4 0 1 6
+// @hydro-local derive_keys_from_secret lbl_key [9]u8 quic.hydro 576 0 0 56 9 2
+// @hydro-local derive_keys_from_secret lbl_iv [8]u8 quic.hydro 580 0 0 8 8 2
+// @hydro-local derive_keys_from_secret lbl_hp [8]u8 quic.hydro 584 0 0 16 8 2
+// @hydro-local derive_keys_from_secret empty u8 quic.hydro 588 0 0 24 1 2
+// @hydro-local derive_keys_from_secret ok1 bool quic.hydro 589 0 0 32 1 2
+// @hydro-local derive_keys_from_secret ok2 bool quic.hydro 590 0 0 40 1 2
+// @hydro-local derive_keys_from_secret ok3 bool quic.hydro 591 0 0 48 1 2
+// @loc quic.hydro:554
 align 4
 derive_keys_from_secret:
 	do
@@ -2663,7 +2701,7 @@ derive_keys_from_secret:
 			r_s3:32 := a0:32
 			r_s1 := a1
 			r_s0 := a2
-			// @loc quic.hydro:551
+			// @loc quic.hydro:555
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L48
@@ -2673,52 +2711,52 @@ derive_keys_from_secret:
 				goto .L47
 			end
 			.L48:
-			// @loc quic.hydro:552
+			// @loc quic.hydro:556
 			r0 = 0
 			goto .L46
 			.L47:
-			// @loc quic.hydro:554
+			// @loc quic.hydro:558
 			t0 := r_s0
 			a0 := t0
 			a1 = 88
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:556
+			// @loc quic.hydro:560
 			r_s2 = 16
-			// @loc quic.hydro:557
+			// @loc quic.hydro:561
 			r_s4 = 0
-			// @loc quic.hydro:558
+			// @loc quic.hydro:562
 			t0 = 4865
 			if r_s3 == t0 then
-				// @loc quic.hydro:559
+				// @loc quic.hydro:563
 				r_s2 = 16
-				// @loc quic.hydro:560
+				// @loc quic.hydro:564
 				r_s4 = 0
 			else
-				// @loc quic.hydro:561
+				// @loc quic.hydro:565
 				t0 = 4866
 				if r_s3 == t0 then
-					// @loc quic.hydro:562
+					// @loc quic.hydro:566
 					r_s2 = 32
-					// @loc quic.hydro:563
+					// @loc quic.hydro:567
 					r_s4 = 1
 				else
-					// @loc quic.hydro:564
+					// @loc quic.hydro:568
 					t0 = 4867
 					if r_s3 == t0 then
-						// @loc quic.hydro:565
+						// @loc quic.hydro:569
 						r_s2 = 32
-						// @loc quic.hydro:566
+						// @loc quic.hydro:570
 						r_s4 = 0
 					else
-						// @loc quic.hydro:568
+						// @loc quic.hydro:572
 						r0 = 0
 						goto .L46
 					end
 				end
 			end
-			// @loc quic.hydro:572
-			// @loc quic.hydro:573
+			// @loc quic.hydro:576
+			// @loc quic.hydro:577
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2751,7 +2789,7 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 99
 			mem8[t1] = t0
-			// @loc quic.hydro:574
+			// @loc quic.hydro:578
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -2792,8 +2830,8 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:576
-			// @loc quic.hydro:577
+			// @loc quic.hydro:580
+			// @loc quic.hydro:581
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2826,7 +2864,7 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 99
 			mem8[t1] = t0
-			// @loc quic.hydro:578
+			// @loc quic.hydro:582
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -2859,8 +2897,8 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:580
-			// @loc quic.hydro:581
+			// @loc quic.hydro:584
+			// @loc quic.hydro:585
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2893,7 +2931,7 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 99
 			mem8[t1] = t0
-			// @loc quic.hydro:582
+			// @loc quic.hydro:586
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -2926,21 +2964,21 @@ derive_keys_from_secret:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:584
+			// @loc quic.hydro:588
 			t0 = 0
 			mem8[stack + frame.l8] = t0
-			// @loc quic.hydro:585
+			// @loc quic.hydro:589
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc quic.hydro:586
+			// @loc quic.hydro:590
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc quic.hydro:587
+			// @loc quic.hydro:591
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc quic.hydro:588
+			// @loc quic.hydro:592
 			if r_s4 ~= 0 then
-				// @loc quic.hydro:589
+				// @loc quic.hydro:593
 				a0 := r_s1
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -2975,7 +3013,7 @@ derive_keys_from_secret:
 				invoke rec.hkdf_expand_label_384
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc quic.hydro:590
+				// @loc quic.hydro:594
 				a0 := r_s1
 				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
@@ -3010,7 +3048,7 @@ derive_keys_from_secret:
 				invoke rec.hkdf_expand_label_384
 				t0 := r0
 				mem64[stack + frame.l10] = t0
-				// @loc quic.hydro:591
+				// @loc quic.hydro:595
 				a0 := r_s1
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
@@ -3046,7 +3084,7 @@ derive_keys_from_secret:
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 			else
-				// @loc quic.hydro:593
+				// @loc quic.hydro:597
 				a0 := r_s1
 				addr_stack @t0, frame.l5
 				mem64[stack + frame.e0] = t0
@@ -3081,7 +3119,7 @@ derive_keys_from_secret:
 				invoke rec.hkdf_expand_label
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc quic.hydro:594
+				// @loc quic.hydro:598
 				a0 := r_s1
 				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
@@ -3116,7 +3154,7 @@ derive_keys_from_secret:
 				invoke rec.hkdf_expand_label
 				t0 := r0
 				mem64[stack + frame.l10] = t0
-				// @loc quic.hydro:595
+				// @loc quic.hydro:599
 				a0 := r_s1
 				addr_stack @t0, frame.l7
 				mem64[stack + frame.e0] = t0
@@ -3152,7 +3190,7 @@ derive_keys_from_secret:
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 			end
-			// @loc quic.hydro:597
+			// @loc quic.hydro:601
 			t0 = mem64[stack + frame.l9]
 			if t0 == 0 then
 				goto .L50
@@ -3166,45 +3204,45 @@ derive_keys_from_secret:
 				goto .L49
 			end
 			.L50:
-			// @loc quic.hydro:598
+			// @loc quic.hydro:602
 			t0 := r_s0
 			a0 := t0
 			a1 = 88
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:599
+			// @loc quic.hydro:603
 			r0 = 0
 			goto .L46
 			.L49:
-			// @loc quic.hydro:601
+			// @loc quic.hydro:605
 			t0 := r_s3
 			mem32[r_s0] = t0
-			// @loc quic.hydro:602
+			// @loc quic.hydro:606
 			t0 = 1
 			mem32[r_s0 + 4] = t0
-			// @loc quic.hydro:603
+			// @loc quic.hydro:607
 			r0 = 1
 			.L46:
 		end
 		ret
 	end
 
-// @hydro-local derive_initial_keys dcid const*u8 quic.hydro 606 1 2 0 8 7
-// @hydro-local derive_initial_keys dcid_len usize quic.hydro 606 1 3 0 8 7
-// @hydro-local derive_initial_keys is_client bool quic.hydro 606 1 4 0 1 7
-// @hydro-local derive_initial_keys out_tx *QuicKeys quic.hydro 606 1 0 0 8 7
-// @hydro-local derive_initial_keys out_rx *QuicKeys quic.hydro 606 1 1 0 8 7
-// @hydro-local derive_initial_keys salt [20]u8 quic.hydro 615 0 0 24 20 2
-// @hydro-local derive_initial_keys initial_secret [32]u8 quic.hydro 622 0 0 48 32 2
-// @hydro-local derive_initial_keys ext sha.HkdfExtractParams quic.hydro 623 0 0 80 40 2
-// @hydro-local derive_initial_keys lbl_cin [10]u8 quic.hydro 632 0 0 120 10 2
-// @hydro-local derive_initial_keys lbl_sin [10]u8 quic.hydro 636 0 0 136 10 2
-// @hydro-local derive_initial_keys empty u8 quic.hydro 640 0 0 16 1 2
-// @hydro-local derive_initial_keys c_sec [32]u8 quic.hydro 641 0 0 152 32 2
-// @hydro-local derive_initial_keys s_sec [32]u8 quic.hydro 642 0 0 184 32 2
-// @hydro-local derive_initial_keys ok1 bool quic.hydro 650 1 2 0 1 6
-// @hydro-local derive_initial_keys ok2 bool quic.hydro 651 1 3 0 1 6
-// @loc quic.hydro:606
+// @hydro-local derive_initial_keys dcid const*u8 quic.hydro 610 1 2 0 8 7
+// @hydro-local derive_initial_keys dcid_len usize quic.hydro 610 1 3 0 8 7
+// @hydro-local derive_initial_keys is_client bool quic.hydro 610 1 4 0 1 7
+// @hydro-local derive_initial_keys out_tx *QuicKeys quic.hydro 610 1 0 0 8 7
+// @hydro-local derive_initial_keys out_rx *QuicKeys quic.hydro 610 1 1 0 8 7
+// @hydro-local derive_initial_keys salt [20]u8 quic.hydro 619 0 0 24 20 2
+// @hydro-local derive_initial_keys initial_secret [32]u8 quic.hydro 626 0 0 48 32 2
+// @hydro-local derive_initial_keys ext sha.HkdfExtractParams quic.hydro 627 0 0 80 40 2
+// @hydro-local derive_initial_keys lbl_cin [10]u8 quic.hydro 636 0 0 120 10 2
+// @hydro-local derive_initial_keys lbl_sin [10]u8 quic.hydro 640 0 0 136 10 2
+// @hydro-local derive_initial_keys empty u8 quic.hydro 644 0 0 16 1 2
+// @hydro-local derive_initial_keys c_sec [32]u8 quic.hydro 645 0 0 152 32 2
+// @hydro-local derive_initial_keys s_sec [32]u8 quic.hydro 646 0 0 184 32 2
+// @hydro-local derive_initial_keys ok1 bool quic.hydro 654 1 2 0 1 6
+// @hydro-local derive_initial_keys ok2 bool quic.hydro 655 1 3 0 1 6
+// @loc quic.hydro:610
 align 4
 derive_initial_keys:
 	do
@@ -3225,7 +3263,7 @@ derive_initial_keys:
 			r_s3 := a1
 			r_s4 := a2
 			r_s0 := a3
-			// @loc quic.hydro:607
+			// @loc quic.hydro:611
 			t0 := r_s0
 			if t0 == 0 then
 				goto .L53
@@ -3235,11 +3273,11 @@ derive_initial_keys:
 				goto .L52
 			end
 			.L53:
-			// @loc quic.hydro:608
+			// @loc quic.hydro:612
 			r0 = 0
 			goto .L51
 			.L52:
-			// @loc quic.hydro:610
+			// @loc quic.hydro:614
 			if r_s3 <=u 0 then
 				goto .L54
 			end
@@ -3247,12 +3285,12 @@ derive_initial_keys:
 			if t0 ~= 0 then
 				goto .L54
 			end
-			// @loc quic.hydro:611
+			// @loc quic.hydro:615
 			r0 = 0
 			goto .L51
 			.L54:
-			// @loc quic.hydro:615
-			// @loc quic.hydro:616
+			// @loc quic.hydro:619
+			// @loc quic.hydro:620
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3285,7 +3323,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 247
 			mem8[t1] = t0
-			// @loc quic.hydro:617
+			// @loc quic.hydro:621
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -3318,7 +3356,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 179
 			mem8[t1] = t0
-			// @loc quic.hydro:618
+			// @loc quic.hydro:622
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 8
@@ -3351,7 +3389,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 230
 			mem8[t1] = t0
-			// @loc quic.hydro:619
+			// @loc quic.hydro:623
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 12
@@ -3384,7 +3422,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 173
 			mem8[t1] = t0
-			// @loc quic.hydro:620
+			// @loc quic.hydro:624
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 16
@@ -3417,9 +3455,9 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 10
 			mem8[t1] = t0
-			// @loc quic.hydro:622
-			// @loc quic.hydro:623
-			// @loc quic.hydro:624
+			// @loc quic.hydro:626
+			// @loc quic.hydro:627
+			// @loc quic.hydro:628
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l5
@@ -3429,26 +3467,26 @@ derive_initial_keys:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:625
+			// @loc quic.hydro:629
 			addr_stack @t0, frame.l7
 			t0 += 8
 			t1 := t0
 			t0 = 20
 			mem64[t1] = t0
-			// @loc quic.hydro:626
+			// @loc quic.hydro:630
 			addr_stack @t0, frame.l7
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:627
+			// @loc quic.hydro:631
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc quic.hydro:628
+			// @loc quic.hydro:632
 			addr_stack @t0, frame.l7
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -3459,12 +3497,12 @@ derive_initial_keys:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:629
+			// @loc quic.hydro:633
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke sha.hkdf_extract
-			// @loc quic.hydro:632
-			// @loc quic.hydro:633
+			// @loc quic.hydro:636
+			// @loc quic.hydro:637
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3505,7 +3543,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 110
 			mem8[t1] = t0
-			// @loc quic.hydro:634
+			// @loc quic.hydro:638
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -3546,8 +3584,8 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:636
-			// @loc quic.hydro:637
+			// @loc quic.hydro:640
+			// @loc quic.hydro:641
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3588,7 +3626,7 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 101
 			mem8[t1] = t0
-			// @loc quic.hydro:638
+			// @loc quic.hydro:642
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -3629,12 +3667,12 @@ derive_initial_keys:
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:640
+			// @loc quic.hydro:644
 			t0 = 0
 			mem8[stack + frame.l10] = t0
-			// @loc quic.hydro:641
-			// @loc quic.hydro:642
-			// @loc quic.hydro:643
+			// @loc quic.hydro:645
+			// @loc quic.hydro:646
+			// @loc quic.hydro:647
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3675,11 +3713,11 @@ derive_initial_keys:
 			if t0 ~= 0 then
 				goto .L55
 			end
-			// @loc quic.hydro:644
+			// @loc quic.hydro:648
 			r0 = 0
 			goto .L51
 			.L55:
-			// @loc quic.hydro:646
+			// @loc quic.hydro:650
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3720,17 +3758,17 @@ derive_initial_keys:
 			if t0 ~= 0 then
 				goto .L56
 			end
-			// @loc quic.hydro:647
+			// @loc quic.hydro:651
 			r0 = 0
 			goto .L51
 			.L56:
-			// @loc quic.hydro:650
+			// @loc quic.hydro:654
 			r_s2 = 0
-			// @loc quic.hydro:651
+			// @loc quic.hydro:655
 			r_s3 = 0
-			// @loc quic.hydro:652
+			// @loc quic.hydro:656
 			if r_s4 ~= 0 then
-				// @loc quic.hydro:653
+				// @loc quic.hydro:657
 				a0 = 4865
 				addr_stack @t0, frame.l11
 				mem64[stack + frame.e0] = t0
@@ -3742,7 +3780,7 @@ derive_initial_keys:
 				invoke derive_keys_from_secret
 				t0 := r0
 				r_s2 := t0
-				// @loc quic.hydro:654
+				// @loc quic.hydro:658
 				a0 = 4865
 				addr_stack @t0, frame.l12
 				mem64[stack + frame.e0] = t0
@@ -3755,7 +3793,7 @@ derive_initial_keys:
 				t0 := r0
 				r_s3 := t0
 			else
-				// @loc quic.hydro:656
+				// @loc quic.hydro:660
 				a0 = 4865
 				addr_stack @t0, frame.l12
 				mem64[stack + frame.e0] = t0
@@ -3767,7 +3805,7 @@ derive_initial_keys:
 				invoke derive_keys_from_secret
 				t0 := r0
 				r_s2 := t0
-				// @loc quic.hydro:657
+				// @loc quic.hydro:661
 				a0 = 4865
 				addr_stack @t0, frame.l11
 				mem64[stack + frame.e0] = t0
@@ -3780,7 +3818,7 @@ derive_initial_keys:
 				t0 := r0
 				r_s3 := t0
 			end
-			// @loc quic.hydro:659
+			// @loc quic.hydro:663
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3789,7 +3827,7 @@ derive_initial_keys:
 			a0 := t0
 			a1 = 32
 			invoke mem.secure_zero
-			// @loc quic.hydro:660
+			// @loc quic.hydro:664
 			addr_stack @t0, frame.l11
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3798,7 +3836,7 @@ derive_initial_keys:
 			a0 := t0
 			a1 = 32
 			invoke mem.secure_zero
-			// @loc quic.hydro:661
+			// @loc quic.hydro:665
 			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3807,7 +3845,7 @@ derive_initial_keys:
 			a0 := t0
 			a1 = 32
 			invoke mem.secure_zero
-			// @loc quic.hydro:662
+			// @loc quic.hydro:666
 			t0 := r_s2
 			if t0 == 0 then
 				goto .L57
@@ -3820,11 +3858,11 @@ derive_initial_keys:
 		ret
 	end
 
-// @hydro-local _build_nonce iv12 const*u8 quic.hydro 665 1 3 0 8 7
-// @hydro-local _build_nonce pn u64 quic.hydro 665 1 2 0 8 7
-// @hydro-local _build_nonce out12 *u8 quic.hydro 665 1 0 0 8 7
-// @hydro-local _build_nonce i usize quic.hydro 670 1 1 0 8 6
-// @loc quic.hydro:665
+// @hydro-local _build_nonce iv12 const*u8 quic.hydro 669 1 3 0 8 7
+// @hydro-local _build_nonce pn u64 quic.hydro 669 1 2 0 8 7
+// @hydro-local _build_nonce out12 *u8 quic.hydro 669 1 0 0 8 7
+// @hydro-local _build_nonce i usize quic.hydro 674 1 1 0 8 6
+// @loc quic.hydro:669
 align 4
 _build_nonce:
 	do
@@ -3836,28 +3874,28 @@ _build_nonce:
 			r_s3 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc quic.hydro:666
+			// @loc quic.hydro:670
 
 			// prove: secret_mem abi.arg0, abi.arg2
 			// prove: secret abi.arg1
 
-			// @loc quic.hydro:670
+			// @loc quic.hydro:674
 			r_s1 = 0
-			// @loc quic.hydro:671
+			// @loc quic.hydro:675
 			.L59:
 			if r_s1 >=u 12 then
 				goto .L60
 			end
-			// @loc quic.hydro:672
+			// @loc quic.hydro:676
 			t0 = mem8[r_s3 + r_s1]
 			mem8[r_s0 + r_s1] = t0
-			// @loc quic.hydro:673
+			// @loc quic.hydro:677
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L59
 			.L60:
-			// @loc quic.hydro:675
+			// @loc quic.hydro:679
 			t0 = mem8[r_s0 + 4]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3868,7 +3906,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 4] = t0
-			// @loc quic.hydro:676
+			// @loc quic.hydro:680
 			t0 = mem8[r_s0 + 5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3879,7 +3917,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 5] = t0
-			// @loc quic.hydro:677
+			// @loc quic.hydro:681
 			t0 = mem8[r_s0 + 6]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3890,7 +3928,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 6] = t0
-			// @loc quic.hydro:678
+			// @loc quic.hydro:682
 			t0 = mem8[r_s0 + 7]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3901,7 +3939,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 7] = t0
-			// @loc quic.hydro:679
+			// @loc quic.hydro:683
 			t0 = mem8[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3912,7 +3950,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 8] = t0
-			// @loc quic.hydro:680
+			// @loc quic.hydro:684
 			t0 = mem8[r_s0 + 9]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3923,7 +3961,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 9] = t0
-			// @loc quic.hydro:681
+			// @loc quic.hydro:685
 			t0 = mem8[r_s0 + 10]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3934,7 +3972,7 @@ _build_nonce:
 			t0 = mem64[stack + frame.e0]
 			t0 ~= t1
 			mem8[r_s0 + 10] = t0
-			// @loc quic.hydro:682
+			// @loc quic.hydro:686
 			t0 = mem8[r_s0 + 11]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3949,16 +3987,16 @@ _build_nonce:
 		ret
 	end
 
-// @hydro-local _hp_mask keys const*QuicKeys quic.hydro 685 1 0 0 8 7
-// @hydro-local _hp_mask sample16 const*u8 quic.hydro 685 1 1 0 8 7
-// @hydro-local _hp_mask out5 *u8 quic.hydro 685 1 2 0 8 7
-// @hydro-local _hp_mask ctx aes.AesCtx quic.hydro 687 0 0 8 248 2
-// @hydro-local _hp_mask blk [16]u8 quic.hydro 688 0 0 256 16 2
-// @hydro-local _hp_mask ctx aes.AesCtx quic.hydro 694 0 0 272 248 2
-// @hydro-local _hp_mask blk [16]u8 quic.hydro 695 0 0 520 16 2
-// @hydro-local _hp_mask ctr u32 quic.hydro 701 1 3 0 4 6
-// @hydro-local _hp_mask blk [64]u8 quic.hydro 702 0 0 536 64 2
-// @loc quic.hydro:685
+// @hydro-local _hp_mask keys const*QuicKeys quic.hydro 689 1 0 0 8 7
+// @hydro-local _hp_mask sample16 const*u8 quic.hydro 689 1 1 0 8 7
+// @hydro-local _hp_mask out5 *u8 quic.hydro 689 1 2 0 8 7
+// @hydro-local _hp_mask ctx aes.AesCtx quic.hydro 691 0 0 8 248 2
+// @hydro-local _hp_mask blk [16]u8 quic.hydro 692 0 0 256 16 2
+// @hydro-local _hp_mask ctx aes.AesCtx quic.hydro 698 0 0 272 248 2
+// @hydro-local _hp_mask blk [16]u8 quic.hydro 699 0 0 520 16 2
+// @hydro-local _hp_mask ctr u32 quic.hydro 705 1 3 0 4 6
+// @hydro-local _hp_mask blk [64]u8 quic.hydro 706 0 0 536 64 2
+// @loc quic.hydro:689
 align 4
 _hp_mask:
 	do
@@ -3970,13 +4008,13 @@ _hp_mask:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc quic.hydro:686
+			// @loc quic.hydro:690
 			t0 = mem32[r_s0]
 			t1 = 4865
 			if t0 == t1 then
-				// @loc quic.hydro:687
-				// @loc quic.hydro:688
-				// @loc quic.hydro:689
+				// @loc quic.hydro:691
+				// @loc quic.hydro:692
+				// @loc quic.hydro:693
 				addr_stack @t0, frame.l3
 				a0 := t0
 				t0 := r_s0
@@ -3987,7 +4025,7 @@ _hp_mask:
 				t0 += t1
 				a1 := t0
 				invoke aes.init_128
-				// @loc quic.hydro:690
+				// @loc quic.hydro:694
 				addr_stack @t0, frame.l3
 				a0 := t0
 				a1 := r_s1
@@ -3998,7 +4036,7 @@ _hp_mask:
 				t0 += t1
 				a2 := t0
 				invoke aes.encrypt_block
-				// @loc quic.hydro:691
+				// @loc quic.hydro:695
 				a0 := r_s2
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
@@ -4009,17 +4047,17 @@ _hp_mask:
 				a2 = 5
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:692
+				// @loc quic.hydro:696
 				r0 = 1
 				goto .L61
 			else
-				// @loc quic.hydro:693
+				// @loc quic.hydro:697
 				t0 = mem32[r_s0]
 				t1 = 4866
 				if t0 == t1 then
-					// @loc quic.hydro:694
-					// @loc quic.hydro:695
-					// @loc quic.hydro:696
+					// @loc quic.hydro:698
+					// @loc quic.hydro:699
+					// @loc quic.hydro:700
 					addr_stack @t0, frame.l5
 					a0 := t0
 					t0 := r_s0
@@ -4030,7 +4068,7 @@ _hp_mask:
 					t0 += t1
 					a1 := t0
 					invoke aes.init_256
-					// @loc quic.hydro:697
+					// @loc quic.hydro:701
 					addr_stack @t0, frame.l5
 					a0 := t0
 					a1 := r_s1
@@ -4041,7 +4079,7 @@ _hp_mask:
 					t0 += t1
 					a2 := t0
 					invoke aes.encrypt_block
-					// @loc quic.hydro:698
+					// @loc quic.hydro:702
 					a0 := r_s2
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
@@ -4052,15 +4090,15 @@ _hp_mask:
 					a2 = 5
 					invoke mem.copy
 					t0 := r0
-					// @loc quic.hydro:699
+					// @loc quic.hydro:703
 					r0 = 1
 					goto .L61
 				else
-					// @loc quic.hydro:700
+					// @loc quic.hydro:704
 					t0 = mem32[r_s0]
 					t1 = 4867
 					if t0 == t1 then
-						// @loc quic.hydro:701
+						// @loc quic.hydro:705
 						t0 = mem8[r_s1]
 						mem64[stack + frame.e0] = t0
 						t0 = mem8[r_s1 + 1]
@@ -4081,8 +4119,8 @@ _hp_mask:
 						t0 = mem64[stack + frame.e0]
 						t0:32 |= t1:32
 						r_s3 := t0
-						// @loc quic.hydro:702
-						// @loc quic.hydro:703
+						// @loc quic.hydro:706
+						// @loc quic.hydro:707
 						t0 := r_s0
 						t0 += 52
 						mem64[stack + frame.e0] = t0
@@ -4102,7 +4140,7 @@ _hp_mask:
 						t0 += t1
 						a3 := t0
 						invoke cc.block
-						// @loc quic.hydro:704
+						// @loc quic.hydro:708
 						a0 := r_s2
 						addr_stack @t0, frame.l8
 						mem64[stack + frame.e0] = t0
@@ -4113,35 +4151,35 @@ _hp_mask:
 						a2 = 5
 						invoke mem.copy
 						t0 := r0
-						// @loc quic.hydro:705
+						// @loc quic.hydro:709
 						r0 = 1
 						goto .L61
 					end
 				end
 			end
-			// @loc quic.hydro:707
+			// @loc quic.hydro:711
 			r0 = 0
 			.L61:
 		end
 		ret
 	end
 
-// @hydro-local protect_packet keys const*QuicKeys quic.hydro 714 1 3 0 8 7
-// @hydro-local protect_packet pn u64 quic.hydro 714 0 0 16 8 3
-// @hydro-local protect_packet pkt *u8 quic.hydro 714 1 0 0 8 7
-// @hydro-local protect_packet hdr_len usize quic.hydro 714 1 1 0 8 7
-// @hydro-local protect_packet pn_offset usize quic.hydro 714 1 2 0 8 7
-// @hydro-local protect_packet pt_len usize quic.hydro 714 1 4 0 8 7
-// @hydro-local protect_packet pn_len usize quic.hydro 721 0 0 24 8 2
-// @hydro-local protect_packet total_len usize quic.hydro 725 0 0 32 8 2
-// @hydro-local protect_packet nonce [12]u8 quic.hydro 730 0 0 56 12 2
-// @hydro-local protect_packet ok bool quic.hydro 733 0 0 40 1 2
-// @hydro-local protect_packet p aes.AesGcmParams quic.hydro 735 0 0 72 64 2
-// @hydro-local protect_packet p aes.AesGcmParams quic.hydro 746 0 0 136 64 2
-// @hydro-local protect_packet p cc.AeadParams quic.hydro 757 0 0 200 64 2
-// @hydro-local protect_packet mask [5]u8 quic.hydro 773 0 0 48 5 2
-// @hydro-local protect_packet i usize quic.hydro 782 1 1 0 8 6
-// @loc quic.hydro:714
+// @hydro-local protect_packet keys const*QuicKeys quic.hydro 718 1 3 0 8 7
+// @hydro-local protect_packet pn u64 quic.hydro 718 0 0 16 8 3
+// @hydro-local protect_packet pkt *u8 quic.hydro 718 1 0 0 8 7
+// @hydro-local protect_packet hdr_len usize quic.hydro 718 1 1 0 8 7
+// @hydro-local protect_packet pn_offset usize quic.hydro 718 1 2 0 8 7
+// @hydro-local protect_packet pt_len usize quic.hydro 718 1 4 0 8 7
+// @hydro-local protect_packet pn_len usize quic.hydro 725 0 0 24 8 2
+// @hydro-local protect_packet total_len usize quic.hydro 729 0 0 32 8 2
+// @hydro-local protect_packet nonce [12]u8 quic.hydro 734 0 0 56 12 2
+// @hydro-local protect_packet ok bool quic.hydro 737 0 0 40 1 2
+// @hydro-local protect_packet p aes.AesGcmParams quic.hydro 739 0 0 72 64 2
+// @hydro-local protect_packet p aes.AesGcmParams quic.hydro 750 0 0 136 64 2
+// @hydro-local protect_packet p cc.AeadParams quic.hydro 761 0 0 200 64 2
+// @hydro-local protect_packet mask [5]u8 quic.hydro 777 0 0 48 5 2
+// @hydro-local protect_packet i usize quic.hydro 786 1 1 0 8 6
+// @loc quic.hydro:718
 align 4
 protect_packet:
 	do
@@ -4167,7 +4205,7 @@ protect_packet:
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
 			r_s1 := a3
-			// @loc quic.hydro:715
+			// @loc quic.hydro:719
 			t0 := r_s3
 			if t0 == 0 then
 				goto .L64
@@ -4181,23 +4219,23 @@ protect_packet:
 				goto .L63
 			end
 			.L64:
-			// @loc quic.hydro:716
+			// @loc quic.hydro:720
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L62
 			.L63:
-			// @loc quic.hydro:718
+			// @loc quic.hydro:722
 			if r_s2 >=u r_s1 then
-				// @loc quic.hydro:719
+				// @loc quic.hydro:723
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L62
 			end
-			// @loc quic.hydro:721
+			// @loc quic.hydro:725
 			t0 := r_s1
 			t0 -= r_s2
 			mem64[stack + frame.l6] = t0
-			// @loc quic.hydro:722
+			// @loc quic.hydro:726
 			if t0 <u 1 then
 				goto .L66
 			end
@@ -4206,29 +4244,29 @@ protect_packet:
 				goto .L65
 			end
 			.L66:
-			// @loc quic.hydro:723
+			// @loc quic.hydro:727
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L62
 			.L65:
-			// @loc quic.hydro:725
+			// @loc quic.hydro:729
 			t0 := r_s1
 			t0 += r_s4
 			t0 += 16
 			mem64[stack + frame.l7] = t0
-			// @loc quic.hydro:726
+			// @loc quic.hydro:730
 			t0 := r_s2
 			t0 += 20
 			t1 := t0
 			t0 = mem64[stack + frame.l7]
 			if t0 <u t1 then
-				// @loc quic.hydro:727
+				// @loc quic.hydro:731
 				movi @t0, 18446744073709551615
 				r0 := t0
 				goto .L62
 			end
-			// @loc quic.hydro:730
-			// @loc quic.hydro:731
+			// @loc quic.hydro:734
+			// @loc quic.hydro:735
 			t0 := r_s3
 			t0 += 40
 			mem64[stack + frame.e0] = t0
@@ -4244,15 +4282,15 @@ protect_packet:
 			t0 += t1
 			a2 := t0
 			invoke _build_nonce
-			// @loc quic.hydro:733
+			// @loc quic.hydro:737
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc quic.hydro:734
+			// @loc quic.hydro:738
 			t0 = mem32[r_s3]
 			t1 = 4865
 			if t0 == t1 then
-				// @loc quic.hydro:735
-				// @loc quic.hydro:736
+				// @loc quic.hydro:739
+				// @loc quic.hydro:740
 				addr_stack @t0, frame.l10
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -4263,7 +4301,7 @@ protect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:737
+				// @loc quic.hydro:741
 				addr_stack @t0, frame.l10
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -4274,20 +4312,20 @@ protect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:738
+				// @loc quic.hydro:742
 				addr_stack @t0, frame.l10
 				t0 += 16
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:739
+				// @loc quic.hydro:743
 				addr_stack @t0, frame.l10
 				t0 += 24
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc quic.hydro:740
+				// @loc quic.hydro:744
 				addr_stack @t0, frame.l10
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -4296,7 +4334,7 @@ protect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:741
+				// @loc quic.hydro:745
 				addr_stack @t0, frame.l10
 				t0 += 40
 				mem64[stack + frame.e0] = t0
@@ -4305,13 +4343,13 @@ protect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:742
+				// @loc quic.hydro:746
 				addr_stack @t0, frame.l10
 				t0 += 48
 				t1 := t0
 				t0 := r_s4
 				mem64[t1] = t0
-				// @loc quic.hydro:743
+				// @loc quic.hydro:747
 				addr_stack @t0, frame.l10
 				t0 += 56
 				mem64[stack + frame.e0] = t0
@@ -4321,19 +4359,19 @@ protect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:744
+				// @loc quic.hydro:748
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke aes.seal_128
 				t0 := r0
 				mem64[stack + frame.l9] = t0
 			else
-				// @loc quic.hydro:745
+				// @loc quic.hydro:749
 				t0 = mem32[r_s3]
 				t1 = 4866
 				if t0 == t1 then
-					// @loc quic.hydro:746
-					// @loc quic.hydro:747
+					// @loc quic.hydro:750
+					// @loc quic.hydro:751
 					addr_stack @t0, frame.l11
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
@@ -4344,7 +4382,7 @@ protect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:748
+					// @loc quic.hydro:752
 					addr_stack @t0, frame.l11
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -4355,20 +4393,20 @@ protect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:749
+					// @loc quic.hydro:753
 					addr_stack @t0, frame.l11
 					t0 += 16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:750
+					// @loc quic.hydro:754
 					addr_stack @t0, frame.l11
 					t0 += 24
 					t1 := t0
 					t0 := r_s1
 					mem64[t1] = t0
-					// @loc quic.hydro:751
+					// @loc quic.hydro:755
 					addr_stack @t0, frame.l11
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -4377,7 +4415,7 @@ protect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:752
+					// @loc quic.hydro:756
 					addr_stack @t0, frame.l11
 					t0 += 40
 					mem64[stack + frame.e0] = t0
@@ -4386,13 +4424,13 @@ protect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:753
+					// @loc quic.hydro:757
 					addr_stack @t0, frame.l11
 					t0 += 48
 					t1 := t0
 					t0 := r_s4
 					mem64[t1] = t0
-					// @loc quic.hydro:754
+					// @loc quic.hydro:758
 					addr_stack @t0, frame.l11
 					t0 += 56
 					mem64[stack + frame.e0] = t0
@@ -4402,19 +4440,19 @@ protect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:755
+					// @loc quic.hydro:759
 					addr_stack @t0, frame.l11
 					a0 := t0
 					invoke aes.seal_256
 					t0 := r0
 					mem64[stack + frame.l9] = t0
 				else
-					// @loc quic.hydro:756
+					// @loc quic.hydro:760
 					t0 = mem32[r_s3]
 					t1 = 4867
 					if t0 == t1 then
-						// @loc quic.hydro:757
-						// @loc quic.hydro:758
+						// @loc quic.hydro:761
+						// @loc quic.hydro:762
 						addr_stack @t0, frame.l12
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
@@ -4425,7 +4463,7 @@ protect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:759
+						// @loc quic.hydro:763
 						addr_stack @t0, frame.l12
 						t0 += 8
 						mem64[stack + frame.e0] = t0
@@ -4436,20 +4474,20 @@ protect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:760
+						// @loc quic.hydro:764
 						addr_stack @t0, frame.l12
 						t0 += 16
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:761
+						// @loc quic.hydro:765
 						addr_stack @t0, frame.l12
 						t0 += 24
 						t1 := t0
 						t0 := r_s1
 						mem64[t1] = t0
-						// @loc quic.hydro:762
+						// @loc quic.hydro:766
 						addr_stack @t0, frame.l12
 						t0 += 32
 						mem64[stack + frame.e0] = t0
@@ -4458,7 +4496,7 @@ protect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:763
+						// @loc quic.hydro:767
 						addr_stack @t0, frame.l12
 						t0 += 40
 						mem64[stack + frame.e0] = t0
@@ -4467,13 +4505,13 @@ protect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:764
+						// @loc quic.hydro:768
 						addr_stack @t0, frame.l12
 						t0 += 48
 						t1 := t0
 						t0 := r_s4
 						mem64[t1] = t0
-						// @loc quic.hydro:765
+						// @loc quic.hydro:769
 						addr_stack @t0, frame.l12
 						t0 += 56
 						mem64[stack + frame.e0] = t0
@@ -4483,7 +4521,7 @@ protect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:766
+						// @loc quic.hydro:770
 						addr_stack @t0, frame.l12
 						a0 := t0
 						invoke cc.seal
@@ -4492,18 +4530,18 @@ protect_packet:
 					end
 				end
 			end
-			// @loc quic.hydro:768
+			// @loc quic.hydro:772
 			t0 = mem64[stack + frame.l9]
 			if t0 ~= 0 then
 				goto .L67
 			end
-			// @loc quic.hydro:769
+			// @loc quic.hydro:773
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L62
 			.L67:
-			// @loc quic.hydro:773
-			// @loc quic.hydro:774
+			// @loc quic.hydro:777
+			// @loc quic.hydro:778
 			a0 := r_s3
 			t0 := r_s2
 			t0 += 4
@@ -4521,17 +4559,17 @@ protect_packet:
 			if t0 ~= 0 then
 				goto .L68
 			end
-			// @loc quic.hydro:775
+			// @loc quic.hydro:779
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L62
 			.L68:
-			// @loc quic.hydro:777
+			// @loc quic.hydro:781
 			t0 = mem8[r_s0]
 			t1 = 128
 			t0 &= t1
 			if t0 ~= 0 then
-				// @loc quic.hydro:778
+				// @loc quic.hydro:782
 				t0 = mem8[r_s0]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l13
@@ -4543,7 +4581,7 @@ protect_packet:
 				t0 ~= t1
 				mem8[r_s0] = t0
 			else
-				// @loc quic.hydro:780
+				// @loc quic.hydro:784
 				t0 = mem8[r_s0]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l13
@@ -4555,15 +4593,15 @@ protect_packet:
 				t0 ~= t1
 				mem8[r_s0] = t0
 			end
-			// @loc quic.hydro:782
+			// @loc quic.hydro:786
 			r_s1 = 0
-			// @loc quic.hydro:783
+			// @loc quic.hydro:787
 			.L69:
 			t0 = mem64[stack + frame.l6]
 			if r_s1 >=u t0 then
 				goto .L70
 			end
-			// @loc quic.hydro:784
+			// @loc quic.hydro:788
 			t0 := r_s2
 			t0 += r_s1
 			t1 := r_s0
@@ -4582,13 +4620,13 @@ protect_packet:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc quic.hydro:785
+			// @loc quic.hydro:789
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L69
 			.L70:
-			// @loc quic.hydro:787
+			// @loc quic.hydro:791
 			t0 = mem64[stack + frame.l7]
 			r0 := t0
 			.L62:
@@ -4596,25 +4634,25 @@ protect_packet:
 		ret
 	end
 
-// @hydro-local unprotect_packet keys const*QuicKeys quic.hydro 794 1 3 0 8 7
-// @hydro-local unprotect_packet largest_pn u64 quic.hydro 794 0 0 16 8 3
-// @hydro-local unprotect_packet pkt *u8 quic.hydro 794 1 0 0 8 7
-// @hydro-local unprotect_packet pkt_len usize quic.hydro 794 0 0 24 8 3
-// @hydro-local unprotect_packet pn_offset usize quic.hydro 794 1 2 0 8 7
-// @hydro-local unprotect_packet out_pn *u64 quic.hydro 794 0 0 32 8 3
-// @hydro-local unprotect_packet mask [5]u8 quic.hydro 802 0 0 40 5 2
-// @hydro-local unprotect_packet pn_len usize quic.hydro 812 0 0 48 8 2
-// @hydro-local unprotect_packet trunc_pn u64 quic.hydro 817 1 4 0 8 6
-// @hydro-local unprotect_packet i usize quic.hydro 818 1 1 0 8 6
-// @hydro-local unprotect_packet full_pn u64 quic.hydro 825 0 0 56 8 2
-// @hydro-local unprotect_packet hdr_len usize quic.hydro 826 1 1 0 8 6
-// @hydro-local unprotect_packet ct_len usize quic.hydro 827 1 2 0 8 6
-// @hydro-local unprotect_packet nonce [12]u8 quic.hydro 829 0 0 64 12 2
-// @hydro-local unprotect_packet ok bool quic.hydro 832 1 4 0 1 6
-// @hydro-local unprotect_packet p aes.AesGcmParams quic.hydro 834 0 0 80 64 2
-// @hydro-local unprotect_packet p aes.AesGcmParams quic.hydro 845 0 0 144 64 2
-// @hydro-local unprotect_packet p cc.AeadParams quic.hydro 856 0 0 208 64 2
-// @loc quic.hydro:794
+// @hydro-local unprotect_packet keys const*QuicKeys quic.hydro 798 1 3 0 8 7
+// @hydro-local unprotect_packet largest_pn u64 quic.hydro 798 0 0 16 8 3
+// @hydro-local unprotect_packet pkt *u8 quic.hydro 798 1 0 0 8 7
+// @hydro-local unprotect_packet pkt_len usize quic.hydro 798 0 0 24 8 3
+// @hydro-local unprotect_packet pn_offset usize quic.hydro 798 1 2 0 8 7
+// @hydro-local unprotect_packet out_pn *u64 quic.hydro 798 0 0 32 8 3
+// @hydro-local unprotect_packet mask [5]u8 quic.hydro 806 0 0 40 5 2
+// @hydro-local unprotect_packet pn_len usize quic.hydro 816 0 0 48 8 2
+// @hydro-local unprotect_packet trunc_pn u64 quic.hydro 821 1 4 0 8 6
+// @hydro-local unprotect_packet i usize quic.hydro 822 1 1 0 8 6
+// @hydro-local unprotect_packet full_pn u64 quic.hydro 829 0 0 56 8 2
+// @hydro-local unprotect_packet hdr_len usize quic.hydro 830 1 1 0 8 6
+// @hydro-local unprotect_packet ct_len usize quic.hydro 831 1 2 0 8 6
+// @hydro-local unprotect_packet nonce [12]u8 quic.hydro 833 0 0 64 12 2
+// @hydro-local unprotect_packet ok bool quic.hydro 836 1 4 0 1 6
+// @hydro-local unprotect_packet p aes.AesGcmParams quic.hydro 838 0 0 80 64 2
+// @hydro-local unprotect_packet p aes.AesGcmParams quic.hydro 849 0 0 144 64 2
+// @hydro-local unprotect_packet p cc.AeadParams quic.hydro 860 0 0 208 64 2
+// @loc quic.hydro:798
 align 4
 unprotect_packet:
 	do
@@ -4640,7 +4678,7 @@ unprotect_packet:
 			mem64[stack + frame.l1] = a1
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc quic.hydro:795
+			// @loc quic.hydro:799
 			t0 := r_s3
 			if t0 == 0 then
 				goto .L73
@@ -4658,24 +4696,24 @@ unprotect_packet:
 				goto .L72
 			end
 			.L73:
-			// @loc quic.hydro:796
+			// @loc quic.hydro:800
 			movi @t0, 18446744073709551615
 			r0 := t0
 			goto .L71
 			.L72:
-			// @loc quic.hydro:798
+			// @loc quic.hydro:802
 			t0 := r_s2
 			t0 += 20
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			if t0 <u t1 then
-				// @loc quic.hydro:799
+				// @loc quic.hydro:803
 				movi @t0, 18446744073709551613
 				r0 := t0
 				goto .L71
 			end
-			// @loc quic.hydro:802
-			// @loc quic.hydro:803
+			// @loc quic.hydro:806
+			// @loc quic.hydro:807
 			a0 := r_s3
 			t0 := r_s2
 			t0 += 4
@@ -4693,17 +4731,17 @@ unprotect_packet:
 			if t0 ~= 0 then
 				goto .L74
 			end
-			// @loc quic.hydro:804
+			// @loc quic.hydro:808
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L71
 			.L74:
-			// @loc quic.hydro:807
+			// @loc quic.hydro:811
 			t0 = mem8[r_s0]
 			t1 = 128
 			t0 &= t1
 			if t0 ~= 0 then
-				// @loc quic.hydro:808
+				// @loc quic.hydro:812
 				t0 = mem8[r_s0]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l6
@@ -4715,7 +4753,7 @@ unprotect_packet:
 				t0 ~= t1
 				mem8[r_s0] = t0
 			else
-				// @loc quic.hydro:810
+				// @loc quic.hydro:814
 				t0 = mem8[r_s0]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l6
@@ -4727,13 +4765,13 @@ unprotect_packet:
 				t0 ~= t1
 				mem8[r_s0] = t0
 			end
-			// @loc quic.hydro:812
+			// @loc quic.hydro:816
 			t0 = mem8[r_s0]
 			t0 &= 3
 			t0 = zext8(t0)
 			t0 += 1
 			mem64[stack + frame.l7] = t0
-			// @loc quic.hydro:813
+			// @loc quic.hydro:817
 			t0 := r_s2
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
@@ -4741,22 +4779,22 @@ unprotect_packet:
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			if t0 <u t1 then
-				// @loc quic.hydro:814
+				// @loc quic.hydro:818
 				movi @t0, 18446744073709551613
 				r0 := t0
 				goto .L71
 			end
-			// @loc quic.hydro:817
+			// @loc quic.hydro:821
 			r_s4 = 0
-			// @loc quic.hydro:818
+			// @loc quic.hydro:822
 			r_s1 = 0
-			// @loc quic.hydro:819
+			// @loc quic.hydro:823
 			.L75:
 			t0 = mem64[stack + frame.l7]
 			if r_s1 >=u t0 then
 				goto .L76
 			end
-			// @loc quic.hydro:820
+			// @loc quic.hydro:824
 			t0 := r_s2
 			t0 += r_s1
 			t1 := r_s0
@@ -4775,7 +4813,7 @@ unprotect_packet:
 			t0 ~= t1
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc quic.hydro:821
+			// @loc quic.hydro:825
 			t0 := r_s4
 			t0 <<= 8
 			mem64[stack + frame.e0] = t0
@@ -4786,13 +4824,13 @@ unprotect_packet:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s4 := t0
-			// @loc quic.hydro:822
+			// @loc quic.hydro:826
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L75
 			.L76:
-			// @loc quic.hydro:825
+			// @loc quic.hydro:829
 			a0 = mem64[stack + frame.l1]
 			a1 := r_s4
 			t0 = mem64[stack + frame.l7]
@@ -4802,18 +4840,18 @@ unprotect_packet:
 			invoke pn_decode
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc quic.hydro:826
+			// @loc quic.hydro:830
 			t0 := r_s2
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:827
+			// @loc quic.hydro:831
 			t0 = mem64[stack + frame.l3]
 			t0 -= r_s1
 			t0 -= 16
 			r_s2 := t0
-			// @loc quic.hydro:829
-			// @loc quic.hydro:830
+			// @loc quic.hydro:833
+			// @loc quic.hydro:834
 			t0 := r_s3
 			t0 += 40
 			mem64[stack + frame.e0] = t0
@@ -4829,14 +4867,14 @@ unprotect_packet:
 			t0 += t1
 			a2 := t0
 			invoke _build_nonce
-			// @loc quic.hydro:832
+			// @loc quic.hydro:836
 			r_s4 = 0
-			// @loc quic.hydro:833
+			// @loc quic.hydro:837
 			t0 = mem32[r_s3]
 			t1 = 4865
 			if t0 == t1 then
-				// @loc quic.hydro:834
-				// @loc quic.hydro:835
+				// @loc quic.hydro:838
+				// @loc quic.hydro:839
 				addr_stack @t0, frame.l15
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -4847,7 +4885,7 @@ unprotect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:836
+				// @loc quic.hydro:840
 				addr_stack @t0, frame.l15
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -4858,20 +4896,20 @@ unprotect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:837
+				// @loc quic.hydro:841
 				addr_stack @t0, frame.l15
 				t0 += 16
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:838
+				// @loc quic.hydro:842
 				addr_stack @t0, frame.l15
 				t0 += 24
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc quic.hydro:839
+				// @loc quic.hydro:843
 				addr_stack @t0, frame.l15
 				t0 += 32
 				mem64[stack + frame.e0] = t0
@@ -4880,7 +4918,7 @@ unprotect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:840
+				// @loc quic.hydro:844
 				addr_stack @t0, frame.l15
 				t0 += 40
 				mem64[stack + frame.e0] = t0
@@ -4889,13 +4927,13 @@ unprotect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:841
+				// @loc quic.hydro:845
 				addr_stack @t0, frame.l15
 				t0 += 48
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
-				// @loc quic.hydro:842
+				// @loc quic.hydro:846
 				addr_stack @t0, frame.l15
 				t0 += 56
 				mem64[stack + frame.e0] = t0
@@ -4905,19 +4943,19 @@ unprotect_packet:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:843
+				// @loc quic.hydro:847
 				addr_stack @t0, frame.l15
 				a0 := t0
 				invoke aes.open_128
 				t0 := r0
 				r_s4 := t0
 			else
-				// @loc quic.hydro:844
+				// @loc quic.hydro:848
 				t0 = mem32[r_s3]
 				t1 = 4866
 				if t0 == t1 then
-					// @loc quic.hydro:845
-					// @loc quic.hydro:846
+					// @loc quic.hydro:849
+					// @loc quic.hydro:850
 					addr_stack @t0, frame.l16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
@@ -4928,7 +4966,7 @@ unprotect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:847
+					// @loc quic.hydro:851
 					addr_stack @t0, frame.l16
 					t0 += 8
 					mem64[stack + frame.e0] = t0
@@ -4939,20 +4977,20 @@ unprotect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:848
+					// @loc quic.hydro:852
 					addr_stack @t0, frame.l16
 					t0 += 16
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:849
+					// @loc quic.hydro:853
 					addr_stack @t0, frame.l16
 					t0 += 24
 					t1 := t0
 					t0 := r_s1
 					mem64[t1] = t0
-					// @loc quic.hydro:850
+					// @loc quic.hydro:854
 					addr_stack @t0, frame.l16
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -4961,7 +4999,7 @@ unprotect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:851
+					// @loc quic.hydro:855
 					addr_stack @t0, frame.l16
 					t0 += 40
 					mem64[stack + frame.e0] = t0
@@ -4970,13 +5008,13 @@ unprotect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:852
+					// @loc quic.hydro:856
 					addr_stack @t0, frame.l16
 					t0 += 48
 					t1 := t0
 					t0 := r_s2
 					mem64[t1] = t0
-					// @loc quic.hydro:853
+					// @loc quic.hydro:857
 					addr_stack @t0, frame.l16
 					t0 += 56
 					mem64[stack + frame.e0] = t0
@@ -4986,19 +5024,19 @@ unprotect_packet:
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:854
+					// @loc quic.hydro:858
 					addr_stack @t0, frame.l16
 					a0 := t0
 					invoke aes.open_256
 					t0 := r0
 					r_s4 := t0
 				else
-					// @loc quic.hydro:855
+					// @loc quic.hydro:859
 					t0 = mem32[r_s3]
 					t1 = 4867
 					if t0 == t1 then
-						// @loc quic.hydro:856
-						// @loc quic.hydro:857
+						// @loc quic.hydro:860
+						// @loc quic.hydro:861
 						addr_stack @t0, frame.l17
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
@@ -5009,7 +5047,7 @@ unprotect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:858
+						// @loc quic.hydro:862
 						addr_stack @t0, frame.l17
 						t0 += 8
 						mem64[stack + frame.e0] = t0
@@ -5020,20 +5058,20 @@ unprotect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:859
+						// @loc quic.hydro:863
 						addr_stack @t0, frame.l17
 						t0 += 16
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:860
+						// @loc quic.hydro:864
 						addr_stack @t0, frame.l17
 						t0 += 24
 						t1 := t0
 						t0 := r_s1
 						mem64[t1] = t0
-						// @loc quic.hydro:861
+						// @loc quic.hydro:865
 						addr_stack @t0, frame.l17
 						t0 += 32
 						mem64[stack + frame.e0] = t0
@@ -5042,7 +5080,7 @@ unprotect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:862
+						// @loc quic.hydro:866
 						addr_stack @t0, frame.l17
 						t0 += 40
 						mem64[stack + frame.e0] = t0
@@ -5051,13 +5089,13 @@ unprotect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:863
+						// @loc quic.hydro:867
 						addr_stack @t0, frame.l17
 						t0 += 48
 						t1 := t0
 						t0 := r_s2
 						mem64[t1] = t0
-						// @loc quic.hydro:864
+						// @loc quic.hydro:868
 						addr_stack @t0, frame.l17
 						t0 += 56
 						mem64[stack + frame.e0] = t0
@@ -5067,7 +5105,7 @@ unprotect_packet:
 						t0 += t1
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
-						// @loc quic.hydro:865
+						// @loc quic.hydro:869
 						addr_stack @t0, frame.l17
 						a0 := t0
 						invoke cc.open
@@ -5076,16 +5114,16 @@ unprotect_packet:
 					end
 				end
 			end
-			// @loc quic.hydro:867
+			// @loc quic.hydro:871
 			if r_s4 ~= 0 then
 				goto .L77
 			end
-			// @loc quic.hydro:868
+			// @loc quic.hydro:872
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L71
 			.L77:
-			// @loc quic.hydro:871
+			// @loc quic.hydro:875
 			t0 = 0
 			t0 <<= 3
 			t1 = mem64[stack + frame.l5]
@@ -5093,7 +5131,7 @@ unprotect_packet:
 			t1 := t0
 			t0 = mem64[stack + frame.l10]
 			mem64[t1] = t0
-			// @loc quic.hydro:872
+			// @loc quic.hydro:876
 			t0 := r_s2
 			r0 := t0
 			.L71:
@@ -5101,11 +5139,11 @@ unprotect_packet:
 		ret
 	end
 
-// @hydro-local _bit_set bm *u8 quic.hydro 879 2 2 0 8 7
-// @hydro-local _bit_set idx usize quic.hydro 879 2 1 0 8 7
-// @hydro-local _bit_set b usize quic.hydro 880 1 0 0 8 6
-// @hydro-local _bit_set m u8 quic.hydro 881 2 1 0 1 6
-// @loc quic.hydro:879
+// @hydro-local _bit_set bm *u8 quic.hydro 883 2 2 0 8 7
+// @hydro-local _bit_set idx usize quic.hydro 883 2 1 0 8 7
+// @hydro-local _bit_set b usize quic.hydro 884 1 0 0 8 6
+// @hydro-local _bit_set m u8 quic.hydro 885 2 1 0 1 6
+// @loc quic.hydro:883
 align 4
 _bit_set:
 	do
@@ -5115,11 +5153,11 @@ _bit_set:
 		let r_s0 @ abi.s0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, align 16
 			r_s7 := a0
-			// @loc quic.hydro:880
+			// @loc quic.hydro:884
 			t0 := r_s6
 			t0 >>= 3
 			r_s0 := t0
-			// @loc quic.hydro:881
+			// @loc quic.hydro:885
 			t0 := r_s6
 			t0 &= 7
 			t0:32 := t0:32
@@ -5133,7 +5171,7 @@ _bit_set:
 			end
 			t0 = zext8(t0)
 			r_s6 := t0
-			// @loc quic.hydro:882
+			// @loc quic.hydro:886
 			t0 = mem8[r_s7 + r_s0]
 			t0 |= r_s6
 			mem8[r_s7 + r_s0] = t0
@@ -5142,11 +5180,11 @@ _bit_set:
 		ret
 	end
 
-// @hydro-local _bit_test bm const*u8 quic.hydro 885 2 2 0 8 7
-// @hydro-local _bit_test idx usize quic.hydro 885 2 1 0 8 7
-// @hydro-local _bit_test b usize quic.hydro 886 1 0 0 8 6
-// @hydro-local _bit_test m u8 quic.hydro 887 2 1 0 1 6
-// @loc quic.hydro:885
+// @hydro-local _bit_test bm const*u8 quic.hydro 889 2 2 0 8 7
+// @hydro-local _bit_test idx usize quic.hydro 889 2 1 0 8 7
+// @hydro-local _bit_test b usize quic.hydro 890 1 0 0 8 6
+// @hydro-local _bit_test m u8 quic.hydro 891 2 1 0 1 6
+// @loc quic.hydro:889
 align 4
 _bit_test:
 	do
@@ -5156,11 +5194,11 @@ _bit_test:
 		let r_s0 @ abi.s0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, align 16
 			r_s7 := a0
-			// @loc quic.hydro:886
+			// @loc quic.hydro:890
 			t0 := r_s6
 			t0 >>= 3
 			r_s0 := t0
-			// @loc quic.hydro:887
+			// @loc quic.hydro:891
 			t0 := r_s6
 			t0 &= 7
 			t0:32 := t0:32
@@ -5174,7 +5212,7 @@ _bit_test:
 			end
 			t0 = zext8(t0)
 			r_s6 := t0
-			// @loc quic.hydro:888
+			// @loc quic.hydro:892
 			t0 = mem8[r_s7 + r_s0]
 			t0 &= r_s6
 			t1 = 0
@@ -5192,8 +5230,8 @@ _bit_test:
 		ret
 	end
 
-// @hydro-local _space_init sp *QuicCryptoSpace quic.hydro 891 1 0 0 8 7
-// @loc quic.hydro:891
+// @hydro-local _space_init sp *QuicCryptoSpace quic.hydro 895 1 0 0 8 7
+// @loc quic.hydro:895
 align 4
 _space_init:
 	do
@@ -5203,16 +5241,16 @@ _space_init:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc quic.hydro:892
+			// @loc quic.hydro:896
 			t0 := r_s0
 			a0 := t0
 			a1 = 17472
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:893
+			// @loc quic.hydro:897
 			movi @t0, 18446744073709551615
 			mem64[r_s0 + 17432] = t0
-			// @loc quic.hydro:894
+			// @loc quic.hydro:898
 			movi @t0, 18446744073709551615
 			mem64[r_s0 + 17448] = t0
 			.L80:
@@ -5220,15 +5258,15 @@ _space_init:
 		ret
 	end
 
-// @hydro-local _conn_init_common conn *QuicConn quic.hydro 897 1 0 0 8 7
-// @hydro-local _conn_init_common role u32 quic.hydro 897 1 2 0 4 7
-// @hydro-local _conn_init_common max_idle u64 quic.hydro 897 1 1 0 8 7
-// @hydro-local _conn_init_common max_data u64 quic.hydro 897 1 3 0 8 7
-// @hydro-local _conn_init_common max_sdata u64 quic.hydro 897 1 4 0 8 7
-// @hydro-local _conn_init_common max_bidi u64 quic.hydro 897 0 0 8 8 3
-// @hydro-local _conn_init_common max_uni u64 quic.hydro 897 0 0 16 8 3
-// @hydro-local _conn_init_common sd u64 quic.hydro 909 1 1 0 8 6
-// @loc quic.hydro:897
+// @hydro-local _conn_init_common conn *QuicConn quic.hydro 901 1 0 0 8 7
+// @hydro-local _conn_init_common role u32 quic.hydro 901 1 2 0 4 7
+// @hydro-local _conn_init_common max_idle u64 quic.hydro 901 1 1 0 8 7
+// @hydro-local _conn_init_common max_data u64 quic.hydro 901 1 3 0 8 7
+// @hydro-local _conn_init_common max_sdata u64 quic.hydro 901 1 4 0 8 7
+// @hydro-local _conn_init_common max_bidi u64 quic.hydro 901 0 0 8 8 3
+// @hydro-local _conn_init_common max_uni u64 quic.hydro 901 0 0 16 8 3
+// @hydro-local _conn_init_common sd u64 quic.hydro 913 1 1 0 8 6
+// @loc quic.hydro:901
 align 4
 _conn_init_common:
 	do
@@ -5256,21 +5294,21 @@ _conn_init_common:
 			r_s2:32 := a1:32
 			r_s1 := a2
 			r_s3 := a3
-			// @loc quic.hydro:898
+			// @loc quic.hydro:902
 			t0 := r_s0
 			a0 := t0
-			movi @a1, 240456
+			movi @a1, 240480
 			invoke mem.zero
 			t0 := r0
-			// @loc quic.hydro:899
+			// @loc quic.hydro:903
 			t0 := r_s2
 			mem32[r_s0] = t0
-			// @loc quic.hydro:900
+			// @loc quic.hydro:904
 			t0 = 0
 			mem32[r_s0 + 4] = t0
-			// @loc quic.hydro:901
+			// @loc quic.hydro:905
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -5296,9 +5334,9 @@ _conn_init_common:
 			movi @t0, 18446744073709551615
 			mem64[t1] = t0
 			.L82:
-			// @loc quic.hydro:902
+			// @loc quic.hydro:906
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -5324,9 +5362,9 @@ _conn_init_common:
 			movi @t0, 18446744073709551615
 			mem64[t1] = t0
 			.L83:
-			// @loc quic.hydro:903
+			// @loc quic.hydro:907
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -5352,160 +5390,166 @@ _conn_init_common:
 			movi @t0, 18446744073709551615
 			mem64[t1] = t0
 			.L84:
-			// @loc quic.hydro:905
+			// @loc quic.hydro:909
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			a0 := t0
 			invoke tp_default
-			// @loc quic.hydro:906
+			// @loc quic.hydro:910
 			if r_s1 >u 0 then
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:907
+			// @loc quic.hydro:911
 			if r_s3 >u 0 then
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 16
 				t1 := t0
 				t0 := r_s3
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:908
+			// @loc quic.hydro:912
 			if r_s4 >u 0 then
-				// @loc quic.hydro:909
+				// @loc quic.hydro:913
 				r_s1 := r_s4
-				// @loc quic.hydro:910
+				// @loc quic.hydro:914
 				t0 = 4096
 				if r_s1 >u t0 then
 					t0 = 4096
 					r_s1 := t0
 				end
-				// @loc quic.hydro:911
+				// @loc quic.hydro:915
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 24
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc quic.hydro:912
+				// @loc quic.hydro:916
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 32
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
-				// @loc quic.hydro:913
+				// @loc quic.hydro:917
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 40
 				t1 := t0
 				t0 := r_s1
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:915
+			// @loc quic.hydro:919
 			t0 = mem64[stack + frame.l5]
 			if t0 >u 0 then
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 48
 				t1 := t0
 				t0 = mem64[stack + frame.l5]
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:916
+			// @loc quic.hydro:920
 			t0 = mem64[stack + frame.l6]
 			if t0 >u 0 then
 				t0 := r_s0
-				t0 += 264
+				t0 += 288
 				t0 += 56
 				t1 := t0
 				t0 = mem64[stack + frame.l6]
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:918
+			// @loc quic.hydro:922
 			t0 := r_s0
-			movi @t1, 228576
+			movi @t1, 228600
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			t0 = mem64[t0 + 16]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:919
+			// @loc quic.hydro:923
 			t0 := r_s0
-			movi @t1, 228560
+			movi @t1, 228584
 			t0 += t1
 			t1 := t0
 			movi @t0, 65536
 			mem64[t1] = t0
-			// @loc quic.hydro:920
+			// @loc quic.hydro:924
 			if r_s2 == 1 then
-				// @loc quic.hydro:921
+				// @loc quic.hydro:925
+				t0 = 1
+				mem8[r_s0 + 16] = t0
+				// @loc quic.hydro:926
 				t0 := r_s0
-				movi @t1, 228544
+				movi @t1, 228568
 				t0 += t1
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc quic.hydro:922
+				// @loc quic.hydro:927
 				t0 := r_s0
-				movi @t1, 228552
+				movi @t1, 228576
 				t0 += t1
 				t1 := t0
 				t0 = 2
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:924
+				// @loc quic.hydro:929
+				t0 = 0
+				mem8[r_s0 + 16] = t0
+				// @loc quic.hydro:930
 				t0 := r_s0
-				movi @t1, 228544
+				movi @t1, 228568
 				t0 += t1
 				t1 := t0
 				t0 = 1
 				mem64[t1] = t0
-				// @loc quic.hydro:925
+				// @loc quic.hydro:931
 				t0 := r_s0
-				movi @t1, 228552
+				movi @t1, 228576
 				t0 += t1
 				t1 := t0
 				t0 = 3
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:929
-			t0 := r_s0
-			movi @t1, 228600
-			t0 += t1
-			t1 := t0
-			t0 = 333
-			mem64[t1] = t0
-			// @loc quic.hydro:930
-			t0 := r_s0
-			movi @t1, 228608
-			t0 += t1
-			t1 := t0
-			t0 = 166
-			mem64[t1] = t0
-			// @loc quic.hydro:931
+			// @loc quic.hydro:935
 			t0 := r_s0
 			movi @t1, 228624
 			t0 += t1
 			t1 := t0
-			t0 = 25
+			t0 = 333
 			mem64[t1] = t0
-			// @loc quic.hydro:932
+			// @loc quic.hydro:936
+			t0 := r_s0
+			movi @t1, 228632
+			t0 += t1
+			t1 := t0
+			t0 = 166
+			mem64[t1] = t0
+			// @loc quic.hydro:937
 			t0 := r_s0
 			movi @t1, 228648
 			t0 += t1
 			t1 := t0
+			t0 = 25
+			mem64[t1] = t0
+			// @loc quic.hydro:938
+			t0 := r_s0
+			movi @t1, 228672
+			t0 += t1
+			t1 := t0
 			t0 = 12000
 			mem64[t1] = t0
-			// @loc quic.hydro:933
+			// @loc quic.hydro:939
 			t0 := r_s0
-			movi @t1, 228656
+			movi @t1, 228680
 			t0 += t1
 			t1 := t0
 			movi @t0, 18446744073709551615
@@ -5515,15 +5559,15 @@ _conn_init_common:
 		ret
 	end
 
-// @hydro-local _install_tls_keys conn *QuicConn quic.hydro 936 1 0 0 8 7
-// @hydro-local _install_tls_keys sec tls.Tls13QuicSecrets quic.hydro 937 0 0 32 200 2
-// @hydro-local _install_tls_keys any_hs u8 quic.hydro 948 1 2 0 1 6
-// @hydro-local _install_tls_keys i usize quic.hydro 949 1 1 0 8 6
-// @hydro-local _install_tls_keys any_ap u8 quic.hydro 967 1 2 0 1 6
-// @hydro-local _install_tls_keys i usize quic.hydro 968 1 1 0 8 6
-// @hydro-local _install_tls_keys tp_raw [256]u8 quic.hydro 986 0 0 232 256 2
-// @hydro-local _install_tls_keys tp_len usize quic.hydro 987 1 1 0 8 6
-// @loc quic.hydro:936
+// @hydro-local _install_tls_keys conn *QuicConn quic.hydro 942 1 0 0 8 7
+// @hydro-local _install_tls_keys sec tls.Tls13QuicSecrets quic.hydro 943 0 0 32 200 2
+// @hydro-local _install_tls_keys any_hs u8 quic.hydro 954 1 2 0 1 6
+// @hydro-local _install_tls_keys i usize quic.hydro 955 1 1 0 8 6
+// @hydro-local _install_tls_keys any_ap u8 quic.hydro 973 1 2 0 1 6
+// @hydro-local _install_tls_keys i usize quic.hydro 974 1 1 0 8 6
+// @hydro-local _install_tls_keys tp_raw [256]u8 quic.hydro 992 0 0 232 256 2
+// @hydro-local _install_tls_keys tp_len usize quic.hydro 993 1 1 0 8 6
+// @loc quic.hydro:942
 align 4
 _install_tls_keys:
 	do
@@ -5533,10 +5577,10 @@ _install_tls_keys:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l1: u8[200], l6: u8[256]), align 16
 			r_s0 := a0
-			// @loc quic.hydro:937
-			// @loc quic.hydro:939
+			// @loc quic.hydro:943
+			// @loc quic.hydro:945
 			t0 := r_s0
-			t0 += 744
+			t0 += 768
 			a0 := t0
 			addr_stack @t0, frame.l1
 			a1 := t0
@@ -5545,10 +5589,10 @@ _install_tls_keys:
 			if t0 ~= 0 then
 				goto .L86
 			end
-			// @loc quic.hydro:940
+			// @loc quic.hydro:946
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc quic.hydro:938
+			// @loc quic.hydro:944
 			addr_stack @t0, frame.l1
 			a0 := t0
 			a1 = 200
@@ -5556,14 +5600,14 @@ _install_tls_keys:
 			r0 = mem64[stack + frame.dr0]
 			goto .L85
 			.L86:
-			// @loc quic.hydro:942
+			// @loc quic.hydro:948
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0]
 			if t0 == 0 then
-				// @loc quic.hydro:943
+				// @loc quic.hydro:949
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc quic.hydro:938
+				// @loc quic.hydro:944
 				addr_stack @t0, frame.l1
 				a0 := t0
 				a1 = 200
@@ -5571,9 +5615,9 @@ _install_tls_keys:
 				r0 = mem64[stack + frame.dr0]
 				goto .L85
 			end
-			// @loc quic.hydro:947
+			// @loc quic.hydro:953
 			t0 := r_s0
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -5583,16 +5627,16 @@ _install_tls_keys:
 			t0 += t1
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				// @loc quic.hydro:948
+				// @loc quic.hydro:954
 				r_s2 = 0
-				// @loc quic.hydro:949
+				// @loc quic.hydro:955
 				r_s1 = 0
-				// @loc quic.hydro:950
+				// @loc quic.hydro:956
 				.L87:
 				if r_s1 >=u 32 then
 					goto .L88
 				end
-				// @loc quic.hydro:951
+				// @loc quic.hydro:957
 				addr_stack @t0, frame.l1
 				t0 += 8
 				mem64[stack + frame.e0] = t0
@@ -5615,18 +5659,18 @@ _install_tls_keys:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s2 := t0
-				// @loc quic.hydro:952
+				// @loc quic.hydro:958
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
 				goto .L87
 				.L88:
-				// @loc quic.hydro:954
+				// @loc quic.hydro:960
 				if r_s2 ~= 0 then
-					// @loc quic.hydro:955
+					// @loc quic.hydro:961
 					t0 = mem32[r_s0]
 					if t0 == 1 then
-						// @loc quic.hydro:956
+						// @loc quic.hydro:962
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5638,7 +5682,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35440
+						t1 = 35464
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
@@ -5654,7 +5698,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5662,7 +5706,7 @@ _install_tls_keys:
 						r0 = mem64[stack + frame.dr0]
 						goto .L85
 						.L89:
-						// @loc quic.hydro:957
+						// @loc quic.hydro:963
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5674,7 +5718,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35704
+						t1 = 35728
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
@@ -5690,7 +5734,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5699,7 +5743,7 @@ _install_tls_keys:
 						goto .L85
 						.L90:
 					else
-						// @loc quic.hydro:959
+						// @loc quic.hydro:965
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5711,7 +5755,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35440
+						t1 = 35464
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
@@ -5727,7 +5771,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5735,7 +5779,7 @@ _install_tls_keys:
 						r0 = mem64[stack + frame.dr0]
 						goto .L85
 						.L91:
-						// @loc quic.hydro:960
+						// @loc quic.hydro:966
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5747,7 +5791,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35704
+						t1 = 35728
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 1
@@ -5763,7 +5807,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5774,9 +5818,9 @@ _install_tls_keys:
 					end
 				end
 			end
-			// @loc quic.hydro:966
+			// @loc quic.hydro:972
 			t0 := r_s0
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -5786,16 +5830,16 @@ _install_tls_keys:
 			t0 += t1
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
-				// @loc quic.hydro:967
+				// @loc quic.hydro:973
 				r_s2 = 0
-				// @loc quic.hydro:968
+				// @loc quic.hydro:974
 				r_s1 = 0
-				// @loc quic.hydro:969
+				// @loc quic.hydro:975
 				.L93:
 				if r_s1 >=u 32 then
 					goto .L94
 				end
-				// @loc quic.hydro:970
+				// @loc quic.hydro:976
 				addr_stack @t0, frame.l1
 				t0 += 104
 				mem64[stack + frame.e0] = t0
@@ -5818,18 +5862,18 @@ _install_tls_keys:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s2 := t0
-				// @loc quic.hydro:971
+				// @loc quic.hydro:977
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
 				goto .L93
 				.L94:
-				// @loc quic.hydro:973
+				// @loc quic.hydro:979
 				if r_s2 ~= 0 then
-					// @loc quic.hydro:974
+					// @loc quic.hydro:980
 					t0 = mem32[r_s0]
 					if t0 == 1 then
-						// @loc quic.hydro:975
+						// @loc quic.hydro:981
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5841,7 +5885,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35440
+						t1 = 35464
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 2
@@ -5857,7 +5901,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5865,7 +5909,7 @@ _install_tls_keys:
 						r0 = mem64[stack + frame.dr0]
 						goto .L85
 						.L95:
-						// @loc quic.hydro:976
+						// @loc quic.hydro:982
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5877,7 +5921,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35704
+						t1 = 35728
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 2
@@ -5893,7 +5937,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5902,7 +5946,7 @@ _install_tls_keys:
 						goto .L85
 						.L96:
 					else
-						// @loc quic.hydro:978
+						// @loc quic.hydro:984
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5914,7 +5958,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35440
+						t1 = 35464
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 2
@@ -5930,7 +5974,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5938,7 +5982,7 @@ _install_tls_keys:
 						r0 = mem64[stack + frame.dr0]
 						goto .L85
 						.L97:
-						// @loc quic.hydro:979
+						// @loc quic.hydro:985
 						addr_stack @t0, frame.l1
 						t0 = mem32[t0]
 						a0 := t0
@@ -5950,7 +5994,7 @@ _install_tls_keys:
 						t0 += t1
 						a1 := t0
 						t0 := r_s0
-						t1 = 35704
+						t1 = 35728
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 2
@@ -5966,7 +6010,7 @@ _install_tls_keys:
 						end
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc quic.hydro:938
+						// @loc quic.hydro:944
 						addr_stack @t0, frame.l1
 						a0 := t0
 						a1 = 200
@@ -5977,13 +6021,13 @@ _install_tls_keys:
 					end
 				end
 			end
-			// @loc quic.hydro:985
+			// @loc quic.hydro:991
 			t0 = mem8[r_s0 + 15]
 			if t0 == 0 then
-				// @loc quic.hydro:986
-				// @loc quic.hydro:987
+				// @loc quic.hydro:992
+				// @loc quic.hydro:993
 				t0 := r_s0
-				t0 += 744
+				t0 += 768
 				a0 := t0
 				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
@@ -5995,9 +6039,9 @@ _install_tls_keys:
 				invoke tls.get_peer_quic_tp
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:988
+				// @loc quic.hydro:994
 				if r_s1 >u 0 then
-					// @loc quic.hydro:989
+					// @loc quic.hydro:995
 					addr_stack @t0, frame.l6
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -6006,17 +6050,17 @@ _install_tls_keys:
 					a0 := t0
 					a1 := r_s1
 					t0 := r_s0
-					t0 += 384
+					t0 += 408
 					a2 := t0
 					invoke tp_decode
 					t0 := r0
 					if t0 ~= 0 then
 						goto .L99
 					end
-					// @loc quic.hydro:990
+					// @loc quic.hydro:996
 					r0 = 0
 					mem64[stack + frame.dr0] = r0
-					// @loc quic.hydro:938
+					// @loc quic.hydro:944
 					addr_stack @t0, frame.l1
 					a0 := t0
 					a1 = 200
@@ -6024,31 +6068,31 @@ _install_tls_keys:
 					r0 = mem64[stack + frame.dr0]
 					goto .L85
 					.L99:
-					// @loc quic.hydro:992
+					// @loc quic.hydro:998
 					t0 = 1
 					mem8[r_s0 + 15] = t0
-					// @loc quic.hydro:993
+					// @loc quic.hydro:999
 					t0 := r_s0
-					t0 += 384
+					t0 += 408
 					t0 = mem64[t0 + 16]
 					if t0 >u 0 then
-						// @loc quic.hydro:994
+						// @loc quic.hydro:1000
 						t0 := r_s0
-						movi @t1, 228560
+						movi @t1, 228584
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
-						t0 += 384
+						t0 += 408
 						t0 = mem64[t0 + 16]
 						t1 = mem64[stack + frame.e0]
 						mem64[t1] = t0
 					end
 				end
 			end
-			// @loc quic.hydro:998
+			// @loc quic.hydro:1004
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc quic.hydro:938
+			// @loc quic.hydro:944
 			addr_stack @t0, frame.l1
 			a0 := t0
 			a1 = 200
@@ -6064,10 +6108,10 @@ _install_tls_keys:
 		ret
 	end
 
-// @hydro-local _append_crypto_tx sp *QuicCryptoSpace quic.hydro 1001 1 0 0 8 7
-// @hydro-local _append_crypto_tx data const*u8 quic.hydro 1001 1 2 0 8 7
-// @hydro-local _append_crypto_tx len usize quic.hydro 1001 1 1 0 8 7
-// @loc quic.hydro:1001
+// @hydro-local _append_crypto_tx sp *QuicCryptoSpace quic.hydro 1007 1 0 0 8 7
+// @hydro-local _append_crypto_tx data const*u8 quic.hydro 1007 1 2 0 8 7
+// @hydro-local _append_crypto_tx len usize quic.hydro 1007 1 1 0 8 7
+// @loc quic.hydro:1007
 align 4
 _append_crypto_tx:
 	do
@@ -6079,21 +6123,21 @@ _append_crypto_tx:
 			r_s0 := a0
 			r_s2 := a1
 			r_s1 := a2
-			// @loc quic.hydro:1002
+			// @loc quic.hydro:1008
 			if r_s1 == 0 then
 				r0 = 1
 				goto .L100
 			end
-			// @loc quic.hydro:1003
+			// @loc quic.hydro:1009
 			t0 = mem32[r_s0 + 8192]
 			t0 += r_s1
 			t1 = 8192
 			if t0 >u t1 then
-				// @loc quic.hydro:1004
+				// @loc quic.hydro:1010
 				r0 = 0
 				goto .L100
 			end
-			// @loc quic.hydro:1006
+			// @loc quic.hydro:1012
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 8192]
@@ -6104,7 +6148,7 @@ _append_crypto_tx:
 			a2 := r_s1
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1007
+			// @loc quic.hydro:1013
 			t0 = mem32[r_s0 + 8192]
 			mem64[stack + frame.e0] = t0
 			t0:32 := r_s1:32
@@ -6112,24 +6156,24 @@ _append_crypto_tx:
 			t0 = mem64[stack + frame.e0]
 			t0:32 += t1:32
 			mem32[r_s0 + 8192] = t0
-			// @loc quic.hydro:1008
+			// @loc quic.hydro:1014
 			r0 = 1
 			.L100:
 		end
 		ret
 	end
 
-// @hydro-local _feed_crypto_to_tls conn *QuicConn quic.hydro 1011 1 0 0 8 7
-// @hydro-local _feed_crypto_to_tls space usize quic.hydro 1011 1 2 0 8 7
-// @hydro-local _feed_crypto_to_tls sp *QuicCryptoSpace quic.hydro 1012 1 1 0 8 6
-// @hydro-local _feed_crypto_to_tls avail usize quic.hydro 1016 1 4 0 8 6
-// @hydro-local _feed_crypto_to_tls tls_lvl u32 quic.hydro 1017 1 3 0 4 6
-// @hydro-local _feed_crypto_to_tls io tls.Tls13Io quic.hydro 1024 0 0 16 48 2
-// @hydro-local _feed_crypto_to_tls rc i64 quic.hydro 1032 1 4 0 8 6
-// @hydro-local _feed_crypto_to_tls out_len usize quic.hydro 1041 1 1 0 8 6
-// @hydro-local _feed_crypto_to_tls sh_body usize quic.hydro 1046 1 3 0 8 6
-// @hydro-local _feed_crypto_to_tls sh_len usize quic.hydro 1047 1 3 0 8 6
-// @loc quic.hydro:1011
+// @hydro-local _feed_crypto_to_tls conn *QuicConn quic.hydro 1017 1 0 0 8 7
+// @hydro-local _feed_crypto_to_tls space usize quic.hydro 1017 1 2 0 8 7
+// @hydro-local _feed_crypto_to_tls sp *QuicCryptoSpace quic.hydro 1018 1 1 0 8 6
+// @hydro-local _feed_crypto_to_tls avail usize quic.hydro 1022 1 4 0 8 6
+// @hydro-local _feed_crypto_to_tls tls_lvl u32 quic.hydro 1023 1 3 0 4 6
+// @hydro-local _feed_crypto_to_tls io tls.Tls13Io quic.hydro 1030 0 0 16 48 2
+// @hydro-local _feed_crypto_to_tls rc i64 quic.hydro 1038 1 4 0 8 6
+// @hydro-local _feed_crypto_to_tls out_len usize quic.hydro 1047 1 1 0 8 6
+// @hydro-local _feed_crypto_to_tls sh_body usize quic.hydro 1052 1 3 0 8 6
+// @hydro-local _feed_crypto_to_tls sh_len usize quic.hydro 1053 1 3 0 8 6
+// @loc quic.hydro:1017
 align 4
 _feed_crypto_to_tls:
 	do
@@ -6140,9 +6184,9 @@ _feed_crypto_to_tls:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l5: u8[48]), outargs 48, align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc quic.hydro:1012
+			// @loc quic.hydro:1018
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -6151,7 +6195,7 @@ _feed_crypto_to_tls:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:1013
+			// @loc quic.hydro:1019
 			t0 := r_s1
 			t1 = 16392
 			t0 += t1
@@ -6164,11 +6208,11 @@ _feed_crypto_to_tls:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <=u t1 then
-				// @loc quic.hydro:1014
+				// @loc quic.hydro:1020
 				r0 = 0
 				goto .L101
 			end
-			// @loc quic.hydro:1016
+			// @loc quic.hydro:1022
 			t0 := r_s1
 			t1 = 16392
 			t0 += t1
@@ -6182,25 +6226,25 @@ _feed_crypto_to_tls:
 			t0 = mem64[stack + frame.e0]
 			t0:32 -= t1:32
 			r_s4 := t0
-			// @loc quic.hydro:1017
+			// @loc quic.hydro:1023
 			r_s3 = 0
-			// @loc quic.hydro:1018
+			// @loc quic.hydro:1024
 			if r_s2 == 1 then
-				// @loc quic.hydro:1019
+				// @loc quic.hydro:1025
 				r_s3 = 2
 			else
-				// @loc quic.hydro:1020
+				// @loc quic.hydro:1026
 				if r_s2 == 2 then
-					// @loc quic.hydro:1021
+					// @loc quic.hydro:1027
 					r_s3 = 3
 				end
 			end
-			// @loc quic.hydro:1024
-			// @loc quic.hydro:1025
+			// @loc quic.hydro:1030
+			// @loc quic.hydro:1031
 			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			movi @t1, 230216
+			movi @t1, 230240
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 = 0
@@ -6208,39 +6252,39 @@ _feed_crypto_to_tls:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:1026
+			// @loc quic.hydro:1032
 			addr_stack @t0, frame.l5
 			t0 += 8
 			t1 := t0
 			t0 = 8192
 			mem64[t1] = t0
-			// @loc quic.hydro:1027
+			// @loc quic.hydro:1033
 			addr_stack @t0, frame.l5
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:1028
+			// @loc quic.hydro:1034
 			addr_stack @t0, frame.l5
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:1029
+			// @loc quic.hydro:1035
 			addr_stack @t0, frame.l5
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:1030
+			// @loc quic.hydro:1036
 			addr_stack @t0, frame.l5
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:1032
+			// @loc quic.hydro:1038
 			t0 := r_s0
-			t0 += 744
+			t0 += 768
 			a0 := t0
 			a1 := r_s3
 			t0 := r_s1
@@ -6266,7 +6310,7 @@ _feed_crypto_to_tls:
 			invoke tls.feed_hs_raw
 			t0 := r0
 			r_s4 := t0
-			// @loc quic.hydro:1033
+			// @loc quic.hydro:1039
 			t0 := r_s1
 			t1 = 16396
 			t0 += t1
@@ -6277,25 +6321,25 @@ _feed_crypto_to_tls:
 			t0 = mem32[t0]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc quic.hydro:1034
+			// @loc quic.hydro:1040
 			if r_s4 <s 0 then
-				// @loc quic.hydro:1035
+				// @loc quic.hydro:1041
 				t0 = 4
 				mem32[r_s0 + 4] = t0
-				// @loc quic.hydro:1036
+				// @loc quic.hydro:1042
 				movi @t0, 18446744073709551609
 				r0 := t0
 				goto .L101
 			end
-			// @loc quic.hydro:1040
+			// @loc quic.hydro:1046
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 16]
 			if t0 >u 0 then
-				// @loc quic.hydro:1041
+				// @loc quic.hydro:1047
 				addr_stack @t0, frame.l5
 				t0 = mem64[t0 + 16]
 				r_s1 := t0
-				// @loc quic.hydro:1042
+				// @loc quic.hydro:1048
 				t0 = mem32[r_s0]
 				if t0 ~= 2 then
 					goto .L102
@@ -6303,21 +6347,21 @@ _feed_crypto_to_tls:
 				if r_s2 ~= 0 then
 					goto .L102
 				end
-				// @loc quic.hydro:1045
+				// @loc quic.hydro:1051
 				if r_s1 <u 4 then
 					movi @t0, 18446744073709551609
 					r0 := t0
 					goto .L101
 				end
-				// @loc quic.hydro:1046
+				// @loc quic.hydro:1052
 				t0 := r_s0
-				movi @t1, 230216
+				movi @t1, 230240
 				t0 += t1
 				t0 = mem8[t0 + 1]
 				t0 <<= 16
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 230216
+				movi @t1, 230240
 				t0 += t1
 				t0 = mem8[t0 + 2]
 				t0 <<= 8
@@ -6326,26 +6370,26 @@ _feed_crypto_to_tls:
 				t0 |= t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 230216
+				movi @t1, 230240
 				t0 += t1
 				t0 = mem8[t0 + 3]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s3 := t0
-				// @loc quic.hydro:1047
+				// @loc quic.hydro:1053
 				t0 := r_s3
 				t0 += 4
 				r_s3 := t0
-				// @loc quic.hydro:1048
+				// @loc quic.hydro:1054
 				if r_s3 >u r_s1 then
 					movi @t0, 18446744073709551609
 					r0 := t0
 					goto .L101
 				end
-				// @loc quic.hydro:1049
+				// @loc quic.hydro:1055
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -6355,7 +6399,7 @@ _feed_crypto_to_tls:
 				t0 += t1
 				a0 := t0
 				t0 := r_s0
-				movi @t1, 230216
+				movi @t1, 230240
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -6368,16 +6412,16 @@ _feed_crypto_to_tls:
 				if t0 ~= 0 then
 					goto .L103
 				end
-				// @loc quic.hydro:1050
+				// @loc quic.hydro:1056
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L101
 				.L103:
-				// @loc quic.hydro:1052
+				// @loc quic.hydro:1058
 				if r_s1 >u r_s3 then
-					// @loc quic.hydro:1053
+					// @loc quic.hydro:1059
 					t0 := r_s0
-					t1 = 35968
+					t1 = 35992
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
@@ -6387,7 +6431,7 @@ _feed_crypto_to_tls:
 					t0 += t1
 					a0 := t0
 					t0 := r_s0
-					movi @t1, 230216
+					movi @t1, 230240
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s3
@@ -6402,7 +6446,7 @@ _feed_crypto_to_tls:
 					if t0 ~= 0 then
 						goto .L104
 					end
-					// @loc quic.hydro:1054
+					// @loc quic.hydro:1060
 					movi @t0, 18446744073709551614
 					r0 := t0
 					goto .L101
@@ -6410,9 +6454,9 @@ _feed_crypto_to_tls:
 				end
 				goto .L105
 				.L102:
-				// @loc quic.hydro:1058
+				// @loc quic.hydro:1064
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -6422,7 +6466,7 @@ _feed_crypto_to_tls:
 				t0 += t1
 				a0 := t0
 				t0 := r_s0
-				movi @t1, 230216
+				movi @t1, 230240
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
@@ -6435,55 +6479,55 @@ _feed_crypto_to_tls:
 				if t0 ~= 0 then
 					goto .L106
 				end
-				// @loc quic.hydro:1059
+				// @loc quic.hydro:1065
 				movi @t0, 18446744073709551614
 				r0 := t0
 				goto .L101
 				.L106:
 				.L105:
 			end
-			// @loc quic.hydro:1064
+			// @loc quic.hydro:1070
 			a0 := r_s0
 			invoke _install_tls_keys
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L107
 			end
-			// @loc quic.hydro:1065
+			// @loc quic.hydro:1071
 			t0 = 4
 			mem32[r_s0 + 4] = t0
-			// @loc quic.hydro:1066
+			// @loc quic.hydro:1072
 			movi @t0, 18446744073709551612
 			r0 := t0
 			goto .L101
 			.L107:
-			// @loc quic.hydro:1069
+			// @loc quic.hydro:1075
 			if r_s4 == 1 then
-				// @loc quic.hydro:1070
+				// @loc quic.hydro:1076
 				t0 = 2
 				mem32[r_s0 + 4] = t0
-				// @loc quic.hydro:1071
+				// @loc quic.hydro:1077
 				t0 = mem32[r_s0]
 				if t0 == 2 then
-					// @loc quic.hydro:1072
+					// @loc quic.hydro:1078
 					t0 = 1
 					mem8[r_s0 + 8] = t0
-					// @loc quic.hydro:1073
+					// @loc quic.hydro:1079
 					t0 = 1
 					mem8[r_s0 + 9] = t0
 				end
 			end
-			// @loc quic.hydro:1076
+			// @loc quic.hydro:1082
 			r0 = 0
 			.L101:
 		end
 		ret
 	end
 
-// @hydro-local _find_stream conn *QuicConn quic.hydro 1079 2 0 0 8 7
-// @hydro-local _find_stream stream_id u64 quic.hydro 1079 2 1 0 8 7
-// @hydro-local _find_stream i usize quic.hydro 1080 2 3 0 8 6
-// @loc quic.hydro:1079
+// @hydro-local _find_stream conn *QuicConn quic.hydro 1085 2 0 0 8 7
+// @hydro-local _find_stream stream_id u64 quic.hydro 1085 2 1 0 8 7
+// @hydro-local _find_stream i usize quic.hydro 1086 2 3 0 8 6
+// @loc quic.hydro:1085
 align 4
 _find_stream:
 	do
@@ -6492,16 +6536,16 @@ _find_stream:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc quic.hydro:1080
+			// @loc quic.hydro:1086
 			r_s8 = 0
-			// @loc quic.hydro:1081
+			// @loc quic.hydro:1087
 			.L109:
 			if r_s8 >=u 16 then
 				goto .L110
 			end
-			// @loc quic.hydro:1082
+			// @loc quic.hydro:1088
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -6514,7 +6558,7 @@ _find_stream:
 				goto .L111
 			end
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -6526,19 +6570,19 @@ _find_stream:
 			if t0 ~= r_s6 then
 				goto .L111
 			end
-			// @loc quic.hydro:1083
+			// @loc quic.hydro:1089
 			t0 := r_s8
 			t0 = sext32(t0)
 			r0 := t0
 			goto .L108
 			.L111:
-			// @loc quic.hydro:1085
+			// @loc quic.hydro:1091
 			t0 := r_s8
 			t0 += 1
 			r_s8 := t0
 			goto .L109
 			.L110:
-			// @loc quic.hydro:1087
+			// @loc quic.hydro:1093
 			movi @t0, 18446744073709551615
 			r0 := t0
 			.L108:
@@ -6546,14 +6590,287 @@ _find_stream:
 		ret
 	end
 
-// @hydro-local _alloc_stream conn *QuicConn quic.hydro 1090 1 1 0 8 7
-// @hydro-local _alloc_stream stream_id u64 quic.hydro 1090 1 3 0 8 7
-// @hydro-local _alloc_stream i usize quic.hydro 1091 1 2 0 8 6
-// @hydro-local _alloc_stream s *QuicStream quic.hydro 1094 1 0 0 8 6
-// @hydro-local _alloc_stream is_uni bool quic.hydro 1098 0 0 8 1 2
-// @hydro-local _alloc_stream client_init bool quic.hydro 1099 1 4 0 1 6
-// @hydro-local _alloc_stream is_local bool quic.hydro 1100 1 4 0 1 6
-// @loc quic.hydro:1090
+// @hydro-local _stream_has_in_flight conn const*QuicConn quic.hydro 1096 2 0 0 8 7
+// @hydro-local _stream_has_in_flight idx usize quic.hydro 1096 2 1 0 8 7
+// @hydro-local _stream_has_in_flight i usize quic.hydro 1097 2 3 0 8 6
+// @loc quic.hydro:1096
+align 4
+_stream_has_in_flight:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			// @loc quic.hydro:1097
+			r_s8 = 0
+			// @loc quic.hydro:1098
+			.L113:
+			if r_s8 >=u 32 then
+				goto .L114
+			end
+			// @loc quic.hydro:1099
+			t0 := r_s5
+			movi @t1, 228704
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t1 = 48
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem8[t0]
+			if t0 == 0 then
+				goto .L115
+			end
+			t0 := r_s5
+			movi @t1, 228704
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s8
+			t1 = 48
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0 = sext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 ~= t1 then
+				goto .L115
+			end
+			// @loc quic.hydro:1100
+			r0 = 1
+			goto .L112
+			.L115:
+			// @loc quic.hydro:1102
+			t0 := r_s8
+			t0 += 1
+			r_s8 := t0
+			goto .L113
+			.L114:
+			// @loc quic.hydro:1104
+			r0 = 0
+			.L112:
+		end
+		ret
+	end
+
+// @hydro-local _maybe_reclaim_stream conn *QuicConn quic.hydro 1107 1 1 0 8 7
+// @hydro-local _maybe_reclaim_stream idx usize quic.hydro 1107 1 4 0 8 7
+// @hydro-local _maybe_reclaim_stream st *QuicStream quic.hydro 1108 1 0 0 8 6
+// @hydro-local _maybe_reclaim_stream is_uni bool quic.hydro 1110 0 0 8 1 2
+// @hydro-local _maybe_reclaim_stream client_init bool quic.hydro 1111 1 2 0 1 6
+// @hydro-local _maybe_reclaim_stream is_local bool quic.hydro 1112 0 0 16 1 2
+// @hydro-local _maybe_reclaim_stream rx_done bool quic.hydro 1114 1 2 0 1 6
+// @hydro-local _maybe_reclaim_stream tx_done bool quic.hydro 1123 1 3 0 1 6
+// @loc quic.hydro:1107
+align 4
+_maybe_reclaim_stream:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64), align 16
+			r_s1 := a0
+			r_s4 := a1
+			// @loc quic.hydro:1108
+			t0 := r_s1
+			movi @t1, 88408
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s4
+			t1 = 8760
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s0 := t0
+			// @loc quic.hydro:1109
+			t0 = mem8[r_s0]
+			if t0 == 0 then
+				goto .L116
+			end
+			// @loc quic.hydro:1110
+			t0 = mem64[r_s0 + 8]
+			t1 = 2
+			t0 &= t1
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
+			end
+			mem64[stack + frame.l3] = t0
+			// @loc quic.hydro:1111
+			t0 = mem64[r_s0 + 8]
+			t0 &= 1
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			r_s2 := t0
+			// @loc quic.hydro:1112
+			t0 = mem32[r_s1]
+			t1 = 1
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L118
+			end
+			t0 := r_s2
+			.L118:
+			if t0 ~= 0 then
+				goto .L117
+			end
+			t0 = mem32[r_s1]
+			t1 = 2
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, eq
+			elseif_arch x86
+				cmp @t0, @t1
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			if t0 == 0 then
+				goto .L119
+			end
+			t0 := r_s2
+			if_arch aarch64
+				cmp @t0, 0
+				cset @t0:32, eq
+			elseif_arch x86
+				test @t0, @t0
+				sete r10b
+				movzx @t0:32, r10b
+			end
+			.L119:
+			.L117:
+			mem64[stack + frame.l5] = t0
+			// @loc quic.hydro:1114
+			r_s2 = 0
+			// @loc quic.hydro:1115
+			t0 = mem64[stack + frame.l3]
+			if t0 == 0 then
+				goto .L120
+			end
+			t0 = mem64[stack + frame.l5]
+			if t0 == 0 then
+				goto .L120
+			end
+			// @loc quic.hydro:1116
+			r_s2 = 1
+			goto .L121
+			.L120:
+			// @loc quic.hydro:1117
+			t0 = mem8[r_s0 + 4]
+			if t0 ~= 0 then
+				// @loc quic.hydro:1118
+				r_s2 = 1
+			else
+				// @loc quic.hydro:1119
+				t0 = mem8[r_s0 + 3]
+				if t0 == 0 then
+					goto .L122
+				end
+				t0 = mem32[r_s0 + 24]
+				t1 = mem32[r_s0 + 32]
+				if t0 <u t1 then
+					goto .L122
+				end
+				// @loc quic.hydro:1120
+				r_s2 = 1
+				.L122:
+			end
+			.L121:
+			// @loc quic.hydro:1123
+			r_s3 = 0
+			// @loc quic.hydro:1124
+			t0 = mem64[stack + frame.l3]
+			if t0 == 0 then
+				goto .L123
+			end
+			t0 = mem64[stack + frame.l5]
+			if t0 ~= 0 then
+				goto .L123
+			end
+			// @loc quic.hydro:1125
+			r_s3 = 1
+			goto .L124
+			.L123:
+			// @loc quic.hydro:1126
+			t0 = mem8[r_s0 + 5]
+			if t0 ~= 0 then
+				// @loc quic.hydro:1127
+				r_s3 = 1
+			else
+				// @loc quic.hydro:1128
+				t0 = mem8[r_s0 + 1]
+				if t0 == 0 then
+					goto .L125
+				end
+				t0 = mem8[r_s0 + 2]
+				if t0 == 0 then
+					goto .L125
+				end
+				t0 = mem32[r_s0 + 36]
+				t1 = mem32[r_s0 + 16]
+				if t0 <u t1 then
+					goto .L125
+				end
+				a0 := r_s1
+				a1 := r_s4
+				invoke _stream_has_in_flight
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L125
+				end
+				// @loc quic.hydro:1129
+				r_s3 = 1
+				.L125:
+			end
+			.L124:
+			// @loc quic.hydro:1132
+			if r_s2 == 0 then
+				goto .L126
+			end
+			if r_s3 == 0 then
+				goto .L126
+			end
+			// @loc quic.hydro:1133
+			t0 = 0
+			mem8[r_s0] = t0
+			.L126:
+			.L116:
+		end
+		ret
+	end
+
+// @hydro-local _alloc_stream conn *QuicConn quic.hydro 1137 1 1 0 8 7
+// @hydro-local _alloc_stream stream_id u64 quic.hydro 1137 1 3 0 8 7
+// @hydro-local _alloc_stream i usize quic.hydro 1138 1 2 0 8 6
+// @hydro-local _alloc_stream s *QuicStream quic.hydro 1144 1 0 0 8 6
+// @hydro-local _alloc_stream is_uni bool quic.hydro 1148 0 0 8 1 2
+// @hydro-local _alloc_stream client_init bool quic.hydro 1149 1 4 0 1 6
+// @hydro-local _alloc_stream is_local bool quic.hydro 1150 1 4 0 1 6
+// @loc quic.hydro:1137
 align 4
 _alloc_stream:
 	do
@@ -6564,16 +6881,33 @@ _alloc_stream:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64), align 16
 			r_s1 := a0
 			r_s3 := a1
-			// @loc quic.hydro:1091
+			// @loc quic.hydro:1138
 			r_s2 = 0
-			// @loc quic.hydro:1092
-			.L113:
+			// @loc quic.hydro:1139
+			.L128:
 			if r_s2 >=u 16 then
-				goto .L114
+				goto .L129
 			end
-			// @loc quic.hydro:1093
+			// @loc quic.hydro:1140
 			t0 := r_s1
-			movi @t1, 88384
+			movi @t1, 88408
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s2
+			t1 = 8760
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem8[t0]
+			if t0 ~= 0 then
+				// @loc quic.hydro:1141
+				a0 := r_s1
+				a1 := r_s2
+				invoke _maybe_reclaim_stream
+			end
+			// @loc quic.hydro:1143
+			t0 := r_s1
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -6583,9 +6917,9 @@ _alloc_stream:
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				// @loc quic.hydro:1094
+				// @loc quic.hydro:1144
 				t0 := r_s1
-				movi @t1, 88384
+				movi @t1, 88408
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -6594,19 +6928,19 @@ _alloc_stream:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1095
+				// @loc quic.hydro:1145
 				t0 := r_s0
 				a0 := t0
 				a1 = 8760
 				invoke mem.zero
 				t0 := r0
-				// @loc quic.hydro:1096
+				// @loc quic.hydro:1146
 				t0 = 1
 				mem8[r_s0] = t0
-				// @loc quic.hydro:1097
+				// @loc quic.hydro:1147
 				t0 := r_s3
 				mem64[r_s0 + 8] = t0
-				// @loc quic.hydro:1098
+				// @loc quic.hydro:1148
 				t0 := r_s3
 				t1 = 2
 				t0 &= t1
@@ -6620,7 +6954,7 @@ _alloc_stream:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l4] = t0
-				// @loc quic.hydro:1099
+				// @loc quic.hydro:1149
 				t0 := r_s3
 				t0 &= 1
 				t1 = 0
@@ -6633,7 +6967,7 @@ _alloc_stream:
 					movzx @t0:32, r10b
 				end
 				r_s4 := t0
-				// @loc quic.hydro:1100
+				// @loc quic.hydro:1150
 				t0 = mem32[r_s1]
 				t1 = 1
 				if_arch aarch64
@@ -6645,12 +6979,12 @@ _alloc_stream:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L116
+					goto .L131
 				end
 				t0 := r_s4
-				.L116:
+				.L131:
 				if t0 ~= 0 then
-					goto .L115
+					goto .L130
 				end
 				t0 = mem32[r_s1]
 				t1 = 2
@@ -6663,7 +6997,7 @@ _alloc_stream:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L117
+					goto .L132
 				end
 				t0 := r_s4
 				if_arch aarch64
@@ -6674,87 +7008,87 @@ _alloc_stream:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L117:
-				.L115:
+				.L132:
+				.L130:
 				r_s4 := t0
-				// @loc quic.hydro:1101
+				// @loc quic.hydro:1151
 				t0 = mem64[stack + frame.l4]
 				if t0 ~= 0 then
-					// @loc quic.hydro:1102
+					// @loc quic.hydro:1152
 					t0 := r_s1
-					t0 += 384
+					t0 += 408
 					t0 = mem64[t0 + 40]
 					mem64[r_s0 + 40] = t0
-					// @loc quic.hydro:1103
+					// @loc quic.hydro:1153
 					t0 := r_s1
-					t0 += 264
+					t0 += 288
 					t0 = mem64[t0 + 40]
 					mem64[r_s0 + 48] = t0
 				else
-					// @loc quic.hydro:1104
+					// @loc quic.hydro:1154
 					if r_s4 ~= 0 then
-						// @loc quic.hydro:1105
+						// @loc quic.hydro:1155
 						t0 := r_s1
-						t0 += 384
+						t0 += 408
 						t0 = mem64[t0 + 32]
 						mem64[r_s0 + 40] = t0
-						// @loc quic.hydro:1106
+						// @loc quic.hydro:1156
 						t0 := r_s1
-						t0 += 264
+						t0 += 288
 						t0 = mem64[t0 + 24]
 						mem64[r_s0 + 48] = t0
 					else
-						// @loc quic.hydro:1108
+						// @loc quic.hydro:1158
 						t0 := r_s1
-						t0 += 384
+						t0 += 408
 						t0 = mem64[t0 + 24]
 						mem64[r_s0 + 40] = t0
-						// @loc quic.hydro:1109
+						// @loc quic.hydro:1159
 						t0 := r_s1
-						t0 += 264
+						t0 += 288
 						t0 = mem64[t0 + 32]
 						mem64[r_s0 + 48] = t0
 					end
 				end
-				// @loc quic.hydro:1111
+				// @loc quic.hydro:1161
 				t0 = mem64[r_s0 + 40]
 				if t0 == 0 then
 					t0 = 4096
 					mem64[r_s0 + 40] = t0
 				end
-				// @loc quic.hydro:1112
+				// @loc quic.hydro:1162
 				t0 = mem64[r_s0 + 48]
 				if t0 == 0 then
 					t0 = 4096
 					mem64[r_s0 + 48] = t0
 				end
-				// @loc quic.hydro:1113
+				// @loc quic.hydro:1163
 				t0 := r_s2
 				t0 = sext32(t0)
 				r0 := t0
-				goto .L112
+				goto .L127
 			end
-			// @loc quic.hydro:1115
+			// @loc quic.hydro:1165
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L113
-			.L114:
-			// @loc quic.hydro:1117
+			goto .L128
+			.L129:
+			// @loc quic.hydro:1167
 			movi @t0, 18446744073709551615
 			r0 := t0
-			.L112:
+			.L127:
 		end
 		ret
 	end
 
-// @hydro-local _record_rx_pn sp *QuicCryptoSpace quic.hydro 1120 1 0 0 8 7
-// @hydro-local _record_rx_pn pn u64 quic.hydro 1120 2 1 0 8 7
-// @hydro-local _record_rx_pn now_ms u64 quic.hydro 1120 2 2 0 8 7
-// @hydro-local _record_rx_pn diff u64 quic.hydro 1129 1 1 0 8 6
-// @hydro-local _record_rx_pn diff u64 quic.hydro 1139 2 2 0 8 6
-// @hydro-local _record_rx_pn bit u64 quic.hydro 1143 2 2 0 8 6
-// @loc quic.hydro:1120
+// @hydro-local _record_rx_pn sp *QuicCryptoSpace quic.hydro 1170 1 0 0 8 7
+// @hydro-local _record_rx_pn pn u64 quic.hydro 1170 2 1 0 8 7
+// @hydro-local _record_rx_pn now_ms u64 quic.hydro 1170 2 2 0 8 7
+// @hydro-local _record_rx_pn diff u64 quic.hydro 1179 1 1 0 8 6
+// @hydro-local _record_rx_pn diff u64 quic.hydro 1189 2 2 0 8 6
+// @hydro-local _record_rx_pn bit u64 quic.hydro 1193 2 2 0 8 6
+// @loc quic.hydro:1170
 align 4
 _record_rx_pn:
 	do
@@ -6764,47 +7098,47 @@ _record_rx_pn:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, abi.s1, align 16
 			r_s0 := a0
-			// @loc quic.hydro:1121
+			// @loc quic.hydro:1171
 			t0 := r_s0
 			t1 = 17466
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				// @loc quic.hydro:1122
+				// @loc quic.hydro:1172
 				t0 := r_s6
 				mem64[r_s0 + 17432] = t0
-				// @loc quic.hydro:1123
+				// @loc quic.hydro:1173
 				t0 = 1
 				mem64[r_s0 + 17440] = t0
-				// @loc quic.hydro:1124
+				// @loc quic.hydro:1174
 				t0 := r_s0
 				t1 = 17466
 				t0 += t1
 				t1 := t0
 				t0 = 1
 				mem8[t1] = t0
-				// @loc quic.hydro:1125
+				// @loc quic.hydro:1175
 				t0 := r_s7
 				mem64[r_s0 + 17456] = t0
-				// @loc quic.hydro:1126
+				// @loc quic.hydro:1176
 				r0 = 1
-				goto .L118
+				goto .L133
 			end
-			// @loc quic.hydro:1128
+			// @loc quic.hydro:1178
 			t0 = mem64[r_s0 + 17432]
 			if r_s6 >u t0 then
-				// @loc quic.hydro:1129
+				// @loc quic.hydro:1179
 				t0 := r_s6
 				t1 = mem64[r_s0 + 17432]
 				t0 -= t1
 				r_s1 := t0
-				// @loc quic.hydro:1130
+				// @loc quic.hydro:1180
 				if r_s1 >=u 64 then
-					// @loc quic.hydro:1131
+					// @loc quic.hydro:1181
 					t0 = 1
 					mem64[r_s0 + 17440] = t0
 				else
-					// @loc quic.hydro:1133
+					// @loc quic.hydro:1183
 					t0 = mem64[r_s0 + 17440]
 					t1 := r_s1
 					if_arch x86
@@ -6816,27 +7150,27 @@ _record_rx_pn:
 					t0 |= 1
 					mem64[r_s0 + 17440] = t0
 				end
-				// @loc quic.hydro:1135
+				// @loc quic.hydro:1185
 				t0 := r_s6
 				mem64[r_s0 + 17432] = t0
-				// @loc quic.hydro:1136
+				// @loc quic.hydro:1186
 				t0 := r_s7
 				mem64[r_s0 + 17456] = t0
-				// @loc quic.hydro:1137
+				// @loc quic.hydro:1187
 				r0 = 1
-				goto .L118
+				goto .L133
 			end
-			// @loc quic.hydro:1139
+			// @loc quic.hydro:1189
 			t0 = mem64[r_s0 + 17432]
 			t0 -= r_s6
 			r_s7 := t0
-			// @loc quic.hydro:1140
+			// @loc quic.hydro:1190
 			if r_s7 >=u 64 then
-				// @loc quic.hydro:1141
+				// @loc quic.hydro:1191
 				r0 = 0
-				goto .L118
+				goto .L133
 			end
-			// @loc quic.hydro:1143
+			// @loc quic.hydro:1193
 			t0 = 1
 			t1 := r_s7
 			if_arch x86
@@ -6846,29 +7180,29 @@ _record_rx_pn:
 				lslv @t0, @t0, @t1
 			end
 			r_s7 := t0
-			// @loc quic.hydro:1144
+			// @loc quic.hydro:1194
 			t0 = mem64[r_s0 + 17440]
 			t0 &= r_s7
 			if t0 ~= 0 then
-				// @loc quic.hydro:1145
+				// @loc quic.hydro:1195
 				r0 = 0
-				goto .L118
+				goto .L133
 			end
-			// @loc quic.hydro:1147
+			// @loc quic.hydro:1197
 			t0 = mem64[r_s0 + 17440]
 			t0 |= r_s7
 			mem64[r_s0 + 17440] = t0
-			// @loc quic.hydro:1148
+			// @loc quic.hydro:1198
 			r0 = 1
-			.L118:
+			.L133:
 		end
 		ret
 	end
 
-// @hydro-local _update_rtt conn *QuicConn quic.hydro 1151 2 0 0 8 7
-// @hydro-local _update_rtt latest_rtt u64 quic.hydro 1151 2 1 0 8 7
-// @hydro-local _update_rtt diff u64 quic.hydro 1164 2 3 0 8 6
-// @loc quic.hydro:1151
+// @hydro-local _update_rtt conn *QuicConn quic.hydro 1201 2 0 0 8 7
+// @hydro-local _update_rtt latest_rtt u64 quic.hydro 1201 2 1 0 8 7
+// @hydro-local _update_rtt diff u64 quic.hydro 1214 2 3 0 8 6
+// @loc quic.hydro:1201
 align 4
 _update_rtt:
 	do
@@ -6877,91 +7211,91 @@ _update_rtt:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc quic.hydro:1152
+			// @loc quic.hydro:1202
 			t0 := r_s5
-			movi @t1, 228616
+			movi @t1, 228640
 			t0 += t1
 			t1 := t0
 			t0 := r_s6
 			mem64[t1] = t0
-			// @loc quic.hydro:1153
-			t0 = mem8[r_s5 + 55]
+			// @loc quic.hydro:1203
+			t0 = mem8[r_s5 + 79]
 			if t0 == 0 then
-				// @loc quic.hydro:1154
+				// @loc quic.hydro:1204
 				t0 := r_s5
-				movi @t1, 228592
+				movi @t1, 228616
 				t0 += t1
 				t1 := t0
 				t0 := r_s6
 				mem64[t1] = t0
-				// @loc quic.hydro:1155
+				// @loc quic.hydro:1205
 				t0 := r_s5
-				movi @t1, 228600
+				movi @t1, 228624
 				t0 += t1
 				t1 := t0
 				t0 := r_s6
 				mem64[t1] = t0
-				// @loc quic.hydro:1156
+				// @loc quic.hydro:1206
 				t0 := r_s5
-				movi @t1, 228608
+				movi @t1, 228632
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s6
 				t0 >>= 1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc quic.hydro:1157
+				// @loc quic.hydro:1207
 				t0 := r_s5
-				movi @t1, 228608
+				movi @t1, 228632
 				t0 += t1
 				t0 = mem64[t0]
 				if t0 == 0 then
 					t0 := r_s5
-					movi @t1, 228608
+					movi @t1, 228632
 					t0 += t1
 					t1 := t0
 					t0 = 1
 					mem64[t1] = t0
 				end
-				// @loc quic.hydro:1158
+				// @loc quic.hydro:1208
 				t0 = 1
-				mem8[r_s5 + 55] = t0
-				// @loc quic.hydro:1159
-				goto .L119
+				mem8[r_s5 + 79] = t0
+				// @loc quic.hydro:1209
+				goto .L134
 			end
-			// @loc quic.hydro:1161
+			// @loc quic.hydro:1211
 			t0 := r_s5
-			movi @t1, 228592
+			movi @t1, 228616
 			t0 += t1
 			t0 = mem64[t0]
 			if r_s6 <u t0 then
-				// @loc quic.hydro:1162
+				// @loc quic.hydro:1212
 				t0 := r_s5
-				movi @t1, 228592
+				movi @t1, 228616
 				t0 += t1
 				t1 := t0
 				t0 := r_s6
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:1164
+			// @loc quic.hydro:1214
 			r_s8 = 0
-			// @loc quic.hydro:1165
+			// @loc quic.hydro:1215
 			t0 := r_s5
-			movi @t1, 228600
+			movi @t1, 228624
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 >=u r_s6 then
-				// @loc quic.hydro:1166
+				// @loc quic.hydro:1216
 				t0 := r_s5
-				movi @t1, 228600
+				movi @t1, 228624
 				t0 += t1
 				t0 = mem64[t0]
 				t0 -= r_s6
 				r_s8 := t0
 			else
-				// @loc quic.hydro:1168
+				// @loc quic.hydro:1218
 				t0 := r_s5
-				movi @t1, 228600
+				movi @t1, 228624
 				t0 += t1
 				t0 = mem64[t0]
 				t1 := t0
@@ -6969,13 +7303,13 @@ _update_rtt:
 				t0 -= t1
 				r_s8 := t0
 			end
-			// @loc quic.hydro:1171
+			// @loc quic.hydro:1221
 			t0 := r_s5
-			movi @t1, 228608
+			movi @t1, 228632
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s5
-			movi @t1, 228608
+			movi @t1, 228632
 			t0 += t1
 			t0 = mem64[t0]
 			t1 = 3
@@ -6984,26 +7318,26 @@ _update_rtt:
 			t0 >>= 2
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:1172
+			// @loc quic.hydro:1222
 			t0 := r_s5
-			movi @t1, 228608
+			movi @t1, 228632
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 == 0 then
 				t0 := r_s5
-				movi @t1, 228608
+				movi @t1, 228632
 				t0 += t1
 				t1 := t0
 				t0 = 1
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:1173
+			// @loc quic.hydro:1223
 			t0 := r_s5
-			movi @t1, 228600
+			movi @t1, 228624
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s5
-			movi @t1, 228600
+			movi @t1, 228624
 			t0 += t1
 			t0 = mem64[t0]
 			t1 = 7
@@ -7012,29 +7346,29 @@ _update_rtt:
 			t0 >>= 3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:1174
+			// @loc quic.hydro:1224
 			t0 := r_s5
-			movi @t1, 228600
+			movi @t1, 228624
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 == 0 then
 				t0 := r_s5
-				movi @t1, 228600
+				movi @t1, 228624
 				t0 += t1
 				t1 := t0
 				t0 = 1
 				mem64[t1] = t0
 			end
-			.L119:
+			.L134:
 		end
 		ret
 	end
 
-// @hydro-local _requeue_sent_pkt conn *QuicConn quic.hydro 1177 2 0 0 8 7
-// @hydro-local _requeue_sent_pkt pkt *QuicSentPkt quic.hydro 1177 2 1 0 8 7
-// @hydro-local _requeue_sent_pkt sp *QuicCryptoSpace quic.hydro 1178 2 3 0 8 6
-// @hydro-local _requeue_sent_pkt st *QuicStream quic.hydro 1185 2 3 0 8 6
-// @loc quic.hydro:1177
+// @hydro-local _requeue_sent_pkt conn *QuicConn quic.hydro 1227 2 0 0 8 7
+// @hydro-local _requeue_sent_pkt pkt *QuicSentPkt quic.hydro 1227 2 1 0 8 7
+// @hydro-local _requeue_sent_pkt sp *QuicCryptoSpace quic.hydro 1228 2 3 0 8 6
+// @hydro-local _requeue_sent_pkt st *QuicStream quic.hydro 1235 2 3 0 8 6
+// @loc quic.hydro:1227
 align 4
 _requeue_sent_pkt:
 	do
@@ -7043,9 +7377,9 @@ _requeue_sent_pkt:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		frame locals(e0: u64), align 16
-			// @loc quic.hydro:1178
+			// @loc quic.hydro:1228
 			t0 := r_s5
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s6 + 1]
@@ -7054,30 +7388,30 @@ _requeue_sent_pkt:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc quic.hydro:1179
+			// @loc quic.hydro:1229
 			t0 = mem32[r_s6 + 32]
 			if t0 >u 0 then
-				// @loc quic.hydro:1180
+				// @loc quic.hydro:1230
 				t0 = mem32[r_s6 + 28]
 				t1 = mem32[r_s8 + 8196]
 				if t0 <u t1 then
-					// @loc quic.hydro:1181
+					// @loc quic.hydro:1231
 					t0 = mem32[r_s6 + 28]
 					mem32[r_s8 + 8196] = t0
 				end
 			end
-			// @loc quic.hydro:1184
+			// @loc quic.hydro:1234
 			t0 = smem16[r_s6 + 6]
 			if t0 <s 0 then
-				goto .L121
+				goto .L136
 			end
 			t0 = smem16[r_s6 + 6]
 			if t0 >=u 16 then
-				goto .L121
+				goto .L136
 			end
-			// @loc quic.hydro:1185
+			// @loc quic.hydro:1235
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = smem16[r_s6 + 6]
@@ -7086,54 +7420,60 @@ _requeue_sent_pkt:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc quic.hydro:1186
+			// @loc quic.hydro:1236
 			t0 = mem8[r_s8]
 			if t0 ~= 0 then
-				// @loc quic.hydro:1187
+				// @loc quic.hydro:1237
 				t0 = mem32[r_s6 + 40]
 				if t0 <=u 0 then
-					goto .L122
+					goto .L137
 				end
 				t0 = mem32[r_s6 + 36]
 				t1 = mem32[r_s8 + 20]
 				if t0 >=u t1 then
-					goto .L122
+					goto .L137
 				end
-				// @loc quic.hydro:1188
+				// @loc quic.hydro:1238
 				t0 = mem32[r_s6 + 36]
 				mem32[r_s8 + 20] = t0
-				.L122:
-				// @loc quic.hydro:1190
+				.L137:
+				// @loc quic.hydro:1240
 				t0 = mem8[r_s6 + 4]
 				if t0 ~= 0 then
-					// @loc quic.hydro:1191
+					// @loc quic.hydro:1241
 					t0 = 0
 					mem8[r_s8 + 2] = t0
 				end
 			end
-			.L121:
-			// @loc quic.hydro:1195
+			.L136:
+			// @loc quic.hydro:1245
 			t0 = mem8[r_s6 + 3]
 			if t0 ~= 0 then
-				// @loc quic.hydro:1196
+				// @loc quic.hydro:1246
 				t0 = 1
 				mem8[r_s5 + 9] = t0
 			end
-			.L120:
+			.L135:
 		end
 		ret
 	end
 
-// @hydro-local _on_ack_range conn *QuicConn quic.hydro 1200 1 1 0 8 7
-// @hydro-local _on_ack_range space usize quic.hydro 1200 0 0 16 8 3
-// @hydro-local _on_ack_range lo u64 quic.hydro 1200 0 0 24 8 3
-// @hydro-local _on_ack_range hi u64 quic.hydro 1200 0 0 32 8 3
-// @hydro-local _on_ack_range now_ms u64 quic.hydro 1200 0 0 40 8 3
-// @hydro-local _on_ack_range acked_bytes u64 quic.hydro 1201 1 4 0 8 6
-// @hydro-local _on_ack_range i usize quic.hydro 1202 1 2 0 8 6
-// @hydro-local _on_ack_range p *QuicSentPkt quic.hydro 1204 1 0 0 8 6
-// @hydro-local _on_ack_range rtt u64 quic.hydro 1215 1 3 0 8 6
-// @loc quic.hydro:1200
+// @hydro-local _on_ack_range conn *QuicConn quic.hydro 1250 1 1 0 8 7
+// @hydro-local _on_ack_range space usize quic.hydro 1250 0 0 16 8 3
+// @hydro-local _on_ack_range lo u64 quic.hydro 1250 0 0 24 8 3
+// @hydro-local _on_ack_range hi u64 quic.hydro 1250 0 0 32 8 3
+// @hydro-local _on_ack_range now_ms u64 quic.hydro 1250 0 0 40 8 3
+// @hydro-local _on_ack_range acked_bytes u64 quic.hydro 1251 0 0 48 8 2
+// @hydro-local _on_ack_range i usize quic.hydro 1252 1 2 0 8 6
+// @hydro-local _on_ack_range p *QuicSentPkt quic.hydro 1254 1 0 0 8 6
+// @hydro-local _on_ack_range rtt u64 quic.hydro 1265 1 3 0 8 6
+// @hydro-local _on_ack_range sidx i16 quic.hydro 1272 1 3 0 2 6
+// @hydro-local _on_ack_range soff u32 quic.hydro 1273 1 4 0 4 6
+// @hydro-local _on_ack_range slen u32 quic.hydro 1274 0 0 56 4 2
+// @hydro-local _on_ack_range su usize quic.hydro 1277 1 3 0 8 6
+// @hydro-local _on_ack_range st *QuicStream quic.hydro 1278 1 0 0 8 6
+// @hydro-local _on_ack_range end_off u32 quic.hydro 1280 1 4 0 4 6
+// @loc quic.hydro:1250
 align 4
 _on_ack_range:
 	do
@@ -7148,24 +7488,25 @@ _on_ack_range:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l11: u64), align 16
 			mem64[stack + frame.l4] = t0
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc quic.hydro:1201
-			r_s4 = 0
-			// @loc quic.hydro:1202
+			// @loc quic.hydro:1251
+			t0 = 0
+			mem64[stack + frame.l5] = t0
+			// @loc quic.hydro:1252
 			r_s2 = 0
-			// @loc quic.hydro:1203
-			.L124:
+			// @loc quic.hydro:1253
+			.L139:
 			if r_s2 >=u 32 then
-				goto .L125
+				goto .L140
 			end
-			// @loc quic.hydro:1204
+			// @loc quic.hydro:1254
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -7174,29 +7515,29 @@ _on_ack_range:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1205
+			// @loc quic.hydro:1255
 			t0 = mem8[r_s0]
 			if t0 == 0 then
-				goto .L126
+				goto .L141
 			end
 			t0 = mem8[r_s0 + 1]
 			t1 = mem64[stack + frame.l1]
 			if t0 ~= t1 then
-				goto .L126
+				goto .L141
 			end
 			t0 = mem64[r_s0 + 8]
 			t1 = mem64[stack + frame.l2]
 			if t0 <u t1 then
-				goto .L126
+				goto .L141
 			end
 			t0 = mem64[r_s0 + 8]
 			t1 = mem64[stack + frame.l3]
 			if t0 >u t1 then
-				goto .L126
+				goto .L141
 			end
-			// @loc quic.hydro:1206
+			// @loc quic.hydro:1256
 			t0 := r_s1
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -7204,13 +7545,13 @@ _on_ack_range:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc quic.hydro:1207
+				// @loc quic.hydro:1257
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e1] = t0
@@ -7221,36 +7562,36 @@ _on_ack_range:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:1209
+				// @loc quic.hydro:1259
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:1211
+			// @loc quic.hydro:1261
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			movi @t1, 228672
+			movi @t1, 228696
 			t0 += t1
 			t0 = mem64[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				// @loc quic.hydro:1212
+				// @loc quic.hydro:1262
 				t0 = mem32[r_s0 + 24]
 				t1 := t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l5]
 				t0 += t1
-				r_s4 := t0
+				mem64[stack + frame.l5] = t0
 			end
-			// @loc quic.hydro:1214
+			// @loc quic.hydro:1264
 			t0 = mem64[r_s0 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l1]
@@ -7262,63 +7603,116 @@ _on_ack_range:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
-				goto .L127
+				goto .L142
 			end
 			t0 = mem8[r_s0 + 2]
 			if t0 == 0 then
-				goto .L127
+				goto .L142
 			end
-			// @loc quic.hydro:1215
+			// @loc quic.hydro:1265
 			r_s3 = 1
-			// @loc quic.hydro:1216
+			// @loc quic.hydro:1266
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[r_s0 + 16]
 			if t0 >u t1 then
-				// @loc quic.hydro:1217
+				// @loc quic.hydro:1267
 				t0 = mem64[stack + frame.l4]
 				t1 = mem64[r_s0 + 16]
 				t0 -= t1
 				r_s3 := t0
 			end
-			// @loc quic.hydro:1219
+			// @loc quic.hydro:1269
 			a0 := r_s1
 			a1 := r_s3
 			invoke _update_rtt
-			// @loc quic.hydro:1220
+			// @loc quic.hydro:1270
 			t0 = 0
-			mem32[r_s1 + 260] = t0
-			.L127:
-			// @loc quic.hydro:1222
+			mem32[r_s1 + 284] = t0
+			.L142:
+			// @loc quic.hydro:1272
+			t0 = smem16[r_s0 + 6]
+			r_s3 := t0
+			// @loc quic.hydro:1273
+			t0 = mem32[r_s0 + 36]
+			r_s4 := t0
+			// @loc quic.hydro:1274
+			t0 = mem32[r_s0 + 40]
+			mem64[stack + frame.l11] = t0
+			// @loc quic.hydro:1275
 			t0 = 0
 			mem8[r_s0] = t0
-			.L126:
-			// @loc quic.hydro:1224
+			// @loc quic.hydro:1276
+			if r_s3 <s 0 then
+				goto .L143
+			end
+			t0 := r_s3
+			if t0 >=u 16 then
+				goto .L143
+			end
+			// @loc quic.hydro:1277
+			t0 := r_s3
+			r_s3 := t0
+			// @loc quic.hydro:1278
+			t0 := r_s1
+			movi @t1, 88408
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = 8760
+			t0 *= t1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s0 := t0
+			// @loc quic.hydro:1279
+			t0 = mem8[r_s0]
+			if t0 ~= 0 then
+				// @loc quic.hydro:1280
+				t0 := r_s4
+				t1 = mem64[stack + frame.l11]
+				t0:32 += t1:32
+				r_s4 := t0
+				// @loc quic.hydro:1281
+				t0 = mem32[r_s0 + 36]
+				if r_s4 >u t0 then
+					// @loc quic.hydro:1282
+					t0 := r_s4
+					mem32[r_s0 + 36] = t0
+				end
+				// @loc quic.hydro:1284
+				a0 := r_s1
+				a1 := r_s3
+				invoke _maybe_reclaim_stream
+			end
+			.L143:
+			.L141:
+			// @loc quic.hydro:1288
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L124
-			.L125:
-			// @loc quic.hydro:1226
-			r0 := r_s4
-			.L123:
+			goto .L139
+			.L140:
+			// @loc quic.hydro:1290
+			t0 = mem64[stack + frame.l5]
+			r0 := t0
+			.L138:
 		end
 		ret
 	end
 
-// @hydro-local _detect_lost_packets conn *QuicConn quic.hydro 1229 1 1 0 8 7
-// @hydro-local _detect_lost_packets space usize quic.hydro 1229 0 0 16 8 3
-// @hydro-local _detect_lost_packets now_ms u64 quic.hydro 1229 0 0 24 8 3
-// @hydro-local _detect_lost_packets sp *QuicCryptoSpace quic.hydro 1230 1 3 0 8 6
-// @hydro-local _detect_lost_packets max_rtt u64 quic.hydro 1233 1 0 0 8 6
-// @hydro-local _detect_lost_packets loss_delay u64 quic.hydro 1235 0 0 32 8 2
-// @hydro-local _detect_lost_packets any_lost bool quic.hydro 1238 0 0 40 1 2
-// @hydro-local _detect_lost_packets max_lost_sent_ms u64 quic.hydro 1239 1 4 0 8 6
-// @hydro-local _detect_lost_packets i usize quic.hydro 1240 1 2 0 8 6
-// @hydro-local _detect_lost_packets p *QuicSentPkt quic.hydro 1242 1 0 0 8 6
-// @hydro-local _detect_lost_packets by_pn bool quic.hydro 1244 0 0 48 1 2
-// @hydro-local _detect_lost_packets by_time bool quic.hydro 1245 0 0 56 1 2
-// @hydro-local _detect_lost_packets half u64 quic.hydro 1266 1 0 0 8 6
-// @loc quic.hydro:1229
+// @hydro-local _detect_lost_packets conn *QuicConn quic.hydro 1293 1 1 0 8 7
+// @hydro-local _detect_lost_packets space usize quic.hydro 1293 0 0 16 8 3
+// @hydro-local _detect_lost_packets now_ms u64 quic.hydro 1293 0 0 24 8 3
+// @hydro-local _detect_lost_packets sp *QuicCryptoSpace quic.hydro 1294 1 3 0 8 6
+// @hydro-local _detect_lost_packets max_rtt u64 quic.hydro 1297 1 0 0 8 6
+// @hydro-local _detect_lost_packets loss_delay u64 quic.hydro 1299 0 0 32 8 2
+// @hydro-local _detect_lost_packets any_lost bool quic.hydro 1302 0 0 40 1 2
+// @hydro-local _detect_lost_packets max_lost_sent_ms u64 quic.hydro 1303 1 4 0 8 6
+// @hydro-local _detect_lost_packets i usize quic.hydro 1304 1 2 0 8 6
+// @hydro-local _detect_lost_packets p *QuicSentPkt quic.hydro 1306 1 0 0 8 6
+// @hydro-local _detect_lost_packets by_pn bool quic.hydro 1308 0 0 48 1 2
+// @hydro-local _detect_lost_packets by_time bool quic.hydro 1309 0 0 56 1 2
+// @hydro-local _detect_lost_packets half u64 quic.hydro 1330 1 0 0 8 6
+// @loc quic.hydro:1293
 align 4
 _detect_lost_packets:
 	do
@@ -7330,9 +7724,9 @@ _detect_lost_packets:
 			r_s1 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			// @loc quic.hydro:1230
+			// @loc quic.hydro:1294
 			t0 := r_s1
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l1]
@@ -7341,55 +7735,55 @@ _detect_lost_packets:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s3 := t0
-			// @loc quic.hydro:1231
+			// @loc quic.hydro:1295
 			t0 = mem64[r_s3 + 17448]
 			movi @t1, 18446744073709551615
 			if t0 == t1 then
-				goto .L128
+				goto .L144
 			end
-			// @loc quic.hydro:1233
+			// @loc quic.hydro:1297
 			t0 := r_s1
-			movi @t1, 228600
+			movi @t1, 228624
 			t0 += t1
 			t0 = mem64[t0]
 			r_s0 := t0
-			// @loc quic.hydro:1234
+			// @loc quic.hydro:1298
 			t0 := r_s1
-			movi @t1, 228616
+			movi @t1, 228640
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 >u r_s0 then
 				t0 := r_s1
-				movi @t1, 228616
+				movi @t1, 228640
 				t0 += t1
 				t0 = mem64[t0]
 				r_s0 := t0
 			end
-			// @loc quic.hydro:1235
+			// @loc quic.hydro:1299
 			t0 = 9
 			t0 *= r_s0
 			t0 >>= 3
 			mem64[stack + frame.l5] = t0
-			// @loc quic.hydro:1236
+			// @loc quic.hydro:1300
 			if t0 <u 1 then
 				t0 = 1
 				mem64[stack + frame.l5] = t0
 			end
-			// @loc quic.hydro:1238
+			// @loc quic.hydro:1302
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc quic.hydro:1239
+			// @loc quic.hydro:1303
 			r_s4 = 0
-			// @loc quic.hydro:1240
+			// @loc quic.hydro:1304
 			r_s2 = 0
-			// @loc quic.hydro:1241
-			.L129:
+			// @loc quic.hydro:1305
+			.L145:
 			if r_s2 >=u 32 then
-				goto .L130
+				goto .L146
 			end
-			// @loc quic.hydro:1242
+			// @loc quic.hydro:1306
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -7398,22 +7792,22 @@ _detect_lost_packets:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1243
+			// @loc quic.hydro:1307
 			t0 = mem8[r_s0]
 			if t0 == 0 then
-				goto .L131
+				goto .L147
 			end
 			t0 = mem8[r_s0 + 1]
 			t1 = mem64[stack + frame.l1]
 			if t0 ~= t1 then
-				goto .L131
+				goto .L147
 			end
 			t0 = mem64[r_s0 + 8]
 			t1 = mem64[r_s3 + 17448]
 			if t0 >=u t1 then
-				goto .L131
+				goto .L147
 			end
-			// @loc quic.hydro:1244
+			// @loc quic.hydro:1308
 			t0 = mem64[r_s0 + 8]
 			t0 += 3
 			t1 = mem64[r_s3 + 17448]
@@ -7426,7 +7820,7 @@ _detect_lost_packets:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l10] = t0
-			// @loc quic.hydro:1245
+			// @loc quic.hydro:1309
 			t0 = mem64[r_s0 + 16]
 			t1 = mem64[stack + frame.l5]
 			t0 += t1
@@ -7441,19 +7835,19 @@ _detect_lost_packets:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l11] = t0
-			// @loc quic.hydro:1246
+			// @loc quic.hydro:1310
 			t0 = mem64[stack + frame.l10]
 			if t0 ~= 0 then
-				goto .L133
+				goto .L149
 			end
 			t0 = mem64[stack + frame.l11]
 			if t0 == 0 then
-				goto .L132
+				goto .L148
 			end
-			.L133:
-			// @loc quic.hydro:1247
+			.L149:
+			// @loc quic.hydro:1311
 			t0 := r_s1
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -7461,13 +7855,13 @@ _detect_lost_packets:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc quic.hydro:1248
+				// @loc quic.hydro:1312
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e1] = t0
@@ -7478,190 +7872,190 @@ _detect_lost_packets:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:1250
+				// @loc quic.hydro:1314
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:1252
+			// @loc quic.hydro:1316
 			t0 = mem64[r_s0 + 16]
 			if t0 >u r_s4 then
-				// @loc quic.hydro:1253
+				// @loc quic.hydro:1317
 				t0 = mem64[r_s0 + 16]
 				r_s4 := t0
 			end
-			// @loc quic.hydro:1255
+			// @loc quic.hydro:1319
 			a0 := r_s1
 			a1 := r_s0
 			invoke _requeue_sent_pkt
-			// @loc quic.hydro:1256
+			// @loc quic.hydro:1320
 			t0 = 0
 			mem8[r_s0] = t0
-			// @loc quic.hydro:1257
+			// @loc quic.hydro:1321
 			t0 = 1
 			mem64[stack + frame.l6] = t0
-			.L132:
-			.L131:
-			// @loc quic.hydro:1260
+			.L148:
+			.L147:
+			// @loc quic.hydro:1324
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L129
-			.L130:
-			// @loc quic.hydro:1264
+			goto .L145
+			.L146:
+			// @loc quic.hydro:1328
 			t0 = mem64[stack + frame.l6]
 			if t0 == 0 then
-				goto .L134
+				goto .L150
 			end
 			t0 := r_s1
-			movi @t1, 228672
+			movi @t1, 228696
 			t0 += t1
 			t0 = mem64[t0]
 			if r_s4 <=u t0 then
-				goto .L134
+				goto .L150
 			end
-			// @loc quic.hydro:1265
+			// @loc quic.hydro:1329
 			t0 := r_s1
-			movi @t1, 228672
+			movi @t1, 228696
 			t0 += t1
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
 			mem64[t1] = t0
-			// @loc quic.hydro:1266
+			// @loc quic.hydro:1330
 			t0 := r_s1
-			movi @t1, 228648
+			movi @t1, 228672
 			t0 += t1
 			t0 = mem64[t0]
 			t0 >>= 1
 			r_s0 := t0
-			// @loc quic.hydro:1267
+			// @loc quic.hydro:1331
 			if r_s0 <u 2400 then
 				r_s0 = 2400
 			end
-			// @loc quic.hydro:1268
+			// @loc quic.hydro:1332
 			t0 := r_s1
-			movi @t1, 228656
+			movi @t1, 228680
 			t0 += t1
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc quic.hydro:1269
+			// @loc quic.hydro:1333
 			t0 := r_s1
-			movi @t1, 228648
+			movi @t1, 228672
 			t0 += t1
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			.L134:
-			.L128:
+			.L150:
+			.L144:
 		end
 		ret
 	end
 
-// @hydro-local _process_frames conn *QuicConn quic.hydro 1273 1 1 0 8 7
-// @hydro-local _process_frames space usize quic.hydro 1273 0 0 8 8 3
-// @hydro-local _process_frames pt const*u8 quic.hydro 1273 1 3 0 8 7
-// @hydro-local _process_frames pt_len usize quic.hydro 1273 1 2 0 8 7
-// @hydro-local _process_frames now_ms u64 quic.hydro 1273 0 0 16 8 3
-// @hydro-local _process_frames pos usize quic.hydro 1274 1 0 0 8 6
-// @hydro-local _process_frames ack_eliciting bool quic.hydro 1275 0 0 24 1 2
-// @hydro-local _process_frames sp *QuicCryptoSpace quic.hydro 1276 0 0 32 8 2
-// @hydro-local _process_frames ftype u64 quic.hydro 1279 0 0 40 8 2
-// @hydro-local _process_frames fn isize quic.hydro 1279 1 4 0 8 6
-// @hydro-local _process_frames largest u64 quic.hydro 1288 1 4 0 8 6
-// @hydro-local _process_frames n1 isize quic.hydro 1288 0 0 48 8 2
-// @hydro-local _process_frames _delay u64 quic.hydro 1291 0 0 56 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1291 0 0 64 8 2
-// @hydro-local _process_frames rcnt u64 quic.hydro 1294 0 0 72 8 2
-// @hydro-local _process_frames n3 isize quic.hydro 1294 0 0 80 8 2
-// @hydro-local _process_frames first_r u64 quic.hydro 1297 0 0 88 8 2
-// @hydro-local _process_frames n4 isize quic.hydro 1297 0 0 96 8 2
-// @hydro-local _process_frames acked_bytes u64 quic.hydro 1306 0 0 104 8 2
-// @hydro-local _process_frames smallest u64 quic.hydro 1307 0 0 112 8 2
-// @hydro-local _process_frames ri u64 quic.hydro 1308 0 0 120 8 2
-// @hydro-local _process_frames gap u64 quic.hydro 1310 1 4 0 8 6
-// @hydro-local _process_frames ng isize quic.hydro 1310 0 0 128 8 2
-// @hydro-local _process_frames rlen u64 quic.hydro 1313 0 0 136 8 2
-// @hydro-local _process_frames nr isize quic.hydro 1313 0 0 144 8 2
-// @hydro-local _process_frames hi u64 quic.hydro 1317 1 4 0 8 6
-// @hydro-local _process_frames lo u64 quic.hydro 1319 0 0 152 8 2
-// @hydro-local _process_frames ei usize quic.hydro 1325 1 4 0 8 6
-// @hydro-local _process_frames _e u64 quic.hydro 1327 0 0 160 8 2
-// @hydro-local _process_frames ne isize quic.hydro 1327 0 0 168 8 2
-// @hydro-local _process_frames inc u64 quic.hydro 1339 1 4 0 8 6
-// @hydro-local _process_frames coff u64 quic.hydro 1347 0 0 176 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1347 1 4 0 8 6
-// @hydro-local _process_frames clen u64 quic.hydro 1350 1 4 0 8 6
-// @hydro-local _process_frames n2 isize quic.hydro 1350 0 0 184 8 2
-// @hydro-local _process_frames off_u usize quic.hydro 1356 0 0 192 8 2
-// @hydro-local _process_frames len_u usize quic.hydro 1357 0 0 200 8 2
-// @hydro-local _process_frames bi usize quic.hydro 1360 1 4 0 8 6
-// @hydro-local _process_frames trc i64 quic.hydro 1371 1 4 0 8 6
-// @hydro-local _process_frames has_off bool quic.hydro 1376 0 0 208 1 2
-// @hydro-local _process_frames has_len bool quic.hydro 1377 0 0 216 1 2
-// @hydro-local _process_frames has_fin bool quic.hydro 1378 0 0 224 1 2
-// @hydro-local _process_frames sid u64 quic.hydro 1380 1 4 0 8 6
-// @hydro-local _process_frames n1 isize quic.hydro 1380 0 0 232 8 2
-// @hydro-local _process_frames soff u64 quic.hydro 1383 0 0 240 8 2
-// @hydro-local _process_frames v u64 quic.hydro 1385 0 0 248 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1385 0 0 256 8 2
-// @hydro-local _process_frames slen u64 quic.hydro 1390 0 0 264 8 2
-// @hydro-local _process_frames v u64 quic.hydro 1392 0 0 272 8 2
-// @hydro-local _process_frames n3 isize quic.hydro 1392 0 0 280 8 2
-// @hydro-local _process_frames is_cli_stream bool quic.hydro 1401 0 0 288 1 2
-// @hydro-local _process_frames we_are_cli bool quic.hydro 1402 0 0 296 1 2
-// @hydro-local _process_frames idx i32 quic.hydro 1407 0 0 304 4 2
-// @hydro-local _process_frames st *QuicStream quic.hydro 1412 1 4 0 8 6
-// @hydro-local _process_frames end_off u64 quic.hydro 1416 0 0 312 8 2
-// @hydro-local _process_frames off_u usize quic.hydro 1428 0 0 320 8 2
-// @hydro-local _process_frames len_u usize quic.hydro 1429 0 0 328 8 2
-// @hydro-local _process_frames bi usize quic.hydro 1432 0 0 336 8 2
-// @hydro-local _process_frames sid u64 quic.hydro 1458 0 0 344 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1458 1 4 0 8 6
-// @hydro-local _process_frames _err u64 quic.hydro 1461 0 0 352 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1461 1 4 0 8 6
-// @hydro-local _process_frames _fsz u64 quic.hydro 1464 0 0 360 8 2
-// @hydro-local _process_frames n3 isize quic.hydro 1464 1 4 0 8 6
-// @hydro-local _process_frames idx i32 quic.hydro 1467 1 4 0 4 6
-// @hydro-local _process_frames sid u64 quic.hydro 1472 0 0 368 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1472 1 4 0 8 6
-// @hydro-local _process_frames _err u64 quic.hydro 1475 0 0 376 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1475 1 4 0 8 6
-// @hydro-local _process_frames idx i32 quic.hydro 1478 1 4 0 4 6
-// @hydro-local _process_frames md u64 quic.hydro 1483 1 4 0 8 6
-// @hydro-local _process_frames n1 isize quic.hydro 1483 0 0 384 8 2
-// @hydro-local _process_frames sid u64 quic.hydro 1490 0 0 392 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1490 1 4 0 8 6
-// @hydro-local _process_frames md u64 quic.hydro 1493 0 0 400 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1493 1 4 0 8 6
-// @hydro-local _process_frames idx i32 quic.hydro 1496 1 4 0 4 6
-// @hydro-local _process_frames _ms u64 quic.hydro 1503 0 0 408 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1503 1 4 0 8 6
-// @hydro-local _process_frames _v u64 quic.hydro 1509 0 0 416 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1509 1 4 0 8 6
-// @hydro-local _process_frames _s u64 quic.hydro 1515 0 0 424 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1515 1 4 0 8 6
-// @hydro-local _process_frames _v u64 quic.hydro 1518 0 0 432 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1518 1 4 0 8 6
-// @hydro-local _process_frames tlen u64 quic.hydro 1524 1 4 0 8 6
-// @hydro-local _process_frames n1 isize quic.hydro 1524 0 0 440 8 2
-// @hydro-local _process_frames _seq u64 quic.hydro 1532 0 0 448 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1532 1 4 0 8 6
-// @hydro-local _process_frames _ret u64 quic.hydro 1535 0 0 456 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1535 1 4 0 8 6
-// @hydro-local _process_frames clen usize quic.hydro 1539 1 4 0 8 6
-// @hydro-local _process_frames _seq u64 quic.hydro 1546 0 0 464 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1546 1 4 0 8 6
-// @hydro-local _process_frames err_code u64 quic.hydro 1562 0 0 472 8 2
-// @hydro-local _process_frames n1 isize quic.hydro 1562 1 4 0 8 6
-// @hydro-local _process_frames _ft u64 quic.hydro 1566 0 0 480 8 2
-// @hydro-local _process_frames n2 isize quic.hydro 1566 1 4 0 8 6
-// @hydro-local _process_frames rlen u64 quic.hydro 1570 1 4 0 8 6
-// @hydro-local _process_frames n3 isize quic.hydro 1570 0 0 488 8 2
-// @loc quic.hydro:1273
+// @hydro-local _process_frames conn *QuicConn quic.hydro 1337 1 1 0 8 7
+// @hydro-local _process_frames space usize quic.hydro 1337 0 0 8 8 3
+// @hydro-local _process_frames pt const*u8 quic.hydro 1337 1 3 0 8 7
+// @hydro-local _process_frames pt_len usize quic.hydro 1337 1 2 0 8 7
+// @hydro-local _process_frames now_ms u64 quic.hydro 1337 0 0 16 8 3
+// @hydro-local _process_frames pos usize quic.hydro 1338 1 0 0 8 6
+// @hydro-local _process_frames ack_eliciting bool quic.hydro 1339 0 0 24 1 2
+// @hydro-local _process_frames sp *QuicCryptoSpace quic.hydro 1340 0 0 32 8 2
+// @hydro-local _process_frames ftype u64 quic.hydro 1343 0 0 40 8 2
+// @hydro-local _process_frames fn isize quic.hydro 1343 1 4 0 8 6
+// @hydro-local _process_frames largest u64 quic.hydro 1352 1 4 0 8 6
+// @hydro-local _process_frames n1 isize quic.hydro 1352 0 0 48 8 2
+// @hydro-local _process_frames _delay u64 quic.hydro 1355 0 0 56 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1355 0 0 64 8 2
+// @hydro-local _process_frames rcnt u64 quic.hydro 1358 0 0 72 8 2
+// @hydro-local _process_frames n3 isize quic.hydro 1358 0 0 80 8 2
+// @hydro-local _process_frames first_r u64 quic.hydro 1361 0 0 88 8 2
+// @hydro-local _process_frames n4 isize quic.hydro 1361 0 0 96 8 2
+// @hydro-local _process_frames acked_bytes u64 quic.hydro 1370 0 0 104 8 2
+// @hydro-local _process_frames smallest u64 quic.hydro 1371 0 0 112 8 2
+// @hydro-local _process_frames ri u64 quic.hydro 1372 0 0 120 8 2
+// @hydro-local _process_frames gap u64 quic.hydro 1374 1 4 0 8 6
+// @hydro-local _process_frames ng isize quic.hydro 1374 0 0 128 8 2
+// @hydro-local _process_frames rlen u64 quic.hydro 1377 0 0 136 8 2
+// @hydro-local _process_frames nr isize quic.hydro 1377 0 0 144 8 2
+// @hydro-local _process_frames hi u64 quic.hydro 1381 1 4 0 8 6
+// @hydro-local _process_frames lo u64 quic.hydro 1383 0 0 152 8 2
+// @hydro-local _process_frames ei usize quic.hydro 1389 1 4 0 8 6
+// @hydro-local _process_frames _e u64 quic.hydro 1391 0 0 160 8 2
+// @hydro-local _process_frames ne isize quic.hydro 1391 0 0 168 8 2
+// @hydro-local _process_frames inc u64 quic.hydro 1403 1 4 0 8 6
+// @hydro-local _process_frames coff u64 quic.hydro 1411 0 0 176 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1411 1 4 0 8 6
+// @hydro-local _process_frames clen u64 quic.hydro 1414 1 4 0 8 6
+// @hydro-local _process_frames n2 isize quic.hydro 1414 0 0 184 8 2
+// @hydro-local _process_frames off_u usize quic.hydro 1420 0 0 192 8 2
+// @hydro-local _process_frames len_u usize quic.hydro 1421 0 0 200 8 2
+// @hydro-local _process_frames bi usize quic.hydro 1424 1 4 0 8 6
+// @hydro-local _process_frames trc i64 quic.hydro 1435 1 4 0 8 6
+// @hydro-local _process_frames has_off bool quic.hydro 1440 0 0 208 1 2
+// @hydro-local _process_frames has_len bool quic.hydro 1441 0 0 216 1 2
+// @hydro-local _process_frames has_fin bool quic.hydro 1442 0 0 224 1 2
+// @hydro-local _process_frames sid u64 quic.hydro 1444 1 4 0 8 6
+// @hydro-local _process_frames n1 isize quic.hydro 1444 0 0 232 8 2
+// @hydro-local _process_frames soff u64 quic.hydro 1447 0 0 240 8 2
+// @hydro-local _process_frames v u64 quic.hydro 1449 0 0 248 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1449 0 0 256 8 2
+// @hydro-local _process_frames slen u64 quic.hydro 1454 0 0 264 8 2
+// @hydro-local _process_frames v u64 quic.hydro 1456 0 0 272 8 2
+// @hydro-local _process_frames n3 isize quic.hydro 1456 0 0 280 8 2
+// @hydro-local _process_frames is_cli_stream bool quic.hydro 1465 0 0 288 1 2
+// @hydro-local _process_frames we_are_cli bool quic.hydro 1466 0 0 296 1 2
+// @hydro-local _process_frames idx i32 quic.hydro 1471 0 0 304 4 2
+// @hydro-local _process_frames st *QuicStream quic.hydro 1476 1 4 0 8 6
+// @hydro-local _process_frames end_off u64 quic.hydro 1480 0 0 312 8 2
+// @hydro-local _process_frames off_u usize quic.hydro 1492 0 0 320 8 2
+// @hydro-local _process_frames len_u usize quic.hydro 1493 0 0 328 8 2
+// @hydro-local _process_frames bi usize quic.hydro 1496 0 0 336 8 2
+// @hydro-local _process_frames sid u64 quic.hydro 1522 0 0 344 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1522 1 4 0 8 6
+// @hydro-local _process_frames _err u64 quic.hydro 1525 0 0 352 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1525 1 4 0 8 6
+// @hydro-local _process_frames _fsz u64 quic.hydro 1528 0 0 360 8 2
+// @hydro-local _process_frames n3 isize quic.hydro 1528 1 4 0 8 6
+// @hydro-local _process_frames idx i32 quic.hydro 1531 1 4 0 4 6
+// @hydro-local _process_frames sid u64 quic.hydro 1539 0 0 368 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1539 1 4 0 8 6
+// @hydro-local _process_frames _err u64 quic.hydro 1542 0 0 376 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1542 1 4 0 8 6
+// @hydro-local _process_frames idx i32 quic.hydro 1545 1 4 0 4 6
+// @hydro-local _process_frames md u64 quic.hydro 1553 1 4 0 8 6
+// @hydro-local _process_frames n1 isize quic.hydro 1553 0 0 384 8 2
+// @hydro-local _process_frames sid u64 quic.hydro 1560 0 0 392 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1560 1 4 0 8 6
+// @hydro-local _process_frames md u64 quic.hydro 1563 0 0 400 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1563 1 4 0 8 6
+// @hydro-local _process_frames idx i32 quic.hydro 1566 1 4 0 4 6
+// @hydro-local _process_frames _ms u64 quic.hydro 1573 0 0 408 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1573 1 4 0 8 6
+// @hydro-local _process_frames _v u64 quic.hydro 1579 0 0 416 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1579 1 4 0 8 6
+// @hydro-local _process_frames _s u64 quic.hydro 1585 0 0 424 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1585 1 4 0 8 6
+// @hydro-local _process_frames _v u64 quic.hydro 1588 0 0 432 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1588 1 4 0 8 6
+// @hydro-local _process_frames tlen u64 quic.hydro 1594 1 4 0 8 6
+// @hydro-local _process_frames n1 isize quic.hydro 1594 0 0 440 8 2
+// @hydro-local _process_frames _seq u64 quic.hydro 1602 0 0 448 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1602 1 4 0 8 6
+// @hydro-local _process_frames _ret u64 quic.hydro 1605 0 0 456 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1605 1 4 0 8 6
+// @hydro-local _process_frames clen usize quic.hydro 1609 1 4 0 8 6
+// @hydro-local _process_frames _seq u64 quic.hydro 1616 0 0 464 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1616 1 4 0 8 6
+// @hydro-local _process_frames err_code u64 quic.hydro 1632 0 0 472 8 2
+// @hydro-local _process_frames n1 isize quic.hydro 1632 1 4 0 8 6
+// @hydro-local _process_frames _ft u64 quic.hydro 1636 0 0 480 8 2
+// @hydro-local _process_frames n2 isize quic.hydro 1636 1 4 0 8 6
+// @hydro-local _process_frames rlen u64 quic.hydro 1640 1 4 0 8 6
+// @hydro-local _process_frames n3 isize quic.hydro 1640 0 0 488 8 2
+// @loc quic.hydro:1337
 align 4
 _process_frames:
 	do
@@ -7682,14 +8076,14 @@ _process_frames:
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
 			r_s2 := a3
-			// @loc quic.hydro:1274
+			// @loc quic.hydro:1338
 			r_s0 = 0
-			// @loc quic.hydro:1275
+			// @loc quic.hydro:1339
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc quic.hydro:1276
+			// @loc quic.hydro:1340
 			t0 := r_s1
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l1]
@@ -7698,12 +8092,12 @@ _process_frames:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc quic.hydro:1278
-			.L136:
+			// @loc quic.hydro:1342
+			.L152:
 			if r_s0 >=u r_s2 then
-				goto .L137
+				goto .L153
 			end
-			// @loc quic.hydro:1279
+			// @loc quic.hydro:1343
 			t0 := r_s0
 			t1 := r_s3
 			t0 += t1
@@ -7714,40 +8108,40 @@ _process_frames:
 			invoke varint_decode
 			mem64[stack + frame.l8] = r0
 			r_s4 := r1
-			// @loc quic.hydro:1280
+			// @loc quic.hydro:1344
 			if r_s4 <s 0 then
 				movi @t0, 18446744073709551611
 				r0 := t0
-				goto .L135
+				goto .L151
 			end
-			// @loc quic.hydro:1281
+			// @loc quic.hydro:1345
 			t0 := r_s4
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1283
+			// @loc quic.hydro:1347
 			t0 = mem64[stack + frame.l8]
 			if t0 == 0 then
 			else
-				// @loc quic.hydro:1285
+				// @loc quic.hydro:1349
 				t0 = mem64[stack + frame.l8]
 				if t0 == 1 then
-					// @loc quic.hydro:1286
+					// @loc quic.hydro:1350
 					t0 = 1
 					mem64[stack + frame.l6] = t0
 				else
-					// @loc quic.hydro:1287
+					// @loc quic.hydro:1351
 					t0 = mem64[stack + frame.l8]
 					if t0 == 2 then
-						goto .L139
+						goto .L155
 					end
 					t0 = mem64[stack + frame.l8]
 					if t0 ~= 3 then
-						goto .L138
+						goto .L154
 					end
-					.L139:
-					// @loc quic.hydro:1288
+					.L155:
+					// @loc quic.hydro:1352
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7758,20 +8152,20 @@ _process_frames:
 					invoke varint_decode
 					r_s4 := r0
 					mem64[stack + frame.l11] = r1
-					// @loc quic.hydro:1289
+					// @loc quic.hydro:1353
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1290
+					// @loc quic.hydro:1354
 					t0 = mem64[stack + frame.l11]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1291
+					// @loc quic.hydro:1355
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7782,20 +8176,20 @@ _process_frames:
 					invoke varint_decode
 					mem64[stack + frame.l12] = r0
 					mem64[stack + frame.l13] = r1
-					// @loc quic.hydro:1292
+					// @loc quic.hydro:1356
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1293
+					// @loc quic.hydro:1357
 					t0 = mem64[stack + frame.l13]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1294
+					// @loc quic.hydro:1358
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7806,20 +8200,20 @@ _process_frames:
 					invoke varint_decode
 					mem64[stack + frame.l14] = r0
 					mem64[stack + frame.l15] = r1
-					// @loc quic.hydro:1295
+					// @loc quic.hydro:1359
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1296
+					// @loc quic.hydro:1360
 					t0 = mem64[stack + frame.l15]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1297
+					// @loc quic.hydro:1361
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7830,48 +8224,48 @@ _process_frames:
 					invoke varint_decode
 					mem64[stack + frame.l16] = r0
 					mem64[stack + frame.l17] = r1
-					// @loc quic.hydro:1298
+					// @loc quic.hydro:1362
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1299
+					// @loc quic.hydro:1363
 					t0 = mem64[stack + frame.l17]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1300
+					// @loc quic.hydro:1364
 					t0 = mem64[stack + frame.l16]
 					if t0 >u r_s4 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1302
+					// @loc quic.hydro:1366
 					t0 = mem64[stack + frame.l7]
 					t0 = mem64[t0 + 17448]
 					movi @t1, 18446744073709551615
 					if t0 == t1 then
-						goto .L141
+						goto .L157
 					end
 					t0 = mem64[stack + frame.l7]
 					t0 = mem64[t0 + 17448]
 					if r_s4 <=u t0 then
-						goto .L140
+						goto .L156
 					end
-					.L141:
-					// @loc quic.hydro:1303
+					.L157:
+					// @loc quic.hydro:1367
 					t0 = mem64[stack + frame.l7]
 					t1 = 17448
 					t0 += t1
 					t1 := t0
 					t0 := r_s4
 					mem64[t1] = t0
-					.L140:
-					// @loc quic.hydro:1306
+					.L156:
+					// @loc quic.hydro:1370
 					a0 := r_s1
 					a1 = mem64[stack + frame.l1]
 					t0 := r_s4
@@ -7890,22 +8284,22 @@ _process_frames:
 					invoke _on_ack_range
 					t0 := r0
 					mem64[stack + frame.l18] = t0
-					// @loc quic.hydro:1307
+					// @loc quic.hydro:1371
 					t0 := r_s4
 					t1 = mem64[stack + frame.l16]
 					t0 -= t1
 					mem64[stack + frame.l19] = t0
-					// @loc quic.hydro:1308
+					// @loc quic.hydro:1372
 					t0 = 0
 					mem64[stack + frame.l20] = t0
-					// @loc quic.hydro:1309
-					.L142:
+					// @loc quic.hydro:1373
+					.L158:
 					t0 = mem64[stack + frame.l20]
 					t1 = mem64[stack + frame.l14]
 					if t0 >=u t1 then
-						goto .L143
+						goto .L159
 					end
-					// @loc quic.hydro:1310
+					// @loc quic.hydro:1374
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7916,20 +8310,20 @@ _process_frames:
 					invoke varint_decode
 					r_s4 := r0
 					mem64[stack + frame.l22] = r1
-					// @loc quic.hydro:1311
+					// @loc quic.hydro:1375
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1312
+					// @loc quic.hydro:1376
 					t0 = mem64[stack + frame.l22]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1313
+					// @loc quic.hydro:1377
 					t0 := r_s0
 					t1 := r_s3
 					t0 += t1
@@ -7940,46 +8334,46 @@ _process_frames:
 					invoke varint_decode
 					mem64[stack + frame.l23] = r0
 					mem64[stack + frame.l24] = r1
-					// @loc quic.hydro:1314
+					// @loc quic.hydro:1378
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1315
+					// @loc quic.hydro:1379
 					t0 = mem64[stack + frame.l24]
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1316
+					// @loc quic.hydro:1380
 					t0 := r_s4
 					t0 += 2
 					t1 = mem64[stack + frame.l19]
 					if t0 >u t1 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1317
+					// @loc quic.hydro:1381
 					t0 = mem64[stack + frame.l19]
 					t0 -= r_s4
 					t0 -= 2
 					r_s4 := t0
-					// @loc quic.hydro:1318
+					// @loc quic.hydro:1382
 					t0 = mem64[stack + frame.l23]
 					if t0 >u r_s4 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L135
+						goto .L151
 					end
-					// @loc quic.hydro:1319
+					// @loc quic.hydro:1383
 					t0 := r_s4
 					t1 = mem64[stack + frame.l23]
 					t0 -= t1
 					mem64[stack + frame.l26] = t0
-					// @loc quic.hydro:1320
+					// @loc quic.hydro:1384
 					a0 := r_s1
 					a1 = mem64[stack + frame.l1]
 					a2 = mem64[stack + frame.l26]
@@ -7998,26 +8392,26 @@ _process_frames:
 					t0 = mem64[stack + frame.l18]
 					t0 += t1
 					mem64[stack + frame.l18] = t0
-					// @loc quic.hydro:1321
+					// @loc quic.hydro:1385
 					t0 = mem64[stack + frame.l26]
 					mem64[stack + frame.l19] = t0
-					// @loc quic.hydro:1322
+					// @loc quic.hydro:1386
 					t0 = mem64[stack + frame.l20]
 					t0 += 1
 					mem64[stack + frame.l20] = t0
-					goto .L142
-					.L143:
-					// @loc quic.hydro:1324
+					goto .L158
+					.L159:
+					// @loc quic.hydro:1388
 					t0 = mem64[stack + frame.l8]
 					if t0 == 3 then
-						// @loc quic.hydro:1325
+						// @loc quic.hydro:1389
 						r_s4 = 0
-						// @loc quic.hydro:1326
-						.L144:
+						// @loc quic.hydro:1390
+						.L160:
 						if r_s4 >=u 3 then
-							goto .L145
+							goto .L161
 						end
-						// @loc quic.hydro:1327
+						// @loc quic.hydro:1391
 						t0 := r_s0
 						t1 := r_s3
 						t0 += t1
@@ -8028,49 +8422,49 @@ _process_frames:
 						invoke varint_decode
 						mem64[stack + frame.l28] = r0
 						mem64[stack + frame.l29] = r1
-						// @loc quic.hydro:1328
+						// @loc quic.hydro:1392
 						t0 := r1
 						if t0 <s 0 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1329
+						// @loc quic.hydro:1393
 						t0 = mem64[stack + frame.l29]
 						t1 := t0
 						t0 := r_s0
 						t0 += t1
 						r_s0 := t0
-						// @loc quic.hydro:1330
+						// @loc quic.hydro:1394
 						t0 := r_s4
 						t0 += 1
 						r_s4 := t0
-						goto .L144
-						.L145:
+						goto .L160
+						.L161:
 					end
-					// @loc quic.hydro:1335
+					// @loc quic.hydro:1399
 					t0 = mem64[stack + frame.l18]
 					if t0 >u 0 then
-						// @loc quic.hydro:1336
+						// @loc quic.hydro:1400
 						t0 := r_s1
-						movi @t1, 228648
+						movi @t1, 228672
 						t0 += t1
 						t0 = mem64[t0]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
-						movi @t1, 228656
+						movi @t1, 228680
 						t0 += t1
 						t0 = mem64[t0]
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						if t0 <u t1 then
-							// @loc quic.hydro:1337
+							// @loc quic.hydro:1401
 							t0 := r_s1
-							movi @t1, 228648
+							movi @t1, 228672
 							t0 += t1
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
-							movi @t1, 228648
+							movi @t1, 228672
 							t0 += t1
 							t0 = mem64[t0]
 							t1 = mem64[stack + frame.l18]
@@ -8078,13 +8472,13 @@ _process_frames:
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
 						else
-							// @loc quic.hydro:1339
+							// @loc quic.hydro:1403
 							t0 = 1200
 							t1 = mem64[stack + frame.l18]
 							t0 *= t1
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
-							movi @t1, 228648
+							movi @t1, 228672
 							t0 += t1
 							t0 = mem64[t0]
 							t1 := t0
@@ -8102,17 +8496,17 @@ _process_frames:
 								end
 							end
 							r_s4 := t0
-							// @loc quic.hydro:1340
+							// @loc quic.hydro:1404
 							if r_s4 == 0 then
 								r_s4 = 1
 							end
-							// @loc quic.hydro:1341
+							// @loc quic.hydro:1405
 							t0 := r_s1
-							movi @t1, 228648
+							movi @t1, 228672
 							t0 += t1
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
-							movi @t1, 228648
+							movi @t1, 228672
 							t0 += t1
 							t0 = mem64[t0]
 							t0 += r_s4
@@ -8120,20 +8514,20 @@ _process_frames:
 							mem64[t1] = t0
 						end
 					end
-					// @loc quic.hydro:1344
+					// @loc quic.hydro:1408
 					a0 := r_s1
 					a1 = mem64[stack + frame.l1]
 					a2 = mem64[stack + frame.l4]
 					invoke _detect_lost_packets
-					goto .L146
-					.L138:
-					// @loc quic.hydro:1345
+					goto .L162
+					.L154:
+					// @loc quic.hydro:1409
 					t0 = mem64[stack + frame.l8]
 					if t0 == 6 then
-						// @loc quic.hydro:1346
+						// @loc quic.hydro:1410
 						t0 = 1
 						mem64[stack + frame.l6] = t0
-						// @loc quic.hydro:1347
+						// @loc quic.hydro:1411
 						t0 := r_s0
 						t1 := r_s3
 						t0 += t1
@@ -8144,19 +8538,19 @@ _process_frames:
 						invoke varint_decode
 						mem64[stack + frame.l31] = r0
 						r_s4 := r1
-						// @loc quic.hydro:1348
+						// @loc quic.hydro:1412
 						if r_s4 <s 0 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1349
+						// @loc quic.hydro:1413
 						t0 := r_s4
 						t1 := t0
 						t0 := r_s0
 						t0 += t1
 						r_s0 := t0
-						// @loc quic.hydro:1350
+						// @loc quic.hydro:1414
 						t0 := r_s0
 						t1 := r_s3
 						t0 += t1
@@ -8167,28 +8561,28 @@ _process_frames:
 						invoke varint_decode
 						r_s4 := r0
 						mem64[stack + frame.l34] = r1
-						// @loc quic.hydro:1351
+						// @loc quic.hydro:1415
 						t0 := r1
 						if t0 <s 0 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1352
+						// @loc quic.hydro:1416
 						t0 = mem64[stack + frame.l34]
 						t1 := t0
 						t0 := r_s0
 						t0 += t1
 						r_s0 := t0
-						// @loc quic.hydro:1353
+						// @loc quic.hydro:1417
 						t0 := r_s2
 						t0 -= r_s0
 						if r_s4 >u t0 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1354
+						// @loc quic.hydro:1418
 						t0 = mem64[stack + frame.l31]
 						t0 += r_s4
 						mem64[stack + frame.e0] = t0
@@ -8198,17 +8592,17 @@ _process_frames:
 						if t0 >u t1 then
 							movi @t0, 18446744073709551614
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1356
+						// @loc quic.hydro:1420
 						t0 = mem64[stack + frame.l31]
 						mem64[stack + frame.l35] = t0
-						// @loc quic.hydro:1357
+						// @loc quic.hydro:1421
 						t0 := r_s4
 						mem64[stack + frame.l36] = t0
-						// @loc quic.hydro:1358
+						// @loc quic.hydro:1422
 						if t0 >u 0 then
-							// @loc quic.hydro:1359
+							// @loc quic.hydro:1423
 							t0 = mem64[stack + frame.l7]
 							t1 = 8200
 							t0 += t1
@@ -8224,15 +8618,15 @@ _process_frames:
 							a2 = mem64[stack + frame.l36]
 							invoke mem.copy
 							t0 := r0
-							// @loc quic.hydro:1360
+							// @loc quic.hydro:1424
 							r_s4 = 0
-							// @loc quic.hydro:1361
-							.L147:
+							// @loc quic.hydro:1425
+							.L163:
 							t0 = mem64[stack + frame.l36]
 							if r_s4 >=u t0 then
-								goto .L148
+								goto .L164
 							end
-							// @loc quic.hydro:1362
+							// @loc quic.hydro:1426
 							t0 = mem64[stack + frame.l7]
 							t1 = 16400
 							t0 += t1
@@ -8245,21 +8639,21 @@ _process_frames:
 							t0 += r_s4
 							a1 := t0
 							invoke _bit_set
-							// @loc quic.hydro:1363
+							// @loc quic.hydro:1427
 							t0 := r_s4
 							t0 += 1
 							r_s4 := t0
-							goto .L147
-							.L148:
-							// @loc quic.hydro:1365
-							.L149:
+							goto .L163
+							.L164:
+							// @loc quic.hydro:1429
+							.L165:
 							t0 = mem64[stack + frame.l7]
 							t1 = 16392
 							t0 += t1
 							t0 = mem32[t0]
 							t1 = 8192
 							if t0 >=u t1 then
-								goto .L150
+								goto .L166
 							end
 							t0 = mem64[stack + frame.l7]
 							t1 = 16400
@@ -8277,9 +8671,9 @@ _process_frames:
 							invoke _bit_test
 							t0 := r0
 							if t0 == 0 then
-								goto .L150
+								goto .L166
 							end
-							// @loc quic.hydro:1366
+							// @loc quic.hydro:1430
 							t0 = mem64[stack + frame.l7]
 							t1 = 16392
 							t0 += t1
@@ -8291,46 +8685,46 @@ _process_frames:
 							t0:32 += 1
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
-							goto .L149
-							.L150:
+							goto .L165
+							.L166:
 						end
-						// @loc quic.hydro:1369
+						// @loc quic.hydro:1433
 						t0 := r_s0
 						t1 = mem64[stack + frame.l36]
 						t0 += t1
 						r_s0 := t0
-						// @loc quic.hydro:1371
+						// @loc quic.hydro:1435
 						a0 := r_s1
 						a1 = mem64[stack + frame.l1]
 						invoke _feed_crypto_to_tls
 						t0 := r0
 						r_s4 := t0
-						// @loc quic.hydro:1372
+						// @loc quic.hydro:1436
 						if r_s4 <s 0 then
 							r0 := r_s4
-							goto .L135
+							goto .L151
 						end
 					else
-						// @loc quic.hydro:1373
+						// @loc quic.hydro:1437
 						t0 = mem64[stack + frame.l8]
 						if t0 <u 8 then
-							goto .L151
+							goto .L167
 						end
 						t0 = mem64[stack + frame.l8]
 						if t0 >u 15 then
-							goto .L151
+							goto .L167
 						end
-						// @loc quic.hydro:1374
+						// @loc quic.hydro:1438
 						t0 = mem64[stack + frame.l1]
 						if t0 ~= 2 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1375
+						// @loc quic.hydro:1439
 						t0 = 1
 						mem64[stack + frame.l6] = t0
-						// @loc quic.hydro:1376
+						// @loc quic.hydro:1440
 						t0 = mem64[stack + frame.l8]
 						t1 = 4
 						t0 &= t1
@@ -8344,7 +8738,7 @@ _process_frames:
 							movzx @t0:32, r10b
 						end
 						mem64[stack + frame.l39] = t0
-						// @loc quic.hydro:1377
+						// @loc quic.hydro:1441
 						t0 = mem64[stack + frame.l8]
 						t1 = 2
 						t0 &= t1
@@ -8358,7 +8752,7 @@ _process_frames:
 							movzx @t0:32, r10b
 						end
 						mem64[stack + frame.l40] = t0
-						// @loc quic.hydro:1378
+						// @loc quic.hydro:1442
 						t0 = mem64[stack + frame.l8]
 						t0 &= 1
 						t1 = 0
@@ -8371,7 +8765,7 @@ _process_frames:
 							movzx @t0:32, r10b
 						end
 						mem64[stack + frame.l41] = t0
-						// @loc quic.hydro:1380
+						// @loc quic.hydro:1444
 						t0 := r_s0
 						t1 := r_s3
 						t0 += t1
@@ -8382,26 +8776,26 @@ _process_frames:
 						invoke varint_decode
 						r_s4 := r0
 						mem64[stack + frame.l43] = r1
-						// @loc quic.hydro:1381
+						// @loc quic.hydro:1445
 						t0 := r1
 						if t0 <s 0 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1382
+						// @loc quic.hydro:1446
 						t0 = mem64[stack + frame.l43]
 						t1 := t0
 						t0 := r_s0
 						t0 += t1
 						r_s0 := t0
-						// @loc quic.hydro:1383
+						// @loc quic.hydro:1447
 						t0 = 0
 						mem64[stack + frame.l44] = t0
-						// @loc quic.hydro:1384
+						// @loc quic.hydro:1448
 						t0 = mem64[stack + frame.l39]
 						if t0 ~= 0 then
-							// @loc quic.hydro:1385
+							// @loc quic.hydro:1449
 							t0 := r_s0
 							t1 := r_s3
 							t0 += t1
@@ -8412,31 +8806,31 @@ _process_frames:
 							invoke varint_decode
 							mem64[stack + frame.l45] = r0
 							mem64[stack + frame.l46] = r1
-							// @loc quic.hydro:1386
+							// @loc quic.hydro:1450
 							t0 := r1
 							if t0 <s 0 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1387
+							// @loc quic.hydro:1451
 							t0 = mem64[stack + frame.l46]
 							t1 := t0
 							t0 := r_s0
 							t0 += t1
 							r_s0 := t0
-							// @loc quic.hydro:1388
+							// @loc quic.hydro:1452
 							t0 = mem64[stack + frame.l45]
 							mem64[stack + frame.l44] = t0
 						end
-						// @loc quic.hydro:1390
+						// @loc quic.hydro:1454
 						t0 := r_s2
 						t0 -= r_s0
 						mem64[stack + frame.l47] = t0
-						// @loc quic.hydro:1391
+						// @loc quic.hydro:1455
 						t0 = mem64[stack + frame.l40]
 						if t0 ~= 0 then
-							// @loc quic.hydro:1392
+							// @loc quic.hydro:1456
 							t0 := r_s0
 							t1 := r_s3
 							t0 += t1
@@ -8447,24 +8841,24 @@ _process_frames:
 							invoke varint_decode
 							mem64[stack + frame.l48] = r0
 							mem64[stack + frame.l49] = r1
-							// @loc quic.hydro:1393
+							// @loc quic.hydro:1457
 							t0 := r1
 							if t0 <s 0 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1394
+							// @loc quic.hydro:1458
 							t0 = mem64[stack + frame.l49]
 							t1 := t0
 							t0 := r_s0
 							t0 += t1
 							r_s0 := t0
-							// @loc quic.hydro:1395
+							// @loc quic.hydro:1459
 							t0 = mem64[stack + frame.l48]
 							mem64[stack + frame.l47] = t0
 						end
-						// @loc quic.hydro:1397
+						// @loc quic.hydro:1461
 						t0 := r_s2
 						t0 -= r_s0
 						t1 := t0
@@ -8472,14 +8866,14 @@ _process_frames:
 						if t0 >u t1 then
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
+							goto .L151
 						end
-						// @loc quic.hydro:1400
+						// @loc quic.hydro:1464
 						t0 := r_s4
 						t1 = 2
 						t0 &= t1
 						if t0 ~= 0 then
-							// @loc quic.hydro:1401
+							// @loc quic.hydro:1465
 							t0 := r_s4
 							t0 &= 1
 							t1 = 0
@@ -8492,7 +8886,7 @@ _process_frames:
 								movzx @t0:32, r10b
 							end
 							mem64[stack + frame.l50] = t0
-							// @loc quic.hydro:1402
+							// @loc quic.hydro:1466
 							t0 = mem32[r_s1]
 							t1 = 1
 							if_arch aarch64
@@ -8504,42 +8898,42 @@ _process_frames:
 								movzx @t0:32, r10b
 							end
 							mem64[stack + frame.l51] = t0
-							// @loc quic.hydro:1403
+							// @loc quic.hydro:1467
 							t0 = mem64[stack + frame.l50]
 							t1 = mem64[stack + frame.l51]
 							if t0 == t1 then
-								// @loc quic.hydro:1404
+								// @loc quic.hydro:1468
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
 						end
-						// @loc quic.hydro:1407
+						// @loc quic.hydro:1471
 						a0 := r_s1
 						a1 := r_s4
 						invoke _find_stream
 						t0 := r0
 						t0 = sext32(t0)
 						mem64[stack + frame.l52] = t0
-						// @loc quic.hydro:1408
+						// @loc quic.hydro:1472
 						if t0 <s 0 then
-							// @loc quic.hydro:1409
+							// @loc quic.hydro:1473
 							a0 := r_s1
 							a1 := r_s4
 							invoke _alloc_stream
 							t0 := r0
 							t0 = sext32(t0)
 							mem64[stack + frame.l52] = t0
-							// @loc quic.hydro:1410
+							// @loc quic.hydro:1474
 							if t0 <s 0 then
 								movi @t0, 18446744073709551607
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
 						end
-						// @loc quic.hydro:1412
+						// @loc quic.hydro:1476
 						t0 := r_s1
-						movi @t1, 88384
+						movi @t1, 88408
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l52]
@@ -8548,12 +8942,12 @@ _process_frames:
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						r_s4 := t0
-						// @loc quic.hydro:1413
+						// @loc quic.hydro:1477
 						t0 = 4096
 						t1 := t0
 						t0 = mem64[stack + frame.l44]
 						if t0 >u t1 then
-							goto .L153
+							goto .L169
 						end
 						t0 = 4096
 						t1 = mem64[stack + frame.l44]
@@ -8561,73 +8955,73 @@ _process_frames:
 						t1 := t0
 						t0 = mem64[stack + frame.l47]
 						if t0 <=u t1 then
-							goto .L152
+							goto .L168
 						end
-						.L153:
-						// @loc quic.hydro:1414
+						.L169:
+						// @loc quic.hydro:1478
 						movi @t0, 18446744073709551608
 						r0 := t0
-						goto .L135
-						.L152:
-						// @loc quic.hydro:1416
+						goto .L151
+						.L168:
+						// @loc quic.hydro:1480
 						t0 = mem64[stack + frame.l44]
 						t1 = mem64[stack + frame.l47]
 						t0 += t1
 						mem64[stack + frame.l54] = t0
-						// @loc quic.hydro:1417
+						// @loc quic.hydro:1481
 						t0 = mem64[r_s4 + 48]
 						if t0 <=u 0 then
-							goto .L154
+							goto .L170
 						end
 						t0 = mem64[stack + frame.l54]
 						t1 = mem64[r_s4 + 48]
 						if t0 <=u t1 then
-							goto .L154
+							goto .L170
 						end
-						// @loc quic.hydro:1418
+						// @loc quic.hydro:1482
 						movi @t0, 18446744073709551608
 						r0 := t0
-						goto .L135
-						.L154:
-						// @loc quic.hydro:1420
+						goto .L151
+						.L170:
+						// @loc quic.hydro:1484
 						t0 = mem8[r_s4 + 3]
 						if t0 ~= 0 then
-							// @loc quic.hydro:1421
+							// @loc quic.hydro:1485
 							t0 = mem32[r_s4 + 32]
 							t1 := t0
 							t0 = mem64[stack + frame.l54]
 							if t0 >u t1 then
-								// @loc quic.hydro:1422
+								// @loc quic.hydro:1486
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1424
+							// @loc quic.hydro:1488
 							t0 = mem64[stack + frame.l41]
 							if t0 == 0 then
-								goto .L155
+								goto .L171
 							end
 							t0 = mem32[r_s4 + 32]
 							t1 := t0
 							t0 = mem64[stack + frame.l54]
 							if t0 == t1 then
-								goto .L155
+								goto .L171
 							end
-							// @loc quic.hydro:1425
+							// @loc quic.hydro:1489
 							movi @t0, 18446744073709551611
 							r0 := t0
-							goto .L135
-							.L155:
+							goto .L151
+							.L171:
 						end
-						// @loc quic.hydro:1428
+						// @loc quic.hydro:1492
 						t0 = mem64[stack + frame.l44]
 						mem64[stack + frame.l55] = t0
-						// @loc quic.hydro:1429
+						// @loc quic.hydro:1493
 						t0 = mem64[stack + frame.l47]
 						mem64[stack + frame.l56] = t0
-						// @loc quic.hydro:1430
+						// @loc quic.hydro:1494
 						if t0 >u 0 then
-							// @loc quic.hydro:1431
+							// @loc quic.hydro:1495
 							t0 := r_s4
 							t1 = 4152
 							t0 += t1
@@ -8643,17 +9037,17 @@ _process_frames:
 							a2 = mem64[stack + frame.l56]
 							invoke mem.copy
 							t0 := r0
-							// @loc quic.hydro:1432
+							// @loc quic.hydro:1496
 							t0 = 0
 							mem64[stack + frame.l57] = t0
-							// @loc quic.hydro:1433
-							.L156:
+							// @loc quic.hydro:1497
+							.L172:
 							t0 = mem64[stack + frame.l57]
 							t1 = mem64[stack + frame.l56]
 							if t0 >=u t1 then
-								goto .L157
+								goto .L173
 							end
-							// @loc quic.hydro:1434
+							// @loc quic.hydro:1498
 							t0 := r_s4
 							t1 = 8248
 							t0 += t1
@@ -8669,9 +9063,9 @@ _process_frames:
 							invoke _bit_test
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L158
+								goto .L174
 							end
-							// @loc quic.hydro:1435
+							// @loc quic.hydro:1499
 							t0 := r_s4
 							t1 = 8248
 							t0 += t1
@@ -8685,58 +9079,58 @@ _process_frames:
 							t0 += t1
 							a1 := t0
 							invoke _bit_set
-							// @loc quic.hydro:1436
+							// @loc quic.hydro:1500
 							t0 := r_s1
-							movi @t1, 228584
+							movi @t1, 228608
 							t0 += t1
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
-							movi @t1, 228584
+							movi @t1, 228608
 							t0 += t1
 							t0 = mem64[t0]
 							t0 += 1
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
-							// @loc quic.hydro:1437
+							// @loc quic.hydro:1501
 							t0 := r_s1
-							movi @t1, 228576
+							movi @t1, 228600
 							t0 += t1
 							t0 = mem64[t0]
 							if t0 <=u 0 then
-								goto .L159
+								goto .L175
 							end
 							t0 := r_s1
-							movi @t1, 228584
+							movi @t1, 228608
 							t0 += t1
 							t0 = mem64[t0]
 							mem64[stack + frame.e0] = t0
 							t0 := r_s1
-							movi @t1, 228576
+							movi @t1, 228600
 							t0 += t1
 							t0 = mem64[t0]
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							if t0 <=u t1 then
-								goto .L159
+								goto .L175
 							end
-							// @loc quic.hydro:1438
+							// @loc quic.hydro:1502
 							movi @t0, 18446744073709551608
 							r0 := t0
-							goto .L135
-							.L159:
-							.L158:
-							// @loc quic.hydro:1441
+							goto .L151
+							.L175:
+							.L174:
+							// @loc quic.hydro:1505
 							t0 = mem64[stack + frame.l57]
 							t0 += 1
 							mem64[stack + frame.l57] = t0
-							goto .L156
-							.L157:
-							// @loc quic.hydro:1443
-							.L160:
+							goto .L172
+							.L173:
+							// @loc quic.hydro:1507
+							.L176:
 							t0 = mem32[r_s4 + 28]
 							t1 = 4096
 							if t0 >=u t1 then
-								goto .L161
+								goto .L177
 							end
 							t0 := r_s4
 							t1 = 8248
@@ -8751,55 +9145,55 @@ _process_frames:
 							invoke _bit_test
 							t0 := r0
 							if t0 == 0 then
-								goto .L161
+								goto .L177
 							end
-							// @loc quic.hydro:1444
+							// @loc quic.hydro:1508
 							t0 = mem32[r_s4 + 28]
 							t0:32 += 1
 							mem32[r_s4 + 28] = t0
-							goto .L160
-							.L161:
+							goto .L176
+							.L177:
 						end
-						// @loc quic.hydro:1447
+						// @loc quic.hydro:1511
 						t0 = mem64[stack + frame.l41]
 						if t0 ~= 0 then
-							// @loc quic.hydro:1448
+							// @loc quic.hydro:1512
 							t0 = mem32[r_s4 + 28]
 							t1 = mem64[stack + frame.l54]
 							if t0 >u t1 then
-								// @loc quic.hydro:1449
+								// @loc quic.hydro:1513
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1451
+							// @loc quic.hydro:1515
 							t0 = 1
 							mem8[r_s4 + 3] = t0
-							// @loc quic.hydro:1452
+							// @loc quic.hydro:1516
 							t0 = mem64[stack + frame.l54]
 							mem32[r_s4 + 32] = t0
 						end
-						// @loc quic.hydro:1454
+						// @loc quic.hydro:1518
 						t0 := r_s0
 						t1 = mem64[stack + frame.l56]
 						t0 += t1
 						r_s0 := t0
-						goto .L162
-						.L151:
-						// @loc quic.hydro:1455
+						goto .L178
+						.L167:
+						// @loc quic.hydro:1519
 						t0 = mem64[stack + frame.l8]
 						if t0 == 4 then
-							// @loc quic.hydro:1456
+							// @loc quic.hydro:1520
 							t0 = mem64[stack + frame.l1]
 							if t0 ~= 2 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1457
+							// @loc quic.hydro:1521
 							t0 = 1
 							mem64[stack + frame.l6] = t0
-							// @loc quic.hydro:1458
+							// @loc quic.hydro:1522
 							t0 := r_s0
 							t1 := r_s3
 							t0 += t1
@@ -8810,19 +9204,19 @@ _process_frames:
 							invoke varint_decode
 							mem64[stack + frame.l58] = r0
 							r_s4 := r1
-							// @loc quic.hydro:1459
+							// @loc quic.hydro:1523
 							if r_s4 <s 0 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1460
+							// @loc quic.hydro:1524
 							t0 := r_s4
 							t1 := t0
 							t0 := r_s0
 							t0 += t1
 							r_s0 := t0
-							// @loc quic.hydro:1461
+							// @loc quic.hydro:1525
 							t0 := r_s0
 							t1 := r_s3
 							t0 += t1
@@ -8833,19 +9227,19 @@ _process_frames:
 							invoke varint_decode
 							mem64[stack + frame.l60] = r0
 							r_s4 := r1
-							// @loc quic.hydro:1462
+							// @loc quic.hydro:1526
 							if r_s4 <s 0 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1463
+							// @loc quic.hydro:1527
 							t0 := r_s4
 							t1 := t0
 							t0 := r_s0
 							t0 += t1
 							r_s0 := t0
-							// @loc quic.hydro:1464
+							// @loc quic.hydro:1528
 							t0 := r_s0
 							t1 := r_s3
 							t0 += t1
@@ -8856,29 +9250,30 @@ _process_frames:
 							invoke varint_decode
 							mem64[stack + frame.l62] = r0
 							r_s4 := r1
-							// @loc quic.hydro:1465
+							// @loc quic.hydro:1529
 							if r_s4 <s 0 then
 								movi @t0, 18446744073709551611
 								r0 := t0
-								goto .L135
+								goto .L151
 							end
-							// @loc quic.hydro:1466
+							// @loc quic.hydro:1530
 							t0 := r_s4
 							t1 := t0
 							t0 := r_s0
 							t0 += t1
 							r_s0 := t0
-							// @loc quic.hydro:1467
+							// @loc quic.hydro:1531
 							a0 := r_s1
 							a1 = mem64[stack + frame.l58]
 							invoke _find_stream
 							t0 := r0
 							t0 = sext32(t0)
 							r_s4 := t0
-							// @loc quic.hydro:1468
+							// @loc quic.hydro:1532
 							if r_s4 >=s 0 then
+								// @loc quic.hydro:1533
 								t0 := r_s1
-								movi @t1, 88384
+								movi @t1, 88408
 								t0 += t1
 								mem64[stack + frame.e0] = t0
 								t0 := r_s4
@@ -8890,22 +9285,27 @@ _process_frames:
 								t1 := t0
 								t0 = 1
 								mem8[t1] = t0
+								// @loc quic.hydro:1534
+								a0 := r_s1
+								t0 := r_s4
+								a1 := t0
+								invoke _maybe_reclaim_stream
 							end
 						else
-							// @loc quic.hydro:1469
+							// @loc quic.hydro:1536
 							t0 = mem64[stack + frame.l8]
 							if t0 == 5 then
-								// @loc quic.hydro:1470
+								// @loc quic.hydro:1537
 								t0 = mem64[stack + frame.l1]
 								if t0 ~= 2 then
 									movi @t0, 18446744073709551611
 									r0 := t0
-									goto .L135
+									goto .L151
 								end
-								// @loc quic.hydro:1471
+								// @loc quic.hydro:1538
 								t0 = 1
 								mem64[stack + frame.l6] = t0
-								// @loc quic.hydro:1472
+								// @loc quic.hydro:1539
 								t0 := r_s0
 								t1 := r_s3
 								t0 += t1
@@ -8916,19 +9316,19 @@ _process_frames:
 								invoke varint_decode
 								mem64[stack + frame.l65] = r0
 								r_s4 := r1
-								// @loc quic.hydro:1473
+								// @loc quic.hydro:1540
 								if r_s4 <s 0 then
 									movi @t0, 18446744073709551611
 									r0 := t0
-									goto .L135
+									goto .L151
 								end
-								// @loc quic.hydro:1474
+								// @loc quic.hydro:1541
 								t0 := r_s4
 								t1 := t0
 								t0 := r_s0
 								t0 += t1
 								r_s0 := t0
-								// @loc quic.hydro:1475
+								// @loc quic.hydro:1542
 								t0 := r_s0
 								t1 := r_s3
 								t0 += t1
@@ -8939,29 +9339,30 @@ _process_frames:
 								invoke varint_decode
 								mem64[stack + frame.l67] = r0
 								r_s4 := r1
-								// @loc quic.hydro:1476
+								// @loc quic.hydro:1543
 								if r_s4 <s 0 then
 									movi @t0, 18446744073709551611
 									r0 := t0
-									goto .L135
+									goto .L151
 								end
-								// @loc quic.hydro:1477
+								// @loc quic.hydro:1544
 								t0 := r_s4
 								t1 := t0
 								t0 := r_s0
 								t0 += t1
 								r_s0 := t0
-								// @loc quic.hydro:1478
+								// @loc quic.hydro:1545
 								a0 := r_s1
 								a1 = mem64[stack + frame.l65]
 								invoke _find_stream
 								t0 := r0
 								t0 = sext32(t0)
 								r_s4 := t0
-								// @loc quic.hydro:1479
+								// @loc quic.hydro:1546
 								if r_s4 >=s 0 then
+									// @loc quic.hydro:1547
 									t0 := r_s1
-									movi @t1, 88384
+									movi @t1, 88408
 									t0 += t1
 									mem64[stack + frame.e0] = t0
 									t0 := r_s4
@@ -8973,22 +9374,27 @@ _process_frames:
 									t1 := t0
 									t0 = 1
 									mem8[t1] = t0
+									// @loc quic.hydro:1548
+									a0 := r_s1
+									t0 := r_s4
+									a1 := t0
+									invoke _maybe_reclaim_stream
 								end
 							else
-								// @loc quic.hydro:1480
+								// @loc quic.hydro:1550
 								t0 = mem64[stack + frame.l8]
 								if t0 == 16 then
-									// @loc quic.hydro:1481
+									// @loc quic.hydro:1551
 									t0 = mem64[stack + frame.l1]
 									if t0 ~= 2 then
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L135
+										goto .L151
 									end
-									// @loc quic.hydro:1482
+									// @loc quic.hydro:1552
 									t0 = 1
 									mem64[stack + frame.l6] = t0
-									// @loc quic.hydro:1483
+									// @loc quic.hydro:1553
 									t0 := r_s0
 									t1 := r_s3
 									t0 += t1
@@ -8999,47 +9405,47 @@ _process_frames:
 									invoke varint_decode
 									r_s4 := r0
 									mem64[stack + frame.l71] = r1
-									// @loc quic.hydro:1484
+									// @loc quic.hydro:1554
 									t0 := r1
 									if t0 <s 0 then
 										movi @t0, 18446744073709551611
 										r0 := t0
-										goto .L135
+										goto .L151
 									end
-									// @loc quic.hydro:1485
+									// @loc quic.hydro:1555
 									t0 = mem64[stack + frame.l71]
 									t1 := t0
 									t0 := r_s0
 									t0 += t1
 									r_s0 := t0
-									// @loc quic.hydro:1486
+									// @loc quic.hydro:1556
 									t0 := r_s1
-									movi @t1, 228560
+									movi @t1, 228584
 									t0 += t1
 									t0 = mem64[t0]
 									if r_s4 >u t0 then
 										t0 := r_s1
-										movi @t1, 228560
+										movi @t1, 228584
 										t0 += t1
 										t1 := t0
 										t0 := r_s4
 										mem64[t1] = t0
 									end
 								else
-									// @loc quic.hydro:1487
+									// @loc quic.hydro:1557
 									t0 = mem64[stack + frame.l8]
 									if t0 == 17 then
-										// @loc quic.hydro:1488
+										// @loc quic.hydro:1558
 										t0 = mem64[stack + frame.l1]
 										if t0 ~= 2 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1489
+										// @loc quic.hydro:1559
 										t0 = 1
 										mem64[stack + frame.l6] = t0
-										// @loc quic.hydro:1490
+										// @loc quic.hydro:1560
 										t0 := r_s0
 										t1 := r_s3
 										t0 += t1
@@ -9050,19 +9456,19 @@ _process_frames:
 										invoke varint_decode
 										mem64[stack + frame.l72] = r0
 										r_s4 := r1
-										// @loc quic.hydro:1491
+										// @loc quic.hydro:1561
 										if r_s4 <s 0 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1492
+										// @loc quic.hydro:1562
 										t0 := r_s4
 										t1 := t0
 										t0 := r_s0
 										t0 += t1
 										r_s0 := t0
-										// @loc quic.hydro:1493
+										// @loc quic.hydro:1563
 										t0 := r_s0
 										t1 := r_s3
 										t0 += t1
@@ -9073,31 +9479,31 @@ _process_frames:
 										invoke varint_decode
 										mem64[stack + frame.l74] = r0
 										r_s4 := r1
-										// @loc quic.hydro:1494
+										// @loc quic.hydro:1564
 										if r_s4 <s 0 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1495
+										// @loc quic.hydro:1565
 										t0 := r_s4
 										t1 := t0
 										t0 := r_s0
 										t0 += t1
 										r_s0 := t0
-										// @loc quic.hydro:1496
+										// @loc quic.hydro:1566
 										a0 := r_s1
 										a1 = mem64[stack + frame.l72]
 										invoke _find_stream
 										t0 := r0
 										t0 = sext32(t0)
 										r_s4 := t0
-										// @loc quic.hydro:1497
+										// @loc quic.hydro:1567
 										if r_s4 <s 0 then
-											goto .L163
+											goto .L179
 										end
 										t0 := r_s1
-										movi @t1, 88384
+										movi @t1, 88408
 										t0 += t1
 										mem64[stack + frame.e0] = t0
 										t0 := r_s4
@@ -9109,11 +9515,11 @@ _process_frames:
 										t1 := t0
 										t0 = mem64[stack + frame.l74]
 										if t0 <=u t1 then
-											goto .L163
+											goto .L179
 										end
-										// @loc quic.hydro:1498
+										// @loc quic.hydro:1568
 										t0 := r_s1
-										movi @t1, 88384
+										movi @t1, 88408
 										t0 += t1
 										mem64[stack + frame.e0] = t0
 										t0 := r_s4
@@ -9125,29 +9531,29 @@ _process_frames:
 										t1 := t0
 										t0 = mem64[stack + frame.l74]
 										mem64[t1] = t0
-										.L163:
+										.L179:
 									else
-										// @loc quic.hydro:1500
+										// @loc quic.hydro:1570
 										t0 = mem64[stack + frame.l8]
 										if t0 == 18 then
-											goto .L165
+											goto .L181
 										end
 										t0 = mem64[stack + frame.l8]
 										if t0 ~= 19 then
-											goto .L164
+											goto .L180
 										end
-										.L165:
-										// @loc quic.hydro:1501
+										.L181:
+										// @loc quic.hydro:1571
 										t0 = mem64[stack + frame.l1]
 										if t0 ~= 2 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1502
+										// @loc quic.hydro:1572
 										t0 = 1
 										mem64[stack + frame.l6] = t0
-										// @loc quic.hydro:1503
+										// @loc quic.hydro:1573
 										t0 := r_s0
 										t1 := r_s3
 										t0 += t1
@@ -9158,45 +9564,45 @@ _process_frames:
 										invoke varint_decode
 										mem64[stack + frame.l77] = r0
 										r_s4 := r1
-										// @loc quic.hydro:1504
+										// @loc quic.hydro:1574
 										if r_s4 <s 0 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1505
+										// @loc quic.hydro:1575
 										t0 := r_s4
 										t1 := t0
 										t0 := r_s0
 										t0 += t1
 										r_s0 := t0
-										goto .L166
-										.L164:
-										// @loc quic.hydro:1506
+										goto .L182
+										.L180:
+										// @loc quic.hydro:1576
 										t0 = mem64[stack + frame.l8]
 										if t0 == 20 then
-											goto .L168
+											goto .L184
 										end
 										t0 = mem64[stack + frame.l8]
 										if t0 == 22 then
-											goto .L168
+											goto .L184
 										end
 										t0 = mem64[stack + frame.l8]
 										if t0 ~= 23 then
-											goto .L167
+											goto .L183
 										end
-										.L168:
-										// @loc quic.hydro:1507
+										.L184:
+										// @loc quic.hydro:1577
 										t0 = mem64[stack + frame.l1]
 										if t0 ~= 2 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1508
+										// @loc quic.hydro:1578
 										t0 = 1
 										mem64[stack + frame.l6] = t0
-										// @loc quic.hydro:1509
+										// @loc quic.hydro:1579
 										t0 := r_s0
 										t1 := r_s3
 										t0 += t1
@@ -9207,34 +9613,34 @@ _process_frames:
 										invoke varint_decode
 										mem64[stack + frame.l79] = r0
 										r_s4 := r1
-										// @loc quic.hydro:1510
+										// @loc quic.hydro:1580
 										if r_s4 <s 0 then
 											movi @t0, 18446744073709551611
 											r0 := t0
-											goto .L135
+											goto .L151
 										end
-										// @loc quic.hydro:1511
+										// @loc quic.hydro:1581
 										t0 := r_s4
 										t1 := t0
 										t0 := r_s0
 										t0 += t1
 										r_s0 := t0
-										goto .L169
-										.L167:
-										// @loc quic.hydro:1512
+										goto .L185
+										.L183:
+										// @loc quic.hydro:1582
 										t0 = mem64[stack + frame.l8]
 										if t0 == 21 then
-											// @loc quic.hydro:1513
+											// @loc quic.hydro:1583
 											t0 = mem64[stack + frame.l1]
 											if t0 ~= 2 then
 												movi @t0, 18446744073709551611
 												r0 := t0
-												goto .L135
+												goto .L151
 											end
-											// @loc quic.hydro:1514
+											// @loc quic.hydro:1584
 											t0 = 1
 											mem64[stack + frame.l6] = t0
-											// @loc quic.hydro:1515
+											// @loc quic.hydro:1585
 											t0 := r_s0
 											t1 := r_s3
 											t0 += t1
@@ -9245,19 +9651,19 @@ _process_frames:
 											invoke varint_decode
 											mem64[stack + frame.l81] = r0
 											r_s4 := r1
-											// @loc quic.hydro:1516
+											// @loc quic.hydro:1586
 											if r_s4 <s 0 then
 												movi @t0, 18446744073709551611
 												r0 := t0
-												goto .L135
+												goto .L151
 											end
-											// @loc quic.hydro:1517
+											// @loc quic.hydro:1587
 											t0 := r_s4
 											t1 := t0
 											t0 := r_s0
 											t0 += t1
 											r_s0 := t0
-											// @loc quic.hydro:1518
+											// @loc quic.hydro:1588
 											t0 := r_s0
 											t1 := r_s3
 											t0 += t1
@@ -9268,33 +9674,33 @@ _process_frames:
 											invoke varint_decode
 											mem64[stack + frame.l83] = r0
 											r_s4 := r1
-											// @loc quic.hydro:1519
+											// @loc quic.hydro:1589
 											if r_s4 <s 0 then
 												movi @t0, 18446744073709551611
 												r0 := t0
-												goto .L135
+												goto .L151
 											end
-											// @loc quic.hydro:1520
+											// @loc quic.hydro:1590
 											t0 := r_s4
 											t1 := t0
 											t0 := r_s0
 											t0 += t1
 											r_s0 := t0
 										else
-											// @loc quic.hydro:1521
+											// @loc quic.hydro:1591
 											t0 = mem64[stack + frame.l8]
 											if t0 == 7 then
-												// @loc quic.hydro:1522
+												// @loc quic.hydro:1592
 												t0 = mem64[stack + frame.l1]
 												if t0 ~= 2 then
 													movi @t0, 18446744073709551611
 													r0 := t0
-													goto .L135
+													goto .L151
 												end
-												// @loc quic.hydro:1523
+												// @loc quic.hydro:1593
 												t0 = 1
 												mem64[stack + frame.l6] = t0
-												// @loc quic.hydro:1524
+												// @loc quic.hydro:1594
 												t0 := r_s0
 												t1 := r_s3
 												t0 += t1
@@ -9305,48 +9711,48 @@ _process_frames:
 												invoke varint_decode
 												r_s4 := r0
 												mem64[stack + frame.l86] = r1
-												// @loc quic.hydro:1525
+												// @loc quic.hydro:1595
 												t0 := r1
 												if t0 <s 0 then
 													movi @t0, 18446744073709551611
 													r0 := t0
-													goto .L135
+													goto .L151
 												end
-												// @loc quic.hydro:1526
+												// @loc quic.hydro:1596
 												t0 = mem64[stack + frame.l86]
 												t1 := t0
 												t0 := r_s0
 												t0 += t1
 												r_s0 := t0
-												// @loc quic.hydro:1527
+												// @loc quic.hydro:1597
 												t0 := r_s2
 												t0 -= r_s0
 												if r_s4 >u t0 then
 													movi @t0, 18446744073709551611
 													r0 := t0
-													goto .L135
+													goto .L151
 												end
-												// @loc quic.hydro:1528
+												// @loc quic.hydro:1598
 												t0 := r_s4
 												t1 := t0
 												t0 := r_s0
 												t0 += t1
 												r_s0 := t0
 											else
-												// @loc quic.hydro:1529
+												// @loc quic.hydro:1599
 												t0 = mem64[stack + frame.l8]
 												if t0 == 24 then
-													// @loc quic.hydro:1530
+													// @loc quic.hydro:1600
 													t0 = mem64[stack + frame.l1]
 													if t0 ~= 2 then
 														movi @t0, 18446744073709551611
 														r0 := t0
-														goto .L135
+														goto .L151
 													end
-													// @loc quic.hydro:1531
+													// @loc quic.hydro:1601
 													t0 = 1
 													mem64[stack + frame.l6] = t0
-													// @loc quic.hydro:1532
+													// @loc quic.hydro:1602
 													t0 := r_s0
 													t1 := r_s3
 													t0 += t1
@@ -9357,19 +9763,19 @@ _process_frames:
 													invoke varint_decode
 													mem64[stack + frame.l87] = r0
 													r_s4 := r1
-													// @loc quic.hydro:1533
+													// @loc quic.hydro:1603
 													if r_s4 <s 0 then
 														movi @t0, 18446744073709551611
 														r0 := t0
-														goto .L135
+														goto .L151
 													end
-													// @loc quic.hydro:1534
+													// @loc quic.hydro:1604
 													t0 := r_s4
 													t1 := t0
 													t0 := r_s0
 													t0 += t1
 													r_s0 := t0
-													// @loc quic.hydro:1535
+													// @loc quic.hydro:1605
 													t0 := r_s0
 													t1 := r_s3
 													t0 += t1
@@ -9380,32 +9786,32 @@ _process_frames:
 													invoke varint_decode
 													mem64[stack + frame.l89] = r0
 													r_s4 := r1
-													// @loc quic.hydro:1536
+													// @loc quic.hydro:1606
 													if r_s4 <s 0 then
 														movi @t0, 18446744073709551611
 														r0 := t0
-														goto .L135
+														goto .L151
 													end
-													// @loc quic.hydro:1537
+													// @loc quic.hydro:1607
 													t0 := r_s4
 													t1 := t0
 													t0 := r_s0
 													t0 += t1
 													r_s0 := t0
-													// @loc quic.hydro:1538
+													// @loc quic.hydro:1608
 													if r_s0 >=u r_s2 then
 														movi @t0, 18446744073709551611
 														r0 := t0
-														goto .L135
+														goto .L151
 													end
-													// @loc quic.hydro:1539
+													// @loc quic.hydro:1609
 													t0 = mem8[r_s3 + r_s0]
 													r_s4 := t0
-													// @loc quic.hydro:1540
+													// @loc quic.hydro:1610
 													t0 := r_s0
 													t0 += 1
 													r_s0 := t0
-													// @loc quic.hydro:1541
+													// @loc quic.hydro:1611
 													t0 := r_s4
 													t0 += 16
 													mem64[stack + frame.e0] = t0
@@ -9416,28 +9822,28 @@ _process_frames:
 													if t0 >u t1 then
 														movi @t0, 18446744073709551611
 														r0 := t0
-														goto .L135
+														goto .L151
 													end
-													// @loc quic.hydro:1542
+													// @loc quic.hydro:1612
 													t0 := r_s0
 													t0 += r_s4
 													t0 += 16
 													r_s0 := t0
 												else
-													// @loc quic.hydro:1543
+													// @loc quic.hydro:1613
 													t0 = mem64[stack + frame.l8]
 													if t0 == 25 then
-														// @loc quic.hydro:1544
+														// @loc quic.hydro:1614
 														t0 = mem64[stack + frame.l1]
 														if t0 ~= 2 then
 															movi @t0, 18446744073709551611
 															r0 := t0
-															goto .L135
+															goto .L151
 														end
-														// @loc quic.hydro:1545
+														// @loc quic.hydro:1615
 														t0 = 1
 														mem64[stack + frame.l6] = t0
-														// @loc quic.hydro:1546
+														// @loc quic.hydro:1616
 														t0 := r_s0
 														t1 := r_s3
 														t0 += t1
@@ -9448,43 +9854,43 @@ _process_frames:
 														invoke varint_decode
 														mem64[stack + frame.l92] = r0
 														r_s4 := r1
-														// @loc quic.hydro:1547
+														// @loc quic.hydro:1617
 														if r_s4 <s 0 then
 															movi @t0, 18446744073709551611
 															r0 := t0
-															goto .L135
+															goto .L151
 														end
-														// @loc quic.hydro:1548
+														// @loc quic.hydro:1618
 														t0 := r_s4
 														t1 := t0
 														t0 := r_s0
 														t0 += t1
 														r_s0 := t0
 													else
-														// @loc quic.hydro:1549
+														// @loc quic.hydro:1619
 														t0 = mem64[stack + frame.l8]
 														if t0 == 26 then
-															// @loc quic.hydro:1550
+															// @loc quic.hydro:1620
 															t0 = mem64[stack + frame.l1]
 															if t0 ~= 2 then
 																movi @t0, 18446744073709551611
 																r0 := t0
-																goto .L135
+																goto .L151
 															end
-															// @loc quic.hydro:1551
+															// @loc quic.hydro:1621
 															t0 = 1
 															mem64[stack + frame.l6] = t0
-															// @loc quic.hydro:1552
+															// @loc quic.hydro:1622
 															t0 := r_s2
 															t0 -= r_s0
 															if t0 <u 8 then
 																movi @t0, 18446744073709551611
 																r0 := t0
-																goto .L135
+																goto .L151
 															end
-															// @loc quic.hydro:1553
+															// @loc quic.hydro:1623
 															t0 := r_s1
-															t0 += 24
+															t0 += 48
 															mem64[stack + frame.e0] = t0
 															t0 = 0
 															t1 = mem64[stack + frame.e0]
@@ -9497,51 +9903,51 @@ _process_frames:
 															a2 = 8
 															invoke mem.copy
 															t0 := r0
-															// @loc quic.hydro:1554
+															// @loc quic.hydro:1624
 															t0 = 1
 															mem8[r_s1 + 13] = t0
-															// @loc quic.hydro:1555
+															// @loc quic.hydro:1625
 															t0 := r_s0
 															t0 += 8
 															r_s0 := t0
 														else
-															// @loc quic.hydro:1556
+															// @loc quic.hydro:1626
 															t0 = mem64[stack + frame.l8]
 															if t0 == 27 then
-																// @loc quic.hydro:1557
+																// @loc quic.hydro:1627
 																t0 = mem64[stack + frame.l1]
 																if t0 ~= 2 then
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																// @loc quic.hydro:1558
+																// @loc quic.hydro:1628
 																t0 = 1
 																mem64[stack + frame.l6] = t0
-																// @loc quic.hydro:1559
+																// @loc quic.hydro:1629
 																t0 := r_s2
 																t0 -= r_s0
 																if t0 <u 8 then
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																// @loc quic.hydro:1560
+																// @loc quic.hydro:1630
 																t0 := r_s0
 																t0 += 8
 																r_s0 := t0
 															else
-																// @loc quic.hydro:1561
+																// @loc quic.hydro:1631
 																t0 = mem64[stack + frame.l8]
 																if t0 == 28 then
-																	goto .L171
+																	goto .L187
 																end
 																t0 = mem64[stack + frame.l8]
 																if t0 ~= 29 then
-																	goto .L170
+																	goto .L186
 																end
-																.L171:
-																// @loc quic.hydro:1562
+																.L187:
+																// @loc quic.hydro:1632
 																t0 := r_s0
 																t1 := r_s3
 																t0 += t1
@@ -9552,22 +9958,22 @@ _process_frames:
 																invoke varint_decode
 																mem64[stack + frame.l94] = r0
 																r_s4 := r1
-																// @loc quic.hydro:1563
+																// @loc quic.hydro:1633
 																if r_s4 <s 0 then
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																// @loc quic.hydro:1564
+																// @loc quic.hydro:1634
 																t0 := r_s4
 																t1 := t0
 																t0 := r_s0
 																t0 += t1
 																r_s0 := t0
-																// @loc quic.hydro:1565
+																// @loc quic.hydro:1635
 																t0 = mem64[stack + frame.l8]
 																if t0 == 28 then
-																	// @loc quic.hydro:1566
+																	// @loc quic.hydro:1636
 																	t0 := r_s0
 																	t1 := r_s3
 																	t0 += t1
@@ -9578,20 +9984,20 @@ _process_frames:
 																	invoke varint_decode
 																	mem64[stack + frame.l96] = r0
 																	r_s4 := r1
-																	// @loc quic.hydro:1567
+																	// @loc quic.hydro:1637
 																	if r_s4 <s 0 then
 																		movi @t0, 18446744073709551611
 																		r0 := t0
-																		goto .L135
+																		goto .L151
 																	end
-																	// @loc quic.hydro:1568
+																	// @loc quic.hydro:1638
 																	t0 := r_s4
 																	t1 := t0
 																	t0 := r_s0
 																	t0 += t1
 																	r_s0 := t0
 																end
-																// @loc quic.hydro:1570
+																// @loc quic.hydro:1640
 																t0 := r_s0
 																t1 := r_s3
 																t0 += t1
@@ -9602,97 +10008,97 @@ _process_frames:
 																invoke varint_decode
 																r_s4 := r0
 																mem64[stack + frame.l99] = r1
-																// @loc quic.hydro:1571
+																// @loc quic.hydro:1641
 																t0 := r1
 																if t0 <s 0 then
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																// @loc quic.hydro:1572
+																// @loc quic.hydro:1642
 																t0 = mem64[stack + frame.l99]
 																t1 := t0
 																t0 := r_s0
 																t0 += t1
 																r_s0 := t0
-																// @loc quic.hydro:1573
+																// @loc quic.hydro:1643
 																t0 := r_s2
 																t0 -= r_s0
 																if r_s4 >u t0 then
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																// @loc quic.hydro:1574
+																// @loc quic.hydro:1644
 																t0 := r_s4
 																t1 := t0
 																t0 := r_s0
 																t0 += t1
 																r_s0 := t0
-																// @loc quic.hydro:1575
+																// @loc quic.hydro:1645
 																t0 = mem64[stack + frame.l94]
-																mem64[r_s1 + 16] = t0
-																// @loc quic.hydro:1576
+																mem64[r_s1 + 40] = t0
+																// @loc quic.hydro:1646
 																t0 = 4
 																mem32[r_s1 + 4] = t0
-																// @loc quic.hydro:1577
+																// @loc quic.hydro:1647
 																r0 = 0
-																goto .L135
-																goto .L172
-																.L170:
-																// @loc quic.hydro:1578
+																goto .L151
+																goto .L188
+																.L186:
+																// @loc quic.hydro:1648
 																t0 = mem64[stack + frame.l8]
 																if t0 == 30 then
-																	// @loc quic.hydro:1579
+																	// @loc quic.hydro:1649
 																	t0 = mem64[stack + frame.l1]
 																	if t0 ~= 2 then
-																		goto .L174
+																		goto .L190
 																	end
 																	t0 = mem32[r_s1]
 																	if t0 ~= 2 then
-																		goto .L173
+																		goto .L189
 																	end
-																	.L174:
+																	.L190:
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
-																	.L173:
-																	// @loc quic.hydro:1580
+																	goto .L151
+																	.L189:
+																	// @loc quic.hydro:1650
 																	t0 = 1
 																	mem64[stack + frame.l6] = t0
-																	// @loc quic.hydro:1581
+																	// @loc quic.hydro:1651
 																	t0 = 1
 																	mem8[r_s1 + 8] = t0
 																else
-																	// @loc quic.hydro:1583
+																	// @loc quic.hydro:1653
 																	movi @t0, 18446744073709551611
 																	r0 := t0
-																	goto .L135
+																	goto .L151
 																end
-																.L172:
+																.L188:
 															end
 														end
 													end
 												end
 											end
 										end
-										.L169:
-										.L166:
+										.L185:
+										.L182:
 									end
 								end
 							end
 						end
-						.L162:
+						.L178:
 					end
-					.L146:
+					.L162:
 				end
 			end
-			goto .L136
-			.L137:
-			// @loc quic.hydro:1587
+			goto .L152
+			.L153:
+			// @loc quic.hydro:1657
 			t0 = mem64[stack + frame.l6]
 			if t0 ~= 0 then
-				// @loc quic.hydro:1588
+				// @loc quic.hydro:1658
 				t0 = mem64[stack + frame.l7]
 				t1 = 17464
 				t0 += t1
@@ -9700,28 +10106,28 @@ _process_frames:
 				t0 = 1
 				mem8[t1] = t0
 			end
-			// @loc quic.hydro:1590
+			// @loc quic.hydro:1660
 			r0 = 0
-			.L135:
+			.L151:
 		end
 		ret
 	end
 
-// @hydro-local _encode_ack_frame sp const*QuicCryptoSpace quic.hydro 1593 0 0 0 8 3
-// @hydro-local _encode_ack_frame dst *u8 quic.hydro 1593 0 0 8 8 3
-// @hydro-local _encode_ack_frame cap usize quic.hydro 1593 0 0 16 8 3
-// @hydro-local _encode_ack_frame mask u64 quic.hydro 1595 1 3 0 8 6
-// @hydro-local _encode_ack_frame first_range u64 quic.hydro 1596 0 0 24 8 2
-// @hydro-local _encode_ack_frame bit u64 quic.hydro 1597 1 0 0 8 6
-// @hydro-local _encode_ack_frame gaps [32]u64 quic.hydro 1604 0 0 32 256 2
-// @hydro-local _encode_ack_frame rlens [32]u64 quic.hydro 1605 0 0 288 256 2
-// @hydro-local _encode_ack_frame rcnt usize quic.hydro 1606 1 4 0 8 6
-// @hydro-local _encode_ack_frame z u64 quic.hydro 1609 1 1 0 8 6
-// @hydro-local _encode_ack_frame o u64 quic.hydro 1616 1 2 0 8 6
-// @hydro-local _encode_ack_frame p usize quic.hydro 1628 1 0 0 8 6
-// @hydro-local _encode_ack_frame n isize quic.hydro 1629 1 1 0 8 6
-// @hydro-local _encode_ack_frame ri usize quic.hydro 1645 1 2 0 8 6
-// @loc quic.hydro:1593
+// @hydro-local _encode_ack_frame sp const*QuicCryptoSpace quic.hydro 1663 0 0 0 8 3
+// @hydro-local _encode_ack_frame dst *u8 quic.hydro 1663 0 0 8 8 3
+// @hydro-local _encode_ack_frame cap usize quic.hydro 1663 0 0 16 8 3
+// @hydro-local _encode_ack_frame mask u64 quic.hydro 1665 1 3 0 8 6
+// @hydro-local _encode_ack_frame first_range u64 quic.hydro 1666 0 0 24 8 2
+// @hydro-local _encode_ack_frame bit u64 quic.hydro 1667 1 0 0 8 6
+// @hydro-local _encode_ack_frame gaps [32]u64 quic.hydro 1674 0 0 32 256 2
+// @hydro-local _encode_ack_frame rlens [32]u64 quic.hydro 1675 0 0 288 256 2
+// @hydro-local _encode_ack_frame rcnt usize quic.hydro 1676 1 4 0 8 6
+// @hydro-local _encode_ack_frame z u64 quic.hydro 1679 1 1 0 8 6
+// @hydro-local _encode_ack_frame o u64 quic.hydro 1686 1 2 0 8 6
+// @hydro-local _encode_ack_frame p usize quic.hydro 1698 1 0 0 8 6
+// @hydro-local _encode_ack_frame n isize quic.hydro 1699 1 1 0 8 6
+// @hydro-local _encode_ack_frame ri usize quic.hydro 1715 1 2 0 8 6
+// @loc quic.hydro:1663
 align 4
 _encode_ack_frame:
 	do
@@ -9733,28 +10139,28 @@ _encode_ack_frame:
 			mem64[stack + frame.l0] = a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			// @loc quic.hydro:1594
+			// @loc quic.hydro:1664
 			t0 = mem64[stack + frame.l0]
 			t1 = 17466
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
 				r0 = 0
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1595
+			// @loc quic.hydro:1665
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 17440]
 			r_s3 := t0
-			// @loc quic.hydro:1596
+			// @loc quic.hydro:1666
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc quic.hydro:1597
+			// @loc quic.hydro:1667
 			r_s0 = 1
-			// @loc quic.hydro:1598
-			.L176:
+			// @loc quic.hydro:1668
+			.L192:
 			if r_s0 >=u 64 then
-				goto .L177
+				goto .L193
 			end
 			t0 = 1
 			t1 := r_s0
@@ -9768,33 +10174,33 @@ _encode_ack_frame:
 			t0 := r_s3
 			t0 &= t1
 			if t0 == 0 then
-				goto .L177
+				goto .L193
 			end
-			// @loc quic.hydro:1599
+			// @loc quic.hydro:1669
 			t0 = mem64[stack + frame.l4]
 			t0 += 1
 			mem64[stack + frame.l4] = t0
-			// @loc quic.hydro:1600
+			// @loc quic.hydro:1670
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L176
-			.L177:
-			// @loc quic.hydro:1604
-			// @loc quic.hydro:1605
-			// @loc quic.hydro:1606
+			goto .L192
+			.L193:
+			// @loc quic.hydro:1674
+			// @loc quic.hydro:1675
+			// @loc quic.hydro:1676
 			r_s4 = 0
-			// @loc quic.hydro:1607
-			.L178:
+			// @loc quic.hydro:1677
+			.L194:
 			if r_s0 >=u 64 then
-				goto .L179
+				goto .L195
 			end
-			// @loc quic.hydro:1609
+			// @loc quic.hydro:1679
 			r_s1 = 0
-			// @loc quic.hydro:1610
-			.L180:
+			// @loc quic.hydro:1680
+			.L196:
 			if r_s0 >=u 64 then
-				goto .L181
+				goto .L197
 			end
 			t0 = 1
 			t1 := r_s0
@@ -9808,28 +10214,28 @@ _encode_ack_frame:
 			t0 := r_s3
 			t0 &= t1
 			if t0 ~= 0 then
-				goto .L181
+				goto .L197
 			end
-			// @loc quic.hydro:1611
+			// @loc quic.hydro:1681
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			// @loc quic.hydro:1612
+			// @loc quic.hydro:1682
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L180
-			.L181:
-			// @loc quic.hydro:1614
+			goto .L196
+			.L197:
+			// @loc quic.hydro:1684
 			if r_s0 >=u 64 then
-				goto .L179
+				goto .L195
 			end
-			// @loc quic.hydro:1616
+			// @loc quic.hydro:1686
 			r_s2 = 0
-			// @loc quic.hydro:1617
-			.L182:
+			// @loc quic.hydro:1687
+			.L198:
 			if r_s0 >=u 64 then
-				goto .L183
+				goto .L199
 			end
 			t0 = 1
 			t1 := r_s0
@@ -9843,48 +10249,48 @@ _encode_ack_frame:
 			t0 := r_s3
 			t0 &= t1
 			if t0 == 0 then
-				goto .L183
+				goto .L199
 			end
-			// @loc quic.hydro:1618
+			// @loc quic.hydro:1688
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			// @loc quic.hydro:1619
+			// @loc quic.hydro:1689
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L182
-			.L183:
-			// @loc quic.hydro:1621
+			goto .L198
+			.L199:
+			// @loc quic.hydro:1691
 			if r_s4 >=u 32 then
-				goto .L184
+				goto .L200
 			end
 			if r_s1 <u 1 then
-				goto .L184
+				goto .L200
 			end
 			if r_s2 <u 1 then
-				goto .L184
+				goto .L200
 			end
-			// @loc quic.hydro:1622
+			// @loc quic.hydro:1692
 			t0 := r_s1
 			t0 -= 1
 			addr_stack @t1, frame.l6
 			mem64[t1 + r_s4 * 8] = t0
-			// @loc quic.hydro:1623
+			// @loc quic.hydro:1693
 			t0 := r_s2
 			t0 -= 1
 			addr_stack @t1, frame.l7
 			mem64[t1 + r_s4 * 8] = t0
-			// @loc quic.hydro:1624
+			// @loc quic.hydro:1694
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
-			.L184:
-			goto .L178
-			.L179:
-			// @loc quic.hydro:1628
+			.L200:
+			goto .L194
+			.L195:
+			// @loc quic.hydro:1698
 			r_s0 = 0
-			// @loc quic.hydro:1629
+			// @loc quic.hydro:1699
 			a0 = 2
 			t0 := r_s0
 			t1 = mem64[stack + frame.l1]
@@ -9896,18 +10302,18 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1630
+			// @loc quic.hydro:1700
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1631
+			// @loc quic.hydro:1701
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1632
+			// @loc quic.hydro:1702
 			t0 = mem64[stack + frame.l0]
 			t0 = mem64[t0 + 17432]
 			a0 := t0
@@ -9921,18 +10327,18 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1633
+			// @loc quic.hydro:1703
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1634
+			// @loc quic.hydro:1704
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1635
+			// @loc quic.hydro:1705
 			a0 = 0
 			t0 := r_s0
 			t1 = mem64[stack + frame.l1]
@@ -9944,18 +10350,18 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1636
+			// @loc quic.hydro:1706
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1637
+			// @loc quic.hydro:1707
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1638
+			// @loc quic.hydro:1708
 			t0 := r_s4
 			a0 := t0
 			t0 := r_s0
@@ -9968,18 +10374,18 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1639
+			// @loc quic.hydro:1709
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1640
+			// @loc quic.hydro:1710
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1641
+			// @loc quic.hydro:1711
 			a0 = mem64[stack + frame.l4]
 			t0 := r_s0
 			t1 = mem64[stack + frame.l1]
@@ -9991,25 +10397,25 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1642
+			// @loc quic.hydro:1712
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1643
+			// @loc quic.hydro:1713
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1645
+			// @loc quic.hydro:1715
 			r_s2 = 0
-			// @loc quic.hydro:1646
-			.L185:
+			// @loc quic.hydro:1716
+			.L201:
 			if r_s2 >=u r_s4 then
-				goto .L186
+				goto .L202
 			end
-			// @loc quic.hydro:1647
+			// @loc quic.hydro:1717
 			addr_stack @t1, frame.l6
 			t0 = mem64[t1 + r_s2 * 8]
 			a0 := t0
@@ -10023,18 +10429,18 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1648
+			// @loc quic.hydro:1718
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1649
+			// @loc quic.hydro:1719
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1650
+			// @loc quic.hydro:1720
 			addr_stack @t1, frame.l7
 			t0 = mem64[t1 + r_s2 * 8]
 			a0 := t0
@@ -10048,38 +10454,38 @@ _encode_ack_frame:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1651
+			// @loc quic.hydro:1721
 			if r_s1 <s 0 then
 				r0 := r_s1
-				goto .L175
+				goto .L191
 			end
-			// @loc quic.hydro:1652
+			// @loc quic.hydro:1722
 			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:1653
+			// @loc quic.hydro:1723
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L185
-			.L186:
-			// @loc quic.hydro:1655
+			goto .L201
+			.L202:
+			// @loc quic.hydro:1725
 			t0 := r_s0
 			r0 := t0
-			.L175:
+			.L191:
 		end
 		ret
 	end
 
-// @hydro-local _track_sent_pkt conn *QuicConn quic.hydro 1658 1 1 0 8 7
-// @hydro-local _track_sent_pkt entry const*QuicSentPkt quic.hydro 1658 1 4 0 8 7
-// @hydro-local _track_sent_pkt i usize quic.hydro 1659 1 0 0 8 6
-// @hydro-local _track_sent_pkt slot usize quic.hydro 1660 1 2 0 8 6
-// @hydro-local _track_sent_pkt found bool quic.hydro 1661 1 3 0 1 6
-// @hydro-local _track_sent_pkt oldest_t u64 quic.hydro 1672 1 3 0 8 6
-// @loc quic.hydro:1658
+// @hydro-local _track_sent_pkt conn *QuicConn quic.hydro 1728 1 1 0 8 7
+// @hydro-local _track_sent_pkt entry const*QuicSentPkt quic.hydro 1728 1 4 0 8 7
+// @hydro-local _track_sent_pkt i usize quic.hydro 1729 1 0 0 8 6
+// @hydro-local _track_sent_pkt slot usize quic.hydro 1730 1 2 0 8 6
+// @hydro-local _track_sent_pkt found bool quic.hydro 1731 1 3 0 1 6
+// @hydro-local _track_sent_pkt oldest_t u64 quic.hydro 1742 1 3 0 8 6
+// @loc quic.hydro:1728
 align 4
 _track_sent_pkt:
 	do
@@ -10090,20 +10496,20 @@ _track_sent_pkt:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64), align 16
 			r_s1 := a0
 			r_s4 := a1
-			// @loc quic.hydro:1659
+			// @loc quic.hydro:1729
 			r_s0 = 0
-			// @loc quic.hydro:1660
+			// @loc quic.hydro:1730
 			r_s2 = 0
-			// @loc quic.hydro:1661
+			// @loc quic.hydro:1731
 			r_s3 = 0
-			// @loc quic.hydro:1662
-			.L188:
+			// @loc quic.hydro:1732
+			.L204:
 			if r_s0 >=u 32 then
-				goto .L189
+				goto .L205
 			end
-			// @loc quic.hydro:1663
+			// @loc quic.hydro:1733
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -10113,26 +10519,26 @@ _track_sent_pkt:
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				// @loc quic.hydro:1664
+				// @loc quic.hydro:1734
 				r_s2 := r_s0
-				// @loc quic.hydro:1665
+				// @loc quic.hydro:1735
 				r_s3 = 1
-				// @loc quic.hydro:1666
-				goto .L189
+				// @loc quic.hydro:1736
+				goto .L205
 			end
-			// @loc quic.hydro:1668
+			// @loc quic.hydro:1738
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L188
-			.L189:
-			// @loc quic.hydro:1670
+			goto .L204
+			.L205:
+			// @loc quic.hydro:1740
 			if r_s3 ~= 0 then
-				goto .L190
+				goto .L206
 			end
-			// @loc quic.hydro:1672
+			// @loc quic.hydro:1742
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -10142,18 +10548,18 @@ _track_sent_pkt:
 			t0 += t1
 			t0 = mem64[t0 + 16]
 			r_s3 := t0
-			// @loc quic.hydro:1673
+			// @loc quic.hydro:1743
 			r_s2 = 0
-			// @loc quic.hydro:1674
+			// @loc quic.hydro:1744
 			r_s0 = 1
-			// @loc quic.hydro:1675
-			.L191:
+			// @loc quic.hydro:1745
+			.L207:
 			if r_s0 >=u 32 then
-				goto .L192
+				goto .L208
 			end
-			// @loc quic.hydro:1676
+			// @loc quic.hydro:1746
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -10163,9 +10569,9 @@ _track_sent_pkt:
 			t0 += t1
 			t0 = mem64[t0 + 16]
 			if t0 <u r_s3 then
-				// @loc quic.hydro:1677
+				// @loc quic.hydro:1747
 				t0 := r_s1
-				movi @t1, 228680
+				movi @t1, 228704
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -10175,23 +10581,23 @@ _track_sent_pkt:
 				t0 += t1
 				t0 = mem64[t0 + 16]
 				r_s3 := t0
-				// @loc quic.hydro:1678
+				// @loc quic.hydro:1748
 				r_s2 := r_s0
 			end
-			// @loc quic.hydro:1680
+			// @loc quic.hydro:1750
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L191
-			.L192:
-			// @loc quic.hydro:1682
+			goto .L207
+			.L208:
+			// @loc quic.hydro:1752
 			t0 := r_s1
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s2
@@ -10203,18 +10609,18 @@ _track_sent_pkt:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc quic.hydro:1683
+				// @loc quic.hydro:1753
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e1] = t0
 				t0 := r_s1
-				movi @t1, 228680
+				movi @t1, 228704
 				t0 += t1
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
@@ -10229,18 +10635,18 @@ _track_sent_pkt:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:1685
+				// @loc quic.hydro:1755
 				t0 := r_s1
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			.L190:
-			// @loc quic.hydro:1688
+			.L206:
+			// @loc quic.hydro:1758
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10254,9 +10660,9 @@ _track_sent_pkt:
 			a2 = 48
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1689
+			// @loc quic.hydro:1759
 			t0 := r_s1
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10267,13 +10673,13 @@ _track_sent_pkt:
 			t1 := t0
 			t0 = 1
 			mem8[t1] = t0
-			// @loc quic.hydro:1690
+			// @loc quic.hydro:1760
 			t0 := r_s1
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e1] = t0
@@ -10283,75 +10689,77 @@ _track_sent_pkt:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:1691
+			// @loc quic.hydro:1761
 			t0 = mem8[r_s4 + 2]
 			if t0 ~= 0 then
-				// @loc quic.hydro:1692
+				// @loc quic.hydro:1762
 				t0 := r_s1
-				movi @t1, 228640
+				movi @t1, 228664
 				t0 += t1
 				t1 := t0
 				t0 = mem64[r_s4 + 16]
 				mem64[t1] = t0
 			end
-			.L187:
+			.L203:
 		end
 		ret
 	end
 
-// @hydro-local _emit_space_pkt conn *QuicConn quic.hydro 1696 1 3 0 8 7
-// @hydro-local _emit_space_pkt space usize quic.hydro 1696 0 0 16 8 3
-// @hydro-local _emit_space_pkt now_ms u64 quic.hydro 1696 1 2 0 8 7
-// @hydro-local _emit_space_pkt out *u8 quic.hydro 1696 0 0 24 8 3
-// @hydro-local _emit_space_pkt cap usize quic.hydro 1696 0 0 32 8 3
-// @hydro-local _emit_space_pkt keys const*QuicKeys quic.hydro 1697 0 0 40 8 2
-// @hydro-local _emit_space_pkt sp *QuicCryptoSpace quic.hydro 1699 0 0 48 8 2
-// @hydro-local _emit_space_pkt max_pkt usize quic.hydro 1701 1 1 0 8 6
-// @hydro-local _emit_space_pkt pn u64 quic.hydro 1705 0 0 56 8 2
-// @hydro-local _emit_space_pkt pn_len usize quic.hydro 1706 0 0 64 8 2
-// @hydro-local _emit_space_pkt pt [1280]u8 quic.hydro 1710 0 0 192 1280 2
-// @hydro-local _emit_space_pkt pt_len usize quic.hydro 1711 1 0 0 8 6
-// @hydro-local _emit_space_pkt ack_eliciting u8 quic.hydro 1712 0 0 72 1 2
-// @hydro-local _emit_space_pkt sent_rec QuicSentPkt quic.hydro 1713 0 0 1472 48 2
-// @hydro-local _emit_space_pkt hdr_est usize quic.hydro 1721 1 2 0 8 6
-// @hydro-local _emit_space_pkt pt_cap usize quic.hydro 1728 1 2 0 8 6
-// @hydro-local _emit_space_pkt an isize quic.hydro 1733 1 1 0 8 6
-// @hydro-local _emit_space_pkt ctype u64 quic.hydro 1742 1 4 0 8 6
-// @hydro-local _emit_space_pkt n isize quic.hydro 1746 1 1 0 8 6
-// @hydro-local _emit_space_pkt off u32 quic.hydro 1764 1 4 0 4 6
-// @hydro-local _emit_space_pkt rem usize quic.hydro 1765 0 0 80 8 2
-// @hydro-local _emit_space_pkt overhead usize quic.hydro 1766 1 1 0 8 6
-// @hydro-local _emit_space_pkt take usize quic.hydro 1768 1 1 0 8 6
-// @hydro-local _emit_space_pkt n1 isize quic.hydro 1770 0 0 88 8 2
-// @hydro-local _emit_space_pkt n2 isize quic.hydro 1772 0 0 96 8 2
-// @hydro-local _emit_space_pkt n3 isize quic.hydro 1774 0 0 104 8 2
-// @hydro-local _emit_space_pkt n1 isize quic.hydro 1802 1 1 0 8 6
-// @hydro-local _emit_space_pkt n2 isize quic.hydro 1804 1 1 0 8 6
-// @hydro-local _emit_space_pkt si usize quic.hydro 1811 0 0 112 8 2
-// @hydro-local _emit_space_pkt st *QuicStream quic.hydro 1813 1 1 0 8 6
-// @hydro-local _emit_space_pkt n1 isize quic.hydro 1815 1 4 0 8 6
-// @hydro-local _emit_space_pkt n2 isize quic.hydro 1817 1 4 0 8 6
-// @hydro-local _emit_space_pkt n3 isize quic.hydro 1819 1 4 0 8 6
-// @hydro-local _emit_space_pkt has_bytes bool quic.hydro 1825 1 4 0 1 6
-// @hydro-local _emit_space_pkt need_fin bool quic.hydro 1826 0 0 120 1 2
-// @hydro-local _emit_space_pkt off u32 quic.hydro 1828 0 0 128 4 2
-// @hydro-local _emit_space_pkt rem usize quic.hydro 1829 0 0 136 8 2
-// @hydro-local _emit_space_pkt overhead usize quic.hydro 1830 1 4 0 8 6
-// @hydro-local _emit_space_pkt take usize quic.hydro 1832 1 4 0 8 6
-// @hydro-local _emit_space_pkt send_fin bool quic.hydro 1834 0 0 144 1 2
-// @hydro-local _emit_space_pkt ftype u64 quic.hydro 1835 0 0 152 8 2
-// @hydro-local _emit_space_pkt n1 isize quic.hydro 1839 0 0 160 8 2
-// @hydro-local _emit_space_pkt n2 isize quic.hydro 1841 0 0 168 8 2
-// @hydro-local _emit_space_pkt n3 isize quic.hydro 1844 0 0 176 8 2
-// @hydro-local _emit_space_pkt n4 isize quic.hydro 1847 0 0 184 8 2
-// @hydro-local _emit_space_pkt base_hdr usize quic.hydro 1887 1 2 0 8 6
-// @hydro-local _emit_space_pkt target_pt usize quic.hydro 1888 1 1 0 8 6
-// @hydro-local _emit_space_pkt hpos usize quic.hydro 1900 1 1 0 8 6
-// @hydro-local _emit_space_pkt pn_offset usize quic.hydro 1901 1 2 0 8 6
-// @hydro-local _emit_space_pkt ptype u8 quic.hydro 1903 1 4 0 1 6
-// @hydro-local _emit_space_pkt plen_val u64 quic.hydro 1925 1 4 0 8 6
-// @hydro-local _emit_space_pkt total isize quic.hydro 1959 1 0 0 8 6
-// @loc quic.hydro:1696
+// @hydro-local _emit_space_pkt conn *QuicConn quic.hydro 1766 1 3 0 8 7
+// @hydro-local _emit_space_pkt space usize quic.hydro 1766 0 0 16 8 3
+// @hydro-local _emit_space_pkt now_ms u64 quic.hydro 1766 1 4 0 8 7
+// @hydro-local _emit_space_pkt out *u8 quic.hydro 1766 0 0 24 8 3
+// @hydro-local _emit_space_pkt cap usize quic.hydro 1766 0 0 32 8 3
+// @hydro-local _emit_space_pkt keys const*QuicKeys quic.hydro 1767 0 0 40 8 2
+// @hydro-local _emit_space_pkt sp *QuicCryptoSpace quic.hydro 1769 0 0 48 8 2
+// @hydro-local _emit_space_pkt max_pkt usize quic.hydro 1771 1 1 0 8 6
+// @hydro-local _emit_space_pkt pn u64 quic.hydro 1775 0 0 56 8 2
+// @hydro-local _emit_space_pkt pn_len usize quic.hydro 1776 0 0 64 8 2
+// @hydro-local _emit_space_pkt hdr_est usize quic.hydro 1780 1 2 0 8 6
+// @hydro-local _emit_space_pkt amplif_limit u64 quic.hydro 1791 1 0 0 8 6
+// @hydro-local _emit_space_pkt amplif_rem u64 quic.hydro 1795 1 0 0 8 6
+// @hydro-local _emit_space_pkt pt [1280]u8 quic.hydro 1806 0 0 192 1280 2
+// @hydro-local _emit_space_pkt pt_len usize quic.hydro 1807 1 0 0 8 6
+// @hydro-local _emit_space_pkt ack_eliciting u8 quic.hydro 1808 0 0 72 1 2
+// @hydro-local _emit_space_pkt sent_rec QuicSentPkt quic.hydro 1809 0 0 1472 48 2
+// @hydro-local _emit_space_pkt pt_cap usize quic.hydro 1816 1 2 0 8 6
+// @hydro-local _emit_space_pkt an isize quic.hydro 1821 1 1 0 8 6
+// @hydro-local _emit_space_pkt ctype u64 quic.hydro 1830 1 4 0 8 6
+// @hydro-local _emit_space_pkt n isize quic.hydro 1834 1 1 0 8 6
+// @hydro-local _emit_space_pkt off u32 quic.hydro 1852 1 4 0 4 6
+// @hydro-local _emit_space_pkt rem usize quic.hydro 1853 0 0 80 8 2
+// @hydro-local _emit_space_pkt overhead usize quic.hydro 1854 1 1 0 8 6
+// @hydro-local _emit_space_pkt take usize quic.hydro 1856 1 1 0 8 6
+// @hydro-local _emit_space_pkt n1 isize quic.hydro 1858 0 0 88 8 2
+// @hydro-local _emit_space_pkt n2 isize quic.hydro 1860 0 0 96 8 2
+// @hydro-local _emit_space_pkt n3 isize quic.hydro 1862 0 0 104 8 2
+// @hydro-local _emit_space_pkt n1 isize quic.hydro 1890 1 1 0 8 6
+// @hydro-local _emit_space_pkt n2 isize quic.hydro 1892 1 1 0 8 6
+// @hydro-local _emit_space_pkt si usize quic.hydro 1899 0 0 112 8 2
+// @hydro-local _emit_space_pkt st *QuicStream quic.hydro 1901 1 1 0 8 6
+// @hydro-local _emit_space_pkt n1 isize quic.hydro 1903 1 4 0 8 6
+// @hydro-local _emit_space_pkt n2 isize quic.hydro 1905 1 4 0 8 6
+// @hydro-local _emit_space_pkt n3 isize quic.hydro 1907 1 4 0 8 6
+// @hydro-local _emit_space_pkt has_bytes bool quic.hydro 1913 1 4 0 1 6
+// @hydro-local _emit_space_pkt need_fin bool quic.hydro 1914 0 0 120 1 2
+// @hydro-local _emit_space_pkt off u32 quic.hydro 1916 0 0 128 4 2
+// @hydro-local _emit_space_pkt rem usize quic.hydro 1917 0 0 136 8 2
+// @hydro-local _emit_space_pkt overhead usize quic.hydro 1918 1 4 0 8 6
+// @hydro-local _emit_space_pkt take usize quic.hydro 1920 1 4 0 8 6
+// @hydro-local _emit_space_pkt send_fin bool quic.hydro 1922 0 0 144 1 2
+// @hydro-local _emit_space_pkt ftype u64 quic.hydro 1923 0 0 152 8 2
+// @hydro-local _emit_space_pkt n1 isize quic.hydro 1927 0 0 160 8 2
+// @hydro-local _emit_space_pkt n2 isize quic.hydro 1929 0 0 168 8 2
+// @hydro-local _emit_space_pkt n3 isize quic.hydro 1932 0 0 176 8 2
+// @hydro-local _emit_space_pkt n4 isize quic.hydro 1935 0 0 184 8 2
+// @hydro-local _emit_space_pkt base_hdr usize quic.hydro 1975 1 2 0 8 6
+// @hydro-local _emit_space_pkt target_pt usize quic.hydro 1976 1 1 0 8 6
+// @hydro-local _emit_space_pkt hpos usize quic.hydro 1988 1 1 0 8 6
+// @hydro-local _emit_space_pkt pn_offset usize quic.hydro 1989 1 2 0 8 6
+// @hydro-local _emit_space_pkt ptype u8 quic.hydro 1991 1 4 0 1 6
+// @hydro-local _emit_space_pkt plen_val u64 quic.hydro 2013 1 4 0 8 6
+// @hydro-local _emit_space_pkt total isize quic.hydro 2047 1 0 0 8 6
+// @loc quic.hydro:1766
 align 4
 _emit_space_pkt:
 	do
@@ -10366,15 +10774,15 @@ _emit_space_pkt:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l12: u64, l20: u64, l23: u64, l24: u64, l25: u64, l28: u64, l34: u64, l35: u64, l36: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l10: u8[1280], l13: u8[48]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64, l5: u64, l6: u64, l8: u64, l9: u64, l15: u64, l22: u64, l25: u64, l26: u64, l27: u64, l30: u64, l36: u64, l37: u64, l38: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l13: u8[1280], l16: u8[48]), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			r_s3 := a0
 			mem64[stack + frame.l1] = a1
-			r_s2 := a2
+			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc quic.hydro:1697
+			// @loc quic.hydro:1767
 			t0 := r_s3
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l1]
@@ -10383,15 +10791,15 @@ _emit_space_pkt:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l5] = t0
-			// @loc quic.hydro:1698
+			// @loc quic.hydro:1768
 			t0 = mem32[t0 + 4]
 			if t0 == 0 then
 				r0 = 0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1699
+			// @loc quic.hydro:1769
 			t0 := r_s3
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l1]
@@ -10400,84 +10808,47 @@ _emit_space_pkt:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
-			// @loc quic.hydro:1701
+			// @loc quic.hydro:1771
 			r_s1 = 1280
-			// @loc quic.hydro:1702
+			// @loc quic.hydro:1772
 			t0 = mem64[stack + frame.l4]
 			if t0 <u r_s1 then
 				r_s1 = mem64[stack + frame.l4]
 			end
-			// @loc quic.hydro:1703
+			// @loc quic.hydro:1773
 			if r_s1 <u 64 then
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1705
+			// @loc quic.hydro:1775
 			t0 = mem64[stack + frame.l6]
 			t0 = mem64[t0 + 17424]
 			mem64[stack + frame.l8] = t0
-			// @loc quic.hydro:1706
+			// @loc quic.hydro:1776
 			t0 = 2
 			mem64[stack + frame.l9] = t0
-			// @loc quic.hydro:1707
+			// @loc quic.hydro:1777
 			t0 = mem64[stack + frame.l8]
 			t1 = 65535
 			if t0 >u t1 then
 				t0 = 4
 				mem64[stack + frame.l9] = t0
 			end
-			// @loc quic.hydro:1710
-			// @loc quic.hydro:1711
-			r_s0 = 0
-			// @loc quic.hydro:1712
-			t0 = 0
-			mem64[stack + frame.l12] = t0
-			// @loc quic.hydro:1713
-			// @loc quic.hydro:1714
-			addr_stack @t0, frame.l13
-			a0 := t0
-			a1 = 48
-			invoke mem.zero
-			t0 := r0
-			// @loc quic.hydro:1715
-			addr_stack @t0, frame.l13
-			t0 += 1
-			t1 := t0
-			t0 = mem64[stack + frame.l1]
-			mem8[t1] = t0
-			// @loc quic.hydro:1716
-			addr_stack @t0, frame.l13
-			t0 += 8
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			mem64[t1] = t0
-			// @loc quic.hydro:1717
-			addr_stack @t0, frame.l13
-			t0 += 16
-			t1 := t0
-			t0 := r_s2
-			mem64[t1] = t0
-			// @loc quic.hydro:1718
-			addr_stack @t0, frame.l13
-			t0 += 6
-			t1 := t0
-			movi @t0, 18446744073709551615
-			mem16[t1] = t0
-			// @loc quic.hydro:1721
-			t0 = mem8[r_s3 + 53]
+			// @loc quic.hydro:1780
+			t0 = mem8[r_s3 + 77]
 			t0 += 1
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			r_s2 := t0
-			// @loc quic.hydro:1722
+			// @loc quic.hydro:1781
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 2 then
-				// @loc quic.hydro:1723
-				t0 = mem8[r_s3 + 53]
+				// @loc quic.hydro:1782
+				t0 = mem8[r_s3 + 77]
 				t0 += 7
 				mem64[stack + frame.e0] = t0
-				t0 = mem8[r_s3 + 52]
+				t0 = mem8[r_s3 + 76]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
@@ -10486,43 +10857,128 @@ _emit_space_pkt:
 				t0 += t1
 				r_s2 := t0
 			end
-			// @loc quic.hydro:1725
+			// @loc quic.hydro:1784
 			t0 := r_s2
 			t0 += 16
 			t0 += 8
 			if r_s1 <=u t0 then
-				// @loc quic.hydro:1726
+				// @loc quic.hydro:1785
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1728
+			// @loc quic.hydro:1789
+			t0 = mem32[r_s3]
+			if t0 ~= 2 then
+				goto .L210
+			end
+			t0 = mem8[r_s3 + 16]
+			if t0 ~= 0 then
+				goto .L210
+			end
+			// @loc quic.hydro:1790
+			t0 = mem64[r_s3 + 24]
+			movi @t1, 6148914691236517205
+			if t0 <=u t1 then
+				// @loc quic.hydro:1791
+				t0 = mem64[r_s3 + 24]
+				t1 = 3
+				t0 *= t1
+				r_s0 := t0
+				// @loc quic.hydro:1792
+				t0 = mem64[r_s3 + 32]
+				if t0 >=u r_s0 then
+					// @loc quic.hydro:1793
+					r0 = 0
+					goto .L209
+				end
+				// @loc quic.hydro:1795
+				t0 := r_s0
+				t1 = mem64[r_s3 + 32]
+				t0 -= t1
+				r_s0 := t0
+				// @loc quic.hydro:1796
+				t0 := r_s2
+				t0 += 16
+				t0 += 8
+				if r_s0 <=u t0 then
+					// @loc quic.hydro:1797
+					r0 = 0
+					goto .L209
+				end
+				// @loc quic.hydro:1799
+				t0 := r_s1
+				if r_s0 <u t0 then
+					// @loc quic.hydro:1800
+					t0 := r_s0
+					r_s1 := t0
+				end
+			end
+			.L210:
+			// @loc quic.hydro:1806
+			// @loc quic.hydro:1807
+			r_s0 = 0
+			// @loc quic.hydro:1808
+			t0 = 0
+			mem64[stack + frame.l15] = t0
+			// @loc quic.hydro:1809
+			// @loc quic.hydro:1810
+			addr_stack @t0, frame.l16
+			a0 := t0
+			a1 = 48
+			invoke mem.zero
+			t0 := r0
+			// @loc quic.hydro:1811
+			addr_stack @t0, frame.l16
+			t0 += 1
+			t1 := t0
+			t0 = mem64[stack + frame.l1]
+			mem8[t1] = t0
+			// @loc quic.hydro:1812
+			addr_stack @t0, frame.l16
+			t0 += 8
+			t1 := t0
+			t0 = mem64[stack + frame.l8]
+			mem64[t1] = t0
+			// @loc quic.hydro:1813
+			addr_stack @t0, frame.l16
+			t0 += 16
+			t1 := t0
+			t0 := r_s4
+			mem64[t1] = t0
+			// @loc quic.hydro:1814
+			addr_stack @t0, frame.l16
+			t0 += 6
+			t1 := t0
+			movi @t0, 18446744073709551615
+			mem16[t1] = t0
+			// @loc quic.hydro:1816
 			t0 := r_s1
 			t0 -= r_s2
 			t0 -= 16
 			r_s2 := t0
-			// @loc quic.hydro:1729
+			// @loc quic.hydro:1817
 			if r_s2 >u 1200 then
 				r_s2 = 1200
 			end
-			// @loc quic.hydro:1732
+			// @loc quic.hydro:1820
 			t0 = mem64[stack + frame.l6]
 			t1 = 17464
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L194
+				goto .L211
 			end
 			t0 = mem64[stack + frame.l6]
 			t1 = 17466
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L194
+				goto .L211
 			end
-			// @loc quic.hydro:1733
+			// @loc quic.hydro:1821
 			a0 = mem64[stack + frame.l6]
-			addr_stack @t0, frame.l10
+			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
@@ -10534,15 +10990,15 @@ _emit_space_pkt:
 			invoke _encode_ack_frame
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1734
+			// @loc quic.hydro:1822
 			if r_s1 >s 0 then
-				// @loc quic.hydro:1735
+				// @loc quic.hydro:1823
 				t0 := r_s1
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1736
+				// @loc quic.hydro:1824
 				t0 = mem64[stack + frame.l6]
 				t1 = 17464
 				t0 += t1
@@ -10550,18 +11006,18 @@ _emit_space_pkt:
 				t0 = 0
 				mem8[t1] = t0
 			end
-			.L194:
-			// @loc quic.hydro:1741
+			.L211:
+			// @loc quic.hydro:1829
 			t0 = mem8[r_s3 + 10]
 			if t0 == 0 then
-				goto .L195
+				goto .L212
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 == 2 then
-				goto .L196
+				goto .L213
 			end
 			t0 := r_s3
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -10571,30 +11027,30 @@ _emit_space_pkt:
 			t0 += t1
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				goto .L195
+				goto .L212
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L195
+				goto .L212
 			end
-			.L196:
-			// @loc quic.hydro:1742
+			.L213:
+			// @loc quic.hydro:1830
 			r_s4 = 28
-			// @loc quic.hydro:1743
+			// @loc quic.hydro:1831
 			t0 = mem8[r_s3 + 11]
 			if t0 == 0 then
-				goto .L197
+				goto .L214
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 2 then
-				goto .L197
+				goto .L214
 			end
-			// @loc quic.hydro:1744
+			// @loc quic.hydro:1832
 			r_s4 = 29
-			.L197:
-			// @loc quic.hydro:1746
+			.L214:
+			// @loc quic.hydro:1834
 			a0 := r_s4
-			addr_stack @t0, frame.l10
+			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t1 = mem64[stack + frame.e0]
@@ -10606,18 +11062,18 @@ _emit_space_pkt:
 			invoke varint_encode
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:1747
+			// @loc quic.hydro:1835
 			if r_s1 >s 0 then
-				// @loc quic.hydro:1748
+				// @loc quic.hydro:1836
 				t0 := r_s1
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1749
-				t0 = mem64[r_s3 + 16]
+				// @loc quic.hydro:1837
+				t0 = mem64[r_s3 + 40]
 				a0 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10629,7 +11085,7 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:1750
+				// @loc quic.hydro:1838
 				if r_s1 >s 0 then
 					t0 := r_s1
 					t1 := t0
@@ -10637,11 +11093,11 @@ _emit_space_pkt:
 					t0 += t1
 					r_s0 := t0
 				end
-				// @loc quic.hydro:1751
+				// @loc quic.hydro:1839
 				if r_s4 == 28 then
-					// @loc quic.hydro:1752
+					// @loc quic.hydro:1840
 					a0 = 0
-					addr_stack @t0, frame.l10
+					addr_stack @t0, frame.l13
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
@@ -10653,7 +11109,7 @@ _emit_space_pkt:
 					invoke varint_encode
 					t0 := r0
 					r_s1 := t0
-					// @loc quic.hydro:1753
+					// @loc quic.hydro:1841
 					if r_s1 >s 0 then
 						t0 := r_s1
 						t1 := t0
@@ -10662,9 +11118,9 @@ _emit_space_pkt:
 						r_s0 := t0
 					end
 				end
-				// @loc quic.hydro:1755
+				// @loc quic.hydro:1843
 				a0 = 0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10676,7 +11132,7 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:1756
+				// @loc quic.hydro:1844
 				if r_s1 >s 0 then
 					t0 := r_s1
 					t1 := t0
@@ -10684,15 +11140,15 @@ _emit_space_pkt:
 					t0 += t1
 					r_s0 := t0
 				end
-				// @loc quic.hydro:1757
+				// @loc quic.hydro:1845
 				t0 = 0
 				mem8[r_s3 + 10] = t0
-				// @loc quic.hydro:1758
+				// @loc quic.hydro:1846
 				t0 = 4
 				mem32[r_s3 + 4] = t0
 			end
-			.L195:
-			// @loc quic.hydro:1763
+			.L212:
+			// @loc quic.hydro:1851
 			t0 = mem64[stack + frame.l6]
 			t0 = mem32[t0 + 8196]
 			mem64[stack + frame.e0] = t0
@@ -10701,18 +11157,18 @@ _emit_space_pkt:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				goto .L198
+				goto .L215
 			end
 			t0 := r_s2
 			t0 -= r_s0
 			if t0 <=u 16 then
-				goto .L198
+				goto .L215
 			end
-			// @loc quic.hydro:1764
+			// @loc quic.hydro:1852
 			t0 = mem64[stack + frame.l6]
 			t0 = mem32[t0 + 8196]
 			r_s4 := t0
-			// @loc quic.hydro:1765
+			// @loc quic.hydro:1853
 			t0 = mem64[stack + frame.l6]
 			t0 = mem32[t0 + 8192]
 			mem64[stack + frame.e0] = t0
@@ -10721,88 +11177,48 @@ _emit_space_pkt:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 -= t1:32
-			mem64[stack + frame.l20] = t0
-			// @loc quic.hydro:1766
+			mem64[stack + frame.l22] = t0
+			// @loc quic.hydro:1854
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			if t0 <=u 63 then
 				t0 = 1
-				goto .L199
+				goto .L216
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 = 16383
 			if t0 <=u t1 then
 				t0 = 2
-				goto .L199
+				goto .L216
 			end
 			t0 = mem64[stack + frame.e0]
 			movi @t1, 1073741823
 			if t0 <=u t1 then
 				t0 = 4
-				goto .L199
+				goto .L216
 			end
 			t0 = 8
-			.L199:
+			.L216:
 			t0 += 1
 			t0 += 2
 			r_s1 := t0
-			// @loc quic.hydro:1767
+			// @loc quic.hydro:1855
 			t0 := r_s2
 			t0 -= r_s0
 			if t0 >u r_s1 then
-				// @loc quic.hydro:1768
+				// @loc quic.hydro:1856
 				t0 := r_s2
 				t0 -= r_s0
 				t0 -= r_s1
 				r_s1 := t0
-				// @loc quic.hydro:1769
-				t0 = mem64[stack + frame.l20]
+				// @loc quic.hydro:1857
+				t0 = mem64[stack + frame.l22]
 				if t0 <u r_s1 then
-					r_s1 = mem64[stack + frame.l20]
+					r_s1 = mem64[stack + frame.l22]
 				end
-				// @loc quic.hydro:1770
+				// @loc quic.hydro:1858
 				a0 = 6
-				addr_stack @t0, frame.l10
-				mem64[stack + frame.e0] = t0
-				t0 := r_s0
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				a1 := t0
-				t0 := r_s2
-				t0 -= r_s0
-				a2 := t0
-				invoke varint_encode
-				t0 := r0
-				mem64[stack + frame.l23] = t0
-				// @loc quic.hydro:1771
-				t1 := t0
-				t0 := r_s0
-				t0 += t1
-				r_s0 := t0
-				// @loc quic.hydro:1772
-				t0 := r_s4
-				a0 := t0
-				addr_stack @t0, frame.l10
-				mem64[stack + frame.e0] = t0
-				t0 := r_s0
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				a1 := t0
-				t0 := r_s2
-				t0 -= r_s0
-				a2 := t0
-				invoke varint_encode
-				t0 := r0
-				mem64[stack + frame.l24] = t0
-				// @loc quic.hydro:1773
-				t1 := t0
-				t0 := r_s0
-				t0 += t1
-				r_s0 := t0
-				// @loc quic.hydro:1774
-				t0 := r_s1
-				a0 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10814,13 +11230,53 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				mem64[stack + frame.l25] = t0
-				// @loc quic.hydro:1775
+				// @loc quic.hydro:1859
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1776
-				addr_stack @t0, frame.l10
+				// @loc quic.hydro:1860
+				t0 := r_s4
+				a0 := t0
+				addr_stack @t0, frame.l13
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 := r_s2
+				t0 -= r_s0
+				a2 := t0
+				invoke varint_encode
+				t0 := r0
+				mem64[stack + frame.l26] = t0
+				// @loc quic.hydro:1861
+				t1 := t0
+				t0 := r_s0
+				t0 += t1
+				r_s0 := t0
+				// @loc quic.hydro:1862
+				t0 := r_s1
+				a0 := t0
+				addr_stack @t0, frame.l13
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 := r_s2
+				t0 -= r_s0
+				a2 := t0
+				invoke varint_encode
+				t0 := r0
+				mem64[stack + frame.l27] = t0
+				// @loc quic.hydro:1863
+				t1 := t0
+				t0 := r_s0
+				t0 += t1
+				r_s0 := t0
+				// @loc quic.hydro:1864
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10835,11 +11291,11 @@ _emit_space_pkt:
 				a2 := r_s1
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:1777
+				// @loc quic.hydro:1865
 				t0 := r_s0
 				t0 += r_s1
 				r_s0 := t0
-				// @loc quic.hydro:1778
+				// @loc quic.hydro:1866
 				t0 = mem64[stack + frame.l6]
 				t1 = 8196
 				t0 += t1
@@ -10853,73 +11309,73 @@ _emit_space_pkt:
 				t0:32 += t1:32
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
-				// @loc quic.hydro:1779
-				addr_stack @t0, frame.l13
+				// @loc quic.hydro:1867
+				addr_stack @t0, frame.l16
 				t0 += 28
 				t1 := t0
 				t0 := r_s4
 				mem32[t1] = t0
-				// @loc quic.hydro:1780
-				addr_stack @t0, frame.l13
+				// @loc quic.hydro:1868
+				addr_stack @t0, frame.l16
 				t0 += 32
 				t1 := t0
 				t0 := r_s1
 				mem32[t1] = t0
-				// @loc quic.hydro:1781
+				// @loc quic.hydro:1869
 				t0 = 1
-				mem64[stack + frame.l12] = t0
+				mem64[stack + frame.l15] = t0
 			end
-			.L198:
-			// @loc quic.hydro:1786
+			.L215:
+			// @loc quic.hydro:1874
 			t0 = mem64[stack + frame.l1]
 			if t0 == 2 then
-				// @loc quic.hydro:1787
+				// @loc quic.hydro:1875
 				t0 = mem8[r_s3 + 9]
 				if t0 == 0 then
-					goto .L200
+					goto .L217
 				end
 				t0 := r_s2
 				t0 -= r_s0
 				if t0 <u 1 then
-					goto .L200
+					goto .L217
 				end
-				// @loc quic.hydro:1788
+				// @loc quic.hydro:1876
 				t0 = 30
-				addr_stack @t1, frame.l10
+				addr_stack @t1, frame.l13
 				mem8[t1 + r_s0] = t0
-				// @loc quic.hydro:1789
+				// @loc quic.hydro:1877
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				// @loc quic.hydro:1790
+				// @loc quic.hydro:1878
 				t0 = 0
 				mem8[r_s3 + 9] = t0
-				// @loc quic.hydro:1791
-				addr_stack @t0, frame.l13
+				// @loc quic.hydro:1879
+				addr_stack @t0, frame.l16
 				t0 += 3
 				t1 := t0
 				t0 = 1
 				mem8[t1] = t0
-				// @loc quic.hydro:1792
+				// @loc quic.hydro:1880
 				t0 = 1
-				mem64[stack + frame.l12] = t0
-				.L200:
-				// @loc quic.hydro:1794
+				mem64[stack + frame.l15] = t0
+				.L217:
+				// @loc quic.hydro:1882
 				t0 = mem8[r_s3 + 13]
 				if t0 == 0 then
-					goto .L201
+					goto .L218
 				end
 				t0 := r_s2
 				t0 -= r_s0
 				if t0 <u 9 then
-					goto .L201
+					goto .L218
 				end
-				// @loc quic.hydro:1795
+				// @loc quic.hydro:1883
 				t0 = 27
-				addr_stack @t1, frame.l10
+				addr_stack @t1, frame.l13
 				mem8[t1 + r_s0] = t0
-				// @loc quic.hydro:1796
-				addr_stack @t0, frame.l10
+				// @loc quic.hydro:1884
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t0 += 1
@@ -10927,7 +11383,7 @@ _emit_space_pkt:
 				t0 += t1
 				a0 := t0
 				t0 := r_s3
-				t0 += 24
+				t0 += 48
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
@@ -10936,30 +11392,30 @@ _emit_space_pkt:
 				a2 = 8
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:1797
+				// @loc quic.hydro:1885
 				t0 := r_s0
 				t0 += 9
 				r_s0 := t0
-				// @loc quic.hydro:1798
+				// @loc quic.hydro:1886
 				t0 = 0
 				mem8[r_s3 + 13] = t0
-				// @loc quic.hydro:1799
+				// @loc quic.hydro:1887
 				t0 = 1
-				mem64[stack + frame.l12] = t0
-				.L201:
-				// @loc quic.hydro:1801
+				mem64[stack + frame.l15] = t0
+				.L218:
+				// @loc quic.hydro:1889
 				t0 = mem8[r_s3 + 12]
 				if t0 == 0 then
-					goto .L202
+					goto .L219
 				end
 				t0 := r_s2
 				t0 -= r_s0
 				if t0 <u 10 then
-					goto .L202
+					goto .L219
 				end
-				// @loc quic.hydro:1802
+				// @loc quic.hydro:1890
 				a0 = 16
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10971,19 +11427,19 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:1803
+				// @loc quic.hydro:1891
 				t0 := r_s1
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1804
+				// @loc quic.hydro:1892
 				t0 := r_s3
-				movi @t1, 228576
+				movi @t1, 228600
 				t0 += t1
 				t0 = mem64[t0]
 				a0 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -10995,56 +11451,56 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:1805
+				// @loc quic.hydro:1893
 				t0 := r_s1
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1806
+				// @loc quic.hydro:1894
 				t0 = 0
 				mem8[r_s3 + 12] = t0
-				// @loc quic.hydro:1807
+				// @loc quic.hydro:1895
 				t0 = 1
-				mem64[stack + frame.l12] = t0
-				.L202:
-				// @loc quic.hydro:1811
+				mem64[stack + frame.l15] = t0
+				.L219:
+				// @loc quic.hydro:1899
 				t0 = 0
-				mem64[stack + frame.l28] = t0
-				// @loc quic.hydro:1812
-				.L203:
-				t0 = mem64[stack + frame.l28]
+				mem64[stack + frame.l30] = t0
+				// @loc quic.hydro:1900
+				.L220:
+				t0 = mem64[stack + frame.l30]
 				if t0 >=u 16 then
-					goto .L204
+					goto .L221
 				end
-				// @loc quic.hydro:1813
+				// @loc quic.hydro:1901
 				t0 := r_s3
-				movi @t1, 88384
+				movi @t1, 88408
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l28]
+				t0 = mem64[stack + frame.l30]
 				t1 = 8760
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s1 := t0
-				// @loc quic.hydro:1814
+				// @loc quic.hydro:1902
 				t0 = mem8[r_s1]
 				if t0 == 0 then
-					goto .L205
+					goto .L222
 				end
 				t0 = mem8[r_s1 + 6]
 				if t0 == 0 then
-					goto .L205
+					goto .L222
 				end
 				t0 := r_s2
 				t0 -= r_s0
 				if t0 <u 18 then
-					goto .L205
+					goto .L222
 				end
-				// @loc quic.hydro:1815
+				// @loc quic.hydro:1903
 				a0 = 17
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -11056,16 +11512,16 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s4 := t0
-				// @loc quic.hydro:1816
+				// @loc quic.hydro:1904
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1817
+				// @loc quic.hydro:1905
 				t0 = mem64[r_s1 + 8]
 				a0 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -11077,16 +11533,16 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s4 := t0
-				// @loc quic.hydro:1818
+				// @loc quic.hydro:1906
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1819
+				// @loc quic.hydro:1907
 				t0 = mem64[r_s1 + 48]
 				a0 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l13
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
@@ -11098,34 +11554,34 @@ _emit_space_pkt:
 				invoke varint_encode
 				t0 := r0
 				r_s4 := t0
-				// @loc quic.hydro:1820
+				// @loc quic.hydro:1908
 				t0 := r_s4
 				t1 := t0
 				t0 := r_s0
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:1821
+				// @loc quic.hydro:1909
 				t0 = 0
 				mem8[r_s1 + 6] = t0
-				// @loc quic.hydro:1822
+				// @loc quic.hydro:1910
 				t0 = 1
-				mem64[stack + frame.l12] = t0
-				.L205:
-				// @loc quic.hydro:1824
+				mem64[stack + frame.l15] = t0
+				.L222:
+				// @loc quic.hydro:1912
 				t0 = mem8[r_s1]
 				if t0 == 0 then
-					goto .L206
+					goto .L223
 				end
 				t0 = mem8[r_s1 + 5]
 				if t0 ~= 0 then
-					goto .L206
+					goto .L223
 				end
-				addr_stack @t0, frame.l13
+				addr_stack @t0, frame.l16
 				t0 = smem16[t0 + 6]
 				if t0 >=s 0 then
-					goto .L206
+					goto .L223
 				end
-				// @loc quic.hydro:1825
+				// @loc quic.hydro:1913
 				t0 = mem32[r_s1 + 20]
 				t1 = mem32[r_s1 + 16]
 				if_arch aarch64
@@ -11137,7 +11593,7 @@ _emit_space_pkt:
 					movzx @t0:32, r10b
 				end
 				r_s4 := t0
-				// @loc quic.hydro:1826
+				// @loc quic.hydro:1914
 				t0 = mem8[r_s1 + 1]
 				t1 = 0
 				if_arch aarch64
@@ -11149,7 +11605,7 @@ _emit_space_pkt:
 					movzx @t0:32, r10b
 				end
 				if t0 == 0 then
-					goto .L208
+					goto .L225
 				end
 				t0 = mem8[r_s1 + 2]
 				t1 = 0
@@ -11161,9 +11617,9 @@ _emit_space_pkt:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L208:
+				.L225:
 				if t0 == 0 then
-					goto .L207
+					goto .L224
 				end
 				t0 = mem32[r_s1 + 20]
 				t1 = mem32[r_s1 + 16]
@@ -11175,88 +11631,88 @@ _emit_space_pkt:
 					sete r10b
 					movzx @t0:32, r10b
 				end
-				.L207:
-				mem64[stack + frame.l34] = t0
-				// @loc quic.hydro:1827
+				.L224:
+				mem64[stack + frame.l36] = t0
+				// @loc quic.hydro:1915
 				if r_s4 ~= 0 then
-					goto .L210
+					goto .L227
 				end
-				t0 = mem64[stack + frame.l34]
+				t0 = mem64[stack + frame.l36]
 				if t0 == 0 then
-					goto .L209
+					goto .L226
 				end
-				.L210:
-				// @loc quic.hydro:1828
+				.L227:
+				// @loc quic.hydro:1916
 				t0 = mem32[r_s1 + 20]
-				mem64[stack + frame.l35] = t0
-				// @loc quic.hydro:1829
+				mem64[stack + frame.l37] = t0
+				// @loc quic.hydro:1917
 				t0 = mem32[r_s1 + 16]
 				t1 = mem32[r_s1 + 20]
 				t0:32 -= t1:32
-				mem64[stack + frame.l36] = t0
-				// @loc quic.hydro:1830
+				mem64[stack + frame.l38] = t0
+				// @loc quic.hydro:1918
 				t0 = mem64[r_s1 + 8]
 				mem64[stack + frame.e0] = t0
 				if t0 <=u 63 then
 					t0 = 1
-					goto .L211
+					goto .L228
 				end
 				t0 = mem64[stack + frame.e0]
 				t1 = 16383
 				if t0 <=u t1 then
 					t0 = 2
-					goto .L211
+					goto .L228
 				end
 				t0 = mem64[stack + frame.e0]
 				movi @t1, 1073741823
 				if t0 <=u t1 then
 					t0 = 4
-					goto .L211
+					goto .L228
 				end
 				t0 = 8
-				.L211:
+				.L228:
 				t0 += 1
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l35]
+				t0 = mem64[stack + frame.l37]
 				mem64[stack + frame.e1] = t0
 				if t0 <=u 63 then
 					t0 = 1
-					goto .L212
+					goto .L229
 				end
 				t0 = mem64[stack + frame.e1]
 				t1 = 16383
 				if t0 <=u t1 then
 					t0 = 2
-					goto .L212
+					goto .L229
 				end
 				t0 = mem64[stack + frame.e1]
 				movi @t1, 1073741823
 				if t0 <=u t1 then
 					t0 = 4
-					goto .L212
+					goto .L229
 				end
 				t0 = 8
-				.L212:
+				.L229:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 += 2
 				r_s4 := t0
-				// @loc quic.hydro:1831
+				// @loc quic.hydro:1919
 				t0 := r_s2
 				t0 -= r_s0
 				if t0 >=u r_s4 then
-					// @loc quic.hydro:1832
+					// @loc quic.hydro:1920
 					t0 := r_s2
 					t0 -= r_s0
 					t0 -= r_s4
 					r_s4 := t0
-					// @loc quic.hydro:1833
-					t0 = mem64[stack + frame.l36]
+					// @loc quic.hydro:1921
+					t0 = mem64[stack + frame.l38]
 					if t0 <u r_s4 then
-						r_s4 = mem64[stack + frame.l36]
+						r_s4 = mem64[stack + frame.l38]
 					end
-					// @loc quic.hydro:1834
+					// @loc quic.hydro:1922
 					t0 = mem8[r_s1 + 1]
 					t1 = 0
 					if_arch aarch64
@@ -11268,9 +11724,9 @@ _emit_space_pkt:
 						movzx @t0:32, r10b
 					end
 					if t0 == 0 then
-						goto .L213
+						goto .L230
 					end
-					t0 = mem64[stack + frame.l35]
+					t0 = mem64[stack + frame.l37]
 					t0 += r_s4
 					mem64[stack + frame.e0] = t0
 					t0 = mem32[r_s1 + 16]
@@ -11284,29 +11740,29 @@ _emit_space_pkt:
 						sete r10b
 						movzx @t0:32, r10b
 					end
-					.L213:
-					mem64[stack + frame.l39] = t0
-					// @loc quic.hydro:1835
+					.L230:
+					mem64[stack + frame.l41] = t0
+					// @loc quic.hydro:1923
 					t0 = 10
-					mem64[stack + frame.l40] = t0
-					// @loc quic.hydro:1836
-					t0 = mem64[stack + frame.l35]
+					mem64[stack + frame.l42] = t0
+					// @loc quic.hydro:1924
+					t0 = mem64[stack + frame.l37]
 					if t0 >u 0 then
-						t0 = mem64[stack + frame.l40]
+						t0 = mem64[stack + frame.l42]
 						t1 = 4
 						t0 |= t1
-						mem64[stack + frame.l40] = t0
+						mem64[stack + frame.l42] = t0
 					end
-					// @loc quic.hydro:1837
-					t0 = mem64[stack + frame.l39]
+					// @loc quic.hydro:1925
+					t0 = mem64[stack + frame.l41]
 					if t0 ~= 0 then
-						t0 = mem64[stack + frame.l40]
+						t0 = mem64[stack + frame.l42]
 						t0 |= 1
-						mem64[stack + frame.l40] = t0
+						mem64[stack + frame.l42] = t0
 					end
-					// @loc quic.hydro:1839
-					a0 = mem64[stack + frame.l40]
-					addr_stack @t0, frame.l10
+					// @loc quic.hydro:1927
+					a0 = mem64[stack + frame.l42]
+					addr_stack @t0, frame.l13
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
@@ -11317,60 +11773,16 @@ _emit_space_pkt:
 					a2 := t0
 					invoke varint_encode
 					t0 := r0
-					mem64[stack + frame.l41] = t0
-					// @loc quic.hydro:1840
+					mem64[stack + frame.l43] = t0
+					// @loc quic.hydro:1928
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1841
+					// @loc quic.hydro:1929
 					t0 = mem64[r_s1 + 8]
 					a0 := t0
-					addr_stack @t0, frame.l10
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					t1 = mem64[stack + frame.e0]
-					t0 += t1
-					a1 := t0
-					t0 := r_s2
-					t0 -= r_s0
-					a2 := t0
-					invoke varint_encode
-					t0 := r0
-					mem64[stack + frame.l42] = t0
-					// @loc quic.hydro:1842
-					t1 := t0
-					t0 := r_s0
-					t0 += t1
-					r_s0 := t0
-					// @loc quic.hydro:1843
-					t0 = mem64[stack + frame.l35]
-					if t0 >u 0 then
-						// @loc quic.hydro:1844
-						t0 = mem64[stack + frame.l35]
-						a0 := t0
-						addr_stack @t0, frame.l10
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						t1 = mem64[stack + frame.e0]
-						t0 += t1
-						a1 := t0
-						t0 := r_s2
-						t0 -= r_s0
-						a2 := t0
-						invoke varint_encode
-						t0 := r0
-						mem64[stack + frame.l43] = t0
-						// @loc quic.hydro:1845
-						t1 := t0
-						t0 := r_s0
-						t0 += t1
-						r_s0 := t0
-					end
-					// @loc quic.hydro:1847
-					t0 := r_s4
-					a0 := t0
-					addr_stack @t0, frame.l10
+					addr_stack @t0, frame.l13
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
 					t1 = mem64[stack + frame.e0]
@@ -11382,15 +11794,59 @@ _emit_space_pkt:
 					invoke varint_encode
 					t0 := r0
 					mem64[stack + frame.l44] = t0
-					// @loc quic.hydro:1848
+					// @loc quic.hydro:1930
 					t1 := t0
 					t0 := r_s0
 					t0 += t1
 					r_s0 := t0
-					// @loc quic.hydro:1849
+					// @loc quic.hydro:1931
+					t0 = mem64[stack + frame.l37]
+					if t0 >u 0 then
+						// @loc quic.hydro:1932
+						t0 = mem64[stack + frame.l37]
+						a0 := t0
+						addr_stack @t0, frame.l13
+						mem64[stack + frame.e0] = t0
+						t0 := r_s0
+						t1 = mem64[stack + frame.e0]
+						t0 += t1
+						a1 := t0
+						t0 := r_s2
+						t0 -= r_s0
+						a2 := t0
+						invoke varint_encode
+						t0 := r0
+						mem64[stack + frame.l45] = t0
+						// @loc quic.hydro:1933
+						t1 := t0
+						t0 := r_s0
+						t0 += t1
+						r_s0 := t0
+					end
+					// @loc quic.hydro:1935
+					t0 := r_s4
+					a0 := t0
+					addr_stack @t0, frame.l13
+					mem64[stack + frame.e0] = t0
+					t0 := r_s0
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
+					a1 := t0
+					t0 := r_s2
+					t0 -= r_s0
+					a2 := t0
+					invoke varint_encode
+					t0 := r0
+					mem64[stack + frame.l46] = t0
+					// @loc quic.hydro:1936
+					t1 := t0
+					t0 := r_s0
+					t0 += t1
+					r_s0 := t0
+					// @loc quic.hydro:1937
 					if r_s4 >u 0 then
-						// @loc quic.hydro:1850
-						addr_stack @t0, frame.l10
+						// @loc quic.hydro:1938
+						addr_stack @t0, frame.l13
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
 						t1 = mem64[stack + frame.e0]
@@ -11399,19 +11855,19 @@ _emit_space_pkt:
 						t0 := r_s1
 						t0 += 56
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l35]
+						t0 = mem64[stack + frame.l37]
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a1 := t0
 						a2 := r_s4
 						invoke mem.copy
 						t0 := r0
-						// @loc quic.hydro:1851
+						// @loc quic.hydro:1939
 						t0 := r_s0
 						t0 += r_s4
 						r_s0 := t0
 					end
-					// @loc quic.hydro:1853
+					// @loc quic.hydro:1941
 					t0 = mem32[r_s1 + 20]
 					mem64[stack + frame.e0] = t0
 					t0:32 := r_s4:32
@@ -11419,118 +11875,118 @@ _emit_space_pkt:
 					t0 = mem64[stack + frame.e0]
 					t0:32 += t1:32
 					mem32[r_s1 + 20] = t0
-					// @loc quic.hydro:1854
-					t0 = mem64[stack + frame.l39]
+					// @loc quic.hydro:1942
+					t0 = mem64[stack + frame.l41]
 					if t0 ~= 0 then
-						// @loc quic.hydro:1855
+						// @loc quic.hydro:1943
 						t0 = 1
 						mem8[r_s1 + 2] = t0
-						// @loc quic.hydro:1856
-						addr_stack @t0, frame.l13
+						// @loc quic.hydro:1944
+						addr_stack @t0, frame.l16
 						t0 += 4
 						t1 := t0
 						t0 = 1
 						mem8[t1] = t0
 					end
-					// @loc quic.hydro:1858
-					addr_stack @t0, frame.l13
+					// @loc quic.hydro:1946
+					addr_stack @t0, frame.l16
 					t0 += 6
 					t1 := t0
-					t0 = mem64[stack + frame.l28]
+					t0 = mem64[stack + frame.l30]
 					mem16[t1] = t0
-					// @loc quic.hydro:1859
-					addr_stack @t0, frame.l13
+					// @loc quic.hydro:1947
+					addr_stack @t0, frame.l16
 					t0 += 36
 					t1 := t0
-					t0 = mem64[stack + frame.l35]
+					t0 = mem64[stack + frame.l37]
 					mem32[t1] = t0
-					// @loc quic.hydro:1860
-					addr_stack @t0, frame.l13
+					// @loc quic.hydro:1948
+					addr_stack @t0, frame.l16
 					t0 += 40
 					t1 := t0
 					t0 := r_s4
 					mem32[t1] = t0
-					// @loc quic.hydro:1861
+					// @loc quic.hydro:1949
 					t0 = 1
-					mem64[stack + frame.l12] = t0
+					mem64[stack + frame.l15] = t0
 				end
-				.L209:
-				.L206:
-				// @loc quic.hydro:1865
-				t0 = mem64[stack + frame.l28]
+				.L226:
+				.L223:
+				// @loc quic.hydro:1953
+				t0 = mem64[stack + frame.l30]
 				t0 += 1
-				mem64[stack + frame.l28] = t0
-				goto .L203
-				.L204:
+				mem64[stack + frame.l30] = t0
+				goto .L220
+				.L221:
 			end
-			// @loc quic.hydro:1870
+			// @loc quic.hydro:1958
 			t0 = mem64[stack + frame.l6]
 			t1 = 17465
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L214
+				goto .L231
 			end
 			t0 := r_s2
 			t0 -= r_s0
 			if t0 <u 1 then
-				goto .L214
+				goto .L231
 			end
-			// @loc quic.hydro:1871
+			// @loc quic.hydro:1959
 			t0 = 1
-			addr_stack @t1, frame.l10
+			addr_stack @t1, frame.l13
 			mem8[t1 + r_s0] = t0
-			// @loc quic.hydro:1872
+			// @loc quic.hydro:1960
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc quic.hydro:1873
+			// @loc quic.hydro:1961
 			t0 = mem64[stack + frame.l6]
 			t1 = 17465
 			t0 += t1
 			t1 := t0
 			t0 = 0
 			mem8[t1] = t0
-			// @loc quic.hydro:1874
+			// @loc quic.hydro:1962
 			t0 = 1
-			mem64[stack + frame.l12] = t0
-			.L214:
-			// @loc quic.hydro:1877
+			mem64[stack + frame.l15] = t0
+			.L231:
+			// @loc quic.hydro:1965
 			if r_s0 == 0 then
 				r0 = 0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1880
-			.L215:
+			// @loc quic.hydro:1968
+			.L232:
 			t0 = mem64[stack + frame.l9]
 			t0 += r_s0
 			if t0 >=u 4 then
-				goto .L216
+				goto .L233
 			end
-			// @loc quic.hydro:1881
+			// @loc quic.hydro:1969
 			t0 = 0
-			addr_stack @t1, frame.l10
+			addr_stack @t1, frame.l13
 			mem8[t1 + r_s0] = t0
-			// @loc quic.hydro:1882
+			// @loc quic.hydro:1970
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L215
-			.L216:
-			// @loc quic.hydro:1886
+			goto .L232
+			.L233:
+			// @loc quic.hydro:1974
 			t0 = mem32[r_s3]
 			if t0 ~= 1 then
-				goto .L217
+				goto .L234
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 0 then
-				goto .L217
+				goto .L234
 			end
-			// @loc quic.hydro:1887
-			t0 = mem8[r_s3 + 53]
+			// @loc quic.hydro:1975
+			t0 = mem8[r_s3 + 77]
 			t0 += 7
 			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s3 + 52]
+			t0 = mem8[r_s3 + 76]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -11539,62 +11995,62 @@ _emit_space_pkt:
 			t1 = mem64[stack + frame.l9]
 			t0 += t1
 			r_s2 := t0
-			// @loc quic.hydro:1888
+			// @loc quic.hydro:1976
 			r_s1 = 0
-			// @loc quic.hydro:1889
+			// @loc quic.hydro:1977
 			t0 := r_s2
 			t0 += 16
 			t1 := t0
 			t0 = 1200
 			if t0 >u t1 then
-				// @loc quic.hydro:1890
+				// @loc quic.hydro:1978
 				t0 = 1200
 				t0 -= r_s2
 				t0 -= 16
 				r_s1 := t0
 			end
-			// @loc quic.hydro:1892
+			// @loc quic.hydro:1980
 			if r_s1 >u 1200 then
 				r_s1 = 1200
 			end
-			// @loc quic.hydro:1893
-			.L218:
+			// @loc quic.hydro:1981
+			.L235:
 			if r_s0 >=u r_s1 then
-				goto .L219
+				goto .L236
 			end
-			// @loc quic.hydro:1894
+			// @loc quic.hydro:1982
 			t0 = 0
-			addr_stack @t1, frame.l10
+			addr_stack @t1, frame.l13
 			mem8[t1 + r_s0] = t0
-			// @loc quic.hydro:1895
+			// @loc quic.hydro:1983
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L218
-			.L219:
-			.L217:
-			// @loc quic.hydro:1900
+			goto .L235
+			.L236:
+			.L234:
+			// @loc quic.hydro:1988
 			r_s1 = 0
-			// @loc quic.hydro:1901
+			// @loc quic.hydro:1989
 			r_s2 = 0
-			// @loc quic.hydro:1902
+			// @loc quic.hydro:1990
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				goto .L221
+				goto .L238
 			end
 			t0 = mem64[stack + frame.l1]
 			if t0 ~= 1 then
-				goto .L220
+				goto .L237
 			end
-			.L221:
-			// @loc quic.hydro:1903
+			.L238:
+			// @loc quic.hydro:1991
 			r_s4 = 0
-			// @loc quic.hydro:1904
+			// @loc quic.hydro:1992
 			t0 = mem64[stack + frame.l1]
 			if t0 == 1 then
 				r_s4 = 2
 			end
-			// @loc quic.hydro:1905
+			// @loc quic.hydro:1993
 			t0 := r_s4
 			t0 &= 3
 			t0 = zext8(t0)
@@ -11611,33 +12067,67 @@ _emit_space_pkt:
 			t0 |= t1
 			t1 = mem64[stack + frame.l3]
 			mem8[t1 + r_s1] = t0
-			// @loc quic.hydro:1906
+			// @loc quic.hydro:1994
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			// @loc quic.hydro:1907
+			// @loc quic.hydro:1995
 			t0 := r_s1
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
 			a0 := t0
 			a1 = 1
 			invoke _be32_store
-			// @loc quic.hydro:1908
+			// @loc quic.hydro:1996
 			t0 := r_s1
 			t0 += 4
 			r_s1 := t0
-			// @loc quic.hydro:1909
-			t0 = mem8[r_s3 + 53]
+			// @loc quic.hydro:1997
+			t0 = mem8[r_s3 + 77]
 			t1 = mem64[stack + frame.l3]
 			mem8[t1 + r_s1] = t0
-			// @loc quic.hydro:1910
+			// @loc quic.hydro:1998
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			// @loc quic.hydro:1911
-			t0 = mem8[r_s3 + 53]
+			// @loc quic.hydro:1999
+			t0 = mem8[r_s3 + 77]
 			if t0 >u 0 then
-				// @loc quic.hydro:1912
+				// @loc quic.hydro:2000
+				t0 := r_s1
+				t1 = mem64[stack + frame.l3]
+				t0 += t1
+				a0 := t0
+				t0 := r_s3
+				t0 += 80
+				mem64[stack + frame.e0] = t0
+				t0 = 0
+				t1 = mem64[stack + frame.e0]
+				t0 += t1
+				a1 := t0
+				t0 = mem8[r_s3 + 77]
+				a2 := t0
+				invoke mem.copy
+				t0 := r0
+				// @loc quic.hydro:2001
+				t0 = mem8[r_s3 + 77]
+				t1 := t0
+				t0 := r_s1
+				t0 += t1
+				r_s1 := t0
+			end
+			// @loc quic.hydro:2003
+			t0 = mem8[r_s3 + 76]
+			t1 = mem64[stack + frame.l3]
+			mem8[t1 + r_s1] = t0
+			// @loc quic.hydro:2004
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc quic.hydro:2005
+			t0 = mem8[r_s3 + 76]
+			if t0 >u 0 then
+				// @loc quic.hydro:2006
 				t0 := r_s1
 				t1 = mem64[stack + frame.l3]
 				t0 += t1
@@ -11649,69 +12139,35 @@ _emit_space_pkt:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				t0 = mem8[r_s3 + 53]
+				t0 = mem8[r_s3 + 76]
 				a2 := t0
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:1913
-				t0 = mem8[r_s3 + 53]
+				// @loc quic.hydro:2007
+				t0 = mem8[r_s3 + 76]
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc quic.hydro:1915
-			t0 = mem8[r_s3 + 52]
-			t1 = mem64[stack + frame.l3]
-			mem8[t1 + r_s1] = t0
-			// @loc quic.hydro:1916
-			t0 := r_s1
-			t0 += 1
-			r_s1 := t0
-			// @loc quic.hydro:1917
-			t0 = mem8[r_s3 + 52]
-			if t0 >u 0 then
-				// @loc quic.hydro:1918
-				t0 := r_s1
-				t1 = mem64[stack + frame.l3]
-				t0 += t1
-				a0 := t0
-				t0 := r_s3
-				t0 += 32
-				mem64[stack + frame.e0] = t0
-				t0 = 0
-				t1 = mem64[stack + frame.e0]
-				t0 += t1
-				a1 := t0
-				t0 = mem8[r_s3 + 52]
-				a2 := t0
-				invoke mem.copy
-				t0 := r0
-				// @loc quic.hydro:1919
-				t0 = mem8[r_s3 + 52]
-				t1 := t0
-				t0 := r_s1
-				t0 += t1
-				r_s1 := t0
-			end
-			// @loc quic.hydro:1921
+			// @loc quic.hydro:2009
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				// @loc quic.hydro:1922
+				// @loc quic.hydro:2010
 				t0 = 0
 				t1 = mem64[stack + frame.l3]
 				mem8[t1 + r_s1] = t0
-				// @loc quic.hydro:1923
+				// @loc quic.hydro:2011
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
 			end
-			// @loc quic.hydro:1925
+			// @loc quic.hydro:2013
 			t0 = mem64[stack + frame.l9]
 			t0 += r_s0
 			t0 += 16
 			r_s4 := t0
-			// @loc quic.hydro:1927
+			// @loc quic.hydro:2015
 			t0 := r_s4
 			t0 >>= 8
 			t0 &= 63
@@ -11719,7 +12175,7 @@ _emit_space_pkt:
 			t0 |= t1
 			t1 = mem64[stack + frame.l3]
 			mem8[t1 + r_s1] = t0
-			// @loc quic.hydro:1928
+			// @loc quic.hydro:2016
 			t0 := r_s1
 			t0 += 1
 			t1 = mem64[stack + frame.l3]
@@ -11729,15 +12185,15 @@ _emit_space_pkt:
 			t0 &= 255
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc quic.hydro:1929
+			// @loc quic.hydro:2017
 			t0 := r_s1
 			t0 += 2
 			r_s1 := t0
-			// @loc quic.hydro:1930
+			// @loc quic.hydro:2018
 			r_s2 := r_s1
-			goto .L222
-			.L220:
-			// @loc quic.hydro:1933
+			goto .L239
+			.L237:
+			// @loc quic.hydro:2021
 			t0 = mem8[r_s3 + 14]
 			t0 &= 1
 			t0 = zext8(t0)
@@ -11754,49 +12210,49 @@ _emit_space_pkt:
 			t0 |= t1
 			t1 = mem64[stack + frame.l3]
 			mem8[t1 + r_s1] = t0
-			// @loc quic.hydro:1934
+			// @loc quic.hydro:2022
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			// @loc quic.hydro:1935
-			t0 = mem8[r_s3 + 53]
+			// @loc quic.hydro:2023
+			t0 = mem8[r_s3 + 77]
 			if t0 >u 0 then
-				// @loc quic.hydro:1936
+				// @loc quic.hydro:2024
 				t0 := r_s1
 				t1 = mem64[stack + frame.l3]
 				t0 += t1
 				a0 := t0
 				t0 := r_s3
-				t0 += 56
+				t0 += 80
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				t0 = mem8[r_s3 + 53]
+				t0 = mem8[r_s3 + 77]
 				a2 := t0
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:1937
-				t0 = mem8[r_s3 + 53]
+				// @loc quic.hydro:2025
+				t0 = mem8[r_s3 + 77]
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
 				r_s1 := t0
 			end
-			// @loc quic.hydro:1939
+			// @loc quic.hydro:2027
 			r_s2 := r_s1
-			.L222:
-			// @loc quic.hydro:1942
+			.L239:
+			// @loc quic.hydro:2030
 			t0 = mem64[stack + frame.l9]
 			if t0 == 2 then
-				// @loc quic.hydro:1943
+				// @loc quic.hydro:2031
 				t0 = mem64[stack + frame.l8]
 				t0 >>= 8
 				t0 &= 255
 				t1 = mem64[stack + frame.l3]
 				mem8[t1 + r_s1] = t0
-				// @loc quic.hydro:1944
+				// @loc quic.hydro:2032
 				t0 := r_s1
 				t0 += 1
 				t1 = mem64[stack + frame.l3]
@@ -11806,18 +12262,18 @@ _emit_space_pkt:
 				t0 &= 255
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc quic.hydro:1945
+				// @loc quic.hydro:2033
 				t0 := r_s1
 				t0 += 2
 				r_s1 := t0
 			else
-				// @loc quic.hydro:1947
+				// @loc quic.hydro:2035
 				t0 = mem64[stack + frame.l8]
 				t0 >>= 24
 				t0 &= 255
 				t1 = mem64[stack + frame.l3]
 				mem8[t1 + r_s1] = t0
-				// @loc quic.hydro:1948
+				// @loc quic.hydro:2036
 				t0 := r_s1
 				t0 += 1
 				t1 = mem64[stack + frame.l3]
@@ -11828,7 +12284,7 @@ _emit_space_pkt:
 				t0 &= 255
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc quic.hydro:1949
+				// @loc quic.hydro:2037
 				t0 := r_s1
 				t0 += 2
 				t1 = mem64[stack + frame.l3]
@@ -11839,7 +12295,7 @@ _emit_space_pkt:
 				t0 &= 255
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc quic.hydro:1950
+				// @loc quic.hydro:2038
 				t0 := r_s1
 				t0 += 3
 				t1 = mem64[stack + frame.l3]
@@ -11849,28 +12305,28 @@ _emit_space_pkt:
 				t0 &= 255
 				t1 = mem64[stack + frame.e0]
 				mem8[t1] = t0
-				// @loc quic.hydro:1951
+				// @loc quic.hydro:2039
 				t0 := r_s1
 				t0 += 4
 				r_s1 := t0
 			end
-			// @loc quic.hydro:1954
+			// @loc quic.hydro:2042
 			t0 := r_s1
 			t0 += r_s0
 			t0 += 16
 			t1 = mem64[stack + frame.l4]
 			if t0 >u t1 then
-				// @loc quic.hydro:1955
+				// @loc quic.hydro:2043
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1957
+			// @loc quic.hydro:2045
 			t0 := r_s1
 			t1 = mem64[stack + frame.l3]
 			t0 += t1
 			a0 := t0
-			addr_stack @t0, frame.l10
+			addr_stack @t0, frame.l13
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -11879,7 +12335,7 @@ _emit_space_pkt:
 			a2 := r_s0
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1959
+			// @loc quic.hydro:2047
 			a0 = mem64[stack + frame.l5]
 			a1 = mem64[stack + frame.l8]
 			a2 = mem64[stack + frame.l3]
@@ -11903,12 +12359,12 @@ _emit_space_pkt:
 			invoke protect_packet
 			t0 := r0
 			r_s0 := t0
-			// @loc quic.hydro:1960
+			// @loc quic.hydro:2048
 			if r_s0 <s 0 then
 				r0 := r_s0
-				goto .L193
+				goto .L209
 			end
-			// @loc quic.hydro:1962
+			// @loc quic.hydro:2050
 			t0 = mem64[stack + frame.l6]
 			t1 = 17424
 			t0 += t1
@@ -11918,40 +12374,58 @@ _emit_space_pkt:
 			t0 += 1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:1963
-			addr_stack @t0, frame.l13
+			// @loc quic.hydro:2051
+			t0 = mem32[r_s3]
+			if t0 ~= 2 then
+				goto .L240
+			end
+			t0 = mem8[r_s3 + 16]
+			if t0 ~= 0 then
+				goto .L240
+			end
+			// @loc quic.hydro:2052
+			t0 = mem64[r_s3 + 32]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			mem64[r_s3 + 32] = t0
+			.L240:
+			// @loc quic.hydro:2054
+			addr_stack @t0, frame.l16
 			t0 += 2
 			t1 := t0
-			t0 = mem64[stack + frame.l12]
+			t0 = mem64[stack + frame.l15]
 			mem8[t1] = t0
-			// @loc quic.hydro:1964
-			addr_stack @t0, frame.l13
+			// @loc quic.hydro:2055
+			addr_stack @t0, frame.l16
 			t0 += 24
 			t1 := t0
 			t0 := r_s0
 			mem32[t1] = t0
-			// @loc quic.hydro:1965
-			t0 = mem64[stack + frame.l12]
+			// @loc quic.hydro:2056
+			t0 = mem64[stack + frame.l15]
 			if t0 ~= 0 then
-				// @loc quic.hydro:1966
+				// @loc quic.hydro:2057
 				a0 := r_s3
-				addr_stack @t0, frame.l13
+				addr_stack @t0, frame.l16
 				a1 := t0
 				invoke _track_sent_pkt
 			end
-			// @loc quic.hydro:1968
+			// @loc quic.hydro:2059
 			r0 := r_s0
-			.L193:
+			.L209:
 		end
 		ret
 	end
 
-// @hydro-local client_init conn *QuicConn quic.hydro 1975 1 0 0 8 7
-// @hydro-local client_init cfg const*QuicClientCfg quic.hydro 1975 1 1 0 8 7
-// @hydro-local client_init tp_len isize quic.hydro 1993 1 2 0 8 6
-// @hydro-local client_init io tls.Tls13Io quic.hydro 2010 0 0 16 48 2
-// @hydro-local client_init rc i64 quic.hydro 2017 1 1 0 8 6
-// @loc quic.hydro:1975
+// @hydro-local client_init conn *QuicConn quic.hydro 2066 1 0 0 8 7
+// @hydro-local client_init cfg const*QuicClientCfg quic.hydro 2066 1 1 0 8 7
+// @hydro-local client_init tp_len isize quic.hydro 2084 1 2 0 8 6
+// @hydro-local client_init io tls.Tls13Io quic.hydro 2101 0 0 16 48 2
+// @hydro-local client_init rc i64 quic.hydro 2108 1 1 0 8 6
+// @loc quic.hydro:2066
 align 4
 client_init:
 	do
@@ -11962,21 +12436,21 @@ client_init:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64, l3: u8[48], xargs: u64[2]), outargs 48, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc quic.hydro:1976
+			// @loc quic.hydro:2067
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L225
+				goto .L243
 			end
 			t0 := r_s1
 			if t0 ~= 0 then
-				goto .L224
+				goto .L242
 			end
-			.L225:
-			// @loc quic.hydro:1977
+			.L243:
+			// @loc quic.hydro:2068
 			r0 = 0
-			goto .L223
-			.L224:
-			// @loc quic.hydro:1979
+			goto .L241
+			.L242:
+			// @loc quic.hydro:2070
 			a0 := r_s0
 			a1 = 1
 			t0 = mem64[r_s1 + 96]
@@ -12006,40 +12480,24 @@ client_init:
 				mov x5, @t0
 			end
 			invoke _conn_init_common
-			// @loc quic.hydro:1981
+			// @loc quic.hydro:2072
 			t0 := r_s1
 			t0 = mem64[t0 + 48]
 			if t0 == 0 then
 				r0 = 0
-				goto .L223
+				goto .L241
 			end
-			// @loc quic.hydro:1982
+			// @loc quic.hydro:2073
 			t0 := r_s0
-			t0 += 696
+			t0 += 720
 			a0 := t0
 			t0 := r_s1
 			t0 = mem64[t0 + 48]
 			a1 := t0
 			invoke csprng.init
-			// @loc quic.hydro:1983
+			// @loc quic.hydro:2074
 			t0 := r_s0
-			t0 += 696
-			a0 := t0
-			t0 := r_s0
-			t0 += 32
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a1 := t0
-			a2 = 8
-			invoke csprng.fill_bytes
-			// @loc quic.hydro:1984
-			t0 = 8
-			mem8[r_s0 + 52] = t0
-			// @loc quic.hydro:1985
-			t0 := r_s0
-			t0 += 696
+			t0 += 720
 			a0 := t0
 			t0 := r_s0
 			t0 += 56
@@ -12050,19 +12508,35 @@ client_init:
 			a1 := t0
 			a2 = 8
 			invoke csprng.fill_bytes
-			// @loc quic.hydro:1986
+			// @loc quic.hydro:2075
 			t0 = 8
-			mem8[r_s0 + 53] = t0
-			// @loc quic.hydro:1987
+			mem8[r_s0 + 76] = t0
+			// @loc quic.hydro:2076
 			t0 := r_s0
-			t0 += 76
+			t0 += 720
+			a0 := t0
+			t0 := r_s0
+			t0 += 80
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 = 8
+			invoke csprng.fill_bytes
+			// @loc quic.hydro:2077
+			t0 = 8
+			mem8[r_s0 + 77] = t0
+			// @loc quic.hydro:2078
+			t0 := r_s0
+			t0 += 100
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
 			t0 := r_s0
-			t0 += 56
+			t0 += 80
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -12071,12 +12545,12 @@ client_init:
 			a2 = 8
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1988
+			// @loc quic.hydro:2079
 			t0 = 8
-			mem8[r_s0 + 54] = t0
-			// @loc quic.hydro:1991
+			mem8[r_s0 + 78] = t0
+			// @loc quic.hydro:2082
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			t0 += 72
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -12084,7 +12558,7 @@ client_init:
 			t0 += t1
 			a0 := t0
 			t0 := r_s0
-			t0 += 32
+			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -12093,19 +12567,19 @@ client_init:
 			a2 = 8
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1992
+			// @loc quic.hydro:2083
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			t0 += 92
 			t1 := t0
 			t0 = 8
 			mem8[t1] = t0
-			// @loc quic.hydro:1993
+			// @loc quic.hydro:2084
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			a0 := t0
 			t0 := r_s0
-			t0 += 96
+			t0 += 120
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -12115,72 +12589,72 @@ client_init:
 			invoke tp_encode
 			t0 := r0
 			r_s2 := t0
-			// @loc quic.hydro:1994
+			// @loc quic.hydro:2085
 			if r_s2 <s 0 then
 				r0 = 0
-				goto .L223
+				goto .L241
 			end
-			// @loc quic.hydro:1995
+			// @loc quic.hydro:2086
 			t0 := r_s2
-			mem32[r_s0 + 256] = t0
-			// @loc quic.hydro:1998
+			mem32[r_s0 + 280] = t0
+			// @loc quic.hydro:2089
 			t0 := r_s0
-			t0 += 504
+			t0 += 528
 			a0 := t0
 			t0 := r_s1
 			a1 := t0
 			a2 = 96
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:1999
+			// @loc quic.hydro:2090
 			t0 := r_s0
-			t0 += 504
+			t0 += 528
 			t0 += 80
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 += 96
+			t0 += 120
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:2000
+			// @loc quic.hydro:2091
 			t0 := r_s0
-			t0 += 504
+			t0 += 528
 			t0 += 88
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc quic.hydro:2002
+			// @loc quic.hydro:2093
 			t0 := r_s0
-			t0 += 744
+			t0 += 768
 			a0 := t0
 			t0 := r_s0
-			t0 += 504
+			t0 += 528
 			a1 := t0
 			invoke tls.client_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L226
+				goto .L244
 			end
-			// @loc quic.hydro:2003
+			// @loc quic.hydro:2094
 			r0 = 0
-			goto .L223
-			.L226:
-			// @loc quic.hydro:2005
+			goto .L241
+			.L244:
+			// @loc quic.hydro:2096
 			t0 := r_s0
-			t0 += 56
+			t0 += 80
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a0 := t0
-			t0 = mem8[r_s0 + 53]
+			t0 = mem8[r_s0 + 77]
 			a1 := t0
 			a2 = 1
 			t0 := r_s0
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -12190,7 +12664,7 @@ client_init:
 			t0 += t1
 			a3 := t0
 			t0 := r_s0
-			t1 = 35704
+			t1 = 35728
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -12208,18 +12682,18 @@ client_init:
 			invoke derive_initial_keys
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L227
+				goto .L245
 			end
-			// @loc quic.hydro:2006
+			// @loc quic.hydro:2097
 			r0 = 0
-			goto .L223
-			.L227:
-			// @loc quic.hydro:2010
-			// @loc quic.hydro:2011
+			goto .L241
+			.L245:
+			// @loc quic.hydro:2101
+			// @loc quic.hydro:2102
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 = 0
@@ -12233,39 +12707,39 @@ client_init:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc quic.hydro:2012
+			// @loc quic.hydro:2103
 			addr_stack @t0, frame.l3
 			t0 += 8
 			t1 := t0
 			t0 = 8192
 			mem64[t1] = t0
-			// @loc quic.hydro:2013
+			// @loc quic.hydro:2104
 			addr_stack @t0, frame.l3
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:2014
+			// @loc quic.hydro:2105
 			addr_stack @t0, frame.l3
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:2015
+			// @loc quic.hydro:2106
 			addr_stack @t0, frame.l3
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:2016
+			// @loc quic.hydro:2107
 			addr_stack @t0, frame.l3
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc quic.hydro:2017
+			// @loc quic.hydro:2108
 			t0 := r_s0
-			t0 += 744
+			t0 += 768
 			a0 := t0
 			a1 = 0
 			t0 = 0
@@ -12282,23 +12756,23 @@ client_init:
 			invoke tls.feed_hs_raw
 			t0 := r0
 			r_s1 := t0
-			// @loc quic.hydro:2018
+			// @loc quic.hydro:2109
 			if r_s1 <s 0 then
-				goto .L229
+				goto .L247
 			end
 			addr_stack @t0, frame.l3
 			t0 = mem64[t0 + 16]
 			if t0 ~= 0 then
-				goto .L228
+				goto .L246
 			end
-			.L229:
-			// @loc quic.hydro:2019
+			.L247:
+			// @loc quic.hydro:2110
 			r0 = 0
-			goto .L223
-			.L228:
-			// @loc quic.hydro:2021
+			goto .L241
+			.L246:
+			// @loc quic.hydro:2112
 			t0 := r_s0
-			t1 = 35968
+			t1 = 35992
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -12313,19 +12787,19 @@ client_init:
 			t0 = mem64[t0 + 16]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc quic.hydro:2022
+			// @loc quic.hydro:2113
 			t0 = 1
 			mem32[r_s0 + 4] = t0
-			// @loc quic.hydro:2023
+			// @loc quic.hydro:2114
 			r0 = 1
-			.L223:
+			.L241:
 		end
 		ret
 	end
 
-// @hydro-local server_init conn *QuicConn quic.hydro 2026 1 1 0 8 7
-// @hydro-local server_init cfg const*QuicServerCfg quic.hydro 2026 1 0 0 8 7
-// @loc quic.hydro:2026
+// @hydro-local server_init conn *QuicConn quic.hydro 2117 1 1 0 8 7
+// @hydro-local server_init cfg const*QuicServerCfg quic.hydro 2117 1 0 0 8 7
+// @loc quic.hydro:2117
 align 4
 server_init:
 	do
@@ -12336,21 +12810,21 @@ server_init:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, xargs: u64[2]), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc quic.hydro:2027
+			// @loc quic.hydro:2118
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L232
+				goto .L250
 			end
 			t0 := r_s0
 			if t0 ~= 0 then
-				goto .L231
+				goto .L249
 			end
-			.L232:
-			// @loc quic.hydro:2028
+			.L250:
+			// @loc quic.hydro:2119
 			r0 = 0
-			goto .L230
-			.L231:
-			// @loc quic.hydro:2030
+			goto .L248
+			.L249:
+			// @loc quic.hydro:2121
 			a0 := r_s1
 			a1 = 2
 			t0 = mem64[r_s0 + 96]
@@ -12380,27 +12854,27 @@ server_init:
 				mov x5, @t0
 			end
 			invoke _conn_init_common
-			// @loc quic.hydro:2032
+			// @loc quic.hydro:2123
 			t0 := r_s0
 			t0 = mem64[t0 + 32]
 			if t0 == 0 then
 				r0 = 0
-				goto .L230
+				goto .L248
 			end
-			// @loc quic.hydro:2033
+			// @loc quic.hydro:2124
 			t0 := r_s1
-			t0 += 696
+			t0 += 720
 			a0 := t0
 			t0 := r_s0
 			t0 = mem64[t0 + 32]
 			a1 := t0
 			invoke csprng.init
-			// @loc quic.hydro:2034
+			// @loc quic.hydro:2125
 			t0 := r_s1
-			t0 += 696
+			t0 += 720
 			a0 := t0
 			t0 := r_s1
-			t0 += 32
+			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -12408,33 +12882,33 @@ server_init:
 			a1 := t0
 			a2 = 8
 			invoke csprng.fill_bytes
-			// @loc quic.hydro:2035
+			// @loc quic.hydro:2126
 			t0 = 8
-			mem8[r_s1 + 52] = t0
-			// @loc quic.hydro:2037
+			mem8[r_s1 + 76] = t0
+			// @loc quic.hydro:2128
 			t0 := r_s1
-			t0 += 600
+			t0 += 624
 			a0 := t0
 			t0 := r_s0
 			a1 := t0
 			a2 = 96
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:2038
+			// @loc quic.hydro:2129
 			t0 = 0
 			mem32[r_s1 + 4] = t0
-			// @loc quic.hydro:2039
+			// @loc quic.hydro:2130
 			r0 = 1
-			.L230:
+			.L248:
 		end
 		ret
 	end
 
-// @hydro-local open_stream conn *QuicConn quic.hydro 2042 1 0 0 8 7
-// @hydro-local open_stream bidi bool quic.hydro 2042 1 2 0 1 7
-// @hydro-local open_stream sid u64 quic.hydro 2047 1 1 0 8 6
-// @hydro-local open_stream idx i32 quic.hydro 2055 1 0 0 4 6
-// @loc quic.hydro:2042
+// @hydro-local open_stream conn *QuicConn quic.hydro 2133 1 0 0 8 7
+// @hydro-local open_stream bidi bool quic.hydro 2133 1 2 0 1 7
+// @hydro-local open_stream sid u64 quic.hydro 2138 1 1 0 8 6
+// @hydro-local open_stream idx i32 quic.hydro 2146 1 0 0 4 6
+// @loc quic.hydro:2133
 align 4
 open_stream:
 	do
@@ -12445,109 +12919,109 @@ open_stream:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s2 := a1
-			// @loc quic.hydro:2043
+			// @loc quic.hydro:2134
 			t0 := r_s0
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L233
+				goto .L251
 			end
-			// @loc quic.hydro:2044
+			// @loc quic.hydro:2135
 			t0 = mem32[r_s0 + 4]
 			if t0 == 4 then
-				goto .L235
+				goto .L253
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 3 then
-				goto .L234
+				goto .L252
 			end
-			.L235:
+			.L253:
 			movi @t0, 18446744073709551606
 			r0 := t0
-			goto .L233
-			.L234:
-			// @loc quic.hydro:2045
+			goto .L251
+			.L252:
+			// @loc quic.hydro:2136
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 2 then
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L233
+				goto .L251
 			end
-			// @loc quic.hydro:2047
+			// @loc quic.hydro:2138
 			r_s1 = 0
-			// @loc quic.hydro:2048
+			// @loc quic.hydro:2139
 			if r_s2 ~= 0 then
-				// @loc quic.hydro:2049
+				// @loc quic.hydro:2140
 				t0 := r_s0
-				movi @t1, 228544
+				movi @t1, 228568
 				t0 += t1
 				t0 = mem64[t0]
 				r_s1 := t0
-				// @loc quic.hydro:2050
+				// @loc quic.hydro:2141
 				t0 := r_s0
-				movi @t1, 228544
+				movi @t1, 228568
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 228544
+				movi @t1, 228568
 				t0 += t1
 				t0 = mem64[t0]
 				t0 += 4
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:2052
+				// @loc quic.hydro:2143
 				t0 := r_s0
-				movi @t1, 228552
+				movi @t1, 228576
 				t0 += t1
 				t0 = mem64[t0]
 				r_s1 := t0
-				// @loc quic.hydro:2053
+				// @loc quic.hydro:2144
 				t0 := r_s0
-				movi @t1, 228552
+				movi @t1, 228576
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 228552
+				movi @t1, 228576
 				t0 += t1
 				t0 = mem64[t0]
 				t0 += 4
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:2055
+			// @loc quic.hydro:2146
 			a0 := r_s0
 			a1 := r_s1
 			invoke _alloc_stream
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc quic.hydro:2056
+			// @loc quic.hydro:2147
 			if r_s0 <s 0 then
 				movi @t0, 18446744073709551607
 				r0 := t0
-				goto .L233
+				goto .L251
 			end
-			// @loc quic.hydro:2057
+			// @loc quic.hydro:2148
 			t0 := r_s1
 			r0 := t0
-			.L233:
+			.L251:
 		end
 		ret
 	end
 
-// @hydro-local stream_write conn *QuicConn quic.hydro 2060 1 0 0 8 7
-// @hydro-local stream_write stream_id u64 quic.hydro 2060 1 1 0 8 7
-// @hydro-local stream_write data const*u8 quic.hydro 2060 0 0 16 8 3
-// @hydro-local stream_write len usize quic.hydro 2060 1 4 0 8 7
-// @hydro-local stream_write fin bool quic.hydro 2060 0 0 24 1 3
-// @hydro-local stream_write idx i32 quic.hydro 2066 1 1 0 4 6
-// @hydro-local stream_write st *QuicStream quic.hydro 2068 1 1 0 8 6
-// @hydro-local stream_write avail usize quic.hydro 2071 1 2 0 8 6
-// @hydro-local stream_write fc_avail usize quic.hydro 2073 1 3 0 8 6
-// @hydro-local stream_write c_avail usize quic.hydro 2079 1 3 0 8 6
-// @hydro-local stream_write take usize quic.hydro 2085 1 3 0 8 6
-// @loc quic.hydro:2060
+// @hydro-local stream_write conn *QuicConn quic.hydro 2151 1 0 0 8 7
+// @hydro-local stream_write stream_id u64 quic.hydro 2151 1 1 0 8 7
+// @hydro-local stream_write data const*u8 quic.hydro 2151 0 0 16 8 3
+// @hydro-local stream_write len usize quic.hydro 2151 1 4 0 8 7
+// @hydro-local stream_write fin bool quic.hydro 2151 0 0 24 1 3
+// @hydro-local stream_write idx i32 quic.hydro 2157 1 1 0 4 6
+// @hydro-local stream_write st *QuicStream quic.hydro 2159 1 1 0 8 6
+// @hydro-local stream_write avail usize quic.hydro 2162 1 2 0 8 6
+// @hydro-local stream_write fc_avail usize quic.hydro 2164 1 3 0 8 6
+// @hydro-local stream_write c_avail usize quic.hydro 2170 1 3 0 8 6
+// @hydro-local stream_write take usize quic.hydro 2176 1 3 0 8 6
+// @loc quic.hydro:2151
 align 4
 stream_write:
 	do
@@ -12568,62 +13042,62 @@ stream_write:
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
 			r_s4 := a3
-			// @loc quic.hydro:2061
+			// @loc quic.hydro:2152
 			t0 := r_s0
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L236
+				goto .L254
 			end
-			// @loc quic.hydro:2062
+			// @loc quic.hydro:2153
 			if r_s4 <=u 0 then
-				goto .L237
+				goto .L255
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L237
+				goto .L255
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L236
-			.L237:
-			// @loc quic.hydro:2063
+			goto .L254
+			.L255:
+			// @loc quic.hydro:2154
 			t0 = mem32[r_s0 + 4]
 			if t0 == 4 then
-				goto .L239
+				goto .L257
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 3 then
-				goto .L238
+				goto .L256
 			end
-			.L239:
+			.L257:
 			movi @t0, 18446744073709551606
 			r0 := t0
-			goto .L236
-			.L238:
-			// @loc quic.hydro:2064
+			goto .L254
+			.L256:
+			// @loc quic.hydro:2155
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 2 then
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L236
+				goto .L254
 			end
-			// @loc quic.hydro:2066
+			// @loc quic.hydro:2157
 			a0 := r_s0
 			a1 := r_s1
 			invoke _find_stream
 			t0 := r0
 			t0 = sext32(t0)
 			r_s1 := t0
-			// @loc quic.hydro:2067
+			// @loc quic.hydro:2158
 			if r_s1 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L236
+				goto .L254
 			end
-			// @loc quic.hydro:2068
+			// @loc quic.hydro:2159
 			t0 := r_s0
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -12632,31 +13106,31 @@ stream_write:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:2069
+			// @loc quic.hydro:2160
 			t0 = mem8[r_s1 + 1]
 			if t0 ~= 0 then
-				goto .L241
+				goto .L259
 			end
 			t0 = mem8[r_s1 + 5]
 			if t0 == 0 then
-				goto .L240
+				goto .L258
 			end
-			.L241:
+			.L259:
 			movi @t0, 18446744073709551610
 			r0 := t0
-			goto .L236
-			.L240:
-			// @loc quic.hydro:2071
+			goto .L254
+			.L258:
+			// @loc quic.hydro:2162
 			t0 = mem32[r_s1 + 16]
 			t1 := t0
 			t0 = 4096
 			t0 -= t1
 			r_s2 := t0
-			// @loc quic.hydro:2072
+			// @loc quic.hydro:2163
 			t0 = mem32[r_s1 + 16]
 			t1 = mem64[r_s1 + 40]
 			if t0 <u t1 then
-				// @loc quic.hydro:2073
+				// @loc quic.hydro:2164
 				t0 = mem64[r_s1 + 40]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s1 + 16]
@@ -12664,58 +13138,58 @@ stream_write:
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
 				r_s3 := t0
-				// @loc quic.hydro:2074
+				// @loc quic.hydro:2165
 				if r_s3 <u r_s2 then
 					r_s2 := r_s3
 				end
 			else
-				// @loc quic.hydro:2076
+				// @loc quic.hydro:2167
 				r_s2 = 0
 			end
-			// @loc quic.hydro:2078
+			// @loc quic.hydro:2169
 			t0 := r_s0
-			movi @t1, 228568
+			movi @t1, 228592
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			movi @t1, 228560
+			movi @t1, 228584
 			t0 += t1
 			t0 = mem64[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				// @loc quic.hydro:2079
+				// @loc quic.hydro:2170
 				t0 := r_s0
-				movi @t1, 228560
+				movi @t1, 228584
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 228568
+				movi @t1, 228592
 				t0 += t1
 				t0 = mem64[t0]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
 				r_s3 := t0
-				// @loc quic.hydro:2080
+				// @loc quic.hydro:2171
 				if r_s3 <u r_s2 then
 					r_s2 := r_s3
 				end
 			else
-				// @loc quic.hydro:2082
+				// @loc quic.hydro:2173
 				r_s2 = 0
 			end
-			// @loc quic.hydro:2085
+			// @loc quic.hydro:2176
 			r_s3 := r_s4
-			// @loc quic.hydro:2086
+			// @loc quic.hydro:2177
 			if r_s3 >u r_s2 then
 				r_s3 := r_s2
 			end
-			// @loc quic.hydro:2087
+			// @loc quic.hydro:2178
 			if r_s3 >u 0 then
-				// @loc quic.hydro:2088
+				// @loc quic.hydro:2179
 				t0 := r_s1
 				t0 += 56
 				mem64[stack + frame.e0] = t0
@@ -12727,7 +13201,7 @@ stream_write:
 				a2 := r_s3
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:2089
+				// @loc quic.hydro:2180
 				t0 = mem32[r_s1 + 16]
 				mem64[stack + frame.e0] = t0
 				t0:32 := r_s3:32
@@ -12735,13 +13209,13 @@ stream_write:
 				t0 = mem64[stack + frame.e0]
 				t0:32 += t1:32
 				mem32[r_s1 + 16] = t0
-				// @loc quic.hydro:2090
+				// @loc quic.hydro:2181
 				t0 := r_s0
-				movi @t1, 228568
+				movi @t1, 228592
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 228568
+				movi @t1, 228592
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e1] = t0
@@ -12752,30 +13226,30 @@ stream_write:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:2092
+			// @loc quic.hydro:2183
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
-				goto .L242
+				goto .L260
 			end
 			if r_s3 ~= r_s4 then
-				goto .L242
+				goto .L260
 			end
-			// @loc quic.hydro:2093
+			// @loc quic.hydro:2184
 			t0 = 1
 			mem8[r_s1 + 1] = t0
-			.L242:
-			// @loc quic.hydro:2095
+			.L260:
+			// @loc quic.hydro:2186
 			t0 := r_s3
 			r0 := t0
-			.L236:
+			.L254:
 		end
 		ret
 	end
 
-// @hydro-local stream_has_data conn const*QuicConn quic.hydro 2098 2 0 0 8 7
-// @hydro-local stream_has_data stream_id u64 quic.hydro 2098 2 1 0 8 7
-// @hydro-local stream_has_data i usize quic.hydro 2100 2 3 0 8 6
-// @loc quic.hydro:2098
+// @hydro-local stream_has_data conn const*QuicConn quic.hydro 2189 2 0 0 8 7
+// @hydro-local stream_has_data stream_id u64 quic.hydro 2189 2 1 0 8 7
+// @hydro-local stream_has_data i usize quic.hydro 2191 2 3 0 8 6
+// @loc quic.hydro:2189
 align 4
 stream_has_data:
 	do
@@ -12784,22 +13258,22 @@ stream_has_data:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
 		frame locals(e0: u64, e1: u64), align 16
-			// @loc quic.hydro:2099
+			// @loc quic.hydro:2190
 			t0 := r_s5
 			if t0 == 0 then
 				r0 = 0
-				goto .L243
+				goto .L261
 			end
-			// @loc quic.hydro:2100
+			// @loc quic.hydro:2191
 			r_s8 = 0
-			// @loc quic.hydro:2101
-			.L244:
+			// @loc quic.hydro:2192
+			.L262:
 			if r_s8 >=u 16 then
-				goto .L245
+				goto .L263
 			end
-			// @loc quic.hydro:2102
+			// @loc quic.hydro:2193
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -12809,10 +13283,10 @@ stream_has_data:
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L246
+				goto .L264
 			end
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -12822,11 +13296,11 @@ stream_has_data:
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			if t0 ~= r_s6 then
-				goto .L246
+				goto .L264
 			end
-			// @loc quic.hydro:2103
+			// @loc quic.hydro:2194
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -12837,7 +13311,7 @@ stream_has_data:
 			t0 = mem32[t0 + 28]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
@@ -12849,13 +13323,13 @@ stream_has_data:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				// @loc quic.hydro:2104
+				// @loc quic.hydro:2195
 				r0 = 1
-				goto .L243
+				goto .L261
 			end
-			// @loc quic.hydro:2106
+			// @loc quic.hydro:2197
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -12865,10 +13339,10 @@ stream_has_data:
 			t0 += t1
 			t0 = mem8[t0 + 3]
 			if t0 == 0 then
-				goto .L247
+				goto .L265
 			end
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -12879,7 +13353,7 @@ stream_has_data:
 			t0 = mem32[t0 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s5
-			movi @t1, 88384
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e1] = t0
 			t0 := r_s8
@@ -12891,39 +13365,39 @@ stream_has_data:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				goto .L247
+				goto .L265
 			end
-			// @loc quic.hydro:2107
+			// @loc quic.hydro:2198
 			r0 = 1
-			goto .L243
-			.L247:
-			// @loc quic.hydro:2109
+			goto .L261
+			.L265:
+			// @loc quic.hydro:2200
 			r0 = 0
-			goto .L243
-			.L246:
-			// @loc quic.hydro:2111
+			goto .L261
+			.L264:
+			// @loc quic.hydro:2202
 			t0 := r_s8
 			t0 += 1
 			r_s8 := t0
-			goto .L244
-			.L245:
-			// @loc quic.hydro:2113
+			goto .L262
+			.L263:
+			// @loc quic.hydro:2204
 			r0 = 0
-			.L243:
+			.L261:
 		end
 		ret
 	end
 
-// @hydro-local stream_read conn *QuicConn quic.hydro 2116 1 0 0 8 7
-// @hydro-local stream_read stream_id u64 quic.hydro 2116 1 1 0 8 7
-// @hydro-local stream_read out *u8 quic.hydro 2116 1 4 0 8 7
-// @hydro-local stream_read cap usize quic.hydro 2116 1 3 0 8 7
-// @hydro-local stream_read out_fin *u8 quic.hydro 2116 1 2 0 8 7
-// @hydro-local stream_read idx i32 quic.hydro 2121 1 1 0 4 6
-// @hydro-local stream_read st *QuicStream quic.hydro 2123 1 0 0 8 6
-// @hydro-local stream_read avail usize quic.hydro 2125 1 1 0 8 6
-// @hydro-local stream_read take usize quic.hydro 2126 1 1 0 8 6
-// @loc quic.hydro:2116
+// @hydro-local stream_read conn *QuicConn quic.hydro 2207 1 2 0 8 7
+// @hydro-local stream_read stream_id u64 quic.hydro 2207 1 0 0 8 7
+// @hydro-local stream_read out *u8 quic.hydro 2207 0 0 8 8 3
+// @hydro-local stream_read cap usize quic.hydro 2207 1 4 0 8 7
+// @hydro-local stream_read out_fin *u8 quic.hydro 2207 1 3 0 8 7
+// @hydro-local stream_read idx i32 quic.hydro 2212 0 0 16 4 2
+// @hydro-local stream_read st *QuicStream quic.hydro 2214 1 0 0 8 6
+// @hydro-local stream_read avail usize quic.hydro 2216 1 1 0 8 6
+// @hydro-local stream_read take usize quic.hydro 2217 1 1 0 8 6
+// @loc quic.hydro:2207
 align 4
 stream_read:
 	do
@@ -12938,75 +13412,75 @@ stream_read:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64), align 16
-			r_s2 := t0
-			r_s0 := a0
-			r_s1 := a1
-			r_s4 := a2
-			r_s3 := a3
-			// @loc quic.hydro:2117
-			t0 := r_s0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64), align 16
+			r_s3 := t0
+			r_s2 := a0
+			r_s0 := a1
+			mem64[stack + frame.l2] = a2
+			r_s4 := a3
+			// @loc quic.hydro:2208
+			t0 := r_s2
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L248
+				goto .L266
 			end
-			// @loc quic.hydro:2118
-			if r_s3 <=u 0 then
-				goto .L249
+			// @loc quic.hydro:2209
+			if r_s4 <=u 0 then
+				goto .L267
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L249
+				goto .L267
 			end
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L248
-			.L249:
-			// @loc quic.hydro:2119
-			t0 := r_s2
+			goto .L266
+			.L267:
+			// @loc quic.hydro:2210
+			t0 := r_s3
 			if t0 ~= 0 then
 				t0 = 0
-				mem8[r_s2] = t0
+				mem8[r_s3] = t0
 			end
-			// @loc quic.hydro:2121
-			a0 := r_s0
-			a1 := r_s1
+			// @loc quic.hydro:2212
+			a0 := r_s2
+			a1 := r_s0
 			invoke _find_stream
 			t0 := r0
 			t0 = sext32(t0)
-			r_s1 := t0
-			// @loc quic.hydro:2122
-			if r_s1 <s 0 then
+			mem64[stack + frame.l5] = t0
+			// @loc quic.hydro:2213
+			if t0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L248
+				goto .L266
 			end
-			// @loc quic.hydro:2123
-			t0 := r_s0
-			movi @t1, 88384
+			// @loc quic.hydro:2214
+			t0 := r_s2
+			movi @t1, 88408
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s1
+			t0 = mem64[stack + frame.l5]
 			t1 = 8760
 			t0 *= t1
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc quic.hydro:2125
+			// @loc quic.hydro:2216
 			t0 = mem32[r_s0 + 28]
 			t1 = mem32[r_s0 + 24]
 			t0:32 -= t1:32
 			r_s1 := t0
-			// @loc quic.hydro:2126
-			// @loc quic.hydro:2127
-			if r_s1 >u r_s3 then
-				r_s1 := r_s3
+			// @loc quic.hydro:2217
+			// @loc quic.hydro:2218
+			if r_s1 >u r_s4 then
+				r_s1 := r_s4
 			end
-			// @loc quic.hydro:2128
+			// @loc quic.hydro:2219
 			if r_s1 >u 0 then
-				// @loc quic.hydro:2129
-				a0 := r_s4
+				// @loc quic.hydro:2220
+				a0 = mem64[stack + frame.l2]
 				t0 := r_s0
 				t1 = 4152
 				t0 += t1
@@ -13018,7 +13492,7 @@ stream_read:
 				a2 := r_s1
 				invoke mem.copy
 				t0 := r0
-				// @loc quic.hydro:2130
+				// @loc quic.hydro:2221
 				t0 = mem32[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
 				t0:32 := r_s1:32
@@ -13027,37 +13501,42 @@ stream_read:
 				t0:32 += t1:32
 				mem32[r_s0 + 24] = t0
 			end
-			// @loc quic.hydro:2132
+			// @loc quic.hydro:2223
 			t0 = mem8[r_s0 + 3]
 			if t0 == 0 then
-				goto .L250
+				goto .L268
 			end
 			t0 = mem32[r_s0 + 24]
 			t1 = mem32[r_s0 + 32]
 			if t0 <u t1 then
-				goto .L250
+				goto .L268
 			end
-			// @loc quic.hydro:2133
-			t0 := r_s2
+			// @loc quic.hydro:2224
+			t0 := r_s3
 			if t0 ~= 0 then
 				t0 = 1
-				mem8[r_s2] = t0
+				mem8[r_s3] = t0
 			end
-			.L250:
-			// @loc quic.hydro:2135
+			.L268:
+			// @loc quic.hydro:2226
+			a0 := r_s2
+			t0 = mem64[stack + frame.l5]
+			a1 := t0
+			invoke _maybe_reclaim_stream
+			// @loc quic.hydro:2227
 			t0 := r_s1
 			r0 := t0
-			.L248:
+			.L266:
 		end
 		ret
 	end
 
-// @hydro-local poll_tx conn *QuicConn quic.hydro 2138 1 1 0 8 7
-// @hydro-local poll_tx now_ms u64 quic.hydro 2138 1 3 0 8 7
-// @hydro-local poll_tx out_dgram *u8 quic.hydro 2138 1 2 0 8 7
-// @hydro-local poll_tx cap usize quic.hydro 2138 1 4 0 8 7
-// @hydro-local poll_tx n isize quic.hydro 2147 1 0 0 8 6
-// @loc quic.hydro:2138
+// @hydro-local poll_tx conn *QuicConn quic.hydro 2230 1 1 0 8 7
+// @hydro-local poll_tx now_ms u64 quic.hydro 2230 1 3 0 8 7
+// @hydro-local poll_tx out_dgram *u8 quic.hydro 2230 1 2 0 8 7
+// @hydro-local poll_tx cap usize quic.hydro 2230 1 4 0 8 7
+// @hydro-local poll_tx n isize quic.hydro 2239 1 0 0 8 6
+// @loc quic.hydro:2230
 align 4
 poll_tx:
 	do
@@ -13070,35 +13549,35 @@ poll_tx:
 			r_s3 := a1
 			r_s2 := a2
 			r_s4 := a3
-			// @loc quic.hydro:2139
+			// @loc quic.hydro:2231
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L253
+				goto .L271
 			end
 			t0 := r_s2
 			if t0 ~= 0 then
-				goto .L252
+				goto .L270
 			end
-			.L253:
-			// @loc quic.hydro:2140
+			.L271:
+			// @loc quic.hydro:2232
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L251
-			.L252:
-			// @loc quic.hydro:2142
+			goto .L269
+			.L270:
+			// @loc quic.hydro:2234
 			t0 = mem32[r_s1 + 4]
 			if t0 ~= 4 then
-				goto .L254
+				goto .L272
 			end
 			t0 = mem8[r_s1 + 10]
 			if t0 ~= 0 then
-				goto .L254
+				goto .L272
 			end
-			// @loc quic.hydro:2143
+			// @loc quic.hydro:2235
 			r0 = 0
-			goto .L251
-			.L254:
-			// @loc quic.hydro:2147
+			goto .L269
+			.L272:
+			// @loc quic.hydro:2239
 			a0 := r_s1
 			a1 = 0
 			a2 := r_s3
@@ -13114,12 +13593,12 @@ poll_tx:
 			invoke _emit_space_pkt
 			t0 := r0
 			r_s0 := t0
-			// @loc quic.hydro:2148
+			// @loc quic.hydro:2240
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L251
+				goto .L269
 			end
-			// @loc quic.hydro:2149
+			// @loc quic.hydro:2241
 			a0 := r_s1
 			a1 = 1
 			a2 := r_s3
@@ -13135,12 +13614,12 @@ poll_tx:
 			invoke _emit_space_pkt
 			t0 := r0
 			r_s0 := t0
-			// @loc quic.hydro:2150
+			// @loc quic.hydro:2242
 			if r_s0 ~= 0 then
 				r0 := r_s0
-				goto .L251
+				goto .L269
 			end
-			// @loc quic.hydro:2152
+			// @loc quic.hydro:2244
 			a0 := r_s1
 			a1 = 2
 			a2 := r_s3
@@ -13156,50 +13635,51 @@ poll_tx:
 			invoke _emit_space_pkt
 			t0 := r0
 			r_s0 := t0
-			// @loc quic.hydro:2153
+			// @loc quic.hydro:2245
 			r0 := r_s0
-			.L251:
+			.L269:
 		end
 		ret
 	end
 
-// @hydro-local feed_rx conn *QuicConn quic.hydro 2156 1 0 0 8 7
-// @hydro-local feed_rx now_ms u64 quic.hydro 2156 0 0 16 8 3
-// @hydro-local feed_rx dgram const*u8 quic.hydro 2156 1 1 0 8 7
-// @hydro-local feed_rx len usize quic.hydro 2156 1 3 0 8 7
-// @hydro-local feed_rx off usize quic.hydro 2169 1 2 0 8 6
-// @hydro-local feed_rx first u8 quic.hydro 2171 0 0 24 1 2
-// @hydro-local feed_rx ver u32 quic.hydro 2176 1 1 0 4 6
-// @hydro-local feed_rx ptype u8 quic.hydro 2178 0 0 32 1 2
-// @hydro-local feed_rx cur usize quic.hydro 2180 1 1 0 8 6
-// @hydro-local feed_rx dlen usize quic.hydro 2181 1 4 0 8 6
-// @hydro-local feed_rx dcid_off usize quic.hydro 2184 0 0 40 8 2
-// @hydro-local feed_rx slen usize quic.hydro 2187 0 0 48 8 2
-// @hydro-local feed_rx scid_off usize quic.hydro 2190 0 0 56 8 2
-// @hydro-local feed_rx space usize quic.hydro 2193 0 0 64 8 2
-// @hydro-local feed_rx srv_first_init bool quic.hydro 2194 0 0 72 1 2
-// @hydro-local feed_rx cli_first_init bool quic.hydro 2195 0 0 80 1 2
-// @hydro-local feed_rx tmp_tx_k QuicKeys quic.hydro 2196 0 0 168 88 2
-// @hydro-local feed_rx tmp_rx_k QuicKeys quic.hydro 2197 0 0 256 88 2
-// @hydro-local feed_rx tok_len u64 quic.hydro 2199 0 0 88 8 2
-// @hydro-local feed_rx nt isize quic.hydro 2199 0 0 96 8 2
-// @hydro-local feed_rx payload_len u64 quic.hydro 2225 0 0 104 8 2
-// @hydro-local feed_rx np isize quic.hydro 2225 0 0 112 8 2
-// @hydro-local feed_rx pn_off usize quic.hydro 2229 1 1 0 8 6
-// @hydro-local feed_rx pkt_total usize quic.hydro 2230 0 0 120 8 2
-// @hydro-local feed_rx rxk_p const*QuicKeys quic.hydro 2232 0 0 128 8 2
-// @hydro-local feed_rx pn u64 quic.hydro 2239 0 0 136 8 2
-// @hydro-local feed_rx pt_len isize quic.hydro 2240 0 0 144 8 2
-// @hydro-local feed_rx tp_len isize quic.hydro 2262 1 4 0 8 6
-// @hydro-local feed_rx pn_len usize quic.hydro 2276 1 4 0 8 6
-// @hydro-local feed_rx frc i64 quic.hydro 2278 1 1 0 8 6
-// @hydro-local feed_rx pn_off usize quic.hydro 2285 1 4 0 8 6
-// @hydro-local feed_rx pkt_total usize quic.hydro 2286 1 1 0 8 6
-// @hydro-local feed_rx pn u64 quic.hydro 2290 0 0 152 8 2
-// @hydro-local feed_rx pt_len isize quic.hydro 2291 1 1 0 8 6
-// @hydro-local feed_rx pn_len usize quic.hydro 2295 0 0 160 8 2
-// @hydro-local feed_rx frc i64 quic.hydro 2297 1 1 0 8 6
-// @loc quic.hydro:2156
+// @hydro-local feed_rx conn *QuicConn quic.hydro 2248 1 0 0 8 7
+// @hydro-local feed_rx now_ms u64 quic.hydro 2248 0 0 16 8 3
+// @hydro-local feed_rx dgram const*u8 quic.hydro 2248 1 1 0 8 7
+// @hydro-local feed_rx len usize quic.hydro 2248 1 3 0 8 7
+// @hydro-local feed_rx dgram_credited bool quic.hydro 2261 0 0 24 1 2
+// @hydro-local feed_rx off usize quic.hydro 2262 1 2 0 8 6
+// @hydro-local feed_rx first u8 quic.hydro 2264 0 0 32 1 2
+// @hydro-local feed_rx ver u32 quic.hydro 2269 1 1 0 4 6
+// @hydro-local feed_rx ptype u8 quic.hydro 2271 0 0 40 1 2
+// @hydro-local feed_rx cur usize quic.hydro 2273 1 1 0 8 6
+// @hydro-local feed_rx dlen usize quic.hydro 2274 1 4 0 8 6
+// @hydro-local feed_rx dcid_off usize quic.hydro 2277 0 0 48 8 2
+// @hydro-local feed_rx slen usize quic.hydro 2280 0 0 56 8 2
+// @hydro-local feed_rx scid_off usize quic.hydro 2283 0 0 64 8 2
+// @hydro-local feed_rx space usize quic.hydro 2286 0 0 72 8 2
+// @hydro-local feed_rx srv_first_init bool quic.hydro 2287 0 0 80 1 2
+// @hydro-local feed_rx cli_first_init bool quic.hydro 2288 0 0 88 1 2
+// @hydro-local feed_rx tmp_tx_k QuicKeys quic.hydro 2289 0 0 176 88 2
+// @hydro-local feed_rx tmp_rx_k QuicKeys quic.hydro 2290 0 0 264 88 2
+// @hydro-local feed_rx tok_len u64 quic.hydro 2292 0 0 96 8 2
+// @hydro-local feed_rx nt isize quic.hydro 2292 0 0 104 8 2
+// @hydro-local feed_rx payload_len u64 quic.hydro 2318 0 0 112 8 2
+// @hydro-local feed_rx np isize quic.hydro 2318 0 0 120 8 2
+// @hydro-local feed_rx pn_off usize quic.hydro 2322 1 1 0 8 6
+// @hydro-local feed_rx pkt_total usize quic.hydro 2323 0 0 128 8 2
+// @hydro-local feed_rx rxk_p const*QuicKeys quic.hydro 2325 0 0 136 8 2
+// @hydro-local feed_rx pn u64 quic.hydro 2332 0 0 144 8 2
+// @hydro-local feed_rx pt_len isize quic.hydro 2333 0 0 152 8 2
+// @hydro-local feed_rx tp_len isize quic.hydro 2363 1 4 0 8 6
+// @hydro-local feed_rx pn_len usize quic.hydro 2377 1 4 0 8 6
+// @hydro-local feed_rx frc i64 quic.hydro 2379 1 1 0 8 6
+// @hydro-local feed_rx pn_off usize quic.hydro 2386 1 4 0 8 6
+// @hydro-local feed_rx pkt_total usize quic.hydro 2387 1 1 0 8 6
+// @hydro-local feed_rx pn u64 quic.hydro 2391 0 0 160 8 2
+// @hydro-local feed_rx pt_len isize quic.hydro 2392 1 1 0 8 6
+// @hydro-local feed_rx pn_len usize quic.hydro 2403 0 0 168 8 2
+// @hydro-local feed_rx frc i64 quic.hydro 2405 1 1 0 8 6
+// @loc quic.hydro:2248
 align 4
 feed_rx:
 	do
@@ -13207,47 +13687,47 @@ feed_rx:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l5: u64, l7: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l18: u64, l19: u64, l20: u64, l21: u64, l23: u64, l24: u64, l25: u64, l26: u64, l32: u64, l34: u64, l16: u8[88], l17: u8[88]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l4: u64, l6: u64, l8: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l19: u64, l20: u64, l21: u64, l22: u64, l24: u64, l25: u64, l26: u64, l27: u64, l33: u64, l35: u64, l17: u8[88], l18: u8[88]), outargs 48, align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			r_s1 := a2
 			r_s3 := a3
-			// @loc quic.hydro:2157
+			// @loc quic.hydro:2249
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L257
+				goto .L275
 			end
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L257
+				goto .L275
 			end
 			if r_s3 ~= 0 then
-				goto .L256
+				goto .L274
 			end
-			.L257:
-			// @loc quic.hydro:2158
+			.L275:
+			// @loc quic.hydro:2250
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L255
-			.L256:
-			// @loc quic.hydro:2160
+			goto .L273
+			.L274:
+			// @loc quic.hydro:2252
 			t0 = mem32[r_s0 + 4]
 			if t0 == 4 then
-				// @loc quic.hydro:2161
+				// @loc quic.hydro:2253
 				movi @t0, 18446744073709551606
 				r0 := t0
-				goto .L255
+				goto .L273
 			end
-			// @loc quic.hydro:2163
+			// @loc quic.hydro:2255
 			if r_s3 >u 2048 then
-				// @loc quic.hydro:2164
+				// @loc quic.hydro:2256
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L255
+				goto .L273
 			end
-			// @loc quic.hydro:2166
+			// @loc quic.hydro:2258
 			t0 := r_s0
-			movi @t1, 238408
+			movi @t1, 238432
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -13258,54 +13738,57 @@ feed_rx:
 			a2 := r_s3
 			invoke mem.copy
 			t0 := r0
-			// @loc quic.hydro:2167
+			// @loc quic.hydro:2259
 			t0 := r_s0
-			movi @t1, 228632
+			movi @t1, 228656
 			t0 += t1
 			t1 := t0
 			t0 = mem64[stack + frame.l1]
 			mem64[t1] = t0
-			// @loc quic.hydro:2169
+			// @loc quic.hydro:2261
+			t0 = 0
+			mem64[stack + frame.l4] = t0
+			// @loc quic.hydro:2262
 			r_s2 = 0
-			// @loc quic.hydro:2170
-			.L258:
+			// @loc quic.hydro:2263
+			.L276:
 			if r_s2 >=u r_s3 then
-				goto .L259
+				goto .L277
 			end
-			// @loc quic.hydro:2171
+			// @loc quic.hydro:2264
 			t0 := r_s0
-			movi @t1, 238408
+			movi @t1, 238432
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = mem8[t0]
-			mem64[stack + frame.l5] = t0
-			// @loc quic.hydro:2172
+			mem64[stack + frame.l6] = t0
+			// @loc quic.hydro:2265
 			t1 = 128
 			t0 &= t1
 			if t0 ~= 0 then
-				// @loc quic.hydro:2174
-				t0 = mem64[stack + frame.l5]
+				// @loc quic.hydro:2267
+				t0 = mem64[stack + frame.l6]
 				t1 = 64
 				t0 &= t1
 				if t0 == 0 then
 					movi @t0, 18446744073709551611
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2175
+				// @loc quic.hydro:2268
 				t0 := r_s3
 				t0 -= r_s2
 				if t0 <u 7 then
 					movi @t0, 18446744073709551613
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2176
+				// @loc quic.hydro:2269
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -13336,25 +13819,25 @@ feed_rx:
 				t0 = mem64[stack + frame.e1]
 				t0:32 |= t1:32
 				r_s1 := t0
-				// @loc quic.hydro:2177
+				// @loc quic.hydro:2270
 				if r_s1 ~= 1 then
 					movi @t0, 18446744073709551611
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2178
-				t0 = mem64[stack + frame.l5]
+				// @loc quic.hydro:2271
+				t0 = mem64[stack + frame.l6]
 				t0 >>= 4
 				t0 &= 3
 				t0 = zext8(t0)
-				mem64[stack + frame.l7] = t0
-				// @loc quic.hydro:2180
+				mem64[stack + frame.l8] = t0
+				// @loc quic.hydro:2273
 				t0 := r_s2
 				t0 += 5
 				r_s1 := t0
-				// @loc quic.hydro:2181
+				// @loc quic.hydro:2274
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -13362,86 +13845,86 @@ feed_rx:
 				t0 += t1
 				t0 = mem8[t0]
 				r_s4 := t0
-				// @loc quic.hydro:2182
+				// @loc quic.hydro:2275
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
-				// @loc quic.hydro:2183
+				// @loc quic.hydro:2276
 				if r_s4 >u 20 then
-					goto .L261
+					goto .L279
 				end
 				t0 := r_s1
 				t0 += r_s4
 				if t0 <u r_s3 then
-					goto .L260
+					goto .L278
 				end
-				.L261:
+				.L279:
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L255
-				.L260:
-				// @loc quic.hydro:2184
+				goto .L273
+				.L278:
+				// @loc quic.hydro:2277
 				t0 := r_s1
-				mem64[stack + frame.l10] = t0
-				// @loc quic.hydro:2185
+				mem64[stack + frame.l11] = t0
+				// @loc quic.hydro:2278
 				t0 := r_s1
 				t0 += r_s4
 				r_s1 := t0
-				// @loc quic.hydro:2187
+				// @loc quic.hydro:2280
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = mem8[t0]
-				mem64[stack + frame.l11] = t0
-				// @loc quic.hydro:2188
+				mem64[stack + frame.l12] = t0
+				// @loc quic.hydro:2281
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
-				// @loc quic.hydro:2189
-				t0 = mem64[stack + frame.l11]
+				// @loc quic.hydro:2282
+				t0 = mem64[stack + frame.l12]
 				if t0 >u 20 then
-					goto .L263
+					goto .L281
 				end
 				t0 := r_s1
-				t1 = mem64[stack + frame.l11]
+				t1 = mem64[stack + frame.l12]
 				t0 += t1
 				if t0 <=u r_s3 then
-					goto .L262
+					goto .L280
 				end
-				.L263:
+				.L281:
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L255
-				.L262:
-				// @loc quic.hydro:2190
+				goto .L273
+				.L280:
+				// @loc quic.hydro:2283
 				t0 := r_s1
-				mem64[stack + frame.l12] = t0
-				// @loc quic.hydro:2191
+				mem64[stack + frame.l13] = t0
+				// @loc quic.hydro:2284
 				t0 := r_s1
-				t1 = mem64[stack + frame.l11]
+				t1 = mem64[stack + frame.l12]
 				t0 += t1
 				r_s1 := t0
-				// @loc quic.hydro:2193
-				t0 = 0
-				mem64[stack + frame.l13] = t0
-				// @loc quic.hydro:2194
+				// @loc quic.hydro:2286
 				t0 = 0
 				mem64[stack + frame.l14] = t0
-				// @loc quic.hydro:2195
+				// @loc quic.hydro:2287
 				t0 = 0
 				mem64[stack + frame.l15] = t0
-				// @loc quic.hydro:2196
-				// @loc quic.hydro:2197
-				// @loc quic.hydro:2198
-				t0 = mem64[stack + frame.l7]
+				// @loc quic.hydro:2288
+				t0 = 0
+				mem64[stack + frame.l16] = t0
+				// @loc quic.hydro:2289
+				// @loc quic.hydro:2290
+				// @loc quic.hydro:2291
+				t0 = mem64[stack + frame.l8]
 				if t0 == 0 then
-					// @loc quic.hydro:2199
+					// @loc quic.hydro:2292
 					t0 := r_s0
-					movi @t1, 238408
+					movi @t1, 238432
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -13452,70 +13935,70 @@ feed_rx:
 					t0 -= r_s1
 					a1 := t0
 					invoke varint_decode
-					mem64[stack + frame.l18] = r0
-					mem64[stack + frame.l19] = r1
-					// @loc quic.hydro:2200
+					mem64[stack + frame.l19] = r0
+					mem64[stack + frame.l20] = r1
+					// @loc quic.hydro:2293
 					t0 := r1
 					if t0 <s 0 then
 						movi @t0, 18446744073709551613
 						r0 := t0
-						goto .L255
+						goto .L273
 					end
-					// @loc quic.hydro:2201
+					// @loc quic.hydro:2294
+					t0 = mem64[stack + frame.l20]
+					t1 := t0
+					t0 := r_s1
+					t0 += t1
+					r_s1 := t0
+					// @loc quic.hydro:2295
+					t0 := r_s3
+					t0 -= r_s1
+					t1 := t0
+					t0 = mem64[stack + frame.l19]
+					if t0 >u t1 then
+						movi @t0, 18446744073709551613
+						r0 := t0
+						goto .L273
+					end
+					// @loc quic.hydro:2296
 					t0 = mem64[stack + frame.l19]
 					t1 := t0
 					t0 := r_s1
 					t0 += t1
 					r_s1 := t0
-					// @loc quic.hydro:2202
-					t0 := r_s3
-					t0 -= r_s1
-					t1 := t0
-					t0 = mem64[stack + frame.l18]
-					if t0 >u t1 then
-						movi @t0, 18446744073709551613
-						r0 := t0
-						goto .L255
-					end
-					// @loc quic.hydro:2203
-					t0 = mem64[stack + frame.l18]
-					t1 := t0
-					t0 := r_s1
-					t0 += t1
-					r_s1 := t0
-					// @loc quic.hydro:2204
+					// @loc quic.hydro:2297
 					t0 = 0
-					mem64[stack + frame.l13] = t0
-					// @loc quic.hydro:2206
+					mem64[stack + frame.l14] = t0
+					// @loc quic.hydro:2299
 					t0 = mem32[r_s0]
 					if t0 ~= 2 then
-						goto .L264
+						goto .L282
 					end
 					t0 = mem32[r_s0 + 4]
 					if t0 ~= 0 then
-						goto .L264
+						goto .L282
 					end
-					// @loc quic.hydro:2208
+					// @loc quic.hydro:2301
 					if r_s3 <u 1200 then
-						// @loc quic.hydro:2209
+						// @loc quic.hydro:2302
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L255
+						goto .L273
 					end
-					// @loc quic.hydro:2212
+					// @loc quic.hydro:2305
 					t0 := r_s0
-					movi @t1, 238408
+					movi @t1, 238432
 					t0 += t1
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l10]
+					t0 = mem64[stack + frame.l11]
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a0 := t0
 					a1 := r_s4
 					a2 = 0
-					addr_stack @t0, frame.l16
-					a3 := t0
 					addr_stack @t0, frame.l17
+					a3 := t0
+					addr_stack @t0, frame.l18
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -13526,25 +14009,25 @@ feed_rx:
 					invoke derive_initial_keys
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L265
+						goto .L283
 					end
-					// @loc quic.hydro:2213
+					// @loc quic.hydro:2306
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L255
-					.L265:
-					// @loc quic.hydro:2215
+					goto .L273
+					.L283:
+					// @loc quic.hydro:2308
 					t0 = 1
-					mem64[stack + frame.l14] = t0
-					goto .L266
-					.L264:
-					// @loc quic.hydro:2216
+					mem64[stack + frame.l15] = t0
+					goto .L284
+					.L282:
+					// @loc quic.hydro:2309
 					t0 = mem32[r_s0]
 					if t0 ~= 1 then
-						goto .L267
+						goto .L285
 					end
 					t0 := r_s0
-					t1 = 35968
+					t1 = 35992
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -13556,30 +14039,30 @@ feed_rx:
 					t0 += t1
 					t0 = mem8[t0]
 					if t0 ~= 0 then
-						goto .L267
+						goto .L285
 					end
-					// @loc quic.hydro:2217
+					// @loc quic.hydro:2310
 					t0 = 1
-					mem64[stack + frame.l15] = t0
-					.L267:
-					.L266:
+					mem64[stack + frame.l16] = t0
+					.L285:
+					.L284:
 				else
-					// @loc quic.hydro:2219
-					t0 = mem64[stack + frame.l7]
+					// @loc quic.hydro:2312
+					t0 = mem64[stack + frame.l8]
 					if t0 == 2 then
-						// @loc quic.hydro:2220
+						// @loc quic.hydro:2313
 						t0 = 1
-						mem64[stack + frame.l13] = t0
+						mem64[stack + frame.l14] = t0
 					else
-						// @loc quic.hydro:2222
+						// @loc quic.hydro:2315
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L255
+						goto .L273
 					end
 				end
-				// @loc quic.hydro:2225
+				// @loc quic.hydro:2318
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -13590,78 +14073,78 @@ feed_rx:
 				t0 -= r_s1
 				a1 := t0
 				invoke varint_decode
-				mem64[stack + frame.l20] = r0
-				mem64[stack + frame.l21] = r1
-				// @loc quic.hydro:2226
+				mem64[stack + frame.l21] = r0
+				mem64[stack + frame.l22] = r1
+				// @loc quic.hydro:2319
 				t0 := r1
 				if t0 <s 0 then
 					movi @t0, 18446744073709551613
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2227
+				// @loc quic.hydro:2320
+				t0 = mem64[stack + frame.l22]
+				t1 := t0
+				t0 := r_s1
+				t0 += t1
+				r_s1 := t0
+				// @loc quic.hydro:2321
+				t0 := r_s3
+				t0 -= r_s1
+				t1 := t0
+				t0 = mem64[stack + frame.l21]
+				if t0 >u t1 then
+					movi @t0, 18446744073709551613
+					r0 := t0
+					goto .L273
+				end
+				// @loc quic.hydro:2322
+				t0 := r_s1
+				t0 -= r_s2
+				r_s1 := t0
+				// @loc quic.hydro:2323
 				t0 = mem64[stack + frame.l21]
 				t1 := t0
 				t0 := r_s1
 				t0 += t1
-				r_s1 := t0
-				// @loc quic.hydro:2228
-				t0 := r_s3
-				t0 -= r_s1
-				t1 := t0
-				t0 = mem64[stack + frame.l20]
-				if t0 >u t1 then
-					movi @t0, 18446744073709551613
-					r0 := t0
-					goto .L255
-				end
-				// @loc quic.hydro:2229
-				t0 := r_s1
-				t0 -= r_s2
-				r_s1 := t0
-				// @loc quic.hydro:2230
-				t0 = mem64[stack + frame.l20]
-				t1 := t0
-				t0 := r_s1
-				t0 += t1
-				mem64[stack + frame.l23] = t0
-				// @loc quic.hydro:2232
+				mem64[stack + frame.l24] = t0
+				// @loc quic.hydro:2325
 				t0 := r_s0
-				t1 = 35704
+				t1 = 35728
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l13]
+				t0 = mem64[stack + frame.l14]
 				t1 = 88
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.l24] = t0
-				// @loc quic.hydro:2233
-				t0 = mem64[stack + frame.l14]
+				mem64[stack + frame.l25] = t0
+				// @loc quic.hydro:2326
+				t0 = mem64[stack + frame.l15]
 				if t0 ~= 0 then
-					// @loc quic.hydro:2234
-					addr_stack @t0, frame.l17
-					mem64[stack + frame.l24] = t0
+					// @loc quic.hydro:2327
+					addr_stack @t0, frame.l18
+					mem64[stack + frame.l25] = t0
 				end
-				// @loc quic.hydro:2236
-				t0 = mem64[stack + frame.l24]
+				// @loc quic.hydro:2329
+				t0 = mem64[stack + frame.l25]
 				t0 = mem32[t0 + 4]
 				if t0 == 0 then
-					// @loc quic.hydro:2237
+					// @loc quic.hydro:2330
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2239
+				// @loc quic.hydro:2332
 				t0 = 0
-				mem64[stack + frame.l25] = t0
-				// @loc quic.hydro:2240
-				a0 = mem64[stack + frame.l24]
+				mem64[stack + frame.l26] = t0
+				// @loc quic.hydro:2333
+				a0 = mem64[stack + frame.l25]
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l13]
+				t0 = mem64[stack + frame.l14]
 				t1 = 17472
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
@@ -13669,14 +14152,14 @@ feed_rx:
 				t0 = mem64[t0 + 17432]
 				a1 := t0
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a2 := t0
-				a3 = mem64[stack + frame.l23]
+				a3 = mem64[stack + frame.l24]
 				t0 := r_s1
 				if_abi win64_x64
 					mov [rsp + 32], @t0
@@ -13685,7 +14168,7 @@ feed_rx:
 				elseif_arch aarch64
 					mov x4, @t0
 				end
-				addr_stack @t0, frame.l25
+				addr_stack @t0, frame.l26
 				if_abi win64_x64
 					mov [rsp + 40], @t0
 				elseif_arch x86_64
@@ -13695,41 +14178,71 @@ feed_rx:
 				end
 				invoke unprotect_packet
 				t0 := r0
-				mem64[stack + frame.l26] = t0
-				// @loc quic.hydro:2241
+				mem64[stack + frame.l27] = t0
+				// @loc quic.hydro:2334
 				if t0 <s 0 then
-					// @loc quic.hydro:2242
-					addr_stack @t0, frame.l16
-					a0 := t0
-					a1 = 88
-					invoke mem.secure_zero
-					// @loc quic.hydro:2243
+					// @loc quic.hydro:2335
 					addr_stack @t0, frame.l17
 					a0 := t0
 					a1 = 88
 					invoke mem.secure_zero
-					// @loc quic.hydro:2244
-					t0 = mem64[stack + frame.l26]
+					// @loc quic.hydro:2336
+					addr_stack @t0, frame.l18
+					a0 := t0
+					a1 = 88
+					invoke mem.secure_zero
+					// @loc quic.hydro:2337
+					t0 = mem64[stack + frame.l27]
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2248
-				t0 = mem64[stack + frame.l14]
+				// @loc quic.hydro:2341
+				t0 = mem64[stack + frame.l4]
 				if t0 ~= 0 then
-					// @loc quic.hydro:2249
+					goto .L286
+				end
+				// @loc quic.hydro:2342
+				t0 = mem64[r_s0 + 24]
+				mem64[stack + frame.e0] = t0
+				t0 := r_s3
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[r_s0 + 24] = t0
+				// @loc quic.hydro:2343
+				t0 = 1
+				mem64[stack + frame.l4] = t0
+				.L286:
+				// @loc quic.hydro:2345
+				t0 = mem32[r_s0]
+				if t0 ~= 2 then
+					goto .L287
+				end
+				t0 = mem64[stack + frame.l14]
+				if t0 ~= 1 then
+					goto .L287
+				end
+				// @loc quic.hydro:2346
+				t0 = 1
+				mem8[r_s0 + 16] = t0
+				.L287:
+				// @loc quic.hydro:2349
+				t0 = mem64[stack + frame.l15]
+				if t0 ~= 0 then
+					// @loc quic.hydro:2350
 					if r_s4 >u 0 then
 						t0 := r_s0
-						t0 += 76
+						t0 += 100
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a0 := t0
 						t0 := r_s0
-						movi @t1, 238408
+						movi @t1, 238432
 						t0 += t1
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l10]
+						t0 = mem64[stack + frame.l11]
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a1 := t0
@@ -13737,53 +14250,37 @@ feed_rx:
 						invoke mem.copy
 						t0 := r0
 					end
-					// @loc quic.hydro:2250
+					// @loc quic.hydro:2351
 					t0 := r_s4
-					mem8[r_s0 + 54] = t0
-					// @loc quic.hydro:2251
-					t0 = mem64[stack + frame.l11]
+					mem8[r_s0 + 78] = t0
+					// @loc quic.hydro:2352
+					t0 = mem64[stack + frame.l12]
 					if t0 >u 0 then
 						t0 := r_s0
-						t0 += 56
+						t0 += 80
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a0 := t0
 						t0 := r_s0
-						movi @t1, 238408
+						movi @t1, 238432
 						t0 += t1
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l12]
+						t0 = mem64[stack + frame.l13]
 						t1 = mem64[stack + frame.e0]
 						t0 += t1
 						a1 := t0
-						a2 = mem64[stack + frame.l11]
+						a2 = mem64[stack + frame.l12]
 						invoke mem.copy
 						t0 := r0
 					end
-					// @loc quic.hydro:2252
-					t0 = mem64[stack + frame.l11]
-					mem8[r_s0 + 53] = t0
-					// @loc quic.hydro:2253
+					// @loc quic.hydro:2353
+					t0 = mem64[stack + frame.l12]
+					mem8[r_s0 + 77] = t0
+					// @loc quic.hydro:2354
 					t0 := r_s0
-					t1 = 35440
-					t0 += t1
-					mem64[stack + frame.e0] = t0
-					t0 = 0
-					t1 = 88
-					t0 *= t1
-					t1 = mem64[stack + frame.e0]
-					t0 += t1
-					a0 := t0
-					addr_stack @t0, frame.l16
-					a1 := t0
-					a2 = 88
-					invoke mem.copy
-					t0 := r0
-					// @loc quic.hydro:2254
-					t0 := r_s0
-					t1 = 35704
+					t1 = 35464
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -13797,19 +14294,35 @@ feed_rx:
 					a2 = 88
 					invoke mem.copy
 					t0 := r0
-					// @loc quic.hydro:2255
-					addr_stack @t0, frame.l16
+					// @loc quic.hydro:2355
+					t0 := r_s0
+					t1 = 35728
+					t0 += t1
+					mem64[stack + frame.e0] = t0
+					t0 = 0
+					t1 = 88
+					t0 *= t1
+					t1 = mem64[stack + frame.e0]
+					t0 += t1
 					a0 := t0
-					a1 = 88
-					invoke mem.secure_zero
-					// @loc quic.hydro:2256
+					addr_stack @t0, frame.l18
+					a1 := t0
+					a2 = 88
+					invoke mem.copy
+					t0 := r0
+					// @loc quic.hydro:2356
 					addr_stack @t0, frame.l17
 					a0 := t0
 					a1 = 88
 					invoke mem.secure_zero
-					// @loc quic.hydro:2257
+					// @loc quic.hydro:2357
+					addr_stack @t0, frame.l18
+					a0 := t0
+					a1 = 88
+					invoke mem.secure_zero
+					// @loc quic.hydro:2358
 					t0 := r_s0
-					t0 += 264
+					t0 += 288
 					t0 += 72
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -13817,27 +14330,27 @@ feed_rx:
 					t0 += t1
 					a0 := t0
 					t0 := r_s0
-					t0 += 32
+					t0 += 56
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a1 := t0
-					t0 = mem8[r_s0 + 52]
+					t0 = mem8[r_s0 + 76]
 					a2 := t0
 					invoke mem.copy
 					t0 := r0
-					// @loc quic.hydro:2258
+					// @loc quic.hydro:2359
 					t0 := r_s0
-					t0 += 264
+					t0 += 288
 					t0 += 92
 					t1 := t0
-					t0 = mem8[r_s0 + 52]
+					t0 = mem8[r_s0 + 76]
 					mem8[t1] = t0
-					// @loc quic.hydro:2259
+					// @loc quic.hydro:2360
 					if r_s4 >u 0 then
 						t0 := r_s0
-						t0 += 264
+						t0 += 288
 						t0 += 96
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -13845,7 +14358,7 @@ feed_rx:
 						t0 += t1
 						a0 := t0
 						t0 := r_s0
-						t0 += 76
+						t0 += 100
 						mem64[stack + frame.e0] = t0
 						t0 = 0
 						t1 = mem64[stack + frame.e0]
@@ -13855,26 +14368,26 @@ feed_rx:
 						invoke mem.copy
 						t0 := r0
 					end
-					// @loc quic.hydro:2260
+					// @loc quic.hydro:2361
 					t0 := r_s0
-					t0 += 264
+					t0 += 288
 					t0 += 94
 					t1 := t0
 					t0 := r_s4
 					mem8[t1] = t0
-					// @loc quic.hydro:2261
+					// @loc quic.hydro:2362
 					t0 := r_s0
-					t0 += 264
+					t0 += 288
 					t0 += 93
 					t1 := t0
 					t0 = 1
 					mem8[t1] = t0
-					// @loc quic.hydro:2262
+					// @loc quic.hydro:2363
 					t0 := r_s0
-					t0 += 264
+					t0 += 288
 					a0 := t0
 					t0 := r_s0
-					t0 += 96
+					t0 += 120
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e0]
@@ -13884,89 +14397,89 @@ feed_rx:
 					invoke tp_encode
 					t0 := r0
 					r_s4 := t0
-					// @loc quic.hydro:2263
+					// @loc quic.hydro:2364
 					if r_s4 <s 0 then
 						movi @t0, 18446744073709551611
 						r0 := t0
-						goto .L255
+						goto .L273
 					end
-					// @loc quic.hydro:2264
+					// @loc quic.hydro:2365
 					t0 := r_s4
-					mem32[r_s0 + 256] = t0
-					// @loc quic.hydro:2265
+					mem32[r_s0 + 280] = t0
+					// @loc quic.hydro:2366
 					t0 := r_s0
-					t0 += 600
+					t0 += 624
 					t0 += 80
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
-					t0 += 96
+					t0 += 120
 					mem64[stack + frame.e1] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e1]
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc quic.hydro:2266
+					// @loc quic.hydro:2367
 					t0 := r_s0
-					t0 += 600
+					t0 += 624
 					t0 += 88
 					t1 := t0
 					t0 := r_s4
 					mem64[t1] = t0
-					// @loc quic.hydro:2267
+					// @loc quic.hydro:2368
 					t0 := r_s0
-					t0 += 744
+					t0 += 768
 					a0 := t0
 					t0 := r_s0
-					t0 += 600
+					t0 += 624
 					a1 := t0
 					invoke tls.server_init
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L268
+						goto .L288
 					end
-					// @loc quic.hydro:2268
+					// @loc quic.hydro:2369
 					movi @t0, 18446744073709551609
 					r0 := t0
-					goto .L255
-					.L268:
-					// @loc quic.hydro:2270
+					goto .L273
+					.L288:
+					// @loc quic.hydro:2371
 					t0 = 1
 					mem32[r_s0 + 4] = t0
 				else
-					// @loc quic.hydro:2271
-					t0 = mem64[stack + frame.l15]
+					// @loc quic.hydro:2372
+					t0 = mem64[stack + frame.l16]
 					if t0 ~= 0 then
-						// @loc quic.hydro:2273
-						t0 = mem64[stack + frame.l11]
+						// @loc quic.hydro:2374
+						t0 = mem64[stack + frame.l12]
 						if t0 >u 0 then
 							t0 := r_s0
-							t0 += 56
+							t0 += 80
 							mem64[stack + frame.e0] = t0
 							t0 = 0
 							t1 = mem64[stack + frame.e0]
 							t0 += t1
 							a0 := t0
 							t0 := r_s0
-							movi @t1, 238408
+							movi @t1, 238432
 							t0 += t1
 							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l12]
+							t0 = mem64[stack + frame.l13]
 							t1 = mem64[stack + frame.e0]
 							t0 += t1
 							a1 := t0
-							a2 = mem64[stack + frame.l11]
+							a2 = mem64[stack + frame.l12]
 							invoke mem.copy
 							t0 := r0
 						end
-						// @loc quic.hydro:2274
-						t0 = mem64[stack + frame.l11]
-						mem8[r_s0 + 53] = t0
+						// @loc quic.hydro:2375
+						t0 = mem64[stack + frame.l12]
+						mem8[r_s0 + 77] = t0
 					end
 				end
-				// @loc quic.hydro:2276
+				// @loc quic.hydro:2377
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -13977,27 +14490,27 @@ feed_rx:
 				t0 = zext8(t0)
 				t0 += 1
 				r_s4 := t0
-				// @loc quic.hydro:2277
+				// @loc quic.hydro:2378
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l13]
+				t0 = mem64[stack + frame.l14]
 				t1 = 17472
 				t0 *= t1
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				a1 = mem64[stack + frame.l25]
+				a1 = mem64[stack + frame.l26]
 				a2 = mem64[stack + frame.l1]
 				invoke _record_rx_pn
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc quic.hydro:2278
+					// @loc quic.hydro:2379
 					a0 := r_s0
-					a1 = mem64[stack + frame.l13]
+					a1 = mem64[stack + frame.l14]
 					t0 := r_s0
-					movi @t1, 238408
+					movi @t1, 238432
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
@@ -14006,7 +14519,7 @@ feed_rx:
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a2 := t0
-					t0 = mem64[stack + frame.l26]
+					t0 = mem64[stack + frame.l27]
 					a3 := t0
 					t0 = mem64[stack + frame.l1]
 					if_abi win64_x64
@@ -14019,38 +14532,38 @@ feed_rx:
 					invoke _process_frames
 					t0 := r0
 					r_s1 := t0
-					// @loc quic.hydro:2279
+					// @loc quic.hydro:2380
 					if r_s1 <s 0 then
 						r0 := r_s1
-						goto .L255
+						goto .L273
 					end
 				end
-				// @loc quic.hydro:2281
+				// @loc quic.hydro:2382
 				t0 := r_s2
-				t1 = mem64[stack + frame.l23]
+				t1 = mem64[stack + frame.l24]
 				t0 += t1
 				r_s2 := t0
 			else
-				// @loc quic.hydro:2284
-				t0 = mem64[stack + frame.l5]
+				// @loc quic.hydro:2385
+				t0 = mem64[stack + frame.l6]
 				t1 = 64
 				t0 &= t1
 				if t0 == 0 then
 					movi @t0, 18446744073709551611
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2285
-				t0 = mem8[r_s0 + 52]
+				// @loc quic.hydro:2386
+				t0 = mem8[r_s0 + 76]
 				t0 += 1
 				r_s4 := t0
-				// @loc quic.hydro:2286
+				// @loc quic.hydro:2387
 				t0 := r_s3
 				t0 -= r_s2
 				r_s1 := t0
-				// @loc quic.hydro:2287
+				// @loc quic.hydro:2388
 				t0 := r_s0
-				t1 = 35704
+				t1 = 35728
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -14060,17 +14573,17 @@ feed_rx:
 				t0 += t1
 				t0 = mem32[t0 + 4]
 				if t0 == 0 then
-					// @loc quic.hydro:2288
+					// @loc quic.hydro:2389
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2290
+				// @loc quic.hydro:2391
 				t0 = 0
-				mem64[stack + frame.l32] = t0
-				// @loc quic.hydro:2291
+				mem64[stack + frame.l33] = t0
+				// @loc quic.hydro:2392
 				t0 := r_s0
-				t1 = 35704
+				t1 = 35728
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -14080,7 +14593,7 @@ feed_rx:
 				t0 += t1
 				a0 := t0
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -14091,7 +14604,7 @@ feed_rx:
 				t0 = mem64[t0 + 17432]
 				a1 := t0
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -14107,7 +14620,7 @@ feed_rx:
 				elseif_arch aarch64
 					mov x4, @t0
 				end
-				addr_stack @t0, frame.l32
+				addr_stack @t0, frame.l33
 				if_abi win64_x64
 					mov [rsp + 40], @t0
 				elseif_arch x86_64
@@ -14118,16 +14631,40 @@ feed_rx:
 				invoke unprotect_packet
 				t0 := r0
 				r_s1 := t0
-				// @loc quic.hydro:2292
+				// @loc quic.hydro:2393
 				if r_s1 <s 0 then
-					// @loc quic.hydro:2293
+					// @loc quic.hydro:2394
 					t0 := r_s1
 					r0 := t0
-					goto .L255
+					goto .L273
 				end
-				// @loc quic.hydro:2295
+				// @loc quic.hydro:2396
+				t0 = mem64[stack + frame.l4]
+				if t0 ~= 0 then
+					goto .L289
+				end
+				// @loc quic.hydro:2397
+				t0 = mem64[r_s0 + 24]
+				mem64[stack + frame.e0] = t0
+				t0 := r_s3
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 += t1
+				mem64[r_s0 + 24] = t0
+				// @loc quic.hydro:2398
+				t0 = 1
+				mem64[stack + frame.l4] = t0
+				.L289:
+				// @loc quic.hydro:2400
+				t0 = mem32[r_s0]
+				if t0 == 2 then
+					// @loc quic.hydro:2401
+					t0 = 1
+					mem8[r_s0 + 16] = t0
+				end
+				// @loc quic.hydro:2403
 				t0 := r_s0
-				movi @t1, 238408
+				movi @t1, 238432
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -14137,10 +14674,10 @@ feed_rx:
 				t0 &= 3
 				t0 = zext8(t0)
 				t0 += 1
-				mem64[stack + frame.l34] = t0
-				// @loc quic.hydro:2296
+				mem64[stack + frame.l35] = t0
+				// @loc quic.hydro:2404
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -14149,21 +14686,21 @@ feed_rx:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				a1 = mem64[stack + frame.l32]
+				a1 = mem64[stack + frame.l33]
 				a2 = mem64[stack + frame.l1]
 				invoke _record_rx_pn
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc quic.hydro:2297
+					// @loc quic.hydro:2405
 					a0 := r_s0
 					a1 = 2
 					t0 := r_s0
-					movi @t1, 238408
+					movi @t1, 238432
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
 					t0 += r_s4
-					t1 = mem64[stack + frame.l34]
+					t1 = mem64[stack + frame.l35]
 					t0 += t1
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
@@ -14181,33 +14718,33 @@ feed_rx:
 					invoke _process_frames
 					t0 := r0
 					r_s1 := t0
-					// @loc quic.hydro:2298
+					// @loc quic.hydro:2406
 					if r_s1 <s 0 then
 						r0 := r_s1
-						goto .L255
+						goto .L273
 					end
 				end
-				// @loc quic.hydro:2300
+				// @loc quic.hydro:2408
 				r_s2 := r_s3
 			end
-			goto .L258
-			.L259:
-			// @loc quic.hydro:2303
+			goto .L276
+			.L277:
+			// @loc quic.hydro:2411
 			r0 = 0
-			.L255:
+			.L273:
 		end
 		ret
 	end
 
-// @hydro-local next_timeout_ms conn const*QuicConn quic.hydro 2306 2 1 0 8 7
-// @hydro-local next_timeout_ms has_in_flight bool quic.hydro 2310 1 0 0 1 6
-// @hydro-local next_timeout_ms i usize quic.hydro 2311 2 2 0 8 6
-// @hydro-local next_timeout_ms deadline u64 quic.hydro 2320 2 2 0 8 6
-// @hydro-local next_timeout_ms rvar4 u64 quic.hydro 2322 1 0 0 8 6
-// @hydro-local next_timeout_ms pto u64 quic.hydro 2324 1 0 0 8 6
-// @hydro-local next_timeout_ms sh u64 quic.hydro 2325 1 1 0 8 6
-// @hydro-local next_timeout_ms idle_dl u64 quic.hydro 2332 2 1 0 8 6
-// @loc quic.hydro:2306
+// @hydro-local next_timeout_ms conn const*QuicConn quic.hydro 2414 2 1 0 8 7
+// @hydro-local next_timeout_ms has_in_flight bool quic.hydro 2418 1 0 0 1 6
+// @hydro-local next_timeout_ms i usize quic.hydro 2419 2 2 0 8 6
+// @hydro-local next_timeout_ms deadline u64 quic.hydro 2428 2 2 0 8 6
+// @hydro-local next_timeout_ms rvar4 u64 quic.hydro 2430 1 0 0 8 6
+// @hydro-local next_timeout_ms pto u64 quic.hydro 2432 1 0 0 8 6
+// @hydro-local next_timeout_ms sh u64 quic.hydro 2433 1 1 0 8 6
+// @hydro-local next_timeout_ms idle_dl u64 quic.hydro 2440 2 1 0 8 6
+// @loc quic.hydro:2414
 align 4
 next_timeout_ms:
 	do
@@ -14217,32 +14754,32 @@ next_timeout_ms:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s6 := a0
-			// @loc quic.hydro:2307
+			// @loc quic.hydro:2415
 			t0 := r_s6
 			if t0 == 0 then
-				goto .L271
+				goto .L292
 			end
 			t0 = mem32[r_s6 + 4]
 			if t0 ~= 4 then
-				goto .L270
+				goto .L291
 			end
-			.L271:
-			// @loc quic.hydro:2308
+			.L292:
+			// @loc quic.hydro:2416
 			r0 = 0
-			goto .L269
-			.L270:
-			// @loc quic.hydro:2310
+			goto .L290
+			.L291:
+			// @loc quic.hydro:2418
 			r_s0 = 0
-			// @loc quic.hydro:2311
+			// @loc quic.hydro:2419
 			r_s7 = 0
-			// @loc quic.hydro:2312
-			.L272:
+			// @loc quic.hydro:2420
+			.L293:
 			if r_s7 >=u 32 then
-				goto .L273
+				goto .L294
 			end
-			// @loc quic.hydro:2313
+			// @loc quic.hydro:2421
 			t0 := r_s6
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
@@ -14252,10 +14789,10 @@ next_timeout_ms:
 			t0 += t1
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L274
+				goto .L295
 			end
 			t0 := r_s6
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
@@ -14265,57 +14802,57 @@ next_timeout_ms:
 			t0 += t1
 			t0 = mem8[t0 + 2]
 			if t0 == 0 then
-				goto .L274
+				goto .L295
 			end
-			// @loc quic.hydro:2314
+			// @loc quic.hydro:2422
 			r_s0 = 1
-			// @loc quic.hydro:2315
-			goto .L273
-			.L274:
-			// @loc quic.hydro:2317
+			// @loc quic.hydro:2423
+			goto .L294
+			.L295:
+			// @loc quic.hydro:2425
 			t0 := r_s7
 			t0 += 1
 			r_s7 := t0
-			goto .L272
-			.L273:
-			// @loc quic.hydro:2320
+			goto .L293
+			.L294:
+			// @loc quic.hydro:2428
 			r_s7 = 0
-			// @loc quic.hydro:2321
+			// @loc quic.hydro:2429
 			if r_s0 ~= 0 then
-				// @loc quic.hydro:2322
+				// @loc quic.hydro:2430
 				t0 := r_s6
-				movi @t1, 228608
+				movi @t1, 228632
 				t0 += t1
 				t0 = mem64[t0]
 				t0 <<= 2
 				r_s0 := t0
-				// @loc quic.hydro:2323
+				// @loc quic.hydro:2431
 				if r_s0 <u 1 then
 					r_s0 = 1
 				end
-				// @loc quic.hydro:2324
+				// @loc quic.hydro:2432
 				t0 := r_s6
-				movi @t1, 228600
+				movi @t1, 228624
 				t0 += t1
 				t0 = mem64[t0]
 				t0 += r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s6
-				movi @t1, 228624
+				movi @t1, 228648
 				t0 += t1
 				t0 = mem64[t0]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc quic.hydro:2325
-				t0 = mem32[r_s6 + 260]
+				// @loc quic.hydro:2433
+				t0 = mem32[r_s6 + 284]
 				r_s1 := t0
-				// @loc quic.hydro:2326
+				// @loc quic.hydro:2434
 				if r_s1 >u 6 then
 					r_s1 = 6
 				end
-				// @loc quic.hydro:2327
+				// @loc quic.hydro:2435
 				t0 := r_s0
 				t1 := r_s1
 				if_arch x86
@@ -14325,67 +14862,67 @@ next_timeout_ms:
 					lslv @t0, @t0, @t1
 				end
 				r_s0 := t0
-				// @loc quic.hydro:2328
+				// @loc quic.hydro:2436
 				t0 := r_s6
-				movi @t1, 228640
+				movi @t1, 228664
 				t0 += t1
 				t0 = mem64[t0]
 				t0 += r_s0
 				r_s7 := t0
 			end
-			// @loc quic.hydro:2331
+			// @loc quic.hydro:2439
 			t0 := r_s6
-			t0 += 264
+			t0 += 288
 			t0 = mem64[t0]
 			if t0 <=u 0 then
-				goto .L275
+				goto .L296
 			end
 			t0 := r_s6
-			movi @t1, 228632
+			movi @t1, 228656
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 <=u 0 then
-				goto .L275
+				goto .L296
 			end
-			// @loc quic.hydro:2332
+			// @loc quic.hydro:2440
 			t0 := r_s6
-			movi @t1, 228632
+			movi @t1, 228656
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
-			t0 += 264
+			t0 += 288
 			t0 = mem64[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s6 := t0
-			// @loc quic.hydro:2333
+			// @loc quic.hydro:2441
 			if r_s7 == 0 then
-				goto .L277
+				goto .L298
 			end
 			if r_s6 >=u r_s7 then
-				goto .L276
+				goto .L297
 			end
-			.L277:
-			// @loc quic.hydro:2334
+			.L298:
+			// @loc quic.hydro:2442
 			r_s7 := r_s6
-			.L276:
-			.L275:
-			// @loc quic.hydro:2337
+			.L297:
+			.L296:
+			// @loc quic.hydro:2445
 			r0 := r_s7
-			.L269:
+			.L290:
 		end
 		ret
 	end
 
-// @hydro-local on_timeout conn *QuicConn quic.hydro 2340 1 0 0 8 7
-// @hydro-local on_timeout now_ms u64 quic.hydro 2340 1 1 0 8 7
-// @hydro-local on_timeout dl u64 quic.hydro 2353 1 2 0 8 6
-// @hydro-local on_timeout any_requeued bool quic.hydro 2359 1 3 0 1 6
-// @hydro-local on_timeout i usize quic.hydro 2360 1 2 0 8 6
-// @hydro-local on_timeout p *QuicSentPkt quic.hydro 2362 1 1 0 8 6
-// @loc quic.hydro:2340
+// @hydro-local on_timeout conn *QuicConn quic.hydro 2448 1 0 0 8 7
+// @hydro-local on_timeout now_ms u64 quic.hydro 2448 1 1 0 8 7
+// @hydro-local on_timeout dl u64 quic.hydro 2461 1 2 0 8 6
+// @hydro-local on_timeout any_requeued bool quic.hydro 2467 1 3 0 1 6
+// @hydro-local on_timeout i usize quic.hydro 2468 1 2 0 8 6
+// @hydro-local on_timeout p *QuicSentPkt quic.hydro 2470 1 1 0 8 6
+// @loc quic.hydro:2448
 align 4
 on_timeout:
 	do
@@ -14396,85 +14933,85 @@ on_timeout:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc quic.hydro:2341
+			// @loc quic.hydro:2449
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L280
+				goto .L301
 			end
 			t0 = mem32[r_s0 + 4]
 			if t0 ~= 4 then
-				goto .L279
+				goto .L300
 			end
-			.L280:
-			// @loc quic.hydro:2342
-			goto .L278
-			.L279:
-			// @loc quic.hydro:2345
+			.L301:
+			// @loc quic.hydro:2450
+			goto .L299
+			.L300:
+			// @loc quic.hydro:2453
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			t0 = mem64[t0]
 			if t0 <=u 0 then
-				goto .L281
+				goto .L302
 			end
 			t0 := r_s0
-			movi @t1, 228632
+			movi @t1, 228656
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 <=u 0 then
-				goto .L281
+				goto .L302
 			end
-			// @loc quic.hydro:2346
+			// @loc quic.hydro:2454
 			t0 := r_s0
-			movi @t1, 228632
+			movi @t1, 228656
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
-			t0 += 264
+			t0 += 288
 			t0 = mem64[t0]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			if r_s1 >=u t0 then
-				// @loc quic.hydro:2347
+				// @loc quic.hydro:2455
 				t0 = 4
 				mem32[r_s0 + 4] = t0
-				// @loc quic.hydro:2348
-				goto .L278
+				// @loc quic.hydro:2456
+				goto .L299
 			end
-			.L281:
-			// @loc quic.hydro:2353
+			.L302:
+			// @loc quic.hydro:2461
 			a0 := r_s0
 			invoke next_timeout_ms
 			t0 := r0
 			r_s2 := t0
-			// @loc quic.hydro:2354
+			// @loc quic.hydro:2462
 			if r_s2 == 0 then
-				goto .L283
+				goto .L304
 			end
 			if r_s1 >=u r_s2 then
-				goto .L282
+				goto .L303
 			end
-			.L283:
-			// @loc quic.hydro:2355
-			goto .L278
-			.L282:
-			// @loc quic.hydro:2357
-			t0 = mem32[r_s0 + 260]
+			.L304:
+			// @loc quic.hydro:2463
+			goto .L299
+			.L303:
+			// @loc quic.hydro:2465
+			t0 = mem32[r_s0 + 284]
 			t0:32 += 1
-			mem32[r_s0 + 260] = t0
-			// @loc quic.hydro:2359
+			mem32[r_s0 + 284] = t0
+			// @loc quic.hydro:2467
 			r_s3 = 0
-			// @loc quic.hydro:2360
+			// @loc quic.hydro:2468
 			r_s2 = 0
-			// @loc quic.hydro:2361
-			.L284:
+			// @loc quic.hydro:2469
+			.L305:
 			if r_s2 >=u 32 then
-				goto .L285
+				goto .L306
 			end
-			// @loc quic.hydro:2362
+			// @loc quic.hydro:2470
 			t0 := r_s0
-			movi @t1, 228680
+			movi @t1, 228704
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -14483,22 +15020,22 @@ on_timeout:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc quic.hydro:2363
+			// @loc quic.hydro:2471
 			t0 = mem8[r_s1]
 			if t0 == 0 then
-				goto .L286
+				goto .L307
 			end
 			t0 = mem8[r_s1 + 2]
 			if t0 == 0 then
-				goto .L286
+				goto .L307
 			end
-			// @loc quic.hydro:2364
+			// @loc quic.hydro:2472
 			a0 := r_s0
 			a1 := r_s1
 			invoke _requeue_sent_pkt
-			// @loc quic.hydro:2365
+			// @loc quic.hydro:2473
 			t0 := r_s0
-			movi @t1, 228664
+			movi @t1, 228688
 			t0 += t1
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -14506,13 +15043,13 @@ on_timeout:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >=u t1 then
-				// @loc quic.hydro:2366
+				// @loc quic.hydro:2474
 				t0 := r_s0
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t0 = mem64[t0]
 				mem64[stack + frame.e1] = t0
@@ -14523,33 +15060,33 @@ on_timeout:
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
 			else
-				// @loc quic.hydro:2368
+				// @loc quic.hydro:2476
 				t0 := r_s0
-				movi @t1, 228664
+				movi @t1, 228688
 				t0 += t1
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc quic.hydro:2370
+			// @loc quic.hydro:2478
 			t0 = 0
 			mem8[r_s1] = t0
-			// @loc quic.hydro:2371
+			// @loc quic.hydro:2479
 			r_s3 = 1
-			.L286:
-			// @loc quic.hydro:2373
+			.L307:
+			// @loc quic.hydro:2481
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L284
-			.L285:
-			// @loc quic.hydro:2375
+			goto .L305
+			.L306:
+			// @loc quic.hydro:2483
 			if r_s3 ~= 0 then
-				goto .L287
+				goto .L308
 			end
-			// @loc quic.hydro:2376
+			// @loc quic.hydro:2484
 			t0 := r_s0
-			t1 = 35440
+			t1 = 35464
 			t0 += t1
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -14559,9 +15096,9 @@ on_timeout:
 			t0 += t1
 			t0 = mem32[t0 + 4]
 			if t0 ~= 0 then
-				// @loc quic.hydro:2377
+				// @loc quic.hydro:2485
 				t0 := r_s0
-				t1 = 35968
+				t1 = 35992
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 2
@@ -14575,9 +15112,9 @@ on_timeout:
 				t0 = 1
 				mem8[t1] = t0
 			else
-				// @loc quic.hydro:2378
+				// @loc quic.hydro:2486
 				t0 := r_s0
-				t1 = 35440
+				t1 = 35464
 				t0 += t1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
@@ -14587,9 +15124,9 @@ on_timeout:
 				t0 += t1
 				t0 = mem32[t0 + 4]
 				if t0 ~= 0 then
-					// @loc quic.hydro:2379
+					// @loc quic.hydro:2487
 					t0 := r_s0
-					t1 = 35968
+					t1 = 35992
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
@@ -14603,9 +15140,9 @@ on_timeout:
 					t0 = 1
 					mem8[t1] = t0
 				else
-					// @loc quic.hydro:2380
+					// @loc quic.hydro:2488
 					t0 := r_s0
-					t1 = 35440
+					t1 = 35464
 					t0 += t1
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -14615,9 +15152,9 @@ on_timeout:
 					t0 += t1
 					t0 = mem32[t0 + 4]
 					if t0 ~= 0 then
-						// @loc quic.hydro:2381
+						// @loc quic.hydro:2489
 						t0 := r_s0
-						t1 = 35968
+						t1 = 35992
 						t0 += t1
 						mem64[stack + frame.e0] = t0
 						t0 = 0
@@ -14633,16 +15170,16 @@ on_timeout:
 					end
 				end
 			end
-			.L287:
-			.L278:
+			.L308:
+			.L299:
 		end
 		ret
 	end
 
-// @hydro-local close conn *QuicConn quic.hydro 2386 2 0 0 8 7
-// @hydro-local close app_err bool quic.hydro 2386 2 1 0 1 7
-// @hydro-local close err_code u64 quic.hydro 2386 2 2 0 8 7
-// @loc quic.hydro:2386
+// @hydro-local close conn *QuicConn quic.hydro 2494 2 0 0 8 7
+// @hydro-local close app_err bool quic.hydro 2494 2 1 0 1 7
+// @hydro-local close err_code u64 quic.hydro 2494 2 2 0 8 7
+// @loc quic.hydro:2494
 align 4
 close:
 	do
@@ -14650,39 +15187,39 @@ close:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc quic.hydro:2387
+		// @loc quic.hydro:2495
 		t0 := r_s5
 		if t0 == 0 then
-			goto .L288
+			goto .L309
 		end
-		// @loc quic.hydro:2388
+		// @loc quic.hydro:2496
 		t0 = mem32[r_s5 + 4]
 		if t0 == 4 then
-			goto .L288
+			goto .L309
 		end
-		// @loc quic.hydro:2389
+		// @loc quic.hydro:2497
 		t0 = 0
 		mem8[r_s5 + 11] = t0
-		// @loc quic.hydro:2390
+		// @loc quic.hydro:2498
 		if r_s6 ~= 0 then
 			t0 = 1
 			mem8[r_s5 + 11] = t0
 		end
-		// @loc quic.hydro:2391
+		// @loc quic.hydro:2499
 		t0 := r_s7
-		mem64[r_s5 + 16] = t0
-		// @loc quic.hydro:2392
+		mem64[r_s5 + 40] = t0
+		// @loc quic.hydro:2500
 		t0 = 1
 		mem8[r_s5 + 10] = t0
-		// @loc quic.hydro:2393
+		// @loc quic.hydro:2501
 		t0 = 3
 		mem32[r_s5 + 4] = t0
-		.L288:
+		.L309:
 		ret
 	end
 
-// @hydro-local is_established conn const*QuicConn quic.hydro 2396 2 0 0 8 7
-// @loc quic.hydro:2396
+// @hydro-local is_established conn const*QuicConn quic.hydro 2504 2 0 0 8 7
+// @loc quic.hydro:2504
 align 4
 is_established:
 	do
@@ -14690,13 +15227,13 @@ is_established:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc quic.hydro:2397
+		// @loc quic.hydro:2505
 		t0 := r_s5
 		if t0 == 0 then
 			r0 = 0
-			goto .L289
+			goto .L310
 		end
-		// @loc quic.hydro:2398
+		// @loc quic.hydro:2506
 		t0 = mem32[r_s5 + 4]
 		t1 = 2
 		if_arch aarch64
@@ -14708,12 +15245,12 @@ is_established:
 			movzx @t0:32, r10b
 		end
 		r0 := t0
-		.L289:
+		.L310:
 		ret
 	end
 
-// @hydro-local is_closed conn const*QuicConn quic.hydro 2401 2 0 0 8 7
-// @loc quic.hydro:2401
+// @hydro-local is_closed conn const*QuicConn quic.hydro 2509 2 0 0 8 7
+// @loc quic.hydro:2509
 align 4
 is_closed:
 	do
@@ -14721,13 +15258,13 @@ is_closed:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc quic.hydro:2402
+		// @loc quic.hydro:2510
 		t0 := r_s5
 		if t0 == 0 then
 			r0 = 1
-			goto .L290
+			goto .L311
 		end
-		// @loc quic.hydro:2403
+		// @loc quic.hydro:2511
 		t0 = mem32[r_s5 + 4]
 		t1 = 4
 		if_arch aarch64
@@ -14739,14 +15276,14 @@ is_closed:
 			movzx @t0:32, r10b
 		end
 		r0 := t0
-		.L290:
+		.L311:
 		ret
 	end
 
-// @hydro-local get_alpn conn const*QuicConn quic.hydro 2406 1 0 0 8 7
-// @hydro-local get_alpn out *u8 quic.hydro 2406 1 1 0 8 7
-// @hydro-local get_alpn cap usize quic.hydro 2406 1 2 0 8 7
-// @loc quic.hydro:2406
+// @hydro-local get_alpn conn const*QuicConn quic.hydro 2514 1 0 0 8 7
+// @hydro-local get_alpn out *u8 quic.hydro 2514 1 1 0 8 7
+// @hydro-local get_alpn cap usize quic.hydro 2514 1 2 0 8 7
+// @loc quic.hydro:2514
 align 4
 get_alpn:
 	do
@@ -14758,20 +15295,20 @@ get_alpn:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc quic.hydro:2407
+			// @loc quic.hydro:2515
 			t0 := r_s0
 			if t0 == 0 then
 				r0 = 0
-				goto .L291
+				goto .L312
 			end
-			// @loc quic.hydro:2408
+			// @loc quic.hydro:2516
 			t0 := r_s0
-			t0 += 744
+			t0 += 768
 			a0 := t0
 			a1 := r_s1
 			a2 := r_s2
 			invoke tls.get_alpn
-			.L291:
+			.L312:
 		end
 		ret
 	end
@@ -14795,7 +15332,7 @@ end
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=9cdf7247e57e470e194389f9aec46c2e0b6906ab411f7d06ff5be839fc3d53bb
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=d16b93d3c1b79e3b13f5d4078d703da4c9f74879679d2d22c0d723b46561c961
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=hydro path=std/net/quic.hydro ver=1.0.0 blake3=04ce33fadb520287e0f9fb6fbe287364de17faa813c31765a8cea3a2b9778a9c
+// @hydro-input kind=hydro path=std/net/quic.hydro ver=1.0.0 blake3=5b98ea88aeab3afcfd2c1a5873295b03a64c476c7c492de0f8237fa1d267cb8a
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=863c619c4807d8b323ef86296d73be6ba3ee0cc679eeb311aba059a9138039e2

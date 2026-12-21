@@ -681,6 +681,103 @@ region text
 			return 309
 		end
 
+		// 9) CVE-2023-44487 (Rapid Reset): incoming RST_STREAM flood -> ERR_ENHANCE_YOUR_CALM (-11) + GOAWAY(0x0b)
+		_setup_ready_server(srv, tx)
+		http2.set_dos_limits(srv, 4, 3, 3)
+		local ri: u32 = 0
+		while ri < 4 do
+			_fh = http2.write_frame_header(rx, 1024, 4, http2.FRAME_RST_STREAM, 0, 1 + ri * 2)
+			rx[9] = 0; rx[10] = 0; rx[11] = 0; rx[12] = 8 // CANCEL
+			local r_c, _r_t = http2.feed(srv, rx as *const u8, 13, tx, 1024, &ev)
+			if r_c ~= 13 or ev.kind ~= http2.EV_RST_STREAM then
+				return 310
+			end
+			ri += 1
+		end
+		_fh = http2.write_frame_header(rx, 1024, 4, http2.FRAME_RST_STREAM, 0, 9)
+		rx[9] = 0; rx[10] = 0; rx[11] = 0; rx[12] = 8
+		local rr_c, rr_t = http2.feed(srv, rx as *const u8, 13, tx, 1024, &ev)
+		if rr_c ~= -11 or rr_t ~= 17 or ev.kind ~= http2.EV_ERROR or ev.error_code ~= http2.ERR_ENHANCE_YOUR_CALM or srv.goaway_sent ~= 1 then
+			return 311
+		end
+
+		// 10) CVE-2025-8671 (MadeYouReset): server send_rst_stream flood -> ERR_ENHANCE_YOUR_CALM (-11) + GOAWAY(0x0b)
+		_setup_ready_server(srv, tx)
+		http2.set_dos_limits(srv, 3, 3, 3)
+		ri = 0
+		while ri < 3 do
+			local sn: isize = http2.send_rst_stream(srv, 1 + ri * 2, http2.ERR_PROTOCOL_ERROR, tx, 1024)
+			if sn ~= 13 then
+				return 312
+			end
+			ri += 1
+		end
+		local myr_rc: isize = http2.send_rst_stream(srv, 7, http2.ERR_PROTOCOL_ERROR, tx, 1024)
+		if myr_rc ~= -11 or srv.goaway_sent ~= 1 then
+			return 313
+		end
+
+		// 11) CVE-2024-27316 (CONTINUATION Flood): excessive empty CONTINUATION frames -> ERR_ENHANCE_YOUR_CALM (-11)
+		_setup_ready_server(srv, tx)
+		http2.set_dos_limits(srv, 4, 3, 3)
+		_fh = http2.write_frame_header(rx, 1024, 1, http2.FRAME_HEADERS, 0, 1) // no END_HEADERS
+		rx[9] = 0x82
+		local cf_c, _cf_t = http2.feed(srv, rx as *const u8, 10, tx, 1024, &ev)
+		if cf_c ~= 10 or srv.cont_frames ~= 0 then
+			return 314
+		end
+		ri = 0
+		while ri < 3 do
+			_fh = http2.write_frame_header(rx, 1024, 0, http2.FRAME_CONTINUATION, 0, 1)
+			local cc_c, _cc_t = http2.feed(srv, rx as *const u8, 9, tx, 1024, &ev)
+			if cc_c ~= 9 or ev.kind ~= http2.EV_NONE then
+				return 315
+			end
+			ri += 1
+		end
+		_fh = http2.write_frame_header(rx, 1024, 0, http2.FRAME_CONTINUATION, 0, 1)
+		local cf_err, cf_txw = http2.feed(srv, rx as *const u8, 9, tx, 1024, &ev)
+		if cf_err ~= -11 or cf_txw ~= 17 or ev.kind ~= http2.EV_ERROR or ev.error_code ~= http2.ERR_ENHANCE_YOUR_CALM then
+			return 316
+		end
+
+		// 12) Empty/control frame flood (empty SETTINGS + PING + 0-byte DATA without END_STREAM) -> ERR_ENHANCE_YOUR_CALM (-11)
+		_setup_ready_server(srv, tx)
+		http2.set_dos_limits(srv, 4, 3, 3)
+		// Open stream 1 with valid request headers (without END_STREAM)
+		hp = 0
+		hp += hpack.encode_header(&enc, ":method", 7, "POST", 4, hpack.INDEX_NONE, false, &hbuf[hp], 256 - hp) as usize
+		hp += hpack.encode_header(&enc, ":scheme", 7, "https", 5, hpack.INDEX_NONE, false, &hbuf[hp], 256 - hp) as usize
+		hp += hpack.encode_header(&enc, ":path", 5, "/", 1, hpack.INDEX_NONE, false, &hbuf[hp], 256 - hp) as usize
+		_fh = http2.write_frame_header(rx, 1024, hp as u32, http2.FRAME_HEADERS, http2.FLAG_END_HEADERS, 1)
+		i = 0
+		while i < hp do
+			rx[9 + i] = hbuf[i]
+			i += 1
+		end
+		local op_c, _op_t = http2.feed(srv, rx as *const u8, 9 + hp, tx, 1024, &ev)
+		if op_c <= 0 or ev.kind ~= http2.EV_HEADERS then
+			return 317
+		end
+		// 1) Empty SETTINGS (non-ACK)
+		_fh = http2.write_frame_header(rx, 1024, 0, http2.FRAME_SETTINGS, 0, 0)
+		local ec1, _et1 = http2.feed(srv, rx as *const u8, 9, tx, 1024, &ev)
+		if ec1 ~= 9 then return 318 end
+		// 2) PING (non-ACK)
+		_fh = http2.write_frame_header(rx, 1024, 8, http2.FRAME_PING, 0, 0)
+		local ec2, _et2 = http2.feed(srv, rx as *const u8, 17, tx, 1024, &ev)
+		if ec2 ~= 17 then return 319 end
+		// 3) 0-byte DATA without END_STREAM
+		_fh = http2.write_frame_header(rx, 1024, 0, http2.FRAME_DATA, 0, 1)
+		local ec3, _et3 = http2.feed(srv, rx as *const u8, 9, tx, 1024, &ev)
+		if ec3 ~= 9 then return 320 end
+		// 4) 4th empty control frame (0-byte DATA without END_STREAM) -> ERR_ENHANCE_YOUR_CALM (-11)
+		_fh = http2.write_frame_header(rx, 1024, 0, http2.FRAME_DATA, 0, 1)
+		local ec4, et4 = http2.feed(srv, rx as *const u8, 9, tx, 1024, &ev)
+		if ec4 ~= -11 or et4 ~= 17 or ev.kind ~= http2.EV_ERROR or ev.error_code ~= http2.ERR_ENHANCE_YOUR_CALM then
+			return 321
+		end
+
 		return 0
 	end
 

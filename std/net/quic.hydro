@@ -206,7 +206,7 @@ export struct QuicStream
 	rx_read:        u32
 	rx_have_len:    u32
 	rx_fin_off:     u32
-	_pad1:          u32
+	tx_acked:       u32
 	peer_max_data:  u64
 	local_max_data: u64
 	tx_buf:         [4096]u8
@@ -243,6 +243,10 @@ export struct QuicConn
 	path_resp_pending:        u8
 	key_phase:                u8
 	peer_tp_parsed:           u8
+	addr_validated:           u8
+	_pad_av:                  [7]u8
+	amplif_rx_bytes:          u64
+	amplif_tx_bytes:          u64
 	close_err_code:           u64
 	path_challenge_data:      [8]u8
 	scid:                     [20]u8
@@ -918,9 +922,11 @@ function _conn_init_common(conn: *QuicConn, role: u32, max_idle: u64, max_data: 
 	conn.local_max_data = conn.local_tp.initial_max_data
 	conn.peer_max_data = 65536
 	if role == ROLE_CLIENT then
+		conn.addr_validated = 1
 		conn.next_bidi_id = 0
 		conn.next_uni_id = 2
 	else
+		conn.addr_validated = 0
 		conn.next_bidi_id = 1
 		conn.next_uni_id = 3
 	end
@@ -1087,9 +1093,53 @@ function _find_stream(conn: *QuicConn, stream_id: u64): i32
 	return -1
 end
 
+function _stream_has_in_flight(conn: *const QuicConn, idx: usize): bool
+	local i: usize = 0
+	while i < MAX_SENT_TRACK do
+		if conn.sent[i].in_use ~= 0 and conn.sent[i].stream_idx == (idx as i16) then
+			return true
+		end
+		i = i + 1
+	end
+	return false
+end
+
+function _maybe_reclaim_stream(conn: *QuicConn, idx: usize)
+	local st: *QuicStream = &conn.streams[idx]
+	if st.in_use == 0 then return end
+	local is_uni: bool = (st.id & 0x02) ~= 0
+	local client_init: bool = (st.id & 0x01) == 0
+	local is_local: bool = (conn.role == ROLE_CLIENT and client_init) or (conn.role == ROLE_SERVER and (not client_init))
+
+	local rx_done: bool = false
+	if is_uni and is_local then
+		rx_done = true
+	elseif st.rx_reset ~= 0 then
+		rx_done = true
+	elseif st.rx_fin ~= 0 and st.rx_read >= st.rx_fin_off then
+		rx_done = true
+	end
+
+	local tx_done: bool = false
+	if is_uni and (not is_local) then
+		tx_done = true
+	elseif st.tx_reset ~= 0 then
+		tx_done = true
+	elseif st.tx_fin ~= 0 and st.tx_fin_sent ~= 0 and st.tx_acked >= st.tx_len and (not _stream_has_in_flight(conn, idx)) then
+		tx_done = true
+	end
+
+	if rx_done and tx_done then
+		st.in_use = 0
+	end
+end
+
 function _alloc_stream(conn: *QuicConn, stream_id: u64): i32
 	local i: usize = 0
 	while i < MAX_STREAMS do
+		if conn.streams[i].in_use ~= 0 then
+			_maybe_reclaim_stream(conn, i)
+		end
 		if conn.streams[i].in_use == 0 then
 			local s: *QuicStream = &conn.streams[i]
 			mem.zero(s as *u8, sizeof(QuicStream))
@@ -1219,7 +1269,21 @@ function _on_ack_range(conn: *QuicConn, space: usize, lo: u64, hi: u64, now_ms: 
 				_update_rtt(conn, rtt)
 				conn.pto_count = 0
 			end
+			local sidx: i16 = p.stream_idx
+			local soff: u32 = p.stream_off
+			local slen: u32 = p.stream_len
 			p.in_use = 0
+			if sidx >= 0 and (sidx as usize) < MAX_STREAMS then
+				local su: usize = sidx as usize
+				local st: *QuicStream = &conn.streams[su]
+				if st.in_use ~= 0 then
+					local end_off: u32 = soff + slen
+					if end_off > st.tx_acked then
+						st.tx_acked = end_off
+					end
+					_maybe_reclaim_stream(conn, su)
+				end
+			end
 		end
 		i = i + 1
 	end
@@ -1465,7 +1529,10 @@ function _process_frames(conn: *QuicConn, space: usize, pt: *const u8, pt_len: u
 			if n3 < 0 then return ERR_PROTOCOL end
 			pos = pos + (n3 as usize)
 			local idx: i32 = _find_stream(conn, sid)
-			if idx >= 0 then conn.streams[idx as usize].rx_reset = 1 end
+			if idx >= 0 then
+				conn.streams[idx as usize].rx_reset = 1
+				_maybe_reclaim_stream(conn, idx as usize)
+			end
 		elseif ftype == FRAME_STOP_SENDING then
 			if space ~= SPACE_APP then return ERR_PROTOCOL end
 			ack_eliciting = true
@@ -1476,7 +1543,10 @@ function _process_frames(conn: *QuicConn, space: usize, pt: *const u8, pt_len: u
 			if n2 < 0 then return ERR_PROTOCOL end
 			pos = pos + (n2 as usize)
 			local idx: i32 = _find_stream(conn, sid)
-			if idx >= 0 then conn.streams[idx as usize].tx_reset = 1 end
+			if idx >= 0 then
+				conn.streams[idx as usize].tx_reset = 1
+				_maybe_reclaim_stream(conn, idx as usize)
+			end
 		elseif ftype == FRAME_MAX_DATA then
 			if space ~= SPACE_APP then return ERR_PROTOCOL end
 			ack_eliciting = true
@@ -1706,6 +1776,32 @@ function _emit_space_pkt(conn: *QuicConn, space: usize, now_ms: u64, out: *u8, c
 	local pn_len: usize = 2
 	if pn > 0xFFFF then pn_len = 4 end
 
+	// Reserve header overhead: Long header ~ (7 + dcid + scid + 1 + 2 + pn_len), Short ~ (1 + dcid + pn_len)
+	local hdr_est: usize = 1 + (conn.dcid_len as usize) + pn_len
+	if space ~= SPACE_APP then
+		hdr_est = 7 + (conn.dcid_len as usize) + (conn.scid_len as usize) + 3 + pn_len
+	end
+	if max_pkt <= (hdr_est + AEAD_TAG_LEN + 8) then
+		return ERR_BUFFER_TOO_SMALL as isize
+	end
+
+	// RFC 9000 §8.1 (CVE-2026-35189): 3x server anti-amplification budget before address validation
+	if conn.role == ROLE_SERVER and conn.addr_validated == 0 then
+		if conn.amplif_rx_bytes <= 0x5555555555555555 then
+			local amplif_limit: u64 = conn.amplif_rx_bytes * 3
+			if conn.amplif_tx_bytes >= amplif_limit then
+				return 0
+			end
+			local amplif_rem: u64 = amplif_limit - conn.amplif_tx_bytes
+			if amplif_rem <= ((hdr_est + AEAD_TAG_LEN + 8) as u64) then
+				return 0
+			end
+			if amplif_rem < (max_pkt as u64) then
+				max_pkt = amplif_rem as usize
+			end
+		end
+	end
+
 	// Build plaintext payload in a temporary stack buffer
 	local pt: [1280]u8
 	local pt_len: usize = 0
@@ -1717,14 +1813,6 @@ function _emit_space_pkt(conn: *QuicConn, space: usize, now_ms: u64, out: *u8, c
 	sent_rec.time_sent_ms = now_ms
 	sent_rec.stream_idx = -1
 
-	// Reserve header overhead: Long header ~ (7 + dcid + scid + 1 + 2 + pn_len), Short ~ (1 + dcid + pn_len)
-	local hdr_est: usize = 1 + (conn.dcid_len as usize) + pn_len
-	if space ~= SPACE_APP then
-		hdr_est = 7 + (conn.dcid_len as usize) + (conn.scid_len as usize) + 3 + pn_len
-	end
-	if max_pkt <= (hdr_est + AEAD_TAG_LEN + 8) then
-		return ERR_BUFFER_TOO_SMALL as isize
-	end
 	local pt_cap: usize = max_pkt - hdr_est - AEAD_TAG_LEN
 	if pt_cap > 1200 then pt_cap = 1200 end
 
@@ -1960,6 +2048,9 @@ function _emit_space_pkt(conn: *QuicConn, space: usize, now_ms: u64, out: *u8, c
 	if total < 0 then return total end
 
 	sp.next_tx_pn = sp.next_tx_pn + 1
+	if conn.role == ROLE_SERVER and conn.addr_validated == 0 then
+		conn.amplif_tx_bytes = conn.amplif_tx_bytes + (total as u64)
+	end
 	sent_rec.ack_eliciting = ack_eliciting
 	sent_rec.size = total as u32
 	if ack_eliciting ~= 0 then
@@ -2132,6 +2223,7 @@ export function stream_read(conn: *QuicConn, stream_id: u64, out: *u8, cap: usiz
 	if st.rx_fin ~= 0 and st.rx_read >= st.rx_fin_off then
 		if (out_fin as usize) ~= 0 then out_fin[0] = 1 end
 	end
+	_maybe_reclaim_stream(conn, idx as usize)
 	return take as isize
 end
 
@@ -2166,6 +2258,7 @@ export function feed_rx(conn: *QuicConn, now_ms: u64, dgram: *const u8, len: usi
 	mem.copy(&conn.rx_scratch[0], dgram, len)
 	conn.last_rx_ms = now_ms
 
+	local dgram_credited: bool = false
 	local off: usize = 0
 	while off < len do
 		local first: u8 = conn.rx_scratch[off]
@@ -2244,7 +2337,15 @@ export function feed_rx(conn: *QuicConn, now_ms: u64, dgram: *const u8, len: usi
 				return pt_len as i64
 			end
 
-			// AEAD verified! Now safe to commit Initial connection state & CIDs.
+			// AEAD verified! Credit UDP datagram length ONCE per authenticated datagram (CVE-2026-35189).
+			if not dgram_credited then
+				conn.amplif_rx_bytes = conn.amplif_rx_bytes + (len as u64)
+				dgram_credited = true
+			end
+			if conn.role == ROLE_SERVER and space == SPACE_HANDSHAKE then
+				conn.addr_validated = 1
+			end
+			// Now safe to commit Initial connection state & CIDs.
 			if srv_first_init then
 				if dlen > 0 then mem.copy(&conn.orig_dcid[0], &conn.rx_scratch[dcid_off], dlen) end
 				conn.orig_dcid_len = dlen as u8
@@ -2291,6 +2392,13 @@ export function feed_rx(conn: *QuicConn, now_ms: u64, dgram: *const u8, len: usi
 			local pt_len: isize = unprotect_packet(&conn.rx_keys[SPACE_APP], conn.spaces[SPACE_APP].largest_rx_pn, &conn.rx_scratch[off], pkt_total, pn_off, &pn)
 			if pt_len < 0 then
 				return pt_len as i64
+			end
+			if not dgram_credited then
+				conn.amplif_rx_bytes = conn.amplif_rx_bytes + (len as u64)
+				dgram_credited = true
+			end
+			if conn.role == ROLE_SERVER then
+				conn.addr_validated = 1
 			end
 			local pn_len: usize = ((conn.rx_scratch[off] & 0x03) as usize) + 1
 			if _record_rx_pn(&conn.spaces[SPACE_APP], pn, now_ms) then

@@ -430,6 +430,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-prove-crypto", "bash tests/test_prove_crypto.sh", 5.0),
         Suite("test-prove-net", "bash tests/test_prove_net.sh", 11.0),
         Suite("test-fv-crypto-protocol-smt", "bash tests/test_fv_crypto_protocol_smt.sh", 4.0),
+        Suite("test-cve-defenses", "bash tests/test_cve_defenses.sh", 4.0),
     ]
 
 
