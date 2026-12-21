@@ -12,7 +12,7 @@ For routine work packages and code changes, run:
 # 1. Save baseline binary before editing (once per branch/WP)
 cp ./sapphire /tmp/opencode/sapphire.old
 
-# 2. After building your changes: run the default per-change gate (22 suites, ~45s wall)
+# 2. After building your changes: run the default per-change gate
 make check
 
 # 3. Byte-identity sweep against baseline (default 49-entry sample)
@@ -21,19 +21,34 @@ make identity OLD=/tmp/opencode/sapphire.old
 # 4. Full corpus identity sweep (127 entries) — optional / milestone
 make identity OLD=/tmp/opencode/sapphire.old IDENTITY_ARGS="--all"
 
-# 5. Full pre-push milestone gate (56 suites, ~3 min wall) — run only when asked or before push
+# 5. Full pre-push milestone gate — run only when asked or before push
 make check-full
 ```
 
-Per-suite logs are written to `.cache/test_logs/<tier>_<timestamp>/`. On failure, `tools/run_suites.py` prints the failing suite's log path and last 25 lines. Tune concurrency with `CHECK_JOBS=N`.
+Per-suite logs are written to `.cache/test_logs/<tier-or-group>_<timestamp>/`. On failure, `tools/run_suites.py` prints the failing suite's log path and last 25 lines. Tune concurrency with `CHECK_JOBS=N`.
+
+## Parallel CI
+
+The [CI workflow](../.github/workflows/ci.yml) runs the `check` tier across nine Linux jobs. Each job bootstraps its own tools from the same commit. The `build` job verifies the manifest, versions, compiler contracts, and five release bundles. `core` runs compiler, ISA, and differential checks; `stdlib` covers the standard library and GPU integrations; `compression` runs codec tests; and `proofs` builds the pinned Unown solver and runs the formal checks. GitHub also runs the native Apple Silicon job.
+
+`ct-1` through `ct-4` divide Defogger's trace cases by measured runtime. All three inputs for a primitive run together. `ct-1` also runs the full residue, live contract and hardware-counter sections (when counters are available). `tests/test_ci_groups.py` checks the workflow matrix against the local suite registry. New suites default to `core` unless a more specific rule applies.
+
+```bash
+make hydro defogger defogger-wb
+python3 tools/run_suites.py --tier check --ci-group core --list
+python3 tools/run_suites.py --tier check --ci-group core -j 2
+bash tests/test_defogger_ct.sh ct-4  # omit ct-4 to run every case and section
+```
+
+GitHub caches pacman package downloads by container image, package set, and week. Gitea installs directly. Each run verifies packages and rebuilds the compiler and test binaries. The release workflow is independent of the test matrix.
 
 ---
 
 ## Tier Design & Rationale
 
-### `make check` — Default Per-Change Gate (22 suites, ~45s wall)
+### `make check` — Default Per-Change Gate
 
-Builds `sapphire` and `bootstrap/sapphire` once up front (preventing concurrent rebuilds), then runs 22 independent suites concurrently via `tools/run_suites.py --tier check`.
+Builds `sapphire` and `bootstrap/sapphire` once up front, then runs all suites concurrently via `tools/run_suites.py --tier check`. Use `--list` for the current suite list. Earlier baseline timings for selected suites follow.
 
 | Suite | Serial (s) | Rationale (Cost × Bug-Finding Value) |
 |---|---:|---|
@@ -46,7 +61,7 @@ Builds `sapphire` and `bootstrap/sapphire` once up front (preventing concurrent 
 | `test-std`, `test-obj`, `test-simd`, `test-abi`, `test-assert-distinct` | 2.2 / 1.5 / 3.6 / 2.4 / 0.4 | Cheap high-signal smoke for standard library, ELF64 relocatable objects, SIMD, ABI profiles, and `assert_distinct`. |
 | `test-seed-abi`, `test-seed-advise-callbacks`, `test-advise-callbacks`, `test-imports`, `test-privisa`, `test-crypto-net` | 0.9 / 0.4 / 0.1 / 0.2 / 0.4 / 2.0 | Fast (<2s each) regression coverage for seed parity, advise callbacks, module imports, privileged ISA, and crypto/net examples. |
 
-### `make check-full` — Pre-Push / Milestone Gate (56 suites, ~3m08s wall)
+### `make check-full` — Pre-Push / Milestone Gate
 
 Builds `sapphire`, `bootstrap/sapphire`, `sapphire_fuzz`, `aquarium`, and `defogger` once up front, upgrades the 4 ISA audits from `--quick` to `--full`, and adds:
 - `test-gpu` (37.1s), `test-gfx` (2.1s), `test-asan` (24.5s), `fuzz` (4.1s), `advise-defogger` (12.3s)

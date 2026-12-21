@@ -12,38 +12,78 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  bootstrap-check-and-crossbuild:
-    name: Golden Bootstrap, Check & All-ABI Cross-Build (Linux)
+  linux:
+    name: Linux / ${{ matrix.group }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [build, core, stdlib, compression, proofs, ct-1, ct-2, ct-3, ct-4]
     # The zstd oracle needs Python 3.14 and Defogger uses QEMU plugin API v7.
     container: archlinux@sha256:02487d5634a88ef78f93874fa4008dfd60c20cd785cb7dccb0757b130cf49662
     defaults:
       run:
         shell: bash
+    env:
+      CI_GROUP: ${{ matrix.group }}
     steps:
-      - name: Install verification & cross-test tools
+      - name: Select package set
+        id: packages
         run: |
+          case "$CI_GROUP" in
+            core|stdlib) profile=cross ;;
+            *) profile=base ;;
+          esac
+          echo "profile=$profile" >> "$GITHUB_OUTPUT"
+          echo "key=arch-02487d56-$profile-$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+
+      # Cache signed downloads only. Pacman still refreshes metadata and
+      # verifies packages on every run, including after a cache hit.
+      - name: Restore package downloads
+        if: github.server_url == 'https://github.com'
+        id: cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: /var/cache/pacman/pkg
+          key: ${{ steps.packages.outputs.key }}
+
+      - name: Install verification & cross-test tools
+        env:
+          PROFILE: ${{ steps.packages.outputs.profile }}
+        run: |
+          extra=()
+          if [[ $PROFILE == cross ]]; then
+            extra=(clang llvm lld gcc aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc spirv-tools ffmpeg)
+          fi
           pacman -Syu --needed --noconfirm git nodejs make python qemu-user openssl ca-certificates \
-            clang llvm lld gcc aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc spirv-tools \
-            xxd ffmpeg brotli lz4 xxhash diffutils file which findutils gzip tar xz bzip2
+            binutils xxd brotli lz4 xxhash diffutils file which findutils gzip tar xz bzip2 \
+            libblake3 python-yaml "${extra[@]}"
+
+      - name: Save package downloads once per profile
+        if: github.server_url == 'https://github.com' && steps.cache.outputs.cache-hit != 'true' && (matrix.group == 'build' || matrix.group == 'core')
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: /var/cache/pacman/pkg
+          key: ${{ steps.packages.outputs.key }}
 
       - name: Checkout repository (zero submodules)
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
 
-      - name: Verify golden seeds & bootstrap Stage-0 -> Stage-1 == Stage-2 (zero C compiler)
+      - name: Bootstrap from the checked-in golden
         run: |
           set -euo pipefail
-          bash tests/test_bootstrap_goldens.sh
-          make
-          make hydro defogger defogger-wb
+          make -j2 hydro defogger defogger-wb
           ./sapphire version
           ./hydro version
 
       - name: Verify stdlib manifest, Hydro freshness & compiler contracts
+        if: matrix.group == 'build'
         run: |
           set -euo pipefail
+          python3 tests/test_ci_groups.py
+          bash tests/test_bootstrap_goldens.sh
           ./sapphire std-manifest --check
           make check-hydro-std
           ./sapphire check --target sysv_x64 --failures-only --contracts src/sapphire.asm
@@ -51,6 +91,7 @@ jobs:
           ./sapphire check --target darwin_a64 --failures-only --contracts src/sapphire.asm
 
       - name: Build pinned Unown for the proof suites
+        if: matrix.group == 'proofs'
         run: |
           set -euo pipefail
           solver=$(mktemp -d "${RUNNER_TEMP:-/tmp}/unown.XXXXXX")
@@ -62,13 +103,14 @@ jobs:
           install -m 755 "$solver/build/unown" ./unown
           echo "UNOWN=$PWD/unown" >> "$GITHUB_ENV"
 
-      - name: Run full check tier
+      - name: Run check group
         env:
           # Keep nested solver jobs from starving each other on small runners.
           PROVE_JOBS: '2'
-        run: make check
+        run: python3 tools/run_suites.py --tier check --ci-group "$CI_GROUP"
 
       - name: Cross-build & verify all supported release ABIs
+        if: matrix.group == 'build'
         run: bash tools/build_release.sh --version "ci-${GITHUB_SHA::8}" --skip-bootstrap
 
   macos-native:
@@ -78,7 +120,7 @@ jobs:
     runs-on: macos-15
     steps:
       - name: Checkout repository (zero submodules)
-        uses: actions/checkout@v4
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
 
       - name: Golden bootstrap Stage-0 -> Stage-1 == Stage-2 on darwin_a64 (zero C compiler / Xcode)
         run: |

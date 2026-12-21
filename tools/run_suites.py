@@ -85,14 +85,14 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
 
 def _check_suites(difftest_jobs: int) -> List[Suite]:
     return [
-        Suite("test-isa-x86-gp", "bash tests/test_isa_x86_gp.sh", 39.0),
+        Suite("test-isa-x86-gp", "bash tests/test_isa_x86_gp.sh", 62.0),
         Suite("test-selfhost", "bash tests/test_selfhost.sh", 30.5),
         Suite(
             "test-difftest",
             f"bash tests/difftest/run.sh --mode both --jobs {difftest_jobs}",
-            17.0,
+            76.0,
         ),
-        Suite("test-isa-x86-simd", "bash tests/test_isa_x86_simd.sh", 10.0),
+        Suite("test-isa-x86-simd", "bash tests/test_isa_x86_simd.sh", 21.0),
         Suite("test-bootstrap-oracle", "bash tests/test_bootstrap_goldens.sh && bash tests/verify_oracle.sh", 5.0),
         Suite("test-isa-a64-base", "bash tests/test_isa_a64_base.sh", 6.0),
         Suite("test-portable", "bash tests/test_portable.sh", 4.1),
@@ -285,7 +285,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-enc-ans", "bash tests/test_std_enc_ans.sh", 3.0),
         Suite("test-std-deflate-gemm", "bash tests/test_std_deflate_gemm.sh", 2.0),
         Suite("test-std-deflate-stream", "bash tests/test_std_deflate_stream.sh", 2.0),
-        Suite("test-std-compress-ext", "bash tests/test_std_compress_ext.sh", 3.0),
+        Suite("test-std-compress-ext", "bash tests/test_std_compress_ext.sh", 267.0),
         Suite("test-std-compress-fast", "bash tests/test_std_compress_fast.sh", 3.5),
         Suite("test-std-compress-lzma-d64", "bash tests/test_std_compress_lzma_d64.sh", 4.0),
         Suite("test-std-compress-brotli", "bash tests/test_std_compress_brotli.sh", 4.5),
@@ -295,7 +295,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-corphish-entropy", "bash tests/test_std_corphish_entropy.sh", 3.0),
         Suite("test-std-corphish-mid", "bash tests/test_std_corphish_mid.sh", 4.0),
         Suite("test-std-corphish-crabhammer", "bash tests/test_std_corphish_crabhammer.sh", 4.5),
-        Suite("test-std-corphish", "bash tests/test_std_corphish.sh", 5.0),
+        Suite("test-std-corphish", "bash tests/test_std_corphish.sh", 27.0),
         Suite("test-std-audio-core", "bash tests/test_std_audio_core.sh", 2.5),
         Suite("test-std-audio-containers", "bash tests/test_std_audio_containers.sh", 2.5),
         Suite("test-std-audio-dsp-mixer", "bash tests/test_std_audio_dsp_mixer.sh", 3.0),
@@ -336,7 +336,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-exe-sig0", "bash tests/test_std_exe_sig0.sh", 3.0),
         Suite("test-std-exe-load", "bash tests/test_std_exe_load.sh", 3.0),
         Suite("test-ruby-exe", "bash tests/test_ruby_exe.sh", 4.0),
-        Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 4.0),
+        Suite("test-versioning", "bash tests/test_versioning.sh && ./sapphire std-manifest --check", 127.0),
         Suite("check-hydro-std", "python3 tools/sync_hydro_std.py --check", 0.3),
         Suite("test-hydro-prov", "bash tests/test_hydro_prov.sh", 2.5),
         Suite("test-std-hydro-ffi-surface", "bash tests/test_std_hydro_ffi_surface.sh", 4.0),
@@ -414,7 +414,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-vapor-crypto", "bash tests/test_vapor_crypto.sh", 10.0),
         Suite("test-vapor-compress", "bash tests/test_vapor_compress.sh", 12.0),
         Suite("test-vapor-audio-spatial", "bash tests/test_vapor_audio_spatial.sh", 6.0),
-        Suite("test-defogger-ct", "bash tests/test_defogger_ct.sh", 15.0),
+        Suite("test-defogger-ct", "bash tests/test_defogger_ct.sh", 655.0),
         Suite("test-vapor-hydro-diff", "bash tests/test_vapor_hydro_diff.sh", 15.0),
         Suite("test-vapor-hydro-shader", "bash tests/test_vapor_hydro_shader.sh", 5.0),
         Suite("test-self-hardening-sapphire", "bash tests/test_self_hardening_sapphire.sh", 3.0),
@@ -429,12 +429,38 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-audit-m5", "bash tests/test_audit_m5.sh", 1.0),
         Suite("test-prove", "bash tests/test_prove_frontend.sh && bash tests/test_prove_core.sh && bash tests/test_prove_loops_calls.sh && bash tests/test_prove_adversarial.sh && bash tests/test_prove_equiv.sh", 25.0),
         Suite("test-prove-toolchain", "bash tests/test_prove_toolchain.sh", 8.0),
-        Suite("test-prove-ct", "bash tests/test_prove_ct.sh", 3.0),
-        Suite("test-prove-crypto", "bash tests/test_prove_crypto.sh", 5.0),
-        Suite("test-prove-net", "bash tests/test_prove_net.sh", 11.0),
+        Suite("test-prove-ct", "bash tests/test_prove_ct.sh", 20.0),
+        Suite("test-prove-crypto", "bash tests/test_prove_crypto.sh", 21.0),
+        Suite("test-prove-net", "bash tests/test_prove_net.sh", 132.0),
         Suite("test-fv-crypto-protocol-smt", "bash tests/test_fv_crypto_protocol_smt.sh", 4.0),
         Suite("test-cve-defenses", "bash tests/test_cve_defenses.sh", 4.0),
     ]
+
+
+CT_GROUPS = ("ct-1", "ct-2", "ct-3", "ct-4")
+CI_GROUPS = ("build", "core", "stdlib", "compression", "proofs", *CT_GROUPS)
+
+
+def _ci_group(name: str) -> str:
+    # Classify the existing check tier, so new suites run by default.
+    if name in ("test-versioning", "check-hydro-std"):
+        return "build"
+    if name.startswith(("test-prove", "test-fv-")) or name == "test-cli-v2":
+        return "proofs"
+    if name.startswith(("test-std-compress", "test-std-corphish", "test-std-zstd", "test-std-deflate")):
+        return "compression"
+    if name.startswith(("test-std", "test-gpu-", "test-bifrost-")):
+        return "stdlib"
+    if name == "test-defogger-ct":
+        return "ct"
+    return "core"
+
+
+def _ci_suites(suites: List[Suite], group: str) -> List[Suite]:
+    if group in CT_GROUPS:
+        (ct,) = [s for s in suites if _ci_group(s.name) == "ct"]
+        return [Suite(ct.name, f"{ct.cmd} {group}", ct.est_s / len(CT_GROUPS))]
+    return [s for s in suites if _ci_group(s.name) == group]
 
 
 def _full_suites(sapphire: str, defogger_bin: str, difftest_jobs: int) -> List[Suite]:
@@ -488,11 +514,14 @@ def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
 def main() -> int:
     ap = argparse.ArgumentParser(description="Sapphire parallel tiered test suite runner")
     ap.add_argument("--tier", choices=["check", "full", "defogger"], help="Test tier to run")
+    ap.add_argument("--ci-group", choices=CI_GROUPS, help="Run one parallel CI group of --tier check")
     ap.add_argument("--list", action="store_true", help="List suites for the selected tier (or all tiers) and exit")
     ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
     ap.add_argument("--sapphire", type=str, default="./sapphire")
     ap.add_argument("--defogger", type=str, default=str(ROOT / "defogger"))
     args = ap.parse_args()
+    if args.ci_group and args.tier != "check":
+        ap.error("--ci-group requires --tier check")
 
     cpus = os.cpu_count() or 4
     jobs = args.jobs if args.jobs > 0 else max(2, min(cpus // 2, 16))
@@ -500,7 +529,12 @@ def main() -> int:
 
     def _tier_suites(tier: str) -> List[Suite]:
         if tier == "check":
-            return _check_suites(difftest_jobs)
+            suites = _check_suites(difftest_jobs)
+            if args.ci_group:
+                suites = _ci_suites(suites, args.ci_group)
+                if not suites:
+                    ap.error(f"empty CI group: {args.ci_group}")
+            return suites
         if tier == "defogger":
             return _defogger_suites(args.sapphire, args.defogger, skip_qemu_rr=True)
         return _full_suites(args.sapphire, args.defogger, difftest_jobs)
@@ -526,11 +560,12 @@ def main() -> int:
     tail_suites = sorted([s for s in suites if s.quiet_tail], key=lambda s: s.est_s, reverse=True)
 
     ts = time.strftime("%Y%m%d_%H%M%S")
-    log_dir = ROOT / ".cache" / "test_logs" / f"{args.tier}_{ts}"
+    label = args.ci_group or args.tier
+    log_dir = ROOT / ".cache" / "test_logs" / f"{label}_{ts}"
     log_dir.mkdir(parents=True, exist_ok=True)
 
     print(
-        f"=== Sapphire {args.tier} ({len(suites)} suites, jobs={jobs}, logs={log_dir.relative_to(ROOT)}) ===",
+        f"=== Sapphire {label} ({len(suites)} suites, jobs={jobs}, logs={log_dir.relative_to(ROOT)}) ===",
         flush=True,
     )
     t_all = time.monotonic()
@@ -559,7 +594,7 @@ def main() -> int:
     sum_cpu = sum(r[2] for r in results)
 
     print(
-        f"=== {args.tier} summary: {passed}/{len(results)} passed, {len(failed)} failed, "
+        f"=== {label} summary: {passed}/{len(results)} passed, {len(failed)} failed, "
         f"wall={wall:.2f}s (serial_sum={sum_cpu:.1f}s, speedup={sum_cpu / max(wall, 0.01):.1f}x) ===",
         flush=True,
     )
