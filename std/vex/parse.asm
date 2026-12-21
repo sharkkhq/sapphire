@@ -1,0 +1,8495 @@
+// std/vex/parse.asm — Strict VEX v1.1 Parser, Validator & Document Executor
+// Dependencies: std/enc/codec.asm, std/image/types.asm, std/image/png.asm,
+//               std/math/fixed.asm, std/draw2d/color.asm, std/vex/rast.asm
+// Pure dual-arch (`sysv_x64` + `aapcs64`), 100% PIC, pure integer (`--no-simd`), pin-safe, 0 bytes emitted on import.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/enc/codec.asm" as codec
+import "std/image/types.asm" as imgt
+import "std/image/png.asm" as png
+import "std/math/fixed.asm" as math
+import "std/draw2d/color.asm" as color
+import "std/vex/rast.asm" as rast
+
+// ============================================================================
+// Constants & Internal Lexer Structs
+// ============================================================================
+
+STREAM_TOP     = 0
+STREAM_END     = 1
+STREAM_MASK_A  = 2
+STREAM_MASK_C  = 3
+STREAM_REPLAY  = 4
+
+BLK_TOP        = 0
+BLK_LAYER      = 1
+BLK_DEFINE     = 2
+BLK_DRAW       = 3
+BLK_MASK_A     = 4
+BLK_MASK_C     = 5
+BLK_FRAME      = 6
+
+SK_NORMAL      = 0
+SK_OPAQUE      = 1
+
+// Internal mirrors of vex.DocumentInfo (48 B) and vex.FrameTiming (16 B).
+// Exact offset parity is compile-time asserted in std/vex/vex.asm.
+struct DocMeta, layout=c
+	canvas_w_q16:      i64  // +0
+	canvas_h_q16:      i64  // +8
+	hotspot_x_q16:     i64  // +16
+	hotspot_y_q16:     i64  // +24
+	frame_count:       u32  // +32
+	total_duration_ms: u32  // +36
+	loop_mode:         u16  // +40
+	loop_count:        u16  // +42
+	flags:             u32  // +44
+end
+assert DocMeta.SIZE == 48
+
+struct FrameTime, layout=c
+	frame_index:    u32     // +0
+	delay_ms:       u32     // +4
+	next_change_ms: u32     // +8
+	finished:       u32     // +12
+end
+assert FrameTime.SIZE == 16
+
+struct BlockFrame, layout=c
+	kind:         u32       // +0   BLK_*
+	saved_state:  u32       // +4   state_top before block
+	saved_push:   u32       // +8   local_push of parent block
+	saved_val:    u32       // +12  previous validate_only
+	saved_pixels: u64       // +16  parent cur_pixels
+	saved_clip:   u64       // +24  parent cur_clip
+	saved_wh:     u64       // +32  (cur_h << 32) | cur_w
+	saved_oxy:    u64       // +40  (cur_oy << 32) | (cur_ox & 0xFFFFFFFF)
+	arena_mark:   u64       // +48  arena_pos to restore on exit
+	extra0:       u64       // +56
+	extra1:       u64       // +64
+	extra2:       u64       // +72
+end
+assert BlockFrame.SIZE == 80
+
+struct LineScanner, layout=c
+	line_ptr: u64           // +0  pointer to start of logical line
+	cur_pos:  u64           // +8  current offset within line
+	line_len: u64           // +16 byte length of logical line (excluding \r/\n)
+	line_no:  u32           // +24 1-based line number
+	_pad:     u32           // +28
+end
+assert LineScanner.SIZE == 32
+
+struct TokenSpan, layout=c
+	ptr: u64                // +0
+	len: u32                // +8
+	col: u32                // +12 1-based column
+end
+assert TokenSpan.SIZE == 16
+
+// ============================================================================
+// Machine-Checked Contracts
+// ============================================================================
+
+contract check_utf8_and_crlf
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract lex_next_tok
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract lex_next_line
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract lex_expect_eol
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract tok_eq
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract parse_ident
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract parse_number
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract parse_color
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract def_find
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract def_add
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 208
+	stack_net 0
+end
+
+contract parse_paint
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _parse_num_arg
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 272
+	stack_net 0
+end
+
+contract parse_path_block
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1600
+	stack_net 0
+end
+
+contract parse_gradient_block
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 640
+	stack_net 0
+end
+
+contract parse_raster_block
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
+
+if_abi win64_x64
+	contract _composite_temp_surface
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
+else
+	contract _composite_temp_surface
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_max 512
+		stack_net 0
+	end
+end
+
+contract _get_ctm_ptr
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _validate_s3
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 8192
+	stack_net 0
+end
+
+contract _validate_s2
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 11264
+	stack_net 0
+end
+
+contract parse_stream
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 4608
+	stack_net 0
+end
+
+contract parse_document
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 5120
+	stack_net 0
+end
+
+contract parse_int_token
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 96
+	stack_net 0
+end
+
+contract lerp_q16
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract compute_phase_q16
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret1, abi.t0, abi.t1, flags
+	stack_max 64
+	stack_net 0
+end
+
+contract resolve_frame_timing
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _parse_hotspot_args
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
+	stack_net 0
+end
+
+contract _parse_loop_args
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract _parse_duration_args
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
+	stack_net 0
+end
+
+contract _parse_frame_delay_arg
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 256
+	stack_net 0
+end
+
+contract scan_doc_meta
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+
+// ============================================================================
+// Read-Only Keyword Table
+// ============================================================================
+
+region rodata, align=8
+kw_vex:         byte "vex"
+kw_1:           byte "1"
+kw_canvas:      byte "canvas"
+kw_end:         byte "end"
+kw_none:        byte "none"
+kw_current:     byte "current"
+kw_fill:        byte "fill"
+kw_stroke:      byte "stroke"
+kw_width:       byte "width"
+kw_cap:         byte "cap"
+kw_butt:        byte "butt"
+kw_round:       byte "round"
+kw_square:      byte "square"
+kw_join:        byte "join"
+kw_miter:       byte "miter"
+kw_bevel:       byte "bevel"
+kw_dash:        byte "dash"
+kw_winding:     byte "winding"
+kw_nonzero:     byte "nonzero"
+kw_evenodd:     byte "evenodd"
+kw_opacity:     byte "opacity"
+kw_rect:        byte "rect"
+kw_roundrect:   byte "roundrect"
+kw_squircle:    byte "squircle"
+kw_circle:      byte "circle"
+kw_ellipse:     byte "ellipse"
+kw_polygon:     byte "polygon"
+kw_path:        byte "path"
+kw_move:        byte "move"
+kw_line:        byte "line"
+kw_quad:        byte "quad"
+kw_cubic:       byte "cubic"
+kw_arc:         byte "arc"
+kw_close:       byte "close"
+kw_translate:   byte "translate"
+kw_rotate:      byte "rotate"
+kw_scale:       byte "scale"
+kw_matrix:      byte "matrix"
+kw_push:        byte "push"
+kw_pop:         byte "pop"
+kw_linear:      byte "linear"
+kw_radial:      byte "radial"
+kw_conic:       byte "conic"
+kw_space:       byte "space"
+kw_srgb:        byte "srgb"
+kw_stop:        byte "stop"
+kw_clip:        byte "clip"
+kw_unclip:      byte "unclip"
+kw_layer:       byte "layer"
+kw_define:      byte "define"
+kw_draw:        byte "draw"
+kw_shadow:      byte "shadow"
+kw_blur:        byte "blur"
+kw_blend:       byte "blend"
+kw_src_over:    byte "source-over"
+kw_multiply:    byte "multiply"
+kw_screen:      byte "screen"
+kw_mask:        byte "mask"
+kw_content:     byte "content"
+kw_raster:      byte "raster"
+kw_png:         byte "png"
+kw_image:       byte "image"
+kw_hotspot:     byte "hotspot"
+kw_loop:        byte "loop"
+kw_infinite:    byte "infinite"
+kw_once:        byte "once"
+kw_pingpong:    byte "pingpong"
+kw_duration:    byte "duration"
+kw_frame:       byte "frame"
+kw_rotate_to:   byte "rotate_to"
+kw_translate_to: byte "translate_to"
+kw_scale_to:    byte "scale_to"
+kw_opacity_to:  byte "opacity_to"
+end
+
+// ============================================================================
+// Executable Code (region text)
+// ============================================================================
+
+region text, align=16
+
+// ============================================================================
+// Strict UTF-8 / Line-Ending Pre-Check & Streaming Line Tokenizer
+// ============================================================================
+
+// check_utf8_and_crlf(ctx: *RenderCtx) -> ok: u64
+// Validates <= MAX_SOURCE_BYTES, rejects UTF-8 BOM, validates UTF-8 via codec.utf8_validate,
+// rejects bare CR, and enforces <= MAX_LINE_BYTES per logical line.
+check_utf8_and_crlf:
+	do
+		let ctx_in @ abi.arg0
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ln_len: u64), align 16
+			let ctx @ abi.s0, src @ abi.s1, slen @ abi.s2, idx @ abi.s3, ln_no @ abi.s4
+			ctx := ctx_in
+			src = mem64[ctx + rast.RenderCtx.src_ptr]
+			slen = mem64[ctx + rast.RenderCtx.src_len]
+
+			t0 = 1
+			mem32[ctx + rast.RenderCtx.line] = t0:32
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			movi @t0, rast.MAX_SOURCE_BYTES
+			if slen >u t0 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Reject UTF-8 BOM (0xEF 0xBB 0xBF)
+			if slen >=u 3 then
+				t0 = mem8[src]
+				if t0 == 0xEF then
+					t0 = mem8[src + 1]
+					if t0 == 0xBB then
+						t0 = mem8[src + 2]
+						if t0 == 0xBF then
+							a0 := ctx
+							a1 = rast.ERR_SYNTAX
+							invoke rast.set_error
+							r0 = 0
+							goto .done
+						end
+					end
+				end
+			end
+
+			// Strict RFC 3629 UTF-8 validation (reusing std/enc/codec.asm!)
+			a0 := src
+			a1 := slen
+			invoke codec.utf8_validate
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Scan for bare CR and line byte length > MAX_LINE_BYTES
+			idx = 0
+			ln_no = 1
+			t0 = 0
+			mem64[stack + frame.ln_len] = t0
+			while idx <u slen do
+				t0 = mem8[src + idx]
+				if t0 == 13 then                // '\r'
+					// Must be immediately followed by '\n'
+					t1 := idx
+					t1 += 1
+					if t1 >=u slen then
+						mem32[ctx + rast.RenderCtx.line] = ln_no:32
+						t1 = mem64[stack + frame.ln_len]
+						t1 += 1
+						mem32[ctx + rast.RenderCtx.col] = t1:32
+						a0 := ctx
+						a1 = rast.ERR_SYNTAX
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					t0 = mem8[src + t1]
+					if t0 ~= 10 then
+						mem32[ctx + rast.RenderCtx.line] = ln_no:32
+						t1 = mem64[stack + frame.ln_len]
+						t1 += 1
+						mem32[ctx + rast.RenderCtx.col] = t1:32
+						a0 := ctx
+						a1 = rast.ERR_SYNTAX
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					// Valid CRLF: advance past both bytes
+					idx += 2
+					ln_no += 1
+					t0 = 0
+					mem64[stack + frame.ln_len] = t0
+				elseif t0 == 10 then            // '\n'
+					idx += 1
+					ln_no += 1
+					t0 = 0
+					mem64[stack + frame.ln_len] = t0
+				else
+					t0 = mem64[stack + frame.ln_len]
+					t0 += 1
+					mem64[stack + frame.ln_len] = t0
+					movi @t1, rast.MAX_LINE_BYTES
+					if t0 >u t1 then
+						mem32[ctx + rast.RenderCtx.line] = ln_no:32
+						mem32[ctx + rast.RenderCtx.col] = t0:32
+						a0 := ctx
+						a1 = rast.ERR_LIMIT
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					idx += 1
+				end
+			end
+
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// lex_next_tok(ls: *LineScanner, out_tok: *TokenSpan) -> has_tok: u64
+// Reads next space/tab-separated token from logical line; stops at `//` ONLY at token boundary!
+lex_next_tok:
+	do
+		let ls @ abi.arg0, out @ abi.arg1
+		let ptr @ abi.arg2, cur @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		ptr = mem64[ls + LineScanner.line_ptr]
+		cur = mem64[ls + LineScanner.cur_pos]
+		t1 = mem64[ls + LineScanner.line_len]
+
+		// Skip spaces (0x20) and tabs (0x09)
+		while cur <u t1 do
+			t0 = mem8[ptr + cur]
+			if t0 == 32 then
+				cur += 1
+			elseif t0 == 9 then
+				cur += 1
+			else
+				goto .tok_start
+			end
+		end
+		mem64[ls + LineScanner.cur_pos] = cur
+		r0 = 0
+		ret
+
+		.tok_start:
+		// Check `//` comment at token boundary
+		t0 = mem8[ptr + cur]
+		if t0 == 47 then                        // '/'
+			t0 := cur
+			t0 += 1
+			if t0 <u t1 then
+				t0 = mem8[ptr + t0]
+				if t0 == 47 then
+					mem64[ls + LineScanner.cur_pos] = t1
+					r0 = 0
+					ret
+				end
+			end
+		end
+
+		// Record token start & 1-based column
+		t0 := ptr
+		t0 += cur
+		mem64[out + TokenSpan.ptr] = t0
+		t0 := cur
+		t0 += 1
+		mem32[out + TokenSpan.col] = t0:32
+
+		while cur <u t1 do
+			t0 = mem8[ptr + cur]
+			if t0 == 32 then
+				goto .tok_end
+			elseif t0 == 9 then
+				goto .tok_end
+			end
+			cur += 1
+		end
+		.tok_end:
+		mem64[ls + LineScanner.cur_pos] = cur
+		t0 = mem32[out + TokenSpan.col]
+		t0 -= 1
+		cur -= t0
+		mem32[out + TokenSpan.len] = cur:32
+		r0 = 1
+		ret
+	end
+
+// lex_next_line(ctx: *RenderCtx, ls: *LineScanner) -> has_line: u64
+// Advances ctx.pos/ctx.line to next non-blank, non-comment-only logical line and initializes ls.
+lex_next_line:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(peek_tok: u8[16]), align 16
+			let ctx @ abi.s0, ls @ abi.s1, src @ abi.s2, slen @ abi.s3
+			ctx := ctx_in
+			ls := ls_in
+			src = mem64[ctx + rast.RenderCtx.src_ptr]
+			slen = mem64[ctx + rast.RenderCtx.src_len]
+
+			.next_ln:
+			t0 = mem64[ctx + rast.RenderCtx.pos]
+			if t0 >=u slen then
+				r0 = 0
+				goto .done
+			end
+
+			// Find end of logical line (LF or CRLF or EOF)
+			t1 := t0
+			while t1 <u slen do
+				a0 = mem8[src + t1]
+				if a0 == 10 then
+					goto .found_eol
+				elseif a0 == 13 then
+					goto .found_eol
+				end
+				t1 += 1
+			end
+
+			.found_eol:
+			// Line slice is src[t0 .. t1); advance ctx.pos past \r\n or \n
+			a0 := src
+			a0 += t0
+			mem64[ls + LineScanner.line_ptr] = a0
+			a1 := t1
+			a1 -= t0
+			mem64[ls + LineScanner.line_len] = a1
+			a0 = 0
+			mem64[ls + LineScanner.cur_pos] = a0
+
+			// Current 1-based line number (1 at start of source; increment for every subsequent line)
+			if t0 == 0 then
+				a0 = 1
+			else
+				a0:32 = mem32[ctx + rast.RenderCtx.line]
+				a0 += 1
+			end
+			mem32[ls + LineScanner.line_no] = a0:32
+			mem32[ctx + rast.RenderCtx.line] = a0:32
+
+			// Advance ctx.pos past EOL
+			if t1 <u slen then
+				a1 = mem8[src + t1]
+				if a1 == 13 then
+					t1 += 2
+				else
+					t1 += 1
+				end
+			end
+			mem64[ctx + rast.RenderCtx.pos] = t1
+
+			// Peek first token; if line is blank or comment-only, loop!
+			a0 := ls
+			addr_stack @a1, frame.peek_tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .next_ln
+			end
+
+			// Reset cur_pos to 0 and set ctx.col to this line's first token for error reporting
+			t0 = 0
+			mem64[ls + LineScanner.cur_pos] = t0
+			t0:32 = mem32[stack + frame.peek_tok + TokenSpan.col]
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// lex_expect_eol(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
+// Ensures no extra trailing tokens remain on the logical line.
+lex_expect_eol:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, locals(tok: u8[16]), align 16
+			let ctx @ abi.s0
+			ctx := ctx_in
+			a0 := ls_in
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 ~= 0 then
+				t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+				mem32[ctx + rast.RenderCtx.col] = t0:32
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+			else
+				r0 = 1
+			end
+		end
+		ret
+	end
+
+// tok_eq(p0: *const u8, len0: u64, p1: *const u8, len1: u64) -> eq: u64 (1 equal, 0 not)
+tok_eq:
+	do
+		let p0 @ abi.arg0, l0 @ abi.arg1, p1 @ abi.arg2, l1 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if l0 ~= l1 then
+			r0 = 0
+			ret
+		end
+		l1 = 0
+		while l1 <u l0 do
+			t0 = mem8[p0 + l1]
+			t1 = mem8[p1 + l1]
+			if t0 ~= t1 then
+				r0 = 0
+				ret
+			end
+			l1 += 1
+		end
+		r0 = 1
+		ret
+	end
+
+// parse_ident(ptr: *const u8, len: u64) -> ok: u64
+// Spec 13 §4: [A-Za-z][A-Za-z0-9_.-]{0,62} (1..63 bytes ASCII)
+parse_ident:
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, idx @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if len == 0 then
+			r0 = 0
+			ret
+		end
+		if len >u 63 then
+			r0 = 0
+			ret
+		end
+
+		// First char must be ASCII letter A-Z or a-z
+		t0 = mem8[ptr]
+		t1 = 0
+		if t0 >=u 65 then
+			if t0 <=u 90 then
+				t1 = 1
+			end
+		end
+		if t0 >=u 97 then
+			if t0 <=u 122 then
+				t1 = 1
+			end
+		end
+		if t1 == 0 then
+			r0 = 0
+			ret
+		end
+
+		idx = 1
+		while idx <u len do
+			t0 = mem8[ptr + idx]
+			t1 = 0
+			if t0 >=u 65 then
+				if t0 <=u 90 then
+					t1 = 1
+				end
+			end
+			if t0 >=u 97 then
+				if t0 <=u 122 then
+					t1 = 1
+				end
+			end
+			if t0 >=u 48 then
+				if t0 <=u 57 then
+					t1 = 1
+				end
+			end
+			if t0 == 95 then                    // '_'
+				t1 = 1
+			elseif t0 == 45 then                // '-'
+				t1 = 1
+			elseif t0 == 46 then                // '.'
+				t1 = 1
+			end
+			if t1 == 0 then
+				r0 = 0
+				ret
+			end
+			idx += 1
+		end
+		r0 = 1
+		ret
+	end
+
+// parse_number(ctx: *RenderCtx, ptr: *const u8, len: u64) -> (val_q16: i64, ok: u64)
+// Spec 13 §4 & §5: `-?[0-9]{1,10}(\.[0-9]{1,6})?`, exact round-to-nearest ties-to-even Q32.16,
+// rejects leading '+', exponent, NaN/inf, >10 int digits, >6 frac digits, or |v| > 1048576.
+parse_number:
+	do
+		let ctx_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(neg: u64, int_v: u64, frac_v: u64, frac_d: u64, q_val: u64), align 16
+			let ctx @ abi.s0, ptr @ abi.s1, len @ abi.s2, idx @ abi.s3, int_d @ abi.s4
+			ctx := ctx_in
+			ptr := ptr_in
+			len := len_in
+
+			if len == 0 then
+				goto .syntax_err
+			end
+
+			idx = 0
+			t0 = 0
+			mem64[stack + frame.neg] = t0
+			mem64[stack + frame.int_v] = t0
+			mem64[stack + frame.frac_v] = t0
+			mem64[stack + frame.frac_d] = t0
+
+			// Optional leading '-' (leading '+' is strictly rejected!)
+			a1 = mem8[ptr]
+			if a1 == 45 then                    // '-'
+				t0 = 1
+				mem64[stack + frame.neg] = t0
+				idx = 1
+				if idx >=u len then
+					goto .syntax_err
+				end
+			end
+
+			// Integer digits: 1..10 digits required
+			int_d = 0
+			t1 = 0                              // int_v accumulator
+			while idx <u len do
+				a1 = mem8[ptr + idx]
+				if a1 == 46 then                // '.'
+					goto .parse_frac
+				end
+				if a1 <u 48 then
+					goto .syntax_err
+				end
+				if a1 >u 57 then
+					goto .syntax_err
+				end
+				int_d += 1
+				if int_d >u 10 then
+					goto .syntax_err
+				end
+				a1 -= 48
+				a0 = 10
+				t1 *= a0
+				t1 += a1
+				idx += 1
+			end
+			if int_d == 0 then
+				goto .syntax_err
+			end
+			mem64[stack + frame.int_v] = t1
+			goto .convert
+
+			.parse_frac:
+			if int_d == 0 then
+				goto .syntax_err                // reject ".5"
+			end
+			mem64[stack + frame.int_v] = t1
+			idx += 1                            // skip '.'
+			if idx >=u len then
+				goto .syntax_err                // reject "5."
+			end
+
+			t0 = 0                              // frac_d
+			t1 = 0                              // frac_v
+			while idx <u len do
+				a1 = mem8[ptr + idx]
+				if a1 <u 48 then
+					goto .syntax_err
+				end
+				if a1 >u 57 then
+					goto .syntax_err
+				end
+				t0 += 1
+				if t0 >u 6 then
+					goto .syntax_err
+				end
+				a1 -= 48
+				a0 = 10
+				t1 *= a0
+				t1 += a1
+				idx += 1
+			end
+			// Scale frac_v up to 10^6 (6 decimal places)
+			a0 = 10
+			while t0 <u 6 do
+				t1 *= a0
+				t0 += 1
+			end
+			mem64[stack + frame.frac_v] = t1
+
+			.convert:
+			// Domain check: |val| <= 1,048,576 (Spec 13 §11)
+			t0 = mem64[stack + frame.int_v]
+			t1 = mem64[stack + frame.frac_v]
+			movi @a0, 1048576
+			if t0 >u a0 then
+				goto .range_err
+			end
+			if t0 == a0 then
+				if t1 ~= 0 then
+					goto .range_err
+				end
+			end
+
+			// Exact ties-to-even conversion of frac_v / 1000000 to Q16:
+			//   num = frac_v * 65536; q = num / 1000000; rem = num % 1000000
+			a0 := t1
+			a0 <<= 16
+			movi @a1, 1000000
+			invoke math.divide_unsigned_64
+			mem64[stack + frame.q_val] = r0
+
+			// Compute rem = (frac_v << 16) - q * 1000000
+			movi @t0, 1000000
+			t1 := r0
+			t1 *= t0
+			t0 = mem64[stack + frame.frac_v]
+			t0 <<= 16
+			t0 -= t1                            // rem in [0, 999999]
+
+			movi @t1, 500000
+			if t0 >u t1 then
+				r0 += 1
+			elseif t0 == t1 then
+				t1 := r0
+				t1 &= 1
+				if t1 ~= 0 then
+					r0 += 1
+				end
+			end
+
+			t0 = mem64[stack + frame.int_v]
+			t0 <<= 16
+			t0 += r0
+
+			// Double-check rounded value <= MAX_COORD_Q16
+			movi @t1, rast.MAX_COORD_Q16
+			if t0 >u t1 then
+				goto .range_err
+			end
+
+			t1 = mem64[stack + frame.neg]
+			if t1 ~= 0 then
+				t0 = -t0
+			end
+			r0 := t0
+			r1 = 1
+			goto .done
+
+			.range_err:
+			a0 := ctx
+			a1 = rast.ERR_RANGE
+			invoke rast.set_error
+			r0 = 0
+			r1 = 0
+			goto .done
+
+			.syntax_err:
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			r1 = 0
+			.done:
+		end
+		ret
+	end
+
+// parse_color(ptr: *const u8, len: u64) -> (argb: u32, ok: u64)
+// Spec 13 §4: `#RRGGBB` or `#RRGGBBAA` (alpha last, case-insensitive hex).
+parse_color:
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, idx @ abi.arg2, acc @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if len ~= 7 then
+			if len ~= 9 then
+				r0 = 0
+				r1 = 0
+				ret
+			end
+		end
+		t0 = mem8[ptr]
+		if t0 ~= 35 then                        // '#'
+			r0 = 0
+			r1 = 0
+			ret
+		end
+
+		acc = 0
+		idx = 1
+		while idx <u len do
+			t0 = mem8[ptr + idx]
+			if t0 >=u 48 then
+				if t0 <=u 57 then
+					t0 -= 48
+					goto .hex_ok
+				end
+			end
+			if t0 >=u 65 then
+				if t0 <=u 70 then
+					t0 -= 55
+					goto .hex_ok
+				end
+			end
+			if t0 >=u 97 then
+				if t0 <=u 102 then
+					t0 -= 87
+					goto .hex_ok
+				end
+			end
+			r0 = 0
+			r1 = 0
+			ret
+			.hex_ok:
+			acc <<= 4
+			acc |= t0
+			idx += 1
+		end
+
+		if len == 7 then
+			// #RRGGBB -> 0xFFRRGGBB
+			movi @t0, 0xFF000000
+			acc |= t0
+		else
+			// #RRGGBBAA -> 0xAARRGGBB (rotate low byte AA to top byte!)
+			t0 := acc
+			t0 &= 0xFF
+			t0 <<= 24
+			acc >>= 8
+			acc |= t0
+		end
+		r0:32 := acc:32
+		r1 = 1
+		ret
+	end
+
+// def_find(ctx: *RenderCtx, name_ptr: *const u8, name_len: u64) -> (idx_or_neg1: i64, kind: u64)
+// Looks up a named definition in ctx.defs_ptr (supports both DefEntry[64B] in render mode
+// and compact 8-byte entries in validate_only mode).
+def_find:
+	do
+		let ctx_in @ abi.arg0, nm_in @ abi.arg1, nmlen_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_val: u64), align 16
+			let ctx @ abi.s0, nm @ abi.s1, nmlen @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+			ctx := ctx_in
+			nm := nm_in
+			nmlen := nmlen_in
+			cnt:32 = mem32[ctx + rast.RenderCtx.defs_count]
+			t0 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t0 == 0 then
+				t1 = 1
+			else
+				t1 = 0
+			end
+			mem64[stack + frame.is_val] = t1
+
+			idx = 0
+			while idx <u cnt do
+				t0 = mem64[stack + frame.is_val]
+				if t0 ~= 0 then
+					// Compact 8-byte entry: name_off:u32 (+0), name_len:u16 (+4), kind:u8 (+6)
+					t0 := idx
+					t0 <<= 3
+					t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+					t0 += t1
+					a1 = mem16[t0 + 4]
+					if a1 == nmlen then
+						a0:32 = mem32[t0]
+						t1 = mem64[ctx + rast.RenderCtx.src_ptr]
+						a0 += t1
+						a2 := nm
+						a3 := nmlen
+						invoke tok_eq
+						if r0 ~= 0 then
+							t0 := idx
+							t0 <<= 3
+							t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+							t0 += t1
+							r1 = mem8[t0 + 6]
+							r0 := idx
+							goto .done
+						end
+					end
+				else
+					// Full DefEntry (64 bytes)
+					t0 := idx
+					t0 <<= 6
+					t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+					t0 += t1
+					a1 = mem16[t0 + rast.DefEntry.name_len]
+					if a1 == nmlen then
+						a0:32 = mem32[t0 + rast.DefEntry.name_off]
+						t1 = mem64[ctx + rast.RenderCtx.src_ptr]
+						a0 += t1
+						a2 := nm
+						a3 := nmlen
+						invoke tok_eq
+						if r0 ~= 0 then
+							t0 := idx
+							t0 <<= 6
+							t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+							t0 += t1
+							r1 = mem8[t0 + rast.DefEntry.kind]
+							r0 := idx
+							goto .done
+						end
+					end
+				end
+				idx += 1
+			end
+
+			r0 = -1
+			r1 = 0
+			.done:
+		end
+		ret
+	end
+
+// def_add(ctx: *RenderCtx, name_ptr: *const u8, name_len: u64, kind: u64) -> idx_or_neg1: i64
+// Validates identifier syntax, rejects duplicates and > MAX_DEFS, appends entry and returns index.
+def_add:
+	do
+		let ctx_in @ abi.arg0, nm_in @ abi.arg1, nmlen_in @ abi.arg2, kind_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let ctx @ abi.s0, nm @ abi.s1, nmlen @ abi.s2, knd @ abi.s3
+			ctx := ctx_in
+			nm := nm_in
+			nmlen := nmlen_in
+			knd := kind_in
+
+			a0 := nm
+			a1 := nmlen
+			invoke parse_ident
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = -1
+				goto .done
+			end
+
+			// Reject duplicate name across ALL definition types
+			a0 := ctx
+			a1 := nm
+			a2 := nmlen
+			invoke def_find
+			if r0 >=s 0 then
+				a0 := ctx
+				a1 = rast.ERR_INVALID_REF
+				invoke rast.set_error
+				r0 = -1
+				goto .done
+			end
+
+			t0:32 = mem32[ctx + rast.RenderCtx.defs_count]
+			movi @t1, rast.MAX_DEFS
+			if t0 >=u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = -1
+				goto .done
+			end
+			t1:32 = mem32[ctx + rast.RenderCtx.defs_cap]
+			if t0 >=u t1 then
+				a0 := ctx
+				a1 = rast.ERR_OUT_OF_MEMORY
+				invoke rast.set_error
+				r0 = -1
+				goto .done
+			end
+
+			a0 := nm
+			t1 = mem64[ctx + rast.RenderCtx.src_ptr]
+			a0 -= t1                            // name_off relative to src_ptr
+
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				a1 := t0
+				a1 <<= 3
+				t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+				a1 += t1
+				mem32[a1 + 0] = a0:32
+				mem16[a1 + 4] = nmlen
+				mem8[a1 + 6] = knd
+				t1 = 0
+				mem8[a1 + 7] = t1
+			else
+				a1 := t0
+				a1 <<= 6
+				t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+				a1 += t1
+				// Zero 64-byte DefEntry first
+				t1 = 0
+				mem64[a1 + 0] = t1
+				mem64[a1 + 8] = t1
+				mem64[a1 + 16] = t1
+				mem64[a1 + 24] = t1
+				mem64[a1 + 32] = t1
+				mem64[a1 + 40] = t1
+				mem64[a1 + 48] = t1
+				mem64[a1 + 56] = t1
+
+				mem32[a1 + rast.DefEntry.name_off] = a0:32
+				mem16[a1 + rast.DefEntry.name_len] = nmlen
+				mem8[a1 + rast.DefEntry.kind] = knd
+			end
+
+			t1 := t0
+			t1 += 1
+			mem32[ctx + rast.RenderCtx.defs_count] = t1:32
+			r0 := t0
+			.done:
+		end
+		ret
+	end
+
+// parse_paint(ctx: *RenderCtx, ptr: *const u8, len: u64, out_kv: *u64) -> ok: u64
+// Parses paint token (`none`, `current`, `#hex`, `@grad`). Writes kind:u32 at out_kv+0 and val:u32 at out_kv+4.
+parse_paint:
+	do
+		let ctx_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2, out_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			let ctx @ abi.s0, ptr @ abi.s1, len @ abi.s2, out @ abi.s3
+			ctx := ctx_in
+			ptr := ptr_in
+			len := len_in
+			out := out_in
+
+			if len == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Check `none`
+			a0 := ptr
+			a1 := len
+			addr @a2, kw_none
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				t0 = rast.PAINT_NONE
+				mem32[out + 0] = t0:32
+				t0 = 0
+				mem32[out + 4] = t0:32
+				r0 = 1
+				goto .done
+			end
+
+			// Check `current`
+			a0 := ptr
+			a1 := len
+			addr @a2, kw_current
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				t0 = rast.PAINT_CURRENT
+				mem32[out + 0] = t0:32
+				t0 = 0
+				mem32[out + 4] = t0:32
+				r0 = 1
+				goto .done
+			end
+
+			// Check `@gradient`
+			t0 = mem8[ptr]
+			if t0 == 64 then                    // '@'
+				a0 := ptr
+				a0 += 1
+				a1 := len
+				a1 -= 1
+				invoke parse_ident
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_INVALID_REF
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				a0 := ctx
+				a1 := ptr
+				a1 += 1
+				a2 := len
+				a2 -= 1
+				invoke def_find
+				if r0 <s 0 then
+					a0 := ctx
+					a1 = rast.ERR_INVALID_REF
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				if r1 ~= rast.DEF_GRAD then
+					a0 := ctx
+					a1 = rast.ERR_INVALID_REF
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				t0 = rast.PAINT_GRAD
+				mem32[out + 0] = t0:32
+				mem32[out + 4] = r0:32
+				r0 = 1
+				goto .done
+			end
+
+			// Check `#hex`
+			if t0 == 35 then                    // '#'
+				a0 := ptr
+				a1 := len
+				invoke parse_color
+				if r1 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_SYNTAX
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				t0 = rast.PAINT_SOLID
+				mem32[out + 0] = t0:32
+				mem32[out + 4] = r0:32
+				r0 = 1
+				goto .done
+			end
+
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// _parse_num_arg(ctx: *RenderCtx, ls: *LineScanner, out_q16: *i64) -> ok: u64
+// Reads next token from ls, updates ctx.col, parses Q32.16 number into *out_q16.
+_parse_num_arg:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1, out_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, locals(tok: u8[16]), align 16
+			let ctx @ abi.s0, out @ abi.s1
+			ctx := ctx_in
+			out := out_in
+
+			a0 := ls_in
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			a0 := ctx
+			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			invoke parse_number
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			mem64[out] = r0
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// ============================================================================
+// Block Parsers: Path, Gradient, Raster
+// ============================================================================
+
+// parse_path_block(ctx: *RenderCtx, is_clip: u64) -> ok: u64
+// Spec 13 §6.1: move/M/m, line/L/l, quad/Q/q, cubic/C/c, arc/A/a, close/Z/z, end.
+parse_path_block:
+	do
+		let ctx_in @ abi.arg0, clip_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ls: u8[32], tok: u8[16], cargs: u8[48], aargs: u8[48], st_ptr: u64, is_val: u64, started: u64, closed: u64, cur_x: i64, cur_y: i64, sub_x: i64, sub_y: i64, is_rel: u64, multi: u64, first_tup: u64, p1x: i64, p1y: i64, p2x: i64, p2y: i64, p3x: i64, p3y: i64, a_rx: i64, a_ry: i64, a_rot: i64, a_lg: u64, a_sw: u64, val_y: i64), align 16
+			let ctx @ abi.s0, op_p @ abi.s1, op_l @ abi.s2, c0 @ abi.s3, val_x @ abi.s4
+			ctx := ctx_in
+
+			t0:32 = mem32[ctx + rast.RenderCtx.validate_only]
+			mem64[stack + frame.is_val] = t0
+
+			// Active state/CTM pointer (48B stride in validate_only, 416B stride in render)
+			a0 := ctx
+			invoke _get_ctm_ptr
+			mem64[stack + frame.st_ptr] = r0
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				a0 := ctx
+				invoke rast.shape_begin
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_RANGE
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			t0 = 0
+			mem64[stack + frame.started] = t0
+			mem64[stack + frame.closed] = t0
+			mem64[stack + frame.cur_x] = t0
+			mem64[stack + frame.cur_y] = t0
+			mem64[stack + frame.sub_x] = t0
+			mem64[stack + frame.sub_y] = t0
+
+			.ploop:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNBALANCED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+			c0 = mem8[op_p]
+
+			// Check `end`
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_end
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				t0 = mem64[stack + frame.started]
+				if t0 == 0 then
+					// Empty path block is forbidden (Spec 13 §6.1)
+					a0 := ctx
+					a1 = rast.ERR_SYNTAX
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				r0 = 1
+				goto .done
+			end
+
+			// Check `move` / `M` / `m`
+			t0 = 0
+			mem64[stack + frame.is_rel] = t0
+			if op_l == 1 then
+				if c0 == 77 then                // 'M'
+					goto .do_move
+				elseif c0 == 109 then           // 'm'
+					t0 = 1
+					mem64[stack + frame.is_rel] = t0
+					goto .do_move
+				end
+			else
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_move
+				a3 = 4
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_move
+				end
+			end
+
+			// Check `close` / `Z` / `z`
+			if op_l == 1 then
+				if c0 == 90 then                // 'Z'
+					goto .do_close
+				elseif c0 == 122 then           // 'z'
+					goto .do_close
+				end
+			else
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_close
+				a3 = 5
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_close
+				end
+			end
+
+			// All other path commands require started == 1 && closed == 0!
+			t0 = mem64[stack + frame.started]
+			if t0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.closed]
+			if t0 ~= 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Dispatch line / L / l, quad / Q / q, cubic / C / c, arc / A / a
+			t0 = 0
+			mem64[stack + frame.is_rel] = t0
+			mem64[stack + frame.multi] = t0
+
+			if op_l == 1 then
+				t1 = 1
+				mem64[stack + frame.multi] = t1
+				if c0 == 76 then                // 'L'
+					goto .do_line
+				elseif c0 == 108 then           // 'l'
+					mem64[stack + frame.is_rel] = t1
+					goto .do_line
+				elseif c0 == 81 then            // 'Q'
+					goto .do_quad
+				elseif c0 == 113 then           // 'q'
+					mem64[stack + frame.is_rel] = t1
+					goto .do_quad
+				elseif c0 == 67 then            // 'C'
+					goto .do_cubic
+				elseif c0 == 99 then            // 'c'
+					mem64[stack + frame.is_rel] = t1
+					goto .do_cubic
+				elseif c0 == 65 then            // 'A'
+					goto .do_arc
+				elseif c0 == 97 then            // 'a'
+					mem64[stack + frame.is_rel] = t1
+					goto .do_arc
+				end
+			else
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_line
+				a3 = 4
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_line
+				end
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_quad
+				a3 = 4
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_quad
+				end
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_cubic
+				a3 = 5
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_cubic
+				end
+				a0 := op_p
+				a1 := op_l
+				addr @a2, kw_arc
+				a3 = 3
+				invoke tok_eq
+				if r0 ~= 0 then
+					goto .do_arc
+				end
+			end
+
+			// Unknown path command
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+
+			// ---- move / M / m ----
+			.do_move:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1x
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			val_x = mem64[stack + frame.p1x]
+			a2 = mem64[stack + frame.p1y]
+			t0 = mem64[stack + frame.is_rel]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.cur_x]
+				val_x += t1
+				t1 = mem64[stack + frame.cur_y]
+				a2 += t1
+			end
+			mem64[stack + frame.val_y] = a2
+
+			// Check transformed coordinate bounds against active CTM
+			a0 = mem64[stack + frame.st_ptr]
+			a1 := val_x
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t1 = mem64[stack + frame.val_y]
+			mem64[stack + frame.cur_x] = val_x
+			mem64[stack + frame.cur_y] = t1
+			mem64[stack + frame.sub_x] = val_x
+			mem64[stack + frame.sub_y] = t1
+			t0 = 1
+			mem64[stack + frame.started] = t0
+			t0 = 0
+			mem64[stack + frame.closed] = t0
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				a0 := ctx
+				a1 := val_x
+				a2 = mem64[stack + frame.val_y]
+				invoke rast.contour_begin
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+			goto .ploop
+
+			// ---- close / Z / z ----
+			.do_close:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.started]
+			if t0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = 1
+			mem64[stack + frame.closed] = t0
+			t0 = mem64[stack + frame.sub_x]
+			mem64[stack + frame.cur_x] = t0
+			t0 = mem64[stack + frame.sub_y]
+			mem64[stack + frame.cur_y] = t0
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				a0 := ctx
+				invoke rast.contour_close_cur
+			end
+			goto .ploop
+
+			// ---- line / L / l ----
+			.do_line:
+			t0 = 1
+			mem64[stack + frame.first_tup] = t0
+			.line_tup:
+			// On repeated tuples for L/l, stop if EOL reached cleanly
+			t0 = mem64[stack + frame.first_tup]
+			if t0 == 0 then
+				addr_stack @a0, frame.ls
+				addr_stack @a1, frame.tok
+				invoke lex_next_tok
+				if r0 == 0 then
+					goto .ploop
+				end
+				a0 := ctx
+				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				invoke parse_number
+				if r1 == 0 then
+					r0 = 0
+					goto .done
+				end
+				mem64[stack + frame.p1x] = r0
+			else
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				addr_stack @a2, frame.p1x
+				invoke _parse_num_arg
+				if r0 == 0 then
+					goto .done
+				end
+			end
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Increment seg_count & check MAX_PATH_SEGMENTS
+			t0 = mem64[ctx + rast.RenderCtx.seg_count]
+			t0 += 1
+			movi @t1, rast.MAX_PATH_SEGMENTS
+			if t0 >u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.seg_count] = t0
+
+			val_x = mem64[stack + frame.p1x]
+			a2 = mem64[stack + frame.p1y]
+			t0 = mem64[stack + frame.is_rel]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.cur_x]
+				val_x += t1
+				t1 = mem64[stack + frame.cur_y]
+				a2 += t1
+			end
+			mem64[stack + frame.val_y] = a2
+
+			a0 = mem64[stack + frame.st_ptr]
+			a1 := val_x
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t1 = mem64[stack + frame.val_y]
+			mem64[stack + frame.cur_x] = val_x
+			mem64[stack + frame.cur_y] = t1
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				a0 := ctx
+				a1 := val_x
+				a2 = mem64[stack + frame.val_y]
+				invoke rast.contour_add_pt
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			t0 = mem64[stack + frame.multi]
+			if t0 == 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .ploop
+			end
+			t0 = 0
+			mem64[stack + frame.first_tup] = t0
+			goto .line_tup
+
+			// ---- quad / Q / q ----
+			.do_quad:
+			t0 = 1
+			mem64[stack + frame.first_tup] = t0
+			.quad_tup:
+			t0 = mem64[stack + frame.first_tup]
+			if t0 == 0 then
+				addr_stack @a0, frame.ls
+				addr_stack @a1, frame.tok
+				invoke lex_next_tok
+				if r0 == 0 then
+					goto .ploop
+				end
+				a0 := ctx
+				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				invoke parse_number
+				if r1 == 0 then
+					r0 = 0
+					goto .done
+				end
+				mem64[stack + frame.p1x] = r0
+			else
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				addr_stack @a2, frame.p1x
+				invoke _parse_num_arg
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p2x
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p2y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			t0 = mem64[ctx + rast.RenderCtx.seg_count]
+			t0 += 1
+			movi @t1, rast.MAX_PATH_SEGMENTS
+			if t0 >u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.seg_count] = t0
+
+			t0 = mem64[stack + frame.is_rel]
+			if t0 ~= 0 then
+				val_x = mem64[stack + frame.cur_x]
+				a0 = mem64[stack + frame.cur_y]
+				t1 = mem64[stack + frame.p1x]
+				t1 += val_x
+				mem64[stack + frame.p1x] = t1
+				t1 = mem64[stack + frame.p1y]
+				t1 += a0
+				mem64[stack + frame.p1y] = t1
+				t1 = mem64[stack + frame.p2x]
+				t1 += val_x
+				mem64[stack + frame.p2x] = t1
+				t1 = mem64[stack + frame.p2y]
+				t1 += a0
+				mem64[stack + frame.p2y] = t1
+			end
+
+			// Check control and end points against CTM
+			a0 = mem64[stack + frame.st_ptr]
+			a1 = mem64[stack + frame.p1x]
+			a2 = mem64[stack + frame.p1y]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.st_ptr]
+			a1 = mem64[stack + frame.p2x]
+			a2 = mem64[stack + frame.p2y]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t0 = mem64[stack + frame.p2x]
+			mem64[stack + frame.cur_x] = t0
+			t0 = mem64[stack + frame.p2y]
+			mem64[stack + frame.cur_y] = t0
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				a0 := ctx
+				a1 = mem64[stack + frame.p1x]
+				a2 = mem64[stack + frame.p1y]
+				a3 = mem64[stack + frame.p2x]
+				t0 = mem64[stack + frame.p2y]
+				if_abi win64_x64
+					sub rsp, 48
+					mov [rsp + 32], @t0
+					call rast.flatten_quad
+					add rsp, 48
+				elseif_arch x86_64
+					mov r8, @t0
+					call rast.flatten_quad
+				elseif_arch aarch64
+					mov x4, @t0
+					bl rast.flatten_quad
+				end
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			t0 = mem64[stack + frame.multi]
+			if t0 == 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .ploop
+			end
+			t0 = 0
+			mem64[stack + frame.first_tup] = t0
+			goto .quad_tup
+
+			// ---- cubic / C / c ----
+			.do_cubic:
+			t0 = 1
+			mem64[stack + frame.first_tup] = t0
+			.cubic_tup:
+			t0 = mem64[stack + frame.first_tup]
+			if t0 == 0 then
+				addr_stack @a0, frame.ls
+				addr_stack @a1, frame.tok
+				invoke lex_next_tok
+				if r0 == 0 then
+					goto .ploop
+				end
+				a0 := ctx
+				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				invoke parse_number
+				if r1 == 0 then
+					r0 = 0
+					goto .done
+				end
+				mem64[stack + frame.p1x] = r0
+			else
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				addr_stack @a2, frame.p1x
+				invoke _parse_num_arg
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p2x
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p2y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p3x
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p3y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			t0 = mem64[ctx + rast.RenderCtx.seg_count]
+			t0 += 1
+			movi @t1, rast.MAX_PATH_SEGMENTS
+			if t0 >u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.seg_count] = t0
+
+			t0 = mem64[stack + frame.is_rel]
+			if t0 ~= 0 then
+				val_x = mem64[stack + frame.cur_x]
+				a0 = mem64[stack + frame.cur_y]
+				t1 = mem64[stack + frame.p1x]
+				t1 += val_x
+				mem64[stack + frame.p1x] = t1
+				t1 = mem64[stack + frame.p1y]
+				t1 += a0
+				mem64[stack + frame.p1y] = t1
+				t1 = mem64[stack + frame.p2x]
+				t1 += val_x
+				mem64[stack + frame.p2x] = t1
+				t1 = mem64[stack + frame.p2y]
+				t1 += a0
+				mem64[stack + frame.p2y] = t1
+				t1 = mem64[stack + frame.p3x]
+				t1 += val_x
+				mem64[stack + frame.p3x] = t1
+				t1 = mem64[stack + frame.p3y]
+				t1 += a0
+				mem64[stack + frame.p3y] = t1
+			end
+
+			// Check control and end points against CTM
+			a0 = mem64[stack + frame.st_ptr]
+			a1 = mem64[stack + frame.p1x]
+			a2 = mem64[stack + frame.p1y]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.st_ptr]
+			a1 = mem64[stack + frame.p2x]
+			a2 = mem64[stack + frame.p2y]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.st_ptr]
+			a1 = mem64[stack + frame.p3x]
+			a2 = mem64[stack + frame.p3y]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t0 = mem64[stack + frame.p3x]
+			mem64[stack + frame.cur_x] = t0
+			t0 = mem64[stack + frame.p3y]
+			mem64[stack + frame.cur_y] = t0
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.p1x]
+				mem64[stack + frame.cargs + rast.CubicArgs.c1x] = t0
+				t0 = mem64[stack + frame.p1y]
+				mem64[stack + frame.cargs + rast.CubicArgs.c1y] = t0
+				t0 = mem64[stack + frame.p2x]
+				mem64[stack + frame.cargs + rast.CubicArgs.c2x] = t0
+				t0 = mem64[stack + frame.p2y]
+				mem64[stack + frame.cargs + rast.CubicArgs.c2y] = t0
+				t0 = mem64[stack + frame.p3x]
+				mem64[stack + frame.cargs + rast.CubicArgs.ex] = t0
+				t0 = mem64[stack + frame.p3y]
+				mem64[stack + frame.cargs + rast.CubicArgs.ey] = t0
+				a0 := ctx
+				addr_stack @a1, frame.cargs
+				invoke rast.flatten_cubic
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			t0 = mem64[stack + frame.multi]
+			if t0 == 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .ploop
+			end
+			t0 = 0
+			mem64[stack + frame.first_tup] = t0
+			goto .cubic_tup
+
+			// ---- arc / A / a ----
+			.do_arc:
+			t0 = 1
+			mem64[stack + frame.first_tup] = t0
+			.arc_tup:
+			t0 = mem64[stack + frame.first_tup]
+			if t0 == 0 then
+				addr_stack @a0, frame.ls
+				addr_stack @a1, frame.tok
+				invoke lex_next_tok
+				if r0 == 0 then
+					goto .ploop
+				end
+				a0 := ctx
+				a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+				invoke parse_number
+				if r1 == 0 then
+					r0 = 0
+					goto .done
+				end
+				mem64[stack + frame.a_rx] = r0
+			else
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				addr_stack @a2, frame.a_rx
+				invoke _parse_num_arg
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.a_ry
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Negative arc radius is invalid (Spec 13 §6.1)
+			t0 = mem64[stack + frame.a_rx]
+			t1 = mem64[stack + frame.a_ry]
+			if t0 <s 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			if t1 <s 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.a_rot
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			// LARGE flag: must be literal "0" or "1"
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			if t0 ~= 1 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t0 = mem8[t1]
+			if t0 == 48 then
+				t0 = 0
+			elseif t0 == 49 then
+				t0 = 1
+			else
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.a_lg] = t0
+
+			// SWEEP flag: must be literal "0" or "1"
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			if t0 ~= 1 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			t0 = mem8[t1]
+			if t0 == 48 then
+				t0 = 0
+			elseif t0 == 49 then
+				t0 = 1
+			else
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.a_sw] = t0
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1x
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.p1y
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			t0 = mem64[ctx + rast.RenderCtx.seg_count]
+			t0 += 1
+			movi @t1, rast.MAX_PATH_SEGMENTS
+			if t0 >u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.seg_count] = t0
+
+			val_x = mem64[stack + frame.p1x]
+			a2 = mem64[stack + frame.p1y]
+			t0 = mem64[stack + frame.is_rel]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.cur_x]
+				val_x += t1
+				t1 = mem64[stack + frame.cur_y]
+				a2 += t1
+			end
+			mem64[stack + frame.val_y] = a2
+
+			a0 = mem64[stack + frame.st_ptr]
+			a1 := val_x
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			t1 = mem64[stack + frame.val_y]
+			mem64[stack + frame.cur_x] = val_x
+			mem64[stack + frame.cur_y] = t1
+
+			t0 = mem64[stack + frame.is_val]
+			if t0 == 0 then
+				t0 = mem64[stack + frame.a_rx]
+				mem64[stack + frame.aargs + rast.ArcArgs.rx] = t0
+				t0 = mem64[stack + frame.a_ry]
+				mem64[stack + frame.aargs + rast.ArcArgs.ry] = t0
+				t0 = mem64[stack + frame.a_rot]
+				mem64[stack + frame.aargs + rast.ArcArgs.rot_deg] = t0
+				mem64[stack + frame.aargs + rast.ArcArgs.ex] = val_x
+				mem64[stack + frame.aargs + rast.ArcArgs.ey] = t1
+				t0 = mem64[stack + frame.a_lg]
+				mem32[stack + frame.aargs + rast.ArcArgs.large] = t0:32
+				t0 = mem64[stack + frame.a_sw]
+				mem32[stack + frame.aargs + rast.ArcArgs.sweep] = t0:32
+				a0 := ctx
+				addr_stack @a1, frame.aargs
+				invoke rast.flatten_arc
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			t0 = mem64[stack + frame.multi]
+			if t0 == 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .ploop
+			end
+			t0 = 0
+			mem64[stack + frame.first_tup] = t0
+			goto .arc_tup
+
+			.done:
+		end
+		ret
+	end
+
+// parse_gradient_block(ctx: *RenderCtx, grad_kind: u64, ls: *LineScanner) -> ok: u64
+// Parses header args of linear/radial/conic + optional `space srgb` + 2..256 stops + `end`.
+parse_gradient_block:
+	do
+		let ctx_in @ abi.arg0, gk_in @ abi.arg1, ls_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bls: u8[32], tok: u8[16], tok2: u8[16], nm_p: u64, nm_l: u64, p0: i64, p1: i64, p2: i64, p3: i64, subk: u64, first_ln: u64, st_start: u64, st_cnt: u64, prev_off: i64, first_off: i64, cur_off: i64, cur_col: u64, hdr_ln: u64), align 16
+			let ctx @ abi.s0, gk @ abi.s1, ls @ abi.s2, is_val @ abi.s3, def_idx @ abi.s4
+			ctx := ctx_in
+			gk := gk_in
+			ls := ls_in
+			is_val:32 = mem32[ctx + rast.RenderCtx.validate_only]
+			t0:32 = mem32[ls + LineScanner.line_no]
+			mem64[stack + frame.hdr_ln] = t0
+
+			// Name token
+			a0 := ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			mem64[stack + frame.nm_p] = t0
+			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			mem64[stack + frame.nm_l] = t0
+
+			// Parse numeric header parameters
+			t0 = 0
+			mem64[stack + frame.p3] = t0
+			a0 := ctx
+			a1 := ls
+			addr_stack @a2, frame.p0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 := ls
+			addr_stack @a2, frame.p1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 := ls
+			addr_stack @a2, frame.p2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			if gk == rast.GRAD_LINEAR then
+				a0 := ctx
+				a1 := ls
+				addr_stack @a2, frame.p3
+				invoke _parse_num_arg
+				if r0 == 0 then
+					goto .done
+				end
+			elseif gk == rast.GRAD_RADIAL then
+				// Radial radius MUST be positive
+				t0 = mem64[stack + frame.p2]
+				if t0 <=s 0 then
+					a0 := ctx
+					a1 = rast.ERR_RANGE
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			a0 := ctx
+			a1 := ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Register name right away (validates ident & uniqueness; gradients can't self-reference anyway)
+			a0 := ctx
+			a1 = mem64[stack + frame.nm_p]
+			a2 = mem64[stack + frame.nm_l]
+			a3 = rast.DEF_GRAD
+			invoke def_add
+			if r0 <s 0 then
+				r0 = 0
+				goto .done
+			end
+			def_idx := r0
+
+			mem64[stack + frame.subk] = gk
+			t0 = 1
+			mem64[stack + frame.first_ln] = t0
+			t0 = 0
+			mem64[stack + frame.st_cnt] = t0
+			t0:32 = mem32[ctx + rast.RenderCtx.stops_count]
+			mem64[stack + frame.st_start] = t0
+			t0 = -1
+			mem64[stack + frame.prev_off] = t0
+			mem64[stack + frame.first_off] = t0
+
+			.gloop:
+			a0 := ctx
+			addr_stack @a1, frame.bls
+			invoke lex_next_line
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNBALANCED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			addr_stack @a0, frame.bls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+
+			// Check `end`
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_end
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				a0 := ctx
+				addr_stack @a1, frame.bls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .gfinish
+			end
+
+			// Optional `space srgb` ONLY on first line
+			t0 = mem64[stack + frame.first_ln]
+			if t0 ~= 0 then
+				a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+				addr @a2, kw_space
+				a3 = 5
+				invoke tok_eq
+				if r0 ~= 0 then
+					addr_stack @a0, frame.bls
+					addr_stack @a1, frame.tok2
+					invoke lex_next_tok
+					if r0 == 0 then
+						a0 := ctx
+						a1 = rast.ERR_SYNTAX
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+					a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+					addr @a2, kw_srgb
+					a3 = 4
+					invoke tok_eq
+					if r0 == 0 then
+						a0 := ctx
+						a1 = rast.ERR_UNSUPPORTED
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					a0 := ctx
+					addr_stack @a1, frame.bls
+					invoke lex_expect_eol
+					if r0 == 0 then
+						goto .done
+					end
+					t0 = mem64[stack + frame.subk]
+					t0 |= rast.GRAD_FLAG_SRGB
+					mem64[stack + frame.subk] = t0
+					t0 = 0
+					mem64[stack + frame.first_ln] = t0
+					goto .gloop
+				end
+			end
+			t0 = 0
+			mem64[stack + frame.first_ln] = t0
+
+			// Must be `stop OFFSET #COLOR`
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_stop
+			a3 = 4
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			a0 := ctx
+			addr_stack @a1, frame.bls
+			addr_stack @a2, frame.cur_off
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Offset must be in [0, 1] and nondecreasing
+			t0 = mem64[stack + frame.cur_off]
+			if t0 <s 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			movi @t1, math.FIXED_ONE
+			if t0 >s t1 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t1 = mem64[stack + frame.prev_off]
+			if t1 >=s 0 then
+				if t0 <s t1 then
+					a0 := ctx
+					a1 = rast.ERR_RANGE
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			else
+				mem64[stack + frame.first_off] = t0
+			end
+			mem64[stack + frame.prev_off] = t0
+
+			// Parse #COLOR
+			addr_stack @a0, frame.bls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_color
+			if r1 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.cur_col] = r0
+
+			a0 := ctx
+			addr_stack @a1, frame.bls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Check stop count <= MAX_STOPS
+			t0 = mem64[stack + frame.st_cnt]
+			if t0 >=u rast.MAX_STOPS then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 += 1
+			mem64[stack + frame.st_cnt] = t0
+
+			if is_val == 0 then
+				t0:32 = mem32[ctx + rast.RenderCtx.stops_count]
+				t1:32 = mem32[ctx + rast.RenderCtx.stops_cap]
+				if t0 >=u t1 then
+					a0 := ctx
+					a1 = rast.ERR_OUT_OF_MEMORY
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				a0 := t0
+				a0 <<= 4                        // GradStop.SIZE == 16
+				t1 = mem64[ctx + rast.RenderCtx.stops_ptr]
+				a0 += t1
+				t1 = mem64[stack + frame.cur_off]
+				mem64[a0 + rast.GradStop.offset_q16] = t1
+				t1 = mem64[stack + frame.cur_col]
+				mem32[a0 + rast.GradStop.argb] = t1:32
+				t0 += 1
+				mem32[ctx + rast.RenderCtx.stops_count] = t0:32
+			end
+			goto .gloop
+
+			.gfinish:
+			// Must have >= 2 stops, first == 0, last == 1 (Spec 13 §7)
+			t0 = mem64[stack + frame.st_cnt]
+			if t0 <u 2 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.first_off]
+			if t0 ~= 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.prev_off]
+			movi @t1, math.FIXED_ONE
+			if t0 ~= t1 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			if is_val == 0 then
+				t0 := def_idx
+				t0 <<= 6
+				t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+				t1 += t0
+				t0 = mem64[stack + frame.subk]
+				mem8[t1 + rast.DefEntry.subkind] = t0
+				t0 = mem64[stack + frame.st_start]
+				mem64[t1 + rast.DefEntry.data_off] = t0
+				t0 = mem64[stack + frame.st_cnt]
+				mem64[t1 + rast.DefEntry.data_len] = t0
+				t0 = mem64[stack + frame.p0]
+				mem64[t1 + rast.DefEntry.p0] = t0
+				t0 = mem64[stack + frame.p1]
+				mem64[t1 + rast.DefEntry.p1] = t0
+				t0 = mem64[stack + frame.p2]
+				mem64[t1 + rast.DefEntry.p2] = t0
+				t0 = mem64[stack + frame.p3]
+				mem64[t1 + rast.DefEntry.p3] = t0
+			end
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// parse_raster_block(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
+// Parses `raster NAME png` ... base64 lines ... `end`.
+// Decodes RFC 4648 base64 via std/enc/codec.asm and PNG via std/image/png.asm!
+parse_raster_block:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bls: u8[32], tok: u8[16], tok2: u8[16], pinfo: u8[64], pdesc: u8[80], nm_p: u64, nm_l: u64, mark: u64, b64_buf: u64, b64_len: u64, png_buf: u64, png_len: u64, rgba_buf: u64, rgba_cap: u64, def_idx: u64), align 16
+			let ctx @ abi.s0, ls @ abi.s1, is_val @ abi.s2, w_v @ abi.s3, h_v @ abi.s4
+			ctx := ctx_in
+			ls := ls_in
+			is_val:32 = mem32[ctx + rast.RenderCtx.validate_only]
+
+			// Parse NAME
+			a0 := ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			mem64[stack + frame.nm_p] = t0
+			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			mem64[stack + frame.nm_l] = t0
+
+			// Parse `png`
+			a0 := ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_png
+			a3 = 3
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNSUPPORTED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			a0 := ctx
+			a1 := ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Register DEF_RASTER
+			a0 := ctx
+			a1 = mem64[stack + frame.nm_p]
+			a2 = mem64[stack + frame.nm_l]
+			a3 = rast.DEF_RASTER
+			invoke def_add
+			if r0 <s 0 then
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.def_idx] = r0
+
+			// In validate_only mode (no scratch arena), check lines until `end` are valid base64 chars
+			if is_val ~= 0 then
+				t0 = 0
+				mem64[stack + frame.b64_len] = t0
+				.val_rloop:
+				a0 := ctx
+				addr_stack @a1, frame.bls
+				invoke lex_next_line
+				if r0 == 0 then
+					a0 := ctx
+					a1 = rast.ERR_UNBALANCED
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				addr_stack @a0, frame.bls
+				addr_stack @a1, frame.tok
+				invoke lex_next_tok
+				a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+				a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+				addr @a2, kw_end
+				a3 = 3
+				invoke tok_eq
+				if r0 ~= 0 then
+					a0 := ctx
+					addr_stack @a1, frame.bls
+					invoke lex_expect_eol
+					if r0 == 0 then
+						goto .done
+					end
+					t0 = mem64[stack + frame.b64_len]
+					if t0 == 0 then
+						a0 := ctx
+						a1 = rast.ERR_SYNTAX
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					t0 &= 3
+					if t0 ~= 0 then
+						a0 := ctx
+						a1 = rast.ERR_SYNTAX
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					r0 = 1
+					goto .done
+				end
+				// Accumulate base64 chunk lengths (checking no extra tokens on line)
+				t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+				t1 = mem64[stack + frame.b64_len]
+				t1 += t0
+				mem64[stack + frame.b64_len] = t1
+				a0 := ctx
+				addr_stack @a1, frame.bls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .val_rloop
+			end
+
+			// Render mode: collect all base64 lines into arena at arena_pos
+			t0 = mem64[ctx + rast.RenderCtx.arena_pos]
+			mem64[stack + frame.mark] = t0
+			// Reserve temporary space from current arena_pos up to arena_end
+			mem64[stack + frame.b64_buf] = t0
+			t0 = 0
+			mem64[stack + frame.b64_len] = t0
+
+			.rloop:
+			a0 := ctx
+			addr_stack @a1, frame.bls
+			invoke lex_next_line
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNBALANCED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			addr_stack @a0, frame.bls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_end
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				a0 := ctx
+				addr_stack @a1, frame.bls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				goto .decode_png
+			end
+
+			// Append base64 token bytes into b64_buf
+			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t0 = mem64[stack + frame.b64_buf]
+			t1 = mem64[stack + frame.b64_len]
+			t0 += t1
+			a0 := t0
+			a0 += a2
+			a1 = mem64[ctx + rast.RenderCtx.arena_end]
+			if a0 >u a1 then
+				a0 := ctx
+				a1 = rast.ERR_OUT_OF_MEMORY
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 := t0
+			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			invoke rast.mem_copy
+			t0:32 = mem32[stack + frame.tok + TokenSpan.len]
+			t1 = mem64[stack + frame.b64_len]
+			t1 += t0
+			mem64[stack + frame.b64_len] = t1
+
+			a0 := ctx
+			addr_stack @a1, frame.bls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			goto .rloop
+
+			.decode_png:
+			t0 = mem64[stack + frame.b64_len]
+			if t0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Advance arena_pos past b64_buf (8-byte aligned)
+			a0 := ctx
+			a1 := t0
+			invoke rast.arena_alloc
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_OUT_OF_MEMORY
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Allocate raw PNG buffer (3/4 of b64_len + 4)
+			a1 = mem64[stack + frame.b64_len]
+			a1 >>= 2
+			t0 = 3
+			a1 *= t0
+			a1 += 4
+			a0 := ctx
+			invoke rast.arena_alloc
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_OUT_OF_MEMORY
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.png_buf] = r0
+
+			// Base64 decode via std/enc/codec.asm
+			a3 = mem64[stack + frame.b64_len]
+			a3 >>= 2
+			t0 = 3
+			a3 *= t0
+			a3 += 4
+			a0 = mem64[stack + frame.b64_buf]
+			a1 = mem64[stack + frame.b64_len]
+			a2 = mem64[stack + frame.png_buf]
+			invoke codec.base64_decode
+			if r1 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.png_len] = r0
+
+			// Peek PNG IHDR width/height (bytes 16..23 BE32) BEFORE allocating RGBA buffer!
+			if r0 <u 33 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t1 = mem64[stack + frame.png_buf]
+			// Read BE32 width at +16
+			w_v = mem8[t1 + 16]
+			w_v <<= 8
+			t0 = mem8[t1 + 17]
+			w_v |= t0
+			w_v <<= 8
+			t0 = mem8[t1 + 18]
+			w_v |= t0
+			w_v <<= 8
+			t0 = mem8[t1 + 19]
+			w_v |= t0
+
+			h_v = mem8[t1 + 20]
+			h_v <<= 8
+			t0 = mem8[t1 + 21]
+			h_v |= t0
+			h_v <<= 8
+			t0 = mem8[t1 + 22]
+			h_v |= t0
+			h_v <<= 8
+			t0 = mem8[t1 + 23]
+			h_v |= t0
+
+			if w_v == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			if h_v == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			movi @t0, 16384
+			if w_v >u t0 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			if h_v >u t0 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Check cumulative decoded raster pixels <= MAX_RASTER_PIXELS
+			t0 := w_v
+			t0 *= h_v
+			t1 = mem64[ctx + rast.RenderCtx.raster_pixels]
+			t1 += t0
+			movi @a0, rast.MAX_RASTER_PIXELS
+			if t1 >u a0 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.raster_pixels] = t1
+
+			// Allocate permanent decoded RGBA buffer (w * h * 4) + temporary PNG scratch
+			a1 := t0
+			a1 <<= 2
+			mem64[stack + frame.rgba_cap] = a1
+			a0 := ctx
+			invoke rast.arena_alloc
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_OUT_OF_MEMORY
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.rgba_buf] = r0
+
+			// Use remaining arena space [arena_pos .. arena_end) as transient PNG scratch
+			t0 = mem64[ctx + rast.RenderCtx.arena_pos]
+			t1 = mem64[ctx + rast.RenderCtx.arena_end]
+			t1 -= t0
+			a0 = mem64[stack + frame.png_buf]
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.src] = a0
+			a0 = mem64[stack + frame.png_len]
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.src_len] = a0
+			a0 = mem64[stack + frame.rgba_buf]
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.dst] = a0
+			a0 = mem64[stack + frame.rgba_cap]
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.dst_capacity] = a0
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.scratch_ptr] = t0
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.scratch_len] = t1
+			addr_stack @a0, frame.pinfo
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.info_out] = a0
+			t0 = 0
+			mem64[stack + frame.pdesc + imgt.DecodeDesc.frame_out] = t0
+			mem32[stack + frame.pdesc + imgt.DecodeDesc.frame_index] = t0:32
+			t1 = imgt.FMT_RGBA8
+			mem32[stack + frame.pdesc + imgt.DecodeDesc.desired_format] = t1:32
+			mem32[stack + frame.pdesc + imgt.DecodeDesc.mip_level] = t0:32
+			mem32[stack + frame.pdesc + imgt.DecodeDesc.flags] = t0:32
+
+			addr_stack @a0, frame.pdesc
+			invoke png.decode
+			if r0:32 ~= imgt.OK then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			// Record decoded raster pointer & (h<<32)|w in DefEntry
+			t0 = mem64[stack + frame.def_idx]
+			t0 <<= 6
+			t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+			t0 += t1
+			a0 = mem64[stack + frame.rgba_buf]
+			mem64[t0 + rast.DefEntry.data_off] = a0
+			a1:32 = mem32[stack + frame.pinfo + imgt.ImageInfo.height]
+			a1 <<= 32
+			a2:32 = mem32[stack + frame.pinfo + imgt.ImageInfo.width]
+			a1 |= a2
+			mem64[t0 + rast.DefEntry.data_len] = a1
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// _composite_temp_surface(ctx: *RenderCtx, src_pix: *const u32, ox: i32, oy: i32, wh_packed_and_alpha: u64)
+// Wait: pack (src_w: u16 | src_h: u16 << 16 | alpha_u8: u8 << 32) into arg4 so only 5 args!
+// Composites src_pix[src_w * src_h] at (ox, oy) onto ctx.cur_pixels using ctx.cur_clip & active blend_mode.
+_composite_temp_surface:
+	do
+		let ctx_in @ abi.arg0, src_in @ abi.arg1, ox_in @ abi.arg2, oy_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if_abi win64_x64
+			mov @t1, [rsp + 40]
+		elseif_arch x86_64
+			mov @t1, r8
+		elseif_arch aarch64
+			mov @t1, x4
+		end
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src: u64, ox: i64, oy: i64, sw: u64, sh: u64, alpha: u64, b_mode: u64, py: u64, px: u64), align 16
+			let ctx @ abi.s0, dy @ abi.s1, dx_r @ abi.s2, cov @ abi.s3, dst_w @ abi.s4
+			ctx := ctx_in
+			mem64[stack + frame.src] = src_in
+			ox_in <<= 32
+			ox_in >>>= 32
+			mem64[stack + frame.ox] = ox_in
+			oy_in <<= 32
+			oy_in >>>= 32
+			mem64[stack + frame.oy] = oy_in
+
+			t0 := t1
+			t0 &= 0xFFFF
+			mem64[stack + frame.sw] = t0
+			t0 := t1
+			t0 >>= 16
+			t0 &= 0xFFFF
+			mem64[stack + frame.sh] = t0
+			t0 := t1
+			t0 >>= 32
+			t0 &= 0xFF
+			mem64[stack + frame.alpha] = t0
+			if t0 == 0 then
+				goto .done
+			end
+
+			// Active state blend_mode
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			movi @t1, rast.DrawState.SIZE
+			t0 *= t1
+			t1 = mem64[ctx + rast.RenderCtx.states_ptr]
+			t1 += t0
+			t0:32 = mem32[t1 + rast.DrawState.blend_mode]
+			mem64[stack + frame.b_mode] = t0
+
+			dst_w:32 = mem32[ctx + rast.RenderCtx.cur_w]
+
+			t0 = 0
+			mem64[stack + frame.py] = t0
+			t1 = mem64[stack + frame.sh]
+			while t0 <u t1 do
+				dy = mem64[stack + frame.oy]
+				dy += t0
+				if dy <s 0 then
+					goto .c_ny
+				end
+				t1:32 = mem32[ctx + rast.RenderCtx.cur_h]
+				if dy >=s t1 then
+					goto .c_ny
+				end
+
+				a0 = 0
+				mem64[stack + frame.px] = a0
+				a1 = mem64[stack + frame.sw]
+				while a0 <u a1 do
+					dx_r = mem64[stack + frame.ox]
+					dx_r += a0
+					if dx_r <s 0 then
+						goto .c_nx
+					end
+					if dx_r >=s dst_w then
+						goto .c_nx
+					end
+
+					t0 = mem64[stack + frame.sw]
+					t1 = mem64[stack + frame.py]
+					t0 *= t1
+					t0 += a0
+					t0 <<= 2
+					t1 = mem64[stack + frame.src]
+					a1:32 = mem32[t1 + t0]      // src pixel
+					t0 := a1
+					t0 >>= 24
+					if t0 == 0 then
+						goto .c_nx
+					end
+
+					cov = mem64[stack + frame.alpha]
+					t0 = mem64[ctx + rast.RenderCtx.cur_clip]
+					if t0 ~= 0 then
+						t1 := dst_w
+						t1 *= dy
+						t1 += dx_r
+						t0 = mem8[t0 + t1]
+						if t0 == 0 then
+							goto .c_nx
+						end
+						if t0 <u 255 then
+							cov *= t0
+							cov += 128
+							t1 := cov
+							t1 >>= 8
+							cov += t1
+							cov >>= 8
+							if cov == 0 then
+								goto .c_nx
+							end
+						end
+					end
+
+					t0 := dst_w
+					t0 *= dy
+					t0 += dx_r
+					t0 <<= 2
+					t1 = mem64[ctx + rast.RenderCtx.cur_pixels]
+					a0:32 = mem32[t1 + t0]
+					a2 := cov
+					a3 = mem64[stack + frame.b_mode]
+					invoke rast.blend_pixel_mode
+					a2 := r0
+
+					t0 := dst_w
+					t0 *= dy
+					t0 += dx_r
+					t0 <<= 2
+					t1 = mem64[ctx + rast.RenderCtx.cur_pixels]
+					mem32[t1 + t0] = a2:32
+
+					.c_nx:
+					a0 = mem64[stack + frame.px]
+					a0 += 1
+					mem64[stack + frame.px] = a0
+					a1 = mem64[stack + frame.sw]
+				end
+				.c_ny:
+				t0 = mem64[stack + frame.py]
+				t0 += 1
+				mem64[stack + frame.py] = t0
+				t1 = mem64[stack + frame.sh]
+			end
+			.done:
+		end
+		ret
+	end
+
+// _get_ctm_ptr(ctx: *RenderCtx) -> ptr: *Matrix2D (or *DrawState when stage_pixels != 0)
+_get_ctm_ptr:
+	do
+		let ctx @ abi.arg0
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+		t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+		if t1 == 0 then
+			movi @t1, rast.Matrix2D.SIZE
+		else
+			movi @t1, rast.DrawState.SIZE
+		end
+		t0 *= t1
+		t1 = mem64[ctx + rast.RenderCtx.states_ptr]
+		t0 += t1
+		r0 := t0
+		ret
+	end
+
+// ============================================================================
+// Iterative VEX v1 Command Stream Parser & Executor (Zero Recursion!)
+// ============================================================================
+
+// parse_stream(ctx: *RenderCtx, blocks: *BlockFrame) -> ok: u64
+parse_stream:
+	do
+		let ctx_in @ abi.arg0, blks_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		// Local frame: clip_locals[36] (144 B) + ls (32 B) + tokens (32 B) + mat (48 B) + rr/img args + temps ~= 640 B!
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(clip_loc: u8[144], ls: u8[32], tok: u8[16], tok2: u8[16], tmp_m: u8[48], rr_args: u8[48], img_args: u8[40], paint_kv: u64, blocks: u64, blk_top: u64, loc_push: u64, pos_pre: u64, st_p: u64, v0: i64, v1: i64, v2: i64, v3: i64, v4: i64, v5: i64, cnt_v: u64, is_sq: u64, x0_d: i64, y0_d: i64, x1_d: i64, y1_d: i64, m_buf: u64, c_buf: u64, l_w: u64, l_h: u64, tmp_a: u64), align 16
+			let ctx @ abi.s0, op_p @ abi.s1, op_l @ abi.s2, is_val @ abi.s3, st_r @ abi.s4
+			ctx := ctx_in
+			mem64[stack + frame.blocks] = blks_in
+
+			// Zero clip_loc[0..35]
+			addr_stack @a0, frame.clip_loc
+			t0 = 0
+			t1 = 0
+			while t1 <u 144 do
+				mem64[a0 + t1] = t0
+				t1 += 8
+			end
+
+			// Initialize BLK_TOP at blocks[0]
+			mem32[blks_in + BlockFrame.kind] = t0:32
+			mem32[blks_in + BlockFrame.saved_state] = t0:32
+			mem32[blks_in + BlockFrame.saved_push] = t0:32
+			mem64[stack + frame.blk_top] = t0
+			mem64[stack + frame.loc_push] = t0
+
+			.cmd_loop:
+			// Record byte offset before fetching next logical line (for BLK_DEFINE body_end!)
+			t0 = mem64[ctx + rast.RenderCtx.pos]
+			mem64[stack + frame.pos_pre] = t0
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				// Hit EOF (or end of BLK_DRAW replay slice)
+				t0 = mem64[stack + frame.blk_top]
+				t1 := t0
+				movi @a0, BlockFrame.SIZE
+				t1 *= a0
+				a0 = mem64[stack + frame.blocks]
+				t1 += a0
+				a1:32 = mem32[t1 + BlockFrame.kind]
+
+				if a1 == BLK_TOP then
+					// Check balanced push/pop and clip/unclip at document EOF
+					t0 = mem64[stack + frame.loc_push]
+					if t0 ~= 0 then
+						a0 := ctx
+						a1 = rast.ERR_UNBALANCED
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+					addr_stack @a0, frame.clip_loc
+					t0:32 = mem32[a0 + t0 * 4]
+					if t0 ~= 0 then
+						a0 := ctx
+						a1 = rast.ERR_UNBALANCED
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					r0 = 1
+					goto .done
+				elseif a1 == BLK_DRAW then
+					// Finished replaying `draw @NAME` slice! Verify balance and restore caller state.
+					t0 = mem64[stack + frame.loc_push]
+					if t0 ~= 0 then
+						a0 := ctx
+						a1 = rast.ERR_UNBALANCED
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+					t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+					addr_stack @a0, frame.clip_loc
+					t0:32 = mem32[a0 + t0 * 4]
+					if t0 ~= 0 then
+						a0 := ctx
+						a1 = rast.ERR_UNBALANCED
+						invoke rast.set_error
+						r0 = 0
+						goto .done
+					end
+
+					// Restore caller src_len, pos, line, state_top, loc_push, nesting_depth
+					a0 = mem64[t1 + BlockFrame.extra0]
+					mem64[ctx + rast.RenderCtx.src_len] = a0
+					a0 = mem64[t1 + BlockFrame.extra1]
+					mem64[ctx + rast.RenderCtx.pos] = a0
+					a0 = mem64[t1 + BlockFrame.extra2]
+					mem32[ctx + rast.RenderCtx.line] = a0:32
+					a0:32 = mem32[t1 + BlockFrame.saved_state]
+					mem32[ctx + rast.RenderCtx.state_top] = a0:32
+					a0:32 = mem32[t1 + BlockFrame.saved_push]
+					mem64[stack + frame.loc_push] = a0
+
+					t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+					t0 -= 1
+					mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+					t0 = mem64[stack + frame.blk_top]
+					t0 -= 1
+					mem64[stack + frame.blk_top] = t0
+					goto .cmd_loop
+				else
+					// Unterminated layer / define / mask block!
+					a0 := ctx
+					a1 = rast.ERR_UNBALANCED
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+			end
+
+			// Increment expanded command count & enforce MAX_COMMANDS (Spec 13 §11)
+			t0 = mem64[ctx + rast.RenderCtx.cmd_count]
+			t0 += 1
+			movi @t1, rast.MAX_COMMANDS
+			if t0 >u t1 then
+				a0 := ctx
+				a1 = rast.ERR_LIMIT
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.cmd_count] = t0
+
+			// Read command keyword token
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+			is_val:32 = mem32[ctx + rast.RenderCtx.validate_only]
+
+			a0 := ctx
+			invoke _get_ctm_ptr
+			st_r := r0
+			mem64[stack + frame.st_p] = st_r
+
+			// ---- Block Terminators: `end`, `content` ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_end
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_end
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_content
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_content
+			end
+
+			// ---- Top-Level Metadata (`hotspot`, `loop`, `duration`) ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_hotspot
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_hotspot
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_loop
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_loop_mode
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_duration
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_duration
+			end
+
+			// ---- Top-Level Definitions (`linear`, `radial`, `conic`, `define`, `raster`) ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_linear
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.GRAD_LINEAR
+				goto .cmd_grad
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_radial
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.GRAD_RADIAL
+				goto .cmd_grad
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_conic
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.GRAD_CONIC
+				goto .cmd_grad
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_define
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_define
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_raster
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_raster
+			end
+
+			// Any command below at document top level marks that drawing/frames have started,
+			// prohibiting subsequent `hotspot`, `loop`, or `duration` metadata declarations.
+			t0 = mem64[stack + frame.blk_top]
+			if t0 == 0 then
+				t1:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+				t1 |= rast.META_SEEN_DRAW
+				mem32[ctx + rast.RenderCtx.doc_flags] = t1:32
+			end
+
+			// ---- Discrete Animation Frame Block (`frame DELAY_MS ... end`) ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_frame
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_frame
+			end
+
+			// ---- Core Drawing State Commands ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_fill
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_fill
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_stroke
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_stroke
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_width
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_width
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_cap
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_cap
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_join
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_join
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_miter
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_miter
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_dash
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_dash
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_winding
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_winding
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_opacity
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_opacity
+			end
+
+			// ---- Transforms & State Stack ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_push
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_push
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_pop
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_pop
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_translate
+			a3 = 9
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_translate
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_rotate
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_rotate
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_scale
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_scale
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_matrix
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_matrix
+			end
+
+			// ---- Geometry Commands ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_path
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_path
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_rect
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_rect
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_roundrect
+			a3 = 9
+			invoke tok_eq
+			if r0 ~= 0 then
+				t0 = 0
+				mem64[stack + frame.is_sq] = t0
+				goto .cmd_roundrect
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_squircle
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				t0 = 1
+				mem64[stack + frame.is_sq] = t0
+				goto .cmd_roundrect
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_circle
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_circle
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_ellipse
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_ellipse
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_polygon
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_polygon
+			end
+
+			// ---- Continuous Parametric Animation Transforms (`*_to`) ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_rotate_to
+			a3 = 9
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_rotate_to
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_translate_to
+			a3 = 12
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_translate_to
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_scale_to
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_scale_to
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_opacity_to
+			a3 = 10
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_opacity_to
+			end
+
+			// ---- Clipping, Layers, Reuse, Effects, Mask, Image ----
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_clip
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_clip
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_unclip
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_unclip
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_layer
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_layer
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_draw
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_draw
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_shadow
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_shadow
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_blur
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_blur
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_blend
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_blend
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_mask
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_mask
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_image
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .cmd_image
+			end
+
+			// Unknown command -> ERR_SYNTAX
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+
+			// ====================================================================
+			// Command Implementations
+			// ====================================================================
+
+			.cmd_fill:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr_stack @a3, frame.paint_kv
+			invoke parse_paint
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				t0:32 = mem32[stack + frame.paint_kv + 0]
+				mem32[st_r + rast.DrawState.fill_kind] = t0:32
+				t0:32 = mem32[stack + frame.paint_kv + 4]
+				mem32[st_r + rast.DrawState.fill_val] = t0:32
+			end
+			goto .cmd_loop
+
+			.cmd_stroke:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr_stack @a3, frame.paint_kv
+			invoke parse_paint
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				t0:32 = mem32[stack + frame.paint_kv + 0]
+				mem32[st_r + rast.DrawState.stroke_kind] = t0:32
+				t0:32 = mem32[stack + frame.paint_kv + 4]
+				mem32[st_r + rast.DrawState.stroke_val] = t0:32
+			end
+			goto .cmd_loop
+
+			.cmd_width:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v0]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.width_q16] = t0
+			end
+			goto .cmd_loop
+
+			.cmd_cap:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_butt
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.CAP_BUTT
+				goto .cap_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_round
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.CAP_ROUND
+				goto .cap_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_square
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.CAP_SQUARE
+				goto .cap_set
+			end
+			goto .err_syn
+			.cap_set:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				mem32[st_r + rast.DrawState.cap] = op_l:32
+			end
+			goto .cmd_loop
+
+			.cmd_join:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_miter
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.JOIN_MITER
+				goto .join_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_round
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.JOIN_ROUND
+				goto .join_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_bevel
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.JOIN_BEVEL
+				goto .join_set
+			end
+			goto .err_syn
+			.join_set:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				mem32[st_r + rast.DrawState.join] = op_l:32
+			end
+			goto .cmd_loop
+
+			.cmd_miter:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v0]
+			movi @t1, math.FIXED_ONE
+			if t0 <s t1 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.miter_q16] = t0
+			end
+			goto .cmd_loop
+
+			.cmd_dash:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_none
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				if is_val == 0 then
+					t0 = 0
+					mem32[st_r + rast.DrawState.dash_count] = t0:32
+					mem64[st_r + rast.DrawState.dash_offset] = t0
+				end
+				goto .cmd_loop
+			end
+			// Parse OFFSET then 2..32 (even) positive lengths
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_number
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.dash_offset] = r0
+			end
+			op_l = 0                           // dash count
+			.dash_lp:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .dash_end
+			end
+			if op_l >=u rast.MAX_DASHES then
+				goto .err_lim
+			end
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_number
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			if r0 <=s 0 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				t0 := st_r
+				t0 += rast.DrawState.dash_arr
+				mem64[t0 + op_l * 8] = r0
+			end
+			op_l += 1
+			goto .dash_lp
+			.dash_end:
+			if op_l <u 2 then
+				goto .err_syn
+			end
+			t0 := op_l
+			t0 &= 1
+			if t0 ~= 0 then
+				goto .err_syn                   // must be even count
+			end
+			if is_val == 0 then
+				mem32[st_r + rast.DrawState.dash_count] = op_l:32
+			end
+			goto .cmd_loop
+
+			.cmd_winding:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_nonzero
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.WIND_NONZERO
+				goto .wind_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_evenodd
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.WIND_EVENODD
+				goto .wind_set
+			end
+			goto .err_syn
+			.wind_set:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				mem32[st_r + rast.DrawState.winding] = op_l:32
+			end
+			goto .cmd_loop
+
+			.cmd_opacity:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v0]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			movi @t1, math.FIXED_ONE
+			if t0 >s t1 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.opacity_q16] = t0
+			end
+			goto .cmd_loop
+
+			.cmd_shadow:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_none
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				if is_val == 0 then
+					t0 = 0
+					mem32[st_r + rast.DrawState.shadow_on] = t0:32
+				end
+				goto .cmd_loop
+			end
+			// shadow DX DY R COLOR
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_number
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.v0] = r0
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_color
+			if r1 == 0 then
+				goto .err_syn
+			end
+			op_l := r0
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				t0 = mem64[stack + frame.v0]
+				mem64[st_r + rast.DrawState.shadow_dx] = t0
+				t0 = mem64[stack + frame.v1]
+				mem64[st_r + rast.DrawState.shadow_dy] = t0
+				t0 = mem64[stack + frame.v2]
+				mem64[st_r + rast.DrawState.shadow_r] = t0
+				mem32[st_r + rast.DrawState.shadow_color] = op_l:32
+				t0 = 1
+				mem32[st_r + rast.DrawState.shadow_on] = t0:32
+			end
+			goto .cmd_loop
+
+			.cmd_blur:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v0]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.blur_r_q16] = t0
+			end
+			goto .cmd_loop
+
+			.cmd_blend:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_src_over
+			a3 = 11
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.BLEND_SOURCE_OVER
+				goto .blend_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_multiply
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.BLEND_MULTIPLY
+				goto .blend_set
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_screen
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.BLEND_SCREEN
+				goto .blend_set
+			end
+			goto .err_syn
+			.blend_set:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				mem32[st_r + rast.DrawState.blend_mode] = op_l:32
+			end
+			goto .cmd_loop
+
+			// ---- push / pop ----
+			.cmd_push:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			t0 = mem64[stack + frame.loc_push]
+			t0 += 1
+			mem64[stack + frame.loc_push] = t0
+
+			// Copy active state to state_top + 1
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = t0:32
+			addr_stack @a0, frame.clip_loc
+			t1 = 0
+			mem32[a0 + t0 * 4] = t1:32
+
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				a2 = rast.Matrix2D.SIZE
+			else
+				movi @a2, rast.DrawState.SIZE
+			end
+			a0 := st_r
+			a0 += a2
+			a1 := st_r
+			invoke rast.mem_copy
+			goto .cmd_loop
+
+			.cmd_pop:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 == 0 then
+				goto .err_unbal
+			end
+			// Cannot pop with unclosed clips at this push level!
+			t1:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			a1:32 = mem32[a0 + t1 * 4]
+			if a1 ~= 0 then
+				goto .err_unbal
+			end
+			t0 -= 1
+			mem64[stack + frame.loc_push] = t0
+			t1 -= 1
+			mem32[ctx + rast.RenderCtx.state_top] = t1:32
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			t0 -= 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+			goto .cmd_loop
+
+			// ---- Transforms: translate / rotate / scale / matrix ----
+			.cmd_translate:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			.do_translate_v01:
+			addr_stack @a0, frame.tmp_m
+			invoke rast.mat_identity
+			t0 = mem64[stack + frame.v0]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.e] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.f] = t0
+			goto .apply_mat
+
+			.cmd_rotate:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			.do_rotate_v0:
+			addr_stack @a0, frame.tmp_m
+			invoke rast.mat_identity
+			a0 = mem64[stack + frame.v0]
+			invoke math.cosine_degrees_q16
+			mem64[stack + frame.tmp_m + rast.Matrix2D.a] = r0
+			mem64[stack + frame.tmp_m + rast.Matrix2D.d] = r0
+			a0 = mem64[stack + frame.v0]
+			invoke math.sine_degrees_q16
+			mem64[stack + frame.tmp_m + rast.Matrix2D.b] = r0
+			r0 = -r0
+			mem64[stack + frame.tmp_m + rast.Matrix2D.c] = r0
+			goto .apply_mat
+
+			.cmd_scale:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			.do_scale_v01:
+			addr_stack @a0, frame.tmp_m
+			invoke rast.mat_identity
+			t0 = mem64[stack + frame.v0]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.a] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.d] = t0
+			addr_stack @a0, frame.tmp_m
+			invoke rast.mat_check_valid
+			if r0 == 0 then
+				goto .err_rng
+			end
+			goto .apply_mat
+
+			// ---- Animation Metadata & Continuous Parametric Commands (Spec 13 §13) ----
+			.cmd_hotspot:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t1 := t0
+			t1 &= rast.META_SEEN_DRAW
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			t1 := t0
+			t1 &= rast.DOC_FLAG_HAS_HOTSPOT
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke _parse_hotspot_args
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_HAS_HOTSPOT
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			goto .cmd_loop
+
+			.cmd_loop_mode:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t1 := t0
+			t1 &= rast.META_SEEN_DRAW
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			t1 := t0
+			t1 &= rast.META_SEEN_LOOP
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke _parse_loop_args
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.META_SEEN_LOOP
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			goto .cmd_loop
+
+			.cmd_duration:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t1 := t0
+			t1 &= rast.META_SEEN_DRAW
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			t1 := t0
+			t1 &= rast.META_SEEN_DURATION
+			if t1 ~= 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke _parse_duration_args
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.META_SEEN_DURATION
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			goto .cmd_loop
+
+			.cmd_frame:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			t0:32 = mem32[a0 + t0 * 4]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke _parse_frame_delay_arg
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			op_l := r0                         // delay_ms
+
+			// Check MAX_FRAMES and cumulative MAX_DURATION_MS
+			t0:32 = mem32[ctx + rast.RenderCtx.cur_frame]
+			movi @t1, rast.MAX_FRAMES
+			if t0 >=u t1 then
+				goto .err_lim
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.frame_total_ms]
+			t0 += op_l
+			movi @t1, rast.MAX_DURATION_MS
+			if t0 >u t1 then
+				goto .err_lim
+			end
+			mem32[ctx + rast.RenderCtx.frame_total_ms] = t0:32
+
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_ANIM_FRAMES
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			// Push BLK_FRAME onto block stack
+			t0 = mem64[stack + frame.blk_top]
+			t0 += 1
+			mem64[stack + frame.blk_top] = t0
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+
+			a0 = BLK_FRAME
+			mem32[op_l + BlockFrame.kind] = a0:32
+			a0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			mem32[op_l + BlockFrame.saved_state] = a0:32
+			a1 = mem64[stack + frame.loc_push]
+			mem32[op_l + BlockFrame.saved_push] = a1:32
+			mem32[op_l + BlockFrame.saved_val] = is_val:32
+
+			// Push fresh default DrawState (or identity Matrix2D in validate mode)
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = a0:32
+			addr_stack @a2, frame.clip_loc
+			t1 = 0
+			mem32[a2 + a0 * 4] = t1:32
+			mem64[stack + frame.loc_push] = t1
+
+			a0 := ctx
+			invoke _get_ctm_ptr
+			a0 := r0
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				invoke rast.mat_identity
+			else
+				invoke rast.state_init_default
+			end
+
+			// Select whether to rasterize or validate-only this frame
+			t0:32 = mem32[ctx + rast.RenderCtx.cur_frame]
+			t1:32 = mem32[ctx + rast.RenderCtx.target_frame]
+			a0 := t0
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.cur_frame] = a0:32
+
+			a1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if a1 ~= 0 then
+				if is_val == 0 then
+					if t0 ~= t1 then
+						a0 = 1
+						mem32[ctx + rast.RenderCtx.validate_only] = a0:32
+					end
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_rotate_to:
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_ANIM_CONTINUOUS
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = mem64[stack + frame.v0]
+			a1 = mem64[stack + frame.v1]
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			mem64[stack + frame.v0] = r0
+			goto .do_rotate_v0
+
+			.cmd_translate_to:
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_ANIM_CONTINUOUS
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			a0 = mem64[stack + frame.v0]
+			a1 = mem64[stack + frame.v2]
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			mem64[stack + frame.v0] = r0
+			a0 = mem64[stack + frame.v1]
+			a1 = mem64[stack + frame.v3]
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			mem64[stack + frame.v1] = r0
+			goto .do_translate_v01
+
+			.cmd_scale_to:
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_ANIM_CONTINUOUS
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			// Validate all four scale_to endpoints unconditionally: nonzero and |s| <= MAX_CTM_LINEAR_Q16
+			movi @t1, rast.MAX_CTM_LINEAR_Q16
+			t0 = mem64[stack + frame.v0]
+			if t0 == 0 then
+				goto .err_rng
+			end
+			if t0 <s 0 then
+				t0 = -t0
+			end
+			if t0 >u t1 then
+				goto .err_rng
+			end
+			t0 = mem64[stack + frame.v1]
+			if t0 == 0 then
+				goto .err_rng
+			end
+			if t0 <s 0 then
+				t0 = -t0
+			end
+			if t0 >u t1 then
+				goto .err_rng
+			end
+			t0 = mem64[stack + frame.v2]
+			if t0 == 0 then
+				goto .err_rng
+			end
+			if t0 <s 0 then
+				t0 = -t0
+			end
+			if t0 >u t1 then
+				goto .err_rng
+			end
+			t0 = mem64[stack + frame.v3]
+			if t0 == 0 then
+				goto .err_rng
+			end
+			if t0 <s 0 then
+				t0 = -t0
+			end
+			if t0 >u t1 then
+				goto .err_rng
+			end
+			// Lerp both axes and validate post-lerp matrix in .do_scale_v01 (catches zero-crossings!)
+			a0 = mem64[stack + frame.v0]
+			a1 = mem64[stack + frame.v2]
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			mem64[stack + frame.v0] = r0
+			a0 = mem64[stack + frame.v1]
+			a1 = mem64[stack + frame.v3]
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			mem64[stack + frame.v1] = r0
+			goto .do_scale_v01
+
+			.cmd_opacity_to:
+			t0:32 = mem32[ctx + rast.RenderCtx.doc_flags]
+			t0 |= rast.DOC_FLAG_ANIM_CONTINUOUS
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			movi @t1, math.FIXED_ONE
+			t0 = mem64[stack + frame.v0]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			if t0 >s t1 then
+				goto .err_rng
+			end
+			t0 = mem64[stack + frame.v1]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			if t0 >s t1 then
+				goto .err_rng
+			end
+			a0 = mem64[stack + frame.v0]
+			a1 := t0
+			a2 = mem64[ctx + rast.RenderCtx.phase_q16]
+			invoke lerp_q16
+			if is_val == 0 then
+				mem64[st_r + rast.DrawState.opacity_q16] = r0
+			end
+			goto .cmd_loop
+
+			.cmd_matrix:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v4
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v5
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v0]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.a] = t0
+			t0 = mem64[stack + frame.v1]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.b] = t0
+			t0 = mem64[stack + frame.v2]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.c] = t0
+			t0 = mem64[stack + frame.v3]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.d] = t0
+			t0 = mem64[stack + frame.v4]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.e] = t0
+			t0 = mem64[stack + frame.v5]
+			mem64[stack + frame.tmp_m + rast.Matrix2D.f] = t0
+			addr_stack @a0, frame.tmp_m
+			invoke rast.mat_check_valid
+			if r0 == 0 then
+				goto .err_rng
+			end
+
+			.apply_mat:
+			a0 := st_r
+			a1 := st_r
+			addr_stack @a2, frame.tmp_m
+			invoke rast.mat_mul
+			if r0 == 0 then
+				goto .err_rng
+			end
+			a0 := st_r
+			invoke rast.mat_check_valid
+			if r0 == 0 then
+				goto .err_rng
+			end
+			goto .cmd_loop
+
+			// ---- Geometry: rect / roundrect / squircle / circle / ellipse / polygon / path ----
+			.cmd_rect:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+
+			// Check 4 corners against CTM
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			a2 = mem64[stack + frame.v1]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			t0 = mem64[stack + frame.v2]
+			a1 += t0
+			a2 = mem64[stack + frame.v1]
+			t0 = mem64[stack + frame.v3]
+			a2 += t0
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+
+			if is_val == 0 then
+				a0 := ctx
+				a1 = mem64[stack + frame.v0]
+				a2 = mem64[stack + frame.v1]
+				a3 = mem64[stack + frame.v2]
+				t0 = mem64[stack + frame.v3]
+				if_abi win64_x64
+					sub rsp, 48
+					mov [rsp + 32], @t0
+					call rast.build_rect
+					add rsp, 48
+				elseif_arch x86_64
+					mov r8, @t0
+					call rast.build_rect
+				elseif_arch aarch64
+					mov x4, @t0
+					bl rast.build_rect
+				end
+				if r0 == 0 then
+					goto .err_oom
+				end
+				a0 := ctx
+				invoke rast.paint_shape
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_roundrect:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v4
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Validate W > 0, H > 0, 0 <= R <= min(W, H) / 2
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <s t0 then
+				t0 := t1
+			end
+			t0 >>>= 1                           // min(W, H) / 2
+			t1 = mem64[stack + frame.v4]
+			if t1 <s 0 then
+				goto .err_rng
+			end
+			if t1 >s t0 then
+				goto .err_rng
+			end
+
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			a2 = mem64[stack + frame.v1]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			t0 = mem64[stack + frame.v2]
+			a1 += t0
+			a2 = mem64[stack + frame.v1]
+			t0 = mem64[stack + frame.v3]
+			a2 += t0
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+
+			if is_val == 0 then
+				t0 = mem64[stack + frame.v0]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.x] = t0
+				t0 = mem64[stack + frame.v1]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.y] = t0
+				t0 = mem64[stack + frame.v2]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.w] = t0
+				t0 = mem64[stack + frame.v3]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.h] = t0
+				t0 = mem64[stack + frame.v4]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.r] = t0
+				t0 = mem64[stack + frame.is_sq]
+				mem64[stack + frame.rr_args + rast.RoundRectArgs.is_squircle] = t0
+				a0 := ctx
+				addr_stack @a1, frame.rr_args
+				invoke rast.build_roundrect
+				if r0 == 0 then
+					goto .err_oom
+				end
+				a0 := ctx
+				invoke rast.paint_shape
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_circle:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			mem64[stack + frame.v3] = t0
+			goto .do_ellipse_body
+
+			.cmd_ellipse:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+
+			.do_ellipse_body:
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			t0 = mem64[stack + frame.v2]
+			a1 -= t0
+			a2 = mem64[stack + frame.v1]
+			t0 = mem64[stack + frame.v3]
+			a2 -= t0
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			t0 = mem64[stack + frame.v2]
+			a1 += t0
+			a2 = mem64[stack + frame.v1]
+			t0 = mem64[stack + frame.v3]
+			a2 += t0
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+
+			if is_val == 0 then
+				a0 := ctx
+				a1 = mem64[stack + frame.v0]
+				a2 = mem64[stack + frame.v1]
+				a3 = mem64[stack + frame.v2]
+				t0 = mem64[stack + frame.v3]
+				if_abi win64_x64
+					sub rsp, 48
+					mov [rsp + 32], @t0
+					call rast.build_ellipse
+					add rsp, 48
+				elseif_arch x86_64
+					mov r8, @t0
+					call rast.build_ellipse
+				elseif_arch aarch64
+					mov x4, @t0
+					bl rast.build_ellipse
+				end
+				if r0 == 0 then
+					goto .err_oom
+				end
+				a0 := ctx
+				invoke rast.paint_shape
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_polygon:
+			if is_val == 0 then
+				a0 := ctx
+				invoke rast.shape_begin
+				if r0 == 0 then
+					goto .err_rng
+				end
+			end
+			op_l = 0                           // vertex count
+			.poly_lp:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .poly_done
+			end
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_number
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			mem64[stack + frame.v0] = r0
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+
+			a0 := st_r
+			a1 = mem64[stack + frame.v0]
+			a2 = mem64[stack + frame.v1]
+			a3 = 0
+			invoke rast.mat_apply_checked
+			if r0 == 0 then
+				goto .err_rng
+			end
+
+			if is_val == 0 then
+				a0 := ctx
+				a1 = mem64[stack + frame.v0]
+				a2 = mem64[stack + frame.v1]
+				if op_l == 0 then
+					invoke rast.contour_begin
+				else
+					invoke rast.contour_add_pt
+				end
+				if r0 == 0 then
+					goto .err_oom
+				end
+			end
+			op_l += 1
+			goto .poly_lp
+			.poly_done:
+			if op_l <u 3 then
+				goto .err_syn                   // polygon requires >= 3 vertices
+			end
+			if is_val == 0 then
+				a0 := ctx
+				invoke rast.contour_close_cur
+				a0 := ctx
+				invoke rast.paint_shape
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_path:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 = 0
+			invoke parse_path_block
+			if r0 == 0 then
+				goto .done
+			end
+			if is_val == 0 then
+				a0 := ctx
+				invoke rast.paint_shape
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			// ---- Top-Level Definitions: linear/radial/conic, raster, define ----
+			.cmd_grad:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			a1 := op_l
+			addr_stack @a2, frame.ls
+			invoke parse_gradient_block
+			if r0 == 0 then
+				goto .done
+			end
+			goto .cmd_loop
+
+			.cmd_raster:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke parse_raster_block
+			if r0 == 0 then
+				goto .done
+			end
+			goto .cmd_loop
+
+			.cmd_define:
+			t0 = mem64[stack + frame.blk_top]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_syn
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			// Validate ident & uniqueness NOW, but do NOT insert into defs[] until `end` (prevents recursion!)
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke parse_ident
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			invoke def_find
+			if r0 >=s 0 then
+				goto .err_ref
+			end
+
+			// Check combined nesting limit
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			// Push BLK_DEFINE frame
+			t0 = mem64[stack + frame.blk_top]
+			t0 += 1
+			mem64[stack + frame.blk_top] = t0
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			t0 += t1
+
+			a0 = BLK_DEFINE
+			mem32[t0 + BlockFrame.kind] = a0:32
+			a0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			mem32[t0 + BlockFrame.saved_state] = a0:32
+			a1 = mem64[stack + frame.loc_push]
+			mem32[t0 + BlockFrame.saved_push] = a1:32
+			mem32[t0 + BlockFrame.saved_val] = is_val:32
+
+			// Pack (name_len << 32) | name_off into extra0; body_start = ctx.pos into extra1
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2 = mem64[ctx + rast.RenderCtx.src_ptr]
+			a1 -= a2                            // name_off
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			a2 <<= 32
+			a1 |= a2
+			mem64[t0 + BlockFrame.extra0] = a1
+			a1 = mem64[ctx + rast.RenderCtx.pos]
+			mem64[t0 + BlockFrame.extra1] = a1
+
+			// Switch to validate_only=1 while validating define body; push fresh identity state
+			a1 = 1
+			mem32[ctx + rast.RenderCtx.validate_only] = a1:32
+			a1 = 0
+			mem64[stack + frame.loc_push] = a1
+
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = a0:32
+			addr_stack @a2, frame.clip_loc
+			mem32[a2 + a0 * 4] = a1:32
+			a0 := ctx
+			invoke _get_ctm_ptr
+			a0 := r0
+			invoke rast.mat_identity
+			goto .cmd_loop
+
+			// ---- clip / unclip ----
+			.cmd_clip:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_nonzero
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.WIND_NONZERO
+				goto .clip_body
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_evenodd
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				op_l = rast.WIND_EVENODD
+				goto .clip_body
+			end
+			goto .err_syn
+			.clip_body:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			a0 := ctx
+			a1 = 1
+			invoke parse_path_block
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			t1:32 = mem32[a0 + t0 * 4]
+			t1 += 1
+			mem32[a0 + t0 * 4] = t1:32
+
+			if is_val == 0 then
+				a0 := ctx
+				a1 := op_l
+				invoke rast.apply_clip_path
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			.cmd_unclip:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			t1:32 = mem32[a0 + t0 * 4]
+			if t1 == 0 then
+				goto .err_unbal                 // unclip cannot cross push or lexical block boundary!
+			end
+			t1 -= 1
+			mem32[a0 + t0 * 4] = t1:32
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			t0 -= 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			if is_val == 0 then
+				t0:32 = mem32[ctx + rast.RenderCtx.clip_top]
+				t0 -= 1
+				mem32[ctx + rast.RenderCtx.clip_top] = t0:32
+				t0 <<= 4
+				t1 = mem64[ctx + rast.RenderCtx.clips_ptr]
+				t0 += t1
+				a0 = mem64[t0 + rast.ClipEntry.prev_mask]
+				mem64[ctx + rast.RenderCtx.cur_clip] = a0
+				a0 = mem64[t0 + rast.ClipEntry.arena_mark]
+				mem64[ctx + rast.RenderCtx.arena_pos] = a0
+			end
+			goto .cmd_loop
+
+			// ---- layer X Y W H ALPHA ... end ----
+			.cmd_layer:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v4
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Validate W > 0, H > 0, 0 <= ALPHA <= 1
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+			t0 = mem64[stack + frame.v4]
+			if t0 <s 0 then
+				goto .err_rng
+			end
+			movi @t1, math.FIXED_ONE
+			if t0 >s t1 then
+				goto .err_rng
+			end
+
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			// Compute alpha_u8
+			t0 = mem64[stack + frame.v4]
+			t1 := t0
+			t1 <<= 8
+			t1 -= t0
+			movi @a0, 32768
+			t1 += a0
+			t1 >>= 16
+			if t1 >u 255 then
+				t1 = 255
+			end
+			mem64[stack + frame.tmp_a] = t1
+
+			// Save parent surface & state into BlockFrame[blk_top + 1]
+			t0 = mem64[stack + frame.blk_top]
+			t0 += 1
+			mem64[stack + frame.blk_top] = t0
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+
+			a0 = BLK_LAYER
+			mem32[op_l + BlockFrame.kind] = a0:32
+			a0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			mem32[op_l + BlockFrame.saved_state] = a0:32
+			a1 = mem64[stack + frame.loc_push]
+			mem32[op_l + BlockFrame.saved_push] = a1:32
+			a1 = mem64[ctx + rast.RenderCtx.cur_pixels]
+			mem64[op_l + BlockFrame.saved_pixels] = a1
+			a1 = mem64[ctx + rast.RenderCtx.cur_clip]
+			mem64[op_l + BlockFrame.saved_clip] = a1
+			a1:32 = mem32[ctx + rast.RenderCtx.cur_h]
+			a1 <<= 32
+			a2:32 = mem32[ctx + rast.RenderCtx.cur_w]
+			a1 |= a2
+			mem64[op_l + BlockFrame.saved_wh] = a1
+			a1:32 = mem32[ctx + rast.RenderCtx.cur_oy]
+			a1 <<= 32
+			a2:32 = mem32[ctx + rast.RenderCtx.cur_ox]
+			a1 |= a2
+			mem64[op_l + BlockFrame.saved_oxy] = a1
+			a1 = mem64[ctx + rast.RenderCtx.arena_pos]
+			mem64[op_l + BlockFrame.arena_mark] = a1
+
+			// Push copy of state for isolated layer
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = a0:32
+			addr_stack @a2, frame.clip_loc
+			t1 = 0
+			mem32[a2 + a0 * 4] = t1:32
+			mem64[stack + frame.loc_push] = t1
+
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				a2 = rast.Matrix2D.SIZE
+			else
+				movi @a2, rast.DrawState.SIZE
+			end
+			a0 := st_r
+			a0 += a2
+			a1 := st_r
+			invoke rast.mem_copy
+
+			if is_val == 0 then
+				// Compute transformed device bbox of (X, Y, W, H) intersected with cur_w x cur_h
+				a0 := ctx
+				invoke rast.compute_dev_ctm
+				if r0 == 0 then
+					goto .err_rng
+				end
+				movi @t0, 0x7FFFFFFF
+				mem64[stack + frame.x0_d] = t0
+				mem64[stack + frame.y0_d] = t0
+				movi @t0, -0x7FFFFFFF
+				mem64[stack + frame.x1_d] = t0
+				mem64[stack + frame.y1_d] = t0
+
+				t0 = 0
+				mem64[stack + frame.cnt_v] = t0
+				while t0 <u 4 do
+					a1 = mem64[stack + frame.v0]
+					t1 := t0
+					t1 &= 1
+					if t1 ~= 0 then
+						a2 = mem64[stack + frame.v2]
+						a1 += a2
+					end
+					a2 = mem64[stack + frame.v1]
+					t1 := t0
+					t1 &= 2
+					if t1 ~= 0 then
+						a3 = mem64[stack + frame.v3]
+						a2 += a3
+					end
+					a0 := ctx
+					a0 += rast.RenderCtx.dev_ctm
+					invoke rast.mat_apply
+					t0 := r0
+					t0 >>>= 16
+					t1 = mem64[stack + frame.x0_d]
+					if t0 <s t1 then
+						mem64[stack + frame.x0_d] = t0
+					end
+					t0 := r0
+					movi @t1, 65535
+					t0 += t1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.x1_d]
+					if t0 >s t1 then
+						mem64[stack + frame.x1_d] = t0
+					end
+					t0 := r1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.y0_d]
+					if t0 <s t1 then
+						mem64[stack + frame.y0_d] = t0
+					end
+					t0 := r1
+					movi @t1, 65535
+					t0 += t1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.y1_d]
+					if t0 >s t1 then
+						mem64[stack + frame.y1_d] = t0
+					end
+					t0 = mem64[stack + frame.cnt_v]
+					t0 += 1
+					mem64[stack + frame.cnt_v] = t0
+				end
+
+				// Clamp to [0..cur_w) x [0..cur_h)
+				t0 = mem64[stack + frame.x0_d]
+				if t0 <s 0 then
+					t0 = 0
+					mem64[stack + frame.x0_d] = t0
+				end
+				t0 = mem64[stack + frame.y0_d]
+				if t0 <s 0 then
+					t0 = 0
+					mem64[stack + frame.y0_d] = t0
+				end
+				t0 = mem64[stack + frame.x1_d]
+				t1:32 = mem32[ctx + rast.RenderCtx.cur_w]
+				if t0 >s t1 then
+					mem64[stack + frame.x1_d] = t1
+				end
+				t0 = mem64[stack + frame.y1_d]
+				t1:32 = mem32[ctx + rast.RenderCtx.cur_h]
+				if t0 >s t1 then
+					mem64[stack + frame.y1_d] = t1
+				end
+
+				t0 = mem64[stack + frame.x1_d]
+				t1 = mem64[stack + frame.x0_d]
+				if t0 >s t1 then
+					t0 -= t1
+				else
+					t0 = 0
+				end
+				mem64[stack + frame.l_w] = t0
+
+				a0 = mem64[stack + frame.y1_d]
+				a1 = mem64[stack + frame.y0_d]
+				if a0 >s a1 then
+					a0 -= a1
+				else
+					a0 = 0
+				end
+				mem64[stack + frame.l_h] = a0
+
+				// Store layer meta in extra0/extra1
+				t1 := a0
+				t1 <<= 16
+				a1 := t0
+				a1 |= t1
+				t1 = mem64[stack + frame.tmp_a]
+				t1 <<= 32
+				a1 |= t1
+				mem64[op_l + BlockFrame.extra0] = a1   // lw | (lh<<16) | (alpha<<32)
+
+				t1 = mem64[stack + frame.y0_d]
+				t1 <<= 32
+				a2 = mem64[stack + frame.x0_d]
+				a2:32 := a2:32
+				t1 |= a2
+				mem64[op_l + BlockFrame.extra1] = t1   // (y0_d << 32) | x0_d
+
+				if t0 ~= 0 then
+					if a0 ~= 0 then
+						a1 := t0
+						a1 *= a0
+						a1 <<= 2
+						a0 := ctx
+						invoke rast.arena_alloc_zero
+						if r0 == 0 then
+							goto .err_oom
+						end
+						mem64[ctx + rast.RenderCtx.cur_pixels] = r0
+						t0 = 0
+						mem64[ctx + rast.RenderCtx.cur_clip] = t0
+						t0 = mem64[stack + frame.l_w]
+						mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+						t0 = mem64[stack + frame.l_h]
+						mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+						t0:32 = mem32[ctx + rast.RenderCtx.cur_ox]
+						t0 <<= 32
+						t0 >>>= 32
+						t1 = mem64[stack + frame.x0_d]
+						t0 += t1
+						mem32[ctx + rast.RenderCtx.cur_ox] = t0:32
+						t0:32 = mem32[ctx + rast.RenderCtx.cur_oy]
+						t0 <<= 32
+						t0 >>>= 32
+						t1 = mem64[stack + frame.y0_d]
+						t0 += t1
+						mem32[ctx + rast.RenderCtx.cur_oy] = t0:32
+					else
+						t0 = 0
+						mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+						mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+					end
+				else
+					t0 = 0
+					mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+					mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+				end
+			end
+			goto .cmd_loop
+
+			// ---- mask X Y W H ... content ... end ----
+			.cmd_mask:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			t0 = mem64[stack + frame.blk_top]
+			t0 += 1
+			mem64[stack + frame.blk_top] = t0
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+
+			a0 = BLK_MASK_A
+			mem32[op_l + BlockFrame.kind] = a0:32
+			a0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			mem32[op_l + BlockFrame.saved_state] = a0:32
+			a1 = mem64[stack + frame.loc_push]
+			mem32[op_l + BlockFrame.saved_push] = a1:32
+			a1 = mem64[ctx + rast.RenderCtx.cur_pixels]
+			mem64[op_l + BlockFrame.saved_pixels] = a1
+			a1 = mem64[ctx + rast.RenderCtx.cur_clip]
+			mem64[op_l + BlockFrame.saved_clip] = a1
+			a1:32 = mem32[ctx + rast.RenderCtx.cur_h]
+			a1 <<= 32
+			a2:32 = mem32[ctx + rast.RenderCtx.cur_w]
+			a1 |= a2
+			mem64[op_l + BlockFrame.saved_wh] = a1
+			a1:32 = mem32[ctx + rast.RenderCtx.cur_oy]
+			a1 <<= 32
+			a2:32 = mem32[ctx + rast.RenderCtx.cur_ox]
+			a1 |= a2
+			mem64[op_l + BlockFrame.saved_oxy] = a1
+			a1 = mem64[ctx + rast.RenderCtx.arena_pos]
+			mem64[op_l + BlockFrame.arena_mark] = a1
+
+			// Push state copy for mask alpha block
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = a0:32
+			addr_stack @a2, frame.clip_loc
+			t1 = 0
+			mem32[a2 + a0 * 4] = t1:32
+			mem64[stack + frame.loc_push] = t1
+
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				a2 = rast.Matrix2D.SIZE
+			else
+				movi @a2, rast.DrawState.SIZE
+			end
+			a0 := st_r
+			a0 += a2
+			a1 := st_r
+			invoke rast.mem_copy
+
+			if is_val == 0 then
+				// Use full active surface size clamped to transformed mask bbox
+				a0 := ctx
+				invoke rast.compute_dev_ctm
+				if r0 == 0 then
+					goto .err_rng
+				end
+				movi @t0, 0x7FFFFFFF
+				mem64[stack + frame.x0_d] = t0
+				mem64[stack + frame.y0_d] = t0
+				movi @t0, -0x7FFFFFFF
+				mem64[stack + frame.x1_d] = t0
+				mem64[stack + frame.y1_d] = t0
+
+				t0 = 0
+				mem64[stack + frame.cnt_v] = t0
+				while t0 <u 4 do
+					a1 = mem64[stack + frame.v0]
+					t1 := t0
+					t1 &= 1
+					if t1 ~= 0 then
+						a2 = mem64[stack + frame.v2]
+						a1 += a2
+					end
+					a2 = mem64[stack + frame.v1]
+					t1 := t0
+					t1 &= 2
+					if t1 ~= 0 then
+						a3 = mem64[stack + frame.v3]
+						a2 += a3
+					end
+					a0 := ctx
+					a0 += rast.RenderCtx.dev_ctm
+					invoke rast.mat_apply
+					t0 := r0
+					t0 >>>= 16
+					t1 = mem64[stack + frame.x0_d]
+					if t0 <s t1 then
+						mem64[stack + frame.x0_d] = t0
+					end
+					t0 := r0
+					movi @t1, 65535
+					t0 += t1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.x1_d]
+					if t0 >s t1 then
+						mem64[stack + frame.x1_d] = t0
+					end
+					t0 := r1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.y0_d]
+					if t0 <s t1 then
+						mem64[stack + frame.y0_d] = t0
+					end
+					t0 := r1
+					movi @t1, 65535
+					t0 += t1
+					t0 >>>= 16
+					t1 = mem64[stack + frame.y1_d]
+					if t0 >s t1 then
+						mem64[stack + frame.y1_d] = t0
+					end
+					t0 = mem64[stack + frame.cnt_v]
+					t0 += 1
+					mem64[stack + frame.cnt_v] = t0
+				end
+
+				t0 = mem64[stack + frame.x0_d]
+				if t0 <s 0 then
+					t0 = 0
+					mem64[stack + frame.x0_d] = t0
+				end
+				t0 = mem64[stack + frame.y0_d]
+				if t0 <s 0 then
+					t0 = 0
+					mem64[stack + frame.y0_d] = t0
+				end
+				t0 = mem64[stack + frame.x1_d]
+				t1:32 = mem32[ctx + rast.RenderCtx.cur_w]
+				if t0 >s t1 then
+					mem64[stack + frame.x1_d] = t1
+				end
+				t0 = mem64[stack + frame.y1_d]
+				t1:32 = mem32[ctx + rast.RenderCtx.cur_h]
+				if t0 >s t1 then
+					mem64[stack + frame.y1_d] = t1
+				end
+
+				t0 = mem64[stack + frame.x1_d]
+				t1 = mem64[stack + frame.x0_d]
+				if t0 >s t1 then
+					t0 -= t1
+				else
+					t0 = 0
+				end
+				mem64[stack + frame.l_w] = t0
+
+				a0 = mem64[stack + frame.y1_d]
+				a1 = mem64[stack + frame.y0_d]
+				if a0 >s a1 then
+					a0 -= a1
+				else
+					a0 = 0
+				end
+				mem64[stack + frame.l_h] = a0
+
+				// Pack (x0_d: u16) | (y0_d: u16 << 16) | (l_w: u16 << 32) | (l_h: u16 << 48) in extra1
+				t1 := t0
+				t1 <<= 32
+				a2 := a0
+				a2 <<= 48
+				t1 |= a2
+				a2 = mem64[stack + frame.y0_d]
+				a2 &= 0xFFFF
+				a2 <<= 16
+				t1 |= a2
+				a2 = mem64[stack + frame.x0_d]
+				a2 &= 0xFFFF
+				t1 |= a2
+				mem64[op_l + BlockFrame.extra1] = t1
+
+				if t0 ~= 0 then
+					if a0 ~= 0 then
+						a1 := t0
+						a1 *= a0
+						a1 <<= 2
+						a0 := ctx
+						invoke rast.arena_alloc_zero
+						if r0 == 0 then
+							goto .err_oom
+						end
+						mem64[op_l + BlockFrame.extra0] = r0   // mask_buf
+
+						a1 = mem64[stack + frame.l_w]
+						a2 = mem64[stack + frame.l_h]
+						a1 *= a2
+						a1 <<= 2
+						a0 := ctx
+						invoke rast.arena_alloc_zero
+						if r0 == 0 then
+							goto .err_oom
+						end
+						mem64[op_l + BlockFrame.extra2] = r0   // content_buf
+
+						// Switch active surface to mask_buf first!
+						t0 = mem64[op_l + BlockFrame.extra0]
+						mem64[ctx + rast.RenderCtx.cur_pixels] = t0
+						t0 = 0
+						mem64[ctx + rast.RenderCtx.cur_clip] = t0
+						t0 = mem64[stack + frame.l_w]
+						mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+						t0 = mem64[stack + frame.l_h]
+						mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+						t0:32 = mem32[ctx + rast.RenderCtx.cur_ox]
+						t0 <<= 32
+						t0 >>>= 32
+						t1 = mem64[stack + frame.x0_d]
+						t0 += t1
+						mem32[ctx + rast.RenderCtx.cur_ox] = t0:32
+						t0:32 = mem32[ctx + rast.RenderCtx.cur_oy]
+						t0 <<= 32
+						t0 >>>= 32
+						t1 = mem64[stack + frame.y0_d]
+						t0 += t1
+						mem32[ctx + rast.RenderCtx.cur_oy] = t0:32
+					else
+						t0 = 0
+						mem64[op_l + BlockFrame.extra0] = t0
+						mem64[op_l + BlockFrame.extra2] = t0
+						mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+						mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+					end
+				else
+					t0 = 0
+					mem64[op_l + BlockFrame.extra0] = t0
+					mem64[op_l + BlockFrame.extra2] = t0
+					mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+					mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+				end
+			end
+			goto .cmd_loop
+
+			// ---- content (transitions BLK_MASK_A -> BLK_MASK_C) ----
+			.cmd_content:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.blk_top]
+			if t0 == 0 then
+				goto .err_unbal
+			end
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+			a0:32 = mem32[op_l + BlockFrame.kind]
+			if a0 ~= BLK_MASK_A then
+				goto .err_unbal
+			end
+			// Must balance push/pop & clip/unclip inside mask alpha block
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			t0:32 = mem32[a0 + t0 * 4]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+
+			// Switch to BLK_MASK_C, reset state to fresh copy of parent saved_state, switch cur_pixels to content_buf
+			a0 = BLK_MASK_C
+			mem32[op_l + BlockFrame.kind] = a0:32
+
+			t0 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t0 == 0 then
+				a2 = rast.Matrix2D.SIZE
+			else
+				movi @a2, rast.DrawState.SIZE
+			end
+			a1:32 = mem32[op_l + BlockFrame.saved_state]
+			a1 *= a2
+			t0 = mem64[ctx + rast.RenderCtx.states_ptr]
+			a1 += t0                            // parent saved state
+			a0 := a1
+			a0 += a2                            // active child state slot
+			invoke rast.mem_copy
+
+			if is_val == 0 then
+				t0 = mem64[op_l + BlockFrame.extra2]
+				mem64[ctx + rast.RenderCtx.cur_pixels] = t0
+				t0 = 0
+				mem64[ctx + rast.RenderCtx.cur_clip] = t0
+			end
+			goto .cmd_loop
+
+			// ---- draw @NAME ----
+			.cmd_draw:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			if a2 <u 2 then
+				goto .err_ref
+			end
+			t0 = mem8[a1]
+			if t0 ~= 64 then                    // '@'
+				goto .err_ref
+			end
+			a0 := ctx
+			a1 += 1
+			a2 -= 1
+			invoke def_find
+			if r0 <s 0 then
+				goto .err_ref
+			end
+			if r1 ~= rast.DEF_BLOCK then
+				goto .err_ref
+			end
+			op_l := r0                         // def index
+
+			// Check combined nesting depth <= MAX_NESTING
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			if t0 >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+
+			// In validate_doc (stage_pixels == 0), compact 8B defs table does not store body slices!
+			t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t1 == 0 then
+				goto .cmd_loop
+			end
+			// Inside a `define` body (blocks[1].kind == BLK_DEFINE), skip replay; inside an inactive
+			// `frame` (BLK_FRAME), replay in validate_only mode so caller-CTM ERR_RANGE / ERR_LIMIT
+			// inside `draw @NAME` fails transactionally per Spec 13 §13.2!
+			if is_val ~= 0 then
+				t1 = mem64[stack + frame.blk_top]
+				if t1 ~= 0 then
+					t1 = mem64[stack + frame.blocks]
+					a0:32 = mem32[t1 + BlockFrame.SIZE + BlockFrame.kind]
+					if a0 == BLK_DEFINE then
+						goto .cmd_loop
+					end
+				end
+			end
+
+			t0 += 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+
+			// Fetch body_start & body_len from DefEntry[op_l]
+			t0 := op_l
+			t0 <<= 6
+			t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+			t0 += t1
+			a3 = mem64[t0 + rast.DefEntry.data_off]
+			t1 = mem64[t0 + rast.DefEntry.data_len]
+			mem64[stack + frame.tmp_a] = t1
+
+			// Push BLK_DRAW frame
+			t0 = mem64[stack + frame.blk_top]
+			t0 += 1
+			mem64[stack + frame.blk_top] = t0
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+
+			a0 = BLK_DRAW
+			mem32[op_l + BlockFrame.kind] = a0:32
+			a0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			mem32[op_l + BlockFrame.saved_state] = a0:32
+			a1 = mem64[stack + frame.loc_push]
+			mem32[op_l + BlockFrame.saved_push] = a1:32
+			a1 = mem64[ctx + rast.RenderCtx.src_len]
+			mem64[op_l + BlockFrame.extra0] = a1
+			a1 = mem64[ctx + rast.RenderCtx.pos]
+			mem64[op_l + BlockFrame.extra1] = a1
+			a1:32 = mem32[ctx + rast.RenderCtx.line]
+			mem64[op_l + BlockFrame.extra2] = a1
+
+			// Redirect lexer cursor to define body slice [a3 .. a3 + tmp_a)
+			mem64[ctx + rast.RenderCtx.pos] = a3
+			t1 = mem64[stack + frame.tmp_a]
+			t1 += a3
+			mem64[ctx + rast.RenderCtx.src_len] = t1
+
+			// Push copy of caller's DrawState (restored when slice finishes!)
+			a0 += 1
+			mem32[ctx + rast.RenderCtx.state_top] = a0:32
+			addr_stack @a2, frame.clip_loc
+			t1 = 0
+			mem32[a2 + a0 * 4] = t1:32
+			mem64[stack + frame.loc_push] = t1
+
+			movi @a2, rast.DrawState.SIZE
+			a0 := st_r
+			a0 += a2
+			a1 := st_r
+			invoke rast.mem_copy
+			goto .cmd_loop
+
+			// ---- image @NAME X Y W H ----
+			.cmd_image:
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a1 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			if a2 <u 2 then
+				goto .err_ref
+			end
+			t0 = mem8[a1]
+			if t0 ~= 64 then
+				goto .err_ref
+			end
+			a0 := ctx
+			a1 += 1
+			a2 -= 1
+			invoke def_find
+			if r0 <s 0 then
+				goto .err_ref
+			end
+			if r1 ~= rast.DEF_RASTER then
+				goto .err_ref
+			end
+			op_l := r0
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v0
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v1
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v2
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.v3
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.v2]
+			t1 = mem64[stack + frame.v3]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+			if is_val == 0 then
+				mem64[stack + frame.img_args + rast.ImageArgs.def_idx] = op_l
+				t0 = mem64[stack + frame.v0]
+				mem64[stack + frame.img_args + rast.ImageArgs.x] = t0
+				t0 = mem64[stack + frame.v1]
+				mem64[stack + frame.img_args + rast.ImageArgs.y] = t0
+				t0 = mem64[stack + frame.v2]
+				mem64[stack + frame.img_args + rast.ImageArgs.w] = t0
+				t0 = mem64[stack + frame.v3]
+				mem64[stack + frame.img_args + rast.ImageArgs.h] = t0
+				a0 := ctx
+				addr_stack @a1, frame.img_args
+				invoke rast.draw_image_rect
+				if r0 == 0 then
+					goto .done
+				end
+			end
+			goto .cmd_loop
+
+			// ---- end (closes BLK_LAYER, BLK_DEFINE, or BLK_MASK_C) ----
+			.cmd_end:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.blk_top]
+			if t0 == 0 then
+				goto .err_unbal
+			end
+			movi @t1, BlockFrame.SIZE
+			t0 *= t1
+			t1 = mem64[stack + frame.blocks]
+			op_l := t0
+			op_l += t1
+
+			// Verify push/pop and clip/unclip balance within closing block
+			t0 = mem64[stack + frame.loc_push]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+			t0:32 = mem32[ctx + rast.RenderCtx.state_top]
+			addr_stack @a0, frame.clip_loc
+			t0:32 = mem32[a0 + t0 * 4]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+
+			a0:32 = mem32[op_l + BlockFrame.kind]
+			if a0 == BLK_DEFINE then
+				// Pop state, restore validate_only, register DEF_BLOCK!
+				t0:32 = mem32[op_l + BlockFrame.saved_state]
+				mem32[ctx + rast.RenderCtx.state_top] = t0:32
+				t0:32 = mem32[op_l + BlockFrame.saved_push]
+				mem64[stack + frame.loc_push] = t0
+				t0:32 = mem32[op_l + BlockFrame.saved_val]
+				mem32[ctx + rast.RenderCtx.validate_only] = t0:32
+
+				// Register define name in defs[] (with body_start .. pos_pre)
+				t0 = mem64[op_l + BlockFrame.extra0]
+				a1:32 := t0:32                  // name_off
+				t1 = mem64[ctx + rast.RenderCtx.src_ptr]
+				a1 += t1
+				a2 := t0
+				a2 >>= 32                       // name_len
+				a0 := ctx
+				a3 = rast.DEF_BLOCK
+				invoke def_add
+				if r0 <s 0 then
+					r0 = 0
+					goto .done
+				end
+
+				t1 = mem64[ctx + rast.RenderCtx.stage_pixels]
+				if t1 ~= 0 then
+					t0 := r0
+					t0 <<= 6
+					t1 = mem64[ctx + rast.RenderCtx.defs_ptr]
+					t0 += t1
+					a0 = mem64[op_l + BlockFrame.extra1]
+					mem64[t0 + rast.DefEntry.data_off] = a0
+					a1 = mem64[stack + frame.pos_pre]
+					a1 -= a0
+					mem64[t0 + rast.DefEntry.data_len] = a1
+				end
+			elseif a0 == BLK_LAYER then
+				// Capture layer buffer ptr before restoring parent surface
+				a1 = mem64[ctx + rast.RenderCtx.cur_pixels]
+				mem64[stack + frame.c_buf] = a1
+
+				// Restore parent surface & state
+				t0:32 = mem32[op_l + BlockFrame.saved_state]
+				mem32[ctx + rast.RenderCtx.state_top] = t0:32
+				t0:32 = mem32[op_l + BlockFrame.saved_push]
+				mem64[stack + frame.loc_push] = t0
+				t0 = mem64[op_l + BlockFrame.saved_pixels]
+				mem64[ctx + rast.RenderCtx.cur_pixels] = t0
+				t0 = mem64[op_l + BlockFrame.saved_clip]
+				mem64[ctx + rast.RenderCtx.cur_clip] = t0
+				t0 = mem64[op_l + BlockFrame.saved_wh]
+				mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+				t0 >>= 32
+				mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+				t0 = mem64[op_l + BlockFrame.saved_oxy]
+				mem32[ctx + rast.RenderCtx.cur_ox] = t0:32
+				t0 >>= 32
+				mem32[ctx + rast.RenderCtx.cur_oy] = t0:32
+
+				if is_val == 0 then
+					t1 = mem64[op_l + BlockFrame.extra0]   // lw | (lh<<16) | (alpha<<32)
+					t0 := t1
+					t0 &= 0xFFFF
+					a0 := t1
+					a0 >>= 16
+					a0 &= 0xFFFF
+					if t0 ~= 0 then
+						if a0 ~= 0 then
+							a0 := ctx
+							a1 = mem64[stack + frame.c_buf]
+							t0 = mem64[op_l + BlockFrame.extra1]
+							a2:32 := t0:32                  // x0_d
+							a3 := t0
+							a3 >>= 32                       // y0_d
+							if_abi win64_x64
+								sub rsp, 48
+								mov [rsp + 32], @t1
+								call _composite_temp_surface
+								add rsp, 48
+							elseif_arch x86_64
+								mov r8, @t1
+								call _composite_temp_surface
+							elseif_arch aarch64
+								mov x4, @t1
+								bl _composite_temp_surface
+							end
+						end
+					end
+					t0 = mem64[op_l + BlockFrame.arena_mark]
+					mem64[ctx + rast.RenderCtx.arena_pos] = t0
+				end
+			elseif a0 == BLK_MASK_C then
+				// Restore parent surface & state
+				t0:32 = mem32[op_l + BlockFrame.saved_state]
+				mem32[ctx + rast.RenderCtx.state_top] = t0:32
+				t0:32 = mem32[op_l + BlockFrame.saved_push]
+				mem64[stack + frame.loc_push] = t0
+				t0 = mem64[op_l + BlockFrame.saved_pixels]
+				mem64[ctx + rast.RenderCtx.cur_pixels] = t0
+				t0 = mem64[op_l + BlockFrame.saved_clip]
+				mem64[ctx + rast.RenderCtx.cur_clip] = t0
+				t0 = mem64[op_l + BlockFrame.saved_wh]
+				mem32[ctx + rast.RenderCtx.cur_w] = t0:32
+				t0 >>= 32
+				mem32[ctx + rast.RenderCtx.cur_h] = t0:32
+				t0 = mem64[op_l + BlockFrame.saved_oxy]
+				mem32[ctx + rast.RenderCtx.cur_ox] = t0:32
+				t0 >>= 32
+				mem32[ctx + rast.RenderCtx.cur_oy] = t0:32
+
+				if is_val == 0 then
+					t0 = mem64[op_l + BlockFrame.extra0]   // mask_buf
+					t1 = mem64[op_l + BlockFrame.extra2]   // content_buf
+					if t0 ~= 0 then
+						if t1 ~= 0 then
+							// Multiply content alpha by mask alpha across l_w * l_h pixels
+							a0 = mem64[op_l + BlockFrame.extra1]
+							a1 := a0
+							a1 >>= 32
+							a1 &= 0xFFFF                    // mw
+							a2 := a0
+							a2 >>= 48
+							a2 &= 0xFFFF                    // mh
+							a3 := a1
+							a3 *= a2                        // total pixels
+							op_p = 0
+							while op_p <u a3 do
+								st_r:32 = mem32[t1 + op_p * 4]  // content pixel
+								a1:32 = mem32[t0 + op_p * 4]    // mask pixel
+								a1 >>= 24                       // mask_a
+								a2 := st_r
+								a2 >>= 24                       // content_a
+								a2 *= a1
+								a2 += 128
+								a1 := a2
+								a1 >>= 8
+								a2 += a1
+								a2 >>= 8
+								movi @a1, 0x00FFFFFF
+								st_r &= a1
+								a2 <<= 24
+								st_r |= a2
+								mem32[t1 + op_p * 4] = st_r:32
+								op_p += 1
+							end
+
+							// Composite modulated content_buf onto parent with alpha = 255
+							a0 = mem64[op_l + BlockFrame.extra1]
+							a2 := a0
+							a2 &= 0xFFFF                    // x0_d
+							a3 := a0
+							a3 >>= 16
+							a3 &= 0xFFFF                    // y0_d
+							t1 := a0
+							t1 >>= 32                       // mw | (mh << 16)
+							movi @t0, 255
+							t0 <<= 32
+							t1 |= t0                        // alpha = 255 in bits 32..39
+							a0 := ctx
+							a1 = mem64[op_l + BlockFrame.extra2]
+							if_abi win64_x64
+								sub rsp, 48
+								mov [rsp + 32], @t1
+								call _composite_temp_surface
+								add rsp, 48
+							elseif_arch x86_64
+								mov r8, @t1
+								call _composite_temp_surface
+							elseif_arch aarch64
+								mov x4, @t1
+								bl _composite_temp_surface
+							end
+						end
+					end
+					t0 = mem64[op_l + BlockFrame.arena_mark]
+					mem64[ctx + rast.RenderCtx.arena_pos] = t0
+				end
+			elseif a0 == BLK_FRAME then
+				// Restore parent state & validate_only flag after discrete animation frame
+				t0:32 = mem32[op_l + BlockFrame.saved_state]
+				mem32[ctx + rast.RenderCtx.state_top] = t0:32
+				t0:32 = mem32[op_l + BlockFrame.saved_push]
+				mem64[stack + frame.loc_push] = t0
+				t0:32 = mem32[op_l + BlockFrame.saved_val]
+				mem32[ctx + rast.RenderCtx.validate_only] = t0:32
+			else
+				// e.g. `end` directly after `mask` without `content`!
+				goto .err_unbal
+			end
+
+			t0:32 = mem32[ctx + rast.RenderCtx.nesting_depth]
+			t0 -= 1
+			mem32[ctx + rast.RenderCtx.nesting_depth] = t0:32
+			t0 = mem64[stack + frame.blk_top]
+			t0 -= 1
+			mem64[stack + frame.blk_top] = t0
+			goto .cmd_loop
+
+			// ---- Common Error Exits ----
+			.err_syn:
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_rng:
+			a0 := ctx
+			a1 = rast.ERR_RANGE
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_lim:
+			a0 := ctx
+			a1 = rast.ERR_LIMIT
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_unbal:
+			a0 := ctx
+			a1 = rast.ERR_UNBALANCED
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_ref:
+			a0 := ctx
+			a1 = rast.ERR_INVALID_REF
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_oom:
+			a0 := ctx
+			a1 = rast.ERR_OUT_OF_MEMORY
+			invoke rast.set_error
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// ============================================================================
+// Document Header Parser, Validator & Transactional Renderer
+// ============================================================================
+
+// parse_document(ctx: *RenderCtx, blocks: *BlockFrame) -> ok: u64
+// Validates UTF-8/CRLF, parses `vex 1` and `canvas W H`, sets up base_ctm, runs parse_stream.
+parse_document:
+	do
+		let ctx_in @ abi.arg0, blks_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ls: u8[32], tok: u8[16], tok2: u8[16], cw: i64, ch_v: i64), align 16
+			let ctx @ abi.s0, blks @ abi.s1, sx @ abi.s2, sy @ abi.s3
+			ctx := ctx_in
+			blks := blks_in
+
+			// 1. Strict UTF-8, no BOM, no bare CR, max source/line bytes
+			a0 := ctx
+			invoke check_utf8_and_crlf
+			if r0 == 0 then
+				goto .done
+			end
+
+			// Reset lexer cursor to byte 0, line 1, col 1
+			t0 = 0
+			mem64[ctx + rast.RenderCtx.pos] = t0
+			t0 = 1
+			mem32[ctx + rast.RenderCtx.line] = t0:32
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			// 2. First logical line MUST be `vex 1`
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_vex
+			a3 = 3
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_1
+			a3 = 1
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNSUPPORTED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// 3. Second logical line MUST be `canvas W H` (0 < W, H <= 65536)
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_canvas
+			a3 = 6
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.cw
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.ch_v
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			t0 = mem64[stack + frame.cw]
+			t1 = mem64[stack + frame.ch_v]
+			if t0 <=s 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			if t1 <=s 0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			movi @a0, rast.MAX_CANVAS_Q16
+			if t0 >u a0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			if t1 >u a0 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mem64[ctx + rast.RenderCtx.canvas_w] = t0
+			mem64[ctx + rast.RenderCtx.canvas_h] = t1
+
+			// 4. Compute canvas -> stage device base_ctm (in render mode)
+			a0 := ctx
+			a0 += rast.RenderCtx.base_ctm
+			invoke rast.mat_identity
+
+			t0 = mem64[ctx + rast.RenderCtx.stage_pixels]
+			if t0 ~= 0 then
+				// sx = (stage_w << 16) / canvas_w, sy = (stage_h << 16) / canvas_h
+				a0:32 = mem32[ctx + rast.RenderCtx.stage_w]
+				a0 <<= 16
+				a1 = mem64[ctx + rast.RenderCtx.canvas_w]
+				invoke math.fixed_div_q16
+				if r1 ~= 0 then
+					a0 := ctx
+					a1 = rast.ERR_RANGE
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				sx := r0
+
+				a0:32 = mem32[ctx + rast.RenderCtx.stage_h]
+				a0 <<= 16
+				a1 = mem64[ctx + rast.RenderCtx.canvas_h]
+				invoke math.fixed_div_q16
+				if r1 ~= 0 then
+					a0 := ctx
+					a1 = rast.ERR_RANGE
+					invoke rast.set_error
+					r0 = 0
+					goto .done
+				end
+				sy := r0
+
+				t0:32 = mem32[ctx + rast.RenderCtx.flags]
+				t0 &= rast.RENDER_STRETCH
+				if t0 ~= 0 then
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.a] = sx
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.d] = sy
+				else
+					// Uniform aspect-preserving centered fit (Spec 13 §3)
+					if sy <u sx then
+						sx := sy
+					end
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.a] = sx
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.d] = sx
+
+					// tx = ((stage_w << 16) - canvas_w * sx) / 2
+					a0 = mem64[ctx + rast.RenderCtx.canvas_w]
+					a1 := sx
+					invoke math.fixed_mul_q16
+					t0:32 = mem32[ctx + rast.RenderCtx.stage_w]
+					t0 <<= 16
+					t0 -= r0
+					t0 >>>= 1
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.e] = t0
+
+					// ty = ((stage_h << 16) - canvas_h * sx) / 2
+					a0 = mem64[ctx + rast.RenderCtx.canvas_h]
+					a1 := sx
+					invoke math.fixed_mul_q16
+					t0:32 = mem32[ctx + rast.RenderCtx.stage_h]
+					t0 <<= 16
+					t0 -= r0
+					t0 >>>= 1
+					mem64[ctx + rast.RenderCtx.base_ctm + rast.Matrix2D.f] = t0
+				end
+			end
+
+			// 5. Parse & execute drawing command stream
+			a0 := ctx
+			a1 := blks
+			invoke parse_stream
+			.done:
+		end
+		ret
+	end
+
+// Chained stack-frame helpers for validate_doc so every frame stays <= 3072 B (AArch64 safe!)
+_validate_s3:
+	do
+		let ctx_in @ abi.arg0, blks_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+
+		// 34 * 48 B = 1632 B CTM stack on stack
+		frame save abi.lr, abi.s0, abi.s1, locals(ctms: u8[1632]), align 16
+			let ctx @ abi.s0, blks @ abi.s1
+			ctx := ctx_in
+			blks := blks_in
+
+			addr_stack @a0, frame.ctms
+			mem64[ctx + rast.RenderCtx.states_ptr] = a0
+			invoke rast.mat_identity
+
+			a0 := ctx
+			a1 := blks
+			invoke parse_document
+		end
+		ret
+	end
+
+_validate_s2:
+	do
+		let ctx_in @ abi.arg0
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+
+		// 34 * 80 B = 2720 B BlockFrame stack on stack
+		frame save abi.lr, locals(blks: u8[2720]), align 16
+			a0 := ctx_in
+			addr_stack @a1, frame.blks
+			invoke _validate_s3
+		end
+		ret
+	end
+
+// ============================================================================
+// Spec 13 §13 Animation Metadata, Timing & Pure-Integer Parametric Helpers
+// ============================================================================
+
+// parse_int_token(ctx: *RenderCtx, ptr: *const u8, len: u64) -> (val: i64, ok: u64)
+// Strict signed integer token: `-?[0-9]{1,10}` (no '+', '.', or non-digits).
+parse_int_token:
+	do
+		let ctx_in @ abi.arg0, ptr_in @ abi.arg1, len_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			let ctx @ abi.s0, ptr @ abi.s1, len @ abi.s2, idx @ abi.s3, neg @ abi.s4
+			ctx := ctx_in
+			ptr := ptr_in
+			len := len_in
+
+			if len == 0 then
+				goto .bad_syn
+			end
+			idx = 0
+			neg = 0
+			t0 = mem8[ptr]
+			if t0 == 45 then                    // '-'
+				neg = 1
+				idx = 1
+				if idx >=u len then
+					goto .bad_syn
+				end
+			end
+
+			t1 = 0                              // accumulator
+			a0 = 0                              // digit count
+			while idx <u len do
+				t0 = mem8[ptr + idx]
+				if t0 <u 48 then
+					goto .bad_syn
+				end
+				if t0 >u 57 then
+					goto .bad_syn
+				end
+				a0 += 1
+				if a0 >u 10 then
+					goto .bad_syn
+				end
+				t0 -= 48
+				a1 = 10
+				t1 *= a1
+				t1 += t0
+				idx += 1
+			end
+			if a0 == 0 then
+				goto .bad_syn
+			end
+			if neg ~= 0 then
+				t1 = -t1
+			end
+			r0 := t1
+			r1 = 1
+			goto .done
+
+			.bad_syn:
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			r1 = 0
+			.done:
+		end
+		ret
+	end
+
+// lerp_q16(val0: i64, val1: i64, phase_q16: u64) -> val: i64
+// Exact pure-integer Q32.16 linear interpolation: val0 + (((val1 - val0) * phase_q16 + 32768) >>> 16)
+lerp_q16:
+	do
+		let val0 @ abi.arg0, val1 @ abi.arg1, ph @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		t0 := val1
+		t0 -= val0
+		t0 *= ph
+		movi @t1, 32768
+		t0 += t1
+		t0 >>>= 16
+		t0 += val0
+		r0 := t0
+		ret
+	end
+
+// compute_phase_q16(time_ms: u32, dur_ms: u32, loop_mode: u16, loop_count: u16) -> phase_q16: u64
+// Returns normalized phase in [0, 65536] per Spec 13 §13.3.
+compute_phase_q16:
+	do
+		let tm_in @ abi.arg0, dur_in @ abi.arg1, mode_in @ abi.arg2, cnt_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			let tm @ abi.s0, dur @ abi.s1
+			tm:32 := tm_in:32
+			dur:32 := dur_in:32
+			mode_in &= 0xFFFF
+			cnt_in &= 0xFFFF
+
+			if dur == 0 then
+				r0 = 0
+				goto .done
+			end
+
+			if mode_in == rast.LOOP_ONCE then
+				if tm >=u dur then
+					movi @r0, math.FIXED_ONE
+					goto .done
+				end
+				t0 := tm
+				goto .div_phase
+			elseif mode_in == rast.LOOP_PINGPONG then
+				// period = 2 * dur; t = tm % period; if t > dur then t = period - t
+				a0 := tm
+				a1 := dur
+				a1 <<= 1
+				invoke math.divide_unsigned_64
+				t1 := dur
+				t1 <<= 1
+				r0 *= t1
+				t0 := tm
+				t0 -= r0
+				if t0 >u dur then
+					t1 -= t0
+					t0 := t1
+				end
+				goto .div_phase
+			elseif mode_in == rast.LOOP_COUNT then
+				t1 := cnt_in
+				if t1 == 0 then
+					t1 = 1
+				end
+				t1 *= dur
+				if tm >=u t1 then
+					movi @r0, math.FIXED_ONE
+					goto .done
+				end
+				a0 := tm
+				a1 := dur
+				invoke math.divide_unsigned_64
+				r0 *= dur
+				t0 := tm
+				t0 -= r0
+				goto .div_phase
+			else
+				// LOOP_INFINITE: t = tm % dur
+				a0 := tm
+				a1 := dur
+				invoke math.divide_unsigned_64
+				r0 *= dur
+				t0 := tm
+				t0 -= r0
+			end
+
+			.div_phase:
+			a0 := t0
+			a0 <<= 16
+			a1 := dur
+			invoke math.divide_unsigned_64
+			.done:
+		end
+		ret
+	end
+
+// resolve_frame_timing(delays: *const u32, info: *const DocMeta, time_ms: u32, out_timing: *FrameTime)
+// Resolves active frame index, frame delay, exact next_change_ms, and finished flag per Spec 13 §13.2.
+resolve_frame_timing:
+	do
+		let del_in @ abi.arg0, info_in @ abi.arg1, tm_in @ abi.arg2, out_in @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(period: u64, tot_d: u64), align 16
+			let del @ abi.s0, info @ abi.s1, tm @ abi.s2, out @ abi.s3, n_fr @ abi.s4
+			del := del_in
+			info := info_in
+			tm:32 := tm_in:32
+			out := out_in
+
+			n_fr:32 = mem32[info + DocMeta.frame_count]
+			t0:32 = mem32[info + DocMeta.total_duration_ms]
+			mem64[stack + frame.tot_d] = t0
+			t0:32 = mem32[info + DocMeta.flags]
+			t1 := t0
+			t1 &= rast.DOC_FLAG_ANIM_FRAMES
+
+			// Static or continuous-only document (no discrete `frame` blocks)
+			if t1 == 0 then
+				goto .static_doc
+			end
+			if del == 0 then
+				goto .static_doc
+			end
+			if n_fr == 0 then
+				goto .static_doc
+			end
+			t0 = mem64[stack + frame.tot_d]
+			if t0 == 0 then
+				goto .static_doc
+			end
+
+			// Discrete frame document: dispatch on loop_mode
+			t0 = mem16[info + DocMeta.loop_mode]
+			if t0 == rast.LOOP_ONCE then
+				t1 = mem64[stack + frame.tot_d]
+				if tm >=u t1 then
+					goto .ret_finished_last
+				end
+				a2 := tm
+				goto .walk_fwd
+			elseif t0 == rast.LOOP_COUNT then
+				t1 = mem16[info + DocMeta.loop_count]
+				if t1 == 0 then
+					t1 = 1
+				end
+				t0 = mem64[stack + frame.tot_d]
+				t1 *= t0
+				if tm >=u t1 then
+					goto .ret_finished_last
+				end
+				a0 := tm
+				a1 = mem64[stack + frame.tot_d]
+				invoke math.divide_unsigned_64
+				t0 = mem64[stack + frame.tot_d]
+				r0 *= t0
+				a2 := tm
+				a2 -= r0
+				goto .walk_fwd
+			elseif t0 == rast.LOOP_PINGPONG then
+				if n_fr >=u 3 then
+					// period = tot_d + sum(delays[1 .. n_fr - 2])
+					a1 = mem64[stack + frame.tot_d]
+					t0 = 1
+					t1 := n_fr
+					t1 -= 1
+					while t0 <u t1 do
+						r0:32 = mem32[del + t0 * 4]
+						a1 += r0
+						t0 += 1
+					end
+					// Save period across divide_unsigned_64 in stack frame
+					mem64[stack + frame.period] = a1
+					a0 := tm
+					invoke math.divide_unsigned_64
+					t0 = mem64[stack + frame.period]
+					r0 *= t0
+					a2 := tm
+					a2 -= r0
+					t0 = mem64[stack + frame.tot_d]
+					if a2 <u t0 then
+						goto .walk_fwd
+					end
+					// Reverse half: t_rev = a2 - tot_d, walk i = n_fr - 2 down to 1
+					a2 -= t0
+					t0 := n_fr
+					t0 -= 2
+					t1 = 0                      // acc
+					while t0 >=u 1 do
+						r0:32 = mem32[del + t0 * 4]
+						a1 := t1
+						a1 += r0
+						if a2 <u a1 then
+							mem32[out + FrameTime.frame_index] = t0:32
+							mem32[out + FrameTime.delay_ms] = r0:32
+							a1 -= a2
+							mem32[out + FrameTime.next_change_ms] = a1:32
+							t0 = 0
+							mem32[out + FrameTime.finished] = t0:32
+							goto .done
+						end
+						t1 := a1
+						t0 -= 1
+					end
+					// Defensive fallback (unreachable)
+					t0 = 1
+					r0:32 = mem32[del + 4]
+					mem32[out + FrameTime.frame_index] = t0:32
+					mem32[out + FrameTime.delay_ms] = r0:32
+					t0 = 1
+					mem32[out + FrameTime.next_change_ms] = t0:32
+					t0 = 0
+					mem32[out + FrameTime.finished] = t0:32
+					goto .done
+				end
+				// n_fr <= 2: identical to LOOP_INFINITE
+			end
+
+			// LOOP_INFINITE (or pingpong with <= 2 frames): t = tm % tot_d
+			a0 := tm
+			a1 = mem64[stack + frame.tot_d]
+			invoke math.divide_unsigned_64
+			t0 = mem64[stack + frame.tot_d]
+			r0 *= t0
+			a2 := tm
+			a2 -= r0
+
+			.walk_fwd:
+			// a2 holds cycle-local timestamp in [0, tot_d)
+			t0 = 0                              // frame idx
+			t1 = 0                              // acc
+			while t0 <u n_fr do
+				r0:32 = mem32[del + t0 * 4]
+				a1 := t1
+				a1 += r0
+				if a2 <u a1 then
+					mem32[out + FrameTime.frame_index] = t0:32
+					mem32[out + FrameTime.delay_ms] = r0:32
+					a1 -= a2
+					mem32[out + FrameTime.next_change_ms] = a1:32
+					t0 = 0
+					mem32[out + FrameTime.finished] = t0:32
+					goto .done
+				end
+				t1 := a1
+				t0 += 1
+			end
+
+			.ret_finished_last:
+			t0 := n_fr
+			t0 -= 1
+			mem32[out + FrameTime.frame_index] = t0:32
+			r0:32 = mem32[del + t0 * 4]
+			mem32[out + FrameTime.delay_ms] = r0:32
+			movi @t0, 0xFFFFFFFF
+			mem32[out + FrameTime.next_change_ms] = t0:32
+			t0 = 1
+			mem32[out + FrameTime.finished] = t0:32
+			goto .done
+
+			.static_doc:
+			t0 = 0
+			mem32[out + FrameTime.frame_index] = t0:32
+			mem32[out + FrameTime.delay_ms] = t0:32
+			movi @t1, 0xFFFFFFFF
+			mem32[out + FrameTime.next_change_ms] = t1:32
+
+			// finished = 1 for static docs; for continuous-only docs check LOOP_ONCE / LOOP_COUNT
+			t1:32 = mem32[info + DocMeta.flags]
+			t1 &= rast.DOC_FLAG_ANIM_CONTINUOUS
+			if t1 == 0 then
+				t0 = 1
+				mem32[out + FrameTime.finished] = t0:32
+				goto .done
+			end
+			a1 = mem64[stack + frame.tot_d]
+			if a1 == 0 then
+				movi @a1, rast.DEFAULT_ANIM_DUR_MS
+			end
+			t1 = mem16[info + DocMeta.loop_mode]
+			if t1 == rast.LOOP_ONCE then
+				if tm >=u a1 then
+					t0 = 1
+				end
+			elseif t1 == rast.LOOP_COUNT then
+				a0 = mem16[info + DocMeta.loop_count]
+				if a0 == 0 then
+					a0 = 1
+				end
+				a0 *= a1
+				if tm >=u a0 then
+					t0 = 1
+				end
+			end
+			mem32[out + FrameTime.finished] = t0:32
+			.done:
+		end
+		ret
+	end
+
+// _parse_hotspot_args(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
+_parse_hotspot_args:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0
+		let t0 @ abi.t0
+
+		frame save abi.lr, abi.s0, abi.s1, locals(hx: i64, hy: i64), align 16
+			let ctx @ abi.s0, ls @ abi.s1
+			ctx := ctx_in
+			ls := ls_in
+
+			a0 := ctx
+			a1 := ls
+			addr_stack @a2, frame.hx
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 := ls
+			addr_stack @a2, frame.hy
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			a1 := ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.hx]
+			mem64[ctx + rast.RenderCtx.hotspot_x_q16] = t0
+			t0 = mem64[stack + frame.hy]
+			mem64[ctx + rast.RenderCtx.hotspot_y_q16] = t0
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// _parse_loop_args(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
+_parse_loop_args:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(tok: u8[16]), align 16
+			let ctx @ abi.s0, ls @ abi.s1, mode_v @ abi.s2, cnt_v @ abi.s3
+			ctx := ctx_in
+			ls := ls_in
+
+			a0 := ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			cnt_v = 0
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_infinite
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				mode_v = rast.LOOP_INFINITE
+				goto .eol_chk
+			end
+
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_once
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				mode_v = rast.LOOP_ONCE
+				goto .eol_chk
+			end
+
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_pingpong
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				mode_v = rast.LOOP_PINGPONG
+				goto .eol_chk
+			end
+
+			// Otherwise must be positive integer repeat count 1..10000
+			a0 := ctx
+			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			invoke parse_int_token
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			if r0 <s 1 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			movi @t1, rast.MAX_LOOP_COUNT
+			if r0 >s t1 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			mode_v = rast.LOOP_COUNT
+			cnt_v := r0
+
+			.eol_chk:
+			a0 := ctx
+			a1 := ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			mem16[ctx + rast.RenderCtx.loop_mode] = mode_v
+			mem16[ctx + rast.RenderCtx.loop_count] = cnt_v
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// _parse_duration_args(ctx: *RenderCtx, ls: *LineScanner) -> ok: u64
+_parse_duration_args:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		let r0 @ abi.ret0, r1 @ abi.ret1
+
+		frame save abi.lr, abi.s0, align 16
+			let ctx @ abi.s0
+			ctx := ctx_in
+			a0 := ctx
+			a1 := ls_in
+			invoke _parse_frame_delay_arg
+			if r1 == 0 then
+				r0 = 0
+				goto .done
+			end
+			mem32[ctx + rast.RenderCtx.explicit_dur_ms] = r0:32
+			r0 = 1
+			.done:
+		end
+		ret
+	end
+
+// _parse_frame_delay_arg(ctx: *RenderCtx, ls: *LineScanner) -> (delay_ms: u64, ok: u64)
+// Parses a single integer millisecond value in [MIN_DELAY_MS, MAX_DURATION_MS] + EOL.
+_parse_frame_delay_arg:
+	do
+		let ctx_in @ abi.arg0, ls_in @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(tok: u8[16]), align 16
+			let ctx @ abi.s0, ls @ abi.s1, val @ abi.s2
+			ctx := ctx_in
+			ls := ls_in
+
+			a0 := ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_SYNTAX
+				invoke rast.set_error
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.tok + TokenSpan.col]
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			a0 := ctx
+			a1 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a2:32 = mem32[stack + frame.tok + TokenSpan.len]
+			invoke parse_int_token
+			if r1 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			val := r0
+
+			a0 := ctx
+			a1 := ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+
+			if val <s rast.MIN_DELAY_MS then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+			movi @t1, rast.MAX_DURATION_MS
+			if val >s t1 then
+				a0 := ctx
+				a1 = rast.ERR_RANGE
+				invoke rast.set_error
+				r0 = 0
+				r1 = 0
+				goto .done
+			end
+
+			r0 := val
+			r1 = 1
+			.done:
+		end
+		ret
+	end
+
+// scan_doc_meta(ctx: *RenderCtx, out_info: *DocMeta, delays_out: *u32) -> ok: u64
+// Lightweight O(N) single-pass scanner for `inspect`, `frame_at`, and `render_at` pre-pass.
+// Validates UTF-8/CRLF, `vex 1`, `canvas W H`, top-level `hotspot`/`loop`/`duration`,
+// all `frame DELAY_MS ... end` blocks, balanced block nesting, and detects `*_to` commands.
+scan_doc_meta:
+	do
+		let ctx_in @ abi.arg0, info_in @ abi.arg1, del_in @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ls: u8[32], tok: u8[16], tok2: u8[16], sk_stk: u8[36], cw: i64, ch_v: i64, info_p: u64, del_p: u64, f_cnt: u64, f_sum: u64, push_d: u64, clip_d: u64), align 16
+			let ctx @ abi.s0, depth @ abi.s1, op_p @ abi.s2, op_l @ abi.s3, flg @ abi.s4
+			ctx := ctx_in
+			mem64[stack + frame.info_p] = info_in
+			mem64[stack + frame.del_p] = del_in
+
+			// Zero out_info
+			t0 = 0
+			t1 = 0
+			while t1 <u DocMeta.SIZE do
+				mem64[info_in + t1] = t0
+				t1 += 8
+			end
+
+			// 1. Strict UTF-8, no BOM, no bare CR, max source/line bytes
+			a0 := ctx
+			invoke check_utf8_and_crlf
+			if r0 == 0 then
+				goto .done
+			end
+
+			t0 = 0
+			mem64[ctx + rast.RenderCtx.pos] = t0
+			mem64[ctx + rast.RenderCtx.hotspot_x_q16] = t0
+			mem64[ctx + rast.RenderCtx.hotspot_y_q16] = t0
+			mem32[ctx + rast.RenderCtx.explicit_dur_ms] = t0:32
+			mem16[ctx + rast.RenderCtx.loop_mode] = t0
+			mem16[ctx + rast.RenderCtx.loop_count] = t0
+			mem32[ctx + rast.RenderCtx.doc_flags] = t0:32
+			t0 = 1
+			mem32[ctx + rast.RenderCtx.line] = t0:32
+			mem32[ctx + rast.RenderCtx.col] = t0:32
+
+			// 2. First logical line MUST be `vex 1`
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				goto .err_syn
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_vex
+			a3 = 3
+			invoke tok_eq
+			if r0 == 0 then
+				goto .err_syn
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok2
+			invoke lex_next_tok
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 = mem64[stack + frame.tok2 + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok2 + TokenSpan.len]
+			addr @a2, kw_1
+			a3 = 1
+			invoke tok_eq
+			if r0 == 0 then
+				a0 := ctx
+				a1 = rast.ERR_UNSUPPORTED
+				invoke rast.set_error
+				r0 = 0
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+
+			// 3. Second logical line MUST be `canvas W H`
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				goto .err_syn
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			a0 = mem64[stack + frame.tok + TokenSpan.ptr]
+			a1:32 = mem32[stack + frame.tok + TokenSpan.len]
+			addr @a2, kw_canvas
+			a3 = 6
+			invoke tok_eq
+			if r0 == 0 then
+				goto .err_syn
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.cw
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			addr_stack @a2, frame.ch_v
+			invoke _parse_num_arg
+			if r0 == 0 then
+				goto .done
+			end
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_expect_eol
+			if r0 == 0 then
+				goto .done
+			end
+			t0 = mem64[stack + frame.cw]
+			t1 = mem64[stack + frame.ch_v]
+			if t0 <=s 0 then
+				goto .err_rng
+			end
+			if t1 <=s 0 then
+				goto .err_rng
+			end
+			movi @a0, rast.MAX_CANVAS_Q16
+			if t0 >u a0 then
+				goto .err_rng
+			end
+			if t1 >u a0 then
+				goto .err_rng
+			end
+			a0 = mem64[stack + frame.info_p]
+			mem64[a0 + DocMeta.canvas_w_q16] = t0
+			mem64[a0 + DocMeta.canvas_h_q16] = t1
+
+			// 4. Scan remaining lines for metadata, frame delays, block/push/clip balance, and *_to commands
+			depth = 0
+			flg = 0
+			t0 = 0
+			mem64[stack + frame.f_cnt] = t0
+			mem64[stack + frame.f_sum] = t0
+			mem64[stack + frame.push_d] = t0
+			mem64[stack + frame.clip_d] = t0
+
+			.sloop:
+			a0 := ctx
+			addr_stack @a1, frame.ls
+			invoke lex_next_line
+			if r0 == 0 then
+				goto .seof
+			end
+			addr_stack @a0, frame.ls
+			addr_stack @a1, frame.tok
+			invoke lex_next_tok
+			op_p = mem64[stack + frame.tok + TokenSpan.ptr]
+			op_l:32 = mem32[stack + frame.tok + TokenSpan.len]
+
+			// Check `end` first (applies in both SK_OPAQUE and SK_NORMAL blocks)
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_end
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth == 0 then
+					goto .err_unbal
+				end
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke lex_expect_eol
+				if r0 == 0 then
+					goto .done
+				end
+				depth -= 1
+				goto .sloop
+			end
+
+			// If inside an opaque block (path / clip / gradient / raster), skip contents until `end`
+			if depth ~= 0 then
+				t0 := depth
+				t0 -= 1
+				addr_stack @a0, frame.sk_stk
+				t1 = mem8[a0 + t0]
+				if t1 == SK_OPAQUE then
+					goto .sloop
+				end
+			end
+
+			// Check `hotspot`, `loop`, `duration` (top-level only, before draw/frame, no duplicates)
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_hotspot
+			a3 = 7
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 := flg
+				movi @t1, rast.META_SEEN_DRAW | rast.DOC_FLAG_HAS_HOTSPOT
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke _parse_hotspot_args
+				if r0 == 0 then
+					goto .done
+				end
+				flg |= rast.DOC_FLAG_HAS_HOTSPOT
+				goto .sloop
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_loop
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 := flg
+				movi @t1, rast.META_SEEN_DRAW | rast.META_SEEN_LOOP
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke _parse_loop_args
+				if r0 == 0 then
+					goto .done
+				end
+				flg |= rast.META_SEEN_LOOP
+				goto .sloop
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_duration
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 := flg
+				t0 &= rast.META_SEEN_DRAW | rast.META_SEEN_DURATION
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke _parse_duration_args
+				if r0 == 0 then
+					goto .done
+				end
+				flg |= rast.META_SEEN_DURATION
+				goto .sloop
+			end
+
+			// Check `frame DELAY_MS` (top-level only; forbidden inside push or open clip!)
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_frame
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.clip_d]
+				if t0 ~= 0 then
+					goto .err_unbal
+				end
+				a0 := ctx
+				addr_stack @a1, frame.ls
+				invoke _parse_frame_delay_arg
+				if r1 == 0 then
+					r0 = 0
+					goto .done
+				end
+				a2 := r0                        // delay_ms
+				t0 = mem64[stack + frame.f_cnt]
+				movi @t1, rast.MAX_FRAMES
+				if t0 >=u t1 then
+					goto .err_lim
+				end
+				a0 = mem64[stack + frame.f_sum]
+				a0 += a2
+				movi @t1, rast.MAX_DURATION_MS
+				if a0 >u t1 then
+					goto .err_lim
+				end
+				mem64[stack + frame.f_sum] = a0
+				a1 = mem64[stack + frame.del_p]
+				if a1 ~= 0 then
+					mem32[a1 + t0 * 4] = a2:32
+				end
+				t0 += 1
+				mem64[stack + frame.f_cnt] = t0
+				movi @t1, rast.DOC_FLAG_ANIM_FRAMES | rast.META_SEEN_DRAW
+				flg |= t1
+				goto .push_normal
+			end
+
+			// Check top-level declarations (do NOT set META_SEEN_DRAW; forbidden inside push)
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_define
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				goto .push_normal
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_linear
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				goto .push_opaque
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_radial
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				goto .push_opaque
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_conic
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				goto .push_opaque
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_raster
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth ~= 0 then
+					goto .err_syn
+				end
+				t0 = mem64[stack + frame.push_d]
+				if t0 ~= 0 then
+					goto .err_syn
+				end
+				goto .push_opaque
+			end
+
+			// Any other command at depth 0 marks drawing started
+			if depth == 0 then
+				flg |= rast.META_SEEN_DRAW
+			end
+
+			// Track top-level `push`/`pop` and `clip`/`unclip` depth for Spec 13 §13.2 parity
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_push
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth == 0 then
+					t0 = mem64[stack + frame.push_d]
+					t1 = mem64[stack + frame.clip_d]
+					t1 += t0
+					if t1 >=u rast.MAX_NESTING then
+						goto .err_lim
+					end
+					t0 += 1
+					mem64[stack + frame.push_d] = t0
+				end
+				goto .sloop
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_pop
+			a3 = 3
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth == 0 then
+					t0 = mem64[stack + frame.push_d]
+					if t0 == 0 then
+						goto .err_unbal
+					end
+					t0 -= 1
+					mem64[stack + frame.push_d] = t0
+				end
+				goto .sloop
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_unclip
+			a3 = 6
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth == 0 then
+					t0 = mem64[stack + frame.clip_d]
+					if t0 == 0 then
+						goto .err_unbal
+					end
+					t0 -= 1
+					mem64[stack + frame.clip_d] = t0
+				end
+				goto .sloop
+			end
+
+			// Check nested block openers (`layer`, `mask` -> SK_NORMAL; `path`, `clip` -> SK_OPAQUE)
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_layer
+			a3 = 5
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .push_normal
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_mask
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .push_normal
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_path
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				goto .push_opaque
+			end
+
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_clip
+			a3 = 4
+			invoke tok_eq
+			if r0 ~= 0 then
+				if depth == 0 then
+					t0 = mem64[stack + frame.clip_d]
+					t1 = mem64[stack + frame.push_d]
+					t1 += t0
+					if t1 >=u rast.MAX_NESTING then
+						goto .err_lim
+					end
+					t0 += 1
+					mem64[stack + frame.clip_d] = t0
+				end
+				goto .push_opaque
+			end
+
+			// Detect continuous parametric `*_to` commands anywhere in document
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_rotate_to
+			a3 = 9
+			invoke tok_eq
+			if r0 ~= 0 then
+				flg |= rast.DOC_FLAG_ANIM_CONTINUOUS
+				goto .sloop
+			end
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_translate_to
+			a3 = 12
+			invoke tok_eq
+			if r0 ~= 0 then
+				flg |= rast.DOC_FLAG_ANIM_CONTINUOUS
+				goto .sloop
+			end
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_scale_to
+			a3 = 8
+			invoke tok_eq
+			if r0 ~= 0 then
+				flg |= rast.DOC_FLAG_ANIM_CONTINUOUS
+				goto .sloop
+			end
+			a0 := op_p
+			a1 := op_l
+			addr @a2, kw_opacity_to
+			a3 = 10
+			invoke tok_eq
+			if r0 ~= 0 then
+				flg |= rast.DOC_FLAG_ANIM_CONTINUOUS
+				goto .sloop
+			end
+			goto .sloop
+
+			.push_normal:
+			if depth >=u rast.MAX_NESTING then
+				goto .err_lim
+			end
+			addr_stack @a0, frame.sk_stk
+			t0 = SK_NORMAL
+			mem8[a0 + depth] = t0
+			depth += 1
+			goto .sloop
+
+			.push_opaque:
+			if depth >=u rast.MAX_NESTING + 2 then
+				goto .err_lim
+			end
+			addr_stack @a0, frame.sk_stk
+			t0 = SK_OPAQUE
+			mem8[a0 + depth] = t0
+			depth += 1
+			goto .sloop
+
+			.seof:
+			if depth ~= 0 then
+				goto .err_unbal
+			end
+			t0 = mem64[stack + frame.push_d]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+			t0 = mem64[stack + frame.clip_d]
+			if t0 ~= 0 then
+				goto .err_unbal
+			end
+
+			// Populate DocMeta output struct
+			a0 = mem64[stack + frame.info_p]
+			t0 = mem64[ctx + rast.RenderCtx.hotspot_x_q16]
+			mem64[a0 + DocMeta.hotspot_x_q16] = t0
+			t0 = mem64[ctx + rast.RenderCtx.hotspot_y_q16]
+			mem64[a0 + DocMeta.hotspot_y_q16] = t0
+			t0 = mem16[ctx + rast.RenderCtx.loop_mode]
+			mem16[a0 + DocMeta.loop_mode] = t0
+			t0 = mem16[ctx + rast.RenderCtx.loop_count]
+			mem16[a0 + DocMeta.loop_count] = t0
+
+			// Public flags mask (bits 0..2 only)
+			t0 := flg
+			t0 &= rast.DOC_FLAG_HAS_HOTSPOT | rast.DOC_FLAG_ANIM_FRAMES | rast.DOC_FLAG_ANIM_CONTINUOUS
+			mem32[a0 + DocMeta.flags] = t0:32
+
+			t0 = mem64[stack + frame.f_cnt]
+			if t0 ~= 0 then
+				mem32[a0 + DocMeta.frame_count] = t0:32
+				t1 = mem64[stack + frame.f_sum]
+				mem32[a0 + DocMeta.total_duration_ms] = t1:32
+			else
+				t0 = 1
+				mem32[a0 + DocMeta.frame_count] = t0:32
+				t1:32 = mem32[ctx + rast.RenderCtx.explicit_dur_ms]
+				if t1 == 0 then
+					t0 := flg
+					t0 &= rast.DOC_FLAG_ANIM_CONTINUOUS
+					if t0 ~= 0 then
+						movi @t1, rast.DEFAULT_ANIM_DUR_MS
+					end
+				end
+				mem32[a0 + DocMeta.total_duration_ms] = t1:32
+			end
+
+			r0 = 1
+			goto .done
+
+			.err_syn:
+			a0 := ctx
+			a1 = rast.ERR_SYNTAX
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_rng:
+			a0 := ctx
+			a1 = rast.ERR_RANGE
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_lim:
+			a0 := ctx
+			a1 = rast.ERR_LIMIT
+			invoke rast.set_error
+			r0 = 0
+			goto .done
+			.err_unbal:
+			a0 := ctx
+			a1 = rast.ERR_UNBALANCED
+			invoke rast.set_error
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+end

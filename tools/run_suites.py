@@ -179,6 +179,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-icon", "bash tests/test_std_icon.sh", 1.5),
         Suite("test-std-unicode-xkb", "bash tests/test_std_unicode_xkb.sh", 1.5),
         Suite("test-std-gfx-2d", "bash tests/test_std_gfx_2d.sh", 1.5),
+        Suite("test-std-vex", "bash tests/test_std_vex.sh", 2.0),
+        Suite("test-std-vpk2", "bash tests/test_std_vpk2.sh", 2.0),
         Suite("test-std-gfx-ui-ext", "bash tests/test_std_gfx_ui_ext.sh", 1.5),
         Suite("test-std-gfx-geom", "bash tests/test_std_gfx_geom.sh", 1.5),
         Suite("test-std-gfx-sdf", "bash tests/test_std_gfx_sdf.sh", 1.5),

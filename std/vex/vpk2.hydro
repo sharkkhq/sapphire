@@ -1,0 +1,1504 @@
+// std/vex/vpk2.hydro — Native Freestanding Dual-Arch VPK2 Icon Pack Compiler & Verifier
+// Spec: docs/vex-v1-format.md (byte-for-byte compatible with std/vex/vex.asm pack_find)
+// Zero OS imports, zero heap, zero hidden mutable globals, zero FP/SIMD (--no-simd).
+// Compiled by: ./hydro compile --reproducible std/vex/vpk2.hydro -o std/vex/vpk2.asm
+
+module_version 1, 0, 0
+
+import "std/hash/crc32c.asm" as crc32c
+import "std/compress/deflate.asm" as deflate
+import "std/vex/vex.asm" as vec
+
+// ============================================================================
+// Normative VPK2 Binary Format Constants
+// ============================================================================
+
+export const VPK2_MAGIC: u32                 = 0x324B5056 // "VPK2" little-endian
+export const VPK2_VERSION: u16               = 1
+export const VPK2_HEADER_SIZE: u64           = 32
+export const VPK2_ENTRY_SIZE: u64            = 24
+
+export const KIND_RAW_VEX: u8                = 1
+export const KIND_DEFLATE_VEX: u8            = 3
+
+export const FLAG_SYMBOLIC: u8               = 1
+export const FLAG_COLOR: u8                  = 2
+
+export const COMPRESS_NONE: u32              = 0xFFFFFFFF
+export const DEFAULT_COMPRESS_THRESHOLD: u32 = 256
+
+export const MAX_PACK_BYTES: u64             = 64 * 1024 * 1024 // 64 MiB
+export const MAX_SOURCE_BYTES: u64           = 262144           // 256 KiB max VEX source for inflate/compress buffers
+export const MAX_ENTRIES: u32                = 16384
+export const MAX_ALIAS_DEPTH: u32            = 32
+export const CORE_ICON_COUNT: u32            = 108
+
+// Status & Error Codes
+export const OK: u64                         = 0
+export const ERR_INVALID_ARG: u64            = 1
+export const ERR_TRUNCATED: u64              = 2
+export const ERR_BAD_MAGIC: u64              = 3
+export const ERR_BAD_VERSION: u64            = 4
+export const ERR_BAD_HEADER: u64             = 5
+export const ERR_BAD_CRC: u64                = 6
+export const ERR_UNSORTED: u64               = 7
+export const ERR_BAD_ENTRY: u64              = 8
+export const ERR_BAD_DEFLATE: u64            = 9
+export const ERR_BAD_VEX: u64                = 10
+export const ERR_BAD_TOML: u64               = 11
+export const ERR_BAD_ALIAS: u64              = 12
+export const ERR_DUPLICATE_NAME: u64         = 13
+export const ERR_ALIAS_CYCLE: u64            = 14
+export const ERR_BUFFER_TOO_SMALL: u64       = 15
+export const ERR_SCRATCH_TOO_SMALL: u64      = 16
+export const ERR_LIMIT: u64                  = 17
+
+// ============================================================================
+// Normative Binary & API Structs (Exact Layout Proofs)
+// ============================================================================
+
+export struct Vpk2Header
+    magic:        u32 // +0  "VPK2" (0x324B5056 LE)
+    version:      u16 // +4  1
+    flags:        u16 // +6  0
+    entry_count:  u32 // +8  N
+    strings_off:  u32 // +12 32 + N * 24
+    strings_len:  u32 // +16 byte length of NUL-terminated ASCII string table
+    payloads_off: u32 // +20 4-byte aligned start of payload region
+    total_bytes:  u32 // +24 total archive size in bytes
+    crc32c:       u32 // +28 Castagnoli CRC32C over entire file with [28..32) = 0
+end
+const assert(sizeof(Vpk2Header) == 32)
+const assert(offsetof(Vpk2Header, magic) == 0)
+const assert(offsetof(Vpk2Header, version) == 4)
+const assert(offsetof(Vpk2Header, flags) == 6)
+const assert(offsetof(Vpk2Header, entry_count) == 8)
+const assert(offsetof(Vpk2Header, strings_off) == 12)
+const assert(offsetof(Vpk2Header, strings_len) == 16)
+const assert(offsetof(Vpk2Header, payloads_off) == 20)
+const assert(offsetof(Vpk2Header, total_bytes) == 24)
+const assert(offsetof(Vpk2Header, crc32c) == 28)
+
+export struct Vpk2Entry
+    name_off:     u32 // +0  offset relative to strings_off
+    name_len:     u16 // +4  ASCII byte length (NUL-terminated in table)
+    kind:         u8  // +6  1 = raw .vex, 3 = raw RFC1951 deflate .vex
+    flags:        u8  // +7  1 = symbolic, 2 = color
+    payload_off:  u32 // +8  4-byte aligned offset relative to payloads_off
+    payload_len:  u32 // +12 stored byte length
+    raw_len:      u32 // +16 uncompressed UTF-8 .vex byte length
+    nominal_size: u16 // +20 authored nominal canvas size (1..65535)
+    reserved:     u16 // +22 0
+end
+const assert(sizeof(Vpk2Entry) == 24)
+const assert(offsetof(Vpk2Entry, name_off) == 0)
+const assert(offsetof(Vpk2Entry, name_len) == 4)
+const assert(offsetof(Vpk2Entry, kind) == 6)
+const assert(offsetof(Vpk2Entry, flags) == 7)
+const assert(offsetof(Vpk2Entry, payload_off) == 8)
+const assert(offsetof(Vpk2Entry, payload_len) == 12)
+const assert(offsetof(Vpk2Entry, raw_len) == 16)
+const assert(offsetof(Vpk2Entry, nominal_size) == 20)
+const assert(offsetof(Vpk2Entry, reserved) == 22)
+
+export struct IconInput
+    name_ptr: *const u8 // +0
+    name_len: u32       // +8
+    flags:    u8        // +12 FLAG_SYMBOLIC (1) or FLAG_COLOR (2)
+    _pad0:    [3]u8     // +13
+    data_ptr: *const u8 // +16
+    data_len: u32       // +24
+    _pad1:    u32       // +28
+end
+const assert(sizeof(IconInput) == 32)
+const assert(offsetof(IconInput, name_ptr) == 0)
+const assert(offsetof(IconInput, name_len) == 8)
+const assert(offsetof(IconInput, flags) == 12)
+const assert(offsetof(IconInput, data_ptr) == 16)
+const assert(offsetof(IconInput, data_len) == 24)
+
+export struct NameSlice
+    ptr: *const u8 // +0
+    len: u64       // +8
+end
+const assert(sizeof(NameSlice) == 16)
+
+export struct Vpk2Stats
+    entry_count:      u32 // +0
+    unique_payloads:  u32 // +4
+    alias_count:      u32 // +8
+    dedup_hits:       u32 // +12
+    symbolic_count:   u32 // +16
+    color_count:      u32 // +20
+    compressed_count: u32 // +24
+    crc32c:           u32 // +28
+    unique_raw_bytes: u64 // +32
+    pack_bytes:       u64 // +40
+    diag_line:        u32 // +48
+    diag_col:         u32 // +52
+    failed_index:     u32 // +56
+    reserved:         u32 // +60
+end
+const assert(sizeof(Vpk2Stats) == 64)
+
+export struct PackParams
+    items:              *const IconInput // +0
+    item_count:         u32              // +8
+    compress_threshold: u32              // +12 (COMPRESS_NONE = uncompressed; default 256)
+    aliases_toml:       *const u8        // +16 (nullable)
+    aliases_len:        u64              // +24
+    only_names:         *const NameSlice // +32 (nullable; if non-null, filter to exact names)
+    only_count:         u32              // +40
+    _pad0:              u32              // +44
+    out_buf:            *u8              // +48
+    out_cap:            u64              // +56
+    out_len:            *u64             // +64
+    scratch:            *u8              // +72
+    scratch_cap:        u64              // +80
+    out_stats:          *Vpk2Stats       // +88 (nullable)
+end
+const assert(sizeof(PackParams) == 96)
+
+// ============================================================================
+// Internal Scratch Arena & Indexing Records
+// ============================================================================
+
+struct ScratchArena
+    base: *u8
+    cur:  u64
+    cap:  u64
+end
+
+struct VerifiedPayloadSlot
+    payload_off: u32
+    payload_len: u32
+    raw_len:     u32
+    kind:        u8
+    used:        u8
+    _pad:        u16
+end
+const assert(sizeof(VerifiedPayloadSlot) == 16)
+
+struct CanonicalRec
+    name_ptr:     *const u8
+    name_len:     u32
+    flags:        u8
+    _pad0:        u8
+    nominal_size: u16
+    data_ptr:     *const u8
+    data_len:     u32
+    _pad1:        u32
+    name_hash:    u64
+end
+const assert(sizeof(CanonicalRec) == 40)
+
+struct AliasRec
+    alias_ptr:  *const u8
+    alias_len:  u32
+    flags:      u8
+    _pad0:      [3]u8
+    target_ptr: *const u8
+    target_len: u32
+    _pad1:      u32
+    alias_hash: u64
+end
+const assert(sizeof(AliasRec) == 40)
+
+struct PackRecord
+    name_ptr:     *const u8
+    name_len:     u32
+    flags:        u8
+    _pad0:        u8
+    nominal_size: u16
+    data_ptr:     *const u8
+    data_len:     u32
+    _pad1:        u32
+    content_hash: u64
+end
+const assert(sizeof(PackRecord) == 40)
+
+struct DedupSlot
+    content_hash: u64
+    data_ptr:     *const u8
+    data_len:     u32
+    payload_off:  u32
+    payload_len:  u32
+    kind:         u8
+    used:         u8
+    _pad:         u16
+end
+const assert(sizeof(DedupSlot) == 32)
+
+struct PackIndex
+    canons:     *const CanonicalRec
+    canon_ht:   *const u32
+    canon_mask: u32
+    alias_mask: u32
+    aliases:    *const AliasRec
+    alias_ht:   *const u32
+end
+
+// ============================================================================
+// Authoritative 108 Core Boot Icons (Matches std/vex core icon catalog 1:1)
+// ============================================================================
+
+region text
+
+    export function zero_bytes(dst: *u8, len: u64)
+        local i: u64 = 0
+        while i < len do
+            dst[i] = 0
+            i += 1
+        end
+    end
+
+    export function copy_bytes(dst: *u8, src: *const u8, len: u64)
+        local i: u64 = 0
+        while i < len do
+            dst[i] = src[i]
+            i += 1
+        end
+    end
+
+    export function bytes_eq(a: *const u8, alen: u64, b: *const u8, blen: u64): bool
+        if alen ~= blen then return false end
+        local i: u64 = 0
+        while i < alen do
+            if a[i] ~= b[i] then return false end
+            i += 1
+        end
+        return true
+    end
+
+    // Lexicographical unsigned ASCII compare: <0 if a<b, 0 if a==b, >0 if a>b
+    export function bytes_cmp(a: *const u8, alen: u64, b: *const u8, blen: u64): i64
+        local min_len: u64 = alen
+        if blen < min_len then min_len = blen end
+        local i: u64 = 0
+        while i < min_len do
+            local ca: u8 = a[i]
+            local cb: u8 = b[i]
+            if ca < cb then return -1 end
+            if ca > cb then return 1 end
+            i += 1
+        end
+        if alen < blen then return -1 end
+        if alen > blen then return 1 end
+        return 0
+    end
+
+    function is_valid_ascii_name(ptr: *const u8, len: u64): bool
+        if ptr == nil or len == 0 or len > 65535 then return false end
+        local i: u64 = 0
+        while i < len do
+            local ch: u8 = ptr[i]
+            if ch < 0x21 or ch > 0x7E then return false end
+            i += 1
+        end
+        return true
+    end
+
+    function fnv1a_64(ptr: *const u8, len: u64): u64
+        local h: u64 = 0xcbf29ce484222325
+        local i: u64 = 0
+        while i < len do
+            h = (h ^ (ptr[i] as u64)) * 0x100000001b3
+            i += 1
+        end
+        return h
+    end
+
+    function next_pow2_u32(min_val: u32): u32
+        local p: u32 = 16
+        while p < min_val do
+            if p >= 0x80000000 then return p end
+            p = p << 1
+        end
+        return p
+    end
+
+    function arena_init(a: *ScratchArena, base: *u8, cap: u64)
+        a.base = base
+        a.cur = 0
+        a.cap = cap
+    end
+
+    function arena_alloc(a: *ScratchArena, bytes: u64, align: u64): *u8
+        local mask: u64 = align - 1
+        local aligned: u64 = (a.cur + mask) & (~mask)
+        if aligned < a.cur then return nil end
+        local next_cur: u64 = aligned + bytes
+        if next_cur < aligned or next_cur > a.cap then return nil end
+        a.cur = next_cur
+        return &a.base[aligned]
+    end
+
+    function arena_alloc_zero(a: *ScratchArena, bytes: u64, align: u64): *u8
+        local p: *u8 = arena_alloc(a, bytes, align)
+        if p == nil then return nil end
+        zero_bytes(p, bytes)
+        return p
+    end
+
+    // Little-endian readers & writers (unaligned-safe, dual-arch portable)
+    function rd_u16(p: *const u8): u16
+        return (p[0] as u16) | ((p[1] as u16) << 8)
+    end
+
+    function rd_u32(p: *const u8): u32
+        return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+    end
+
+    function wr_u16(p: *u8, v: u16)
+        p[0] = (v & 0xFF) as u8
+        p[1] = ((v >> 8) & 0xFF) as u8
+    end
+
+    function wr_u32(p: *u8, v: u32)
+        p[0] = (v & 0xFF) as u8
+        p[1] = ((v >> 8) & 0xFF) as u8
+        p[2] = ((v >> 16) & 0xFF) as u8
+        p[3] = ((v >> 24) & 0xFF) as u8
+    end
+
+    function append_icon_lines(out: *NameSlice, cap: u32, idx_io: *u32, list: *const u8)
+        local idx: u32 = idx_io[0]
+        local pos: u64 = 0
+        while list[pos] ~= 0 and idx < cap do
+            local start: u64 = pos
+            while list[pos] ~= 0 and list[pos] ~= 10 do
+                pos += 1
+            end
+            out[idx].ptr = &list[start]
+            out[idx].len = pos - start
+            idx += 1
+            if list[pos] == 10 then pos += 1 end
+        end
+        idx_io[0] = idx
+    end
+
+    // Fills caller's NameSlice[108] array with the authoritative 108 CORE_ICONS names.
+    // Returns number of slices written (108 on success, 0 if cap < 108).
+    export function fill_core_icon_names(out: *NameSlice, cap: u32): u32
+        if out == nil or cap < CORE_ICON_COUNT then return 0 end
+        local idx: u32 = 0
+        // Symbolic UI icons (1..70)
+        append_icon_lines(out, cap, &idx, "application-x-executable-symbolic\naudio-speakers-symbolic\naudio-volume-high-symbolic\naudio-volume-muted-symbolic\ncomputer-symbolic\ndialog-error-symbolic\n")
+        append_icon_lines(out, cap, &idx, "dialog-information-symbolic\ndialog-warning-symbolic\ndisplay-brightness-symbolic\ndocument-new-symbolic\ndocument-open-recent-symbolic\ndocument-open-symbolic\n")
+        append_icon_lines(out, cap, &idx, "document-save-symbolic\ndrive-harddisk-symbolic\nedit-clear-symbolic\nedit-copy-symbolic\nedit-find-symbolic\nedit-paste-symbolic\nfolder-documents-symbolic\n")
+        append_icon_lines(out, cap, &idx, "folder-download-symbolic\nfolder-new-symbolic\nfolder-pictures-symbolic\nfolder-symbolic\ngo-down-symbolic\ngo-home-symbolic\ngo-next-symbolic\n")
+        append_icon_lines(out, cap, &idx, "go-previous-symbolic\ngo-up-symbolic\ninput-mouse-symbolic\nlist-add-symbolic\nlist-remove-symbolic\nmultitasking-view-symbolic\nnetwork-offline-symbolic\n")
+        append_icon_lines(out, cap, &idx, "network-wired-symbolic\nnetwork-wireless-signal-excellent-symbolic\nnotification-disabled-symbolic\nnotification-new-symbolic\nnotification-symbolic\n")
+        append_icon_lines(out, cap, &idx, "object-select-symbolic\nopen-menu-symbolic\npan-down-symbolic\npan-end-symbolic\npan-start-symbolic\npan-up-symbolic\npane-hide-symbolic\npane-show-symbolic\n")
+        append_icon_lines(out, cap, &idx, "preferences-system-symbolic\nprocess-stop-symbolic\nsystem-lock-screen-symbolic\nsystem-log-out-symbolic\nsystem-reboot-symbolic\nsystem-restart-symbolic\n")
+        append_icon_lines(out, cap, &idx, "system-search-symbolic\nsystem-shutdown-symbolic\ntab-new-symbolic\ntext-x-generic-symbolic\nuser-home-symbolic\nuser-trash-symbolic\nview-grid-symbolic\n")
+        append_icon_lines(out, cap, &idx, "view-list-symbolic\nview-more-symbolic\nview-paged-symbolic\nview-refresh-symbolic\nweather-clear-night-symbolic\nwindow-close-symbolic\n")
+        append_icon_lines(out, cap, &idx, "window-maximize-symbolic\nwindow-minimize-symbolic\nwindow-restore-symbolic\nzoom-in-symbolic\nzoom-out-symbolic\n")
+        // Full-color desktop & app icons (71..103)
+        append_icon_lines(out, cap, &idx, "accessories-calculator\naccessories-text-editor\napplication-default-icon\napplication-x-executable\napplications-development\napplications-system\ncomputer\n")
+        append_icon_lines(out, cap, &idx, "dialog-error\ndialog-information\ndialog-warning\ndrive-harddisk\nfolder\nfolder-documents\nfolder-download\ninternet-mail\nmultimedia-photo-viewer\n")
+        append_icon_lines(out, cap, &idx, "multitasking-view\noffice-calendar\npreferences-desktop\npreferences-desktop-display\npreferences-desktop-wallpaper\npreferences-system\n")
+        append_icon_lines(out, cap, &idx, "preferences-system-network\npreferences-system-time\nsystem-file-manager\nsystem-software-install\ntext-x-generic\ntext-x-script\n")
+        append_icon_lines(out, cap, &idx, "user-home\nuser-trash\nuser-trash-full\nutilities-terminal\nweb-browser\n")
+        // Core vector cursors (104..108)
+        append_icon_lines(out, cap, &idx, "cursor-default\ncursor-pointer\ncursor-progress\ncursor-text\ncursor-wait\n")
+        return idx
+    end
+
+    // ========================================================================
+    // Castagnoli CRC32C Over VPK2 (Zero Input Mutation — RO-VmObj Safe!)
+    // ========================================================================
+
+    export function compute_vpk2_crc32c(pack_ptr: *const u8, pack_len: u64): u32
+        if pack_ptr == nil or pack_len < VPK2_HEADER_SIZE then return 0 end
+        local zeros: [4]u8
+        zeros[0] = 0
+        zeros[1] = 0
+        zeros[2] = 0
+        zeros[3] = 0
+        local c: u32 = crc32c.update(0, pack_ptr, 28 as usize)
+        c = crc32c.update(c, &zeros[0], 4 as usize)
+        if pack_len > 32 then
+            c = crc32c.update(c, &pack_ptr[32], (pack_len - 32) as usize)
+        end
+        return c
+    end
+
+    // ========================================================================
+    // VPK2 Archive Verifier (CRC32C + Sort Order + Deflate + Real std/vex/vex.asm validate)
+    // ========================================================================
+
+    function hash_payload_key(kind: u8, p_off: u32, p_len: u32): u64
+        local k: u64 = ((kind as u64) << 56) | ((p_off as u64) << 24) | (p_len as u64)
+        k = (k ^ (k >> 30)) * 0xbf58476d1ce4e5b9
+        k = (k ^ (k >> 27)) * 0x94d049bb133111eb
+        return k ^ (k >> 31)
+    end
+
+    export function verify_vpk2(pack_ptr: *const u8, pack_len: u64, scratch: *u8, scratch_cap: u64, out_stats: *Vpk2Stats): u64
+        if out_stats ~= nil then
+            zero_bytes(out_stats as *u8, sizeof(Vpk2Stats) as u64)
+        end
+        if pack_ptr == nil or scratch == nil then return ERR_INVALID_ARG end
+        if pack_len < VPK2_HEADER_SIZE then return ERR_TRUNCATED end
+        if pack_len > MAX_PACK_BYTES then return ERR_LIMIT end
+
+        local magic: u32 = rd_u32(&pack_ptr[0])
+        if magic ~= VPK2_MAGIC then return ERR_BAD_MAGIC end
+        local version: u16 = rd_u16(&pack_ptr[4])
+        if version ~= VPK2_VERSION then return ERR_BAD_VERSION end
+        local hflags: u16 = rd_u16(&pack_ptr[6])
+        if hflags ~= 0 then return ERR_BAD_HEADER end
+
+        local count: u32 = rd_u32(&pack_ptr[8])
+        local strings_off: u32 = rd_u32(&pack_ptr[12])
+        local strings_len: u32 = rd_u32(&pack_ptr[16])
+        local payloads_off: u32 = rd_u32(&pack_ptr[20])
+        local total_bytes: u32 = rd_u32(&pack_ptr[24])
+        local stored_crc: u32 = rd_u32(&pack_ptr[28])
+
+        if (total_bytes as u64) ~= pack_len then return ERR_BAD_HEADER end
+        if count > MAX_ENTRIES then return ERR_LIMIT end
+
+        local expected_str_off: u64 = VPK2_HEADER_SIZE + (count as u64) * VPK2_ENTRY_SIZE
+        if (strings_off as u64) ~= expected_str_off then return ERR_BAD_HEADER end
+        if (payloads_off & 3) ~= 0 then return ERR_BAD_HEADER end
+
+        local str_end: u64 = (strings_off as u64) + (strings_len as u64)
+        if str_end < (strings_off as u64) or str_end > (payloads_off as u64) then return ERR_BAD_HEADER end
+        if (payloads_off as u64) > (total_bytes as u64) then return ERR_BAD_HEADER end
+
+        local calc_crc: u32 = compute_vpk2_crc32c(pack_ptr, pack_len)
+        if calc_crc ~= stored_crc then return ERR_BAD_CRC end
+
+        // Carve scratch: deflate_scratch (8 KiB) + inflate_buf (256 KiB) + validated payload hash table
+        local arena: ScratchArena
+        arena_init(&arena, scratch, scratch_cap)
+        local def_scratch: *u8 = arena_alloc(&arena, deflate.DEFLATE_SCRATCH_BYTES as u64, 8)
+        local inf_buf: *u8 = arena_alloc(&arena, MAX_SOURCE_BYTES, 8)
+        local ht_cap: u32 = next_pow2_u32(count * 2 + 16)
+        local ht: *VerifiedPayloadSlot = arena_alloc_zero(&arena, (ht_cap as u64) * (sizeof(VerifiedPayloadSlot) as u64), 8) as *VerifiedPayloadSlot
+        if def_scratch == nil or inf_buf == nil or ht == nil then
+            return ERR_SCRATCH_TOO_SMALL
+        end
+        local ht_mask: u32 = ht_cap - 1
+
+        local prev_name_ptr: *const u8 = nil
+        local prev_name_len: u64 = 0
+
+        local unique_payloads: u32 = 0
+        local dedup_hits: u32 = 0
+        local sym_count: u32 = 0
+        local col_count: u32 = 0
+        local comp_count: u32 = 0
+        local unique_raw_bytes: u64 = 0
+
+        local i: u32 = 0
+        while i < count do
+            local ep: *const u8 = &pack_ptr[VPK2_HEADER_SIZE + (i as u64) * VPK2_ENTRY_SIZE]
+            local name_off: u32 = rd_u32(&ep[0])
+            local name_len: u16 = rd_u16(&ep[4])
+            local kind: u8 = ep[6]
+            local eflags: u8 = ep[7]
+            local p_off: u32 = rd_u32(&ep[8])
+            local p_len: u32 = rd_u32(&ep[12])
+            local raw_len: u32 = rd_u32(&ep[16])
+            local nominal: u16 = rd_u16(&ep[20])
+            local res: u16 = rd_u16(&ep[22])
+
+            if res ~= 0 then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            if name_len == 0 then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            local name_end: u64 = (name_off as u64) + (name_len as u64)
+            if name_end >= (strings_len as u64) then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            local name_ptr: *const u8 = &pack_ptr[(strings_off as u64) + (name_off as u64)]
+            if name_ptr[name_len as u64] ~= 0 then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            if not is_valid_ascii_name(name_ptr, name_len as u64) then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+
+            if prev_name_ptr ~= nil then
+                if bytes_cmp(prev_name_ptr, prev_name_len, name_ptr, name_len as u64) >= 0 then
+                    if out_stats ~= nil then out_stats.failed_index = i end
+                    return ERR_UNSORTED
+                end
+            end
+            prev_name_ptr = name_ptr
+            prev_name_len = name_len as u64
+
+            if eflags == FLAG_SYMBOLIC then
+                sym_count += 1
+            elseif eflags == FLAG_COLOR then
+                col_count += 1
+            else
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+
+            if nominal == 0 then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            if (p_off & 3) ~= 0 then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+
+            local pay_start: u64 = (payloads_off as u64) + (p_off as u64)
+            local pay_end: u64 = pay_start + (p_len as u64)
+            if pay_start < (payloads_off as u64) or pay_end < pay_start or pay_end > (total_bytes as u64) then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+
+            if kind == KIND_DEFLATE_VEX then
+                comp_count += 1
+            elseif kind ~= KIND_RAW_VEX then
+                if out_stats ~= nil then out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+
+            // Lookup (kind, p_off, p_len) in validated payload hash table
+            local slot_idx: u32 = (hash_payload_key(kind, p_off, p_len) as u32) & ht_mask
+            local found: bool = false
+            while ht[slot_idx].used ~= 0 do
+                if ht[slot_idx].kind == kind and ht[slot_idx].payload_off == p_off and ht[slot_idx].payload_len == p_len then
+                    if ht[slot_idx].raw_len ~= raw_len then
+                        if out_stats ~= nil then out_stats.failed_index = i end
+                        return ERR_BAD_ENTRY
+                    end
+                    found = true
+                    dedup_hits += 1
+                    break
+                end
+                slot_idx = (slot_idx + 1) & ht_mask
+            end
+
+            if not found then
+                local pay_ptr: *const u8 = &pack_ptr[pay_start]
+                local vex_ptr: *const u8 = pay_ptr
+                local vex_len: u64 = raw_len as u64
+
+                if kind == KIND_RAW_VEX then
+                    if p_len ~= raw_len then
+                        if out_stats ~= nil then out_stats.failed_index = i end
+                        return ERR_BAD_ENTRY
+                    end
+                else
+                    if vex_len == 0 or vex_len > MAX_SOURCE_BYTES then
+                        if out_stats ~= nil then out_stats.failed_index = i end
+                        return ERR_BAD_DEFLATE
+                    end
+                    local inf_len, inf_ok = deflate.decompress(pay_ptr, p_len as usize, inf_buf, MAX_SOURCE_BYTES as usize, def_scratch)
+                    if not inf_ok or (inf_len as u64) ~= vex_len then
+                        if out_stats ~= nil then out_stats.failed_index = i end
+                        return ERR_BAD_DEFLATE
+                    end
+                    vex_ptr = inf_buf
+                end
+
+                local diag: vec.Diagnostic
+                local verr: u64 = vec.validate(vex_ptr, vex_len, &diag)
+                if verr ~= vec.ERR_OK then
+                    if out_stats ~= nil then
+                        out_stats.diag_line = diag.line
+                        out_stats.diag_col = diag.column
+                        out_stats.failed_index = i
+                    end
+                    return ERR_BAD_VEX
+                end
+
+                ht[slot_idx].payload_off = p_off
+                ht[slot_idx].payload_len = p_len
+                ht[slot_idx].raw_len = raw_len
+                ht[slot_idx].kind = kind
+                ht[slot_idx].used = 1
+                unique_payloads += 1
+                unique_raw_bytes += vex_len
+            end
+
+            i += 1
+        end
+
+        if out_stats ~= nil then
+            out_stats.entry_count = count
+            out_stats.unique_payloads = unique_payloads
+            out_stats.alias_count = 0
+            out_stats.dedup_hits = dedup_hits
+            out_stats.symbolic_count = sym_count
+            out_stats.color_count = col_count
+            out_stats.compressed_count = comp_count
+            out_stats.crc32c = stored_crc
+            out_stats.unique_raw_bytes = unique_raw_bytes
+            out_stats.pack_bytes = pack_len
+        end
+        return OK
+    end
+
+    // ========================================================================
+    // Self-Contained Alias TOML Parser (Zero FP/SIMD, Zero OS Imports)
+    // Supports `[symbolic]` / `[color]` tables and `key = "target"` string
+    // entries with bare or quoted keys, basic/literal strings, and comments.
+    // ========================================================================
+
+    // Scans a quoted TOML string ("..." or '...') starting at *pos_io.
+    // Returns (slice_ptr, slice_len) where slice_ptr == nil on failure. Advances *pos_io past closing quote.
+    function scan_toml_quoted(src: *const u8, len: u64, pos_io: *u64): (*const u8, u64)
+        local pos: u64 = pos_io[0]
+        if pos >= len then return nil, 0 end
+        local q: u8 = src[pos]
+        if q ~= 34 and q ~= 39 then return nil, 0 end
+        local is_basic: bool = (q == 34)
+        pos += 1
+        local start: u64 = pos
+        while pos < len do
+            local ch: u8 = src[pos]
+            if ch == q then
+                local slen: u64 = pos - start
+                pos_io[0] = pos + 1
+                return &src[start], slen
+            elseif ch == 10 or ch == 13 then
+                return nil, 0
+            elseif is_basic and ch == 92 then
+                pos += 2
+                if pos > len then return nil, 0 end
+            else
+                pos += 1
+            end
+        end
+        return nil, 0
+    end
+
+    function hex_nibble(c: u8): i64
+        if c >= 48 and c <= 57 then return (c - 48) as i64 end
+        if c >= 65 and c <= 70 then return (c - 55) as i64 end
+        if c >= 97 and c <= 102 then return (c - 87) as i64 end
+        return -1
+    end
+
+    function append_utf8(dst: *u8, cap: u64, out_io: *u64, cp: u64): bool
+        local n: u64 = out_io[0]
+        if cp < 0x80 then
+            if n + 1 > cap then return false end
+            dst[n] = cp as u8
+            out_io[0] = n + 1
+            return true
+        elseif cp < 0x800 then
+            if n + 2 > cap then return false end
+            dst[n] = (0xC0 | ((cp >> 6) & 0x1F)) as u8
+            dst[n + 1] = (0x80 | (cp & 0x3F)) as u8
+            out_io[0] = n + 2
+            return true
+        elseif cp < 0x10000 then
+            if n + 3 > cap then return false end
+            dst[n] = (0xE0 | ((cp >> 12) & 0x0F)) as u8
+            dst[n + 1] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+            dst[n + 2] = (0x80 | (cp & 0x3F)) as u8
+            out_io[0] = n + 3
+            return true
+        elseif cp <= 0x10FFFF then
+            if n + 4 > cap then return false end
+            dst[n] = (0xF0 | ((cp >> 18) & 0x07)) as u8
+            dst[n + 1] = (0x80 | ((cp >> 12) & 0x3F)) as u8
+            dst[n + 2] = (0x80 | ((cp >> 6) & 0x3F)) as u8
+            dst[n + 3] = (0x80 | (cp & 0x3F)) as u8
+            out_io[0] = n + 4
+            return true
+        end
+        return false
+    end
+
+    // Decodes TOML v1.0 basic string escapes: \", \\, \b, \f, \n, \r, \t, \uXXXX, \UXXXXXXXX.
+    function unescape_basic(src: *const u8, len: u64, dst: *u8, cap: u64): (u64, bool)
+        local out_n: u64 = 0
+        local i: u64 = 0
+        while i < len do
+            local cb: u8 = src[i]
+            i += 1
+            if cb == 92 then
+                if i >= len then return 0, false end
+                local esc: u8 = src[i]
+                i += 1
+                if esc == 34 or esc == 92 then
+                    cb = esc
+                elseif esc == 98 then
+                    cb = 8
+                elseif esc == 102 then
+                    cb = 12
+                elseif esc == 110 then
+                    cb = 10
+                elseif esc == 114 then
+                    cb = 13
+                elseif esc == 116 then
+                    cb = 9
+                elseif esc == 117 or esc == 85 then
+                    local ndig: u64 = 4
+                    if esc == 85 then ndig = 8 end
+                    if i + ndig > len then return 0, false end
+                    local cp: u64 = 0
+                    local k: u64 = 0
+                    while k < ndig do
+                        local hv: i64 = hex_nibble(src[i + k])
+                        if hv < 0 then return 0, false end
+                        cp = (cp << 4) | (hv as u64)
+                        k += 1
+                    end
+                    i += ndig
+                    if cp > 0x10FFFF or (cp >= 0xD800 and cp <= 0xDFFF) then return 0, false end
+                    if not append_utf8(dst, cap, &out_n, cp) then return 0, false end
+                    continue
+                else
+                    return 0, false
+                end
+            end
+            if out_n >= cap then return 0, false end
+            dst[out_n] = cb
+            out_n += 1
+        end
+        return out_n, true
+    end
+
+    // Copies or unescapes a TOML token into dst[0..cap).
+    function decode_toml_token(tok_ptr: *const u8, tok_len: u64, is_basic: bool, dst: *u8, cap: u64): (u64, bool)
+        if is_basic then
+            local out_u, ok = unescape_basic(tok_ptr, tok_len, dst, cap)
+            return out_u, ok
+        end
+        if tok_len > cap then return 0, false end
+        copy_bytes(dst, tok_ptr, tok_len)
+        return tok_len, true
+    end
+
+    // Consumes trailing horizontal whitespace, optional comment, and line ending at *pos_io.
+    function toml_finish_line(src: *const u8, len: u64, pos_io: *u64, line_io: *u64): bool
+        local pos: u64 = pos_io[0]
+        local ln: u64 = line_io[0]
+        while pos < len and (src[pos] == 32 or src[pos] == 9) do pos += 1 end
+        if pos < len then
+            local ch: u8 = src[pos]
+            if ch == 35 then
+                while pos < len and src[pos] ~= 10 do pos += 1 end
+            elseif ch == 10 then
+                pos += 1
+                ln += 1
+            elseif ch == 13 then
+                if pos + 1 < len and src[pos + 1] == 10 then
+                    pos += 2
+                    ln += 1
+                else
+                    return false
+                end
+            else
+                return false
+            end
+        end
+        pos_io[0] = pos
+        line_io[0] = ln
+        return true
+    end
+
+    // ========================================================================
+    // Hash Table Lookup Helpers & In-Place Iterative Heapsort
+    // ========================================================================
+
+    function find_canonical(recs: *const CanonicalRec, ht: *const u32, ht_mask: u32, name_ptr: *const u8, name_len: u64, h: u64): i64
+        local slot: u32 = (h as u32) & ht_mask
+        while ht[slot] ~= 0 do
+            local idx: u32 = ht[slot] - 1
+            if recs[idx].name_hash == h and bytes_eq(recs[idx].name_ptr, recs[idx].name_len as u64, name_ptr, name_len) then
+                return idx as i64
+            end
+            slot = (slot + 1) & ht_mask
+        end
+        return -1
+    end
+
+    function find_alias(recs: *const AliasRec, ht: *const u32, ht_mask: u32, name_ptr: *const u8, name_len: u64, h: u64): i64
+        local slot: u32 = (h as u32) & ht_mask
+        while ht[slot] ~= 0 do
+            local idx: u32 = ht[slot] - 1
+            if recs[idx].alias_hash == h and bytes_eq(recs[idx].alias_ptr, recs[idx].alias_len as u64, name_ptr, name_len) then
+                return idx as i64
+            end
+            slot = (slot + 1) & ht_mask
+        end
+        return -1
+    end
+
+    // Resolves an alias chain (up to MAX_ALIAS_DEPTH) to a canonical index.
+    // Returns (canonical_idx, err).
+    function resolve_alias_chain(idx: *const PackIndex, start_name: *const u8, start_len: u64, expected_flag: u8): (i64, u64)
+        local cur_ptr: *const u8 = start_name
+        local cur_len: u64 = start_len
+        local depth: u32 = 0
+        while depth <= MAX_ALIAS_DEPTH do
+            local h: u64 = fnv1a_64(cur_ptr, cur_len)
+            local aidx: i64 = find_alias(idx.aliases, idx.alias_ht, idx.alias_mask, cur_ptr, cur_len, h)
+            if aidx < 0 then
+                local cidx: i64 = find_canonical(idx.canons, idx.canon_ht, idx.canon_mask, cur_ptr, cur_len, h)
+                if cidx < 0 then return -1, ERR_BAD_ALIAS end
+                if idx.canons[cidx as u32].flags ~= expected_flag then return -1, ERR_BAD_ALIAS end
+                return cidx, OK
+            end
+            cur_ptr = idx.aliases[aidx as u32].target_ptr
+            cur_len = idx.aliases[aidx as u32].target_len as u64
+            depth += 1
+        end
+        return -1, ERR_ALIAS_CYCLE
+    end
+
+    function swap_pack_records(recs: *PackRecord, a: u32, b: u32)
+        if a == b then return end
+        local p_np: *const u8 = recs[a].name_ptr
+        local p_nl: u32 = recs[a].name_len
+        local p_fl: u8 = recs[a].flags
+        local p_nm: u16 = recs[a].nominal_size
+        local p_dp: *const u8 = recs[a].data_ptr
+        local p_dl: u32 = recs[a].data_len
+        local p_ch: u64 = recs[a].content_hash
+
+        recs[a].name_ptr = recs[b].name_ptr
+        recs[a].name_len = recs[b].name_len
+        recs[a].flags = recs[b].flags
+        recs[a].nominal_size = recs[b].nominal_size
+        recs[a].data_ptr = recs[b].data_ptr
+        recs[a].data_len = recs[b].data_len
+        recs[a].content_hash = recs[b].content_hash
+
+        recs[b].name_ptr = p_np
+        recs[b].name_len = p_nl
+        recs[b].flags = p_fl
+        recs[b].nominal_size = p_nm
+        recs[b].data_ptr = p_dp
+        recs[b].data_len = p_dl
+        recs[b].content_hash = p_ch
+    end
+
+    function sift_down_records(recs: *PackRecord, start: u32, end_idx: u32)
+        local root: u32 = start
+        while true do
+            local child: u32 = root * 2 + 1
+            if child > end_idx then break end
+            local swap_idx: u32 = root
+            if bytes_cmp(recs[swap_idx].name_ptr, recs[swap_idx].name_len as u64, recs[child].name_ptr, recs[child].name_len as u64) < 0 then
+                swap_idx = child
+            end
+            if child + 1 <= end_idx then
+                if bytes_cmp(recs[swap_idx].name_ptr, recs[swap_idx].name_len as u64, recs[child + 1].name_ptr, recs[child + 1].name_len as u64) < 0 then
+                    swap_idx = child + 1
+                end
+            end
+            if swap_idx == root then break end
+            swap_pack_records(recs, root, swap_idx)
+            root = swap_idx
+        end
+    end
+
+    function sort_pack_records(recs: *PackRecord, count: u32)
+        if count < 2 then return end
+        local start: i64 = ((count - 2) >> 1) as i64
+        while start >= 0 do
+            sift_down_records(recs, start as u32, count - 1)
+            start -= 1
+        end
+        local end_idx: u32 = count - 1
+        while end_idx > 0 do
+            swap_pack_records(recs, end_idx, 0)
+            end_idx -= 1
+            sift_down_records(recs, 0, end_idx)
+        end
+    end
+
+    // ========================================================================
+    // VPK2 Compiler (Validate + Inspect + Alias Resolve + Deduplicate + Deflate + CRC32C + Self-Verify)
+    // ========================================================================
+
+    export function pack_vpk2(params: *PackParams): u64
+        if params == nil then return ERR_INVALID_ARG end
+        if params.out_stats ~= nil then
+            zero_bytes(params.out_stats as *u8, sizeof(Vpk2Stats) as u64)
+        end
+        if params.out_len ~= nil then
+            params.out_len[0] = 0
+        end
+        if params.items == nil or params.item_count == 0 or params.out_buf == nil or params.out_len == nil or params.scratch == nil then
+            return ERR_INVALID_ARG
+        end
+        if params.item_count > MAX_ENTRIES then return ERR_LIMIT end
+        if params.only_names ~= nil and params.only_count == 0 then return ERR_INVALID_ARG end
+        if params.only_count > MAX_ENTRIES then return ERR_LIMIT end
+
+        local arena: ScratchArena
+        arena_init(&arena, params.scratch, params.scratch_cap)
+
+        // 1. Validate & inspect every canonical .vex icon using REAL std/vex/vex.asm validate + inspect
+        local item_count: u32 = params.item_count
+        local canon_ht_cap: u32 = next_pow2_u32(item_count * 2 + 16)
+        local canon_ht_mask: u32 = canon_ht_cap - 1
+        local canons: *CanonicalRec = arena_alloc_zero(&arena, (item_count as u64) * (sizeof(CanonicalRec) as u64), 8) as *CanonicalRec
+        local canon_ht: *u32 = arena_alloc_zero(&arena, (canon_ht_cap as u64) * 4, 4) as *u32
+        if canons == nil or canon_ht == nil then return ERR_SCRATCH_TOO_SMALL end
+
+        local i: u32 = 0
+        while i < item_count do
+            local inp: *const IconInput = &params.items[i]
+            if not is_valid_ascii_name(inp.name_ptr, inp.name_len as u64) then
+                if params.out_stats ~= nil then params.out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            if inp.flags ~= FLAG_SYMBOLIC and inp.flags ~= FLAG_COLOR then
+                if params.out_stats ~= nil then params.out_stats.failed_index = i end
+                return ERR_BAD_ENTRY
+            end
+            if inp.data_ptr == nil or inp.data_len == 0 or (inp.data_len as u64) > MAX_SOURCE_BYTES then
+                if params.out_stats ~= nil then params.out_stats.failed_index = i end
+                return ERR_BAD_VEX
+            end
+
+            local nh: u64 = fnv1a_64(inp.name_ptr, inp.name_len as u64)
+            if find_canonical(canons, canon_ht, canon_ht_mask, inp.name_ptr, inp.name_len as u64, nh) >= 0 then
+                if params.out_stats ~= nil then params.out_stats.failed_index = i end
+                return ERR_DUPLICATE_NAME
+            end
+
+            local diag: vec.Diagnostic
+            local verr: u64 = vec.validate(inp.data_ptr, inp.data_len as u64, &diag)
+            if verr ~= vec.ERR_OK then
+                if params.out_stats ~= nil then
+                    params.out_stats.diag_line = diag.line
+                    params.out_stats.diag_col = diag.column
+                    params.out_stats.failed_index = i
+                end
+                return ERR_BAD_VEX
+            end
+
+            local rspec: vec.RenderSpec = {
+                src_ptr = inp.data_ptr as u64,
+                src_len = inp.data_len as u64,
+                out_diag = (&diag) as u64,
+                ..0,
+            }
+            local info: vec.DocumentInfo
+            local ierr: u64 = vec.inspect(&rspec, &info)
+            if ierr ~= vec.ERR_OK then
+                if params.out_stats ~= nil then
+                    params.out_stats.diag_line = diag.line
+                    params.out_stats.diag_col = diag.column
+                    params.out_stats.failed_index = i
+                end
+                return ERR_BAD_VEX
+            end
+
+            local max_q16: i64 = info.canvas_w_q16
+            if info.canvas_h_q16 > max_q16 then max_q16 = info.canvas_h_q16 end
+            local nom_i64: i64 = (max_q16 + 32768) >> 16
+            if nom_i64 < 1 then nom_i64 = 1 end
+            if nom_i64 > 65535 then nom_i64 = 65535 end
+
+            canons[i].name_ptr = inp.name_ptr
+            canons[i].name_len = inp.name_len
+            canons[i].flags = inp.flags
+            canons[i].nominal_size = nom_i64 as u16
+            canons[i].data_ptr = inp.data_ptr
+            canons[i].data_len = inp.data_len
+            canons[i].name_hash = nh
+
+            local slot: u32 = (nh as u32) & canon_ht_mask
+            while canon_ht[slot] ~= 0 do slot = (slot + 1) & canon_ht_mask end
+            canon_ht[slot] = i + 1
+
+            i += 1
+        end
+
+        // 2. Parse optional aliases.toml via self-contained scalar TOML parser
+        local max_aliases: u32 = MAX_ENTRIES
+        local alias_ht_cap: u32 = 32768 // power of 2 >= 2 * MAX_ENTRIES
+        local alias_ht_mask: u32 = alias_ht_cap - 1
+        local aliases: *AliasRec = arena_alloc_zero(&arena, (max_aliases as u64) * (sizeof(AliasRec) as u64), 8) as *AliasRec
+        local alias_ht: *u32 = arena_alloc_zero(&arena, (alias_ht_cap as u64) * 4, 4) as *u32
+        if aliases == nil or alias_ht == nil then return ERR_SCRATCH_TOO_SMALL end
+
+        local parsed_aliases: u32 = 0
+        local alias_str_pos: u64 = 0
+
+        if params.aliases_toml ~= nil and params.aliases_len > 0 then
+            local alen: u64 = params.aliases_len
+            if alen > MAX_PACK_BYTES then return ERR_BAD_TOML end
+            local alias_str_cap: u64 = alen + 256
+            local alias_str_buf: *u8 = arena_alloc(&arena, alias_str_cap, 8)
+            if alias_str_buf == nil then return ERR_SCRATCH_TOO_SMALL end
+
+            local cur_section_flag: u8 = 0
+            local apos: u64 = 0
+            local aline: u64 = 1
+
+            while apos < alen do
+                while apos < alen and (params.aliases_toml[apos] == 32 or params.aliases_toml[apos] == 9) do apos += 1 end
+                if apos >= alen then break end
+                local ch0: u8 = params.aliases_toml[apos]
+                if ch0 == 10 then
+                    apos += 1
+                    aline += 1
+                elseif ch0 == 13 then
+                    if apos + 1 < alen and params.aliases_toml[apos + 1] == 10 then
+                        apos += 2
+                        aline += 1
+                    else
+                        if params.out_stats ~= nil then params.out_stats.diag_line = aline as u32 end
+                        return ERR_BAD_TOML
+                    end
+                elseif ch0 == 35 then
+                    while apos < alen and params.aliases_toml[apos] ~= 10 do apos += 1 end
+                else
+                    local line_no: u64 = aline
+                    if ch0 == 91 then // '[' -> [symbolic] or [color]
+                        apos += 1
+                        while apos < alen and (params.aliases_toml[apos] == 32 or params.aliases_toml[apos] == 9) do apos += 1 end
+                        if apos >= alen then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        local tptr: *const u8 = nil
+                        local tlen: u64 = 0
+                        local tq: u8 = params.aliases_toml[apos]
+                        if tq == 34 or tq == 39 then
+                            local tp1, tl1 = scan_toml_quoted(params.aliases_toml, alen, &apos)
+                            tptr = tp1
+                            tlen = tl1
+                        else
+                            local tstart: u64 = apos
+                            while apos < alen do
+                                local tc0: u8 = params.aliases_toml[apos]
+                                if tc0 == 93 or tc0 == 32 or tc0 == 9 or tc0 == 10 or tc0 == 13 or tc0 == 35 then break end
+                                apos += 1
+                            end
+                            tptr = &params.aliases_toml[tstart]
+                            tlen = apos - tstart
+                        end
+                        while apos < alen and (params.aliases_toml[apos] == 32 or params.aliases_toml[apos] == 9) do apos += 1 end
+                        if tptr == nil or tlen == 0 or apos >= alen or params.aliases_toml[apos] ~= 93 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        apos += 1
+                        if not toml_finish_line(params.aliases_toml, alen, &apos, &aline) then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        if bytes_eq(tptr, tlen, "symbolic", 8) then
+                            cur_section_flag = FLAG_SYMBOLIC
+                        elseif bytes_eq(tptr, tlen, "color", 5) then
+                            cur_section_flag = FLAG_COLOR
+                        else
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                    else // key = "target"
+                        local kptr: *const u8 = nil
+                        local klen: u64 = 0
+                        local k_basic: bool = false
+                        if ch0 == 34 or ch0 == 39 then
+                            k_basic = (ch0 == 34)
+                            local kp1, kl1 = scan_toml_quoted(params.aliases_toml, alen, &apos)
+                            kptr = kp1
+                            klen = kl1
+                        else
+                            local kstart: u64 = apos
+                            while apos < alen do
+                                local kc: u8 = params.aliases_toml[apos]
+                                if kc == 61 or kc == 32 or kc == 9 or kc == 10 or kc == 13 or kc == 35 then break end
+                                apos += 1
+                            end
+                            kptr = &params.aliases_toml[kstart]
+                            klen = apos - kstart
+                        end
+                        while apos < alen and (params.aliases_toml[apos] == 32 or params.aliases_toml[apos] == 9) do apos += 1 end
+                        if kptr == nil or klen == 0 or apos >= alen or params.aliases_toml[apos] ~= 61 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        apos += 1
+                        while apos < alen and (params.aliases_toml[apos] == 32 or params.aliases_toml[apos] == 9) do apos += 1 end
+                        if apos >= alen then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        local vq: u8 = params.aliases_toml[apos]
+                        if vq ~= 34 and vq ~= 39 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        local v_basic: bool = (vq == 34)
+                        local vptr, vlen = scan_toml_quoted(params.aliases_toml, alen, &apos)
+                        if vptr == nil or vlen == 0 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        if not toml_finish_line(params.aliases_toml, alen, &apos, &aline) then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        if cur_section_flag == 0 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        if parsed_aliases >= max_aliases then return ERR_LIMIT end
+
+                        local k_dst: *u8 = &alias_str_buf[alias_str_pos]
+                        local k_rem: u64 = alias_str_cap - alias_str_pos
+                        local k_len, k_ok = decode_toml_token(kptr, klen, k_basic, k_dst, k_rem)
+                        if not k_ok or not is_valid_ascii_name(k_dst, k_len) then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        alias_str_pos += k_len
+
+                        local v_dst: *u8 = &alias_str_buf[alias_str_pos]
+                        local v_rem: u64 = alias_str_cap - alias_str_pos
+                        local v_len, v_ok = decode_toml_token(vptr, vlen, v_basic, v_dst, v_rem)
+                        if not v_ok or not is_valid_ascii_name(v_dst, v_len) then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_BAD_TOML
+                        end
+                        alias_str_pos += v_len
+
+                        local ah: u64 = fnv1a_64(k_dst, k_len)
+                        if find_alias(aliases, alias_ht, alias_ht_mask, k_dst, k_len, ah) >= 0 then
+                            if params.out_stats ~= nil then params.out_stats.diag_line = line_no as u32 end
+                            return ERR_DUPLICATE_NAME
+                        end
+
+                        aliases[parsed_aliases].alias_ptr = k_dst
+                        aliases[parsed_aliases].alias_len = k_len as u32
+                        aliases[parsed_aliases].flags = cur_section_flag
+                        aliases[parsed_aliases].target_ptr = v_dst
+                        aliases[parsed_aliases].target_len = v_len as u32
+                        aliases[parsed_aliases].alias_hash = ah
+
+                        local aslot: u32 = (ah as u32) & alias_ht_mask
+                        while alias_ht[aslot] ~= 0 do aslot = (aslot + 1) & alias_ht_mask end
+                        alias_ht[aslot] = parsed_aliases + 1
+                        parsed_aliases += 1
+                    end
+                end
+            end
+        end
+
+        // 3. Assemble final PackRecord list (full catalog or filtered only_names)
+        local pindex: PackIndex = {
+            canons = canons,
+            canon_ht = canon_ht,
+            canon_mask = canon_ht_mask,
+            alias_mask = alias_ht_mask,
+            aliases = aliases,
+            alias_ht = alias_ht,
+        }
+        local max_records: u32 = item_count + parsed_aliases
+        if params.only_names ~= nil then
+            max_records = params.only_count
+        end
+        if max_records == 0 or max_records > MAX_ENTRIES then return ERR_LIMIT end
+
+        local records: *PackRecord = arena_alloc_zero(&arena, (max_records as u64) * (sizeof(PackRecord) as u64), 8) as *PackRecord
+        if records == nil then return ERR_SCRATCH_TOO_SMALL end
+
+        local rec_count: u32 = 0
+        local used_aliases: u32 = 0
+
+        if params.only_names ~= nil then
+            local k: u32 = 0
+            while k < params.only_count do
+                local nptr: *const u8 = params.only_names[k].ptr
+                local nlen: u64 = params.only_names[k].len
+                if not is_valid_ascii_name(nptr, nlen) then
+                    if params.out_stats ~= nil then params.out_stats.failed_index = k end
+                    return ERR_INVALID_ARG
+                end
+                local nh: u64 = fnv1a_64(nptr, nlen)
+                local cidx: i64 = find_canonical(canons, canon_ht, canon_ht_mask, nptr, nlen, nh)
+                if cidx >= 0 then
+                    local c: *const CanonicalRec = &canons[cidx as u32]
+                    records[rec_count].name_ptr = c.name_ptr
+                    records[rec_count].name_len = c.name_len
+                    records[rec_count].flags = c.flags
+                    records[rec_count].nominal_size = c.nominal_size
+                    records[rec_count].data_ptr = c.data_ptr
+                    records[rec_count].data_len = c.data_len
+                    records[rec_count].content_hash = fnv1a_64(c.data_ptr, c.data_len as u64)
+                    rec_count += 1
+                else
+                    local aidx: i64 = find_alias(aliases, alias_ht, alias_ht_mask, nptr, nlen, nh)
+                    if aidx < 0 then
+                        if params.out_stats ~= nil then params.out_stats.failed_index = k end
+                        return ERR_BAD_ALIAS
+                    end
+                    local af: u8 = aliases[aidx as u32].flags
+                    local resolved_cidx, rerr = resolve_alias_chain(&pindex, nptr, nlen, af)
+                    if rerr ~= OK then
+                        if params.out_stats ~= nil then params.out_stats.failed_index = k end
+                        return rerr
+                    end
+                    local c: *const CanonicalRec = &canons[resolved_cidx as u32]
+                    records[rec_count].name_ptr = nptr
+                    records[rec_count].name_len = nlen as u32
+                    records[rec_count].flags = af
+                    records[rec_count].nominal_size = c.nominal_size
+                    records[rec_count].data_ptr = c.data_ptr
+                    records[rec_count].data_len = c.data_len
+                    records[rec_count].content_hash = fnv1a_64(c.data_ptr, c.data_len as u64)
+                    rec_count += 1
+                    used_aliases += 1
+                end
+                k += 1
+            end
+        else
+            local c_i: u32 = 0
+            while c_i < item_count do
+                local c: *const CanonicalRec = &canons[c_i]
+                records[rec_count].name_ptr = c.name_ptr
+                records[rec_count].name_len = c.name_len
+                records[rec_count].flags = c.flags
+                records[rec_count].nominal_size = c.nominal_size
+                records[rec_count].data_ptr = c.data_ptr
+                records[rec_count].data_len = c.data_len
+                records[rec_count].content_hash = fnv1a_64(c.data_ptr, c.data_len as u64)
+                rec_count += 1
+                c_i += 1
+            end
+
+            local a_i: u32 = 0
+            while a_i < parsed_aliases do
+                local al: *const AliasRec = &aliases[a_i]
+                if find_canonical(canons, canon_ht, canon_ht_mask, al.alias_ptr, al.alias_len as u64, al.alias_hash) >= 0 then
+                    if params.out_stats ~= nil then params.out_stats.failed_index = a_i end
+                    return ERR_DUPLICATE_NAME
+                end
+                local resolved_cidx, rerr = resolve_alias_chain(&pindex, al.alias_ptr, al.alias_len as u64, al.flags)
+                if rerr ~= OK then
+                    if params.out_stats ~= nil then params.out_stats.failed_index = a_i end
+                    return rerr
+                end
+                local c: *const CanonicalRec = &canons[resolved_cidx as u32]
+                records[rec_count].name_ptr = al.alias_ptr
+                records[rec_count].name_len = al.alias_len
+                records[rec_count].flags = al.flags
+                records[rec_count].nominal_size = c.nominal_size
+                records[rec_count].data_ptr = c.data_ptr
+                records[rec_count].data_len = c.data_len
+                records[rec_count].content_hash = fnv1a_64(c.data_ptr, c.data_len as u64)
+                rec_count += 1
+                used_aliases += 1
+                a_i += 1
+            end
+        end
+
+        // 4. Sort lexicographically by ASCII name & verify strict monotonicity (no duplicates)
+        sort_pack_records(records, rec_count)
+        local s_i: u32 = 1
+        while s_i < rec_count do
+            if bytes_cmp(records[s_i - 1].name_ptr, records[s_i - 1].name_len as u64, records[s_i].name_ptr, records[s_i].name_len as u64) >= 0 then
+                if params.out_stats ~= nil then params.out_stats.failed_index = s_i end
+                return ERR_DUPLICATE_NAME
+            end
+            s_i += 1
+        end
+
+        // 5. Compute exact section offsets before single-pass emission
+        local strings_len: u64 = 0
+        local l_i: u32 = 0
+        while l_i < rec_count do
+            strings_len += (records[l_i].name_len as u64) + 1
+            l_i += 1
+        end
+        local strings_off: u64 = VPK2_HEADER_SIZE + (rec_count as u64) * VPK2_ENTRY_SIZE
+        local strings_pad: u64 = (4 - (strings_len & 3)) & 3
+        local payloads_off: u64 = strings_off + strings_len + strings_pad
+        if payloads_off > params.out_cap then return ERR_BUFFER_TOO_SMALL end
+
+        // Zero string padding bytes
+        local zp: u64 = 0
+        while zp < strings_pad do
+            params.out_buf[strings_off + strings_len + zp] = 0
+            zp += 1
+        end
+
+        // 6. Allocate content-addressed dedup hash table + deflate scratch/tmp in scratch arena
+        local dedup_cap: u32 = next_pow2_u32(rec_count * 2 + 16)
+        local dedup_mask: u32 = dedup_cap - 1
+        local dedup_ht: *DedupSlot = arena_alloc_zero(&arena, (dedup_cap as u64) * (sizeof(DedupSlot) as u64), 8) as *DedupSlot
+        local def_scratch: *u8 = arena_alloc(&arena, deflate.DEFLATE_SCRATCH_BYTES as u64, 8)
+        local def_tmp: *u8 = arena_alloc(&arena, MAX_SOURCE_BYTES, 8)
+        if dedup_ht == nil or def_scratch == nil or def_tmp == nil then return ERR_SCRATCH_TOO_SMALL end
+
+        local cur_str_off: u64 = 0
+        local cur_pay_off: u64 = 0
+        local unique_payloads: u32 = 0
+        local dedup_hits: u32 = 0
+        local sym_count: u32 = 0
+        local col_count: u32 = 0
+        local comp_count: u32 = 0
+        local unique_raw_bytes: u64 = 0
+
+        local r_i: u32 = 0
+        while r_i < rec_count do
+            local rec: *const PackRecord = &records[r_i]
+            if rec.flags == FLAG_SYMBOLIC then sym_count += 1 end
+            if rec.flags == FLAG_COLOR then col_count += 1 end
+
+            // Emit name + NUL into string table
+            local name_off: u32 = cur_str_off as u32
+            copy_bytes(&params.out_buf[strings_off + cur_str_off], rec.name_ptr, rec.name_len as u64)
+            params.out_buf[strings_off + cur_str_off + (rec.name_len as u64)] = 0
+            cur_str_off += (rec.name_len as u64) + 1
+
+            // Content-addressed deduplication (FNV-1a hash + exact byte-for-byte comparison)
+            local dslot: u32 = (rec.content_hash as u32) & dedup_mask
+            local found_dup: bool = false
+            local e_kind: u8 = KIND_RAW_VEX
+            local e_pay_off: u32 = 0
+            local e_pay_len: u32 = 0
+
+            while dedup_ht[dslot].used ~= 0 do
+                if dedup_ht[dslot].content_hash == rec.content_hash and dedup_ht[dslot].data_len == rec.data_len then
+                    if bytes_eq(dedup_ht[dslot].data_ptr, dedup_ht[dslot].data_len as u64, rec.data_ptr, rec.data_len as u64) then
+                        e_kind = dedup_ht[dslot].kind
+                        e_pay_off = dedup_ht[dslot].payload_off
+                        e_pay_len = dedup_ht[dslot].payload_len
+                        found_dup = true
+                        dedup_hits += 1
+                        break
+                    end
+                end
+                dslot = (dslot + 1) & dedup_mask
+            end
+
+            if not found_dup then
+                unique_raw_bytes += rec.data_len as u64
+                local pay_src: *const u8 = rec.data_ptr
+                local pay_len: u32 = rec.data_len
+                e_kind = KIND_RAW_VEX
+
+                if params.compress_threshold ~= COMPRESS_NONE and rec.data_len > params.compress_threshold then
+                    local comp_len_u, comp_ok = deflate.compress(rec.data_ptr, rec.data_len as usize, def_tmp, rec.data_len as usize, def_scratch)
+                    local comp_len: u64 = comp_len_u as u64
+                    if comp_ok and comp_len > 0 and comp_len < (rec.data_len as u64) then
+                        e_kind = KIND_DEFLATE_VEX
+                        pay_src = def_tmp
+                        pay_len = comp_len as u32
+                        comp_count += 1
+                    end
+                end
+
+                // 4-byte align payload offset
+                local pad_n: u64 = (4 - (cur_pay_off & 3)) & 3
+                if payloads_off + cur_pay_off + pad_n + (pay_len as u64) > params.out_cap then
+                    return ERR_BUFFER_TOO_SMALL
+                end
+                local p_z: u64 = 0
+                while p_z < pad_n do
+                    params.out_buf[payloads_off + cur_pay_off + p_z] = 0
+                    p_z += 1
+                end
+                cur_pay_off += pad_n
+
+                e_pay_off = cur_pay_off as u32
+                e_pay_len = pay_len
+                copy_bytes(&params.out_buf[payloads_off + cur_pay_off], pay_src, pay_len as u64)
+                cur_pay_off += pay_len as u64
+
+                dedup_ht[dslot].content_hash = rec.content_hash
+                dedup_ht[dslot].data_ptr = rec.data_ptr
+                dedup_ht[dslot].data_len = rec.data_len
+                dedup_ht[dslot].payload_off = e_pay_off
+                dedup_ht[dslot].payload_len = e_pay_len
+                dedup_ht[dslot].kind = e_kind
+                dedup_ht[dslot].used = 1
+                unique_payloads += 1
+            end
+
+            // Emit 24-byte Vpk2Entry
+            local ep: *u8 = &params.out_buf[VPK2_HEADER_SIZE + (r_i as u64) * VPK2_ENTRY_SIZE]
+            wr_u32(&ep[0], name_off)
+            wr_u16(&ep[4], rec.name_len as u16)
+            ep[6] = e_kind
+            ep[7] = rec.flags
+            wr_u32(&ep[8], e_pay_off)
+            wr_u32(&ep[12], e_pay_len)
+            wr_u32(&ep[16], rec.data_len)
+            wr_u16(&ep[20], rec.nominal_size)
+            wr_u16(&ep[22], 0)
+
+            r_i += 1
+        end
+
+        // Final 4-byte padding of payload region (4-byte aligned payload tail)
+        local end_pad: u64 = (4 - (cur_pay_off & 3)) & 3
+        if payloads_off + cur_pay_off + end_pad > params.out_cap then
+            return ERR_BUFFER_TOO_SMALL
+        end
+        local ep_i: u64 = 0
+        while ep_i < end_pad do
+            params.out_buf[payloads_off + cur_pay_off + ep_i] = 0
+            ep_i += 1
+        end
+        cur_pay_off += end_pad
+
+        local total_bytes: u64 = payloads_off + cur_pay_off
+        if total_bytes > MAX_PACK_BYTES then return ERR_LIMIT end
+
+        // 7. Write 32-byte Vpk2Header with crc32c=0, then compute & patch Castagnoli CRC32C
+        wr_u32(&params.out_buf[0], VPK2_MAGIC)
+        wr_u16(&params.out_buf[4], VPK2_VERSION)
+        wr_u16(&params.out_buf[6], 0)
+        wr_u32(&params.out_buf[8], rec_count)
+        wr_u32(&params.out_buf[12], strings_off as u32)
+        wr_u32(&params.out_buf[16], strings_len as u32)
+        wr_u32(&params.out_buf[20], payloads_off as u32)
+        wr_u32(&params.out_buf[24], total_bytes as u32)
+        wr_u32(&params.out_buf[28], 0)
+
+        local pack_crc: u32 = crc32c.hash(params.out_buf, total_bytes as usize)
+        wr_u32(&params.out_buf[28], pack_crc)
+
+        // 8. Self-verify emitted pack end-to-end via verify_vpk2 (reuses scratch cleanly!)
+        local vstats: Vpk2Stats
+        local verr: u64 = verify_vpk2(params.out_buf, total_bytes, params.scratch, params.scratch_cap, &vstats)
+        if verr ~= OK then
+            if params.out_stats ~= nil then
+                params.out_stats.diag_line = vstats.diag_line
+                params.out_stats.diag_col = vstats.diag_col
+                params.out_stats.failed_index = vstats.failed_index
+            end
+            return verr
+        end
+
+        params.out_len[0] = total_bytes
+
+        if params.out_stats ~= nil then
+            params.out_stats.entry_count = rec_count
+            params.out_stats.unique_payloads = unique_payloads
+            params.out_stats.alias_count = used_aliases
+            params.out_stats.dedup_hits = dedup_hits
+            params.out_stats.symbolic_count = sym_count
+            params.out_stats.color_count = col_count
+            params.out_stats.compressed_count = comp_count
+            params.out_stats.crc32c = pack_crc
+            params.out_stats.unique_raw_bytes = unique_raw_bytes
+            params.out_stats.pack_bytes = total_bytes
+        end
+        return OK
+    end
+
+end
