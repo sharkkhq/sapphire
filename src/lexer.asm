@@ -2711,6 +2711,54 @@ _record_prove_annot:
 				end
 			end
 			if kind == 0 then
+				if len >=s 11 then
+					a0 = ptr
+					addr.near @a1, .rpa_smem
+					a2 = 10
+					t1 = 0
+					while t1 <u a2 do
+						t0:32 = mem8[a0 + t1]
+						a3:32 = mem8[a1 + t1]
+						if t0:32 ~= a3:32 then
+							break
+						end
+						t1 += 1
+					end
+					if t1 == a2 then
+						t0:32 = mem8[ptr + 10]
+						if t0:32 == ' ' then
+							kind = sapphire.PA_SECRET_MEM
+						elseif t0:32 == 9 then
+							kind = sapphire.PA_SECRET_MEM
+						end
+					end
+				end
+			end
+			if kind == 0 then
+				if len >=s 7 then
+					a0 = ptr
+					addr.near @a1, .rpa_sec
+					a2 = 6
+					t1 = 0
+					while t1 <u a2 do
+						t0:32 = mem8[a0 + t1]
+						a3:32 = mem8[a1 + t1]
+						if t0:32 ~= a3:32 then
+							break
+						end
+						t1 += 1
+					end
+					if t1 == a2 then
+						t0:32 = mem8[ptr + 6]
+						if t0:32 == ' ' then
+							kind = sapphire.PA_SECRET
+						elseif t0:32 == 9 then
+							kind = sapphire.PA_SECRET
+						end
+					end
+				end
+			end
+			if kind == 0 then
 				goto .rpa_ret
 			end
 
@@ -2789,6 +2837,8 @@ _record_prove_annot:
 .rpa_dec: byte "decreases", 0
 .rpa_ast: byte "assert", 0
 .rpa_asm: byte "assume", 0
+.rpa_sec: byte "secret", 0
+.rpa_smem: byte "secret_mem", 0
 
 align 16
 // Character-class LUT (256 bytes):

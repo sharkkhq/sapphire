@@ -182,6 +182,8 @@ include once "verify.asm"
 align 4
 include once "verify_equiv.asm"
 align 4
+include once "verify_ct.asm"
+align 4
 include once "export.asm" as export_lib
 end
 

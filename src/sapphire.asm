@@ -413,6 +413,8 @@ PA_INVARIANT = st.PA_INVARIANT
 PA_ASSERT = st.PA_ASSERT
 PA_ASSUME = st.PA_ASSUME
 PA_DECREASES = st.PA_DECREASES
+PA_SECRET = st.PA_SECRET
+PA_SECRET_MEM = st.PA_SECRET_MEM
 PAN_FILE = st.PAN_FILE
 PAN_LINE = st.PAN_LINE
 PAN_KIND = st.PAN_KIND
@@ -421,6 +423,7 @@ PAN_SIZE = st.PAN_SIZE
 PROVEF_EQUIV = st.PROVEF_EQUIV
 PROVEF_CHECK_MEM = st.PROVEF_CHECK_MEM
 PROVEF_CHECK_ARITH = st.PROVEF_CHECK_ARITH
+PROVEF_CHECK_CT = st.PROVEF_CHECK_CT
 AI_IGN_FILE = st.AI_IGN_FILE
 AI_IGN_LINE = st.AI_IGN_LINE
 AI_IGN_TEXT = st.AI_IGN_TEXT
@@ -4462,6 +4465,8 @@ align 4
 include once "verify.asm"
 align 4
 include once "verify_equiv.asm"
+align 4
+include once "verify_ct.asm"
 align 4
 include once "export.asm" as export_lib
 

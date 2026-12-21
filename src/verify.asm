@@ -1226,6 +1226,24 @@ _pc_classify_stmt:
 					goto .cs_ret
 				end
 				a0 = mnem
+				addr.near @a1, .cs_br
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					r0 = verify_isa.STEP_JMP
+					r1 = -1
+					a3 = -1
+					goto .cs_ret
+				end
+				a0 = mnem
+				addr.near @a1, .cs_blr
+				invoke sys.strcaseeq
+				if r0 ~= 0 then
+					r0 = verify_isa.STEP_CALL
+					r1 = nxt
+					a3 = -1
+					goto .cs_ret
+				end
+				a0 = mnem
 				addr.near @a1, .cs_bdot
 				invoke advise.str_has_prefix
 				if r0 == 0 then
@@ -1317,6 +1335,23 @@ _pc_classify_stmt:
 						goto .cs_ret
 					end
 				end
+				a0 = mnem
+				addr.near @a1, .cs_jecxz
+				invoke sys.strcaseeq
+				if r0 == 0 then
+					a0 = mnem
+					addr.near @a1, .cs_jrcxz
+					invoke sys.strcaseeq
+				end
+				if r0 ~= 0 then
+					a0 = pctx
+					a1 = st
+					invoke _pc_resolve_br_target
+					a3 = r0
+					r0 = verify_isa.STEP_JCC
+					r1 = nxt
+					goto .cs_ret
+				end
 			end
 			r0 = verify_isa.STEP_NEXT
 			r1 = nxt
@@ -1335,6 +1370,10 @@ _pc_classify_stmt:
 .cs_tbnz:  byte "tbnz", 0
 .cs_jmp:   byte "jmp", 0
 .cs_call:  byte "call", 0
+.cs_br:    byte "br", 0
+.cs_blr:   byte "blr", 0
+.cs_jecxz: byte "jecxz", 0
+.cs_jrcxz: byte "jrcxz", 0
 
 align 4
 // _pc_build_cfg(arg0=ProveCtx*, arg1=entry_stmt_idx) -> ret0=ok(1/0)
@@ -1438,12 +1477,18 @@ _pc_build_cfg:
 				mem64[stack + frame.s1_st] = a3
 
 				// Fail closed on unresolved indirect jump/branch (STEP_JMP or STEP_JCC with target == -1)
+				// Under --check-ct, let STEP_JMP indirect jumps enter the CFG so verify_ct can check target taint!
 				if r0 == verify_isa.STEP_JMP then
 					if r1 <s 0 then
-						addr.near @t0, .m_cfg_indir
-						mem64[pctx + ProveCtx.detail] = t0
-						r0 = 0
-						goto .bc_ret
+						t0 = mem64[pctx + ProveCtx.cfg]
+						t0 = mem64[t0 + cli.CFG_PROVE_FLAGS]
+						t0 &= sapphire.PROVEF_CHECK_CT
+						if t0 == 0 then
+							addr.near @t0, .m_cfg_indir
+							mem64[pctx + ProveCtx.detail] = t0
+							r0 = 0
+							goto .bc_ret
+						end
 					end
 				elseif r0 == verify_isa.STEP_JCC then
 					if a3 <s 0 then
@@ -4644,6 +4689,49 @@ _pc_prove_one:
 			a0 = pctx
 			invoke _pc_bind_annots
 
+			// Constant-Time Non-Interference verification (--check-ct)
+			t0 = mem64[pctx + ProveCtx.cfg]
+			t0 = mem64[t0 + cli.CFG_PROVE_FLAGS]
+			t0 &= sapphire.PROVEF_CHECK_CT
+			if t0 ~= 0 then
+				a0 = pctx
+				invoke verify_ct.verify_ct_routine
+				if r0 ~= PST_PROVEN then
+					goto .po_ret
+				end
+				// If no SMT obligations exist (ensures/reads/writes/--check-mem/--check-arith/PA_ASSERT), CT proof alone completes!
+				t0 = mem64[pctx + ProveCtx.cfg]
+				t0 = mem64[t0 + cli.CFG_PROVE_FLAGS]
+				t0 &= sapphire.PROVEF_CHECK_MEM | sapphire.PROVEF_CHECK_ARITH
+				t1 = mem64[pctx + ProveCtx.ens_len]
+				t0 |= t1
+				t1 = mem64[pctx + ProveCtx.rd_len]
+				t0 |= t1
+				t1 = mem64[pctx + ProveCtx.wr_len]
+				t0 |= t1
+				if t0 == 0 then
+					// Also check if any CfgNode has a bound PA_ASSERT
+					ti = 0
+					t1 = mem64[pctx + ProveCtx.node_len]
+					while ti <u t1 do
+						a0 = CfgNode.SIZE
+						a0 *= ti
+						a1 = mem64[pctx + ProveCtx.nodes]
+						a0 += a1
+						a2 = mem64[a0 + CfgNode.annot_len]
+						if a2 ~= 0 then
+							t0 = 1
+							break
+						end
+						ti += 1
+					end
+				end
+				if t0 == 0 then
+					r0 = PST_PROVEN
+					goto .po_ret
+				end
+			end
+
 			// Prepare loops: 0=acyclic, 1=inductive, 2=bmc, -1=unannotated(fail-closed), -2=parse_err
 			a0 = pctx
 			invoke _pc_prep_loops
@@ -5999,7 +6087,7 @@ _pc_prove_target:
 			t0 = 0
 			mem64[stack + frame.has_form] = t0
 			t1 = mem64[cfg + cli.CFG_PROVE_FLAGS]
-			t1 &= sapphire.PROVEF_CHECK_MEM | sapphire.PROVEF_CHECK_ARITH
+			t1 &= sapphire.PROVEF_CHECK_MEM | sapphire.PROVEF_CHECK_ARITH | sapphire.PROVEF_CHECK_CT
 			if t1 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.has_form] = t0

@@ -655,10 +655,12 @@ PCL_MOD    = ProveClause.mod_idx
 PCL_SIZE   = ProveClause.SIZE
 
 // Inline formal verification annotations from // prove: ... (ST_PROVE_ANNOTS)
-PA_INVARIANT = 1
-PA_ASSERT    = 2
-PA_ASSUME    = 3
-PA_DECREASES = 4
+PA_INVARIANT  = 1
+PA_ASSERT     = 2
+PA_ASSUME     = 3
+PA_DECREASES  = 4
+PA_SECRET     = 5
+PA_SECRET_MEM = 6
 
 struct ProveAnnot
 	file:     u64
@@ -678,6 +680,7 @@ PAN_SIZE = ProveAnnot.SIZE
 PROVEF_EQUIV       = 1
 PROVEF_CHECK_MEM   = 2
 PROVEF_CHECK_ARITH = 4
+PROVEF_CHECK_CT    = 8
 
 struct AdvIgnore
 	file: u64

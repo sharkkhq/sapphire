@@ -139,6 +139,7 @@ OPT_DEBUG            = 88
 OPT_PROVE            = 89
 OPT_FMT_ONLY         = 90
 OPT_PROFILE          = 91
+OPT_CHECK_CT         = 92
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -2239,6 +2240,13 @@ parse_verb_args:
 						idx += 1
 						goto .pva_loop
 					end
+					if r0 == OPT_CHECK_CT then
+						t0 = mem64[cfg + CFG_PROVE_FLAGS]
+						t0 |= sapphire.PROVEF_CHECK_CT
+						mem64[cfg + CFG_PROVE_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 <s OPT_FIRST_VAL then
 						match r0
 							when OPT_PRUNE then
@@ -2654,6 +2662,7 @@ str_o_equiv:        byte "--equiv", 0
 str_o_opt_equiv:    byte "--opt-equiv", 0
 str_o_check_mem:    byte "--check-mem", 0
 str_o_check_arith:  byte "--check-arith", 0
+str_o_check_ct:     byte "--check-ct", 0
 str_o_bmc:          byte "--bmc", 0
 str_o_emit_smt:     byte "--emit-smt", 0
 str_o_solver:       byte "--solver", 0
@@ -2983,6 +2992,7 @@ opt_tbl:
 	qword OPT_OPT_EQUIV,        0,   str_o_opt_equiv - opt_tbl,  OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_CHECK_MEM,        0,   str_o_check_mem - opt_tbl,  0,               VERB_PROVE | VERB_CHECK
 	qword OPT_CHECK_ARITH,      0,   str_o_check_arith - opt_tbl, 0,              VERB_PROVE | VERB_CHECK
+	qword OPT_CHECK_CT,         0,   str_o_check_ct - opt_tbl,   0,               VERB_PROVE | VERB_CHECK
 	qword OPT_BMC,              0,   str_o_bmc - opt_tbl,        OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_EMIT_SMT,         0,   str_o_emit_smt - opt_tbl,   OF_VAL,          VERB_PROVE | VERB_CHECK
 	qword OPT_SOLVER,           0,   str_o_solver - opt_tbl,     OF_VAL,          VERB_PROVE | VERB_CHECK
