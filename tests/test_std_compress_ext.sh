@@ -449,6 +449,7 @@ run_oracle() {
 	shift
 	python3 - "$arch_label" "$@" <<'PYEOF'
 import bz2, gzip, random, struct, subprocess, sys, zlib
+from concurrent.futures import ThreadPoolExecutor
 
 arch = sys.argv[1]
 cmd_prefix = sys.argv[2:]
@@ -573,16 +574,18 @@ for name, raw in payloads + [("bwt_near_rep_20k", bwt_adv)]:
     rc, out, _ = invoke("6", bz1[4:])
     assert rc == 0 and out == raw, f"[{arch}] bzip2.decompress_raw_block1 failed on {name}: rc={rc}"
 
+    # The two BWT encoders are independent, including on the large QEMU fixture.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        (rc, comp, _), (rc2, comp2, _) = pool.map(lambda mode: invoke(mode, raw), ("7", "8"))
+
     # Sapphire bzip2.compress (level 1) -> Python bz2.decompress AND Sapphire bzip2.decompress
-    rc, comp, _ = invoke("7", raw)
     assert rc == 0 and comp[:4] == b"BZh1", f"[{arch}] bzip2.compress failed on {name}: rc={rc}"
     assert bz2.decompress(comp) == raw, f"[{arch}] Python bz2.decompress failed on Sapphire output for {name}"
     rc_rt, out_rt, _ = invoke("5", comp)
     assert rc_rt == 0 and out_rt == raw, f"[{arch}] Sapphire bzip2 round-trip failed on {name}: rc={rc_rt}"
 
     # Sapphire bzip2.compress_level(2) -> Python bz2.decompress
-    rc, comp2, _ = invoke("8", raw)
-    assert rc == 0 and comp2[:4] == b"BZh2", f"[{arch}] bzip2.compress_level(2) failed on {name}: rc={rc}"
+    assert rc2 == 0 and comp2[:4] == b"BZh2", f"[{arch}] bzip2.compress_level(2) failed on {name}: rc={rc2}"
     assert bz2.decompress(comp2) == raw, f"[{arch}] Python bz2.decompress failed on Sapphire lvl2 output for {name}"
 
 # bzip2.crc32_update(0x12345678, NULL, 10) null-pointer guard

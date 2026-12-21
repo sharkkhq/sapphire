@@ -126,8 +126,8 @@ echo "  PASS: portable .asm byte-identical across x64 and a64 hosts"
 
 echo "=== 3. check --check-unemitted --contracts --lint --fmt (0 findings) ==="
 CHECK_OUT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts --lint --fmt "$TMP/lint_clean.asm")"
-printf '%s\n' "$CHECK_OUT" | grep -q '# check summary:'
-if printf '%s\n' "$CHECK_OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:'; then
+grep -q '# check summary:' <<< "$CHECK_OUT"
+if grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:' <<< "$CHECK_OUT"; then
     echo "FAIL: unexpected check findings on emitted .asm:"
     printf '%s\n' "$CHECK_OUT"
     exit 1
@@ -152,8 +152,8 @@ echo "=== 5. Concrete targets: sysv_x64, aapcs64, win64_x64, darwin_a64 ==="
 for tgt in sysv_x64 aapcs64 win64_x64 darwin_a64; do
     "$HYDRO_HOST" compile -t "$tgt" --reproducible "$TMP/lint_clean.hydro" -o "$TMP/lint_clean_${tgt}.asm"
     OUT="$("$KY" check --target "$tgt" --check-unemitted --contracts --lint --fmt "$TMP/lint_clean_${tgt}.asm")"
-    printf '%s\n' "$OUT" | grep -q '# check summary:'
-    if printf '%s\n' "$OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:'; then
+    grep -q '# check summary:' <<< "$OUT"
+    if grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:' <<< "$OUT"; then
         echo "FAIL: concrete target $tgt check findings:"
         printf '%s\n' "$OUT"
         exit 1
@@ -164,8 +164,8 @@ echo "  PASS: all 4 concrete targets check clean"
 echo "=== 6. Real format module: std/image/tex_codec.hydro ==="
 "$HYDRO_HOST" compile --reproducible std/image/tex_codec.hydro -o "$TMP/tex_codec.asm"
 OUT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts --lint --fmt "$TMP/tex_codec.asm")"
-printf '%s\n' "$OUT" | grep -q '# check summary:'
-if printf '%s\n' "$OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:'; then
+grep -q '# check summary:' <<< "$OUT"
+if grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:' <<< "$OUT"; then
     echo "FAIL: tex_codec.hydro emitted .asm check findings:"
     printf '%s\n' "$OUT"
     exit 1
@@ -225,8 +225,8 @@ EOF
 
 "$HYDRO_HOST" compile --reproducible "$TMP/wide_caller.hydro" -o "$TMP/wide_caller.asm"
 OUT="$("$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts --lint --fmt "$TMP/wide_caller.asm")"
-printf '%s\n' "$OUT" | grep -q '# check summary:'
-if printf '%s\n' "$OUT" | grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:'; then
+grep -q '# check summary:' <<< "$OUT"
+if grep -Eq '[1-9][0-9]* (violated|unproven|findings)|error:' <<< "$OUT"; then
     echo "FAIL: wide_caller check failed (interop misclassified wide AArch64 abi.volatile_gp!):"
     printf '%s\n' "$OUT"
     exit 1

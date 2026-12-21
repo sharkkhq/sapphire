@@ -5,6 +5,11 @@ set -euo pipefail
 ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+GROUP="${1:-all}"
+case "$GROUP" in
+	all|ct-1|ct-2|ct-3|ct-4) ;;
+	*) echo "Unknown CT group: $GROUP" >&2; exit 2 ;;
+esac
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$(mktemp -d /tmp/opencode/test_defogger_ct.XXXXXX 2>/dev/null || mktemp -d /tmp/test_defogger_ct.XXXXXX)"
@@ -2621,7 +2626,7 @@ echo "[PASS] Built libkdb_tcg.so, defogger-check, ct_harness, corphish_harness &
 
 echo ""
 echo "=== [1/4] Part A — Defogger QEMU TCG 3-Secret Constant-Time Proof (PC + MemAddr) ==="
-python3 - "$SCRATCH/ct_harness" "$SCRATCH/ct_harness.map" "$SCRATCH/libkdb_tcg.so" "$SCRATCH/trace.bin" <<'PY'
+python3 - "$SCRATCH/ct_harness" "$SCRATCH/ct_harness.map" "$SCRATCH/libkdb_tcg.so" "$SCRATCH/trace.bin" "$GROUP" <<'PY'
 import hashlib, os, struct, subprocess, sys
 
 harness, map_path, plugin_so, trace_path = sys.argv[1:5]
@@ -2717,6 +2722,22 @@ CASES = [
     (54, "scrypt.derive",               False),  # Memory-hard: PC-CT only
     (55, "bcrypt.hash_mcf",             False),  # Memory-hard: PC-CT only
 ]
+
+# Balance by measured trace-processing time. Keep all three inputs for a
+# primitive together; new primitives automatically join the first group.
+def trace_group(cid):
+    if cid in (45, 46):
+        return "ct-2"
+    if cid in (47, 48, 49, 50):
+        return "ct-3"
+    if cid == 51:
+        return "ct-4"
+    return "ct-1"
+
+if sys.argv[5] != "all":
+    CASES = [case for case in CASES if trace_group(case[0]) == sys.argv[5]]
+    if not CASES:
+        sys.exit("no CT cases selected")
 
 MAX_EVENTS = 150_000_000
 HEAVY_CASES = {45, 46, 48, 50, 51}
@@ -2913,8 +2934,11 @@ if failures:
         print(f"  - #{cid:02d} {name}: {err}")
     sys.exit(1)
 
-print(f"\n[PASS] Part A: ALL {len(CASES)}/{len(CASES)} primitives verified 100% constant-time across 3 secrets (0 divergences)!")
+print(f"\n[PASS] Part A ({sys.argv[5]}): primitives={len(CASES)}, inputs per primitive=3, trace divergences=0")
 PY
+
+# The remaining checks cover the entire harness once, regardless of sharding.
+if [[ $GROUP != all && $GROUP != ct-1 ]]; then exit 0; fi
 
 echo ""
 echo "=== [2/4] Part B — Post-Call Stack [rsp-4096, rsp) & Scratch Secret-Residue Scanner ==="
