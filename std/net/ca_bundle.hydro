@@ -1,0 +1,224 @@
+// std/net/ca_bundle.hydro — Layer 2: Caller-Owned PEM & System CA Root Bundle Loader
+// Dependencies: std/parse/pem.asm (PEM decode), std/os/fs.asm (cross-OS file I/O)
+// Zero heap allocation, zero hidden mutable globals, 0 bytes emitted on import, pin-safe.
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+import "std/parse/pem.asm" as pem
+import "std/os/fs.asm" as osfs
+
+export const OK: isize = 0
+export const ERR_INVALID: isize = -1
+export const ERR_IO: isize = -2
+export const ERR_BUFFER: isize = -3
+export const ERR_NOT_FOUND: isize = -4
+
+export struct CaBundle
+	der_buf:  *u8
+	der_cap:  usize
+	der_used: usize
+	ders:     *u64
+	lens:     *u64
+	cap:      usize
+	count:    usize
+end
+
+const assert(sizeof(CaBundle) == 56)
+const assert(offsetof(CaBundle, der_buf) == 0)
+const assert(offsetof(CaBundle, der_cap) == 8)
+const assert(offsetof(CaBundle, der_used) == 16)
+const assert(offsetof(CaBundle, ders) == 24)
+const assert(offsetof(CaBundle, lens) == 32)
+const assert(offsetof(CaBundle, cap) == 40)
+const assert(offsetof(CaBundle, count) == 48)
+
+region text
+
+export function init(bundle: *CaBundle, der_buf: *u8, der_cap: usize, ders_arr: *u64, lens_arr: *u64, max_certs: usize): bool
+	if (bundle as usize) == 0 then
+		return false
+	end
+	if (der_buf as usize) == 0 then
+		return false
+	end
+	if (ders_arr as usize) == 0 then
+		return false
+	end
+	if (lens_arr as usize) == 0 then
+		return false
+	end
+	if der_cap == 0 then
+		return false
+	end
+	if max_certs == 0 then
+		return false
+	end
+	bundle.der_buf = der_buf
+	bundle.der_cap = der_cap
+	bundle.der_used = 0
+	bundle.ders = ders_arr
+	bundle.lens = lens_arr
+	bundle.cap = max_certs
+	bundle.count = 0
+	return true
+end
+
+export function clear(bundle: *CaBundle)
+	if (bundle as usize) == 0 then
+		return
+	end
+	bundle.der_used = 0
+	bundle.count = 0
+end
+
+export function count(bundle: *const CaBundle): usize
+	if (bundle as usize) == 0 then
+		return 0
+	end
+	return bundle.count
+end
+
+export function load_pem(bundle: *CaBundle, pem_ptr: *const u8, pem_len: usize): isize
+	if (bundle as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (pem_ptr as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (bundle.der_buf as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (bundle.ders as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (bundle.lens as usize) == 0 then
+		return ERR_INVALID
+	end
+	if bundle.der_cap == 0 then
+		return ERR_INVALID
+	end
+	if bundle.cap == 0 then
+		return ERR_INVALID
+	end
+	if pem_len == 0 then
+		return 0
+	end
+	if bundle.count >= bundle.cap then
+		return ERR_BUFFER
+	end
+	if bundle.der_used >= bundle.der_cap then
+		return ERR_BUFFER
+	end
+
+	local req: pem.PemCertBundleReq
+	req.pem_ptr = pem_ptr as u64
+	req.pem_len = pem_len
+	local dbuf = bundle.der_buf
+	req.der_buf = (&dbuf[bundle.der_used]) as u64
+	req.der_cap = bundle.der_cap - bundle.der_used
+	local darr = bundle.ders
+	local larr = bundle.lens
+	req.ders_out = (&darr[bundle.count]) as u64
+	req.lens_out = (&larr[bundle.count]) as u64
+	req.max_certs = bundle.cap - bundle.count
+
+	local added = pem.decode_cert_bundle(&req)
+	if added == 0 then
+		return 0
+	end
+
+	local start = bundle.count
+	local total: usize = 0
+	local i: usize = 0
+	local out_lens = &larr[start]
+	while i < added do
+		total = total + (out_lens[i] as usize)
+		i = i + 1
+	end
+	bundle.der_used = bundle.der_used + total
+	bundle.count = start + added
+	return added as isize
+end
+
+export function load_file(bundle: *CaBundle, path_cstr: *const u8, scratch: *u8, scratch_cap: usize): isize
+	if (bundle as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (path_cstr as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (scratch as usize) == 0 then
+		return ERR_INVALID
+	end
+	if scratch_cap == 0 then
+		return ERR_INVALID
+	end
+
+	local fd = osfs.open_ro(path_cstr)
+	if fd < 0 then
+		if osfs.file_exists(path_cstr) == 0 then
+			return ERR_NOT_FOUND
+		end
+		return ERR_IO
+	end
+	defer osfs.close(fd)
+
+	local total: usize = 0
+	while total < scratch_cap do
+		local chunk = osfs.read(fd, &scratch[total], scratch_cap - total)
+		if chunk < 0 then
+			return ERR_IO
+		end
+		if chunk == 0 then
+			return load_pem(bundle, scratch, total)
+		end
+		total = total + (chunk as usize)
+	end
+
+	local probe: u8 = 0
+	local extra = osfs.read(fd, &probe, 1)
+	if extra > 0 then
+		return ERR_BUFFER
+	end
+	if extra < 0 then
+		return ERR_IO
+	end
+	return load_pem(bundle, scratch, total)
+end
+
+export function load_system(bundle: *CaBundle, scratch: *u8, scratch_cap: usize): isize
+	if (bundle as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (scratch as usize) == 0 then
+		return ERR_INVALID
+	end
+	if scratch_cap == 0 then
+		return ERR_INVALID
+	end
+
+	local r = load_file(bundle, "/etc/ssl/certs/ca-certificates.crt", scratch, scratch_cap)
+	if r ~= ERR_NOT_FOUND then
+		return r
+	end
+	r = load_file(bundle, "/etc/pki/tls/certs/ca-bundle.crt", scratch, scratch_cap)
+	if r ~= ERR_NOT_FOUND then
+		return r
+	end
+	r = load_file(bundle, "/etc/ssl/ca-bundle.pem", scratch, scratch_cap)
+	if r ~= ERR_NOT_FOUND then
+		return r
+	end
+	r = load_file(bundle, "/etc/ssl/cert.pem", scratch, scratch_cap)
+	if r ~= ERR_NOT_FOUND then
+		return r
+	end
+	r = load_file(bundle, "/usr/local/share/certs/ca-root-nss.crt", scratch, scratch_cap)
+	if r ~= ERR_NOT_FOUND then
+		return r
+	end
+	return ERR_NOT_FOUND
+end
+
+end

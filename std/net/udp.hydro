@@ -1,0 +1,656 @@
+// std/net/udp.hydro — Layer 2: Cross-OS UDP Networking (IPv4)
+// Dependencies: std/mem.asm, std/os/net.asm, std/os/poll.asm
+// Emits 0 bytes on import, pin-safe, caller-owned structs (zero hidden globals, zero heap allocation).
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/os/net.asm" as net
+import "std/os/poll.asm" as poll
+
+export const OK:          i64 = 0
+export const ERR_INVALID: i64 = -1
+export const ERR_SOCKET:  i64 = -2
+export const ERR_BIND:    i64 = -3
+export const ERR_CONNECT: i64 = -4
+export const ERR_IO:      i64 = -5
+export const ERR_TIMEOUT: i64 = -6
+export const ERR_RESOLVE: i64 = -7
+export const ERR_AGAIN:   i64 = -8
+
+export const AF_IPV4: u8 = 4
+export const AF_IPV6: u8 = 6
+
+export struct UdpAddr
+	ip:     [16]u8
+	port:   u16
+	family: u8
+	_pad:   u8
+end
+
+export struct UdpSocket
+	fd:         i32
+	family:     u8
+	connected:  u8
+	nonblock:   u8
+	_pad:       u8
+	local_port: u16
+	_pad2:      u16
+end
+
+const assert(sizeof(UdpAddr) == 20)
+const assert(sizeof(UdpSocket) == 12)
+
+region text
+
+// ============================================================================
+// Cross-OS Constant & Wire-Layout Helpers (resolved at Sapphire assembly time)
+// ============================================================================
+
+function _os_is_darwin(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi darwin
+			movi @r, 1
+		else
+			movi @r, 0
+		end
+	]=]
+	return out
+end
+
+function _os_sol_socket(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, 1
+		else
+			movi @r, 0xffff
+		end
+	]=]
+	return out
+end
+
+function _os_so_reuseaddr(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, 2
+		else
+			movi @r, 0x0004
+		end
+	]=]
+	return out
+end
+
+function _os_so_broadcast(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, 6
+		else
+			movi @r, 0x0020
+		end
+	]=]
+	return out
+end
+
+function _os_so_rcvbuf(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, 8
+		else
+			movi @r, 0x1002
+		end
+	]=]
+	return out
+end
+
+function _os_so_sndbuf(): u32
+	local out: u32 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, 7
+		else
+			movi @r, 0x1001
+		end
+	]=]
+	return out
+end
+
+function _os_eagain(): i64
+	local out: i64 = 0
+	asm portable (out(r = out @ abi.ret0), clobber()) [=[
+		if_abi linux
+			movi @r, -11
+		elseif_abi darwin
+			movi @r, -35
+		else
+			movi @r, -10035
+		end
+	]=]
+	return out
+end
+
+function _pack_sockaddr_in(addr: *const UdpAddr, out_sa: *u8)
+	mem.zero(out_sa, 16)
+	if _os_is_darwin() ~= 0 then
+		out_sa[0] = 16
+		out_sa[1] = 2
+	else
+		out_sa[0] = 2
+		out_sa[1] = 0
+	end
+	out_sa[2] = ((addr.port >> 8) & 0xFF) as u8
+	out_sa[3] = (addr.port & 0xFF) as u8
+	out_sa[4] = addr.ip[0]
+	out_sa[5] = addr.ip[1]
+	out_sa[6] = addr.ip[2]
+	out_sa[7] = addr.ip[3]
+end
+
+function _unpack_sockaddr_in(sa: *const u8, out: *UdpAddr)
+	local p_hi: u16 = (sa[2] as u16) << 8
+	local p_lo: u16 = sa[3] as u16
+	addr_ipv4(sa[4], sa[5], sa[6], sa[7], p_hi | p_lo, out)
+end
+
+function _write_u32_dec(v_in: u32, dst: *u8, pos: usize): usize
+	local tmp: [12]u8
+	local n: usize = 0
+	local v: u32 = v_in
+	if v == 0 then
+		dst[pos] = 48
+		return pos + 1
+	end
+	while v > 0 do
+		local q: u32 = v / 10
+		local rem: u32 = v - q * 10
+		tmp[n] = (48 + rem) as u8
+		n = n + 1
+		v = q
+	end
+	local p: usize = pos
+	while n > 0 do
+		n = n - 1
+		dst[p] = tmp[n]
+		p = p + 1
+	end
+	return p
+end
+
+function _wait_readable(fd: i32, timeout_ms: i32): i64
+	// 1584 bytes (8-byte aligned) accommodates Poller on Linux (16B), Darwin (8B), and Win64 (1584B).
+	local p_buf: [198]u64
+	local p: *poll.Poller = (&p_buf[0]) as *poll.Poller
+	if poll.open(p) < 0 then
+		return ERR_IO
+	end
+	if poll.add(p, fd as i64, poll.POLL_READ, 1) < 0 then
+		poll.close(p)
+		return ERR_IO
+	end
+	local ev: poll.PollEvent
+	local n: i64 = poll.wait(p, &ev, 1, timeout_ms)
+	poll.close(p)
+	if n == 0 then
+		return ERR_TIMEOUT
+	end
+	if n < 0 then
+		return ERR_IO
+	end
+	return OK
+end
+
+// ============================================================================
+// Address Helpers
+// ============================================================================
+
+export function addr_ipv4(a: u8, b: u8, c: u8, d: u8, port: u16, out: *UdpAddr)
+	if (out as usize) == 0 then return end
+	mem.zero(out as *u8, sizeof(UdpAddr))
+	out.ip[0] = a
+	out.ip[1] = b
+	out.ip[2] = c
+	out.ip[3] = d
+	out.port = port
+	out.family = AF_IPV4
+	out._pad = 0
+end
+
+export function addr_any(port: u16, out: *UdpAddr)
+	addr_ipv4(0, 0, 0, 0, port, out)
+end
+
+export function addr_loopback(port: u16, out: *UdpAddr)
+	addr_ipv4(127, 0, 0, 1, port, out)
+end
+
+export function addr_from_u32(ipv4_net: u32, port: u16, out: *UdpAddr)
+	local a: u8 = (ipv4_net & 0xFF) as u8
+	local b: u8 = ((ipv4_net >> 8) & 0xFF) as u8
+	local c: u8 = ((ipv4_net >> 16) & 0xFF) as u8
+	local d: u8 = ((ipv4_net >> 24) & 0xFF) as u8
+	addr_ipv4(a, b, c, d, port, out)
+end
+
+export function addr_to_u32(addr: *const UdpAddr): u32
+	if (addr as usize) == 0 or addr.family ~= AF_IPV4 then
+		return 0
+	end
+	local b0: u32 = addr.ip[0] as u32
+	local b1: u32 = (addr.ip[1] as u32) << 8
+	local b2: u32 = (addr.ip[2] as u32) << 16
+	local b3: u32 = (addr.ip[3] as u32) << 24
+	return b0 | b1 | b2 | b3
+end
+
+export function addr_parse(s: *const u8, len: usize, out: *UdpAddr): bool
+	if (s as usize) == 0 or (out as usize) == 0 or len == 0 then
+		return false
+	end
+	local octs: [4]u8
+	local pos: usize = 0
+	local idx: usize = 0
+	while idx < 4 do
+		if pos >= len then
+			return false
+		end
+		local c0: u8 = s[pos]
+		if c0 < 48 or c0 > 57 then
+			return false
+		end
+		local val: u32 = (c0 - 48) as u32
+		pos = pos + 1
+		if c0 == 48 then
+			// Reject leading zero when followed by another digit
+			if pos < len and s[pos] >= 48 and s[pos] <= 57 then
+				return false
+			end
+		else
+			local digits: usize = 1
+			while pos < len and s[pos] >= 48 and s[pos] <= 57 do
+				digits = digits + 1
+				if digits > 3 then
+					return false
+				end
+				val = val * 10 + ((s[pos] - 48) as u32)
+				if val > 255 then
+					return false
+				end
+				pos = pos + 1
+			end
+		end
+		octs[idx] = val as u8
+		if idx < 3 then
+			if pos >= len or s[pos] ~= 46 then
+				return false
+			end
+			pos = pos + 1
+		else
+			if pos >= len or s[pos] ~= 58 then
+				return false
+			end
+			pos = pos + 1
+		end
+		idx = idx + 1
+	end
+
+	// Parse decimal port (0..65535, no leading zeros on multi-digit port, no trailing garbage)
+	if pos >= len then
+		return false
+	end
+	local p0: u8 = s[pos]
+	if p0 < 48 or p0 > 57 then
+		return false
+	end
+	local port: u32 = (p0 - 48) as u32
+	pos = pos + 1
+	if p0 == 48 then
+		if pos ~= len then
+			return false
+		end
+	else
+		while pos < len do
+			local ch: u8 = s[pos]
+			if ch < 48 or ch > 57 then
+				return false
+			end
+			port = port * 10 + ((ch - 48) as u32)
+			if port > 65535 then
+				return false
+			end
+			pos = pos + 1
+		end
+	end
+
+	addr_ipv4(octs[0], octs[1], octs[2], octs[3], port as u16, out)
+	return true
+end
+
+export function addr_format(addr: *const UdpAddr, dst: *u8, cap: usize): isize
+	if (addr as usize) == 0 or (dst as usize) == 0 or addr.family ~= AF_IPV4 then
+		return ERR_INVALID as isize
+	end
+	local tmp: [32]u8
+	local p: usize = 0
+	p = _write_u32_dec(addr.ip[0] as u32, &tmp[0], p)
+	tmp[p] = 46
+	p = p + 1
+	p = _write_u32_dec(addr.ip[1] as u32, &tmp[0], p)
+	tmp[p] = 46
+	p = p + 1
+	p = _write_u32_dec(addr.ip[2] as u32, &tmp[0], p)
+	tmp[p] = 46
+	p = p + 1
+	p = _write_u32_dec(addr.ip[3] as u32, &tmp[0], p)
+	tmp[p] = 58
+	p = p + 1
+	p = _write_u32_dec(addr.port as u32, &tmp[0], p)
+	if p > cap then
+		return ERR_INVALID as isize
+	end
+	mem.copy(dst, &tmp[0], p)
+	return p as isize
+end
+
+export function addr_eq(a: *const UdpAddr, b: *const UdpAddr): bool
+	if (a as usize) == 0 or (b as usize) == 0 then
+		return false
+	end
+	if a.family ~= b.family or a.port ~= b.port then
+		return false
+	end
+	local n: usize = 16
+	if a.family == AF_IPV4 then
+		n = 4
+	end
+	local i: usize = 0
+	while i < n do
+		if a.ip[i] ~= b.ip[i] then
+			return false
+		end
+		i = i + 1
+	end
+	return true
+end
+
+export function resolve(host_cstr: *const u8, port: u16, out: *UdpAddr): bool
+	if (host_cstr as usize) == 0 or (out as usize) == 0 then
+		return false
+	end
+	local ip: i64 = net.resolve_ipv4(host_cstr)
+	if ip < 0 then
+		return false
+	end
+	addr_from_u32(ip as u32, port, out)
+	return true
+end
+
+// ============================================================================
+// Socket API
+// ============================================================================
+
+export function open(sock: *UdpSocket): i64
+	if (sock as usize) == 0 then
+		return ERR_INVALID
+	end
+	sock.fd = -1
+	sock.family = AF_IPV4
+	sock.connected = 0
+	sock.nonblock = 0
+	sock._pad = 0
+	sock.local_port = 0
+	sock._pad2 = 0
+	local fd: i32 = net.udp_socket()
+	if fd < 0 then
+		return ERR_SOCKET
+	end
+	sock.fd = fd
+	return OK
+end
+
+export function bind_addr(sock: *UdpSocket, addr: *const UdpAddr): i64
+	if (sock as usize) == 0 or (addr as usize) == 0 or addr.family ~= AF_IPV4 then
+		return ERR_INVALID
+	end
+	local rc_open: i64 = open(sock)
+	if rc_open < 0 then
+		return rc_open
+	end
+	net.set_sockopt(sock.fd as i64, _os_sol_socket(), _os_so_reuseaddr(), 1)
+	local ip: u32 = addr_to_u32(addr)
+	local rc_bind: i32 = net.udp_bind(sock.fd, ip, addr.port)
+	if rc_bind < 0 then
+		close(sock)
+		return ERR_BIND
+	end
+	local lp: i64 = net.local_port(sock.fd as i64)
+	if lp >= 0 and lp <= 65535 then
+		sock.local_port = lp as u16
+	else
+		sock.local_port = addr.port
+	end
+	return OK
+end
+
+export function bind(sock: *UdpSocket, port: u16): i64
+	local a: UdpAddr
+	addr_any(port, &a)
+	return bind_addr(sock, &a)
+end
+
+export function connect_addr(sock: *UdpSocket, addr: *const UdpAddr): i64
+	if (sock as usize) == 0 or (addr as usize) == 0 or addr.family ~= AF_IPV4 then
+		return ERR_INVALID
+	end
+	local rc_open: i64 = open(sock)
+	if rc_open < 0 then
+		return rc_open
+	end
+	local ip: u32 = addr_to_u32(addr)
+	local rc_conn: i32 = net.udp_connect(sock.fd, ip, addr.port)
+	if rc_conn < 0 then
+		close(sock)
+		return ERR_CONNECT
+	end
+	sock.connected = 1
+	local lp: i64 = net.local_port(sock.fd as i64)
+	if lp >= 0 and lp <= 65535 then
+		sock.local_port = lp as u16
+	end
+	return OK
+end
+
+export function connect(sock: *UdpSocket, host_cstr: *const u8, port: u16): i64
+	if (sock as usize) == 0 or (host_cstr as usize) == 0 then
+		return ERR_INVALID
+	end
+	local a: UdpAddr
+	if not resolve(host_cstr, port, &a) then
+		return ERR_RESOLVE
+	end
+	return connect_addr(sock, &a)
+end
+
+export function send_to(sock: *const UdpSocket, dst: *const UdpAddr, data: *const u8, len: usize): isize
+	if (sock as usize) == 0 or sock.fd < 0 or (dst as usize) == 0 or dst.family ~= AF_IPV4 then
+		return ERR_INVALID as isize
+	end
+	if len > 0 and (data as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local sa: [16]u8
+	_pack_sockaddr_in(dst, &sa[0])
+	local n: isize = net.udp_sendto(sock.fd, data, len, &sa[0])
+	if n < 0 then
+		if (n as i64) == _os_eagain() then
+			return ERR_AGAIN as isize
+		end
+		return ERR_IO as isize
+	end
+	return n
+end
+
+export function recv_from(sock: *const UdpSocket, buf: *u8, cap: usize, out_src: *UdpAddr): isize
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if cap > 0 and (buf as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local sa: [16]u8
+	mem.zero(&sa[0], 16)
+	local sa_ptr: *u8 = 0 as *u8
+	if (out_src as usize) ~= 0 then
+		sa_ptr = &sa[0]
+	end
+	local n: isize = net.udp_recvfrom(sock.fd, buf, cap, sa_ptr)
+	if n < 0 then
+		if (n as i64) == _os_eagain() then
+			return ERR_AGAIN as isize
+		end
+		return ERR_IO as isize
+	end
+	if (out_src as usize) ~= 0 then
+		_unpack_sockaddr_in(&sa[0], out_src)
+	end
+	return n
+end
+
+export function recv_from_timeout(sock: *const UdpSocket, buf: *u8, cap: usize, out_src: *UdpAddr, timeout_ms: i32): isize
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if cap > 0 and (buf as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local w: i64 = _wait_readable(sock.fd, timeout_ms)
+	if w < 0 then
+		return w as isize
+	end
+	return recv_from(sock, buf, cap, out_src)
+end
+
+export function send(sock: *const UdpSocket, data: *const u8, len: usize): isize
+	if (sock as usize) == 0 or sock.fd < 0 or sock.connected == 0 then
+		return ERR_INVALID as isize
+	end
+	if len > 0 and (data as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local n: isize = net.send_some(sock.fd as i64, data, len)
+	if n < 0 then
+		if (n as i64) == _os_eagain() then
+			return ERR_AGAIN as isize
+		end
+		return ERR_IO as isize
+	end
+	return n
+end
+
+export function recv(sock: *const UdpSocket, buf: *u8, cap: usize): isize
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if cap > 0 and (buf as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local n: isize = net.recv_some(sock.fd as i64, buf, cap)
+	if n < 0 then
+		if (n as i64) == _os_eagain() then
+			return ERR_AGAIN as isize
+		end
+		return ERR_IO as isize
+	end
+	return n
+end
+
+export function recv_timeout(sock: *const UdpSocket, buf: *u8, cap: usize, timeout_ms: i32): isize
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if cap > 0 and (buf as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local w: i64 = _wait_readable(sock.fd, timeout_ms)
+	if w < 0 then
+		return w as isize
+	end
+	return recv(sock, buf, cap)
+end
+
+export function local_port(sock: *const UdpSocket): u16
+	if (sock as usize) == 0 then
+		return 0
+	end
+	return sock.local_port
+end
+
+export function set_nonblock(sock: *UdpSocket, enable: bool): i64
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID
+	end
+	local flag: u32 = 0
+	if enable then
+		flag = 1
+	end
+	local rc: i64 = net.set_nonblock(sock.fd as i64, flag)
+	if rc < 0 then
+		return ERR_IO
+	end
+	sock.nonblock = flag as u8
+	return OK
+end
+
+export function set_broadcast(sock: *const UdpSocket, enable: bool): i64
+	if (sock as usize) == 0 or sock.fd < 0 then
+		return ERR_INVALID
+	end
+	local val: i32 = 0
+	if enable then
+		val = 1
+	end
+	local rc: i64 = net.set_sockopt(sock.fd as i64, _os_sol_socket(), _os_so_broadcast(), val)
+	if rc < 0 then
+		return ERR_IO
+	end
+	return OK
+end
+
+export function set_recv_buf(sock: *const UdpSocket, bytes: u32): i64
+	if (sock as usize) == 0 or sock.fd < 0 or bytes == 0 then
+		return ERR_INVALID
+	end
+	local rc: i64 = net.set_sockopt(sock.fd as i64, _os_sol_socket(), _os_so_rcvbuf(), bytes as i32)
+	if rc < 0 then
+		return ERR_IO
+	end
+	return OK
+end
+
+export function set_send_buf(sock: *const UdpSocket, bytes: u32): i64
+	if (sock as usize) == 0 or sock.fd < 0 or bytes == 0 then
+		return ERR_INVALID
+	end
+	local rc: i64 = net.set_sockopt(sock.fd as i64, _os_sol_socket(), _os_so_sndbuf(), bytes as i32)
+	if rc < 0 then
+		return ERR_IO
+	end
+	return OK
+end
+
+export function close(sock: *UdpSocket)
+	if (sock as usize) == 0 then return end
+	if sock.fd >= 0 then
+		net.close(sock.fd)
+	end
+	sock.fd = -1
+	sock.connected = 0
+	sock.nonblock = 0
+	sock.local_port = 0
+end
+
+end
