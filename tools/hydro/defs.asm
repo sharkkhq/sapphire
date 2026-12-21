@@ -650,6 +650,7 @@ SFLG_EMITTED       = 65536 // struct/union already emitted in topological codege
 SFLG_ROOT_MOD      = 131072 // SYMK_MODULE directly imported at root compilation unit (import_depth == 0)
 SFLG_INLINE        = 262144 // explicit `inline function` modifier (generous inlining budget)
 SFLG_NOINLINE      = 524288 // explicit `noinline function` modifier (never inlined)
+SFLG_CLOBBER_PROVEN = 1048576 // imported .asm func/method clobbers proven by local contract or resolved alias target
 
 // ---- Cross-Module Function Interfaces ----
 // All functions preserve callee-saved regs + `state` (and `x8` on aarch64) and have `stack_net 0`.

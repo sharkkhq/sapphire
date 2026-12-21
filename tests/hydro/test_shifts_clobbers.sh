@@ -563,4 +563,61 @@ check_fp_clobbers "while_true_ret"    "$TIGHT_A64"
 "$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts -I "$TMP" "$TMP/fp_consumer.asm" >/dev/null
 echo "  PASS: Issue #159 FP clobber propagation & while-true non-void return PROVEN on sysv_x64 and aapcs64"
 
+echo "=== 5. Issue #274: Aliased Imported Function Clobber Fail-Closed (No Local Contract) ==="
+cat > "$TMP/alias_fp_sub.asm" << 'EOF'
+// Raw assembly target: contract only, no // hydro: function annotation.
+contract real_fn
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile, flags
+    stack_net 0
+end
+
+region text
+align 4
+real_fn:
+    do
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if_arch x86
+            xorpd xmm0, xmm0
+        elseif_arch aarch64
+            fmov d0, xzr
+        end
+        r0 := a0
+        ret
+    end
+end
+EOF
+
+cat > "$TMP/alias_fp_facade.asm" << 'EOF'
+import "alias_fp_sub.asm" as sub
+// hydro: function api_fn(x: u64): u64
+alias api_fn = sub.real_fn
+EOF
+
+cat > "$TMP/alias_fp_app.hydro" << 'EOF'
+import "alias_fp_facade.asm" as f
+region text
+    export function caller(x: u64): u64
+        return f.api_fn(x)
+    end
+end
+EOF
+
+run_x64 "$TMP/hydro_x64" compile --reproducible -I "$TMP" "$TMP/alias_fp_app.hydro" -o "$TMP/alias_fp_app_x64.asm"
+run_a64 "$TMP/hydro_a64" compile --reproducible -I "$TMP" "$TMP/alias_fp_app.hydro" -o "$TMP/alias_fp_app_a64.asm"
+cmp "$TMP/alias_fp_app_x64.asm" "$TMP/alias_fp_app_a64.asm"
+
+CLOBBER_274="$(awk '{ line=$0; sub(/^[\t ]+/, "", line) } line == "contract caller" { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/alias_fp_app_x64.asm")"
+if ! printf '%s\n' "$CLOBBER_274" | grep -qF "abi.volatile, flags"; then
+    echo "  FAIL: aliased imported function caller clobbers mismatch: got '$CLOBBER_274', expected 'abi.volatile, flags'"
+    exit 1
+fi
+if printf '%s\n' "$CLOBBER_274" | grep -qF "abi.volatile_gp"; then
+    echo "  FAIL: aliased imported function caller wrongly narrowed to abi.volatile_gp: '$CLOBBER_274'"
+    exit 1
+fi
+"$KY" check --target sysv_x64,aapcs64 --check-unemitted --contracts -I "$TMP" "$TMP/alias_fp_app_x64.asm" >/dev/null
+echo "  PASS: Issue #274 aliased external FP/SIMD callee emits abi.volatile and PROVES on sysv_x64 & aapcs64"
+
 echo "=== ALL HYDRO SHIFTS & CLOBBERS TESTS PASSED ==="

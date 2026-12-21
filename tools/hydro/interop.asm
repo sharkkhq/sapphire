@@ -165,6 +165,12 @@ contract resolve_asm_aliases
 	stack_net 0
 end
 
+contract finalize_asm_clobbers
+	inputs    abi.arg0, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+	stack_net 0
+end
+
 contract load_asm_sub_import
     inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -3970,6 +3976,11 @@ apply_contract_spans:
 							if t1 == 0 then
 								t1:32 = mem32[r0 + defs.Sym.flags]
 								t1 &= ~defs.SFLG_WIDE_CLOBBERS
+								t1 |= defs.SFLG_CLOBBER_PROVEN
+								mem32[r0 + defs.Sym.flags] = t1:32
+							else
+								t1:32 = mem32[r0 + defs.Sym.flags]
+								t1 |= defs.SFLG_CLOBBER_PROVEN
 								mem32[r0 + defs.Sym.flags] = t1:32
 							end
 						end
@@ -4001,6 +4012,11 @@ apply_contract_spans:
 								if t1 == 0 then
 									t1:32 = mem32[r0 + defs.Sym.flags]
 									t1 &= ~defs.SFLG_WIDE_CLOBBERS
+									t1 |= defs.SFLG_CLOBBER_PROVEN
+									mem32[r0 + defs.Sym.flags] = t1:32
+								else
+									t1:32 = mem32[r0 + defs.Sym.flags]
+									t1 |= defs.SFLG_CLOBBER_PROVEN
 									mem32[r0 + defs.Sym.flags] = t1:32
 								end
 							end
@@ -9677,7 +9693,7 @@ resolve_one_alias:
 						a0:32 = mem32[t1 + defs.Sym.kind]
 						if a0 == defs.SYMK_IMPORT_FUNC then
 							a1:32 = mem32[t1 + defs.Sym.flags]
-							movi @a2, defs.SFLG_WIDE_CLOBBERS | defs.SFLG_FP_CLOBBERS
+							movi @a2, defs.SFLG_WIDE_CLOBBERS | defs.SFLG_FP_CLOBBERS | defs.SFLG_CLOBBER_PROVEN
 							a1 &= a2
 							t0:32 = mem32[a3 + defs.Sym.flags]
 							t0 |= a1
@@ -9878,6 +9894,64 @@ resolve_asm_aliases:
 				end
 				s_cur = mem64[s_cur + AsmAlias.next]
 			end
+		end
+		ret
+	end
+
+// finalize_asm_clobbers(mod_sym: arg0)
+// Fail-closed: imported .asm functions/methods whose clobbers were not proven by a
+// local contract or a resolved alias target conservatively get abi.volatile.
+align 4
+finalize_asm_clobbers:
+	do
+		let a0 @ abi.arg0
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let s_mod @ abi.s0, s_cur @ abi.s1, s_sp @ abi.s2, s_m @ abi.s3, s_mp @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			s_mod := a0
+			a0 := s_mod
+			invoke sema.sym_ptr
+			s_cur = mem64[r0 + defs.Sym.val]
+		.loop:
+			if s_cur == 0 then
+				goto .ret
+			end
+			a0 := s_cur
+			invoke sema.sym_ptr
+			s_sp := r0
+			t0:32 = mem32[s_sp + defs.Sym.kind]
+			if t0 == defs.SYMK_IMPORT_FUNC then
+				t0:32 = mem32[s_sp + defs.Sym.flags]
+				t1 = t0
+				t1 &= defs.SFLG_CLOBBER_PROVEN
+				if t1 == 0 then
+					movi @t1, defs.SFLG_WIDE_CLOBBERS | defs.SFLG_FP_CLOBBERS
+					t0 |= t1
+					mem32[s_sp + defs.Sym.flags] = t0:32
+				end
+			elseif t0 == defs.SYMK_STRUCT then
+				goto .methods
+			elseif t0 == defs.SYMK_ENUM then
+			.methods:
+				s_m = mem64[s_sp + defs.Sym.val]
+				while s_m ~= 0 do
+					a0 := s_m
+					invoke sema.sym_ptr
+					s_mp := r0
+					t0:32 = mem32[s_mp + defs.Sym.flags]
+					t1 = t0
+					t1 &= defs.SFLG_CLOBBER_PROVEN
+					if t1 == 0 then
+						movi @t1, defs.SFLG_WIDE_CLOBBERS | defs.SFLG_FP_CLOBBERS
+						t0 |= t1
+						mem32[s_mp + defs.Sym.flags] = t0:32
+					end
+					s_m:32 = mem32[s_mp + defs.Sym.next_field]
+				end
+			end
+			s_cur:32 = mem32[s_sp + defs.Sym.next_field]
+			goto .loop
+		.ret:
 		end
 		ret
 	end
@@ -10137,6 +10211,10 @@ load_asm_import:
 				a1 := s_mod
 				invoke resolve_asm_aliases
 			end
+
+			// Pass 5: Fail-closed clobber finalization for unproven imported functions/methods (#274)
+			a0 := s_mod
+			invoke finalize_asm_clobbers
 
 			addr_stack @t1, frame.scan_out
 			s_lstart = mem64[t1 + ScanOut.mod_ver]
