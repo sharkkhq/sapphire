@@ -475,7 +475,7 @@ function _client_handshake_13(conn: *TlsConn, fd: i32, cfg: *const TlsConfig): i
 			if fail_st >= tls13.TLS_ST_WAIT_CERT and fail_st <= tls13.TLS_ST_WAIT_CV then
 				return ERR_VERIFY
 			end
-			if fail_alert == 42 or fail_alert == 48 then
+			if (fail_alert & 0xFF) == 42 or (fail_alert & 0xFF) == 48 then
 				return ERR_VERIFY
 			end
 			return ERR_HANDSHAKE
@@ -562,7 +562,7 @@ function _client_handshake_12(conn: *TlsConn, fd: i32, cfg: *const TlsConfig): i
 		elseif st < 0 or st == tls12.TLS_CLOSED then
 			local fail_alert: u32 = conn.eng.tls12.last_alert
 			tls12.zeroize(&conn.eng.tls12)
-			if fail_alert == 42 or fail_alert == 48 then
+			if (fail_alert & 0xFF) == 42 or (fail_alert & 0xFF) == 48 then
 				return ERR_VERIFY
 			end
 			return ERR_HANDSHAKE

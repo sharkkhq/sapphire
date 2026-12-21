@@ -1956,10 +1956,14 @@ _client_handshake_13:
 				goto .L66
 				.L80:
 				// @loc tls.hydro:478
-				if r_s2 == 42 then
+				t0 := r_s2
+				t0:32 &= 255
+				if t0 == 42 then
 					goto .L82
 				end
-				if r_s2 ~= 48 then
+				t0 := r_s2
+				t0:32 &= 255
+				if t0 ~= 48 then
 					goto .L81
 				end
 				.L82:
@@ -2412,10 +2416,14 @@ _client_handshake_12:
 				a0 := t0
 				invoke tls12.zeroize
 				// @loc tls.hydro:565
-				if r_s1 == 42 then
+				t0 := r_s1
+				t0:32 &= 255
+				if t0 == 42 then
 					goto .L96
 				end
-				if r_s1 ~= 48 then
+				t0 := r_s1
+				t0:32 &= 255
+				if t0 ~= 48 then
 					goto .L95
 				end
 				.L96:
@@ -4736,7 +4744,7 @@ end
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=62354156e8a0afce67ac2d73be385349f6705755826a35d1b966183e5e0b2c7f
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=7b1a0b762645f02d3e5fe6353e9d91297fabd0b81a06d09ba8f62754547c4dad
-// @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=b257be8b1b37e73223afbeaabccdde6bf5fb937107e463b494b93a081e3fe8ba
+// @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=ab8f8df82f1aa26ee0652d06f84f394539c1811796f7cc5189b0d2b89766939e
 // @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=db1302e37d0367e6a5f0d634a466ddee8f6ee7f894ae85f3c93a80db0955186f
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=33405299b807b2bf67d8a1bebd4243388bb8f729824a10211b47e8ad79cbf3a3
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=52813d0f1cda8d4a6248e664a571dbb094cb0d66342e4e7d62cb5232bed4c25c

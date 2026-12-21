@@ -1,0 +1,1792 @@
+// std/net/client.hydro — Layer 2: Unified Cross-OS HTTP/1.0, HTTP/1.1, HTTP/2 & HTTP/3 Client
+// Dependencies: std/mem.asm, std/os/net.asm, std/os/time.asm, std/crypto/random.asm,
+//               std/net/{url,udp,tls,http,http_chunked,http2,quic,http3,http_util}.asm.
+// Zero heap allocation, zero hidden mutable globals, 0 bytes emitted on import, pin-safe.
+// Caller-owned scratch (`FetchScratch`) holds overlapping TCP/TLS/H2 vs QUIC/H3 state + I/O buffers.
+// Regions: rodata, text
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/os/net.asm" as net
+import "std/os/time.asm" as otime
+import "std/crypto/random.asm" as rng
+import "std/net/url.asm" as url
+import "std/net/udp.asm" as udp
+import "std/net/tls.asm" as tls
+import "std/net/http.asm" as http
+import "std/net/http_chunked.asm" as chunked
+import "std/net/http2.asm" as http2
+import "std/net/quic.asm" as quic
+import "std/net/http3.asm" as http3
+import "std/net/http_util.asm" as hu
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+// Protocol selection
+export const PROTO_AUTO:  u32 = 0
+export const PROTO_HTTP1: u32 = 1
+export const OK:          i64 = 0
+export const PROTO_HTTP2: u32 = 2
+export const PROTO_HTTP3: u32 = 3
+
+// Error / status codes
+export const ERR_INVALID:    i64 = -1
+export const ERR_URL:        i64 = -2
+export const ERR_CONNECT:    i64 = -3
+export const ERR_TLS:        i64 = -4
+export const ERR_PROTO:      i64 = -5
+export const ERR_REDIRECT:   i64 = -6
+export const ERR_DECOMPRESS: i64 = -7
+export const ERR_BUFFER:     i64 = -8
+export const ERR_PROXY:      i64 = -9
+export const ERR_TIMEOUT:    i64 = -10
+
+const IO_BUF_CAP:      usize = 32768
+const RAW_BUF_CAP:     usize = 32768
+const URL_BUF_CAP:     usize = 2048
+const HDR_SCRATCH_CAP: usize = 4096
+const MAX_EXTRA_HDRS:  usize = 56
+const DEFAULT_TIMEOUT: u32   = 5000
+const EINTR_NEG:       isize = -4
+
+// ============================================================================
+// Public Structs (C layout)
+// ============================================================================
+
+export struct HeaderKV
+	name:     *const u8
+	name_len: usize
+	val:      *const u8
+	val_len:  usize
+end
+
+const assert(sizeof(HeaderKV) == 32)
+const assert(offsetof(HeaderKV, name) == 0)
+const assert(offsetof(HeaderKV, name_len) == 8)
+const assert(offsetof(HeaderKV, val) == 16)
+const assert(offsetof(HeaderKV, val_len) == 24)
+
+export struct FetchReq
+	url:             *const u8
+	url_len:         usize
+	method:          *const u8
+	method_len:      usize
+	headers:         *const HeaderKV
+	header_count:    usize
+	body:            *const u8
+	body_len:        usize
+	proxy_url:       *const u8
+	proxy_url_len:   usize
+	cookies:         *hu.CookieJar
+	tls_cfg:         *const tls.TlsConfig
+	proto:           u32
+	max_redirects:   u32
+	auto_decompress: u8
+	_pad0:           [3]u8
+	timeout_ms:      u32
+end
+
+const assert(sizeof(FetchReq) == 112)
+const assert(offsetof(FetchReq, proto) == 96)
+const assert(offsetof(FetchReq, max_redirects) == 100)
+const assert(offsetof(FetchReq, auto_decompress) == 104)
+const assert(offsetof(FetchReq, timeout_ms) == 108)
+
+export struct FetchResp
+	status:      u32
+	proto_used:  u32
+	redirects:   u32
+	tls_version: u16
+	_pad:        u16
+	body_buf:    *u8
+	body_cap:    usize
+	body_len:    usize
+	hdr_buf:     *u8
+	hdr_cap:     usize
+	hdr_len:     usize
+	alt_svc:     hu.AltSvc
+	has_alt_svc: u8
+	_pad2:       [7]u8
+end
+
+const assert(sizeof(FetchResp) == 248)
+const assert(offsetof(FetchResp, body_buf) == 16)
+const assert(offsetof(FetchResp, hdr_buf) == 40)
+const assert(offsetof(FetchResp, alt_svc) == 64)
+const assert(offsetof(FetchResp, has_alt_svc) == 240)
+
+export struct TcpH2Work
+	tls_conn: tls.TlsConn
+	h2_conn:  http2.H2Conn
+end
+
+export struct QuicH3Work
+	quic_conn: quic.QuicConn
+	h3_conn:   http3.H3Conn
+end
+
+export union TransportWork
+	tcp_h2:  TcpH2Work
+	quic_h3: QuicH3Work
+end
+
+export union HeaderWork
+	h2_hdrs: [64]http2.H2Header
+	h3_hdrs: [64]http3.H3Header
+end
+
+export struct FetchScratch
+	work:        TransportWork
+	hdrs:        HeaderWork
+	io_buf:      [32768]u8
+	raw_buf:     [32768]u8
+	url_buf:     [2048]u8
+	loc_buf:     [2048]u8
+	hdr_scratch: [4096]u8
+end
+
+// Internal per-hop parsed metadata
+struct _HopMeta
+	ce_enc:  u32
+	has_loc: u8
+	_pad0:   [3]u8
+	loc_len: usize
+end
+
+// ============================================================================
+// Code Region
+// ============================================================================
+
+region text
+
+// ---- Small Byte / ASCII Helpers ----
+
+function _zero(dst: *u8, n: usize)
+	if (dst as usize) == 0 or n == 0 then
+		return
+	end
+	mem.set(dst, 0, n)
+end
+
+function _copy(dst: *u8, src: *const u8, n: usize)
+	if n == 0 then
+		return
+	end
+	mem.copy(dst, src, n)
+end
+
+function _to_lower(c: u8): u8
+	if c >= 65 and c <= 90 then
+		return c + 32
+	end
+	return c
+end
+
+function _ci_eq(a: *const u8, alen: usize, b: *const u8, blen: usize): bool
+	if alen ~= blen then
+		return false
+	end
+	local i: usize = 0
+	while i < alen do
+		if _to_lower(a[i]) ~= _to_lower(b[i]) then
+			return false
+		end
+		i += 1
+	end
+	return true
+end
+
+function _buf_put(dst: *u8, cap: usize, pos: *usize, src: *const u8, n: usize): bool
+	local p: usize = pos[0]
+	if n > cap or p > (cap - n) then
+		return false
+	end
+	if n > 0 then
+		_copy(&dst[p], src, n)
+	end
+	pos[0] = p + n
+	return true
+end
+
+function _buf_put_byte(dst: *u8, cap: usize, pos: *usize, b: u8): bool
+	local p: usize = pos[0]
+	if p >= cap then
+		return false
+	end
+	dst[p] = b
+	pos[0] = p + 1
+	return true
+end
+
+function _buf_put_u64(dst: *u8, cap: usize, pos: *usize, v: u64): bool
+	local tmp: [24]u8
+	local n: usize = 0
+	local cur: u64 = v
+	if cur == 0 then
+		tmp[0] = 48
+		n = 1
+	else
+		while cur > 0 do
+			tmp[n] = (48 + (cur % 10)) as u8
+			cur = cur / 10
+			n += 1
+		end
+	end
+	local p: usize = pos[0]
+	if n > cap or p > (cap - n) then
+		return false
+	end
+	local i: usize = 0
+	while i < n do
+		dst[p + i] = tmp[n - 1 - i]
+		i += 1
+	end
+	pos[0] = p + n
+	return true
+end
+
+function _parse_u32(src: *const u8, len: usize): (u32, bool)
+	if len == 0 or len > 10 then
+		return 0, false
+	end
+	local acc: u64 = 0
+	local i: usize = 0
+	while i < len do
+		local c: u8 = src[i]
+		if c < 48 or c > 57 then
+			return 0, false
+		end
+		acc = acc * 10 + ((c - 48) as u64)
+		if acc > 4294967295 then
+			return 0, false
+		end
+		i += 1
+	end
+	return acc as u32, true
+end
+
+function _is_redirect_status(status: u32): bool
+	return status == 301 or status == 302 or status == 303 or status == 307 or status == 308
+end
+
+function _is_hop_header(name: *const u8, nlen: usize): bool
+	if _ci_eq(name, nlen, "connection", 10) then return true end
+	if _ci_eq(name, nlen, "keep-alive", 10) then return true end
+	if _ci_eq(name, nlen, "proxy-connection", 16) then return true end
+	if _ci_eq(name, nlen, "transfer-encoding", 17) then return true end
+	if _ci_eq(name, nlen, "upgrade", 7) then return true end
+	if _ci_eq(name, nlen, "host", 4) then return true end
+	return false
+end
+
+function _has_req_header(req: *const FetchReq, name: *const u8, nlen: usize): bool
+	if (req.headers as usize) == 0 or req.header_count == 0 then
+		return false
+	end
+	local i: usize = 0
+	while i < req.header_count do
+		local kv: HeaderKV = req.headers[i]
+		if _ci_eq(kv.name, kv.name_len, name, nlen) then
+			return true
+		end
+		i += 1
+	end
+	return false
+end
+
+function _has_crlf_or_nul(p: *const u8, n: usize): bool
+	local i: usize = 0
+	while i < n do
+		local c: u8 = p[i]
+		if c == 13 or c == 10 or c == 0 then
+			return true
+		end
+		i += 1
+	end
+	return false
+end
+
+function _build_authority(host: *const u8, host_len: usize, port: u16, is_https: bool, dst: *u8, cap: usize): (usize, bool)
+	local pos: usize = 0
+	if not _buf_put(dst, cap, &pos, host, host_len) then return 0, false end
+	local is_default: bool = (is_https and port == 443) or ((not is_https) and port == 80)
+	if not is_default then
+		if not _buf_put_byte(dst, cap, &pos, 58) then return 0, false end // ':'
+		if not _buf_put_u64(dst, cap, &pos, port as u64) then return 0, false end
+	end
+	return pos, true
+end
+
+function _build_target(cur_url: *const u8, u: *const url.Url, dst: *u8, cap: usize): (usize, bool)
+	local pos: usize = 0
+	if u.path_len > 0 then
+		if not _buf_put(dst, cap, &pos, &cur_url[u.path_off as usize], u.path_len as usize) then return 0, false end
+	else
+		if not _buf_put_byte(dst, cap, &pos, 47) then return 0, false end // '/'
+	end
+	if u.query_len > 0 then
+		if not _buf_put_byte(dst, cap, &pos, 63) then return 0, false end // '?'
+		if not _buf_put(dst, cap, &pos, &cur_url[u.query_off as usize], u.query_len as usize) then return 0, false end
+	end
+	return pos, true
+end
+
+function _append_resp_header(resp: *FetchResp, name: *const u8, nlen: usize, val: *const u8, vlen: usize)
+	if (resp.hdr_buf as usize) == 0 or resp.hdr_cap == 0 then
+		return
+	end
+	local need: usize = nlen + 2 + vlen + 2
+	if need > resp.hdr_cap or resp.hdr_len > (resp.hdr_cap - need) then
+		return
+	end
+	local pos: usize = resp.hdr_len
+	_copy(&resp.hdr_buf[pos], name, nlen)
+	pos += nlen
+	resp.hdr_buf[pos] = 58 // ':'
+	resp.hdr_buf[pos + 1] = 32 // ' '
+	pos += 2
+	if vlen > 0 then
+		_copy(&resp.hdr_buf[pos], val, vlen)
+		pos += vlen
+	end
+	resp.hdr_buf[pos] = 13
+	resp.hdr_buf[pos + 1] = 10
+	pos += 2
+	resp.hdr_len = pos
+end
+
+function _process_resp_header(
+	req: *const FetchReq,
+	resp: *FetchResp,
+	scratch: *FetchScratch,
+	meta: *_HopMeta,
+	host: *const u8,
+	host_len: usize,
+	path: *const u8,
+	path_len: usize,
+	now_unix: i64,
+	name: *const u8,
+	nlen: usize,
+	val: *const u8,
+	vlen: usize
+)
+	if _ci_eq(name, nlen, "set-cookie", 10) then
+		if (req.cookies as usize) ~= 0 then
+			local _ = hu.cookie_store(req.cookies, val, vlen, host, host_len, path, path_len, now_unix)
+		end
+	elseif _ci_eq(name, nlen, "alt-svc", 7) then
+		if resp.has_alt_svc == 0 then
+			if hu.parse_alt_svc(val, vlen, "h3", 2, &resp.alt_svc) then
+				resp.has_alt_svc = 1
+			elseif hu.parse_alt_svc(val, vlen, "h2", 2, &resp.alt_svc) then
+				resp.has_alt_svc = 1
+			end
+		end
+	elseif _ci_eq(name, nlen, "content-encoding", 16) then
+		meta.ce_enc = hu.parse_content_encoding(val, vlen)
+	elseif _ci_eq(name, nlen, "location", 8) then
+		if vlen > 0 and vlen <= URL_BUF_CAP then
+			_copy(&scratch.loc_buf[0], val, vlen)
+			meta.loc_len = vlen
+			meta.has_loc = 1
+		end
+	end
+end
+
+// ---- Low-level TCP / TLS I/O Wrappers ----
+
+function _io_send_all(use_tls: bool, fd: i64, tc: *tls.TlsConn, data: *const u8, len: usize): bool
+	if len == 0 then
+		return true
+	end
+	if use_tls then
+		local sent: usize = 0
+		while sent < len do
+			local n: isize = tls.send(tc, &data[sent], len - sent)
+			if n <= 0 then
+				return false
+			end
+			sent += n as usize
+		end
+		return true
+	end
+	local sn: isize = net.send_all(fd, data, len)
+	return sn == (len as isize)
+end
+
+function _io_recv_some(use_tls: bool, fd: i64, tc: *tls.TlsConn, dst: *u8, cap: usize): isize
+	if use_tls then
+		return tls.recv(tc, dst, cap)
+	end
+	while true do
+		local n: isize = net.recv_some(fd, dst, cap)
+		if n == EINTR_NEG then
+			continue
+		end
+		return n
+	end
+	return -1
+end
+
+function _find_hdr_end(buf: *const u8, len: usize): usize
+	if len < 4 then
+		return 0
+	end
+	local lim: usize = len - 3
+	local i: usize = 0
+	while i < lim do
+		if buf[i] == 13 and buf[i + 1] == 10 and buf[i + 2] == 13 and buf[i + 3] == 10 then
+			return i + 4
+		end
+		i += 1
+	end
+	return 0
+end
+
+// ---- HTTP CONNECT Proxy Tunnel ----
+
+function _connect_via_proxy(
+	proxy_url: *const u8,
+	proxy_url_len: usize,
+	target_host: *const u8,
+	target_host_len: usize,
+	target_port: u16,
+	do_connect_tunnel: bool,
+	scratch: *FetchScratch
+): (i64, i64)
+	local pu: url.Url
+	if not url.parse(proxy_url, proxy_url_len, &pu) then
+		return -1, ERR_PROXY
+	end
+	if pu.host_len == 0 or pu.host_len >= 256 then
+		return -1, ERR_PROXY
+	end
+	local phost: [256]u8
+	_copy(&phost[0], &proxy_url[pu.host_off as usize], pu.host_len as usize)
+	phost[pu.host_len as usize] = 0
+	local pport: u16 = pu.port
+	if pport == 0 then
+		pport = 8080
+	end
+
+	local ip: i64 = net.resolve_ipv4(&phost[0])
+	if ip < 0 then
+		return -1, ERR_PROXY
+	end
+	local fd: i64 = net.tcp_connect(ip as u32, pport)
+	if fd < 0 then
+		return -1, ERR_PROXY
+	end
+
+	if not do_connect_tunnel then
+		return fd, OK
+	end
+
+	// Build "CONNECT host:port HTTP/1.1\r\nHost: host:port\r\n\r\n"
+	local pos: usize = 0
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "CONNECT ", 8) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, target_host, target_host_len) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put_byte(&scratch.io_buf[0], IO_BUF_CAP, &pos, 58) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put_u64(&scratch.io_buf[0], IO_BUF_CAP, &pos, target_port as u64) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, " HTTP/1.1\r\nHost: ", 17) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, target_host, target_host_len) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put_byte(&scratch.io_buf[0], IO_BUF_CAP, &pos, 58) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put_u64(&scratch.io_buf[0], IO_BUF_CAP, &pos, target_port as u64) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n\r\n", 4) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
+
+	if net.send_all(fd, &scratch.io_buf[0], pos) ~= (pos as isize) then
+		local _ = net.close(fd as i32)
+		return -1, ERR_PROXY
+	end
+
+	// Read proxy response until "\r\n\r\n"
+	local rx_len: usize = 0
+	local hend: usize = 0
+	while hend == 0 do
+		if rx_len >= RAW_BUF_CAP then
+			local _ = net.close(fd as i32)
+			return -1, ERR_PROXY
+		end
+		local n: isize = _io_recv_some(false, fd, 0 as *tls.TlsConn, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len)
+		if n <= 0 then
+			local _ = net.close(fd as i32)
+			return -1, ERR_PROXY
+		end
+		rx_len += n as usize
+		hend = _find_hdr_end(&scratch.raw_buf[0], rx_len)
+	end
+
+	local hr: http.HttpResponse
+	local prc: i64 = http.parse_response(&scratch.raw_buf[0], hend, &hr)
+	if prc == http.HTTP_ERR or hr.status_code ~= 200 then
+		local _ = net.close(fd as i32)
+		return -1, ERR_PROXY
+	end
+	return fd, OK
+end
+
+// ---- HTTP/1.1 Execution (Plain TCP or TLS) ----
+
+function _exec_http1(
+	req: *const FetchReq,
+	resp: *FetchResp,
+	scratch: *FetchScratch,
+	meta: *_HopMeta,
+	use_tls: bool,
+	fd: i64,
+	tc: *tls.TlsConn,
+	method: *const u8,
+	method_len: usize,
+	target: *const u8,
+	target_len: usize,
+	authority: *const u8,
+	authority_len: usize,
+	host: *const u8,
+	host_len: usize,
+	path: *const u8,
+	path_len: usize,
+	is_https: bool,
+	body_len: usize,
+	strip_auth: bool,
+	now_unix: i64
+): i64
+	// 1. Format HTTP/1.1 request headers into scratch.io_buf
+	local pos: usize = 0
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, method, method_len) then return ERR_BUFFER end
+	if not _buf_put_byte(&scratch.io_buf[0], IO_BUF_CAP, &pos, 32) then return ERR_BUFFER end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, target, target_len) then return ERR_BUFFER end
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, " HTTP/1.1\r\n", 11) then return ERR_BUFFER end
+
+	if not _has_req_header(req, "host", 4) then
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Host: ", 6) then return ERR_BUFFER end
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, authority, authority_len) then return ERR_BUFFER end
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
+	end
+
+	if not _has_req_header(req, "connection", 10) then
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Connection: close\r\n", 19) then return ERR_BUFFER end
+	end
+
+	if body_len > 0 and (not _has_req_header(req, "content-length", 14)) then
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Content-Length: ", 16) then return ERR_BUFFER end
+		if not _buf_put_u64(&scratch.io_buf[0], IO_BUF_CAP, &pos, body_len as u64) then return ERR_BUFFER end
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
+	end
+
+	if req.auto_decompress ~= 0 and (not _has_req_header(req, "accept-encoding", 15)) then
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Accept-Encoding: gzip, deflate, br, zstd\r\n", 42) then return ERR_BUFFER end
+	end
+
+	if (req.cookies as usize) ~= 0 and (not _has_req_header(req, "cookie", 6)) then
+		local cn: isize = hu.cookie_format(req.cookies, host, host_len, path, path_len, is_https, now_unix, &scratch.hdr_scratch[0], HDR_SCRATCH_CAP)
+		if cn > 0 then
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Cookie: ", 8) then return ERR_BUFFER end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, &scratch.hdr_scratch[0], cn as usize) then return ERR_BUFFER end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
+		end
+	end
+
+	// Custom headers (strip Authorization on cross-origin redirect)
+	if (req.headers as usize) ~= 0 and req.header_count > 0 then
+		local hi: usize = 0
+		while hi < req.header_count do
+			local kv: HeaderKV = req.headers[hi]
+			hi += 1
+			if kv.name_len == 0 then
+				continue
+			end
+			if strip_auth and (_ci_eq(kv.name, kv.name_len, "authorization", 13) or _ci_eq(kv.name, kv.name_len, "cookie", 6) or _ci_eq(kv.name, kv.name_len, "proxy-authorization", 19)) then
+				continue
+			end
+			if _has_crlf_or_nul(kv.name, kv.name_len) or _has_crlf_or_nul(kv.val, kv.val_len) then
+				return ERR_INVALID
+			end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, kv.name, kv.name_len) then return ERR_BUFFER end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, ": ", 2) then return ERR_BUFFER end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, kv.val, kv.val_len) then return ERR_BUFFER end
+			if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
+		end
+	end
+
+	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
+
+	if not _io_send_all(use_tls, fd, tc, &scratch.io_buf[0], pos) then
+		return ERR_CONNECT
+	end
+	if body_len > 0 and (req.body as usize) ~= 0 then
+		if not _io_send_all(use_tls, fd, tc, req.body, body_len) then
+			return ERR_CONNECT
+		end
+	end
+
+	// 2. Read response headers into scratch.raw_buf
+	local raw_len: usize = 0
+	local hend: usize = 0
+	while hend == 0 do
+		if raw_len >= RAW_BUF_CAP then
+			return ERR_PROTO
+		end
+		local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[raw_len], RAW_BUF_CAP - raw_len)
+		if n <= 0 then
+			return ERR_PROTO
+		end
+		raw_len += n as usize
+		hend = _find_hdr_end(&scratch.raw_buf[0], raw_len)
+	end
+
+	local hr: http.HttpResponse
+	local prc: i64 = http.parse_response(&scratch.raw_buf[0], hend, &hr)
+	if prc == http.HTTP_ERR then
+		return ERR_PROTO
+	end
+	resp.status = hr.status_code
+	resp.proto_used = PROTO_HTTP1
+
+	// 3. Parse all response header lines (skip status line)
+	local cur: usize = 0
+	while cur < hend do
+		if scratch.raw_buf[cur] == 13 and (cur + 1) < hend and scratch.raw_buf[cur + 1] == 10 then
+			cur += 2
+			break
+		end
+		cur += 1
+	end
+	local hdr_stop: usize = hend - 2
+	while cur < hdr_stop do
+		local line_s: usize = cur
+		while cur < hdr_stop do
+			if scratch.raw_buf[cur] == 13 and (cur + 1) < hend and scratch.raw_buf[cur + 1] == 10 then
+				break
+			end
+			cur += 1
+		end
+		local line_e: usize = cur
+		cur += 2
+		// Find ':'
+		local colon: usize = line_s
+		while colon < line_e and scratch.raw_buf[colon] ~= 58 do
+			colon += 1
+		end
+		if colon > line_s and colon < line_e then
+			local n_ptr: *const u8 = &scratch.raw_buf[line_s]
+			local n_len: usize = colon - line_s
+			local vs: usize = colon + 1
+			while vs < line_e and (scratch.raw_buf[vs] == 32 or scratch.raw_buf[vs] == 9) do
+				vs += 1
+			end
+			local ve: usize = line_e
+			while ve > vs and (scratch.raw_buf[ve - 1] == 32 or scratch.raw_buf[ve - 1] == 9) do
+				ve -= 1
+			end
+			local v_ptr: *const u8 = &scratch.raw_buf[vs]
+			local v_len: usize = ve - vs
+			_append_resp_header(resp, n_ptr, n_len, v_ptr, v_len)
+			_process_resp_header(req, resp, scratch, meta, host, host_len, path, path_len, now_unix, n_ptr, n_len, v_ptr, v_len)
+		end
+	end
+
+	// 4. Read response body
+	local is_head: bool = _ci_eq(method, method_len, "HEAD", 4)
+	local bodiless: bool = is_head or resp.status == 204 or resp.status == 304 or (resp.status >= 100 and resp.status < 200)
+	if bodiless then
+		resp.body_len = 0
+		return OK
+	end
+
+	local want_body: bool = ((resp.body_buf as usize) ~= 0) and (resp.body_cap > 0)
+	local is_redir: bool = _is_redirect_status(resp.status) and req.max_redirects > 0 and meta.has_loc ~= 0
+
+	// Leftover body bytes already read in scratch.raw_buf[hend..raw_len)
+	local rem_off: usize = hend
+	local rem_len: usize = raw_len - hend
+
+	if hr.is_chunked ~= 0 then
+		if is_redir then
+			resp.body_len = 0
+			return OK
+		end
+		local cdec: chunked.ChunkDecoder
+		chunked.init(&cdec)
+		local discard_buf: [256]u8
+		local out_len: usize = 0
+		local done: bool = false
+		while not done do
+			if rem_len > 0 then
+				local consumed: usize = 0
+				local out_ptr: *u8 = &discard_buf[0]
+				local out_room: usize = 256
+				if want_body then
+					out_ptr = resp.body_buf
+					out_room = 0
+					if out_len < resp.body_cap then
+						out_ptr = &resp.body_buf[out_len]
+						out_room = resp.body_cap - out_len
+					end
+				end
+				local produced, st = chunked.feed(&cdec, &scratch.raw_buf[rem_off], rem_len, out_ptr, out_room, &consumed)
+				if want_body then
+					out_len += produced
+				end
+				if st == chunked.CHUNK_ERR then
+					return ERR_PROTO
+				end
+				if st == chunked.CHUNK_DONE then
+					done = true
+					break
+				end
+				if consumed == 0 and produced == 0 and want_body and out_room == 0 then
+					return ERR_BUFFER
+				end
+				rem_off += consumed
+				rem_len -= consumed
+			end
+			if rem_len == 0 and (not done) then
+				local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[0], RAW_BUF_CAP)
+				if n <= 0 then
+					return ERR_PROTO
+				end
+				rem_off = 0
+				rem_len = n as usize
+			end
+		end
+		resp.body_len = out_len
+		return OK
+	end
+
+	if hr.has_clen ~= 0 then
+		local clen: usize = hr.content_length as usize
+		if is_redir then
+			resp.body_len = 0
+			return OK
+		end
+		if want_body and clen > resp.body_cap then
+			return ERR_BUFFER
+		end
+		local got: usize = 0
+		if rem_len > 0 then
+			local take: usize = rem_len
+			if take > clen then
+				take = clen
+			end
+			if want_body then
+				_copy(&resp.body_buf[0], &scratch.raw_buf[rem_off], take)
+			end
+			got += take
+		end
+		while got < clen do
+			local want: usize = clen - got
+			if want > RAW_BUF_CAP then
+				want = RAW_BUF_CAP
+			end
+			local dst_ptr: *u8 = &scratch.raw_buf[0]
+			if want_body then
+				dst_ptr = &resp.body_buf[got]
+			end
+			local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want)
+			if n <= 0 then
+				return ERR_PROTO
+			end
+			got += n as usize
+		end
+		resp.body_len = got
+		return OK
+	end
+
+	// Close-delimited body (HTTP/1.0 or Connection: close without Content-Length)
+	if is_redir then
+		resp.body_len = 0
+		return OK
+	end
+	local got: usize = 0
+	if rem_len > 0 then
+		if want_body then
+			if rem_len > resp.body_cap then
+				return ERR_BUFFER
+			end
+			_copy(&resp.body_buf[0], &scratch.raw_buf[rem_off], rem_len)
+		end
+		got += rem_len
+	end
+	while true do
+		local dst_ptr: *u8 = &scratch.raw_buf[0]
+		local want: usize = RAW_BUF_CAP
+		if want_body then
+			if got >= resp.body_cap then
+				// Probe for EOF; if more data arrives, buffer is too small
+				local probe: [1]u8
+				local pn: isize = _io_recv_some(use_tls, fd, tc, &probe[0], 1)
+				if pn == 0 then
+					break
+				end
+				if pn < 0 then
+					return ERR_PROTO
+				end
+				return ERR_BUFFER
+			end
+			dst_ptr = &resp.body_buf[got]
+			want = resp.body_cap - got
+		end
+		local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want)
+		if n == 0 then
+			break
+		end
+		if n < 0 then
+			return ERR_PROTO
+		end
+		got += n as usize
+	end
+	resp.body_len = got
+	return OK
+end
+
+// ---- Shared H2/H3 Lowercase Extra-Header Builder ----
+
+function _build_h2_extra_headers(
+	req: *const FetchReq,
+	scratch: *FetchScratch,
+	host: *const u8,
+	host_len: usize,
+	path: *const u8,
+	path_len: usize,
+	is_https: bool,
+	strip_auth: bool,
+	now_unix: i64
+): (usize, bool)
+	local cnt: usize = 0
+	local sp_pos: usize = 0
+	local hdrs: *http2.H2Header = &scratch.hdrs.h2_hdrs[0]
+
+	if req.auto_decompress ~= 0 and (not _has_req_header(req, "accept-encoding", 15)) then
+		hdrs[cnt].name = "accept-encoding"
+		hdrs[cnt].name_len = 15
+		hdrs[cnt].val = "gzip, deflate, br, zstd"
+		hdrs[cnt].val_len = 23
+		cnt += 1
+	end
+
+	if (req.cookies as usize) ~= 0 and (not _has_req_header(req, "cookie", 6)) then
+		local cn: isize = hu.cookie_format(req.cookies, host, host_len, path, path_len, is_https, now_unix, &scratch.hdr_scratch[sp_pos], HDR_SCRATCH_CAP - sp_pos)
+		if cn > 0 then
+			hdrs[cnt].name = "cookie"
+			hdrs[cnt].name_len = 6
+			hdrs[cnt].val = &scratch.hdr_scratch[sp_pos] as *const u8
+			hdrs[cnt].val_len = cn as usize
+			sp_pos += cn as usize
+			cnt += 1
+		end
+	end
+
+	if (req.headers as usize) ~= 0 and req.header_count > 0 then
+		local i: usize = 0
+		while i < req.header_count do
+			local kv: HeaderKV = req.headers[i]
+			i += 1
+			if kv.name_len == 0 or _is_hop_header(kv.name, kv.name_len) then
+				continue
+			end
+			if strip_auth and (_ci_eq(kv.name, kv.name_len, "authorization", 13) or _ci_eq(kv.name, kv.name_len, "cookie", 6) or _ci_eq(kv.name, kv.name_len, "proxy-authorization", 19)) then
+				continue
+			end
+			if _has_crlf_or_nul(kv.name, kv.name_len) or _has_crlf_or_nul(kv.val, kv.val_len) then
+				return 0, false
+			end
+			if cnt >= MAX_EXTRA_HDRS or (sp_pos + kv.name_len) > HDR_SCRATCH_CAP then
+				return 0, false
+			end
+			local name_dst: *u8 = &scratch.hdr_scratch[sp_pos]
+			local j: usize = 0
+			while j < kv.name_len do
+				name_dst[j] = _to_lower(kv.name[j])
+				j += 1
+			end
+			hdrs[cnt].name = name_dst as *const u8
+			hdrs[cnt].name_len = kv.name_len
+			hdrs[cnt].val = kv.val
+			hdrs[cnt].val_len = kv.val_len
+			sp_pos += kv.name_len
+			cnt += 1
+		end
+	end
+
+	return cnt, true
+end
+
+// ---- HTTP/2 Execution over TLS ----
+
+function _exec_http2(
+	req: *const FetchReq,
+	resp: *FetchResp,
+	scratch: *FetchScratch,
+	meta: *_HopMeta,
+	tc: *tls.TlsConn,
+	method: *const u8,
+	method_len: usize,
+	authority: *const u8,
+	authority_len: usize,
+	target: *const u8,
+	target_len: usize,
+	host: *const u8,
+	host_len: usize,
+	path: *const u8,
+	path_len: usize,
+	body_len: usize,
+	strip_auth: bool,
+	now_unix: i64
+): i64
+	local hc: *http2.H2Conn = &scratch.work.tcp_h2.h2_conn
+	http2.client_init(hc)
+
+	local sn: isize = http2.start(hc, &scratch.io_buf[0], IO_BUF_CAP)
+	if sn <= 0 then
+		return ERR_PROTO
+	end
+	if not _io_send_all(true, -1, tc, &scratch.io_buf[0], sn as usize) then
+		return ERR_CONNECT
+	end
+
+	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, now_unix)
+	if not hok then
+		return ERR_BUFFER
+	end
+
+	local req_body: *const u8 = 0 as *const u8
+	if body_len > 0 then
+		req_body = req.body
+	end
+	local sid, rtx = http2.send_request(
+		hc,
+		method, method_len,
+		"https", 5,
+		authority, authority_len,
+		target, target_len,
+		&scratch.hdrs.h2_hdrs[0] as *const http2.H2Header, extra_cnt,
+		req_body, body_len,
+		&scratch.io_buf[0], IO_BUF_CAP
+	)
+	if sid <= 0 or rtx <= 0 then
+		return ERR_PROTO
+	end
+	if not _io_send_all(true, -1, tc, &scratch.io_buf[0], rtx as usize) then
+		return ERR_CONNECT
+	end
+
+	local want_body: bool = ((resp.body_buf as usize) ~= 0) and (resp.body_cap > 0)
+	local body_pos: usize = 0
+	local rx_len: usize = 0
+	local got_status: bool = false
+	local done: bool = false
+
+	while not done do
+		if rx_len >= RAW_BUF_CAP then
+			return ERR_PROTO
+		end
+		local rn: isize = tls.recv(tc, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len)
+		if rn <= 0 then
+			if done then
+				break
+			end
+			return ERR_PROTO
+		end
+		rx_len += rn as usize
+
+		while rx_len > 0 and (not done) do
+			local ev: http2.H2Event
+			local consumed, tx_out = http2.feed(hc, &scratch.raw_buf[0], rx_len, &scratch.io_buf[0], IO_BUF_CAP, &ev)
+			if tx_out > 0 then
+				if not _io_send_all(true, -1, tc, &scratch.io_buf[0], tx_out as usize) then
+					return ERR_CONNECT
+				end
+			end
+			if consumed < 0 then
+				return ERR_PROTO
+			end
+			if consumed == 0 then
+				break
+			end
+			local c_sz: usize = consumed as usize
+			if c_sz < rx_len then
+				mem.move(&scratch.raw_buf[0], &scratch.raw_buf[c_sz], rx_len - c_sz)
+			end
+			rx_len -= c_sz
+
+			if ev.kind == http2.EV_HEADERS and ev.stream_id == (sid as u32) then
+				local hi: usize = 0
+				while hi < ev.header_count do
+					local hh: http2.H2Header = ev.headers[hi]
+					hi += 1
+					if hh.name_len == 7 and _ci_eq(hh.name, 7, ":status", 7) then
+						local sc, sok = _parse_u32(hh.val, hh.val_len)
+						if sok then
+							resp.status = sc
+							got_status = true
+						end
+					elseif hh.name_len > 0 and hh.name[0] ~= 58 then
+						_append_resp_header(resp, hh.name, hh.name_len, hh.val, hh.val_len)
+						_process_resp_header(req, resp, scratch, meta, host, host_len, path, path_len, now_unix, hh.name, hh.name_len, hh.val, hh.val_len)
+					end
+				end
+				if (ev.flags & (http2.FLAG_END_STREAM as u32)) ~= 0 then
+					done = true
+				end
+			elseif ev.kind == http2.EV_DATA and ev.stream_id == (sid as u32) then
+				if ev.data_len > 0 then
+					if want_body then
+						if ev.data_len > resp.body_cap or body_pos > (resp.body_cap - ev.data_len) then
+							return ERR_BUFFER
+						end
+						_copy(&resp.body_buf[body_pos], ev.data, ev.data_len)
+					end
+					body_pos += ev.data_len
+				end
+				if (ev.flags & (http2.FLAG_END_STREAM as u32)) ~= 0 then
+					done = true
+				end
+			elseif ev.kind == http2.EV_STREAM_END and ev.stream_id == (sid as u32) then
+				done = true
+			elseif ev.kind == http2.EV_RST_STREAM and ev.stream_id == (sid as u32) then
+				return ERR_PROTO
+			elseif ev.kind == http2.EV_ERROR or ev.kind == http2.EV_GOAWAY then
+				if not done then
+					return ERR_PROTO
+				end
+			end
+		end
+	end
+
+	if not got_status then
+		return ERR_PROTO
+	end
+	resp.body_len = body_pos
+	resp.proto_used = PROTO_HTTP2
+	return OK
+end
+
+// ---- HTTP/3 Execution over QUIC v1 + UDP ----
+
+function _quic_pump_tx(qc: *quic.QuicConn, sock: *const udp.UdpSocket, now_ms: u64): bool
+	local dgram: [2048]u8
+	local iters: usize = 0
+	while iters < 32 do
+		local n: isize = quic.poll_tx(qc, now_ms, &dgram[0], 2048)
+		if n < 0 then
+			return false
+		end
+		if n == 0 then
+			return true
+		end
+		local sn: isize = udp.send(sock, &dgram[0], n as usize)
+		if sn ~= n then
+			return false
+		end
+		iters += 1
+	end
+	return true
+end
+
+function _exec_http3(
+	req: *const FetchReq,
+	resp: *FetchResp,
+	scratch: *FetchScratch,
+	meta: *_HopMeta,
+	host_cstr: *const u8,
+	host: *const u8,
+	host_len: usize,
+	port: u16,
+	method: *const u8,
+	method_len: usize,
+	authority: *const u8,
+	authority_len: usize,
+	target: *const u8,
+	target_len: usize,
+	path: *const u8,
+	path_len: usize,
+	body_len: usize,
+	strip_auth: bool,
+	timeout_ms: u32,
+	now_unix: i64
+): i64
+	local sock: udp.UdpSocket
+	if udp.connect(&sock, host_cstr, port) ~= udp.OK then
+		return ERR_CONNECT
+	end
+
+	local seed32: [32]u8
+	if rng.fill_bytes(&seed32[0], 32) ~= 0 then
+		udp.close(&sock)
+		return ERR_TLS
+	end
+
+	local alpn_wire: [3]u8
+	alpn_wire[0] = 2
+	alpn_wire[1] = 104 // 'h'
+	alpn_wire[2] = 51  // '3'
+
+	local qcfg: quic.QuicClientCfg
+	_zero((&qcfg) as *u8, sizeof(quic.QuicClientCfg))
+	qcfg.tls_cfg.sni_ptr = host as u64
+	qcfg.tls_cfg.sni_len = host_len as u64
+	qcfg.tls_cfg.seed32 = (&seed32[0]) as u64
+	qcfg.tls_cfg.alpn_ptr = (&alpn_wire[0]) as u64
+	qcfg.tls_cfg.alpn_len = 3
+	qcfg.tls_cfg.now_unix = now_unix
+	if (req.tls_cfg as usize) ~= 0 then
+		local tcfg: *const tls.TlsConfig = req.tls_cfg
+		if (tcfg.sni as usize) ~= 0 and tcfg.sni_len > 0 then
+			qcfg.tls_cfg.sni_ptr = tcfg.sni as u64
+			qcfg.tls_cfg.sni_len = tcfg.sni_len as u64
+		end
+		qcfg.tls_cfg.roots_ders = tcfg.roots_ders as u64
+		qcfg.tls_cfg.roots_lens = tcfg.roots_lens as u64
+		qcfg.tls_cfg.roots_count = tcfg.roots_count as u64
+		qcfg.tls_cfg.verify_flags = tcfg.verify_flags
+		qcfg.tls_cfg.cipher_pref = tcfg.cipher_pref
+		if tcfg.now_unix ~= 0 then
+			qcfg.tls_cfg.now_unix = tcfg.now_unix
+		end
+	end
+	qcfg.max_idle_timeout_ms = (timeout_ms as u64) * 2
+	qcfg.initial_max_data = 65536
+	qcfg.initial_max_stream_data = 32768
+	qcfg.initial_max_streams_bidi = 16
+	qcfg.initial_max_streams_uni = 16
+
+	local qc: *quic.QuicConn = &scratch.work.quic_h3.quic_conn
+	if not quic.client_init(qc, &qcfg) then
+		udp.close(&sock)
+		return ERR_TLS
+	end
+
+	local start_ms: u64 = otime.clock_monotonic_ns() / 1000000
+	local deadline_ms: u64 = start_ms + (timeout_ms as u64)
+	local dgram: [2048]u8
+
+	// 1. Handshake pump loop
+	while not quic.is_established(qc) do
+		local now_ms: u64 = otime.clock_monotonic_ns() / 1000000
+		if now_ms >= deadline_ms then
+			udp.close(&sock)
+			return ERR_TIMEOUT
+		end
+		if not _quic_pump_tx(qc, &sock, now_ms) then
+			udp.close(&sock)
+			return ERR_CONNECT
+		end
+		if quic.is_closed(qc) then
+			udp.close(&sock)
+			return ERR_TLS
+		end
+		local rem_ms: u64 = deadline_ms - now_ms
+		local wait_ms: i32 = 50
+		if rem_ms < 50 then
+			wait_ms = rem_ms as i32
+		end
+		if wait_ms <= 0 then
+			wait_ms = 1
+		end
+		local rn: isize = udp.recv_timeout(&sock, &dgram[0], 2048, wait_ms)
+		local after_ms: u64 = otime.clock_monotonic_ns() / 1000000
+		if rn > 0 then
+			local frc: i64 = quic.feed_rx(qc, after_ms, &dgram[0], rn as usize)
+			if frc < 0 then
+				udp.close(&sock)
+				return ERR_TLS
+			end
+		elseif rn == (udp.ERR_TIMEOUT as isize) then
+			quic.on_timeout(qc, after_ms)
+		else
+			udp.close(&sock)
+			return ERR_CONNECT
+		end
+	end
+
+	// 2. Initialize HTTP/3 connection & open control + QPACK uni streams
+	local h3c: *http3.H3Conn = &scratch.work.quic_h3.h3_conn
+	http3.client_init(h3c)
+
+	local ctrl_sid: i64 = quic.open_stream(qc, false)
+	if ctrl_sid < 0 then
+		udp.close(&sock)
+		return ERR_PROTO
+	end
+	local ctrl_buf: [64]u8
+	local ctrl_n: isize = http3.build_control_stream(h3c, &ctrl_buf[0], 64)
+	if ctrl_n <= 0 or quic.stream_write(qc, ctrl_sid as u64, &ctrl_buf[0], ctrl_n as usize, false) < 0 then
+		udp.close(&sock)
+		return ERR_PROTO
+	end
+
+	local enc_sid: i64 = quic.open_stream(qc, false)
+	if enc_sid >= 0 then
+		local eb: [8]u8
+		local en: isize = http3.build_qpack_enc_stream(&eb[0], 8)
+		if en > 0 then
+			local _ = quic.stream_write(qc, enc_sid as u64, &eb[0], en as usize, false)
+		end
+	end
+
+	local dec_sid: i64 = quic.open_stream(qc, false)
+	if dec_sid >= 0 then
+		local db: [8]u8
+		local dn: isize = http3.build_qpack_dec_stream(&db[0], 8)
+		if dn > 0 then
+			local _ = quic.stream_write(qc, dec_sid as u64, &db[0], dn as usize, false)
+		end
+	end
+
+	// 3. Build extra headers (reuse H2/H3 identical 32-byte layout via h3_hdrs)
+	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, now_unix)
+	if not hok then
+		udp.close(&sock)
+		return ERR_BUFFER
+	end
+
+	local req_body: *const u8 = 0 as *const u8
+	if body_len > 0 then
+		req_body = req.body
+	end
+	local req_n: isize = http3.encode_request(
+		h3c,
+		method, method_len,
+		"https", 5,
+		authority, authority_len,
+		target, target_len,
+		&scratch.hdrs.h3_hdrs[0] as *const http3.H3Header, extra_cnt,
+		req_body, body_len,
+		&scratch.io_buf[0], IO_BUF_CAP
+	)
+	if req_n <= 0 then
+		udp.close(&sock)
+		return ERR_PROTO
+	end
+
+	local req_sid: i64 = quic.open_stream(qc, true)
+	if req_sid < 0 then
+		udp.close(&sock)
+		return ERR_PROTO
+	end
+	local written: usize = 0
+	local req_total: usize = req_n as usize
+	while written < req_total do
+		local rem: usize = req_total - written
+		local chunk: usize = rem
+		if chunk > 2048 then
+			chunk = 2048
+		end
+		local is_fin: bool = (written + chunk) == req_total
+		local wn: isize = quic.stream_write(qc, req_sid as u64, &scratch.io_buf[written], chunk, is_fin)
+		if wn < 0 then
+			udp.close(&sock)
+			return ERR_PROTO
+		end
+		written += wn as usize
+		local t_now: u64 = otime.clock_monotonic_ns() / 1000000
+		if t_now >= deadline_ms then
+			udp.close(&sock)
+			return ERR_TIMEOUT
+		end
+		local _ = _quic_pump_tx(qc, &sock, t_now)
+		if wn == 0 then
+			local n_r: isize = udp.recv_timeout(&sock, &scratch.raw_buf[0], 2048, 25)
+			local t2: u64 = otime.clock_monotonic_ns() / 1000000
+			if n_r > 0 then
+				local _ = quic.feed_rx(qc, t2, &scratch.raw_buf[0], n_r as usize)
+			elseif n_r == udp.ERR_TIMEOUT then
+				quic.on_timeout(qc, t2)
+			end
+			local _ = _quic_pump_tx(qc, &sock, t2)
+		end
+	end
+
+	// 4. Pump until peer FIN on req_sid
+	local rx_total: usize = 0
+	local peer_fin: u8 = 0
+	while peer_fin == 0 do
+		local now_ms: u64 = otime.clock_monotonic_ns() / 1000000
+		if now_ms >= deadline_ms then
+			udp.close(&sock)
+			return ERR_TIMEOUT
+		end
+		if not _quic_pump_tx(qc, &sock, now_ms) then
+			udp.close(&sock)
+			return ERR_CONNECT
+		end
+		if rx_total < RAW_BUF_CAP then
+			local sr: isize = quic.stream_read(qc, req_sid as u64, &scratch.raw_buf[rx_total], RAW_BUF_CAP - rx_total, &peer_fin)
+			if sr > 0 then
+				rx_total += sr as usize
+			end
+			if peer_fin ~= 0 then
+				break
+			end
+		else
+			udp.close(&sock)
+			return ERR_BUFFER
+		end
+		if quic.is_closed(qc) then
+			break
+		end
+		local rem_ms: u64 = deadline_ms - now_ms
+		local wait_ms: i32 = 50
+		if rem_ms < 50 then
+			wait_ms = rem_ms as i32
+		end
+		if wait_ms <= 0 then
+			wait_ms = 1
+		end
+		local rn: isize = udp.recv_timeout(&sock, &dgram[0], 2048, wait_ms)
+		local after_ms: u64 = otime.clock_monotonic_ns() / 1000000
+		if rn > 0 then
+			local _ = quic.feed_rx(qc, after_ms, &dgram[0], rn as usize)
+		elseif rn == (udp.ERR_TIMEOUT as isize) then
+			quic.on_timeout(qc, after_ms)
+		end
+	end
+
+	// Drain any final buffered bytes after FIN
+	if rx_total < RAW_BUF_CAP then
+		local fin2: u8 = 0
+		local sr2: isize = quic.stream_read(qc, req_sid as u64, &scratch.raw_buf[rx_total], RAW_BUF_CAP - rx_total, &fin2)
+		if sr2 > 0 then
+			rx_total += sr2 as usize
+		end
+	end
+
+	// Clean QUIC close
+	quic.close(qc, true, http3.H3_NO_ERROR)
+	local close_ms: u64 = otime.clock_monotonic_ns() / 1000000
+	local _ = _quic_pump_tx(qc, &sock, close_ms)
+	udp.close(&sock)
+
+	if rx_total == 0 then
+		return ERR_PROTO
+	end
+
+	// 5. Decode HTTP/3 response stream into scratch.io_buf
+	local msg: http3.H3Message
+	local drc: i64 = http3.decode_request_stream(
+		h3c,
+		&scratch.raw_buf[0], rx_total,
+		&msg,
+		&scratch.hdrs.h3_hdrs[0], 64,
+		&scratch.io_buf[0], IO_BUF_CAP
+	)
+	if drc < 0 then
+		return ERR_PROTO
+	end
+
+	local got_status: bool = false
+	local hi: usize = 0
+	while hi < msg.header_count do
+		local hh: http3.H3Header = scratch.hdrs.h3_hdrs[hi]
+		hi += 1
+		if hh.name_len == 7 and _ci_eq(hh.name, 7, ":status", 7) then
+			local sc, sok = _parse_u32(hh.val, hh.val_len)
+			if sok then
+				resp.status = sc
+				got_status = true
+			end
+		elseif hh.name_len > 0 and hh.name[0] ~= 58 then
+			_append_resp_header(resp, hh.name, hh.name_len, hh.val, hh.val_len)
+			_process_resp_header(req, resp, scratch, meta, host, host_len, path, path_len, now_unix, hh.name, hh.name_len, hh.val, hh.val_len)
+		end
+	end
+	if not got_status then
+		return ERR_PROTO
+	end
+
+	local want_body: bool = ((resp.body_buf as usize) ~= 0) and (resp.body_cap > 0)
+	if msg.body_len > 0 then
+		if want_body then
+			if msg.body_len > resp.body_cap then
+				return ERR_BUFFER
+			end
+			_copy(resp.body_buf, msg.body, msg.body_len)
+		end
+	end
+	resp.body_len = msg.body_len
+	resp.proto_used = PROTO_HTTP3
+	resp.tls_version = tls.VERSION_TLS13
+	return OK
+end
+
+// ---- Redirect URL Resolution ----
+
+function _resolve_redirect(
+	cur_url: *const u8,
+	cur_u: *const url.Url,
+	is_https: bool,
+	cur_port: u16,
+	loc: *const u8,
+	loc_len: usize,
+	dst: *u8,
+	cap: usize
+): (usize, bool)
+	if loc_len == 0 then
+		return 0, false
+	end
+	local pos: usize = 0
+	// 1. Absolute URL ("http://..." or "https://...")
+	if (loc_len >= 7 and _ci_eq(loc, 7, "http://", 7)) or (loc_len >= 8 and _ci_eq(loc, 8, "https://", 8)) then
+		if not _buf_put(dst, cap, &pos, loc, loc_len) then return 0, false end
+		return pos, true
+	end
+	// 2. Scheme-relative ("//host/...")
+	if loc_len >= 2 and loc[0] == 47 and loc[1] == 47 then
+		if is_https then
+			if not _buf_put(dst, cap, &pos, "https:", 6) then return 0, false end
+		else
+			if not _buf_put(dst, cap, &pos, "http:", 5) then return 0, false end
+		end
+		if not _buf_put(dst, cap, &pos, loc, loc_len) then return 0, false end
+		return pos, true
+	end
+	// 3. Origin-relative or path-relative: build "scheme://host[:port]"
+	if is_https then
+		if not _buf_put(dst, cap, &pos, "https://", 8) then return 0, false end
+	else
+		if not _buf_put(dst, cap, &pos, "http://", 7) then return 0, false end
+	end
+	local auth_n, aok = _build_authority(&cur_url[cur_u.host_off as usize], cur_u.host_len as usize, cur_port, is_https, &dst[pos], cap - pos)
+	if not aok then return 0, false end
+	pos += auth_n
+
+	if loc[0] == 47 then
+		if not _buf_put(dst, cap, &pos, loc, loc_len) then return 0, false end
+		return pos, true
+	end
+
+	// Relative path: keep directory prefix of current path
+	if cur_u.path_len > 0 then
+		local ps: usize = cur_u.path_off as usize
+		local pl: usize = cur_u.path_len as usize
+		local last_slash: usize = pl
+		local k: usize = pl
+		while k > 0 do
+			k -= 1
+			if cur_url[ps + k] == 47 then
+				last_slash = k + 1
+				break
+			end
+		end
+		if last_slash == pl then
+			if not _buf_put_byte(dst, cap, &pos, 47) then return 0, false end
+		else
+			if not _buf_put(dst, cap, &pos, &cur_url[ps], last_slash) then return 0, false end
+		end
+	else
+		if not _buf_put_byte(dst, cap, &pos, 47) then return 0, false end
+	end
+	if not _buf_put(dst, cap, &pos, loc, loc_len) then return 0, false end
+	return pos, true
+end
+
+// ============================================================================
+// Public API
+// ============================================================================
+
+export function req_default(req: *FetchReq)
+	if (req as usize) == 0 then
+		return
+	end
+	_zero(req as *u8, sizeof(FetchReq))
+	req.proto = PROTO_AUTO
+	req.max_redirects = 5
+	req.auto_decompress = 1
+	req.timeout_ms = DEFAULT_TIMEOUT
+end
+
+export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScratch): i64
+	if (req as usize) == 0 or (resp as usize) == 0 or (scratch as usize) == 0 then
+		return ERR_INVALID
+	end
+	if (req.url as usize) == 0 or req.url_len == 0 or req.url_len > URL_BUF_CAP then
+		return ERR_URL
+	end
+
+	// Preserve caller's output buffer pointers/capacities, reset response fields
+	local saved_body_buf: *u8 = resp.body_buf
+	local saved_body_cap: usize = resp.body_cap
+	local saved_hdr_buf: *u8 = resp.hdr_buf
+	local saved_hdr_cap: usize = resp.hdr_cap
+	_zero(resp as *u8, sizeof(FetchResp))
+	resp.body_buf = saved_body_buf
+	resp.body_cap = saved_body_cap
+	resp.hdr_buf = saved_hdr_buf
+	resp.hdr_cap = saved_hdr_cap
+
+	local timeout_ms: u32 = req.timeout_ms
+	if timeout_ms == 0 then
+		timeout_ms = DEFAULT_TIMEOUT
+	end
+
+	local now_unix: i64 = (otime.clock_realtime_ns() / 1000000000) as i64
+	if (req.tls_cfg as usize) ~= 0 and req.tls_cfg.now_unix ~= 0 then
+		now_unix = req.tls_cfg.now_unix
+	end
+
+	// Copy initial URL into scratch.url_buf
+	_copy(&scratch.url_buf[0], req.url, req.url_len)
+	local cur_url_len: usize = req.url_len
+
+	// Initial method & body length
+	local cur_method: *const u8 = "GET"
+	local cur_method_len: usize = 3
+	if (req.method as usize) ~= 0 and req.method_len > 0 then
+		cur_method = req.method
+		cur_method_len = req.method_len
+	end
+	local cur_body_len: usize = req.body_len
+	local strip_auth: bool = false
+	local redirects: u32 = 0
+
+	// Remember original origin for cross-origin Authorization stripping
+	local orig_scheme: [8]u8
+	local orig_scheme_len: usize = 0
+	local orig_host: [256]u8
+	local orig_host_len: usize = 0
+	local orig_port: u16 = 0
+	local have_orig: bool = false
+
+	while true do
+		// Reset per-hop response outputs
+		resp.status = 0
+		resp.proto_used = 0
+		resp.tls_version = 0
+		resp.body_len = 0
+		resp.hdr_len = 0
+		resp.has_alt_svc = 0
+		_zero((&resp.alt_svc) as *u8, sizeof(hu.AltSvc))
+
+		local meta: _HopMeta
+		meta.ce_enc = hu.ENC_IDENTITY
+		meta.has_loc = 0
+		meta.loc_len = 0
+
+		local u: url.Url
+		if not url.parse(&scratch.url_buf[0], cur_url_len, &u) then
+			return ERR_URL
+		end
+		if u.host_len == 0 or u.host_len >= 256 then
+			return ERR_URL
+		end
+
+		local sch_ptr: *const u8 = &scratch.url_buf[u.scheme_off as usize]
+		local sch_len: usize = u.scheme_len as usize
+		local is_https: bool = false
+		if _ci_eq(sch_ptr, sch_len, "https", 5) then
+			is_https = true
+		elseif _ci_eq(sch_ptr, sch_len, "http", 4) then
+			is_https = false
+		else
+			return ERR_URL
+		end
+
+		local port: u16 = u.port
+		if port == 0 then
+			if is_https then
+				port = 443
+			else
+				port = 80
+			end
+		end
+
+		local host_ptr: *const u8 = &scratch.url_buf[u.host_off as usize]
+		local host_len: usize = u.host_len as usize
+		local host_cstr: [256]u8
+		_copy(&host_cstr[0], host_ptr, host_len)
+		host_cstr[host_len] = 0
+
+		if not have_orig then
+			if sch_len <= 8 then
+				_copy(&orig_scheme[0], sch_ptr, sch_len)
+				orig_scheme_len = sch_len
+			end
+			_copy(&orig_host[0], host_ptr, host_len)
+			orig_host_len = host_len
+			orig_port = port
+			have_orig = true
+		else
+			if not hu.same_origin(&orig_scheme[0], orig_scheme_len, &orig_host[0], orig_host_len, orig_port, sch_ptr, sch_len, host_ptr, host_len, port) then
+				strip_auth = true
+			end
+		end
+
+		local auth_buf: [280]u8
+		local auth_len, aok = _build_authority(host_ptr, host_len, port, is_https, &auth_buf[0], 280)
+		if not aok then
+			return ERR_URL
+		end
+
+		local target_buf: [2048]u8
+		local target_len, tok = _build_target(&scratch.url_buf[0], &u, &target_buf[0], 2048)
+		if not tok then
+			return ERR_URL
+		end
+
+		local path_ptr: *const u8 = "/"
+		local path_len: usize = 1
+		if u.path_len > 0 then
+			path_ptr = &scratch.url_buf[u.path_off as usize]
+			path_len = u.path_len as usize
+		end
+
+		local use_proxy: bool = ((req.proxy_url as usize) ~= 0) and (req.proxy_url_len > 0)
+		local hop_rc: i64 = ERR_PROTO
+
+		if not is_https then
+			if req.proto == PROTO_HTTP2 or req.proto == PROTO_HTTP3 then
+				return ERR_PROTO
+			end
+			local fd: i64 = -1
+			if use_proxy then
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, false, scratch)
+				if prc ~= OK then
+					return prc
+				end
+				fd = pfd
+				// For plain HTTP via proxy, send absolute URI as request-target
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &scratch.url_buf[0], cur_url_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, now_unix)
+			else
+				local ip: i64 = net.resolve_ipv4(&host_cstr[0])
+				if ip < 0 then
+					return ERR_CONNECT
+				end
+				fd = net.tcp_connect(ip as u32, port)
+				if fd < 0 then
+					return ERR_CONNECT
+				end
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, now_unix)
+			end
+			local _ = net.close(fd as i32)
+		elseif req.proto == PROTO_HTTP3 then
+			if use_proxy then
+				return ERR_PROXY
+			end
+			hop_rc = _exec_http3(req, resp, scratch, &meta, &host_cstr[0], host_ptr, host_len, port, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, path_ptr, path_len, cur_body_len, strip_auth, timeout_ms, now_unix)
+		else
+			// HTTPS over TLS (PROTO_AUTO, PROTO_HTTP1, or PROTO_HTTP2)
+			local eff_cfg: tls.TlsConfig
+			if (req.tls_cfg as usize) ~= 0 then
+				_copy((&eff_cfg) as *u8, req.tls_cfg as *const u8, sizeof(tls.TlsConfig))
+			else
+				tls.config_default(&eff_cfg)
+			end
+			if redirects > 0 or (eff_cfg.sni as usize) == 0 or eff_cfg.sni_len == 0 then
+				eff_cfg.sni = host_ptr
+				eff_cfg.sni_len = host_len
+			end
+			if eff_cfg.now_unix == 0 then
+				eff_cfg.now_unix = now_unix
+			end
+			if req.proto == PROTO_HTTP2 then
+				eff_cfg.alpn = "h2"
+				eff_cfg.alpn_len = 2
+			elseif req.proto == PROTO_HTTP1 then
+				eff_cfg.alpn = "http/1.1"
+				eff_cfg.alpn_len = 8
+			else
+				eff_cfg.alpn = "h2,http/1.1"
+				eff_cfg.alpn_len = 11
+			end
+
+			local tc: *tls.TlsConn = &scratch.work.tcp_h2.tls_conn
+			local proxy_fd: i64 = -1
+			if use_proxy then
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, scratch)
+				if prc ~= OK then
+					return prc
+				end
+				proxy_fd = pfd
+				local trc: i64 = tls.client_handshake_fd(tc, proxy_fd as i32, &eff_cfg)
+				if trc ~= tls.OK then
+					local _ = net.close(proxy_fd as i32)
+					return ERR_TLS
+				end
+			else
+				local trc: i64 = tls.connect_tcp(tc, &host_cstr[0], port, &eff_cfg)
+				if trc == tls.ERR_CONNECT then
+					return ERR_CONNECT
+				end
+				if trc ~= tls.OK then
+					return ERR_TLS
+				end
+			end
+
+			resp.tls_version = tls.negotiated_version(tc)
+			local alpn_buf: [16]u8
+			local alpn_n: usize = tls.negotiated_alpn(tc, &alpn_buf[0], 16)
+			local is_h2: bool = (alpn_n == 2) and (alpn_buf[0] == 104) and (alpn_buf[1] == 50)
+
+			if req.proto == PROTO_HTTP2 and (not is_h2) then
+				tls.close(tc)
+				if proxy_fd >= 0 then
+					local _ = net.close(proxy_fd as i32)
+				end
+				return ERR_PROTO
+			end
+
+			if is_h2 and req.proto ~= PROTO_HTTP1 then
+				hop_rc = _exec_http2(req, resp, scratch, &meta, tc, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, host_ptr, host_len, path_ptr, path_len, cur_body_len, strip_auth, now_unix)
+			else
+				hop_rc = _exec_http1(req, resp, scratch, &meta, true, -1, tc, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, true, cur_body_len, strip_auth, now_unix)
+			end
+
+			tls.close(tc)
+			if proxy_fd >= 0 then
+				local _ = net.close(proxy_fd as i32)
+			end
+		end
+
+		if hop_rc ~= OK then
+			return hop_rc
+		end
+
+		// Handle redirects (301/302/303/307/308)
+		if _is_redirect_status(resp.status) and req.max_redirects > 0 and meta.has_loc ~= 0 then
+			if redirects >= req.max_redirects then
+				return ERR_REDIRECT
+			end
+			local next_buf: [2048]u8
+			local next_len, rok = _resolve_redirect(&scratch.url_buf[0], &u, is_https, port, &scratch.loc_buf[0], meta.loc_len, &next_buf[0], URL_BUF_CAP)
+			if not rok then
+				return ERR_REDIRECT
+			end
+			_copy(&scratch.url_buf[0], &next_buf[0], next_len)
+			cur_url_len = next_len
+			if resp.status == 303 or ((resp.status == 301 or resp.status == 302) and _ci_eq(cur_method, cur_method_len, "POST", 4)) then
+				cur_method = "GET"
+				cur_method_len = 3
+				cur_body_len = 0
+			end
+			redirects += 1
+			resp.redirects = redirects
+			continue
+		end
+
+		// Transparent Content-Encoding decompression
+		if req.auto_decompress ~= 0 and meta.ce_enc ~= hu.ENC_IDENTITY and resp.body_len > 0 and (resp.body_buf as usize) ~= 0 and resp.body_cap > 0 then
+			if meta.ce_enc == hu.ENC_UNKNOWN then
+				return ERR_DECOMPRESS
+			end
+			if resp.body_len > RAW_BUF_CAP then
+				return ERR_BUFFER
+			end
+			_copy(&scratch.raw_buf[0], resp.body_buf as *const u8, resp.body_len)
+			local dlen: isize = hu.decompress_body(meta.ce_enc, &scratch.raw_buf[0], resp.body_len, resp.body_buf, resp.body_cap)
+			if dlen < 0 then
+				return ERR_DECOMPRESS
+			end
+			resp.body_len = dlen as usize
+		end
+
+		resp.redirects = redirects
+		return OK
+	end
+
+	return ERR_PROTO
+end
+
+end

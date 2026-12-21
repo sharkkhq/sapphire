@@ -920,6 +920,21 @@ region text
 		return true
 	end
 
+	function _mp_has_param_bad(src: *const u8, n: usize): bool
+		if src == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < n do
+			local c: u8 = src[i]
+			if c == 13 or c == 10 or c == 0 or c == 34 then
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
 	export function multipart_add_field(mb: *MultipartBuilder, name: *const u8, name_len: usize, val: *const u8, val_len: usize): bool
 		if mb == nil or mb.dst == nil then
 			return false
@@ -927,7 +942,7 @@ region text
 		if name == nil or name_len == 0 or (val == nil and val_len > 0) then
 			return false
 		end
-		if _mp_has_crlf(name, name_len) then
+		if _mp_has_param_bad(name, name_len) then
 			return false
 		end
 		local old_len: usize = mb.len
@@ -976,7 +991,7 @@ region text
 		if name == nil or name_len == 0 or filename == nil or (data == nil and data_len > 0) then
 			return false
 		end
-		if _mp_has_crlf(name, name_len) or _mp_has_crlf(filename, filename_len) or _mp_has_crlf(ctype, ctype_len) then
+		if _mp_has_param_bad(name, name_len) or _mp_has_param_bad(filename, filename_len) or _mp_has_crlf(ctype, ctype_len) then
 			return false
 		end
 		local old_len: usize = mb.len

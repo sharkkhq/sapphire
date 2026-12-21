@@ -347,6 +347,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-tls12", "bash tests/test_std_tls12.sh", 3.0),
         Suite("test-std-tls-unified", "bash tests/test_std_tls_unified.sh", 3.5),
         Suite("test-std-http-util", "bash tests/test_std_http_util.sh", 1.5),
+        Suite("test-std-net-client", "bash tests/test_std_net_client.sh", 3.5),
         Suite("test-std-png-wav", "bash tests/test_std_png_wav.sh", 2.0),
         Suite("test-std-win32-pe", "bash tests/test_std_win32_pe.sh", 2.5),
         Suite("test-std-win32-io", "bash tests/test_std_win32_io.sh", 2.5),
