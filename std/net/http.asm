@@ -71,6 +71,11 @@ contract _http_ieq
 	clobbers  abi.ret0, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u 1
 end
 
 contract _http_app
@@ -105,6 +110,9 @@ contract parse_ipv4
 	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	reads     abi.arg0, abi.arg1
+	ensures   abi.ret0 == 0xffffffffffffffff || abi.ret0 <=u 0xffffffff
 end
 
 // parse_request(arg0=buf, arg1=len, arg2=HttpRequest*) -> ret0 = HTTP_OK / HTTP_INCOMPLETE / HTTP_ERR
@@ -165,6 +173,12 @@ contract build_ws_upgrade
 	clobbers  abi.ret0, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 28)
+	requires  no_uadd_ovf(abi.arg1, 129)
+	reads     abi.arg0, 28
+	writes    abi.arg1, 129
+	disjoint  abi.arg0, 28, abi.arg1, 129
+	ensures   abi.ret0 == 129 || abi.ret0 == 0xffffffffffffffff
 end
 
 // hydro: function is_loopback_host(val: *const u8, len: usize, expected_port: u32): bool
@@ -174,6 +188,9 @@ contract is_loopback_host
 	clobbers  abi.volatile_gp, abi.ret0, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	reads     abi.arg0, abi.arg1
+	ensures   abi.ret0 <=u 1
 end
 
 // hydro: function is_loopback_origin(val: *const u8, len: usize, expected_port: u32): bool
@@ -199,6 +216,9 @@ _http_ieq:
 		let idx @ abi.arg3, ca @ abi.t0, cb @ abi.t1
 
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
 		while idx <u len do
 			ca = mem8[pa + idx]
 			cb = mem8[pb + idx]
@@ -338,6 +358,11 @@ parse_ipv4:
 		oct = 0
 		res = 0
 
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+		// prove: invariant abi.arg3 <=u 4
+		// prove: invariant abi.arg2 <=u old(abi.arg1)
+		// prove: invariant abi.arg4 <=u 0xffffffff
+		// prove: decreases 4 - abi.arg3
 		while oct <u 4 do
 			if pos >=u slen then
 				retv = -1
@@ -345,6 +370,11 @@ parse_ipv4:
 			end
 			val = 0
 			digs = 0
+			// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+			// prove: invariant abi.arg2 <=u old(abi.arg1)
+			// prove: invariant abi.arg5 <=u 255
+			// prove: invariant abi.t0 <=u 3
+			// prove: decreases old(abi.arg1) - abi.arg2
 			while pos <u slen do
 				chv = mem8[sptr + pos]
 				if chv == '.' then
@@ -1991,6 +2021,9 @@ build_ws_upgrade:
 		end
 
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u 28
+		// prove: decreases 28 - abi.arg3
 		while idx <u 28 do
 			t0 = mem8[key + idx]
 			if t0 == 0 then
@@ -2008,21 +2041,40 @@ build_ws_upgrade:
 			idx += 1
 		end
 
-		if_arch aarch64
-			addr @ptr, _s_ws_up_pre
-		elseif_arch x86
-			lea @ptr, [rel _s_ws_up_pre]
-		end
-		idx = 0
-		while idx <u 97 do
-			t0 = mem8[ptr + idx]
-			mem8[dst + idx] = t0
-			idx += 1
-		end
+		// 97-byte RFC 6455 101 Switching Protocols prefix
+		movi @t0, 0x312e312f50545448
+		mem64[dst + 0] = t0
+		movi @t0, 0x6977532031303120
+		mem64[dst + 8] = t0
+		movi @t0, 0x5020676e69686374
+		mem64[dst + 16] = t0
+		movi @t0, 0x736c6f636f746f72
+		mem64[dst + 24] = t0
+		movi @t0, 0x6461726770550a0d
+		mem64[dst + 32] = t0
+		movi @t0, 0x6f73626577203a65
+		mem64[dst + 40] = t0
+		movi @t0, 0x6f430a0d74656b63
+		mem64[dst + 48] = t0
+		movi @t0, 0x6e6f697463656e6e
+		mem64[dst + 56] = t0
+		movi @t0, 0x646172677055203a
+		mem64[dst + 64] = t0
+		movi @t0, 0x572d6365530a0d65
+		mem64[dst + 72] = t0
+		movi @t0, 0x74656b636f536265
+		mem64[dst + 80] = t0
+		movi @t0, 0x3a7470656363412d
+		mem64[dst + 88] = t0
+		t0 = 0x20
+		mem8[dst + 96] = t0
 
 		ptr = dst
 		ptr += 97
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u 28
+		// prove: decreases 28 - abi.arg3
 		while idx <u 28 do
 			t0 = mem8[key + idx]
 			mem8[ptr + idx] = t0
@@ -2106,25 +2158,95 @@ is_loopback_host:
 				retv = 0
 				ret
 			end
-			if_arch aarch64
-				addr @port, _s_localhost
-			elseif_arch x86
-				lea @port, [rel _s_localhost]
+			t0 = mem8[val + 0]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
 			end
-			digs = 0
-			while digs <u 9 do
-				t0 = mem8[val + digs]
-				if t0 >=u 'A' then
-					if t0 <=u 'Z' then
-						t0 |= 0x20
-					end
+			if t0 ~= 'l' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 1]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
 				end
-				t1 = mem8[port + digs]
-				if t0 ~= t1 then
-					retv = 0
-					ret
+			end
+			if t0 ~= 'o' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 2]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
 				end
-				digs += 1
+			end
+			if t0 ~= 'c' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 3]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 'a' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 4]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 'l' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 5]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 'h' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 6]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 'o' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 7]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 's' then
+				retv = 0
+				ret
+			end
+			t0 = mem8[val + 8]
+			if t0 >=u 'A' then
+				if t0 <=u 'Z' then
+					t0 |= 0x20
+				end
+			end
+			if t0 ~= 't' then
+				retv = 0
+				ret
 			end
 			pos = 9
 		end
@@ -2148,6 +2270,10 @@ is_loopback_host:
 
 		port = 0
 		digs = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+		// prove: invariant abi.arg3 <=u old(abi.arg1)
+		// prove: invariant abi.arg5 <=u 5
+		// prove: decreases old(abi.arg1) - abi.arg3
 		while pos <u len do
 			t0 = mem8[val + pos]
 			if t0 <u '0' then

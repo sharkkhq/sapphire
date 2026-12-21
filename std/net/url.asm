@@ -61,6 +61,12 @@ contract percent_decode
 	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	requires  no_uadd_ovf(abi.arg2, abi.arg3)
+	reads     abi.arg0, abi.arg1
+	writes    abi.arg2, abi.arg3
+	ensures   abi.ret0 <=u old(abi.arg3)
+	ensures   abi.ret1 <=u 1
 end
 
 // hydro: function percent_encode(src: *const u8, len: usize, dst: *u8, dst_cap: usize): (usize, bool)
@@ -70,6 +76,12 @@ contract percent_encode
 	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	requires  no_uadd_ovf(abi.arg2, abi.arg3)
+	reads     abi.arg0, abi.arg1
+	writes    abi.arg2, abi.arg3
+	ensures   abi.ret0 <=u old(abi.arg3)
+	ensures   abi.ret1 <=u 1
 end
 
 // ============================================================================
@@ -534,6 +546,10 @@ percent_decode:
 			out = 0
 			ok = 1
 
+			// prove: invariant abi.arg4 == old(abi.arg1)
+			// prove: invariant abi.t0 <=u old(abi.arg1)
+			// prove: invariant abi.t1 <=u old(abi.arg3)
+			// prove: decreases old(abi.arg1) - abi.t0
 			while idx <u len do
 				if out >=u cap then
 					ok = 0
@@ -634,6 +650,10 @@ percent_encode:
 			out = 0
 			ok = 1
 
+			// prove: invariant abi.arg4 == old(abi.arg1)
+			// prove: invariant abi.t0 <=u old(abi.arg1)
+			// prove: invariant abi.t1 <=u old(abi.arg3)
+			// prove: decreases old(abi.arg1) - abi.t0
 			while idx <u len do
 				b = mem8[src + idx]
 				unres = 0

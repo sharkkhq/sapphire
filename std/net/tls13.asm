@@ -294,6 +294,12 @@ contract read_pending
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 188)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, 188
+	writes    abi.arg0, 188
+	writes    abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u old(abi.arg2)
 end
 
 // hydro: function write_app(conn: *Tls13Conn, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
@@ -369,12 +375,18 @@ contract tls13_memcpy
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract tls13_ct_eq
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg3, abi.arg4, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u 1
 end
 
 contract tls13_transcript_update
@@ -399,6 +411,13 @@ contract tls13_build_cv_input
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg2, 98)
+	requires  no_uadd_ovf(abi.arg0, abi.arg2 + 98)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg1, abi.arg2
+	writes    abi.arg0, abi.arg2 + 98
+	disjoint  abi.arg0, abi.arg2 + 98, abi.arg1, abi.arg2
+	ensures   abi.ret0 == old(abi.arg2) + 98
 end
 
 contract tls13_encode_ecdsa_der
@@ -572,6 +591,9 @@ tls13_ct_eq:
 		let rv @ abi.ret0
 		diff = 0
 		i = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
 		while i <u n do
 			ba = mem8[pa + i]
 			bb = mem8[pb + i]
@@ -579,11 +601,12 @@ tls13_ct_eq:
 			diff |= ba
 			i += 1
 		end
-		if diff == 0 then
-			rv = 1
-		else
-			rv = 0
-		end
+		// Branchless diff == 0 -> 1 else 0 (constant-time Finished MAC/session-id compare)
+		rv = 0
+		rv -= diff
+		rv |= diff
+		rv >>= 63
+		rv ^= 1
 		ret
 	end
 
@@ -670,24 +693,33 @@ tls13_build_cv_input:
 		// 64 bytes of 0x20
 		t0 = 0x20
 		i = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg4 <=u 64
+		// prove: decreases 64 - abi.arg4
 		while i <u 64 do
 			mem8[out + i] = t0
 			i += 1
 		end
 
-		// 34-byte context string
-		addr @ctx, tls13_cv_server_ctx
-		i = 0
-		while i <u 34 do
-			t0 = mem8[ctx + i]
-			t1 = i
-			t1 += 64
-			mem8[out + t1] = t0
-			i += 1
-		end
+		// 34-byte context string: "TLS 1.3, server CertificateVerify\0"
+		movi @t0, 0x2c332e3120534c54
+		mem64[out + 64] = t0
+		movi @t0, 0x2072657672657320
+		mem64[out + 72] = t0
+		movi @t0, 0x6369666974726543
+		mem64[out + 80] = t0
+		movi @t0, 0x6669726556657461
+		mem64[out + 88] = t0
+		t0 = 0x79
+		mem8[out + 96] = t0
+		t0 = 0
+		mem8[out + 97] = t0
 
 		// hash bytes (32 or 48)
 		i = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg4 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg4
 		while i <u hlen do
 			t0 = mem8[hp + i]
 			t1 = i

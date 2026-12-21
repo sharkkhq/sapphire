@@ -663,6 +663,10 @@ export function derive_initial_keys(dcid: *const u8, dcid_len: usize, is_client:
 end
 
 function _build_nonce(iv12: *const u8, pn: u64, out12: *u8)
+	asm portable (clobber()) [=[
+		// prove: secret_mem abi.arg0, abi.arg2
+		// prove: secret abi.arg1
+	]=]
 	local i: usize = 0
 	while i < 12 do
 		out12[i] = iv12[i]

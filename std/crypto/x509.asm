@@ -173,6 +173,11 @@ contract x509_memeq
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u 1
 end
 
 contract x509_case_eq
@@ -181,6 +186,11 @@ contract x509_case_eq
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u 1
 end
 
 contract x509_valid_dns
@@ -189,6 +199,9 @@ contract x509_valid_dns
 	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	reads     abi.arg0, abi.arg1
+	ensures   abi.ret0 <=u 1
 end
 
 contract x509_parse_ip
@@ -205,6 +218,11 @@ contract x509_dns_match
 	clobbers  abi.volatile_gp, flags
 	stack_max 96
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	requires  no_uadd_ovf(abi.arg2, abi.arg3)
+	reads     abi.arg0, abi.arg1
+	reads     abi.arg2, abi.arg3
+	ensures   abi.ret0 <=u 1
 end
 
 contract x509_parse_pss_params
@@ -399,6 +417,9 @@ x509_memeq:
 		let rv0 @ abi.ret0
 
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
 		while idx <u n do
 			ba = mem8[pa + idx]
 			bb = mem8[pb + idx]
@@ -422,6 +443,9 @@ x509_case_eq:
 		let rv0 @ abi.ret0
 
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+		// prove: invariant abi.arg3 <=u old(abi.arg2)
+		// prove: decreases old(abi.arg2) - abi.arg3
 		while idx <u n do
 			ba = mem8[pa + idx]
 			if ba >=u 'A' then
@@ -471,6 +495,9 @@ x509_valid_dns:
 		end
 		prev = 0
 		idx = 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+		// prove: invariant abi.arg2 <=u old(abi.arg1)
+		// prove: decreases old(abi.arg1) - abi.arg2
 		while idx <u n do
 			b = mem8[p + idx]
 			if b <u 0x21 then
@@ -817,6 +844,8 @@ x509_dns_match:
 				// Count '*' in pattern
 				stars = 0
 				idx = 0
+				// prove: invariant abi.arg3 <=u old(abi.arg1)
+				// prove: decreases old(abi.arg1) - abi.arg3
 				while idx <u plen do
 					u0 = mem8[pat + idx]
 					if u0 == '*' then
@@ -843,6 +872,8 @@ x509_dns_match:
 									// Check at least one '.' in pat[2..plen) (rejects "*.com")
 									idx = 2
 									u1 = 0
+									// prove: invariant abi.arg3 >=u 2 && abi.arg3 <=u old(abi.arg1)
+									// prove: decreases old(abi.arg1) - abi.arg3
 									while idx <u plen do
 										u0 = mem8[pat + idx]
 										if u0 == '.' then
@@ -854,6 +885,8 @@ x509_dns_match:
 									if u1 ~= 0 then
 										// Find first '.' in host (leftmost label must be non-empty)
 										idx = 0
+										// prove: invariant abi.arg3 <=u old(abi.arg3)
+										// prove: decreases old(abi.arg3) - abi.arg3
 										while idx <u hlen do
 											u0 = mem8[host + idx]
 											if u0 == '.' then

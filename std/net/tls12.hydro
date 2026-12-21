@@ -287,6 +287,9 @@ function _copy_bytes(dst: *u8, src: *const u8, n: usize)
 end
 
 function _ct_eq(a: *const u8, b: *const u8, n: usize): bool
+	asm portable (clobber()) [=[
+		// prove: secret_mem abi.arg0, abi.arg1
+	]=]
 	if a == 0 as *const u8 or b == 0 as *const u8 then
 		return false
 	end

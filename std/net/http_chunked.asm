@@ -51,6 +51,11 @@ contract init
 	clobbers  abi.t0, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 24)
+	writes    abi.arg0, 24
+	ensures   mem64[old(abi.arg0)] == 0
+	ensures   mem64[old(abi.arg0) + 8] == 0
+	ensures   mem64[old(abi.arg0) + 16] == 0
 end
 
 // hydro: function feed(dec: *ChunkDecoder, in_ptr: *const u8, in_len: usize, out_ptr: *u8, out_cap: usize, in_consumed_out: *usize): (usize, i64)

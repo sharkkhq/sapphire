@@ -205,12 +205,23 @@ contract tls13_hkdf_expand_384
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
+// prove: secret abi.arg1
 contract tls13_build_nonce
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.arg1, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 12)
+	requires  no_uadd_ovf(abi.arg2, 12)
+	reads     abi.arg0, 12
+	writes    abi.arg2, 12
+	disjoint  abi.arg0, 12, abi.arg2, 12
+	ensures   mem32[old(abi.arg2)] == old(mem32[abi.arg0])
+	ensures   mem64[old(abi.arg2)] == (old(mem64[abi.arg0]) ^ (((old(abi.arg1) & 0xff) << 56) | (((old(abi.arg1) >> 8) & 0xff) << 48) | (((old(abi.arg1) >> 16) & 0xff) << 40) | (((old(abi.arg1) >> 24) & 0xff) << 32) | (((old(abi.arg1) >> 32) & 0xff) << 24) | (((old(abi.arg1) >> 40) & 0xff) << 16) | (((old(abi.arg1) >> 48) & 0xff) << 8) | ((old(abi.arg1) >> 56) & 0xff)) << 32)
+	ensures   mem32[old(abi.arg2) + 8] == (old(mem32[abi.arg0 + 8]) ^ (((old(abi.arg1) & 0xff) << 24) | (((old(abi.arg1) >> 8) & 0xff) << 16) | (((old(abi.arg1) >> 16) & 0xff) << 8) | ((old(abi.arg1) >> 24) & 0xff)))
+	ensures   mem64[old(abi.arg2) + 4] == (old(mem64[abi.arg0 + 4]) ^ (((old(abi.arg1) & 0xff) << 56) | (((old(abi.arg1) >> 8) & 0xff) << 48) | (((old(abi.arg1) >> 16) & 0xff) << 40) | (((old(abi.arg1) >> 24) & 0xff) << 32) | (((old(abi.arg1) >> 32) & 0xff) << 24) | (((old(abi.arg1) >> 40) & 0xff) << 16) | (((old(abi.arg1) >> 48) & 0xff) << 8) | ((old(abi.arg1) >> 56) & 0xff)))
 end
 
 // hydro: function seal(tr: *Tls13Traffic, inner_type: u32, pt: *const u8, pt_len: usize, rec_out: *u8, rec_cap: usize): (usize, bool)
@@ -1318,17 +1329,55 @@ tls13_build_nonce:
 		t0 = mem32[iv + 8]
 		mem32[outp + 8] = t0:32
 
-		// XOR big-endian seq into outp[4..11]
-		idx = 12
-		while idx >u 4 do
-			idx -= 1
-			t0 = mem8[outp + idx]
-			t1 = seq
-			t1 &= 0xff
-			t0 ~= t1
-			mem8[outp + idx] = t0
-			seq >>= 8
-		end
+		// XOR big-endian seq into outp[4..11] (fixed 8-byte unroll: acyclic &
+		// cross-ABI/optimizer equivalence-provable; byte-for-byte identical).
+		t0 = mem8[outp + 11]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 11] = t0
+		seq >>= 8
+		t0 = mem8[outp + 10]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 10] = t0
+		seq >>= 8
+		t0 = mem8[outp + 9]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 9] = t0
+		seq >>= 8
+		t0 = mem8[outp + 8]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 8] = t0
+		seq >>= 8
+		t0 = mem8[outp + 7]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 7] = t0
+		seq >>= 8
+		t0 = mem8[outp + 6]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 6] = t0
+		seq >>= 8
+		t0 = mem8[outp + 5]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 5] = t0
+		seq >>= 8
+		t0 = mem8[outp + 4]
+		t1 = seq
+		t1 &= 0xff
+		t0 ~= t1
+		mem8[outp + 4] = t0
 		ret
 	end
 
