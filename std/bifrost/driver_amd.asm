@@ -985,12 +985,22 @@ if_abi linux
 							goto .done
 						end
 
-						// CB_COLOR{i}_ATTRIB2 (0x28ec0 + i * 4)
+						// CB_COLOR{i}_ATTRIB2 (0x28ec0 + i * 4): MIP0_WIDTH(pitch_px-1) | MIP0_HEIGHT(h-1)
 						t0 = idx
 						t0 <<= 2
 						movi @a1, ag3d.CB_COLOR0_ATTRIB2
 						a1:32 += t0:32
-						a2:32 = mem32[mrt + AmdMrtSlot.width]
+						a2:32 = mem32[mrt + AmdMrtSlot.pitch]
+						if a2:32 ~= 0 then
+							t1:32 = mem32[mrt + AmdMrtSlot.format]
+							if t1:32 == bt.Format.RGBA16F then
+								a2:32 >>= 3
+							else
+								a2:32 >>= 2
+							end
+						else
+							a2:32 = mem32[mrt + AmdMrtSlot.width]
+						end
 						a2:32 -= 1
 						a2:32 <<= ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT
 						t1:32 = mem32[mrt + AmdMrtSlot.height]

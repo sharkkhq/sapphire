@@ -18,7 +18,7 @@ import "pm4.asm" as apm4
 // Caller-owned AMD RDNA 2 Hardware 3D Draw Descriptor (128 bytes)
 struct AmdGfxDrawDesc
 	color_gpu_va:        u64    // +0   256B-aligned linear RGBA8/BGRA8 render target GPU VA
-	width:               u32    // +8   width in pixels (64..16384, multiple of 64 for 256B linear pitch)
+	width:               u32    // +8   width in pixels (1..16384)
 	height:              u32    // +12  height in pixels (1..16384)
 	depth_gpu_va:        u64    // +16  0 = depth disabled, nonzero = 64 KiB-aligned Z32_FLOAT (SW_64KB_Z) VA
 	vs_gpu_va:           u64    // +24  256B-aligned Wave32 VS RDNA2 code GPU VA
@@ -33,7 +33,7 @@ struct AmdGfxDrawDesc
 	vb_stride:           u32    // +80  bytes per vertex (s2, e.g. 32 for pos+col, 48 for pos+col+uv)
 	vertex_count:        u32    // +84  vertex count for DRAW_INDEX_AUTO (>= 3)
 	color_swap:          u32    // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
-	_pad0:               u32    // +92
+	color_pitch:         u32    // +92  optional explicit 256B-aligned row stride in bytes (0 = align256(width * bpp))
 	fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
 	idx_gpu_va:          u64    // +104 optional 2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
 	idx_type:            u32    // +112 0=auto/non-indexed, 1=u16 (DRAW_INDEX_2), 2=u32 (DRAW_INDEX_2)
@@ -45,6 +45,7 @@ assert AmdGfxDrawDesc.SIZE == 128
 assert AmdGfxDrawDesc.vs_gpu_va == 24
 assert AmdGfxDrawDesc.fs_gpu_va == 48
 assert AmdGfxDrawDesc.vb_gpu_va == 72
+assert AmdGfxDrawDesc.color_pitch == 92
 assert AmdGfxDrawDesc.fs_tex_table_gpu_va == 96
 assert AmdGfxDrawDesc.idx_gpu_va == 104
 assert AmdGfxDrawDesc.clear_color == 120
@@ -353,7 +354,7 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let st @ abi.s0, desc @ abi.s1, saved_dw @ abi.s2
 			let t0 @ abi.t0, t1 @ abi.t1, res @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ud: u32[16]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(ud: u32[16], color_pitch: u32, pitch_px: u32), align 16
 				if a0 == 0 then
 					res = 0
 					goto .done
@@ -389,15 +390,11 @@ if_abi linux
 				end
 
 				t0:32 = mem32[desc + AmdGfxDrawDesc.width]
-				if t0:32 <u 64 then
+				if t0:32 == 0 then
 					goto .fail_rb
 				end
 				movi @t1:32, 16384
 				if t0:32 >u t1:32 then
-					goto .fail_rb
-				end
-				t0:32 &= 63                 // linear 256B pitch requirement (width*4 % 256 == 0)
-				if t0:32 ~= 0 then
 					goto .fail_rb
 				end
 				t0:32 = mem32[desc + AmdGfxDrawDesc.height]
@@ -406,6 +403,47 @@ if_abi linux
 				end
 				if t0:32 >u t1:32 then
 					goto .fail_rb
+				end
+				// Resolve & validate linear color row stride (256B-aligned pitch_bytes & MIP0_WIDTH pitch_px <= 16384)
+				a2:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
+				movi @t1:32, 0xffffffff
+				if a2:32 ~= t1:32 then
+					a3:32 = mem32[desc + AmdGfxDrawDesc.width]
+					if a2:32 == 2 then
+						a3:32 <<= 3         // RGBA16F: 8 Bpp
+					else
+						a3:32 <<= 2         // RGBA8/BGRA8/R32U/R32F: 4 Bpp
+					end
+					t0:32 = mem32[desc + AmdGfxDrawDesc.color_pitch]
+					if t0:32 == 0 then
+						t0:32 = a3:32
+						t0:32 += 255
+						t0:32 &= -256
+					else
+						t1:32 = t0:32
+						t1:32 &= 255
+						if t1:32 ~= 0 then
+							goto .fail_rb
+						end
+						if t0:32 <u a3:32 then
+							goto .fail_rb
+						end
+					end
+					mem32[stack + frame.color_pitch] = t0:32
+					if a2:32 == 2 then
+						t0:32 >>= 3
+					else
+						t0:32 >>= 2
+					end
+					movi @t1:32, 16384
+					if t0:32 >u t1:32 then
+						goto .fail_rb
+					end
+					mem32[stack + frame.pitch_px] = t0:32
+				else
+					t0 = 0
+					mem32[stack + frame.color_pitch] = t0:32
+					mem32[stack + frame.pitch_px] = t0:32
 				end
 				t0 = mem64[desc + AmdGfxDrawDesc.depth_gpu_va]
 				if t0 ~= 0 then
@@ -512,15 +550,11 @@ if_abi linux
 				t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
 				t0:32 &= AMD_GFX_DRAW_CLEAR_COLOR | AMD_GFX_DRAW_CLEAR_DEPTH
 				if t0:32 ~= 0 then
-					t0:32 = mem32[desc + AmdGfxDrawDesc.width]
+					t0:32 = mem32[stack + frame.color_pitch]
 					t1:32 = mem32[desc + AmdGfxDrawDesc.height]
 					t0 *= t1
-					t0 <<= 2                // fb_bytes = width * height * 4 (8 for RGBA16F)
-					t1:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
-					if t1:32 == 2 then
-						t0 <<= 1
-					end
 					mem64[stack + frame.ud + 0] = t0
+					t1:32 = mem32[desc + AmdGfxDrawDesc.color_swap]
 					movi @t0:32, 0xffffffff
 					if t1:32 ~= t0:32 then
 						t0:32 = mem32[desc + AmdGfxDrawDesc.draw_flags]
@@ -1650,8 +1684,8 @@ if_abi linux
 						goto .fail_rb
 					end
 
-					// CB_COLOR0_ATTRIB2: MIP0_WIDTH(w-1) | MIP0_HEIGHT(h-1)
-					t0:32 = mem32[desc + AmdGfxDrawDesc.width]
+					// CB_COLOR0_ATTRIB2: MIP0_WIDTH(pitch_px-1) | MIP0_HEIGHT(h-1)
+					t0:32 = mem32[stack + frame.pitch_px]
 					t0:32 -= 1
 					t0:32 <<= ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT
 					a2:32 = mem32[desc + AmdGfxDrawDesc.height]

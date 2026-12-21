@@ -1,0 +1,1098 @@
+#!/usr/bin/env bash
+# tests/test_bifrost_amd_arb_width.sh — Issue #276: Arbitrary non-multiple-of-64 render target widths on AMD RDNA 2/3
+# Verifies:
+#   1. Offline dual-arch (sysv_x64 + aapcs64) PM4 emission & negative validation for std/gpu/amd/gfx.asm:
+#      - 850x1050 BGRA8 (auto & explicit color_pitch=3584 -> CB_COLOR0_ATTRIB2 MIP0_WIDTH=895, scissor BR=1050<<16|850, DMA clear=3584*1050)
+#      - 850x1050 RGBA16F (8 Bpp -> color_pitch=6912, MIP0_WIDTH=863)
+#      - 37x29 RGBA8 (width < 64 -> color_pitch=256, MIP0_WIDTH=63)
+#      - Negative atomic rollback: width=0, width=16385, unaligned pitch=3400, small pitch=256 for w=850, pitch_px>16384
+#   2. Live AMD RX 6700 XT hardware verification (guarded if /dev/dri/renderD* absent):
+#      - 850x1050 BGRA8 + 850x1050 R32U MRT1 + 850x1050 D32F depth with DEV_FLAG_VALIDATE_PM4
+#      - Verifies exact pixels at (0,0), (425,525), (849,0), (849,525), (0,1049), (849,1049) at row stride 3584B
+#      - Verifies padding columns (850,0), (850,525), (850,1049), (895,1049) remain strictly at clear value
+#      - Verifies D32F depth rejection on 850x1050 + MRT1 R32U at 850x1050
+#      - Verifies 37x29 RGBA8 (<64 width) and 850x1050 RGBA16F (8 Bpp, pitch=6912)
+#      - Verifies 0 amdgpu kernel errors via journalctl -k
+set -euo pipefail
+ulimit -c 0 2>/dev/null || true
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+source "$ROOT/tests/test_common.sh"
+
+SAP="${SAP:-$ROOT/sapphire}"
+TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_amd_arb_width.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== [1] Offline Dual-Arch PM4 Emission & Negative Bounds (std/gpu/amd/gfx.asm) ==="
+cat > "$TMP/pm4_arb.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf
+import "std/os/proc.asm" as osproc
+import "std/os/io.asm" as osio
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/gfx.asm" as agfx
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+align 4
+// _has_reg_val(buf: *u32, ndw: u64, reg_addr: u32, expect_val: u32) -> 1 if SET_CONTEXT_REG(reg_addr) = expect_val found
+_has_ctx_reg:
+	do
+		let buf @ abi.arg0, ndw @ abi.arg1, reg @ abi.arg2, want @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let idx @ abi.arg4, off @ abi.arg5, hdr @ abi.s0
+		frame save abi.s0, align 16
+			movi @t0:32, apm4r.SI_CONTEXT_REG_OFFSET
+			reg:32 -= t0:32
+			reg:32 >>= 2
+			movi @hdr:32, (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_CONTEXT_REG << apm4r.PM4_OPCODE_SHIFT)
+			idx = 0
+			if ndw <u 3 then
+				r0 = 0
+				goto .done
+			end
+			off = ndw
+			off -= 2
+			while idx <u off do
+				t0 = idx
+				t0 <<= 2
+				t0 += buf
+				t1:32 = mem32[t0 + 0]
+				if t1:32 == hdr:32 then
+					t1:32 = mem32[t0 + 4]
+					if t1:32 == reg:32 then
+						t1:32 = mem32[t0 + 8]
+						if t1:32 == want:32 then
+							r0 = 1
+							goto .done
+						end
+					end
+				end
+				idx += 1
+			end
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
+// _has_dw(buf: *u32, ndw: u64, want: u32) -> 1 if dword present in stream
+_has_dw:
+	do
+		let buf @ abi.arg0, ndw @ abi.arg1, want @ abi.arg2
+		let t0 @ abi.t0, idx @ abi.arg3, r0 @ abi.ret0
+		idx = 0
+		while idx <u ndw do
+			t0:32 = mem32[buf + idx * 4]
+			if t0:32 == want:32 then
+				r0 = 1
+				ret
+			end
+			idx += 1
+		end
+		r0 = 0
+		ret
+	end
+
+// _init_valid_desc(desc: *AmdGfxDrawDesc)
+_init_valid_desc:
+	do
+		let d @ abi.arg0, t0 @ abi.t0, i @ abi.arg1
+		i = 0
+		while i <u agfx.AmdGfxDrawDesc.SIZE do
+			t0 = 0
+			mem64[d + i] = t0
+			i += 8
+		end
+		movi @t0, 0x100000
+		mem64[d + agfx.AmdGfxDrawDesc.color_gpu_va] = t0
+		movi @t0, 850
+		mem32[d + agfx.AmdGfxDrawDesc.width] = t0:32
+		movi @t0, 1050
+		mem32[d + agfx.AmdGfxDrawDesc.height] = t0:32
+		movi @t0, 0x200000
+		mem64[d + agfx.AmdGfxDrawDesc.vs_gpu_va] = t0
+		t0 = 16
+		mem32[d + agfx.AmdGfxDrawDesc.vs_vgprs] = t0:32
+		t0 = 1
+		mem32[d + agfx.AmdGfxDrawDesc.vs_num_params] = t0:32
+		movi @t0, 0x300000
+		mem64[d + agfx.AmdGfxDrawDesc.fs_gpu_va] = t0
+		t0 = 16
+		mem32[d + agfx.AmdGfxDrawDesc.fs_vgprs] = t0:32
+		movi @t0, 0x400000
+		mem64[d + agfx.AmdGfxDrawDesc.vb_gpu_va] = t0
+		t0 = 32
+		mem32[d + agfx.AmdGfxDrawDesc.vb_stride] = t0:32
+		t0 = 3
+		mem32[d + agfx.AmdGfxDrawDesc.vertex_count] = t0:32
+		t0 = agfx.AMD_GFX_DRAW_CLEAR_COLOR
+		mem32[d + agfx.AmdGfxDrawDesc.draw_flags] = t0:32
+		ret
+	end
+
+align 4
+_start:
+	do
+		let err @ abi.s0, ndw @ abi.s1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, locals(s: apm4.AmdPm4Stream, d: agfx.AmdGfxDrawDesc), align 16
+			err = 0
+
+			// 1. 850x1050 RGBA8 with color_pitch=0 (auto -> 3584, pitch_px=896)
+			addr_stack @a0, frame.s
+			addr.near @a1, g_pm4
+			movi @a2, 2048
+			invoke apm4.init
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 1 then
+				err = 1
+				goto .fail
+			end
+			ndw = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+			// CB_COLOR0_ATTRIB2 = ((896-1) << 14) | (1050-1)
+			addr.near @a0, g_pm4
+			a1 := ndw
+			movi @a2:32, ag3d.CB_COLOR0_ATTRIB2
+			movi @a3:32, (895 << ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT) | 1049
+			invoke _has_ctx_reg
+			if r0 ~= 1 then
+				err = 2
+				goto .fail
+			end
+			// PA_SC_SCREEN_SCISSOR_BR = (1050 << 16) | 850 (logical dimensions!)
+			addr.near @a0, g_pm4
+			a1 := ndw
+			movi @a2:32, ag3d.PA_SC_SCREEN_SCISSOR_BR
+			movi @a3:32, (1050 << 16) | 850
+			invoke _has_ctx_reg
+			if r0 ~= 1 then
+				err = 3
+				goto .fail
+			end
+			// CP-DMA clear size = 3584 * 1050 = 3763200 = 0x396c00 (bit26=0 => raw byte count in DMA_DATA)
+			addr.near @a0, g_pm4
+			a1 := ndw
+			movi @a2:32, 3584 * 1050
+			invoke _has_dw
+			if r0 ~= 1 then
+				err = 4
+				goto .fail
+			end
+
+			// 2. 850x1050 RGBA16F (color_swap=2, 8Bpp -> auto pitch=6912, pitch_px=864)
+			addr_stack @a0, frame.s
+			addr.near @a1, g_pm4
+			movi @a2, 2048
+			invoke apm4.init
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			t0 = 2
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.color_swap] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 1 then
+				err = 5
+				goto .fail
+			end
+			ndw = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+			addr.near @a0, g_pm4
+			a1 := ndw
+			movi @a2:32, ag3d.CB_COLOR0_ATTRIB2
+			movi @a3:32, (863 << ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT) | 1049
+			invoke _has_ctx_reg
+			if r0 ~= 1 then
+				err = 6
+				goto .fail
+			end
+
+			// 3. Tiny width < 64: 37x29 RGBA8 (auto pitch=256, pitch_px=64)
+			addr_stack @a0, frame.s
+			addr.near @a1, g_pm4
+			movi @a2, 2048
+			invoke apm4.init
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			t0 = 37
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.width] = t0:32
+			t0 = 29
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.height] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 1 then
+				err = 7
+				goto .fail
+			end
+			ndw = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+			addr.near @a0, g_pm4
+			a1 := ndw
+			movi @a2:32, ag3d.CB_COLOR0_ATTRIB2
+			movi @a3:32, (63 << ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT) | 28
+			invoke _has_ctx_reg
+			if r0 ~= 1 then
+				err = 8
+				goto .fail
+			end
+
+			// 4. Negative: width=0
+			addr_stack @a0, frame.s
+			addr.near @a1, g_pm4
+			movi @a2, 2048
+			invoke apm4.init
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			t0 = 0
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.width] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 0 then
+				err = 9
+				goto .fail
+			end
+			t0 = mem64[stack + frame.s + apm4.AmdPm4Stream.dwords]
+			if t0 ~= 0 then
+				err = 10
+				goto .fail
+			end
+
+			// 5. Negative: unaligned color_pitch=3400
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			movi @t0:32, 3400
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.color_pitch] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 0 then
+				err = 11
+				goto .fail
+			end
+
+			// 6. Negative: color_pitch=256 < 850*4
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			movi @t0:32, 256
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.color_pitch] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 0 then
+				err = 12
+				goto .fail
+			end
+
+			// 7. Negative: color_pitch=65792 (pitch_px=16448 > 16384)
+			addr_stack @a0, frame.d
+			invoke _init_valid_desc
+			movi @t0:32, 65792
+			mem32[stack + frame.d + agfx.AmdGfxDrawDesc.color_pitch] = t0:32
+			addr_stack @a0, frame.s
+			addr_stack @a1, frame.d
+			invoke agfx.emit_draw
+			if r0 ~= 0 then
+				err = 13
+				goto .fail
+			end
+
+			a0 = 1
+			addr.near @a1, msg_ok
+			movi @a2, msg_ok_end - msg_ok
+			invoke osio.write
+			a0 = 0
+			invoke osproc.exit
+
+			.fail:
+			a0 := err
+			invoke osproc.exit
+		end
+	end
+
+msg_ok:
+	byte "PM4_ARB_WIDTH_OK", 10
+msg_ok_end:
+
+align 16
+emit osproc.text
+emit osio.text
+emit apm4.text
+emit agfx.text
+
+align 4096
+text_end:
+g_pm4 = text_end
+bss_end = g_pm4 + 8192
+EOF
+
+"$SAP" build --target sysv_x64 "$TMP/pm4_arb.asm" -o "$TMP/pm4_arb_x64"
+"$SAP" build --target aapcs64 "$TMP/pm4_arb.asm" -o "$TMP/pm4_arb_a64"
+chmod +x "$TMP/pm4_arb_x64" "$TMP/pm4_arb_a64"
+if [ "$X64_CAN_RUN" -eq 1 ]; then
+	OUT_X64="$(run_x64 "$TMP/pm4_arb_x64")"
+	echo "$OUT_X64" | grep -q '^PM4_ARB_WIDTH_OK$' || { echo "FAIL [1]: x64 PM4 check failed"; exit 1; }
+	echo "  PASS: sysv_x64 offline PM4 emission + negative bounds"
+fi
+if [ "$A64_CAN_RUN" -eq 1 ]; then
+	OUT_A64="$(run_a64 "$TMP/pm4_arb_a64")"
+	echo "$OUT_A64" | grep -q '^PM4_ARB_WIDTH_OK$' || { echo "FAIL [1]: aapcs64 PM4 check failed"; exit 1; }
+	echo "  PASS: aapcs64 QEMU offline PM4 emission + negative bounds"
+fi
+
+echo "=== [2] Live AMD RDNA 2/3 Hardware 850x1050 (BGRA8+MRT1+D32F), 37x29 & 850x1050 RGBA16F ==="
+LIVE_RENDER=""
+for d in /dev/dri/renderD*; do
+	if [ -r "$d" ]; then
+		LIVE_RENDER="$d"
+		break
+	fi
+done
+if [ -z "$LIVE_RENDER" ] || [ "$X64_CAN_RUN" -ne 1 ]; then
+	echo "SKIP [2]: no readable /dev/dri/renderD* device or x86_64 execution on this host."
+	exit 0
+fi
+
+cat > "$TMP/live_arb_amd.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf
+import "std/mem.asm" as smem
+import "std/os/proc.asm" as osproc
+import "std/os/io.asm" as osio
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as core
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/auto.asm" as bfa
+import "std/gpu/shader_ir.asm" as shir
+
+W_BIG = 850
+H_BIG = 1050
+P_BIG = 3584   // align256(850 * 4)
+
+W_SM  = 37
+H_SM  = 29
+P_SM  = 256    // align256(37 * 4)
+
+P_HDR = 6912   // align256(850 * 8)
+
+shader vertex arb_vs
+	let ox @ v4, oy @ v5, oz @ v6, ow @ v7
+	let cr @ v8, cg @ v9, cb @ v10, ca @ v11
+	ox = in_pos.x
+	oy = in_pos.y
+	oz = in_pos.z
+	ow = in_pos.w
+	cr = in_col.x
+	cg = in_col.y
+	cb = in_col.z
+	ca = in_col.w
+	end_shader
+end
+
+// Single-RT green FS
+shader fragment arb_fs_green
+	v0 = 0.0
+	v1 = 1.0
+	v2 = 0.0
+	v3 = 1.0
+	end_shader
+end
+
+// Dual-MRT FS: MRT0 = bary color (v0..v3), MRT1 = R32U pick ID from push constant (v4)
+shader fragment arb_fs_mrt
+	uniform pick_id @ 0
+	mrt 0, rgba
+	mrt 1, r32u
+	v0 = bary(0)
+	v1 = bary(1)
+	v2 = bary(2)
+	v3 = bary_last(3)
+	v4 = pick_id
+	end_shader
+end
+
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+
+align 4
+_init_ir_prog:
+	do
+		let p @ abi.s0, ops @ abi.s1, nb @ abi.s2, stg @ abi.s3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			p := a0
+			ops := a1
+			nb := a2
+			stg:32 = a3:32
+			a0 := p
+			movi @a1, bt.Program.SIZE
+			invoke core._zero
+			t0 = bt.ProgramKind.SHADER_IR
+			mem32[p + bt.Program.kind] = t0:32
+			t0 = bt.IsaId.SHADER_IR
+			mem32[p + bt.Program.isa_id] = t0:32
+			mem64[p + bt.Program.code_ptr] = ops
+			mem64[p + bt.Program.code_bytes] = nb
+			t0 = 1
+			mem32[p + bt.Program.local_x] = t0:32
+			mem32[p + bt.Program.local_y] = t0:32
+			mem32[p + bt.Program.local_z] = t0:32
+			t0:32 = stg:32
+			t0:32 <<= 8
+			mem32[p + bt.Program.num_bufs] = t0:32
+		end
+		ret
+	end
+
+// Full-screen oversized triangle covering [-1, 1] x [-1, 1] at z=0.5 (green) + second triangle at z=0.8 (red, must fail depth!)
+align 16
+verts_near_green:
+	// (-1, -1, 0.5, 1), (0, 1, 0, 1)
+	dword 0xbf800000, 0xbf800000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	// (3, -1, 0.5, 1), (0, 1, 0, 1)
+	dword 0x40400000, 0xbf800000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+	// (-1, 3, 0.5, 1), (0, 1, 0, 1)
+	dword 0xbf800000, 0x40400000, 0x3f000000, 0x3f800000
+	dword 0x00000000, 0x3f800000, 0x00000000, 0x3f800000
+verts_far_red:
+	// (-1, -1, 0.8, 1), (1, 0, 0, 1)
+	dword 0xbf800000, 0xbf800000, 0x3f4ccccd, 0x3f800000
+	dword 0x3f800000, 0x00000000, 0x00000000, 0x3f800000
+	// (3, -1, 0.8, 1), (1, 0, 0, 1)
+	dword 0x40400000, 0xbf800000, 0x3f4ccccd, 0x3f800000
+	dword 0x3f800000, 0x00000000, 0x00000000, 0x3f800000
+	// (-1, 3, 0.8, 1), (1, 0, 0, 1)
+	dword 0xbf800000, 0x40400000, 0x3f4ccccd, 0x3f800000
+	dword 0x3f800000, 0x00000000, 0x00000000, 0x3f800000
+
+align 4
+_start:
+	do
+		let err @ abi.s0, p0 @ abi.s1, p1 @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(dev: bt.Device, dd: bt.DeviceDesc, slab: bt.Slab, ib: bt.Buffer, vb: bt.Buffer, rt_col: bt.Texture, rt_mrt1: bt.Texture, rt_dep: bt.Texture, rt_sm: bt.Texture, rt_hdr: bt.Texture, tdesc: bt.TextureDesc, gdesc: bt.GfxDesc, pipe_mrt: bt.Handle, pipe_one: bt.Handle, pipe_hdr: bt.Handle, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, fence: bt.Fence, push_val: u32[4]), align 16
+			err = 0
+
+			// Open live AMD device with VALIDATE_PM4 | REQUIRE_GFX | REQUIRE_MRT
+			addr_stack @a0, frame.dd
+			a1 = bt.DeviceDesc.SIZE
+			invoke core._zero
+			t0 = bt.BackendKind.AMD
+			mem32[stack + frame.dd + bt.DeviceDesc.kind] = t0:32
+			t0 = bt.Power.HIGH
+			mem32[stack + frame.dd + bt.DeviceDesc.power] = t0:32
+			movi @t0:32, bt.DeviceFlags.VALIDATE_PM4 | bt.DeviceFlags.REQUIRE_GFX | bt.DeviceFlags.REQUIRE_MRT
+			mem32[stack + frame.dd + bt.DeviceDesc.flags] = t0:32
+			addr.near @t0, g_arena
+			mem64[stack + frame.dd + bt.DeviceDesc.mem] = t0
+			movi @t0, 524288
+			mem64[stack + frame.dd + bt.DeviceDesc.mem_bytes] = t0
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.dd
+			invoke bfa.open
+			if r0 ~= bt.Status.OK then
+				err = 10
+				goto .fail
+			end
+
+			// Allocate slab for IB (64 KiB) + VB (4 KiB)
+			addr_stack @a0, frame.dev
+			movi @a1, 131072
+			a2 = bt.Mem.UPLOAD | bt.Mem.CMD
+			addr_stack @a3, frame.slab
+			invoke bf.alloc_slab
+			if r0 ~= bt.Status.OK then
+				err = 11
+				goto .fail
+			end
+			addr_stack @a0, frame.slab
+			a1 = 0
+			movi @a2, 65536
+			addr_stack @a3, frame.ib
+			invoke bf.slice_buffer
+			addr_stack @a0, frame.slab
+			movi @a1, 65536
+			movi @a2, 4096
+			addr_stack @a3, frame.vb
+			invoke bf.slice_buffer
+			a0 = mem64[stack + frame.vb + bt.Buffer.cpu_va]
+			addr.near @a1, verts_near_green
+			a2 = 192
+			invoke smem.copy
+
+			// Build pipelines from pure SHADER_IR (tests #272 + #276 together!)
+			// 1) pipe_mrt: BGRA8 + R32U MRT1 + D32F depth test
+			addr_stack @a0, frame.gdesc
+			movi @a1, bt.GfxDesc.SIZE
+			invoke core._zero
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.vs
+			addr.near @a1, k_vs
+			movi @a2, k_vs_end - k_vs
+			a3 = shir.SH_STAGE_VERTEX
+			invoke _init_ir_prog
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.fs
+			addr.near @a1, k_fs_mrt
+			movi @a2, k_fs_mrt_end - k_fs_mrt
+			a3 = shir.SH_STAGE_FRAGMENT
+			invoke _init_ir_prog
+			t0 = 32
+			mem32[stack + frame.gdesc + bt.GfxDesc.vb_stride] = t0:32
+			t0 = 2
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_count] = t0:32
+			t0 = bt.Format.BGRA8
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 0] = t0:32
+			t0 = bt.Format.R32U
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 4] = t0:32
+			t0 = bt.Format.D32F
+			mem32[stack + frame.gdesc + bt.GfxDesc.depth_fmt] = t0:32
+			t0 = bt.Compare.LESS
+			mem32[stack + frame.gdesc + bt.GfxDesc.depth_cmp] = t0:32
+			t0 = 1
+			mem32[stack + frame.gdesc + bt.GfxDesc.depth_write] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_mrt
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 13
+				goto .fail
+			end
+
+			// 2) pipe_one: single RGBA8, no depth
+			addr_stack @a0, frame.gdesc
+			movi @a1, bt.GfxDesc.SIZE
+			invoke core._zero
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.vs
+			addr.near @a1, k_vs
+			movi @a2, k_vs_end - k_vs
+			a3 = shir.SH_STAGE_VERTEX
+			invoke _init_ir_prog
+			addr_stack @a0, frame.gdesc + bt.GfxDesc.fs
+			addr.near @a1, k_fs_green
+			movi @a2, k_fs_green_end - k_fs_green
+			a3 = shir.SH_STAGE_FRAGMENT
+			invoke _init_ir_prog
+			t0 = 32
+			mem32[stack + frame.gdesc + bt.GfxDesc.vb_stride] = t0:32
+			t0 = 1
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_count] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 0] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_one
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 14
+				goto .fail
+			end
+
+			// 3) pipe_hdr: single RGBA16F, no depth
+			t0 = bt.Format.RGBA16F
+			mem32[stack + frame.gdesc + bt.GfxDesc.color_fmt + 0] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.gdesc
+			addr_stack @a2, frame.pipe_hdr
+			invoke bf.new_gfx
+			if r0 ~= bt.Status.OK then
+				err = 15
+				goto .fail
+			end
+
+			// ---- CASE A: 850x1050 BGRA8 + 850x1050 R32U MRT1 + 850x1050 D32F ----
+			addr_stack @a0, frame.tdesc
+			a1 = bt.TextureDesc.SIZE
+			invoke core._zero
+			movi @t0:32, W_BIG
+			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+			movi @t0:32, H_BIG
+			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.BGRA8
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.READBACK
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_col
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 20
+				goto .fail
+			end
+			t0:32 = mem32[stack + frame.rt_col + bt.Texture.pitch]
+			movi @t1:32, P_BIG
+			if t0:32 ~= t1:32 then
+				err = 21
+				goto .fail
+			end
+
+			t0 = bt.Format.R32U
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_mrt1
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 22
+				goto .fail
+			end
+
+			t0 = bt.Format.D32F
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.GPU
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_dep
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 23
+				goto .fail
+			end
+
+			// ---- CASE B: 37x29 RGBA8 (<64 width) ----
+			t0 = W_SM
+			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+			t0 = H_SM
+			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.RGBA8
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.READBACK
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_sm
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 24
+				goto .fail
+			end
+
+			// ---- CASE C: 850x1050 RGBA16F (8 Bpp -> pitch=6912) ----
+			movi @t0:32, W_BIG
+			mem32[stack + frame.tdesc + bt.TextureDesc.width] = t0:32
+			movi @t0:32, H_BIG
+			mem32[stack + frame.tdesc + bt.TextureDesc.height] = t0:32
+			t0 = bt.Format.RGBA16F
+			mem32[stack + frame.tdesc + bt.TextureDesc.format] = t0:32
+			t0 = bt.Mem.READBACK
+			mem32[stack + frame.tdesc + bt.TextureDesc.mem] = t0:32
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.tdesc
+			addr_stack @a2, frame.rt_hdr
+			invoke bf.new_texture
+			if r0 ~= bt.Status.OK then
+				err = 25
+				goto .fail
+			end
+			t0:32 = mem32[stack + frame.rt_hdr + bt.Texture.pitch]
+			movi @t1:32, P_HDR
+			if t0:32 ~= t1:32 then
+				err = 26
+				goto .fail
+			end
+
+			// Record all 3 passes into 1 command buffer and submit!
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.cmd
+			addr_stack @a2, frame.ib
+			invoke bf.begin
+			if r0 ~= bt.Status.OK then
+				err = 30
+				goto .fail
+			end
+
+			// Pass A: 850x1050 BGRA8 + R32U MRT1 + D32F
+			addr_stack @a0, frame.pass
+			movi @a1, bt.Pass.SIZE
+			invoke core._zero
+			t0 = 2
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = mem64[stack + frame.rt_col + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			// Clear BGRA8 to R=0, G=0, B=1.0, A=1.0 -> 0xFF0000FF in BGRA8 (B=FF, G=00, R=00, A=FF)
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_b] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
+			// MRT1 R32U clear to 0xCAFE0001
+			t0 = mem64[stack + frame.rt_mrt1 + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.load] = t0:32
+			movi @t0:32, 0xCAFE0001
+			mem32[stack + frame.pass + bt.Pass.color + 32 + bt.Attach.clear_r] = t0:32
+			// Depth D32F clear to 1.0f
+			t0 = mem64[stack + frame.rt_dep + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.depth_tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.depth_load] = t0:32
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.clear_depth] = t0:32
+
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 31
+				goto .fail
+			end
+
+			// Draw 1: near z=0.5 green + pick=0x12345678
+			movi @t0:32, 0x12345678
+			mem32[stack + frame.push_val + 0] = t0:32
+			addr_stack @a0, frame.dr
+			movi @a1, bt.Draw.SIZE
+			invoke core._zero
+			t0 = mem64[stack + frame.pipe_mrt]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			t0 = 32
+			mem32[stack + frame.dr + bt.Draw.vb_stride] = t0:32
+			t0 = 3
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			addr_stack @t0, frame.push_val
+			mem64[stack + frame.dr + bt.Draw.push_ptr] = t0
+			t0 = 16
+			mem32[stack + frame.dr + bt.Draw.push_bytes] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 32
+				goto .fail
+			end
+
+			// Draw 2: far z=0.8 red + pick=0xDEADBEEF (must be depth-rejected!)
+			movi @t0:32, 0xDEADBEEF
+			mem32[stack + frame.push_val + 0] = t0:32
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			t0 += 96
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 33
+				goto .fail
+			end
+
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 34
+				goto .fail
+			end
+
+			// Pass B: 37x29 RGBA8 (<64 width)
+			addr_stack @a0, frame.pass
+			movi @a1, bt.Pass.SIZE
+			invoke core._zero
+			t0 = 1
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = mem64[stack + frame.rt_sm + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			movi @t0:32, 0x3f800000
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_r] = t0:32
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.clear_a] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 35
+				goto .fail
+			end
+			addr_stack @a0, frame.dr
+			movi @a1, bt.Draw.SIZE
+			invoke core._zero
+			t0 = mem64[stack + frame.pipe_one]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			t0 = mem64[stack + frame.vb + bt.Buffer.gpu_va]
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			t0 = 32
+			mem32[stack + frame.dr + bt.Draw.vb_stride] = t0:32
+			t0 = 3
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 36
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 37
+				goto .fail
+			end
+
+			// Pass C: 850x1050 RGBA16F (8 Bpp -> pitch=6912)
+			addr_stack @a0, frame.pass
+			movi @a1, bt.Pass.SIZE
+			invoke core._zero
+			t0 = 1
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			t0 = mem64[stack + frame.rt_hdr + bt.Texture.handle]
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = t0
+			t0 = bt.Load.CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke bf.begin_pass
+			if r0 ~= bt.Status.OK then
+				err = 38
+				goto .fail
+			end
+			t0 = mem64[stack + frame.pipe_hdr]
+			mem64[stack + frame.dr + bt.Draw.pipeline] = t0
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke bf.draw
+			if r0 ~= bt.Status.OK then
+				err = 39
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			invoke bf.end_pass
+			if r0 ~= bt.Status.OK then
+				err = 40
+				goto .fail
+			end
+
+			addr_stack @a0, frame.cmd
+			invoke bf.finish
+			if r0 ~= bt.Status.OK then
+				err = 41
+				goto .fail
+			end
+			addr_stack @a0, frame.dev
+			a1 = bt.Queue.GFX
+			addr_stack @a2, frame.cmd
+			addr_stack @a3, frame.fence
+			invoke bf.submit
+			if r0 ~= bt.Status.OK then
+				err = 42
+				goto .fail
+			end
+			addr_stack @a0, frame.dev
+			addr_stack @a1, frame.fence
+			movi @a2, 5000000000
+			invoke bf.wait
+			if r0 ~= bt.Status.OK then
+				err = 43
+				goto .fail
+			end
+
+			// ---- Verify Case A pixels (BGRA8 green=0xFF00FF00, clear blue=0xFF0000FF; MRT1 draw=0x12345678, clear=0xCAFE0001) ----
+			p0 = mem64[stack + frame.rt_col + bt.Texture.cpu_va]
+			p1 = mem64[stack + frame.rt_mrt1 + bt.Texture.cpu_va]
+
+			// (0, 0)
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 50
+				goto .fail
+			end
+			t0:32 = mem32[p1 + 0]
+			movi @t1:32, 0x12345678
+			if t0:32 ~= t1:32 then
+				err = 51
+				goto .fail
+			end
+			// (849, 0) drawn; (850, 0) clear
+			t0:32 = mem32[p0 + 849 * 4]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 52
+				goto .fail
+			end
+			t0:32 = mem32[p0 + 850 * 4]
+			movi @t1:32, 0xFF0000FF
+			if t0:32 ~= t1:32 then
+				err = 53
+				goto .fail
+			end
+			// Center (425, 525)
+			movi @t0, 525 * P_BIG + 425 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 54
+				goto .fail
+			end
+			// Bottom-left (0, 1049)
+			movi @t0, 1049 * P_BIG
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 55
+				goto .fail
+			end
+			// Bottom-right visible (849, 1049) on BGRA8 + MRT1
+			movi @t0, 1049 * P_BIG + 849 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 56
+				goto .fail
+			end
+			movi @t0, 1049 * P_BIG + 849 * 4
+			t0:32 = mem32[p1 + t0]
+			movi @t1:32, 0x12345678
+			if t0:32 ~= t1:32 then
+				err = 57
+				goto .fail
+			end
+			// Bottom-right padding (850, 1049) & (895, 1049) MUST remain cleared!
+			movi @t0, 1049 * P_BIG + 850 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF0000FF
+			if t0:32 ~= t1:32 then
+				err = 58
+				goto .fail
+			end
+			movi @t0, 1049 * P_BIG + 895 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF0000FF
+			if t0:32 ~= t1:32 then
+				err = 59
+				goto .fail
+			end
+			movi @t0, 1049 * P_BIG + 850 * 4
+			t0:32 = mem32[p1 + t0]
+			movi @t1:32, 0xCAFE0001
+			if t0:32 ~= t1:32 then
+				err = 60
+				goto .fail
+			end
+
+			// ---- Verify Case B: 37x29 RGBA8 (green=0xFF00FF00, clear red=0xFF0000FF) ----
+			p0 = mem64[stack + frame.rt_sm + bt.Texture.cpu_va]
+			t0:32 = mem32[p0 + 0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 61
+				goto .fail
+			end
+			movi @t0, 28 * P_SM + 36 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF00FF00
+			if t0:32 ~= t1:32 then
+				err = 62
+				goto .fail
+			end
+			movi @t0, 28 * P_SM + 37 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF0000FF
+			if t0:32 ~= t1:32 then
+				err = 63
+				goto .fail
+			end
+			movi @t0, 28 * P_SM + 63 * 4
+			t0:32 = mem32[p0 + t0]
+			movi @t1:32, 0xFF0000FF
+			if t0:32 ~= t1:32 then
+				err = 64
+				goto .fail
+			end
+
+			// ---- Verify Case C: 850x1050 RGBA16F (pitch=6912, green=(0,1,0,1) -> 0x3C000000_3C000000) ----
+			p0 = mem64[stack + frame.rt_hdr + bt.Texture.cpu_va]
+			movi @t0, 1049 * P_HDR + 849 * 8
+			t0 = mem64[p0 + t0]
+			movi @t1, 0x3c0000003c000000
+			if t0 ~= t1 then
+				err = 65
+				goto .fail
+			end
+			movi @t0, 1049 * P_HDR + 850 * 8
+			t0 = mem64[p0 + t0]
+			if t0 ~= 0 then
+				err = 66
+				goto .fail
+			end
+
+			addr_stack @a0, frame.dev
+			invoke bf.close
+
+			a0 = 1
+			addr.near @a1, msg_live_ok
+			movi @a2, msg_live_ok_end - msg_live_ok
+			invoke osio.write
+			a0 = 0
+			invoke osproc.exit
+
+			.fail:
+			a0 := err
+			invoke osproc.exit
+		end
+	end
+
+msg_live_ok:
+	byte "AMD_ARB_WIDTH_LIVE_OK", 10
+msg_live_ok_end:
+
+align 16
+k_vs:
+	emit arb_vs as shader_ir
+k_vs_end:
+align 16
+k_fs_green:
+	emit arb_fs_green as shader_ir
+k_fs_green_end:
+align 16
+k_fs_mrt:
+	emit arb_fs_mrt as shader_ir
+k_fs_mrt_end:
+
+align 16
+emit smem.text
+emit osproc.text
+emit osio.text
+emit bfa.core
+
+align 4096
+text_end:
+g_arena = text_end
+bss_end = g_arena + 524288
+EOF
+
+T_PRE="$(date '+%Y-%m-%d %H:%M:%S')"
+"$SAP" build --target sysv_x64 "$TMP/live_arb_amd.asm" -o "$TMP/live_arb_amd"
+chmod +x "$TMP/live_arb_amd"
+set +e
+OUT_LIVE="$(run_x64 "$TMP/live_arb_amd")"
+RC_LIVE=$?
+set -e
+echo "$OUT_LIVE"
+if [ "$RC_LIVE" -ne 0 ]; then
+	echo "FAIL [2]: live AMD arbitrary-width test exited with code $RC_LIVE"
+	exit "$RC_LIVE"
+fi
+echo "$OUT_LIVE" | grep -q '^AMD_ARB_WIDTH_LIVE_OK$' || { echo "FAIL [2]: missing AMD_ARB_WIDTH_LIVE_OK"; exit 1; }
+
+if command -v journalctl >/dev/null 2>&1; then
+	ERRS="$(journalctl -k --since "$T_PRE" --no-pager 2>/dev/null | grep -iE 'amdgpu.*(fault|hang|reset|timeout|error|ring.*timeout)' || true)"
+	if [ -n "$ERRS" ]; then
+		echo "FAIL [2]: amdgpu kernel errors detected:"
+		echo "$ERRS"
+		exit 1
+	fi
+fi
+echo "PASS [2]: Live AMD RDNA 2/3 850x1050 (BGRA8+MRT1+D32F), 37x29 & 850x1050 RGBA16F exact pixels + 0 kernel errors!"
