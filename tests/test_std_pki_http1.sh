@@ -1765,20 +1765,20 @@ for abi in aapcs64 sysv_x64; do
     openssl req -in "$D/p256_csr.pem" -verify -noout
     # Extension assertions (critical BC/KU, EKU, DNS + IP SAN)
     CA_TXT=$(openssl x509 -in "$D/ed_ca.pem" -noout -text)
-    echo "$CA_TXT" | grep -q "CA:TRUE"
-    echo "$CA_TXT" | grep -q "X509v3 Basic Constraints: critical"
-    echo "$CA_TXT" | grep -q "Certificate Sign, CRL Sign"
+    grep -Fq "CA:TRUE" <<< "$CA_TXT"
+    grep -Fq "X509v3 Basic Constraints: critical" <<< "$CA_TXT"
+    grep -Fq "Certificate Sign, CRL Sign" <<< "$CA_TXT"
     LEAF_TXT=$(openssl x509 -in "$D/ed_leaf.pem" -noout -text)
-    echo "$LEAF_TXT" | grep -q "CA:FALSE"
-    echo "$LEAF_TXT" | grep -q "Digital Signature"
-    echo "$LEAF_TXT" | grep -q "TLS Web Server Authentication"
-    echo "$LEAF_TXT" | grep -q "TLS Web Client Authentication"
-    echo "$LEAF_TXT" | grep -q "DNS:example.com"
-    echo "$LEAF_TXT" | grep -q "IP Address:127.0.0.1"
+    grep -Fq "CA:FALSE" <<< "$LEAF_TXT"
+    grep -Fq "Digital Signature" <<< "$LEAF_TXT"
+    grep -Fq "TLS Web Server Authentication" <<< "$LEAF_TXT"
+    grep -Fq "TLS Web Client Authentication" <<< "$LEAF_TXT"
+    grep -Fq "DNS:example.com" <<< "$LEAF_TXT"
+    grep -Fq "IP Address:127.0.0.1" <<< "$LEAF_TXT"
     P256_TXT=$(openssl x509 -in "$D/p256_leaf.pem" -noout -text)
-    echo "$P256_TXT" | grep -q "ecdsa-with-SHA256"
-    echo "$P256_TXT" | grep -q "DNS:example.com"
-    echo "$P256_TXT" | grep -q "IP Address:127.0.0.1"
+    grep -Fq "ecdsa-with-SHA256" <<< "$P256_TXT"
+    grep -Fq "DNS:example.com" <<< "$P256_TXT"
+    grep -Fq "IP Address:127.0.0.1" <<< "$P256_TXT"
     echo "PASS: $abi artifacts verified by OpenSSL (verify, pkey -check, req -verify, extensions)"
 done
 
