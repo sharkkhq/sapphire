@@ -1,0 +1,1224 @@
+// std/net/http2.hydro — Layer 1: Freestanding Sans-IO RFC 9113 HTTP/2 Engine
+// Full client & server HTTP/2 framing, stream multiplexing, HPACK header
+// compression, CONTINUATION reassembly, flow-control windows, automatic
+// SETTINGS/PING ACKs and WINDOW_UPDATE replenishment, and strict RFC 9113 §8
+// header validation.
+// Dependencies: std/net/hpack.asm (zero OS imports, zero heap, zero globals, pin-safe).
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+import "std/net/hpack.asm" as hpack
+
+// Frame types, flags, settings, error codes, stream states, and event kinds (RFC 9113)
+export const FRAME_DATA: u8                       = 0x00
+export const ERR_NO_ERROR: u32                    = 0x00
+export const EV_NONE: u32                         = 0
+export const STREAM_IDLE: u32                     = 0
+export const SETTINGS_HEADER_TABLE_SIZE: u16      = 0x01
+export const FLAG_END_STREAM: u8                  = 0x01
+export const FLAG_ACK: u8                         = 0x01
+
+export const FRAME_HEADERS: u8                    = 0x01
+export const ERR_PROTOCOL_ERROR: u32              = 0x01
+export const EV_SETTINGS: u32                     = 1
+export const STREAM_OPEN: u32                     = 1
+export const SETTINGS_ENABLE_PUSH: u16            = 0x02
+export const FLAG_END_HEADERS: u8                 = 0x04
+
+export const FRAME_PRIORITY: u8                   = 0x02
+export const ERR_INTERNAL_ERROR: u32              = 0x02
+export const EV_PING_ACK: u32                     = 2
+export const STREAM_HALF_CLOSED_LOCAL: u32        = 2
+export const SETTINGS_MAX_CONCURRENT_STREAMS: u16 = 0x03
+export const FLAG_PADDED: u8                      = 0x08
+
+export const FRAME_RST_STREAM: u8                 = 0x03
+export const ERR_FLOW_CONTROL_ERROR: u32          = 0x03
+export const EV_HEADERS: u32                      = 3
+export const STREAM_HALF_CLOSED_REMOTE: u32       = 3
+export const SETTINGS_INITIAL_WINDOW_SIZE: u16    = 0x04
+export const FLAG_PRIORITY: u8                    = 0x20
+
+export const FRAME_SETTINGS: u8                   = 0x04
+export const ERR_SETTINGS_TIMEOUT: u32            = 0x04
+export const EV_DATA: u32                         = 4
+export const STREAM_CLOSED: u32                   = 4
+export const SETTINGS_MAX_FRAME_SIZE: u16         = 0x05
+
+export const FRAME_PUSH_PROMISE: u8               = 0x05
+export const ERR_STREAM_CLOSED: u32               = 0x05
+export const EV_STREAM_END: u32                   = 5
+export const SETTINGS_MAX_HEADER_LIST_SIZE: u16   = 0x06
+
+export const FRAME_PING: u8                       = 0x06
+export const ERR_FRAME_SIZE_ERROR: u32            = 0x06
+export const EV_RST_STREAM: u32                   = 6
+
+export const FRAME_GOAWAY: u8                     = 0x07
+export const ERR_REFUSED_STREAM: u32              = 0x07
+export const EV_GOAWAY: u32                       = 7
+
+export const FRAME_WINDOW_UPDATE: u8              = 0x08
+export const ERR_CANCEL: u32                      = 0x08
+export const EV_ERROR: u32                        = 8
+
+export const FRAME_CONTINUATION: u8               = 0x09
+export const ERR_COMPRESSION_ERROR: u32           = 0x09
+export const EV_PING: u32                         = 9
+
+export const ERR_CONNECT_ERROR: u32               = 0x0A
+export const EV_WINDOW_UPDATE: u32                = 10
+export const ERR_ENHANCE_YOUR_CALM: u32           = 0x0B
+export const ERR_INADEQUATE_SECURITY: u32         = 0x0C
+export const ERR_HTTP_1_1_REQUIRED: u32           = 0x0D
+
+// Protocol defaults & limits
+export const FRAME_HEADER_LEN: usize     = 9
+export const PREFACE_LEN: usize          = 24
+export const DEFAULT_WINDOW_SIZE: u32    = 65535
+export const DEFAULT_MAX_FRAME_SIZE: u32 = 16384
+export const MAX_FRAME_SIZE_LIMIT: u32   = 16777215
+export const MAX_WINDOW_SIZE: i64        = 2147483647
+export const MAX_STREAMS: usize          = 32
+export const MAX_HEADERS: usize          = 64
+export const HBLOCK_BUF_CAP: usize       = 8192
+export const HSTR_BUF_CAP: usize         = 8192
+
+export struct H2Header
+	name:     *const u8
+	name_len: usize
+	val:      *const u8
+	val_len:  usize
+end
+const assert(sizeof(H2Header) == 32)
+
+export struct H2Stream
+	id:            u32
+	state:         u32
+	send_window:   i64
+	recv_window:   i64
+	headers_rcvd:  u32
+	end_stream_rx: u32
+end
+const assert(sizeof(H2Stream) == 32)
+
+export struct H2Event
+	kind:           u32
+	flags:          u32
+	stream_id:      u32
+	error_code:     u32
+	last_stream_id: u32
+	window_inc:     u32
+	data:           *const u8
+	data_len:       usize
+	headers:        *const H2Header
+	header_count:   usize
+	opaque:         [8]u8
+end
+const assert(sizeof(H2Event) == 64)
+
+export struct H2Conn
+	is_server:                   u32
+	preface_done:                u32
+	preface_pos:                 u32
+	goaway_sent:                 u32
+	goaway_rcvd:                 u32
+	next_stream_id:              u32
+	last_peer_stream_id:         u32
+	peer_max_frame_size:         u32
+	local_max_frame_size:        u32
+	peer_initial_window_size:    u32
+	local_initial_window_size:   u32
+	peer_max_concurrent_streams: u32
+	local_max_concurrent_streams: u32
+	use_huffman:                 u32
+	expect_cont_sid:             u32
+	expect_cont_end_stream:      u32
+	send_window:                 i64
+	recv_window:                 i64
+	hblock_len:                  usize
+	decoded_hdr_count:           usize
+	streams:                     [32]H2Stream
+	decoded_hdrs:                [64]H2Header
+	hblock_buf:                  [8192]u8
+	hstr_buf:                    [8192]u8
+	enc_table:                   hpack.HpackTable
+	dec_table:                   hpack.HpackTable
+end
+
+region text
+	function _copy(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _zero(dst: *u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = 0
+			i += 1
+		end
+	end
+
+	function _bytes_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _read_be16(p: *const u8, off: usize): u16
+		local hi: u16 = (p[off] as u16) << 8
+		local lo: u16 = p[off + 1] as u16
+		return hi | lo
+	end
+
+	function _read_be24(p: *const u8, off: usize): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		return (b0 << 16) | (b1 << 8) | b2
+	end
+
+	function _read_be32(p: *const u8, off: usize): u32
+		local b0: u32 = p[off] as u32
+		local b1: u32 = p[off + 1] as u32
+		local b2: u32 = p[off + 2] as u32
+		local b3: u32 = p[off + 3] as u32
+		return (b0 << 24) | (b1 << 16) | (b2 << 8) | b3
+	end
+
+	function _write_be16(p: *u8, off: usize, v: u16)
+		p[off] = ((v >> 8) & 0xFF) as u8
+		p[off + 1] = (v & 0xFF) as u8
+	end
+
+	function _write_be32(p: *u8, off: usize, v: u32)
+		p[off] = ((v >> 24) & 0xFF) as u8
+		p[off + 1] = ((v >> 16) & 0xFF) as u8
+		p[off + 2] = ((v >> 8) & 0xFF) as u8
+		p[off + 3] = (v & 0xFF) as u8
+	end
+
+	function _init_common(conn: *H2Conn, is_srv: u32)
+		conn.is_server = is_srv
+		conn.preface_done = 0
+		conn.preface_pos = 0
+		conn.goaway_sent = 0
+		conn.goaway_rcvd = 0
+		if is_srv == 0 then
+			conn.next_stream_id = 1
+		else
+			conn.next_stream_id = 2
+		end
+		conn.last_peer_stream_id = 0
+		conn.peer_max_frame_size = DEFAULT_MAX_FRAME_SIZE
+		conn.local_max_frame_size = DEFAULT_MAX_FRAME_SIZE
+		conn.peer_initial_window_size = DEFAULT_WINDOW_SIZE
+		conn.local_initial_window_size = DEFAULT_WINDOW_SIZE
+		conn.peer_max_concurrent_streams = MAX_STREAMS as u32
+		conn.local_max_concurrent_streams = MAX_STREAMS as u32
+		conn.use_huffman = 1
+		conn.expect_cont_sid = 0
+		conn.expect_cont_end_stream = 0
+		conn.send_window = DEFAULT_WINDOW_SIZE as i64
+		conn.recv_window = DEFAULT_WINDOW_SIZE as i64
+		conn.hblock_len = 0
+		conn.decoded_hdr_count = 0
+		local i: usize = 0
+		while i < MAX_STREAMS do
+			conn.streams[i].id = 0
+			conn.streams[i].state = STREAM_IDLE
+			conn.streams[i].send_window = 0
+			conn.streams[i].recv_window = 0
+			conn.streams[i].headers_rcvd = 0
+			conn.streams[i].end_stream_rx = 0
+			i += 1
+		end
+		hpack.table_init(&conn.enc_table, hpack.DEFAULT_MAX_SIZE)
+		hpack.table_init(&conn.dec_table, hpack.DEFAULT_MAX_SIZE)
+	end
+
+	export function client_init(conn: *H2Conn)
+		_init_common(conn, 0)
+	end
+
+	export function server_init(conn: *H2Conn)
+		_init_common(conn, 1)
+	end
+
+	// Find stream index (0..MAX_STREAMS-1) or -1 if not found
+	function _find_stream(conn: *const H2Conn, sid: u32): isize
+		if sid == 0 then
+			return -1
+		end
+		local i: usize = 0
+		while i < MAX_STREAMS do
+			if conn.streams[i].id == sid and conn.streams[i].state ~= STREAM_IDLE then
+				return i as isize
+			end
+			i += 1
+		end
+		return -1
+	end
+
+	// Allocate stream slot (reusing IDLE or CLOSED slots)
+	function _alloc_stream(conn: *H2Conn, sid: u32): isize
+		local i: usize = 0
+		local closed_slot: isize = -1
+		while i < MAX_STREAMS do
+			if conn.streams[i].state == STREAM_IDLE then
+				conn.streams[i].id = sid
+				conn.streams[i].state = STREAM_OPEN
+				conn.streams[i].send_window = conn.peer_initial_window_size as i64
+				conn.streams[i].recv_window = conn.local_initial_window_size as i64
+				conn.streams[i].headers_rcvd = 0
+				conn.streams[i].end_stream_rx = 0
+				return i as isize
+			end
+			if conn.streams[i].state == STREAM_CLOSED and closed_slot < 0 then
+				closed_slot = i as isize
+			end
+			i += 1
+		end
+		if closed_slot >= 0 then
+			local idx: usize = closed_slot as usize
+			conn.streams[idx].id = sid
+			conn.streams[idx].state = STREAM_OPEN
+			conn.streams[idx].send_window = conn.peer_initial_window_size as i64
+			conn.streams[idx].recv_window = conn.local_initial_window_size as i64
+			conn.streams[idx].headers_rcvd = 0
+			conn.streams[idx].end_stream_rx = 0
+			return closed_slot
+		end
+		return -1
+	end
+
+	export function write_frame_header(dst: *u8, cap: usize, payload_len: u32, ftype: u8, flags: u8, stream_id: u32): isize
+		if cap < FRAME_HEADER_LEN then
+			return -1
+		end
+		dst[0] = ((payload_len >> 16) & 0xFF) as u8
+		dst[1] = ((payload_len >> 8) & 0xFF) as u8
+		dst[2] = (payload_len & 0xFF) as u8
+		dst[3] = ftype
+		dst[4] = flags
+		_write_be32(dst, 5, stream_id & 0x7FFFFFFF)
+		return FRAME_HEADER_LEN as isize
+	end
+
+	export function send_settings(conn: *H2Conn, tx: *u8, tx_cap: usize): isize
+		// 3 settings * 6 bytes = 18 bytes payload + 9 byte header = 27 bytes
+		if tx_cap < 27 then
+			return -1
+		end
+		local _h = write_frame_header(tx, tx_cap, 18, FRAME_SETTINGS, 0, 0)
+		_write_be16(tx, 9, SETTINGS_MAX_CONCURRENT_STREAMS)
+		_write_be32(tx, 11, conn.local_max_concurrent_streams)
+		_write_be16(tx, 15, SETTINGS_INITIAL_WINDOW_SIZE)
+		_write_be32(tx, 17, conn.local_initial_window_size)
+		_write_be16(tx, 21, SETTINGS_MAX_FRAME_SIZE)
+		_write_be32(tx, 23, conn.local_max_frame_size)
+		return 27
+	end
+
+	export function send_settings_ack(tx: *u8, tx_cap: usize): isize
+		return write_frame_header(tx, tx_cap, 0, FRAME_SETTINGS, FLAG_ACK, 0)
+	end
+
+	export function start(conn: *H2Conn, tx: *u8, tx_cap: usize): isize
+		local pos: usize = 0
+		if conn.is_server == 0 then
+			if tx_cap < (PREFACE_LEN + 27) then
+				return -1
+			end
+			local pref: *const u8 = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+			_copy(tx, pref, PREFACE_LEN)
+			pos = PREFACE_LEN
+			conn.preface_done = 1
+		end
+		local sn: isize = send_settings(conn, &tx[pos], tx_cap - pos)
+		if sn < 0 then
+			return -1
+		end
+		return (pos + (sn as usize)) as isize
+	end
+
+	export function send_ping(conn: *H2Conn, opaque8: *const u8, tx: *u8, tx_cap: usize): isize
+		if (conn as usize) == 0 or (opaque8 as usize) == 0 or tx_cap < 17 then
+			return -1
+		end
+		local _h = write_frame_header(tx, tx_cap, 8, FRAME_PING, 0, 0)
+		_copy(&tx[9], opaque8, 8)
+		return 17
+	end
+
+	export function send_goaway(conn: *H2Conn, last_sid: u32, err_code: u32, tx: *u8, tx_cap: usize): isize
+		if tx_cap < 17 then
+			return -1
+		end
+		local _h = write_frame_header(tx, tx_cap, 8, FRAME_GOAWAY, 0, 0)
+		_write_be32(tx, 9, last_sid & 0x7FFFFFFF)
+		_write_be32(tx, 13, err_code)
+		conn.goaway_sent = 1
+		return 17
+	end
+
+	export function send_rst_stream(conn: *H2Conn, stream_id: u32, err_code: u32, tx: *u8, tx_cap: usize): isize
+		if stream_id == 0 or tx_cap < 13 then
+			return -1
+		end
+		local _h = write_frame_header(tx, tx_cap, 4, FRAME_RST_STREAM, 0, stream_id)
+		_write_be32(tx, 9, err_code)
+		local sidx: isize = _find_stream(conn, stream_id)
+		if sidx >= 0 then
+			conn.streams[sidx as usize].state = STREAM_CLOSED
+		end
+		return 13
+	end
+
+	export function send_window_update(conn: *H2Conn, stream_id: u32, inc: u32, tx: *u8, tx_cap: usize): isize
+		if inc == 0 or (inc as i64) > MAX_WINDOW_SIZE or tx_cap < 13 then
+			return -1
+		end
+		if stream_id == 0 then
+			if (conn.recv_window + (inc as i64)) > MAX_WINDOW_SIZE then
+				return -1
+			end
+			conn.recv_window += inc as i64
+		else
+			local sidx: isize = _find_stream(conn, stream_id)
+			if sidx >= 0 then
+				if (conn.streams[sidx as usize].recv_window + (inc as i64)) > MAX_WINDOW_SIZE then
+					return -1
+				end
+				conn.streams[sidx as usize].recv_window += inc as i64
+			end
+		end
+		local _h = write_frame_header(tx, tx_cap, 4, FRAME_WINDOW_UPDATE, 0, stream_id)
+		_write_be32(tx, 9, inc & 0x7FFFFFFF)
+		return 13
+	end
+
+	export function send_data(conn: *H2Conn, stream_id: u32, data: *const u8, data_len: usize, end_stream: bool, tx: *u8, tx_cap: usize): isize
+		local sidx: isize = _find_stream(conn, stream_id)
+		if sidx < 0 then
+			return -1
+		end
+		local si: usize = sidx as usize
+		local pos: usize = 0
+		if data_len == 0 then
+			if not end_stream then
+				return 0
+			end
+			if tx_cap < FRAME_HEADER_LEN then
+				return -1
+			end
+			local _h = write_frame_header(tx, tx_cap, 0, FRAME_DATA, FLAG_END_STREAM, stream_id)
+			if conn.streams[si].state == STREAM_OPEN then
+				conn.streams[si].state = STREAM_HALF_CLOSED_LOCAL
+			elseif conn.streams[si].state == STREAM_HALF_CLOSED_REMOTE then
+				conn.streams[si].state = STREAM_CLOSED
+			end
+			return FRAME_HEADER_LEN as isize
+		end
+
+		local off: usize = 0
+		while off < data_len do
+			local rem: usize = data_len - off
+			local chunk: usize = rem
+			local max_f: usize = conn.peer_max_frame_size as usize
+			if chunk > max_f then
+				chunk = max_f
+			end
+			if conn.send_window <= 0 or conn.streams[si].send_window <= 0 then
+				break
+			end
+			if (chunk as i64) > conn.send_window then
+				chunk = conn.send_window as usize
+			end
+			if (chunk as i64) > conn.streams[si].send_window then
+				chunk = conn.streams[si].send_window as usize
+			end
+			if (tx_cap - pos) < (FRAME_HEADER_LEN + chunk) then
+				return -1
+			end
+			local is_last: bool = (off + chunk) == data_len
+			local fl: u8 = 0
+			if is_last and end_stream then
+				fl = FLAG_END_STREAM
+			end
+			local _h = write_frame_header(&tx[pos], tx_cap - pos, chunk as u32, FRAME_DATA, fl, stream_id)
+			pos += FRAME_HEADER_LEN
+			_copy(&tx[pos], &data[off], chunk)
+			pos += chunk
+			off += chunk
+			conn.send_window -= chunk as i64
+			conn.streams[si].send_window -= chunk as i64
+			if is_last and end_stream then
+				if conn.streams[si].state == STREAM_OPEN then
+					conn.streams[si].state = STREAM_HALF_CLOSED_LOCAL
+				elseif conn.streams[si].state == STREAM_HALF_CLOSED_REMOTE then
+					conn.streams[si].state = STREAM_CLOSED
+				end
+			end
+		end
+		return pos as isize
+	end
+
+	// Emit a pre-encoded HPACK block as HEADERS (+ CONTINUATION if > peer_max_frame_size)
+	function _emit_header_frames(conn: *H2Conn, sid: u32, blk: *const u8, blk_len: usize, end_stream: bool, tx: *u8, tx_cap: usize): isize
+		local max_f: usize = conn.peer_max_frame_size as usize
+		local pos: usize = 0
+		local off: usize = 0
+		local first: bool = true
+		while first or off < blk_len do
+			local rem: usize = blk_len - off
+			local chunk: usize = rem
+			if chunk > max_f then
+				chunk = max_f
+			end
+			if (tx_cap - pos) < (FRAME_HEADER_LEN + chunk) then
+				return -1
+			end
+			local fl: u8 = 0
+			local ftype: u8 = FRAME_CONTINUATION
+			if first then
+				ftype = FRAME_HEADERS
+				if end_stream then
+					fl = fl | FLAG_END_STREAM
+				end
+				first = false
+			end
+			if (off + chunk) == blk_len then
+				fl = fl | FLAG_END_HEADERS
+			end
+			local _h = write_frame_header(&tx[pos], tx_cap - pos, chunk as u32, ftype, fl, sid)
+			pos += FRAME_HEADER_LEN
+			if chunk > 0 then
+				_copy(&tx[pos], &blk[off], chunk)
+				pos += chunk
+				off += chunk
+			end
+		end
+		return pos as isize
+	end
+
+	export function send_request(conn: *H2Conn, method: *const u8, method_len: usize, scheme: *const u8, scheme_len: usize, authority: *const u8, authority_len: usize, path: *const u8, path_len: usize, extra_hdrs: *const H2Header, extra_cnt: usize, body: *const u8, body_len: usize, tx: *u8, tx_cap: usize): (i64, isize)
+		if conn.is_server ~= 0 or conn.goaway_rcvd ~= 0 then
+			return -1, -1
+		end
+		local sid: u32 = conn.next_stream_id
+		local sidx: isize = _alloc_stream(conn, sid)
+		if sidx < 0 then
+			return -1, -1
+		end
+		conn.next_stream_id += 2
+
+		local use_huff: bool = conn.use_huffman ~= 0
+		local enc_buf: [4096]u8
+		local enc_pos: usize = 0
+		if conn.enc_table.pending_size_update ~= 0 then
+			local n_su: isize = hpack.encode_size_update(&conn.enc_table, conn.enc_table.pending_new_size, &enc_buf[enc_pos], 4096 - enc_pos)
+			if n_su < 0 then
+				return -1, -1
+			end
+			enc_pos += n_su as usize
+		end
+		local n: isize = hpack.encode_header(&conn.enc_table, ":method", 7, method, method_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+		if n < 0 then
+			return -1, -1
+		end
+		enc_pos += n as usize
+		n = hpack.encode_header(&conn.enc_table, ":scheme", 7, scheme, scheme_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+		if n < 0 then
+			return -1, -1
+		end
+		enc_pos += n as usize
+		if authority_len > 0 then
+			n = hpack.encode_header(&conn.enc_table, ":authority", 10, authority, authority_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+			if n < 0 then
+				return -1, -1
+			end
+			enc_pos += n as usize
+		end
+		n = hpack.encode_header(&conn.enc_table, ":path", 5, path, path_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+		if n < 0 then
+			return -1, -1
+		end
+		enc_pos += n as usize
+
+		local i: usize = 0
+		while i < extra_cnt do
+			n = hpack.encode_header(&conn.enc_table, extra_hdrs[i].name, extra_hdrs[i].name_len, extra_hdrs[i].val, extra_hdrs[i].val_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+			if n < 0 then
+				return -1, -1
+			end
+			enc_pos += n as usize
+			i += 1
+		end
+
+		local no_body: bool = body_len == 0
+		local hn: isize = _emit_header_frames(conn, sid, &enc_buf[0] as *const u8, enc_pos, no_body, tx, tx_cap)
+		if hn < 0 then
+			return -1, -1
+		end
+		local total: usize = hn as usize
+		if no_body then
+			conn.streams[sidx as usize].state = STREAM_HALF_CLOSED_LOCAL
+			return sid as i64, total as isize
+		end
+
+		local dn: isize = send_data(conn, sid, body, body_len, true, &tx[total], tx_cap - total)
+		if dn < 0 then
+			return -1, -1
+		end
+		total += dn as usize
+		return sid as i64, total as isize
+	end
+
+	export function send_response(conn: *H2Conn, stream_id: u32, status: u32, hdrs: *const H2Header, hdr_cnt: usize, body: *const u8, body_len: usize, tx: *u8, tx_cap: usize): isize
+		local sidx: isize = _find_stream(conn, stream_id)
+		if sidx < 0 then
+			return -1
+		end
+		local st_buf: [3]u8
+		st_buf[0] = (48 + ((status / 100) % 10)) as u8
+		st_buf[1] = (48 + ((status / 10) % 10)) as u8
+		st_buf[2] = (48 + (status % 10)) as u8
+
+		local use_huff: bool = conn.use_huffman ~= 0
+		local enc_buf: [4096]u8
+		local enc_pos: usize = 0
+		if conn.enc_table.pending_size_update ~= 0 then
+			local n_su: isize = hpack.encode_size_update(&conn.enc_table, conn.enc_table.pending_new_size, &enc_buf[enc_pos], 4096 - enc_pos)
+			if n_su < 0 then
+				return -1
+			end
+			enc_pos += n_su as usize
+		end
+		local n: isize = hpack.encode_header(&conn.enc_table, ":status", 7, &st_buf[0] as *const u8, 3, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+		if n < 0 then
+			return -1
+		end
+		enc_pos += n as usize
+
+		local i: usize = 0
+		while i < hdr_cnt do
+			n = hpack.encode_header(&conn.enc_table, hdrs[i].name, hdrs[i].name_len, hdrs[i].val, hdrs[i].val_len, hpack.INDEX_INCREMENTAL, use_huff, &enc_buf[enc_pos], 4096 - enc_pos)
+			if n < 0 then
+				return -1
+			end
+			enc_pos += n as usize
+			i += 1
+		end
+
+		local no_body: bool = body_len == 0
+		local hn: isize = _emit_header_frames(conn, stream_id, &enc_buf[0] as *const u8, enc_pos, no_body, tx, tx_cap)
+		if hn < 0 then
+			return -1
+		end
+		local total: usize = hn as usize
+		if no_body then
+			if conn.streams[sidx as usize].state == STREAM_HALF_CLOSED_REMOTE then
+				conn.streams[sidx as usize].state = STREAM_CLOSED
+			else
+				conn.streams[sidx as usize].state = STREAM_HALF_CLOSED_LOCAL
+			end
+			return total as isize
+		end
+
+		local dn: isize = send_data(conn, stream_id, body, body_len, true, &tx[total], tx_cap - total)
+		if dn < 0 then
+			return -1
+		end
+		total += dn as usize
+		return total as isize
+	end
+
+	// =========================================================================
+	// Strict RFC 9113 §8 Header Validation
+	// =========================================================================
+
+	function _is_forbidden_header(name: *const u8, nlen: usize, val: *const u8, vlen: usize): bool
+		if _bytes_eq(name, nlen, "connection", 10) then
+			return true
+		end
+		if _bytes_eq(name, nlen, "keep-alive", 10) then
+			return true
+		end
+		if _bytes_eq(name, nlen, "proxy-connection", 16) then
+			return true
+		end
+		if _bytes_eq(name, nlen, "transfer-encoding", 17) then
+			return true
+		end
+		if _bytes_eq(name, nlen, "upgrade", 7) then
+			return true
+		end
+		if _bytes_eq(name, nlen, "te", 2) then
+			if not _bytes_eq(val, vlen, "trailers", 8) then
+				return true
+			end
+		end
+		return false
+	end
+
+	function _validate_headers(conn: *const H2Conn, is_trailer: bool, count: usize): bool
+		local saw_regular: bool = false
+		local has_method: bool = false
+		local has_scheme: bool = false
+		local has_path: bool = false
+		local has_authority: bool = false
+		local has_status: bool = false
+
+		local i: usize = 0
+		while i < count do
+			local name: *const u8 = conn.decoded_hdrs[i].name
+			local nlen: usize = conn.decoded_hdrs[i].name_len
+			local val: *const u8 = conn.decoded_hdrs[i].val
+			local vlen: usize = conn.decoded_hdrs[i].val_len
+			if nlen == 0 then
+				return false
+			end
+			// Reject uppercase A..Z and control chars in header names
+			local j: usize = 0
+			while j < nlen do
+				local c: u8 = name[j]
+				if (c >= 65 and c <= 90) or c < 32 or c == 127 then
+					return false
+				end
+				j += 1
+			end
+
+			if name[0] == 58 then // ':'
+				if is_trailer or saw_regular then
+					return false
+				end
+				if conn.is_server ~= 0 then
+					// Request pseudo-headers
+					if _bytes_eq(name, nlen, ":method", 7) then
+						if has_method or vlen == 0 then
+							return false
+						end
+						has_method = true
+					elseif _bytes_eq(name, nlen, ":scheme", 7) then
+						if has_scheme or vlen == 0 then
+							return false
+						end
+						has_scheme = true
+					elseif _bytes_eq(name, nlen, ":path", 5) then
+						if has_path or vlen == 0 then
+							return false
+						end
+						has_path = true
+					elseif _bytes_eq(name, nlen, ":authority", 10) then
+						if has_authority then
+							return false
+						end
+						has_authority = true
+					else
+						return false
+					end
+				else
+					// Response pseudo-headers
+					if _bytes_eq(name, nlen, ":status", 7) then
+						if has_status or vlen ~= 3 then
+							return false
+						end
+						if val[0] < 48 or val[0] > 57 or val[1] < 48 or val[1] > 57 or val[2] < 48 or val[2] > 57 then
+							return false
+						end
+						has_status = true
+					else
+						return false
+					end
+				end
+			else
+				saw_regular = true
+				if _is_forbidden_header(name, nlen, val, vlen) then
+					return false
+				end
+			end
+			i += 1
+		end
+
+		if not is_trailer then
+			if conn.is_server ~= 0 then
+				if not (has_method and has_scheme and has_path) then
+					return false
+				end
+			else
+				if not has_status then
+					return false
+				end
+			end
+		end
+		return true
+	end
+
+	function _emit_error(conn: *H2Conn, err_code: u32, tx: *u8, tx_cap: usize, ev_out: *H2Event): i64
+		ev_out.kind = EV_ERROR
+		ev_out.error_code = err_code
+		local written: i64 = 0
+		if conn.goaway_sent == 0 and tx_cap >= 17 then
+			local gn: isize = send_goaway(conn, conn.last_peer_stream_id, err_code, tx, tx_cap)
+			if gn > 0 then
+				written = gn as i64
+			end
+		end
+		return written
+	end
+
+	function _finish_header_block(conn: *H2Conn, sid: u32, end_stream: bool, tx: *u8, tx_cap: usize, ev_out: *H2Event): (isize, i64)
+		local sidx: isize = _find_stream(conn, sid)
+		if sidx < 0 then
+			return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+		end
+		local si: usize = sidx as usize
+		local hpack_hdrs: [64]hpack.HpackHeader
+		local dec_cnt, _str_used = hpack.decode_block(&conn.dec_table, &conn.hblock_buf[0] as *const u8, conn.hblock_len, &hpack_hdrs[0], MAX_HEADERS, &conn.hstr_buf[0], HSTR_BUF_CAP)
+		conn.hblock_len = 0
+		if dec_cnt < 0 then
+			return -(ERR_COMPRESSION_ERROR as isize), _emit_error(conn, ERR_COMPRESSION_ERROR, tx, tx_cap, ev_out)
+		end
+		local cnt: usize = dec_cnt as usize
+		local i: usize = 0
+		while i < cnt do
+			conn.decoded_hdrs[i].name = hpack_hdrs[i].name
+			conn.decoded_hdrs[i].name_len = hpack_hdrs[i].name_len
+			conn.decoded_hdrs[i].val = hpack_hdrs[i].val
+			conn.decoded_hdrs[i].val_len = hpack_hdrs[i].val_len
+			i += 1
+		end
+		conn.decoded_hdr_count = cnt
+
+		local is_trailer: bool = conn.streams[si].headers_rcvd > 0
+		if not _validate_headers(conn, is_trailer, cnt) then
+			return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+		end
+		conn.streams[si].headers_rcvd += 1
+
+		local ev_flags: u32 = FLAG_END_HEADERS as u32
+		if end_stream then
+			ev_flags = ev_flags | (FLAG_END_STREAM as u32)
+			conn.streams[si].end_stream_rx = 1
+			if conn.streams[si].state == STREAM_OPEN then
+				conn.streams[si].state = STREAM_HALF_CLOSED_REMOTE
+			elseif conn.streams[si].state == STREAM_HALF_CLOSED_LOCAL then
+				conn.streams[si].state = STREAM_CLOSED
+			end
+		end
+		ev_out.kind = EV_HEADERS
+		ev_out.flags = ev_flags
+		ev_out.stream_id = sid
+		ev_out.headers = (&conn.decoded_hdrs[0]) as *const H2Header
+		ev_out.header_count = cnt
+		return 0, 0
+	end
+
+	// =========================================================================
+	// Main Sans-IO Frame Processor: feed()
+	// =========================================================================
+
+	export function feed(conn: *H2Conn, rx: *const u8, rx_len: usize, tx: *u8, tx_cap: usize, ev_out: *H2Event): (isize, i64)
+		_zero(ev_out as *u8, sizeof(H2Event))
+		if rx_len == 0 then
+			return 0, 0
+		end
+
+		// Server validates 24-byte client connection preface first
+		if conn.is_server ~= 0 and conn.preface_done == 0 then
+			local pref: *const u8 = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n"
+			local pos: usize = conn.preface_pos as usize
+			local avail: usize = rx_len
+			local need: usize = PREFACE_LEN - pos
+			local check_n: usize = avail
+			if check_n > need then
+				check_n = need
+			end
+			local i: usize = 0
+			while i < check_n do
+				if rx[i] ~= pref[pos + i] then
+					return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+				end
+				i += 1
+			end
+			conn.preface_pos = (pos + check_n) as u32
+			if conn.preface_pos == (PREFACE_LEN as u32) then
+				conn.preface_done = 1
+			end
+			return check_n as isize, 0
+		end
+
+		if rx_len < FRAME_HEADER_LEN then
+			return 0, 0
+		end
+
+		local flen: u32 = _read_be24(rx, 0)
+		local ftype: u8 = rx[3]
+		local flags: u8 = rx[4]
+		local sid: u32 = _read_be32(rx, 5) & 0x7FFFFFFF
+
+		// Reject frames > local_max_frame_size (RFC 9113 §4.2)
+		if flen > conn.local_max_frame_size then
+			return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+		end
+
+		local total_frame: usize = FRAME_HEADER_LEN + (flen as usize)
+		if rx_len < total_frame then
+			return 0, 0
+		end
+
+		// Strict CONTINUATION sequencing (RFC 9113 §6.10)
+		if conn.expect_cont_sid ~= 0 then
+			if ftype ~= FRAME_CONTINUATION or sid ~= conn.expect_cont_sid then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+		end
+
+		local pay: *const u8 = &rx[FRAME_HEADER_LEN]
+		local plen: usize = flen as usize
+
+		if ftype == FRAME_DATA then
+			if sid == 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			local sidx: isize = _find_stream(conn, sid)
+			if sidx < 0 then
+				return -(ERR_STREAM_CLOSED as isize), _emit_error(conn, ERR_STREAM_CLOSED, tx, tx_cap, ev_out)
+			end
+			local si: usize = sidx as usize
+			if conn.streams[si].state == STREAM_HALF_CLOSED_REMOTE or conn.streams[si].state == STREAM_CLOSED then
+				return -(ERR_STREAM_CLOSED as isize), _emit_error(conn, ERR_STREAM_CLOSED, tx, tx_cap, ev_out)
+			end
+			local data_off: usize = 0
+			local pad_len: usize = 0
+			if (flags & FLAG_PADDED) ~= 0 then
+				if plen < 1 then
+					return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+				end
+				pad_len = pay[0] as usize
+				data_off = 1
+				if (1 + pad_len) > plen then
+					return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+				end
+			end
+			// Flow control accounts for entire frame payload including padding (RFC 9113 §6.9.1)
+			conn.recv_window -= plen as i64
+			conn.streams[si].recv_window -= plen as i64
+			if conn.recv_window < 0 or conn.streams[si].recv_window < 0 then
+				return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
+			end
+
+			local is_end: bool = (flags & FLAG_END_STREAM) ~= 0
+			local tx_written: usize = 0
+			// Auto-replenish connection & stream flow-control windows when consumed >= 16384
+			local conn_used: i64 = (conn.local_initial_window_size as i64) - conn.recv_window
+			if conn_used >= 16384 and (tx_cap - tx_written) >= 13 then
+				local wn: isize = send_window_update(conn, 0, conn_used as u32, &tx[tx_written], tx_cap - tx_written)
+				if wn > 0 then
+					tx_written += wn as usize
+				end
+			end
+			if not is_end then
+				local st_used: i64 = (conn.local_initial_window_size as i64) - conn.streams[si].recv_window
+				if st_used >= 16384 and (tx_cap - tx_written) >= 13 then
+					local wn: isize = send_window_update(conn, sid, st_used as u32, &tx[tx_written], tx_cap - tx_written)
+					if wn > 0 then
+						tx_written += wn as usize
+					end
+				end
+			else
+				conn.streams[si].end_stream_rx = 1
+				if conn.streams[si].state == STREAM_OPEN then
+					conn.streams[si].state = STREAM_HALF_CLOSED_REMOTE
+				elseif conn.streams[si].state == STREAM_HALF_CLOSED_LOCAL then
+					conn.streams[si].state = STREAM_CLOSED
+				end
+			end
+
+			local dlen: usize = plen - data_off - pad_len
+			ev_out.flags = flags as u32
+			ev_out.stream_id = sid
+			if dlen == 0 and is_end then
+				ev_out.kind = EV_STREAM_END
+			else
+				ev_out.kind = EV_DATA
+				ev_out.data = &pay[data_off]
+				ev_out.data_len = dlen
+			end
+			return total_frame as isize, tx_written as i64
+		elseif ftype == FRAME_HEADERS then
+			if sid == 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			local off: usize = 0
+			local pad_len: usize = 0
+			if (flags & FLAG_PADDED) ~= 0 then
+				if plen < 1 then
+					return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+				end
+				pad_len = pay[0] as usize
+				off = 1
+			end
+			if (flags & FLAG_PRIORITY) ~= 0 then
+				if (off + 5) > plen then
+					return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+				end
+				local dep: u32 = _read_be32(pay, off) & 0x7FFFFFFF
+				if dep == sid then
+					return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+				end
+				off += 5
+			end
+			if (off + pad_len) > plen then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			local frag_len: usize = plen - off - pad_len
+			if frag_len > HBLOCK_BUF_CAP then
+				return -(ERR_INTERNAL_ERROR as isize), _emit_error(conn, ERR_INTERNAL_ERROR, tx, tx_cap, ev_out)
+			end
+
+			local sidx: isize = _find_stream(conn, sid)
+			if sidx < 0 then
+				if conn.is_server ~= 0 then
+					// Client-initiated stream must be odd and strictly increasing
+					if (sid & 1) == 0 or sid <= conn.last_peer_stream_id then
+						return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+					end
+					sidx = _alloc_stream(conn, sid)
+					if sidx < 0 then
+						return -(ERR_ENHANCE_YOUR_CALM as isize), _emit_error(conn, ERR_ENHANCE_YOUR_CALM, tx, tx_cap, ev_out)
+					end
+					conn.last_peer_stream_id = sid
+				else
+					return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+				end
+			else
+				local st: u32 = conn.streams[sidx as usize].state
+				if st == STREAM_HALF_CLOSED_REMOTE or st == STREAM_CLOSED then
+					return -(ERR_STREAM_CLOSED as isize), _emit_error(conn, ERR_STREAM_CLOSED, tx, tx_cap, ev_out)
+				end
+			end
+
+			if frag_len > 0 then
+				_copy(&conn.hblock_buf[0], &pay[off], frag_len)
+			end
+			conn.hblock_len = frag_len
+
+			if (flags & FLAG_END_HEADERS) == 0 then
+				conn.expect_cont_sid = sid
+				if (flags & FLAG_END_STREAM) ~= 0 then
+					conn.expect_cont_end_stream = 1
+				else
+					conn.expect_cont_end_stream = 0
+				end
+				ev_out.kind = EV_NONE
+				return total_frame as isize, 0
+			end
+
+			local is_end: bool = (flags & FLAG_END_STREAM) ~= 0
+			local rc, txw = _finish_header_block(conn, sid, is_end, tx, tx_cap, ev_out)
+			if rc < 0 then
+				return rc, txw
+			end
+			return total_frame as isize, txw
+		elseif ftype == FRAME_CONTINUATION then
+			if conn.expect_cont_sid == 0 or sid ~= conn.expect_cont_sid then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if (conn.hblock_len + plen) > HBLOCK_BUF_CAP then
+				conn.expect_cont_sid = 0
+				conn.hblock_len = 0
+				return -(ERR_INTERNAL_ERROR as isize), _emit_error(conn, ERR_INTERNAL_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen > 0 then
+				_copy(&conn.hblock_buf[conn.hblock_len], pay, plen)
+				conn.hblock_len += plen
+			end
+			if (flags & FLAG_END_HEADERS) == 0 then
+				ev_out.kind = EV_NONE
+				return total_frame as isize, 0
+			end
+			local is_end: bool = conn.expect_cont_end_stream ~= 0
+			conn.expect_cont_sid = 0
+			conn.expect_cont_end_stream = 0
+			local rc, txw = _finish_header_block(conn, sid, is_end, tx, tx_cap, ev_out)
+			if rc < 0 then
+				return rc, txw
+			end
+			return total_frame as isize, txw
+		elseif ftype == FRAME_PRIORITY then
+			if sid == 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen ~= 5 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			local dep: u32 = _read_be32(pay, 0) & 0x7FFFFFFF
+			if dep == sid then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			ev_out.kind = EV_NONE
+			return total_frame as isize, 0
+		elseif ftype == FRAME_RST_STREAM then
+			if sid == 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen ~= 4 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			local ec: u32 = _read_be32(pay, 0)
+			local sidx: isize = _find_stream(conn, sid)
+			if sidx >= 0 then
+				conn.streams[sidx as usize].state = STREAM_CLOSED
+			end
+			ev_out.kind = EV_RST_STREAM
+			ev_out.stream_id = sid
+			ev_out.error_code = ec
+			return total_frame as isize, 0
+		elseif ftype == FRAME_SETTINGS then
+			if sid ~= 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if (flags & FLAG_ACK) ~= 0 then
+				if plen ~= 0 then
+					return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+				end
+				ev_out.kind = EV_SETTINGS
+				ev_out.flags = FLAG_ACK as u32
+				return total_frame as isize, 0
+			end
+			if (plen % 6) ~= 0 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			local off: usize = 0
+			while off < plen do
+				local id: u16 = _read_be16(pay, off)
+				local val: u32 = _read_be32(pay, off + 2)
+				if id == SETTINGS_HEADER_TABLE_SIZE then
+					hpack.table_set_protocol_max(&conn.enc_table, val as usize)
+				elseif id == SETTINGS_ENABLE_PUSH then
+					if val > 1 then
+						return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+					end
+				elseif id == SETTINGS_MAX_CONCURRENT_STREAMS then
+					conn.peer_max_concurrent_streams = val
+				elseif id == SETTINGS_INITIAL_WINDOW_SIZE then
+					if (val as i64) > MAX_WINDOW_SIZE then
+						return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
+					end
+					local delta: i64 = (val as i64) - (conn.peer_initial_window_size as i64)
+					local k: usize = 0
+					while k < MAX_STREAMS do
+						local st: u32 = conn.streams[k].state
+						if st == STREAM_OPEN or st == STREAM_HALF_CLOSED_REMOTE then
+							local nw: i64 = conn.streams[k].send_window + delta
+							if nw > MAX_WINDOW_SIZE then
+								return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
+							end
+							conn.streams[k].send_window = nw
+						end
+						k += 1
+					end
+					conn.peer_initial_window_size = val
+				elseif id == SETTINGS_MAX_FRAME_SIZE then
+					if val < DEFAULT_MAX_FRAME_SIZE or val > MAX_FRAME_SIZE_LIMIT then
+						return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+					end
+					conn.peer_max_frame_size = val
+				end
+				off += 6
+			end
+			local txw: i64 = 0
+			local an: isize = send_settings_ack(tx, tx_cap)
+			if an > 0 then
+				txw = an as i64
+			end
+			ev_out.kind = EV_SETTINGS
+			ev_out.flags = 0
+			return total_frame as isize, txw
+		elseif ftype == FRAME_PING then
+			if sid ~= 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen ~= 8 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			_copy(&ev_out.opaque[0], pay, 8)
+			if (flags & FLAG_ACK) ~= 0 then
+				ev_out.kind = EV_PING_ACK
+				ev_out.flags = FLAG_ACK as u32
+				return total_frame as isize, 0
+			end
+			local txw: i64 = 0
+			if tx_cap >= 17 then
+				local _h = write_frame_header(tx, tx_cap, 8, FRAME_PING, FLAG_ACK, 0)
+				_copy(&tx[9], pay, 8)
+				txw = 17
+			end
+			ev_out.kind = EV_PING
+			return total_frame as isize, txw
+		elseif ftype == FRAME_GOAWAY then
+			if sid ~= 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if plen < 8 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			local lsid: u32 = _read_be32(pay, 0) & 0x7FFFFFFF
+			local ec: u32 = _read_be32(pay, 4)
+			conn.goaway_rcvd = 1
+			ev_out.kind = EV_GOAWAY
+			ev_out.last_stream_id = lsid
+			ev_out.error_code = ec
+			if plen > 8 then
+				ev_out.data = &pay[8]
+				ev_out.data_len = plen - 8
+			end
+			return total_frame as isize, 0
+		elseif ftype == FRAME_WINDOW_UPDATE then
+			if plen ~= 4 then
+				return -(ERR_FRAME_SIZE_ERROR as isize), _emit_error(conn, ERR_FRAME_SIZE_ERROR, tx, tx_cap, ev_out)
+			end
+			local inc: u32 = _read_be32(pay, 0) & 0x7FFFFFFF
+			if inc == 0 then
+				return -(ERR_PROTOCOL_ERROR as isize), _emit_error(conn, ERR_PROTOCOL_ERROR, tx, tx_cap, ev_out)
+			end
+			if sid == 0 then
+				if (conn.send_window + (inc as i64)) > MAX_WINDOW_SIZE then
+					return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
+				end
+				conn.send_window += inc as i64
+			else
+				local sidx: isize = _find_stream(conn, sid)
+				if sidx >= 0 then
+					if (conn.streams[sidx as usize].send_window + (inc as i64)) > MAX_WINDOW_SIZE then
+						return -(ERR_FLOW_CONTROL_ERROR as isize), _emit_error(conn, ERR_FLOW_CONTROL_ERROR, tx, tx_cap, ev_out)
+					end
+					conn.streams[sidx as usize].send_window += inc as i64
+				end
+			end
+			ev_out.kind = EV_WINDOW_UPDATE
+			ev_out.stream_id = sid
+			ev_out.window_inc = inc
+			return total_frame as isize, 0
+		end
+
+		// Unknown frame types are ignored per RFC 9113 §4.1
+		ev_out.kind = EV_NONE
+		return total_frame as isize, 0
+	end
+end

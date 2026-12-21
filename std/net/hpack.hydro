@@ -1,0 +1,1063 @@
+// std/net/hpack.hydro — Layer 1: Freestanding RFC 7541 HPACK Header Compression
+// Complete 61-entry Appendix A static table, Appendix B canonical Huffman codec
+// (strict EOS/padding validation), prefix integer codec (64-bit overflow guard),
+// caller-owned FIFO dynamic ring table with eviction & size updates, and full
+// header block encoder/decoder across all 4 representations.
+// Zero OS imports, zero heap, zero hidden globals, 0-byte import, pin-safe.
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+export const OK: isize                    = 0
+export const ERR_INVALID: isize           = -1
+export const ERR_BUFFER: isize            = -2
+export const ERR_TRUNCATED: isize         = -3
+export const ERR_OVERFLOW: isize          = -4
+export const ERR_HUFFMAN: isize           = -5
+export const ERR_INDEX: isize             = -6
+export const ERR_TABLE_SIZE: isize        = -7
+export const ERR_SIZE_UPDATE_ORDER: isize = -8
+
+export const STATIC_TABLE_COUNT: usize = 61
+export const DEFAULT_MAX_SIZE: usize   = 4096
+export const MAX_TABLE_BYTES: usize    = 4096
+export const MAX_TABLE_ENTRIES: usize  = 128
+
+export const INDEX_INCREMENTAL: u32 = 0
+export const INDEX_NONE: u32        = 1
+export const INDEX_NEVER: u32       = 2
+
+export const FLAG_NEVER_INDEXED: u32 = 1
+export const FLAG_NO_INDEX: u32      = 2
+
+export struct HpackSlice
+	ptr: *const u8
+	len: usize
+end
+const assert(sizeof(HpackSlice) == 16)
+
+export struct HpackHeader
+	name:     *const u8
+	name_len: usize
+	val:      *const u8
+	val_len:  usize
+	flags:    u32
+	_pad:     u32
+end
+const assert(sizeof(HpackHeader) == 40)
+
+export struct HpackDynEntry
+	name_off: u32
+	name_len: u32
+	val_off:  u32
+	val_len:  u32
+end
+const assert(sizeof(HpackDynEntry) == 16)
+
+export struct HpackTable
+	size:                usize
+	max_size:            usize
+	protocol_max_size:   usize
+	head:                u32
+	count:               u32
+	write_pos:           u32
+	pending_size_update: u32
+	pending_new_size:    usize
+	entries:             [128]HpackDynEntry
+	data:                [4096]u8
+end
+const assert(sizeof(HpackTable) == 6192)
+
+region text
+	function _copy(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _bytes_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	// =========================================================================
+	// RFC 7541 Appendix B: Canonical Huffman Codec (257 symbols: 0..255 + EOS)
+	// =========================================================================
+
+	// Packed canonical length descriptors (21 active bit lengths):
+	// bits 0..29: first_code (30 bits)
+	// bits 30..35: bit_len (6 bits, 5..30)
+	// bits 36..41: count (6 bits, 2..32)
+	// bits 42..50: first_idx (9 bits, 0..253)
+	function _huff_len_info(slot: u32): u64
+		match slot
+			when 0 then return 0x000A140000000
+			when 1 then return 0x029A180000014
+			when 2 then return 0x09201C000005C
+			when 3 then return 0x11062000000F8
+			when 4 then return 0x12852800003F8
+			when 5 then return 0x13C32C00007FA
+			when 6 then return 0x1482300000FFA
+			when 7 then return 0x1506340001FF8
+			when 8 then return 0x1682380003FFC
+			when 9 then return 0x17033C0007FFC
+			when 10 then return 0x17C34C007FFF0
+			when 11 then return 0x18885000FFFE6
+			when 12 then return 0x1A8D5401FFFDC
+			when 13 then return 0x1DDA5803FFFD2
+			when 14 then return 0x245D5C07FFFD8
+			when 15 then return 0x2B8C600FFFFEA
+			when 16 then return 0x2E84641FFFFEC
+			when 17 then return 0x2F8F683FFFFE0
+			when 18 then return 0x33536C7FFFFDE
+			when 19 then return 0x381D70FFFFFE2
+			when 20 then return 0x3F447BFFFFFFC
+		end
+		return 0
+	end
+
+	function _huff_sym_order(idx: u32): u8
+		local word_idx: u32 = idx >> 3
+		local shift: u64 = ((idx & 7) << 3) as u64
+		local w: u64 = 0
+		match word_idx
+			when 0 then w = 0x6F69656361323130
+			when 1 then w = 0x332F2E2D25207473
+			when 2 then w = 0x413D393837363534
+			when 3 then w = 0x6D6C68676664625F
+			when 4 then w = 0x4443423A7572706E
+			when 5 then w = 0x4C4B4A4948474645
+			when 6 then w = 0x54535251504F4E4D
+			when 7 then w = 0x76716B6A59575655
+			when 8 then w = 0x3B2C2A267A797877
+			when 9 then w = 0x273F292822215A58
+			when 10 then w = 0x5B4024003E237C2B
+			when 11 then w = 0x5C7B603C7D5E7E5D
+			when 12 then w = 0xC2B8A2838280D0C3
+			when 13 then w = 0xB1B0ACA7A199E2E0
+			when 14 then w = 0x81E6E5E3D9D8D1B3
+			when 15 then w = 0xA09C9A9288868584
+			when 16 then w = 0xB9B5B2ADAAA9A4A3
+			when 17 then w = 0xE8E4C6C4BEBDBBBA
+			when 18 then w = 0x8D8C8B8A898701E9
+			when 19 then w = 0x9D9B98979695938F
+			when 20 then w = 0xB6B4AFAEA8A6A59E
+			when 21 then w = 0x8E09EFE7C5BFBCB7
+			when 22 then w = 0xE1D7CEAB9F949190
+			when 23 then w = 0xC1C0EBEACFC7EDEC
+			when 24 then w = 0xDBDAD5D2CDCAC9C8
+			when 25 then w = 0xD3CCCBFFF3F2F0EE
+			when 26 then w = 0xF5F4F1DFDEDDD6D4
+			when 27 then w = 0xFEFDFCFBFAF8F7F6
+			when 28 then w = 0x0B08070605040302
+			when 29 then w = 0x14131211100F0E0C
+			when 30 then w = 0x1D1C1B1A19181715
+			when 31 then w = 0x160D0AF9DC7F1F1E
+		end
+		return ((w >> shift) & 0xFF) as u8
+	end
+
+	function _huff_sym_rank(sym: u32): u32
+		local word_idx: u32 = sym >> 3
+		local shift: u64 = ((sym & 7) << 3) as u64
+		local w: u64 = 0
+		match word_idx
+			when 0 then w = 0xE5E4E3E2E1E09154
+			when 1 then w = 0xEAE9FEE8E7FDAEE6
+			when 2 then w = 0xF1FFF0EFEEEDECEB
+			when 3 then w = 0xF9F8F7F6F5F4F3F2
+			when 4 then w = 0x4F440B55524B4A0A
+			when 5 then w = 0x0E0D0C4650454D4C
+			when 6 then w = 0x131211100F020100
+			when 7 then w = 0x4E53165C47241514
+			when 8 then w = 0x2A29282726251756
+			when 9 then w = 0x3231302F2E2D2C2B
+			when 10 then w = 0x3A39383736353433
+			when 11 then w = 0x185A585F57493B48
+			when 12 then w = 0x1C1B051A0419035D
+			when 13 then w = 0x07201F1E3D3C061D
+			when 14 then w = 0x403F230908223E21
+			when 15 then w = 0xFA595B515E434241
+			when 16 then w = 0x927A797864637762
+			when 17 then w = 0x98AF97969594937B
+			when 18 then w = 0x9C9B9AB2997CB1B0
+			when 19 then w = 0xB3A09F7E9E7D6A9D
+			when 20 then w = 0x6CA2A18180656B7F
+			when 21 then w = 0xA5A4846DB48382A3
+			when 22 then w = 0xA8A786A670856F6E
+			when 23 then w = 0xAA8B8AA989888766
+			when 24 then w = 0xBA8DAB8C6067BFBE
+			when 25 then w = 0xBBB5C3CECDC2C1C0
+			when 26 then w = 0xB6D1C5D0CFC47161
+			when 27 then w = 0xD4D3D2FBC7C67372
+			when 28 then w = 0xAC76758E7469B768
+			when 29 then w = 0xADC8B9B8BDBC908F
+			when 30 then w = 0xD9D8D7D6CBCAD5C9
+			when 31 then w = 0xCCDFDEDDDCDBFCDA
+		end
+		return ((w >> shift) & 0xFF) as u32
+	end
+
+	function _huff_encode_sym(sym: u32): (u32, u32)
+		local rank: u32 = _huff_sym_rank(sym)
+		local slot: u32 = 0
+		while slot < 21 do
+			local info: u64 = _huff_len_info(slot)
+			local first_idx: u32 = ((info >> 42) & 0x1FF) as u32
+			local cnt: u32 = ((info >> 36) & 0x3F) as u32
+			if rank >= first_idx and rank < (first_idx + cnt) then
+				local first_code: u32 = (info & 0x3FFFFFFF) as u32
+				local bl: u32 = ((info >> 30) & 0x3F) as u32
+				return first_code + (rank - first_idx), bl
+			end
+			slot += 1
+		end
+		return 0, 0
+	end
+
+	export function huffman_encoded_len(src: *const u8, len: usize): usize
+		local total_bits: usize = 0
+		local i: usize = 0
+		while i < len do
+			local _c, bl = _huff_encode_sym(src[i] as u32)
+			total_bits += bl as usize
+			i += 1
+		end
+		return (total_bits + 7) >> 3
+	end
+
+	export function huffman_encode(src: *const u8, len: usize, dst: *u8, cap: usize): isize
+		if len > 0 and (src as usize) == 0 then
+			return ERR_INVALID
+		end
+		local acc: u64 = 0
+		local nbits: u32 = 0
+		local out_pos: usize = 0
+		local i: usize = 0
+		while i < len do
+			local code, bl = _huff_encode_sym(src[i] as u32)
+			acc = (acc << (bl as u64)) | (code as u64)
+			nbits += bl
+			while nbits >= 8 do
+				nbits -= 8
+				if out_pos >= cap then
+					return ERR_BUFFER
+				end
+				dst[out_pos] = ((acc >> (nbits as u64)) & 0xFF) as u8
+				out_pos += 1
+			end
+			i += 1
+		end
+		if nbits > 0 then
+			if out_pos >= cap then
+				return ERR_BUFFER
+			end
+			local pad_bits: u32 = 8 - nbits
+			local pad_mask: u64 = ((1 as u64) << (pad_bits as u64)) - 1
+			dst[out_pos] = (((acc << (pad_bits as u64)) | pad_mask) & 0xFF) as u8
+			out_pos += 1
+		end
+		return out_pos as isize
+	end
+
+	export function huffman_decode(src: *const u8, len: usize, dst: *u8, cap: usize): isize
+		if len > 0 and (src as usize) == 0 then
+			return ERR_INVALID
+		end
+		local acc: u64 = 0
+		local nbits: u32 = 0
+		local src_pos: usize = 0
+		local out_pos: usize = 0
+
+		while true do
+			// Refill bit buffer (MSB-aligned in acc) up to 56 bits
+			while nbits <= 56 and src_pos < len do
+				local byte_val: u64 = src[src_pos] as u64
+				acc = acc | (byte_val << ((56 - nbits) as u64))
+				nbits += 8
+				src_pos += 1
+			end
+
+			if nbits < 5 then
+				break
+			end
+
+			local matched: bool = false
+			local slot: u32 = 0
+			while slot < 21 do
+				local info: u64 = _huff_len_info(slot)
+				local bl: u32 = ((info >> 30) & 0x3F) as u32
+				if bl > nbits then
+					break
+				end
+				local first_code: u32 = (info & 0x3FFFFFFF) as u32
+				local cnt: u32 = ((info >> 36) & 0x3F) as u32
+				local code: u32 = (acc >> ((64 - bl) as u64)) as u32
+				if code >= first_code and code < (first_code + cnt) then
+					local first_idx: u32 = ((info >> 42) & 0x1FF) as u32
+					local sym_idx: u32 = first_idx + (code - first_code)
+					// Explicit EOS symbol (256) MUST be rejected (RFC 7541 §5.2)
+					if sym_idx >= 256 then
+						return ERR_HUFFMAN
+					end
+					if out_pos >= cap then
+						return ERR_BUFFER
+					end
+					dst[out_pos] = _huff_sym_order(sym_idx)
+					out_pos += 1
+					acc = acc << (bl as u64)
+					nbits -= bl
+					matched = true
+					break
+				end
+				slot += 1
+			end
+
+			if not matched then
+				if src_pos < len then
+					// Should not happen with 56-bit refill unless stream invalid
+					return ERR_HUFFMAN
+				end
+				break
+			end
+		end
+
+		// Strict RFC 7541 §5.2 padding check:
+		// Padding > 7 bits MUST be rejected; remaining bits MUST all be 1s.
+		if nbits > 7 then
+			return ERR_HUFFMAN
+		end
+		if nbits > 0 then
+			local expected: u64 = ((1 as u64) << (nbits as u64)) - 1
+			local rem: u64 = acc >> ((64 - nbits) as u64)
+			if rem ~= expected then
+				return ERR_HUFFMAN
+			end
+		end
+		return out_pos as isize
+	end
+
+	// =========================================================================
+	// RFC 7541 §5.1: Prefix Integer Codec (with 64-bit overflow guard)
+	// =========================================================================
+
+	export function encode_int(val: u64, prefix_bits: u32, prefix_mask: u8, dst: *u8, cap: usize): isize
+		if prefix_bits < 1 or prefix_bits > 8 then
+			return ERR_INVALID
+		end
+		if cap == 0 or (dst as usize) == 0 then
+			return ERR_BUFFER
+		end
+		local max_prefix: u64 = ((1 as u64) << (prefix_bits as u64)) - 1
+		local mask_hi: u8 = prefix_mask & ((255 - (max_prefix as u32)) as u8)
+		if val < max_prefix then
+			dst[0] = mask_hi | (val as u8)
+			return 1
+		end
+		dst[0] = mask_hi | (max_prefix as u8)
+		local rem: u64 = val - max_prefix
+		local pos: usize = 1
+		while rem >= 128 do
+			if pos >= cap then
+				return ERR_BUFFER
+			end
+			dst[pos] = ((rem & 0x7F) | 0x80) as u8
+			rem = rem >> 7
+			pos += 1
+		end
+		if pos >= cap then
+			return ERR_BUFFER
+		end
+		dst[pos] = (rem & 0x7F) as u8
+		return (pos + 1) as isize
+	end
+
+	export function decode_int(src: *const u8, len: usize, prefix_bits: u32): (isize, u64)
+		if prefix_bits < 1 or prefix_bits > 8 or (src as usize) == 0 then
+			return ERR_INVALID, 0
+		end
+		if len == 0 then
+			return ERR_TRUNCATED, 0
+		end
+		local max_prefix: u64 = ((1 as u64) << (prefix_bits as u64)) - 1
+		local val: u64 = (src[0] as u64) & max_prefix
+		if val < max_prefix then
+			return 1, val
+		end
+		local pos: usize = 1
+		local shift: u32 = 0
+		while true do
+			if pos >= len then
+				return ERR_TRUNCATED, 0
+			end
+			local octet: u8 = src[pos]
+			pos += 1
+			local low7: u64 = (octet & 0x7F) as u64
+			// 64-bit overflow guard
+			if shift >= 64 then
+				return ERR_OVERFLOW, 0
+			end
+			if shift == 63 and low7 > 1 then
+				return ERR_OVERFLOW, 0
+			end
+			local addend: u64 = low7 << (shift as u64)
+			if addend > (0xFFFFFFFFFFFFFFFF - val) then
+				return ERR_OVERFLOW, 0
+			end
+			val += addend
+			if (octet & 0x80) == 0 then
+				return pos as isize, val
+			end
+			shift += 7
+		end
+		return ERR_OVERFLOW, 0
+	end
+
+	// =========================================================================
+	// RFC 7541 Appendix A: Complete 61-Entry Static Table (1-indexed: 1..61)
+	// =========================================================================
+
+	export function static_get(idx: usize, out_name: *HpackSlice, out_val: *HpackSlice): bool
+		if idx < 1 or idx > STATIC_TABLE_COUNT then
+			return false
+		end
+		local nptr: *const u8 = ""
+		local nlen: usize = 0
+		local vptr: *const u8 = ""
+		local vlen: usize = 0
+		local k: u32 = idx as u32
+		match k
+			when 1 then
+				nptr = ":authority"; nlen = 10
+			when 2 then
+				nptr = ":method"; nlen = 7; vptr = "GET"; vlen = 3
+			when 3 then
+				nptr = ":method"; nlen = 7; vptr = "POST"; vlen = 4
+			when 4 then
+				nptr = ":path"; nlen = 5; vptr = "/"; vlen = 1
+			when 5 then
+				nptr = ":path"; nlen = 5; vptr = "/index.html"; vlen = 11
+			when 6 then
+				nptr = ":scheme"; nlen = 7; vptr = "http"; vlen = 4
+			when 7 then
+				nptr = ":scheme"; nlen = 7; vptr = "https"; vlen = 5
+			when 8 then
+				nptr = ":status"; nlen = 7; vptr = "200"; vlen = 3
+			when 9 then
+				nptr = ":status"; nlen = 7; vptr = "204"; vlen = 3
+			when 10 then
+				nptr = ":status"; nlen = 7; vptr = "206"; vlen = 3
+			when 11 then
+				nptr = ":status"; nlen = 7; vptr = "304"; vlen = 3
+			when 12 then
+				nptr = ":status"; nlen = 7; vptr = "400"; vlen = 3
+			when 13 then
+				nptr = ":status"; nlen = 7; vptr = "404"; vlen = 3
+			when 14 then
+				nptr = ":status"; nlen = 7; vptr = "500"; vlen = 3
+			when 15 then
+				nptr = "accept-charset"; nlen = 14
+			when 16 then
+				nptr = "accept-encoding"; nlen = 15; vptr = "gzip, deflate"; vlen = 13
+			when 17 then
+				nptr = "accept-language"; nlen = 15
+			when 18 then
+				nptr = "accept-ranges"; nlen = 13
+			when 19 then
+				nptr = "accept"; nlen = 6
+			when 20 then
+				nptr = "access-control-allow-origin"; nlen = 27
+			when 21 then
+				nptr = "age"; nlen = 3
+			when 22 then
+				nptr = "allow"; nlen = 5
+			when 23 then
+				nptr = "authorization"; nlen = 13
+			when 24 then
+				nptr = "cache-control"; nlen = 13
+			when 25 then
+				nptr = "content-disposition"; nlen = 19
+			when 26 then
+				nptr = "content-encoding"; nlen = 16
+			when 27 then
+				nptr = "content-language"; nlen = 16
+			when 28 then
+				nptr = "content-length"; nlen = 14
+			when 29 then
+				nptr = "content-location"; nlen = 16
+			when 30 then
+				nptr = "content-range"; nlen = 13
+			when 31 then
+				nptr = "content-type"; nlen = 12
+			when 32 then
+				nptr = "cookie"; nlen = 6
+			when 33 then
+				nptr = "date"; nlen = 4
+			when 34 then
+				nptr = "etag"; nlen = 4
+			when 35 then
+				nptr = "expect"; nlen = 6
+			when 36 then
+				nptr = "expires"; nlen = 7
+			when 37 then
+				nptr = "from"; nlen = 4
+			when 38 then
+				nptr = "host"; nlen = 4
+			when 39 then
+				nptr = "if-match"; nlen = 8
+			when 40 then
+				nptr = "if-modified-since"; nlen = 17
+			when 41 then
+				nptr = "if-none-match"; nlen = 13
+			when 42 then
+				nptr = "if-range"; nlen = 8
+			when 43 then
+				nptr = "if-unmodified-since"; nlen = 19
+			when 44 then
+				nptr = "last-modified"; nlen = 13
+			when 45 then
+				nptr = "link"; nlen = 4
+			when 46 then
+				nptr = "location"; nlen = 8
+			when 47 then
+				nptr = "max-forwards"; nlen = 12
+			when 48 then
+				nptr = "proxy-authenticate"; nlen = 18
+			when 49 then
+				nptr = "proxy-authorization"; nlen = 19
+			when 50 then
+				nptr = "range"; nlen = 5
+			when 51 then
+				nptr = "referer"; nlen = 7
+			when 52 then
+				nptr = "refresh"; nlen = 7
+			when 53 then
+				nptr = "retry-after"; nlen = 11
+			when 54 then
+				nptr = "server"; nlen = 6
+			when 55 then
+				nptr = "set-cookie"; nlen = 10
+			when 56 then
+				nptr = "strict-transport-security"; nlen = 25
+			when 57 then
+				nptr = "transfer-encoding"; nlen = 17
+			when 58 then
+				nptr = "user-agent"; nlen = 10
+			when 59 then
+				nptr = "vary"; nlen = 4
+			when 60 then
+				nptr = "via"; nlen = 3
+			when 61 then
+				nptr = "www-authenticate"; nlen = 16
+		end
+		out_name.ptr = nptr
+		out_name.len = nlen
+		out_val.ptr = vptr
+		out_val.len = vlen
+		return true
+	end
+
+	// =========================================================================
+	// Caller-Owned Dynamic FIFO Ring Table (RFC 7541 §4)
+	// =========================================================================
+
+	export function table_init(tbl: *HpackTable, protocol_max: usize)
+		local pmax: usize = protocol_max
+		if pmax > MAX_TABLE_BYTES then
+			pmax = MAX_TABLE_BYTES
+		end
+		tbl.size = 0
+		tbl.max_size = pmax
+		tbl.protocol_max_size = pmax
+		tbl.head = 0
+		tbl.count = 0
+		tbl.write_pos = 0
+		tbl.pending_size_update = 0
+		tbl.pending_new_size = 0
+	end
+
+	export function table_clear(tbl: *HpackTable)
+		tbl.size = 0
+		tbl.head = 0
+		tbl.count = 0
+		tbl.write_pos = 0
+	end
+
+	export function table_len(tbl: *const HpackTable): usize
+		return tbl.count as usize
+	end
+
+	export function table_size(tbl: *const HpackTable): usize
+		return tbl.size
+	end
+
+	// Evict oldest entries until tbl.size <= target_size
+	function _table_evict_to(tbl: *HpackTable, target_size: usize)
+		while tbl.count > 0 and tbl.size > target_size do
+			// Oldest entry is at ring slot (head + count - 1) & 127
+			local tail_slot: u32 = (tbl.head + tbl.count - 1) & 127
+			local esize: usize = (tbl.entries[tail_slot].name_len as usize) + (tbl.entries[tail_slot].val_len as usize) + 32
+			if esize <= tbl.size then
+				tbl.size -= esize
+			else
+				tbl.size = 0
+			end
+			tbl.count -= 1
+		end
+		if tbl.count == 0 then
+			tbl.write_pos = 0
+		end
+	end
+
+	// Forward-safe compaction of live entries (oldest -> newest have strictly increasing offsets)
+	function _table_compact(tbl: *HpackTable)
+		local dst_off: u32 = 0
+		local rem: u32 = tbl.count
+		while rem > 0 do
+			local age: u32 = rem - 1
+			local slot: u32 = (tbl.head + age) & 127
+			local noff: u32 = tbl.entries[slot].name_off
+			local nlen: u32 = tbl.entries[slot].name_len
+			local voff: u32 = tbl.entries[slot].val_off
+			local vlen: u32 = tbl.entries[slot].val_len
+			if noff ~= dst_off and nlen > 0 then
+				local j: u32 = 0
+				while j < nlen do
+					tbl.data[dst_off + j] = tbl.data[noff + j]
+					j += 1
+				end
+			end
+			tbl.entries[slot].name_off = dst_off
+			dst_off += nlen
+			if voff ~= dst_off and vlen > 0 then
+				local k: u32 = 0
+				while k < vlen do
+					tbl.data[dst_off + k] = tbl.data[voff + k]
+					k += 1
+				end
+			end
+			tbl.entries[slot].val_off = dst_off
+			dst_off += vlen
+			rem -= 1
+		end
+		tbl.write_pos = dst_off
+	end
+
+	export function table_set_max_size(tbl: *HpackTable, new_max: usize): isize
+		if new_max > tbl.protocol_max_size then
+			return ERR_TABLE_SIZE
+		end
+		tbl.max_size = new_max
+		_table_evict_to(tbl, new_max)
+		return OK
+	end
+
+	export function table_set_protocol_max(tbl: *HpackTable, new_proto_max: usize)
+		local capped: usize = new_proto_max
+		if capped > MAX_TABLE_BYTES then
+			capped = MAX_TABLE_BYTES
+		end
+		tbl.protocol_max_size = capped
+		if tbl.max_size > capped then
+			tbl.max_size = capped
+			_table_evict_to(tbl, capped)
+			tbl.pending_size_update = 1
+			tbl.pending_new_size = capped
+		end
+	end
+
+	export function table_insert(tbl: *HpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize)
+		local esize: usize = name_len + val_len + 32
+		// RFC 7541 §4.4: entry larger than max_size empties table without error
+		if esize > tbl.max_size then
+			table_clear(tbl)
+			return
+		end
+		_table_evict_to(tbl, tbl.max_size - esize)
+		if tbl.count >= 128 then
+			_table_evict_to(tbl, 0)
+		end
+		local need: u32 = (name_len + val_len) as u32
+		if (tbl.write_pos + need) > (MAX_TABLE_BYTES as u32) then
+			_table_compact(tbl)
+		end
+		local noff: u32 = tbl.write_pos
+		if name_len > 0 then
+			_copy(&tbl.data[noff], name, name_len)
+		end
+		local voff: u32 = noff + (name_len as u32)
+		if val_len > 0 then
+			_copy(&tbl.data[voff], val, val_len)
+		end
+		tbl.write_pos = voff + (val_len as u32)
+
+		local new_head: u32 = (tbl.head + 127) & 127
+		tbl.head = new_head
+		tbl.entries[new_head].name_off = noff
+		tbl.entries[new_head].name_len = name_len as u32
+		tbl.entries[new_head].val_off = voff
+		tbl.entries[new_head].val_len = val_len as u32
+		tbl.count += 1
+		tbl.size += esize
+	end
+
+	export function table_get(tbl: *const HpackTable, idx: usize, out_name: *HpackSlice, out_val: *HpackSlice): bool
+		if idx == 0 then
+			return false
+		end
+		if idx <= STATIC_TABLE_COUNT then
+			return static_get(idx, out_name, out_val)
+		end
+		local dyn_idx: usize = idx - STATIC_TABLE_COUNT - 1
+		if dyn_idx >= (tbl.count as usize) then
+			return false
+		end
+		local slot: u32 = (tbl.head + (dyn_idx as u32)) & 127
+		out_name.ptr = (&tbl.data[tbl.entries[slot].name_off]) as *const u8
+		out_name.len = tbl.entries[slot].name_len as usize
+		out_val.ptr = (&tbl.data[tbl.entries[slot].val_off]) as *const u8
+		out_val.len = tbl.entries[slot].val_len as usize
+		return true
+	end
+
+	// Search static + dynamic tables.
+	// Returns (index, exact_match): index == 0 if not found.
+	function _table_find(tbl: *const HpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize): (usize, bool)
+		local best_name_idx: usize = 0
+		local sn: HpackSlice
+		local sv: HpackSlice
+		local i: usize = 1
+		while i <= STATIC_TABLE_COUNT do
+			if static_get(i, &sn, &sv) then
+				if _bytes_eq(sn.ptr, sn.len, name, name_len) then
+					if _bytes_eq(sv.ptr, sv.len, val, val_len) then
+						return i, true
+					end
+					if best_name_idx == 0 then
+						best_name_idx = i
+					end
+				end
+			end
+			i += 1
+		end
+		local d: usize = 0
+		while d < (tbl.count as usize) do
+			local idx: usize = STATIC_TABLE_COUNT + 1 + d
+			if table_get(tbl, idx, &sn, &sv) then
+				if _bytes_eq(sn.ptr, sn.len, name, name_len) then
+					if _bytes_eq(sv.ptr, sv.len, val, val_len) then
+						return idx, true
+					end
+					if best_name_idx == 0 then
+						best_name_idx = idx
+					end
+				end
+			end
+			d += 1
+		end
+		return best_name_idx, false
+	end
+
+	// =========================================================================
+	// String Literal Codec (RFC 7541 §5.2)
+	// =========================================================================
+
+	function _encode_string(src: *const u8, len: usize, use_huffman: bool, dst: *u8, cap: usize): isize
+		if use_huffman then
+			local hlen: usize = huffman_encoded_len(src, len)
+			local n_hdr: isize = encode_int(hlen as u64, 7, 0x80, dst, cap)
+			if n_hdr < 0 then
+				return n_hdr
+			end
+			local off: usize = n_hdr as usize
+			if (cap - off) < hlen then
+				return ERR_BUFFER
+			end
+			local n_h: isize = huffman_encode(src, len, &dst[off], cap - off)
+			if n_h < 0 then
+				return n_h
+			end
+			return (off + (n_h as usize)) as isize
+		end
+		local n_hdr: isize = encode_int(len as u64, 7, 0x00, dst, cap)
+		if n_hdr < 0 then
+			return n_hdr
+		end
+		local off: usize = n_hdr as usize
+		if (cap - off) < len then
+			return ERR_BUFFER
+		end
+		if len > 0 then
+			_copy(&dst[off], src, len)
+		end
+		return (off + len) as isize
+	end
+
+	function _decode_string(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (isize, usize)
+		if src_len == 0 then
+			return ERR_TRUNCATED, 0
+		end
+		local is_huff: bool = (src[0] & 0x80) ~= 0
+		local n_int, slen_u64 = decode_int(src, src_len, 7)
+		if n_int < 0 then
+			return n_int, 0
+		end
+		local off: usize = n_int as usize
+		local slen: usize = slen_u64 as usize
+		if slen > (src_len - off) then
+			return ERR_TRUNCATED, 0
+		end
+		if is_huff then
+			local dec_n: isize = huffman_decode(&src[off], slen, dst, dst_cap)
+			if dec_n < 0 then
+				return dec_n, 0
+			end
+			return (off + slen) as isize, dec_n as usize
+		end
+		if slen > dst_cap then
+			return ERR_BUFFER, 0
+		end
+		if slen > 0 then
+			_copy(dst, &src[off], slen)
+		end
+		return (off + slen) as isize, slen
+	end
+
+	// =========================================================================
+	// Header Field & Header Block Encoder / Decoder (RFC 7541 §6)
+	// =========================================================================
+
+	export function encode_size_update(tbl: *HpackTable, new_size: usize, dst: *u8, cap: usize): isize
+		local rc: isize = table_set_max_size(tbl, new_size)
+		if rc < 0 then
+			return rc
+		end
+		tbl.pending_size_update = 0
+		return encode_int(new_size as u64, 5, 0x20, dst, cap)
+	end
+
+	export function encode_header(tbl: *HpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize, mode: u32, use_huffman: bool, dst: *u8, cap: usize): isize
+		local idx, exact = _table_find(tbl, name, name_len, val, val_len)
+		if exact and mode ~= INDEX_NEVER then
+			return encode_int(idx as u64, 7, 0x80, dst, cap)
+		end
+
+		local prefix_bits: u32 = 6
+		local prefix_mask: u8 = 0x40
+		if mode == INDEX_NONE then
+			prefix_bits = 4
+			prefix_mask = 0x00
+		elseif mode == INDEX_NEVER then
+			prefix_bits = 4
+			prefix_mask = 0x10
+		end
+
+		local pos: usize = 0
+		if idx > 0 then
+			local n_idx: isize = encode_int(idx as u64, prefix_bits, prefix_mask, dst, cap)
+			if n_idx < 0 then
+				return n_idx
+			end
+			pos += n_idx as usize
+		else
+			if cap == 0 then
+				return ERR_BUFFER
+			end
+			dst[0] = prefix_mask
+			pos = 1
+			local n_name: isize = _encode_string(name, name_len, use_huffman, &dst[pos], cap - pos)
+			if n_name < 0 then
+				return n_name
+			end
+			pos += n_name as usize
+		end
+
+		local n_val: isize = _encode_string(val, val_len, use_huffman, &dst[pos], cap - pos)
+		if n_val < 0 then
+			return n_val
+		end
+		pos += n_val as usize
+
+		if mode == INDEX_INCREMENTAL then
+			table_insert(tbl, name, name_len, val, val_len)
+		end
+		return pos as isize
+	end
+
+	export function encode_block(tbl: *HpackTable, hdrs: *const HpackHeader, count: usize, use_huffman: bool, dst: *u8, cap: usize): isize
+		local pos: usize = 0
+		if tbl.pending_size_update ~= 0 then
+			local n_su: isize = encode_size_update(tbl, tbl.pending_new_size, dst, cap)
+			if n_su < 0 then
+				return n_su
+			end
+			pos += n_su as usize
+		end
+		local i: usize = 0
+		while i < count do
+			local mode: u32 = INDEX_INCREMENTAL
+			if (hdrs[i].flags & FLAG_NEVER_INDEXED) ~= 0 then
+				mode = INDEX_NEVER
+			elseif (hdrs[i].flags & FLAG_NO_INDEX) ~= 0 then
+				mode = INDEX_NONE
+			end
+			local n: isize = encode_header(tbl, hdrs[i].name, hdrs[i].name_len, hdrs[i].val, hdrs[i].val_len, mode, use_huffman, &dst[pos], cap - pos)
+			if n < 0 then
+				return n
+			end
+			pos += n as usize
+			i += 1
+		end
+		return pos as isize
+	end
+
+	export function decode_block(tbl: *HpackTable, src: *const u8, src_len: usize, out_hdrs: *HpackHeader, max_hdrs: usize, str_buf: *u8, str_cap: usize): (isize, usize)
+		local pos: usize = 0
+		local hdr_cnt: usize = 0
+		local str_pos: usize = 0
+		local saw_header: bool = false
+
+		while pos < src_len do
+			local b: u8 = src[pos]
+
+			if (b & 0x80) ~= 0 then
+				// 6.1 Indexed Header Field Representation
+				saw_header = true
+				local n_int, idx_u64 = decode_int(&src[pos], src_len - pos, 7)
+				if n_int < 0 then
+					return n_int, str_pos
+				end
+				pos += n_int as usize
+				if idx_u64 == 0 then
+					return ERR_INDEX, str_pos
+				end
+				local sn: HpackSlice
+				local sv: HpackSlice
+				if not table_get(tbl, idx_u64 as usize, &sn, &sv) then
+					return ERR_INDEX, str_pos
+				end
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER, str_pos
+				end
+				if (sn.len + sv.len) > (str_cap - str_pos) then
+					return ERR_BUFFER, str_pos
+				end
+				local np: *u8 = &str_buf[str_pos]
+				if sn.len > 0 then
+					_copy(np, sn.ptr, sn.len)
+				end
+				str_pos += sn.len
+				local vp: *u8 = &str_buf[str_pos]
+				if sv.len > 0 then
+					_copy(vp, sv.ptr, sv.len)
+				end
+				str_pos += sv.len
+				out_hdrs[hdr_cnt].name = np as *const u8
+				out_hdrs[hdr_cnt].name_len = sn.len
+				out_hdrs[hdr_cnt].val = vp as *const u8
+				out_hdrs[hdr_cnt].val_len = sv.len
+				out_hdrs[hdr_cnt].flags = 0
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+			elseif (b & 0xE0) == 0x20 then
+				// 6.3 Dynamic Table Size Update (MUST precede all header fields)
+				if saw_header then
+					return ERR_SIZE_UPDATE_ORDER, str_pos
+				end
+				local n_int, new_sz = decode_int(&src[pos], src_len - pos, 5)
+				if n_int < 0 then
+					return n_int, str_pos
+				end
+				pos += n_int as usize
+				local rc: isize = table_set_max_size(tbl, new_sz as usize)
+				if rc < 0 then
+					return rc, str_pos
+				end
+			else
+				// 6.2 Literal Header Field (Incremental / Without / Never Indexed)
+				saw_header = true
+				local prefix_bits: u32 = 4
+				local add_to_table: bool = false
+				local hflags: u32 = 0
+				if (b & 0xC0) == 0x40 then
+					prefix_bits = 6
+					add_to_table = true
+				elseif (b & 0xF0) == 0x10 then
+					prefix_bits = 4
+					hflags = FLAG_NEVER_INDEXED
+				else
+					prefix_bits = 4
+					hflags = FLAG_NO_INDEX
+				end
+
+				local n_int, idx_u64 = decode_int(&src[pos], src_len - pos, prefix_bits)
+				if n_int < 0 then
+					return n_int, str_pos
+				end
+				pos += n_int as usize
+
+				local name_ptr: *u8 = &str_buf[str_pos]
+				local name_len: usize = 0
+				if idx_u64 > 0 then
+					local sn: HpackSlice
+					local sv: HpackSlice
+					if not table_get(tbl, idx_u64 as usize, &sn, &sv) then
+						return ERR_INDEX, str_pos
+					end
+					if sn.len > (str_cap - str_pos) then
+						return ERR_BUFFER, str_pos
+					end
+					if sn.len > 0 then
+						_copy(name_ptr, sn.ptr, sn.len)
+					end
+					name_len = sn.len
+					str_pos += name_len
+				else
+					local n_ns, dec_nlen = _decode_string(&src[pos], src_len - pos, name_ptr, str_cap - str_pos)
+					if n_ns < 0 then
+						return n_ns, str_pos
+					end
+					pos += n_ns as usize
+					name_len = dec_nlen
+					str_pos += name_len
+				end
+
+				local val_ptr: *u8 = &str_buf[str_pos]
+				local n_vs, val_len = _decode_string(&src[pos], src_len - pos, val_ptr, str_cap - str_pos)
+				if n_vs < 0 then
+					return n_vs, str_pos
+				end
+				pos += n_vs as usize
+				str_pos += val_len
+
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER, str_pos
+				end
+				out_hdrs[hdr_cnt].name = name_ptr as *const u8
+				out_hdrs[hdr_cnt].name_len = name_len
+				out_hdrs[hdr_cnt].val = val_ptr as *const u8
+				out_hdrs[hdr_cnt].val_len = val_len
+				out_hdrs[hdr_cnt].flags = hflags
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+
+				if add_to_table then
+					table_insert(tbl, name_ptr as *const u8, name_len, val_ptr as *const u8, val_len)
+				end
+			end
+		end
+
+		return hdr_cnt as isize, str_pos
+	end
+end
