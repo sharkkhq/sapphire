@@ -236,6 +236,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-atomic-publish", "bash tests/test_std_atomic_publish.sh", 2.5),
         Suite("test-std-image-scale", "bash tests/test_std_image_scale.sh", 3.0),
         Suite("test-std-image-hdr-post", "bash tests/test_std_image_hdr_post.sh", 3.5),
+        Suite("test-std-image-metrics", "bash tests/test_std_image_metrics.sh", 3.5),
+        Suite("test-std-image-geometry", "bash tests/test_std_image_geometry.sh", 3.5),
         Suite("test-std-scene-stl-obj", "bash tests/test_std_scene_stl_obj.sh", 2.5),
         Suite("test-std-scene-gltf-rt", "bash tests/test_std_scene_gltf_rt.sh", 2.5),
         Suite("test-std-scene-ply-vox-spz", "bash tests/test_std_scene_ply_vox_spz.sh", 3.0),

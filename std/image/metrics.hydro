@@ -1,0 +1,1699 @@
+// std/image/metrics.hydro — Layer 1: Deterministic Image Comparison Metrics (Pixel Diff, SSIM, LDR-FLIP, Magma)
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Pin-safe, 6-ABI clean (all public APIs <= 4 args), arbitrary dimensions with u64 overflow guards.
+//
+// Provides:
+//   - pixel_diff          : Exact numerical RGBA8 discrepancies (MAE, RMSE, PSNR, per-channel bias,
+//                           error magnitude histogram, worst pixel, tonal crush/blowout counts)
+//   - ssim_scratch_size /
+//     ssim                : Wang et al. (2004) 11x11 separable Gaussian SSIM with luminance/contrast/
+//                           structure decomposition, p01/p05/min percentiles, DSSIM, optional f32 map
+//   - flip_scratch_size /
+//     flip_ldr            : Andersson et al. (HPG 2020) perceptual LDR-FLIP (sRGB->Linear->XYZ->YCxCz,
+//                           PPD-calibrated separable Spatial CSF, Hunt-adjusted CIELAB HyAB color error,
+//                           1st/2nd-order Gaussian-derivative feature error, weighted median + percentiles)
+//   - flip_to_magma_rgba8 : Perceptually uniform Magma colormap renderer for [0, 1] f32 error maps
+
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct Rect
+	x: u32
+	y: u32
+	w: u32
+	h: u32
+end
+
+const assert(sizeof(Rect) == 16)
+const assert(offsetof(Rect, x) == 0)
+const assert(offsetof(Rect, y) == 4)
+const assert(offsetof(Rect, w) == 8)
+const assert(offsetof(Rect, h) == 12)
+
+export struct CompareDesc
+	ref_rgba:     *const u8
+	cand_rgba:    *const u8
+	width:        u32
+	height:       u32
+	ref_stride:   u32
+	cand_stride:  u32
+	roi_x:        u32
+	roi_y:        u32
+	roi_w:        u32
+	roi_h:        u32
+	ignore_rects: *const Rect
+	ignore_count: u32
+	tolerance:    u32
+end
+
+const assert(sizeof(CompareDesc) == 64)
+const assert(offsetof(CompareDesc, ref_rgba) == 0)
+const assert(offsetof(CompareDesc, cand_rgba) == 8)
+const assert(offsetof(CompareDesc, width) == 16)
+const assert(offsetof(CompareDesc, height) == 20)
+const assert(offsetof(CompareDesc, ref_stride) == 24)
+const assert(offsetof(CompareDesc, cand_stride) == 28)
+const assert(offsetof(CompareDesc, roi_x) == 32)
+const assert(offsetof(CompareDesc, roi_y) == 36)
+const assert(offsetof(CompareDesc, roi_w) == 40)
+const assert(offsetof(CompareDesc, roi_h) == 44)
+const assert(offsetof(CompareDesc, ignore_rects) == 48)
+const assert(offsetof(CompareDesc, ignore_count) == 56)
+const assert(offsetof(CompareDesc, tolerance) == 60)
+
+export struct MetricWork
+	scratch:     *u8
+	scratch_len: u64
+	out_map_f32: *f32
+	param_f64:   f64
+end
+
+const assert(sizeof(MetricWork) == 32)
+const assert(offsetof(MetricWork, scratch) == 0)
+const assert(offsetof(MetricWork, scratch_len) == 8)
+const assert(offsetof(MetricWork, out_map_f32) == 16)
+const assert(offsetof(MetricWork, param_f64) == 24)
+
+export struct PixelDiffResult
+	total_pixels:      u64
+	changed_pixels:    u64
+	changed_gt_tol:    u64
+	mae_rgb:           f64
+	rmse_rgb:          f64
+	psnr_db:           f64
+	mae_r:             f64
+	mae_g:             f64
+	mae_b:             f64
+	mae_a:             f64
+	bias_r:            f64
+	bias_g:            f64
+	bias_b:            f64
+	bias_a:            f64
+	hist0:             u64
+	hist1_2:           u64
+	hist3_8:           u64
+	hist9_32:          u64
+	hist33_255:        u64
+	tonal_dark_ref:    u64
+	tonal_dark_cand:   u64
+	tonal_bright_ref:  u64
+	tonal_bright_cand: u64
+	max_abs_diff:      u32
+	max_diff_x:        u32
+	max_diff_y:        u32
+	worst_ref_rgba:    u32
+	worst_cand_rgba:   u32
+	exact_match:       u32
+end
+
+const assert(sizeof(PixelDiffResult) == 208)
+const assert(offsetof(PixelDiffResult, total_pixels) == 0)
+const assert(offsetof(PixelDiffResult, changed_pixels) == 8)
+const assert(offsetof(PixelDiffResult, changed_gt_tol) == 16)
+const assert(offsetof(PixelDiffResult, mae_rgb) == 24)
+const assert(offsetof(PixelDiffResult, rmse_rgb) == 32)
+const assert(offsetof(PixelDiffResult, psnr_db) == 40)
+const assert(offsetof(PixelDiffResult, mae_r) == 48)
+const assert(offsetof(PixelDiffResult, mae_g) == 56)
+const assert(offsetof(PixelDiffResult, mae_b) == 64)
+const assert(offsetof(PixelDiffResult, mae_a) == 72)
+const assert(offsetof(PixelDiffResult, bias_r) == 80)
+const assert(offsetof(PixelDiffResult, bias_g) == 88)
+const assert(offsetof(PixelDiffResult, bias_b) == 96)
+const assert(offsetof(PixelDiffResult, bias_a) == 104)
+const assert(offsetof(PixelDiffResult, hist0) == 112)
+const assert(offsetof(PixelDiffResult, hist1_2) == 120)
+const assert(offsetof(PixelDiffResult, hist3_8) == 128)
+const assert(offsetof(PixelDiffResult, hist9_32) == 136)
+const assert(offsetof(PixelDiffResult, hist33_255) == 144)
+const assert(offsetof(PixelDiffResult, tonal_dark_ref) == 152)
+const assert(offsetof(PixelDiffResult, tonal_dark_cand) == 160)
+const assert(offsetof(PixelDiffResult, tonal_bright_ref) == 168)
+const assert(offsetof(PixelDiffResult, tonal_bright_cand) == 176)
+const assert(offsetof(PixelDiffResult, max_abs_diff) == 184)
+const assert(offsetof(PixelDiffResult, max_diff_x) == 188)
+const assert(offsetof(PixelDiffResult, max_diff_y) == 192)
+const assert(offsetof(PixelDiffResult, worst_ref_rgba) == 196)
+const assert(offsetof(PixelDiffResult, worst_cand_rgba) == 200)
+const assert(offsetof(PixelDiffResult, exact_match) == 204)
+
+export struct SsimResult
+	mean:         f64
+	min_val:      f64
+	p01:          f64
+	p05:          f64
+	dssim:        f64
+	luminance:    f64
+	contrast:     f64
+	structure:    f64
+	valid_pixels: u64
+	min_x:        u32
+	min_y:        u32
+end
+
+const assert(sizeof(SsimResult) == 80)
+const assert(offsetof(SsimResult, mean) == 0)
+const assert(offsetof(SsimResult, min_val) == 8)
+const assert(offsetof(SsimResult, p01) == 16)
+const assert(offsetof(SsimResult, p05) == 24)
+const assert(offsetof(SsimResult, dssim) == 32)
+const assert(offsetof(SsimResult, luminance) == 40)
+const assert(offsetof(SsimResult, contrast) == 48)
+const assert(offsetof(SsimResult, structure) == 56)
+const assert(offsetof(SsimResult, valid_pixels) == 64)
+const assert(offsetof(SsimResult, min_x) == 72)
+const assert(offsetof(SsimResult, min_y) == 76)
+
+export struct FlipResult
+	mean:            f64
+	weighted_median: f64
+	p25:             f64
+	p75:             f64
+	p95:             f64
+	p99:             f64
+	max_val:         f64
+	pct_above_01:    f64
+	pct_above_03:    f64
+	pct_above_05:    f64
+	valid_pixels:    u64
+	max_x:           u32
+	max_y:           u32
+	ppd_used:        f64
+end
+
+const assert(sizeof(FlipResult) == 104)
+const assert(offsetof(FlipResult, mean) == 0)
+const assert(offsetof(FlipResult, weighted_median) == 8)
+const assert(offsetof(FlipResult, p25) == 16)
+const assert(offsetof(FlipResult, p75) == 24)
+const assert(offsetof(FlipResult, p95) == 32)
+const assert(offsetof(FlipResult, p99) == 40)
+const assert(offsetof(FlipResult, max_val) == 48)
+const assert(offsetof(FlipResult, pct_above_01) == 56)
+const assert(offsetof(FlipResult, pct_above_03) == 64)
+const assert(offsetof(FlipResult, pct_above_05) == 72)
+const assert(offsetof(FlipResult, valid_pixels) == 80)
+const assert(offsetof(FlipResult, max_x) == 88)
+const assert(offsetof(FlipResult, max_y) == 92)
+const assert(offsetof(FlipResult, ppd_used) == 96)
+
+const U64_MAX: u64 = 0xFFFFFFFFFFFFFFFF
+const PI:      f64 = 3.14159265358979323846
+const PI2:     f64 = 9.86960440108935861883
+const LN10:    f64 = 2.30258509299404568402
+const SQRT2:   f64 = 1.41421356237309504880
+const INV_SQRT2: f64 = 0.70710678118654752440
+
+// D65 reference white (exact sRGB row sums)
+const D65_X: f64 = 0.9504700
+const D65_Y: f64 = 1.0000000
+const D65_Z: f64 = 1.0888300
+
+// Histogram bin count for O(N) exact percentiles
+const HIST_BINS: u64 = 1024
+
+region text
+
+	// ------------------------------------------------------------------------
+	// Portable IEEE-754 f64 Transcendental Wrappers (via std/math/f64_bits.asm)
+	// ------------------------------------------------------------------------
+
+	function _f64_bits(x: f64): u64
+		local tmp: f64 = x
+		local p: *const u64 = (&tmp) as *const u64
+		return p.*
+	end
+
+	function _bits_f64(b: u64): f64
+		local tmp: u64 = b
+		local p: *const f64 = (&tmp) as *const f64
+		return p.*
+	end
+
+	function _sqrt(x: f64): f64
+		if x <= 0.0 then
+			return 0.0
+		end
+		return _bits_f64(fb.sqrt(_f64_bits(x)))
+	end
+
+	function _cbrt(x: f64): f64
+		return _bits_f64(fb.cbrt(_f64_bits(x)))
+	end
+
+	function _exp(x: f64): f64
+		return _bits_f64(fb.exp(_f64_bits(x)))
+	end
+
+	function _log(x: f64): f64
+		return _bits_f64(fb.log(_f64_bits(x)))
+	end
+
+	function _pow(x: f64, y: f64): f64
+		if x <= 0.0 then
+			return 0.0
+		end
+		return _bits_f64(fb.pow(_f64_bits(x), _f64_bits(y)))
+	end
+
+	function _abs_f64(x: f64): f64
+		if x < 0.0 then
+			return -x
+		end
+		return x
+	end
+
+	function _clamp01(x: f64): f64
+		if not (x > 0.0) then
+			return 0.0
+		end
+		if x > 1.0 then
+			return 1.0
+		end
+		return x
+	end
+
+	function _align8_up(v: u64): u64
+		return (v + 7) & (U64_MAX - 7)
+	end
+
+	function _ranges_overlap(a0: u64, alen: u64, b0: u64, blen: u64): bool
+		if alen == 0 or blen == 0 then
+			return false
+		end
+		local a1: u64 = a0 + alen
+		local b1: u64 = b0 + blen
+		if a1 < a0 or b1 < b0 then
+			return true
+		end
+		return a0 < b1 and b0 < a1
+	end
+
+	function _mul_checked(a: u64, b: u64): (u64, bool)
+		if a == 0 or b == 0 then
+			return 0, true
+		end
+		if a > (U64_MAX / b) then
+			return 0, false
+		end
+		return a * b, true
+	end
+
+	function _add_checked(a: u64, b: u64): (u64, bool)
+		if a > (U64_MAX - b) then
+			return 0, false
+		end
+		return a + b, true
+	end
+
+	// Validate CompareDesc, resolving effective strides & ROI [rx0..rx1, ry0..ry1).
+	function _check_desc(desc: *const CompareDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		if desc.ref_rgba == nil or desc.cand_rgba == nil then
+			return ERR_INVALID
+		end
+		if desc.width == 0 or desc.height == 0 then
+			return ERR_INVALID
+		end
+		local row_bytes, ok_row = _mul_checked(desc.width as u64, 4)
+		if not ok_row then
+			return ERR_OVERFLOW
+		end
+		if desc.ref_stride ~= 0 and (desc.ref_stride as u64) < row_bytes then
+			return ERR_INVALID
+		end
+		if desc.cand_stride ~= 0 and (desc.cand_stride as u64) < row_bytes then
+			return ERR_INVALID
+		end
+		local rs: u64 = _effective_stride(desc.width, desc.ref_stride)
+		local cs: u64 = _effective_stride(desc.width, desc.cand_stride)
+		local _, ok_rs = _mul_checked(desc.height as u64, rs)
+		if not ok_rs then
+			return ERR_OVERFLOW
+		end
+		local _, ok_cs = _mul_checked(desc.height as u64, cs)
+		if not ok_cs then
+			return ERR_OVERFLOW
+		end
+		if desc.ignore_count > 0 and desc.ignore_rects == nil then
+			return ERR_INVALID
+		end
+		// Reject half-specified ROI (one dimension 0 and the other nonzero)
+		if (desc.roi_w == 0) ~= (desc.roi_h == 0) then
+			return ERR_INVALID
+		end
+		if desc.roi_w > 0 and desc.roi_h > 0 then
+			local rx1: u64 = (desc.roi_x as u64) + (desc.roi_w as u64)
+			local ry1: u64 = (desc.roi_y as u64) + (desc.roi_h as u64)
+			if rx1 > (desc.width as u64) or ry1 > (desc.height as u64) then
+				return ERR_INVALID
+			end
+		end
+		return OK
+	end
+
+	function _effective_stride(w: u32, stride: u32): u64
+		if stride ~= 0 then
+			return stride as u64
+		end
+		return (w as u64) * 4
+	end
+
+	function _roi_x0(desc: *const CompareDesc): u32
+		if desc.roi_w > 0 and desc.roi_h > 0 then
+			return desc.roi_x
+		end
+		return 0
+	end
+
+	function _roi_y0(desc: *const CompareDesc): u32
+		if desc.roi_w > 0 and desc.roi_h > 0 then
+			return desc.roi_y
+		end
+		return 0
+	end
+
+	function _roi_x1(desc: *const CompareDesc): u32
+		if desc.roi_w > 0 and desc.roi_h > 0 then
+			return desc.roi_x + desc.roi_w
+		end
+		return desc.width
+	end
+
+	function _roi_y1(desc: *const CompareDesc): u32
+		if desc.roi_w > 0 and desc.roi_h > 0 then
+			return desc.roi_y + desc.roi_h
+		end
+		return desc.height
+	end
+
+	function _is_ignored(desc: *const CompareDesc, x: u32, y: u32): bool
+		local n: u32 = desc.ignore_count
+		if n == 0 then
+			return false
+		end
+		local rects: *const Rect = desc.ignore_rects
+		local i: u32 = 0
+		while i < n do
+			local r: *const Rect = &rects[i as u64]
+			local rx0: u64 = r.x as u64
+			local ry0: u64 = r.y as u64
+			local rx1: u64 = rx0 + (r.w as u64)
+			local ry1: u64 = ry0 + (r.h as u64)
+			local xu: u64 = x as u64
+			local yu: u64 = y as u64
+			if xu >= rx0 and xu < rx1 and yu >= ry0 and yu < ry1 then
+				return true
+			end
+			i = i + 1
+		end
+		return false
+	end
+
+	function _clamp_idx(idx: i64, limit: i64): u64
+		if idx < 0 then
+			return 0
+		end
+		if idx >= limit then
+			return (limit - 1) as u64
+		end
+		return idx as u64
+	end
+
+	// ------------------------------------------------------------------------
+	// 1. Exact Pixel Difference
+	// ------------------------------------------------------------------------
+
+	export function pixel_diff(desc: *const CompareDesc, out: *PixelDiffResult): i64
+		if out == nil then
+			return ERR_INVALID
+		end
+		local rc: i64 = _check_desc(desc)
+		if rc ~= OK then
+			return rc
+		end
+
+		local rs: u64 = _effective_stride(desc.width, desc.ref_stride)
+		local cs: u64 = _effective_stride(desc.width, desc.cand_stride)
+		local x0: u32 = _roi_x0(desc)
+		local y0: u32 = _roi_y0(desc)
+		local x1: u32 = _roi_x1(desc)
+		local y1: u32 = _roi_y1(desc)
+		local tol: u32 = desc.tolerance
+
+		local total: u64 = 0
+		local changed: u64 = 0
+		local changed_tol: u64 = 0
+		local sum_abs_r: u64 = 0
+		local sum_abs_g: u64 = 0
+		local sum_abs_b: u64 = 0
+		local sum_abs_a: u64 = 0
+		local sum_sq_rgb: u64 = 0
+		local bias_r: i64 = 0
+		local bias_g: i64 = 0
+		local bias_b: i64 = 0
+		local bias_a: i64 = 0
+		local h0: u64 = 0
+		local h12: u64 = 0
+		local h38: u64 = 0
+		local h932: u64 = 0
+		local h33: u64 = 0
+		local td_ref: u64 = 0
+		local td_cand: u64 = 0
+		local tb_ref: u64 = 0
+		local tb_cand: u64 = 0
+		local max_d: u32 = 0
+		local max_x: u32 = x0
+		local max_y: u32 = y0
+		local worst_ref: u32 = 0
+		local worst_cand: u32 = 0
+
+		local ref_base: u64 = desc.ref_rgba as u64
+		local cand_base: u64 = desc.cand_rgba as u64
+
+		local y: u32 = y0
+		while y < y1 do
+			local ref_row: u64 = ref_base + (y as u64) * rs
+			local cand_row: u64 = cand_base + (y as u64) * cs
+			local x: u32 = x0
+			while x < x1 do
+				if not _is_ignored(desc, x, y) then
+					local off: u64 = (x as u64) * 4
+					local rp: *const u8 = (ref_row + off) as *const u8
+					local cp: *const u8 = (cand_row + off) as *const u8
+					local rr: i64 = rp[0] as i64
+					local rg: i64 = rp[1] as i64
+					local rb: i64 = rp[2] as i64
+					local ra: i64 = rp[3] as i64
+					local cr: i64 = cp[0] as i64
+					local cg: i64 = cp[1] as i64
+					local cb: i64 = cp[2] as i64
+					local ca: i64 = cp[3] as i64
+
+					local dr: i64 = cr - rr
+					local dg: i64 = cg - rg
+					local db: i64 = cb - rb
+					local da: i64 = ca - ra
+
+					bias_r = bias_r + dr
+					bias_g = bias_g + dg
+					bias_b = bias_b + db
+					bias_a = bias_a + da
+
+					local ar: u64 = dr as u64
+					if dr < 0 then
+						ar = (-dr) as u64
+					end
+					local ag: u64 = dg as u64
+					if dg < 0 then
+						ag = (-dg) as u64
+					end
+					local ab: u64 = db as u64
+					if db < 0 then
+						ab = (-db) as u64
+					end
+					local aa: u64 = da as u64
+					if da < 0 then
+						aa = (-da) as u64
+					end
+
+					sum_abs_r = sum_abs_r + ar
+					sum_abs_g = sum_abs_g + ag
+					sum_abs_b = sum_abs_b + ab
+					sum_abs_a = sum_abs_a + aa
+					sum_sq_rgb = sum_sq_rgb + ar * ar + ag * ag + ab * ab
+
+					local mrgb: u64 = ar
+					if ag > mrgb then
+						mrgb = ag
+					end
+					if ab > mrgb then
+						mrgb = ab
+					end
+					local mall: u64 = mrgb
+					if aa > mall then
+						mall = aa
+					end
+
+					if mall > 0 then
+						changed = changed + 1
+					end
+					if mall > (tol as u64) then
+						changed_tol = changed_tol + 1
+					end
+
+					if mrgb == 0 then
+						h0 = h0 + 1
+					elseif mrgb <= 2 then
+						h12 = h12 + 1
+					elseif mrgb <= 8 then
+						h38 = h38 + 1
+					elseif mrgb <= 32 then
+						h932 = h932 + 1
+					else
+						h33 = h33 + 1
+					end
+
+					if (mall as u32) > max_d then
+						max_d = mall as u32
+						max_x = x
+						max_y = y
+						worst_ref = (rr as u32) | ((rg as u32) << 8) | ((rb as u32) << 16) | ((ra as u32) << 24)
+						worst_cand = (cr as u32) | ((cg as u32) << 8) | ((cb as u32) << 16) | ((ca as u32) << 24)
+					end
+
+					// BT.709 integer luma * 1024: (218*R + 732*G + 74*B) >> 10
+					local l_ref: i64 = (218 * rr + 732 * rg + 74 * rb) >> 10
+					local l_cand: i64 = (218 * cr + 732 * cg + 74 * cb) >> 10
+					if l_ref <= 1 then
+						td_ref = td_ref + 1
+					elseif l_ref >= 254 then
+						tb_ref = tb_ref + 1
+					end
+					if l_cand <= 1 then
+						td_cand = td_cand + 1
+					elseif l_cand >= 254 then
+						tb_cand = tb_cand + 1
+					end
+
+					total = total + 1
+				end
+				x = x + 1
+			end
+			y = y + 1
+		end
+
+		out.total_pixels = total
+		out.changed_pixels = changed
+		out.changed_gt_tol = changed_tol
+		out.hist0 = h0
+		out.hist1_2 = h12
+		out.hist3_8 = h38
+		out.hist9_32 = h932
+		out.hist33_255 = h33
+		out.tonal_dark_ref = td_ref
+		out.tonal_dark_cand = td_cand
+		out.tonal_bright_ref = tb_ref
+		out.tonal_bright_cand = tb_cand
+		out.max_abs_diff = max_d
+		out.max_diff_x = max_x
+		out.max_diff_y = max_y
+		out.worst_ref_rgba = worst_ref
+		out.worst_cand_rgba = worst_cand
+		if changed == 0 then
+			out.exact_match = 1
+		else
+			out.exact_match = 0
+		end
+
+		if total == 0 then
+			out.mae_rgb = 0.0
+			out.rmse_rgb = 0.0
+			out.psnr_db = 999.0
+			out.mae_r = 0.0
+			out.mae_g = 0.0
+			out.mae_b = 0.0
+			out.mae_a = 0.0
+			out.bias_r = 0.0
+			out.bias_g = 0.0
+			out.bias_b = 0.0
+			out.bias_a = 0.0
+			return OK
+		end
+
+		local inv_n: f64 = 1.0 / (total as f64)
+		local inv_3n: f64 = 1.0 / ((total as f64) * 3.0)
+		local mse_rgb: f64 = (sum_sq_rgb as f64) * inv_3n
+		out.mae_rgb = ((sum_abs_r as f64) + (sum_abs_g as f64) + (sum_abs_b as f64)) * inv_3n
+		out.rmse_rgb = _sqrt(mse_rgb)
+		if mse_rgb <= 0.0 then
+			out.psnr_db = 999.0
+		else
+			out.psnr_db = 10.0 * (_log(65025.0 / mse_rgb) / LN10)
+		end
+		out.mae_r = (sum_abs_r as f64) * inv_n
+		out.mae_g = (sum_abs_g as f64) * inv_n
+		out.mae_b = (sum_abs_b as f64) * inv_n
+		out.mae_a = (sum_abs_a as f64) * inv_n
+		out.bias_r = (bias_r as f64) * inv_n
+		out.bias_g = (bias_g as f64) * inv_n
+		out.bias_b = (bias_b as f64) * inv_n
+		out.bias_a = (bias_a as f64) * inv_n
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// Separable 1D Gaussian Convolution Helpers (Clamp-to-Edge, Arbitrary Kernel)
+	// ------------------------------------------------------------------------
+
+	function _conv1d_h(src: *const f32, dst: *f32, w: u32, h: u32, k: *const f32, rad: i64)
+		local wi: i64 = w as i64
+		local hi: i64 = h as i64
+		local y: i64 = 0
+		while y < hi do
+			local row: u64 = (y as u64) * (w as u64)
+			local x: i64 = 0
+			while x < wi do
+				local acc: f64 = 0.0
+				local t: i64 = -rad
+				while t <= rad do
+					local sx: u64 = _clamp_idx(x + t, wi)
+					acc = acc + (src[row + sx] as f64) * (k[(t + rad) as u64] as f64)
+					t = t + 1
+				end
+				dst[row + (x as u64)] = acc as f32
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	function _conv1d_v(src: *const f32, dst: *f32, w: u32, h: u32, k: *const f32, rad: i64)
+		local wi: i64 = w as i64
+		local hi: i64 = h as i64
+		local wu: u64 = w as u64
+		local y: i64 = 0
+		while y < hi do
+			local dst_row: u64 = (y as u64) * wu
+			local x: i64 = 0
+			while x < wi do
+				local acc: f64 = 0.0
+				local t: i64 = -rad
+				while t <= rad do
+					local sy: u64 = _clamp_idx(y + t, hi)
+					acc = acc + (src[sy * wu + (x as u64)] as f64) * (k[(t + rad) as u64] as f64)
+					t = t + 1
+				end
+				dst[dst_row + (x as u64)] = acc as f32
+				x = x + 1
+			end
+			y = y + 1
+		end
+	end
+
+	// ------------------------------------------------------------------------
+	// 2. Structural Similarity (Wang et al. 2004, 11x11 Separable Gaussian)
+	// ------------------------------------------------------------------------
+
+	// Scratch layout for SSIM: 8 full f32 planes (ref_y, cand_y, mu_x, mu_y, sig_x2, sig_y2, sig_xy, tmp)
+	// + 1024 u64 histogram bins = 8 * w * h * 4 + 8192 bytes.
+	export function ssim_scratch_size(width: u32, height: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local px, ok1 = _mul_checked(width as u64, height as u64)
+		if not ok1 then
+			return 0
+		end
+		local planes, ok2 = _mul_checked(px, 32)
+		if not ok2 then
+			return 0
+		end
+		// +16 bytes alignment slack (up to 7 B base align + 8 B plane->u64 align)
+		local tot, ok3 = _add_checked(planes, 8208)
+		if not ok3 then
+			return 0
+		end
+		return tot
+	end
+
+	export function ssim(desc: *const CompareDesc, work: *const MetricWork, out: *SsimResult): i64
+		if work == nil or out == nil then
+			return ERR_INVALID
+		end
+		local rc: i64 = _check_desc(desc)
+		if rc ~= OK then
+			return rc
+		end
+		local need: u64 = ssim_scratch_size(desc.width, desc.height)
+		if need == 0 then
+			return ERR_OVERFLOW
+		end
+		if work.scratch == nil or work.scratch_len < need then
+			return ERR_BUFFER
+		end
+
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		local npix: u64 = (w as u64) * (h as u64)
+		local pbytes: u64 = npix * 4
+		if work.out_map_f32 ~= nil then
+			if _ranges_overlap(work.scratch as u64, need, work.out_map_f32 as u64, pbytes) then
+				return ERR_INVALID
+			end
+		end
+		local base: u64 = _align8_up(work.scratch as u64)
+
+		local p_x:   *f32 = base as *f32
+		local p_y:   *f32 = (base + pbytes) as *f32
+		local p_mx:  *f32 = (base + pbytes * 2) as *f32
+		local p_my:  *f32 = (base + pbytes * 3) as *f32
+		local p_sx2: *f32 = (base + pbytes * 4) as *f32
+		local p_sy2: *f32 = (base + pbytes * 5) as *f32
+		local p_sxy: *f32 = (base + pbytes * 6) as *f32
+		local p_tmp: *f32 = (base + pbytes * 7) as *f32
+		local hist:  *u64 = _align8_up(base + pbytes * 8) as *u64
+
+		// Build exact 11-tap Gaussian kernel (sigma = 1.5, radius = 5)
+		local k11: [11]f32
+		local ksum: f64 = 0.0
+		local ki: i64 = -5
+		while ki <= 5 do
+			local kf: f64 = ki as f64
+			local kv: f64 = _exp(-(kf * kf) / (2.0 * 1.5 * 1.5))
+			k11[(ki + 5) as u64] = kv as f32
+			ksum = ksum + kv
+			ki = ki + 1
+		end
+		local ku: u64 = 0
+		while ku < 11 do
+			k11[ku] = ((k11[ku] as f64) / ksum) as f32
+			ku = ku + 1
+		end
+
+		// Extract BT.709 luma [0..255] into p_x and p_y
+		local rs: u64 = _effective_stride(w, desc.ref_stride)
+		local cs: u64 = _effective_stride(w, desc.cand_stride)
+		local ref_base: u64 = desc.ref_rgba as u64
+		local cand_base: u64 = desc.cand_rgba as u64
+		local yy: u32 = 0
+		while yy < h do
+			local rrow: u64 = ref_base + (yy as u64) * rs
+			local crow: u64 = cand_base + (yy as u64) * cs
+			local dst_row: u64 = (yy as u64) * (w as u64)
+			local xx: u32 = 0
+			while xx < w do
+				local off: u64 = (xx as u64) * 4
+				local rp: *const u8 = (rrow + off) as *const u8
+				local cp: *const u8 = (crow + off) as *const u8
+				local lx: f64 = 0.2126 * (rp[0] as f64) + 0.7152 * (rp[1] as f64) + 0.0722 * (rp[2] as f64)
+				local ly: f64 = 0.2126 * (cp[0] as f64) + 0.7152 * (cp[1] as f64) + 0.0722 * (cp[2] as f64)
+				p_x[dst_row + (xx as u64)] = lx as f32
+				p_y[dst_row + (xx as u64)] = ly as f32
+				xx = xx + 1
+			end
+			yy = yy + 1
+		end
+
+		// mu_x = G(x), mu_y = G(y)
+		_conv1d_h(p_x, p_tmp, w, h, &k11[0], 5)
+		_conv1d_v(p_tmp, p_mx, w, h, &k11[0], 5)
+		_conv1d_h(p_y, p_tmp, w, h, &k11[0], 5)
+		_conv1d_v(p_tmp, p_my, w, h, &k11[0], 5)
+
+		// Products x^2, y^2, x*y stored temporarily in p_sx2, p_sy2, p_sxy then convolved
+		local idx: u64 = 0
+		while idx < npix do
+			local vx: f64 = p_x[idx] as f64
+			local vy: f64 = p_y[idx] as f64
+			p_sx2[idx] = (vx * vx) as f32
+			p_sy2[idx] = (vy * vy) as f32
+			p_sxy[idx] = (vx * vy) as f32
+			idx = idx + 1
+		end
+		_conv1d_h(p_sx2, p_tmp, w, h, &k11[0], 5)
+		_conv1d_v(p_tmp, p_sx2, w, h, &k11[0], 5)
+		_conv1d_h(p_sy2, p_tmp, w, h, &k11[0], 5)
+		_conv1d_v(p_tmp, p_sy2, w, h, &k11[0], 5)
+		_conv1d_h(p_sxy, p_tmp, w, h, &k11[0], 5)
+		_conv1d_v(p_tmp, p_sxy, w, h, &k11[0], 5)
+
+		// Zero 1024 histogram bins
+		local bi: u64 = 0
+		while bi < HIST_BINS do
+			hist[bi] = 0
+			bi = bi + 1
+		end
+
+		// Standard Wang 2004 constants for L = 255
+		local c1: f64 = 6.5025              // (0.01 * 255)^2
+		local c2: f64 = 58.5225             // (0.03 * 255)^2
+		local c3: f64 = 29.26125            // c2 / 2
+
+		local x0: u32 = _roi_x0(desc)
+		local y0: u32 = _roi_y0(desc)
+		local x1: u32 = _roi_x1(desc)
+		local y1: u32 = _roi_y1(desc)
+
+		local valid: u64 = 0
+		local sum_ssim: f64 = 0.0
+		local sum_lum: f64 = 0.0
+		local sum_con: f64 = 0.0
+		local sum_str: f64 = 0.0
+		local min_v: f64 = 1.0
+		local min_x: u32 = x0
+		local min_y: u32 = y0
+		local out_map: *f32 = work.out_map_f32
+
+		yy = 0
+		while yy < h do
+			local row: u64 = (yy as u64) * (w as u64)
+			local xx: u32 = 0
+			while xx < w do
+				local kidx: u64 = row + (xx as u64)
+				local mx: f64 = p_mx[kidx] as f64
+				local my: f64 = p_my[kidx] as f64
+				local vx2: f64 = (p_sx2[kidx] as f64) - mx * mx
+				local vy2: f64 = (p_sy2[kidx] as f64) - my * my
+				local vxy: f64 = (p_sxy[kidx] as f64) - mx * my
+				if vx2 < 0.0 then
+					vx2 = 0.0
+				end
+				if vy2 < 0.0 then
+					vy2 = 0.0
+				end
+
+				local num: f64 = (2.0 * mx * my + c1) * (2.0 * vxy + c2)
+				local den: f64 = (mx * mx + my * my + c1) * (vx2 + vy2 + c2)
+				local sv: f64 = num / den
+				if sv > 1.0 then
+					sv = 1.0
+				end
+				if sv < -1.0 then
+					sv = -1.0
+				end
+
+				if out_map ~= nil then
+					out_map[kidx] = sv as f32
+				end
+
+				if xx >= x0 and xx < x1 and yy >= y0 and yy < y1 and (not _is_ignored(desc, xx, yy)) then
+					local sx: f64 = _sqrt(vx2)
+					local sy: f64 = _sqrt(vy2)
+					local lum: f64 = (2.0 * mx * my + c1) / (mx * mx + my * my + c1)
+					local con: f64 = (2.0 * sx * sy + c2) / (vx2 + vy2 + c2)
+					local strc: f64 = (vxy + c3) / (sx * sy + c3)
+					if strc > 1.0 then
+						strc = 1.0
+					end
+					if strc < -1.0 then
+						strc = -1.0
+					end
+
+					sum_ssim = sum_ssim + sv
+					sum_lum = sum_lum + lum
+					sum_con = sum_con + con
+					sum_str = sum_str + strc
+					if sv < min_v then
+						min_v = sv
+						min_x = xx
+						min_y = yy
+					end
+					// Bin full SSIM range [-1, 1] into 1024 histogram bins so negative percentiles stay accurate
+					local norm_s: f64 = _clamp01((sv + 1.0) * 0.5)
+					local bin: u64 = (norm_s * 1023.0) as u64
+					if bin >= HIST_BINS then
+						bin = HIST_BINS - 1
+					end
+					hist[bin] = hist[bin] + 1
+					valid = valid + 1
+				end
+				xx = xx + 1
+			end
+			yy = yy + 1
+		end
+
+		out.valid_pixels = valid
+		out.min_x = min_x
+		out.min_y = min_y
+		if valid == 0 then
+			out.mean = 1.0
+			out.min_val = 1.0
+			out.p01 = 1.0
+			out.p05 = 1.0
+			out.dssim = 0.0
+			out.luminance = 1.0
+			out.contrast = 1.0
+			out.structure = 1.0
+			return OK
+		end
+
+		local inv_v: f64 = 1.0 / (valid as f64)
+		local mean_s: f64 = sum_ssim * inv_v
+		out.mean = mean_s
+		out.min_val = min_v
+		out.dssim = (1.0 - mean_s) * 0.5
+		out.luminance = sum_lum * inv_v
+		out.contrast = sum_con * inv_v
+		out.structure = sum_str * inv_v
+
+		// Compute p01 and p05 from 1024-bin histogram
+		local t01: u64 = (valid + 99) / 100
+		local t05: u64 = (valid * 5 + 99) / 100
+		if t01 == 0 then
+			t01 = 1
+		end
+		if t05 == 0 then
+			t05 = 1
+		end
+		local acc_h: u64 = 0
+		local p01: f64 = min_v
+		local p05: f64 = min_v
+		local got01: bool = false
+		local got05: bool = false
+		bi = 0
+		while bi < HIST_BINS do
+			acc_h = acc_h + hist[bi]
+			local bv: f64 = ((bi as f64) / 1023.0) * 2.0 - 1.0
+			if (not got01) and acc_h >= t01 then
+				p01 = bv
+				got01 = true
+			end
+			if (not got05) and acc_h >= t05 then
+				p05 = bv
+				got05 = true
+			end
+			bi = bi + 1
+		end
+		out.p01 = p01
+		out.p05 = p05
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// 3. NVIDIA LDR-FLIP (Andersson et al., HPG 2020)
+	// ------------------------------------------------------------------------
+
+	function _lab_f(t: f64): f64
+		if t > 0.008856451679035631 then
+			return _cbrt(t)
+		end
+		return 7.787037037037037 * t + 0.13793103448275862
+	end
+
+	// Compute Gaussian kernel half-radius for Andersson spatial parameter b at given ppd:
+	// sigma = ppd * sqrt(b / (2 * pi^2)), radius = ceil(3 * sigma), min 1.
+	function _csf_radius(ppd: f64, b: f64): u64
+		local sigma: f64 = ppd * _sqrt(b / (2.0 * PI2))
+		local r: i64 = (3.0 * sigma + 0.999999) as i64
+		if r < 1 then
+			r = 1
+		end
+		return r as u64
+	end
+
+	// Feature Gaussian derivative half-radius: sigma_f = 0.041 * ppd (w = 0.082 deg)
+	function _feat_radius(ppd: f64): u64
+		local sigma: f64 = 0.041 * ppd
+		local r: i64 = (3.0 * sigma + 0.999999) as i64
+		if r < 1 then
+			r = 1
+		end
+		return r as u64
+	end
+
+	// Exact scratch size for flip_ldr at given (width, height, ppd_milli; 0 -> 67000):
+	//   15 full f32 planes (60 * w * h bytes):
+	//     ref Y, Cx, Cz (3), cand Y, Cx, Cz (3),
+	//     filtered ref Y, Cx, Cz (3), filtered cand Y, Cx, Cz (3),
+	//     tmp1, tmp2, tmp3 (3)
+	//   + dynamic 1D filter taps: 4 * (2 * max_rad + 1) * 4 bytes (rounded up to 64 B)
+	//   + 1024 u64 histogram counts (8192 B) + 1024 f64 histogram sums (8192 B)
+	function _sanitize_ppd_milli(ppd: f64): u32
+		// Reject NaN, <= 0 -> default 67.0; clamp to [1.0, 4096.0] so taps & radii never overflow
+		if not (ppd > 0.0) then
+			return 67000
+		end
+		if ppd < 1.0 then
+			return 1000
+		end
+		if ppd > 4096.0 then
+			return 4096000
+		end
+		local m: u32 = (ppd * 1000.0 + 0.5) as u32
+		if m < 1000 then
+			m = 1000
+		end
+		if m > 4096000 then
+			m = 4096000
+		end
+		return m
+	end
+
+	export function flip_scratch_size(width: u32, height: u32, ppd_milli: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local pm: u32 = ppd_milli
+		if pm == 0 then
+			pm = 67000
+		elseif pm < 1000 then
+			pm = 1000
+		elseif pm > 4096000 then
+			pm = 4096000
+		end
+		local ppd: f64 = (pm as f64) * 0.001
+		local r_by: u64 = _csf_radius(ppd, 0.04)
+		local r_f: u64 = _feat_radius(ppd)
+		local r_max: u64 = r_by
+		if r_f > r_max then
+			r_max = r_f
+		end
+		local taps, ok_t = _mul_checked(r_max * 2 + 1, 16)
+		if not ok_t then
+			return 0
+		end
+		local taps_aligned: u64 = (taps + 63) & (U64_MAX - 63)
+
+		local px, ok1 = _mul_checked(width as u64, height as u64)
+		if not ok1 then
+			return 0
+		end
+		local planes, ok2 = _mul_checked(px, 60)
+		if not ok2 then
+			return 0
+		end
+		// +16 bytes alignment slack (up to 7 B base align + up to 7 B odd-npix tap_base align)
+		local s0, ok2b = _add_checked(planes, 16)
+		if not ok2b then
+			return 0
+		end
+		local s1, ok3 = _add_checked(s0, taps_aligned)
+		if not ok3 then
+			return 0
+		end
+		local tot, ok4 = _add_checked(s1, 16384)
+		if not ok4 then
+			return 0
+		end
+		return tot
+	end
+
+	// Build normalized 1D Gaussian kernel for exp(-pi^2 * (k/ppd)^2 / b)
+	function _fill_csf_gauss(dst: *f32, ppd: f64, b: f64, rad: i64)
+		local inv_b_ppd2: f64 = PI2 / (b * ppd * ppd)
+		local sum: f64 = 0.0
+		local t: i64 = -rad
+		while t <= rad do
+			local tf: f64 = t as f64
+			local v: f64 = _exp(-(tf * tf) * inv_b_ppd2)
+			dst[(t + rad) as u64] = v as f32
+			sum = sum + v
+			t = t + 1
+		end
+		local len: u64 = (rad * 2 + 1) as u64
+		local i: u64 = 0
+		while i < len do
+			dst[i] = ((dst[i] as f64) / sum) as f32
+			i = i + 1
+		end
+	end
+
+	// Build normalized 1D Gaussian, 1st-derivative, and 2nd-derivative kernels for feature detection
+	function _fill_feat_kernels(kg: *f32, kd1: *f32, kd2: *f32, ppd: f64, rad: i64)
+		local sigma: f64 = 0.041 * ppd
+		local inv_2s2: f64 = 1.0 / (2.0 * sigma * sigma)
+		local inv_s2: f64 = 1.0 / (sigma * sigma)
+		local s_g: f64 = 0.0
+		local s_d1: f64 = 0.0
+		local s_d2_pos: f64 = 0.0
+		local s_d2_neg: f64 = 0.0
+
+		local t: i64 = -rad
+		while t <= rad do
+			local tf: f64 = t as f64
+			local g: f64 = _exp(-(tf * tf) * inv_2s2)
+			local d1: f64 = -tf * g
+			local d2: f64 = (tf * tf * inv_s2 - 1.0) * g
+			local idx: u64 = (t + rad) as u64
+			kg[idx] = g as f32
+			kd1[idx] = d1 as f32
+			kd2[idx] = d2 as f32
+			s_g = s_g + g
+			if d1 > 0.0 then
+				s_d1 = s_d1 + d1
+			end
+			if d2 > 0.0 then
+				s_d2_pos = s_d2_pos + d2
+			else
+				s_d2_neg = s_d2_neg - d2
+			end
+			t = t + 1
+		end
+
+		// Normalize so: sum(g)=1, positive half of d1 sums to 1, zero-mean d2 has positive sum = 1
+		local len: u64 = (rad * 2 + 1) as u64
+		local i: u64 = 0
+		while i < len do
+			kg[i] = ((kg[i] as f64) / s_g) as f32
+			if s_d1 > 0.0 then
+				kd1[i] = ((kd1[i] as f64) / s_d1) as f32
+			end
+			local v2: f64 = kd2[i] as f64
+			if v2 > 0.0 and s_d2_pos > 0.0 then
+				kd2[i] = (v2 / s_d2_pos) as f32
+			elseif v2 < 0.0 and s_d2_neg > 0.0 then
+				kd2[i] = (v2 / s_d2_neg) as f32
+			end
+			i = i + 1
+		end
+	end
+
+	// Convert filtered YCxCz -> clamped Linear RGB -> Hunt-adjusted CIELAB (L*, a_h, b_h)
+	function _ycxcz_to_hunt_lab(yc: f64, cx: f64, cz: f64, out_l: *f64, out_a: *f64, out_b: *f64)
+		local y_n: f64 = (yc + 16.0) / 116.0
+		local x_xyz: f64 = (cx / 500.0 + y_n) * D65_X
+		local y_xyz: f64 = y_n * D65_Y
+		local z_xyz: f64 = (y_n - cz / 200.0) * D65_Z
+
+		// XYZ -> Linear sRGB and clamp to display gamut [0, 1] per Andersson 2020
+		local r: f64 = _clamp01( 3.2404542 * x_xyz - 1.5371385 * y_xyz - 0.4985314 * z_xyz)
+		local g: f64 = _clamp01(-0.9692660 * x_xyz + 1.8760108 * y_xyz + 0.0415560 * z_xyz)
+		local b: f64 = _clamp01( 0.0556434 * x_xyz - 0.2040259 * y_xyz + 1.0572252 * z_xyz)
+
+		// Clamped Linear sRGB -> XYZ -> CIELAB
+		local xc: f64 = 0.4124564 * r + 0.3575761 * g + 0.1804375 * b
+		local yc2: f64 = 0.2126729 * r + 0.7151522 * g + 0.0721750 * b
+		local zc: f64 = 0.0193339 * r + 0.1191920 * g + 0.9503041 * b
+
+		local fx: f64 = _lab_f(xc / D65_X)
+		local fy: f64 = _lab_f(yc2 / D65_Y)
+		local fz: f64 = _lab_f(zc / D65_Z)
+
+		local lstar: f64 = 116.0 * fy - 16.0
+		if lstar < 0.0 then
+			lstar = 0.0
+		end
+		local hunt: f64 = 0.01 * lstar
+		out_l.* = lstar
+		out_a.* = 500.0 * (fx - fy) * hunt
+		out_b.* = 200.0 * (fy - fz) * hunt
+	end
+
+	export function flip_ldr(desc: *const CompareDesc, work: *const MetricWork, out: *FlipResult): i64
+		if work == nil or out == nil then
+			return ERR_INVALID
+		end
+		local rc: i64 = _check_desc(desc)
+		if rc ~= OK then
+			return rc
+		end
+
+		local ppd_milli: u32 = _sanitize_ppd_milli(work.param_f64)
+		local ppd: f64 = (ppd_milli as f64) * 0.001
+		local need: u64 = flip_scratch_size(desc.width, desc.height, ppd_milli)
+		if need == 0 then
+			return ERR_OVERFLOW
+		end
+		if work.scratch == nil or work.scratch_len < need then
+			return ERR_BUFFER
+		end
+
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		local npix: u64 = (w as u64) * (h as u64)
+		local pbytes: u64 = npix * 4
+		if work.out_map_f32 ~= nil then
+			if _ranges_overlap(work.scratch as u64, need, work.out_map_f32 as u64, pbytes) then
+				return ERR_INVALID
+			end
+		end
+		local base: u64 = _align8_up(work.scratch as u64)
+
+		// Partition 15 f32 planes
+		local r_y:   *f32 = base as *f32
+		local r_cx:  *f32 = (base + pbytes) as *f32
+		local r_cz:  *f32 = (base + pbytes * 2) as *f32
+		local c_y:   *f32 = (base + pbytes * 3) as *f32
+		local c_cx:  *f32 = (base + pbytes * 4) as *f32
+		local c_cz:  *f32 = (base + pbytes * 5) as *f32
+		local fr_y:  *f32 = (base + pbytes * 6) as *f32
+		local fr_cx: *f32 = (base + pbytes * 7) as *f32
+		local fr_cz: *f32 = (base + pbytes * 8) as *f32
+		local fc_y:  *f32 = (base + pbytes * 9) as *f32
+		local fc_cx: *f32 = (base + pbytes * 10) as *f32
+		local fc_cz: *f32 = (base + pbytes * 11) as *f32
+		local tmp1:  *f32 = (base + pbytes * 12) as *f32
+		local tmp2:  *f32 = (base + pbytes * 13) as *f32
+		local tmp3:  *f32 = (base + pbytes * 14) as *f32
+
+		local r_by: u64 = _csf_radius(ppd, 0.04)
+		local r_f: u64 = _feat_radius(ppd)
+		local r_max: u64 = r_by
+		if r_f > r_max then
+			r_max = r_f
+		end
+		local tap_stride: u64 = (r_max * 2 + 1) * 4
+		local tap_base: u64 = _align8_up(base + pbytes * 15)
+		local k_a:  *f32 = tap_base as *f32
+		local k_b:  *f32 = (tap_base + tap_stride) as *f32
+		local k_c:  *f32 = (tap_base + tap_stride * 2) as *f32
+		local taps_aligned: u64 = (tap_stride * 4 + 63) & (U64_MAX - 63)
+
+		local h_cnt: *u64 = (tap_base + taps_aligned) as *u64
+		local h_sum: *f64 = (tap_base + taps_aligned + 8192) as *f64
+
+		// Precompute exact IEC 61966-2-1 sRGB -> Linear LUT on stack
+		local srgb_lut: [256]f32
+		local li: u64 = 0
+		while li < 256 do
+			local c: f64 = (li as f64) / 255.0
+			local lin: f64 = 0.0
+			if c <= 0.04045 then
+				lin = c / 12.92
+			else
+				lin = _pow((c + 0.055) / 1.055, 2.4)
+			end
+			srgb_lut[li] = lin as f32
+			li = li + 1
+		end
+
+		// 1. Convert ref & cand RGBA8 -> Linear RGB -> XYZ -> YCxCz
+		local rs: u64 = _effective_stride(w, desc.ref_stride)
+		local cs: u64 = _effective_stride(w, desc.cand_stride)
+		local ref_base: u64 = desc.ref_rgba as u64
+		local cand_base: u64 = desc.cand_rgba as u64
+		local yy: u32 = 0
+		while yy < h do
+			local rrow: u64 = ref_base + (yy as u64) * rs
+			local crow: u64 = cand_base + (yy as u64) * cs
+			local dst_row: u64 = (yy as u64) * (w as u64)
+			local xx: u32 = 0
+			while xx < w do
+				local off: u64 = (xx as u64) * 4
+				local rp: *const u8 = (rrow + off) as *const u8
+				local cp: *const u8 = (crow + off) as *const u8
+				local kidx: u64 = dst_row + (xx as u64)
+
+				local rr: f64 = srgb_lut[rp[0] as u64] as f64
+				local rg: f64 = srgb_lut[rp[1] as u64] as f64
+				local rb: f64 = srgb_lut[rp[2] as u64] as f64
+				local rx: f64 = (0.4124564 * rr + 0.3575761 * rg + 0.1804375 * rb) / D65_X
+				local ry: f64 = (0.2126729 * rr + 0.7151522 * rg + 0.0721750 * rb) / D65_Y
+				local rz: f64 = (0.0193339 * rr + 0.1191920 * rg + 0.9503041 * rb) / D65_Z
+				r_y[kidx] = (116.0 * ry - 16.0) as f32
+				r_cx[kidx] = (500.0 * (rx - ry)) as f32
+				r_cz[kidx] = (200.0 * (ry - rz)) as f32
+
+				local cr: f64 = srgb_lut[cp[0] as u64] as f64
+				local cg: f64 = srgb_lut[cp[1] as u64] as f64
+				local cb: f64 = srgb_lut[cp[2] as u64] as f64
+				local cx_n: f64 = (0.4124564 * cr + 0.3575761 * cg + 0.1804375 * cb) / D65_X
+				local cy_n: f64 = (0.2126729 * cr + 0.7151522 * cg + 0.0721750 * cb) / D65_Y
+				local cz_n: f64 = (0.0193339 * cr + 0.1191920 * cg + 0.9503041 * cb) / D65_Z
+				c_y[kidx] = (116.0 * cy_n - 16.0) as f32
+				c_cx[kidx] = (500.0 * (cx_n - cy_n)) as f32
+				c_cz[kidx] = (200.0 * (cy_n - cz_n)) as f32
+
+				xx = xx + 1
+			end
+			yy = yy + 1
+		end
+
+		// 2. Spatial CSF Filtering (Andersson 2020 Table 1)
+		// Achromatic Y: single Gaussian b = 0.0047
+		local rad_a: i64 = _csf_radius(ppd, 0.0047) as i64
+		_fill_csf_gauss(k_a, ppd, 0.0047, rad_a)
+		_conv1d_h(r_y, tmp1, w, h, k_a, rad_a)
+		_conv1d_v(tmp1, fr_y, w, h, k_a, rad_a)
+		_conv1d_h(c_y, tmp1, w, h, k_a, rad_a)
+		_conv1d_v(tmp1, fc_y, w, h, k_a, rad_a)
+
+		// Red-Green Cx: single Gaussian b = 0.0053
+		local rad_rg: i64 = _csf_radius(ppd, 0.0053) as i64
+		_fill_csf_gauss(k_a, ppd, 0.0053, rad_rg)
+		_conv1d_h(r_cx, tmp1, w, h, k_a, rad_rg)
+		_conv1d_v(tmp1, fr_cx, w, h, k_a, rad_rg)
+		_conv1d_h(c_cx, tmp1, w, h, k_a, rad_rg)
+		_conv1d_v(tmp1, fc_cx, w, h, k_a, rad_rg)
+
+		// Blue-Yellow Cz: 2-Gaussian mixture (a1=34.1, b1=0.04; a2=13.5, b2=0.025)
+		// Effective 2D Gaussian-mixture weights are proportional to a_i * sqrt(b_i) per Andersson 2020
+		local rad_by1: i64 = _csf_radius(ppd, 0.04) as i64
+		local a1_eff: f64 = 34.1 * _sqrt(0.04)
+		local a2_eff: f64 = 13.5 * _sqrt(0.025)
+		local w_by1: f64 = a1_eff / (a1_eff + a2_eff)
+		local w_by2: f64 = a2_eff / (a1_eff + a2_eff)
+		_fill_csf_gauss(k_a, ppd, 0.04, rad_by1)
+		_fill_csf_gauss(k_b, ppd, 0.025, rad_by1)
+
+		_conv1d_h(r_cz, tmp1, w, h, k_a, rad_by1)
+		_conv1d_v(tmp1, fr_cz, w, h, k_a, rad_by1)
+		_conv1d_h(r_cz, tmp1, w, h, k_b, rad_by1)
+		_conv1d_v(tmp1, tmp2, w, h, k_b, rad_by1)
+		local pi: u64 = 0
+		while pi < npix do
+			fr_cz[pi] = (w_by1 * (fr_cz[pi] as f64) + w_by2 * (tmp2[pi] as f64)) as f32
+			pi = pi + 1
+		end
+
+		_conv1d_h(c_cz, tmp1, w, h, k_a, rad_by1)
+		_conv1d_v(tmp1, fc_cz, w, h, k_a, rad_by1)
+		_conv1d_h(c_cz, tmp1, w, h, k_b, rad_by1)
+		_conv1d_v(tmp1, tmp2, w, h, k_b, rad_by1)
+		pi = 0
+		while pi < npix do
+			fc_cz[pi] = (w_by1 * (fc_cz[pi] as f64) + w_by2 * (tmp2[pi] as f64)) as f32
+			pi = pi + 1
+		end
+
+		// 3. Compute Color Error dE_c into tmp3 (Andersson 2020 exact power redistribution)
+		// cmax_q = HyAB(HuntLab(green), HuntLab(blue))^qc, c = HyAB(ref, cand)^qc
+		local gl: f64 = 0.0
+		local ga: f64 = 0.0
+		local gb: f64 = 0.0
+		local bl: f64 = 0.0
+		local ba: f64 = 0.0
+		local bb: f64 = 0.0
+		_ycxcz_to_hunt_lab(116.0 * 0.7151522 - 16.0, 500.0 * (0.3575761 / D65_X - 0.7151522), 200.0 * (0.7151522 - 0.1191920 / D65_Z), &gl, &ga, &gb)
+		_ycxcz_to_hunt_lab(116.0 * 0.0721750 - 16.0, 500.0 * (0.1804375 / D65_X - 0.0721750), 200.0 * (0.0721750 - 0.9503041 / D65_Z), &bl, &ba, &bb)
+		local cmax_raw: f64 = _abs_f64(gl - bl) + _sqrt((ga - ba) * (ga - ba) + (gb - bb) * (gb - bb))
+		local pc: f64 = 0.4
+		local pt: f64 = 0.95
+		local qc: f64 = 0.7
+		local cmax_q: f64 = _pow(cmax_raw, qc)
+		local pc_cmax_q: f64 = pc * cmax_q
+		local slope_hi: f64 = (1.0 - pt) / (1.0 - pc)
+
+		pi = 0
+		while pi < npix do
+			local rl: f64 = 0.0
+			local ra: f64 = 0.0
+			local rb_c: f64 = 0.0
+			local cl: f64 = 0.0
+			local ca: f64 = 0.0
+			local cb_c: f64 = 0.0
+			_ycxcz_to_hunt_lab(fr_y[pi] as f64, fr_cx[pi] as f64, fr_cz[pi] as f64, &rl, &ra, &rb_c)
+			_ycxcz_to_hunt_lab(fc_y[pi] as f64, fc_cx[pi] as f64, fc_cz[pi] as f64, &cl, &ca, &cb_c)
+			local d_hyab: f64 = _abs_f64(rl - cl) + _sqrt((ra - ca) * (ra - ca) + (rb_c - cb_c) * (rb_c - cb_c))
+			local dec: f64 = 0.0
+			if d_hyab > 0.0 then
+				local cq: f64 = _pow(d_hyab, qc)
+				if cq < pc_cmax_q then
+					dec = pt * (cq / pc_cmax_q)
+				else
+					dec = pt + slope_hi * (cq / cmax_q - pc)
+					if dec > 1.0 then
+						dec = 1.0
+					end
+				end
+			end
+			tmp3[pi] = dec as f32
+			pi = pi + 1
+		end
+
+		// 4. Feature Difference dE_f (Andersson 2020: | ||G_ref|| - ||G_cand|| |)
+		pi = 0
+		while pi < npix do
+			r_cx[pi] = (((r_y[pi] as f64) + 16.0) / 116.0) as f32
+			c_cx[pi] = (((c_y[pi] as f64) + 16.0) / 116.0) as f32
+			pi = pi + 1
+		end
+
+		local rad_f: i64 = r_f as i64
+		_fill_feat_kernels(k_a, k_b, k_c, ppd, rad_f)
+
+		// Edges: Gx = d1_h(g_v(Y)), Gy = d1_v(g_h(Y))
+		_conv1d_v(r_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_h(tmp1, fr_y, w, h, k_b, rad_f)
+		_conv1d_v(c_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_h(tmp1, fc_y, w, h, k_b, rad_f)
+
+		_conv1d_h(r_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_v(tmp1, fr_cx, w, h, k_b, rad_f)
+		_conv1d_h(c_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_v(tmp1, fc_cx, w, h, k_b, rad_f)
+
+		// Store edgeDifference = | sqrt(Gx_r^2 + Gy_r^2) - sqrt(Gx_c^2 + Gy_c^2) | into fr_cz
+		pi = 0
+		while pi < npix do
+			local gxr: f64 = fr_y[pi] as f64
+			local gyr: f64 = fr_cx[pi] as f64
+			local gxc: f64 = fc_y[pi] as f64
+			local gyc: f64 = fc_cx[pi] as f64
+			local er: f64 = _sqrt(gxr * gxr + gyr * gyr)
+			local ec: f64 = _sqrt(gxc * gxc + gyc * gyc)
+			fr_cz[pi] = _abs_f64(er - ec) as f32
+			pi = pi + 1
+		end
+
+		// Points: Gxx = d2_h(g_v(Y)), Gyy = d2_v(g_h(Y))
+		_conv1d_v(r_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_h(tmp1, fr_y, w, h, k_c, rad_f)
+		_conv1d_v(c_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_h(tmp1, fc_y, w, h, k_c, rad_f)
+
+		_conv1d_h(r_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_v(tmp1, fr_cx, w, h, k_c, rad_f)
+		_conv1d_h(c_cx, tmp1, w, h, k_a, rad_f)
+		_conv1d_v(tmp1, fc_cx, w, h, k_c, rad_f)
+
+		// Zero histogram bins
+		local bi: u64 = 0
+		while bi < HIST_BINS do
+			h_cnt[bi] = 0
+			h_sum[bi] = 0.0
+			bi = bi + 1
+		end
+
+		// 5. Combine FLIP = (dE_c)^(1 - dE_f) with dE_f = sqrt((1/sqrt(2)) * max(edgeDiff, pointDiff))
+		local x0: u32 = _roi_x0(desc)
+		local y0: u32 = _roi_y0(desc)
+		local x1: u32 = _roi_x1(desc)
+		local y1: u32 = _roi_y1(desc)
+
+		local valid: u64 = 0
+		local sum_f: f64 = 0.0
+		local max_f: f64 = 0.0
+		local max_x: u32 = x0
+		local max_y: u32 = y0
+		local c_01: u64 = 0
+		local c_03: u64 = 0
+		local c_05: u64 = 0
+		local out_map: *f32 = work.out_map_f32
+
+		yy = 0
+		while yy < h do
+			local row: u64 = (yy as u64) * (w as u64)
+			local xx: u32 = 0
+			while xx < w do
+				local kidx: u64 = row + (xx as u64)
+				local dec: f64 = tmp3[kidx] as f64
+				local de_e: f64 = fr_cz[kidx] as f64
+				local gxxr: f64 = fr_y[kidx] as f64
+				local gyyr: f64 = fr_cx[kidx] as f64
+				local gxxc: f64 = fc_y[kidx] as f64
+				local gyyc: f64 = fc_cx[kidx] as f64
+				local de_p: f64 = _abs_f64(_sqrt(gxxr * gxxr + gyyr * gyyr) - _sqrt(gxxc * gxxc + gyyc * gyyc))
+				local fm: f64 = de_e
+				if de_p > fm then
+					fm = de_p
+				end
+				local def: f64 = _sqrt(_clamp01(fm * INV_SQRT2))
+
+				local fv: f64 = 0.0
+				if dec > 0.0 then
+					local exp_p: f64 = 1.0 - def
+					if exp_p <= 0.0 then
+						fv = 1.0
+					else
+						fv = _clamp01(_pow(dec, exp_p))
+					end
+				end
+
+				if out_map ~= nil then
+					out_map[kidx] = fv as f32
+				end
+
+				if xx >= x0 and xx < x1 and yy >= y0 and yy < y1 and (not _is_ignored(desc, xx, yy)) then
+					sum_f = sum_f + fv
+					if fv > max_f then
+						max_f = fv
+						max_x = xx
+						max_y = yy
+					end
+					if fv > 0.1 then
+						c_01 = c_01 + 1
+					end
+					if fv > 0.3 then
+						c_03 = c_03 + 1
+					end
+					if fv > 0.5 then
+						c_05 = c_05 + 1
+					end
+					local bin: u64 = (fv * 1023.0) as u64
+					if bin >= HIST_BINS then
+						bin = HIST_BINS - 1
+					end
+					h_cnt[bin] = h_cnt[bin] + 1
+					h_sum[bin] = h_sum[bin] + fv
+					valid = valid + 1
+				end
+				xx = xx + 1
+			end
+			yy = yy + 1
+		end
+
+		out.valid_pixels = valid
+		out.max_x = max_x
+		out.max_y = max_y
+		out.ppd_used = ppd
+		if valid == 0 then
+			out.mean = 0.0
+			out.weighted_median = 0.0
+			out.p25 = 0.0
+			out.p75 = 0.0
+			out.p95 = 0.0
+			out.p99 = 0.0
+			out.max_val = 0.0
+			out.pct_above_01 = 0.0
+			out.pct_above_03 = 0.0
+			out.pct_above_05 = 0.0
+			return OK
+		end
+
+		local inv_v: f64 = 1.0 / (valid as f64)
+		out.mean = sum_f * inv_v
+		out.max_val = max_f
+		out.pct_above_01 = 100.0 * (c_01 as f64) * inv_v
+		out.pct_above_03 = 100.0 * (c_03 as f64) * inv_v
+		out.pct_above_05 = 100.0 * (c_05 as f64) * inv_v
+
+		// Exact percentiles + FLIP weighted median from 1024-bin histogram
+		local t25: u64 = (valid * 25 + 99) / 100
+		local t75: u64 = (valid * 75 + 99) / 100
+		local t95: u64 = (valid * 95 + 99) / 100
+		local t99: u64 = (valid * 99 + 99) / 100
+		if t25 == 0 then
+			t25 = 1
+		end
+		if t75 == 0 then
+			t75 = 1
+		end
+		if t95 == 0 then
+			t95 = 1
+		end
+		if t99 == 0 then
+			t99 = 1
+		end
+
+		local half_w: f64 = sum_f * 0.5
+		local acc_c: u64 = 0
+		local acc_w: f64 = 0.0
+		local p25: f64 = 0.0
+		local p75: f64 = 0.0
+		local p95: f64 = 0.0
+		local p99: f64 = 0.0
+		local wmed: f64 = 0.0
+		local g25: bool = false
+		local g75: bool = false
+		local g95: bool = false
+		local g99: bool = false
+		local gwm: bool = false
+
+		bi = 0
+		while bi < HIST_BINS do
+			acc_c = acc_c + h_cnt[bi]
+			acc_w = acc_w + h_sum[bi]
+			local bv: f64 = (bi as f64) / 1023.0
+			if (not g25) and acc_c >= t25 then
+				p25 = bv
+				g25 = true
+			end
+			if (not g75) and acc_c >= t75 then
+				p75 = bv
+				g75 = true
+			end
+			if (not g95) and acc_c >= t95 then
+				p95 = bv
+				g95 = true
+			end
+			if (not g99) and acc_c >= t99 then
+				p99 = bv
+				g99 = true
+			end
+			if (not gwm) and sum_f > 0.0 and acc_w >= half_w then
+				wmed = bv
+				gwm = true
+			end
+			bi = bi + 1
+		end
+		out.p25 = p25
+		out.p75 = p75
+		out.p95 = p95
+		out.p99 = p99
+		out.weighted_median = wmed
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// 4. Perceptually Uniform Magma Colormap Renderer ([0, 1] f32 -> RGBA8)
+	// ------------------------------------------------------------------------
+
+	export function flip_to_magma_rgba8(map_f32: *const f32, width: u32, height: u32, dst_rgba: *u8): i64
+		if map_f32 == nil or dst_rgba == nil or width == 0 or height == 0 then
+			return ERR_INVALID
+		end
+		local npix, ok1 = _mul_checked(width as u64, height as u64)
+		if not ok1 then
+			return ERR_OVERFLOW
+		end
+		local _, ok2 = _mul_checked(npix, 4)
+		if not ok2 then
+			return ERR_OVERFLOW
+		end
+
+		// 9-stop Magma perceptual palette (exact Matplotlib/NVIDIA FLIP stops, piecewise linear)
+		local mr: [9]f32
+		local mg: [9]f32
+		local mb: [9]f32
+		mr[0] = 0.0015
+		mg[0] = 0.0005
+		mb[0] = 0.0139
+		mr[1] = 0.1120
+		mg[1] = 0.0650
+		mb[1] = 0.2760
+		mr[2] = 0.3170
+		mg[2] = 0.0710
+		mb[2] = 0.4850
+		mr[3] = 0.5080
+		mg[3] = 0.1450
+		mb[3] = 0.5080
+		mr[4] = 0.7160
+		mg[4] = 0.2150
+		mb[4] = 0.4750
+		mr[5] = 0.8960
+		mg[5] = 0.3120
+		mb[5] = 0.3910
+		mr[6] = 0.9870
+		mg[6] = 0.5090
+		mb[6] = 0.3710
+		mr[7] = 0.9960
+		mg[7] = 0.7530
+		mb[7] = 0.5250
+		mr[8] = 0.9870
+		mg[8] = 0.9910
+		mb[8] = 0.7500
+
+		local i: u64 = 0
+		while i < npix do
+			local v: f64 = _clamp01(map_f32[i] as f64)
+			local s: f64 = v * 8.0
+			local idx: u64 = s as u64
+			if idx >= 8 then
+				idx = 7
+			end
+			local frac: f64 = s - (idx as f64)
+			local r: f64 = (mr[idx] as f64) + ((mr[idx + 1] as f64) - (mr[idx] as f64)) * frac
+			local g: f64 = (mg[idx] as f64) + ((mg[idx + 1] as f64) - (mg[idx] as f64)) * frac
+			local b: f64 = (mb[idx] as f64) + ((mb[idx + 1] as f64) - (mb[idx] as f64)) * frac
+
+			local o: u64 = i * 4
+			dst_rgba[o] = (r * 255.0 + 0.5) as u8
+			dst_rgba[o + 1] = (g * 255.0 + 0.5) as u8
+			dst_rgba[o + 2] = (b * 255.0 + 0.5) as u8
+			dst_rgba[o + 3] = 255
+			i = i + 1
+		end
+		return OK
+	end
+
+end

@@ -1,0 +1,2769 @@
+// std/image/geometry.hydro — Layer 1: Edge Geometry, Region Clustering & Annotated Composite
+// Freestanding: zero OS imports, zero syscalls, zero hidden allocation, zero mutable globals.
+// Caller-owned scratch only; arbitrary dimensions guarded by u64 overflow checks.
+// Pin-safe, 6-ABI clean.
+
+module_version 1, 0, 0
+
+import "std/math/f64_bits.asm" as fb
+
+export const OK:           i64 = 0
+export const ERR_INVALID:  i64 = -1
+export const ERR_BUFFER:   i64 = -4
+export const ERR_OVERFLOW: i64 = -5
+
+export struct GeomRect
+	x: u32
+	y: u32
+	w: u32
+	h: u32
+end
+
+const assert(sizeof(GeomRect) == 16)
+const assert(offsetof(GeomRect, x) == 0)
+const assert(offsetof(GeomRect, y) == 4)
+const assert(offsetof(GeomRect, w) == 8)
+const assert(offsetof(GeomRect, h) == 12)
+
+export struct GeomCompareDesc
+	ref_rgba:     *const u8
+	cand_rgba:    *const u8
+	width:        u32
+	height:       u32
+	ref_stride:   u32
+	cand_stride:  u32
+	roi_x:        u32
+	roi_y:        u32
+	roi_w:        u32
+	roi_h:        u32
+	ignore_rects: *const GeomRect
+	ignore_count: u32
+	tolerance:    u32
+end
+
+const assert(sizeof(GeomCompareDesc) == 64)
+const assert(offsetof(GeomCompareDesc, ref_rgba) == 0)
+const assert(offsetof(GeomCompareDesc, cand_rgba) == 8)
+const assert(offsetof(GeomCompareDesc, width) == 16)
+const assert(offsetof(GeomCompareDesc, height) == 20)
+const assert(offsetof(GeomCompareDesc, ref_stride) == 24)
+const assert(offsetof(GeomCompareDesc, cand_stride) == 28)
+const assert(offsetof(GeomCompareDesc, roi_x) == 32)
+const assert(offsetof(GeomCompareDesc, roi_y) == 36)
+const assert(offsetof(GeomCompareDesc, roi_w) == 40)
+const assert(offsetof(GeomCompareDesc, roi_h) == 44)
+const assert(offsetof(GeomCompareDesc, ignore_rects) == 48)
+const assert(offsetof(GeomCompareDesc, ignore_count) == 56)
+const assert(offsetof(GeomCompareDesc, tolerance) == 60)
+
+export struct EdgeCompareResult
+	edge_iou:         f64
+	edge_precision:   f64
+	edge_recall:      f64
+	chamfer_mean_px:  f64
+	chamfer_max_px:   f64
+	mean_h_drift_px:  f64
+	mean_v_drift_px:  f64
+	max_gap_delta_px: f64
+	edge_px_ref:      u64
+	edge_px_cand:     u64
+	h_lines_ref:      u32
+	h_lines_cand:     u32
+	v_lines_ref:      u32
+	v_lines_cand:     u32
+	border_clip_mask: u32
+	truncation_hits:  u32
+end
+
+const assert(sizeof(EdgeCompareResult) == 104)
+const assert(offsetof(EdgeCompareResult, edge_iou) == 0)
+const assert(offsetof(EdgeCompareResult, edge_precision) == 8)
+const assert(offsetof(EdgeCompareResult, edge_recall) == 16)
+const assert(offsetof(EdgeCompareResult, chamfer_mean_px) == 24)
+const assert(offsetof(EdgeCompareResult, chamfer_max_px) == 32)
+const assert(offsetof(EdgeCompareResult, mean_h_drift_px) == 40)
+const assert(offsetof(EdgeCompareResult, mean_v_drift_px) == 48)
+const assert(offsetof(EdgeCompareResult, max_gap_delta_px) == 56)
+const assert(offsetof(EdgeCompareResult, edge_px_ref) == 64)
+const assert(offsetof(EdgeCompareResult, edge_px_cand) == 72)
+const assert(offsetof(EdgeCompareResult, h_lines_ref) == 80)
+const assert(offsetof(EdgeCompareResult, h_lines_cand) == 84)
+const assert(offsetof(EdgeCompareResult, v_lines_ref) == 88)
+const assert(offsetof(EdgeCompareResult, v_lines_cand) == 92)
+const assert(offsetof(EdgeCompareResult, border_clip_mask) == 96)
+const assert(offsetof(EdgeCompareResult, truncation_hits) == 100)
+
+export struct SingleGeomResult
+	edge_density:     f64
+	mean_luma:        f64
+	min_luma:         f64
+	max_luma:         f64
+	contrast_std:     f64
+	tonal_dark_pct:   f64
+	tonal_bright_pct: f64
+	margin_top:       u32
+	margin_bottom:    u32
+	margin_left:      u32
+	margin_right:     u32
+	h_line_count:     u32
+	v_line_count:     u32
+	border_clip_mask: u32
+	truncation_hits:  u32
+	edge_px:          u64
+end
+
+const assert(sizeof(SingleGeomResult) == 96)
+const assert(offsetof(SingleGeomResult, edge_density) == 0)
+const assert(offsetof(SingleGeomResult, mean_luma) == 8)
+const assert(offsetof(SingleGeomResult, min_luma) == 16)
+const assert(offsetof(SingleGeomResult, max_luma) == 24)
+const assert(offsetof(SingleGeomResult, contrast_std) == 32)
+const assert(offsetof(SingleGeomResult, tonal_dark_pct) == 40)
+const assert(offsetof(SingleGeomResult, tonal_bright_pct) == 48)
+const assert(offsetof(SingleGeomResult, margin_top) == 56)
+const assert(offsetof(SingleGeomResult, margin_bottom) == 60)
+const assert(offsetof(SingleGeomResult, margin_left) == 64)
+const assert(offsetof(SingleGeomResult, margin_right) == 68)
+const assert(offsetof(SingleGeomResult, h_line_count) == 72)
+const assert(offsetof(SingleGeomResult, v_line_count) == 76)
+const assert(offsetof(SingleGeomResult, border_clip_mask) == 80)
+const assert(offsetof(SingleGeomResult, truncation_hits) == 84)
+const assert(offsetof(SingleGeomResult, edge_px) == 88)
+
+export struct DiffRegion
+	x:             u32
+	y:             u32
+	w:             u32
+	h:             u32
+	area_px:       u64
+	changed_px:    u64
+	flip_mean:     f64
+	flip_p95:      f64
+	ssim_min:      f64
+	shift_dx:      i32
+	shift_dy:      i32
+	clipped_edges: u32
+	id:            u32
+end
+
+const assert(sizeof(DiffRegion) == 72)
+const assert(offsetof(DiffRegion, x) == 0)
+const assert(offsetof(DiffRegion, y) == 4)
+const assert(offsetof(DiffRegion, w) == 8)
+const assert(offsetof(DiffRegion, h) == 12)
+const assert(offsetof(DiffRegion, area_px) == 16)
+const assert(offsetof(DiffRegion, changed_px) == 24)
+const assert(offsetof(DiffRegion, flip_mean) == 32)
+const assert(offsetof(DiffRegion, flip_p95) == 40)
+const assert(offsetof(DiffRegion, ssim_min) == 48)
+const assert(offsetof(DiffRegion, shift_dx) == 56)
+const assert(offsetof(DiffRegion, shift_dy) == 60)
+const assert(offsetof(DiffRegion, clipped_edges) == 64)
+const assert(offsetof(DiffRegion, id) == 68)
+
+export struct ClusterWork
+	scratch:        *u8
+	scratch_len:    u64
+	flip_map_f32:   *const f32
+	ssim_map_f32:   *const f32
+	out_regions:    *DiffRegion
+	out_cap:        u32
+	merge_pad:      u32
+	thresh_f32:     f32
+	max_shift:      u32
+	total_found:    u32
+	_pad:           u32
+end
+
+const assert(sizeof(ClusterWork) == 64)
+const assert(offsetof(ClusterWork, scratch) == 0)
+const assert(offsetof(ClusterWork, scratch_len) == 8)
+const assert(offsetof(ClusterWork, flip_map_f32) == 16)
+const assert(offsetof(ClusterWork, ssim_map_f32) == 24)
+const assert(offsetof(ClusterWork, out_regions) == 32)
+const assert(offsetof(ClusterWork, out_cap) == 40)
+const assert(offsetof(ClusterWork, merge_pad) == 44)
+const assert(offsetof(ClusterWork, thresh_f32) == 48)
+const assert(offsetof(ClusterWork, max_shift) == 52)
+const assert(offsetof(ClusterWork, total_found) == 56)
+const assert(offsetof(ClusterWork, _pad) == 60)
+
+export struct CompositeDesc
+	ref_rgba:     *const u8
+	cand_rgba:    *const u8
+	heat_rgba:    *const u8
+	regions:      *const DiffRegion
+	dst_rgba:     *u8
+	src_w:        u32
+	src_h:        u32
+	dst_w:        u32
+	dst_h:        u32
+	region_count: u32
+	mode:         u32
+end
+
+const assert(sizeof(CompositeDesc) == 64)
+const assert(offsetof(CompositeDesc, ref_rgba) == 0)
+const assert(offsetof(CompositeDesc, cand_rgba) == 8)
+const assert(offsetof(CompositeDesc, heat_rgba) == 16)
+const assert(offsetof(CompositeDesc, regions) == 24)
+const assert(offsetof(CompositeDesc, dst_rgba) == 32)
+const assert(offsetof(CompositeDesc, src_w) == 40)
+const assert(offsetof(CompositeDesc, src_h) == 44)
+const assert(offsetof(CompositeDesc, dst_w) == 48)
+const assert(offsetof(CompositeDesc, dst_h) == 52)
+const assert(offsetof(CompositeDesc, region_count) == 56)
+const assert(offsetof(CompositeDesc, mode) == 60)
+
+const U64_MAX: u64 = 0xFFFFFFFFFFFFFFFF
+const DIST_INF: u32 = 0x3FFFFFFF
+const EDGE_THR_SQ: f64 = 589824.0
+const STRONG_THR_SQ: f64 = 802816.0
+
+struct _ImgView
+	base:   u64
+	stride: u64
+	w:      u32
+	h:      u32
+end
+
+struct _Prep
+	width:   u32
+	height:  u32
+	rx:      u32
+	ry:      u32
+	rw:      u32
+	rh:      u32
+	rstride: u64
+	cstride: u64
+end
+
+struct _ELayout
+	n:           u64
+	flags_off:   u64
+	a_off:       u64
+	row_ref:     u64
+	row_cand:    u64
+	col_ref:     u64
+	col_cand:    u64
+	hline_ref:   u64
+	hline_cand:  u64
+	vline_ref:   u64
+	vline_cand:  u64
+	total:       u64
+end
+
+struct _CLayout
+	n:          u64
+	kmax:       u64
+	off_labels: u64
+	off_work:   u64
+	off_head:   u64
+	off_next:   u64
+	off_dsu:    u64
+	off_active: u64
+	off_proj:   u64
+	total:      u64
+end
+
+struct _Canvas
+	base: u64
+	w:    u32
+	h:    u32
+end
+
+struct _IRect
+	x0: i64
+	y0: i64
+	x1: i64
+	y1: i64
+end
+
+struct _Resample
+	src_u:  u64
+	src_w:  u32
+	sx0:    u32
+	sy0:    u32
+	sw:     u32
+	sh:     u32
+	dx0:    u32
+	dy0:    u32
+	dw:     u32
+	dh:     u32
+	dst_u:  u64
+	dst_w:  u32
+	dst_h:  u32
+end
+
+struct _PanelMap
+	src_x0: u32
+	src_y0: u32
+	src_w:  u32
+	src_h:  u32
+	dst_x:  u32
+	dst_y:  u32
+	dst_w:  u32
+	dst_h:  u32
+end
+
+region text
+
+	// ------------------------------------------------------------------------
+	// Basic Bit & Math Helpers
+	// ------------------------------------------------------------------------
+
+	function _f64_bits(x: f64): u64
+		local tmp: f64 = x
+		local p: *const u64 = (&tmp) as *const u64
+		return p.*
+	end
+
+	function _bits_f64(b: u64): f64
+		local tmp: u64 = b
+		local p: *const f64 = (&tmp) as *const f64
+		return p.*
+	end
+
+	function _sqrt_f64(x: f64): f64
+		if not (x > 0.0) then
+			return 0.0
+		end
+		return _bits_f64(fb.sqrt(_f64_bits(x)))
+	end
+
+	function _abs_f64(x: f64): f64
+		if x < 0.0 then
+			return -x
+		end
+		return x
+	end
+
+	function _luma_at(base: u64, stride: u64, x: u32, y: u32): f64
+		local off: u64 = (y as u64) * stride + (x as u64) * 4
+		local p: *const u8 = (base + off) as *const u8
+		local r: f64 = p[0] as f64
+		local g: f64 = p[1] as f64
+		local b: f64 = p[2] as f64
+		return 0.2126 * r + 0.7152 * g + 0.0722 * b
+	end
+
+	function _luma_clamped(v: *const _ImgView, x: i64, y: i64): f64
+		local xi: i64 = x
+		local yi: i64 = y
+		if xi < 0 then
+			xi = 0
+		end
+		if yi < 0 then
+			yi = 0
+		end
+		local xm: i64 = (v.w as i64) - 1
+		local ym: i64 = (v.h as i64) - 1
+		if xi > xm then
+			xi = xm
+		end
+		if yi > ym then
+			yi = ym
+		end
+		return _luma_at(v.base, v.stride, xi as u32, yi as u32)
+	end
+
+	function _grad_mag2(v: *const _ImgView, x: u32, y: u32): f64
+		local xi: i64 = x as i64
+		local yi: i64 = y as i64
+		local l00: f64 = _luma_clamped(v, xi - 1, yi - 1)
+		local l01: f64 = _luma_clamped(v, xi, yi - 1)
+		local l02: f64 = _luma_clamped(v, xi + 1, yi - 1)
+		local l10: f64 = _luma_clamped(v, xi - 1, yi)
+		local l12: f64 = _luma_clamped(v, xi + 1, yi)
+		local l20: f64 = _luma_clamped(v, xi - 1, yi + 1)
+		local l21: f64 = _luma_clamped(v, xi, yi + 1)
+		local l22: f64 = _luma_clamped(v, xi + 1, yi + 1)
+		local gx: f64 = 3.0 * (l02 - l00) + 10.0 * (l12 - l10) + 3.0 * (l22 - l20)
+		local gy: f64 = 3.0 * (l20 - l00) + 10.0 * (l21 - l01) + 3.0 * (l22 - l02)
+		return gx * gx + gy * gy
+	end
+
+	function _geom_prep(desc: *const GeomCompareDesc, p: *_Prep): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local w: u32 = desc.width
+		local h: u32 = desc.height
+		if w == 0 or h == 0 then
+			return ERR_INVALID
+		end
+		p.width = w
+		p.height = h
+		local row: u64 = (w as u64) * 4
+		if desc.ref_stride == 0 then
+			if row > 0xFFFFFFFF then
+				return ERR_OVERFLOW
+			end
+			p.rstride = row
+		elseif (desc.ref_stride as u64) < row then
+			return ERR_INVALID
+		else
+			p.rstride = desc.ref_stride as u64
+		end
+		if desc.cand_stride == 0 then
+			if row > 0xFFFFFFFF then
+				return ERR_OVERFLOW
+			end
+			p.cstride = row
+		elseif (desc.cand_stride as u64) < row then
+			return ERR_INVALID
+		else
+			p.cstride = desc.cand_stride as u64
+		end
+		local rx: u32 = desc.roi_x
+		local ry: u32 = desc.roi_y
+		local rw: u32 = desc.roi_w
+		local rh: u32 = desc.roi_h
+		if (rw == 0) ~= (rh == 0) then
+			return ERR_INVALID
+		end
+		if rw == 0 and rh == 0 then
+			rx = 0
+			ry = 0
+			rw = w
+			rh = h
+		else
+			if (rx as u64) + (rw as u64) > (w as u64) then
+				return ERR_INVALID
+			end
+			if (ry as u64) + (rh as u64) > (h as u64) then
+				return ERR_INVALID
+			end
+		end
+		p.rx = rx
+		p.ry = ry
+		p.rw = rw
+		p.rh = rh
+		if desc.ignore_count > 0 and desc.ignore_rects == nil then
+			return ERR_INVALID
+		end
+		return OK
+	end
+
+	function _is_ignored(desc: *const GeomCompareDesc, x: u32, y: u32): bool
+		local cnt: u32 = desc.ignore_count
+		if cnt == 0 then
+			return false
+		end
+		local base: u64 = desc.ignore_rects as u64
+		local i: u32 = 0
+		while i < cnt do
+			local rp: *const GeomRect = (base + (i as u64) * 16) as *const GeomRect
+			local rw: u32 = rp.w
+			local rh: u32 = rp.h
+			if rw > 0 and rh > 0 then
+				local px: u64 = x as u64
+				local py: u64 = y as u64
+				if px >= (rp.x as u64) and px < (rp.x as u64) + (rw as u64) then
+					if py >= (rp.y as u64) and py < (rp.y as u64) + (rh as u64) then
+						return true
+					end
+				end
+			end
+			i += 1
+		end
+		return false
+	end
+
+	function _edge_layout(width: u32, height: u32, lay: *_ELayout): u64
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local n: u64 = w64 * h64
+		lay.n = n
+		if n > (U64_MAX / 5) then
+			return 0
+		end
+		local five: u64 = n * 5
+		if five > (U64_MAX - 3) then
+			return 0
+		end
+		local a: u64 = ((five + 3) / 4) * 4
+		local wh: u64 = w64 + h64
+		if wh > (U64_MAX / 16) then
+			return 0
+		end
+		local extra: u64 = wh * 16
+		if a > (U64_MAX - extra - 8) then
+			return 0
+		end
+		local h4: u64 = h64 * 4
+		local w4: u64 = w64 * 4
+		lay.flags_off = n * 4
+		lay.a_off = a
+		lay.row_ref = a
+		lay.row_cand = a + h4
+		lay.col_ref = a + h4 * 2
+		lay.col_cand = a + h4 * 2 + w4
+		lay.hline_ref = a + h4 * 2 + w4 * 2
+		lay.hline_cand = a + h4 * 3 + w4 * 2
+		lay.vline_ref = a + h4 * 4 + w4 * 2
+		lay.vline_cand = a + h4 * 4 + w4 * 3
+		// +8 bytes base alignment slack so caller may pass any *u8 scratch pointer
+		local total: u64 = a + extra + 8
+		lay.total = total
+		return total
+	end
+
+	export function edge_scratch_size(width: u32, height: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local lay: _ELayout
+		return _edge_layout(width, height, &lay)
+	end
+
+	function _detect_lines(prof: *const u32, length: u32, denom: u32, out_pos: *u32): u32
+		local cnt: u32 = 0
+		local best_idx: u32 = 0
+		local best_val: u32 = 0
+		local in_group: bool = false
+		local last_y: u32 = 0
+		local i: u32 = 0
+		while i < length do
+			local v: u32 = prof[i as usize]
+			local qual: bool = ((v as u64) * 4) >= (denom as u64)
+			if qual then
+				if in_group and (i - last_y) <= 3 then
+					if v > best_val then
+						best_val = v
+						best_idx = i
+					end
+				else
+					if in_group then
+						out_pos[cnt as usize] = best_idx
+						cnt += 1
+					end
+					in_group = true
+					best_idx = i
+					best_val = v
+				end
+				last_y = i
+			end
+			i += 1
+		end
+		if in_group then
+			out_pos[cnt as usize] = best_idx
+			cnt += 1
+		end
+		return cnt
+	end
+
+	function _line_drift(a: *const u32, na: u32, b: *const u32, nb: u32): f64
+		if na == 0 or nb == 0 then
+			return 0.0
+		end
+		local total: f64 = 0.0
+		local i: u32 = 0
+		while i < na do
+			local va: i64 = a[i as usize] as i64
+			local best: i64 = 0x7FFFFFFFFFFFFFFF
+			local j: u32 = 0
+			while j < nb do
+				local vb: i64 = b[j as usize] as i64
+				local d: i64 = va - vb
+				if d < 0 then
+					d = -d
+				end
+				if d < best then
+					best = d
+				end
+				j += 1
+			end
+			total += best as f64
+			i += 1
+		end
+		local k: u32 = 0
+		while k < nb do
+			local vb: i64 = b[k as usize] as i64
+			local best: i64 = 0x7FFFFFFFFFFFFFFF
+			local j: u32 = 0
+			while j < na do
+				local va: i64 = a[j as usize] as i64
+				local d: i64 = va - vb
+				if d < 0 then
+					d = -d
+				end
+				if d < best then
+					best = d
+				end
+				j += 1
+			end
+			total += best as f64
+			k += 1
+		end
+		return total / ((na as u64 + nb as u64) as f64)
+	end
+
+	function _max_gap_delta(a: *const u32, na: u32, b: *const u32, nb: u32): f64
+		local ga: u32 = 0
+		if na > 1 then
+			ga = na - 1
+		end
+		local gb: u32 = 0
+		if nb > 1 then
+			gb = nb - 1
+		end
+		local m: u32 = ga
+		if gb > m then
+			m = gb
+		end
+		local best: f64 = 0.0
+		local i: u32 = 0
+		while i < m do
+			local d1: i64 = 0
+			if i < ga then
+				d1 = (a[(i + 1) as usize] as i64) - (a[i as usize] as i64)
+			end
+			local d2: i64 = 0
+			if i < gb then
+				d2 = (b[(i + 1) as usize] as i64) - (b[i as usize] as i64)
+			end
+			local dd: i64 = d1 - d2
+			if dd < 0 then
+				dd = -dd
+			end
+			if (dd as f64) > best then
+				best = dd as f64
+			end
+			i += 1
+		end
+		return best
+	end
+
+	function _sat_add(d: u32, c: u32): u32
+		if d >= DIST_INF then
+			return DIST_INF
+		end
+		if d > (DIST_INF - c) then
+			return DIST_INF
+		end
+		return d + c
+	end
+
+	function _chamfer(dist: *u32, flags: *const u8, dims: u64, bits: u32): (f64, f64)
+		local w: u32 = (dims & 0xFFFFFFFF) as u32
+		local h: u32 = (dims >> 32) as u32
+		local src_bit: u32 = bits & 0xFF
+		local dst_bit: u32 = (bits >> 8) & 0xFF
+		local n: u64 = (w as u64) * (h as u64)
+		local i: u64 = 0
+		while i < n do
+			local f: u8 = flags[i]
+			if ((f as u32) & src_bit) ~= 0 then
+				dist[i] = 0
+			else
+				dist[i] = DIST_INF
+			end
+			i += 1
+		end
+		local w64: u64 = w as u64
+		local y: u64 = 0
+		while y < (h as u64) do
+			local x: u64 = 0
+			while x < w64 do
+				local idx: u64 = y * w64 + x
+				local d: u32 = dist[idx]
+				if d ~= 0 then
+					if x > 0 then
+						local c: u32 = _sat_add(dist[idx - 1], 3)
+						if c < d then d = c end
+					end
+					if y > 0 then
+						local c: u32 = _sat_add(dist[idx - w64], 3)
+						if c < d then d = c end
+						if x > 0 then
+							local c2: u32 = _sat_add(dist[idx - w64 - 1], 4)
+							if c2 < d then d = c2 end
+						end
+						if x + 1 < w64 then
+							local c3: u32 = _sat_add(dist[idx - w64 + 1], 4)
+							if c3 < d then d = c3 end
+						end
+					end
+					dist[idx] = d
+				end
+				x += 1
+			end
+			y += 1
+		end
+		local yy: i64 = (h as i64) - 1
+		while yy >= 0 do
+			local xx: i64 = (w as i64) - 1
+			while xx >= 0 do
+				local idx: u64 = (yy as u64) * w64 + (xx as u64)
+				local d: u32 = dist[idx]
+				if d ~= 0 then
+					local x64: u64 = xx as u64
+					local y64: u64 = yy as u64
+					if x64 + 1 < w64 then
+						local c: u32 = _sat_add(dist[idx + 1], 3)
+						if c < d then d = c end
+					end
+					if y64 + 1 < (h as u64) then
+						local c: u32 = _sat_add(dist[idx + w64], 3)
+						if c < d then d = c end
+						if x64 > 0 then
+							local c2: u32 = _sat_add(dist[idx + w64 - 1], 4)
+							if c2 < d then d = c2 end
+						end
+						if x64 + 1 < w64 then
+							local c3: u32 = _sat_add(dist[idx + w64 + 1], 4)
+							if c3 < d then d = c3 end
+						end
+					end
+					dist[idx] = d
+				end
+				xx -= 1
+			end
+			yy -= 1
+		end
+		local sumd: f64 = 0.0
+		local maxd: u32 = 0
+		local j: u64 = 0
+		while j < n do
+			local f: u8 = flags[j]
+			if ((f as u32) & dst_bit) ~= 0 then
+				local dd: u32 = dist[j]
+				sumd += (dd as f64) / 3.0
+				if dd > maxd then
+					maxd = dd
+				end
+			end
+			j += 1
+		end
+		return sumd, (maxd as f64) / 3.0
+	end
+
+	function _border_eval(flags: *const u8, dims: u64, roi: *const GeomRect, mode: u32): (u32, u32)
+		local fw: u64 = dims & 0xFFFFFFFF
+		local rx: u32 = roi.x
+		local ry: u32 = roi.y
+		local rw: u32 = roi.w
+		local rh: u32 = roi.h
+		local mask: u32 = 0
+		local trunc: u32 = 0
+		local side: u32 = 0
+		local one: u32 = 1
+		while side < 4 do
+			local len: u32 = rw
+			local dcount: u32 = 0
+			if rh > 1 then
+				dcount = 2
+			else
+				dcount = 1
+			end
+			if side == 2 or side == 3 then
+				len = rh
+				if rw > 1 then
+					dcount = 2
+				else
+					dcount = 1
+				end
+			end
+			local total: u64 = (len as u64) * (dcount as u64)
+			local c_ref: u64 = 0
+			local c_cand: u64 = 0
+			local runs: u32 = 0
+			local prev_extra: bool = false
+			if len > 0 then
+				local t: u32 = 0
+				while t < len do
+					local pos_ref: bool = false
+					local pos_cand: bool = false
+					local k: u32 = 0
+					while k < dcount do
+						local x: u32 = rx
+						local y: u32 = ry
+						if side == 0 then
+							x = rx + t
+							y = ry + k
+						elseif side == 1 then
+							x = rx + t
+							y = ry + rh - 1 - k
+						elseif side == 2 then
+							x = rx + k
+							y = ry + t
+						else
+							x = rx + rw - 1 - k
+							y = ry + t
+						end
+						local f: u32 = flags[(y as u64) * fw + (x as u64)] as u32
+						if (f & 4) ~= 0 then
+							pos_ref = true
+							c_ref += 1
+						end
+						if mode == 0 then
+							if (f & 8) ~= 0 then
+								pos_cand = true
+								c_cand += 1
+							end
+						else
+							if (f & 4) ~= 0 then
+								pos_cand = true
+								c_cand += 1
+							end
+						end
+						k += 1
+					end
+					local extra: bool = pos_cand and not pos_ref
+					if mode ~= 0 then
+						extra = pos_cand
+					end
+					if extra then
+						if not prev_extra then
+							runs += 1
+						end
+						prev_extra = true
+					else
+						prev_extra = false
+					end
+					t += 1
+				end
+			end
+			if total > 0 then
+				if mode == 0 then
+					if c_cand * 100 > total * 3 and c_cand > c_ref * 2 then
+						mask |= one << side
+					end
+				else
+					if c_cand * 100 > total * 3 then
+						mask |= one << side
+					end
+				end
+			end
+			trunc += runs
+			side += 1
+		end
+		return mask, trunc
+	end
+
+	// ------------------------------------------------------------------------
+	// Edge Compare & Single Geometry Analysis
+	// ------------------------------------------------------------------------
+
+	export function edge_compare(desc: *const GeomCompareDesc, scratch: *u8, scratch_len: u64, out: *EdgeCompareResult): i64
+		if desc == nil or out == nil then
+			return ERR_INVALID
+		end
+		local prep: _Prep
+		local rc: i64 = _geom_prep(desc, &prep)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.ref_rgba == nil or desc.cand_rgba == nil then
+			return ERR_BUFFER
+		end
+		local lay: _ELayout
+		local req: u64 = _edge_layout(prep.width, prep.height, &lay)
+		if req == 0 then
+			return ERR_OVERFLOW
+		end
+		if scratch == nil or scratch_len < req then
+			return ERR_BUFFER
+		end
+		local su: u64 = ((scratch as u64) + 7) & (U64_MAX - 7)
+		local flags_u: u64 = su + lay.flags_off
+		local flags: *u8 = flags_u as *u8
+		local dist: *u32 = su as *u32
+		local row_ref: *u32 = (su + lay.row_ref) as *u32
+		local row_cand: *u32 = (su + lay.row_cand) as *u32
+		local col_ref: *u32 = (su + lay.col_ref) as *u32
+		local col_cand: *u32 = (su + lay.col_cand) as *u32
+		local hline_ref: *u32 = (su + lay.hline_ref) as *u32
+		local hline_cand: *u32 = (su + lay.hline_cand) as *u32
+		local vline_ref: *u32 = (su + lay.vline_ref) as *u32
+		local vline_cand: *u32 = (su + lay.vline_cand) as *u32
+		local n: u64 = lay.n
+		local i: u64 = 0
+		while i < n do
+			flags[i] = 0
+			i += 1
+		end
+		local rx: u32 = prep.rx
+		local ry: u32 = prep.ry
+		local rw: u32 = prep.rw
+		local rh: u32 = prep.rh
+		local j: u32 = 0
+		while j < rh do
+			row_ref[j as usize] = 0
+			row_cand[j as usize] = 0
+			j += 1
+		end
+		j = 0
+		while j < rw do
+			col_ref[j as usize] = 0
+			col_cand[j as usize] = 0
+			j += 1
+		end
+		local rvw: _ImgView
+		rvw.base = desc.ref_rgba as u64
+		rvw.stride = prep.rstride
+		rvw.w = prep.width
+		rvw.h = prep.height
+		local cvw: _ImgView
+		cvw.base = desc.cand_rgba as u64
+		cvw.stride = prep.cstride
+		cvw.w = prep.width
+		cvw.h = prep.height
+		local ref_count: u64 = 0
+		local cand_count: u64 = 0
+		local inter_count: u64 = 0
+		local w64: u64 = prep.width as u64
+		local y33: u32 = ry
+		local yend: u32 = ry + rh
+		while y33 < yend do
+			local x33: u32 = rx
+			local xend: u32 = rx + rw
+			local yl: u32 = y33 - ry
+			while x33 < xend do
+				local skip: bool = _is_ignored(desc, x33, y33)
+				local idx: u64 = (y33 as u64) * w64 + (x33 as u64)
+				if not skip then
+					local mr: f64 = _grad_mag2(&rvw, x33, y33)
+					local mc: f64 = _grad_mag2(&cvw, x33, y33)
+					local refe: bool = mr >= EDGE_THR_SQ
+					local cande: bool = mc >= EDGE_THR_SQ
+					local refs: bool = mr >= STRONG_THR_SQ
+					local cands: bool = mc >= STRONG_THR_SQ
+					local f: u32 = 16
+					if refe then
+						f |= 1
+						ref_count += 1
+						row_ref[yl as usize] = row_ref[yl as usize] + 1
+						col_ref[(x33 - rx) as usize] = col_ref[(x33 - rx) as usize] + 1
+					end
+					if cande then
+						f |= 2
+						cand_count += 1
+						row_cand[yl as usize] = row_cand[yl as usize] + 1
+						col_cand[(x33 - rx) as usize] = col_cand[(x33 - rx) as usize] + 1
+					end
+					if refs then
+						f |= 4
+					end
+					if cands then
+						f |= 8
+					end
+					if refe and cande then
+						inter_count += 1
+					end
+					flags[idx] = f as u8
+				end
+				x33 += 1
+			end
+			y33 += 1
+		end
+
+		local h_lines_ref: u32 = _detect_lines(row_ref, rh, rw, hline_ref)
+		local h_lines_cand: u32 = _detect_lines(row_cand, rh, rw, hline_cand)
+		local v_lines_ref: u32 = _detect_lines(col_ref, rw, rh, vline_ref)
+		local v_lines_cand: u32 = _detect_lines(col_cand, rw, rh, vline_cand)
+
+		local union_c: u64 = ref_count + cand_count - inter_count
+		local iou: f64 = 0.0
+		local prec: f64 = 0.0
+		local rec: f64 = 0.0
+		if ref_count == 0 and cand_count == 0 then
+			iou = 1.0
+			prec = 1.0
+			rec = 1.0
+		else
+			if union_c > 0 then
+				iou = (inter_count as f64) / (union_c as f64)
+			end
+			if cand_count > 0 then
+				prec = (inter_count as f64) / (cand_count as f64)
+			end
+			if ref_count > 0 then
+				rec = (inter_count as f64) / (ref_count as f64)
+			end
+		end
+
+		local cm_mean: f64 = 0.0
+		local cm_max: f64 = 0.0
+		if ref_count > 0 and cand_count > 0 then
+			local dims_pack: u64 = (prep.width as u64) | ((prep.height as u64) << 32)
+			local c2r_sum, c2r_max = _chamfer(dist, flags, dims_pack, ((1 as u32) | ((2 as u32) << 8)))
+			local r2c_sum, r2c_max = _chamfer(dist, flags, dims_pack, ((2 as u32) | ((1 as u32) << 8)))
+			local m_c2r: f64 = c2r_sum / (cand_count as f64)
+			local m_r2c: f64 = r2c_sum / (ref_count as f64)
+			cm_mean = 0.5 * (m_c2r + m_r2c)
+			cm_max = c2r_max
+			if r2c_max > cm_max then
+				cm_max = r2c_max
+			end
+		end
+
+		local mh: f64 = _line_drift(hline_ref, h_lines_ref, hline_cand, h_lines_cand)
+		local mv: f64 = _line_drift(vline_ref, v_lines_ref, vline_cand, v_lines_cand)
+		local gh: f64 = _max_gap_delta(hline_ref, h_lines_ref, hline_cand, h_lines_cand)
+		local gv: f64 = _max_gap_delta(vline_ref, v_lines_ref, vline_cand, v_lines_cand)
+		local mg: f64 = gh
+		if gv > mg then
+			mg = gv
+		end
+
+		local roi: GeomRect
+		roi.x = rx
+		roi.y = ry
+		roi.w = rw
+		roi.h = rh
+		local dims_pack: u64 = (prep.width as u64) | ((prep.height as u64) << 32)
+		local mask, trunc = _border_eval(flags, dims_pack, &roi, 0)
+
+		out.edge_iou = iou
+		out.edge_precision = prec
+		out.edge_recall = rec
+		out.chamfer_mean_px = cm_mean
+		out.chamfer_max_px = cm_max
+		out.mean_h_drift_px = mh
+		out.mean_v_drift_px = mv
+		out.max_gap_delta_px = mg
+		out.edge_px_ref = ref_count
+		out.edge_px_cand = cand_count
+		out.h_lines_ref = h_lines_ref
+		out.h_lines_cand = h_lines_cand
+		out.v_lines_ref = v_lines_ref
+		out.v_lines_cand = v_lines_cand
+		out.border_clip_mask = mask
+		out.truncation_hits = trunc
+		return OK
+	end
+
+	export function edge_analyze_single(desc: *const GeomCompareDesc, scratch: *u8, scratch_len: u64, out: *SingleGeomResult): i64
+		if desc == nil or out == nil then
+			return ERR_INVALID
+		end
+		local prep: _Prep
+		local rc: i64 = _geom_prep(desc, &prep)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.ref_rgba == nil then
+			return ERR_BUFFER
+		end
+		local lay: _ELayout
+		local req: u64 = _edge_layout(prep.width, prep.height, &lay)
+		if req == 0 then
+			return ERR_OVERFLOW
+		end
+		if scratch == nil or scratch_len < req then
+			return ERR_BUFFER
+		end
+		local su: u64 = ((scratch as u64) + 7) & (U64_MAX - 7)
+		local flags: *u8 = (su + lay.flags_off) as *u8
+		local row_ref: *u32 = (su + lay.row_ref) as *u32
+		local col_ref: *u32 = (su + lay.col_ref) as *u32
+		local hline_ref: *u32 = (su + lay.hline_ref) as *u32
+		local vline_ref: *u32 = (su + lay.vline_ref) as *u32
+		local n: u64 = lay.n
+		local i: u64 = 0
+		while i < n do
+			flags[i] = 0
+			i += 1
+		end
+		local rx: u32 = prep.rx
+		local ry: u32 = prep.ry
+		local rw: u32 = prep.rw
+		local rh: u32 = prep.rh
+		local j: u32 = 0
+		while j < rh do
+			row_ref[j as usize] = 0
+			j += 1
+		end
+		j = 0
+		while j < rw do
+			col_ref[j as usize] = 0
+			j += 1
+		end
+		local rvw: _ImgView
+		rvw.base = desc.ref_rgba as u64
+		rvw.stride = prep.rstride
+		rvw.w = prep.width
+		rvw.h = prep.height
+		local ref_u: u64 = desc.ref_rgba as u64
+		local rs: u64 = prep.rstride
+
+		local corner_l: f64 = _luma_at(ref_u, rs, rx, ry)
+		local margin_top: u32 = rh
+		local found: bool = false
+		local ly: u32 = 0
+		while ly < rh and not found do
+			local lx: u32 = 0
+			while lx < rw do
+				local lv: f64 = _luma_at(ref_u, rs, rx + lx, ry + ly)
+				if _abs_f64(lv - corner_l) > 8.0 then
+					found = true
+					margin_top = ly
+				end
+				lx += 1
+			end
+			ly += 1
+		end
+		local margin_bottom: u32 = rh
+		found = false
+		ly = 0
+		while ly < rh and not found do
+			local yy: u32 = ry + rh - 1 - ly
+			local lx: u32 = 0
+			while lx < rw do
+				local lv: f64 = _luma_at(ref_u, rs, rx + lx, yy)
+				if _abs_f64(lv - corner_l) > 8.0 then
+					found = true
+					margin_bottom = ly
+				end
+				lx += 1
+			end
+			ly += 1
+		end
+		local margin_left: u32 = rw
+		found = false
+		local lx2: u32 = 0
+		while lx2 < rw and not found do
+			local ly2: u32 = 0
+			while ly2 < rh do
+				local lv: f64 = _luma_at(ref_u, rs, rx + lx2, ry + ly2)
+				if _abs_f64(lv - corner_l) > 8.0 then
+					found = true
+					margin_left = lx2
+				end
+				ly2 += 1
+			end
+			lx2 += 1
+		end
+		local margin_right: u32 = rw
+		found = false
+		lx2 = 0
+		while lx2 < rw and not found do
+			local xx: u32 = rx + rw - 1 - lx2
+			local ly2: u32 = 0
+			while ly2 < rh do
+				local lv: f64 = _luma_at(ref_u, rs, xx, ry + ly2)
+				if _abs_f64(lv - corner_l) > 8.0 then
+					found = true
+					margin_right = lx2
+				end
+				ly2 += 1
+			end
+			lx2 += 1
+		end
+
+		local total_px: u64 = 0
+		local edge_count: u64 = 0
+		local dark_count: u64 = 0
+		local bright_count: u64 = 0
+		local sum_l: f64 = 0.0
+		local sum_l2: f64 = 0.0
+		local min_l: f64 = 255.0
+		local max_l: f64 = 0.0
+		local w64: u64 = prep.width as u64
+		local y33: u32 = ry
+		local yend: u32 = ry + rh
+		while y33 < yend do
+			local x33: u32 = rx
+			local xend: u32 = rx + rw
+			local yl: u32 = y33 - ry
+			while x33 < xend do
+				if not _is_ignored(desc, x33, y33) then
+					local idx: u64 = (y33 as u64) * w64 + (x33 as u64)
+					local lv: f64 = _luma_at(ref_u, rs, x33, y33)
+					sum_l += lv
+					sum_l2 += lv * lv
+					if lv < min_l then
+						min_l = lv
+					end
+					if lv > max_l then
+						max_l = lv
+					end
+					if lv <= 1.0 then
+						dark_count += 1
+					end
+					if lv >= 254.0 then
+						bright_count += 1
+					end
+					local m2: f64 = _grad_mag2(&rvw, x33, y33)
+					local f: u32 = 16
+					if m2 >= EDGE_THR_SQ then
+						f |= 1
+						edge_count += 1
+						row_ref[yl as usize] = row_ref[yl as usize] + 1
+						col_ref[(x33 - rx) as usize] = col_ref[(x33 - rx) as usize] + 1
+					end
+					if m2 >= STRONG_THR_SQ then
+						f |= 4
+					end
+					flags[idx] = f as u8
+					total_px += 1
+				end
+				x33 += 1
+			end
+			y33 += 1
+		end
+		local mean_l: f64 = 0.0
+		local var_l: f64 = 0.0
+		if total_px > 0 then
+			mean_l = sum_l / (total_px as f64)
+			var_l = (sum_l2 / (total_px as f64)) - (mean_l * mean_l)
+		else
+			min_l = 0.0
+		end
+		if not (var_l > 0.0) then
+			var_l = 0.0
+		end
+		local std_l: f64 = _sqrt_f64(var_l)
+		local h_lines: u32 = _detect_lines(row_ref, rh, rw, hline_ref)
+		local v_lines: u32 = _detect_lines(col_ref, rw, rh, vline_ref)
+		local roi: GeomRect
+		roi.x = rx
+		roi.y = ry
+		roi.w = rw
+		roi.h = rh
+		local dims_pack: u64 = (prep.width as u64) | ((prep.height as u64) << 32)
+		local mask, trunc = _border_eval(flags, dims_pack, &roi, 1)
+
+		if total_px > 0 then
+			out.edge_density = (edge_count as f64) / (total_px as f64)
+			out.tonal_dark_pct = (dark_count as f64) * 100.0 / (total_px as f64)
+			out.tonal_bright_pct = (bright_count as f64) * 100.0 / (total_px as f64)
+		else
+			out.edge_density = 0.0
+			out.tonal_dark_pct = 0.0
+			out.tonal_bright_pct = 0.0
+		end
+		out.mean_luma = mean_l
+		out.min_luma = min_l
+		out.max_luma = max_l
+		out.contrast_std = std_l
+		out.margin_top = margin_top
+		out.margin_bottom = margin_bottom
+		out.margin_left = margin_left
+		out.margin_right = margin_right
+		out.h_line_count = h_lines
+		out.v_line_count = v_lines
+		out.border_clip_mask = mask
+		out.truncation_hits = trunc
+		out.edge_px = edge_count
+		return OK
+	end
+
+	// ------------------------------------------------------------------------
+	// Region Clustering (Dilation + Union-Find CCL + Box Merge + Stats)
+	// ------------------------------------------------------------------------
+
+	function _cluster_layout(width: u32, height: u32, lay: *_CLayout): u64
+		local w64: u64 = width as u64
+		local h64: u64 = height as u64
+		local n: u64 = w64 * h64
+		lay.n = n
+		if n > (U64_MAX / 4) then
+			return 0
+		end
+		// Exact upper bound for 4-connected components + 1-based indexing even with ignore_rects fragmentation
+		local kmax: u64 = n / 2 + 2
+		lay.kmax = kmax
+		local two_n: u64 = n * 2
+		if two_n > (U64_MAX - 3) then
+			return 0
+		end
+		local off_labels: u64 = ((two_n + 3) / 4) * 4
+		local labels_size: u64 = n * 4
+		if off_labels > (U64_MAX - labels_size) then
+			return 0
+		end
+		local off_work: u64 = off_labels + labels_size
+		if kmax > (U64_MAX / 16) then
+			return 0
+		end
+		local work_size: u64 = kmax * 16
+		if off_work > (U64_MAX - work_size) then
+			return 0
+		end
+		local off_head: u64 = off_work + work_size
+		lay.off_labels = off_labels
+		lay.off_work = off_work
+		lay.off_head = off_head
+		if h64 > (U64_MAX / 4) then
+			return 0
+		end
+		local head_size: u64 = h64 * 4
+		if off_head > (U64_MAX - head_size) then
+			return 0
+		end
+		local off_next: u64 = off_head + head_size
+		lay.off_next = off_next
+		if kmax > (U64_MAX / 4) then
+			return 0
+		end
+		local k4: u64 = kmax * 4
+		if k4 > (U64_MAX / 3) then
+			return 0
+		end
+		local three_k4: u64 = k4 * 3
+		if off_next > (U64_MAX - three_k4) then
+			return 0
+		end
+		local off_dsu: u64 = off_next + k4
+		local off_active: u64 = off_dsu + k4
+		local end_extra: u64 = off_active + k4
+		lay.off_dsu = off_dsu
+		lay.off_active = off_active
+		if end_extra > (U64_MAX - 7) then
+			return 0
+		end
+		local off_proj: u64 = ((end_extra + 7) / 8) * 8
+		lay.off_proj = off_proj
+		local wh: u64 = w64 + h64
+		if wh > (U64_MAX / 16) then
+			return 0
+		end
+		local proj_size: u64 = wh * 16
+		if off_proj > (U64_MAX - proj_size - 8) then
+			return 0
+		end
+		local total: u64 = off_proj + proj_size + 8
+		lay.total = total
+		return total
+	end
+
+	export function cluster_scratch_size(width: u32, height: u32): u64
+		if width == 0 or height == 0 then
+			return 0
+		end
+		local lay: _CLayout
+		return _cluster_layout(width, height, &lay)
+	end
+
+	function _uf_find(parent: *u32, a_in: u32): u32
+		local a: u32 = a_in
+		local r: u32 = a
+		while parent[r as usize] ~= r do
+			r = parent[r as usize]
+		end
+		while parent[a as usize] ~= a do
+			local nxt: u32 = parent[a as usize]
+			parent[a as usize] = r
+			a = nxt
+		end
+		return r
+	end
+
+	function _dsu_union(parent: *u32, a: u32, b: u32)
+		local ra: u32 = _uf_find(parent, a)
+		local rb: u32 = _uf_find(parent, b)
+		if ra == rb then
+			return
+		end
+		if ra < rb then
+			parent[rb as usize] = ra
+		else
+			parent[ra as usize] = rb
+		end
+	end
+
+	function _sift_down(arr: *u32, root_in: u64, size: u64, bx0: *const u32)
+		local root: u64 = root_in
+		local done: bool = false
+		while not done do
+			local child: u64 = root * 2 + 1
+			if child >= size then
+				done = true
+			else
+				local swap_idx: u64 = root
+				local cval: u32 = arr[child as usize]
+				local sval: u32 = arr[swap_idx as usize]
+				if bx0[cval as usize] > bx0[sval as usize] then
+					swap_idx = child
+				end
+				local child2: u64 = child + 1
+				if child2 < size then
+					local c2val: u32 = arr[child2 as usize]
+					local sv2: u32 = arr[swap_idx as usize]
+					if bx0[c2val as usize] > bx0[sv2 as usize] then
+						swap_idx = child2
+					end
+				end
+				if swap_idx == root then
+					done = true
+				else
+					local tmp: u32 = arr[root as usize]
+					arr[root as usize] = arr[swap_idx as usize]
+					arr[swap_idx as usize] = tmp
+					root = swap_idx
+				end
+			end
+		end
+	end
+
+	function _heapsort_x0(arr: *u32, m: u64, bx0: *const u32)
+		if m < 2 then
+			return
+		end
+		local start: i64 = (m / 2) as i64 - 1
+		while start >= 0 do
+			_sift_down(arr, start as u64, m, bx0)
+			start -= 1
+		end
+		local e: u64 = m - 1
+		while e > 0 do
+			local t0: u32 = arr[0]
+			arr[0] = arr[e as usize]
+			arr[e as usize] = t0
+			_sift_down(arr, 0, e, bx0)
+			e -= 1
+		end
+	end
+
+	function _reg_at(base_u: u64, idx: u32): *DiffRegion
+		return (base_u + (idx as u64) * 72) as *DiffRegion
+	end
+
+	function _copy_region(dst: *DiffRegion, src: *const DiffRegion)
+		dst.x = src.x
+		dst.y = src.y
+		dst.w = src.w
+		dst.h = src.h
+		dst.area_px = src.area_px
+		dst.changed_px = src.changed_px
+		dst.flip_mean = src.flip_mean
+		dst.flip_p95 = src.flip_p95
+		dst.ssim_min = src.ssim_min
+		dst.shift_dx = src.shift_dx
+		dst.shift_dy = src.shift_dy
+		dst.clipped_edges = src.clipped_edges
+		dst.id = src.id
+	end
+
+	function _swap_region(a: *DiffRegion, b: *DiffRegion)
+		local tx: u32 = a.x; a.x = b.x; b.x = tx
+		local ty: u32 = a.y; a.y = b.y; b.y = ty
+		local tw: u32 = a.w; a.w = b.w; b.w = tw
+		local th: u32 = a.h; a.h = b.h; b.h = th
+		local ta: u64 = a.area_px; a.area_px = b.area_px; b.area_px = ta
+		local tc: u64 = a.changed_px; a.changed_px = b.changed_px; b.changed_px = tc
+		local tfm: f64 = a.flip_mean; a.flip_mean = b.flip_mean; b.flip_mean = tfm
+		local tfp: f64 = a.flip_p95; a.flip_p95 = b.flip_p95; b.flip_p95 = tfp
+		local tsm: f64 = a.ssim_min; a.ssim_min = b.ssim_min; b.ssim_min = tsm
+		local tdx: i32 = a.shift_dx; a.shift_dx = b.shift_dx; b.shift_dx = tdx
+		local tdy: i32 = a.shift_dy; a.shift_dy = b.shift_dy; b.shift_dy = tdy
+		local tce: u32 = a.clipped_edges; a.clipped_edges = b.clipped_edges; b.clipped_edges = tce
+		local tid: u32 = a.id; a.id = b.id; b.id = tid
+	end
+
+	function _region_sev(r: *const DiffRegion): f64
+		return (r.changed_px as f64) * (1.0 + r.flip_p95)
+	end
+
+	function _insert_region(out: *DiffRegion, count_in: u32, cap: u32, rec: *const DiffRegion): u32
+		if cap == 0 then
+			return 0
+		end
+		local count: u32 = count_in
+		local pos: u32 = 0
+		local sv: f64 = _region_sev(rec)
+		local out_u: u64 = out as u64
+		if count < cap then
+			local dp: *DiffRegion = _reg_at(out_u, count)
+			_copy_region(dp, rec)
+			count = count + 1
+			pos = count - 1
+		else
+			local lastp: *DiffRegion = _reg_at(out_u, cap - 1)
+			if sv <= _region_sev(lastp) then
+				return count
+			end
+			_copy_region(lastp, rec)
+			count = cap
+			pos = cap - 1
+		end
+		while pos > 0 do
+			local p0: *DiffRegion = _reg_at(out_u, pos)
+			local p1: *DiffRegion = _reg_at(out_u, pos - 1)
+			if _region_sev(p0) > _region_sev(p1) then
+				_swap_region(p0, p1)
+				pos -= 1
+			else
+				break
+			end
+		end
+		return count
+	end
+
+	function _proj_corr(a: *const f64, b: *const f64, length: u32, shift: i64): f64
+		local len: i64 = length as i64
+		local s: i64 = shift
+		local start: i64 = 0
+		if s < 0 then
+			start = -s
+		end
+		local endx: i64 = len - 1
+		if s > 0 then
+			endx = len - 1 - s
+		end
+		if endx < start then
+			return 0.0
+		end
+		local n: i64 = endx - start + 1
+		local sr: f64 = 0.0
+		local sc: f64 = 0.0
+		local srr: f64 = 0.0
+		local scc: f64 = 0.0
+		local sxc: f64 = 0.0
+		local x: i64 = start
+		while x <= endx do
+			local y: i64 = x + s
+			local va: f64 = a[x as usize]
+			local vb: f64 = b[y as usize]
+			sr += va
+			sc += vb
+			srr += va * va
+			scc += vb * vb
+			sxc += va * vb
+			x += 1
+		end
+		local nf: f64 = n as f64
+		local num: f64 = nf * sxc - sr * sc
+		local da: f64 = nf * srr - sr * sr
+		local db: f64 = nf * scc - sc * sc
+		local eps_a: f64 = sr * sr * 1.0e-12
+		local eps_b: f64 = sc * sc * 1.0e-12
+		if not (da > eps_a) or not (db > eps_b) then
+			return 0.0
+		end
+		local den: f64 = _sqrt_f64(da * db)
+		if not (den > 0.0) then
+			return 0.0
+		end
+		return num / den
+	end
+
+	function _proj_shift(a: *const f64, b: *const f64, length: u32, max_shift: u32): i32
+		if length < 2 then
+			return 0
+		end
+		local lim: u32 = max_shift
+		if lim >= length then
+			lim = length - 1
+		end
+		if lim > 0x7FFFFFFF then
+			lim = 0x7FFFFFFF
+		end
+		local base: f64 = _proj_corr(a, b, length, 0)
+		local best: f64 = base
+		local best_s: i32 = 0
+		local d: u32 = 1
+		while d <= lim do
+			local di: i64 = d as i64
+			local cp: f64 = _proj_corr(a, b, length, di)
+			if cp > best then
+				best = cp
+				best_s = d as i32
+			end
+			local cm: f64 = _proj_corr(a, b, length, -di)
+			if cm > best then
+				best = cm
+				best_s = -(d as i32)
+			end
+			d += 1
+		end
+		if not (best > base) then
+			return 0
+		end
+		return best_s
+	end
+
+	export function cluster_regions(desc: *const GeomCompareDesc, work: *ClusterWork): i64
+		if desc == nil or work == nil then
+			return ERR_INVALID
+		end
+		local prep: _Prep
+		local rc: i64 = _geom_prep(desc, &prep)
+		if rc ~= OK then
+			return rc
+		end
+		if desc.ref_rgba == nil or desc.cand_rgba == nil then
+			return ERR_BUFFER
+		end
+		local out_cap: u32 = work.out_cap
+		local out_regions: *DiffRegion = work.out_regions
+		if out_cap > 0 and out_regions == nil then
+			return ERR_BUFFER
+		end
+		local lay: _CLayout
+		local req: u64 = _cluster_layout(prep.width, prep.height, &lay)
+		if req == 0 then
+			return ERR_OVERFLOW
+		end
+		local scratch: *u8 = work.scratch
+		if scratch == nil or work.scratch_len < req then
+			return ERR_BUFFER
+		end
+		local su: u64 = ((scratch as u64) + 7) & (U64_MAX - 7)
+		local n: u64 = lay.n
+		local width: u32 = prep.width
+		local height: u32 = prep.height
+		local w64: u64 = width as u64
+		local rx: u32 = prep.rx
+		local ry: u32 = prep.ry
+		local rw: u32 = prep.rw
+		local rh: u32 = prep.rh
+		local merge_pad: u32 = work.merge_pad
+		if merge_pad == 0 then
+			merge_pad = 8
+		end
+		local thresh: f32 = work.thresh_f32
+		if not (thresh > 0.0) then
+			thresh = 0.12
+		end
+		local max_shift: u32 = work.max_shift
+		if max_shift == 0 then
+			max_shift = 24
+		end
+		local orig: *u8 = su as *u8
+		local dil: *u8 = (su + n) as *u8
+		local labels: *u32 = (su + lay.off_labels) as *u32
+		local i: u64 = 0
+		while i < n do
+			orig[i] = 0
+			i += 1
+		end
+
+		// Mark active pixels within ROI, outside ignore rects.
+		local has_flip: bool = work.flip_map_f32 ~= nil
+		local has_ssim: bool = work.ssim_map_f32 ~= nil
+		local flip_u: u64 = work.flip_map_f32 as u64
+		local ssim_u: u64 = work.ssim_map_f32 as u64
+		local ref_u: u64 = desc.ref_rgba as u64
+		local cand_u: u64 = desc.cand_rgba as u64
+		local rs: u64 = prep.rstride
+		local cs: u64 = prep.cstride
+		local tol: u32 = desc.tolerance
+		local y: u32 = ry
+		local yend: u32 = ry + rh
+		while y < yend do
+			local x: u32 = rx
+			local xend: u32 = rx + rw
+			while x < xend do
+				local idx: u64 = (y as u64) * w64 + (x as u64)
+				if not _is_ignored(desc, x, y) then
+					local act: bool = false
+					if has_flip then
+						local fp: *const f32 = (flip_u + idx * 4) as *const f32
+						local fv: f32 = fp.*
+						if fv >= thresh then
+							act = true
+						end
+					else
+						local ro: u64 = (y as u64) * rs + (x as u64) * 4
+						local co: u64 = (y as u64) * cs + (x as u64) * 4
+						local rp: *const u8 = (ref_u + ro) as *const u8
+						local cp: *const u8 = (cand_u + co) as *const u8
+						local md: u32 = 0
+						local c: u32 = 0
+						while c < 3 do
+							local a1: u32 = rp[c as usize] as u32
+							local b1: u32 = cp[c as usize] as u32
+							local dd: u32 = 0
+							if a1 >= b1 then
+								dd = a1 - b1
+							else
+								dd = b1 - a1
+							end
+							if dd > md then
+								md = dd
+							end
+							c += 1
+						end
+						if md > tol then
+							act = true
+						end
+					end
+					if act then
+						orig[idx] = 1
+					end
+				end
+				x += 1
+			end
+			y += 1
+		end
+
+		// Separable 1D box dilation: horizontal (into labels bytes), then vertical (into dil).
+		local labels_b: *u8 = labels as *u8
+		i = 0
+		while i < n do
+			dil[i] = 0
+			i += 1
+		end
+		local r_i: i64 = merge_pad as i64
+		local xlo: i64 = rx as i64
+		local xhi: i64 = (rx as u64 + rw as u64 - 1) as i64
+		y = ry
+		while y < yend do
+			local rowbase: u64 = (y as u64) * w64
+			local hi0: i64 = xlo + r_i
+			if hi0 > xhi then
+				hi0 = xhi
+			end
+			local win: u64 = 0
+			local sx: i64 = xlo
+			while sx <= hi0 do
+				win += orig[rowbase + (sx as u64)] as u64
+				sx += 1
+			end
+			local x64: i64 = xlo
+			while x64 <= xhi do
+				local xb: u64 = rowbase + (x64 as u64)
+				local outv: bool = win > 0
+				if desc.ignore_count > 0 and _is_ignored(desc, x64 as u32, y) then
+					outv = false
+				end
+				if outv then
+					labels_b[xb] = 1
+				else
+					labels_b[xb] = 0
+				end
+				local remx: i64 = x64 - r_i
+				if remx >= xlo and remx <= xhi then
+					win -= orig[rowbase + (remx as u64)] as u64
+				end
+				local addx: i64 = x64 + r_i + 1
+				if addx >= xlo and addx <= xhi then
+					win += orig[rowbase + (addx as u64)] as u64
+				end
+				x64 += 1
+			end
+			y += 1
+		end
+		local ylo: i64 = ry as i64
+		local yhi: i64 = (ry as u64 + rh as u64 - 1) as i64
+		local x: u32 = rx
+		local xend: u32 = rx + rw
+		while x < xend do
+			local hi0: i64 = ylo + r_i
+			if hi0 > yhi then
+				hi0 = yhi
+			end
+			local win: u64 = 0
+			local sy: i64 = ylo
+			local xb_idx: u64 = x as u64
+			while sy <= hi0 do
+				local idx: u64 = (sy as u64) * w64 + xb_idx
+				win += labels_b[idx] as u64
+				sy += 1
+			end
+			local y64: i64 = ylo
+			while y64 <= yhi do
+				local idx: u64 = (y64 as u64) * w64 + xb_idx
+				local outv: bool = win > 0
+				if desc.ignore_count > 0 and _is_ignored(desc, x, y64 as u32) then
+					outv = false
+				end
+				if outv then
+					dil[idx] = 1
+				else
+					dil[idx] = 0
+				end
+				local remy: i64 = y64 - r_i
+				if remy >= ylo and remy <= yhi then
+					win -= labels_b[(remy as u64) * w64 + xb_idx] as u64
+				end
+				local addy: i64 = y64 + r_i + 1
+				if addy >= ylo and addy <= yhi then
+					win += labels_b[(addy as u64) * w64 + xb_idx] as u64
+				end
+				y64 += 1
+			end
+			x += 1
+		end
+
+		// Zero labels then 2-pass Union-Find 4-connected CCL over dilated pixels.
+		i = 0
+		while i < n do
+			labels[i] = 0
+			i += 1
+		end
+		local parent: *u32 = (su + lay.off_work) as *u32
+		parent[0] = 0
+		local next_label: u32 = 1
+		y = ry
+		while y < yend do
+			local x: u32 = rx
+			local xend: u32 = rx + rw
+			local rowbase: u64 = (y as u64) * w64
+			while x < xend do
+				local idx: u64 = rowbase + (x as u64)
+				if dil[idx] ~= 0 then
+					local ll: u32 = 0
+					local uu: u32 = 0
+					if x > rx and dil[idx - 1] ~= 0 then
+						ll = labels[idx - 1]
+					end
+					if y > ry and dil[idx - w64] ~= 0 then
+						uu = labels[idx - w64]
+					end
+					if ll == 0 and uu == 0 then
+						local nl: u32 = next_label
+						parent[nl as usize] = nl
+						next_label = nl + 1
+						labels[idx] = nl
+					elseif ll == 0 then
+						labels[idx] = uu
+					elseif uu == 0 then
+						labels[idx] = ll
+					else
+						local rl: u32 = _uf_find(parent, ll)
+						local ru: u32 = _uf_find(parent, uu)
+						if rl < ru then
+							parent[ru as usize] = rl
+							labels[idx] = rl
+						elseif ru < rl then
+							parent[rl as usize] = ru
+							labels[idx] = ru
+						else
+							labels[idx] = rl
+						end
+					end
+				end
+				x += 1
+			end
+			y += 1
+		end
+		y = ry
+		while y < yend do
+			local x: u32 = rx
+			local xend: u32 = rx + rw
+			local rowbase: u64 = (y as u64) * w64
+			while x < xend do
+				local idx: u64 = rowbase + (x as u64)
+				if labels[idx] ~= 0 then
+					labels[idx] = _uf_find(parent, labels[idx])
+				end
+				x += 1
+			end
+			y += 1
+		end
+		local m: u32 = 0
+		while m < next_label do
+			parent[m as usize] = 0
+			m += 1
+		end
+		local comp_count: u32 = 0
+		y = ry
+		while y < yend do
+			local x: u32 = rx
+			local xend: u32 = rx + rw
+			local rowbase: u64 = (y as u64) * w64
+			while x < xend do
+				local idx: u64 = rowbase + (x as u64)
+				local r: u32 = labels[idx]
+				if r ~= 0 then
+					local cid: u32 = parent[r as usize]
+					if cid == 0 then
+						comp_count += 1
+						cid = comp_count
+						parent[r as usize] = cid
+					end
+					labels[idx] = cid
+				end
+				x += 1
+			end
+			y += 1
+		end
+		if (comp_count as u64) >= lay.kmax then
+			return ERR_OVERFLOW
+		end
+
+		// Bounding boxes overlay parent work region.
+		local kstride: u64 = lay.kmax * 4
+		local bbase: u64 = su + lay.off_work
+		local bx0: *u32 = bbase as *u32
+		local bx1: *u32 = (bbase + kstride) as *u32
+		local by0: *u32 = (bbase + kstride * 2) as *u32
+		local by1: *u32 = (bbase + kstride * 3) as *u32
+		local c: u32 = 1
+		while c <= comp_count do
+			bx0[c as usize] = 0xFFFFFFFF
+			bx1[c as usize] = 0
+			by0[c as usize] = 0xFFFFFFFF
+			by1[c as usize] = 0
+			c += 1
+		end
+		y = ry
+		while y < yend do
+			local x: u32 = rx
+			local xend: u32 = rx + rw
+			local rowbase: u64 = (y as u64) * w64
+			while x < xend do
+				local idx: u64 = rowbase + (x as u64)
+				local cid: u32 = labels[idx]
+				if cid ~= 0 then
+					local ci: usize = cid as usize
+					if x < bx0[ci] then
+						bx0[ci] = x
+					end
+					if x > bx1[ci] then
+						bx1[ci] = x
+					end
+					if y < by0[ci] then
+						by0[ci] = y
+					end
+					if y > by1[ci] then
+						by1[ci] = y
+					end
+				end
+				x += 1
+			end
+			y += 1
+		end
+
+		// Merge overlapping/adjacent boxes via per-row interval sweep + heapsort.
+		local head: *u32 = (su + lay.off_head) as *u32
+		local nextp: *u32 = (su + lay.off_next) as *u32
+		local dsup: *u32 = (su + lay.off_dsu) as *u32
+		local active: *u32 = (su + lay.off_active) as *u32
+		local ly: u32 = 0
+		while ly < rh do
+			head[ly as usize] = 0
+			ly += 1
+		end
+		c = 1
+		while c <= comp_count do
+			dsup[c as usize] = c
+			nextp[c as usize] = 0
+			local lyb: u32 = by0[c as usize] - ry
+			nextp[c as usize] = head[lyb as usize]
+			head[lyb as usize] = c
+			c += 1
+		end
+		local am: u64 = 0
+		ly = 0
+		while ly < rh do
+			local new_m: u64 = 0
+			local j: u64 = 0
+			while j < am do
+				local cc: u32 = active[j as usize]
+				local cci: usize = cc as usize
+				local need_y: u64 = (ry as u64) + (ly as u64)
+				if (by1[cci] as u64) + 1 >= need_y then
+					active[new_m as usize] = cc
+					new_m += 1
+				end
+				j += 1
+			end
+			local b: u32 = head[ly as usize]
+			while b ~= 0 do
+				active[new_m as usize] = b
+				new_m += 1
+				b = nextp[b as usize]
+			end
+			am = new_m
+			if am > 1 then
+				_heapsort_x0(active, am, bx0)
+			end
+			local jj: u64 = 0
+			while jj < am do
+				local cc: u32 = active[jj as usize]
+				local cci: usize = cc as usize
+				local right: u64 = bx1[cci] as u64
+				local k: u64 = jj + 1
+				while k < am do
+					local dd: u32 = active[k as usize]
+					local ddi: usize = dd as usize
+					if (bx0[ddi] as u64) <= (right + 1) then
+						if (bx1[ddi] as u64) > right then
+							right = bx1[ddi] as u64
+						end
+						_dsu_union(dsup, cc, dd)
+						k += 1
+					else
+						break
+					end
+				end
+				jj = k
+			end
+			ly += 1
+		end
+		c = 1
+		while c <= comp_count do
+			local r: u32 = _uf_find(dsup, c)
+			if r ~= c then
+				local ci: usize = c as usize
+				local ri: usize = r as usize
+				if bx0[ci] < bx0[ri] then
+					bx0[ri] = bx0[ci]
+				end
+				if bx1[ci] > bx1[ri] then
+					bx1[ri] = bx1[ci]
+				end
+				if by0[ci] < by0[ri] then
+					by0[ri] = by0[ci]
+				end
+				if by1[ci] > by1[ri] then
+					by1[ri] = by1[ci]
+				end
+			end
+			c += 1
+		end
+
+		// Stats + severity-sorted output.
+		local proj_u: u64 = su + lay.off_proj
+		local col_ref: *f64 = proj_u as *f64
+		local col_cand: *f64 = (proj_u + w64 * 8) as *f64
+		local row_ref: *f64 = (proj_u + w64 * 16) as *f64
+		local row_cand: *f64 = (proj_u + w64 * 16 + (height as u64) * 8) as *f64
+		local cvw: _ImgView
+		cvw.base = cand_u
+		cvw.stride = cs
+		cvw.w = width
+		cvw.h = height
+		local written: u32 = 0
+		local total_found: u32 = 0
+		local roi_y1: u64 = (ry as u64) + (rh as u64) - 1
+		local roi_x1: u64 = (rx as u64) + (rw as u64) - 1
+		c = 1
+		while c <= comp_count do
+			if dsup[c as usize] == c then
+				local ci: usize = c as usize
+				local x0: u32 = bx0[ci]
+				local x1: u32 = bx1[ci]
+				local y0: u32 = by0[ci]
+				local y1: u32 = by1[ci]
+				local bw: u32 = x1 - x0 + 1
+				local bh: u32 = y1 - y0 + 1
+				local rec: DiffRegion
+				rec.x = x0
+				rec.y = y0
+				rec.w = bw
+				rec.h = bh
+				rec.area_px = (bw as u64) * (bh as u64)
+				rec.changed_px = 0
+				rec.flip_mean = 0.0
+				rec.flip_p95 = 0.0
+				rec.ssim_min = 1.0
+				rec.shift_dx = 0
+				rec.shift_dy = 0
+				rec.clipped_edges = 0
+				rec.id = 0
+				local hist: [64]u64
+				local hb: u32 = 0
+				while hb < 64 do
+					hist[hb as usize] = 0
+					hb += 1
+				end
+				local jj: u32 = 0
+				while jj < bw do
+					col_ref[jj as usize] = 0.0
+					col_cand[jj as usize] = 0.0
+					jj += 1
+				end
+				jj = 0
+				while jj < bh do
+					row_ref[jj as usize] = 0.0
+					row_cand[jj as usize] = 0.0
+					jj += 1
+				end
+				local changed: u64 = 0
+				local fsum: f64 = 0.0
+				local smin: f64 = 1.0
+				local yy: u32 = y0
+				while yy <= y1 do
+					local xx: u32 = x0
+					local ryi: u32 = yy - y0
+					while xx <= x1 do
+						local idx: u64 = (yy as u64) * w64 + (xx as u64)
+						local lr: f64 = _luma_at(ref_u, rs, xx, yy)
+						local lc: f64 = _luma_at(cand_u, cs, xx, yy)
+						local cxi: u32 = xx - x0
+						col_ref[cxi as usize] = col_ref[cxi as usize] + lr
+						col_cand[cxi as usize] = col_cand[cxi as usize] + lc
+						row_ref[ryi as usize] = row_ref[ryi as usize] + lr
+						row_cand[ryi as usize] = row_cand[ryi as usize] + lc
+						if orig[idx] ~= 0 then
+							changed += 1
+							local fv: f64 = 0.0
+							if has_flip then
+								local fp: *const f32 = (flip_u + idx * 4) as *const f32
+								local f32v: f32 = fp.*
+								fv = f32v as f64
+							else
+								local ro: u64 = (yy as u64) * rs + (xx as u64) * 4
+								local co: u64 = (yy as u64) * cs + (xx as u64) * 4
+								local rp: *const u8 = (ref_u + ro) as *const u8
+								local cp: *const u8 = (cand_u + co) as *const u8
+								local md: u32 = 0
+								local ch: u32 = 0
+								while ch < 3 do
+									local a1: u32 = rp[ch as usize] as u32
+									local b1: u32 = cp[ch as usize] as u32
+									local dd: u32 = 0
+									if a1 >= b1 then
+										dd = a1 - b1
+									else
+										dd = b1 - a1
+									end
+									if dd > md then
+										md = dd
+									end
+									ch += 1
+								end
+								fv = (md as f64) / 255.0
+							end
+							if not (fv > 0.0) then
+								fv = 0.0
+							end
+							fsum += fv
+							local bin: u32 = 0
+							if fv >= 1.0 then
+								bin = 63
+							else
+								bin = (fv * 64.0) as u32
+								if bin > 63 then
+									bin = 63
+								end
+							end
+							hist[bin as usize] = hist[bin as usize] + 1
+							if has_ssim then
+								local sp: *const f32 = (ssim_u + idx * 4) as *const f32
+								local sv: f64 = sp.* as f64
+								if sv == sv and sv < smin then
+									smin = sv
+								end
+							end
+						end
+						xx += 1
+					end
+					yy += 1
+				end
+				rec.changed_px = changed
+				if changed > 0 then
+					rec.flip_mean = fsum / (changed as f64)
+					local qc: u64 = changed / 100
+					local rc: u64 = changed % 100
+					local target: u64 = qc * 95 + (rc * 95 + 99) / 100
+					local cum: u64 = 0
+					local p95: f64 = 1.0
+					local found95: bool = false
+					hb = 0
+					while hb < 64 and not found95 do
+						cum += hist[hb as usize]
+						if cum >= target then
+							p95 = ((hb + 1) as f64) / 64.0
+							found95 = true
+						end
+						hb += 1
+					end
+					rec.flip_p95 = p95
+				end
+				if has_ssim then
+					rec.ssim_min = smin
+				else
+					rec.ssim_min = 1.0
+				end
+
+				// clipped_edges: box touches ROI border within 2px with strong cand gradient.
+				local ce: u32 = 0
+				if (y0 as u64) <= (ry as u64) + 2 then
+					local found: bool = false
+					local xx: u32 = x0
+					while xx <= x1 and not found do
+						if _grad_mag2(&cvw, xx, y0) >= STRONG_THR_SQ then
+							found = true
+						end
+						xx += 1
+					end
+					if found then
+						ce |= 1
+					end
+				end
+				if roi_y1 >= (y1 as u64) and (roi_y1 - (y1 as u64)) <= 2 then
+					local found: bool = false
+					local xx: u32 = x0
+					while xx <= x1 and not found do
+						if _grad_mag2(&cvw, xx, y1) >= STRONG_THR_SQ then
+							found = true
+						end
+						xx += 1
+					end
+					if found then
+						ce |= 2
+					end
+				end
+				if (x0 as u64) <= (rx as u64) + 2 then
+					local found: bool = false
+					local yy2: u32 = y0
+					while yy2 <= y1 and not found do
+						if _grad_mag2(&cvw, x0, yy2) >= STRONG_THR_SQ then
+							found = true
+						end
+						yy2 += 1
+					end
+					if found then
+						ce |= 4
+					end
+				end
+				if roi_x1 >= (x1 as u64) and (roi_x1 - (x1 as u64)) <= 2 then
+					local found: bool = false
+					local yy2: u32 = y0
+					while yy2 <= y1 and not found do
+						if _grad_mag2(&cvw, x1, yy2) >= STRONG_THR_SQ then
+							found = true
+						end
+						yy2 += 1
+					end
+					if found then
+						ce |= 8
+					end
+				end
+				rec.clipped_edges = ce
+				rec.shift_dx = _proj_shift(col_ref, col_cand, bw, max_shift)
+				rec.shift_dy = _proj_shift(row_ref, row_cand, bh, max_shift)
+				total_found += 1
+				if out_cap > 0 and out_regions ~= nil then
+					written = _insert_region(out_regions, written, out_cap, &rec)
+				end
+			end
+			c += 1
+		end
+		local out_u: u64 = out_regions as u64
+		local k: u32 = 0
+		while k < written do
+			local p: *DiffRegion = _reg_at(out_u, k)
+			p.id = k + 1
+			k += 1
+		end
+		work.total_found = total_found
+		return written as i64
+	end
+
+	// ------------------------------------------------------------------------
+	// Annotated RGBA8 Composite Renderer
+	// ------------------------------------------------------------------------
+
+	function _glyph_bits(code: u32): u64
+		if code == 0 then
+			return 0x3a39ace2e
+		elseif code == 1 then
+			return 0x388421184
+		elseif code == 2 then
+			return 0x7d041062e
+		elseif code == 3 then
+			return 0x3a211105f
+		elseif code == 4 then
+			return 0x85f928c2
+		elseif code == 5 then
+			return 0x3a210fa1f
+		elseif code == 6 then
+			return 0x3a31f4106
+		elseif code == 7 then
+			return 0x21082083f
+		elseif code == 8 then
+			return 0x3a317462e
+		elseif code == 9 then
+			return 0x30417c62e
+		else
+			return 0x295f57d4a
+		end
+	end
+
+	function _cv_set(cv: *const _Canvas, x: i64, y: i64, rgba: u32)
+		if x < 0 or y < 0 then
+			return
+		end
+		if x >= (cv.w as i64) or y >= (cv.h as i64) then
+			return
+		end
+		local off: u64 = ((y as u64) * (cv.w as u64) + (x as u64)) * 4
+		local p: *u8 = (cv.base + off) as *u8
+		p[0] = ((rgba >> 24) & 0xFF) as u8
+		p[1] = ((rgba >> 16) & 0xFF) as u8
+		p[2] = ((rgba >> 8) & 0xFF) as u8
+		p[3] = (rgba & 0xFF) as u8
+	end
+
+	function _fill_rect(cv: *const _Canvas, r: *const _IRect, rgba: u32)
+		local y: i64 = r.y0
+		while y <= r.y1 do
+			local x: i64 = r.x0
+			while x <= r.x1 do
+				_cv_set(cv, x, y, rgba)
+				x += 1
+			end
+			y += 1
+		end
+	end
+
+	function _resample_panel(job: *const _Resample)
+		if job.dw == 0 or job.dh == 0 or job.sw == 0 or job.sh == 0 then
+			return
+		end
+		if job.src_u == 0 or job.dst_u == 0 then
+			return
+		end
+		local swf: f64 = job.sw as f64
+		local shf: f64 = job.sh as f64
+		local dwf: f64 = job.dw as f64
+		local dhf: f64 = job.dh as f64
+		local maxlx: f64 = swf - 1.0
+		local maxly: f64 = shf - 1.0
+		local sw64: u64 = job.sw as u64
+		local sh64: u64 = job.sh as u64
+		local src_w64: u64 = job.src_w as u64
+		local dst_w64: u64 = job.dst_w as u64
+		local i: u64 = 0
+		while i < (job.dh as u64) do
+			local uy: f64 = (((i as f64) + 0.5) * shf / dhf) - 0.5
+			if uy < 0.0 then
+				uy = 0.0
+			end
+			if uy > maxly then
+				uy = maxly
+			end
+			local iy0: u64 = uy as u64
+			if iy0 >= sh64 then
+				iy0 = sh64 - 1
+			end
+			local iy1: u64 = iy0 + 1
+			if iy1 >= sh64 then
+				iy1 = sh64 - 1
+			end
+			local fy: f64 = uy - (iy0 as f64)
+			local gy0: u64 = (job.sy0 as u64) + iy0
+			local gy1: u64 = (job.sy0 as u64) + iy1
+			local row0: u64 = gy0 * src_w64 * 4
+			local row1: u64 = gy1 * src_w64 * 4
+			local j: u64 = 0
+			while j < (job.dw as u64) do
+				local ux: f64 = (((j as f64) + 0.5) * swf / dwf) - 0.5
+				if ux < 0.0 then
+					ux = 0.0
+				end
+				if ux > maxlx then
+					ux = maxlx
+				end
+				local ix0: u64 = ux as u64
+				if ix0 >= sw64 then
+					ix0 = sw64 - 1
+				end
+				local ix1: u64 = ix0 + 1
+				if ix1 >= sw64 then
+					ix1 = sw64 - 1
+				end
+				local fx: f64 = ux - (ix0 as f64)
+				local gx0: u64 = (job.sx0 as u64) + ix0
+				local gx1: u64 = (job.sx0 as u64) + ix1
+				local o00: u64 = row0 + gx0 * 4
+				local o10: u64 = row0 + gx1 * 4
+				local o01: u64 = row1 + gx0 * 4
+				local o11: u64 = row1 + gx1 * 4
+				local doff: u64 = (((job.dy0 as u64) + i) * dst_w64 + ((job.dx0 as u64) + j)) * 4
+				local sp: *const u8 = (job.src_u + o00) as *const u8
+				local dp0: *const u8 = (job.src_u + o10) as *const u8
+				local dp1: *const u8 = (job.src_u + o01) as *const u8
+				local dp2: *const u8 = (job.src_u + o11) as *const u8
+				local outp: *u8 = (job.dst_u + doff) as *u8
+				local c: u32 = 0
+				while c < 4 do
+					local v00: f64 = sp[c as usize] as f64
+					local v10: f64 = dp0[c as usize] as f64
+					local v01: f64 = dp1[c as usize] as f64
+					local v11: f64 = dp2[c as usize] as f64
+					local top: f64 = v00 + (v10 - v00) * fx
+					local bot: f64 = v01 + (v11 - v01) * fx
+					local val: f64 = top + (bot - top) * fy
+					if val < 0.0 then
+						val = 0.0
+					end
+					if val > 255.0 then
+						val = 255.0
+					end
+					local q: i64 = (val + 0.5) as i64
+					if q < 0 then
+						q = 0
+					end
+					if q > 255 then
+						q = 255
+					end
+					outp[c as usize] = q as u8
+					c += 1
+				end
+				j += 1
+			end
+			i += 1
+		end
+	end
+
+	function _draw_box(cv: *const _Canvas, map: *const _PanelMap, reg: *const DiffRegion, style: u64)
+		local color: u32 = (style & 0xFFFFFFFF) as u32
+		local label: u32 = (style >> 32) as u32
+		local sx0: i64 = map.src_x0 as i64
+		local sy0: i64 = map.src_y0 as i64
+		local sx1: i64 = sx0 + (map.src_w as i64)
+		local sy1: i64 = sy0 + (map.src_h as i64)
+		local rx0: i64 = reg.x as i64
+		local ry0: i64 = reg.y as i64
+		local rx1: i64 = rx0 + (reg.w as i64)
+		local ry1: i64 = ry0 + (reg.h as i64)
+		if rx0 < sx0 then
+			rx0 = sx0
+		end
+		if ry0 < sy0 then
+			ry0 = sy0
+		end
+		if rx1 > sx1 then
+			rx1 = sx1
+		end
+		if ry1 > sy1 then
+			ry1 = sy1
+		end
+		if rx0 >= rx1 or ry0 >= ry1 then
+			return
+		end
+		local sw: u64 = map.src_w as u64
+		local sh: u64 = map.src_h as u64
+		local dw: u64 = map.dst_w as u64
+		local dh: u64 = map.dst_h as u64
+		if sw == 0 or sh == 0 or dw == 0 or dh == 0 then
+			return
+		end
+		local relx0: u64 = (rx0 - sx0) as u64
+		local relx1: u64 = (rx1 - sx0) as u64
+		local rely0: u64 = (ry0 - sy0) as u64
+		local rely1: u64 = (ry1 - sy0) as u64
+		local pdx: u64 = map.dst_x as u64
+		local pdy: u64 = map.dst_y as u64
+		local dx0: i64 = (pdx + (relx0 * dw) / sw) as i64
+		local dx1: i64 = (pdx + ((relx1 * dw + sw - 1) / sw) - 1) as i64
+		local dy0: i64 = (pdy + (rely0 * dh) / sh) as i64
+		local dy1: i64 = (pdy + ((rely1 * dh + sh - 1) / sh) - 1) as i64
+		local px_lo: i64 = pdx as i64
+		local px_hi: i64 = (pdx + dw) as i64 - 1
+		local py_lo: i64 = pdy as i64
+		local py_hi: i64 = (pdy + dh) as i64 - 1
+		if dx0 < px_lo then
+			dx0 = px_lo
+		end
+		if dy0 < py_lo then
+			dy0 = py_lo
+		end
+		if dx1 > px_hi then
+			dx1 = px_hi
+		end
+		if dy1 > py_hi then
+			dy1 = py_hi
+		end
+		if dx0 > dx1 or dy0 > dy1 then
+			return
+		end
+		local rr: _IRect
+		rr.x0 = dx0
+		rr.x1 = dx1
+		rr.y0 = dy0
+		rr.y1 = dy0 + 1
+		if rr.y1 > dy1 then
+			rr.y1 = dy1
+		end
+		_fill_rect(cv, &rr, color)
+		rr.y0 = dy1 - 1
+		if rr.y0 < dy0 then
+			rr.y0 = dy0
+		end
+		rr.y1 = dy1
+		_fill_rect(cv, &rr, color)
+		rr.x0 = dx0
+		rr.x1 = dx0 + 1
+		if rr.x1 > dx1 then
+			rr.x1 = dx1
+		end
+		rr.y0 = dy0
+		rr.y1 = dy1
+		_fill_rect(cv, &rr, color)
+		rr.x0 = dx1 - 1
+		if rr.x0 < dx0 then
+			rr.x0 = dx0
+		end
+		rr.x1 = dx1
+		_fill_rect(cv, &rr, color)
+
+		// Badge "#N" with 5x7 bitmap glyphs.
+		local rev: [12]u32
+		local nd: u32 = 0
+		local lv: u32 = label
+		if lv == 0 then
+			rev[0] = 0
+			nd = 1
+		else
+			while lv > 0 do
+				rev[nd as usize] = lv % 10
+				lv = lv / 10
+				nd += 1
+			end
+		end
+		local chars: i64 = (nd as i64) + 1
+		local bw: i64 = chars * 6 - 1 + 4
+		local bh: i64 = 11
+		local bx: i64 = dx0
+		local by: i64 = dy0
+		if bx + bw > px_hi + 1 then
+			bx = px_hi + 1 - bw
+		end
+		if by + bh > py_hi + 1 then
+			by = py_hi + 1 - bh
+		end
+		if bx < px_lo then
+			bx = px_lo
+		end
+		if by < py_lo then
+			by = py_lo
+		end
+		local byy: i64 = 0
+		while byy < bh do
+			local bxx: i64 = 0
+			while bxx < bw do
+				local skip: bool = false
+				if (bxx < 2 or bxx >= bw - 2) and (byy < 2 or byy >= bh - 2) then
+					local ccx: i64 = 2
+					if bxx >= bw - 2 then
+						ccx = bw - 3
+					end
+					local ccy: i64 = 2
+					if byy >= bh - 2 then
+						ccy = bh - 3
+					end
+					local ddx: i64 = bxx - ccx
+					local ddy: i64 = byy - ccy
+					if ddx * ddx + ddy * ddy > 4 then
+						skip = true
+					end
+				end
+				local px: i64 = bx + bxx
+				local py: i64 = by + byy
+				if not skip and px >= px_lo and px <= px_hi and py >= py_lo and py <= py_hi then
+					_cv_set(cv, px, py, color)
+				end
+				bxx += 1
+			end
+			byy += 1
+		end
+		local ci: u32 = 0
+		while ci < (chars as u32) do
+			local code: u32 = 10
+			if ci > 0 then
+				code = rev[(nd - ci) as usize]
+			end
+			local bits: u64 = _glyph_bits(code)
+			local row: u32 = 0
+			while row < 7 do
+				local pat: u32 = ((bits >> ((row as u64) * 5)) & 31) as u32
+				local col: u32 = 0
+				while col < 5 do
+					local maskbit: u32 = 16 >> col
+					if (pat & maskbit) ~= 0 then
+						local px: i64 = bx + 2 + (ci as i64) * 6 + (col as i64)
+						local py: i64 = by + 2 + (row as i64)
+						if px >= px_lo and px <= px_hi and py >= py_lo and py <= py_hi then
+							_cv_set(cv, px, py, 0x181825FF)
+						end
+					end
+					col += 1
+				end
+				row += 1
+			end
+			ci += 1
+		end
+	end
+
+	export function build_composite_rgba8(desc: *const CompositeDesc): i64
+		if desc == nil then
+			return ERR_INVALID
+		end
+		local src_w: u32 = desc.src_w
+		local src_h: u32 = desc.src_h
+		local dst_w: u32 = desc.dst_w
+		local dst_h: u32 = desc.dst_h
+		if src_w == 0 or src_h == 0 or dst_w == 0 or dst_h == 0 then
+			return ERR_INVALID
+		end
+		if desc.dst_rgba == nil or desc.ref_rgba == nil or desc.cand_rgba == nil then
+			return ERR_BUFFER
+		end
+		local rcount: u32 = desc.region_count
+		if rcount > 0 and desc.regions == nil then
+			return ERR_INVALID
+		end
+		local mode: u32 = desc.mode
+		if mode > 2 then
+			return ERR_INVALID
+		end
+		local src_n: u64 = (src_w as u64) * (src_h as u64)
+		local dst_n: u64 = (dst_w as u64) * (dst_h as u64)
+		if src_n > (U64_MAX / 4) or dst_n > (U64_MAX / 4) then
+			return ERR_OVERFLOW
+		end
+		local dst_u: u64 = desc.dst_rgba as u64
+		local dp: *u8 = dst_u as *u8
+		local bi: u64 = 0
+		while bi < dst_n do
+			local off: u64 = bi * 4
+			dp[off] = 24
+			dp[off + 1] = 24
+			dp[off + 2] = 37
+			dp[off + 3] = 255
+			bi += 1
+		end
+		local cv: _Canvas
+		cv.base = dst_u
+		cv.w = dst_w
+		cv.h = dst_h
+
+		local cx0: u32 = 0
+		local cy0: u32 = 0
+		local cw: u32 = src_w
+		local ch: u32 = src_h
+		if mode == 2 then
+			if rcount == 0 then
+				mode = 1
+			else
+				local r0: *const DiffRegion = desc.regions as *const DiffRegion
+				local rx0: i64 = r0.x as i64
+				local ry0: i64 = r0.y as i64
+				local rx1: i64 = rx0 + (r0.w as i64)
+				local ry1: i64 = ry0 + (r0.h as i64)
+				local zx0: i64 = rx0 - 32
+				local zy0: i64 = ry0 - 32
+				local zx1: i64 = rx1 + 32
+				local zy1: i64 = ry1 + 32
+				if zx0 < 0 then
+					zx0 = 0
+				end
+				if zy0 < 0 then
+					zy0 = 0
+				end
+				if zx1 > (src_w as i64) then
+					zx1 = src_w as i64
+				end
+				if zy1 > (src_h as i64) then
+					zy1 = src_h as i64
+				end
+				if zx1 <= zx0 or zy1 <= zy0 then
+					mode = 1
+				else
+					cx0 = zx0 as u32
+					cy0 = zy0 as u32
+					cw = (zx1 - zx0) as u32
+					ch = (zy1 - zy0) as u32
+				end
+			end
+		end
+
+		local panels: u32 = 2
+		if mode == 0 and desc.heat_rgba ~= nil then
+			panels = 3
+		end
+		local p: u32 = 0
+		while p < panels do
+			local px0: u32 = (((dst_w as u64) * (p as u64)) / (panels as u64)) as u32
+			local px1: u32 = (((dst_w as u64) * ((p + 1) as u64)) / (panels as u64)) as u32
+			local pw: u32 = px1 - px0
+			if pw > 0 then
+				local su: u64 = 0
+				local subx0: u32 = 0
+				local suby0: u32 = 0
+				local subw: u32 = 0
+				local subh: u32 = 0
+				local draw_boxes: bool = false
+				if mode == 0 then
+					if p == 0 then
+						su = desc.ref_rgba as u64
+						subw = src_w
+						subh = src_h
+					elseif p == 1 then
+						su = desc.cand_rgba as u64
+						subw = src_w
+						subh = src_h
+						draw_boxes = true
+					else
+						su = desc.heat_rgba as u64
+						subw = src_w
+						subh = src_h
+					end
+				elseif mode == 1 then
+					if p == 0 then
+						su = desc.ref_rgba as u64
+					else
+						su = desc.cand_rgba as u64
+					end
+					subw = src_w
+					subh = src_h
+					draw_boxes = true
+				else
+					if p == 0 then
+						su = desc.ref_rgba as u64
+					else
+						su = desc.cand_rgba as u64
+					end
+					subx0 = cx0
+					suby0 = cy0
+					subw = cw
+					subh = ch
+					draw_boxes = true
+				end
+				if su ~= 0 then
+					local job: _Resample
+					job.src_u = su
+					job.src_w = src_w
+					job.sx0 = subx0
+					job.sy0 = suby0
+					job.sw = subw
+					job.sh = subh
+					job.dx0 = px0
+					job.dy0 = 0
+					job.dw = pw
+					job.dh = dst_h
+					job.dst_u = dst_u
+					job.dst_w = dst_w
+					job.dst_h = dst_h
+					_resample_panel(&job)
+					if draw_boxes and rcount > 0 then
+						local map: _PanelMap
+						map.src_x0 = subx0
+						map.src_y0 = suby0
+						map.src_w = subw
+						map.src_h = subh
+						map.dst_x = px0
+						map.dst_y = 0
+						map.dst_w = pw
+						map.dst_h = dst_h
+						local reg_base: u64 = desc.regions as u64
+						local ri: u32 = 0
+						while ri < rcount do
+							local rp: *const DiffRegion = (reg_base + (ri as u64) * 72) as *const DiffRegion
+							local pal: u32 = ri & 3
+							local color: u32 = 0xFF4040FF
+							if pal == 1 then
+								color = 0xFFA020FF
+							elseif pal == 2 then
+								color = 0xFFE040FF
+							elseif pal == 3 then
+								color = 0x40E0FFFF
+							end
+							local label: u32 = rp.id
+							if label == 0 then
+								label = ri + 1
+							end
+							local style: u64 = (color as u64) | ((label as u64) << 32)
+							_draw_box(&cv, &map, rp, style)
+							ri += 1
+						end
+					end
+				end
+			end
+			p += 1
+		end
+		return OK
+	end
+
+end
