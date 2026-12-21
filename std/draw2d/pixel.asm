@@ -667,7 +667,7 @@ if_arch aarch64
 		// Exact IEC 61966-2-1 LUT for RGB; linear alpha (a / 255.0f).
 	rgba8_srgb_to_f32x4:
 		cbz x2, .done
-		adr x9, _srgb_to_lin_lut
+		addr x9, _srgb_to_lin_lut
 		movz w10, 0x3b80, lsl 16
 		movk w10, 0x8081                // 1.0f / 255.0f
 		fmov s2, w10
@@ -1009,7 +1009,7 @@ if_arch aarch64
 		movz w9, 0x42b0, lsl 16         // 88.0f
 		fmov s27, w9
 
-		adr x26, _b3_kernel
+		addr x26, _b3_kernel
 		sub x27, x23, 1                 // max_x
 		sub x29, x24, 1                 // max_y
 
