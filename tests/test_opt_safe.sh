@@ -1791,5 +1791,101 @@ else
 	bad "Wave 3 A64 A-and-all1: unexpected 0xffffffff mask remained in w3_folds!"
 fi
 
+# ============================================================================
+# Issue #275: AArch64 `addr` (both native `addr xN, sym` in std/draw2d/pixel.asm
+# and portable `addr @r, sym`) across a >1.5 MiB .text -> .rodata gap with
+# `fill`/`align` padding MUST stay `adrp+add` under --opt safe & --opt max
+# (never relaxed to out-of-range +-1 MiB `adr`).
+# ============================================================================
+cat > "$TMP/a64_addr_275.asm" <<'EOF'
+import "std/host_exe.asm" as hex
+import "std/draw2d/pixel.asm" as px
+
+org hex.ORG_BASE
+emit hex.header_wx(entry=hex._start, text_end=text_end, mem_end=mem_end)
+emit hex.start_main(entry_fn=main)
+emit px.text
+
+align 4
+main:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(src: u8[16], dst: u8[64]), align 16
+			// Input pixel: R=255, G=0, B=128, A=255 -> RGBA8 = 0xff8000ff
+			movi @t0, 0xff8000ff
+			mem32[stack + frame.src] = t0
+			addr_stack @a0, frame.dst
+			addr_stack @a1, frame.src
+			a2 = 1
+			invoke px.rgba8_srgb_to_f32x4
+			// Verify R == 1.0f (0x3f800000), G == 0.0f (0), B == 0x3e5d0a89, A == 1.0f (0x3f800000)
+			t0:32 = mem32[stack + frame.dst + 0]
+			movi @t1, 0x3f800000
+			if t0 ~= t1 then
+				r0 = 1
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.dst + 4]
+			if t0 ~= 0 then
+				r0 = 2
+				goto .done
+			end
+			t0:32 = mem32[stack + frame.dst + 8]
+			movi @t1, 0x3e5d0a89
+			if t0 ~= t1 then
+				r0 = 3
+				goto .done
+			end
+			// Portable `addr @t0, far_magic` across >1.5 MiB gap
+			addr @t0, far_magic
+			t0:32 = mem32[t0]
+			movi @t1, 0x12345678
+			if t0 ~= t1 then
+				r0 = 4
+				goto .done
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+// >1.5 MiB gap with alignment padding between .text and .rodata
+fill 0x180000, 0
+align 4096
+emit px.rodata
+align 16
+far_magic:
+	dword 0x12345678
+
+align hex.PAGE_SIZE
+text_end:
+emit hex.footer
+mem_end:
+EOF
+
+for opt in none safe max; do
+	if "$SAP" build --target aapcs64 --opt "$opt" --list "$TMP/a64_275_${opt}.lst" "$TMP/a64_addr_275.asm" -o "$TMP/a64_275_${opt}" >/dev/null 2>&1; then
+		chmod +x "$TMP/a64_275_${opt}"
+		ok "issue #275: AArch64 >1.5 MiB addr + std/draw2d/pixel builds cleanly under --opt $opt"
+	else
+		bad "issue #275: AArch64 >1.5 MiB addr + std/draw2d/pixel failed under --opt $opt!"
+	fi
+done
+if grep -A 2 "std/draw2d/pixel.asm:670" "$TMP/a64_275_safe.lst" | grep -q "adrp x9," \
+   && grep -A 2 "std/draw2d/pixel.asm:1012" "$TMP/a64_275_safe.lst" | grep -q "adrp x26,"; then
+	ok "issue #275: std/draw2d/pixel.asm:670,1012 keep adrp+add under --opt safe (never OOB adr)"
+else
+	bad "issue #275: std/draw2d/pixel.asm:670,1012 did not emit adrp under --opt safe!"
+fi
+if command -v "$QEMU_A64" >/dev/null 2>&1; then
+	if "$QEMU_A64" "$TMP/a64_275_none" && "$QEMU_A64" "$TMP/a64_275_safe" && "$QEMU_A64" "$TMP/a64_275_max"; then
+		ok "issue #275: AArch64 >1.5 MiB std/draw2d/pixel + portable addr runtime pass under qemu-aarch64 (none/safe/max)"
+	else
+		bad "issue #275: AArch64 >1.5 MiB runtime check failed under qemu-aarch64!"
+	fi
+fi
+
 echo "=== Summary: $pass passed, $fail failed ==="
 [ "$fail" -eq 0 ]
