@@ -23,7 +23,7 @@ struct AmdGfxDrawDesc
 	depth_gpu_va:        u64    // +16  0 = depth disabled, nonzero = 64 KiB-aligned Z32_FLOAT (SW_64KB_Z) VA
 	vs_gpu_va:           u64    // +24  256B-aligned Wave32 VS RDNA2 code GPU VA
 	vs_vgprs:            u32    // +32  VS VGPR count (<vs>.FULLREGS, 8..256)
-	vs_num_params:       u32    // +36  VS param export count (<vs>.CONSTVEC4S, 1..3)
+	vs_num_params:       u32    // +36  VS param export count (<vs>.CONSTVEC4S, 1..4)
 	vs_unif_gpu_va:      u64    // +40  optional 4B-aligned VS uniform buffer GPU VA (s[4:5])
 	fs_gpu_va:           u64    // +48  256B-aligned Wave32 FS RDNA2 code GPU VA
 	fs_vgprs:            u32    // +56  FS VGPR count (<fs>.FULLREGS, 8..256)
@@ -449,7 +449,7 @@ if_abi linux
 				if t0:32 == 0 then
 					goto .fail_rb
 				end
-				if t0:32 >u 3 then
+				if t0:32 >u 5 then
 					goto .fail_rb
 				end
 				t0 = mem64[desc + AmdGfxDrawDesc.vb_gpu_va]
@@ -1372,6 +1372,20 @@ if_abi linux
 				a0 := st
 				movi @a1:32, ag3d.SPI_PS_INPUT_CNTL_2
 				a2 = 2
+				invoke apm4.emit_set_context_reg1
+				if res == 0 then
+					goto .fail_rb
+				end
+				a0 := st
+				movi @a1:32, ag3d.SPI_PS_INPUT_CNTL_2 + 4
+				a2 = 3
+				invoke apm4.emit_set_context_reg1
+				if res == 0 then
+					goto .fail_rb
+				end
+				a0 := st
+				movi @a1:32, ag3d.SPI_PS_INPUT_CNTL_2 + 8
+				a2 = 4 | (1 << 10)
 				invoke apm4.emit_set_context_reg1
 				if res == 0 then
 					goto .fail_rb

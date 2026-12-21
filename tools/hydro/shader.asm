@@ -650,6 +650,7 @@ m_bad_shared:    byte "shader shared size must be a 4-byte aligned value <= 3276
 m_bad_sh_ty:     byte "shader type must be u32, i32, or f32", 0
 m_bad_uni_slot:  byte "shader uniform slot must be 0..63", 0
 m_bad_buf_slot:  byte "shader buffer slot must be 0..3", 0
+m_bad_tex_slot:  byte "shader texture slot must be 0..15", 0
 m_unk_shader:    byte "unknown shader", 0
 m_unk_sh_tgt:    byte "unknown shader target", 0
 m_dup_sh_bind:   byte "duplicate shader binding name", 0
@@ -666,14 +667,14 @@ m_bad_sh_cond:   byte "shader if/while condition must be a comparison (a <cmp> b
 m_bad_sh_call:   byte "shader call target must be barrier() or a scalar helper function", 0
 m_sh_rec_call:   byte "recursive or too-deep helper call in shader", 0
 m_bad_sample_tex: byte "sample2d() first argument must be a declared texture binding", 0
-m_vary_limit:    byte "@ varyings struct exceeds maximum of 12 float lanes", 0
+m_vary_limit:    byte "@ varyings struct exceeds maximum of 16 float lanes", 0
 m_dup_vary:      byte "duplicate @ varyings input in shader", 0
 m_bary_conflict: byte "cannot call explicit bary() when @ varyings input is declared", 0
 m_bad_mrt_fmt:   byte "shader mrt format must be rgba, r32u, or rgba32f", 0
 m_bad_sh_stage:  byte "shader binding or semantic is invalid for this shader stage", 0
 m_bad_swz_lhs:   byte "invalid swizzle write-mask (cannot assign to 0, 1, or duplicate lanes)", 0
 m_bad_vec_ctor:  byte "vector constructor lane count or element type mismatch", 0
-m_bad_bary_slot: byte "bary() slot must be a constant 0..11", 0
+m_bad_bary_slot: byte "bary() slot must be a constant 0..15", 0
 m_bad_lane:      byte "unpack_unorm4x8 lane must be a constant 0..3", 0
 m_bad_bfe:       byte "bfe_u32 offset and width must be constants 0..31", 0
 m_dup_sh_slot:   byte "duplicate shader binding slot", 0
@@ -2881,11 +2882,11 @@ check_header:
 					mem64[s_bp + defs.AstNode.val] = r0
 					if r1 == 0 then
 						a0 := s_line
-						addr.near @a1, m_bad_buf_slot
+						addr.near @a1, m_bad_tex_slot
 						invoke sys.diag_err
-					elseif r0 >u 3 then
+					elseif r0 >u 15 then
 						a0 := s_line
-						addr.near @a1, m_bad_buf_slot
+						addr.near @a1, m_bad_tex_slot
 						invoke sys.diag_err
 					else
 						t0 = 1
@@ -4444,7 +4445,7 @@ check_expr:
                             addr.near @a1, m_bad_bary_slot
                             invoke sys.diag_err
                             r0 = 0
-                        elseif r0 >u 11 then
+                        elseif r0 >u 15 then
                             a0 := s_line
                             addr.near @a1, m_bad_bary_slot
                             invoke sys.diag_err
@@ -7227,7 +7228,7 @@ check_body:
                                 a0:32 = mem32[s_bp + defs.AstNode.type_id]
                                 invoke sh_type_lanes
                                 mem64[stack + frame.vary_lanes] = r0
-                                if r0 >u 12 then
+                                if r0 >u 16 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
                                     invoke sys.diag_err
@@ -7267,12 +7268,17 @@ check_body:
                                 invoke sh_type_lanes
                                 mem64[stack + frame.c_lanes] = r0
                                 mem64[stack + frame.vary_lanes] = r0
-                                if r0 >u 12 then
+                                if r0 >u 16 then
                                     a0:32 = mem32[s_bp + defs.AstNode.line]
                                     addr.near @a1, m_vary_limit
                                     invoke sys.diag_err
                                 end
-                                t0 = mem64[stack + frame.mrt_hi]
+                                t0:32 = mem32[s_np + defs.AstNode.op]
+                                if t0 == defs.SH_STAGE_VERTEX then
+                                    t0 = 8
+                                else
+                                    t0 = mem64[stack + frame.mrt_hi]
+                                end
                                 t1 = mem64[stack + frame.c_lanes]
                                 t0 += t1
                                 t1 = mem64[s_ctx + ShSemaCtx.next_local]

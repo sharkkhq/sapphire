@@ -2198,7 +2198,7 @@ lower:
 					movi @a1:32, 0xAA0003E0 | (19 << 16) | 0
 					invoke _emit32
 					t1:32 = mem32[stack + frame.imm_v]
-					t1:32 &= 3
+					t1:32 &= 15
 					t1:32 <<= 5
 					movi @a1:32, 0x52800000 | 1
 					a1:32 |= t1:32

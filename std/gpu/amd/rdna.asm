@@ -1323,15 +1323,19 @@ else
 							t1:32 = mem32[stack + frame.mrt_cfg]
 							t1:32 |= 0x01000000
 							mem32[stack + frame.mrt_cfg] = t1:32
+							t1:32 = 5
+							mem32[stack + frame.vs_params] = t1:32
 							goto .ps_nx
 						when shir.SH_OP_STORE_U32, shir.SH_OP_STORE_SHARED_U32, shir.SH_OP_IF, shir.SH_OP_WHILE_COND goto .ps_chk_s01
 					end
 					t0:32 = mem32[stack + frame.stage]
 					if t0:32 == shir.SH_STAGE_VERTEX then
 						if a3:32 >=u 12 then
-							if a3:32 <u 20 then
+							if a3:32 <u 24 then
 								t0:32 = 2
-								if a3:32 >=u 16 then
+								if a3:32 >=u 20 then
+									t0:32 = 4
+								elseif a3:32 >=u 16 then
 									t0:32 = 3
 								end
 								t1:32 = mem32[stack + frame.vs_params]
@@ -2009,14 +2013,24 @@ else
 									if res0 == 0 then
 										goto .fail
 									end
+									t0:32 = mem32[stack + frame.vs_params]
+									if t0:32 >=u 4 then
+										a0 = out_p
+										movi @a1:32, 0xf800023f
+										movi @a2:32, 0x1b1a1918
+										invoke push2
+										if res0 == 0 then
+											goto .fail
+										end
+									end
 								end
 							end
 							t0:32 = mem32[stack + frame.mrt_cfg]
 							t0:32 &= 0x01000000
 							if t0:32 ~= 0 then
-								// RDNA2 legacy VS: export HW prim_id (v2) to param3.x for PS flat attr3.x!
+								// RDNA2 legacy VS: export HW prim_id (v2) to param4.x for PS flat attr4.x (disjoint from param0..3)!
 								a0 = out_p
-								movi @a1:32, 0xf8000231
+								movi @a1:32, 0xf8000241
 								movi @a2:32, 0x00000002
 								invoke push2
 								if res0 == 0 then
@@ -2481,8 +2495,8 @@ else
 						end
 						t1 = mem64[out_p + RdnaOut.gen]
 						if t1:32 == RDNA_GEN_3 then
-							// gfx1100: lds_param_load vDst, attr3.x wait_vdst:0 + s_waitcnt expcnt(0)
-							movi @a1:32, 0xce000c00
+							// gfx1100: lds_param_load vDst, attr4.x wait_vdst:0 + s_waitcnt expcnt(0)
+							movi @a1:32, 0xce001000
 							a1:32 |= sv0:32
 							movi @a2:32, 0xbf89fff0
 							a0 = out_p
@@ -2491,9 +2505,9 @@ else
 								goto .fail
 							end
 						else
-							// gfx1030: v_interp_mov_f32_e32 vDst, p0, attr3.x
+							// gfx1030: v_interp_mov_f32_e32 vDst, p0, attr4.x
 							sv0:32 <<= 18
-							movi @a1:32, 0xc8020c02
+							movi @a1:32, 0xc8021002
 							a1:32 |= sv0:32
 							a0 = out_p
 							invoke push_word
@@ -4138,7 +4152,7 @@ else
 					if a1:32 >=u shir.VREG_MAX then
 						goto .fail
 					end
-					if a2:32 >=u 12 then
+					if a2:32 >=u 16 then
 						goto .fail
 					end
 					sv0:32 = a1:32

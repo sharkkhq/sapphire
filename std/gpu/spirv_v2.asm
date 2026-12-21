@@ -56,8 +56,8 @@ OP_ATOMIC_XOR                 = 242
 SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
 SPV_COMPUTE_DERIV_QUADS      = 1        // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
 SPV_COMPUTE_DERIV_LINEAR     = 2        // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
-OPT_PUSH_CONST_256           = 4        // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 8)
-SPV_UBO_BINDING              = 8        // DescriptorSet 0, Binding 8 (after buf0..3=0..3 and tex0..3=4..7)
+OPT_PUSH_CONST_256           = 4        // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 20)
+SPV_UBO_BINDING              = 20       // DescriptorSet 0, Binding 20 (after buf0..3=0..3 and tex0..15=4..19)
 
 OP_EXTENSION                 = 10
 OP_TYPE_BOOL                 = 20

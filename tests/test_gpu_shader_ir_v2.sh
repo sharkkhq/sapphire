@@ -4,7 +4,7 @@ ulimit -c 0 2>/dev/null || true
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 source "$ROOT/tests/test_common.sh"
-KY="$ROOT/sapphire"
+KY="${SAPPHIRE:-$ROOT/sapphire}"
 HOST_ARCH="$(uname -m)"
 
 TMP="$(mktemp -d /tmp/opencode/test_gpu_shir_v2.XXXXXX)"
@@ -196,10 +196,10 @@ def disasm(cpu, path):
 
 # RDNA2 (gfx1030) checks
 r2_vs = disasm("gfx1030", os.path.join(tmp, "vis_vs_amd_rdna2_x64.bin"))
-assert "exp param3, v2, off, off, off" in r2_vs, r2_vs
+assert "exp param4, v2, off, off, off" in r2_vs, r2_vs
 
 r2_vis = disasm("gfx1030", os.path.join(tmp, "vis_fs_amd_rdna2_x64.bin"))
-assert "v_interp_mov_f32_e32" in r2_vis and "attr3.x" in r2_vis, r2_vis
+assert "v_interp_mov_f32_e32" in r2_vis and "attr4.x" in r2_vis, r2_vis
 assert "exp mrt0, v4, off, off, off done vm" in r2_vis, r2_vis
 assert "v_cvt_pkrtz_f16_f32" not in r2_vis, "R32U MRT must NOT run v_cvt_pkrtz_f16_f32!"
 
@@ -221,7 +221,7 @@ assert "s_mov_b32 s19, exec_lo" in r2_at and "s_andn2_b32 exec_lo, exec_lo, vcc_
 
 # RDNA3 (gfx1100) checks
 r3_vis = disasm("gfx1100", os.path.join(tmp, "vis_fs_amd_rdna3_x64.bin"))
-assert "lds_param_load" in r3_vis and "attr3.x" in r3_vis and "s_waitcnt expcnt(0)" in r3_vis, r3_vis
+assert "lds_param_load" in r3_vis and "attr4.x" in r3_vis and "s_waitcnt expcnt(0)" in r3_vis, r3_vis
 assert "exp mrt0, v4, off, off, off done" in r3_vis, r3_vis
 
 r3_gbuf = disasm("gfx1100", os.path.join(tmp, "gbuf_fs_amd_rdna3_x64.bin"))

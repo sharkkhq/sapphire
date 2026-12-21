@@ -12,7 +12,7 @@ module_version 1, 0, 0
 VREG_MAX = 128
 BUF_MAX  = 4
 UNIF_MAX = 64
-TEX_MAX  = 4
+TEX_MAX  = 16
 SH_CF_MAX_DEPTH = 32
 
 // ---- Portable Shader Stages (packed into ShaderIr.num_bufs bits[15:8]) ----
@@ -1218,7 +1218,7 @@ else
 				ret
 			end
 
-		// sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..3)) -> ret0=1 ok / 0 fail
+		// sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..15)) -> ret0=1 ok / 0 fail
 		sample_tex2d:
 			do
 				let dst_v @ abi.arg1, u_v @ abi.arg2, v_v @ abi.arg3, tex_v @ abi.arg4

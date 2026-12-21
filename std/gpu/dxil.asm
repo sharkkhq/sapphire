@@ -3485,7 +3485,7 @@ _emit_bc_func:
 					invoke _emit_vreg_store
 
 				when shir.SH_OP_BARY_F then
-					// Fragment interpolated varying slot (0..11) -> dx.op.loadInput(4, input_id=slot>>2, row=0, col=slot&3, undef)
+					// Fragment interpolated varying slot (0..15) -> dx.op.loadInput(4, input_id=slot>>2, row=0, col=slot&3, undef)
 					a0 = ctx
 					a1 = DXOP_LOAD_INPUT
 					invoke _imm_find_or_add

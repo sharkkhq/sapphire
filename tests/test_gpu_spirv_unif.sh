@@ -14,7 +14,7 @@ ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 cd "$ROOT"
 source "$ROOT/tests/test_common.sh"
 
-KY="./sapphire"
+KY="${SAPPHIRE:-./sapphire}"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/sapphire_spirv_unif.XXXXXX")"
@@ -126,7 +126,7 @@ enum {
     ID_C_16             = 20,
     ID_V_UNIF           = 28,
 
-    UBO_BINDING         = 8,
+    UBO_BINDING         = 20,
     OPT_COMPUTE_QUADS   = 1,
     OPT_PUSH_CONST_256  = 4
 };

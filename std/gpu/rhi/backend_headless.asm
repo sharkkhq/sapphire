@@ -17,7 +17,7 @@ HL_MAX_BUFS     = 32
 HL_MAX_TEXS     = 16
 HL_MAX_PIPES    = 16
 HL_MAX_VREGS    = 128
-HL_MAX_VARYINGS = 12
+HL_MAX_VARYINGS = 16
 HL_MAX_CF_DEPTH = 32
 
 // ---- Internal Resource Table Entries (layout=c) ----
@@ -103,7 +103,7 @@ struct HlExecCtx, layout=c
 		inv_w: u32
 		var:   u32[HL_MAX_VARYINGS]
 	end
-	assert HlVertOut.SIZE == 64
+	assert HlVertOut.SIZE == 80
 	assert HlVertOut.var == 16
 
 	// ---- Public Contracts (<= 4 GP args, pin-safe across all 6 ABIs) ----

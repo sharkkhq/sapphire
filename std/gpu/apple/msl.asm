@@ -1971,6 +1971,7 @@ else
 			byte "_o.v0=float4(as_type<float>(r[8]),as_type<float>(r[9]),as_type<float>(r[10]),as_type<float>(r[11]));"
 			byte "_o.v1=float4(as_type<float>(r[12]),as_type<float>(r[13]),as_type<float>(r[14]),as_type<float>(r[15]));"
 			byte "_o.v2=float4(as_type<float>(r[16]),as_type<float>(r[17]),as_type<float>(r[18]),as_type<float>(r[19]));"
+			byte "_o.v3=float4(as_type<float>(r[20]),as_type<float>(r[21]),as_type<float>(r[22]),as_type<float>(r[23]));"
 			byte "return _o;\n", 0
 		.s_fs_ret0:  byte "SapphireFOut _o;\n", 0
 		.s_fs_oc:    byte "_o.c", 0
@@ -2031,7 +2032,7 @@ else
 					max_v = 15
 					t0 = mem64[t1 + MslBuf.stage]
 					if t0 == shir.SH_STAGE_VERTEX then
-						max_v = 19
+						max_v = 23
 					end
 					idx = 0
 					while idx <u cnt do
@@ -2080,14 +2081,11 @@ else
 							else
 								if a1 == shir.SH_OP_SAMPLE_TEX2D then
 									a2:32 = mem32[t0 + shir.ShaderIrOp.imm32]
-									if a2 <u 4 then
+									if a2 <u shir.TEX_MAX then
 										t1 = 1
-										if a2 == 1 then
-											t1 = 2
-										elseif a2 == 2 then
-											t1 = 4
-										elseif a2 == 3 then
-											t1 = 8
+										while a2 ~= 0 do
+											t1 <<= 1
+											a2 -= 1
 										end
 										a3 = mem64[stack + frame.tex_mask]
 										a3 |= t1
@@ -2282,17 +2280,15 @@ else
 						invoke put_cstr
 					end
 
-					// Emit texture2d/sampler parameters for every texture slot in tex_mask (bits 0..3)
+					// Emit texture2d/sampler parameters for every texture slot in tex_mask (bits 0..15)
 					idx = 0
-					while idx <u 4 do
+					while idx <u shir.TEX_MAX do
 						t0 = mem64[stack + frame.tex_mask]
 						t1 = 1
-						if idx == 1 then
-							t1 = 2
-						elseif idx == 2 then
-							t1 = 4
-						elseif idx == 3 then
-							t1 = 8
+						a0 = idx
+						while a0 ~= 0 do
+							t1 <<= 1
+							a0 -= 1
 						end
 						t1 &= t0
 						if t1 ~= 0 then
@@ -2449,13 +2445,13 @@ else
 			byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
 		.s_hdr_vs0:
 			byte "#include <metal_stdlib>\nusing namespace metal;\n"
-			byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+			byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\n"
 			byte "vertex SapphireVOut sapphire_main(\n", 0
 		.s_hdr_vs1:
 			byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
 		.s_hdr_fs0:
 			byte "#include <metal_stdlib>\nusing namespace metal;\n"
-			byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+			byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\n"
 			byte "struct SapphireFOut{\n", 0
 		.s_mrt_f4:    byte "  float4 c", 0
 		.s_mrt_u32:   byte "  uint c", 0

@@ -93,9 +93,9 @@ struct CpuWaveCtx, layout=c
 	buf_sizes:   u64 // +40:  ptr to u64[4] storage buffer byte sizes
 	shared_ptr:  u64 // +48:  ptr to workgroup shared memory (LDS)
 	shared_size: u64 // +56:  LDS byte size
-	tex_descs:   u64 // +64:  ptr to CpuTexDesc[4]
+	tex_descs:   u64 // +64:  ptr to CpuTexDesc[16]
 	sys_vals:    u64 // +72:  SoA sysvals: u32[SH_SYS_COUNT][wave_width]
-	bary_vals:   u64 // +80:  SoA varyings: f32[12][wave_width]
+	bary_vals:   u64 // +80:  SoA varyings: f32[16][wave_width]
 	helpers:     u64 // +88:  ptr to CpuShaderHelpers
 	stage:       u32 // +96:  SH_STAGE_COMPUTE/VERTEX/FRAGMENT
 	wave_width:  u32 // +100: 4 or 8
@@ -1479,7 +1479,7 @@ sample2d_helper:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		frame save abi.lr, align 16
-			if a1:32 >=u 4 then
+			if a1:32 >=u 16 then
 				goto .zero
 			end
 			t0 = mem64[a0 + CpuWaveCtx.tex_descs]
@@ -1842,7 +1842,7 @@ sample2d_lod_helper:
 			let td @ abi.s0, uvg @ abi.s1, out @ abi.s2, flg @ abi.s3, max_an @ abi.s4
 			out := a3
 			uvg := a2
-			if a1:32 >=u 4 then
+			if a1:32 >=u 16 then
 				goto .zero
 			end
 			t0 = mem64[a0 + CpuWaveCtx.tex_descs]

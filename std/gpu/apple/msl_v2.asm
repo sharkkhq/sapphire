@@ -2189,6 +2189,7 @@ else
 		byte "_o.v0=float4(as_type<float>(r[8]),as_type<float>(r[9]),as_type<float>(r[10]),as_type<float>(r[11]));"
 		byte "_o.v1=float4(as_type<float>(r[12]),as_type<float>(r[13]),as_type<float>(r[14]),as_type<float>(r[15]));"
 		byte "_o.v2=float4(as_type<float>(r[16]),as_type<float>(r[17]),as_type<float>(r[18]),as_type<float>(r[19]));"
+		byte "_o.v3=float4(as_type<float>(r[20]),as_type<float>(r[21]),as_type<float>(r[22]),as_type<float>(r[23]));"
 		byte "return _o;\n", 0
 	.v2_s_fs_ret0:  byte "SapphireFOut _o;\n", 0
 	.v2_s_fs_oc:    byte "_o.c", 0
@@ -2307,8 +2308,8 @@ else
 				max_v:32 = mem32[ir + shir.ShaderIr2.max_vreg]
 				t0:32 = mem32[t1 + MslBuf2.stage]
 				if t0:32 == shir.SH_STAGE_VERTEX then
-					if max_v:32 <u 19 then
-						max_v:32 = 19
+					if max_v:32 <u 23 then
+						max_v:32 = 23
 					end
 				elseif t0:32 == shir.SH_STAGE_FRAGMENT then
 					if max_v:32 <u 3 then
@@ -2766,12 +2767,12 @@ else
 		byte "  uint3 wgid [[threadgroup_position_in_grid]],\n"
 		byte "  uint3 gid [[thread_position_in_grid]]){\n", 0
 	.v2_s_hdr_vs0:
-		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\n"
 		byte "vertex SapphireVOut sapphire_main(\n", 0
 	.v2_s_hdr_vs1:
 		byte "  uint vid [[vertex_id]], uint iid [[instance_id]]){\n", 0
 	.v2_s_hdr_fs0:
-		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];};\n"
+		byte "struct SapphireVOut{float4 pos [[position]];float4 v0 [[user(loc0)]];float4 v1 [[user(loc1)]];float4 v2 [[user(loc2)]];float4 v3 [[user(loc3)]];};\n"
 		byte "struct SapphireFOut{\n", 0
 	.v2_s_mrt_f4:    byte "  float4 c", 0
 	.v2_s_mrt_u32:   byte "  uint c", 0

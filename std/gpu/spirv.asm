@@ -65,8 +65,8 @@ OP_ATOMIC_XOR                 = 242
 SPV_COMPUTE_DERIV_NONE       = 0        // default: core SPIR-V 1.0 (compute DDX/DDY rejected)
 SPV_COMPUTE_DERIV_QUADS      = 1        // SPV_KHR_compute_shader_derivatives (DerivativeGroupQuadsKHR)
 SPV_COMPUTE_DERIV_LINEAR     = 2        // SPV_KHR_compute_shader_derivatives (DerivativeGroupLinearKHR)
-OPT_PUSH_CONST_256           = 4        // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 8)
-SPV_UBO_BINDING              = 8        // DescriptorSet 0, Binding 8 (after buf0..3=0..3 and tex0..3=4..7)
+OPT_PUSH_CONST_256           = 4        // bit 2: opt-in 256-byte PushConstant for uses_unif > 32 (default: UBO at Set 0 Binding 20)
+SPV_UBO_BINDING              = 20       // DescriptorSet 0, Binding 20 (after buf0..3=0..3 and tex0..15=4..19)
 
 OP_EXTENSION                 = 10
 OP_TYPE_BOOL                 = 20
@@ -194,21 +194,22 @@ ID_V_IN_POS    = 47                 // VS input Location 0
 ID_V_IN_COL    = 48                 // VS input Location 1
 ID_V_IN_UV     = 49                 // VS input Location 2
 ID_V_OUT0      = 50                 // VS Output Location 0 / FS Output Location 0
-ID_V_OUT1      = 51                 // VS Output Location 1
-ID_V_OUT2      = 52                 // VS Output Location 2
-ID_V_VAR0      = 53                 // FS Input Location 0
-ID_V_VAR1      = 54                 // FS Input Location 1
-ID_V_VAR2      = 55                 // FS Input Location 2
-ID_V_TEX0      = 56                 // UniformConstant Sampler2D Set 0 Binding 4..7 (56..59)
-// FS-only reused IDs (VS-only IDs 39,40,46,47 are never emitted in FS -> preserves ID_CONST_BASE=60!)
+ID_V_OUT1      = 51                 // VS Output Location 1 / FS Output Location 1
+ID_V_OUT2      = 52                 // VS Output Location 2 / FS Output Location 2
+ID_V_OUT3      = 53                 // VS Output Location 3 / FS Output Location 3 (MRT3)
+ID_V_VAR0      = 54                 // FS Input Location 0
+ID_V_VAR1      = 55                 // FS Input Location 1
+ID_V_VAR2      = 56                 // FS Input Location 2
+ID_V_VAR3      = 57                 // FS Input Location 3
+ID_V_TEX0      = 58                 // UniformConstant Sampler2D Set 0 Binding 4..19 (58..73)
+// FS-only reused IDs (VS-only IDs 39,40,46 are never emitted in FS)
 ID_PTR_IN_U32    = 39               // FS OpTypePointer Input %u32 (for BuiltIn PrimitiveId)
 ID_PTR_OUT_U32   = 40               // FS OpTypePointer Output %u32 (for R32U MRTs)
 ID_V_PRIM_ID     = 46               // FS Input BuiltIn PrimitiveId u32
-ID_V_OUT3        = 47               // FS Output Location 3 (MRT3)
-// VS-only reused IDs (FS-only IDs 53,54 are never emitted in VS -> preserves ID_CONST_BASE=60!)
-ID_VS_PTR_IN_U32 = 53               // VS OpTypePointer Input %u32 (for BuiltIn InstanceIndex)
-ID_V_INSTANCE_ID = 54               // VS Input BuiltIn InstanceIndex u32
-ID_CONST_BASE    = 60
+// VS-only reused IDs (FS-only IDs 54,55 are never emitted in VS)
+ID_VS_PTR_IN_U32 = 54               // VS OpTypePointer Input %u32 (for BuiltIn InstanceIndex)
+ID_V_INSTANCE_ID = 55               // VS Input BuiltIn InstanceIndex u32
+ID_CONST_BASE    = 74
 
 // Internal CF stack entry (32 bytes): kind(0=if,1=while), has_else, L0..L4
 struct SpvCfEntry
@@ -1013,11 +1014,11 @@ else
 							end
 					end
 
-					// Remaining ops write `dst`; in VS, track varying outputs v8..v19 -> Location 0..2
+					// Remaining ops write `dst`; in VS, track varying outputs v8..v23 -> Location 0..3
 					tmp:32 = mem32[ctx + SpvCtx.stage]
 					if tmp:32 == shir.SH_STAGE_VERTEX then
 						if dst:32 >=u 8 then
-							if dst:32 <u 20 then
+							if dst:32 <u 24 then
 								a0:32 = dst:32
 								a0:32 -= 8
 								a0:32 >>= 2
@@ -1566,7 +1567,7 @@ else
 					if dst:32 >=u shir.VREG_MAX then
 						goto .p0_fail
 					end
-					if src0:32 >=u 12 then
+					if src0:32 >=u 16 then
 						goto .p0_fail
 					end
 					if imm:32 ~= 0 then

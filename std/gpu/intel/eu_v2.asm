@@ -14,7 +14,7 @@ CODE_ALIGN = 64
 MAX_VREG   = 64
 MAX_BUFS   = 4
 MAX_UNIFS  = 64
-MAX_TEXS   = 4
+MAX_TEXS   = 16
 CF_MAX     = 16
 
 ISA_GEN9  = 0 // advise:ignore enum-opportunity (Gen8/9 Pre_Xe, 32B GRF, SIMD8)

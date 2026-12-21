@@ -30,7 +30,7 @@ BAR_NONE    = 7
 MAX_VREG  = 128
 MAX_BUFS  = 4
 MAX_UNIFS = 64
-MAX_TEXS  = 4
+MAX_TEXS  = 16
 CF_MAX    = 16
 
 // ALU Forms (bits [11:9] added to 9-bit base opcode)

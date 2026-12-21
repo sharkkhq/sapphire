@@ -2663,7 +2663,7 @@ _lower_impl:
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
-						a1:32 &= 3
+						a1:32 &= 15
 						invoke _ed
 						a0 := ctx
 						movi @a1:32, 0x24448D4C
@@ -2689,7 +2689,7 @@ _lower_impl:
 						invoke _eb
 						a0 := ctx
 						a1:32 = mem32[stack + frame.imm_v]
-						a1:32 &= 3
+						a1:32 &= 15
 						invoke _ed
 						a0 := ctx
 						movi @a1:32, 0x24548D48
