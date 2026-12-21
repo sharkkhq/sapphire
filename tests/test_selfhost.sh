@@ -827,12 +827,12 @@ if "$SH" build --target aarch64 "$TMP/bad_elf_raw.asm" -o "$TMP/bad.bin" 2>"$TMP
 fi
 
 # Verify src/sapphire.asm itself has 0 default advise findings and 793/793 contracts PROVEN
-sh_adv=$(./bootstrap/sapphire advise --target aapcs64 src/sapphire.asm)
+sh_adv=$(./bootstrap/sapphire advise --no-lint --no-fmt --target aapcs64 src/sapphire.asm)
 if [ -n "$sh_adv" ]; then
     echo "FAIL: sapphire advise reported findings on src/sapphire.asm:"
     echo "$sh_adv"; exit 1
 fi
-sh_ct=$(./bootstrap/sapphire advise --target aapcs64 --contracts src/sapphire.asm)
+sh_ct=$(./bootstrap/sapphire advise --no-lint --no-fmt --target aapcs64 --contracts src/sapphire.asm)
 sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
 if [ "$sh_p" -lt 821 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected >=821 selfhost contracts PROVEN (got $sh_p):"
@@ -1073,7 +1073,7 @@ echo "PASS: Self-hosted --emit obj matches C17 .o BYTE-FOR-BYTE on AArch64 + x86
 echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, Proven Rules) ==="
 
 # 14a. Selfhost toolchain itself: character-for-character parity with C17 (21/21 PROVEN, 0 default findings)
-./bootstrap/sapphire advise --contracts --target aapcs64 src/sapphire.asm > "$TMP/adv_sh_c17.txt"
+./bootstrap/sapphire advise --no-lint --no-fmt --contracts --target aapcs64 src/sapphire.asm > "$TMP/adv_sh_c17.txt"
 "$SH" advise --no-lint --no-fmt --contracts --target aapcs64 src/sapphire.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
@@ -1099,7 +1099,7 @@ emit smem.text
 emit sf32.text
 emit sf64.text
 EOF
-./bootstrap/sapphire advise --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
+./bootstrap/sapphire advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
 "$SH" advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
 diff -u "$TMP/adv_sa64_c17.txt" "$TMP/adv_sa64_sh.txt"
 SA64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sa64_sh.txt")
@@ -1124,7 +1124,7 @@ emit sf64.text
 emit sf64.text_avx2
 emit sf64.text_avx2_fma
 EOF
-./bootstrap/sapphire advise --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
+./bootstrap/sapphire advise --no-lint --no-fmt --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
 "$SH" advise --no-lint --no-fmt --contracts --target x86 "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
 diff -u "$TMP/adv_sx64_c17.txt" "$TMP/adv_sx64_sh.txt"
 SX64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sx64_sh.txt")
@@ -1311,7 +1311,7 @@ EOF
 ./bootstrap/sapphire build --target aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_c.bin"
 cmp "$TMP/mech_a64_sh.bin" "$TMP/mech_a64_c.bin"
 "$SH" advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_sh.txt"
-./bootstrap/sapphire advise --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
+./bootstrap/sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
 cmp "$TMP/mech_adv_sh.txt" "$TMP/mech_adv_c.txt"
 grep -q '\[PROVEN  \] mech_a64.fn_mech_split' "$TMP/mech_adv_sh.txt"
 
@@ -1486,7 +1486,7 @@ bad_missing_input:
     ret
 EOF
 "$SH" advise --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_sh.txt"
-./bootstrap/sapphire advise --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_c.txt"
+./bootstrap/sapphire advise --no-lint --no-fmt --contracts --target aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_c.txt"
 grep -q '^\[PROVEN  \].*target' "$TMP/call_contracts_sh.txt"
 grep -q '^\[PROVEN  \].*good_callsite' "$TMP/call_contracts_sh.txt"
 grep -q '^\[PROVEN  \].*mechanical_callsite' "$TMP/call_contracts_sh.txt"

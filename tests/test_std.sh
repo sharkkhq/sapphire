@@ -60,13 +60,13 @@ for arch in aarch64 x86; do
     ./bootstrap/sapphire build --target "$arch" "$TMP/emit_all.asm" -o "$TMP/all_${arch}_c.bin"
     ./sapphire build --target "$arch" "$TMP/emit_all.asm" -o "$TMP/all_${arch}_sh.bin"
     cmp "$TMP/all_${arch}_c.bin" "$TMP/all_${arch}_sh.bin"
-    adv_out=$(./bootstrap/sapphire advise --target "$arch" "$TMP/emit_all.asm")
+    adv_out=$(./bootstrap/sapphire advise --no-lint --no-fmt --target "$arch" "$TMP/emit_all.asm")
     if [ -n "$adv_out" ]; then
         echo "FAIL: sapphire advise reported findings on std/ ($arch):"
         echo "$adv_out"
         exit 1
     fi
-    ct_out=$(./bootstrap/sapphire advise --target "$arch" --contracts "$TMP/emit_all.asm")
+    ct_out=$(./bootstrap/sapphire advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
     if [ "$proven_cnt" -ne 57 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: expected all 57 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
@@ -591,7 +591,7 @@ emit prs.text
 emit json.text
 EOF
     ./sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
-    ./bootstrap/sapphire advise --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
     cmp "$TMP/pj_sc_c17.txt" "$TMP/pj_sc_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 40
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_sc_sh.txt"
@@ -608,7 +608,7 @@ emit json.text
 emit json.text_fp
 EOF
     ./sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
-    ./bootstrap/sapphire advise --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target aarch64 --contracts "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
     cmp "$TMP/pj_ct_c17.txt" "$TMP/pj_ct_sh.txt"
     test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 48
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_ct_sh.txt"
@@ -933,7 +933,7 @@ for arch in aapcs64 sysv_x64; do
     ./sapphire build --target "$arch" "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_sh.bin"
     cmp "$TMP/algo_${arch}_c.bin" "$TMP/algo_${arch}_sh.bin"
 
-    ./bootstrap/sapphire advise --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
     ./sapphire advise --no-lint --no-fmt --target "$arch" "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
     cmp "$TMP/algo_adv_${arch}_c.txt" "$TMP/algo_adv_${arch}_sh.txt"
     if [ -s "$TMP/algo_adv_${arch}_sh.txt" ]; then
@@ -942,7 +942,7 @@ for arch in aapcs64 sysv_x64; do
         exit 1
     fi
 
-    ./bootstrap/sapphire advise --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
+    ./bootstrap/sapphire advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
     ./sapphire advise --no-lint --no-fmt --target "$arch" --contracts "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
     cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
     proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)

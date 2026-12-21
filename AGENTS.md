@@ -32,7 +32,7 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 
 ## Repository Map
 - `src/` — Self-hosted toolchain (`./sapphire`): 9 core verbs (`build`, `check`, `fix`, `test`, `inspect`, `new`, `exe`, `serve`, `version`), `sapphire.toml` v2, `--profile fast|strict|stdlib`, `--prove`, GPU shaders, and full legacy aliases (`--help-all`).
-- `bootstrap/` — C17 Stage-0 seed git submodule (`sharkkhq/kyogre-c17`).
+- `bootstrap/` — Self-hosted golden Stage-0 binaries (`sapphire-{sysv_x64,aapcs64,darwin_a64}` + `SHA256SUMS`, zero external submodules, zero C toolchain; promote via `make update-bootstrap`).
 - `std/` — 3-layer (`L0`/`L1`/`L2`) freestanding and OS/GPU standard library (`abi/`, `alloc/`, `arch/`, `audio/`, `bifrost/`, `compress/`, `crypto/`, `display/`, `draw2d/`, `ds/`, `enc/`, `exe/`, `font/`, `gpu/`, `hash/`, `hw/`, `image/`, `ir/`, `math/`, `net/`, `os/`, `parse/`, `regex/`, `scene/`, `storage/`, `time/`, `tui/`, `usb/`, `vex/`, `video/`); live index in `std/manifest.toml`.
 - `tools/hydro/` — Pure-assembly Hydro compiler (`./hydro`, package `hydro`).
 - `tools/defogger/` & `tools/gpu-specgen/` — Unified 3-ABI portable CPU/GPU analyzer, decompiler, KTR correlator, transactional rewriter, Unown/Sapphire remediator, TUI & 30-tool MCP (`./defogger`, package `defogger`), Linux x86-64 live `ptrace`/KFD/`rr` sidecar (`./defogger-linux-live`), Milotic GUI (`./defogger-studio`), and KHD register table generator.
@@ -41,7 +41,8 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 
 ## Build & Verification
 ```bash
-make                                                                  # Bootstrap & verify byte-identical ./sapphire (s1 == s2)
+make                                                                  # Golden Stage-0 -> Stage-1 == Stage-2 fixed-point bootstrap (zero C compiler)
+make update-bootstrap                                                 # Cross-build, verify & promote bootstrap/sapphire-{sysv_x64,aapcs64,darwin_a64} + SHA256SUMS
 ./sapphire build [bin_name|file.asm] [-t <abi>] [--debug] [-o <out>]  # Assemble binary or [bin.<name>] from sapphire.toml (--debug emits .defogger)
 ./sapphire inspect api [file.asm] [--filter <q>] [--search <sym>] [--json] # Search std/ or inspect structs/regions/contracts/hydro FFI
 ./sapphire inspect <abi|ident|symbol|state|scope|disasm> [args...]    # Query 6-ABI maps, reserved idents, line state, legal scope, or disasm

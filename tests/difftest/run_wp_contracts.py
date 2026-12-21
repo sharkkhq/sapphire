@@ -108,7 +108,7 @@ def _run_one(
         if seed_mode == "diff_exact_strict_hide_imm":
             cmd_seed = [str(seed), "check", "-I", str(env_dir), "-I", str(root), "--target", abi, "--contracts", "--hide", "smaller-immediate"]
         else:
-            cmd_seed = [str(seed), "advise", "-I", str(env_dir), "-I", str(root), "--target", abi, "--contracts"]
+            cmd_seed = [str(seed), "advise", "--no-lint", "--no-fmt", "-I", str(env_dir), "-I", str(root), "--target", abi, "--contracts"]
         cmd_seed.append(str(driver))
         p_seed = subprocess.run(cmd_seed, capture_output=True, text=True)
         seed_out = p_seed.stdout

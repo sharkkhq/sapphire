@@ -1,4 +1,5 @@
 # Build outputs
+/bootstrap/sapphire
 /sapphire
 /sapphire.s1
 /sapphire.next

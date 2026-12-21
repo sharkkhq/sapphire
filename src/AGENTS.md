@@ -8,9 +8,10 @@ Inherits root `AGENTS.md`. Rules below govern compiler development in `src/`.
   `./bootstrap/sapphire build --target ${HOST_ABI:-sysv_x64} src/sapphire.asm -o /tmp/sapphire_s1 && chmod +x /tmp/sapphire_s1 && /tmp/sapphire_s1 build --target ${HOST_ABI:-sysv_x64} src/sapphire.asm -o /tmp/sapphire_s2 && cmp /tmp/sapphire_s1 /tmp/sapphire_s2`
   (on `darwin_a64`, copy `s1` to `s1.run` and `codesign -s - -f -i sapphire /tmp/sapphire_s1.run` before executing so unsigned `s1 == s2` holds).
 
-## `bootstrap/` Submodule Parity (`sharkkhq/kyogre-c17`)
-- Any syntax, directive, or rule change used by `src/` or C17-tested `std/` must land in `bootstrap/src/` first: run `make bootstrap && make -C bootstrap test`, commit & push inside `bootstrap/`, then apply the matching `src/` change, run `make`, and stage the `bootstrap` submodule bump.
-- Pure internal `src/` refactors that do not change accepted language syntax do not touch `bootstrap/`.
+## Golden Stage-0 Seeds (`bootstrap/`)
+- Sapphire is 100% self-hosted with zero external submodules and zero C compiler requirement: `bootstrap/` stores verified SHA-256 golden Stage-0 binaries (`sapphire-{sysv_x64,aapcs64,darwin_a64}` + `SHA256SUMS`).
+- Adding new syntax/directives to `src/` follows a clean 2-step promotion: first implement & test the feature in `src/` (built with the current golden), run `make update-bootstrap` to promote the verified Stage-1 == Stage-2 goldens across all 3 host ABIs, and then adopt the new syntax inside `src/` itself.
+- Pure internal `src/` refactors that do not adopt new syntax in `src/` do not need to bump `bootstrap/` goldens.
 
 ## Subsystem Map
 - **Driver/OS/CLI:** `state.asm` (0-byte single source of truth for `State`, `ST_*`, constants & structs), `sys_common.asm` (shared portable runtime helpers), `sapphire.asm`, `sapphire_exe.asm`, `spine.asm`, `cli.asm`, `api.asm`, `query.asm`, `scaffold.asm`, `serve.asm`, `test_runner.asm`, `sys.asm` (Linux/Darwin primitives only), `os_ruby.asm` (Ruby capability primitives only), `toml.asm`.

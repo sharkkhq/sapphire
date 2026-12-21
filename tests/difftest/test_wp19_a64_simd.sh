@@ -47,7 +47,7 @@ for abi in sysv_x64 aapcs64; do
         printf '%s\n' "$out" | tail -n 30
         exit 1
     fi
-    out_seed="$("$SEED" advise --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
+    out_seed="$("$SEED" advise --no-lint --no-fmt --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp19_contracts.asm" 2>&1 || true)"
     cnt_seed="$(printf '%s\n' "$out_seed" | grep -c '^\[PROVEN  \] wp19_contracts\.' || true)"
     if [ "$cnt_seed" -ne 35 ] || printf '%s\n' "$out_seed" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: WP19 C17 seed contracts on $abi (got $cnt_seed/35):"

@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean check check-full release identity test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-all aquarium-m4 aquarium-browser install-desktop
+.PHONY: all bootstrap update-bootstrap rebuild selfhost clean check check-full release identity test test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-m4 test-abi test-assert-distinct test-seed-abi test-seed-advise-callbacks test-seed-portable test-portable test-difftest test-spine fuzz aquarium aquarium-all aquarium-m4 aquarium-browser install-desktop
 
 # ABI profile of the self-hosted toolchain image (src/sapphire.asm): native to the build host.
 UNAME_S := $(shell uname -s)
@@ -21,25 +21,33 @@ export HOST_ABI
 # Defined early: check-full lists it as a prerequisite before tools/defogger/build.mk is included.
 DEFOGGER_BIN ?= defogger
 
+BOOTSTRAP_GOLDEN := bootstrap/sapphire-$(HOST_ABI)
+
 all: sapphire
 
-bootstrap/sapphire: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/*.h)
-	$(MAKE) -C bootstrap sapphire
+# Materialize verified Stage-0 host golden binary (zero C compiler, zero submodules).
+bootstrap/sapphire: $(BOOTSTRAP_GOLDEN) bootstrap/SHA256SUMS
+	@cd bootstrap && (command -v sha256sum >/dev/null 2>&1 && grep " $(notdir $(BOOTSTRAP_GOLDEN))$$" SHA256SUMS | sha256sum -c - || grep " $(notdir $(BOOTSTRAP_GOLDEN))$$" SHA256SUMS | shasum -a 256 -c -)
+	@cp -f $(BOOTSTRAP_GOLDEN) $@.tmp
+	@chmod +x $@.tmp
+	@mv -f $@.tmp $@
 
 bootstrap: bootstrap/sapphire
 
+update-bootstrap: sapphire
+	bash tools/update_bootstrap.sh --from ./sapphire
+
 sapphire: bootstrap/sapphire src/*.asm std/abi/*.asm std/exe/*.asm std/crypto/blake3.asm std/crypto/ed25519.asm std/crypto/fe25519.asm std/crypto/sha512.asm std/hash/crc32c.asm std/compress/lz4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/ir3_v2.asm std/gpu/amd/rdna.asm std/gpu/amd/rdna_v2.asm std/gpu/spirv.asm std/gpu/spirv_v2.asm std/gpu/apple/msl.asm std/gpu/apple/msl_v2.asm std/gpu/cpu/a64_neon.asm std/gpu/cpu/x64_avx2.asm std/gpu/cpu/x64_sse2.asm std/gpu/dxil.asm std/gpu/intel/eu.asm std/gpu/intel/eu_v2.asm std/gpu/nvidia/regs.asm std/gpu/nvidia/sass.asm std/gpu/nvidia/sass64.asm std/gpu/spirv_spec.asm std/macho64_exe.asm
 ifeq ($(HOST_ABI),darwin_a64)
-	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
-	cp sapphire.s1 sapphire.s1.run
-	codesign -s - -f -i sapphire sapphire.s1.run >/dev/null 2>&1
-	chmod +x sapphire.s1.run
-	./sapphire.s1.run build --target $(HOST_ABI) src/sapphire.asm -o $@.unsigned
-	cmp sapphire.s1 $@.unsigned
-	mv $@.unsigned $@
-	codesign -s - -f -i sapphire $@ >/dev/null 2>&1
-	chmod +x $@
-	rm -f sapphire.s1 sapphire.s1.run
+	@rm -rf .sapphire_stage1 .sapphire_stage2
+	@mkdir -p .sapphire_stage1 .sapphire_stage2
+	./bootstrap/sapphire build --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage1/sapphire
+	chmod +x .sapphire_stage1/sapphire
+	./.sapphire_stage1/sapphire build --target $(HOST_ABI) --sign-macho src/sapphire.asm -o .sapphire_stage2/sapphire
+	cmp .sapphire_stage1/sapphire .sapphire_stage2/sapphire
+	chmod +x .sapphire_stage2/sapphire
+	mv -f .sapphire_stage2/sapphire $@
+	rm -rf .sapphire_stage1 .sapphire_stage2
 else
 	./bootstrap/sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.s1
 	chmod +x sapphire.s1
@@ -51,12 +59,13 @@ else
 endif
 
 rebuild: sapphire
-	./sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.next
 ifeq ($(HOST_ABI),darwin_a64)
-	codesign -s - -f -i sapphire sapphire.next >/dev/null 2>&1
+	./sapphire build --target $(HOST_ABI) --sign-macho src/sapphire.asm -o sapphire.next
+else
+	./sapphire build --target $(HOST_ABI) src/sapphire.asm -o sapphire.next
 endif
 	chmod +x sapphire.next
-	mv sapphire.next sapphire
+	mv -f sapphire.next sapphire
 
 selfhost: sapphire
 
@@ -82,7 +91,7 @@ identity: sapphire
 	python3 tools/identity_sweep.py --old "$(OLD)" --new ./sapphire $(IDENTITY_ARGS)
 
 test: sapphire bootstrap/sapphire
-	$(MAKE) -C bootstrap test
+	bash tests/test_bootstrap_goldens.sh
 	bash tests/verify_oracle.sh
 
 test-selfhost: sapphire bootstrap/sapphire
@@ -149,9 +158,6 @@ test-difftest: sapphire
 test-spine: sapphire bootstrap/sapphire
 	bash tests/spine/run.sh
 
-test-asan:
-	$(MAKE) -C bootstrap test-asan
-
 sapphire_fuzz: sapphire tools/sapphire_fuzz/*.asm std/*.asm std/math/*.asm std/scene/*.asm std/image/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
 	./sapphire build --fuzz-cov --target $(HOST_ABI) tools/sapphire_fuzz/main.asm -o $@
 	chmod +x $@
@@ -198,8 +204,8 @@ install-desktop:
 	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database ~/.local/share/applications || true
 
 clean:
-	rm -f defogger hydro sapphire sapphire.s1 sapphire.next sapphire-selfhost sapphire-selfhost.s1 sapphire_s1 sapphire_s2 sapphire_s3 sapphire_fuzz sapphire_sign aquarium
-	$(MAKE) -C bootstrap clean
+	rm -rf .sapphire_stage1 .sapphire_stage2
+	rm -f bootstrap/sapphire defogger hydro sapphire sapphire.s1 sapphire.next sapphire-selfhost sapphire-selfhost.s1 sapphire_s1 sapphire_s2 sapphire_s3 sapphire_fuzz sapphire_sign aquarium
 
 # Defogger — pure-assembly debugger (tools/defogger). Built with the self-hosted assembler from src/.
 include tools/defogger/build.mk

@@ -37,12 +37,15 @@ check_parity() {
     set +e
     if [ "$verb" = "advise" ]; then
         "$SELFHOST" "$verb" --no-lint --no-fmt "$@" > "$out_sh" 2>&1
+        rc_sh=$?
+        "$SEED" "$verb" --no-lint --no-fmt "$@" > "$out_seed" 2>&1
+        rc_seed=$?
     else
         "$SELFHOST" "$verb" "$@" > "$out_sh" 2>&1
+        rc_sh=$?
+        "$SEED" "$verb" "$@" > "$out_seed" 2>&1
+        rc_seed=$?
     fi
-    rc_sh=$?
-    "$SEED" "$verb" "$@" > "$out_seed" 2>&1
-    rc_seed=$?
     set -e
 
     if [ "$rc_sh" -ne "$rc_seed" ]; then

@@ -13,45 +13,26 @@ concurrency:
 
 jobs:
   bootstrap-check-and-crossbuild:
-    name: Bootstrap, Check & All-ABI Cross-Build (Linux)
+    name: Golden Bootstrap, Check & All-ABI Cross-Build (Linux)
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (zero submodules)
         uses: actions/checkout@v4
-        with:
-          submodules: false
-          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
 
-      - name: Checkout bootstrap submodule (forge-aware GitHub/Gitea)
-        env:
-          SUB_TOKEN: ${{ secrets.SUBMODULE_TOKEN || github.token }}
-          SERVER_URL: ${{ github.server_url }}
-          REPO_OWNER: ${{ github.repository_owner }}
-        run: |
-          set -euo pipefail
-          # On Gitea/non-GitHub forges, rewrite github.com/sharkkhq/* -> <server>/<owner>/*
-          if [ "$SERVER_URL" != "https://github.com" ]; then
-            AUTH_URL="${SERVER_URL/https:\/\//https:\/\/x-access-token:${SUB_TOKEN}@}"
-            git config --global "url.${AUTH_URL}/${REPO_OWNER}/.insteadOf" "https://github.com/sharkkhq/"
-          elif [ -n "$SUB_TOKEN" ]; then
-            git config --global "url.https://x-access-token:${SUB_TOKEN}@github.com/sharkkhq/.insteadOf" "https://github.com/sharkkhq/"
-          fi
-          git submodule sync --recursive
-          git submodule update --init --recursive
-
-      - name: Install build & cross-test dependencies
+      - name: Install verification & cross-test tools
         run: |
           set -euo pipefail
           if command -v apt-get >/dev/null 2>&1; then
             SUDO=""
             command -v sudo >/dev/null 2>&1 && SUDO="sudo"
             $SUDO apt-get update -qq
-            $SUDO apt-get install -y -qq build-essential python3 qemu-user openssl ca-certificates
+            $SUDO apt-get install -y -qq make python3 qemu-user openssl ca-certificates clang binutils
           fi
 
-      - name: Bootstrap Stage-0 == Stage-1 == Stage-2 & build Hydro/Defogger
+      - name: Verify golden seeds & bootstrap Stage-0 -> Stage-1 == Stage-2 (zero C compiler)
         run: |
           set -euo pipefail
+          bash tests/test_bootstrap_goldens.sh
           make
           make hydro defogger
           ./sapphire version
@@ -78,15 +59,13 @@ jobs:
     if: github.server_url == 'https://github.com'
     runs-on: macos-15
     steps:
-      - name: Checkout repository
+      - name: Checkout repository (zero submodules)
         uses: actions/checkout@v4
-        with:
-          submodules: recursive
-          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
 
-      - name: Bootstrap Stage-0 == Stage-1 == Stage-2 on darwin_a64
+      - name: Golden bootstrap Stage-0 -> Stage-1 == Stage-2 on darwin_a64 (zero C compiler / Xcode)
         run: |
           set -euo pipefail
+          bash tests/test_bootstrap_goldens.sh
           make
           ./sapphire version
           ./sapphire std-manifest --check

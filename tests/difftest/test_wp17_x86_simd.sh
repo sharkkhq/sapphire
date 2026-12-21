@@ -39,7 +39,7 @@ for abi in aapcs64 sysv_x64; do
         grep -E 'error:|VIOLATED|UNPROVEN|findings' "$TMP/adv_${abi}.txt" | head -n 40
         exit 1
     fi
-    "$SEED" advise --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}_seed.txt"
+    "$SEED" advise --no-lint --no-fmt --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp17_contracts.asm" > "$TMP/adv_${abi}_seed.txt"
     diff -u <(grep '^\[' "$TMP/adv_${abi}_seed.txt") <(grep '^\[' "$TMP/adv_${abi}.txt")
     if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_${abi}.txt"; then
         echo "FAIL: WP17 contracts ($abi) had VIOLATED/UNPROVEN:"
