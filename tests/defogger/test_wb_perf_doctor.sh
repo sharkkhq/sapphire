@@ -5,11 +5,16 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 source "$ROOT/tests/test_common.sh"
 
 SAP="${SAP:-$ROOT/sapphire}"
-WB="${WB:-$ROOT/defogger-wb}"
-TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_wb_perf.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/test_wb_perf.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-[ -x "$WB" ] || "$SAP" build --target sysv_x64 "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+# Measure Hydro's emitted code consistently, independent of the optimized
+# workbench used by other suites running in parallel.
+if [ -z "${WB:-}" ]; then
+	WB="$TMP/defogger-wb"
+	"$SAP" build --target sysv_x64 --opt none "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+	chmod +x "$WB"
+fi
 
 echo "=== 1. Synthetic x86-64 & AArch64 ELF64 Binaries Triggering All 3 Perf Doctor Rules ==="
 cat > "$TMP/perf_probe.asm" <<'EOF'

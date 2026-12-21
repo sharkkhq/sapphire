@@ -78,7 +78,7 @@ jobs:
       - name: Golden bootstrap Stage-0 -> Stage-1 == Stage-2 on darwin_a64 (zero C compiler / Xcode)
         run: |
           set -euo pipefail
-          bash -x tests/test_bootstrap_goldens.sh
+          bash tests/test_bootstrap_goldens.sh
           make
           ./sapphire version
           ./sapphire std-manifest --check
