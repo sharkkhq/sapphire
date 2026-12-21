@@ -5,7 +5,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bootstrap_goldens.XXXXXX")"
+TMP="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/test_bootstrap_goldens.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Verify bootstrap/SHA256SUMS across all 3 host goldens ==="
@@ -52,7 +52,13 @@ if [ -z "$HOST_ABI" ]; then
 fi
 
 echo "=== 3. Verify golden Stage-0 ($HOST_ABI) -> Stage-1 == Stage-2 fixed point ==="
-"$ROOT/bootstrap/sapphire-${HOST_ABI}" version | grep -q '^sapphire '
+check_version() {
+	local version
+	version=$("$@" version) || { echo "FAIL: $* version exited $?" >&2; return 1; }
+	printf '%s\n' "$version"
+	grep -q '^sapphire ' <<< "$version"
+}
+check_version "$ROOT/bootstrap/sapphire-${HOST_ABI}"
 if [ "$HOST_ABI" = "darwin_a64" ]; then
 	mkdir -p "$TMP/s1" "$TMP/s2"
 	"$ROOT/bootstrap/sapphire-darwin_a64" build --target darwin_a64 --sign-macho src/sapphire.asm -o "$TMP/s1/sapphire"
@@ -68,7 +74,7 @@ fi
 echo "PASS: golden $HOST_ABI Stage-0 -> Stage-1 == Stage-2 byte-identical!"
 
 if [ "$HOST_ABI" = "sysv_x64" ] && command -v qemu-aarch64 >/dev/null 2>&1; then
-	qemu-aarch64 "$ROOT/bootstrap/sapphire-aapcs64" version | grep -q '^sapphire '
+	check_version qemu-aarch64 "$ROOT/bootstrap/sapphire-aapcs64"
 	echo "PASS: golden aapcs64 runs cleanly under qemu-aarch64!"
 fi
 

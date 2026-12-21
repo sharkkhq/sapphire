@@ -26,7 +26,8 @@ jobs:
             SUDO=""
             command -v sudo >/dev/null 2>&1 && SUDO="sudo"
             $SUDO apt-get update -qq
-            $SUDO apt-get install -y -qq make python3 qemu-user openssl ca-certificates clang binutils
+            $SUDO apt-get install -y -qq build-essential python3 qemu-user openssl ca-certificates \
+              git clang llvm lld gcc-aarch64-linux-gnu libc6-dev-arm64-cross spirv-tools xxd
           fi
 
       - name: Verify golden seeds & bootstrap Stage-0 -> Stage-1 == Stage-2 (zero C compiler)
@@ -34,7 +35,7 @@ jobs:
           set -euo pipefail
           bash tests/test_bootstrap_goldens.sh
           make
-          make hydro defogger
+          make hydro defogger defogger-wb
           ./sapphire version
           ./hydro version
 
@@ -46,6 +47,18 @@ jobs:
           ./sapphire check --target sysv_x64 --failures-only --contracts src/sapphire.asm
           ./sapphire check --target aapcs64 --failures-only --contracts src/sapphire.asm
           ./sapphire check --target darwin_a64 --failures-only --contracts src/sapphire.asm
+
+      - name: Build pinned Unown for the proof suites
+        run: |
+          set -euo pipefail
+          solver=$(mktemp -d "${RUNNER_TEMP:-/tmp}/unown.XXXXXX")
+          trap 'rm -rf "$solver"' EXIT
+          git init -q "$solver"
+          git -C "$solver" fetch --depth=1 https://github.com/sharkkhq/unown.git de40a0d37b9beeccd9dfcd63885129ec1526abd3
+          git -C "$solver" checkout -q --detach FETCH_HEAD
+          make -C "$solver" build SAPPHIRE="$PWD/sapphire" HYDRO="$PWD/hydro"
+          install -m 755 "$solver/build/unown" ./unown
+          echo "UNOWN=$PWD/unown" >> "$GITHUB_ENV"
 
       - name: Run full check tier
         run: make check
@@ -65,7 +78,7 @@ jobs:
       - name: Golden bootstrap Stage-0 -> Stage-1 == Stage-2 on darwin_a64 (zero C compiler / Xcode)
         run: |
           set -euo pipefail
-          bash tests/test_bootstrap_goldens.sh
+          bash -x tests/test_bootstrap_goldens.sh
           make
           ./sapphire version
           ./sapphire std-manifest --check

@@ -13,7 +13,7 @@ fi
 
 test -x "$SAP" || { echo "error: $SAP not found or not executable (run 'make' first)" >&2; exit 2; }
 
-STAGE="$(mktemp -d "${TMPDIR:-/tmp/opencode}/update_bootstrap.XXXXXX")"
+STAGE="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/update_bootstrap.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "=== 1. Cross-building all 3 host golden seeds from src/sapphire.asm ==="

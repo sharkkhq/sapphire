@@ -517,6 +517,9 @@ def main() -> int:
     if not args.tier:
         ap.error("the following arguments are required: --tier")
 
+    # Legacy fixtures use this absolute path even when TMPDIR is set. Create
+    # it before starting workers so a fresh host needs no editor setup.
+    Path('/tmp/opencode').mkdir(mode=0o700, exist_ok=True)
     suites = _tier_suites(args.tier)
 
     main_suites = sorted([s for s in suites if not s.quiet_tail], key=lambda s: s.est_s, reverse=True)

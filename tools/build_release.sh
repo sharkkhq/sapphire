@@ -44,7 +44,7 @@ SAFE_VER="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
 SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 1700000000)}"
 export SOURCE_DATE_EPOCH
 
-STAGE="$(mktemp -d "${TMPDIR:-/tmp/opencode}/sapphire_release.XXXXXX")"
+STAGE="$(mktemp -d "${TMPDIR:-${RUNNER_TEMP:-/tmp}}/sapphire_release.XXXXXX")"
 trap 'rm -rf "$STAGE"' EXIT
 
 echo "=== Sapphire Multi-ABI Release Build (version=$SAFE_VER, out=$OUT_DIR) ==="
