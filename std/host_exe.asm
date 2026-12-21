@@ -168,14 +168,14 @@ elseif_abi darwin
 		emit mo_exe.hdr_minimal_bss(entry=entry, file_end=text_end, bss_size=(((mem_end - text_end) + PAGE_SIZE - 1) & ~(PAGE_SIZE - 1)) + (((((mem_end - text_end) | -(mem_end - text_end)) >> 63) & 1) ^ 1) * PAGE_SIZE, base=IMAGE_BASE, text_end=text_end)
 	end
 
-	// 9-load-command Mach-O 64 header with strict W^X split:
+	// 10-load-command Mach-O 64 header with strict W^X split:
 	//   __TEXT (VM_PROT_RX): IMAGE_BASE .. data_start
 	//   __DATA (VM_PROT_RW): file-backed __data (data_start .. data_end) + S_ZEROFILL __bss (data_end .. mem_end)
 	//   __LINKEDIT (VM_PROT_READ): non-overlapping VM after __DATA, fileoff = data_end - IMAGE_BASE
 	region header(entry, text_end, data_start, data_end, mem_end, subsystem=SUBSYSTEM_CUI)
 	_host_mo_hdr:
 		dword mo.MH_MAGIC_64, _HOST_MO_CPU_TYPE, _HOST_MO_CPU_SUBTYPE, mo.MH_EXECUTE
-		dword 9, .cmds_end - .cmds_start
+		dword 10, .cmds_end - .cmds_start
 		dword mo.MH_NOUNDEFS | mo.MH_DYLDLINK | mo.MH_TWOLEVEL | mo.MH_PIE, 0
 	.cmds_start:
 		// Seg 0: __PAGEZERO
@@ -219,6 +219,8 @@ elseif_abi darwin
 		qword PAGE_SIZE
 		qword data_end - IMAGE_BASE, 0
 		dword mo.VM_PROT_READ, mo.VM_PROT_READ, 0, 0
+		dword mo.LC_DYLD_INFO_ONLY, mo.DYLD_INFO_CMD_SIZE
+		fill mo.DYLD_INFO_CMD_SIZE - 8, 0
 
 		dword mo.LC_LOAD_DYLINKER, 32, 12
 		byte "/usr/lib/dyld", 0, 0, 0, 0, 0, 0, 0
@@ -235,7 +237,7 @@ elseif_abi darwin
 		dword mo.LC_MAIN, mo.ENTRY_POINT_CMD_SIZE
 		qword entry - IMAGE_BASE, 0
 	.cmds_end:
-		assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 3 + 32 + 56 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
+		assert (.cmds_end - .cmds_start) == (mo.SEGMENT_CMD_64_SIZE * 4 + mo.SECTION_64_SIZE * 3 + mo.DYLD_INFO_CMD_SIZE + 32 + 56 + mo.BUILD_VER_CMD_SIZE + mo.UUID_CMD_SIZE + mo.ENTRY_POINT_CMD_SIZE)
 		fill 64, 0
 	end
 

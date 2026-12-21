@@ -364,7 +364,7 @@ def parse_macho(path):
 # 5a: min_x64
 data, cpu, sub, ncmds, segs, entry = parse_macho(sys.argv[1])
 assert cpu == 0x01000007 and sub == 3, f"expected x86_64, got {hex(cpu)}/{sub}"
-assert ncmds == 8
+assert ncmds == 9
 assert segs["__TEXT"]["vmsize"] == len(data) and (len(data) % 0x1000) == 0
 assert segs["__LINKEDIT"]["vmsize"] == 0x1000
 assert entry is not None and entry > 0
@@ -372,7 +372,7 @@ assert entry is not None and entry > 0
 # 5b: min_bss_x64
 data, cpu, sub, ncmds, segs, entry = parse_macho(sys.argv[2])
 assert cpu == 0x01000007 and sub == 3
-assert ncmds == 9
+assert ncmds == 10
 assert segs["__DATA"]["vmsize"] == 8192 and segs["__DATA"]["filesize"] == 0
 assert segs["__LINKEDIT"]["vmsize"] == 0x1000
 

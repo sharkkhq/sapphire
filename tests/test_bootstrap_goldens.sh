@@ -32,12 +32,16 @@ magic, cputype, _, _, ncmds, _ = struct.unpack_from("<IIIIII", b, 0)
 assert magic == 0xfeedfacf and cputype == 0x0100000c, "bad darwin_a64 Mach-O"
 off = 32
 has_sig = False
+has_dyld_info = False
 for _ in range(ncmds):
     cmd, cmdsize = struct.unpack_from("<II", b, off)
+    if cmd == 0x80000022:  # LC_DYLD_INFO_ONLY
+        has_dyld_info = cmdsize == 48 and b[off + 8:off + 48] == bytes(40)
     if cmd == 0x1d:
         has_sig = True
     off += cmdsize
 assert has_sig, "darwin_a64 golden missing LC_CODE_SIGNATURE"
+assert has_dyld_info, "darwin_a64 golden must declare empty dyld fixups"
 print("PASS: all 3 golden binaries have valid executable headers & signatures")
 PY
 

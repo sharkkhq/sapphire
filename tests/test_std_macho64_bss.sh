@@ -126,8 +126,8 @@ assert magic == 0xfeedfacf, f"bad magic: {hex(magic)}"
 assert cputype == 0x0100000c, f"bad cputype: {hex(cputype)}"
 assert cpusubtype == 0, f"bad cpusubtype: {cpusubtype}"
 assert filetype == 2, f"bad filetype: {filetype}"
-assert ncmds == 9, f"expected ncmds=9, got {ncmds}"
-assert sizeofcmds == 608, f"expected sizeofcmds=608, got {sizeofcmds}"
+assert ncmds == 10, f"expected ncmds=10, got {ncmds}"
+assert sizeofcmds == 656, f"expected sizeofcmds=656, got {sizeofcmds}"
 assert flags == (0x1 | 0x4 | 0x80 | 0x200000), f"bad flags: {hex(flags)}"
 assert reserved == 0, f"bad reserved: {reserved}"
 
@@ -145,6 +145,8 @@ for i in range(ncmds):
     cmd, cmdsize = struct.unpack_from("<II", data, off)
     assert cmdsize >= 8 and (cmdsize % 8) == 0, f"cmd {i} bad cmdsize {cmdsize}"
     found_cmds.append(cmd)
+    if cmd == 0x80000022:  # LC_DYLD_INFO_ONLY: no rebases, binds or exports
+        assert cmdsize == 48 and data[off + 8:off + 48] == bytes(40)
     if cmd == 0x19:  # LC_SEGMENT_64
         segname, vmaddr, vmsize, fileoff, filesize, maxprot, initprot, nsects, sflags = struct.unpack_from(
             "<16sQQQQIIII", data, off + 8
@@ -237,7 +239,7 @@ assert entryoff >= pad_start + 64
 assert tsec["offset"] <= entryoff < tsec["offset"] + tsec["size"]
 
 # Required load commands present
-for req in (0x0e, 0x0c, 0x32, 0x1b, 0x80000028):
+for req in (0x0e, 0x0c, 0x32, 0x1b, 0x80000028, 0x80000022):
     assert req in found_cmds, f"missing load command {hex(req)}"
 PY
 }

@@ -378,7 +378,7 @@ import struct, sys
 for path, cputype, page in [(sys.argv[1], 0x0100000c, 0x4000), (sys.argv[2], 0x01000007, 0x1000)]:
     data = open(path, "rb").read()
     magic, ct, _, ft, ncmds, _, _, _ = struct.unpack_from("<IIIIIIII", data, 0)
-    assert magic == 0xfeedfacf and ct == cputype and ft == 2 and ncmds == 9, f"{path}: bad header"
+    assert magic == 0xfeedfacf and ct == cputype and ft == 2 and ncmds == 10, f"{path}: bad header"
     off = 32
     segs = {}
     for _ in range(ncmds):
