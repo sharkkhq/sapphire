@@ -72,6 +72,7 @@ end
 
 // ---- Internal 384-bit & Montgomery Arithmetic Contracts ----
 
+// prove: secret_mem abi.arg0
 contract u384_zero
 	inputs    abi.arg0
 	outputs   none
@@ -80,6 +81,7 @@ contract u384_zero
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_copy
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -88,6 +90,7 @@ contract u384_copy
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_from_be
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -96,6 +99,7 @@ contract u384_from_be
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_to_be
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -104,6 +108,7 @@ contract u384_to_be
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 contract u384_is_zero
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -112,6 +117,7 @@ contract u384_is_zero
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_cmp_lt
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -120,6 +126,7 @@ contract u384_cmp_lt
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_eq
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -128,6 +135,7 @@ contract u384_eq
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract u384_reduce_once
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -136,6 +144,7 @@ contract u384_reduce_once
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract u384_mod_add
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -144,6 +153,7 @@ contract u384_mod_add
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract u384_mod_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -152,6 +162,7 @@ contract u384_mod_sub
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract u384_mont_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   none
@@ -170,6 +181,7 @@ end
 
 // ---- Internal P-384 Field / Scalar Wrappers ----
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract fp_add
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -178,6 +190,7 @@ contract fp_add
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract fp_sub
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -186,6 +199,7 @@ contract fp_sub
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract fp_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -194,6 +208,7 @@ contract fp_mul
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract fp_sq
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -210,6 +225,7 @@ contract fp_inv
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract fn_mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -228,6 +244,8 @@ end
 
 // ---- Internal P-384 Projective Point Contracts ----
 
+// prove: secret_mem abi.arg0, abi.arg1
+// prove: secret abi.arg2
 contract point_cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none

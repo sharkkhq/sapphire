@@ -24,6 +24,7 @@ assert Fe25519.v == 0
 // Contracts
 // ============================================================================
 
+// prove: secret_mem abi.arg0
 // hydro: function zero(out: *Fe25519)
 contract zero
 	inputs    abi.arg0
@@ -31,8 +32,11 @@ contract zero
 	clobbers  abi.t0
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	writes    abi.arg0, 40
 end
 
+// prove: secret_mem abi.arg0
 // hydro: function one(out: *Fe25519)
 contract one
 	inputs    abi.arg0
@@ -40,8 +44,11 @@ contract one
 	clobbers  abi.t0
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	writes    abi.arg0, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function copy(out: *Fe25519, a: *const Fe25519)
 contract copy
 	inputs    abi.arg0, abi.arg1
@@ -49,8 +56,13 @@ contract copy
 	clobbers  abi.t0
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function from_bytes(out: *Fe25519, in32: *const u8)
 contract from_bytes
 	inputs    abi.arg0, abi.arg1
@@ -58,8 +70,13 @@ contract from_bytes
 	clobbers  abi.volatile_gp, flags
 	stack_max 48
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 32)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 32
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function to_bytes(out32: *u8, a: *const Fe25519)
 contract to_bytes
 	inputs    abi.arg0, abi.arg1
@@ -67,8 +84,13 @@ contract to_bytes
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 32)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	writes    abi.arg0, 32
+	reads     abi.arg1, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 // hydro: function add(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 contract add
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -76,8 +98,15 @@ contract add
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	requires  no_uadd_ovf(abi.arg2, 40)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 40
+	reads     abi.arg2, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 // hydro: function sub(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 contract sub
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -85,8 +114,15 @@ contract sub
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	requires  no_uadd_ovf(abi.arg2, 40)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 40
+	reads     abi.arg2, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function neg(out: *Fe25519, a: *const Fe25519)
 contract neg
 	inputs    abi.arg0, abi.arg1
@@ -94,8 +130,13 @@ contract neg
 	clobbers  abi.volatile_gp, flags
 	stack_max 64
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 // hydro: function mul(out: *Fe25519, a: *const Fe25519, b: *const Fe25519)
 contract mul
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -105,6 +146,7 @@ contract mul
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function square(out: *Fe25519, a: *const Fe25519)
 contract square
 	inputs    abi.arg0, abi.arg1
@@ -114,6 +156,7 @@ contract square
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function mul_a24(out: *Fe25519, a: *const Fe25519)
 contract mul_a24
 	inputs    abi.arg0, abi.arg1
@@ -123,6 +166,8 @@ contract mul_a24
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
+// prove: secret abi.arg2
 // hydro: function cswap(a: *Fe25519, b: *Fe25519, swap: u64)
 contract cswap
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -130,8 +175,14 @@ contract cswap
 	clobbers  abi.volatile_gp, flags
 	stack_max 32
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	writes    abi.arg0, 40
+	writes    abi.arg1, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
+// prove: secret abi.arg2
 // hydro: function cmov(dst: *Fe25519, src: *const Fe25519, cond: u64)
 contract cmov
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -139,8 +190,13 @@ contract cmov
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, 40)
+	requires  no_uadd_ovf(abi.arg1, 40)
+	writes    abi.arg0, 40
+	reads     abi.arg1, 40
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract square_n
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -149,6 +205,7 @@ contract square_n
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract pow250m1
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -157,6 +214,7 @@ contract pow250m1
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function invert(out: *Fe25519, z: *const Fe25519)
 contract invert
 	inputs    abi.arg0, abi.arg1
@@ -166,6 +224,7 @@ contract invert
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function pow22523(out: *Fe25519, z: *const Fe25519)
 contract pow22523
 	inputs    abi.arg0, abi.arg1
@@ -175,6 +234,7 @@ contract pow22523
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 // hydro: function is_zero(a: *const Fe25519): bool
 contract is_zero
 	inputs    abi.arg0
@@ -184,6 +244,7 @@ contract is_zero
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 // hydro: function is_negative(a: *const Fe25519): bool
 contract is_negative
 	inputs    abi.arg0
@@ -672,12 +733,12 @@ align 4
 mul:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, k_off @ abi.arg0
-		let p_lo @ abi.arg1, p_hi @ abi.arg2, carry @ abi.arg3
+		let p_lo @ abi.arg1, p_hi @ abi.arg2, carry @ abi.arg3, a_ptr @ abi.arg3
 		let x @ abi.t0, y @ abi.t1
-		let acc_lo @ abi.s0, acc_hi @ abi.s1, a_ptr @ abi.s2
+		let acc_lo @ abi.s0, acc_hi @ abi.s1, out_s @ abi.s2
 		let w_cur @ abi.s3, i_off @ abi.s4
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(a_loc: u64[5], w_loc: u64[9], r_loc: u64[5], out_s: u64), align 16
-			mem64[stack + frame.out_s] = a0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(a_loc: u64[5], w_loc: u64[9], r_loc: u64[5]), align 16
+			out_s = a0
 
 			// Copy a[0..4] to a_loc[0..4]
 			x = mem64[a1 + 0]
@@ -717,12 +778,12 @@ mul:
 			mem64[stack + frame.w_loc + 24] = x
 
 			// 5x5 schoolbook dot products with on-the-fly 128-bit carry propagation
-			addr_stack @a_ptr, frame.a_loc
 			carry = 0
 			k_off = 0
 			while k_off <u 40 do
 				acc_lo = carry
 				acc_hi = 0
+				addr_stack @a_ptr, frame.a_loc
 				addr_stack @w_cur, frame.w_loc + 32
 				w_cur += k_off
 				i_off = 0
@@ -773,12 +834,11 @@ mul:
 			w_cur = mem64[stack + frame.r_loc + 24]
 			i_off = mem64[stack + frame.r_loc + 32]
 
-			x = mem64[stack + frame.out_s]
-			mem64[x + 0] = acc_lo
-			mem64[x + 8] = acc_hi
-			mem64[x + 16] = a_ptr
-			mem64[x + 24] = w_cur
-			mem64[x + 32] = i_off
+			mem64[out_s + 0] = acc_lo
+			mem64[out_s + 8] = acc_hi
+			mem64[out_s + 16] = a_ptr
+			mem64[out_s + 24] = w_cur
+			mem64[out_s + 32] = i_off
 		end
 		ret
 	end
@@ -874,6 +934,9 @@ cswap:
 			mask &= 1
 			mask = -mask
 			off = 0
+			// prove: invariant abi.arg3 <=u 40 && (abi.arg3 & 7) == 0
+			// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+			// prove: decreases 40 - abi.arg3
 			while off <u 40 do
 				va = mem64[pa + off]
 				vb = mem64[pb + off]
@@ -900,6 +963,9 @@ cmov:
 		mask &= 1
 		mask = -mask
 		off = 0
+		// prove: invariant abi.arg3 <=u 40 && (abi.arg3 & 7) == 0
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+		// prove: decreases 40 - abi.arg3
 		while off <u 40 do
 			vd = mem64[dst + off]
 			vs = mem64[src + off]

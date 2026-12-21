@@ -15,6 +15,7 @@ KEY_SIZE = 32
 // Contracts
 // ============================================================================
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 // hydro: function shared_secret(out32: *u8, scalar32: *const u8, u_in32: *const u8): bool
 contract shared_secret
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -24,6 +25,7 @@ contract shared_secret
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function pubkey(pub32: *u8, scalar32: *const u8): bool
 contract pubkey
 	inputs    abi.arg0, abi.arg1

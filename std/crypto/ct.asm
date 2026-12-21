@@ -10,6 +10,7 @@ module_version 1, 0, 0
 // Contracts (Unified Portable ABI)
 // ============================================================================
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function eq(a: *const u8, b: *const u8, len: usize): bool
 contract eq
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -17,8 +18,14 @@ contract eq
 	clobbers  abi.volatile_gp, flags
 	stack_max 16
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	reads     abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
+	ensures   abi.ret0 <=u 1
 end
 
+// prove: secret abi.arg0, abi.arg1
 // hydro: function eq_u64(a: u64, b: u64): u64
 contract eq_u64
 	inputs    abi.arg0, abi.arg1
@@ -26,8 +33,10 @@ contract eq_u64
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == old(abi.arg1), 1, 0)
 end
 
+// prove: secret abi.arg0, abi.arg1
 // hydro: function lt_u64(a: u64, b: u64): u64
 contract lt_u64
 	inputs    abi.arg0, abi.arg1
@@ -35,8 +44,10 @@ contract lt_u64
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) <u old(abi.arg1), 1, 0)
 end
 
+// prove: secret abi.arg0
 // hydro: function mask_nonzero(x: u64): u64
 contract mask_nonzero
 	inputs    abi.arg0
@@ -44,8 +55,10 @@ contract mask_nonzero
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) != 0, 0xffffffffffffffff, 0)
 end
 
+// prove: secret abi.arg0, abi.arg1, abi.arg2
 // hydro: function select_u64(mask: u64, a: u64, b: u64): u64
 contract select_u64
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -53,22 +66,32 @@ contract select_u64
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	ensures   abi.ret0 == if(old(abi.arg0) == 0, old(abi.arg2), if(old(abi.arg0) == 0xffffffffffffffff, old(abi.arg1), (old(abi.arg1) & old(abi.arg0)) | (old(abi.arg2) & ~old(abi.arg0))))
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
+// prove: secret abi.arg3
 // hydro: function cmov(dst: *u8, src: *const u8, len: usize, cond: u64)
 contract cmov
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	clobbers  abi.volatile_gp, flags
 	stack_max 16
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg2)
+	requires  no_uadd_ovf(abi.arg1, abi.arg2)
+	writes    abi.arg0, abi.arg2
+	reads     abi.arg1, abi.arg2
 end
 
+// prove: secret_mem abi.arg0
 // hydro: function memzero(dst: *u8, len: usize)
 contract memzero
 	inputs    abi.arg0, abi.arg1
 	clobbers  abi.volatile_gp, flags
 	stack_max 0
 	stack_net 0
+	requires  no_uadd_ovf(abi.arg0, abi.arg1)
+	writes    abi.arg0, abi.arg1
 end
 
 // ============================================================================
@@ -100,6 +123,9 @@ eq:
 		frame save abi.s0, align 16
 			diff = 0
 			i = 0
+			// prove: invariant abi.arg3 <=u old(abi.arg2)
+			// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+			// prove: decreases old(abi.arg2) - abi.arg3
 			while i <u len do
 				ba = mem8[a + i]
 				bb = mem8[b + i]
@@ -210,6 +236,9 @@ cmov:
 			mask -= d
 
 			i = 0
+			// prove: invariant abi.arg3 <=u old(abi.arg2)
+			// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1) && abi.arg2 == old(abi.arg2)
+			// prove: decreases old(abi.arg2) - abi.arg3
 			while i <u len_in do
 				d = mem8[dst_in + i]
 				s = mem8[src_in + i]
@@ -237,6 +266,9 @@ memzero:
 
 		zero = 0
 		i = 0
+		// prove: invariant abi.t0 <=u old(abi.arg1)
+		// prove: invariant abi.arg0 == old(abi.arg0) && abi.arg1 == old(abi.arg1)
+		// prove: decreases old(abi.arg1) - abi.t0
 		while i <u len do
 			mem8[dst + i] = zero
 			i += 1

@@ -66,6 +66,7 @@ assert HkdfExpandParams.okm_len == 32
 // Portable Scalar Contracts
 // ============================================================================
 
+// prove: secret_mem abi.arg0
 // hydro: function init(ctx: *Sha256Ctx)
 contract init
 	inputs    abi.arg0
@@ -75,6 +76,7 @@ contract init
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function compress(state: *u32, block: *const u8)
 contract compress
 	inputs    abi.arg0, abi.arg1

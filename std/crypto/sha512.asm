@@ -72,6 +72,7 @@ assert HkdfExpandParams.okm_len == 32
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
+// prove: secret_mem abi.arg0
 // hydro: function init(ctx: *Sha512Ctx)
 contract init
 	inputs    abi.arg0
@@ -81,6 +82,7 @@ contract init
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function compress(state: *u64, block128: *const u8)
 contract compress
 	inputs    abi.arg0, abi.arg1
@@ -117,6 +119,7 @@ contract hash
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 // hydro: function init_384(ctx: *Sha512Ctx)
 contract init_384
 	inputs    abi.arg0
@@ -253,18 +256,12 @@ align 16
 compress:
 	do
 		let st_in @ abi.arg0, blk @ abi.arg1
-		let idx @ abi.arg2, w_p @ abi.arg3, t1 @ abi.arg0, t2 @ abi.arg1
+		let idx @ abi.arg2, w_p @ abi.arg3, st_p @ abi.arg3, t1 @ abi.arg0, t2 @ abi.arg1
 		let tmp0 @ abi.t0, tmp1 @ abi.t1
 		let a @ abi.s0, b @ abi.s1, c @ abi.s2, d @ abi.s3, e @ abi.s4
 
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u64[80], st_p: u64, k_p: u64, f_s: u64, g_s: u64, h_s: u64), align 16
-			mem64[stack + frame.st_p] = st_in
-			if_arch aarch64
-				addr @tmp0, _k
-			elseif_arch x86
-				lea @tmp0, [rel _k]
-			end
-			mem64[stack + frame.k_p] = tmp0
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(w: u64[80], f_s: u64, g_s: u64, h_s: u64), align 16
+			d = st_in
 			addr_stack @w_p, frame.w
 
 			// 1. Load 16 big-endian 64-bit words from block128 into w[0..15]
@@ -342,17 +339,17 @@ compress:
 			end
 
 			// 3. Load working state a..h = state[0..7]
-			tmp0 = mem64[stack + frame.st_p]
-			a = mem64[tmp0 + 0]
-			b = mem64[tmp0 + 8]
-			c = mem64[tmp0 + 16]
-			d = mem64[tmp0 + 24]
-			e = mem64[tmp0 + 32]
-			tmp1 = mem64[tmp0 + 40]
+			st_p = d
+			a = mem64[st_p + 0]
+			b = mem64[st_p + 8]
+			c = mem64[st_p + 16]
+			d = mem64[st_p + 24]
+			e = mem64[st_p + 32]
+			tmp1 = mem64[st_p + 40]
 			mem64[stack + frame.f_s] = tmp1
-			tmp1 = mem64[tmp0 + 48]
+			tmp1 = mem64[st_p + 48]
 			mem64[stack + frame.g_s] = tmp1
-			tmp1 = mem64[tmp0 + 56]
+			tmp1 = mem64[st_p + 56]
 			mem64[stack + frame.h_s] = tmp1
 
 			// 4. 80 compression rounds
@@ -392,9 +389,14 @@ compress:
 				t1 += tmp0
 
 				// + W[idx] + K[idx]
-				tmp0 = mem64[w_p + idx * 8]
+				addr_stack @tmp1, frame.w
+				tmp0 = mem64[tmp1 + idx * 8]
 				t1 += tmp0
-				tmp1 = mem64[stack + frame.k_p]
+				if_arch aarch64
+					addr @tmp1, _k
+				elseif_arch x86
+					lea @tmp1, [rel _k]
+				end
 				tmp0 = mem64[tmp1 + idx * 8]
 				t1 += tmp0
 
@@ -447,7 +449,7 @@ compress:
 			end
 
 			// 5. Add compressed chunk to state[0..7]
-			tmp0 = mem64[stack + frame.st_p]
+			tmp0 = st_p
 			tmp1 = mem64[tmp0 + 0]
 			tmp1 += a
 			mem64[tmp0 + 0] = tmp1
@@ -484,6 +486,7 @@ compress:
 			mem64[tmp0 + 56] = tmp1
 
 			// 6. Scrub message schedule W[0..79] on stack
+			addr_stack @w_p, frame.w
 			idx = 0
 			tmp0 = 0
 			while idx <u 80 do

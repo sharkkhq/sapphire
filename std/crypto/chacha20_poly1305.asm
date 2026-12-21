@@ -75,6 +75,7 @@ assert Poly1305State.pad == 112
 // Contracts
 // ============================================================================
 
+// prove: secret_mem abi.arg0
 contract chacha20_qround
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -83,6 +84,7 @@ contract chacha20_qround
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg2, abi.arg3
 // hydro: function block(key32: *const u8, counter: u32, nonce12: *const u8, out64: *u8)
 contract block
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -101,6 +103,7 @@ contract stream_xor
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract poly1305_init
 	inputs    abi.arg0, abi.arg1
 	outputs   none
@@ -109,6 +112,7 @@ contract poly1305_init
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract poly1305_block
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
@@ -125,6 +129,7 @@ contract poly1305_update_padded
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract poly1305_finish
 	inputs    abi.arg0, abi.arg1
 	outputs   none

@@ -46,6 +46,7 @@ assert AesCtx.rounds == 240
 // Contracts & Hydro Typed Signatures
 // ============================================================================
 
+// prove: secret_mem abi.arg0
 contract _aes_sub_bytes
 	inputs    abi.arg0
 	outputs   none
@@ -54,6 +55,7 @@ contract _aes_sub_bytes
 	stack_net 0
 end
 
+// prove: secret abi.arg0
 contract aes_sub_word
 	inputs    abi.arg0
 	outputs   abi.ret0
@@ -89,6 +91,7 @@ contract encrypt_block
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 // hydro: function ghash_mul(x16: *u8, h16: *const u8)
 contract ghash_mul
 	inputs    abi.arg0, abi.arg1

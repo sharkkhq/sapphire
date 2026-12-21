@@ -94,6 +94,7 @@ assert AesAeadParams.tag_len == 72
 // Internal Contracts
 // ============================================================================
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract _bp_gf256_inv
 	inputs abi.arg0, abi.arg1
 	outputs none
@@ -102,6 +103,7 @@ contract _bp_gf256_inv
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 contract _aes_sub_bytes
 	inputs abi.arg0
 	outputs none
@@ -110,6 +112,7 @@ contract _aes_sub_bytes
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 contract _aes_inv_sub_bytes
 	inputs abi.arg0
 	outputs none
@@ -118,6 +121,7 @@ contract _aes_inv_sub_bytes
 	stack_net 0
 end
 
+// prove: secret abi.arg0
 contract _aes_sub_word
 	inputs abi.arg0
 	outputs abi.ret0
@@ -126,6 +130,7 @@ contract _aes_sub_word
 	stack_net 0
 end
 
+// prove: secret abi.arg0
 contract _aes_inv_mix_col
 	inputs abi.arg0
 	outputs abi.ret0
@@ -150,6 +155,7 @@ contract _aes_valid_key
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1, abi.arg2
 contract _aes_xor16
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs none
@@ -158,6 +164,7 @@ contract _aes_xor16
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract _aes_copy
 	inputs abi.arg0, abi.arg1, abi.arg2
 	outputs none
@@ -166,6 +173,7 @@ contract _aes_copy
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 contract _aes_dbl_be128
 	inputs abi.arg0
 	outputs none
@@ -174,6 +182,7 @@ contract _aes_dbl_be128
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0
 contract _aes_xts_mul_alpha
 	inputs abi.arg0
 	outputs none
@@ -182,6 +191,7 @@ contract _aes_xts_mul_alpha
 	stack_net 0
 end
 
+// prove: secret_mem abi.arg0, abi.arg1
 contract _aes_polyval_mul
 	inputs abi.arg0, abi.arg1
 	outputs none
