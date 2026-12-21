@@ -301,8 +301,8 @@ end' "invalid for this shader stage"
 
 expect_err "bary slot out of range" '
 shader fragment s
-	local x: f32 = bary(12)
-end' "0..11"
+	local x: f32 = bary(16)
+end' "0..15"
 
 expect_err "unpack lane out of range" '
 shader compute s, local=(1,1,1)
