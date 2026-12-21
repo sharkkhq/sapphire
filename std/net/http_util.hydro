@@ -1,0 +1,1480 @@
+// std/net/http_util.hydro — Layer 1: Freestanding cURL-Composable HTTP Utilities
+// RFC 6265 cookie jar, RFC 7617/6750 auth headers, RFC 7578 multipart builder,
+// RFC 7838 Alt-Svc parser, Content-Encoding negotiation/dispatch, same-origin.
+// Dependencies: std/enc/codec.asm, std/compress/{deflate,gzip,brotli,zstd}.asm
+// Zero OS imports, zero heap, zero hidden globals, 0-byte import, pin-safe.
+
+module_version 1, 0, 0
+
+import "std/enc/codec.asm" as codec
+import "std/compress/deflate.asm" as deflate
+import "std/compress/gzip.asm" as gzip
+import "std/compress/brotli.asm" as brotli
+import "std/compress/zstd.asm" as zstd
+
+// ============================================================================
+// Constants
+// ============================================================================
+
+export const MAX_COOKIES: usize       = 32
+export const COOKIE_NAME_MAX: usize   = 64
+export const COOKIE_VALUE_MAX: usize  = 256
+export const COOKIE_DOMAIN_MAX: usize = 128
+export const COOKIE_PATH_MAX: usize   = 128
+
+export const COOKIE_FLAG_SECURE: u32    = 1
+export const COOKIE_FLAG_HTTPONLY: u32  = 2
+export const COOKIE_FLAG_HOST_ONLY: u32 = 4
+
+export const ENC_IDENTITY: u32 = 0
+export const ENC_GZIP: u32     = 1
+export const ENC_DEFLATE: u32  = 2
+
+export const MULTIPART_BOUNDARY_MAX: usize = 64
+export const ALT_SVC_PROTO_MAX: usize      = 16
+export const ALT_SVC_HOST_MAX: usize       = 128
+
+export const ENC_BROTLI: u32   = 3
+export const ENC_ZSTD: u32     = 4
+export const ENC_UNKNOWN: u32  = 5
+
+// ============================================================================
+// Caller-Owned Structs
+// ============================================================================
+
+export struct Cookie
+	name:         [64]u8
+	name_len:     usize
+	val:          [256]u8
+	val_len:      usize
+	domain:       [128]u8
+	domain_len:   usize
+	path:         [128]u8
+	path_len:     usize
+	expires_unix: i64
+	flags:        u32
+	_pad:         u32
+end
+const assert(sizeof(Cookie) == 624)
+
+export struct CookieJar
+	cookies: [32]Cookie
+	count:   usize
+end
+const assert(sizeof(CookieJar) == 19976)
+
+export struct MultipartBuilder
+	dst:          *u8
+	cap:          usize
+	len:          usize
+	boundary:     [64]u8
+	boundary_len: usize
+end
+const assert(sizeof(MultipartBuilder) == 96)
+
+export struct AltSvc
+	proto:     [16]u8
+	proto_len: usize
+	host:      [128]u8
+	host_len:  usize
+	port:      u16
+	_pad:      u16
+	max_age:   u64
+end
+const assert(sizeof(AltSvc) == 176)
+
+region text
+	// ========================================================================
+	// Small Shared Helpers
+	// ========================================================================
+
+	function _is_ows(c: u8): bool
+		return c == 32 or c == 9
+	end
+
+	function _to_lower(c: u8): u8
+		if c >= 65 and c <= 90 then
+			return c + 32
+		end
+		return c
+	end
+
+	function _ci_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		if a_len == 0 then
+			return true
+		end
+		if a == nil or b == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if _to_lower(a[i]) ~= _to_lower(b[i]) then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _bytes_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		if a_len == 0 then
+			return true
+		end
+		if a == nil or b == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	function _copy_bytes(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _copy_lower(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = _to_lower(src[i])
+			i += 1
+		end
+	end
+
+	function _trim_left(s: *const u8, start: usize, limit: usize): usize
+		local i: usize = start
+		while i < limit do
+			if not _is_ows(s[i]) then
+				break
+			end
+			i += 1
+		end
+		return i
+	end
+
+	function _trim_right(s: *const u8, start: usize, limit: usize): usize
+		local j: usize = limit
+		while j > start do
+			if not _is_ows(s[j - 1]) then
+				break
+			end
+			j -= 1
+		end
+		return j
+	end
+
+	// Case-insensitive RFC 6265 domain-match: host == domain or host ends with ".<domain>".
+	function _domain_match(host: *const u8, host_len: usize, domain: *const u8, domain_len: usize): bool
+		if host_len == 0 or domain_len == 0 then
+			return false
+		end
+		if host_len < domain_len then
+			return false
+		end
+		if host_len == domain_len then
+			return _ci_eq(host, host_len, domain, domain_len)
+		end
+		local off: usize = host_len - domain_len
+		if not _ci_eq(&host[off], domain_len, domain, domain_len) then
+			return false
+		end
+		return host[off - 1] == 46
+	end
+
+	// RFC 6265 path-match.
+	function _path_match(cookie_path: *const u8, cookie_len: usize, req_path: *const u8, req_len: usize): bool
+		if cookie_len == 0 or cookie_len > req_len then
+			return false
+		end
+		if cookie_path == nil or req_path == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < cookie_len do
+			if cookie_path[i] ~= req_path[i] then
+				return false
+			end
+			i += 1
+		end
+		if cookie_len == req_len then
+			return true
+		end
+		if cookie_path[cookie_len - 1] == 47 then
+			return true
+		end
+		return req_path[cookie_len] == 47
+	end
+
+	function _parse_i64_dec(s: *const u8, len: usize): (i64, bool)
+		if s == nil or len == 0 then
+			local zero: i64 = 0
+			return zero, false
+		end
+		local i: usize = 0
+		local neg: bool = false
+		if s[0] == 45 then
+			neg = true
+			i = 1
+		end
+		if i >= len then
+			local zero: i64 = 0
+			return zero, false
+		end
+		local val: u64 = 0
+		while i < len do
+			local c: u8 = s[i]
+			if c < 48 or c > 57 then
+				local zero: i64 = 0
+				return zero, false
+			end
+			local d: u64 = (c - 48) as u64
+			if val > 922337203685477580 then
+				val = 9223372036854775807
+			else
+				val = val * 10 + d
+				if val > 9223372036854775807 then
+					val = 9223372036854775807
+				end
+			end
+			i += 1
+		end
+		local signed_val: i64 = val as i64
+		if neg then
+			signed_val = 0 - signed_val
+		end
+		return signed_val, true
+	end
+
+	function _parse_u64_dec(s: *const u8, len: usize): (u64, bool)
+		if s == nil or len == 0 then
+			return 0, false
+		end
+		local i: usize = 0
+		local val: u64 = 0
+		while i < len do
+			local c: u8 = s[i]
+			if c < 48 or c > 57 then
+				return 0, false
+			end
+			local d: u64 = (c - 48) as u64
+			if val > 1844674407370955161 then
+				val = 18446744073709551615
+			elseif val == 1844674407370955161 and d > 5 then
+				val = 18446744073709551615
+			else
+				val = val * 10 + d
+			end
+			i += 1
+		end
+		return val, true
+	end
+
+	// ========================================================================
+	// 1. RFC 6265 Cookie Jar
+	// ========================================================================
+
+	function _cookie_clear(c: *Cookie)
+		local i: usize = 0
+		while i < COOKIE_NAME_MAX do
+			c.name[i] = 0
+			i += 1
+		end
+		c.name_len = 0
+		i = 0
+		while i < COOKIE_VALUE_MAX do
+			c.val[i] = 0
+			i += 1
+		end
+		c.val_len = 0
+		i = 0
+		while i < COOKIE_DOMAIN_MAX do
+			c.domain[i] = 0
+			i += 1
+		end
+		c.domain_len = 0
+		i = 0
+		while i < COOKIE_PATH_MAX do
+			c.path[i] = 0
+			i += 1
+		end
+		c.path_len = 0
+		c.expires_unix = 0
+		c.flags = 0
+		c._pad = 0
+	end
+
+	function _cookie_copy(dst: *Cookie, src: *const Cookie)
+		local i: usize = 0
+		while i < COOKIE_NAME_MAX do
+			dst.name[i] = src.name[i]
+			i += 1
+		end
+		dst.name_len = src.name_len
+		i = 0
+		while i < COOKIE_VALUE_MAX do
+			dst.val[i] = src.val[i]
+			i += 1
+		end
+		dst.val_len = src.val_len
+		i = 0
+		while i < COOKIE_DOMAIN_MAX do
+			dst.domain[i] = src.domain[i]
+			i += 1
+		end
+		dst.domain_len = src.domain_len
+		i = 0
+		while i < COOKIE_PATH_MAX do
+			dst.path[i] = src.path[i]
+			i += 1
+		end
+		dst.path_len = src.path_len
+		dst.expires_unix = src.expires_unix
+		dst.flags = src.flags
+		dst._pad = 0
+	end
+
+	function _cookie_remove_at(jar: *CookieJar, idx: usize)
+		local k: usize = idx
+		while (k + 1) < jar.count do
+			_cookie_copy(&jar.cookies[k], &jar.cookies[k + 1])
+			k += 1
+		end
+		if jar.count > 0 then
+			jar.count -= 1
+		end
+	end
+
+	function _jar_purge_expired(jar: *CookieJar, now_unix: i64)
+		local w: usize = 0
+		local r: usize = 0
+		while r < jar.count do
+			local exp: i64 = jar.cookies[r].expires_unix
+			if exp == 0 or exp > now_unix then
+				if w ~= r then
+					_cookie_copy(&jar.cookies[w], &jar.cookies[r])
+				end
+				w += 1
+			end
+			r += 1
+		end
+		jar.count = w
+	end
+
+	function _jar_find(jar: *const CookieJar, name: *const u8, name_len: usize, domain: *const u8, domain_len: usize, path: *const u8, path_len: usize): isize
+		local i: usize = 0
+		while i < jar.count do
+			local c: *const Cookie = &jar.cookies[i]
+			if c.name_len == name_len and c.domain_len == domain_len and c.path_len == path_len then
+				if _bytes_eq(&c.name[0], c.name_len, name, name_len) and _bytes_eq(&c.domain[0], c.domain_len, domain, domain_len) and _bytes_eq(&c.path[0], c.path_len, path, path_len) then
+					return i as isize
+				end
+			end
+			i += 1
+		end
+		return -1
+	end
+
+	export function cookie_jar_init(jar: *CookieJar)
+		if jar == nil then
+			return
+		end
+		jar.count = 0
+	end
+
+	export function cookie_store(jar: *CookieJar, set_cookie_val: *const u8, len: usize, req_host: *const u8, req_host_len: usize, req_path: *const u8, req_path_len: usize, now_unix: i64): bool
+		if jar == nil or set_cookie_val == nil or len == 0 then
+			return false
+		end
+		if req_host == nil or req_host_len == 0 or req_host_len > COOKIE_DOMAIN_MAX then
+			return false
+		end
+
+		// Reject CR/LF/NUL anywhere in the header value (injection safety).
+		local scan: usize = 0
+		while scan < len do
+			local b: u8 = set_cookie_val[scan]
+			if b == 13 or b == 10 or b == 0 then
+				return false
+			end
+			scan += 1
+		end
+
+		local nbuf: [64]u8
+		local vbuf: [256]u8
+		local dbuf: [128]u8
+		local pbuf: [128]u8
+		local nlen: usize = 0
+		local vlen: usize = 0
+		local dlen: usize = 0
+		local plen: usize = 0
+		local domain_attr: bool = false
+		local secure: bool = false
+		local httponly: bool = false
+		local max_age: bool = false
+		local ma_val: i64 = 0
+
+		// First pair: name=value
+		local seg_end: usize = 0
+		while seg_end < len do
+			if set_cookie_val[seg_end] == 59 then
+				break
+			end
+			seg_end += 1
+		end
+		local p0: usize = _trim_left(set_cookie_val, 0, seg_end)
+		local p1: usize = _trim_right(set_cookie_val, p0, seg_end)
+		local eq_pos: usize = p0
+		while eq_pos < p1 do
+			if set_cookie_val[eq_pos] == 61 then
+				break
+			end
+			eq_pos += 1
+		end
+		if eq_pos >= p1 then
+			return false
+		end
+		local name_end: usize = _trim_right(set_cookie_val, p0, eq_pos)
+		local val_start: usize = _trim_left(set_cookie_val, eq_pos + 1, p1)
+		local val_end: usize = _trim_right(set_cookie_val, val_start, p1)
+		nlen = name_end - p0
+		vlen = val_end - val_start
+		if nlen == 0 or nlen > COOKIE_NAME_MAX or vlen > COOKIE_VALUE_MAX then
+			return false
+		end
+
+		local j: usize = 0
+		while j < nlen do
+			local c: u8 = set_cookie_val[p0 + j]
+			if c <= 32 or c >= 127 or c == 34 or c == 44 or c == 59 or c == 61 or c == 92 then
+				return false
+			end
+			nbuf[j] = c
+			j += 1
+		end
+		j = 0
+		while j < vlen do
+			local c: u8 = set_cookie_val[val_start + j]
+			if c < 32 or c == 127 then
+				return false
+			end
+			vbuf[j] = c
+			j += 1
+		end
+
+		// Default domain = lower(req_host), use default path from req_path.
+		_copy_lower(&dbuf[0], req_host, req_host_len)
+		dlen = req_host_len
+		if req_path == nil or req_path_len == 0 or req_path[0] ~= 47 then
+			pbuf[0] = 47
+			plen = 1
+		else
+			local last_slash: usize = 0
+			local k: usize = 0
+			while k < req_path_len do
+				if req_path[k] == 47 then
+					last_slash = k
+				end
+				k += 1
+			end
+			if last_slash == 0 or last_slash > COOKIE_PATH_MAX then
+				pbuf[0] = 47
+				plen = 1
+			else
+				_copy_bytes(&pbuf[0], req_path, last_slash)
+				plen = last_slash
+			end
+		end
+
+		// Attributes
+		local pos: usize = seg_end
+		while pos < len do
+			if set_cookie_val[pos] == 59 then
+				pos += 1
+			else
+				pos = len
+			end
+			local attr_s: usize = _trim_left(set_cookie_val, pos, len)
+			local attr_e: usize = attr_s
+			while attr_e < len do
+				if set_cookie_val[attr_e] == 59 then
+					break
+				end
+				attr_e += 1
+			end
+			pos = attr_e
+			attr_e = _trim_right(set_cookie_val, attr_s, attr_e)
+			if attr_s >= attr_e then
+				continue
+			end
+			local aeq: usize = attr_s
+			while aeq < attr_e do
+				if set_cookie_val[aeq] == 61 then
+					break
+				end
+				aeq += 1
+			end
+			local an_e: usize = aeq
+			if aeq < attr_e then
+				an_e = _trim_right(set_cookie_val, attr_s, aeq)
+			end
+			local an_l: usize = an_e - attr_s
+			if an_l == 0 then
+				continue
+			end
+			if _ci_eq(&set_cookie_val[attr_s], an_l, "secure", 6) then
+				secure = true
+			elseif _ci_eq(&set_cookie_val[attr_s], an_l, "httponly", 8) then
+				httponly = true
+			elseif aeq < attr_e then
+				local av_s: usize = _trim_left(set_cookie_val, aeq + 1, attr_e)
+				local av_e: usize = _trim_right(set_cookie_val, av_s, attr_e)
+				if _ci_eq(&set_cookie_val[attr_s], an_l, "domain", 6) then
+					if av_e > av_s then
+						local dstart: usize = av_s
+						if set_cookie_val[dstart] == 46 then
+							dstart += 1
+						end
+						local dl: usize = av_e - dstart
+						if dl > COOKIE_DOMAIN_MAX then
+							return false
+						end
+						if dl > 0 then
+							local ii: usize = 0
+							while ii < dl do
+								dbuf[ii] = _to_lower(set_cookie_val[dstart + ii])
+								ii += 1
+							end
+							dlen = dl
+							domain_attr = true
+							if not _domain_match(req_host, req_host_len, &dbuf[0], dlen) then
+								return false
+							end
+						end
+					end
+				elseif _ci_eq(&set_cookie_val[attr_s], an_l, "path", 4) then
+					if av_e > av_s then
+						if set_cookie_val[av_s] == 47 then
+							local pl2: usize = av_e - av_s
+							if pl2 > COOKIE_PATH_MAX then
+								return false
+							end
+							_copy_bytes(&pbuf[0], &set_cookie_val[av_s], pl2)
+							plen = pl2
+						end
+					end
+				elseif _ci_eq(&set_cookie_val[attr_s], an_l, "max-age", 7) then
+					if av_e > av_s then
+						local mv: i64, mok: bool = _parse_i64_dec(&set_cookie_val[av_s], av_e - av_s)
+						if mok then
+							max_age = true
+							ma_val = mv
+						end
+					end
+				end
+				// SameSite and unknown attributes are accepted and ignored.
+			end
+		end
+
+		local host_only: bool = not domain_attr
+		local do_delete: bool = max_age and ma_val <= 0
+		local expires: i64 = 0
+		if not do_delete and max_age then
+			if now_unix > 0 and ma_val > (9223372036854775807 - now_unix) then
+				expires = 9223372036854775807
+			else
+				expires = now_unix + ma_val
+			end
+		end
+
+		local nc: Cookie
+		_cookie_clear(&nc)
+		j = 0
+		while j < nlen do
+			nc.name[j] = nbuf[j]
+			j += 1
+		end
+		nc.name_len = nlen
+		j = 0
+		while j < vlen do
+			nc.val[j] = vbuf[j]
+			j += 1
+		end
+		nc.val_len = vlen
+		j = 0
+		while j < dlen do
+			nc.domain[j] = dbuf[j]
+			j += 1
+		end
+		nc.domain_len = dlen
+		j = 0
+		while j < plen do
+			nc.path[j] = pbuf[j]
+			j += 1
+		end
+		nc.path_len = plen
+		nc.expires_unix = expires
+		local fl: u32 = 0
+		if secure then
+			fl |= COOKIE_FLAG_SECURE
+		end
+		if httponly then
+			fl |= COOKIE_FLAG_HTTPONLY
+		end
+		if host_only then
+			fl |= COOKIE_FLAG_HOST_ONLY
+		end
+		nc.flags = fl
+
+		local found: isize = _jar_find(jar, &nc.name[0], nlen, &nc.domain[0], dlen, &nc.path[0], plen)
+		if found >= 0 then
+			local idx: usize = found as usize
+			if do_delete then
+				_cookie_remove_at(jar, idx)
+				return true
+			end
+			_cookie_copy(&jar.cookies[idx], &nc)
+			return true
+		end
+		if do_delete then
+			return true
+		end
+		if jar.count >= MAX_COOKIES then
+			_jar_purge_expired(jar, now_unix)
+			if jar.count >= MAX_COOKIES then
+				return false
+			end
+		end
+		_cookie_copy(&jar.cookies[jar.count], &nc)
+		jar.count += 1
+		return true
+	end
+
+	function _fmt_put(dst: *u8, cap: usize, out: *usize, src: *const u8, n: usize): bool
+		if n == 0 then
+			return true
+		end
+		if dst == nil or src == nil then
+			return false
+		end
+		local cur: usize = out[0]
+		if cur > cap then
+			return false
+		end
+		if n > (cap - cur) then
+			return false
+		end
+		local i: usize = 0
+		while i < n do
+			dst[cur + i] = src[i]
+			i += 1
+		end
+		out[0] = cur + n
+		return true
+	end
+
+	function _fmt_put_byte(dst: *u8, cap: usize, out: *usize, b: u8): bool
+		if dst == nil then
+			return false
+		end
+		local cur: usize = out[0]
+		if cur >= cap then
+			return false
+		end
+		dst[cur] = b
+		out[0] = cur + 1
+		return true
+	end
+
+	export function cookie_format(jar: *const CookieJar, host: *const u8, host_len: usize, path: *const u8, path_len: usize, is_https: bool, now_unix: i64, dst: *u8, cap: usize): isize
+		if jar == nil then
+			return -1
+		end
+		local req_path: *const u8 = path
+		local req_len: usize = path_len
+		if req_path == nil or req_len == 0 then
+			req_path = "/"
+			req_len = 1
+		end
+		local out: usize = 0
+		local i: usize = 0
+		while i < jar.count do
+			local c: *const Cookie = &jar.cookies[i]
+			local skip: bool = false
+			if c.expires_unix ~= 0 and c.expires_unix <= now_unix then
+				skip = true
+			end
+			if not skip and (c.flags & COOKIE_FLAG_SECURE) ~= 0 and not is_https then
+				skip = true
+			end
+			if not skip then
+				if (c.flags & COOKIE_FLAG_HOST_ONLY) ~= 0 then
+					if not _ci_eq(host, host_len, &c.domain[0], c.domain_len) then
+						skip = true
+					end
+				else
+					if not _domain_match(host, host_len, &c.domain[0], c.domain_len) then
+						skip = true
+					end
+				end
+			end
+			if not skip then
+				if not _path_match(&c.path[0], c.path_len, req_path, req_len) then
+					skip = true
+				end
+			end
+			if not skip then
+				if out > 0 then
+					if not _fmt_put_byte(dst, cap, &out, 59) then
+						return -1
+					end
+					if not _fmt_put_byte(dst, cap, &out, 32) then
+						return -1
+					end
+				end
+				if not _fmt_put(dst, cap, &out, &c.name[0], c.name_len) then
+					return -1
+				end
+				if not _fmt_put_byte(dst, cap, &out, 61) then
+					return -1
+				end
+				if not _fmt_put(dst, cap, &out, &c.val[0], c.val_len) then
+					return -1
+				end
+			end
+			i += 1
+		end
+		return out as isize
+	end
+
+	// ========================================================================
+	// 2. Authentication Headers
+	// ========================================================================
+
+	export function build_basic_auth(user: *const u8, user_len: usize, pass: *const u8, pass_len: usize, dst: *u8, cap: usize): isize
+		if dst == nil then
+			return -1
+		end
+		if (user_len > 0 and user == nil) or (pass_len > 0 and pass == nil) then
+			return -1
+		end
+		if user_len >= 1024 or pass_len >= 1024 or (user_len + pass_len) >= 1024 then
+			return -1
+		end
+		local i: usize = 0
+		while i < user_len do
+			local b: u8 = user[i]
+			if b == 13 or b == 10 or b == 0 then
+				return -1
+			end
+			i += 1
+		end
+		i = 0
+		while i < pass_len do
+			local b: u8 = pass[i]
+			if b == 13 or b == 10 or b == 0 then
+				return -1
+			end
+			i += 1
+		end
+		local combo: [1024]u8
+		_copy_bytes(&combo[0], user, user_len)
+		combo[user_len] = 58
+		_copy_bytes(&combo[user_len + 1], pass, pass_len)
+		local total_in: usize = user_len + pass_len + 1
+		local b64_len: usize = ((total_in + 2) / 3) * 4
+		if cap < 6 or (b64_len + 6) < b64_len then
+			return -1
+		end
+		if cap < (b64_len + 6) then
+			return -1
+		end
+		_copy_bytes(dst, "Basic ", 6)
+		local out_len: usize, ok: bool = codec.base64_encode(&combo[0], total_in, &dst[6], cap - 6)
+		if not ok then
+			return -1
+		end
+		return (out_len + 6) as isize
+	end
+
+	export function build_bearer_auth(token: *const u8, token_len: usize, dst: *u8, cap: usize): isize
+		if dst == nil or token == nil or token_len == 0 then
+			return -1
+		end
+		if cap < 7 or token_len > (cap - 7) then
+			return -1
+		end
+		local i: usize = 0
+		while i < token_len do
+			local b: u8 = token[i]
+			if b == 13 or b == 10 or b == 0 then
+				return -1
+			end
+			i += 1
+		end
+		_copy_bytes(dst, "Bearer ", 7)
+		_copy_bytes(&dst[7], token, token_len)
+		return (7 + token_len) as isize
+	end
+
+	// ========================================================================
+	// 3. RFC 7578 Multipart Form-Data Builder
+	// ========================================================================
+
+	function _mp_append(mb: *MultipartBuilder, src: *const u8, n: usize): bool
+		if n == 0 then
+			return true
+		end
+		if mb.dst == nil or src == nil then
+			return false
+		end
+		if mb.len > mb.cap then
+			return false
+		end
+		if n > (mb.cap - mb.len) then
+			return false
+		end
+		local i: usize = 0
+		while i < n do
+			mb.dst[mb.len + i] = src[i]
+			i += 1
+		end
+		mb.len += n
+		return true
+	end
+
+	function _mp_append_byte(mb: *MultipartBuilder, b: u8): bool
+		if mb.dst == nil or mb.len >= mb.cap then
+			return false
+		end
+		mb.dst[mb.len] = b
+		mb.len += 1
+		return true
+	end
+
+	function _mp_append_crlf(mb: *MultipartBuilder): bool
+		if not _mp_append_byte(mb, 13) then
+			return false
+		end
+		return _mp_append_byte(mb, 10)
+	end
+
+	function _mp_append_boundary_line(mb: *MultipartBuilder): bool
+		if not _mp_append(mb, "--", 2) then
+			return false
+		end
+		return _mp_append(mb, &mb.boundary[0], mb.boundary_len)
+	end
+
+	function _mp_has_crlf(src: *const u8, n: usize): bool
+		if src == nil then
+			return false
+		end
+		local i: usize = 0
+		while i < n do
+			local b: u8 = src[i]
+			if b == 13 or b == 10 or b == 0 then
+				return true
+			end
+			i += 1
+		end
+		return false
+	end
+
+	export function multipart_init(mb: *MultipartBuilder, boundary: *const u8, boundary_len: usize, dst: *u8, cap: usize): bool
+		if mb == nil or boundary == nil or dst == nil then
+			return false
+		end
+		if boundary_len == 0 or boundary_len > MULTIPART_BOUNDARY_MAX then
+			return false
+		end
+		if _mp_has_crlf(boundary, boundary_len) then
+			return false
+		end
+		mb.dst = dst
+		mb.cap = cap
+		mb.len = 0
+		local i: usize = 0
+		while i < MULTIPART_BOUNDARY_MAX do
+			if i < boundary_len then
+				mb.boundary[i] = boundary[i]
+			else
+				mb.boundary[i] = 0
+			end
+			i += 1
+		end
+		mb.boundary_len = boundary_len
+		return true
+	end
+
+	export function multipart_add_field(mb: *MultipartBuilder, name: *const u8, name_len: usize, val: *const u8, val_len: usize): bool
+		if mb == nil or mb.dst == nil then
+			return false
+		end
+		if name == nil or name_len == 0 or (val == nil and val_len > 0) then
+			return false
+		end
+		if _mp_has_crlf(name, name_len) then
+			return false
+		end
+		local old_len: usize = mb.len
+		local ok: bool = true
+		if not _mp_append_boundary_line(mb) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, "Content-Disposition: form-data; name=", 37) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, name, name_len) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, val, val_len) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if not ok then
+			mb.len = old_len
+			return false
+		end
+		return true
+	end
+
+	export function multipart_add_file(mb: *MultipartBuilder, name: *const u8, name_len: usize, filename: *const u8, filename_len: usize, ctype: *const u8, ctype_len: usize, data: *const u8, data_len: usize): bool
+		if mb == nil or mb.dst == nil then
+			return false
+		end
+		if name == nil or name_len == 0 or filename == nil or (data == nil and data_len > 0) then
+			return false
+		end
+		if _mp_has_crlf(name, name_len) or _mp_has_crlf(filename, filename_len) or _mp_has_crlf(ctype, ctype_len) then
+			return false
+		end
+		local old_len: usize = mb.len
+		local ok: bool = true
+		if not _mp_append_boundary_line(mb) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, "Content-Disposition: form-data; name=", 37) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, name, name_len) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, "; filename=", 11) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, filename, filename_len) then
+			ok = false
+		end
+		if ok and not _mp_append_byte(mb, 34) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and ctype_len > 0 then
+			if not _mp_append(mb, "Content-Type: ", 14) then
+				ok = false
+			end
+			if ok and not _mp_append(mb, ctype, ctype_len) then
+				ok = false
+			end
+			if ok and not _mp_append_crlf(mb) then
+				ok = false
+			end
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, data, data_len) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if not ok then
+			mb.len = old_len
+			return false
+		end
+		return true
+	end
+
+	export function multipart_finish(mb: *MultipartBuilder): isize
+		if mb == nil or mb.dst == nil then
+			return -1
+		end
+		local old_len: usize = mb.len
+		local ok: bool = true
+		if not _mp_append(mb, "--", 2) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, &mb.boundary[0], mb.boundary_len) then
+			ok = false
+		end
+		if ok and not _mp_append(mb, "--", 2) then
+			ok = false
+		end
+		if ok and not _mp_append_crlf(mb) then
+			ok = false
+		end
+		if not ok then
+			mb.len = old_len
+			return -1
+		end
+		return mb.len as isize
+	end
+
+	export function multipart_content_type(mb: *const MultipartBuilder, dst: *u8, cap: usize): isize
+		if mb == nil or dst == nil then
+			return -1
+		end
+		local total: usize = 30 + mb.boundary_len
+		if cap < total then
+			return -1
+		end
+		_copy_bytes(dst, "multipart/form-data; boundary=", 30)
+		_copy_bytes(&dst[30], &mb.boundary[0], mb.boundary_len)
+		return total as isize
+	end
+
+	// ========================================================================
+	// 4. RFC 7838 Alt-Svc Parser
+	// ========================================================================
+
+	function _alt_find_comma(s: *const u8, start: usize, limit: usize): usize
+		local in_q: bool = false
+		local i: usize = start
+		while i < limit do
+			local c: u8 = s[i]
+			if in_q then
+				if c == 92 and (i + 1) < limit then
+					i += 2
+					continue
+				end
+				if c == 34 then
+					in_q = false
+				end
+			else
+				if c == 34 then
+					in_q = true
+				elseif c == 44 then
+					return i
+				end
+			end
+			i += 1
+		end
+		return limit
+	end
+
+	export function parse_alt_svc(val: *const u8, len: usize, want_proto: *const u8, want_len: usize, out: *AltSvc): bool
+		if val == nil or out == nil or want_proto == nil or want_len == 0 then
+			return false
+		end
+		if len == 0 then
+			return false
+		end
+		local i: usize = 0
+		while i < len do
+			local comma: usize = _alt_find_comma(val, i, len)
+			local ent_s: usize = _trim_left(val, i, comma)
+			local ent_e: usize = _trim_right(val, ent_s, comma)
+			i = comma
+			if i < len then
+				i += 1
+			end
+			if ent_s >= ent_e then
+				continue
+			end
+			if (ent_e - ent_s) == 5 and _ci_eq(&val[ent_s], 5, "clear", 5) then
+				continue
+			end
+
+			local p: usize = ent_s
+			local proto_s: usize = p
+			while p < ent_e do
+				local c: u8 = val[p]
+				if c == 61 or c == 59 or _is_ows(c) then
+					break
+				end
+				p += 1
+			end
+			local proto_l: usize = p - proto_s
+			if proto_l == 0 or proto_l > ALT_SVC_PROTO_MAX then
+				continue
+			end
+			if not _ci_eq(&val[proto_s], proto_l, want_proto, want_len) then
+				continue
+			end
+			p = _trim_left(val, p, ent_e)
+			if p >= ent_e or val[p] ~= 61 then
+				continue
+			end
+			p += 1
+			p = _trim_left(val, p, ent_e)
+			if p >= ent_e then
+				continue
+			end
+
+			// alt-authority (quoted-string or bare token)
+			local auth_s: usize = p
+			local auth_e: usize = p
+			if val[p] == 34 then
+				p += 1
+				auth_s = p
+				local closed: bool = false
+				while p < ent_e do
+					local c: u8 = val[p]
+					if c == 92 and (p + 1) < ent_e then
+						p += 2
+						continue
+					end
+					if c == 34 then
+						closed = true
+						break
+					end
+					p += 1
+				end
+				if not closed then
+					continue
+				end
+				auth_e = p
+				p += 1
+			else
+				while p < ent_e do
+					local c: u8 = val[p]
+					if c == 59 or _is_ows(c) then
+						break
+					end
+					p += 1
+				end
+				auth_e = p
+			end
+			auth_s = _trim_left(val, auth_s, auth_e)
+			auth_e = _trim_right(val, auth_s, auth_e)
+			if auth_s >= auth_e then
+				continue
+			end
+
+			local host_s: usize = 0
+			local host_l: usize = 0
+			local port_s: usize = 0
+			if val[auth_s] == 58 then
+				host_s = auth_s
+				host_l = 0
+				port_s = auth_s + 1
+			elseif val[auth_s] == 91 then
+				local rb: usize = auth_s + 1
+				while rb < auth_e do
+					if val[rb] == 93 then
+						break
+					end
+					rb += 1
+				end
+				if rb >= auth_e or (rb + 1) >= auth_e then
+					continue
+				end
+				if val[rb + 1] ~= 58 then
+					continue
+				end
+				host_s = auth_s
+				host_l = (rb + 1) - auth_s
+				port_s = rb + 2
+			else
+				local colon: usize = auth_e
+				local k: usize = auth_s
+				while k < auth_e do
+					if val[k] == 58 then
+						colon = k
+					end
+					k += 1
+				end
+				if colon >= auth_e then
+					continue
+				end
+				host_s = auth_s
+				host_l = colon - auth_s
+				port_s = colon + 1
+			end
+			if port_s >= auth_e then
+				continue
+			end
+			if host_l > ALT_SVC_HOST_MAX then
+				continue
+			end
+			local pval: u64, pok: bool = _parse_u64_dec(&val[port_s], auth_e - port_s)
+			if not pok or pval == 0 or pval > 65535 then
+				continue
+			end
+
+			// Parameters "; key[=value]" (ma=delta-seconds)
+			local ma: u64 = 0
+			local q: usize = p
+			local badp: bool = false
+			while q < ent_e do
+				q = _trim_left(val, q, ent_e)
+				if q >= ent_e then
+					break
+				end
+				if val[q] ~= 59 then
+					badp = true
+					break
+				end
+				q += 1
+				q = _trim_left(val, q, ent_e)
+				if q >= ent_e then
+					break
+				end
+				local ps: usize = q
+				while q < ent_e do
+					local c: u8 = val[q]
+					if c == 61 or c == 59 or _is_ows(c) then
+						break
+					end
+					q += 1
+				end
+				local pl: usize = q - ps
+				if pl == 0 then
+					badp = true
+					break
+				end
+				q = _trim_left(val, q, ent_e)
+				if q >= ent_e then
+					break
+				end
+				if val[q] ~= 61 then
+					continue
+				end
+				q += 1
+				q = _trim_left(val, q, ent_e)
+				if q >= ent_e then
+					continue
+				end
+				local val_s: usize = q
+				local val_e: usize = q
+				if val[q] == 34 then
+					q += 1
+					val_s = q
+					local closed: bool = false
+					while q < ent_e do
+						local c: u8 = val[q]
+						if c == 92 and (q + 1) < ent_e then
+							q += 2
+							continue
+						end
+						if c == 34 then
+							closed = true
+							break
+						end
+						q += 1
+					end
+					if not closed then
+						badp = true
+						break
+					end
+					val_e = q
+					q += 1
+				else
+					while q < ent_e do
+						local c: u8 = val[q]
+						if c == 59 or _is_ows(c) then
+							break
+						end
+						q += 1
+					end
+					val_e = q
+				end
+				if pl == 2 and _ci_eq(&val[ps], 2, "ma", 2) then
+					local mv: u64, mok: bool = _parse_u64_dec(&val[val_s], val_e - val_s)
+					if mok then
+						ma = mv
+					end
+				end
+			end
+			if badp then
+				continue
+			end
+
+			local z: usize = 0
+			while z < ALT_SVC_PROTO_MAX do
+				if z < proto_l then
+					out.proto[z] = val[proto_s + z]
+				else
+					out.proto[z] = 0
+				end
+				z += 1
+			end
+			out.proto_len = proto_l
+			z = 0
+			while z < ALT_SVC_HOST_MAX do
+				if z < host_l then
+					out.host[z] = val[host_s + z]
+				else
+					out.host[z] = 0
+				end
+				z += 1
+			end
+			out.host_len = host_l
+			out.port = pval as u16
+			out._pad = 0
+			out.max_age = ma
+			return true
+		end
+		return false
+	end
+
+	// ========================================================================
+	// 5. Content-Encoding Negotiation & Decompression Dispatch
+	// ========================================================================
+
+	export function parse_content_encoding(val: *const u8, len: usize): u32
+		if val == nil or len == 0 then
+			return ENC_UNKNOWN
+		end
+		local s: usize = _trim_left(val, 0, len)
+		local e: usize = _trim_right(val, s, len)
+		local n: usize = e - s
+		if n == 0 then
+			return ENC_UNKNOWN
+		end
+		if _ci_eq(&val[s], n, "gzip", 4) or _ci_eq(&val[s], n, "x-gzip", 6) then
+			return ENC_GZIP
+		end
+		if _ci_eq(&val[s], n, "deflate", 7) then
+			return ENC_DEFLATE
+		end
+		if _ci_eq(&val[s], n, "br", 2) then
+			return ENC_BROTLI
+		end
+		if _ci_eq(&val[s], n, "zstd", 4) then
+			return ENC_ZSTD
+		end
+		if _ci_eq(&val[s], n, "identity", 8) then
+			return ENC_IDENTITY
+		end
+		return ENC_UNKNOWN
+	end
+
+	export function decompress_body(enc_id: u32, src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): isize
+		if src_len > 0 and src == nil then
+			return -1
+		end
+		if dst_cap > 0 and dst == nil then
+			return -1
+		end
+		if enc_id == ENC_IDENTITY then
+			if src_len > dst_cap then
+				return -1
+			end
+			if src_len > 0 then
+				if dst == nil then
+					return -1
+				end
+				local i: usize = 0
+				while i < src_len do
+					dst[i] = src[i]
+					i += 1
+				end
+			end
+			return src_len as isize
+		end
+		if enc_id == ENC_GZIP then
+			local gres: isize = gzip.decompress(src, src_len, dst, dst_cap)
+			if gres < 0 then
+				return -1
+			end
+			return gres
+		end
+		if enc_id == ENC_DEFLATE then
+			local dscratch: [8192]u8
+			local out_len: usize, ok: bool = deflate.zlib_decompress(src, src_len, dst, dst_cap, &dscratch[0])
+			if ok then
+				return out_len as isize
+			end
+			local raw_len: usize, raw_ok: bool = deflate.decompress(src, src_len, dst, dst_cap, &dscratch[0])
+			if raw_ok then
+				return raw_len as isize
+			end
+			return -1
+		end
+		if enc_id == ENC_BROTLI then
+			local bscratch: [853856]u8
+			local bp: brotli.BrotliParams
+			bp.src = src as u64
+			bp.src_len = src_len as u64
+			bp.dst = dst as u64
+			bp.dst_cap = dst_cap as u64
+			bp.scratch = &bscratch[0] as u64
+			bp.scratch_len = 853856
+			local b_len: usize, b_ok: bool = brotli.decompress(&bp)
+			if not b_ok then
+				return -1
+			end
+			return b_len as isize
+		end
+		if enc_id == ENC_ZSTD then
+			local zscratch: [147456]u8
+			local z_len: usize, z_rc: i64 = zstd.decompress(src, src_len, dst, dst_cap, &zscratch[0])
+			if z_rc ~= 0 then
+				return -1
+			end
+			return z_len as isize
+		end
+		return -1
+	end
+
+	// ========================================================================
+	// 6. Cross-Origin URL Helper
+	// ========================================================================
+
+	export function same_origin(scheme_a: *const u8, sa_len: usize, host_a: *const u8, ha_len: usize, port_a: u16, scheme_b: *const u8, sb_len: usize, host_b: *const u8, hb_len: usize, port_b: u16): bool
+		if port_a ~= port_b then
+			return false
+		end
+		if not _ci_eq(scheme_a, sa_len, scheme_b, sb_len) then
+			return false
+		end
+		return _ci_eq(host_a, ha_len, host_b, hb_len)
+	end
+end
