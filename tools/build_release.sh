@@ -1,0 +1,220 @@
+#!/usr/bin/env bash
+# tools/build_release.sh — Deterministic multi-ABI release builder & verifier for Sapphire
+# Works identically locally (`make release`), on GitHub Actions, and on Gitea Actions.
+#
+# Builds & verifies release bundles for every supported host & Ruby EXE1 ABI:
+#   - linux-x86_64   (sysv_x64:   sapphire, hydro, defogger, defogger-linux-live, defogger-remote)
+#   - linux-aarch64  (aapcs64:    sapphire, hydro, defogger, defogger-remote)
+#   - darwin-arm64   (darwin_a64: sapphire, hydro, defogger, defogger-remote — signed via --sign-macho)
+#   - ruby-x86_64    (sysv_x64    --emit exe: sapphire.exe, hydro.exe)
+#   - ruby-aarch64   (aapcs64     --emit exe: sapphire.exe, hydro.exe)
+#
+# Usage:
+#   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap]
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+VERSION=""
+OUT_DIR="$ROOT/dist"
+SKIP_BOOTSTRAP=0
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--version) VERSION="$2"; shift 2 ;;
+		--out)     OUT_DIR="$2"; shift 2 ;;
+		--skip-bootstrap) SKIP_BOOTSTRAP=1; shift ;;
+		-h|--help)
+			sed -n '2,15p' "$0"
+			exit 0
+			;;
+		*)
+			echo "error: unknown argument '$1'" >&2
+			exit 2
+			;;
+	esac
+done
+
+if [ -z "$VERSION" ]; then
+	VERSION="$(git describe --tags --exact-match 2>/dev/null || git rev-parse --short HEAD 2>/dev/null || echo dev)"
+fi
+# Sanitize version for filenames (keep alnum, dot, dash, underscore)
+SAFE_VER="$(printf '%s' "$VERSION" | tr -c 'A-Za-z0-9._-' '-')"
+SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || echo 1700000000)}"
+export SOURCE_DATE_EPOCH
+
+STAGE="$(mktemp -d "${TMPDIR:-/tmp/opencode}/sapphire_release.XXXXXX")"
+trap 'rm -rf "$STAGE"' EXIT
+
+echo "=== Sapphire Multi-ABI Release Build (version=$SAFE_VER, out=$OUT_DIR) ==="
+
+if [ "$SKIP_BOOTSTRAP" -eq 0 ]; then
+	echo "--- 1. Bootstrap Stage-0 -> Stage-1 == Stage-2 fixed-point check ---"
+	make sapphire
+fi
+
+SAP="$ROOT/sapphire"
+test -x "$SAP" || { echo "error: $SAP not found or not executable" >&2; exit 1; }
+
+echo "--- 2. Stdlib manifest & Hydro co-location freshness gates ---"
+"$SAP" std-manifest --check
+make check-hydro-std
+
+mkdir -p "$OUT_DIR"
+rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/SHA256SUMS"
+
+# Pack a reproducible gzip-compressed tar archive from $1 (directory) -> $2 (tar.gz path)
+pack_tar_gz() {
+	local src_dir="$1"
+	local archive="$2"
+	local base
+	base="$(basename "$src_dir")"
+	local parent
+	parent="$(dirname "$src_dir")"
+	if tar --version 2>/dev/null | grep -qi 'GNU tar'; then
+		tar --sort=name --mtime="@${SOURCE_DATE_EPOCH}" --owner=0 --group=0 --numeric-owner \
+			-C "$parent" -cf - "$base" | gzip -n -9 > "$archive"
+	else
+		tar -C "$parent" -cf - "$base" | gzip -n -9 > "$archive"
+	fi
+}
+
+# Copy shared stdlib, skills, and docs into a host bundle root
+stage_shared_assets() {
+	local dst="$1"
+	mkdir -p "$dst/bin"
+	cp -R "$ROOT/std" "$dst/std"
+	if [ -d "$ROOT/skills" ]; then
+		cp -R "$ROOT/skills" "$dst/skills"
+	fi
+	for f in README.md LICENSE LICENSE.md sapphire.toml; do
+		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$dst/$f"
+	done
+}
+
+build_host_bundle() {
+	local label="$1"
+	local abi="$2"
+	local extra_flags="$3"
+	local has_live="$4"
+
+	local pkg_name="sapphire-${SAFE_VER}-${label}"
+	local pkg_dir="$STAGE/$pkg_name"
+	stage_shared_assets "$pkg_dir"
+
+	echo "--- Building $label ($abi) ---"
+	# Build sapphire, hydro, defogger, defogger-remote
+	# shellcheck disable=SC2086
+	"$SAP" build --opt safe --target "$abi" $extra_flags src/sapphire.asm -o "$pkg_dir/bin/sapphire"
+	# shellcheck disable=SC2086
+	"$SAP" build --opt safe --target "$abi" $extra_flags tools/hydro/hydro.asm -o "$pkg_dir/bin/hydro"
+	# shellcheck disable=SC2086
+	"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/main.asm -o "$pkg_dir/bin/defogger"
+	# shellcheck disable=SC2086
+	"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/main_remote.asm -o "$pkg_dir/bin/defogger-remote"
+	if [ "$has_live" -eq 1 ]; then
+		# shellcheck disable=SC2086
+		"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/linux_live.asm -o "$pkg_dir/bin/defogger-linux-live"
+	fi
+	chmod +x "$pkg_dir"/bin/*
+
+	# Cross-ABI verification gates
+	case "$abi" in
+		sysv_x64)
+			if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
+				"$pkg_dir/bin/sapphire" version | grep -q '^sapphire '
+				"$pkg_dir/bin/hydro" version | grep -q '^hydro '
+				# Verify self-recompilation fixed point on linux-x86_64
+				"$pkg_dir/bin/sapphire" build --opt safe --target sysv_x64 src/sapphire.asm -o "$STAGE/verify_x64.bin"
+				cmp "$pkg_dir/bin/sapphire" "$STAGE/verify_x64.bin"
+				echo "  PASS: $label native smoke + byte-identical self-host check"
+			fi
+			;;
+		aapcs64)
+			local runner=""
+			if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "aarch64" ]; then
+				runner=""
+			elif command -v qemu-aarch64 >/dev/null 2>&1; then
+				runner="qemu-aarch64"
+			fi
+			if [ -n "$runner" ] || { [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "aarch64" ]; }; then
+				$runner "$pkg_dir/bin/sapphire" version | grep -q '^sapphire '
+				$runner "$pkg_dir/bin/hydro" version | grep -q '^hydro '
+				echo "  PASS: $label (${runner:-native}) smoke check"
+			else
+				# Verify ELF64 AArch64 magic & e_machine=183 (0xb7)
+				python3 - "$pkg_dir/bin/sapphire" "$pkg_dir/bin/hydro" "$pkg_dir/bin/defogger" <<'PY'
+import struct, sys
+for p in sys.argv[1:]:
+    b = open(p, "rb").read(20)
+    assert b[:4] == b"\x7fELF" and b[4] == 2 and struct.unpack_from("<H", b, 18)[0] == 183, p
+PY
+				echo "  PASS: $label ELF64 AArch64 header check"
+			fi
+			;;
+		darwin_a64)
+			# Verify Mach-O 64-bit little-endian magic (0xfeedfacf), CPU_TYPE_ARM64 (0x0100000c), & LC_CODE_SIGNATURE (0x1d)
+			python3 - "$pkg_dir/bin/sapphire" "$pkg_dir/bin/hydro" "$pkg_dir/bin/defogger" "$pkg_dir/bin/defogger-remote" <<'PY'
+import struct, sys
+for p in sys.argv[1:]:
+    b = open(p, "rb").read()
+    magic, cputype, _, _, ncmds, _ = struct.unpack_from("<IIIIII", b, 0)
+    assert magic == 0xfeedfacf and cputype == 0x0100000c, (p, hex(magic), hex(cputype))
+    off = 32
+    has_sig = False
+    for _ in range(ncmds):
+        cmd, cmdsize = struct.unpack_from("<II", b, off)
+        if cmd == 0x1d:
+            has_sig = True
+        off += cmdsize
+    assert has_sig, f"{p} missing LC_CODE_SIGNATURE"
+PY
+			echo "  PASS: $label Mach-O arm64 + ad-hoc LC_CODE_SIGNATURE check"
+			;;
+	esac
+
+	pack_tar_gz "$pkg_dir" "$OUT_DIR/${pkg_name}.tar.gz"
+}
+
+build_ruby_exe_bundle() {
+	local label="$1"
+	local abi="$2"
+	local pkg_name="sapphire-${SAFE_VER}-${label}"
+	local pkg_dir="$STAGE/$pkg_name"
+	mkdir -p "$pkg_dir/bin"
+	for f in README.md LICENSE LICENSE.md; do
+		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$pkg_dir/$f"
+	done
+
+	echo "--- Building $label ($abi EXE1) ---"
+	"$SAP" build --emit exe --opt safe --target "$abi" src/sapphire_exe.asm -o "$pkg_dir/bin/sapphire.exe"
+	"$SAP" build --emit exe --opt safe --target "$abi" tools/hydro/hydro_exe.asm -o "$pkg_dir/bin/hydro.exe"
+
+	"$SAP" exe inspect "$pkg_dir/bin/sapphire.exe" >/dev/null
+	"$SAP" exe inspect "$pkg_dir/bin/hydro.exe" >/dev/null
+	echo "  PASS: $label EXE1 header & segment validation"
+
+	pack_tar_gz "$pkg_dir" "$OUT_DIR/${pkg_name}.tar.gz"
+}
+
+# Build all supported release ABIs
+build_host_bundle "linux-x86_64"  "sysv_x64"   ""             1
+build_host_bundle "linux-aarch64" "aapcs64"    ""             0
+build_host_bundle "darwin-arm64"  "darwin_a64" "--sign-macho" 0
+build_ruby_exe_bundle "ruby-x86_64"  "sysv_x64"
+build_ruby_exe_bundle "ruby-aarch64" "aapcs64"
+
+echo "--- Generating SHA256SUMS ---"
+(
+	cd "$OUT_DIR"
+	if command -v sha256sum >/dev/null 2>&1; then
+		LC_ALL=C sha256sum sapphire-"$SAFE_VER"-*.tar.gz > SHA256SUMS
+	else
+		LC_ALL=C shasum -a 256 sapphire-"$SAFE_VER"-*.tar.gz > SHA256SUMS
+	fi
+)
+
+ls -lh "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/SHA256SUMS"
+cat "$OUT_DIR/SHA256SUMS"
+echo "=== Release build complete ==="

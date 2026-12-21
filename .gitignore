@@ -18,6 +18,7 @@
 /hydro
 /build/hydro/
 /aquarium
+/dist/
 /.cache/
 *.o
 *.exe

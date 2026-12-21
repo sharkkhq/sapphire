@@ -1,0 +1,92 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build & publish (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish-release:
+    name: Build All ABIs & Publish Release (GitHub / Gitea)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: false
+          token: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+
+      - name: Checkout bootstrap submodule (forge-aware GitHub/Gitea)
+        env:
+          SUB_TOKEN: ${{ secrets.SUBMODULE_TOKEN || github.token }}
+          SERVER_URL: ${{ github.server_url }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          if [ "$SERVER_URL" != "https://github.com" ]; then
+            AUTH_URL="${SERVER_URL/https:\/\//https:\/\/x-access-token:${SUB_TOKEN}@}"
+            git config --global "url.${AUTH_URL}/${REPO_OWNER}/.insteadOf" "https://github.com/sharkkhq/"
+          elif [ -n "$SUB_TOKEN" ]; then
+            git config --global "url.https://x-access-token:${SUB_TOKEN}@github.com/sharkkhq/.insteadOf" "https://github.com/sharkkhq/"
+          fi
+          git submodule sync --recursive
+          git submodule update --init --recursive
+
+      - name: Install build & verification dependencies
+        run: |
+          set -euo pipefail
+          if command -v apt-get >/dev/null 2>&1; then
+            SUDO=""
+            command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+            $SUDO apt-get update -qq
+            $SUDO apt-get install -y -qq build-essential python3 qemu-user openssl ca-certificates
+          fi
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ -n "$INPUT_TAG" ]; then
+            TAG="$INPUT_TAG"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Resolved release tag: $TAG"
+
+      - name: Bootstrap, verify & build all supported ABI archives
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          make
+          make hydro defogger
+          ./sapphire check --target sysv_x64 --failures-only --contracts src/sapphire.asm
+          ./sapphire check --target aapcs64 --failures-only --contracts src/sapphire.asm
+          ./sapphire check --target darwin_a64 --failures-only --contracts src/sapphire.asm
+          bash tools/build_release.sh --version "$TAG" --out dist --skip-bootstrap
+
+      - name: Publish release & upload all ABI artifacts (GitHub or Gitea)
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_TOKEN: ${{ secrets.RELEASE_TOKEN || github.token }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_API_URL: ${{ github.api_url }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          python3 tools/publish_release.py --tag "$TAG" \
+            dist/sapphire-"$TAG"-*.tar.gz \
+            dist/SHA256SUMS
