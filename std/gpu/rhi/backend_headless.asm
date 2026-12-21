@@ -274,7 +274,7 @@ struct HlExecCtx, layout=c
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 3072
+		stack_max 3584
 		stack_net 0
 	end
 

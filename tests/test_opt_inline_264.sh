@@ -23,6 +23,11 @@ extract_fn_lst() {
 	' "$lst"
 }
 
+lst_fn_matches() {
+	local lst="$1" sym="$2" re="$3"
+	extract_fn_lst "$lst" "$sym" | grep -E "$re" >/dev/null
+}
+
 echo "=== Issue #264: Cross-Module Tiny Leaf Function Inlining (<=8 insns, --opt max) ==="
 
 # ---------------------------------------------------------------------------
@@ -287,25 +292,25 @@ for tgt in sysv_x64 aapcs64; do
 	call_re='[[:space:]]call[[:space:]]'
 	[ "$tgt" = "aapcs64" ] && call_re='[[:space:]]bl[[:space:]]'
 
-	if extract_fn_lst "$TMP/cm_${tgt}_max.lst" run_inlined_suite | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/cm_${tgt}_max.lst" run_inlined_suite "$call_re"; then
 		bad "$tgt: run_inlined_suite still has call/bl under --opt max"
 	else
 		ok "$tgt: run_inlined_suite eliminated all 5 cross-module leaf call/bl under --opt max"
 	fi
 
-	if extract_fn_lst "$TMP/cm_${tgt}_safe.lst" run_inlined_suite | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/cm_${tgt}_safe.lst" run_inlined_suite "$call_re"; then
 		ok "$tgt: run_inlined_suite preserved call/bl under --opt safe"
 	else
 		bad "$tgt: run_inlined_suite unexpectedly inlined under --opt safe"
 	fi
 
-	if extract_fn_lst "$TMP/cm_${tgt}_none.lst" run_inlined_suite | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/cm_${tgt}_none.lst" run_inlined_suite "$call_re"; then
 		ok "$tgt: run_inlined_suite preserved call/bl under --opt none"
 	else
 		bad "$tgt: run_inlined_suite unexpectedly inlined under --opt none"
 	fi
 
-	if extract_fn_lst "$TMP/cm_${tgt}_max.lst" run_too_big_caller | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/cm_${tgt}_max.lst" run_too_big_caller "$call_re"; then
 		ok "$tgt: 9-insn leaf9_too_big NOT inlined under --opt max"
 	else
 		bad "$tgt: 9-insn leaf9_too_big was erroneously inlined under --opt max"
@@ -449,7 +454,7 @@ EOF
 		chmod +x "$TMP/hy_${tgt}_none" "$TMP/hy_${tgt}_max"
 		call_re='[[:space:]]call[[:space:]]'
 		[ "$tgt" = "aapcs64" ] && call_re='[[:space:]]bl[[:space:]]'
-		if extract_fn_lst "$TMP/hy_${tgt}_max.lst" use_helpers | grep -qE "$call_re"; then
+		if lst_fn_matches "$TMP/hy_${tgt}_max.lst" use_helpers "$call_re"; then
 			bad "Hydro ($tgt): use_helpers still has call/bl under --opt max"
 		else
 			ok "Hydro ($tgt): cross-module val_is_str/val_as_str/gc_root_mark inlined into use_helpers under --opt max"
@@ -645,7 +650,7 @@ EOF
 
 "$SAP" build --target sysv_x64 --opt max "$TMP/neg_x64.asm" -o "$TMP/neg_x64" -l "$TMP/neg_x64.lst"
 for fn in call_neg_branch call_neg_nested call_neg_push_pop call_neg_rsp call_neg_rip call_neg_sym_imm call_neg_ret_imm call_raw_sugar0 call_indirect; do
-	if extract_fn_lst "$TMP/neg_x64.lst" "$fn" | grep -qE '[[:space:]]call[[:space:]]'; then
+	if lst_fn_matches "$TMP/neg_x64.lst" "$fn" '[[:space:]]call[[:space:]]'; then
 		ok "x86-64 negative guard preserved call in $fn"
 	else
 		bad "x86-64 negative guard FAILED: $fn was erroneously inlined!"
@@ -838,13 +843,13 @@ EOF
 
 "$SAP" build --target aapcs64 --opt max "$TMP/neg_a64.asm" -o "$TMP/neg_a64" -l "$TMP/neg_a64.lst"
 for fn in call_neg_branch call_neg_nested call_neg_sp call_neg_lr call_neg_adr call_neg_adrp call_neg_ldr_lit call_neg_frame call_raw_sugar0; do
-	if extract_fn_lst "$TMP/neg_a64.lst" "$fn" | grep -qE '[[:space:]]bl[[:space:]]'; then
+	if lst_fn_matches "$TMP/neg_a64.lst" "$fn" '[[:space:]]bl[[:space:]]'; then
 		ok "AArch64 negative guard preserved bl in $fn"
 	else
 		bad "AArch64 negative guard FAILED: $fn was erroneously inlined!"
 	fi
 done
-if extract_fn_lst "$TMP/neg_a64.lst" call_indirect | grep -qE '[[:space:]]blr[[:space:]]'; then
+if lst_fn_matches "$TMP/neg_a64.lst" call_indirect '[[:space:]]blr[[:space:]]'; then
 	ok "AArch64 negative guard preserved blr in call_indirect"
 else
 	bad "AArch64 negative guard FAILED: call_indirect lost blr!"
@@ -908,7 +913,7 @@ for tgt in sysv_x64 aapcs64; do
 	"$SAP" build --emit obj --target "$tgt" --opt max "$TMP/obj_inline.asm" -o "$TMP/obj_${tgt}.o" -l "$TMP/obj_${tgt}.lst"
 	call_re='[[:space:]]call[[:space:]]'
 	[ "$tgt" = "aapcs64" ] && call_re='[[:space:]]bl[[:space:]]'
-	if extract_fn_lst "$TMP/obj_${tgt}.lst" obj_caller | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/obj_${tgt}.lst" obj_caller "$call_re"; then
 		bad "Object mode ($tgt): obj_caller still has call/bl under --emit obj --opt max"
 	else
 		ok "Object mode ($tgt): obj_caller inlined all 3 match-arm calls + remapped assert/match cleanly"
@@ -993,12 +998,12 @@ EOF
 "$SAP" build --target aapcs64 --opt none "$TMP/a64_shift_main.asm" -o "$TMP/a64_sh_none" -l "$TMP/a64_sh_none.lst"
 "$SAP" build --target aapcs64 --opt max  "$TMP/a64_shift_main.asm" -o "$TMP/a64_sh_max"  -l "$TMP/a64_sh_max.lst"
 chmod +x "$TMP/a64_sh_none" "$TMP/a64_sh_max"
-if extract_fn_lst "$TMP/a64_sh_max.lst" call_scaled | grep -qE '[[:space:]]bl[[:space:]]'; then
+if lst_fn_matches "$TMP/a64_sh_max.lst" call_scaled '[[:space:]]bl[[:space:]]'; then
 	bad "AArch64 AMEM_REG AO_G: call_scaled was not inlined under --opt max"
 else
 	ok "AArch64 AMEM_REG AO_G: call_scaled inlined under --opt max"
 fi
-if extract_fn_lst "$TMP/a64_sh_max.lst" call_scaled | grep -qE 'lsl[[:space:]]+(#)?3'; then
+if lst_fn_matches "$TMP/a64_sh_max.lst" call_scaled 'lsl[[:space:]]+(#)?3'; then
 	ok "AArch64 AMEM_REG AO_G: materialized callee SHIFT=3 (not caller SHIFT=0)"
 else
 	bad "AArch64 AMEM_REG AO_G: failed to materialize callee SHIFT=3!"
@@ -1092,7 +1097,7 @@ EOF
 
 "$SAP" build --target aapcs64 --opt max "$TMP/neg_a64_hard.asm" -o "$TMP/neg_a64_hard" -l "$TMP/neg_a64_hard.lst"
 for fn in call_neg_mem_lr call_neg_eretaa call_neg_paciasp call_neg_hint; do
-	if extract_fn_lst "$TMP/neg_a64_hard.lst" "$fn" | grep -qE '[[:space:]]bl[[:space:]]'; then
+	if lst_fn_matches "$TMP/neg_a64_hard.lst" "$fn" '[[:space:]]bl[[:space:]]'; then
 		ok "AArch64 hardening guard preserved bl in $fn"
 	else
 		bad "AArch64 hardening guard FAILED: $fn was erroneously inlined!"
@@ -1135,9 +1140,9 @@ mem_end:
 EOF
 
 "$SAP" build --target sysv_x64 --opt max "$TMP/raw_sugar_x64.asm" -o "$TMP/raw_sugar_x64" -l "$TMP/raw_sugar_x64.lst"
-if extract_fn_lst "$TMP/raw_sugar_x64.lst" call_raw_const0 | grep -qE '[[:space:]]call[[:space:]]'; then
+if lst_fn_matches "$TMP/raw_sugar_x64.lst" call_raw_const0 '[[:space:]]call[[:space:]]'; then
 	bad "SN_SUGAR==0 callee: raw_const0 was not inlined under --opt max"
-elif extract_fn_lst "$TMP/raw_sugar_x64.lst" call_raw_const0 | grep -qE 'xor[[:space:]]+eax,[[:space:]]*eax'; then
+elif lst_fn_matches "$TMP/raw_sugar_x64.lst" call_raw_const0 'xor[[:space:]]+eax,[[:space:]]*eax'; then
 	bad "SN_SUGAR==0 callee: raw mov rax, 0 was erroneously rewritten to xor eax, eax!"
 else
 	ok "SN_SUGAR==0 callee: inlined and preserved raw mov rax, 0 without peephole mutation"
@@ -1276,7 +1281,7 @@ for tgt in sysv_x64 aapcs64; do
 	chmod +x "$TMP/nb_${tgt}_none" "$TMP/nb_${tgt}_max"
 	call_re='[[:space:]]call[[:space:]]'
 	[ "$tgt" = "aapcs64" ] && call_re='[[:space:]]bl[[:space:]]'
-	if extract_fn_lst "$TMP/nb_${tgt}_max.lst" nanbox_roundtrip | grep -qE "$call_re"; then
+	if lst_fn_matches "$TMP/nb_${tgt}_max.lst" nanbox_roundtrip "$call_re"; then
 		bad "NaN-box u64 >= 2^63 ($tgt): nanbox_roundtrip still has call/bl under --opt max"
 	else
 		ok "NaN-box u64 >= 2^63 ($tgt): all 3 cross-module 0xFFFE000000000000 leaves inlined under --opt max"
