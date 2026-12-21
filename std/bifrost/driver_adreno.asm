@@ -46,7 +46,7 @@ struct AdrenoGfxPipe, layout=c
 	fs_const_vec4s: u32    // +36
 	vb_stride:      u32    // +40
 	cull_mode:      u8     // +44
-	num_varyings:   u8     // +45
+	num_varyings:   u8     // +45 4..16 scalar VPC varyings (v8..v23 -> r5..r8)
 	num_attrs:      u8     // +46
 	blend:          u8     // +47
 	depth_cmp:      u8     // +48
@@ -103,6 +103,7 @@ ADRENO_EXT_OFF   = 448
 ADRENO_SLABS_OFF = 576
 ADRENO_SLAB_CAP  = 64
 ADRENO_HDR_BYTES = 2112
+ADRENO_TEX_DESC_SCRATCH_BYTES = 1280 // 16 textures * (16B sampler + 64B memobj)
 
 struct AdrenoFaults, layout=c
 	inject_mask:     u32 // +0  FAULT_* bitmask
@@ -319,7 +320,7 @@ if_arch aarch64
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
-			stack_max 1536
+			stack_max 2304
 			stack_net 0
 		end
 
@@ -327,7 +328,7 @@ if_arch aarch64
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
-			stack_max 1792
+			stack_max 2560
 			stack_net 0
 		end
 
@@ -1438,6 +1439,19 @@ if_arch aarch64
 					t1:32 = mem32[gp + AdrenoGfxPipe.vb_stride]
 					if t1:32 >=u 48 then
 						t0 = 8
+					end
+					// Also honor VS shader VGPR allocation: full_regs = 6 + nvars/4 (plus +1 when instance_id uses r3.x)
+					a1:32 = mem32[gp + AdrenoGfxPipe.vs_full_regs]
+					a1:32 &= 0xffff
+					if a1:32 >u 6 then
+						a1:32 -= 6
+						a1:32 <<= 2
+						if a1:32 >u 16 then
+							a1:32 = 16
+						end
+						if a1:32 >u t0:32 then
+							t0:32 = a1:32
+						end
 					end
 					mem8[gp + AdrenoGfxPipe.num_varyings] = t0:32
 					t0 = 2
@@ -2703,7 +2717,7 @@ if_arch aarch64
 					t0:32 = mem32[ps + AdrenoPassState.color_swap]
 					mem32[stack + frame.ext + agfx.GfxDrawExt.color_swap] = t0:32
 
-					// Optional Draw.tex_table_va -> GfxDrawExt.tex_ptr + 64B-aligned 320B GPU descriptor scratch
+					// Optional Draw.tex_table_va -> GfxDrawExt.tex_ptr + 64B-aligned 1280B GPU descriptor scratch
 					t0 = mem64[dr + bt.Draw.tex_table_va]
 					if t0 ~= 0 then
 						a0 = mem64[stack + frame.ops_p]
@@ -2713,9 +2727,9 @@ if_arch aarch64
 							r0 = mem64[dr + bt.Draw.tex_table_va]
 						end
 						mem64[stack + frame.ext + agfx.GfxDrawExt.tex_ptr] = r0
-						// Count active GfxTexDesc[0..3] entries (non-zero gpu_va)
+						// Count active GfxTexDesc[0..15] entries (non-zero gpu_va)
 						t0 = 0
-						while t0 <u 4 do
+						while t0 <u 16 do
 							t1 := t0
 							t1 <<= 5 // * 32B GfxTexDesc
 							a1 = mem64[r0 + t1]
@@ -2732,7 +2746,7 @@ if_arch aarch64
 							if t0 == 0 then
 								a0 = st
 								a0 += br.BridgeState.shader_arena
-								a1 = 320
+								movi @a1, ADRENO_TEX_DESC_SCRATCH_BYTES
 								a2 = 64
 								a3 = gt.GPU_MEM_SHADER_CODE
 								addr_stack @a4, frame.tbuf

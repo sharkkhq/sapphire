@@ -60,7 +60,7 @@ if_abi linux
 		gpipe: gt.GpuPipeline // +0..87 (88B; compute GpuPipeline or VS code_buf/meta)
 		fs_va: u64            // +88    FS machine code GPU VA
 		fs_vgprs: u32         // +96    FS FULLREGS
-		vs_params: u32        // +100   VS CONSTVEC4S
+		vs_params: u32        // +100   VS CONSTVEC4S (1..4 param exports = up to 16 scalar varyings)
 		cull: u32             // +104   GPU_CULL_*
 		pass_flags: u32       // +108   blend & depth-write GPU_PASS_* / AMD_GFX_DRAW_* bits
 		vb_stride: u32        // +112   bytes per vertex

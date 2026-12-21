@@ -37,9 +37,9 @@ WORKER_LDS_BYTES     = 32768 // 32 KiB per-worker compute LDS (full SH_MAX_SHARE
 struct WorkerWaveScratch, layout=c
 	vregs: u32[1024] // +0:    4096 B (128 vregs * 8 lanes * 4B; full 8-wide AVX2 SoA vreg file)
 	sysv:  u32[192]  // +4096:  768 B (VS/CS system values)
-	tri_v: u32[160]  // +4864:  640 B (VS->clipper vertex staging ring)
-	bary:  u32[96]   // +5504:  384 B (FS perspective-correct varyings, up to 8 lanes)
-	_pad:  u32[576]  // +5888: 2304 B (pads to 8192 B = 2 pages)
+	tri_v: u32[200]  // +4864:  800 B (VS->clipper vertex staging ring, 10 vertices * 80B)
+	bary:  u32[128]  // +5664:  512 B (FS perspective-correct varyings, 16 slots * up to 8 lanes)
+	_pad:  u32[504]  // +6176: 2016 B (pads to 8192 B = 2 pages)
 end
 assert WorkerWaveScratch.SIZE == 8192
 
@@ -113,7 +113,7 @@ struct CpuPipeRec, layout=c
 end
 assert CpuPipeRec.SIZE == 152
 
-// Screen-space prepared triangle for tiled 2x2-quad rasterization (256 bytes)
+// Screen-space prepared triangle for tiled 2x2-quad rasterization (304 bytes)
 struct TriSetup, layout=c
 	vx:       i32[3]  // +0:   roundTiesToEven(sx * 16.0), clamped [-2^28, +2^28]
 	vy:       i32[3]  // +12:  roundTiesToEven(sy * 16.0), clamped [-2^28, +2^28]
@@ -129,29 +129,29 @@ struct TriSetup, layout=c
 	y1:       u32     // +100
 	state_id: u32     // +104
 	zbias:    u32     // +108: f32 polygon depth bias = const + slope * max(|dz/dx|, |dz/dy|)
-	vattr:    u32[36] // +112..256
+	vattr:    u32[48] // +112..304 (16 varyings * 3 verts)
 end
-assert TriSetup.SIZE == 256
+assert TriSetup.SIZE == 304
 
-// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (816 bytes)
+// Per-draw VS+FS+viewport+scissor state snapshot for whole-pass parallel geometry & 64x64 tile-binned rasterization (1392 bytes)
 struct PassDrawState, layout=c
-	pipe:         u64                // +0:   *CpuPipeRec
-	vs_unifs:     u32[64]            // +8:   256B snapshot of CpuCmdState.vs_unifs
-	fs_unifs:     u32[64]            // +264: 256B snapshot of CpuCmdState.fs_unifs
-	tex_descs:    cabi.CpuTexDesc[4] // +520: 192B snapshot of CpuCmdState.tex_descs
-	vs_buf_ptrs:  u64[4]             // +712: 32B snapshot of CpuCmdState.vs_buf_ptrs
-	vs_buf_sizes: u64[4]             // +744: 32B snapshot of CpuCmdState.vs_buf_sizes
-	vp_x:         u32                // +776
-	vp_y:         u32                // +780
-	vp_w:         u32                // +784
-	vp_h:         u32                // +788
-	sc_x:         i32                // +792
-	sc_y:         i32                // +796
-	sc_w:         u32                // +800
-	sc_h:         u32                // +804
-	_pad0:        u64                // +808
+	pipe:         u64                 // +0:   *CpuPipeRec
+	vs_unifs:     u32[64]             // +8:   256B snapshot of CpuCmdState.vs_unifs
+	fs_unifs:     u32[64]             // +264: 256B snapshot of CpuCmdState.fs_unifs
+	tex_descs:    cabi.CpuTexDesc[16] // +520: 768B snapshot of CpuCmdState.tex_descs
+	vs_buf_ptrs:  u64[4]              // +1288: 32B snapshot of CpuCmdState.vs_buf_ptrs
+	vs_buf_sizes: u64[4]              // +1320: 32B snapshot of CpuCmdState.vs_buf_sizes
+	vp_x:         u32                 // +1352
+	vp_y:         u32                 // +1356
+	vp_w:         u32                 // +1360
+	vp_h:         u32                 // +1364
+	sc_x:         i32                 // +1368
+	sc_y:         i32                 // +1372
+	sc_w:         u32                 // +1376
+	sc_h:         u32                 // +1380
+	_pad0:        u64                 // +1384
 end
-assert PassDrawState.SIZE == 816
+assert PassDrawState.SIZE == 1392
 
 // Per-draw/instance deferred triangle draw descriptor (64 bytes)
 struct PassDrawRec, layout=c
@@ -182,11 +182,11 @@ assert ChunkMeta.SIZE == 16
 // Dynamically growable whole-pass geometry + 64x64 tile-binning storage (144 bytes in CpuDev, outside CpuCmdState!)
 // All backing buffers use vm.alloc_rw directly (never touching CpuFaults.active_slabs), reset on begin_pass/recover, freed in close.
 struct CpuPassBin, layout=c
-	tris_ptr:     u64 // *TriSetup (256B each; zero-copy direct indexed by chunk out_slot + k!)
+	tris_ptr:     u64 // *TriSetup (304B each; zero-copy direct indexed by chunk out_slot + k!)
 	tris_bytes:   u64
 	tris_slots:   u32 // total reserved TriSetup slots across all queued chunks
 	states_len:   u32
-	states_ptr:   u64 // *PassDrawState (752B each)
+	states_ptr:   u64 // *PassDrawState (1392B each)
 	states_bytes: u64
 	draws_ptr:    u64 // *PassDrawRec (64B each)
 	draws_bytes:  u64
@@ -231,7 +231,7 @@ struct CpuCmdState, layout=c
 	_pad_cmd:        u32
 	vs_unifs:        u32[64]
 	fs_unifs:        u32[64]
-	tex_descs:       cabi.CpuTexDesc[4]
+	tex_descs:       cabi.CpuTexDesc[16]
 	vs_buf_ptrs:     u64[4]
 	vs_buf_sizes:    u64[4]
 end
@@ -1986,7 +1986,7 @@ contract cpu_aot_cb
 							a3 := cdev
 							a3 += CpuDev.cmd + CpuCmdState.tex_descs
 							t0 = 0
-							while t0 <u 4 do
+							while t0 <u 16 do
 								t1 = mem64[a3 + cabi.CpuTexDesc.data_ptr]
 								if t1 >=u a0 then
 									if t1 <u a2 then
@@ -3866,7 +3866,8 @@ contract cpu_aot_cb
 				if a2:32 == 0 then
 					goto .reset
 				end
-				a2 <<= 8 // * 256 (TriSetup.SIZE)
+				movi @a3, TriSetup.SIZE
+				a2 *= a3
 				a3 = 0
 				invoke _bin_grow
 				if r0 == 0 then
@@ -3969,7 +3970,8 @@ contract cpu_aot_cb
 					goto .cnt_chk_lp
 				end
 				t0 := a0
-				t0 <<= 8 // * 256 (TriSetup.SIZE)
+				movi @t1, TriSetup.SIZE
+				t0 *= t1
 				t0 += tris
 				a0:32 = mem32[t0 + TriSetup.x0]
 				a1:32 = mem32[t0 + TriSetup.x1]
@@ -4105,7 +4107,8 @@ contract cpu_aot_cb
 					goto .sct_chk_lp
 				end
 				t0 := a0
-				t0 <<= 8
+				movi @t1, TriSetup.SIZE
+				t0 *= t1
 				t0 += tris
 				a0:32 = mem32[t0 + TriSetup.x0]
 				a1:32 = mem32[t0 + TriSetup.x1]
@@ -4293,9 +4296,10 @@ contract cpu_aot_cb
 				end
 				a0 = mem64[job + TileJob.tlist_ptr]
 				a1:32 = mem32[a0 + t0 * 4] // tri_idx
-				a1 <<= 8
+				movi @t0, TriSetup.SIZE
+				t0 *= a1
 				tri = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
-				tri += a1
+				tri += t0
 
 				// Bind PassDrawState only when state_id changes!
 				a0:32 = mem32[tri + TriSetup.state_id]
@@ -5006,7 +5010,7 @@ contract cpu_aot_cb
 					end
 				end
 
-				// Perspective-correct barycentric interpolation across all 12 varying slots!
+				// Perspective-correct barycentric interpolation across all 16 varying slots!
 				// On x86-64 AVX2 (`can_dual != 0 && qx+2 < x_end`), also evaluate adjacent quad 1 (qx+2, qy)
 				// into lanes 4..7 so ONE 8-wide AVX2 FS wave shades 8 pixels (4x2 dual-quad)!
 				t0:32 = 0
@@ -5308,7 +5312,7 @@ contract cpu_aot_cb
 					fmul v5.4s, v5.4s, v3.4s        // pw1
 					fmul v6.4s, v6.4s, v3.4s        // pw2
 					add x9, x9, TriSetup.vattr
-					mov w11, 12
+					mov w11, 16
 					.ab_lp:
 					ldr w12, [x9, 0]
 					dup v0.4s, w12
@@ -5351,7 +5355,7 @@ contract cpu_aot_cb
 					mulps xmm4, xmm1                // pw1
 					mulps xmm5, xmm1                // pw2
 					add r10, TriSetup.vattr
-					mov eax, 12
+					mov eax, 16
 					.xb_lp:
 					movss xmm0, dword [r10 + 0]
 					shufps xmm0, xmm0, 0
@@ -5405,7 +5409,7 @@ contract cpu_aot_cb
 						mulps xmm4, xmm1
 						mulps xmm5, xmm1
 						add r10, TriSetup.vattr
-						mov eax, 12
+						mov eax, 16
 						.xb2_lp:
 						movss xmm0, dword [r10 + 0]
 						shufps xmm0, xmm0, 0
@@ -6170,7 +6174,8 @@ contract cpu_aot_cb
 				i = 0
 				while i <u 3 do
 					t0 := i
-					t0 <<= 6 // * 64B
+					movi @t1, 80
+					t0 *= t1
 					t0 += vptr
 					t1 := i
 					t1 <<= 2 // * 4B
@@ -6537,9 +6542,9 @@ contract cpu_aot_cb
 				mem32[tri + TriSetup.y0] = a0:32
 				mem32[tri + TriSetup.y1] = a1:32
 
-				// Pre-divide all 12 varying slots by w: vattr[slot*3 + v] = verts[v][4 + slot] * inv_w[v]
+				// Pre-divide all 16 varying slots by w: vattr[slot*3 + v] = verts[v][4 + slot] * inv_w[v]
 				i = 0
-				while i <u 12 do
+				while i <u 16 do
 					t0 := i
 					t0 <<= 3
 					t1 := i
@@ -6549,7 +6554,7 @@ contract cpu_aot_cb
 					t0 += TriSetup.vattr // dst 3 f32s
 					t1 := i
 					t1 += 4
-					t1 <<= 2             // offset in each 64B vertex
+					t1 <<= 2             // offset in each 80B vertex
 					a0 := vptr
 					a0 += t1
 					a1 := tri
@@ -6558,11 +6563,11 @@ contract cpu_aot_cb
 						ldr s3, [x1, TriSetup.inv_w + 0]
 						fmul s0, s0, s3
 						str s0, [x9, 0]
-						ldr s0, [x0, 64]
+						ldr s0, [x0, 80]
 						ldr s3, [x1, TriSetup.inv_w + 4]
 						fmul s0, s0, s3
 						str s0, [x9, 4]
-						ldr s0, [x0, 128]
+						ldr s0, [x0, 160]
 						ldr s3, [x1, TriSetup.inv_w + 8]
 						fmul s0, s0, s3
 						str s0, [x9, 8]
@@ -6571,20 +6576,20 @@ contract cpu_aot_cb
 							movss xmm0, dword [rcx + 0]
 							mulss xmm0, dword [rdx + TriSetup.inv_w + 0]
 							movss dword [r10 + 0], xmm0
-							movss xmm0, dword [rcx + 64]
+							movss xmm0, dword [rcx + 80]
 							mulss xmm0, dword [rdx + TriSetup.inv_w + 4]
 							movss dword [r10 + 4], xmm0
-							movss xmm0, dword [rcx + 128]
+							movss xmm0, dword [rcx + 160]
 							mulss xmm0, dword [rdx + TriSetup.inv_w + 8]
 							movss dword [r10 + 8], xmm0
 						else
 							movss xmm0, dword [rdi + 0]
 							mulss xmm0, dword [rsi + TriSetup.inv_w + 0]
 							movss dword [r10 + 0], xmm0
-							movss xmm0, dword [rdi + 64]
+							movss xmm0, dword [rdi + 80]
 							mulss xmm0, dword [rsi + TriSetup.inv_w + 4]
 							movss dword [r10 + 4], xmm0
-							movss xmm0, dword [rdi + 128]
+							movss xmm0, dword [rdi + 160]
 							mulss xmm0, dword [rsi + TriSetup.inv_w + 8]
 							movss dword [r10 + 8], xmm0
 						end
@@ -6652,7 +6657,7 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, st @ abi.s1, vptr @ abi.s2, out_n @ abi.s3, e @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_buf: u64, emitted: u32, n_near: u32, n_far: u32, n_wok: u32, na: u32, nb: u32, in0: u32, in1: u32, poly_a: u32[64], poly_b: u32[80], tri_tmp: u32[48]), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_buf: u64, emitted: u32, n_near: u32, n_far: u32, n_wok: u32, na: u32, nb: u32, in0: u32, in1: u32, poly_a: u32[80], poly_b: u32[100], tri_tmp: u32[60]), align 16
 				cdev := a0
 				st := a1
 				vptr := a2
@@ -6668,7 +6673,8 @@ contract cpu_aot_cb
 				e = 0
 				while e <u 3 do
 					t0 := e
-					t0 <<= 6
+					movi @a3, 80
+					t0 *= a3
 					t0 += vptr
 					// IEEE-754 NaN/Inf guard: exponent 0xFF ((bits & 0x7F800000) == 0x7F800000)
 					movi @a3:32, 0x7F800000
@@ -6787,8 +6793,8 @@ contract cpu_aot_cb
 						.fr_a4:
 						and w10, w10, w13
 						cbz w10, .fr_a64_in
-						add x11, x11, 64
-						cmp x11, 192
+						add x11, x11, 80
+						cmp x11, 240
 						b.lt .fr_a64_lp
 						b .done
 						.fr_a64_in:
@@ -6820,8 +6826,8 @@ contract cpu_aot_cb
 						.fr_x4:
 						and ecx, eax
 						jz .fr_x64_in
-						add r11, 64
-						cmp r11, 192
+						add r11, 80
+						cmp r11, 240
 						jl .fr_x64_lp
 						jmp .done
 						.fr_x64_in:
@@ -6854,7 +6860,8 @@ contract cpu_aot_cb
 				e = 0
 				while e <u 3 do
 					t0 := e
-					t0 <<= 6
+					movi @a3, 80
+					t0 *= a3
 					t0 += vptr // V0
 					a0:32 = e:32
 					a0:32 += 1
@@ -6862,7 +6869,8 @@ contract cpu_aot_cb
 						a0:32 = 0
 					end
 					t1 := a0
-					t1 <<= 6
+					movi @a3, 80
+					t1 *= a3
 					t1 += vptr // V1
 					// Evaluate in0 = (V0.cz >= 0), in1 = (V1.cz >= 0) -> a0 (in0), a1 (in1)
 					if_arch aarch64
@@ -6898,11 +6906,12 @@ contract cpu_aot_cb
 					if a0:32 ~= 0 then
 						if out_n:32 <u 4 then
 							a2 := out_n
-							a2 <<= 6
+							movi @a0, 80
+							a2 *= a0
 							addr_stack @a3, frame.poly_a
 							a2 += a3
 							a3 = 0
-							while a3 <u 16 do
+							while a3 <u 20 do
 								r0:32 = mem32[t0 + a3 * 4]
 								mem32[a2 + a3 * 4] = r0:32
 								a3 += 1
@@ -6921,7 +6930,8 @@ contract cpu_aot_cb
 								t1 := a2
 							end
 							a3 := out_n
-							a3 <<= 6
+							movi @a1, 80
+							a3 *= a1
 							addr_stack @a2, frame.poly_a
 							a2 += a3
 							if_arch aarch64
@@ -6944,7 +6954,7 @@ contract cpu_aot_cb
 								fadd s1, s1, s2        // unfused V_in + t * (V_out - V_in)
 								str s1, [x2, x11]
 								add x11, x11, 4
-								cmp x11, 64
+								cmp x11, 80
 								b.lo .c0a_lerp
 								str wzr, [x2, 8]       // exact boundary snap: cz = 0.0f
 							else
@@ -6972,7 +6982,7 @@ contract cpu_aot_cb
 									movss dword [rdx + rax], xmm1
 								end
 								add rax, 4
-								cmp rax, 64
+								cmp rax, 80
 								jb .c0x_lerp
 								if_abi win64
 									mov dword [r8 + 8], 0
@@ -7000,7 +7010,8 @@ contract cpu_aot_cb
 					goto .c1_done
 				end
 				t0 := e
-				t0 <<= 6
+				movi @a3, 80
+				t0 *= a3
 				addr_stack @a2, frame.poly_a
 				t0 += a2 // V0
 				a1:32 = e:32
@@ -7009,7 +7020,8 @@ contract cpu_aot_cb
 					a1:32 = 0
 				end
 				t1 := a1
-				t1 <<= 6
+				movi @a3, 80
+				t1 *= a3
 				t1 += a2 // V1
 				// Evaluate in0 = (V0.cw - V0.cz >= 0), in1 = (V1.cw - V1.cz >= 0) -> a0 (in0), a1 (in1)
 				if_arch aarch64
@@ -7051,11 +7063,12 @@ contract cpu_aot_cb
 				if a0:32 ~= 0 then
 					if out_n:32 <u 5 then
 						a2 := out_n
-						a2 <<= 6
+						movi @a0, 80
+						a2 *= a0
 						addr_stack @a3, frame.poly_b
 						a2 += a3
 						a3 = 0
-						while a3 <u 16 do
+						while a3 <u 20 do
 							r0:32 = mem32[t0 + a3 * 4]
 							mem32[a2 + a3 * 4] = r0:32
 							a3 += 1
@@ -7074,7 +7087,8 @@ contract cpu_aot_cb
 							t1 := a2
 						end
 						a3 := out_n
-						a3 <<= 6
+						movi @a1, 80
+						a3 *= a1
 						addr_stack @a2, frame.poly_b
 						a2 += a3
 						if_arch aarch64
@@ -7100,7 +7114,7 @@ contract cpu_aot_cb
 							fadd s1, s1, s2        // unfused V_in + t * (V_out - V_in)
 							str s1, [x2, x11]
 							add x11, x11, 4
-							cmp x11, 64
+							cmp x11, 80
 							b.lo .c1a_lerp
 							ldr w11, [x2, 12]
 							str w11, [x2, 8]       // exact boundary snap: cz = cw
@@ -7130,7 +7144,7 @@ contract cpu_aot_cb
 								movss dword [rdx + rax], xmm1
 							end
 							add rax, 4
-							cmp rax, 64
+							cmp rax, 80
 							jb .c1x_lerp
 							if_abi win64
 								mov eax, dword [r8 + 12]
@@ -7167,18 +7181,19 @@ contract cpu_aot_cb
 				addr_stack @a0, frame.poly_b
 				addr_stack @a1, frame.tri_tmp
 				t0 = 0
-				while t0 <u 16 do
+				while t0 <u 20 do
 					t1:32 = mem32[a0 + t0 * 4]
 					mem32[a1 + t0 * 4] = t1:32
 					t0 += 1
 				end
-				// Copy poly_b[e] -> tri_tmp[1] and poly_b[e+1] -> tri_tmp[2] (128 contiguous bytes = 32 u32s!)
+				// Copy poly_b[e] -> tri_tmp[1] and poly_b[e+1] -> tri_tmp[2] (160 contiguous bytes = 40 u32s!)
 				t0 := e
-				t0 <<= 6
+				movi @t1, 80
+				t0 *= t1
 				a0 += t0
-				a1 += 64
+				a1 += 80
 				t0 = 0
-				while t0 <u 32 do
+				while t0 <u 40 do
 					t1:32 = mem32[a0 + t0 * 4]
 					mem32[a1 + t0 * 4] = t1:32
 					t0 += 1
@@ -7188,8 +7203,9 @@ contract cpu_aot_cb
 				addr_stack @a2, frame.tri_tmp
 				a3 = mem64[stack + frame.out_buf]
 				t0:32 = mem32[stack + frame.emitted]
-				t0 <<= 8
-				a3 += t0
+				movi @t1, TriSetup.SIZE
+				t1 *= t0
+				a3 += t1
 				invoke _setup_tri_to
 				t0:32 = mem32[stack + frame.emitted]
 				t0:32 += r0:32
@@ -7203,7 +7219,7 @@ contract cpu_aot_cb
 			ret
 		end
 
-	// _shade_pixel(cdev: arg0, pipe: arg1, px_py_z: arg2 = *const u32[3], varyings: arg3 = *const u32[12])
+	// _shade_pixel(cdev: arg0, pipe: arg1, px_py_z: arg2 = *const u32[3], varyings: arg3 = *const u32[16])
 	// Shades a single screen pixel (for Topology.POINTS and Topology.LINES) with full scissor, depth, discard, blend & MRT!
 	align 4
 	_shade_pixel:
@@ -7304,11 +7320,11 @@ contract cpu_aot_cb
 				t0:32 <<= 2
 				mem32[stack + frame.ww_bytes] = t0:32
 
-				// Replicate varyings[0..11] across lanes 0..3 so ddx/ddy = 0
+				// Replicate varyings[0..15] across lanes 0..3 so ddx/ddy = 0
 				a0 = 0
 				a1 = mem64[stack + frame.wctx + cabi.CpuWaveCtx.bary_vals]
 				a2:32 = mem32[stack + frame.ww_bytes]
-				while a0 <u 12 do
+				while a0 <u 16 do
 					t0:32 = mem32[vary + a0 * 4]
 					mem32[a1 + 0] = t0:32
 					mem32[a1 + 4] = t0:32
@@ -7584,14 +7600,15 @@ contract cpu_aot_cb
 			let cdev @ abi.s0, pipe @ abi.s1, cur @ abi.s2, steps @ abi.s3, k @ abi.s4
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let t0 @ abi.t0, t1 @ abi.t1
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vpf: u32[4], v0: u32[16], v1: u32[16], sc0: u32[3], sc1: u32[3], ppz: u32[3], iv: u32[12], tf: u32, in0: u32, in1: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vpf: u32[4], v0: u32[20], v1: u32[20], sc0: u32[3], sc1: u32[3], ppz: u32[3], iv: u32[16], tf: u32, in0: u32, in1: u32), align 16
 				cdev := a0
 				pipe := a1
-				// Copy v0 and v1 (128 bytes total) to stack + NaN/Inf check on clip_pos[0..3]
+				// Copy v0 and v1 (160 bytes total = 2 * 80B) to stack + NaN/Inf check on clip_pos[0..3]
 				k = 0
 				while k <u 2 do
 					t0 := k
-					t0 <<= 6
+					movi @t1, 80
+					t0 *= t1
 					t0 += a2
 					movi @a3:32, 0x7F800000
 					t1:32 = mem32[t0 + 0]
@@ -7618,7 +7635,7 @@ contract cpu_aot_cb
 				end
 				addr_stack @a0, frame.v0
 				a1 := a2
-				a2 = 128
+				a2 = 160
 				invoke core._copy
 
 				// Near-plane classify v0 and v1 (cz >= 0 && cw > 1e-5)
@@ -7703,7 +7720,7 @@ contract cpu_aot_cb
 						fadd s1, s1, s2
 						str s1, [x2, x11]
 						add x11, x11, 4
-						cmp x11, 64
+						cmp x11, 80
 						b.lo .rl_ac
 					else
 						movss xmm0, dword [r10 + 8]
@@ -7724,7 +7741,7 @@ contract cpu_aot_cb
 							movss dword [rdx + rax], xmm1
 						end
 						add rax, 4
-						cmp rax, 64
+						cmp rax, 80
 						jb .rl_xc
 					end
 				end
@@ -7937,7 +7954,7 @@ contract cpu_aot_cb
 					movss dword [rsp + frame.ppz + 8], xmm1
 				end
 
-				// Linearly interpolate 12 varyings
+				// Linearly interpolate 16 varyings
 				addr_stack @t0, frame.v0
 				t0 += 16
 				addr_stack @t1, frame.v1
@@ -7954,7 +7971,7 @@ contract cpu_aot_cb
 					fadd s1, s1, s2
 					str s1, [x2, x11]
 					add x11, x11, 4
-					cmp x11, 48
+					cmp x11, 64
 					b.lo .rl_av
 				else
 					movss xmm0, dword [rsp + frame.tf]
@@ -7971,7 +7988,7 @@ contract cpu_aot_cb
 						movss dword [rdx + rax], xmm1
 					end
 					add rax, 4
-					cmp rax, 48
+					cmp rax, 64
 					jb .rl_xv
 				end
 
@@ -7990,7 +8007,7 @@ contract cpu_aot_cb
 
 	// _bind_draw_textures(cdev: arg0, tex_table_va: arg1)
 	// Supports BOTH direct bt.Texture.gpu_va (single texture bound to slot 0)
-	// AND a pointer/GPU-VA to cabi.CpuTexDesc[4] (up to 4 texture slots)!
+	// AND a pointer/GPU-VA to cabi.CpuTexDesc[16] (up to 16 texture slots)!
 	align 4
 	_bind_draw_textures:
 		do
@@ -8102,7 +8119,7 @@ contract cpu_aot_cb
 				goto .bdt_lp
 
 				.bdt_tbl:
-				// 2. Otherwise treat tva as pointer/GPU-VA to CpuTexDesc[4] table
+				// 2. Otherwise treat tva as pointer/GPU-VA to CpuTexDesc[16] table
 				a0 := cdev
 				a1 := tva
 				invoke _va_to_host
@@ -8111,7 +8128,7 @@ contract cpu_aot_cb
 				end
 				tva := r0
 				i = 0
-				while i <u 4 do
+				while i <u 16 do
 					movi @t0, cabi.CpuTexDesc.SIZE
 					t0 *= i
 					a0 := tva
@@ -8632,8 +8649,9 @@ contract cpu_aot_cb
 				rem_v += a3
 				rem_v += a3 // rem_v = prim_count * 3
 
-				// Direct zero-copy output slice: bin.tris_ptr + out_slot * 256
-				t0 <<= 8
+				// Direct zero-copy output slice: bin.tris_ptr + out_slot * TriSetup.SIZE
+				movi @a0, TriSetup.SIZE
+				t0 *= a0
 				t1 = mem64[cdev + CpuDev.bin + CpuPassBin.tris_ptr]
 				t1 += t0
 				mem64[stack + frame.out_cur] = t1
@@ -8939,7 +8957,8 @@ contract cpu_aot_cb
 				end
 				a1:32 = mem32[stack + frame.pend_v]
 				a1 += a0
-				a1 <<= 6
+				movi @t0, 80
+				a1 *= t0
 				a2 = mem64[stack + frame.tri_v_ptr]
 				a2 += a1
 				t0 = mem64[stack + frame.vreg4_ptr]
@@ -8993,6 +9012,18 @@ contract cpu_aot_cb
 				t0 += a3
 				a1:32 = mem32[t0]
 				mem32[a2 + 60] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 64] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 68] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 72] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 76] = a1:32
 				a0 += 1
 				goto .vpack_lp
 				.vpack_dn:
@@ -9014,7 +9045,8 @@ contract cpu_aot_cb
 				a1:32 &= 7
 				if a1:32 == 7 then
 					a2:32 = mem32[stack + frame.rd_v]
-					a2 <<= 6
+					movi @a3, 80
+					a2 *= a3
 					a3 = mem64[stack + frame.tri_v_ptr]
 					a2 += a3
 					a0 := cdev
@@ -9028,13 +9060,15 @@ contract cpu_aot_cb
 						a0 = 0
 						while a0:32 <u a2:32 do
 							a1 := a0
-							a1 <<= 8
+							movi @a3, TriSetup.SIZE
+							a1 *= a3
 							a1 += t0
 							mem32[a1 + TriSetup.state_id] = t1:32
 							a0 += 1
 						end
 						t1 := a2
-						t1 <<= 8
+						movi @a3, TriSetup.SIZE
+						t1 *= a3
 						t0 += t1
 						mem64[stack + frame.out_cur] = t0
 						t1:32 = mem32[stack + frame.out_cnt]
@@ -9059,10 +9093,12 @@ contract cpu_aot_cb
 					a1:32 = mem32[stack + frame.rd_v]
 					if a1:32 >u 0 then
 						a0 = mem64[stack + frame.tri_v_ptr]
-						a1 <<= 6
+						movi @a3, 80
+						a1 *= a3
 						a1 += a0
 						a2 := t0
-						a2 <<= 6
+						movi @a3, 80
+						a2 *= a3
 						invoke core._copy
 					end
 				end
@@ -9163,7 +9199,7 @@ contract cpu_aot_cb
 					end
 				end
 
-				// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[4] table)
+				// Optional texture binding (direct bt.Texture.gpu_va or CpuTexDesc[16] table)
 				a1 = mem64[desc + bt.Draw.tex_table_va]
 				if a1 ~= 0 then
 					mem64[cdev + CpuDev.cmd + CpuCmdState.bound_tex_va] = a1
@@ -9287,12 +9323,12 @@ contract cpu_aot_cb
 				t1 *= t0
 				r0 += t1
 				mem64[r0 + PassDrawState.pipe] = pipe
-				// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(192) + vs_buf_ptrs(32) + vs_buf_sizes(32) = 768 contiguous bytes!
+				// Copy vs_unifs(256) + fs_unifs(256) + tex_descs(768) + vs_buf_ptrs(32) + vs_buf_sizes(32) = 1344 contiguous bytes!
 				a0 := r0
 				a0 += PassDrawState.vs_unifs
 				a1 := cdev
 				a1 += CpuDev.cmd + CpuCmdState.vs_unifs
-				a2 = 768
+				a2 = 1344
 				invoke core._copy
 				// Copy snapshotted vp_x/y/w/h + sc_x/y/w/h (32 contiguous bytes from CpuCmdState.vp_x!)
 				t0:32 = mem32[stack + frame.drec + PassDrawRec.state_id]
@@ -9733,7 +9769,7 @@ contract cpu_aot_cb
 				addr_stack @a1, frame.wctx
 				invoke _exec_prog_wave
 
-				// Fast zero-multiply SoA->AoS unpack of v4..v19 for wave_n vertices into tri_v[pend_v + lane]
+				// Fast zero-multiply SoA->AoS unpack of v4..v23 for wave_n vertices into tri_v[pend_v + lane]
 				a0 = 0
 				t1:32 = mem32[stack + frame.wave_n]
 				a3:32 = mem32[stack + frame.ww_bytes]
@@ -9743,7 +9779,8 @@ contract cpu_aot_cb
 				end
 				a1:32 = mem32[stack + frame.pend_v]
 				a1 += a0
-				a1 <<= 6
+				movi @t0, 80
+				a1 *= t0
 				a2 = mem64[stack + frame.tri_v_ptr]
 				a2 += a1
 				t0 = mem64[stack + frame.vreg4_ptr]
@@ -9797,6 +9834,18 @@ contract cpu_aot_cb
 				t0 += a3
 				a1:32 = mem32[t0]
 				mem32[a2 + 60] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 64] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 68] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 72] = a1:32
+				t0 += a3
+				a1:32 = mem32[t0]
+				mem32[a2 + 76] = a1:32
 				a0 += 1
 				goto .vpack_lp
 				.vpack_dn:
@@ -9829,7 +9878,8 @@ contract cpu_aot_cb
 				a1:32 &= a0:32
 				if a1:32 == a0:32 then
 					a2:32 = mem32[stack + frame.rd_v]
-					a2 <<= 6
+					movi @a3, 80
+					a2 *= a3
 					a3 = mem64[stack + frame.tri_v_ptr]
 					a2 += a3
 					a0 := cdev
@@ -9864,10 +9914,12 @@ contract cpu_aot_cb
 					a1:32 = mem32[stack + frame.rd_v]
 					if a1:32 >u 0 then
 						a0 = mem64[stack + frame.tri_v_ptr]
-						a1 <<= 6
+						movi @a3, 80
+						a1 *= a3
 						a1 += a0
 						a2 := t0
-						a2 <<= 6
+						movi @a3, 80
+						a2 *= a3
 						invoke core._copy
 					end
 				end

@@ -1061,7 +1061,7 @@ contract _barrier_cb
 							r0:32 = 0
 						else
 							a1:32 = mem32[stack + frame.s0_v]
-							if a1:32 <u 12 then
+							if a1:32 <u 16 then
 								a1 <<= 4
 								a0 += a1
 								r0:32 = mem32[a0 + a3 * 4]
