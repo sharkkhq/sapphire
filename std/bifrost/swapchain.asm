@@ -324,7 +324,7 @@ contract cb_present
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let sc @ abi.s0, out @ abi.s1, dev @ abi.s2, k @ abi.s3, sl @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slot_idx: u32), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slot_idx: u32, caps: bt.Caps), align 16
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -473,8 +473,17 @@ contract cb_present
 				mem32[out + bt.Backbuffer.pitch] = t0:32
 				t0:32 = mem32[sc + bt.Swapchain.format]
 				mem32[out + bt.Backbuffer.format] = t0:32
+				// Advertise device host-WC mapping capability on the acquired backbuffer
 				t0 = 0
 				mem32[out + bt.Backbuffer.flags] = t0:32
+				a0 := dev
+				addr_stack @a1, frame.caps
+				invoke core.caps
+				if r0 == bt.Status.OK then
+					t0:32 = mem32[stack + frame.caps + bt.Caps.flags]
+					t0:32 &= bt.CAP_HOST_WC
+					mem32[out + bt.Backbuffer.flags] = t0:32
+				end
 				r0 = bt.Status.OK
 				.done:
 			end

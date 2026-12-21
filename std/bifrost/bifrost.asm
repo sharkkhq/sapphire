@@ -245,6 +245,7 @@ end
 // ---- Zero-Byte Prefix-Free Re-Exports of Core Functions ----
 alias format_bpp         = core.format_bpp
 alias format_is_block4x4 = core.format_is_block4x4
+alias copy_wc_to_wb      = core.copy_wc_to_wb
 alias calc_mip_levels    = core.calc_mip_levels
 alias resolve_mip_levels = core.resolve_mip_levels
 alias tex_mip_layout     = core.tex_mip_layout

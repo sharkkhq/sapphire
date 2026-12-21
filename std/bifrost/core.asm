@@ -152,6 +152,15 @@ contract cb_ops_1
 					stack_net 0
 				end
 
+				// hydro: function copy_wc_to_wb(dst: *u8, src: *const u8, bytes: usize)
+				contract copy_wc_to_wb
+					inputs    abi.arg0, abi.arg1, abi.arg2
+					outputs   none
+					clobbers  abi.volatile, flags
+					stack_max 0
+					stack_net 0
+				end
+
 				// hydro: function slice_buffer(slab: *const bt.Slab, offset: u64, len: u64, out_buf: *bt.Buffer): i32
 				contract slice_buffer
 					inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -586,6 +595,63 @@ contract cb_ops_1
 							val = mem8[src + i]
 							mem8[dst + i] = val:32
 							i += 1
+						end
+						ret
+					end
+
+				// Sequential streaming WC->WB bulk readback: 64B SIMD main loop + 16B + 1B tails.
+				// Uses ONLY volatile q0..q3 (NEON) / xmm0..xmm3 (SSE2) + GP args/t0; pin-safe across all 6 ABIs.
+				copy_wc_to_wb:
+					do
+						let dst @ abi.arg0, src @ abi.arg1, n @ abi.arg2
+						let t0 @ abi.t0
+						if dst == 0 then
+							ret
+						end
+						if src == 0 then
+							ret
+						end
+						if n == 0 then
+							ret
+						end
+						while n >=u 64 do
+							if_arch aarch64
+								ldp q0, q1, [@src], 32
+								ldp q2, q3, [@src], 32
+								stp q0, q1, [@dst], 32
+								stp q2, q3, [@dst], 32
+							elseif_arch x86
+								movdqu xmm0, oword [@src]
+								movdqu xmm1, oword [@src + 16]
+								movdqu xmm2, oword [@src + 32]
+								movdqu xmm3, oword [@src + 48]
+								movdqu oword [@dst], xmm0
+								movdqu oword [@dst + 16], xmm1
+								movdqu oword [@dst + 32], xmm2
+								movdqu oword [@dst + 48], xmm3
+								add @src, 64
+								add @dst, 64
+							end
+							n = n - 64
+						end
+						while n >=u 16 do
+							if_arch aarch64
+								ldr q0, [@src], 16
+								str q0, [@dst], 16
+							elseif_arch x86
+								movdqu xmm0, oword [@src]
+								movdqu oword [@dst], xmm0
+								add @src, 16
+								add @dst, 16
+							end
+							n = n - 16
+						end
+						while n >u 0 do
+							t0 = mem8[src]
+							mem8[dst] = t0:32
+							src = src + 1
+							dst = dst + 1
+							n = n - 1
 						end
 						ret
 					end

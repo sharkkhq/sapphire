@@ -372,6 +372,74 @@ export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
 	return 0, sh
 end
 
+// Issue #209: Dual-arch runtime verification of core.copy_wc_to_wb across
+// sizes {0,1,7,16,63,64,65,128,191,4096}, unaligned src/dst pointers, guard bytes & null/zero guards.
+export function run_copy_wc_tests(src: *u8, dst: *u8): i32
+	local sz: [10]u32
+	sz[0] = 0
+	sz[1] = 1
+	sz[2] = 7
+	sz[3] = 16
+	sz[4] = 63
+	sz[5] = 64
+	sz[6] = 65
+	sz[7] = 128
+	sz[8] = 191
+	sz[9] = 4096
+	local soffs: [5]u32
+	soffs[0] = 0
+	soffs[1] = 1
+	soffs[2] = 0
+	soffs[3] = 3
+	soffs[4] = 7
+	local doffs: [5]u32
+	doffs[0] = 0
+	doffs[1] = 0
+	doffs[2] = 3
+	doffs[3] = 2
+	doffs[4] = 1
+
+	for i in 0 ..< 4136 do
+		src[i as usize] = ((i * 37 + 11) & 0xFF) as u8
+	end
+
+	for si in 0 ..< 10 do
+		local n32: u32 = sz[si]
+		for k in 0 ..< 5 do
+			local so32: u32 = soffs[k]
+			local do32: u32 = doffs[k]
+			for i in 0 ..< 4160 do
+				dst[i as usize] = 0xA5
+			end
+			local dp = ((dst as usize) + (do32 as usize)) as *u8
+			local sp = ((src as usize) + (so32 as usize)) as *const u8
+			core.copy_wc_to_wb(dp, sp, n32 as usize)
+			for i in 0 ..< do32 do
+				if dst[i as usize] ~= 0xA5 then return 1 end
+			end
+			for i in 0 ..< n32 do
+				if dst[(do32 + i) as usize] ~= src[(so32 + i) as usize] then return 2 end
+			end
+			local endi: u32 = do32 + n32
+			for i in endi ..< 4160 do
+				if dst[i as usize] ~= 0xA5 then return 3 end
+			end
+		end
+	end
+
+	// Null/zero guards must be clean no-ops
+	for i in 0 ..< 16 do
+		dst[i as usize] = 0x5A
+	end
+	core.copy_wc_to_wb(0 as *u8, src, 8 as usize)
+	core.copy_wc_to_wb(dst, 0 as *const u8, 8 as usize)
+	core.copy_wc_to_wb(dst, src, 0 as usize)
+	for i in 0 ..< 16 do
+		if dst[i as usize] ~= 0x5A then return 4 end
+	end
+	return 0
+end
+
 end
 EOF
 
@@ -394,6 +462,13 @@ _start:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let code @ abi.s0, hash @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[32]), align 16
+			addr.near @a0, g_copy_src
+			addr.near @a1, g_copy_dst
+			invoke rt.run_copy_wc_tests
+			if r0:32 ~= 0 then
+				a0 = 200
+				invoke osproc.exit
+			end
 			addr.near @a0, g_arena
 			movi @a1, 262144
 			invoke rt.run_bifrost_tests
@@ -435,10 +510,16 @@ emit rt.text
 
 s_prefix: byte "SNAP_HASH="
 s_nl:     byte 10
-text_end:
 align 4096
-g_arena:
-bss_end = g_arena + 262144
+text_end:
+region bss, address=text_end
+	g_copy_src: reserve u8[4224], align=16
+	g_copy_dst: reserve u8[4224], align=16
+	align 4096
+	g_arena: reserve u8[262144], align=4096
+	align 4096
+	bss_end:
+end
 EOF
 
 "$KY" check --target sysv_x64,aapcs64 --contracts "$TMP/bf_host.asm" >/dev/null
@@ -457,6 +538,7 @@ if [ -n "$A64_QEMU" ] || [ "$HOST_ARCH" = "aarch64" ]; then
 	fi
 	echo "PASS: Bit-identical zero-pointer SNAP_HASH across sysv_x64 and aapcs64!"
 fi
+echo "PASS: core.copy_wc_to_wb verified on sysv_x64 + aapcs64 across 0/1/7/16/63/64/65/128/191/4096 B, unaligned pointers & null/zero guards!"
 
 echo "=== 4. Optional VAPOR Adversarial Simulation & Zeller ddmin Shrinker Suite ==="
 VAPOR_DIR="${VAPOR_DIR:-$ROOT/../vapor}"

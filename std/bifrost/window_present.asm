@@ -11,7 +11,11 @@ import "../abi/window.asm" as wabi
 import "../os/window.asm" as oswin
 import "types.asm" as bt
 import "core.asm" as core
+import "bifrost.asm" as bf
 import "swapchain.asm" as sw
+if_abi linux
+	import "../os/linux_window.asm" as lwin
+end
 
 DRM_FORMAT_XRGB8888 = 0x34325258
 DRM_FORMAT_ARGB8888 = 0x34325241
@@ -100,7 +104,138 @@ contract cb_export_dmabuf
 		stack_net 0
 	end
 
+	// Internal: stream WC-mapped backbuffer rows into the active Wayland wl_shm backbuffer
+	// using the 64B NEON/SSE2 copy_wc_to_wb helper, then commit the wl_buffer.
+	contract _present_wl_wc
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 640
+		stack_net 0
+	end
+
 	region text, align=16
+
+	if_abi linux
+		_present_wl_wc:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+				let win @ abi.s0, bb @ abi.s1, yoff @ abi.s2, lw @ abi.s3, src @ abi.s4
+				let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst: u64, row_b: u64, pitch: u64, h: u32, row: u32), align 16
+					win := a0
+					bb := a1
+					yoff:32 = a2:32
+					if win == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if bb == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 = mem64[bb + bt.Backbuffer.cpu_va]
+					if t0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					src := t0
+					lw = mem64[win + wabi.Window.backend_storage]
+					if lw == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0:32 = mem32[bb + bt.Backbuffer.width]
+					if t0:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					movi @t1:32, 16384
+					if t0:32 >u t1:32 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1:32 = mem32[win + wabi.Window.client_w]
+					if t0:32 ~= t1:32 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t1:32 = mem32[bb + bt.Backbuffer.height]
+					if t1:32 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem32[stack + frame.h] = t1:32
+					a3 = yoff
+					a3 += t1
+					t1:32 = mem32[win + wabi.Window.client_h]
+					if a3 >u t1 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					t0 <<= 2
+					mem64[stack + frame.row_b] = t0
+					t1:32 = mem32[bb + bt.Backbuffer.pitch]
+					if t1:32 <u t0:32 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					mem64[stack + frame.pitch] = t1
+					a0 := lw
+					invoke lwin.backbuf_ptr
+					if r0 == 0 then
+						r0 = bt.Status.IO
+						goto .done
+					end
+					mem64[stack + frame.dst] = r0
+					t0 = yoff
+					t1 = mem64[stack + frame.row_b]
+					t0 *= t1
+					t1 = mem64[stack + frame.dst]
+					t1 += t0
+					mem64[stack + frame.dst] = t1
+					t0 = 0
+					mem32[stack + frame.row] = t0:32
+					.row_lp:
+					t0:32 = mem32[stack + frame.row]
+					t1:32 = mem32[stack + frame.h]
+					if t0:32 >=u t1:32 then
+						goto .rows_done
+					end
+					a0 = mem64[stack + frame.dst]
+					a1 := src
+					a2 = mem64[stack + frame.row_b]
+					invoke bf.copy_wc_to_wb
+					t0 = mem64[stack + frame.pitch]
+					src += t0
+					t0 = mem64[stack + frame.row_b]
+					t1 = mem64[stack + frame.dst]
+					t1 += t0
+					mem64[stack + frame.dst] = t1
+					t0:32 = mem32[stack + frame.row]
+					t0:32 += 1
+					mem32[stack + frame.row] = t0:32
+					goto .row_lp
+					.rows_done:
+					a0 := lw
+					invoke lwin.commit_backbuf
+					if r0 <s 0 then
+						r0 = bt.Status.IO
+					else
+						r0 = bt.Status.OK
+					end
+					.done:
+				end
+				ret
+			end
+	else
+		_present_wl_wc:
+			do
+				let r0 @ abi.ret0
+				r0 = bt.Status.UNSUPPORTED
+				ret
+			end
+	end
 
 	// present_window(win: arg0, bb: arg1) -> Status.OK / -err
 	// Stride-aware across Wayland, X11, Win32, and macOS (handles arbitrary non-64px-aligned widths natively!).
@@ -134,6 +269,16 @@ contract cb_export_dmabuf
 				if t0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
+				end
+				// Host-WC CPU-mapped swapchain surface -> wl_shm: use 64B NEON/SSE2 streaming copy
+				t1:32 = mem32[a1 + bt.Backbuffer.flags]
+				t1:32 &= bt.CAP_HOST_WC
+				if t1:32 ~= 0 then
+					t1:32 = mem32[a0 + wabi.Window.backend_id]
+					if t1:32 == wabi.WIN_BACKEND_WAYLAND then
+						invoke _present_wl_wc
+						goto .done
+					end
 				end
 				mem64[stack + frame.surf + wabi.Surface.pixels] = t0
 				t0:32 = mem32[a1 + bt.Backbuffer.width]
@@ -222,19 +367,12 @@ contract cb_export_dmabuf
 				t0:32 = mem32[stack + frame.h]
 				if row:32 <u t0:32 then
 					t0 = mem64[stack + frame.src]
-					a1 = row_b
-					a1 &= -8
-					a0 = 0
-					while a0 <u a1 do
-						t1 = mem64[t0 + a0]
-						mem64[dst + a0] = t1
-						a0 += 8
-					end
-					if a0 <u row_b then
-						t1:32 = mem32[t0 + a0]
-						mem32[dst + a0] = t1:32
-					end
+					a0 := dst
+					a1 := t0
+					a2 := row_b
+					invoke bf.copy_wc_to_wb
 					t1:32 = mem32[stack + frame.pitch]
+					t0 = mem64[stack + frame.src]
 					t0 += t1
 					mem64[stack + frame.src] = t0
 					dst += row_b
