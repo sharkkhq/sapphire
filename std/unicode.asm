@@ -1,7 +1,7 @@
 // std/unicode.asm — Layer 1: Freestanding Streaming UTF-8 (RFC 3629), UTF-16LE/BE <-> UTF-8 Transcoding & Unicode wcwidth (Unicode 15.0.0)
 // Dependencies: none (genuinely freestanding, 0 bytes emitted on import)
 // Portable dual-arch (`aapcs64`, `sysv_x64`), bounded-stack / 0-stack freestanding routines.
-// Regions: rodata, text
+// Regions: rodata, text, text_simd, text_avx2, rodata_props, text_props
 
 module_version 1, 0, 0
 
@@ -126,6 +126,74 @@ contract utf8_to_utf16le
 	clobbers  abi.volatile_gp, abi.ret1, flags
 	stack_max 80
 	stack_net 0
+end
+
+// hydro: function validate_utf8(ptr: *const u8, len: usize): bool
+contract validate_utf8
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+if_arch aarch64
+	// hydro: function validate_utf8_simd(ptr: *const u8, len: usize): bool
+	contract validate_utf8_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x1..x4, v0..v2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch x86_64
+	if_abi win64_x64
+		contract _validate_utf8_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rdi, rsi, rcx, rdx, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _validate_utf8_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rdi, rsi, rcx, rdx, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract validate_utf8_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, xmm0..xmm1, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract validate_utf8_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, rdx, ymm0..ymm1, flags
+			stack_max 40
+			stack_net 0
+		end
+	else
+		// hydro: function validate_utf8_simd(ptr: *const u8, len: usize): bool
+		contract validate_utf8_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rdi, rsi, rcx, rdx, xmm0..xmm1, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function validate_utf8_avx2(ptr: *const u8, len: usize): bool
+		contract validate_utf8_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rdi, rsi, rcx, rdx, ymm0..ymm1, flags
+			stack_max 0
+			stack_net 0
+		end
+	end
 end
 
 // ============================================================================
@@ -1102,6 +1170,160 @@ utf8_to_utf16le:
 
 			r0 = written
 		end
+		ret
+	end
+
+// Strict RFC 3629 UTF-8 slice validator (0-stack leaf, 8B SWAR ASCII fast path).
+// Returns 1 if valid (including len == 0), 0 if invalid or (ptr == 0 && len > 0).
+validate_utf8:
+	do
+		let ptr @ abi.arg0, rem @ abi.arg1
+		let c0 @ abi.arg2, c1 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r0 @ abi.ret0
+
+		if rem == 0 then
+			r0 = 1
+			ret
+		end
+		if ptr == 0 then
+			r0 = 0
+			ret
+		end
+
+		.main_loop:
+		movi @t1, 0x8080808080808080
+		while rem >=u 8 do
+			t0 = mem64[ptr]
+			t0 &= t1
+			if t0 ~= 0 then
+				break
+			end
+			ptr += 8
+			rem -= 8
+		end
+
+		.byte_loop:
+		if rem == 0 then
+			r0 = 1
+			ret
+		end
+		c0 = mem8[ptr]
+		if c0 <u 0x80 then
+			ptr += 1
+			rem -= 1
+			goto .byte_loop
+		end
+		if c0 <u 0xC2 then
+			r0 = 0
+			ret
+		end
+		if c0 <=u 0xDF then
+			if rem <u 2 then
+				r0 = 0
+				ret
+			end
+			c1 = mem8[ptr + 1]
+			c1 &= 0xC0
+			if c1 ~= 0x80 then
+				r0 = 0
+				ret
+			end
+			ptr += 2
+			rem -= 2
+			goto .main_loop
+		end
+		if c0 <=u 0xEF then
+			if rem <u 3 then
+				r0 = 0
+				ret
+			end
+			c1 = mem8[ptr + 1]
+			if c0 == 0xE0 then
+				if c1 <u 0xA0 then
+					r0 = 0
+					ret
+				end
+				if c1 >u 0xBF then
+					r0 = 0
+					ret
+				end
+			elseif c0 == 0xED then
+				if c1 <u 0x80 then
+					r0 = 0
+					ret
+				end
+				if c1 >u 0x9F then
+					r0 = 0
+					ret
+				end
+			else
+				t0 := c1
+				t0 &= 0xC0
+				if t0 ~= 0x80 then
+					r0 = 0
+					ret
+				end
+			end
+			c1 = mem8[ptr + 2]
+			c1 &= 0xC0
+			if c1 ~= 0x80 then
+				r0 = 0
+				ret
+			end
+			ptr += 3
+			rem -= 3
+			goto .main_loop
+		end
+		if c0 <=u 0xF4 then
+			if rem <u 4 then
+				r0 = 0
+				ret
+			end
+			c1 = mem8[ptr + 1]
+			if c0 == 0xF0 then
+				if c1 <u 0x90 then
+					r0 = 0
+					ret
+				end
+				if c1 >u 0xBF then
+					r0 = 0
+					ret
+				end
+			elseif c0 == 0xF4 then
+				if c1 <u 0x80 then
+					r0 = 0
+					ret
+				end
+				if c1 >u 0x8F then
+					r0 = 0
+					ret
+				end
+			else
+				t0 := c1
+				t0 &= 0xC0
+				if t0 ~= 0x80 then
+					r0 = 0
+					ret
+				end
+			end
+			c1 = mem8[ptr + 2]
+			c1 &= 0xC0
+			if c1 ~= 0x80 then
+				r0 = 0
+				ret
+			end
+			c1 = mem8[ptr + 3]
+			c1 &= 0xC0
+			if c1 ~= 0x80 then
+				r0 = 0
+				ret
+			end
+			ptr += 4
+			rem -= 4
+			goto .main_loop
+		end
+		r0 = 0
 		ret
 	end
 
@@ -2447,4 +2669,544 @@ unicode_is_emoji: // advise:ignore prefix-stutter
 		ret
 	end
 
+end
+
+// ============================================================================
+// Opt-In SIMD UTF-8 Slice Validators (AArch64 NEON / x86-64 SSE2 & AVX2)
+// ============================================================================
+
+if_arch aarch64
+	region text_simd, requires=asimd, align=16
+
+	align 4
+	// validate_utf8_simd(x0=ptr, x1=len) -> x0=1 if valid RFC 3629 UTF-8 else 0
+	validate_utf8_simd:
+		cbz x1, .yes
+		cbz x0, .no
+	.q32:
+		cmp x1, 32
+		b.lo .q16
+		ldp q0, q1, [x0]
+		orr v0.16b, v0.16b, v1.16b
+		umaxv b2, v0.16b
+		umov w2, v2.b[0]
+		tbnz w2, 7, .q16
+		add x0, x0, 32
+		sub x1, x1, 32
+		b .q32
+	.q16:
+		cmp x1, 16
+		b.lo .scalar
+		ldr q0, [x0]
+		umaxv b1, v0.16b
+		umov w2, v1.b[0]
+		tbnz w2, 7, .scalar
+		add x0, x0, 16
+		sub x1, x1, 16
+		b .q16
+	.scalar:
+		cbz x1, .yes
+		ldrb w2, [x0]
+		tbnz w2, 7, .non_ascii
+		add x0, x0, 1
+		sub x1, x1, 1
+		b .scalar
+	.non_ascii:
+		cmp w2, 0xc2
+		b.lo .no
+		cmp w2, 0xdf
+		b.hi .chk_3b
+		cmp x1, 2
+		b.lo .no
+		ldrb w3, [x0, 1]
+		and w3, w3, 0xc0
+		cmp w3, 0x80
+		b.ne .no
+		add x0, x0, 2
+		sub x1, x1, 2
+		b .q32
+	.chk_3b:
+		cmp w2, 0xef
+		b.hi .chk_4b
+		cmp x1, 3
+		b.lo .no
+		ldrb w3, [x0, 1]
+		cmp w2, 0xe0
+		b.ne .chk_3b_ed
+		cmp w3, 0xa0
+		b.lo .no
+		cmp w3, 0xbf
+		b.hi .no
+		b .chk_3b_b2
+	.chk_3b_ed:
+		cmp w2, 0xed
+		b.ne .chk_3b_norm
+		cmp w3, 0x80
+		b.lo .no
+		cmp w3, 0x9f
+		b.hi .no
+		b .chk_3b_b2
+	.chk_3b_norm:
+		and w4, w3, 0xc0
+		cmp w4, 0x80
+		b.ne .no
+	.chk_3b_b2:
+		ldrb w3, [x0, 2]
+		and w3, w3, 0xc0
+		cmp w3, 0x80
+		b.ne .no
+		add x0, x0, 3
+		sub x1, x1, 3
+		b .q32
+	.chk_4b:
+		cmp w2, 0xf4
+		b.hi .no
+		cmp x1, 4
+		b.lo .no
+		ldrb w3, [x0, 1]
+		cmp w2, 0xf0
+		b.ne .chk_4b_f4
+		cmp w3, 0x90
+		b.lo .no
+		cmp w3, 0xbf
+		b.hi .no
+		b .chk_4b_b23
+	.chk_4b_f4:
+		cmp w2, 0xf4
+		b.ne .chk_4b_norm
+		cmp w3, 0x80
+		b.lo .no
+		cmp w3, 0x8f
+		b.hi .no
+		b .chk_4b_b23
+	.chk_4b_norm:
+		and w4, w3, 0xc0
+		cmp w4, 0x80
+		b.ne .no
+	.chk_4b_b23:
+		ldrb w3, [x0, 2]
+		and w3, w3, 0xc0
+		cmp w3, 0x80
+		b.ne .no
+		ldrb w3, [x0, 3]
+		and w3, w3, 0xc0
+		cmp w3, 0x80
+		b.ne .no
+		add x0, x0, 4
+		sub x1, x1, 4
+		b .q32
+	.yes:
+		mov x0, 1
+		ret
+	.no:
+		mov x0, 0
+		ret
+
+	end
+elseif_arch x86_64
+	region text_simd, requires=sse2, align=16
+
+	if_abi win64_x64
+		validate_utf8_simd:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _validate_utf8_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+	end
+
+	align 4
+	if_abi win64_x64
+		_validate_utf8_simd_sysv:
+		else
+		validate_utf8_simd:
+	end
+		test rsi, rsi
+		jz .yes
+		test rdi, rdi
+		jz .no
+	.q32:
+		cmp rsi, 32
+		jb .q16
+		movdqu xmm0, oword [rdi]
+		movdqu xmm1, oword [rdi + 16]
+		por xmm0, xmm1
+		pmovmskb eax, xmm0
+		test eax, eax
+		jnz .q16
+		add rdi, 32
+		sub rsi, 32
+		jmp .q32
+	.q16:
+		cmp rsi, 16
+		jb .scalar
+		movdqu xmm0, oword [rdi]
+		pmovmskb eax, xmm0
+		test eax, eax
+		jnz .vec_non_ascii
+		add rdi, 16
+		sub rsi, 16
+		jmp .q16
+	.vec_non_ascii:
+		bsf eax, eax
+		add rdi, rax
+		sub rsi, rax
+		movzx eax, byte [rdi]
+		jmp .non_ascii
+	.scalar:
+		test rsi, rsi
+		jz .yes
+		movzx eax, byte [rdi]
+		test eax, 0x80
+		jnz .non_ascii
+		add rdi, 1
+		sub rsi, 1
+		jmp .scalar
+	.non_ascii:
+		cmp eax, 0xc2
+		jb .no
+		cmp eax, 0xdf
+		ja .chk_3b
+		cmp rsi, 2
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 2
+		sub rsi, 2
+		jmp .q32
+	.chk_3b:
+		cmp eax, 0xef
+		ja .chk_4b
+		cmp rsi, 3
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xe0
+		jne .chk_3b_ed
+		cmp ecx, 0xa0
+		jb .no
+		cmp ecx, 0xbf
+		ja .no
+		jmp .chk_3b_b2
+	.chk_3b_ed:
+		cmp eax, 0xed
+		jne .chk_3b_norm
+		cmp ecx, 0x80
+		jb .no
+		cmp ecx, 0x9f
+		ja .no
+		jmp .chk_3b_b2
+	.chk_3b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no
+	.chk_3b_b2:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 3
+		sub rsi, 3
+		jmp .q32
+	.chk_4b:
+		cmp eax, 0xf4
+		ja .no
+		cmp rsi, 4
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xf0
+		jne .chk_4b_f4
+		cmp ecx, 0x90
+		jb .no
+		cmp ecx, 0xbf
+		ja .no
+		jmp .chk_4b_b23
+	.chk_4b_f4:
+		cmp eax, 0xf4
+		jne .chk_4b_norm
+		cmp ecx, 0x80
+		jb .no
+		cmp ecx, 0x8f
+		ja .no
+		jmp .chk_4b_b23
+	.chk_4b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no
+	.chk_4b_b23:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		movzx ecx, byte [rdi + 3]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 4
+		sub rsi, 4
+		jmp .q32
+	.yes:
+		mov eax, 1
+		ret
+	.no:
+		xor eax, eax
+		ret
+
+	end
+
+	region text_avx2, requires=avx2, align=16
+
+	if_abi win64_x64
+		validate_utf8_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _validate_utf8_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+	end
+
+	align 4
+	if_abi win64_x64
+		_validate_utf8_avx2_sysv:
+		else
+		validate_utf8_avx2:
+	end
+		test rsi, rsi
+		jz .yes
+		test rdi, rdi
+		jz .no
+		cmp rsi, 32
+		jb .scalar
+	.q64:
+		cmp rsi, 64
+		jb .q32
+		vmovdqu ymm0, yword [rdi]
+		vmovdqu ymm1, yword [rdi + 32]
+		vpor ymm0, ymm0, ymm1
+		vpmovmskb eax, ymm0
+		test eax, eax
+		jnz .q32
+		add rdi, 64
+		sub rsi, 64
+		jmp .q64
+	.q32:
+		cmp rsi, 32
+		jb .tail_vzu
+		vmovdqu ymm0, yword [rdi]
+		vpmovmskb eax, ymm0
+		test eax, eax
+		jnz .vec_non_ascii
+		add rdi, 32
+		sub rsi, 32
+		jmp .q32
+	.vec_non_ascii:
+		bsf eax, eax
+		add rdi, rax
+		sub rsi, rax
+		movzx eax, byte [rdi]
+		cmp eax, 0xc2
+		jb .no_vzu
+		cmp eax, 0xdf
+		ja .vchk_3b
+		cmp rsi, 2
+		jb .no_vzu
+		movzx ecx, byte [rdi + 1]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no_vzu
+		add rdi, 2
+		sub rsi, 2
+		jmp .q64
+	.vchk_3b:
+		cmp eax, 0xef
+		ja .vchk_4b
+		cmp rsi, 3
+		jb .no_vzu
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xe0
+		jne .vchk_3b_ed
+		cmp ecx, 0xa0
+		jb .no_vzu
+		cmp ecx, 0xbf
+		ja .no_vzu
+		jmp .vchk_3b_b2
+	.vchk_3b_ed:
+		cmp eax, 0xed
+		jne .vchk_3b_norm
+		cmp ecx, 0x80
+		jb .no_vzu
+		cmp ecx, 0x9f
+		ja .no_vzu
+		jmp .vchk_3b_b2
+	.vchk_3b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no_vzu
+	.vchk_3b_b2:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no_vzu
+		add rdi, 3
+		sub rsi, 3
+		jmp .q64
+	.vchk_4b:
+		cmp eax, 0xf4
+		ja .no_vzu
+		cmp rsi, 4
+		jb .no_vzu
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xf0
+		jne .vchk_4b_f4
+		cmp ecx, 0x90
+		jb .no_vzu
+		cmp ecx, 0xbf
+		ja .no_vzu
+		jmp .vchk_4b_b23
+	.vchk_4b_f4:
+		cmp eax, 0xf4
+		jne .vchk_4b_norm
+		cmp ecx, 0x80
+		jb .no_vzu
+		cmp ecx, 0x8f
+		ja .no_vzu
+		jmp .vchk_4b_b23
+	.vchk_4b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no_vzu
+	.vchk_4b_b23:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no_vzu
+		movzx ecx, byte [rdi + 3]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no_vzu
+		add rdi, 4
+		sub rsi, 4
+		jmp .q64
+	.tail_vzu:
+		vzeroupper
+	.scalar:
+		test rsi, rsi
+		jz .yes
+		movzx eax, byte [rdi]
+		test eax, 0x80
+		jnz .non_ascii
+		add rdi, 1
+		sub rsi, 1
+		jmp .scalar
+	.non_ascii:
+		cmp eax, 0xc2
+		jb .no
+		cmp eax, 0xdf
+		ja .schk_3b
+		cmp rsi, 2
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 2
+		sub rsi, 2
+		jmp .scalar
+	.schk_3b:
+		cmp eax, 0xef
+		ja .schk_4b
+		cmp rsi, 3
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xe0
+		jne .schk_3b_ed
+		cmp ecx, 0xa0
+		jb .no
+		cmp ecx, 0xbf
+		ja .no
+		jmp .schk_3b_b2
+	.schk_3b_ed:
+		cmp eax, 0xed
+		jne .schk_3b_norm
+		cmp ecx, 0x80
+		jb .no
+		cmp ecx, 0x9f
+		ja .no
+		jmp .schk_3b_b2
+	.schk_3b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no
+	.schk_3b_b2:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 3
+		sub rsi, 3
+		jmp .scalar
+	.schk_4b:
+		cmp eax, 0xf4
+		ja .no
+		cmp rsi, 4
+		jb .no
+		movzx ecx, byte [rdi + 1]
+		cmp eax, 0xf0
+		jne .schk_4b_f4
+		cmp ecx, 0x90
+		jb .no
+		cmp ecx, 0xbf
+		ja .no
+		jmp .schk_4b_b23
+	.schk_4b_f4:
+		cmp eax, 0xf4
+		jne .schk_4b_norm
+		cmp ecx, 0x80
+		jb .no
+		cmp ecx, 0x8f
+		ja .no
+		jmp .schk_4b_b23
+	.schk_4b_norm:
+		mov edx, ecx
+		and edx, 0xc0
+		cmp edx, 0x80
+		jne .no
+	.schk_4b_b23:
+		movzx ecx, byte [rdi + 2]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		movzx ecx, byte [rdi + 3]
+		and ecx, 0xc0
+		cmp ecx, 0x80
+		jne .no
+		add rdi, 4
+		sub rsi, 4
+		jmp .scalar
+	.no_vzu:
+		vzeroupper
+	.no:
+		xor eax, eax
+		ret
+	.yes:
+		mov eax, 1
+		ret
+
+	end
 end

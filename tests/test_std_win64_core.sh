@@ -103,7 +103,7 @@ for tgt in sysv_x64 aapcs64 darwin_a64 darwin_x64 win64_x64 win64_a64; do
         /^# target: / { in_t = 0 }
         in_t && /^# check summary:/ { print }
     ')
-    if [ "$summary" != "# check summary: 182 proven, 0 violated, 0 unproven, 0 findings" ]; then
+    if [ "$summary" != "# check summary: 184 proven, 0 violated, 0 unproven, 0 findings" ]; then
         echo "FAIL: unexpected combined check summary on $tgt: $summary"
         printf '%s\n' "$check_out"
         exit 1

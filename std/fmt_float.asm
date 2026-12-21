@@ -28,7 +28,7 @@ contract write_f64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 208
 	stack_net 0
 end
 
@@ -37,7 +37,7 @@ contract write_f64_fixed
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 208
 	stack_net 0
 end
 
@@ -46,7 +46,7 @@ contract write_f32
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 208
 	stack_net 0
 end
 
@@ -55,7 +55,7 @@ contract write_f64_shortest
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 416
 	stack_net 0
 end
 
@@ -64,7 +64,7 @@ contract write_f32_shortest
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 384
+	stack_max 416
 	stack_net 0
 end
 
@@ -95,10 +95,10 @@ contract _ff_norm_to_u64_round
 end
 
 contract _ff_core
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
-	stack_max 192
+	stack_max 208
 	stack_net 0
 end
 
@@ -130,7 +130,7 @@ contract _ff_ryu_mult_pow5
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 48
+	stack_max 64
 	stack_net 0
 end
 
@@ -143,7 +143,7 @@ contract _ff_ryu_d2d
 end
 
 contract _ff_fmt_shortest_dec
-	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.volatile_gp, flags
 	stack_max 192
@@ -160,13 +160,12 @@ region text, align=16
 _ff_mul128_norm:
 	do
 		let m @ abi.arg0, e2 @ abi.arg1, f @ abi.arg2, fe2 @ abi.arg3
-		let e_out @ abi.arg4, hi @ abi.arg5
-		let lo @ abi.t0, tmp @ abi.t1
+		let lo @ abi.t0, hi @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		e_out = e2
-		e_out += fe2
-		e_out += 64
+		// e_out = e2 + fe2 + 64 (kept in fe2 before mul clobbers any arg regs)
+		fe2 += e2
+		fe2 += 64
 
 		if_arch aarch64
 			mul @lo, @m, @f
@@ -179,52 +178,144 @@ _ff_mul128_norm:
 		end
 
 		// If bit 63 of hi is 0, shift (hi, lo) left by 1 and decrement e_out
-		tmp = hi
-		tmp >>= 63
-		if tmp == 0 then
+		m = hi
+		m >>= 63
+		if m == 0 then
 			hi <<= 1
-			tmp = lo
-			tmp >>= 63
-			hi |= tmp
+			m = lo
+			m >>= 63
+			hi |= m
 			lo <<= 1
-			e_out -= 1
+			fe2 -= 1
 		end
 
 		// Round to nearest using bit 63 of lo
-		tmp = lo
-		tmp >>= 63
-		if tmp ~= 0 then
+		m = lo
+		m >>= 63
+		if m ~= 0 then
 			hi += 1
 			if hi == 0 then
 				movi @hi, FF_SIGN_BIT
-				e_out += 1
+				fe2 += 1
 			end
 		end
 
 		r0 = hi
-		r1 = e_out
+		r1 = fe2
 		ret
 	end
 
 // _ff_divrem_u64(a, b) -> (q, r), requires b != 0
+// Reciprocal multiply-high fast paths for b in {10, 100, 26, 5}; generic fallback otherwise.
 _ff_divrem_u64:
 	do
-		let a @ abi.arg0, b @ abi.arg1
-		let tmp @ abi.t0
+		let a @ abi.arg0, b @ abi.arg1, tmp @ abi.t0
 		let q @ abi.ret0, r @ abi.ret1
 
-		if_arch aarch64
-			mov @tmp, @a
-			udiv @q, @tmp, @b
-			msub @r, @q, @b, @tmp
-		elseif_arch x86_64
-			mov rax, @a
-			xor edx, edx
-			div @b
+		match b
+			when 10 then
+				movi @tmp, 0xcccccccccccccccd
+				if_arch aarch64
+					umulh x1, x0, x9
+					lsr x1, x1, 3
+					lsl x9, x1, 3
+					add x9, x9, x1, lsl 1
+					sub x0, x0, x9
+					mov x9, x1
+					mov x1, x0
+					mov x0, x9
+				elseif_arch x86_64
+					mov rax, @a
+					mul @tmp
+					shr rdx, 3
+					mov @tmp, rdx
+					imul @tmp, @tmp, 10
+					sub @a, @tmp
+					mov rax, rdx
+					mov rdx, @a
+				end
+			when 100 then
+				movi @tmp, 0x28f5c28f5c28f5c3
+				if_arch aarch64
+					lsr x1, x0, 2
+					umulh x1, x1, x9
+					lsr x1, x1, 2
+					lsl x9, x1, 2
+					add x9, x9, x1, lsl 5
+					add x9, x9, x1, lsl 6
+					sub x0, x0, x9
+					mov x9, x1
+					mov x1, x0
+					mov x0, x9
+				elseif_arch x86_64
+					mov rax, @a
+					shr rax, 2
+					mul @tmp
+					shr rdx, 2
+					mov @tmp, rdx
+					imul @tmp, @tmp, 100
+					sub @a, @tmp
+					mov rax, rdx
+					mov rdx, @a
+				end
+			when 26 then
+				movi @tmp, 0x9d89d89d89d89d8a
+				if_arch aarch64
+					lsr x1, x0, 1
+					umulh x1, x1, x9
+					lsr x1, x1, 3
+					lsl x9, x1, 1
+					add x9, x9, x1, lsl 3
+					add x9, x9, x1, lsl 4
+					sub x0, x0, x9
+					mov x9, x1
+					mov x1, x0
+					mov x0, x9
+				elseif_arch x86_64
+					mov rax, @a
+					shr rax, 1
+					mul @tmp
+					shr rdx, 3
+					mov @tmp, rdx
+					imul @tmp, @tmp, 26
+					sub @a, @tmp
+					mov rax, rdx
+					mov rdx, @a
+				end
+			when 5 then
+				movi @tmp, 0xcccccccccccccccd
+				if_arch aarch64
+					umulh x1, x0, x9
+					lsr x1, x1, 2
+					add x9, x1, x1, lsl 2
+					sub x0, x0, x9
+					mov x9, x1
+					mov x1, x0
+					mov x0, x9
+				elseif_arch x86_64
+					mov rax, @a
+					mul @tmp
+					shr rdx, 2
+					mov @tmp, rdx
+					imul @tmp, @tmp, 5
+					sub @a, @tmp
+					mov rax, rdx
+					mov rdx, @a
+				end
+			else
+				if_arch aarch64
+					mov @tmp, @a
+					udiv @q, @tmp, @b
+					msub @r, @q, @b, @tmp
+				elseif_arch x86_64
+					mov @tmp, @b
+					mov rax, @a
+					xor edx, edx
+					div @tmp
+				end
 		end
 		ret
 	end
-
 // _ff_norm_to_u64_round(m, e2) -> round_to_even(m * 2^e2) for e2 < 0
 _ff_norm_to_u64_round:
 	do
@@ -251,10 +342,12 @@ _ff_norm_to_u64_round:
 		// -63 <= e2 <= -1
 		sh = e2
 		sh = -sh
+		e2 := m
 		if_arch aarch64
-			lsr @q, @m, @sh
+			lsr @q, @e2, @sh
 		elseif_arch x86_64
-			mov @q, @m
+			mov @q, @e2
+			mov rcx, @sh // advise:ignore redundant-move
 			shr @q, cl
 		end
 
@@ -263,9 +356,10 @@ _ff_norm_to_u64_round:
 		rem -= sh
 		sh = rem
 		if_arch aarch64
-			lsl @rem, @m, @sh
+			lsl @rem, @e2, @sh
 		elseif_arch x86_64
-			mov @rem, @m
+			mov @rem, @e2
+			mov rcx, @sh // advise:ignore redundant-move
 			shl @rem, cl
 		end
 
@@ -286,16 +380,24 @@ _ff_norm_to_u64_round:
 // write_f64(bits, dst, cap, prec) -> (written, ok)
 write_f64:
 	do
-		let ff @ abi.arg4
-		ff = 0
+		let a3 @ abi.arg3
+		a3:32 := a3:32
+		if a3 >u FF_PREC_MAX then
+			a3 = 16
+		end
 		tail_invoke _ff_core
 	end
 
 // write_f64_fixed(bits, dst, cap, prec) -> (written, ok)
 write_f64_fixed:
 	do
-		let ff @ abi.arg4
-		ff = 1
+		let a3 @ abi.arg3
+		a3:32 := a3:32
+		if a3 <=u FF_PREC_MAX then
+			a3 += 256
+		else
+			a3 = 16
+		end
 		tail_invoke _ff_core
 	end
 
@@ -303,78 +405,81 @@ write_f64_fixed:
 write_f32:
 	do
 		let b32 @ abi.arg0, dst @ abi.arg1, cap @ abi.arg2, prec @ abi.arg3
-		let ff @ abi.arg4, exp @ abi.arg5
-		let sign @ abi.t0, frac @ abi.t1
+		let exp @ abi.t0, frac @ abi.t1
 
 		// Zero-extend b32
 		b32:32 := b32:32
-
-		// sign = (b32 >> 31) << 63
-		sign = b32
-		sign >>= 31
-		sign <<= 63
 
 		// exp = (b32 >> 23) & 0xff
 		exp = b32
 		exp >>= 23
 		exp &= 0xff
 
-		// frac = b32 & 0x7fffff
-		movi @frac, 0x7fffff
-		frac &= b32
+		// frac = b32 & 0x7fffff (shift-mask avoids needing an extra mask register)
+		frac = b32
+		frac <<= 41
+		frac >>= 41
+
+		// Convert b32 into the f64 sign bit in place
+		b32 >>= 31
+		b32 <<= 63
 
 		if exp == 0xff then
 			// Inf or NaN
 			exp = 0x7ff
 			exp <<= 52
 			frac <<= 29
-			b32 = sign
 			b32 |= exp
 			b32 |= frac
 		elseif exp == 0 then
-			if frac == 0 then
-				// ±0.0
-				b32 = sign
-			else
+			if frac ~= 0 then
 				// Subnormal f32 -> normal f64
-				exp = 897 // 1023 - 126
-				movi @ff, 0x800000
-				while frac <u ff do
+				exp = 897
+				frac <<= 40
+				while frac >=s 0 do
 					frac <<= 1
 					exp -= 1
 				end
-				movi @ff, 0x7fffff
-				frac &= ff
+				frac >>= 40
+				frac <<= 41
+				frac >>= 12
 				exp <<= 52
-				frac <<= 29
-				b32 = sign
 				b32 |= exp
 				b32 |= frac
 			end
 		else
 			// Normal f32
-			exp += 896 // 1023 - 127
+			exp += 896
 			exp <<= 52
 			frac <<= 29
-			b32 = sign
 			b32 |= exp
 			b32 |= frac
 		end
 
-		ff = 0
+		// Validate prec <= 15 and pass through as 4-arg force_fixed=0
+		prec:32 := prec:32
+		if prec >u FF_PREC_MAX then
+			prec = 16
+		end
 		tail_invoke _ff_core
 	end
 
-// _ff_core(bits, dst, cap, prec, force_fixed) -> (written, ok)
+// _ff_core(bits, dst, cap, prec_flags) -> (written, ok)
+// prec_flags low byte = precision (0..15); bit 8 = force_fixed.
 _ff_core:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		// Zero-extend prec:32 and validate prec <= 15
+		// Decode force_fixed (bit 8) and zero-extend prec:32
 		a3:32 := a3:32
+		t0 = a3
+		t0 >>= 8
+		t0 &= 1
+		movi @t1, 0xFF
+		a3 &= t1
 		if a3 >u FF_PREC_MAX then
 			r0 = 0
 			r1 = 0
@@ -385,7 +490,7 @@ _ff_core:
 			mem64[stack + frame.dst_p] = a1
 			mem64[stack + frame.cap_v] = a2
 			mem64[stack + frame.prec_v] = a3
-			mem64[stack + frame.ffix_v] = a4
+			mem64[stack + frame.ffix_v] = t0
 
 			// sv0 = bits
 			sv0 = a0
@@ -563,6 +668,7 @@ _ff_core:
 						if_arch aarch64
 							lsr @t0, @sv4, @a3
 						elseif_arch x86_64
+							mov rcx, @a3 // advise:ignore redundant-move
 							mov @t0, @sv4
 							shr @t0, cl
 						end
@@ -575,6 +681,7 @@ _ff_core:
 						if_arch aarch64
 							lsl @sv4, @sv4, @a3
 						elseif_arch x86_64
+							mov rcx, @a3 // advise:ignore redundant-move
 							shl @sv4, cl
 						end
 
@@ -869,66 +976,73 @@ _ff_core:
 // Computes ((lo + hi * 2^64) * m) >> sh for 1 <= sh <= 63.
 _ff_ryu_mul128_shr:
 	do
-		let lo @ abi.arg0, hi @ abi.arg1, m @ abi.arg2, sh @ abi.arg3
-		let m_reg @ abi.arg4, mid @ abi.arg5
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r0 @ abi.ret0, r1 @ abi.ret1
-
-		m_reg = m
-		// (w0 @ t0, p0_hi @ t1) = lo * m_reg
 		if_arch aarch64
-			mul @t0, @lo, @m_reg
-			umulh @t1, @lo, @m_reg
+			mul x4, x0, x2
+			umulh x5, x0, x2
+			mul x6, x1, x2
+			umulh x7, x1, x2
+			adds x6, x6, x5
+			adc x7, x7, xzr
+			lsr x4, x4, x3
+			lsr x8, x6, x3
+			mov x9, 64
+			sub x9, x9, x3
+			lsl x6, x6, x9
+			lsl x7, x7, x9
+			orr x4, x4, x6
+			orr x8, x8, x7
+			mov x0, x4
+			mov x1, x8
 		elseif_arch x86_64
-			mov rax, @lo
-			mul @m_reg
-			mov @t0, rax
-			mov @t1, rdx
+			if_abi win64_x64
+				mov r11, rdx
+				mov rax, rcx
+				mul r8
+				mov rcx, rax
+				mov r10, rdx
+				mov rax, r11
+				mul r8
+				add rax, r10
+				adc rdx, 0
+				mov r10, rcx
+				mov r8, r9
+				mov rcx, r8
+				shr r10, cl
+				mov r11, rax
+				shr rax, cl
+				mov rcx, 64
+				sub rcx, r8
+				shl r11, cl
+				shl rdx, cl
+				or r10, r11
+				or rax, rdx
+				mov rdx, rax
+				mov rax, r10
+			else
+				mov r8, rdx
+				mov r10, rsi
+				mov rax, rdi
+				mul r8
+				mov rdi, rax
+				mov r11, rdx
+				mov rax, r10
+				mul r8
+				add rax, r11
+				adc rdx, 0
+				mov r8, rcx
+				mov r9, rax
+				shr rdi, cl
+				shr rax, cl
+				mov rcx, 64
+				sub rcx, r8
+				shl r9, cl
+				shl rdx, cl
+				or rdi, r9
+				or rax, rdx
+				mov rdx, rax
+				mov rax, rdi
+			end
 		end
-
-		// (p1_lo @ mid, p1_hi @ m_reg) = hi * m_reg
-		if_arch aarch64
-			mul @mid, @hi, @m_reg
-			umulh @m_reg, @hi, @m_reg
-		elseif_arch x86_64
-			mov rax, @hi
-			mul @m_reg
-			mov @mid, rax
-			mov @m_reg, rdx
-		end
-
-		// mid = p1_lo + p0_hi; w2 (m_reg) = p1_hi + carry
-		mid += t1
-		if mid <u t1 then
-			m_reg += 1
-		end
-
-		// Right-shift w0 (t0) and mid (into lo, now free) by sh
-		if_arch aarch64
-			lsr @t0, @t0, @sh
-			lsr @lo, @mid, @sh
-		elseif_arch x86_64
-			shr @t0, cl
-			mov @lo, @mid
-			shr @lo, cl
-		end
-
-		// Left-shift mid and w2 (m_reg) by (64 - sh)
-		t1 = 64
-		t1 -= sh
-		sh = t1
-		if_arch aarch64
-			lsl @mid, @mid, @sh
-			lsl @m_reg, @m_reg, @sh
-		elseif_arch x86_64
-			shl @mid, cl
-			shl @m_reg, cl
-		end
-
-		t0 |= mid
-		m_reg |= lo
-		r0 = t0
-		r1 = m_reg
 		ret
 	end
 
@@ -936,54 +1050,51 @@ _ff_ryu_mul128_shr:
 // Computes (m * (mul_lo + mul_hi * 2^64)) >> (sh + 64) for 1 <= sh <= 63.
 _ff_ryu_mulshift64:
 	do
-		let m @ abi.arg0, mul_lo @ abi.arg1, mul_hi @ abi.arg2, sh @ abi.arg3
-		let mhi @ abi.arg4, s_hi @ abi.arg5
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r0 @ abi.ret0
-
-		mhi = mul_hi
-		// t0 = umulh(m, mul_lo)
 		if_arch aarch64
-			umulh @t0, @m, @mul_lo
+			umulh x4, x0, x1
+			mul x5, x0, x2
+			umulh x6, x0, x2
+			adds x5, x5, x4
+			adc x6, x6, xzr
+			lsr x5, x5, x3
+			mov x7, 64
+			sub x7, x7, x3
+			lsl x6, x6, x7
+			orr x5, x5, x6
+			mov x0, x5
 		elseif_arch x86_64
-			mov rax, @m
-			mul @mul_lo
-			mov @t0, rdx
+			if_abi win64_x64
+				mov rax, rcx
+				mul rdx
+				mov r10, rdx
+				mov rax, rcx
+				mul r8
+				add rax, r10
+				adc rdx, 0
+				mov rcx, r9
+				shr rax, cl
+				mov r11, 64
+				sub r11, rcx
+				mov rcx, r11
+				shl rdx, cl
+				or rax, rdx
+			else
+				mov r9, rdx
+				mov rax, rdi
+				mul rsi
+				mov r10, rdx
+				mov rax, rdi
+				mul r9
+				add rax, r10
+				adc rdx, 0
+				shr rax, cl
+				mov r11, 64
+				sub r11, rcx
+				mov rcx, r11
+				shl rdx, cl
+				or rax, rdx
+			end
 		end
-
-		// (t1, s_hi) = m * mhi
-		if_arch aarch64
-			mul @t1, @m, @mhi
-			umulh @s_hi, @m, @mhi
-		elseif_arch x86_64
-			mov rax, @m
-			mul @mhi
-			mov @t1, rax
-			mov @s_hi, rdx
-		end
-
-		t1 += t0
-		if t1 <u t0 then
-			s_hi += 1
-		end
-
-		if_arch aarch64
-			lsr @t1, @t1, @sh
-		elseif_arch x86_64
-			shr @t1, cl
-		end
-
-		t0 = 64
-		t0 -= sh
-		sh = t0
-		if_arch aarch64
-			lsl @s_hi, @s_hi, @sh
-		elseif_arch x86_64
-			shl @s_hi, cl
-		end
-
-		t1 |= s_hi
-		r0 = t1
 		ret
 	end
 
@@ -1094,6 +1205,7 @@ _ff_ryu_pow5_table:
 			if_arch aarch64
 				lsr @t0, @t0, @a3
 			elseif_arch x86_64
+				mov rcx, @a3 // advise:ignore redundant-move
 				shr @t0, cl
 			end
 			t0 &= 3
@@ -1330,6 +1442,7 @@ _ff_ryu_d2d:
 					if_arch aarch64
 						lsl @t0, @t0, @a3
 					elseif_arch x86_64
+						mov rcx, @a3 // advise:ignore redundant-move
 						shl @t0, cl
 					end
 					t0 -= 1
@@ -1498,43 +1611,59 @@ _ff_ryu_d2d:
 		ret
 	end
 
-// _ff_fmt_shortest_dec(sign, dst, cap, sig, exp10) -> (written, ok)
+// _ff_fmt_shortest_dec(dst, cap, sig, exp_sign) -> (written, ok)
+// exp_sign: bit0 = sign; bits1.. = exp10 + 1024.
 // Renders shortest decimal (fixed vs normalized scientific, fixed on tie) into dst.
 _ff_fmt_shortest_dec:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sign_v: u64, exp10_v: u64, dst_v: u64, cap_v: u64, n_v: u64, k_v: u64, digs: u8[24], scratch: u8[32]), align 16
-			mem64[stack + frame.sign_v] = a0
-			mem64[stack + frame.dst_v] = a1
-			mem64[stack + frame.cap_v] = a2
-			mem64[stack + frame.exp10_v] = a4
+			mem64[stack + frame.dst_v] = a0
+			mem64[stack + frame.cap_v] = a1
+			t0 = a3
+			t0 &= 1
+			mem64[stack + frame.sign_v] = t0
+			t0 = a3
+			t0 >>= 1
+			t0 -= 1024
+			mem64[stack + frame.exp10_v] = t0
 
-			// Extract ASCII digits of sig (a3) in reverse into digs[..24), then forward into digs[0..n)
-			sv0 = a3
+			// Extract ASCII digits of sig (a2) by reciprocal div100 + 2-digit table
+			sv0 = a2
+			addr @t1, _ff_digit_pairs
 			addr_stack @sv1, frame.digs
-			sv2 = 24
-			while sv0 ~= 0 do
+			sv1 += 24
+			while sv0 >=u 100 do
 				a0 = sv0
-				a1 = 10
+				a1 = 100
 				invoke _ff_divrem_u64
 				sv0 = r0
 				t0 = r1
+				t0 <<= 1
+				t0 = mem16[t1 + t0]
+				sv1 -= 2
+				mem16[sv1] = t0
+			end
+			if sv0 >=u 10 then
+				t0 = sv0
+				t0 <<= 1
+				t0 = mem16[t1 + t0]
+				sv1 -= 2
+				mem16[sv1] = t0
+			else
+				t0 = sv0
 				t0 += '0'
-				sv2 -= 1
-				mem8[sv1 + sv2] = t0
+				sv1 -= 1
+				mem8[sv1] = t0
 			end
-			// Copy digs[sv2..24) -> digs[0..n)
-			sv3 = 0
-			while sv2 <u 24 do
-				t0 = mem8[sv1 + sv2]
-				mem8[sv1 + sv3] = t0
-				sv2 += 1
-				sv3 += 1
-			end
+			addr_stack @t0, frame.digs
+			t0 += 24
+			t0 -= sv1
+			sv3 = t0
 			// sv3 = n (digit count, 1..17)
 			mem64[stack + frame.n_v] = sv3
 
@@ -1690,30 +1819,19 @@ _ff_fmt_shortest_dec:
 					t0 += '0'
 					mem8[sv0 + sv3] = t0
 					sv3 += 1
-					sv4 = r1
-					a0 = sv4
-					a1 = 10
-					invoke _ff_divrem_u64
-					t0 = r0
-					t0 += '0'
-					mem8[sv0 + sv3] = t0
-					sv3 += 1
-					t0 = r1
-					t0 += '0'
-					mem8[sv0 + sv3] = t0
-					sv3 += 1
+					a0 = r1
+					a0 <<= 1
+					addr @t1, _ff_digit_pairs
+					t0 = mem16[t1 + a0]
+					mem16[sv0 + sv3] = t0
+					sv3 += 2
 				elseif sv4 >=u 10 then
-					a0 = sv4
-					a1 = 10
-					invoke _ff_divrem_u64
-					t0 = r0
-					t0 += '0'
-					mem8[sv0 + sv3] = t0
-					sv3 += 1
-					t0 = r1
-					t0 += '0'
-					mem8[sv0 + sv3] = t0
-					sv3 += 1
+					addr @t1, _ff_digit_pairs
+					t0 = sv4
+					t0 <<= 1
+					t0 = mem16[t1 + t0]
+					mem16[sv0 + sv3] = t0
+					sv3 += 2
 				else
 					t0 = sv4
 					t0 += '0'
@@ -1724,16 +1842,36 @@ _ff_fmt_shortest_dec:
 
 			// Verify cap >= total_len before writing to dst
 			a3 = mem64[stack + frame.dst_v]
-			a4 = mem64[stack + frame.cap_v]
-			if a4 <u sv3 then
+			a1 = mem64[stack + frame.cap_v]
+			if a1 <u sv3 then
 				r0 = 0
 				r1 = 0
 			else
-				sv4 = 0
-				while sv4 <u sv3 do
-					t0 = mem8[sv0 + sv4]
-					mem8[a3 + sv4] = t0
-					sv4 += 1
+				sv4 = sv3
+				while sv4 >=u 8 do
+					t0 = mem64[sv0]
+					mem64[a3] = t0
+					sv0 += 8
+					a3 += 8
+					sv4 -= 8
+				end
+				if sv4 >=u 4 then
+					t0 = mem32[sv0]
+					mem32[a3] = t0
+					sv0 += 4
+					a3 += 4
+					sv4 -= 4
+				end
+				if sv4 >=u 2 then
+					t0 = mem16[sv0]
+					mem16[a3] = t0
+					sv0 += 2
+					a3 += 2
+					sv4 -= 2
+				end
+				if sv4 ~= 0 then
+					t0 = mem8[sv0]
+					mem8[a3] = t0
 				end
 				r0 = sv3
 				r1 = 1
@@ -1745,12 +1883,12 @@ _ff_fmt_shortest_dec:
 // write_f64_shortest(bits: u64, dst: *u8, cap: usize) -> (written: usize, ok: bool)
 write_f64_shortest:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ibuf: u8[16]), align 16
 			sv0 = a0 // bits
 			sv1 = a1 // dst
 			sv2 = a2 // cap
@@ -1856,14 +1994,163 @@ write_f64_shortest:
 						a3 = 0
 					end
 					invoke _ff_ryu_d2d
-					a3 = r0
-					a4 = r1
-					a0 = sv3
-					a1 = sv1
-					a2 = sv2
+					a3 = r1
+					a3 += 1024
+					a3 <<= 1
+					a3 |= sv3
+					a2 = r0
+					a0 = sv1
+					a1 = sv2
 					invoke _ff_fmt_shortest_dec
 				end
 			else
+				// Fast exact small integer path: 1 <= |v| <= 999999 (divisionless direct emit)
+				a2 = t0
+				a2 -= 1023
+				if a2 <=u 19 then
+					a1 = t1
+					movi @a3, FF_IMP_BIT
+					a1 |= a3
+					a2 += 12
+					if_arch aarch64
+						lsl @t0, @a1, @a2
+					elseif_arch x86_64
+						mov @t0, @a1
+						mov rcx, @a2
+						shl @t0, cl
+					end
+					if t0 == 0 then
+						a0 = 64
+						a0 -= a2
+						if_arch aarch64
+							lsr @t1, @a1, @a0
+						elseif_arch x86_64
+							mov @t1, @a1
+							mov rcx, @a0 // advise:ignore redundant-move
+							shr @t1, cl
+						end
+						movi @t0, 1000000
+						if t1 <u t0 then
+							// Exact integer 1..999999: emit via reciprocal div100 + pair table
+							a3 = t1
+							addr @t1, _ff_digit_pairs
+							addr_stack @sv0, frame.ibuf
+							sv0 += 16
+							while a3 >=u 100 do
+								a0 = a3
+								a1 = 100
+								invoke _ff_divrem_u64
+								t0 = r1
+								t0 <<= 1
+								t0 = mem16[t1 + t0]
+								sv0 -= 2
+								mem16[sv0] = t0
+								a3 = r0
+							end
+							if a3 >=u 10 then
+								t0 = a3
+								t0 <<= 1
+								t0 = mem16[t1 + t0]
+								sv0 -= 2
+								mem16[sv0] = t0
+							else
+								t0 = a3
+								t0 += '0'
+								sv0 -= 1
+								mem8[sv0] = t0
+							end
+							// a2 = n, a3 = stripped significant digit count s
+							addr_stack @a2, frame.ibuf
+							a2 += 16
+							a2 -= sv0
+							a3 = a2
+							while a3 >u 1 do
+								a0 = a3
+								a0 -= 1
+								a0 += sv0
+								t0 = mem8[a0]
+								if t0 ~= '0' then
+									break
+								end
+								a3 -= 1
+							end
+							// total length: min(fixed=n, sci=s+(s>1)+2) + sign
+							a0 = a3
+							if a3 >u 1 then
+								a0 += 1
+							end
+							a0 += 2
+							a1 = a0
+							if a2 <=u a0 then
+								a1 := a2
+							end
+							if sv3 ~= 0 then
+								a1 += 1
+							end
+							if sv2 <u a1 then
+								r0 = 0
+								r1 = 0
+								goto .done
+							end
+							a0 = sv1
+							if sv3 ~= 0 then
+								t0 = '-'
+								mem8[a0] = t0
+								a0 += 1
+							end
+							// fixed if n <= len_sci
+							t0 = a3
+							if a3 >u 1 then
+								t0 += 1
+							end
+							t0 += 2
+							if a2 <=u t0 then
+								t1 = 0
+								while t1 <u a2 do
+									t0 = mem8[sv0 + t1]
+									mem8[a0 + t1] = t0
+									t1 += 1
+								end
+							else
+								t1 = mem8[sv0]
+								mem8[a0] = t1
+								if a3 >u 1 then
+									t1 = '.'
+									mem8[a0 + 1] = t1
+									sv0 += 1
+									a0 += 2
+									a3 -= 1
+									while a3 ~= 0 do
+										t1 = mem8[sv0]
+										mem8[a0] = t1
+										sv0 += 1
+										a0 += 1
+										a3 -= 1
+									end
+								else
+									a0 += 1
+								end
+								t1 = 'e'
+								mem8[a0] = t1
+								a0 += 1
+								a2 -= 1
+								t1 = a2
+								t1 += '0'
+								mem8[a0] = t1
+							end
+							r0 = a1
+							r1 = 1
+							goto .done
+						end
+					end
+					// Restore ieee_exp (t0) and ieee_frac (t1) for normal Ryū path
+					t0 = sv0
+					t0 >>= 52
+					t0 &= FF_EXP_MASK
+					t1 = sv0
+					movi @a3, FF_FRAC_MASK
+					t1 &= a3
+				end
 				// Normal f64: m2 = (1 << 52) | ieee_frac, e2 = ieee_exp - 1077
 				// mm_shift = (ieee_frac != 0 || ieee_exp <= 1) ? 1 : 0
 				a2 = 0
@@ -1884,13 +2171,16 @@ write_f64_shortest:
 					a3 = 0
 				end
 				invoke _ff_ryu_d2d
-				a3 = r0
-				a4 = r1
-				a0 = sv3
-				a1 = sv1
-				a2 = sv2
+				a3 = r1
+				a3 += 1024
+				a3 <<= 1
+				a3 |= sv3
+				a2 = r0
+				a0 = sv1
+				a1 = sv2
 				invoke _ff_fmt_shortest_dec
 			end
+			.done:
 		end
 		ret
 	end
@@ -1898,7 +2188,7 @@ write_f64_shortest:
 // write_f32_shortest(bits: u32, dst: *u8, cap: usize) -> (written: usize, ok: bool)
 write_f32_shortest:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2011,11 +2301,13 @@ write_f32_shortest:
 						a3 = 0
 					end
 					invoke _ff_ryu_d2d
-					a3 = r0
-					a4 = r1
-					a0 = sv3
-					a1 = sv1
-					a2 = sv2
+					a3 = r1
+					a3 += 1024
+					a3 <<= 1
+					a3 |= sv3
+					a2 = r0
+					a0 = sv1
+					a1 = sv2
 					invoke _ff_fmt_shortest_dec
 				end
 			else
@@ -2039,11 +2331,13 @@ write_f32_shortest:
 					a3 = 0
 				end
 				invoke _ff_ryu_d2d
-				a3 = r0
-				a4 = r1
-				a0 = sv3
-				a1 = sv1
-				a2 = sv2
+				a3 = r1
+				a3 += 1024
+				a3 <<= 1
+				a3 |= sv3
+				a2 = r0
+				a0 = sv1
+				a1 = sv2
 				invoke _ff_fmt_shortest_dec
 			end
 		end
@@ -2109,5 +2403,11 @@ _ff_ryu_inv_off:
 	byte 0xa9, 0xaa, 0xba, 0xa6, 0x55, 0x95, 0x55, 0x95, 0x56, 0x55, 0x55, 0x56, 0x55, 0x5a, 0x56, 0x55
 	byte 0x66, 0xa9, 0xa6, 0xa6, 0xa9, 0xaa, 0xaa, 0x5a, 0x55
 	align 4
+_ff_digit_pairs:
+	byte "0001020304050607080910111213141516171819"
+	byte "2021222324252627282930313233343536373839"
+	byte "4041424344454647484950515253545556575859"
+	byte "6061626364656667686970717273747576777879"
+	byte "8081828384858687888990919293949596979899"
 
 end

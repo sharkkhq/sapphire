@@ -1847,6 +1847,33 @@ else
 		stack_net 0
 	end
 
+	// hydro: function scale_f64_bits(mant: u64, exp10: i64, neg: bool): u64
+	contract scale_f64_bits
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, abi.farg0, abi.farg1, flags
+		stack_max 1408
+		stack_net 0
+	end
+
+	// hydro: function parse_dec2(ptr: *const u8, end: *const u8): (u64, bool)
+	contract parse_dec2
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function parse_dec4(ptr: *const u8, end: *const u8): (u64, bool)
+	contract parse_dec4
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.volatile_gp, flags
+		stack_max 0
+		stack_net 0
+	end
+
 	region text, align=16
 
 	align 4
@@ -4068,5 +4095,294 @@ else
 		qword 0xb6472e511c81471d, 0xe0133fe4adf8e952
 		qword 0xe3d8f9e563a198e5, 0x58180fddd97723a6
 		qword 0x8e679c2f5e44ff8f, 0x570f09eaa7ea7648
+
+		// parse_dec2(ptr, end) -> (value, ok): exactly 2 ASCII decimal digits, SWAR validated
+		align 4
+	parse_dec2: // advise:ignore prefix-stutter
+		do
+			let ptr @ abi.arg0, stop @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			if stop <u ptr then
+				goto .fail
+			end
+			tmp = stop
+			tmp -= ptr
+			if tmp <u 2 then
+				goto .fail
+			end
+			tmp = mem16[ptr]
+			cur = tmp
+			movi @a2, 0xF0F0
+			cur &= a2
+			movi @a3, 0x3030
+			if cur ~= a3 then
+				goto .fail
+			end
+			cur = tmp
+			movi @a2, 0x0F0F
+			cur &= a2
+			a3 = cur
+			movi @a2, 0x0606
+			a3 += a2
+			movi @a2, 0xF0F0
+			a3 &= a2
+			if a3 ~= 0 then
+				goto .fail
+			end
+			// pair = ((cur * 10) + (cur >> 8)) & 0xFF
+			tmp = cur
+			tmp <<= 3
+			a2 = cur
+			a2 <<= 1
+			tmp += a2
+			a2 = cur
+			a2 >>= 8
+			tmp += a2
+			movi @a2, 0xFF
+			tmp &= a2
+			r0 = tmp
+			r1 = 1
+			goto .done
+			.fail:
+			r0 = 0
+			r1 = 0
+			.done:
+			ret
+		end
+
+	// parse_dec4(ptr, end) -> (value, ok): exactly 4 ASCII decimal digits, SWAR validated
+	align 4
+	parse_dec4: // advise:ignore prefix-stutter
+		do
+			let ptr @ abi.arg0, stop @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			if stop <u ptr then
+				goto .fail
+			end
+			tmp = stop
+			tmp -= ptr
+			if tmp <u 4 then
+				goto .fail
+			end
+			cur = mem32[ptr]
+			tmp = cur
+			movi @a2, 0xF0F0F0F0
+			tmp &= a2
+			movi @a3, 0x30303030
+			if tmp ~= a3 then
+				goto .fail
+			end
+			tmp = cur
+			movi @a2, 0x0F0F0F0F
+			tmp &= a2
+			a3 = tmp
+			movi @a2, 0x06060606
+			a3 += a2
+			movi @a2, 0xF0F0F0F0
+			a3 &= a2
+			if a3 ~= 0 then
+				goto .fail
+			end
+			a2 = tmp
+			a2 >>= 16
+			movi @a3, 0xFFFF
+			tmp &= a3
+			// pair_lo -> a3
+			a3 = tmp
+			a3 <<= 3
+			cur = tmp
+			cur <<= 1
+			a3 += cur
+			cur = tmp
+			cur >>= 8
+			a3 += cur
+			movi @cur, 0xFF
+			a3 &= cur
+			// pair_hi -> cur
+			cur = a2
+			cur <<= 3
+			tmp = a2
+			tmp <<= 1
+			cur += tmp
+			tmp = a2
+			tmp >>= 8
+			cur += tmp
+			movi @tmp, 0xFF
+			cur &= tmp
+			// result = pair_lo * 100 + pair_hi
+			tmp = a3
+			tmp <<= 6
+			a2 = a3
+			a2 <<= 5
+			tmp += a2
+			a2 = a3
+			a2 <<= 2
+			tmp += a2
+			tmp += cur
+			r0 = tmp
+			r1 = 1
+			goto .done
+			.fail:
+			r0 = 0
+			r1 = 0
+			.done:
+			ret
+		end
+	end
+
+	region text_fp
+
+	align 16
+	_pf64_pow10_23:
+		f64 1e0
+		f64 1e1
+		f64 1e2
+		f64 1e3
+		f64 1e4
+		f64 1e5
+		f64 1e6
+		f64 1e7
+		f64 1e8
+		f64 1e9
+		f64 1e10
+		f64 1e11
+		f64 1e12
+		f64 1e13
+		f64 1e14
+		f64 1e15
+		f64 1e16
+		f64 1e17
+		f64 1e18
+		f64 1e19
+		f64 1e20
+		f64 1e21
+		f64 1e22
+
+		// scale_f64_bits(mant, exp10, neg) -> IEEE-754 f64 bits
+		// Clinger exact 1-op fast path; Eisel-Lemire 128-bit path; exact BigInt fallback.
+		align 4
+	scale_f64_bits:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let t0 @ abi.t0, t1 @ abi.t1
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			frame save abi.lr, locals(digs: u8[24], mant_v: u64, exp_v: u64, sign_v: u64), align 16
+				a3 = 0
+				if a2 ~= 0 then
+					movi @a3, 0x8000000000000000
+				end
+				mem64[stack + frame.sign_v] = a3
+				if a0 == 0 then
+					r0 := a3
+					goto .done
+				end
+				if a1 >s 308 then
+					movi @r0, 0x7FF0000000000000
+					r0 |= a3
+					goto .done
+				end
+				movi @t0, 342
+				t0 = -t0
+				if a1 <s t0 then
+					r0 := a3
+					goto .done
+				end
+				mem64[stack + frame.mant_v] = a0
+				mem64[stack + frame.exp_v] = a1
+				// Clinger exact path: mant < 2^53 and -22 <= exp10 <= 22
+				movi @t0, 0x0020000000000000
+				if a0 <u t0 then
+					movi @t0, 22
+					t0 = -t0
+					if a1 >=s t0 then
+						if a1 <=s 22 then
+							if_arch aarch64
+								ucvtf d0, @a0
+							elseif_arch x86_64
+								cvtsi2sd xmm0, @a0
+							end
+							t0 = a1
+							if t0 <s 0 then
+								t0 = -t0
+							end
+							t0 <<= 3
+							addr @t1, _pf64_pow10_23
+							t1 += t0
+							t1 = mem64[t1]
+							if_arch aarch64
+								fmov d1, @t1
+							elseif_arch x86_64
+								movq xmm1, @t1
+							end
+							if a1 <s 0 then
+								if_arch aarch64
+									fdiv d0, d0, d1
+								elseif_arch x86_64
+									divsd xmm0, xmm1
+								end
+							else
+								if_arch aarch64
+									fmul d0, d0, d1
+								elseif_arch x86_64
+									mulsd xmm0, xmm1
+								end
+							end
+							if_arch aarch64
+								fmov @r0, d0
+							elseif_arch x86_64
+								movq @r0, xmm0
+							end
+							r0 |= a3
+							goto .done
+						end
+					end
+				end
+				// Eisel-Lemire 128-bit path
+				invoke _pf64_eisel_lemire
+				if r1 ~= 0 then
+					t0 = mem64[stack + frame.sign_v]
+					r0 |= t0
+					goto .done
+				end
+				// Exact fallback: decimal digits of mant -> _pf64_dec_to_f64
+				addr_stack @a3, frame.digs
+				a3 += 24
+				t0 = mem64[stack + frame.mant_v]
+				movi @t1, 0xcccccccccccccccd
+				while t0 ~= 0 do
+					if_arch aarch64
+						umulh @a0, @t0, @t1
+						lsr @a0, @a0, 3
+					elseif_arch x86_64
+						mov rax, @t0
+						mul @t1
+						mov @a0, rdx
+						shr @a0, 3
+					end
+					a1 = a0
+					a1 <<= 2
+					a1 += a0
+					a1 <<= 1
+					t0 -= a1
+					t0 += '0'
+					a3 -= 1
+					mem8[a3] = t0
+					t0 = a0
+				end
+				a0 = a3
+				addr_stack @t0, frame.digs
+				t0 += 24
+				t0 -= a0
+				a1 = t0
+				a2 = mem64[stack + frame.exp_v]
+				invoke _pf64_dec_to_f64
+				t0 = mem64[stack + frame.sign_v]
+				r0 |= t0
+				.done:
+			end
+			ret
+		end
 	end
 end

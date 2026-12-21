@@ -184,6 +184,42 @@ contract scan_ident_ascii
 	stack_net 0
 end
 
+// hydro: function scan_bare_key(ptr: *const u8, len: usize): usize
+contract scan_bare_key
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function scan_toml_str(ptr: *const u8, len: usize): usize
+contract scan_toml_str
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function scan_lit_str(ptr: *const u8, len: usize): usize
+contract scan_lit_str
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function copy_escape_quoted(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+contract copy_escape_quoted
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, flags
+	stack_max 64
+	stack_net 0
+end
+
 // ============================================================================
 // Contracts — Layer 1 SIMD (AArch64 ASIMD / x86-64 SSE2 + SSE4.1 + AVX2)
 // ============================================================================
@@ -282,6 +318,38 @@ if_arch aarch64
 		inputs    x0, x1
 		outputs   x0
 		clobbers  x2..x7, v0..v7, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_bare_key_simd(ptr: *const u8, len: usize): usize
+	contract scan_bare_key_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v7, v16..v17, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_toml_str_simd(ptr: *const u8, len: usize): usize
+	contract scan_toml_str_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v7, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function scan_lit_str_simd(ptr: *const u8, len: usize): usize
+	contract scan_lit_str_simd
+		inputs    x0, x1
+		outputs   x0
+		clobbers  x2..x7, v0..v7, flags
+		stack_max 0
+		stack_net 0
+	end
+	// hydro: function copy_escape_quoted_simd(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+	contract copy_escape_quoted_simd
+		inputs    x0, x1, x2, x3
+		outputs   x0, x1
+		clobbers  x2..x11, v0..v7, flags
 		stack_max 0
 		stack_net 0
 	end
@@ -438,6 +506,62 @@ elseif_arch x86_64
 			inputs    rdi, rsi
 			outputs   rax
 			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_bare_key_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, r9, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_bare_key_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, r9, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_toml_str_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_toml_str_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_lit_str_simd_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _scan_lit_str_avx2_sysv
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _copy_escape_quoted_simd_sysv
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rdi, rsi, rcx, r8..r11, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		contract _copy_escape_quoted_avx2_sysv
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rdi, rsi, rcx, r8..r11, ymm0..ymm5, flags
 			stack_max 0
 			stack_net 0
 		end
@@ -606,6 +730,62 @@ elseif_arch x86_64
 			inputs    rcx, rdx
 			outputs   rax
 			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_bare_key_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, r9, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_bare_key_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, r9, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_toml_str_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_toml_str_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_lit_str_simd
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract scan_lit_str_avx2
+			inputs    rcx, rdx
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract copy_escape_quoted_simd
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, xmm0..xmm5, flags
+			stack_max 40
+			stack_net 0
+		end
+		contract copy_escape_quoted_avx2
+			inputs    rcx, rdx, r8, r9
+			outputs   rax, rdx
+			clobbers  rcx, r8..r11, ymm0..ymm5, flags
 			stack_max 40
 			stack_net 0
 		end
@@ -802,6 +982,70 @@ elseif_arch x86_64
 			stack_max 0
 			stack_net 0
 		end
+		// hydro: function scan_bare_key_simd(ptr: *const u8, len: usize): usize
+		contract scan_bare_key_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, r9, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_bare_key_avx2(ptr: *const u8, len: usize): usize
+		contract scan_bare_key_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, r9, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_toml_str_simd(ptr: *const u8, len: usize): usize
+		contract scan_toml_str_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_toml_str_avx2(ptr: *const u8, len: usize): usize
+		contract scan_toml_str_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_lit_str_simd(ptr: *const u8, len: usize): usize
+		contract scan_lit_str_simd
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function scan_lit_str_avx2(ptr: *const u8, len: usize): usize
+		contract scan_lit_str_avx2
+			inputs    rdi, rsi
+			outputs   rax
+			clobbers  rcx, r8, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function copy_escape_quoted_simd(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+		contract copy_escape_quoted_simd
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rdi, rsi, rcx, r8..r11, xmm0..xmm5, flags
+			stack_max 0
+			stack_net 0
+		end
+		// hydro: function copy_escape_quoted_avx2(dst: *u8, dst_cap: usize, src: *const u8, src_len: usize): (usize, bool)
+		contract copy_escape_quoted_avx2
+			inputs    rdi, rsi, rdx, rcx
+			outputs   rax, rdx
+			clobbers  rdi, rsi, rcx, r8..r11, ymm0..ymm5, flags
+			stack_max 0
+			stack_net 0
+		end
 	end
 end
 
@@ -895,6 +1139,84 @@ _jstr16_surr_32:
 	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
 	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
 	byte 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8, 0x00, 0xd8
+_bare_key_lut:
+	// 0x00..0x1F
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	// 0x20..0x2F ('-' = 0x2D)
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0
+	// 0x30..0x3F ('0'..'9')
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0
+	// 0x40..0x4F ('A'..'O')
+	byte 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	// 0x50..0x5F ('P'..'Z', '_' = 0x5F)
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 1
+	// 0x60..0x6F ('a'..'o')
+	byte 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1
+	// 0x70..0x7F ('p'..'z')
+	byte 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0
+	// 0x80..0xFF
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+	byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+_ws_09_32:
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+	byte 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09, 0x09
+_bk_1f_16:
+_bk_1f_32:
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+	byte 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f, 0x1f
+_bk_50_16:
+_bk_50_32:
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+	byte 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50, 0x50
+_bk_9a_16:
+_bk_9a_32:
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+	byte 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a, 0x9a
+_bk_8a_16:
+_bk_8a_32:
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+	byte 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a, 0x8a
+_bk_2d_16:
+_bk_2d_32:
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+	byte 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d, 0x2d
+_bk_5f_16:
+_bk_5f_32:
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+	byte 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f, 0x5f
+_tstr_7f_16:
+_tstr_7f_32:
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+	byte 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f, 0x7f
+_lstr_27_16:
+_lstr_27_32:
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
+	byte 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27, 0x27
 end
 
 // ============================================================================
@@ -1467,6 +1789,204 @@ scan_json_str_u16: // advise:ignore prefix-stutter
 			i += 1
 		end
 		r0 := len
+		ret
+	end
+
+align 4
+scan_bare_key: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1, tbl @ abi.arg2
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		addr @tbl, _bare_key_lut
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			c = mem8[tbl + c]
+			if c == 0 then
+				r0 := i
+				ret
+			end
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
+scan_toml_str: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			if c <u 0x20 then
+				r0 := i
+				ret
+			end
+			if c == '"' then
+				r0 := i
+				ret
+			end
+			if c == '\\' then
+				r0 := i
+				ret
+			end
+			if c == 0x7f then
+				r0 := i
+				ret
+			end
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
+scan_lit_str: // advise:ignore prefix-stutter
+	do
+		let ptr @ abi.arg0, len @ abi.arg1
+		let r0 @ abi.ret0, i @ abi.t0, c @ abi.t1
+		i = 0
+		while i <u len do
+			c = mem8[ptr + i]
+			if c <u 0x20 then
+				if c ~= 0x09 then
+					r0 := i
+					ret
+				end
+			elseif c == 0x27 then
+				r0 := i
+				ret
+			elseif c == 0x7f then
+				r0 := i
+				ret
+			end
+			i += 1
+		end
+		r0 := len
+		ret
+	end
+
+align 4
+copy_escape_quoted:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let dst_start @ abi.s0, dst @ abi.s1, dst_rem @ abi.s2, src @ abi.s3, src_rem @ abi.s4
+		let r0 @ abi.ret0, r1 @ abi.ret1, c @ abi.t0, esc @ abi.t1
+		if a3 == 0 then
+			r0 = 0
+			r1 = 1
+			ret
+		end
+		if a2 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if a0 == 0 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		if a1 <u a3 then
+			r0 = 0
+			r1 = 0
+			ret
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			dst_start := a0
+			dst := a0
+			dst_rem := a1
+			src := a2
+			src_rem := a3
+			while src_rem ~= 0 do
+				c = mem8[src]
+				if c >=u 0x20 then
+					if c ~= '"' then
+						if c ~= '\\' then
+							if c ~= 0x7f then
+								if dst_rem <u 1 then
+									goto .fail
+								end
+								mem8[dst] = c
+								dst += 1
+								dst_rem -= 1
+								src += 1
+								src_rem -= 1
+								continue
+							end
+						end
+					end
+				end
+				esc = 0
+				if c == '"' then
+					esc = 0x22
+				elseif c == '\\' then
+					esc = 0x5c
+				elseif c == 0x08 then
+					esc = 0x62
+				elseif c == 0x09 then
+					esc = 0x74
+				elseif c == 0x0a then
+					esc = 0x6e
+				elseif c == 0x0c then
+					esc = 0x66
+				elseif c == 0x0d then
+					esc = 0x72
+				end
+				if esc ~= 0 then
+					if dst_rem <u 2 then
+						goto .fail
+					end
+					a0 = 0x5c
+					mem8[dst] = a0
+					mem8[dst + 1] = esc
+					dst += 2
+					dst_rem -= 2
+				else
+					if dst_rem <u 6 then
+						goto .fail
+					end
+					a0 = 0x5c
+					mem8[dst] = a0
+					a0 = 0x75
+					mem8[dst + 1] = a0
+					a0 = 0x30
+					mem8[dst + 2] = a0
+					mem8[dst + 3] = a0
+					a0 := c
+					a0 >>= 4
+					a0 &= 15
+					if a0 <u 10 then
+						a0 += 0x30
+					else
+						a0 += 0x57
+					end
+					mem8[dst + 4] = a0
+					a0 := c
+					a0 &= 15
+					if a0 <u 10 then
+						a0 += 0x30
+					else
+						a0 += 0x57
+					end
+					mem8[dst + 5] = a0
+					dst += 6
+					dst_rem -= 6
+				end
+				src += 1
+				src_rem -= 1
+			end
+			r0 := dst
+			r0 -= dst_start
+			r1 = 1
+			goto .done
+			.fail:
+			r0 = 0
+			r1 = 0
+			.done:
+		end
 		ret
 	end
 
@@ -2209,6 +2729,469 @@ if_arch aarch64
 		mov x0, x1
 		ret
 
+		align 4
+		// scan_bare_key_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	scan_bare_key_simd: // advise:ignore prefix-stutter
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 16
+		b.lo .b1
+		mov w2, 0x20
+		dup v0.16b, w2
+		mov w2, 0x61
+		dup v1.16b, w2
+		mov w2, 25
+		dup v2.16b, w2
+		mov w2, 0x30
+		dup v3.16b, w2
+		mov w2, 9
+		dup v4.16b, w2
+		mov w2, 0x2d
+		dup v5.16b, w2
+		mov w2, 0x5f
+		dup v6.16b, w2
+	.q16:
+		cmp x4, 16
+		b.lo .b1
+		ldr q7, [x3]
+		orr v16.16b, v7.16b, v0.16b
+		sub v16.16b, v16.16b, v1.16b
+		cmhs v16.16b, v2.16b, v16.16b
+		sub v17.16b, v7.16b, v3.16b
+		cmhs v17.16b, v4.16b, v17.16b
+		orr v16.16b, v16.16b, v17.16b
+		cmeq v17.16b, v7.16b, v5.16b
+		orr v16.16b, v16.16b, v17.16b
+		cmeq v17.16b, v7.16b, v6.16b
+		orr v16.16b, v16.16b, v17.16b
+		mvn v16.16b, v16.16b
+		umov x5, v16.d[0]
+		umov x6, v16.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.found_vec:
+		sub x3, x3, x0
+		cbnz x5, .found_lane
+		add x3, x3, 8
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .all_ok
+		ldrb w5, [x3]
+		orr w6, w5, 0x20
+		sub w6, w6, 0x61
+		cmp w6, 25
+		b.ls .next_b1
+		sub w6, w5, 0x30
+		cmp w6, 9
+		b.ls .next_b1
+		cmp w5, 0x2d
+		b.eq .next_b1
+		cmp w5, 0x5f
+		b.ne .found_scalar
+	.next_b1:
+		add x3, x3, 1
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		ret
+	.all_ok:
+		mov x0, x1
+		ret
+
+		align 4
+		// scan_toml_str_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	scan_toml_str_simd: // advise:ignore prefix-stutter
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 16
+		b.lo .b1
+		mov w2, 0x22
+		dup v0.16b, w2
+		mov w2, 0x5c
+		dup v1.16b, w2
+		mov w2, 0x20
+		dup v2.16b, w2
+		mov w2, 0x7f
+		dup v7.16b, w2
+	.q16:
+		cmp x4, 16
+		b.lo .b1
+		ldr q3, [x3]
+		cmeq v4.16b, v3.16b, v0.16b
+		cmeq v5.16b, v3.16b, v1.16b
+		cmhi v6.16b, v2.16b, v3.16b
+		orr v4.16b, v4.16b, v5.16b
+		orr v4.16b, v4.16b, v6.16b
+		cmeq v5.16b, v3.16b, v7.16b
+		orr v4.16b, v4.16b, v5.16b
+		umov x5, v4.d[0]
+		umov x6, v4.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.found_vec:
+		sub x3, x3, x0
+		cbnz x5, .found_lane
+		add x3, x3, 8
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .not_found
+		ldrb w5, [x3]
+		cmp w5, 0x20
+		b.lo .found_scalar
+		cmp w5, 0x22
+		b.eq .found_scalar
+		cmp w5, 0x5c
+		b.eq .found_scalar
+		cmp w5, 0x7f
+		b.eq .found_scalar
+		add x3, x3, 1
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		ret
+	.not_found:
+		mov x0, x1
+		ret
+
+		align 4
+		// scan_lit_str_simd(x0=ptr, x1=len) -> x0=offset (0..len)
+	scan_lit_str_simd: // advise:ignore prefix-stutter
+		mov x3, x0
+		mov x4, x1
+		cmp x4, 16
+		b.lo .b1
+		mov w2, 0x27
+		dup v0.16b, w2
+		mov w2, 0x7f
+		dup v1.16b, w2
+		mov w2, 0x20
+		dup v2.16b, w2
+		mov w2, 0x09
+		dup v7.16b, w2
+	.q16:
+		cmp x4, 16
+		b.lo .b1
+		ldr q3, [x3]
+		cmhi v4.16b, v2.16b, v3.16b
+		cmeq v5.16b, v3.16b, v7.16b
+		bic v4.16b, v4.16b, v5.16b
+		cmeq v5.16b, v3.16b, v0.16b
+		orr v4.16b, v4.16b, v5.16b
+		cmeq v6.16b, v3.16b, v1.16b
+		orr v4.16b, v4.16b, v6.16b
+		umov x5, v4.d[0]
+		umov x6, v4.d[1]
+		orr x7, x5, x6
+		cbnz x7, .found_vec
+		add x3, x3, 16
+		sub x4, x4, 16
+		b .q16
+	.found_vec:
+		sub x3, x3, x0
+		cbnz x5, .found_lane
+		add x3, x3, 8
+		mov x5, x6
+	.found_lane:
+		rbit x5, x5
+		clz x5, x5
+		lsr x5, x5, 3
+		add x0, x3, x5
+		ret
+	.b1:
+		cbz x4, .not_found
+		ldrb w5, [x3]
+		cmp w5, 0x20
+		b.hs .chk_hi
+		cmp w5, 0x09
+		b.ne .found_scalar
+		b .next_b1
+	.chk_hi:
+		cmp w5, 0x27
+		b.eq .found_scalar
+		cmp w5, 0x7f
+		b.eq .found_scalar
+	.next_b1:
+		add x3, x3, 1
+		sub x4, x4, 1
+		b .b1
+	.found_scalar:
+		sub x0, x3, x0
+		ret
+	.not_found:
+		mov x0, x1
+		ret
+
+		align 4
+		// copy_escape_quoted_simd(x0=dst, x1=dst_cap, x2=src, x3=src_len) -> (x0=written, x1=ok)
+	copy_escape_quoted_simd:
+		cbz x3, .ret_empty
+		cbz x2, .ret_fail
+		cbz x0, .ret_fail
+		cmp x1, x3
+		b.lo .ret_fail
+		mov x8, x0
+		cmp x3, 16
+		b.lo .scalar
+		cmp x1, 16
+		b.lo .scalar
+		mov w4, 0x22
+		dup v0.16b, w4
+		mov w4, 0x5c
+		dup v1.16b, w4
+		mov w4, 0x20
+		dup v2.16b, w4
+		mov w4, 0x7f
+		dup v7.16b, w4
+	.q16:
+		cmp x3, 16
+		b.lo .scalar
+		cmp x1, 16
+		b.lo .scalar
+		ldr q3, [x2]
+		str q3, [x0]
+		cmeq v4.16b, v3.16b, v0.16b
+		cmeq v5.16b, v3.16b, v1.16b
+		cmhi v6.16b, v2.16b, v3.16b
+		orr v4.16b, v4.16b, v5.16b
+		orr v4.16b, v4.16b, v6.16b
+		cmeq v5.16b, v3.16b, v7.16b
+		orr v4.16b, v4.16b, v5.16b
+		umov x4, v4.d[0]
+		umov x5, v4.d[1]
+		orr x6, x4, x5
+		cbnz x6, .vec_esc
+		add x2, x2, 16
+		sub x3, x3, 16
+		add x0, x0, 16
+		sub x1, x1, 16
+		b .q16
+	.vec_esc:
+		mov x7, 0
+		cbnz x4, .vec_lane
+		mov x7, 8
+		mov x4, x5
+	.vec_lane:
+		rbit x4, x4
+		clz x4, x4
+		lsr x4, x4, 3
+		add x4, x4, x7
+		add x2, x2, x4
+		sub x3, x3, x4
+		add x0, x0, x4
+		sub x1, x1, x4
+		ldrb w9, [x2]
+		mov w10, 0
+		cmp w9, 0x22
+		b.ne .ve_bs
+		mov w10, 0x22
+		b .ve_emit
+	.ve_bs:
+		cmp w9, 0x5c
+		b.ne .ve_08
+		mov w10, 0x5c
+		b .ve_emit
+	.ve_08:
+		cmp w9, 0x08
+		b.ne .ve_09
+		mov w10, 0x62
+		b .ve_emit
+	.ve_09:
+		cmp w9, 0x09
+		b.ne .ve_0a
+		mov w10, 0x74
+		b .ve_emit
+	.ve_0a:
+		cmp w9, 0x0a
+		b.ne .ve_0c
+		mov w10, 0x6e
+		b .ve_emit
+	.ve_0c:
+		cmp w9, 0x0c
+		b.ne .ve_0d
+		mov w10, 0x66
+		b .ve_emit
+	.ve_0d:
+		cmp w9, 0x0d
+		b.ne .ve_emit
+		mov w10, 0x72
+	.ve_emit:
+		cbz w10, .ve_u00
+		cmp x1, 2
+		b.lo .ret_fail
+		mov w11, 0x5c
+		strb w11, [x0]
+		strb w10, [x0, 1]
+		add x0, x0, 2
+		sub x1, x1, 2
+		add x2, x2, 1
+		sub x3, x3, 1
+		b .q16
+	.ve_u00:
+		cmp x1, 6
+		b.lo .ret_fail
+		mov w11, 0x5c
+		strb w11, [x0]
+		mov w11, 0x75
+		strb w11, [x0, 1]
+		mov w11, 0x30
+		strb w11, [x0, 2]
+		strb w11, [x0, 3]
+		lsr w11, w9, 4
+		and w11, w11, 15
+		cmp w11, 10
+		b.lo .ve_hi_dig
+		add w11, w11, 0x57
+		b .ve_hi_st
+	.ve_hi_dig:
+		add w11, w11, 0x30
+	.ve_hi_st:
+		strb w11, [x0, 4]
+		and w11, w9, 15
+		cmp w11, 10
+		b.lo .ve_lo_dig
+		add w11, w11, 0x57
+		b .ve_lo_st
+	.ve_lo_dig:
+		add w11, w11, 0x30
+	.ve_lo_st:
+		strb w11, [x0, 5]
+		add x0, x0, 6
+		sub x1, x1, 6
+		add x2, x2, 1
+		sub x3, x3, 1
+		b .q16
+	.scalar:
+		cbz x3, .ret_ok
+		ldrb w9, [x2]
+		cmp w9, 0x20
+		b.lo .sc_esc
+		cmp w9, 0x22
+		b.eq .sc_esc
+		cmp w9, 0x5c
+		b.eq .sc_esc
+		cmp w9, 0x7f
+		b.eq .sc_esc
+		cbz x1, .ret_fail
+		strb w9, [x0]
+		add x0, x0, 1
+		sub x1, x1, 1
+		add x2, x2, 1
+		sub x3, x3, 1
+		b .scalar
+	.sc_esc:
+		mov w10, 0
+		cmp w9, 0x22
+		b.ne .sc_bs
+		mov w10, 0x22
+		b .sc_emit
+	.sc_bs:
+		cmp w9, 0x5c
+		b.ne .sc_08
+		mov w10, 0x5c
+		b .sc_emit
+	.sc_08:
+		cmp w9, 0x08
+		b.ne .sc_09
+		mov w10, 0x62
+		b .sc_emit
+	.sc_09:
+		cmp w9, 0x09
+		b.ne .sc_0a
+		mov w10, 0x74
+		b .sc_emit
+	.sc_0a:
+		cmp w9, 0x0a
+		b.ne .sc_0c
+		mov w10, 0x6e
+		b .sc_emit
+	.sc_0c:
+		cmp w9, 0x0c
+		b.ne .sc_0d
+		mov w10, 0x66
+		b .sc_emit
+	.sc_0d:
+		cmp w9, 0x0d
+		b.ne .sc_emit
+		mov w10, 0x72
+	.sc_emit:
+		cbz w10, .sc_u00
+		cmp x1, 2
+		b.lo .ret_fail
+		mov w11, 0x5c
+		strb w11, [x0]
+		strb w10, [x0, 1]
+		add x0, x0, 2
+		sub x1, x1, 2
+		add x2, x2, 1
+		sub x3, x3, 1
+		b .scalar
+	.sc_u00:
+		cmp x1, 6
+		b.lo .ret_fail
+		mov w11, 0x5c
+		strb w11, [x0]
+		mov w11, 0x75
+		strb w11, [x0, 1]
+		mov w11, 0x30
+		strb w11, [x0, 2]
+		strb w11, [x0, 3]
+		lsr w11, w9, 4
+		and w11, w11, 15
+		cmp w11, 10
+		b.lo .sc_hi_dig
+		add w11, w11, 0x57
+		b .sc_hi_st
+	.sc_hi_dig:
+		add w11, w11, 0x30
+	.sc_hi_st:
+		strb w11, [x0, 4]
+		and w11, w9, 15
+		cmp w11, 10
+		b.lo .sc_lo_dig
+		add w11, w11, 0x57
+		b .sc_lo_st
+	.sc_lo_dig:
+		add w11, w11, 0x30
+	.sc_lo_st:
+		strb w11, [x0, 5]
+		add x0, x0, 6
+		sub x1, x1, 6
+		add x2, x2, 1
+		sub x3, x3, 1
+		b .scalar
+	.ret_ok:
+		sub x0, x0, x8
+		mov x1, 1
+		ret
+	.ret_empty:
+		mov x0, 0
+		mov x1, 1
+		ret
+	.ret_fail:
+		mov x0, 0
+		mov x1, 0
+		ret
+
 	end
 end
 
@@ -2323,6 +3306,52 @@ if_arch x86_64
 			mov rdi, rcx
 			mov rsi, rdx
 			call _scan_json_str_u16_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_bare_key_simd: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_bare_key_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_toml_str_simd: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_toml_str_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_lit_str_simd: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_lit_str_simd_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		copy_escape_quoted_simd:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _copy_escape_quoted_simd_sysv
 			add rsp, 8
 			pop rsi
 			pop rdi
@@ -2939,6 +3968,439 @@ if_arch x86_64
 	.all_ok:
 		mov rax, rsi
 		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_bare_key_simd_sysv:
+		else
+		scan_bare_key_simd: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		movdqa xmm1, oword [rip + _bk_9a_16]
+		movdqa xmm2, oword [rip + _bk_8a_16]
+	.q16:
+		cmp rcx, 16
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		por xmm4, oword [rip + _ws_20_16]
+		paddb xmm4, oword [rip + _bk_1f_16]
+		movdqa xmm5, xmm1
+		pcmpgtb xmm5, xmm4
+		movdqa xmm4, xmm3
+		paddb xmm4, oword [rip + _bk_50_16]
+		movdqa xmm0, xmm2
+		pcmpgtb xmm0, xmm4
+		por xmm5, xmm0
+		movdqa xmm4, xmm3
+		pcmpeqb xmm4, oword [rip + _bk_2d_16]
+		por xmm5, xmm4
+		pcmpeqb xmm3, oword [rip + _bk_5f_16]
+		por xmm5, xmm3
+		pmovmskb eax, xmm5
+		not eax
+		and eax, 0xffff
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		lea r9, [rip + _bare_key_lut]
+	.b1_loop:
+		movzx eax, byte [rdi + r8]
+		cmp byte [r9 + rax], 0
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jnz .b1_loop
+		mov rax, rsi
+		ret
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_toml_str_simd_sysv:
+		else
+		scan_toml_str_simd: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		movdqa xmm0, oword [rip + _jstr_qt_16]
+		movdqa xmm1, oword [rip + _jstr_bs_16]
+		movdqa xmm2, oword [rip + _jstr_ctl_16]
+	.q16:
+		cmp rcx, 16
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		pminub xmm4, xmm2
+		pcmpeqb xmm4, xmm3
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm0
+		por xmm4, xmm5
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm1
+		por xmm4, xmm5
+		pcmpeqb xmm3, oword [rip + _tstr_7f_16]
+		por xmm4, xmm3
+		pmovmskb eax, xmm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		cmp eax, 0x7f
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_lit_str_simd_sysv:
+		else
+		scan_lit_str_simd: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 16
+		jb .b1
+		movdqa xmm0, oword [rip + _lstr_27_16]
+		movdqa xmm1, oword [rip + _tstr_7f_16]
+		movdqa xmm2, oword [rip + _jstr_ctl_16]
+	.q16:
+		cmp rcx, 16
+		jb .b1
+		movdqu xmm3, oword [rdi + r8]
+		movdqa xmm4, xmm3
+		pminub xmm4, xmm2
+		pcmpeqb xmm4, xmm3
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, oword [rip + _ws_09_16]
+		pandn xmm5, xmm4
+		movdqa xmm4, xmm3
+		pcmpeqb xmm4, xmm0
+		por xmm5, xmm4
+		pcmpeqb xmm3, xmm1
+		por xmm5, xmm3
+		pmovmskb eax, xmm5
+		test eax, eax
+		jnz .found_vec
+		add r8, 16
+		sub rcx, 16
+		jmp .q16
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		ret
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jae .chk_hi
+		cmp eax, 0x09
+		jne .found_scalar
+		jmp .next_b1
+	.chk_hi:
+		cmp eax, 0x27
+		je .found_scalar
+		cmp eax, 0x7f
+		je .found_scalar
+	.next_b1:
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_copy_escape_quoted_simd_sysv:
+		else
+		copy_escape_quoted_simd:
+		end
+		test rcx, rcx
+		jz .ret_empty
+		test rdx, rdx
+		jz .ret_fail
+		test rdi, rdi
+		jz .ret_fail
+		cmp rsi, rcx
+		jb .ret_fail
+		mov r8, rdi
+		cmp rcx, 16
+		jb .scalar
+		cmp rsi, 16
+		jb .scalar
+		movdqa xmm0, oword [rip + _jstr_qt_16]
+		movdqa xmm1, oword [rip + _jstr_bs_16]
+		movdqa xmm2, oword [rip + _jstr_ctl_16]
+	.q16:
+		cmp rcx, 16
+		jb .scalar
+		cmp rsi, 16
+		jb .scalar
+		movdqu xmm3, oword [rdx]
+		movdqu oword [rdi], xmm3
+		movdqa xmm4, xmm3
+		pminub xmm4, xmm2
+		pcmpeqb xmm4, xmm3
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm0
+		por xmm4, xmm5
+		movdqa xmm5, xmm3
+		pcmpeqb xmm5, xmm1
+		por xmm4, xmm5
+		pcmpeqb xmm3, oword [rip + _tstr_7f_16]
+		por xmm4, xmm3
+		pmovmskb eax, xmm4
+		test eax, eax
+		jnz .vec_esc
+		add rdx, 16
+		sub rcx, 16
+		add rdi, 16
+		sub rsi, 16
+		jmp .q16
+	.vec_esc:
+		bsf eax, eax
+		add rdx, rax
+		sub rcx, rax
+		add rdi, rax
+		sub rsi, rax
+		movzx r9d, byte [rdx]
+		xor r10d, r10d
+		cmp r9d, 0x22
+		jne .ve_bs
+		mov r10d, 0x22
+		jmp .ve_emit
+	.ve_bs:
+		cmp r9d, 0x5c
+		jne .ve_08
+		mov r10d, 0x5c
+		jmp .ve_emit
+	.ve_08:
+		cmp r9d, 0x08
+		jne .ve_09
+		mov r10d, 0x62
+		jmp .ve_emit
+	.ve_09:
+		cmp r9d, 0x09
+		jne .ve_0a
+		mov r10d, 0x74
+		jmp .ve_emit
+	.ve_0a:
+		cmp r9d, 0x0a
+		jne .ve_0c
+		mov r10d, 0x6e
+		jmp .ve_emit
+	.ve_0c:
+		cmp r9d, 0x0c
+		jne .ve_0d
+		mov r10d, 0x66
+		jmp .ve_emit
+	.ve_0d:
+		cmp r9d, 0x0d
+		jne .ve_emit
+		mov r10d, 0x72
+	.ve_emit:
+		test r10d, r10d
+		jz .ve_u00
+		cmp rsi, 2
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], r10b
+		add rdi, 2
+		sub rsi, 2
+		add rdx, 1
+		sub rcx, 1
+		jmp .q16
+	.ve_u00:
+		cmp rsi, 6
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], 0x75
+		mov byte [rdi + 2], 0x30
+		mov byte [rdi + 3], 0x30
+		mov r11d, r9d
+		shr r11d, 4
+		and r11d, 15
+		cmp r11d, 10
+		jb .ve_hi_dig
+		add r11d, 0x57
+		jmp .ve_hi_st
+	.ve_hi_dig:
+		add r11d, 0x30
+	.ve_hi_st:
+		mov byte [rdi + 4], r11b
+		mov r11d, r9d
+		and r11d, 15
+		cmp r11d, 10
+		jb .ve_lo_dig
+		add r11d, 0x57
+		jmp .ve_lo_st
+	.ve_lo_dig:
+		add r11d, 0x30
+	.ve_lo_st:
+		mov byte [rdi + 5], r11b
+		add rdi, 6
+		sub rsi, 6
+		add rdx, 1
+		sub rcx, 1
+		jmp .q16
+	.scalar:
+		test rcx, rcx
+		jz .ret_ok
+		movzx r9d, byte [rdx]
+		cmp r9d, 0x20
+		jb .sc_esc
+		cmp r9d, 0x22
+		je .sc_esc
+		cmp r9d, 0x5c
+		je .sc_esc
+		cmp r9d, 0x7f
+		je .sc_esc
+		test rsi, rsi
+		jz .ret_fail
+		mov byte [rdi], r9b
+		add rdi, 1
+		sub rsi, 1
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.sc_esc:
+		xor r10d, r10d
+		cmp r9d, 0x22
+		jne .sc_bs
+		mov r10d, 0x22
+		jmp .sc_emit
+	.sc_bs:
+		cmp r9d, 0x5c
+		jne .sc_08
+		mov r10d, 0x5c
+		jmp .sc_emit
+	.sc_08:
+		cmp r9d, 0x08
+		jne .sc_09
+		mov r10d, 0x62
+		jmp .sc_emit
+	.sc_09:
+		cmp r9d, 0x09
+		jne .sc_0a
+		mov r10d, 0x74
+		jmp .sc_emit
+	.sc_0a:
+		cmp r9d, 0x0a
+		jne .sc_0c
+		mov r10d, 0x6e
+		jmp .sc_emit
+	.sc_0c:
+		cmp r9d, 0x0c
+		jne .sc_0d
+		mov r10d, 0x66
+		jmp .sc_emit
+	.sc_0d:
+		cmp r9d, 0x0d
+		jne .sc_emit
+		mov r10d, 0x72
+	.sc_emit:
+		test r10d, r10d
+		jz .sc_u00
+		cmp rsi, 2
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], r10b
+		add rdi, 2
+		sub rsi, 2
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.sc_u00:
+		cmp rsi, 6
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], 0x75
+		mov byte [rdi + 2], 0x30
+		mov byte [rdi + 3], 0x30
+		mov r11d, r9d
+		shr r11d, 4
+		and r11d, 15
+		cmp r11d, 10
+		jb .sc_hi_dig
+		add r11d, 0x57
+		jmp .sc_hi_st
+	.sc_hi_dig:
+		add r11d, 0x30
+	.sc_hi_st:
+		mov byte [rdi + 4], r11b
+		mov r11d, r9d
+		and r11d, 15
+		cmp r11d, 10
+		jb .sc_lo_dig
+		add r11d, 0x57
+		jmp .sc_lo_st
+	.sc_lo_dig:
+		add r11d, 0x30
+	.sc_lo_st:
+		mov byte [rdi + 5], r11b
+		add rdi, 6
+		sub rsi, 6
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.ret_ok:
+		mov rax, rdi
+		sub rax, r8
+		mov edx, 1
+		ret
+	.ret_empty:
+		xor eax, eax
+		mov edx, 1
+		ret
+	.ret_fail:
+		xor eax, eax
+		xor edx, edx
+		ret
 	end
 
 	region text_sse41, requires=sse41, align=16
@@ -3293,6 +4755,52 @@ if_arch x86_64
 			mov rdi, rcx
 			mov rsi, rdx
 			call _scan_json_str_u16_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_bare_key_avx2: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_bare_key_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_toml_str_avx2: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_toml_str_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		scan_lit_str_avx2: // advise:ignore prefix-stutter
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			call _scan_lit_str_avx2_sysv
+			add rsp, 8
+			pop rsi
+			pop rdi
+			ret
+		copy_escape_quoted_avx2:
+			push rdi
+			push rsi
+			sub rsp, 8
+			mov rdi, rcx
+			mov rsi, rdx
+			mov rdx, r8
+			mov rcx, r9
+			call _copy_escape_quoted_avx2_sysv
 			add rsp, 8
 			pop rsi
 			pop rdi
@@ -4073,6 +5581,439 @@ if_arch x86_64
 		ret
 	.all_ok:
 		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_bare_key_avx2_sysv:
+		else
+		scan_bare_key_avx2: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 32
+		jb .b1
+		vbroadcasti128 ymm0, oword [rip + _bk_9a_16]
+		vbroadcasti128 ymm1, oword [rip + _bk_8a_16]
+		vbroadcasti128 ymm2, oword [rip + _ws_20_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpor ymm4, ymm3, ymm2
+		vpaddb ymm4, ymm4, yword [rip + _bk_1f_32]
+		vpcmpgtb ymm4, ymm0, ymm4
+		vpaddb ymm5, ymm3, yword [rip + _bk_50_32]
+		vpcmpgtb ymm5, ymm1, ymm5
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, yword [rip + _bk_2d_32]
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, yword [rip + _bk_5f_32]
+		vpor ymm4, ymm4, ymm5
+		vpmovmskb eax, ymm4
+		not eax
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		lea r9, [rip + _bare_key_lut]
+	.b1_loop:
+		movzx eax, byte [rdi + r8]
+		cmp byte [r9 + rax], 0
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jnz .b1_loop
+		mov rax, rsi
+		ret
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_toml_str_avx2_sysv:
+		else
+		scan_toml_str_avx2: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 32
+		jb .b1
+		vbroadcasti128 ymm0, oword [rip + _jstr_qt_16]
+		vbroadcasti128 ymm1, oword [rip + _jstr_bs_16]
+		vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpminub ymm4, ymm3, ymm2
+		vpcmpeqb ymm4, ymm4, ymm3
+		vpcmpeqb ymm5, ymm3, ymm0
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, ymm1
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, yword [rip + _tstr_7f_32]
+		vpor ymm4, ymm4, ymm5
+		vpmovmskb eax, ymm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jb .found_scalar
+		cmp eax, 0x22
+		je .found_scalar
+		cmp eax, 0x5c
+		je .found_scalar
+		cmp eax, 0x7f
+		je .found_scalar
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_scan_lit_str_avx2_sysv:
+		else
+		scan_lit_str_avx2: // advise:ignore prefix-stutter
+		end
+		xor r8d, r8d
+		mov rcx, rsi
+		cmp rcx, 32
+		jb .b1
+		vbroadcasti128 ymm0, oword [rip + _lstr_27_16]
+		vbroadcasti128 ymm1, oword [rip + _tstr_7f_16]
+		vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail
+		vmovdqu ymm3, yword [rdi + r8]
+		vpminub ymm4, ymm3, ymm2
+		vpcmpeqb ymm4, ymm4, ymm3
+		vpcmpeqb ymm5, ymm3, yword [rip + _ws_09_32]
+		vpandn ymm4, ymm5, ymm4
+		vpcmpeqb ymm5, ymm3, ymm0
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, ymm1
+		vpor ymm4, ymm4, ymm5
+		vpmovmskb eax, ymm4
+		test eax, eax
+		jnz .found_vec
+		add r8, 32
+		sub rcx, 32
+		jmp .q32
+	.found_vec:
+		bsf eax, eax
+		add rax, r8
+		vzeroupper
+		ret
+	.tail:
+		vzeroupper
+	.b1:
+		test rcx, rcx
+		jz .all_ok
+		movzx eax, byte [rdi + r8]
+		cmp eax, 0x20
+		jae .chk_hi
+		cmp eax, 0x09
+		jne .found_scalar
+		jmp .next_b1
+	.chk_hi:
+		cmp eax, 0x27
+		je .found_scalar
+		cmp eax, 0x7f
+		je .found_scalar
+	.next_b1:
+		add r8, 1
+		sub rcx, 1
+		jmp .b1
+	.found_scalar:
+		mov rax, r8
+		ret
+	.all_ok:
+		mov rax, rsi
+		ret
+
+		align 4
+		if_abi win64_x64
+		_copy_escape_quoted_avx2_sysv:
+		else
+		copy_escape_quoted_avx2:
+		end
+		test rcx, rcx
+		jz .ret_empty
+		test rdx, rdx
+		jz .ret_fail
+		test rdi, rdi
+		jz .ret_fail
+		cmp rsi, rcx
+		jb .ret_fail
+		mov r8, rdi
+		cmp rcx, 32
+		jb .scalar
+		cmp rsi, 32
+		jb .scalar
+		vbroadcasti128 ymm0, oword [rip + _jstr_qt_16]
+		vbroadcasti128 ymm1, oword [rip + _jstr_bs_16]
+		vbroadcasti128 ymm2, oword [rip + _jstr_ctl_16]
+	.q32:
+		cmp rcx, 32
+		jb .tail_vzu
+		cmp rsi, 32
+		jb .tail_vzu
+		vmovdqu ymm3, yword [rdx]
+		vmovdqu yword [rdi], ymm3
+		vpminub ymm4, ymm3, ymm2
+		vpcmpeqb ymm4, ymm4, ymm3
+		vpcmpeqb ymm5, ymm3, ymm0
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, ymm1
+		vpor ymm4, ymm4, ymm5
+		vpcmpeqb ymm5, ymm3, yword [rip + _tstr_7f_32]
+		vpor ymm4, ymm4, ymm5
+		vpmovmskb eax, ymm4
+		test eax, eax
+		jnz .vec_esc
+		add rdx, 32
+		sub rcx, 32
+		add rdi, 32
+		sub rsi, 32
+		jmp .q32
+	.vec_esc:
+		bsf eax, eax
+		add rdx, rax
+		sub rcx, rax
+		add rdi, rax
+		sub rsi, rax
+		movzx r9d, byte [rdx]
+		xor r10d, r10d
+		cmp r9d, 0x22
+		jne .ve_bs
+		mov r10d, 0x22
+		jmp .ve_emit
+	.ve_bs:
+		cmp r9d, 0x5c
+		jne .ve_08
+		mov r10d, 0x5c
+		jmp .ve_emit
+	.ve_08:
+		cmp r9d, 0x08
+		jne .ve_09
+		mov r10d, 0x62
+		jmp .ve_emit
+	.ve_09:
+		cmp r9d, 0x09
+		jne .ve_0a
+		mov r10d, 0x74
+		jmp .ve_emit
+	.ve_0a:
+		cmp r9d, 0x0a
+		jne .ve_0c
+		mov r10d, 0x6e
+		jmp .ve_emit
+	.ve_0c:
+		cmp r9d, 0x0c
+		jne .ve_0d
+		mov r10d, 0x66
+		jmp .ve_emit
+	.ve_0d:
+		cmp r9d, 0x0d
+		jne .ve_emit
+		mov r10d, 0x72
+	.ve_emit:
+		test r10d, r10d
+		jz .ve_u00
+		cmp rsi, 2
+		jb .ret_fail_vzu
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], r10b
+		add rdi, 2
+		sub rsi, 2
+		add rdx, 1
+		sub rcx, 1
+		jmp .q32
+	.ve_u00:
+		cmp rsi, 6
+		jb .ret_fail_vzu
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], 0x75
+		mov byte [rdi + 2], 0x30
+		mov byte [rdi + 3], 0x30
+		mov r11d, r9d
+		shr r11d, 4
+		and r11d, 15
+		cmp r11d, 10
+		jb .ve_hi_dig
+		add r11d, 0x57
+		jmp .ve_hi_st
+	.ve_hi_dig:
+		add r11d, 0x30
+	.ve_hi_st:
+		mov byte [rdi + 4], r11b
+		mov r11d, r9d
+		and r11d, 15
+		cmp r11d, 10
+		jb .ve_lo_dig
+		add r11d, 0x57
+		jmp .ve_lo_st
+	.ve_lo_dig:
+		add r11d, 0x30
+	.ve_lo_st:
+		mov byte [rdi + 5], r11b
+		add rdi, 6
+		sub rsi, 6
+		add rdx, 1
+		sub rcx, 1
+		jmp .q32
+	.tail_vzu:
+		vzeroupper
+	.scalar:
+		test rcx, rcx
+		jz .ret_ok
+		movzx r9d, byte [rdx]
+		cmp r9d, 0x20
+		jb .sc_esc
+		cmp r9d, 0x22
+		je .sc_esc
+		cmp r9d, 0x5c
+		je .sc_esc
+		cmp r9d, 0x7f
+		je .sc_esc
+		test rsi, rsi
+		jz .ret_fail
+		mov byte [rdi], r9b
+		add rdi, 1
+		sub rsi, 1
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.sc_esc:
+		xor r10d, r10d
+		cmp r9d, 0x22
+		jne .sc_bs
+		mov r10d, 0x22
+		jmp .sc_emit
+	.sc_bs:
+		cmp r9d, 0x5c
+		jne .sc_08
+		mov r10d, 0x5c
+		jmp .sc_emit
+	.sc_08:
+		cmp r9d, 0x08
+		jne .sc_09
+		mov r10d, 0x62
+		jmp .sc_emit
+	.sc_09:
+		cmp r9d, 0x09
+		jne .sc_0a
+		mov r10d, 0x74
+		jmp .sc_emit
+	.sc_0a:
+		cmp r9d, 0x0a
+		jne .sc_0c
+		mov r10d, 0x6e
+		jmp .sc_emit
+	.sc_0c:
+		cmp r9d, 0x0c
+		jne .sc_0d
+		mov r10d, 0x66
+		jmp .sc_emit
+	.sc_0d:
+		cmp r9d, 0x0d
+		jne .sc_emit
+		mov r10d, 0x72
+	.sc_emit:
+		test r10d, r10d
+		jz .sc_u00
+		cmp rsi, 2
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], r10b
+		add rdi, 2
+		sub rsi, 2
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.sc_u00:
+		cmp rsi, 6
+		jb .ret_fail
+		mov byte [rdi], 0x5c
+		mov byte [rdi + 1], 0x75
+		mov byte [rdi + 2], 0x30
+		mov byte [rdi + 3], 0x30
+		mov r11d, r9d
+		shr r11d, 4
+		and r11d, 15
+		cmp r11d, 10
+		jb .sc_hi_dig
+		add r11d, 0x57
+		jmp .sc_hi_st
+	.sc_hi_dig:
+		add r11d, 0x30
+	.sc_hi_st:
+		mov byte [rdi + 4], r11b
+		mov r11d, r9d
+		and r11d, 15
+		cmp r11d, 10
+		jb .sc_lo_dig
+		add r11d, 0x57
+		jmp .sc_lo_st
+	.sc_lo_dig:
+		add r11d, 0x30
+	.sc_lo_st:
+		mov byte [rdi + 5], r11b
+		add rdi, 6
+		sub rsi, 6
+		add rdx, 1
+		sub rcx, 1
+		jmp .scalar
+	.ret_ok:
+		mov rax, rdi
+		sub rax, r8
+		mov edx, 1
+		ret
+	.ret_empty:
+		xor eax, eax
+		mov edx, 1
+		ret
+	.ret_fail_vzu:
+		vzeroupper
+	.ret_fail:
+		xor eax, eax
+		xor edx, edx
 		ret
 	end
 end

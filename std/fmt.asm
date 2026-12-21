@@ -108,6 +108,22 @@ else
 		stack_max 64
 		stack_net 0
 	end
+	// hydro: function u64_dec2(dst: *u8, cap: usize, val: u64): (usize, bool)
+	contract u64_dec2
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 32
+		stack_net 0
+	end
+	// hydro: function u64_dec4(dst: *u8, cap: usize, val: u64): (usize, bool)
+	contract u64_dec4
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+		stack_max 32
+		stack_net 0
+	end
 	// hydro: function parse_u64(src: *const u8, len: usize): (u64, bool)
 	contract parse_u64
 		inputs    abi.arg0, abi.arg1
@@ -538,188 +554,452 @@ if_abi none
 	end
 else
 	align 16
-	u64_dec:
+	// _fmt_u64_core(dst, cap, val, neg) -> (len, ok): shared reciprocal-div100 decimal emitter
+	_fmt_u64_core:
 		do
-			let a0 @ abi.arg0, q @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
-			let cur @ abi.t0, hundred @ abi.t1
+			let a0 @ abi.arg0, cap @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
 			let r0 @ abi.ret0, r1 @ abi.ret1
-			frame locals(scratch: u8[32], buf_save: u64, cap_save: u64), align 16
-				mem64[stack + frame.buf_save] = a0
-				mem64[stack + frame.cap_save] = q
-				addr_stack @cur, frame.scratch
-				cur += 32
+			frame locals(scratch: u8[24], dst_save: u64, cap_save: u64, neg_save: u64), align 16
+				mem64[stack + frame.neg_save] = lut
 				addr @lut, _digit_pairs
-				hundred = 100
-				while val >=u 100 do
+				if val <u 10 then
+					cur = mem64[stack + frame.neg_save]
+					cur += 1
+					if cap <u cur then
+						goto .fail
+					end
+					tmp = mem64[stack + frame.neg_save]
+					if tmp ~= 0 then
+						tmp = '-'
+						mem8[a0] = tmp
+						a0 += 1
+					end
+					val += '0'
+					mem8[a0] = val
+					r0 = cur
+					r1 = 1
+					goto .done
+				end
+				if val <u 100 then
+					cur = mem64[stack + frame.neg_save]
+					cur += 2
+					if cap <u cur then
+						goto .fail
+					end
+					tmp = mem64[stack + frame.neg_save]
+					if tmp ~= 0 then
+						tmp = '-'
+						mem8[a0] = tmp
+						a0 += 1
+					end
+					tmp = val
+					tmp <<= 1
+					tmp = mem16[lut + tmp]
+					mem16[a0] = tmp
+					r0 = cur
+					r1 = 1
+					goto .done
+				end
+				mem64[stack + frame.dst_save] = a0
+				mem64[stack + frame.cap_save] = cap
+				movi @cur, 10000
+				if val <u cur then
+					// one reciprocal div100: val = q, a0 = rem (exact for val < 10000)
+					a0 = val
+					movi @cap, 0x28f5c28f5c28f5c3
 					if_arch aarch64
-						udiv @q, @val, @hundred
-						msub @a0, @q, @hundred, @val
-						mov @val, @q
+						umulh @tmp, @val, @cap
 					elseif_arch x86_64
 						mov rax, @val
-						xor edx, edx
-						div @hundred
-						mov @a0, rdx
-						mov @val, rax
+						mul @cap
+						mov @tmp, rdx
 					end
+					tmp >>= 4
+					val = tmp
+					movi @cap, 100
+					tmp = val
+					tmp *= cap
+					a0 -= tmp
+					cur = a0
+					if val <u 10 then
+						tmp = mem64[stack + frame.neg_save]
+						tmp += 3
+						a0 = mem64[stack + frame.cap_save]
+						if a0 <u tmp then
+							goto .fail
+						end
+						a0 = mem64[stack + frame.dst_save]
+						tmp = mem64[stack + frame.neg_save]
+						if tmp ~= 0 then
+							tmp = '-'
+							mem8[a0] = tmp
+							a0 += 1
+						end
+						tmp = val
+						tmp += '0'
+						mem8[a0] = tmp
+						cur <<= 1
+						cur = mem16[lut + cur]
+						mem16[a0 + 1] = cur
+						r0 = mem64[stack + frame.neg_save]
+						r0 += 3
+						r1 = 1
+						goto .done
+					else
+						tmp = mem64[stack + frame.neg_save]
+						tmp += 4
+						a0 = mem64[stack + frame.cap_save]
+						if a0 <u tmp then
+							goto .fail
+						end
+						a0 = mem64[stack + frame.dst_save]
+						tmp = mem64[stack + frame.neg_save]
+						if tmp ~= 0 then
+							tmp = '-'
+							mem8[a0] = tmp
+							a0 += 1
+						end
+						tmp = val
+						tmp <<= 1
+						tmp = mem16[lut + tmp]
+						cur <<= 1
+						cur = mem16[lut + cur]
+						cur <<= 16
+						tmp |= cur
+						mem32[a0] = tmp
+						r0 = mem64[stack + frame.neg_save]
+						r0 += 4
+						r1 = 1
+						goto .done
+					end
+				end
+				addr_stack @cur, frame.scratch
+				cur += 24
+				movi @lut, 0x28f5c28f5c28f5c3
+				while val >=u 100 do
+					// exact shift-first reciprocal div100: umulh(val >> 2, M100) >> 2 (zero overshoot for all u64)
+					a0 = val
+					tmp = val
+					tmp >>= 2
+					if_arch aarch64
+						umulh @tmp, @tmp, @lut
+					elseif_arch x86_64
+						mov rax, @tmp
+						mul @lut
+						mov @tmp, rdx
+					end
+					tmp >>= 2
+					val = tmp
+					movi @cap, 100
+					tmp = val
+					tmp *= cap
+					a0 -= tmp
 					a0 <<= 1
-					a0 += lut
-					a0 = mem16[a0]
+					addr @tmp, _digit_pairs
+					a0 = mem16[tmp + a0]
 					cur -= 2
 					mem16[cur] = a0
 				end
+				addr @lut, _digit_pairs
 				if val >=u 10 then
-					a0 := val
-					a0 <<= 1
-					a0 += lut
-					a0 = mem16[a0]
+					tmp = val
+					tmp <<= 1
+					tmp = mem16[lut + tmp]
 					cur -= 2
-					mem16[cur] = a0
+					mem16[cur] = tmp
 				else
 					val += '0'
 					cur -= 1
 					mem8[cur] = val
 				end
-				addr_stack @hundred, frame.scratch
-				hundred += 32
-				hundred -= cur
-				q = mem64[stack + frame.cap_save]
-				if hundred >u q then
-					r0 = 0
-					r1 = 0
-					goto .done
+				addr_stack @tmp, frame.scratch
+				tmp += 24
+				tmp -= cur
+				a0 = mem64[stack + frame.neg_save]
+				a0 += tmp
+				val = mem64[stack + frame.cap_save]
+				if val <u a0 then
+					goto .fail
 				end
-				a0 = mem64[stack + frame.buf_save]
-				val = 0
-				while val <u hundred do
-					q = mem8[cur + val]
-					mem8[a0 + val] = q
-					val += 1
+				val = a0
+				a0 = mem64[stack + frame.dst_save]
+				cap = mem64[stack + frame.neg_save]
+				if cap ~= 0 then
+					cap = '-'
+					mem8[a0] = cap
+					a0 += 1
 				end
-				r0 := hundred
+				if tmp >=u 8 then
+					cap = mem64[cur]
+					mem64[a0] = cap
+					if tmp >=u 16 then
+						cap = mem64[cur + 8]
+						mem64[a0 + 8] = cap
+					end
+					lut = tmp
+					lut -= 8
+					cap = mem64[cur + lut]
+					mem64[a0 + lut] = cap
+				elseif tmp >=u 4 then
+					cap = mem32[cur]
+					mem32[a0] = cap
+					lut = tmp
+					lut -= 4
+					cap = mem32[cur + lut]
+					mem32[a0 + lut] = cap
+				end
+				r0 = val
 				r1 = 1
+				goto .done
+				.fail:
+				r0 = 0
+				r1 = 0
 				.done:
 			end
 			ret
+		end
+
+	u64_dec:
+		do
+			let neg @ abi.arg3
+			neg = 0
+			tail_invoke _fmt_u64_core
 		end
 
 	i64_dec:
 		do
-			let a0 @ abi.arg0, q @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
-			let cur @ abi.t0, hundred @ abi.t1
+			let mag @ abi.arg2, neg @ abi.arg3
+			neg = 0
+			if mag <s 0 then
+				neg = 1
+				mag = -mag
+			end
+			tail_invoke _fmt_u64_core
+		end
+
+	u64_hex:
+		do
+			let a0 @ abi.arg0, cap @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
 			let r0 @ abi.ret0, r1 @ abi.ret1
-			frame locals(scratch: u8[32], buf_save: u64, cap_save: u64, is_neg: u64), align 16
-				mem64[stack + frame.buf_save] = a0
-				mem64[stack + frame.cap_save] = q
-				a0 = 0
-				if val <s 0 then
-					val = -val
-					a0 = 1
-				end
-				mem64[stack + frame.is_neg] = a0
-				addr_stack @cur, frame.scratch
-				cur += 32
-				addr @lut, _digit_pairs
-				hundred = 100
-				while val >=u 100 do
-					if_arch aarch64
-						udiv @q, @val, @hundred
-						msub @a0, @q, @hundred, @val
-						mov @val, @q
-					elseif_arch x86_64
-						mov rax, @val
-						xor edx, edx
-						div @hundred
-						mov @a0, rdx
-						mov @val, rax
+			frame locals(scratch: u8[24], dst_save: u64, cap_save: u64), align 16
+				addr @lut, _hex_digits
+				if val == 0 then
+					if cap <u 1 then
+						goto .fail
 					end
-					a0 <<= 1
-					a0 += lut
-					a0 = mem16[a0]
-					cur -= 2
-					mem16[cur] = a0
-				end
-				if val >=u 10 then
-					a0 := val
-					a0 <<= 1
-					a0 += lut
-					a0 = mem16[a0]
-					cur -= 2
-					mem16[cur] = a0
-				else
-					val += '0'
-					cur -= 1
-					mem8[cur] = val
-				end
-				a0 = mem64[stack + frame.is_neg]
-				if a0 ~= 0 then
-					a0 = '-'
-					cur -= 1
-					mem8[cur] = a0
-				end
-				addr_stack @hundred, frame.scratch
-				hundred += 32
-				hundred -= cur
-				q = mem64[stack + frame.cap_save]
-				if hundred >u q then
-					r0 = 0
-					r1 = 0
+					tmp = '0'
+					mem8[a0] = tmp
+					r0 = 1
+					r1 = 1
 					goto .done
 				end
-				a0 = mem64[stack + frame.buf_save]
-				val = 0
-				while val <u hundred do
-					q = mem8[cur + val]
-					mem8[a0 + val] = q
-					val += 1
+				if val <u 16 then
+					if cap <u 1 then
+						goto .fail
+					end
+					tmp = mem8[lut + val]
+					mem8[a0] = tmp
+					r0 = 1
+					r1 = 1
+					goto .done
 				end
-				r0 := hundred
+				if val <u 256 then
+					if cap <u 2 then
+						goto .fail
+					end
+					tmp = val
+					tmp &= 15
+					tmp = mem8[lut + tmp]
+					cur = val
+					cur >>= 4
+					cur = mem8[lut + cur]
+					tmp <<= 8
+					cur |= tmp
+					mem16[a0] = cur
+					r0 = 2
+					r1 = 1
+					goto .done
+				end
+				mem64[stack + frame.dst_save] = a0
+				mem64[stack + frame.cap_save] = cap
+				addr_stack @cur, frame.scratch
+				cur += 24
+				repeat
+					tmp = val
+					tmp &= 15
+					tmp = mem8[lut + tmp]
+					cur -= 1
+					mem8[cur] = tmp
+					val >>= 4
+				until val == 0
+				addr_stack @tmp, frame.scratch
+				tmp += 24
+				tmp -= cur
+				a0 = mem64[stack + frame.cap_save]
+				if tmp >u a0 then
+					goto .fail
+				end
+				val = tmp
+				a0 = mem64[stack + frame.dst_save]
+				while tmp >=u 8 do
+					cap = mem64[cur]
+					mem64[a0] = cap
+					cur += 8
+					a0 += 8
+					tmp -= 8
+				end
+				if tmp >=u 4 then
+					cap = mem32[cur]
+					mem32[a0] = cap
+					cur += 4
+					a0 += 4
+					tmp -= 4
+				end
+				if tmp >=u 2 then
+					cap = mem16[cur]
+					mem16[a0] = cap
+					cur += 2
+					a0 += 2
+					tmp -= 2
+				end
+				if tmp ~= 0 then
+					cap = mem8[cur]
+					mem8[a0] = cap
+				end
+				r0 = val
 				r1 = 1
+				goto .done
+				.fail:
+				r0 = 0
+				r1 = 0
 				.done:
 			end
 			ret
 		end
 
-	u64_hex:
+	u64_dec2:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, val @ abi.arg2, dig @ abi.arg3
-			let cur @ abi.t0, out_len @ abi.t1
+			let a0 @ abi.arg0, cap @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
 			let r0 @ abi.ret0, r1 @ abi.ret1
-			frame locals(scratch: u8[32], buf_save: u64, cap_save: u64), align 16
-				mem64[stack + frame.buf_save] = a0
-				mem64[stack + frame.cap_save] = a1
-				addr_stack @cur, frame.scratch
-				cur += 32
-				repeat
-					dig = val
-					dig &= 15
-					if dig <u 10 then
-						dig += '0'
-					else
-						dig += 87
-					end
-					cur -= 1
-					mem8[cur] = dig
-					val >>= 4
-				until val == 0
-				addr_stack @out_len, frame.scratch
-				out_len += 32
-				out_len -= cur
-				a1 = mem64[stack + frame.cap_save]
-				if out_len >u a1 then
-					r0 = 0
-					r1 = 0
-					goto .done
+			frame locals(dst_save: u64), align 16
+				if cap <u 2 then
+					goto .fail
 				end
-				a0 = mem64[stack + frame.buf_save]
-				val = 0
-				while val <u out_len do
-					dig = mem8[cur + val]
-					mem8[a0 + val] = dig
-					val += 1
+				mem64[stack + frame.dst_save] = a0
+				addr @lut, _digit_pairs
+				a0 = val
+				tmp = val
+				tmp >>= 2
+				movi @cap, 0x28f5c28f5c28f5c3
+				if_arch aarch64
+					umulh @tmp, @tmp, @cap
+				elseif_arch x86_64
+					mov rax, @tmp
+					mul @cap
+					mov @tmp, rdx
 				end
-				r0 := out_len
+				tmp >>= 2
+				val = tmp
+				tmp = val
+				tmp <<= 2
+				cap = val
+				cap <<= 5
+				tmp += cap
+				cap = val
+				cap <<= 6
+				tmp += cap
+				a0 -= tmp
+				a0 <<= 1
+				a0 = mem16[lut + a0]
+				cur = mem64[stack + frame.dst_save]
+				mem16[cur] = a0
+				r0 = 2
 				r1 = 1
+				goto .done
+				.fail:
+				r0 = 0
+				r1 = 0
+				.done:
+			end
+			ret
+		end
+
+	u64_dec4:
+		do
+			let a0 @ abi.arg0, cap @ abi.arg1, val @ abi.arg2, lut @ abi.arg3
+			let cur @ abi.t0, tmp @ abi.t1
+			let r0 @ abi.ret0, r1 @ abi.ret1
+			frame locals(dst_save: u64), align 16
+				if cap <u 4 then
+					goto .fail
+				end
+				mem64[stack + frame.dst_save] = a0
+				addr @lut, _digit_pairs
+				// first div100: val = q1, a0 = lo (val % 100)
+				a0 = val
+				tmp = val
+				tmp >>= 2
+				movi @cap, 0x28f5c28f5c28f5c3
+				if_arch aarch64
+					umulh @tmp, @tmp, @cap
+				elseif_arch x86_64
+					mov rax, @tmp
+					mul @cap
+					mov @tmp, rdx
+				end
+				tmp >>= 2
+				val = tmp
+				tmp = val
+				tmp <<= 2
+				cap = val
+				cap <<= 5
+				tmp += cap
+				cap = val
+				cap <<= 6
+				tmp += cap
+				a0 -= tmp
+				cur = a0
+				// second div100: val = q2, a0 = hi ((val / 100) % 100)
+				a0 = val
+				tmp = val
+				tmp >>= 2
+				movi @cap, 0x28f5c28f5c28f5c3
+				if_arch aarch64
+					umulh @tmp, @tmp, @cap
+				elseif_arch x86_64
+					mov rax, @tmp
+					mul @cap
+					mov @tmp, rdx
+				end
+				tmp >>= 2
+				val = tmp
+				tmp = val
+				tmp <<= 2
+				cap = val
+				cap <<= 5
+				tmp += cap
+				cap = val
+				cap <<= 6
+				tmp += cap
+				a0 -= tmp
+				// hi pair << 16 | lo pair
+				cur <<= 1
+				cur = mem16[lut + cur]
+				a0 <<= 1
+				a0 = mem16[lut + a0]
+				cur <<= 16
+				a0 |= cur
+				cur = mem64[stack + frame.dst_save]
+				mem32[cur] = a0
+				r0 = 4
+				r1 = 1
+				goto .done
+				.fail:
+				r0 = 0
+				r1 = 0
 				.done:
 			end
 			ret
@@ -860,4 +1140,7 @@ _digit_pairs:
 	byte "4041424344454647484950515253545556575859"
 	byte "6061626364656667686970717273747576777879"
 	byte "8081828384858687888990919293949596979899"
+	align 4
+_hex_digits:
+	byte "0123456789abcdef"
 end
