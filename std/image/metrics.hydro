@@ -1375,28 +1375,32 @@ region text
 
 		pi = 0
 		while pi < npix do
-			local rl: f64 = 0.0
-			local ra: f64 = 0.0
-			local rb_c: f64 = 0.0
-			local cl: f64 = 0.0
-			local ca: f64 = 0.0
-			local cb_c: f64 = 0.0
-			_ycxcz_to_hunt_lab(fr_y[pi] as f64, fr_cx[pi] as f64, fr_cz[pi] as f64, &rl, &ra, &rb_c)
-			_ycxcz_to_hunt_lab(fc_y[pi] as f64, fc_cx[pi] as f64, fc_cz[pi] as f64, &cl, &ca, &cb_c)
-			local d_hyab: f64 = _abs_f64(rl - cl) + _sqrt((ra - ca) * (ra - ca) + (rb_c - cb_c) * (rb_c - cb_c))
-			local dec: f64 = 0.0
-			if d_hyab > 0.0 then
-				local cq: f64 = _pow(d_hyab, qc)
-				if cq < pc_cmax_q then
-					dec = pt * (cq / pc_cmax_q)
-				else
-					dec = pt + slope_hi * (cq / cmax_q - pc)
-					if dec > 1.0 then
-						dec = 1.0
+			if fr_y[pi] == fc_y[pi] and fr_cx[pi] == fc_cx[pi] and fr_cz[pi] == fc_cz[pi] then
+				tmp3[pi] = 0.0
+			else
+				local rl: f64 = 0.0
+				local ra: f64 = 0.0
+				local rb_c: f64 = 0.0
+				local cl: f64 = 0.0
+				local ca: f64 = 0.0
+				local cb_c: f64 = 0.0
+				_ycxcz_to_hunt_lab(fr_y[pi] as f64, fr_cx[pi] as f64, fr_cz[pi] as f64, &rl, &ra, &rb_c)
+				_ycxcz_to_hunt_lab(fc_y[pi] as f64, fc_cx[pi] as f64, fc_cz[pi] as f64, &cl, &ca, &cb_c)
+				local d_hyab: f64 = _abs_f64(rl - cl) + _sqrt((ra - ca) * (ra - ca) + (rb_c - cb_c) * (rb_c - cb_c))
+				local dec: f64 = 0.0
+				if d_hyab > 0.0 then
+					local cq: f64 = _pow(d_hyab, qc)
+					if cq < pc_cmax_q then
+						dec = pt * (cq / pc_cmax_q)
+					else
+						dec = pt + slope_hi * (cq / cmax_q - pc)
+						if dec > 1.0 then
+							dec = 1.0
+						end
 					end
 				end
+				tmp3[pi] = dec as f32
 			end
-			tmp3[pi] = dec as f32
 			pi = pi + 1
 		end
 

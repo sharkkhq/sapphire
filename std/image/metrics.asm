@@ -10385,70 +10385,70 @@ _ycxcz_to_hunt_lab:
 // @hydro-local flip_ldr cmax_q f64 metrics.hydro 1372 0 0 544 8 2
 // @hydro-local flip_ldr pc_cmax_q f64 metrics.hydro 1373 0 0 552 8 2
 // @hydro-local flip_ldr slope_hi f64 metrics.hydro 1374 0 0 560 8 2
-// @hydro-local flip_ldr rl f64 metrics.hydro 1378 0 0 568 8 2
-// @hydro-local flip_ldr ra f64 metrics.hydro 1379 0 0 576 8 2
-// @hydro-local flip_ldr rb_c f64 metrics.hydro 1380 0 0 584 8 2
-// @hydro-local flip_ldr cl f64 metrics.hydro 1381 0 0 592 8 2
-// @hydro-local flip_ldr ca f64 metrics.hydro 1382 0 0 600 8 2
-// @hydro-local flip_ldr cb_c f64 metrics.hydro 1383 0 0 608 8 2
-// @hydro-local flip_ldr d_hyab f64 metrics.hydro 1386 0 0 616 8 2
-// @hydro-local flip_ldr dec f64 metrics.hydro 1387 0 0 624 8 2
-// @hydro-local flip_ldr cq f64 metrics.hydro 1389 0 0 632 8 2
-// @hydro-local flip_ldr rad_f i64 metrics.hydro 1411 1 1 0 8 6
-// @hydro-local flip_ldr gxr f64 metrics.hydro 1428 0 0 640 8 2
-// @hydro-local flip_ldr gyr f64 metrics.hydro 1429 0 0 648 8 2
-// @hydro-local flip_ldr gxc f64 metrics.hydro 1430 0 0 656 8 2
-// @hydro-local flip_ldr gyc f64 metrics.hydro 1431 0 0 664 8 2
-// @hydro-local flip_ldr er f64 metrics.hydro 1432 0 0 672 8 2
-// @hydro-local flip_ldr ec f64 metrics.hydro 1433 0 0 680 8 2
-// @hydro-local flip_ldr bi u64 metrics.hydro 1450 1 4 0 8 6
-// @hydro-local flip_ldr x0 u32 metrics.hydro 1458 0 0 688 4 2
-// @hydro-local flip_ldr y0 u32 metrics.hydro 1459 0 0 696 4 2
-// @hydro-local flip_ldr x1 u32 metrics.hydro 1460 0 0 704 4 2
-// @hydro-local flip_ldr y1 u32 metrics.hydro 1461 0 0 712 4 2
-// @hydro-local flip_ldr valid u64 metrics.hydro 1463 0 0 720 8 2
-// @hydro-local flip_ldr sum_f f64 metrics.hydro 1464 0 0 728 8 2
-// @hydro-local flip_ldr max_f f64 metrics.hydro 1465 0 0 736 8 2
-// @hydro-local flip_ldr max_x u32 metrics.hydro 1466 0 0 744 4 2
-// @hydro-local flip_ldr max_y u32 metrics.hydro 1467 0 0 752 4 2
-// @hydro-local flip_ldr c_01 u64 metrics.hydro 1468 0 0 760 8 2
-// @hydro-local flip_ldr c_03 u64 metrics.hydro 1469 0 0 768 8 2
-// @hydro-local flip_ldr c_05 u64 metrics.hydro 1470 0 0 776 8 2
-// @hydro-local flip_ldr out_map *f32 metrics.hydro 1471 0 0 784 8 2
-// @hydro-local flip_ldr row u64 metrics.hydro 1475 0 0 792 8 2
-// @hydro-local flip_ldr xx u32 metrics.hydro 1476 1 0 0 4 6
-// @hydro-local flip_ldr kidx u64 metrics.hydro 1478 1 1 0 8 6
-// @hydro-local flip_ldr dec f64 metrics.hydro 1479 0 0 800 8 2
-// @hydro-local flip_ldr de_e f64 metrics.hydro 1480 0 0 808 8 2
-// @hydro-local flip_ldr gxxr f64 metrics.hydro 1481 0 0 816 8 2
-// @hydro-local flip_ldr gyyr f64 metrics.hydro 1482 0 0 824 8 2
-// @hydro-local flip_ldr gxxc f64 metrics.hydro 1483 0 0 832 8 2
-// @hydro-local flip_ldr gyyc f64 metrics.hydro 1484 0 0 840 8 2
-// @hydro-local flip_ldr de_p f64 metrics.hydro 1485 0 0 848 8 2
-// @hydro-local flip_ldr fm f64 metrics.hydro 1486 0 0 856 8 2
-// @hydro-local flip_ldr def f64 metrics.hydro 1490 0 0 864 8 2
-// @hydro-local flip_ldr fv f64 metrics.hydro 1492 0 0 872 8 2
-// @hydro-local flip_ldr exp_p f64 metrics.hydro 1494 0 0 880 8 2
-// @hydro-local flip_ldr bin u64 metrics.hydro 1522 1 1 0 8 6
-// @hydro-local flip_ldr inv_v f64 metrics.hydro 1553 0 0 888 8 2
-// @hydro-local flip_ldr t25 u64 metrics.hydro 1561 0 0 896 8 2
-// @hydro-local flip_ldr t75 u64 metrics.hydro 1562 0 0 904 8 2
-// @hydro-local flip_ldr t95 u64 metrics.hydro 1563 0 0 912 8 2
-// @hydro-local flip_ldr t99 u64 metrics.hydro 1564 0 0 920 8 2
-// @hydro-local flip_ldr half_w f64 metrics.hydro 1578 0 0 928 8 2
-// @hydro-local flip_ldr acc_c u64 metrics.hydro 1579 1 0 0 8 6
-// @hydro-local flip_ldr acc_w f64 metrics.hydro 1580 0 0 936 8 2
-// @hydro-local flip_ldr p25 f64 metrics.hydro 1581 0 0 944 8 2
-// @hydro-local flip_ldr p75 f64 metrics.hydro 1582 0 0 952 8 2
-// @hydro-local flip_ldr p95 f64 metrics.hydro 1583 0 0 960 8 2
-// @hydro-local flip_ldr p99 f64 metrics.hydro 1584 0 0 968 8 2
-// @hydro-local flip_ldr wmed f64 metrics.hydro 1585 0 0 976 8 2
-// @hydro-local flip_ldr g25 bool metrics.hydro 1586 1 1 0 1 6
-// @hydro-local flip_ldr g75 bool metrics.hydro 1587 1 2 0 1 6
-// @hydro-local flip_ldr g95 bool metrics.hydro 1588 1 3 0 1 6
-// @hydro-local flip_ldr g99 bool metrics.hydro 1589 0 0 984 1 2
-// @hydro-local flip_ldr gwm bool metrics.hydro 1590 0 0 992 1 2
-// @hydro-local flip_ldr bv f64 metrics.hydro 1596 0 0 1000 8 2
+// @hydro-local flip_ldr rl f64 metrics.hydro 1381 0 0 568 8 2
+// @hydro-local flip_ldr ra f64 metrics.hydro 1382 0 0 576 8 2
+// @hydro-local flip_ldr rb_c f64 metrics.hydro 1383 0 0 584 8 2
+// @hydro-local flip_ldr cl f64 metrics.hydro 1384 0 0 592 8 2
+// @hydro-local flip_ldr ca f64 metrics.hydro 1385 0 0 600 8 2
+// @hydro-local flip_ldr cb_c f64 metrics.hydro 1386 0 0 608 8 2
+// @hydro-local flip_ldr d_hyab f64 metrics.hydro 1389 0 0 616 8 2
+// @hydro-local flip_ldr dec f64 metrics.hydro 1390 0 0 624 8 2
+// @hydro-local flip_ldr cq f64 metrics.hydro 1392 0 0 632 8 2
+// @hydro-local flip_ldr rad_f i64 metrics.hydro 1415 1 1 0 8 6
+// @hydro-local flip_ldr gxr f64 metrics.hydro 1432 0 0 640 8 2
+// @hydro-local flip_ldr gyr f64 metrics.hydro 1433 0 0 648 8 2
+// @hydro-local flip_ldr gxc f64 metrics.hydro 1434 0 0 656 8 2
+// @hydro-local flip_ldr gyc f64 metrics.hydro 1435 0 0 664 8 2
+// @hydro-local flip_ldr er f64 metrics.hydro 1436 0 0 672 8 2
+// @hydro-local flip_ldr ec f64 metrics.hydro 1437 0 0 680 8 2
+// @hydro-local flip_ldr bi u64 metrics.hydro 1454 1 4 0 8 6
+// @hydro-local flip_ldr x0 u32 metrics.hydro 1462 0 0 688 4 2
+// @hydro-local flip_ldr y0 u32 metrics.hydro 1463 0 0 696 4 2
+// @hydro-local flip_ldr x1 u32 metrics.hydro 1464 0 0 704 4 2
+// @hydro-local flip_ldr y1 u32 metrics.hydro 1465 0 0 712 4 2
+// @hydro-local flip_ldr valid u64 metrics.hydro 1467 0 0 720 8 2
+// @hydro-local flip_ldr sum_f f64 metrics.hydro 1468 0 0 728 8 2
+// @hydro-local flip_ldr max_f f64 metrics.hydro 1469 0 0 736 8 2
+// @hydro-local flip_ldr max_x u32 metrics.hydro 1470 0 0 744 4 2
+// @hydro-local flip_ldr max_y u32 metrics.hydro 1471 0 0 752 4 2
+// @hydro-local flip_ldr c_01 u64 metrics.hydro 1472 0 0 760 8 2
+// @hydro-local flip_ldr c_03 u64 metrics.hydro 1473 0 0 768 8 2
+// @hydro-local flip_ldr c_05 u64 metrics.hydro 1474 0 0 776 8 2
+// @hydro-local flip_ldr out_map *f32 metrics.hydro 1475 0 0 784 8 2
+// @hydro-local flip_ldr row u64 metrics.hydro 1479 0 0 792 8 2
+// @hydro-local flip_ldr xx u32 metrics.hydro 1480 1 0 0 4 6
+// @hydro-local flip_ldr kidx u64 metrics.hydro 1482 1 1 0 8 6
+// @hydro-local flip_ldr dec f64 metrics.hydro 1483 0 0 800 8 2
+// @hydro-local flip_ldr de_e f64 metrics.hydro 1484 0 0 808 8 2
+// @hydro-local flip_ldr gxxr f64 metrics.hydro 1485 0 0 816 8 2
+// @hydro-local flip_ldr gyyr f64 metrics.hydro 1486 0 0 824 8 2
+// @hydro-local flip_ldr gxxc f64 metrics.hydro 1487 0 0 832 8 2
+// @hydro-local flip_ldr gyyc f64 metrics.hydro 1488 0 0 840 8 2
+// @hydro-local flip_ldr de_p f64 metrics.hydro 1489 0 0 848 8 2
+// @hydro-local flip_ldr fm f64 metrics.hydro 1490 0 0 856 8 2
+// @hydro-local flip_ldr def f64 metrics.hydro 1494 0 0 864 8 2
+// @hydro-local flip_ldr fv f64 metrics.hydro 1496 0 0 872 8 2
+// @hydro-local flip_ldr exp_p f64 metrics.hydro 1498 0 0 880 8 2
+// @hydro-local flip_ldr bin u64 metrics.hydro 1526 1 1 0 8 6
+// @hydro-local flip_ldr inv_v f64 metrics.hydro 1557 0 0 888 8 2
+// @hydro-local flip_ldr t25 u64 metrics.hydro 1565 0 0 896 8 2
+// @hydro-local flip_ldr t75 u64 metrics.hydro 1566 0 0 904 8 2
+// @hydro-local flip_ldr t95 u64 metrics.hydro 1567 0 0 912 8 2
+// @hydro-local flip_ldr t99 u64 metrics.hydro 1568 0 0 920 8 2
+// @hydro-local flip_ldr half_w f64 metrics.hydro 1582 0 0 928 8 2
+// @hydro-local flip_ldr acc_c u64 metrics.hydro 1583 1 0 0 8 6
+// @hydro-local flip_ldr acc_w f64 metrics.hydro 1584 0 0 936 8 2
+// @hydro-local flip_ldr p25 f64 metrics.hydro 1585 0 0 944 8 2
+// @hydro-local flip_ldr p75 f64 metrics.hydro 1586 0 0 952 8 2
+// @hydro-local flip_ldr p95 f64 metrics.hydro 1587 0 0 960 8 2
+// @hydro-local flip_ldr p99 f64 metrics.hydro 1588 0 0 968 8 2
+// @hydro-local flip_ldr wmed f64 metrics.hydro 1589 0 0 976 8 2
+// @hydro-local flip_ldr g25 bool metrics.hydro 1590 1 1 0 1 6
+// @hydro-local flip_ldr g75 bool metrics.hydro 1591 1 2 0 1 6
+// @hydro-local flip_ldr g95 bool metrics.hydro 1592 1 3 0 1 6
+// @hydro-local flip_ldr g99 bool metrics.hydro 1593 0 0 984 1 2
+// @hydro-local flip_ldr gwm bool metrics.hydro 1594 0 0 992 1 2
+// @hydro-local flip_ldr bv f64 metrics.hydro 1600 0 0 1000 8 2
 // @loc metrics.hydro:1191
 align 4
 flip_ldr:
@@ -13388,6 +13388,124 @@ flip_ldr:
 				goto .L244
 			end
 			// @loc metrics.hydro:1378
+			t1 = mem64[stack + frame.l18]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			t1 = mem64[stack + frame.l21]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L245
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L245
+				jne .L245
+			end
+			t1 = mem64[stack + frame.l19]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			t1 = mem64[stack + frame.l22]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L245
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L245
+				jne .L245
+			end
+			t1 = mem64[stack + frame.l20]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				str s0, [@t1]
+			elseif_arch x86
+				movss [@t1], xmm0
+			end
+			t1 = mem64[stack + frame.l23]
+			if_arch aarch64
+				ldr s0, [@t1, @r_s0, lsl #2]
+			elseif_arch x86
+				movss xmm0, [@t1 + @r_s0 * 4]
+			end
+			if_arch aarch64
+				fmov s1, s0
+			elseif_arch x86
+				movss xmm1, xmm0
+			end
+			addr_stack @t1, frame.e0
+			if_arch aarch64
+				ldr s0, [@t1]
+			elseif_arch x86
+				movss xmm0, [@t1]
+			end
+			if_arch aarch64
+				fcmp s0, s1
+				b.ne .L245
+			elseif_arch x86
+				ucomiss xmm0, xmm1
+				jp .L245
+				jne .L245
+			end
+			// @loc metrics.hydro:1379
+			t0 = 0
+			t1 = mem64[stack + frame.l26]
+			mem32[t1 + r_s0 * 4] = t0
+			goto .L246
+			.L245:
+			// @loc metrics.hydro:1381
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13399,7 +13517,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1379
+			// @loc metrics.hydro:1382
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13411,7 +13529,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1380
+			// @loc metrics.hydro:1383
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13423,7 +13541,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1381
+			// @loc metrics.hydro:1384
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13435,7 +13553,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1382
+			// @loc metrics.hydro:1385
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13447,7 +13565,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1383
+			// @loc metrics.hydro:1386
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13459,7 +13577,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1384
+			// @loc metrics.hydro:1387
 			t1 = mem64[stack + frame.l18]
 			t0 = mem32[t1 + r_s0 * 4]
 			if_arch aarch64
@@ -13515,7 +13633,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _ycxcz_to_hunt_lab
-			// @loc metrics.hydro:1385
+			// @loc metrics.hydro:1388
 			t1 = mem64[stack + frame.l21]
 			t0 = mem32[t1 + r_s0 * 4]
 			if_arch aarch64
@@ -13571,7 +13689,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _ycxcz_to_hunt_lab
-			// @loc metrics.hydro:1386
+			// @loc metrics.hydro:1389
 			addr_stack @t1, frame.l88
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13608,19 +13726,19 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L246
+				b.pl .L248
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L246
+				jbe .L248
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
-			goto .L245
-			.L246:
+			goto .L247
+			.L248:
 			t0 = mem64[stack + frame.e0]
-			.L245:
+			.L247:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -13765,7 +13883,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1387
+			// @loc metrics.hydro:1390
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -13777,7 +13895,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1388
+			// @loc metrics.hydro:1391
 			addr_stack @t1, frame.l94
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13791,12 +13909,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L247
+				b.le .L249
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L247
+				jbe .L249
 			end
-			// @loc metrics.hydro:1389
+			// @loc metrics.hydro:1392
 			a0 = mem64[stack + frame.l94]
 			a1 = mem64[stack + frame.l84]
 			invoke _pow
@@ -13812,7 +13930,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1390
+			// @loc metrics.hydro:1393
 			addr_stack @t1, frame.l96
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13827,12 +13945,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L248
+				b.pl .L250
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L248
+				jbe .L250
 			end
-			// @loc metrics.hydro:1391
+			// @loc metrics.hydro:1394
 			addr_stack @t1, frame.l96
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13867,9 +13985,9 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L249
-			.L248:
-			// @loc metrics.hydro:1393
+			goto .L251
+			.L250:
+			// @loc metrics.hydro:1396
 			addr_stack @t1, frame.l96
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13926,7 +14044,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1394
+			// @loc metrics.hydro:1397
 			addr_stack @t1, frame.l95
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -13941,12 +14059,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L250
+				b.le .L252
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L250
+				jbe .L252
 			end
-			// @loc metrics.hydro:1395
+			// @loc metrics.hydro:1398
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -13959,10 +14077,10 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L250:
+			.L252:
+			.L251:
 			.L249:
-			.L247:
-			// @loc metrics.hydro:1399
+			// @loc metrics.hydro:1402
 			t0 = mem64[stack + frame.l95]
 			if_arch aarch64
 				fmov d0, @t0
@@ -13975,21 +14093,22 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.l26]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc metrics.hydro:1400
+			.L246:
+			// @loc metrics.hydro:1404
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L243
 			.L244:
-			// @loc metrics.hydro:1404
+			// @loc metrics.hydro:1408
 			r_s0 = 0
-			// @loc metrics.hydro:1405
-			.L251:
+			// @loc metrics.hydro:1409
+			.L253:
 			t0 = mem64[stack + frame.l9]
 			if r_s0 >=u t0 then
-				goto .L252
+				goto .L254
 			end
-			// @loc metrics.hydro:1406
+			// @loc metrics.hydro:1410
 			t1 = mem64[stack + frame.l12]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14039,7 +14158,7 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.l13]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc metrics.hydro:1407
+			// @loc metrics.hydro:1411
 			t1 = mem64[stack + frame.l15]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14089,16 +14208,16 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.l16]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc metrics.hydro:1408
+			// @loc metrics.hydro:1412
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L251
-			.L252:
-			// @loc metrics.hydro:1411
+			goto .L253
+			.L254:
+			// @loc metrics.hydro:1415
 			t0 = mem64[stack + frame.l28]
 			r_s1 := t0
-			// @loc metrics.hydro:1412
+			// @loc metrics.hydro:1416
 			a0 = mem64[stack + frame.l32]
 			a1 = mem64[stack + frame.l33]
 			a2 = mem64[stack + frame.l34]
@@ -14112,7 +14231,7 @@ flip_ldr:
 				mov x4, @t0
 			end
 			invoke _fill_feat_kernels
-			// @loc metrics.hydro:1415
+			// @loc metrics.hydro:1419
 			a0 = mem64[stack + frame.l13]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14134,7 +14253,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1416
+			// @loc metrics.hydro:1420
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l18]
 			a2 := r_s3
@@ -14156,7 +14275,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1417
+			// @loc metrics.hydro:1421
 			a0 = mem64[stack + frame.l16]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14178,7 +14297,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1418
+			// @loc metrics.hydro:1422
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l21]
 			a2 := r_s3
@@ -14200,7 +14319,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1420
+			// @loc metrics.hydro:1424
 			a0 = mem64[stack + frame.l13]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14222,7 +14341,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1421
+			// @loc metrics.hydro:1425
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l19]
 			a2 := r_s3
@@ -14244,7 +14363,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1422
+			// @loc metrics.hydro:1426
 			a0 = mem64[stack + frame.l16]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14266,7 +14385,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1423
+			// @loc metrics.hydro:1427
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l22]
 			a2 := r_s3
@@ -14288,15 +14407,15 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1426
+			// @loc metrics.hydro:1430
 			r_s0 = 0
-			// @loc metrics.hydro:1427
-			.L253:
+			// @loc metrics.hydro:1431
+			.L255:
 			t0 = mem64[stack + frame.l9]
 			if r_s0 >=u t0 then
-				goto .L254
+				goto .L256
 			end
-			// @loc metrics.hydro:1428
+			// @loc metrics.hydro:1432
 			t1 = mem64[stack + frame.l18]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14314,7 +14433,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1429
+			// @loc metrics.hydro:1433
 			t1 = mem64[stack + frame.l19]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14332,7 +14451,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1430
+			// @loc metrics.hydro:1434
 			t1 = mem64[stack + frame.l21]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14350,7 +14469,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1431
+			// @loc metrics.hydro:1435
 			t1 = mem64[stack + frame.l22]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -14368,7 +14487,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1432
+			// @loc metrics.hydro:1436
 			addr_stack @t1, frame.l98
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -14432,7 +14551,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1433
+			// @loc metrics.hydro:1437
 			addr_stack @t1, frame.l100
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -14496,7 +14615,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1434
+			// @loc metrics.hydro:1438
 			addr_stack @t1, frame.l102
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -14533,19 +14652,19 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L256
+				b.pl .L258
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L256
+				jbe .L258
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
-			goto .L255
-			.L256:
+			goto .L257
+			.L258:
 			t0 = mem64[stack + frame.e0]
-			.L255:
+			.L257:
 			if_arch aarch64
 				fmov d0, @t0
 				fcvt s0, d0
@@ -14557,13 +14676,13 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.l20]
 			mem32[t1 + r_s0 * 4] = t0
-			// @loc metrics.hydro:1435
+			// @loc metrics.hydro:1439
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L253
-			.L254:
-			// @loc metrics.hydro:1439
+			goto .L255
+			.L256:
+			// @loc metrics.hydro:1443
 			a0 = mem64[stack + frame.l13]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14585,7 +14704,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1440
+			// @loc metrics.hydro:1444
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l18]
 			a2 := r_s3
@@ -14607,7 +14726,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1441
+			// @loc metrics.hydro:1445
 			a0 = mem64[stack + frame.l16]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14629,7 +14748,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1442
+			// @loc metrics.hydro:1446
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l21]
 			a2 := r_s3
@@ -14651,7 +14770,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1444
+			// @loc metrics.hydro:1448
 			a0 = mem64[stack + frame.l13]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14673,7 +14792,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1445
+			// @loc metrics.hydro:1449
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l19]
 			a2 := r_s3
@@ -14695,7 +14814,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1446
+			// @loc metrics.hydro:1450
 			a0 = mem64[stack + frame.l16]
 			a1 = mem64[stack + frame.l24]
 			a2 := r_s3
@@ -14717,7 +14836,7 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_h
-			// @loc metrics.hydro:1447
+			// @loc metrics.hydro:1451
 			a0 = mem64[stack + frame.l24]
 			a1 = mem64[stack + frame.l22]
 			a2 := r_s3
@@ -14739,64 +14858,46 @@ flip_ldr:
 				mov x5, @t0
 			end
 			invoke _conv1d_v
-			// @loc metrics.hydro:1450
+			// @loc metrics.hydro:1454
 			r_s4 = 0
-			// @loc metrics.hydro:1451
-			.L257:
+			// @loc metrics.hydro:1455
+			.L259:
 			if r_s4 >=u 1024 then
-				goto .L258
+				goto .L260
 			end
-			// @loc metrics.hydro:1452
+			// @loc metrics.hydro:1456
 			t0 = 0
 			t1 = mem64[stack + frame.l36]
 			mem64[t1 + r_s4 * 8] = t0
-			// @loc metrics.hydro:1453
+			// @loc metrics.hydro:1457
 			t0 = 0
 			t1 = mem64[stack + frame.l37]
 			mem64[t1 + r_s4 * 8] = t0
-			// @loc metrics.hydro:1454
+			// @loc metrics.hydro:1458
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
-			goto .L257
-			.L258:
-			// @loc metrics.hydro:1458
+			goto .L259
+			.L260:
+			// @loc metrics.hydro:1462
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 40]
 			if t0 <=u 0 then
-				goto .L260
+				goto .L262
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 44]
 			if t0 <=u 0 then
-				goto .L260
+				goto .L262
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 32]
-			goto .L259
-			.L260:
-			t0 = 0
-			.L259:
-			mem64[stack + frame.l105] = t0
-			// @loc metrics.hydro:1459
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 40]
-			if t0 <=u 0 then
-				goto .L262
-			end
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 44]
-			if t0 <=u 0 then
-				goto .L262
-			end
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 36]
 			goto .L261
 			.L262:
 			t0 = 0
 			.L261:
-			mem64[stack + frame.l106] = t0
-			// @loc metrics.hydro:1460
+			mem64[stack + frame.l105] = t0
+			// @loc metrics.hydro:1463
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 40]
 			if t0 <=u 0 then
@@ -14806,50 +14907,68 @@ flip_ldr:
 			t0 = mem32[t0 + 44]
 			if t0 <=u 0 then
 				goto .L264
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 36]
+			goto .L263
+			.L264:
+			t0 = 0
+			.L263:
+			mem64[stack + frame.l106] = t0
+			// @loc metrics.hydro:1464
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 40]
+			if t0 <=u 0 then
+				goto .L266
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 44]
+			if t0 <=u 0 then
+				goto .L266
 			end
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 32]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l0]
 			t0 = mem32[t0 + 40]
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0:32 += t1:32
-			goto .L263
-			.L264:
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 16]
-			.L263:
-			mem64[stack + frame.l107] = t0
-			// @loc metrics.hydro:1461
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 40]
-			if t0 <=u 0 then
-				goto .L266
-			end
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 44]
-			if t0 <=u 0 then
-				goto .L266
-			end
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 36]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 44]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 += t1:32
 			goto .L265
 			.L266:
 			t0 = mem64[stack + frame.l0]
-			t0 = mem32[t0 + 20]
+			t0 = mem32[t0 + 16]
 			.L265:
+			mem64[stack + frame.l107] = t0
+			// @loc metrics.hydro:1465
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 40]
+			if t0 <=u 0 then
+				goto .L268
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 44]
+			if t0 <=u 0 then
+				goto .L268
+			end
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 36]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 44]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 += t1:32
+			goto .L267
+			.L268:
+			t0 = mem64[stack + frame.l0]
+			t0 = mem32[t0 + 20]
+			.L267:
 			mem64[stack + frame.l108] = t0
-			// @loc metrics.hydro:1463
+			// @loc metrics.hydro:1467
 			t0 = 0
 			mem64[stack + frame.l109] = t0
-			// @loc metrics.hydro:1464
+			// @loc metrics.hydro:1468
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -14861,7 +14980,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1465
+			// @loc metrics.hydro:1469
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -14873,34 +14992,34 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1466
+			// @loc metrics.hydro:1470
 			t0 = mem64[stack + frame.l105]
 			mem64[stack + frame.l112] = t0
-			// @loc metrics.hydro:1467
+			// @loc metrics.hydro:1471
 			t0 = mem64[stack + frame.l106]
 			mem64[stack + frame.l113] = t0
-			// @loc metrics.hydro:1468
+			// @loc metrics.hydro:1472
 			t0 = 0
 			mem64[stack + frame.l114] = t0
-			// @loc metrics.hydro:1469
+			// @loc metrics.hydro:1473
 			t0 = 0
 			mem64[stack + frame.l115] = t0
-			// @loc metrics.hydro:1470
+			// @loc metrics.hydro:1474
 			t0 = 0
 			mem64[stack + frame.l116] = t0
-			// @loc metrics.hydro:1471
+			// @loc metrics.hydro:1475
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 16]
 			mem64[stack + frame.l117] = t0
-			// @loc metrics.hydro:1473
+			// @loc metrics.hydro:1477
 			r_s2 = 0
-			// @loc metrics.hydro:1474
-			.L267:
+			// @loc metrics.hydro:1478
+			.L269:
 			t0 = mem64[stack + frame.l8]
 			if r_s2 >=u t0 then
-				goto .L268
+				goto .L270
 			end
-			// @loc metrics.hydro:1475
+			// @loc metrics.hydro:1479
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -14908,20 +15027,20 @@ flip_ldr:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			mem64[stack + frame.l118] = t0
-			// @loc metrics.hydro:1476
+			// @loc metrics.hydro:1480
 			r_s0 = 0
-			// @loc metrics.hydro:1477
-			.L269:
+			// @loc metrics.hydro:1481
+			.L271:
 			if r_s0 >=u r_s3 then
-				goto .L270
+				goto .L272
 			end
-			// @loc metrics.hydro:1478
+			// @loc metrics.hydro:1482
 			t0 := r_s0
 			t1 := t0
 			t0 = mem64[stack + frame.l118]
 			t0 += t1
 			r_s1 := t0
-			// @loc metrics.hydro:1479
+			// @loc metrics.hydro:1483
 			t1 = mem64[stack + frame.l26]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -14939,7 +15058,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1480
+			// @loc metrics.hydro:1484
 			t1 = mem64[stack + frame.l20]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -14957,7 +15076,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1481
+			// @loc metrics.hydro:1485
 			t1 = mem64[stack + frame.l18]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -14975,7 +15094,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1482
+			// @loc metrics.hydro:1486
 			t1 = mem64[stack + frame.l19]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -14993,7 +15112,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1483
+			// @loc metrics.hydro:1487
 			t1 = mem64[stack + frame.l21]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -15011,7 +15130,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1484
+			// @loc metrics.hydro:1488
 			t1 = mem64[stack + frame.l22]
 			if_arch aarch64
 				ldr s0, [@t1, @r_s1, lsl #2]
@@ -15029,7 +15148,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1485
+			// @loc metrics.hydro:1489
 			addr_stack @t1, frame.l123
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15185,19 +15304,19 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.pl .L272
+				b.pl .L274
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jbe .L272
+				jbe .L274
 			end
 			t0 = mem64[stack + frame.e0]
 			t1 = 1
 			t1 <<= 63
 			t0 ~= t1
-			goto .L271
-			.L272:
+			goto .L273
+			.L274:
 			t0 = mem64[stack + frame.e0]
-			.L271:
+			.L273:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -15209,7 +15328,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1486
+			// @loc metrics.hydro:1490
 			addr_stack @t1, frame.l122
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15222,7 +15341,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1487
+			// @loc metrics.hydro:1491
 			addr_stack @t1, frame.l127
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15237,12 +15356,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L273
+				b.le .L275
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L273
+				jbe .L275
 			end
-			// @loc metrics.hydro:1488
+			// @loc metrics.hydro:1492
 			addr_stack @t1, frame.l127
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15255,8 +15374,8 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			.L273:
-			// @loc metrics.hydro:1490
+			.L275:
+			// @loc metrics.hydro:1494
 			addr_stack @t1, frame.l128
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15296,7 +15415,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1492
+			// @loc metrics.hydro:1496
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -15308,7 +15427,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1493
+			// @loc metrics.hydro:1497
 			addr_stack @t1, frame.l121
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15322,12 +15441,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L274
+				b.le .L276
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L274
+				jbe .L276
 			end
-			// @loc metrics.hydro:1494
+			// @loc metrics.hydro:1498
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -15351,7 +15470,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1495
+			// @loc metrics.hydro:1499
 			addr_stack @t1, frame.l131
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15365,12 +15484,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.hi .L275
+				b.hi .L277
 			elseif_arch x86
 				ucomisd xmm1, xmm0
-				jb .L275
+				jb .L277
 			end
-			// @loc metrics.hydro:1496
+			// @loc metrics.hydro:1500
 			movi @t0, 4607182418800017408
 			if_arch aarch64
 				fmov d0, @t0
@@ -15383,9 +15502,9 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			goto .L276
-			.L275:
-			// @loc metrics.hydro:1498
+			goto .L278
+			.L277:
+			// @loc metrics.hydro:1502
 			a0 = mem64[stack + frame.l121]
 			a1 = mem64[stack + frame.l131]
 			invoke _pow
@@ -15404,12 +15523,12 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
+			.L278:
 			.L276:
-			.L274:
-			// @loc metrics.hydro:1502
+			// @loc metrics.hydro:1506
 			t0 = mem64[stack + frame.l117]
 			if t0 ~= 0 then
-				// @loc metrics.hydro:1503
+				// @loc metrics.hydro:1507
 				t0 = mem64[stack + frame.l130]
 				if_arch aarch64
 					fmov d0, @t0
@@ -15423,22 +15542,22 @@ flip_ldr:
 				t1 = mem64[stack + frame.l117]
 				mem32[t1 + r_s1 * 4] = t0
 			end
-			// @loc metrics.hydro:1506
+			// @loc metrics.hydro:1510
 			t0 = mem64[stack + frame.l105]
 			if r_s0 <u t0 then
-				goto .L277
+				goto .L279
 			end
 			t0 = mem64[stack + frame.l107]
 			if r_s0 >=u t0 then
-				goto .L277
+				goto .L279
 			end
 			t0 = mem64[stack + frame.l106]
 			if r_s2 <u t0 then
-				goto .L277
+				goto .L279
 			end
 			t0 = mem64[stack + frame.l108]
 			if r_s2 >=u t0 then
-				goto .L277
+				goto .L279
 			end
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
@@ -15446,9 +15565,9 @@ flip_ldr:
 			invoke _is_ignored
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L277
+				goto .L279
 			end
-			// @loc metrics.hydro:1507
+			// @loc metrics.hydro:1511
 			addr_stack @t1, frame.l110
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15472,7 +15591,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1508
+			// @loc metrics.hydro:1512
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15487,12 +15606,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L278
+				b.le .L280
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L278
+				jbe .L280
 			end
-			// @loc metrics.hydro:1509
+			// @loc metrics.hydro:1513
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15505,14 +15624,14 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1510
+			// @loc metrics.hydro:1514
 			t0 := r_s0
 			mem64[stack + frame.l112] = t0
-			// @loc metrics.hydro:1511
+			// @loc metrics.hydro:1515
 			t0 := r_s2
 			mem64[stack + frame.l113] = t0
-			.L278:
-			// @loc metrics.hydro:1513
+			.L280:
+			// @loc metrics.hydro:1517
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15527,17 +15646,17 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L279
+				b.le .L281
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L279
+				jbe .L281
 			end
-			// @loc metrics.hydro:1514
+			// @loc metrics.hydro:1518
 			t0 = mem64[stack + frame.l114]
 			t0 += 1
 			mem64[stack + frame.l114] = t0
-			.L279:
-			// @loc metrics.hydro:1516
+			.L281:
+			// @loc metrics.hydro:1520
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15552,17 +15671,17 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L280
+				b.le .L282
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L280
+				jbe .L282
 			end
-			// @loc metrics.hydro:1517
+			// @loc metrics.hydro:1521
 			t0 = mem64[stack + frame.l115]
 			t0 += 1
 			mem64[stack + frame.l115] = t0
-			.L280:
-			// @loc metrics.hydro:1519
+			.L282:
+			// @loc metrics.hydro:1523
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15577,17 +15696,17 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L281
+				b.le .L283
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L281
+				jbe .L283
 			end
-			// @loc metrics.hydro:1520
+			// @loc metrics.hydro:1524
 			t0 = mem64[stack + frame.l116]
 			t0 += 1
 			mem64[stack + frame.l116] = t0
-			.L281:
-			// @loc metrics.hydro:1522
+			.L283:
+			// @loc metrics.hydro:1526
 			addr_stack @t1, frame.l130
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -15618,30 +15737,30 @@ flip_ldr:
 				mov @t1, 4890909195324358656
 				movq xmm1, @t1
 				ucomisd xmm0, xmm1
-				jae .L282
+				jae .L284
 				cvttsd2si @t0, xmm0
-				jmp .L283
-				.L282:
+				jmp .L285
+				.L284:
 				subsd xmm0, xmm1
 				cvttsd2si @t0, xmm0
 				mov @t1, 1
 				shl @t1, 63
 				or @t0, @t1
-				.L283:
+				.L285:
 			end
 			r_s1 := t0
-			// @loc metrics.hydro:1523
+			// @loc metrics.hydro:1527
 			if r_s1 >=u 1024 then
-				// @loc metrics.hydro:1524
+				// @loc metrics.hydro:1528
 				r_s1 = 1023
 			end
-			// @loc metrics.hydro:1526
+			// @loc metrics.hydro:1530
 			t1 = mem64[stack + frame.l36]
 			t0 = mem64[t1 + r_s1 * 8]
 			t0 += 1
 			t1 = mem64[stack + frame.l36]
 			mem64[t1 + r_s1 * 8] = t0
-			// @loc metrics.hydro:1527
+			// @loc metrics.hydro:1531
 			t1 = mem64[stack + frame.l37]
 			if_arch aarch64
 				ldr d0, [@t1, @r_s1, lsl #3]
@@ -15666,131 +15785,131 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.l37]
 			mem64[t1 + r_s1 * 8] = t0
-			// @loc metrics.hydro:1528
+			// @loc metrics.hydro:1532
 			t0 = mem64[stack + frame.l109]
 			t0 += 1
 			mem64[stack + frame.l109] = t0
-			.L277:
-			// @loc metrics.hydro:1530
+			.L279:
+			// @loc metrics.hydro:1534
 			t0 := r_s0
 			t0:32 += 1
 			r_s0 := t0
-			goto .L269
-			.L270:
-			// @loc metrics.hydro:1532
+			goto .L271
+			.L272:
+			// @loc metrics.hydro:1536
 			t0 := r_s2
 			t0:32 += 1
 			r_s2 := t0
-			goto .L267
-			.L268:
-			// @loc metrics.hydro:1535
+			goto .L269
+			.L270:
+			// @loc metrics.hydro:1539
 			t0 = mem64[stack + frame.l2]
 			t0 += 80
 			t1 := t0
 			t0 = mem64[stack + frame.l109]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1536
+			// @loc metrics.hydro:1540
 			t0 = mem64[stack + frame.l2]
 			t0 += 88
 			t1 := t0
 			t0 = mem64[stack + frame.l112]
 			mem32[t1] = t0
-			// @loc metrics.hydro:1537
+			// @loc metrics.hydro:1541
 			t0 = mem64[stack + frame.l2]
 			t0 += 92
 			t1 := t0
 			t0 = mem64[stack + frame.l113]
 			mem32[t1] = t0
-			// @loc metrics.hydro:1538
+			// @loc metrics.hydro:1542
 			t0 = mem64[stack + frame.l2]
 			t0 += 96
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1539
+			// @loc metrics.hydro:1543
 			t0 = mem64[stack + frame.l109]
 			if t0 == 0 then
-				// @loc metrics.hydro:1540
-				t0 = mem64[stack + frame.l2]
-				t1 := t0
-				t0 = 0
-				mem64[t1] = t0
-				// @loc metrics.hydro:1541
-				t0 = mem64[stack + frame.l2]
-				t0 += 8
-				t1 := t0
-				t0 = 0
-				mem64[t1] = t0
-				// @loc metrics.hydro:1542
-				t0 = mem64[stack + frame.l2]
-				t0 += 16
-				t1 := t0
-				t0 = 0
-				mem64[t1] = t0
-				// @loc metrics.hydro:1543
-				t0 = mem64[stack + frame.l2]
-				t0 += 24
-				t1 := t0
-				t0 = 0
-				mem64[t1] = t0
 				// @loc metrics.hydro:1544
 				t0 = mem64[stack + frame.l2]
-				t0 += 32
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1545
 				t0 = mem64[stack + frame.l2]
-				t0 += 40
+				t0 += 8
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1546
 				t0 = mem64[stack + frame.l2]
-				t0 += 48
+				t0 += 16
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1547
 				t0 = mem64[stack + frame.l2]
-				t0 += 56
+				t0 += 24
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1548
 				t0 = mem64[stack + frame.l2]
-				t0 += 64
+				t0 += 32
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1549
 				t0 = mem64[stack + frame.l2]
-				t0 += 72
+				t0 += 40
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 				// @loc metrics.hydro:1550
+				t0 = mem64[stack + frame.l2]
+				t0 += 48
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
+				// @loc metrics.hydro:1551
+				t0 = mem64[stack + frame.l2]
+				t0 += 56
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
+				// @loc metrics.hydro:1552
+				t0 = mem64[stack + frame.l2]
+				t0 += 64
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
+				// @loc metrics.hydro:1553
+				t0 = mem64[stack + frame.l2]
+				t0 += 72
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
+				// @loc metrics.hydro:1554
 				r0 = 0
 				goto .L220
 			end
-			// @loc metrics.hydro:1553
+			// @loc metrics.hydro:1557
 			t0 = mem64[stack + frame.l109]
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
 			elseif_arch x86
 				test @t0, @t0
-				js .L284
+				js .L286
 				cvtsi2sd xmm0, @t0
-				jmp .L285
-				.L284:
+				jmp .L287
+				.L286:
 				mov @t1, @t0
 				shr @t0, 1
 				and @t1, 1
 				or @t0, @t1
 				cvtsi2sd xmm0, @t0
 				addsd xmm0, xmm0
-				.L285:
+				.L287:
 				movq @t0, xmm0
 			end
 			if_arch aarch64
@@ -15816,7 +15935,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1554
+			// @loc metrics.hydro:1558
 			t0 = mem64[stack + frame.l2]
 			mem64[stack + frame.e0] = t0
 			addr_stack @t1, frame.l110
@@ -15843,74 +15962,17 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1555
+			// @loc metrics.hydro:1559
 			t0 = mem64[stack + frame.l2]
 			t0 += 48
 			t1 := t0
 			t0 = mem64[stack + frame.l111]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1556
+			// @loc metrics.hydro:1560
 			t0 = mem64[stack + frame.l2]
 			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l114]
-			if_arch aarch64
-				ucvtf d0, @t0
-				fmov @t0, d0
-			elseif_arch x86
-				test @t0, @t0
-				js .L286
-				cvtsi2sd xmm0, @t0
-				jmp .L287
-				.L286:
-				mov @t1, @t0
-				shr @t0, 1
-				and @t1, 1
-				or @t0, @t1
-				cvtsi2sd xmm0, @t0
-				addsd xmm0, xmm0
-				.L287:
-				movq @t0, xmm0
-			end
-			if_arch aarch64
-				fmov d0, @t0
-			elseif_arch x86
-				movq xmm0, @t0
-			end
-			movi @t0, 4636737291354636288
-			if_arch aarch64
-				fmov d1, @t0
-			elseif_arch x86
-				movq xmm1, @t0
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			addr_stack @t1, frame.l133
-			if_arch aarch64
-				ldr d1, [@t1]
-			elseif_arch x86
-				movsd xmm1, [@t1]
-			end
-			if_arch aarch64
-				fmul d0, d0, d1
-			elseif_arch x86
-				mulsd xmm0, xmm1
-			end
-			if_arch aarch64
-				fmov @t0, d0
-			elseif_arch x86
-				movq @t0, xmm0
-			end
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc metrics.hydro:1557
-			t0 = mem64[stack + frame.l2]
-			t0 += 64
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l115]
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
@@ -15963,11 +16025,11 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1558
+			// @loc metrics.hydro:1561
 			t0 = mem64[stack + frame.l2]
-			t0 += 72
+			t0 += 64
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l116]
+			t0 = mem64[stack + frame.l115]
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
@@ -16020,7 +16082,64 @@ flip_ldr:
 			end
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1561
+			// @loc metrics.hydro:1562
+			t0 = mem64[stack + frame.l2]
+			t0 += 72
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l116]
+			if_arch aarch64
+				ucvtf d0, @t0
+				fmov @t0, d0
+			elseif_arch x86
+				test @t0, @t0
+				js .L292
+				cvtsi2sd xmm0, @t0
+				jmp .L293
+				.L292:
+				mov @t1, @t0
+				shr @t0, 1
+				and @t1, 1
+				or @t0, @t1
+				cvtsi2sd xmm0, @t0
+				addsd xmm0, xmm0
+				.L293:
+				movq @t0, xmm0
+			end
+			if_arch aarch64
+				fmov d0, @t0
+			elseif_arch x86
+				movq xmm0, @t0
+			end
+			movi @t0, 4636737291354636288
+			if_arch aarch64
+				fmov d1, @t0
+			elseif_arch x86
+				movq xmm1, @t0
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			addr_stack @t1, frame.l133
+			if_arch aarch64
+				ldr d1, [@t1]
+			elseif_arch x86
+				movsd xmm1, [@t1]
+			end
+			if_arch aarch64
+				fmul d0, d0, d1
+			elseif_arch x86
+				mulsd xmm0, xmm1
+			end
+			if_arch aarch64
+				fmov @t0, d0
+			elseif_arch x86
+				movq @t0, xmm0
+			end
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc metrics.hydro:1565
 			t0 = mem64[stack + frame.l109]
 			t1 = 25
 			t0 *= t1
@@ -16040,7 +16159,7 @@ flip_ldr:
 			r0 >>= 6
 			t0 := r0
 			mem64[stack + frame.l134] = t0
-			// @loc metrics.hydro:1562
+			// @loc metrics.hydro:1566
 			t0 = mem64[stack + frame.l109]
 			t1 = 75
 			t0 *= t1
@@ -16060,7 +16179,7 @@ flip_ldr:
 			r0 >>= 6
 			t0 := r0
 			mem64[stack + frame.l135] = t0
-			// @loc metrics.hydro:1563
+			// @loc metrics.hydro:1567
 			t0 = mem64[stack + frame.l109]
 			t1 = 95
 			t0 *= t1
@@ -16080,7 +16199,7 @@ flip_ldr:
 			r0 >>= 6
 			t0 := r0
 			mem64[stack + frame.l136] = t0
-			// @loc metrics.hydro:1564
+			// @loc metrics.hydro:1568
 			t0 = mem64[stack + frame.l109]
 			t1 = 99
 			t0 *= t1
@@ -16100,35 +16219,35 @@ flip_ldr:
 			r0 >>= 6
 			t0 := r0
 			mem64[stack + frame.l137] = t0
-			// @loc metrics.hydro:1565
+			// @loc metrics.hydro:1569
 			t0 = mem64[stack + frame.l134]
 			if t0 == 0 then
-				// @loc metrics.hydro:1566
+				// @loc metrics.hydro:1570
 				t0 = 1
 				mem64[stack + frame.l134] = t0
 			end
-			// @loc metrics.hydro:1568
+			// @loc metrics.hydro:1572
 			t0 = mem64[stack + frame.l135]
 			if t0 == 0 then
-				// @loc metrics.hydro:1569
+				// @loc metrics.hydro:1573
 				t0 = 1
 				mem64[stack + frame.l135] = t0
 			end
-			// @loc metrics.hydro:1571
+			// @loc metrics.hydro:1575
 			t0 = mem64[stack + frame.l136]
 			if t0 == 0 then
-				// @loc metrics.hydro:1572
+				// @loc metrics.hydro:1576
 				t0 = 1
 				mem64[stack + frame.l136] = t0
 			end
-			// @loc metrics.hydro:1574
+			// @loc metrics.hydro:1578
 			t0 = mem64[stack + frame.l137]
 			if t0 == 0 then
-				// @loc metrics.hydro:1575
+				// @loc metrics.hydro:1579
 				t0 = 1
 				mem64[stack + frame.l137] = t0
 			end
-			// @loc metrics.hydro:1578
+			// @loc metrics.hydro:1582
 			addr_stack @t1, frame.l110
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16152,9 +16271,9 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1579
+			// @loc metrics.hydro:1583
 			r_s0 = 0
-			// @loc metrics.hydro:1580
+			// @loc metrics.hydro:1584
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16166,7 +16285,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1581
+			// @loc metrics.hydro:1585
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16178,7 +16297,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1582
+			// @loc metrics.hydro:1586
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16190,7 +16309,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1583
+			// @loc metrics.hydro:1587
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16202,7 +16321,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1584
+			// @loc metrics.hydro:1588
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16214,7 +16333,7 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1585
+			// @loc metrics.hydro:1589
 			if_arch aarch64
 				fmov d0, xzr
 			elseif_arch x86
@@ -16226,33 +16345,33 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1586
+			// @loc metrics.hydro:1590
 			r_s1 = 0
-			// @loc metrics.hydro:1587
+			// @loc metrics.hydro:1591
 			r_s2 = 0
-			// @loc metrics.hydro:1588
+			// @loc metrics.hydro:1592
 			r_s3 = 0
-			// @loc metrics.hydro:1589
+			// @loc metrics.hydro:1593
 			t0 = 0
 			mem64[stack + frame.l149] = t0
-			// @loc metrics.hydro:1590
+			// @loc metrics.hydro:1594
 			t0 = 0
 			mem64[stack + frame.l150] = t0
-			// @loc metrics.hydro:1592
+			// @loc metrics.hydro:1596
 			r_s4 = 0
-			// @loc metrics.hydro:1593
-			.L292:
+			// @loc metrics.hydro:1597
+			.L294:
 			if r_s4 >=u 1024 then
-				goto .L293
+				goto .L295
 			end
-			// @loc metrics.hydro:1594
+			// @loc metrics.hydro:1598
 			t1 = mem64[stack + frame.l36]
 			t0 = mem64[t1 + r_s4 * 8]
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc metrics.hydro:1595
+			// @loc metrics.hydro:1599
 			t1 = mem64[stack + frame.l37]
 			if_arch aarch64
 				ldr d0, [@t1, @r_s4, lsl #3]
@@ -16276,24 +16395,24 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1596
+			// @loc metrics.hydro:1600
 			t0 := r_s4
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
 			elseif_arch x86
 				test @t0, @t0
-				js .L294
+				js .L296
 				cvtsi2sd xmm0, @t0
-				jmp .L295
-				.L294:
+				jmp .L297
+				.L296:
 				mov @t1, @t0
 				shr @t0, 1
 				and @t1, 1
 				or @t0, @t1
 				cvtsi2sd xmm0, @t0
 				addsd xmm0, xmm0
-				.L295:
+				.L297:
 				movq @t0, xmm0
 			end
 			if_arch aarch64
@@ -16318,15 +16437,15 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1597
+			// @loc metrics.hydro:1601
 			if r_s1 ~= 0 then
-				goto .L296
+				goto .L298
 			end
 			t0 = mem64[stack + frame.l134]
 			if r_s0 <u t0 then
-				goto .L296
+				goto .L298
 			end
-			// @loc metrics.hydro:1598
+			// @loc metrics.hydro:1602
 			addr_stack @t1, frame.l151
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16339,18 +16458,18 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1599
+			// @loc metrics.hydro:1603
 			r_s1 = 1
-			.L296:
-			// @loc metrics.hydro:1601
+			.L298:
+			// @loc metrics.hydro:1605
 			if r_s2 ~= 0 then
-				goto .L297
+				goto .L299
 			end
 			t0 = mem64[stack + frame.l135]
 			if r_s0 <u t0 then
-				goto .L297
+				goto .L299
 			end
-			// @loc metrics.hydro:1602
+			// @loc metrics.hydro:1606
 			addr_stack @t1, frame.l151
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16363,18 +16482,18 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1603
+			// @loc metrics.hydro:1607
 			r_s2 = 1
-			.L297:
-			// @loc metrics.hydro:1605
+			.L299:
+			// @loc metrics.hydro:1609
 			if r_s3 ~= 0 then
-				goto .L298
+				goto .L300
 			end
 			t0 = mem64[stack + frame.l136]
 			if r_s0 <u t0 then
-				goto .L298
+				goto .L300
 			end
-			// @loc metrics.hydro:1606
+			// @loc metrics.hydro:1610
 			addr_stack @t1, frame.l151
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16387,19 +16506,19 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1607
+			// @loc metrics.hydro:1611
 			r_s3 = 1
-			.L298:
-			// @loc metrics.hydro:1609
+			.L300:
+			// @loc metrics.hydro:1613
 			t0 = mem64[stack + frame.l149]
 			if t0 ~= 0 then
-				goto .L299
+				goto .L301
 			end
 			t0 = mem64[stack + frame.l137]
 			if r_s0 <u t0 then
-				goto .L299
+				goto .L301
 			end
-			// @loc metrics.hydro:1610
+			// @loc metrics.hydro:1614
 			addr_stack @t1, frame.l151
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16412,14 +16531,14 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1611
+			// @loc metrics.hydro:1615
 			t0 = 1
 			mem64[stack + frame.l149] = t0
-			.L299:
-			// @loc metrics.hydro:1613
+			.L301:
+			// @loc metrics.hydro:1617
 			t0 = mem64[stack + frame.l150]
 			if t0 ~= 0 then
-				goto .L300
+				goto .L302
 			end
 			addr_stack @t1, frame.l110
 			if_arch aarch64
@@ -16434,10 +16553,10 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L300
+				b.le .L302
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L300
+				jbe .L302
 			end
 			addr_stack @t1, frame.l140
 			if_arch aarch64
@@ -16453,12 +16572,12 @@ flip_ldr:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.lt .L300
+				b.lt .L302
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jb .L300
+				jb .L302
 			end
-			// @loc metrics.hydro:1614
+			// @loc metrics.hydro:1618
 			addr_stack @t1, frame.l151
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16471,73 +16590,73 @@ flip_ldr:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1615
+			// @loc metrics.hydro:1619
 			t0 = 1
 			mem64[stack + frame.l150] = t0
-			.L300:
-			// @loc metrics.hydro:1617
+			.L302:
+			// @loc metrics.hydro:1621
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
-			goto .L292
-			.L293:
-			// @loc metrics.hydro:1619
+			goto .L294
+			.L295:
+			// @loc metrics.hydro:1623
 			t0 = mem64[stack + frame.l2]
 			t0 += 16
 			t1 := t0
 			t0 = mem64[stack + frame.l141]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1620
+			// @loc metrics.hydro:1624
 			t0 = mem64[stack + frame.l2]
 			t0 += 24
 			t1 := t0
 			t0 = mem64[stack + frame.l142]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1621
+			// @loc metrics.hydro:1625
 			t0 = mem64[stack + frame.l2]
 			t0 += 32
 			t1 := t0
 			t0 = mem64[stack + frame.l143]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1622
+			// @loc metrics.hydro:1626
 			t0 = mem64[stack + frame.l2]
 			t0 += 40
 			t1 := t0
 			t0 = mem64[stack + frame.l144]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1623
+			// @loc metrics.hydro:1627
 			t0 = mem64[stack + frame.l2]
 			t0 += 8
 			t1 := t0
 			t0 = mem64[stack + frame.l145]
 			mem64[t1] = t0
-			// @loc metrics.hydro:1624
+			// @loc metrics.hydro:1628
 			r0 = 0
 			.L220:
 		end
 		ret
 	end
 
-// @hydro-local flip_to_magma_rgba8 map_f32 const*f32 metrics.hydro 1631 1 3 0 8 7
-// @hydro-local flip_to_magma_rgba8 width u32 metrics.hydro 1631 1 0 0 4 7
-// @hydro-local flip_to_magma_rgba8 height u32 metrics.hydro 1631 1 1 0 4 7
-// @hydro-local flip_to_magma_rgba8 dst_rgba *u8 metrics.hydro 1631 1 2 0 8 7
-// @hydro-local flip_to_magma_rgba8 npix u64 metrics.hydro 1635 1 4 0 8 6
-// @hydro-local flip_to_magma_rgba8 ok1 bool metrics.hydro 1635 1 0 0 1 6
-// @hydro-local flip_to_magma_rgba8 ok2 bool metrics.hydro 1639 1 0 0 1 6
-// @hydro-local flip_to_magma_rgba8 mr [9]f32 metrics.hydro 1645 0 0 56 36 2
-// @hydro-local flip_to_magma_rgba8 mg [9]f32 metrics.hydro 1646 0 0 96 36 2
-// @hydro-local flip_to_magma_rgba8 mb [9]f32 metrics.hydro 1647 0 0 136 36 2
-// @hydro-local flip_to_magma_rgba8 i u64 metrics.hydro 1676 1 1 0 8 6
-// @hydro-local flip_to_magma_rgba8 v f64 metrics.hydro 1678 0 0 8 8 2
-// @hydro-local flip_to_magma_rgba8 s f64 metrics.hydro 1679 0 0 16 8 2
-// @hydro-local flip_to_magma_rgba8 idx u64 metrics.hydro 1680 1 0 0 8 6
-// @hydro-local flip_to_magma_rgba8 frac f64 metrics.hydro 1684 0 0 24 8 2
-// @hydro-local flip_to_magma_rgba8 r f64 metrics.hydro 1685 0 0 32 8 2
-// @hydro-local flip_to_magma_rgba8 g f64 metrics.hydro 1686 0 0 40 8 2
-// @hydro-local flip_to_magma_rgba8 b f64 metrics.hydro 1687 0 0 48 8 2
-// @hydro-local flip_to_magma_rgba8 o u64 metrics.hydro 1689 1 0 0 8 6
-// @loc metrics.hydro:1631
+// @hydro-local flip_to_magma_rgba8 map_f32 const*f32 metrics.hydro 1635 1 3 0 8 7
+// @hydro-local flip_to_magma_rgba8 width u32 metrics.hydro 1635 1 0 0 4 7
+// @hydro-local flip_to_magma_rgba8 height u32 metrics.hydro 1635 1 1 0 4 7
+// @hydro-local flip_to_magma_rgba8 dst_rgba *u8 metrics.hydro 1635 1 2 0 8 7
+// @hydro-local flip_to_magma_rgba8 npix u64 metrics.hydro 1639 1 4 0 8 6
+// @hydro-local flip_to_magma_rgba8 ok1 bool metrics.hydro 1639 1 0 0 1 6
+// @hydro-local flip_to_magma_rgba8 ok2 bool metrics.hydro 1643 1 0 0 1 6
+// @hydro-local flip_to_magma_rgba8 mr [9]f32 metrics.hydro 1649 0 0 56 36 2
+// @hydro-local flip_to_magma_rgba8 mg [9]f32 metrics.hydro 1650 0 0 96 36 2
+// @hydro-local flip_to_magma_rgba8 mb [9]f32 metrics.hydro 1651 0 0 136 36 2
+// @hydro-local flip_to_magma_rgba8 i u64 metrics.hydro 1680 1 1 0 8 6
+// @hydro-local flip_to_magma_rgba8 v f64 metrics.hydro 1682 0 0 8 8 2
+// @hydro-local flip_to_magma_rgba8 s f64 metrics.hydro 1683 0 0 16 8 2
+// @hydro-local flip_to_magma_rgba8 idx u64 metrics.hydro 1684 1 0 0 8 6
+// @hydro-local flip_to_magma_rgba8 frac f64 metrics.hydro 1688 0 0 24 8 2
+// @hydro-local flip_to_magma_rgba8 r f64 metrics.hydro 1689 0 0 32 8 2
+// @hydro-local flip_to_magma_rgba8 g f64 metrics.hydro 1690 0 0 40 8 2
+// @hydro-local flip_to_magma_rgba8 b f64 metrics.hydro 1691 0 0 48 8 2
+// @hydro-local flip_to_magma_rgba8 o u64 metrics.hydro 1693 1 0 0 8 6
+// @loc metrics.hydro:1635
 align 4
 flip_to_magma_rgba8:
 	do
@@ -16550,26 +16669,26 @@ flip_to_magma_rgba8:
 			r_s0:32 := a1:32
 			r_s1:32 := a2:32
 			r_s2 := a3
-			// @loc metrics.hydro:1632
+			// @loc metrics.hydro:1636
 			if r_s3 == 0 then
-				goto .L303
+				goto .L305
 			end
 			if r_s2 == 0 then
-				goto .L303
+				goto .L305
 			end
 			if r_s0 == 0 then
-				goto .L303
+				goto .L305
 			end
 			if r_s1 ~= 0 then
-				goto .L302
+				goto .L304
 			end
-			.L303:
-			// @loc metrics.hydro:1633
+			.L305:
+			// @loc metrics.hydro:1637
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L301
-			.L302:
-			// @loc metrics.hydro:1635
+			goto .L303
+			.L304:
+			// @loc metrics.hydro:1639
 			t0 := r_s0
 			a0 := t0
 			t0 := r_s1
@@ -16577,33 +16696,33 @@ flip_to_magma_rgba8:
 			invoke _mul_checked
 			r_s4 := r0
 			r_s0 := r1
-			// @loc metrics.hydro:1636
-			if r_s0 ~= 0 then
-				goto .L304
-			end
-			// @loc metrics.hydro:1637
-			movi @t0, 18446744073709551611
-			r0 := t0
-			goto .L301
-			.L304:
-			// @loc metrics.hydro:1639
-			a0 := r_s4
-			a1 = 4
-			invoke _mul_checked
-			r_s0 := r1
 			// @loc metrics.hydro:1640
 			if r_s0 ~= 0 then
-				goto .L305
+				goto .L306
 			end
 			// @loc metrics.hydro:1641
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L301
-			.L305:
+			goto .L303
+			.L306:
+			// @loc metrics.hydro:1643
+			a0 := r_s4
+			a1 = 4
+			invoke _mul_checked
+			r_s0 := r1
+			// @loc metrics.hydro:1644
+			if r_s0 ~= 0 then
+				goto .L307
+			end
 			// @loc metrics.hydro:1645
-			// @loc metrics.hydro:1646
-			// @loc metrics.hydro:1647
-			// @loc metrics.hydro:1648
+			movi @t0, 18446744073709551611
+			r0 := t0
+			goto .L303
+			.L307:
+			// @loc metrics.hydro:1649
+			// @loc metrics.hydro:1650
+			// @loc metrics.hydro:1651
+			// @loc metrics.hydro:1652
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16613,7 +16732,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 985963430
 			mem32[t1] = t0
-			// @loc metrics.hydro:1649
+			// @loc metrics.hydro:1653
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16623,7 +16742,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 973279855
 			mem32[t1] = t0
-			// @loc metrics.hydro:1650
+			// @loc metrics.hydro:1654
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -16633,7 +16752,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1013169363
 			mem32[t1] = t0
-			// @loc metrics.hydro:1651
+			// @loc metrics.hydro:1655
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -16643,7 +16762,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1038442562
 			mem32[t1] = t0
-			// @loc metrics.hydro:1652
+			// @loc metrics.hydro:1656
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -16653,7 +16772,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1032134328
 			mem32[t1] = t0
-			// @loc metrics.hydro:1653
+			// @loc metrics.hydro:1657
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -16663,7 +16782,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1049448415
 			mem32[t1] = t0
-			// @loc metrics.hydro:1654
+			// @loc metrics.hydro:1658
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -16673,7 +16792,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1050824147
 			mem32[t1] = t0
-			// @loc metrics.hydro:1655
+			// @loc metrics.hydro:1659
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -16683,7 +16802,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1032939635
 			mem32[t1] = t0
-			// @loc metrics.hydro:1656
+			// @loc metrics.hydro:1660
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 2
@@ -16693,7 +16812,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1056461292
 			mem32[t1] = t0
-			// @loc metrics.hydro:1657
+			// @loc metrics.hydro:1661
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -16703,7 +16822,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1057098826
 			mem32[t1] = t0
-			// @loc metrics.hydro:1658
+			// @loc metrics.hydro:1662
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -16713,7 +16832,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1041529569
 			mem32[t1] = t0
-			// @loc metrics.hydro:1659
+			// @loc metrics.hydro:1663
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 3
@@ -16723,7 +16842,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1057098826
 			mem32[t1] = t0
-			// @loc metrics.hydro:1660
+			// @loc metrics.hydro:1664
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -16733,7 +16852,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1060588487
 			mem32[t1] = t0
-			// @loc metrics.hydro:1661
+			// @loc metrics.hydro:1665
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -16743,7 +16862,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1046227190
 			mem32[t1] = t0
-			// @loc metrics.hydro:1662
+			// @loc metrics.hydro:1666
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 4
@@ -16753,7 +16872,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1056125747
 			mem32[t1] = t0
-			// @loc metrics.hydro:1663
+			// @loc metrics.hydro:1667
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -16763,7 +16882,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1063608386
 			mem32[t1] = t0
-			// @loc metrics.hydro:1664
+			// @loc metrics.hydro:1668
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -16773,7 +16892,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1050656375
 			mem32[t1] = t0
-			// @loc metrics.hydro:1665
+			// @loc metrics.hydro:1669
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 5
@@ -16783,7 +16902,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1053307175
 			mem32[t1] = t0
-			// @loc metrics.hydro:1666
+			// @loc metrics.hydro:1670
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -16793,7 +16912,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1065135112
 			mem32[t1] = t0
-			// @loc metrics.hydro:1667
+			// @loc metrics.hydro:1671
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -16803,7 +16922,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1057115603
 			mem32[t1] = t0
-			// @loc metrics.hydro:1668
+			// @loc metrics.hydro:1672
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 6
@@ -16813,7 +16932,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1052636086
 			mem32[t1] = t0
-			// @loc metrics.hydro:1669
+			// @loc metrics.hydro:1673
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -16823,7 +16942,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1065286107
 			mem32[t1] = t0
-			// @loc metrics.hydro:1670
+			// @loc metrics.hydro:1674
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -16833,7 +16952,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1061209244
 			mem32[t1] = t0
-			// @loc metrics.hydro:1671
+			// @loc metrics.hydro:1675
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 7
@@ -16843,7 +16962,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1057384038
 			mem32[t1] = t0
-			// @loc metrics.hydro:1672
+			// @loc metrics.hydro:1676
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = 8
@@ -16853,7 +16972,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1065135112
 			mem32[t1] = t0
-			// @loc metrics.hydro:1673
+			// @loc metrics.hydro:1677
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = 8
@@ -16863,7 +16982,7 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1065202221
 			mem32[t1] = t0
-			// @loc metrics.hydro:1674
+			// @loc metrics.hydro:1678
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 8
@@ -16873,14 +16992,14 @@ flip_to_magma_rgba8:
 			t1 := t0
 			movi @t0, 1061158912
 			mem32[t1] = t0
-			// @loc metrics.hydro:1676
+			// @loc metrics.hydro:1680
 			r_s1 = 0
-			// @loc metrics.hydro:1677
-			.L306:
+			// @loc metrics.hydro:1681
+			.L308:
 			if r_s1 >=u r_s4 then
-				goto .L307
+				goto .L309
 			end
-			// @loc metrics.hydro:1678
+			// @loc metrics.hydro:1682
 			t0 = mem32[r_s3 + r_s1 * 4]
 			if_arch aarch64
 				fmov s0, @t0:32
@@ -16905,14 +17024,14 @@ flip_to_magma_rgba8:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.gt .L309
+				b.gt .L311
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				ja .L309
+				ja .L311
 			end
 			t0 = 0
-			goto .L308
-			.L309:
+			goto .L310
+			.L311:
 			addr_stack @t1, frame.e0
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16927,16 +17046,16 @@ flip_to_magma_rgba8:
 			end
 			if_arch aarch64
 				fcmp d0, d1
-				b.le .L310
+				b.le .L312
 			elseif_arch x86
 				ucomisd xmm0, xmm1
-				jbe .L310
+				jbe .L312
 			end
 			movi @t0, 4607182418800017408
-			goto .L308
-			.L310:
+			goto .L310
+			.L312:
 			t0 = mem64[stack + frame.e0]
-			.L308:
+			.L310:
 			if_arch aarch64
 				fmov d0, @t0
 			elseif_arch x86
@@ -16948,7 +17067,7 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1679
+			// @loc metrics.hydro:1683
 			addr_stack @t1, frame.l11
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -16972,7 +17091,7 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1680
+			// @loc metrics.hydro:1684
 			t0 = mem64[stack + frame.l12]
 			if_arch aarch64
 				fmov d0, @t0
@@ -16982,41 +17101,41 @@ flip_to_magma_rgba8:
 				mov @t1, 4890909195324358656
 				movq xmm1, @t1
 				ucomisd xmm0, xmm1
-				jae .L311
+				jae .L313
 				cvttsd2si @t0, xmm0
-				jmp .L312
-				.L311:
+				jmp .L314
+				.L313:
 				subsd xmm0, xmm1
 				cvttsd2si @t0, xmm0
 				mov @t1, 1
 				shl @t1, 63
 				or @t0, @t1
-				.L312:
+				.L314:
 			end
 			r_s0 := t0
-			// @loc metrics.hydro:1681
+			// @loc metrics.hydro:1685
 			if r_s0 >=u 8 then
-				// @loc metrics.hydro:1682
+				// @loc metrics.hydro:1686
 				r_s0 = 7
 			end
-			// @loc metrics.hydro:1684
+			// @loc metrics.hydro:1688
 			t0 := r_s0
 			if_arch aarch64
 				ucvtf d0, @t0
 				fmov @t0, d0
 			elseif_arch x86
 				test @t0, @t0
-				js .L313
+				js .L315
 				cvtsi2sd xmm0, @t0
-				jmp .L314
-				.L313:
+				jmp .L316
+				.L315:
 				mov @t1, @t0
 				shr @t0, 1
 				and @t1, 1
 				or @t0, @t1
 				cvtsi2sd xmm0, @t0
 				addsd xmm0, xmm0
-				.L314:
+				.L316:
 				movq @t0, xmm0
 			end
 			if_arch aarch64
@@ -17042,7 +17161,7 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1685
+			// @loc metrics.hydro:1689
 			addr_stack @t1, frame.l7
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -17125,7 +17244,7 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1686
+			// @loc metrics.hydro:1690
 			addr_stack @t1, frame.l8
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -17208,7 +17327,7 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1687
+			// @loc metrics.hydro:1691
 			addr_stack @t1, frame.l9
 			if_arch aarch64
 				ldr s0, [@t1, @r_s0, lsl #2]
@@ -17291,11 +17410,11 @@ flip_to_magma_rgba8:
 			elseif_arch x86
 				movsd [@t1], xmm0
 			end
-			// @loc metrics.hydro:1689
+			// @loc metrics.hydro:1693
 			t0 := r_s1
 			t0 <<= 2
 			r_s0 := t0
-			// @loc metrics.hydro:1690
+			// @loc metrics.hydro:1694
 			addr_stack @t1, frame.l15
 			if_arch aarch64
 				ldr d0, [@t1]
@@ -17338,7 +17457,7 @@ flip_to_magma_rgba8:
 			end
 			t0 = zext8(t0)
 			mem8[r_s2 + r_s0] = t0
-			// @loc metrics.hydro:1691
+			// @loc metrics.hydro:1695
 			t0 := r_s0
 			t0 += 1
 			t1 := r_s2
@@ -17387,7 +17506,7 @@ flip_to_magma_rgba8:
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc metrics.hydro:1692
+			// @loc metrics.hydro:1696
 			t0 := r_s0
 			t0 += 2
 			t1 := r_s2
@@ -17436,21 +17555,21 @@ flip_to_magma_rgba8:
 			t0 = zext8(t0)
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc metrics.hydro:1693
+			// @loc metrics.hydro:1697
 			t0 := r_s0
 			t0 += 3
 			t1 := t0
 			t0 = 255
 			mem8[r_s2 + t1] = t0
-			// @loc metrics.hydro:1694
+			// @loc metrics.hydro:1698
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L306
-			.L307:
-			// @loc metrics.hydro:1696
+			goto .L308
+			.L309:
+			// @loc metrics.hydro:1700
 			r0 = 0
-			.L301:
+			.L303:
 		end
 		ret
 	end
@@ -17459,7 +17578,7 @@ end
 
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=hydro path=std/image/metrics.hydro ver=1.0.0 blake3=948c8a10db635a6f69e8669c043d3c0531e75ea27070a0de8c8e58e02a78f6da
+// @hydro-input kind=hydro path=std/image/metrics.hydro ver=1.0.0 blake3=04be6fc145311a66b22c4f5a9bd1a5c15cfb501d77baf313eff82f3d11cb50ac
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 // @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-provenance-end
