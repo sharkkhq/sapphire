@@ -1201,7 +1201,9 @@ else
 							t1 = wabi.EV_KEY
 							mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
 							t1:32 = mem32[stack + frame.wev + wl_abi.InputEvent.val]
-							if t1:32 ~= 0 then
+							if t1:32 == 2 then
+								t1 = wabi.EVF_REPEAT
+							elseif t1:32 ~= 0 then
 								t1 = wabi.EVF_PRESS
 							else
 								t1 = wabi.EVF_RELEASE
@@ -1248,16 +1250,18 @@ else
 							a0 = mem64[win + wabi.Window.queue_ptr]
 							addr_stack @a1, frame.ev
 							invoke evq_push
-							// Emit EV_TEXT on key press when scalar != 0
+							// Printable repeats follow the same layout and modifiers as presses.
 							t0:32 = mem32[stack + frame.ev + wabi.InputEvent.flags]
-							if t0:32 == wabi.EVF_PRESS then
+							if t0:32 ~= wabi.EVF_RELEASE then
 								t0:32 = mem32[stack + frame.ev + wabi.InputEvent.c]
 								if t0:32 ~= 0 then
 									t1 = wabi.EV_TEXT
 									mem32[stack + frame.ev + wabi.InputEvent.kind] = t1:32
-									t1 = 0
+									t1:32 = mem32[stack + frame.ev + wabi.InputEvent.flags]
+									t1:32 &= wabi.EVF_REPEAT
 									mem32[stack + frame.ev + wabi.InputEvent.flags] = t1:32
 									mem32[stack + frame.ev + wabi.InputEvent.a] = t0:32
+									t1 = 0
 									mem32[stack + frame.ev + wabi.InputEvent.c] = t1:32
 									a0 = mem64[win + wabi.Window.queue_ptr]
 									addr_stack @a1, frame.ev

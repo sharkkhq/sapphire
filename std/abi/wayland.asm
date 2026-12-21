@@ -290,7 +290,7 @@ WIN_OP_ACK_CONFIGURE  = 10       // ack pending Wayland xdg_surface.configure se
 
 // ---- Ordered Desktop InputEvent FIFO Types & Struct (24 bytes, layout=c) ----
 WIN_EV_NONE           = 0
-WIN_EV_KEY            = 1        // code=evdev, val=1(down)/0(up), mods=modmask, time=ms
+WIN_EV_KEY            = 1        // code=evdev, val=1(down)/0(up)/2(repeat), mods=modmask, time=ms
 WIN_EV_BUTTON         = 2        // code=btn_bit(1/2/4) or raw, val=1(down)/0(up), aux=x/y in x/y? -> mods=mods, time=ms
 WIN_EV_MOTION         = 3        // val=x, aux=y, mods=mods, time=ms
 WIN_EV_SCROLL         = 4        // code=axis(0=vert,1=horiz), val=signed_delta (24.8 fixed on WL, +/-256 step on X11)
