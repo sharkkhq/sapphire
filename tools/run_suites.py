@@ -132,6 +132,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-atomic", "bash tests/test_std_atomic.sh", 1.5),
         Suite("test-std-jit-slab", "bash tests/test_std_jit_slab.sh", 1.5),
         Suite("test-std-jit", "bash tests/test_std_jit.sh", 2.0),
+        Suite("test-std-code-scan", "bash tests/test_std_code_scan.sh", 3.0),
         Suite("test-std-parse-f64-exact", "bash tests/test_std_parse_f64_exact.sh", 2.0),
         Suite("test-std-time-calendar", "bash tests/test_std_time_calendar.sh", 2.0),
         Suite("test-std-time-date", "bash tests/test_std_time_date.sh", 1.5),

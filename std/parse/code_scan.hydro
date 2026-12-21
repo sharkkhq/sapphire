@@ -1,0 +1,1774 @@
+// std/parse/code_scan.hydro — Multi-Language Code Symbol Scanner & Compact Summarizer
+// Layer 1 freestanding: zero OS imports, zero heap, zero global mutable state, 0-byte import, pin-safe.
+
+module_version 1, 0, 0
+
+// ---- Language Constants ----
+
+export const LANG_UNKNOWN: u32 = 0
+export const LANG_C_CPP: u32 = 5
+export const LANG_PYTHON: u32 = 1
+export const LANG_HYDRO: u32 = 6
+export const LANG_RUST: u32 = 2
+export const LANG_SAPPHIRE: u32 = 7
+export const LANG_GO: u32 = 3
+export const LANG_MARKDOWN: u32 = 8
+export const LANG_JS_TS: u32 = 4
+export const LANG_SHELL: u32 = 9
+
+// ---- Symbol Kind & Flag Constants ----
+
+export const SYM_FUNC: u16 = 1
+export const SYM_FLAG_EXPORT: u16 = 1
+export const SYM_TYPE: u16 = 2
+export const SYM_FLAG_METHOD: u16 = 2
+export const SYM_HEADING: u16 = 3
+export const SYM_CONST: u16 = 4
+
+// ---- Public Structs (layout=c) ----
+
+export struct CodeSymbol
+	line: u32
+	kind: u16
+	flags: u16
+	name_off: u32
+	name_len: u32
+	sig_off: u32
+	sig_len: u32
+	parent_off: u32
+	parent_len: u32
+end
+const assert(sizeof(CodeSymbol) == 32)
+const assert(offsetof(CodeSymbol, kind) == 4)
+const assert(offsetof(CodeSymbol, flags) == 6)
+const assert(offsetof(CodeSymbol, name_off) == 8)
+const assert(offsetof(CodeSymbol, name_len) == 12)
+const assert(offsetof(CodeSymbol, sig_off) == 16)
+const assert(offsetof(CodeSymbol, sig_len) == 20)
+const assert(offsetof(CodeSymbol, parent_off) == 24)
+const assert(offsetof(CodeSymbol, parent_len) == 28)
+
+// ---- Private Scanner State ----
+
+struct ScanState
+	src: *const u8
+	src_len: usize
+	out: *CodeSymbol
+	max_out: usize
+	count: usize
+	line_start: u64
+	line_end: u64
+	trim_start: u64
+	trim_end: u64
+	indent: u64
+	line_no: u32
+	in_block_comment: u32
+	in_backtick: u32
+	parent_off: u32
+	parent_len: u32
+	parent_active: u32
+	fence_len: u32
+end
+
+struct FormatCtx
+	src: *const u8
+	src_len: u64
+	syms: *const CodeSymbol
+	sym_count: u64
+	dst: *u8
+	dst_cap: u64
+	written: u64
+	prev_p_off: u64
+	prev_p_len: u64
+	prev_off: u64
+	prev_len: u64
+	full: u32
+	_pad: u32
+end
+
+// ---- Packed Extension Tags (<= 8 bytes, little-endian lowercase) ----
+
+const EXT_PY: u64 = 0x7970 // "py"
+const EXT_PYI: u64 = 0x697970 // "pyi"
+const EXT_RS: u64 = 0x7372 // "rs"
+const EXT_GO: u64 = 0x6F67 // "go"
+const EXT_JS: u64 = 0x736A // "js"
+const EXT_MJS: u64 = 0x736A6D // "mjs"
+const EXT_CJS: u64 = 0x736A63 // "cjs"
+const EXT_JSX: u64 = 0x78736A // "jsx"
+const EXT_TS: u64 = 0x7374 // "ts"
+const EXT_MTS: u64 = 0x73746D // "mts"
+const EXT_CTS: u64 = 0x737463 // "cts"
+const EXT_TSX: u64 = 0x787374 // "tsx"
+const EXT_C: u64 = 0x63 // "c"
+const EXT_H: u64 = 0x68 // "h"
+const EXT_CC: u64 = 0x6363 // "cc"
+const EXT_CPP: u64 = 0x707063 // "cpp"
+const EXT_CXX: u64 = 0x787863 // "cxx"
+const EXT_HPP: u64 = 0x707068 // "hpp"
+const EXT_HH: u64 = 0x6868 // "hh"
+const EXT_HXX: u64 = 0x787868 // "hxx"
+const EXT_HYDRO: u64 = 0x6F72647968 // "hydro"
+const EXT_ASM: u64 = 0x6D7361 // "asm"
+const EXT_S: u64 = 0x73 // "s"
+const EXT_MD: u64 = 0x646D // "md"
+const EXT_MARKDOWN: u64 = 0x6E776F646B72616D // "markdown"
+const EXT_SH: u64 = 0x6873 // "sh"
+const EXT_BASH: u64 = 0x68736162 // "bash"
+const EXT_ZSH: u64 = 0x68737A // "zsh"
+
+// ---- Packed Keyword Tags (<= 8 bytes, exact case) ----
+
+const KW_DEF: u64 = 0x666564 // "def"
+const KW_CLASS: u64 = 0x7373616C63 // "class"
+const KW_ASYNC: u64 = 0x636E797361 // "async"
+const KW_PUB: u64 = 0x627570 // "pub"
+const KW_UNSAFE: u64 = 0x656661736E75 // "unsafe"
+const KW_CONST: u64 = 0x74736E6F63 // "const"
+const KW_EXTERN: u64 = 0x6E7265747865 // "extern"
+const KW_FN: u64 = 0x6E66 // "fn"
+const KW_STRUCT: u64 = 0x746375727473 // "struct"
+const KW_ENUM: u64 = 0x6D756E65 // "enum"
+const KW_TRAIT: u64 = 0x7469617274 // "trait"
+const KW_TYPE: u64 = 0x65707974 // "type"
+const KW_MOD: u64 = 0x646F6D // "mod"
+const KW_IMPL: u64 = 0x6C706D69 // "impl"
+const KW_FOR: u64 = 0x726F66 // "for"
+const KW_WHERE: u64 = 0x6572656877 // "where"
+const KW_FUNC: u64 = 0x636E7566 // "func"
+const KW_EXPORT: u64 = 0x74726F707865 // "export"
+const KW_DEFAULT: u64 = 0x746C7561666564 // "default"
+const KW_DECLARE: u64 = 0x6572616C636564 // "declare"
+const KW_ABSTRACT: u64 = 0x7463617274736261 // "abstract"
+const KW_FUNCTION: u64 = 0x6E6F6974636E7566 // "function"
+const KW_INTERFAC: u64 = 0x6361667265746E69 // "interfac"
+const KW_DEFINE: u64 = 0x656E69666564 // "define"
+const KW_UNION: u64 = 0x6E6F696E75 // "union"
+const KW_TYPEDEF: u64 = 0x66656465707974 // "typedef"
+const KW_IF: u64 = 0x6669 // "if"
+const KW_WHILE: u64 = 0x656C696877 // "while"
+const KW_SWITCH: u64 = 0x686374697773 // "switch"
+const KW_RETURN: u64 = 0x6E7275746572 // "return"
+const KW_SIZEOF: u64 = 0x666F657A6973 // "sizeof"
+const KW_ELSE: u64 = 0x65736C65 // "else"
+const KW_DO: u64 = 0x6F64 // "do"
+const KW_CASE: u64 = 0x65736163 // "case"
+const KW_CATCH: u64 = 0x6863746163 // "catch"
+const KW_MUT: u64 = 0x74756D // "mut"
+const KW_STATIC: u64 = 0x636974617473 // "static"
+const KW_GET: u64 = 0x746567 // "get"
+const KW_SET: u64 = 0x746573 // "set"
+const KW_NEW: u64 = 0x77656E // "new"
+const KW_SUPER: u64 = 0x7265707573 // "super"
+
+region text
+
+	// ---- Low-Level Memory & Character Helpers ----
+
+	function _read_u8(src: *const u8, off: u64): u8
+		local p: *const u8 = ((src as u64) + off) as *const u8
+		return p.*
+	end
+
+	function _write_u8(dst: *u8, off: u64, val: u8)
+		local p: *u8 = ((dst as u64) + off) as *u8
+		p.* = val
+	end
+
+	function _to_lower(b: u8): u8
+		if b >= 65 and b <= 90 then
+			return b + 32
+		end
+		return b
+	end
+
+	function _is_ws(b: u8): bool
+		return b == 32 or b == 9
+	end
+
+	function _is_ident_start(b: u8): bool
+		return (b >= 65 and b <= 90) or (b >= 97 and b <= 122) or b == 95
+	end
+
+	function _is_ident_char(b: u8): bool
+		return _is_ident_start(b) or (b >= 48 and b <= 57)
+	end
+
+	function _is_js_ident_start(b: u8): bool
+		return _is_ident_start(b) or b == 36
+	end
+
+	function _is_js_ident_char(b: u8): bool
+		return _is_ident_char(b) or b == 36
+	end
+
+	function _skip_ws(src: *const u8, pos: u64, end_pos: u64): u64
+		local p: u64 = pos
+		while p < end_pos do
+			if not _is_ws(_read_u8(src, p)) then
+				break
+			end
+			p = p + 1
+		end
+		return p
+	end
+
+	function _read_ident(src: *const u8, pos: u64, end_pos: u64): (u64, u64)
+		local start: u64 = _skip_ws(src, pos, end_pos)
+		if start >= end_pos then
+			return start, 0
+		end
+		if not _is_ident_start(_read_u8(src, start)) then
+			return start, 0
+		end
+		local p: u64 = start + 1
+		while p < end_pos do
+			if not _is_ident_char(_read_u8(src, p)) then
+				break
+			end
+			p = p + 1
+		end
+		return start, p - start
+	end
+
+	function _read_js_ident(src: *const u8, pos: u64, end_pos: u64): (u64, u64)
+		local start: u64 = _skip_ws(src, pos, end_pos)
+		if start >= end_pos then
+			return start, 0
+		end
+		if not _is_js_ident_start(_read_u8(src, start)) then
+			return start, 0
+		end
+		local p: u64 = start + 1
+		while p < end_pos do
+			if not _is_js_ident_char(_read_u8(src, p)) then
+				break
+			end
+			p = p + 1
+		end
+		return start, p - start
+	end
+
+	function _pack_exact(src: *const u8, off: u64, len: u64): u64
+		if len == 0 or len > 8 then
+			return 0
+		end
+		local acc: u64 = 0
+		local i: u64 = 0
+		while i < len do
+			local b: u64 = _read_u8(src, off + i) as u64
+			acc = acc | (b << (i * 8))
+			i = i + 1
+		end
+		return acc
+	end
+
+	function _is_kw_interface(src: *const u8, off: u64, len: u64): bool
+		if len ~= 9 then
+			return false
+		end
+		return _pack_exact(src, off, 8) == KW_INTERFAC and _read_u8(src, off + 8) == 101
+	end
+
+	function _skip_quoted_str(src: *const u8, pos: u64, end_pos: u64, quote: u8): u64
+		local p: u64 = pos + 1
+		while p < end_pos do
+			local b: u8 = _read_u8(src, p)
+			if b == 92 then
+				if p + 1 < end_pos then
+					p = p + 2
+				else
+					return end_pos
+				end
+			elseif b == quote then
+				return p + 1
+			else
+				p = p + 1
+			end
+		end
+		return end_pos
+	end
+
+	function _is_line_comment_slashes(src: *const u8, pos: u64, end_pos: u64): bool
+		if pos + 1 < end_pos then
+			return _read_u8(src, pos) == 47 and _read_u8(src, pos + 1) == 47
+		end
+		return false
+	end
+
+	function _emit_sym(st: *ScanState, kind: u16, flags: u16, name_off: u64, name_len: u64)
+		if name_len == 0 then
+			return
+		end
+		if name_off >= 0xFFFFFFFF or name_len >= 0xFFFFFFFF then
+			return
+		end
+		local sig_off: u64 = st.trim_start
+		local sig_len: u64 = st.trim_end - st.trim_start
+		if sig_off >= 0xFFFFFFFF or sig_len >= 0xFFFFFFFF then
+			return
+		end
+		local idx: usize = st.count
+		st.count = idx + 1
+		if st.out ~= nil and idx < st.max_out then
+			local dst: *CodeSymbol = ((st.out as u64) + (idx as u64) * 32) as *CodeSymbol
+			dst.line = st.line_no
+			dst.kind = kind
+			dst.flags = flags
+			dst.name_off = name_off as u32
+			dst.name_len = name_len as u32
+			dst.sig_off = sig_off as u32
+			dst.sig_len = sig_len as u32
+			if (flags & SYM_FLAG_METHOD) ~= 0 and st.parent_active ~= 0 then
+				dst.parent_off = st.parent_off
+				dst.parent_len = st.parent_len
+			else
+				dst.parent_off = 0
+				dst.parent_len = 0
+			end
+		end
+	end
+
+	function _set_parent(st: *ScanState, off: u64, len: u64)
+		if len > 0 and off < 0xFFFFFFFF and len < 0xFFFFFFFF then
+			st.parent_off = off as u32
+			st.parent_len = len as u32
+			st.parent_active = 1
+		end
+	end
+
+	function _clear_parent(st: *ScanState)
+		st.parent_off = 0
+		st.parent_len = 0
+		st.parent_active = 0
+	end
+
+	function _skip_block_comment_inline(src: *const u8, pos: u64, end_pos: u64): u64
+		local p: u64 = pos + 2
+		while p + 1 < end_pos do
+			if _read_u8(src, p) == 42 and _read_u8(src, p + 1) == 47 then
+				return p + 2
+			end
+			p = p + 1
+		end
+		return end_pos
+	end
+
+	// ---- C-Style Block Comment Tracker (Supports Nested for Rust & Backticks for Go/JS) ----
+
+	function _update_block_comment(st: *ScanState, nested: bool, allow_sq: bool, allow_bt: bool)
+		local src: *const u8 = st.src
+		local i: u64 = st.trim_start
+		local end_pos: u64 = st.trim_end
+		while i < end_pos do
+			local b: u8 = _read_u8(src, i)
+			if st.in_backtick ~= 0 then
+				if b == 96 then
+					st.in_backtick = 0
+				end
+				i = i + 1
+			elseif st.in_block_comment == 0 then
+				if b == 47 and i + 1 < end_pos then
+					local b2: u8 = _read_u8(src, i + 1)
+					if b2 == 47 then
+						return
+					elseif b2 == 42 then
+						st.in_block_comment = 1
+						i = i + 2
+						continue
+					end
+				elseif b == 34 then
+					i = _skip_quoted_str(src, i, end_pos, 34)
+					continue
+				elseif allow_sq and b == 39 then
+					i = _skip_quoted_str(src, i, end_pos, 39)
+					continue
+				elseif allow_bt and b == 96 then
+					st.in_backtick = 1
+					i = i + 1
+					continue
+				end
+				i = i + 1
+			else
+				if nested and b == 47 and i + 1 < end_pos and _read_u8(src, i + 1) == 42 then
+					st.in_block_comment = st.in_block_comment + 1
+					i = i + 2
+				elseif b == 42 and i + 1 < end_pos and _read_u8(src, i + 1) == 47 then
+					st.in_block_comment = st.in_block_comment - 1
+					i = i + 2
+				else
+					i = i + 1
+				end
+			end
+		end
+	end
+
+	// ---- Python Scanner ----
+
+	function _update_python_triple(st: *ScanState)
+		local src: *const u8 = st.src
+		local i: u64 = st.trim_start
+		local end_pos: u64 = st.trim_end
+		while i < end_pos do
+			local b: u8 = _read_u8(src, i)
+			if st.in_block_comment == 0 then
+				if b == 35 then
+					return
+				elseif b == 34 then
+					if i + 2 < end_pos and _read_u8(src, i + 1) == 34 and _read_u8(src, i + 2) == 34 then
+						st.in_block_comment = 2
+						i = i + 3
+					else
+						i = _skip_quoted_str(src, i, end_pos, 34)
+					end
+				elseif b == 39 then
+					if i + 2 < end_pos and _read_u8(src, i + 1) == 39 and _read_u8(src, i + 2) == 39 then
+						st.in_block_comment = 1
+						i = i + 3
+					else
+						i = _skip_quoted_str(src, i, end_pos, 39)
+					end
+				else
+					i = i + 1
+				end
+			else
+				local q: u8 = 34
+				if st.in_block_comment == 1 then
+					q = 39
+				end
+				if b == 92 then
+					if i + 1 < end_pos then
+						i = i + 2
+					else
+						return
+					end
+				elseif b == q and i + 2 < end_pos and _read_u8(src, i + 1) == q and _read_u8(src, i + 2) == q then
+					st.in_block_comment = 0
+					i = i + 3
+				else
+					i = i + 1
+				end
+			end
+		end
+	end
+
+	function _scan_python(st: *ScanState)
+		if st.in_block_comment ~= 0 then
+			_update_python_triple(st)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		local first_ch: u8 = _read_u8(src, st.trim_start)
+		if first_ch == 35 then
+			return
+		end
+		if st.indent == 0 then
+			_clear_parent(st)
+		end
+
+		local t_off, t_len = _read_ident(src, st.trim_start, st.trim_end)
+		if t_len > 0 then
+			local after: u64 = t_off + t_len
+			if after < st.trim_end and _is_ws(_read_u8(src, after)) then
+				local kw: u64 = _pack_exact(src, t_off, t_len)
+				if kw == KW_CLASS and st.indent == 0 then
+					local n_off, n_len = _read_ident(src, after, st.trim_end)
+					if n_len > 0 then
+						_emit_sym(st, SYM_TYPE, 0, n_off, n_len)
+						_set_parent(st, n_off, n_len)
+					end
+				elseif kw == KW_DEF then
+					local n_off, n_len = _read_ident(src, after, st.trim_end)
+					if n_len > 0 then
+						if st.indent == 0 then
+							_emit_sym(st, SYM_FUNC, 0, n_off, n_len)
+						elseif st.parent_active ~= 0 then
+							_emit_sym(st, SYM_FUNC, SYM_FLAG_METHOD, n_off, n_len)
+						end
+					end
+				elseif kw == KW_ASYNC then
+					local t2_off, t2_len = _read_ident(src, after, st.trim_end)
+					local after2: u64 = t2_off + t2_len
+					if t2_len == 3 and _pack_exact(src, t2_off, 3) == KW_DEF and after2 < st.trim_end and _is_ws(_read_u8(src, after2)) then
+						local n_off, n_len = _read_ident(src, after2, st.trim_end)
+						if n_len > 0 then
+							if st.indent == 0 then
+								_emit_sym(st, SYM_FUNC, 0, n_off, n_len)
+							elseif st.parent_active ~= 0 then
+								_emit_sym(st, SYM_FUNC, SYM_FLAG_METHOD, n_off, n_len)
+							end
+						end
+					end
+				end
+			end
+		end
+
+		_update_python_triple(st)
+	end
+
+	// ---- Rust Scanner ----
+
+	function _skip_balanced(src: *const u8, pos: u64, end_pos: u64, open_ch: u8, close_ch: u8): u64
+		if pos >= end_pos or _read_u8(src, pos) ~= open_ch then
+			return pos
+		end
+		local depth: u32 = 1
+		local p: u64 = pos + 1
+		while p < end_pos and depth > 0 do
+			local b: u8 = _read_u8(src, p)
+			if b == open_ch then
+				depth = depth + 1
+			elseif b == close_ch then
+				depth = depth - 1
+			end
+			p = p + 1
+		end
+		return p
+	end
+
+	function _rust_extract_impl_type(st: *ScanState, pos: u64)
+		local src: *const u8 = st.src
+		local end_pos: u64 = st.trim_end
+		local p: u64 = _skip_ws(src, pos, end_pos)
+		if p < end_pos and _read_u8(src, p) == 60 then
+			p = _skip_balanced(src, p, end_pos, 60, 62)
+			p = _skip_ws(src, p, end_pos)
+		end
+
+		// Scan for standalone `for` keyword before `{` or `where`
+		local scan: u64 = p
+		local type_pos: u64 = p
+		local depth_angle: u32 = 0
+		while scan < end_pos do
+			local b: u8 = _read_u8(src, scan)
+			if b == 60 then
+				depth_angle = depth_angle + 1
+				scan = scan + 1
+			elseif b == 62 then
+				if depth_angle > 0 then
+					depth_angle = depth_angle - 1
+				end
+				scan = scan + 1
+			elseif b == 123 and depth_angle == 0 then
+				break
+			elseif depth_angle == 0 and _is_ident_start(b) then
+				local w_off, w_len = _read_ident(src, scan, end_pos)
+				local w_kw: u64 = _pack_exact(src, w_off, w_len)
+				if w_kw == KW_FOR then
+					type_pos = _skip_ws(src, w_off + w_len, end_pos)
+					break
+				elseif w_kw == KW_WHERE then
+					break
+				end
+				scan = w_off + w_len
+			else
+				scan = scan + 1
+			end
+		end
+
+		// Extract last path segment identifier of the target type
+		local q: u64 = type_pos
+		local best_off: u64 = 0
+		local best_len: u64 = 0
+		while q < end_pos do
+			local b: u8 = _read_u8(src, q)
+			if b == 123 or b == 60 or b == 59 then
+				break
+			elseif b == 38 or b == 42 or b == 39 or _is_ws(b) then
+				if b == 39 then
+					q = q + 1
+					while q < end_pos and _is_ident_char(_read_u8(src, q)) do
+						q = q + 1
+					end
+				else
+					q = q + 1
+				end
+			elseif b == 58 then
+				q = q + 1
+			elseif _is_ident_start(b) then
+				local id_off, id_len = _read_ident(src, q, end_pos)
+				local id_kw: u64 = _pack_exact(src, id_off, id_len)
+				if id_kw == KW_WHERE then
+					break
+				end
+				if id_kw ~= KW_MUT then
+					best_off = id_off
+					best_len = id_len
+				end
+				q = id_off + id_len
+				local next_ws: u64 = _skip_ws(src, q, end_pos)
+				if next_ws < end_pos and _read_u8(src, next_ws) ~= 58 then
+					break
+				end
+			else
+				break
+			end
+		end
+
+		// If impl line closes itself on the same line (e.g. `impl Foo {}`), don't keep parent active
+		local has_close_brace: bool = false
+		local c: u64 = type_pos
+		while c < end_pos do
+			local cb: u8 = _read_u8(src, c)
+			if cb == 34 then
+				c = _skip_quoted_str(src, c, end_pos, 34)
+			elseif cb == 47 and c + 1 < end_pos then
+				local cb2: u8 = _read_u8(src, c + 1)
+				if cb2 == 47 then
+					break
+				elseif cb2 == 42 then
+					c = _skip_block_comment_inline(src, c, end_pos)
+				else
+					c = c + 1
+				end
+			elseif cb == 125 then
+				has_close_brace = true
+				break
+			else
+				c = c + 1
+			end
+		end
+		if best_len > 0 and not has_close_brace then
+			_set_parent(st, best_off, best_len)
+		end
+	end
+
+	function _scan_rust(st: *ScanState)
+		if st.in_block_comment > 0 then
+			_update_block_comment(st, true, false, false)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, true, false, false)
+			return
+		end
+		if st.indent == 0 and _read_u8(src, st.trim_start) == 125 then
+			_clear_parent(st)
+			_update_block_comment(st, true, false, false)
+			return
+		end
+
+		local p: u64 = st.trim_start
+		local end_pos: u64 = st.trim_end
+		local flags: u16 = 0
+
+		// Parse optional `pub[(...)]` and qualifiers
+		local steps: u32 = 0
+		while p < end_pos and steps < 8 do
+			steps = steps + 1
+			local t_off, t_len = _read_ident(src, p, end_pos)
+			if t_len == 0 then
+				break
+			end
+			local kw: u64 = _pack_exact(src, t_off, t_len)
+			local after: u64 = t_off + t_len
+			if kw == KW_PUB then
+				flags = flags | SYM_FLAG_EXPORT
+				p = _skip_ws(src, after, end_pos)
+				if p < end_pos and _read_u8(src, p) == 40 then
+					p = _skip_balanced(src, p, end_pos, 40, 41)
+					p = _skip_ws(src, p, end_pos)
+				end
+			elseif kw == KW_ASYNC or kw == KW_UNSAFE or kw == KW_CONST or kw == KW_DEFAULT then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					p = _skip_ws(src, after, end_pos)
+				else
+					break
+				end
+			elseif kw == KW_EXTERN then
+				p = _skip_ws(src, after, end_pos)
+				if p < end_pos and _read_u8(src, p) == 34 then
+					p = _skip_quoted_str(src, p, end_pos, 34)
+					p = _skip_ws(src, p, end_pos)
+				end
+			elseif kw == KW_FN then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_ident(src, after, end_pos)
+					if n_len > 0 then
+						if st.indent > 0 and st.parent_active ~= 0 then
+							flags = flags | SYM_FLAG_METHOD
+						end
+						_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+					end
+				end
+				break
+			elseif kw == KW_STRUCT or kw == KW_ENUM or kw == KW_TRAIT or kw == KW_TYPE or kw == KW_MOD then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_ident(src, after, end_pos)
+					if n_len > 0 then
+						_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+					end
+				end
+				break
+			elseif kw == KW_IMPL then
+				if after < end_pos and (_is_ws(_read_u8(src, after)) or _read_u8(src, after) == 60) then
+					_rust_extract_impl_type(st, after)
+				end
+				break
+			else
+				break
+			end
+		end
+
+		_update_block_comment(st, true, false, false)
+	end
+
+	// ---- Go Scanner ----
+
+	function _scan_go(st: *ScanState)
+		if st.in_block_comment > 0 or st.in_backtick ~= 0 then
+			_update_block_comment(st, false, true, true)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, false, true, true)
+			return
+		end
+
+		local end_pos: u64 = st.trim_end
+		local t_off, t_len = _read_ident(src, st.trim_start, end_pos)
+		if t_len == 4 then
+			local kw: u64 = _pack_exact(src, t_off, 4)
+			local after: u64 = t_off + 4
+			if after < end_pos and _is_ws(_read_u8(src, after)) then
+				local p: u64 = _skip_ws(src, after, end_pos)
+				if kw == KW_FUNC then
+					if p < end_pos and _read_u8(src, p) == 40 then
+						// Method receiver: func (r *Recv) Name(
+						local recv_end: u64 = _skip_balanced(src, p, end_pos, 40, 41)
+						local r_off: u64 = 0
+						local r_len: u64 = 0
+						local q: u64 = p + 1
+						local inner_end: u64 = recv_end
+						if inner_end > p + 1 then
+							inner_end = inner_end - 1
+						end
+						while q < inner_end do
+							local b: u8 = _read_u8(src, q)
+							if b == 91 then
+								break
+							elseif _is_ident_start(b) then
+								local id_off, id_len = _read_ident(src, q, inner_end)
+								r_off = id_off
+								r_len = id_len
+								q = id_off + id_len
+							else
+								q = q + 1
+							end
+						end
+						local n_off, n_len = _read_ident(src, recv_end, end_pos)
+						if n_len > 0 then
+							local flags: u16 = SYM_FLAG_METHOD
+							local c0: u8 = _read_u8(src, n_off)
+							if c0 >= 65 and c0 <= 90 then
+								flags = flags | SYM_FLAG_EXPORT
+							end
+							_set_parent(st, r_off, r_len)
+							_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+							_clear_parent(st)
+						end
+					else
+						local n_off, n_len = _read_ident(src, p, end_pos)
+						if n_len > 0 then
+							local flags: u16 = 0
+							local c0: u8 = _read_u8(src, n_off)
+							if c0 >= 65 and c0 <= 90 then
+								flags = SYM_FLAG_EXPORT
+							end
+							_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+						end
+					end
+				elseif kw == KW_TYPE then
+					local n_off, n_len = _read_ident(src, p, end_pos)
+					if n_len > 0 then
+						local flags: u16 = 0
+						local c0: u8 = _read_u8(src, n_off)
+						if c0 >= 65 and c0 <= 90 then
+							flags = SYM_FLAG_EXPORT
+						end
+						_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+					end
+				end
+			end
+		end
+
+		_update_block_comment(st, false, true, true)
+	end
+
+	// ---- JS / TS Scanner ----
+
+	function _is_js_non_method_kw(kw: u64): bool
+		return kw == KW_IF or kw == KW_FOR or kw == KW_WHILE or kw == KW_SWITCH or kw == KW_CATCH or kw == KW_RETURN or kw == KW_NEW or kw == KW_SUPER
+	end
+
+	function _try_js_method(st: *ScanState): bool
+		local src: *const u8 = st.src
+		local end_pos: u64 = st.trim_end
+		local p: u64 = st.trim_start
+		local steps: u32 = 0
+		while p < end_pos and steps < 4 do
+			local t_off, t_len = _read_js_ident(src, p, end_pos)
+			if t_len == 0 then
+				return false
+			end
+			local after: u64 = t_off + t_len
+			local kw: u64 = _pack_exact(src, t_off, t_len)
+			if (kw == KW_ASYNC or kw == KW_STATIC or kw == KW_GET or kw == KW_SET) and after < end_pos and _is_ws(_read_u8(src, after)) then
+				local p_next: u64 = _skip_ws(src, after, end_pos)
+				if p_next < end_pos and _is_js_ident_start(_read_u8(src, p_next)) then
+					p = p_next
+					steps = steps + 1
+					continue
+				end
+			end
+			if _is_js_non_method_kw(kw) then
+				return false
+			end
+			local q: u64 = _skip_ws(src, after, end_pos)
+			if q < end_pos and _read_u8(src, q) == 60 then
+				q = _skip_balanced(src, q, end_pos, 60, 62)
+				q = _skip_ws(src, q, end_pos)
+			end
+			if q >= end_pos or _read_u8(src, q) ~= 40 then
+				return false
+			end
+			local after_paren: u64 = _skip_balanced(src, q, end_pos, 40, 41)
+			local r: u64 = after_paren
+			while r < end_pos do
+				local b: u8 = _read_u8(src, r)
+				if b == 34 or b == 39 or b == 96 then
+					r = _skip_quoted_str(src, r, end_pos, b)
+				elseif b == 47 and r + 1 < end_pos then
+					local b2: u8 = _read_u8(src, r + 1)
+					if b2 == 47 then
+						return false
+					elseif b2 == 42 then
+						r = _skip_block_comment_inline(src, r, end_pos)
+					else
+						r = r + 1
+					end
+				elseif b == 123 then
+					_emit_sym(st, SYM_FUNC, SYM_FLAG_METHOD, t_off, t_len)
+					return true
+				else
+					r = r + 1
+				end
+			end
+			return false
+		end
+		return false
+	end
+
+	function _line_has_arrow_or_func(src: *const u8, pos: u64, end_pos: u64): bool
+		local p: u64 = _skip_ws(src, pos, end_pos)
+		while p + 1 < end_pos and _read_u8(src, p) == 47 and _read_u8(src, p + 1) == 42 do
+			p = _skip_block_comment_inline(src, p, end_pos)
+			p = _skip_ws(src, p, end_pos)
+		end
+		local t_off, t_len = _read_ident(src, p, end_pos)
+		if t_len > 0 then
+			local kw: u64 = _pack_exact(src, t_off, t_len)
+			if kw == KW_FUNCTION then
+				return true
+			elseif kw == KW_ASYNC then
+				local p2: u64 = _skip_ws(src, t_off + t_len, end_pos)
+				local t2_off, t2_len = _read_ident(src, p2, end_pos)
+				if t2_len == 8 and _pack_exact(src, t2_off, 8) == KW_FUNCTION then
+					return true
+				end
+			end
+		end
+		local i: u64 = p
+		while i < end_pos do
+			local b: u8 = _read_u8(src, i)
+			if b == 34 or b == 39 or b == 96 then
+				i = _skip_quoted_str(src, i, end_pos, b)
+			elseif b == 47 and i + 1 < end_pos then
+				local b2: u8 = _read_u8(src, i + 1)
+				if b2 == 47 then
+					return false
+				elseif b2 == 42 then
+					i = _skip_block_comment_inline(src, i, end_pos)
+				else
+					i = i + 1
+				end
+			elseif b == 61 and i + 1 < end_pos and _read_u8(src, i + 1) == 62 then
+				return true
+			else
+				i = i + 1
+			end
+		end
+		return false
+	end
+
+	function _scan_js_ts(st: *ScanState)
+		if st.in_block_comment > 0 or st.in_backtick ~= 0 then
+			_update_block_comment(st, false, true, true)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, false, true, true)
+			return
+		end
+		if st.indent == 0 and _read_u8(src, st.trim_start) == 125 then
+			_clear_parent(st)
+			_update_block_comment(st, false, true, true)
+			return
+		end
+		if st.indent > 0 and st.parent_active ~= 0 then
+			if _try_js_method(st) then
+				_update_block_comment(st, false, true, true)
+				return
+			end
+		end
+
+		local p: u64 = st.trim_start
+		local end_pos: u64 = st.trim_end
+		local flags: u16 = 0
+		local steps: u32 = 0
+		while p < end_pos and steps < 8 do
+			steps = steps + 1
+			local t_off, t_len = _read_ident(src, p, end_pos)
+			if t_len == 0 then
+				break
+			end
+			local after: u64 = t_off + t_len
+			local kw: u64 = _pack_exact(src, t_off, t_len)
+			if kw == KW_EXPORT then
+				flags = flags | SYM_FLAG_EXPORT
+				p = _skip_ws(src, after, end_pos)
+			elseif kw == KW_DEFAULT or kw == KW_DECLARE or kw == KW_ABSTRACT or kw == KW_ASYNC then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					p = _skip_ws(src, after, end_pos)
+				else
+					break
+				end
+			elseif kw == KW_FUNCTION then
+				local p2: u64 = _skip_ws(src, after, end_pos)
+				if p2 < end_pos and _read_u8(src, p2) == 42 then
+					p2 = _skip_ws(src, p2 + 1, end_pos)
+				end
+				local n_off, n_len = _read_js_ident(src, p2, end_pos)
+				if n_len > 0 then
+					_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+				end
+				break
+			elseif kw == KW_CLASS then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_js_ident(src, after, end_pos)
+					if n_len > 0 then
+						_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+						_set_parent(st, n_off, n_len)
+					end
+				end
+				break
+			elseif kw == KW_TYPE or kw == KW_ENUM or _is_kw_interface(src, t_off, t_len) then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_js_ident(src, after, end_pos)
+					if n_len > 0 then
+						_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+					end
+				end
+				break
+			elseif kw == KW_CONST then
+				if after < end_pos and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_js_ident(src, after, end_pos)
+					if n_len > 0 then
+						// Scan for `=` (not `==` or `=>`), skipping strings and comments
+						local eq_pos: u64 = n_off + n_len
+						local found_eq: bool = false
+						while eq_pos < end_pos do
+							local b: u8 = _read_u8(src, eq_pos)
+							if b == 34 or b == 39 or b == 96 then
+								eq_pos = _skip_quoted_str(src, eq_pos, end_pos, b)
+							elseif b == 47 and eq_pos + 1 < end_pos then
+								local b2: u8 = _read_u8(src, eq_pos + 1)
+								if b2 == 47 then
+									break
+								elseif b2 == 42 then
+									eq_pos = _skip_block_comment_inline(src, eq_pos, end_pos)
+								else
+									eq_pos = eq_pos + 1
+								end
+							elseif b == 61 then
+								local next_b: u8 = 0
+								if eq_pos + 1 < end_pos then
+									next_b = _read_u8(src, eq_pos + 1)
+								end
+								if next_b ~= 61 and next_b ~= 62 then
+									found_eq = true
+									eq_pos = eq_pos + 1
+									break
+								end
+								eq_pos = eq_pos + 2
+							else
+								eq_pos = eq_pos + 1
+							end
+						end
+						if found_eq and _line_has_arrow_or_func(src, eq_pos, end_pos) then
+							_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+						end
+					end
+				end
+				break
+			else
+				break
+			end
+		end
+
+		_update_block_comment(st, false, true, true)
+	end
+
+	// ---- C / C++ Scanner ----
+
+	function _is_c_ctrl_kw(kw: u64): bool
+		return kw == KW_IF or kw == KW_FOR or kw == KW_WHILE or kw == KW_SWITCH or kw == KW_RETURN or kw == KW_SIZEOF or kw == KW_ELSE or kw == KW_TYPEDEF or kw == KW_DO or kw == KW_CASE or kw == KW_CATCH or kw == KW_DEFAULT
+	end
+
+	function _strip_line_comment_end(src: *const u8, start: u64, end_pos: u64): u64
+		local i: u64 = start
+		while i < end_pos do
+			local b: u8 = _read_u8(src, i)
+			if b == 34 then
+				i = _skip_quoted_str(src, i, end_pos, 34)
+			elseif b == 47 and i + 1 < end_pos and _read_u8(src, i + 1) == 47 then
+				end_pos = i
+				break
+			else
+				i = i + 1
+			end
+		end
+		while end_pos > start and _is_ws(_read_u8(src, end_pos - 1)) do
+			end_pos = end_pos - 1
+		end
+		return end_pos
+	end
+
+	function _scan_c_cpp(st: *ScanState)
+		if st.in_block_comment > 0 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		local end_pos: u64 = st.trim_end
+		if _read_u8(src, st.trim_start) == 35 then
+			local p: u64 = _skip_ws(src, st.trim_start + 1, end_pos)
+			local d_off, d_len = _read_ident(src, p, end_pos)
+			if d_len == 6 and _pack_exact(src, d_off, 6) == KW_DEFINE then
+				local n_off, n_len = _read_ident(src, d_off + 6, end_pos)
+				if n_len > 0 and n_off + n_len < end_pos and _read_u8(src, n_off + n_len) == 40 then
+					_emit_sym(st, SYM_CONST, 0, n_off, n_len)
+				end
+			end
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		if st.indent ~= 0 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		local code_end: u64 = _strip_line_comment_end(src, st.trim_start, end_pos)
+		if code_end <= st.trim_start then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		local t_off, t_len = _read_ident(src, st.trim_start, code_end)
+		if t_len > 0 then
+			local kw: u64 = _pack_exact(src, t_off, t_len)
+			local after: u64 = t_off + t_len
+			if kw == KW_STRUCT or kw == KW_ENUM or kw == KW_UNION or kw == KW_CLASS then
+				if after < code_end and _is_ws(_read_u8(src, after)) then
+					local n_off, n_len = _read_ident(src, after, code_end)
+					if kw == KW_ENUM and n_len > 0 then
+						local n_kw: u64 = _pack_exact(src, n_off, n_len)
+						if (n_kw == KW_CLASS or n_kw == KW_STRUCT) and n_off + n_len < code_end and _is_ws(_read_u8(src, n_off + n_len)) then
+							local n2_off, n2_len = _read_ident(src, n_off + n_len, code_end)
+							n_off = n2_off
+							n_len = n2_len
+						end
+					end
+					if n_len > 0 then
+						local next_p: u64 = _skip_ws(src, n_off + n_len, code_end)
+						if next_p < code_end then
+							local nb: u8 = _read_u8(src, next_p)
+							if nb == 123 or nb == 58 then
+								_emit_sym(st, SYM_TYPE, 0, n_off, n_len)
+								_update_block_comment(st, false, true, false)
+								return
+							end
+						elseif _read_u8(src, code_end - 1) ~= 59 then
+							_emit_sym(st, SYM_TYPE, 0, n_off, n_len)
+							_update_block_comment(st, false, true, false)
+							return
+						end
+					end
+				end
+			elseif kw == KW_TYPEDEF then
+				if after < code_end and _is_ws(_read_u8(src, after)) then
+					local t2_off, t2_len = _read_ident(src, after, code_end)
+					local kw2: u64 = _pack_exact(src, t2_off, t2_len)
+					if kw2 == KW_STRUCT or kw2 == KW_ENUM or kw2 == KW_UNION then
+						if _read_u8(src, code_end - 1) == 59 then
+							// Walk backwards from `;` to extract alias name
+							local q: u64 = code_end - 1
+							while q > st.trim_start and _is_ws(_read_u8(src, q - 1)) do
+								q = q - 1
+							end
+							local id_end: u64 = q
+							while q > st.trim_start and _is_ident_char(_read_u8(src, q - 1)) do
+								q = q - 1
+							end
+							if id_end > q and _is_ident_start(_read_u8(src, q)) then
+								_emit_sym(st, SYM_TYPE, 0, q, id_end - q)
+							end
+						else
+							local n_off, n_len = _read_ident(src, t2_off + t2_len, code_end)
+							if n_len > 0 then
+								_emit_sym(st, SYM_TYPE, 0, n_off, n_len)
+							end
+						end
+					end
+				end
+				_update_block_comment(st, false, true, false)
+				return
+			elseif _is_c_ctrl_kw(kw) then
+				_update_block_comment(st, false, true, false)
+				return
+			end
+		end
+
+		// Top-level C/C++ function definition heuristic at col 0
+		local last_ch: u8 = _read_u8(src, code_end - 1)
+		if last_ch == 59 or last_ch == 44 or last_ch == 58 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		local paren_pos: u64 = 0
+		local has_paren: bool = false
+		local has_brace: bool = false
+		local i: u64 = st.trim_start
+		while i < code_end do
+			local b: u8 = _read_u8(src, i)
+			if b == 40 and not has_paren then
+				has_paren = true
+				paren_pos = i
+			elseif b == 123 then
+				has_brace = true
+			end
+			i = i + 1
+		end
+
+		if has_paren and (has_brace or last_ch == 41) then
+			local q: u64 = paren_pos
+			while q > st.trim_start and _is_ws(_read_u8(src, q - 1)) do
+				q = q - 1
+			end
+			local id_end: u64 = q
+			while q > st.trim_start and _is_ident_char(_read_u8(src, q - 1)) do
+				q = q - 1
+			end
+			local id_len: u64 = id_end - q
+			if id_len > 0 and _is_ident_start(_read_u8(src, q)) then
+				local n_kw: u64 = _pack_exact(src, q, id_len)
+				if not _is_c_ctrl_kw(n_kw) then
+					_emit_sym(st, SYM_FUNC, 0, q, id_len)
+				end
+			end
+		end
+
+		_update_block_comment(st, false, true, false)
+	end
+
+	// ---- Hydro Scanner ----
+
+	function _scan_hydro(st: *ScanState)
+		if st.in_block_comment > 0 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+
+		local p: u64 = st.trim_start
+		local end_pos: u64 = st.trim_end
+		local flags: u16 = 0
+		local t_off, t_len = _read_ident(src, p, end_pos)
+		if t_len == 0 then
+			_update_block_comment(st, false, true, false)
+			return
+		end
+		local kw: u64 = _pack_exact(src, t_off, t_len)
+		local after: u64 = t_off + t_len
+		if kw == KW_EXPORT and after < end_pos and _is_ws(_read_u8(src, after)) then
+			flags = SYM_FLAG_EXPORT
+			p = _skip_ws(src, after, end_pos)
+			if p < end_pos and _read_u8(src, p) == 34 then
+				p = _skip_quoted_str(src, p, end_pos, 34)
+				p = _skip_ws(src, p, end_pos)
+			end
+			local t2_off, t2_len = _read_ident(src, p, end_pos)
+			t_off = t2_off
+			t_len = t2_len
+			kw = _pack_exact(src, t_off, t_len)
+			after = t_off + t_len
+		end
+
+		if after < end_pos and _is_ws(_read_u8(src, after)) then
+			if kw == KW_FUNCTION then
+				local n_off, n_len = _read_ident(src, after, end_pos)
+				if n_len > 0 then
+					_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+				end
+			elseif kw == KW_STRUCT or kw == KW_ENUM then
+				local n_off, n_len = _read_ident(src, after, end_pos)
+				if n_len > 0 then
+					_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+				end
+			end
+		end
+
+		_update_block_comment(st, false, true, false)
+	end
+
+	// ---- Sapphire ASM Scanner ----
+
+	function _scan_sapphire(st: *ScanState)
+		if st.in_block_comment > 0 then
+			_update_block_comment(st, false, false, false)
+			return
+		end
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _is_line_comment_slashes(src, st.trim_start, st.trim_end) then
+			return
+		end
+		if st.trim_start + 1 < st.trim_end and _read_u8(src, st.trim_start) == 47 and _read_u8(src, st.trim_start + 1) == 42 then
+			_update_block_comment(st, false, false, false)
+			return
+		end
+
+		local end_pos: u64 = st.trim_end
+		local flags: u16 = 0
+		local t_off, t_len = _read_ident(src, st.trim_start, end_pos)
+		if t_len == 0 then
+			_update_block_comment(st, false, false, false)
+			return
+		end
+		local kw: u64 = _pack_exact(src, t_off, t_len)
+		local after: u64 = t_off + t_len
+		if kw == KW_EXPORT and after < end_pos and _is_ws(_read_u8(src, after)) then
+			flags = SYM_FLAG_EXPORT
+			local t2_off, t2_len = _read_ident(src, after, end_pos)
+			t_off = t2_off
+			t_len = t2_len
+			kw = _pack_exact(src, t_off, t_len)
+			after = t_off + t_len
+		end
+
+		if after < end_pos and _is_ws(_read_u8(src, after)) then
+			if kw == KW_FN then
+				local n_off, n_len = _read_ident(src, after, end_pos)
+				if n_len > 0 then
+					_emit_sym(st, SYM_FUNC, flags, n_off, n_len)
+				end
+			elseif kw == KW_STRUCT then
+				local n_off, n_len = _read_ident(src, after, end_pos)
+				if n_len > 0 then
+					_emit_sym(st, SYM_TYPE, flags, n_off, n_len)
+				end
+			end
+		end
+
+		_update_block_comment(st, false, false, false)
+	end
+
+	// ---- Markdown Scanner ----
+
+	function _scan_markdown(st: *ScanState)
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		local end_pos: u64 = st.trim_end
+		local b0: u8 = _read_u8(src, st.trim_start)
+
+		// Track fenced code blocks (``` and ~~~)
+		if b0 == 96 or b0 == 126 then
+			local cnt: u64 = 0
+			local p: u64 = st.trim_start
+			while p < end_pos and _read_u8(src, p) == b0 do
+				cnt = cnt + 1
+				p = p + 1
+			end
+			if cnt >= 3 then
+				local cnt32: u32 = 0xFFFFFFFF
+				if cnt < 0xFFFFFFFF then
+					cnt32 = cnt as u32
+				end
+				local fkind: u32 = 1
+				if b0 == 126 then
+					fkind = 2
+				end
+				if st.in_block_comment == 0 then
+					local valid_fence: bool = true
+					if b0 == 96 then
+						local q: u64 = p
+						while q < end_pos do
+							if _read_u8(src, q) == 96 then
+								valid_fence = false
+								break
+							end
+							q = q + 1
+						end
+					end
+					if valid_fence then
+						st.in_block_comment = fkind
+						st.fence_len = cnt32
+						return
+					end
+				elseif st.in_block_comment == fkind and cnt32 >= st.fence_len and p == end_pos then
+					st.in_block_comment = 0
+					st.fence_len = 0
+					return
+				end
+			end
+		end
+
+		if st.in_block_comment ~= 0 then
+			return
+		end
+
+		// Extract `# Heading` and `## Heading`
+		if b0 == 35 then
+			local hashes: u64 = 0
+			local p: u64 = st.trim_start
+			while p < end_pos and _read_u8(src, p) == 35 do
+				hashes = hashes + 1
+				p = p + 1
+			end
+			if (hashes == 1 or hashes == 2) and p < end_pos and _is_ws(_read_u8(src, p)) then
+				local h_start: u64 = _skip_ws(src, p, end_pos)
+				local h_end: u64 = end_pos
+				while h_end > h_start and _is_ws(_read_u8(src, h_end - 1)) do
+					h_end = h_end - 1
+				end
+				local h_trim: u64 = h_end
+				while h_trim > h_start and _read_u8(src, h_trim - 1) == 35 do
+					h_trim = h_trim - 1
+				end
+				if h_trim < h_end then
+					if h_trim == h_start or _is_ws(_read_u8(src, h_trim - 1)) then
+						h_end = h_trim
+						while h_end > h_start and _is_ws(_read_u8(src, h_end - 1)) do
+							h_end = h_end - 1
+						end
+					end
+				end
+				if h_end > h_start then
+					_emit_sym(st, SYM_HEADING, 0, h_start, h_end - h_start)
+				end
+			end
+		end
+	end
+
+	// ---- Shell Scanner ----
+
+	function _read_sh_ident(src: *const u8, pos: u64, end_pos: u64): (u64, u64)
+		local start: u64 = _skip_ws(src, pos, end_pos)
+		if start >= end_pos then
+			return start, 0
+		end
+		if not _is_ident_start(_read_u8(src, start)) then
+			return start, 0
+		end
+		local p: u64 = start + 1
+		while p < end_pos do
+			local b: u8 = _read_u8(src, p)
+			if not (_is_ident_char(b) or b == 45) then
+				break
+			end
+			p = p + 1
+		end
+		return start, p - start
+	end
+
+	function _scan_shell(st: *ScanState)
+		if st.trim_start >= st.trim_end then
+			return
+		end
+		local src: *const u8 = st.src
+		if _read_u8(src, st.trim_start) == 35 then
+			return
+		end
+
+		local end_pos: u64 = st.trim_end
+		local t_off, t_len = _read_sh_ident(src, st.trim_start, end_pos)
+		if t_len == 0 then
+			return
+		end
+		local after: u64 = t_off + t_len
+		if t_len == 8 and _pack_exact(src, t_off, 8) == KW_FUNCTION and after < end_pos and _is_ws(_read_u8(src, after)) then
+			local n_off, n_len = _read_sh_ident(src, after, end_pos)
+			if n_len > 0 then
+				_emit_sym(st, SYM_FUNC, 0, n_off, n_len)
+			end
+			return
+		end
+
+		// Match `name() {` or `name()`
+		local p: u64 = _skip_ws(src, after, end_pos)
+		if p < end_pos and _read_u8(src, p) == 40 then
+			p = _skip_ws(src, p + 1, end_pos)
+			if p < end_pos and _read_u8(src, p) == 41 then
+				p = _skip_ws(src, p + 1, end_pos)
+				if p == end_pos or _read_u8(src, p) == 123 then
+					_emit_sym(st, SYM_FUNC, 0, t_off, t_len)
+				end
+			end
+		end
+	end
+
+	// ---- Public API ----
+
+	export function detect_lang(path: *const u8, path_len: usize): u32
+		if path == nil or path_len == 0 then
+			return LANG_UNKNOWN
+		end
+		local len64: u64 = path_len as u64
+		local i: u64 = len64
+		local has_dot: bool = false
+		local dot_pos: u64 = 0
+		while i > 0 do
+			i = i - 1
+			local b: u8 = _read_u8(path, i)
+			if b == 47 or b == 92 then
+				break
+			end
+			if b == 46 then
+				has_dot = true
+				dot_pos = i
+				break
+			end
+		end
+		if not has_dot then
+			return LANG_UNKNOWN
+		end
+		local ext_start: u64 = dot_pos + 1
+		local ext_len: u64 = len64 - ext_start
+		if ext_len == 0 or ext_len > 8 then
+			return LANG_UNKNOWN
+		end
+
+		local tag: u64 = 0
+		local k: u64 = 0
+		while k < ext_len do
+			local ch: u8 = _to_lower(_read_u8(path, ext_start + k))
+			if ch == 0 then
+				return LANG_UNKNOWN
+			end
+			tag = tag | ((ch as u64) << (k * 8))
+			k = k + 1
+		end
+
+		if tag == EXT_PY or tag == EXT_PYI then
+			return LANG_PYTHON
+		elseif tag == EXT_RS then
+			return LANG_RUST
+		elseif tag == EXT_GO then
+			return LANG_GO
+		elseif tag == EXT_JS or tag == EXT_MJS or tag == EXT_CJS or tag == EXT_JSX or tag == EXT_TS or tag == EXT_MTS or tag == EXT_CTS or tag == EXT_TSX then
+			return LANG_JS_TS
+		elseif tag == EXT_C or tag == EXT_H or tag == EXT_CC or tag == EXT_CPP or tag == EXT_CXX or tag == EXT_HPP or tag == EXT_HH or tag == EXT_HXX then
+			return LANG_C_CPP
+		elseif tag == EXT_HYDRO then
+			return LANG_HYDRO
+		elseif tag == EXT_ASM or tag == EXT_S then
+			return LANG_SAPPHIRE
+		elseif tag == EXT_MD or tag == EXT_MARKDOWN then
+			return LANG_MARKDOWN
+		elseif tag == EXT_SH or tag == EXT_BASH or tag == EXT_ZSH then
+			return LANG_SHELL
+		end
+		return LANG_UNKNOWN
+	end
+
+	export function is_binary(src: *const u8, src_len: usize): bool
+		if src == nil or src_len == 0 then
+			return false
+		end
+		local limit: u64 = src_len as u64
+		if limit > 8192 then
+			limit = 8192
+		end
+		local i: u64 = 0
+		while i < limit do
+			if _read_u8(src, i) == 0 then
+				return true
+			end
+			i = i + 1
+		end
+		return false
+	end
+
+	export function scan_symbols(src: *const u8, src_len: usize, lang: u32, out: *CodeSymbol, max_out: usize): usize
+		if src == nil or src_len == 0 then
+			return 0
+		end
+		if lang == LANG_UNKNOWN or lang > LANG_SHELL then
+			return 0
+		end
+		if is_binary(src, src_len) then
+			return 0
+		end
+
+		local st: ScanState
+		st.src = src
+		st.src_len = src_len
+		st.out = out
+		st.max_out = max_out
+		st.count = 0
+		st.line_start = 0
+		st.line_end = 0
+		st.trim_start = 0
+		st.trim_end = 0
+		st.indent = 0
+		st.line_no = 1
+		st.in_block_comment = 0
+		st.in_backtick = 0
+		st.parent_off = 0
+		st.parent_len = 0
+		st.parent_active = 0
+		st.fence_len = 0
+
+		local pos: u64 = 0
+		local len64: u64 = src_len as u64
+		while pos < len64 do
+			local line_start: u64 = pos
+			while pos < len64 and _read_u8(src, pos) ~= 10 do
+				pos = pos + 1
+			end
+			local line_end: u64 = pos
+			if pos < len64 then
+				pos = pos + 1
+			end
+			if line_end > line_start and _read_u8(src, line_end - 1) == 13 then
+				line_end = line_end - 1
+			end
+
+			local trim_start: u64 = _skip_ws(src, line_start, line_end)
+			local trim_end: u64 = line_end
+			while trim_end > trim_start and _is_ws(_read_u8(src, trim_end - 1)) do
+				trim_end = trim_end - 1
+			end
+
+			st.line_start = line_start
+			st.line_end = line_end
+			st.trim_start = trim_start
+			st.trim_end = trim_end
+			st.indent = trim_start - line_start
+
+			if lang == LANG_PYTHON then
+				_scan_python(&st)
+			elseif lang == LANG_RUST then
+				_scan_rust(&st)
+			elseif lang == LANG_GO then
+				_scan_go(&st)
+			elseif lang == LANG_JS_TS then
+				_scan_js_ts(&st)
+			elseif lang == LANG_C_CPP then
+				_scan_c_cpp(&st)
+			elseif lang == LANG_HYDRO then
+				_scan_hydro(&st)
+			elseif lang == LANG_SAPPHIRE then
+				_scan_sapphire(&st)
+			elseif lang == LANG_MARKDOWN then
+				_scan_markdown(&st)
+			elseif lang == LANG_SHELL then
+				_scan_shell(&st)
+			end
+
+			if st.line_no < 0xFFFFFFFF then
+				st.line_no = st.line_no + 1
+			end
+		end
+
+		return st.count
+	end
+
+	// ---- Compact Summary Formatter ----
+
+	function _bytes_eq(src: *const u8, a_off: u64, b_off: u64, len: u64): bool
+		local i: u64 = 0
+		while i < len do
+			if _read_u8(src, a_off + i) ~= _read_u8(src, b_off + i) then
+				return false
+			end
+			i = i + 1
+		end
+		return true
+	end
+
+	function _copy_slice(dst: *u8, dst_off: u64, src: *const u8, src_off: u64, len: u64)
+		local i: u64 = 0
+		while i < len do
+			_write_u8(dst, dst_off + i, _read_u8(src, src_off + i))
+			i = i + 1
+		end
+	end
+
+	function _fmt_try_append(ctx: *FormatCtx, p_off: u64, p_len: u64, n_off: u64, n_len: u64)
+		if ctx.full ~= 0 then
+			return
+		end
+		if n_len == 0 or n_off > ctx.src_len or n_len > ctx.src_len - n_off then
+			return
+		end
+		if p_len > 0 then
+			if p_off > ctx.src_len or p_len > ctx.src_len - p_off then
+				p_len = 0
+			end
+		end
+
+		// Skip duplicate consecutive names (including Parent.name methods)
+		if ctx.prev_p_len == p_len and ctx.prev_len == n_len and n_len > 0 then
+			local same_parent: bool = true
+			if p_len > 0 then
+				same_parent = _bytes_eq(ctx.src, ctx.prev_p_off, p_off, p_len)
+			end
+			if same_parent and _bytes_eq(ctx.src, ctx.prev_off, n_off, n_len) then
+				return
+			end
+		end
+
+		local item_len: u64 = n_len
+		if p_len > 0 then
+			item_len = p_len + 1 + n_len
+		end
+		local sep_len: u64 = 0
+		if ctx.written > 0 then
+			sep_len = 2
+		end
+		local need: u64 = sep_len + item_len
+		if need > ctx.dst_cap - ctx.written then
+			ctx.full = 1
+			return
+		end
+
+		if sep_len == 2 then
+			_write_u8(ctx.dst, ctx.written, 44)
+			_write_u8(ctx.dst, ctx.written + 1, 32)
+			ctx.written = ctx.written + 2
+		end
+		if p_len > 0 then
+			_copy_slice(ctx.dst, ctx.written, ctx.src, p_off, p_len)
+			ctx.written = ctx.written + p_len
+			_write_u8(ctx.dst, ctx.written, 46)
+			ctx.written = ctx.written + 1
+		end
+		_copy_slice(ctx.dst, ctx.written, ctx.src, n_off, n_len)
+		ctx.written = ctx.written + n_len
+
+		ctx.prev_p_off = p_off
+		ctx.prev_p_len = p_len
+		ctx.prev_off = n_off
+		ctx.prev_len = n_len
+	end
+
+	export function format_compact_summary(src: *const u8, src_len: usize, syms: *const CodeSymbol, sym_count: usize, dst: *u8, dst_cap: usize): usize
+		if src == nil or src_len == 0 or syms == nil or sym_count == 0 or dst == nil or dst_cap == 0 then
+			return 0
+		end
+
+		local ctx: FormatCtx
+		ctx.src = src
+		ctx.src_len = src_len as u64
+		ctx.syms = syms
+		ctx.sym_count = sym_count as u64
+		ctx.dst = dst
+		ctx.dst_cap = dst_cap as u64
+		ctx.written = 0
+		ctx.prev_p_off = 0
+		ctx.prev_p_len = 0
+		ctx.prev_off = 0
+		ctx.prev_len = 0
+		ctx.full = 0
+		ctx._pad = 0
+
+		// Priority passes: 0=headings, 1=types, 2=top-level funcs, 3=methods, 4=consts
+		local pass: u32 = 0
+		while pass < 5 and ctx.full == 0 do
+			local i: u64 = 0
+			while i < ctx.sym_count and ctx.full == 0 do
+				local s: *const CodeSymbol = ((syms as u64) + i * 32) as *const CodeSymbol
+				local k: u16 = s.kind
+				local f: u16 = s.flags
+				if pass == 0 and k == SYM_HEADING then
+					_fmt_try_append(&ctx, 0, 0, s.sig_off as u64, s.sig_len as u64)
+				elseif pass == 1 and k == SYM_TYPE then
+					_fmt_try_append(&ctx, 0, 0, s.name_off as u64, s.name_len as u64)
+				elseif pass == 2 and k == SYM_FUNC and (f & SYM_FLAG_METHOD) == 0 then
+					_fmt_try_append(&ctx, 0, 0, s.name_off as u64, s.name_len as u64)
+				elseif pass == 3 and k == SYM_FUNC and (f & SYM_FLAG_METHOD) ~= 0 then
+					_fmt_try_append(&ctx, s.parent_off as u64, s.parent_len as u64, s.name_off as u64, s.name_len as u64)
+				elseif pass == 4 and k == SYM_CONST then
+					_fmt_try_append(&ctx, 0, 0, s.name_off as u64, s.name_len as u64)
+				end
+				i = i + 1
+			end
+			pass = pass + 1
+		end
+
+		return ctx.written as usize
+	end
+
+end
