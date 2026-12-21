@@ -44,8 +44,11 @@ struct HttpRequest
 	body_off:        u32        // +56
 	body_len:        u32        // +60
 	content_length:  u64        // +64
+	is_chunked:      u32        // +72  (1 if Transfer-Encoding: chunked)
+	_pad:            u32        // +76
 end
-assert HttpRequest.SIZE == 72
+assert HttpRequest.SIZE == 80
+assert HttpRequest.is_chunked == 72
 
 struct HttpResponse
 	status_code:     u32        // +0  (e.g. 200, 404, 500)
@@ -110,7 +113,7 @@ contract parse_request
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.ret0, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -120,7 +123,7 @@ contract parse_response
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, abi.ret0, flags
-	stack_max 128
+	stack_max 192
 	stack_net 0
 end
 
@@ -422,20 +425,24 @@ parse_request:
 		let buf @ abi.s0, blen @ abi.s1, req @ abi.s2
 		let hdr_end @ abi.s3, cur @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vstart: u64, nlen: u64, nstart: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vstart: u64, nlen: u64, nstart: u64, clen_seen: u64, te_seen: u64, is_10: u64), align 16
 			buf = buf_in
 			blen = len_in
 			req = req_in
 
-			// Zero HttpRequest (72 bytes = 9 qwords)
+			// Zero HttpRequest (80 bytes = 10 qwords)
 			t0 = 0
 			a3 = 0
-			while a3 <u 9 do
+			while a3 <u 10 do
 				mem64[req + a3 * 8] = t0
 				a3 += 1
 			end
 			t0 = 1
 			mem32[req + HttpRequest.keep_alive] = t0
+			t0 = 0
+			mem64[stack + frame.clen_seen] = t0
+			mem64[stack + frame.te_seen] = t0
+			mem64[stack + frame.is_10] = t0
 
 			// 1. Find "\r\n\r\n" header terminator
 			if blen <u 4 then
@@ -615,8 +622,11 @@ parse_request:
 			end
 			t0 = mem8[a4 + 7]
 			if t0 == '0' then
+				// HTTP/1.0 defaults to Connection: close unless keep-alive
 				t1 = 0
 				mem32[req + HttpRequest.keep_alive] = t1
+				t1 = 1
+				mem64[stack + frame.is_10] = t1
 			elseif t0 ~= '1' then
 				retv = HTTP_ERR
 				goto .done
@@ -636,18 +646,53 @@ parse_request:
 				if cur >=u a3 then
 					break
 				end
+				// Reject obs-fold continuation line (SP/HTAB at line start)
+				t0 = mem8[buf + cur]
+				if t0 == ' ' then
+					retv = HTTP_ERR
+					goto .done
+				end
+				if t0 == 9 then
+					retv = HTTP_ERR
+					goto .done
+				end
 				mem64[stack + frame.nstart] = cur
 				a5 = -1                     // colon_pos
-				movi @t1, 0x0a0d
 				while cur <u hdr_end do
-					t0 = mem16[buf + cur]
-					if t0 == t1 then
+					t0 = mem8[buf + cur]
+					if t0 == 13 then
+						// Strict CRLF: lone CR rejected
+						a4 = cur
+						a4 += 1
+						if a4 >=u hdr_end then
+							retv = HTTP_ERR
+							goto .done
+						end
+						t1 = mem8[buf + a4]
+						if t1 ~= 10 then
+							retv = HTTP_ERR
+							goto .done
+						end
 						break
 					end
+					if t0 == 10 then
+						// Bare LF rejected
+						retv = HTTP_ERR
+						goto .done
+					end
 					if a5 <s 0 then
-						t0 = mem8[buf + cur]
 						if t0 == ':' then
 							a5 = cur
+						else
+							// Reject SP/HTAB/control/DEL in header names
+							if t0 <=u 32 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							if t0 == 127 then
+								retv = HTTP_ERR
+								goto .done
+							end
 						end
 					end
 					cur += 1
@@ -657,6 +702,12 @@ parse_request:
 					goto .done
 				end
 				if a5 <s 0 then
+					retv = HTTP_ERR
+					goto .done
+				end
+				t1 = mem64[stack + frame.nstart]
+				if a5 == t1 then
+					// Empty header name (leading ':') rejected
 					retv = HTTP_ERR
 					goto .done
 				end
@@ -716,13 +767,25 @@ parse_request:
 						invoke _http_ieq
 						if retv ~= 0 then
 							a4 = mem64[stack + frame.vstart]
-							if a4 >=u cur then
+							a5 = cur
+							while a5 >u a4 do
+								t0 = a5
+								t0 -= 1
+								t1 = mem8[buf + t0]
+								if t1 ~= ' ' then
+									if t1 ~= 9 then
+										break
+									end
+								end
+								a5 -= 1
+							end
+							if a4 >=u a5 then
 								retv = HTTP_ERR
 								goto .done
 							end
 							a3 = 0              // acc
-							movi @a5, 0x10000000 // 256 MiB sanity cap
-							while a4 <u cur do
+							movi @a0, 0x10000000 // 256 MiB sanity cap
+							while a4 <u a5 do
 								t0 = mem8[buf + a4]
 								if t0 <u '0' then
 									retv = HTTP_ERR
@@ -737,13 +800,24 @@ parse_request:
 								t0 += a3
 								a3 <<= 2
 								a3 += t0
-								if a3 >u a5 then
+								if a3 >u a0 then
 									retv = HTTP_ERR
 									goto .done
 								end
 								a4 += 1
 							end
-							mem64[req + HttpRequest.content_length] = a3
+							t0 = mem64[stack + frame.clen_seen]
+							if t0 ~= 0 then
+								t1 = mem64[req + HttpRequest.content_length]
+								if t1 ~= a3 then
+									retv = HTTP_ERR
+									goto .done
+								end
+							else
+								t1 = 1
+								mem64[stack + frame.clen_seen] = t1
+								mem64[req + HttpRequest.content_length] = a3
+							end
 						end
 					when 12 then
 						// Content-Type
@@ -778,7 +852,19 @@ parse_request:
 						invoke _http_ieq
 						if retv ~= 0 then
 							a4 = mem64[stack + frame.vstart]
-							t0 = cur
+							a5 = cur
+							while a5 >u a4 do
+								t0 = a5
+								t0 -= 1
+								t1 = mem8[buf + t0]
+								if t1 ~= ' ' then
+									if t1 ~= 9 then
+										break
+									end
+								end
+								a5 -= 1
+							end
+							t0 = a5
 							t0 -= a4
 							if t0 == 5 then
 								a0 = buf
@@ -794,11 +880,92 @@ parse_request:
 									t0 = 0
 									mem32[req + HttpRequest.keep_alive] = t0
 								end
+							elseif t0 == 10 then
+								a0 = buf
+								a0 += a4
+								if_arch aarch64
+									addr @a1, _s_ka
+								elseif_arch x86
+									lea @a1, [rel _s_ka]
+								end
+								a2 = 10
+								invoke _http_ieq
+								if retv ~= 0 then
+									t0 = mem64[stack + frame.is_10]
+									if t0 ~= 0 then
+										t0 = 1
+										mem32[req + HttpRequest.keep_alive] = t0
+									end
+								end
 							end
+						end
+					when 17 then
+						// Transfer-Encoding (strictly "chunked" only)
+						a0 = buf
+						t0 = mem64[stack + frame.nstart]
+						a0 += t0
+						if_arch aarch64
+							addr @a1, _s_te
+						elseif_arch x86
+							lea @a1, [rel _s_te]
+						end
+						a2 = 17
+						invoke _http_ieq
+						if retv ~= 0 then
+							a4 = mem64[stack + frame.vstart]
+							a5 = cur
+							while a5 >u a4 do
+								t0 = a5
+								t0 -= 1
+								t1 = mem8[buf + t0]
+								if t1 ~= ' ' then
+									if t1 ~= 9 then
+										break
+									end
+								end
+								a5 -= 1
+							end
+							t0 = mem64[stack + frame.te_seen]
+							if t0 ~= 0 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							t1 = a5
+							t1 -= a4
+							if t1 ~= 7 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							a0 = buf
+							a0 += a4
+							if_arch aarch64
+								addr @a1, _s_chunked
+							elseif_arch x86
+								lea @a1, [rel _s_chunked]
+							end
+							a2 = 7
+							invoke _http_ieq
+							if retv == 0 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							t0 = 1
+							mem32[req + HttpRequest.is_chunked] = t0
+							mem64[stack + frame.te_seen] = t0
 						end
 				end
 
 				cur += 2                    // skip CRLF
+			end
+
+			// RFC 9112 §6.3: reject requests with both Content-Length and Transfer-Encoding
+			a3 = mem64[stack + frame.clen_seen]
+			if a3 ~= 0 then
+				t0 = mem32[req + HttpRequest.is_chunked]
+				if t0 ~= 0 then
+					retv = HTTP_ERR
+					goto .done
+				end
 			end
 
 			// 4. Verify body length against content_length
@@ -886,6 +1053,13 @@ parse_response:
 				retv = HTTP_ERR
 				goto .done
 			end
+			t0 = mem8[buf + 7]
+			if t0 ~= '0' then
+				if t0 ~= '1' then
+					retv = HTTP_ERR
+					goto .done
+				end
+			end
 			t0 = mem8[buf + 8]
 			if t0 ~= ' ' then
 				retv = HTTP_ERR
@@ -914,13 +1088,27 @@ parse_response:
 			end
 			mem32[resp + HttpResponse.status_code] = a3
 
-			// Advance past status line CRLF
+			// Advance past status line CRLF (strict CRLF, reject bare CR/LF)
 			cur = 12
-			movi @t1, 0x0a0d
 			while cur <u hdr_end do
-				t0 = mem16[buf + cur]
-				if t0 == t1 then
+				t0 = mem8[buf + cur]
+				if t0 == 13 then
+					a3 = cur
+					a3 += 1
+					if a3 >=u hdr_end then
+						retv = HTTP_ERR
+						goto .done
+					end
+					t1 = mem8[buf + a3]
+					if t1 ~= 10 then
+						retv = HTTP_ERR
+						goto .done
+					end
 					break
+				end
+				if t0 == 10 then
+					retv = HTTP_ERR
+					goto .done
 				end
 				cur += 1
 			end
@@ -937,18 +1125,53 @@ parse_response:
 				if cur >=u a3 then
 					break
 				end
+				// Reject obs-fold continuation line (SP/HTAB at line start)
+				t0 = mem8[buf + cur]
+				if t0 == ' ' then
+					retv = HTTP_ERR
+					goto .done
+				end
+				if t0 == 9 then
+					retv = HTTP_ERR
+					goto .done
+				end
 				mem64[stack + frame.nstart] = cur
 				a5 = -1
-				movi @t1, 0x0a0d
 				while cur <u hdr_end do
-					t0 = mem16[buf + cur]
-					if t0 == t1 then
+					t0 = mem8[buf + cur]
+					if t0 == 13 then
+						// Strict CRLF: lone CR rejected
+						a4 = cur
+						a4 += 1
+						if a4 >=u hdr_end then
+							retv = HTTP_ERR
+							goto .done
+						end
+						t1 = mem8[buf + a4]
+						if t1 ~= 10 then
+							retv = HTTP_ERR
+							goto .done
+						end
 						break
 					end
+					if t0 == 10 then
+						// Bare LF rejected
+						retv = HTTP_ERR
+						goto .done
+					end
 					if a5 <s 0 then
-						t0 = mem8[buf + cur]
 						if t0 == ':' then
 							a5 = cur
+						else
+							// Reject SP/HTAB/control/DEL in header names
+							if t0 <=u 32 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							if t0 == 127 then
+								retv = HTTP_ERR
+								goto .done
+							end
 						end
 					end
 					cur += 1
@@ -961,6 +1184,12 @@ parse_response:
 					retv = HTTP_ERR
 					goto .done
 				end
+				t1 = mem64[stack + frame.nstart]
+				if a5 == t1 then
+					// Empty header name (leading ':') rejected
+					retv = HTTP_ERR
+					goto .done
+				end
 
 				a3 = a5
 				t0 = mem64[stack + frame.nstart]
@@ -970,7 +1199,9 @@ parse_response:
 				while a4 <u cur do
 					t0 = mem8[buf + a4]
 					if t0 ~= ' ' then
-						break
+						if t0 ~= 9 then
+							break
+						end
 					end
 					a4 += 1
 				end
@@ -990,12 +1221,25 @@ parse_response:
 						invoke _http_ieq
 						if retv ~= 0 then
 							a4 = mem64[stack + frame.vstart]
-							if a4 >=u cur then
+							a5 = cur
+							while a5 >u a4 do
+								t0 = a5
+								t0 -= 1
+								t1 = mem8[buf + t0]
+								if t1 ~= ' ' then
+									if t1 ~= 9 then
+										break
+									end
+								end
+								a5 -= 1
+							end
+							if a4 >=u a5 then
 								retv = HTTP_ERR
 								goto .done
 							end
 							a3 = 0
-							while a4 <u cur do
+							movi @a0, 0x10000000 // 256 MiB sanity cap
+							while a4 <u a5 do
 								t0 = mem8[buf + a4]
 								if t0 <u '0' then
 									retv = HTTP_ERR
@@ -1010,11 +1254,24 @@ parse_response:
 								t0 += a3
 								a3 <<= 2
 								a3 += t0
+								if a3 >u a0 then
+									retv = HTTP_ERR
+									goto .done
+								end
 								a4 += 1
 							end
-							mem64[resp + HttpResponse.content_length] = a3
-							t0 = 1
-							mem32[resp + HttpResponse.has_clen] = t0
+							t0 = mem32[resp + HttpResponse.has_clen]
+							if t0 ~= 0 then
+								t1 = mem64[resp + HttpResponse.content_length]
+								if t1 ~= a3 then
+									retv = HTTP_ERR
+									goto .done
+								end
+							else
+								mem64[resp + HttpResponse.content_length] = a3
+								t0 = 1
+								mem32[resp + HttpResponse.has_clen] = t0
+							end
 						end
 					when 17 then
 						a0 = buf
@@ -1028,12 +1285,59 @@ parse_response:
 						a2 = 17
 						invoke _http_ieq
 						if retv ~= 0 then
+							a4 = mem64[stack + frame.vstart]
+							a5 = cur
+							while a5 >u a4 do
+								t0 = a5
+								t0 -= 1
+								t1 = mem8[buf + t0]
+								if t1 ~= ' ' then
+									if t1 ~= 9 then
+										break
+									end
+								end
+								a5 -= 1
+							end
+							t0 = mem32[resp + HttpResponse.is_chunked]
+							if t0 ~= 0 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							t1 = a5
+							t1 -= a4
+							if t1 ~= 7 then
+								retv = HTTP_ERR
+								goto .done
+							end
+							a0 = buf
+							a0 += a4
+							if_arch aarch64
+								addr @a1, _s_chunked
+							elseif_arch x86
+								lea @a1, [rel _s_chunked]
+							end
+							a2 = 7
+							invoke _http_ieq
+							if retv == 0 then
+								retv = HTTP_ERR
+								goto .done
+							end
 							t0 = 1
 							mem32[resp + HttpResponse.is_chunked] = t0
 						end
 				end
 
 				cur += 2
+			end
+
+			// RFC 9112 §6.3: reject responses with both Content-Length and Transfer-Encoding
+			t0 = mem32[resp + HttpResponse.has_clen]
+			if t0 ~= 0 then
+				t1 = mem32[resp + HttpResponse.is_chunked]
+				if t1 ~= 0 then
+					retv = HTTP_ERR
+					goto .done
+				end
 			end
 
 			mem32[resp + HttpResponse.body_off] = hdr_end
@@ -1063,6 +1367,7 @@ build_response:
 		let retv @ abi.ret0
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1
 		let out_s @ abi.s0, cap_s @ abi.s1, status_s @ abi.s2, pos_s @ abi.s3
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(s_ctype: u64, s_body: u64, s_blen: u64, pad0: u64), align 16
@@ -1072,6 +1377,35 @@ build_response:
 			mem64[stack + frame.s_ctype] = a3
 			mem64[stack + frame.s_body] = a4
 			mem64[stack + frame.s_blen] = a5
+
+			// Reject NULL output or CRLF injection in Content-Type
+			if out_s == 0 then
+				goto .fail
+			end
+			t1 = mem64[stack + frame.s_ctype]
+			if t1 == 0 then
+				goto .fail
+			end
+			while t1 == t1 do
+				t0 = mem8[t1]
+				if t0 == 0 then
+					break
+				end
+				if t0 == 13 then
+					goto .fail
+				end
+				if t0 == 10 then
+					goto .fail
+				end
+				t1 += 1
+			end
+			t0 = mem64[stack + frame.s_blen]
+			if t0 ~= 0 then
+				t1 = mem64[stack + frame.s_body]
+				if t1 == 0 then
+					goto .fail
+				end
+			end
 
 			// "HTTP/1.1 "
 			a0 = out_s
@@ -1237,6 +1571,62 @@ build_request:
 			mem64[stack + frame.s_host] = a3
 			mem64[stack + frame.s_path] = a4
 			mem64[stack + frame.s_body] = a5
+
+			// Reject NULL output or CRLF injection in method/host/path
+			if out_s == 0 then
+				goto .fail
+			end
+			if a2 == 0 then
+				goto .fail
+			end
+			t1 = a2
+			while t1 == t1 do
+				t0 = mem8[t1]
+				if t0 == 0 then
+					break
+				end
+				if t0 == 13 then
+					goto .fail
+				end
+				if t0 == 10 then
+					goto .fail
+				end
+				t1 += 1
+			end
+			t1 = mem64[stack + frame.s_host]
+			if t1 == 0 then
+				goto .fail
+			end
+			while t1 == t1 do
+				t0 = mem8[t1]
+				if t0 == 0 then
+					break
+				end
+				if t0 == 13 then
+					goto .fail
+				end
+				if t0 == 10 then
+					goto .fail
+				end
+				t1 += 1
+			end
+			t1 = mem64[stack + frame.s_path]
+			if t1 == 0 then
+				goto .fail
+			end
+			while t1 == t1 do
+				t0 = mem8[t1]
+				if t0 == 0 then
+					break
+				end
+				if t0 == 13 then
+					goto .fail
+				end
+				if t0 == 10 then
+					goto .fail
+				end
+				t1 += 1
+			end
 
 			// Compute body_len if body != NULL
 			blen_s = 0
@@ -1470,6 +1860,15 @@ find_header:
 						if colon <s 0 then
 							colon = pos
 						end
+					else
+						if colon <s 0 then
+							if t0 == 32 then
+								goto .miss      // reject SP before ':'
+							end
+							if t0 == 9 then
+								goto .miss      // reject HTAB before ':'
+							end
+						end
 					end
 					pos += 1
 				end
@@ -1484,6 +1883,9 @@ find_header:
 				end
 				if colon <s 0 then
 					goto .miss              // malformed header line without ':'
+				end
+				if colon == lstart then
+					goto .miss              // reject empty header name
 				end
 
 				t0 = colon
@@ -1874,6 +2276,8 @@ _s_ctype:   byte "content-type"
 _s_conn:    byte "connection"
 _s_close:   byte "close"
 _s_te:      byte "transfer-encoding"
+_s_ka:      byte "keep-alive"
+_s_chunked: byte "chunked"
 _s_h11:     byte "HTTP/1.1 ", 0
 _s_r_ok:    byte " OK", 13, 10, 0
 _s_r_bad:   byte " Bad Request", 13, 10, 0

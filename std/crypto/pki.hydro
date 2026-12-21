@@ -1,0 +1,1252 @@
+// std/crypto/pki.hydro — Layer 1: Freestanding Dual-Arch Native OpenSSL-Free PKI Generator
+// Dependencies: Layer 1 only (codec, ed25519, p256, sha256).
+// Zero OS imports, zero syscalls, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import. Generates Ed25519 & NIST P-256 keys, PKCS#8 private keys,
+// SPKI public keys, PKCS#10 CSRs, and RFC 5280 X.509 v3 certificates (DER + PEM).
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+import "std/enc/codec.asm" as codec
+import "std/crypto/ed25519.asm" as ed25519
+import "std/crypto/p256.asm" as p256
+import "std/crypto/sha256.asm" as sha256
+
+export const KEY_ED25519: u32 = 1
+export const KEY_P256: u32 = 2
+
+// Internal OID / algorithm identifiers
+const OID_ID_ED25519: u32 = 1
+const OID_ID_EC_PUBKEY: u32 = 2
+const OID_ID_P256: u32 = 3
+const OID_ID_ECDSA_SHA256: u32 = 4
+const OID_ID_CN: u32 = 5
+const OID_ID_BC: u32 = 6
+const OID_ID_KU: u32 = 7
+const OID_ID_EKU: u32 = 8
+const OID_ID_SAN: u32 = 9
+const OID_ID_SERVER_AUTH: u32 = 10
+const OID_ID_CLIENT_AUTH: u32 = 11
+
+export struct CertParams
+	serial:          u64
+	not_before:      i64
+	not_after:       i64
+	subject_cn:      *const u8
+	subject_cn_len:  usize
+	issuer_cn:       *const u8
+	issuer_cn_len:   usize
+	san_dns:         *const u8
+	san_dns_len:     usize
+	san_ip4:         u32
+	has_san_ip4:     u8
+	is_ca:           u8
+	has_pathlen:     u8
+	pathlen:         u8
+	key_type:        u32
+	issuer_key_type: u32
+	subject_pub:     *const u8
+	issuer_priv32:   *const u8
+	issuer_pub:      *const u8
+end
+const assert(sizeof(CertParams) == 112)
+
+region text
+
+function _pki_cptr_add(p: *const u8, off: usize): *const u8
+	return ((p as u64) + (off as u64)) as *const u8
+end
+
+function _pki_put_byte(dst: *u8, cap: usize, pos: usize, v: u8): isize
+	if pos >= cap then
+		return -1
+	end
+	dst[pos] = v
+	return (pos + 1) as isize
+end
+
+function _pki_put_bytes(dst: *u8, cap: usize, pos: usize, src: *const u8, n: usize): isize
+	if n == 0 then
+		return pos as isize
+	end
+	if src == 0 as *const u8 then
+		return -1
+	end
+	if pos > cap then
+		return -1
+	end
+	if n > (cap - pos) then
+		return -1
+	end
+	local i: usize = 0
+	while i < n do
+		dst[pos + i] = src[i]
+		i += 1
+	end
+	return (pos + n) as isize
+end
+
+// Append NUL-terminated string to dst at pos -> new pos or -1
+function _pki_put_cstr(dst: *u8, cap: usize, pos: usize, s: *const u8): isize
+	if s == 0 as *const u8 then
+		return -1
+	end
+	local p: usize = pos
+	local i: usize = 0
+	while s[i] ~= 0 do
+		if p >= cap then
+			return -1
+		end
+		dst[p] = s[i]
+		p += 1
+		i += 1
+	end
+	return p as isize
+end
+
+// Append DER TLV (tag + minimal length + value) at pos -> new pos or -1
+function _pki_put_tlv(dst: *u8, cap: usize, pos: usize, tag: u8, val: *const u8, vlen: usize): isize
+	local r: isize = _pki_put_byte(dst, cap, pos, tag)
+	if r < 0 then
+		return -1
+	end
+	local q: usize = r as usize
+	if vlen < 128 then
+		r = _pki_put_byte(dst, cap, q, vlen as u8)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+	elseif vlen <= 255 then
+		r = _pki_put_byte(dst, cap, q, 0x81)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+		r = _pki_put_byte(dst, cap, q, vlen as u8)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+	elseif vlen <= 65535 then
+		r = _pki_put_byte(dst, cap, q, 0x82)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+		r = _pki_put_byte(dst, cap, q, ((vlen >> 8) & 0xFF) as u8)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+		r = _pki_put_byte(dst, cap, q, (vlen & 0xFF) as u8)
+		if r < 0 then
+			return -1
+		end
+		q = r as usize
+	else
+		return -1
+	end
+	return _pki_put_bytes(dst, cap, q, val, vlen)
+end
+
+// Write raw OID value bytes for kind into out[0..16) -> length or 0
+function _pki_oid(kind: u32, out: *u8): usize
+	if kind == OID_ID_ED25519 then
+		out[0] = 0x2B
+		out[1] = 0x65
+		out[2] = 0x70
+		return 3
+	elseif kind == OID_ID_EC_PUBKEY then
+		out[0] = 0x2A
+		out[1] = 0x86
+		out[2] = 0x48
+		out[3] = 0xCE
+		out[4] = 0x3D
+		out[5] = 0x02
+		out[6] = 0x01
+		return 7
+	elseif kind == OID_ID_P256 then
+		out[0] = 0x2A
+		out[1] = 0x86
+		out[2] = 0x48
+		out[3] = 0xCE
+		out[4] = 0x3D
+		out[5] = 0x03
+		out[6] = 0x01
+		out[7] = 0x07
+		return 8
+	elseif kind == OID_ID_ECDSA_SHA256 then
+		out[0] = 0x2A
+		out[1] = 0x86
+		out[2] = 0x48
+		out[3] = 0xCE
+		out[4] = 0x3D
+		out[5] = 0x04
+		out[6] = 0x03
+		out[7] = 0x02
+		return 8
+	elseif kind == OID_ID_CN then
+		out[0] = 0x55
+		out[1] = 0x04
+		out[2] = 0x03
+		return 3
+	elseif kind == OID_ID_BC then
+		out[0] = 0x55
+		out[1] = 0x1D
+		out[2] = 0x13
+		return 3
+	elseif kind == OID_ID_KU then
+		out[0] = 0x55
+		out[1] = 0x1D
+		out[2] = 0x0F
+		return 3
+	elseif kind == OID_ID_EKU then
+		out[0] = 0x55
+		out[1] = 0x1D
+		out[2] = 0x25
+		return 3
+	elseif kind == OID_ID_SAN then
+		out[0] = 0x55
+		out[1] = 0x1D
+		out[2] = 0x11
+		return 3
+	elseif kind == OID_ID_SERVER_AUTH then
+		out[0] = 0x2B
+		out[1] = 0x06
+		out[2] = 0x01
+		out[3] = 0x05
+		out[4] = 0x05
+		out[5] = 0x07
+		out[6] = 0x03
+		out[7] = 0x01
+		return 8
+	elseif kind == OID_ID_CLIENT_AUTH then
+		out[0] = 0x2B
+		out[1] = 0x06
+		out[2] = 0x01
+		out[3] = 0x05
+		out[4] = 0x05
+		out[5] = 0x07
+		out[6] = 0x03
+		out[7] = 0x02
+		return 8
+	end
+	return 0
+end
+
+function _pki_put_oid_tlv(dst: *u8, cap: usize, pos: usize, kind: u32): isize
+	local tmp: [16]u8
+	local n: usize = _pki_oid(kind, &tmp[0])
+	if n == 0 then
+		return -1
+	end
+	return _pki_put_tlv(dst, cap, pos, 0x06, &tmp[0], n)
+end
+
+// Minimal positive DER INTEGER from u64
+function _pki_put_int_u64(dst: *u8, cap: usize, pos: usize, val: u64): isize
+	local raw: [10]u8
+	raw[0] = 0
+	raw[1] = ((val >> 56) & 0xFF) as u8
+	raw[2] = ((val >> 48) & 0xFF) as u8
+	raw[3] = ((val >> 40) & 0xFF) as u8
+	raw[4] = ((val >> 32) & 0xFF) as u8
+	raw[5] = ((val >> 24) & 0xFF) as u8
+	raw[6] = ((val >> 16) & 0xFF) as u8
+	raw[7] = ((val >> 8) & 0xFF) as u8
+	raw[8] = (val & 0xFF) as u8
+	raw[9] = 0
+	local start: usize = 1
+	while start < 9 do
+		if raw[start] ~= 0 then
+			break
+		end
+		start += 1
+	end
+	if start == 9 then
+		raw[8] = 0
+		return _pki_put_tlv(dst, cap, pos, 0x02, &raw[8], 1)
+	end
+	if (raw[start] & 0x80) ~= 0 then
+		start -= 1
+		raw[start] = 0
+	end
+	local n: usize = 9 - start
+	return _pki_put_tlv(dst, cap, pos, 0x02, &raw[start], n)
+end
+
+// Minimal positive DER INTEGER from 32-byte big-endian unsigned value
+function _pki_put_int_be32(dst: *u8, cap: usize, pos: usize, src: *const u8): isize
+	local start: usize = 0
+	while start < 32 do
+		if src[start] ~= 0 then
+			break
+		end
+		start += 1
+	end
+	if start == 32 then
+		local zero: [1]u8
+		zero[0] = 0
+		return _pki_put_tlv(dst, cap, pos, 0x02, &zero[0], 1)
+	end
+	local b0: u8 = src[start]
+	if (b0 & 0x80) ~= 0 then
+		local tmp: [34]u8
+		tmp[0] = 0
+		local r: isize = _pki_put_bytes(&tmp[0], 34, 1, _pki_cptr_add(src, start), 32 - start)
+		if r < 0 then
+			return -1
+		end
+		local n: usize = r as usize
+		return _pki_put_tlv(dst, cap, pos, 0x02, &tmp[0], n)
+	end
+	return _pki_put_tlv(dst, cap, pos, 0x02, _pki_cptr_add(src, start), 32 - start)
+end
+
+// Append 2 decimal ASCII digits
+function _pki_put_2dig(out: *u8, pos: usize, v: u64)
+	out[pos] = (48 + ((v / 10) % 10)) as u8
+	out[pos + 1] = (48 + (v % 10)) as u8
+end
+
+// DER UTCTime / GeneralizedTime from Unix epoch seconds
+function _pki_put_time(dst: *u8, cap: usize, pos: usize, ts: i64): isize
+	if ts < 0 then
+		return -1
+	end
+	local u: u64 = ts as u64
+	local days: u64 = u / 86400
+	local rem: u64 = u % 86400
+	local hr: u64 = rem / 3600
+	local mi: u64 = (rem % 3600) / 60
+	local sc: u64 = rem % 60
+	local z: u64 = days + 719468
+	local era: u64 = z / 146097
+	local doe: u64 = z - era * 146097
+	local yoe: u64 = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365
+	local y: u64 = yoe + era * 400
+	local doy: u64 = doe - (365 * yoe + yoe / 4 - yoe / 100)
+	local mp: u64 = (5 * doy + 2) / 153
+	local d: u64 = doy - (153 * mp + 2) / 5 + 1
+	local m: u64 = mp + 3
+	if mp >= 10 then
+		m = mp - 9
+	end
+	if m <= 2 then
+		y += 1
+	end
+
+	local tmp: [15]u8
+	if (y >= 1950) and (y <= 2049) then
+		local yy: u64 = y % 100
+		_pki_put_2dig(&tmp[0], 0, yy)
+		_pki_put_2dig(&tmp[0], 2, m)
+		_pki_put_2dig(&tmp[0], 4, d)
+		_pki_put_2dig(&tmp[0], 6, hr)
+		_pki_put_2dig(&tmp[0], 8, mi)
+		_pki_put_2dig(&tmp[0], 10, sc)
+		tmp[12] = 0x5A
+		return _pki_put_tlv(dst, cap, pos, 0x17, &tmp[0], 13)
+	end
+	tmp[0] = (48 + ((y / 1000) % 10)) as u8
+	tmp[1] = (48 + ((y / 100) % 10)) as u8
+	tmp[2] = (48 + ((y / 10) % 10)) as u8
+	tmp[3] = (48 + (y % 10)) as u8
+	_pki_put_2dig(&tmp[0], 4, m)
+	_pki_put_2dig(&tmp[0], 6, d)
+	_pki_put_2dig(&tmp[0], 8, hr)
+	_pki_put_2dig(&tmp[0], 10, mi)
+	_pki_put_2dig(&tmp[0], 12, sc)
+	tmp[14] = 0x5A
+	return _pki_put_tlv(dst, cap, pos, 0x18, &tmp[0], 15)
+end
+
+function _pki_build_name(cn: *const u8, cn_len: usize, out: *u8, cap: usize): isize
+	if cn_len == 0 then
+		return _pki_put_tlv(out, cap, 0, 0x30, 0 as *const u8, 0)
+	end
+	if cn == 0 as *const u8 then
+		return -1
+	end
+	local atv_body: [512]u8
+	local p: usize = 0
+	local r: isize = _pki_put_oid_tlv(&atv_body[0], 512, p, OID_ID_CN)
+	if r < 0 then
+		return -1
+	end
+	p = r as usize
+	r = _pki_put_tlv(&atv_body[0], 512, p, 0x0C, cn, cn_len)
+	if r < 0 then
+		return -1
+	end
+	p = r as usize
+	local atv: [512]u8
+	r = _pki_put_tlv(&atv[0], 512, 0, 0x30, &atv_body[0], p)
+	if r < 0 then
+		return -1
+	end
+	local atv_len: usize = r as usize
+	local set: [512]u8
+	r = _pki_put_tlv(&set[0], 512, 0, 0x31, &atv[0], atv_len)
+	if r < 0 then
+		return -1
+	end
+	local set_len: usize = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &set[0], set_len)
+end
+
+function _pki_build_spki(key_type: u32, pub_ptr: *const u8, out: *u8, cap: usize): isize
+	if pub_ptr == 0 as *const u8 then
+		return -1
+	end
+	local alg_body: [48]u8
+	local apos: usize = 0
+	local r: isize = -1
+	if key_type == KEY_ED25519 then
+		r = _pki_put_oid_tlv(&alg_body[0], 48, 0, OID_ID_ED25519)
+	elseif key_type == KEY_P256 then
+		r = _pki_put_oid_tlv(&alg_body[0], 48, 0, OID_ID_EC_PUBKEY)
+		if r >= 0 then
+			apos = r as usize
+			r = _pki_put_oid_tlv(&alg_body[0], 48, apos, OID_ID_P256)
+		end
+	else
+		return -1
+	end
+	if r < 0 then
+		return -1
+	end
+	apos = r as usize
+	local alg: [64]u8
+	r = _pki_put_tlv(&alg[0], 64, 0, 0x30, &alg_body[0], apos)
+	if r < 0 then
+		return -1
+	end
+	local alg_len: usize = r as usize
+
+	local body: [256]u8
+	local pos: usize = 0
+	r = _pki_put_bytes(&body[0], 256, pos, &alg[0], alg_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	local plen: usize = 32
+	if key_type == KEY_P256 then
+		plen = 65
+	end
+	local bits: [68]u8
+	bits[0] = 0
+	r = _pki_put_bytes(&bits[0], 68, 1, pub_ptr, plen)
+	if r < 0 then
+		return -1
+	end
+	local bits_len: usize = r as usize
+	r = _pki_put_tlv(&body[0], 256, pos, 0x03, &bits[0], bits_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &body[0], pos)
+end
+
+function _pki_build_sig_alg(key_type: u32, out: *u8, cap: usize): isize
+	local body: [32]u8
+	local r: isize = -1
+	if key_type == KEY_ED25519 then
+		r = _pki_put_oid_tlv(&body[0], 32, 0, OID_ID_ED25519)
+	elseif key_type == KEY_P256 then
+		r = _pki_put_oid_tlv(&body[0], 32, 0, OID_ID_ECDSA_SHA256)
+	else
+		return -1
+	end
+	if r < 0 then
+		return -1
+	end
+	local blen: usize = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &body[0], blen)
+end
+
+function _pki_build_validity(nb: i64, na: i64, out: *u8, cap: usize): isize
+	local body: [64]u8
+	local pos: usize = 0
+	local r: isize = _pki_put_time(&body[0], 64, pos, nb)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_time(&body[0], 64, pos, na)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &body[0], pos)
+end
+
+function _pki_build_extension(oid_kind: u32, critical: bool, val: *const u8, val_len: usize, out: *u8, cap: usize): isize
+	local body: [1024]u8
+	local pos: usize = 0
+	local r: isize = _pki_put_oid_tlv(&body[0], 1024, 0, oid_kind)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	if critical then
+		r = _pki_put_byte(&body[0], 1024, pos, 0x01)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_byte(&body[0], 1024, pos, 0x01)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_byte(&body[0], 1024, pos, 0xFF)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+	end
+	r = _pki_put_tlv(&body[0], 1024, pos, 0x04, val, val_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &body[0], pos)
+end
+
+function _pki_build_ext_bc(is_ca: u8, has_pathlen: u8, pathlen: u8, out: *u8, cap: usize): isize
+	local val: [32]u8
+	local vpos: usize = 0
+	local r: isize = -1
+	if is_ca ~= 0 then
+		val[0] = 0x01
+		val[1] = 0x01
+		val[2] = 0xFF
+		vpos = 3
+		if has_pathlen ~= 0 then
+			r = _pki_put_int_u64(&val[0], 32, vpos, pathlen as u64)
+			if r < 0 then
+				return -1
+			end
+			vpos = r as usize
+		end
+	end
+	local seq: [48]u8
+	r = _pki_put_tlv(&seq[0], 48, 0, 0x30, &val[0], vpos)
+	if r < 0 then
+		return -1
+	end
+	local seq_len: usize = r as usize
+	return _pki_build_extension(OID_ID_BC, true, &seq[0], seq_len, out, cap)
+end
+
+function _pki_build_ext_ku(is_ca: u8, out: *u8, cap: usize): isize
+	local bits_content: [2]u8
+	if is_ca ~= 0 then
+		bits_content[0] = 1
+		bits_content[1] = 0x06
+	else
+		bits_content[0] = 7
+		bits_content[1] = 0x80
+	end
+	local bit_tlv: [8]u8
+	local r: isize = _pki_put_tlv(&bit_tlv[0], 8, 0, 0x03, &bits_content[0], 2)
+	if r < 0 then
+		return -1
+	end
+	local blen: usize = r as usize
+	return _pki_build_extension(OID_ID_KU, true, &bit_tlv[0], blen, out, cap)
+end
+
+function _pki_build_ext_eku(out: *u8, cap: usize): isize
+	local body: [64]u8
+	local pos: usize = 0
+	local r: isize = _pki_put_oid_tlv(&body[0], 64, pos, OID_ID_SERVER_AUTH)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_oid_tlv(&body[0], 64, pos, OID_ID_CLIENT_AUTH)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	local seq: [80]u8
+	r = _pki_put_tlv(&seq[0], 80, 0, 0x30, &body[0], pos)
+	if r < 0 then
+		return -1
+	end
+	local seq_len: usize = r as usize
+	return _pki_build_extension(OID_ID_EKU, false, &seq[0], seq_len, out, cap)
+end
+
+function _pki_build_ext_san(dns: *const u8, dns_len: usize, ip4: u32, has_ip4: u8, out: *u8, cap: usize): isize
+	local body: [512]u8
+	local pos: usize = 0
+	local r: isize = -1
+	if dns_len > 0 then
+		if dns == 0 as *const u8 then
+			return -1
+		end
+		r = _pki_put_tlv(&body[0], 512, pos, 0x82, dns, dns_len)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+	end
+	if has_ip4 ~= 0 then
+		local ip: [4]u8
+		ip[0] = ((ip4 >> 24) & 0xFF) as u8
+		ip[1] = ((ip4 >> 16) & 0xFF) as u8
+		ip[2] = ((ip4 >> 8) & 0xFF) as u8
+		ip[3] = (ip4 & 0xFF) as u8
+		r = _pki_put_tlv(&body[0], 512, pos, 0x87, &ip[0], 4)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+	end
+	local seq: [560]u8
+	r = _pki_put_tlv(&seq[0], 560, 0, 0x30, &body[0], pos)
+	if r < 0 then
+		return -1
+	end
+	local seq_len: usize = r as usize
+	return _pki_build_extension(OID_ID_SAN, false, &seq[0], seq_len, out, cap)
+end
+
+function _pki_build_extensions(p: *const CertParams, out: *u8, cap: usize): isize
+	local exts: [1024]u8
+	local pos: usize = 0
+	local r: isize = _pki_build_ext_bc(p.is_ca, p.has_pathlen, p.pathlen, &exts[pos], 1024 - pos)
+	if r < 0 then
+		return -1
+	end
+	pos += r as usize
+	if pos >= 1024 then
+		return -1
+	end
+	r = _pki_build_ext_ku(p.is_ca, &exts[pos], 1024 - pos)
+	if r < 0 then
+		return -1
+	end
+	pos += r as usize
+	if p.is_ca == 0 then
+		if pos >= 1024 then
+			return -1
+		end
+		r = _pki_build_ext_eku(&exts[pos], 1024 - pos)
+		if r < 0 then
+			return -1
+		end
+		pos += r as usize
+	end
+	if (p.san_dns_len > 0) or (p.has_san_ip4 ~= 0) then
+		if pos >= 1024 then
+			return -1
+		end
+		r = _pki_build_ext_san(p.san_dns, p.san_dns_len, p.san_ip4, p.has_san_ip4, &exts[pos], 1024 - pos)
+		if r < 0 then
+			return -1
+		end
+		pos += r as usize
+	end
+	return _pki_put_tlv(out, cap, 0, 0x30, &exts[0], pos)
+end
+
+// Encode raw ECDSA (r||s) into DER SEQUENCE { INTEGER r, INTEGER s }
+function _pki_encode_ecdsa_der(raw64: *const u8, out: *u8, cap: usize): isize
+	local body: [80]u8
+	local pos: usize = 0
+	local r: isize = _pki_put_int_be32(&body[0], 80, pos, raw64)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_int_be32(&body[0], 80, pos, _pki_cptr_add(raw64, 32))
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(out, cap, 0, 0x30, &body[0], pos)
+end
+
+// Sign message with issuer key; Ed25519 writes raw 64B, P-256 writes DER ECDSA sig.
+function _pki_sign(key_type: u32, priv32: *const u8, pub_ptr: *const u8, msg: *const u8, msg_len: usize, out: *u8, out_cap: usize): isize
+	if priv32 == 0 as *const u8 then
+		return -1
+	end
+	if key_type == KEY_ED25519 then
+		local derived_pub: [32]u8
+		local use_pub: *const u8 = pub_ptr
+		if use_pub == 0 as *const u8 then
+			ed25519.pubkey(&derived_pub[0], priv32)
+			use_pub = &derived_pub[0]
+		end
+		local sp: ed25519.SignParams
+		sp.sig = out as u64
+		sp.msg = msg as u64
+		sp.msg_len = msg_len as u64
+		sp.seed = priv32 as u64
+		sp.pub = use_pub as u64
+		ed25519.sign(&sp)
+		return 64
+	elseif key_type == KEY_P256 then
+		local hash: [32]u8
+		sha256.hash(msg, msg_len, &hash[0])
+		local raw: [64]u8
+		local k: [32]u8
+		local ctr: u32 = 0
+		while ctr < 1024 do
+			local cb: [68]u8
+			local i: usize = 0
+			while i < 32 do
+				cb[i] = priv32[i]
+				cb[32 + i] = hash[i]
+				i += 1
+			end
+			cb[64] = (ctr & 0xFF) as u8
+			cb[65] = ((ctr >> 8) & 0xFF) as u8
+			cb[66] = ((ctr >> 16) & 0xFF) as u8
+			cb[67] = ((ctr >> 24) & 0xFF) as u8
+			sha256.hash(&cb[0], 68, &k[0])
+			local si: usize = 0
+			while si < 68 do
+				cb[si] = 0
+				si += 1
+			end
+			if p256.sign_k(&raw[0], &hash[0], priv32, &k[0]) then
+				si = 0
+				while si < 32 do
+					k[si] = 0
+					si += 1
+				end
+				return _pki_encode_ecdsa_der(&raw[0], out, out_cap)
+			end
+			si = 0
+			while si < 32 do
+				k[si] = 0
+				si += 1
+			end
+			ctr += 1
+		end
+		return -1
+	end
+	return -1
+end
+
+// Key generation
+
+export function keygen_ed25519(seed32: *const u8, pub32: *u8)
+	if seed32 == 0 as *const u8 then
+		return
+	end
+	if pub32 == 0 as *u8 then
+		return
+	end
+	ed25519.pubkey(pub32, seed32)
+end
+
+export function keygen_p256(priv32: *const u8, pub65: *u8): bool
+	if priv32 == 0 as *const u8 then
+		return false
+	end
+	if pub65 == 0 as *u8 then
+		return false
+	end
+	return p256.pubkey(pub65, priv32)
+end
+
+// DER encoders
+
+export function encode_spki_der(key_type: u32, pub_ptr: *const u8, dst: *u8, cap: usize): isize
+	if dst == 0 as *u8 then
+		return -1
+	end
+	return _pki_build_spki(key_type, pub_ptr, dst, cap)
+end
+
+export function encode_pkcs8_der(key_type: u32, priv32: *const u8, pub_ptr: *const u8, dst: *u8, cap: usize): isize
+	if priv32 == 0 as *const u8 then
+		return -1
+	end
+	if dst == 0 as *u8 then
+		return -1
+	end
+	local r: isize = -1
+	if key_type == KEY_ED25519 then
+		local alg_body: [24]u8
+		r = _pki_put_oid_tlv(&alg_body[0], 24, 0, OID_ID_ED25519)
+		if r < 0 then
+			return -1
+		end
+		local alg_blen: usize = r as usize
+		local alg: [32]u8
+		r = _pki_put_tlv(&alg[0], 32, 0, 0x30, &alg_body[0], alg_blen)
+		if r < 0 then
+			return -1
+		end
+		local alg_len: usize = r as usize
+		local inner: [48]u8
+		r = _pki_put_tlv(&inner[0], 48, 0, 0x04, priv32, 32)
+		if r < 0 then
+			return -1
+		end
+		local inner_len: usize = r as usize
+		local body: [128]u8
+		local pos: usize = 0
+		r = _pki_put_int_u64(&body[0], 128, pos, 0)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_bytes(&body[0], 128, pos, &alg[0], alg_len)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_tlv(&body[0], 128, pos, 0x04, &inner[0], inner_len)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		return _pki_put_tlv(dst, cap, 0, 0x30, &body[0], pos)
+	elseif key_type == KEY_P256 then
+		local ec_body: [256]u8
+		local pos: usize = 0
+		r = _pki_put_int_u64(&ec_body[0], 256, pos, 1)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_tlv(&ec_body[0], 256, pos, 0x04, priv32, 32)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		if pub_ptr ~= 0 as *const u8 then
+			local bits: [70]u8
+			bits[0] = 0
+			r = _pki_put_bytes(&bits[0], 70, 1, pub_ptr, 65)
+			if r < 0 then
+				return -1
+			end
+			local bits_len: usize = r as usize
+			local bit_tlv: [80]u8
+			r = _pki_put_tlv(&bit_tlv[0], 80, 0, 0x03, &bits[0], bits_len)
+			if r < 0 then
+				return -1
+			end
+			local bit_tlv_len: usize = r as usize
+			r = _pki_put_tlv(&ec_body[0], 256, pos, 0xA1, &bit_tlv[0], bit_tlv_len)
+			if r < 0 then
+				return -1
+			end
+			pos = r as usize
+		end
+		local ec_seq: [320]u8
+		r = _pki_put_tlv(&ec_seq[0], 320, 0, 0x30, &ec_body[0], pos)
+		if r < 0 then
+			return -1
+		end
+		local ec_len: usize = r as usize
+
+		local alg_body: [48]u8
+		local apos: usize = 0
+		r = _pki_put_oid_tlv(&alg_body[0], 48, 0, OID_ID_EC_PUBKEY)
+		if r < 0 then
+			return -1
+		end
+		apos = r as usize
+		r = _pki_put_oid_tlv(&alg_body[0], 48, apos, OID_ID_P256)
+		if r < 0 then
+			return -1
+		end
+		apos = r as usize
+		local alg: [64]u8
+		r = _pki_put_tlv(&alg[0], 64, 0, 0x30, &alg_body[0], apos)
+		if r < 0 then
+			return -1
+		end
+		local alg_len: usize = r as usize
+
+		local body: [512]u8
+		pos = 0
+		r = _pki_put_int_u64(&body[0], 512, pos, 0)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_bytes(&body[0], 512, pos, &alg[0], alg_len)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_tlv(&body[0], 512, pos, 0x04, &ec_seq[0], ec_len)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		return _pki_put_tlv(dst, cap, 0, 0x30, &body[0], pos)
+	end
+	return -1
+end
+
+// PEM encoder: 64-char wrapped Base64 with BEGIN/END markers
+export function encode_pem(label_cstr: *const u8, der: *const u8, der_len: usize, dst: *u8, cap: usize): isize
+	if label_cstr == 0 as *const u8 then
+		return -1
+	end
+	if dst == 0 as *u8 then
+		return -1
+	end
+	if der == 0 as *const u8 then
+		if der_len ~= 0 then
+			return -1
+		end
+	end
+	local pos: usize = 0
+	local r: isize = _pki_put_cstr(dst, cap, pos, "-----BEGIN ")
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_cstr(dst, cap, pos, label_cstr)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_cstr(dst, cap, pos, "-----\n")
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+
+	local b64: [64]u8
+	local off: usize = 0
+	while off < der_len do
+		local chunk: usize = der_len - off
+		if chunk > 48 then
+			chunk = 48
+		end
+		local bn, bok = codec.base64_encode(_pki_cptr_add(der, off), chunk, &b64[0], 64)
+		if not bok then
+			return -1
+		end
+		r = _pki_put_bytes(dst, cap, pos, &b64[0], bn)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		r = _pki_put_byte(dst, cap, pos, 0x0A)
+		if r < 0 then
+			return -1
+		end
+		pos = r as usize
+		off += chunk
+	end
+
+	r = _pki_put_cstr(dst, cap, pos, "-----END ")
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_cstr(dst, cap, pos, label_cstr)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_cstr(dst, cap, pos, "-----\n")
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return pos as isize
+end
+
+// X.509 v3 certificate DER encoder + signer
+export function sign_cert_der(params: *const CertParams, dst: *u8, cap: usize): isize
+	if params == 0 as *const CertParams then
+		return -1
+	end
+	if dst == 0 as *u8 then
+		return -1
+	end
+	if params.serial == 0 then
+		return -1
+	end
+	if (params.key_type ~= KEY_ED25519) and (params.key_type ~= KEY_P256) then
+		return -1
+	end
+	if (params.issuer_key_type ~= KEY_ED25519) and (params.issuer_key_type ~= KEY_P256) then
+		return -1
+	end
+
+	local iname: [512]u8
+	local r: isize = _pki_build_name(params.issuer_cn, params.issuer_cn_len, &iname[0], 512)
+	if r < 0 then
+		return -1
+	end
+	local iname_len: usize = r as usize
+
+	local sname: [512]u8
+	r = _pki_build_name(params.subject_cn, params.subject_cn_len, &sname[0], 512)
+	if r < 0 then
+		return -1
+	end
+	local sname_len: usize = r as usize
+
+	local spki: [256]u8
+	r = _pki_build_spki(params.key_type, params.subject_pub, &spki[0], 256)
+	if r < 0 then
+		return -1
+	end
+	local spki_len: usize = r as usize
+
+	local validity: [64]u8
+	r = _pki_build_validity(params.not_before, params.not_after, &validity[0], 64)
+	if r < 0 then
+		return -1
+	end
+	local validity_len: usize = r as usize
+
+	local ext_seq: [1024]u8
+	r = _pki_build_extensions(params, &ext_seq[0], 1024)
+	if r < 0 then
+		return -1
+	end
+	local ext_seq_len: usize = r as usize
+	local ext_a3: [1100]u8
+	r = _pki_put_tlv(&ext_a3[0], 1100, 0, 0xA3, &ext_seq[0], ext_seq_len)
+	if r < 0 then
+		return -1
+	end
+	local ext_a3_len: usize = r as usize
+
+	local alg: [32]u8
+	r = _pki_build_sig_alg(params.issuer_key_type, &alg[0], 32)
+	if r < 0 then
+		return -1
+	end
+	local alg_len: usize = r as usize
+
+	local vint: [8]u8
+	r = _pki_put_int_u64(&vint[0], 8, 0, 2)
+	if r < 0 then
+		return -1
+	end
+	local vint_len: usize = r as usize
+	local vexp: [12]u8
+	r = _pki_put_tlv(&vexp[0], 12, 0, 0xA0, &vint[0], vint_len)
+	if r < 0 then
+		return -1
+	end
+	local vexp_len: usize = r as usize
+
+	local tbs_body: [2048]u8
+	local pos: usize = 0
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &vexp[0], vexp_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_int_u64(&tbs_body[0], 2048, pos, params.serial)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &alg[0], alg_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &iname[0], iname_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &validity[0], validity_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &sname[0], sname_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &spki[0], spki_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&tbs_body[0], 2048, pos, &ext_a3[0], ext_a3_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+
+	local tbs: [2100]u8
+	r = _pki_put_tlv(&tbs[0], 2100, 0, 0x30, &tbs_body[0], pos)
+	if r < 0 then
+		return -1
+	end
+	local tbs_len: usize = r as usize
+
+	local sig: [160]u8
+	r = _pki_sign(params.issuer_key_type, params.issuer_priv32, params.issuer_pub, &tbs[0], tbs_len, &sig[0], 160)
+	if r <= 0 then
+		return -1
+	end
+	local sig_len: usize = r as usize
+
+	local sig_bits: [160]u8
+	sig_bits[0] = 0
+	r = _pki_put_bytes(&sig_bits[0], 160, 1, &sig[0], sig_len)
+	if r < 0 then
+		return -1
+	end
+	local sig_bits_len: usize = r as usize
+	local sig_tlv: [180]u8
+	r = _pki_put_tlv(&sig_tlv[0], 180, 0, 0x03, &sig_bits[0], sig_bits_len)
+	if r < 0 then
+		return -1
+	end
+	local sig_tlv_len: usize = r as usize
+
+	local cert_body: [2500]u8
+	pos = 0
+	r = _pki_put_bytes(&cert_body[0], 2500, pos, &tbs[0], tbs_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&cert_body[0], 2500, pos, &alg[0], alg_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&cert_body[0], 2500, pos, &sig_tlv[0], sig_tlv_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(dst, cap, 0, 0x30, &cert_body[0], pos)
+end
+
+// PKCS#10 CertificationRequest DER encoder + signer
+export function sign_csr_der(key_type: u32, cn: *const u8, cn_len: usize, priv32: *const u8, pub_ptr: *const u8, dst: *u8, cap: usize): isize
+	if priv32 == 0 as *const u8 then
+		return -1
+	end
+	if pub_ptr == 0 as *const u8 then
+		return -1
+	end
+	if dst == 0 as *u8 then
+		return -1
+	end
+	if (key_type ~= KEY_ED25519) and (key_type ~= KEY_P256) then
+		return -1
+	end
+
+	local name: [512]u8
+	local r: isize = _pki_build_name(cn, cn_len, &name[0], 512)
+	if r < 0 then
+		return -1
+	end
+	local name_len: usize = r as usize
+
+	local spki: [256]u8
+	r = _pki_build_spki(key_type, pub_ptr, &spki[0], 256)
+	if r < 0 then
+		return -1
+	end
+	local spki_len: usize = r as usize
+
+	local alg: [32]u8
+	r = _pki_build_sig_alg(key_type, &alg[0], 32)
+	if r < 0 then
+		return -1
+	end
+	local alg_len: usize = r as usize
+
+	local cri_body: [1024]u8
+	local pos: usize = 0
+	r = _pki_put_int_u64(&cri_body[0], 1024, pos, 0)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&cri_body[0], 1024, pos, &name[0], name_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&cri_body[0], 1024, pos, &spki[0], spki_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_byte(&cri_body[0], 1024, pos, 0xA0)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_byte(&cri_body[0], 1024, pos, 0x00)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+
+	local cri: [1100]u8
+	r = _pki_put_tlv(&cri[0], 1100, 0, 0x30, &cri_body[0], pos)
+	if r < 0 then
+		return -1
+	end
+	local cri_len: usize = r as usize
+
+	local sig: [160]u8
+	r = _pki_sign(key_type, priv32, pub_ptr, &cri[0], cri_len, &sig[0], 160)
+	if r <= 0 then
+		return -1
+	end
+	local sig_len: usize = r as usize
+
+	local sig_bits: [160]u8
+	sig_bits[0] = 0
+	r = _pki_put_bytes(&sig_bits[0], 160, 1, &sig[0], sig_len)
+	if r < 0 then
+		return -1
+	end
+	local sig_bits_len: usize = r as usize
+	local sig_tlv: [180]u8
+	r = _pki_put_tlv(&sig_tlv[0], 180, 0, 0x03, &sig_bits[0], sig_bits_len)
+	if r < 0 then
+		return -1
+	end
+	local sig_tlv_len: usize = r as usize
+
+	local req_body: [1400]u8
+	pos = 0
+	r = _pki_put_bytes(&req_body[0], 1400, pos, &cri[0], cri_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&req_body[0], 1400, pos, &alg[0], alg_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	r = _pki_put_bytes(&req_body[0], 1400, pos, &sig_tlv[0], sig_tlv_len)
+	if r < 0 then
+		return -1
+	end
+	pos = r as usize
+	return _pki_put_tlv(dst, cap, 0, 0x30, &req_body[0], pos)
+end
+
+end
