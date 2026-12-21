@@ -426,6 +426,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-audit-m5", "bash tests/test_audit_m5.sh", 1.0),
         Suite("test-prove", "bash tests/test_prove_frontend.sh && bash tests/test_prove_core.sh && bash tests/test_prove_loops_calls.sh && bash tests/test_prove_adversarial.sh && bash tests/test_prove_equiv.sh", 25.0),
         Suite("test-prove-toolchain", "bash tests/test_prove_toolchain.sh", 8.0),
+        Suite("test-fv-crypto-protocol-smt", "bash tests/test_fv_crypto_protocol_smt.sh", 4.0),
     ]
 
 
