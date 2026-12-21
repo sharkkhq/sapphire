@@ -528,6 +528,11 @@ run_case:
                 t0 = tls.TLS_VERIFY_SKIP_HOSTNAME
             end
             mem32[stack + frame.ccfg + tls.Tls13ClientCfg.verify_flags] = t0:32
+            t0 = 0
+            mem64[stack + frame.ccfg + tls.Tls13ClientCfg.alpn_ptr] = t0
+            mem64[stack + frame.ccfg + tls.Tls13ClientCfg.alpn_len] = t0
+            mem64[stack + frame.ccfg + tls.Tls13ClientCfg.quic_tp_ptr] = t0
+            mem64[stack + frame.ccfg + tls.Tls13ClientCfg.quic_tp_len] = t0
 
             // Setup ServerCfg
             if kt_s == x509.X509_KEY_ED25519 then
@@ -556,6 +561,10 @@ run_case:
             t0 = 0
             mem64[stack + frame.scfg + tls.Tls13ServerCfg.extra_cert_der] = t0
             mem64[stack + frame.scfg + tls.Tls13ServerCfg.extra_cert_len] = t0
+            mem64[stack + frame.scfg + tls.Tls13ServerCfg.alpn_ptr] = t0
+            mem64[stack + frame.scfg + tls.Tls13ServerCfg.alpn_len] = t0
+            mem64[stack + frame.scfg + tls.Tls13ServerCfg.quic_tp_ptr] = t0
+            mem64[stack + frame.scfg + tls.Tls13ServerCfg.quic_tp_len] = t0
 
             // Init client & server
             a0 = cconn
@@ -1097,6 +1106,10 @@ client_main:
                 mem32[stack + frame.ccfg + tls.Tls13ClientCfg.cipher_pref] = cs_s:32
                 t0 = 0
                 mem32[stack + frame.ccfg + tls.Tls13ClientCfg.verify_flags] = t0:32
+                mem64[stack + frame.ccfg + tls.Tls13ClientCfg.alpn_ptr] = t0
+                mem64[stack + frame.ccfg + tls.Tls13ClientCfg.alpn_len] = t0
+                mem64[stack + frame.ccfg + tls.Tls13ClientCfg.quic_tp_ptr] = t0
+                mem64[stack + frame.ccfg + tls.Tls13ClientCfg.quic_tp_len] = t0
 
                 a0 = conn_s
                 addr_stack @a1, frame.ccfg
@@ -1426,6 +1439,10 @@ server_main:
                 mem32[stack + frame.scfg + tls.Tls13ServerCfg.cipher_pref] = t0:32
                 mem64[stack + frame.scfg + tls.Tls13ServerCfg.extra_cert_der] = t0
                 mem64[stack + frame.scfg + tls.Tls13ServerCfg.extra_cert_len] = t0
+                mem64[stack + frame.scfg + tls.Tls13ServerCfg.alpn_ptr] = t0
+                mem64[stack + frame.scfg + tls.Tls13ServerCfg.alpn_len] = t0
+                mem64[stack + frame.scfg + tls.Tls13ServerCfg.quic_tp_ptr] = t0
+                mem64[stack + frame.scfg + tls.Tls13ServerCfg.quic_tp_len] = t0
 
                 a0 = conn_s
                 addr_stack @a1, frame.scfg

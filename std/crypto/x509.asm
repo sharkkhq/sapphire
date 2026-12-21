@@ -59,13 +59,17 @@ struct X509Cert, layout=c
 	san_len:     u64            // +120
 	cn_ptr:      u64            // +128
 	cn_len:      u64            // +136
-	is_ca:       u8             // +144
-	has_pathlen: u8             // +145
-	pathlen:     u8             // +146
-	version:     u8             // +147
-	_pad:        u32            // +148
+	is_ca:           u8             // +144
+	has_pathlen:     u8             // +145
+	pathlen:         u8             // +146
+	version:         u8             // +147
+	key_usage:       u16            // +148
+	has_key_usage:   u8             // +150
+	has_eku:         u8             // +151
+	eku_server_auth: u8             // +152
+	_pad:            u8[7]          // +153..159
 end
-assert X509Cert.SIZE == 152
+assert X509Cert.SIZE == 160
 assert X509Cert.tbs_ptr == 0
 assert X509Cert.tbs_len == 8
 assert X509Cert.issuer_ptr == 16
@@ -89,7 +93,11 @@ assert X509Cert.is_ca == 144
 assert X509Cert.has_pathlen == 145
 assert X509Cert.pathlen == 146
 assert X509Cert.version == 147
-assert X509Cert._pad == 148
+assert X509Cert.key_usage == 148
+assert X509Cert.has_key_usage == 150
+assert X509Cert.has_eku == 151
+assert X509Cert.eku_server_auth == 152
+assert X509Cert._pad == 153
 
 struct X509VerifyReq, layout=c
 	chain_ders:  u64            // +0   *const u64 (array of DER pointers)
@@ -144,7 +152,7 @@ contract verify_hostname
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 256
+	stack_max 384
 	stack_net 0
 end
 
@@ -153,7 +161,7 @@ contract verify_chain
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 5632
+	stack_max 5760
 	stack_net 0
 end
 
@@ -172,6 +180,22 @@ contract x509_case_eq
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract x509_valid_dns
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract x509_parse_ip
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
 	stack_net 0
 end
 
@@ -329,6 +353,36 @@ x509_oid_bc:
 	byte 0x55, 0x1d, 0x13
 	assert $ - x509_oid_bc == 3
 
+	// 2.5.29.15 (keyUsage) — 3 bytes
+x509_oid_ku:
+	byte 0x55, 0x1d, 0x0f
+	assert $ - x509_oid_ku == 3
+
+	// 2.5.29.37 (extKeyUsage) — 3 bytes
+x509_oid_eku:
+	byte 0x55, 0x1d, 0x25
+	assert $ - x509_oid_eku == 3
+
+	// 2.5.29.14 (subjectKeyIdentifier) — 3 bytes
+x509_oid_ski:
+	byte 0x55, 0x1d, 0x0e
+	assert $ - x509_oid_ski == 3
+
+	// 2.5.29.35 (authorityKeyIdentifier) — 3 bytes
+x509_oid_aki:
+	byte 0x55, 0x1d, 0x23
+	assert $ - x509_oid_aki == 3
+
+	// 1.3.6.1.5.5.7.3.1 (id-kp-serverAuth) — 8 bytes
+x509_oid_kp_server_auth:
+	byte 0x2b, 0x06, 0x01, 0x05, 0x05, 0x07, 0x03, 0x01
+	assert $ - x509_oid_kp_server_auth == 8
+
+	// 2.5.29.37.0 (anyExtendedKeyUsage) — 4 bytes
+x509_oid_any_eku:
+	byte 0x55, 0x1d, 0x25, 0x00
+	assert $ - x509_oid_any_eku == 4
+
 end
 
 // ============================================================================
@@ -391,8 +445,348 @@ x509_case_eq:
 		ret
 	end
 
+// ---- x509_valid_dns(ptr, len) -> bool ----
+// Rejects empty string, NUL/control/non-ASCII bytes, leading/trailing '.', and empty labels ("..").
+align 16
+x509_valid_dns:
+	do
+		let p @ abi.arg0, n @ abi.arg1
+		let idx @ abi.arg2, prev @ abi.arg3, b @ abi.t0, rv0 @ abi.ret0
+
+		if n == 0 then
+			rv0 = 0
+			ret
+		end
+		b = mem8[p]
+		if b == '.' then
+			rv0 = 0
+			ret
+		end
+		idx = n
+		idx -= 1
+		b = mem8[p + idx]
+		if b == '.' then
+			rv0 = 0
+			ret
+		end
+		prev = 0
+		idx = 0
+		while idx <u n do
+			b = mem8[p + idx]
+			if b <u 0x21 then
+				rv0 = 0
+				ret
+			end
+			if b >=u 0x7F then
+				rv0 = 0
+				ret
+			end
+			if b == '.' then
+				if prev == '.' then
+					rv0 = 0
+					ret
+				end
+			end
+			prev = b
+			idx += 1
+		end
+		rv0 = 1
+		ret
+	end
+
+// ---- x509_parse_ip(host, host_len, out16) -> usize (4 for IPv4, 16 for IPv6, 0 if not IP) ----
+align 16
+x509_parse_ip:
+	do
+		let h_in @ abi.arg0, n_in @ abi.arg1, out_in @ abi.arg2
+		let rv0 @ abi.ret0
+		let u0 @ abi.t0, u1 @ abi.t1
+		let hp @ abi.s0, hn @ abi.s1, outp @ abi.s2, idx @ abi.s3, grp @ abi.s4
+		let val @ abi.arg0, digits @ abi.arg1, cpos @ abi.arg2, gcnt @ abi.arg3
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(v6_hi: u16[8], v6_lo: u16[8], hi_cnt: u64, lo_cnt: u64, has_cc: u64, ok: u64, res: u64), align 16
+			hp = h_in
+			hn = n_in
+			outp = out_in
+			u0 = 0
+			mem64[stack + frame.res] = u0
+
+			if hn >=u 2 then
+				// 1. Try IPv4 dotted quad (a.b.c.d)
+				if hn <=u 15 then
+					idx = 0
+					grp = 0
+					u1 = 1                  // ipv4_ok
+					while idx <u hn do
+						if grp >=u 4 then
+							u1 = 0
+							break
+						end
+						val = 0
+						digits = 0
+						while idx <u hn do
+							u0 = mem8[hp + idx]
+							if u0 == '.' then
+								break
+							end
+							if u0 <u '0' then
+								u1 = 0
+								break
+							end
+							if u0 >u '9' then
+								u1 = 0
+								break
+							end
+							if digits == 1 then
+								if val == 0 then
+									// Reject leading zero like 01
+									u1 = 0
+									break
+								end
+							end
+							u0 -= '0'
+							// val = val * 10 + u0
+							val <<= 1
+							u1 = val
+							val <<= 2
+							val += u1
+							val += u0
+							u1 = 1                  // restore ipv4_ok = 1
+							digits += 1
+							if val >u 255 then
+								u1 = 0
+								break
+							end
+							idx += 1
+						end
+						if u1 == 0 then
+							break
+						end
+						if digits == 0 then
+							u1 = 0
+							break
+						end
+						mem8[outp + grp] = val
+						grp += 1
+						if idx <u hn then
+							// Must be '.' and not at end of string
+							idx += 1
+							if idx == hn then
+								u1 = 0
+								break
+							end
+						end
+					end
+					if u1 ~= 0 then
+						if grp == 4 then
+							u0 = 4
+							mem64[stack + frame.res] = u0
+						end
+					end
+				end
+
+				// 2. If not IPv4, try IPv6 (contains ':')
+				u0 = mem64[stack + frame.res]
+				if u0 == 0 then
+					if hn <=u 39 then
+						u0 = 0
+						mem64[stack + frame.hi_cnt] = u0
+						mem64[stack + frame.lo_cnt] = u0
+						mem64[stack + frame.has_cc] = u0
+						u0 = 1
+						mem64[stack + frame.ok] = u0
+						idx = 0
+						// Check leading "::"
+						u0 = mem8[hp]
+						if u0 == ':' then
+							u1 = mem8[hp + 1]
+							if u1 == ':' then
+								u0 = 1
+								mem64[stack + frame.has_cc] = u0
+								idx = 2
+							else
+								u0 = 0
+								mem64[stack + frame.ok] = u0
+							end
+						end
+
+						while idx <u hn do
+							u0 = mem64[stack + frame.ok]
+							if u0 == 0 then
+								break
+							end
+							val = 0
+							digits = 0
+							while idx <u hn do
+								u0 = mem8[hp + idx]
+								if u0 == ':' then
+									break
+								end
+								u1 = 99
+								if u0 >=u '0' then
+									if u0 <=u '9' then
+										u1 = u0
+										u1 -= '0'
+									end
+								end
+								if u0 >=u 'a' then
+									if u0 <=u 'f' then
+										u1 = u0
+										u1 -= 'a'
+										u1 += 10
+									end
+								end
+								if u0 >=u 'A' then
+									if u0 <=u 'F' then
+										u1 = u0
+										u1 -= 'A'
+										u1 += 10
+									end
+								end
+								if u1 == 99 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+									break
+								end
+								val <<= 4
+								val |= u1
+								digits += 1
+								if digits >u 4 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+									break
+								end
+								idx += 1
+							end
+							u0 = mem64[stack + frame.ok]
+							if u0 == 0 then
+								break
+							end
+							if digits == 0 then
+								u0 = 0
+								mem64[stack + frame.ok] = u0
+								break
+							end
+							// Store 16-bit group into v6_hi or v6_lo
+							u0 = mem64[stack + frame.has_cc]
+							if u0 == 0 then
+								gcnt = mem64[stack + frame.hi_cnt]
+								if gcnt >=u 8 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+									break
+								end
+								addr_stack @cpos, frame.v6_hi
+								mem16[cpos + gcnt * 2] = val
+								gcnt += 1
+								mem64[stack + frame.hi_cnt] = gcnt
+							else
+								gcnt = mem64[stack + frame.lo_cnt]
+								if gcnt >=u 8 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+									break
+								end
+								addr_stack @cpos, frame.v6_lo
+								mem16[cpos + gcnt * 2] = val
+								gcnt += 1
+								mem64[stack + frame.lo_cnt] = gcnt
+							end
+
+							if idx <u hn then
+								// Consume ':'
+								idx += 1
+								if idx == hn then
+									// Trailing single ':' is invalid
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+									break
+								end
+								u0 = mem8[hp + idx]
+								if u0 == ':' then
+									u1 = mem64[stack + frame.has_cc]
+									if u1 ~= 0 then
+										// Second '::' is invalid
+										u0 = 0
+										mem64[stack + frame.ok] = u0
+										break
+									end
+									u1 = 1
+									mem64[stack + frame.has_cc] = u1
+									idx += 1
+								end
+							end
+						end
+
+						u0 = mem64[stack + frame.ok]
+						if u0 ~= 0 then
+							gcnt = mem64[stack + frame.hi_cnt]
+							cpos = mem64[stack + frame.lo_cnt]
+							u1 = gcnt
+							u1 += cpos
+							u0 = mem64[stack + frame.has_cc]
+							if u0 == 0 then
+								if u1 ~= 8 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+								end
+							else
+								if u1 >=u 8 then
+									u0 = 0
+									mem64[stack + frame.ok] = u0
+								end
+							end
+							u0 = mem64[stack + frame.ok]
+							if u0 ~= 0 then
+								// Zero outp[0..15]
+								u0 = 0
+								mem64[outp + 0] = u0
+								mem64[outp + 8] = u0
+								// Write hi groups big-endian at [0..gcnt*2)
+								idx = 0
+								addr_stack @val, frame.v6_hi
+								while idx <u gcnt do
+									u0 = mem16[val + idx * 2]
+									u1 = u0
+									u1 >>= 8
+									grp = idx
+									grp <<= 1
+									mem8[outp + grp] = u1
+									grp += 1
+									mem8[outp + grp] = u0
+									idx += 1
+								end
+								// Write lo groups big-endian at [(8-cpos)*2..16)
+								idx = 0
+								addr_stack @val, frame.v6_lo
+								while idx <u cpos do
+									u0 = mem16[val + idx * 2]
+									u1 = u0
+									u1 >>= 8
+									grp = 8
+									grp -= cpos
+									grp += idx
+									grp <<= 1
+									mem8[outp + grp] = u1
+									grp += 1
+									mem8[outp + grp] = u0
+									idx += 1
+								end
+								u0 = 16
+								mem64[stack + frame.res] = u0
+							end
+						end
+					end
+				end
+			end
+			rv0 = mem64[stack + frame.res]
+		end
+		ret
+	end
+
 // ---- x509_dns_match(pat, pat_len, host, host_len) -> bool ----
 // Strict RFC 6125 DNS matching: exact case-insensitive OR single leftmost `*.domain.tld`.
+// Rejects NUL/control bytes, leading/trailing '.', and empty labels ("..").
 align 16
 x509_dns_match:
 	do
@@ -409,70 +803,78 @@ x509_dns_match:
 			hlen = hlen_in
 			rv0 = 0
 
-			if plen ~= 0 then
-				if hlen ~= 0 then
-					// Count '*' in pattern
-					stars = 0
-					idx = 0
-					while idx <u plen do
-						u0 = mem8[pat + idx]
-						if u0 == '*' then
-							stars += 1
-						end
-						idx += 1
-					end
+			a0 = pat
+			a1 = plen
+			invoke x509_valid_dns
+			if rv0 ~= 0 then
+				a0 = host
+				a1 = hlen
+				invoke x509_valid_dns
+			end
 
-					if stars == 0 then
-						if plen == hlen then
-							a0 = pat
-							a1 = host
-							a2 = plen
-							invoke x509_case_eq
-						end
-					else
-						if stars == 1 then
-							// Must start with "*." and have at least 1 more '.' in suffix
-							if plen >=u 4 then
-								u0 = mem8[pat]
-								u1 = mem8[pat + 1]
-								if u0 == '*' then
-									if u1 == '.' then
-										// Check at least one '.' in pat[2..plen) (rejects "*.com")
-										idx = 2
-										u1 = 0
-										while idx <u plen do
-											u0 = mem8[pat + idx]
+			if rv0 ~= 0 then
+				rv0 = 0
+				// Count '*' in pattern
+				stars = 0
+				idx = 0
+				while idx <u plen do
+					u0 = mem8[pat + idx]
+					if u0 == '*' then
+						stars += 1
+					end
+					idx += 1
+				end
+
+				if stars == 0 then
+					if plen == hlen then
+						a0 = pat
+						a1 = host
+						a2 = plen
+						invoke x509_case_eq
+					end
+				else
+					if stars == 1 then
+						// Must start with "*." and have at least 1 more '.' in suffix
+						if plen >=u 4 then
+							u0 = mem8[pat]
+							u1 = mem8[pat + 1]
+							if u0 == '*' then
+								if u1 == '.' then
+									// Check at least one '.' in pat[2..plen) (rejects "*.com")
+									idx = 2
+									u1 = 0
+									while idx <u plen do
+										u0 = mem8[pat + idx]
+										if u0 == '.' then
+											u1 = 1
+											break
+										end
+										idx += 1
+									end
+									if u1 ~= 0 then
+										// Find first '.' in host (leftmost label must be non-empty)
+										idx = 0
+										while idx <u hlen do
+											u0 = mem8[host + idx]
 											if u0 == '.' then
-												u1 = 1
 												break
 											end
 											idx += 1
 										end
-										if u1 ~= 0 then
-											// Find first '.' in host (leftmost label must be non-empty)
-											idx = 0
-											while idx <u hlen do
-												u0 = mem8[host + idx]
-												if u0 == '.' then
-													break
-												end
-												idx += 1
-											end
-											// idx > 0 and idx < hlen => host[idx..hlen) must match pat[1..plen)
-											if idx >u 0 then
-												if idx <u hlen then
-													u0 = hlen
-													u0 -= idx
-													u1 = plen
-													u1 -= 1
-													if u0 == u1 then
-														a0 = pat
-														a0 += 1
-														a1 = host
-														a1 += idx
-														a2 = u1
-														invoke x509_case_eq
-													end
+										// idx > 0 and idx < hlen => host[idx..hlen) must match pat[1..plen)
+										if idx >u 0 then
+											if idx <u hlen then
+												u0 = hlen
+												u0 -= idx
+												u1 = plen
+												u1 -= 1
+												if u0 == u1 then
+													a0 = pat
+													a0 += 1
+													a1 = host
+													a1 += idx
+													a2 = u1
+													invoke x509_case_eq
 												end
 											end
 										end
@@ -1057,6 +1459,22 @@ x509_extract_cn:
 					a2 = 3
 					invoke asn1.oid_equal
 					if rv0 ~= 0 then
+						// Reject non-string CN tags (allow UTF8String 0x0C, PrintableString 0x13, T61String 0x14, IA5String 0x16)
+						u0 = mem8[stack + frame.val_el + asn1.Asn1Elem.tag]
+						u1 = 0
+						if u0 == 0x0C then
+							u1 = 1
+						elseif u0 == 0x13 then
+							u1 = 1
+						elseif u0 == 0x14 then
+							u1 = 1
+						elseif u0 == 0x16 then
+							u1 = 1
+						end
+						if u1 == 0 then
+							ok = 0
+							break
+						end
 						a0 = mem64[stack + frame.out_loc]
 						u0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
 						u1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
@@ -1223,17 +1641,31 @@ x509_parse_spki:
 																			end
 																		end
 																		if ok ~= 0 then
-																			addr_stack @a0, frame.bit_el
-																			invoke asn1.read_u64
-																			if rv1 == 0 then
+																			// Enforce minimum 2048-bit RSA modulus (>= 256 bytes)
+																			if pk_n <u 256 then
 																				ok = 0
 																			else
-																				u1 = mem64[stack + frame.out_loc]
-																				mem64[u1 + X509Cert.pub_ptr] = pk_p
-																				mem64[u1 + X509Cert.pub_len] = pk_n
-																				mem64[u1 + X509Cert.rsa_exp] = rv0
-																				u0 = X509_KEY_RSA
-																				mem32[u1 + X509Cert.key_type] = u0:32
+																				addr_stack @a0, frame.bit_el
+																				invoke asn1.read_u64
+																				if rv1 == 0 then
+																					ok = 0
+																				else
+																					// Reject weak/even RSA public exponent (< 3 or even)
+																					u0 = rv0
+																					u0 &= 1
+																					if rv0 <u 3 then
+																						ok = 0
+																					elseif u0 == 0 then
+																						ok = 0
+																					else
+																						u1 = mem64[stack + frame.out_loc]
+																						mem64[u1 + X509Cert.pub_ptr] = pk_p
+																						mem64[u1 + X509Cert.pub_len] = pk_n
+																						mem64[u1 + X509Cert.rsa_exp] = rv0
+																						u0 = X509_KEY_RSA
+																						mem32[u1 + X509Cert.key_type] = u0:32
+																					end
+																				end
 																			end
 																		end
 																	end
@@ -1342,7 +1774,7 @@ x509_parse_extensions:
 		let u0 @ abi.t0, u1 @ abi.t1
 		let cur @ abi.s0, rem @ abi.s1, ecur @ abi.s2, erem @ abi.s3, ok @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seq_el: asn1.Asn1Elem, ext_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem, out_loc: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(seq_el: asn1.Asn1Elem, ext_el: asn1.Asn1Elem, oid_el: asn1.Asn1Elem, val_el: asn1.Asn1Elem, sub_el: asn1.Asn1Elem, out_loc: u64, is_crit: u64), align 16
 			mem64[stack + frame.out_loc] = out_in
 			rem = len_in
 			ok = 1
@@ -1368,6 +1800,9 @@ x509_parse_extensions:
 
 				while rem >u 0 do
 					// Extension ::= SEQUENCE { extnID OID, critical BOOL OPTIONAL, extnValue OCTET STRING }
+					u0 = 0
+					mem64[stack + frame.is_crit] = u0
+
 					a0 = cur
 					a1 = rem
 					a2 = asn1.ASN1_SEQ
@@ -1414,8 +1849,11 @@ x509_parse_extensions:
 						end
 						u0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
 						u0 = mem8[u0]
-						if u0 ~= 0 then
-							if u0 ~= 0xFF then
+						if u0 == 0xFF then
+							u1 = 1
+							mem64[stack + frame.is_crit] = u1
+						else
+							if u0 ~= 0 then
 								ok = 0
 								break
 							end
@@ -1512,6 +1950,13 @@ x509_parse_extensions:
 						end
 
 						if erem >u 0 then
+							// RFC 5280 §4.2.1.9: pathLenConstraint MUST NOT appear unless cA == TRUE
+							a0 = mem64[stack + frame.out_loc]
+							u0 = mem8[a0 + X509Cert.is_ca]
+							if u0 ~= 1 then
+								ok = 0
+								break
+							end
 							// Optional pathLenConstraint INTEGER
 							a0 = ecur
 							a1 = erem
@@ -1568,6 +2013,138 @@ x509_parse_extensions:
 							u1 = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_len]
 							mem64[a0 + X509Cert.san_ptr] = u0
 							mem64[a0 + X509Cert.san_len] = u1
+						else
+							// C. KeyUsage (2.5.29.15)
+							addr_stack @a0, frame.oid_el
+							addr @a1, x509_oid_ku
+							a2 = 3
+							invoke asn1.oid_equal
+							if rv0 ~= 0 then
+								a0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
+								a1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
+								a2 = asn1.ASN1_BIT_STR
+								addr_stack @a3, frame.sub_el
+								invoke asn1.expect_tag
+								if rv0 == 0 then
+									ok = 0
+									break
+								end
+								u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
+								u1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
+								if u0 ~= u1 then
+									ok = 0
+									break
+								end
+								ecur = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_ptr]
+								erem = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_len]
+								if erem <u 1 then
+									ok = 0
+									break
+								end
+								u0 = mem8[ecur]         // unused bits count
+								if u0 >u 7 then
+									ok = 0
+									break
+								end
+								u1 = 0                  // key_usage u16
+								if erem >=u 2 then
+									u1 = mem8[ecur + 1]
+								end
+								if erem >=u 3 then
+									u0 = mem8[ecur + 2]
+									u0 <<= 8
+									u1 |= u0
+								end
+								a0 = mem64[stack + frame.out_loc]
+								mem16[a0 + X509Cert.key_usage] = u1
+								u0 = 1
+								mem8[a0 + X509Cert.has_key_usage] = u0
+							else
+								// D. ExtendedKeyUsage (2.5.29.37)
+								addr_stack @a0, frame.oid_el
+								addr @a1, x509_oid_eku
+								a2 = 3
+								invoke asn1.oid_equal
+								if rv0 ~= 0 then
+									a0 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_ptr]
+									a1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
+									a2 = asn1.ASN1_SEQ
+									addr_stack @a3, frame.sub_el
+									invoke asn1.expect_tag
+									if rv0 == 0 then
+										ok = 0
+										break
+									end
+									u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
+									u1 = mem64[stack + frame.val_el + asn1.Asn1Elem.val_len]
+									if u0 ~= u1 then
+										ok = 0
+										break
+									end
+									a0 = mem64[stack + frame.out_loc]
+									u0 = 1
+									mem8[a0 + X509Cert.has_eku] = u0
+
+									ecur = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_ptr]
+									erem = mem64[stack + frame.sub_el + asn1.Asn1Elem.val_len]
+									while erem >u 0 do
+										a0 = ecur
+										a1 = erem
+										a2 = asn1.ASN1_OID
+										addr_stack @a3, frame.sub_el
+										invoke asn1.expect_tag
+										if rv0 == 0 then
+											ok = 0
+											break
+										end
+										addr_stack @a0, frame.sub_el
+										addr @a1, x509_oid_kp_server_auth
+										a2 = 8
+										invoke asn1.oid_equal
+										if rv0 ~= 0 then
+											a0 = mem64[stack + frame.out_loc]
+											u0 = 1
+											mem8[a0 + X509Cert.eku_server_auth] = u0
+										else
+											addr_stack @a0, frame.sub_el
+											addr @a1, x509_oid_any_eku
+											a2 = 4
+											invoke asn1.oid_equal
+											if rv0 ~= 0 then
+												a0 = mem64[stack + frame.out_loc]
+												u0 = 1
+												mem8[a0 + X509Cert.eku_server_auth] = u0
+											end
+										end
+										u0 = mem64[stack + frame.sub_el + asn1.Asn1Elem.total_len]
+										ecur += u0
+										erem -= u0
+									end
+									if ok == 0 then
+										break
+									end
+								else
+									// E. SubjectKeyIdentifier (2.5.29.14) & AuthorityKeyIdentifier (2.5.29.35)
+									addr_stack @a0, frame.oid_el
+									addr @a1, x509_oid_ski
+									a2 = 3
+									invoke asn1.oid_equal
+									if rv0 == 0 then
+										addr_stack @a0, frame.oid_el
+										addr @a1, x509_oid_aki
+										a2 = 3
+										invoke asn1.oid_equal
+										if rv0 == 0 then
+											// Unrecognized extension: RFC 5280 §4.2 MUST reject if critical!
+											u0 = mem64[stack + frame.is_crit]
+											if u0 ~= 0 then
+												ok = 0
+												break
+											end
+										end
+									end
+								end
+							end
 						end
 					end
 
@@ -1600,10 +2177,10 @@ parse:
 			out_p = out_in
 			ok = 0
 
-			// Zero X509Cert (152 bytes = 19 qwords)
+			// Zero X509Cert (160 bytes = 20 qwords)
 			u0 = 0
 			u1 = 0
-			while u1 <u 19 do
+			while u1 <u 20 do
 				mem64[out_p + u1 * 8] = u0
 				u1 += 1
 			end
@@ -2256,7 +2833,8 @@ verify_sig:
 
 // ============================================================================
 // Public: verify_hostname(cert: *const X509Cert, host: *const u8, host_len: usize) -> bool
-// Strict RFC 6125: SAN dNSName (0x82) takes precedence (no CN fallback if any dNSName exists).
+// Strict RFC 6125: SAN dNSName (0x82) / iPAddress (0x87) takes precedence.
+// CN fallback is disabled whenever san_len > 0 OR host is an IP literal.
 // ============================================================================
 align 16
 verify_hostname:
@@ -2264,21 +2842,28 @@ verify_hostname:
 		let cert_in @ abi.arg0, host_in @ abi.arg1, hlen_in @ abi.arg2
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let rv0 @ abi.ret0
-		let u0 @ abi.t0
+		let u0 @ abi.t0, u1 @ abi.t1
 		let cert @ abi.s0, host @ abi.s1, hlen @ abi.s2, cur @ abi.s3, rem @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(el: asn1.Asn1Elem, matched: u64, bad_san: u64, saw_dns: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(el: asn1.Asn1Elem, host_ip: u8[16], ip_len: u64, matched: u64, bad_san: u64), align 16
 			cert = cert_in
 			host = host_in
 			hlen = hlen_in
 			u0 = 0
-			mem64[stack + frame.saw_dns] = u0
+			mem64[stack + frame.ip_len] = u0
 			mem64[stack + frame.matched] = u0
 			mem64[stack + frame.bad_san] = u0
 
 			rv0 = 0
 			if hlen ~= 0 then
 				if host ~= 0 then
+					// Detect IPv4 (4) or IPv6 (16) literal
+					a0 = host
+					a1 = hlen
+					addr_stack @a2, frame.host_ip
+					invoke x509_parse_ip
+					mem64[stack + frame.ip_len] = rv0
+
 					cur = mem64[cert + X509Cert.san_ptr]
 					rem = mem64[cert + X509Cert.san_len]
 
@@ -2294,18 +2879,34 @@ verify_hostname:
 						end
 
 						u0 = mem8[stack + frame.el + asn1.Asn1Elem.tag]
-						if u0 == 0x82 then
-							u0 = 1
-							mem64[stack + frame.saw_dns] = u0
-							a0 = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
-							a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
-							a2 = host
-							a3 = hlen
-							invoke x509_dns_match
-							if rv0 ~= 0 then
-								u0 = 1
-								mem64[stack + frame.matched] = u0
-								break
+						u1 = mem64[stack + frame.ip_len]
+						if u1 == 0 then
+							if u0 == 0x82 then
+								a0 = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
+								a1 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
+								a2 = host
+								a3 = hlen
+								invoke x509_dns_match
+								if rv0 ~= 0 then
+									u0 = 1
+									mem64[stack + frame.matched] = u0
+									break
+								end
+							end
+						else
+							if u0 == 0x87 then
+								u0 = mem64[stack + frame.el + asn1.Asn1Elem.val_len]
+								if u0 == u1 then
+									a0 = mem64[stack + frame.el + asn1.Asn1Elem.val_ptr]
+									addr_stack @a1, frame.host_ip
+									a2 = u1
+									invoke x509_memeq
+									if rv0 ~= 0 then
+										u0 = 1
+										mem64[stack + frame.matched] = u0
+										break
+									end
+								end
 							end
 						end
 
@@ -2322,17 +2923,30 @@ verify_hostname:
 						if u0 ~= 0 then
 							rv0 = 1
 						else
-							// Fall back to exact case-insensitive CN ONLY if no dNSName SAN existed
-							u0 = mem64[stack + frame.saw_dns]
+							// Fall back to exact case-insensitive CN ONLY if san_len == 0 AND host is not an IP literal
+							u0 = mem64[cert + X509Cert.san_len]
+							u1 = mem64[stack + frame.ip_len]
 							if u0 ~= 0 then
+								rv0 = 0
+							elseif u1 ~= 0 then
 								rv0 = 0
 							else
 								u0 = mem64[cert + X509Cert.cn_len]
 								if u0 == hlen then
 									a0 = mem64[cert + X509Cert.cn_ptr]
-									a1 = host
-									a2 = hlen
-									invoke x509_case_eq
+									a1 = hlen
+									invoke x509_valid_dns
+									if rv0 ~= 0 then
+										a0 = host
+										a1 = hlen
+										invoke x509_valid_dns
+										if rv0 ~= 0 then
+											a0 = mem64[cert + X509Cert.cn_ptr]
+											a1 = host
+											a2 = hlen
+											invoke x509_case_eq
+										end
+									end
 								else
 									rv0 = 0
 								end
@@ -2397,9 +3011,18 @@ x509_check_roots:
 								end
 
 								// Case B: cur_c is signed by this trusted root
+								// Check KeyUsage keyCertSign (0x04) if present on root CA
+								u1 = 1
+								u0 = mem8[stack + frame.rcert + X509Cert.has_key_usage]
+								if u0 ~= 0 then
+									u0 = mem16[stack + frame.rcert + X509Cert.key_usage]
+									u0 &= 0x04
+									if u0 == 0 then
+										u1 = 0
+									end
+								end
 								// Check pathlen constraint on root
 								u0 = mem8[stack + frame.rcert + X509Cert.has_pathlen]
-								u1 = 1
 								if u0 ~= 0 then
 									u0 = mem8[stack + frame.rcert + X509Cert.pathlen]
 									if inter_n >u u0 then
@@ -2499,6 +3122,17 @@ verify_chain:
 										end
 									end
 
+									// 3b. Check leaf ExtendedKeyUsage if present (must allow id-kp-serverAuth or anyExtendedKeyUsage)
+									if ok ~= 0 then
+										u0 = mem8[stack + frame.cur_c + X509Cert.has_eku]
+										if u0 ~= 0 then
+											u1 = mem8[stack + frame.cur_c + X509Cert.eku_server_auth]
+											if u1 == 0 then
+												ok = 0
+											end
+										end
+									end
+
 									// 4. Walk chain[0..ccnt-1] until anchored in trusted roots
 									if ok ~= 0 then
 										ok = 0
@@ -2542,10 +3176,18 @@ verify_chain:
 												break
 											end
 
-											// Check parent is_ca == 1
+											// Check parent is_ca == 1 and KeyUsage keyCertSign (0x04) if present
 											u0 = mem8[stack + frame.nxt_c + X509Cert.is_ca]
 											if u0 ~= 1 then
 												break
+											end
+											u0 = mem8[stack + frame.nxt_c + X509Cert.has_key_usage]
+											if u0 ~= 0 then
+												u0 = mem16[stack + frame.nxt_c + X509Cert.key_usage]
+												u0 &= 0x04
+												if u0 == 0 then
+													break
+												end
 											end
 
 											// Check parent pathlen constraint
@@ -2579,11 +3221,11 @@ verify_chain:
 												break
 											end
 
-											// Copy nxt_c -> cur_c (19 qwords)
+											// Copy nxt_c -> cur_c (20 qwords)
 											addr_stack @a0, frame.cur_c
 											addr_stack @tmp_p, frame.nxt_c
 											u0 = 0
-											while u0 <u 19 do
+											while u0 <u 20 do
 												u1 = mem64[tmp_p + u0 * 8]
 												mem64[a0 + u0 * 8] = u1
 												u0 += 1

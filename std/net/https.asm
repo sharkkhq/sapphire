@@ -33,7 +33,7 @@ contract handshake
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 7424
+	stack_max 7936
 	stack_net 0
 end
 
@@ -51,7 +51,7 @@ contract recv
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 7424
+	stack_max 7936
 	stack_net 0
 end
 
@@ -365,97 +365,112 @@ recv:
 			t0 = -1
 			mem64[stack + frame.res] = t0
 
-			if a5 >=u 32 then
-				t0 = 1
-				while t0 ~= 0 do
-					// Read 5-byte TLS record header
-					a0 = fd_s
-					a1 = rbuf_s
-					a2 = 5
-					invoke https_recv_exact
-					if rv0 == 0 then
-						t1 = 0
-						mem64[stack + frame.res] = t1
-						break
-					end
-					if rv0 <s 0 then
-						break
-					end
+			// P0 #2: Guard zero-capacity reads and drain buffered app-data before reading from socket
+			if ocap_s == 0 then
+				t0 = 0
+				mem64[stack + frame.res] = t0
+			else
+				a0 = conn_s
+				a1 = out_s
+				a2 = ocap_s
+				invoke tls.read_pending
+				if rv0 ~= 0 then
+					mem64[stack + frame.res] = rv0
+				else
+					a5 = mem64[stack + frame.rcap]
+					if a5 >=u 32 then
+						t0 = 1
+						while t0 ~= 0 do
+							// Read 5-byte TLS record header
+							a0 = fd_s
+							a1 = rbuf_s
+							a2 = 5
+							invoke https_recv_exact
+							if rv0 == 0 then
+								t1 = 0
+								mem64[stack + frame.res] = t1
+								break
+							end
+							if rv0 <s 0 then
+								break
+							end
 
-					// Parse frag_len
-					t0 = mem8[rbuf_s + 3]
-					t0 <<= 8
-					t1 = mem8[rbuf_s + 4]
-					t0 |= t1
-					t1 = t0
-					t1 += 5
-					a0 = mem64[stack + frame.rcap]
-					if t1 >u a0 then
-						break
-					end
+							// Parse frag_len
+							t0 = mem8[rbuf_s + 3]
+							t0 <<= 8
+							t1 = mem8[rbuf_s + 4]
+							t0 |= t1
+							t1 = t0
+							t1 += 5
+							a0 = mem64[stack + frame.rcap]
+							if t1 >u a0 then
+								break
+							end
 
-					if t0 ~= 0 then
-						a0 = fd_s
-						a1 = rbuf_s
-						a1 += 5
-						a2 = t0
-						invoke https_recv_exact
-						if rv0 ~= 1 then
-							break
+							if t0 ~= 0 then
+								a0 = fd_s
+								a1 = rbuf_s
+								a1 += 5
+								a2 = t0
+								invoke https_recv_exact
+								if rv0 ~= 1 then
+									break
+								end
+							end
+
+							// Prepare Tls13Io
+							addr_stack @t0, frame.tx_tmp
+							mem64[stack + frame.io + tls.Tls13Io.tx_buf] = t0
+							t0 = 64
+							mem64[stack + frame.io + tls.Tls13Io.tx_cap] = t0
+							t0 = 0
+							mem64[stack + frame.io + tls.Tls13Io.tx_len] = t0
+							mem64[stack + frame.io + tls.Tls13Io.app_buf] = out_s
+							mem64[stack + frame.io + tls.Tls13Io.app_cap] = ocap_s
+							mem64[stack + frame.io + tls.Tls13Io.app_len] = t0
+
+							t0 = mem8[rbuf_s + 3]
+							t0 <<= 8
+							t1 = mem8[rbuf_s + 4]
+							t0 |= t1
+							t0 += 5
+
+							a0 = conn_s
+							a1 = rbuf_s
+							a2 = t0
+							addr_stack @a3, frame.io
+							invoke tls.feed_record
+							mem64[stack + frame.st_save] = rv0
+
+							// Flush KeyUpdate response if generated
+							a2 = mem64[stack + frame.io + tls.Tls13Io.tx_len]
+							if a2 ~= 0 then
+								a0 = fd_s
+								addr_stack @a1, frame.tx_tmp
+								invoke net.send_all
+								if rv0 <s 0 then
+									break
+								end
+							end
+
+							t1 = mem64[stack + frame.st_save]
+							if t1 == tls.TLS_CLOSED then
+								t0 = 0
+								mem64[stack + frame.res] = t0
+								break
+							end
+							if t1 <s 0 then
+								break
+							end
+							t0 = mem64[stack + frame.io + tls.Tls13Io.app_len]
+							if t0 ~= 0 then
+								mem64[stack + frame.res] = t0
+								break
+							end
+							// Otherwise (e.g. NewSessionTicket / CCS / KeyUpdate), keep reading
+							t0 = 1
 						end
 					end
-
-					// Prepare Tls13Io
-					addr_stack @t0, frame.tx_tmp
-					mem64[stack + frame.io + tls.Tls13Io.tx_buf] = t0
-					t0 = 64
-					mem64[stack + frame.io + tls.Tls13Io.tx_cap] = t0
-					t0 = 0
-					mem64[stack + frame.io + tls.Tls13Io.tx_len] = t0
-					mem64[stack + frame.io + tls.Tls13Io.app_buf] = out_s
-					mem64[stack + frame.io + tls.Tls13Io.app_cap] = ocap_s
-					mem64[stack + frame.io + tls.Tls13Io.app_len] = t0
-
-					t0 = mem8[rbuf_s + 3]
-					t0 <<= 8
-					t1 = mem8[rbuf_s + 4]
-					t0 |= t1
-					t0 += 5
-
-					a0 = conn_s
-					a1 = rbuf_s
-					a2 = t0
-					addr_stack @a3, frame.io
-					invoke tls.feed_record
-					mem64[stack + frame.st_save] = rv0
-
-					// Flush KeyUpdate response if generated
-					a2 = mem64[stack + frame.io + tls.Tls13Io.tx_len]
-					if a2 ~= 0 then
-						a0 = fd_s
-						addr_stack @a1, frame.tx_tmp
-						invoke net.send_all
-						if rv0 <s 0 then
-							break
-						end
-					end
-
-					t1 = mem64[stack + frame.st_save]
-					if t1 == tls.TLS_CLOSED then
-						t0 = 0
-						mem64[stack + frame.res] = t0
-						break
-					end
-					if t1 <s 0 then
-						break
-					end
-					t0 = mem64[stack + frame.io + tls.Tls13Io.app_len]
-					if t0 ~= 0 then
-						mem64[stack + frame.res] = t0
-						break
-					end
-					// Otherwise (e.g. NewSessionTicket / CCS / KeyUpdate), keep reading
-					t0 = 1
 				end
 			end
 

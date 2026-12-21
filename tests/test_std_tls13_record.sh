@@ -33,10 +33,13 @@ echo "PASS: Layer 1 freestanding (0 OS imports, 0 svc/syscall)"
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_contracts.asm" <<'EOF'
 import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha512.asm" as sha512
 import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/net/tls13_record.asm" as tls
 emit sha.text
+emit sha512.rodata
+emit sha512.text
 emit aes.rodata
 emit aes.text
 emit cc.text
@@ -258,6 +261,7 @@ cat > "$TMP/test_tls13_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
 import "std/crypto/sha256.asm" as sha
+import "std/crypto/sha512.asm" as sha512
 import "std/crypto/aes_gcm.asm" as aes
 import "std/crypto/chacha20_poly1305.asm" as cc
 import "std/net/tls13_record.asm" as tls
@@ -1056,6 +1060,8 @@ _start:
     end
 
 emit sha.text
+emit sha512.rodata
+emit sha512.text
 emit aes.rodata
 emit aes.text
 emit cc.text
