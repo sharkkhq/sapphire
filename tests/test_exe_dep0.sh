@@ -13,13 +13,13 @@ DIR_A="$(mktemp -d "$TMP_BASE/dep0_a.XXXXXX")"
 DIR_B="$(mktemp -d "$TMP_BASE/dep0_bbbb_longer.XXXXXX")"
 trap 'rm -rf "$TMP" "$DIR_A" "$DIR_B"' EXIT
 
-echo "=== 1. Build Native exe/exe.asm + std/compress/lz4.asm DEP0 Validator & Capsule Unpacker ==="
+echo "=== 1. Build Native std/exe/exe.asm + std/compress/lz4.asm DEP0 Validator & Capsule Unpacker ==="
 cat > "$TMP/dep0_tool.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 import "std/hash/crc32c.asm" as crc
-import "exe/exe.asm" as exefmt
+import "std/exe/exe.asm" as exefmt
 import "std/compress/lz4.asm" as lz4
 
 org 0x400000
@@ -238,7 +238,7 @@ EOF
 "$KY" build --target sysv_x64 -S "$ROOT/std" "$TMP/dep0_tool.asm" -o "$TMP/dep0_tool_x64"
 "$KY" build --target aapcs64  -S "$ROOT/std" "$TMP/dep0_tool.asm" -o "$TMP/dep0_tool_a64"
 chmod +x "$TMP/dep0_tool_x64" "$TMP/dep0_tool_a64"
-echo "PASS: Built dual-arch exe/exe.asm + std/compress/lz4.asm DEP0 validator & capsule unpacker."
+echo "PASS: Built dual-arch std/exe/exe.asm + std/compress/lz4.asm DEP0 validator & capsule unpacker."
 
 echo "=== 2. Create Realistic Project in Two Different-Length Directories (std, pkg, local, incbin, hydro-prov) ==="
 create_project() {
@@ -380,7 +380,7 @@ run_tool_suite() {
 	# Also build and validate sapphire_exe.asm itself (DEP0 present & valid)
 	"$KY" build --target sysv_x64 --emit exe -S "$ROOT/std" "$ROOT/src/sapphire_exe.asm" -o "$TMP/sapphire_exe_x64.exe"
 	$tool_cmd v "$TMP/sapphire_exe_x64.exe"
-	echo "  PASS [$label]: exe/exe.asm validate + validate_dep0 + lz4.decompress passed on all images (including sapphire_exe)!"
+	echo "  PASS [$label]: std/exe/exe.asm validate + validate_dep0 + lz4.decompress passed on all images (including sapphire_exe)!"
 }
 
 if [ "$HOST_ARCH" = "x86_64" ]; then

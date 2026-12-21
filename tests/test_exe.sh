@@ -9,29 +9,29 @@ HOST_ARCH="$(uname -m)"
 TMP="$(mktemp -d /tmp/opencode/test_exe.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. exe/abi/exe.asm 0-Byte Import Across All 6 Targets & exe/exe.asm on sysv_x64/aapcs64 ==="
+echo "=== 1. std/abi/exe.asm 0-Byte Import Across All 6 Targets & std/exe/exe.asm on sysv_x64/aapcs64 ==="
 cat > "$TMP/imp_exe_abi.asm" <<'EOF'
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 EOF
 for tgt in sysv_x64 aapcs64 win64_x64 win64_a64 darwin_x64 darwin_a64; do
     "$KY" build --target "$tgt" "$TMP/imp_exe_abi.asm" -o "$TMP/z_abi_${tgt}.bin"
     test "$(wc -c < "$TMP/z_abi_${tgt}.bin")" -eq 0
 done
 cat > "$TMP/imp_exe.asm" <<'EOF'
-import "exe/abi/exe.asm" as exe
-import "exe/exe.asm" as exefmt
+import "std/abi/exe.asm" as exe
+import "std/exe/exe.asm" as exefmt
 EOF
 for tgt in sysv_x64 aapcs64; do
     "$KY" build --target "$tgt" "$TMP/imp_exe.asm" -o "$TMP/z_${tgt}.bin"
     test "$(wc -c < "$TMP/z_${tgt}.bin")" -eq 0
 done
-echo "PASS: exe/abi/exe.asm (all 6 targets) & exe/exe.asm (sysv_x64/aapcs64) emit 0 bytes on import."
+echo "PASS: std/abi/exe.asm (all 6 targets) & std/exe/exe.asm (sysv_x64/aapcs64) emit 0 bytes on import."
 
-echo "=== 2. exe/exe.asm --no-simd + --contracts + Pinned r15/x28 Verification (sysv_x64 & aapcs64) ==="
+echo "=== 2. std/exe/exe.asm --no-simd + --contracts + Pinned r15/x28 Verification (sysv_x64 & aapcs64) ==="
 cat > "$TMP/chk_exefmt.asm" <<'EOF'
 pin cpu @ sysv_x64:r15, aapcs64:x28
 import "std/hash/crc32c.asm" as crc
-import "exe/exe.asm" as exefmt
+import "std/exe/exe.asm" as exefmt
 org 0x400000
 emit crc.rodata
 emit crc.text
@@ -40,7 +40,7 @@ EOF
 OUT=$("$KY" check --no-simd --target sysv_x64,aapcs64 --contracts "$TMP/chk_exefmt.asm" 2>&1)
 if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     printf '%s\n' "$OUT"
-    echo "FAIL: exe/exe.asm had VIOLATED or UNPROVEN"
+    echo "FAIL: std/exe/exe.asm had VIOLATED or UNPROVEN"
     exit 1
 fi
 OK_CNT=$(printf '%s\n' "$OUT" | grep -c '9 proven, 0 violated, 0 unproven, 0 findings' || true)
@@ -49,7 +49,7 @@ if [ "$OK_CNT" -ne 2 ]; then
     echo "FAIL: expected 9 proven, 0 findings under --no-simd on BOTH sysv_x64 & aapcs64"
     exit 1
 fi
-echo "PASS: exe/exe.asm + crc32c -> 9/9 PROVEN, 0 findings under --no-simd on both sysv_x64 & aapcs64."
+echo "PASS: std/exe/exe.asm + crc32c -> 9/9 PROVEN, 0 findings under --no-simd on both sysv_x64 & aapcs64."
 
 echo "=== 3. Build 4 End-to-End EXE1 Binaries (FIXED -2 GiB Kernel & PIC User on x64 + a64) ==="
 # 3a. Higher-half FIXED kernel (-2 GiB, RX + RO + RW with .data + .bss, pruned dead imported SIMD region)
@@ -231,13 +231,13 @@ if "$KY" disasm "$TMP/corrupt.exe" >/dev/null 2>&1; then
 fi
 echo "PASS: sapphire disasm auto-detected EXE1 arch/SEG_RX with 16-digit high-half PCs and rejected corrupt CRC."
 
-echo "=== 6. Native exe/exe.asm Validator Harness Over Emitted EXE1 Files & Malformed Mutations ==="
+echo "=== 6. Native std/exe/exe.asm Validator Harness Over Emitted EXE1 Files & Malformed Mutations ==="
 cat > "$TMP/exe_val_cli.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 import "std/hash/crc32c.asm" as crc
-import "exe/exe.asm" as exefmt
+import "std/exe/exe.asm" as exefmt
 
 org 0x400000
 
@@ -395,15 +395,15 @@ EOF
 "$KY" build --target aapcs64  "$TMP/exe_val_cli.asm" -o "$TMP/exe_val_a64"
 chmod +x "$TMP/exe_val_x64" "$TMP/exe_val_a64"
 
-# Static aapcs64 disassembly audit on exe/exe.asm (guards against #41 x0 self-clobber regressions)
+# Static aapcs64 disassembly audit on std/exe/exe.asm (guards against #41 x0 self-clobber regressions)
 "$KY" build --target aapcs64 "$TMP/chk_exefmt.asm" -o "$TMP/exefmt_a64.bin"
 "$KY" disasm --target aarch64 --org 0x400000 "$TMP/exefmt_a64.bin" > "$TMP/exefmt_a64.dis"
 if grep -qE '\b(cmp\s+[xw]0,\s*[xw]0|add\s+x0,\s*x0,\s*x0|sub\s+x0,\s*x0,\s*x0)\b' "$TMP/exefmt_a64.dis"; then
     grep -nE '\b(cmp\s+[xw]0,\s*[xw]0|add\s+x0,\s*x0,\s*x0|sub\s+x0,\s*x0,\s*x0)\b' "$TMP/exefmt_a64.dis"
-    echo "FAIL: aapcs64 disassembly of exe/exe.asm contains x0 self-clobber instruction!"
+    echo "FAIL: aapcs64 disassembly of std/exe/exe.asm contains x0 self-clobber instruction!"
     exit 1
 fi
-echo "PASS: aapcs64 disassembly of exe/exe.asm is free of x0 alias self-clobbers."
+echo "PASS: aapcs64 disassembly of std/exe/exe.asm is free of x0 alias self-clobbers."
 
 run_val_suite() {
     local runner_cmd="$1"
@@ -535,7 +535,7 @@ mutate_and_check(grd_ok, lambda b: None, 0, "guard_high_gap_ok")
 grd_bad = build_custom_exe([(0, 4096, 4096, 4096, 1, 4), (4096, 4096, 8192, 4096, 2, 0)], [])
 mutate_and_check(grd_bad, lambda b: None, 101, "guard_high_nogap_bad")
 
-print(f"PASS [{label}]: exe/exe.asm validated all 4 emitted EXE1 binaries, TLS0/UNW0/guard/overlap cases, and all negative mutations!")
+print(f"PASS [{label}]: std/exe/exe.asm validated all 4 emitted EXE1 binaries, TLS0/UNW0/guard/overlap cases, and all negative mutations!")
 PYEOF
 }
 

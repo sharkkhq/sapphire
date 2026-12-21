@@ -31,9 +31,9 @@ import "std/gpu/intel/eu_v2.asm" as gpu_eu2
 import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/gpu/nvidia/sass64.asm" as gpu_sass64
 import "std/crypto/blake3.asm" as blake3
-import "exe/abi/exe.asm" as exe
-import "exe/exe.asm" as exefmt
-import "exe/signer.asm" as exe_sign
+import "std/abi/exe.asm" as exe
+import "std/exe/exe.asm" as exefmt
+import "std/exe/signer.asm" as exe_sign
 import "std/hash/crc32c.asm" as crc
 import "std/crypto/fe25519.asm" as fe
 import "std/crypto/sha512.asm" as s512

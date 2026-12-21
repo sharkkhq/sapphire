@@ -43,13 +43,13 @@ for tgt in ("sysv_x64", "aapcs64"):
 PYEOF
 echo "PASS: self-host peak RSS is well under 320 MiB on both sysv_x64 and aapcs64."
 
-echo "=== 2. Build native exe/exe.asm validator binary ($HOST_ABI) ==="
+echo "=== 2. Build native std/exe/exe.asm validator binary ($HOST_ABI) ==="
 cat > "$TMP/exe_validator.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 import "std/hash/crc32c.asm" as crc
-import "exe/exe.asm" as exefmt
+import "std/exe/exe.asm" as exefmt
 
 org 0x400000
 
@@ -244,7 +244,7 @@ mem_end = text_end + 2097152
 EOF
 "$KY" build --target "$HOST_ABI" "$TMP/exe_validator.asm" -o "$TMP/exe_validator"
 chmod +x "$TMP/exe_validator"
-echo "PASS: built exe/exe.asm validator binary."
+echo "PASS: built std/exe/exe.asm validator binary."
 
 echo "=== 3. Build & validate all 4 Ruby EXE1 images (sapphire & hydro x sysv_x64 & aapcs64) ==="
 "$KY" build --target sysv_x64 --emit exe src/sapphire_exe.asm -o "$TMP/sapphire_x64.exe"

@@ -1,8 +1,8 @@
 // src/exe_emit.asm — First-class EXE1 Executable Backend (--emit exe) & EXE1 Disassembler
-// Normative specification: sharkkhq/exe (exe/docs/exe-v1-format.md)
+// Normative specification: docs/exe-v1-format.md
 // Preserves whole-program --contracts, --no-simd, --prune, --map, and --defogger compatibility.
 
-// ---- EXE1 Wire Constants (mirrors exe/abi/exe.asm) ----
+// ---- EXE1 Wire Constants (mirrors std/abi/exe.asm) ----
 EXE_MAGIC         = 0x31455845
 EXE_ABI_V1        = 0x00010000
 EXE_PAGE_SHIFT    = 12

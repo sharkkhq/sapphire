@@ -1,7 +1,3 @@
 [submodule "bootstrap"]
 	path = bootstrap
 	url = https://github.com/sharkkhq/kyogre-c17.git
-[submodule "exe"]
-	path = exe
-	url = https://github.com/sharkkhq/exe.git
-	branch = main

@@ -23,7 +23,7 @@ import "std/gpu/intel/eu_v2.asm" as gpu_eu2
 import "std/gpu/nvidia/sass.asm" as gpu_sass
 import "std/gpu/nvidia/sass64.asm" as gpu_sass64
 import "std/crypto/blake3.asm" as blake3
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 import "std/compress/lz4.asm" as lz4
 
 region text, exec, align=16

@@ -15,11 +15,11 @@ echo "=== 1. Build Dual-Arch W^X ELF64 EXE Loader & Validator Harness (sysv_x64 
 cat > "$TMP/exe_lib_runner.asm" <<'EOF'
 import "std/elf64_exe.asm" as elf_exe
 import "std/abi/linux.asm" as sys
-import "exe/abi/exe.asm" as exe
+import "std/abi/exe.asm" as exe
 import "std/abi/version.asm" as ver
 import "std/hash/crc32c.asm" as crc
-import "exe/exe.asm" as exefmt
-import "exe/loader.asm" as gload
+import "std/exe/exe.asm" as exefmt
+import "std/exe/loader.asm" as gload
 import "std/os/vm.asm" as vm
 
 org 0x400000
@@ -609,7 +609,7 @@ for tgt in sysv_x64 aapcs64; do
 		exit 1
 	fi
 
-	# 3. Validate ALL built .exe files with exe/exe.asm (validate + validate_dep0) & exe/loader.asm (validate_sym0)
+	# 3. Validate ALL built .exe files with std/exe/exe.asm (validate + validate_dep0) & std/exe/loader.asm (validate_sym0)
 	for g in "libmath.1.0.0.${tgt}.exe" "libmath.1.0.1.${tgt}.exe" "libmath.2.0.0.${tgt}.exe" "libmath_bad_abi.1.0.1.${tgt}.exe" "app.${tgt}.exe"; do
 		run_target "$tgt" "$TMP/runner_${tgt}" v "$TMP/$g"
 	done
