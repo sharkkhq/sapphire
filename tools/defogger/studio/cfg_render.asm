@@ -807,23 +807,23 @@ _glyph:
 	end
 
 // @hydro-local _blend_px cv const*Canvas cfg_render.hydro 148 1 0 0 8 7
-// @hydro-local _blend_px x i32 cfg_render.hydro 148 0 0 8 4 3
-// @hydro-local _blend_px y i32 cfg_render.hydro 148 0 0 16 4 3
+// @hydro-local _blend_px x i32 cfg_render.hydro 148 1 2 0 4 7
+// @hydro-local _blend_px y i32 cfg_render.hydro 148 1 3 0 4 7
 // @hydro-local _blend_px color u32 cfg_render.hydro 148 2 3 0 4 7
 // @hydro-local _blend_px alpha u32 cfg_render.hydro 148 1 1 0 4 7
-// @hydro-local _blend_px px *u32 cfg_render.hydro 151 1 2 0 8 6
+// @hydro-local _blend_px px *u32 cfg_render.hydro 151 1 4 0 8 6
 // @hydro-local _blend_px idx u64 cfg_render.hydro 152 1 0 0 8 6
-// @hydro-local _blend_px dst u32 cfg_render.hydro 157 1 3 0 4 6
-// @hydro-local _blend_px inv u64 cfg_render.hydro 158 1 4 0 8 6
+// @hydro-local _blend_px dst u32 cfg_render.hydro 157 1 2 0 4 6
+// @hydro-local _blend_px inv u64 cfg_render.hydro 158 1 3 0 8 6
 // @hydro-local _blend_px a u64 cfg_render.hydro 159 1 1 0 8 6
-// @hydro-local _blend_px dr u64 cfg_render.hydro 160 0 0 24 8 2
-// @hydro-local _blend_px dg u64 cfg_render.hydro 161 0 0 32 8 2
-// @hydro-local _blend_px db u64 cfg_render.hydro 162 1 3 0 8 6
-// @hydro-local _blend_px sr u64 cfg_render.hydro 163 0 0 40 8 2
-// @hydro-local _blend_px sg u64 cfg_render.hydro 164 0 0 48 8 2
+// @hydro-local _blend_px dr u64 cfg_render.hydro 160 0 0 8 8 2
+// @hydro-local _blend_px dg u64 cfg_render.hydro 161 0 0 16 8 2
+// @hydro-local _blend_px db u64 cfg_render.hydro 162 1 2 0 8 6
+// @hydro-local _blend_px sr u64 cfg_render.hydro 163 0 0 24 8 2
+// @hydro-local _blend_px sg u64 cfg_render.hydro 164 0 0 32 8 2
 // @hydro-local _blend_px sb u64 cfg_render.hydro 165 2 3 0 8 6
-// @hydro-local _blend_px r u64 cfg_render.hydro 166 0 0 56 8 2
-// @hydro-local _blend_px g u64 cfg_render.hydro 167 0 0 64 8 2
+// @hydro-local _blend_px r u64 cfg_render.hydro 166 0 0 40 8 2
+// @hydro-local _blend_px g u64 cfg_render.hydro 167 0 0 48 8 2
 // @hydro-local _blend_px b u64 cfg_render.hydro 168 2 3 0 8 6
 // @loc cfg_render.hydro:148
 align 4
@@ -840,34 +840,28 @@ _blend_px:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l10: u64, l11: u64, l13: u64, l14: u64, l16: u64, l17: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l10: u64, l11: u64, l13: u64, l14: u64, l16: u64, l17: u64), align 16
 			t0:32 := t0:32
 			r_s1 := t0
 			r_s0 := a0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
+			r_s2 := a1
+			r_s2 = sext32(r_s2)
+			r_s3 := a2
+			r_s3 = sext32(r_s3)
 			r_s8:32 := a3:32
 			// @loc cfg_render.hydro:149
-			t0 = mem64[stack + frame.l1]
-			if t0 <s 0 then
+			if r_s2 <s 0 then
 				goto .L4
 			end
-			t0 = mem64[stack + frame.l2]
-			if t0 <s 0 then
+			if r_s3 <s 0 then
 				goto .L4
 			end
-			t0 = mem64[stack + frame.l1]
-			t1 = smem32[r_s0 + 8]
-			if t0 >=s t1 then
+			t0 = smem32[r_s0 + 8]
+			if r_s2 >=s t0 then
 				goto .L4
 			end
-			t0 = mem64[stack + frame.l2]
-			t1 = smem32[r_s0 + 12]
-			if t0 <s t1 then
+			t0 = smem32[r_s0 + 12]
+			if r_s3 <s t0 then
 				goto .L3
 			end
 			.L4:
@@ -879,16 +873,16 @@ _blend_px:
 			end
 			// @loc cfg_render.hydro:151
 			t0 = mem64[r_s0]
-			r_s2 := t0
+			r_s4 := t0
 			// @loc cfg_render.hydro:152
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 = smem32[r_s0 + 8]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l1]
+			t0 := r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -897,36 +891,36 @@ _blend_px:
 			if r_s1 >=u 255 then
 				// @loc cfg_render.hydro:154
 				t0 := r_s8
-				mem32[r_s2 + r_s0 * 4] = t0
+				mem32[r_s4 + r_s0 * 4] = t0
 				// @loc cfg_render.hydro:155
 				goto .L2
 			end
 			// @loc cfg_render.hydro:157
-			t0 = mem32[r_s2 + r_s0 * 4]
-			r_s3 := t0
+			t0 = mem32[r_s4 + r_s0 * 4]
+			r_s2 := t0
 			// @loc cfg_render.hydro:158
 			t0 := r_s1
 			t1 := t0
 			t0 = 255
 			t0 -= t1
-			r_s4 := t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:159
 			t0 := r_s1
 			r_s1 := t0
 			// @loc cfg_render.hydro:160
-			t0 := r_s3
+			t0 := r_s2
 			t0 >>= 16
 			t0:32 &= 255
 			mem64[stack + frame.l10] = t0
 			// @loc cfg_render.hydro:161
-			t0 := r_s3
+			t0 := r_s2
 			t0 >>= 8
 			t0:32 &= 255
 			mem64[stack + frame.l11] = t0
 			// @loc cfg_render.hydro:162
-			t0 := r_s3
+			t0 := r_s2
 			t0:32 &= 255
-			r_s3 := t0
+			r_s2 := t0
 			// @loc cfg_render.hydro:163
 			t0 := r_s8
 			t0 >>= 16
@@ -946,7 +940,7 @@ _blend_px:
 			t0 *= r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l10]
-			t0 *= r_s4
+			t0 *= r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -971,7 +965,7 @@ _blend_px:
 			t0 *= r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l11]
-			t0 *= r_s4
+			t0 *= r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -995,8 +989,8 @@ _blend_px:
 			t0 := r_s8
 			t0 *= r_s1
 			mem64[stack + frame.e0] = t0
-			t0 := r_s3
-			t0 *= r_s4
+			t0 := r_s2
+			t0 *= r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
@@ -1034,27 +1028,27 @@ _blend_px:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0:32 |= t1:32
-			mem32[r_s2 + r_s0 * 4] = t0
+			mem32[r_s4 + r_s0 * 4] = t0
 			.L2:
 		end
 		ret
 	end
 
-// @hydro-local _fill_rect cv const*Canvas cfg_render.hydro 172 2 0 0 8 7
-// @hydro-local _fill_rect x i32 cfg_render.hydro 172 0 0 0 4 3
-// @hydro-local _fill_rect y i32 cfg_render.hydro 172 0 0 8 4 3
-// @hydro-local _fill_rect rw i32 cfg_render.hydro 172 0 0 16 4 3
-// @hydro-local _fill_rect rh i32 cfg_render.hydro 172 0 0 24 4 3
+// @hydro-local _fill_rect cv const*Canvas cfg_render.hydro 172 1 1 0 8 7
+// @hydro-local _fill_rect x i32 cfg_render.hydro 172 2 1 0 4 7
+// @hydro-local _fill_rect y i32 cfg_render.hydro 172 1 3 0 4 7
+// @hydro-local _fill_rect rw i32 cfg_render.hydro 172 1 4 0 4 7
+// @hydro-local _fill_rect rh i32 cfg_render.hydro 172 0 0 0 4 3
 // @hydro-local _fill_rect color u32 cfg_render.hydro 172 1 0 0 4 7
-// @hydro-local _fill_rect x0 i32 cfg_render.hydro 173 0 0 32 4 2
-// @hydro-local _fill_rect y0 i32 cfg_render.hydro 174 0 0 40 4 2
-// @hydro-local _fill_rect x1 i32 cfg_render.hydro 175 0 0 48 4 2
-// @hydro-local _fill_rect y1 i32 cfg_render.hydro 176 0 0 56 4 2
-// @hydro-local _fill_rect px *u32 cfg_render.hydro 182 2 2 0 8 6
-// @hydro-local _fill_rect w64 u64 cfg_render.hydro 183 2 1 0 8 6
-// @hydro-local _fill_rect py i32 cfg_render.hydro 184 0 0 64 4 2
-// @hydro-local _fill_rect row u64 cfg_render.hydro 186 2 3 0 8 6
-// @hydro-local _fill_rect pxx i32 cfg_render.hydro 187 0 0 72 4 2
+// @hydro-local _fill_rect x0 i32 cfg_render.hydro 173 1 2 0 4 6
+// @hydro-local _fill_rect y0 i32 cfg_render.hydro 174 2 3 0 4 6
+// @hydro-local _fill_rect x1 i32 cfg_render.hydro 175 2 2 0 4 6
+// @hydro-local _fill_rect y1 i32 cfg_render.hydro 176 1 3 0 4 6
+// @hydro-local _fill_rect px *u32 cfg_render.hydro 182 2 0 0 8 6
+// @hydro-local _fill_rect w64 u64 cfg_render.hydro 183 1 4 0 8 6
+// @hydro-local _fill_rect py i32 cfg_render.hydro 184 1 1 0 4 6
+// @hydro-local _fill_rect row u64 cfg_render.hydro 186 2 1 0 8 6
+// @hydro-local _fill_rect pxx i32 cfg_render.hydro 187 2 3 0 4 6
 // @loc cfg_render.hydro:172
 align 4
 _fill_rect:
@@ -1062,7 +1056,7 @@ _fill_rect:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -1073,129 +1067,103 @@ _fill_rect:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.s0, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l12: u64, l14: u64), align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64), align 16
 			t0 = sext32(t0)
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			t0:32 := t0:32
 			r_s0 := t0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
-			t0 := a3
-			t0 = sext32(t0)
-			mem64[stack + frame.l3] = t0
+			r_s1 := a0
+			r_s6 = sext32(r_s6)
+			r_s3 := a2
+			r_s3 = sext32(r_s3)
+			r_s4 := a3
+			r_s4 = sext32(r_s4)
 			// @loc cfg_render.hydro:173
-			t0 = mem64[stack + frame.l1]
-			mem64[stack + frame.l6] = t0
+			r_s2 := r_s6
 			// @loc cfg_render.hydro:174
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.l7] = t0
+			r_s8 := r_s3
 			// @loc cfg_render.hydro:175
-			t0 = mem64[stack + frame.l1]
-			t1 = mem64[stack + frame.l3]
-			t0 += t1
+			t0 := r_s6
+			t0 += r_s4
 			t0 = sext32(t0)
-			mem64[stack + frame.l8] = t0
+			r_s7 := t0
 			// @loc cfg_render.hydro:176
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s3
 			t1 = mem64[stack + frame.l4]
 			t0 += t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:177
-			t0 = mem64[stack + frame.l6]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l6] = t0
+			if r_s2 <s 0 then
+				r_s2 = 0
 			end
 			// @loc cfg_render.hydro:178
-			t0 = mem64[stack + frame.l7]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l7] = t0
+			if r_s8 <s 0 then
+				r_s8 = 0
 			end
 			// @loc cfg_render.hydro:179
-			t0 = mem64[stack + frame.l8]
-			t1 = smem32[r_s5 + 8]
-			if t0 >s t1 then
-				t0 = smem32[r_s5 + 8]
-				mem64[stack + frame.l8] = t0
+			t0 = smem32[r_s1 + 8]
+			if r_s7 >s t0 then
+				t0 = smem32[r_s1 + 8]
+				r_s7 := t0
 			end
 			// @loc cfg_render.hydro:180
-			t0 = mem64[stack + frame.l9]
-			t1 = smem32[r_s5 + 12]
-			if t0 >s t1 then
-				t0 = smem32[r_s5 + 12]
-				mem64[stack + frame.l9] = t0
+			t0 = smem32[r_s1 + 12]
+			if r_s3 >s t0 then
+				t0 = smem32[r_s1 + 12]
+				r_s3 := t0
 			end
 			// @loc cfg_render.hydro:181
-			t0 = mem64[stack + frame.l6]
-			t1 = mem64[stack + frame.l8]
-			if t0 >=s t1 then
+			if r_s2 >=s r_s7 then
 				goto .L7
 			end
-			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.l9]
-			if t0 <s t1 then
+			if r_s8 <s r_s3 then
 				goto .L6
 			end
 			.L7:
 			goto .L5
 			.L6:
 			// @loc cfg_render.hydro:182
-			t0 = mem64[r_s5]
-			r_s7 := t0
+			t0 = mem64[r_s1]
+			r_s5 := t0
 			// @loc cfg_render.hydro:183
-			t0 = smem32[r_s5 + 8]
-			r_s6 := t0
+			t0 = smem32[r_s1 + 8]
+			r_s4 := t0
 			// @loc cfg_render.hydro:184
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.l12] = t0
+			r_s1 := r_s8
 			// @loc cfg_render.hydro:185
 			.L8:
-			t0 = mem64[stack + frame.l12]
-			t1 = mem64[stack + frame.l9]
-			if t0 >=s t1 then
+			if r_s1 >=s r_s3 then
 				goto .L9
 			end
 			// @loc cfg_render.hydro:186
-			t0 = mem64[stack + frame.l12]
-			t0 *= r_s6
-			r_s8 := t0
+			t0 := r_s1
+			t0 *= r_s4
+			r_s6 := t0
 			// @loc cfg_render.hydro:187
-			t0 = mem64[stack + frame.l6]
-			mem64[stack + frame.l14] = t0
+			r_s8 := r_s2
 			// @loc cfg_render.hydro:188
 			.L10:
-			t0 = mem64[stack + frame.l14]
-			t1 = mem64[stack + frame.l8]
-			if t0 >=s t1 then
+			if r_s8 >=s r_s7 then
 				goto .L11
 			end
 			// @loc cfg_render.hydro:189
-			t0 = mem64[stack + frame.l14]
-			t1 := t0
 			t0 := r_s8
+			t1 := t0
+			t0 := r_s6
 			t0 += t1
 			t1 := t0
 			t0 := r_s0
-			mem32[r_s7 + t1 * 4] = t0
+			mem32[r_s5 + t1 * 4] = t0
 			// @loc cfg_render.hydro:190
-			t0 = mem64[stack + frame.l14]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l14] = t0
+			r_s8 += 1
+			r_s8 = sext32(r_s8)
 			goto .L10
 			.L11:
 			// @loc cfg_render.hydro:192
-			t0 = mem64[stack + frame.l12]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l12] = t0
+			r_s1 += 1
+			r_s1 = sext32(r_s1)
 			goto .L8
 			.L9:
 			.L5:
@@ -1203,28 +1171,28 @@ _fill_rect:
 		ret
 	end
 
-// @hydro-local _fill_rrect cv const*Canvas cfg_render.hydro 196 2 0 0 8 7
+// @hydro-local _fill_rrect cv const*Canvas cfg_render.hydro 196 1 0 0 8 7
 // @hydro-local _fill_rrect rc const*PixRect cfg_render.hydro 196 2 1 0 8 7
-// @hydro-local _fill_rrect rad i32 cfg_render.hydro 196 0 0 8 4 3
-// @hydro-local _fill_rrect color u32 cfg_render.hydro 196 1 0 0 4 7
-// @hydro-local _fill_rrect rx i32 cfg_render.hydro 197 0 0 16 4 2
-// @hydro-local _fill_rrect ry i32 cfg_render.hydro 198 0 0 24 4 2
-// @hydro-local _fill_rrect rw i32 cfg_render.hydro 199 0 0 32 4 2
-// @hydro-local _fill_rrect rh i32 cfg_render.hydro 200 0 0 40 4 2
-// @hydro-local _fill_rrect r i32 cfg_render.hydro 201 0 0 48 4 2
-// @hydro-local _fill_rrect lim i32 cfg_render.hydro 203 0 0 56 4 2
-// @hydro-local _fill_rrect half i32 cfg_render.hydro 205 0 0 64 4 2
-// @hydro-local _fill_rrect x0 i32 cfg_render.hydro 207 0 0 72 4 2
-// @hydro-local _fill_rrect y0 i32 cfg_render.hydro 208 0 0 80 4 2
-// @hydro-local _fill_rrect x1 i32 cfg_render.hydro 209 0 0 88 4 2
-// @hydro-local _fill_rrect y1 i32 cfg_render.hydro 210 0 0 96 4 2
-// @hydro-local _fill_rrect px *u32 cfg_render.hydro 216 2 2 0 8 6
-// @hydro-local _fill_rrect w64 u64 cfg_render.hydro 217 2 1 0 8 6
-// @hydro-local _fill_rrect py i32 cfg_render.hydro 218 0 0 104 4 2
-// @hydro-local _fill_rrect dy i32 cfg_render.hydro 220 0 0 112 4 2
-// @hydro-local _fill_rrect row u64 cfg_render.hydro 226 2 3 0 8 6
-// @hydro-local _fill_rrect pxx i32 cfg_render.hydro 227 0 0 120 4 2
-// @hydro-local _fill_rrect dx i32 cfg_render.hydro 229 0 0 128 4 2
+// @hydro-local _fill_rrect rad i32 cfg_render.hydro 196 2 2 0 4 7
+// @hydro-local _fill_rrect color u32 cfg_render.hydro 196 0 0 8 4 3
+// @hydro-local _fill_rrect rx i32 cfg_render.hydro 197 2 0 0 4 6
+// @hydro-local _fill_rrect ry i32 cfg_render.hydro 198 0 0 16 4 2
+// @hydro-local _fill_rrect rw i32 cfg_render.hydro 199 1 1 0 4 6
+// @hydro-local _fill_rrect rh i32 cfg_render.hydro 200 0 0 24 4 2
+// @hydro-local _fill_rrect r i32 cfg_render.hydro 201 2 2 0 4 6
+// @hydro-local _fill_rrect lim i32 cfg_render.hydro 203 2 3 0 4 6
+// @hydro-local _fill_rrect half i32 cfg_render.hydro 205 2 3 0 4 6
+// @hydro-local _fill_rrect x0 i32 cfg_render.hydro 207 0 0 32 4 2
+// @hydro-local _fill_rrect y0 i32 cfg_render.hydro 208 2 3 0 4 6
+// @hydro-local _fill_rrect x1 i32 cfg_render.hydro 209 1 3 0 4 6
+// @hydro-local _fill_rrect y1 i32 cfg_render.hydro 210 0 0 40 4 2
+// @hydro-local _fill_rrect px *u32 cfg_render.hydro 216 0 0 48 8 2
+// @hydro-local _fill_rrect w64 u64 cfg_render.hydro 217 0 0 56 8 2
+// @hydro-local _fill_rrect py i32 cfg_render.hydro 218 1 2 0 4 6
+// @hydro-local _fill_rrect dy i32 cfg_render.hydro 220 1 0 0 4 6
+// @hydro-local _fill_rrect row u64 cfg_render.hydro 226 1 4 0 8 6
+// @hydro-local _fill_rrect pxx i32 cfg_render.hydro 227 2 3 0 4 6
+// @hydro-local _fill_rrect dx i32 cfg_render.hydro 229 2 1 0 4 6
 // @loc cfg_render.hydro:196
 align 4
 _fill_rrect:
@@ -1232,65 +1200,54 @@ _fill_rrect:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		frame save abi.s0, locals(e0: u64, l2: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l18: u64, l20: u64, l21: u64), align 16
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
-			r_s0:32 := a3:32
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u64, l7: u64, l11: u64, l14: u64, l15: u64, l16: u64), align 16
+			r_s0 := a0
+			r_s7 = sext32(r_s7)
+			t0:32 := a3:32
+			mem64[stack + frame.l3] = t0
 			// @loc cfg_render.hydro:197
 			t0 = smem32[r_s6]
-			mem64[stack + frame.l4] = t0
+			r_s5 := t0
 			// @loc cfg_render.hydro:198
 			t0 = smem32[r_s6 + 4]
 			mem64[stack + frame.l5] = t0
 			// @loc cfg_render.hydro:199
 			t0 = smem32[r_s6 + 8]
-			mem64[stack + frame.l6] = t0
+			r_s1 := t0
 			// @loc cfg_render.hydro:200
 			t0 = smem32[r_s6 + 12]
 			mem64[stack + frame.l7] = t0
 			// @loc cfg_render.hydro:201
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.l8] = t0
 			// @loc cfg_render.hydro:202
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l8] = t0
+			if r_s7 <s 0 then
+				r_s7 = 0
 			end
 			// @loc cfg_render.hydro:203
-			t0 = mem64[stack + frame.l6]
-			mem64[stack + frame.l9] = t0
+			r_s8 := r_s1
 			// @loc cfg_render.hydro:204
 			t0 = mem64[stack + frame.l7]
-			t1 = mem64[stack + frame.l9]
-			if t0 <s t1 then
-				t0 = mem64[stack + frame.l7]
-				mem64[stack + frame.l9] = t0
+			if t0 <s r_s8 then
+				r_s8 = mem64[stack + frame.l7]
 			end
 			// @loc cfg_render.hydro:205
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s8
 			t0 >>>= 1
-			mem64[stack + frame.l10] = t0
+			r_s8 := t0
 			// @loc cfg_render.hydro:206
-			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.l10]
-			if t0 >s t1 then
-				t0 = mem64[stack + frame.l10]
-				mem64[stack + frame.l8] = t0
+			if r_s7 >s r_s8 then
+				r_s7 := r_s8
 			end
 			// @loc cfg_render.hydro:207
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s5
 			mem64[stack + frame.l11] = t0
 			// @loc cfg_render.hydro:208
-			t0 = mem64[stack + frame.l5]
-			mem64[stack + frame.l12] = t0
+			r_s8 = mem64[stack + frame.l5]
 			// @loc cfg_render.hydro:209
-			t0 = mem64[stack + frame.l4]
-			t1 = mem64[stack + frame.l6]
-			t0 += t1
+			t0 := r_s5
+			t0 += r_s1
 			t0 = sext32(t0)
-			mem64[stack + frame.l13] = t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:210
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l7]
@@ -1304,193 +1261,157 @@ _fill_rrect:
 				mem64[stack + frame.l11] = t0
 			end
 			// @loc cfg_render.hydro:212
-			t0 = mem64[stack + frame.l12]
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l12] = t0
+			if r_s8 <s 0 then
+				r_s8 = 0
 			end
 			// @loc cfg_render.hydro:213
-			t0 = mem64[stack + frame.l13]
-			t1 = smem32[r_s5 + 8]
-			if t0 >s t1 then
-				t0 = smem32[r_s5 + 8]
-				mem64[stack + frame.l13] = t0
+			t0 = smem32[r_s0 + 8]
+			if r_s3 >s t0 then
+				t0 = smem32[r_s0 + 8]
+				r_s3 := t0
 			end
 			// @loc cfg_render.hydro:214
 			t0 = mem64[stack + frame.l14]
-			t1 = smem32[r_s5 + 12]
+			t1 = smem32[r_s0 + 12]
 			if t0 >s t1 then
-				t0 = smem32[r_s5 + 12]
+				t0 = smem32[r_s0 + 12]
 				mem64[stack + frame.l14] = t0
 			end
 			// @loc cfg_render.hydro:215
 			t0 = mem64[stack + frame.l11]
-			t1 = mem64[stack + frame.l13]
-			if t0 >=s t1 then
+			if t0 >=s r_s3 then
 				goto .L14
 			end
-			t0 = mem64[stack + frame.l12]
-			t1 = mem64[stack + frame.l14]
-			if t0 <s t1 then
+			t0 = mem64[stack + frame.l14]
+			if r_s8 <s t0 then
 				goto .L13
 			end
 			.L14:
 			goto .L12
 			.L13:
 			// @loc cfg_render.hydro:216
-			t0 = mem64[r_s5]
-			r_s7 := t0
+			t0 = mem64[r_s0]
+			mem64[stack + frame.l15] = t0
 			// @loc cfg_render.hydro:217
-			t0 = smem32[r_s5 + 8]
-			r_s6 := t0
+			t0 = smem32[r_s0 + 8]
+			mem64[stack + frame.l16] = t0
 			// @loc cfg_render.hydro:218
-			t0 = mem64[stack + frame.l12]
-			mem64[stack + frame.l17] = t0
+			r_s2 := r_s8
 			// @loc cfg_render.hydro:219
 			.L15:
-			t0 = mem64[stack + frame.l17]
-			t1 = mem64[stack + frame.l14]
-			if t0 >=s t1 then
+			t0 = mem64[stack + frame.l14]
+			if r_s2 >=s t0 then
 				goto .L16
 			end
 			// @loc cfg_render.hydro:220
-			t0 = 0
-			mem64[stack + frame.l18] = t0
+			r_s0 = 0
 			// @loc cfg_render.hydro:221
 			t0 = mem64[stack + frame.l5]
-			t1 = mem64[stack + frame.l8]
-			t0 += t1
+			t0 += r_s7
 			t0 = sext32(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.l17]
-			if t0 <s t1 then
+			if r_s2 <s t0 then
 				// @loc cfg_render.hydro:222
 				t0 = mem64[stack + frame.l5]
-				t1 = mem64[stack + frame.l8]
-				t0 += t1
+				t0 += r_s7
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l17]
-				t0 -= t1
+				t0 -= r_s2
 				t0 = sext32(t0)
 				t0 -= 1
 				t0 = sext32(t0)
-				mem64[stack + frame.l18] = t0
+				r_s0 := t0
 			else
 				// @loc cfg_render.hydro:223
 				t0 = mem64[stack + frame.l5]
 				t1 = mem64[stack + frame.l7]
 				t0 += t1
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l8]
-				t0 -= t1
+				t0 -= r_s7
 				t0 = sext32(t0)
-				t1 := t0
-				t0 = mem64[stack + frame.l17]
-				if t0 >=s t1 then
+				if r_s2 >=s t0 then
 					// @loc cfg_render.hydro:224
 					t0 = mem64[stack + frame.l5]
 					t1 = mem64[stack + frame.l7]
 					t0 += t1
 					t0 = sext32(t0)
-					t1 = mem64[stack + frame.l8]
-					t0 -= t1
+					t0 -= r_s7
 					t0 = sext32(t0)
 					t1 := t0
-					t0 = mem64[stack + frame.l17]
+					t0 := r_s2
 					t0 -= t1
 					t0 = sext32(t0)
-					mem64[stack + frame.l18] = t0
+					r_s0 := t0
 				end
 			end
 			// @loc cfg_render.hydro:226
-			t0 = mem64[stack + frame.l17]
-			t0 *= r_s6
-			r_s8 := t0
+			t0 := r_s2
+			t1 = mem64[stack + frame.l16]
+			t0 *= t1
+			r_s4 := t0
 			// @loc cfg_render.hydro:227
-			t0 = mem64[stack + frame.l11]
-			mem64[stack + frame.l20] = t0
+			r_s8 = mem64[stack + frame.l11]
 			// @loc cfg_render.hydro:228
 			.L17:
-			t0 = mem64[stack + frame.l20]
-			t1 = mem64[stack + frame.l13]
-			if t0 >=s t1 then
+			if r_s8 >=s r_s3 then
 				goto .L18
 			end
 			// @loc cfg_render.hydro:229
-			t0 = 0
-			mem64[stack + frame.l21] = t0
+			r_s6 = 0
 			// @loc cfg_render.hydro:230
-			t0 = mem64[stack + frame.l4]
-			t1 = mem64[stack + frame.l8]
-			t0 += t1
+			t0 := r_s5
+			t0 += r_s7
 			t0 = sext32(t0)
-			t1 := t0
-			t0 = mem64[stack + frame.l20]
-			if t0 <s t1 then
+			if r_s8 <s t0 then
 				// @loc cfg_render.hydro:231
-				t0 = mem64[stack + frame.l4]
-				t1 = mem64[stack + frame.l8]
-				t0 += t1
+				t0 := r_s5
+				t0 += r_s7
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l20]
-				t0 -= t1
+				t0 -= r_s8
 				t0 = sext32(t0)
 				t0 -= 1
 				t0 = sext32(t0)
-				mem64[stack + frame.l21] = t0
+				r_s6 := t0
 			else
 				// @loc cfg_render.hydro:232
-				t0 = mem64[stack + frame.l4]
-				t1 = mem64[stack + frame.l6]
-				t0 += t1
+				t0 := r_s5
+				t0 += r_s1
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l8]
-				t0 -= t1
+				t0 -= r_s7
 				t0 = sext32(t0)
-				t1 := t0
-				t0 = mem64[stack + frame.l20]
-				if t0 >=s t1 then
+				if r_s8 >=s t0 then
 					// @loc cfg_render.hydro:233
-					t0 = mem64[stack + frame.l4]
-					t1 = mem64[stack + frame.l6]
-					t0 += t1
+					t0 := r_s5
+					t0 += r_s1
 					t0 = sext32(t0)
-					t1 = mem64[stack + frame.l8]
-					t0 -= t1
+					t0 -= r_s7
 					t0 = sext32(t0)
 					t1 := t0
-					t0 = mem64[stack + frame.l20]
+					t0 := r_s8
 					t0 -= t1
 					t0 = sext32(t0)
-					mem64[stack + frame.l21] = t0
+					r_s6 := t0
 				end
 			end
 			// @loc cfg_render.hydro:235
-			t0 = mem64[stack + frame.l21]
-			if t0 == 0 then
+			if r_s6 == 0 then
 				goto .L20
 			end
-			t0 = mem64[stack + frame.l18]
-			if t0 == 0 then
+			if r_s0 == 0 then
 				goto .L20
 			end
-			t0 = mem64[stack + frame.l21]
-			t1 := t0
-			t0 *= t1
+			t0 := r_s6
+			t0 *= r_s6
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l18]
-			t1 := t0
-			t0 *= t1
+			t0 := r_s0
+			t0 *= r_s0
 			t0 = sext32(t0)
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l8]
-			t1 := t0
-			t0 *= t1
+			t0 := r_s7
+			t0 *= r_s7
 			t0 = sext32(t0)
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
@@ -1499,26 +1420,25 @@ _fill_rrect:
 			end
 			.L20:
 			// @loc cfg_render.hydro:236
-			t0 = mem64[stack + frame.l20]
-			t1 := t0
 			t0 := r_s8
+			t1 := t0
+			t0 := r_s4
+			t0 += t1
+			t0 <<= 2
+			t1 = mem64[stack + frame.l15]
 			t0 += t1
 			t1 := t0
-			t0 := r_s0
-			mem32[r_s7 + t1 * 4] = t0
+			t0 = mem64[stack + frame.l3]
+			mem32[t1] = t0
 			.L19:
 			// @loc cfg_render.hydro:238
-			t0 = mem64[stack + frame.l20]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l20] = t0
+			r_s8 += 1
+			r_s8 = sext32(r_s8)
 			goto .L17
 			.L18:
 			// @loc cfg_render.hydro:240
-			t0 = mem64[stack + frame.l17]
-			t0 += 1
-			t0 = sext32(t0)
-			mem64[stack + frame.l17] = t0
+			r_s2 += 1
+			r_s2 = sext32(r_s2)
 			goto .L15
 			.L16:
 			.L12:
@@ -1526,30 +1446,30 @@ _fill_rrect:
 		ret
 	end
 
-// @hydro-local _draw_text cv const*Canvas cfg_render.hydro 245 1 0 0 8 7
-// @hydro-local _draw_text x i32 cfg_render.hydro 245 0 0 8 4 3
-// @hydro-local _draw_text y i32 cfg_render.hydro 245 0 0 16 4 3
-// @hydro-local _draw_text txt const*u8 cfg_render.hydro 245 0 0 24 8 3
-// @hydro-local _draw_text tlen u64 cfg_render.hydro 245 0 0 32 8 3
-// @hydro-local _draw_text ts const*TextStyle cfg_render.hydro 245 1 1 0 8 7
-// @hydro-local _draw_text sc i32 cfg_render.hydro 246 0 0 40 4 2
-// @hydro-local _draw_text adv i32 cfg_render.hydro 249 0 0 48 4 2
-// @hydro-local _draw_text cur_x i32 cfg_render.hydro 250 0 0 56 4 2
-// @hydro-local _draw_text i u64 cfg_render.hydro 251 0 0 64 8 2
-// @hydro-local _draw_text px *u32 cfg_render.hydro 252 1 2 0 8 6
-// @hydro-local _draw_text w64 u64 cfg_render.hydro 253 1 3 0 8 6
-// @hydro-local _draw_text ch u8 cfg_render.hydro 255 1 4 0 1 6
-// @hydro-local _draw_text bits u64 cfg_render.hydro 261 0 0 72 8 2
-// @hydro-local _draw_text row i32 cfg_render.hydro 262 0 0 80 4 2
-// @hydro-local _draw_text rb u64 cfg_render.hydro 264 0 0 88 8 2
-// @hydro-local _draw_text col i32 cfg_render.hydro 266 0 0 96 4 2
-// @hydro-local _draw_text mask u64 cfg_render.hydro 268 1 4 0 8 6
-// @hydro-local _draw_text pxx i32 cfg_render.hydro 270 0 0 104 4 2
-// @hydro-local _draw_text pyy i32 cfg_render.hydro 271 0 0 112 4 2
-// @hydro-local _draw_text sy i32 cfg_render.hydro 272 0 0 120 4 2
-// @hydro-local _draw_text sx i32 cfg_render.hydro 274 0 0 128 4 2
-// @hydro-local _draw_text fx i32 cfg_render.hydro 276 0 0 136 4 2
-// @hydro-local _draw_text fy i32 cfg_render.hydro 277 0 0 144 4 2
+// @hydro-local _draw_text cv const*Canvas cfg_render.hydro 245 0 0 8 8 3
+// @hydro-local _draw_text x i32 cfg_render.hydro 245 0 0 16 4 3
+// @hydro-local _draw_text y i32 cfg_render.hydro 245 0 0 24 4 3
+// @hydro-local _draw_text txt const*u8 cfg_render.hydro 245 0 0 32 8 3
+// @hydro-local _draw_text tlen u64 cfg_render.hydro 245 0 0 40 8 3
+// @hydro-local _draw_text ts const*TextStyle cfg_render.hydro 245 0 0 48 8 3
+// @hydro-local _draw_text sc i32 cfg_render.hydro 246 0 0 56 4 2
+// @hydro-local _draw_text adv i32 cfg_render.hydro 249 0 0 64 4 2
+// @hydro-local _draw_text cur_x i32 cfg_render.hydro 250 0 0 72 4 2
+// @hydro-local _draw_text i u64 cfg_render.hydro 251 0 0 80 8 2
+// @hydro-local _draw_text px *u32 cfg_render.hydro 252 0 0 88 8 2
+// @hydro-local _draw_text w64 u64 cfg_render.hydro 253 0 0 96 8 2
+// @hydro-local _draw_text ch u8 cfg_render.hydro 255 1 0 0 1 6
+// @hydro-local _draw_text bits u64 cfg_render.hydro 261 0 0 104 8 2
+// @hydro-local _draw_text row i32 cfg_render.hydro 262 0 0 112 4 2
+// @hydro-local _draw_text rb u64 cfg_render.hydro 264 0 0 120 8 2
+// @hydro-local _draw_text col i32 cfg_render.hydro 266 1 1 0 4 6
+// @hydro-local _draw_text mask u64 cfg_render.hydro 268 1 0 0 8 6
+// @hydro-local _draw_text pxx i32 cfg_render.hydro 270 0 0 128 4 2
+// @hydro-local _draw_text pyy i32 cfg_render.hydro 271 0 0 136 4 2
+// @hydro-local _draw_text sy i32 cfg_render.hydro 272 1 2 0 4 6
+// @hydro-local _draw_text sx i32 cfg_render.hydro 274 1 3 0 4 6
+// @hydro-local _draw_text fx i32 cfg_render.hydro 276 1 0 0 4 6
+// @hydro-local _draw_text fy i32 cfg_render.hydro 277 1 4 0 4 6
 // @loc cfg_render.hydro:245
 align 4
 _draw_text:
@@ -1568,11 +1488,11 @@ _draw_text:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l18: u64, l19: u64), align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
-			r_s1 := t0
-			r_s0 := a0
+			mem64[stack + frame.l5] = t0
+			mem64[stack + frame.l0] = a0
 			t0 := a1
 			t0 = sext32(t0)
 			mem64[stack + frame.l1] = t0
@@ -1581,7 +1501,8 @@ _draw_text:
 			mem64[stack + frame.l2] = t0
 			mem64[stack + frame.l3] = a3
 			// @loc cfg_render.hydro:246
-			t0 = smem32[r_s1 + 4]
+			t0 = mem64[stack + frame.l5]
+			t0 = smem32[t0 + 4]
 			mem64[stack + frame.l6] = t0
 			// @loc cfg_render.hydro:247
 			if t0 <s 1 then
@@ -1607,11 +1528,13 @@ _draw_text:
 			t0 = 0
 			mem64[stack + frame.l9] = t0
 			// @loc cfg_render.hydro:252
-			t0 = mem64[r_s0]
-			r_s2 := t0
+			t0 = mem64[stack + frame.l0]
+			t0 = mem64[t0]
+			mem64[stack + frame.l10] = t0
 			// @loc cfg_render.hydro:253
-			t0 = smem32[r_s0 + 8]
-			r_s3 := t0
+			t0 = mem64[stack + frame.l0]
+			t0 = smem32[t0 + 8]
+			mem64[stack + frame.l11] = t0
 			// @loc cfg_render.hydro:254
 			.L22:
 			t0 = mem64[stack + frame.l9]
@@ -1623,12 +1546,12 @@ _draw_text:
 			t0 = mem64[stack + frame.l9]
 			t1 = mem64[stack + frame.l3]
 			t0 = mem8[t1 + t0]
-			r_s4 := t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:256
-			if r_s4 == 10 then
+			if r_s0 == 10 then
 				goto .L25
 			end
-			if r_s4 ~= 13 then
+			if r_s0 ~= 13 then
 				goto .L24
 			end
 			.L25:
@@ -1643,7 +1566,7 @@ _draw_text:
 			goto .L22
 			.L24:
 			// @loc cfg_render.hydro:261
-			a0 := r_s4
+			a0 := r_s0
 			invoke _glyph
 			t0 := r0
 			mem64[stack + frame.l13] = t0
@@ -1672,18 +1595,15 @@ _draw_text:
 			// @loc cfg_render.hydro:265
 			if t0 ~= 0 then
 				// @loc cfg_render.hydro:266
-				t0 = 0
-				mem64[stack + frame.l16] = t0
+				r_s1 = 0
 				// @loc cfg_render.hydro:267
 				.L28:
-				t0 = mem64[stack + frame.l16]
-				if t0 >=s 5 then
+				if r_s1 >=s 5 then
 					goto .L29
 				end
 				// @loc cfg_render.hydro:268
 				t0 = 4
-				t1 = mem64[stack + frame.l16]
-				t0 -= t1
+				t0 -= r_s1
 				t0 = sext32(t0)
 				t1 := t0
 				t0 = 1
@@ -1693,13 +1613,13 @@ _draw_text:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				r_s4 := t0
+				r_s0 := t0
 				// @loc cfg_render.hydro:269
 				t0 = mem64[stack + frame.l15]
-				t0 &= r_s4
+				t0 &= r_s0
 				if t0 ~= 0 then
 					// @loc cfg_render.hydro:270
-					t0 = mem64[stack + frame.l16]
+					t0 := r_s1
 					t1 = mem64[stack + frame.l6]
 					t0 *= t1
 					t0 = sext32(t0)
@@ -1719,120 +1639,117 @@ _draw_text:
 					t0 = sext32(t0)
 					mem64[stack + frame.l19] = t0
 					// @loc cfg_render.hydro:272
-					t0 = 0
-					mem64[stack + frame.l20] = t0
+					r_s2 = 0
 					// @loc cfg_render.hydro:273
 					.L30:
-					t0 = mem64[stack + frame.l20]
-					t1 = mem64[stack + frame.l6]
-					if t0 >=s t1 then
+					t0 = mem64[stack + frame.l6]
+					if r_s2 >=s t0 then
 						goto .L31
 					end
 					// @loc cfg_render.hydro:274
-					t0 = 0
-					mem64[stack + frame.l21] = t0
+					r_s3 = 0
 					// @loc cfg_render.hydro:275
 					.L32:
-					t0 = mem64[stack + frame.l21]
-					t1 = mem64[stack + frame.l6]
-					if t0 >=s t1 then
+					t0 = mem64[stack + frame.l6]
+					if r_s3 >=s t0 then
 						goto .L33
 					end
 					// @loc cfg_render.hydro:276
 					t0 = mem64[stack + frame.l18]
-					t1 = mem64[stack + frame.l21]
-					t0 += t1
+					t0 += r_s3
 					t0 = sext32(t0)
-					mem64[stack + frame.l22] = t0
+					r_s0 := t0
 					// @loc cfg_render.hydro:277
 					t0 = mem64[stack + frame.l19]
-					t1 = mem64[stack + frame.l20]
-					t0 += t1
+					t0 += r_s2
 					t0 = sext32(t0)
-					mem64[stack + frame.l23] = t0
+					r_s4 := t0
 					// @loc cfg_render.hydro:278
-					t0 = mem64[stack + frame.l22]
-					if t0 <s 0 then
+					if r_s0 <s 0 then
 						goto .L34
 					end
-					t0 = mem64[stack + frame.l23]
-					if t0 <s 0 then
+					if r_s4 <s 0 then
 						goto .L34
 					end
-					t0 = mem64[stack + frame.l22]
-					t1 = smem32[r_s0 + 8]
-					if t0 >=s t1 then
+					t0 = mem64[stack + frame.l0]
+					t0 = smem32[t0 + 8]
+					if r_s0 >=s t0 then
 						goto .L34
 					end
-					t0 = mem64[stack + frame.l23]
-					t1 = smem32[r_s0 + 12]
-					if t0 >=s t1 then
+					t0 = mem64[stack + frame.l0]
+					t0 = smem32[t0 + 12]
+					if r_s4 >=s t0 then
 						goto .L34
 					end
 					// @loc cfg_render.hydro:279
-					t0 = mem64[stack + frame.l23]
-					t0 *= r_s3
+					t0 := r_s4
+					t1 = mem64[stack + frame.l11]
+					t0 *= t1
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l22]
+					t0 := r_s0
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 += t1
 					t0 <<= 2
-					t1 := r_s2
+					t1 = mem64[stack + frame.l10]
 					t0 += t1
-					t1 := t0
-					t0 = mem32[r_s1]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l5]
+					t0 = mem32[t0]
+					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					// @loc cfg_render.hydro:280
-					t0 = mem32[r_s1 + 8]
+					t0 = mem64[stack + frame.l5]
+					t0 = mem32[t0 + 8]
 					if t0 == 0 then
 						goto .L35
 					end
-					t0 = mem64[stack + frame.l22]
+					t0 := r_s0
 					t0 += 1
 					t0 = sext32(t0)
-					t1 = smem32[r_s0 + 8]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l0]
+					t0 = smem32[t0 + 8]
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
 					if t0 >=s t1 then
 						goto .L35
 					end
 					// @loc cfg_render.hydro:281
-					t0 = mem64[stack + frame.l23]
-					t0 *= r_s3
+					t0 := r_s4
+					t1 = mem64[stack + frame.l11]
+					t0 *= t1
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l22]
+					t0 := r_s0
 					t0 += 1
 					t0 = sext32(t0)
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 += t1
 					t0 <<= 2
-					t1 := r_s2
+					t1 = mem64[stack + frame.l10]
 					t0 += t1
-					t1 := t0
-					t0 = mem32[r_s1]
+					mem64[stack + frame.e0] = t0
+					t0 = mem64[stack + frame.l5]
+					t0 = mem32[t0]
+					t1 = mem64[stack + frame.e0]
 					mem32[t1] = t0
 					.L35:
 					.L34:
 					// @loc cfg_render.hydro:284
-					t0 = mem64[stack + frame.l21]
-					t0 += 1
-					t0 = sext32(t0)
-					mem64[stack + frame.l21] = t0
+					r_s3 += 1
+					r_s3 = sext32(r_s3)
 					goto .L32
 					.L33:
 					// @loc cfg_render.hydro:286
-					t0 = mem64[stack + frame.l20]
-					t0 += 1
-					t0 = sext32(t0)
-					mem64[stack + frame.l20] = t0
+					r_s2 += 1
+					r_s2 = sext32(r_s2)
 					goto .L30
 					.L31:
 				end
 				// @loc cfg_render.hydro:289
-				t0 = mem64[stack + frame.l16]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l16] = t0
+				r_s1 += 1
+				r_s1 = sext32(r_s1)
 				goto .L28
 				.L29:
 			end
@@ -1861,8 +1778,8 @@ _draw_text:
 	end
 
 // @hydro-local _text_width tlen u64 cfg_render.hydro 299 2 0 0 8 7
-// @hydro-local _text_width scale i32 cfg_render.hydro 299 0 0 0 4 3
-// @hydro-local _text_width sc i32 cfg_render.hydro 300 0 0 8 4 2
+// @hydro-local _text_width scale i32 cfg_render.hydro 299 2 1 0 4 7
+// @hydro-local _text_width sc i32 cfg_render.hydro 300 2 3 0 4 6
 // @loc cfg_render.hydro:299
 align 4
 _text_width:
@@ -1870,69 +1787,63 @@ _text_width:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s5 @ abi.arg0
-		frame locals(l1: u64, l2: u64), align 16
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			// @loc cfg_render.hydro:300
-			mem64[stack + frame.l2] = t0
-			// @loc cfg_render.hydro:301
-			if t0 <s 1 then
-				t0 = 1
-				mem64[stack + frame.l2] = t0
-			end
-			// @loc cfg_render.hydro:302
-			t0 := r_s5
-			t0 = sext32(t0)
-			t1 = 6
-			t0 *= t1
-			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l2]
-			t0 *= t1
-			t0 = sext32(t0)
-			r0 := t0
-			.L36:
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		r_s6 = sext32(r_s6)
+		// @loc cfg_render.hydro:300
+		r_s8 := r_s6
+		// @loc cfg_render.hydro:301
+		if r_s8 <s 1 then
+			r_s8 = 1
 		end
+		// @loc cfg_render.hydro:302
+		t0 := r_s5
+		t0 = sext32(t0)
+		t1 = 6
+		t0 *= t1
+		t0 = sext32(t0)
+		t0 *= r_s8
+		t0 = sext32(t0)
+		r0 := t0
+		.L36:
 		ret
 	end
 
-// @hydro-local _line_aa cv const*Canvas cfg_render.hydro 306 1 0 0 8 7
+// @hydro-local _line_aa cv const*Canvas cfg_render.hydro 306 1 1 0 8 7
 // @hydro-local _line_aa x0 i32 cfg_render.hydro 306 0 0 8 4 3
 // @hydro-local _line_aa y0 i32 cfg_render.hydro 306 0 0 16 4 3
 // @hydro-local _line_aa x1 i32 cfg_render.hydro 306 0 0 24 4 3
 // @hydro-local _line_aa y1 i32 cfg_render.hydro 306 0 0 32 4 3
-// @hydro-local _line_aa color u32 cfg_render.hydro 306 1 1 0 4 7
-// @hydro-local _line_aa dx i32 cfg_render.hydro 307 0 0 40 4 2
-// @hydro-local _line_aa dy i32 cfg_render.hydro 308 0 0 48 4 2
-// @hydro-local _line_aa adx i32 cfg_render.hydro 309 0 0 56 4 2
-// @hydro-local _line_aa ady i32 cfg_render.hydro 311 0 0 64 4 2
-// @hydro-local _line_aa sx i32 cfg_render.hydro 318 0 0 72 4 2
-// @hydro-local _line_aa ex i32 cfg_render.hydro 319 0 0 80 4 2
-// @hydro-local _line_aa sy i32 cfg_render.hydro 320 0 0 88 4 2
-// @hydro-local _line_aa ey i32 cfg_render.hydro 321 0 0 96 4 2
-// @hydro-local _line_aa tx i32 cfg_render.hydro 323 0 0 104 4 2
-// @hydro-local _line_aa ty i32 cfg_render.hydro 326 0 0 112 4 2
-// @hydro-local _line_aa steps i32 cfg_render.hydro 330 0 0 120 4 2
-// @hydro-local _line_aa x i32 cfg_render.hydro 335 0 0 128 4 2
-// @hydro-local _line_aa tq i64 cfg_render.hydro 337 0 0 136 8 2
-// @hydro-local _line_aa yq i64 cfg_render.hydro 338 0 0 144 8 2
-// @hydro-local _line_aa yi i32 cfg_render.hydro 339 0 0 152 4 2
-// @hydro-local _line_aa frac u64 cfg_render.hydro 340 1 2 0 8 6
-// @hydro-local _line_aa cov u32 cfg_render.hydro 341 1 2 0 4 6
-// @hydro-local _line_aa sy i32 cfg_render.hydro 349 0 0 160 4 2
-// @hydro-local _line_aa ey i32 cfg_render.hydro 350 0 0 168 4 2
-// @hydro-local _line_aa sx i32 cfg_render.hydro 351 0 0 176 4 2
-// @hydro-local _line_aa ex i32 cfg_render.hydro 352 0 0 184 4 2
-// @hydro-local _line_aa ty i32 cfg_render.hydro 354 0 0 192 4 2
-// @hydro-local _line_aa tx i32 cfg_render.hydro 357 0 0 200 4 2
-// @hydro-local _line_aa steps i32 cfg_render.hydro 361 0 0 208 4 2
-// @hydro-local _line_aa y i32 cfg_render.hydro 366 0 0 216 4 2
-// @hydro-local _line_aa tq i64 cfg_render.hydro 368 0 0 224 8 2
-// @hydro-local _line_aa xq i64 cfg_render.hydro 369 0 0 232 8 2
-// @hydro-local _line_aa xi i32 cfg_render.hydro 370 0 0 240 4 2
-// @hydro-local _line_aa frac u64 cfg_render.hydro 371 1 2 0 8 6
-// @hydro-local _line_aa cov u32 cfg_render.hydro 372 1 2 0 4 6
+// @hydro-local _line_aa color u32 cfg_render.hydro 306 1 2 0 4 7
+// @hydro-local _line_aa dx i32 cfg_render.hydro 307 1 0 0 4 6
+// @hydro-local _line_aa dy i32 cfg_render.hydro 308 1 3 0 4 6
+// @hydro-local _line_aa adx i32 cfg_render.hydro 309 1 0 0 4 6
+// @hydro-local _line_aa ady i32 cfg_render.hydro 311 1 3 0 4 6
+// @hydro-local _line_aa sx i32 cfg_render.hydro 318 0 0 40 4 2
+// @hydro-local _line_aa ex i32 cfg_render.hydro 319 0 0 48 4 2
+// @hydro-local _line_aa sy i32 cfg_render.hydro 320 1 4 0 4 6
+// @hydro-local _line_aa ey i32 cfg_render.hydro 321 0 0 56 4 2
+// @hydro-local _line_aa tx i32 cfg_render.hydro 323 1 0 0 4 6
+// @hydro-local _line_aa ty i32 cfg_render.hydro 326 1 0 0 4 6
+// @hydro-local _line_aa steps i32 cfg_render.hydro 330 0 0 64 4 2
+// @hydro-local _line_aa x i32 cfg_render.hydro 335 1 0 0 4 6
+// @hydro-local _line_aa tq i64 cfg_render.hydro 337 1 3 0 8 6
+// @hydro-local _line_aa yq i64 cfg_render.hydro 338 1 3 0 8 6
+// @hydro-local _line_aa yi i32 cfg_render.hydro 339 0 0 72 4 2
+// @hydro-local _line_aa frac u64 cfg_render.hydro 340 1 3 0 8 6
+// @hydro-local _line_aa cov u32 cfg_render.hydro 341 1 3 0 4 6
+// @hydro-local _line_aa sy i32 cfg_render.hydro 349 0 0 80 4 2
+// @hydro-local _line_aa ey i32 cfg_render.hydro 350 0 0 88 4 2
+// @hydro-local _line_aa sx i32 cfg_render.hydro 351 1 4 0 4 6
+// @hydro-local _line_aa ex i32 cfg_render.hydro 352 0 0 96 4 2
+// @hydro-local _line_aa ty i32 cfg_render.hydro 354 1 0 0 4 6
+// @hydro-local _line_aa tx i32 cfg_render.hydro 357 1 0 0 4 6
+// @hydro-local _line_aa steps i32 cfg_render.hydro 361 0 0 104 4 2
+// @hydro-local _line_aa y i32 cfg_render.hydro 366 1 0 0 4 6
+// @hydro-local _line_aa tq i64 cfg_render.hydro 368 1 3 0 8 6
+// @hydro-local _line_aa xq i64 cfg_render.hydro 369 1 3 0 8 6
+// @hydro-local _line_aa xi i32 cfg_render.hydro 370 0 0 112 4 2
+// @hydro-local _line_aa frac u64 cfg_render.hydro 371 1 3 0 8 6
+// @hydro-local _line_aa cov u32 cfg_render.hydro 372 1 3 0 4 6
 // @loc cfg_render.hydro:306
 align 4
 _line_aa:
@@ -1940,7 +1851,7 @@ _line_aa:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -1951,13 +1862,13 @@ _line_aa:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l4: u64, l10: u64, l11: u64, l13: u64, l16: u64, l20: u64, l23: u64, l24: u64, l26: u64, l29: u64, l33: u64), outargs 48, align 16
 			t0 = sext32(t0)
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			t0:32 := t0:32
-			r_s1 := t0
-			r_s0 := a0
+			r_s2 := t0
+			r_s1 := a0
 			t0 := a1
 			t0 = sext32(t0)
 			mem64[stack + frame.l1] = t0
@@ -1971,47 +1882,41 @@ _line_aa:
 			t1 = mem64[stack + frame.l1]
 			t0 -= t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l6] = t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:308
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l2]
 			t0 -= t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l7] = t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:309
-			t0 = mem64[stack + frame.l6]
-			mem64[stack + frame.l8] = t0
 			// @loc cfg_render.hydro:310
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l8]
+			if r_s0 <s 0 then
+				t0 := r_s0
 				t0 = -t0
 				t0 = sext32(t0)
-				mem64[stack + frame.l8] = t0
+				r_s0 := t0
 			end
 			// @loc cfg_render.hydro:311
-			t0 = mem64[stack + frame.l7]
-			mem64[stack + frame.l9] = t0
 			// @loc cfg_render.hydro:312
-			if t0 <s 0 then
-				t0 = mem64[stack + frame.l9]
+			if r_s3 <s 0 then
+				t0 := r_s3
 				t0 = -t0
 				t0 = sext32(t0)
-				mem64[stack + frame.l9] = t0
+				r_s3 := t0
 			end
 			// @loc cfg_render.hydro:313
-			t0 = mem64[stack + frame.l8]
-			if t0 ~= 0 then
+			if r_s0 ~= 0 then
 				goto .L38
 			end
-			t0 = mem64[stack + frame.l9]
-			if t0 ~= 0 then
+			if r_s3 ~= 0 then
 				goto .L38
 			end
 			// @loc cfg_render.hydro:314
-			a0 := r_s0
+			a0 := r_s1
 			a1 = mem64[stack + frame.l1]
 			a2 = mem64[stack + frame.l2]
-			a3 := r_s1
+			a3 := r_s2
 			t0 = 255
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -2025,9 +1930,7 @@ _line_aa:
 			goto .L37
 			.L38:
 			// @loc cfg_render.hydro:317
-			t0 = mem64[stack + frame.l8]
-			t1 = mem64[stack + frame.l9]
-			if t0 >=s t1 then
+			if r_s0 >=s r_s3 then
 				// @loc cfg_render.hydro:318
 				t0 = mem64[stack + frame.l1]
 				mem64[stack + frame.l10] = t0
@@ -2035,8 +1938,7 @@ _line_aa:
 				t0 = mem64[stack + frame.l3]
 				mem64[stack + frame.l11] = t0
 				// @loc cfg_render.hydro:320
-				t0 = mem64[stack + frame.l2]
-				mem64[stack + frame.l12] = t0
+				r_s4 = mem64[stack + frame.l2]
 				// @loc cfg_render.hydro:321
 				t0 = mem64[stack + frame.l4]
 				mem64[stack + frame.l13] = t0
@@ -2045,22 +1947,19 @@ _line_aa:
 				t1 = mem64[stack + frame.l11]
 				if t0 >s t1 then
 					// @loc cfg_render.hydro:323
-					t0 = mem64[stack + frame.l10]
-					mem64[stack + frame.l14] = t0
+					r_s0 = mem64[stack + frame.l10]
 					// @loc cfg_render.hydro:324
 					t0 = mem64[stack + frame.l11]
 					mem64[stack + frame.l10] = t0
 					// @loc cfg_render.hydro:325
-					t0 = mem64[stack + frame.l14]
+					t0 := r_s0
 					mem64[stack + frame.l11] = t0
 					// @loc cfg_render.hydro:326
-					t0 = mem64[stack + frame.l12]
-					mem64[stack + frame.l15] = t0
+					r_s0 := r_s4
 					// @loc cfg_render.hydro:327
-					t0 = mem64[stack + frame.l13]
-					mem64[stack + frame.l12] = t0
+					r_s4 = mem64[stack + frame.l13]
 					// @loc cfg_render.hydro:328
-					t0 = mem64[stack + frame.l15]
+					t0 := r_s0
 					mem64[stack + frame.l13] = t0
 				end
 				// @loc cfg_render.hydro:330
@@ -2072,10 +1971,10 @@ _line_aa:
 				// @loc cfg_render.hydro:331
 				if t0 <=s 0 then
 					// @loc cfg_render.hydro:332
-					a0 := r_s0
+					a0 := r_s1
 					a1 = mem64[stack + frame.l10]
-					a2 = mem64[stack + frame.l12]
-					a3 := r_s1
+					a2 := r_s4
+					a3 := r_s2
 					t0 = 255
 					if_abi win64_x64
 						mov [rsp + 32], @t0
@@ -2089,17 +1988,15 @@ _line_aa:
 					goto .L37
 				end
 				// @loc cfg_render.hydro:335
-				t0 = mem64[stack + frame.l10]
-				mem64[stack + frame.l17] = t0
+				r_s0 = mem64[stack + frame.l10]
 				// @loc cfg_render.hydro:336
 				.L39:
-				t0 = mem64[stack + frame.l17]
-				t1 = mem64[stack + frame.l11]
-				if t0 >s t1 then
+				t0 = mem64[stack + frame.l11]
+				if r_s0 >s t0 then
 					goto .L40
 				end
 				// @loc cfg_render.hydro:337
-				t0 = mem64[stack + frame.l17]
+				t0 := r_s0
 				t1 = mem64[stack + frame.l10]
 				t0 -= t1
 				t0 = sext32(t0)
@@ -2126,40 +2023,39 @@ _line_aa:
 						sdiv @t0, @t0, @t1
 					end
 				end
-				mem64[stack + frame.l18] = t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:338
-				t0 = mem64[stack + frame.l12]
+				t0 := r_s4
 				t0 <<= 16
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l13]
-				t1 = mem64[stack + frame.l12]
-				t0 -= t1
+				t0 -= r_s4
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l18]
-				t0 *= t1
+				t0 *= r_s3
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.l19] = t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:339
+				t0 := r_s3
 				t0 >>>= 16
 				t0 = sext32(t0)
 				mem64[stack + frame.l20] = t0
 				// @loc cfg_render.hydro:340
-				t0 = mem64[stack + frame.l19]
+				t0 := r_s3
 				t0 &= 65535
 				t0 >>>= 8
-				r_s2 := t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:341
-				t0:32 := r_s2:32
-				r_s2 := t0
+				t0:32 := r_s3:32
+				r_s3 := t0
 				// @loc cfg_render.hydro:342
-				a0 := r_s0
-				a1 = mem64[stack + frame.l17]
+				a0 := r_s1
+				a1 := r_s0
 				a2 = mem64[stack + frame.l20]
-				a3 := r_s1
+				a3 := r_s2
 				t0 = 255
-				t0:32 -= r_s2:32
+				t0:32 -= r_s3:32
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -2169,16 +2065,16 @@ _line_aa:
 				end
 				invoke _blend_px
 				// @loc cfg_render.hydro:343
-				if r_s2 >u 0 then
+				if r_s3 >u 0 then
 					// @loc cfg_render.hydro:344
-					a0 := r_s0
-					a1 = mem64[stack + frame.l17]
+					a0 := r_s1
+					a1 := r_s0
 					t0 = mem64[stack + frame.l20]
 					t0 += 1
 					t0 = sext32(t0)
 					a2 := t0
-					a3 := r_s1
-					t0 := r_s2
+					a3 := r_s2
+					t0 := r_s3
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -2189,10 +2085,8 @@ _line_aa:
 					invoke _blend_px
 				end
 				// @loc cfg_render.hydro:346
-				t0 = mem64[stack + frame.l17]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l17] = t0
+				r_s0 += 1
+				r_s0 = sext32(r_s0)
 				goto .L39
 				.L40:
 			else
@@ -2203,8 +2097,7 @@ _line_aa:
 				t0 = mem64[stack + frame.l4]
 				mem64[stack + frame.l24] = t0
 				// @loc cfg_render.hydro:351
-				t0 = mem64[stack + frame.l1]
-				mem64[stack + frame.l25] = t0
+				r_s4 = mem64[stack + frame.l1]
 				// @loc cfg_render.hydro:352
 				t0 = mem64[stack + frame.l3]
 				mem64[stack + frame.l26] = t0
@@ -2213,22 +2106,19 @@ _line_aa:
 				t1 = mem64[stack + frame.l24]
 				if t0 >s t1 then
 					// @loc cfg_render.hydro:354
-					t0 = mem64[stack + frame.l23]
-					mem64[stack + frame.l27] = t0
+					r_s0 = mem64[stack + frame.l23]
 					// @loc cfg_render.hydro:355
 					t0 = mem64[stack + frame.l24]
 					mem64[stack + frame.l23] = t0
 					// @loc cfg_render.hydro:356
-					t0 = mem64[stack + frame.l27]
+					t0 := r_s0
 					mem64[stack + frame.l24] = t0
 					// @loc cfg_render.hydro:357
-					t0 = mem64[stack + frame.l25]
-					mem64[stack + frame.l28] = t0
+					r_s0 := r_s4
 					// @loc cfg_render.hydro:358
-					t0 = mem64[stack + frame.l26]
-					mem64[stack + frame.l25] = t0
+					r_s4 = mem64[stack + frame.l26]
 					// @loc cfg_render.hydro:359
-					t0 = mem64[stack + frame.l28]
+					t0 := r_s0
 					mem64[stack + frame.l26] = t0
 				end
 				// @loc cfg_render.hydro:361
@@ -2240,10 +2130,10 @@ _line_aa:
 				// @loc cfg_render.hydro:362
 				if t0 <=s 0 then
 					// @loc cfg_render.hydro:363
-					a0 := r_s0
-					a1 = mem64[stack + frame.l25]
+					a0 := r_s1
+					a1 := r_s4
 					a2 = mem64[stack + frame.l23]
-					a3 := r_s1
+					a3 := r_s2
 					t0 = 255
 					if_abi win64_x64
 						mov [rsp + 32], @t0
@@ -2257,17 +2147,15 @@ _line_aa:
 					goto .L37
 				end
 				// @loc cfg_render.hydro:366
-				t0 = mem64[stack + frame.l23]
-				mem64[stack + frame.l30] = t0
+				r_s0 = mem64[stack + frame.l23]
 				// @loc cfg_render.hydro:367
 				.L43:
-				t0 = mem64[stack + frame.l30]
-				t1 = mem64[stack + frame.l24]
-				if t0 >s t1 then
+				t0 = mem64[stack + frame.l24]
+				if r_s0 >s t0 then
 					goto .L44
 				end
 				// @loc cfg_render.hydro:368
-				t0 = mem64[stack + frame.l30]
+				t0 := r_s0
 				t1 = mem64[stack + frame.l23]
 				t0 -= t1
 				t0 = sext32(t0)
@@ -2294,40 +2182,39 @@ _line_aa:
 						sdiv @t0, @t0, @t1
 					end
 				end
-				mem64[stack + frame.l31] = t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:369
-				t0 = mem64[stack + frame.l25]
+				t0 := r_s4
 				t0 <<= 16
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l26]
-				t1 = mem64[stack + frame.l25]
-				t0 -= t1
+				t0 -= r_s4
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l31]
-				t0 *= t1
+				t0 *= r_s3
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
-				mem64[stack + frame.l32] = t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:370
+				t0 := r_s3
 				t0 >>>= 16
 				t0 = sext32(t0)
 				mem64[stack + frame.l33] = t0
 				// @loc cfg_render.hydro:371
-				t0 = mem64[stack + frame.l32]
+				t0 := r_s3
 				t0 &= 65535
 				t0 >>>= 8
-				r_s2 := t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:372
-				t0:32 := r_s2:32
-				r_s2 := t0
+				t0:32 := r_s3:32
+				r_s3 := t0
 				// @loc cfg_render.hydro:373
-				a0 := r_s0
+				a0 := r_s1
 				a1 = mem64[stack + frame.l33]
-				a2 = mem64[stack + frame.l30]
-				a3 := r_s1
+				a2 := r_s0
+				a3 := r_s2
 				t0 = 255
-				t0:32 -= r_s2:32
+				t0:32 -= r_s3:32
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -2337,16 +2224,16 @@ _line_aa:
 				end
 				invoke _blend_px
 				// @loc cfg_render.hydro:374
-				if r_s2 >u 0 then
+				if r_s3 >u 0 then
 					// @loc cfg_render.hydro:375
-					a0 := r_s0
+					a0 := r_s1
 					t0 = mem64[stack + frame.l33]
 					t0 += 1
 					t0 = sext32(t0)
 					a1 := t0
-					a2 = mem64[stack + frame.l30]
-					a3 := r_s1
-					t0 := r_s2
+					a2 := r_s0
+					a3 := r_s2
+					t0 := r_s3
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -2357,10 +2244,8 @@ _line_aa:
 					invoke _blend_px
 				end
 				// @loc cfg_render.hydro:377
-				t0 = mem64[stack + frame.l30]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l30] = t0
+				r_s0 += 1
+				r_s0 = sext32(r_s0)
 				goto .L43
 				.L44:
 			end
@@ -2370,11 +2255,11 @@ _line_aa:
 	end
 
 // @hydro-local _line_bold cv const*Canvas cfg_render.hydro 382 1 0 0 8 7
-// @hydro-local _line_bold x0 i32 cfg_render.hydro 382 0 0 0 4 3
-// @hydro-local _line_bold y0 i32 cfg_render.hydro 382 0 0 8 4 3
-// @hydro-local _line_bold x1 i32 cfg_render.hydro 382 0 0 16 4 3
-// @hydro-local _line_bold y1 i32 cfg_render.hydro 382 0 0 24 4 3
-// @hydro-local _line_bold color u32 cfg_render.hydro 382 1 1 0 4 7
+// @hydro-local _line_bold x0 i32 cfg_render.hydro 382 1 1 0 4 7
+// @hydro-local _line_bold y0 i32 cfg_render.hydro 382 1 2 0 4 7
+// @hydro-local _line_bold x1 i32 cfg_render.hydro 382 1 3 0 4 7
+// @hydro-local _line_bold y1 i32 cfg_render.hydro 382 1 4 0 4 7
+// @hydro-local _line_bold color u32 cfg_render.hydro 382 0 0 0 4 3
 // @loc cfg_render.hydro:382
 align 4
 _line_bold:
@@ -2382,7 +2267,7 @@ _line_bold:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -2393,28 +2278,25 @@ _line_bold:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l2: u64, l3: u64, l4: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), outargs 48, align 16
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s4 := t0
 			t0 := t1
 			t0:32 := t0:32
-			r_s1 := t0
+			mem64[stack + frame.l5] = t0
 			r_s0 := a0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
-			t0 := a3
-			t0 = sext32(t0)
-			mem64[stack + frame.l3] = t0
+			r_s1 := a1
+			r_s1 = sext32(r_s1)
+			r_s2 := a2
+			r_s2 = sext32(r_s2)
+			r_s3 := a3
+			r_s3 = sext32(r_s3)
 			// @loc cfg_render.hydro:383
 			a0 := r_s0
-			a1 = mem64[stack + frame.l1]
-			a2 = mem64[stack + frame.l2]
-			a3 = mem64[stack + frame.l3]
-			t0 = mem64[stack + frame.l4]
+			a1 := r_s1
+			a2 := r_s2
+			a3 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -2422,7 +2304,7 @@ _line_bold:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s1
+			t0 = mem64[stack + frame.l5]
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -2433,19 +2315,19 @@ _line_bold:
 			invoke _line_aa
 			// @loc cfg_render.hydro:384
 			a0 := r_s0
-			t0 = mem64[stack + frame.l1]
+			t0 := r_s1
 			t0 += 1
 			t0 = sext32(t0)
 			a1 := t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s2
 			t0 += 1
 			t0 = sext32(t0)
 			a2 := t0
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s3
 			t0 += 1
 			t0 = sext32(t0)
 			a3 := t0
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s4
 			t0 += 1
 			t0 = sext32(t0)
 			if_abi win64_x64
@@ -2455,7 +2337,7 @@ _line_bold:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s1
+			t0 = mem64[stack + frame.l5]
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -2469,20 +2351,20 @@ _line_bold:
 		ret
 	end
 
-// @hydro-local _line_dashed cv const*Canvas cfg_render.hydro 388 1 0 0 8 7
-// @hydro-local _line_dashed x0 i32 cfg_render.hydro 388 0 0 0 4 3
-// @hydro-local _line_dashed y0 i32 cfg_render.hydro 388 0 0 8 4 3
-// @hydro-local _line_dashed x1 i32 cfg_render.hydro 388 0 0 16 4 3
-// @hydro-local _line_dashed y1 i32 cfg_render.hydro 388 0 0 24 4 3
-// @hydro-local _line_dashed color u32 cfg_render.hydro 388 1 1 0 4 7
-// @hydro-local _line_dashed sx i32 cfg_render.hydro 390 0 0 32 4 2
-// @hydro-local _line_dashed ex i32 cfg_render.hydro 391 0 0 40 4 2
-// @hydro-local _line_dashed x i32 cfg_render.hydro 396 0 0 48 4 2
-// @hydro-local _line_dashed k i32 cfg_render.hydro 398 0 0 56 4 2
-// @hydro-local _line_dashed sy i32 cfg_render.hydro 406 0 0 64 4 2
-// @hydro-local _line_dashed ey i32 cfg_render.hydro 407 0 0 72 4 2
-// @hydro-local _line_dashed y i32 cfg_render.hydro 412 0 0 80 4 2
-// @hydro-local _line_dashed k i32 cfg_render.hydro 414 0 0 88 4 2
+// @hydro-local _line_dashed cv const*Canvas cfg_render.hydro 388 1 1 0 8 7
+// @hydro-local _line_dashed x0 i32 cfg_render.hydro 388 1 3 0 4 7
+// @hydro-local _line_dashed y0 i32 cfg_render.hydro 388 1 4 0 4 7
+// @hydro-local _line_dashed x1 i32 cfg_render.hydro 388 0 0 0 4 3
+// @hydro-local _line_dashed y1 i32 cfg_render.hydro 388 0 0 8 4 3
+// @hydro-local _line_dashed color u32 cfg_render.hydro 388 1 2 0 4 7
+// @hydro-local _line_dashed sx i32 cfg_render.hydro 390 0 0 16 4 2
+// @hydro-local _line_dashed ex i32 cfg_render.hydro 391 0 0 24 4 2
+// @hydro-local _line_dashed x i32 cfg_render.hydro 396 1 0 0 4 6
+// @hydro-local _line_dashed k i32 cfg_render.hydro 398 0 0 32 4 2
+// @hydro-local _line_dashed sy i32 cfg_render.hydro 406 0 0 40 4 2
+// @hydro-local _line_dashed ey i32 cfg_render.hydro 407 0 0 48 4 2
+// @hydro-local _line_dashed y i32 cfg_render.hydro 412 1 0 0 4 6
+// @hydro-local _line_dashed k i32 cfg_render.hydro 414 0 0 56 4 2
 // @loc cfg_render.hydro:388
 align 4
 _line_dashed:
@@ -2490,7 +2372,7 @@ _line_dashed:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -2501,28 +2383,25 @@ _line_dashed:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l3: u64, l4: u64, l6: u64, l7: u64, l9: u64, l10: u64, l11: u64, l13: u64), outargs 48, align 16
 			t0 = sext32(t0)
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			t0:32 := t0:32
-			r_s1 := t0
-			r_s0 := a0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
-			t0 := a2
-			t0 = sext32(t0)
-			mem64[stack + frame.l2] = t0
+			r_s2 := t0
+			r_s1 := a0
+			r_s3 := a1
+			r_s3 = sext32(r_s3)
+			r_s4 := a2
+			r_s4 = sext32(r_s4)
 			t0 := a3
 			t0 = sext32(t0)
 			mem64[stack + frame.l3] = t0
 			// @loc cfg_render.hydro:389
-			t0 = mem64[stack + frame.l2]
-			t1 = mem64[stack + frame.l4]
-			if t0 == t1 then
+			t0 = mem64[stack + frame.l4]
+			if r_s4 == t0 then
 				// @loc cfg_render.hydro:390
-				t0 = mem64[stack + frame.l1]
+				t0 := r_s3
 				mem64[stack + frame.l6] = t0
 				// @loc cfg_render.hydro:391
 				t0 = mem64[stack + frame.l3]
@@ -2535,21 +2414,19 @@ _line_dashed:
 					t0 = mem64[stack + frame.l3]
 					mem64[stack + frame.l6] = t0
 					// @loc cfg_render.hydro:394
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s3
 					mem64[stack + frame.l7] = t0
 				end
 				// @loc cfg_render.hydro:396
-				t0 = mem64[stack + frame.l6]
-				mem64[stack + frame.l8] = t0
+				r_s0 = mem64[stack + frame.l6]
 				// @loc cfg_render.hydro:397
 				.L49:
-				t0 = mem64[stack + frame.l8]
-				t1 = mem64[stack + frame.l7]
-				if t0 >s t1 then
+				t0 = mem64[stack + frame.l7]
+				if r_s0 >s t0 then
 					goto .L50
 				end
 				// @loc cfg_render.hydro:398
-				t0 = mem64[stack + frame.l8]
+				t0 := r_s0
 				t1 = mem64[stack + frame.l6]
 				t0 -= t1
 				t0 = sext32(t0)
@@ -2577,10 +2454,10 @@ _line_dashed:
 				// @loc cfg_render.hydro:399
 				if t0 <s 4 then
 					// @loc cfg_render.hydro:400
-					a0 := r_s0
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l2]
-					a3 := r_s1
+					a0 := r_s1
+					a1 := r_s0
+					a2 := r_s4
+					a3 := r_s2
 					t0 = 255
 					if_abi win64_x64
 						mov [rsp + 32], @t0
@@ -2591,13 +2468,13 @@ _line_dashed:
 					end
 					invoke _blend_px
 					// @loc cfg_render.hydro:401
-					a0 := r_s0
-					a1 = mem64[stack + frame.l8]
-					t0 = mem64[stack + frame.l2]
+					a0 := r_s1
+					a1 := r_s0
+					t0 := r_s4
 					t0 += 1
 					t0 = sext32(t0)
 					a2 := t0
-					a3 := r_s1
+					a3 := r_s2
 					t0 = 180
 					if_abi win64_x64
 						mov [rsp + 32], @t0
@@ -2609,19 +2486,16 @@ _line_dashed:
 					invoke _blend_px
 				end
 				// @loc cfg_render.hydro:403
-				t0 = mem64[stack + frame.l8]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l8] = t0
+				r_s0 += 1
+				r_s0 = sext32(r_s0)
 				goto .L49
 				.L50:
 			else
 				// @loc cfg_render.hydro:405
-				t0 = mem64[stack + frame.l1]
-				t1 = mem64[stack + frame.l3]
-				if t0 == t1 then
+				t0 = mem64[stack + frame.l3]
+				if r_s3 == t0 then
 					// @loc cfg_render.hydro:406
-					t0 = mem64[stack + frame.l2]
+					t0 := r_s4
 					mem64[stack + frame.l10] = t0
 					// @loc cfg_render.hydro:407
 					t0 = mem64[stack + frame.l4]
@@ -2634,21 +2508,19 @@ _line_dashed:
 						t0 = mem64[stack + frame.l4]
 						mem64[stack + frame.l10] = t0
 						// @loc cfg_render.hydro:410
-						t0 = mem64[stack + frame.l2]
+						t0 := r_s4
 						mem64[stack + frame.l11] = t0
 					end
 					// @loc cfg_render.hydro:412
-					t0 = mem64[stack + frame.l10]
-					mem64[stack + frame.l12] = t0
+					r_s0 = mem64[stack + frame.l10]
 					// @loc cfg_render.hydro:413
 					.L51:
-					t0 = mem64[stack + frame.l12]
-					t1 = mem64[stack + frame.l11]
-					if t0 >s t1 then
+					t0 = mem64[stack + frame.l11]
+					if r_s0 >s t0 then
 						goto .L52
 					end
 					// @loc cfg_render.hydro:414
-					t0 = mem64[stack + frame.l12]
+					t0 := r_s0
 					t1 = mem64[stack + frame.l10]
 					t0 -= t1
 					t0 = sext32(t0)
@@ -2676,10 +2548,10 @@ _line_dashed:
 					// @loc cfg_render.hydro:415
 					if t0 <s 4 then
 						// @loc cfg_render.hydro:416
-						a0 := r_s0
-						a1 = mem64[stack + frame.l1]
-						a2 = mem64[stack + frame.l12]
-						a3 := r_s1
+						a0 := r_s1
+						a1 := r_s3
+						a2 := r_s0
+						a3 := r_s2
 						t0 = 255
 						if_abi win64_x64
 							mov [rsp + 32], @t0
@@ -2690,13 +2562,13 @@ _line_dashed:
 						end
 						invoke _blend_px
 						// @loc cfg_render.hydro:417
-						a0 := r_s0
-						t0 = mem64[stack + frame.l1]
+						a0 := r_s1
+						t0 := r_s3
 						t0 += 1
 						t0 = sext32(t0)
 						a1 := t0
-						a2 = mem64[stack + frame.l12]
-						a3 := r_s1
+						a2 := r_s0
+						a3 := r_s2
 						t0 = 180
 						if_abi win64_x64
 							mov [rsp + 32], @t0
@@ -2708,17 +2580,15 @@ _line_dashed:
 						invoke _blend_px
 					end
 					// @loc cfg_render.hydro:419
-					t0 = mem64[stack + frame.l12]
-					t0 += 1
-					t0 = sext32(t0)
-					mem64[stack + frame.l12] = t0
+					r_s0 += 1
+					r_s0 = sext32(r_s0)
 					goto .L51
 					.L52:
 				else
 					// @loc cfg_render.hydro:422
-					a0 := r_s0
-					a1 = mem64[stack + frame.l1]
-					a2 = mem64[stack + frame.l2]
+					a0 := r_s1
+					a1 := r_s3
+					a2 := r_s4
 					a3 = mem64[stack + frame.l3]
 					t0 = mem64[stack + frame.l4]
 					if_abi win64_x64
@@ -2728,7 +2598,7 @@ _line_dashed:
 					elseif_arch aarch64
 						mov x4, @t0
 					end
-					t0 := r_s1
+					t0 := r_s2
 					if_abi win64_x64
 						mov [rsp + 40], @t0
 					elseif_arch x86_64
@@ -2744,24 +2614,24 @@ _line_dashed:
 		ret
 	end
 
-// @hydro-local _arrow cv const*Canvas cfg_render.hydro 427 1 0 0 8 7
-// @hydro-local _arrow tip_x i32 cfg_render.hydro 427 0 0 0 4 3
-// @hydro-local _arrow tip_y i32 cfg_render.hydro 427 0 0 8 4 3
-// @hydro-local _arrow dir i32 cfg_render.hydro 427 0 0 16 4 3
-// @hydro-local _arrow size i32 cfg_render.hydro 427 0 0 24 4 3
-// @hydro-local _arrow color u32 cfg_render.hydro 427 1 1 0 4 7
-// @hydro-local _arrow sz i32 cfg_render.hydro 428 0 0 32 4 2
-// @hydro-local _arrow half i32 cfg_render.hydro 430 0 0 40 4 2
-// @hydro-local _arrow i i32 cfg_render.hydro 432 0 0 48 4 2
-// @hydro-local _arrow wv i32 cfg_render.hydro 434 0 0 56 4 2
-// @hydro-local _arrow py i32 cfg_render.hydro 437 0 0 64 4 2
-// @hydro-local _arrow x i32 cfg_render.hydro 438 0 0 72 4 2
-// @hydro-local _arrow py i32 cfg_render.hydro 444 0 0 80 4 2
-// @hydro-local _arrow x i32 cfg_render.hydro 445 0 0 88 4 2
-// @hydro-local _arrow pxx i32 cfg_render.hydro 451 0 0 96 4 2
-// @hydro-local _arrow y i32 cfg_render.hydro 452 0 0 104 4 2
-// @hydro-local _arrow pxx i32 cfg_render.hydro 458 0 0 112 4 2
-// @hydro-local _arrow y i32 cfg_render.hydro 459 0 0 120 4 2
+// @hydro-local _arrow cv const*Canvas cfg_render.hydro 427 1 2 0 8 7
+// @hydro-local _arrow tip_x i32 cfg_render.hydro 427 1 4 0 4 7
+// @hydro-local _arrow tip_y i32 cfg_render.hydro 427 0 0 0 4 3
+// @hydro-local _arrow dir i32 cfg_render.hydro 427 0 0 8 4 3
+// @hydro-local _arrow size i32 cfg_render.hydro 427 1 0 0 4 7
+// @hydro-local _arrow color u32 cfg_render.hydro 427 1 3 0 4 7
+// @hydro-local _arrow sz i32 cfg_render.hydro 428 0 0 16 4 2
+// @hydro-local _arrow half i32 cfg_render.hydro 430 0 0 24 4 2
+// @hydro-local _arrow i i32 cfg_render.hydro 432 0 0 32 4 2
+// @hydro-local _arrow wv i32 cfg_render.hydro 434 1 0 0 4 6
+// @hydro-local _arrow py i32 cfg_render.hydro 437 0 0 40 4 2
+// @hydro-local _arrow x i32 cfg_render.hydro 438 1 1 0 4 6
+// @hydro-local _arrow py i32 cfg_render.hydro 444 0 0 48 4 2
+// @hydro-local _arrow x i32 cfg_render.hydro 445 1 1 0 4 6
+// @hydro-local _arrow pxx i32 cfg_render.hydro 451 0 0 56 4 2
+// @hydro-local _arrow y i32 cfg_render.hydro 452 1 1 0 4 6
+// @hydro-local _arrow pxx i32 cfg_render.hydro 458 0 0 64 4 2
+// @hydro-local _arrow y i32 cfg_render.hydro 459 1 1 0 4 6
 // @loc cfg_render.hydro:427
 align 4
 _arrow:
@@ -2769,7 +2639,7 @@ _arrow:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 			mov @t1, [rsp + 48]
@@ -2780,16 +2650,15 @@ _arrow:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64, l2: u64, l3: u64, l4: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l6: u64, l7: u64, l8: u64, l10: u64, l12: u64, l14: u64, l16: u64), outargs 48, align 16
 			t0 = sext32(t0)
-			mem64[stack + frame.l4] = t0
+			r_s0 := t0
 			t0 := t1
 			t0:32 := t0:32
-			r_s1 := t0
-			r_s0 := a0
-			t0 := a1
-			t0 = sext32(t0)
-			mem64[stack + frame.l1] = t0
+			r_s3 := t0
+			r_s2 := a0
+			r_s4 := a1
+			r_s4 = sext32(r_s4)
 			t0 := a2
 			t0 = sext32(t0)
 			mem64[stack + frame.l2] = t0
@@ -2797,7 +2666,7 @@ _arrow:
 			t0 = sext32(t0)
 			mem64[stack + frame.l3] = t0
 			// @loc cfg_render.hydro:428
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s0
 			mem64[stack + frame.l6] = t0
 			// @loc cfg_render.hydro:429
 			if t0 <s 4 then
@@ -2848,7 +2717,7 @@ _arrow:
 				end
 			end
 			t0 = sext32(t0)
-			mem64[stack + frame.l9] = t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:435
 			t0 = mem64[stack + frame.l8]
 			if t0 >s 0 then
@@ -2865,27 +2734,23 @@ _arrow:
 					t0 = sext32(t0)
 					mem64[stack + frame.l10] = t0
 					// @loc cfg_render.hydro:438
-					t0 = mem64[stack + frame.l1]
-					t1 = mem64[stack + frame.l9]
-					t0 -= t1
+					t0 := r_s4
+					t0 -= r_s0
 					t0 = sext32(t0)
-					mem64[stack + frame.l11] = t0
+					r_s1 := t0
 					// @loc cfg_render.hydro:439
 					.L58:
-					t0 = mem64[stack + frame.l1]
-					t1 = mem64[stack + frame.l9]
-					t0 += t1
+					t0 := r_s4
+					t0 += r_s0
 					t0 = sext32(t0)
-					t1 := t0
-					t0 = mem64[stack + frame.l11]
-					if t0 >s t1 then
+					if r_s1 >s t0 then
 						goto .L59
 					end
 					// @loc cfg_render.hydro:440
-					a0 := r_s0
-					a1 = mem64[stack + frame.l11]
+					a0 := r_s2
+					a1 := r_s1
 					a2 = mem64[stack + frame.l10]
-					a3 := r_s1
+					a3 := r_s3
 					t0 = 255
 					if_abi win64_x64
 						mov [rsp + 32], @t0
@@ -2896,10 +2761,8 @@ _arrow:
 					end
 					invoke _blend_px
 					// @loc cfg_render.hydro:441
-					t0 = mem64[stack + frame.l11]
-					t0 += 1
-					t0 = sext32(t0)
-					mem64[stack + frame.l11] = t0
+					r_s1 += 1
+					r_s1 = sext32(r_s1)
 					goto .L58
 					.L59:
 				else
@@ -2916,27 +2779,23 @@ _arrow:
 						t0 = sext32(t0)
 						mem64[stack + frame.l12] = t0
 						// @loc cfg_render.hydro:445
-						t0 = mem64[stack + frame.l1]
-						t1 = mem64[stack + frame.l9]
-						t0 -= t1
+						t0 := r_s4
+						t0 -= r_s0
 						t0 = sext32(t0)
-						mem64[stack + frame.l13] = t0
+						r_s1 := t0
 						// @loc cfg_render.hydro:446
 						.L60:
-						t0 = mem64[stack + frame.l1]
-						t1 = mem64[stack + frame.l9]
-						t0 += t1
+						t0 := r_s4
+						t0 += r_s0
 						t0 = sext32(t0)
-						t1 := t0
-						t0 = mem64[stack + frame.l13]
-						if t0 >s t1 then
+						if r_s1 >s t0 then
 							goto .L61
 						end
 						// @loc cfg_render.hydro:447
-						a0 := r_s0
-						a1 = mem64[stack + frame.l13]
+						a0 := r_s2
+						a1 := r_s1
 						a2 = mem64[stack + frame.l12]
-						a3 := r_s1
+						a3 := r_s3
 						t0 = 255
 						if_abi win64_x64
 							mov [rsp + 32], @t0
@@ -2947,10 +2806,8 @@ _arrow:
 						end
 						invoke _blend_px
 						// @loc cfg_render.hydro:448
-						t0 = mem64[stack + frame.l13]
-						t0 += 1
-						t0 = sext32(t0)
-						mem64[stack + frame.l13] = t0
+						r_s1 += 1
+						r_s1 = sext32(r_s1)
 						goto .L60
 						.L61:
 					else
@@ -2958,7 +2815,7 @@ _arrow:
 						t0 = mem64[stack + frame.l3]
 						if t0 == 1 then
 							// @loc cfg_render.hydro:451
-							t0 = mem64[stack + frame.l1]
+							t0 := r_s4
 							t1 = mem64[stack + frame.l6]
 							t0 -= t1
 							t0 = sext32(t0)
@@ -2968,26 +2825,22 @@ _arrow:
 							mem64[stack + frame.l14] = t0
 							// @loc cfg_render.hydro:452
 							t0 = mem64[stack + frame.l2]
-							t1 = mem64[stack + frame.l9]
-							t0 -= t1
+							t0 -= r_s0
 							t0 = sext32(t0)
-							mem64[stack + frame.l15] = t0
+							r_s1 := t0
 							// @loc cfg_render.hydro:453
 							.L62:
 							t0 = mem64[stack + frame.l2]
-							t1 = mem64[stack + frame.l9]
-							t0 += t1
+							t0 += r_s0
 							t0 = sext32(t0)
-							t1 := t0
-							t0 = mem64[stack + frame.l15]
-							if t0 >s t1 then
+							if r_s1 >s t0 then
 								goto .L63
 							end
 							// @loc cfg_render.hydro:454
-							a0 := r_s0
+							a0 := r_s2
 							a1 = mem64[stack + frame.l14]
-							a2 = mem64[stack + frame.l15]
-							a3 := r_s1
+							a2 := r_s1
+							a3 := r_s3
 							t0 = 255
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -2998,15 +2851,13 @@ _arrow:
 							end
 							invoke _blend_px
 							// @loc cfg_render.hydro:455
-							t0 = mem64[stack + frame.l15]
-							t0 += 1
-							t0 = sext32(t0)
-							mem64[stack + frame.l15] = t0
+							r_s1 += 1
+							r_s1 = sext32(r_s1)
 							goto .L62
 							.L63:
 						else
 							// @loc cfg_render.hydro:458
-							t0 = mem64[stack + frame.l1]
+							t0 := r_s4
 							t1 = mem64[stack + frame.l6]
 							t0 += t1
 							t0 = sext32(t0)
@@ -3016,26 +2867,22 @@ _arrow:
 							mem64[stack + frame.l16] = t0
 							// @loc cfg_render.hydro:459
 							t0 = mem64[stack + frame.l2]
-							t1 = mem64[stack + frame.l9]
-							t0 -= t1
+							t0 -= r_s0
 							t0 = sext32(t0)
-							mem64[stack + frame.l17] = t0
+							r_s1 := t0
 							// @loc cfg_render.hydro:460
 							.L64:
 							t0 = mem64[stack + frame.l2]
-							t1 = mem64[stack + frame.l9]
-							t0 += t1
+							t0 += r_s0
 							t0 = sext32(t0)
-							t1 := t0
-							t0 = mem64[stack + frame.l17]
-							if t0 >s t1 then
+							if r_s1 >s t0 then
 								goto .L65
 							end
 							// @loc cfg_render.hydro:461
-							a0 := r_s0
+							a0 := r_s2
 							a1 = mem64[stack + frame.l16]
-							a2 = mem64[stack + frame.l17]
-							a3 := r_s1
+							a2 := r_s1
+							a3 := r_s3
 							t0 = 255
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -3046,10 +2893,8 @@ _arrow:
 							end
 							invoke _blend_px
 							// @loc cfg_render.hydro:462
-							t0 = mem64[stack + frame.l17]
-							t0 += 1
-							t0 = sext32(t0)
-							mem64[stack + frame.l17] = t0
+							r_s1 += 1
+							r_s1 = sext32(r_s1)
 							goto .L64
 							.L65:
 						end
@@ -3120,7 +2965,6 @@ _fmt_dec:
 			r0 *= t1
 			t0 -= r0
 			t0:32 += 48
-			t0 = zext8(t0)
 			addr_stack @t1, frame.l2
 			mem8[t1 + r_s8] = t0
 			// @loc cfg_render.hydro:481
@@ -3221,7 +3065,6 @@ _fmt_dec64:
 			r0 *= t1
 			t0 -= r0
 			t0 += 48
-			t0 = zext8(t0)
 			addr_stack @t1, frame.l2
 			mem8[t1 + r_s8] = t0
 			// @loc cfg_render.hydro:503
@@ -3411,14 +3254,12 @@ _fmt_hex:
 				// @loc cfg_render.hydro:530
 				t0 := r_s0
 				t0 += 48
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l3
 				mem8[t1 + r_s8] = t0
 			else
 				// @loc cfg_render.hydro:532
 				t0 := r_s0
 				t0 += 87
-				t0 = zext8(t0)
 				addr_stack @t1, frame.l3
 				mem8[t1 + r_s8] = t0
 			end
@@ -3477,189 +3318,189 @@ _fmt_hex:
 // @hydro-local render_cfg inp const*CfgRenderInput cfg_render.hydro 551 0 0 56 8 3
 // @hydro-local render_cfg w i32 cfg_render.hydro 553 0 0 64 4 2
 // @hydro-local render_cfg h i32 cfg_render.hydro 554 0 0 72 4 2
-// @hydro-local render_cfg cv Canvas cfg_render.hydro 556 0 0 896 16 2
-// @hydro-local render_cfg pal Palette cfg_render.hydro 557 0 0 912 76 2
+// @hydro-local render_cfg cv Canvas cfg_render.hydro 556 0 0 768 16 2
+// @hydro-local render_cfg pal Palette cfg_render.hydro 557 0 0 784 76 2
 // @hydro-local render_cfg bcnt u32 cfg_render.hydro 603 0 0 80 4 2
 // @hydro-local render_cfg bbs const*anal.BbRec cfg_render.hydro 604 0 0 88 8 2
-// @hydro-local render_cfg ts0 TextStyle cfg_render.hydro 606 0 0 992 16 2
-// @hydro-local render_cfg tw i32 cfg_render.hydro 607 0 0 96 4 2
-// @hydro-local render_cfg tx i32 cfg_render.hydro 608 0 0 104 4 2
-// @hydro-local render_cfg depth_buf wb.DynBuf cfg_render.hydro 615 0 0 1008 24 2
-// @hydro-local render_cfg band_buf wb.DynBuf cfg_render.hydro 616 0 0 1032 24 2
-// @hydro-local render_cfg col_buf wb.DynBuf cfg_render.hydro 617 0 0 1056 24 2
-// @hydro-local render_cfg vis_buf wb.DynBuf cfg_render.hydro 618 0 0 1080 24 2
-// @hydro-local render_cfg queue_buf wb.DynBuf cfg_render.hydro 619 0 0 1104 24 2
-// @hydro-local render_cfg occ_buf wb.DynBuf cfg_render.hydro 620 0 0 1128 24 2
-// @hydro-local render_cfg lvl_buf wb.DynBuf cfg_render.hydro 621 0 0 1152 24 2
-// @hydro-local render_cfg band_cnt_buf wb.DynBuf cfg_render.hydro 622 0 0 1176 24 2
-// @hydro-local render_cfg fmt_buf wb.DynBuf cfg_render.hydro 623 0 0 1200 24 2
-// @hydro-local render_cfg n64 u64 cfg_render.hydro 643 0 0 112 8 2
-// @hydro-local render_cfg bytes4 u64 cfg_render.hydro 644 0 0 120 8 2
-// @hydro-local render_cfg depth *u32 cfg_render.hydro 653 0 0 128 8 2
-// @hydro-local render_cfg band *u32 cfg_render.hydro 654 0 0 136 8 2
-// @hydro-local render_cfg col *u32 cfg_render.hydro 655 0 0 144 8 2
-// @hydro-local render_cfg vis *u32 cfg_render.hydro 656 0 0 152 8 2
-// @hydro-local render_cfg queue *u32 cfg_render.hydro 657 0 0 160 8 2
-// @hydro-local render_cfg i u64 cfg_render.hydro 658 1 1 0 8 6
-// @hydro-local render_cfg qhead u64 cfg_render.hydro 670 1 4 0 8 6
+// @hydro-local render_cfg ts0 TextStyle cfg_render.hydro 606 0 0 864 16 2
+// @hydro-local render_cfg tw i32 cfg_render.hydro 607 1 0 0 4 6
+// @hydro-local render_cfg tx i32 cfg_render.hydro 608 1 0 0 4 6
+// @hydro-local render_cfg depth_buf wb.DynBuf cfg_render.hydro 615 0 0 880 24 2
+// @hydro-local render_cfg band_buf wb.DynBuf cfg_render.hydro 616 0 0 904 24 2
+// @hydro-local render_cfg col_buf wb.DynBuf cfg_render.hydro 617 0 0 928 24 2
+// @hydro-local render_cfg vis_buf wb.DynBuf cfg_render.hydro 618 0 0 952 24 2
+// @hydro-local render_cfg queue_buf wb.DynBuf cfg_render.hydro 619 0 0 976 24 2
+// @hydro-local render_cfg occ_buf wb.DynBuf cfg_render.hydro 620 0 0 1000 24 2
+// @hydro-local render_cfg lvl_buf wb.DynBuf cfg_render.hydro 621 0 0 1024 24 2
+// @hydro-local render_cfg band_cnt_buf wb.DynBuf cfg_render.hydro 622 0 0 1048 24 2
+// @hydro-local render_cfg fmt_buf wb.DynBuf cfg_render.hydro 623 0 0 1072 24 2
+// @hydro-local render_cfg n64 u64 cfg_render.hydro 643 0 0 96 8 2
+// @hydro-local render_cfg bytes4 u64 cfg_render.hydro 644 0 0 104 8 2
+// @hydro-local render_cfg depth *u32 cfg_render.hydro 653 0 0 112 8 2
+// @hydro-local render_cfg band *u32 cfg_render.hydro 654 0 0 120 8 2
+// @hydro-local render_cfg col *u32 cfg_render.hydro 655 0 0 128 8 2
+// @hydro-local render_cfg vis *u32 cfg_render.hydro 656 0 0 136 8 2
+// @hydro-local render_cfg queue *u32 cfg_render.hydro 657 0 0 144 8 2
+// @hydro-local render_cfg i u64 cfg_render.hydro 658 1 4 0 8 6
+// @hydro-local render_cfg qhead u64 cfg_render.hydro 670 1 3 0 8 6
 // @hydro-local render_cfg qtail u64 cfg_render.hydro 671 1 0 0 8 6
-// @hydro-local render_cfg maxd u32 cfg_render.hydro 672 1 3 0 4 6
-// @hydro-local render_cfg cur u32 cfg_render.hydro 674 1 2 0 4 6
-// @hydro-local render_cfg bb const*anal.BbRec cfg_render.hydro 676 0 0 168 8 2
-// @hydro-local render_cfg nd u32 cfg_render.hydro 677 1 2 0 4 6
-// @hydro-local render_cfg s0 i32 cfg_render.hydro 678 0 0 176 4 2
-// @hydro-local render_cfg su u32 cfg_render.hydro 680 0 0 184 4 2
-// @hydro-local render_cfg s1 i32 cfg_render.hydro 690 0 0 192 4 2
-// @hydro-local render_cfg su2 u32 cfg_render.hydro 692 0 0 200 4 2
+// @hydro-local render_cfg maxd u32 cfg_render.hydro 672 1 2 0 4 6
+// @hydro-local render_cfg cur u32 cfg_render.hydro 674 1 1 0 4 6
+// @hydro-local render_cfg bb const*anal.BbRec cfg_render.hydro 676 0 0 152 8 2
+// @hydro-local render_cfg nd u32 cfg_render.hydro 677 1 1 0 4 6
+// @hydro-local render_cfg s0 i32 cfg_render.hydro 678 0 0 160 4 2
+// @hydro-local render_cfg su u32 cfg_render.hydro 680 0 0 168 4 2
+// @hydro-local render_cfg s1 i32 cfg_render.hydro 690 0 0 176 4 2
+// @hydro-local render_cfg su2 u32 cfg_render.hydro 692 0 0 184 4 2
 // @hydro-local render_cfg unreach_d u32 cfg_render.hydro 703 1 0 0 4 6
-// @hydro-local render_cfg nlevels u64 cfg_render.hydro 712 0 0 208 8 2
-// @hydro-local render_cfg lvl_bytes u64 cfg_render.hydro 713 1 4 0 8 6
-// @hydro-local render_cfg lvl_cnt *u32 cfg_render.hydro 719 0 0 216 8 2
-// @hydro-local render_cfg occ *u32 cfg_render.hydro 720 0 0 224 8 2
-// @hydro-local render_cfg l u64 cfg_render.hydro 721 1 2 0 8 6
+// @hydro-local render_cfg nlevels u64 cfg_render.hydro 712 0 0 192 8 2
+// @hydro-local render_cfg lvl_bytes u64 cfg_render.hydro 713 1 3 0 8 6
+// @hydro-local render_cfg lvl_cnt *u32 cfg_render.hydro 719 0 0 200 8 2
+// @hydro-local render_cfg occ *u32 cfg_render.hydro 720 0 0 208 8 2
+// @hydro-local render_cfg l u64 cfg_render.hydro 721 1 1 0 8 6
 // @hydro-local render_cfg d u32 cfg_render.hydro 729 1 0 0 4 6
-// @hydro-local render_cfg nbands u64 cfg_render.hydro 737 0 0 232 8 2
+// @hydro-local render_cfg nbands u64 cfg_render.hydro 737 0 0 216 8 2
 // @hydro-local render_cfg l2 u64 cfg_render.hydro 738 1 0 0 8 6
-// @hydro-local render_cfg cnt u32 cfg_render.hydro 740 1 3 0 4 6
+// @hydro-local render_cfg cnt u32 cfg_render.hydro 740 1 2 0 4 6
 // @hydro-local render_cfg band_bytes u64 cfg_render.hydro 747 1 0 0 8 6
-// @hydro-local render_cfg band_cnt *u32 cfg_render.hydro 752 0 0 240 8 2
+// @hydro-local render_cfg band_cnt *u32 cfg_render.hydro 752 0 0 224 8 2
 // @hydro-local render_cfg b u64 cfg_render.hydro 753 1 0 0 8 6
-// @hydro-local render_cfg cursor_buf wb.DynBuf cfg_render.hydro 759 0 0 1224 24 2
-// @hydro-local render_cfg cursor *u32 cfg_render.hydro 766 0 0 248 8 2
-// @hydro-local render_cfg band_base u64 cfg_render.hydro 772 0 0 256 8 2
-// @hydro-local render_cfg cnt2 u32 cfg_render.hydro 775 0 0 264 4 2
-// @hydro-local render_cfg nsub u64 cfg_render.hydro 777 0 0 272 8 2
+// @hydro-local render_cfg cursor_buf wb.DynBuf cfg_render.hydro 759 0 0 1096 24 2
+// @hydro-local render_cfg cursor *u32 cfg_render.hydro 766 0 0 232 8 2
+// @hydro-local render_cfg band_base u64 cfg_render.hydro 772 0 0 240 8 2
+// @hydro-local render_cfg cnt2 u32 cfg_render.hydro 775 0 0 248 4 2
+// @hydro-local render_cfg nsub u64 cfg_render.hydro 777 0 0 256 8 2
 // @hydro-local render_cfg sub u64 cfg_render.hydro 778 1 0 0 8 6
-// @hydro-local render_cfg k u64 cfg_render.hydro 780 1 3 0 8 6
-// @hydro-local render_cfg rem u64 cfg_render.hydro 782 1 4 0 8 6
+// @hydro-local render_cfg k u64 cfg_render.hydro 780 1 2 0 8 6
+// @hydro-local render_cfg rem u64 cfg_render.hydro 782 1 3 0 8 6
 // @hydro-local render_cfg d2 u32 cfg_render.hydro 796 1 0 0 4 6
-// @hydro-local render_cfg o u32 cfg_render.hydro 798 1 3 0 4 6
-// @hydro-local render_cfg pos u32 cfg_render.hydro 799 1 2 0 4 6
-// @hydro-local render_cfg bbase u64 cfg_render.hydro 800 1 3 0 8 6
-// @hydro-local render_cfg band_idx u64 cfg_render.hydro 801 1 3 0 8 6
-// @hydro-local render_cfg margin_x i32 cfg_render.hydro 810 0 0 280 4 2
-// @hydro-local render_cfg margin_top i32 cfg_render.hydro 811 0 0 288 4 2
-// @hydro-local render_cfg margin_bot i32 cfg_render.hydro 812 0 0 296 4 2
-// @hydro-local render_cfg gap_x i32 cfg_render.hydro 813 0 0 304 4 2
-// @hydro-local render_cfg gap_y i32 cfg_render.hydro 814 0 0 312 4 2
-// @hydro-local render_cfg avail_w i32 cfg_render.hydro 815 0 0 320 4 2
-// @hydro-local render_cfg avail_h i32 cfg_render.hydro 816 0 0 328 4 2
-// @hydro-local render_cfg min_card_h i32 cfg_render.hydro 819 0 0 336 4 2
-// @hydro-local render_cfg max_fit_bands u64 cfg_render.hydro 820 1 0 0 8 6
-// @hydro-local render_cfg draw_bands u64 cfg_render.hydro 822 1 2 0 8 6
-// @hydro-local render_cfg card_h i32 cfg_render.hydro 824 0 0 344 4 2
-// @hydro-local render_cfg span_h i32 cfg_render.hydro 826 0 0 352 4 2
-// @hydro-local render_cfg total_h i32 cfg_render.hydro 831 0 0 360 4 2
-// @hydro-local render_cfg y_base i32 cfg_render.hydro 832 0 0 368 4 2
-// @hydro-local render_cfg max_lines i32 cfg_render.hydro 834 0 0 376 4 2
-// @hydro-local render_cfg rx_buf wb.DynBuf cfg_render.hydro 842 0 0 1248 24 2
-// @hydro-local render_cfg ry_buf wb.DynBuf cfg_render.hydro 843 0 0 1272 24 2
-// @hydro-local render_cfg rw_buf wb.DynBuf cfg_render.hydro 844 0 0 1296 24 2
-// @hydro-local render_cfg rh_buf wb.DynBuf cfg_render.hydro 845 0 0 1320 24 2
-// @hydro-local render_cfg rx_arr *i32 cfg_render.hydro 861 0 0 384 8 2
-// @hydro-local render_cfg ry_arr *i32 cfg_render.hydro 862 0 0 392 8 2
-// @hydro-local render_cfg rw_arr *i32 cfg_render.hydro 863 0 0 400 8 2
-// @hydro-local render_cfg rh_arr *i32 cfg_render.hydro 864 0 0 408 8 2
-// @hydro-local render_cfg bnd u64 cfg_render.hydro 868 1 0 0 8 6
-// @hydro-local render_cfg k i32 cfg_render.hydro 870 0 0 416 4 2
-// @hydro-local render_cfg cw i32 cfg_render.hydro 873 0 0 424 4 2
-// @hydro-local render_cfg tw i32 cfg_render.hydro 876 0 0 432 4 2
-// @hydro-local render_cfg x0 i32 cfg_render.hydro 877 0 0 440 4 2
-// @hydro-local render_cfg ci i32 cfg_render.hydro 878 0 0 448 4 2
-// @hydro-local render_cfg edge_cnt u64 cfg_render.hydro 891 0 0 456 8 2
-// @hydro-local render_cfg loop_cnt u64 cfg_render.hydro 892 0 0 464 8 2
-// @hydro-local render_cfg bb2 const*anal.BbRec cfg_render.hydro 896 1 2 0 8 6
-// @hydro-local render_cfg sx i32 cfg_render.hydro 897 0 0 472 4 2
-// @hydro-local render_cfg sy i32 cfg_render.hydro 898 0 0 480 4 2
-// @hydro-local render_cfg sw i32 cfg_render.hydro 899 0 0 488 4 2
-// @hydro-local render_cfg sh i32 cfg_render.hydro 900 0 0 496 4 2
-// @hydro-local render_cfg smidx i32 cfg_render.hydro 901 0 0 504 4 2
-// @hydro-local render_cfg smidy i32 cfg_render.hydro 902 0 0 512 4 2
-// @hydro-local render_cfg sk i32 cfg_render.hydro 903 0 0 520 4 2
-// @hydro-local render_cfg succ i32 cfg_render.hydro 905 0 0 528 4 2
+// @hydro-local render_cfg o u32 cfg_render.hydro 798 1 2 0 4 6
+// @hydro-local render_cfg pos u32 cfg_render.hydro 799 1 1 0 4 6
+// @hydro-local render_cfg bbase u64 cfg_render.hydro 800 1 2 0 8 6
+// @hydro-local render_cfg band_idx u64 cfg_render.hydro 801 1 2 0 8 6
+// @hydro-local render_cfg margin_x i32 cfg_render.hydro 810 1 0 0 4 6
+// @hydro-local render_cfg margin_top i32 cfg_render.hydro 811 1 1 0 4 6
+// @hydro-local render_cfg margin_bot i32 cfg_render.hydro 812 1 2 0 4 6
+// @hydro-local render_cfg gap_x i32 cfg_render.hydro 813 0 0 264 4 2
+// @hydro-local render_cfg gap_y i32 cfg_render.hydro 814 0 0 272 4 2
+// @hydro-local render_cfg avail_w i32 cfg_render.hydro 815 0 0 280 4 2
+// @hydro-local render_cfg avail_h i32 cfg_render.hydro 816 1 0 0 4 6
+// @hydro-local render_cfg min_card_h i32 cfg_render.hydro 819 1 3 0 4 6
+// @hydro-local render_cfg max_fit_bands u64 cfg_render.hydro 820 1 2 0 8 6
+// @hydro-local render_cfg draw_bands u64 cfg_render.hydro 822 0 0 288 8 2
+// @hydro-local render_cfg card_h i32 cfg_render.hydro 824 1 2 0 4 6
+// @hydro-local render_cfg span_h i32 cfg_render.hydro 826 0 0 296 4 2
+// @hydro-local render_cfg total_h i32 cfg_render.hydro 831 1 3 0 4 6
+// @hydro-local render_cfg y_base i32 cfg_render.hydro 832 0 0 304 4 2
+// @hydro-local render_cfg max_lines i32 cfg_render.hydro 834 0 0 312 4 2
+// @hydro-local render_cfg rx_buf wb.DynBuf cfg_render.hydro 842 0 0 1120 24 2
+// @hydro-local render_cfg ry_buf wb.DynBuf cfg_render.hydro 843 0 0 1144 24 2
+// @hydro-local render_cfg rw_buf wb.DynBuf cfg_render.hydro 844 0 0 1168 24 2
+// @hydro-local render_cfg rh_buf wb.DynBuf cfg_render.hydro 845 0 0 1192 24 2
+// @hydro-local render_cfg rx_arr *i32 cfg_render.hydro 861 0 0 320 8 2
+// @hydro-local render_cfg ry_arr *i32 cfg_render.hydro 862 0 0 328 8 2
+// @hydro-local render_cfg rw_arr *i32 cfg_render.hydro 863 0 0 336 8 2
+// @hydro-local render_cfg rh_arr *i32 cfg_render.hydro 864 0 0 344 8 2
+// @hydro-local render_cfg bnd u64 cfg_render.hydro 868 1 3 0 8 6
+// @hydro-local render_cfg k i32 cfg_render.hydro 870 1 0 0 4 6
+// @hydro-local render_cfg cw i32 cfg_render.hydro 873 1 1 0 4 6
+// @hydro-local render_cfg tw i32 cfg_render.hydro 876 1 0 0 4 6
+// @hydro-local render_cfg x0 i32 cfg_render.hydro 877 1 0 0 4 6
+// @hydro-local render_cfg ci i32 cfg_render.hydro 878 0 0 352 4 2
+// @hydro-local render_cfg edge_cnt u64 cfg_render.hydro 891 0 0 360 8 2
+// @hydro-local render_cfg loop_cnt u64 cfg_render.hydro 892 0 0 368 8 2
+// @hydro-local render_cfg bb2 const*anal.BbRec cfg_render.hydro 896 0 0 376 8 2
+// @hydro-local render_cfg sx i32 cfg_render.hydro 897 1 1 0 4 6
+// @hydro-local render_cfg sy i32 cfg_render.hydro 898 0 0 384 4 2
+// @hydro-local render_cfg sw i32 cfg_render.hydro 899 0 0 392 4 2
+// @hydro-local render_cfg sh i32 cfg_render.hydro 900 0 0 400 4 2
+// @hydro-local render_cfg smidx i32 cfg_render.hydro 901 0 0 408 4 2
+// @hydro-local render_cfg smidy i32 cfg_render.hydro 902 0 0 416 4 2
+// @hydro-local render_cfg sk i32 cfg_render.hydro 903 0 0 424 4 2
+// @hydro-local render_cfg succ i32 cfg_render.hydro 905 1 2 0 4 6
 // @hydro-local render_cfg su_i u64 cfg_render.hydro 908 1 0 0 8 6
-// @hydro-local render_cfg dx i32 cfg_render.hydro 911 0 0 536 4 2
-// @hydro-local render_cfg dy i32 cfg_render.hydro 912 0 0 544 4 2
-// @hydro-local render_cfg dw i32 cfg_render.hydro 913 0 0 552 4 2
-// @hydro-local render_cfg dh i32 cfg_render.hydro 914 0 0 560 4 2
-// @hydro-local render_cfg dmidx i32 cfg_render.hydro 915 0 0 568 4 2
-// @hydro-local render_cfg dmidy i32 cfg_render.hydro 916 0 0 576 4 2
-// @hydro-local render_cfg is_loop bool cfg_render.hydro 917 1 3 0 1 6
-// @hydro-local render_cfg is_taken bool cfg_render.hydro 918 1 4 0 1 6
-// @hydro-local render_cfg is_fall bool cfg_render.hydro 919 0 0 584 1 2
+// @hydro-local render_cfg dx i32 cfg_render.hydro 911 1 3 0 4 6
+// @hydro-local render_cfg dy i32 cfg_render.hydro 912 0 0 432 4 2
+// @hydro-local render_cfg dw i32 cfg_render.hydro 913 0 0 440 4 2
+// @hydro-local render_cfg dh i32 cfg_render.hydro 914 1 0 0 4 6
+// @hydro-local render_cfg dmidx i32 cfg_render.hydro 915 0 0 448 4 2
+// @hydro-local render_cfg dmidy i32 cfg_render.hydro 916 0 0 456 4 2
+// @hydro-local render_cfg is_loop bool cfg_render.hydro 917 0 0 464 1 2
+// @hydro-local render_cfg is_taken bool cfg_render.hydro 918 0 0 472 1 2
+// @hydro-local render_cfg is_fall bool cfg_render.hydro 919 0 0 480 1 2
 // @hydro-local render_cfg ecol u32 cfg_render.hydro 920 1 0 0 4 6
-// @hydro-local render_cfg lx i32 cfg_render.hydro 932 0 0 592 4 2
-// @hydro-local render_cfg use_right bool cfg_render.hydro 941 1 3 0 1 6
-// @hydro-local render_cfg xside i32 cfg_render.hydro 942 0 0 600 4 2
-// @hydro-local render_cfg src_edge_x i32 cfg_render.hydro 954 0 0 608 4 2
-// @hydro-local render_cfg dst_edge_x i32 cfg_render.hydro 955 0 0 616 4 2
-// @hydro-local render_cfg arr_dir i32 cfg_render.hydro 956 0 0 624 4 2
-// @hydro-local render_cfg exit_x i32 cfg_render.hydro 979 0 0 632 4 2
-// @hydro-local render_cfg chan_top i32 cfg_render.hydro 984 0 0 640 4 2
-// @hydro-local render_cfg chan_bot i32 cfg_render.hydro 985 0 0 648 4 2
-// @hydro-local render_cfg go_right bool cfg_render.hydro 997 1 3 0 1 6
-// @hydro-local render_cfg xside i32 cfg_render.hydro 998 0 0 656 4 2
-// @hydro-local render_cfg src_edge_x i32 cfg_render.hydro 999 0 0 664 4 2
-// @hydro-local render_cfg dst_edge_x i32 cfg_render.hydro 1000 0 0 672 4 2
-// @hydro-local render_cfg arr_dir i32 cfg_render.hydro 1001 0 0 680 4 2
-// @hydro-local render_cfg ins const*semir.DecInsn cfg_render.hydro 1040 0 0 688 8 2
-// @hydro-local render_cfg shown_blocks u64 cfg_render.hydro 1041 0 0 696 8 2
-// @hydro-local render_cfg hot_blocks u64 cfg_render.hydro 1042 0 0 704 8 2
-// @hydro-local render_cfg ov const*corr.TraceOverlay cfg_render.hydro 1043 0 0 712 8 2
-// @hydro-local render_cfg ov_on bool cfg_render.hydro 1044 0 0 720 1 2
-// @hydro-local render_cfg bb3 const*anal.BbRec cfg_render.hydro 1049 0 0 728 8 2
-// @hydro-local render_cfg cx i32 cfg_render.hydro 1050 0 0 736 4 2
-// @hydro-local render_cfg cy i32 cfg_render.hydro 1051 0 0 744 4 2
-// @hydro-local render_cfg cw2 i32 cfg_render.hydro 1052 0 0 752 4 2
-// @hydro-local render_cfg ch2 i32 cfg_render.hydro 1053 0 0 760 4 2
+// @hydro-local render_cfg lx i32 cfg_render.hydro 932 1 2 0 4 6
+// @hydro-local render_cfg use_right bool cfg_render.hydro 941 0 0 488 1 2
+// @hydro-local render_cfg xside i32 cfg_render.hydro 942 1 2 0 4 6
+// @hydro-local render_cfg src_edge_x i32 cfg_render.hydro 954 0 0 496 4 2
+// @hydro-local render_cfg dst_edge_x i32 cfg_render.hydro 955 0 0 504 4 2
+// @hydro-local render_cfg arr_dir i32 cfg_render.hydro 956 0 0 512 4 2
+// @hydro-local render_cfg exit_x i32 cfg_render.hydro 979 1 2 0 4 6
+// @hydro-local render_cfg chan_top i32 cfg_render.hydro 984 0 0 520 4 2
+// @hydro-local render_cfg chan_bot i32 cfg_render.hydro 985 0 0 528 4 2
+// @hydro-local render_cfg go_right bool cfg_render.hydro 997 0 0 536 1 2
+// @hydro-local render_cfg xside i32 cfg_render.hydro 998 1 2 0 4 6
+// @hydro-local render_cfg src_edge_x i32 cfg_render.hydro 999 0 0 544 4 2
+// @hydro-local render_cfg dst_edge_x i32 cfg_render.hydro 1000 0 0 552 4 2
+// @hydro-local render_cfg arr_dir i32 cfg_render.hydro 1001 0 0 560 4 2
+// @hydro-local render_cfg ins const*semir.DecInsn cfg_render.hydro 1040 0 0 568 8 2
+// @hydro-local render_cfg shown_blocks u64 cfg_render.hydro 1041 0 0 576 8 2
+// @hydro-local render_cfg hot_blocks u64 cfg_render.hydro 1042 0 0 584 8 2
+// @hydro-local render_cfg ov const*corr.TraceOverlay cfg_render.hydro 1043 0 0 592 8 2
+// @hydro-local render_cfg ov_on bool cfg_render.hydro 1044 0 0 600 1 2
+// @hydro-local render_cfg bb3 const*anal.BbRec cfg_render.hydro 1049 0 0 608 8 2
+// @hydro-local render_cfg cx i32 cfg_render.hydro 1050 0 0 616 4 2
+// @hydro-local render_cfg cy i32 cfg_render.hydro 1051 0 0 624 4 2
+// @hydro-local render_cfg cw2 i32 cfg_render.hydro 1052 1 2 0 4 6
+// @hydro-local render_cfg ch2 i32 cfg_render.hydro 1053 1 3 0 4 6
 // @hydro-local render_cfg bb_hits u64 cfg_render.hydro 1054 1 0 0 8 6
-// @hydro-local render_cfg is_hot bool cfg_render.hydro 1058 1 2 0 1 6
-// @hydro-local render_cfg is_cold bool cfg_render.hydro 1059 1 4 0 1 6
-// @hydro-local render_cfg card_c u32 cfg_render.hydro 1061 1 3 0 4 6
-// @hydro-local render_cfg border_c u32 cfg_render.hydro 1062 0 0 768 4 2
-// @hydro-local render_cfg outer_r PixRect cfg_render.hydro 1071 0 0 1344 16 2
-// @hydro-local render_cfg inner_r PixRect cfg_render.hydro 1072 0 0 1360 16 2
-// @hydro-local render_cfg inner_hot PixRect cfg_render.hydro 1075 0 0 1376 16 2
+// @hydro-local render_cfg is_hot bool cfg_render.hydro 1058 1 1 0 1 6
+// @hydro-local render_cfg is_cold bool cfg_render.hydro 1059 0 0 632 1 2
+// @hydro-local render_cfg card_c u32 cfg_render.hydro 1061 0 0 640 4 2
+// @hydro-local render_cfg border_c u32 cfg_render.hydro 1062 0 0 648 4 2
+// @hydro-local render_cfg outer_r PixRect cfg_render.hydro 1071 0 0 1216 16 2
+// @hydro-local render_cfg inner_r PixRect cfg_render.hydro 1072 0 0 1232 16 2
+// @hydro-local render_cfg inner_hot PixRect cfg_render.hydro 1075 0 0 1248 16 2
 // @hydro-local render_cfg stripe u32 cfg_render.hydro 1080 1 3 0 4 6
-// @hydro-local render_cfg stripe_r PixRect cfg_render.hydro 1089 0 0 1392 16 2
-// @hydro-local render_cfg hbuf [24]u8 cfg_render.hydro 1092 0 0 1408 24 2
-// @hydro-local render_cfg hl u64 cfg_render.hydro 1093 0 0 776 8 2
-// @hydro-local render_cfg hbw i32 cfg_render.hydro 1094 0 0 784 4 2
-// @hydro-local render_cfg hbx i32 cfg_render.hydro 1095 0 0 792 4 2
-// @hydro-local render_cfg hby i32 cfg_render.hydro 1096 0 0 800 4 2
-// @hydro-local render_cfg tbuf [40]u8 cfg_render.hydro 1105 0 0 1432 40 2
+// @hydro-local render_cfg stripe_r PixRect cfg_render.hydro 1089 0 0 1264 16 2
+// @hydro-local render_cfg hbuf [24]u8 cfg_render.hydro 1092 0 0 1280 24 2
+// @hydro-local render_cfg hl u64 cfg_render.hydro 1093 0 0 656 8 2
+// @hydro-local render_cfg hbw i32 cfg_render.hydro 1094 0 0 664 4 2
+// @hydro-local render_cfg hbx i32 cfg_render.hydro 1095 0 0 672 4 2
+// @hydro-local render_cfg hby i32 cfg_render.hydro 1096 0 0 680 4 2
+// @hydro-local render_cfg tbuf [40]u8 cfg_render.hydro 1105 0 0 1304 40 2
 // @hydro-local render_cfg tp u64 cfg_render.hydro 1106 1 0 0 8 6
-// @hydro-local render_cfg title_c u32 cfg_render.hydro 1114 0 0 808 4 2
-// @hydro-local render_cfg ts_title TextStyle cfg_render.hydro 1116 0 0 1472 16 2
-// @hydro-local render_cfg fb [8]u8 cfg_render.hydro 1120 0 0 816 8 2
+// @hydro-local render_cfg title_c u32 cfg_render.hydro 1114 0 0 688 4 2
+// @hydro-local render_cfg ts_title TextStyle cfg_render.hydro 1116 0 0 1344 16 2
+// @hydro-local render_cfg fb [8]u8 cfg_render.hydro 1120 0 0 696 8 2
 // @hydro-local render_cfg fl u64 cfg_render.hydro 1121 1 0 0 8 6
-// @hydro-local render_cfg ts_flag TextStyle cfg_render.hydro 1134 0 0 1488 16 2
-// @hydro-local render_cfg fx i32 cfg_render.hydro 1135 0 0 824 4 2
-// @hydro-local render_cfg hr PixRect cfg_render.hydro 1145 0 0 1504 16 2
-// @hydro-local render_cfg ts_hot TextStyle cfg_render.hydro 1147 0 0 1520 16 2
-// @hydro-local render_cfg nins u32 cfg_render.hydro 1152 0 0 832 4 2
-// @hydro-local render_cfg kk i32 cfg_render.hydro 1153 0 0 840 4 2
-// @hydro-local render_cfg max_chars i32 cfg_render.hydro 1154 0 0 848 4 2
+// @hydro-local render_cfg ts_flag TextStyle cfg_render.hydro 1134 0 0 1360 16 2
+// @hydro-local render_cfg fx i32 cfg_render.hydro 1135 1 3 0 4 6
+// @hydro-local render_cfg hr PixRect cfg_render.hydro 1145 0 0 1376 16 2
+// @hydro-local render_cfg ts_hot TextStyle cfg_render.hydro 1147 0 0 1392 16 2
+// @hydro-local render_cfg nins u32 cfg_render.hydro 1152 0 0 704 4 2
+// @hydro-local render_cfg kk i32 cfg_render.hydro 1153 1 1 0 4 6
+// @hydro-local render_cfg max_chars i32 cfg_render.hydro 1154 0 0 712 4 2
 // @hydro-local render_cfg insn_c u32 cfg_render.hydro 1156 1 0 0 4 6
 // @hydro-local render_cfg addr_c u32 cfg_render.hydro 1157 1 2 0 4 6
-// @hydro-local render_cfg ts_insn TextStyle cfg_render.hydro 1162 0 0 1536 16 2
-// @hydro-local render_cfg ts_addr TextStyle cfg_render.hydro 1163 0 0 1552 16 2
+// @hydro-local render_cfg ts_insn TextStyle cfg_render.hydro 1162 0 0 1408 16 2
+// @hydro-local render_cfg ts_addr TextStyle cfg_render.hydro 1163 0 0 1424 16 2
 // @hydro-local render_cfg idx u64 cfg_render.hydro 1166 1 0 0 8 6
-// @hydro-local render_cfg d const*semir.DecInsn cfg_render.hydro 1168 0 0 856 8 2
+// @hydro-local render_cfg d const*semir.DecInsn cfg_render.hydro 1168 0 0 720 8 2
 // @hydro-local render_cfg s u64 cfg_render.hydro 1172 1 0 0 8 6
-// @hydro-local render_cfg avail_chars i32 cfg_render.hydro 1174 0 0 864 4 2
-// @hydro-local render_cfg ltxt const*u8 cfg_render.hydro 1175 1 2 0 8 6
-// @hydro-local render_cfg llen u64 cfg_render.hydro 1176 1 4 0 8 6
+// @hydro-local render_cfg avail_chars i32 cfg_render.hydro 1174 1 2 0 4 6
+// @hydro-local render_cfg ltxt const*u8 cfg_render.hydro 1175 1 3 0 8 6
+// @hydro-local render_cfg llen u64 cfg_render.hydro 1176 0 0 728 8 2
 // @hydro-local render_cfg show_addr bool cfg_render.hydro 1178 1 0 0 1 6
-// @hydro-local render_cfg addr_chars i32 cfg_render.hydro 1179 0 0 872 4 2
-// @hydro-local render_cfg addr_buf [16]u8 cfg_render.hydro 1180 0 0 1568 16 2
-// @hydro-local render_cfg addr_len u64 cfg_render.hydro 1181 1 3 0 8 6
-// @hydro-local render_cfg ly i32 cfg_render.hydro 1188 0 0 880 4 2
-// @hydro-local render_cfg tx i32 cfg_render.hydro 1192 0 0 888 4 2
-// @hydro-local render_cfg cut u64 cfg_render.hydro 1196 1 3 0 8 6
-// @hydro-local render_cfg tbuf2 [64]u8 cfg_render.hydro 1197 0 0 1584 64 2
+// @hydro-local render_cfg addr_chars i32 cfg_render.hydro 1179 0 0 736 4 2
+// @hydro-local render_cfg addr_buf [16]u8 cfg_render.hydro 1180 0 0 1440 16 2
+// @hydro-local render_cfg addr_len u64 cfg_render.hydro 1181 0 0 744 8 2
+// @hydro-local render_cfg ly i32 cfg_render.hydro 1188 0 0 752 4 2
+// @hydro-local render_cfg tx i32 cfg_render.hydro 1192 0 0 760 4 2
+// @hydro-local render_cfg cut u64 cfg_render.hydro 1196 1 2 0 8 6
+// @hydro-local render_cfg tbuf2 [64]u8 cfg_render.hydro 1197 0 0 1456 64 2
 // @hydro-local render_cfg k u64 cfg_render.hydro 1198 1 0 0 8 6
-// @hydro-local render_cfg hdr [112]u8 cfg_render.hydro 1221 0 0 1648 112 2
+// @hydro-local render_cfg hdr [112]u8 cfg_render.hydro 1221 0 0 1520 112 2
 // @hydro-local render_cfg hp u64 cfg_render.hydro 1222 1 1 0 8 6
 // @hydro-local render_cfg lit1 const*u8 cfg_render.hydro 1229 1 2 0 8 6
 // @hydro-local render_cfg q u64 cfg_render.hydro 1230 1 0 0 8 6
@@ -3667,13 +3508,13 @@ _fmt_hex:
 // @hydro-local render_cfg lit3 const*u8 cfg_render.hydro 1245 1 2 0 8 6
 // @hydro-local render_cfg lit7 const*u8 cfg_render.hydro 1253 1 2 0 8 6
 // @hydro-local render_cfg lit8 const*u8 cfg_render.hydro 1264 1 2 0 8 6
-// @hydro-local render_cfg ts_hdr TextStyle cfg_render.hydro 1272 0 0 1760 16 2
-// @hydro-local render_cfg fbuf [64]u8 cfg_render.hydro 1275 0 0 1776 64 2
+// @hydro-local render_cfg ts_hdr TextStyle cfg_render.hydro 1272 0 0 1632 16 2
+// @hydro-local render_cfg fbuf [64]u8 cfg_render.hydro 1275 0 0 1648 64 2
 // @hydro-local render_cfg fp u64 cfg_render.hydro 1276 1 1 0 8 6
 // @hydro-local render_cfg lit4 const*u8 cfg_render.hydro 1277 1 2 0 8 6
 // @hydro-local render_cfg lit5 const*u8 cfg_render.hydro 1285 1 2 0 8 6
 // @hydro-local render_cfg lit6 const*u8 cfg_render.hydro 1293 1 2 0 8 6
-// @hydro-local render_cfg ts_foot TextStyle cfg_render.hydro 1300 0 0 1840 16 2
+// @hydro-local render_cfg ts_foot TextStyle cfg_render.hydro 1300 0 0 1712 16 2
 // @loc cfg_render.hydro:551
 align 4
 render_cfg:
@@ -3682,7 +3523,7 @@ render_cfg:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l0: u64, l1: u64, l2: u64, l5: u64, l6: u64, l8: u64, l9: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l31: u64, l33: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l44: u64, l48: u64, l51: u64, l52: u64, l53: u64, l54: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l82: u64, l83: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l112: u64, l114: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l142: u64, l149: u64, l150: u64, l151: u64, l152: u64, l155: u64, l157: u64, l160: u64, l163: u64, l164: u64, l165: u64, l171: u64, l173: u64, l177: u64, l180: u64, l181: u64, l3: u8[16], l4: u8[80], l7: u8[16], l10: u8[24], l11: u8[24], l12: u8[24], l13: u8[24], l14: u8[24], l15: u8[24], l16: u8[24], l17: u8[24], l18: u8[24], l50: u8[24], l78: u8[24], l79: u8[24], l80: u8[24], l81: u8[24], l143: u8[16], l144: u8[16], l145: u8[16], l147: u8[16], l148: u8[24], l153: u8[40], l156: u8[16], l159: u8[16], l161: u8[16], l162: u8[16], l168: u8[16], l169: u8[16], l178: u8[16], l183: u8[64], l185: u8[112], l193: u8[16], l194: u8[64], l199: u8[16]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, dr0: u64, dr1: u64, l0: u64, l1: u64, l2: u64, l5: u64, l6: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l31: u64, l33: u64, l34: u64, l35: u64, l36: u64, l38: u64, l40: u64, l41: u64, l44: u64, l48: u64, l51: u64, l52: u64, l53: u64, l54: u64, l66: u64, l67: u64, l68: u64, l72: u64, l74: u64, l76: u64, l77: u64, l82: u64, l83: u64, l84: u64, l85: u64, l91: u64, l92: u64, l93: u64, l94: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l105: u64, l106: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l115: u64, l117: u64, l118: u64, l119: u64, l121: u64, l122: u64, l123: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l140: u64, l141: u64, l142: u64, l149: u64, l150: u64, l151: u64, l152: u64, l155: u64, l157: u64, l163: u64, l165: u64, l171: u64, l175: u64, l177: u64, l179: u64, l180: u64, l181: u64, l3: u8[16], l4: u8[80], l7: u8[16], l10: u8[24], l11: u8[24], l12: u8[24], l13: u8[24], l14: u8[24], l15: u8[24], l16: u8[24], l17: u8[24], l18: u8[24], l50: u8[24], l78: u8[24], l79: u8[24], l80: u8[24], l81: u8[24], l143: u8[16], l144: u8[16], l145: u8[16], l147: u8[16], l148: u8[24], l153: u8[40], l156: u8[16], l159: u8[16], l161: u8[16], l162: u8[16], l168: u8[16], l169: u8[16], l178: u8[16], l183: u8[64], l185: u8[112], l193: u8[16], l194: u8[64], l199: u8[16]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			// @loc cfg_render.hydro:552
 			t0 := a0
@@ -4063,23 +3904,21 @@ render_cfg:
 			t0 *= t1
 			t0 = sext32(t0)
 			.L91:
-			mem64[stack + frame.l8] = t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:608
 			t0 = mem64[stack + frame.l1]
-			t1 = mem64[stack + frame.l8]
-			t0 -= t1
+			t0 -= r_s0
 			t0 = sext32(t0)
 			t0 >>>= 1
-			mem64[stack + frame.l9] = t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:609
-			if t0 <s 0 then
-				t0 = 0
-				mem64[stack + frame.l9] = t0
+			if r_s0 <s 0 then
+				r_s0 = 0
 			end
 			// @loc cfg_render.hydro:610
 			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l9]
+			t0 := r_s0
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l2]
 			t0 >>>= 1
@@ -4495,31 +4334,31 @@ render_cfg:
 			t0 = mem64[t0]
 			mem64[stack + frame.l25] = t0
 			// @loc cfg_render.hydro:658
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:659
 			.L103:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L104
 			end
 			// @loc cfg_render.hydro:660
 			movi @t0, 4294967295
 			t1 = mem64[stack + frame.l21]
-			mem32[t1 + r_s1 * 4] = t0
+			mem32[t1 + r_s4 * 4] = t0
 			// @loc cfg_render.hydro:661
 			t0 = 0
 			t1 = mem64[stack + frame.l22]
-			mem32[t1 + r_s1 * 4] = t0
+			mem32[t1 + r_s4 * 4] = t0
 			// @loc cfg_render.hydro:662
 			t0 = 0
 			t1 = mem64[stack + frame.l23]
-			mem32[t1 + r_s1 * 4] = t0
+			mem32[t1 + r_s4 * 4] = t0
 			// @loc cfg_render.hydro:663
 			t0 = 0
 			t1 = mem64[stack + frame.l24]
-			mem32[t1 + r_s1 * 4] = t0
+			mem32[t1 + r_s4 * 4] = t0
 			// @loc cfg_render.hydro:664
-			r_s1 += 1
+			r_s4 += 1
 			goto .L103
 			.L104:
 			// @loc cfg_render.hydro:668
@@ -4539,35 +4378,35 @@ render_cfg:
 			t0 = 0
 			mem32[t1] = t0
 			// @loc cfg_render.hydro:670
-			r_s4 = 0
+			r_s3 = 0
 			// @loc cfg_render.hydro:671
 			r_s0 = 1
 			// @loc cfg_render.hydro:672
-			r_s3 = 0
+			r_s2 = 0
 			// @loc cfg_render.hydro:673
 			.L105:
-			if r_s4 >=u r_s0 then
+			if r_s3 >=u r_s0 then
 				goto .L106
 			end
 			// @loc cfg_render.hydro:674
 			t1 = mem64[stack + frame.l25]
-			t0 = mem32[t1 + r_s4 * 4]
-			r_s2 := t0
+			t0 = mem32[t1 + r_s3 * 4]
+			r_s1 := t0
 			// @loc cfg_render.hydro:675
-			r_s4 += 1
+			r_s3 += 1
 			// @loc cfg_render.hydro:676
-			t0 := r_s2
+			t0 := r_s1
 			t1 = 40
 			t0 *= t1
 			t1 = mem64[stack + frame.l6]
 			t0 += t1
 			mem64[stack + frame.l31] = t0
 			// @loc cfg_render.hydro:677
-			t0 := r_s2
+			t0 := r_s1
 			t1 = mem64[stack + frame.l21]
 			t0 = mem32[t1 + t0 * 4]
 			t0:32 += 1
-			r_s2 := t0
+			r_s1 := t0
 			// @loc cfg_render.hydro:678
 			t0 = mem64[stack + frame.l31]
 			t0 = smem32[t0 + 24]
@@ -4597,11 +4436,11 @@ render_cfg:
 				t1 = mem64[stack + frame.l21]
 				t0 += t1
 				t1 := t0
-				t0 := r_s2
+				t0 := r_s1
 				mem32[t1] = t0
 				// @loc cfg_render.hydro:683
-				if r_s2 >u r_s3 then
-					r_s3 := r_s2
+				if r_s1 >u r_s2 then
+					r_s2 := r_s1
 				end
 				// @loc cfg_render.hydro:684
 				t0 = mem64[stack + frame.l19]
@@ -4644,11 +4483,11 @@ render_cfg:
 				t1 = mem64[stack + frame.l21]
 				t0 += t1
 				t1 := t0
-				t0 := r_s2
+				t0 := r_s1
 				mem32[t1] = t0
 				// @loc cfg_render.hydro:695
-				if r_s2 >u r_s3 then
-					r_s3 := r_s2
+				if r_s1 >u r_s2 then
+					r_s2 := r_s1
 				end
 				// @loc cfg_render.hydro:696
 				t0 = mem64[stack + frame.l19]
@@ -4665,46 +4504,46 @@ render_cfg:
 			goto .L105
 			.L106:
 			// @loc cfg_render.hydro:703
-			t0 := r_s3
+			t0 := r_s2
 			t0:32 += 1
 			r_s0 := t0
 			// @loc cfg_render.hydro:704
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:705
 			.L109:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L110
 			end
 			// @loc cfg_render.hydro:706
 			t1 = mem64[stack + frame.l21]
-			t0 = mem32[t1 + r_s1 * 4]
+			t0 = mem32[t1 + r_s4 * 4]
 			movi @t1, 4294967295
 			if t0 == t1 then
 				// @loc cfg_render.hydro:707
 				t0 := r_s0
 				t1 = mem64[stack + frame.l21]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 			end
 			// @loc cfg_render.hydro:709
-			r_s1 += 1
+			r_s4 += 1
 			goto .L109
 			.L110:
 			// @loc cfg_render.hydro:711
-			if r_s3 <u r_s0 then
-				r_s3 := r_s0
+			if r_s2 <u r_s0 then
+				r_s2 := r_s0
 			end
 			// @loc cfg_render.hydro:712
-			t0 := r_s3
+			t0 := r_s2
 			t0 += 1
 			mem64[stack + frame.l38] = t0
 			// @loc cfg_render.hydro:713
 			t0 <<= 2
-			r_s4 := t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:714
 			addr_stack @t0, frame.l16
 			a0 := t0
-			a1 := r_s4
+			a1 := r_s3
 			invoke wb.db_ensure
 			t0 := r0
 			if t0 == 0 then
@@ -4712,7 +4551,7 @@ render_cfg:
 			end
 			addr_stack @t0, frame.l15
 			a0 := t0
-			a1 := r_s4
+			a1 := r_s3
 			invoke wb.db_ensure
 			t0 := r0
 			if t0 ~= 0 then
@@ -4762,13 +4601,13 @@ render_cfg:
 			addr_stack @t0, frame.l16
 			t0 += 8
 			t1 := t0
-			t0 := r_s4
+			t0 := r_s3
 			mem64[t1] = t0
 			// @loc cfg_render.hydro:718
 			addr_stack @t0, frame.l15
 			t0 += 8
 			t1 := t0
-			t0 := r_s4
+			t0 := r_s3
 			mem64[t1] = t0
 			// @loc cfg_render.hydro:719
 			addr_stack @t0, frame.l16
@@ -4779,36 +4618,36 @@ render_cfg:
 			t0 = mem64[t0]
 			mem64[stack + frame.l41] = t0
 			// @loc cfg_render.hydro:721
-			r_s2 = 0
+			r_s1 = 0
 			// @loc cfg_render.hydro:722
 			.L113:
 			t0 = mem64[stack + frame.l38]
-			if r_s2 >=u t0 then
+			if r_s1 >=u t0 then
 				goto .L114
 			end
 			// @loc cfg_render.hydro:723
 			t0 = 0
 			t1 = mem64[stack + frame.l40]
-			mem32[t1 + r_s2 * 4] = t0
+			mem32[t1 + r_s1 * 4] = t0
 			// @loc cfg_render.hydro:724
 			t0 = 0
 			t1 = mem64[stack + frame.l41]
-			mem32[t1 + r_s2 * 4] = t0
+			mem32[t1 + r_s1 * 4] = t0
 			// @loc cfg_render.hydro:725
-			r_s2 += 1
+			r_s1 += 1
 			goto .L113
 			.L114:
 			// @loc cfg_render.hydro:727
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:728
 			.L115:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L116
 			end
 			// @loc cfg_render.hydro:729
 			t1 = mem64[stack + frame.l21]
-			t0 = mem32[t1 + r_s1 * 4]
+			t0 = mem32[t1 + r_s4 * 4]
 			r_s0 := t0
 			// @loc cfg_render.hydro:730
 			t0 := r_s0
@@ -4828,7 +4667,7 @@ render_cfg:
 				mem32[t1] = t0
 			end
 			// @loc cfg_render.hydro:733
-			r_s1 += 1
+			r_s4 += 1
 			goto .L115
 			.L116:
 			// @loc cfg_render.hydro:737
@@ -4845,11 +4684,11 @@ render_cfg:
 			// @loc cfg_render.hydro:740
 			t1 = mem64[stack + frame.l40]
 			t0 = mem32[t1 + r_s0 * 4]
-			r_s3 := t0
+			r_s2 := t0
 			// @loc cfg_render.hydro:741
-			if r_s3 >u 0 then
+			if r_s2 >u 0 then
 				// @loc cfg_render.hydro:742
-				t0 := r_s3
+				t0 := r_s2
 				t0 += 3
 				t0 >>= 2
 				t1 := t0
@@ -4995,7 +4834,7 @@ render_cfg:
 			// @loc cfg_render.hydro:762
 			addr_stack @t0, frame.l50
 			a0 := t0
-			a1 := r_s4
+			a1 := r_s3
 			invoke wb.db_ensure
 			t0 := r0
 			if t0 ~= 0 then
@@ -5048,42 +4887,42 @@ render_cfg:
 			addr_stack @t0, frame.l50
 			t0 += 8
 			t1 := t0
-			t0 := r_s4
+			t0 := r_s3
 			mem64[t1] = t0
 			// @loc cfg_render.hydro:766
 			addr_stack @t0, frame.l50
 			t0 = mem64[t0]
 			mem64[stack + frame.l51] = t0
 			// @loc cfg_render.hydro:767
-			r_s2 = 0
+			r_s1 = 0
 			// @loc cfg_render.hydro:768
 			.L124:
 			t0 = mem64[stack + frame.l38]
-			if r_s2 >=u t0 then
+			if r_s1 >=u t0 then
 				goto .L125
 			end
 			// @loc cfg_render.hydro:769
 			t0 = 0
 			t1 = mem64[stack + frame.l51]
-			mem32[t1 + r_s2 * 4] = t0
+			mem32[t1 + r_s1 * 4] = t0
 			// @loc cfg_render.hydro:770
-			r_s2 += 1
+			r_s1 += 1
 			goto .L124
 			.L125:
 			// @loc cfg_render.hydro:772
 			t0 = 0
 			mem64[stack + frame.l52] = t0
 			// @loc cfg_render.hydro:773
-			r_s2 = 0
+			r_s1 = 0
 			// @loc cfg_render.hydro:774
 			.L126:
 			t0 = mem64[stack + frame.l38]
-			if r_s2 >=u t0 then
+			if r_s1 >=u t0 then
 				goto .L127
 			end
 			// @loc cfg_render.hydro:775
 			t1 = mem64[stack + frame.l40]
-			t0 = mem32[t1 + r_s2 * 4]
+			t0 = mem32[t1 + r_s1 * 4]
 			mem64[stack + frame.l53] = t0
 			// @loc cfg_render.hydro:776
 			if t0 >u 0 then
@@ -5101,7 +4940,7 @@ render_cfg:
 					goto .L129
 				end
 				// @loc cfg_render.hydro:780
-				r_s3 = 4
+				r_s2 = 4
 				// @loc cfg_render.hydro:781
 				t0 := r_s0
 				t0 += 1
@@ -5115,10 +4954,10 @@ render_cfg:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 -= t1
-					r_s4 := t0
+					r_s3 := t0
 					// @loc cfg_render.hydro:783
-					if r_s4 <u 4 then
-						r_s3 := r_s4
+					if r_s3 <u 4 then
+						r_s2 := r_s3
 					end
 				end
 				// @loc cfg_render.hydro:785
@@ -5127,9 +4966,8 @@ render_cfg:
 				t0 <<= 2
 				t1 = mem64[stack + frame.l48]
 				t0 += t1
-				mem64[stack + frame.e0] = t0
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.e0]
+				t1 := t0
+				t0 := r_s2
 				mem32[t1] = t0
 				// @loc cfg_render.hydro:786
 				r_s0 += 1
@@ -5137,9 +4975,8 @@ render_cfg:
 				.L129:
 				// @loc cfg_render.hydro:789
 				t0 = mem64[stack + frame.l52]
-				t0:32 := t0:32
 				t1 = mem64[stack + frame.l41]
-				mem32[t1 + r_s2 * 4] = t0
+				mem32[t1 + r_s1 * 4] = t0
 				// @loc cfg_render.hydro:790
 				t0 = mem64[stack + frame.l52]
 				t1 = mem64[stack + frame.l54]
@@ -5147,20 +4984,20 @@ render_cfg:
 				mem64[stack + frame.l52] = t0
 			end
 			// @loc cfg_render.hydro:792
-			r_s2 += 1
+			r_s1 += 1
 			goto .L126
 			.L127:
 			// @loc cfg_render.hydro:794
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:795
 			.L130:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L131
 			end
 			// @loc cfg_render.hydro:796
 			t1 = mem64[stack + frame.l21]
-			t0 = mem32[t1 + r_s1 * 4]
+			t0 = mem32[t1 + r_s4 * 4]
 			r_s0 := t0
 			// @loc cfg_render.hydro:797
 			t0 := r_s0
@@ -5170,55 +5007,52 @@ render_cfg:
 				t0 := r_s0
 				t1 = mem64[stack + frame.l41]
 				t0 = mem32[t1 + t0 * 4]
-				r_s3 := t0
+				r_s2 := t0
 				// @loc cfg_render.hydro:799
 				t0 := r_s0
 				t1 = mem64[stack + frame.l51]
 				t0 = mem32[t1 + t0 * 4]
-				r_s2 := t0
+				r_s1 := t0
 				// @loc cfg_render.hydro:800
-				t0 := r_s3
-				r_s3 := t0
-				// @loc cfg_render.hydro:801
 				t0 := r_s2
+				r_s2 := t0
+				// @loc cfg_render.hydro:801
+				t0 := r_s1
 				t0 >>= 2
 				t1 := t0
-				t0 := r_s3
-				t0 += t1
-				r_s3 := t0
-				// @loc cfg_render.hydro:802
-				t0:32 := r_s3:32
-				t1 = mem64[stack + frame.l22]
-				mem32[t1 + r_s1 * 4] = t0
-				// @loc cfg_render.hydro:803
 				t0 := r_s2
+				t0 += t1
+				r_s2 := t0
+				// @loc cfg_render.hydro:802
+				t0 := r_s2
+				t1 = mem64[stack + frame.l22]
+				mem32[t1 + r_s4 * 4] = t0
+				// @loc cfg_render.hydro:803
+				t0 := r_s1
 				t0 &= 3
 				t1 = mem64[stack + frame.l23]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 				// @loc cfg_render.hydro:804
 				t0 := r_s0
 				t0 <<= 2
 				t1 = mem64[stack + frame.l51]
 				t0 += t1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s2
+				t0 := r_s1
 				t0:32 += 1
 				t1 = mem64[stack + frame.e0]
 				mem32[t1] = t0
 			end
 			// @loc cfg_render.hydro:806
-			r_s1 += 1
+			r_s4 += 1
 			goto .L130
 			.L131:
 			// @loc cfg_render.hydro:810
-			t0 = 14
-			mem64[stack + frame.l63] = t0
+			r_s0 = 14
 			// @loc cfg_render.hydro:811
-			t0 = 26
-			mem64[stack + frame.l64] = t0
+			r_s1 = 26
 			// @loc cfg_render.hydro:812
-			t0 = 14
-			mem64[stack + frame.l65] = t0
+			r_s2 = 14
 			// @loc cfg_render.hydro:813
 			t0 = 16
 			mem64[stack + frame.l66] = t0
@@ -5226,7 +5060,7 @@ render_cfg:
 			t0 = 16
 			mem64[stack + frame.l67] = t0
 			// @loc cfg_render.hydro:815
-			t0 = mem64[stack + frame.l63]
+			t0 := r_s0
 			t0 <<= 1
 			t0 = sext32(t0)
 			t1 := t0
@@ -5236,13 +5070,11 @@ render_cfg:
 			mem64[stack + frame.l68] = t0
 			// @loc cfg_render.hydro:816
 			t0 = mem64[stack + frame.l2]
-			t1 = mem64[stack + frame.l64]
-			t0 -= t1
+			t0 -= r_s1
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l65]
-			t0 -= t1
+			t0 -= r_s2
 			t0 = sext32(t0)
-			mem64[stack + frame.l69] = t0
+			r_s0 := t0
 			// @loc cfg_render.hydro:817
 			t0 = mem64[stack + frame.l68]
 			if t0 <s 80 then
@@ -5250,23 +5082,20 @@ render_cfg:
 				mem64[stack + frame.l68] = t0
 			end
 			// @loc cfg_render.hydro:818
-			t0 = mem64[stack + frame.l69]
-			if t0 <s 60 then
-				t0 = 60
-				mem64[stack + frame.l69] = t0
+			if r_s0 <s 60 then
+				r_s0 = 60
 			end
 			// @loc cfg_render.hydro:819
-			t0 = 40
-			mem64[stack + frame.l70] = t0
+			r_s3 = 40
 			// @loc cfg_render.hydro:820
-			t0 = mem64[stack + frame.l69]
+			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l67]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l70]
+			t0 := r_s3
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.l67]
 			t1 := t0
@@ -5286,24 +5115,26 @@ render_cfg:
 					udiv @t0, @t0, @t1
 				end
 			end
-			r_s0 := t0
+			r_s2 := t0
 			// @loc cfg_render.hydro:821
-			if r_s0 == 0 then
-				r_s0 = 1
+			if r_s2 == 0 then
+				r_s2 = 1
 			end
 			// @loc cfg_render.hydro:822
-			r_s2 = mem64[stack + frame.l44]
+			t0 = mem64[stack + frame.l44]
+			mem64[stack + frame.l72] = t0
 			// @loc cfg_render.hydro:823
-			if r_s2 >u r_s0 then
-				r_s2 := r_s0
+			if t0 >u r_s2 then
+				t0 := r_s2
+				mem64[stack + frame.l72] = t0
 			end
 			// @loc cfg_render.hydro:824
-			t0 = 0
-			mem64[stack + frame.l73] = t0
+			r_s2 = 0
 			// @loc cfg_render.hydro:825
-			if r_s2 >u 0 then
+			t0 = mem64[stack + frame.l72]
+			if t0 >u 0 then
 				// @loc cfg_render.hydro:826
-				t0 := r_s2
+				t0 = mem64[stack + frame.l72]
 				t0 = sext32(t0)
 				t0 -= 1
 				t0 = sext32(t0)
@@ -5311,12 +5142,12 @@ render_cfg:
 				t0 *= t1
 				t0 = sext32(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.l69]
+				t0 := r_s0
 				t0 -= t1
 				t0 = sext32(t0)
 				mem64[stack + frame.l74] = t0
 				// @loc cfg_render.hydro:827
-				t0 := r_s2
+				t0 = mem64[stack + frame.l72]
 				t0 = sext32(t0)
 				t1 := t0
 				t0 = mem64[stack + frame.l74]
@@ -5339,29 +5170,23 @@ render_cfg:
 					end
 				end
 				t0 = sext32(t0)
-				mem64[stack + frame.l73] = t0
+				r_s2 := t0
 			end
 			// @loc cfg_render.hydro:829
-			t0 = mem64[stack + frame.l73]
-			if t0 >s 86 then
-				t0 = 86
-				mem64[stack + frame.l73] = t0
+			if r_s2 >s 86 then
+				r_s2 = 86
 			end
 			// @loc cfg_render.hydro:830
-			t0 = mem64[stack + frame.l73]
-			t1 = mem64[stack + frame.l70]
-			if t0 <s t1 then
-				t0 = mem64[stack + frame.l70]
-				mem64[stack + frame.l73] = t0
+			if r_s2 <s r_s3 then
+				r_s2 := r_s3
 			end
 			// @loc cfg_render.hydro:831
-			t0 := r_s2
+			t0 = mem64[stack + frame.l72]
 			t0 = sext32(t0)
-			t1 = mem64[stack + frame.l73]
-			t0 *= t1
+			t0 *= r_s2
 			t0 = sext32(t0)
 			mem64[stack + frame.e0] = t0
-			t0 := r_s2
+			t0 = mem64[stack + frame.l72]
 			t0 = sext32(t0)
 			t0 -= 1
 			t0 = sext32(t0)
@@ -5372,48 +5197,42 @@ render_cfg:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			t0 = sext32(t0)
-			mem64[stack + frame.l75] = t0
+			r_s3 := t0
 			// @loc cfg_render.hydro:832
-			t0 = mem64[stack + frame.l69]
-			t1 = mem64[stack + frame.l75]
-			t0 -= t1
+			t0 := r_s0
+			t0 -= r_s3
 			t0 = sext32(t0)
 			t0 >>>= 1
 			t1 := t0
-			t0 = mem64[stack + frame.l64]
+			t0 := r_s1
 			t0 += t1
 			t0 = sext32(t0)
 			mem64[stack + frame.l76] = t0
 			// @loc cfg_render.hydro:833
-			t1 = mem64[stack + frame.l64]
-			if t0 <s t1 then
-				t0 = mem64[stack + frame.l64]
+			if t0 <s r_s1 then
+				t0 := r_s1
 				mem64[stack + frame.l76] = t0
 			end
 			// @loc cfg_render.hydro:834
 			t0 = 0
 			mem64[stack + frame.l77] = t0
 			// @loc cfg_render.hydro:835
-			t0 = mem64[stack + frame.l73]
-			if t0 >=s 82 then
+			if r_s2 >=s 82 then
 				t0 = 4
 				mem64[stack + frame.l77] = t0
 			else
 				// @loc cfg_render.hydro:836
-				t0 = mem64[stack + frame.l73]
-				if t0 >=s 72 then
+				if r_s2 >=s 72 then
 					t0 = 3
 					mem64[stack + frame.l77] = t0
 				else
 					// @loc cfg_render.hydro:837
-					t0 = mem64[stack + frame.l73]
-					if t0 >=s 60 then
+					if r_s2 >=s 60 then
 						t0 = 2
 						mem64[stack + frame.l77] = t0
 					else
 						// @loc cfg_render.hydro:838
-						t0 = mem64[stack + frame.l73]
-						if t0 >=s 48 then
+						if r_s2 >=s 48 then
 							t0 = 1
 							mem64[stack + frame.l77] = t0
 						end
@@ -5782,37 +5601,35 @@ render_cfg:
 			t0 = mem64[t0]
 			mem64[stack + frame.l85] = t0
 			// @loc cfg_render.hydro:866
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:867
 			.L140:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L141
 			end
 			// @loc cfg_render.hydro:868
 			t1 = mem64[stack + frame.l22]
-			t0 = mem32[t1 + r_s1 * 4]
-			r_s0 := t0
+			t0 = mem32[t1 + r_s4 * 4]
+			r_s3 := t0
 			// @loc cfg_render.hydro:869
-			if r_s0 <u r_s2 then
+			t0 = mem64[stack + frame.l72]
+			if r_s3 <u t0 then
 				// @loc cfg_render.hydro:870
 				t1 = mem64[stack + frame.l48]
-				t0 = mem32[t1 + r_s0 * 4]
+				t0 = mem32[t1 + r_s3 * 4]
 				t0 = sext32(t0)
-				mem64[stack + frame.l87] = t0
+				r_s0 := t0
 				// @loc cfg_render.hydro:871
-				if t0 <s 1 then
-					t0 = 1
-					mem64[stack + frame.l87] = t0
+				if r_s0 <s 1 then
+					r_s0 = 1
 				end
 				// @loc cfg_render.hydro:872
-				t0 = mem64[stack + frame.l87]
-				if t0 >s 4 then
-					t0 = 4
-					mem64[stack + frame.l87] = t0
+				if r_s0 >s 4 then
+					r_s0 = 4
 				end
 				// @loc cfg_render.hydro:873
-				t0 = mem64[stack + frame.l87]
+				t0 := r_s0
 				t0 -= 1
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l66]
@@ -5822,7 +5639,7 @@ render_cfg:
 				t0 = mem64[stack + frame.l68]
 				t0 -= t1
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l87]
+				t1 := r_s0
 				if t1 == 0 then
 					t0 = 0
 				else
@@ -5842,25 +5659,21 @@ render_cfg:
 					end
 				end
 				t0 = sext32(t0)
-				mem64[stack + frame.l88] = t0
+				r_s1 := t0
 				// @loc cfg_render.hydro:874
-				if t0 >s 216 then
-					t0 = 216
-					mem64[stack + frame.l88] = t0
+				if r_s1 >s 216 then
+					r_s1 = 216
 				end
 				// @loc cfg_render.hydro:875
-				t0 = mem64[stack + frame.l88]
-				if t0 <s 60 then
-					t0 = 60
-					mem64[stack + frame.l88] = t0
+				if r_s1 <s 60 then
+					r_s1 = 60
 				end
 				// @loc cfg_render.hydro:876
-				t0 = mem64[stack + frame.l87]
-				t1 = mem64[stack + frame.l88]
-				t0 *= t1
+				t0 := r_s0
+				t0 *= r_s1
 				t0 = sext32(t0)
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l87]
+				t0 := r_s0
 				t0 -= 1
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l66]
@@ -5870,21 +5683,20 @@ render_cfg:
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
 				t0 = sext32(t0)
-				mem64[stack + frame.l89] = t0
+				r_s0 := t0
 				// @loc cfg_render.hydro:877
 				t0 = mem64[stack + frame.l1]
-				t1 = mem64[stack + frame.l89]
-				t0 -= t1
+				t0 -= r_s0
 				t0 = sext32(t0)
 				t0 >>>= 1
-				mem64[stack + frame.l90] = t0
+				r_s0 := t0
 				// @loc cfg_render.hydro:878
 				t1 = mem64[stack + frame.l23]
-				t0 = mem32[t1 + r_s1 * 4]
+				t0 = mem32[t1 + r_s4 * 4]
 				t0 = sext32(t0)
 				mem64[stack + frame.l91] = t0
 				// @loc cfg_render.hydro:879
-				t0 = mem64[stack + frame.l88]
+				t0 := r_s1
 				t1 = mem64[stack + frame.l66]
 				t0 += t1
 				t0 = sext32(t0)
@@ -5893,16 +5705,16 @@ render_cfg:
 				t0 *= t1
 				t0 = sext32(t0)
 				t1 := t0
-				t0 = mem64[stack + frame.l90]
+				t0 := r_s0
 				t0 += t1
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l82]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 				// @loc cfg_render.hydro:880
-				t0 := r_s0
+				t0 := r_s3
 				t0 = sext32(t0)
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l73]
+				t0 := r_s2
 				t1 = mem64[stack + frame.l67]
 				t0 += t1
 				t0 = sext32(t0)
@@ -5915,27 +5727,27 @@ render_cfg:
 				t0 += t1
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.l83]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 				// @loc cfg_render.hydro:881
-				t0 = mem64[stack + frame.l88]
+				t0 := r_s1
 				t1 = mem64[stack + frame.l84]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 				// @loc cfg_render.hydro:882
-				t0 = mem64[stack + frame.l73]
+				t0 := r_s2
 				t1 = mem64[stack + frame.l85]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 				// @loc cfg_render.hydro:883
 				t0 = 1
 				t1 = mem64[stack + frame.l24]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 			else
 				// @loc cfg_render.hydro:885
 				t0 = 0
 				t1 = mem64[stack + frame.l24]
-				mem32[t1 + r_s1 * 4] = t0
+				mem32[t1 + r_s4 * 4] = t0
 			end
 			// @loc cfg_render.hydro:887
-			r_s1 += 1
+			r_s4 += 1
 			goto .L140
 			.L141:
 			// @loc cfg_render.hydro:891
@@ -5945,45 +5757,45 @@ render_cfg:
 			t0 = 0
 			mem64[stack + frame.l93] = t0
 			// @loc cfg_render.hydro:893
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:894
 			.L144:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L145
 			end
 			// @loc cfg_render.hydro:895
 			t1 = mem64[stack + frame.l24]
-			t0 = mem32[t1 + r_s1 * 4]
+			t0 = mem32[t1 + r_s4 * 4]
 			if t0 ~= 0 then
 				// @loc cfg_render.hydro:896
-				t0 := r_s1
+				t0 := r_s4
 				t1 = 40
 				t0 *= t1
 				t1 = mem64[stack + frame.l6]
 				t0 += t1
-				r_s2 := t0
+				mem64[stack + frame.l94] = t0
 				// @loc cfg_render.hydro:897
 				t1 = mem64[stack + frame.l82]
-				t0 = smem32[t1 + r_s1 * 4]
-				mem64[stack + frame.l95] = t0
+				t0 = smem32[t1 + r_s4 * 4]
+				r_s1 := t0
 				// @loc cfg_render.hydro:898
 				t1 = mem64[stack + frame.l83]
-				t0 = smem32[t1 + r_s1 * 4]
+				t0 = smem32[t1 + r_s4 * 4]
 				mem64[stack + frame.l96] = t0
 				// @loc cfg_render.hydro:899
 				t1 = mem64[stack + frame.l84]
-				t0 = smem32[t1 + r_s1 * 4]
+				t0 = smem32[t1 + r_s4 * 4]
 				mem64[stack + frame.l97] = t0
 				// @loc cfg_render.hydro:900
 				t1 = mem64[stack + frame.l85]
-				t0 = smem32[t1 + r_s1 * 4]
+				t0 = smem32[t1 + r_s4 * 4]
 				mem64[stack + frame.l98] = t0
 				// @loc cfg_render.hydro:901
 				t0 = mem64[stack + frame.l97]
 				t0 >>>= 1
 				t1 := t0
-				t0 = mem64[stack + frame.l95]
+				t0 := r_s1
 				t0 += t1
 				t0 = sext32(t0)
 				mem64[stack + frame.l99] = t0
@@ -6005,27 +5817,27 @@ render_cfg:
 					goto .L147
 				end
 				// @loc cfg_render.hydro:905
-				t0 = smem32[r_s2 + 28]
-				mem64[stack + frame.l102] = t0
+				t0 = mem64[stack + frame.l94]
+				t0 = smem32[t0 + 28]
+				r_s2 := t0
 				// @loc cfg_render.hydro:906
 				t0 = mem64[stack + frame.l101]
 				if t0 == 0 then
-					t0 = smem32[r_s2 + 24]
-					mem64[stack + frame.l102] = t0
+					t0 = mem64[stack + frame.l94]
+					t0 = smem32[t0 + 24]
+					r_s2 := t0
 				end
 				// @loc cfg_render.hydro:907
-				t0 = mem64[stack + frame.l102]
-				if t0 <s 0 then
+				if r_s2 <s 0 then
 					goto .L148
 				end
-				t0 = mem64[stack + frame.l102]
-				t0:32 := t0:32
+				t0:32 := r_s2:32
 				t1 = mem64[stack + frame.l5]
 				if t0 >=u t1 then
 					goto .L148
 				end
 				// @loc cfg_render.hydro:908
-				t0 = mem64[stack + frame.l102]
+				t0 := r_s2
 				r_s0 := t0
 				// @loc cfg_render.hydro:909
 				t1 = mem64[stack + frame.l24]
@@ -6038,7 +5850,7 @@ render_cfg:
 					// @loc cfg_render.hydro:911
 					t1 = mem64[stack + frame.l82]
 					t0 = smem32[t1 + r_s0 * 4]
-					mem64[stack + frame.l104] = t0
+					r_s3 := t0
 					// @loc cfg_render.hydro:912
 					t1 = mem64[stack + frame.l83]
 					t0 = smem32[t1 + r_s0 * 4]
@@ -6050,17 +5862,17 @@ render_cfg:
 					// @loc cfg_render.hydro:914
 					t1 = mem64[stack + frame.l85]
 					t0 = smem32[t1 + r_s0 * 4]
-					mem64[stack + frame.l107] = t0
+					r_s0 := t0
 					// @loc cfg_render.hydro:915
 					t0 = mem64[stack + frame.l106]
 					t0 >>>= 1
 					t1 := t0
-					t0 = mem64[stack + frame.l104]
+					t0 := r_s3
 					t0 += t1
 					t0 = sext32(t0)
 					mem64[stack + frame.l108] = t0
 					// @loc cfg_render.hydro:916
-					t0 = mem64[stack + frame.l107]
+					t0 := r_s0
 					t0 >>>= 1
 					t1 := t0
 					t0 = mem64[stack + frame.l105]
@@ -6068,10 +5880,10 @@ render_cfg:
 					t0 = sext32(t0)
 					mem64[stack + frame.l109] = t0
 					// @loc cfg_render.hydro:917
-					t0 := r_s1
+					t0 := r_s4
 					t0 = sext32(t0)
 					t1 := t0
-					t0 = mem64[stack + frame.l102]
+					t0 := r_s2
 					if_arch aarch64
 						cmp @t0, @t1
 						cset @t0:32, le
@@ -6080,7 +5892,7 @@ render_cfg:
 						setle r10b
 						movzx @t0:32, r10b
 					end
-					r_s3 := t0
+					mem64[stack + frame.l110] = t0
 					// @loc cfg_render.hydro:918
 					t0 = mem64[stack + frame.l101]
 					t1 = 0
@@ -6095,8 +5907,9 @@ render_cfg:
 					if t0 == 0 then
 						goto .L150
 					end
-					t0 = smem32[r_s2 + 24]
-					t1 = mem64[stack + frame.l102]
+					t0 = mem64[stack + frame.l94]
+					t0 = smem32[t0 + 24]
+					t1 := r_s2
 					if_arch aarch64
 						cmp @t0, @t1
 						cset @t0:32, eq
@@ -6109,7 +5922,8 @@ render_cfg:
 					if t0 == 0 then
 						goto .L149
 					end
-					t0 = smem32[r_s2 + 28]
+					t0 = mem64[stack + frame.l94]
+					t0 = smem32[t0 + 28]
 					t1 = 0
 					if_arch aarch64
 						cmp @t0, @t1
@@ -6120,7 +5934,7 @@ render_cfg:
 						movzx @t0:32, r10b
 					end
 					.L149:
-					r_s4 := t0
+					mem64[stack + frame.l111] = t0
 					// @loc cfg_render.hydro:919
 					t0 = mem64[stack + frame.l101]
 					t1 = 1
@@ -6135,8 +5949,9 @@ render_cfg:
 					if t0 == 0 then
 						goto .L151
 					end
-					t0 = smem32[r_s2 + 28]
-					t1 = mem64[stack + frame.l102]
+					t0 = mem64[stack + frame.l94]
+					t0 = smem32[t0 + 28]
+					t1 := r_s2
 					if_arch aarch64
 						cmp @t0, @t1
 						cset @t0:32, eq
@@ -6152,14 +5967,16 @@ render_cfg:
 					t0 = mem32[t0 + 48]
 					r_s0 := t0
 					// @loc cfg_render.hydro:921
-					if r_s3 ~= 0 then
+					t0 = mem64[stack + frame.l110]
+					if t0 ~= 0 then
 						// @loc cfg_render.hydro:922
 						addr_stack @t0, frame.l4
 						t0 = mem32[t0 + 52]
 						r_s0 := t0
 					else
 						// @loc cfg_render.hydro:923
-						if r_s4 ~= 0 then
+						t0 = mem64[stack + frame.l111]
+						if t0 ~= 0 then
 							// @loc cfg_render.hydro:924
 							addr_stack @t0, frame.l4
 							t0 = mem32[t0 + 40]
@@ -6176,47 +5993,44 @@ render_cfg:
 						end
 					end
 					// @loc cfg_render.hydro:928
-					if r_s3 ~= 0 then
+					t0 = mem64[stack + frame.l110]
+					if t0 ~= 0 then
 						// @loc cfg_render.hydro:929
 						t0 = mem64[stack + frame.l93]
 						t0 += 1
 						mem64[stack + frame.l93] = t0
 						// @loc cfg_render.hydro:930
-						t0 := r_s1
+						t0 := r_s4
 						t0 = sext32(t0)
-						t1 := t0
-						t0 = mem64[stack + frame.l102]
-						if t0 == t1 then
+						if r_s2 == t0 then
 							// @loc cfg_render.hydro:932
-							t0 = mem64[stack + frame.l95]
+							t0 := r_s1
 							t1 = mem64[stack + frame.l97]
 							t0 += t1
 							t0 = sext32(t0)
 							t0 += 12
 							t0 = sext32(t0)
-							mem64[stack + frame.l114] = t0
+							r_s2 := t0
 							// @loc cfg_render.hydro:933
 							t0 = mem64[stack + frame.l1]
 							t0 -= 5
 							t0 = sext32(t0)
-							t1 := t0
-							t0 = mem64[stack + frame.l114]
-							if t0 >s t1 then
+							if r_s2 >s t0 then
 								t0 = mem64[stack + frame.l1]
 								t0 -= 5
 								t0 = sext32(t0)
-								mem64[stack + frame.l114] = t0
+								r_s2 := t0
 							end
 							// @loc cfg_render.hydro:934
 							addr_stack @t0, frame.l3
 							a0 := t0
-							t0 = mem64[stack + frame.l95]
+							t0 := r_s1
 							t1 = mem64[stack + frame.l97]
 							t0 += t1
 							t0 = sext32(t0)
 							a1 := t0
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l114]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l100]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6237,9 +6051,9 @@ render_cfg:
 							// @loc cfg_render.hydro:935
 							addr_stack @t0, frame.l3
 							a0 := t0
-							a1 = mem64[stack + frame.l114]
+							a1 := r_s2
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l114]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l96]
 							t0 += 8
 							t0 = sext32(t0)
@@ -6262,7 +6076,7 @@ render_cfg:
 							// @loc cfg_render.hydro:936
 							addr_stack @t0, frame.l3
 							a0 := t0
-							a1 = mem64[stack + frame.l114]
+							a1 := r_s2
 							t0 = mem64[stack + frame.l96]
 							t0 += 8
 							t0 = sext32(t0)
@@ -6355,8 +6169,8 @@ render_cfg:
 							invoke _arrow
 						else
 							// @loc cfg_render.hydro:941
-							t0 = mem64[stack + frame.l95]
-							t1 = mem64[stack + frame.l104]
+							t0 := r_s1
+							t1 := r_s3
 							if_arch aarch64
 								cmp @t0, @t1
 								cset @t0:32, le
@@ -6365,92 +6179,81 @@ render_cfg:
 								setle r10b
 								movzx @t0:32, r10b
 							end
-							r_s3 := t0
+							mem64[stack + frame.l115] = t0
 							// @loc cfg_render.hydro:942
-							t0 = 0
-							mem64[stack + frame.l116] = t0
+							r_s2 = 0
 							// @loc cfg_render.hydro:943
-							if r_s3 ~= 0 then
+							t0 = mem64[stack + frame.l115]
+							if t0 ~= 0 then
 								// @loc cfg_render.hydro:944
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t1 = mem64[stack + frame.l97]
 								t0 += t1
 								t0 = sext32(t0)
-								mem64[stack + frame.l116] = t0
+								r_s2 := t0
 								// @loc cfg_render.hydro:945
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								t1 = mem64[stack + frame.l106]
 								t0 += t1
 								t0 = sext32(t0)
-								t1 = mem64[stack + frame.l116]
-								if t0 >s t1 then
-									t0 = mem64[stack + frame.l104]
+								if t0 >s r_s2 then
+									t0 := r_s3
 									t1 = mem64[stack + frame.l106]
 									t0 += t1
 									t0 = sext32(t0)
-									mem64[stack + frame.l116] = t0
+									r_s2 := t0
 								end
 								// @loc cfg_render.hydro:946
-								t0 = mem64[stack + frame.l116]
-								t0 += 12
-								t0 = sext32(t0)
-								mem64[stack + frame.l116] = t0
+								r_s2 += 12
+								r_s2 = sext32(r_s2)
 								// @loc cfg_render.hydro:947
 								t0 = mem64[stack + frame.l1]
 								t0 -= 6
 								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.l116]
-								if t0 >s t1 then
+								if r_s2 >s t0 then
 									t0 = mem64[stack + frame.l1]
 									t0 -= 6
 									t0 = sext32(t0)
-									mem64[stack + frame.l116] = t0
+									r_s2 := t0
 								end
 							else
 								// @loc cfg_render.hydro:949
-								t0 = mem64[stack + frame.l95]
-								mem64[stack + frame.l116] = t0
+								r_s2 := r_s1
 								// @loc cfg_render.hydro:950
-								t0 = mem64[stack + frame.l104]
-								t1 = mem64[stack + frame.l116]
-								if t0 <s t1 then
-									t0 = mem64[stack + frame.l104]
-									mem64[stack + frame.l116] = t0
+								if r_s3 <s r_s2 then
+									r_s2 := r_s3
 								end
 								// @loc cfg_render.hydro:951
-								t0 = mem64[stack + frame.l116]
-								t0 -= 12
-								t0 = sext32(t0)
-								mem64[stack + frame.l116] = t0
+								r_s2 -= 12
+								r_s2 = sext32(r_s2)
 								// @loc cfg_render.hydro:952
-								if t0 <s 6 then
-									t0 = 6
-									mem64[stack + frame.l116] = t0
+								if r_s2 <s 6 then
+									r_s2 = 6
 								end
 							end
 							// @loc cfg_render.hydro:954
-							t0 = mem64[stack + frame.l95]
+							t0 := r_s1
 							t1 = mem64[stack + frame.l97]
 							t0 += t1
 							t0 = sext32(t0)
 							mem64[stack + frame.l117] = t0
 							// @loc cfg_render.hydro:955
-							t0 = mem64[stack + frame.l104]
+							t0 := r_s3
 							mem64[stack + frame.l118] = t0
 							// @loc cfg_render.hydro:956
 							t0 = 1
 							mem64[stack + frame.l119] = t0
 							// @loc cfg_render.hydro:957
-							if r_s3 ~= 0 then
+							t0 = mem64[stack + frame.l115]
+							if t0 ~= 0 then
 								// @loc cfg_render.hydro:959
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t1 = mem64[stack + frame.l97]
 								t0 += t1
 								t0 = sext32(t0)
 								mem64[stack + frame.l117] = t0
 								// @loc cfg_render.hydro:960
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								t1 = mem64[stack + frame.l106]
 								t0 += t1
 								t0 = sext32(t0)
@@ -6460,10 +6263,10 @@ render_cfg:
 								mem64[stack + frame.l119] = t0
 							else
 								// @loc cfg_render.hydro:963
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								mem64[stack + frame.l117] = t0
 								// @loc cfg_render.hydro:964
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								mem64[stack + frame.l118] = t0
 								// @loc cfg_render.hydro:965
 								t0 = 1
@@ -6474,7 +6277,7 @@ render_cfg:
 							a0 := t0
 							a1 = mem64[stack + frame.l117]
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l116]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l100]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6495,9 +6298,9 @@ render_cfg:
 							// @loc cfg_render.hydro:968
 							addr_stack @t0, frame.l3
 							a0 := t0
-							a1 = mem64[stack + frame.l116]
+							a1 := r_s2
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l116]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l109]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6521,7 +6324,7 @@ render_cfg:
 								// @loc cfg_render.hydro:970
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l116]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l109]
 								t0 = mem64[stack + frame.l118]
 								t0 += 1
@@ -6574,7 +6377,7 @@ render_cfg:
 								// @loc cfg_render.hydro:973
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l116]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l109]
 								t0 = mem64[stack + frame.l118]
 								t0 -= 1
@@ -6637,29 +6440,27 @@ render_cfg:
 						t0 = mem64[stack + frame.l105]
 						if t0 >s t1 then
 							// @loc cfg_render.hydro:979
-							t0 = mem64[stack + frame.l99]
-							mem64[stack + frame.l120] = t0
+							r_s2 = mem64[stack + frame.l99]
 							// @loc cfg_render.hydro:980
-							if r_s4 ~= 0 then
+							t0 = mem64[stack + frame.l111]
+							if t0 ~= 0 then
 								// @loc cfg_render.hydro:981
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t1 = mem64[stack + frame.l97]
 								t0 += t1
 								t0 = sext32(t0)
 								t0 -= 14
 								t0 = sext32(t0)
-								mem64[stack + frame.l120] = t0
+								r_s2 := t0
 								// @loc cfg_render.hydro:982
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t0 += 6
 								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.l120]
-								if t0 <s t1 then
-									t0 = mem64[stack + frame.l95]
+								if r_s2 <s t0 then
+									t0 := r_s1
 									t0 += 6
 									t0 = sext32(t0)
-									mem64[stack + frame.l120] = t0
+									r_s2 := t0
 								end
 							end
 							// @loc cfg_render.hydro:984
@@ -6684,13 +6485,13 @@ render_cfg:
 							// @loc cfg_render.hydro:987
 							addr_stack @t0, frame.l3
 							a0 := t0
-							a1 = mem64[stack + frame.l120]
+							a1 := r_s2
 							t0 = mem64[stack + frame.l96]
 							t1 = mem64[stack + frame.l98]
 							t0 += t1
 							t0 = sext32(t0)
 							a2 := t0
-							a3 = mem64[stack + frame.l120]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l121]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6709,13 +6510,12 @@ render_cfg:
 							end
 							invoke _line_bold
 							// @loc cfg_render.hydro:988
-							t0 = mem64[stack + frame.l120]
-							t1 = mem64[stack + frame.l108]
-							if t0 ~= t1 then
+							t0 = mem64[stack + frame.l108]
+							if r_s2 ~= t0 then
 								// @loc cfg_render.hydro:989
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l120]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l121]
 								a3 = mem64[stack + frame.l108]
 								t0 = mem64[stack + frame.l122]
@@ -6739,9 +6539,9 @@ render_cfg:
 								// @loc cfg_render.hydro:991
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l120]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l121]
-								a3 = mem64[stack + frame.l120]
+								a3 := r_s2
 								t0 = mem64[stack + frame.l122]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
@@ -6813,8 +6613,8 @@ render_cfg:
 							invoke _arrow
 						else
 							// @loc cfg_render.hydro:997
-							t0 = mem64[stack + frame.l95]
-							t1 = mem64[stack + frame.l104]
+							t0 := r_s1
+							t1 := r_s3
 							if_arch aarch64
 								cmp @t0, @t1
 								cset @t0:32, le
@@ -6823,111 +6623,104 @@ render_cfg:
 								setle r10b
 								movzx @t0:32, r10b
 							end
-							r_s3 := t0
+							mem64[stack + frame.l123] = t0
 							// @loc cfg_render.hydro:998
-							t0 = 0
-							mem64[stack + frame.l124] = t0
+							r_s2 = 0
 							// @loc cfg_render.hydro:999
-							t0 = mem64[stack + frame.l95]
+							t0 := r_s1
 							t1 = mem64[stack + frame.l97]
 							t0 += t1
 							t0 = sext32(t0)
 							mem64[stack + frame.l125] = t0
 							// @loc cfg_render.hydro:1000
-							t0 = mem64[stack + frame.l104]
+							t0 := r_s3
 							mem64[stack + frame.l126] = t0
 							// @loc cfg_render.hydro:1001
 							t0 = 1
 							mem64[stack + frame.l127] = t0
 							// @loc cfg_render.hydro:1002
-							if r_s3 ~= 0 then
+							t0 = mem64[stack + frame.l123]
+							if t0 ~= 0 then
 								// @loc cfg_render.hydro:1003
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t1 = mem64[stack + frame.l97]
 								t0 += t1
 								t0 = sext32(t0)
 								t0 += 10
 								t0 = sext32(t0)
-								mem64[stack + frame.l124] = t0
+								r_s2 := t0
 								// @loc cfg_render.hydro:1004
-								t1 = mem64[stack + frame.l104]
-								if t0 >s t1 then
+								if r_s2 >s r_s3 then
 									// @loc cfg_render.hydro:1005
-									t0 = mem64[stack + frame.l104]
+									t0 := r_s3
 									t0 -= 10
 									t0 = sext32(t0)
-									mem64[stack + frame.l124] = t0
+									r_s2 := t0
 									// @loc cfg_render.hydro:1006
-									t0 = mem64[stack + frame.l95]
+									t0 := r_s1
 									t1 = mem64[stack + frame.l97]
 									t0 += t1
 									t0 = sext32(t0)
 									t0 += 2
 									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.l124]
-									if t0 <s t1 then
-										t0 = mem64[stack + frame.l95]
+									if r_s2 <s t0 then
+										t0 := r_s1
 										t1 = mem64[stack + frame.l97]
 										t0 += t1
 										t0 = sext32(t0)
 										t0 += 2
 										t0 = sext32(t0)
-										mem64[stack + frame.l124] = t0
+										r_s2 := t0
 									end
 								end
 								// @loc cfg_render.hydro:1008
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t1 = mem64[stack + frame.l97]
 								t0 += t1
 								t0 = sext32(t0)
 								mem64[stack + frame.l125] = t0
 								// @loc cfg_render.hydro:1009
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								mem64[stack + frame.l126] = t0
 								// @loc cfg_render.hydro:1010
 								t0 = 1
 								mem64[stack + frame.l127] = t0
 							else
 								// @loc cfg_render.hydro:1012
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								t0 -= 10
 								t0 = sext32(t0)
-								mem64[stack + frame.l124] = t0
+								r_s2 := t0
 								// @loc cfg_render.hydro:1013
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								t1 = mem64[stack + frame.l106]
 								t0 += t1
 								t0 = sext32(t0)
-								t1 := t0
-								t0 = mem64[stack + frame.l124]
-								if t0 <s t1 then
+								if r_s2 <s t0 then
 									// @loc cfg_render.hydro:1014
-									t0 = mem64[stack + frame.l104]
+									t0 := r_s3
 									t1 = mem64[stack + frame.l106]
 									t0 += t1
 									t0 = sext32(t0)
 									t0 += 10
 									t0 = sext32(t0)
-									mem64[stack + frame.l124] = t0
+									r_s2 := t0
 									// @loc cfg_render.hydro:1015
-									t0 = mem64[stack + frame.l95]
+									t0 := r_s1
 									t0 -= 2
 									t0 = sext32(t0)
-									t1 := t0
-									t0 = mem64[stack + frame.l124]
-									if t0 >s t1 then
-										t0 = mem64[stack + frame.l95]
+									if r_s2 >s t0 then
+										t0 := r_s1
 										t0 -= 2
 										t0 = sext32(t0)
-										mem64[stack + frame.l124] = t0
+										r_s2 := t0
 									end
 								end
 								// @loc cfg_render.hydro:1017
-								t0 = mem64[stack + frame.l95]
+								t0 := r_s1
 								mem64[stack + frame.l125] = t0
 								// @loc cfg_render.hydro:1018
-								t0 = mem64[stack + frame.l104]
+								t0 := r_s3
 								t1 = mem64[stack + frame.l106]
 								t0 += t1
 								t0 = sext32(t0)
@@ -6941,7 +6734,7 @@ render_cfg:
 							a0 := t0
 							a1 = mem64[stack + frame.l125]
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l124]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l100]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6962,9 +6755,9 @@ render_cfg:
 							// @loc cfg_render.hydro:1022
 							addr_stack @t0, frame.l3
 							a0 := t0
-							a1 = mem64[stack + frame.l124]
+							a1 := r_s2
 							a2 = mem64[stack + frame.l100]
-							a3 = mem64[stack + frame.l124]
+							a3 := r_s2
 							t0 = mem64[stack + frame.l109]
 							if_abi win64_x64
 								mov [rsp + 32], @t0
@@ -6988,7 +6781,7 @@ render_cfg:
 								// @loc cfg_render.hydro:1024
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l124]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l109]
 								t0 = mem64[stack + frame.l126]
 								t0 -= 1
@@ -7041,7 +6834,7 @@ render_cfg:
 								// @loc cfg_render.hydro:1027
 								addr_stack @t0, frame.l3
 								a0 := t0
-								a1 = mem64[stack + frame.l124]
+								a1 := r_s2
 								a2 = mem64[stack + frame.l109]
 								t0 = mem64[stack + frame.l126]
 								t0 += 1
@@ -7104,7 +6897,7 @@ render_cfg:
 				.L147:
 			end
 			// @loc cfg_render.hydro:1036
-			r_s1 += 1
+			r_s4 += 1
 			goto .L144
 			.L145:
 			// @loc cfg_render.hydro:1040
@@ -7163,23 +6956,23 @@ render_cfg:
 			.L152:
 			mem64[stack + frame.l132] = t0
 			// @loc cfg_render.hydro:1045
-			r_s1 = 0
+			r_s4 = 0
 			// @loc cfg_render.hydro:1046
 			.L154:
 			t0 = mem64[stack + frame.l19]
-			if r_s1 >=u t0 then
+			if r_s4 >=u t0 then
 				goto .L155
 			end
 			// @loc cfg_render.hydro:1047
 			t1 = mem64[stack + frame.l24]
-			t0 = mem32[t1 + r_s1 * 4]
+			t0 = mem32[t1 + r_s4 * 4]
 			if t0 ~= 0 then
 				// @loc cfg_render.hydro:1048
 				t0 = mem64[stack + frame.l129]
 				t0 += 1
 				mem64[stack + frame.l129] = t0
 				// @loc cfg_render.hydro:1049
-				t0 := r_s1
+				t0 := r_s4
 				t1 = 40
 				t0 *= t1
 				t1 = mem64[stack + frame.l6]
@@ -7187,20 +6980,20 @@ render_cfg:
 				mem64[stack + frame.l133] = t0
 				// @loc cfg_render.hydro:1050
 				t1 = mem64[stack + frame.l82]
-				t0 = smem32[t1 + r_s1 * 4]
+				t0 = smem32[t1 + r_s4 * 4]
 				mem64[stack + frame.l134] = t0
 				// @loc cfg_render.hydro:1051
 				t1 = mem64[stack + frame.l83]
-				t0 = smem32[t1 + r_s1 * 4]
+				t0 = smem32[t1 + r_s4 * 4]
 				mem64[stack + frame.l135] = t0
 				// @loc cfg_render.hydro:1052
 				t1 = mem64[stack + frame.l84]
-				t0 = smem32[t1 + r_s1 * 4]
-				mem64[stack + frame.l136] = t0
+				t0 = smem32[t1 + r_s4 * 4]
+				r_s2 := t0
 				// @loc cfg_render.hydro:1053
 				t1 = mem64[stack + frame.l85]
-				t0 = smem32[t1 + r_s1 * 4]
-				mem64[stack + frame.l137] = t0
+				t0 = smem32[t1 + r_s4 * 4]
+				r_s3 := t0
 				// @loc cfg_render.hydro:1054
 				r_s0 = 0
 				// @loc cfg_render.hydro:1055
@@ -7232,7 +7025,7 @@ render_cfg:
 					movzx @t0:32, r10b
 				end
 				.L156:
-				r_s2 := t0
+				r_s1 := t0
 				// @loc cfg_render.hydro:1059
 				t0 = mem64[stack + frame.l132]
 				if t0 == 0 then
@@ -7249,9 +7042,9 @@ render_cfg:
 					movzx @t0:32, r10b
 				end
 				.L157:
-				r_s4 := t0
+				mem64[stack + frame.l140] = t0
 				// @loc cfg_render.hydro:1060
-				if r_s2 ~= 0 then
+				if r_s1 ~= 0 then
 					t0 = mem64[stack + frame.l130]
 					t0 += 1
 					mem64[stack + frame.l130] = t0
@@ -7259,24 +7052,25 @@ render_cfg:
 				// @loc cfg_render.hydro:1061
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 4]
-				r_s3 := t0
+				mem64[stack + frame.l141] = t0
 				// @loc cfg_render.hydro:1062
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 8]
 				mem64[stack + frame.l142] = t0
 				// @loc cfg_render.hydro:1063
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l140]
+				if t0 ~= 0 then
 					// @loc cfg_render.hydro:1064
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 68]
-					r_s3 := t0
+					mem64[stack + frame.l141] = t0
 					// @loc cfg_render.hydro:1065
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 72]
 					mem64[stack + frame.l142] = t0
 				end
 				// @loc cfg_render.hydro:1067
-				if r_s2 ~= 0 then
+				if r_s1 ~= 0 then
 					// @loc cfg_render.hydro:1068
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 56]
@@ -7292,11 +7086,11 @@ render_cfg:
 				t1 = mem64[stack + frame.e0]
 				t1 += 4
 				mem32[t1] = t0
-				t0 = mem64[stack + frame.l136]
+				t0 := r_s2
 				t1 = mem64[stack + frame.e0]
 				t1 += 8
 				mem32[t1] = t0
-				t0 = mem64[stack + frame.l137]
+				t0 := r_s3
 				t1 = mem64[stack + frame.e0]
 				t1 += 12
 				mem32[t1] = t0
@@ -7314,13 +7108,13 @@ render_cfg:
 				t1 = mem64[stack + frame.e0]
 				t1 += 4
 				mem32[t1] = t0
-				t0 = mem64[stack + frame.l136]
+				t0 := r_s2
 				t0 -= 2
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.e0]
 				t1 += 8
 				mem32[t1] = t0
-				t0 = mem64[stack + frame.l137]
+				t0 := r_s3
 				t0 -= 2
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.e0]
@@ -7335,7 +7129,7 @@ render_cfg:
 				a3 = mem64[stack + frame.l142]
 				invoke _fill_rrect
 				// @loc cfg_render.hydro:1074
-				if r_s2 ~= 0 then
+				if r_s1 ~= 0 then
 					// @loc cfg_render.hydro:1075
 					addr_stack @t0, frame.l145
 					mem64[stack + frame.e0] = t0
@@ -7350,13 +7144,13 @@ render_cfg:
 					t1 = mem64[stack + frame.e0]
 					t1 += 4
 					mem32[t1] = t0
-					t0 = mem64[stack + frame.l136]
+					t0 := r_s2
 					t0 -= 4
 					t0 = sext32(t0)
 					t1 = mem64[stack + frame.e0]
 					t1 += 8
 					mem32[t1] = t0
-					t0 = mem64[stack + frame.l137]
+					t0 := r_s3
 					t0 -= 4
 					t0 = sext32(t0)
 					t1 = mem64[stack + frame.e0]
@@ -7368,7 +7162,7 @@ render_cfg:
 					addr_stack @t0, frame.l145
 					a1 := t0
 					a2 = 4
-					a3 := r_s3
+					a3 = mem64[stack + frame.l141]
 					invoke _fill_rrect
 				else
 					// @loc cfg_render.hydro:1078
@@ -7377,7 +7171,7 @@ render_cfg:
 					addr_stack @t0, frame.l144
 					a1 := t0
 					a2 = 4
-					a3 := r_s3
+					a3 = mem64[stack + frame.l141]
 					invoke _fill_rrect
 				end
 				// @loc cfg_render.hydro:1080
@@ -7407,7 +7201,8 @@ render_cfg:
 					end
 				end
 				// @loc cfg_render.hydro:1086
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l140]
+				if t0 ~= 0 then
 					// @loc cfg_render.hydro:1087
 					a0 := r_s3
 					a1 = 42
@@ -7429,7 +7224,7 @@ render_cfg:
 				t1 = mem64[stack + frame.e0]
 				t1 += 4
 				mem32[t1] = t0
-				t0 = mem64[stack + frame.l136]
+				t0 := r_s2
 				t0 -= 14
 				t0 = sext32(t0)
 				t1 = mem64[stack + frame.e0]
@@ -7463,7 +7258,7 @@ render_cfg:
 				t0 = sext32(t0)
 				mem64[stack + frame.l152] = t0
 				// @loc cfg_render.hydro:1097
-				if r_s2 ~= 0 then
+				if r_s1 ~= 0 then
 					// @loc cfg_render.hydro:1098
 					addr_stack @t0, frame.l148
 					mem64[stack + frame.e0] = t0
@@ -7506,8 +7301,7 @@ render_cfg:
 					mem64[stack + frame.l150] = t0
 					// @loc cfg_render.hydro:1101
 					t0 = mem64[stack + frame.l134]
-					t1 = mem64[stack + frame.l136]
-					t0 += t1
+					t0 += r_s2
 					t0 = sext32(t0)
 					t0 -= 6
 					t0 = sext32(t0)
@@ -7558,7 +7352,7 @@ render_cfg:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a0 := t0
-				t0:32 := r_s1:32
+				t0:32 := r_s4:32
 				a1 := t0
 				invoke _fmt_dec
 				t0 := r0
@@ -7588,7 +7382,8 @@ render_cfg:
 				t0 = mem32[t0 + 12]
 				mem64[stack + frame.l155] = t0
 				// @loc cfg_render.hydro:1115
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l140]
+				if t0 ~= 0 then
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 12]
 					a0 := t0
@@ -7751,8 +7546,7 @@ render_cfg:
 					mem32[t1] = t0
 					// @loc cfg_render.hydro:1135
 					t0 = mem64[stack + frame.l134]
-					t1 = mem64[stack + frame.l136]
-					t0 += t1
+					t0 += r_s2
 					t0 = sext32(t0)
 					t0 -= 7
 					t0 = sext32(t0)
@@ -7776,9 +7570,9 @@ render_cfg:
 					t0 = mem64[stack + frame.e0]
 					t0 -= t1
 					t0 = sext32(t0)
-					mem64[stack + frame.l160] = t0
+					r_s3 := t0
 					// @loc cfg_render.hydro:1136
-					if r_s2 ~= 0 then
+					if r_s1 ~= 0 then
 						// @loc cfg_render.hydro:1137
 						t0 = mem64[stack + frame.l151]
 						t0 -= 6
@@ -7803,19 +7597,17 @@ render_cfg:
 						t0 = mem64[stack + frame.e0]
 						t0 -= t1
 						t0 = sext32(t0)
-						mem64[stack + frame.l160] = t0
+						r_s3 := t0
 					end
 					// @loc cfg_render.hydro:1139
 					t0 = mem64[stack + frame.l134]
 					t0 += 6
 					t0 = sext32(t0)
-					t1 := t0
-					t0 = mem64[stack + frame.l160]
-					if t0 >s t1 then
+					if r_s3 >s t0 then
 						// @loc cfg_render.hydro:1140
 						addr_stack @t0, frame.l3
 						a0 := t0
-						a1 = mem64[stack + frame.l160]
+						a1 := r_s3
 						t0 = mem64[stack + frame.l135]
 						t0 += 10
 						t0 = sext32(t0)
@@ -7846,7 +7638,7 @@ render_cfg:
 					end
 				end
 				// @loc cfg_render.hydro:1144
-				if r_s2 ~= 0 then
+				if r_s1 ~= 0 then
 					// @loc cfg_render.hydro:1145
 					addr_stack @t0, frame.l161
 					mem64[stack + frame.e0] = t0
@@ -7943,10 +7735,9 @@ render_cfg:
 				t0 = mem32[t0 + 20]
 				mem64[stack + frame.l163] = t0
 				// @loc cfg_render.hydro:1153
-				t0 = 0
-				mem64[stack + frame.l164] = t0
+				r_s1 = 0
 				// @loc cfg_render.hydro:1154
-				t0 = mem64[stack + frame.l136]
+				t0 := r_s2
 				t0 -= 12
 				t0 = sext32(t0)
 				t1 = 0
@@ -7982,7 +7773,8 @@ render_cfg:
 				t0 = mem32[t0 + 20]
 				r_s2 := t0
 				// @loc cfg_render.hydro:1158
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l140]
+				if t0 ~= 0 then
 					// @loc cfg_render.hydro:1159
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 16]
@@ -8038,14 +7830,12 @@ render_cfg:
 				mem32[t1] = t0
 				// @loc cfg_render.hydro:1164
 				.L162:
-				t0 = mem64[stack + frame.l164]
-				t1 = mem64[stack + frame.l77]
-				if t0 >=s t1 then
+				t0 = mem64[stack + frame.l77]
+				if r_s1 >=s t0 then
 					goto .L163
 				end
 				// @loc cfg_render.hydro:1165
-				t0 = mem64[stack + frame.l164]
-				t0:32 := t0:32
+				t0:32 := r_s1:32
 				t1 = mem64[stack + frame.l163]
 				if t0 >=u t1 then
 					goto .L163
@@ -8054,7 +7844,7 @@ render_cfg:
 				t0 = mem64[stack + frame.l133]
 				t0 = mem32[t0 + 16]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l164]
+				t0 := r_s1
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 += t1
@@ -8106,8 +7896,7 @@ render_cfg:
 				goto .L164
 				.L165:
 				// @loc cfg_render.hydro:1174
-				t0 = mem64[stack + frame.l165]
-				mem64[stack + frame.l173] = t0
+				r_s2 = mem64[stack + frame.l165]
 				// @loc cfg_render.hydro:1175
 				addr_stack @t0, frame.l18
 				t0 = mem64[t0]
@@ -8115,9 +7904,10 @@ render_cfg:
 				t0 := r_s0
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
-				r_s2 := t0
+				r_s3 := t0
 				// @loc cfg_render.hydro:1176
-				r_s4 = 0
+				t0 = 0
+				mem64[stack + frame.l175] = t0
 				// @loc cfg_render.hydro:1177
 				addr_stack @t0, frame.l18
 				t0 = mem64[t0 + 8]
@@ -8125,7 +7915,7 @@ render_cfg:
 					addr_stack @t0, frame.l18
 					t0 = mem64[t0 + 8]
 					t0 -= r_s0
-					r_s4 := t0
+					mem64[stack + frame.l175] = t0
 				end
 				// @loc cfg_render.hydro:1178
 				t0 = mem64[stack + frame.l165]
@@ -8144,7 +7934,8 @@ render_cfg:
 				mem64[stack + frame.l177] = t0
 				// @loc cfg_render.hydro:1180
 				// @loc cfg_render.hydro:1181
-				r_s3 = 0
+				t0 = 0
+				mem64[stack + frame.l179] = t0
 				// @loc cfg_render.hydro:1182
 				if r_s0 ~= 0 then
 					// @loc cfg_render.hydro:1183
@@ -8161,9 +7952,8 @@ render_cfg:
 					a2 = 4
 					invoke _fmt_hex
 					t0 := r0
-					r_s3 := t0
+					mem64[stack + frame.l179] = t0
 					// @loc cfg_render.hydro:1184
-					t0 := r_s3
 					t0 = sext32(t0)
 					t0 += 1
 					t0 = sext32(t0)
@@ -8173,20 +7963,18 @@ render_cfg:
 					t1 = mem64[stack + frame.l177]
 					t0 -= t1
 					t0 = sext32(t0)
-					mem64[stack + frame.l173] = t0
+					r_s2 := t0
 				end
 				// @loc cfg_render.hydro:1187
-				t0 = mem64[stack + frame.l173]
-				if t0 <s 3 then
-					t0 = 3
-					mem64[stack + frame.l173] = t0
+				if r_s2 <s 3 then
+					r_s2 = 3
 				end
 				// @loc cfg_render.hydro:1188
 				t0 = mem64[stack + frame.l135]
 				t0 += 24
 				t0 = sext32(t0)
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l164]
+				t0 := r_s1
 				t1 = 10
 				t0 *= t1
 				t0 = sext32(t0)
@@ -8211,7 +7999,7 @@ render_cfg:
 					t1 = mem64[stack + frame.e0]
 					t0 += t1
 					a3 := t0
-					t0 := r_s3
+					t0 = mem64[stack + frame.l179]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -8247,28 +8035,27 @@ render_cfg:
 					mem64[stack + frame.l181] = t0
 				end
 				// @loc cfg_render.hydro:1194
-				t0 := r_s4
+				t0 = mem64[stack + frame.l175]
 				t0 = sext32(t0)
-				t1 = mem64[stack + frame.l173]
-				if t0 >s t1 then
+				if t0 >s r_s2 then
 					// @loc cfg_render.hydro:1196
-					t0 = mem64[stack + frame.l173]
+					t0 := r_s2
 					t0 -= 2
 					t0 = sext32(t0)
-					r_s3 := t0
+					r_s2 := t0
 					// @loc cfg_render.hydro:1197
 					// @loc cfg_render.hydro:1198
 					r_s0 = 0
 					// @loc cfg_render.hydro:1199
 					.L167:
-					if r_s0 >=u r_s3 then
+					if r_s0 >=u r_s2 then
 						goto .L168
 					end
 					if r_s0 >=u 64 then
 						goto .L168
 					end
 					// @loc cfg_render.hydro:1200
-					t0 = mem8[r_s2 + r_s0]
+					t0 = mem8[r_s3 + r_s0]
 					addr_stack @t1, frame.l183
 					mem8[t1 + r_s0] = t0
 					// @loc cfg_render.hydro:1201
@@ -8328,8 +8115,8 @@ render_cfg:
 					a0 := t0
 					a1 = mem64[stack + frame.l181]
 					a2 = mem64[stack + frame.l180]
-					a3 := r_s2
-					t0 := r_s4
+					a3 := r_s3
+					t0 = mem64[stack + frame.l175]
 					if_abi win64_x64
 						mov [rsp + 32], @t0
 					elseif_arch x86_64
@@ -8348,16 +8135,14 @@ render_cfg:
 					invoke _draw_text
 				end
 				// @loc cfg_render.hydro:1212
-				t0 = mem64[stack + frame.l164]
-				t0 += 1
-				t0 = sext32(t0)
-				mem64[stack + frame.l164] = t0
+				r_s1 += 1
+				r_s1 = sext32(r_s1)
 				goto .L162
 				.L163:
 				.L161:
 			end
 			// @loc cfg_render.hydro:1216
-			r_s1 += 1
+			r_s4 += 1
 			goto .L154
 			.L155:
 			// @loc cfg_render.hydro:1220
@@ -8859,13 +8644,13 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=hydro path=cfg_render.hydro ver=1.0.0 blake3=4bed66cc7d8a8d439ae79fd1ffe3f408fc9cc487fda28be063b9570616f6655a
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
-// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743
-// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=8dae537b5950b1f4dc0966b2d48981a1599edce6bed44cd090b362b5244fdf54
+// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
+// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-input kind=asm path=tools/defogger/wb/analysis.asm ver=1.0.0 blake3=a9dd8b2a71f9fa57de8c6474a9710dd77fa2abaad2066dae921733cf11884732
 // @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-input kind=asm path=tools/defogger/wb/correlate.asm ver=1.0.0 blake3=5fe1d4fc939abccbbc3fa0962fcc93fc6b1e939e90b139423e6e4404e02036b8

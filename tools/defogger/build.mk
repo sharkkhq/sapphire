@@ -23,15 +23,11 @@ MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
 	../milotic \
 	$(HOME)/Projects/milotic \
 	$(HOME)/projects/milotic)))
-_GFX_LOCAL := $(firstword $(abspath $(wildcard \
-	../gfx \
-	$(HOME)/Projects/gfx \
-	$(HOME)/projects/gfx)))
 _VEX_LOCAL := $(firstword $(abspath $(wildcard \
 	../vex \
+	../ruby/user/vex \
 	$(HOME)/Projects/vex \
 	$(HOME)/projects/vex)))
-GFX_DIR ?= $(_GFX_LOCAL)
 VEX_DIR ?= $(_VEX_LOCAL)
 MILOTIC_INC := $(MILOTIC_DIR)/build/inc
 MILOTIC_INC_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-inc,)
@@ -123,7 +119,7 @@ advise-defogger-wb:
 .PHONY: defogger-studio-milotic-inc
 defogger-studio-milotic-inc:
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	$(MAKE) -C $(MILOTIC_DIR) build/inc GFX_DIR=$(GFX_DIR) VEX_DIR=$(VEX_DIR)
+	$(MAKE) -C $(MILOTIC_DIR) build/inc VEX_DIR=$(VEX_DIR)
 
 $(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_INC_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
