@@ -1977,7 +1977,7 @@ _toml_parse_num_or_dt:
 				goto .fail
 			end
 
-			// 1. Check DateTime first (starts with digit, byte+4 == '-' or byte+2 == ':')
+			// 1. Check DateTime first (starts with 2 digits + ':' or 4 digits + '-')
 			cb = mem8[cur]
 			if cb >=u 48 then
 				if cb <=u 57 then
@@ -1987,11 +1987,27 @@ _toml_parse_num_or_dt:
 					if tmp >=u 8 then
 						a0 = mem8[cur + 2]
 						if a0 == 58 then
-							a3 = 1
+							a0 = mem8[cur + 1]
+							a0 -= 48
+							if a0 <=u 9 then
+								a3 = 1
+							end
 						elseif tmp >=u 10 then
 							a0 = mem8[cur + 4]
 							if a0 == 45 then
-								a3 = 1
+								a0 = mem8[cur + 1]
+								a0 -= 48
+								if a0 <=u 9 then
+									a0 = mem8[cur + 2]
+									a0 -= 48
+									if a0 <=u 9 then
+										a0 = mem8[cur + 3]
+										a0 -= 48
+										if a0 <=u 9 then
+											a3 = 1
+										end
+									end
+								end
 							end
 						end
 					end
@@ -4151,7 +4167,7 @@ _toml_doc_scan_val_scalar:
 				goto .ret_ok
 			end
 
-			// DateTime check (digit + byte+2 == ':' or byte+4 == '-')
+			// DateTime check (2 digits + ':' or 4 digits + '-')
 			if cb >=u 48 then
 				if cb <=u 57 then
 					tmp = lim
@@ -4160,11 +4176,27 @@ _toml_doc_scan_val_scalar:
 					if tmp >=u 8 then
 						a0 = mem8[cur + 2]
 						if a0 == 58 then
-							a3 = 1
+							a0 = mem8[cur + 1]
+							a0 -= 48
+							if a0 <=u 9 then
+								a3 = 1
+							end
 						elseif tmp >=u 10 then
 							a0 = mem8[cur + 4]
 							if a0 == 45 then
-								a3 = 1
+								a0 = mem8[cur + 1]
+								a0 -= 48
+								if a0 <=u 9 then
+									a0 = mem8[cur + 2]
+									a0 -= 48
+									if a0 <=u 9 then
+										a0 = mem8[cur + 3]
+										a0 -= 48
+										if a0 <=u 9 then
+											a3 = 1
+										end
+									end
+								end
 							end
 						end
 					end
@@ -7351,6 +7383,8 @@ if_arch aarch64
 			// state == 0
 			cmp w12, 35                 // '#'
 			b.eq .st0_hash
+			cmp w12, 92                 // '\\' (not structural outside strings)
+			b.eq .bit_lp
 			cmp x24, x22
 			b.hs .ret_err
 			str w11, [x21, x24, lsl 2]
@@ -7645,6 +7679,8 @@ if_arch aarch64
 			// state == 0
 			cmp edx, 35
 			je .st0_hash
+			cmp edx, 92
+			je .bit_lp
 			cmp r14, [rsp + frame.cap_v]
 			jae .ret_err
 			mov [rbp + r14 * 4], r9d
@@ -10095,6 +10131,8 @@ if_arch x86_64
 			// state == 0
 			cmp edx, 35
 			je .st0_hash
+			cmp edx, 92
+			je .bit_lp
 			cmp r14, [rsp + frame.cap_v]
 			jae .ret_err_vzu
 			mov [rbp + r14 * 4], r9d

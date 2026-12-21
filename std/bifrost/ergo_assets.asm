@@ -17335,9 +17335,9 @@ contract _hydro_cb_170
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=1ba93a5c9ac7ba2fdf1815161c8a59ce591bc35c19d41c82b75a6caef5cd4e1d
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=b829eb260ff60aa00ecd5e3cbf4a146bb11b17336acb0c875e2cd140c6f10bd9
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8d86f2de5f4c62ac82ea094b7c47823a152fa0a9c4b2cc85123eda7abd6ca364
-		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=2b19f21796768dc2b4f7faadbc31bcbe71780c3447155610fc99af7378605c03
+		// @hydro-input kind=asm path=std/fmt_float.asm ver=1.0.0 blake3=28f282a13cd127948d7dda68cb040121da0d62e7b0ede3647d1b7db98b2c4937
 		// @hydro-input kind=asm path=std/json.asm ver=1.0.0 blake3=b15469538af642c4cfecf46ac63c64a0f7952e099ec9923e7e6b64ec4e287961
 		// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=efea7ccdb9e484c07fbb2dd016f0c0feb6b9f887bdba86b4d354061117f1fea7
-		// @hydro-input kind=asm path=std/scan.asm ver=1.0.0 blake3=d0e5036b765aad2a6d67d99221813a36ceb1e6c11c07b70ca31f8ef6f4810624
+		// @hydro-input kind=asm path=std/parse.asm ver=1.0.0 blake3=ad85ce362eac360501f6b63fd1f71507a9a0229f1b7494430d144b539706ed32
+		// @hydro-input kind=asm path=std/scan.asm ver=1.0.0 blake3=8c31a65238b24eed83e726c2f9dbbe68a62ce5851af3f1cedcf2cbdf85c14a1e
 		// @hydro-provenance-end

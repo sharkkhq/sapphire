@@ -61,7 +61,7 @@ struct TomlDateTime, layout=c
 	hour:      u8   // +4  0..23
 	minute:    u8   // +5  0..59
 	second:    u8   // +6  0..60
-	kind:      u8   // +7  1=OFFSET_DT, 2=LOCAL_DT, 3=LOCAL_DATE, 4=LOCAL_TIME
+	kind:      u8   // +7  1=OFFSET_DT, 2=LOCAL_DT, 3=LOCAL_DATE, 4=LOCAL_TIME (also accepts TOML_KV_* 11..14)
 	nsec:      u32  // +8  0..999_999_999
 	tz_offset: i16  // +12 minutes east of UTC (-1439..+1439)
 	tz_is_z:   u8   // +14 1 if 'Z', 0 otherwise
@@ -2006,6 +2006,12 @@ _tw_fmt_datetime:
 			end
 			mem64[stack + frame.tzz_v] = t0
 			t0 = mem64[stack + frame.kind_v]
+			if t0 >=u 11 then
+				if t0 <=u 14 then
+					t0 -= 10
+					mem64[stack + frame.kind_v] = t0
+				end
+			end
 			if t0 == 0 then
 				goto .fail
 			end
