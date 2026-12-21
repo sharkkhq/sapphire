@@ -2308,7 +2308,7 @@ chmod +x "$TMP/test_a64" "$TMP/test_x64"
 echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c < "$TMP/test_x64")B)."
 
 echo "=== 4. Execute Natively (aapcs64) ==="
-(ulimit -c 0; "$TMP/test_a64")
+(ulimit -c 0; run_a64 "$TMP/test_a64")
 echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
 echo "=== 5. Execute via qemu-x86_64 (sysv_x64) ==="

@@ -786,7 +786,7 @@ for tgt in aapcs64 sysv_x64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/math_driver.asm" -o "$TMP/math_driver_${tgt}"
     chmod +x "$TMP/math_driver_${tgt}"
     if [ "$tgt" = "aapcs64" ]; then
-        "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
+        run_a64 "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
     else
         run_x64 "$TMP/math_driver_${tgt}" > "$TMP/math_out_${tgt}.bin"
     fi
@@ -1154,7 +1154,7 @@ for tgt in aapcs64 sysv_x64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/fmt_driver.asm" -o "$TMP/fmt_driver_${tgt}"
     chmod +x "$TMP/fmt_driver_${tgt}"
     if [ "$tgt" = "aapcs64" ]; then
-        "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
+        run_a64 "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
     else
         run_x64 "$TMP/fmt_driver_${tgt}" > "$TMP/fmt_out_${tgt}.bin"
     fi

@@ -369,7 +369,7 @@ for tgt in aapcs64 sysv_x64; do
     "$SAPPHIRE" build --target "$tgt" "$TMP/driver.asm" -o "$TMP/driver_${tgt}"
     chmod +x "$TMP/driver_${tgt}"
     if [ "$tgt" = "aapcs64" ]; then
-        "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
+        run_a64 "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
     else
         run_x64 "$TMP/driver_${tgt}" > "$TMP/out_${tgt}.bin"
     fi

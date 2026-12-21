@@ -2144,9 +2144,9 @@ for abi in aapcs64 sysv_x64; do
     chmod +x "$TMP/test_web_${abi}"
 done
 
-echo "Running aapcs64 natively..."
-"$TMP/test_web_aapcs64"
-echo "PASS: aapcs64 native runtime suite passed (exit 0)!"
+echo "Running aapcs64..."
+run_a64 "$TMP/test_web_aapcs64"
+echo "PASS: aapcs64 runtime suite passed (exit 0)!"
 
 echo "Running sysv_x64 via run_x64..."
 run_x64 "$TMP/test_web_sysv_x64"

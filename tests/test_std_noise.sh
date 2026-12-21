@@ -1549,8 +1549,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_noise_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 34 cross-check + rekey + tamper/exhaustion)"
+run_a64 "$TMP/test_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime (Noise_XX + Noise_IK + Python Rev 34 cross-check + rekey + tamper/exhaustion)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_noise_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

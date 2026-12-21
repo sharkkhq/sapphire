@@ -632,9 +632,9 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_csprng_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64" > "$TMP/out_a64.bin" 2> "$TMP/hw_a64.txt"
+run_a64 "$TMP/test_a64" > "$TMP/out_a64.bin" 2> "$TMP/hw_a64.txt"
 HW_A64=$(cat "$TMP/hw_a64.txt")
-echo "PASS: aapcs64 native W^X ELF64 runtime succeeded (hw_has_rng=$HW_A64)"
+echo "PASS: aapcs64 W^X ELF64 runtime succeeded (hw_has_rng=$HW_A64)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_csprng_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

@@ -1142,9 +1142,9 @@ EOF
 ./sapphire build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_sysv_x64"
 chmod +x "$TMP/test_aapcs64" "$TMP/test_sysv_x64"
 
-echo "Running aapcs64 binary natively..."
-"$TMP/test_aapcs64"
-echo "PASS: aapcs64 native runtime tests exited 0!"
+echo "Running aapcs64 binary..."
+run_a64 "$TMP/test_aapcs64"
+echo "PASS: aapcs64 runtime tests exited 0!"
 
 echo "Running sysv_x64 binary via run_x64..."
 run_x64 "$TMP/test_sysv_x64"

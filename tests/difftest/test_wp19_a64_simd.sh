@@ -13,6 +13,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
+source "$ROOT/tests/test_common.sh"
 
 KY="${KY:-./sapphire}"
 SEED="${SEED:-./bootstrap/sapphire}"
@@ -461,9 +462,9 @@ make_enc_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/enc_ref.asm"
 "$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/enc_ref.asm" -o "$TMP/enc_ref"
 chmod +x "$TMP/enc_x64" "$TMP/enc_a64" "$TMP/enc_ref"
 
-"$TMP/enc_x64" < "$TMP/corpus.asm" > "$TMP/out_x64.bin"
-"$TMP/enc_a64" < "$TMP/corpus.asm" > "$TMP/out_a64.bin"
-"$TMP/enc_ref" < "$TMP/corpus.asm" > "$TMP/out_ref.bin"
+run_x64 "$TMP/enc_x64" < "$TMP/corpus.asm" > "$TMP/out_x64.bin"
+run_a64 "$TMP/enc_a64" < "$TMP/corpus.asm" > "$TMP/out_a64.bin"
+run_a64 "$TMP/enc_ref" < "$TMP/corpus.asm" > "$TMP/out_ref.bin"
 
 if ! cmp -s "$TMP/out_x64.bin" "$TMP/out_a64.bin"; then
     echo "FAIL: WP19 cross-host encoder mismatch (sysv_x64 vs aapcs64)"
@@ -639,9 +640,9 @@ make_dis_driver "tests/difftest/ref/a64_simd_a64.asm" "$TMP/dis_ref.asm"
 "$KY" build --target aapcs64 -I "$TMP/env" -I "$ROOT" "$TMP/dis_ref.asm" -o "$TMP/dis_ref"
 chmod +x "$TMP/dis_x64" "$TMP/dis_a64" "$TMP/dis_ref"
 
-"$TMP/dis_x64" < "$TMP/words.bin" > "$TMP/dis_x64.txt"
-"$TMP/dis_a64" < "$TMP/words.bin" > "$TMP/dis_a64.txt"
-"$TMP/dis_ref" < "$TMP/words.bin" > "$TMP/dis_ref.txt"
+run_x64 "$TMP/dis_x64" < "$TMP/words.bin" > "$TMP/dis_x64.txt"
+run_a64 "$TMP/dis_a64" < "$TMP/words.bin" > "$TMP/dis_a64.txt"
+run_a64 "$TMP/dis_ref" < "$TMP/words.bin" > "$TMP/dis_ref.txt"
 
 if ! cmp -s "$TMP/dis_x64.txt" "$TMP/dis_a64.txt"; then
     echo "FAIL: WP19 cross-host disasm mismatch (sysv_x64 vs aapcs64)"

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # tests/test_std_sha512.sh — Dual-Arch (aapcs64 + sysv_x64) FIPS 180-4 SHA-512, RFC 4231 HMAC-SHA512 & RFC 5869 HKDF-SHA512 Suite
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
 if [ -z "${QEMU_X64+x}" ]; then
@@ -229,7 +230,7 @@ with open(sys.argv[1], "w") as f:
 print("PASS: Python reference vectors verified against FIPS 180-4 & RFC 4231")
 PYEOF
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_sha512_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -884,7 +885,7 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
+run_a64 "$TMP/test_a64"
 echo "PASS: aapcs64 W^X ELF64 runtime (SHA-512 + SHA-384 FIPS 180-4 + streaming + boundaries + canary + RFC 4231 HMAC + RFC 5869 HKDF)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_sha512_rt.asm" -o "$TMP/test_x64"

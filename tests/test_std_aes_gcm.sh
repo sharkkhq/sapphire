@@ -1060,8 +1060,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_aes_gcm_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (FIPS 197 C.1/C.3 + NIST SP 800-38D TC 1-4 & 13-16 + in-place + tamper/zeroing)"
+run_a64 "$TMP/test_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime (FIPS 197 C.1/C.3 + NIST SP 800-38D TC 1-4 & 13-16 + in-place + tamper/zeroing)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_aes_gcm_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

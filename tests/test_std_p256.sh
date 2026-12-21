@@ -185,7 +185,7 @@ with open(sys.argv[1], "w") as f:
 print("PASS: Python cross-checked all RFC 5903 §8.1 and RFC 6979 A.2.5 vectors")
 PYEOF
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 QEMU) ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_p256_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -688,8 +688,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_a64"
 chmod +x "$TMP/test_p256_a64"
-"$TMP/test_p256_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 5903 ECDH + RFC 6979 ECDSA + 22 negative tests)"
+run_a64 "$TMP/test_p256_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime (RFC 5903 ECDH + RFC 6979 ECDSA + 22 negative tests)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_p256_rt.asm" -o "$TMP/test_p256_x64"
 chmod +x "$TMP/test_p256_x64"

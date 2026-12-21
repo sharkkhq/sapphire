@@ -4,6 +4,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
+source "$ROOT/tests/test_common.sh"
 
 KY="${SAPPHIRE:-./sapphire}"
 TMP_BASE="/tmp/opencode"
@@ -201,9 +202,9 @@ rng = random.Random(0x18A02026)
 open("'"$TMP/in_16k.bin"'", "wb").write(rng.randbytes(16384))
 '
 
-"$TMP/drv_x64" < "$TMP/in_16k.bin" > "$TMP/out_x64.txt"
-"$TMP/drv_a64" < "$TMP/in_16k.bin" > "$TMP/out_a64.txt"
-"$TMP/drv_ref" < "$TMP/in_16k.bin" > "$TMP/out_ref.txt"
+run_x64 "$TMP/drv_x64" < "$TMP/in_16k.bin" > "$TMP/out_x64.txt"
+run_a64 "$TMP/drv_a64" < "$TMP/in_16k.bin" > "$TMP/out_a64.txt"
+run_a64 "$TMP/drv_ref" < "$TMP/in_16k.bin" > "$TMP/out_ref.txt"
 
 cmp "$TMP/out_x64.txt" "$TMP/out_a64.txt"
 cmp "$TMP/out_x64.txt" "$TMP/out_ref.txt"

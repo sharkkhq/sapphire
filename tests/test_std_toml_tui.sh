@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KY="./sapphire"
 QEMU_X64="/usr/local/bin/qemu-x86_64"
@@ -55,7 +56,7 @@ if [ "$SUM_COUNT" -ne 2 ]; then
 fi
 echo "PASS: contracts 100% PROVEN (0 violated, 0 unproven, 0 findings) on both sysv_x64 and aapcs64."
 
-echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/driver.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as lsys
@@ -956,11 +957,11 @@ file_end:
 mem_end:
 EOF
 
-# Build & run AArch64 native
+# Build & run AArch64
 "$KY" build --target aapcs64 "$TMP/driver.asm" -o "$TMP/driver_a64"
 chmod +x "$TMP/driver_a64"
-"$TMP/driver_a64"
-echo "PASS: aapcs64 (native) runtime verification passed (exit 0)."
+run_a64 "$TMP/driver_a64"
+echo "PASS: aapcs64 runtime verification passed (exit 0)."
 
 # Build & run SysV x86-64 via qemu-x86_64
 "$KY" build --target sysv_x64 "$TMP/driver.asm" -o "$TMP/driver_x64"

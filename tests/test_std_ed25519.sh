@@ -207,7 +207,7 @@ with open(sys.argv[1], "w") as f:
 print("PASS: Python reference vectors verified against RFC 8032 §7.1")
 PYEOF
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_ed25519_rt.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -678,8 +678,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_ed25519_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 8032 §7.1 TEST 1/2/3/SHA(abc)/1024B + negative checks)"
+run_a64 "$TMP/test_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime (RFC 8032 §7.1 TEST 1/2/3/SHA(abc)/1024B + negative checks)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_ed25519_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

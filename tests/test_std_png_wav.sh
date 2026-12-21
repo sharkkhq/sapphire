@@ -921,7 +921,7 @@ for target in aapcs64 sysv_x64; do
     ./sapphire build --target "$target" "$TMP/driver.asm" -o "$bin"
     chmod +x "$bin"
     if [ "$target" = "aapcs64" ]; then
-        "$bin" > "$out"
+        run_a64 "$bin" > "$out"
     else
         run_x64 "$bin" > "$out"
     fi

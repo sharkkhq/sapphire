@@ -2,6 +2,7 @@
 # tests/test_std_rsa_verify.sh — Dual-Arch (aapcs64 + sysv_x64) RFC 8017 RSA-2048/4096 Verification Suite
 # Tests RSASSA-PSS (SHA-256, SHA-384 & SHA-512, MGF1, sLen=hLen) and strict RSASSA-PKCS1-v1_5 (SHA-256, SHA-384 & SHA-512).
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 SAPPHIRE="${SAPPHIRE:-./sapphire}"
 if [ -z "${QEMU_X64+x}" ]; then
@@ -260,7 +261,7 @@ with open(out_inc, "w") as f:
 print("PASS: Generated real RSA-2048 & RSA-4096 keys and OpenSSL-verified signatures")
 PYEOF
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_rsa_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -786,7 +787,7 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
+run_a64 "$TMP/test_a64"
 echo "PASS: aapcs64 W^X ELF64 runtime (RSA-2048 & RSA-4096 PSS-SHA256/384/512, PKCS1-SHA256/384/512 + all negative security tests)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_rsa_rt.asm" -o "$TMP/test_x64"

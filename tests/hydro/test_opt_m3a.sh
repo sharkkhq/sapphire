@@ -263,7 +263,7 @@ open(out, "w").write("\n".join(L) + "\n")
 PY
 
 "$HYDRO_X64" compile --reproducible "$TMP/m3a.hydro" -o "$TMP/m3a_x64.asm"
-"$HYDRO_A64" compile --reproducible "$TMP/m3a.hydro" -o "$TMP/m3a_a64.asm"
+run_a64 "$HYDRO_A64" compile --reproducible "$TMP/m3a.hydro" -o "$TMP/m3a_a64.asm"
 cmp "$TMP/m3a_x64.asm" "$TMP/m3a_a64.asm"
 echo "  PASS: hydro_x64 and hydro_a64 emit 100% byte-identical m3a.asm"
 

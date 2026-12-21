@@ -961,7 +961,7 @@ echo "PASS: Built test_a64 ($(wc -c < "$TMP/test_a64")B) and test_x64 ($(wc -c <
 
 echo "=== 5. Execute Natively (aapcs64) ==="
 mkdir -p "$TMP/run_a64"
-(cd "$TMP/run_a64" && "$TMP/test_a64")
+(cd "$TMP/run_a64" && run_a64 "$TMP/test_a64")
 echo "PASS: Native aapcs64 execution succeeded (exit 0)."
 
 echo "=== 6. Execute via qemu-x86_64 (sysv_x64) ==="

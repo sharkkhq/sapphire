@@ -73,7 +73,7 @@ if [ "$NONZERO_STACK" -ne 0 ]; then
 fi
 echo "PASS: 23/23 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
 
-echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -1206,8 +1206,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/runtime_test.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 freestanding W^X ELF64 runtime tests passed natively (exit 0)!"
+run_a64 "$TMP/test_a64"
+echo "PASS: aapcs64 freestanding W^X ELF64 runtime tests passed (exit 0)!"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/runtime_test.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

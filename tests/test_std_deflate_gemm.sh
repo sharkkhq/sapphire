@@ -233,7 +233,7 @@ with open(os.path.join(tmp, "gemm_ref.bin"), "wb") as f:
 print("Generated all reference vectors cleanly.")
 PYEOF
 
-echo "=== 4. Building & Running DEFLATE/zlib Runtime Test (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 4. Building & Running DEFLATE/zlib Runtime Test (aapcs64 + sysv_x64) ==="
 cat > "$TMP/deflate_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
@@ -740,7 +740,7 @@ for target in aapcs64 sysv_x64; do
     ./sapphire build --target "$target" "$TMP/deflate_rt.asm" -o "$TMP/deflate_rt_${target}"
     chmod +x "$TMP/deflate_rt_${target}"
     if [ "$target" = "aapcs64" ]; then
-        "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
+        run_a64 "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
     else
         run_x64 "$TMP/deflate_rt_${target}" > "$TMP/deflate_out_${target}.bin"
     fi
@@ -780,7 +780,7 @@ PYEOF
     echo "PASS: DEFLATE/zlib runtime + bidirectional Python zlib interop passed on $target!"
 done
 
-echo "=== 5. Building & Running SIMD GEMM/GEMV/Q8-GEMV Runtime Test (aapcs64 native + sysv_x64 qemu) ==="
+echo "=== 5. Building & Running SIMD GEMM/GEMV/Q8-GEMV Runtime Test (aapcs64 + sysv_x64) ==="
 cat > "$TMP/gemm_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
@@ -1094,7 +1094,7 @@ for target in aapcs64 sysv_x64; do
     ./sapphire build --target "$target" "$TMP/gemm_rt.asm" -o "$TMP/gemm_rt_${target}"
     chmod +x "$TMP/gemm_rt_${target}"
     if [ "$target" = "aapcs64" ]; then
-        "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
+        run_a64 "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
     else
         run_x64 "$TMP/gemm_rt_${target}" > "$TMP/gemm_out_${target}.bin"
     fi

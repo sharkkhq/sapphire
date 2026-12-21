@@ -631,8 +631,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_chacha20_rt.asm" -o "$TMP/test_a64"
 chmod +x "$TMP/test_a64"
-"$TMP/test_a64"
-echo "PASS: aapcs64 native W^X ELF64 runtime (RFC 8439 §2.3.2/§2.4.2/§2.5.2/§2.8.2 + tamper/zeroing + CSPRNG)"
+run_a64 "$TMP/test_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime (RFC 8439 §2.3.2/§2.4.2/§2.5.2/§2.8.2 + tamper/zeroing + CSPRNG)"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_chacha20_rt.asm" -o "$TMP/test_x64"
 chmod +x "$TMP/test_x64"

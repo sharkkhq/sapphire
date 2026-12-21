@@ -256,7 +256,7 @@ with open(sys.argv[1], "w") as f:
 print("PASS: Python/OpenSSL verified all RFC 8448 §3 key schedule & RFC 8446 §5 record vectors")
 PYEOF
 
-echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 native + sysv_x64 via qemu-x86_64) ==="
+echo "=== 4. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/test_tls13_rt.asm" <<EOF
 import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as linux
@@ -1107,8 +1107,8 @@ EOF
 
 "$SAPPHIRE" build --target aapcs64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_a64"
 chmod +x "$TMP/test_tls13_a64"
-"$TMP/test_tls13_a64"
-echo "PASS: aapcs64 (NATIVE) W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"
+run_a64 "$TMP/test_tls13_a64"
+echo "PASS: aapcs64 W^X ELF64 runtime — all 10 TLS 1.3 RFC 8448 §3 + RFC 8446 §5/§7 suites passed!"
 
 "$SAPPHIRE" build --target sysv_x64 "$TMP/test_tls13_rt.asm" -o "$TMP/test_tls13_x64"
 chmod +x "$TMP/test_tls13_x64"
