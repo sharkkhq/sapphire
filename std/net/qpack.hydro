@@ -1,0 +1,1391 @@
+// std/net/qpack.hydro — Layer 1: Freestanding RFC 9204 QPACK
+// Complete 99-entry Appendix A static table (0-indexed), caller-owned dynamic
+// table, encoder/decoder stream instructions, and encoded field section
+// encoder/decoder reusing HPACK's RFC 7541 Huffman and prefix-integer codecs.
+// Zero OS imports, zero heap, zero hidden globals, 0-byte import, pin-safe.
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+import "std/net/hpack.asm" as hpack
+
+export const OK: isize                 = 0
+export const ERR_INVALID: isize        = -1
+export const ERR_BUFFER: isize         = -2
+export const ERR_TRUNCATED: isize      = -3
+export const ERR_OVERFLOW: isize       = -4
+export const ERR_HUFFMAN: isize        = -5
+export const ERR_INDEX: isize          = -6
+export const ERR_TABLE_SIZE: isize     = -7
+export const ERR_ENCODER_STREAM: isize = -8
+export const ERR_DECODER_STREAM: isize = -9
+export const ERR_DECOMPRESSION: isize  = -10
+export const ERR_BLOCKED: isize        = -11
+
+export const STATIC_TABLE_COUNT: usize = 99
+export const MAX_TABLE_BYTES: usize    = 4096
+export const MAX_TABLE_ENTRIES: usize  = 128
+
+export const FLAG_HUFFMAN: u32          = 1
+export const FLAG_NEVER_INDEXED: u32    = 2
+
+export struct QpackSlice
+	ptr: *const u8
+	len: usize
+end
+const assert(sizeof(QpackSlice) == 16)
+
+export struct QpackHeader
+	name:     *const u8
+	name_len: usize
+	val:      *const u8
+	val_len:  usize
+	flags:    u32
+	_pad:     u32
+end
+const assert(sizeof(QpackHeader) == 40)
+
+export struct QpackDynEntry
+	name_off: u32
+	name_len: u32
+	val_off:  u32
+	val_len:  u32
+end
+const assert(sizeof(QpackDynEntry) == 16)
+
+export struct QpackTable
+	size:           usize
+	capacity:       usize
+	max_capacity:   usize
+	insert_count:   u64
+	head:           u32
+	count:          u32
+	write_pos:      u32
+	ack_count:      u32
+	known_received: u64
+	entries:        [128]QpackDynEntry
+	data:           [4096]u8
+end
+const assert(sizeof(QpackTable) == 6200)
+
+region text
+	function _copy(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _bytes_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	// =========================================================================
+	// RFC 9204 Appendix A: Complete 99-Entry Static Table (0-indexed: 0..98)
+	// =========================================================================
+
+	export function static_get(idx: usize, out: *QpackHeader): bool
+		if idx >= STATIC_TABLE_COUNT then
+			return false
+		end
+		local nptr: *const u8 = ""
+		local nlen: usize = 0
+		local vptr: *const u8 = ""
+		local vlen: usize = 0
+		local k: u32 = idx as u32
+		match k
+			when 0 then
+				nptr = ":authority"; nlen = 10
+			when 1 then
+				nptr = ":path"; nlen = 5; vptr = "/"; vlen = 1
+			when 2 then
+				nptr = "age"; nlen = 3; vptr = "0"; vlen = 1
+			when 3 then
+				nptr = "content-disposition"; nlen = 19
+			when 4 then
+				nptr = "content-length"; nlen = 14; vptr = "0"; vlen = 1
+			when 5 then
+				nptr = "cookie"; nlen = 6
+			when 6 then
+				nptr = "date"; nlen = 4
+			when 7 then
+				nptr = "etag"; nlen = 4
+			when 8 then
+				nptr = "if-modified-since"; nlen = 17
+			when 9 then
+				nptr = "if-none-match"; nlen = 13
+			when 10 then
+				nptr = "last-modified"; nlen = 13
+			when 11 then
+				nptr = "link"; nlen = 4
+			when 12 then
+				nptr = "location"; nlen = 8
+			when 13 then
+				nptr = "referer"; nlen = 7
+			when 14 then
+				nptr = "set-cookie"; nlen = 10
+			when 15 then
+				nptr = ":method"; nlen = 7; vptr = "CONNECT"; vlen = 7
+			when 16 then
+				nptr = ":method"; nlen = 7; vptr = "DELETE"; vlen = 6
+			when 17 then
+				nptr = ":method"; nlen = 7; vptr = "GET"; vlen = 3
+			when 18 then
+				nptr = ":method"; nlen = 7; vptr = "HEAD"; vlen = 4
+			when 19 then
+				nptr = ":method"; nlen = 7; vptr = "OPTIONS"; vlen = 7
+			when 20 then
+				nptr = ":method"; nlen = 7; vptr = "POST"; vlen = 4
+			when 21 then
+				nptr = ":method"; nlen = 7; vptr = "PUT"; vlen = 3
+			when 22 then
+				nptr = ":scheme"; nlen = 7; vptr = "http"; vlen = 4
+			when 23 then
+				nptr = ":scheme"; nlen = 7; vptr = "https"; vlen = 5
+			when 24 then
+				nptr = ":status"; nlen = 7; vptr = "103"; vlen = 3
+			when 25 then
+				nptr = ":status"; nlen = 7; vptr = "200"; vlen = 3
+			when 26 then
+				nptr = ":status"; nlen = 7; vptr = "304"; vlen = 3
+			when 27 then
+				nptr = ":status"; nlen = 7; vptr = "404"; vlen = 3
+			when 28 then
+				nptr = ":status"; nlen = 7; vptr = "503"; vlen = 3
+			when 29 then
+				nptr = "accept"; nlen = 6; vptr = "*/*"; vlen = 3
+			when 30 then
+				nptr = "accept"; nlen = 6; vptr = "application/dns-message"; vlen = 23
+			when 31 then
+				nptr = "accept-encoding"; nlen = 15; vptr = "gzip, deflate, br"; vlen = 17
+			when 32 then
+				nptr = "accept-ranges"; nlen = 13; vptr = "bytes"; vlen = 5
+			when 33 then
+				nptr = "access-control-allow-headers"; nlen = 28; vptr = "cache-control"; vlen = 13
+			when 34 then
+				nptr = "access-control-allow-headers"; nlen = 28; vptr = "content-type"; vlen = 12
+			when 35 then
+				nptr = "access-control-allow-origin"; nlen = 27; vptr = "*"; vlen = 1
+			when 36 then
+				nptr = "cache-control"; nlen = 13; vptr = "max-age=0"; vlen = 9
+			when 37 then
+				nptr = "cache-control"; nlen = 13; vptr = "max-age=2592000"; vlen = 15
+			when 38 then
+				nptr = "cache-control"; nlen = 13; vptr = "max-age=604800"; vlen = 14
+			when 39 then
+				nptr = "cache-control"; nlen = 13; vptr = "no-cache"; vlen = 8
+			when 40 then
+				nptr = "cache-control"; nlen = 13; vptr = "no-store"; vlen = 8
+			when 41 then
+				nptr = "cache-control"; nlen = 13; vptr = "public, max-age=31536000"; vlen = 24
+			when 42 then
+				nptr = "content-encoding"; nlen = 16; vptr = "br"; vlen = 2
+			when 43 then
+				nptr = "content-encoding"; nlen = 16; vptr = "gzip"; vlen = 4
+			when 44 then
+				nptr = "content-type"; nlen = 12; vptr = "application/dns-message"; vlen = 23
+			when 45 then
+				nptr = "content-type"; nlen = 12; vptr = "application/javascript"; vlen = 22
+			when 46 then
+				nptr = "content-type"; nlen = 12; vptr = "application/json"; vlen = 16
+			when 47 then
+				nptr = "content-type"; nlen = 12; vptr = "application/x-www-form-urlencoded"; vlen = 33
+			when 48 then
+				nptr = "content-type"; nlen = 12; vptr = "image/gif"; vlen = 9
+			when 49 then
+				nptr = "content-type"; nlen = 12; vptr = "image/jpeg"; vlen = 10
+			when 50 then
+				nptr = "content-type"; nlen = 12; vptr = "image/png"; vlen = 9
+			when 51 then
+				nptr = "content-type"; nlen = 12; vptr = "text/css"; vlen = 8
+			when 52 then
+				nptr = "content-type"; nlen = 12; vptr = "text/html; charset=utf-8"; vlen = 24
+			when 53 then
+				nptr = "content-type"; nlen = 12; vptr = "text/plain"; vlen = 10
+			when 54 then
+				nptr = "content-type"; nlen = 12; vptr = "text/plain;charset=utf-8"; vlen = 24
+			when 55 then
+				nptr = "range"; nlen = 5; vptr = "bytes=0-"; vlen = 8
+			when 56 then
+				nptr = "strict-transport-security"; nlen = 25; vptr = "max-age=31536000"; vlen = 16
+			when 57 then
+				nptr = "strict-transport-security"; nlen = 25; vptr = "max-age=31536000; includesubdomains"; vlen = 35
+			when 58 then
+				nptr = "strict-transport-security"; nlen = 25; vptr = "max-age=31536000; includesubdomains; preload"; vlen = 44
+			when 59 then
+				nptr = "vary"; nlen = 4; vptr = "accept-encoding"; vlen = 15
+			when 60 then
+				nptr = "vary"; nlen = 4; vptr = "origin"; vlen = 6
+			when 61 then
+				nptr = "x-content-type-options"; nlen = 22; vptr = "nosniff"; vlen = 7
+			when 62 then
+				nptr = "x-xss-protection"; nlen = 16; vptr = "1; mode=block"; vlen = 13
+			when 63 then
+				nptr = ":status"; nlen = 7; vptr = "100"; vlen = 3
+			when 64 then
+				nptr = ":status"; nlen = 7; vptr = "204"; vlen = 3
+			when 65 then
+				nptr = ":status"; nlen = 7; vptr = "206"; vlen = 3
+			when 66 then
+				nptr = ":status"; nlen = 7; vptr = "302"; vlen = 3
+			when 67 then
+				nptr = ":status"; nlen = 7; vptr = "400"; vlen = 3
+			when 68 then
+				nptr = ":status"; nlen = 7; vptr = "403"; vlen = 3
+			when 69 then
+				nptr = ":status"; nlen = 7; vptr = "421"; vlen = 3
+			when 70 then
+				nptr = ":status"; nlen = 7; vptr = "425"; vlen = 3
+			when 71 then
+				nptr = ":status"; nlen = 7; vptr = "500"; vlen = 3
+			when 72 then
+				nptr = "accept-language"; nlen = 15
+			when 73 then
+				nptr = "access-control-allow-credentials"; nlen = 32; vptr = "FALSE"; vlen = 5
+			when 74 then
+				nptr = "access-control-allow-credentials"; nlen = 32; vptr = "TRUE"; vlen = 4
+			when 75 then
+				nptr = "access-control-allow-headers"; nlen = 28; vptr = "*"; vlen = 1
+			when 76 then
+				nptr = "access-control-allow-methods"; nlen = 28; vptr = "get"; vlen = 3
+			when 77 then
+				nptr = "access-control-allow-methods"; nlen = 28; vptr = "get, post, options"; vlen = 18
+			when 78 then
+				nptr = "access-control-allow-methods"; nlen = 28; vptr = "options"; vlen = 7
+			when 79 then
+				nptr = "access-control-expose-headers"; nlen = 29; vptr = "content-length"; vlen = 14
+			when 80 then
+				nptr = "access-control-request-headers"; nlen = 30; vptr = "content-type"; vlen = 12
+			when 81 then
+				nptr = "access-control-request-method"; nlen = 29; vptr = "get"; vlen = 3
+			when 82 then
+				nptr = "access-control-request-method"; nlen = 29; vptr = "post"; vlen = 4
+			when 83 then
+				nptr = "alt-svc"; nlen = 7; vptr = "clear"; vlen = 5
+			when 84 then
+				nptr = "authorization"; nlen = 13
+			when 85 then
+				nptr = "content-security-policy"; nlen = 23; vptr = "script-src 'none'; object-src 'none'; base-uri 'none'"; vlen = 53
+			when 86 then
+				nptr = "early-data"; nlen = 10; vptr = "1"; vlen = 1
+			when 87 then
+				nptr = "expect-ct"; nlen = 9
+			when 88 then
+				nptr = "forwarded"; nlen = 9
+			when 89 then
+				nptr = "if-range"; nlen = 8
+			when 90 then
+				nptr = "origin"; nlen = 6
+			when 91 then
+				nptr = "purpose"; nlen = 7; vptr = "prefetch"; vlen = 8
+			when 92 then
+				nptr = "server"; nlen = 6
+			when 93 then
+				nptr = "timing-allow-origin"; nlen = 19; vptr = "*"; vlen = 1
+			when 94 then
+				nptr = "upgrade-insecure-requests"; nlen = 25; vptr = "1"; vlen = 1
+			when 95 then
+				nptr = "user-agent"; nlen = 10
+			when 96 then
+				nptr = "x-forwarded-for"; nlen = 15
+			when 97 then
+				nptr = "x-frame-options"; nlen = 15; vptr = "deny"; vlen = 4
+			when 98 then
+				nptr = "x-frame-options"; nlen = 15; vptr = "sameorigin"; vlen = 10
+		end
+		out.name = nptr
+		out.name_len = nlen
+		out.val = vptr
+		out.val_len = vlen
+		out.flags = 0
+		out._pad = 0
+		return true
+	end
+
+	// =========================================================================
+	// RFC 9204 §4.1: String Literals (reusing HPACK Huffman + prefix integers)
+	// =========================================================================
+
+	function _encode_string_ex(src: *const u8, len: usize, use_huffman: bool, prefix_bits: u32, base_mask: u8, h_bit: u8, dst: *u8, cap: usize): isize
+		if use_huffman then
+			local hlen: usize = hpack.huffman_encoded_len(src, len)
+			local n_hdr: isize = hpack.encode_int(hlen as u64, prefix_bits, base_mask | h_bit, dst, cap)
+			if n_hdr < 0 then
+				return n_hdr
+			end
+			local off: usize = n_hdr as usize
+			if (cap - off) < hlen then
+				return ERR_BUFFER
+			end
+			local n_h: isize = hpack.huffman_encode(src, len, &dst[off], cap - off)
+			if n_h < 0 then
+				return n_h
+			end
+			return (off + (n_h as usize)) as isize
+		end
+		local n_hdr: isize = hpack.encode_int(len as u64, prefix_bits, base_mask, dst, cap)
+		if n_hdr < 0 then
+			return n_hdr
+		end
+		local off: usize = n_hdr as usize
+		if (cap - off) < len then
+			return ERR_BUFFER
+		end
+		if len > 0 then
+			_copy(&dst[off], src, len)
+		end
+		return (off + len) as isize
+	end
+
+	function _decode_string_ex(src: *const u8, src_len: usize, prefix_bits: u32, h_bit: u8, dst: *u8, dst_cap: usize): (isize, usize)
+		if src_len == 0 then
+			return ERR_TRUNCATED, 0
+		end
+		local is_huff: bool = (src[0] & h_bit) ~= 0
+		local n_int, slen_u64 = hpack.decode_int(src, src_len, prefix_bits)
+		if n_int < 0 then
+			return n_int, 0
+		end
+		local off: usize = n_int as usize
+		if slen_u64 > ((src_len - off) as u64) then
+			return ERR_TRUNCATED, 0
+		end
+		local slen: usize = slen_u64 as usize
+		if is_huff then
+			local dn: isize = hpack.huffman_decode(&src[off], slen, dst, dst_cap)
+			if dn < 0 then
+				return dn, 0
+			end
+			return (off + slen) as isize, dn as usize
+		end
+		if slen > dst_cap then
+			return ERR_BUFFER, 0
+		end
+		if slen > 0 then
+			_copy(dst, &src[off], slen)
+		end
+		return (off + slen) as isize, slen
+	end
+
+	// =========================================================================
+	// Caller-Owned Dynamic Table (RFC 9204 §3.2)
+	// =========================================================================
+
+	export function table_init(tbl: *QpackTable, max_capacity: usize)
+		local cap: usize = max_capacity
+		if cap > MAX_TABLE_BYTES then
+			cap = MAX_TABLE_BYTES
+		end
+		tbl.size = 0
+		tbl.capacity = 0
+		tbl.max_capacity = cap
+		tbl.insert_count = 0
+		tbl.head = 0
+		tbl.count = 0
+		tbl.write_pos = 0
+		tbl.ack_count = 0
+		tbl.known_received = 0
+	end
+
+	function _table_evict_to(tbl: *QpackTable, target_size: usize)
+		while tbl.count > 0 and tbl.size > target_size do
+			local tail_slot: u32 = (tbl.head + tbl.count - 1) & 127
+			local esize: usize = (tbl.entries[tail_slot].name_len as usize) + (tbl.entries[tail_slot].val_len as usize) + 32
+			if esize <= tbl.size then
+				tbl.size -= esize
+			else
+				tbl.size = 0
+			end
+			tbl.count -= 1
+		end
+		if tbl.count == 0 then
+			tbl.write_pos = 0
+		end
+	end
+
+	function _table_compact(tbl: *QpackTable)
+		local dst_off: u32 = 0
+		local rem: u32 = tbl.count
+		while rem > 0 do
+			local age: u32 = rem - 1
+			local slot: u32 = (tbl.head + age) & 127
+			local noff: u32 = tbl.entries[slot].name_off
+			local nlen: u32 = tbl.entries[slot].name_len
+			local voff: u32 = tbl.entries[slot].val_off
+			local vlen: u32 = tbl.entries[slot].val_len
+			if noff ~= dst_off and nlen > 0 then
+				local j: u32 = 0
+				while j < nlen do
+					tbl.data[dst_off + j] = tbl.data[noff + j]
+					j += 1
+				end
+			end
+			tbl.entries[slot].name_off = dst_off
+			dst_off += nlen
+			if voff ~= dst_off and vlen > 0 then
+				local k: u32 = 0
+				while k < vlen do
+					tbl.data[dst_off + k] = tbl.data[voff + k]
+					k += 1
+				end
+			end
+			tbl.entries[slot].val_off = dst_off
+			dst_off += vlen
+			rem -= 1
+		end
+		tbl.write_pos = dst_off
+	end
+
+	export function table_set_max_capacity(tbl: *QpackTable, new_max: usize): isize
+		local capped: usize = new_max
+		if capped > MAX_TABLE_BYTES then
+			capped = MAX_TABLE_BYTES
+		end
+		tbl.max_capacity = capped
+		if tbl.capacity > capped then
+			tbl.capacity = capped
+			_table_evict_to(tbl, capped)
+		end
+		return OK
+	end
+
+	export function table_set_capacity(tbl: *QpackTable, new_capacity: usize): isize
+		if new_capacity > tbl.max_capacity then
+			return ERR_TABLE_SIZE
+		end
+		tbl.capacity = new_capacity
+		_table_evict_to(tbl, new_capacity)
+		return OK
+	end
+
+	export function table_len(tbl: *const QpackTable): usize
+		return tbl.count as usize
+	end
+
+	export function table_size(tbl: *const QpackTable): usize
+		return tbl.size
+	end
+
+	export function table_insert_count(tbl: *const QpackTable): u64
+		return tbl.insert_count
+	end
+
+	export function table_insert(tbl: *QpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize): isize
+		local esize: usize = name_len + val_len + 32
+		if esize > tbl.capacity then
+			return ERR_TABLE_SIZE
+		end
+		if tbl.count >= (MAX_TABLE_ENTRIES as u32) then
+			_table_evict_to(tbl, 0)
+		end
+		_table_evict_to(tbl, tbl.capacity - esize)
+		local need: u32 = (name_len + val_len) as u32
+		if (tbl.write_pos + need) > (MAX_TABLE_BYTES as u32) then
+			_table_compact(tbl)
+		end
+		local noff: u32 = tbl.write_pos
+		if name_len > 0 then
+			_copy(&tbl.data[noff], name, name_len)
+		end
+		local voff: u32 = noff + (name_len as u32)
+		if val_len > 0 then
+			_copy(&tbl.data[voff], val, val_len)
+		end
+		tbl.write_pos = voff + (val_len as u32)
+		local new_head: u32 = (tbl.head + 127) & 127
+		tbl.head = new_head
+		tbl.entries[new_head].name_off = noff
+		tbl.entries[new_head].name_len = name_len as u32
+		tbl.entries[new_head].val_off = voff
+		tbl.entries[new_head].val_len = val_len as u32
+		tbl.count += 1
+		tbl.size += esize
+		tbl.insert_count += 1
+		return OK
+	end
+
+	export function table_get_abs(tbl: *const QpackTable, abs_idx: u64, out_name: *QpackSlice, out_val: *QpackSlice): bool
+		if abs_idx >= tbl.insert_count then
+			return false
+		end
+		local age64: u64 = tbl.insert_count - 1 - abs_idx
+		if age64 >= (tbl.count as u64) then
+			return false
+		end
+		local age: u32 = age64 as u32
+		local slot: u32 = (tbl.head + age) & 127
+		out_name.ptr = (&tbl.data[tbl.entries[slot].name_off]) as *const u8
+		out_name.len = tbl.entries[slot].name_len as usize
+		out_val.ptr = (&tbl.data[tbl.entries[slot].val_off]) as *const u8
+		out_val.len = tbl.entries[slot].val_len as usize
+		return true
+	end
+
+	// =========================================================================
+	// Table Search Helpers
+	// =========================================================================
+
+	function _find_static_exact(name: *const u8, name_len: usize, val: *const u8, val_len: usize): (u64, bool)
+		local i: usize = 0
+		local f: QpackHeader
+		while i < STATIC_TABLE_COUNT do
+			if static_get(i, &f) then
+				if _bytes_eq(f.name, f.name_len, name, name_len) and _bytes_eq(f.val, f.val_len, val, val_len) then
+					return i as u64, true
+				end
+			end
+			i += 1
+		end
+		return 0, false
+	end
+
+	function _find_static_name(name: *const u8, name_len: usize): (u64, bool)
+		local i: usize = 0
+		local f: QpackHeader
+		while i < STATIC_TABLE_COUNT do
+			if static_get(i, &f) then
+				if _bytes_eq(f.name, f.name_len, name, name_len) then
+					return i as u64, true
+				end
+			end
+			i += 1
+		end
+		return 0, false
+	end
+
+	function _find_dyn_exact(tbl: *const QpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize): (u64, bool)
+		local age: usize = 0
+		local sn: QpackSlice
+		local sv: QpackSlice
+		while age < (tbl.count as usize) do
+			local abs: u64 = tbl.insert_count - 1 - (age as u64)
+			if table_get_abs(tbl, abs, &sn, &sv) then
+				if _bytes_eq(sn.ptr, sn.len, name, name_len) and _bytes_eq(sv.ptr, sv.len, val, val_len) then
+					return abs, true
+				end
+			end
+			age += 1
+		end
+		return 0, false
+	end
+
+	function _find_dyn_name(tbl: *const QpackTable, name: *const u8, name_len: usize): (u64, bool)
+		local age: usize = 0
+		local sn: QpackSlice
+		local sv: QpackSlice
+		while age < (tbl.count as usize) do
+			local abs: u64 = tbl.insert_count - 1 - (age as u64)
+			if table_get_abs(tbl, abs, &sn, &sv) then
+				if _bytes_eq(sn.ptr, sn.len, name, name_len) then
+					return abs, true
+				end
+			end
+			age += 1
+		end
+		return 0, false
+	end
+
+	// =========================================================================
+	// RFC 9204 §4.3: Encoder Stream Instructions
+	// =========================================================================
+
+	export function enc_set_capacity(tbl: *QpackTable, new_capacity: usize, dst: *u8, cap: usize): isize
+		if new_capacity > tbl.max_capacity then
+			return ERR_TABLE_SIZE
+		end
+		local n: isize = hpack.encode_int(new_capacity as u64, 5, 0x20, dst, cap)
+		if n < 0 then
+			return n
+		end
+		local rc: isize = table_set_capacity(tbl, new_capacity)
+		if rc < 0 then
+			return rc
+		end
+		return n
+	end
+
+	export function enc_insert_name_ref(tbl: *QpackTable, is_static: bool, index: usize, val: *const u8, val_len: usize, use_huffman: bool, dst: *u8, cap: usize): isize
+		local name_buf: [MAX_TABLE_BYTES]u8
+		local name_ptr: *const u8 = ""
+		local name_len: usize = 0
+		if is_static then
+			local sf: QpackHeader
+			if not static_get(index, &sf) then
+				return ERR_INDEX
+			end
+			name_ptr = sf.name
+			name_len = sf.name_len
+		else
+			if index >= (tbl.count as usize) then
+				return ERR_INDEX
+			end
+			local abs: u64 = tbl.insert_count - 1 - (index as u64)
+			local sn: QpackSlice
+			local sv: QpackSlice
+			if not table_get_abs(tbl, abs, &sn, &sv) then
+				return ERR_INDEX
+			end
+			if sn.len > MAX_TABLE_BYTES then
+				return ERR_BUFFER
+			end
+			if sn.len > 0 then
+				_copy(&name_buf[0], sn.ptr, sn.len)
+			end
+			name_ptr = &name_buf[0] as *const u8
+			name_len = sn.len
+		end
+		local mask: u8 = 0x80
+		if is_static then
+			mask = 0xC0
+		end
+		local n_idx: isize = hpack.encode_int(index as u64, 6, mask, dst, cap)
+		if n_idx < 0 then
+			return n_idx
+		end
+		local off: usize = n_idx as usize
+		local n_val: isize = _encode_string_ex(val, val_len, use_huffman, 7, 0x00, 0x80, &dst[off], cap - off)
+		if n_val < 0 then
+			return n_val
+		end
+		local rc: isize = table_insert(tbl, name_ptr, name_len, val, val_len)
+		if rc < 0 then
+			return rc
+		end
+		return (off + (n_val as usize)) as isize
+	end
+
+	export function enc_insert_literal(tbl: *QpackTable, name: *const u8, name_len: usize, val: *const u8, val_len: usize, use_huffman: bool, dst: *u8, cap: usize): isize
+		local n_name: isize = _encode_string_ex(name, name_len, use_huffman, 5, 0x40, 0x20, dst, cap)
+		if n_name < 0 then
+			return n_name
+		end
+		local off: usize = n_name as usize
+		local n_val: isize = _encode_string_ex(val, val_len, use_huffman, 7, 0x00, 0x80, &dst[off], cap - off)
+		if n_val < 0 then
+			return n_val
+		end
+		local rc: isize = table_insert(tbl, name, name_len, val, val_len)
+		if rc < 0 then
+			return rc
+		end
+		return (off + (n_val as usize)) as isize
+	end
+
+	export function enc_duplicate(tbl: *QpackTable, rel_index: usize, dst: *u8, cap: usize): isize
+		if rel_index >= (tbl.count as usize) then
+			return ERR_INDEX
+		end
+		local abs: u64 = tbl.insert_count - 1 - (rel_index as u64)
+		local sn: QpackSlice
+		local sv: QpackSlice
+		if not table_get_abs(tbl, abs, &sn, &sv) then
+			return ERR_INDEX
+		end
+		if sn.len > MAX_TABLE_BYTES or sv.len > MAX_TABLE_BYTES then
+			return ERR_BUFFER
+		end
+		local name_buf: [MAX_TABLE_BYTES]u8
+		local val_buf: [MAX_TABLE_BYTES]u8
+		local nlen: usize = sn.len
+		local vlen: usize = sv.len
+		if nlen > 0 then
+			_copy(&name_buf[0], sn.ptr, nlen)
+		end
+		if vlen > 0 then
+			_copy(&val_buf[0], sv.ptr, vlen)
+		end
+		local n: isize = hpack.encode_int(rel_index as u64, 5, 0x00, dst, cap)
+		if n < 0 then
+			return n
+		end
+		local rc: isize = table_insert(tbl, &name_buf[0] as *const u8, nlen, &val_buf[0] as *const u8, vlen)
+		if rc < 0 then
+			return rc
+		end
+		return n
+	end
+
+	// =========================================================================
+	// RFC 9204 §4.4: Decoder Stream Instructions
+	// =========================================================================
+
+	export function dec_section_ack(stream_id: u64, dst: *u8, cap: usize): isize
+		return hpack.encode_int(stream_id, 7, 0x80, dst, cap)
+	end
+
+	export function dec_stream_cancel(stream_id: u64, dst: *u8, cap: usize): isize
+		return hpack.encode_int(stream_id, 6, 0x40, dst, cap)
+	end
+
+	export function dec_insert_count_inc(increment: u64, dst: *u8, cap: usize): isize
+		if increment == 0 then
+			return ERR_INVALID
+		end
+		return hpack.encode_int(increment, 6, 0x00, dst, cap)
+	end
+
+	// =========================================================================
+	// Stream Instruction Feeders
+	// =========================================================================
+
+	export function feed_encoder_stream(tbl: *QpackTable, data: *const u8, len: usize): isize
+		local name_buf: [MAX_TABLE_BYTES]u8
+		local val_buf: [MAX_TABLE_BYTES]u8
+		local pos: usize = 0
+		while pos < len do
+			local b: u8 = data[pos]
+			if (b & 0xE0) == 0x20 then
+				// Set Dynamic Table Capacity (5-bit prefix)
+				local n_int, newcap = hpack.decode_int(&data[pos], len - pos, 5)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				if newcap > (tbl.max_capacity as u64) then
+					return ERR_ENCODER_STREAM
+				end
+				local rc: isize = table_set_capacity(tbl, newcap as usize)
+				if rc < 0 then
+					return ERR_ENCODER_STREAM
+				end
+			elseif (b & 0x80) ~= 0 then
+				// Insert with Name Reference
+				local is_static: bool = (b & 0x40) ~= 0
+				local n_int, idx = hpack.decode_int(&data[pos], len - pos, 6)
+				if n_int < 0 then
+					return n_int
+				end
+				local nlen: usize = 0
+				if is_static then
+					if idx >= (STATIC_TABLE_COUNT as u64) then
+						return ERR_ENCODER_STREAM
+					end
+					local sf: QpackHeader
+					if not static_get(idx as usize, &sf) then
+						return ERR_ENCODER_STREAM
+					end
+					if sf.name_len > MAX_TABLE_BYTES then
+						return ERR_ENCODER_STREAM
+					end
+					if sf.name_len > 0 then
+						_copy(&name_buf[0], sf.name, sf.name_len)
+					end
+					nlen = sf.name_len
+				else
+					if idx >= (tbl.count as u64) then
+						return ERR_ENCODER_STREAM
+					end
+					local abs: u64 = tbl.insert_count - 1 - idx
+					local sn: QpackSlice
+					local sv: QpackSlice
+					if not table_get_abs(tbl, abs, &sn, &sv) then
+						return ERR_ENCODER_STREAM
+					end
+					if sn.len > MAX_TABLE_BYTES then
+						return ERR_ENCODER_STREAM
+					end
+					if sn.len > 0 then
+						_copy(&name_buf[0], sn.ptr, sn.len)
+					end
+					nlen = sn.len
+				end
+				pos += n_int as usize
+				local n_val, vlen = _decode_string_ex(&data[pos], len - pos, 7, 0x80, &val_buf[0], MAX_TABLE_BYTES)
+				if n_val < 0 then
+					return n_val
+				end
+				pos += n_val as usize
+				local rc: isize = table_insert(tbl, &name_buf[0] as *const u8, nlen, &val_buf[0] as *const u8, vlen)
+				if rc < 0 then
+					return ERR_ENCODER_STREAM
+				end
+			elseif (b & 0xC0) == 0x40 then
+				// Insert with Literal Name
+				local n_name, nlen = _decode_string_ex(&data[pos], len - pos, 5, 0x20, &name_buf[0], MAX_TABLE_BYTES)
+				if n_name < 0 then
+					return n_name
+				end
+				pos += n_name as usize
+				local n_val, vlen = _decode_string_ex(&data[pos], len - pos, 7, 0x80, &val_buf[0], MAX_TABLE_BYTES)
+				if n_val < 0 then
+					return n_val
+				end
+				pos += n_val as usize
+				local rc: isize = table_insert(tbl, &name_buf[0] as *const u8, nlen, &val_buf[0] as *const u8, vlen)
+				if rc < 0 then
+					return ERR_ENCODER_STREAM
+				end
+			else
+				// Duplicate (relative index, 5-bit prefix)
+				local n_int, rel = hpack.decode_int(&data[pos], len - pos, 5)
+				if n_int < 0 then
+					return n_int
+				end
+				if rel >= (tbl.count as u64) then
+					return ERR_ENCODER_STREAM
+				end
+				local abs: u64 = tbl.insert_count - 1 - rel
+				local sn: QpackSlice
+				local sv: QpackSlice
+				if not table_get_abs(tbl, abs, &sn, &sv) then
+					return ERR_ENCODER_STREAM
+				end
+				if sn.len > MAX_TABLE_BYTES or sv.len > MAX_TABLE_BYTES then
+					return ERR_ENCODER_STREAM
+				end
+				local nlen: usize = sn.len
+				local vlen: usize = sv.len
+				if nlen > 0 then
+					_copy(&name_buf[0], sn.ptr, nlen)
+				end
+				if vlen > 0 then
+					_copy(&val_buf[0], sv.ptr, vlen)
+				end
+				pos += n_int as usize
+				local rc: isize = table_insert(tbl, &name_buf[0] as *const u8, nlen, &val_buf[0] as *const u8, vlen)
+				if rc < 0 then
+					return ERR_ENCODER_STREAM
+				end
+			end
+		end
+		return pos as isize
+	end
+
+	export function feed_decoder_stream(tbl: *QpackTable, data: *const u8, len: usize): isize
+		local pos: usize = 0
+		while pos < len do
+			local b: u8 = data[pos]
+			if (b & 0x80) ~= 0 then
+				// Section Acknowledgment (stream id, 7-bit prefix)
+				local n_int, _sid = hpack.decode_int(&data[pos], len - pos, 7)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				tbl.ack_count += 1
+			elseif (b & 0xC0) == 0x40 then
+				// Stream Cancellation (stream id, 6-bit prefix)
+				local n_int, _sid = hpack.decode_int(&data[pos], len - pos, 6)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+			else
+				// Insert Count Increment (6-bit prefix)
+				local n_int, inc = hpack.decode_int(&data[pos], len - pos, 6)
+				if n_int < 0 then
+					return n_int
+				end
+				if inc == 0 then
+					return ERR_DECODER_STREAM
+				end
+				if inc > (tbl.insert_count - tbl.known_received) then
+					return ERR_DECODER_STREAM
+				end
+				tbl.known_received += inc
+				pos += n_int as usize
+			end
+		end
+		return pos as isize
+	end
+
+	// =========================================================================
+	// RFC 9204 §4.5: Encoded Field Section Encoder / Decoder
+	// =========================================================================
+
+	export function encode_block(tbl: *const QpackTable, hdrs: *const QpackHeader, hdr_cnt: usize, dst: *u8, cap: usize): isize
+		// Pass 1: find highest referenced dynamic absolute index.
+		local max_abs: u64 = 0
+		local has_ref: bool = false
+		local i: usize = 0
+		while i < hdr_cnt do
+			local h: QpackHeader = hdrs[i]
+			local _sidx, sexact = _find_static_exact(h.name, h.name_len, h.val, h.val_len)
+			if not sexact then
+				local didx, dexact = _find_dyn_exact(tbl, h.name, h.name_len, h.val, h.val_len)
+				if dexact then
+					if not has_ref or didx > max_abs then
+						max_abs = didx
+					end
+					has_ref = true
+				else
+					local _snidx, snfound = _find_static_name(h.name, h.name_len)
+					if not snfound then
+						local dnidx, dnfound = _find_dyn_name(tbl, h.name, h.name_len)
+						if dnfound then
+							if not has_ref or dnidx > max_abs then
+								max_abs = dnidx
+							end
+							has_ref = true
+						end
+					end
+				end
+			end
+			i += 1
+		end
+
+		local ric: u64 = 0
+		if has_ref then
+			ric = max_abs + 1
+		end
+		local base: u64 = 0
+		local enc_ic: u64 = 0
+		local delta: u64 = 0
+		local sign_mask: u8 = 0x00
+		if ric > 0 then
+			local max_entries: u64 = (tbl.max_capacity / 32) as u64
+			if max_entries == 0 then
+				return ERR_TABLE_SIZE
+			end
+			local full_range: u64 = max_entries * 2
+			enc_ic = (ric % full_range) + 1
+			base = tbl.insert_count
+			if base >= ric then
+				delta = base - ric
+				sign_mask = 0x00
+			else
+				delta = ric - base - 1
+				sign_mask = 0x80
+			end
+		end
+
+		local n1: isize = hpack.encode_int(enc_ic, 8, 0x00, dst, cap)
+		if n1 < 0 then
+			return n1
+		end
+		local pos: usize = n1 as usize
+		local n2: isize = hpack.encode_int(delta, 7, sign_mask, &dst[pos], cap - pos)
+		if n2 < 0 then
+			return n2
+		end
+		pos += n2 as usize
+
+		// Pass 2: emit field lines in input order.
+		i = 0
+		while i < hdr_cnt do
+			local h: QpackHeader = hdrs[i]
+			local flags: u32 = h.flags
+			local use_huffman: bool = (flags & FLAG_HUFFMAN) ~= 0
+			local never: bool = (flags & FLAG_NEVER_INDEXED) ~= 0
+			local sidx, sexact = _find_static_exact(h.name, h.name_len, h.val, h.val_len)
+			if sexact then
+				local n: isize = hpack.encode_int(sidx, 6, 0xC0, &dst[pos], cap - pos)
+				if n < 0 then
+					return n
+				end
+				pos += n as usize
+			else
+				local didx, dexact = _find_dyn_exact(tbl, h.name, h.name_len, h.val, h.val_len)
+				if dexact then
+					if base <= didx then
+						return ERR_DECOMPRESSION
+					end
+					local rel: u64 = base - didx - 1
+					local n: isize = hpack.encode_int(rel, 6, 0x80, &dst[pos], cap - pos)
+					if n < 0 then
+						return n
+					end
+					pos += n as usize
+				else
+					local snidx, snfound = _find_static_name(h.name, h.name_len)
+					if snfound then
+						local mask: u8 = 0x40 | 0x10
+						if never then
+							mask = mask | 0x20
+						end
+						local n: isize = hpack.encode_int(snidx, 4, mask, &dst[pos], cap - pos)
+						if n < 0 then
+							return n
+						end
+						pos += n as usize
+					else
+						local dnidx, dnfound = _find_dyn_name(tbl, h.name, h.name_len)
+						if dnfound then
+							if base <= dnidx then
+								return ERR_DECOMPRESSION
+							end
+							local rel: u64 = base - dnidx - 1
+							local mask: u8 = 0x40
+							if never then
+								mask = mask | 0x20
+							end
+							local n: isize = hpack.encode_int(rel, 4, mask, &dst[pos], cap - pos)
+							if n < 0 then
+								return n
+							end
+							pos += n as usize
+						else
+							local mask: u8 = 0x20
+							if never then
+								mask = mask | 0x10
+							end
+							local n: isize = _encode_string_ex(h.name, h.name_len, use_huffman, 3, mask, 0x08, &dst[pos], cap - pos)
+							if n < 0 then
+								return n
+							end
+							pos += n as usize
+						end
+					end
+					local n_v: isize = _encode_string_ex(h.val, h.val_len, use_huffman, 7, 0x00, 0x80, &dst[pos], cap - pos)
+					if n_v < 0 then
+						return n_v
+					end
+					pos += n_v as usize
+				end
+			end
+			i += 1
+		end
+		return pos as isize
+	end
+
+	export function decode_block(tbl: *const QpackTable, src: *const u8, src_len: usize, out_hdrs: *QpackHeader, max_hdrs: usize, str_buf: *u8, str_cap: usize): isize
+		local pos: usize = 0
+		local hdr_cnt: usize = 0
+		local str_pos: usize = 0
+
+		// Encoded Required Insert Count (8-bit prefix)
+		local n_ic, eic = hpack.decode_int(src, src_len, 8)
+		if n_ic < 0 then
+			return n_ic
+		end
+		pos += n_ic as usize
+
+		local ric: u64 = 0
+		if eic ~= 0 then
+			local max_entries: u64 = (tbl.max_capacity / 32) as u64
+			local full_range: u64 = max_entries * 2
+			if max_entries == 0 or full_range == 0 then
+				return ERR_DECOMPRESSION
+			end
+			if eic > full_range then
+				return ERR_DECOMPRESSION
+			end
+			local total: u64 = tbl.insert_count
+			local max_value: u64 = total + max_entries
+			local max_wrapped: u64 = (max_value / full_range) * full_range
+			local req: u64 = max_wrapped + eic - 1
+			if req > max_value then
+				if req <= full_range then
+					return ERR_DECOMPRESSION
+				end
+				req -= full_range
+			end
+			if req == 0 then
+				return ERR_DECOMPRESSION
+			end
+			if req > total then
+				return ERR_BLOCKED
+			end
+			ric = req
+		end
+
+		// Sign + Delta Base (7-bit prefix)
+		if pos >= src_len then
+			return ERR_TRUNCATED
+		end
+		local sign: bool = (src[pos] & 0x80) ~= 0
+		local n_db, delta = hpack.decode_int(&src[pos], src_len - pos, 7)
+		if n_db < 0 then
+			return n_db
+		end
+		pos += n_db as usize
+		local base: u64 = 0
+		if sign then
+			if delta >= ric then
+				return ERR_DECOMPRESSION
+			end
+			base = ric - delta - 1
+		else
+			if delta > (0xFFFFFFFFFFFFFFFF - ric) then
+				return ERR_DECOMPRESSION
+			end
+			base = ric + delta
+		end
+
+		while pos < src_len do
+			local b: u8 = src[pos]
+			if (b & 0x80) ~= 0 then
+				// 4.5.2 Indexed Field Line (T + 6-bit index)
+				local is_static: bool = (b & 0x40) ~= 0
+				local n_int, idx = hpack.decode_int(&src[pos], src_len - pos, 6)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER
+				end
+				if is_static then
+					if idx >= (STATIC_TABLE_COUNT as u64) then
+						return ERR_DECOMPRESSION
+					end
+					local sf: QpackHeader
+					if not static_get(idx as usize, &sf) then
+						return ERR_DECOMPRESSION
+					end
+					local nlen: usize = sf.name_len
+					local vlen: usize = sf.val_len
+					if (nlen + vlen) > (str_cap - str_pos) then
+						return ERR_BUFFER
+					end
+					local np: *u8 = &str_buf[str_pos]
+					if nlen > 0 then
+						_copy(np, sf.name, nlen)
+					end
+					local vp: *u8 = &str_buf[str_pos + nlen]
+					if vlen > 0 then
+						_copy(vp, sf.val, vlen)
+					end
+					str_pos += nlen + vlen
+					out_hdrs[hdr_cnt].name = np as *const u8
+					out_hdrs[hdr_cnt].name_len = nlen
+					out_hdrs[hdr_cnt].val = vp as *const u8
+					out_hdrs[hdr_cnt].val_len = vlen
+					out_hdrs[hdr_cnt].flags = 0
+					out_hdrs[hdr_cnt]._pad = 0
+				else
+					if base == 0 or idx >= base then
+						return ERR_DECOMPRESSION
+					end
+					local abs: u64 = base - idx - 1
+					if abs >= ric then
+						return ERR_DECOMPRESSION
+					end
+					local sn: QpackSlice
+					local sv: QpackSlice
+					if not table_get_abs(tbl, abs, &sn, &sv) then
+						return ERR_DECOMPRESSION
+					end
+					local nlen: usize = sn.len
+					local vlen: usize = sv.len
+					if (nlen + vlen) > (str_cap - str_pos) then
+						return ERR_BUFFER
+					end
+					local np: *u8 = &str_buf[str_pos]
+					if nlen > 0 then
+						_copy(np, sn.ptr, nlen)
+					end
+					local vp: *u8 = &str_buf[str_pos + nlen]
+					if vlen > 0 then
+						_copy(vp, sv.ptr, vlen)
+					end
+					str_pos += nlen + vlen
+					out_hdrs[hdr_cnt].name = np as *const u8
+					out_hdrs[hdr_cnt].name_len = nlen
+					out_hdrs[hdr_cnt].val = vp as *const u8
+					out_hdrs[hdr_cnt].val_len = vlen
+					out_hdrs[hdr_cnt].flags = 0
+					out_hdrs[hdr_cnt]._pad = 0
+				end
+				hdr_cnt += 1
+			elseif (b & 0xF0) == 0x10 then
+				// 4.5.3 Indexed Field Line with Post-Base Index
+				local n_int, idx = hpack.decode_int(&src[pos], src_len - pos, 4)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				if idx > (0xFFFFFFFFFFFFFFFF - base) then
+					return ERR_DECOMPRESSION
+				end
+				local abs: u64 = base + idx
+				if abs >= ric then
+					return ERR_DECOMPRESSION
+				end
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER
+				end
+				local sn: QpackSlice
+				local sv: QpackSlice
+				if not table_get_abs(tbl, abs, &sn, &sv) then
+					return ERR_DECOMPRESSION
+				end
+				local nlen: usize = sn.len
+				local vlen: usize = sv.len
+				if (nlen + vlen) > (str_cap - str_pos) then
+					return ERR_BUFFER
+				end
+				local np: *u8 = &str_buf[str_pos]
+				if nlen > 0 then
+					_copy(np, sn.ptr, nlen)
+				end
+				local vp: *u8 = &str_buf[str_pos + nlen]
+				if vlen > 0 then
+					_copy(vp, sv.ptr, vlen)
+				end
+				str_pos += nlen + vlen
+				out_hdrs[hdr_cnt].name = np as *const u8
+				out_hdrs[hdr_cnt].name_len = nlen
+				out_hdrs[hdr_cnt].val = vp as *const u8
+				out_hdrs[hdr_cnt].val_len = vlen
+				out_hdrs[hdr_cnt].flags = 0
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+			elseif (b & 0xC0) == 0x40 then
+				// 4.5.4 Literal Field Line with Name Reference (01 N T + 4-bit index)
+				local never: bool = (b & 0x20) ~= 0
+				local is_static: bool = (b & 0x10) ~= 0
+				local n_int, idx = hpack.decode_int(&src[pos], src_len - pos, 4)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER
+				end
+				local name_ptr: *u8 = &str_buf[str_pos]
+				local nlen: usize = 0
+				if is_static then
+					if idx >= (STATIC_TABLE_COUNT as u64) then
+						return ERR_DECOMPRESSION
+					end
+					local sf: QpackHeader
+					if not static_get(idx as usize, &sf) then
+						return ERR_DECOMPRESSION
+					end
+					nlen = sf.name_len
+					if nlen > (str_cap - str_pos) then
+						return ERR_BUFFER
+					end
+					if nlen > 0 then
+						_copy(name_ptr, sf.name, nlen)
+					end
+				else
+					if base == 0 or idx >= base then
+						return ERR_DECOMPRESSION
+					end
+					local abs: u64 = base - idx - 1
+					if abs >= ric then
+						return ERR_DECOMPRESSION
+					end
+					local sn: QpackSlice
+					local sv: QpackSlice
+					if not table_get_abs(tbl, abs, &sn, &sv) then
+						return ERR_DECOMPRESSION
+					end
+					nlen = sn.len
+					if nlen > (str_cap - str_pos) then
+						return ERR_BUFFER
+					end
+					if nlen > 0 then
+						_copy(name_ptr, sn.ptr, nlen)
+					end
+				end
+				str_pos += nlen
+				local val_ptr: *u8 = &str_buf[str_pos]
+				local n_val, vlen = _decode_string_ex(&src[pos], src_len - pos, 7, 0x80, val_ptr, str_cap - str_pos)
+				if n_val < 0 then
+					return n_val
+				end
+				pos += n_val as usize
+				str_pos += vlen
+				local flags: u32 = 0
+				if never then
+					flags = FLAG_NEVER_INDEXED
+				end
+				out_hdrs[hdr_cnt].name = name_ptr as *const u8
+				out_hdrs[hdr_cnt].name_len = nlen
+				out_hdrs[hdr_cnt].val = val_ptr as *const u8
+				out_hdrs[hdr_cnt].val_len = vlen
+				out_hdrs[hdr_cnt].flags = flags
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+			elseif (b & 0xF0) == 0x00 then
+				// 4.5.5 Literal Field Line with Post-Base Name Reference (0000 N + 3-bit index)
+				local never: bool = (b & 0x08) ~= 0
+				local n_int, idx = hpack.decode_int(&src[pos], src_len - pos, 3)
+				if n_int < 0 then
+					return n_int
+				end
+				pos += n_int as usize
+				if idx > (0xFFFFFFFFFFFFFFFF - base) then
+					return ERR_DECOMPRESSION
+				end
+				local abs: u64 = base + idx
+				if abs >= ric then
+					return ERR_DECOMPRESSION
+				end
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER
+				end
+				local sn: QpackSlice
+				local sv: QpackSlice
+				if not table_get_abs(tbl, abs, &sn, &sv) then
+					return ERR_DECOMPRESSION
+				end
+				local nlen: usize = sn.len
+				if nlen > (str_cap - str_pos) then
+					return ERR_BUFFER
+				end
+				local name_ptr: *u8 = &str_buf[str_pos]
+				if nlen > 0 then
+					_copy(name_ptr, sn.ptr, nlen)
+				end
+				str_pos += nlen
+				local val_ptr: *u8 = &str_buf[str_pos]
+				local n_val, vlen = _decode_string_ex(&src[pos], src_len - pos, 7, 0x80, val_ptr, str_cap - str_pos)
+				if n_val < 0 then
+					return n_val
+				end
+				pos += n_val as usize
+				str_pos += vlen
+				local flags: u32 = 0
+				if never then
+					flags = FLAG_NEVER_INDEXED
+				end
+				out_hdrs[hdr_cnt].name = name_ptr as *const u8
+				out_hdrs[hdr_cnt].name_len = nlen
+				out_hdrs[hdr_cnt].val = val_ptr as *const u8
+				out_hdrs[hdr_cnt].val_len = vlen
+				out_hdrs[hdr_cnt].flags = flags
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+			elseif (b & 0xE0) == 0x20 then
+				// 4.5.6 Literal Field Line with Literal Name (001 N H + 3-bit name length)
+				local never: bool = (b & 0x10) ~= 0
+				if hdr_cnt >= max_hdrs then
+					return ERR_BUFFER
+				end
+				local name_ptr: *u8 = &str_buf[str_pos]
+				local n_name, nlen = _decode_string_ex(&src[pos], src_len - pos, 3, 0x08, name_ptr, str_cap - str_pos)
+				if n_name < 0 then
+					return n_name
+				end
+				pos += n_name as usize
+				str_pos += nlen
+				local val_ptr: *u8 = &str_buf[str_pos]
+				local n_val, vlen = _decode_string_ex(&src[pos], src_len - pos, 7, 0x80, val_ptr, str_cap - str_pos)
+				if n_val < 0 then
+					return n_val
+				end
+				pos += n_val as usize
+				str_pos += vlen
+				local flags: u32 = 0
+				if never then
+					flags = FLAG_NEVER_INDEXED
+				end
+				out_hdrs[hdr_cnt].name = name_ptr as *const u8
+				out_hdrs[hdr_cnt].name_len = nlen
+				out_hdrs[hdr_cnt].val = val_ptr as *const u8
+				out_hdrs[hdr_cnt].val_len = vlen
+				out_hdrs[hdr_cnt].flags = flags
+				out_hdrs[hdr_cnt]._pad = 0
+				hdr_cnt += 1
+			else
+				return ERR_DECOMPRESSION
+			end
+		end
+		return hdr_cnt as isize
+	end
+end

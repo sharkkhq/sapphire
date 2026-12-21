@@ -191,6 +191,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-net-web", "bash tests/test_std_net_web.sh", 1.5),
         Suite("test-std-pki-http1", "bash tests/test_std_pki_http1.sh", 2.0),
         Suite("test-std-http2", "bash tests/test_std_http2.sh", 2.0),
+        Suite("test-std-quic", "bash tests/test_std_quic.sh", 3.0),
+        Suite("test-std-http3", "bash tests/test_std_http3.sh", 2.0),
         Suite("test-std-net-core", "bash tests/test_std_net_core.sh", 1.5),
         Suite("test-std-net-udp", "bash tests/test_std_net_udp.sh", 1.5),
         Suite("test-std-net-ca-bundle", "bash tests/test_std_net_ca_bundle.sh", 1.5),

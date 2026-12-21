@@ -1,0 +1,977 @@
+// std/net/http3.hydro — Layer 1: Freestanding Sans-IO RFC 9114 HTTP/3 Engine
+// QUIC varint framing, HTTP/3 frame and unidirectional stream dispatch,
+// QPACK integration, GREASE/reserved-ID skipping, strict RFC 9114 rejection
+// rules, and request/response message encode & decode.
+// Dependencies: std/net/qpack.asm (zero OS imports, zero heap, pin-safe).
+// Regions: text, rodata
+
+module_version 1, 0, 0
+
+import "std/net/qpack.asm" as qpack
+
+// Generic local errors (negative)
+export const ERR_INVALID: isize   = -1
+export const ERR_BUFFER: isize    = -2
+export const ERR_TRUNCATED: isize = -3
+export const ERR_OVERFLOW: isize  = -4
+
+// RFC 9114 §7.2.1: Frame types
+export const H3_FRAME_DATA: u64        = 0x00
+export const H3_FRAME_HEADERS: u64     = 0x01
+export const H3_FRAME_CANCEL_PUSH: u64 = 0x03
+export const H3_FRAME_SETTINGS: u64    = 0x04
+export const H3_FRAME_PUSH_PROMISE: u64 = 0x05
+export const H3_FRAME_GOAWAY: u64      = 0x07
+export const H3_FRAME_MAX_PUSH_ID: u64 = 0x0d
+
+// RFC 9114 §6.2: Unidirectional stream types (declaration order kept lint-clean)
+export const H3_STREAM_CONTROL: u64    = 0x00
+export const H3_STREAM_PUSH: u64       = 0x01
+export const H3_STREAM_QPACK_DEC: u64  = 0x03
+export const H3_STREAM_QPACK_ENC: u64  = 0x02
+
+// RFC 9114 §8.1 & RFC 9204 §6: Error codes
+export const H3_NO_ERROR: u64                    = 0x100
+export const H3_GENERAL_PROTOCOL_ERROR: u64     = 0x101
+export const H3_INTERNAL_ERROR: u64             = 0x102
+export const H3_CLOSED_CRITICAL_STREAM: u64     = 0x104
+export const H3_STREAM_CREATION_ERROR: u64      = 0x103
+export const H3_FRAME_UNEXPECTED: u64           = 0x105
+export const H3_FRAME_ERROR: u64                = 0x106
+export const H3_EXCESSIVE_LOAD: u64             = 0x107
+export const H3_SETTINGS_ERROR: u64             = 0x109
+export const H3_ID_ERROR: u64                   = 0x108
+export const H3_MISSING_SETTINGS: u64           = 0x10a
+export const H3_REQUEST_REJECTED: u64           = 0x10b
+export const H3_REQUEST_CANCELLED: u64          = 0x10c
+export const H3_MESSAGE_ERROR: u64              = 0x10e
+export const H3_REQUEST_INCOMPLETE: u64         = 0x10d
+export const H3_CONNECT_ERROR: u64              = 0x10f
+export const H3_VERSION_FALLBACK: u64           = 0x110
+export const QPACK_DECOMPRESSION_FAILED: u64    = 0x200
+export const QPACK_ENCODER_STREAM_ERROR: u64    = 0x201
+export const QPACK_DECODER_STREAM_ERROR: u64    = 0x202
+
+// RFC 9114 §7.2.4 & RFC 9204 §5: Settings identifiers
+export const H3_SETTINGS_QPACK_MAX_TABLE_CAPACITY: u64 = 0x01
+export const H3_SETTINGS_MAX_FIELD_SECTION_SIZE: u64   = 0x06
+export const H3_SETTINGS_QPACK_BLOCKED_STREAMS: u64    = 0x07
+
+export const MAX_H3_HEADERS: usize  = 64
+export const H3_BLOCK_BUF_CAP: usize = 8192
+export const H3_UNI_TRACK_MAX: usize = 8
+export const H3_DEFAULT_QPACK_CAP: u64 = 4096
+export const H3_DEFAULT_QPACK_BLOCKED: u64 = 16
+
+export struct H3Header
+	name:     *const u8
+	name_len: usize
+	val:      *const u8
+	val_len:  usize
+end
+const assert(sizeof(H3Header) == 32)
+
+export struct H3Settings
+	qpack_max_table_capacity: u64
+	max_field_section_size:   u64
+	qpack_blocked_streams:    u64
+	flags:                    u32
+	_pad:                     u32
+end
+const assert(sizeof(H3Settings) == 32)
+
+export struct H3Frame
+	ftype:   u64
+	flen:    u64
+	payload: *const u8
+end
+const assert(sizeof(H3Frame) == 24)
+
+export struct H3Message
+	header_count:  usize
+	trailer_count: usize
+	body:          *const u8
+	body_len:      usize
+	flags:         u32
+	_pad:          u32
+end
+const assert(sizeof(H3Message) == 40)
+
+export struct H3Conn
+	is_server:          u32
+	failed:             u32
+	settings_seen:      u32
+	control_seen:       u32
+	qpack_enc_seen:     u32
+	qpack_dec_seen:     u32
+	goaway_rcvd:        u32
+	uni_count:          u32
+	last_error:         u64
+	control_stream_id:  u64
+	qpack_enc_stream_id: u64
+	qpack_dec_stream_id: u64
+	goaway_id:          u64
+	max_push_id:        u64
+	uni_ids:            [8]u64
+	uni_types:          [8]u64
+	local_settings:     H3Settings
+	peer_settings:      H3Settings
+	enc_table:          qpack.QpackTable
+	dec_table:          qpack.QpackTable
+end
+
+region text
+	function _copy(dst: *u8, src: *const u8, n: usize)
+		local i: usize = 0
+		while i < n do
+			dst[i] = src[i]
+			i += 1
+		end
+	end
+
+	function _bytes_eq(a: *const u8, a_len: usize, b: *const u8, b_len: usize): bool
+		if a_len ~= b_len then
+			return false
+		end
+		local i: usize = 0
+		while i < a_len do
+			if a[i] ~= b[i] then
+				return false
+			end
+			i += 1
+		end
+		return true
+	end
+
+	// =========================================================================
+	// QUIC varint framing (RFC 9000 §16)
+	// =========================================================================
+
+	function _varint_len(val: u64): isize
+		if val < 64 then
+			return 1
+		end
+		if val < 16384 then
+			return 2
+		end
+		if val < 1073741824 then
+			return 4
+		end
+		if val <= 0x3FFFFFFFFFFFFFFF then
+			return 8
+		end
+		return ERR_OVERFLOW
+	end
+
+	export function varint_encode(val: u64, dst: *u8, cap: usize): isize
+		if (dst as usize) == 0 then
+			return ERR_BUFFER
+		end
+		if val < 64 then
+			if cap < 1 then
+				return ERR_BUFFER
+			end
+			dst[0] = val as u8
+			return 1
+		end
+		if val < 16384 then
+			if cap < 2 then
+				return ERR_BUFFER
+			end
+			local v2: u64 = 0x4000 | val
+			dst[0] = ((v2 >> 8) & 0xFF) as u8
+			dst[1] = (v2 & 0xFF) as u8
+			return 2
+		end
+		if val < 1073741824 then
+			if cap < 4 then
+				return ERR_BUFFER
+			end
+			local v4: u64 = 0x80000000 | val
+			dst[0] = ((v4 >> 24) & 0xFF) as u8
+			dst[1] = ((v4 >> 16) & 0xFF) as u8
+			dst[2] = ((v4 >> 8) & 0xFF) as u8
+			dst[3] = (v4 & 0xFF) as u8
+			return 4
+		end
+		if val <= 0x3FFFFFFFFFFFFFFF then
+			if cap < 8 then
+				return ERR_BUFFER
+			end
+			local v8: u64 = 0xC000000000000000 | val
+			dst[0] = ((v8 >> 56) & 0xFF) as u8
+			dst[1] = ((v8 >> 48) & 0xFF) as u8
+			dst[2] = ((v8 >> 40) & 0xFF) as u8
+			dst[3] = ((v8 >> 32) & 0xFF) as u8
+			dst[4] = ((v8 >> 24) & 0xFF) as u8
+			dst[5] = ((v8 >> 16) & 0xFF) as u8
+			dst[6] = ((v8 >> 8) & 0xFF) as u8
+			dst[7] = (v8 & 0xFF) as u8
+			return 8
+		end
+		return ERR_OVERFLOW
+	end
+
+	export function varint_decode(src: *const u8, len: usize, out_val: *u64): isize
+		if (src as usize) == 0 or len == 0 then
+			return ERR_TRUNCATED
+		end
+		if (out_val as usize) == 0 then
+			return ERR_INVALID
+		end
+		local b0: u8 = src[0]
+		local prefix: u8 = b0 >> 6
+		if prefix == 0 then
+			out_val[0] = (b0 & 0x3F) as u64
+			return 1
+		end
+		if prefix == 1 then
+			if len < 2 then
+				return ERR_TRUNCATED
+			end
+			out_val[0] = (((b0 & 0x3F) as u64) << 8) | (src[1] as u64)
+			return 2
+		end
+		if prefix == 2 then
+			if len < 4 then
+				return ERR_TRUNCATED
+			end
+			out_val[0] = (((b0 & 0x3F) as u64) << 24) | ((src[1] as u64) << 16) | ((src[2] as u64) << 8) | (src[3] as u64)
+			return 4
+		end
+		if len < 8 then
+			return ERR_TRUNCATED
+		end
+		out_val[0] = (((b0 & 0x3F) as u64) << 56) | ((src[1] as u64) << 48) | ((src[2] as u64) << 40) | ((src[3] as u64) << 32) | ((src[4] as u64) << 24) | ((src[5] as u64) << 16) | ((src[6] as u64) << 8) | (src[7] as u64)
+		return 8
+	end
+
+	// =========================================================================
+	// RFC 9114: Reserved/GREASE IDs and Frame Headers
+	// =========================================================================
+
+	export function is_reserved_id(id: u64): bool
+		if id < 0x21 then
+			return false
+		end
+		if ((id - 0x21) % 0x1f) == 0 then
+			return true
+		end
+		return false
+	end
+
+	function _is_forbidden_h2_frame(ftype: u64): bool
+		return ftype == 0x02 or ftype == 0x06 or ftype == 0x08 or ftype == 0x09
+	end
+
+	export function encode_frame_header(ftype: u64, flen: u64, dst: *u8, cap: usize): isize
+		local n1: isize = varint_encode(ftype, dst, cap)
+		if n1 < 0 then
+			return n1
+		end
+		local off: usize = n1 as usize
+		local n2: isize = varint_encode(flen, &dst[off], cap - off)
+		if n2 < 0 then
+			return n2
+		end
+		return (off + (n2 as usize)) as isize
+	end
+
+	export function decode_frame_header(src: *const u8, len: usize, out_frame: *H3Frame): isize
+		if (out_frame as usize) == 0 then
+			return ERR_INVALID
+		end
+		local ftype: u64 = 0
+		local n1: isize = varint_decode(src, len, &ftype)
+		if n1 < 0 then
+			return n1
+		end
+		local off: usize = n1 as usize
+		local flen: u64 = 0
+		local n2: isize = varint_decode(&src[off], len - off, &flen)
+		if n2 < 0 then
+			return n2
+		end
+		local total: usize = off + (n2 as usize)
+		out_frame.ftype = ftype
+		out_frame.flen = flen
+		out_frame.payload = &src[total]
+		return total as isize
+	end
+
+	export function encode_goaway(id: u64, dst: *u8, cap: usize): isize
+		local id_len: isize = _varint_len(id)
+		if id_len < 0 then
+			return id_len
+		end
+		local hn: isize = encode_frame_header(H3_FRAME_GOAWAY, id_len as u64, dst, cap)
+		if hn < 0 then
+			return hn
+		end
+		local off: usize = hn as usize
+		local iv: isize = varint_encode(id, &dst[off], cap - off)
+		if iv < 0 then
+			return iv
+		end
+		return (off + (iv as usize)) as isize
+	end
+
+	// =========================================================================
+	// Connection Lifetime & Stream Builders
+	// =========================================================================
+
+	function _settings_default(s: *H3Settings)
+		s.qpack_max_table_capacity = H3_DEFAULT_QPACK_CAP
+		s.max_field_section_size = 0
+		s.qpack_blocked_streams = H3_DEFAULT_QPACK_BLOCKED
+		s.flags = 0
+		s._pad = 0
+	end
+
+	function _settings_zero(s: *H3Settings)
+		s.qpack_max_table_capacity = 0
+		s.max_field_section_size = 0
+		s.qpack_blocked_streams = 0
+		s.flags = 0
+		s._pad = 0
+	end
+
+	function _conn_init(conn: *H3Conn, is_server: u32)
+		conn.is_server = is_server
+		conn.failed = 0
+		conn.settings_seen = 0
+		conn.control_seen = 0
+		conn.qpack_enc_seen = 0
+		conn.qpack_dec_seen = 0
+		conn.goaway_rcvd = 0
+		conn.uni_count = 0
+		conn.last_error = 0
+		conn.control_stream_id = 0
+		conn.qpack_enc_stream_id = 0
+		conn.qpack_dec_stream_id = 0
+		conn.goaway_id = 0
+		conn.max_push_id = 0
+		_settings_default(&conn.local_settings)
+		_settings_zero(&conn.peer_settings)
+		qpack.table_init(&conn.enc_table, qpack.MAX_TABLE_BYTES)
+		qpack.table_init(&conn.dec_table, qpack.MAX_TABLE_BYTES)
+	end
+
+	export function client_init(conn: *H3Conn)
+		_conn_init(conn, 0)
+	end
+
+	export function server_init(conn: *H3Conn)
+		_conn_init(conn, 1)
+	end
+
+	export function build_control_stream(conn: *H3Conn, dst: *u8, cap: usize): isize
+		local sp: [64]u8
+		local p: usize = 0
+		if conn.local_settings.qpack_max_table_capacity > 0 then
+			local n1: isize = varint_encode(H3_SETTINGS_QPACK_MAX_TABLE_CAPACITY, &sp[p], 64 - p)
+			if n1 < 0 then
+				return n1
+			end
+			p += n1 as usize
+			local n2: isize = varint_encode(conn.local_settings.qpack_max_table_capacity, &sp[p], 64 - p)
+			if n2 < 0 then
+				return n2
+			end
+			p += n2 as usize
+		end
+		if conn.local_settings.max_field_section_size > 0 then
+			local n3: isize = varint_encode(H3_SETTINGS_MAX_FIELD_SECTION_SIZE, &sp[p], 64 - p)
+			if n3 < 0 then
+				return n3
+			end
+			p += n3 as usize
+			local n4: isize = varint_encode(conn.local_settings.max_field_section_size, &sp[p], 64 - p)
+			if n4 < 0 then
+				return n4
+			end
+			p += n4 as usize
+		end
+		if conn.local_settings.qpack_blocked_streams > 0 then
+			local n5: isize = varint_encode(H3_SETTINGS_QPACK_BLOCKED_STREAMS, &sp[p], 64 - p)
+			if n5 < 0 then
+				return n5
+			end
+			p += n5 as usize
+			local n6: isize = varint_encode(conn.local_settings.qpack_blocked_streams, &sp[p], 64 - p)
+			if n6 < 0 then
+				return n6
+			end
+			p += n6 as usize
+		end
+		local nt: isize = varint_encode(H3_STREAM_CONTROL, dst, cap)
+		if nt < 0 then
+			return nt
+		end
+		local pos: usize = nt as usize
+		local nh: isize = encode_frame_header(H3_FRAME_SETTINGS, p as u64, &dst[pos], cap - pos)
+		if nh < 0 then
+			return nh
+		end
+		pos += nh as usize
+		if p > (cap - pos) then
+			return ERR_BUFFER
+		end
+		if p > 0 then
+			_copy(&dst[pos], &sp[0] as *const u8, p)
+		end
+		pos += p
+		return pos as isize
+	end
+
+	export function build_qpack_enc_stream(dst: *u8, cap: usize): isize
+		return varint_encode(H3_STREAM_QPACK_ENC, dst, cap)
+	end
+
+	export function build_qpack_dec_stream(dst: *u8, cap: usize): isize
+		return varint_encode(H3_STREAM_QPACK_DEC, dst, cap)
+	end
+
+	// =========================================================================
+	// Unidirectional Stream Dispatch (Control / QPACK Enc & Dec)
+	// =========================================================================
+
+	function _fail(conn: *H3Conn, err: u64): i64
+		conn.failed = 1
+		conn.last_error = err
+		return 0 - (err as i64)
+	end
+
+	function _parse_settings(conn: *H3Conn, payload: *const u8, flen: usize): u64
+		conn.peer_settings.flags = 0
+		local p: usize = 0
+		while p < flen do
+			local id: u64 = 0
+			local n1: isize = varint_decode(&payload[p], flen - p, &id)
+			if n1 < 0 then
+				return H3_FRAME_ERROR
+			end
+			p += n1 as usize
+			local val: u64 = 0
+			local n2: isize = varint_decode(&payload[p], flen - p, &val)
+			if n2 < 0 then
+				return H3_FRAME_ERROR
+			end
+			p += n2 as usize
+			if id >= 0x02 and id <= 0x05 then
+				return H3_SETTINGS_ERROR
+			end
+			if is_reserved_id(id) then
+				// GREASE setting: ignored
+			elseif id == H3_SETTINGS_QPACK_MAX_TABLE_CAPACITY then
+				if (conn.peer_settings.flags & 1) ~= 0 then
+					return H3_SETTINGS_ERROR
+				end
+				conn.peer_settings.flags = conn.peer_settings.flags | 1
+				conn.peer_settings.qpack_max_table_capacity = val
+				local rc: isize = qpack.table_set_max_capacity(&conn.enc_table, val as usize)
+				if rc < 0 then
+					return H3_SETTINGS_ERROR
+				end
+			elseif id == H3_SETTINGS_MAX_FIELD_SECTION_SIZE then
+				if (conn.peer_settings.flags & 2) ~= 0 then
+					return H3_SETTINGS_ERROR
+				end
+				conn.peer_settings.flags = conn.peer_settings.flags | 2
+				conn.peer_settings.max_field_section_size = val
+			elseif id == H3_SETTINGS_QPACK_BLOCKED_STREAMS then
+				if (conn.peer_settings.flags & 4) ~= 0 then
+					return H3_SETTINGS_ERROR
+				end
+				conn.peer_settings.flags = conn.peer_settings.flags | 4
+				conn.peer_settings.qpack_blocked_streams = val
+			end
+		end
+		return 0
+	end
+
+	function _process_control_stream(conn: *H3Conn, data: *const u8, len: usize): u64
+		local pos: usize = 0
+		while pos < len do
+			local fr: H3Frame
+			local hn: isize = decode_frame_header(&data[pos], len - pos, &fr)
+			if hn < 0 then
+				return H3_FRAME_ERROR
+			end
+			if fr.flen > ((len - pos - (hn as usize)) as u64) then
+				return H3_FRAME_ERROR
+			end
+			local flen: usize = fr.flen as usize
+			local payload: *const u8 = &data[pos + (hn as usize)]
+			pos += (hn as usize) + flen
+			local ftype: u64 = fr.ftype
+			if _is_forbidden_h2_frame(ftype) then
+				return H3_FRAME_UNEXPECTED
+			end
+			if ftype == H3_FRAME_DATA or ftype == H3_FRAME_HEADERS or ftype == H3_FRAME_PUSH_PROMISE then
+				return H3_FRAME_UNEXPECTED
+			end
+			if conn.settings_seen == 0 and ftype ~= H3_FRAME_SETTINGS then
+				return H3_MISSING_SETTINGS
+			end
+			if ftype == H3_FRAME_SETTINGS then
+				if conn.settings_seen ~= 0 then
+					return H3_FRAME_UNEXPECTED
+				end
+				local serr: u64 = _parse_settings(conn, payload, flen)
+				if serr ~= 0 then
+					return serr
+				end
+				conn.settings_seen = 1
+			elseif ftype == H3_FRAME_GOAWAY then
+				if flen == 0 then
+					return H3_FRAME_ERROR
+				end
+				local gid: u64 = 0
+				local gn: isize = varint_decode(payload, flen, &gid)
+				if gn < 0 or (gn as usize) ~= flen then
+					return H3_FRAME_ERROR
+				end
+				conn.goaway_id = gid
+				conn.goaway_rcvd = 1
+			elseif ftype == H3_FRAME_CANCEL_PUSH then
+				if flen == 0 then
+					return H3_FRAME_ERROR
+				end
+				local pid: u64 = 0
+				local pn: isize = varint_decode(payload, flen, &pid)
+				if pn < 0 or (pn as usize) ~= flen then
+					return H3_FRAME_ERROR
+				end
+			elseif ftype == H3_FRAME_MAX_PUSH_ID then
+				if flen == 0 then
+					return H3_FRAME_ERROR
+				end
+				local mid: u64 = 0
+				local mn: isize = varint_decode(payload, flen, &mid)
+				if mn < 0 or (mn as usize) ~= flen then
+					return H3_FRAME_ERROR
+				end
+				conn.max_push_id = mid
+			else
+				// GREASE or unknown frame type: skipped cleanly
+			end
+		end
+		return 0
+	end
+
+	function _dispatch_uni(conn: *H3Conn, stype: u64, payload: *const u8, plen: usize): u64
+		if stype == H3_STREAM_CONTROL then
+			return _process_control_stream(conn, payload, plen)
+		end
+		if stype == H3_STREAM_QPACK_ENC then
+			local rc: isize = qpack.feed_encoder_stream(&conn.dec_table, payload, plen)
+			if rc < 0 then
+				return QPACK_ENCODER_STREAM_ERROR
+			end
+			return 0
+		end
+		if stype == H3_STREAM_QPACK_DEC then
+			local rc2: isize = qpack.feed_decoder_stream(&conn.enc_table, payload, plen)
+			if rc2 < 0 then
+				return QPACK_DECODER_STREAM_ERROR
+			end
+			return 0
+		end
+		return 0
+	end
+
+	export function feed_uni_stream(conn: *H3Conn, stream_id: u64, data: *const u8, len: usize): i64
+		if (data as usize) == 0 and len > 0 then
+			return _fail(conn, H3_FRAME_ERROR)
+		end
+		local found_idx: usize = H3_UNI_TRACK_MAX
+		local i: usize = 0
+		while i < (conn.uni_count as usize) do
+			if conn.uni_ids[i] == stream_id then
+				found_idx = i
+			end
+			i += 1
+		end
+		local stype: u64 = 0
+		local payload: *const u8 = data
+		local plen: usize = len
+		if found_idx < H3_UNI_TRACK_MAX then
+			stype = conn.uni_types[found_idx]
+		else
+			if len == 0 then
+				return _fail(conn, H3_STREAM_CREATION_ERROR)
+			end
+			local tn: isize = varint_decode(data, len, &stype)
+			if tn < 0 then
+				return _fail(conn, H3_STREAM_CREATION_ERROR)
+			end
+			if stype == H3_STREAM_CONTROL then
+				if conn.control_seen ~= 0 then
+					return _fail(conn, H3_STREAM_CREATION_ERROR)
+				end
+				conn.control_seen = 1
+				conn.control_stream_id = stream_id
+			elseif stype == H3_STREAM_QPACK_ENC then
+				if conn.qpack_enc_seen ~= 0 then
+					return _fail(conn, H3_STREAM_CREATION_ERROR)
+				end
+				conn.qpack_enc_seen = 1
+				conn.qpack_enc_stream_id = stream_id
+			elseif stype == H3_STREAM_QPACK_DEC then
+				if conn.qpack_dec_seen ~= 0 then
+					return _fail(conn, H3_STREAM_CREATION_ERROR)
+				end
+				conn.qpack_dec_seen = 1
+				conn.qpack_dec_stream_id = stream_id
+			elseif stype == H3_STREAM_PUSH then
+				if conn.is_server ~= 0 then
+					return _fail(conn, H3_STREAM_CREATION_ERROR)
+				end
+			end
+			if (conn.uni_count as usize) >= H3_UNI_TRACK_MAX then
+				return _fail(conn, H3_EXCESSIVE_LOAD)
+			end
+			local slot: usize = conn.uni_count as usize
+			conn.uni_ids[slot] = stream_id
+			conn.uni_types[slot] = stype
+			conn.uni_count += 1
+			payload = &data[tn as usize]
+			plen = len - (tn as usize)
+		end
+		local err: u64 = _dispatch_uni(conn, stype, payload, plen)
+		if err ~= 0 then
+			return _fail(conn, err)
+		end
+		return len as i64
+	end
+
+	// =========================================================================
+	// Request / Response Encoding
+	// =========================================================================
+
+	function _u32_to_dec(val: u32, dst: *u8): usize
+		if val == 0 then
+			dst[0] = 48
+			return 1
+		end
+		local tmp: [16]u8
+		local n: usize = 0
+		local x: u32 = val
+		while x > 0 do
+			tmp[n] = (48 + (x % 10)) as u8
+			x = x / 10
+			n += 1
+		end
+		local i: usize = 0
+		while i < n do
+			dst[i] = tmp[n - 1 - i]
+			i += 1
+		end
+		return n
+	end
+
+	function _encode_headers_and_body(conn: *H3Conn, qh: *const qpack.QpackHeader, count: usize, body: *const u8, body_len: usize, dst: *u8, cap: usize): isize
+		local blk: [H3_BLOCK_BUF_CAP]u8
+		local bn: isize = qpack.encode_block(&conn.enc_table, qh, count, &blk[0], H3_BLOCK_BUF_CAP)
+		if bn < 0 then
+			return bn
+		end
+		local blen: usize = bn as usize
+		local hn: isize = encode_frame_header(H3_FRAME_HEADERS, blen as u64, dst, cap)
+		if hn < 0 then
+			return hn
+		end
+		local pos: usize = hn as usize
+		if blen > (cap - pos) then
+			return ERR_BUFFER
+		end
+		if blen > 0 then
+			_copy(&dst[pos], &blk[0] as *const u8, blen)
+		end
+		pos += blen
+		if body_len > 0 then
+			if (body as usize) == 0 then
+				return ERR_INVALID
+			end
+			local hn2: isize = encode_frame_header(H3_FRAME_DATA, body_len as u64, &dst[pos], cap - pos)
+			if hn2 < 0 then
+				return hn2
+			end
+			pos += hn2 as usize
+			if body_len > (cap - pos) then
+				return ERR_BUFFER
+			end
+			_copy(&dst[pos], body, body_len)
+			pos += body_len
+		end
+		return pos as isize
+	end
+
+	export function encode_request(conn: *H3Conn, method: *const u8, method_len: usize, scheme: *const u8, scheme_len: usize, authority: *const u8, authority_len: usize, path: *const u8, path_len: usize, extra_hdrs: *const H3Header, extra_cnt: usize, body: *const u8, body_len: usize, dst: *u8, cap: usize): isize
+		if extra_cnt > (MAX_H3_HEADERS - 4) then
+			return ERR_BUFFER
+		end
+		local qh: [MAX_H3_HEADERS]qpack.QpackHeader
+		qh[0].name = ":method"; qh[0].name_len = 7; qh[0].val = method; qh[0].val_len = method_len; qh[0].flags = 0; qh[0]._pad = 0
+		qh[1].name = ":scheme"; qh[1].name_len = 7; qh[1].val = scheme; qh[1].val_len = scheme_len; qh[1].flags = 0; qh[1]._pad = 0
+		qh[2].name = ":authority"; qh[2].name_len = 10; qh[2].val = authority; qh[2].val_len = authority_len; qh[2].flags = 0; qh[2]._pad = 0
+		qh[3].name = ":path"; qh[3].name_len = 5; qh[3].val = path; qh[3].val_len = path_len; qh[3].flags = 0; qh[3]._pad = 0
+		local i: usize = 0
+		while i < extra_cnt do
+			local eh: H3Header = extra_hdrs[i]
+			qh[4 + i].name = eh.name
+			qh[4 + i].name_len = eh.name_len
+			qh[4 + i].val = eh.val
+			qh[4 + i].val_len = eh.val_len
+			qh[4 + i].flags = 0
+			qh[4 + i]._pad = 0
+			i += 1
+		end
+		return _encode_headers_and_body(conn, &qh[0] as *const qpack.QpackHeader, 4 + extra_cnt, body, body_len, dst, cap)
+	end
+
+	export function encode_response(conn: *H3Conn, status: u32, hdrs: *const H3Header, hdr_cnt: usize, body: *const u8, body_len: usize, dst: *u8, cap: usize): isize
+		if hdr_cnt > (MAX_H3_HEADERS - 1) then
+			return ERR_BUFFER
+		end
+		local sbuf: [16]u8
+		local slen: usize = _u32_to_dec(status, &sbuf[0])
+		local qh: [MAX_H3_HEADERS]qpack.QpackHeader
+		qh[0].name = ":status"; qh[0].name_len = 7; qh[0].val = &sbuf[0] as *const u8; qh[0].val_len = slen; qh[0].flags = 0; qh[0]._pad = 0
+		local i: usize = 0
+		while i < hdr_cnt do
+			local eh: H3Header = hdrs[i]
+			qh[1 + i].name = eh.name
+			qh[1 + i].name_len = eh.name_len
+			qh[1 + i].val = eh.val
+			qh[1 + i].val_len = eh.val_len
+			qh[1 + i].flags = 0
+			qh[1 + i]._pad = 0
+			i += 1
+		end
+		return _encode_headers_and_body(conn, &qh[0] as *const qpack.QpackHeader, 1 + hdr_cnt, body, body_len, dst, cap)
+	end
+
+	// =========================================================================
+	// RFC 9114 §4.1 / §4.3: Message Header Validation
+	// =========================================================================
+
+	function _validate_headers(is_request: bool, is_trailer: bool, hdrs: *const H3Header, start: usize, count: usize): u64
+		local saw_regular: bool = false
+		local seen_method: bool = false
+		local seen_scheme: bool = false
+		local seen_path: bool = false
+		local seen_authority: bool = false
+		local seen_status: bool = false
+		local i: usize = 0
+		while i < count do
+			local h: H3Header = hdrs[start + i]
+			if h.name_len == 0 then
+				return H3_MESSAGE_ERROR
+			end
+			local j: usize = 0
+			while j < h.name_len do
+				local c: u8 = h.name[j]
+				if c >= 65 and c <= 90 then
+					return H3_MESSAGE_ERROR
+				end
+				j += 1
+			end
+			local is_pseudo: bool = h.name[0] == 58
+			if is_pseudo then
+				if is_trailer or saw_regular then
+					return H3_MESSAGE_ERROR
+				end
+				if is_request then
+					if _bytes_eq(h.name, h.name_len, ":method", 7) then
+						if seen_method then
+							return H3_MESSAGE_ERROR
+						end
+						seen_method = true
+					elseif _bytes_eq(h.name, h.name_len, ":scheme", 7) then
+						if seen_scheme then
+							return H3_MESSAGE_ERROR
+						end
+						seen_scheme = true
+					elseif _bytes_eq(h.name, h.name_len, ":path", 5) then
+						if seen_path then
+							return H3_MESSAGE_ERROR
+						end
+						seen_path = true
+					elseif _bytes_eq(h.name, h.name_len, ":authority", 10) then
+						if seen_authority then
+							return H3_MESSAGE_ERROR
+						end
+						seen_authority = true
+					else
+						return H3_MESSAGE_ERROR
+					end
+				else
+					if _bytes_eq(h.name, h.name_len, ":status", 7) then
+						if seen_status then
+							return H3_MESSAGE_ERROR
+						end
+						seen_status = true
+					else
+						return H3_MESSAGE_ERROR
+					end
+				end
+			else
+				saw_regular = true
+				if _bytes_eq(h.name, h.name_len, "connection", 10) then
+					return H3_MESSAGE_ERROR
+				end
+				if _bytes_eq(h.name, h.name_len, "keep-alive", 10) then
+					return H3_MESSAGE_ERROR
+				end
+				if _bytes_eq(h.name, h.name_len, "proxy-connection", 16) then
+					return H3_MESSAGE_ERROR
+				end
+				if _bytes_eq(h.name, h.name_len, "transfer-encoding", 17) then
+					return H3_MESSAGE_ERROR
+				end
+				if _bytes_eq(h.name, h.name_len, "upgrade", 7) then
+					return H3_MESSAGE_ERROR
+				end
+				if _bytes_eq(h.name, h.name_len, "te", 2) then
+					if not _bytes_eq(h.val, h.val_len, "trailers", 8) then
+						return H3_MESSAGE_ERROR
+					end
+				end
+			end
+			i += 1
+		end
+		if not is_trailer then
+			if is_request then
+				if not (seen_method and seen_scheme and seen_path) then
+					return H3_MESSAGE_ERROR
+				end
+			else
+				if not seen_status then
+					return H3_MESSAGE_ERROR
+				end
+			end
+		end
+		return 0
+	end
+
+	// =========================================================================
+	// Bidirectional Request / Response Stream Decoding
+	// =========================================================================
+
+	export function decode_request_stream(conn: *H3Conn, data: *const u8, len: usize, out_msg: *H3Message, hdrs_out: *H3Header, max_hdrs: usize, str_buf: *u8, str_cap: usize): i64
+		out_msg.header_count = 0
+		out_msg.trailer_count = 0
+		out_msg.body = 0 as *const u8
+		out_msg.body_len = 0
+		out_msg.flags = 0
+		out_msg._pad = 0
+
+		local qh: [MAX_H3_HEADERS]qpack.QpackHeader
+		local pos: usize = 0
+		local total_hdrs: usize = 0
+		local initial_count: usize = 0
+		local str_pos: usize = 0
+		local body_len: usize = 0
+		local saw_headers: bool = false
+		local saw_trailers: bool = false
+		local is_request: bool = conn.is_server ~= 0
+		while pos < len do
+			local fr: H3Frame
+			local hn: isize = decode_frame_header(&data[pos], len - pos, &fr)
+			if hn < 0 then
+				return _fail(conn, H3_FRAME_ERROR)
+			end
+			if fr.flen > ((len - pos - (hn as usize)) as u64) then
+				return _fail(conn, H3_FRAME_ERROR)
+			end
+			local flen: usize = fr.flen as usize
+			local payload: *const u8 = &data[pos + (hn as usize)]
+			pos += (hn as usize) + flen
+			local ftype: u64 = fr.ftype
+			if _is_forbidden_h2_frame(ftype) then
+				return _fail(conn, H3_FRAME_UNEXPECTED)
+			end
+			if ftype == H3_FRAME_DATA then
+				if not saw_headers or saw_trailers then
+					return _fail(conn, H3_FRAME_UNEXPECTED)
+				end
+				body_len += flen
+			elseif ftype == H3_FRAME_HEADERS then
+				local is_trailer: bool = saw_headers
+				if is_trailer then
+					if saw_trailers then
+						return _fail(conn, H3_FRAME_UNEXPECTED)
+					end
+					saw_trailers = true
+				else
+					saw_headers = true
+				end
+				if total_hdrs >= max_hdrs then
+					return _fail(conn, H3_EXCESSIVE_LOAD)
+				end
+				local limit: usize = MAX_H3_HEADERS
+				local room: usize = max_hdrs - total_hdrs
+				if room < limit then
+					limit = room
+				end
+				local cnt: isize = qpack.decode_block(&conn.dec_table, payload, flen, &qh[0], limit, &str_buf[str_pos], str_cap - str_pos)
+				if cnt < 0 then
+					return _fail(conn, QPACK_DECOMPRESSION_FAILED)
+				end
+				local c: usize = cnt as usize
+				local j: usize = 0
+				while j < c do
+					local qh_i: qpack.QpackHeader = qh[j]
+					hdrs_out[total_hdrs + j].name = qh_i.name
+					hdrs_out[total_hdrs + j].name_len = qh_i.name_len
+					hdrs_out[total_hdrs + j].val = qh_i.val
+					hdrs_out[total_hdrs + j].val_len = qh_i.val_len
+					str_pos += qh_i.name_len + qh_i.val_len
+					j += 1
+				end
+				local verr: u64 = _validate_headers(is_request, is_trailer, hdrs_out, total_hdrs, c)
+				if verr ~= 0 then
+					return _fail(conn, verr)
+				end
+				if not is_trailer then
+					initial_count = c
+				end
+				total_hdrs += c
+			elseif ftype == H3_FRAME_SETTINGS or ftype == H3_FRAME_GOAWAY or ftype == H3_FRAME_CANCEL_PUSH or ftype == H3_FRAME_MAX_PUSH_ID or ftype == H3_FRAME_PUSH_PROMISE then
+				return _fail(conn, H3_FRAME_UNEXPECTED)
+			else
+				// GREASE or unknown frame type: skipped cleanly
+			end
+		end
+		if not saw_headers then
+			return _fail(conn, H3_FRAME_UNEXPECTED)
+		end
+		if body_len > (str_cap - str_pos) then
+			return _fail(conn, H3_EXCESSIVE_LOAD)
+		end
+		local body_ptr: *const u8 = &str_buf[str_pos]
+		if body_len > 0 then
+			// Second pass: copy all DATA payloads contiguously after header strings.
+			local p2: usize = 0
+			local copied: usize = 0
+			while p2 < len do
+				local fr2: H3Frame
+				local hn2: isize = decode_frame_header(&data[p2], len - p2, &fr2)
+				local fl2: usize = fr2.flen as usize
+				local pl2: *const u8 = &data[p2 + (hn2 as usize)]
+				p2 += (hn2 as usize) + fl2
+				if fr2.ftype == H3_FRAME_DATA then
+					_copy(&str_buf[str_pos + copied], pl2, fl2)
+					copied += fl2
+				end
+			end
+		end
+		out_msg.header_count = initial_count
+		out_msg.trailer_count = total_hdrs - initial_count
+		out_msg.body = body_ptr
+		out_msg.body_len = body_len
+		return len as i64
+	end
+end
