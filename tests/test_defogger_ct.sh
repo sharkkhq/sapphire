@@ -2950,6 +2950,30 @@ echo "[PASS] Part C: 0 runtime contract violations, 0 inconclusive across all 12
 
 echo ""
 echo "=== [4/4] Part D — Defogger Live Hardware PMU Profile (perf stat) ==="
+# Probe the OS independently of Defogger. Containers can deny perf_event_open
+# and hosted VMs may expose no hardware counters. Never ignore a tool failure.
+PMU_UNAVAILABLE=$(python3 - <<'PY'
+import ctypes, errno, os, struct
+
+libc = ctypes.CDLL(None, use_errno=True)
+for event in (0, 1):  # PERF_TYPE_HARDWARE: cycles, instructions
+    attr = ctypes.create_string_buffer(64)
+    struct.pack_into('=IIQ', attr, 0, 0, len(attr), event)
+    struct.pack_into('=Q', attr, 40, (1 << 5) | (1 << 6))  # exclude kernel and hypervisor
+    fd = libc.syscall(298, attr, 0, -1, -1, 0)  # Linux x86-64 perf_event_open
+    if fd < 0:
+        err = ctypes.get_errno()
+        if err in (errno.EPERM, errno.EACCES, errno.ENOENT, errno.ENODEV, errno.ENOSYS, errno.EOPNOTSUPP):
+            print(os.strerror(err))
+            break
+        raise OSError(err, os.strerror(err))
+    os.close(fd)
+PY
+)
+if [ -n "$PMU_UNAVAILABLE" ]; then
+	echo "[SKIP] Part D: hardware counters unavailable: $PMU_UNAVAILABLE"
+	exit 0
+fi
 PMU_CRYPTO="$("$DEFOGGER" -e "perf stat -- $SCRATCH/ct_harness 101" 2>&1)"
 PMU_CORPHISH="$("$DEFOGGER" -e "perf stat -- $SCRATCH/corphish_harness 50" 2>&1)"
 python3 - "$PMU_CRYPTO" "$PMU_CORPHISH" <<'PY'

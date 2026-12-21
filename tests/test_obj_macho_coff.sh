@@ -229,7 +229,7 @@ test_macho() {
 		&& pass "$abi: llvm-ar + llvm-nm -s archive index" || fail "$abi: llvm-ar + llvm-nm -s archive index"
 
 	# Compile C driver + real ld64.lld link (0 warnings/errors)
-	clang --target="${clang_arch}-apple-macosx11.0" -O2 -fno-stack-protector -c "$TMPDIR/driver.c" -o "$d/driver.o"
+	clang --target="${clang_arch}-apple-macosx11.0" -ffreestanding -O2 -fno-stack-protector -c "$TMPDIR/driver.c" -o "$d/driver.o"
 	if ! ld64.lld -arch "$lld_arch" -platform_version macos 11.0.0 11.0.0 -dylib -e _entry \
 		"$d/driver.o" "$d/libmulti.a" -o "$d/out.dylib" 2>"$d/ld_err.txt"; then
 		cat "$d/ld_err.txt"
@@ -283,7 +283,7 @@ test_coff() {
 		&& pass "$abi: llvm-ar + llvm-nm -s archive index" || fail "$abi: llvm-ar + llvm-nm -s archive index"
 
 	# Compile C driver + real lld-link PE32+ link (0 warnings/errors)
-	clang --target="${clang_arch}-pc-windows-msvc" -O2 -fno-stack-protector -mno-stack-arg-probe \
+	clang --target="${clang_arch}-pc-windows-msvc" -ffreestanding -O2 -fno-stack-protector -mno-stack-arg-probe \
 		-c "$TMPDIR/driver.c" -o "$d/driver.obj"
 	if ! lld-link "/machine:${lld_mach}" /subsystem:console /entry:mainCRTStartup /nodefaultlib \
 		"$d/driver.obj" "$d/libmulti.lib" "/out:$d/out.exe" 2>"$d/ld_err.txt"; then
@@ -406,7 +406,7 @@ uint64_t near_entry(void) {
 	return v;
 }
 EOF
-	clang --target=aarch64-apple-macosx11.0 -O2 -fno-stack-protector -c "$d/near_driver.c" -o "$d/near_driver.o"
+	clang --target=aarch64-apple-macosx11.0 -ffreestanding -O2 -fno-stack-protector -c "$d/near_driver.c" -o "$d/near_driver.o"
 	if ! ld64.lld -arch arm64 -platform_version macos 11.0.0 11.0.0 -dylib -e _near_entry \
 		"$d/near_driver.o" "${link_objs[@]}" -o "$d/near.dylib" 2>"$d/ld_err.txt"; then
 		cat "$d/ld_err.txt"
