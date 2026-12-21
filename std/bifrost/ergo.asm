@@ -18,8 +18,10 @@
 //   emit ergo.anim       (Quat/SLERP, zero-cap AnimClip/AnimMixer, RGBA32F skin palette & CPU LBS)
 //   emit ergo.debug      (Immediate 3D LineBatcher, PointBatcher & hardware bf.timestamp GpuProfiler)
 //   emit ergo.assets     (parse/json + ast.rodata + sc.tex2d + ast.tex/geo/gltf: full asset suite; pair with ergo.core for scene APIs)
-//   emit ergo.pack      (ergo_pack.text — SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL loader)
-//   emit ergo.pack_deps (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/spk/sidx/tex/mex; emit std/mem.asm once in host)
+//   emit ergo.pack_tex   (ergo_pack_tex.text — SPK1/SIDX AssetPack + TEX1 streaming + TexResidencyCache; zero scene/anim/post deps!)
+//   emit ergo.pack_scene (ergo_pack.text — MEX1/MATS/SKEL mex_load_scene/mex_load_geometry; pair with ergo.core + ergo.anim + ergo.post)
+//   emit ergo.pack       (Backwards-compatible umbrella emitting both pack_tex + pack_scene via emit_once)
+//   emit ergo.pack_deps  (Format & codec deps for ergo.pack: crc32c/blake3/lz4/zstd/spk/sidx/tex/mex; emit std/mem.asm once in host)
 // Note: Built-in GPU/CPU shaders live in `std/bifrost/shaders.asm` and `std/bifrost/ui2d_shaders.asm`
 //       and lower via `emit sh.<name> as <target>` / `emit uish.<name> as <target>`.
 
@@ -45,6 +47,7 @@ import "ergo_post.asm" as post
 import "ergo_anim.asm" as anim
 import "ergo_debug.asm" as dbg
 import "ergo_assets.asm" as ast
+import "ergo_pack_tex.asm" as ptex
 import "ergo_pack.asm" as pack
 
 // ---- Zero-Byte Re-Exports: Scene Constants ----
@@ -452,30 +455,39 @@ alias tex_create_mipmapped          = ast.tex_create_mipmapped
 alias tex_create_premipped          = ast.tex_create_premipped
 alias tex_create_and_bind           = ast.tex_create_and_bind
 
-// ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 + MEX1/MATS/SKEL Loader ----
-alias TEX_MIP_ALL                   = pack.TEX_MIP_ALL
-alias TEX_MIP_TAIL                  = pack.TEX_MIP_TAIL
-alias PACK_TEX_BY_PATH              = pack.PACK_TEX_BY_PATH
-alias PACK_TEX_BY_BLAKE3            = pack.PACK_TEX_BY_BLAKE3
-alias PACK_DIR_NONE                 = pack.PACK_DIR_NONE
-alias TEX_TBL_STRIDE                = pack.TEX_TBL_STRIDE
-alias PackSource                    = pack.PackSource
-alias AssetPack                     = pack.AssetPack
-alias PackOpenDesc                  = pack.PackOpenDesc
-alias SidxMountDesc                 = pack.SidxMountDesc
-alias PackLoc                       = pack.PackLoc
-alias PackReadReq                   = pack.PackReadReq
-alias TexUploadDesc                 = pack.TexUploadDesc
-alias PackTexLoadDesc               = pack.PackTexLoadDesc
+// ---- Zero-Byte Re-Exports: SPK1/SIDX AssetPack + TEX1 Streaming + MEX1/MATS/SKEL Loader ----
+alias TEX_MIP_ALL                   = ptex.TEX_MIP_ALL
+alias TEX_MIP_TAIL                  = ptex.TEX_MIP_TAIL
+alias PACK_TEX_BY_PATH              = ptex.PACK_TEX_BY_PATH
+alias PACK_TEX_BY_BLAKE3            = ptex.PACK_TEX_BY_BLAKE3
+alias PACK_DIR_NONE                 = ptex.PACK_DIR_NONE
+alias TEX_TBL_STRIDE                = ptex.TEX_TBL_STRIDE
+alias PackSource                    = ptex.PackSource
+alias AssetPack                     = ptex.AssetPack
+alias PackOpenDesc                  = ptex.PackOpenDesc
+alias SidxMountDesc                 = ptex.SidxMountDesc
+alias PackLoc                       = ptex.PackLoc
+alias PackReadReq                   = ptex.PackReadReq
+alias TexUploadDesc                 = ptex.TexUploadDesc
+alias PackTexLoadDesc               = ptex.PackTexLoadDesc
+alias TexResidencyEntry             = ptex.TexResidencyEntry
+alias TexResidencyCache             = ptex.TexResidencyCache
+alias TexCacheAcquireDesc           = ptex.TexCacheAcquireDesc
 alias MexLoadDesc                   = pack.MexLoadDesc
-alias pack_open_single              = pack.pack_open_single
-alias pack_open_single_ex           = pack.pack_open_single_ex
-alias pack_open_sidx                = pack.pack_open_sidx
-alias pack_find_path                = pack.pack_find_path
-alias pack_find_blake3              = pack.pack_find_blake3
-alias pack_slice_or_read            = pack.pack_slice_or_read
-alias tex_load_memory               = pack.tex_load_memory
-alias pack_load_tex                 = pack.pack_load_tex
+alias pack_open_single              = ptex.pack_open_single
+alias pack_open_single_ex           = ptex.pack_open_single_ex
+alias pack_open_sidx                = ptex.pack_open_sidx
+alias pack_find_path                = ptex.pack_find_path
+alias pack_find_blake3              = ptex.pack_find_blake3
+alias pack_slice_or_read            = ptex.pack_slice_or_read
+alias tex_load_memory               = ptex.tex_load_memory
+alias pack_load_tex                 = ptex.pack_load_tex
+alias pack_tex_cache_init           = ptex.pack_tex_cache_init
+alias pack_tex_cache_advance_epoch  = ptex.pack_tex_cache_advance_epoch
+alias pack_tex_cache_release        = ptex.pack_tex_cache_release
+alias pack_tex_cache_evict_unused   = ptex.pack_tex_cache_evict_unused
+alias pack_tex_cache_destroy        = ptex.pack_tex_cache_destroy
+alias pack_tex_cache_acquire        = ptex.pack_tex_cache_acquire
 alias mex_load_geometry             = pack.mex_load_geometry
 alias mex_load_scene                = pack.mex_load_scene
 
@@ -561,8 +573,7 @@ region pack_spk_deps, align=16
 end
 
 region pack_tex_deps, align=16
-	emit_once crph.rodata
-	emit_once crph.text
+	emit_once pack_spk_deps
 	emit_once tex.decode
 	emit_once tcodec.decode
 end
@@ -589,6 +600,16 @@ region pack_encode_deps, align=16
 	emit_once mflt.encode
 end
 
-region pack, align=16
+region pack_tex, align=16
+	emit_once ptex.text
+end
+
+region pack_scene, align=16
+	emit_once ptex.text
 	emit_once pack.text
+end
+
+region pack, align=16
+	emit_once pack_tex
+	emit_once pack_scene
 end

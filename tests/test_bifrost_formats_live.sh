@@ -68,7 +68,8 @@ import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/scene.asm" as sc
 import "std/bifrost/ui2d.asm" as ui2d
 import "std/bifrost/ergo_post.asm" as post
-import "std/bifrost/ergo_pack.asm" as epack
+import "std/bifrost/ergo_pack_tex.asm" as epack
+import "std/bifrost/ergo_pack.asm" as escene
 
 export struct FormatsShaders
 	tex_vs: bt.Program
@@ -715,7 +716,7 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 	local hero_root: u64 = 0
 	local mex_tex_cnt: u32 = 0
 	local mex_mesh_cnt: u32 = 0
-	local mld: epack.MexLoadDesc = {
+	local mld: escene.MexLoadDesc = {
 		r              = &st.renderer,
 		scene          = &st.scene,
 		mex_buf        = hero_ptr,
@@ -733,7 +734,7 @@ export function run_formats_pipeline(dev: *bt.Device, sh: *const FormatsShaders,
 		out_mesh_count = &mex_mesh_cnt,
 		out_geo        = nil
 	}
-	if epack.mex_load_scene(&mld) ~= bt.OK then out.err_code = 69; return 69 end
+	if escene.mex_load_scene(&mld) ~= bt.OK then out.err_code = 69; return 69 end
 	if hero_root == 0 or mex_tex_cnt ~= 1 or mex_mesh_cnt ~= 1 then out.err_code = 70; return 70 end
 	out.mex_tex_count = mex_tex_cnt
 	out.mex_mesh_count = mex_mesh_cnt

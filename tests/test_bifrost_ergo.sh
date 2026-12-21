@@ -62,6 +62,211 @@ echo "PASS: std/bifrost/ergo.asm emits 0 bytes on import across sysv_x64, aapcs6
 echo "PASS: std/bifrost/ergo.asm PROVEN across all 6 ABIs (0 findings, Layer-1 pure, pin-safe, lint+fmt clean)."
 
 # ============================================================================
+# Section 1b — Issue #262: ergo.pack_tex Standalone Host (NO ergo.core/anim/post!)
+# ============================================================================
+echo "=== Section 1b: Issue #262 Standalone ergo.pack_tex Host (Zero scene/anim/post) ==="
+python3 - "$TMP/pack_tex_mini.tex" "$ROOT" <<'PY'
+import struct, sys
+sys.path.insert(0, sys.argv[2] + "/tools")
+import sync_hydro_std as shs
+
+def crc32c(data):
+    crc = 0xFFFFFFFF
+    for b in data:
+        crc ^= b
+        for _ in range(8):
+            crc = (crc >> 1) ^ (0x82F63B78 if (crc & 1) else 0)
+    return crc ^ 0xFFFFFFFF
+
+W = H = 8
+payload = bytearray()
+for y in range(H):
+    for x in range(W):
+        payload += bytes((x * 32, y * 32, ((x + y) * 16) & 0xFF, 255))
+page_shift = 12
+mip_table_off = 1 << page_shift
+payload_off = (mip_table_off + 32 + 63) & ~63
+file_bytes = payload_off + len(payload)
+hdr = bytearray(128)
+struct.pack_into('<IHHIIII', hdr, 0, 0x31584554, 1, 9, 0, W, H, 1)
+hdr[0x18] = 1
+hdr[0x1A] = 1
+hdr[0x1B] = 1
+hdr[0x1F] = 1
+struct.pack_into('<QQQQ', hdr, 0x20, mip_table_off, payload_off, len(payload), file_bytes)
+hdr[0x7C] = page_shift
+body = bytearray(file_bytes - mip_table_off)
+struct.pack_into('<QIIBBHIII', body, 0, payload_off, len(payload), len(payload), 0, 0, 0, W * 4, len(payload), crc32c(payload))
+body[payload_off - mip_table_off:payload_off - mip_table_off + len(payload)] = payload
+hdr[0x58:0x78] = shs.blake3(bytes(body))
+struct.pack_into('<I', hdr, 0x78, crc32c(bytes(hdr[0:0x78]) + bytes(hdr[0x7C:0x80])))
+out = bytearray(file_bytes)
+out[0:128] = hdr
+out[mip_table_off:file_bytes] = body
+with open(sys.argv[1], 'wb') as f:
+    f.write(out)
+PY
+
+cat > "$TMP/pack_tex_only.hydro" <<'EOF'
+module_version 1, 0, 0
+
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/image/tex.asm" as tex
+import "std/bifrost/ergo.asm" as ergo
+
+export struct PackTexReport
+	err:        u32
+	mip_levels: u32
+	width:      u32
+	height:     u32
+	pitch:      u32
+	hdr_w:      u32
+	hdr_h:      u32
+	hdr_fmt:    u32
+	sum:        u32
+end
+
+region text
+
+export function run_pack_tex_only(tex_buf: *const u8, tex_len: u64, arena: *u8, arena_bytes: u64, ops: *const bt.DriverOps, out: *PackTexReport): i32
+	local st: bt.Device
+	local ddesc: bt.DeviceDesc = {
+		mem       = arena as u64,
+		mem_bytes = arena_bytes,
+		..0
+	}
+	if bf.open_ops(&st, &ddesc, ops) ~= bt.OK then out.err = 1; return 1 end
+	local scratch: [4096]u8
+	local hdr: tex.TexHeader
+	local texout: bt.Texture = { ..0 }
+	local tud: ergo.TexUploadDesc = {
+		dev         = &st,
+		tex_buf     = tex_buf,
+		tex_len     = tex_len,
+		mip_level   = 0,
+		mem_flags   = bt.MEM_UPLOAD | bt.MEM_GPU,
+		scratch     = &scratch[0],
+		scratch_cap = 4096,
+		out_tex     = &texout,
+		out_hdr     = &hdr
+	}
+	if ergo.tex_load_memory(&tud) ~= bt.OK then
+		bf.close(&st)
+		out.err = 2
+		return 2
+	end
+	out.mip_levels = texout.mip_levels as u32
+	out.width      = texout.width
+	out.height     = texout.height
+	out.pitch      = texout.pitch
+	out.hdr_w      = hdr.width
+	out.hdr_h      = hdr.height
+	out.hdr_fmt    = hdr.pixel_format as u32
+	if texout.mip_levels ~= 1 or texout.width ~= 8 or texout.height ~= 8 or texout.format ~= bt.FMT_RGBA8 then
+		bf.free_texture(&st, &texout)
+		bf.close(&st)
+		out.err = 3
+		return 3
+	end
+	if hdr.width ~= 8 or hdr.height ~= 8 or hdr.pixel_format ~= tex.TEX_FMT_RGBA8 or hdr.mip_count ~= 1 then
+		bf.free_texture(&st, &texout)
+		bf.close(&st)
+		out.err = 4
+		return 4
+	end
+	local px = texout.cpu_va as *const u8
+	local acc: u32 = 0
+	for y in 0 ..< 8 do
+		for x in 0 ..< 8 do
+			local y32: u32 = y as u32
+			local x32: u32 = x as u32
+			local off: usize = ((y32 * texout.pitch) + (x32 * 4)) as usize
+			local r = px[off + 0]
+			local g = px[off + 1]
+			local b = px[off + 2]
+			local a = px[off + 3]
+			acc = acc + (r as u32) + (g as u32) + (b as u32) + (a as u32)
+			if r ~= (x32 * 32) as u8 or g ~= (y32 * 32) as u8 or b ~= ((x32 + y32) * 16) as u8 or a ~= 255 then
+				bf.free_texture(&st, &texout)
+				bf.close(&st)
+				out.err = 5
+				return 5
+			end
+		end
+	end
+	out.sum = acc
+	bf.free_texture(&st, &texout)
+	if st.res_alive ~= 0 then
+		bf.close(&st)
+		out.err = 6
+		return 6
+	end
+	bf.close(&st)
+	return 0
+end
+
+end
+EOF
+"$HYDRO" compile --reproducible "$TMP/pack_tex_only.hydro" -o "$TMP/pack_tex_only.asm"
+
+cat > "$TMP/pack_tex_host.asm" <<EOF
+import "std/elf64_exe.asm" as elf
+import "std/os/vm.asm" as vm
+import "std/os/proc.asm" as osproc
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+import "std/bifrost/driver_cpu.asm" as dcpu
+import "std/bifrost/ergo.asm" as ergo
+import "$TMP/pack_tex_only.asm" as rt
+org 0x400000
+emit elf.wx(entry=_start, text_end=text_end, mem_end=bss_end)
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			addr.near @a0, g_ops
+			invoke dcpu.get_ops
+			addr.near @a0, g_tex_data
+			movi @a1, g_tex_end - g_tex_data
+			addr.near @a2, g_arena
+			movi @a3, 131072
+			addr.near @a4, g_ops
+			addr.near @a5, g_report
+			invoke rt.run_pack_tex_only
+			a0 := r0
+			invoke osproc.exit
+		end
+	end
+emit osproc.text
+emit vm.text
+emit bf.core_only
+emit dcpu.core
+emit ergo.pack_tex_deps
+emit ergo.pack_tex
+emit rt.text
+align 16
+g_tex_data:
+	incbin "$TMP/pack_tex_mini.tex"
+g_tex_end:
+align 4096
+text_end:
+region bss, address=text_end
+	g_arena:  reserve u8[131072], align=16
+	g_ops:    reserve u8[bt.DriverOps.SIZE], align=16
+	g_report: reserve u8[rt.PackTexReport.SIZE], align=16
+	align 4096
+	bss_end:
+end
+EOF
+"$SAP" build --target sysv_x64 "$TMP/pack_tex_host.asm" -o "$TMP/pack_tex_x64"
+"$SAP" build --target aapcs64 "$TMP/pack_tex_host.asm" -o "$TMP/pack_tex_a64"
+chmod +x "$TMP/pack_tex_x64" "$TMP/pack_tex_a64"
+run_x64 "$TMP/pack_tex_x64"
+run_a64 "$TMP/pack_tex_a64"
+echo "PASS: ergo.pack_tex_deps + ergo.pack_tex (ZERO ergo.core/anim/post) executes tex_load_memory on sysv_x64 + aapcs64!"
+
+# ============================================================================
 # Generate Real 2-Node GLB 2.0 Asset for Section 2
 # ============================================================================
 python3 - "$TMP/test_2node.glb" <<'PY'

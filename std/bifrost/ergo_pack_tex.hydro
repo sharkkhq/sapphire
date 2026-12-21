@@ -1,0 +1,1168 @@
+// std/bifrost/ergo_pack_tex.hydro — Authoritative Hydro Source for Bifrost Ergo AssetPack + TEX1 Streaming
+// SPK1/SIDX AssetPack + TEX1 Texture Upload + Content-Addressed Texture Residency Cache.
+// Zero dependency on scene.asm, ergo_anim.asm, ergo_post.asm or mex_load_scene!
+//
+// Compiles deterministically to `std/bifrost/ergo_pack_tex.asm`
+// (Layer 1 Freestanding, All 6 ABIs, 0 syscalls, 0 hidden globals, 0-byte import, zero artificial caps).
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as smem
+import "std/storage/spk.asm" as spk
+import "std/storage/sidx.asm" as sidx
+import "std/image/tex.asm" as tex
+import "std/image/tex_codec.asm" as tcodec
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/bifrost.asm" as bf
+
+export const TEX_MIP_ALL:       u32 = 0xFFFFFFFE
+export const TEX_MIP_TAIL:      u32 = 0xFFFFFFFF
+export const PACK_TEX_BY_PATH:  u32 = 0
+export const PACK_TEX_BY_BLAKE3: u32 = 1
+export const PACK_DIR_NONE:     u32 = 0xFFFFFFFF
+export const TEX_TBL_STRIDE:    u64 = 128
+
+// ============================================================================
+// 1. AssetPack / AssetMount Types (SPK1 + SIDX Virtual Asset Store, Zero Cap)
+// ============================================================================
+
+export struct PackSource
+	buf:  *const u8
+	len:  u64
+	arch: spk.SpkArchive
+end
+const assert(sizeof(PackSource) == 160)
+
+export struct AssetPack
+	sources:      *PackSource
+	source_count: u32
+	has_sidx:     u32
+	sidx_buf:     *const u8
+	sidx_len:     u64
+	sidx_idx:     sidx.SidxIndex
+end
+const assert(sizeof(AssetPack) == 176)
+
+export struct PackOpenDesc
+	buf:         *const u8
+	len:         u64
+	scratch:     *u8
+	scratch_cap: u64
+end
+const assert(sizeof(PackOpenDesc) == 32)
+
+export struct SidxMountDesc
+	sources:      *PackSource
+	source_count: u32
+	_pad0:        u32
+	sidx_buf:     *const u8
+	sidx_len:     u64
+	scratch:      *u8
+	scratch_cap:  u64
+end
+const assert(sizeof(SidxMountDesc) == 48)
+
+export struct PackLoc
+	pack_idx:      u32
+	dir_idx:       u32
+	blob_idx:      u32
+	comp_kind:     u32
+	logical_bytes: u64
+end
+const assert(sizeof(PackLoc) == 24)
+
+export struct PackReadReq
+	off:         u64
+	len:         u64
+	dst:         *u8
+	dst_cap:     u64
+	scratch:     *u8
+	scratch_cap: u64
+	out_ptr:     **const u8
+	out_len:     *u64
+end
+const assert(sizeof(PackReadReq) == 64)
+
+// ============================================================================
+// 2. TEX1 GPU/CPU Texture Upload Descriptors
+// ============================================================================
+
+export struct TexUploadDesc
+	dev:         *bt.Device
+	tex_buf:     *const u8
+	tex_len:     u64
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_tex:     *bt.Texture
+	out_hdr:     *tex.TexHeader
+end
+const assert(sizeof(TexUploadDesc) == 64)
+
+export struct PackTexLoadDesc
+	dev:         *bt.Device
+	key_kind:    u32
+	key_len:     u32
+	key_ptr:     *const u8
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_tex:     *bt.Texture
+	out_hdr:     *tex.TexHeader
+end
+const assert(sizeof(PackTexLoadDesc) == 64)
+
+export struct TexResidencyEntry
+	blake3_256: [32]u8
+	tex:        bt.Texture
+	hdr:        tex.TexHeader
+	refcount:   u32
+	last_epoch: u32
+	state:      u32 // 0 = empty, 1 = resident
+	_pad0:      u32
+end
+
+export struct TexResidencyCache
+	entries: *TexResidencyEntry
+	cap:     u32
+	count:   u32
+	epoch:   u32
+	_pad0:   u32
+end
+const assert(sizeof(TexResidencyCache) == 24)
+
+export struct TexCacheAcquireDesc
+	dev:         *bt.Device
+	pack:        *const AssetPack
+	key_kind:    u32
+	key_len:     u32
+	key_ptr:     *const u8
+	mip_level:   u32
+	mem_flags:   u32
+	scratch:     *u8
+	scratch_cap: u64
+	out_slot:    *u32
+end
+const assert(sizeof(TexCacheAcquireDesc) == 64)
+
+struct TexFmtMap
+	bt_fmt:          u32
+	needs_sw_decode: u32
+	is_block4x4:     u32
+	elem_bytes:      u32
+	is_bc4_r8:       u32
+	ok:              u32
+end
+
+region text
+
+// ============================================================================
+// Private Utilities (Freestanding, Zero Globals, Zero Caps)
+// ============================================================================
+
+function _align64(v: u64): u64
+	return (v + 63) & 0xFFFFFFFFFFFFFFC0
+end
+
+function _map_spk_err(rc: i32): i32
+	if rc == spk.SPK_OK then return bt.OK end
+	if rc == spk.SPK_ERR_NO_SPACE then return bt.ERR_OOM end
+	if rc == spk.SPK_ERR_UNSUPPORTED then return bt.ERR_UNSUPPORTED end
+	if rc == spk.SPK_ERR_NOT_FOUND then return bt.ERR_IO end
+	return bt.ERR_INVALID
+end
+
+function _map_tex_err(rc: i64): i32
+	if rc == tex.OK then return bt.OK end
+	if rc == tex.ERR_NOSPC then return bt.ERR_OOM end
+	if rc == tex.ERR_NOENT then return bt.ERR_IO end
+	return bt.ERR_INVALID
+end
+
+// ============================================================================
+// 1. AssetPack / AssetMount Public API (SPK1 + SIDX)
+// ============================================================================
+
+export function pack_open_single_ex(p: *AssetPack, src: *PackSource, desc: *const PackOpenDesc): i32
+	if p == nil or src == nil or desc == nil or desc.buf == nil or desc.len == 0 then
+		return bt.ERR_INVALID
+	end
+	local stack_b3: [1872]u8
+	local sc: *u8 = &stack_b3[0]
+	local sc_cap: usize = spk.SPK_BLAKE3_CTX_BYTES
+	if desc.scratch ~= nil and desc.scratch_cap >= spk.SPK_BLAKE3_CTX_BYTES then
+		sc = desc.scratch
+		sc_cap = desc.scratch_cap as usize
+	end
+
+	local rc = spk.spk_validate(desc.buf, desc.len as usize, &src.arch, sc, sc_cap)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	src.buf = desc.buf
+	src.len = desc.len
+
+	local _z = smem.zero(p as *u8, sizeof(AssetPack))
+	p.sources      = src
+	p.source_count = 1
+	p.has_sidx     = 0
+	p.sidx_buf     = nil
+	p.sidx_len     = 0
+	return bt.OK
+end
+
+export function pack_open_single(p: *AssetPack, src: *PackSource, buf: *const u8, len: u64): i32
+	local desc: PackOpenDesc = {
+		buf         = buf,
+		len         = len,
+		scratch     = nil,
+		scratch_cap = 0
+	}
+	return pack_open_single_ex(p, src, &desc)
+end
+
+export function pack_open_sidx(p: *AssetPack, desc: *const SidxMountDesc): i32
+	if p == nil or desc == nil or desc.sources == nil or desc.source_count == 0 then
+		return bt.ERR_INVALID
+	end
+	if desc.sidx_buf == nil or desc.sidx_len == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local stack_b3: [1872]u8
+	local sc: *u8 = &stack_b3[0]
+	local sc_cap: usize = spk.SPK_BLAKE3_CTX_BYTES
+	if desc.scratch ~= nil and desc.scratch_cap >= spk.SPK_BLAKE3_CTX_BYTES then
+		sc = desc.scratch
+		sc_cap = desc.scratch_cap as usize
+	end
+
+	local _z = smem.zero(p as *u8, sizeof(AssetPack))
+	local rc = sidx.sidx_validate(desc.sidx_buf, desc.sidx_len as usize, &p.sidx_idx, sc, sc_cap)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	if desc.source_count < p.sidx_idx.hdr.pack_count then
+		return bt.ERR_INVALID
+	end
+
+	for i in 0 ..< desc.source_count do
+		local src = &desc.sources[i as usize]
+		if src.buf == nil or src.len == 0 then
+			return bt.ERR_INVALID
+		end
+		rc = spk.spk_validate(src.buf, src.len as usize, &src.arch, sc, sc_cap)
+		if rc ~= spk.SPK_OK then
+			return _map_spk_err(rc)
+		end
+	end
+
+	p.sources      = desc.sources
+	p.source_count = desc.source_count
+	p.has_sidx     = 1
+	p.sidx_buf     = desc.sidx_buf
+	p.sidx_len     = desc.sidx_len
+	return bt.OK
+end
+
+export function pack_find_path(p: *const AssetPack, path: *const u8, path_len: u32, out_loc: *PackLoc): i32
+	if p == nil or p.sources == nil or p.source_count == 0 or path == nil or path_len == 0 or out_loc == nil then
+		return bt.ERR_INVALID
+	end
+
+	local pack_idx: u32 = 0
+	local dir_idx: u32 = 0
+	local found: u32 = 0
+
+	if p.has_sidx ~= 0 then
+		local se: sidx.SidxEntry
+		local rc = sidx.sidx_find(&p.sidx_idx, path, path_len as usize, &se)
+		if rc ~= spk.SPK_OK then
+			return _map_spk_err(rc)
+		end
+		if se.pack_index >= p.source_count then
+			return bt.ERR_INVALID
+		end
+		pack_idx = se.pack_index
+		dir_idx  = se.dir_index
+		found    = 1
+	else
+		local i: u32 = p.source_count
+		while i > 0 do
+			i = i - 1
+			local di: u32 = 0
+			local rc = spk.spk_find(&p.sources[i as usize].arch, path, path_len as usize, &di)
+			if rc == spk.SPK_OK then
+				pack_idx = i
+				dir_idx  = di
+				found    = 1
+				break
+			end
+		end
+	end
+
+	if found == 0 then
+		return bt.ERR_IO
+	end
+
+	local arch = &p.sources[pack_idx as usize].arch
+	local de: spk.SpkDirEntry
+	local rc = spk.spk_get_dir(arch, dir_idx, &de)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+	if (de.flags & spk.SPK_DIR_F_TOMBSTONE) ~= 0 or de.blob_index == spk.SPK_TOMBSTONE_BLOB_INDEX then
+		return bt.ERR_IO
+	end
+
+	local be: spk.SpkBlobEntry
+	rc = spk.spk_get_blob(arch, de.blob_index, &be)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	// Transparent cross-pack resolution for SPK_BLOB_F_EXTERNAL BLAKE3 references
+	if (be.flags & spk.SPK_BLOB_F_EXTERNAL) ~= 0 then
+		local rloc: PackLoc
+		local rrc = pack_find_blake3(p, (&be.blake3_256[0]) as *const u8, &rloc)
+		if rrc ~= bt.OK then
+			return rrc
+		end
+		if rloc.logical_bytes ~= be.logical_bytes then
+			return bt.ERR_INVALID
+		end
+		out_loc.* = rloc
+		return bt.OK
+	end
+
+	out_loc.* = {
+		pack_idx      = pack_idx,
+		dir_idx       = dir_idx,
+		blob_idx      = de.blob_index,
+		comp_kind     = be.codec as u32,
+		logical_bytes = be.logical_bytes
+	}
+	return bt.OK
+end
+
+export function pack_find_blake3(p: *const AssetPack, hash32: *const u8, out_loc: *PackLoc): i32
+	if p == nil or p.sources == nil or p.source_count == 0 or hash32 == nil or out_loc == nil then
+		return bt.ERR_INVALID
+	end
+
+	local i: u32 = p.source_count
+	while i > 0 do
+		i = i - 1
+		local arch = &p.sources[i as usize].arch
+		local blob_idx: u32 = 0
+		local rc = spk.spk_find_blob_by_blake3(arch, hash32, &blob_idx)
+		if rc == spk.SPK_OK then
+			local be: spk.SpkBlobEntry
+			rc = spk.spk_get_blob(arch, blob_idx, &be)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+			out_loc.* = {
+				pack_idx      = i,
+				dir_idx       = PACK_DIR_NONE,
+				blob_idx      = blob_idx,
+				comp_kind     = be.codec as u32,
+				logical_bytes = be.logical_bytes
+			}
+			return bt.OK
+		end
+	end
+
+	return bt.ERR_IO
+end
+
+export function pack_slice_or_read(p: *const AssetPack, loc: *const PackLoc, req: *PackReadReq): i32
+	if p == nil or p.sources == nil or loc == nil or req == nil then
+		return bt.ERR_INVALID
+	end
+	if loc.pack_idx >= p.source_count then
+		return bt.ERR_INVALID
+	end
+	if req.off > loc.logical_bytes then
+		return bt.ERR_INVALID
+	end
+
+	local read_len: u64 = req.len
+	if read_len == 0 then
+		read_len = loc.logical_bytes - req.off
+	elseif read_len > (loc.logical_bytes - req.off) then
+		return bt.ERR_INVALID
+	end
+
+	local arch = &p.sources[loc.pack_idx as usize].arch
+
+	// Zero-copy slice path when uncompressed (SPK_COMP_NONE)
+	if loc.comp_kind == spk.SPK_COMP_NONE then
+		local base_ptr: *const u8 = nil
+		local base_len: usize = 0
+		if loc.dir_idx ~= PACK_DIR_NONE then
+			local rc = spk.spk_slice_raw(arch, loc.dir_idx, &base_ptr, &base_len)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+		else
+			local be: spk.SpkBlobEntry
+			local rc = spk.spk_get_blob(arch, loc.blob_idx, &be)
+			if rc ~= spk.SPK_OK then
+				return _map_spk_err(rc)
+			end
+			base_ptr = ((arch.data as usize) + (be.payload_off as usize)) as *const u8
+			base_len = be.logical_bytes as usize
+		end
+
+		if req.off > (base_len as u64) or read_len > ((base_len as u64) - req.off) then
+			return bt.ERR_INVALID
+		end
+
+		local slice_ptr = ((base_ptr as usize) + (req.off as usize)) as *const u8
+		if req.out_ptr ~= nil then
+			req.out_ptr.* = slice_ptr
+		elseif req.dst ~= nil then
+			if req.dst_cap < read_len then
+				return bt.ERR_OOM
+			end
+			if read_len > 0 then
+				local _c = smem.copy(req.dst, slice_ptr, read_len as usize)
+			end
+		end
+		if req.out_len ~= nil then
+			req.out_len.* = read_len
+		end
+		return bt.OK
+	end
+
+	// Seekable compressed read path (LZ4 / ZSTD / Corphish) via O(1) blob_idx
+	if req.dst == nil or req.dst_cap < read_len then
+		return bt.ERR_OOM
+	end
+
+	local rr: spk.SpkReadRange = {
+		dir_idx     = loc.dir_idx,
+		_pad0       = 0,
+		off         = req.off,
+		dst         = req.dst,
+		len         = read_len as usize,
+		scratch     = req.scratch,
+		scratch_cap = req.scratch_cap as usize
+	}
+	local rc = spk.spk_read_blob_range(arch, loc.blob_idx, &rr)
+	if rc ~= spk.SPK_OK then
+		return _map_spk_err(rc)
+	end
+
+	if req.out_ptr ~= nil then
+		req.out_ptr.* = req.dst as *const u8
+	end
+	if req.out_len ~= nil then
+		req.out_len.* = read_len
+	end
+	return bt.OK
+end
+
+// ============================================================================
+// 2. First-Class TEX1 GPU/CPU Texture Upload (Native + Auto Block Decode)
+// ============================================================================
+
+function _resolve_tex_format(px_fmt: u16, cs: u8, has_bcn: bool, has_astc: bool, out: *TexFmtMap)
+	local srgb: bool = (cs == tex.TEX_CS_SRGB)
+	out.* = { ..0 }
+
+	if px_fmt == tex.TEX_FMT_RGBA8 then
+		if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+		out.elem_bytes = 4
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_RGBA16F then
+		out.bt_fmt = bt.FMT_RGBA16F
+		out.elem_bytes = 8
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_RGBA8_SNORM then
+		out.bt_fmt = bt.FMT_RGBA8_SNORM
+		out.elem_bytes = 4
+		out.ok = 1
+	elseif px_fmt == tex.TEX_FMT_BC1 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 8
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC1_SRGB else out.bt_fmt = bt.FMT_BC1 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC3 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC3_SRGB else out.bt_fmt = bt.FMT_BC3 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC4 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 8
+		out.ok = 1
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC4
+		else
+			out.bt_fmt = bt.FMT_R8
+			out.needs_sw_decode = 1
+			out.is_bc4_r8 = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC5 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC5
+		else
+			out.bt_fmt = bt.FMT_RGBA8
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC6H_UF16 then
+		if has_bcn then
+			out.bt_fmt = bt.FMT_BC6H_UF16
+			out.is_block4x4 = 1
+			out.elem_bytes = 16
+			out.ok = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_BC7 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_bcn then
+			if srgb then out.bt_fmt = bt.FMT_BC7_SRGB else out.bt_fmt = bt.FMT_BC7 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	elseif px_fmt == tex.TEX_FMT_ASTC_4X4 then
+		out.is_block4x4 = 1
+		out.elem_bytes = 16
+		out.ok = 1
+		if has_astc then
+			if srgb then out.bt_fmt = bt.FMT_ASTC_4X4_SRGB else out.bt_fmt = bt.FMT_ASTC_4X4 end
+		else
+			if srgb then out.bt_fmt = bt.FMT_RGBA8_SRGB else out.bt_fmt = bt.FMT_RGBA8 end
+			out.needs_sw_decode = 1
+		end
+	end
+end
+
+export function tex_load_memory(desc: *const TexUploadDesc): i32
+	if desc == nil or desc.dev == nil or desc.tex_buf == nil or desc.tex_len == 0 or desc.out_tex == nil then
+		return bt.ERR_INVALID
+	end
+
+	local hdr: tex.TexHeader
+	local trc = tex.open_header(desc.tex_buf, desc.tex_len as usize, &hdr)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+	if desc.out_hdr ~= nil then
+		desc.out_hdr.* = hdr
+	end
+	if hdr.mip_count == 0 then
+		return bt.ERR_INVALID
+	end
+
+	local load_all: bool = (desc.mip_level == TEX_MIP_ALL and hdr.mip_count > 1)
+	local mip: u8 = 0
+	if desc.mip_level == TEX_MIP_ALL then
+		mip = 0
+	elseif desc.mip_level == TEX_MIP_TAIL then
+		mip = hdr.mip_count - 1
+	else
+		if desc.mip_level >= (hdr.mip_count as u32) then
+			return bt.ERR_INVALID
+		end
+		mip = desc.mip_level as u8
+	end
+
+	local mdesc: tex.TexMipDesc
+	trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mip, &mdesc)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+
+	local layout: tex.TexMipLayout
+	trc = tex.mip_layout_hdr(&hdr, mip, &layout)
+	if trc ~= tex.OK then
+		return _map_tex_err(trc)
+	end
+
+	local caps: bt.Caps = { ..0 }
+	local has_bcn: bool = false
+	local has_astc: bool = false
+	if bf.caps(desc.dev, &caps) == bt.OK then
+		has_bcn  = (caps.flags & bt.CAP_BCN) ~= 0
+		has_astc = (caps.flags & bt.CAP_ASTC) ~= 0
+	end
+
+	local fmap: TexFmtMap
+	_resolve_tex_format(hdr.pixel_format, hdr.color_space, has_bcn, has_astc, &fmap)
+	if fmap.ok == 0 then
+		return bt.ERR_UNSUPPORTED
+	end
+
+	local mem_flags: u32 = desc.mem_flags
+	if mem_flags == 0 then
+		mem_flags = bt.MEM_UPLOAD | bt.MEM_GPU
+	end
+	local wrap_mode: u32 = 1
+	if hdr.wrap_u == tex.TEX_WRAP_REPEAT then
+		wrap_mode = 0
+	end
+
+	local alloc_mips: u32 = 1
+	local alloc_flt: u32 = 1
+	if load_all then
+		alloc_mips = hdr.mip_count as u32
+		alloc_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
+	end
+
+	local td: bt.TextureDesc = {
+		width      = layout.width,
+		height     = layout.height,
+		depth      = 1,
+		mip_levels = alloc_mips,
+		format     = fmap.bt_fmt,
+		mem        = mem_flags,
+		filter     = alloc_flt,
+		wrap       = wrap_mode,
+		slab       = 0,
+		arena      = 0
+	}
+	local rc = bf.new_texture(desc.dev, &td, desc.out_tex)
+	if rc ~= bt.OK then
+		return rc
+	end
+	if desc.out_tex.cpu_va == 0 then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return bt.ERR_UNSUPPORTED
+	end
+
+	// Full mip-chain streaming path (`TEX_MIP_ALL`): decode & upload EVERY mip 0..hdr.mip_count-1
+	// via portable `bf.upload_tex_mip` (native SW_4KB_S on AMD, linear 16B/64B on CPU/Metal/Adreno!).
+	if load_all then
+		local dec_need_all: u64 = 0
+		for mz in 0 ..< (hdr.mip_count as u32) do
+			local mdz: tex.TexMipDesc
+			if tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mz as u8, &mdz) == tex.OK then
+				if mdz.compression == tex.TEX_COMP_ZSTD then
+					local zn: u64 = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+					if zn > dec_need_all then dec_need_all = zn end
+				elseif mdz.compression == tex.TEX_COMP_CORPHISH then
+					local cn: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdz) as u64
+					if cn == 0 then
+						bf.free_texture(desc.dev, desc.out_tex)
+						return bt.ERR_INVALID
+					end
+					local cna: u64 = _align64(cn)
+					if cna > dec_need_all then dec_need_all = cna end
+				end
+			end
+		end
+		local raw_need_all: u64 = _align64(layout.total_bytes as u64)
+		local rgba_need_all: u64 = 0
+		if fmap.needs_sw_decode ~= 0 then
+			rgba_need_all = _align64((layout.width as u64) * (layout.height as u64) * 4)
+		end
+		if desc.scratch == nil or desc.scratch_cap < (raw_need_all + rgba_need_all + dec_need_all) then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return bt.ERR_OOM
+		end
+		local raw_p: *u8 = desc.scratch
+		local rgba_p: *u8 = ((desc.scratch as usize) + (raw_need_all as usize)) as *u8
+		local dec_p: *u8 = nil
+		if dec_need_all > 0 then
+			dec_p = ((desc.scratch as usize) + ((raw_need_all + rgba_need_all) as usize)) as *u8
+		end
+
+		for mi in 0 ..< (hdr.mip_count as u32) do
+			local md: tex.TexMipDesc
+			trc = tex.get_mip_desc(desc.tex_buf, desc.tex_len as usize, &hdr, mi as u8, &md)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+			local ml: tex.TexMipLayout
+			trc = tex.mip_layout_hdr(&hdr, mi as u8, &ml)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+			local dreq_m: tex.TexDecodeMipReq = {
+				buf         = desc.tex_buf,
+				len         = desc.tex_len as usize,
+				desc        = &md,
+				dst         = raw_p,
+				dst_cap     = ml.total_bytes as usize,
+				scratch     = dec_p,
+				scratch_cap = dec_need_all as usize
+			}
+			trc = tex.decode_mip_ex(&dreq_m)
+			if trc ~= tex.OK then
+				bf.free_texture(desc.dev, desc.out_tex)
+				return _map_tex_err(trc)
+			end
+
+			if fmap.needs_sw_decode == 0 then
+				local up: bt.TexMipUpload = {
+					src_ptr      = raw_p as u64,
+					src_pitch    = ml.row_pitch_bytes,
+					mip_level    = mi,
+					dst_override = 0
+				}
+				rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up)
+				if rc ~= bt.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return rc
+				end
+			else
+				local bx_c: u64 = ((ml.width + 3) >> 2) as u64
+				local by_c: u64 = ((ml.height + 3) >> 2) as u64
+				local pk_row: u64 = bx_c * (fmap.elem_bytes as u64)
+				local sp_m: u64 = ml.row_pitch_bytes as u64
+				if sp_m > pk_row then
+					for by in 1 ..< by_c do
+						local drw = ((raw_p as usize) + ((by * pk_row) as usize)) as *u8
+						local srw = ((raw_p as usize) + ((by * sp_m) as usize)) as *const u8
+						local _c = smem.copy(drw, srw, pk_row as usize)
+					end
+				end
+				local m_rgba_bytes: u64 = (ml.width as u64) * (ml.height as u64) * 4
+				local brq: tcodec.TexBlockDecodeReq = {
+					blocks     = raw_p as *const u8,
+					blocks_len = (by_c * pk_row) as usize,
+					dst_rgba   = rgba_p,
+					dst_cap    = m_rgba_bytes as usize,
+					width      = ml.width,
+					height     = ml.height,
+					fmt        = hdr.pixel_format,
+					_pad0      = 0,
+					_pad1      = 0
+				}
+				trc = tcodec.decode_blocks(&brq)
+				if trc ~= tex.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return _map_tex_err(trc)
+				end
+				if fmap.is_bc4_r8 ~= 0 then
+					local npx: usize = (ml.width as usize) * (ml.height as usize)
+					for p in 0 ..< npx do
+						rgba_p[p] = rgba_p[p * 4]
+					end
+					local up_r8: bt.TexMipUpload = {
+						src_ptr      = rgba_p as u64,
+						src_pitch    = ml.width,
+						mip_level    = mi,
+						dst_override = 0
+					}
+					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_r8)
+				else
+					local up_rgba: bt.TexMipUpload = {
+						src_ptr      = rgba_p as u64,
+						src_pitch    = ml.width * 4,
+						mip_level    = mi,
+						dst_override = 0
+					}
+					rc = bf.upload_tex_mip(desc.dev, desc.out_tex, &up_rgba)
+				end
+				if rc ~= bt.OK then
+					bf.free_texture(desc.dev, desc.out_tex)
+					return rc
+				end
+			end
+		end
+		return bt.OK
+	end
+
+	// Partition caller scratch: [mip_raw (aligned 64B)] [rgba_tmp (if sw decode)] [dec_scratch (if ZSTD/CORPHISH)]
+	local raw_need: u64 = _align64(layout.total_bytes as u64)
+	local dec_need: u64 = 0
+	if mdesc.compression == tex.TEX_COMP_ZSTD then
+		dec_need = _align64(tex.TEX_ZSTD_DEC_SCRATCH_BYTES as u64)
+	elseif mdesc.compression == tex.TEX_COMP_CORPHISH then
+		local cn1: u64 = tex.tex_corphish_dec_scratch(desc.tex_buf, desc.tex_len as usize, &mdesc) as u64
+		if cn1 == 0 then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return bt.ERR_INVALID
+		end
+		dec_need = _align64(cn1)
+	end
+	local rgba_bytes: u64 = (layout.width as u64) * (layout.height as u64) * 4
+	local rgba_need: u64 = 0
+	if fmap.needs_sw_decode ~= 0 then
+		rgba_need = _align64(rgba_bytes)
+	end
+
+	// Fast zero-scratch native path if uncompressed/LZ4 and driver pitch == TEX1 row_pitch
+	if fmap.needs_sw_decode == 0 and dec_need == 0 and desc.out_tex.pitch == layout.row_pitch_bytes and (desc.scratch == nil or desc.scratch_cap < raw_need) then
+		local dst_ptr = desc.out_tex.cpu_va as *u8
+		trc = tex.decode_mip(desc.tex_buf, desc.tex_len as usize, &mdesc, dst_ptr, layout.total_bytes as usize, nil)
+		if trc ~= tex.OK then
+			bf.free_texture(desc.dev, desc.out_tex)
+			return _map_tex_err(trc)
+		end
+		return bt.OK
+	end
+
+	local total_scratch: u64 = raw_need + rgba_need + dec_need
+	if desc.scratch == nil or desc.scratch_cap < total_scratch then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return bt.ERR_OOM
+	end
+
+	local raw_ptr: *u8 = desc.scratch
+	local rgba_ptr: *u8 = ((desc.scratch as usize) + (raw_need as usize)) as *u8
+	local dec_ptr: *u8 = nil
+	if dec_need > 0 then
+		dec_ptr = ((desc.scratch as usize) + ((raw_need + rgba_need) as usize)) as *u8
+	end
+
+	// Decode mip (handles NONE / LZ4 / ZSTD / CORPHISH + verifies mip_crc32c!)
+	local dreq_s: tex.TexDecodeMipReq = {
+		buf         = desc.tex_buf,
+		len         = desc.tex_len as usize,
+		desc        = &mdesc,
+		dst         = raw_ptr,
+		dst_cap     = layout.total_bytes as usize,
+		scratch     = dec_ptr,
+		scratch_cap = dec_need as usize
+	}
+	trc = tex.decode_mip_ex(&dreq_s)
+	if trc ~= tex.OK then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return _map_tex_err(trc)
+	end
+
+	local dst_base: usize = desc.out_tex.cpu_va as usize
+	local dst_pitch: u64 = desc.out_tex.pitch as u64
+	local src_pitch: u64 = layout.row_pitch_bytes as u64
+
+	if fmap.needs_sw_decode == 0 then
+		// Native GPU / CPU upload path
+		local row_count: u64 = layout.height as u64
+		local copy_row: u64 = (layout.width as u64) * (fmap.elem_bytes as u64)
+		if fmap.is_block4x4 ~= 0 then
+			row_count = ((layout.height + 3) >> 2) as u64
+			copy_row  = (((layout.width + 3) >> 2) as u64) * (fmap.elem_bytes as u64)
+		end
+		if copy_row > src_pitch then copy_row = src_pitch end
+		if copy_row > dst_pitch then copy_row = dst_pitch end
+
+		if dst_pitch == src_pitch then
+			local _c = smem.copy(dst_base as *u8, raw_ptr as *const u8, (row_count * src_pitch) as usize)
+		else
+			for y in 0 ..< row_count do
+				local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+				local srow = ((raw_ptr as usize) + ((y * src_pitch) as usize)) as *const u8
+				local _c = smem.copy(drow, srow, copy_row as usize)
+			end
+		end
+		return bt.OK
+	end
+
+	// Automatic Transparent Block Decode Path (BC1/BC3/BC4/BC5/BC7/ASTC_4X4 -> RGBA8 / RGBA8_SRGB / R8)
+	local bx_cnt: u64 = ((layout.width + 3) >> 2) as u64
+	local by_cnt: u64 = ((layout.height + 3) >> 2) as u64
+	local packed_row: u64 = bx_cnt * (fmap.elem_bytes as u64)
+	if src_pitch > packed_row then
+		// Compact 64B-aligned TEX1 block rows in-place for tightly packed tex_codec input
+		for by in 1 ..< by_cnt do
+			local drow = ((raw_ptr as usize) + ((by * packed_row) as usize)) as *u8
+			local srow = ((raw_ptr as usize) + ((by * src_pitch) as usize)) as *const u8
+			local _c = smem.copy(drow, srow, packed_row as usize)
+		end
+	end
+
+	local breq: tcodec.TexBlockDecodeReq = {
+		blocks     = raw_ptr as *const u8,
+		blocks_len = (by_cnt * packed_row) as usize,
+		dst_rgba   = rgba_ptr,
+		dst_cap    = rgba_bytes as usize,
+		width      = layout.width,
+		height     = layout.height,
+		fmt        = hdr.pixel_format,
+		_pad0      = 0,
+		_pad1      = 0
+	}
+	trc = tcodec.decode_blocks(&breq)
+	if trc ~= tex.OK then
+		bf.free_texture(desc.dev, desc.out_tex)
+		return _map_tex_err(trc)
+	end
+
+	if fmap.is_bc4_r8 ~= 0 then
+		// Extract R channel from decoded RGBA8 into bt.FMT_R8
+		local w64: u64 = layout.width as u64
+		for y in 0 ..< (layout.height as u64) do
+			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+			local srow = ((rgba_ptr as usize) + ((y * w64 * 4) as usize)) as *const u8
+			for x in 0 ..< w64 do
+				drow[x as usize] = srow[(x * 4) as usize]
+			end
+		end
+		return bt.OK
+	end
+
+	local rgba_row: u64 = (layout.width as u64) * 4
+	if dst_pitch == rgba_row then
+		local _c = smem.copy(dst_base as *u8, rgba_ptr as *const u8, rgba_bytes as usize)
+	else
+		local copy_bytes = rgba_row
+		if copy_bytes > dst_pitch then copy_bytes = dst_pitch end
+		for y in 0 ..< (layout.height as u64) do
+			local drow = (dst_base + ((y * dst_pitch) as usize)) as *u8
+			local srow = ((rgba_ptr as usize) + ((y * rgba_row) as usize)) as *const u8
+			local _c = smem.copy(drow, srow, copy_bytes as usize)
+		end
+	end
+	return bt.OK
+end
+
+export function pack_load_tex(p: *const AssetPack, desc: *const PackTexLoadDesc): i32
+	if p == nil or desc == nil or desc.dev == nil or desc.key_ptr == nil or desc.out_tex == nil then
+		return bt.ERR_INVALID
+	end
+
+	local loc: PackLoc
+	local rc: i32 = bt.ERR_INVALID
+	if desc.key_kind == PACK_TEX_BY_PATH then
+		rc = pack_find_path(p, desc.key_ptr, desc.key_len, &loc)
+	elseif desc.key_kind == PACK_TEX_BY_BLAKE3 then
+		rc = pack_find_blake3(p, desc.key_ptr, &loc)
+	else
+		return bt.ERR_INVALID
+	end
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local tex_ptr: *const u8 = nil
+	local tex_len: u64 = 0
+	local work_sc: *u8 = desc.scratch
+	local work_cap: u64 = desc.scratch_cap
+
+	if loc.comp_kind == spk.SPK_COMP_NONE then
+		// True zero-copy slice from SPK1; entire scratch remains free for TEX1 mip/block decode
+		local rreq: PackReadReq = {
+			off         = 0,
+			len         = 0,
+			dst         = nil,
+			dst_cap     = 0,
+			scratch     = nil,
+			scratch_cap = 0,
+			out_ptr     = &tex_ptr,
+			out_len     = &tex_len
+		}
+		rc = pack_slice_or_read(p, &loc, &rreq)
+		if rc ~= bt.OK then return rc end
+	else
+		// Compressed SPK1 blob: carve aligned tex_buf from front of caller scratch
+		local need_buf: u64 = _align64(loc.logical_bytes)
+		if need_buf < loc.logical_bytes or desc.scratch == nil or desc.scratch_cap < need_buf then
+			return bt.ERR_OOM
+		end
+		local dst_buf: *u8 = desc.scratch
+		work_sc  = ((desc.scratch as usize) + (need_buf as usize)) as *u8
+		work_cap = desc.scratch_cap - need_buf
+		local rreq: PackReadReq = {
+			off         = 0,
+			len         = loc.logical_bytes,
+			dst         = dst_buf,
+			dst_cap     = need_buf,
+			scratch     = work_sc,
+			scratch_cap = work_cap,
+			out_ptr     = &tex_ptr,
+			out_len     = &tex_len
+		}
+		rc = pack_slice_or_read(p, &loc, &rreq)
+		if rc ~= bt.OK then return rc end
+	end
+
+	local udesc: TexUploadDesc = {
+		dev         = desc.dev,
+		tex_buf     = tex_ptr,
+		tex_len     = tex_len,
+		mip_level   = desc.mip_level,
+		mem_flags   = desc.mem_flags,
+		scratch     = work_sc,
+		scratch_cap = work_cap,
+		out_tex     = desc.out_tex,
+		out_hdr     = desc.out_hdr
+	}
+	return tex_load_memory(&udesc)
+end
+
+// ============================================================================
+// 2b. Content-Addressed Persistent GPU Texture Residency Cache (BLAKE3-256)
+// ============================================================================
+
+export function pack_tex_cache_init(c: *TexResidencyCache, entries: *TexResidencyEntry, cap: u32): i32
+	if c == nil or entries == nil or cap == 0 then
+		return bt.ERR_INVALID
+	end
+	local _z = smem.zero(entries as *u8, (cap as usize) * sizeof(TexResidencyEntry))
+	c.entries = entries
+	c.cap     = cap
+	c.count   = 0
+	c.epoch   = 1
+	c._pad0   = 0
+	return bt.OK
+end
+
+export function pack_tex_cache_advance_epoch(c: *TexResidencyCache): u32
+	if c == nil then return 0 end
+	c.epoch = c.epoch + 1
+	return c.epoch
+end
+
+export function pack_tex_cache_release(c: *TexResidencyCache, slot: u32): i32
+	if c == nil or c.entries == nil or slot >= c.cap then
+		return bt.ERR_INVALID
+	end
+	local e = &c.entries[slot as usize]
+	if e.state == 0 then
+		return bt.ERR_INVALID
+	end
+	if e.refcount > 0 then
+		e.refcount = e.refcount - 1
+	end
+	return bt.OK
+end
+
+export function pack_tex_cache_evict_unused(c: *TexResidencyCache, dev: *bt.Device, min_epoch: u32): u32
+	if c == nil or c.entries == nil or dev == nil then return 0 end
+	local evicted: u32 = 0
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 and e.refcount == 0 and e.last_epoch < min_epoch then
+			local _f = bf.free_texture(dev, &e.tex)
+			local _z = smem.zero(e as *u8, sizeof(TexResidencyEntry))
+			if c.count > 0 then c.count = c.count - 1 end
+			evicted = evicted + 1
+		end
+		i = i + 1
+	end
+	return evicted
+end
+
+export function pack_tex_cache_destroy(c: *TexResidencyCache, dev: *bt.Device)
+	if c == nil or c.entries == nil or dev == nil then return end
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 then
+			local _f = bf.free_texture(dev, &e.tex)
+			local _z = smem.zero(e as *u8, sizeof(TexResidencyEntry))
+		end
+		i = i + 1
+	end
+	c.count = 0
+end
+
+export function pack_tex_cache_acquire(c: *TexResidencyCache, desc: *const TexCacheAcquireDesc): i32
+	if c == nil or c.entries == nil or c.cap == 0 or desc == nil or desc.dev == nil or desc.pack == nil or desc.key_ptr == nil or desc.out_slot == nil then
+		return bt.ERR_INVALID
+	end
+
+	// 1. Resolve key -> resident PackLoc + canonical 32-byte BLAKE3-256 content hash
+	local loc: PackLoc
+	local rc: i32 = bt.ERR_INVALID
+	if desc.key_kind == PACK_TEX_BY_PATH then
+		rc = pack_find_path(desc.pack, desc.key_ptr, desc.key_len, &loc)
+	elseif desc.key_kind == PACK_TEX_BY_BLAKE3 then
+		rc = pack_find_blake3(desc.pack, desc.key_ptr, &loc)
+	else
+		return bt.ERR_INVALID
+	end
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local arch = &desc.pack.sources[loc.pack_idx as usize].arch
+	local be: spk.SpkBlobEntry
+	local brc = spk.spk_get_blob(arch, loc.blob_idx, &be)
+	if brc ~= spk.SPK_OK then
+		return _map_spk_err(brc)
+	end
+
+	// 2. Fast O(N) scan for already-resident BLAKE3-256 GPU texture (shared across meshes & zones!)
+	local free_slot: u32 = PACK_DIR_NONE
+	local lru_slot: u32 = PACK_DIR_NONE
+	local lru_epoch: u32 = 0xFFFFFFFF
+	local i: u32 = 0
+	while i < c.cap do
+		local e = &c.entries[i as usize]
+		if e.state ~= 0 then
+			if smem.eq((&e.blake3_256[0]) as *const u8, (&be.blake3_256[0]) as *const u8, 32) then
+				e.refcount   = e.refcount + 1
+				e.last_epoch = c.epoch
+				desc.out_slot.* = i
+				return bt.OK
+			end
+			if e.refcount == 0 and e.last_epoch < lru_epoch then
+				lru_epoch = e.last_epoch
+				lru_slot  = i
+			end
+		elseif free_slot == PACK_DIR_NONE then
+			free_slot = i
+		end
+		i = i + 1
+	end
+
+	// 3. Allocate empty slot or evict oldest unused (refcount == 0) LRU slot
+	local dst_slot: u32 = free_slot
+	if dst_slot == PACK_DIR_NONE then
+		if lru_slot == PACK_DIR_NONE then
+			return bt.ERR_OOM
+		end
+		local ev = &c.entries[lru_slot as usize]
+		local _f = bf.free_texture(desc.dev, &ev.tex)
+		local _z = smem.zero(ev as *u8, sizeof(TexResidencyEntry))
+		if c.count > 0 then c.count = c.count - 1 end
+		dst_slot = lru_slot
+	end
+
+	// 4. Load & upload directly to GPU (BCn + independent per-mip Corphish/ZSTD/LZ4!)
+	local ent = &c.entries[dst_slot as usize]
+	local ldesc: PackTexLoadDesc = {
+		dev         = desc.dev,
+		key_kind    = PACK_TEX_BY_BLAKE3,
+		key_len     = 32,
+		key_ptr     = (&be.blake3_256[0]) as *const u8,
+		mip_level   = desc.mip_level,
+		mem_flags   = desc.mem_flags,
+		scratch     = desc.scratch,
+		scratch_cap = desc.scratch_cap,
+		out_tex     = &ent.tex,
+		out_hdr     = &ent.hdr
+	}
+	rc = pack_load_tex(desc.pack, &ldesc)
+	if rc ~= bt.OK then
+		return rc
+	end
+
+	local _cp = smem.copy((&ent.blake3_256[0]) as *u8, (&be.blake3_256[0]) as *const u8, 32)
+	ent.refcount   = 1
+	ent.last_epoch = c.epoch
+	ent.state      = 1
+	c.count        = c.count + 1
+	desc.out_slot.* = dst_slot
+	return bt.OK
+end
+
+end

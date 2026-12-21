@@ -27,7 +27,7 @@ import "std/bifrost/bifrost.asm" as bf
 import "std/bifrost/auto.asm" as bfa
 import "std/bifrost/scene.asm" as sc
 import "std/bifrost/ergo_assets.asm" as ast
-import "std/bifrost/ergo_pack.asm" as epack
+import "std/bifrost/ergo_pack_tex.asm" as epack
 
 export struct MipShaders
 	vs: bt.Program
