@@ -23,14 +23,7 @@ MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
 	../milotic \
 	$(HOME)/Projects/milotic \
 	$(HOME)/projects/milotic)))
-_VEX_LOCAL := $(firstword $(abspath $(wildcard \
-	../vex \
-	../ruby/user/vex \
-	$(HOME)/Projects/vex \
-	$(HOME)/projects/vex)))
-VEX_DIR ?= $(_VEX_LOCAL)
-MILOTIC_INC := $(MILOTIC_DIR)/build/inc
-MILOTIC_INC_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-inc,)
+MILOTIC_GEN_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-gen,)
 STUDIO_DIR := tools/defogger/studio
 DEFOGGER_STUDIO_BIN ?= defogger-studio
 DEFOGGER_STUDIO_ABI ?= $(HOST_ABI)
@@ -116,23 +109,23 @@ advise-defogger-wb:
 
 # ---- Optional Defogger Studio (Milotic native GUI: Hydro + Sapphire + Milotic) ----
 
-.PHONY: defogger-studio-milotic-inc
-defogger-studio-milotic-inc:
+.PHONY: defogger-studio-milotic-gen
+defogger-studio-milotic-gen:
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	$(MAKE) -C $(MILOTIC_DIR) build/inc VEX_DIR=$(VEX_DIR)
+	$(MAKE) -C $(MILOTIC_DIR) SAPPHIRE=$(CURDIR)/$(SAPPHIRE) HYDRO=$(CURDIR)/$(HYDRO) hydro host/sys_fonts.asm
 
-$(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_INC_DEP)
+$(DEFOGGER_STUDIO_CFG_ASM): $(STUDIO_DIR)/cfg_render.hydro $(HYDRO) | $(MILOTIC_GEN_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
+	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
 
-$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm $(HYDRO) | $(MILOTIC_INC_DEP)
+$(DEFOGGER_STUDIO_ASM): $(STUDIO_DIR)/studio.hydro $(DEFOGGER_STUDIO_CFG_ASM) tools/defogger/wb/config.asm $(HYDRO) | $(MILOTIC_GEN_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
-	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $< -o $@
+	nice -n 10 $(HYDRO) compile --reproducible -I $(MILOTIC_DIR) $< -o $@
 
-$(DEFOGGER_STUDIO_BIN): $(STUDIO_DIR)/main.asm $(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM) $(STUDIO_DIR)/app.uiml $(STUDIO_DIR)/app.css $(SAPPHIRE) | $(MILOTIC_INC_DEP)
+$(DEFOGGER_STUDIO_BIN): $(STUDIO_DIR)/main.asm $(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM) $(STUDIO_DIR)/app.uiml $(STUDIO_DIR)/app.css $(SAPPHIRE) | $(MILOTIC_GEN_DEP)
 	@test -n "$(MILOTIC_DIR)" || (echo "[FAIL] milotic not found (set MILOTIC_DIR=/path/to/milotic)" >&2; exit 1)
 	@mkdir -p $(dir $(DEFOGGER_STUDIO_DEP))
-	nice -n 10 $(SAPPHIRE) build --opt safe --prune --target $(DEFOGGER_STUDIO_ABI) --deps $(DEFOGGER_STUDIO_DEP) -I $(MILOTIC_DIR) -I $(MILOTIC_INC) $(STUDIO_DIR)/main.asm -o $(DEFOGGER_STUDIO_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --prune --target $(DEFOGGER_STUDIO_ABI) --deps $(DEFOGGER_STUDIO_DEP) -I $(MILOTIC_DIR) $(STUDIO_DIR)/main.asm -o $(DEFOGGER_STUDIO_BIN)
 	chmod +x $(DEFOGGER_STUDIO_BIN)
 
 ifneq ($(DEFOGGER_STUDIO_BIN),defogger-studio)
