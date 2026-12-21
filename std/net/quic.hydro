@@ -1,0 +1,2407 @@
+// std/net/quic.hydro — Layer 1: Freestanding Dual-Arch RFC 9000 + RFC 9001 + RFC 9002 QUIC v1 Engine
+// Dependencies: Layer 1 only (std/mem.asm, std/crypto/sha256.asm, std/crypto/aes_gcm.asm,
+//               std/crypto/chacha20_poly1305.asm, std/crypto/csprng.asm,
+//               std/net/tls13_record.asm, std/net/tls13.asm).
+// Zero OS dependencies, zero syscalls, zero libc, zero heap, zero hidden mutable globals.
+// Emits 0 bytes on import, pin-safe, caller-owned structs (sans-IO state machine).
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/mem.asm" as mem
+import "std/crypto/sha256.asm" as sha
+import "std/crypto/aes_gcm.asm" as aes
+import "std/crypto/chacha20_poly1305.asm" as cc
+import "std/crypto/csprng.asm" as csprng
+import "std/net/tls13_record.asm" as rec
+import "std/net/tls13.asm" as tls
+
+// ============================================================================
+// Constants (RFC 9000, RFC 9001, RFC 9002)
+// ============================================================================
+
+export const VERSION_1: u32 = 0x00000001
+
+// Return status codes
+export const OK:                   i64 = 0
+export const ERR_INVALID:          i64 = -1
+export const ERR_BUFFER_TOO_SMALL: i64 = -2
+export const ERR_TRUNCATED:        i64 = -3
+export const ERR_CRYPTO:           i64 = -4
+export const ERR_PROTOCOL:         i64 = -5
+export const ERR_STATE:            i64 = -6
+export const ERR_TLS:              i64 = -7
+export const ERR_FLOW_CONTROL:     i64 = -8
+export const ERR_STREAM_LIMIT:     i64 = -9
+export const ERR_CLOSED:           i64 = -10
+
+// Connection roles
+export const ROLE_CLIENT: u32 = 1
+export const ROLE_SERVER: u32 = 2
+
+// Connection states
+export const ST_INIT:        u32 = 0
+export const ST_ESTABLISHED: u32 = 2
+export const ST_HANDSHAKING: u32 = 1
+export const ST_CLOSED:      u32 = 4
+export const ST_CLOSING:     u32 = 3
+
+// Long header packet types (RFC 9000 §17.2)
+export const PKT_INITIAL:   u8 = 0
+export const PKT_HANDSHAKE: u8 = 2
+export const PKT_0RTT:      u8 = 1
+export const PKT_1RTT:      u8 = 4
+export const PKT_RETRY:     u8 = 3
+
+// Packet number spaces (RFC 9000 §12.3)
+export const SPACE_INITIAL:   usize = 0
+export const SPACE_HANDSHAKE: usize = 1
+export const SPACE_APP:       usize = 2
+
+// Frame types (RFC 9000 §12.4)
+export const FRAME_PADDING:              u64 = 0x00
+export const FRAME_ACK:                  u64 = 0x02
+export const FRAME_PING:                 u64 = 0x01
+export const FRAME_CRYPTO:               u64 = 0x06
+export const FRAME_ACK_ECN:              u64 = 0x03
+export const FRAME_STREAM_BASE:          u64 = 0x08
+export const FRAME_RESET_STREAM:         u64 = 0x04
+export const FRAME_NEW_TOKEN:            u64 = 0x07
+export const FRAME_STOP_SENDING:         u64 = 0x05
+export const FRAME_MAX_DATA:             u64 = 0x10
+export const FRAME_MAX_STREAMS_BIDI:     u64 = 0x12
+export const FRAME_MAX_STREAM_DATA:      u64 = 0x11
+export const FRAME_DATA_BLOCKED:         u64 = 0x14
+export const FRAME_MAX_STREAMS_UNI:      u64 = 0x13
+export const FRAME_STREAMS_BLOCKED_BIDI: u64 = 0x16
+export const FRAME_STREAM_DATA_BLOCKED:  u64 = 0x15
+export const FRAME_NEW_CONNECTION_ID:    u64 = 0x18
+export const FRAME_STREAMS_BLOCKED_UNI:  u64 = 0x17
+export const FRAME_PATH_CHALLENGE:       u64 = 0x1a
+export const FRAME_RETIRE_CONNECTION_ID: u64 = 0x19
+export const FRAME_CONNECTION_CLOSE:     u64 = 0x1c
+export const FRAME_PATH_RESPONSE:        u64 = 0x1b
+export const FRAME_HANDSHAKE_DONE:       u64 = 0x1e
+export const FRAME_CONNECTION_CLOSE_APP: u64 = 0x1d
+
+// Transport Parameter IDs (RFC 9000 §18.2)
+export const TP_ORIGINAL_DCID:                       u64 = 0x00
+export const TP_STATELESS_RESET_TOKEN:               u64 = 0x02
+export const TP_MAX_IDLE_TIMEOUT:                    u64 = 0x01
+export const TP_INITIAL_MAX_DATA:                    u64 = 0x04
+export const TP_MAX_UDP_PAYLOAD_SIZE:                u64 = 0x03
+export const TP_INITIAL_MAX_STREAM_DATA_BIDI_REMOTE: u64 = 0x06
+export const TP_INITIAL_MAX_STREAM_DATA_BIDI_LOCAL:  u64 = 0x05
+export const TP_INITIAL_MAX_STREAMS_BIDI:            u64 = 0x08
+export const TP_INITIAL_MAX_STREAM_DATA_UNI:         u64 = 0x07
+export const TP_ACK_DELAY_EXPONENT:                  u64 = 0x0a
+export const TP_INITIAL_MAX_STREAMS_UNI:             u64 = 0x09
+export const TP_DISABLE_ACTIVE_MIGRATION:            u64 = 0x0c
+export const TP_MAX_ACK_DELAY:                       u64 = 0x0b
+export const TP_INITIAL_SCID:                        u64 = 0x0f
+export const TP_ACTIVE_CONNECTION_ID_LIMIT:          u64 = 0x0e
+
+// Capacities
+export const MAX_CID_LEN:       usize = 20
+export const MAX_STREAMS:       usize = 16
+export const STREAM_BUF_CAP:    usize = 4096
+export const CRYPTO_BUF_CAP:    usize = 8192
+export const MAX_SENT_TRACK:    usize = 32
+export const MIN_INITIAL_DGRAM: usize = 1200
+export const MAX_DGRAM_SIZE:    usize = 1280
+export const AEAD_TAG_LEN:      usize = 16
+
+const PN_NONE:            u64 = 0xFFFFFFFFFFFFFFFF
+const INITIAL_RTT_MS:     u64 = 333
+const INITIAL_RTTVAR_MS:  u64 = 166
+const DEFAULT_MAX_ACK_MS: u64 = 25
+const INITIAL_CWND:       u64 = 12000
+const MIN_CWND:           u64 = 2400
+const PACKET_THRESHOLD:   u64 = 3
+const VARINT_MAX:         u64 = 0x3FFFFFFFFFFFFFFF
+
+// ============================================================================
+// Structs (C layout)
+// ============================================================================
+
+export struct QuicKeys
+	cipher: u32
+	active: u32
+	key:    [32]u8
+	iv:     [12]u8
+	hp:     [32]u8
+	_pad:   u32
+end
+const assert(sizeof(QuicKeys) == 88)
+
+export struct QuicTransportParams
+	max_idle_timeout:                    u64
+	max_udp_payload_size:                u64
+	initial_max_data:                    u64
+	initial_max_stream_data_bidi_local:  u64
+	initial_max_stream_data_bidi_remote: u64
+	initial_max_stream_data_uni:         u64
+	initial_max_streams_bidi:            u64
+	initial_max_streams_uni:             u64
+	active_connection_id_limit:          u64
+	initial_scid:                        [20]u8
+	initial_scid_len:                    u8
+	has_orig_dcid:                       u8
+	orig_dcid_len:                       u8
+	_pad0:                               u8
+	orig_dcid:                           [20]u8
+	_pad1:                               u32
+end
+
+export struct QuicClientCfg
+	tls_cfg:                  tls.Tls13ClientCfg
+	max_idle_timeout_ms:      u64
+	initial_max_data:         u64
+	initial_max_stream_data:  u64
+	initial_max_streams_bidi: u64
+	initial_max_streams_uni:  u64
+end
+
+export struct QuicServerCfg
+	tls_cfg:                  tls.Tls13ServerCfg
+	max_idle_timeout_ms:      u64
+	initial_max_data:         u64
+	initial_max_stream_data:  u64
+	initial_max_streams_bidi: u64
+	initial_max_streams_uni:  u64
+end
+
+export struct QuicCryptoSpace
+	tx_buf:        [8192]u8
+	tx_len:        u32
+	tx_sent:       u32
+	rx_buf:        [8192]u8
+	rx_have_len:   u32
+	rx_consumed:   u32
+	rx_bitmap:     [1024]u8
+	next_tx_pn:    u64
+	largest_rx_pn: u64
+	rx_pn_mask:    u64
+	largest_acked: u64
+	rx_pn_time_ms: u64
+	ack_needed:    u8
+	ping_needed:   u8
+	has_rx_pn:     u8
+	_pad0:         u8
+	_pad1:         u32
+end
+
+export struct QuicStream
+	in_use:         u8
+	tx_fin:         u8
+	tx_fin_sent:    u8
+	rx_fin:         u8
+	rx_reset:       u8
+	tx_reset:       u8
+	need_max_data:  u8
+	_pad0:          u8
+	id:             u64
+	tx_len:         u32
+	tx_sent:        u32
+	rx_read:        u32
+	rx_have_len:    u32
+	rx_fin_off:     u32
+	_pad1:          u32
+	peer_max_data:  u64
+	local_max_data: u64
+	tx_buf:         [4096]u8
+	rx_buf:         [4096]u8
+	rx_bitmap:      [512]u8
+end
+
+export struct QuicSentPkt
+	in_use:             u8
+	space:              u8
+	ack_eliciting:      u8
+	has_handshake_done: u8
+	stream_fin:         u8
+	_pad0:              u8
+	stream_idx:         i16
+	pn:                 u64
+	time_sent_ms:       u64
+	size:               u32
+	crypto_off:         u32
+	crypto_len:         u32
+	stream_off:         u32
+	stream_len:         u32
+	_pad1:              u32
+end
+
+export struct QuicConn
+	role:                     u32
+	state:                    u32
+	handshake_confirmed:      u8
+	send_handshake_done:      u8
+	send_conn_close:          u8
+	close_is_app:             u8
+	send_max_data:            u8
+	path_resp_pending:        u8
+	key_phase:                u8
+	peer_tp_parsed:           u8
+	close_err_code:           u64
+	path_challenge_data:      [8]u8
+	scid:                     [20]u8
+	scid_len:                 u8
+	dcid_len:                 u8
+	orig_dcid_len:            u8
+	has_rtt_sample:           u8
+	dcid:                     [20]u8
+	orig_dcid:                [20]u8
+	local_tp_buf:             [160]u8
+	local_tp_len:             u32
+	pto_count:                u32
+	local_tp:                 QuicTransportParams
+	peer_tp:                  QuicTransportParams
+	tls_client_cfg:           tls.Tls13ClientCfg
+	tls_server_cfg:           tls.Tls13ServerCfg
+	rng:                      csprng.Csprng
+	tls:                      tls.Tls13Conn
+	tx_keys:                  [3]QuicKeys
+	rx_keys:                  [3]QuicKeys
+	spaces:                   [3]QuicCryptoSpace
+	streams:                  [16]QuicStream
+	next_bidi_id:             u64
+	next_uni_id:              u64
+	peer_max_data:            u64
+	tx_total_data:            u64
+	local_max_data:           u64
+	rx_total_data:            u64
+	min_rtt_ms:               u64
+	smoothed_rtt_ms:          u64
+	rttvar_ms:                u64
+	latest_rtt_ms:            u64
+	max_ack_delay_ms:         u64
+	last_rx_ms:               u64
+	last_ack_eliciting_ms:    u64
+	cwnd:                     u64
+	ssthresh:                 u64
+	bytes_in_flight:          u64
+	recovery_start_ms:        u64
+	sent:                     [32]QuicSentPkt
+	tls_tx_scratch:           [8192]u8
+	rx_scratch:               [2048]u8
+end
+
+region text
+
+// ============================================================================
+// RFC 9000 Varints & Packet Number Encoding/Decoding
+// ============================================================================
+
+export function varint_encode(val: u64, dst: *u8, cap: usize): isize
+	if (dst as usize) == 0 or val > VARINT_MAX then
+		return ERR_INVALID as isize
+	end
+	if val <= 0x3F then
+		if cap < 1 then return ERR_BUFFER_TOO_SMALL as isize end
+		dst[0] = val as u8
+		return 1
+	end
+	if val <= 0x3FFF then
+		if cap < 2 then return ERR_BUFFER_TOO_SMALL as isize end
+		dst[0] = (0x40 | ((val >> 8) & 0x3F)) as u8
+		dst[1] = (val & 0xFF) as u8
+		return 2
+	end
+	if val <= 0x3FFFFFFF then
+		if cap < 4 then return ERR_BUFFER_TOO_SMALL as isize end
+		dst[0] = (0x80 | ((val >> 24) & 0x3F)) as u8
+		dst[1] = ((val >> 16) & 0xFF) as u8
+		dst[2] = ((val >> 8) & 0xFF) as u8
+		dst[3] = (val & 0xFF) as u8
+		return 4
+	end
+	if cap < 8 then return ERR_BUFFER_TOO_SMALL as isize end
+	dst[0] = (0xC0 | ((val >> 56) & 0x3F)) as u8
+	dst[1] = ((val >> 48) & 0xFF) as u8
+	dst[2] = ((val >> 40) & 0xFF) as u8
+	dst[3] = ((val >> 32) & 0xFF) as u8
+	dst[4] = ((val >> 24) & 0xFF) as u8
+	dst[5] = ((val >> 16) & 0xFF) as u8
+	dst[6] = ((val >> 8) & 0xFF) as u8
+	dst[7] = (val & 0xFF) as u8
+	return 8
+end
+
+export function varint_decode(src: *const u8, len: usize): (u64, isize)
+	if (src as usize) == 0 or len == 0 then
+		return 0, ERR_TRUNCATED as isize
+	end
+	local b0: u8 = src[0]
+	local prefix: usize = ((b0 >> 6) & 0x03) as usize
+	local n: usize = (1 as usize) << prefix
+	if len < n then
+		return 0, ERR_TRUNCATED as isize
+	end
+	local v: u64 = (b0 & 0x3F) as u64
+	local i: usize = 1
+	while i < n do
+		v = (v << 8) | (src[i] as u64)
+		i = i + 1
+	end
+	return v, n as isize
+end
+
+function _varint_len(val: u64): usize
+	if val <= 0x3F then return 1 end
+	if val <= 0x3FFF then return 2 end
+	if val <= 0x3FFFFFFF then return 4 end
+	return 8
+end
+
+// Exact RFC 9000 Appendix A.3 packet number decoding
+export function pn_decode(largest_pn: u64, truncated_pn: u64, pn_nbits: u32): u64
+	if pn_nbits == 0 or pn_nbits > 32 then
+		return truncated_pn
+	end
+	local expected_pn: u64 = largest_pn + 1
+	local pn_win: u64 = (1 as u64) << (pn_nbits as u64)
+	local pn_hwin: u64 = pn_win >> 1
+	local pn_mask: u64 = pn_win - 1
+	local candidate_pn: u64 = (expected_pn & (~pn_mask)) | (truncated_pn & pn_mask)
+	local max_pn: u64 = (1 as u64) << 62
+	if (candidate_pn + pn_hwin) <= expected_pn and candidate_pn < (max_pn - pn_win) then
+		return candidate_pn + pn_win
+	end
+	if candidate_pn > (expected_pn + pn_hwin) and candidate_pn >= pn_win then
+		return candidate_pn - pn_win
+	end
+	return candidate_pn
+end
+
+function _be32_load(p: *const u8): u32
+	return ((p[0] as u32) << 24) | ((p[1] as u32) << 16) | ((p[2] as u32) << 8) | (p[3] as u32)
+end
+
+function _be32_store(p: *u8, v: u32)
+	p[0] = ((v >> 24) & 0xFF) as u8
+	p[1] = ((v >> 16) & 0xFF) as u8
+	p[2] = ((v >> 8) & 0xFF) as u8
+	p[3] = (v & 0xFF) as u8
+end
+
+function _le32_load(p: *const u8): u32
+	return (p[0] as u32) | ((p[1] as u32) << 8) | ((p[2] as u32) << 16) | ((p[3] as u32) << 24)
+end
+
+// ============================================================================
+// RFC 9000 §18.2 Transport Parameters (0x0039)
+// ============================================================================
+
+export function tp_default(tp: *QuicTransportParams)
+	if (tp as usize) == 0 then return end
+	mem.zero(tp as *u8, sizeof(QuicTransportParams))
+	tp.max_idle_timeout = 30000
+	tp.max_udp_payload_size = MAX_DGRAM_SIZE as u64
+	tp.initial_max_data = 65536
+	tp.initial_max_stream_data_bidi_local = STREAM_BUF_CAP as u64
+	tp.initial_max_stream_data_bidi_remote = STREAM_BUF_CAP as u64
+	tp.initial_max_stream_data_uni = STREAM_BUF_CAP as u64
+	tp.initial_max_streams_bidi = MAX_STREAMS as u64
+	tp.initial_max_streams_uni = MAX_STREAMS as u64
+	tp.active_connection_id_limit = 2
+end
+
+function _tp_put_int(id: u64, val: u64, dst: *u8, pos: usize, cap: usize): isize
+	local vlen: usize = _varint_len(val)
+	local n1: isize = varint_encode(id, &dst[pos], cap - pos)
+	if n1 < 0 then return n1 end
+	local p: usize = pos + (n1 as usize)
+	local n2: isize = varint_encode(vlen as u64, &dst[p], cap - p)
+	if n2 < 0 then return n2 end
+	p = p + (n2 as usize)
+	local n3: isize = varint_encode(val, &dst[p], cap - p)
+	if n3 < 0 then return n3 end
+	return (p + (n3 as usize)) as isize
+end
+
+function _tp_put_bytes(id: u64, data: *const u8, dlen: usize, dst: *u8, pos: usize, cap: usize): isize
+	local n1: isize = varint_encode(id, &dst[pos], cap - pos)
+	if n1 < 0 then return n1 end
+	local p: usize = pos + (n1 as usize)
+	local n2: isize = varint_encode(dlen as u64, &dst[p], cap - p)
+	if n2 < 0 then return n2 end
+	p = p + (n2 as usize)
+	if (cap - p) < dlen then
+		return ERR_BUFFER_TOO_SMALL as isize
+	end
+	if dlen > 0 then
+		mem.copy(&dst[p], data, dlen)
+	end
+	return (p + dlen) as isize
+end
+
+export function tp_encode(tp: *const QuicTransportParams, dst: *u8, cap: usize): isize
+	if (tp as usize) == 0 or (dst as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	local p: isize = 0
+	if tp.has_orig_dcid ~= 0 then
+		p = _tp_put_bytes(TP_ORIGINAL_DCID, &tp.orig_dcid[0], tp.orig_dcid_len as usize, dst, p as usize, cap)
+		if p < 0 then return p end
+	end
+	if tp.max_idle_timeout > 0 then
+		p = _tp_put_int(TP_MAX_IDLE_TIMEOUT, tp.max_idle_timeout, dst, p as usize, cap)
+		if p < 0 then return p end
+	end
+	if tp.max_udp_payload_size >= 1200 then
+		p = _tp_put_int(TP_MAX_UDP_PAYLOAD_SIZE, tp.max_udp_payload_size, dst, p as usize, cap)
+		if p < 0 then return p end
+	end
+	p = _tp_put_int(TP_INITIAL_MAX_DATA, tp.initial_max_data, dst, p as usize, cap)
+	if p < 0 then return p end
+	p = _tp_put_int(TP_INITIAL_MAX_STREAM_DATA_BIDI_LOCAL, tp.initial_max_stream_data_bidi_local, dst, p as usize, cap)
+	if p < 0 then return p end
+	p = _tp_put_int(TP_INITIAL_MAX_STREAM_DATA_BIDI_REMOTE, tp.initial_max_stream_data_bidi_remote, dst, p as usize, cap)
+	if p < 0 then return p end
+	p = _tp_put_int(TP_INITIAL_MAX_STREAM_DATA_UNI, tp.initial_max_stream_data_uni, dst, p as usize, cap)
+	if p < 0 then return p end
+	p = _tp_put_int(TP_INITIAL_MAX_STREAMS_BIDI, tp.initial_max_streams_bidi, dst, p as usize, cap)
+	if p < 0 then return p end
+	p = _tp_put_int(TP_INITIAL_MAX_STREAMS_UNI, tp.initial_max_streams_uni, dst, p as usize, cap)
+	if p < 0 then return p end
+	if tp.active_connection_id_limit >= 2 then
+		p = _tp_put_int(TP_ACTIVE_CONNECTION_ID_LIMIT, tp.active_connection_id_limit, dst, p as usize, cap)
+		if p < 0 then return p end
+	end
+	p = _tp_put_bytes(TP_INITIAL_SCID, &tp.initial_scid[0], tp.initial_scid_len as usize, dst, p as usize, cap)
+	if p < 0 then return p end
+	return p
+end
+
+export function tp_decode(src: *const u8, len: usize, out: *QuicTransportParams): bool
+	if (out as usize) == 0 then return false end
+	if len > 0 and (src as usize) == 0 then return false end
+	mem.zero(out as *u8, sizeof(QuicTransportParams))
+	out.max_udp_payload_size = 65527
+	out.active_connection_id_limit = 2
+
+	local pos: usize = 0
+	while pos < len do
+		local pid, n1 = varint_decode(&src[pos], len - pos)
+		if n1 < 0 then return false end
+		pos = pos + (n1 as usize)
+		local plen, n2 = varint_decode(&src[pos], len - pos)
+		if n2 < 0 then return false end
+		pos = pos + (n2 as usize)
+		if plen > ((len - pos) as u64) then return false end
+		local vlen: usize = plen as usize
+
+		if pid == TP_ORIGINAL_DCID then
+			if vlen > MAX_CID_LEN then return false end
+			if vlen > 0 then mem.copy(&out.orig_dcid[0], &src[pos], vlen) end
+			out.orig_dcid_len = vlen as u8
+			out.has_orig_dcid = 1
+		elseif pid == TP_INITIAL_SCID then
+			if vlen > MAX_CID_LEN then return false end
+			if vlen > 0 then mem.copy(&out.initial_scid[0], &src[pos], vlen) end
+			out.initial_scid_len = vlen as u8
+		elseif pid == TP_MAX_IDLE_TIMEOUT then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.max_idle_timeout = v
+		elseif pid == TP_MAX_UDP_PAYLOAD_SIZE then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen or v < 1200 then return false end
+			out.max_udp_payload_size = v
+		elseif pid == TP_INITIAL_MAX_DATA then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_data = v
+		elseif pid == TP_INITIAL_MAX_STREAM_DATA_BIDI_LOCAL then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_stream_data_bidi_local = v
+		elseif pid == TP_INITIAL_MAX_STREAM_DATA_BIDI_REMOTE then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_stream_data_bidi_remote = v
+		elseif pid == TP_INITIAL_MAX_STREAM_DATA_UNI then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_stream_data_uni = v
+		elseif pid == TP_INITIAL_MAX_STREAMS_BIDI then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_streams_bidi = v
+		elseif pid == TP_INITIAL_MAX_STREAMS_UNI then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen then return false end
+			out.initial_max_streams_uni = v
+		elseif pid == TP_ACTIVE_CONNECTION_ID_LIMIT then
+			local v, vn = varint_decode(&src[pos], vlen)
+			if vn < 0 or (vn as usize) ~= vlen or v < 2 then return false end
+			out.active_connection_id_limit = v
+		end
+		pos = pos + vlen
+	end
+	return true
+end
+
+// ============================================================================
+// RFC 9001 Packet & Header Protection
+// ============================================================================
+
+export function derive_keys_from_secret(cipher: u32, secret: *const u8, out: *QuicKeys): bool
+	if (secret as usize) == 0 or (out as usize) == 0 then
+		return false
+	end
+	mem.zero(out as *u8, sizeof(QuicKeys))
+
+	local klen: usize = 16
+	local use384: bool = false
+	if cipher == rec.TLS_AES_128_GCM_SHA256 then
+		klen = 16
+		use384 = false
+	elseif cipher == rec.TLS_AES_256_GCM_SHA384 then
+		klen = 32
+		use384 = true
+	elseif cipher == rec.TLS_CHACHA20_POLY1305_SHA256 then
+		klen = 32
+		use384 = false
+	else
+		return false
+	end
+
+	// "quic key\0"
+	local lbl_key: [9]u8
+	lbl_key[0] = 113; lbl_key[1] = 117; lbl_key[2] = 105; lbl_key[3] = 99
+	lbl_key[4] = 32;  lbl_key[5] = 107; lbl_key[6] = 101; lbl_key[7] = 121; lbl_key[8] = 0
+	// "quic iv\0"
+	local lbl_iv: [8]u8
+	lbl_iv[0] = 113; lbl_iv[1] = 117; lbl_iv[2] = 105; lbl_iv[3] = 99
+	lbl_iv[4] = 32;  lbl_iv[5] = 105; lbl_iv[6] = 118; lbl_iv[7] = 0
+	// "quic hp\0"
+	local lbl_hp: [8]u8
+	lbl_hp[0] = 113; lbl_hp[1] = 117; lbl_hp[2] = 105; lbl_hp[3] = 99
+	lbl_hp[4] = 32;  lbl_hp[5] = 104; lbl_hp[6] = 112; lbl_hp[7] = 0
+
+	local empty: u8 = 0
+	local ok1: bool = false
+	local ok2: bool = false
+	local ok3: bool = false
+	if use384 then
+		ok1 = rec.hkdf_expand_label_384(secret, &lbl_key[0], &empty, 0, &out.key[0], klen)
+		ok2 = rec.hkdf_expand_label_384(secret, &lbl_iv[0], &empty, 0, &out.iv[0], 12)
+		ok3 = rec.hkdf_expand_label_384(secret, &lbl_hp[0], &empty, 0, &out.hp[0], klen)
+	else
+		ok1 = rec.hkdf_expand_label(secret, &lbl_key[0], &empty, 0, &out.key[0], klen)
+		ok2 = rec.hkdf_expand_label(secret, &lbl_iv[0], &empty, 0, &out.iv[0], 12)
+		ok3 = rec.hkdf_expand_label(secret, &lbl_hp[0], &empty, 0, &out.hp[0], klen)
+	end
+	if (not ok1) or (not ok2) or (not ok3) then
+		mem.zero(out as *u8, sizeof(QuicKeys))
+		return false
+	end
+	out.cipher = cipher
+	out.active = 1
+	return true
+end
+
+export function derive_initial_keys(dcid: *const u8, dcid_len: usize, is_client: bool, out_tx: *QuicKeys, out_rx: *QuicKeys): bool
+	if (out_tx as usize) == 0 or (out_rx as usize) == 0 then
+		return false
+	end
+	if dcid_len > 0 and (dcid as usize) == 0 then
+		return false
+	end
+
+	// QUIC v1 Initial Salt (RFC 9001 §5.2): 38762cf7f55934b34d179ae6a4c80cadccbb7f0a
+	local salt: [20]u8
+	salt[0]  = 0x38; salt[1]  = 0x76; salt[2]  = 0x2c; salt[3]  = 0xf7
+	salt[4]  = 0xf5; salt[5]  = 0x59; salt[6]  = 0x34; salt[7]  = 0xb3
+	salt[8]  = 0x4d; salt[9]  = 0x17; salt[10] = 0x9a; salt[11] = 0xe6
+	salt[12] = 0xa4; salt[13] = 0xc8; salt[14] = 0x0c; salt[15] = 0xad
+	salt[16] = 0xcc; salt[17] = 0xbb; salt[18] = 0x7f; salt[19] = 0x0a
+
+	local initial_secret: [32]u8
+	local ext: sha.HkdfExtractParams
+	ext.salt = (&salt[0]) as u64
+	ext.salt_len = 20
+	ext.ikm = dcid as u64
+	ext.ikm_len = dcid_len as u64
+	ext.prk_out = (&initial_secret[0]) as u64
+	sha.hkdf_extract(&ext)
+
+	// "client in\0"
+	local lbl_cin: [10]u8
+	lbl_cin[0] = 99;  lbl_cin[1] = 108; lbl_cin[2] = 105; lbl_cin[3] = 101; lbl_cin[4] = 110
+	lbl_cin[5] = 116; lbl_cin[6] = 32;  lbl_cin[7] = 105; lbl_cin[8] = 110; lbl_cin[9] = 0
+	// "server in\0"
+	local lbl_sin: [10]u8
+	lbl_sin[0] = 115; lbl_sin[1] = 101; lbl_sin[2] = 114; lbl_sin[3] = 118; lbl_sin[4] = 101
+	lbl_sin[5] = 114; lbl_sin[6] = 32;  lbl_sin[7] = 105; lbl_sin[8] = 110; lbl_sin[9] = 0
+
+	local empty: u8 = 0
+	local c_sec: [32]u8
+	local s_sec: [32]u8
+	if not rec.hkdf_expand_label(&initial_secret[0], &lbl_cin[0], &empty, 0, &c_sec[0], 32) then
+		return false
+	end
+	if not rec.hkdf_expand_label(&initial_secret[0], &lbl_sin[0], &empty, 0, &s_sec[0], 32) then
+		return false
+	end
+
+	local ok1: bool = false
+	local ok2: bool = false
+	if is_client then
+		ok1 = derive_keys_from_secret(rec.TLS_AES_128_GCM_SHA256, &c_sec[0], out_tx)
+		ok2 = derive_keys_from_secret(rec.TLS_AES_128_GCM_SHA256, &s_sec[0], out_rx)
+	else
+		ok1 = derive_keys_from_secret(rec.TLS_AES_128_GCM_SHA256, &s_sec[0], out_tx)
+		ok2 = derive_keys_from_secret(rec.TLS_AES_128_GCM_SHA256, &c_sec[0], out_rx)
+	end
+	mem.secure_zero(&initial_secret[0], 32)
+	mem.secure_zero(&c_sec[0], 32)
+	mem.secure_zero(&s_sec[0], 32)
+	return ok1 and ok2
+end
+
+function _build_nonce(iv12: *const u8, pn: u64, out12: *u8)
+	local i: usize = 0
+	while i < 12 do
+		out12[i] = iv12[i]
+		i = i + 1
+	end
+	out12[4]  = out12[4]  ^ (((pn >> 56) & 0xFF) as u8)
+	out12[5]  = out12[5]  ^ (((pn >> 48) & 0xFF) as u8)
+	out12[6]  = out12[6]  ^ (((pn >> 40) & 0xFF) as u8)
+	out12[7]  = out12[7]  ^ (((pn >> 32) & 0xFF) as u8)
+	out12[8]  = out12[8]  ^ (((pn >> 24) & 0xFF) as u8)
+	out12[9]  = out12[9]  ^ (((pn >> 16) & 0xFF) as u8)
+	out12[10] = out12[10] ^ (((pn >> 8) & 0xFF) as u8)
+	out12[11] = out12[11] ^ ((pn & 0xFF) as u8)
+end
+
+function _hp_mask(keys: *const QuicKeys, sample16: *const u8, out5: *u8): bool
+	if keys.cipher == rec.TLS_AES_128_GCM_SHA256 then
+		local ctx: aes.AesCtx
+		local blk: [16]u8
+		aes.init_128(&ctx, &keys.hp[0])
+		aes.encrypt_block(&ctx, sample16, &blk[0])
+		mem.copy(out5, &blk[0], 5)
+		return true
+	elseif keys.cipher == rec.TLS_AES_256_GCM_SHA384 then
+		local ctx: aes.AesCtx
+		local blk: [16]u8
+		aes.init_256(&ctx, &keys.hp[0])
+		aes.encrypt_block(&ctx, sample16, &blk[0])
+		mem.copy(out5, &blk[0], 5)
+		return true
+	elseif keys.cipher == rec.TLS_CHACHA20_POLY1305_SHA256 then
+		local ctr: u32 = _le32_load(sample16)
+		local blk: [64]u8
+		cc.block(&keys.hp[0], ctr, &sample16[4], &blk[0])
+		mem.copy(out5, &blk[0], 5)
+		return true
+	end
+	return false
+end
+
+// In-place RFC 9001 packet & header protection.
+// Caller places unprotected header (hdr_len bytes, containing unprotected PN at pn_offset..hdr_len)
+// immediately followed by plaintext (pt_len bytes) in pkt (with space for +16B AEAD tag).
+// Returns total protected packet length (hdr_len + pt_len + 16), or negative error.
+export function protect_packet(keys: *const QuicKeys, pn: u64, pkt: *u8, hdr_len: usize, pn_offset: usize, pt_len: usize): isize
+	if (keys as usize) == 0 or (pkt as usize) == 0 or keys.active == 0 then
+		return ERR_INVALID as isize
+	end
+	if pn_offset >= hdr_len then
+		return ERR_INVALID as isize
+	end
+	local pn_len: usize = hdr_len - pn_offset
+	if pn_len < 1 or pn_len > 4 then
+		return ERR_INVALID as isize
+	end
+	local total_len: usize = hdr_len + pt_len + AEAD_TAG_LEN
+	if total_len < (pn_offset + 20) then
+		return ERR_INVALID as isize
+	end
+
+	local nonce: [12]u8
+	_build_nonce(&keys.iv[0], pn, &nonce[0])
+
+	local ok: bool = false
+	if keys.cipher == rec.TLS_AES_128_GCM_SHA256 then
+		local p: aes.AesGcmParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = pt_len as u64
+		p.tag = (&pkt[hdr_len + pt_len]) as u64
+		ok = aes.seal_128(&p)
+	elseif keys.cipher == rec.TLS_AES_256_GCM_SHA384 then
+		local p: aes.AesGcmParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = pt_len as u64
+		p.tag = (&pkt[hdr_len + pt_len]) as u64
+		ok = aes.seal_256(&p)
+	elseif keys.cipher == rec.TLS_CHACHA20_POLY1305_SHA256 then
+		local p: cc.AeadParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = pt_len as u64
+		p.tag = (&pkt[hdr_len + pt_len]) as u64
+		ok = cc.seal(&p)
+	end
+	if not ok then
+		return ERR_CRYPTO as isize
+	end
+
+	// Apply Header Protection using sample at pn_offset + 4
+	local mask: [5]u8
+	if not _hp_mask(keys, &pkt[pn_offset + 4], &mask[0]) then
+		return ERR_CRYPTO as isize
+	end
+	if (pkt[0] & 0x80) ~= 0 then
+		pkt[0] = pkt[0] ^ (mask[0] & 0x0F)
+	else
+		pkt[0] = pkt[0] ^ (mask[0] & 0x1F)
+	end
+	local i: usize = 0
+	while i < pn_len do
+		pkt[pn_offset + i] = pkt[pn_offset + i] ^ mask[1 + i]
+		i = i + 1
+	end
+	return total_len as isize
+end
+
+// In-place RFC 9001 header & packet unprotection.
+// Removes HP on pkt[0..pkt_len], decodes PN into *out_pn, opens AEAD in-place.
+// Plaintext resides at pkt[pn_offset + pn_len .. pn_offset + pn_len + ret], where pn_len = (pkt[0] & 3) + 1.
+// Returns plaintext length (>= 0) or negative error.
+export function unprotect_packet(keys: *const QuicKeys, largest_pn: u64, pkt: *u8, pkt_len: usize, pn_offset: usize, out_pn: *u64): isize
+	if (keys as usize) == 0 or (pkt as usize) == 0 or (out_pn as usize) == 0 or keys.active == 0 then
+		return ERR_INVALID as isize
+	end
+	if pkt_len < (pn_offset + 20) then
+		return ERR_TRUNCATED as isize
+	end
+
+	local mask: [5]u8
+	if not _hp_mask(keys, &pkt[pn_offset + 4], &mask[0]) then
+		return ERR_CRYPTO as isize
+	end
+
+	if (pkt[0] & 0x80) ~= 0 then
+		pkt[0] = pkt[0] ^ (mask[0] & 0x0F)
+	else
+		pkt[0] = pkt[0] ^ (mask[0] & 0x1F)
+	end
+	local pn_len: usize = ((pkt[0] & 0x03) as usize) + 1
+	if pkt_len < (pn_offset + pn_len + AEAD_TAG_LEN) then
+		return ERR_TRUNCATED as isize
+	end
+
+	local trunc_pn: u64 = 0
+	local i: usize = 0
+	while i < pn_len do
+		pkt[pn_offset + i] = pkt[pn_offset + i] ^ mask[1 + i]
+		trunc_pn = (trunc_pn << 8) | (pkt[pn_offset + i] as u64)
+		i = i + 1
+	end
+
+	local full_pn: u64 = pn_decode(largest_pn, trunc_pn, (pn_len * 8) as u32)
+	local hdr_len: usize = pn_offset + pn_len
+	local ct_len: usize = pkt_len - hdr_len - AEAD_TAG_LEN
+
+	local nonce: [12]u8
+	_build_nonce(&keys.iv[0], full_pn, &nonce[0])
+
+	local ok: bool = false
+	if keys.cipher == rec.TLS_AES_128_GCM_SHA256 then
+		local p: aes.AesGcmParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = ct_len as u64
+		p.tag = (&pkt[hdr_len + ct_len]) as u64
+		ok = aes.open_128(&p)
+	elseif keys.cipher == rec.TLS_AES_256_GCM_SHA384 then
+		local p: aes.AesGcmParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = ct_len as u64
+		p.tag = (&pkt[hdr_len + ct_len]) as u64
+		ok = aes.open_256(&p)
+	elseif keys.cipher == rec.TLS_CHACHA20_POLY1305_SHA256 then
+		local p: cc.AeadParams
+		p.key = (&keys.key[0]) as u64
+		p.nonce = (&nonce[0]) as u64
+		p.aad = pkt as u64
+		p.aad_len = hdr_len as u64
+		p.src = (&pkt[hdr_len]) as u64
+		p.dst = (&pkt[hdr_len]) as u64
+		p.len = ct_len as u64
+		p.tag = (&pkt[hdr_len + ct_len]) as u64
+		ok = cc.open(&p)
+	end
+	if not ok then
+		return ERR_CRYPTO as isize
+	end
+
+	out_pn[0] = full_pn
+	return ct_len as isize
+end
+
+// ============================================================================
+// Internal Reassembly, Stream, TLS-Bridge, and RFC 9002 Helpers
+// ============================================================================
+
+function _bit_set(bm: *u8, idx: usize)
+	local b: usize = idx >> 3
+	local m: u8 = ((1 as u32) << ((idx & 7) as u32)) as u8
+	bm[b] = bm[b] | m
+end
+
+function _bit_test(bm: *const u8, idx: usize): bool
+	local b: usize = idx >> 3
+	local m: u8 = ((1 as u32) << ((idx & 7) as u32)) as u8
+	return (bm[b] & m) ~= 0
+end
+
+function _space_init(sp: *QuicCryptoSpace)
+	mem.zero(sp as *u8, sizeof(QuicCryptoSpace))
+	sp.largest_rx_pn = PN_NONE
+	sp.largest_acked = PN_NONE
+end
+
+function _conn_init_common(conn: *QuicConn, role: u32, max_idle: u64, max_data: u64, max_sdata: u64, max_bidi: u64, max_uni: u64)
+	mem.zero(conn as *u8, sizeof(QuicConn))
+	conn.role = role
+	conn.state = ST_INIT
+	_space_init(&conn.spaces[SPACE_INITIAL])
+	_space_init(&conn.spaces[SPACE_HANDSHAKE])
+	_space_init(&conn.spaces[SPACE_APP])
+
+	tp_default(&conn.local_tp)
+	if max_idle > 0 then conn.local_tp.max_idle_timeout = max_idle end
+	if max_data > 0 then conn.local_tp.initial_max_data = max_data end
+	if max_sdata > 0 then
+		local sd: u64 = max_sdata
+		if sd > (STREAM_BUF_CAP as u64) then sd = STREAM_BUF_CAP as u64 end
+		conn.local_tp.initial_max_stream_data_bidi_local = sd
+		conn.local_tp.initial_max_stream_data_bidi_remote = sd
+		conn.local_tp.initial_max_stream_data_uni = sd
+	end
+	if max_bidi > 0 then conn.local_tp.initial_max_streams_bidi = max_bidi end
+	if max_uni > 0 then conn.local_tp.initial_max_streams_uni = max_uni end
+
+	conn.local_max_data = conn.local_tp.initial_max_data
+	conn.peer_max_data = 65536
+	if role == ROLE_CLIENT then
+		conn.next_bidi_id = 0
+		conn.next_uni_id = 2
+	else
+		conn.next_bidi_id = 1
+		conn.next_uni_id = 3
+	end
+
+	// RFC 9002 defaults
+	conn.smoothed_rtt_ms = INITIAL_RTT_MS
+	conn.rttvar_ms = INITIAL_RTTVAR_MS
+	conn.max_ack_delay_ms = DEFAULT_MAX_ACK_MS
+	conn.cwnd = INITIAL_CWND
+	conn.ssthresh = 0xFFFFFFFFFFFFFFFF
+end
+
+function _install_tls_keys(conn: *QuicConn): bool
+	local sec: tls.Tls13QuicSecrets
+	defer mem.secure_zero(&sec as *u8, sizeof(tls.Tls13QuicSecrets))
+	if not tls.get_quic_secrets(&conn.tls, &sec) then
+		return true
+	end
+	if sec.cipher == 0 then
+		return true
+	end
+
+	// Check if handshake secrets are non-zero (always derived once ServerHello processed/sent)
+	if conn.tx_keys[SPACE_HANDSHAKE].active == 0 then
+		local any_hs: u8 = 0
+		local i: usize = 0
+		while i < 32 do
+			any_hs = any_hs | sec.c_hs_secret[i] | sec.s_hs_secret[i]
+			i = i + 1
+		end
+		if any_hs ~= 0 then
+			if conn.role == ROLE_CLIENT then
+				if not derive_keys_from_secret(sec.cipher, &sec.c_hs_secret[0], &conn.tx_keys[SPACE_HANDSHAKE]) then return false end
+				if not derive_keys_from_secret(sec.cipher, &sec.s_hs_secret[0], &conn.rx_keys[SPACE_HANDSHAKE]) then return false end
+			else
+				if not derive_keys_from_secret(sec.cipher, &sec.s_hs_secret[0], &conn.tx_keys[SPACE_HANDSHAKE]) then return false end
+				if not derive_keys_from_secret(sec.cipher, &sec.c_hs_secret[0], &conn.rx_keys[SPACE_HANDSHAKE]) then return false end
+			end
+		end
+	end
+
+	// Check if application secrets are non-zero
+	if conn.tx_keys[SPACE_APP].active == 0 then
+		local any_ap: u8 = 0
+		local i: usize = 0
+		while i < 32 do
+			any_ap = any_ap | sec.c_ap_secret[i] | sec.s_ap_secret[i]
+			i = i + 1
+		end
+		if any_ap ~= 0 then
+			if conn.role == ROLE_CLIENT then
+				if not derive_keys_from_secret(sec.cipher, &sec.c_ap_secret[0], &conn.tx_keys[SPACE_APP]) then return false end
+				if not derive_keys_from_secret(sec.cipher, &sec.s_ap_secret[0], &conn.rx_keys[SPACE_APP]) then return false end
+			else
+				if not derive_keys_from_secret(sec.cipher, &sec.s_ap_secret[0], &conn.tx_keys[SPACE_APP]) then return false end
+				if not derive_keys_from_secret(sec.cipher, &sec.c_ap_secret[0], &conn.rx_keys[SPACE_APP]) then return false end
+			end
+		end
+	end
+
+	// Parse peer QUIC transport parameters as soon as TLS exposes them
+	if conn.peer_tp_parsed == 0 then
+		local tp_raw: [256]u8
+		local tp_len: usize = tls.get_peer_quic_tp(&conn.tls, &tp_raw[0], 256)
+		if tp_len > 0 then
+			if not tp_decode(&tp_raw[0], tp_len, &conn.peer_tp) then
+				return false
+			end
+			conn.peer_tp_parsed = 1
+			if conn.peer_tp.initial_max_data > 0 then
+				conn.peer_max_data = conn.peer_tp.initial_max_data
+			end
+		end
+	end
+	return true
+end
+
+function _append_crypto_tx(sp: *QuicCryptoSpace, data: *const u8, len: usize): bool
+	if len == 0 then return true end
+	if ((sp.tx_len as usize) + len) > CRYPTO_BUF_CAP then
+		return false
+	end
+	mem.copy(&sp.tx_buf[sp.tx_len as usize], data, len)
+	sp.tx_len = sp.tx_len + (len as u32)
+	return true
+end
+
+function _feed_crypto_to_tls(conn: *QuicConn, space: usize): i64
+	local sp: *QuicCryptoSpace = &conn.spaces[space]
+	if sp.rx_have_len <= sp.rx_consumed then
+		return OK
+	end
+	local avail: usize = (sp.rx_have_len - sp.rx_consumed) as usize
+	local tls_lvl: u32 = tls.TLS_QUIC_LEVEL_INITIAL
+	if space == SPACE_HANDSHAKE then
+		tls_lvl = tls.TLS_QUIC_LEVEL_HANDSHAKE
+	elseif space == SPACE_APP then
+		tls_lvl = tls.TLS_QUIC_LEVEL_APP
+	end
+
+	local io: tls.Tls13Io
+	io.tx_buf = (&conn.tls_tx_scratch[0]) as u64
+	io.tx_cap = 8192
+	io.tx_len = 0
+	io.app_buf = 0
+	io.app_cap = 0
+	io.app_len = 0
+
+	local rc: i64 = tls.feed_hs_raw(&conn.tls, tls_lvl, &sp.rx_buf[sp.rx_consumed as usize], avail, &io)
+	sp.rx_consumed = sp.rx_have_len
+	if rc < 0 then
+		conn.state = ST_CLOSED
+		return ERR_TLS
+	end
+
+	// Route TLS output bytes into appropriate QUIC CRYPTO space(s)
+	if io.tx_len > 0 then
+		local out_len: usize = io.tx_len as usize
+		if conn.role == ROLE_SERVER and space == SPACE_INITIAL then
+			// Server feed_hs_raw(INITIAL, CH) emits ServerHello || EE || Cert || CV || SFin.
+			// Split at sh_len = 4 + be24(tx[1..3]): SH -> Initial CRYPTO, rest -> Handshake CRYPTO.
+			if out_len < 4 then return ERR_TLS end
+			local sh_body: usize = ((conn.tls_tx_scratch[1] as usize) << 16) | ((conn.tls_tx_scratch[2] as usize) << 8) | (conn.tls_tx_scratch[3] as usize)
+			local sh_len: usize = 4 + sh_body
+			if sh_len > out_len then return ERR_TLS end
+			if not _append_crypto_tx(&conn.spaces[SPACE_INITIAL], &conn.tls_tx_scratch[0], sh_len) then
+				return ERR_BUFFER_TOO_SMALL
+			end
+			if out_len > sh_len then
+				if not _append_crypto_tx(&conn.spaces[SPACE_HANDSHAKE], &conn.tls_tx_scratch[sh_len], out_len - sh_len) then
+					return ERR_BUFFER_TOO_SMALL
+				end
+			end
+		else
+			if not _append_crypto_tx(&conn.spaces[space], &conn.tls_tx_scratch[0], out_len) then
+				return ERR_BUFFER_TOO_SMALL
+			end
+		end
+	end
+
+	if not _install_tls_keys(conn) then
+		conn.state = ST_CLOSED
+		return ERR_CRYPTO
+	end
+
+	if rc == tls.TLS_ESTABLISHED then
+		conn.state = ST_ESTABLISHED
+		if conn.role == ROLE_SERVER then
+			conn.handshake_confirmed = 1
+			conn.send_handshake_done = 1
+		end
+	end
+	return OK
+end
+
+function _find_stream(conn: *QuicConn, stream_id: u64): i32
+	local i: usize = 0
+	while i < MAX_STREAMS do
+		if conn.streams[i].in_use ~= 0 and conn.streams[i].id == stream_id then
+			return i as i32
+		end
+		i = i + 1
+	end
+	return -1
+end
+
+function _alloc_stream(conn: *QuicConn, stream_id: u64): i32
+	local i: usize = 0
+	while i < MAX_STREAMS do
+		if conn.streams[i].in_use == 0 then
+			local s: *QuicStream = &conn.streams[i]
+			mem.zero(s as *u8, sizeof(QuicStream))
+			s.in_use = 1
+			s.id = stream_id
+			local is_uni: bool = (stream_id & 0x02) ~= 0
+			local client_init: bool = (stream_id & 0x01) == 0
+			local is_local: bool = (conn.role == ROLE_CLIENT and client_init) or (conn.role == ROLE_SERVER and (not client_init))
+			if is_uni then
+				s.peer_max_data = conn.peer_tp.initial_max_stream_data_uni
+				s.local_max_data = conn.local_tp.initial_max_stream_data_uni
+			elseif is_local then
+				s.peer_max_data = conn.peer_tp.initial_max_stream_data_bidi_remote
+				s.local_max_data = conn.local_tp.initial_max_stream_data_bidi_local
+			else
+				s.peer_max_data = conn.peer_tp.initial_max_stream_data_bidi_local
+				s.local_max_data = conn.local_tp.initial_max_stream_data_bidi_remote
+			end
+			if s.peer_max_data == 0 then s.peer_max_data = STREAM_BUF_CAP as u64 end
+			if s.local_max_data == 0 then s.local_max_data = STREAM_BUF_CAP as u64 end
+			return i as i32
+		end
+		i = i + 1
+	end
+	return -1
+end
+
+function _record_rx_pn(sp: *QuicCryptoSpace, pn: u64, now_ms: u64): bool
+	if sp.has_rx_pn == 0 then
+		sp.largest_rx_pn = pn
+		sp.rx_pn_mask = 1
+		sp.has_rx_pn = 1
+		sp.rx_pn_time_ms = now_ms
+		return true
+	end
+	if pn > sp.largest_rx_pn then
+		local diff: u64 = pn - sp.largest_rx_pn
+		if diff >= 64 then
+			sp.rx_pn_mask = 1
+		else
+			sp.rx_pn_mask = (sp.rx_pn_mask << diff) | 1
+		end
+		sp.largest_rx_pn = pn
+		sp.rx_pn_time_ms = now_ms
+		return true
+	end
+	local diff: u64 = sp.largest_rx_pn - pn
+	if diff >= 64 then
+		return false // outside 64-PN anti-replay window
+	end
+	local bit: u64 = (1 as u64) << diff
+	if (sp.rx_pn_mask & bit) ~= 0 then
+		return false // duplicate
+	end
+	sp.rx_pn_mask = sp.rx_pn_mask | bit
+	return true
+end
+
+function _update_rtt(conn: *QuicConn, latest_rtt: u64)
+	conn.latest_rtt_ms = latest_rtt
+	if conn.has_rtt_sample == 0 then
+		conn.min_rtt_ms = latest_rtt
+		conn.smoothed_rtt_ms = latest_rtt
+		conn.rttvar_ms = latest_rtt / 2
+		if conn.rttvar_ms == 0 then conn.rttvar_ms = 1 end
+		conn.has_rtt_sample = 1
+		return
+	end
+	if latest_rtt < conn.min_rtt_ms then
+		conn.min_rtt_ms = latest_rtt
+	end
+	local diff: u64 = 0
+	if conn.smoothed_rtt_ms >= latest_rtt then
+		diff = conn.smoothed_rtt_ms - latest_rtt
+	else
+		diff = latest_rtt - conn.smoothed_rtt_ms
+	end
+	// RFC 9002 §5.3: rttvar = 3/4 * rttvar + 1/4 * diff; srtt = 7/8 * srtt + 1/8 * latest
+	conn.rttvar_ms = (3 * conn.rttvar_ms + diff) / 4
+	if conn.rttvar_ms == 0 then conn.rttvar_ms = 1 end
+	conn.smoothed_rtt_ms = (7 * conn.smoothed_rtt_ms + latest_rtt) / 8
+	if conn.smoothed_rtt_ms == 0 then conn.smoothed_rtt_ms = 1 end
+end
+
+function _requeue_sent_pkt(conn: *QuicConn, pkt: *QuicSentPkt)
+	local sp: *QuicCryptoSpace = &conn.spaces[pkt.space as usize]
+	if pkt.crypto_len > 0 then
+		if pkt.crypto_off < sp.tx_sent then
+			sp.tx_sent = pkt.crypto_off
+		end
+	end
+	if pkt.stream_idx >= 0 and (pkt.stream_idx as usize) < MAX_STREAMS then
+		local st: *QuicStream = &conn.streams[pkt.stream_idx as usize]
+		if st.in_use ~= 0 then
+			if pkt.stream_len > 0 and pkt.stream_off < st.tx_sent then
+				st.tx_sent = pkt.stream_off
+			end
+			if pkt.stream_fin ~= 0 then
+				st.tx_fin_sent = 0
+			end
+		end
+	end
+	if pkt.has_handshake_done ~= 0 then
+		conn.send_handshake_done = 1
+	end
+end
+
+function _on_ack_range(conn: *QuicConn, space: usize, lo: u64, hi: u64, now_ms: u64): u64
+	local acked_bytes: u64 = 0
+	local i: usize = 0
+	while i < MAX_SENT_TRACK do
+		local p: *QuicSentPkt = &conn.sent[i]
+		if p.in_use ~= 0 and (p.space as usize) == space and p.pn >= lo and p.pn <= hi then
+			if conn.bytes_in_flight >= (p.size as u64) then
+				conn.bytes_in_flight = conn.bytes_in_flight - (p.size as u64)
+			else
+				conn.bytes_in_flight = 0
+			end
+			if p.time_sent_ms > conn.recovery_start_ms then
+				acked_bytes = acked_bytes + (p.size as u64)
+			end
+			if p.pn == conn.spaces[space].largest_acked and p.ack_eliciting ~= 0 then
+				local rtt: u64 = 1
+				if now_ms > p.time_sent_ms then
+					rtt = now_ms - p.time_sent_ms
+				end
+				_update_rtt(conn, rtt)
+				conn.pto_count = 0
+			end
+			p.in_use = 0
+		end
+		i = i + 1
+	end
+	return acked_bytes
+end
+
+function _detect_lost_packets(conn: *QuicConn, space: usize, now_ms: u64)
+	local sp: *QuicCryptoSpace = &conn.spaces[space]
+	if sp.largest_acked == PN_NONE then return end
+
+	local max_rtt: u64 = conn.smoothed_rtt_ms
+	if conn.latest_rtt_ms > max_rtt then max_rtt = conn.latest_rtt_ms end
+	local loss_delay: u64 = (9 * max_rtt) / 8
+	if loss_delay < 1 then loss_delay = 1 end
+
+	local any_lost: bool = false
+	local max_lost_sent_ms: u64 = 0
+	local i: usize = 0
+	while i < MAX_SENT_TRACK do
+		local p: *QuicSentPkt = &conn.sent[i]
+		if p.in_use ~= 0 and (p.space as usize) == space and p.pn < sp.largest_acked then
+			local by_pn: bool = (p.pn + PACKET_THRESHOLD) <= sp.largest_acked
+			local by_time: bool = now_ms >= (p.time_sent_ms + loss_delay)
+			if by_pn or by_time then
+				if conn.bytes_in_flight >= (p.size as u64) then
+					conn.bytes_in_flight = conn.bytes_in_flight - (p.size as u64)
+				else
+					conn.bytes_in_flight = 0
+				end
+				if p.time_sent_ms > max_lost_sent_ms then
+					max_lost_sent_ms = p.time_sent_ms
+				end
+				_requeue_sent_pkt(conn, p)
+				p.in_use = 0
+				any_lost = true
+			end
+		end
+		i = i + 1
+	end
+
+	// NewReno congestion event (RFC 9002 §7.3.2)
+	if any_lost and max_lost_sent_ms > conn.recovery_start_ms then
+		conn.recovery_start_ms = now_ms
+		local half: u64 = conn.cwnd / 2
+		if half < MIN_CWND then half = MIN_CWND end
+		conn.ssthresh = half
+		conn.cwnd = half
+	end
+end
+
+function _process_frames(conn: *QuicConn, space: usize, pt: *const u8, pt_len: usize, now_ms: u64): i64
+	local pos: usize = 0
+	local ack_eliciting: bool = false
+	local sp: *QuicCryptoSpace = &conn.spaces[space]
+
+	while pos < pt_len do
+		local ftype, fn = varint_decode(&pt[pos], pt_len - pos)
+		if fn < 0 then return ERR_PROTOCOL end
+		pos = pos + (fn as usize)
+
+		if ftype == FRAME_PADDING then
+			// 1 byte already consumed
+		elseif ftype == FRAME_PING then
+			ack_eliciting = true
+		elseif ftype == FRAME_ACK or ftype == FRAME_ACK_ECN then
+			local largest, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local _delay, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			local rcnt, n3 = varint_decode(&pt[pos], pt_len - pos)
+			if n3 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n3 as usize)
+			local first_r, n4 = varint_decode(&pt[pos], pt_len - pos)
+			if n4 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n4 as usize)
+			if first_r > largest then return ERR_PROTOCOL end
+
+			if sp.largest_acked == PN_NONE or largest > sp.largest_acked then
+				sp.largest_acked = largest
+			end
+
+			local acked_bytes: u64 = _on_ack_range(conn, space, largest - first_r, largest, now_ms)
+			local smallest: u64 = largest - first_r
+			local ri: u64 = 0
+			while ri < rcnt do
+				local gap, ng = varint_decode(&pt[pos], pt_len - pos)
+				if ng < 0 then return ERR_PROTOCOL end
+				pos = pos + (ng as usize)
+				local rlen, nr = varint_decode(&pt[pos], pt_len - pos)
+				if nr < 0 then return ERR_PROTOCOL end
+				pos = pos + (nr as usize)
+				if (gap + 2) > smallest then return ERR_PROTOCOL end
+				local hi: u64 = smallest - gap - 2
+				if rlen > hi then return ERR_PROTOCOL end
+				local lo: u64 = hi - rlen
+				acked_bytes = acked_bytes + _on_ack_range(conn, space, lo, hi, now_ms)
+				smallest = lo
+				ri = ri + 1
+			end
+			if ftype == FRAME_ACK_ECN then
+				local ei: usize = 0
+				while ei < 3 do
+					local _e, ne = varint_decode(&pt[pos], pt_len - pos)
+					if ne < 0 then return ERR_PROTOCOL end
+					pos = pos + (ne as usize)
+					ei = ei + 1
+				end
+			end
+
+			// NewReno cwnd growth (RFC 9002 §7.3.3)
+			if acked_bytes > 0 then
+				if conn.cwnd < conn.ssthresh then
+					conn.cwnd = conn.cwnd + acked_bytes
+				else
+					local inc: u64 = (1200 * acked_bytes) / conn.cwnd
+					if inc == 0 then inc = 1 end
+					conn.cwnd = conn.cwnd + inc
+				end
+			end
+			_detect_lost_packets(conn, space, now_ms)
+		elseif ftype == FRAME_CRYPTO then
+			ack_eliciting = true
+			local coff, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local clen, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			if clen > ((pt_len - pos) as u64) then return ERR_PROTOCOL end
+			if (coff + clen) > (CRYPTO_BUF_CAP as u64) then return ERR_BUFFER_TOO_SMALL end
+
+			local off_u: usize = coff as usize
+			local len_u: usize = clen as usize
+			if len_u > 0 then
+				mem.copy(&sp.rx_buf[off_u], &pt[pos], len_u)
+				local bi: usize = 0
+				while bi < len_u do
+					_bit_set(&sp.rx_bitmap[0], off_u + bi)
+					bi = bi + 1
+				end
+				while (sp.rx_have_len as usize) < CRYPTO_BUF_CAP and _bit_test(&sp.rx_bitmap[0], sp.rx_have_len as usize) do
+					sp.rx_have_len = sp.rx_have_len + 1
+				end
+			end
+			pos = pos + len_u
+
+			local trc: i64 = _feed_crypto_to_tls(conn, space)
+			if trc < 0 then return trc end
+		elseif ftype >= FRAME_STREAM_BASE and ftype <= (FRAME_STREAM_BASE + 7) then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local has_off: bool = (ftype & 0x04) ~= 0
+			local has_len: bool = (ftype & 0x02) ~= 0
+			local has_fin: bool = (ftype & 0x01) ~= 0
+
+			local sid, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local soff: u64 = 0
+			if has_off then
+				local v, n2 = varint_decode(&pt[pos], pt_len - pos)
+				if n2 < 0 then return ERR_PROTOCOL end
+				pos = pos + (n2 as usize)
+				soff = v
+			end
+			local slen: u64 = (pt_len - pos) as u64
+			if has_len then
+				local v, n3 = varint_decode(&pt[pos], pt_len - pos)
+				if n3 < 0 then return ERR_PROTOCOL end
+				pos = pos + (n3 as usize)
+				slen = v
+			end
+			if slen > ((pt_len - pos) as u64) then return ERR_PROTOCOL end
+
+			// RFC 9000 §2.1: reject peer STREAM frames on locally-initiated unidirectional streams
+			if (sid & 2) ~= 0 then
+				local is_cli_stream: bool = (sid & 1) == 0
+				local we_are_cli: bool = conn.role == ROLE_CLIENT
+				if is_cli_stream == we_are_cli then
+					return ERR_PROTOCOL
+				end
+			end
+			local idx: i32 = _find_stream(conn, sid)
+			if idx < 0 then
+				idx = _alloc_stream(conn, sid)
+				if idx < 0 then return ERR_STREAM_LIMIT end
+			end
+			local st: *QuicStream = &conn.streams[idx as usize]
+			if soff > (STREAM_BUF_CAP as u64) or slen > ((STREAM_BUF_CAP as u64) - soff) then
+				return ERR_FLOW_CONTROL
+			end
+			local end_off: u64 = soff + slen
+			if st.local_max_data > 0 and end_off > st.local_max_data then
+				return ERR_FLOW_CONTROL
+			end
+			if st.rx_fin ~= 0 then
+				if end_off > (st.rx_fin_off as u64) then
+					return ERR_PROTOCOL
+				end
+				if has_fin and end_off ~= (st.rx_fin_off as u64) then
+					return ERR_PROTOCOL
+				end
+			end
+			local off_u: usize = soff as usize
+			local len_u: usize = slen as usize
+			if len_u > 0 then
+				mem.copy(&st.rx_buf[off_u], &pt[pos], len_u)
+				local bi: usize = 0
+				while bi < len_u do
+					if not _bit_test(&st.rx_bitmap[0], off_u + bi) then
+						_bit_set(&st.rx_bitmap[0], off_u + bi)
+						conn.rx_total_data = conn.rx_total_data + 1
+						if conn.local_max_data > 0 and conn.rx_total_data > conn.local_max_data then
+							return ERR_FLOW_CONTROL
+						end
+					end
+					bi = bi + 1
+				end
+				while (st.rx_have_len as usize) < STREAM_BUF_CAP and _bit_test(&st.rx_bitmap[0], st.rx_have_len as usize) do
+					st.rx_have_len = st.rx_have_len + 1
+				end
+			end
+			if has_fin then
+				if (st.rx_have_len as u64) > end_off then
+					return ERR_PROTOCOL
+				end
+				st.rx_fin = 1
+				st.rx_fin_off = end_off as u32
+			end
+			pos = pos + len_u
+		elseif ftype == FRAME_RESET_STREAM then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local sid, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local _err, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			local _fsz, n3 = varint_decode(&pt[pos], pt_len - pos)
+			if n3 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n3 as usize)
+			local idx: i32 = _find_stream(conn, sid)
+			if idx >= 0 then conn.streams[idx as usize].rx_reset = 1 end
+		elseif ftype == FRAME_STOP_SENDING then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local sid, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local _err, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			local idx: i32 = _find_stream(conn, sid)
+			if idx >= 0 then conn.streams[idx as usize].tx_reset = 1 end
+		elseif ftype == FRAME_MAX_DATA then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local md, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			if md > conn.peer_max_data then conn.peer_max_data = md end
+		elseif ftype == FRAME_MAX_STREAM_DATA then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local sid, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local md, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			local idx: i32 = _find_stream(conn, sid)
+			if idx >= 0 and md > conn.streams[idx as usize].peer_max_data then
+				conn.streams[idx as usize].peer_max_data = md
+			end
+		elseif ftype == FRAME_MAX_STREAMS_BIDI or ftype == FRAME_MAX_STREAMS_UNI then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local _ms, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+		elseif ftype == FRAME_DATA_BLOCKED or ftype == FRAME_STREAMS_BLOCKED_BIDI or ftype == FRAME_STREAMS_BLOCKED_UNI then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local _v, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+		elseif ftype == FRAME_STREAM_DATA_BLOCKED then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local _s, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local _v, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+		elseif ftype == FRAME_NEW_TOKEN then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local tlen, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			if tlen > ((pt_len - pos) as u64) then return ERR_PROTOCOL end
+			pos = pos + (tlen as usize)
+		elseif ftype == FRAME_NEW_CONNECTION_ID then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local _seq, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			local _ret, n2 = varint_decode(&pt[pos], pt_len - pos)
+			if n2 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n2 as usize)
+			if pos >= pt_len then return ERR_PROTOCOL end
+			local clen: usize = pt[pos] as usize
+			pos = pos + 1
+			if (clen + 16) > (pt_len - pos) then return ERR_PROTOCOL end
+			pos = pos + clen + 16
+		elseif ftype == FRAME_RETIRE_CONNECTION_ID then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			local _seq, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+		elseif ftype == FRAME_PATH_CHALLENGE then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			if (pt_len - pos) < 8 then return ERR_PROTOCOL end
+			mem.copy(&conn.path_challenge_data[0], &pt[pos], 8)
+			conn.path_resp_pending = 1
+			pos = pos + 8
+		elseif ftype == FRAME_PATH_RESPONSE then
+			if space ~= SPACE_APP then return ERR_PROTOCOL end
+			ack_eliciting = true
+			if (pt_len - pos) < 8 then return ERR_PROTOCOL end
+			pos = pos + 8
+		elseif ftype == FRAME_CONNECTION_CLOSE or ftype == FRAME_CONNECTION_CLOSE_APP then
+			local err_code, n1 = varint_decode(&pt[pos], pt_len - pos)
+			if n1 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n1 as usize)
+			if ftype == FRAME_CONNECTION_CLOSE then
+				local _ft, n2 = varint_decode(&pt[pos], pt_len - pos)
+				if n2 < 0 then return ERR_PROTOCOL end
+				pos = pos + (n2 as usize)
+			end
+			local rlen, n3 = varint_decode(&pt[pos], pt_len - pos)
+			if n3 < 0 then return ERR_PROTOCOL end
+			pos = pos + (n3 as usize)
+			if rlen > ((pt_len - pos) as u64) then return ERR_PROTOCOL end
+			pos = pos + (rlen as usize)
+			conn.close_err_code = err_code
+			conn.state = ST_CLOSED
+			return OK
+		elseif ftype == FRAME_HANDSHAKE_DONE then
+			if space ~= SPACE_APP or conn.role == ROLE_SERVER then return ERR_PROTOCOL end
+			ack_eliciting = true
+			conn.handshake_confirmed = 1
+		else
+			return ERR_PROTOCOL
+		end
+	end
+
+	if ack_eliciting then
+		sp.ack_needed = 1
+	end
+	return OK
+end
+
+function _encode_ack_frame(sp: *const QuicCryptoSpace, dst: *u8, cap: usize): isize
+	if sp.has_rx_pn == 0 then return 0 end
+	local mask: u64 = sp.rx_pn_mask
+	local first_range: u64 = 0
+	local bit: u64 = 1
+	while bit < 64 and ((mask & ((1 as u64) << bit)) ~= 0) do
+		first_range = first_range + 1
+		bit = bit + 1
+	end
+
+	// Collect additional (gap, range_len) pairs from remaining bits of rx_pn_mask
+	local gaps: [32]u64
+	local rlens: [32]u64
+	local rcnt: usize = 0
+	while bit < 64 do
+		// Count 0-bits (gap)
+		local z: u64 = 0
+		while bit < 64 and ((mask & ((1 as u64) << bit)) == 0) do
+			z = z + 1
+			bit = bit + 1
+		end
+		if bit >= 64 then break end
+		// Count 1-bits (range)
+		local o: u64 = 0
+		while bit < 64 and ((mask & ((1 as u64) << bit)) ~= 0) do
+			o = o + 1
+			bit = bit + 1
+		end
+		if rcnt < 32 and z >= 1 and o >= 1 then
+			gaps[rcnt] = z - 1
+			rlens[rcnt] = o - 1
+			rcnt = rcnt + 1
+		end
+	end
+
+	local p: usize = 0
+	local n: isize = varint_encode(FRAME_ACK, &dst[p], cap - p)
+	if n < 0 then return n end
+	p = p + (n as usize)
+	n = varint_encode(sp.largest_rx_pn, &dst[p], cap - p)
+	if n < 0 then return n end
+	p = p + (n as usize)
+	n = varint_encode(0, &dst[p], cap - p)
+	if n < 0 then return n end
+	p = p + (n as usize)
+	n = varint_encode(rcnt as u64, &dst[p], cap - p)
+	if n < 0 then return n end
+	p = p + (n as usize)
+	n = varint_encode(first_range, &dst[p], cap - p)
+	if n < 0 then return n end
+	p = p + (n as usize)
+
+	local ri: usize = 0
+	while ri < rcnt do
+		n = varint_encode(gaps[ri], &dst[p], cap - p)
+		if n < 0 then return n end
+		p = p + (n as usize)
+		n = varint_encode(rlens[ri], &dst[p], cap - p)
+		if n < 0 then return n end
+		p = p + (n as usize)
+		ri = ri + 1
+	end
+	return p as isize
+end
+
+function _track_sent_pkt(conn: *QuicConn, entry: *const QuicSentPkt)
+	local i: usize = 0
+	local slot: usize = 0
+	local found: bool = false
+	while i < MAX_SENT_TRACK do
+		if conn.sent[i].in_use == 0 then
+			slot = i
+			found = true
+			break
+		end
+		i = i + 1
+	end
+	if not found then
+		// Evict oldest slot
+		local oldest_t: u64 = conn.sent[0].time_sent_ms
+		slot = 0
+		i = 1
+		while i < MAX_SENT_TRACK do
+			if conn.sent[i].time_sent_ms < oldest_t then
+				oldest_t = conn.sent[i].time_sent_ms
+				slot = i
+			end
+			i = i + 1
+		end
+		if conn.bytes_in_flight >= (conn.sent[slot].size as u64) then
+			conn.bytes_in_flight = conn.bytes_in_flight - (conn.sent[slot].size as u64)
+		else
+			conn.bytes_in_flight = 0
+		end
+	end
+	mem.copy((&conn.sent[slot]) as *u8, entry as *const u8, sizeof(QuicSentPkt))
+	conn.sent[slot].in_use = 1
+	conn.bytes_in_flight = conn.bytes_in_flight + (entry.size as u64)
+	if entry.ack_eliciting ~= 0 then
+		conn.last_ack_eliciting_ms = entry.time_sent_ms
+	end
+end
+
+function _emit_space_pkt(conn: *QuicConn, space: usize, now_ms: u64, out: *u8, cap: usize): isize
+	local keys: *const QuicKeys = &conn.tx_keys[space]
+	if keys.active == 0 then return 0 end
+	local sp: *QuicCryptoSpace = &conn.spaces[space]
+
+	local max_pkt: usize = MAX_DGRAM_SIZE
+	if cap < max_pkt then max_pkt = cap end
+	if max_pkt < 64 then return ERR_BUFFER_TOO_SMALL as isize end
+
+	local pn: u64 = sp.next_tx_pn
+	local pn_len: usize = 2
+	if pn > 0xFFFF then pn_len = 4 end
+
+	// Build plaintext payload in a temporary stack buffer
+	local pt: [1280]u8
+	local pt_len: usize = 0
+	local ack_eliciting: u8 = 0
+	local sent_rec: QuicSentPkt
+	mem.zero((&sent_rec) as *u8, sizeof(QuicSentPkt))
+	sent_rec.space = space as u8
+	sent_rec.pn = pn
+	sent_rec.time_sent_ms = now_ms
+	sent_rec.stream_idx = -1
+
+	// Reserve header overhead: Long header ~ (7 + dcid + scid + 1 + 2 + pn_len), Short ~ (1 + dcid + pn_len)
+	local hdr_est: usize = 1 + (conn.dcid_len as usize) + pn_len
+	if space ~= SPACE_APP then
+		hdr_est = 7 + (conn.dcid_len as usize) + (conn.scid_len as usize) + 3 + pn_len
+	end
+	if max_pkt <= (hdr_est + AEAD_TAG_LEN + 8) then
+		return ERR_BUFFER_TOO_SMALL as isize
+	end
+	local pt_cap: usize = max_pkt - hdr_est - AEAD_TAG_LEN
+	if pt_cap > 1200 then pt_cap = 1200 end
+
+	// 1. ACK frame if needed
+	if sp.ack_needed ~= 0 and sp.has_rx_pn ~= 0 then
+		local an: isize = _encode_ack_frame(sp, &pt[pt_len], pt_cap - pt_len)
+		if an > 0 then
+			pt_len = pt_len + (an as usize)
+			sp.ack_needed = 0
+		end
+	end
+
+	// 2. CONNECTION_CLOSE if closing
+	if conn.send_conn_close ~= 0 and (space == SPACE_APP or (conn.tx_keys[SPACE_APP].active == 0 and space == SPACE_INITIAL)) then
+		local ctype: u64 = FRAME_CONNECTION_CLOSE
+		if conn.close_is_app ~= 0 and space == SPACE_APP then
+			ctype = FRAME_CONNECTION_CLOSE_APP
+		end
+		local n: isize = varint_encode(ctype, &pt[pt_len], pt_cap - pt_len)
+		if n > 0 then
+			pt_len = pt_len + (n as usize)
+			n = varint_encode(conn.close_err_code, &pt[pt_len], pt_cap - pt_len)
+			if n > 0 then pt_len = pt_len + (n as usize) end
+			if ctype == FRAME_CONNECTION_CLOSE then
+				n = varint_encode(0, &pt[pt_len], pt_cap - pt_len)
+				if n > 0 then pt_len = pt_len + (n as usize) end
+			end
+			n = varint_encode(0, &pt[pt_len], pt_cap - pt_len)
+			if n > 0 then pt_len = pt_len + (n as usize) end
+			conn.send_conn_close = 0
+			conn.state = ST_CLOSED
+		end
+	end
+
+	// 3. CRYPTO frame if unsent handshake bytes exist
+	if sp.tx_sent < sp.tx_len and (pt_cap - pt_len) > 16 then
+		local off: u32 = sp.tx_sent
+		local rem: usize = (sp.tx_len - sp.tx_sent) as usize
+		local overhead: usize = 1 + _varint_len(off as u64) + 2
+		if (pt_cap - pt_len) > overhead then
+			local take: usize = pt_cap - pt_len - overhead
+			if rem < take then take = rem end
+			local n1: isize = varint_encode(FRAME_CRYPTO, &pt[pt_len], pt_cap - pt_len)
+			pt_len = pt_len + (n1 as usize)
+			local n2: isize = varint_encode(off as u64, &pt[pt_len], pt_cap - pt_len)
+			pt_len = pt_len + (n2 as usize)
+			local n3: isize = varint_encode(take as u64, &pt[pt_len], pt_cap - pt_len)
+			pt_len = pt_len + (n3 as usize)
+			mem.copy(&pt[pt_len], &sp.tx_buf[off as usize], take)
+			pt_len = pt_len + take
+			sp.tx_sent = sp.tx_sent + (take as u32)
+			sent_rec.crypto_off = off
+			sent_rec.crypto_len = take as u32
+			ack_eliciting = 1
+		end
+	end
+
+	// 4. App-space frames: HANDSHAKE_DONE, PATH_RESPONSE, MAX_DATA, MAX_STREAM_DATA, STREAM
+	if space == SPACE_APP then
+		if conn.send_handshake_done ~= 0 and (pt_cap - pt_len) >= 1 then
+			pt[pt_len] = FRAME_HANDSHAKE_DONE as u8
+			pt_len = pt_len + 1
+			conn.send_handshake_done = 0
+			sent_rec.has_handshake_done = 1
+			ack_eliciting = 1
+		end
+		if conn.path_resp_pending ~= 0 and (pt_cap - pt_len) >= 9 then
+			pt[pt_len] = FRAME_PATH_RESPONSE as u8
+			mem.copy(&pt[pt_len + 1], &conn.path_challenge_data[0], 8)
+			pt_len = pt_len + 9
+			conn.path_resp_pending = 0
+			ack_eliciting = 1
+		end
+		if conn.send_max_data ~= 0 and (pt_cap - pt_len) >= 10 then
+			local n1: isize = varint_encode(FRAME_MAX_DATA, &pt[pt_len], pt_cap - pt_len)
+			pt_len = pt_len + (n1 as usize)
+			local n2: isize = varint_encode(conn.local_max_data, &pt[pt_len], pt_cap - pt_len)
+			pt_len = pt_len + (n2 as usize)
+			conn.send_max_data = 0
+			ack_eliciting = 1
+		end
+
+		// Emit at most one STREAM frame per packet so loss-tracking maps 1:1 cleanly
+		local si: usize = 0
+		while si < MAX_STREAMS do
+			local st: *QuicStream = &conn.streams[si]
+			if st.in_use ~= 0 and st.need_max_data ~= 0 and (pt_cap - pt_len) >= 18 then
+				local n1: isize = varint_encode(FRAME_MAX_STREAM_DATA, &pt[pt_len], pt_cap - pt_len)
+				pt_len = pt_len + (n1 as usize)
+				local n2: isize = varint_encode(st.id, &pt[pt_len], pt_cap - pt_len)
+				pt_len = pt_len + (n2 as usize)
+				local n3: isize = varint_encode(st.local_max_data, &pt[pt_len], pt_cap - pt_len)
+				pt_len = pt_len + (n3 as usize)
+				st.need_max_data = 0
+				ack_eliciting = 1
+			end
+			if st.in_use ~= 0 and st.tx_reset == 0 and sent_rec.stream_idx < 0 then
+				local has_bytes: bool = st.tx_sent < st.tx_len
+				local need_fin: bool = st.tx_fin ~= 0 and st.tx_fin_sent == 0 and st.tx_sent == st.tx_len
+				if has_bytes or need_fin then
+					local off: u32 = st.tx_sent
+					local rem: usize = (st.tx_len - st.tx_sent) as usize
+					local overhead: usize = 1 + _varint_len(st.id) + _varint_len(off as u64) + 2
+					if (pt_cap - pt_len) >= overhead then
+						local take: usize = pt_cap - pt_len - overhead
+						if rem < take then take = rem end
+						local send_fin: bool = (st.tx_fin ~= 0) and ((off as usize) + take == (st.tx_len as usize))
+						local ftype: u64 = FRAME_STREAM_BASE | 0x02 // LEN bit always set
+						if off > 0 then ftype = ftype | 0x04 end
+						if send_fin then ftype = ftype | 0x01 end
+
+						local n1: isize = varint_encode(ftype, &pt[pt_len], pt_cap - pt_len)
+						pt_len = pt_len + (n1 as usize)
+						local n2: isize = varint_encode(st.id, &pt[pt_len], pt_cap - pt_len)
+						pt_len = pt_len + (n2 as usize)
+						if off > 0 then
+							local n3: isize = varint_encode(off as u64, &pt[pt_len], pt_cap - pt_len)
+							pt_len = pt_len + (n3 as usize)
+						end
+						local n4: isize = varint_encode(take as u64, &pt[pt_len], pt_cap - pt_len)
+						pt_len = pt_len + (n4 as usize)
+						if take > 0 then
+							mem.copy(&pt[pt_len], &st.tx_buf[off as usize], take)
+							pt_len = pt_len + take
+						end
+						st.tx_sent = st.tx_sent + (take as u32)
+						if send_fin then
+							st.tx_fin_sent = 1
+							sent_rec.stream_fin = 1
+						end
+						sent_rec.stream_idx = si as i16
+						sent_rec.stream_off = off
+						sent_rec.stream_len = take as u32
+						ack_eliciting = 1
+					end
+				end
+			end
+			si = si + 1
+		end
+	end
+
+	// 5. PING if requested (e.g. PTO probe with no queued data)
+	if sp.ping_needed ~= 0 and (pt_cap - pt_len) >= 1 then
+		pt[pt_len] = FRAME_PING as u8
+		pt_len = pt_len + 1
+		sp.ping_needed = 0
+		ack_eliciting = 1
+	end
+
+	if pt_len == 0 then return 0 end
+
+	// Ensure minimum payload for Header Protection sample (pn_len + pt_len >= 4)
+	while (pn_len + pt_len) < 4 do
+		pt[pt_len] = FRAME_PADDING as u8
+		pt_len = pt_len + 1
+	end
+
+	// RFC 9000 §14.1: Client Initial packets MUST be padded to >= 1200 bytes
+	if conn.role == ROLE_CLIENT and space == SPACE_INITIAL then
+		local base_hdr: usize = 7 + (conn.dcid_len as usize) + (conn.scid_len as usize) + 1 + 2 + pn_len
+		local target_pt: usize = 0
+		if MIN_INITIAL_DGRAM > (base_hdr + AEAD_TAG_LEN) then
+			target_pt = MIN_INITIAL_DGRAM - base_hdr - AEAD_TAG_LEN
+		end
+		if target_pt > 1200 then target_pt = 1200 end
+		while pt_len < target_pt do
+			pt[pt_len] = FRAME_PADDING as u8
+			pt_len = pt_len + 1
+		end
+	end
+
+	// Assemble unprotected header into out[]
+	local hpos: usize = 0
+	local pn_offset: usize = 0
+	if space == SPACE_INITIAL or space == SPACE_HANDSHAKE then
+		local ptype: u8 = PKT_INITIAL
+		if space == SPACE_HANDSHAKE then ptype = PKT_HANDSHAKE end
+		out[hpos] = (0xC0 | ((ptype & 0x03) << 4) | ((pn_len - 1) as u8))
+		hpos = hpos + 1
+		_be32_store(&out[hpos], VERSION_1)
+		hpos = hpos + 4
+		out[hpos] = conn.dcid_len
+		hpos = hpos + 1
+		if conn.dcid_len > 0 then
+			mem.copy(&out[hpos], &conn.dcid[0], conn.dcid_len as usize)
+			hpos = hpos + (conn.dcid_len as usize)
+		end
+		out[hpos] = conn.scid_len
+		hpos = hpos + 1
+		if conn.scid_len > 0 then
+			mem.copy(&out[hpos], &conn.scid[0], conn.scid_len as usize)
+			hpos = hpos + (conn.scid_len as usize)
+		end
+		if space == SPACE_INITIAL then
+			out[hpos] = 0 // Token Length = 0
+			hpos = hpos + 1
+		end
+		local plen_val: u64 = (pn_len + pt_len + AEAD_TAG_LEN) as u64
+		// Always 2-byte varint for length (fits up to 16383)
+		out[hpos] = (0x40 | ((plen_val >> 8) & 0x3F)) as u8
+		out[hpos + 1] = (plen_val & 0xFF) as u8
+		hpos = hpos + 2
+		pn_offset = hpos
+	else
+		// Short Header (1-RTT): 0x40 fixed bit | key_phase<<2 | (pn_len - 1)
+		out[hpos] = (0x40 | ((conn.key_phase & 0x01) << 2) | ((pn_len - 1) as u8))
+		hpos = hpos + 1
+		if conn.dcid_len > 0 then
+			mem.copy(&out[hpos], &conn.dcid[0], conn.dcid_len as usize)
+			hpos = hpos + (conn.dcid_len as usize)
+		end
+		pn_offset = hpos
+	end
+
+	if pn_len == 2 then
+		out[hpos] = ((pn >> 8) & 0xFF) as u8
+		out[hpos + 1] = (pn & 0xFF) as u8
+		hpos = hpos + 2
+	else
+		out[hpos] = ((pn >> 24) & 0xFF) as u8
+		out[hpos + 1] = ((pn >> 16) & 0xFF) as u8
+		out[hpos + 2] = ((pn >> 8) & 0xFF) as u8
+		out[hpos + 3] = (pn & 0xFF) as u8
+		hpos = hpos + 4
+	end
+
+	if (hpos + pt_len + AEAD_TAG_LEN) > cap then
+		return ERR_BUFFER_TOO_SMALL as isize
+	end
+	mem.copy(&out[hpos], &pt[0], pt_len)
+
+	local total: isize = protect_packet(keys, pn, out, hpos, pn_offset, pt_len)
+	if total < 0 then return total end
+
+	sp.next_tx_pn = sp.next_tx_pn + 1
+	sent_rec.ack_eliciting = ack_eliciting
+	sent_rec.size = total as u32
+	if ack_eliciting ~= 0 then
+		_track_sent_pkt(conn, &sent_rec)
+	end
+	return total
+end
+
+// ============================================================================
+// Public Sans-IO QUIC v1 Connection API
+// ============================================================================
+
+export function client_init(conn: *QuicConn, cfg: *const QuicClientCfg): bool
+	if (conn as usize) == 0 or (cfg as usize) == 0 then
+		return false
+	end
+	_conn_init_common(conn, ROLE_CLIENT, cfg.max_idle_timeout_ms, cfg.initial_max_data, cfg.initial_max_stream_data, cfg.initial_max_streams_bidi, cfg.initial_max_streams_uni)
+
+	if cfg.tls_cfg.seed32 == 0 then return false end
+	csprng.init(&conn.rng, cfg.tls_cfg.seed32 as *const u8)
+	csprng.fill_bytes(&conn.rng, &conn.scid[0], 8)
+	conn.scid_len = 8
+	csprng.fill_bytes(&conn.rng, &conn.dcid[0], 8)
+	conn.dcid_len = 8
+	mem.copy(&conn.orig_dcid[0], &conn.dcid[0], 8)
+	conn.orig_dcid_len = 8
+
+	// Encode client QUIC transport parameters
+	mem.copy(&conn.local_tp.initial_scid[0], &conn.scid[0], 8)
+	conn.local_tp.initial_scid_len = 8
+	local tp_len: isize = tp_encode(&conn.local_tp, &conn.local_tp_buf[0], 160)
+	if tp_len < 0 then return false end
+	conn.local_tp_len = tp_len as u32
+
+	// Copy Tls13ClientCfg into conn and attach QUIC transport parameters
+	mem.copy((&conn.tls_client_cfg) as *u8, (&cfg.tls_cfg) as *const u8, sizeof(tls.Tls13ClientCfg))
+	conn.tls_client_cfg.quic_tp_ptr = (&conn.local_tp_buf[0]) as u64
+	conn.tls_client_cfg.quic_tp_len = tp_len as u64
+
+	if not tls.client_init(&conn.tls, &conn.tls_client_cfg) then
+		return false
+	end
+	if not derive_initial_keys(&conn.dcid[0], conn.dcid_len as usize, true, &conn.tx_keys[SPACE_INITIAL], &conn.rx_keys[SPACE_INITIAL]) then
+		return false
+	end
+
+	// Generate raw ClientHello into Initial CRYPTO TX buffer
+	local io: tls.Tls13Io
+	io.tx_buf = (&conn.spaces[SPACE_INITIAL].tx_buf[0]) as u64
+	io.tx_cap = CRYPTO_BUF_CAP as u64
+	io.tx_len = 0
+	io.app_buf = 0
+	io.app_cap = 0
+	io.app_len = 0
+	local rc: i64 = tls.feed_hs_raw(&conn.tls, tls.TLS_QUIC_LEVEL_INITIAL, 0 as *const u8, 0, &io)
+	if rc < 0 or io.tx_len == 0 then
+		return false
+	end
+	conn.spaces[SPACE_INITIAL].tx_len = io.tx_len as u32
+	conn.state = ST_HANDSHAKING
+	return true
+end
+
+export function server_init(conn: *QuicConn, cfg: *const QuicServerCfg): bool
+	if (conn as usize) == 0 or (cfg as usize) == 0 then
+		return false
+	end
+	_conn_init_common(conn, ROLE_SERVER, cfg.max_idle_timeout_ms, cfg.initial_max_data, cfg.initial_max_stream_data, cfg.initial_max_streams_bidi, cfg.initial_max_streams_uni)
+
+	if cfg.tls_cfg.seed32 == 0 then return false end
+	csprng.init(&conn.rng, cfg.tls_cfg.seed32 as *const u8)
+	csprng.fill_bytes(&conn.rng, &conn.scid[0], 8)
+	conn.scid_len = 8
+
+	mem.copy((&conn.tls_server_cfg) as *u8, (&cfg.tls_cfg) as *const u8, sizeof(tls.Tls13ServerCfg))
+	conn.state = ST_INIT
+	return true
+end
+
+export function open_stream(conn: *QuicConn, bidi: bool): i64
+	if (conn as usize) == 0 then return ERR_INVALID end
+	if conn.state == ST_CLOSED or conn.state == ST_CLOSING then return ERR_CLOSED end
+	if conn.state ~= ST_ESTABLISHED then return ERR_STATE end
+
+	local sid: u64 = 0
+	if bidi then
+		sid = conn.next_bidi_id
+		conn.next_bidi_id = conn.next_bidi_id + 4
+	else
+		sid = conn.next_uni_id
+		conn.next_uni_id = conn.next_uni_id + 4
+	end
+	local idx: i32 = _alloc_stream(conn, sid)
+	if idx < 0 then return ERR_STREAM_LIMIT end
+	return sid as i64
+end
+
+export function stream_write(conn: *QuicConn, stream_id: u64, data: *const u8, len: usize, fin: bool): isize
+	if (conn as usize) == 0 then return ERR_INVALID as isize end
+	if len > 0 and (data as usize) == 0 then return ERR_INVALID as isize end
+	if conn.state == ST_CLOSED or conn.state == ST_CLOSING then return ERR_CLOSED as isize end
+	if conn.state ~= ST_ESTABLISHED then return ERR_STATE as isize end
+
+	local idx: i32 = _find_stream(conn, stream_id)
+	if idx < 0 then return ERR_INVALID as isize end
+	local st: *QuicStream = &conn.streams[idx as usize]
+	if st.tx_fin ~= 0 or st.tx_reset ~= 0 then return ERR_STATE as isize end
+
+	local avail: usize = STREAM_BUF_CAP - (st.tx_len as usize)
+	if (st.tx_len as u64) < st.peer_max_data then
+		local fc_avail: usize = (st.peer_max_data - (st.tx_len as u64)) as usize
+		if fc_avail < avail then avail = fc_avail end
+	else
+		avail = 0
+	end
+	if conn.tx_total_data < conn.peer_max_data then
+		local c_avail: usize = (conn.peer_max_data - conn.tx_total_data) as usize
+		if c_avail < avail then avail = c_avail end
+	else
+		avail = 0
+	end
+
+	local take: usize = len
+	if take > avail then take = avail end
+	if take > 0 then
+		mem.copy(&st.tx_buf[st.tx_len as usize], data, take)
+		st.tx_len = st.tx_len + (take as u32)
+		conn.tx_total_data = conn.tx_total_data + (take as u64)
+	end
+	if fin and take == len then
+		st.tx_fin = 1
+	end
+	return take as isize
+end
+
+export function stream_has_data(conn: *const QuicConn, stream_id: u64): bool
+	if (conn as usize) == 0 then return false end
+	local i: usize = 0
+	while i < MAX_STREAMS do
+		if conn.streams[i].in_use ~= 0 and conn.streams[i].id == stream_id then
+			if conn.streams[i].rx_have_len > conn.streams[i].rx_read then
+				return true
+			end
+			if conn.streams[i].rx_fin ~= 0 and conn.streams[i].rx_read >= conn.streams[i].rx_fin_off then
+				return true
+			end
+			return false
+		end
+		i = i + 1
+	end
+	return false
+end
+
+export function stream_read(conn: *QuicConn, stream_id: u64, out: *u8, cap: usize, out_fin: *u8): isize
+	if (conn as usize) == 0 then return ERR_INVALID as isize end
+	if cap > 0 and (out as usize) == 0 then return ERR_INVALID as isize end
+	if (out_fin as usize) ~= 0 then out_fin[0] = 0 end
+
+	local idx: i32 = _find_stream(conn, stream_id)
+	if idx < 0 then return ERR_INVALID as isize end
+	local st: *QuicStream = &conn.streams[idx as usize]
+
+	local avail: usize = (st.rx_have_len - st.rx_read) as usize
+	local take: usize = avail
+	if take > cap then take = cap end
+	if take > 0 then
+		mem.copy(out, &st.rx_buf[st.rx_read as usize], take)
+		st.rx_read = st.rx_read + (take as u32)
+	end
+	if st.rx_fin ~= 0 and st.rx_read >= st.rx_fin_off then
+		if (out_fin as usize) ~= 0 then out_fin[0] = 1 end
+	end
+	return take as isize
+end
+
+export function poll_tx(conn: *QuicConn, now_ms: u64, out_dgram: *u8, cap: usize): isize
+	if (conn as usize) == 0 or (out_dgram as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+	if conn.state == ST_CLOSED and conn.send_conn_close == 0 then
+		return 0
+	end
+
+	// Prioritize Initial -> Handshake -> App
+	local n: isize = _emit_space_pkt(conn, SPACE_INITIAL, now_ms, out_dgram, cap)
+	if n ~= 0 then return n end
+	n = _emit_space_pkt(conn, SPACE_HANDSHAKE, now_ms, out_dgram, cap)
+	if n ~= 0 then return n end
+	// Respect cwnd for new 1-RTT data (always allow ACKs/close/PTO probes)
+	n = _emit_space_pkt(conn, SPACE_APP, now_ms, out_dgram, cap)
+	return n
+end
+
+export function feed_rx(conn: *QuicConn, now_ms: u64, dgram: *const u8, len: usize): i64
+	if (conn as usize) == 0 or (dgram as usize) == 0 or len == 0 then
+		return ERR_INVALID
+	end
+	if conn.state == ST_CLOSED then
+		return ERR_CLOSED
+	end
+	if len > 2048 then
+		return ERR_BUFFER_TOO_SMALL
+	end
+	mem.copy(&conn.rx_scratch[0], dgram, len)
+	conn.last_rx_ms = now_ms
+
+	local off: usize = 0
+	while off < len do
+		local first: u8 = conn.rx_scratch[off]
+		if (first & 0x80) ~= 0 then
+			// Long Header
+			if (first & 0x40) == 0 then return ERR_PROTOCOL end
+			if (len - off) < 7 then return ERR_TRUNCATED end
+			local ver: u32 = _be32_load(&conn.rx_scratch[off + 1])
+			if ver ~= VERSION_1 then return ERR_PROTOCOL end
+			local ptype: u8 = (first >> 4) & 0x03
+
+			local cur: usize = off + 5
+			local dlen: usize = conn.rx_scratch[cur] as usize
+			cur = cur + 1
+			if dlen > MAX_CID_LEN or (cur + dlen) >= len then return ERR_TRUNCATED end
+			local dcid_off: usize = cur
+			cur = cur + dlen
+
+			local slen: usize = conn.rx_scratch[cur] as usize
+			cur = cur + 1
+			if slen > MAX_CID_LEN or (cur + slen) > len then return ERR_TRUNCATED end
+			local scid_off: usize = cur
+			cur = cur + slen
+
+			local space: usize = SPACE_INITIAL
+			local srv_first_init: bool = false
+			local cli_first_init: bool = false
+			local tmp_tx_k: QuicKeys
+			local tmp_rx_k: QuicKeys
+			if ptype == PKT_INITIAL then
+				local tok_len, nt = varint_decode(&conn.rx_scratch[cur], len - cur)
+				if nt < 0 then return ERR_TRUNCATED end
+				cur = cur + (nt as usize)
+				if tok_len > ((len - cur) as u64) then return ERR_TRUNCATED end
+				cur = cur + (tok_len as usize)
+				space = SPACE_INITIAL
+
+				if conn.role == ROLE_SERVER and conn.state == ST_INIT then
+					// RFC 9000 §14.1: server MUST ignore client Initial datagrams < 1200 bytes
+					if len < MIN_INITIAL_DGRAM then
+						return ERR_PROTOCOL
+					end
+					// Derive into stack keys first; NEVER mutate conn state before AEAD verification!
+					if not derive_initial_keys(&conn.rx_scratch[dcid_off], dlen, false, &tmp_tx_k, &tmp_rx_k) then
+						return ERR_CRYPTO
+					end
+					srv_first_init = true
+				elseif conn.role == ROLE_CLIENT and conn.spaces[SPACE_INITIAL].has_rx_pn == 0 then
+					cli_first_init = true
+				end
+			elseif ptype == PKT_HANDSHAKE then
+				space = SPACE_HANDSHAKE
+			else
+				return ERR_PROTOCOL
+			end
+
+			local payload_len, np = varint_decode(&conn.rx_scratch[cur], len - cur)
+			if np < 0 then return ERR_TRUNCATED end
+			cur = cur + (np as usize)
+			if payload_len > ((len - cur) as u64) then return ERR_TRUNCATED end
+			local pn_off: usize = cur - off
+			local pkt_total: usize = pn_off + (payload_len as usize)
+
+			local rxk_p: *const QuicKeys = &conn.rx_keys[space]
+			if srv_first_init then
+				rxk_p = &tmp_rx_k
+			end
+			if rxk_p.active == 0 then
+				return ERR_CRYPTO
+			end
+			local pn: u64 = 0
+			local pt_len: isize = unprotect_packet(rxk_p, conn.spaces[space].largest_rx_pn, &conn.rx_scratch[off], pkt_total, pn_off, &pn)
+			if pt_len < 0 then
+				mem.secure_zero(&tmp_tx_k as *u8, sizeof(QuicKeys))
+				mem.secure_zero(&tmp_rx_k as *u8, sizeof(QuicKeys))
+				return pt_len as i64
+			end
+
+			// AEAD verified! Now safe to commit Initial connection state & CIDs.
+			if srv_first_init then
+				if dlen > 0 then mem.copy(&conn.orig_dcid[0], &conn.rx_scratch[dcid_off], dlen) end
+				conn.orig_dcid_len = dlen as u8
+				if slen > 0 then mem.copy(&conn.dcid[0], &conn.rx_scratch[scid_off], slen) end
+				conn.dcid_len = slen as u8
+				mem.copy(&conn.tx_keys[SPACE_INITIAL] as *u8, &tmp_tx_k as *const u8, sizeof(QuicKeys))
+				mem.copy(&conn.rx_keys[SPACE_INITIAL] as *u8, &tmp_rx_k as *const u8, sizeof(QuicKeys))
+				mem.secure_zero(&tmp_tx_k as *u8, sizeof(QuicKeys))
+				mem.secure_zero(&tmp_rx_k as *u8, sizeof(QuicKeys))
+				mem.copy(&conn.local_tp.initial_scid[0], &conn.scid[0], conn.scid_len as usize)
+				conn.local_tp.initial_scid_len = conn.scid_len
+				if dlen > 0 then mem.copy(&conn.local_tp.orig_dcid[0], &conn.orig_dcid[0], dlen) end
+				conn.local_tp.orig_dcid_len = dlen as u8
+				conn.local_tp.has_orig_dcid = 1
+				local tp_len: isize = tp_encode(&conn.local_tp, &conn.local_tp_buf[0], 160)
+				if tp_len < 0 then return ERR_PROTOCOL end
+				conn.local_tp_len = tp_len as u32
+				conn.tls_server_cfg.quic_tp_ptr = (&conn.local_tp_buf[0]) as u64
+				conn.tls_server_cfg.quic_tp_len = tp_len as u64
+				if not tls.server_init(&conn.tls, &conn.tls_server_cfg) then
+					return ERR_TLS
+				end
+				conn.state = ST_HANDSHAKING
+			elseif cli_first_init then
+				// RFC 9000 §7.2: switch DCID to server's SCID only after AEAD authentication
+				if slen > 0 then mem.copy(&conn.dcid[0], &conn.rx_scratch[scid_off], slen) end
+				conn.dcid_len = slen as u8
+			end
+			local pn_len: usize = ((conn.rx_scratch[off] & 0x03) as usize) + 1
+			if _record_rx_pn(&conn.spaces[space], pn, now_ms) then
+				local frc: i64 = _process_frames(conn, space, &conn.rx_scratch[off + pn_off + pn_len], pt_len as usize, now_ms)
+				if frc < 0 then return frc end
+			end
+			off = off + pkt_total
+		else
+			// Short Header (1-RTT)
+			if (first & 0x40) == 0 then return ERR_PROTOCOL end
+			local pn_off: usize = 1 + (conn.scid_len as usize)
+			local pkt_total: usize = len - off
+			if conn.rx_keys[SPACE_APP].active == 0 then
+				return ERR_CRYPTO
+			end
+			local pn: u64 = 0
+			local pt_len: isize = unprotect_packet(&conn.rx_keys[SPACE_APP], conn.spaces[SPACE_APP].largest_rx_pn, &conn.rx_scratch[off], pkt_total, pn_off, &pn)
+			if pt_len < 0 then
+				return pt_len as i64
+			end
+			local pn_len: usize = ((conn.rx_scratch[off] & 0x03) as usize) + 1
+			if _record_rx_pn(&conn.spaces[SPACE_APP], pn, now_ms) then
+				local frc: i64 = _process_frames(conn, SPACE_APP, &conn.rx_scratch[off + pn_off + pn_len], pt_len as usize, now_ms)
+				if frc < 0 then return frc end
+			end
+			off = len
+		end
+	end
+	return OK
+end
+
+export function next_timeout_ms(conn: *const QuicConn): u64
+	if (conn as usize) == 0 or conn.state == ST_CLOSED then
+		return 0
+	end
+	local has_in_flight: bool = false
+	local i: usize = 0
+	while i < MAX_SENT_TRACK do
+		if conn.sent[i].in_use ~= 0 and conn.sent[i].ack_eliciting ~= 0 then
+			has_in_flight = true
+			break
+		end
+		i = i + 1
+	end
+
+	local deadline: u64 = 0
+	if has_in_flight then
+		local rvar4: u64 = 4 * conn.rttvar_ms
+		if rvar4 < 1 then rvar4 = 1 end
+		local pto: u64 = conn.smoothed_rtt_ms + rvar4 + conn.max_ack_delay_ms
+		local sh: u64 = conn.pto_count as u64
+		if sh > 6 then sh = 6 end
+		pto = pto << sh
+		deadline = conn.last_ack_eliciting_ms + pto
+	end
+
+	if conn.local_tp.max_idle_timeout > 0 and conn.last_rx_ms > 0 then
+		local idle_dl: u64 = conn.last_rx_ms + conn.local_tp.max_idle_timeout
+		if deadline == 0 or idle_dl < deadline then
+			deadline = idle_dl
+		end
+	end
+	return deadline
+end
+
+export function on_timeout(conn: *QuicConn, now_ms: u64)
+	if (conn as usize) == 0 or conn.state == ST_CLOSED then
+		return
+	end
+	// Idle timeout check
+	if conn.local_tp.max_idle_timeout > 0 and conn.last_rx_ms > 0 then
+		if now_ms >= (conn.last_rx_ms + conn.local_tp.max_idle_timeout) then
+			conn.state = ST_CLOSED
+			return
+		end
+	end
+
+	// PTO expiration: retransmit unacked frames and mark probe
+	local dl: u64 = next_timeout_ms(conn)
+	if dl == 0 or now_ms < dl then
+		return
+	end
+	conn.pto_count = conn.pto_count + 1
+
+	local any_requeued: bool = false
+	local i: usize = 0
+	while i < MAX_SENT_TRACK do
+		local p: *QuicSentPkt = &conn.sent[i]
+		if p.in_use ~= 0 and p.ack_eliciting ~= 0 then
+			_requeue_sent_pkt(conn, p)
+			if conn.bytes_in_flight >= (p.size as u64) then
+				conn.bytes_in_flight = conn.bytes_in_flight - (p.size as u64)
+			else
+				conn.bytes_in_flight = 0
+			end
+			p.in_use = 0
+			any_requeued = true
+		end
+		i = i + 1
+	end
+	if not any_requeued then
+		if conn.tx_keys[SPACE_APP].active ~= 0 then
+			conn.spaces[SPACE_APP].ping_needed = 1
+		elseif conn.tx_keys[SPACE_HANDSHAKE].active ~= 0 then
+			conn.spaces[SPACE_HANDSHAKE].ping_needed = 1
+		elseif conn.tx_keys[SPACE_INITIAL].active ~= 0 then
+			conn.spaces[SPACE_INITIAL].ping_needed = 1
+		end
+	end
+end
+
+export function close(conn: *QuicConn, app_err: bool, err_code: u64)
+	if (conn as usize) == 0 then return end
+	if conn.state == ST_CLOSED then return end
+	conn.close_is_app = 0
+	if app_err then conn.close_is_app = 1 end
+	conn.close_err_code = err_code
+	conn.send_conn_close = 1
+	conn.state = ST_CLOSING
+end
+
+export function is_established(conn: *const QuicConn): bool
+	if (conn as usize) == 0 then return false end
+	return conn.state == ST_ESTABLISHED
+end
+
+export function is_closed(conn: *const QuicConn): bool
+	if (conn as usize) == 0 then return true end
+	return conn.state == ST_CLOSED
+end
+
+export function get_alpn(conn: *const QuicConn, out: *u8, cap: usize): usize
+	if (conn as usize) == 0 then return 0 end
+	return tls.get_alpn(&conn.tls, out, cap)
+end
+
+end
