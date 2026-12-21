@@ -11,6 +11,7 @@ import "driver_gpu_ops.asm" as br
 
 if_abi aapcs64
 	import "../gpu/mem.asm" as gmem
+	import "../gpu/adreno/pm4_regs.asm" as pm4r
 	import "../gpu/adreno/pm4.asm" as pm4
 	import "../gpu/adreno/compute.asm" as adcs
 	import "../gpu/adreno/cmd.asm" as acmd
@@ -19,6 +20,7 @@ if_abi aapcs64
 	import "../gpu/backend/adreno_dxg.asm" as be
 elseif_abi win64_a64
 	import "../gpu/mem.asm" as gmem
+	import "../gpu/adreno/pm4_regs.asm" as pm4r
 	import "../gpu/adreno/pm4.asm" as pm4
 	import "../gpu/adreno/compute.asm" as adcs
 	import "../gpu/adreno/cmd.asm" as acmd
@@ -52,35 +54,40 @@ struct AdrenoGfxPipe, layout=c
 	color_count:    u8     // +50
 	depth_fmt:      u8     // +51
 	color_fmt:      u8[4]  // +52
-	_pad0:          u64    // +56
+	vs_user_cbase:  u32    // +56
+	_pad0:          u32    // +60
 end
 assert AdrenoGfxPipe.SIZE == 64
 assert AdrenoGfxPipe.SIZE <= gt.GpuPipeline.SIZE
 
 // Active Render Pass State (128 bytes; carved at ops_p + 256 per device — 100% reentrant!)
 struct AdrenoPassState, layout=c
-	color_gpu_va:  u64 // +0
-	color_cpu_va:  u64 // +8
-	depth_gpu_va:  u64 // +16
-	depth_cpu_va:  u64 // +24
-	last_pipe:     u64 // +32
-	consts_ptr:    u64 // +40
-	color_pitch:   u32 // +48
-	depth_pitch:   u32 // +52
-	width:         u32 // +56
-	height:        u32 // +60
-	color_swap:    u32 // +64 (0=RGBA8, 1=BGRA8, 3=R32U, -1=depth-only)
-	has_color:     u32 // +68
-	has_depth:     u32 // +72
-	in_pass:       u32 // +76
-	draw_count:    u32 // +80
-	consts_bytes:  u32 // +84
-	consts_stages: u32 // +88
-	consts_dirty:  u32 // +92
-	last_consts_pipe: u64 // +96
-	_pad2:         u64 // +104
-	_pad3:         u64 // +112
-	_pad4:         u64 // +120
+	color_gpu_va:     u64 // +0
+	color_cpu_va:     u64 // +8
+	depth_gpu_va:     u64 // +16
+	depth_cpu_va:     u64 // +24
+	last_pipe:        u64 // +32
+	vs_consts_ptr:    u64 // +40
+	fs_consts_ptr:    u64 // +48
+	vs_buf_gpu_va:    u64 // +56
+	last_consts_pipe: u64 // +64
+	color_pitch:      u32 // +72
+	depth_pitch:      u32 // +76
+	width:            u32 // +80
+	height:           u32 // +84
+	color_swap:       u32 // +88 (0=RGBA8, 1=BGRA8, 3=R32U, -1=depth-only)
+	has_color:        u32 // +92
+	has_depth:        u32 // +96
+	in_pass:          u32 // +100
+	draw_count:       u32 // +104
+	vs_consts_bytes:  u32 // +108
+	fs_consts_bytes:  u32 // +112
+	vs_buf_bytes:     u32 // +116
+	vs_consts_dirty:  u8  // +120
+	fs_consts_dirty:  u8  // +121
+	vs_buf_dirty:     u8  // +122
+	_pad0:            u8  // +123
+	_pad1:            u32 // +124
 end
 assert AdrenoPassState.SIZE == 128
 
@@ -312,7 +319,7 @@ if_arch aarch64
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
-			stack_max 1024
+			stack_max 1536
 			stack_net 0
 		end
 
@@ -320,7 +327,7 @@ if_arch aarch64
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
-			stack_max 1280
+			stack_max 1792
 			stack_net 0
 		end
 
@@ -604,7 +611,9 @@ if_arch aarch64
 					mem32[ops_p + 384 + AdrenoFaults.inject_err] = t0:32
 					mem32[ops_p + 384 + AdrenoFaults.crash_at_submit] = t0:32
 					t0 = 1
-					mem32[ops_p + 256 + AdrenoPassState.consts_dirty] = t0:32
+					mem8[ops_p + 256 + AdrenoPassState.vs_consts_dirty] = t0:32
+					mem8[ops_p + 256 + AdrenoPassState.fs_consts_dirty] = t0:32
+					mem8[ops_p + 256 + AdrenoPassState.vs_buf_dirty] = t0:32
 					t0:32 = mem32[ops_p + 384 + AdrenoFaults.recover_count]
 					t0:32 += 1
 					mem32[ops_p + 384 + AdrenoFaults.recover_count] = t0:32
@@ -1390,11 +1399,14 @@ if_arch aarch64
 					mem32[gp + AdrenoGfxPipe.vs_instrlen] = t0:32
 					t0:32 = mem32[a0 + bt.Program.full_regs]
 					t1:32 = mem32[a0 + bt.Program.branchstack]
+					t1:32 &= 0x7f
 					t1:32 <<= 16
 					t0:32 |= t1:32
 					mem32[gp + AdrenoGfxPipe.vs_full_regs] = t0:32
 					t0:32 = mem32[a0 + bt.Program.const_vec4s]
 					mem32[gp + AdrenoGfxPipe.vs_const_vec4s] = t0:32
+					t0:32 = mem32[a0 + bt.Program.user_cbase]
+					mem32[gp + AdrenoGfxPipe.vs_user_cbase] = t0:32
 
 					a0 = mem64[stack + frame.fs_p]
 					t0:32 = mem32[a0 + bt.Program.instr_units]
@@ -1405,6 +1417,7 @@ if_arch aarch64
 					mem32[gp + AdrenoGfxPipe.fs_instrlen] = t0:32
 					t0:32 = mem32[a0 + bt.Program.full_regs]
 					t1:32 = mem32[a0 + bt.Program.branchstack]
+					t1:32 &= 0x7f
 					t1:32 <<= 16
 					t0:32 |= t1:32
 					mem32[gp + AdrenoGfxPipe.fs_full_regs] = t0:32
@@ -1508,21 +1521,42 @@ if_arch aarch64
 					r0 = bt.Status.INVALID
 					ret
 				end
-				if stages:32 == bt.Stage.VS_BUF then
-					r0 = bt.Status.OK
-					ret
-				end
 				t0 = mem64[cmd + bt.Cmd.ops]
 				if t0 == 0 then
 					r0 = bt.Status.INVALID
 					ret
 				end
 				t0 += 256
-				mem64[t0 + AdrenoPassState.consts_ptr] = data
-				mem32[t0 + AdrenoPassState.consts_bytes] = bytes:32
-				mem32[t0 + AdrenoPassState.consts_stages] = stages:32
-				t1 = 1
-				mem32[t0 + AdrenoPassState.consts_dirty] = t1:32
+				t1:32 = stages:32
+				t1:32 &= bt.Stage.VS_BUF
+				if t1:32 ~= 0 then
+					mem64[t0 + AdrenoPassState.vs_buf_gpu_va] = data
+					mem32[t0 + AdrenoPassState.vs_buf_bytes] = bytes:32
+					t1 = 1
+					mem8[t0 + AdrenoPassState.vs_buf_dirty] = t1:32
+				end
+				t1:32 = stages:32
+				t1:32 &= bt.Stage.VERTEX
+				if stages:32 == 0 then
+					t1 = 1
+				end
+				if t1:32 ~= 0 then
+					mem64[t0 + AdrenoPassState.vs_consts_ptr] = data
+					mem32[t0 + AdrenoPassState.vs_consts_bytes] = bytes:32
+					t1 = 1
+					mem8[t0 + AdrenoPassState.vs_consts_dirty] = t1:32
+				end
+				t1:32 = stages:32
+				t1:32 &= bt.Stage.FRAGMENT
+				if stages:32 == 0 then
+					t1 = 1
+				end
+				if t1:32 ~= 0 then
+					mem64[t0 + AdrenoPassState.fs_consts_ptr] = data
+					mem32[t0 + AdrenoPassState.fs_consts_bytes] = bytes:32
+					t1 = 1
+					mem8[t0 + AdrenoPassState.fs_consts_dirty] = t1:32
+				end
 				r0 = bt.Status.OK
 				ret
 			end
@@ -1648,6 +1682,11 @@ if_arch aarch64
 					if r0 == 0 then
 						goto .done
 					end
+					a0 := strm
+					invoke pm4.emit_wait_for_me
+					if r0 == 0 then
+						goto .done
+					end
 					y := seed
 					while y <u dwords do
 						a3 := dwords
@@ -1673,6 +1712,11 @@ if_arch aarch64
 						end
 						a0 := strm
 						invoke pm4.emit_wait_mem_writes
+						if r0 == 0 then
+							goto .done
+						end
+						a0 := strm
+						invoke pm4.emit_wait_for_me
 						if r0 == 0 then
 							goto .done
 						end
@@ -1787,7 +1831,9 @@ if_arch aarch64
 					mem64[ps + AdrenoPassState.depth_cpu_va] = t0
 					mem64[ps + AdrenoPassState.last_pipe] = t0
 					t1 = 1
-					mem32[ps + AdrenoPassState.consts_dirty] = t1:32
+					mem8[ps + AdrenoPassState.vs_consts_dirty] = t1:32
+					mem8[ps + AdrenoPassState.fs_consts_dirty] = t1:32
+					mem8[ps + AdrenoPassState.vs_buf_dirty] = t1:32
 					mem64[ps + AdrenoPassState.last_consts_pipe] = t0
 					mem32[ps + AdrenoPassState.has_color] = t0:32
 					mem32[ps + AdrenoPassState.has_depth] = t0:32
@@ -2112,6 +2158,39 @@ if_arch aarch64
 
 					t0:32 = mem32[stack + frame.cleared]
 					if t0:32 ~= 0 then
+						// Drain CP_MEMCPY clear writes and invalidate RB CCU color/depth caches
+						addr_stack @a0, frame.stream
+						invoke pm4.emit_wait_for_idle
+						if r0 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
+						t0:32 = mem32[ps + AdrenoPassState.has_color]
+						if t0:32 ~= 0 then
+							addr_stack @a0, frame.stream
+							a1 = pm4r.CCU_INVALIDATE_COLOR
+							invoke pm4.emit_event_write7_bare
+							if r0 == 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
+						end
+						t0:32 = mem32[ps + AdrenoPassState.has_depth]
+						if t0:32 ~= 0 then
+							addr_stack @a0, frame.stream
+							a1 = pm4r.CCU_INVALIDATE_DEPTH
+							invoke pm4.emit_event_write7_bare
+							if r0 == 0 then
+								r0 = bt.Status.OVERFLOW
+								goto .done
+							end
+						end
+						addr_stack @a0, frame.stream
+						invoke pm4.emit_wait_for_idle
+						if r0 == 0 then
+							r0 = bt.Status.OVERFLOW
+							goto .done
+						end
 						t0 = mem64[stack + frame.stream + pm4.Pm4Stream.dwords]
 						t0 <<= 2
 						mem64[cmd + bt.Cmd.cursor] = t0
@@ -2134,7 +2213,7 @@ if_arch aarch64
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let cmd @ abi.s0, dr @ abi.s1, ps @ abi.s2, gp @ abi.s3, st @ abi.s4
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: pm4.Pm4Stream, gd: agfx.GfxDrawDesc, ext: agfx.GfxDrawExt, st_ext: agfx.GfxDrawState, tbuf: gt.GpuBuffer, ops_p: u64, c_bytes: u32, is_push: u32), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(stream: pm4.Pm4Stream, gd: agfx.GfxDrawDesc, ext: agfx.GfxDrawExt, st_ext: agfx.GfxDrawState, tbuf: gt.GpuBuffer, vs_cbuf: u32[72], ops_p: u64, c_src: u64, c_bytes: u32, is_push: u32, vs_up: u32, fs_up: u32), align 16
 					if a0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -2249,31 +2328,21 @@ if_arch aarch64
 					t0:32 = mem32[gp + AdrenoGfxPipe.fs_const_vec4s]
 					mem32[stack + frame.gd + agfx.GfxDrawDesc.fs_const_vec4s] = t0:32
 
-					// Unified constants: accepts BOTH GPU VAs (translated via slab table) AND host CPU pointers!
+					// Independent VS/FS constants + Stage.VS_BUF (accepts both GPU VAs via slab table and host CPU pointers)
 					a0 = 0
 					mem32[stack + frame.c_bytes] = a0:32
+					mem32[stack + frame.vs_up] = a0:32
+					mem32[stack + frame.fs_up] = a0:32
+					mem32[stack + frame.is_push] = a0:32
 					t0 = mem64[dr + bt.Draw.push_ptr]
 					t1:32 = mem32[dr + bt.Draw.push_bytes]
 					if t0 ~= 0 then
-						// Push constants always upload and dirty the pass UBO resident in HLSQ
-						a0 = 1
-						mem32[stack + frame.is_push] = a0:32
-						mem32[ps + AdrenoPassState.consts_dirty] = a0:32
-					else
-						mem32[stack + frame.is_push] = a0:32
-						t0 = mem64[ps + AdrenoPassState.consts_ptr]
-						t1:32 = mem32[ps + AdrenoPassState.consts_bytes]
-						// Skip redundant per-draw UBO upload when still resident for this pipe
-						a0:32 = mem32[ps + AdrenoPassState.consts_dirty]
-						if a0:32 == 0 then
-							a0 = mem64[ps + AdrenoPassState.last_consts_pipe]
-							if a0 == gp then
-								t0 = 0
-							end
-						end
-					end
-					if t0 ~= 0 then
 						if t1:32 ~= 0 then
+							// Per-draw push constants upload to both VS and FS and dirty pass constants
+							a0 = 1
+							mem32[stack + frame.is_push] = a0:32
+							mem8[ps + AdrenoPassState.vs_consts_dirty] = a0:32
+							mem8[ps + AdrenoPassState.fs_consts_dirty] = a0:32
 							mem32[stack + frame.c_bytes] = t1:32
 							a0 = mem64[stack + frame.ops_p]
 							a1 := t0
@@ -2281,17 +2350,10 @@ if_arch aarch64
 							if r0 ~= 0 then
 								t0 := r0
 							else
-								a0:32 = mem32[stack + frame.is_push]
-								if a0:32 ~= 0 then
-									t0 = mem64[dr + bt.Draw.push_ptr]
-								else
-									t0 = mem64[ps + AdrenoPassState.consts_ptr]
-								end
+								t0 = mem64[dr + bt.Draw.push_ptr]
 							end
-							t1:32 = mem32[stack + frame.c_bytes]
-							t1:32 += 15
-							t1:32 >>= 4                 // UBO vec4 count
-							// Clamp VS upload to align_up(vs_const_vec4s, 4), capped at 128
+							mem64[stack + frame.c_src] = t0
+							// VS push constants (combine Stage.VS_BUF at c[0..1] when vs_user_cbase >= 2)
 							a0:32 = mem32[gp + AdrenoGfxPipe.vs_const_vec4s]
 							if a0:32 ~= 0 then
 								a0:32 += 3
@@ -2299,14 +2361,76 @@ if_arch aarch64
 								if a0:32 >u 128 then
 									a0:32 = 128
 								end
-								a1:32 = t1:32
+								t0 = mem64[ps + AdrenoPassState.vs_buf_gpu_va]
+								t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+								if t0 ~= 0 then
+									if t1:32 >=u 2 then
+										if t1:32 >u 16 then
+											t1:32 = 16
+										end
+										addr_stack @a0, frame.vs_cbuf
+										a1 = 288
+										invoke core._zero
+										t0 = mem64[ps + AdrenoPassState.vs_buf_gpu_va]
+										mem32[stack + frame.vs_cbuf + 0] = t0:32
+										t0 >>= 32
+										mem32[stack + frame.vs_cbuf + 4] = t0:32
+										t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+										if t1:32 >u 16 then
+											t1:32 = 16
+										end
+										a2:32 = 72
+										a2:32 -= t1:32
+										a2:32 <<= 2
+										a1:32 = mem32[stack + frame.c_bytes]
+										if a1:32 >u a2:32 then
+											a1:32 = a2:32
+										end
+										mem32[stack + frame.c_bytes] = a1:32
+										addr_stack @a0, frame.vs_cbuf
+										t0 := t1
+										t0 <<= 2
+										a0 += t0
+										a2 := a1
+										a1 = mem64[stack + frame.c_src]
+										invoke core._copy
+										t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+										if t1:32 >u 16 then
+											t1:32 = 16
+										end
+										a1:32 = mem32[stack + frame.c_bytes]
+										a1:32 += 3
+										a1:32 >>= 2
+										a1:32 += t1:32
+										a1:32 += 3
+										a1:32 >>= 2
+										a0:32 = mem32[gp + AdrenoGfxPipe.vs_const_vec4s]
+										a0:32 += 3
+										a0:32 &= -4
+										if a0:32 >u 128 then
+											a0:32 = 128
+										end
+										if a1:32 >u a0:32 then
+											a1:32 = a0:32
+										end
+										addr_stack @t0, frame.vs_cbuf
+										mem64[stack + frame.gd + agfx.GfxDrawDesc.vs_consts_ptr] = t0
+										mem32[stack + frame.gd + agfx.GfxDrawDesc.vs_const_upload_vec4s] = a1:32
+										goto .push_fs
+									end
+								end
+								a1:32 = mem32[stack + frame.c_bytes]
+								a1:32 += 15
+								a1:32 >>= 4
 								if a1:32 >u a0:32 then
 									a1:32 = a0:32
 								end
+								t0 = mem64[stack + frame.c_src]
 								mem64[stack + frame.gd + agfx.GfxDrawDesc.vs_consts_ptr] = t0
 								mem32[stack + frame.gd + agfx.GfxDrawDesc.vs_const_upload_vec4s] = a1:32
 							end
-							// Clamp FS upload to align_up(fs_const_vec4s, 4), capped at 128
+							.push_fs:
+							// FS push constants
 							a0:32 = mem32[gp + AdrenoGfxPipe.fs_const_vec4s]
 							if a0:32 ~= 0 then
 								a0:32 += 3
@@ -2314,15 +2438,200 @@ if_arch aarch64
 								if a0:32 >u 128 then
 									a0:32 = 128
 								end
-								a1:32 = t1:32
+								a1:32 = mem32[dr + bt.Draw.push_bytes]
+								a1:32 += 15
+								a1:32 >>= 4
 								if a1:32 >u a0:32 then
 									a1:32 = a0:32
 								end
+								t0 = mem64[stack + frame.c_src]
 								mem64[stack + frame.gd + agfx.GfxDrawDesc.fs_consts_ptr] = t0
 								mem32[stack + frame.gd + agfx.GfxDrawDesc.fs_const_upload_vec4s] = a1:32
 							end
+							goto .consts_done
 						end
 					end
+
+					// Pass-level VS constants & Stage.VS_BUF (independent of FS constants!)
+					a0:32 = mem32[gp + AdrenoGfxPipe.vs_const_vec4s]
+					if a0:32 ~= 0 then
+						t0:32 = mem8[ps + AdrenoPassState.vs_consts_dirty]
+						t1:32 = mem8[ps + AdrenoPassState.vs_buf_dirty]
+						t0:32 |= t1:32
+						if t0:32 == 0 then
+							a0 = mem64[ps + AdrenoPassState.last_consts_pipe]
+							if a0 ~= gp then
+								t0 = 1
+							end
+						end
+						if t0:32 ~= 0 then
+							t0 = mem64[ps + AdrenoPassState.vs_consts_ptr]
+							t1:32 = mem32[ps + AdrenoPassState.vs_consts_bytes]
+							a0 = 0
+							mem64[stack + frame.c_src] = a0
+							mem32[stack + frame.c_bytes] = a0:32
+							if t0 ~= 0 then
+								if t1:32 ~= 0 then
+									mem32[stack + frame.c_bytes] = t1:32
+									a0 = mem64[stack + frame.ops_p]
+									a1 := t0
+									invoke _adreno_find_cpu
+									if r0 ~= 0 then
+										mem64[stack + frame.c_src] = r0
+									else
+										t0 = mem64[ps + AdrenoPassState.vs_consts_ptr]
+										mem64[stack + frame.c_src] = t0
+									end
+								end
+							end
+							// Check if Stage.VS_BUF needs packing at c[0..1]
+							t0 = mem64[ps + AdrenoPassState.vs_buf_gpu_va]
+							t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+							a0 = 0
+							if t0 ~= 0 then
+								if t1:32 >=u 2 then
+									a0 = 1
+								else
+									a1 = mem64[stack + frame.c_src]
+									if a1 == 0 then
+										a0 = 1
+									end
+								end
+							end
+							if a0:32 ~= 0 then
+								addr_stack @a0, frame.vs_cbuf
+								a1 = 288
+								invoke core._zero
+								t0 = mem64[ps + AdrenoPassState.vs_buf_gpu_va]
+								mem32[stack + frame.vs_cbuf + 0] = t0:32
+								t0 >>= 32
+								mem32[stack + frame.vs_cbuf + 4] = t0:32
+								t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+								if t1:32 <u 2 then
+									t1:32 = 2
+								elseif t1:32 >u 16 then
+									t1:32 = 16
+								end
+								a1 = mem64[stack + frame.c_src]
+								a2:32 = mem32[stack + frame.c_bytes]
+								if a1 ~= 0 then
+									if a2:32 ~= 0 then
+										a0:32 = 72
+										a0:32 -= t1:32
+										a0:32 <<= 2
+										if a2:32 >u a0:32 then
+											a2:32 = a0:32
+										end
+										mem32[stack + frame.c_bytes] = a2:32
+										addr_stack @a0, frame.vs_cbuf
+										t0 := t1
+										t0 <<= 2
+										a0 += t0
+										invoke core._copy
+										t1:32 = mem32[gp + AdrenoGfxPipe.vs_user_cbase]
+										if t1:32 <u 2 then
+											t1:32 = 2
+										elseif t1:32 >u 16 then
+											t1:32 = 16
+										end
+										a1:32 = mem32[stack + frame.c_bytes]
+										a1:32 += 3
+										a1:32 >>= 2
+										a1:32 += t1:32
+									else
+										a1:32 = t1:32
+									end
+								else
+									a1:32 = t1:32
+								end
+								a1:32 += 3
+								a1:32 >>= 2
+								a0:32 = mem32[gp + AdrenoGfxPipe.vs_const_vec4s]
+								a0:32 += 3
+								a0:32 &= -4
+								if a0:32 >u 128 then
+									a0:32 = 128
+								end
+								if a1:32 >u a0:32 then
+									a1:32 = a0:32
+								end
+								addr_stack @t0, frame.vs_cbuf
+								mem64[stack + frame.gd + agfx.GfxDrawDesc.vs_consts_ptr] = t0
+								mem32[stack + frame.gd + agfx.GfxDrawDesc.vs_const_upload_vec4s] = a1:32
+								a0 = 1
+								mem32[stack + frame.vs_up] = a0:32
+							else
+								t0 = mem64[stack + frame.c_src]
+								t1:32 = mem32[stack + frame.c_bytes]
+								if t0 ~= 0 then
+									if t1:32 ~= 0 then
+										a1:32 = t1:32
+										a1:32 += 15
+										a1:32 >>= 4
+										a0:32 = mem32[gp + AdrenoGfxPipe.vs_const_vec4s]
+										a0:32 += 3
+										a0:32 &= -4
+										if a0:32 >u 128 then
+											a0:32 = 128
+										end
+										if a1:32 >u a0:32 then
+											a1:32 = a0:32
+										end
+										mem64[stack + frame.gd + agfx.GfxDrawDesc.vs_consts_ptr] = t0
+										mem32[stack + frame.gd + agfx.GfxDrawDesc.vs_const_upload_vec4s] = a1:32
+										a0 = 1
+										mem32[stack + frame.vs_up] = a0:32
+									end
+								end
+							end
+						end
+					end
+
+					// Pass-level FS constants (independent of VS constants!)
+					a0:32 = mem32[gp + AdrenoGfxPipe.fs_const_vec4s]
+					if a0:32 ~= 0 then
+						t0:32 = mem8[ps + AdrenoPassState.fs_consts_dirty]
+						if t0:32 == 0 then
+							a0 = mem64[ps + AdrenoPassState.last_consts_pipe]
+							if a0 ~= gp then
+								t0 = 1
+							end
+						end
+						if t0:32 ~= 0 then
+							t0 = mem64[ps + AdrenoPassState.fs_consts_ptr]
+							t1:32 = mem32[ps + AdrenoPassState.fs_consts_bytes]
+							if t0 ~= 0 then
+								if t1:32 ~= 0 then
+									mem32[stack + frame.c_bytes] = t1:32
+									a0 = mem64[stack + frame.ops_p]
+									a1 := t0
+									invoke _adreno_find_cpu
+									if r0 ~= 0 then
+										t0 := r0
+									else
+										t0 = mem64[ps + AdrenoPassState.fs_consts_ptr]
+									end
+									a1:32 = mem32[stack + frame.c_bytes]
+									a1:32 += 15
+									a1:32 >>= 4
+									a0:32 = mem32[gp + AdrenoGfxPipe.fs_const_vec4s]
+									a0:32 += 3
+									a0:32 &= -4
+									if a0:32 >u 128 then
+										a0:32 = 128
+									end
+									if a1:32 >u a0:32 then
+										a1:32 = a0:32
+									end
+									mem64[stack + frame.gd + agfx.GfxDrawDesc.fs_consts_ptr] = t0
+									mem32[stack + frame.gd + agfx.GfxDrawDesc.fs_const_upload_vec4s] = a1:32
+									a0 = 1
+									mem32[stack + frame.fs_up] = a0:32
+								end
+							end
+						end
+					end
+					.consts_done:
 
 					t0 = mem64[dr + bt.Draw.vb_va]
 					mem64[stack + frame.gd + agfx.GfxDrawDesc.vb_gpu_va] = t0
@@ -2495,10 +2804,19 @@ if_arch aarch64
 					// Mark pass UBO resident for this pipe only after emit succeeds (non-push draws)
 					t0:32 = mem32[stack + frame.is_push]
 					if t0:32 == 0 then
-						t0:32 = mem32[stack + frame.c_bytes]
+						t0:32 = mem32[stack + frame.vs_up]
+						t1:32 = mem32[stack + frame.fs_up]
 						if t0:32 ~= 0 then
-							t0 = 0
-							mem32[ps + AdrenoPassState.consts_dirty] = t0:32
+							a0 = 0
+							mem8[ps + AdrenoPassState.vs_consts_dirty] = a0:32
+							mem8[ps + AdrenoPassState.vs_buf_dirty] = a0:32
+						end
+						if t1:32 ~= 0 then
+							a0 = 0
+							mem8[ps + AdrenoPassState.fs_consts_dirty] = a0:32
+						end
+						t0:32 |= t1:32
+						if t0:32 ~= 0 then
 							mem64[ps + AdrenoPassState.last_consts_pipe] = gp
 						end
 					end

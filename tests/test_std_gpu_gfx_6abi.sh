@@ -997,16 +997,16 @@ verify_fill_pm4:
 		let a0 @ abi.arg0, a1 @ abi.arg1
 		let argp @ abi.s0, pos @ abi.s1, end_dw @ abi.s2, covered @ abi.s3, dst_va @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_mw: u32, hdr_wmw: u32, hdr_mc: u32, _p0: u32), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(hdr_mw: u32, hdr_wmw: u32, hdr_wfm: u32, hdr_mc: u32), align 16
 			argp := a0
 			pos = mem64[argp + 8]
 			end_dw = mem64[argp + 16]
 			dst_va = mem64[argp + 24]
 
-			// Must emit < 2 KiB (< 512 dwords) and at least 5 dwords (seed + WMW)
+			// Must emit < 2 KiB (< 512 dwords) and at least 6 dwords (seed + WMW + WFM)
 			t0 := end_dw
 			t0 -= pos
-			if t0 <u 5 then
+			if t0 <u 6 then
 				r0 = 0
 				goto .done
 			end
@@ -1024,12 +1024,16 @@ verify_fill_pm4:
 			a1 = 0
 			invoke pm4.pkt7_hdr
 			mem32[stack + frame.hdr_wmw] = r0:32
+			a0 = pm4r.CP_WAIT_FOR_ME
+			a1 = 0
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_wfm] = r0:32
 			a0 = pm4r.CP_MEMCPY
 			a1 = 5
 			invoke pm4.pkt7_hdr
 			mem32[stack + frame.hdr_mc] = r0:32
 
-			// 1. Verify seed CP_MEM_WRITE(dst_va, fill_val) + CP_WAIT_MEM_WRITES
+			// 1. Verify seed CP_MEM_WRITE(dst_va, fill_val) + CP_WAIT_MEM_WRITES + CP_WAIT_FOR_ME
 			a0 = mem64[argp + 0]
 			t0 := pos
 			t0 <<= 2
@@ -1065,15 +1069,21 @@ verify_fill_pm4:
 				r0 = 0
 				goto .done
 			end
+			t0:32 = mem32[a0 + 20]
+			t1:32 = mem32[stack + frame.hdr_wfm]
+			if t0:32 ~= t1:32 then
+				r0 = 0
+				goto .done
+			end
 
-			pos += 5
+			pos += 6
 			covered = 1
 
-			// 2. Verify each doubling CP_MEMCPY + CP_WAIT_MEM_WRITES step
+			// 2. Verify each doubling CP_MEMCPY + CP_WAIT_MEM_WRITES + CP_WAIT_FOR_ME step (#269)
 			while pos <u end_dw do
 				t0 := end_dw
 				t0 -= pos
-				if t0 <u 7 then
+				if t0 <u 8 then
 					r0 = 0
 					goto .done
 				end
@@ -1137,16 +1147,22 @@ verify_fill_pm4:
 					goto .done
 				end
 
-				// Barrier == CP_WAIT_MEM_WRITES
+				// Barriers == CP_WAIT_MEM_WRITES + CP_WAIT_FOR_ME (#269)
 				t0:32 = mem32[a0 + 24]
 				t1:32 = mem32[stack + frame.hdr_wmw]
 				if t0:32 ~= t1:32 then
 					r0 = 0
 					goto .done
 				end
+				t0:32 = mem32[a0 + 28]
+				t1:32 = mem32[stack + frame.hdr_wfm]
+				if t0:32 ~= t1:32 then
+					r0 = 0
+					goto .done
+				end
 
 				covered += a1
-				pos += 7
+				pos += 8
 			end
 
 			// 3. Exact final coverage == total_dw
@@ -1257,7 +1273,7 @@ _start:
 				goto .fail
 			end
 
-			// Case 5: 1 dword (4 B) with cursor != 0 -> exact 20 B (seed + WMW, 0 memcpy)
+			// Case 5: 1 dword (4 B) with cursor != 0 -> exact 24 B (seed + WMW + WFM, 0 memcpy)
 			t0 = 16
 			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
 			movi @t0, 0x100000000
@@ -1274,7 +1290,7 @@ _start:
 				goto .fail
 			end
 			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
-			if t0 ~= 36 then
+			if t0 ~= 40 then
 				a0 = 9
 				goto .fail
 			end
@@ -1297,7 +1313,7 @@ _start:
 				goto .fail
 			end
 
-			// Case 6: 320x240 R32U (307,200 B = 76,800 dw) with cursor=16 -> 496 B PM4 (< 2 KiB!)
+			// Case 6: 320x240 R32U (307,200 B = 76,800 dw) with cursor=16 -> 568 B PM4 (< 2 KiB!)
 			t0 = 16
 			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
 			movi @t0, 0x123400000
@@ -1314,7 +1330,7 @@ _start:
 				goto .fail
 			end
 			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
-			if t0 ~= 512 then
+			if t0 ~= 584 then
 				a0 = 12
 				goto .fail
 			end
@@ -1337,7 +1353,7 @@ _start:
 				goto .fail
 			end
 
-			// Case 7: 3440x1440 R32U (19,814,400 B = 4,953,600 dw) with cursor=16 -> 1028 B PM4 (1 MiB-capped chunks, < 2 KiB!)
+			// Case 7: 3440x1440 R32U (19,814,400 B = 4,953,600 dw) with cursor=16 -> 1176 B PM4 (1 MiB-capped chunks, < 2 KiB!)
 			t0 = 16
 			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
 			movi @t0, 0x280000000
@@ -1354,7 +1370,7 @@ _start:
 				goto .fail
 			end
 			t0 = mem64[stack + frame.cmd + bt.Cmd.cursor]
-			if t0 ~= 1044 then
+			if t0 ~= 1192 then
 				a0 = 15
 				goto .fail
 			end
@@ -1417,6 +1433,422 @@ EOF
 "$SAPPHIRE" build --target aapcs64 "$TMP/rt_adreno_fill.asm" -o "$TMP/rt_adreno_fill_a64"
 chmod +x "$TMP/rt_adreno_fill_a64"
 run_a64 "$TMP/rt_adreno_fill_a64"
-echo "PASS: rt_adreno_fill_a64 exited 0 (320x240=496B & 3440x1440=664B PM4 doubling oracle verified)"
+echo "PASS: rt_adreno_fill_a64 exited 0 (320x240=568B & 3440x1440=1176B PM4 doubling + CP_WAIT_FOR_ME oracle verified)"
+
+echo "=== 8. AArch64 runtime test: Adreno A7xx #273 (.BRANCHSTACK mask, independent VS/FS constants, Stage.VS_BUF) & #269 (LOAD_CLEAR CCU invalidate) ==="
+cat > "$TMP/rt_adreno_i2a.asm" <<'EOF'
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/elf64_exe.asm" as elf_exe
+import "std/mem.asm" as smem
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/adreno/pm4_regs.asm" as pm4r
+import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/bifrost/types.asm" as bt
+import "std/bifrost/core.asm" as bcore
+import "std/bifrost/driver_gpu_ops.asm" as br
+import "std/bifrost/driver_adreno.asm" as adrv
+
+// 1. MRT fragment shader with control flow -> .BRANCHSTACK MUST be masked & 0x7f (<= 64, no MRT flag leak!)
+shader fragment sh_mrt_fs
+	uniform pick_id @ 0
+	mrt 0, rgba
+	mrt 1, r32u
+	v0 = bary(0)
+	v1 = bary(1)
+	v2 = bary(2)
+	v3 = bary_last(3)
+	v5 = 1
+	v6 = 1
+	if u32 v5 == v6 then
+		v4 = pick_id
+	end
+	end_shader
+end
+
+// 2. Compute shader with shared memory -> .BRANCHSTACK MUST preserve shared_kib in bits [15:8]!
+shader compute sh_cs_lm, local=(16, 1, 1), shared=1024
+	buffer out_buf @ 0
+	v0 = local_id.x
+	v1 = v0 << 2
+	store_shared32 [v1], v0
+	barrier
+	v2 = load_shared32 [v1]
+	store32 out_buf[v1], v2
+	end_shader
+end
+
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=_text_end, mem_end=_mem_end)
+
+emit linux.text
+emit smem.text
+emit bcore.text
+emit gmem.text
+emit br.text
+emit adrv.core
+
+align 128
+sh_mrt_bin: emit sh_mrt_fs as adreno_a7xx
+align 128
+sh_cs_bin: emit sh_cs_lm as adreno_a7xx
+
+// Compile-time #273 assertions:
+assert sh_mrt_bin.BRANCHSTACK >= 2
+assert sh_mrt_bin.BRANCHSTACK <= 64
+assert (sh_cs_bin.BRANCHSTACK >> 8) == 1
+
+// Helper: find_u32(buf, start_dw, end_dw, needle) -> index or -1
+find_u32:
+	do
+		let buf @ abi.arg0, pos @ abi.arg1, end_dw @ abi.arg2, needle @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		while pos <u end_dw do
+			t0 := pos
+			t0 <<= 2
+			t1:32 = mem32[buf + t0]
+			if t1:32 == needle:32 then
+				r0 := pos
+				ret
+			end
+			pos += 1
+		end
+		r0 = -1
+		ret
+	end
+
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let h_col @ abi.s0, h_dep @ abi.s1, h_pipe @ abi.s2, end_dw @ abi.s3, idx @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dev: bt.Device, cmd: bt.Cmd, pass: bt.Pass, dr: bt.Draw, pipe: adrv.AdrenoGfxPipe, h_tmp: u64, hdr_wfi: u32, hdr_ccu_c: u32, hdr_ccu_d: u32, hdr_ls_vs: u32, hdr_ls_fs: u32, _p0: u32), align 16
+			// Zero structures & initialize ResTable
+			addr_stack @a0, frame.dev
+			a1 = bt.Device.SIZE
+			invoke smem.zero
+			addr_stack @a0, frame.cmd
+			a1 = bt.Cmd.SIZE
+			invoke smem.zero
+			addr.near @a0, ops_buf
+			movi @a1, adrv.ADRENO_HDR_BYTES
+			invoke smem.zero
+			addr.near @a0, res_tbl
+			a1 = bt.ResTable.SIZE
+			invoke smem.zero
+			addr.near @a0, res_slots
+			movi @a1, bt.ResSlot.SIZE * 8
+			invoke smem.zero
+
+			addr.near @a0, res_tbl
+			addr.near @a1, res_slots
+			a2 = 8
+			invoke bcore.table_init
+
+			addr.near @t0, res_tbl
+			mem64[stack + frame.dev + bt.Device.state] = t0
+			addr_stack @t0, frame.dev
+			mem64[stack + frame.cmd + bt.Cmd.dev] = t0
+			addr.near @t0, ops_buf
+			mem64[stack + frame.cmd + bt.Cmd.ops] = t0
+			addr.near @t0, ib_buf
+			mem64[stack + frame.cmd + bt.Cmd.ib_cpu_va] = t0
+			movi @t0, 16384
+			mem64[stack + frame.cmd + bt.Cmd.ib_cap] = t0
+
+			// Register color texture (64x64 RGBA8, pitch=256, size=16384)
+			addr.near @a0, res_tbl
+			a1 = bt.ResKind.TEXTURE
+			addr_stack @a2, frame.h_tmp
+			invoke bcore.table_alloc
+			h_col = mem64[stack + frame.h_tmp]
+			addr.near @a0, res_tbl
+			a1 := h_col
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, 0x10000000
+			mem64[r0 + bt.ResSlot.va] = t0
+			movi @t0, 16384
+			mem64[r0 + bt.ResSlot.size] = t0
+			movi @t0, (256 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			t0 = bt.Format.RGBA8
+			mem64[r0 + bt.ResSlot.aux1] = t0
+
+			// Register depth texture (64x64 D32F, pitch=256, size=16384)
+			addr.near @a0, res_tbl
+			a1 = bt.ResKind.TEXTURE
+			addr_stack @a2, frame.h_tmp
+			invoke bcore.table_alloc
+			h_dep = mem64[stack + frame.h_tmp]
+			addr.near @a0, res_tbl
+			a1 := h_dep
+			a2 = bt.ResKind.TEXTURE
+			invoke bcore.table_get
+			movi @t0, 0x20000000
+			mem64[r0 + bt.ResSlot.va] = t0
+			movi @t0, 16384
+			mem64[r0 + bt.ResSlot.size] = t0
+			movi @t0, (256 << 32) | (64 << 16) | 64
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			t0 = bt.Format.D32F
+			mem64[r0 + bt.ResSlot.aux1] = t0
+
+			// Register GFX pipeline with vs_const_vec4s=4, fs_const_vec4s=4, vs_user_cbase=0 first
+			addr_stack @a0, frame.pipe
+			a1 = adrv.AdrenoGfxPipe.SIZE
+			invoke smem.zero
+			movi @t0, 0x30000000
+			mem64[stack + frame.pipe + adrv.AdrenoGfxPipe.vs_gpu_va] = t0
+			movi @t0, 0x30001000
+			mem64[stack + frame.pipe + adrv.AdrenoGfxPipe.fs_gpu_va] = t0
+			t0 = 1
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.vs_instrlen] = t0:32
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.fs_instrlen] = t0:32
+			t0 = 4
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.vs_full_regs] = t0:32
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.fs_full_regs] = t0:32
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.vs_const_vec4s] = t0:32
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.fs_const_vec4s] = t0:32
+			t0 = 32
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.vb_stride] = t0:32
+			t0 = 4
+			mem8[stack + frame.pipe + adrv.AdrenoGfxPipe.num_varyings] = t0:32
+			t0 = 2
+			mem8[stack + frame.pipe + adrv.AdrenoGfxPipe.num_attrs] = t0:32
+
+			addr.near @a0, res_tbl
+			a1 = bt.ResKind.PIPELINE
+			addr_stack @a2, frame.h_tmp
+			invoke bcore.table_alloc
+			h_pipe = mem64[stack + frame.h_tmp]
+			addr.near @a0, res_tbl
+			a1 := h_pipe
+			a2 = bt.ResKind.PIPELINE
+			invoke bcore.table_get
+			addr_stack @t0, frame.pipe
+			mem64[r0 + bt.ResSlot.aux0] = t0
+			movi @t0, adrv.ADRENO_GFX_TAG
+			mem64[r0 + bt.ResSlot.aux1] = t0
+
+			// --- Test A (#269): begin_pass with LOAD_CLEAR emits WFI + CCU_INVALIDATE_COLOR + CCU_INVALIDATE_DEPTH + WFI ---
+			addr_stack @a0, frame.pass
+			a1 = bt.Pass.SIZE
+			invoke smem.zero
+			t0 = 1
+			mem32[stack + frame.pass + bt.Pass.color_count] = t0:32
+			mem64[stack + frame.pass + bt.Pass.color + bt.Attach.tex] = h_col
+			t0 = bt.LOAD_CLEAR
+			mem32[stack + frame.pass + bt.Pass.color + bt.Attach.load] = t0:32
+			mem64[stack + frame.pass + bt.Pass.depth_tex] = h_dep
+			mem32[stack + frame.pass + bt.Pass.depth_load] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.pass
+			invoke adrv._adreno_begin_pass
+			if r0 ~= bt.Status.OK then
+				a0 = 1
+				goto .fail
+			end
+
+			end_dw = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			end_dw >>= 2
+			if end_dw <u 8 then
+				a0 = 2
+				goto .fail
+			end
+
+			// Verify tail of begin_pass IB: [WFI, EVENT_WRITE7(CCU_INV_COL), EVENT_WRITE7(CCU_INV_DEP), WFI]
+			a0 = pm4r.CP_WAIT_FOR_IDLE
+			a1 = 0
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_wfi] = r0:32
+			a0 = pm4r.CP_EVENT_WRITE7
+			a1 = 1
+			invoke pm4.pkt7_hdr
+			mem32[stack + frame.hdr_ccu_c] = r0:32
+
+			// Tail is 6 dwords: [end_dw-6]=WFI, [end_dw-5]=EW7, [end_dw-4]=CCU_INV_COL, [end_dw-3]=EW7, [end_dw-2]=CCU_INV_DEP, [end_dw-1]=WFI
+			addr.near @a0, ib_buf
+			t0 := end_dw
+			t0 -= 6
+			t0 <<= 2
+			a0 += t0
+			t1:32 = mem32[stack + frame.hdr_wfi]
+			t0:32 = mem32[a0 + 0]
+			if t0:32 ~= t1:32 then
+				a0 = 3
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 20]
+			if t0:32 ~= t1:32 then
+				a0 = 4
+				goto .fail
+			end
+			t1:32 = mem32[stack + frame.hdr_ccu_c]
+			t0:32 = mem32[a0 + 4]
+			if t0:32 ~= t1:32 then
+				a0 = 5
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 8]
+			if t0:32 ~= pm4r.CCU_INVALIDATE_COLOR then
+				a0 = 6
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 12]
+			if t0:32 ~= t1:32 then
+				a0 = 7
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 16]
+			if t0:32 ~= pm4r.CCU_INVALIDATE_DEPTH then
+				a0 = 8
+				goto .fail
+			end
+
+			// --- Test B (#273): Independent Stage.VERTEX vs Stage.FRAGMENT constants ---
+			t0 = 0
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			addr_stack @a0, frame.cmd
+			a1 = bt.Stage.VERTEX
+			addr.near @a2, vs_consts
+			a3 = 16
+			invoke adrv._adreno_constants
+			if r0 ~= bt.Status.OK then
+				a0 = 9
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			a1 = bt.Stage.FRAGMENT
+			addr.near @a2, fs_consts
+			a3 = 16
+			invoke adrv._adreno_constants
+			if r0 ~= bt.Status.OK then
+				a0 = 10
+				goto .fail
+			end
+
+			addr_stack @a0, frame.dr
+			a1 = bt.Draw.SIZE
+			invoke smem.zero
+			mem64[stack + frame.dr + bt.Draw.pipeline] = h_pipe
+			movi @t0, 0x40000000
+			mem64[stack + frame.dr + bt.Draw.vb_va] = t0
+			t0 = 3
+			mem32[stack + frame.dr + bt.Draw.count] = t0:32
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke adrv._adreno_draw
+			if r0 ~= bt.Status.OK then
+				a0 = 11
+				goto .fail
+			end
+
+			end_dw = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			end_dw >>= 2
+
+			// Both VS payload (0x11111111) AND FS payload (0x22222222) MUST appear in IB!
+			addr.near @a0, ib_buf
+			a1 = 0
+			a2 := end_dw
+			movi @a3:32, 0x11111111
+			invoke find_u32
+			if r0 <s 0 then
+				a0 = 12
+				goto .fail
+			end
+			addr.near @a0, ib_buf
+			a1 = 0
+			a2 := end_dw
+			movi @a3:32, 0x22222222
+			invoke find_u32
+			if r0 <s 0 then
+				a0 = 13
+				goto .fail
+			end
+
+			// --- Test C (#273): Stage.VS_BUF packs 64-bit GPU VA at c[0..1] + VS uniforms at c[2..] ---
+			t0 = 2
+			mem32[stack + frame.pipe + adrv.AdrenoGfxPipe.vs_user_cbase] = t0:32
+			t0 = 0
+			mem64[stack + frame.cmd + bt.Cmd.cursor] = t0
+			addr_stack @a0, frame.cmd
+			a1 = bt.Stage.VS_BUF
+			movi @a2, 0x0000000344556600
+			a3 = 1024
+			invoke adrv._adreno_constants
+			if r0 ~= bt.Status.OK then
+				a0 = 14
+				goto .fail
+			end
+			addr_stack @a0, frame.cmd
+			addr_stack @a1, frame.dr
+			invoke adrv._adreno_draw
+			if r0 ~= bt.Status.OK then
+				a0 = 15
+				goto .fail
+			end
+
+			end_dw = mem64[stack + frame.cmd + bt.Cmd.cursor]
+			end_dw >>= 2
+			addr.near @a0, ib_buf
+			a1 = 0
+			a2 := end_dw
+			movi @a3:32, 0x44556600
+			invoke find_u32
+			if r0 <s 0 then
+				a0 = 16
+				goto .fail
+			end
+			idx := r0
+			addr.near @a0, ib_buf
+			t0 := idx
+			t0 <<= 2
+			a0 += t0
+			// c[1] == 0x00000003, c[2] == 0x11111111 (VS uniform shifted to user_cbase=2!)
+			t0:32 = mem32[a0 + 4]
+			if t0:32 ~= 3 then
+				a0 = 17
+				goto .fail
+			end
+			t0:32 = mem32[a0 + 8]
+			movi @t1:32, 0x11111111
+			if t0:32 ~= t1:32 then
+				a0 = 18
+				goto .fail
+			end
+
+			a0 = 0
+			sys_trap sys.SYS_EXIT
+			.fail:
+			sys_trap sys.SYS_EXIT
+		end
+	end
+
+align 16
+vs_consts: dword 0x11111111, 0x11111112, 0x11111113, 0x11111114
+align 16
+fs_consts: dword 0x22222222, 0x22222223, 0x22222224, 0x22222225
+
+_text_end:
+align 4096
+region bss, nobits
+ops_buf: reserve u8[2112]
+align 16
+res_tbl: reserve u8[bt.ResTable.SIZE]
+align 16
+res_slots: reserve u8[bt.ResSlot.SIZE * 8]
+align 16
+ib_buf: reserve u32[4096]
+end
+emit bss
+_mem_end:
+EOF
+
+"$SAPPHIRE" build --target aapcs64 "$TMP/rt_adreno_i2a.asm" -o "$TMP/rt_adreno_i2a_a64"
+chmod +x "$TMP/rt_adreno_i2a_a64"
+run_a64 "$TMP/rt_adreno_i2a_a64"
+echo "PASS: rt_adreno_i2a_a64 exited 0 (#273 .BRANCHSTACK + independent VS/FS constants + Stage.VS_BUF + #269 CCU invalidate verified)"
 
 echo "ALL STD GPU/GFX 6-ABI & MRT/D32F TESTS PASSED!"

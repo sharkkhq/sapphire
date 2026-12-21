@@ -5684,6 +5684,10 @@ lower_target:
 				t0 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
 				mem64[meta + SMETA_CONSTVEC4S] = t0
 				t0 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+				t1 = mem32[sd + SD_STAGE]
+				if t1:32 ~= shir.SH_STAGE_COMPUTE then
+					t0:32 &= 0x7f
+				end
 				mem64[meta + SMETA_BSTACK] = t0
 				r0 = out_buf
 				a2 = GPU_TGT_IR3
