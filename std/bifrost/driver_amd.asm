@@ -34,7 +34,10 @@ assert AmdFaults.SIZE == 48
 if_abi linux
 	import "../abi/linux.asm" as lsys
 	import "../abi/drm.asm" as drm
+	import "../os/vm.asm" as vm
 	import "../gpu/types.asm" as gt
+	import "../gpu/shader_ir.asm" as shir
+	import "../gpu/amd/rdna.asm" as rdna
 	import "../gpu/mem.asm" as gmem
 	import "../gpu/amd/pm4_regs.asm" as apm4r
 	import "../gpu/amd/gfx10_regs.asm" as ag10r
@@ -287,11 +290,19 @@ if_abi linux
 		stack_net 0
 	end
 
+	contract _amd_lower_ir
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 4096
+		stack_net 0
+	end
+
 	contract new_compute
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 448
+		stack_max 4608
 		stack_net 0
 	end
 
@@ -299,7 +310,7 @@ if_abi linux
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 448
+		stack_max 4608
 		stack_net 0
 	end
 
@@ -2709,12 +2720,138 @@ if_abi linux
 			ret
 		end
 
+	// _amd_lower_ir(prog: arg0, gfx_major: arg1, stage: arg2, out_prog: arg3) -> Status
+	// Lowers portable ProgramKind.SHADER_IR on-device into a 64 KiB vm.alloc_rw scratch buffer.
+	// Caller MUST vm.free(out_prog.code_ptr, 65536) after uploading into GPU shader_arena.
+	_amd_lower_ir:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let prog @ abi.s0, gmajor @ abi.s1, stage @ abi.s2, out @ abi.s3, scr @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				prog := a0
+				gmajor:32 = a1:32
+				stage:32 = a2:32
+				out := a3
+				t0 = mem64[prog + bt.Program.code_ptr]
+				t1 = mem64[prog + bt.Program.code_bytes]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if t1 <u 8 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				movi @a0, 65536
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done
+				end
+				scr := r0
+
+				addr_stack @a0, frame.ir
+				a1 = shir.ShaderIr.SIZE
+				invoke core._zero
+				t0 = mem64[prog + bt.Program.code_ptr]
+				mem64[stack + frame.ir + shir.ShaderIr.ops] = t0
+				t0 = mem64[prog + bt.Program.code_bytes]
+				t0 >>= 3
+				mem64[stack + frame.ir + shir.ShaderIr.count] = t0
+				mem64[stack + frame.ir + shir.ShaderIr.cap] = t0
+				t0:32 = mem32[prog + bt.Program.local_x]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_x] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_y]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_y] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_z]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_z] = t0:32
+				t0:32 = mem32[prog + bt.Program.num_bufs]
+				t0:32 &= 0xff
+				t1:32 = stage:32
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
+
+				addr_stack @a0, frame.ir
+				a1 := scr
+				movi @a2, 65536 >> 2
+				addr_stack @a3, frame.art
+				if gmajor:32 >=u 11 then
+					invoke rdna.lower_rdna3
+				else
+					invoke rdna.lower
+				end
+				if r0 == 0 then
+					a0 := scr
+					movi @a1, 65536
+					invoke vm.free
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+
+				t0 = bt.ProgramKind.NATIVE
+				mem32[out + bt.Program.kind] = t0:32
+				t0 = bt.IsaId.AMD_RDNA2
+				if gmajor:32 >=u 11 then
+					t0 = bt.IsaId.AMD_RDNA3
+				end
+				mem32[out + bt.Program.isa_id] = t0:32
+				mem64[out + bt.Program.code_ptr] = scr
+				t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				mem64[out + bt.Program.code_bytes] = t0
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+				mem32[out + bt.Program.instr_units] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+				mem32[out + bt.Program.full_regs] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+				mem32[out + bt.Program.const_vec4s] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+				mem32[out + bt.Program.buf_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+				mem32[out + bt.Program.user_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+				mem32[out + bt.Program.branchstack] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_x]
+				mem32[out + bt.Program.local_x] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_y]
+				mem32[out + bt.Program.local_y] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_z]
+				mem32[out + bt.Program.local_z] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+				t0:32 &= 0xff
+				mem32[out + bt.Program.num_bufs] = t0:32
+				r0 = bt.Status.OK
+				.done:
+			end
+			ret
+		end
+
 	new_compute:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sd: gt.GpuShaderDesc), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sd: gt.GpuShaderDesc, low_prog: bt.Program, low_scr: u64, ret_v: i64), align 16
+				t0 = 0
+				mem64[stack + frame.low_scr] = t0
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2754,7 +2891,7 @@ if_abi linux
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
-				// Resolve ProgramKind.BUNDLE (prefer RDNA3 on GFX11+, else RDNA2)
+				// Resolve ProgramKind.BUNDLE (prefer RDNA3 on GFX11+, else RDNA2; fallback to SHADER_IR)
 				a0 := desc
 				a0 += bt.ComputeDesc.prog
 				a1 = bt.IsaId.AMD_RDNA2
@@ -2766,8 +2903,33 @@ if_abi linux
 				end
 				invoke core.resolve_program
 				if r0 == 0 then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
+					a0 := desc
+					a0 += bt.ComputeDesc.prog
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+					if r0 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+				t0:32 = mem32[r0 + bt.Program.kind]
+				t1:32 = mem32[r0 + bt.Program.isa_id]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					goto .lower_cs
+				elseif t1:32 == bt.IsaId.SHADER_IR then
+					.lower_cs:
+					a0 := r0
+					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+					a2 = shir.SH_STAGE_COMPUTE
+					addr_stack @a3, frame.low_prog
+					invoke _amd_lower_ir
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					t0 = mem64[stack + frame.low_prog + bt.Program.code_ptr]
+					mem64[stack + frame.low_scr] = t0
+					addr_stack @r0, frame.low_prog
 				end
 
 				// Translate resolved bt.Program -> gt.GpuShaderDesc (56B exact field match)
@@ -2830,6 +2992,14 @@ if_abi linux
 				mem32[dev + bt.Device.res_alive] = t0:32
 				r0 = bt.Status.OK
 				.done:
+				t0 = mem64[stack + frame.low_scr]
+				if t0 ~= 0 then
+					mem64[stack + frame.ret_v] = r0
+					a0 := t0
+					movi @a1, 65536
+					invoke vm.free
+					r0 = mem64[stack + frame.ret_v]
+				end
 			end
 			ret
 		end
@@ -2839,7 +3009,10 @@ if_abi linux
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, ap @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vs_buf: gt.GpuBuffer, fs_buf: gt.GpuBuffer, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64), align 16
+				t0 = 0
+				mem64[stack + frame.vs_scr] = t0
+				mem64[stack + frame.fs_scr] = t0
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -2891,7 +3064,7 @@ if_abi linux
 				t1 = mem64[st + AmdState.pipes_ptr]
 				ap += t1
 
-				// Resolve ProgramKind.BUNDLE for VS and FS (prefer RDNA3 on GFX11+, else RDNA2)
+				// Resolve ProgramKind.BUNDLE for VS and FS (prefer RDNA3 on GFX11+, else RDNA2; fallback to SHADER_IR)
 				a0 := desc
 				a0 += bt.GfxDesc.vs
 				a1 = bt.IsaId.AMD_RDNA2
@@ -2903,8 +3076,33 @@ if_abi linux
 				end
 				invoke core.resolve_program
 				if r0 == 0 then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
+					a0 := desc
+					a0 += bt.GfxDesc.vs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+					if r0 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+				t0:32 = mem32[r0 + bt.Program.kind]
+				t1:32 = mem32[r0 + bt.Program.isa_id]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					goto .lower_vs
+				elseif t1:32 == bt.IsaId.SHADER_IR then
+					.lower_vs:
+					a0 := r0
+					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+					a2 = shir.SH_STAGE_VERTEX
+					addr_stack @a3, frame.vs_low
+					invoke _amd_lower_ir
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					t0 = mem64[stack + frame.vs_low + bt.Program.code_ptr]
+					mem64[stack + frame.vs_scr] = t0
+					addr_stack @r0, frame.vs_low
 				end
 				mem64[stack + frame.vs_p] = r0
 
@@ -2919,8 +3117,33 @@ if_abi linux
 				end
 				invoke core.resolve_program
 				if r0 == 0 then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
+					a0 := desc
+					a0 += bt.GfxDesc.fs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+					if r0 == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+				end
+				t0:32 = mem32[r0 + bt.Program.kind]
+				t1:32 = mem32[r0 + bt.Program.isa_id]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					goto .lower_fs
+				elseif t1:32 == bt.IsaId.SHADER_IR then
+					.lower_fs:
+					a0 := r0
+					a1:32 = mem32[st + AmdState.amd_dev + amd.GpuDevice.rt + amdgpu.AmdgpuDevice.gfx_major]
+					a2 = shir.SH_STAGE_FRAGMENT
+					addr_stack @a3, frame.fs_low
+					invoke _amd_lower_ir
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					t0 = mem64[stack + frame.fs_low + bt.Program.code_ptr]
+					mem64[stack + frame.fs_scr] = t0
+					addr_stack @r0, frame.fs_low
 				end
 				mem64[stack + frame.fs_p] = r0
 
@@ -3085,6 +3308,20 @@ if_abi linux
 				mem32[dev + bt.Device.res_alive] = t0:32
 				r0 = bt.Status.OK
 				.done:
+				mem64[stack + frame.ret_v] = r0
+				t0 = mem64[stack + frame.vs_scr]
+				if t0 ~= 0 then
+					a0 := t0
+					movi @a1, 65536
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.fs_scr]
+				if t0 ~= 0 then
+					a0 := t0
+					movi @a1, 65536
+					invoke vm.free
+				end
+				r0 = mem64[stack + frame.ret_v]
 			end
 			ret
 		end
@@ -5800,6 +6037,8 @@ end
 // Composable backend regions (emits internal AMD PM4/DRM/gmem dependencies cleanly)
 region core, align=16
 if_abi linux
+	emit_once vm.text
+	emit_once rdna.text
 	emit_once gmem.text
 	emit amdgpu.text
 	emit apm4.text

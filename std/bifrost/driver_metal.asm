@@ -7,6 +7,7 @@ module_version 1, 0, 0
 
 import "types.asm" as bt
 import "core.asm" as core
+import "../gpu/shader_ir.asm" as shir
 
 if_abi darwin
 	import "../gpu/types.asm" as gt
@@ -298,11 +299,19 @@ if_abi darwin
 		stack_net 0
 	end
 
+	contract _metal_lower_prog
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 768
+		stack_net 0
+	end
+
 	contract new_compute
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 896
+		stack_max 1024
 		stack_net 0
 	end
 
@@ -310,7 +319,7 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 1024
+		stack_max 1280
 		stack_net 0
 	end
 
@@ -1805,12 +1814,170 @@ if_abi darwin
 			ret
 		end
 
+	// _metal_lower_prog(prog: arg0, out_prog: arg1, out_alloc: arg2, stage: arg3) -> Status
+	// Lowers a ProgramKind.SHADER_IR Program via msl.lower into a dynamically-sized vm buffer
+	// (NUL-terminated UTF-8 MSL source). Caller frees out_prog.code_ptr with *out_alloc.
+	align 4
+	_metal_lower_prog:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let prog @ abi.s0, outp @ abi.s1, allocp @ abi.s2, stage_v @ abi.s3
+			let ir @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact, buf_p: u64, cap: u64, cnt: u64, ret_e: i64), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				prog := a0
+				outp := a1
+				allocp := a2
+				stage_v:32 = a3:32
+				t0 = 0
+				mem64[allocp] = t0
+				mem64[stack + frame.buf_p] = t0
+				mem64[stack + frame.cap] = t0
+				t1 = mem64[prog + bt.Program.code_bytes]
+				t1 >>= 3
+				if t1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				mem64[stack + frame.cnt] = t1
+				t0 = mem64[prog + bt.Program.code_ptr]
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				addr_stack @ir, frame.ir
+				mem64[ir + shir.ShaderIr.ops] = t0
+				mem64[ir + shir.ShaderIr.count] = t1
+				mem64[ir + shir.ShaderIr.cap] = t1
+				t0:32 = mem32[prog + bt.Program.local_x]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_x] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_y]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_y] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_z]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_z] = t0:32
+				t0:32 = mem32[prog + bt.Program.num_bufs]
+				t0:32 &= 0xff
+				t1:32 = stage_v:32
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
+				// Initial capacity: 256 bytes per IR op + 4 KiB slack (grows on overflow)
+				t0 = mem64[stack + frame.cnt]
+				t0 <<= 8
+				movi @t1, 4096
+				t0 += t1
+				mem64[stack + frame.cap] = t0
+				.retry:
+				a0 = mem64[stack + frame.cap]
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done_ret
+				end
+				mem64[stack + frame.buf_p] = r0
+				addr_stack @a0, frame.ir
+				a1 = mem64[stack + frame.buf_p]
+				a2 = mem64[stack + frame.cap]
+				addr_stack @a3, frame.art
+				invoke msl.lower
+				if r0 <s 0 then
+					mem64[stack + frame.ret_e] = r0
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.cap]
+					invoke vm.free
+					t0 = mem64[stack + frame.ret_e]
+					movi @t1, -2
+					if t0 == t1 then
+						t1 = mem64[stack + frame.cap]
+						t1 <<= 1
+						if t1 == 0 then
+							r0 = bt.Status.OOM
+							goto .done_ret
+						end
+						mem64[stack + frame.cap] = t1
+						goto .retry
+					end
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				// Guarantee NUL termination for NSString stringWithUTF8String:
+				t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				t1 = mem64[stack + frame.cap]
+				if t0 <u t1 then
+					a0 = mem64[stack + frame.buf_p]
+					t1 = 0
+					mem8[a0 + t0] = t1
+				end
+				a0 := outp
+				a1 = bt.Program.SIZE
+				invoke core._zero
+				t0 = bt.ProgramKind.NATIVE
+				mem32[outp + bt.Program.kind] = t0:32
+				t0 = bt.IsaId.APPLE_MSL
+				mem32[outp + bt.Program.isa_id] = t0:32
+				t0 = mem64[stack + frame.buf_p]
+				mem64[outp + bt.Program.code_ptr] = t0
+				t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				mem64[outp + bt.Program.code_bytes] = t0
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+				mem32[outp + bt.Program.instr_units] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+				mem32[outp + bt.Program.full_regs] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+				mem32[outp + bt.Program.const_vec4s] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+				mem32[outp + bt.Program.buf_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+				mem32[outp + bt.Program.user_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+				mem32[outp + bt.Program.branchstack] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_x]
+				mem32[outp + bt.Program.local_x] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_y]
+				mem32[outp + bt.Program.local_y] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_z]
+				mem32[outp + bt.Program.local_z] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+				t0:32 &= 0xff
+				mem32[outp + bt.Program.num_bufs] = t0:32
+				t0 = mem64[stack + frame.cap]
+				mem64[allocp] = t0
+				r0 = bt.Status.OK
+				.done_ret:
+			end
+			ret
+		end
+
 	new_compute:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 			let dev @ abi.s0, prog @ abi.s1, out @ abi.s2, st @ abi.s3, pipe @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u8[64], h: bt.Handle), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h: bt.Handle, nat_prog: bt.Program, nat_alloc: u64, ret_code: i64), align 16
+				t0 = 0
+				mem64[stack + frame.nat_alloc] = t0
+				mem64[stack + frame.ret_code] = t0
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1824,17 +1991,24 @@ if_abi darwin
 					goto .done
 				end
 				dev := a0
+				prog := a1
 				out := a2
 				st = mem64[dev + bt.Device.state]
 				if st == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
-				// Resolve bundle -> APPLE_MSL or SHADER_IR
-				a0 := a1
+				// Resolve bundle -> APPLE_MSL, else explicit IsaId.SHADER_IR fallback
+				a0 := prog
 				a1 = bt.IsaId.APPLE_MSL
 				a2 = 0
 				invoke core.resolve_program
+				if r0 == 0 then
+					a0 := prog
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
 				if r0 == 0 then
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
@@ -1860,30 +2034,23 @@ if_abi darwin
 				a1 = MetalPipe.SIZE
 				invoke core._zero
 
-				// Lower SHADER_IR -> MSL or use native MSL source directly
+				// Lower SHADER_IR -> MSL (dynamic buffer) or use native MSL source directly
 				t0:32 = mem32[prog + bt.Program.kind]
 				if t0:32 == bt.ProgramKind.SHADER_IR then
-					t1 = mem64[st + MetalDev.scratch_ptr]
-					if t1 == 0 then
-						r0 = bt.Status.OOM
+					a0 := prog
+					addr_stack @a1, frame.nat_prog
+					addr_stack @a2, frame.nat_alloc
+					a3 = shir.SH_STAGE_COMPUTE
+					invoke _metal_lower_prog
+					if r0 ~= bt.Status.OK then
 						goto .done
 					end
-					a0 = mem64[prog + bt.Program.code_ptr]
-					a1 := t1
-					a2 = mem64[st + MetalDev.scratch_cap]
-					addr_stack @a3, frame.art
-					invoke msl.lower
-					if r0 <s 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					a2 = mem64[st + MetalDev.scratch_ptr]
-				else
-					a2 = mem64[prog + bt.Program.code_ptr]
-					if a2 == 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
+					addr_stack @prog, frame.nat_prog
+				end
+				a2 = mem64[prog + bt.Program.code_ptr]
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
 				end
 
 				a0 = st
@@ -1938,6 +2105,14 @@ if_abi darwin
 				mem64[out] = t0
 				r0 = bt.Status.OK
 				.done:
+				mem64[stack + frame.ret_code] = r0
+				t0 = mem64[stack + frame.nat_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.nat_prog + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				r0 = mem64[stack + frame.ret_code]
 			end
 			ret
 		end
@@ -1947,7 +2122,11 @@ if_abi darwin
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pipe @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(art: u8[64], h: bt.Handle, vs_msl: u64, fs_msl: u64, cfmt: u64, dfmt: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(h: bt.Handle, vs_msl: u64, fs_msl: u64, cfmt: u64, dfmt: u64, vs_nat: bt.Program, fs_nat: bt.Program, vs_alloc: u64, fs_alloc: u64, ret_code: i64), align 16
+				t0 = 0
+				mem64[stack + frame.vs_alloc] = t0
+				mem64[stack + frame.fs_alloc] = t0
+				mem64[stack + frame.ret_code] = t0
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -1988,34 +2167,34 @@ if_abi darwin
 				a1 = MetalPipe.SIZE
 				invoke core._zero
 
-				// Resolve & lower VS
+				// Resolve & lower VS (APPLE_MSL -> explicit IsaId.SHADER_IR fallback)
 				a0 = desc
 				a0 += bt.GfxDesc.vs
 				a1 = bt.IsaId.APPLE_MSL
 				a2 = 0
 				invoke core.resolve_program
 				if r0 == 0 then
+					a0 = desc
+					a0 += bt.GfxDesc.vs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
+				if r0 == 0 then
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
 				t0:32 = mem32[r0 + bt.Program.kind]
 				if t0:32 == bt.ProgramKind.SHADER_IR then
-					t1 = mem64[st + MetalDev.scratch_ptr]
-					if t1 == 0 then
-						r0 = bt.Status.OOM
+					a0 := r0
+					addr_stack @a1, frame.vs_nat
+					addr_stack @a2, frame.vs_alloc
+					a3 = shir.SH_STAGE_VERTEX
+					invoke _metal_lower_prog
+					if r0 ~= bt.Status.OK then
 						goto .done
 					end
-					a0 = mem64[r0 + bt.Program.code_ptr]
-					a1 := t1
-					a2 = mem64[st + MetalDev.scratch_cap]
-					a2 >>= 1
-					addr_stack @a3, frame.art
-					invoke msl.lower
-					if r0 <s 0 then
-						r0 = bt.Status.INVALID
-						goto .done
-					end
-					t0 = mem64[st + MetalDev.scratch_ptr]
+					t0 = mem64[stack + frame.vs_nat + bt.Program.code_ptr]
 					mem64[stack + frame.vs_msl] = t0
 				else
 					t0 = mem64[r0 + bt.Program.code_ptr]
@@ -2034,31 +2213,27 @@ if_abi darwin
 				a1 = bt.IsaId.APPLE_MSL
 				a2 = 0
 				invoke core.resolve_program
+				if r0 == 0 then
+					a0 = desc
+					a0 += bt.GfxDesc.fs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
 				if r0 ~= 0 then
 					t1 = mem64[r0 + bt.Program.code_ptr]
 					if t1 ~= 0 then
 						t0:32 = mem32[r0 + bt.Program.kind]
 						if t0:32 == bt.ProgramKind.SHADER_IR then
-							t1 = mem64[st + MetalDev.scratch_ptr]
-							if t1 == 0 then
-								r0 = bt.Status.OOM
+							a0 := r0
+							addr_stack @a1, frame.fs_nat
+							addr_stack @a2, frame.fs_alloc
+							a3 = shir.SH_STAGE_FRAGMENT
+							invoke _metal_lower_prog
+							if r0 ~= bt.Status.OK then
 								goto .done
 							end
-							a2 = mem64[st + MetalDev.scratch_cap]
-							a2 >>= 1
-							a1 = t1
-							a1 += a2
-							a0 = mem64[r0 + bt.Program.code_ptr]
-							addr_stack @a3, frame.art
-							invoke msl.lower
-							if r0 <s 0 then
-								r0 = bt.Status.INVALID
-								goto .done
-							end
-							t1 = mem64[st + MetalDev.scratch_ptr]
-							a2 = mem64[st + MetalDev.scratch_cap]
-							a2 >>= 1
-							t1 += a2
+							t1 = mem64[stack + frame.fs_nat + bt.Program.code_ptr]
 							mem64[stack + frame.fs_msl] = t1
 						else
 							mem64[stack + frame.fs_msl] = t1
@@ -2183,6 +2358,20 @@ if_abi darwin
 				mem64[out] = t0
 				r0 = bt.Status.OK
 				.done:
+				mem64[stack + frame.ret_code] = r0
+				t0 = mem64[stack + frame.vs_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.vs_nat + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.fs_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.fs_nat + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				r0 = mem64[stack + frame.ret_code]
 			end
 			ret
 		end
@@ -3387,7 +3576,7 @@ end
 // Composable region emitting Metal driver text (shared vm.text is emitted once by the umbrella/consumer)
 region core, align=16
 if_abi darwin
-	emit msl.text
+	emit_once msl.text
 	emit mtl.text
 	emit mgfx.text
 end

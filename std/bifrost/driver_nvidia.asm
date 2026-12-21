@@ -5,6 +5,7 @@
 module_version 1, 0, 0
 
 import "../gpu/types.asm" as gt
+import "../gpu/shader_ir.asm" as shir
 import "types.asm" as bt
 import "core.asm" as core
 import "driver_gpu_ops.asm" as br
@@ -14,7 +15,10 @@ if_abi linux
 	import "../gpu/nvidia/cmd.asm" as nvcmd
 	import "../gpu/nvidia/compute.asm" as nvcs
 	import "../gpu/nvidia/gfx.asm" as nvgfx
+	import "../gpu/nvidia/sass.asm" as sass
+	import "../gpu/nvidia/sass64.asm" as sass64
 	import "../gpu/backend/nvidia_drm.asm" as be
+	import "../os/vm.asm" as vm
 end
 
 NV_GFX_TAG = 0x4e564447
@@ -115,11 +119,27 @@ if_abi linux
 		stack_net 0
 	end
 
+	contract _nv_lower_prog
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 1152
+		stack_net 0
+	end
+
+	contract _nv_new_compute
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile, abi.lr, flags
+		stack_max 1536
+		stack_net 0
+	end
+
 	contract _nv_new_gfx
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile, abi.lr, flags
-		stack_max 384
+		stack_max 1536
 		stack_net 0
 	end
 
@@ -276,6 +296,8 @@ if_abi linux
 				mem64[ops_p + bt.DriverOps.new_texture] = t0
 				addr.near @t0, _nv_free_texture
 				mem64[ops_p + bt.DriverOps.free_texture] = t0
+				addr.near @t0, _nv_new_compute
+				mem64[ops_p + bt.DriverOps.new_compute] = t0
 				addr.near @t0, _nv_new_gfx
 				mem64[ops_p + bt.DriverOps.new_gfx] = t0
 				addr.near @t0, _nv_constants
@@ -554,12 +576,300 @@ if_abi linux
 			ret
 		end
 
+	// _nv_lower_prog(st: arg0, prog: arg1, out_prog: arg2, out_alloc: arg3, stage: arg4) -> Status
+	// Lowers ProgramKind.SHADER_IR via sass64 (SM30..62) or sass (SM70..89) selecting active
+	// device SM, into a dynamically-sized vm buffer. Caller frees out_prog.code_ptr with *out_alloc.
+	align 4
+	_nv_lower_prog:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let st @ abi.s0, prog @ abi.s1, outp @ abi.s2, allocp @ abi.s3, stage_v @ abi.s4
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact, buf_p: u64, cap: u64, cnt: u64, ret_e: i64, sm: u32, _pad0: u32), align 16
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				if a3 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				st := a0
+				prog := a1
+				outp := a2
+				allocp := a3
+				stage_v:32 = a4:32
+				t0 = 0
+				mem64[allocp] = t0
+				mem64[stack + frame.buf_p] = t0
+				mem64[stack + frame.cap] = t0
+				t0 = nvr.SM_AMPERE_80
+				mem32[stack + frame.sm] = t0:32
+				t1 = mem64[st + br.BridgeState.gpu_dev_ptr]
+				if t1 ~= 0 then
+					t0:32 = mem32[t1 + be.GpuDevice.sm_ver]
+					if t0:32 ~= 0 then
+						mem32[stack + frame.sm] = t0:32
+					end
+				end
+				t0 = mem64[prog + bt.Program.code_bytes]
+				t0 >>= 3
+				if t0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				mem64[stack + frame.cnt] = t0
+				t1 = mem64[prog + bt.Program.code_ptr]
+				if t1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				mem64[stack + frame.ir + shir.ShaderIr.ops] = t1
+				mem64[stack + frame.ir + shir.ShaderIr.count] = t0
+				mem64[stack + frame.ir + shir.ShaderIr.cap] = t0
+				t0:32 = mem32[prog + bt.Program.local_x]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_x] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_y]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_y] = t0:32
+				t0:32 = mem32[prog + bt.Program.local_z]
+				if t0:32 == 0 then
+					t0 = 1
+				end
+				mem32[stack + frame.ir + shir.ShaderIr.local_z] = t0:32
+				t0:32 = mem32[prog + bt.Program.num_bufs]
+				t0:32 &= 0xff
+				t1:32 = stage_v:32
+				t1:32 <<= 8
+				t0:32 |= t1:32
+				mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
+				t0 = mem64[stack + frame.cnt]
+				t0 <<= 8
+				movi @t1, 4096
+				t0 += t1
+				mem64[stack + frame.cap] = t0
+				.retry:
+				t0 = mem64[stack + frame.cap]
+				a0 := t0
+				invoke vm.alloc_rw
+				if r0 == 0 then
+					r0 = bt.Status.OOM
+					goto .done_ret
+				end
+				mem64[stack + frame.buf_p] = r0
+				addr_stack @a0, frame.ir
+				a1 = mem64[stack + frame.buf_p]
+				a2 = mem64[stack + frame.cap]
+				addr_stack @a3, frame.art
+				t0:32 = mem32[stack + frame.sm]
+				a4:32 = t0:32
+				if t0:32 <u nvr.SM_VOLTA then
+					invoke sass64.lower_sm
+				else
+					invoke sass.lower_sm
+				end
+				if r0 <s 0 then
+					mem64[stack + frame.ret_e] = r0
+					a0 = mem64[stack + frame.buf_p]
+					a1 = mem64[stack + frame.cap]
+					invoke vm.free
+					t0 = mem64[stack + frame.ret_e]
+					movi @t1, gt.GPU_ERR_OVERFLOW
+					if t0 == t1 then
+						t1 = mem64[stack + frame.cap]
+						t1 <<= 1
+						if t1 == 0 then
+							r0 = bt.Status.OOM
+							goto .done_ret
+						end
+						mem64[stack + frame.cap] = t1
+						goto .retry
+					end
+					movi @t1, gt.GPU_ERR_UNSUPPORTED
+					if t0 == t1 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done_ret
+					end
+					r0 = bt.Status.INVALID
+					goto .done_ret
+				end
+				a0 := outp
+				a1 = bt.Program.SIZE
+				invoke core._zero
+				t0 = bt.ProgramKind.NATIVE
+				mem32[outp + bt.Program.kind] = t0:32
+				t0 = bt.IsaId.NVIDIA_SM80
+				t1:32 = mem32[stack + frame.sm]
+				if t1:32 <u nvr.SM_TURING then
+					t0 = bt.IsaId.NVIDIA_SM70
+				end
+				mem32[outp + bt.Program.isa_id] = t0:32
+				t0 = mem64[stack + frame.buf_p]
+				mem64[outp + bt.Program.code_ptr] = t0
+				t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+				mem64[outp + bt.Program.code_bytes] = t0
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+				mem32[outp + bt.Program.instr_units] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+				mem32[outp + bt.Program.full_regs] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+				mem32[outp + bt.Program.const_vec4s] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+				mem32[outp + bt.Program.buf_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+				mem32[outp + bt.Program.user_cbase] = t0:32
+				t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+				mem32[outp + bt.Program.branchstack] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_x]
+				mem32[outp + bt.Program.local_x] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_y]
+				mem32[outp + bt.Program.local_y] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_z]
+				mem32[outp + bt.Program.local_z] = t0:32
+				t0:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+				t0:32 &= 0xff
+				mem32[outp + bt.Program.num_bufs] = t0:32
+				t0 = mem64[stack + frame.cap]
+				mem64[allocp] = t0
+				r0 = bt.Status.OK
+				.done_ret:
+			end
+			ret
+		end
+
+	// _nv_new_compute(dev: arg0, desc: arg1, out_handle: arg2) -> Status
+	align 4
+	_nv_new_compute:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3
+			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cdesc: bt.ComputeDesc, nat_prog: bt.Program, nat_alloc: u64, ret_code: i64, sm: u32, pri: u32, sec: u32, _pad1: u32, rprog: u64), align 16
+				t0 = 0
+				mem64[stack + frame.nat_alloc] = t0
+				mem64[stack + frame.ret_code] = t0
+				if a0 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a1 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				if a2 == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				dev := a0
+				desc := a1
+				out := a2
+				st = mem64[dev + bt.Device.state]
+				if st == 0 then
+					r0 = bt.Status.INVALID
+					goto .done
+				end
+				t0 = nvr.SM_AMPERE_80
+				mem32[stack + frame.sm] = t0:32
+				t1 = mem64[st + br.BridgeState.gpu_dev_ptr]
+				if t1 ~= 0 then
+					t0:32 = mem32[t1 + be.GpuDevice.sm_ver]
+					if t0:32 ~= 0 then
+						mem32[stack + frame.sm] = t0:32
+					end
+				end
+				t0:32 = mem32[stack + frame.sm]
+				if t0:32 >=u nvr.SM_TURING then
+					t1 = bt.IsaId.NVIDIA_SM80
+					mem32[stack + frame.pri] = t1:32
+					t1 = bt.IsaId.NVIDIA_SM70
+				else
+					t1 = bt.IsaId.NVIDIA_SM70
+					mem32[stack + frame.pri] = t1:32
+					t1 = bt.IsaId.NVIDIA_SM80
+				end
+				mem32[stack + frame.sec] = t1:32
+				// Resolve bundle -> active ISA, else explicit IsaId.SHADER_IR fallback
+				a0 := desc
+				a1:32 = mem32[stack + frame.pri]
+				a2:32 = mem32[stack + frame.sec]
+				invoke core.resolve_program
+				if r0 == 0 then
+					a0 := desc
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
+				if r0 == 0 then
+					r0 = bt.Status.UNSUPPORTED
+					goto .done
+				end
+				mem64[stack + frame.rprog] = r0
+				addr_stack @a0, frame.cdesc
+				a1 := desc
+				a2 = bt.ComputeDesc.SIZE
+				invoke core._copy
+				t0 = mem64[stack + frame.rprog]
+				t0:32 = mem32[t0 + bt.Program.kind]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					a0 := st
+					a1 = mem64[stack + frame.rprog]
+					addr_stack @a2, frame.nat_prog
+					addr_stack @a3, frame.nat_alloc
+					a4 = shir.SH_STAGE_COMPUTE
+					invoke _nv_lower_prog
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					addr_stack @a0, frame.cdesc
+					addr_stack @a1, frame.nat_prog
+					a2 = bt.Program.SIZE
+					invoke core._copy
+				else
+					addr_stack @a0, frame.cdesc
+					a1 = mem64[stack + frame.rprog]
+					a2 = bt.Program.SIZE
+					invoke core._copy
+				end
+				a0 := dev
+				addr_stack @a1, frame.cdesc
+				a2 := out
+				invoke br.new_compute
+				.done:
+				mem64[stack + frame.ret_code] = r0
+				t0 = mem64[stack + frame.nat_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.nat_prog + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				r0 = mem64[stack + frame.ret_code]
+			end
+			ret
+		end
+
 	_nv_new_gfx:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, gp @ abi.s4
 			let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vbuf: gt.GpuBuffer, fbuf: gt.GpuBuffer, h: bt.Handle, vs_p: u64, fs_p: u64), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vbuf: gt.GpuBuffer, fbuf: gt.GpuBuffer, h: bt.Handle, vs_p: u64, fs_p: u64, vs_nat: bt.Program, fs_nat: bt.Program, vs_alloc: u64, fs_alloc: u64, pri: u32, sec: u32, sm: u32, _pad0: u32, ret_code: i64, rprog: u64), align 16
+				t0 = 0
+				mem64[stack + frame.vs_alloc] = t0
+				mem64[stack + frame.fs_alloc] = t0
+				mem64[stack + frame.ret_code] = t0
 				if a0 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -592,23 +902,67 @@ if_abi linux
 				t1 = mem64[st + br.BridgeState.pipes_ptr]
 				gp += t1
 
-				// Resolve VS program (SM80 / SM70)
+				// Select active NVIDIA SM / IsaId
+				t0 = nvr.SM_AMPERE_80
+				mem32[stack + frame.sm] = t0:32
+				t1 = mem64[st + br.BridgeState.gpu_dev_ptr]
+				if t1 ~= 0 then
+					t0:32 = mem32[t1 + be.GpuDevice.sm_ver]
+					if t0:32 ~= 0 then
+						mem32[stack + frame.sm] = t0:32
+					end
+				end
+				t0:32 = mem32[stack + frame.sm]
+				if t0:32 >=u nvr.SM_TURING then
+					t1 = bt.IsaId.NVIDIA_SM80
+					mem32[stack + frame.pri] = t1:32
+					t1 = bt.IsaId.NVIDIA_SM70
+				else
+					t1 = bt.IsaId.NVIDIA_SM70
+					mem32[stack + frame.pri] = t1:32
+					t1 = bt.IsaId.NVIDIA_SM80
+				end
+				mem32[stack + frame.sec] = t1:32
+
+				// Resolve VS program (active ISA -> explicit IsaId.SHADER_IR fallback)
 				a0 = desc
 				a0 += bt.GfxDesc.vs
-				a1 = bt.IsaId.NVIDIA_SM80
-				a2 = bt.IsaId.NVIDIA_SM70
+				a1:32 = mem32[stack + frame.pri]
+				a2:32 = mem32[stack + frame.sec]
 				invoke core.resolve_program
+				if r0 == 0 then
+					a0 = desc
+					a0 += bt.GfxDesc.vs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
 				if r0 == 0 then
 					r0 = bt.Status.UNSUPPORTED
 					goto .done
 				end
 				mem64[stack + frame.vs_p] = r0
-				t0 = mem64[r0 + bt.Program.code_ptr]
-				t1 = mem64[r0 + bt.Program.code_bytes]
-				if t0 == 0 then
+				t0:32 = mem32[r0 + bt.Program.kind]
+				if t0:32 == bt.ProgramKind.SHADER_IR then
+					a0 := st
+					a1 = mem64[stack + frame.vs_p]
+					addr_stack @a2, frame.vs_nat
+					addr_stack @a3, frame.vs_alloc
+					a4 = shir.SH_STAGE_VERTEX
+					invoke _nv_lower_prog
+					if r0 ~= bt.Status.OK then
+						goto .done
+					end
+					addr_stack @t0, frame.vs_nat
+					mem64[stack + frame.vs_p] = t0
+				end
+				t0 = mem64[stack + frame.vs_p]
+				t1 = mem64[t0 + bt.Program.code_ptr]
+				if t1 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
 				end
+				t1 = mem64[t0 + bt.Program.code_bytes]
 				if t1 == 0 then
 					r0 = bt.Status.INVALID
 					goto .done
@@ -637,30 +991,64 @@ if_abi linux
 				mem64[stack + frame.fs_p] = t0
 				a0 = desc
 				a0 += bt.GfxDesc.fs
-				a1 = bt.IsaId.NVIDIA_SM80
-				a2 = bt.IsaId.NVIDIA_SM70
+				a1:32 = mem32[stack + frame.pri]
+				a2:32 = mem32[stack + frame.sec]
 				invoke core.resolve_program
+				if r0 == 0 then
+					a0 = desc
+					a0 += bt.GfxDesc.fs
+					a1 = bt.IsaId.SHADER_IR
+					a2 = 0
+					invoke core.resolve_program
+				end
 				if r0 ~= 0 then
-					t0 = mem64[r0 + bt.Program.code_ptr]
-					t1 = mem64[r0 + bt.Program.code_bytes]
-					if t0 ~= 0 then
+					mem64[stack + frame.rprog] = r0
+					t0 = mem64[stack + frame.rprog]
+					t0:32 = mem32[t0 + bt.Program.kind]
+					if t0:32 == bt.ProgramKind.SHADER_IR then
+						a0 := st
+						a1 = mem64[stack + frame.rprog]
+						addr_stack @a2, frame.fs_nat
+						addr_stack @a3, frame.fs_alloc
+						a4 = shir.SH_STAGE_FRAGMENT
+						invoke _nv_lower_prog
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+						addr_stack @t0, frame.fs_nat
+						mem64[stack + frame.fs_p] = t0
+					else
+						t0 = mem64[stack + frame.rprog]
+						t1 = mem64[t0 + bt.Program.code_ptr]
 						if t1 ~= 0 then
-							mem64[stack + frame.fs_p] = r0
-							a0 = st
-							a0 += br.BridgeState.shader_arena
-							a1 := t1
-							a2 = nvr.SHADER_ALIGN
-							addr_stack @a3, frame.fbuf
-							invoke _nv_arena_bump
-							if r0 ~= 0 then
-								r0 = bt.Status.OOM
-								goto .done
+							t1 = mem64[t0 + bt.Program.code_bytes]
+							if t1 ~= 0 then
+								mem64[stack + frame.fs_p] = t0
 							end
-							t0 = mem64[stack + frame.fs_p]
-							a0 = mem64[stack + frame.fbuf + gt.GpuBuffer.cpu_va]
-							a1 = mem64[t0 + bt.Program.code_ptr]
-							a2 = mem64[t0 + bt.Program.code_bytes]
-							invoke core._copy
+						end
+					end
+					t0 = mem64[stack + frame.fs_p]
+					if t0 ~= 0 then
+						t1 = mem64[t0 + bt.Program.code_ptr]
+						if t1 ~= 0 then
+							t1 = mem64[t0 + bt.Program.code_bytes]
+							if t1 ~= 0 then
+								a0 = st
+								a0 += br.BridgeState.shader_arena
+								a1 := t1
+								a2 = nvr.SHADER_ALIGN
+								addr_stack @a3, frame.fbuf
+								invoke _nv_arena_bump
+								if r0 ~= 0 then
+									r0 = bt.Status.OOM
+									goto .done
+								end
+								t0 = mem64[stack + frame.fs_p]
+								a0 = mem64[stack + frame.fbuf + gt.GpuBuffer.cpu_va]
+								a1 = mem64[t0 + bt.Program.code_ptr]
+								a2 = mem64[t0 + bt.Program.code_bytes]
+								invoke core._copy
+							end
 						end
 					end
 				end
@@ -755,6 +1143,20 @@ if_abi linux
 				mem64[out] = t0
 				r0 = bt.Status.OK
 				.done:
+				mem64[stack + frame.ret_code] = r0
+				t0 = mem64[stack + frame.vs_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.vs_nat + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				t0 = mem64[stack + frame.fs_alloc]
+				if t0 ~= 0 then
+					a0 = mem64[stack + frame.fs_nat + bt.Program.code_ptr]
+					a1 := t0
+					invoke vm.free
+				end
+				r0 = mem64[stack + frame.ret_code]
 			end
 			ret
 		end
@@ -1447,6 +1849,9 @@ end
 
 region core, align=16
 if_abi linux
+	emit_once vm.text
+	emit_once sass.text
+	emit_once sass64.text
 	emit nvcmd.text
 	emit nvcs.text
 	emit nvgfx.text

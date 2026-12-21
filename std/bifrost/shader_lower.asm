@@ -23,15 +23,17 @@ else
 	import "../gpu/dxil.asm" as dxil
 end
 
-// Input descriptor for resolve_program (32 bytes, fits <= 4 GP args cleanly)
+// Input descriptor for resolve_program (40 bytes, fits <= 4 GP args cleanly)
 struct ResolveDesc, layout=c
 	prog:          u64
 	scratch_code:  u64
 	scratch_cap:   u64
 	target_kind:   u32
 	target_subrev: u32 // 0=default; AMD: 3=RDNA3; Intel: 1..4=Gen9/Gen12/Xe/Xe2; NVIDIA: 30/35/50=SM30/35/50; Win64: 12=DXIL
+	stage:         u32 // 0=SH_STAGE_COMPUTE, 1=SH_STAGE_VERTEX, 2=SH_STAGE_FRAGMENT
+	_pad0:         u32
 end
-assert ResolveDesc.SIZE == 32
+assert ResolveDesc.SIZE == 40
 
 // ---- Public Contracts (all 6 ABIs, <= 4 GP args, pin-safe) ----
 
@@ -188,7 +190,7 @@ resolve_program:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let desc @ abi.s0, out @ abi.s1, prog @ abi.s2, kind @ abi.s3, tgt @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact, ir_fb: u64), align 16
 			if a0 == 0 then
 				r0 = bt.Status.INVALID
 				goto .done
@@ -244,10 +246,23 @@ resolve_program:
 					goto .done
 				end
 				a2 = 0
+				mem64[stack + frame.ir_fb] = a2
 				.blp:
 				if a2 >=u t1 then
-					r0 = bt.Status.UNSUPPORTED
-					goto .done
+					prog = mem64[stack + frame.ir_fb]
+					if prog == 0 then
+						r0 = bt.Status.UNSUPPORTED
+						goto .done
+					end
+					if tgt:32 == bt.BackendKind.CPU then
+						a0 := out
+						a1 := prog
+						a2 = bt.Program.SIZE
+						invoke core._copy
+						r0 = bt.Status.OK
+						goto .done
+					end
+					goto .lower_ir
 				end
 				movi @r0, bt.ProgramEntry.SIZE
 				r0 *= a2
@@ -264,6 +279,22 @@ resolve_program:
 					r0 = bt.Status.OK
 					goto .done
 				end
+				a1 = r0
+				a1 += bt.ProgramEntry.prog
+				if a3:32 == bt.IsaId.SHADER_IR then
+					r0 = mem64[stack + frame.ir_fb]
+					if r0 == 0 then
+						mem64[stack + frame.ir_fb] = a1
+					end
+				else
+					a3:32 = mem32[a1 + bt.Program.kind]
+					if a3:32 == bt.ProgramKind.SHADER_IR then
+						r0 = mem64[stack + frame.ir_fb]
+						if r0 == 0 then
+							mem64[stack + frame.ir_fb] = a1
+						end
+					end
+				end
 				a2 += 1
 				goto .blp
 			end
@@ -273,6 +304,7 @@ resolve_program:
 				r0 = bt.Status.UNSUPPORTED
 				goto .done
 			end
+			.lower_ir:
 			t0 = mem64[desc + ResolveDesc.scratch_code]
 			t1 = mem64[desc + ResolveDesc.scratch_cap]
 			if t0 == 0 then
@@ -309,6 +341,18 @@ resolve_program:
 			end
 			mem32[stack + frame.ir + shir.ShaderIr.local_z] = t0:32
 			t0:32 = mem32[prog + bt.Program.num_bufs]
+			t1:32 = t0:32
+			t1:32 >>= 8
+			if t1:32 == 0 then
+				t1:32 = mem32[desc + ResolveDesc.stage]
+				if t1:32 == shir.SH_STAGE_VERTEX then
+					t1:32 <<= 8
+					t0:32 |= t1:32
+				elseif t1:32 == shir.SH_STAGE_FRAGMENT then
+					t1:32 <<= 8
+					t0:32 |= t1:32
+				end
+			end
 			mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
 
 			addr_stack @a0, frame.ir
@@ -339,6 +383,13 @@ resolve_program:
 			t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
 			mem32[out + bt.Program.user_cbase] = t0:32
 			t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+			if tgt:32 == bt.BackendKind.ADRENO then
+				t1:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+				t1:32 >>= 8
+				if t1:32 ~= shir.SH_STAGE_COMPUTE then
+					t0:32 &= 0x7f
+				end
+			end
 			mem32[out + bt.Program.branchstack] = t0:32
 			t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_x]
 			mem32[out + bt.Program.local_x] = t0:32
@@ -347,6 +398,7 @@ resolve_program:
 			t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_z]
 			mem32[out + bt.Program.local_z] = t0:32
 			t0:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+			t0:32 &= 0xff
 			mem32[out + bt.Program.num_bufs] = t0:32
 			r0 = bt.Status.OK
 			.done:

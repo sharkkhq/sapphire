@@ -10,6 +10,9 @@ import "core.asm" as core
 import "driver_gpu_ops.asm" as br
 
 if_abi aapcs64
+	import "../os/vm.asm" as vm
+	import "../gpu/shader_ir.asm" as shir
+	import "../gpu/adreno/ir3.asm" as ir3
 	import "../gpu/mem.asm" as gmem
 	import "../gpu/adreno/pm4_regs.asm" as pm4r
 	import "../gpu/adreno/pm4.asm" as pm4
@@ -19,6 +22,7 @@ if_abi aapcs64
 	import "../gpu/dxg/rt.asm" as dxgrt
 	import "../gpu/backend/adreno_dxg.asm" as be
 elseif_abi win64_a64
+	import "../gpu/shader_ir.asm" as shir
 	import "../gpu/mem.asm" as gmem
 	import "../gpu/adreno/pm4_regs.asm" as pm4r
 	import "../gpu/adreno/pm4.asm" as pm4
@@ -252,11 +256,35 @@ if_arch aarch64
 			stack_net 0
 		end
 
+		contract _adreno_lower_ir
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 1792
+			stack_net 0
+		end
+
+		contract _adreno_free_ir_scr
+			inputs    abi.arg0
+			outputs   none
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 64
+			stack_net 0
+		end
+
+		contract _adreno_new_compute
+			inputs    abi.arg0, abi.arg1, abi.arg2
+			outputs   abi.ret0
+			clobbers  abi.volatile, abi.lr, flags
+			stack_max 2048
+			stack_net 0
+		end
+
 		contract _adreno_new_gfx
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
-			stack_max 512
+			stack_max 2304
 			stack_net 0
 		end
 
@@ -485,6 +513,8 @@ if_arch aarch64
 					mem64[ops_p + bt.DriverOps.new_texture] = t0
 					addr.near @t0, _adreno_free_texture
 					mem64[ops_p + bt.DriverOps.free_texture] = t0
+					addr.near @t0, _adreno_new_compute
+					mem64[ops_p + bt.DriverOps.new_compute] = t0
 					addr.near @t0, _adreno_new_gfx
 					mem64[ops_p + bt.DriverOps.new_gfx] = t0
 					addr.near @t0, _adreno_constants
@@ -1218,15 +1248,268 @@ if_arch aarch64
 				ret
 			end
 
+		// _adreno_free_ir_scr(ptr: arg0) — frees 64 KiB lowering scratch allocated by _adreno_lower_ir
+		if_abi aapcs64
+			_adreno_free_ir_scr:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1
+					frame save abi.lr, align 16
+						if a0 ~= 0 then
+							movi @a1, 65536
+							invoke vm.free
+						end
+					end
+					ret
+				end
+		else
+			_adreno_free_ir_scr:
+				do
+					ret
+				end
+		end
+
+		// _adreno_lower_ir(prog: arg0, stage: arg1, out_prog: arg2) -> Status
+		// Lowers portable ProgramKind.SHADER_IR on-device into a 64 KiB vm.alloc_rw scratch buffer.
+		// Caller MUST call _adreno_free_ir_scr(out_prog.code_ptr) after uploading into GPU shader_arena.
+		if_abi aapcs64
+			_adreno_lower_ir:
+				do
+					let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+					let prog @ abi.s0, stage @ abi.s1, out @ abi.s2, scr @ abi.s3
+					let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(ir: shir.ShaderIr, art: shir.ShaderArtifact), align 16
+						if a0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						if a2 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						prog := a0
+						stage:32 = a1:32
+						out := a2
+						t0 = mem64[prog + bt.Program.code_ptr]
+						t1 = mem64[prog + bt.Program.code_bytes]
+						if t0 == 0 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						if t1 <u 8 then
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+						movi @a0, 65536
+						invoke vm.alloc_rw
+						if r0 == 0 then
+							r0 = bt.Status.OOM
+							goto .done
+						end
+						scr := r0
+
+						addr_stack @a0, frame.ir
+						a1 = shir.ShaderIr.SIZE
+						invoke core._zero
+						t0 = mem64[prog + bt.Program.code_ptr]
+						mem64[stack + frame.ir + shir.ShaderIr.ops] = t0
+						t0 = mem64[prog + bt.Program.code_bytes]
+						t0 >>= 3
+						mem64[stack + frame.ir + shir.ShaderIr.count] = t0
+						mem64[stack + frame.ir + shir.ShaderIr.cap] = t0
+						t0:32 = mem32[prog + bt.Program.local_x]
+						if t0:32 == 0 then
+							t0 = 1
+						end
+						mem32[stack + frame.ir + shir.ShaderIr.local_x] = t0:32
+						t0:32 = mem32[prog + bt.Program.local_y]
+						if t0:32 == 0 then
+							t0 = 1
+						end
+						mem32[stack + frame.ir + shir.ShaderIr.local_y] = t0:32
+						t0:32 = mem32[prog + bt.Program.local_z]
+						if t0:32 == 0 then
+							t0 = 1
+						end
+						mem32[stack + frame.ir + shir.ShaderIr.local_z] = t0:32
+						t0:32 = mem32[prog + bt.Program.num_bufs]
+						t0:32 &= 0xff
+						t1:32 = stage:32
+						t1:32 <<= 8
+						t0:32 |= t1:32
+						mem32[stack + frame.ir + shir.ShaderIr.num_bufs] = t0:32
+
+						addr_stack @a0, frame.ir
+						a1 := scr
+						movi @a2, 65536 >> 3
+						addr_stack @a3, frame.art
+						invoke ir3.lower
+						if r0 == 0 then
+							a0 := scr
+							movi @a1, 65536
+							invoke vm.free
+							r0 = bt.Status.INVALID
+							goto .done
+						end
+
+						t0 = bt.ProgramKind.NATIVE
+						mem32[out + bt.Program.kind] = t0:32
+						t0 = bt.IsaId.ADRENO_A7XX
+						mem32[out + bt.Program.isa_id] = t0:32
+						mem64[out + bt.Program.code_ptr] = scr
+						t0 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+						mem64[out + bt.Program.code_bytes] = t0
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+						mem32[out + bt.Program.instr_units] = t0:32
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+						mem32[out + bt.Program.full_regs] = t0:32
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+						mem32[out + bt.Program.const_vec4s] = t0:32
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+						mem32[out + bt.Program.buf_cbase] = t0:32
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+						mem32[out + bt.Program.user_cbase] = t0:32
+						t0:32 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+						if stage:32 ~= shir.SH_STAGE_COMPUTE then
+							t0:32 &= 0x7f
+						end
+						mem32[out + bt.Program.branchstack] = t0:32
+						t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_x]
+						mem32[out + bt.Program.local_x] = t0:32
+						t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_y]
+						mem32[out + bt.Program.local_y] = t0:32
+						t0:32 = mem32[stack + frame.ir + shir.ShaderIr.local_z]
+						mem32[out + bt.Program.local_z] = t0:32
+						t0:32 = mem32[stack + frame.ir + shir.ShaderIr.num_bufs]
+						t0:32 &= 0xff
+						mem32[out + bt.Program.num_bufs] = t0:32
+						r0 = bt.Status.OK
+						.done:
+					end
+					ret
+				end
+		else
+			_adreno_lower_ir:
+				do
+					let r0 @ abi.ret0
+					r0 = bt.Status.UNSUPPORTED
+					ret
+				end
+		end
+
+		// _adreno_new_compute(dev, desc, out_handle) -> Status
+		// Resolves ProgramKind.BUNDLE (ADRENO_A7XX -> SHADER_IR fallback) and auto-lowers ProgramKind.SHADER_IR on-device.
+		_adreno_new_compute:
+			do
+				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2
+				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(cdesc: bt.ComputeDesc, low_scr: u64, ret_v: i64), align 16
+					t0 = 0
+					mem64[stack + frame.low_scr] = t0
+					if a0 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if a1 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					if a2 == 0 then
+						r0 = bt.Status.INVALID
+						goto .done
+					end
+					dev := a0
+					desc := a1
+					out := a2
+
+					a0 = desc
+					a0 += bt.ComputeDesc.prog
+					a1 = bt.IsaId.ADRENO_A7XX
+					a2 = 0
+					invoke core.resolve_program
+					if r0 == 0 then
+						a0 = desc
+						a0 += bt.ComputeDesc.prog
+						a1 = bt.IsaId.SHADER_IR
+						a2 = 0
+						invoke core.resolve_program
+						if r0 == 0 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					end
+					t0:32 = mem32[r0 + bt.Program.kind]
+					t1:32 = mem32[r0 + bt.Program.isa_id]
+					if t0:32 == bt.ProgramKind.SHADER_IR then
+						goto .lower_cs
+					elseif t1:32 == bt.IsaId.SHADER_IR then
+						.lower_cs:
+						a0 := r0
+						a1 = shir.SH_STAGE_COMPUTE
+						addr_stack @a2, frame.cdesc
+						a2 += bt.ComputeDesc.prog
+						invoke _adreno_lower_ir
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+						t0 = mem64[stack + frame.cdesc + bt.ComputeDesc.prog + bt.Program.code_ptr]
+						mem64[stack + frame.low_scr] = t0
+						t0:32 = mem32[desc + bt.ComputeDesc.flags]
+						mem32[stack + frame.cdesc + bt.ComputeDesc.flags] = t0:32
+						t0:32 = 0
+						mem32[stack + frame.cdesc + bt.ComputeDesc._pad0] = t0:32
+						a0 := dev
+						addr_stack @a1, frame.cdesc
+						a2 := out
+						invoke br.new_compute
+						goto .done
+					end
+					t0 = desc
+					t0 += bt.ComputeDesc.prog
+					if r0 ~= t0 then
+						a1 := r0
+						addr_stack @a0, frame.cdesc
+						a0 += bt.ComputeDesc.prog
+						a2 = bt.Program.SIZE
+						invoke core._copy
+						t0:32 = mem32[desc + bt.ComputeDesc.flags]
+						mem32[stack + frame.cdesc + bt.ComputeDesc.flags] = t0:32
+						t0:32 = 0
+						mem32[stack + frame.cdesc + bt.ComputeDesc._pad0] = t0:32
+						a0 := dev
+						addr_stack @a1, frame.cdesc
+						a2 := out
+						invoke br.new_compute
+						goto .done
+					end
+					a0 := dev
+					a1 := desc
+					a2 := out
+					invoke br.new_compute
+					.done:
+					t0 = mem64[stack + frame.low_scr]
+					if t0 ~= 0 then
+						mem64[stack + frame.ret_v] = r0
+						a0 := t0
+						invoke _adreno_free_ir_scr
+						r0 = mem64[stack + frame.ret_v]
+					end
+				end
+				ret
+			end
+
 		// _adreno_new_gfx(dev, desc, out_handle) -> Status
-		// Resolves ProgramKind.BUNDLE for ADRENO_A7XX, uploads VS + FS IR3 binaries (128B aligned),
+		// Resolves ProgramKind.BUNDLE for ADRENO_A7XX (with SHADER_IR auto-lowering fallback), uploads VS + FS IR3 binaries (128B aligned),
 		// and stores full pipeline state (MRT formats, blend, depth_cmp, depth_write) in AdrenoGfxPipe.
 		_adreno_new_gfx:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, gp @ abi.s4
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vbuf: gt.GpuBuffer, fbuf: gt.GpuBuffer, h: bt.Handle, vs_p: u64, fs_p: u64), align 16
+				frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vbuf: gt.GpuBuffer, fbuf: gt.GpuBuffer, h: bt.Handle, vs_p: u64, fs_p: u64, vs_low: bt.Program, fs_low: bt.Program, vs_scr: u64, fs_scr: u64, ret_v: i64), align 16
+					t0 = 0
+					mem64[stack + frame.vs_scr] = t0
+					mem64[stack + frame.fs_scr] = t0
 					if a0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done
@@ -1281,15 +1564,39 @@ if_arch aarch64
 						end
 					end
 
-					// Resolve ProgramKind.BUNDLE (or pass through native Program) for ADRENO_A7XX
+					// Resolve ProgramKind.BUNDLE (or pass through native / auto-lower SHADER_IR) for ADRENO_A7XX
 					a0 = desc
 					a0 += bt.GfxDesc.vs
 					a1 = bt.IsaId.ADRENO_A7XX
 					a2 = 0
 					invoke core.resolve_program
 					if r0 == 0 then
-						r0 = bt.Status.UNSUPPORTED
-						goto .done
+						a0 = desc
+						a0 += bt.GfxDesc.vs
+						a1 = bt.IsaId.SHADER_IR
+						a2 = 0
+						invoke core.resolve_program
+						if r0 == 0 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					end
+					t0:32 = mem32[r0 + bt.Program.kind]
+					t1:32 = mem32[r0 + bt.Program.isa_id]
+					if t0:32 == bt.ProgramKind.SHADER_IR then
+						goto .lower_vs
+					elseif t1:32 == bt.IsaId.SHADER_IR then
+						.lower_vs:
+						a0 := r0
+						a1 = shir.SH_STAGE_VERTEX
+						addr_stack @a2, frame.vs_low
+						invoke _adreno_lower_ir
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+						t0 = mem64[stack + frame.vs_low + bt.Program.code_ptr]
+						mem64[stack + frame.vs_scr] = t0
+						addr_stack @r0, frame.vs_low
 					end
 					mem64[stack + frame.vs_p] = r0
 
@@ -1299,8 +1606,32 @@ if_arch aarch64
 					a2 = 0
 					invoke core.resolve_program
 					if r0 == 0 then
-						r0 = bt.Status.UNSUPPORTED
-						goto .done
+						a0 = desc
+						a0 += bt.GfxDesc.fs
+						a1 = bt.IsaId.SHADER_IR
+						a2 = 0
+						invoke core.resolve_program
+						if r0 == 0 then
+							r0 = bt.Status.UNSUPPORTED
+							goto .done
+						end
+					end
+					t0:32 = mem32[r0 + bt.Program.kind]
+					t1:32 = mem32[r0 + bt.Program.isa_id]
+					if t0:32 == bt.ProgramKind.SHADER_IR then
+						goto .lower_fs
+					elseif t1:32 == bt.IsaId.SHADER_IR then
+						.lower_fs:
+						a0 := r0
+						a1 = shir.SH_STAGE_FRAGMENT
+						addr_stack @a2, frame.fs_low
+						invoke _adreno_lower_ir
+						if r0 ~= bt.Status.OK then
+							goto .done
+						end
+						t0 = mem64[stack + frame.fs_low + bt.Program.code_ptr]
+						mem64[stack + frame.fs_scr] = t0
+						addr_stack @r0, frame.fs_low
 					end
 					mem64[stack + frame.fs_p] = r0
 
@@ -1523,6 +1854,18 @@ if_arch aarch64
 					mem64[out] = t0
 					r0 = bt.Status.OK
 					.done:
+					mem64[stack + frame.ret_v] = r0
+					t0 = mem64[stack + frame.vs_scr]
+					if t0 ~= 0 then
+						a0 := t0
+						invoke _adreno_free_ir_scr
+					end
+					t0 = mem64[stack + frame.fs_scr]
+					if t0 ~= 0 then
+						a0 := t0
+						invoke _adreno_free_ir_scr
+					end
+					r0 = mem64[stack + frame.ret_v]
 				end
 				ret
 			end
@@ -3333,6 +3676,8 @@ end
 
 region core, align=16
 if_abi aapcs64
+	emit_once vm.text
+	emit_once ir3.text
 	emit pm4.text
 	emit adcs.text
 	emit acmd.text
