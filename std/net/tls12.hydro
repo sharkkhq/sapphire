@@ -1243,10 +1243,10 @@ function _client_handle_sh(conn: *Tls12Conn, msg: *const u8, mlen: usize): bool
 	end
 
 	local sid_len: usize = msg[38] as usize
-	if sid_len ~= 0 then
+	if sid_len > 32 then
 		return false
 	end
-	local pos: usize = 39
+	local pos: usize = 39 + sid_len
 	if pos + 5 > mlen then
 		return false
 	end

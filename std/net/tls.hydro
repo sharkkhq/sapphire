@@ -1,0 +1,1070 @@
+// std/net/tls.hydro — Layer 2: Unified Cross-OS TLS 1.3 & TLS 1.2 Client/Server Facade
+// Dependencies: std/net/tls13.asm, std/net/tls12.asm, std/net/ca_bundle.asm,
+//               std/os/net.asm, std/crypto/random.asm.
+// Zero heap allocation, zero hidden mutable globals, 0 bytes emitted on import, pin-safe.
+// Caller-owned state (`TlsConn` with union over TLS 1.3 / TLS 1.2 engines + 16640B rx/tx buffers).
+// Regions: text
+
+module_version 1, 0, 0
+
+import "std/net/tls13.asm" as tls13
+import "std/net/tls12.asm" as tls12
+import "std/net/ca_bundle.asm" as ca
+import "std/os/net.asm" as net
+import "std/crypto/random.asm" as rng
+
+// Protocol versions
+export const VERSION_TLS12: u16 = 0x0303
+export const VERSION_TLS13: u16 = 0x0304
+
+// Status / error codes
+export const OK:            i64 = 0
+export const ERR_INVALID:   i64 = -1
+export const ERR_CONNECT:   i64 = -2
+export const ERR_HANDSHAKE: i64 = -3
+export const ERR_IO:        i64 = -4
+export const ERR_CA:        i64 = -5
+export const ERR_VERIFY:    i64 = -6
+
+// Certificate verification flags
+export const VERIFY_NONE:               u32 = 0
+export const VERIFY_SKIP_HOSTNAME:      u32 = 1
+export const VERIFY_INSECURE_NO_VERIFY: u32 = 2
+
+const REC_BUF_CAP:       usize = 16640
+const MAX_PLAINTEXT_LEN: usize = 16384
+const ALPN_WIRE_CAP:     usize = 256
+const EINTR_NEG:         isize = -4
+
+export struct TlsConfig
+	sni:          *const u8
+	sni_len:      usize
+	alpn:         *const u8
+	alpn_len:     usize
+	roots_ders:   *const u64
+	roots_lens:   *const u64
+	roots_count:  usize
+	now_unix:     i64
+	min_version:  u16
+	max_version:  u16
+	verify_flags: u32
+	cipher_pref:  u32
+	_pad0:        u32
+end
+
+const assert(sizeof(TlsConfig) == 80)
+const assert(offsetof(TlsConfig, sni) == 0)
+const assert(offsetof(TlsConfig, sni_len) == 8)
+const assert(offsetof(TlsConfig, alpn) == 16)
+const assert(offsetof(TlsConfig, alpn_len) == 24)
+const assert(offsetof(TlsConfig, roots_ders) == 32)
+const assert(offsetof(TlsConfig, roots_lens) == 40)
+const assert(offsetof(TlsConfig, roots_count) == 48)
+const assert(offsetof(TlsConfig, now_unix) == 56)
+const assert(offsetof(TlsConfig, min_version) == 64)
+const assert(offsetof(TlsConfig, max_version) == 66)
+const assert(offsetof(TlsConfig, verify_flags) == 68)
+const assert(offsetof(TlsConfig, cipher_pref) == 72)
+
+export struct TlsServerConfig
+	cert_der:       *const u8
+	cert_len:       usize
+	priv32:         *const u8
+	pub_ptr:        *const u8
+	key_type:       u32
+	alpn:           *const u8
+	alpn_len:       usize
+	min_version:    u16
+	max_version:    u16
+	extra_cert_der: *const u8
+	extra_cert_len: usize
+end
+
+const assert(sizeof(TlsServerConfig) == 80)
+const assert(offsetof(TlsServerConfig, cert_der) == 0)
+const assert(offsetof(TlsServerConfig, cert_len) == 8)
+const assert(offsetof(TlsServerConfig, priv32) == 16)
+const assert(offsetof(TlsServerConfig, pub_ptr) == 24)
+const assert(offsetof(TlsServerConfig, key_type) == 32)
+const assert(offsetof(TlsServerConfig, alpn) == 40)
+const assert(offsetof(TlsServerConfig, alpn_len) == 48)
+const assert(offsetof(TlsServerConfig, min_version) == 56)
+const assert(offsetof(TlsServerConfig, max_version) == 58)
+const assert(offsetof(TlsServerConfig, extra_cert_der) == 64)
+const assert(offsetof(TlsServerConfig, extra_cert_len) == 72)
+
+export union TlsEngine
+	tls13: tls13.Tls13Conn
+	tls12: tls12.Tls12Conn
+end
+
+export struct TlsConn
+	active_version: u16
+	owns_fd:        u8
+	_pad0:          u8
+	fd:             i32
+	eng:            TlsEngine
+	rec_buf:        [16640]u8
+	tx_buf:         [16640]u8
+end
+
+const assert(offsetof(TlsConn, active_version) == 0)
+const assert(offsetof(TlsConn, owns_fd) == 2)
+const assert(offsetof(TlsConn, fd) == 4)
+const assert(offsetof(TlsConn, eng) == 8)
+
+region text
+
+// ---- Internal Helpers ----
+
+function _zero_bytes(dst: *u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = 0
+		i += 1
+	end
+end
+
+function _copy_bytes(dst: *u8, src: *const u8, n: usize)
+	local i: usize = 0
+	while i < n do
+		dst[i] = src[i]
+		i += 1
+	end
+end
+
+function _cptr_add(p: *const u8, off: usize): *const u8
+	return ((p as usize) + off) as *const u8
+end
+
+function _mptr_add(p: *u8, off: usize): *u8
+	return ((p as usize) + off) as *u8
+end
+
+function _cstr_len(s: *const u8): usize
+	if (s as usize) == 0 then
+		return 0
+	end
+	local n: usize = 0
+	while s[n] ~= 0 do
+		n += 1
+	end
+	return n
+end
+
+function _rd_be16(p: *const u8, off: usize): u16
+	local hi: u16 = (p[off] as u16) << 8
+	local lo: u16 = p[off + 1] as u16
+	return hi | lo
+end
+
+// Read exactly `n` bytes from `fd` into `dst`.
+// Returns 1 on full read, 0 on clean EOF at byte 0, -1 on error or truncated EOF.
+function _recv_exact(fd: i32, dst: *u8, want: usize): i64
+	local got: usize = 0
+	while got < want do
+		local r: isize = net.recv_some(fd as i64, _mptr_add(dst, got), want - got)
+		if r > 0 then
+			got += r as usize
+		elseif r == 0 then
+			if got == 0 then
+				return 0
+			end
+			return -1
+		else
+			if r ~= EINTR_NEG then
+				return -1
+			end
+		end
+	end
+	return 1
+end
+
+// Read one complete TLS record (5-byte header + payload) into `buf` (cap = REC_BUF_CAP).
+// Returns total record bytes (> 0), 0 on clean EOF before header, or -1 on error.
+function _recv_record(fd: i32, buf: *u8): i64
+	local h: i64 = _recv_exact(fd, buf, 5)
+	if h <= 0 then
+		return h
+	end
+	local plen: usize = _rd_be16(buf as *const u8, 3) as usize
+	if (5 + plen) > REC_BUF_CAP then
+		return -1
+	end
+	if plen > 0 then
+		local b: i64 = _recv_exact(fd, _mptr_add(buf, 5), plen)
+		if b <= 0 then
+			return -1
+		end
+	end
+	return (5 + plen) as i64
+end
+
+// Validate whether `src[0..len)` is already wire-encoded ALPN ([len][bytes]...).
+function _alpn_is_wire(src: *const u8, len: usize): bool
+	if len < 2 then
+		return false
+	end
+	if src[0] == 0 or src[0] >= 0x20 then
+		return false
+	end
+	local pos: usize = 0
+	while pos < len do
+		local l: usize = src[pos] as usize
+		if l == 0 then
+			return false
+		end
+		pos += 1
+		if (pos + l) > len then
+			return false
+		end
+		pos += l
+	end
+	return pos == len
+end
+
+// Encode ALPN into wire format ([len][bytes]...) for TLS 1.3.
+// Accepts either already-wire-encoded bytes or ASCII CSV (e.g. "h2,http/1.1").
+// Returns encoded byte length (0 if input is empty or invalid).
+function _alpn_to_wire(src: *const u8, len: usize, dst: *u8, cap: usize): usize
+	if (src as usize) == 0 or len == 0 then
+		return 0
+	end
+	if _alpn_is_wire(src, len) then
+		if len > cap then
+			return 0
+		end
+		_copy_bytes(dst, src, len)
+		return len
+	end
+	local pos: usize = 0
+	local out: usize = 0
+	while pos < len do
+		// Skip leading spaces or commas
+		while pos < len and (src[pos] == 44 or src[pos] == 32) do
+			pos += 1
+		end
+		local start: usize = pos
+		while pos < len and src[pos] ~= 44 do
+			pos += 1
+		end
+		local tok_end: usize = pos
+		// Trim trailing spaces
+		while tok_end > start and src[tok_end - 1] == 32 do
+			tok_end -= 1
+		end
+		local tok_len: usize = tok_end - start
+		if tok_len > 0 then
+			if tok_len > 255 or (out + 1 + tok_len) > cap then
+				return 0
+			end
+			dst[out] = tok_len as u8
+			out += 1
+			_copy_bytes(_mptr_add(dst, out), _cptr_add(src, start), tok_len)
+			out += tok_len
+		end
+	end
+	return out
+end
+
+// Extract the first single protocol name (raw bytes, no length prefix) for TLS 1.2.
+// Accepts either wire-encoded ALPN or ASCII CSV (e.g. "h2,http/1.1" -> "h2").
+function _alpn_first_raw(src: *const u8, len: usize, dst: *u8, cap: usize): usize
+	if (src as usize) == 0 or len == 0 then
+		return 0
+	end
+	if _alpn_is_wire(src, len) then
+		local l: usize = src[0] as usize
+		if l == 0 or l > cap or (1 + l) > len then
+			return 0
+		end
+		_copy_bytes(dst, _cptr_add(src, 1), l)
+		return l
+	end
+	local pos: usize = 0
+	while pos < len and (src[pos] == 44 or src[pos] == 32) do
+		pos += 1
+	end
+	local start: usize = pos
+	while pos < len and src[pos] ~= 44 do
+		pos += 1
+	end
+	local tok_end: usize = pos
+	while tok_end > start and src[tok_end - 1] == 32 do
+		tok_end -= 1
+	end
+	local tok_len: usize = tok_end - start
+	if tok_len == 0 or tok_len > cap or tok_len > 255 then
+		return 0
+	end
+	_copy_bytes(dst, _cptr_add(src, start), tok_len)
+	return tok_len
+end
+
+// Resolve (min_version, max_version) defaults and validate range.
+function _resolve_versions(min_in: u16, max_in: u16): (u16, u16)
+	local max_v: u16 = max_in
+	if max_v == 0 then
+		max_v = VERSION_TLS13
+	end
+	local min_v: u16 = min_in
+	if min_v == 0 then
+		if max_v == VERSION_TLS12 then
+			min_v = VERSION_TLS12
+		else
+			min_v = VERSION_TLS13
+		end
+	end
+	if min_v > max_v or max_v < VERSION_TLS12 or min_v > VERSION_TLS13 then
+		return 0, 0
+	end
+	return min_v, max_v
+end
+
+// Sniff a TLS ClientHello record in `rec[0..rec_len)` to check whether it offers TLS 1.3 (0x0304)
+// in the `supported_versions` (0x002B) extension.
+function _ch_offers_tls13(rec: *const u8, rec_len: usize): bool
+	// Minimum: 5B record header + 4B hs header + 2B version + 32B random + 1B sid_len
+	if rec_len < 44 then
+		return false
+	end
+	if rec[0] ~= 22 or rec[5] ~= 1 then
+		return false
+	end
+	local pos: usize = 9 + 34
+	if pos >= rec_len then
+		return false
+	end
+	// Session ID
+	local sid_len: usize = rec[pos] as usize
+	pos += 1 + sid_len
+	if (pos + 2) > rec_len then
+		return false
+	end
+	// Cipher suites
+	local cs_len: usize = _rd_be16(rec, pos) as usize
+	pos += 2 + cs_len
+	if (pos + 1) > rec_len then
+		return false
+	end
+	// Compression methods
+	local comp_len: usize = rec[pos] as usize
+	pos += 1 + comp_len
+	if (pos + 2) > rec_len then
+		return false
+	end
+	// Extensions
+	local ext_total: usize = _rd_be16(rec, pos) as usize
+	pos += 2
+	local ext_end: usize = pos + ext_total
+	if ext_end > rec_len then
+		ext_end = rec_len
+	end
+	while (pos + 4) <= ext_end do
+		local ext_type: u16 = _rd_be16(rec, pos)
+		local ext_len: usize = _rd_be16(rec, pos + 2) as usize
+		pos += 4
+		if (pos + ext_len) > ext_end then
+			break
+		end
+		if ext_type == 0x002B and ext_len >= 3 then
+			local vlen: usize = rec[pos] as usize
+			local max_vlen: usize = ext_len - 1
+			if vlen > max_vlen then
+				vlen = max_vlen
+			end
+			local vi: usize = 0
+			while (vi + 2) <= vlen do
+				if _rd_be16(rec, pos + 1 + vi) == VERSION_TLS13 then
+					return true
+				end
+				vi += 2
+			end
+		end
+		pos += ext_len
+	end
+	return false
+end
+
+// Perform a TLS 1.3 client handshake on an already-connected TCP socket `fd`.
+function _client_handshake_13(conn: *TlsConn, fd: i32, cfg: *const TlsConfig): i64
+	local seed32: [32]u8
+	if rng.fill_bytes(&seed32[0], 32) < 0 then
+		return ERR_HANDSHAKE
+	end
+
+	local alpn_wire: [256]u8
+	local alpn_wlen: usize = 0
+	if cfg.alpn_len > 0 then
+		alpn_wlen = _alpn_to_wire(cfg.alpn, cfg.alpn_len, &alpn_wire[0], ALPN_WIRE_CAP)
+		if alpn_wlen == 0 then
+			_zero_bytes(&seed32[0], 32)
+			return ERR_INVALID
+		end
+	end
+
+	local c13: tls13.Tls13ClientCfg
+	c13.sni_ptr = cfg.sni as u64
+	c13.sni_len = cfg.sni_len as u64
+	c13.roots_ders = cfg.roots_ders as u64
+	c13.roots_lens = cfg.roots_lens as u64
+	c13.roots_count = cfg.roots_count as u64
+	c13.now_unix = cfg.now_unix
+	c13.seed32 = (&seed32[0]) as u64
+	if cfg.cipher_pref >= 0x1301 and cfg.cipher_pref <= 0x1303 then
+		c13.cipher_pref = cfg.cipher_pref
+	else
+		c13.cipher_pref = 0
+	end
+	c13.verify_flags = cfg.verify_flags
+	if alpn_wlen > 0 then
+		c13.alpn_ptr = (&alpn_wire[0]) as u64
+		c13.alpn_len = alpn_wlen as u64
+	else
+		c13.alpn_ptr = 0
+		c13.alpn_len = 0
+	end
+	c13.quic_tp_ptr = 0
+	c13.quic_tp_len = 0
+
+	if not tls13.client_init(&conn.eng.tls13, &c13) then
+		_zero_bytes(&seed32[0], 32)
+		return ERR_INVALID
+	end
+	_zero_bytes(&seed32[0], 32)
+
+	local ch_len, ch_ok = tls13.client_start(&conn.eng.tls13, &conn.tx_buf[0], REC_BUF_CAP)
+	if not ch_ok or ch_len == 0 then
+		_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+		return ERR_HANDSHAKE
+	end
+	local wr: isize = net.send_all(fd as i64, &conn.tx_buf[0], ch_len)
+	if wr < 0 or (wr as usize) ~= ch_len then
+		_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+		return ERR_IO
+	end
+
+	local io: tls13.Tls13Io
+	while true do
+		local rlen: i64 = _recv_record(fd, &conn.rec_buf[0])
+		if rlen <= 0 then
+			_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+			return ERR_HANDSHAKE
+		end
+		io.tx_buf = (&conn.tx_buf[0]) as u64
+		io.tx_cap = REC_BUF_CAP as u64
+		io.tx_len = 0
+		io.app_buf = 0
+		io.app_cap = 0
+		io.app_len = 0
+
+		local st: i64 = tls13.feed_record(&conn.eng.tls13, &conn.rec_buf[0], rlen as usize, &io)
+		if io.tx_len > 0 then
+			local sw: isize = net.send_all(fd as i64, &conn.tx_buf[0], io.tx_len as usize)
+			if sw < 0 or (sw as usize) ~= (io.tx_len as usize) then
+				_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+				return ERR_IO
+			end
+		end
+		if st == tls13.TLS_ESTABLISHED then
+			return OK
+		elseif st < 0 or st == tls13.TLS_CLOSED then
+			local fail_st: u32 = conn.eng.tls13.state
+			local fail_alert: u32 = conn.eng.tls13.last_alert
+			_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+			if fail_st >= tls13.TLS_ST_WAIT_CERT and fail_st <= tls13.TLS_ST_WAIT_CV then
+				return ERR_VERIFY
+			end
+			if fail_alert == 42 or fail_alert == 48 then
+				return ERR_VERIFY
+			end
+			return ERR_HANDSHAKE
+		end
+	end
+	return ERR_HANDSHAKE
+end
+
+// Perform an AEAD-only TLS 1.2 client handshake on an already-connected TCP socket `fd`.
+function _client_handshake_12(conn: *TlsConn, fd: i32, cfg: *const TlsConfig): i64
+	local seed32: [32]u8
+	if rng.fill_bytes(&seed32[0], 32) < 0 then
+		return ERR_HANDSHAKE
+	end
+
+	local alpn_raw: [256]u8
+	local alpn_rlen: usize = 0
+	if cfg.alpn_len > 0 then
+		alpn_rlen = _alpn_first_raw(cfg.alpn, cfg.alpn_len, &alpn_raw[0], ALPN_WIRE_CAP)
+	end
+
+	local c12: tls12.Tls12ClientCfg
+	c12.sni_ptr = cfg.sni
+	c12.sni_len = cfg.sni_len
+	if alpn_rlen > 0 then
+		c12.alpn_ptr = &alpn_raw[0]
+		c12.alpn_len = alpn_rlen
+	else
+		c12.alpn_ptr = 0 as *const u8
+		c12.alpn_len = 0
+	end
+	c12.roots_ders = cfg.roots_ders
+	c12.roots_lens = cfg.roots_lens
+	c12.roots_count = cfg.roots_count
+	c12.now_unix = cfg.now_unix
+	c12.seed32 = &seed32[0]
+	if cfg.cipher_pref >= 0xC000 then
+		c12.cipher_pref = cfg.cipher_pref
+	else
+		c12.cipher_pref = 0
+	end
+	c12.verify_flags = cfg.verify_flags
+	c12.group_pref = 0
+	c12._pad0 = 0
+
+	if not tls12.client_init(&conn.eng.tls12, &c12) then
+		_zero_bytes(&seed32[0], 32)
+		return ERR_INVALID
+	end
+	_zero_bytes(&seed32[0], 32)
+
+	local ch_len, ch_ok = tls12.client_start(&conn.eng.tls12, &conn.tx_buf[0], REC_BUF_CAP)
+	if not ch_ok or ch_len == 0 then
+		tls12.zeroize(&conn.eng.tls12)
+		return ERR_HANDSHAKE
+	end
+	local wr: isize = net.send_all(fd as i64, &conn.tx_buf[0], ch_len)
+	if wr < 0 or (wr as usize) ~= ch_len then
+		tls12.zeroize(&conn.eng.tls12)
+		return ERR_IO
+	end
+
+	local io: tls12.Tls12Io
+	while true do
+		local rlen: i64 = _recv_record(fd, &conn.rec_buf[0])
+		if rlen <= 0 then
+			tls12.zeroize(&conn.eng.tls12)
+			return ERR_HANDSHAKE
+		end
+		io.tx_buf = &conn.tx_buf[0]
+		io.tx_cap = REC_BUF_CAP
+		io.tx_len = 0
+
+		local st: i64 = tls12.feed_record(&conn.eng.tls12, &conn.rec_buf[0], rlen as usize, &io)
+		if io.tx_len > 0 then
+			local sw: isize = net.send_all(fd as i64, &conn.tx_buf[0], io.tx_len)
+			if sw < 0 or (sw as usize) ~= io.tx_len then
+				tls12.zeroize(&conn.eng.tls12)
+				return ERR_IO
+			end
+		end
+		if st == tls12.TLS_ESTABLISHED then
+			return OK
+		elseif st < 0 or st == tls12.TLS_CLOSED then
+			local fail_alert: u32 = conn.eng.tls12.last_alert
+			tls12.zeroize(&conn.eng.tls12)
+			if fail_alert == 42 or fail_alert == 48 then
+				return ERR_VERIFY
+			end
+			return ERR_HANDSHAKE
+		end
+	end
+	return ERR_HANDSHAKE
+end
+
+// Complete a TLS 1.3 server handshake starting from an already-read ClientHello in `conn.rec_buf[0..first_len)`.
+function _server_handshake_13(conn: *TlsConn, fd: i32, cfg: *const TlsServerConfig, first_len: usize): i64
+	local seed32: [32]u8
+	if rng.fill_bytes(&seed32[0], 32) < 0 then
+		return ERR_HANDSHAKE
+	end
+
+	local alpn_wire: [256]u8
+	local alpn_wlen: usize = 0
+	if cfg.alpn_len > 0 then
+		alpn_wlen = _alpn_to_wire(cfg.alpn, cfg.alpn_len, &alpn_wire[0], ALPN_WIRE_CAP)
+		if alpn_wlen == 0 then
+			_zero_bytes(&seed32[0], 32)
+			return ERR_INVALID
+		end
+	end
+
+	local s13: tls13.Tls13ServerCfg
+	s13.cert_der = cfg.cert_der as u64
+	s13.cert_len = cfg.cert_len as u64
+	s13.priv32 = cfg.priv32 as u64
+	s13.pub_ptr = cfg.pub_ptr as u64
+	s13.seed32 = (&seed32[0]) as u64
+	s13.key_type = cfg.key_type
+	s13.cipher_pref = 0
+	s13.extra_cert_der = cfg.extra_cert_der as u64
+	s13.extra_cert_len = cfg.extra_cert_len as u64
+	if alpn_wlen > 0 then
+		s13.alpn_ptr = (&alpn_wire[0]) as u64
+		s13.alpn_len = alpn_wlen as u64
+	else
+		s13.alpn_ptr = 0
+		s13.alpn_len = 0
+	end
+	s13.quic_tp_ptr = 0
+	s13.quic_tp_len = 0
+
+	if not tls13.server_init(&conn.eng.tls13, &s13) then
+		_zero_bytes(&seed32[0], 32)
+		return ERR_INVALID
+	end
+	_zero_bytes(&seed32[0], 32)
+
+	local io: tls13.Tls13Io
+	local cur_len: usize = first_len
+	while true do
+		io.tx_buf = (&conn.tx_buf[0]) as u64
+		io.tx_cap = REC_BUF_CAP as u64
+		io.tx_len = 0
+		io.app_buf = 0
+		io.app_cap = 0
+		io.app_len = 0
+
+		local st: i64 = tls13.feed_record(&conn.eng.tls13, &conn.rec_buf[0], cur_len, &io)
+		if io.tx_len > 0 then
+			local sw: isize = net.send_all(fd as i64, &conn.tx_buf[0], io.tx_len as usize)
+			if sw < 0 or (sw as usize) ~= (io.tx_len as usize) then
+				_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+				return ERR_IO
+			end
+		end
+		if st == tls13.TLS_ESTABLISHED then
+			return OK
+		elseif st < 0 or st == tls13.TLS_CLOSED then
+			_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+			return ERR_HANDSHAKE
+		end
+
+		local rlen: i64 = _recv_record(fd, &conn.rec_buf[0])
+		if rlen <= 0 then
+			_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+			return ERR_HANDSHAKE
+		end
+		cur_len = rlen as usize
+	end
+	return ERR_HANDSHAKE
+end
+
+// Complete a TLS 1.2 server handshake starting from an already-read ClientHello in `conn.rec_buf[0..first_len)`.
+function _server_handshake_12(conn: *TlsConn, fd: i32, cfg: *const TlsServerConfig, first_len: usize): i64
+	local seed32: [32]u8
+	if rng.fill_bytes(&seed32[0], 32) < 0 then
+		return ERR_HANDSHAKE
+	end
+
+	local alpn_raw: [256]u8
+	local alpn_rlen: usize = 0
+	if cfg.alpn_len > 0 then
+		alpn_rlen = _alpn_first_raw(cfg.alpn, cfg.alpn_len, &alpn_raw[0], ALPN_WIRE_CAP)
+	end
+
+	local s12: tls12.Tls12ServerCfg
+	s12.cert_der = cfg.cert_der
+	s12.cert_len = cfg.cert_len
+	s12.extra_cert_der = cfg.extra_cert_der
+	s12.extra_cert_len = cfg.extra_cert_len
+	s12.priv_ptr = cfg.priv32
+	s12.priv_len = 32
+	s12.pub_ptr = cfg.pub_ptr
+	s12.seed32 = &seed32[0]
+	if alpn_rlen > 0 then
+		s12.alpn_ptr = &alpn_raw[0]
+		s12.alpn_len = alpn_rlen
+	else
+		s12.alpn_ptr = 0 as *const u8
+		s12.alpn_len = 0
+	end
+	s12.key_type = cfg.key_type
+	s12.cipher_pref = 0
+	s12.flags = 0
+	s12.group_pref = 0
+
+	if not tls12.server_init(&conn.eng.tls12, &s12) then
+		_zero_bytes(&seed32[0], 32)
+		return ERR_INVALID
+	end
+	_zero_bytes(&seed32[0], 32)
+
+	local io: tls12.Tls12Io
+	local cur_len: usize = first_len
+	while true do
+		io.tx_buf = &conn.tx_buf[0]
+		io.tx_cap = REC_BUF_CAP
+		io.tx_len = 0
+
+		local st: i64 = tls12.feed_record(&conn.eng.tls12, &conn.rec_buf[0], cur_len, &io)
+		if io.tx_len > 0 then
+			local sw: isize = net.send_all(fd as i64, &conn.tx_buf[0], io.tx_len)
+			if sw < 0 or (sw as usize) ~= io.tx_len then
+				tls12.zeroize(&conn.eng.tls12)
+				return ERR_IO
+			end
+		end
+		if st == tls12.TLS_ESTABLISHED then
+			return OK
+		elseif st < 0 or st == tls12.TLS_CLOSED then
+			tls12.zeroize(&conn.eng.tls12)
+			return ERR_HANDSHAKE
+		end
+
+		local rlen: i64 = _recv_record(fd, &conn.rec_buf[0])
+		if rlen <= 0 then
+			tls12.zeroize(&conn.eng.tls12)
+			return ERR_HANDSHAKE
+		end
+		cur_len = rlen as usize
+	end
+	return ERR_HANDSHAKE
+end
+
+// ---- Public Unified TLS API ----
+
+export function config_default(cfg: *TlsConfig)
+	if (cfg as usize) == 0 then
+		return
+	end
+	_zero_bytes(cfg as *u8, sizeof(TlsConfig))
+	cfg.min_version = VERSION_TLS13
+	cfg.max_version = VERSION_TLS13
+	cfg.verify_flags = VERIFY_NONE
+end
+
+export function config_set_ca_bundle(cfg: *TlsConfig, bundle: *const ca.CaBundle)
+	if (cfg as usize) == 0 or (bundle as usize) == 0 then
+		return
+	end
+	cfg.roots_ders = bundle.ders as *const u64
+	cfg.roots_lens = bundle.lens as *const u64
+	cfg.roots_count = bundle.count
+end
+
+export function client_handshake_fd(conn: *TlsConn, fd: i32, cfg: *const TlsConfig): i64
+	if (conn as usize) == 0 or (cfg as usize) == 0 or fd < 0 then
+		return ERR_INVALID
+	end
+	local min_v, max_v = _resolve_versions(cfg.min_version, cfg.max_version)
+	if min_v == 0 then
+		return ERR_INVALID
+	end
+	if (cfg.verify_flags & VERIFY_INSECURE_NO_VERIFY) == 0 and cfg.roots_count == 0 then
+		return ERR_CA
+	end
+
+	conn.active_version = 0
+	conn.owns_fd = 0
+	conn.fd = fd
+
+	if max_v >= VERSION_TLS13 then
+		local rc: i64 = _client_handshake_13(conn, fd, cfg)
+		if rc == OK then
+			conn.active_version = VERSION_TLS13
+			return OK
+		end
+		return rc
+	end
+
+	local rc12: i64 = _client_handshake_12(conn, fd, cfg)
+	if rc12 == OK then
+		conn.active_version = VERSION_TLS12
+		return OK
+	end
+	return rc12
+end
+
+export function connect_tcp(conn: *TlsConn, host_cstr: *const u8, port: u16, cfg: *const TlsConfig): i64
+	if (conn as usize) == 0 or (host_cstr as usize) == 0 or (cfg as usize) == 0 or port == 0 then
+		return ERR_INVALID
+	end
+	local min_v, max_v = _resolve_versions(cfg.min_version, cfg.max_version)
+	if min_v == 0 then
+		return ERR_INVALID
+	end
+	if (cfg.verify_flags & VERIFY_INSECURE_NO_VERIFY) == 0 and cfg.roots_count == 0 then
+		return ERR_CA
+	end
+
+	// Build effective config: default SNI to host_cstr when caller leaves sni empty.
+	local eff: TlsConfig
+	_copy_bytes((&eff) as *u8, cfg as *const u8, sizeof(TlsConfig))
+	if (eff.sni as usize) == 0 or eff.sni_len == 0 then
+		eff.sni = host_cstr
+		eff.sni_len = _cstr_len(host_cstr)
+	end
+
+	local ip: i64 = net.resolve_ipv4(host_cstr)
+	if ip < 0 then
+		return ERR_CONNECT
+	end
+	local fd: i64 = net.tcp_connect(ip as u32, port)
+	if fd < 0 then
+		return ERR_CONNECT
+	end
+
+	conn.active_version = 0
+	conn.owns_fd = 0
+	conn.fd = -1
+
+	if max_v >= VERSION_TLS13 then
+		local rc: i64 = _client_handshake_13(conn, fd as i32, &eff)
+		if rc == OK then
+			conn.active_version = VERSION_TLS13
+			conn.owns_fd = 1
+			conn.fd = fd as i32
+			return OK
+		end
+		net.close(fd as i32)
+
+		// Automatic TLS 1.3 -> AEAD-only TLS 1.2 fallback when allowed and not a cert-verify failure.
+		if min_v <= VERSION_TLS12 and rc ~= ERR_VERIFY then
+			local fd2: i64 = net.tcp_connect(ip as u32, port)
+			if fd2 < 0 then
+				return ERR_CONNECT
+			end
+			local rc2: i64 = _client_handshake_12(conn, fd2 as i32, &eff)
+			if rc2 == OK then
+				conn.active_version = VERSION_TLS12
+				conn.owns_fd = 1
+				conn.fd = fd2 as i32
+				return OK
+			end
+			net.close(fd2 as i32)
+			return rc2
+		end
+		return rc
+	end
+
+	local rc12: i64 = _client_handshake_12(conn, fd as i32, &eff)
+	if rc12 == OK then
+		conn.active_version = VERSION_TLS12
+		conn.owns_fd = 1
+		conn.fd = fd as i32
+		return OK
+	end
+	net.close(fd as i32)
+	return rc12
+end
+
+export function server_accept_fd(conn: *TlsConn, fd: i32, cfg: *const TlsServerConfig): i64
+	if (conn as usize) == 0 or (cfg as usize) == 0 or fd < 0 then
+		return ERR_INVALID
+	end
+	local min_v, max_v = _resolve_versions(cfg.min_version, cfg.max_version)
+	if min_v == 0 then
+		return ERR_INVALID
+	end
+
+	conn.active_version = 0
+	conn.owns_fd = 0
+	conn.fd = fd
+
+	// Sniff incoming ClientHello to auto-select TLS 1.3 vs TLS 1.2.
+	local rlen: i64 = _recv_record(fd, &conn.rec_buf[0])
+	if rlen <= 0 then
+		return ERR_HANDSHAKE
+	end
+	local offers_13: bool = _ch_offers_tls13(&conn.rec_buf[0], rlen as usize)
+
+	if offers_13 and max_v >= VERSION_TLS13 then
+		local rc: i64 = _server_handshake_13(conn, fd, cfg, rlen as usize)
+		if rc == OK then
+			conn.active_version = VERSION_TLS13
+			return OK
+		end
+		return rc
+	end
+	if min_v <= VERSION_TLS12 then
+		local rc12: i64 = _server_handshake_12(conn, fd, cfg, rlen as usize)
+		if rc12 == OK then
+			conn.active_version = VERSION_TLS12
+			return OK
+		end
+		return rc12
+	end
+	return ERR_HANDSHAKE
+end
+
+export function send(conn: *TlsConn, data: *const u8, len: usize): isize
+	if (conn as usize) == 0 or conn.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if conn.active_version ~= VERSION_TLS13 and conn.active_version ~= VERSION_TLS12 then
+		return ERR_INVALID as isize
+	end
+	if len == 0 then
+		return 0
+	end
+	if (data as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+
+	local sent: usize = 0
+	while sent < len do
+		local chunk: usize = len - sent
+		if chunk > MAX_PLAINTEXT_LEN then
+			chunk = MAX_PLAINTEXT_LEN
+		end
+		local src: *const u8 = _cptr_add(data, sent)
+		local rec_len: usize = 0
+		local ok: bool = false
+		if conn.active_version == VERSION_TLS13 then
+			local rl, wok = tls13.write_app(&conn.eng.tls13, src, chunk, &conn.tx_buf[0], REC_BUF_CAP)
+			rec_len = rl
+			ok = wok
+		else
+			local rl, wok = tls12.write_app(&conn.eng.tls12, src, chunk, &conn.tx_buf[0], REC_BUF_CAP)
+			rec_len = rl
+			ok = wok
+		end
+		if not ok or rec_len == 0 then
+			return ERR_IO as isize
+		end
+		local wr: isize = net.send_all(conn.fd as i64, &conn.tx_buf[0], rec_len)
+		if wr < 0 or (wr as usize) ~= rec_len then
+			return ERR_IO as isize
+		end
+		sent += chunk
+	end
+	return sent as isize
+end
+
+export function recv(conn: *TlsConn, out: *u8, cap: usize): isize
+	if (conn as usize) == 0 or conn.fd < 0 then
+		return ERR_INVALID as isize
+	end
+	if conn.active_version ~= VERSION_TLS13 and conn.active_version ~= VERSION_TLS12 then
+		return ERR_INVALID as isize
+	end
+	if cap == 0 then
+		return 0
+	end
+	if (out as usize) == 0 then
+		return ERR_INVALID as isize
+	end
+
+	// Drain any buffered decrypted plaintext first -> zero data loss on tiny buffers.
+	if conn.active_version == VERSION_TLS13 then
+		local pend: usize = tls13.read_pending(&conn.eng.tls13, out, cap)
+		if pend > 0 then
+			return pend as isize
+		end
+	else
+		local pend: usize = tls12.read_pending(&conn.eng.tls12, out, cap)
+		if pend > 0 then
+			return pend as isize
+		end
+	end
+
+	while true do
+		local rlen: i64 = _recv_record(conn.fd, &conn.rec_buf[0])
+		if rlen == 0 then
+			return 0
+		elseif rlen < 0 then
+			return ERR_IO as isize
+		end
+
+		if conn.active_version == VERSION_TLS13 then
+			local io: tls13.Tls13Io
+			io.tx_buf = (&conn.tx_buf[0]) as u64
+			io.tx_cap = REC_BUF_CAP as u64
+			io.tx_len = 0
+			io.app_buf = out as u64
+			io.app_cap = cap as u64
+			io.app_len = 0
+
+			local st: i64 = tls13.feed_record(&conn.eng.tls13, &conn.rec_buf[0], rlen as usize, &io)
+			if io.tx_len > 0 then
+				local sw: isize = net.send_all(conn.fd as i64, &conn.tx_buf[0], io.tx_len as usize)
+				if sw < 0 or (sw as usize) ~= (io.tx_len as usize) then
+					return ERR_IO as isize
+				end
+			end
+			if st < 0 then
+				return ERR_IO as isize
+			end
+			if io.app_len > 0 then
+				return io.app_len as isize
+			end
+			if st == tls13.TLS_CLOSED then
+				return 0
+			end
+		else
+			local io: tls12.Tls12Io
+			io.tx_buf = &conn.tx_buf[0]
+			io.tx_cap = REC_BUF_CAP
+			io.tx_len = 0
+
+			local st: i64 = tls12.feed_record(&conn.eng.tls12, &conn.rec_buf[0], rlen as usize, &io)
+			if io.tx_len > 0 then
+				local sw: isize = net.send_all(conn.fd as i64, &conn.tx_buf[0], io.tx_len)
+				if sw < 0 or (sw as usize) ~= io.tx_len then
+					return ERR_IO as isize
+				end
+			end
+			if st < 0 then
+				return ERR_IO as isize
+			end
+			local got: usize = tls12.read_pending(&conn.eng.tls12, out, cap)
+			if got > 0 then
+				return got as isize
+			end
+			if st == tls12.TLS_CLOSED then
+				return 0
+			end
+		end
+	end
+	return 0
+end
+
+export function negotiated_version(conn: *const TlsConn): u16
+	if (conn as usize) == 0 then
+		return 0
+	end
+	return conn.active_version
+end
+
+export function negotiated_alpn(conn: *const TlsConn, out: *u8, cap: usize): usize
+	if (conn as usize) == 0 or (out as usize) == 0 or cap == 0 then
+		return 0
+	end
+	if conn.active_version == VERSION_TLS13 then
+		return tls13.get_alpn(&conn.eng.tls13, out, cap)
+	elseif conn.active_version == VERSION_TLS12 then
+		return tls12.get_alpn((&conn.eng.tls12) as *tls12.Tls12Conn, out, cap)
+	end
+	return 0
+end
+
+export function close(conn: *TlsConn)
+	if (conn as usize) == 0 then
+		return
+	end
+	if conn.active_version == VERSION_TLS13 then
+		if conn.fd >= 0 then
+			local n, ok = tls13.close_notify(&conn.eng.tls13, &conn.tx_buf[0], REC_BUF_CAP)
+			if ok and n > 0 then
+				local _ = net.send_all(conn.fd as i64, &conn.tx_buf[0], n)
+			end
+		end
+		_zero_bytes((&conn.eng.tls13) as *u8, sizeof(tls13.Tls13Conn))
+	elseif conn.active_version == VERSION_TLS12 then
+		if conn.fd >= 0 then
+			local n, ok = tls12.close_notify(&conn.eng.tls12, &conn.tx_buf[0], REC_BUF_CAP)
+			if ok and n > 0 then
+				local _ = net.send_all(conn.fd as i64, &conn.tx_buf[0], n)
+			end
+		end
+		tls12.zeroize(&conn.eng.tls12)
+	end
+	if conn.owns_fd == 1 and conn.fd >= 0 then
+		local _ = net.close(conn.fd)
+	end
+	conn.fd = -1
+	conn.owns_fd = 0
+	conn.active_version = 0
+end
+
+end

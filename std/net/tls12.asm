@@ -7113,13 +7113,15 @@ _client_handle_sh:
 			t0 = mem8[r_s1 + 38]
 			r_s0 := t0
 			// @loc tls12.hydro:1246
-			if r_s0 ~= 0 then
+			if r_s0 >u 32 then
 				// @loc tls12.hydro:1247
 				r0 = 0
 				goto .L155
 			end
 			// @loc tls12.hydro:1249
-			r_s0 = 39
+			t0 := r_s0
+			t0 += 39
+			r_s0 := t0
 			// @loc tls12.hydro:1250
 			t0 := r_s0
 			t0 += 5
@@ -8390,7 +8392,7 @@ _client_handle_shd:
 			// @loc tls12.hydro:1510
 			// @loc tls12.hydro:1511
 			a0 := r_s0
-			addr @t0, _hstr_7026
+			addr @t0, _hstr_7028
 			a1 := t0
 			a2 = 15
 			addr_stack @t0, frame.l9
@@ -8585,7 +8587,7 @@ _client_handle_finished:
 			// @loc tls12.hydro:1542
 			// @loc tls12.hydro:1543
 			a0 := r_s0
-			addr @t0, _hstr_7175
+			addr @t0, _hstr_7177
 			a1 := t0
 			a2 = 15
 			addr_stack @t0, frame.l3
@@ -10872,7 +10874,7 @@ _server_handle_finished:
 			// @loc tls12.hydro:2001
 			// @loc tls12.hydro:2002
 			a0 := r_s0
-			addr @t0, _hstr_9162
+			addr @t0, _hstr_9164
 			a1 := t0
 			a2 = 15
 			addr_stack @t0, frame.l4
@@ -10935,7 +10937,7 @@ _server_handle_finished:
 			// @loc tls12.hydro:2011
 			// @loc tls12.hydro:2012
 			a0 := r_s0
-			addr @t0, _hstr_9213
+			addr @t0, _hstr_9215
 			a1 := t0
 			a2 = 15
 			addr_stack @t0, frame.l6
@@ -14300,13 +14302,13 @@ _hstr_2359:
 	byte "master secret", 0
 _hstr_2467:
 	byte "key expansion", 0
-_hstr_7026:
+_hstr_7028:
 	byte "client finished", 0
-_hstr_7175:
+_hstr_7177:
 	byte "server finished", 0
-_hstr_9162:
+_hstr_9164:
 	byte "client finished", 0
-_hstr_9213:
+_hstr_9215:
 	byte "server finished", 0
 end
 // @hydro-provenance v1
@@ -14325,6 +14327,6 @@ end
 // @hydro-input kind=asm path=std/crypto/sha512.asm ver=1.0.0 blake3=c330a69d81b069af0367621f562405ec0e1b448fa3900d9c79128f11428eb8df
 // @hydro-input kind=asm path=std/crypto/x25519.asm ver=1.0.0 blake3=4dfe1aac519b4d0b5814b159317be2d1d4bb8c61383a35831b69f42cb36fc37a
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=62354156e8a0afce67ac2d73be385349f6705755826a35d1b966183e5e0b2c7f
-// @hydro-input kind=hydro path=std/net/tls12.hydro ver=1.0.0 blake3=9fff89124477f7b40658faadd74e86ad69573841ca5c6d27fd74be3807308d41
+// @hydro-input kind=hydro path=std/net/tls12.hydro ver=1.0.0 blake3=ac153563c65461ab31f0aa7ff917ec9ed8b4c7821dbba221ae648d20c37887fa
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=863c619c4807d8b323ef86296d73be6ba3ee0cc679eeb311aba059a9138039e2
 // @hydro-provenance-end
