@@ -7,6 +7,26 @@
 //   - indexed: (key: u64, id: u32) IndexedHeap with optional `pos_map` for O(log N) `decrease_key`
 //              (`indexed_init`, `indexed_push`, `indexed_pop`, `indexed_peek`, `decrease_key`,
 //               `indexed_increase_key`, `indexed_remove`, `indexed_heapify`, `indexed_len`, `indexed_clear`)
+//   - stable:  opt-in stable IndexedHeap (`StableIndexedHeap`) with caller-owned `order: *u64[cap]`
+//              tie memory and explicit tie-break support (`stable_init`, `stable_push`,
+//               `stable_push_tie`, `stable_pop`, `stable_peek`, `stable_decrease_key`,
+//               `stable_increase_key`, `stable_remove`, `stable_heapify`, `stable_clear`, `stable_len`)
+//              Requires the shared engine in `region indexed` to be emitted too.
+//
+// Stable ordering compares (key, order, id) ascending, where `order` is either the automatic
+// monotonic insertion sequence from `stable_push` or a caller-supplied tie value from
+// `stable_push_tie`. Updates preserve `order`; remove/reinsert assigns a fresh order; sequence
+// exhaustion rejects automatic pushes without mutating the heap. See docs/ds-heap.md.
+//
+// Preconditions:
+//   - Output buffers passed to any peek/pop/remove_at/stable_pop/stable_peek (`out_item`,
+//     `out_key`, `out_id`) must be caller memory disjoint from the heap struct, `items`/`entries`,
+//     `pos_map`, and `order` arrays, and from each other. Aliasing live heap storage or
+//     overlapping outputs is undefined.
+//   - HeapEntry._pad is reserved scratch space. Heapify stages a fresh handle
+//     map there so even a populated position map stays valid on rejection.
+//   - Handle operations validate `pos_map[id] < len` and `entries[pos_map[id]].id == id`; stale
+//     or corrupt `pos_map` mappings are rejected without mutation.
 
 module_version 1, 0, 0
 
@@ -41,6 +61,7 @@ assert HeapEntry.SIZE == 16
 assert HeapEntry.ALIGN == 8
 assert HeapEntry.key == 0
 assert HeapEntry.id == 8
+assert HeapEntry._pad == 12
 
 struct IndexedHeap, layout=c
 	entries: u64    // +0  *HeapEntry[cap]
@@ -57,6 +78,42 @@ assert IndexedHeap.pos_map == 8
 assert IndexedHeap.cap == 16
 assert IndexedHeap.len == 20
 assert IndexedHeap.pos_cap == 24
+
+// Caller-owned stable-heap initialization descriptor (<= 4 GP args on all ABIs).
+struct StableHeapConfig, layout=c
+	entries: u64 // +0  *HeapEntry[cap]
+	pos_map: u64 // +8  optional *u32[pos_cap] (0 if unused; required for handle ops)
+	order:   u64 // +16 required *u64[cap] caller-owned tie/order memory
+	cap:     u32 // +24 max entries (1..0xFFFFFFFE)
+	_pad:    u32 // +28
+end
+assert StableHeapConfig.SIZE == 32
+assert StableHeapConfig.ALIGN == 8
+assert StableHeapConfig.entries == 0
+assert StableHeapConfig.pos_map == 8
+assert StableHeapConfig.order == 16
+assert StableHeapConfig.cap == 24
+
+// Stable IndexedHeap: first 32 bytes mirror IndexedHeap exactly (old layout untouched).
+struct StableIndexedHeap, layout=c
+	entries:  u64 // +0  *HeapEntry[cap]
+	pos_map:  u64 // +8  optional *u32[pos_cap] (0 if unused)
+	cap:      u32 // +16 max entries (1..0xFFFFFFFE)
+	len:      u32 // +20 current entries
+	pos_cap:  u32 // +24 cap when pos_map != 0, else 0
+	_pad:     u32 // +28
+	order:    u64 // +32 *u64[cap] caller-owned tie/order parallel to entries slots
+	next_seq: u64 // +40 next automatic insertion sequence (U64_MAX = exhausted)
+end
+assert StableIndexedHeap.SIZE == 48
+assert StableIndexedHeap.ALIGN == 8
+assert StableIndexedHeap.entries == IndexedHeap.entries
+assert StableIndexedHeap.pos_map == IndexedHeap.pos_map
+assert StableIndexedHeap.cap == IndexedHeap.cap
+assert StableIndexedHeap.len == IndexedHeap.len
+assert StableIndexedHeap.pos_cap == IndexedHeap.pos_cap
+assert StableIndexedHeap.order == 32
+assert StableIndexedHeap.next_seq == 40
 
 // ============================================================================
 // Contracts (Unified Portable ABI) — Core MinHeap (`region text`)
@@ -143,7 +200,7 @@ contract indexed_push
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
@@ -152,7 +209,7 @@ contract indexed_pop
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 128
+	stack_max 144
 	stack_net 0
 end
 
@@ -170,7 +227,7 @@ contract decrease_key
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 112
+	stack_max 128
 	stack_net 0
 end
 
@@ -197,7 +254,7 @@ contract indexed_remove
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 160
+	stack_max 176
 	stack_net 0
 end
 
@@ -215,23 +272,182 @@ contract indexed_heapify
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 160
+	stack_max 176
 	stack_net 0
 end
 
-contract _idx_sift_up
-	inputs    abi.arg0, abi.arg1
-	outputs   none
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
-	stack_max 64
-	stack_net 0
-end
-
-contract _idx_sift_down
-	inputs    abi.arg0, abi.arg1
+contract _heap_sift_up
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 80
+	stack_net 0
+end
+
+contract _heap_sift_down
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   none
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 80
+	stack_net 0
+end
+
+contract _heap_lookup
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.arg3
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract _heap_pop
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 144
+	stack_net 0
+end
+
+contract _heap_remove
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 176
+	stack_net 0
+end
+
+contract _heap_decrease_key
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _heap_increase_key
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _heap_heapify
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 176
+	stack_net 0
+end
+
+contract _heap_clear
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// ============================================================================
+// Contracts (Unified Portable ABI) — StableIndexedHeap (`region stable`)
+// ============================================================================
+
+// hydro: function stable_init(h: *StableIndexedHeap, cfg: *const StableHeapConfig): bool
+contract stable_init
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function stable_push(h: *StableIndexedHeap, key: u64, id: u32): bool
+contract stable_push
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 192
+	stack_net 0
+end
+
+// hydro: function stable_push_tie(h: *StableIndexedHeap, key: u64, id: u32, tie: u64): bool
+contract stable_push_tie
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function stable_pop(h: *StableIndexedHeap, out_key: *u64, out_id: *u32): bool
+contract stable_pop
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 144
+	stack_net 0
+end
+
+// hydro: function stable_peek(h: *const StableIndexedHeap, out_key: *u64, out_id: *u32): bool
+contract stable_peek
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function stable_decrease_key(h: *StableIndexedHeap, id: u32, new_key: u64): bool
+contract stable_decrease_key
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function stable_increase_key(h: *StableIndexedHeap, id: u32, new_key: u64): bool
+contract stable_increase_key
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 128
+	stack_net 0
+end
+
+// hydro: function stable_remove(h: *StableIndexedHeap, id: u32): (u64, bool)
+contract stable_remove
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 176
+	stack_net 0
+end
+
+// hydro: function stable_heapify(h: *StableIndexedHeap): bool
+contract stable_heapify
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 176
+	stack_net 0
+end
+
+// hydro: function stable_clear(h: *StableIndexedHeap)
+contract stable_clear
+	inputs    abi.arg0
+	outputs   none
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function stable_len(h: *const StableIndexedHeap): u32
+contract stable_len
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  flags
+	stack_max 0
 	stack_net 0
 end
 
@@ -553,14 +769,17 @@ end
 // ============================================================================
 region indexed, align=16
 
-// _idx_sift_up(arg0=h, arg1=idx)
-_idx_sift_up:
+// Shared engine: sift up/down for both IndexedHeap (order == 0, key-only fast path)
+// and StableIndexedHeap (order != 0, (key, order, id) ordering). Preserves arg0 (h).
+// _heap_sift_up(arg0=h, arg1=idx, arg2=order)
+_heap_sift_up:
 	do
 		let h @ abi.arg0, idx @ abi.arg1, parent @ abi.arg2, p_ep @ abi.arg3
-		let entries @ abi.s0, pmap @ abi.s1, c_ep @ abi.s2
+		let entries @ abi.s0, pmap @ abi.s1, order @ abi.s2, c_ep @ abi.s3
 		let t0 @ abi.t0, t1 @ abi.t1
 
-		frame save abi.s0, abi.s1, abi.s2, align 16
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			order = parent
 			entries = mem64[h + IndexedHeap.entries]
 			pmap = mem64[h + IndexedHeap.pos_map]
 			idx:32 := idx:32
@@ -578,24 +797,53 @@ _idx_sift_up:
 				p_ep <<= 4
 				p_ep += entries
 
-				t0 = mem64[c_ep + HeapEntry.key]
-				t1 = mem64[p_ep + HeapEntry.key]
-				if t0 >=u t1 then
-					break
+				if order == 0 then
+					t0 = mem64[c_ep + HeapEntry.key]
+					t1 = mem64[p_ep + HeapEntry.key]
+					if t0 >=u t1 then
+						break
+					end
+				else
+					t0 = mem64[c_ep + HeapEntry.key]
+					t1 = mem64[p_ep + HeapEntry.key]
+					if t0 >u t1 then
+						break
+					end
+					if t0 == t1 then
+						t0 = mem64[order + idx * 8]
+						t1 = mem64[order + parent * 8]
+						if t0 >u t1 then
+							break
+						end
+						if t0 == t1 then
+							t0:32 = mem32[c_ep + HeapEntry.id]
+							t1:32 = mem32[p_ep + HeapEntry.id]
+							if t0 >=u t1 then
+								break
+							end
+						end
+					end
 				end
 
+				t0 = mem64[c_ep + HeapEntry.key]
+				t1 = mem64[p_ep + HeapEntry.key]
 				mem64[c_ep + HeapEntry.key] = t1
 				mem64[p_ep + HeapEntry.key] = t0
 				t0:32 = mem32[c_ep + HeapEntry.id]
 				t1:32 = mem32[p_ep + HeapEntry.id]
 				mem32[c_ep + HeapEntry.id] = t1:32
 				mem32[p_ep + HeapEntry.id] = t0:32
-
 				if pmap ~= 0 then
 					t0 <<= 2
 					mem32[pmap + t0] = parent:32
 					t1 <<= 2
 					mem32[pmap + t1] = idx:32
+				end
+				if order ~= 0 then
+					t0 = mem64[order + idx * 8]
+					t1 = mem64[order + parent * 8]
+					mem64[order + idx * 8] = t1
+					mem64[order + parent * 8] = t0
 				end
 
 				idx = parent
@@ -604,16 +852,16 @@ _idx_sift_up:
 		ret
 	end
 
-// _idx_sift_down(arg0=h, arg1=idx)
-_idx_sift_down:
+// _heap_sift_down(arg0=h, arg1=idx, arg2=order)
+_heap_sift_down:
 	do
-		let h @ abi.arg0, idx @ abi.arg1, smallest @ abi.arg2, child @ abi.arg3
-		let entries @ abi.s0, pmap @ abi.s1, n @ abi.s2, s_ep @ abi.s3, c_ep @ abi.s4
+		let h @ abi.arg0, idx @ abi.arg1, child @ abi.arg2, smallest @ abi.arg3
+		let entries @ abi.s0, order @ abi.s1, n @ abi.s2, c_ep @ abi.s3, s_ep @ abi.s4
 		let t0 @ abi.t0, t1 @ abi.t1
 
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			order = child
 			entries = mem64[h + IndexedHeap.entries]
-			pmap = mem64[h + IndexedHeap.pos_map]
 			n:32 = mem32[h + IndexedHeap.len]
 			idx:32 := idx:32
 
@@ -622,33 +870,47 @@ _idx_sift_down:
 				child = idx
 				child <<= 1
 				child += 1
-				if child <u n then
-					c_ep = child
-					c_ep <<= 4
-					c_ep += entries
-					s_ep = smallest
-					s_ep <<= 4
-					s_ep += entries
-					t0 = mem64[c_ep + HeapEntry.key]
-					t1 = mem64[s_ep + HeapEntry.key]
-					if t0 <u t1 then
-						smallest = child
-					end
-				end
 
-				child += 1
-				if child <u n then
+				while child <u n do
 					c_ep = child
 					c_ep <<= 4
 					c_ep += entries
 					s_ep = smallest
 					s_ep <<= 4
 					s_ep += entries
-					t0 = mem64[c_ep + HeapEntry.key]
-					t1 = mem64[s_ep + HeapEntry.key]
-					if t0 <u t1 then
-						smallest = child
+					if order == 0 then
+						t0 = mem64[c_ep + HeapEntry.key]
+						t1 = mem64[s_ep + HeapEntry.key]
+						if t0 <u t1 then
+							smallest = child
+						end
+					else
+						t0 = mem64[c_ep + HeapEntry.key]
+						t1 = mem64[s_ep + HeapEntry.key]
+						if t0 <u t1 then
+							smallest = child
+						elseif t0 == t1 then
+							t0 = mem64[order + child * 8]
+							t1 = mem64[order + smallest * 8]
+							if t0 <u t1 then
+								smallest = child
+							elseif t0 == t1 then
+								t0:32 = mem32[c_ep + HeapEntry.id]
+								t1:32 = mem32[s_ep + HeapEntry.id]
+								if t0 <u t1 then
+									smallest = child
+								end
+							end
+						end
 					end
+
+					t0 = idx
+					t0 <<= 1
+					t0 += 2
+					if child >=u t0 then
+						break
+					end
+					child += 1
 				end
 
 				if smallest == idx then
@@ -671,16 +933,62 @@ _idx_sift_down:
 				t1:32 = mem32[s_ep + HeapEntry.id]
 				mem32[c_ep + HeapEntry.id] = t1:32
 				mem32[s_ep + HeapEntry.id] = t0:32
-
-				if pmap ~= 0 then
+				c_ep = mem64[h + IndexedHeap.pos_map]
+				if c_ep ~= 0 then
 					t0 <<= 2
-					mem32[pmap + t0] = smallest:32
+					mem32[c_ep + t0] = smallest:32
 					t1 <<= 2
-					mem32[pmap + t1] = idx:32
+					mem32[c_ep + t1] = idx:32
+				end
+				if order ~= 0 then
+					t0 = mem64[order + idx * 8]
+					t1 = mem64[order + smallest * 8]
+					mem64[order + idx * 8] = t1
+					mem64[order + smallest * 8] = t0
 				end
 
 				idx = smallest
 			end
+		end
+		ret
+	end
+
+// _heap_lookup(arg0=h, arg1=id) -> arg3=idx or NONE. Preserves arg0, arg1, arg2.
+_heap_lookup:
+	do
+		let h @ abi.arg0, id @ abi.arg1, idx @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if h == 0 then
+			movi @idx, NONE
+			ret
+		end
+		t1 = mem64[h + IndexedHeap.pos_map]
+		if t1 == 0 then
+			movi @idx, NONE
+			ret
+		end
+		t0:32 = id:32
+		idx:32 = mem32[h + IndexedHeap.pos_cap]
+		if t0 >=u idx then
+			movi @idx, NONE
+			ret
+		end
+		t0:32 = mem32[t1 + t0 * 4]
+		t1:32 = mem32[h + IndexedHeap.len]
+		if t0 >=u t1 then
+			movi @idx, NONE
+			ret
+		end
+		t1 = mem64[h + IndexedHeap.entries]
+		idx = t0
+		t0 <<= 4
+		t0 += t1
+		t1 = mem32[t0 + HeapEntry.id]
+		t0:32 = id:32
+		if t1 ~= t0 then
+			movi @idx, NONE
+			ret
 		end
 		ret
 	end
@@ -784,7 +1092,8 @@ indexed_push:
 
 		frame save abi.lr, align 16
 			key = idx
-			invoke _idx_sift_up // advise:ignore alias-clobber
+			id = 0
+			invoke _heap_sift_up // advise:ignore alias-clobber
 			out = 1
 		end
 		ret
@@ -793,63 +1102,9 @@ indexed_push:
 // indexed_pop(arg0=h, arg1=out_key, arg2=out_id) -> ret0=bool
 indexed_pop:
 	do
-		let h @ abi.arg0, out_key @ abi.arg1, out_id @ abi.arg2
-		let last_idx @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-		let out @ abi.ret0
-
-		if h == 0 then
-			out = 0
-			ret
-		end
-		last_idx:32 = mem32[h + IndexedHeap.len]
-		if last_idx == 0 then
-			out = 0
-			ret
-		end
-
-		t0 = mem64[h + IndexedHeap.entries]
-		if out_key ~= 0 then
-			t1 = mem64[t0 + HeapEntry.key]
-			mem64[out_key] = t1
-		end
-		t1:32 = mem32[t0 + HeapEntry.id]
-		if out_id ~= 0 then
-			mem32[out_id] = t1:32
-		end
-
-		out_key = mem64[h + IndexedHeap.pos_map]
-		if out_key ~= 0 then
-			movi @out_id, NONE
-			mem32[out_key + t1 * 4] = out_id:32
-		end
-
-		last_idx -= 1
-		mem32[h + IndexedHeap.len] = last_idx:32
-		if last_idx == 0 then
-			out = 1
-			ret
-		end
-
-		t1 = last_idx
-		t1 <<= 4
-		t1 += t0
-		out_id = mem64[t1 + HeapEntry.key]
-		mem64[t0 + HeapEntry.key] = out_id
-		out_id:32 = mem32[t1 + HeapEntry.id]
-		mem32[t0 + HeapEntry.id] = out_id:32
-
-		if out_key ~= 0 then
-			t1 = 0
-			mem32[out_key + out_id * 4] = t1:32
-		end
-
-		frame save abi.lr, align 16
-			out_key = 0
-			invoke _idx_sift_down // advise:ignore alias-clobber
-			out = 1
-		end
-		ret
+		let order @ abi.arg3
+		order = 0
+		tail_invoke _heap_pop
 	end
 
 // indexed_peek(arg0=h, arg1=out_key, arg2=out_id) -> ret0=bool
@@ -884,50 +1139,9 @@ indexed_peek:
 // decrease_key(arg0=h, arg1=id, arg2=new_key) -> ret0=bool
 decrease_key:
 	do
-		let h @ abi.arg0, id @ abi.arg1, new_key @ abi.arg2
-		let idx @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-		let out @ abi.ret0
-
-		if h == 0 then
-			out = 0
-			ret
-		end
-		t1 = mem64[h + IndexedHeap.pos_map]
-		if t1 == 0 then
-			out = 0
-			ret
-		end
-		id:32 := id:32
-		t0:32 = mem32[h + IndexedHeap.pos_cap]
-		if id >=u t0 then
-			out = 0
-			ret
-		end
-		idx:32 = mem32[t1 + id * 4]
-		t0:32 = mem32[h + IndexedHeap.len]
-		if idx >=u t0 then
-			out = 0
-			ret
-		end
-
-		t0 = idx
-		t0 <<= 4
-		t1 = mem64[h + IndexedHeap.entries]
-		t0 += t1
-		t1 = mem64[t0 + HeapEntry.key]
-		if new_key >u t1 then
-			out = 0
-			ret
-		end
-		mem64[t0 + HeapEntry.key] = new_key
-
-		frame save abi.lr, align 16
-			id = idx
-			invoke _idx_sift_up // advise:ignore alias-clobber
-			out = 1
-		end
-		ret
+		let order @ abi.arg3
+		order = 0
+		tail_invoke _heap_decrease_key
 	end
 
 // indexed_len(arg0=h) -> ret0=u32
@@ -947,71 +1161,128 @@ indexed_len:
 // indexed_clear(arg0=h)
 indexed_clear:
 	do
-		let h @ abi.arg0, pmap @ abi.arg1, entries @ abi.arg2, n @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1
-
-		if h == 0 then
-			ret
-		end
-		pmap = mem64[h + IndexedHeap.pos_map]
-		if pmap ~= 0 then
-			entries = mem64[h + IndexedHeap.entries]
-			n:32 = mem32[h + IndexedHeap.len]
-			movi @t1, NONE
-			while n ~= 0 do
-				t0:32 = mem32[entries + HeapEntry.id]
-				mem32[pmap + t0 * 4] = t1:32
-				entries += HeapEntry.SIZE
-				n -= 1
-			end
-		end
-		t0 = 0
-		mem32[h + IndexedHeap.len] = t0:32
-		ret
+		let flag @ abi.arg1
+		flag = 0
+		tail_invoke _heap_clear
 	end
 
 // indexed_remove(arg0=h, arg1=id) -> (ret0=removed_key, ret1=ok)
 indexed_remove:
 	do
-		let h @ abi.arg0, id @ abi.arg1
-		let idx @ abi.arg2, nlen @ abi.arg3
+		let order @ abi.arg2
+		order = 0
+		tail_invoke _heap_remove
+	end
+
+// indexed_increase_key(arg0=h, arg1=id, arg2=new_key) -> ret0=bool
+indexed_increase_key:
+	do
+		let order @ abi.arg3
+		order = 0
+		tail_invoke _heap_increase_key
+	end
+
+// indexed_heapify(arg0=h) -> ret0=bool
+indexed_heapify:
+	do
+		let order @ abi.arg1
+		order = 0
+		tail_invoke _heap_heapify
+	end
+
+// _heap_pop(arg0=h, arg1=out_key, arg2=out_id, arg3=order) -> ret0=bool
+_heap_pop:
+	do
+		let h @ abi.arg0, out_key @ abi.arg1, out_id @ abi.arg2, last_idx @ abi.arg3
+		let entries @ abi.s0, pmap @ abi.s1, order @ abi.s2
+		let t0 @ abi.t0, t1 @ abi.t1
+		let out @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			order = last_idx
+			if h == 0 then
+				out = 0
+				goto .done
+			end
+			last_idx:32 = mem32[h + IndexedHeap.len]
+			if last_idx == 0 then
+				out = 0
+				goto .done
+			end
+
+			entries = mem64[h + IndexedHeap.entries]
+			pmap = mem64[h + IndexedHeap.pos_map]
+			t0 = mem64[entries + HeapEntry.key]
+			if out_key ~= 0 then
+				mem64[out_key] = t0
+			end
+			t1:32 = mem32[entries + HeapEntry.id]
+			if out_id ~= 0 then
+				mem32[out_id] = t1:32
+			end
+			if pmap ~= 0 then
+				movi @t0, NONE
+				mem32[pmap + t1 * 4] = t0:32
+			end
+
+			last_idx -= 1
+			mem32[h + IndexedHeap.len] = last_idx:32
+			if last_idx == 0 then
+				out = 1
+				goto .done
+			end
+
+			t0 = last_idx
+			t0 <<= 4
+			t0 += entries
+			t1 = mem64[t0 + HeapEntry.key]
+			mem64[entries + HeapEntry.key] = t1
+			t1:32 = mem32[t0 + HeapEntry.id]
+			mem32[entries + HeapEntry.id] = t1:32
+			if order ~= 0 then
+				t0 = mem64[order + last_idx * 8]
+				mem64[order] = t0
+			end
+			if pmap ~= 0 then
+				t0 = 0
+				mem32[pmap + t1 * 4] = t0:32
+			end
+
+			out_key = 0
+			out_id = order
+			invoke _heap_sift_down // advise:ignore alias-clobber
+			out = 1
+			.done:
+		end
+		ret
+	end
+
+// _heap_remove(arg0=h, arg1=id, arg2=order) -> (ret0=removed_key, ret1=ok)
+_heap_remove:
+	do
+		let h @ abi.arg0, id @ abi.arg1, nlen @ abi.arg2, idx @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let out_key @ abi.ret0, out_ok @ abi.ret1
-		let entries @ abi.s0, pmap @ abi.s1, skey @ abi.s2
-		let sidx @ abi.s3, last_id @ abi.s4
+		let entries @ abi.s0, pmap @ abi.s1, order @ abi.s2, skey @ abi.s3, sidx @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			if h == 0 then
+			order = nlen
+			invoke _heap_lookup // advise:ignore alias-clobber
+			movi @t0, NONE
+			if idx == t0 then
 				out_key = 0
 				out_ok = 0
 				goto .done
 			end
-			pmap = mem64[h + IndexedHeap.pos_map]
-			if pmap == 0 then
-				out_key = 0
-				out_ok = 0
-				goto .done
-			end
-			id:32 := id:32
-			t0:32 = mem32[h + IndexedHeap.pos_cap]
-			if id >=u t0 then
-				out_key = 0
-				out_ok = 0
-				goto .done
-			end
-			sidx:32 = mem32[pmap + id * 4]
-			t0:32 = mem32[h + IndexedHeap.len]
-			if sidx >=u t0 then
-				out_key = 0
-				out_ok = 0
-				goto .done
-			end
+			sidx = idx
 			entries = mem64[h + IndexedHeap.entries]
+			pmap = mem64[h + IndexedHeap.pos_map]
 			t0 = sidx
 			t0 <<= 4
 			t0 += entries
 			skey = mem64[t0 + HeapEntry.key]
 
+			id:32 := id:32
 			movi @t1, NONE
 			mem32[pmap + id * 4] = t1:32
 
@@ -1028,19 +1299,24 @@ indexed_remove:
 				t1 += entries
 				idx = mem64[t0 + HeapEntry.key]
 				mem64[t1 + HeapEntry.key] = idx
-				last_id:32 = mem32[t0 + HeapEntry.id]
-				mem32[t1 + HeapEntry.id] = last_id:32
-
-				t0 = last_id
+				entries:32 = mem32[t0 + HeapEntry.id]
+				mem32[t1 + HeapEntry.id] = entries:32
+				if order ~= 0 then
+					t0 = mem64[order + nlen * 8]
+					mem64[order + sidx * 8] = t0
+				end
+				t0 = entries
 				t0 <<= 2
 				mem32[pmap + t0] = sidx:32
 
 				id = sidx
-				invoke _idx_sift_up // advise:ignore alias-clobber
-				t0 = last_id
+				nlen = order
+				invoke _heap_sift_up // advise:ignore alias-clobber
+				t0 = entries
 				t0 <<= 2
 				id = mem32[pmap + t0]
-				invoke _idx_sift_down // advise:ignore alias-clobber
+				nlen = order
+				invoke _heap_sift_down // advise:ignore alias-clobber
 			end
 			out_key = skey
 			out_ok = 1
@@ -1049,65 +1325,86 @@ indexed_remove:
 		ret
 	end
 
-// indexed_increase_key(arg0=h, arg1=id, arg2=new_key) -> ret0=bool
-indexed_increase_key:
+// _heap_decrease_key(arg0=h, arg1=id, arg2=new_key, arg3=order) -> ret0=bool
+_heap_decrease_key:
 	do
-		let h @ abi.arg0, id @ abi.arg1, new_key @ abi.arg2
-		let idx @ abi.arg3
+		let h @ abi.arg0, id @ abi.arg1, new_key @ abi.arg2, idx @ abi.arg3
+		let order @ abi.s0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let out @ abi.ret0
 
-		if h == 0 then
-			out = 0
-			ret
-		end
-		t1 = mem64[h + IndexedHeap.pos_map]
-		if t1 == 0 then
-			out = 0
-			ret
-		end
-		id:32 := id:32
-		t0:32 = mem32[h + IndexedHeap.pos_cap]
-		if id >=u t0 then
-			out = 0
-			ret
-		end
-		idx:32 = mem32[t1 + id * 4]
-		t0:32 = mem32[h + IndexedHeap.len]
-		if idx >=u t0 then
-			out = 0
-			ret
-		end
-
-		t0 = idx
-		t0 <<= 4
-		t1 = mem64[h + IndexedHeap.entries]
-		t0 += t1
-		t1 = mem64[t0 + HeapEntry.key]
-		if new_key <u t1 then
-			out = 0
-			ret
-		end
-		mem64[t0 + HeapEntry.key] = new_key
-
-		frame save abi.lr, align 16
+		frame save abi.lr, abi.s0, align 16
+			order = idx
+			invoke _heap_lookup // advise:ignore alias-clobber
+			movi @t0, NONE
+			if idx == t0 then
+				out = 0
+				goto .done
+			end
+			t0 = idx
+			t0 <<= 4
+			t1 = mem64[h + IndexedHeap.entries]
+			t0 += t1
+			t1 = mem64[t0 + HeapEntry.key]
+			if new_key >u t1 then
+				out = 0
+				goto .done
+			end
+			mem64[t0 + HeapEntry.key] = new_key
 			id = idx
-			invoke _idx_sift_down // advise:ignore alias-clobber
+			new_key = order
+			invoke _heap_sift_up // advise:ignore alias-clobber
 			out = 1
+			.done:
 		end
 		ret
 	end
 
-// indexed_heapify(arg0=h) -> ret0=bool
-indexed_heapify:
+// _heap_increase_key(arg0=h, arg1=id, arg2=new_key, arg3=order) -> ret0=bool
+_heap_increase_key:
 	do
-		let h @ abi.arg0, idx @ abi.arg1, j @ abi.arg2
+		let h @ abi.arg0, id @ abi.arg1, new_key @ abi.arg2, idx @ abi.arg3
+		let order @ abi.s0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let out @ abi.ret0
-		let entries @ abi.s0, n @ abi.s1, pmap @ abi.s2
-		let capv @ abi.s3, i @ abi.s4
+
+		frame save abi.lr, abi.s0, align 16
+			order = idx
+			invoke _heap_lookup // advise:ignore alias-clobber
+			movi @t0, NONE
+			if idx == t0 then
+				out = 0
+				goto .done
+			end
+			t0 = idx
+			t0 <<= 4
+			t1 = mem64[h + IndexedHeap.entries]
+			t0 += t1
+			t1 = mem64[t0 + HeapEntry.key]
+			if new_key <u t1 then
+				out = 0
+				goto .done
+			end
+			mem64[t0 + HeapEntry.key] = new_key
+			id = idx
+			new_key = order
+			invoke _heap_sift_down // advise:ignore alias-clobber
+			out = 1
+			.done:
+		end
+		ret
+	end
+
+// _heap_heapify(arg0=h, arg1=order) -> ret0=bool
+_heap_heapify:
+	do
+		let h @ abi.arg0, idx @ abi.arg1, j @ abi.arg2, order @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		let out @ abi.ret0
+		let entries @ abi.s0, n @ abi.s1, pmap @ abi.s2, capv @ abi.s3, i @ abi.s4
 
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			order = idx
 			if h == 0 then
 				out = 0
 				goto .done
@@ -1125,59 +1422,389 @@ indexed_heapify:
 			end
 			pmap = mem64[h + IndexedHeap.pos_map]
 			if pmap ~= 0 then
-				capv = mem32[h + IndexedHeap.pos_cap]
+				// Stage positions in the reserved word of each caller-owned slot.
+				// This permits repeated heapify after key edits, with no need to
+				// clear the old map or allocate temporary storage before the call.
+				t0 = mem32[h + IndexedHeap.pos_cap]
+				if t0 ~= capv then
+					out = 0
+					goto .done
+				end
 				if capv == 0 then
 					out = 0
 					goto .done
 				end
+				movi @j, NONE
+				i = entries
+				idx = 0
+				while idx <u capv do
+					mem32[i + HeapEntry._pad] = j:32
+					i += HeapEntry.SIZE
+					idx += 1
+				end
+				i = entries
 				idx = 0
 				while idx <u n do
-					t0 = idx
-					t0 <<= 4
-					t0 += entries
-					t1 = mem32[t0 + HeapEntry.id]
-					if t1 >=u capv then
+					t0 = mem32[i + HeapEntry.id]
+					if t0 >=u capv then
 						out = 0
 						goto .done
 					end
-					idx += 1
-				end
-				movi @t1, NONE
-				idx = 0
-				while idx <u capv do
-					mem32[pmap + idx * 4] = t1:32
-					idx += 1
-				end
-				idx = 0
-				while idx <u n do
-					t0 = idx
 					t0 <<= 4
 					t0 += entries
-					t0 = mem32[t0 + HeapEntry.id]
-					t1 = t0
-					t1 <<= 2
-					t1 = mem32[pmap + t1]
-					movi @j, NONE
+					t1 = mem32[t0 + HeapEntry._pad]
 					if t1 ~= j then
 						out = 0
 						goto .done
 					end
-					t1 = t0
-					t1 <<= 2
-					mem32[pmap + t1] = idx:32
+					mem32[t0 + HeapEntry._pad] = idx:32
+					i += HeapEntry.SIZE
+					idx += 1
+				end
+				i = entries
+				idx = 0
+				while idx <u capv do
+					t0 = mem32[i + HeapEntry._pad]
+					mem32[pmap + idx * 4] = t0:32
+					i += HeapEntry.SIZE
 					idx += 1
 				end
 			end
+
+			if order ~= 0 then
+				j = 0
+				idx = 0
+				while idx <u n do
+					t0 = mem64[order + idx * 8]
+					if t0 >u j then
+						j = t0
+					end
+					idx += 1
+				end
+				if n ~= 0 then
+					movi @t1, 0xFFFFFFFFFFFFFFFF
+					if j == t1 then
+						mem64[h + StableIndexedHeap.next_seq] = j
+					else
+						j += 1
+						t0 = mem64[h + StableIndexedHeap.next_seq]
+						if j >u t0 then
+							mem64[h + StableIndexedHeap.next_seq] = j
+						end
+					end
+				end
+			end
+
+			entries = order
 			i = n
 			i >>= 1
 			while i >u 0 do
 				i -= 1
 				idx = i
-				invoke _idx_sift_down // advise:ignore alias-clobber
+				j = entries
+				invoke _heap_sift_down // advise:ignore alias-clobber
 			end
 			out = 1
 			.done:
 		end
 		ret
+	end
+
+// _heap_clear(arg0=h, arg1=stable_flag)
+_heap_clear:
+	do
+		let h @ abi.arg0, flag @ abi.arg1, pmap @ abi.arg2, entries @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+
+		if h == 0 then
+			ret
+		end
+		if flag ~= 0 then
+			t0 = 0
+			mem64[h + StableIndexedHeap.next_seq] = t0
+		end
+		pmap = mem64[h + IndexedHeap.pos_map]
+		if pmap ~= 0 then
+			entries = mem64[h + IndexedHeap.entries]
+			flag:32 = mem32[h + IndexedHeap.len]
+			movi @t1, NONE
+			while flag ~= 0 do
+				t0:32 = mem32[entries + HeapEntry.id]
+				mem32[pmap + t0 * 4] = t1:32
+				entries += HeapEntry.SIZE
+				flag -= 1
+			end
+		end
+		t0 = 0
+		mem32[h + IndexedHeap.len] = t0:32
+		ret
+	end
+end
+
+// ============================================================================
+// Code Region: stable (StableIndexedHeap with caller-owned order memory)
+// ============================================================================
+region stable, align=16
+
+// stable_init(arg0=h, arg1=cfg) -> ret0=bool
+stable_init:
+	do
+		let h @ abi.arg0, cfg @ abi.arg1, entries @ abi.arg2, pmap @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1, out @ abi.ret0
+
+		if h == 0 then
+			out = 0
+			ret
+		end
+		if cfg == 0 then
+			out = 0
+			ret
+		end
+		entries = mem64[cfg + StableHeapConfig.entries]
+		if entries == 0 then
+			out = 0
+			ret
+		end
+		pmap = mem64[cfg + StableHeapConfig.pos_map]
+		t0 = mem64[cfg + StableHeapConfig.order]
+		if t0 == 0 then
+			out = 0
+			ret
+		end
+		t1:32 = mem32[cfg + StableHeapConfig.cap]
+		if t1 == 0 then
+			out = 0
+			ret
+		end
+		movi @cfg, 0xFFFFFFFE
+		if t1 >u cfg then
+			out = 0
+			ret
+		end
+
+		mem64[h + StableIndexedHeap.entries] = entries
+		mem64[h + StableIndexedHeap.pos_map] = pmap
+		mem32[h + StableIndexedHeap.cap] = t1:32
+		mem64[h + StableIndexedHeap.order] = t0
+		t0 = 0
+		mem32[h + StableIndexedHeap.len] = t0:32
+		mem32[h + StableIndexedHeap._pad] = t0:32
+		mem64[h + StableIndexedHeap.next_seq] = t0
+		if pmap ~= 0 then
+			mem32[h + StableIndexedHeap.pos_cap] = t1:32
+			movi @cfg, NONE
+			t0 = 0
+			while t0 <u t1 do
+				mem32[pmap + t0 * 4] = cfg:32
+				t0 += 1
+			end
+		else
+			t0 = 0
+			mem32[h + StableIndexedHeap.pos_cap] = t0:32
+		end
+		out = 1
+		ret
+	end
+
+// stable_push_tie(arg0=h, arg1=key, arg2=id, arg3=tie) -> ret0=bool
+stable_push_tie:
+	do
+		let h @ abi.arg0, key @ abi.arg1, id @ abi.arg2, tie @ abi.arg3
+		let idx @ abi.s0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let out @ abi.ret0
+
+		frame save abi.lr, abi.s0, align 16
+			if h == 0 then
+				out = 0
+				goto .done
+			end
+			idx:32 = mem32[h + StableIndexedHeap.len]
+			t0:32 = mem32[h + StableIndexedHeap.cap]
+			if idx >=u t0 then
+				out = 0
+				goto .done
+			end
+
+			id:32 := id:32
+			t1 = mem64[h + StableIndexedHeap.pos_map]
+			if t1 ~= 0 then
+				t0:32 = mem32[h + StableIndexedHeap.pos_cap]
+				if id >=u t0 then
+					out = 0
+					goto .done
+				end
+				t0:32 = mem32[t1 + id * 4]
+				movi @t1, NONE
+				if t0 ~= t1 then
+					out = 0
+					goto .done
+				end
+			end
+
+			t0 = idx
+			t0 <<= 4
+			t1 = mem64[h + StableIndexedHeap.entries]
+			t0 += t1
+			mem64[t0 + HeapEntry.key] = key
+			mem32[t0 + HeapEntry.id] = id:32
+
+			t1 = mem64[h + StableIndexedHeap.order]
+			mem64[t1 + idx * 8] = tie
+
+			t1 = mem64[h + StableIndexedHeap.pos_map]
+			if t1 ~= 0 then
+				mem32[t1 + id * 4] = idx:32
+			end
+
+			t0 = idx
+			t0 += 1
+			mem32[h + StableIndexedHeap.len] = t0:32
+
+			key = idx
+			id = mem64[h + StableIndexedHeap.order]
+			invoke _heap_sift_up // advise:ignore alias-clobber
+			out = 1
+			.done:
+		end
+		ret
+	end
+
+// stable_push(arg0=h, arg1=key, arg2=id) -> ret0=bool
+stable_push:
+	do
+		let h @ abi.arg0, key @ abi.arg1, id @ abi.arg2, tie @ abi.arg3
+		let seq @ abi.s0, hsave @ abi.s1
+		let t0 @ abi.t0, out @ abi.ret0
+
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			if h == 0 then
+				out = 0
+				goto .done
+			end
+			seq = mem64[h + StableIndexedHeap.next_seq]
+			movi @t0, 0xFFFFFFFFFFFFFFFF
+			if seq == t0 then
+				out = 0
+				goto .done
+			end
+			hsave = h
+			tie = seq
+			invoke stable_push_tie // advise:ignore alias-clobber
+			if out ~= 0 then
+				t0 = seq
+				t0 += 1
+				mem64[hsave + StableIndexedHeap.next_seq] = t0
+			end
+			.done:
+		end
+		ret
+	end
+
+// stable_pop(arg0=h, arg1=out_key, arg2=out_id) -> ret0=bool
+stable_pop:
+	do
+		let h @ abi.arg0, order @ abi.arg3
+		let out @ abi.ret0
+		if h == 0 then
+			out = 0
+			ret
+		end
+		order = mem64[h + StableIndexedHeap.order]
+		if order == 0 then
+			out = 0
+			ret
+		end
+		tail_invoke _heap_pop
+	end
+
+// stable_peek(arg0=h, arg1=out_key, arg2=out_id) -> ret0=bool
+stable_peek:
+	do
+		tail_invoke indexed_peek
+	end
+
+// stable_decrease_key(arg0=h, arg1=id, arg2=new_key) -> ret0=bool
+stable_decrease_key:
+	do
+		let h @ abi.arg0, order @ abi.arg3
+		let out @ abi.ret0
+		if h == 0 then
+			out = 0
+			ret
+		end
+		order = mem64[h + StableIndexedHeap.order]
+		if order == 0 then
+			out = 0
+			ret
+		end
+		tail_invoke _heap_decrease_key
+	end
+
+// stable_increase_key(arg0=h, arg1=id, arg2=new_key) -> ret0=bool
+stable_increase_key:
+	do
+		let h @ abi.arg0, order @ abi.arg3
+		let out @ abi.ret0
+		if h == 0 then
+			out = 0
+			ret
+		end
+		order = mem64[h + StableIndexedHeap.order]
+		if order == 0 then
+			out = 0
+			ret
+		end
+		tail_invoke _heap_increase_key
+	end
+
+// stable_remove(arg0=h, arg1=id) -> (ret0=removed_key, ret1=ok)
+stable_remove:
+	do
+		let h @ abi.arg0, order @ abi.arg2
+		let out_key @ abi.ret0, out_ok @ abi.ret1
+		if h == 0 then
+			out_key = 0
+			out_ok = 0
+			ret
+		end
+		order = mem64[h + StableIndexedHeap.order]
+		if order == 0 then
+			out_key = 0
+			out_ok = 0
+			ret
+		end
+		tail_invoke _heap_remove
+	end
+
+// stable_heapify(arg0=h) -> ret0=bool
+stable_heapify:
+	do
+		let h @ abi.arg0, order @ abi.arg1
+		let out @ abi.ret0
+		if h == 0 then
+			out = 0
+			ret
+		end
+		order = mem64[h + StableIndexedHeap.order]
+		if order == 0 then
+			out = 0
+			ret
+		end
+		tail_invoke _heap_heapify
+	end
+
+// stable_clear(arg0=h)
+stable_clear:
+	do
+		let flag @ abi.arg1
+		flag = 1
+		tail_invoke _heap_clear
+	end
+
+// stable_len(arg0=h) -> ret0=u32
+stable_len:
+	do
+		tail_invoke indexed_len
 	end
 end
