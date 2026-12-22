@@ -7,17 +7,18 @@ Defogger's `memory` command accounts for a program's address-space metadata. On 
 ```text
 defogger memory sample <pid> --address-space <2g|3g|4g>
 defogger memory snapshot <pid> <out.maps>
-defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
+defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>] [--top N] [--show-unchanged]
 ```
 
-- `sample` reads Linux `/proc/<pid>/maps` and prints metadata totals for a 32-bit address-space policy. The explicit policy is mandatory. A map ending above the selected upper bound is rejected rather than being reported under a smaller policy.
-- `snapshot` reads the same procfs file without ptrace, signals, or suspension and saves it verbatim. The output is suitable as a portable diff input on any Defogger host.
-- `diff` compares saved snapshots. With `--address-space` it also reports used categories, free space and the largest contiguous gap before and after the change. Without that option it prints only region and net deltas.
+- `sample` requires an explicit 32-bit policy and rejects a map ending above it.
+- `snapshot` reads `/proc/<pid>/maps` without ptrace, signals, or suspension and saves it verbatim.
+- `diff` always prints before/after category summaries and per-kind grouped summaries. Free-space metrics use matching snapshot headers or an explicit policy; legacy headerless files report `unknown` free metrics when no policy is supplied.
+- `--top N` limits stable-ranked detail rows, not summaries. `N` is positive decimal or `0x`-prefixed. Unchanged rows are hidden by default; `--show-unchanged` opts them in.
 
 For a WOW64 target, the native Windows observer can also capture and compare snapshots itself, without WSL or another host:
 
 ```text
-defogger.exe memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
+defogger.exe memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>] [--top N] [--show-unchanged]
 defogger.exe memory snapshot <pid> <out.maps>
 defogger.exe memory snapshot <pid> <out.maps> --interval <duration> [--count <n>]
 defogger.exe memory interval <pid> <out.maps> --interval <duration> [--count <n>]
@@ -29,7 +30,7 @@ defogger.exe memory interval <pid> <out.maps> --interval <duration> [--count <n>
 - `--interval` takes a positive number of seconds by default. Suffixes `ms`, `s`, `m`, and `h` select a unit. Fractional seconds work down to millisecond resolution.
 - `--count N` (alias `--iterations`) stops after exactly `N` snapshots for any positive 64-bit value, with no built-in upper cap. For `memory snapshot`, `--count 1` without `--interval` is also accepted. Without `--count`, interval snapshots continue until the target exits or the operator presses Ctrl-C.
 - Cancellation and liveness are bounded: the interval wait sleeps in at most 50 ms slices, checking both the Ctrl-C cancellation flag and target liveness every slice, even for intervals such as `1h`. Target liveness is also checked while walking regions and immediately before publication. Ctrl-C stops cleanly with exit code 0 and never publishes a partial snapshot file. If the observed target exits, the command stops promptly with a nonzero status instead of waiting for the next interval.
-- Exit codes match the portable diff behavior: `0` success, `1` file/parse/overlap/process/target-exit/publication/allocation failure, `2` invalid arguments (including unterminated quotes) or an address-space bound smaller than a snapshot map. `snapshot` and interval modes are silent on stdout; diagnostics go to stderr, and `memory diff` stdout stays byte-identical to the portable host command.
+- Exit codes match the portable diff behavior: `0` success, `1` file/parse/overlap/process/target-exit/publication/allocation failure, `2` invalid arguments (including unterminated quotes) or an address-space bound smaller than a snapshot map. `snapshot` and interval modes are silent on stdout; diagnostics go to stderr, and `memory diff` stdout stays byte-identical to the portable host command. A too-small bound names the smallest fitting `2g`, `3g`, or `4g` value, or reports that none fits.
 
 The WOW64 observer enriches map names only from OS evidence and stays read-only. Image ranges are labelled with the full file path from a unique 32-bit loader entry in the target's PEB (`FullDllName`). Committed private ranges become `[heap]` when their allocation base is a registered heap base from the PEB `ProcessHeaps` array (or `ProcessHeap`), and `[stack]` when the entire range lies within a thread's TEB32 stack limit and base; thread TEBs are read with a Toolhelp thread snapshot, `OpenThread(THREAD_QUERY_INFORMATION)`, and `NtQueryInformationThread`. The observer never suspends threads, writes target memory, changes protections, or creates a debug object.
 
@@ -39,29 +40,44 @@ These are virtual address ranges. The largest gap is an upper bound on space ava
 
 ## Snapshot interchange
 
-Use one mapping per line, with `/proc/maps`-style ASCII columns:
+Use one mapping per line, optionally preceded by the producer's address-space header:
 
 ```text
+# address-space 4g
 start-end perms offset device inode optional-name
 00400000-00401000 r-xp 00000000 00:00 0 [image]
 ```
 
-- `start` and `end` are lowercase ASCII hexadecimal and denote `[start,end)`.
+- The optional first line is exactly `# address-space 2g`, `3g`, or `4g`. Duplicate, malformed, and mid-file policy headers are rejected. Matching headers are inferred automatically; an explicit `--address-space` overrides them. Without an override, differing headers are rejected.
+- Old headerless files remain valid. Category and region-delta summaries are still computed, while `free` and `largest_free*` are `unknown` unless an explicit bound is supplied.
+- `start` and `end` are hexadecimal and denote `[start,end)`.
 - `perms` uses the standard four-character form, for example `r-xp` or `rw-p`.
-- `offset`, `device`, and `inode` use the standard maps fields; `device` may contain `:`.
+- `offset`, `device`, and `inode` use the standard maps fields; `device` may contain `:`. The inode column is decimal, including the full `18446744073709551615` Linux value.
 - The optional name may contain spaces and continues to end of line. CRLF and LF line endings are accepted.
-- The inode column is decimal, including the full `18446744073709551615` Linux value. Addresses and offsets are hexadecimal.
-- `[`name`]` tags recognized specially are `[heap]`, `[stack]`, `[private]`, `[mapped]`, `[image]`, `[reserved]`, and `[free]`.
-- Other names are file-backed identities. `[reserved]` is reported in its own used category, never as file space. `[free]` explicitly denotes a free range in a Windows snapshot and is excluded from used-region diff rows.
+- Special tags are `[heap]`, `[stack]`, `[private]`, `[mapped]`, `[image]`, `[reserved]`, and `[free]`. Other names are file-backed identities. `[reserved]` is separate from committed categories; `[free]` is excluded from used-region rows.
 
-The parser accepts both Linux and Windows-sidecar records in this common format. Inputs are dynamically allocated and are not subject to a fixed region count.
+The parser accepts both Linux and Windows-sidecar records. Inputs are dynamically allocated and are not subject to a fixed region count.
 
 ## Accounting and diff semantics
 
-Totals are bytes, not pages. Categories are `private`, `file`, `stack`, `heap`, `free`, and `largest_free` (largest contiguous free hole). A free hole is an inter-region gap within the selected explicit bound; an explicit `[free]` range is also counted as free. Reserved, private, image, mapped, file, stack, and heap ranges are all used, although they may be reported in separate totals.
+All sizes are bytes. A bounded before/after line keeps the historical categories and appends:
 
-Diff identity groups use permissions, file offset, region class, and name—not virtual address. This makes comparison insensitive to ASLR/VA rebasing. Within each identity group, equal-size multisets are paired first, then remaining records are paired in stable size/address order. Split/merge and repeated anonymous records are inherently ambiguous: no nearest-VA inference is performed, and output represents the deterministic conservative pairing rather than inventing a unique mapping lifecycle. Sorting and grouping are O(n log n), including 16k repeated records.
+```text
+before private=... file=... stack=... heap=... reserved=... free=... committed=... used=... largest_free=... largest_free_below_2g=... largest_free_above_2g=...
+```
 
-Each unmatched old range is a negative delta and each unmatched new range is a positive delta. Deltas and `net` use sign plus unsigned magnitude, so the complete `0..2^64-1` range is representable without signed overflow. Rows are ranked growth first, with stable identity and address tie-breakers. Explicit `[free]` records are omitted from used-region rows. A bounded diff prints full before/after category totals and `bounded_net`; `bounded_net == after_used - before_used == before_free - after_free`.
+`committed` excludes reserved ranges; `used` is `committed + reserved`. This makes address-space reservation distinct from committed memory use. For every changed kind, one line reports added/removed/unchanged region counts, signed bytes, and the largest row delta:
+
+```text
+kind=heap regions=2 added=2 removed=0 unchanged=0 bytes=12288 largest=8192
+```
+
+Zero-delta groups are omitted unless `--show-unchanged` is set. Detail rows preserve the original leading signed delta, `old=`, and `new=` fields and add `old_addr=0x...` / `new_addr=0x...` (`-` when absent).
+
+`net=` remains the signed committed-plus-reserved region delta. A bounded report also prints `bounded_net`, with `bounded_net == after_used - before_used == before_free - after_free`.
+
+Diff identity uses permissions, file offset, region class, and name—not virtual address. Equal-size multisets are paired first, then remaining records in stable size/address order. Split/merge and repeated anonymous records are inherently ambiguous: no nearest-VA inference is performed. Sorting and ranking are O(n log n), including 16k repeated records; kind aggregation and accounting are O(n).
+
+A free hole is an inter-region gap within the selected bound, and explicit `[free]` ranges coalesce with adjacent gaps. `largest_free_below_2g` and `largest_free_above_2g` split the policy at `0x80000000`, so untouched upper address space cannot hide pressure below 2 GiB. Deltas use sign plus unsigned magnitude for the full u64 range.
 
 All output is metadata-only. There are no memory bytes, page contents, stack dumps, symbolized target memory, or process-control facilities in this interface.
