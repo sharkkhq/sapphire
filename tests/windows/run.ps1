@@ -16,4 +16,6 @@ try { & .\test_issue297.ps1 } finally { Pop-Location }
 .\net-bind.exe
 if ($LASTEXITCODE) { throw "Win64 TCP bind failed at step $LASTEXITCODE" }
 & .\run_async_file_win64.ps1 -Exe .\async-file.exe
+.\lock.exe
+if ($LASTEXITCODE) { throw "Win64 process lock failed: $LASTEXITCODE" }
 exit 0
