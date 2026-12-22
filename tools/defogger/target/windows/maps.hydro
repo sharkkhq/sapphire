@@ -381,6 +381,25 @@ function _module_for(ev: *const Evidence, alloc_base: u64, start: u64, stop: u64
 	return found
 end
 
+// Resolve only the expected loaded 32-bit system image. The debugger never
+// opens a path obtained from the target or assumes module bases match its own.
+export function ntdll(ev: *const Evidence): (u64, u64)
+	local mods = ev.modules.ptr as *const Module
+	local base: u64 = 0
+	local size: u64 = 0
+	for i in 0 ..< ev.modules.len / (sizeof(Module) as u64) do
+		local m = &mods[i]
+		if m.name_len < 9 then continue end
+		local pos = m.name_off + m.name_len - 9
+		if m.name_len > 9 and ev.names.ptr[pos - 1] ~= 92 then continue end
+		if not wb.span_has_substr_ci(&ev.names.ptr[pos], 9, "ntdll.dll", 9) then continue end
+		if base ~= 0 then return 0, 0 end
+		base = m.base
+		size = m.stop - base
+	end
+	return base, size
+end
+
 export function emit_location(ev: *const Evidence, out: *wb.DynBuf, base: u64, pc: u64): bool
 	local idx = _module_for(ev, base, pc, pc + 1)
 	if idx < 0 then return true end

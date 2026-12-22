@@ -57,7 +57,7 @@ for abi in ('sysv_x64', 'aapcs64', 'darwin_x64', 'darwin_a64', 'win64_x64', 'win
         assert data[:4] == b'\x7fELF' and struct.unpack_from('<H', data, 18)[0] == (62 if x86 else 183)
     assert b'defogger-linux-live\0' not in data
     assert b'defogger-windows.exe' not in data
-    assert (b'allocation\0' in data and b'add|start|stop|report|reset|fail\0' in data) == (abi == 'sysv_x64')
+    assert (b'allocation\0' in data and b'add|min|start|stop|report|reset|fail\0' in data) == (abi == 'sysv_x64')
     print('PASS:', abi, binary.name, len(data), 'bytes')
 PY_ABI
 

@@ -62,14 +62,14 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 6360
+		stack_max 6488
 		stack_net 0
 	end
 	contract cmd_si
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 6608
+		stack_max 6736
 		stack_net 0
 	end
 	contract cmd_caps

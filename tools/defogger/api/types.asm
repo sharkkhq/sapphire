@@ -281,8 +281,10 @@ struct TargetCtx
     abi_mode:        u32        // +168 active calling-convention profile (ABI_*)
     cleanup_only:    u32        // +172 child or detach failure; no further resume
     profiler:        u64        // +176 optional ProfileHooks; zero in standalone drivers
+    host_signal:     u32        // +184 deferred host shutdown; zero for standalone drivers
+    _reserved:       u32
 end
-assert TargetCtx.SIZE == 184
+assert TargetCtx.SIZE == 192
 assert TargetCtx.compat32 == 160
 assert TargetCtx.abi_mode == 168
 
@@ -304,13 +306,15 @@ struct ProfileHooks
 	on_exit: ptr
 end
 PROFILE_STOP = 2
+PROFILE_STOP_STACK = 5872
+PROFILE_EXIT_STACK = 48
 if_arch x86_64
 	contract profile_stop_cb
 		callback
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers abi.volatile_gp, flags
-		stack_max 5744
+		stack_max PROFILE_STOP_STACK
 		stack_net 0
 	end
 	contract profile_exit_cb
@@ -318,7 +322,7 @@ if_arch x86_64
 		inputs rdi, rsi
 		outputs none
 		clobbers abi.volatile_gp, flags
-		stack_max 64
+		stack_max PROFILE_EXIT_STACK
 		stack_net 0
 	end
 end

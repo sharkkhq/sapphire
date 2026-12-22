@@ -2,6 +2,7 @@
 // these APIs. Only this module owns the event loop and its continuation token.
 module_version 1, 0, 0
 import "defogger/target/windows/debug_abi.asm" as api
+import "defogger/target/windows/allocation.asm" as alloc
 import "defogger/target/windows/process.asm" as proc
 import "defogger/target/windows/session.asm" as obs
 import "defogger/target/windows/service.asm" as service
@@ -20,6 +21,9 @@ const REGISTERS = 0x10010
 const SOFTWARE = 1
 const EXECUTE = 2
 const WRITE = 3
+const ALLOCATION = 4
+const INTEGER = 0x10002
+const RETURN_SITE: u32 = 6
 
 // WOW64_CONTEXT and the native x64 DEBUG_EVENT union.
 struct Context
@@ -47,9 +51,11 @@ struct Event
 end
 const assert(sizeof(Event) == 176)
 struct Thread
+	request: alloc.Call
 	handle: u64
 	tid: u32
 	suspended: bool
+	draining: bool
 	saved: bool
 	original: [4]u32
 	status: u32
@@ -62,10 +68,12 @@ struct Point
 	dirty: bool
 end
 struct Slot
+	profile: u32
 	address: u32
 	mode: u32
 end
 struct Session
+	tracker: alloc.Tracker
 	pid: u32
 	process: u64
 	threads: wb.DynBuf
@@ -78,6 +86,10 @@ struct Session
 	stop: u32
 	address: u32
 	stepping: u32
+	step_address: u32
+	return_slot: u32
+	quiescing: bool
+	received: bool
 	rewind: u32
 	closing: bool
 	ready: bool
@@ -160,11 +172,14 @@ function install(s: *Session, t: *Thread, restore: bool): bool
 	c.status = t.status
 	for i in 0 ..< 4 do
 		c.dr[i] = t.original[i]
-		if not restore and s.slots[i].address ~= 0 then
+		local addr = s.slots[i].address
+		if s.slots[i].profile == RETURN_SITE then addr = t.request.pc end
+		if not restore and s.slots[i].profile ~= 0 and (t.control & (3 << ((i * 2) as u32))) ~= 0 then return false end
+		if not restore and addr ~= 0 then
 			local shift = (i * 2) as u32
 			if (t.control & (3 << shift)) ~= 0 then return false end
 			local bits = (16 + i * 4) as u32
-			c.dr[i] = s.slots[i].address
+			c.dr[i] = addr
 			c.control = (c.control & ~(15 << bits)) | (1 << shift) | (s.slots[i].mode << bits)
 			c.status = c.status & ~(1 << (i as u32))
 		end
@@ -181,16 +196,20 @@ function apply(s: *Session, restore: bool): bool
 	end
 	return ok
 end
-function hardware(s: *Session, addr: u32, mode: u32, remove: bool): bool
+function occupied(s: *Session): u32
 	local taken: u32 = 0
 	local list = s.threads.ptr as *Thread
 	for i in 0 ..< s.threads.len / (sizeof(Thread) as u64) do
 		if list[i].saved then taken = taken | list[i].control else
 			local c: Context
-			if not context(&list[i], &c, REGISTERS) then return false end
+			if not context(&list[i], &c, REGISTERS) then return 0xffffffff end
 			taken = taken | c.control
 		end
 	end
+	return taken
+end
+function hardware(s: *Session, addr: u32, mode: u32, remove: bool): bool
+	local taken = occupied(s)
 	local slot: u32 = 4
 	for i in 0 ..< 4 do
 		if s.slots[i].address == addr and (s.slots[i].mode & 3) == (mode & 3) then
@@ -198,7 +217,7 @@ function hardware(s: *Session, addr: u32, mode: u32, remove: bool): bool
 			slot = i as u32
 			break
 		end
-		if not remove and slot == 4 and s.slots[i].address == 0 and (taken & (3 << ((2 * i) as u32))) == 0 then slot = i as u32 end
+		if not remove and slot == 4 and s.slots[i].address == 0 and s.slots[i].profile == 0 and (taken & (3 << ((2 * i) as u32))) == 0 then slot = i as u32 end
 	end
 	if slot == 4 then return false end
 	local old = s.slots[slot].address
@@ -274,11 +293,13 @@ function register_thread(s: *Session, h: u64): bool
 	local t = &s.threads.ptr[s.threads.len] as *Thread
 	s.threads.len += (sizeof(Thread) as u64)
 	t.handle = h
+	t.request.pc = 0
 	t.tid = s.event.tid
 	t.saved = false
 	t.suspended = false
+	t.draining = false
 	if s.selected == 0 then s.selected = t.tid end
-	if s.stepping ~= 0 and not hold(t) then return false end
+	if (s.stepping ~= 0 or s.quiescing) and not hold(t) then return false end
 	return install(s, t, false)
 end
 function finish_step(s: *Session, t: *Thread): bool
@@ -287,9 +308,49 @@ function finish_step(s: *Session, t: *Thread): bool
 	c.ps = c.ps & 0xfffffeff
 	if not save(t, &c, CONTROL) then return false end
 	s.stepping = 0
-	local p = point(s, s.address)
+	local p = point(s, s.step_address)
 	if p as u64 ~= 0 and not patch(s, p, true) then return false end
 	return resume_all(s)
+end
+// Entry probes stay in DR slots. The last reserved slot follows only this
+// thread's outermost call. No target code writes or peer single-steps are
+// needed, even when several threads return to the same instruction.
+function allocation_event(s: *Session, t: *Thread, c: *Context, kind: u32): bool
+	local failed = false
+	local a = &s.tracker
+	if s.quiescing then
+		if not hold(t) then return false end
+		t.draining = false
+	end
+	local call = &t.request
+	if kind == RETURN_SITE then
+		if c.pc == call.pc and c.stack_pointer == call.post_sp then
+			if not wb.db_ensure(&s.out, 128) then return false end
+			failed = alloc.returned(a, call, s.process, c.gp[5], &s.out)
+		elseif c.stack_pointer >= call.post_sp then alloc.abandon(a, call) end
+	else
+		if call.pc ~= 0 and c.stack_pointer >= call.entry_sp then alloc.abandon(a, call) end
+		// A realloc implementation may use the allocation/free APIs internally.
+		if call.pc == 0 then alloc.enter(a, s.process, call, kind, c.stack_pointer, c.base) end
+	end
+	local slot = s.return_slot
+	local shift = slot * 2
+	local mask = (3 << shift) | (15 << (16 + slot * 4))
+	c.control = (c.control & ~mask) | (t.control & mask)
+	c.dr[slot] = t.original[slot]
+	if call.pc ~= 0 then
+		c.dr[slot] = call.pc
+		c.control = (c.control & ~mask) | (1 << shift)
+	end
+	c.ps = c.ps | 0x10000
+	if not save(t, c, CONTROL | REGISTERS) then return false end
+	if failed then
+		local selected = s.selected
+		s.selected = t.tid
+		if not trace(s) then return false end
+		if not a.log then s.stop = ALLOCATION; s.address = c.pc else s.selected = selected end
+	end
+	return true
 end
 function exception(s: *Session): bool
 	local code = s.event.body[0] as u32
@@ -317,20 +378,22 @@ function exception(s: *Session): bool
 		s.address = p.address
 		s.stop = SOFTWARE
 	else
-		if not context(t, &c, CONTROL | REGISTERS) then return false end
+		if not context(t, &c, CONTROL | REGISTERS | INTEGER) then return false end
 		if s.stepping == t.tid and (c.status & 0x4000) ~= 0 then
 			s.status = HANDLED
 			if not finish_step(s, t) then return false end
 		end
 		for i in 0 ..< 4 do
-			if (c.status & (1 << (i as u32))) ~= 0 and s.slots[i].address ~= 0 then
+			if (c.status & (1 << (i as u32))) ~= 0 and (s.slots[i].address ~= 0 or (s.slots[i].profile == RETURN_SITE and t.request.pc ~= 0)) then
 				s.address = s.slots[i].address
-				if s.slots[i].mode == 0 then s.stop = EXECUTE else s.stop = WRITE end
 				c.status = c.status & ~(1 << (i as u32))
 				s.status = HANDLED
+				if s.slots[i].profile ~= 0 then return allocation_event(s, t, &c, s.slots[i].profile) end
+				if s.slots[i].mode == 0 then s.stop = EXECUTE else s.stop = WRITE end
 			end
 		end
 		if s.stop ~= 0 and not save(t, &c, REGISTERS) then return false end
+
 	end
 	if s.stop ~= 0 then s.selected = t.tid end
 	return true
@@ -339,7 +402,9 @@ end
 // are continued. The file handles in create / load events belong to us.
 function pump(s: *Session, ms: u32): bool
 	if s.pending then return false end
+	s.received = false
 	if api.wait_event(&s.event as *u8, ms) == 0 then return proc.last_error() == 121 end
+	s.received = true
 	s.pending = true
 	s.status = HANDLED
 	local kind = s.event.kind
@@ -353,6 +418,7 @@ function pump(s: *Session, ms: u32): bool
 	elseif kind == 4 then
 		local t = thread(s, s.event.tid)
 		if t as u64 ~= 0 then
+			alloc.abandon(&s.tracker, &t.request)
 			s.threads.len -= (sizeof(Thread) as u64)
 			local last = &s.threads.ptr[s.threads.len]
 			local dest = t as *u8
@@ -371,6 +437,54 @@ function pump(s: *Session, ms: u32): bool
 	if s.stop ~= 0 then return true end
 	return acknowledge(s)
 end
+// SuspendThread can win the race with delivery of a WOW64 debug event.
+// GetContext synchronizes suspension. If DR6 already identifies an owned
+// execution stop, let only that thread finish delivering the event before
+// clearing DR7. allocation_event holds it again before acknowledgement.
+function drain(s: *Session): bool
+	if not pause_all(s, 0) then return false end
+	if s.tracker.active then
+		local list = s.threads.ptr as *Thread
+		for j in 0 ..< s.threads.len / (sizeof(Thread) as u64) do
+			local t = &list[j]
+			local c: Context
+			if not context(t, &c, CONTROL | REGISTERS) then return false end
+			for i in 0 ..< 4 do
+				if s.slots[i].profile == 0 or (c.status & (1 << (i as u32))) == 0 then continue end
+				local addr = s.slots[i].address
+				if s.slots[i].profile == RETURN_SITE then addr = t.request.pc end
+				if addr ~= 0 and c.pc == addr and c.dr[i] == addr then
+					if api.resume_thread(t.handle) == 0xffffffff then return false end
+					t.suspended = false
+					t.draining = true
+					break
+				end
+			end
+		end
+	end
+	local start = service.ticks_ms()
+	while not s.pending and not s.exited do
+		local list = s.threads.ptr as *Thread
+		local waiting = false
+		for i in 0 ..< s.threads.len / (sizeof(Thread) as u64) do
+			if list[i].draining then waiting = true; break end
+		end
+		if waiting then
+			if service.ticks_ms() - start >= 1000 or not pump(s, 10) then return false end
+		else
+			if not pump(s, 0) then return false end
+			if not s.received then break end
+		end
+	end
+	return true
+end
+function quiesce(s: *Session): bool
+	if s.pending or s.exited then return true end
+	s.quiescing = true
+	local ok = drain(s)
+	s.quiescing = false
+	return ok or s.exited
+end
 function resume(s: *Session): bool
 	if not s.pending then return true end
 	local t = thread(s, s.event.tid)
@@ -382,6 +496,7 @@ function resume(s: *Session): bool
 		c.ps = c.ps | 0x100
 		if not save(t, &c, CONTROL) then return false end
 		s.stepping = t.tid
+		s.step_address = s.address
 	elseif s.stop == EXECUTE then
 		if not context(t, &c, CONTROL) then return false end
 		c.ps = c.ps | 0x10000
@@ -390,13 +505,14 @@ function resume(s: *Session): bool
 	if not acknowledge(s) then return false end
 	local start = service.ticks_ms()
 	while s.stepping ~= 0 do
-		if s.pending or s.exited or service.ticks_ms() - start >= 5000 then return false end
+		if s.pending or s.exited or service.cancel_requested() ~= 0 or service.ticks_ms() - start >= 5000 then return false end
 		if not pump(s, 25) then return false end
 	end
 	return true
 end
 function restore(s: *Session): bool
-	if not s.pending and not pause_all(s, 0) then return false end
+	if not quiesce(s) then return false end
+	if s.exited then return true end
 	local ok = true
 	if s.stepping ~= 0 then
 		local t = thread(s, s.stepping)
@@ -411,7 +527,7 @@ function restore(s: *Session): bool
 		if not patch(s, &points[i], false) then ok = false end
 	end
 	if not apply(s, true) then ok = false end
-	return ok and repair_pc(s)
+	return repair_pc(s) and ok
 end
 function cleanup(s: *Session): bool
 	if s.exited then return acknowledge(s) end
@@ -426,6 +542,7 @@ function cleanup(s: *Session): bool
 		end
 		service.sleep_ms(5)
 	end
+	if s.exited then return acknowledge(s) end
 	if not resume_all(s) or not acknowledge(s) then return false end
 	return api.detach(s.pid) ~= 0
 end
@@ -564,7 +681,9 @@ function wait_stop(s: *Session, timeout: u64): bool
 		if n > 25 then n = 25 end
 		if not pump(s, n as u32) then return false end
 	end
-	if s.stop == SOFTWARE then
+	if s.stop == ALLOCATION then
+		if not append_text(&s.out, "stop allocation thread ") then return false end
+	elseif s.stop == SOFTWARE then
 		if not append_text(&s.out, "stop software thread ") then return false end
 	elseif s.stop == EXECUTE then
 		if not append_text(&s.out, "stop hardware thread ") then return false end
@@ -578,10 +697,103 @@ function reject(): bool
 	local n = wb.cstr_len(text)
 	return io.write_all(2, text, n as usize) == (n as i64)
 end
+function profile_start(s: *Session, heap: bool): bool
+	local a = &s.tracker
+	if a.active then return reject() end
+	if not alloc.prepare(a, s.process, heap) then
+		obs.failure("error: cannot resolve WOW64 allocation functions", 0)
+		return true
+	end
+	if not quiesce(s) or s.exited then return false end
+	local taken = occupied(s)
+	local slots: [4]u32
+	local count: u32 = 0
+	for i in 0 ..< 4 do
+		if s.slots[i].address == 0 and (taken & (3 << ((2 * i) as u32))) == 0 then
+			slots[count] = i as u32
+			count += 1
+		end
+	end
+	if count < 3 or (heap and count < 4) then
+		obs.failure("error: allocation probes need free hardware slots", 0)
+		return resume_all(s)
+	end
+	for i in 1 ..< 6 do
+		if a.entry[i] == 0 then continue end
+		if point(s, a.entry[i]) as u64 ~= 0 then return resume_all(s) and reject() end
+		for j in 0 ..< 4 do if s.slots[j].address == a.entry[i] then return resume_all(s) and reject() end end
+	end
+	local n: u32 = 0
+	for i in 1 ..< 6 do
+		if a.entry[i] == 0 then continue end
+		local slot = &s.slots[slots[n]]
+		slot.address = a.entry[i]
+		slot.profile = i as u32
+		slot.mode = 0
+		n += 1
+	end
+	s.return_slot = slots[n]
+	s.slots[s.return_slot].profile = RETURN_SITE
+	s.slots[s.return_slot].mode = 0
+	if not apply(s, false) then return false end
+	alloc.reset(a)
+	a.active = true
+	return resume_all(s)
+end
+function profile_stop(s: *Session): bool
+	if not s.tracker.active then return true end
+	if not quiesce(s) or s.exited then return false end
+	for i in 0 ..< 4 do
+		if s.slots[i].profile ~= 0 then s.slots[i].address = 0; s.slots[i].profile = 0 end
+	end
+	if not apply(s, false) then return false end
+	local list = s.threads.ptr as *Thread
+	for i in 0 ..< s.threads.len / (sizeof(Thread) as u64) do list[i].request.pc = 0 end
+	s.tracker.active = false
+	s.tracker.pending = 0
+	return resume_all(s)
+end
+function profile_command(s: *Session, w: *obs.Words): bool
+	local action, n = obs.next_word(w)
+	local a = &s.tracker
+	if wb.span_eq_cstr(action, n, "report") and obs.done(w) then
+		return alloc.report(a, s.process, &s.out) and obs.flush(&s.out)
+	end
+	if wb.span_eq_cstr(action, n, "stop") and obs.done(w) then return profile_stop(s) end
+	if wb.span_eq_cstr(action, n, "reset") and obs.done(w) then
+		if a.active and not profile_stop(s) then return false end
+		alloc.reset(a)
+		a.minimum = 0
+		a.depth = 1
+		a.log = false
+		return true
+	end
+	if wb.span_eq_cstr(action, n, "start") then
+		local target, len = obs.next_word(w)
+		if not obs.done(w) then return reject() end
+		if wb.span_eq_cstr(target, len, "heap") then return profile_start(s, true) end
+		if len == 0 or wb.span_eq_cstr(target, len, "vm") then return profile_start(s, false) end
+		return reject()
+	end
+	if wb.span_eq_cstr(action, n, "fail") then
+		local policy, len = obs.next_word(w)
+		if not obs.done(w) then return reject() end
+		if wb.span_eq_cstr(policy, len, "stop") then a.log = false
+		elseif wb.span_eq_cstr(policy, len, "log") then a.log = true
+		else return reject() end
+		return true
+	end
+	local valid, value = obs.number(w)
+	if a.active or not valid or not obs.done(w) then return reject() end
+	if wb.span_eq_cstr(action, n, "min") and value <= 0xffffffff then a.minimum = value; return true end
+	if wb.span_eq_cstr(action, n, "depth") and value > 0 then a.depth = value; return true end
+	return reject()
+end
 function execute(s: *Session, w: *obs.Words, cmd: *const u8, n: u64): bool
+	if wb.span_eq_cstr(cmd, n, "allocation") then return profile_command(s, w) end
 	if wb.span_eq_cstr(cmd, n, "help") then
 		if not obs.done(w) then return reject() end
-		return append_text(&s.out, "threads | thread TID | bt | break ADDRESS | hbreak ADDRESS | watch ADDRESS 1|2|4\ndelete ADDRESS | delete-watch ADDRESS 1 | wait MS | continue | detach | quit\n") and obs.flush(&s.out)
+		return append_text(&s.out, "threads | thread TID | bt | break ADDRESS | hbreak ADDRESS | watch ADDRESS 1|2|4\ndelete ADDRESS | delete-watch ADDRESS 1 | wait MS | continue | detach | quit\nallocation start vm|heap | stop | report | reset | min BYTES | depth N | fail stop|log\n") and obs.flush(&s.out)
 	end
 	if wb.span_eq_cstr(cmd, n, "detach") or wb.span_eq_cstr(cmd, n, "quit") then
 		if not obs.done(w) then return reject() end
@@ -627,6 +839,9 @@ function execute(s: *Session, w: *obs.Words, cmd: *const u8, n: u64): bool
 		elseif not sw and not remove and not wb.span_eq_cstr(cmd, n, "hbreak") then return reject() end
 	end
 	if not obs.done(w) then return reject() end
+	if s.tracker.active and not bt then
+		for i in 0 ..< 4 do if s.slots[i].profile ~= 0 and s.slots[i].address == addr then return reject() end end
+	end
 	if not s.pending and not pause_all(s, 0) then return false end
 	if bt then
 		if not trace(s) then return false end
@@ -700,6 +915,8 @@ export function run(argc: u64, argv: **const u8): u64
 	defer wb.db_free(&s.out)
 	defer wb.db_free(&s.points)
 	defer wb.db_free(&s.threads)
+	defer alloc.reset(&s.tracker)
+	s.tracker.depth = 1
 	s.pid = pid as u32
 	s.process = api.open_process(s.pid)
 	if s.process == 0 then return obs.failure("OpenProcess", proc.last_error()) end

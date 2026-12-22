@@ -173,7 +173,11 @@ attach:
 		mov edx, 4096
 		call lfs.getdents64
 		cmp rax, -sys.EINTR
-		je .read
+		jne .read_done
+		cmp dword [rbx + kapi.TargetCtx.host_signal], 0
+		jne .close_error
+		jmp .read
+	.read_done:
 		test rax, rax
 		js .close_error
 		jz .eof

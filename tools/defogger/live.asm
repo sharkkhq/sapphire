@@ -344,8 +344,8 @@ mov qword [st.g_wave_ctx + wi.WaveInspectCtx.scratch_ptr], rax
 mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], 0
 lea rdi, [st.g_kfd_sess]
 lea rsi, [st.g_kfd_altstack]
-lea rax, [st.g_ctx + kapi.TargetCtx.attached]
-mov qword [kfdsig.g_cpu_attached], rax
+lea rax, [st.g_ctx]
+mov qword [kfdsig.g_cpu_ctx], rax
 lea rax, [st.g_quit_flag]
 mov qword [kfdsig.g_pipe_quit], rax
 mov edx, kfdsig.KFD_ALTSTACK_SIZE
@@ -871,6 +871,8 @@ xor ebx, ebx
 	lea rdi, [st.g_line_buf]
 	mov esi, 4095
 	call read_stdin_line
+	cmp dword [st.g_quit_flag], 0
+	jne .exit_ok
 	test rdx, rdx
 	jz .exit_ok
 	lea rdi, [st.g_line_buf]
@@ -886,7 +888,16 @@ xor ebx, ebx
 	lea rdi, [st.g_kfd_sess]
 	call kfdcli.detach
 	lea rdi, [st.g_ctx]
+	mov eax, dword [rdi + kapi.TargetCtx.host_signal]
+	test eax, eax
+	jz .normal_exit
+	add eax, 128
+	mov dword [st.g_exit_code], eax
+	call ptc.signal_cleanup
+	jmp .exit_detach_result
+.normal_exit:
 	call ptc.detach_attached
+.exit_detach_result:
 	test rax, rax
 	jns .exit_status
 	// EOF cannot retry an unrecoverable child release. Still clean every
@@ -1674,7 +1685,7 @@ s_cn_imports:  byte "imports", 0
 s_ca_imports:  byte "<module> [filter]", 0
 s_ch_imports:  byte "List PE module imported DLLs and functions (IAT VA, dll!func)", 0
 s_cn_alloc: byte "allocation", 0
-s_ca_alloc: byte "add|start|stop|report|reset|fail", 0
+s_ca_alloc: byte "add|min|start|stop|report|reset|fail", 0
 s_ch_alloc: byte "Track live allocations by caller and stop or log failures", 0
 s_cn_pe:       byte "pe", 0
 s_ca_pe:       byte "load <path> [base] | info <module> | demangle <name>", 0

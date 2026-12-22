@@ -49,14 +49,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6304
+        stack_max 6432
         stack_net 0
     end
     contract native_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6264
+        stack_max 6392
         stack_net 0
     end
     contract native_read_reg

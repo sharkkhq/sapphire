@@ -74,6 +74,10 @@ frontend are not part of this PE build.
 
 The [interactive WOW64 debugger](../../docs/defogger/windows-debug.md) is
 available only through `defogger.exe attach --debug PID` on x64 Windows.
+Use `allocation start vm` or `allocation start heap` in that session to
+measure live requests by module and caller. `allocation report` displays
+outstanding blocks and bytes. See the debugger guide for the slot requirements
+and filtering options.
 
 ### Read-only Windows attachment
 
@@ -147,8 +151,8 @@ cancellation, quoting, and errors.
 ### Linux allocation tracking
 
 On Linux x86-64, the [allocation tracker](../../docs/defogger/allocation.md)
-measures live bytes by caller in 32-bit and 64-bit x86 targets. Configure
-allocator and free endpoints after launch or attach, then use `allocation
+measures live bytes by caller in 32-bit and 64-bit x86 targets. Use `allocation min BYTES` to filter small requests. Configure
+`alloc`, `free`, `realloc` or `calloc` endpoints after launch or attach, then use `allocation
 start`, `allocation stop` and `allocation report`. `allocation fail stop|log`
 selects the response to allocation, reserve and commit failures.
 

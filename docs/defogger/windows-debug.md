@@ -48,6 +48,56 @@ When a frame pointer is absent, a plausible call site can be stale, so treat
 `[guess]` rows as clues. Labels use validated WOW64 loader names and offsets
 relative to each module's image base. Unresolved frames keep the raw PC.
 
+## Tracking allocations in a running WOW64 program
+
+Start `defogger.exe attach --debug PID` on a local program you own. For
+address-space pressure, begin with the less frequent VM calls:
+
+```text
+allocation min 65536
+allocation depth 3
+allocation fail log
+allocation start vm
+allocation report
+allocation stop
+```
+
+The calls run while the debugger waits for commands. `allocation report`
+prints the outstanding count and requested bytes grouped by caller PC and
+additional `via` frames. Module offsets use the current WOW64 image list.
+The default depth is one. Greater depths follow validated frame pointers;
+optimized code can truncate a path. `pending` counts calls still executing,
+`failures` counts failed allocation requests, and `dropped` flags incomplete
+observations. The default minimum is zero. Configure minimum size and depth
+before starting a window. A successful start clears the previous report;
+`allocation stop` retains it, and `allocation reset` releases storage and
+restores default options.
+
+- **`allocation start vm`** (also `allocation start`) tracks local-process
+  `NtAllocateVirtualMemory` and `NtFreeVirtualMemory` calls using the standard
+  current-process pseudo-handle. It counts requested reservation bytes,
+  including new allocations made with a null base. Committing an already
+  reserved range does not increase the total. Decommit preserves it until
+  `MEM_RELEASE`. Explicit process handles and calls made by other processes
+  are excluded. These figures can differ from page-rounded map totals.
+- **`allocation start heap`** tracks `RtlAllocateHeap`, `RtlReAllocateHeap`,
+  and `RtlFreeHeap`. A failed reallocation preserves the old record. A
+  successful shrink below the minimum retires it. A thread's outermost
+  request is tracked so calls internal to a reallocation do not double count.
+- **`allocation fail stop`** (default) and **`allocation fail log`** both
+  report the requested size and a backtrace. In stop mode, use `wait MS` to
+  observe the stop and `continue` to resume. Log mode resumes automatically.
+
+The debugger resolves the selected exports in the running 32-bit `ntdll.dll`.
+It uses hardware execution slots for entry and a separate per-thread return
+slot, and checks the post-return ESP including stdcall argument cleanup. VM
+mode needs three free slots and heap mode needs four. The profiler makes no
+code writes. Every entry still incurs a debug event. Small untracked requests
+avoid return events, and calls to free an unknown block do likewise. On a
+local Windows 11 KVM test, 512 tracked 1 KiB heap allocations split between
+two workers took 33–41 ms including the command round trip. Measure your
+own workload before using heap mode for extended sessions.
+
 ## Verification
 
 `bash tests/defogger/test_issue308.sh OUT` cross-builds the production PE,

@@ -1,0 +1,401 @@
+// Accounting for a single opted-in WOW64 debug session. The worker being
+// inspected owns no profiler memory. Addresses and stack words are 32-bit.
+module_version 1, 0, 0
+import "defogger/target/windows/process.asm" as proc
+import "defogger/target/windows/maps.asm" as maps
+import "defogger/wb/buf.asm" as wb
+import "std/abi/pe64.asm" as pe
+import "std/abi/win32.asm" as win
+import "std/os/vm.asm" as vm
+import "std/ds/hashmap.asm" as hm
+
+export const VM_ALLOC: u32 = 1
+export const VM_FREE: u32 = 2
+export const HEAP_ALLOC: u32 = 3
+export const HEAP_REALLOC: u32 = 4
+export const HEAP_FREE: u32 = 5
+const MAX32 = 0x100000000
+const INVALID = 0xffffffffffffffff
+
+export struct Call
+	generation: u64
+	api: u32
+	pc: u32
+	entry_sp: u32
+	post_sp: u32
+	requested: u32
+	prior: u32
+	output: u32
+	reserve: bool
+	site: u64
+end
+struct Site
+	path: u64
+	len: u64
+	count: u64
+	bytes: u64
+end
+struct Block
+	generation: u64
+	address: u32
+	size: u32
+	site: u64
+end
+export struct Tracker
+	active: bool
+	log: bool
+	depth: u64
+	minimum: u64
+	bytes: u64
+	failures: u64
+	dropped: u64
+	pending: u64
+	next_id: u64
+	blocks: wb.DynBuf
+	sites: wb.DynBuf
+	paths: wb.DynBuf
+	scratch: wb.DynBuf
+	live: hm.HashMap
+	groups: hm.HashMap
+	images: maps.Evidence
+	entry: [6]u32
+end
+region text
+
+function release_index(index: *hm.HashMap)
+	if index.entries == 0 then return end
+	vm.free(index.entries as *u8, ((index.cap_mask + 1) * (sizeof(hm.HmEntry) as u64)) as usize)
+	index.entries = 0
+end
+function insert(index: *hm.HashMap, key: u64, value: u64): bool
+	if index.entries == 0 or index.len + index.tombstones > index.cap_mask / 2 then
+		local count: u64 = 256
+		if index.entries ~= 0 then
+			count = index.cap_mask + 1
+			if index.len >= count / 4 then count *= 2 end
+		end
+		if count == 0 or count > INVALID / (sizeof(hm.HmEntry) as u64) then return false end
+		local size = count * (sizeof(hm.HmEntry) as u64)
+		local entries = vm.alloc_rw(size as usize) as *hm.HmEntry
+		if entries as u64 == 0 then return false end
+		local old = index.entries
+		local old_count = index.cap_mask + 1
+		local ok = false
+		if old == 0 then ok = hm.init(index, entries, count as usize)
+		else ok = hm.rehash(index, entries, count as usize) end
+		if not ok then vm.free(entries as *u8, size as usize); return false end
+		if old ~= 0 then vm.free(old as *u8, (old_count * (sizeof(hm.HmEntry) as u64)) as usize) end
+	end
+	local _, ok = hm.put(index, key, value)
+	return ok
+end
+export function reset(a: *Tracker)
+	a.pending = 0
+	wb.db_free(&a.blocks)
+	wb.db_free(&a.sites)
+	wb.db_free(&a.paths)
+	wb.db_free(&a.scratch)
+	release_index(&a.live)
+	release_index(&a.groups)
+	maps.free(&a.images)
+	a.active = false
+	a.bytes = 0
+	a.failures = 0
+	a.dropped = 0
+end
+
+function api_name(api: u32): *const u8
+	if api == VM_ALLOC then return "NtAllocateVirtualMemory" end
+	if api == VM_FREE then return "NtFreeVirtualMemory" end
+	if api == HEAP_ALLOC then return "RtlAllocateHeap" end
+	if api == HEAP_REALLOC then return "RtlReAllocateHeap" end
+	return "RtlFreeHeap"
+end
+function image_range(process: u64, base: u64, addr: u64, len: u64, code: bool): bool
+	local r: proc.MemoryRegion
+	if addr < base or addr >= MAX32 or len > MAX32 - addr then return false end
+	if proc.query(process, addr, &r) ~= (sizeof(proc.MemoryRegion) as u64) then return false end
+	if r.state ~= win.MEM_COMMIT or r.allocation_base ~= base or r.kind ~= 0x1000000 or (r.protect & win.PAGE_GUARD) ~= 0 then return false end
+	if r.base > addr or addr - r.base + len > r.size then return false end
+	if code then return (r.protect & 0xf0) ~= 0 end
+	return (r.protect & 0xee) ~= 0
+end
+
+// The loaded PE's RVAs are already mapped. Read its export directory once,
+// checking all spans against both the loader size and VirtualQueryEx. Only
+// the five supported functions are eligible; forwarded exports are rejected.
+export function prepare(a: *Tracker, process: u64, heap: bool): bool
+	local images: maps.Evidence
+	maps.collect_images(&images, process)
+	defer maps.free(&images)
+	local base, size = maps.ntdll(&images)
+	if base == 0 or size < 128 then return false end
+	local header: [128]u8
+	if not image_range(process, base, base, 64, false) or proc.read(process, base, &header[0], 64) ~= 64 then return false end
+	if wb.rd_u16(&header[0], 0) ~= pe.IMAGE_DOS_SIGNATURE then return false end
+	local nt = wb.rd_u32(&header[0], 60) as u64
+	if nt < 64 or nt + 128 > size or not image_range(process, base, base + nt, 128, false) then return false end
+	if proc.read(process, base + nt, &header[0], 128) ~= 128 then return false end
+	if wb.rd_u32(&header[0], 0) ~= pe.IMAGE_NT_SIGNATURE or wb.rd_u16(&header[0], 4) ~= pe.IMAGE_FILE_MACHINE_I386 then return false end
+	if wb.rd_u16(&header[0], 20) < 104 or wb.rd_u16(&header[0], 24) ~= 0x10b or wb.rd_u32(&header[0], 116) == 0 then return false end
+	local start = wb.rd_u32(&header[0], 120) as u64
+	local len = wb.rd_u32(&header[0], 124) as u64
+	if len < 40 or start + len > size or not image_range(process, base, base + start, len, false) then return false end
+	local data = vm.alloc_rw(len as usize)
+	if data as u64 == 0 then return false end
+	defer vm.free(data, len as usize)
+	if proc.read(process, base + start, data, len) ~= len then return false end
+	local nf = wb.rd_u32(data, 20) as u64
+	local nn = wb.rd_u32(data, 24) as u64
+	local fn = wb.rd_u32(data, 28) as u64
+	local names = wb.rd_u32(data, 32) as u64
+	local ordinals = wb.rd_u32(data, 36) as u64
+	if fn < start or fn + 4 * nf > start + len or names < start or names + 4 * nn > start + len or ordinals < start or ordinals + 2 * nn > start + len then return false end
+	local first = VM_ALLOC
+	local last = VM_FREE
+	if heap then first = HEAP_ALLOC; last = HEAP_FREE end
+	for i in 0 ..< 6 do a.entry[i] = 0 end
+	for i in 0 ..< nn do
+		local off = wb.rd_u32(data, names - start + 4 * i) as u64
+		if off < start or off >= start + len then return false end
+		local kind = first
+		while kind <= last do
+			local name = api_name(kind)
+			local n = wb.cstr_len(name) + 1
+			if n <= start + len - off and wb.mem_eq(&data[off - start], n, name, n) then
+				local ordinal = wb.rd_u16(data, ordinals - start + 2 * i) as u64
+				if ordinal >= nf or a.entry[kind] ~= 0 then return false end
+				local rva = wb.rd_u32(data, fn - start + ordinal * 4) as u64
+				if rva >= size or (rva >= start and rva < start + len) or not image_range(process, base, base + rva, 1, true) then return false end
+				a.entry[kind] = (base + rva) as u32
+			end
+			kind += 1
+		end
+	end
+	while first <= last do
+		if a.entry[first] == 0 then return false end
+		first += 1
+	end
+	return true
+end
+
+// Intern the caller path once. The common depth-one case needs no frame
+// reads. Full path equality disambiguates hash collisions at deeper levels.
+function site_id(a: *Tracker, process: u64, pc: u32, bp: u32, sp: u32): u64
+	wb.db_reset(&a.scratch)
+	if not wb.db_push_bytes(&a.scratch, &pc as *const u8, 4) then return INVALID end
+	local cursor = bp as u64
+	local stop: u64 = 0
+	if a.depth > 1 then
+		local stack: proc.MemoryRegion
+		if proc.query(process, sp as u64, &stack) == (sizeof(proc.MemoryRegion) as u64) and stack.state == win.MEM_COMMIT and (stack.protect & win.PAGE_GUARD) == 0 then
+			stop = stack.base + stack.size
+		end
+	end
+	local depth: u64 = 1
+	while depth < a.depth and cursor >= (sp as u64) and cursor + 8 <= stop and cursor <= 0xfffffff8 and (cursor & 3) == 0 do
+		local record: [2]u32
+		if proc.read(process, cursor, &record[0] as *u8, 8) ~= 8 or record[1] == 0 then break end
+		local code: proc.MemoryRegion
+		if proc.query(process, record[1] as u64, &code) ~= (sizeof(proc.MemoryRegion) as u64) or code.state ~= win.MEM_COMMIT or (code.protect & 0xf0) == 0 or (code.protect & win.PAGE_GUARD) ~= 0 then break end
+		if not wb.db_push_bytes(&a.scratch, &record[1] as *const u8, 4) then return INVALID end
+		depth += 1
+		if (record[0] as u64) <= cursor then break end
+		cursor = record[0] as u64
+	end
+	local key = pc as u64
+	if depth > 1 then key = hm.hash_bytes(a.scratch.ptr, a.scratch.len as usize) end
+	while a.groups.entries ~= 0 do
+		local off, present = hm.get(&a.groups, key)
+		if not present then break end
+		local site = &a.sites.ptr[off] as *Site
+		if wb.mem_eq(&a.paths.ptr[site.path], site.len, a.scratch.ptr, a.scratch.len) then return off end
+		key += 1
+	end
+	local site: Site
+	site.path = a.paths.len
+	site.len = a.scratch.len
+	site.bytes = 0
+	site.count = 0
+	local off = a.sites.len
+	if not wb.db_push_bytes(&a.paths, a.scratch.ptr, site.len) then return INVALID end
+	if not wb.db_push_bytes(&a.sites, &site as *const u8, sizeof(Site) as u64) or not insert(&a.groups, key, off) then
+		a.paths.len = site.path
+		a.sites.len = off
+		return INVALID
+	end
+	return off
+end
+function generation(a: *Tracker, ptr: u32): u64
+	if a.live.entries == 0 or ptr == 0 then return 0 end
+	local off, found = hm.get(&a.live, ptr as u64)
+	if not found then return 0 end
+	local block = &a.blocks.ptr[off] as *const Block
+	return block.generation
+end
+function forget(a: *Tracker, address: u32)
+	if a.live.entries == 0 then return end
+	local off, found = hm.remove(&a.live, address as u64)
+	if not found then return end
+	local block = &a.blocks.ptr[off] as *Block
+	local group = &a.sites.ptr[block.site] as *Site
+	group.count -= 1
+	group.bytes -= block.size as u64
+	a.bytes -= block.size as u64
+	a.blocks.len -= sizeof(Block) as u64
+	if off ~= a.blocks.len then
+		local last = &a.blocks.ptr[a.blocks.len] as *Block
+		block.generation = last.generation
+		block.address = last.address
+		block.size = last.size
+		block.site = last.site
+		local _, ok = hm.put(&a.live, block.address as u64, off)
+		if not ok then a.dropped += 1 end
+	end
+end
+function remember(a: *Tracker, address: u32, call: *const Call): bool
+	forget(a, address)
+	if (call.requested as u64) < a.minimum then return true end
+	local b: Block
+	a.next_id += 1
+	b.generation = a.next_id
+	b.address = address
+	b.size = call.requested
+	b.site = call.site
+	local off = a.blocks.len
+	if not wb.db_push_bytes(&a.blocks, &b as *const u8, sizeof(Block) as u64) then return false end
+	if not insert(&a.live, address as u64, off) then a.blocks.len = off; return false end
+	local group = &a.sites.ptr[call.site] as *Site
+	group.count += 1
+	group.bytes += call.requested as u64
+	a.bytes += call.requested as u64
+	return true
+end
+
+function word_at(process: u64, address: u32): (bool, u32)
+	local value: u32 = 0
+	if address > 0xfffffffc or proc.read(process, address as u64, &value as *u8, 4) ~= 4 then return false, 0 end
+	return true, value
+end
+// Only create a return probe for a request that can affect the report.
+export function enter(a: *Tracker, process: u64, c: *Call, api: u32, sp: u32, bp: u32): u32
+	local args: [7]u32
+	local n: u64 = 16
+	if api == VM_ALLOC then n = 28 elseif api == VM_FREE or api == HEAP_REALLOC then n = 20 end
+	if (sp as u64) + n >= MAX32 or proc.read(process, sp as u64, &args[0] as *u8, n) ~= n then a.dropped += 1; return 0 end
+	c.api = api
+	local pc = args[0]
+	c.entry_sp = sp
+	c.post_sp = sp + (n as u32)
+	c.output = 0
+	c.prior = 0
+	c.requested = 0
+	c.site = 0
+	c.reserve = true
+	if api == VM_ALLOC or api == VM_FREE then
+		if args[1] ~= 0xffffffff then return 0 end
+		local valid, address = word_at(process, args[2])
+		if not valid then a.dropped += 1; return 0 end
+		if api == VM_FREE then
+			if (args[4] & 0x8000) == 0 then return 0 end
+			c.prior = address
+		else
+			local ok, size = word_at(process, args[4])
+			if not ok then a.dropped += 1; return 0 end
+			c.output = args[2]
+			c.requested = size
+			c.reserve = address == 0 or (args[5] & 0x2000) ~= 0
+		end
+	elseif api == HEAP_FREE then c.prior = args[3]
+	elseif api == HEAP_REALLOC then c.prior = args[3]; c.requested = args[4]
+	else c.requested = args[3] end
+	c.generation = generation(a, c.prior)
+	if api == VM_FREE or api == HEAP_FREE then
+		if c.generation == 0 then return 0 end
+	else
+		if (c.requested as u64) < a.minimum and c.generation == 0 then return 0 end
+		c.site = site_id(a, process, pc, bp, sp)
+		if c.site == INVALID then a.dropped += 1; return 0 end
+	end
+	if pc == 0 then a.dropped += 1; return 0 end
+	c.pc = pc
+	a.pending += 1
+	return pc
+end
+export function abandon(a: *Tracker, c: *Call)
+	if c.pc ~= 0 then
+		a.pending -= 1
+		a.dropped += 1
+		c.pc = 0
+	end
+end
+
+// A later allocation may have reused this address on a different thread
+// between entry and return. Only retire the generation seen by this call.
+function forget_prior(a: *Tracker, c: *const Call)
+	if c.generation ~= 0 and generation(a, c.prior) == c.generation then forget(a, c.prior) end
+end
+export function returned(a: *Tracker, c: *Call, process: u64, result: u32, out: *wb.DynBuf): bool
+	a.pending -= 1
+	c.pc = 0
+	if c.api == VM_FREE or c.api == HEAP_FREE then
+		if (c.api == VM_FREE and (result as i32) >= 0) or (c.api == HEAP_FREE and (result & 255) ~= 0) then forget_prior(a, c) end
+		return false
+	end
+	local failed = result == 0
+	local address = result
+	if c.api == VM_ALLOC then
+		failed = (result as i32) < 0
+		if not failed then
+			local valid, base = word_at(process, c.output)
+			if not valid or base == 0 then a.dropped += 1; return false end
+			address = base
+		end
+	end
+	if failed then
+		a.failures += 1
+		wb.db_push_cstr(out, "allocation failure: ")
+		wb.db_push_cstr(out, api_name(c.api))
+		wb.db_push_cstr(out, " requested=")
+		wb.db_push_u64(out, c.requested as u64)
+		wb.db_push_u8(out, 10)
+	elseif c.reserve then
+		if c.api == HEAP_REALLOC then forget_prior(a, c) end
+		if not remember(a, address, c) then a.dropped += 1 end
+	end
+	return failed
+end
+
+function location(a: *Tracker, process: u64, out: *wb.DynBuf, pc: u32): bool
+	if not wb.db_push_cstr(out, "0x") or not wb.db_push_hex(out, pc as u64, 8) then return false end
+	local r: proc.MemoryRegion
+	if proc.query(process, pc as u64, &r) ~= (sizeof(proc.MemoryRegion) as u64) then return true end
+	return maps.emit_location(&a.images, out, r.allocation_base, pc as u64)
+end
+export function report(a: *Tracker, process: u64, out: *wb.DynBuf): bool
+	maps.collect_images(&a.images, process)
+	defer maps.free(&a.images)
+	local sites = a.sites.ptr as *Site
+	for i in 0 ..< a.sites.len / (sizeof(Site) as u64) do
+		local site = &sites[i]
+		if site.count == 0 then continue end
+		if not wb.db_ensure(out, 128) then return false end
+		local path = &a.paths.ptr[site.path] as *const u32
+		wb.db_push_cstr(out, "caller=")
+		if not location(a, process, out, path[0]) then return false end
+		wb.db_push_cstr(out, " count="); wb.db_push_u64(out, site.count)
+		wb.db_push_cstr(out, " bytes="); wb.db_push_u64(out, site.bytes)
+		for j in 1 ..< site.len / 4 do
+			if not wb.db_push_cstr(out, " via=") or not location(a, process, out, path[j]) then return false end
+		end
+		if not wb.db_push_u8(out, 10) then return false end
+	end
+	if not wb.db_ensure(out, 192) then return false end
+	wb.db_push_cstr(out, "live="); wb.db_push_u64(out, a.blocks.len / (sizeof(Block) as u64))
+	wb.db_push_cstr(out, " bytes="); wb.db_push_u64(out, a.bytes)
+	wb.db_push_cstr(out, " pending="); wb.db_push_u64(out, a.pending)
+	wb.db_push_cstr(out, " dropped="); wb.db_push_u64(out, a.dropped)
+	wb.db_push_cstr(out, " failures="); wb.db_push_u64(out, a.failures)
+	return wb.db_push_cstr(out, "\nend\n")
+end
+end
