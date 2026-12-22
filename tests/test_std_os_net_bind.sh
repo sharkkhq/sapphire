@@ -495,7 +495,7 @@ else
 fi
 
 echo "=== 6. Self-Contained Windows x64 PE Fixture ==="
-"$SAPPHIRE" build --target win64_x64 "$ROOT/tests/fixtures/win64_net_bind.asm" -o "$TMP/win64_net_bind.exe"
+"$SAPPHIRE" build --target win64_x64 "$ROOT/tests/windows/net_bind.asm" -o "$TMP/win64_net_bind.exe"
 echo "PASS: Windows x64 fixture built; tests/windows/run.ps1 executes it on Windows."
 
 echo "ALL Issue #294 NET BIND TESTS PASSED!"

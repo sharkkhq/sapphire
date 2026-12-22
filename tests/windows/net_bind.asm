@@ -1,8 +1,8 @@
-// tests/fixtures/win64_net_bind.asm — Self-contained Windows x64 PE test executable
+// tests/windows/net_bind.asm — Self-contained Windows x64 PE test executable
 // for std/os/net.asm exclusive fast-restart listeners, opt-in sharing, normalized
 // ERR_ADDR_IN_USE (-98), and IPv4/IPv6 loopback binding.
 //
-// Build: ./sapphire build --target win64_x64 tests/fixtures/win64_net_bind.asm -o tests/fixtures/win64_net_bind.exe
+// Build: ./sapphire build --target win64_x64 tests/windows/net_bind.asm -o build/win64_net_bind.exe
 // Run in a Windows x64 VM: win64_net_bind.exe (exit 0 and prints WIN64_NET_BIND_OK,
 // or exit code 1..24 identifying the failed check).
 
