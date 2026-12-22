@@ -281,6 +281,22 @@ parse_contract_reg_num:
 			invoke x86_enc.parse_reg
 			rcls = ok
 			out_num := rnum_in
+			name = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			arch = mem64[ok + sapphire.AP_WORD]
+			if arch == 4 then
+				if out_num >=u 8 then
+					goto .pcr_fail
+				end
+				if rcls == x86_enc.XR_GP64 then
+					goto .pcr_fail
+				end
+				if rcls == x86_enc.XR_GP8 then
+					if out_num >=u 4 then
+						goto .pcr_fail
+					end
+				end
+			end
 			if rcls == x86_enc.XR_GP8 then
 				goto .pcr_x_gp
 			end

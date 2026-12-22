@@ -1196,30 +1196,29 @@ write_object:
 
 						t0 = mem64[stack + frame.is_i386]
 						if t0 ~= 0 then
-							// ---- COFF I386 relocations ----
-							if t1 == elf64_obj.R_386_32 then
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_I386_DIR32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_386_PC32 then
-								a2 += 4
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_I386_REL32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_386_PLT32 then
-								a2 += 4
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_I386_REL32
-								mem64[stack + frame.cur_rtype] = t0
-							else
-								a0 = 0
-								a1 = 0
-								addr.near @a2, m_unsup_rel
-								invoke sys.diag_err
-								t0 = 0
-								mem64[stack + frame.ok] = t0
-								break
+							match t1
+								when elf64_obj.R_386_32 then
+									t0 = IMAGE_REL_I386_DIR32
+								when elf64_obj.R_386_PC32, elf64_obj.R_386_PLT32 then
+									// COFF measures from the end of the dword.
+									a2 += 4
+									t0 = IMAGE_REL_I386_REL32
+								else
+									a0 = 0
+									a1 = 0
+									addr.near @a2, m_unsup_rel
+									invoke sys.diag_err
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+									break
 							end
+							mem64[stack + frame.cur_rtype] = t0
+							a0 = a2
+							invoke elf64_obj.fits_dword
+							if r0 == 0 then
+								goto .bad_field
+							end
+							mem32[t3 + t5] = a2:32
 						else
 							t0 = mem64[stack + frame.is_a64]
 							if t0 == 0 then
@@ -1559,4 +1558,4 @@ s_at:          byte "@", 0
 s_feat00:      byte "@feat.00", 0
 m_unpl_rel:  byte "relocation references unplaced symbol", 0
 m_unsup_rel: byte "unsupported COFF relocation type", 0
-m_rel_bounds: byte "COFF relocation falls outside section data", 0
+m_rel_bounds: byte "COFF relocation exceeds field or section bounds", 0

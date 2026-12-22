@@ -193,6 +193,14 @@ contract rel32_write
 	stack_max 0
 	stack_net 0
 end
+
+contract fits_dword
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg1, flags
+	stack_max 0
+	stack_net 0
+end
 contract secs_ensure
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	outputs   abi.ret0, abi.ret1
@@ -562,6 +570,24 @@ push_sym32:
 			a0 = bb
 			a1 = mem64[args + PSA_SHNDX]
 			invoke bb_push_u16
+		end
+		ret
+	end
+
+// Both ELF32 REL and COFF i386 store addends in the actual operand.
+// Like `dword`, permit signed or unsigned values without losing high bits.
+fits_dword:
+	do
+		let value @ abi.arg0, result @ abi.ret0, narrowed @ abi.arg1
+		if value <s 0 then
+			narrowed = sext32(value)
+		else
+			narrowed:32 = value:32
+		end
+		if narrowed == value then
+			result = 1
+		else
+			result = 0
 		end
 		ret
 	end
@@ -1382,6 +1408,12 @@ write_object:
 									mem64[stack + frame.rw_type] = t5
 									mem64[stack + frame.rw_sym] = t1
 									mem64[stack + frame.rw_add] = t4
+									a0 = t4
+									invoke fits_dword
+									if r0 == 0 then
+										addr.near @t1, m_rel_bounds
+										goto .rel_error
+									end
 									a0 = mem64[stack + frame.reg_to_shndx]
 									a0 = mem64[a0 + sv1 * 8]
 									t0 = ES_STRUCT_SIZE

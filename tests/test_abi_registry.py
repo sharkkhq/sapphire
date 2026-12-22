@@ -101,6 +101,18 @@ sample:
                 check(prologue + f'mov byte [esp + {offset}], 0\n\t' + restore, False)
         check('push ebx\n\tmov ebx, 9\n\tpop ebx', True, peak=4)
         check('push ebx\n\tpop ebx', False, peak=3)
+        check('sub esp, 4\n\tmov [esp], ebx\n\tmov ebx, 1\n\tmov ebx, [esp]\n\tadd esp, 4', True)
+        check('push eax\n\tmov [esp + 2], eax\n\tpop eax', False)
+        check('cmp dword [esp + 4], 0', True)
+        check('mov al, [esp + 7]', True)
+        check('mov ax, [esp + 7]', False)
+        for reg in ('rax', 'r8d', 'xmm8', 'spl'):
+            source.write_text(f'contract sample\n\tclobbers {reg}\nend\nsample:\n\tret\n')
+            assert 'register' in run('check', '--contracts', '-t', target, source, succeeds=False)
+        source.write_text('contract sample\n\tstack_args 0\n\tstack_net 0\nend\nsample:\n\tmov ebx, 7\n\tret\n')
+        before = source.read_bytes()
+        run('fix', '--fix-contracts', '--write', '-t', target, source, succeeds=False)
+        assert source.read_bytes() == before, 'fix weakened a C boundary'
         for args in ('-4', '3', '4294967296'):
             source.write_text(f'contract sample\n\tstack_args {args}\nend\nsample:\n\tret\n')
             assert 'stack_args' in run('check', '-t', target, source, succeeds=False)
@@ -111,6 +123,10 @@ sample:
         run('build', '--emit', 'obj', '-t', target, source, '-o', binary, succeeds=False)
         source.write_text('extern other\nalias missing = other\nexport missing\n')
         assert 'alias' in run('build', '--emit', 'obj', '-t', target, source, '-o', binary, succeeds=False)
+        for addend, valid in [('+ 0xffffffff', True), ('- 2147483648', True),
+                              ('+ 0x100000000', False), ('- 2147483649', False)]:
+            source.write_text(f'extern other\nregion data\n\tdword other {addend}\nend\n')
+            run('build', '--emit', 'obj', '-t', target, source, '-o', binary, succeeds=valid)
     print('PASS: i386 saved-slot mutations, argument bounds and unsupported-mode diagnostics')
 
 

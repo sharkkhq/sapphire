@@ -20,7 +20,7 @@ EMF_HAS_L2     = 128
 
 CABI_OK             = 0
 CABI_ERR_RET1       = 1
-CABI_ERR_WIN64_ARGS = 2
+CABI_ERR_ARGS = 2
 CABI_ERR_RAW_REG    = 3
 
 BLK_COND     = 1
@@ -316,22 +316,9 @@ contract _struct_push_field
 	stack_net 0
 end
 
-contract _is_bad_raw_input_reg
-	inputs    abi.arg0, abi.arg1, state
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-
-contract _parse_ct_inputs
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-
-contract _parse_ct_outputs
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	clobbers  abi.volatile_gp, flags
+contract _scan_registers
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
 
@@ -1485,86 +1472,25 @@ _struct_push_field:
 // ============================================================================
 
 align 4
-// _is_bad_raw_input_reg(arg0=tok_ptr, arg1=tok_len) -> ret0=1 (incompatible) / 0 (ok)
-_is_bad_raw_input_reg:
+// Preselection for register ABIs. Use the parser's register decoder and the
+// target role map so raw and symbolic GP argument spellings agree.
+_scan_registers:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let p @ abi.s0, n @ abi.s1, cur_abi @ abi.s2, tbl @ abi.s3, base @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			p = a0
-			n = a1
-			cur_abi = mem64[state + sapphire.ST_ABI]
-
-			if cur_abi == sapphire.ABI_WIN64_X64 then
-				addr.near @base, exp_bad_win64_tbl
-			elseif cur_abi == sapphire.ABI_SYSV_X64 then
-				addr.near @base, exp_bad_sysv_tbl
-			elseif cur_abi == sapphire.ABI_DARWIN_X64 then
-				addr.near @base, exp_bad_sysv_tbl
-			else
-				// AArch64 ABIs: reject x9..x28 and x86 arg regs
-				if n >=u 2 then
-					t0:32 = mem8[p]
-					if t0:32 == 'x' then
-						t1:32 = mem8[p + 1]
-						if n == 2 then
-							if t1:32 == '9' then
-								r0 = 1
-								goto .bri_ret
-							end
-						elseif n == 3 then
-							if t1:32 == '1' then
-								r0 = 1
-								goto .bri_ret
-							elseif t1:32 == '2' then
-								t0:32 = mem8[p + 2]
-								if t0:32 >=u '0' then
-									if t0:32 <=u '8' then
-										r0 = 1
-										goto .bri_ret
-									end
-								end
-							end
-						end
-					end
-				end
-				addr.near @base, exp_bad_a64_tbl
-			end
-
-			tbl = base
-			repeat
-				a2 = mem64[tbl]
-				if a2 == 0 then
-					r0 = 0
-					break
-				end
-				a2 += base
-				a0 = p
-				a1 = n
-				invoke _slice_eq_cstr
-				if r0 ~= 0 then
-					r0 = 1
-					break
-				end
-				tbl += 8
-			until tbl == 0
-			.bri_ret:
-		end
-		ret
-	end
-
-align 4
-// _parse_ct_inputs(arg0=ct_p, arg1=ptr, arg2=len)
-_parse_ct_inputs:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ct_p @ abi.s0, cur @ abi.s1, end_p @ abi.s2, tok_p @ abi.s3, tok_n @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_output: u64, profile: u64, roles: u64), align 16
 			ct_p = a0
 			cur = a1
 			end_p = a1
 			end_p += a2
+			mem64[stack + frame.is_output] = a3
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			mem64[stack + frame.profile] = r0
+			t0 = mem64[r0 + sapphire.AP_ROLES]
+			t0 += r0
+			mem64[stack + frame.roles] = t0
 			while cur <u end_p do
 				// Skip spaces/tabs/commas
 				t0:32 = mem8[cur]
@@ -1596,130 +1522,89 @@ _parse_ct_inputs:
 					continue
 				end
 
-				// Check abi.arg0..abi.arg5
-				if tok_n == 8 then
-					a0 = tok_p
-					a1 = 7
-					addr.near @a2, exp_s_abi_arg
-					invoke _slice_eq_cstr
-					if r0 ~= 0 then
-						t0:32 = mem8[tok_p + 7]
-						if t0:32 >=u '0' then
-							if t0:32 <=u '5' then
-								t0 -= '0'
-								t1 = t0
-								t1 += 1
-								a0 = mem64[ct_p + ExpContract.arg_cnt]
-								if t1 >u a0 then
-									mem64[ct_p + ExpContract.arg_cnt] = t1
-								end
-								if t0 >=u 4 then
-									a0 = mem64[state + sapphire.ST_ABI]
-									if a0 == sapphire.ABI_WIN64_X64 then
-										a1 = mem64[ct_p + ExpContract.cabi_err]
-										if a1 == CABI_OK then
-											a1 = CABI_ERR_WIN64_ARGS
-											mem64[ct_p + ExpContract.cabi_err] = a1
-										end
-									end
-								end
+				t0 = mem64[stack + frame.is_output]
+				if t0 == 0 then
+					if tok_n == 8 then
+						a0 = tok_p
+						a1 = 7
+						addr.near @a2, exp_s_abi_arg
+						invoke _slice_eq_cstr
+						if r0 ~= 0 then
+							t0:32 = mem8[tok_p + 7]
+							t0 -= '0'
+							t1 = mem64[stack + frame.profile]
+							t1 = mem64[t1 + sapphire.AP_INT_ARGS]
+							if t0 >=u t1 then
+								t0 = CABI_ERR_ARGS
+								mem64[ct_p + ExpContract.cabi_err] = t0
 								continue
 							end
+							goto .argument
 						end
 					end
-				end
-
-				// Check raw incompatible ISA register
-				a0 = tok_p
-				a1 = tok_n
-				invoke _is_bad_raw_input_reg
-				if r0 ~= 0 then
-					a1 = mem64[ct_p + ExpContract.cabi_err]
-					if a1 == CABI_OK then
-						a1 = CABI_ERR_RAW_REG
-						mem64[ct_p + ExpContract.cabi_err] = a1
-					end
-				end
-			end
-		end
-		ret
-	end
-
-align 4
-// _parse_ct_outputs(arg0=ct_p, arg1=ptr, arg2=len)
-_parse_ct_outputs:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
-		let t0 @ abi.t0
-		let ct_p @ abi.s0, cur @ abi.s1, end_p @ abi.s2, tok_p @ abi.s3, tok_n @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			ct_p = a0
-			cur = a1
-			end_p = a1
-			end_p += a2
-			while cur <u end_p do
-				t0:32 = mem8[cur]
-				if t0:32 == ' ' then
-					cur += 1
-					continue
-				elseif t0:32 == 9 then
-					cur += 1
-					continue
-				elseif t0:32 == ',' then
-					cur += 1
-					continue
-				end
-				tok_p = cur
-				while cur <u end_p do
-					t0:32 = mem8[cur]
-					if t0:32 == ' ' then
-						break
-					elseif t0:32 == 9 then
-						break
-					elseif t0:32 == ',' then
-						break
-					end
-					cur += 1
-				end
-				tok_n = cur
-				tok_n -= tok_p
-				if tok_n == 0 then
-					continue
-				end
-				a0 = tok_p
-				a1 = tok_n
-				addr.near @a2, exp_s_abi_ret0
-				invoke _slice_eq_cstr
-				if r0 ~= 0 then
-					t0 = 1
-					mem64[ct_p + ExpContract.has_ret0] = t0
-					continue
-				end
-				a0 = tok_p
-				a1 = tok_n
-				addr.near @a2, exp_s_abi_ret1
-				invoke _slice_eq_cstr
-				if r0 ~= 0 then
-					t0 = CABI_ERR_RET1
-					mem64[ct_p + ExpContract.cabi_err] = t0
-					continue
-				end
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 == sapphire.ARCH_AARCH64 then
-					a0 = tok_p
-					a1 = tok_n
-					addr.near @a2, exp_r_x1
-					invoke _slice_eq_cstr
 				else
 					a0 = tok_p
 					a1 = tok_n
-					addr.near @a2, exp_r_rdx
+					addr.near @a2, exp_s_abi_ret0
 					invoke _slice_eq_cstr
+					if r0 ~= 0 then
+						goto .result
+					end
+					a0 = tok_p
+					a1 = tok_n
+					addr.near @a2, exp_s_abi_ret1
+					invoke _slice_eq_cstr
+					if r0 ~= 0 then
+						goto .pair
+					end
 				end
-				if r0 ~= 0 then
-					t0 = CABI_ERR_RET1
-					mem64[ct_p + ExpContract.cabi_err] = t0
+				a0 = tok_p
+				a1 = tok_n
+				invoke sys.strndup
+				a0 := r0
+				invoke core_abi.parse_contract_reg_num
+				if r0 == 0 then
 					continue
+				end
+				if a2 ~= 0 then
+					continue
+				end
+				a0 = mem64[stack + frame.roles]
+				t1 = mem64[stack + frame.is_output]
+				if t1 ~= 0 then
+					t0:32 = mem8[a0 + sapphire.AR_RETURNS]
+					if a1 == t0 then
+						.result:
+						t0 = 1
+						mem64[ct_p + ExpContract.has_ret0] = t0
+						continue
+					end
+					t0:32 = mem8[a0 + sapphire.AR_RETURNS + 1]
+					if a1 == t0 then
+						.pair:
+						t0 = CABI_ERR_RET1
+						mem64[ct_p + ExpContract.cabi_err] = t0
+					end
+					continue
+				end
+				t1 = mem64[stack + frame.profile]
+				t1 = mem64[t1 + sapphire.AP_INT_ARGS]
+				t0 = 0
+				while t0 <u t1 do
+					a2:32 = mem8[a0 + t0]
+					if a1 == a2 then
+						goto .argument
+					end
+					t0 += 1
+				end
+				t0 = CABI_ERR_RAW_REG
+				mem64[ct_p + ExpContract.cabi_err] = t0
+				continue
+				.argument:
+				t0 += 1
+				t1 = mem64[ct_p + ExpContract.arg_cnt]
+				if t0 >u t1 then
+					mem64[ct_p + ExpContract.arg_cnt] = t0
 				end
 			end
 		end
@@ -2328,7 +2213,8 @@ _scan_module:
 						a1 += r0
 						a2 -= r0
 						a0 = mem64[stack + frame.cur_ct]
-						invoke _parse_ct_inputs
+						a3 = 0
+						invoke _scan_registers
 						cur = mem64[stack + frame.next_cur]
 						goto .sm_line
 					end
@@ -2342,7 +2228,8 @@ _scan_module:
 						a1 += r0
 						a2 -= r0
 						a0 = mem64[stack + frame.cur_ct]
-						invoke _parse_ct_outputs
+						a3 = 1
+						invoke _scan_registers
 						cur = mem64[stack + frame.next_cur]
 						goto .sm_line
 					end
@@ -2922,8 +2809,8 @@ _print_cabi_err:
 			a0 = 2
 			if cerr == CABI_ERR_RET1 then
 				addr.near @a1, exp_err_cabi_ret1
-			elseif cerr == CABI_ERR_WIN64_ARGS then
-				addr.near @a1, exp_err_cabi_w64
+			elseif cerr == CABI_ERR_ARGS then
+				addr.near @a1, exp_err_cabi_args
 			else
 				addr.near @a1, exp_err_cabi_raw
 			end
@@ -5169,56 +5056,10 @@ exp_err_nosels:     byte "error: no C-ABI compatible symbols found to export\n",
 exp_err_write:      byte "error: failed to write output file\n", 0
 exp_err_cabi_1:     byte "error: symbol '", 0
 exp_err_cabi_ret1:  byte "' is not C-ABI compatible (2-register return abi.ret1); pass --allow-non-c-abi to override\n", 0
-exp_err_cabi_w64:   byte "' is not C-ABI compatible (win64_x64 supports at most 4 GP register arguments); pass --allow-non-c-abi to override\n", 0
+exp_err_cabi_args:   byte "' is not C-ABI compatible (argument register is unavailable on this target); pass --allow-non-c-abi to override\n", 0
 exp_err_cabi_raw:   byte "' is not C-ABI compatible (incompatible raw ISA register input); pass --allow-non-c-abi to override\n", 0
 exp_err_stack_abi: byte "error: incompatible i386 C contract (check stack cleanup, inputs, outputs and preserved registers)\n", 0
 exp_err_header_proto: byte "error: --header cannot represent an export without a complete C prototype\n", 0
 exp_note_skip_1:    byte "note: skipped non-C-ABI symbol '", 0
-
-exp_r_rdi: byte "rdi", 0
-exp_r_rsi: byte "rsi", 0
-exp_r_rcx: byte "rcx", 0
-exp_r_rdx: byte "rdx", 0
-exp_r_r10: byte "r10", 0
-exp_r_r11: byte "r11", 0
-exp_r_rbx: byte "rbx", 0
-exp_r_rbp: byte "rbp", 0
-exp_r_r12: byte "r12", 0
-exp_r_r13: byte "r13", 0
-exp_r_r14: byte "r14", 0
-exp_r_r15: byte "r15", 0
-exp_r_x1:  byte "x1", 0
-
-align 8
-exp_bad_win64_tbl:
-	qword exp_r_rdi - exp_bad_win64_tbl
-	qword exp_r_rsi - exp_bad_win64_tbl
-	qword exp_r_r10 - exp_bad_win64_tbl
-	qword exp_r_r11 - exp_bad_win64_tbl
-	qword exp_r_rbx - exp_bad_win64_tbl
-	qword exp_r_rbp - exp_bad_win64_tbl
-	qword exp_r_r12 - exp_bad_win64_tbl
-	qword exp_r_r13 - exp_bad_win64_tbl
-	qword exp_r_r14 - exp_bad_win64_tbl
-	qword exp_r_r15 - exp_bad_win64_tbl
-	qword 0
-
-exp_bad_sysv_tbl:
-	qword exp_r_r10 - exp_bad_sysv_tbl
-	qword exp_r_r11 - exp_bad_sysv_tbl
-	qword exp_r_rbx - exp_bad_sysv_tbl
-	qword exp_r_rbp - exp_bad_sysv_tbl
-	qword exp_r_r12 - exp_bad_sysv_tbl
-	qword exp_r_r13 - exp_bad_sysv_tbl
-	qword exp_r_r14 - exp_bad_sysv_tbl
-	qword exp_r_r15 - exp_bad_sysv_tbl
-	qword 0
-
-exp_bad_a64_tbl:
-	qword exp_r_rdi - exp_bad_a64_tbl
-	qword exp_r_rsi - exp_bad_a64_tbl
-	qword exp_r_rcx - exp_bad_a64_tbl
-	qword exp_r_rdx - exp_bad_a64_tbl
-	qword 0
 
 align 4
