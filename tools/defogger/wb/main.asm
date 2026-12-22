@@ -27,6 +27,7 @@ import "defogger/wb/remote.asm" as remc
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/tui.asm" as tui
 import "defogger/wb/config.asm" as wbcfg
+import "defogger/memory.asm" as memory
 import "defogger/wb/session.asm" as sess
 
 org exe.ORG_BASE
@@ -59,6 +60,7 @@ emit gpud.text
 emit remc.text
 emit tui.text
 emit wbcfg.text
+emit memory.text
 emit sess.text
 
 emit semir.rodata
@@ -77,6 +79,7 @@ emit gpud.rodata
 emit remc.rodata
 emit tui.rodata
 emit wbcfg.rodata
+emit memory.rodata
 emit sess.rodata
 _text_end:
 

@@ -92,6 +92,18 @@ verified, the debugger leaves the thread stopped.
 Run `bash tests/defogger/test_issue300.sh` on Linux x86-64 with i386 execution
 support, GCC and binutils. The freestanding fixtures require no 32-bit libc.
 
+### Memory snapshots
+
+Portable memory metadata diagnostics are available without attaching or suspending:
+
+```sh
+./defogger memory sample <pid> --address-space <2g|3g|4g>
+./defogger memory snapshot <pid> <out.maps>
+./defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
+```
+
+See [docs/defogger/memory.md](../../docs/defogger/memory.md) for the maps-compatible interchange, category accounting, and bound semantics. This interface reads metadata only; it never reads target memory bytes or performs process-control operations.
+
 ## Compact function context (v1)
 
 `context` is the opt-in, compact JSON view for large functions. It has the same

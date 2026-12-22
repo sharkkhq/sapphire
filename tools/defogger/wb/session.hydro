@@ -24,6 +24,7 @@ import "defogger/wb/gpu_decode.asm" as gpud
 import "defogger/wb/remote.asm" as remc
 import "defogger/wb/tui.asm" as tui
 import "defogger/wb/config.asm" as wbcfg
+import "defogger/memory.asm" as memory
 
 export struct SlotRec
 	id:        u64
@@ -3832,7 +3833,7 @@ function _dispatch_sidecar(argc: i64, argv: **const u8, envp: **const u8, shift:
 end
 
 function _print_help(all: bool)
-	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>   |   gui <bin>   |   serve [--mcp]\n  live [opts] |   run <prog> [args...]   |   -- <prog> [args...]   (Linux x86-64 live ptrace/KFD)\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory sample <pid> --address-space <2g|3g|4g>\n  memory snapshot <pid> <out.maps>\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>   |   gui <bin>   |   serve [--mcp]\n  live [opts] |   run <prog> [args...]   |   -- <prog> [args...]   (Linux x86-64 live ptrace/KFD)\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
 	if all then
 		local legacy: *const u8 = "\nLegacy flat aliases (backward compatible):\n  inspect disas funcs strings exports imports annotations sections symbols\n  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen\n  sigmatch correlate patch remediate doctor equiv eval assert type pm4\n  perfetto remote tui serve\n" as *const u8
@@ -3868,6 +3869,14 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8): i64
 	if wb.span_eq_cstr(cmd, clen, "--help-all" as *const u8) then
 		_print_help(true)
 		return 0
+	end
+	if wb.span_eq_cstr(cmd, clen, "memory" as *const u8) then
+		local report: wb.DynBuf
+		if not wb.db_init(&report) then return 1 end
+		local status = memory.cli(argc, argv, &report)
+		if status == 0 and not write_fd_all(1, report.ptr, report.len) then status = 1 end
+		wb.db_free(&report)
+		return status
 	end
 	if wb.span_eq_cstr(cmd, clen, "gui" as *const u8) or wb.span_eq_cstr(cmd, clen, "studio" as *const u8) then
 		return _dispatch_sidecar(argc, argv, envp, 2, 1)
