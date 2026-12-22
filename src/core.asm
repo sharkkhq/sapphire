@@ -1,6 +1,6 @@
 // Module manager, symbol table, directive/statement parser, layout & relaxation engine
 
-MOD_MAX     = 256
+MOD_INITIAL = 256
 SYM_MAX     = 131072
 STMT_MAX    = 262144
 REG_MAX     = 512
@@ -365,11 +365,6 @@ contract alloc_unique_mod_name
 	stack_net 0
 end
 
-contract fatal_limit
-	inputs    abi.arg0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.lr, abi.syscall_clobbers, flags
-	noreturn
-end
 contract grow_sym_table
 	inputs    state
 	clobbers  abi.volatile_gp, flags
@@ -558,22 +553,6 @@ end
 // ============================================================================
 
 align 4
-// fatal_limit(msg) — abort with diagnostic on fixed-table overflow
-fatal_limit:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1
-		frame save abi.lr, align 16
-			a1 = a0
-			a0 = 2
-			invoke sys.write_cstr
-		end
-		a0 = 2
-		tail_invoke sys.exit
-	end
-
-s_lim_mod_max:  byte "fatal: module table capacity exceeded\n", 0
-s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
-
 align 4
 mod_ptr:
 	do
@@ -3223,11 +3202,29 @@ parse_include_ex:
 			mem64[stack + frame.src_len] = r1
 			mem64[stack + frame.src_cap] = a3
 
-			// Register module
+			// Recursive parses retain module IDs. Grow before taking the new
+			// record's address and copy the existing records into the arena.
 			t0 = mem64[state + sapphire.ST_MOD_LEN]
-			if t0 >=s MOD_MAX then
-				addr.near @a0, s_lim_mod_max
-				invoke fatal_limit
+			t1 = mem64[state + sapphire.ST_MOD_CAP]
+			if t0 >=u t1 then
+				t1 <<= 1
+				mem64[state + sapphire.ST_MOD_CAP] = t1
+				a0 = sapphire.MOD_SIZE
+				a0 *= t1
+				invoke sys.alloc
+				a1 = mem64[state + sapphire.ST_MODS]
+				a2 = mem64[state + sapphire.ST_MOD_LEN]
+				t0 = sapphire.MOD_SIZE
+				a2 *= t0
+				a3 = r0
+				while a2 ~= 0 do
+					t0 = mem64[a1]
+					mem64[a3] = t0
+					a1 += 8
+					a3 += 8
+					a2 -= 8
+				end
+				mem64[state + sapphire.ST_MODS] = r0
 			end
 			a0 = s_bname
 			a1 = mem64[s_args + PIA_PATH]

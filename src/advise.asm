@@ -1326,8 +1326,10 @@ resolve_expr_to_label_sym:
 							end
 						else
 							if kind == sapphire.EXPR_QUAL then
-								a0 = mem64[ex + sapphire.EX_A]
-								invoke core.find_mod_by_name
+								// The same alias can name different modules in sibling imports.
+								a0 = mem64[st + sapphire.SN_MOD]
+								a1 = mem64[ex + sapphire.EX_A]
+								invoke core.find_mod_in_scope
 								if r0 >=s 0 then
 									a0 := r0
 									a1 = mem64[ex + sapphire.EX_B]
