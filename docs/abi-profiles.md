@@ -205,10 +205,11 @@ for the `call-stack-unaligned` diagnostic. The System V i386 caller must have
 `esp` aligned to 16 bytes immediately before a call. The four-byte incoming
 return address contributes to the alignment calculation.
 
-The 32-bit standard library includes a [stable indexed heap](i386-heap.md),
-[process locks](i386-lock.md), and [IPv4/IPv6 listeners](i386-net.md). Use
+The 32-bit standard library includes [background file jobs](i386-async-file.md),
+a [stable indexed heap](i386-heap.md), [process locks](i386-lock.md),
+[detached launches](i386-proc.md), and [IPv4/IPv6 listeners](i386-net.md). Use
 `--prefix` at the C boundary to keep names like `open` and `close` distinct
-from libc and from each other. For example, these three modules can share a
+from libc and from each other. For example, these five modules can share a
 single Linux library and the generated headers can be included together:
 
 ```sh
@@ -218,7 +219,11 @@ single Linux library and the generated headers can be included together:
   std/i386/net.asm::init,tcp_listen,local_port,close,cleanup -o net.o
 ./sapphire export -t sysv_x86 --prefix heap_ --header heap.h \
   std/i386/heap.asm::stable_init,stable_push,stable_pop -o heap.o
-gcc -m32 -shared -nostdlib -Wl,-z,text,-z,defs lock.o net.o heap.o -o libserver.so
+./sapphire export -t sysv_x86 --prefix proc_ --header proc.h \
+  std/i386/proc.asm::detached_query,spawn_detached,detached_close -o proc.o
+./sapphire export -t sysv_x86 --prefix file_ --header file.h \
+  std/i386/async_file.asm::init,read_start,write_start,copy_start,poll,wait,release,abandon -o file.o
+gcc -m32 -shared -pthread -Wl,-z,text,-z,defs lock.o net.o heap.o proc.o file.o -o libserver.so
 ```
 
 Both i386 profiles default to `bits 32`. Save this module as `add32.asm`:
