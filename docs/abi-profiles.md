@@ -193,6 +193,11 @@ the declared external effects with the caller and verifies the argument
 footprint. It cannot prove the linked implementation. A bare external or a
 PLT expression with an addend remains unproven.
 
+Use `sapphire advise --intent --contracts --emit obj --check-unemitted -t sysv_x86 file.asm`
+for the `call-stack-unaligned` diagnostic. The System V i386 caller must have
+`esp` aligned to 16 bytes immediately before a call. The four-byte incoming
+return address contributes to the alignment calculation.
+
 Both i386 profiles default to `bits 32`. Save this module as `add32.asm`:
 
 ```asm

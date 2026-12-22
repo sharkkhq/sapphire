@@ -895,5 +895,14 @@ check_has "$TMP/plt.out" 'caller has fewer stack argument bytes'
 sed '/contract wrapper/,/^end/s/ecx, edx/ecx/' "$TMP/plt.asm" >"$TMP/clobber.asm"
 if check_plt "$TMP/clobber.asm"; then echo 'FAIL: PLT clobber accepted'; exit 1; fi
 check_has "$TMP/plt.out" 'unpermitted register clobber (edx)'
+sed -e '/call plt/i\	push 4' -e 's/add esp, 12/add esp, 16/' "$TMP/plt.asm" >"$TMP/misaligned.asm"
+for source in plt misaligned; do
+	"$SAPPHIRE" advise --intent --contracts --check-unemitted --emit obj -t sysv_x86 "$TMP/$source.asm" >"$TMP/$source.intent"
+done
+if check_has "$TMP/plt.intent" '[call-stack-unaligned]'; then
+	echo 'FAIL: properly aligned cdecl PLT call flagged' >&2
+	exit 1
+fi
+check_has "$TMP/misaligned.intent" '[call-stack-unaligned]'
 
 echo "PASS: i386 contract stack and preservation checks"
