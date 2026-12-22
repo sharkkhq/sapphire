@@ -5,6 +5,7 @@ module_version 1, 0, 0
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
+import "std/os/vm.asm" as vm
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
@@ -200,7 +201,16 @@ mov qword [st.g_ctx + kapi.TargetCtx.xlayout], rax
 call xst.detect_amd_bpext
 mov dword [st.g_ctx + kapi.TargetCtx.amd_bpext], eax
 
-lea rax, [st.g_threads]
+// Only live sessions need an index covering every possible Linux TID.
+mov edi, kapi.ThreadTable.SIZE
+call vm.alloc_rw
+test rax, rax
+jnz .have_threads
+lea rdi, [s_err_thread_memory]
+call io.write_cstr
+mov edi, 1
+call linux.exit
+.have_threads:
 mov qword [st.g_ctx + kapi.TargetCtx.threads], rax
 
 lea rdi, [st.g_range_fds]
@@ -638,38 +648,13 @@ mov ebx, 1
 	jmp .arg_lp
 
 .opt_dashdash:
-	// Build "run <cmd> [args...]" command string for launch-under-defogger mode
-	lea r8, [st.g_launch_cmd]
-	mov byte [r8 + 0], 'r'
-	mov byte [r8 + 1], 'u'
-	mov byte [r8 + 2], 'n'
-	add r8, 3
-	lea r9, [st.g_launch_cmd + 4095]
-	mov r10, rbx
-	inc r10
-.dd_arg_lp:
-	cmp r10, r12
-	jae .dd_done
-	mov r11, qword [r13 + r10 * 8]
-	cmp r8, r9
-	jae .dd_done
-	mov byte [r8], ' '
-	inc r8
-.dd_cp:
-	movzx eax, byte [r11]
-	test al, al
-	jz .dd_next
-	cmp r8, r9
-	jae .dd_done
-	mov byte [r8], al
-	inc r8
-	inc r11
-	jmp .dd_cp
-.dd_next:
-	inc r10
-	jmp .dd_arg_lp
-.dd_done:
-	mov byte [r8], 0
+	// Preserve the kernel's NUL-terminated argv vector, including empty
+	// arguments and paths with spaces. Only the REPL tokenizes a line.
+	inc rbx
+	cmp rbx, r12
+	jae .arg_missing
+	lea rax, [r13 + rbx * 8]
+	mov qword [st.g_launch_argv], rax
 	jmp .args_done
 
 .opt_g:
@@ -832,13 +817,13 @@ mov ebx, 1
 	jmp .exit_ok
 .not_mcp:
 	// If `-- <cmd> [args...]` launch mode was used, run it first
-	cmp byte [st.g_launch_cmd], 0
+	cmp qword [st.g_launch_argv], 0
 	je .no_launch_cmd
-	lea rdi, [st.g_launch_cmd]
-	call str.len
-	lea rdi, [st.g_launch_cmd]
-	mov rsi, rax
-	call exec_line
+	xor edi, edi
+	xor esi, esi
+	xor edx, edx
+	xor ecx, ecx
+	call nat.cmd_run
 .no_launch_cmd:
 	// If batch commands/scripts were queued, run them in order and exit
 	mov eax, dword [st.g_batch_cnt]
@@ -1264,6 +1249,7 @@ cmd_source:
 	ret
 
 
+emit_once vm.text
 emit_once mem.text
 emit_once str.text
 emit_once fmt.text
@@ -1508,6 +1494,7 @@ emit cmd_doc.rodata
 emit mcp.rodata
 
 // ---- CLI Entrypoint Strings & Command Registration Tables ----
+s_err_thread_memory: byte "error: cannot allocate live thread table", 10, 0
 s_opt_h:             byte "-h", 0
 s_opt_help:          byte "--help", 0
 s_opt_g:             byte "-g", 0

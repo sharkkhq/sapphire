@@ -484,6 +484,12 @@ exec_native_cmd:
 		lea rdi, [st.g_ctx]
 		call ptc.kill_target
 	.run_parse:
+		mov r12, qword [st.g_launch_argv]
+		test r12, r12
+		jz .run_line
+		mov qword [st.g_launch_argv], 0
+		jmp .run_vector
+	.run_line:
 		// Copy tokens into g_run_strbuf and build g_run_argv[]
 		lea r8, [st.g_run_strbuf]
 		lea r9, [st.g_run_argv]
@@ -522,20 +528,26 @@ exec_native_cmd:
 		jz .err_usage
 		lea r9, [st.g_run_argv]
 		mov qword [r9 + r10 * 8], 0
+		mov r12, r9
+	.run_vector:
 		// Auto-load / verify .defogger image_hash against executable
-		mov rdi, qword [st.g_run_argv]
+		mov rdi, qword [r12]
 		call cmn.verify_or_autoload_sidecar
 		// Reset breakpoints for new target
 		lea rdi, [st.g_ctx]
 		lea rsi, [st.g_bps]
 		call bpt.init
 		// Save launched program path for `contract check` without explicit binary
-		mov rsi, qword [st.g_run_argv]
+		mov rsi, qword [r12]
 		lea rdi, [st.g_last_prog_path]
 		xor ecx, ecx
 	.save_prog_lp:
 		cmp ecx, 255
-		jae .save_prog_done
+		jb .save_prog_byte
+		// Do not reuse a truncated path for a later contract run.
+		mov byte [rdi], 0
+		jmp .save_prog_done
+	.save_prog_byte:
 		mov al, byte [rsi + rcx]
 		mov byte [rdi + rcx], al
 		test al, al
@@ -546,8 +558,8 @@ exec_native_cmd:
 		mov byte [rdi + 255], 0
 		// Launch!
 		lea rdi, [st.g_ctx]
-		mov rsi, qword [st.g_run_argv]
-		lea rdx, [st.g_run_argv]
+		mov rsi, qword [r12]
+		mov rdx, r12
 		call ptc.launch
 		test rax, rax
 		js .run_fail
@@ -986,7 +998,7 @@ exec_native_cmd:
 	.it_lp:
 		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_gpu
-		lea r15, [st.g_threads]
+		mov r15, qword [st.g_ctx + kapi.TargetCtx.threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
@@ -1031,7 +1043,7 @@ exec_native_cmd:
 	.it_jlp:
 		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_jdone
-		lea r15, [st.g_threads]
+		mov r15, qword [st.g_ctx + kapi.TargetCtx.threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
@@ -1089,7 +1101,7 @@ exec_native_cmd:
 	.it_tlp:
 		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .done
-		lea r15, [st.g_threads]
+		mov r15, qword [st.g_ctx + kapi.TargetCtx.threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
@@ -3244,7 +3256,7 @@ exec_native_cmd:
 	.thr_lp:
 		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .err_thr
-		lea rax, [st.g_threads]
+		mov rax, qword [st.g_ctx + kapi.TargetCtx.threads]
 		imul rcx, rbx, kapi.ThreadEntry.SIZE
 		lea r12, [rax + rcx]
 		cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_FREE

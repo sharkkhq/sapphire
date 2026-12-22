@@ -178,6 +178,25 @@ OUT_DD="$(PATH=/nonexistent "$DEFOGGER" -e c -- /bin/true)"
 assert_contains "$OUT_DD" "exited with code 0" "live -- program"
 OUT_RUN="$(PATH=/nonexistent "$DEFOGGER" run /bin/true <<< c)"
 assert_contains "$OUT_RUN" "exited with code 0" "run program"
+python3 - "$DEFOGGER" <<'PY'
+from pathlib import Path
+import resource, shutil, subprocess, sys
+
+exe = sys.argv[1]
+def limited():
+    resource.setrlimit(resource.RLIMIT_AS, (96 << 20, 96 << 20))
+
+assert 'Usage: defogger' in subprocess.check_output([exe, '--help'], preexec_fn=limited, text=True)
+for flag in ('--json', '--tsv'):
+    assert 'break ' in subprocess.check_output([exe, flag, '-e', 'help'], text=True)
+
+program = Path.cwd()/'spaced executable'
+shutil.copy('/bin/echo', program)
+args = ['one two', '', 'x'*8192] + [str(i) for i in range(40)]
+for flags in (['run'], ['-e', 'c', '--']):
+    output = subprocess.check_output([exe, *flags, program, *args], input='c\n', text=True, timeout=15)
+    assert ' '.join(args) in output.splitlines(), output[:200]
+PY
 
 # Verify bare `defogger run` with no program exits 2 cleanly
 set +e

@@ -3655,6 +3655,8 @@ function _is_live_flag(cmd: *const u8, clen: u64): bool
 	if wb.span_eq_cstr(cmd, clen, "-g" as *const u8) then return true end
 	if wb.span_eq_cstr(cmd, clen, "--" as *const u8) then return true end
 	if wb.span_eq_cstr(cmd, clen, "--mcp" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--json" as *const u8) then return true end
+	if wb.span_eq_cstr(cmd, clen, "--tsv" as *const u8) then return true end
 	if wb.span_eq_cstr(cmd, clen, "--allow-live-gpu" as *const u8) then return true end
 	if wb.span_eq_cstr(cmd, clen, "--defogger" as *const u8) then return true end
 	if wb.span_eq_cstr(cmd, clen, "--source-dir" as *const u8) then return true end

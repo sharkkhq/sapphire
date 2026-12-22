@@ -84,7 +84,6 @@ def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = Fals
         Suite("defogger/test_m5_m6_m7_evolution", "nice -n 10 bash tests/defogger/test_m5_m6_m7_evolution.sh", 8.0, env_ky),
         Suite("defogger/test_cli_wb_v2", "nice -n 10 bash tests/defogger/test_cli_wb_v2.sh", 4.0, env_ky),
         Suite("defogger/test_m_bucket2_portable", "nice -n 10 bash tests/defogger/test_m_bucket2_portable.sh", 6.0, env_ky),
-        Suite("defogger/test_unified_defogger", "nice -n 10 bash tests/defogger/test_unified_defogger.sh", 8.0, env_ky),
         Suite("defogger/test_jit_sym", "nice -n 10 bash tests/defogger/test_jit_sym.sh", 2.0, env_both),
     ]
 
@@ -119,6 +118,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-i386-defogger", "bash tests/defogger/test_issue283.sh && python3 tests/defogger/test_sapphire_pe32.py", 1.0),
         Suite("test-i386-operands", "bash tests/defogger/test_issue283_address.sh && bash tests/defogger/test_issue283_flags.sh", 1.0),
         Suite("test-defogger-windows", "bash tests/defogger/test_issue297.sh", 0.4),
+        Suite("test-defogger-unified", "bash tests/defogger/test_unified_defogger.sh", 3.0),
         Suite("test-defogger-backtrace", "bash tests/defogger/test_issue300.sh", 1.0),
         Suite("test-defogger-memory", "bash tests/defogger/test_memory.sh", 0.3),
         Suite("test-defogger-attach", "python3 tests/defogger/test_attach_threads.py ./defogger", 2.0),

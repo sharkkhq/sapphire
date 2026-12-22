@@ -24,6 +24,7 @@ text_end:
 data_start:
 	qword 0
 	emit app.data
+align exe.PAGE_SIZE
 data_end:
 mem_end:
 	emit exe.footer
