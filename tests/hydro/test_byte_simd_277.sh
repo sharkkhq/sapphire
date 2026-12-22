@@ -28,6 +28,50 @@ const assert(offsetof(ByteLayout, data) == 1)
 const assert(offsetof(ByteLayout, tail) == 33)
 
 region text
+// Sweep every control byte at every position. Inspect the actual bytes, not
+// just their sign bits, and use a different table in each 128-bit half.
+function check_lanes(): u64
+    local values = u8x32(0)
+    local indices = u8x32(0)
+    local table_bytes = &values as *u8
+    local controls = &indices as *u8
+    local halves = &values as *u8x16
+    local selectors = &indices as *u8x16
+    for lane in 0 ..< 32 do
+        table_bytes[lane] = (lane * 53 + 7) as u8
+    end
+    for seed in 0 ..< 256 do
+        for lane in 0 ..< 32 do
+            controls[lane] = (seed + lane * 29) as u8
+        end
+        local result = shuffle(values, indices)
+        local low = tbl(halves[0], selectors[0])
+        local high = tbl(halves[1], selectors[1])
+        local bytes = &result as *u8
+        local lo = &low as *u8
+        local hi = &high as *u8
+        local mask: u32 = 0
+        for lane in 0 ..< 32 do
+            local index = controls[lane] as u64
+            local expected: u8 = 0
+            if index < 128 then
+                expected = table_bytes[(lane & 16) + (index & 15)]
+            end
+            if bytes[lane] ~= expected then return 21 end
+            if lane < 16 then
+                if lo[lane] ~= expected then return 22 end
+            else
+                if hi[lane - 16] ~= expected then return 23 end
+            end
+            if expected >= 128 then mask = mask | ((1 as u32) << (lane as u32)) end
+        end
+        if movemask(result) ~= mask then return 24 end
+        if movemask(low) ~= (mask & 65535) then return 25 end
+        if movemask(high) ~= (mask >> 16) then return 26 end
+    end
+    return 42
+end
+
 export function test_all(): u64
     local z16: u8x16 = u8x16(0)
     local n16: u8x16 = u8x16(0x80)
@@ -89,7 +133,7 @@ export function test_all(): u64
     if clear_lowest_bit32(0x80000008 as u32) ~= 0x80000000 then return 12 end
     if clear_lowest_bit64(0 as u64) ~= 0 then return 13 end
     if clear_lowest_bit64(0x8000000000000018 as u64) ~= 0x8000000000000010 then return 14 end
-    return 42
+    return check_lanes()
 end
 end
 EOF
@@ -104,7 +148,7 @@ grep -q 'pshufb xmm0, xmm1' "$TMP/x.asm"
 grep -q 'vpshufb ymm0, ymm0, ymm1' "$TMP/x.asm"
 grep -q 'pmovmskb' "$TMP/x.asm"
 grep -q 'vpmovmskb' "$TMP/x.asm"
-grep -q 'tbl v2.16b' "$TMP/a.asm"
+grep -q 'tbl v0.16b' "$TMP/a.asm"
 grep -q 'usra v0.2d, v0.2d, 28' "$TMP/a.asm"
 "$KY" check --profile strict --target sysv_x64,aapcs64 "$TMP/x.asm"
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do

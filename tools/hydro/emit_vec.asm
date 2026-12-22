@@ -1099,11 +1099,10 @@ vec_expr:
                     kind = mem64[stack + frame.lanes]
                     if kind == 32 then
                         addr.near @a0, codegen.s_vec_shuffle_move32
-                        invoke sys.out_cstr
                     else
-                        addr.near @a0, codegen.s_vec_mov_10
-                        invoke sys.out_cstr
+                        addr.near @a0, codegen.s_vec_shuffle_move16
                     end
+                    invoke sys.out_cstr
                     addr.near @a0, codegen.s_addr_t0_v
                     invoke sys.out_cstr
                     a0 := s_vd
