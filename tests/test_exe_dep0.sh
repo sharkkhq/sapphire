@@ -397,9 +397,11 @@ fi
 
 echo "=== 5. Deep Wire-Format, Invariance, Capsule Recovery, Hydro Provenance & Negative Mutation Checks ==="
 python3 - "$TMP" "$DIR_A/proj" "$ROOT" "$KY" "$HOST_ARCH" <<'PYEOF'
-import os, struct, subprocess, sys
+import os, struct, subprocess, sys, tomllib
 
 tmp, proj_dir, root_dir, ky_path, host_arch = sys.argv[1:6]
+with open(os.path.join(root_dir, 'version.toml'), 'rb') as f:
+    expected_version = tuple(map(int, tomllib.load(f)['toolchain']['sapphire'].split('.'))) + (0,)
 tool = os.path.join(tmp, "dep0_tool_x64" if host_arch == "x86_64" else "dep0_tool_a64")
 
 TAG_ISA0 = 0x30415349
@@ -494,7 +496,7 @@ for tgt, exp_arch, exp_abi in [("sysv_x64", 1, 1), ("aapcs64", 2, 3)]:
     ed = parse_dep0(e_data, e_emap[TAG_DEP0])
 
     assert pd["ver"] == 1 and pd["arch"] == exp_arch and pd["abi_id"] == exp_abi
-    assert pd["kver"] == (0, 1, 0, 0) and pd["kcommit"] == "dev"
+    assert pd["kver"] == expected_version and pd["kcommit"] == "dev", (pd["kver"], expected_version)
     assert pd["kb3"] != b"\x00" * 32, "sapphire_blake3 should be populated on Linux"
     assert pd["std_merkle"] == exp_std_merkle, "stdlib_merkle mismatch vs std/manifest.toml"
 
