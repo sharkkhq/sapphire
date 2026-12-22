@@ -80,6 +80,58 @@ def exercise(folder, bits):
     print(f'PASS: {bits}-bit pointer reuse, {len(live)} live blocks, exact per-caller totals')
 
 
+# Two concurrent calls share a physical return breakpoint. A third thread
+# exits inside the allocator. Its pending record and probe must be retired.
+THREADS = r'''
+#include <pthread.h>
+#include <stdint.h>
+#include <signal.h>
+static char object[4];
+static pthread_barrier_t barrier;
+__attribute__((noinline)) void *request(uintptr_t n) {
+    if (n == 3) pthread_exit(0);
+    if (n != 4) pthread_barrier_wait(&barrier);
+    return object + n - 1;
+}
+void *worker(void *n) { return request((uintptr_t)n); }
+__attribute__((noinline)) void finish(void) {}
+int main(void) {
+    pthread_t a, b;
+    pthread_barrier_init(&barrier, 0, 2);
+    pthread_create(&a, 0, worker, (void *)1);
+    pthread_create(&b, 0, worker, (void *)2);
+    pthread_join(a, 0);
+    pthread_join(b, 0);
+    pthread_create(&a, 0, worker, (void *)3);
+    pthread_join(a, 0);
+    request(4);
+    finish();
+    raise(SIGSTOP);
+    return 0;
+}
+'''
+
+
+def concurrent(folder, bits):
+    program = folder / 'threads'
+    sp.run(['cc', f'-m{bits}', '-pthread', '-O0', '-fno-pie', '-no-pie', '-x', 'c', '-',
+            '-o', program], text=True, input=THREADS, check=True)
+    syms = {name: int(address, 16) for address, name in re.findall(
+        r'^([0-9a-f]+) T (\w+)$', sp.check_output(['nm', program], text=True), re.M)}
+    commands = [f'run {program}', f'break {syms["finish"]:#x}',
+                f'allocation add alloc {syms["request"]:#x}', 'allocation start', 'c',
+                'allocation report', 'info break', 'allocation stop', 'handle 19 nopass', 'c', 'c', 'quit']
+    result = sp.run([DEBUGGER, *(arg for cmd in commands for arg in ('-e', cmd))],
+                    capture_output=True, text=True, timeout=15)
+    out = result.stdout
+    assert 'pending=0 live=3 dropped=0' in out and 'count=2 bytes=3' in out, out
+    assert 'count=1 bytes=4' in out and '#3 sw ' not in out and '#4 sw ' not in out, out
+    assert out.count('stopped by signal 19') == 1 and 'exited with code 0' in out, out
+    print(f'PASS: {bits}-bit shared return, worker exit and application SIGSTOP')
+
+
 with tempfile.TemporaryDirectory() as tmp:
     exercise(Path(tmp), 64)
     exercise(Path(tmp), 32)
+    concurrent(Path(tmp), 64)
+    concurrent(Path(tmp), 32)

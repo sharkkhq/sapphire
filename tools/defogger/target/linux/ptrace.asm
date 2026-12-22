@@ -115,6 +115,13 @@ if_arch x86_64
         stack_max 376
         stack_net 0
     end
+    contract _own_stop
+        inputs rdi, rsi
+        outputs rax
+        clobbers abi.volatile_gp, flags
+        stack_max 48
+        stack_net 0
+    end
     contract stop_all_other_threads
         inputs    rdi, rsi
         outputs   none
@@ -844,6 +851,31 @@ if_arch x86_64
         pop rbx
         ret
 
+    // A TRACEME peer can reach INT3 before our tgkill is delivered. Its
+    // delayed SIGSTOP must be recognized by sender even after resumption.
+    _own_stop:
+        push rbx
+        mov rbx, rsi
+        mov esi, edi
+        mov edi, pt.PTRACE_GETSIGINFO
+        xor edx, edx
+        mov rcx, rbx
+        call psys.ptrace
+        test rax, rax
+        js .other
+        cmp dword [rbx + pt.SIGINFO_CODE], pt.SI_TKILL
+        jne .other
+        call linux.getpid
+        cmp dword [rbx + pt.SIGINFO_SENDER_PID], eax
+        sete al
+        movzx eax, al
+        pop rbx
+        ret
+    .other:
+        xor eax, eax
+        pop rbx
+        ret
+
     // stop_all_other_threads(ctx=rdi, stopped_tid=rsi)
     // All-stop: sends PTRACE_INTERRUPT (falling back to tgkill SIGSTOP for TRACEME) to every other RUNNING thread.
     stop_all_other_threads:
@@ -947,7 +979,13 @@ if_arch x86_64
         cmp dword [rbx + kapi.TargetCtx.attached], 0
         jne .sao_save
         cmp eax, pt.SIGSTOP
-        je .sao_nosig
+        jne .sao_save
+        mov edi, dword [r15 + kapi.ThreadEntry.tid]
+        lea rsi, [rsp + 16]
+        call _own_stop
+        test eax, eax
+        jnz .sao_nosig
+        mov eax, pt.SIGSTOP
     .sao_save:
         mov dword [r15 + kapi.ThreadEntry.pending_sig], eax
         jmp .sao_regs
@@ -1949,6 +1987,16 @@ if_arch x86_64
         jmp .out
 
     .other_sig:
+        cmp r13d, pt.SIGSTOP
+        jne .signal_policy
+        cmp dword [rbx + kapi.TargetCtx.attached], 0
+        jne .signal_policy
+        mov edi, r14d
+        lea rsi, [rsp + 16]
+        call _own_stop
+        test eax, eax
+        jnz .resume_tid_cont
+    .signal_policy:
         // Silent pass-through policy (e.g. Wine SEH signals): deliver to guest without stopping
         mov rcx, qword [rbx + kapi.TargetCtx.sig_policy]
         test rcx, rcx
