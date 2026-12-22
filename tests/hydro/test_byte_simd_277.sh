@@ -72,11 +72,22 @@ function check_lanes(): u64
     return 42
 end
 
+noinline function pass_u8x16(v: u8x16): u32
+    return movemask(v)
+end
+
+noinline function pass_u8x32(prefix: u64, v: u8x32, suffix: u64): u64
+    return prefix + (movemask(v) as u64) + suffix
+end
+
 export function test_all(): u64
     local z16: u8x16 = u8x16(0)
     local n16: u8x16 = u8x16(0x80)
+    local mask16: u32 = movemask(n16)
+    if mask16 ~= 0xffff then return 19 end
     if movemask(z16) ~= 0 then return 1 end
     if movemask(n16) ~= 0xffff then return 2 end
+    if pass_u8x16(n16) ~= (0xffff as u32) then return 17 end
 
     local table16: u8x16 = u8x16(
         1, 2, 3, 4, 5, 6, 7, 8,
@@ -110,7 +121,9 @@ export function test_all(): u64
         0, 0x80, 0, 0x80, 0, 0x80, 0, 0x80,
         0x80, 0, 0x80, 0, 0x80, 0, 0x80, 0,
         0, 0x80, 0, 0x80, 0, 0x80, 0, 0x80)
-    if movemask(high32) ~= 0xaa55aa55 then return 8 end
+    local mask32: u32 = movemask(high32)
+    if mask32 ~= 0xaa55aa55 then return 8 end
+    if pass_u8x32(10, high32, 20) ~= 0xaa55aa73 then return 18 end
     local zero_high32: u8x32 = shuffle(high32, u8x32(0x80))
     if movemask(zero_high32) ~= 0 then return 9 end
     if movemask(tbl(table32, index32)) ~= 0 then return 10 end
@@ -152,18 +165,57 @@ grep -q 'tbl v0.16b' "$TMP/a.asm"
 grep -q 'usra v0.2d, v0.2d, 28' "$TMP/a.asm"
 "$KY" check --profile strict --target sysv_x64,aapcs64 "$TMP/x.asm"
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
-    "$KY" check --contracts --target "$abi" "$TMP/x.asm" >/dev/null
+    "$KY" check --contracts --check-unemitted --json --target "$abi" "$TMP/x.asm" > "$TMP/contracts-$abi.json"
+    python3 - "$TMP/contracts-$abi.json" <<'PY'
+import json, sys
+result = json.load(open(sys.argv[1]))
+summary = result["summary"]
+assert summary["proven"] > 0, summary
+assert summary["violated"] == 0, summary
+PY
 done
 
-for bad in \
-    'region text function f(): u8x16 local a: u8x16 = u8x16(0); return a + a end end' \
-    'region text function f(a: u8x16, b: u8x16): bool return a == b end end'; do
-    printf '%s\n' "$bad" > "$TMP/negative.hydro"
-    if "$HYDRO_X64" check "$TMP/negative.hydro" >/dev/null 2>&1; then
-        echo 'FAIL: unsupported byte-vector arithmetic/equality accepted' >&2
+check_negative() {
+    local name="$1" code="$2"
+    printf '%s\n' "$code" > "$TMP/negative-$name.hydro"
+    if "$HYDRO_X64" check "$TMP/negative-$name.hydro" >/dev/null 2>&1; then
+        echo "FAIL: unsupported byte-vector form '$name' accepted" >&2
         exit 1
     fi
-done
+}
+
+check_negative unary_neg 'region text function f(a: u8x16): u8x16 return -a end end'
+check_negative unary_not 'region text function f(a: u8x16): u8x16 return ~a end end'
+check_negative binary_add 'region text function f(a: u8x16): u8x16 return a + a end end'
+check_negative vector_eq 'region text function f(a: u8x16): bool return a == a end end'
+check_negative compound 'region text function f(a: u8x16): u8x16 a += a; return a end end'
+check_negative swizzle 'region text function f(a: u8x16): u8 return a.x end end'
+check_negative dot 'region text function f(a: u8x16): u8 return dot(a, a) end end'
+check_negative min 'region text function f(a: u8x16): u8x16 return min(a, a) end end'
+check_negative max 'region text function f(a: u8x16): u8x16 return max(a, a) end end'
+check_negative clamp 'region text function f(a: u8x16): u8x16 return clamp(a, 0, 1) end end'
+check_negative ret32 'region text function f(): u8x32 return u8x32(0) end end'
+check_negative ret2_32 'region text function f(): (u64, u8x32) return 1, u8x32(0) end end'
+check_negative fnptr_ret32 'type F = function(): u8x32; region text function f(p: F): u8x32 return p() end end'
+check_negative defer_ret32 'region text function f(): u8x32 defer local x: u64 = 1 end; return u8x32(0) end end'
+cat > "$TMP/import_ret32.asm" <<'EOF'
+// hydro: function bad(): u8x32
+contract bad
+    inputs none
+    outputs abi.ret0, abi.ret1
+    clobbers abi.volatile, flags
+    stack_net 0
+end
+region text
+bad:
+    ret
+end
+EOF
+printf '%s\n' 'import "import_ret32.asm" as m' 'region text function f(): u8x32 return m.bad() end end' > "$TMP/negative-import.hydro"
+if "$HYDRO_X64" check -I "$TMP" "$TMP/negative-import.hydro" >/dev/null 2>&1; then
+    echo 'FAIL: imported u8x32 by-value return accepted' >&2
+    exit 1
+fi
 
 cat > "$TMP/wrap.asm" <<'EOF'
 import "std/host_exe.asm" as host
@@ -188,7 +240,15 @@ for target in sysv_x64 aapcs64; do
 done
 
 set +e
-run_x64 "$TMP/run_sysv_x64"
+if [ "$HOST_ARCH" != "x86_64" ]; then
+    qemu-x86_64 -cpu max "$TMP/run_sysv_x64"
+else
+    if command -v qemu-x86_64 >/dev/null 2>&1 && ! grep -qiE '(^| )avx2( |$)' /proc/cpuinfo; then
+        qemu-x86_64 -cpu max "$TMP/run_sysv_x64"
+    else
+        "$TMP/run_sysv_x64"
+    fi
+fi
 XRC=$?
 set -e
 [ "$XRC" -eq 42 ] || { echo "FAIL: x64 returned $XRC" >&2; exit 1; }
