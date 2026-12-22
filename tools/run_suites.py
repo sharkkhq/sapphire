@@ -110,6 +110,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-i386-elf", "bash tests/test_elf32_obj.sh && bash tests/test_i386_reloc.sh", 0.7),
         Suite("test-i386-coff", "bash tests/test_coff32_obj.sh && bash tests/test_stdcall_i386.sh", 1.0),
         Suite("test-i386-interop", "bash tests/test_export_i386.sh && bash tests/test_i386_interop.sh", 0.7),
+        Suite("test-i386-defogger", "bash tests/defogger/test_issue283.sh && python3 tests/defogger/test_sapphire_pe32.py", 1.0),
         Suite("test-std", "bash tests/test_std.sh", 2.2),
         Suite("test-std-linux-fs", "bash tests/test_std_linux_fs.sh", 1.5),
         Suite("test-std-os-fs-ext", "bash tests/test_std_os_fs_ext.sh", 2.0),

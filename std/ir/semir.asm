@@ -9,6 +9,10 @@ module_version 1, 0, 0
 // Architecture & ABI Identifiers
 // ============================================================================
 
+// Expose these IDs as scalar constants to Hydro as well as enum members.
+ARCH_I386 = 7
+ABI_WIN32 = 7
+
 enum ArchId
 	NONE       = 0
 	X86_64     = 1
@@ -17,6 +21,7 @@ enum ArchId
 	AMD_RDNA2  = 4
 	AMD_RDNA3  = 5
 	SPIRV      = 6
+	X86_32     = ARCH_I386
 end
 
 enum AbiId
@@ -27,6 +32,8 @@ enum AbiId
 	AAPCS64    = 4
 	WIN64_A64  = 5
 	DARWIN_A64 = 6
+	WIN32_X86  = ABI_WIN32
+	SYSV_X86   = 8
 end
 
 // ============================================================================
@@ -100,6 +107,8 @@ MEM_READ      = 1
 MEM_WRITE     = 2
 MEM_STACK_REL = 4
 MEM_PC_REL    = 8
+MEM_POST_IDX  = 16
+MEM_ABS       = 32
 
 // DecInsn.gpu_flags bit flags
 GPUF_SY        = 1
@@ -164,6 +173,7 @@ enum IrOp
 	TEX         = 45
 	ATOMIC      = 46
 	UNKNOWN     = 47
+	UNSUPPORTED = 48
 end
 
 // IrInsn.flags bit flags
@@ -346,6 +356,12 @@ _x64_win64_roles:
 	byte RegRole.ARG2, RegRole.ARG3, RegRole.T0,   RegRole.T1
 	byte RegRole.S3,   RegRole.S4,   RegRole.S5,   RegRole.T2
 
+	// i386 C arguments are stack-resident. ECX/EDX reads are not evidence of
+	// incoming arguments. EBP can be used as the frame pointer.
+_i386_roles:
+	byte RegRole.RET0, RegRole.T0, RegRole.RET1, RegRole.S0
+	byte RegRole.SP, RegRole.FP, RegRole.S3, RegRole.S2
+
 	// AArch64 physical GP index (0..31: x0..x30, 31=sp/xzr)
 _a64_roles:
 	byte RegRole.ARG0, RegRole.ARG1, RegRole.ARG2, RegRole.ARG3
@@ -392,6 +408,12 @@ reg_to_role:
 				r0:32 = mem8[t0 + reg]
 				ret
 			end
+		elseif arch == ArchId.X86_32 then
+			if reg <u 8 then
+				addr @t0, _i386_roles
+				r0:32 = mem8[t0 + reg]
+				ret
+			end
 		elseif arch == ArchId.AARCH64 then
 			if reg <u 32 then
 				addr @t0, _a64_roles
@@ -422,6 +444,22 @@ is_callee_saved:
 				// SysV/Darwin x64 callee-saved: rbx(3), rbp(5), r12(12), r13(13), r14(14), r15(15)
 				movi @t0, 0xf028
 			end
+			addr @t1, _bit64_tbl
+			t1 = mem64[t1 + reg * 8]
+			t0 &= t1
+			if t0 ~= 0 then
+				r0 = 1
+			else
+				r0 = 0
+			end
+			ret
+		elseif arch == ArchId.X86_32 then
+			if reg >=u 8 then
+				r0 = 0
+				ret
+			end
+			// i386 callee-saved: ebx(3), ebp(5), esi(6), edi(7)
+			movi @t0, 0xe8
 			addr @t1, _bit64_tbl
 			t1 = mem64[t1 + reg * 8]
 			t0 &= t1

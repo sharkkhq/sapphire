@@ -248,21 +248,6 @@ else
 		stack_net 0
 	end
 end
-if_arch x86
-	contract _img_arch_name
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  abi.volatile_gp, flags
-		stack_net 0
-	end
-else
-	contract _img_arch_name
-		inputs    abi.arg0
-		outputs   abi.ret0
-		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
-		stack_net 0
-	end
-end
 contract _load_notes_file
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
@@ -1186,11 +1171,11 @@ _write_file_atomic:
 		ret
 	end
 
-// @hydro-local write_fd_all fd i64 session.hydro 126 0 0 0 8 3
-// @hydro-local write_fd_all ptr const*u8 session.hydro 126 1 2 0 8 7
-// @hydro-local write_fd_all len u64 session.hydro 126 1 1 0 8 7
+// @hydro-local write_fd_all fd i64 session.hydro 126 1 3 0 8 7
+// @hydro-local write_fd_all ptr const*u8 session.hydro 126 1 4 0 8 7
+// @hydro-local write_fd_all len u64 session.hydro 126 1 2 0 8 7
 // @hydro-local write_fd_all off u64 session.hydro 127 1 0 0 8 6
-// @hydro-local write_fd_all n isize session.hydro 129 0 0 8 8 2
+// @hydro-local write_fd_all n isize session.hydro 129 1 1 0 8 6
 // @loc session.hydro:126
 align 4
 write_fd_all:
@@ -1198,36 +1183,35 @@ write_fd_all:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l0: u64, l4: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s2 := a1
-			r_s1 := a2
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			r_s3 := a0
+			r_s4 := a1
+			r_s2 := a2
 			// @loc session.hydro:127
 			r_s0 = 0
 			// @loc session.hydro:128
 			.L13:
-			if r_s0 >=u r_s1 then
+			if r_s0 >=u r_s2 then
 				goto .L14
 			end
 			// @loc session.hydro:129
-			a0 = mem64[stack + frame.l0]
+			a0 := r_s3
 			t0 := r_s0
-			t1 := r_s2
+			t1 := r_s4
 			t0 += t1
 			a1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			t0 -= r_s0
 			a2 := t0
 			invoke osfs.write
 			t0 := r0
-			mem64[stack + frame.l4] = t0
+			r_s1 := t0
 			// @loc session.hydro:130
-			if t0 <s 0 then
+			if r_s1 <s 0 then
 				// @loc session.hydro:131
-				t0 = mem64[stack + frame.l4]
-				movi @t1, 18446744073709551612
-				if t0 == t1 then
+				movi @t0, 18446744073709551612
+				if r_s1 == t0 then
 					goto .L13
 				end
 				// @loc session.hydro:132
@@ -1235,13 +1219,12 @@ write_fd_all:
 				goto .L12
 			end
 			// @loc session.hydro:134
-			t0 = mem64[stack + frame.l4]
-			if t0 == 0 then
+			if r_s1 == 0 then
 				r0 = 0
 				goto .L12
 			end
 			// @loc session.hydro:135
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
@@ -1535,13 +1518,13 @@ _parse_arch_name:
 				goto .L27
 			end
 			.L28:
-			r0 = 2
+			r0 = 7
 			goto .L24
 			.L27:
 			// @loc session.hydro:187
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_720
+			addr @t0, _hstr_721
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1550,7 +1533,7 @@ _parse_arch_name:
 			end
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_729
+			addr @t0, _hstr_730
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1559,7 +1542,7 @@ _parse_arch_name:
 			end
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_739
+			addr @t0, _hstr_740
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1567,13 +1550,13 @@ _parse_arch_name:
 				goto .L29
 			end
 			.L30:
-			r0 = 3
+			r0 = 2
 			goto .L24
 			.L29:
 			// @loc session.hydro:188
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_753
+			addr @t0, _hstr_754
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1582,7 +1565,16 @@ _parse_arch_name:
 			end
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_762
+			addr @t0, _hstr_763
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L32
+			end
+			a0 := r_s1
+			a1 := r_s0
+			addr @t0, _hstr_773
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1590,13 +1582,13 @@ _parse_arch_name:
 				goto .L31
 			end
 			.L32:
-			r0 = 4
+			r0 = 3
 			goto .L24
 			.L31:
 			// @loc session.hydro:189
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_776
+			addr @t0, _hstr_787
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1605,7 +1597,7 @@ _parse_arch_name:
 			end
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_785
+			addr @t0, _hstr_796
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1613,13 +1605,36 @@ _parse_arch_name:
 				goto .L33
 			end
 			.L34:
-			r0 = 5
+			r0 = 4
 			goto .L24
 			.L33:
 			// @loc session.hydro:190
 			a0 := r_s1
 			a1 := r_s0
-			addr @t0, _hstr_799
+			addr @t0, _hstr_810
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L36
+			end
+			a0 := r_s1
+			a1 := r_s0
+			addr @t0, _hstr_819
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
+				goto .L35
+			end
+			.L36:
+			r0 = 5
+			goto .L24
+			.L35:
+			// @loc session.hydro:191
+			a0 := r_s1
+			a1 := r_s0
+			addr @t0, _hstr_833
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
@@ -1627,15 +1642,15 @@ _parse_arch_name:
 				r0 = 6
 				goto .L24
 			end
-			// @loc session.hydro:191
+			// @loc session.hydro:192
 			r0 = 0
 			.L24:
 		end
 		ret
 	end
 
-// @hydro-local _fmt_name fmt u32 session.hydro 194 2 0 0 4 7
-// @loc session.hydro:194
+// @hydro-local _fmt_name fmt u32 session.hydro 195 2 0 0 4 7
+// @loc session.hydro:195
 align 4
 _fmt_name:
 	do
@@ -1644,57 +1659,57 @@ _fmt_name:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc session.hydro:195
-		if r_s5 == 1 then
-			addr @t0, _hstr_820
-			r0 := t0
-			goto .L35
-		end
 		// @loc session.hydro:196
-		if r_s5 == 2 then
-			addr @t0, _hstr_830
+		if r_s5 == 1 then
+			addr @t0, _hstr_854
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:197
-		if r_s5 == 3 then
-			addr @t0, _hstr_840
+		if r_s5 == 2 then
+			addr @t0, _hstr_864
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:198
-		if r_s5 == 4 then
-			addr @t0, _hstr_850
+		if r_s5 == 3 then
+			addr @t0, _hstr_874
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:199
-		if r_s5 == 5 then
-			addr @t0, _hstr_860
+		if r_s5 == 4 then
+			addr @t0, _hstr_884
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:200
-		if r_s5 == 6 then
-			addr @t0, _hstr_870
+		if r_s5 == 5 then
+			addr @t0, _hstr_894
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:201
-		if r_s5 == 7 then
-			addr @t0, _hstr_880
+		if r_s5 == 6 then
+			addr @t0, _hstr_904
 			r0 := t0
-			goto .L35
+			goto .L37
 		end
 		// @loc session.hydro:202
-		addr @t0, _hstr_886
+		if r_s5 == 7 then
+			addr @t0, _hstr_914
+			r0 := t0
+			goto .L37
+		end
+		// @loc session.hydro:203
+		addr @t0, _hstr_920
 		r0 := t0
-		.L35:
+		.L37:
 		ret
 	end
 
-// @hydro-local _arch_name arch u32 session.hydro 205 2 0 0 4 7
-// @loc session.hydro:205
+// @hydro-local _arch_name arch u32 session.hydro 206 2 0 0 4 7
+// @loc session.hydro:206
 align 4
 _arch_name:
 	do
@@ -1703,151 +1718,129 @@ _arch_name:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc session.hydro:206
-		if r_s5 == 1 then
-			addr @t0, _hstr_901
-			r0 := t0
-			goto .L36
-		end
 		// @loc session.hydro:207
-		if r_s5 == 2 then
-			addr @t0, _hstr_911
+		if r_s5 == 1 then
+			addr @t0, _hstr_935
 			r0 := t0
-			goto .L36
+			goto .L38
 		end
 		// @loc session.hydro:208
-		if r_s5 == 3 then
-			addr @t0, _hstr_921
+		if r_s5 == 7 then
+			addr @t0, _hstr_946
 			r0 := t0
-			goto .L36
+			goto .L38
 		end
 		// @loc session.hydro:209
-		if r_s5 == 4 then
-			addr @t0, _hstr_931
+		if r_s5 == 2 then
+			addr @t0, _hstr_956
 			r0 := t0
-			goto .L36
+			goto .L38
 		end
 		// @loc session.hydro:210
-		if r_s5 == 5 then
-			addr @t0, _hstr_941
+		if r_s5 == 3 then
+			addr @t0, _hstr_966
 			r0 := t0
-			goto .L36
+			goto .L38
 		end
 		// @loc session.hydro:211
-		if r_s5 == 6 then
-			addr @t0, _hstr_951
+		if r_s5 == 4 then
+			addr @t0, _hstr_976
 			r0 := t0
-			goto .L36
+			goto .L38
 		end
 		// @loc session.hydro:212
-		addr @t0, _hstr_957
-		r0 := t0
-		.L36:
-		ret
-	end
-
-// @hydro-local _img_arch_name img const*ldr.BinaryImage session.hydro 215 1 0 0 8 7
-// @loc session.hydro:215
-align 4
-_img_arch_name:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let r0 @ abi.ret0, r1 @ abi.ret1
-		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, align 16
-			r_s0 := a0
-			// @loc session.hydro:216
-			t0 = mem32[r_s0 + 20]
-			if t0 == 7 then
-				addr @t0, _hstr_976
-				r0 := t0
-				goto .L37
-			end
-			// @loc session.hydro:217
-			t0 = mem32[r_s0 + 24]
-			a0 := t0
-			invoke _arch_name
-			.L37:
+		if r_s5 == 5 then
+			addr @t0, _hstr_986
+			r0 := t0
+			goto .L38
 		end
+		// @loc session.hydro:213
+		if r_s5 == 6 then
+			addr @t0, _hstr_996
+			r0 := t0
+			goto .L38
+		end
+		// @loc session.hydro:214
+		addr @t0, _hstr_1002
+		r0 := t0
+		.L38:
 		ret
 	end
 
-// @hydro-local _load_notes_file img *ldr.BinaryImage session.hydro 220 1 1 0 8 7
-// @hydro-local _load_notes_file path const*u8 session.hydro 220 1 0 0 8 7
-// @hydro-local _load_notes_file n_addr i64 session.hydro 222 0 0 0 8 2
-// @hydro-local _load_notes_file n_len u64 session.hydro 222 1 0 0 8 6
-// @hydro-local _load_notes_file ok bool session.hydro 224 1 1 0 1 6
-// @loc session.hydro:220
+// @hydro-local _load_notes_file img *ldr.BinaryImage session.hydro 217 1 2 0 8 7
+// @hydro-local _load_notes_file path const*u8 session.hydro 217 1 0 0 8 7
+// @hydro-local _load_notes_file n_addr i64 session.hydro 219 1 0 0 8 6
+// @hydro-local _load_notes_file n_len u64 session.hydro 219 1 1 0 8 6
+// @hydro-local _load_notes_file ok bool session.hydro 221 1 2 0 1 6
+// @loc session.hydro:217
 align 4
 _load_notes_file:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
-			r_s1 := a0
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			r_s2 := a0
 			r_s0 := a1
-			// @loc session.hydro:221
+			// @loc session.hydro:218
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L40
+				goto .L41
 			end
 			t0 = mem8[r_s0]
 			if t0 ~= 0 then
-				goto .L39
+				goto .L40
 			end
-			.L40:
+			.L41:
 			r0 = 0
-			goto .L38
-			.L39:
-			// @loc session.hydro:222
+			goto .L39
+			.L40:
+			// @loc session.hydro:219
 			a0 := r_s0
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l2] = r0
-			r_s0 := r1
-			// @loc session.hydro:223
-			t0 = mem64[stack + frame.l2]
-			if t0 <=s 0 then
+			r_s0 := r0
+			r_s1 := r1
+			// @loc session.hydro:220
+			if r_s0 <=s 0 then
+				goto .L43
+			end
+			if r_s1 ~= 0 then
 				goto .L42
 			end
-			if r_s0 ~= 0 then
-				goto .L41
-			end
-			.L42:
+			.L43:
 			r0 = 0
-			goto .L38
-			.L41:
-			// @loc session.hydro:224
-			a0 := r_s1
-			t0 = mem64[stack + frame.l2]
+			goto .L39
+			.L42:
+			// @loc session.hydro:221
+			a0 := r_s2
+			t0 := r_s0
 			a1 := t0
-			a2 := r_s0
+			a2 := r_s1
 			invoke ldr.img_load_notes
 			t0 := r0
-			r_s1 := t0
-			// @loc session.hydro:225
-			t0 = mem64[stack + frame.l2]
-			a0 := t0
+			r_s2 := t0
+			// @loc session.hydro:222
 			t0 := r_s0
+			a0 := t0
+			t0 := r_s1
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:226
-			r0 := r_s1
-			.L38:
+			// @loc session.hydro:223
+			r0 := r_s2
+			.L39:
 		end
 		ret
 	end
 
-// @hydro-local _auto_load_notes img *ldr.BinaryImage session.hydro 229 1 0 0 8 7
-// @hydro-local _auto_load_notes path const*u8 session.hydro 229 1 1 0 8 7
-// @hydro-local _auto_load_notes np wb.DynBuf session.hydro 230 0 0 0 24 2
-// @hydro-local _auto_load_notes base_len u64 session.hydro 233 1 1 0 8 6
-// @loc session.hydro:229
+// @hydro-local _auto_load_notes img *ldr.BinaryImage session.hydro 226 1 0 0 8 7
+// @hydro-local _auto_load_notes path const*u8 session.hydro 226 1 1 0 8 7
+// @hydro-local _auto_load_notes np wb.DynBuf session.hydro 227 0 0 0 24 2
+// @hydro-local _auto_load_notes base_len u64 session.hydro 230 1 1 0 8 6
+// @loc session.hydro:226
 align 4
 _auto_load_notes:
 	do
@@ -1858,35 +1851,35 @@ _auto_load_notes:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u8[24]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc session.hydro:230
-			// @loc session.hydro:231
+			// @loc session.hydro:227
+			// @loc session.hydro:228
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L44
+				goto .L45
 			end
-			goto .L43
-			.L44:
-			// @loc session.hydro:232
+			goto .L44
+			.L45:
+			// @loc session.hydro:229
 			addr_stack @t0, frame.l2
 			a0 := t0
 			a1 := r_s1
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:233
+			// @loc session.hydro:230
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 8]
 			r_s1 := t0
-			// @loc session.hydro:234
+			// @loc session.hydro:231
 			addr_stack @t0, frame.l2
 			a0 := t0
-			addr @t0, _hstr_1093
+			addr @t0, _hstr_1113
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:235
+			// @loc session.hydro:232
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = 0
@@ -1894,7 +1887,7 @@ _auto_load_notes:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:236
+			// @loc session.hydro:233
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
@@ -1902,22 +1895,22 @@ _auto_load_notes:
 			invoke _load_notes_file
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L45
+				goto .L46
 			end
-			// @loc session.hydro:237
+			// @loc session.hydro:234
 			addr_stack @t0, frame.l2
 			t0 += 8
 			t1 := t0
 			t0 := r_s1
 			mem64[t1] = t0
-			// @loc session.hydro:238
+			// @loc session.hydro:235
 			addr_stack @t0, frame.l2
 			a0 := t0
-			addr @t0, _hstr_1126
+			addr @t0, _hstr_1146
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:239
+			// @loc session.hydro:236
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = 0
@@ -1925,40 +1918,40 @@ _auto_load_notes:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:240
+			// @loc session.hydro:237
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
 			a1 := t0
 			invoke _load_notes_file
 			t0 := r0
-			.L45:
-			// @loc session.hydro:242
+			.L46:
+			// @loc session.hydro:239
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_free
-			.L43:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local sess_open_file sm *SessionMgr session.hydro 246 1 1 0 8 7
-// @hydro-local sess_open_file path const*u8 session.hydro 246 1 3 0 8 7
-// @hydro-local sess_open_file sidecar const*u8 session.hydro 246 1 4 0 8 7
-// @hydro-local sess_open_file force_arch u32 session.hydro 246 0 0 8 4 3
-// @hydro-local sess_open_file force_org u64 session.hydro 246 0 0 16 8 3
-// @hydro-local sess_open_file notes const*u8 session.hydro 246 0 0 24 8 3
-// @hydro-local sess_open_file t0 u64 session.hydro 250 0 0 32 8 2
-// @hydro-local sess_open_file r_addr i64 session.hydro 251 0 0 40 8 2
-// @hydro-local sess_open_file r_len u64 session.hydro 251 1 2 0 8 6
-// @hydro-local sess_open_file base_z *SlotRec session.hydro 255 1 0 0 8 6
-// @hydro-local sess_open_file elem_sz u64 session.hydro 256 0 0 48 8 2
-// @hydro-local sess_open_file base *SlotRec session.hydro 261 1 0 0 8 6
-// @hydro-local sess_open_file sl *SlotRec session.hydro 262 1 0 0 8 6
-// @hydro-local sess_open_file s_addr i64 session.hydro 311 0 0 56 8 2
-// @hydro-local sess_open_file s_len u64 session.hydro 311 1 2 0 8 6
-// @hydro-local sess_open_file t1 u64 session.hydro 323 1 2 0 8 6
-// @loc session.hydro:246
+// @hydro-local sess_open_file sm *SessionMgr session.hydro 243 1 1 0 8 7
+// @hydro-local sess_open_file path const*u8 session.hydro 243 1 4 0 8 7
+// @hydro-local sess_open_file sidecar const*u8 session.hydro 243 0 0 8 8 3
+// @hydro-local sess_open_file force_arch u32 session.hydro 243 0 0 16 4 3
+// @hydro-local sess_open_file force_org u64 session.hydro 243 0 0 24 8 3
+// @hydro-local sess_open_file notes const*u8 session.hydro 243 0 0 32 8 3
+// @hydro-local sess_open_file t0 u64 session.hydro 247 0 0 40 8 2
+// @hydro-local sess_open_file r_addr i64 session.hydro 248 1 2 0 8 6
+// @hydro-local sess_open_file r_len u64 session.hydro 248 1 3 0 8 6
+// @hydro-local sess_open_file base_z *SlotRec session.hydro 252 1 0 0 8 6
+// @hydro-local sess_open_file elem_sz u64 session.hydro 253 0 0 48 8 2
+// @hydro-local sess_open_file base *SlotRec session.hydro 258 1 0 0 8 6
+// @hydro-local sess_open_file sl *SlotRec session.hydro 259 1 0 0 8 6
+// @hydro-local sess_open_file s_addr i64 session.hydro 308 1 2 0 8 6
+// @hydro-local sess_open_file s_len u64 session.hydro 308 1 3 0 8 6
+// @hydro-local sess_open_file t1 u64 session.hydro 320 1 2 0 8 6
+// @loc session.hydro:243
 align 4
 sess_open_file:
 	do
@@ -1976,329 +1969,328 @@ sess_open_file:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l6: u64, l7: u64, l10: u64, l13: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l3: u64, l4: u64, l5: u64, l6: u64, l10: u64), outargs 48, align 16
 			mem64[stack + frame.l4] = t0
 			t0 := t1
 			mem64[stack + frame.l5] = t0
 			r_s1 := a0
-			r_s3 := a1
-			r_s4 := a2
+			r_s4 := a1
+			mem64[stack + frame.l2] = a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:247
-			t0 := r_s3
+			// @loc session.hydro:244
+			t0 := r_s4
 			if t0 == 0 then
+				goto .L49
+			end
+			t0 = mem8[r_s4]
+			if t0 ~= 0 then
 				goto .L48
 			end
-			t0 = mem8[r_s3]
-			if t0 ~= 0 then
-				goto .L47
-			end
-			.L48:
-			r0 = 0
-			goto .L46
-			.L47:
-			// @loc session.hydro:249
-			t0 = mem8[r_s3]
-			if t0 ~= 45 then
-				goto .L49
-			end
-			t0 = mem8[r_s3 + 1]
-			if t0 ~= 0 then
-				goto .L49
-			end
-			r0 = 0
-			goto .L46
 			.L49:
-			// @loc session.hydro:250
+			r0 = 0
+			goto .L47
+			.L48:
+			// @loc session.hydro:246
+			t0 = mem8[r_s4]
+			if t0 ~= 45 then
+				goto .L50
+			end
+			t0 = mem8[r_s4 + 1]
+			if t0 ~= 0 then
+				goto .L50
+			end
+			r0 = 0
+			goto .L47
+			.L50:
+			// @loc session.hydro:247
 			invoke ostime.clock_monotonic_ns
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:251
-			a0 := r_s3
+			// @loc session.hydro:248
+			a0 := r_s4
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l7] = r0
-			r_s2 := r1
-			// @loc session.hydro:252
-			t0 = mem64[stack + frame.l7]
-			if t0 <=s 0 then
+			r_s2 := r0
+			r_s3 := r1
+			// @loc session.hydro:249
+			if r_s2 <=s 0 then
+				goto .L52
+			end
+			if r_s3 ~= 0 then
 				goto .L51
 			end
-			if r_s2 ~= 0 then
-				goto .L50
-			end
-			.L51:
-			// @loc session.hydro:253
+			.L52:
+			// @loc session.hydro:250
 			r0 = 0
-			goto .L46
-			.L50:
-			// @loc session.hydro:255
+			goto .L47
+			.L51:
+			// @loc session.hydro:252
 			t0 = 0
 			r_s0 := t0
-			// @loc session.hydro:256
+			// @loc session.hydro:253
 			t0 = 1
 			t1 = 1176
 			t0 *= t1
 			t1 := r_s0
 			t0 += t1
 			mem64[stack + frame.l10] = t0
-			// @loc session.hydro:257
+			// @loc session.hydro:254
 			t0 := r_s1
 			a0 := t0
 			a1 = mem64[stack + frame.l10]
 			invoke wb.db_ensure
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L52
+				goto .L53
 			end
-			// @loc session.hydro:258
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:255
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:259
+			// @loc session.hydro:256
 			r0 = 0
-			goto .L46
-			.L52:
-			// @loc session.hydro:261
+			goto .L47
+			.L53:
+			// @loc session.hydro:258
 			t0 := r_s1
 			t0 = mem64[t0]
 			r_s0 := t0
-			// @loc session.hydro:262
+			// @loc session.hydro:259
 			t0 = mem64[r_s1 + 24]
 			t1 = 1176
 			t0 *= t1
 			t1 := r_s0
 			t0 += t1
 			r_s0 := t0
-			// @loc session.hydro:263
+			// @loc session.hydro:260
 			t0 = mem64[r_s1 + 32]
 			mem64[r_s0] = t0
-			// @loc session.hydro:264
-			t0 = mem64[stack + frame.l7]
-			mem64[r_s0 + 8] = t0
-			// @loc session.hydro:265
+			// @loc session.hydro:261
 			t0 := r_s2
+			mem64[r_s0 + 8] = t0
+			// @loc session.hydro:262
+			t0 := r_s3
 			mem64[r_s0 + 16] = t0
-			// @loc session.hydro:266
+			// @loc session.hydro:263
 			t0 = 0
 			mem64[r_s0 + 24] = t0
-			// @loc session.hydro:267
+			// @loc session.hydro:264
 			t0 = 0
 			mem64[r_s0 + 32] = t0
-			// @loc session.hydro:268
+			// @loc session.hydro:265
 			t0 = 0
 			mem32[r_s0 + 40] = t0
-			// @loc session.hydro:269
+			// @loc session.hydro:266
 			t0 = 0
 			mem32[r_s0 + 44] = t0
-			// @loc session.hydro:270
+			// @loc session.hydro:267
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L53
+				goto .L54
 			end
-			// @loc session.hydro:271
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:268
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:272
+			// @loc session.hydro:269
 			r0 = 0
-			goto .L46
-			.L53:
-			// @loc session.hydro:274
+			goto .L47
+			.L54:
+			// @loc session.hydro:271
 			t0 := r_s0
 			t0 += 552
 			a0 := t0
 			invoke anal.anal_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L54
+				goto .L55
 			end
-			// @loc session.hydro:275
+			// @loc session.hydro:272
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_free
-			// @loc session.hydro:276
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:273
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:277
+			// @loc session.hydro:274
 			r0 = 0
-			goto .L46
-			.L54:
-			// @loc session.hydro:279
+			goto .L47
+			.L55:
+			// @loc session.hydro:276
 			t0 := r_s0
 			t0 += 704
 			a0 := t0
 			invoke doc.doc_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L55
+				goto .L56
 			end
-			// @loc session.hydro:280
+			// @loc session.hydro:277
 			t0 := r_s0
 			t0 += 552
 			a0 := t0
 			invoke anal.anal_free
-			// @loc session.hydro:281
+			// @loc session.hydro:278
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_free
-			// @loc session.hydro:282
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:279
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:283
+			// @loc session.hydro:280
 			r0 = 0
-			goto .L46
-			.L55:
-			// @loc session.hydro:285
+			goto .L47
+			.L56:
+			// @loc session.hydro:282
 			t0 := r_s0
 			t0 += 760
 			a0 := t0
 			invoke corr.corr_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L56
+				goto .L57
 			end
-			// @loc session.hydro:286
+			// @loc session.hydro:283
 			t0 := r_s0
 			t0 += 704
 			a0 := t0
 			invoke doc.doc_free
-			// @loc session.hydro:287
+			// @loc session.hydro:284
 			t0 := r_s0
 			t0 += 552
 			a0 := t0
 			invoke anal.anal_free
-			// @loc session.hydro:288
+			// @loc session.hydro:285
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_free
-			// @loc session.hydro:289
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:286
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:290
+			// @loc session.hydro:287
 			r0 = 0
-			goto .L46
-			.L56:
-			// @loc session.hydro:292
+			goto .L47
+			.L57:
+			// @loc session.hydro:289
 			t0 := r_s0
 			t0 += 944
 			a0 := t0
 			invoke rw.rw_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L57
+				goto .L58
 			end
-			// @loc session.hydro:293
+			// @loc session.hydro:290
 			t0 := r_s0
 			t0 += 760
 			a0 := t0
 			invoke corr.corr_free
-			// @loc session.hydro:294
+			// @loc session.hydro:291
 			t0 := r_s0
 			t0 += 704
 			a0 := t0
 			invoke doc.doc_free
-			// @loc session.hydro:295
+			// @loc session.hydro:292
 			t0 := r_s0
 			t0 += 552
 			a0 := t0
 			invoke anal.anal_free
-			// @loc session.hydro:296
+			// @loc session.hydro:293
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_free
-			// @loc session.hydro:297
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:294
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:298
+			// @loc session.hydro:295
 			r0 = 0
-			goto .L46
-			.L57:
-			// @loc session.hydro:300
+			goto .L47
+			.L58:
+			// @loc session.hydro:297
 			t0 := r_s0
 			t0 += 1088
 			a0 := t0
 			invoke tdec.treg_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L58
+				goto .L59
 			end
-			// @loc session.hydro:301
+			// @loc session.hydro:298
 			t0 := r_s0
 			t0 += 944
 			a0 := t0
 			invoke rw.rw_free
-			// @loc session.hydro:302
+			// @loc session.hydro:299
 			t0 := r_s0
 			t0 += 760
 			a0 := t0
 			invoke corr.corr_free
-			// @loc session.hydro:303
+			// @loc session.hydro:300
 			t0 := r_s0
 			t0 += 704
 			a0 := t0
 			invoke doc.doc_free
-			// @loc session.hydro:304
+			// @loc session.hydro:301
 			t0 := r_s0
 			t0 += 552
 			a0 := t0
 			invoke anal.anal_free
-			// @loc session.hydro:305
+			// @loc session.hydro:302
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			invoke ldr.img_free
-			// @loc session.hydro:306
-			t0 = mem64[stack + frame.l7]
-			a0 := t0
+			// @loc session.hydro:303
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:307
+			// @loc session.hydro:304
 			r0 = 0
-			goto .L46
-			.L58:
-			// @loc session.hydro:309
+			goto .L47
+			.L59:
+			// @loc session.hydro:306
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
-			t0 = mem64[stack + frame.l7]
+			t0 := r_s2
 			a1 := t0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 = mem64[stack + frame.l3]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -2317,72 +2309,72 @@ sess_open_file:
 			end
 			invoke ldr.img_load_bytes
 			t0 := r0
-			// @loc session.hydro:310
-			t0 := r_s4
+			// @loc session.hydro:307
+			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L59
+				goto .L60
 			end
-			t0 = mem8[r_s4]
+			t0 = mem64[stack + frame.l2]
+			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L59
+				goto .L60
 			end
-			// @loc session.hydro:311
-			a0 := r_s4
+			// @loc session.hydro:308
+			a0 = mem64[stack + frame.l2]
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l13] = r0
-			r_s2 := r1
-			// @loc session.hydro:312
-			t0 = mem64[stack + frame.l13]
-			if t0 <=s 0 then
-				goto .L60
+			r_s2 := r0
+			r_s3 := r1
+			// @loc session.hydro:309
+			if r_s2 <=s 0 then
+				goto .L61
 			end
-			if r_s2 <=u 0 then
-				goto .L60
+			if r_s3 <=u 0 then
+				goto .L61
 			end
-			// @loc session.hydro:313
-			t0 = mem64[stack + frame.l13]
-			mem64[r_s0 + 24] = t0
-			// @loc session.hydro:314
+			// @loc session.hydro:310
 			t0 := r_s2
+			mem64[r_s0 + 24] = t0
+			// @loc session.hydro:311
+			t0 := r_s3
 			mem64[r_s0 + 32] = t0
+			// @loc session.hydro:312
+			t0 := r_s0
+			t0 += 48
+			a0 := t0
+			t0 := r_s2
+			a1 := t0
+			a2 := r_s3
+			invoke ldr.img_load_sidecar
+			t0 := r0
+			.L61:
+			.L60:
 			// @loc session.hydro:315
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
-			t0 = mem64[stack + frame.l13]
-			a1 := t0
-			a2 := r_s2
-			invoke ldr.img_load_sidecar
-			t0 := r0
-			.L60:
-			.L59:
-			// @loc session.hydro:318
-			t0 := r_s0
-			t0 += 48
-			a0 := t0
-			a1 := r_s3
+			a1 := r_s4
 			invoke _auto_load_notes
-			// @loc session.hydro:319
+			// @loc session.hydro:316
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
-				goto .L61
+				goto .L62
 			end
 			t0 = mem64[stack + frame.l5]
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L61
+				goto .L62
 			end
-			// @loc session.hydro:320
+			// @loc session.hydro:317
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
 			a1 = mem64[stack + frame.l5]
 			invoke _load_notes_file
 			t0 := r0
-			.L61:
-			// @loc session.hydro:322
+			.L62:
+			// @loc session.hydro:319
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -2390,11 +2382,11 @@ sess_open_file:
 			t0 += 552
 			a1 := t0
 			invoke anal.analyze_image
-			// @loc session.hydro:323
+			// @loc session.hydro:320
 			invoke ostime.clock_monotonic_ns
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:324
+			// @loc session.hydro:321
 			t0 := r_s0
 			t0 += 552
 			t0 += 144
@@ -2404,7 +2396,7 @@ sess_open_file:
 			t0 -= t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:325
+			// @loc session.hydro:322
 			t0 := r_s1
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -2414,44 +2406,44 @@ sess_open_file:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:326
+			// @loc session.hydro:323
 			t0 = mem64[r_s1 + 24]
 			t0 += 1
 			mem64[r_s1 + 24] = t0
-			// @loc session.hydro:327
+			// @loc session.hydro:324
 			t0 = mem64[r_s1 + 32]
 			t0 += 1
 			mem64[r_s1 + 32] = t0
-			// @loc session.hydro:328
+			// @loc session.hydro:325
 			t0 = mem64[r_s0]
 			r0 := t0
-			.L46:
+			.L47:
 		end
 		ret
 	end
 
-// @hydro-local _resolve_target sl const*SlotRec session.hydro 332 1 4 0 8 7
-// @hydro-local _resolve_target target const*u8 session.hydro 332 1 1 0 8 7
-// @hydro-local _resolve_target tlen u64 session.hydro 332 1 2 0 8 7
-// @hydro-local _resolve_target f0 *anal.FuncRec session.hydro 335 1 0 0 8 6
-// @hydro-local _resolve_target i u64 session.hydro 342 1 0 0 8 6
-// @hydro-local _resolve_target delim u64 session.hydro 343 1 3 0 8 6
-// @hydro-local _resolve_target rok bool session.hydro 353 1 0 0 1 6
-// @hydro-local _resolve_target rva u64 session.hydro 353 0 0 8 8 2
-// @hydro-local _resolve_target sok2 bool session.hydro 356 1 0 0 1 6
-// @hydro-local _resolve_target sidx2 u64 session.hydro 356 1 3 0 8 6
-// @hydro-local _resolve_target sym2 *ldr.ImgSymbol session.hydro 358 1 0 0 8 6
-// @hydro-local _resolve_target sok bool session.hydro 367 1 0 0 1 6
-// @hydro-local _resolve_target sidx u64 session.hydro 367 1 3 0 8 6
-// @hydro-local _resolve_target sym *ldr.ImgSymbol session.hydro 369 1 0 0 8 6
-// @hydro-local _resolve_target hbuf [20]u8 session.hydro 374 0 0 16 20 2
-// @hydro-local _resolve_target n u64 session.hydro 377 1 3 0 8 6
-// @hydro-local _resolve_target i u64 session.hydro 379 1 0 0 8 6
-// @hydro-local _resolve_target pok bool session.hydro 384 1 0 0 1 6
-// @hydro-local _resolve_target pva u64 session.hydro 384 1 3 0 8 6
-// @hydro-local _resolve_target pok bool session.hydro 388 1 0 0 1 6
-// @hydro-local _resolve_target pva u64 session.hydro 388 1 1 0 8 6
-// @loc session.hydro:332
+// @hydro-local _resolve_target sl const*SlotRec session.hydro 329 1 4 0 8 7
+// @hydro-local _resolve_target target const*u8 session.hydro 329 1 1 0 8 7
+// @hydro-local _resolve_target tlen u64 session.hydro 329 1 2 0 8 7
+// @hydro-local _resolve_target f0 *anal.FuncRec session.hydro 332 1 0 0 8 6
+// @hydro-local _resolve_target i u64 session.hydro 339 1 0 0 8 6
+// @hydro-local _resolve_target delim u64 session.hydro 340 1 3 0 8 6
+// @hydro-local _resolve_target rok bool session.hydro 350 1 0 0 1 6
+// @hydro-local _resolve_target rva u64 session.hydro 350 0 0 8 8 2
+// @hydro-local _resolve_target sok2 bool session.hydro 353 1 0 0 1 6
+// @hydro-local _resolve_target sidx2 u64 session.hydro 353 1 3 0 8 6
+// @hydro-local _resolve_target sym2 *ldr.ImgSymbol session.hydro 355 1 0 0 8 6
+// @hydro-local _resolve_target sok bool session.hydro 364 1 0 0 1 6
+// @hydro-local _resolve_target sidx u64 session.hydro 364 1 3 0 8 6
+// @hydro-local _resolve_target sym *ldr.ImgSymbol session.hydro 366 1 0 0 8 6
+// @hydro-local _resolve_target hbuf [20]u8 session.hydro 371 0 0 16 20 2
+// @hydro-local _resolve_target n u64 session.hydro 374 1 3 0 8 6
+// @hydro-local _resolve_target i u64 session.hydro 376 1 0 0 8 6
+// @hydro-local _resolve_target pok bool session.hydro 381 1 0 0 1 6
+// @hydro-local _resolve_target pva u64 session.hydro 381 1 3 0 8 6
+// @hydro-local _resolve_target pok bool session.hydro 385 1 0 0 1 6
+// @hydro-local _resolve_target pva u64 session.hydro 385 1 1 0 8 6
+// @loc session.hydro:329
 align 4
 _resolve_target:
 	do
@@ -2463,14 +2455,14 @@ _resolve_target:
 			r_s4 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc session.hydro:333
+			// @loc session.hydro:330
 			if r_s2 == 0 then
-				// @loc session.hydro:334
+				// @loc session.hydro:331
 				t0 := r_s4
 				t0 += 552
 				t0 = mem64[t0 + 56]
 				if t0 >u 0 then
-					// @loc session.hydro:335
+					// @loc session.hydro:332
 					t0 := r_s4
 					t0 += 552
 					a0 := t0
@@ -2478,15 +2470,15 @@ _resolve_target:
 					invoke anal.anal_func_at
 					t0 := r0
 					r_s0 := t0
-					// @loc session.hydro:336
+					// @loc session.hydro:333
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L62
+					goto .L63
 				end
-				// @loc session.hydro:338
+				// @loc session.hydro:335
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
@@ -2494,59 +2486,59 @@ _resolve_target:
 				t0 = mem64[t0 + 32]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L62
-			end
-			// @loc session.hydro:341
-			if r_s2 <u 1 then
 				goto .L63
+			end
+			// @loc session.hydro:338
+			if r_s2 <u 1 then
+				goto .L64
 			end
 			t0 = mem8[r_s1]
 			if t0 ~= 64 then
-				goto .L63
+				goto .L64
+			end
+			// @loc session.hydro:339
+			r_s0 = 0
+			// @loc session.hydro:340
+			r_s3 := r_s2
+			// @loc session.hydro:341
+			.L65:
+			if r_s0 >=u r_s2 then
+				goto .L66
 			end
 			// @loc session.hydro:342
-			r_s0 = 0
-			// @loc session.hydro:343
-			r_s3 := r_s2
-			// @loc session.hydro:344
-			.L64:
-			if r_s0 >=u r_s2 then
-				goto .L65
-			end
-			// @loc session.hydro:345
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 43 then
-				goto .L67
+				goto .L68
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 33 then
-				goto .L66
+				goto .L67
 			end
+			.L68:
+			// @loc session.hydro:343
+			r_s3 := r_s0
+			// @loc session.hydro:344
+			goto .L66
 			.L67:
 			// @loc session.hydro:346
-			r_s3 := r_s0
-			// @loc session.hydro:347
-			goto .L65
-			.L66:
-			// @loc session.hydro:349
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L64
-			.L65:
-			// @loc session.hydro:351
+			goto .L65
+			.L66:
+			// @loc session.hydro:348
 			if r_s3 <u r_s2 then
-				// @loc session.hydro:352
+				// @loc session.hydro:349
 				t0 = mem8[r_s1 + r_s3]
 				if t0 ~= 43 then
-					goto .L68
+					goto .L69
 				end
 				t0 := r_s3
 				t0 += 1
 				if t0 >=u r_s2 then
-					goto .L68
+					goto .L69
 				end
-				// @loc session.hydro:353
+				// @loc session.hydro:350
 				t0 := r_s3
 				t0 += 1
 				t1 := r_s1
@@ -2559,7 +2551,7 @@ _resolve_target:
 				invoke wb.parse_u64_hex_or_dec
 				r_s0 := r0
 				mem64[stack + frame.l7] = r1
-				// @loc session.hydro:354
+				// @loc session.hydro:351
 				if r_s0 ~= 0 then
 					t0 = 1
 					mem64[stack + frame.e0] = t0
@@ -2570,21 +2562,21 @@ _resolve_target:
 					t0 += t1
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L62
+					goto .L63
 				end
-				goto .L69
-				.L68:
-				// @loc session.hydro:355
+				goto .L70
+				.L69:
+				// @loc session.hydro:352
 				t0 = mem8[r_s1 + r_s3]
 				if t0 ~= 33 then
-					goto .L70
+					goto .L71
 				end
 				t0 := r_s3
 				t0 += 1
 				if t0 >=u r_s2 then
-					goto .L70
+					goto .L71
 				end
-				// @loc session.hydro:356
+				// @loc session.hydro:353
 				t0 := r_s4
 				t0 += 48
 				a0 := t0
@@ -2600,9 +2592,9 @@ _resolve_target:
 				invoke ldr.img_find_sym_by_name
 				r_s0 := r0
 				r_s3 := r1
-				// @loc session.hydro:357
+				// @loc session.hydro:354
 				if r_s0 ~= 0 then
-					// @loc session.hydro:358
+					// @loc session.hydro:355
 					t0 := r_s4
 					t0 += 48
 					a0 := t0
@@ -2610,18 +2602,18 @@ _resolve_target:
 					invoke ldr.img_sym_at
 					t0 := r0
 					r_s0 := t0
-					// @loc session.hydro:359
+					// @loc session.hydro:356
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0]
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L62
+					goto .L63
 				end
+				.L71:
 				.L70:
-				.L69:
 			else
-				// @loc session.hydro:363
+				// @loc session.hydro:360
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
@@ -2629,10 +2621,10 @@ _resolve_target:
 				t0 = mem64[t0 + 40]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L62
+				goto .L63
 			end
-			.L63:
-			// @loc session.hydro:367
+			.L64:
+			// @loc session.hydro:364
 			t0 := r_s4
 			t0 += 48
 			a0 := t0
@@ -2641,9 +2633,9 @@ _resolve_target:
 			invoke ldr.img_find_sym_by_name
 			r_s0 := r0
 			r_s3 := r1
-			// @loc session.hydro:368
+			// @loc session.hydro:365
 			if r_s0 ~= 0 then
-				// @loc session.hydro:369
+				// @loc session.hydro:366
 				t0 := r_s4
 				t0 += 48
 				a0 := t0
@@ -2651,36 +2643,36 @@ _resolve_target:
 				invoke ldr.img_sym_at
 				t0 := r0
 				r_s0 := t0
-				// @loc session.hydro:370
+				// @loc session.hydro:367
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s0]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L62
+				goto .L63
 			end
-			// @loc session.hydro:373
+			// @loc session.hydro:370
 			if r_s2 <=u 4 then
-				goto .L71
+				goto .L72
 			end
 			t0 = mem8[r_s1]
 			if t0 ~= 115 then
-				goto .L71
+				goto .L72
 			end
 			t0 = mem8[r_s1 + 1]
 			if t0 ~= 117 then
-				goto .L71
+				goto .L72
 			end
 			t0 = mem8[r_s1 + 2]
 			if t0 ~= 98 then
-				goto .L71
+				goto .L72
 			end
 			t0 = mem8[r_s1 + 3]
 			if t0 ~= 95 then
-				goto .L71
+				goto .L72
 			end
-			// @loc session.hydro:374
-			// @loc session.hydro:375
+			// @loc session.hydro:371
+			// @loc session.hydro:372
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2689,7 +2681,7 @@ _resolve_target:
 			t1 := t0
 			t0 = 48
 			mem8[t1] = t0
-			// @loc session.hydro:376
+			// @loc session.hydro:373
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -2698,22 +2690,22 @@ _resolve_target:
 			t1 := t0
 			t0 = 120
 			mem8[t1] = t0
-			// @loc session.hydro:377
+			// @loc session.hydro:374
 			t0 := r_s2
 			t0 -= 4
 			r_s3 := t0
-			// @loc session.hydro:378
+			// @loc session.hydro:375
 			if r_s3 >u 16 then
 				r_s3 = 16
 			end
-			// @loc session.hydro:379
+			// @loc session.hydro:376
 			r_s0 = 0
-			// @loc session.hydro:380
-			.L72:
+			// @loc session.hydro:377
+			.L73:
 			if r_s0 >=u r_s3 then
-				goto .L73
+				goto .L74
 			end
-			// @loc session.hydro:381
+			// @loc session.hydro:378
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2726,13 +2718,13 @@ _resolve_target:
 			t0 = mem8[r_s1 + t0]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc session.hydro:382
+			// @loc session.hydro:379
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L72
-			.L73:
-			// @loc session.hydro:384
+			goto .L73
+			.L74:
+			// @loc session.hydro:381
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2745,45 +2737,45 @@ _resolve_target:
 			invoke wb.parse_u64_hex_or_dec
 			r_s0 := r0
 			r_s3 := r1
-			// @loc session.hydro:385
+			// @loc session.hydro:382
 			if r_s0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L62
+				goto .L63
 			end
-			.L71:
-			// @loc session.hydro:388
+			.L72:
+			// @loc session.hydro:385
 			a0 := r_s1
 			a1 := r_s2
 			invoke wb.parse_u64_hex_or_dec
 			r_s0 := r0
 			r_s1 := r1
-			// @loc session.hydro:389
+			// @loc session.hydro:386
 			if r_s0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L62
+				goto .L63
 			end
-			// @loc session.hydro:390
+			// @loc session.hydro:387
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L62:
+			.L63:
 		end
 		ret
 	end
 
-// @hydro-local emit_slot_summary_json sl const*SlotRec session.hydro 397 1 1 0 8 7
-// @hydro-local emit_slot_summary_json out *wb.DynBuf session.hydro 397 1 0 0 8 7
-// @loc session.hydro:397
+// @hydro-local emit_slot_summary_json sl const*SlotRec session.hydro 394 1 1 0 8 7
+// @hydro-local emit_slot_summary_json out *wb.DynBuf session.hydro 394 1 0 0 8 7
+// @loc session.hydro:394
 align 4
 emit_slot_summary_json:
 	do
@@ -2794,25 +2786,25 @@ emit_slot_summary_json:
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s1 := a0
 			r_s0 := a1
-			// @loc session.hydro:398
+			// @loc session.hydro:395
 			a0 := r_s0
-			addr @t0, _hstr_2046
+			addr @t0, _hstr_2066
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:399
+			// @loc session.hydro:396
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:400
+			// @loc session.hydro:397
 			a0 := r_s0
-			addr @t0, _hstr_2062
+			addr @t0, _hstr_2082
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:401
+			// @loc session.hydro:398
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2828,13 +2820,13 @@ emit_slot_summary_json:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:402
+			// @loc session.hydro:399
 			a0 := r_s0
-			addr @t0, _hstr_2085
+			addr @t0, _hstr_2105
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:403
+			// @loc session.hydro:400
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -2847,35 +2839,36 @@ emit_slot_summary_json:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:404
+			// @loc session.hydro:401
 			a0 := r_s0
-			addr @t0, _hstr_2104
+			addr @t0, _hstr_2124
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:405
+			// @loc session.hydro:402
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			t0 += 48
+			t0 = mem32[t0 + 24]
 			a0 := t0
-			invoke _img_arch_name
+			invoke _arch_name
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:406
+			// @loc session.hydro:403
 			a0 := r_s0
-			addr @t0, _hstr_2123
+			addr @t0, _hstr_2143
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:407
+			// @loc session.hydro:404
 			t0 := r_s1
 			t0 += 48
-			t0 = mem32[t0 + 52]
-			if t0 ~= 0 then
+			t0 = mem32[t0 + 24]
+			if t0 == 7 then
 				a0 := r_s0
 				a1 = 32
 				invoke wb.db_push_u64
@@ -2886,13 +2879,13 @@ emit_slot_summary_json:
 				invoke wb.db_push_u64
 				t0 := r0
 			end
-			// @loc session.hydro:408
+			// @loc session.hydro:405
 			a0 := r_s0
-			addr @t0, _hstr_2152
+			addr @t0, _hstr_2173
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:409
+			// @loc session.hydro:406
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -2900,25 +2893,25 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:410
+			// @loc session.hydro:407
 			a0 := r_s0
-			addr @t0, _hstr_2169
+			addr @t0, _hstr_2190
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:411
+			// @loc session.hydro:408
 			a0 := r_s0
 			t0 = mem64[r_s1 + 16]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:412
+			// @loc session.hydro:409
 			a0 := r_s0
-			addr @t0, _hstr_2185
+			addr @t0, _hstr_2206
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:413
+			// @loc session.hydro:410
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -2926,13 +2919,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:414
+			// @loc session.hydro:411
 			a0 := r_s0
-			addr @t0, _hstr_2202
+			addr @t0, _hstr_2223
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:415
+			// @loc session.hydro:412
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -2940,13 +2933,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:416
+			// @loc session.hydro:413
 			a0 := r_s0
-			addr @t0, _hstr_2219
+			addr @t0, _hstr_2240
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:417
+			// @loc session.hydro:414
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 552
@@ -2954,13 +2947,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:418
+			// @loc session.hydro:415
 			a0 := r_s0
-			addr @t0, _hstr_2236
+			addr @t0, _hstr_2257
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:419
+			// @loc session.hydro:416
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 552
@@ -2968,13 +2961,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:420
+			// @loc session.hydro:417
 			a0 := r_s0
-			addr @t0, _hstr_2253
+			addr @t0, _hstr_2274
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:421
+			// @loc session.hydro:418
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 552
@@ -2982,13 +2975,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:422
+			// @loc session.hydro:419
 			a0 := r_s0
-			addr @t0, _hstr_2270
+			addr @t0, _hstr_2291
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:423
+			// @loc session.hydro:420
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -2996,36 +2989,36 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:424
+			// @loc session.hydro:421
 			a0 := r_s0
-			addr @t0, _hstr_2287
+			addr @t0, _hstr_2308
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:425
+			// @loc session.hydro:422
 			t0 := r_s1
 			t0 += 48
 			t0 = mem32[t0 + 48]
 			if t0 ~= 0 then
 				a0 := r_s0
-				addr @t0, _hstr_2302
+				addr @t0, _hstr_2323
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
 				a0 := r_s0
-				addr @t0, _hstr_2313
+				addr @t0, _hstr_2334
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:426
+			// @loc session.hydro:423
 			a0 := r_s0
-			addr @t0, _hstr_2322
+			addr @t0, _hstr_2343
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:427
+			// @loc session.hydro:424
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -3033,13 +3026,13 @@ emit_slot_summary_json:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:428
+			// @loc session.hydro:425
 			a0 := r_s0
-			addr @t0, _hstr_2339
+			addr @t0, _hstr_2360
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:429
+			// @loc session.hydro:426
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -3063,62 +3056,62 @@ emit_slot_summary_json:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:430
+			// @loc session.hydro:427
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			.L74:
+			.L75:
 		end
 		ret
 	end
 
-// @hydro-local emit_inspect_json sl const*SlotRec session.hydro 433 1 1 0 8 7
-// @hydro-local emit_inspect_json kind const*u8 session.hydro 433 0 0 24 8 3
-// @hydro-local emit_inspect_json flt const*u8 session.hydro 433 1 4 0 8 7
-// @hydro-local emit_inspect_json lim_off u64 session.hydro 433 1 2 0 8 7
-// @hydro-local emit_inspect_json out *wb.DynBuf session.hydro 433 1 0 0 8 7
-// @hydro-local emit_inspect_json klen u64 session.hydro 434 0 0 32 8 2
-// @hydro-local emit_inspect_json flen u64 session.hydro 435 0 0 40 8 2
-// @hydro-local emit_inspect_json off u64 session.hydro 436 0 0 48 8 2
-// @hydro-local emit_inspect_json lim u64 session.hydro 437 1 3 0 8 6
-// @hydro-local emit_inspect_json i u64 session.hydro 446 0 0 56 8 2
-// @hydro-local emit_inspect_json em u64 session.hydro 447 0 0 64 8 2
-// @hydro-local emit_inspect_json sec *ldr.ImgSection session.hydro 449 1 2 0 8 6
-// @hydro-local emit_inspect_json i u64 session.hydro 472 0 0 72 8 2
-// @hydro-local emit_inspect_json seen u64 session.hydro 473 0 0 80 8 2
-// @hydro-local emit_inspect_json em u64 session.hydro 474 0 0 88 8 2
-// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 476 1 2 0 8 6
-// @hydro-local emit_inspect_json nm const*u8 session.hydro 477 0 0 96 8 2
-// @hydro-local emit_inspect_json i u64 session.hydro 503 0 0 104 8 2
-// @hydro-local emit_inspect_json seen u64 session.hydro 504 0 0 112 8 2
-// @hydro-local emit_inspect_json em u64 session.hydro 505 0 0 120 8 2
-// @hydro-local emit_inspect_json tmp wb.DynBuf session.hydro 506 0 0 248 24 2
-// @hydro-local emit_inspect_json f *anal.FuncRec session.hydro 509 1 2 0 8 6
-// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 512 0 0 128 8 2
-// @hydro-local emit_inspect_json cmt const*u8 session.hydro 531 1 2 0 8 6
-// @hydro-local emit_inspect_json i u64 session.hydro 551 1 2 0 8 6
-// @hydro-local emit_inspect_json seen u64 session.hydro 552 0 0 136 8 2
-// @hydro-local emit_inspect_json em u64 session.hydro 553 0 0 144 8 2
-// @hydro-local emit_inspect_json st *ldr.ImgString session.hydro 555 0 0 152 8 2
-// @hydro-local emit_inspect_json sptr const*u8 session.hydro 556 0 0 160 8 2
-// @hydro-local emit_inspect_json slen u64 session.hydro 557 0 0 168 8 2
-// @hydro-local emit_inspect_json cap_l u64 session.hydro 564 0 0 176 8 2
-// @hydro-local emit_inspect_json want_kind u32 session.hydro 578 0 0 184 4 2
-// @hydro-local emit_inspect_json label const*u8 session.hydro 579 0 0 192 8 2
-// @hydro-local emit_inspect_json tot u64 session.hydro 585 0 0 200 8 2
-// @hydro-local emit_inspect_json ti u64 session.hydro 586 1 2 0 8 6
-// @hydro-local emit_inspect_json ts *ldr.ImgSymbol session.hydro 588 0 0 208 8 2
-// @hydro-local emit_inspect_json i u64 session.hydro 596 1 2 0 8 6
-// @hydro-local emit_inspect_json seen u64 session.hydro 597 0 0 216 8 2
-// @hydro-local emit_inspect_json em u64 session.hydro 598 0 0 224 8 2
-// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 600 0 0 232 8 2
-// @hydro-local emit_inspect_json nm const*u8 session.hydro 602 0 0 240 8 2
-// @hydro-local emit_inspect_json i u64 session.hydro 626 1 3 0 8 6
-// @hydro-local emit_inspect_json a *ldr.ImgAnnotation session.hydro 628 1 2 0 8 6
-// @loc session.hydro:433
+// @hydro-local emit_inspect_json sl const*SlotRec session.hydro 430 1 1 0 8 7
+// @hydro-local emit_inspect_json kind const*u8 session.hydro 430 0 0 24 8 3
+// @hydro-local emit_inspect_json flt const*u8 session.hydro 430 1 4 0 8 7
+// @hydro-local emit_inspect_json lim_off u64 session.hydro 430 1 2 0 8 7
+// @hydro-local emit_inspect_json out *wb.DynBuf session.hydro 430 1 0 0 8 7
+// @hydro-local emit_inspect_json klen u64 session.hydro 431 0 0 32 8 2
+// @hydro-local emit_inspect_json flen u64 session.hydro 432 0 0 40 8 2
+// @hydro-local emit_inspect_json off u64 session.hydro 433 0 0 48 8 2
+// @hydro-local emit_inspect_json lim u64 session.hydro 434 1 3 0 8 6
+// @hydro-local emit_inspect_json i u64 session.hydro 443 0 0 56 8 2
+// @hydro-local emit_inspect_json em u64 session.hydro 444 0 0 64 8 2
+// @hydro-local emit_inspect_json sec *ldr.ImgSection session.hydro 446 1 2 0 8 6
+// @hydro-local emit_inspect_json i u64 session.hydro 469 0 0 72 8 2
+// @hydro-local emit_inspect_json seen u64 session.hydro 470 0 0 80 8 2
+// @hydro-local emit_inspect_json em u64 session.hydro 471 0 0 88 8 2
+// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 473 1 2 0 8 6
+// @hydro-local emit_inspect_json nm const*u8 session.hydro 474 0 0 96 8 2
+// @hydro-local emit_inspect_json i u64 session.hydro 500 0 0 104 8 2
+// @hydro-local emit_inspect_json seen u64 session.hydro 501 0 0 112 8 2
+// @hydro-local emit_inspect_json em u64 session.hydro 502 0 0 120 8 2
+// @hydro-local emit_inspect_json tmp wb.DynBuf session.hydro 503 0 0 248 24 2
+// @hydro-local emit_inspect_json f *anal.FuncRec session.hydro 506 1 2 0 8 6
+// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 509 0 0 128 8 2
+// @hydro-local emit_inspect_json cmt const*u8 session.hydro 528 1 2 0 8 6
+// @hydro-local emit_inspect_json i u64 session.hydro 548 1 2 0 8 6
+// @hydro-local emit_inspect_json seen u64 session.hydro 549 0 0 136 8 2
+// @hydro-local emit_inspect_json em u64 session.hydro 550 0 0 144 8 2
+// @hydro-local emit_inspect_json st *ldr.ImgString session.hydro 552 0 0 152 8 2
+// @hydro-local emit_inspect_json sptr const*u8 session.hydro 553 0 0 160 8 2
+// @hydro-local emit_inspect_json slen u64 session.hydro 554 0 0 168 8 2
+// @hydro-local emit_inspect_json cap_l u64 session.hydro 561 0 0 176 8 2
+// @hydro-local emit_inspect_json want_kind u32 session.hydro 575 0 0 184 4 2
+// @hydro-local emit_inspect_json label const*u8 session.hydro 576 0 0 192 8 2
+// @hydro-local emit_inspect_json tot u64 session.hydro 582 0 0 200 8 2
+// @hydro-local emit_inspect_json ti u64 session.hydro 583 1 2 0 8 6
+// @hydro-local emit_inspect_json ts *ldr.ImgSymbol session.hydro 585 0 0 208 8 2
+// @hydro-local emit_inspect_json i u64 session.hydro 593 1 2 0 8 6
+// @hydro-local emit_inspect_json seen u64 session.hydro 594 0 0 216 8 2
+// @hydro-local emit_inspect_json em u64 session.hydro 595 0 0 224 8 2
+// @hydro-local emit_inspect_json sym *ldr.ImgSymbol session.hydro 597 0 0 232 8 2
+// @hydro-local emit_inspect_json nm const*u8 session.hydro 599 0 0 240 8 2
+// @hydro-local emit_inspect_json i u64 session.hydro 623 1 3 0 8 6
+// @hydro-local emit_inspect_json a *ldr.ImgAnnotation session.hydro 625 1 2 0 8 6
+// @loc session.hydro:430
 align 4
 emit_inspect_json:
 	do
@@ -3139,82 +3132,82 @@ emit_inspect_json:
 			mem64[stack + frame.l1] = a1
 			r_s4 := a2
 			r_s2 := a3
-			// @loc session.hydro:434
+			// @loc session.hydro:431
 			a0 = mem64[stack + frame.l1]
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc session.hydro:435
+			// @loc session.hydro:432
 			a0 := r_s4
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:436
+			// @loc session.hydro:433
 			t0 := r_s2
 			movi @t1, 4294967295
 			t0 &= t1
 			mem64[stack + frame.l7] = t0
-			// @loc session.hydro:437
+			// @loc session.hydro:434
 			t0 := r_s2
 			t0 >>= 32
 			r_s3 := t0
-			// @loc session.hydro:438
+			// @loc session.hydro:435
 			if r_s3 == 0 then
 				r_s3 = 200
 			end
-			// @loc session.hydro:440
+			// @loc session.hydro:437
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
-				goto .L77
+				goto .L78
 			end
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_2417
+			addr @t0, _hstr_2438
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L76
+				goto .L77
 			end
-			.L77:
-			// @loc session.hydro:441
+			.L78:
+			// @loc session.hydro:438
 			a0 := r_s1
 			a1 := r_s0
 			invoke emit_slot_summary_json
-			// @loc session.hydro:442
-			goto .L75
-			.L76:
-			// @loc session.hydro:444
+			// @loc session.hydro:439
+			goto .L76
+			.L77:
+			// @loc session.hydro:441
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_2435
+			addr @t0, _hstr_2456
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:445
+				// @loc session.hydro:442
 				a0 := r_s0
-				addr @t0, _hstr_2444
+				addr @t0, _hstr_2465
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:446
+				// @loc session.hydro:443
 				t0 = 0
 				mem64[stack + frame.l9] = t0
-				// @loc session.hydro:447
+				// @loc session.hydro:444
 				t0 = 0
 				mem64[stack + frame.l10] = t0
-				// @loc session.hydro:448
-				.L78:
+				// @loc session.hydro:445
+				.L79:
 				t0 := r_s1
 				t0 += 48
 				t0 = mem64[t0 + 80]
 				t1 := t0
 				t0 = mem64[stack + frame.l9]
 				if t0 >=u t1 then
-					goto .L79
+					goto .L80
 				end
-				// @loc session.hydro:449
+				// @loc session.hydro:446
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -3222,7 +3215,7 @@ emit_inspect_json:
 				invoke ldr.img_sec_at
 				t0 := r0
 				r_s2 := t0
-				// @loc session.hydro:450
+				// @loc session.hydro:447
 				t0 = mem64[stack + frame.l10]
 				if t0 >u 0 then
 					a0 := r_s0
@@ -3232,13 +3225,13 @@ emit_inspect_json:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc session.hydro:451
+				// @loc session.hydro:448
 				a0 := r_s0
-				addr @t0, _hstr_2489
+				addr @t0, _hstr_2510
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:452
+				// @loc session.hydro:449
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -3252,95 +3245,95 @@ emit_inspect_json:
 				a0 = mem64[stack + frame.e0]
 				invoke wb.db_push_json_cstr
 				t0 := r0
-				// @loc session.hydro:453
+				// @loc session.hydro:450
 				a0 := r_s0
-				addr @t0, _hstr_2511
+				addr @t0, _hstr_2532
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:454
+				// @loc session.hydro:451
 				a0 := r_s0
 				t0 = mem64[r_s2]
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:455
+				// @loc session.hydro:452
 				a0 := r_s0
-				addr @t0, _hstr_2527
+				addr @t0, _hstr_2548
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:456
+				// @loc session.hydro:453
 				a0 := r_s0
 				t0 = mem64[r_s2 + 16]
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:457
+				// @loc session.hydro:454
 				a0 := r_s0
-				addr @t0, _hstr_2543
+				addr @t0, _hstr_2564
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:458
+				// @loc session.hydro:455
 				a0 := r_s0
 				t0 = mem64[r_s2 + 24]
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:459
+				// @loc session.hydro:456
 				a0 := r_s0
-				addr @t0, _hstr_2559
+				addr @t0, _hstr_2580
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:460
+				// @loc session.hydro:457
 				a0 := r_s0
 				t0 = mem32[r_s2 + 32]
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:461
+				// @loc session.hydro:458
 				a0 := r_s0
 				t0 = 125
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:462
+				// @loc session.hydro:459
 				t0 = mem64[stack + frame.l10]
 				t0 += 1
 				mem64[stack + frame.l10] = t0
-				// @loc session.hydro:463
+				// @loc session.hydro:460
 				t0 = mem64[stack + frame.l9]
 				t0 += 1
 				mem64[stack + frame.l9] = t0
-				goto .L78
-				.L79:
-				// @loc session.hydro:465
-				a0 := r_s0
-				addr @t0, _hstr_2596
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:466
-				goto .L75
-			end
-			// @loc session.hydro:468
-			a0 = mem64[stack + frame.l1]
-			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_2608
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:469
+				goto .L79
+				.L80:
+				// @loc session.hydro:462
 				a0 := r_s0
 				addr @t0, _hstr_2617
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:470
+				// @loc session.hydro:463
+				goto .L76
+			end
+			// @loc session.hydro:465
+			a0 = mem64[stack + frame.l1]
+			a1 = mem64[stack + frame.l5]
+			addr @t0, _hstr_2629
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:466
+				a0 := r_s0
+				addr @t0, _hstr_2638
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:467
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -3348,36 +3341,36 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:471
+				// @loc session.hydro:468
 				a0 := r_s0
-				addr @t0, _hstr_2634
+				addr @t0, _hstr_2655
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:472
+				// @loc session.hydro:469
 				t0 = 0
 				mem64[stack + frame.l12] = t0
-				// @loc session.hydro:473
+				// @loc session.hydro:470
 				t0 = 0
 				mem64[stack + frame.l13] = t0
-				// @loc session.hydro:474
+				// @loc session.hydro:471
 				t0 = 0
 				mem64[stack + frame.l14] = t0
-				// @loc session.hydro:475
-				.L80:
+				// @loc session.hydro:472
+				.L81:
 				t0 := r_s1
 				t0 += 48
 				t0 = mem64[t0 + 112]
 				t1 := t0
 				t0 = mem64[stack + frame.l12]
 				if t0 >=u t1 then
-					goto .L81
+					goto .L82
 				end
 				t0 = mem64[stack + frame.l14]
 				if t0 >=u r_s3 then
-					goto .L81
+					goto .L82
 				end
-				// @loc session.hydro:476
+				// @loc session.hydro:473
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -3385,7 +3378,7 @@ emit_inspect_json:
 				invoke ldr.img_sym_at
 				t0 := r0
 				r_s2 := t0
-				// @loc session.hydro:477
+				// @loc session.hydro:474
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -3394,7 +3387,7 @@ emit_inspect_json:
 				invoke ldr.img_pool_cstr
 				t0 := r0
 				mem64[stack + frame.l16] = t0
-				// @loc session.hydro:478
+				// @loc session.hydro:475
 				mem64[stack + frame.e0] = t0
 				a0 = mem64[stack + frame.l16]
 				invoke wb.cstr_len
@@ -3410,11 +3403,11 @@ emit_inspect_json:
 				invoke wb.span_has_substr_ci
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:479
+					// @loc session.hydro:476
 					t0 = mem64[stack + frame.l13]
 					t1 = mem64[stack + frame.l7]
 					if t0 >=u t1 then
-						// @loc session.hydro:480
+						// @loc session.hydro:477
 						t0 = mem64[stack + frame.l14]
 						if t0 >u 0 then
 							a0 := r_s0
@@ -3424,100 +3417,100 @@ emit_inspect_json:
 							invoke wb.db_push_u8
 							t0 := r0
 						end
-						// @loc session.hydro:481
+						// @loc session.hydro:478
 						a0 := r_s0
-						addr @t0, _hstr_2712
+						addr @t0, _hstr_2733
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:482
+						// @loc session.hydro:479
 						a0 := r_s0
 						a1 = mem64[stack + frame.l16]
 						invoke wb.db_push_json_cstr
 						t0 := r0
-						// @loc session.hydro:483
+						// @loc session.hydro:480
 						a0 := r_s0
-						addr @t0, _hstr_2727
+						addr @t0, _hstr_2748
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:484
+						// @loc session.hydro:481
 						a0 := r_s0
 						t0 = mem64[r_s2]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
-						// @loc session.hydro:485
+						// @loc session.hydro:482
 						a0 := r_s0
-						addr @t0, _hstr_2743
+						addr @t0, _hstr_2764
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:486
+						// @loc session.hydro:483
 						a0 := r_s0
 						t0 = mem64[r_s2 + 8]
 						a1 := t0
 						invoke wb.db_push_u64
 						t0 := r0
-						// @loc session.hydro:487
+						// @loc session.hydro:484
 						a0 := r_s0
-						addr @t0, _hstr_2759
+						addr @t0, _hstr_2780
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:488
+						// @loc session.hydro:485
 						a0 := r_s0
 						t0 = mem32[r_s2 + 20]
 						a1 := t0
 						invoke wb.db_push_u64
 						t0 := r0
-						// @loc session.hydro:489
+						// @loc session.hydro:486
 						a0 := r_s0
 						t0 = 125
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:490
+						// @loc session.hydro:487
 						t0 = mem64[stack + frame.l14]
 						t0 += 1
 						mem64[stack + frame.l14] = t0
 					end
-					// @loc session.hydro:492
+					// @loc session.hydro:489
 					t0 = mem64[stack + frame.l13]
 					t0 += 1
 					mem64[stack + frame.l13] = t0
 				end
-				// @loc session.hydro:494
+				// @loc session.hydro:491
 				t0 = mem64[stack + frame.l12]
 				t0 += 1
 				mem64[stack + frame.l12] = t0
-				goto .L80
-				.L81:
-				// @loc session.hydro:496
-				a0 := r_s0
-				addr @t0, _hstr_2803
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:497
-				goto .L75
-			end
-			// @loc session.hydro:499
-			a0 = mem64[stack + frame.l1]
-			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_2815
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:500
+				goto .L81
+				.L82:
+				// @loc session.hydro:493
 				a0 := r_s0
 				addr @t0, _hstr_2824
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:501
+				// @loc session.hydro:494
+				goto .L76
+			end
+			// @loc session.hydro:496
+			a0 = mem64[stack + frame.l1]
+			a1 = mem64[stack + frame.l5]
+			addr @t0, _hstr_2836
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:497
+				a0 := r_s0
+				addr @t0, _hstr_2845
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:498
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 552
@@ -3525,42 +3518,42 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:502
+				// @loc session.hydro:499
 				a0 := r_s0
-				addr @t0, _hstr_2841
+				addr @t0, _hstr_2862
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:503
+				// @loc session.hydro:500
 				t0 = 0
 				mem64[stack + frame.l17] = t0
-				// @loc session.hydro:504
+				// @loc session.hydro:501
 				t0 = 0
 				mem64[stack + frame.l18] = t0
-				// @loc session.hydro:505
+				// @loc session.hydro:502
 				t0 = 0
 				mem64[stack + frame.l19] = t0
-				// @loc session.hydro:506
-				// @loc session.hydro:507
+				// @loc session.hydro:503
+				// @loc session.hydro:504
 				addr_stack @t0, frame.l20
 				a0 := t0
 				invoke wb.db_init
 				t0 := r0
-				// @loc session.hydro:508
-				.L82:
+				// @loc session.hydro:505
+				.L83:
 				t0 := r_s1
 				t0 += 552
 				t0 = mem64[t0 + 56]
 				t1 := t0
 				t0 = mem64[stack + frame.l17]
 				if t0 >=u t1 then
-					goto .L83
+					goto .L84
 				end
 				t0 = mem64[stack + frame.l19]
 				if t0 >=u r_s3 then
-					goto .L83
+					goto .L84
 				end
-				// @loc session.hydro:509
+				// @loc session.hydro:506
 				t0 := r_s1
 				t0 += 552
 				a0 := t0
@@ -3568,14 +3561,14 @@ emit_inspect_json:
 				invoke anal.anal_func_at
 				t0 := r0
 				r_s2 := t0
-				// @loc session.hydro:510
+				// @loc session.hydro:507
 				addr_stack @t0, frame.l20
 				a0 := t0
 				invoke wb.db_reset
-				// @loc session.hydro:511
+				// @loc session.hydro:508
 				t0 = smem32[r_s2 + 24]
 				if t0 >=s 0 then
-					// @loc session.hydro:512
+					// @loc session.hydro:509
 					t0 := r_s1
 					t0 += 48
 					a0 := t0
@@ -3584,7 +3577,7 @@ emit_inspect_json:
 					invoke ldr.img_sym_at
 					t0 := r0
 					mem64[stack + frame.l22] = t0
-					// @loc session.hydro:513
+					// @loc session.hydro:510
 					addr_stack @t0, frame.l20
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -3600,14 +3593,14 @@ emit_inspect_json:
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc session.hydro:515
+					// @loc session.hydro:512
 					addr_stack @t0, frame.l20
 					a0 := t0
-					addr @t0, _hstr_2931
+					addr @t0, _hstr_2952
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:516
+					// @loc session.hydro:513
 					addr_stack @t0, frame.l20
 					a0 := t0
 					t0 = mem64[r_s2]
@@ -3616,7 +3609,7 @@ emit_inspect_json:
 					invoke wb.db_push_hex
 					t0 := r0
 				end
-				// @loc session.hydro:518
+				// @loc session.hydro:515
 				addr_stack @t0, frame.l20
 				t0 = mem64[t0]
 				a0 := t0
@@ -3628,11 +3621,11 @@ emit_inspect_json:
 				invoke wb.span_has_substr_ci
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:519
+					// @loc session.hydro:516
 					t0 = mem64[stack + frame.l18]
 					t1 = mem64[stack + frame.l7]
 					if t0 >=u t1 then
-						// @loc session.hydro:520
+						// @loc session.hydro:517
 						t0 = mem64[stack + frame.l19]
 						if t0 >u 0 then
 							a0 := r_s0
@@ -3642,13 +3635,13 @@ emit_inspect_json:
 							invoke wb.db_push_u8
 							t0 := r0
 						end
-						// @loc session.hydro:521
+						// @loc session.hydro:518
 						a0 := r_s0
-						addr @t0, _hstr_2979
+						addr @t0, _hstr_3000
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:522
+						// @loc session.hydro:519
 						a0 := r_s0
 						addr_stack @t0, frame.l20
 						t0 = mem64[t0]
@@ -3658,66 +3651,66 @@ emit_inspect_json:
 						a2 := t0
 						invoke wb.db_push_json_str
 						t0 := r0
-						// @loc session.hydro:523
+						// @loc session.hydro:520
 						a0 := r_s0
-						addr @t0, _hstr_3000
+						addr @t0, _hstr_3021
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:524
+						// @loc session.hydro:521
 						a0 := r_s0
 						t0 = mem64[r_s2]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
-						// @loc session.hydro:525
+						// @loc session.hydro:522
 						a0 := r_s0
-						addr @t0, _hstr_3016
+						addr @t0, _hstr_3037
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:526
+						// @loc session.hydro:523
 						a0 := r_s0
 						t0 = mem64[r_s2 + 8]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
-						// @loc session.hydro:527
+						// @loc session.hydro:524
 						a0 := r_s0
-						addr @t0, _hstr_3032
+						addr @t0, _hstr_3053
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:528
+						// @loc session.hydro:525
 						a0 := r_s0
 						t0 = mem32[r_s2 + 20]
 						a1 := t0
 						invoke wb.db_push_u64
 						t0 := r0
-						// @loc session.hydro:529
+						// @loc session.hydro:526
 						a0 := r_s0
-						addr @t0, _hstr_3050
+						addr @t0, _hstr_3071
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:530
+						// @loc session.hydro:527
 						t0 = mem32[r_s2 + 28]
 						t1 = 2
 						t0:32 &= t1:32
 						if t0 ~= 0 then
 							a0 := r_s0
-							addr @t0, _hstr_3066
+							addr @t0, _hstr_3087
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 						else
 							a0 := r_s0
-							addr @t0, _hstr_3077
+							addr @t0, _hstr_3098
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 						end
-						// @loc session.hydro:531
+						// @loc session.hydro:528
 						t0 := r_s1
 						t0 += 48
 						a0 := t0
@@ -3727,72 +3720,72 @@ emit_inspect_json:
 						invoke ldr.img_annot_text
 						t0 := r0
 						r_s2 := t0
-						// @loc session.hydro:532
+						// @loc session.hydro:529
 						t0 := r_s2
 						if t0 ~= 0 then
-							// @loc session.hydro:533
+							// @loc session.hydro:530
 							a0 := r_s0
-							addr @t0, _hstr_3105
+							addr @t0, _hstr_3126
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
-							// @loc session.hydro:534
+							// @loc session.hydro:531
 							a0 := r_s0
 							a1 := r_s2
 							invoke wb.db_push_json_cstr
 							t0 := r0
 						end
-						// @loc session.hydro:536
+						// @loc session.hydro:533
 						a0 := r_s0
 						t0 = 125
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:537
+						// @loc session.hydro:534
 						t0 = mem64[stack + frame.l19]
 						t0 += 1
 						mem64[stack + frame.l19] = t0
 					end
-					// @loc session.hydro:539
+					// @loc session.hydro:536
 					t0 = mem64[stack + frame.l18]
 					t0 += 1
 					mem64[stack + frame.l18] = t0
 				end
-				// @loc session.hydro:541
+				// @loc session.hydro:538
 				t0 = mem64[stack + frame.l17]
 				t0 += 1
 				mem64[stack + frame.l17] = t0
-				goto .L82
-				.L83:
-				// @loc session.hydro:543
+				goto .L83
+				.L84:
+				// @loc session.hydro:540
 				addr_stack @t0, frame.l20
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:544
-				a0 := r_s0
-				addr @t0, _hstr_3153
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:545
-				goto .L75
-			end
-			// @loc session.hydro:547
-			a0 = mem64[stack + frame.l1]
-			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3165
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:548
+				// @loc session.hydro:541
 				a0 := r_s0
 				addr @t0, _hstr_3174
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:549
+				// @loc session.hydro:542
+				goto .L76
+			end
+			// @loc session.hydro:544
+			a0 = mem64[stack + frame.l1]
+			a1 = mem64[stack + frame.l5]
+			addr @t0, _hstr_3186
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:545
+				a0 := r_s0
+				addr @t0, _hstr_3195
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:546
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -3800,33 +3793,33 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:550
+				// @loc session.hydro:547
 				a0 := r_s0
-				addr @t0, _hstr_3191
+				addr @t0, _hstr_3212
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:551
+				// @loc session.hydro:548
 				r_s2 = 0
-				// @loc session.hydro:552
+				// @loc session.hydro:549
 				t0 = 0
 				mem64[stack + frame.l25] = t0
-				// @loc session.hydro:553
+				// @loc session.hydro:550
 				t0 = 0
 				mem64[stack + frame.l26] = t0
-				// @loc session.hydro:554
-				.L84:
+				// @loc session.hydro:551
+				.L85:
 				t0 := r_s1
 				t0 += 48
 				t0 = mem64[t0 + 144]
 				if r_s2 >=u t0 then
-					goto .L85
+					goto .L86
 				end
 				t0 = mem64[stack + frame.l26]
 				if t0 >=u r_s3 then
-					goto .L85
+					goto .L86
 				end
-				// @loc session.hydro:555
+				// @loc session.hydro:552
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -3834,7 +3827,7 @@ emit_inspect_json:
 				invoke ldr.img_str_at
 				t0 := r0
 				mem64[stack + frame.l27] = t0
-				// @loc session.hydro:556
+				// @loc session.hydro:553
 				t0 := r_s1
 				t0 += 48
 				t0 = mem64[t0]
@@ -3844,11 +3837,11 @@ emit_inspect_json:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l28] = t0
-				// @loc session.hydro:557
+				// @loc session.hydro:554
 				t0 = mem64[stack + frame.l27]
 				t0 = mem32[t0 + 16]
 				mem64[stack + frame.l29] = t0
-				// @loc session.hydro:558
+				// @loc session.hydro:555
 				a0 = mem64[stack + frame.l28]
 				a1 = mem64[stack + frame.l29]
 				a2 := r_s4
@@ -3856,11 +3849,11 @@ emit_inspect_json:
 				invoke wb.span_has_substr_ci
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:559
+					// @loc session.hydro:556
 					t0 = mem64[stack + frame.l25]
 					t1 = mem64[stack + frame.l7]
 					if t0 >=u t1 then
-						// @loc session.hydro:560
+						// @loc session.hydro:557
 						t0 = mem64[stack + frame.l26]
 						if t0 >u 0 then
 							a0 := r_s0
@@ -3870,132 +3863,132 @@ emit_inspect_json:
 							invoke wb.db_push_u8
 							t0 := r0
 						end
-						// @loc session.hydro:561
+						// @loc session.hydro:558
 						a0 := r_s0
-						addr @t0, _hstr_3271
+						addr @t0, _hstr_3292
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:562
+						// @loc session.hydro:559
 						a0 := r_s0
 						t0 = mem64[stack + frame.l27]
 						t0 = mem64[t0]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
-						// @loc session.hydro:563
+						// @loc session.hydro:560
 						a0 := r_s0
-						addr @t0, _hstr_3287
+						addr @t0, _hstr_3308
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:564
+						// @loc session.hydro:561
 						t0 = mem64[stack + frame.l29]
 						mem64[stack + frame.l30] = t0
-						// @loc session.hydro:565
+						// @loc session.hydro:562
 						if t0 >u 256 then
 							t0 = 256
 							mem64[stack + frame.l30] = t0
 						end
-						// @loc session.hydro:566
+						// @loc session.hydro:563
 						a0 := r_s0
 						a1 = mem64[stack + frame.l28]
 						a2 = mem64[stack + frame.l30]
 						invoke wb.db_push_json_str
 						t0 := r0
-						// @loc session.hydro:567
+						// @loc session.hydro:564
 						a0 := r_s0
 						t0 = 125
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:568
+						// @loc session.hydro:565
 						t0 = mem64[stack + frame.l26]
 						t0 += 1
 						mem64[stack + frame.l26] = t0
 					end
-					// @loc session.hydro:570
+					// @loc session.hydro:567
 					t0 = mem64[stack + frame.l25]
 					t0 += 1
 					mem64[stack + frame.l25] = t0
 				end
-				// @loc session.hydro:572
+				// @loc session.hydro:569
 				t0 := r_s2
 				t0 += 1
 				r_s2 := t0
-				goto .L84
-				.L85:
-				// @loc session.hydro:574
+				goto .L85
+				.L86:
+				// @loc session.hydro:571
 				a0 := r_s0
-				addr @t0, _hstr_3340
+				addr @t0, _hstr_3361
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:575
-				goto .L75
+				// @loc session.hydro:572
+				goto .L76
 			end
-			// @loc session.hydro:577
+			// @loc session.hydro:574
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3352
+			addr @t0, _hstr_3373
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L87
+				goto .L88
 			end
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3361
+			addr @t0, _hstr_3382
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L86
+				goto .L87
 			end
-			.L87:
-			// @loc session.hydro:578
+			.L88:
+			// @loc session.hydro:575
 			t0 = 3
 			mem64[stack + frame.l31] = t0
-			// @loc session.hydro:579
-			addr @t0, _hstr_3374
+			// @loc session.hydro:576
+			addr @t0, _hstr_3395
 			mem64[stack + frame.l32] = t0
-			// @loc session.hydro:580
+			// @loc session.hydro:577
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3383
+			addr @t0, _hstr_3404
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:581
+				// @loc session.hydro:578
 				t0 = 4
 				mem64[stack + frame.l31] = t0
-				// @loc session.hydro:582
-				addr @t0, _hstr_3394
+				// @loc session.hydro:579
+				addr @t0, _hstr_3415
 				mem64[stack + frame.l32] = t0
 			end
-			// @loc session.hydro:584
+			// @loc session.hydro:581
 			a0 := r_s0
-			addr @t0, _hstr_3403
+			addr @t0, _hstr_3424
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:585
+			// @loc session.hydro:582
 			t0 = 0
 			mem64[stack + frame.l33] = t0
-			// @loc session.hydro:586
+			// @loc session.hydro:583
 			r_s2 = 0
-			// @loc session.hydro:587
-			.L88:
+			// @loc session.hydro:584
+			.L89:
 			t0 := r_s1
 			t0 += 48
 			t0 = mem64[t0 + 112]
 			if r_s2 >=u t0 then
-				goto .L89
+				goto .L90
 			end
-			// @loc session.hydro:588
+			// @loc session.hydro:585
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -4003,7 +3996,7 @@ emit_inspect_json:
 			invoke ldr.img_sym_at
 			t0 := r0
 			mem64[stack + frame.l35] = t0
-			// @loc session.hydro:589
+			// @loc session.hydro:586
 			t0 = mem32[t0 + 20]
 			t1 = mem64[stack + frame.l31]
 			if t0 == t1 then
@@ -4011,55 +4004,55 @@ emit_inspect_json:
 				t0 += 1
 				mem64[stack + frame.l33] = t0
 			end
-			// @loc session.hydro:590
+			// @loc session.hydro:587
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L88
-			.L89:
-			// @loc session.hydro:592
+			goto .L89
+			.L90:
+			// @loc session.hydro:589
 			a0 := r_s0
 			a1 = mem64[stack + frame.l33]
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:593
+			// @loc session.hydro:590
 			a0 := r_s0
-			addr @t0, _hstr_3458
+			addr @t0, _hstr_3479
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:594
+			// @loc session.hydro:591
 			a0 := r_s0
 			a1 = mem64[stack + frame.l32]
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:595
+			// @loc session.hydro:592
 			a0 := r_s0
-			addr @t0, _hstr_3473
+			addr @t0, _hstr_3494
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:596
+			// @loc session.hydro:593
 			r_s2 = 0
-			// @loc session.hydro:597
+			// @loc session.hydro:594
 			t0 = 0
 			mem64[stack + frame.l37] = t0
-			// @loc session.hydro:598
+			// @loc session.hydro:595
 			t0 = 0
 			mem64[stack + frame.l38] = t0
-			// @loc session.hydro:599
-			.L90:
+			// @loc session.hydro:596
+			.L91:
 			t0 := r_s1
 			t0 += 48
 			t0 = mem64[t0 + 112]
 			if r_s2 >=u t0 then
-				goto .L91
+				goto .L92
 			end
 			t0 = mem64[stack + frame.l38]
 			if t0 >=u r_s3 then
-				goto .L91
+				goto .L92
 			end
-			// @loc session.hydro:600
+			// @loc session.hydro:597
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -4067,11 +4060,11 @@ emit_inspect_json:
 			invoke ldr.img_sym_at
 			t0 := r0
 			mem64[stack + frame.l39] = t0
-			// @loc session.hydro:601
+			// @loc session.hydro:598
 			t0 = mem32[t0 + 20]
 			t1 = mem64[stack + frame.l31]
 			if t0 == t1 then
-				// @loc session.hydro:602
+				// @loc session.hydro:599
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -4081,7 +4074,7 @@ emit_inspect_json:
 				invoke ldr.img_pool_cstr
 				t0 := r0
 				mem64[stack + frame.l40] = t0
-				// @loc session.hydro:603
+				// @loc session.hydro:600
 				mem64[stack + frame.e0] = t0
 				a0 = mem64[stack + frame.l40]
 				invoke wb.cstr_len
@@ -4097,11 +4090,11 @@ emit_inspect_json:
 				invoke wb.span_has_substr_ci
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:604
+					// @loc session.hydro:601
 					t0 = mem64[stack + frame.l37]
 					t1 = mem64[stack + frame.l7]
 					if t0 >=u t1 then
-						// @loc session.hydro:605
+						// @loc session.hydro:602
 						t0 = mem64[stack + frame.l38]
 						if t0 >u 0 then
 							a0 := r_s0
@@ -4111,85 +4104,85 @@ emit_inspect_json:
 							invoke wb.db_push_u8
 							t0 := r0
 						end
-						// @loc session.hydro:606
+						// @loc session.hydro:603
 						a0 := r_s0
-						addr @t0, _hstr_3556
+						addr @t0, _hstr_3577
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:607
+						// @loc session.hydro:604
 						a0 := r_s0
 						a1 = mem64[stack + frame.l40]
 						invoke wb.db_push_json_cstr
 						t0 := r0
-						// @loc session.hydro:608
+						// @loc session.hydro:605
 						a0 := r_s0
-						addr @t0, _hstr_3571
+						addr @t0, _hstr_3592
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:609
+						// @loc session.hydro:606
 						a0 := r_s0
 						t0 = mem64[stack + frame.l39]
 						t0 = mem64[t0]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
-						// @loc session.hydro:610
+						// @loc session.hydro:607
 						a0 := r_s0
 						t0 = 34
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:611
+						// @loc session.hydro:608
 						a0 := r_s0
 						t0 = 125
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:612
+						// @loc session.hydro:609
 						t0 = mem64[stack + frame.l38]
 						t0 += 1
 						mem64[stack + frame.l38] = t0
 					end
-					// @loc session.hydro:614
+					// @loc session.hydro:611
 					t0 = mem64[stack + frame.l37]
 					t0 += 1
 					mem64[stack + frame.l37] = t0
 				end
 			end
-			// @loc session.hydro:617
+			// @loc session.hydro:614
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L90
-			.L91:
-			// @loc session.hydro:619
+			goto .L91
+			.L92:
+			// @loc session.hydro:616
 			a0 := r_s0
-			addr @t0, _hstr_3622
+			addr @t0, _hstr_3643
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:620
-			goto .L75
-			.L86:
-			// @loc session.hydro:622
+			// @loc session.hydro:617
+			goto .L76
+			.L87:
+			// @loc session.hydro:619
 			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3634
+			addr @t0, _hstr_3655
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:623
+				// @loc session.hydro:620
 				a0 := r_s0
-				addr @t0, _hstr_3643
+				addr @t0, _hstr_3664
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:624
+				// @loc session.hydro:621
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -4197,23 +4190,23 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:625
+				// @loc session.hydro:622
 				a0 := r_s0
-				addr @t0, _hstr_3660
+				addr @t0, _hstr_3681
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:626
+				// @loc session.hydro:623
 				r_s3 = 0
-				// @loc session.hydro:627
-				.L92:
+				// @loc session.hydro:624
+				.L93:
 				t0 := r_s1
 				t0 += 48
 				t0 = mem64[t0 + 496]
 				if r_s3 >=u t0 then
-					goto .L93
+					goto .L94
 				end
-				// @loc session.hydro:628
+				// @loc session.hydro:625
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -4221,7 +4214,7 @@ emit_inspect_json:
 				invoke ldr.img_annot_at
 				t0 := r0
 				r_s2 := t0
-				// @loc session.hydro:629
+				// @loc session.hydro:626
 				if r_s3 >u 0 then
 					a0 := r_s0
 					t0 = 44
@@ -4230,67 +4223,67 @@ emit_inspect_json:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc session.hydro:630
+				// @loc session.hydro:627
 				a0 := r_s0
-				addr @t0, _hstr_3702
+				addr @t0, _hstr_3723
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:631
+				// @loc session.hydro:628
 				t0 = mem32[r_s2 + 8]
 				if t0 == 1 then
 					a0 := r_s0
-					addr @t0, _hstr_3717
+					addr @t0, _hstr_3738
 					a1 := t0
 					invoke wb.db_push_json_cstr
 					t0 := r0
 				else
-					// @loc session.hydro:632
+					// @loc session.hydro:629
 					t0 = mem32[r_s2 + 8]
 					if t0 == 2 then
 						a0 := r_s0
-						addr @t0, _hstr_3733
+						addr @t0, _hstr_3754
 						a1 := t0
 						invoke wb.db_push_json_cstr
 						t0 := r0
 					else
-						// @loc session.hydro:633
+						// @loc session.hydro:630
 						t0 = mem32[r_s2 + 8]
 						if t0 == 3 then
 							a0 := r_s0
-							addr @t0, _hstr_3749
+							addr @t0, _hstr_3770
 							a1 := t0
 							invoke wb.db_push_json_cstr
 							t0 := r0
 						else
-							// @loc session.hydro:634
+							// @loc session.hydro:631
 							a0 := r_s0
-							addr @t0, _hstr_3760
+							addr @t0, _hstr_3781
 							a1 := t0
 							invoke wb.db_push_json_cstr
 							t0 := r0
 						end
 					end
 				end
-				// @loc session.hydro:636
+				// @loc session.hydro:633
 				a0 := r_s0
-				addr @t0, _hstr_3769
+				addr @t0, _hstr_3790
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:637
+				// @loc session.hydro:634
 				a0 := r_s0
 				t0 = mem64[r_s2]
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:638
+				// @loc session.hydro:635
 				a0 := r_s0
-				addr @t0, _hstr_3785
+				addr @t0, _hstr_3806
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:639
+				// @loc session.hydro:636
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -4304,67 +4297,67 @@ emit_inspect_json:
 				a0 = mem64[stack + frame.e0]
 				invoke wb.db_push_json_cstr
 				t0 := r0
-				// @loc session.hydro:640
+				// @loc session.hydro:637
 				a0 := r_s0
 				t0 = 125
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:641
+				// @loc session.hydro:638
 				t0 := r_s3
 				t0 += 1
 				r_s3 := t0
-				goto .L92
-				.L93:
-				// @loc session.hydro:643
-				a0 := r_s0
-				addr @t0, _hstr_3821
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:644
-				goto .L75
-			end
-			// @loc session.hydro:646
-			a0 = mem64[stack + frame.l1]
-			a1 = mem64[stack + frame.l5]
-			addr @t0, _hstr_3833
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:647
+				goto .L93
+				.L94:
+				// @loc session.hydro:640
 				a0 := r_s0
 				addr @t0, _hstr_3842
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:648
+				// @loc session.hydro:641
+				goto .L76
+			end
+			// @loc session.hydro:643
+			a0 = mem64[stack + frame.l1]
+			a1 = mem64[stack + frame.l5]
+			addr @t0, _hstr_3854
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:644
+				a0 := r_s0
+				addr @t0, _hstr_3863
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:645
 				t0 := r_s1
 				t0 += 48
 				t0 += 176
 				t0 = mem32[t0]
 				if t0 ~= 0 then
 					a0 := r_s0
-					addr @t0, _hstr_3858
+					addr @t0, _hstr_3879
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
 					a0 := r_s0
-					addr @t0, _hstr_3869
+					addr @t0, _hstr_3890
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
-				// @loc session.hydro:649
+				// @loc session.hydro:646
 				a0 := r_s0
-				addr @t0, _hstr_3878
+				addr @t0, _hstr_3899
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:650
+				// @loc session.hydro:647
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -4373,13 +4366,13 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc session.hydro:651
+				// @loc session.hydro:648
 				a0 := r_s0
-				addr @t0, _hstr_3898
+				addr @t0, _hstr_3919
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:652
+				// @loc session.hydro:649
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -4388,13 +4381,13 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:653
+				// @loc session.hydro:650
 				a0 := r_s0
-				addr @t0, _hstr_3916
+				addr @t0, _hstr_3937
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:654
+				// @loc session.hydro:651
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -4403,13 +4396,13 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:655
+				// @loc session.hydro:652
 				a0 := r_s0
-				addr @t0, _hstr_3934
+				addr @t0, _hstr_3955
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:656
+				// @loc session.hydro:653
 				a0 := r_s0
 				t0 := r_s1
 				t0 += 48
@@ -4418,37 +4411,37 @@ emit_inspect_json:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:657
+				// @loc session.hydro:654
 				a0 := r_s0
-				addr @t0, _hstr_3952
+				addr @t0, _hstr_3973
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:658
-				goto .L75
+				// @loc session.hydro:655
+				goto .L76
 			end
-			// @loc session.hydro:660
+			// @loc session.hydro:657
 			a0 := r_s1
 			a1 := r_s0
 			invoke emit_slot_summary_json
-			.L75:
+			.L76:
 		end
 		ret
 	end
 
-// @hydro-local emit_disas_json sl const*SlotRec session.hydro 663 1 4 0 8 7
-// @hydro-local emit_disas_json va u64 session.hydro 663 1 1 0 8 7
-// @hydro-local emit_disas_json count u64 session.hydro 663 1 2 0 8 7
-// @hydro-local emit_disas_json out *wb.DynBuf session.hydro 663 1 0 0 8 7
-// @hydro-local emit_disas_json cnt u64 session.hydro 664 0 0 8 8 2
-// @hydro-local emit_disas_json ok bool session.hydro 666 0 0 16 1 2
-// @hydro-local emit_disas_json idx u64 session.hydro 666 1 2 0 8 6
-// @hydro-local emit_disas_json tmp wb.DynBuf session.hydro 672 0 0 24 24 2
-// @hydro-local emit_disas_json em u64 session.hydro 674 1 3 0 8 6
-// @hydro-local emit_disas_json cur u64 session.hydro 675 1 2 0 8 6
-// @hydro-local emit_disas_json d *semir.DecInsn session.hydro 678 1 1 0 8 6
-// @hydro-local emit_disas_json dcmt const*u8 session.hydro 695 1 1 0 8 6
-// @loc session.hydro:663
+// @hydro-local emit_disas_json sl const*SlotRec session.hydro 660 1 4 0 8 7
+// @hydro-local emit_disas_json va u64 session.hydro 660 1 1 0 8 7
+// @hydro-local emit_disas_json count u64 session.hydro 660 1 2 0 8 7
+// @hydro-local emit_disas_json out *wb.DynBuf session.hydro 660 1 0 0 8 7
+// @hydro-local emit_disas_json cnt u64 session.hydro 661 0 0 8 8 2
+// @hydro-local emit_disas_json ok bool session.hydro 663 0 0 16 1 2
+// @hydro-local emit_disas_json idx u64 session.hydro 663 1 2 0 8 6
+// @hydro-local emit_disas_json tmp wb.DynBuf session.hydro 669 0 0 24 24 2
+// @hydro-local emit_disas_json em u64 session.hydro 671 1 3 0 8 6
+// @hydro-local emit_disas_json cur u64 session.hydro 672 1 2 0 8 6
+// @hydro-local emit_disas_json d *semir.DecInsn session.hydro 675 1 1 0 8 6
+// @hydro-local emit_disas_json dcmt const*u8 session.hydro 692 1 1 0 8 6
+// @loc session.hydro:660
 align 4
 emit_disas_json:
 	do
@@ -4461,15 +4454,15 @@ emit_disas_json:
 			r_s1 := a1
 			r_s2 := a2
 			r_s0 := a3
-			// @loc session.hydro:664
+			// @loc session.hydro:661
 			t0 := r_s2
 			mem64[stack + frame.l4] = t0
-			// @loc session.hydro:665
+			// @loc session.hydro:662
 			if t0 == 0 then
 				t0 = 64
 				mem64[stack + frame.l4] = t0
 			end
-			// @loc session.hydro:666
+			// @loc session.hydro:663
 			t0 := r_s4
 			t0 += 552
 			a0 := t0
@@ -4477,75 +4470,76 @@ emit_disas_json:
 			invoke anal.anal_find_insn_va
 			mem64[stack + frame.l5] = r0
 			r_s2 := r1
-			// @loc session.hydro:667
+			// @loc session.hydro:664
 			a0 := r_s0
-			addr @t0, _hstr_4003
+			addr @t0, _hstr_4024
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:668
+			// @loc session.hydro:665
 			a0 := r_s0
 			a1 := r_s1
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:669
+			// @loc session.hydro:666
 			a0 := r_s0
-			addr @t0, _hstr_4018
+			addr @t0, _hstr_4039
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:670
+			// @loc session.hydro:667
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t0 += 48
+			t0 = mem32[t0 + 24]
 			a0 := t0
-			invoke _img_arch_name
+			invoke _arch_name
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:671
+			// @loc session.hydro:668
 			a0 := r_s0
-			addr @t0, _hstr_4037
+			addr @t0, _hstr_4058
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:672
-			// @loc session.hydro:673
+			// @loc session.hydro:669
+			// @loc session.hydro:670
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:674
+			// @loc session.hydro:671
 			r_s3 = 0
-			// @loc session.hydro:675
-			// @loc session.hydro:676
+			// @loc session.hydro:672
+			// @loc session.hydro:673
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
+				goto .L97
+			end
+			t0 := r_s4
+			t0 += 552
+			t0 = mem64[t0 + 24]
+			if r_s2 >=u t0 then
 				goto .L96
 			end
-			t0 := r_s4
-			t0 += 552
-			t0 = mem64[t0 + 24]
-			if r_s2 >=u t0 then
-				goto .L95
-			end
-			.L96:
-			// @loc session.hydro:677
 			.L97:
+			// @loc session.hydro:674
+			.L98:
 			t0 := r_s4
 			t0 += 552
 			t0 = mem64[t0 + 24]
 			if r_s2 >=u t0 then
-				goto .L98
+				goto .L99
 			end
 			t0 = mem64[stack + frame.l4]
 			if r_s3 >=u t0 then
-				goto .L98
+				goto .L99
 			end
-			// @loc session.hydro:678
+			// @loc session.hydro:675
 			t0 := r_s4
 			t0 += 552
 			a0 := t0
@@ -4553,7 +4547,7 @@ emit_disas_json:
 			invoke anal.anal_insn_at
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:679
+			// @loc session.hydro:676
 			if r_s3 >u 0 then
 				a0 := r_s0
 				t0 = 44
@@ -4562,46 +4556,46 @@ emit_disas_json:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc session.hydro:680
+			// @loc session.hydro:677
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wb.db_reset
-			// @loc session.hydro:681
+			// @loc session.hydro:678
 			a0 := r_s1
 			addr_stack @t0, frame.l7
 			a1 := t0
 			invoke dec.format_insn
-			// @loc session.hydro:682
+			// @loc session.hydro:679
 			a0 := r_s0
-			addr @t0, _hstr_4116
+			addr @t0, _hstr_4137
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:683
+			// @loc session.hydro:680
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:684
+			// @loc session.hydro:681
 			a0 := r_s0
-			addr @t0, _hstr_4132
+			addr @t0, _hstr_4153
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:685
+			// @loc session.hydro:682
 			a0 := r_s0
 			t0 = mem8[r_s1 + 40]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:686
+			// @loc session.hydro:683
 			a0 := r_s0
-			addr @t0, _hstr_4150
+			addr @t0, _hstr_4171
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:687
+			// @loc session.hydro:684
 			a0 := r_s0
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
@@ -4611,34 +4605,34 @@ emit_disas_json:
 			a2 := t0
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:688
+			// @loc session.hydro:685
 			a0 := r_s0
-			addr @t0, _hstr_4171
+			addr @t0, _hstr_4192
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:689
+			// @loc session.hydro:686
 			a0 := r_s0
 			t0 = mem8[r_s1 + 42]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:690
+			// @loc session.hydro:687
 			t0 = mem64[r_s1 + 8]
 			if t0 ~= 0 then
-				// @loc session.hydro:691
+				// @loc session.hydro:688
 				a0 := r_s0
-				addr @t0, _hstr_4194
+				addr @t0, _hstr_4215
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:692
+				// @loc session.hydro:689
 				a0 := r_s0
 				t0 = mem64[r_s1 + 8]
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:693
+				// @loc session.hydro:690
 				a0 := r_s0
 				t0 = 34
 				t0 = zext8(t0)
@@ -4646,7 +4640,7 @@ emit_disas_json:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc session.hydro:695
+			// @loc session.hydro:692
 			t0 := r_s4
 			t0 += 48
 			a0 := t0
@@ -4656,58 +4650,58 @@ emit_disas_json:
 			invoke ldr.img_annot_text
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:696
+			// @loc session.hydro:693
 			t0 := r_s1
 			if t0 ~= 0 then
-				// @loc session.hydro:697
+				// @loc session.hydro:694
 				a0 := r_s0
-				addr @t0, _hstr_4238
+				addr @t0, _hstr_4259
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:698
+				// @loc session.hydro:695
 				a0 := r_s0
 				a1 := r_s1
 				invoke wb.db_push_json_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:700
+			// @loc session.hydro:697
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:701
+			// @loc session.hydro:698
 			t0 := r_s3
 			t0 += 1
 			r_s3 := t0
-			// @loc session.hydro:702
+			// @loc session.hydro:699
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L97
-			.L98:
-			.L95:
-			// @loc session.hydro:705
+			goto .L98
+			.L99:
+			.L96:
+			// @loc session.hydro:702
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:706
+			// @loc session.hydro:703
 			a0 := r_s0
-			addr @t0, _hstr_4280
+			addr @t0, _hstr_4301
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			.L94:
+			.L95:
 		end
 		ret
 	end
 
-// @hydro-local _emit_one_xref_json out *wb.DynBuf session.hydro 709 1 0 0 8 7
-// @hydro-local _emit_one_xref_json x const*anal.XrefRec session.hydro 709 1 1 0 8 7
-// @hydro-local _emit_one_xref_json em *u64 session.hydro 709 1 2 0 8 7
-// @loc session.hydro:709
+// @hydro-local _emit_one_xref_json out *wb.DynBuf session.hydro 706 1 0 0 8 7
+// @hydro-local _emit_one_xref_json x const*anal.XrefRec session.hydro 706 1 1 0 8 7
+// @hydro-local _emit_one_xref_json em *u64 session.hydro 706 1 2 0 8 7
+// @loc session.hydro:706
 align 4
 _emit_one_xref_json:
 	do
@@ -4719,7 +4713,7 @@ _emit_one_xref_json:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc session.hydro:710
+			// @loc session.hydro:707
 			t0 = mem64[r_s2]
 			if t0 >u 0 then
 				a0 := r_s0
@@ -4729,75 +4723,75 @@ _emit_one_xref_json:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc session.hydro:711
+			// @loc session.hydro:708
 			a0 := r_s0
-			addr @t0, _hstr_4317
+			addr @t0, _hstr_4338
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:712
+			// @loc session.hydro:709
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:713
+			// @loc session.hydro:710
 			a0 := r_s0
-			addr @t0, _hstr_4333
+			addr @t0, _hstr_4354
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:714
+			// @loc session.hydro:711
 			a0 := r_s0
 			t0 = mem64[r_s1 + 8]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:715
+			// @loc session.hydro:712
 			a0 := r_s0
-			addr @t0, _hstr_4349
+			addr @t0, _hstr_4370
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:716
+			// @loc session.hydro:713
 			t0 = mem32[r_s1 + 16]
 			if t0 == 1 then
 				a0 := r_s0
-				addr @t0, _hstr_4363
+				addr @t0, _hstr_4384
 				a1 := t0
 				invoke wb.db_push_json_cstr
 				t0 := r0
 			else
-				// @loc session.hydro:717
+				// @loc session.hydro:714
 				t0 = mem32[r_s1 + 16]
 				if t0 == 2 then
 					a0 := r_s0
-					addr @t0, _hstr_4378
+					addr @t0, _hstr_4399
 					a1 := t0
 					invoke wb.db_push_json_cstr
 					t0 := r0
 				else
-					// @loc session.hydro:718
+					// @loc session.hydro:715
 					t0 = mem32[r_s1 + 16]
 					if t0 == 3 then
 						a0 := r_s0
-						addr @t0, _hstr_4393
+						addr @t0, _hstr_4414
 						a1 := t0
 						invoke wb.db_push_json_cstr
 						t0 := r0
 					else
-						// @loc session.hydro:719
+						// @loc session.hydro:716
 						t0 = mem32[r_s1 + 16]
 						if t0 == 5 then
 							a0 := r_s0
-							addr @t0, _hstr_4408
+							addr @t0, _hstr_4429
 							a1 := t0
 							invoke wb.db_push_json_cstr
 							t0 := r0
 						else
-							// @loc session.hydro:720
+							// @loc session.hydro:717
 							a0 := r_s0
-							addr @t0, _hstr_4419
+							addr @t0, _hstr_4440
 							a1 := t0
 							invoke wb.db_push_json_cstr
 							t0 := r0
@@ -4805,37 +4799,37 @@ _emit_one_xref_json:
 					end
 				end
 			end
-			// @loc session.hydro:722
+			// @loc session.hydro:719
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:723
+			// @loc session.hydro:720
 			t0 = mem64[r_s2]
 			t0 += 1
 			mem64[r_s2] = t0
-			.L99:
+			.L100:
 		end
 		ret
 	end
 
-// @hydro-local emit_xrefs_json sl const*SlotRec session.hydro 726 1 3 0 8 7
-// @hydro-local emit_xrefs_json va u64 session.hydro 726 0 0 16 8 3
-// @hydro-local emit_xrefs_json dir_mode u32 session.hydro 726 0 0 24 4 3
-// @hydro-local emit_xrefs_json lim u64 session.hydro 726 1 0 0 8 7
-// @hydro-local emit_xrefs_json out *wb.DynBuf session.hydro 726 1 1 0 8 7
-// @hydro-local emit_xrefs_json cap u64 session.hydro 728 1 4 0 8 6
-// @hydro-local emit_xrefs_json em u64 session.hydro 733 0 0 32 8 2
-// @hydro-local emit_xrefs_json tlo u64 session.hydro 735 1 0 0 8 6
-// @hydro-local emit_xrefs_json thi u64 session.hydro 735 1 2 0 8 6
-// @hydro-local emit_xrefs_json p u64 session.hydro 736 1 0 0 8 6
-// @hydro-local emit_xrefs_json flo u64 session.hydro 743 1 0 0 8 6
-// @hydro-local emit_xrefs_json fhi u64 session.hydro 743 0 0 40 8 2
-// @hydro-local emit_xrefs_json p u64 session.hydro 744 1 0 0 8 6
-// @hydro-local emit_xrefs_json x *anal.XrefRec session.hydro 746 1 2 0 8 6
-// @loc session.hydro:726
+// @hydro-local emit_xrefs_json sl const*SlotRec session.hydro 723 1 3 0 8 7
+// @hydro-local emit_xrefs_json va u64 session.hydro 723 0 0 16 8 3
+// @hydro-local emit_xrefs_json dir_mode u32 session.hydro 723 0 0 24 4 3
+// @hydro-local emit_xrefs_json lim u64 session.hydro 723 1 0 0 8 7
+// @hydro-local emit_xrefs_json out *wb.DynBuf session.hydro 723 1 1 0 8 7
+// @hydro-local emit_xrefs_json cap u64 session.hydro 725 1 4 0 8 6
+// @hydro-local emit_xrefs_json em u64 session.hydro 730 0 0 32 8 2
+// @hydro-local emit_xrefs_json tlo u64 session.hydro 732 1 0 0 8 6
+// @hydro-local emit_xrefs_json thi u64 session.hydro 732 1 2 0 8 6
+// @hydro-local emit_xrefs_json p u64 session.hydro 733 1 0 0 8 6
+// @hydro-local emit_xrefs_json flo u64 session.hydro 740 1 0 0 8 6
+// @hydro-local emit_xrefs_json fhi u64 session.hydro 740 0 0 40 8 2
+// @hydro-local emit_xrefs_json p u64 session.hydro 741 1 0 0 8 6
+// @hydro-local emit_xrefs_json x *anal.XrefRec session.hydro 743 1 2 0 8 6
+// @loc session.hydro:723
 align 4
 emit_xrefs_json:
 	do
@@ -4857,43 +4851,43 @@ emit_xrefs_json:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s0 := a3
-			// @loc session.hydro:728
+			// @loc session.hydro:725
 			r_s4 := r_s0
-			// @loc session.hydro:729
+			// @loc session.hydro:726
 			if r_s4 == 0 then
 				r_s4 = 200
 			end
-			// @loc session.hydro:730
+			// @loc session.hydro:727
 			a0 := r_s1
-			addr @t0, _hstr_4471
+			addr @t0, _hstr_4492
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:731
+			// @loc session.hydro:728
 			a0 := r_s1
 			a1 = mem64[stack + frame.l1]
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:732
+			// @loc session.hydro:729
 			a0 := r_s1
-			addr @t0, _hstr_4486
+			addr @t0, _hstr_4507
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:733
+			// @loc session.hydro:730
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:734
+			// @loc session.hydro:731
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L102
+				goto .L103
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 1 then
-				goto .L101
+				goto .L102
 			end
-			.L102:
-			// @loc session.hydro:735
+			.L103:
+			// @loc session.hydro:732
 			t0 := r_s3
 			t0 += 552
 			a0 := t0
@@ -4901,17 +4895,17 @@ emit_xrefs_json:
 			invoke anal.anal_xrefs_to_range
 			r_s0 := r0
 			r_s2 := r1
-			// @loc session.hydro:736
-			// @loc session.hydro:737
-			.L103:
+			// @loc session.hydro:733
+			// @loc session.hydro:734
+			.L104:
 			if r_s0 >=u r_s2 then
-				goto .L104
+				goto .L105
 			end
 			t0 = mem64[stack + frame.l6]
 			if t0 >=u r_s4 then
-				goto .L104
+				goto .L105
 			end
-			// @loc session.hydro:738
+			// @loc session.hydro:735
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -4926,24 +4920,24 @@ emit_xrefs_json:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _emit_one_xref_json
-			// @loc session.hydro:739
+			// @loc session.hydro:736
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L103
-			.L104:
-			.L101:
-			// @loc session.hydro:742
+			goto .L104
+			.L105:
+			.L102:
+			// @loc session.hydro:739
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L106
+				goto .L107
 			end
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 2 then
-				goto .L105
+				goto .L106
 			end
-			.L106:
-			// @loc session.hydro:743
+			.L107:
+			// @loc session.hydro:740
 			t0 := r_s3
 			t0 += 552
 			a0 := t0
@@ -4951,18 +4945,18 @@ emit_xrefs_json:
 			invoke anal.anal_xrefs_from_range
 			r_s0 := r0
 			mem64[stack + frame.l11] = r1
-			// @loc session.hydro:744
-			// @loc session.hydro:745
-			.L107:
+			// @loc session.hydro:741
+			// @loc session.hydro:742
+			.L108:
 			t0 = mem64[stack + frame.l11]
 			if r_s0 >=u t0 then
-				goto .L108
+				goto .L109
 			end
 			t0 = mem64[stack + frame.l6]
 			if t0 >=u r_s4 then
-				goto .L108
+				goto .L109
 			end
-			// @loc session.hydro:746
+			// @loc session.hydro:743
 			t0 := r_s3
 			t0 += 552
 			a0 := t0
@@ -4970,52 +4964,52 @@ emit_xrefs_json:
 			invoke anal.anal_xref_from_at
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:748
+			// @loc session.hydro:745
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				goto .L110
+				goto .L111
 			end
 			t0 = mem64[r_s2 + 8]
 			t1 = mem64[stack + frame.l1]
 			if t0 == t1 then
-				goto .L109
+				goto .L110
 			end
-			.L110:
-			// @loc session.hydro:749
+			.L111:
+			// @loc session.hydro:746
 			a0 := r_s1
 			a1 := r_s2
 			addr_stack @t0, frame.l6
 			a2 := t0
 			invoke _emit_one_xref_json
-			.L109:
-			// @loc session.hydro:751
+			.L110:
+			// @loc session.hydro:748
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L107
-			.L108:
-			.L105:
-			// @loc session.hydro:754
+			goto .L108
+			.L109:
+			.L106:
+			// @loc session.hydro:751
 			a0 := r_s1
-			addr @t0, _hstr_4614
+			addr @t0, _hstr_4635
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			.L100:
+			.L101:
 		end
 		ret
 	end
 
-// @hydro-local emit_cfg_json sl const*SlotRec session.hydro 757 1 1 0 8 7
-// @hydro-local emit_cfg_json func_idx u64 session.hydro 757 1 2 0 8 7
-// @hydro-local emit_cfg_json out *wb.DynBuf session.hydro 757 1 0 0 8 7
-// @hydro-local emit_cfg_json f *anal.FuncRec session.hydro 758 0 0 0 8 2
-// @hydro-local emit_cfg_json bbs wb.DynBuf session.hydro 759 0 0 8 24 2
-// @hydro-local emit_cfg_json bcnt u64 session.hydro 761 1 3 0 8 6
-// @hydro-local emit_cfg_json arr *anal.BbRec session.hydro 762 1 4 0 8 6
-// @hydro-local emit_cfg_json i u64 session.hydro 768 1 2 0 8 6
-// @hydro-local emit_cfg_json bb *anal.BbRec session.hydro 770 1 1 0 8 6
-// @loc session.hydro:757
+// @hydro-local emit_cfg_json sl const*SlotRec session.hydro 754 1 1 0 8 7
+// @hydro-local emit_cfg_json func_idx u64 session.hydro 754 1 2 0 8 7
+// @hydro-local emit_cfg_json out *wb.DynBuf session.hydro 754 1 0 0 8 7
+// @hydro-local emit_cfg_json f *anal.FuncRec session.hydro 755 0 0 0 8 2
+// @hydro-local emit_cfg_json bbs wb.DynBuf session.hydro 756 0 0 8 24 2
+// @hydro-local emit_cfg_json bcnt u64 session.hydro 758 1 3 0 8 6
+// @hydro-local emit_cfg_json arr *anal.BbRec session.hydro 759 1 4 0 8 6
+// @hydro-local emit_cfg_json i u64 session.hydro 765 1 2 0 8 6
+// @hydro-local emit_cfg_json bb *anal.BbRec session.hydro 767 1 1 0 8 6
+// @loc session.hydro:754
 align 4
 emit_cfg_json:
 	do
@@ -5027,7 +5021,7 @@ emit_cfg_json:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc session.hydro:758
+			// @loc session.hydro:755
 			t0 := r_s1
 			t0 += 552
 			a0 := t0
@@ -5035,18 +5029,18 @@ emit_cfg_json:
 			invoke anal.anal_func_at
 			t0 := r0
 			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:759
-			// @loc session.hydro:760
+			// @loc session.hydro:756
+			// @loc session.hydro:757
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L112
+				goto .L113
 			end
-			goto .L111
-			.L112:
-			// @loc session.hydro:761
+			goto .L112
+			.L113:
+			// @loc session.hydro:758
 			t0 := r_s1
 			t0 += 552
 			a0 := t0
@@ -5056,57 +5050,57 @@ emit_cfg_json:
 			invoke anal.build_func_cfg
 			t0 := r0
 			r_s3 := t0
-			// @loc session.hydro:762
+			// @loc session.hydro:759
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			r_s4 := t0
-			// @loc session.hydro:763
+			// @loc session.hydro:760
 			a0 := r_s0
-			addr @t0, _hstr_4678
+			addr @t0, _hstr_4699
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:764
+			// @loc session.hydro:761
 			a0 := r_s0
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:765
+			// @loc session.hydro:762
 			a0 := r_s0
-			addr @t0, _hstr_4694
+			addr @t0, _hstr_4715
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:766
+			// @loc session.hydro:763
 			a0 := r_s0
 			t0 = mem64[stack + frame.l3]
 			t0 = mem64[t0 + 8]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:767
+			// @loc session.hydro:764
 			a0 := r_s0
-			addr @t0, _hstr_4710
+			addr @t0, _hstr_4731
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:768
+			// @loc session.hydro:765
 			r_s2 = 0
-			// @loc session.hydro:769
-			.L113:
+			// @loc session.hydro:766
+			.L114:
 			if r_s2 >=u r_s3 then
-				goto .L114
+				goto .L115
 			end
-			// @loc session.hydro:770
+			// @loc session.hydro:767
 			t0 := r_s2
 			t1 = 40
 			t0 *= t1
 			t1 := r_s4
 			t0 += t1
 			r_s1 := t0
-			// @loc session.hydro:771
+			// @loc session.hydro:768
 			if r_s2 >u 0 then
 				a0 := r_s0
 				t0 = 44
@@ -5115,133 +5109,133 @@ emit_cfg_json:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc session.hydro:772
+			// @loc session.hydro:769
 			a0 := r_s0
-			addr @t0, _hstr_4747
+			addr @t0, _hstr_4768
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:773
+			// @loc session.hydro:770
 			a0 := r_s0
 			a1 := r_s2
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:774
+			// @loc session.hydro:771
 			a0 := r_s0
-			addr @t0, _hstr_4762
+			addr @t0, _hstr_4783
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:775
+			// @loc session.hydro:772
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:776
+			// @loc session.hydro:773
 			a0 := r_s0
-			addr @t0, _hstr_4778
+			addr @t0, _hstr_4799
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:777
+			// @loc session.hydro:774
 			a0 := r_s0
 			t0 = mem64[r_s1 + 8]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc session.hydro:778
+			// @loc session.hydro:775
 			a0 := r_s0
-			addr @t0, _hstr_4794
+			addr @t0, _hstr_4815
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:779
+			// @loc session.hydro:776
 			a0 := r_s0
 			t0 = mem32[r_s1 + 20]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:780
+			// @loc session.hydro:777
 			a0 := r_s0
-			addr @t0, _hstr_4812
+			addr @t0, _hstr_4833
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:781
+			// @loc session.hydro:778
 			a0 := r_s0
 			t0 = smem32[r_s1 + 24]
 			a1 := t0
 			invoke wb.db_push_i64
 			t0 := r0
-			// @loc session.hydro:782
+			// @loc session.hydro:779
 			a0 := r_s0
-			addr @t0, _hstr_4830
+			addr @t0, _hstr_4851
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:783
+			// @loc session.hydro:780
 			a0 := r_s0
 			t0 = smem32[r_s1 + 28]
 			a1 := t0
 			invoke wb.db_push_i64
 			t0 := r0
-			// @loc session.hydro:784
+			// @loc session.hydro:781
 			a0 := r_s0
-			addr @t0, _hstr_4848
+			addr @t0, _hstr_4869
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:785
+			// @loc session.hydro:782
 			t0 = mem32[r_s1 + 32]
 			t0:32 &= 1
 			if t0 ~= 0 then
 				a0 := r_s0
-				addr @t0, _hstr_4864
+				addr @t0, _hstr_4885
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
 				a0 := r_s0
-				addr @t0, _hstr_4875
+				addr @t0, _hstr_4896
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:786
+			// @loc session.hydro:783
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:787
+			// @loc session.hydro:784
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L113
-			.L114:
-			// @loc session.hydro:789
+			goto .L114
+			.L115:
+			// @loc session.hydro:786
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:790
+			// @loc session.hydro:787
 			a0 := r_s0
-			addr @t0, _hstr_4904
+			addr @t0, _hstr_4925
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			.L111:
+			.L112:
 		end
 		ret
 	end
 
-// @hydro-local _js_skip_ws p const*u8 session.hydro 797 2 0 0 8 7
-// @hydro-local _js_skip_ws cur u64 session.hydro 797 2 1 0 8 7
-// @hydro-local _js_skip_ws lim u64 session.hydro 797 1 0 0 8 7
-// @hydro-local _js_skip_ws i u64 session.hydro 798 2 2 0 8 6
-// @hydro-local _js_skip_ws c u8 session.hydro 800 2 3 0 1 6
-// @loc session.hydro:797
+// @hydro-local _js_skip_ws p const*u8 session.hydro 794 2 0 0 8 7
+// @hydro-local _js_skip_ws cur u64 session.hydro 794 2 1 0 8 7
+// @hydro-local _js_skip_ws lim u64 session.hydro 794 1 0 0 8 7
+// @hydro-local _js_skip_ws i u64 session.hydro 795 2 2 0 8 6
+// @hydro-local _js_skip_ws c u8 session.hydro 797 2 3 0 1 6
+// @loc session.hydro:794
 align 4
 _js_skip_ws:
 	do
@@ -5251,55 +5245,55 @@ _js_skip_ws:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, align 16
 			r_s0 := a2
-			// @loc session.hydro:798
+			// @loc session.hydro:795
 			r_s7 := r_s6
-			// @loc session.hydro:799
-			.L116:
+			// @loc session.hydro:796
+			.L117:
 			if r_s7 >=u r_s0 then
-				goto .L117
-			end
-			// @loc session.hydro:800
-			t0 = mem8[r_s5 + r_s7]
-			r_s8 := t0
-			// @loc session.hydro:801
-			if r_s8 == 32 then
-				goto .L119
-			end
-			if r_s8 == 9 then
-				goto .L119
-			end
-			if r_s8 == 10 then
-				goto .L119
-			end
-			if r_s8 ~= 13 then
 				goto .L118
 			end
-			.L119:
+			// @loc session.hydro:797
+			t0 = mem8[r_s5 + r_s7]
+			r_s8 := t0
+			// @loc session.hydro:798
+			if r_s8 == 32 then
+				goto .L120
+			end
+			if r_s8 == 9 then
+				goto .L120
+			end
+			if r_s8 == 10 then
+				goto .L120
+			end
+			if r_s8 ~= 13 then
+				goto .L119
+			end
+			.L120:
 			t0 := r_s7
 			t0 += 1
 			r_s7 := t0
-			goto .L120
-			.L118:
+			goto .L121
+			.L119:
+			goto .L118
+			.L121:
 			goto .L117
-			.L120:
-			goto .L116
-			.L117:
-			// @loc session.hydro:803
+			.L118:
+			// @loc session.hydro:800
 			r0 := r_s7
-			.L115:
+			.L116:
 		end
 		ret
 	end
 
-// @hydro-local _js_skip_val p const*u8 session.hydro 806 1 3 0 8 7
-// @hydro-local _js_skip_val cur u64 session.hydro 806 1 0 0 8 7
-// @hydro-local _js_skip_val lim u64 session.hydro 806 1 2 0 8 7
-// @hydro-local _js_skip_val i u64 session.hydro 807 1 0 0 8 6
-// @hydro-local _js_skip_val c u8 session.hydro 809 1 1 0 1 6
-// @hydro-local _js_skip_val depth u64 session.hydro 824 1 4 0 8 6
-// @hydro-local _js_skip_val b u8 session.hydro 827 1 1 0 1 6
-// @hydro-local _js_skip_val b u8 session.hydro 843 1 1 0 1 6
-// @loc session.hydro:806
+// @hydro-local _js_skip_val p const*u8 session.hydro 803 1 3 0 8 7
+// @hydro-local _js_skip_val cur u64 session.hydro 803 1 0 0 8 7
+// @hydro-local _js_skip_val lim u64 session.hydro 803 1 2 0 8 7
+// @hydro-local _js_skip_val i u64 session.hydro 804 1 0 0 8 6
+// @hydro-local _js_skip_val c u8 session.hydro 806 1 1 0 1 6
+// @hydro-local _js_skip_val depth u64 session.hydro 821 1 4 0 8 6
+// @hydro-local _js_skip_val b u8 session.hydro 824 1 1 0 1 6
+// @hydro-local _js_skip_val b u8 session.hydro 840 1 1 0 1 6
+// @loc session.hydro:803
 align 4
 _js_skip_val:
 	do
@@ -5311,94 +5305,94 @@ _js_skip_val:
 			r_s3 := a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc session.hydro:807
+			// @loc session.hydro:804
 			a0 := r_s3
 			a1 := r_s0
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:808
+			// @loc session.hydro:805
 			if r_s0 >=u r_s2 then
 				r0 := r_s2
-				goto .L121
+				goto .L122
 			end
-			// @loc session.hydro:809
+			// @loc session.hydro:806
 			t0 = mem8[r_s3 + r_s0]
 			r_s1 := t0
-			// @loc session.hydro:810
+			// @loc session.hydro:807
 			if r_s1 == 34 then
-				// @loc session.hydro:811
+				// @loc session.hydro:808
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				// @loc session.hydro:812
-				.L122:
+				// @loc session.hydro:809
+				.L123:
 				if r_s0 >=u r_s2 then
-					goto .L123
+					goto .L124
 				end
-				// @loc session.hydro:813
+				// @loc session.hydro:810
 				t0 = mem8[r_s3 + r_s0]
 				if t0 == 92 then
-					// @loc session.hydro:814
+					// @loc session.hydro:811
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
-					// @loc session.hydro:815
+					// @loc session.hydro:812
 					if r_s0 <u r_s2 then
 						t0 := r_s0
 						t0 += 1
 						r_s0 := t0
 					end
 				else
-					// @loc session.hydro:816
+					// @loc session.hydro:813
 					t0 = mem8[r_s3 + r_s0]
 					if t0 == 34 then
-						// @loc session.hydro:817
+						// @loc session.hydro:814
 						t0 := r_s0
 						t0 += 1
 						r0 := t0
-						goto .L121
+						goto .L122
 					else
-						// @loc session.hydro:819
+						// @loc session.hydro:816
 						t0 := r_s0
 						t0 += 1
 						r_s0 := t0
 					end
 				end
-				goto .L122
-				.L123:
-				// @loc session.hydro:822
+				goto .L123
+				.L124:
+				// @loc session.hydro:819
 				r0 := r_s2
 			else
-				// @loc session.hydro:823
+				// @loc session.hydro:820
 				if r_s1 == 123 then
-					goto .L125
+					goto .L126
 				end
 				if r_s1 ~= 91 then
-					goto .L124
+					goto .L125
 				end
-				.L125:
-				// @loc session.hydro:824
+				.L126:
+				// @loc session.hydro:821
 				r_s4 = 1
-				// @loc session.hydro:825
+				// @loc session.hydro:822
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				// @loc session.hydro:826
-				.L126:
+				// @loc session.hydro:823
+				.L127:
 				if r_s0 >=u r_s2 then
-					goto .L127
+					goto .L128
 				end
 				if r_s4 <=u 0 then
-					goto .L127
+					goto .L128
 				end
-				// @loc session.hydro:827
+				// @loc session.hydro:824
 				t0 = mem8[r_s3 + r_s0]
 				r_s1 := t0
-				// @loc session.hydro:828
+				// @loc session.hydro:825
 				if r_s1 == 34 then
-					// @loc session.hydro:829
+					// @loc session.hydro:826
 					a0 := r_s3
 					a1 := r_s0
 					a2 := r_s2
@@ -5406,115 +5400,115 @@ _js_skip_val:
 					t0 := r0
 					r_s0 := t0
 				else
-					// @loc session.hydro:830
+					// @loc session.hydro:827
 					if r_s1 == 123 then
-						goto .L129
+						goto .L130
 					end
 					if r_s1 ~= 91 then
-						goto .L128
+						goto .L129
 					end
-					.L129:
-					// @loc session.hydro:831
+					.L130:
+					// @loc session.hydro:828
 					t0 := r_s4
 					t0 += 1
+					r_s4 := t0
+					// @loc session.hydro:829
+					t0 := r_s0
+					t0 += 1
+					r_s0 := t0
+					goto .L131
+					.L129:
+					// @loc session.hydro:830
+					if r_s1 == 125 then
+						goto .L133
+					end
+					if r_s1 ~= 93 then
+						goto .L132
+					end
+					.L133:
+					// @loc session.hydro:831
+					t0 := r_s4
+					t0 -= 1
 					r_s4 := t0
 					// @loc session.hydro:832
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
-					goto .L130
-					.L128:
-					// @loc session.hydro:833
-					if r_s1 == 125 then
-						goto .L132
-					end
-					if r_s1 ~= 93 then
-						goto .L131
-					end
+					goto .L134
 					.L132:
 					// @loc session.hydro:834
-					t0 := r_s4
-					t0 -= 1
-					r_s4 := t0
-					// @loc session.hydro:835
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
-					goto .L133
+					.L134:
 					.L131:
-					// @loc session.hydro:837
-					t0 := r_s0
-					t0 += 1
-					r_s0 := t0
-					.L133:
-					.L130:
 				end
-				goto .L126
-				.L127:
-				// @loc session.hydro:840
+				goto .L127
+				.L128:
+				// @loc session.hydro:837
 				r0 := r_s0
-				goto .L134
-				.L124:
-				// @loc session.hydro:842
-				.L135:
+				goto .L135
+				.L125:
+				// @loc session.hydro:839
+				.L136:
 				if r_s0 >=u r_s2 then
-					goto .L136
-				end
-				// @loc session.hydro:843
-				t0 = mem8[r_s3 + r_s0]
-				r_s1 := t0
-				// @loc session.hydro:844
-				if r_s1 == 44 then
-					goto .L138
-				end
-				if r_s1 == 125 then
-					goto .L138
-				end
-				if r_s1 == 93 then
-					goto .L138
-				end
-				if r_s1 == 32 then
-					goto .L138
-				end
-				if r_s1 == 9 then
-					goto .L138
-				end
-				if r_s1 == 10 then
-					goto .L138
-				end
-				if r_s1 ~= 13 then
 					goto .L137
 				end
+				// @loc session.hydro:840
+				t0 = mem8[r_s3 + r_s0]
+				r_s1 := t0
+				// @loc session.hydro:841
+				if r_s1 == 44 then
+					goto .L139
+				end
+				if r_s1 == 125 then
+					goto .L139
+				end
+				if r_s1 == 93 then
+					goto .L139
+				end
+				if r_s1 == 32 then
+					goto .L139
+				end
+				if r_s1 == 9 then
+					goto .L139
+				end
+				if r_s1 == 10 then
+					goto .L139
+				end
+				if r_s1 ~= 13 then
+					goto .L138
+				end
+				.L139:
+				goto .L137
 				.L138:
-				goto .L136
-				.L137:
-				// @loc session.hydro:845
+				// @loc session.hydro:842
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L135
-				.L136:
-				// @loc session.hydro:847
+				goto .L136
+				.L137:
+				// @loc session.hydro:844
 				r0 := r_s0
-				.L134:
+				.L135:
 			end
-			.L121:
+			.L122:
 		end
 		ret
 	end
 
-// @hydro-local _js_find_key p const*u8 session.hydro 852 1 1 0 8 7
-// @hydro-local _js_find_key obj_s u64 session.hydro 852 1 0 0 8 7
-// @hydro-local _js_find_key obj_e u64 session.hydro 852 1 2 0 8 7
-// @hydro-local _js_find_key key const*u8 session.hydro 852 0 0 8 8 3
-// @hydro-local _js_find_key i u64 session.hydro 853 1 0 0 8 6
-// @hydro-local _js_find_key klen u64 session.hydro 856 0 0 16 8 2
-// @hydro-local _js_find_key ks u64 session.hydro 861 1 3 0 8 6
-// @hydro-local _js_find_key ke u64 session.hydro 862 1 4 0 8 6
-// @hydro-local _js_find_key key_len u64 session.hydro 864 0 0 24 8 2
-// @hydro-local _js_find_key vs u64 session.hydro 867 1 4 0 8 6
-// @hydro-local _js_find_key ve u64 session.hydro 868 0 0 32 8 2
-// @loc session.hydro:852
+// @hydro-local _js_find_key p const*u8 session.hydro 849 1 1 0 8 7
+// @hydro-local _js_find_key obj_s u64 session.hydro 849 1 0 0 8 7
+// @hydro-local _js_find_key obj_e u64 session.hydro 849 1 2 0 8 7
+// @hydro-local _js_find_key key const*u8 session.hydro 849 0 0 8 8 3
+// @hydro-local _js_find_key i u64 session.hydro 850 1 0 0 8 6
+// @hydro-local _js_find_key klen u64 session.hydro 853 0 0 16 8 2
+// @hydro-local _js_find_key ks u64 session.hydro 858 1 3 0 8 6
+// @hydro-local _js_find_key ke u64 session.hydro 859 1 4 0 8 6
+// @hydro-local _js_find_key key_len u64 session.hydro 861 0 0 24 8 2
+// @hydro-local _js_find_key vs u64 session.hydro 864 1 4 0 8 6
+// @hydro-local _js_find_key ve u64 session.hydro 865 0 0 32 8 2
+// @loc session.hydro:849
 align 4
 _js_find_key:
 	do
@@ -5527,67 +5521,67 @@ _js_find_key:
 			r_s0 := a1
 			r_s2 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc session.hydro:853
+			// @loc session.hydro:850
 			a0 := r_s1
 			a1 := r_s0
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:854
+			// @loc session.hydro:851
 			if r_s0 >=u r_s2 then
-				goto .L141
+				goto .L142
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 123 then
-				goto .L140
+				goto .L141
 			end
-			.L141:
+			.L142:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L139
-			.L140:
-			// @loc session.hydro:855
+			goto .L140
+			.L141:
+			// @loc session.hydro:852
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc session.hydro:856
+			// @loc session.hydro:853
 			a0 = mem64[stack + frame.l3]
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc session.hydro:857
-			.L142:
+			// @loc session.hydro:854
+			.L143:
 			if r_s0 >=u r_s2 then
-				goto .L143
+				goto .L144
 			end
-			// @loc session.hydro:858
+			// @loc session.hydro:855
 			a0 := r_s1
 			a1 := r_s0
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:859
+			// @loc session.hydro:856
 			if r_s0 >=u r_s2 then
-				goto .L145
+				goto .L146
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 125 then
-				goto .L144
+				goto .L145
 			end
-			.L145:
+			.L146:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L139
-			.L144:
-			// @loc session.hydro:860
+			goto .L140
+			.L145:
+			// @loc session.hydro:857
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 34 then
 				t0 = 0
@@ -5595,57 +5589,57 @@ _js_find_key:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L139
+				goto .L140
 			end
-			// @loc session.hydro:861
+			// @loc session.hydro:858
 			t0 := r_s0
 			t0 += 1
 			r_s3 := t0
-			// @loc session.hydro:862
+			// @loc session.hydro:859
 			a0 := r_s1
 			a1 := r_s0
 			a2 := r_s2
 			invoke _js_skip_val
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:863
+			// @loc session.hydro:860
 			if r_s4 <=u r_s3 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L139
+				goto .L140
 			end
-			// @loc session.hydro:864
+			// @loc session.hydro:861
 			t0 := r_s4
 			t0 -= r_s3
 			t0 -= 1
 			mem64[stack + frame.l8] = t0
-			// @loc session.hydro:865
+			// @loc session.hydro:862
 			a0 := r_s1
 			a1 := r_s4
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:866
+			// @loc session.hydro:863
 			if r_s0 >=u r_s2 then
-				goto .L147
+				goto .L148
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 58 then
-				goto .L146
+				goto .L147
 			end
-			.L147:
+			.L148:
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L139
-			.L146:
-			// @loc session.hydro:867
+			goto .L140
+			.L147:
+			// @loc session.hydro:864
 			a0 := r_s1
 			t0 := r_s0
 			t0 += 1
@@ -5654,14 +5648,14 @@ _js_find_key:
 			invoke _js_skip_ws
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:868
+			// @loc session.hydro:865
 			a0 := r_s1
 			a1 := r_s4
 			a2 := r_s2
 			invoke _js_skip_val
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc session.hydro:869
+			// @loc session.hydro:866
 			t0 := r_s3
 			t1 := r_s1
 			t0 += t1
@@ -5672,55 +5666,55 @@ _js_find_key:
 			invoke wb.mem_eq
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:870
+				// @loc session.hydro:867
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l10]
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L139
+				goto .L140
 			end
-			// @loc session.hydro:872
+			// @loc session.hydro:869
 			a0 := r_s1
 			a1 = mem64[stack + frame.l10]
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:873
+			// @loc session.hydro:870
 			if r_s0 >=u r_s2 then
-				goto .L148
+				goto .L149
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 44 then
-				goto .L148
+				goto .L149
 			end
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			.L148:
-			goto .L142
-			.L143:
-			// @loc session.hydro:875
+			.L149:
+			goto .L143
+			.L144:
+			// @loc session.hydro:872
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L139:
+			.L140:
 		end
 		ret
 	end
 
-// @hydro-local _js_decode_str_into p const*u8 session.hydro 879 0 0 0 8 3
-// @hydro-local _js_decode_str_into vs u64 session.hydro 879 1 0 0 8 7
-// @hydro-local _js_decode_str_into ve u64 session.hydro 879 1 2 0 8 7
-// @hydro-local _js_decode_str_into dst *wb.DynBuf session.hydro 879 1 1 0 8 7
-// @hydro-local _js_decode_str_into i u64 session.hydro 882 1 0 0 8 6
-// @hydro-local _js_decode_str_into lim u64 session.hydro 883 1 3 0 8 6
-// @hydro-local _js_decode_str_into c u8 session.hydro 886 1 4 0 1 6
-// @hydro-local _js_decode_str_into e u8 session.hydro 889 1 2 0 1 6
-// @loc session.hydro:879
+// @hydro-local _js_decode_str_into p const*u8 session.hydro 876 0 0 0 8 3
+// @hydro-local _js_decode_str_into vs u64 session.hydro 876 1 0 0 8 7
+// @hydro-local _js_decode_str_into ve u64 session.hydro 876 1 2 0 8 7
+// @hydro-local _js_decode_str_into dst *wb.DynBuf session.hydro 876 1 1 0 8 7
+// @hydro-local _js_decode_str_into i u64 session.hydro 879 1 0 0 8 6
+// @hydro-local _js_decode_str_into lim u64 session.hydro 880 1 3 0 8 6
+// @hydro-local _js_decode_str_into c u8 session.hydro 883 1 4 0 1 6
+// @hydro-local _js_decode_str_into e u8 session.hydro 886 1 2 0 1 6
+// @loc session.hydro:876
 align 4
 _js_decode_str_into:
 	do
@@ -5733,72 +5727,72 @@ _js_decode_str_into:
 			r_s0 := a1
 			r_s2 := a2
 			r_s1 := a3
-			// @loc session.hydro:880
+			// @loc session.hydro:877
 			a0 := r_s1
 			invoke wb.db_reset
-			// @loc session.hydro:881
+			// @loc session.hydro:878
 			t0 := r_s0
 			t0 += 1
 			if r_s2 <=u t0 then
-				goto .L151
+				goto .L152
 			end
 			t1 = mem64[stack + frame.l0]
 			t0 = mem8[t1 + r_s0]
 			if t0 == 34 then
-				goto .L150
+				goto .L151
 			end
-			.L151:
+			.L152:
 			r0 = 0
-			goto .L149
-			.L150:
-			// @loc session.hydro:882
+			goto .L150
+			.L151:
+			// @loc session.hydro:879
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc session.hydro:883
+			// @loc session.hydro:880
 			r_s3 := r_s2
-			// @loc session.hydro:884
+			// @loc session.hydro:881
 			if r_s3 <=u r_s0 then
-				goto .L152
+				goto .L153
 			end
 			t0 := r_s3
 			t0 -= 1
 			t1 = mem64[stack + frame.l0]
 			t0 = mem8[t1 + t0]
 			if t0 ~= 34 then
-				goto .L152
+				goto .L153
 			end
 			t0 := r_s3
 			t0 -= 1
 			r_s3 := t0
-			.L152:
-			// @loc session.hydro:885
 			.L153:
+			// @loc session.hydro:882
+			.L154:
 			if r_s0 >=u r_s3 then
-				goto .L154
+				goto .L155
 			end
-			// @loc session.hydro:886
+			// @loc session.hydro:883
 			t1 = mem64[stack + frame.l0]
 			t0 = mem8[t1 + r_s0]
 			r_s4 := t0
-			// @loc session.hydro:887
+			// @loc session.hydro:884
 			if r_s4 ~= 92 then
-				goto .L155
+				goto .L156
 			end
 			t0 := r_s0
 			t0 += 1
 			if t0 >=u r_s3 then
-				goto .L155
+				goto .L156
 			end
-			// @loc session.hydro:888
+			// @loc session.hydro:885
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc session.hydro:889
+			// @loc session.hydro:886
 			t1 = mem64[stack + frame.l0]
 			t0 = mem8[t1 + r_s0]
 			r_s2 := t0
-			// @loc session.hydro:890
+			// @loc session.hydro:887
 			if r_s2 == 110 then
 				a0 := r_s1
 				t0 = 10
@@ -5807,7 +5801,7 @@ _js_decode_str_into:
 				invoke wb.db_push_u8
 				t0 := r0
 			else
-				// @loc session.hydro:891
+				// @loc session.hydro:888
 				if r_s2 == 114 then
 					a0 := r_s1
 					t0 = 13
@@ -5816,7 +5810,7 @@ _js_decode_str_into:
 					invoke wb.db_push_u8
 					t0 := r0
 				else
-					// @loc session.hydro:892
+					// @loc session.hydro:889
 					if r_s2 == 116 then
 						a0 := r_s1
 						t0 = 9
@@ -5825,7 +5819,7 @@ _js_decode_str_into:
 						invoke wb.db_push_u8
 						t0 := r0
 					else
-						// @loc session.hydro:893
+						// @loc session.hydro:890
 						a0 := r_s1
 						a1 := r_s2
 						invoke wb.db_push_u8
@@ -5833,47 +5827,47 @@ _js_decode_str_into:
 					end
 				end
 			end
-			goto .L156
-			.L155:
-			// @loc session.hydro:896
+			goto .L157
+			.L156:
+			// @loc session.hydro:893
 			a0 := r_s1
 			a1 := r_s4
 			invoke wb.db_push_u8
 			t0 := r0
-			.L156:
-			// @loc session.hydro:898
+			.L157:
+			// @loc session.hydro:895
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L153
-			.L154:
-			// @loc session.hydro:900
+			goto .L154
+			.L155:
+			// @loc session.hydro:897
 			a0 := r_s1
 			t0 = 0
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:901
+			// @loc session.hydro:898
 			t0 = mem64[r_s1 + 8]
 			t0 -= 1
 			mem64[r_s1 + 8] = t0
-			// @loc session.hydro:902
+			// @loc session.hydro:899
 			r0 = 1
-			.L149:
+			.L150:
 		end
 		ret
 	end
 
-// @hydro-local _js_parse_u64 p const*u8 session.hydro 905 1 2 0 8 7
-// @hydro-local _js_parse_u64 vs u64 session.hydro 905 1 0 0 8 7
-// @hydro-local _js_parse_u64 ve u64 session.hydro 905 1 1 0 8 7
-// @hydro-local _js_parse_u64 defv u64 session.hydro 905 1 3 0 8 7
-// @hydro-local _js_parse_u64 s u64 session.hydro 907 1 0 0 8 6
-// @hydro-local _js_parse_u64 e u64 session.hydro 908 1 1 0 8 6
-// @hydro-local _js_parse_u64 ok bool session.hydro 913 1 0 0 1 6
-// @hydro-local _js_parse_u64 v u64 session.hydro 913 1 1 0 8 6
-// @loc session.hydro:905
+// @hydro-local _js_parse_u64 p const*u8 session.hydro 902 1 2 0 8 7
+// @hydro-local _js_parse_u64 vs u64 session.hydro 902 1 0 0 8 7
+// @hydro-local _js_parse_u64 ve u64 session.hydro 902 1 1 0 8 7
+// @hydro-local _js_parse_u64 defv u64 session.hydro 902 1 3 0 8 7
+// @hydro-local _js_parse_u64 s u64 session.hydro 904 1 0 0 8 6
+// @hydro-local _js_parse_u64 e u64 session.hydro 905 1 1 0 8 6
+// @hydro-local _js_parse_u64 ok bool session.hydro 910 1 0 0 1 6
+// @hydro-local _js_parse_u64 v u64 session.hydro 910 1 1 0 8 6
+// @loc session.hydro:902
 align 4
 _js_parse_u64:
 	do
@@ -5886,39 +5880,39 @@ _js_parse_u64:
 			r_s0 := a1
 			r_s1 := a2
 			r_s3 := a3
-			// @loc session.hydro:906
+			// @loc session.hydro:903
 			if r_s1 <=u r_s0 then
 				r0 := r_s3
-				goto .L157
+				goto .L158
 			end
-			// @loc session.hydro:907
-			// @loc session.hydro:908
-			// @loc session.hydro:909
+			// @loc session.hydro:904
+			// @loc session.hydro:905
+			// @loc session.hydro:906
 			t0 = mem8[r_s2 + r_s0]
 			if t0 ~= 34 then
-				goto .L158
+				goto .L159
 			end
 			t0 := r_s0
 			t0 += 1
 			if r_s1 <=u t0 then
-				goto .L158
+				goto .L159
 			end
 			t0 := r_s1
 			t0 -= 1
 			t0 = mem8[r_s2 + t0]
 			if t0 ~= 34 then
-				goto .L158
+				goto .L159
 			end
-			// @loc session.hydro:910
+			// @loc session.hydro:907
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			// @loc session.hydro:911
+			// @loc session.hydro:908
 			t0 := r_s1
 			t0 -= 1
 			r_s1 := t0
-			.L158:
-			// @loc session.hydro:913
+			.L159:
+			// @loc session.hydro:910
 			t0 := r_s0
 			t1 := r_s2
 			t0 += t1
@@ -5929,25 +5923,25 @@ _js_parse_u64:
 			invoke wb.parse_u64_hex_or_dec
 			r_s0 := r0
 			r_s1 := r1
-			// @loc session.hydro:914
+			// @loc session.hydro:911
 			if r_s0 ~= 0 then
 				r0 := r_s1
-				goto .L157
+				goto .L158
 			end
-			// @loc session.hydro:915
+			// @loc session.hydro:912
 			r0 := r_s3
-			.L157:
+			.L158:
 		end
 		ret
 	end
 
-// @hydro-local _js_parse_bool p const*u8 session.hydro 918 1 1 0 8 7
-// @hydro-local _js_parse_bool vs u64 session.hydro 918 1 2 0 8 7
-// @hydro-local _js_parse_bool ve u64 session.hydro 918 1 0 0 8 7
-// @hydro-local _js_parse_bool defv bool session.hydro 918 1 3 0 1 7
-// @hydro-local _js_parse_bool s u64 session.hydro 920 1 2 0 8 6
-// @hydro-local _js_parse_bool e u64 session.hydro 921 1 0 0 8 6
-// @loc session.hydro:918
+// @hydro-local _js_parse_bool p const*u8 session.hydro 915 1 1 0 8 7
+// @hydro-local _js_parse_bool vs u64 session.hydro 915 1 2 0 8 7
+// @hydro-local _js_parse_bool ve u64 session.hydro 915 1 0 0 8 7
+// @hydro-local _js_parse_bool defv bool session.hydro 915 1 3 0 1 7
+// @hydro-local _js_parse_bool s u64 session.hydro 917 1 2 0 8 6
+// @hydro-local _js_parse_bool e u64 session.hydro 918 1 0 0 8 6
+// @loc session.hydro:915
 align 4
 _js_parse_bool:
 	do
@@ -5960,42 +5954,76 @@ _js_parse_bool:
 			r_s2 := a1
 			r_s0 := a2
 			r_s3 := a3
-			// @loc session.hydro:919
+			// @loc session.hydro:916
 			if r_s0 <=u r_s2 then
 				r0 := r_s3
-				goto .L159
+				goto .L160
 			end
-			// @loc session.hydro:920
+			// @loc session.hydro:917
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s0
 			invoke _js_skip_ws
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:921
-			// @loc session.hydro:922
-			.L160:
+			// @loc session.hydro:918
+			// @loc session.hydro:919
+			.L161:
 			if r_s0 <=u r_s2 then
-				goto .L161
-			end
-			t0 := r_s0
-			t0 -= 1
-			t0 = mem8[r_s1 + t0]
-			if t0 == 32 then
 				goto .L162
 			end
 			t0 := r_s0
 			t0 -= 1
 			t0 = mem8[r_s1 + t0]
-			if t0 ~= 9 then
-				goto .L161
+			if t0 == 32 then
+				goto .L163
 			end
-			.L162:
+			t0 := r_s0
+			t0 -= 1
+			t0 = mem8[r_s1 + t0]
+			if t0 ~= 9 then
+				goto .L162
+			end
+			.L163:
 			t0 := r_s0
 			t0 -= 1
 			r_s0 := t0
+			goto .L161
+			.L162:
+			// @loc session.hydro:920
+			t0 := r_s2
+			t1 := r_s1
+			t0 += t1
+			a0 := t0
+			t0 := r_s0
+			t0 -= r_s2
+			a1 := t0
+			addr @t0, _hstr_5696
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L165
+			end
+			t0 := r_s2
+			t1 := r_s1
+			t0 += t1
+			a0 := t0
+			t0 := r_s0
+			t0 -= r_s2
+			a1 := t0
+			addr @t0, _hstr_5710
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
+				goto .L164
+			end
+			.L165:
+			// @loc session.hydro:921
+			r0 = 1
 			goto .L160
-			.L161:
+			.L164:
 			// @loc session.hydro:923
 			t0 := r_s2
 			t1 := r_s1
@@ -6004,12 +6032,12 @@ _js_parse_bool:
 			t0 := r_s0
 			t0 -= r_s2
 			a1 := t0
-			addr @t0, _hstr_5675
+			addr @t0, _hstr_5729
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L164
+				goto .L167
 			end
 			t0 := r_s2
 			t1 := r_s1
@@ -6018,66 +6046,32 @@ _js_parse_bool:
 			t0 := r_s0
 			t0 -= r_s2
 			a1 := t0
-			addr @t0, _hstr_5689
+			addr @t0, _hstr_5743
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L163
-			end
-			.L164:
-			// @loc session.hydro:924
-			r0 = 1
-			goto .L159
-			.L163:
-			// @loc session.hydro:926
-			t0 := r_s2
-			t1 := r_s1
-			t0 += t1
-			a0 := t0
-			t0 := r_s0
-			t0 -= r_s2
-			a1 := t0
-			addr @t0, _hstr_5708
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
 				goto .L166
 			end
-			t0 := r_s2
-			t1 := r_s1
-			t0 += t1
-			a0 := t0
-			t0 := r_s0
-			t0 -= r_s2
-			a1 := t0
-			addr @t0, _hstr_5722
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
-				goto .L165
-			end
-			.L166:
-			// @loc session.hydro:927
+			.L167:
+			// @loc session.hydro:924
 			r0 = 0
-			goto .L159
-			.L165:
-			// @loc session.hydro:929
+			goto .L160
+			.L166:
+			// @loc session.hydro:926
 			r0 := r_s3
-			.L159:
+			.L160:
 		end
 		ret
 	end
 
-// @hydro-local _emit_rpc_err out *wb.DynBuf session.hydro 932 1 0 0 8 7
-// @hydro-local _emit_rpc_err line const*u8 session.hydro 932 1 3 0 8 7
-// @hydro-local _emit_rpc_err ids u64 session.hydro 932 1 1 0 8 7
-// @hydro-local _emit_rpc_err ide u64 session.hydro 932 1 2 0 8 7
-// @hydro-local _emit_rpc_err code i64 session.hydro 932 0 0 0 8 3
-// @hydro-local _emit_rpc_err msg const*u8 session.hydro 932 1 4 0 8 7
-// @loc session.hydro:932
+// @hydro-local _emit_rpc_err out *wb.DynBuf session.hydro 929 1 0 0 8 7
+// @hydro-local _emit_rpc_err line const*u8 session.hydro 929 1 3 0 8 7
+// @hydro-local _emit_rpc_err ids u64 session.hydro 929 1 1 0 8 7
+// @hydro-local _emit_rpc_err ide u64 session.hydro 929 1 2 0 8 7
+// @hydro-local _emit_rpc_err code i64 session.hydro 929 1 4 0 8 7
+// @hydro-local _emit_rpc_err msg const*u8 session.hydro 929 0 0 0 8 3
+// @loc session.hydro:929
 align 4
 _emit_rpc_err:
 	do
@@ -6095,24 +6089,24 @@ _emit_rpc_err:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l4: u64), align 16
-			mem64[stack + frame.l4] = t0
-			t0 := t1
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64), align 16
 			r_s4 := t0
+			t0 := t1
+			mem64[stack + frame.l5] = t0
 			r_s0 := a0
 			r_s3 := a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc session.hydro:933
+			// @loc session.hydro:930
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:934
+			// @loc session.hydro:931
 			a0 := r_s0
-			addr @t0, _hstr_5760
+			addr @t0, _hstr_5781
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:935
+			// @loc session.hydro:932
 			if r_s2 >u r_s1 then
 				a0 := r_s0
 				t0 := r_s1
@@ -6125,53 +6119,53 @@ _emit_rpc_err:
 				invoke wb.db_push_bytes
 				t0 := r0
 			else
-				// @loc session.hydro:936
+				// @loc session.hydro:933
 				a0 := r_s0
-				addr @t0, _hstr_5787
+				addr @t0, _hstr_5808
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:938
+			// @loc session.hydro:935
 			a0 := r_s0
-			addr @t0, _hstr_5796
+			addr @t0, _hstr_5817
 			a1 := t0
 			invoke wb.db_push_cstr
+			t0 := r0
+			// @loc session.hydro:936
+			a0 := r_s0
+			a1 := r_s4
+			invoke wb.db_push_i64
+			t0 := r0
+			// @loc session.hydro:937
+			a0 := r_s0
+			addr @t0, _hstr_5832
+			a1 := t0
+			invoke wb.db_push_cstr
+			t0 := r0
+			// @loc session.hydro:938
+			a0 := r_s0
+			a1 = mem64[stack + frame.l5]
+			invoke wb.db_push_json_cstr
 			t0 := r0
 			// @loc session.hydro:939
 			a0 := r_s0
-			a1 = mem64[stack + frame.l4]
-			invoke wb.db_push_i64
-			t0 := r0
-			// @loc session.hydro:940
-			a0 := r_s0
-			addr @t0, _hstr_5811
+			addr @t0, _hstr_5847
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:941
-			a0 := r_s0
-			a1 := r_s4
-			invoke wb.db_push_json_cstr
-			t0 := r0
-			// @loc session.hydro:942
-			a0 := r_s0
-			addr @t0, _hstr_5826
-			a1 := t0
-			invoke wb.db_push_cstr
-			t0 := r0
-			.L167:
+			.L168:
 		end
 		ret
 	end
 
-// @hydro-local _emit_mcp_wrap out *wb.DynBuf session.hydro 945 1 0 0 8 7
-// @hydro-local _emit_mcp_wrap line const*u8 session.hydro 945 1 3 0 8 7
-// @hydro-local _emit_mcp_wrap ids u64 session.hydro 945 1 1 0 8 7
-// @hydro-local _emit_mcp_wrap ide u64 session.hydro 945 1 4 0 8 7
-// @hydro-local _emit_mcp_wrap payload const*wb.DynBuf session.hydro 945 1 2 0 8 7
-// @hydro-local _emit_mcp_wrap is_err bool session.hydro 945 0 0 0 1 3
-// @loc session.hydro:945
+// @hydro-local _emit_mcp_wrap out *wb.DynBuf session.hydro 942 1 0 0 8 7
+// @hydro-local _emit_mcp_wrap line const*u8 session.hydro 942 1 3 0 8 7
+// @hydro-local _emit_mcp_wrap ids u64 session.hydro 942 1 1 0 8 7
+// @hydro-local _emit_mcp_wrap ide u64 session.hydro 942 1 4 0 8 7
+// @hydro-local _emit_mcp_wrap payload const*wb.DynBuf session.hydro 942 1 2 0 8 7
+// @hydro-local _emit_mcp_wrap is_err bool session.hydro 942 0 0 0 1 3
+// @loc session.hydro:942
 align 4
 _emit_mcp_wrap:
 	do
@@ -6197,16 +6191,16 @@ _emit_mcp_wrap:
 			r_s3 := a1
 			r_s1 := a2
 			r_s4 := a3
-			// @loc session.hydro:946
+			// @loc session.hydro:943
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:947
+			// @loc session.hydro:944
 			a0 := r_s0
-			addr @t0, _hstr_5859
+			addr @t0, _hstr_5880
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:948
+			// @loc session.hydro:945
 			a0 := r_s0
 			t0 := r_s1
 			t1 := r_s3
@@ -6217,13 +6211,13 @@ _emit_mcp_wrap:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc session.hydro:949
+			// @loc session.hydro:946
 			a0 := r_s0
-			addr @t0, _hstr_5880
+			addr @t0, _hstr_5901
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:950
+			// @loc session.hydro:947
 			a0 := r_s0
 			t0 = mem64[r_s2]
 			a1 := t0
@@ -6231,37 +6225,37 @@ _emit_mcp_wrap:
 			a2 := t0
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:951
+			// @loc session.hydro:948
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				// @loc session.hydro:952
+				// @loc session.hydro:949
 				a0 := r_s0
-				addr @t0, _hstr_5903
+				addr @t0, _hstr_5924
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc session.hydro:954
+				// @loc session.hydro:951
 				a0 := r_s0
-				addr @t0, _hstr_5914
+				addr @t0, _hstr_5935
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			.L168:
+			.L169:
 		end
 		ret
 	end
 
-// @hydro-local _js_extract_target line const*u8 session.hydro 958 1 1 0 8 7
-// @hydro-local _js_extract_target as_s u64 session.hydro 958 1 2 0 8 7
-// @hydro-local _js_extract_target as_e u64 session.hydro 958 1 3 0 8 7
-// @hydro-local _js_extract_target dst *wb.DynBuf session.hydro 958 1 0 0 8 7
-// @hydro-local _js_extract_target ts u64 session.hydro 960 1 4 0 8 6
-// @hydro-local _js_extract_target te u64 session.hydro 960 0 0 0 8 2
-// @hydro-local _js_extract_target vs u64 session.hydro 965 1 2 0 8 6
-// @hydro-local _js_extract_target ve u64 session.hydro 965 1 3 0 8 6
-// @loc session.hydro:958
+// @hydro-local _js_extract_target line const*u8 session.hydro 955 1 1 0 8 7
+// @hydro-local _js_extract_target as_s u64 session.hydro 955 1 2 0 8 7
+// @hydro-local _js_extract_target as_e u64 session.hydro 955 1 3 0 8 7
+// @hydro-local _js_extract_target dst *wb.DynBuf session.hydro 955 1 0 0 8 7
+// @hydro-local _js_extract_target ts u64 session.hydro 957 1 4 0 8 6
+// @hydro-local _js_extract_target te u64 session.hydro 957 0 0 0 8 2
+// @hydro-local _js_extract_target vs u64 session.hydro 962 1 2 0 8 6
+// @hydro-local _js_extract_target ve u64 session.hydro 962 1 3 0 8 6
+// @loc session.hydro:955
 align 4
 _js_extract_target:
 	do
@@ -6274,19 +6268,19 @@ _js_extract_target:
 			r_s2 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc session.hydro:959
+			// @loc session.hydro:956
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:960
+			// @loc session.hydro:957
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s3
-			addr @t0, _hstr_5945
+			addr @t0, _hstr_5966
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l5] = r1
-			// @loc session.hydro:961
+			// @loc session.hydro:958
 			a0 := r_s1
 			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
@@ -6294,29 +6288,29 @@ _js_extract_target:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L170
+				goto .L171
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 <=u 0 then
-				goto .L170
+				goto .L171
 			end
-			// @loc session.hydro:962
+			// @loc session.hydro:959
 			r0 = 1
-			goto .L169
-			.L170:
-			// @loc session.hydro:964
+			goto .L170
+			.L171:
+			// @loc session.hydro:961
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:965
+			// @loc session.hydro:962
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s3
-			addr @t0, _hstr_5978
+			addr @t0, _hstr_5999
 			a3 := t0
 			invoke _js_find_key
 			r_s2 := r0
 			r_s3 := r1
-			// @loc session.hydro:966
+			// @loc session.hydro:963
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s3
@@ -6324,28 +6318,28 @@ _js_extract_target:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L171
+				goto .L172
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 <=u 0 then
-				goto .L171
-			end
-			// @loc session.hydro:967
-			r0 = 1
-			goto .L169
-			.L171:
-			// @loc session.hydro:969
-			if r_s3 <=u r_s2 then
 				goto .L172
+			end
+			// @loc session.hydro:964
+			r0 = 1
+			goto .L170
+			.L172:
+			// @loc session.hydro:966
+			if r_s3 <=u r_s2 then
+				goto .L173
 			end
 			t0 = mem8[r_s1 + r_s2]
 			if t0 == 34 then
-				goto .L172
+				goto .L173
 			end
-			// @loc session.hydro:970
+			// @loc session.hydro:967
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:971
+			// @loc session.hydro:968
 			a0 := r_s0
 			t0 := r_s2
 			t1 := r_s1
@@ -6356,7 +6350,7 @@ _js_extract_target:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc session.hydro:972
+			// @loc session.hydro:969
 			t0 = mem64[r_s0 + 8]
 			t1 = 0
 			if_arch aarch64
@@ -6368,17 +6362,17 @@ _js_extract_target:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			goto .L169
-			.L172:
-			// @loc session.hydro:974
+			goto .L170
+			.L173:
+			// @loc session.hydro:971
 			r0 = 0
-			.L169:
+			.L170:
 		end
 		ret
 	end
 
-// @hydro-local _rw_err_str code u32 session.hydro 977 2 0 0 4 7
-// @loc session.hydro:977
+// @hydro-local _rw_err_str code u32 session.hydro 974 2 0 0 4 7
+// @loc session.hydro:974
 align 4
 _rw_err_str:
 	do
@@ -6387,63 +6381,63 @@ _rw_err_str:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc session.hydro:978
+		// @loc session.hydro:975
 		if r_s5 == 1 then
-			addr @t0, _hstr_6046
+			addr @t0, _hstr_6067
 			r0 := t0
-			goto .L173
+			goto .L174
+		end
+		// @loc session.hydro:976
+		if r_s5 == 2 then
+			addr @t0, _hstr_6078
+			r0 := t0
+			goto .L174
+		end
+		// @loc session.hydro:977
+		if r_s5 == 3 then
+			addr @t0, _hstr_6089
+			r0 := t0
+			goto .L174
+		end
+		// @loc session.hydro:978
+		if r_s5 == 4 then
+			addr @t0, _hstr_6100
+			r0 := t0
+			goto .L174
 		end
 		// @loc session.hydro:979
-		if r_s5 == 2 then
-			addr @t0, _hstr_6057
+		if r_s5 == 5 then
+			addr @t0, _hstr_6111
 			r0 := t0
-			goto .L173
+			goto .L174
 		end
 		// @loc session.hydro:980
-		if r_s5 == 3 then
-			addr @t0, _hstr_6068
+		if r_s5 == 6 then
+			addr @t0, _hstr_6122
 			r0 := t0
-			goto .L173
+			goto .L174
 		end
 		// @loc session.hydro:981
-		if r_s5 == 4 then
-			addr @t0, _hstr_6079
+		if r_s5 == 7 then
+			addr @t0, _hstr_6133
 			r0 := t0
-			goto .L173
+			goto .L174
 		end
 		// @loc session.hydro:982
-		if r_s5 == 5 then
-			addr @t0, _hstr_6090
-			r0 := t0
-			goto .L173
-		end
-		// @loc session.hydro:983
-		if r_s5 == 6 then
-			addr @t0, _hstr_6101
-			r0 := t0
-			goto .L173
-		end
-		// @loc session.hydro:984
-		if r_s5 == 7 then
-			addr @t0, _hstr_6112
-			r0 := t0
-			goto .L173
-		end
-		// @loc session.hydro:985
-		addr @t0, _hstr_6118
+		addr @t0, _hstr_6139
 		r0 := t0
-		.L173:
+		.L174:
 		ret
 	end
 
-// @hydro-local _js_extract_str_or_num line const*u8 session.hydro 988 1 2 0 8 7
-// @hydro-local _js_extract_str_or_num as_s u64 session.hydro 988 1 1 0 8 7
-// @hydro-local _js_extract_str_or_num as_e u64 session.hydro 988 1 3 0 8 7
-// @hydro-local _js_extract_str_or_num key const*u8 session.hydro 988 1 4 0 8 7
-// @hydro-local _js_extract_str_or_num dst *wb.DynBuf session.hydro 988 1 0 0 8 7
-// @hydro-local _js_extract_str_or_num vs u64 session.hydro 990 1 1 0 8 6
-// @hydro-local _js_extract_str_or_num ve u64 session.hydro 990 1 3 0 8 6
-// @loc session.hydro:988
+// @hydro-local _js_extract_str_or_num line const*u8 session.hydro 985 1 2 0 8 7
+// @hydro-local _js_extract_str_or_num as_s u64 session.hydro 985 1 1 0 8 7
+// @hydro-local _js_extract_str_or_num as_e u64 session.hydro 985 1 3 0 8 7
+// @hydro-local _js_extract_str_or_num key const*u8 session.hydro 985 1 4 0 8 7
+// @hydro-local _js_extract_str_or_num dst *wb.DynBuf session.hydro 985 1 0 0 8 7
+// @hydro-local _js_extract_str_or_num vs u64 session.hydro 987 1 1 0 8 6
+// @hydro-local _js_extract_str_or_num ve u64 session.hydro 987 1 3 0 8 6
+// @loc session.hydro:985
 align 4
 _js_extract_str_or_num:
 	do
@@ -6464,10 +6458,10 @@ _js_extract_str_or_num:
 			r_s1 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:989
+			// @loc session.hydro:986
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:990
+			// @loc session.hydro:987
 			a0 := r_s2
 			a1 := r_s1
 			a2 := r_s3
@@ -6475,12 +6469,12 @@ _js_extract_str_or_num:
 			invoke _js_find_key
 			r_s1 := r0
 			r_s3 := r1
-			// @loc session.hydro:991
+			// @loc session.hydro:988
 			if r_s3 <=u r_s1 then
 				r0 = 0
-				goto .L174
+				goto .L175
 			end
-			// @loc session.hydro:992
+			// @loc session.hydro:989
 			a0 := r_s2
 			a1 := r_s1
 			a2 := r_s3
@@ -6488,23 +6482,23 @@ _js_extract_str_or_num:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L175
+				goto .L176
 			end
 			t0 = mem64[r_s0 + 8]
 			if t0 <=u 0 then
-				goto .L175
+				goto .L176
 			end
-			// @loc session.hydro:993
+			// @loc session.hydro:990
 			r0 = 1
-			goto .L174
-			.L175:
-			// @loc session.hydro:995
+			goto .L175
+			.L176:
+			// @loc session.hydro:992
 			t0 = mem8[r_s2 + r_s1]
 			if t0 ~= 34 then
-				// @loc session.hydro:996
+				// @loc session.hydro:993
 				a0 := r_s0
 				invoke wb.db_reset
-				// @loc session.hydro:997
+				// @loc session.hydro:994
 				a0 := r_s0
 				t0 := r_s1
 				t1 := r_s2
@@ -6515,18 +6509,18 @@ _js_extract_str_or_num:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
-				// @loc session.hydro:998
+				// @loc session.hydro:995
 				a0 := r_s0
 				t0 = 0
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:999
+				// @loc session.hydro:996
 				t0 = mem64[r_s0 + 8]
 				t0 -= 1
 				mem64[r_s0 + 8] = t0
-				// @loc session.hydro:1000
+				// @loc session.hydro:997
 				t0 = mem64[r_s0 + 8]
 				t1 = 0
 				if_arch aarch64
@@ -6538,38 +6532,38 @@ _js_extract_str_or_num:
 					movzx @t0:32, r10b
 				end
 				r0 := t0
-				goto .L174
+				goto .L175
 			end
-			// @loc session.hydro:1002
+			// @loc session.hydro:999
 			r0 = 0
-			.L174:
+			.L175:
 		end
 		ret
 	end
 
-// @hydro-local _op_correlate sm *SessionMgr session.hydro 1005 1 1 0 8 7
-// @hydro-local _op_correlate line const*u8 session.hydro 1005 1 0 0 8 7
-// @hydro-local _op_correlate as_s u64 session.hydro 1005 1 3 0 8 7
-// @hydro-local _op_correlate as_e u64 session.hydro 1005 1 4 0 8 7
-// @hydro-local _op_correlate pay *wb.DynBuf session.hydro 1005 1 2 0 8 7
-// @hydro-local _op_correlate is u64 session.hydro 1006 0 0 32 8 2
-// @hydro-local _op_correlate ie u64 session.hydro 1006 0 0 40 8 2
-// @hydro-local _op_correlate sl *SlotRec session.hydro 1007 1 1 0 8 6
-// @hydro-local _op_correlate aps u64 session.hydro 1012 0 0 48 8 2
-// @hydro-local _op_correlate ape u64 session.hydro 1012 0 0 56 8 2
-// @hydro-local _op_correlate aflags u32 session.hydro 1013 0 0 64 4 2
-// @hydro-local _op_correlate ls u64 session.hydro 1015 0 0 72 8 2
-// @hydro-local _op_correlate le u64 session.hydro 1015 0 0 80 8 2
-// @hydro-local _op_correlate lim u64 session.hydro 1016 0 0 88 8 2
-// @hydro-local _op_correlate s0 wb.DynBuf session.hydro 1017 0 0 136 24 2
-// @hydro-local _op_correlate tps u64 session.hydro 1021 0 0 96 8 2
-// @hydro-local _op_correlate tpe u64 session.hydro 1021 0 0 104 8 2
-// @hydro-local _op_correlate tts u64 session.hydro 1022 1 4 0 8 6
-// @hydro-local _op_correlate tte u64 session.hydro 1022 0 0 112 8 2
-// @hydro-local _op_correlate t_addr i64 session.hydro 1027 0 0 120 8 2
-// @hydro-local _op_correlate t_len u64 session.hydro 1027 1 3 0 8 6
-// @hydro-local _op_correlate ok bool session.hydro 1032 0 0 128 1 2
-// @loc session.hydro:1005
+// @hydro-local _op_correlate sm *SessionMgr session.hydro 1002 1 1 0 8 7
+// @hydro-local _op_correlate line const*u8 session.hydro 1002 1 0 0 8 7
+// @hydro-local _op_correlate as_s u64 session.hydro 1002 1 3 0 8 7
+// @hydro-local _op_correlate as_e u64 session.hydro 1002 1 4 0 8 7
+// @hydro-local _op_correlate pay *wb.DynBuf session.hydro 1002 1 2 0 8 7
+// @hydro-local _op_correlate is u64 session.hydro 1003 0 0 32 8 2
+// @hydro-local _op_correlate ie u64 session.hydro 1003 0 0 40 8 2
+// @hydro-local _op_correlate sl *SlotRec session.hydro 1004 1 1 0 8 6
+// @hydro-local _op_correlate aps u64 session.hydro 1009 0 0 48 8 2
+// @hydro-local _op_correlate ape u64 session.hydro 1009 0 0 56 8 2
+// @hydro-local _op_correlate aflags u32 session.hydro 1010 0 0 64 4 2
+// @hydro-local _op_correlate ls u64 session.hydro 1012 0 0 72 8 2
+// @hydro-local _op_correlate le u64 session.hydro 1012 0 0 80 8 2
+// @hydro-local _op_correlate lim u64 session.hydro 1013 0 0 88 8 2
+// @hydro-local _op_correlate s0 wb.DynBuf session.hydro 1014 0 0 136 24 2
+// @hydro-local _op_correlate tps u64 session.hydro 1018 0 0 96 8 2
+// @hydro-local _op_correlate tpe u64 session.hydro 1018 0 0 104 8 2
+// @hydro-local _op_correlate tts u64 session.hydro 1019 0 0 112 8 2
+// @hydro-local _op_correlate tte u64 session.hydro 1019 0 0 120 8 2
+// @hydro-local _op_correlate t_addr i64 session.hydro 1024 1 3 0 8 6
+// @hydro-local _op_correlate t_len u64 session.hydro 1024 1 4 0 8 6
+// @hydro-local _op_correlate ok bool session.hydro 1029 0 0 128 1 2
+// @loc session.hydro:1002
 align 4
 _op_correlate:
 	do
@@ -6584,22 +6578,22 @@ _op_correlate:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l18: u64, l19: u64, l21: u64, l14: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, dr0: u64, dr1: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64, l21: u64, l14: u8[24]), outargs 48, align 16
 			r_s2 := t0
 			r_s1 := a0
 			r_s0 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1006
+			// @loc session.hydro:1003
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6246
+			addr @t0, _hstr_6267
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1007
+			// @loc session.hydro:1004
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -6613,33 +6607,33 @@ _op_correlate:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:1008
+			// @loc session.hydro:1005
 			t0 := r_s1
 			if t0 == 0 then
-				// @loc session.hydro:1009
+				// @loc session.hydro:1006
 				a0 := r_s2
-				addr @t0, _hstr_6274
+				addr @t0, _hstr_6295
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1010
+				// @loc session.hydro:1007
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L176
+				goto .L177
 			end
-			// @loc session.hydro:1012
+			// @loc session.hydro:1009
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6290
+			addr @t0, _hstr_6311
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l8] = r0
 			mem64[stack + frame.l9] = r1
-			// @loc session.hydro:1013
+			// @loc session.hydro:1010
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc session.hydro:1014
+			// @loc session.hydro:1011
 			a0 := r_s0
 			a1 = mem64[stack + frame.l8]
 			a2 = mem64[stack + frame.l9]
@@ -6650,16 +6644,16 @@ _op_correlate:
 				t0 = 1
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc session.hydro:1015
+			// @loc session.hydro:1012
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6317
+			addr @t0, _hstr_6338
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l11] = r0
 			mem64[stack + frame.l12] = r1
-			// @loc session.hydro:1016
+			// @loc session.hydro:1013
 			a0 := r_s0
 			a1 = mem64[stack + frame.l11]
 			a2 = mem64[stack + frame.l12]
@@ -6667,42 +6661,42 @@ _op_correlate:
 			invoke _js_parse_u64
 			t0 := r0
 			mem64[stack + frame.l13] = t0
-			// @loc session.hydro:1017
-			// @loc session.hydro:1018
+			// @loc session.hydro:1014
+			// @loc session.hydro:1015
 			addr_stack @t0, frame.l14
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L177
+				goto .L178
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L176
-			.L177:
-			// @loc session.hydro:1021
+			goto .L177
+			.L178:
+			// @loc session.hydro:1018
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6359
+			addr @t0, _hstr_6380
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l15] = r0
 			mem64[stack + frame.l16] = r1
-			// @loc session.hydro:1022
+			// @loc session.hydro:1019
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6372
+			addr @t0, _hstr_6393
 			a3 := t0
 			invoke _js_find_key
-			r_s4 := r0
+			mem64[stack + frame.l17] = r0
 			mem64[stack + frame.l18] = r1
-			// @loc session.hydro:1023
+			// @loc session.hydro:1020
 			t0 = mem64[stack + frame.l16]
 			t1 = mem64[stack + frame.l15]
 			if t0 >u t1 then
-				// @loc session.hydro:1024
+				// @loc session.hydro:1021
 				a0 := r_s0
 				a1 = mem64[stack + frame.l15]
 				a2 = mem64[stack + frame.l16]
@@ -6711,7 +6705,7 @@ _op_correlate:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L179
+					goto .L180
 				end
 				addr_stack @t0, frame.l14
 				t0 = mem64[t0]
@@ -6721,81 +6715,80 @@ _op_correlate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L182
+					goto .L183
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L181
+					goto .L182
 				end
-				.L182:
+				.L183:
 				t0 = 1
-				goto .L180
-				.L181:
+				goto .L181
+				.L182:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L183
+					goto .L184
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L183
+					goto .L184
 				end
 				t0 = 1
-				goto .L180
-				.L183:
+				goto .L181
+				.L184:
 				t0 = 0
-				.L180:
+				.L181:
 				if t0 == 0 then
-					goto .L178
+					goto .L179
 				end
-				.L179:
-				// @loc session.hydro:1025
+				.L180:
+				// @loc session.hydro:1022
 				movi @t0, 18446744073709519014
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1019
+				// @loc session.hydro:1016
 				addr_stack @t0, frame.l14
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L176
-				.L178:
-				// @loc session.hydro:1027
+				goto .L177
+				.L179:
+				// @loc session.hydro:1024
 				addr_stack @t0, frame.l14
 				t0 = mem64[t0]
 				a0 := t0
 				t0 = 0
 				a1 := t0
 				invoke osfs.mmap_file_ro
-				mem64[stack + frame.l19] = r0
-				r_s3 := r1
-				// @loc session.hydro:1028
-				t0 = mem64[stack + frame.l19]
-				if t0 <=s 0 then
+				r_s3 := r0
+				r_s4 := r1
+				// @loc session.hydro:1025
+				if r_s3 <=s 0 then
+					goto .L186
+				end
+				if r_s4 ~= 0 then
 					goto .L185
 				end
-				if r_s3 ~= 0 then
-					goto .L184
-				end
-				.L185:
-				// @loc session.hydro:1029
+				.L186:
+				// @loc session.hydro:1026
 				a0 := r_s2
-				addr @t0, _hstr_6432
+				addr @t0, _hstr_6453
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1030
+				// @loc session.hydro:1027
 				movi @t0, 18446744073709519615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1019
+				// @loc session.hydro:1016
 				addr_stack @t0, frame.l14
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L176
-				.L184:
-				// @loc session.hydro:1032
+				goto .L177
+				.L185:
+				// @loc session.hydro:1029
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -6805,9 +6798,9 @@ _op_correlate:
 				t0 := r_s1
 				t0 += 760
 				a2 := t0
-				t0 = mem64[stack + frame.l19]
-				a3 := t0
 				t0 := r_s3
+				a3 := t0
+				t0 := r_s4
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -6826,68 +6819,69 @@ _op_correlate:
 				invoke corr.corr_ingest_ktr
 				t0 := r0
 				mem64[stack + frame.l21] = t0
-				// @loc session.hydro:1033
-				t0 = mem64[stack + frame.l19]
-				a0 := t0
+				// @loc session.hydro:1030
 				t0 := r_s3
+				a0 := t0
+				t0 := r_s4
 				a1 := t0
 				invoke osfs.unmap_file_ro
 				t0 := r0
-				// @loc session.hydro:1034
+				// @loc session.hydro:1031
 				t0 = mem64[stack + frame.l21]
 				if t0 ~= 0 then
-					goto .L186
+					goto .L187
 				end
-				// @loc session.hydro:1035
+				// @loc session.hydro:1032
 				a0 := r_s2
-				addr @t0, _hstr_6478
+				addr @t0, _hstr_6499
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1036
+				// @loc session.hydro:1033
 				movi @t0, 18446744073709519615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1019
+				// @loc session.hydro:1016
 				addr_stack @t0, frame.l14
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L176
-				.L186:
+				goto .L177
+				.L187:
 			else
-				// @loc session.hydro:1038
+				// @loc session.hydro:1035
 				t0 = mem64[stack + frame.l18]
-				if t0 >u r_s4 then
-					// @loc session.hydro:1039
+				t1 = mem64[stack + frame.l17]
+				if t0 >u t1 then
+					// @loc session.hydro:1036
 					a0 := r_s0
-					a1 := r_s4
+					a1 = mem64[stack + frame.l17]
 					a2 = mem64[stack + frame.l18]
 					addr_stack @t0, frame.l14
 					a3 := t0
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L188
+						goto .L189
 					end
 					addr_stack @t0, frame.l14
 					t0 = mem64[t0 + 8]
 					if t0 ~= 0 then
-						goto .L187
+						goto .L188
 					end
-					.L188:
-					// @loc session.hydro:1040
+					.L189:
+					// @loc session.hydro:1037
 					movi @t0, 18446744073709519014
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1019
+					// @loc session.hydro:1016
 					addr_stack @t0, frame.l14
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L176
-					.L187:
-					// @loc session.hydro:1042
+					goto .L177
+					.L188:
+					// @loc session.hydro:1039
 					t0 := r_s1
 					t0 += 48
 					a0 := t0
@@ -6920,39 +6914,39 @@ _op_correlate:
 					invoke corr.corr_ingest_ktr
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L189
+						goto .L190
 					end
-					// @loc session.hydro:1043
+					// @loc session.hydro:1040
 					a0 := r_s2
-					addr @t0, _hstr_6536
+					addr @t0, _hstr_6557
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1044
+					// @loc session.hydro:1041
 					movi @t0, 18446744073709519615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1019
+					// @loc session.hydro:1016
 					addr_stack @t0, frame.l14
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L176
-					.L189:
+					goto .L177
+					.L190:
 				else
-					// @loc session.hydro:1047
+					// @loc session.hydro:1044
 					movi @t0, 18446744073709519014
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1019
+					// @loc session.hydro:1016
 					addr_stack @t0, frame.l14
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L176
+					goto .L177
 				end
 			end
-			// @loc session.hydro:1049
+			// @loc session.hydro:1046
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -6974,84 +6968,84 @@ _op_correlate:
 			invoke corr.emit_correlate_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L190
+				goto .L191
 			end
-			// @loc session.hydro:1050
+			// @loc session.hydro:1047
 			a0 := r_s2
 			invoke wb.db_reset
-			// @loc session.hydro:1051
+			// @loc session.hydro:1048
 			a0 := r_s2
-			addr @t0, _hstr_6575
+			addr @t0, _hstr_6596
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1052
+			// @loc session.hydro:1049
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1019
+			// @loc session.hydro:1016
 			addr_stack @t0, frame.l14
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L176
-			.L190:
-			// @loc session.hydro:1054
+			goto .L177
+			.L191:
+			// @loc session.hydro:1051
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1019
+			// @loc session.hydro:1016
 			addr_stack @t0, frame.l14
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L176
+			goto .L177
 			addr_stack @t0, frame.l14
 			a0 := t0
 			invoke wb.db_free
-			.L176:
+			.L177:
 		end
 		ret
 	end
 
-// @hydro-local _op_patch_apply sm *SessionMgr session.hydro 1057 1 0 0 8 7
-// @hydro-local _op_patch_apply line const*u8 session.hydro 1057 1 1 0 8 7
-// @hydro-local _op_patch_apply as_s u64 session.hydro 1057 1 3 0 8 7
-// @hydro-local _op_patch_apply as_e u64 session.hydro 1057 1 4 0 8 7
-// @hydro-local _op_patch_apply pay *wb.DynBuf session.hydro 1057 1 2 0 8 7
-// @hydro-local _op_patch_apply is u64 session.hydro 1058 0 0 24 8 2
-// @hydro-local _op_patch_apply ie u64 session.hydro 1058 0 0 32 8 2
-// @hydro-local _op_patch_apply sl *SlotRec session.hydro 1059 1 0 0 8 6
-// @hydro-local _op_patch_apply s0 wb.DynBuf session.hydro 1064 0 0 216 24 2
-// @hydro-local _op_patch_apply s1 wb.DynBuf session.hydro 1065 0 0 240 24 2
-// @hydro-local _op_patch_apply s2 wb.DynBuf session.hydro 1066 0 0 264 24 2
-// @hydro-local _op_patch_apply hbuf wb.DynBuf session.hydro 1067 0 0 288 24 2
-// @hydro-local _op_patch_apply ks u64 session.hydro 1077 0 0 40 8 2
-// @hydro-local _op_patch_apply ke u64 session.hydro 1077 0 0 48 8 2
-// @hydro-local _op_patch_apply vok bool session.hydro 1084 0 0 56 1 2
-// @hydro-local _op_patch_apply va u64 session.hydro 1084 0 0 64 8 2
-// @hydro-local _op_patch_apply pok bool session.hydro 1090 0 0 72 1 2
-// @hydro-local _op_patch_apply ecode u32 session.hydro 1091 0 0 80 4 2
-// @hydro-local _op_patch_apply ls u64 session.hydro 1093 0 0 88 8 2
-// @hydro-local _op_patch_apply le u64 session.hydro 1093 0 0 96 8 2
-// @hydro-local _op_patch_apply nlen u64 session.hydro 1094 0 0 104 8 2
-// @hydro-local _op_patch_apply okp bool session.hydro 1096 0 0 112 1 2
-// @hydro-local _op_patch_apply ec u32 session.hydro 1096 0 0 120 4 2
-// @hydro-local _op_patch_apply hs u64 session.hydro 1100 0 0 128 8 2
-// @hydro-local _op_patch_apply he u64 session.hydro 1100 0 0 136 8 2
-// @hydro-local _op_patch_apply okp bool session.hydro 1108 0 0 144 1 2
-// @hydro-local _op_patch_apply ec u32 session.hydro 1108 0 0 152 4 2
-// @hydro-local _op_patch_apply tok bool session.hydro 1115 0 0 160 1 2
-// @hydro-local _op_patch_apply tva u64 session.hydro 1115 0 0 168 8 2
-// @hydro-local _op_patch_apply ms u64 session.hydro 1120 0 0 176 8 2
-// @hydro-local _op_patch_apply me u64 session.hydro 1120 0 0 184 8 2
-// @hydro-local _op_patch_apply bmode u32 session.hydro 1121 0 0 192 4 2
-// @hydro-local _op_patch_apply okp bool session.hydro 1133 0 0 200 1 2
-// @hydro-local _op_patch_apply ec u32 session.hydro 1133 0 0 208 4 2
-// @hydro-local _op_patch_apply hs u64 session.hydro 1137 1 3 0 8 6
-// @hydro-local _op_patch_apply he u64 session.hydro 1137 1 4 0 8 6
-// @hydro-local _op_patch_apply okp bool session.hydro 1145 1 1 0 1 6
-// @hydro-local _op_patch_apply ec u32 session.hydro 1145 1 3 0 4 6
-// @loc session.hydro:1057
+// @hydro-local _op_patch_apply sm *SessionMgr session.hydro 1054 1 0 0 8 7
+// @hydro-local _op_patch_apply line const*u8 session.hydro 1054 1 1 0 8 7
+// @hydro-local _op_patch_apply as_s u64 session.hydro 1054 1 3 0 8 7
+// @hydro-local _op_patch_apply as_e u64 session.hydro 1054 1 4 0 8 7
+// @hydro-local _op_patch_apply pay *wb.DynBuf session.hydro 1054 1 2 0 8 7
+// @hydro-local _op_patch_apply is u64 session.hydro 1055 0 0 24 8 2
+// @hydro-local _op_patch_apply ie u64 session.hydro 1055 0 0 32 8 2
+// @hydro-local _op_patch_apply sl *SlotRec session.hydro 1056 1 0 0 8 6
+// @hydro-local _op_patch_apply s0 wb.DynBuf session.hydro 1061 0 0 216 24 2
+// @hydro-local _op_patch_apply s1 wb.DynBuf session.hydro 1062 0 0 240 24 2
+// @hydro-local _op_patch_apply s2 wb.DynBuf session.hydro 1063 0 0 264 24 2
+// @hydro-local _op_patch_apply hbuf wb.DynBuf session.hydro 1064 0 0 288 24 2
+// @hydro-local _op_patch_apply ks u64 session.hydro 1074 0 0 40 8 2
+// @hydro-local _op_patch_apply ke u64 session.hydro 1074 0 0 48 8 2
+// @hydro-local _op_patch_apply vok bool session.hydro 1081 0 0 56 1 2
+// @hydro-local _op_patch_apply va u64 session.hydro 1081 0 0 64 8 2
+// @hydro-local _op_patch_apply pok bool session.hydro 1087 0 0 72 1 2
+// @hydro-local _op_patch_apply ecode u32 session.hydro 1088 0 0 80 4 2
+// @hydro-local _op_patch_apply ls u64 session.hydro 1090 0 0 88 8 2
+// @hydro-local _op_patch_apply le u64 session.hydro 1090 0 0 96 8 2
+// @hydro-local _op_patch_apply nlen u64 session.hydro 1091 0 0 104 8 2
+// @hydro-local _op_patch_apply okp bool session.hydro 1093 0 0 112 1 2
+// @hydro-local _op_patch_apply ec u32 session.hydro 1093 0 0 120 4 2
+// @hydro-local _op_patch_apply hs u64 session.hydro 1097 0 0 128 8 2
+// @hydro-local _op_patch_apply he u64 session.hydro 1097 0 0 136 8 2
+// @hydro-local _op_patch_apply okp bool session.hydro 1105 0 0 144 1 2
+// @hydro-local _op_patch_apply ec u32 session.hydro 1105 0 0 152 4 2
+// @hydro-local _op_patch_apply tok bool session.hydro 1112 0 0 160 1 2
+// @hydro-local _op_patch_apply tva u64 session.hydro 1112 0 0 168 8 2
+// @hydro-local _op_patch_apply ms u64 session.hydro 1117 0 0 176 8 2
+// @hydro-local _op_patch_apply me u64 session.hydro 1117 0 0 184 8 2
+// @hydro-local _op_patch_apply bmode u32 session.hydro 1118 0 0 192 4 2
+// @hydro-local _op_patch_apply okp bool session.hydro 1130 0 0 200 1 2
+// @hydro-local _op_patch_apply ec u32 session.hydro 1130 0 0 208 4 2
+// @hydro-local _op_patch_apply hs u64 session.hydro 1134 1 3 0 8 6
+// @hydro-local _op_patch_apply he u64 session.hydro 1134 1 4 0 8 6
+// @hydro-local _op_patch_apply okp bool session.hydro 1142 1 1 0 1 6
+// @hydro-local _op_patch_apply ec u32 session.hydro 1142 1 3 0 4 6
+// @loc session.hydro:1054
 align 4
 _op_patch_apply:
 	do
@@ -7072,16 +7066,16 @@ _op_patch_apply:
 			r_s1 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1058
+			// @loc session.hydro:1055
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6610
+			addr @t0, _hstr_6631
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1059
+			// @loc session.hydro:1056
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 := r_s1
@@ -7095,38 +7089,26 @@ _op_patch_apply:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:1060
+			// @loc session.hydro:1057
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc session.hydro:1061
+				// @loc session.hydro:1058
 				a0 := r_s2
-				addr @t0, _hstr_6638
+				addr @t0, _hstr_6659
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1062
+				// @loc session.hydro:1059
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L191
-			end
-			// @loc session.hydro:1064
-			// @loc session.hydro:1065
-			// @loc session.hydro:1066
-			// @loc session.hydro:1067
-			// @loc session.hydro:1068
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
 				goto .L192
 			end
-			movi @t0, 18446744073709519615
-			r0 := t0
-			goto .L191
-			.L192:
-			// @loc session.hydro:1070
-			addr_stack @t0, frame.l9
+			// @loc session.hydro:1061
+			// @loc session.hydro:1062
+			// @loc session.hydro:1063
+			// @loc session.hydro:1064
+			// @loc session.hydro:1065
+			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -7135,16 +7117,10 @@ _op_patch_apply:
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1069
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_free
-			r0 = mem64[stack + frame.dr0]
-			goto .L191
+			goto .L192
 			.L193:
-			// @loc session.hydro:1072
-			addr_stack @t0, frame.l10
+			// @loc session.hydro:1067
+			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -7154,19 +7130,15 @@ _op_patch_apply:
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1071
-			addr_stack @t0, frame.l9
-			a0 := t0
-			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
+			goto .L192
 			.L194:
-			// @loc session.hydro:1074
-			addr_stack @t0, frame.l11
+			// @loc session.hydro:1069
+			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -7176,31 +7148,53 @@ _op_patch_apply:
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1073
-			addr_stack @t0, frame.l10
-			a0 := t0
-			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
+			goto .L192
 			.L195:
-			// @loc session.hydro:1077
+			// @loc session.hydro:1071
+			addr_stack @t0, frame.l11
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L196
+			end
+			movi @t0, 18446744073709519615
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc session.hydro:1070
+			addr_stack @t0, frame.l10
+			a0 := t0
+			invoke wb.db_free
+			// @loc session.hydro:1068
+			addr_stack @t0, frame.l9
+			a0 := t0
+			invoke wb.db_free
+			// @loc session.hydro:1066
+			addr_stack @t0, frame.l8
+			a0 := t0
+			invoke wb.db_free
+			r0 = mem64[stack + frame.dr0]
+			goto .L192
+			.L196:
+			// @loc session.hydro:1074
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_6738
+			addr @t0, _hstr_6759
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l12] = r0
 			mem64[stack + frame.l13] = r1
-			// @loc session.hydro:1078
+			// @loc session.hydro:1075
 			a0 := r_s1
 			a1 = mem64[stack + frame.l12]
 			a2 = mem64[stack + frame.l13]
@@ -7209,38 +7203,38 @@ _op_patch_apply:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L197
+				goto .L198
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L196
+				goto .L197
 			end
-			.L197:
-			// @loc session.hydro:1079
+			.L198:
+			// @loc session.hydro:1076
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1075
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
-			.L196:
-			// @loc session.hydro:1081
+			goto .L192
+			.L197:
+			// @loc session.hydro:1078
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
@@ -7249,32 +7243,32 @@ _op_patch_apply:
 			invoke _js_extract_target
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L198
+				goto .L199
 			end
-			// @loc session.hydro:1082
+			// @loc session.hydro:1079
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1075
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
-			.L198:
-			// @loc session.hydro:1084
+			goto .L192
+			.L199:
+			// @loc session.hydro:1081
 			a0 := r_s0
 			addr_stack @t0, frame.l9
 			t0 = mem64[t0]
@@ -7285,68 +7279,68 @@ _op_patch_apply:
 			invoke _resolve_target
 			mem64[stack + frame.l14] = r0
 			mem64[stack + frame.l15] = r1
-			// @loc session.hydro:1085
+			// @loc session.hydro:1082
 			t0 = mem64[stack + frame.l14]
 			if t0 ~= 0 then
-				goto .L199
+				goto .L200
 			end
-			// @loc session.hydro:1086
+			// @loc session.hydro:1083
 			a0 := r_s2
-			addr @t0, _hstr_6796
+			addr @t0, _hstr_6817
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1087
+			// @loc session.hydro:1084
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1075
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
-			.L199:
-			// @loc session.hydro:1090
+			goto .L192
+			.L200:
+			// @loc session.hydro:1087
 			t0 = 0
 			mem64[stack + frame.l16] = t0
-			// @loc session.hydro:1091
+			// @loc session.hydro:1088
 			t0 = 4
 			mem64[stack + frame.l17] = t0
-			// @loc session.hydro:1092
+			// @loc session.hydro:1089
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
 			a0 := t0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			a1 := t0
-			addr @t0, _hstr_6822
+			addr @t0, _hstr_6843
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:1093
+				// @loc session.hydro:1090
 				a0 := r_s1
 				a1 := r_s3
 				a2 := r_s4
-				addr @t0, _hstr_6834
+				addr @t0, _hstr_6855
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l18] = r0
 				mem64[stack + frame.l19] = r1
-				// @loc session.hydro:1094
+				// @loc session.hydro:1091
 				a0 := r_s1
 				a1 = mem64[stack + frame.l18]
 				a2 = mem64[stack + frame.l19]
@@ -7354,31 +7348,31 @@ _op_patch_apply:
 				invoke _js_parse_u64
 				t0 := r0
 				mem64[stack + frame.l20] = t0
-				// @loc session.hydro:1095
+				// @loc session.hydro:1092
 				if t0 == 0 then
 					movi @t0, 18446744073709519014
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1075
+					// @loc session.hydro:1072
 					addr_stack @t0, frame.l11
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1073
+					// @loc session.hydro:1070
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1071
+					// @loc session.hydro:1068
 					addr_stack @t0, frame.l9
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1069
+					// @loc session.hydro:1066
 					addr_stack @t0, frame.l8
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L191
+					goto .L192
 				end
-				// @loc session.hydro:1096
+				// @loc session.hydro:1093
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -7401,35 +7395,35 @@ _op_patch_apply:
 				mem64[stack + frame.l21] = r0
 				t0:32 := r1:32
 				mem64[stack + frame.l22] = t0
-				// @loc session.hydro:1097
+				// @loc session.hydro:1094
 				t0 = mem64[stack + frame.l21]
 				mem64[stack + frame.l16] = t0
-				// @loc session.hydro:1098
+				// @loc session.hydro:1095
 				t0 = mem64[stack + frame.l22]
 				mem64[stack + frame.l17] = t0
 			else
-				// @loc session.hydro:1099
+				// @loc session.hydro:1096
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
 				a0 := t0
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				a1 := t0
-				addr @t0, _hstr_6891
+				addr @t0, _hstr_6912
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:1100
+					// @loc session.hydro:1097
 					a0 := r_s1
 					a1 := r_s3
 					a2 := r_s4
-					addr @t0, _hstr_6903
+					addr @t0, _hstr_6924
 					a3 := t0
 					invoke _js_find_key
 					mem64[stack + frame.l23] = r0
 					mem64[stack + frame.l24] = r1
-					// @loc session.hydro:1101
+					// @loc session.hydro:1098
 					a0 := r_s1
 					a1 = mem64[stack + frame.l23]
 					a2 = mem64[stack + frame.l24]
@@ -7438,38 +7432,38 @@ _op_patch_apply:
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L201
+						goto .L202
 					end
 					addr_stack @t0, frame.l10
 					t0 = mem64[t0 + 8]
 					if t0 ~= 0 then
-						goto .L200
+						goto .L201
 					end
-					.L201:
-					// @loc session.hydro:1102
+					.L202:
+					// @loc session.hydro:1099
 					movi @t0, 18446744073709519014
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1075
+					// @loc session.hydro:1072
 					addr_stack @t0, frame.l11
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1073
+					// @loc session.hydro:1070
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1071
+					// @loc session.hydro:1068
 					addr_stack @t0, frame.l9
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1069
+					// @loc session.hydro:1066
 					addr_stack @t0, frame.l8
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L191
-					.L200:
-					// @loc session.hydro:1104
+					goto .L192
+					.L201:
+					// @loc session.hydro:1101
 					addr_stack @t0, frame.l10
 					t0 = mem64[t0]
 					a0 := t0
@@ -7481,38 +7475,38 @@ _op_patch_apply:
 					invoke rw.rw_parse_hex
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L202
+						goto .L203
 					end
-					// @loc session.hydro:1105
+					// @loc session.hydro:1102
 					a0 := r_s2
-					addr @t0, _hstr_6945
+					addr @t0, _hstr_6966
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1106
+					// @loc session.hydro:1103
 					movi @t0, 18446744073709519615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1075
+					// @loc session.hydro:1072
 					addr_stack @t0, frame.l11
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1073
+					// @loc session.hydro:1070
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1071
+					// @loc session.hydro:1068
 					addr_stack @t0, frame.l9
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1069
+					// @loc session.hydro:1066
 					addr_stack @t0, frame.l8
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L191
-					.L202:
-					// @loc session.hydro:1108
+					goto .L192
+					.L203:
+					// @loc session.hydro:1105
 					t0 := r_s0
 					t0 += 48
 					a0 := t0
@@ -7545,30 +7539,30 @@ _op_patch_apply:
 					mem64[stack + frame.l25] = r0
 					t0:32 := r1:32
 					mem64[stack + frame.l26] = t0
-					// @loc session.hydro:1109
+					// @loc session.hydro:1106
 					t0 = mem64[stack + frame.l25]
 					mem64[stack + frame.l16] = t0
-					// @loc session.hydro:1110
+					// @loc session.hydro:1107
 					t0 = mem64[stack + frame.l26]
 					mem64[stack + frame.l17] = t0
 				else
-					// @loc session.hydro:1111
+					// @loc session.hydro:1108
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0]
 					a0 := t0
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0 + 8]
 					a1 := t0
-					addr @t0, _hstr_6995
+					addr @t0, _hstr_7016
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:1112
+						// @loc session.hydro:1109
 						a0 := r_s1
 						a1 := r_s3
 						a2 := r_s4
-						addr @t0, _hstr_7005
+						addr @t0, _hstr_7026
 						a3 := t0
 						addr_stack @t0, frame.l10
 						if_abi win64_x64
@@ -7581,32 +7575,32 @@ _op_patch_apply:
 						invoke _js_extract_str_or_num
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L203
+							goto .L204
 						end
-						// @loc session.hydro:1113
+						// @loc session.hydro:1110
 						movi @t0, 18446744073709519014
 						r0 := t0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:1075
+						// @loc session.hydro:1072
 						addr_stack @t0, frame.l11
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1073
+						// @loc session.hydro:1070
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1071
+						// @loc session.hydro:1068
 						addr_stack @t0, frame.l9
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1069
+						// @loc session.hydro:1066
 						addr_stack @t0, frame.l8
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L191
-						.L203:
-						// @loc session.hydro:1115
+						goto .L192
+						.L204:
+						// @loc session.hydro:1112
 						a0 := r_s0
 						addr_stack @t0, frame.l10
 						t0 = mem64[t0]
@@ -7617,57 +7611,57 @@ _op_patch_apply:
 						invoke _resolve_target
 						mem64[stack + frame.l27] = r0
 						mem64[stack + frame.l28] = r1
-						// @loc session.hydro:1116
+						// @loc session.hydro:1113
 						t0 = mem64[stack + frame.l27]
 						if t0 ~= 0 then
-							goto .L204
+							goto .L205
 						end
-						// @loc session.hydro:1117
+						// @loc session.hydro:1114
 						a0 := r_s2
-						addr @t0, _hstr_7038
+						addr @t0, _hstr_7059
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:1118
+						// @loc session.hydro:1115
 						movi @t0, 18446744073709519615
 						r0 := t0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:1075
+						// @loc session.hydro:1072
 						addr_stack @t0, frame.l11
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1073
+						// @loc session.hydro:1070
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1071
+						// @loc session.hydro:1068
 						addr_stack @t0, frame.l9
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1069
+						// @loc session.hydro:1066
 						addr_stack @t0, frame.l8
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L191
-						.L204:
-						// @loc session.hydro:1120
+						goto .L192
+						.L205:
+						// @loc session.hydro:1117
 						a0 := r_s1
 						a1 := r_s3
 						a2 := r_s4
-						addr @t0, _hstr_7054
+						addr @t0, _hstr_7075
 						a3 := t0
 						invoke _js_find_key
 						mem64[stack + frame.l29] = r0
 						mem64[stack + frame.l30] = r1
-						// @loc session.hydro:1121
+						// @loc session.hydro:1118
 						t0 = 0
 						mem64[stack + frame.l31] = t0
-						// @loc session.hydro:1122
+						// @loc session.hydro:1119
 						t0 = mem64[stack + frame.l30]
 						t1 = mem64[stack + frame.l29]
 						if t0 >u t1 then
-							// @loc session.hydro:1123
+							// @loc session.hydro:1120
 							a0 := r_s1
 							a1 = mem64[stack + frame.l29]
 							a2 = mem64[stack + frame.l30]
@@ -7676,14 +7670,14 @@ _op_patch_apply:
 							invoke _js_decode_str_into
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:1124
+								// @loc session.hydro:1121
 								addr_stack @t0, frame.l11
 								t0 = mem64[t0]
 								a0 := t0
 								addr_stack @t0, frame.l11
 								t0 = mem64[t0 + 8]
 								a1 := t0
-								addr @t0, _hstr_7085
+								addr @t0, _hstr_7106
 								a2 := t0
 								invoke wb.span_eq_cstr
 								t0 := r0
@@ -7691,14 +7685,14 @@ _op_patch_apply:
 									t0 = 1
 									mem64[stack + frame.l31] = t0
 								else
-									// @loc session.hydro:1125
+									// @loc session.hydro:1122
 									addr_stack @t0, frame.l11
 									t0 = mem64[t0]
 									a0 := t0
 									addr_stack @t0, frame.l11
 									t0 = mem64[t0 + 8]
 									a1 := t0
-									addr @t0, _hstr_7104
+									addr @t0, _hstr_7125
 									a2 := t0
 									invoke wb.span_eq_cstr
 									t0 := r0
@@ -7706,14 +7700,14 @@ _op_patch_apply:
 										t0 = 2
 										mem64[stack + frame.l31] = t0
 									else
-										// @loc session.hydro:1126
+										// @loc session.hydro:1123
 										addr_stack @t0, frame.l11
 										t0 = mem64[t0]
 										a0 := t0
 										addr_stack @t0, frame.l11
 										t0 = mem64[t0 + 8]
 										a1 := t0
-										addr @t0, _hstr_7123
+										addr @t0, _hstr_7144
 										a2 := t0
 										invoke wb.span_eq_cstr
 										t0 := r0
@@ -7721,7 +7715,7 @@ _op_patch_apply:
 											t0 = 0
 											mem64[stack + frame.l31] = t0
 										else
-											// @loc session.hydro:1127
+											// @loc session.hydro:1124
 											a0 := r_s1
 											a1 = mem64[stack + frame.l29]
 											a2 = mem64[stack + frame.l30]
@@ -7734,7 +7728,7 @@ _op_patch_apply:
 									end
 								end
 							else
-								// @loc session.hydro:1130
+								// @loc session.hydro:1127
 								a0 := r_s1
 								a1 = mem64[stack + frame.l29]
 								a2 = mem64[stack + frame.l30]
@@ -7745,7 +7739,7 @@ _op_patch_apply:
 								mem64[stack + frame.l31] = t0
 							end
 						end
-						// @loc session.hydro:1133
+						// @loc session.hydro:1130
 						t0 := r_s0
 						t0 += 48
 						a0 := t0
@@ -7776,35 +7770,35 @@ _op_patch_apply:
 						mem64[stack + frame.l32] = r0
 						t0:32 := r1:32
 						mem64[stack + frame.l33] = t0
-						// @loc session.hydro:1134
+						// @loc session.hydro:1131
 						t0 = mem64[stack + frame.l32]
 						mem64[stack + frame.l16] = t0
-						// @loc session.hydro:1135
+						// @loc session.hydro:1132
 						t0 = mem64[stack + frame.l33]
 						mem64[stack + frame.l17] = t0
 					else
-						// @loc session.hydro:1136
+						// @loc session.hydro:1133
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0]
 						a0 := t0
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0 + 8]
 						a1 := t0
-						addr @t0, _hstr_7192
+						addr @t0, _hstr_7213
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:1137
+							// @loc session.hydro:1134
 							a0 := r_s1
 							a1 := r_s3
 							a2 := r_s4
-							addr @t0, _hstr_7204
+							addr @t0, _hstr_7225
 							a3 := t0
 							invoke _js_find_key
 							r_s3 := r0
 							r_s4 := r1
-							// @loc session.hydro:1138
+							// @loc session.hydro:1135
 							a0 := r_s1
 							a1 := r_s3
 							a2 := r_s4
@@ -7813,38 +7807,38 @@ _op_patch_apply:
 							invoke _js_decode_str_into
 							t0 := r0
 							if t0 == 0 then
-								goto .L206
+								goto .L207
 							end
 							addr_stack @t0, frame.l10
 							t0 = mem64[t0 + 8]
 							if t0 ~= 0 then
-								goto .L205
+								goto .L206
 							end
-							.L206:
-							// @loc session.hydro:1139
+							.L207:
+							// @loc session.hydro:1136
 							movi @t0, 18446744073709519014
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1075
+							// @loc session.hydro:1072
 							addr_stack @t0, frame.l11
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1073
+							// @loc session.hydro:1070
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1071
+							// @loc session.hydro:1068
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1069
+							// @loc session.hydro:1066
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L191
-							.L205:
-							// @loc session.hydro:1141
+							goto .L192
+							.L206:
+							// @loc session.hydro:1138
 							addr_stack @t0, frame.l10
 							t0 = mem64[t0]
 							a0 := t0
@@ -7856,38 +7850,38 @@ _op_patch_apply:
 							invoke rw.rw_parse_hex
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L207
+								goto .L208
 							end
-							// @loc session.hydro:1142
+							// @loc session.hydro:1139
 							a0 := r_s2
-							addr @t0, _hstr_7246
+							addr @t0, _hstr_7267
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
-							// @loc session.hydro:1143
+							// @loc session.hydro:1140
 							movi @t0, 18446744073709519615
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1075
+							// @loc session.hydro:1072
 							addr_stack @t0, frame.l11
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1073
+							// @loc session.hydro:1070
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1071
+							// @loc session.hydro:1068
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1069
+							// @loc session.hydro:1066
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L191
-							.L207:
-							// @loc session.hydro:1145
+							goto .L192
+							.L208:
+							// @loc session.hydro:1142
 							t0 := r_s0
 							t0 += 48
 							a0 := t0
@@ -7920,51 +7914,51 @@ _op_patch_apply:
 							r_s1 := r0
 							t0:32 := r1:32
 							r_s3 := t0
-							// @loc session.hydro:1146
+							// @loc session.hydro:1143
 							t0 := r_s1
 							mem64[stack + frame.l16] = t0
-							// @loc session.hydro:1147
+							// @loc session.hydro:1144
 							t0 := r_s3
 							mem64[stack + frame.l17] = t0
 						else
-							// @loc session.hydro:1149
+							// @loc session.hydro:1146
 							movi @t0, 18446744073709519014
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1075
+							// @loc session.hydro:1072
 							addr_stack @t0, frame.l11
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1073
+							// @loc session.hydro:1070
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1071
+							// @loc session.hydro:1068
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1069
+							// @loc session.hydro:1066
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L191
+							goto .L192
 						end
 					end
 				end
 			end
-			// @loc session.hydro:1152
+			// @loc session.hydro:1149
 			t0 = mem64[stack + frame.l16]
 			if t0 ~= 0 then
-				goto .L208
+				goto .L209
 			end
-			// @loc session.hydro:1153
+			// @loc session.hydro:1150
 			a0 := r_s2
-			addr @t0, _hstr_7297
+			addr @t0, _hstr_7318
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1154
+			// @loc session.hydro:1151
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			a0 = mem64[stack + frame.l17]
@@ -7974,55 +7968,55 @@ _op_patch_apply:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:1155
+			// @loc session.hydro:1152
 			a0 := r_s2
-			addr @t0, _hstr_7314
+			addr @t0, _hstr_7335
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1156
+			// @loc session.hydro:1153
 			a0 := r_s2
 			t0 = mem64[stack + frame.l17]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1157
+			// @loc session.hydro:1154
 			a0 := r_s2
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:1158
+			// @loc session.hydro:1155
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1075
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
-			.L208:
-			// @loc session.hydro:1160
+			goto .L192
+			.L209:
+			// @loc session.hydro:1157
 			a0 := r_s2
-			addr @t0, _hstr_7343
+			addr @t0, _hstr_7364
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1161
+			// @loc session.hydro:1158
 			a0 := r_s2
 			t0 := r_s0
 			t0 += 944
@@ -8030,13 +8024,13 @@ _op_patch_apply:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1162
+			// @loc session.hydro:1159
 			a0 := r_s2
-			addr @t0, _hstr_7360
+			addr @t0, _hstr_7381
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1163
+			// @loc session.hydro:1160
 			a0 := r_s2
 			t0 := r_s0
 			t0 += 944
@@ -8044,65 +8038,65 @@ _op_patch_apply:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1164
+			// @loc session.hydro:1161
 			a0 := r_s2
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:1165
+			// @loc session.hydro:1162
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1075
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L191
-			// @loc session.hydro:1075
+			goto .L192
+			// @loc session.hydro:1072
 			addr_stack @t0, frame.l11
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1073
+			// @loc session.hydro:1070
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1071
+			// @loc session.hydro:1068
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1069
+			// @loc session.hydro:1066
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L191:
+			.L192:
 		end
 		ret
 	end
 
-// @hydro-local _op_patch_ledger sm *SessionMgr session.hydro 1168 1 3 0 8 7
-// @hydro-local _op_patch_ledger mode u32 session.hydro 1168 1 2 0 4 7
-// @hydro-local _op_patch_ledger line const*u8 session.hydro 1168 1 1 0 8 7
-// @hydro-local _op_patch_ledger as_s u64 session.hydro 1168 1 4 0 8 7
-// @hydro-local _op_patch_ledger as_e u64 session.hydro 1168 0 0 8 8 3
-// @hydro-local _op_patch_ledger pay *wb.DynBuf session.hydro 1168 1 0 0 8 7
-// @hydro-local _op_patch_ledger is u64 session.hydro 1169 1 4 0 8 6
-// @hydro-local _op_patch_ledger ie u64 session.hydro 1169 0 0 16 8 2
-// @hydro-local _op_patch_ledger sl *SlotRec session.hydro 1170 1 1 0 8 6
-// @loc session.hydro:1168
+// @hydro-local _op_patch_ledger sm *SessionMgr session.hydro 1165 1 3 0 8 7
+// @hydro-local _op_patch_ledger mode u32 session.hydro 1165 1 2 0 4 7
+// @hydro-local _op_patch_ledger line const*u8 session.hydro 1165 1 1 0 8 7
+// @hydro-local _op_patch_ledger as_s u64 session.hydro 1165 1 4 0 8 7
+// @hydro-local _op_patch_ledger as_e u64 session.hydro 1165 0 0 8 8 3
+// @hydro-local _op_patch_ledger pay *wb.DynBuf session.hydro 1165 1 0 0 8 7
+// @hydro-local _op_patch_ledger is u64 session.hydro 1166 1 4 0 8 6
+// @hydro-local _op_patch_ledger ie u64 session.hydro 1166 0 0 16 8 2
+// @hydro-local _op_patch_ledger sl *SlotRec session.hydro 1167 1 1 0 8 6
+// @loc session.hydro:1165
 align 4
 _op_patch_ledger:
 	do
@@ -8128,16 +8122,16 @@ _op_patch_ledger:
 			r_s2:32 := a1:32
 			r_s1 := a2
 			r_s4 := a3
-			// @loc session.hydro:1169
+			// @loc session.hydro:1166
 			a0 := r_s1
 			a1 := r_s4
 			a2 = mem64[stack + frame.l4]
-			addr @t0, _hstr_7409
+			addr @t0, _hstr_7430
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l7] = r1
-			// @loc session.hydro:1170
+			// @loc session.hydro:1167
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			a0 := r_s1
@@ -8151,68 +8145,68 @@ _op_patch_ledger:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:1171
+			// @loc session.hydro:1168
 			t0 := r_s1
 			if t0 == 0 then
-				// @loc session.hydro:1172
+				// @loc session.hydro:1169
 				a0 := r_s0
-				addr @t0, _hstr_7437
+				addr @t0, _hstr_7458
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1173
+				// @loc session.hydro:1170
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L209
+				goto .L210
 			end
-			// @loc session.hydro:1175
+			// @loc session.hydro:1172
 			if r_s2 == 1 then
-				// @loc session.hydro:1176
+				// @loc session.hydro:1173
 				t0 := r_s1
 				t0 += 944
 				a0 := t0
 				invoke rw.rw_undo
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L210
+					goto .L211
 				end
-				// @loc session.hydro:1177
+				// @loc session.hydro:1174
 				a0 := r_s0
-				addr @t0, _hstr_7462
+				addr @t0, _hstr_7483
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1178
+				// @loc session.hydro:1175
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L209
-				.L210:
+				goto .L210
+				.L211:
 			else
-				// @loc session.hydro:1180
+				// @loc session.hydro:1177
 				if r_s2 == 2 then
-					// @loc session.hydro:1181
+					// @loc session.hydro:1178
 					t0 := r_s1
 					t0 += 944
 					a0 := t0
 					invoke rw.rw_redo
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L211
+						goto .L212
 					end
-					// @loc session.hydro:1182
+					// @loc session.hydro:1179
 					a0 := r_s0
-					addr @t0, _hstr_7488
+					addr @t0, _hstr_7509
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1183
+					// @loc session.hydro:1180
 					movi @t0, 18446744073709519615
 					r0 := t0
-					goto .L209
-					.L211:
+					goto .L210
+					.L212:
 				end
 			end
-			// @loc session.hydro:1186
+			// @loc session.hydro:1183
 			t0 := r_s1
 			t0 += 944
 			a0 := t0
@@ -8220,45 +8214,45 @@ _op_patch_ledger:
 			invoke rw.rw_emit_ledger_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L212
+				goto .L213
 			end
-			// @loc session.hydro:1187
+			// @loc session.hydro:1184
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:1188
+			// @loc session.hydro:1185
 			a0 := r_s0
-			addr @t0, _hstr_7516
+			addr @t0, _hstr_7537
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1189
+			// @loc session.hydro:1186
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L209
-			.L212:
-			// @loc session.hydro:1191
+			goto .L210
+			.L213:
+			// @loc session.hydro:1188
 			r0 = 0
-			.L209:
+			.L210:
 		end
 		ret
 	end
 
-// @hydro-local _op_patch_diff sm *SessionMgr session.hydro 1194 1 0 0 8 7
-// @hydro-local _op_patch_diff line const*u8 session.hydro 1194 1 2 0 8 7
-// @hydro-local _op_patch_diff as_s u64 session.hydro 1194 1 3 0 8 7
-// @hydro-local _op_patch_diff as_e u64 session.hydro 1194 1 4 0 8 7
-// @hydro-local _op_patch_diff pay *wb.DynBuf session.hydro 1194 1 1 0 8 7
-// @hydro-local _op_patch_diff is u64 session.hydro 1195 0 0 24 8 2
-// @hydro-local _op_patch_diff ie u64 session.hydro 1195 0 0 32 8 2
-// @hydro-local _op_patch_diff sl *SlotRec session.hydro 1196 1 0 0 8 6
-// @hydro-local _op_patch_diff s0 wb.DynBuf session.hydro 1201 0 0 56 24 2
-// @hydro-local _op_patch_diff ok bool session.hydro 1205 1 4 0 1 6
-// @hydro-local _op_patch_diff va u64 session.hydro 1205 0 0 40 8 2
-// @hydro-local _op_patch_diff fok bool session.hydro 1206 1 2 0 1 6
-// @hydro-local _op_patch_diff fidx u64 session.hydro 1207 1 3 0 8 6
-// @hydro-local _op_patch_diff tfok bool session.hydro 1209 1 4 0 1 6
-// @hydro-local _op_patch_diff tfidx u64 session.hydro 1209 0 0 48 8 2
-// @loc session.hydro:1194
+// @hydro-local _op_patch_diff sm *SessionMgr session.hydro 1191 1 0 0 8 7
+// @hydro-local _op_patch_diff line const*u8 session.hydro 1191 1 2 0 8 7
+// @hydro-local _op_patch_diff as_s u64 session.hydro 1191 1 3 0 8 7
+// @hydro-local _op_patch_diff as_e u64 session.hydro 1191 1 4 0 8 7
+// @hydro-local _op_patch_diff pay *wb.DynBuf session.hydro 1191 1 1 0 8 7
+// @hydro-local _op_patch_diff is u64 session.hydro 1192 0 0 24 8 2
+// @hydro-local _op_patch_diff ie u64 session.hydro 1192 0 0 32 8 2
+// @hydro-local _op_patch_diff sl *SlotRec session.hydro 1193 1 0 0 8 6
+// @hydro-local _op_patch_diff s0 wb.DynBuf session.hydro 1198 0 0 56 24 2
+// @hydro-local _op_patch_diff ok bool session.hydro 1202 1 4 0 1 6
+// @hydro-local _op_patch_diff va u64 session.hydro 1202 0 0 40 8 2
+// @hydro-local _op_patch_diff fok bool session.hydro 1203 1 2 0 1 6
+// @hydro-local _op_patch_diff fidx u64 session.hydro 1204 1 3 0 8 6
+// @hydro-local _op_patch_diff tfok bool session.hydro 1206 1 4 0 1 6
+// @hydro-local _op_patch_diff tfidx u64 session.hydro 1206 0 0 48 8 2
+// @loc session.hydro:1191
 align 4
 _op_patch_diff:
 	do
@@ -8279,16 +8273,16 @@ _op_patch_diff:
 			r_s2 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1195
+			// @loc session.hydro:1192
 			a0 := r_s2
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_7551
+			addr @t0, _hstr_7572
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1196
+			// @loc session.hydro:1193
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 := r_s2
@@ -8302,34 +8296,34 @@ _op_patch_diff:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:1197
+			// @loc session.hydro:1194
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc session.hydro:1198
+				// @loc session.hydro:1195
 				a0 := r_s1
-				addr @t0, _hstr_7579
+				addr @t0, _hstr_7600
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1199
+				// @loc session.hydro:1196
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L213
+				goto .L214
 			end
-			// @loc session.hydro:1201
-			// @loc session.hydro:1202
+			// @loc session.hydro:1198
+			// @loc session.hydro:1199
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L214
+				goto .L215
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L213
-			.L214:
-			// @loc session.hydro:1204
+			goto .L214
+			.L215:
+			// @loc session.hydro:1201
 			a0 := r_s2
 			a1 := r_s3
 			a2 := r_s4
@@ -8337,7 +8331,7 @@ _op_patch_diff:
 			a3 := t0
 			invoke _js_extract_target
 			t0 := r0
-			// @loc session.hydro:1205
+			// @loc session.hydro:1202
 			a0 := r_s0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -8348,13 +8342,13 @@ _op_patch_diff:
 			invoke _resolve_target
 			r_s4 := r0
 			mem64[stack + frame.l10] = r1
-			// @loc session.hydro:1206
+			// @loc session.hydro:1203
 			r_s2 = 0
-			// @loc session.hydro:1207
+			// @loc session.hydro:1204
 			r_s3 = 0
-			// @loc session.hydro:1208
+			// @loc session.hydro:1205
 			if r_s4 ~= 0 then
-				// @loc session.hydro:1209
+				// @loc session.hydro:1206
 				t0 := r_s0
 				t0 += 552
 				a0 := t0
@@ -8362,33 +8356,33 @@ _op_patch_diff:
 				invoke anal.anal_find_func_va
 				r_s4 := r0
 				mem64[stack + frame.l14] = r1
-				// @loc session.hydro:1210
+				// @loc session.hydro:1207
 				r_s2 := r_s4
-				// @loc session.hydro:1211
+				// @loc session.hydro:1208
 				r_s3 = mem64[stack + frame.l14]
 			end
-			// @loc session.hydro:1213
+			// @loc session.hydro:1210
 			if r_s2 ~= 0 then
-				goto .L215
+				goto .L216
 			end
-			// @loc session.hydro:1214
+			// @loc session.hydro:1211
 			a0 := r_s1
-			addr @t0, _hstr_7664
+			addr @t0, _hstr_7685
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1215
+			// @loc session.hydro:1212
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1203
+			// @loc session.hydro:1200
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L213
-			.L215:
-			// @loc session.hydro:1217
+			goto .L214
+			.L216:
+			// @loc session.hydro:1214
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -8410,57 +8404,57 @@ _op_patch_diff:
 			invoke rw.rw_emit_diff_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L216
+				goto .L217
 			end
-			// @loc session.hydro:1218
+			// @loc session.hydro:1215
 			a0 := r_s1
 			invoke wb.db_reset
-			// @loc session.hydro:1219
+			// @loc session.hydro:1216
 			a0 := r_s1
-			addr @t0, _hstr_7698
+			addr @t0, _hstr_7719
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1220
+			// @loc session.hydro:1217
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1203
+			// @loc session.hydro:1200
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L213
-			.L216:
-			// @loc session.hydro:1222
+			goto .L214
+			.L217:
+			// @loc session.hydro:1219
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1203
+			// @loc session.hydro:1200
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L213
+			goto .L214
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L213:
+			.L214:
 		end
 		ret
 	end
 
-// @hydro-local _op_patch_commit sm *SessionMgr session.hydro 1225 1 2 0 8 7
-// @hydro-local _op_patch_commit line const*u8 session.hydro 1225 1 1 0 8 7
-// @hydro-local _op_patch_commit as_s u64 session.hydro 1225 1 3 0 8 7
-// @hydro-local _op_patch_commit as_e u64 session.hydro 1225 1 4 0 8 7
-// @hydro-local _op_patch_commit pay *wb.DynBuf session.hydro 1225 1 0 0 8 7
-// @hydro-local _op_patch_commit is u64 session.hydro 1226 0 0 32 8 2
-// @hydro-local _op_patch_commit ie u64 session.hydro 1226 0 0 40 8 2
-// @hydro-local _op_patch_commit sl *SlotRec session.hydro 1227 1 2 0 8 6
-// @hydro-local _op_patch_commit s0 wb.DynBuf session.hydro 1232 0 0 48 24 2
-// @hydro-local _op_patch_commit ps u64 session.hydro 1235 1 3 0 8 6
-// @hydro-local _op_patch_commit pe u64 session.hydro 1235 1 4 0 8 6
-// @loc session.hydro:1225
+// @hydro-local _op_patch_commit sm *SessionMgr session.hydro 1222 1 2 0 8 7
+// @hydro-local _op_patch_commit line const*u8 session.hydro 1222 1 1 0 8 7
+// @hydro-local _op_patch_commit as_s u64 session.hydro 1222 1 3 0 8 7
+// @hydro-local _op_patch_commit as_e u64 session.hydro 1222 1 4 0 8 7
+// @hydro-local _op_patch_commit pay *wb.DynBuf session.hydro 1222 1 0 0 8 7
+// @hydro-local _op_patch_commit is u64 session.hydro 1223 0 0 32 8 2
+// @hydro-local _op_patch_commit ie u64 session.hydro 1223 0 0 40 8 2
+// @hydro-local _op_patch_commit sl *SlotRec session.hydro 1224 1 2 0 8 6
+// @hydro-local _op_patch_commit s0 wb.DynBuf session.hydro 1229 0 0 48 24 2
+// @hydro-local _op_patch_commit ps u64 session.hydro 1232 1 3 0 8 6
+// @hydro-local _op_patch_commit pe u64 session.hydro 1232 1 4 0 8 6
+// @loc session.hydro:1222
 align 4
 _op_patch_commit:
 	do
@@ -8481,16 +8475,16 @@ _op_patch_commit:
 			r_s1 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1226
+			// @loc session.hydro:1223
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_7733
+			addr @t0, _hstr_7754
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1227
+			// @loc session.hydro:1224
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			a0 := r_s1
@@ -8504,43 +8498,43 @@ _op_patch_commit:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:1228
+			// @loc session.hydro:1225
 			t0 := r_s2
 			if t0 == 0 then
-				// @loc session.hydro:1229
+				// @loc session.hydro:1226
 				a0 := r_s0
-				addr @t0, _hstr_7761
+				addr @t0, _hstr_7782
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1230
+				// @loc session.hydro:1227
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L217
+				goto .L218
 			end
-			// @loc session.hydro:1232
-			// @loc session.hydro:1233
+			// @loc session.hydro:1229
+			// @loc session.hydro:1230
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L218
+				goto .L219
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L217
-			.L218:
-			// @loc session.hydro:1235
+			goto .L218
+			.L219:
+			// @loc session.hydro:1232
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_7798
+			addr @t0, _hstr_7819
 			a3 := t0
 			invoke _js_find_key
 			r_s3 := r0
 			r_s4 := r1
-			// @loc session.hydro:1236
+			// @loc session.hydro:1233
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
@@ -8549,7 +8543,7 @@ _op_patch_commit:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L220
+				goto .L221
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -8559,46 +8553,46 @@ _op_patch_commit:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L223
+				goto .L224
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L222
+				goto .L223
 			end
-			.L223:
+			.L224:
 			t0 = 1
-			goto .L221
-			.L222:
+			goto .L222
+			.L223:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L224
+				goto .L225
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L224
+				goto .L225
 			end
 			t0 = 1
-			goto .L221
-			.L224:
+			goto .L222
+			.L225:
 			t0 = 0
-			.L221:
+			.L222:
 			if t0 == 0 then
-				goto .L219
+				goto .L220
 			end
-			.L220:
-			// @loc session.hydro:1237
+			.L221:
+			// @loc session.hydro:1234
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1234
+			// @loc session.hydro:1231
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L217
-			.L219:
-			// @loc session.hydro:1239
+			goto .L218
+			.L220:
+			// @loc session.hydro:1236
 			t0 := r_s2
 			t0 += 48
 			a0 := t0
@@ -8611,32 +8605,32 @@ _op_patch_commit:
 			invoke rw.rw_commit
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L225
+				goto .L226
 			end
-			// @loc session.hydro:1240
+			// @loc session.hydro:1237
 			a0 := r_s0
-			addr @t0, _hstr_7847
+			addr @t0, _hstr_7868
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1241
+			// @loc session.hydro:1238
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1234
+			// @loc session.hydro:1231
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L217
-			.L225:
-			// @loc session.hydro:1243
+			goto .L218
+			.L226:
+			// @loc session.hydro:1240
 			a0 := r_s0
-			addr @t0, _hstr_7860
+			addr @t0, _hstr_7881
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1244
+			// @loc session.hydro:1241
 			a0 := r_s0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -8646,13 +8640,13 @@ _op_patch_commit:
 			a2 := t0
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:1245
+			// @loc session.hydro:1242
 			a0 := r_s0
-			addr @t0, _hstr_7881
+			addr @t0, _hstr_7902
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1246
+			// @loc session.hydro:1243
 			a0 := r_s0
 			t0 := r_s2
 			t0 += 944
@@ -8660,55 +8654,55 @@ _op_patch_commit:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1247
+			// @loc session.hydro:1244
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:1248
+			// @loc session.hydro:1245
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1234
+			// @loc session.hydro:1231
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L217
+			goto .L218
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L217:
+			.L218:
 		end
 		ret
 	end
 
-// @hydro-local _op_remediate sm *SessionMgr session.hydro 1251 1 0 0 8 7
-// @hydro-local _op_remediate line const*u8 session.hydro 1251 1 1 0 8 7
-// @hydro-local _op_remediate as_s u64 session.hydro 1251 1 3 0 8 7
-// @hydro-local _op_remediate as_e u64 session.hydro 1251 1 4 0 8 7
-// @hydro-local _op_remediate pay *wb.DynBuf session.hydro 1251 1 2 0 8 7
-// @hydro-local _op_remediate is u64 session.hydro 1252 0 0 32 8 2
-// @hydro-local _op_remediate ie u64 session.hydro 1252 0 0 40 8 2
-// @hydro-local _op_remediate sl *SlotRec session.hydro 1253 1 0 0 8 6
-// @hydro-local _op_remediate s_unown wb.DynBuf session.hydro 1258 0 0 128 24 2
-// @hydro-local _op_remediate s_sap wb.DynBuf session.hydro 1259 0 0 152 24 2
-// @hydro-local _op_remediate s_out wb.DynBuf session.hydro 1260 0 0 176 24 2
-// @hydro-local _op_remediate unown_ptr const*u8 session.hydro 1268 0 0 48 8 2
-// @hydro-local _op_remediate us u64 session.hydro 1269 0 0 56 8 2
-// @hydro-local _op_remediate ue u64 session.hydro 1269 0 0 64 8 2
-// @hydro-local _op_remediate sap_ptr const*u8 session.hydro 1277 0 0 72 8 2
-// @hydro-local _op_remediate ss u64 session.hydro 1278 0 0 80 8 2
-// @hydro-local _op_remediate se u64 session.hydro 1278 0 0 88 8 2
-// @hydro-local _op_remediate aps u64 session.hydro 1286 0 0 96 8 2
-// @hydro-local _op_remediate ape u64 session.hydro 1286 0 0 104 8 2
-// @hydro-local _op_remediate do_apply bool session.hydro 1287 0 0 112 1 2
-// @hydro-local _op_remediate has_out bool session.hydro 1289 0 0 120 1 2
-// @hydro-local _op_remediate ops u64 session.hydro 1290 1 3 0 8 6
-// @hydro-local _op_remediate ope u64 session.hydro 1290 1 4 0 8 6
-// @hydro-local _op_remediate plan rem.RemPlan session.hydro 1303 0 0 200 80 2
-// @loc session.hydro:1251
+// @hydro-local _op_remediate sm *SessionMgr session.hydro 1248 1 0 0 8 7
+// @hydro-local _op_remediate line const*u8 session.hydro 1248 1 1 0 8 7
+// @hydro-local _op_remediate as_s u64 session.hydro 1248 1 3 0 8 7
+// @hydro-local _op_remediate as_e u64 session.hydro 1248 1 4 0 8 7
+// @hydro-local _op_remediate pay *wb.DynBuf session.hydro 1248 1 2 0 8 7
+// @hydro-local _op_remediate is u64 session.hydro 1249 0 0 32 8 2
+// @hydro-local _op_remediate ie u64 session.hydro 1249 0 0 40 8 2
+// @hydro-local _op_remediate sl *SlotRec session.hydro 1250 1 0 0 8 6
+// @hydro-local _op_remediate s_unown wb.DynBuf session.hydro 1255 0 0 128 24 2
+// @hydro-local _op_remediate s_sap wb.DynBuf session.hydro 1256 0 0 152 24 2
+// @hydro-local _op_remediate s_out wb.DynBuf session.hydro 1257 0 0 176 24 2
+// @hydro-local _op_remediate unown_ptr const*u8 session.hydro 1265 0 0 48 8 2
+// @hydro-local _op_remediate us u64 session.hydro 1266 0 0 56 8 2
+// @hydro-local _op_remediate ue u64 session.hydro 1266 0 0 64 8 2
+// @hydro-local _op_remediate sap_ptr const*u8 session.hydro 1274 0 0 72 8 2
+// @hydro-local _op_remediate ss u64 session.hydro 1275 0 0 80 8 2
+// @hydro-local _op_remediate se u64 session.hydro 1275 0 0 88 8 2
+// @hydro-local _op_remediate aps u64 session.hydro 1283 0 0 96 8 2
+// @hydro-local _op_remediate ape u64 session.hydro 1283 0 0 104 8 2
+// @hydro-local _op_remediate do_apply bool session.hydro 1284 0 0 112 1 2
+// @hydro-local _op_remediate has_out bool session.hydro 1286 0 0 120 1 2
+// @hydro-local _op_remediate ops u64 session.hydro 1287 1 3 0 8 6
+// @hydro-local _op_remediate ope u64 session.hydro 1287 1 4 0 8 6
+// @hydro-local _op_remediate plan rem.RemPlan session.hydro 1300 0 0 200 80 2
+// @loc session.hydro:1248
 align 4
 _op_remediate:
 	do
@@ -8729,16 +8723,16 @@ _op_remediate:
 			r_s1 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1252
+			// @loc session.hydro:1249
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_7928
+			addr @t0, _hstr_7949
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1253
+			// @loc session.hydro:1250
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 := r_s1
@@ -8752,37 +8746,25 @@ _op_remediate:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:1254
+			// @loc session.hydro:1251
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc session.hydro:1255
+				// @loc session.hydro:1252
 				a0 := r_s2
-				addr @t0, _hstr_7956
+				addr @t0, _hstr_7977
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1256
+				// @loc session.hydro:1253
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L226
-			end
-			// @loc session.hydro:1258
-			// @loc session.hydro:1259
-			// @loc session.hydro:1260
-			// @loc session.hydro:1261
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
 				goto .L227
 			end
-			movi @t0, 18446744073709519615
-			r0 := t0
-			goto .L226
-			.L227:
-			// @loc session.hydro:1263
-			addr_stack @t0, frame.l9
+			// @loc session.hydro:1255
+			// @loc session.hydro:1256
+			// @loc session.hydro:1257
+			// @loc session.hydro:1258
+			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -8791,16 +8773,10 @@ _op_remediate:
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1262
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_free
-			r0 = mem64[stack + frame.dr0]
-			goto .L226
+			goto .L227
 			.L228:
-			// @loc session.hydro:1265
-			addr_stack @t0, frame.l10
+			// @loc session.hydro:1260
+			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -8810,34 +8786,52 @@ _op_remediate:
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1264
-			addr_stack @t0, frame.l9
-			a0 := t0
-			invoke wb.db_free
-			// @loc session.hydro:1262
+			// @loc session.hydro:1259
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L226
+			goto .L227
 			.L229:
-			// @loc session.hydro:1268
-			addr @t0, _hstr_8031
+			// @loc session.hydro:1262
+			addr_stack @t0, frame.l10
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L230
+			end
+			movi @t0, 18446744073709519615
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc session.hydro:1261
+			addr_stack @t0, frame.l9
+			a0 := t0
+			invoke wb.db_free
+			// @loc session.hydro:1259
+			addr_stack @t0, frame.l8
+			a0 := t0
+			invoke wb.db_free
+			r0 = mem64[stack + frame.dr0]
+			goto .L227
+			.L230:
+			// @loc session.hydro:1265
+			addr @t0, _hstr_8052
 			mem64[stack + frame.l11] = t0
-			// @loc session.hydro:1269
+			// @loc session.hydro:1266
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_8042
+			addr @t0, _hstr_8063
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l12] = r0
 			mem64[stack + frame.l13] = r1
-			// @loc session.hydro:1270
+			// @loc session.hydro:1267
 			t0 := r1
 			t1 = mem64[stack + frame.l12]
 			if t0 >u t1 then
-				// @loc session.hydro:1271
+				// @loc session.hydro:1268
 				a0 := r_s1
 				a1 = mem64[stack + frame.l12]
 				a2 = mem64[stack + frame.l13]
@@ -8846,7 +8840,7 @@ _op_remediate:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L231
+					goto .L232
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
@@ -8856,75 +8850,75 @@ _op_remediate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L234
+					goto .L235
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L233
+					goto .L234
 				end
-				.L234:
+				.L235:
 				t0 = 1
-				goto .L232
-				.L233:
+				goto .L233
+				.L234:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L235
+					goto .L236
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L235
+					goto .L236
 				end
 				t0 = 1
-				goto .L232
-				.L235:
+				goto .L233
+				.L236:
 				t0 = 0
-				.L232:
+				.L233:
 				if t0 == 0 then
-					goto .L230
+					goto .L231
 				end
-				.L231:
-				// @loc session.hydro:1272
+				.L232:
+				// @loc session.hydro:1269
 				movi @t0, 18446744073709519014
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1266
+				// @loc session.hydro:1263
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1264
+				// @loc session.hydro:1261
 				addr_stack @t0, frame.l9
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1262
+				// @loc session.hydro:1259
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L226
-				.L230:
-				// @loc session.hydro:1274
+				goto .L227
+				.L231:
+				// @loc session.hydro:1271
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
 				mem64[stack + frame.l11] = t0
 			end
-			// @loc session.hydro:1277
-			addr @t0, _hstr_8086
+			// @loc session.hydro:1274
+			addr @t0, _hstr_8107
 			mem64[stack + frame.l14] = t0
-			// @loc session.hydro:1278
+			// @loc session.hydro:1275
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_8097
+			addr @t0, _hstr_8118
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l15] = r0
 			mem64[stack + frame.l16] = r1
-			// @loc session.hydro:1279
+			// @loc session.hydro:1276
 			t0 := r1
 			t1 = mem64[stack + frame.l15]
 			if t0 >u t1 then
-				// @loc session.hydro:1280
+				// @loc session.hydro:1277
 				a0 := r_s1
 				a1 = mem64[stack + frame.l15]
 				a2 = mem64[stack + frame.l16]
@@ -8933,7 +8927,7 @@ _op_remediate:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L237
+					goto .L238
 				end
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0]
@@ -8943,68 +8937,68 @@ _op_remediate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L240
+					goto .L241
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L239
+					goto .L240
 				end
-				.L240:
+				.L241:
 				t0 = 1
-				goto .L238
-				.L239:
+				goto .L239
+				.L240:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L241
+					goto .L242
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L241
+					goto .L242
 				end
 				t0 = 1
-				goto .L238
-				.L241:
+				goto .L239
+				.L242:
 				t0 = 0
-				.L238:
+				.L239:
 				if t0 == 0 then
-					goto .L236
+					goto .L237
 				end
-				.L237:
-				// @loc session.hydro:1281
+				.L238:
+				// @loc session.hydro:1278
 				movi @t0, 18446744073709519014
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1266
+				// @loc session.hydro:1263
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1264
+				// @loc session.hydro:1261
 				addr_stack @t0, frame.l9
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1262
+				// @loc session.hydro:1259
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L226
-				.L236:
-				// @loc session.hydro:1283
+				goto .L227
+				.L237:
+				// @loc session.hydro:1280
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0]
 				mem64[stack + frame.l14] = t0
 			end
-			// @loc session.hydro:1286
+			// @loc session.hydro:1283
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_8145
+			addr @t0, _hstr_8166
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l17] = r0
 			mem64[stack + frame.l18] = r1
-			// @loc session.hydro:1287
+			// @loc session.hydro:1284
 			a0 := r_s1
 			a1 = mem64[stack + frame.l17]
 			a2 = mem64[stack + frame.l18]
@@ -9012,21 +9006,21 @@ _op_remediate:
 			invoke _js_parse_bool
 			t0 := r0
 			mem64[stack + frame.l19] = t0
-			// @loc session.hydro:1289
+			// @loc session.hydro:1286
 			t0 = 0
 			mem64[stack + frame.l20] = t0
-			// @loc session.hydro:1290
+			// @loc session.hydro:1287
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_8169
+			addr @t0, _hstr_8190
 			a3 := t0
 			invoke _js_find_key
 			r_s3 := r0
 			r_s4 := r1
-			// @loc session.hydro:1291
+			// @loc session.hydro:1288
 			if r_s4 >u r_s3 then
-				// @loc session.hydro:1292
+				// @loc session.hydro:1289
 				a0 := r_s1
 				a1 := r_s3
 				a2 := r_s4
@@ -9035,7 +9029,7 @@ _op_remediate:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L243
+					goto .L244
 				end
 				addr_stack @t0, frame.l10
 				t0 = mem64[t0]
@@ -9045,61 +9039,61 @@ _op_remediate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L246
+					goto .L247
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L245
+					goto .L246
 				end
-				.L246:
+				.L247:
 				t0 = 1
-				goto .L244
-				.L245:
+				goto .L245
+				.L246:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L247
+					goto .L248
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L247
+					goto .L248
 				end
 				t0 = 1
-				goto .L244
-				.L247:
+				goto .L245
+				.L248:
 				t0 = 0
-				.L244:
+				.L245:
 				if t0 == 0 then
-					goto .L242
+					goto .L243
 				end
-				.L243:
-				// @loc session.hydro:1293
+				.L244:
+				// @loc session.hydro:1290
 				movi @t0, 18446744073709519014
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1266
+				// @loc session.hydro:1263
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1264
+				// @loc session.hydro:1261
 				addr_stack @t0, frame.l9
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1262
+				// @loc session.hydro:1259
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L226
-				.L242:
-				// @loc session.hydro:1295
+				goto .L227
+				.L243:
+				// @loc session.hydro:1292
 				t0 = 1
 				mem64[stack + frame.l20] = t0
 			end
-			// @loc session.hydro:1298
+			// @loc session.hydro:1295
 			t0 = mem32[r_s0 + 40]
 			if t0 == 0 then
-				// @loc session.hydro:1299
+				// @loc session.hydro:1296
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -9110,45 +9104,45 @@ _op_remediate:
 				t0 += 704
 				a2 := t0
 				invoke doc.run_doctor
-				// @loc session.hydro:1300
+				// @loc session.hydro:1297
 				t0 = 1
 				mem32[r_s0 + 40] = t0
 			end
-			// @loc session.hydro:1303
-			// @loc session.hydro:1304
+			// @loc session.hydro:1300
+			// @loc session.hydro:1301
 			addr_stack @t0, frame.l23
 			a0 := t0
 			invoke rem.rem_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L248
+				goto .L249
 			end
-			// @loc session.hydro:1305
+			// @loc session.hydro:1302
 			a0 := r_s2
-			addr @t0, _hstr_8243
+			addr @t0, _hstr_8264
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1306
+			// @loc session.hydro:1303
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1266
+			// @loc session.hydro:1263
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1264
+			// @loc session.hydro:1261
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1262
+			// @loc session.hydro:1259
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L226
-			.L248:
-			// @loc session.hydro:1310
+			goto .L227
+			.L249:
+			// @loc session.hydro:1307
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -9162,7 +9156,7 @@ _op_remediate:
 			a3 := t0
 			invoke rem.rem_propose
 			t0 := r0
-			// @loc session.hydro:1311
+			// @loc session.hydro:1308
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -9174,10 +9168,10 @@ _op_remediate:
 			a3 = mem64[stack + frame.l11]
 			invoke rem.rem_verify_all
 			t0 := r0
-			// @loc session.hydro:1312
+			// @loc session.hydro:1309
 			t0 = mem64[stack + frame.l19]
 			if t0 ~= 0 then
-				// @loc session.hydro:1313
+				// @loc session.hydro:1310
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -9199,10 +9193,10 @@ _op_remediate:
 				end
 				invoke rem.rem_apply_proven
 				t0 := r0
-				// @loc session.hydro:1314
+				// @loc session.hydro:1311
 				t0 = mem64[stack + frame.l20]
 				if t0 ~= 0 then
-					// @loc session.hydro:1315
+					// @loc session.hydro:1312
 					t0 := r_s0
 					t0 += 48
 					a0 := t0
@@ -9215,126 +9209,126 @@ _op_remediate:
 					invoke rw.rw_commit
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L249
+						goto .L250
 					end
-					// @loc session.hydro:1316
+					// @loc session.hydro:1313
 					a0 := r_s2
-					addr @t0, _hstr_8327
+					addr @t0, _hstr_8348
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1317
+					// @loc session.hydro:1314
 					movi @t0, 18446744073709519615
 					r0 := t0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1308
+					// @loc session.hydro:1305
 					addr_stack @t0, frame.l23
 					a0 := t0
 					invoke rem.rem_free
-					// @loc session.hydro:1266
+					// @loc session.hydro:1263
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1264
+					// @loc session.hydro:1261
 					addr_stack @t0, frame.l9
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1262
+					// @loc session.hydro:1259
 					addr_stack @t0, frame.l8
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L226
-					.L249:
+					goto .L227
+					.L250:
 				end
 			end
-			// @loc session.hydro:1321
+			// @loc session.hydro:1318
 			addr_stack @t0, frame.l23
 			a0 := t0
 			a1 := r_s2
 			invoke rem.rem_emit_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L250
+				goto .L251
 			end
-			// @loc session.hydro:1322
+			// @loc session.hydro:1319
 			a0 := r_s2
 			invoke wb.db_reset
-			// @loc session.hydro:1323
+			// @loc session.hydro:1320
 			a0 := r_s2
-			addr @t0, _hstr_8355
+			addr @t0, _hstr_8376
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1324
+			// @loc session.hydro:1321
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1308
+			// @loc session.hydro:1305
 			addr_stack @t0, frame.l23
 			a0 := t0
 			invoke rem.rem_free
-			// @loc session.hydro:1266
+			// @loc session.hydro:1263
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1264
+			// @loc session.hydro:1261
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1262
+			// @loc session.hydro:1259
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L226
-			.L250:
-			// @loc session.hydro:1326
+			goto .L227
+			.L251:
+			// @loc session.hydro:1323
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1308
+			// @loc session.hydro:1305
 			addr_stack @t0, frame.l23
 			a0 := t0
 			invoke rem.rem_free
-			// @loc session.hydro:1266
+			// @loc session.hydro:1263
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1264
+			// @loc session.hydro:1261
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1262
+			// @loc session.hydro:1259
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L226
-			// @loc session.hydro:1308
+			goto .L227
+			// @loc session.hydro:1305
 			addr_stack @t0, frame.l23
 			a0 := t0
 			invoke rem.rem_free
-			// @loc session.hydro:1266
+			// @loc session.hydro:1263
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1264
+			// @loc session.hydro:1261
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1262
+			// @loc session.hydro:1259
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L226:
+			.L227:
 		end
 		ret
 	end
 
-// @hydro-local _span_has_colon p const*u8 session.hydro 1329 2 0 0 8 7
-// @hydro-local _span_has_colon n u64 session.hydro 1329 2 1 0 8 7
-// @hydro-local _span_has_colon i u64 session.hydro 1330 2 3 0 8 6
-// @loc session.hydro:1329
+// @hydro-local _span_has_colon p const*u8 session.hydro 1326 2 0 0 8 7
+// @hydro-local _span_has_colon n u64 session.hydro 1326 2 1 0 8 7
+// @hydro-local _span_has_colon i u64 session.hydro 1327 2 3 0 8 6
+// @loc session.hydro:1326
 align 4
 _span_has_colon:
 	do
@@ -9342,37 +9336,37 @@ _span_has_colon:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc session.hydro:1330
+		// @loc session.hydro:1327
 		r_s8 = 0
-		// @loc session.hydro:1331
-		.L252:
+		// @loc session.hydro:1328
+		.L253:
 		if r_s8 >=u r_s6 then
-			goto .L253
+			goto .L254
 		end
-		// @loc session.hydro:1332
+		// @loc session.hydro:1329
 		t0 = mem8[r_s5 + r_s8]
 		if t0 == 58 then
 			r0 = 1
-			goto .L251
+			goto .L252
 		end
-		// @loc session.hydro:1333
+		// @loc session.hydro:1330
 		t0 := r_s8
 		t0 += 1
 		r_s8 := t0
-		goto .L252
-		.L253:
-		// @loc session.hydro:1335
+		goto .L253
+		.L254:
+		// @loc session.hydro:1332
 		r0 = 0
-		.L251:
+		.L252:
 		ret
 	end
 
-// @hydro-local _extract_first_token p const*u8 session.hydro 1338 1 1 0 8 7
-// @hydro-local _extract_first_token n u64 session.hydro 1338 1 2 0 8 7
-// @hydro-local _extract_first_token dst *wb.DynBuf session.hydro 1338 1 3 0 8 7
-// @hydro-local _extract_first_token i u64 session.hydro 1340 1 0 0 8 6
-// @hydro-local _extract_first_token s u64 session.hydro 1344 1 4 0 8 6
-// @loc session.hydro:1338
+// @hydro-local _extract_first_token p const*u8 session.hydro 1335 1 1 0 8 7
+// @hydro-local _extract_first_token n u64 session.hydro 1335 1 2 0 8 7
+// @hydro-local _extract_first_token dst *wb.DynBuf session.hydro 1335 1 3 0 8 7
+// @hydro-local _extract_first_token i u64 session.hydro 1337 1 0 0 8 6
+// @hydro-local _extract_first_token s u64 session.hydro 1341 1 4 0 8 6
+// @loc session.hydro:1335
 align 4
 _extract_first_token:
 	do
@@ -9384,74 +9378,74 @@ _extract_first_token:
 			r_s1 := a0
 			r_s2 := a1
 			r_s3 := a2
-			// @loc session.hydro:1339
+			// @loc session.hydro:1336
 			a0 := r_s3
 			invoke wb.db_reset
-			// @loc session.hydro:1340
+			// @loc session.hydro:1337
 			r_s0 = 0
-			// @loc session.hydro:1341
-			.L255:
+			// @loc session.hydro:1338
+			.L256:
 			if r_s0 >=u r_s2 then
-				goto .L256
+				goto .L257
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 32 then
-				goto .L257
+				goto .L258
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 9 then
-				goto .L257
+				goto .L258
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 10 then
-				goto .L257
+				goto .L258
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 13 then
-				goto .L256
+				goto .L257
 			end
-			.L257:
-			// @loc session.hydro:1342
+			.L258:
+			// @loc session.hydro:1339
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L255
-			.L256:
-			// @loc session.hydro:1344
+			goto .L256
+			.L257:
+			// @loc session.hydro:1341
 			r_s4 := r_s0
-			// @loc session.hydro:1345
-			.L258:
+			// @loc session.hydro:1342
+			.L259:
 			if r_s0 >=u r_s2 then
-				goto .L259
+				goto .L260
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 32 then
-				goto .L259
+				goto .L260
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 9 then
-				goto .L259
+				goto .L260
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 10 then
-				goto .L259
+				goto .L260
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 13 then
-				goto .L259
+				goto .L260
 			end
-			// @loc session.hydro:1346
+			// @loc session.hydro:1343
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L258
-			.L259:
-			// @loc session.hydro:1348
+			goto .L259
+			.L260:
+			// @loc session.hydro:1345
 			if r_s0 <=u r_s4 then
 				r0 = 0
-				goto .L254
+				goto .L255
 			end
-			// @loc session.hydro:1349
+			// @loc session.hydro:1346
 			a0 := r_s3
 			t0 := r_s4
 			t1 := r_s1
@@ -9463,12 +9457,12 @@ _extract_first_token:
 			invoke wb.db_push_bytes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L260
+				goto .L261
 			end
 			r0 = 0
-			goto .L254
-			.L260:
-			// @loc session.hydro:1350
+			goto .L255
+			.L261:
+			// @loc session.hydro:1347
 			a0 := r_s3
 			t0 = 0
 			t0 = zext8(t0)
@@ -9476,37 +9470,37 @@ _extract_first_token:
 			invoke wb.db_push_u8
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L261
+				goto .L262
 			end
 			r0 = 0
-			goto .L254
-			.L261:
-			// @loc session.hydro:1351
+			goto .L255
+			.L262:
+			// @loc session.hydro:1348
 			t0 = mem64[r_s3 + 8]
 			t0 -= 1
 			mem64[r_s3 + 8] = t0
-			// @loc session.hydro:1352
+			// @loc session.hydro:1349
 			r0 = 1
-			.L254:
+			.L255:
 		end
 		ret
 	end
 
-// @hydro-local _run_remote_cmd req const*RemoteReq session.hydro 1355 1 2 0 8 7
-// @hydro-local _run_remote_cmd out *wb.DynBuf session.hydro 1355 1 0 0 8 7
-// @hydro-local _run_remote_cmd sub const*u8 session.hydro 1356 1 3 0 8 6
-// @hydro-local _run_remote_cmd slen u64 session.hydro 1357 1 4 0 8 6
-// @hydro-local _run_remote_cmd cmd_id u32 session.hydro 1358 1 1 0 4 6
-// @hydro-local _run_remote_cmd hok bool session.hydro 1369 0 0 16 1 2
-// @hydro-local _run_remote_cmd packed u64 session.hydro 1369 0 0 24 8 2
-// @hydro-local _run_remote_cmd ip_be u32 session.hydro 1371 0 0 32 4 2
-// @hydro-local _run_remote_cmd port u16 session.hydro 1372 0 0 40 2 2
-// @hydro-local _run_remote_cmd cli remc.RemoteClient session.hydro 1374 0 0 56 88 2
-// @hydro-local _run_remote_cmd reply wb.DynBuf session.hydro 1386 0 0 144 24 2
-// @hydro-local _run_remote_cmd xok bool session.hydro 1393 0 0 48 1 2
-// @hydro-local _run_remote_cmd sk u32 session.hydro 1412 1 1 0 4 6
-// @hydro-local _run_remote_cmd sc u32 session.hydro 1412 1 2 0 4 6
-// @loc session.hydro:1355
+// @hydro-local _run_remote_cmd req const*RemoteReq session.hydro 1352 1 2 0 8 7
+// @hydro-local _run_remote_cmd out *wb.DynBuf session.hydro 1352 1 0 0 8 7
+// @hydro-local _run_remote_cmd sub const*u8 session.hydro 1353 1 3 0 8 6
+// @hydro-local _run_remote_cmd slen u64 session.hydro 1354 1 4 0 8 6
+// @hydro-local _run_remote_cmd cmd_id u32 session.hydro 1355 1 1 0 4 6
+// @hydro-local _run_remote_cmd hok bool session.hydro 1366 0 0 16 1 2
+// @hydro-local _run_remote_cmd packed u64 session.hydro 1366 0 0 24 8 2
+// @hydro-local _run_remote_cmd ip_be u32 session.hydro 1368 0 0 32 4 2
+// @hydro-local _run_remote_cmd port u16 session.hydro 1369 0 0 40 2 2
+// @hydro-local _run_remote_cmd cli remc.RemoteClient session.hydro 1371 0 0 56 88 2
+// @hydro-local _run_remote_cmd reply wb.DynBuf session.hydro 1383 0 0 144 24 2
+// @hydro-local _run_remote_cmd xok bool session.hydro 1390 0 0 48 1 2
+// @hydro-local _run_remote_cmd sk u32 session.hydro 1409 1 1 0 4 6
+// @hydro-local _run_remote_cmd sc u32 session.hydro 1409 1 2 0 4 6
+// @loc session.hydro:1352
 align 4
 _run_remote_cmd:
 	do
@@ -9517,111 +9511,111 @@ _run_remote_cmd:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l5: u64, l6: u64, l7: u64, l8: u64, l11: u64, l9: u8[88], l10: u8[24]), align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc session.hydro:1356
+			// @loc session.hydro:1353
 			t0 = mem64[r_s2 + 16]
 			r_s3 := t0
-			// @loc session.hydro:1357
+			// @loc session.hydro:1354
 			t0 = mem64[r_s2 + 24]
 			r_s4 := t0
-			// @loc session.hydro:1358
+			// @loc session.hydro:1355
 			r_s1 = 0
-			// @loc session.hydro:1359
+			// @loc session.hydro:1356
 			a0 := r_s3
 			a1 := r_s4
-			addr @t0, _hstr_8560
+			addr @t0, _hstr_8581
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r_s1 = 1
 			else
-				// @loc session.hydro:1360
+				// @loc session.hydro:1357
 				a0 := r_s3
 				a1 := r_s4
-				addr @t0, _hstr_8574
+				addr @t0, _hstr_8595
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
 					r_s1 = 2
 				else
-					// @loc session.hydro:1361
+					// @loc session.hydro:1358
 					a0 := r_s3
 					a1 := r_s4
-					addr @t0, _hstr_8588
+					addr @t0, _hstr_8609
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
 						r_s1 = 3
 					else
-						// @loc session.hydro:1362
+						// @loc session.hydro:1359
 						a0 := r_s3
 						a1 := r_s4
-						addr @t0, _hstr_8602
+						addr @t0, _hstr_8623
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
 							r_s1 = 4
 						else
-							// @loc session.hydro:1363
+							// @loc session.hydro:1360
 							a0 := r_s3
 							a1 := r_s4
-							addr @t0, _hstr_8616
+							addr @t0, _hstr_8637
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L264
+								goto .L265
 							end
 							a0 := r_s3
 							a1 := r_s4
-							addr @t0, _hstr_8625
+							addr @t0, _hstr_8646
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 == 0 then
-								goto .L263
+								goto .L264
 							end
-							.L264:
+							.L265:
 							r_s1 = 5
-							goto .L265
-							.L263:
-							// @loc session.hydro:1364
+							goto .L266
+							.L264:
+							// @loc session.hydro:1361
 							movi @t0, 18446744073709519014
 							r0 := t0
-							goto .L262
-							.L265:
+							goto .L263
+							.L266:
 						end
 					end
 				end
 			end
-			// @loc session.hydro:1366
+			// @loc session.hydro:1363
 			if r_s1 ~= 2 then
-				goto .L266
+				goto .L267
 			end
 			t0 = mem64[r_s2 + 40]
 			if t0 ~= 0 then
-				goto .L266
+				goto .L267
 			end
 			movi @t0, 18446744073709519014
 			r0 := t0
-			goto .L262
-			.L266:
-			// @loc session.hydro:1367
+			goto .L263
+			.L267:
+			// @loc session.hydro:1364
 			if r_s1 ~= 5 then
-				goto .L267
+				goto .L268
 			end
 			t0 = mem64[r_s2 + 56]
 			if t0 ~= 0 then
-				goto .L267
+				goto .L268
 			end
 			movi @t0, 18446744073709519014
 			r0 := t0
-			goto .L262
-			.L267:
-			// @loc session.hydro:1369
+			goto .L263
+			.L268:
+			// @loc session.hydro:1366
 			t0 = mem64[r_s2]
 			a0 := t0
 			t0 = mem64[r_s2 + 8]
@@ -9629,46 +9623,46 @@ _run_remote_cmd:
 			invoke remc.rem_cli_parse_host_port
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1370
+			// @loc session.hydro:1367
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				goto .L268
+				goto .L269
 			end
 			movi @t0, 18446744073709519014
 			r0 := t0
-			goto .L262
-			.L268:
-			// @loc session.hydro:1371
+			goto .L263
+			.L269:
+			// @loc session.hydro:1368
 			t0 = mem64[stack + frame.l6]
 			t0 >>= 16
 			t0:32 := t0:32
 			mem64[stack + frame.l7] = t0
-			// @loc session.hydro:1372
+			// @loc session.hydro:1369
 			t0 = mem64[stack + frame.l6]
 			t0 &= 65535
 			t0 = zext16(t0)
 			mem64[stack + frame.l8] = t0
-			// @loc session.hydro:1374
-			// @loc session.hydro:1375
+			// @loc session.hydro:1371
+			// @loc session.hydro:1372
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L269
+				goto .L270
 			end
-			// @loc session.hydro:1376
+			// @loc session.hydro:1373
 			a0 := r_s0
-			addr @t0, _hstr_8711
+			addr @t0, _hstr_8732
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1377
+			// @loc session.hydro:1374
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L262
-			.L269:
-			// @loc session.hydro:1381
+			goto .L263
+			.L270:
+			// @loc session.hydro:1378
 			addr_stack @t0, frame.l9
 			a0 := t0
 			a1 = mem64[stack + frame.l7]
@@ -9676,55 +9670,55 @@ _run_remote_cmd:
 			invoke remc.rem_cli_connect_tcp
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L270
+				goto .L271
 			end
-			// @loc session.hydro:1382
+			// @loc session.hydro:1379
 			a0 := r_s0
-			addr @t0, _hstr_8740
+			addr @t0, _hstr_8761
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1383
+			// @loc session.hydro:1380
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1379
+			// @loc session.hydro:1376
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_close
 			r0 = mem64[stack + frame.dr0]
-			goto .L262
-			.L270:
-			// @loc session.hydro:1386
-			// @loc session.hydro:1387
+			goto .L263
+			.L271:
+			// @loc session.hydro:1383
+			// @loc session.hydro:1384
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L271
+				goto .L272
 			end
-			// @loc session.hydro:1388
+			// @loc session.hydro:1385
 			a0 := r_s0
-			addr @t0, _hstr_8763
+			addr @t0, _hstr_8784
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1389
+			// @loc session.hydro:1386
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1379
+			// @loc session.hydro:1376
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_close
 			r0 = mem64[stack + frame.dr0]
-			goto .L262
-			.L271:
-			// @loc session.hydro:1393
+			goto .L263
+			.L272:
+			// @loc session.hydro:1390
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc session.hydro:1394
+			// @loc session.hydro:1391
 			if r_s1 == 1 then
 				addr_stack @t0, frame.l9
 				a0 := t0
@@ -9734,7 +9728,7 @@ _run_remote_cmd:
 				t0 := r0
 				mem64[stack + frame.l11] = t0
 			else
-				// @loc session.hydro:1395
+				// @loc session.hydro:1392
 				if r_s1 == 2 then
 					addr_stack @t0, frame.l9
 					a0 := t0
@@ -9748,7 +9742,7 @@ _run_remote_cmd:
 					t0 := r0
 					mem64[stack + frame.l11] = t0
 				else
-					// @loc session.hydro:1396
+					// @loc session.hydro:1393
 					if r_s1 == 3 then
 						addr_stack @t0, frame.l9
 						a0 := t0
@@ -9758,7 +9752,7 @@ _run_remote_cmd:
 						t0 := r0
 						mem64[stack + frame.l11] = t0
 					else
-						// @loc session.hydro:1397
+						// @loc session.hydro:1394
 						if r_s1 == 4 then
 							addr_stack @t0, frame.l9
 							a0 := t0
@@ -9768,7 +9762,7 @@ _run_remote_cmd:
 							t0 := r0
 							mem64[stack + frame.l11] = t0
 						else
-							// @loc session.hydro:1398
+							// @loc session.hydro:1395
 							addr_stack @t0, frame.l9
 							a0 := t0
 							t0 = mem64[r_s2 + 48]
@@ -9784,51 +9778,51 @@ _run_remote_cmd:
 					end
 				end
 			end
-			// @loc session.hydro:1400
+			// @loc session.hydro:1397
 			t0 = mem64[stack + frame.l11]
 			if t0 ~= 0 then
-				goto .L272
+				goto .L273
 			end
-			// @loc session.hydro:1401
+			// @loc session.hydro:1398
 			a0 := r_s0
-			addr @t0, _hstr_8863
+			addr @t0, _hstr_8884
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1402
+			// @loc session.hydro:1399
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1391
+			// @loc session.hydro:1388
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1379
+			// @loc session.hydro:1376
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_close
 			r0 = mem64[stack + frame.dr0]
-			goto .L262
-			.L272:
-			// @loc session.hydro:1405
+			goto .L263
+			.L273:
+			// @loc session.hydro:1402
 			a0 := r_s0
-			addr @t0, _hstr_8876
+			addr @t0, _hstr_8897
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1406
+			// @loc session.hydro:1403
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:1407
+			// @loc session.hydro:1404
 			a0 := r_s0
-			addr @t0, _hstr_8892
+			addr @t0, _hstr_8913
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1408
+			// @loc session.hydro:1405
 			a0 := r_s0
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0]
@@ -9838,37 +9832,37 @@ _run_remote_cmd:
 			a2 := t0
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:1409
+			// @loc session.hydro:1406
 			a0 := r_s0
-			addr @t0, _hstr_8913
+			addr @t0, _hstr_8934
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1410
+			// @loc session.hydro:1407
 			addr_stack @t0, frame.l9
 			t0 = mem32[t0 + 12]
 			if t0 ~= 0 then
 				a0 := r_s0
-				addr @t0, _hstr_8927
+				addr @t0, _hstr_8948
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
 				a0 := r_s0
-				addr @t0, _hstr_8938
+				addr @t0, _hstr_8959
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:1411
+			// @loc session.hydro:1408
 			if r_s1 == 3 then
-				goto .L274
+				goto .L275
 			end
 			if r_s1 ~= 4 then
-				goto .L273
+				goto .L274
 			end
-			.L274:
-			// @loc session.hydro:1412
+			.L275:
+			// @loc session.hydro:1409
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0]
 			a0 := t0
@@ -9880,82 +9874,82 @@ _run_remote_cmd:
 			r_s1 := t0
 			t0:32 := r1:32
 			r_s2 := t0
-			// @loc session.hydro:1413
+			// @loc session.hydro:1410
 			a0 := r_s0
-			addr @t0, _hstr_8969
+			addr @t0, _hstr_8990
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1414
+			// @loc session.hydro:1411
 			a0 := r_s0
 			t0 := r_s1
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1415
+			// @loc session.hydro:1412
 			a0 := r_s0
-			addr @t0, _hstr_8986
+			addr @t0, _hstr_9007
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1416
+			// @loc session.hydro:1413
 			a0 := r_s0
 			t0 := r_s2
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			.L273:
-			// @loc session.hydro:1418
+			.L274:
+			// @loc session.hydro:1415
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:1419
+			// @loc session.hydro:1416
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1391
+			// @loc session.hydro:1388
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1379
+			// @loc session.hydro:1376
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_close
 			r0 = mem64[stack + frame.dr0]
-			goto .L262
-			// @loc session.hydro:1391
+			goto .L263
+			// @loc session.hydro:1388
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1379
+			// @loc session.hydro:1376
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke remc.rem_cli_close
-			.L262:
+			.L263:
 		end
 		ret
 	end
 
-// @hydro-local _op_eval sm *SessionMgr session.hydro 1422 1 4 0 8 7
-// @hydro-local _op_eval line const*u8 session.hydro 1422 1 0 0 8 7
-// @hydro-local _op_eval as_s u64 session.hydro 1422 1 1 0 8 7
-// @hydro-local _op_eval as_e u64 session.hydro 1422 1 2 0 8 7
-// @hydro-local _op_eval pay *wb.DynBuf session.hydro 1422 1 3 0 8 7
-// @hydro-local _op_eval is u64 session.hydro 1423 0 0 24 8 2
-// @hydro-local _op_eval ie u64 session.hydro 1423 0 0 32 8 2
-// @hydro-local _op_eval sl *SlotRec session.hydro 1424 1 4 0 8 6
-// @hydro-local _op_eval s0 wb.DynBuf session.hydro 1429 0 0 56 24 2
-// @hydro-local _op_eval es u64 session.hydro 1432 0 0 40 8 2
-// @hydro-local _op_eval ee u64 session.hydro 1432 0 0 48 8 2
-// @hydro-local _op_eval aps u64 session.hydro 1436 1 1 0 8 6
-// @hydro-local _op_eval ape u64 session.hydro 1436 1 2 0 8 6
-// @hydro-local _op_eval is_assert bool session.hydro 1437 1 1 0 1 6
-// @hydro-local _op_eval host ks.KsHostCtx session.hydro 1438 0 0 80 48 2
-// @hydro-local _op_eval res ks.KsResult session.hydro 1446 0 0 128 32 2
-// @hydro-local _op_eval ok bool session.hydro 1447 1 0 0 1 6
-// @loc session.hydro:1422
+// @hydro-local _op_eval sm *SessionMgr session.hydro 1419 1 4 0 8 7
+// @hydro-local _op_eval line const*u8 session.hydro 1419 1 0 0 8 7
+// @hydro-local _op_eval as_s u64 session.hydro 1419 1 1 0 8 7
+// @hydro-local _op_eval as_e u64 session.hydro 1419 1 2 0 8 7
+// @hydro-local _op_eval pay *wb.DynBuf session.hydro 1419 1 3 0 8 7
+// @hydro-local _op_eval is u64 session.hydro 1420 0 0 24 8 2
+// @hydro-local _op_eval ie u64 session.hydro 1420 0 0 32 8 2
+// @hydro-local _op_eval sl *SlotRec session.hydro 1421 1 4 0 8 6
+// @hydro-local _op_eval s0 wb.DynBuf session.hydro 1426 0 0 56 24 2
+// @hydro-local _op_eval es u64 session.hydro 1429 0 0 40 8 2
+// @hydro-local _op_eval ee u64 session.hydro 1429 0 0 48 8 2
+// @hydro-local _op_eval aps u64 session.hydro 1433 1 1 0 8 6
+// @hydro-local _op_eval ape u64 session.hydro 1433 1 2 0 8 6
+// @hydro-local _op_eval is_assert bool session.hydro 1434 1 1 0 1 6
+// @hydro-local _op_eval host ks.KsHostCtx session.hydro 1435 0 0 80 48 2
+// @hydro-local _op_eval res ks.KsResult session.hydro 1443 0 0 128 32 2
+// @hydro-local _op_eval ok bool session.hydro 1444 1 0 0 1 6
+// @loc session.hydro:1419
 align 4
 _op_eval:
 	do
@@ -9976,16 +9970,16 @@ _op_eval:
 			r_s0 := a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc session.hydro:1423
+			// @loc session.hydro:1420
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_9034
+			addr @t0, _hstr_9055
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1424
+			// @loc session.hydro:1421
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -9999,43 +9993,43 @@ _op_eval:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:1425
+			// @loc session.hydro:1422
 			t0 := r_s4
 			if t0 == 0 then
-				// @loc session.hydro:1426
+				// @loc session.hydro:1423
 				a0 := r_s3
-				addr @t0, _hstr_9062
+				addr @t0, _hstr_9083
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1427
+				// @loc session.hydro:1424
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L275
+				goto .L276
 			end
-			// @loc session.hydro:1429
-			// @loc session.hydro:1430
+			// @loc session.hydro:1426
+			// @loc session.hydro:1427
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L276
+				goto .L277
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L275
-			.L276:
-			// @loc session.hydro:1432
+			goto .L276
+			.L277:
+			// @loc session.hydro:1429
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_9099
+			addr @t0, _hstr_9120
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l9] = r0
 			mem64[stack + frame.l10] = r1
-			// @loc session.hydro:1433
+			// @loc session.hydro:1430
 			a0 := r_s0
 			a1 = mem64[stack + frame.l9]
 			a2 = mem64[stack + frame.l10]
@@ -10044,35 +10038,35 @@ _op_eval:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L278
+				goto .L279
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L277
+				goto .L278
 			end
-			.L278:
-			// @loc session.hydro:1434
+			.L279:
+			// @loc session.hydro:1431
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1431
+			// @loc session.hydro:1428
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L275
-			.L277:
-			// @loc session.hydro:1436
+			goto .L276
+			.L278:
+			// @loc session.hydro:1433
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_9130
+			addr @t0, _hstr_9151
 			a3 := t0
 			invoke _js_find_key
 			r_s1 := r0
 			r_s2 := r1
-			// @loc session.hydro:1437
+			// @loc session.hydro:1434
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -10080,57 +10074,57 @@ _op_eval:
 			invoke _js_parse_bool
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:1438
-			// @loc session.hydro:1439
+			// @loc session.hydro:1435
+			// @loc session.hydro:1436
 			addr_stack @t0, frame.l14
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
 			t0 += 48
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1440
+			// @loc session.hydro:1437
 			addr_stack @t0, frame.l14
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1441
+			// @loc session.hydro:1438
 			addr_stack @t0, frame.l14
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:1442
+			// @loc session.hydro:1439
 			addr_stack @t0, frame.l14
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:1443
+			// @loc session.hydro:1440
 			addr_stack @t0, frame.l14
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:1444
+			// @loc session.hydro:1441
 			addr_stack @t0, frame.l14
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:1445
+			// @loc session.hydro:1442
 			addr_stack @t0, frame.l14
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:1446
-			// @loc session.hydro:1447
+			// @loc session.hydro:1443
+			// @loc session.hydro:1444
 			r_s0 = 0
-			// @loc session.hydro:1448
+			// @loc session.hydro:1445
 			if r_s1 ~= 0 then
-				// @loc session.hydro:1449
+				// @loc session.hydro:1446
 				addr_stack @t0, frame.l14
 				a0 := t0
 				addr_stack @t0, frame.l8
@@ -10145,7 +10139,7 @@ _op_eval:
 				t0 := r0
 				r_s0 := t0
 			else
-				// @loc session.hydro:1451
+				// @loc session.hydro:1448
 				addr_stack @t0, frame.l14
 				a0 := t0
 				addr_stack @t0, frame.l8
@@ -10160,70 +10154,70 @@ _op_eval:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc session.hydro:1453
+			// @loc session.hydro:1450
 			addr_stack @t0, frame.l15
 			a0 := t0
 			a1 := r_s1
 			a2 := r_s3
 			invoke ks.ks_emit_result_json
 			t0 := r0
-			// @loc session.hydro:1454
+			// @loc session.hydro:1451
 			if r_s0 ~= 0 then
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1431
+				// @loc session.hydro:1428
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L275
+				goto .L276
 			end
-			// @loc session.hydro:1455
+			// @loc session.hydro:1452
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1431
+			// @loc session.hydro:1428
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L275
+			goto .L276
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L275:
+			.L276:
 		end
 		ret
 	end
 
-// @hydro-local _op_type sm *SessionMgr session.hydro 1458 1 2 0 8 7
-// @hydro-local _op_type line const*u8 session.hydro 1458 1 1 0 8 7
-// @hydro-local _op_type as_s u64 session.hydro 1458 1 3 0 8 7
-// @hydro-local _op_type as_e u64 session.hydro 1458 1 4 0 8 7
-// @hydro-local _op_type pay *wb.DynBuf session.hydro 1458 1 0 0 8 7
-// @hydro-local _op_type is u64 session.hydro 1459 0 0 24 8 2
-// @hydro-local _op_type ie u64 session.hydro 1459 0 0 32 8 2
-// @hydro-local _op_type sl *SlotRec session.hydro 1460 1 2 0 8 6
-// @hydro-local _op_type s0 wb.DynBuf session.hydro 1465 0 0 144 24 2
-// @hydro-local _op_type s1 wb.DynBuf session.hydro 1466 0 0 168 24 2
-// @hydro-local _op_type s2 wb.DynBuf session.hydro 1467 0 0 192 24 2
-// @hydro-local _op_type ops u64 session.hydro 1475 0 0 40 8 2
-// @hydro-local _op_type ope u64 session.hydro 1475 0 0 48 8 2
-// @hydro-local _op_type sps u64 session.hydro 1491 0 0 56 8 2
-// @hydro-local _op_type spe u64 session.hydro 1491 0 0 64 8 2
-// @hydro-local _op_type nms u64 session.hydro 1505 0 0 72 8 2
-// @hydro-local _op_type nme u64 session.hydro 1505 0 0 80 8 2
-// @hydro-local _op_type sps u64 session.hydro 1516 0 0 88 8 2
-// @hydro-local _op_type spe u64 session.hydro 1516 0 0 96 8 2
-// @hydro-local _op_type nms u64 session.hydro 1517 0 0 104 8 2
-// @hydro-local _op_type nme u64 session.hydro 1517 0 0 112 8 2
-// @hydro-local _op_type have_name bool session.hydro 1518 0 0 120 1 2
-// @hydro-local _op_type vok bool session.hydro 1542 0 0 128 1 2
-// @hydro-local _op_type va u64 session.hydro 1542 0 0 136 8 2
-// @hydro-local _op_type cs u64 session.hydro 1547 1 3 0 8 6
-// @hydro-local _op_type ce u64 session.hydro 1547 1 4 0 8 6
-// @hydro-local _op_type cnt u64 session.hydro 1548 1 1 0 8 6
-// @loc session.hydro:1458
+// @hydro-local _op_type sm *SessionMgr session.hydro 1455 1 2 0 8 7
+// @hydro-local _op_type line const*u8 session.hydro 1455 1 1 0 8 7
+// @hydro-local _op_type as_s u64 session.hydro 1455 1 3 0 8 7
+// @hydro-local _op_type as_e u64 session.hydro 1455 1 4 0 8 7
+// @hydro-local _op_type pay *wb.DynBuf session.hydro 1455 1 0 0 8 7
+// @hydro-local _op_type is u64 session.hydro 1456 0 0 24 8 2
+// @hydro-local _op_type ie u64 session.hydro 1456 0 0 32 8 2
+// @hydro-local _op_type sl *SlotRec session.hydro 1457 1 2 0 8 6
+// @hydro-local _op_type s0 wb.DynBuf session.hydro 1462 0 0 144 24 2
+// @hydro-local _op_type s1 wb.DynBuf session.hydro 1463 0 0 168 24 2
+// @hydro-local _op_type s2 wb.DynBuf session.hydro 1464 0 0 192 24 2
+// @hydro-local _op_type ops u64 session.hydro 1472 0 0 40 8 2
+// @hydro-local _op_type ope u64 session.hydro 1472 0 0 48 8 2
+// @hydro-local _op_type sps u64 session.hydro 1488 0 0 56 8 2
+// @hydro-local _op_type spe u64 session.hydro 1488 0 0 64 8 2
+// @hydro-local _op_type nms u64 session.hydro 1502 0 0 72 8 2
+// @hydro-local _op_type nme u64 session.hydro 1502 0 0 80 8 2
+// @hydro-local _op_type sps u64 session.hydro 1513 0 0 88 8 2
+// @hydro-local _op_type spe u64 session.hydro 1513 0 0 96 8 2
+// @hydro-local _op_type nms u64 session.hydro 1514 0 0 104 8 2
+// @hydro-local _op_type nme u64 session.hydro 1514 0 0 112 8 2
+// @hydro-local _op_type have_name bool session.hydro 1515 0 0 120 1 2
+// @hydro-local _op_type vok bool session.hydro 1539 0 0 128 1 2
+// @hydro-local _op_type va u64 session.hydro 1539 0 0 136 8 2
+// @hydro-local _op_type cs u64 session.hydro 1544 1 3 0 8 6
+// @hydro-local _op_type ce u64 session.hydro 1544 1 4 0 8 6
+// @hydro-local _op_type cnt u64 session.hydro 1545 1 1 0 8 6
+// @loc session.hydro:1455
 align 4
 _op_type:
 	do
@@ -10244,16 +10238,16 @@ _op_type:
 			r_s1 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1459
+			// @loc session.hydro:1456
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_9262
+			addr @t0, _hstr_9283
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1460
+			// @loc session.hydro:1457
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			a0 := r_s1
@@ -10267,37 +10261,25 @@ _op_type:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:1461
+			// @loc session.hydro:1458
 			t0 := r_s2
 			if t0 == 0 then
-				// @loc session.hydro:1462
+				// @loc session.hydro:1459
 				a0 := r_s0
-				addr @t0, _hstr_9290
+				addr @t0, _hstr_9311
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1463
+				// @loc session.hydro:1460
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L279
-			end
-			// @loc session.hydro:1465
-			// @loc session.hydro:1466
-			// @loc session.hydro:1467
-			// @loc session.hydro:1468
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
 				goto .L280
 			end
-			movi @t0, 18446744073709519615
-			r0 := t0
-			goto .L279
-			.L280:
-			// @loc session.hydro:1470
-			addr_stack @t0, frame.l9
+			// @loc session.hydro:1462
+			// @loc session.hydro:1463
+			// @loc session.hydro:1464
+			// @loc session.hydro:1465
+			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -10306,16 +10288,10 @@ _op_type:
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1469
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_free
-			r0 = mem64[stack + frame.dr0]
-			goto .L279
+			goto .L280
 			.L281:
-			// @loc session.hydro:1472
-			addr_stack @t0, frame.l10
+			// @loc session.hydro:1467
+			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -10325,27 +10301,45 @@ _op_type:
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1471
-			addr_stack @t0, frame.l9
-			a0 := t0
-			invoke wb.db_free
-			// @loc session.hydro:1469
+			// @loc session.hydro:1466
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
+			goto .L280
 			.L282:
-			// @loc session.hydro:1475
+			// @loc session.hydro:1469
+			addr_stack @t0, frame.l10
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L283
+			end
+			movi @t0, 18446744073709519615
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc session.hydro:1468
+			addr_stack @t0, frame.l9
+			a0 := t0
+			invoke wb.db_free
+			// @loc session.hydro:1466
+			addr_stack @t0, frame.l8
+			a0 := t0
+			invoke wb.db_free
+			r0 = mem64[stack + frame.dr0]
+			goto .L280
+			.L283:
+			// @loc session.hydro:1472
 			a0 := r_s1
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_9369
+			addr @t0, _hstr_9390
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l11] = r0
 			mem64[stack + frame.l12] = r1
-			// @loc session.hydro:1476
+			// @loc session.hydro:1473
 			a0 := r_s1
 			a1 = mem64[stack + frame.l11]
 			a2 = mem64[stack + frame.l12]
@@ -10354,46 +10348,46 @@ _op_type:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L284
+				goto .L285
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L283
+				goto .L284
 			end
-			.L284:
-			// @loc session.hydro:1477
+			.L285:
+			// @loc session.hydro:1474
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1473
+			// @loc session.hydro:1470
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1471
+			// @loc session.hydro:1468
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1469
+			// @loc session.hydro:1466
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
-			.L283:
-			// @loc session.hydro:1479
+			goto .L280
+			.L284:
+			// @loc session.hydro:1476
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
 			a0 := t0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			a1 := t0
-			addr @t0, _hstr_9403
+			addr @t0, _hstr_9424
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:1480
+				// @loc session.hydro:1477
 				t0 := r_s2
 				t0 += 1088
 				a0 := t0
@@ -10401,117 +10395,117 @@ _op_type:
 				invoke tdec.treg_emit_list_json
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L285
+					goto .L286
 				end
-				// @loc session.hydro:1481
+				// @loc session.hydro:1478
 				a0 := r_s0
 				invoke wb.db_reset
-				// @loc session.hydro:1482
+				// @loc session.hydro:1479
 				a0 := r_s0
-				addr @t0, _hstr_9426
+				addr @t0, _hstr_9447
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1483
+				// @loc session.hydro:1480
 				movi @t0, 18446744073709519615
 				r0 := t0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1473
+				// @loc session.hydro:1470
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1471
+				// @loc session.hydro:1468
 				addr_stack @t0, frame.l9
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1469
+				// @loc session.hydro:1466
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L279
-				.L285:
-				// @loc session.hydro:1485
+				goto .L280
+				.L286:
+				// @loc session.hydro:1482
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:1473
+				// @loc session.hydro:1470
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1471
+				// @loc session.hydro:1468
 				addr_stack @t0, frame.l9
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:1469
+				// @loc session.hydro:1466
 				addr_stack @t0, frame.l8
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L279
+				goto .L280
 			else
-				// @loc session.hydro:1486
+				// @loc session.hydro:1483
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
 				a0 := t0
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				a1 := t0
-				addr @t0, _hstr_9448
+				addr @t0, _hstr_9469
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:1487
+					// @loc session.hydro:1484
 					t0 := r_s2
 					t0 += 1088
 					a0 := t0
 					invoke tdec.treg_clear
-					// @loc session.hydro:1488
+					// @loc session.hydro:1485
 					a0 := r_s0
-					addr @t0, _hstr_9464
+					addr @t0, _hstr_9485
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1489
+					// @loc session.hydro:1486
 					r0 = 0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:1473
+					// @loc session.hydro:1470
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1471
+					// @loc session.hydro:1468
 					addr_stack @t0, frame.l9
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:1469
+					// @loc session.hydro:1466
 					addr_stack @t0, frame.l8
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L279
+					goto .L280
 				else
-					// @loc session.hydro:1490
+					// @loc session.hydro:1487
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0]
 					a0 := t0
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0 + 8]
 					a1 := t0
-					addr @t0, _hstr_9482
+					addr @t0, _hstr_9503
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:1491
+						// @loc session.hydro:1488
 						a0 := r_s1
 						a1 := r_s3
 						a2 := r_s4
-						addr @t0, _hstr_9494
+						addr @t0, _hstr_9515
 						a3 := t0
 						invoke _js_find_key
 						mem64[stack + frame.l13] = r0
 						mem64[stack + frame.l14] = r1
-						// @loc session.hydro:1492
+						// @loc session.hydro:1489
 						a0 := r_s1
 						a1 = mem64[stack + frame.l13]
 						a2 = mem64[stack + frame.l14]
@@ -10520,34 +10514,34 @@ _op_type:
 						invoke _js_decode_str_into
 						t0 := r0
 						if t0 == 0 then
-							goto .L287
+							goto .L288
 						end
 						addr_stack @t0, frame.l9
 						t0 = mem64[t0 + 8]
 						if t0 ~= 0 then
-							goto .L286
+							goto .L287
 						end
-						.L287:
-						// @loc session.hydro:1493
+						.L288:
+						// @loc session.hydro:1490
 						movi @t0, 18446744073709519014
 						r0 := t0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:1473
+						// @loc session.hydro:1470
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1471
+						// @loc session.hydro:1468
 						addr_stack @t0, frame.l9
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1469
+						// @loc session.hydro:1466
 						addr_stack @t0, frame.l8
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L279
-						.L286:
-						// @loc session.hydro:1495
+						goto .L280
+						.L287:
+						// @loc session.hydro:1492
 						t0 := r_s2
 						t0 += 1088
 						a0 := t0
@@ -10560,34 +10554,34 @@ _op_type:
 						invoke tdec.treg_define
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L288
+							goto .L289
 						end
-						// @loc session.hydro:1496
+						// @loc session.hydro:1493
 						a0 := r_s0
-						addr @t0, _hstr_9537
+						addr @t0, _hstr_9558
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:1497
+						// @loc session.hydro:1494
 						movi @t0, 18446744073709519615
 						r0 := t0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:1473
+						// @loc session.hydro:1470
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1471
+						// @loc session.hydro:1468
 						addr_stack @t0, frame.l9
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1469
+						// @loc session.hydro:1466
 						addr_stack @t0, frame.l8
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L279
-						.L288:
-						// @loc session.hydro:1499
+						goto .L280
+						.L289:
+						// @loc session.hydro:1496
 						addr_stack @t0, frame.l9
 						t0 = mem64[t0]
 						a0 := t0
@@ -10599,7 +10593,7 @@ _op_type:
 						invoke _extract_first_token
 						t0 := r0
 						if t0 == 0 then
-							goto .L290
+							goto .L291
 						end
 						t0 := r_s2
 						t0 += 1088
@@ -10614,59 +10608,59 @@ _op_type:
 						invoke tdec.treg_emit_show_json
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L289
+							goto .L290
 						end
-						.L290:
-						// @loc session.hydro:1500
+						.L291:
+						// @loc session.hydro:1497
 						a0 := r_s0
 						invoke wb.db_reset
-						// @loc session.hydro:1501
+						// @loc session.hydro:1498
 						a0 := r_s0
-						addr @t0, _hstr_9584
+						addr @t0, _hstr_9605
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						.L289:
-						// @loc session.hydro:1503
+						.L290:
+						// @loc session.hydro:1500
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:1473
+						// @loc session.hydro:1470
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1471
+						// @loc session.hydro:1468
 						addr_stack @t0, frame.l9
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:1469
+						// @loc session.hydro:1466
 						addr_stack @t0, frame.l8
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L279
+						goto .L280
 					else
-						// @loc session.hydro:1504
+						// @loc session.hydro:1501
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0]
 						a0 := t0
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0 + 8]
 						a1 := t0
-						addr @t0, _hstr_9603
+						addr @t0, _hstr_9624
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:1505
+							// @loc session.hydro:1502
 							a0 := r_s1
 							a1 := r_s3
 							a2 := r_s4
-							addr @t0, _hstr_9615
+							addr @t0, _hstr_9636
 							a3 := t0
 							invoke _js_find_key
 							mem64[stack + frame.l15] = r0
 							mem64[stack + frame.l16] = r1
-							// @loc session.hydro:1506
+							// @loc session.hydro:1503
 							a0 := r_s1
 							a1 = mem64[stack + frame.l15]
 							a2 = mem64[stack + frame.l16]
@@ -10675,34 +10669,34 @@ _op_type:
 							invoke _js_decode_str_into
 							t0 := r0
 							if t0 == 0 then
-								goto .L292
+								goto .L293
 							end
 							addr_stack @t0, frame.l9
 							t0 = mem64[t0 + 8]
 							if t0 ~= 0 then
-								goto .L291
+								goto .L292
 							end
-							.L292:
-							// @loc session.hydro:1507
+							.L293:
+							// @loc session.hydro:1504
 							movi @t0, 18446744073709519014
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1473
+							// @loc session.hydro:1470
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1471
+							// @loc session.hydro:1468
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1469
+							// @loc session.hydro:1466
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L279
-							.L291:
-							// @loc session.hydro:1509
+							goto .L280
+							.L292:
+							// @loc session.hydro:1506
 							t0 := r_s2
 							t0 += 1088
 							a0 := t0
@@ -10716,92 +10710,92 @@ _op_type:
 							invoke tdec.treg_emit_show_json
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L293
+								goto .L294
 							end
-							// @loc session.hydro:1510
+							// @loc session.hydro:1507
 							a0 := r_s0
 							invoke wb.db_reset
-							// @loc session.hydro:1511
+							// @loc session.hydro:1508
 							a0 := r_s0
-							addr @t0, _hstr_9664
+							addr @t0, _hstr_9685
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
-							// @loc session.hydro:1512
+							// @loc session.hydro:1509
 							movi @t0, 18446744073709519615
 							r0 := t0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1473
+							// @loc session.hydro:1470
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1471
+							// @loc session.hydro:1468
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1469
+							// @loc session.hydro:1466
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L279
-							.L293:
-							// @loc session.hydro:1514
+							goto .L280
+							.L294:
+							// @loc session.hydro:1511
 							r0 = 0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:1473
+							// @loc session.hydro:1470
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1471
+							// @loc session.hydro:1468
 							addr_stack @t0, frame.l9
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:1469
+							// @loc session.hydro:1466
 							addr_stack @t0, frame.l8
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L279
+							goto .L280
 						else
-							// @loc session.hydro:1515
+							// @loc session.hydro:1512
 							addr_stack @t0, frame.l8
 							t0 = mem64[t0]
 							a0 := t0
 							addr_stack @t0, frame.l8
 							t0 = mem64[t0 + 8]
 							a1 := t0
-							addr @t0, _hstr_9686
+							addr @t0, _hstr_9707
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:1516
+								// @loc session.hydro:1513
 								a0 := r_s1
 								a1 := r_s3
 								a2 := r_s4
-								addr @t0, _hstr_9698
+								addr @t0, _hstr_9719
 								a3 := t0
 								invoke _js_find_key
 								mem64[stack + frame.l17] = r0
 								mem64[stack + frame.l18] = r1
-								// @loc session.hydro:1517
+								// @loc session.hydro:1514
 								a0 := r_s1
 								a1 := r_s3
 								a2 := r_s4
-								addr @t0, _hstr_9711
+								addr @t0, _hstr_9732
 								a3 := t0
 								invoke _js_find_key
 								mem64[stack + frame.l19] = r0
 								mem64[stack + frame.l20] = r1
-								// @loc session.hydro:1518
+								// @loc session.hydro:1515
 								t0 = 0
 								mem64[stack + frame.l21] = t0
-								// @loc session.hydro:1519
+								// @loc session.hydro:1516
 								t0 = mem64[stack + frame.l18]
 								t1 = mem64[stack + frame.l17]
 								if t0 <=u t1 then
-									goto .L294
+									goto .L295
 								end
 								a0 := r_s1
 								a1 = mem64[stack + frame.l17]
@@ -10811,14 +10805,14 @@ _op_type:
 								invoke _js_decode_str_into
 								t0 := r0
 								if t0 == 0 then
-									goto .L294
+									goto .L295
 								end
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 8]
 								if t0 <=u 0 then
-									goto .L294
+									goto .L295
 								end
-								// @loc session.hydro:1520
+								// @loc session.hydro:1517
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0]
 								a0 := t0
@@ -10828,7 +10822,7 @@ _op_type:
 								invoke _span_has_colon
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc session.hydro:1521
+									// @loc session.hydro:1518
 									t0 := r_s2
 									t0 += 1088
 									a0 := t0
@@ -10841,34 +10835,34 @@ _op_type:
 									invoke tdec.treg_define
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L295
+										goto .L296
 									end
-									// @loc session.hydro:1522
+									// @loc session.hydro:1519
 									a0 := r_s0
-									addr @t0, _hstr_9766
+									addr @t0, _hstr_9787
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
-									// @loc session.hydro:1523
+									// @loc session.hydro:1520
 									movi @t0, 18446744073709519615
 									r0 := t0
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:1473
+									// @loc session.hydro:1470
 									addr_stack @t0, frame.l10
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:1471
+									// @loc session.hydro:1468
 									addr_stack @t0, frame.l9
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:1469
+									// @loc session.hydro:1466
 									addr_stack @t0, frame.l8
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L279
-									.L295:
-									// @loc session.hydro:1525
+									goto .L280
+									.L296:
+									// @loc session.hydro:1522
 									addr_stack @t0, frame.l9
 									t0 = mem64[t0]
 									a0 := t0
@@ -10881,7 +10875,7 @@ _op_type:
 									t0 := r0
 									mem64[stack + frame.l21] = t0
 								else
-									// @loc session.hydro:1527
+									// @loc session.hydro:1524
 									addr_stack @t0, frame.l9
 									t0 = mem64[t0]
 									a0 := t0
@@ -10894,13 +10888,13 @@ _op_type:
 									t0 := r0
 									mem64[stack + frame.l21] = t0
 								end
-								goto .L296
-								.L294:
-								// @loc session.hydro:1529
+								goto .L297
+								.L295:
+								// @loc session.hydro:1526
 								t0 = mem64[stack + frame.l20]
 								t1 = mem64[stack + frame.l19]
 								if t0 <=u t1 then
-									goto .L297
+									goto .L298
 								end
 								a0 := r_s1
 								a1 = mem64[stack + frame.l19]
@@ -10910,14 +10904,14 @@ _op_type:
 								invoke _js_decode_str_into
 								t0 := r0
 								if t0 == 0 then
-									goto .L297
+									goto .L298
 								end
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0 + 8]
 								if t0 <=u 0 then
-									goto .L297
+									goto .L298
 								end
-								// @loc session.hydro:1530
+								// @loc session.hydro:1527
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0]
 								a0 := t0
@@ -10927,7 +10921,7 @@ _op_type:
 								invoke _span_has_colon
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc session.hydro:1531
+									// @loc session.hydro:1528
 									t0 := r_s2
 									t0 += 1088
 									a0 := t0
@@ -10940,34 +10934,34 @@ _op_type:
 									invoke tdec.treg_define
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L298
+										goto .L299
 									end
-									// @loc session.hydro:1532
+									// @loc session.hydro:1529
 									a0 := r_s0
-									addr @t0, _hstr_9850
+									addr @t0, _hstr_9871
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
-									// @loc session.hydro:1533
+									// @loc session.hydro:1530
 									movi @t0, 18446744073709519615
 									r0 := t0
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:1473
+									// @loc session.hydro:1470
 									addr_stack @t0, frame.l10
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:1471
+									// @loc session.hydro:1468
 									addr_stack @t0, frame.l9
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:1469
+									// @loc session.hydro:1466
 									addr_stack @t0, frame.l8
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L279
-									.L298:
-									// @loc session.hydro:1535
+									goto .L280
+									.L299:
+									// @loc session.hydro:1532
 									addr_stack @t0, frame.l9
 									t0 = mem64[t0]
 									a0 := t0
@@ -10980,7 +10974,7 @@ _op_type:
 									t0 := r0
 									mem64[stack + frame.l21] = t0
 								else
-									// @loc session.hydro:1537
+									// @loc session.hydro:1534
 									addr_stack @t0, frame.l9
 									t0 = mem64[t0]
 									a0 := t0
@@ -10993,32 +10987,32 @@ _op_type:
 									t0 := r0
 									mem64[stack + frame.l21] = t0
 								end
+								.L298:
 								.L297:
-								.L296:
-								// @loc session.hydro:1540
+								// @loc session.hydro:1537
 								t0 = mem64[stack + frame.l21]
 								if t0 ~= 0 then
-									goto .L299
+									goto .L300
 								end
 								movi @t0, 18446744073709519014
 								r0 := t0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:1473
+								// @loc session.hydro:1470
 								addr_stack @t0, frame.l10
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1471
+								// @loc session.hydro:1468
 								addr_stack @t0, frame.l9
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1469
+								// @loc session.hydro:1466
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L279
-								.L299:
-								// @loc session.hydro:1541
+								goto .L280
+								.L300:
+								// @loc session.hydro:1538
 								a0 := r_s1
 								a1 := r_s3
 								a2 := r_s4
@@ -11027,27 +11021,27 @@ _op_type:
 								invoke _js_extract_target
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L300
+									goto .L301
 								end
 								movi @t0, 18446744073709519014
 								r0 := t0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:1473
+								// @loc session.hydro:1470
 								addr_stack @t0, frame.l10
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1471
+								// @loc session.hydro:1468
 								addr_stack @t0, frame.l9
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1469
+								// @loc session.hydro:1466
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L279
-								.L300:
-								// @loc session.hydro:1542
+								goto .L280
+								.L301:
+								// @loc session.hydro:1539
 								a0 := r_s2
 								addr_stack @t0, frame.l9
 								t0 = mem64[t0]
@@ -11058,46 +11052,46 @@ _op_type:
 								invoke _resolve_target
 								mem64[stack + frame.l22] = r0
 								mem64[stack + frame.l23] = r1
-								// @loc session.hydro:1543
+								// @loc session.hydro:1540
 								t0 = mem64[stack + frame.l22]
 								if t0 ~= 0 then
-									goto .L301
+									goto .L302
 								end
-								// @loc session.hydro:1544
+								// @loc session.hydro:1541
 								a0 := r_s0
-								addr @t0, _hstr_9929
+								addr @t0, _hstr_9950
 								a1 := t0
 								invoke wb.db_push_cstr
 								t0 := r0
-								// @loc session.hydro:1545
+								// @loc session.hydro:1542
 								movi @t0, 18446744073709519615
 								r0 := t0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:1473
+								// @loc session.hydro:1470
 								addr_stack @t0, frame.l10
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1471
+								// @loc session.hydro:1468
 								addr_stack @t0, frame.l9
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1469
+								// @loc session.hydro:1466
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L279
-								.L301:
-								// @loc session.hydro:1547
+								goto .L280
+								.L302:
+								// @loc session.hydro:1544
 								a0 := r_s1
 								a1 := r_s3
 								a2 := r_s4
-								addr @t0, _hstr_9945
+								addr @t0, _hstr_9966
 								a3 := t0
 								invoke _js_find_key
 								r_s3 := r0
 								r_s4 := r1
-								// @loc session.hydro:1548
+								// @loc session.hydro:1545
 								a0 := r_s1
 								a1 := r_s3
 								a2 := r_s4
@@ -11105,7 +11099,7 @@ _op_type:
 								invoke _js_parse_u64
 								t0 := r0
 								r_s1 := t0
-								// @loc session.hydro:1549
+								// @loc session.hydro:1546
 								t0 := r_s2
 								t0 += 48
 								a0 := t0
@@ -11135,105 +11129,105 @@ _op_type:
 								invoke tdec.treg_decode_va_json
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L302
+									goto .L303
 								end
-								// @loc session.hydro:1550
+								// @loc session.hydro:1547
 								a0 := r_s0
 								invoke wb.db_reset
-								// @loc session.hydro:1551
+								// @loc session.hydro:1548
 								a0 := r_s0
-								addr @t0, _hstr_9987
+								addr @t0, _hstr_10008
 								a1 := t0
 								invoke wb.db_push_cstr
 								t0 := r0
-								// @loc session.hydro:1552
+								// @loc session.hydro:1549
 								movi @t0, 18446744073709519615
 								r0 := t0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:1473
+								// @loc session.hydro:1470
 								addr_stack @t0, frame.l10
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1471
+								// @loc session.hydro:1468
 								addr_stack @t0, frame.l9
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1469
+								// @loc session.hydro:1466
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L279
-								.L302:
-								// @loc session.hydro:1554
+								goto .L280
+								.L303:
+								// @loc session.hydro:1551
 								r0 = 0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:1473
+								// @loc session.hydro:1470
 								addr_stack @t0, frame.l10
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1471
+								// @loc session.hydro:1468
 								addr_stack @t0, frame.l9
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:1469
+								// @loc session.hydro:1466
 								addr_stack @t0, frame.l8
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L279
+								goto .L280
 							end
 						end
 					end
 				end
 			end
-			// @loc session.hydro:1556
+			// @loc session.hydro:1553
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1473
+			// @loc session.hydro:1470
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1471
+			// @loc session.hydro:1468
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1469
+			// @loc session.hydro:1466
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L279
-			// @loc session.hydro:1473
+			goto .L280
+			// @loc session.hydro:1470
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1471
+			// @loc session.hydro:1468
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1469
+			// @loc session.hydro:1466
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L279:
+			.L280:
 		end
 		ret
 	end
 
-// @hydro-local _op_pm4 sm *SessionMgr session.hydro 1559 1 2 0 8 7
-// @hydro-local _op_pm4 line const*u8 session.hydro 1559 1 0 0 8 7
-// @hydro-local _op_pm4 as_s u64 session.hydro 1559 1 3 0 8 7
-// @hydro-local _op_pm4 as_e u64 session.hydro 1559 1 4 0 8 7
-// @hydro-local _op_pm4 pay *wb.DynBuf session.hydro 1559 1 1 0 8 7
-// @hydro-local _op_pm4 is u64 session.hydro 1560 0 0 8 8 2
-// @hydro-local _op_pm4 ie u64 session.hydro 1560 0 0 16 8 2
-// @hydro-local _op_pm4 sl *SlotRec session.hydro 1561 1 2 0 8 6
-// @hydro-local _op_pm4 ls u64 session.hydro 1566 1 3 0 8 6
-// @hydro-local _op_pm4 le u64 session.hydro 1566 1 4 0 8 6
-// @hydro-local _op_pm4 lim u64 session.hydro 1567 1 0 0 8 6
-// @loc session.hydro:1559
+// @hydro-local _op_pm4 sm *SessionMgr session.hydro 1556 1 2 0 8 7
+// @hydro-local _op_pm4 line const*u8 session.hydro 1556 1 0 0 8 7
+// @hydro-local _op_pm4 as_s u64 session.hydro 1556 1 3 0 8 7
+// @hydro-local _op_pm4 as_e u64 session.hydro 1556 1 4 0 8 7
+// @hydro-local _op_pm4 pay *wb.DynBuf session.hydro 1556 1 1 0 8 7
+// @hydro-local _op_pm4 is u64 session.hydro 1557 0 0 8 8 2
+// @hydro-local _op_pm4 ie u64 session.hydro 1557 0 0 16 8 2
+// @hydro-local _op_pm4 sl *SlotRec session.hydro 1558 1 2 0 8 6
+// @hydro-local _op_pm4 ls u64 session.hydro 1563 1 3 0 8 6
+// @hydro-local _op_pm4 le u64 session.hydro 1563 1 4 0 8 6
+// @hydro-local _op_pm4 lim u64 session.hydro 1564 1 0 0 8 6
+// @loc session.hydro:1556
 align 4
 _op_pm4:
 	do
@@ -11254,16 +11248,16 @@ _op_pm4:
 			r_s0 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1560
+			// @loc session.hydro:1557
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_10026
+			addr @t0, _hstr_10047
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1561
+			// @loc session.hydro:1558
 			t0 := r_s2
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -11277,30 +11271,30 @@ _op_pm4:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:1562
+			// @loc session.hydro:1559
 			t0 := r_s2
 			if t0 == 0 then
-				// @loc session.hydro:1563
+				// @loc session.hydro:1560
 				a0 := r_s1
-				addr @t0, _hstr_10054
+				addr @t0, _hstr_10075
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1564
+				// @loc session.hydro:1561
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L303
+				goto .L304
 			end
-			// @loc session.hydro:1566
+			// @loc session.hydro:1563
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_10070
+			addr @t0, _hstr_10091
 			a3 := t0
 			invoke _js_find_key
 			r_s3 := r0
 			r_s4 := r1
-			// @loc session.hydro:1567
+			// @loc session.hydro:1564
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s4
@@ -11308,7 +11302,7 @@ _op_pm4:
 			invoke _js_parse_u64
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:1568
+			// @loc session.hydro:1565
 			t0 := r_s2
 			t0 += 48
 			t0 = mem64[t0]
@@ -11322,42 +11316,42 @@ _op_pm4:
 			invoke gpud.pm4_decode_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L304
+				goto .L305
 			end
-			// @loc session.hydro:1569
+			// @loc session.hydro:1566
 			a0 := r_s1
 			invoke wb.db_reset
-			// @loc session.hydro:1570
+			// @loc session.hydro:1567
 			a0 := r_s1
-			addr @t0, _hstr_10106
+			addr @t0, _hstr_10127
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1571
+			// @loc session.hydro:1568
 			movi @t0, 18446744073709519615
 			r0 := t0
-			goto .L303
-			.L304:
-			// @loc session.hydro:1573
+			goto .L304
+			.L305:
+			// @loc session.hydro:1570
 			r0 = 0
-			.L303:
+			.L304:
 		end
 		ret
 	end
 
-// @hydro-local _op_perfetto sm *SessionMgr session.hydro 1576 1 1 0 8 7
-// @hydro-local _op_perfetto line const*u8 session.hydro 1576 1 2 0 8 7
-// @hydro-local _op_perfetto as_s u64 session.hydro 1576 1 3 0 8 7
-// @hydro-local _op_perfetto as_e u64 session.hydro 1576 1 4 0 8 7
-// @hydro-local _op_perfetto pay *wb.DynBuf session.hydro 1576 1 0 0 8 7
-// @hydro-local _op_perfetto is u64 session.hydro 1577 0 0 32 8 2
-// @hydro-local _op_perfetto ie u64 session.hydro 1577 0 0 40 8 2
-// @hydro-local _op_perfetto sl *SlotRec session.hydro 1578 1 1 0 8 6
-// @hydro-local _op_perfetto s0 wb.DynBuf session.hydro 1583 0 0 48 24 2
-// @hydro-local _op_perfetto pb wb.DynBuf session.hydro 1584 0 0 72 24 2
-// @hydro-local _op_perfetto ps u64 session.hydro 1590 1 3 0 8 6
-// @hydro-local _op_perfetto pe u64 session.hydro 1590 1 4 0 8 6
-// @loc session.hydro:1576
+// @hydro-local _op_perfetto sm *SessionMgr session.hydro 1573 1 1 0 8 7
+// @hydro-local _op_perfetto line const*u8 session.hydro 1573 1 2 0 8 7
+// @hydro-local _op_perfetto as_s u64 session.hydro 1573 1 3 0 8 7
+// @hydro-local _op_perfetto as_e u64 session.hydro 1573 1 4 0 8 7
+// @hydro-local _op_perfetto pay *wb.DynBuf session.hydro 1573 1 0 0 8 7
+// @hydro-local _op_perfetto is u64 session.hydro 1574 0 0 32 8 2
+// @hydro-local _op_perfetto ie u64 session.hydro 1574 0 0 40 8 2
+// @hydro-local _op_perfetto sl *SlotRec session.hydro 1575 1 1 0 8 6
+// @hydro-local _op_perfetto s0 wb.DynBuf session.hydro 1580 0 0 48 24 2
+// @hydro-local _op_perfetto pb wb.DynBuf session.hydro 1581 0 0 72 24 2
+// @hydro-local _op_perfetto ps u64 session.hydro 1587 1 3 0 8 6
+// @hydro-local _op_perfetto pe u64 session.hydro 1587 1 4 0 8 6
+// @loc session.hydro:1573
 align 4
 _op_perfetto:
 	do
@@ -11378,16 +11372,16 @@ _op_perfetto:
 			r_s2 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc session.hydro:1577
+			// @loc session.hydro:1574
 			a0 := r_s2
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_10141
+			addr @t0, _hstr_10162
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:1578
+			// @loc session.hydro:1575
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			a0 := r_s2
@@ -11401,36 +11395,24 @@ _op_perfetto:
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:1579
+			// @loc session.hydro:1576
 			t0 := r_s1
 			if t0 == 0 then
-				// @loc session.hydro:1580
+				// @loc session.hydro:1577
 				a0 := r_s0
-				addr @t0, _hstr_10169
+				addr @t0, _hstr_10190
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1581
+				// @loc session.hydro:1578
 				movi @t0, 18446744073709519615
 				r0 := t0
-				goto .L305
-			end
-			// @loc session.hydro:1583
-			// @loc session.hydro:1584
-			// @loc session.hydro:1585
-			addr_stack @t0, frame.l8
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
 				goto .L306
 			end
-			movi @t0, 18446744073709519615
-			r0 := t0
-			goto .L305
-			.L306:
-			// @loc session.hydro:1587
-			addr_stack @t0, frame.l9
+			// @loc session.hydro:1580
+			// @loc session.hydro:1581
+			// @loc session.hydro:1582
+			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -11439,24 +11421,36 @@ _op_perfetto:
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
+			goto .L306
+			.L307:
+			// @loc session.hydro:1584
+			addr_stack @t0, frame.l9
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L308
+			end
+			movi @t0, 18446744073709519615
+			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L305
-			.L307:
-			// @loc session.hydro:1590
+			goto .L306
+			.L308:
+			// @loc session.hydro:1587
 			a0 := r_s2
 			a1 := r_s3
 			a2 := r_s4
-			addr @t0, _hstr_10227
+			addr @t0, _hstr_10248
 			a3 := t0
 			invoke _js_find_key
 			r_s3 := r0
 			r_s4 := r1
-			// @loc session.hydro:1591
+			// @loc session.hydro:1588
 			a0 := r_s2
 			a1 := r_s3
 			a2 := r_s4
@@ -11465,7 +11459,7 @@ _op_perfetto:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L309
+				goto .L310
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -11475,50 +11469,50 @@ _op_perfetto:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L312
+				goto .L313
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L311
+				goto .L312
 			end
-			.L312:
+			.L313:
 			t0 = 1
-			goto .L310
-			.L311:
+			goto .L311
+			.L312:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L313
+				goto .L314
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L313
+				goto .L314
 			end
 			t0 = 1
-			goto .L310
-			.L313:
+			goto .L311
+			.L314:
 			t0 = 0
-			.L310:
+			.L311:
 			if t0 == 0 then
-				goto .L308
+				goto .L309
 			end
-			.L309:
-			// @loc session.hydro:1592
+			.L310:
+			// @loc session.hydro:1589
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1588
+			// @loc session.hydro:1585
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L305
-			.L308:
-			// @loc session.hydro:1594
+			goto .L306
+			.L309:
+			// @loc session.hydro:1591
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -11533,30 +11527,30 @@ _op_perfetto:
 			invoke gpud.perfetto_export_overlay
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L314
+				goto .L315
 			end
-			// @loc session.hydro:1595
+			// @loc session.hydro:1592
 			a0 := r_s0
-			addr @t0, _hstr_10276
+			addr @t0, _hstr_10297
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1596
+			// @loc session.hydro:1593
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1588
+			// @loc session.hydro:1585
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L305
-			.L314:
-			// @loc session.hydro:1598
+			goto .L306
+			.L315:
+			// @loc session.hydro:1595
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
 			a0 := t0
@@ -11569,36 +11563,36 @@ _op_perfetto:
 			invoke proj.proj_write_atomic
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L315
+				goto .L316
 			end
-			// @loc session.hydro:1599
+			// @loc session.hydro:1596
 			a0 := r_s0
-			addr @t0, _hstr_10306
+			addr @t0, _hstr_10327
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1600
+			// @loc session.hydro:1597
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1588
+			// @loc session.hydro:1585
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L305
-			.L315:
-			// @loc session.hydro:1602
+			goto .L306
+			.L316:
+			// @loc session.hydro:1599
 			a0 := r_s0
-			addr @t0, _hstr_10319
+			addr @t0, _hstr_10340
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1603
+			// @loc session.hydro:1600
 			a0 := r_s0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -11608,26 +11602,26 @@ _op_perfetto:
 			a2 := t0
 			invoke wb.db_push_json_str
 			t0 := r0
-			// @loc session.hydro:1604
+			// @loc session.hydro:1601
 			a0 := r_s0
-			addr @t0, _hstr_10340
+			addr @t0, _hstr_10361
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1605
+			// @loc session.hydro:1602
 			a0 := r_s0
 			addr_stack @t0, frame.l9
 			t0 = mem64[t0 + 8]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1606
+			// @loc session.hydro:1603
 			a0 := r_s0
-			addr @t0, _hstr_10356
+			addr @t0, _hstr_10377
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1607
+			// @loc session.hydro:1604
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 760
@@ -11635,13 +11629,13 @@ _op_perfetto:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1608
+			// @loc session.hydro:1605
 			a0 := r_s0
-			addr @t0, _hstr_10373
+			addr @t0, _hstr_10394
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1609
+			// @loc session.hydro:1606
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 760
@@ -11649,60 +11643,60 @@ _op_perfetto:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc session.hydro:1610
+			// @loc session.hydro:1607
 			a0 := r_s0
 			t0 = 125
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:1611
+			// @loc session.hydro:1608
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1588
+			// @loc session.hydro:1585
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L305
-			// @loc session.hydro:1588
+			goto .L306
+			// @loc session.hydro:1585
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1586
+			// @loc session.hydro:1583
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L305:
+			.L306:
 		end
 		ret
 	end
 
-// @hydro-local _op_remote line const*u8 session.hydro 1614 1 0 0 8 7
-// @hydro-local _op_remote as_s u64 session.hydro 1614 1 1 0 8 7
-// @hydro-local _op_remote as_e u64 session.hydro 1614 1 2 0 8 7
-// @hydro-local _op_remote pay *wb.DynBuf session.hydro 1614 1 3 0 8 7
-// @hydro-local _op_remote s0 wb.DynBuf session.hydro 1615 0 0 72 24 2
-// @hydro-local _op_remote s1 wb.DynBuf session.hydro 1616 0 0 96 24 2
-// @hydro-local _op_remote s2 wb.DynBuf session.hydro 1617 0 0 120 24 2
-// @hydro-local _op_remote hs u64 session.hydro 1625 1 4 0 8 6
-// @hydro-local _op_remote he u64 session.hydro 1625 0 0 24 8 2
-// @hydro-local _op_remote cs u64 session.hydro 1629 1 4 0 8 6
-// @hydro-local _op_remote ce u64 session.hydro 1629 0 0 32 8 2
-// @hydro-local _op_remote ads u64 session.hydro 1633 1 4 0 8 6
-// @hydro-local _op_remote ade u64 session.hydro 1633 0 0 40 8 2
-// @hydro-local _op_remote addr u64 session.hydro 1634 1 4 0 8 6
-// @hydro-local _op_remote ls u64 session.hydro 1635 0 0 48 8 2
-// @hydro-local _op_remote le u64 session.hydro 1635 0 0 56 8 2
-// @hydro-local _op_remote mlen u64 session.hydro 1636 0 0 64 8 2
-// @hydro-local _op_remote rs u64 session.hydro 1637 1 1 0 8 6
-// @hydro-local _op_remote re u64 session.hydro 1637 1 2 0 8 6
-// @hydro-local _op_remote req RemoteReq session.hydro 1639 0 0 144 64 2
-// @loc session.hydro:1614
+// @hydro-local _op_remote line const*u8 session.hydro 1611 1 0 0 8 7
+// @hydro-local _op_remote as_s u64 session.hydro 1611 1 1 0 8 7
+// @hydro-local _op_remote as_e u64 session.hydro 1611 1 2 0 8 7
+// @hydro-local _op_remote pay *wb.DynBuf session.hydro 1611 1 3 0 8 7
+// @hydro-local _op_remote s0 wb.DynBuf session.hydro 1612 0 0 72 24 2
+// @hydro-local _op_remote s1 wb.DynBuf session.hydro 1613 0 0 96 24 2
+// @hydro-local _op_remote s2 wb.DynBuf session.hydro 1614 0 0 120 24 2
+// @hydro-local _op_remote hs u64 session.hydro 1622 1 4 0 8 6
+// @hydro-local _op_remote he u64 session.hydro 1622 0 0 24 8 2
+// @hydro-local _op_remote cs u64 session.hydro 1626 1 4 0 8 6
+// @hydro-local _op_remote ce u64 session.hydro 1626 0 0 32 8 2
+// @hydro-local _op_remote ads u64 session.hydro 1630 1 4 0 8 6
+// @hydro-local _op_remote ade u64 session.hydro 1630 0 0 40 8 2
+// @hydro-local _op_remote addr u64 session.hydro 1631 1 4 0 8 6
+// @hydro-local _op_remote ls u64 session.hydro 1632 0 0 48 8 2
+// @hydro-local _op_remote le u64 session.hydro 1632 0 0 56 8 2
+// @hydro-local _op_remote mlen u64 session.hydro 1633 0 0 64 8 2
+// @hydro-local _op_remote rs u64 session.hydro 1634 1 1 0 8 6
+// @hydro-local _op_remote re u64 session.hydro 1634 1 2 0 8 6
+// @hydro-local _op_remote req RemoteReq session.hydro 1636 0 0 144 64 2
+// @loc session.hydro:1611
 align 4
 _op_remote:
 	do
@@ -11715,23 +11709,11 @@ _op_remote:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
+			// @loc session.hydro:1612
+			// @loc session.hydro:1613
+			// @loc session.hydro:1614
 			// @loc session.hydro:1615
-			// @loc session.hydro:1616
-			// @loc session.hydro:1617
-			// @loc session.hydro:1618
 			addr_stack @t0, frame.l4
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L317
-			end
-			movi @t0, 18446744073709519615
-			r0 := t0
-			goto .L316
-			.L317:
-			// @loc session.hydro:1620
-			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -11740,16 +11722,10 @@ _op_remote:
 			end
 			movi @t0, 18446744073709519615
 			r0 := t0
-			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1619
-			addr_stack @t0, frame.l4
-			a0 := t0
-			invoke wb.db_free
-			r0 = mem64[stack + frame.dr0]
-			goto .L316
+			goto .L317
 			.L318:
-			// @loc session.hydro:1622
-			addr_stack @t0, frame.l6
+			// @loc session.hydro:1617
+			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -11759,27 +11735,45 @@ _op_remote:
 			movi @t0, 18446744073709519615
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1621
-			addr_stack @t0, frame.l5
-			a0 := t0
-			invoke wb.db_free
-			// @loc session.hydro:1619
+			// @loc session.hydro:1616
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L316
+			goto .L317
 			.L319:
-			// @loc session.hydro:1625
+			// @loc session.hydro:1619
+			addr_stack @t0, frame.l6
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L320
+			end
+			movi @t0, 18446744073709519615
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc session.hydro:1618
+			addr_stack @t0, frame.l5
+			a0 := t0
+			invoke wb.db_free
+			// @loc session.hydro:1616
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke wb.db_free
+			r0 = mem64[stack + frame.dr0]
+			goto .L317
+			.L320:
+			// @loc session.hydro:1622
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_10480
+			addr @t0, _hstr_10501
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l8] = r1
-			// @loc session.hydro:1626
+			// @loc session.hydro:1623
 			a0 := r_s0
 			a1 := r_s4
 			a2 = mem64[stack + frame.l8]
@@ -11788,43 +11782,43 @@ _op_remote:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L321
+				goto .L322
 			end
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L320
+				goto .L321
 			end
-			.L321:
-			// @loc session.hydro:1627
+			.L322:
+			// @loc session.hydro:1624
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1623
+			// @loc session.hydro:1620
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1621
+			// @loc session.hydro:1618
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1619
+			// @loc session.hydro:1616
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L316
-			.L320:
-			// @loc session.hydro:1629
+			goto .L317
+			.L321:
+			// @loc session.hydro:1626
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_10511
+			addr @t0, _hstr_10532
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l10] = r1
-			// @loc session.hydro:1630
+			// @loc session.hydro:1627
 			a0 := r_s0
 			a1 := r_s4
 			a2 = mem64[stack + frame.l10]
@@ -11833,43 +11827,43 @@ _op_remote:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L323
+				goto .L324
 			end
 			addr_stack @t0, frame.l5
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L322
+				goto .L323
 			end
-			.L323:
-			// @loc session.hydro:1631
+			.L324:
+			// @loc session.hydro:1628
 			movi @t0, 18446744073709519014
 			r0 := t0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1623
+			// @loc session.hydro:1620
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1621
+			// @loc session.hydro:1618
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1619
+			// @loc session.hydro:1616
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L316
-			.L322:
-			// @loc session.hydro:1633
+			goto .L317
+			.L323:
+			// @loc session.hydro:1630
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_10542
+			addr @t0, _hstr_10563
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l12] = r1
-			// @loc session.hydro:1634
+			// @loc session.hydro:1631
 			a0 := r_s0
 			a1 := r_s4
 			a2 = mem64[stack + frame.l12]
@@ -11877,16 +11871,16 @@ _op_remote:
 			invoke _js_parse_u64
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:1635
+			// @loc session.hydro:1632
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_10563
+			addr @t0, _hstr_10584
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l14] = r0
 			mem64[stack + frame.l15] = r1
-			// @loc session.hydro:1636
+			// @loc session.hydro:1633
 			a0 := r_s0
 			a1 = mem64[stack + frame.l14]
 			a2 = mem64[stack + frame.l15]
@@ -11894,16 +11888,16 @@ _op_remote:
 			invoke _js_parse_u64
 			t0 := r0
 			mem64[stack + frame.l16] = t0
-			// @loc session.hydro:1637
+			// @loc session.hydro:1634
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			addr @t0, _hstr_10584
+			addr @t0, _hstr_10605
 			a3 := t0
 			invoke _js_find_key
 			r_s1 := r0
 			r_s2 := r1
-			// @loc session.hydro:1638
+			// @loc session.hydro:1635
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -11911,15 +11905,15 @@ _op_remote:
 			a3 := t0
 			invoke _js_decode_str_into
 			t0 := r0
-			// @loc session.hydro:1639
-			// @loc session.hydro:1640
+			// @loc session.hydro:1636
+			// @loc session.hydro:1637
 			addr_stack @t0, frame.l19
 			mem64[stack + frame.e0] = t0
 			addr_stack @t0, frame.l4
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1641
+			// @loc session.hydro:1638
 			addr_stack @t0, frame.l19
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -11927,7 +11921,7 @@ _op_remote:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1642
+			// @loc session.hydro:1639
 			addr_stack @t0, frame.l19
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -11935,7 +11929,7 @@ _op_remote:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1643
+			// @loc session.hydro:1640
 			addr_stack @t0, frame.l19
 			t0 += 24
 			mem64[stack + frame.e0] = t0
@@ -11943,19 +11937,19 @@ _op_remote:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1644
+			// @loc session.hydro:1641
 			addr_stack @t0, frame.l19
 			t0 += 32
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc session.hydro:1645
+			// @loc session.hydro:1642
 			addr_stack @t0, frame.l19
 			t0 += 40
 			t1 := t0
 			t0 = mem64[stack + frame.l16]
 			mem64[t1] = t0
-			// @loc session.hydro:1646
+			// @loc session.hydro:1643
 			addr_stack @t0, frame.l19
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -11963,7 +11957,7 @@ _op_remote:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1647
+			// @loc session.hydro:1644
 			addr_stack @t0, frame.l19
 			t0 += 56
 			mem64[stack + frame.e0] = t0
@@ -11971,264 +11965,264 @@ _op_remote:
 			t0 = mem64[t0 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:1648
+			// @loc session.hydro:1645
 			addr_stack @t0, frame.l19
 			a0 := t0
 			a1 := r_s3
 			invoke _run_remote_cmd
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:1623
+			// @loc session.hydro:1620
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1621
+			// @loc session.hydro:1618
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1619
+			// @loc session.hydro:1616
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L316
-			// @loc session.hydro:1623
+			goto .L317
+			// @loc session.hydro:1620
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1621
+			// @loc session.hydro:1618
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:1619
+			// @loc session.hydro:1616
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_free
-			.L316:
+			.L317:
 		end
 		ret
 	end
 
-// @hydro-local _exec_wb_op sm *SessionMgr session.hydro 1652 0 0 40 8 3
-// @hydro-local _exec_wb_op name const*u8 session.hydro 1652 1 4 0 8 7
-// @hydro-local _exec_wb_op line const*u8 session.hydro 1652 1 0 0 8 7
-// @hydro-local _exec_wb_op as_s u64 session.hydro 1652 1 2 0 8 7
-// @hydro-local _exec_wb_op as_e u64 session.hydro 1652 1 3 0 8 7
-// @hydro-local _exec_wb_op pay *wb.DynBuf session.hydro 1652 1 1 0 8 7
-// @hydro-local _exec_wb_op nlen u64 session.hydro 1653 0 0 48 8 2
-// @hydro-local _exec_wb_op s0 wb.DynBuf session.hydro 1655 0 0 1736 24 2
-// @hydro-local _exec_wb_op s1 wb.DynBuf session.hydro 1656 0 0 1760 24 2
-// @hydro-local _exec_wb_op s2 wb.DynBuf session.hydro 1657 0 0 1784 24 2
-// @hydro-local _exec_wb_op rc i64 session.hydro 1661 0 0 56 8 2
-// @hydro-local _exec_wb_op ps u64 session.hydro 1665 0 0 64 8 2
-// @hydro-local _exec_wb_op pe u64 session.hydro 1665 0 0 72 8 2
-// @hydro-local _exec_wb_op ss u64 session.hydro 1671 0 0 80 8 2
-// @hydro-local _exec_wb_op se u64 session.hydro 1671 0 0 88 8 2
-// @hydro-local _exec_wb_op sc_ptr const*u8 session.hydro 1672 0 0 96 8 2
-// @hydro-local _exec_wb_op ars u64 session.hydro 1676 0 0 104 8 2
-// @hydro-local _exec_wb_op are u64 session.hydro 1676 0 0 112 8 2
-// @hydro-local _exec_wb_op farch u32 session.hydro 1677 0 0 120 4 2
-// @hydro-local _exec_wb_op ors u64 session.hydro 1681 0 0 128 8 2
-// @hydro-local _exec_wb_op ore u64 session.hydro 1681 0 0 136 8 2
-// @hydro-local _exec_wb_op forg u64 session.hydro 1682 0 0 144 8 2
-// @hydro-local _exec_wb_op ns u64 session.hydro 1683 0 0 152 8 2
-// @hydro-local _exec_wb_op ne u64 session.hydro 1683 0 0 160 8 2
-// @hydro-local _exec_wb_op np_ptr const*u8 session.hydro 1684 0 0 168 8 2
-// @hydro-local _exec_wb_op nid u64 session.hydro 1688 0 0 176 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1693 0 0 184 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1701 0 0 192 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1701 0 0 200 8 2
-// @hydro-local _exec_wb_op id u64 session.hydro 1702 0 0 208 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1703 0 0 216 8 2
-// @hydro-local _exec_wb_op ks u64 session.hydro 1708 0 0 224 8 2
-// @hydro-local _exec_wb_op ke u64 session.hydro 1708 0 0 232 8 2
-// @hydro-local _exec_wb_op fls u64 session.hydro 1710 0 0 240 8 2
-// @hydro-local _exec_wb_op fle u64 session.hydro 1710 0 0 248 8 2
-// @hydro-local _exec_wb_op os u64 session.hydro 1712 0 0 256 8 2
-// @hydro-local _exec_wb_op oe u64 session.hydro 1712 0 0 264 8 2
-// @hydro-local _exec_wb_op off u64 session.hydro 1713 0 0 272 8 2
-// @hydro-local _exec_wb_op ls u64 session.hydro 1714 0 0 280 8 2
-// @hydro-local _exec_wb_op le u64 session.hydro 1714 0 0 288 8 2
-// @hydro-local _exec_wb_op lim u64 session.hydro 1715 0 0 296 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1722 0 0 304 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1722 0 0 312 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1723 0 0 320 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1728 0 0 328 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1728 0 0 336 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1730 0 0 344 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1730 0 0 352 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1735 0 0 360 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1735 0 0 368 8 2
-// @hydro-local _exec_wb_op cs u64 session.hydro 1740 0 0 376 8 2
-// @hydro-local _exec_wb_op ce u64 session.hydro 1740 0 0 384 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1748 0 0 392 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1748 0 0 400 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1749 0 0 408 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1754 0 0 416 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1754 0 0 424 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1756 0 0 432 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1756 0 0 440 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1761 0 0 448 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1761 0 0 456 8 2
-// @hydro-local _exec_wb_op ds u64 session.hydro 1766 0 0 464 8 2
-// @hydro-local _exec_wb_op de u64 session.hydro 1766 0 0 472 8 2
-// @hydro-local _exec_wb_op dmode u32 session.hydro 1767 0 0 480 4 2
-// @hydro-local _exec_wb_op ls u64 session.hydro 1773 0 0 488 8 2
-// @hydro-local _exec_wb_op le u64 session.hydro 1773 0 0 496 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1781 0 0 504 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1781 0 0 512 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1782 0 0 520 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1787 0 0 528 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1787 0 0 536 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1789 0 0 544 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1789 0 0 552 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1794 0 0 560 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1794 0 0 568 8 2
-// @hydro-local _exec_wb_op fok bool session.hydro 1795 0 0 576 1 2
-// @hydro-local _exec_wb_op fidx u64 session.hydro 1796 0 0 584 8 2
-// @hydro-local _exec_wb_op tfok bool session.hydro 1798 0 0 592 1 2
-// @hydro-local _exec_wb_op tfidx u64 session.hydro 1798 0 0 600 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1813 0 0 608 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1813 0 0 616 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1814 0 0 624 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1819 0 0 632 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1819 0 0 640 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1821 0 0 648 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1821 0 0 656 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1826 0 0 664 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1826 0 0 672 8 2
-// @hydro-local _exec_wb_op fok bool session.hydro 1827 0 0 680 1 2
-// @hydro-local _exec_wb_op fidx u64 session.hydro 1828 0 0 688 8 2
-// @hydro-local _exec_wb_op tfok bool session.hydro 1830 0 0 696 1 2
-// @hydro-local _exec_wb_op tfidx u64 session.hydro 1830 0 0 704 8 2
-// @hydro-local _exec_wb_op sts u64 session.hydro 1838 0 0 712 8 2
-// @hydro-local _exec_wb_op ste u64 session.hydro 1838 0 0 720 8 2
-// @hydro-local _exec_wb_op style u32 session.hydro 1839 0 0 728 4 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1857 0 0 736 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1857 0 0 744 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1858 0 0 752 8 2
-// @hydro-local _exec_wb_op ias u64 session.hydro 1873 0 0 760 8 2
-// @hydro-local _exec_wb_op iae u64 session.hydro 1873 0 0 768 8 2
-// @hydro-local _exec_wb_op ibs u64 session.hydro 1874 0 0 776 8 2
-// @hydro-local _exec_wb_op ibe u64 session.hydro 1874 0 0 784 8 2
-// @hydro-local _exec_wb_op sla *SlotRec session.hydro 1875 0 0 792 8 2
-// @hydro-local _exec_wb_op slb *SlotRec session.hydro 1876 0 0 800 8 2
-// @hydro-local _exec_wb_op fas u64 session.hydro 1881 0 0 808 8 2
-// @hydro-local _exec_wb_op fae u64 session.hydro 1881 0 0 816 8 2
-// @hydro-local _exec_wb_op fbs u64 session.hydro 1882 0 0 824 8 2
-// @hydro-local _exec_wb_op fbe u64 session.hydro 1882 0 0 832 8 2
-// @hydro-local _exec_wb_op oka bool session.hydro 1885 0 0 840 1 2
-// @hydro-local _exec_wb_op vaa u64 session.hydro 1885 0 0 848 8 2
-// @hydro-local _exec_wb_op okb bool session.hydro 1886 0 0 856 1 2
-// @hydro-local _exec_wb_op vab u64 session.hydro 1886 0 0 864 8 2
-// @hydro-local _exec_wb_op foka bool session.hydro 1887 0 0 872 1 2
-// @hydro-local _exec_wb_op fidxa u64 session.hydro 1888 0 0 880 8 2
-// @hydro-local _exec_wb_op fokb bool session.hydro 1889 0 0 888 1 2
-// @hydro-local _exec_wb_op fidxb u64 session.hydro 1890 0 0 896 8 2
-// @hydro-local _exec_wb_op tfa bool session.hydro 1892 0 0 904 1 2
-// @hydro-local _exec_wb_op tia u64 session.hydro 1892 0 0 912 8 2
-// @hydro-local _exec_wb_op tfb bool session.hydro 1897 0 0 920 1 2
-// @hydro-local _exec_wb_op tib u64 session.hydro 1897 0 0 928 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1917 0 0 936 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1917 0 0 944 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1918 0 0 952 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1923 0 0 960 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1923 0 0 968 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1925 0 0 976 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1925 0 0 984 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1930 0 0 992 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1930 0 0 1000 8 2
-// @hydro-local _exec_wb_op fok bool session.hydro 1931 0 0 1008 1 2
-// @hydro-local _exec_wb_op fidx u64 session.hydro 1932 0 0 1016 8 2
-// @hydro-local _exec_wb_op tfok bool session.hydro 1934 0 0 1024 1 2
-// @hydro-local _exec_wb_op tfidx u64 session.hydro 1934 0 0 1032 8 2
-// @hydro-local _exec_wb_op ds u64 session.hydro 1942 0 0 1040 8 2
-// @hydro-local _exec_wb_op de u64 session.hydro 1942 0 0 1048 8 2
-// @hydro-local _exec_wb_op depth u64 session.hydro 1943 0 0 1056 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 1951 0 0 1064 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 1951 0 0 1072 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1952 0 0 1080 8 2
-// @hydro-local _exec_wb_op ts u64 session.hydro 1957 0 0 1088 8 2
-// @hydro-local _exec_wb_op te u64 session.hydro 1957 0 0 1096 8 2
-// @hydro-local _exec_wb_op vs u64 session.hydro 1959 0 0 1104 8 2
-// @hydro-local _exec_wb_op ve u64 session.hydro 1959 0 0 1112 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 1964 0 0 1120 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 1964 0 0 1128 8 2
-// @hydro-local _exec_wb_op fok bool session.hydro 1965 0 0 1136 1 2
-// @hydro-local _exec_wb_op fidx u64 session.hydro 1966 0 0 1144 8 2
-// @hydro-local _exec_wb_op tfok bool session.hydro 1968 0 0 1152 1 2
-// @hydro-local _exec_wb_op tfidx u64 session.hydro 1968 0 0 1160 8 2
-// @hydro-local _exec_wb_op f *anal.FuncRec session.hydro 1976 0 0 1168 8 2
-// @hydro-local _exec_wb_op tvs u64 session.hydro 1977 0 0 1176 8 2
-// @hydro-local _exec_wb_op tve u64 session.hydro 1977 0 0 1184 8 2
-// @hydro-local _exec_wb_op target_va u64 session.hydro 1978 0 0 1192 8 2
-// @hydro-local _exec_wb_op rs u64 session.hydro 1982 0 0 1200 8 2
-// @hydro-local _exec_wb_op re u64 session.hydro 1982 0 0 1208 8 2
-// @hydro-local _exec_wb_op seed_role i32 session.hydro 1983 0 0 1216 4 2
-// @hydro-local _exec_wb_op bad_reg bool session.hydro 1984 0 0 1224 1 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2001 0 0 1232 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2001 0 0 1240 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2002 0 0 1248 8 2
-// @hydro-local _exec_wb_op ns u64 session.hydro 2007 0 0 1256 8 2
-// @hydro-local _exec_wb_op ne u64 session.hydro 2007 0 0 1264 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 2011 0 0 1272 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 2011 0 0 1280 8 2
-// @hydro-local _exec_wb_op stored const*u8 session.hydro 2019 0 0 1288 8 2
-// @hydro-local _exec_wb_op sok2 bool session.hydro 2021 0 0 1296 1 2
-// @hydro-local _exec_wb_op sidx2 u64 session.hydro 2021 0 0 1304 8 2
-// @hydro-local _exec_wb_op sym2 *ldr.ImgSymbol session.hydro 2023 0 0 1312 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2043 0 0 1320 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2043 0 0 1328 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2044 0 0 1336 8 2
-// @hydro-local _exec_wb_op cs u64 session.hydro 2049 0 0 1344 8 2
-// @hydro-local _exec_wb_op ce u64 session.hydro 2049 0 0 1352 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 2053 0 0 1360 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 2053 0 0 1368 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2071 0 0 1376 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2071 0 0 1384 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2072 0 0 1392 8 2
-// @hydro-local _exec_wb_op tys u64 session.hydro 2077 0 0 1400 8 2
-// @hydro-local _exec_wb_op tye u64 session.hydro 2077 0 0 1408 8 2
-// @hydro-local _exec_wb_op ok bool session.hydro 2081 0 0 1416 1 2
-// @hydro-local _exec_wb_op va u64 session.hydro 2081 0 0 1424 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2099 0 0 1432 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2099 0 0 1440 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2100 0 0 1448 8 2
-// @hydro-local _exec_wb_op ps u64 session.hydro 2105 0 0 1456 8 2
-// @hydro-local _exec_wb_op pe u64 session.hydro 2105 0 0 1464 8 2
-// @hydro-local _exec_wb_op bad_path bool session.hydro 2106 0 0 1472 1 2
-// @hydro-local _exec_wb_op have_path bool session.hydro 2113 0 0 1480 1 2
-// @hydro-local _exec_wb_op ias u64 session.hydro 2136 0 0 1488 8 2
-// @hydro-local _exec_wb_op iae u64 session.hydro 2136 0 0 1496 8 2
-// @hydro-local _exec_wb_op ibs u64 session.hydro 2137 0 0 1504 8 2
-// @hydro-local _exec_wb_op ibe u64 session.hydro 2137 0 0 1512 8 2
-// @hydro-local _exec_wb_op sla *SlotRec session.hydro 2138 0 0 1520 8 2
-// @hydro-local _exec_wb_op slb *SlotRec session.hydro 2139 0 0 1528 8 2
-// @hydro-local _exec_wb_op ls u64 session.hydro 2144 0 0 1536 8 2
-// @hydro-local _exec_wb_op le u64 session.hydro 2144 0 0 1544 8 2
-// @hydro-local _exec_wb_op lim u64 session.hydro 2145 0 0 1552 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2157 0 0 1560 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2157 0 0 1568 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2158 0 0 1576 8 2
-// @hydro-local _exec_wb_op ps u64 session.hydro 2163 0 0 1584 8 2
-// @hydro-local _exec_wb_op pe u64 session.hydro 2163 0 0 1592 8 2
-// @hydro-local _exec_wb_op cnt u64 session.hydro 2168 0 0 1600 8 2
-// @hydro-local _exec_wb_op cnt u64 session.hydro 2182 0 0 1608 8 2
-// @hydro-local _exec_wb_op is u64 session.hydro 2194 0 0 1616 8 2
-// @hydro-local _exec_wb_op ie u64 session.hydro 2194 0 0 1624 8 2
-// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2195 0 0 1632 8 2
-// @hydro-local _exec_wb_op aps u64 session.hydro 2200 0 0 1640 8 2
-// @hydro-local _exec_wb_op ape u64 session.hydro 2200 0 0 1648 8 2
-// @hydro-local _exec_wb_op als u64 session.hydro 2201 0 0 1656 8 2
-// @hydro-local _exec_wb_op ale u64 session.hydro 2201 0 0 1664 8 2
-// @hydro-local _exec_wb_op flags u32 session.hydro 2202 0 0 1672 4 2
-// @hydro-local _exec_wb_op bps u64 session.hydro 2205 0 0 1680 8 2
-// @hydro-local _exec_wb_op bpe u64 session.hydro 2205 0 0 1688 8 2
-// @hydro-local _exec_wb_op bts u64 session.hydro 2206 0 0 1696 8 2
-// @hydro-local _exec_wb_op bte u64 session.hydro 2206 0 0 1704 8 2
-// @hydro-local _exec_wb_op b_addr i64 session.hydro 2211 0 0 1712 8 2
-// @hydro-local _exec_wb_op b_len u64 session.hydro 2211 0 0 1720 8 2
-// @hydro-local _exec_wb_op mok bool session.hydro 2216 0 0 1728 1 2
-// @loc session.hydro:1652
+// @hydro-local _exec_wb_op sm *SessionMgr session.hydro 1649 0 0 40 8 3
+// @hydro-local _exec_wb_op name const*u8 session.hydro 1649 0 0 48 8 3
+// @hydro-local _exec_wb_op line const*u8 session.hydro 1649 1 0 0 8 7
+// @hydro-local _exec_wb_op as_s u64 session.hydro 1649 1 3 0 8 7
+// @hydro-local _exec_wb_op as_e u64 session.hydro 1649 1 4 0 8 7
+// @hydro-local _exec_wb_op pay *wb.DynBuf session.hydro 1649 1 1 0 8 7
+// @hydro-local _exec_wb_op nlen u64 session.hydro 1650 0 0 56 8 2
+// @hydro-local _exec_wb_op s0 wb.DynBuf session.hydro 1652 0 0 1736 24 2
+// @hydro-local _exec_wb_op s1 wb.DynBuf session.hydro 1653 0 0 1760 24 2
+// @hydro-local _exec_wb_op s2 wb.DynBuf session.hydro 1654 0 0 1784 24 2
+// @hydro-local _exec_wb_op rc i64 session.hydro 1658 1 2 0 8 6
+// @hydro-local _exec_wb_op ps u64 session.hydro 1662 0 0 64 8 2
+// @hydro-local _exec_wb_op pe u64 session.hydro 1662 0 0 72 8 2
+// @hydro-local _exec_wb_op ss u64 session.hydro 1668 0 0 80 8 2
+// @hydro-local _exec_wb_op se u64 session.hydro 1668 0 0 88 8 2
+// @hydro-local _exec_wb_op sc_ptr const*u8 session.hydro 1669 0 0 96 8 2
+// @hydro-local _exec_wb_op ars u64 session.hydro 1673 0 0 104 8 2
+// @hydro-local _exec_wb_op are u64 session.hydro 1673 0 0 112 8 2
+// @hydro-local _exec_wb_op farch u32 session.hydro 1674 0 0 120 4 2
+// @hydro-local _exec_wb_op ors u64 session.hydro 1678 0 0 128 8 2
+// @hydro-local _exec_wb_op ore u64 session.hydro 1678 0 0 136 8 2
+// @hydro-local _exec_wb_op forg u64 session.hydro 1679 0 0 144 8 2
+// @hydro-local _exec_wb_op ns u64 session.hydro 1680 0 0 152 8 2
+// @hydro-local _exec_wb_op ne u64 session.hydro 1680 0 0 160 8 2
+// @hydro-local _exec_wb_op np_ptr const*u8 session.hydro 1681 0 0 168 8 2
+// @hydro-local _exec_wb_op nid u64 session.hydro 1685 0 0 176 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1690 0 0 184 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1698 0 0 192 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1698 0 0 200 8 2
+// @hydro-local _exec_wb_op id u64 session.hydro 1699 0 0 208 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1700 0 0 216 8 2
+// @hydro-local _exec_wb_op ks u64 session.hydro 1705 0 0 224 8 2
+// @hydro-local _exec_wb_op ke u64 session.hydro 1705 0 0 232 8 2
+// @hydro-local _exec_wb_op fls u64 session.hydro 1707 0 0 240 8 2
+// @hydro-local _exec_wb_op fle u64 session.hydro 1707 0 0 248 8 2
+// @hydro-local _exec_wb_op os u64 session.hydro 1709 0 0 256 8 2
+// @hydro-local _exec_wb_op oe u64 session.hydro 1709 0 0 264 8 2
+// @hydro-local _exec_wb_op off u64 session.hydro 1710 0 0 272 8 2
+// @hydro-local _exec_wb_op ls u64 session.hydro 1711 0 0 280 8 2
+// @hydro-local _exec_wb_op le u64 session.hydro 1711 0 0 288 8 2
+// @hydro-local _exec_wb_op lim u64 session.hydro 1712 0 0 296 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1719 0 0 304 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1719 0 0 312 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1720 0 0 320 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1725 0 0 328 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1725 0 0 336 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1727 0 0 344 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1727 0 0 352 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1732 0 0 360 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1732 0 0 368 8 2
+// @hydro-local _exec_wb_op cs u64 session.hydro 1737 0 0 376 8 2
+// @hydro-local _exec_wb_op ce u64 session.hydro 1737 0 0 384 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1745 0 0 392 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1745 0 0 400 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1746 0 0 408 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1751 0 0 416 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1751 0 0 424 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1753 0 0 432 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1753 0 0 440 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1758 0 0 448 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1758 0 0 456 8 2
+// @hydro-local _exec_wb_op ds u64 session.hydro 1763 0 0 464 8 2
+// @hydro-local _exec_wb_op de u64 session.hydro 1763 0 0 472 8 2
+// @hydro-local _exec_wb_op dmode u32 session.hydro 1764 0 0 480 4 2
+// @hydro-local _exec_wb_op ls u64 session.hydro 1770 0 0 488 8 2
+// @hydro-local _exec_wb_op le u64 session.hydro 1770 0 0 496 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1778 0 0 504 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1778 0 0 512 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1779 0 0 520 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1784 0 0 528 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1784 0 0 536 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1786 0 0 544 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1786 0 0 552 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1791 0 0 560 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1791 0 0 568 8 2
+// @hydro-local _exec_wb_op fok bool session.hydro 1792 0 0 576 1 2
+// @hydro-local _exec_wb_op fidx u64 session.hydro 1793 0 0 584 8 2
+// @hydro-local _exec_wb_op tfok bool session.hydro 1795 0 0 592 1 2
+// @hydro-local _exec_wb_op tfidx u64 session.hydro 1795 0 0 600 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1810 0 0 608 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1810 0 0 616 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1811 0 0 624 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1816 0 0 632 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1816 0 0 640 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1818 0 0 648 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1818 0 0 656 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1823 0 0 664 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1823 0 0 672 8 2
+// @hydro-local _exec_wb_op fok bool session.hydro 1824 0 0 680 1 2
+// @hydro-local _exec_wb_op fidx u64 session.hydro 1825 0 0 688 8 2
+// @hydro-local _exec_wb_op tfok bool session.hydro 1827 0 0 696 1 2
+// @hydro-local _exec_wb_op tfidx u64 session.hydro 1827 0 0 704 8 2
+// @hydro-local _exec_wb_op sts u64 session.hydro 1835 0 0 712 8 2
+// @hydro-local _exec_wb_op ste u64 session.hydro 1835 0 0 720 8 2
+// @hydro-local _exec_wb_op style u32 session.hydro 1836 0 0 728 4 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1854 0 0 736 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1854 0 0 744 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1855 0 0 752 8 2
+// @hydro-local _exec_wb_op ias u64 session.hydro 1870 0 0 760 8 2
+// @hydro-local _exec_wb_op iae u64 session.hydro 1870 0 0 768 8 2
+// @hydro-local _exec_wb_op ibs u64 session.hydro 1871 0 0 776 8 2
+// @hydro-local _exec_wb_op ibe u64 session.hydro 1871 0 0 784 8 2
+// @hydro-local _exec_wb_op sla *SlotRec session.hydro 1872 0 0 792 8 2
+// @hydro-local _exec_wb_op slb *SlotRec session.hydro 1873 0 0 800 8 2
+// @hydro-local _exec_wb_op fas u64 session.hydro 1878 0 0 808 8 2
+// @hydro-local _exec_wb_op fae u64 session.hydro 1878 0 0 816 8 2
+// @hydro-local _exec_wb_op fbs u64 session.hydro 1879 0 0 824 8 2
+// @hydro-local _exec_wb_op fbe u64 session.hydro 1879 0 0 832 8 2
+// @hydro-local _exec_wb_op oka bool session.hydro 1882 0 0 840 1 2
+// @hydro-local _exec_wb_op vaa u64 session.hydro 1882 0 0 848 8 2
+// @hydro-local _exec_wb_op okb bool session.hydro 1883 0 0 856 1 2
+// @hydro-local _exec_wb_op vab u64 session.hydro 1883 0 0 864 8 2
+// @hydro-local _exec_wb_op foka bool session.hydro 1884 0 0 872 1 2
+// @hydro-local _exec_wb_op fidxa u64 session.hydro 1885 0 0 880 8 2
+// @hydro-local _exec_wb_op fokb bool session.hydro 1886 0 0 888 1 2
+// @hydro-local _exec_wb_op fidxb u64 session.hydro 1887 0 0 896 8 2
+// @hydro-local _exec_wb_op tfa bool session.hydro 1889 0 0 904 1 2
+// @hydro-local _exec_wb_op tia u64 session.hydro 1889 0 0 912 8 2
+// @hydro-local _exec_wb_op tfb bool session.hydro 1894 0 0 920 1 2
+// @hydro-local _exec_wb_op tib u64 session.hydro 1894 0 0 928 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1914 0 0 936 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1914 0 0 944 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1915 0 0 952 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1920 0 0 960 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1920 0 0 968 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1922 0 0 976 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1922 0 0 984 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1927 0 0 992 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1927 0 0 1000 8 2
+// @hydro-local _exec_wb_op fok bool session.hydro 1928 0 0 1008 1 2
+// @hydro-local _exec_wb_op fidx u64 session.hydro 1929 0 0 1016 8 2
+// @hydro-local _exec_wb_op tfok bool session.hydro 1931 0 0 1024 1 2
+// @hydro-local _exec_wb_op tfidx u64 session.hydro 1931 0 0 1032 8 2
+// @hydro-local _exec_wb_op ds u64 session.hydro 1939 0 0 1040 8 2
+// @hydro-local _exec_wb_op de u64 session.hydro 1939 0 0 1048 8 2
+// @hydro-local _exec_wb_op depth u64 session.hydro 1940 0 0 1056 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1948 0 0 1064 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1948 0 0 1072 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1949 0 0 1080 8 2
+// @hydro-local _exec_wb_op ts u64 session.hydro 1954 0 0 1088 8 2
+// @hydro-local _exec_wb_op te u64 session.hydro 1954 0 0 1096 8 2
+// @hydro-local _exec_wb_op vs u64 session.hydro 1956 0 0 1104 8 2
+// @hydro-local _exec_wb_op ve u64 session.hydro 1956 0 0 1112 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 1961 0 0 1120 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 1961 0 0 1128 8 2
+// @hydro-local _exec_wb_op fok bool session.hydro 1962 0 0 1136 1 2
+// @hydro-local _exec_wb_op fidx u64 session.hydro 1963 0 0 1144 8 2
+// @hydro-local _exec_wb_op tfok bool session.hydro 1965 0 0 1152 1 2
+// @hydro-local _exec_wb_op tfidx u64 session.hydro 1965 0 0 1160 8 2
+// @hydro-local _exec_wb_op f *anal.FuncRec session.hydro 1973 0 0 1168 8 2
+// @hydro-local _exec_wb_op tvs u64 session.hydro 1974 0 0 1176 8 2
+// @hydro-local _exec_wb_op tve u64 session.hydro 1974 0 0 1184 8 2
+// @hydro-local _exec_wb_op target_va u64 session.hydro 1975 0 0 1192 8 2
+// @hydro-local _exec_wb_op rs u64 session.hydro 1979 0 0 1200 8 2
+// @hydro-local _exec_wb_op re u64 session.hydro 1979 0 0 1208 8 2
+// @hydro-local _exec_wb_op seed_role i32 session.hydro 1980 0 0 1216 4 2
+// @hydro-local _exec_wb_op bad_reg bool session.hydro 1981 0 0 1224 1 2
+// @hydro-local _exec_wb_op is u64 session.hydro 1998 0 0 1232 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 1998 0 0 1240 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 1999 0 0 1248 8 2
+// @hydro-local _exec_wb_op ns u64 session.hydro 2004 0 0 1256 8 2
+// @hydro-local _exec_wb_op ne u64 session.hydro 2004 0 0 1264 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 2008 0 0 1272 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 2008 0 0 1280 8 2
+// @hydro-local _exec_wb_op stored const*u8 session.hydro 2016 0 0 1288 8 2
+// @hydro-local _exec_wb_op sok2 bool session.hydro 2018 0 0 1296 1 2
+// @hydro-local _exec_wb_op sidx2 u64 session.hydro 2018 0 0 1304 8 2
+// @hydro-local _exec_wb_op sym2 *ldr.ImgSymbol session.hydro 2020 0 0 1312 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 2040 0 0 1320 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 2040 0 0 1328 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2041 0 0 1336 8 2
+// @hydro-local _exec_wb_op cs u64 session.hydro 2046 0 0 1344 8 2
+// @hydro-local _exec_wb_op ce u64 session.hydro 2046 0 0 1352 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 2050 0 0 1360 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 2050 0 0 1368 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 2068 0 0 1376 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 2068 0 0 1384 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2069 0 0 1392 8 2
+// @hydro-local _exec_wb_op tys u64 session.hydro 2074 0 0 1400 8 2
+// @hydro-local _exec_wb_op tye u64 session.hydro 2074 0 0 1408 8 2
+// @hydro-local _exec_wb_op ok bool session.hydro 2078 0 0 1416 1 2
+// @hydro-local _exec_wb_op va u64 session.hydro 2078 0 0 1424 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 2096 0 0 1432 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 2096 0 0 1440 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2097 0 0 1448 8 2
+// @hydro-local _exec_wb_op ps u64 session.hydro 2102 0 0 1456 8 2
+// @hydro-local _exec_wb_op pe u64 session.hydro 2102 0 0 1464 8 2
+// @hydro-local _exec_wb_op bad_path bool session.hydro 2103 0 0 1472 1 2
+// @hydro-local _exec_wb_op have_path bool session.hydro 2110 0 0 1480 1 2
+// @hydro-local _exec_wb_op ias u64 session.hydro 2133 0 0 1488 8 2
+// @hydro-local _exec_wb_op iae u64 session.hydro 2133 0 0 1496 8 2
+// @hydro-local _exec_wb_op ibs u64 session.hydro 2134 0 0 1504 8 2
+// @hydro-local _exec_wb_op ibe u64 session.hydro 2134 0 0 1512 8 2
+// @hydro-local _exec_wb_op sla *SlotRec session.hydro 2135 0 0 1520 8 2
+// @hydro-local _exec_wb_op slb *SlotRec session.hydro 2136 0 0 1528 8 2
+// @hydro-local _exec_wb_op ls u64 session.hydro 2141 0 0 1536 8 2
+// @hydro-local _exec_wb_op le u64 session.hydro 2141 0 0 1544 8 2
+// @hydro-local _exec_wb_op lim u64 session.hydro 2142 0 0 1552 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 2154 0 0 1560 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 2154 0 0 1568 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2155 0 0 1576 8 2
+// @hydro-local _exec_wb_op ps u64 session.hydro 2160 0 0 1584 8 2
+// @hydro-local _exec_wb_op pe u64 session.hydro 2160 0 0 1592 8 2
+// @hydro-local _exec_wb_op cnt u64 session.hydro 2165 0 0 1600 8 2
+// @hydro-local _exec_wb_op cnt u64 session.hydro 2179 0 0 1608 8 2
+// @hydro-local _exec_wb_op is u64 session.hydro 2191 0 0 1616 8 2
+// @hydro-local _exec_wb_op ie u64 session.hydro 2191 0 0 1624 8 2
+// @hydro-local _exec_wb_op sl *SlotRec session.hydro 2192 0 0 1632 8 2
+// @hydro-local _exec_wb_op aps u64 session.hydro 2197 0 0 1640 8 2
+// @hydro-local _exec_wb_op ape u64 session.hydro 2197 0 0 1648 8 2
+// @hydro-local _exec_wb_op als u64 session.hydro 2198 0 0 1656 8 2
+// @hydro-local _exec_wb_op ale u64 session.hydro 2198 0 0 1664 8 2
+// @hydro-local _exec_wb_op flags u32 session.hydro 2199 0 0 1672 4 2
+// @hydro-local _exec_wb_op bps u64 session.hydro 2202 0 0 1680 8 2
+// @hydro-local _exec_wb_op bpe u64 session.hydro 2202 0 0 1688 8 2
+// @hydro-local _exec_wb_op bts u64 session.hydro 2203 0 0 1696 8 2
+// @hydro-local _exec_wb_op bte u64 session.hydro 2203 0 0 1704 8 2
+// @hydro-local _exec_wb_op b_addr i64 session.hydro 2208 0 0 1712 8 2
+// @hydro-local _exec_wb_op b_len u64 session.hydro 2208 0 0 1720 8 2
+// @hydro-local _exec_wb_op mok bool session.hydro 2213 0 0 1728 1 2
+// @loc session.hydro:1649
 align 4
 _exec_wb_op:
 	do
@@ -12246,73 +12240,72 @@ _exec_wb_op:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l6: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l185: u64, l186: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l196: u64, l197: u64, l198: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l211: u64, l212: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l7: u8[24], l8: u8[24], l9: u8[24]), outargs 48, align 16
-			r_s3 := t0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l1: u64, l6: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l102: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l108: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l148: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l156: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l165: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l172: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l181: u64, l182: u64, l183: u64, l184: u64, l185: u64, l186: u64, l187: u64, l188: u64, l189: u64, l190: u64, l191: u64, l192: u64, l193: u64, l194: u64, l195: u64, l196: u64, l197: u64, l198: u64, l199: u64, l200: u64, l201: u64, l202: u64, l203: u64, l204: u64, l205: u64, l206: u64, l207: u64, l208: u64, l209: u64, l210: u64, l211: u64, l212: u64, l213: u64, l214: u64, l215: u64, l216: u64, l217: u64, l218: u64, l219: u64, l7: u8[24], l8: u8[24], l9: u8[24]), outargs 48, align 16
+			r_s4 := t0
 			t0 := t1
 			r_s1 := t0
 			mem64[stack + frame.l0] = a0
-			r_s4 := a1
+			mem64[stack + frame.l1] = a1
 			r_s0 := a2
-			r_s2 := a3
-			// @loc session.hydro:1653
-			a0 := r_s4
+			r_s3 := a3
+			// @loc session.hydro:1650
+			a0 = mem64[stack + frame.l1]
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:1654
+			// @loc session.hydro:1651
 			a0 := r_s1
 			invoke wb.db_reset
+			// @loc session.hydro:1652
+			// @loc session.hydro:1653
+			// @loc session.hydro:1654
 			// @loc session.hydro:1655
-			// @loc session.hydro:1656
-			// @loc session.hydro:1657
-			// @loc session.hydro:1658
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:1659
+			// @loc session.hydro:1656
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:1660
+			// @loc session.hydro:1657
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
+			// @loc session.hydro:1658
+			movi @r_s2, 18446744073709519015
 			// @loc session.hydro:1661
-			movi @t0, 18446744073709519015
-			mem64[stack + frame.l10] = t0
-			// @loc session.hydro:1664
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_10720
+			addr @t0, _hstr_10741
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L326
+				goto .L327
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_10729
+			addr @t0, _hstr_10750
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L325
+				goto .L326
 			end
-			.L326:
-			// @loc session.hydro:1665
+			.L327:
+			// @loc session.hydro:1662
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_10742
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_10763
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l11] = r0
 			mem64[stack + frame.l12] = r1
-			// @loc session.hydro:1666
+			// @loc session.hydro:1663
 			a0 := r_s0
 			a1 = mem64[stack + frame.l11]
 			a2 = mem64[stack + frame.l12]
@@ -12321,49 +12314,47 @@ _exec_wb_op:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L328
+				goto .L329
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L327
+				goto .L328
 			end
+			.L329:
+			// @loc session.hydro:1664
+			movi @r_s2, 18446744073709519014
+			goto .L330
 			.L328:
-			// @loc session.hydro:1667
-			movi @t0, 18446744073709519014
-			mem64[stack + frame.l10] = t0
-			goto .L329
-			.L327:
-			// @loc session.hydro:1668
+			// @loc session.hydro:1665
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L330
+				goto .L331
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 8]
 			if t0 ~= 1 then
-				goto .L330
+				goto .L331
 			end
-			// @loc session.hydro:1669
-			movi @t0, 18446744073709519014
-			mem64[stack + frame.l10] = t0
-			goto .L331
-			.L330:
-			// @loc session.hydro:1671
+			// @loc session.hydro:1666
+			movi @r_s2, 18446744073709519014
+			goto .L332
+			.L331:
+			// @loc session.hydro:1668
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_10792
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_10813
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l13] = r0
 			mem64[stack + frame.l14] = r1
-			// @loc session.hydro:1672
+			// @loc session.hydro:1669
 			t0 = 0
 			mem64[stack + frame.l15] = t0
-			// @loc session.hydro:1673
+			// @loc session.hydro:1670
 			a0 := r_s0
 			a1 = mem64[stack + frame.l13]
 			a2 = mem64[stack + frame.l14]
@@ -12372,31 +12363,31 @@ _exec_wb_op:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L332
+				goto .L333
 			end
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
-				goto .L332
+				goto .L333
 			end
-			// @loc session.hydro:1674
+			// @loc session.hydro:1671
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
 			mem64[stack + frame.l15] = t0
-			.L332:
-			// @loc session.hydro:1676
+			.L333:
+			// @loc session.hydro:1673
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_10833
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_10854
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l16] = r0
 			mem64[stack + frame.l17] = r1
-			// @loc session.hydro:1677
+			// @loc session.hydro:1674
 			t0 = 0
 			mem64[stack + frame.l18] = t0
-			// @loc session.hydro:1678
+			// @loc session.hydro:1675
 			a0 := r_s0
 			a1 = mem64[stack + frame.l16]
 			a2 = mem64[stack + frame.l17]
@@ -12405,7 +12396,7 @@ _exec_wb_op:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:1679
+				// @loc session.hydro:1676
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0]
 				a0 := t0
@@ -12416,16 +12407,16 @@ _exec_wb_op:
 				t0:32 := r0:32
 				mem64[stack + frame.l18] = t0
 			end
-			// @loc session.hydro:1681
+			// @loc session.hydro:1678
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_10869
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_10890
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l19] = r0
 			mem64[stack + frame.l20] = r1
-			// @loc session.hydro:1682
+			// @loc session.hydro:1679
 			a0 := r_s0
 			a1 = mem64[stack + frame.l19]
 			a2 = mem64[stack + frame.l20]
@@ -12433,19 +12424,19 @@ _exec_wb_op:
 			invoke _js_parse_u64
 			t0 := r0
 			mem64[stack + frame.l21] = t0
-			// @loc session.hydro:1683
+			// @loc session.hydro:1680
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_10890
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_10911
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l22] = r0
 			mem64[stack + frame.l23] = r1
-			// @loc session.hydro:1684
+			// @loc session.hydro:1681
 			t0 = 0
 			mem64[stack + frame.l24] = t0
-			// @loc session.hydro:1685
+			// @loc session.hydro:1682
 			a0 := r_s0
 			a1 = mem64[stack + frame.l22]
 			a2 = mem64[stack + frame.l23]
@@ -12454,19 +12445,19 @@ _exec_wb_op:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 == 0 then
-				goto .L333
+				goto .L334
 			end
 			addr_stack @t0, frame.l9
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
-				goto .L333
+				goto .L334
 			end
-			// @loc session.hydro:1686
+			// @loc session.hydro:1683
 			addr_stack @t0, frame.l9
 			t0 = mem64[t0]
 			mem64[stack + frame.l24] = t0
-			.L333:
-			// @loc session.hydro:1688
+			.L334:
+			// @loc session.hydro:1685
 			a0 = mem64[stack + frame.l0]
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
@@ -12492,66 +12483,64 @@ _exec_wb_op:
 			invoke sess_open_file
 			t0 := r0
 			mem64[stack + frame.l25] = t0
-			// @loc session.hydro:1689
+			// @loc session.hydro:1686
 			if t0 == 0 then
-				// @loc session.hydro:1690
+				// @loc session.hydro:1687
 				a0 := r_s1
-				addr @t0, _hstr_10946
+				addr @t0, _hstr_10967
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1691
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1688
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1693
+				// @loc session.hydro:1690
 				a0 = mem64[stack + frame.l0]
 				a1 = mem64[stack + frame.l25]
 				invoke sess_slot_by_id
 				t0 := r0
 				mem64[stack + frame.l26] = t0
-				// @loc session.hydro:1694
+				// @loc session.hydro:1691
 				a0 := t0
 				a1 := r_s1
 				invoke emit_slot_summary_json
-				// @loc session.hydro:1695
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1692
+				r_s2 = 0
 			end
-			.L331:
-			.L329:
-			goto .L334
-			.L325:
-			// @loc session.hydro:1700
-			a0 := r_s4
+			.L332:
+			.L330:
+			goto .L335
+			.L326:
+			// @loc session.hydro:1697
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_10978
+			addr @t0, _hstr_10999
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L336
+				goto .L337
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_10987
+			addr @t0, _hstr_11008
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L335
+				goto .L336
 			end
-			.L336:
-			// @loc session.hydro:1701
+			.L337:
+			// @loc session.hydro:1698
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_11000
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_11021
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l27] = r0
 			mem64[stack + frame.l28] = r1
-			// @loc session.hydro:1702
+			// @loc session.hydro:1699
 			a0 := r_s0
 			a1 = mem64[stack + frame.l27]
 			a2 = mem64[stack + frame.l28]
@@ -12559,34 +12548,33 @@ _exec_wb_op:
 			invoke _js_parse_u64
 			t0 := r0
 			mem64[stack + frame.l29] = t0
-			// @loc session.hydro:1703
+			// @loc session.hydro:1700
 			a0 = mem64[stack + frame.l0]
 			a1 = mem64[stack + frame.l29]
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l30] = t0
-			// @loc session.hydro:1704
+			// @loc session.hydro:1701
 			if t0 == 0 then
-				// @loc session.hydro:1705
+				// @loc session.hydro:1702
 				a0 := r_s1
-				addr @t0, _hstr_11031
+				addr @t0, _hstr_11052
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1706
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1703
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1708
+				// @loc session.hydro:1705
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11049
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11070
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l31] = r0
 				mem64[stack + frame.l32] = r1
-				// @loc session.hydro:1709
+				// @loc session.hydro:1706
 				a0 := r_s0
 				a1 = mem64[stack + frame.l31]
 				a2 = mem64[stack + frame.l32]
@@ -12594,16 +12582,16 @@ _exec_wb_op:
 				a3 := t0
 				invoke _js_decode_str_into
 				t0 := r0
-				// @loc session.hydro:1710
+				// @loc session.hydro:1707
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11070
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11091
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l33] = r0
 				mem64[stack + frame.l34] = r1
-				// @loc session.hydro:1711
+				// @loc session.hydro:1708
 				a0 := r_s0
 				a1 = mem64[stack + frame.l33]
 				a2 = mem64[stack + frame.l34]
@@ -12611,16 +12599,16 @@ _exec_wb_op:
 				a3 := t0
 				invoke _js_decode_str_into
 				t0 := r0
-				// @loc session.hydro:1712
+				// @loc session.hydro:1709
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11091
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11112
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l35] = r0
 				mem64[stack + frame.l36] = r1
-				// @loc session.hydro:1713
+				// @loc session.hydro:1710
 				a0 := r_s0
 				a1 = mem64[stack + frame.l35]
 				a2 = mem64[stack + frame.l36]
@@ -12628,16 +12616,16 @@ _exec_wb_op:
 				invoke _js_parse_u64
 				t0 := r0
 				mem64[stack + frame.l37] = t0
-				// @loc session.hydro:1714
+				// @loc session.hydro:1711
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11112
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11133
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l38] = r0
 				mem64[stack + frame.l39] = r1
-				// @loc session.hydro:1715
+				// @loc session.hydro:1712
 				a0 := r_s0
 				a1 = mem64[stack + frame.l38]
 				a2 = mem64[stack + frame.l39]
@@ -12645,7 +12633,7 @@ _exec_wb_op:
 				invoke _js_parse_u64
 				t0 := r0
 				mem64[stack + frame.l40] = t0
-				// @loc session.hydro:1716
+				// @loc session.hydro:1713
 				t0 = mem64[stack + frame.l30]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l7
@@ -12677,42 +12665,41 @@ _exec_wb_op:
 				a2 = mem64[stack + frame.e2]
 				a3 = mem64[stack + frame.e3]
 				invoke emit_inspect_json
-				// @loc session.hydro:1717
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1714
+				r_s2 = 0
 			end
-			goto .L337
-			.L335:
-			// @loc session.hydro:1721
-			a0 := r_s4
+			goto .L338
+			.L336:
+			// @loc session.hydro:1718
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11157
+			addr @t0, _hstr_11178
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L339
+				goto .L340
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11166
+			addr @t0, _hstr_11187
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L338
+				goto .L339
 			end
-			.L339:
-			// @loc session.hydro:1722
+			.L340:
+			// @loc session.hydro:1719
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_11179
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_11200
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l41] = r0
 			mem64[stack + frame.l42] = r1
-			// @loc session.hydro:1723
+			// @loc session.hydro:1720
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -12726,28 +12713,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l43] = t0
-			// @loc session.hydro:1724
+			// @loc session.hydro:1721
 			if t0 == 0 then
-				// @loc session.hydro:1725
+				// @loc session.hydro:1722
 				a0 := r_s1
-				addr @t0, _hstr_11207
+				addr @t0, _hstr_11228
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1726
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1723
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1728
+				// @loc session.hydro:1725
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11225
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11246
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l44] = r0
 				mem64[stack + frame.l45] = r1
-				// @loc session.hydro:1729
+				// @loc session.hydro:1726
 				a0 := r_s0
 				a1 = mem64[stack + frame.l44]
 				a2 = mem64[stack + frame.l45]
@@ -12756,18 +12742,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L340
+					goto .L341
 				end
-				// @loc session.hydro:1730
+				// @loc session.hydro:1727
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11247
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11268
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l46] = r0
 				mem64[stack + frame.l47] = r1
-				// @loc session.hydro:1731
+				// @loc session.hydro:1728
 				a0 := r_s0
 				a1 = mem64[stack + frame.l46]
 				a2 = mem64[stack + frame.l47]
@@ -12776,14 +12762,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L341
+					goto .L342
 				end
 				t0 = mem64[stack + frame.l47]
 				t1 = mem64[stack + frame.l46]
 				if t0 <=u t1 then
-					goto .L341
+					goto .L342
 				end
-				// @loc session.hydro:1732
+				// @loc session.hydro:1729
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l46]
@@ -12796,9 +12782,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L342:
 				.L341:
-				.L340:
-				// @loc session.hydro:1735
+				// @loc session.hydro:1732
 				a0 = mem64[stack + frame.l43]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -12809,32 +12795,31 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l48] = r0
 				mem64[stack + frame.l49] = r1
-				// @loc session.hydro:1736
+				// @loc session.hydro:1733
 				t0 = mem64[stack + frame.l48]
 				if t0 ~= 0 then
-					goto .L342
+					goto .L343
 				end
-				// @loc session.hydro:1737
+				// @loc session.hydro:1734
 				a0 := r_s1
-				addr @t0, _hstr_11302
+				addr @t0, _hstr_11323
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1738
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L343
-				.L342:
-				// @loc session.hydro:1740
+				// @loc session.hydro:1735
+				movi @r_s2, 18446744073709519615
+				goto .L344
+				.L343:
+				// @loc session.hydro:1737
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11320
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11341
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l50] = r0
 				mem64[stack + frame.l51] = r1
-				// @loc session.hydro:1741
+				// @loc session.hydro:1738
 				t0 = mem64[stack + frame.l43]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l49]
@@ -12852,43 +12837,42 @@ _exec_wb_op:
 				a1 = mem64[stack + frame.e1]
 				a2 = mem64[stack + frame.e2]
 				invoke emit_disas_json
-				// @loc session.hydro:1742
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L343:
+				// @loc session.hydro:1739
+				r_s2 = 0
+				.L344:
 			end
-			goto .L344
-			.L338:
-			// @loc session.hydro:1747
-			a0 := r_s4
+			goto .L345
+			.L339:
+			// @loc session.hydro:1744
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11347
+			addr @t0, _hstr_11368
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L346
+				goto .L347
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11356
+			addr @t0, _hstr_11377
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L345
+				goto .L346
 			end
-			.L346:
-			// @loc session.hydro:1748
+			.L347:
+			// @loc session.hydro:1745
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_11369
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_11390
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l52] = r0
 			mem64[stack + frame.l53] = r1
-			// @loc session.hydro:1749
+			// @loc session.hydro:1746
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -12902,28 +12886,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l54] = t0
-			// @loc session.hydro:1750
+			// @loc session.hydro:1747
 			if t0 == 0 then
-				// @loc session.hydro:1751
+				// @loc session.hydro:1748
 				a0 := r_s1
-				addr @t0, _hstr_11397
+				addr @t0, _hstr_11418
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1752
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1749
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1754
+				// @loc session.hydro:1751
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11415
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11436
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l55] = r0
 				mem64[stack + frame.l56] = r1
-				// @loc session.hydro:1755
+				// @loc session.hydro:1752
 				a0 := r_s0
 				a1 = mem64[stack + frame.l55]
 				a2 = mem64[stack + frame.l56]
@@ -12932,18 +12915,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L347
+					goto .L348
 				end
-				// @loc session.hydro:1756
+				// @loc session.hydro:1753
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11437
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11458
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l57] = r0
 				mem64[stack + frame.l58] = r1
-				// @loc session.hydro:1757
+				// @loc session.hydro:1754
 				a0 := r_s0
 				a1 = mem64[stack + frame.l57]
 				a2 = mem64[stack + frame.l58]
@@ -12952,14 +12935,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L348
+					goto .L349
 				end
 				t0 = mem64[stack + frame.l58]
 				t1 = mem64[stack + frame.l57]
 				if t0 <=u t1 then
-					goto .L348
+					goto .L349
 				end
-				// @loc session.hydro:1758
+				// @loc session.hydro:1755
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l57]
@@ -12972,9 +12955,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L349:
 				.L348:
-				.L347:
-				// @loc session.hydro:1761
+				// @loc session.hydro:1758
 				a0 = mem64[stack + frame.l54]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -12985,35 +12968,34 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l59] = r0
 				mem64[stack + frame.l60] = r1
-				// @loc session.hydro:1762
+				// @loc session.hydro:1759
 				t0 = mem64[stack + frame.l59]
 				if t0 ~= 0 then
-					goto .L349
+					goto .L350
 				end
-				// @loc session.hydro:1763
+				// @loc session.hydro:1760
 				a0 := r_s1
-				addr @t0, _hstr_11492
+				addr @t0, _hstr_11513
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1764
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L350
-				.L349:
-				// @loc session.hydro:1766
+				// @loc session.hydro:1761
+				movi @r_s2, 18446744073709519615
+				goto .L351
+				.L350:
+				// @loc session.hydro:1763
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11510
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11531
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l61] = r0
 				mem64[stack + frame.l62] = r1
-				// @loc session.hydro:1767
+				// @loc session.hydro:1764
 				t0 = 0
 				mem64[stack + frame.l63] = t0
-				// @loc session.hydro:1768
+				// @loc session.hydro:1765
 				a0 := r_s0
 				a1 = mem64[stack + frame.l61]
 				a2 = mem64[stack + frame.l62]
@@ -13022,14 +13004,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:1769
+					// @loc session.hydro:1766
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0]
 					a0 := t0
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0 + 8]
 					a1 := t0
-					addr @t0, _hstr_11537
+					addr @t0, _hstr_11558
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
@@ -13037,14 +13019,14 @@ _exec_wb_op:
 						t0 = 1
 						mem64[stack + frame.l63] = t0
 					else
-						// @loc session.hydro:1770
+						// @loc session.hydro:1767
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0]
 						a0 := t0
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0 + 8]
 						a1 := t0
-						addr @t0, _hstr_11556
+						addr @t0, _hstr_11577
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
@@ -13054,16 +13036,16 @@ _exec_wb_op:
 						end
 					end
 				end
-				// @loc session.hydro:1773
+				// @loc session.hydro:1770
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11573
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11594
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l64] = r0
 				mem64[stack + frame.l65] = r1
-				// @loc session.hydro:1774
+				// @loc session.hydro:1771
 				t0 = mem64[stack + frame.l54]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l60]
@@ -13090,43 +13072,42 @@ _exec_wb_op:
 				a2 = mem64[stack + frame.e2]
 				a3 = mem64[stack + frame.e3]
 				invoke emit_xrefs_json
-				// @loc session.hydro:1775
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L350:
+				// @loc session.hydro:1772
+				r_s2 = 0
+				.L351:
 			end
-			goto .L351
-			.L345:
-			// @loc session.hydro:1780
-			a0 := r_s4
+			goto .L352
+			.L346:
+			// @loc session.hydro:1777
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11601
+			addr @t0, _hstr_11622
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L353
+				goto .L354
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11610
+			addr @t0, _hstr_11631
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L352
+				goto .L353
 			end
-			.L353:
-			// @loc session.hydro:1781
+			.L354:
+			// @loc session.hydro:1778
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_11623
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_11644
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l66] = r0
 			mem64[stack + frame.l67] = r1
-			// @loc session.hydro:1782
+			// @loc session.hydro:1779
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13140,28 +13121,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l68] = t0
-			// @loc session.hydro:1783
+			// @loc session.hydro:1780
 			if t0 == 0 then
-				// @loc session.hydro:1784
+				// @loc session.hydro:1781
 				a0 := r_s1
-				addr @t0, _hstr_11651
+				addr @t0, _hstr_11672
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1785
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1782
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1787
+				// @loc session.hydro:1784
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11669
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11690
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l69] = r0
 				mem64[stack + frame.l70] = r1
-				// @loc session.hydro:1788
+				// @loc session.hydro:1785
 				a0 := r_s0
 				a1 = mem64[stack + frame.l69]
 				a2 = mem64[stack + frame.l70]
@@ -13170,18 +13150,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L354
+					goto .L355
 				end
-				// @loc session.hydro:1789
+				// @loc session.hydro:1786
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11691
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11712
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l71] = r0
 				mem64[stack + frame.l72] = r1
-				// @loc session.hydro:1790
+				// @loc session.hydro:1787
 				a0 := r_s0
 				a1 = mem64[stack + frame.l71]
 				a2 = mem64[stack + frame.l72]
@@ -13190,14 +13170,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L355
+					goto .L356
 				end
 				t0 = mem64[stack + frame.l72]
 				t1 = mem64[stack + frame.l71]
 				if t0 <=u t1 then
-					goto .L355
+					goto .L356
 				end
-				// @loc session.hydro:1791
+				// @loc session.hydro:1788
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l71]
@@ -13210,9 +13190,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L356:
 				.L355:
-				.L354:
-				// @loc session.hydro:1794
+				// @loc session.hydro:1791
 				a0 = mem64[stack + frame.l68]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -13223,16 +13203,16 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l73] = r0
 				mem64[stack + frame.l74] = r1
-				// @loc session.hydro:1795
+				// @loc session.hydro:1792
 				t0 = 0
 				mem64[stack + frame.l75] = t0
-				// @loc session.hydro:1796
+				// @loc session.hydro:1793
 				t0 = 0
 				mem64[stack + frame.l76] = t0
-				// @loc session.hydro:1797
+				// @loc session.hydro:1794
 				t0 = mem64[stack + frame.l73]
 				if t0 ~= 0 then
-					// @loc session.hydro:1798
+					// @loc session.hydro:1795
 					t0 = mem64[stack + frame.l68]
 					t0 += 552
 					a0 := t0
@@ -13240,71 +13220,69 @@ _exec_wb_op:
 					invoke anal.anal_find_func_va
 					mem64[stack + frame.l77] = r0
 					mem64[stack + frame.l78] = r1
-					// @loc session.hydro:1799
+					// @loc session.hydro:1796
 					t0 = mem64[stack + frame.l77]
 					mem64[stack + frame.l75] = t0
-					// @loc session.hydro:1800
+					// @loc session.hydro:1797
 					t0 = mem64[stack + frame.l78]
 					mem64[stack + frame.l76] = t0
 				end
-				// @loc session.hydro:1802
+				// @loc session.hydro:1799
 				t0 = mem64[stack + frame.l75]
 				if t0 ~= 0 then
-					goto .L356
+					goto .L357
 				end
-				// @loc session.hydro:1803
+				// @loc session.hydro:1800
 				a0 := r_s1
-				addr @t0, _hstr_11772
+				addr @t0, _hstr_11793
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1804
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L357
-				.L356:
-				// @loc session.hydro:1806
+				// @loc session.hydro:1801
+				movi @r_s2, 18446744073709519615
+				goto .L358
+				.L357:
+				// @loc session.hydro:1803
 				a0 = mem64[stack + frame.l68]
 				a1 = mem64[stack + frame.l76]
 				a2 := r_s1
 				invoke emit_cfg_json
-				// @loc session.hydro:1807
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L357:
+				// @loc session.hydro:1804
+				r_s2 = 0
+				.L358:
 			end
-			goto .L358
-			.L352:
-			// @loc session.hydro:1812
-			a0 := r_s4
+			goto .L359
+			.L353:
+			// @loc session.hydro:1809
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11798
+			addr @t0, _hstr_11819
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L360
+				goto .L361
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_11807
+			addr @t0, _hstr_11828
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L359
+				goto .L360
 			end
-			.L360:
-			// @loc session.hydro:1813
+			.L361:
+			// @loc session.hydro:1810
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_11820
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_11841
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l79] = r0
 			mem64[stack + frame.l80] = r1
-			// @loc session.hydro:1814
+			// @loc session.hydro:1811
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13318,28 +13296,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l81] = t0
-			// @loc session.hydro:1815
+			// @loc session.hydro:1812
 			if t0 == 0 then
-				// @loc session.hydro:1816
+				// @loc session.hydro:1813
 				a0 := r_s1
-				addr @t0, _hstr_11848
+				addr @t0, _hstr_11869
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1817
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1814
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1819
+				// @loc session.hydro:1816
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11866
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11887
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l82] = r0
 				mem64[stack + frame.l83] = r1
-				// @loc session.hydro:1820
+				// @loc session.hydro:1817
 				a0 := r_s0
 				a1 = mem64[stack + frame.l82]
 				a2 = mem64[stack + frame.l83]
@@ -13348,18 +13325,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L361
+					goto .L362
 				end
-				// @loc session.hydro:1821
+				// @loc session.hydro:1818
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11888
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_11909
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l84] = r0
 				mem64[stack + frame.l85] = r1
-				// @loc session.hydro:1822
+				// @loc session.hydro:1819
 				a0 := r_s0
 				a1 = mem64[stack + frame.l84]
 				a2 = mem64[stack + frame.l85]
@@ -13368,14 +13345,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L362
+					goto .L363
 				end
 				t0 = mem64[stack + frame.l85]
 				t1 = mem64[stack + frame.l84]
 				if t0 <=u t1 then
-					goto .L362
+					goto .L363
 				end
-				// @loc session.hydro:1823
+				// @loc session.hydro:1820
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l84]
@@ -13388,9 +13365,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L363:
 				.L362:
-				.L361:
-				// @loc session.hydro:1826
+				// @loc session.hydro:1823
 				a0 = mem64[stack + frame.l81]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -13401,16 +13378,16 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l86] = r0
 				mem64[stack + frame.l87] = r1
-				// @loc session.hydro:1827
+				// @loc session.hydro:1824
 				t0 = 0
 				mem64[stack + frame.l88] = t0
-				// @loc session.hydro:1828
+				// @loc session.hydro:1825
 				t0 = 0
 				mem64[stack + frame.l89] = t0
-				// @loc session.hydro:1829
+				// @loc session.hydro:1826
 				t0 = mem64[stack + frame.l86]
 				if t0 ~= 0 then
-					// @loc session.hydro:1830
+					// @loc session.hydro:1827
 					t0 = mem64[stack + frame.l81]
 					t0 += 552
 					a0 := t0
@@ -13418,42 +13395,41 @@ _exec_wb_op:
 					invoke anal.anal_find_func_va
 					mem64[stack + frame.l90] = r0
 					mem64[stack + frame.l91] = r1
-					// @loc session.hydro:1831
+					// @loc session.hydro:1828
 					t0 = mem64[stack + frame.l90]
 					mem64[stack + frame.l88] = t0
-					// @loc session.hydro:1832
+					// @loc session.hydro:1829
 					t0 = mem64[stack + frame.l91]
 					mem64[stack + frame.l89] = t0
 				end
-				// @loc session.hydro:1834
+				// @loc session.hydro:1831
 				t0 = mem64[stack + frame.l88]
 				if t0 ~= 0 then
-					goto .L363
+					goto .L364
 				end
-				// @loc session.hydro:1835
+				// @loc session.hydro:1832
 				a0 := r_s1
-				addr @t0, _hstr_11969
+				addr @t0, _hstr_11990
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1836
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L364
-				.L363:
-				// @loc session.hydro:1838
+				// @loc session.hydro:1833
+				movi @r_s2, 18446744073709519615
+				goto .L365
+				.L364:
+				// @loc session.hydro:1835
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_11987
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12008
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l92] = r0
 				mem64[stack + frame.l93] = r1
-				// @loc session.hydro:1839
+				// @loc session.hydro:1836
 				t0 = 0
 				mem64[stack + frame.l94] = t0
-				// @loc session.hydro:1840
+				// @loc session.hydro:1837
 				a0 := r_s0
 				a1 = mem64[stack + frame.l92]
 				a2 = mem64[stack + frame.l93]
@@ -13462,7 +13438,7 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L365
+					goto .L366
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
@@ -13470,18 +13446,18 @@ _exec_wb_op:
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				a1 := t0
-				addr @t0, _hstr_12013
+				addr @t0, _hstr_12034
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 == 0 then
-					goto .L365
+					goto .L366
 				end
-				// @loc session.hydro:1841
+				// @loc session.hydro:1838
 				t0 = 1
 				mem64[stack + frame.l94] = t0
-				.L365:
-				// @loc session.hydro:1843
+				.L366:
+				// @loc session.hydro:1840
 				t0 = mem64[stack + frame.l81]
 				t0 += 48
 				a0 := t0
@@ -13500,45 +13476,45 @@ _exec_wb_op:
 				end
 				invoke anal.decompile_func
 				t0 := r0
-				// @loc session.hydro:1844
+				// @loc session.hydro:1841
 				a0 := r_s1
-				addr @t0, _hstr_12041
+				addr @t0, _hstr_12062
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1845
+				// @loc session.hydro:1842
 				a0 := r_s1
 				a1 = mem64[stack + frame.l87]
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:1846
+				// @loc session.hydro:1843
 				a0 := r_s1
-				addr @t0, _hstr_12056
+				addr @t0, _hstr_12077
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1847
+				// @loc session.hydro:1844
 				t0 = mem64[stack + frame.l94]
 				if t0 == 1 then
 					a0 := r_s1
-					addr @t0, _hstr_12069
+					addr @t0, _hstr_12090
 					a1 := t0
 					invoke wb.db_push_json_cstr
 					t0 := r0
 				else
 					a0 := r_s1
-					addr @t0, _hstr_12080
+					addr @t0, _hstr_12101
 					a1 := t0
 					invoke wb.db_push_json_cstr
 					t0 := r0
 				end
-				// @loc session.hydro:1848
+				// @loc session.hydro:1845
 				a0 := r_s1
-				addr @t0, _hstr_12089
+				addr @t0, _hstr_12110
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1849
+				// @loc session.hydro:1846
 				a0 := r_s1
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0]
@@ -13548,50 +13524,49 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_json_str
 				t0 := r0
-				// @loc session.hydro:1850
+				// @loc session.hydro:1847
 				a0 := r_s1
 				t0 = 125
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:1851
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L364:
+				// @loc session.hydro:1848
+				r_s2 = 0
+				.L365:
 			end
-			goto .L366
-			.L359:
-			// @loc session.hydro:1856
-			a0 := r_s4
+			goto .L367
+			.L360:
+			// @loc session.hydro:1853
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12123
+			addr @t0, _hstr_12144
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L368
+				goto .L369
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12132
+			addr @t0, _hstr_12153
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L367
+				goto .L368
 			end
-			.L368:
-			// @loc session.hydro:1857
+			.L369:
+			// @loc session.hydro:1854
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12145
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12166
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l95] = r0
 			mem64[stack + frame.l96] = r1
-			// @loc session.hydro:1858
+			// @loc session.hydro:1855
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13605,23 +13580,22 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l97] = t0
-			// @loc session.hydro:1859
+			// @loc session.hydro:1856
 			if t0 == 0 then
-				// @loc session.hydro:1860
+				// @loc session.hydro:1857
 				a0 := r_s1
-				addr @t0, _hstr_12173
+				addr @t0, _hstr_12194
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1861
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1858
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1863
+				// @loc session.hydro:1860
 				t0 = mem64[stack + frame.l97]
 				t0 = mem32[t0 + 40]
 				if t0 == 0 then
-					// @loc session.hydro:1864
+					// @loc session.hydro:1861
 					t0 = mem64[stack + frame.l97]
 					t0 += 48
 					a0 := t0
@@ -13632,14 +13606,14 @@ _exec_wb_op:
 					t0 += 704
 					a2 := t0
 					invoke doc.run_doctor
-					// @loc session.hydro:1865
+					// @loc session.hydro:1862
 					t0 = mem64[stack + frame.l97]
 					t0 += 40
 					t1 := t0
 					t0 = 1
 					mem32[t1] = t0
 				end
-				// @loc session.hydro:1867
+				// @loc session.hydro:1864
 				t0 = mem64[stack + frame.l97]
 				t0 += 48
 				a0 := t0
@@ -13651,51 +13625,50 @@ _exec_wb_op:
 				a2 := t0
 				a3 := r_s1
 				invoke doc.emit_doctor_json
-				// @loc session.hydro:1868
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1865
+				r_s2 = 0
 			end
-			goto .L369
-			.L367:
-			// @loc session.hydro:1872
-			a0 := r_s4
+			goto .L370
+			.L368:
+			// @loc session.hydro:1869
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12230
+			addr @t0, _hstr_12251
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L371
+				goto .L372
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12239
+			addr @t0, _hstr_12260
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L370
+				goto .L371
 			end
-			.L371:
-			// @loc session.hydro:1873
+			.L372:
+			// @loc session.hydro:1870
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12252
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12273
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l98] = r0
 			mem64[stack + frame.l99] = r1
-			// @loc session.hydro:1874
+			// @loc session.hydro:1871
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12265
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12286
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l100] = r0
 			mem64[stack + frame.l101] = r1
-			// @loc session.hydro:1875
+			// @loc session.hydro:1872
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13709,7 +13682,7 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l102] = t0
-			// @loc session.hydro:1876
+			// @loc session.hydro:1873
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13723,46 +13696,45 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l103] = t0
-			// @loc session.hydro:1877
+			// @loc session.hydro:1874
 			t0 = mem64[stack + frame.l102]
 			if t0 == 0 then
-				goto .L373
+				goto .L374
 			end
 			t0 = mem64[stack + frame.l103]
 			if t0 ~= 0 then
-				goto .L372
+				goto .L373
 			end
-			.L373:
-			// @loc session.hydro:1878
+			.L374:
+			// @loc session.hydro:1875
 			a0 := r_s1
-			addr @t0, _hstr_12311
+			addr @t0, _hstr_12332
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1879
-			movi @t0, 18446744073709519615
-			mem64[stack + frame.l10] = t0
-			goto .L374
-			.L372:
-			// @loc session.hydro:1881
+			// @loc session.hydro:1876
+			movi @r_s2, 18446744073709519615
+			goto .L375
+			.L373:
+			// @loc session.hydro:1878
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12329
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12350
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l104] = r0
 			mem64[stack + frame.l105] = r1
-			// @loc session.hydro:1882
+			// @loc session.hydro:1879
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12342
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12363
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l106] = r0
 			mem64[stack + frame.l107] = r1
-			// @loc session.hydro:1883
+			// @loc session.hydro:1880
 			a0 := r_s0
 			a1 = mem64[stack + frame.l104]
 			a2 = mem64[stack + frame.l105]
@@ -13770,7 +13742,7 @@ _exec_wb_op:
 			a3 := t0
 			invoke _js_decode_str_into
 			t0 := r0
-			// @loc session.hydro:1884
+			// @loc session.hydro:1881
 			a0 := r_s0
 			a1 = mem64[stack + frame.l106]
 			a2 = mem64[stack + frame.l107]
@@ -13778,7 +13750,7 @@ _exec_wb_op:
 			a3 := t0
 			invoke _js_decode_str_into
 			t0 := r0
-			// @loc session.hydro:1885
+			// @loc session.hydro:1882
 			a0 = mem64[stack + frame.l102]
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0]
@@ -13789,7 +13761,7 @@ _exec_wb_op:
 			invoke _resolve_target
 			mem64[stack + frame.l108] = r0
 			mem64[stack + frame.l109] = r1
-			// @loc session.hydro:1886
+			// @loc session.hydro:1883
 			a0 = mem64[stack + frame.l103]
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -13800,22 +13772,22 @@ _exec_wb_op:
 			invoke _resolve_target
 			mem64[stack + frame.l110] = r0
 			mem64[stack + frame.l111] = r1
-			// @loc session.hydro:1887
+			// @loc session.hydro:1884
 			t0 = 0
 			mem64[stack + frame.l112] = t0
-			// @loc session.hydro:1888
+			// @loc session.hydro:1885
 			t0 = 0
 			mem64[stack + frame.l113] = t0
-			// @loc session.hydro:1889
+			// @loc session.hydro:1886
 			t0 = 0
 			mem64[stack + frame.l114] = t0
-			// @loc session.hydro:1890
+			// @loc session.hydro:1887
 			t0 = 0
 			mem64[stack + frame.l115] = t0
-			// @loc session.hydro:1891
+			// @loc session.hydro:1888
 			t0 = mem64[stack + frame.l108]
 			if t0 ~= 0 then
-				// @loc session.hydro:1892
+				// @loc session.hydro:1889
 				t0 = mem64[stack + frame.l102]
 				t0 += 552
 				a0 := t0
@@ -13823,17 +13795,17 @@ _exec_wb_op:
 				invoke anal.anal_find_func_va
 				mem64[stack + frame.l116] = r0
 				mem64[stack + frame.l117] = r1
-				// @loc session.hydro:1893
+				// @loc session.hydro:1890
 				t0 = mem64[stack + frame.l116]
 				mem64[stack + frame.l112] = t0
-				// @loc session.hydro:1894
+				// @loc session.hydro:1891
 				t0 = mem64[stack + frame.l117]
 				mem64[stack + frame.l113] = t0
 			end
-			// @loc session.hydro:1896
+			// @loc session.hydro:1893
 			t0 = mem64[stack + frame.l110]
 			if t0 ~= 0 then
-				// @loc session.hydro:1897
+				// @loc session.hydro:1894
 				t0 = mem64[stack + frame.l103]
 				t0 += 552
 				a0 := t0
@@ -13841,35 +13813,34 @@ _exec_wb_op:
 				invoke anal.anal_find_func_va
 				mem64[stack + frame.l118] = r0
 				mem64[stack + frame.l119] = r1
-				// @loc session.hydro:1898
+				// @loc session.hydro:1895
 				t0 = mem64[stack + frame.l118]
 				mem64[stack + frame.l114] = t0
-				// @loc session.hydro:1899
+				// @loc session.hydro:1896
 				t0 = mem64[stack + frame.l119]
 				mem64[stack + frame.l115] = t0
 			end
-			// @loc session.hydro:1901
+			// @loc session.hydro:1898
 			t0 = mem64[stack + frame.l112]
 			if t0 == 0 then
-				goto .L376
+				goto .L377
 			end
 			t0 = mem64[stack + frame.l114]
 			if t0 ~= 0 then
-				goto .L375
+				goto .L376
 			end
-			.L376:
-			// @loc session.hydro:1902
+			.L377:
+			// @loc session.hydro:1899
 			a0 := r_s1
-			addr @t0, _hstr_12454
+			addr @t0, _hstr_12475
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:1903
-			movi @t0, 18446744073709519615
-			mem64[stack + frame.l10] = t0
-			goto .L377
-			.L375:
-			// @loc session.hydro:1905
+			// @loc session.hydro:1900
+			movi @r_s2, 18446744073709519615
+			goto .L378
+			.L376:
+			// @loc session.hydro:1902
 			t0 = mem64[stack + frame.l102]
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -13915,57 +13886,55 @@ _exec_wb_op:
 			invoke doc.emit_equiv_json
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:1906
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1903
+				r_s2 = 0
 			else
-				// @loc session.hydro:1908
+				// @loc session.hydro:1905
 				a0 := r_s1
 				invoke wb.db_reset
-				// @loc session.hydro:1909
+				// @loc session.hydro:1906
 				a0 := r_s1
-				addr @t0, _hstr_12503
+				addr @t0, _hstr_12524
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1910
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1907
+				movi @r_s2, 18446744073709519615
 			end
-			.L377:
-			.L374:
-			goto .L378
-			.L370:
-			// @loc session.hydro:1916
-			a0 := r_s4
+			.L378:
+			.L375:
+			goto .L379
+			.L371:
+			// @loc session.hydro:1913
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12518
+			addr @t0, _hstr_12539
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L380
+				goto .L381
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12527
+			addr @t0, _hstr_12548
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L379
+				goto .L380
 			end
-			.L380:
-			// @loc session.hydro:1917
+			.L381:
+			// @loc session.hydro:1914
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12540
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12561
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l120] = r0
 			mem64[stack + frame.l121] = r1
-			// @loc session.hydro:1918
+			// @loc session.hydro:1915
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -13979,28 +13948,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l122] = t0
-			// @loc session.hydro:1919
+			// @loc session.hydro:1916
 			if t0 == 0 then
-				// @loc session.hydro:1920
+				// @loc session.hydro:1917
 				a0 := r_s1
-				addr @t0, _hstr_12568
+				addr @t0, _hstr_12589
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1921
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1918
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1923
+				// @loc session.hydro:1920
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12586
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12607
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l123] = r0
 				mem64[stack + frame.l124] = r1
-				// @loc session.hydro:1924
+				// @loc session.hydro:1921
 				a0 := r_s0
 				a1 = mem64[stack + frame.l123]
 				a2 = mem64[stack + frame.l124]
@@ -14009,18 +13977,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L381
+					goto .L382
 				end
-				// @loc session.hydro:1925
+				// @loc session.hydro:1922
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12608
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12629
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l125] = r0
 				mem64[stack + frame.l126] = r1
-				// @loc session.hydro:1926
+				// @loc session.hydro:1923
 				a0 := r_s0
 				a1 = mem64[stack + frame.l125]
 				a2 = mem64[stack + frame.l126]
@@ -14029,14 +13997,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L382
+					goto .L383
 				end
 				t0 = mem64[stack + frame.l126]
 				t1 = mem64[stack + frame.l125]
 				if t0 <=u t1 then
-					goto .L382
+					goto .L383
 				end
-				// @loc session.hydro:1927
+				// @loc session.hydro:1924
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l125]
@@ -14049,9 +14017,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L383:
 				.L382:
-				.L381:
-				// @loc session.hydro:1930
+				// @loc session.hydro:1927
 				a0 = mem64[stack + frame.l122]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -14062,16 +14030,16 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l127] = r0
 				mem64[stack + frame.l128] = r1
-				// @loc session.hydro:1931
+				// @loc session.hydro:1928
 				t0 = 0
 				mem64[stack + frame.l129] = t0
-				// @loc session.hydro:1932
+				// @loc session.hydro:1929
 				t0 = 0
 				mem64[stack + frame.l130] = t0
-				// @loc session.hydro:1933
+				// @loc session.hydro:1930
 				t0 = mem64[stack + frame.l127]
 				if t0 ~= 0 then
-					// @loc session.hydro:1934
+					// @loc session.hydro:1931
 					t0 = mem64[stack + frame.l122]
 					t0 += 552
 					a0 := t0
@@ -14079,39 +14047,38 @@ _exec_wb_op:
 					invoke anal.anal_find_func_va
 					mem64[stack + frame.l131] = r0
 					mem64[stack + frame.l132] = r1
-					// @loc session.hydro:1935
+					// @loc session.hydro:1932
 					t0 = mem64[stack + frame.l131]
 					mem64[stack + frame.l129] = t0
-					// @loc session.hydro:1936
+					// @loc session.hydro:1933
 					t0 = mem64[stack + frame.l132]
 					mem64[stack + frame.l130] = t0
 				end
-				// @loc session.hydro:1938
+				// @loc session.hydro:1935
 				t0 = mem64[stack + frame.l129]
 				if t0 ~= 0 then
-					goto .L383
+					goto .L384
 				end
-				// @loc session.hydro:1939
+				// @loc session.hydro:1936
 				a0 := r_s1
-				addr @t0, _hstr_12689
+				addr @t0, _hstr_12710
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1940
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L384
-				.L383:
-				// @loc session.hydro:1942
+				// @loc session.hydro:1937
+				movi @r_s2, 18446744073709519615
+				goto .L385
+				.L384:
+				// @loc session.hydro:1939
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12707
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12728
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l133] = r0
 				mem64[stack + frame.l134] = r1
-				// @loc session.hydro:1943
+				// @loc session.hydro:1940
 				a0 := r_s0
 				a1 = mem64[stack + frame.l133]
 				a2 = mem64[stack + frame.l134]
@@ -14119,7 +14086,7 @@ _exec_wb_op:
 				invoke _js_parse_u64
 				t0 := r0
 				mem64[stack + frame.l135] = t0
-				// @loc session.hydro:1944
+				// @loc session.hydro:1941
 				t0 = mem64[stack + frame.l122]
 				t0 += 48
 				a0 := t0
@@ -14137,43 +14104,42 @@ _exec_wb_op:
 					mov x4, @t0
 				end
 				invoke anal.emit_callgraph_json
-				// @loc session.hydro:1945
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L384:
+				// @loc session.hydro:1942
+				r_s2 = 0
+				.L385:
 			end
-			goto .L385
-			.L379:
-			// @loc session.hydro:1950
-			a0 := r_s4
+			goto .L386
+			.L380:
+			// @loc session.hydro:1947
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12743
+			addr @t0, _hstr_12764
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L387
+				goto .L388
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_12752
+			addr @t0, _hstr_12773
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L386
+				goto .L387
 			end
-			.L387:
-			// @loc session.hydro:1951
+			.L388:
+			// @loc session.hydro:1948
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_12765
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_12786
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l136] = r0
 			mem64[stack + frame.l137] = r1
-			// @loc session.hydro:1952
+			// @loc session.hydro:1949
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -14187,28 +14153,27 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l138] = t0
-			// @loc session.hydro:1953
+			// @loc session.hydro:1950
 			if t0 == 0 then
-				// @loc session.hydro:1954
+				// @loc session.hydro:1951
 				a0 := r_s1
-				addr @t0, _hstr_12793
+				addr @t0, _hstr_12814
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1955
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:1952
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:1957
+				// @loc session.hydro:1954
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12811
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12832
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l139] = r0
 				mem64[stack + frame.l140] = r1
-				// @loc session.hydro:1958
+				// @loc session.hydro:1955
 				a0 := r_s0
 				a1 = mem64[stack + frame.l139]
 				a2 = mem64[stack + frame.l140]
@@ -14217,18 +14182,18 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L388
+					goto .L389
 				end
-				// @loc session.hydro:1959
+				// @loc session.hydro:1956
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12833
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12854
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l141] = r0
 				mem64[stack + frame.l142] = r1
-				// @loc session.hydro:1960
+				// @loc session.hydro:1957
 				a0 := r_s0
 				a1 = mem64[stack + frame.l141]
 				a2 = mem64[stack + frame.l142]
@@ -14237,14 +14202,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L389
+					goto .L390
 				end
 				t0 = mem64[stack + frame.l142]
 				t1 = mem64[stack + frame.l141]
 				if t0 <=u t1 then
-					goto .L389
+					goto .L390
 				end
-				// @loc session.hydro:1961
+				// @loc session.hydro:1958
 				addr_stack @t0, frame.l7
 				a0 := t0
 				t0 = mem64[stack + frame.l141]
@@ -14257,9 +14222,9 @@ _exec_wb_op:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
+				.L390:
 				.L389:
-				.L388:
-				// @loc session.hydro:1964
+				// @loc session.hydro:1961
 				a0 = mem64[stack + frame.l138]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -14270,16 +14235,16 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l143] = r0
 				mem64[stack + frame.l144] = r1
-				// @loc session.hydro:1965
+				// @loc session.hydro:1962
 				t0 = 0
 				mem64[stack + frame.l145] = t0
-				// @loc session.hydro:1966
+				// @loc session.hydro:1963
 				t0 = 0
 				mem64[stack + frame.l146] = t0
-				// @loc session.hydro:1967
+				// @loc session.hydro:1964
 				t0 = mem64[stack + frame.l143]
 				if t0 ~= 0 then
-					// @loc session.hydro:1968
+					// @loc session.hydro:1965
 					t0 = mem64[stack + frame.l138]
 					t0 += 552
 					a0 := t0
@@ -14287,30 +14252,29 @@ _exec_wb_op:
 					invoke anal.anal_find_func_va
 					mem64[stack + frame.l147] = r0
 					mem64[stack + frame.l148] = r1
-					// @loc session.hydro:1969
+					// @loc session.hydro:1966
 					t0 = mem64[stack + frame.l147]
 					mem64[stack + frame.l145] = t0
-					// @loc session.hydro:1970
+					// @loc session.hydro:1967
 					t0 = mem64[stack + frame.l148]
 					mem64[stack + frame.l146] = t0
 				end
-				// @loc session.hydro:1972
+				// @loc session.hydro:1969
 				t0 = mem64[stack + frame.l145]
 				if t0 ~= 0 then
-					goto .L390
+					goto .L391
 				end
-				// @loc session.hydro:1973
+				// @loc session.hydro:1970
 				a0 := r_s1
-				addr @t0, _hstr_12914
+				addr @t0, _hstr_12935
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:1974
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L391
-				.L390:
-				// @loc session.hydro:1976
+				// @loc session.hydro:1971
+				movi @r_s2, 18446744073709519615
+				goto .L392
+				.L391:
+				// @loc session.hydro:1973
 				t0 = mem64[stack + frame.l138]
 				t0 += 552
 				a0 := t0
@@ -14318,16 +14282,16 @@ _exec_wb_op:
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l149] = t0
-				// @loc session.hydro:1977
+				// @loc session.hydro:1974
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12943
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12964
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l150] = r0
 				mem64[stack + frame.l151] = r1
-				// @loc session.hydro:1978
+				// @loc session.hydro:1975
 				a0 := r_s0
 				a1 = mem64[stack + frame.l150]
 				a2 = mem64[stack + frame.l151]
@@ -14335,37 +14299,37 @@ _exec_wb_op:
 				invoke _js_parse_u64
 				t0 := r0
 				mem64[stack + frame.l152] = t0
-				// @loc session.hydro:1979
+				// @loc session.hydro:1976
 				if t0 ~= 0 then
-					goto .L392
+					goto .L393
 				end
 				t0 = mem64[stack + frame.l149]
 				t0 = mem64[t0]
 				t1 := t0
 				t0 = mem64[stack + frame.l144]
 				if t0 <=u t1 then
-					goto .L392
+					goto .L393
 				end
-				// @loc session.hydro:1980
+				// @loc session.hydro:1977
 				t0 = mem64[stack + frame.l144]
 				mem64[stack + frame.l152] = t0
-				.L392:
-				// @loc session.hydro:1982
+				.L393:
+				// @loc session.hydro:1979
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_12977
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_12998
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l153] = r0
 				mem64[stack + frame.l154] = r1
-				// @loc session.hydro:1983
+				// @loc session.hydro:1980
 				movi @t0, 18446744073709551615
 				mem64[stack + frame.l155] = t0
-				// @loc session.hydro:1984
+				// @loc session.hydro:1981
 				t0 = 0
 				mem64[stack + frame.l156] = t0
-				// @loc session.hydro:1985
+				// @loc session.hydro:1982
 				a0 := r_s0
 				a1 = mem64[stack + frame.l153]
 				a2 = mem64[stack + frame.l154]
@@ -14374,14 +14338,14 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L393
+					goto .L394
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				if t0 <=u 0 then
-					goto .L393
+					goto .L394
 				end
-				// @loc session.hydro:1986
+				// @loc session.hydro:1983
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0]
 				a0 := t0
@@ -14392,26 +14356,25 @@ _exec_wb_op:
 				t0 := r0
 				t0 = sext32(t0)
 				mem64[stack + frame.l155] = t0
-				// @loc session.hydro:1987
+				// @loc session.hydro:1984
 				if t0 <s 0 then
 					t0 = 1
 					mem64[stack + frame.l156] = t0
 				end
-				.L393:
-				// @loc session.hydro:1989
+				.L394:
+				// @loc session.hydro:1986
 				t0 = mem64[stack + frame.l156]
 				if t0 ~= 0 then
-					// @loc session.hydro:1990
+					// @loc session.hydro:1987
 					a0 := r_s1
-					addr @t0, _hstr_13030
+					addr @t0, _hstr_13051
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:1991
-					movi @t0, 18446744073709519615
-					mem64[stack + frame.l10] = t0
+					// @loc session.hydro:1988
+					movi @r_s2, 18446744073709519615
 				else
-					// @loc session.hydro:1993
+					// @loc session.hydro:1990
 					t0 = mem64[stack + frame.l138]
 					t0 += 48
 					a0 := t0
@@ -14437,44 +14400,43 @@ _exec_wb_op:
 						mov x5, @t0
 					end
 					invoke anal.emit_slice_json
-					// @loc session.hydro:1994
-					t0 = 0
-					mem64[stack + frame.l10] = t0
+					// @loc session.hydro:1991
+					r_s2 = 0
 				end
-				.L391:
+				.L392:
 			end
-			goto .L394
-			.L386:
-			// @loc session.hydro:2000
-			a0 := r_s4
+			goto .L395
+			.L387:
+			// @loc session.hydro:1997
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13064
+			addr @t0, _hstr_13085
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L396
+				goto .L397
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13073
+			addr @t0, _hstr_13094
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L395
+				goto .L396
 			end
-			.L396:
-			// @loc session.hydro:2001
+			.L397:
+			// @loc session.hydro:1998
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_13086
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_13107
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l157] = r0
 			mem64[stack + frame.l158] = r1
-			// @loc session.hydro:2002
+			// @loc session.hydro:1999
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -14488,37 +14450,36 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l159] = t0
-			// @loc session.hydro:2003
+			// @loc session.hydro:2000
 			if t0 == 0 then
-				// @loc session.hydro:2004
+				// @loc session.hydro:2001
 				a0 := r_s1
-				addr @t0, _hstr_13114
+				addr @t0, _hstr_13135
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2005
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2002
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2007
+				// @loc session.hydro:2004
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_13132
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_13153
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l160] = r0
 				mem64[stack + frame.l161] = r1
-				// @loc session.hydro:2008
+				// @loc session.hydro:2005
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				addr_stack @t0, frame.l7
 				a3 := t0
 				invoke _js_extract_target
 				t0 := r0
 				if t0 == 0 then
-					goto .L398
+					goto .L399
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.l160]
@@ -14528,20 +14489,19 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L398
+					goto .L399
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				if t0 ~= 0 then
-					goto .L397
+					goto .L398
 				end
+				.L399:
+				// @loc session.hydro:2006
+				movi @r_s2, 18446744073709519014
+				goto .L400
 				.L398:
-				// @loc session.hydro:2009
-				movi @t0, 18446744073709519014
-				mem64[stack + frame.l10] = t0
-				goto .L399
-				.L397:
-				// @loc session.hydro:2011
+				// @loc session.hydro:2008
 				a0 = mem64[stack + frame.l159]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -14552,23 +14512,22 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l162] = r0
 				mem64[stack + frame.l163] = r1
-				// @loc session.hydro:2012
+				// @loc session.hydro:2009
 				t0 = mem64[stack + frame.l162]
 				if t0 ~= 0 then
-					goto .L400
+					goto .L401
 				end
-				// @loc session.hydro:2013
+				// @loc session.hydro:2010
 				a0 := r_s1
-				addr @t0, _hstr_13188
+				addr @t0, _hstr_13209
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2014
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L401
-				.L400:
-				// @loc session.hydro:2015
+				// @loc session.hydro:2011
+				movi @r_s2, 18446744073709519615
+				goto .L402
+				.L401:
+				// @loc session.hydro:2012
 				t0 = mem64[stack + frame.l159]
 				t0 += 48
 				a0 := t0
@@ -14591,20 +14550,19 @@ _exec_wb_op:
 				invoke proj.proj_rename
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L402
+					goto .L403
 				end
-				// @loc session.hydro:2016
+				// @loc session.hydro:2013
 				a0 := r_s1
-				addr @t0, _hstr_13221
+				addr @t0, _hstr_13242
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2017
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L403
-				.L402:
-				// @loc session.hydro:2019
+				// @loc session.hydro:2014
+				movi @r_s2, 18446744073709519615
+				goto .L404
+				.L403:
+				// @loc session.hydro:2016
 				t0 = mem64[stack + frame.l159]
 				t0 += 48
 				a0 := t0
@@ -14613,9 +14571,9 @@ _exec_wb_op:
 				invoke ldr.img_annot_text
 				t0 := r0
 				mem64[stack + frame.l164] = t0
-				// @loc session.hydro:2020
+				// @loc session.hydro:2017
 				if t0 == 0 then
-					// @loc session.hydro:2021
+					// @loc session.hydro:2018
 					t0 = mem64[stack + frame.l159]
 					t0 += 48
 					a0 := t0
@@ -14623,10 +14581,10 @@ _exec_wb_op:
 					invoke ldr.img_find_sym_at_va
 					mem64[stack + frame.l165] = r0
 					mem64[stack + frame.l166] = r1
-					// @loc session.hydro:2022
+					// @loc session.hydro:2019
 					t0 = mem64[stack + frame.l165]
 					if t0 ~= 0 then
-						// @loc session.hydro:2023
+						// @loc session.hydro:2020
 						t0 = mem64[stack + frame.l159]
 						t0 += 48
 						a0 := t0
@@ -14634,7 +14592,7 @@ _exec_wb_op:
 						invoke ldr.img_sym_at
 						t0 := r0
 						mem64[stack + frame.l167] = t0
-						// @loc session.hydro:2024
+						// @loc session.hydro:2021
 						t0 = mem64[stack + frame.l159]
 						t0 += 48
 						a0 := t0
@@ -14646,33 +14604,33 @@ _exec_wb_op:
 						mem64[stack + frame.l164] = t0
 					end
 				end
-				// @loc session.hydro:2027
+				// @loc session.hydro:2024
 				a0 := r_s1
-				addr @t0, _hstr_13290
+				addr @t0, _hstr_13311
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2028
+				// @loc session.hydro:2025
 				a0 := r_s1
 				a1 = mem64[stack + frame.l163]
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:2029
+				// @loc session.hydro:2026
 				a0 := r_s1
-				addr @t0, _hstr_13305
+				addr @t0, _hstr_13326
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2030
+				// @loc session.hydro:2027
 				t0 = mem64[stack + frame.l164]
 				if t0 ~= 0 then
-					// @loc session.hydro:2031
+					// @loc session.hydro:2028
 					a0 := r_s1
 					a1 = mem64[stack + frame.l164]
 					invoke wb.db_push_json_cstr
 					t0 := r0
 				else
-					// @loc session.hydro:2033
+					// @loc session.hydro:2030
 					a0 := r_s1
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0]
@@ -14683,52 +14641,51 @@ _exec_wb_op:
 					invoke wb.db_push_json_str
 					t0 := r0
 				end
-				// @loc session.hydro:2035
+				// @loc session.hydro:2032
 				a0 := r_s1
 				t0 = 125
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:2036
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L403:
-				.L401:
-				.L399:
+				// @loc session.hydro:2033
+				r_s2 = 0
+				.L404:
+				.L402:
+				.L400:
 			end
-			goto .L404
-			.L395:
-			// @loc session.hydro:2042
-			a0 := r_s4
+			goto .L405
+			.L396:
+			// @loc session.hydro:2039
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13353
+			addr @t0, _hstr_13374
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L406
+				goto .L407
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13362
+			addr @t0, _hstr_13383
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L405
+				goto .L406
 			end
-			.L406:
-			// @loc session.hydro:2043
+			.L407:
+			// @loc session.hydro:2040
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_13375
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_13396
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l168] = r0
 			mem64[stack + frame.l169] = r1
-			// @loc session.hydro:2044
+			// @loc session.hydro:2041
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -14742,37 +14699,36 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l170] = t0
-			// @loc session.hydro:2045
+			// @loc session.hydro:2042
 			if t0 == 0 then
-				// @loc session.hydro:2046
+				// @loc session.hydro:2043
 				a0 := r_s1
-				addr @t0, _hstr_13403
+				addr @t0, _hstr_13424
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2047
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2044
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2049
+				// @loc session.hydro:2046
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_13421
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_13442
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l171] = r0
 				mem64[stack + frame.l172] = r1
-				// @loc session.hydro:2050
+				// @loc session.hydro:2047
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				addr_stack @t0, frame.l7
 				a3 := t0
 				invoke _js_extract_target
 				t0 := r0
 				if t0 == 0 then
-					goto .L408
+					goto .L409
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.l171]
@@ -14782,20 +14738,19 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L408
+					goto .L409
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				if t0 ~= 0 then
-					goto .L407
+					goto .L408
 				end
+				.L409:
+				// @loc session.hydro:2048
+				movi @r_s2, 18446744073709519014
+				goto .L410
 				.L408:
-				// @loc session.hydro:2051
-				movi @t0, 18446744073709519014
-				mem64[stack + frame.l10] = t0
-				goto .L409
-				.L407:
-				// @loc session.hydro:2053
+				// @loc session.hydro:2050
 				a0 = mem64[stack + frame.l170]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -14806,23 +14761,22 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l173] = r0
 				mem64[stack + frame.l174] = r1
-				// @loc session.hydro:2054
+				// @loc session.hydro:2051
 				t0 = mem64[stack + frame.l173]
 				if t0 ~= 0 then
-					goto .L410
+					goto .L411
 				end
-				// @loc session.hydro:2055
+				// @loc session.hydro:2052
 				a0 := r_s1
-				addr @t0, _hstr_13477
+				addr @t0, _hstr_13498
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2056
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L411
-				.L410:
-				// @loc session.hydro:2057
+				// @loc session.hydro:2053
+				movi @r_s2, 18446744073709519615
+				goto .L412
+				.L411:
+				// @loc session.hydro:2054
 				t0 = mem64[stack + frame.l170]
 				t0 += 48
 				a0 := t0
@@ -14836,75 +14790,73 @@ _exec_wb_op:
 				invoke proj.proj_comment
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L412
+					goto .L413
 				end
+				// @loc session.hydro:2055
+				a0 := r_s1
+				addr @t0, _hstr_13528
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:2056
+				movi @r_s2, 18446744073709519615
+				goto .L414
+				.L413:
 				// @loc session.hydro:2058
 				a0 := r_s1
-				addr @t0, _hstr_13507
+				addr @t0, _hstr_13543
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				// @loc session.hydro:2059
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L413
-				.L412:
-				// @loc session.hydro:2061
-				a0 := r_s1
-				addr @t0, _hstr_13522
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:2062
 				a0 := r_s1
 				a1 = mem64[stack + frame.l174]
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:2063
+				// @loc session.hydro:2060
 				a0 := r_s1
-				addr @t0, _hstr_13537
+				addr @t0, _hstr_13558
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2064
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L413:
-				.L411:
-				.L409:
+				// @loc session.hydro:2061
+				r_s2 = 0
+				.L414:
+				.L412:
+				.L410:
 			end
-			goto .L414
-			.L405:
-			// @loc session.hydro:2070
-			a0 := r_s4
+			goto .L415
+			.L406:
+			// @loc session.hydro:2067
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13551
+			addr @t0, _hstr_13572
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L416
+				goto .L417
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13560
+			addr @t0, _hstr_13581
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L415
+				goto .L416
 			end
-			.L416:
-			// @loc session.hydro:2071
+			.L417:
+			// @loc session.hydro:2068
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_13573
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_13594
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l175] = r0
 			mem64[stack + frame.l176] = r1
-			// @loc session.hydro:2072
+			// @loc session.hydro:2069
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -14918,37 +14870,36 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l177] = t0
-			// @loc session.hydro:2073
+			// @loc session.hydro:2070
 			if t0 == 0 then
-				// @loc session.hydro:2074
+				// @loc session.hydro:2071
 				a0 := r_s1
-				addr @t0, _hstr_13601
+				addr @t0, _hstr_13622
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2075
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2072
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2077
+				// @loc session.hydro:2074
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_13619
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_13640
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l178] = r0
 				mem64[stack + frame.l179] = r1
-				// @loc session.hydro:2078
+				// @loc session.hydro:2075
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				addr_stack @t0, frame.l7
 				a3 := t0
 				invoke _js_extract_target
 				t0 := r0
 				if t0 == 0 then
-					goto .L418
+					goto .L419
 				end
 				a0 := r_s0
 				a1 = mem64[stack + frame.l178]
@@ -14958,20 +14909,19 @@ _exec_wb_op:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L418
+					goto .L419
 				end
 				addr_stack @t0, frame.l8
 				t0 = mem64[t0 + 8]
 				if t0 ~= 0 then
-					goto .L417
+					goto .L418
 				end
+				.L419:
+				// @loc session.hydro:2076
+				movi @r_s2, 18446744073709519014
+				goto .L420
 				.L418:
-				// @loc session.hydro:2079
-				movi @t0, 18446744073709519014
-				mem64[stack + frame.l10] = t0
-				goto .L419
-				.L417:
-				// @loc session.hydro:2081
+				// @loc session.hydro:2078
 				a0 = mem64[stack + frame.l177]
 				addr_stack @t0, frame.l7
 				t0 = mem64[t0]
@@ -14982,23 +14932,22 @@ _exec_wb_op:
 				invoke _resolve_target
 				mem64[stack + frame.l180] = r0
 				mem64[stack + frame.l181] = r1
-				// @loc session.hydro:2082
+				// @loc session.hydro:2079
 				t0 = mem64[stack + frame.l180]
 				if t0 ~= 0 then
-					goto .L420
+					goto .L421
 				end
-				// @loc session.hydro:2083
+				// @loc session.hydro:2080
 				a0 := r_s1
-				addr @t0, _hstr_13675
+				addr @t0, _hstr_13696
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2084
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L421
-				.L420:
-				// @loc session.hydro:2085
+				// @loc session.hydro:2081
+				movi @r_s2, 18446744073709519615
+				goto .L422
+				.L421:
+				// @loc session.hydro:2082
 				t0 = mem64[stack + frame.l177]
 				t0 += 48
 				a0 := t0
@@ -15012,75 +14961,73 @@ _exec_wb_op:
 				invoke proj.proj_retype
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L422
+					goto .L423
 				end
+				// @loc session.hydro:2083
+				a0 := r_s1
+				addr @t0, _hstr_13726
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:2084
+				movi @r_s2, 18446744073709519615
+				goto .L424
+				.L423:
 				// @loc session.hydro:2086
 				a0 := r_s1
-				addr @t0, _hstr_13705
+				addr @t0, _hstr_13741
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				// @loc session.hydro:2087
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
-				goto .L423
-				.L422:
-				// @loc session.hydro:2089
-				a0 := r_s1
-				addr @t0, _hstr_13720
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:2090
 				a0 := r_s1
 				a1 = mem64[stack + frame.l181]
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc session.hydro:2091
+				// @loc session.hydro:2088
 				a0 := r_s1
-				addr @t0, _hstr_13735
+				addr @t0, _hstr_13756
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2092
-				t0 = 0
-				mem64[stack + frame.l10] = t0
-				.L423:
-				.L421:
-				.L419:
+				// @loc session.hydro:2089
+				r_s2 = 0
+				.L424:
+				.L422:
+				.L420:
 			end
-			goto .L424
-			.L415:
-			// @loc session.hydro:2098
-			a0 := r_s4
+			goto .L425
+			.L416:
+			// @loc session.hydro:2095
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13749
+			addr @t0, _hstr_13770
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L426
+				goto .L427
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13758
+			addr @t0, _hstr_13779
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L425
+				goto .L426
 			end
-			.L426:
-			// @loc session.hydro:2099
+			.L427:
+			// @loc session.hydro:2096
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_13771
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_13792
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l182] = r0
 			mem64[stack + frame.l183] = r1
-			// @loc session.hydro:2100
+			// @loc session.hydro:2097
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -15094,35 +15041,34 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l184] = t0
-			// @loc session.hydro:2101
+			// @loc session.hydro:2098
 			if t0 == 0 then
-				// @loc session.hydro:2102
+				// @loc session.hydro:2099
 				a0 := r_s1
-				addr @t0, _hstr_13799
+				addr @t0, _hstr_13820
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2103
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2100
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2105
+				// @loc session.hydro:2102
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_13817
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_13838
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l185] = r0
 				mem64[stack + frame.l186] = r1
-				// @loc session.hydro:2106
+				// @loc session.hydro:2103
 				t0 = 0
 				mem64[stack + frame.l187] = t0
-				// @loc session.hydro:2107
+				// @loc session.hydro:2104
 				t0 = mem64[stack + frame.l186]
 				t1 = mem64[stack + frame.l185]
 				if t0 >u t1 then
-					// @loc session.hydro:2108
+					// @loc session.hydro:2105
 					a0 := r_s0
 					a1 = mem64[stack + frame.l185]
 					a2 = mem64[stack + frame.l186]
@@ -15131,7 +15077,7 @@ _exec_wb_op:
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L428
+						goto .L429
 					end
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15141,44 +15087,44 @@ _exec_wb_op:
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == 0 then
-						goto .L431
+						goto .L432
 					end
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 0 then
-						goto .L430
+						goto .L431
 					end
-					.L431:
+					.L432:
 					t0 = 1
-					goto .L429
-					.L430:
+					goto .L430
+					.L431:
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 1 then
-						goto .L432
+						goto .L433
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem8[t0]
 					if t0 ~= 45 then
-						goto .L432
+						goto .L433
 					end
 					t0 = 1
-					goto .L429
-					.L432:
+					goto .L430
+					.L433:
 					t0 = 0
-					.L429:
+					.L430:
 					if t0 == 0 then
-						goto .L427
+						goto .L428
 					end
-					.L428:
-					// @loc session.hydro:2109
+					.L429:
+					// @loc session.hydro:2106
 					t0 = 1
 					mem64[stack + frame.l187] = t0
-					.L427:
+					.L428:
 				else
-					// @loc session.hydro:2112
+					// @loc session.hydro:2109
 					addr_stack @t0, frame.l7
 					a0 := t0
 					invoke wb.db_reset
-					// @loc session.hydro:2113
+					// @loc session.hydro:2110
 					t0 = mem64[stack + frame.l184]
 					t0 += 48
 					a0 := t0
@@ -15187,14 +15133,14 @@ _exec_wb_op:
 					invoke proj.proj_default_notes_path
 					t0 := r0
 					mem64[stack + frame.l188] = t0
-					// @loc session.hydro:2114
+					// @loc session.hydro:2111
 					if t0 == 0 then
-						goto .L433
+						goto .L434
 					end
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 8]
 					if t0 <=u 0 then
-						goto .L433
+						goto .L434
 					end
 					addr_stack @t0, frame.l7
 					t0 += 8
@@ -15204,11 +15150,11 @@ _exec_wb_op:
 					t0 -= 1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					.L433:
-					// @loc session.hydro:2115
+					.L434:
+					// @loc session.hydro:2112
 					t0 = mem64[stack + frame.l188]
 					if t0 == 0 then
-						goto .L435
+						goto .L436
 					end
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15218,47 +15164,46 @@ _exec_wb_op:
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == 0 then
-						goto .L438
+						goto .L439
 					end
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 0 then
-						goto .L437
+						goto .L438
 					end
-					.L438:
+					.L439:
 					t0 = 1
-					goto .L436
-					.L437:
+					goto .L437
+					.L438:
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 1 then
-						goto .L439
+						goto .L440
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem8[t0]
 					if t0 ~= 45 then
-						goto .L439
+						goto .L440
 					end
 					t0 = 1
-					goto .L436
-					.L439:
+					goto .L437
+					.L440:
 					t0 = 0
-					.L436:
+					.L437:
 					if t0 == 0 then
-						goto .L434
+						goto .L435
 					end
-					.L435:
-					// @loc session.hydro:2116
+					.L436:
+					// @loc session.hydro:2113
 					t0 = 1
 					mem64[stack + frame.l187] = t0
-					.L434:
+					.L435:
 				end
-				// @loc session.hydro:2119
+				// @loc session.hydro:2116
 				t0 = mem64[stack + frame.l187]
 				if t0 ~= 0 then
-					// @loc session.hydro:2120
-					movi @t0, 18446744073709519014
-					mem64[stack + frame.l10] = t0
+					// @loc session.hydro:2117
+					movi @r_s2, 18446744073709519014
 				else
-					// @loc session.hydro:2121
+					// @loc session.hydro:2118
 					t0 = mem64[stack + frame.l184]
 					t0 += 48
 					a0 := t0
@@ -15268,26 +15213,25 @@ _exec_wb_op:
 					invoke proj.proj_save_notes
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L440
+						goto .L441
 					end
+					// @loc session.hydro:2119
+					a0 := r_s1
+					addr @t0, _hstr_13948
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc session.hydro:2120
+					movi @r_s2, 18446744073709519615
+					goto .L442
+					.L441:
 					// @loc session.hydro:2122
 					a0 := r_s1
-					addr @t0, _hstr_13927
+					addr @t0, _hstr_13963
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 					// @loc session.hydro:2123
-					movi @t0, 18446744073709519615
-					mem64[stack + frame.l10] = t0
-					goto .L441
-					.L440:
-					// @loc session.hydro:2125
-					a0 := r_s1
-					addr @t0, _hstr_13942
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-					// @loc session.hydro:2126
 					a0 := r_s1
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15297,13 +15241,13 @@ _exec_wb_op:
 					a2 := t0
 					invoke wb.db_push_json_str
 					t0 := r0
-					// @loc session.hydro:2127
+					// @loc session.hydro:2124
 					a0 := r_s1
-					addr @t0, _hstr_13963
+					addr @t0, _hstr_13984
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2128
+					// @loc session.hydro:2125
 					a0 := r_s1
 					t0 = mem64[stack + frame.l184]
 					t0 += 48
@@ -15311,60 +15255,59 @@ _exec_wb_op:
 					a1 := t0
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc session.hydro:2129
+					// @loc session.hydro:2126
 					a0 := r_s1
 					t0 = 125
 					t0 = zext8(t0)
 					a1 := t0
 					invoke wb.db_push_u8
 					t0 := r0
-					// @loc session.hydro:2130
-					t0 = 0
-					mem64[stack + frame.l10] = t0
-					.L441:
+					// @loc session.hydro:2127
+					r_s2 = 0
+					.L442:
 				end
 			end
-			goto .L442
-			.L425:
-			// @loc session.hydro:2135
-			a0 := r_s4
+			goto .L443
+			.L426:
+			// @loc session.hydro:2132
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_13993
+			addr @t0, _hstr_14014
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L444
+				goto .L445
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14002
+			addr @t0, _hstr_14023
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L443
+				goto .L444
 			end
-			.L444:
-			// @loc session.hydro:2136
+			.L445:
+			// @loc session.hydro:2133
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_14015
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_14036
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l189] = r0
 			mem64[stack + frame.l190] = r1
-			// @loc session.hydro:2137
+			// @loc session.hydro:2134
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_14028
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_14049
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l191] = r0
 			mem64[stack + frame.l192] = r1
-			// @loc session.hydro:2138
+			// @loc session.hydro:2135
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -15378,7 +15321,7 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l193] = t0
-			// @loc session.hydro:2139
+			// @loc session.hydro:2136
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -15392,37 +15335,36 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l194] = t0
-			// @loc session.hydro:2140
+			// @loc session.hydro:2137
 			t0 = mem64[stack + frame.l193]
 			if t0 == 0 then
-				goto .L446
+				goto .L447
 			end
 			t0 = mem64[stack + frame.l194]
 			if t0 ~= 0 then
-				goto .L445
+				goto .L446
 			end
-			.L446:
-			// @loc session.hydro:2141
+			.L447:
+			// @loc session.hydro:2138
 			a0 := r_s1
-			addr @t0, _hstr_14074
+			addr @t0, _hstr_14095
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:2142
-			movi @t0, 18446744073709519615
-			mem64[stack + frame.l10] = t0
-			goto .L447
-			.L445:
-			// @loc session.hydro:2144
+			// @loc session.hydro:2139
+			movi @r_s2, 18446744073709519615
+			goto .L448
+			.L446:
+			// @loc session.hydro:2141
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_14092
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_14113
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l195] = r0
 			mem64[stack + frame.l196] = r1
-			// @loc session.hydro:2145
+			// @loc session.hydro:2142
 			a0 := r_s0
 			a1 = mem64[stack + frame.l195]
 			a2 = mem64[stack + frame.l196]
@@ -15430,7 +15372,7 @@ _exec_wb_op:
 			invoke _js_parse_u64
 			t0 := r0
 			mem64[stack + frame.l197] = t0
-			// @loc session.hydro:2146
+			// @loc session.hydro:2143
 			t0 = mem64[stack + frame.l193]
 			t0 += 48
 			a0 := t0
@@ -15462,56 +15404,54 @@ _exec_wb_op:
 			invoke doc.emit_bindiff_json
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2147
-				t0 = 0
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2144
+				r_s2 = 0
 			else
-				// @loc session.hydro:2149
+				// @loc session.hydro:2146
 				a0 := r_s1
 				invoke wb.db_reset
-				// @loc session.hydro:2150
+				// @loc session.hydro:2147
 				a0 := r_s1
-				addr @t0, _hstr_14138
+				addr @t0, _hstr_14159
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2151
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2148
+				movi @r_s2, 18446744073709519615
 			end
-			.L447:
-			goto .L448
-			.L443:
-			// @loc session.hydro:2156
-			a0 := r_s4
+			.L448:
+			goto .L449
+			.L444:
+			// @loc session.hydro:2153
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14153
+			addr @t0, _hstr_14174
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L450
+				goto .L451
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14162
+			addr @t0, _hstr_14183
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L449
+				goto .L450
 			end
-			.L450:
-			// @loc session.hydro:2157
+			.L451:
+			// @loc session.hydro:2154
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_14175
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_14196
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l198] = r0
 			mem64[stack + frame.l199] = r1
-			// @loc session.hydro:2158
+			// @loc session.hydro:2155
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -15525,32 +15465,31 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l200] = t0
-			// @loc session.hydro:2159
+			// @loc session.hydro:2156
 			if t0 == 0 then
-				// @loc session.hydro:2160
+				// @loc session.hydro:2157
 				a0 := r_s1
-				addr @t0, _hstr_14203
+				addr @t0, _hstr_14224
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2161
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2158
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2163
+				// @loc session.hydro:2160
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_14221
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_14242
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l201] = r0
 				mem64[stack + frame.l202] = r1
-				// @loc session.hydro:2164
+				// @loc session.hydro:2161
 				t0 := r1
 				t1 = mem64[stack + frame.l201]
 				if t0 >u t1 then
-					// @loc session.hydro:2165
+					// @loc session.hydro:2162
 					a0 := r_s0
 					a1 = mem64[stack + frame.l201]
 					a2 = mem64[stack + frame.l202]
@@ -15559,7 +15498,7 @@ _exec_wb_op:
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L452
+						goto .L453
 					end
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15569,40 +15508,39 @@ _exec_wb_op:
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == 0 then
-						goto .L455
+						goto .L456
 					end
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 0 then
-						goto .L454
+						goto .L455
 					end
-					.L455:
+					.L456:
 					t0 = 1
-					goto .L453
-					.L454:
+					goto .L454
+					.L455:
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 1 then
-						goto .L456
+						goto .L457
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem8[t0]
 					if t0 ~= 45 then
-						goto .L456
+						goto .L457
 					end
 					t0 = 1
-					goto .L453
-					.L456:
+					goto .L454
+					.L457:
 					t0 = 0
-					.L453:
+					.L454:
 					if t0 == 0 then
-						goto .L451
+						goto .L452
 					end
+					.L453:
+					// @loc session.hydro:2163
+					movi @r_s2, 18446744073709519014
+					goto .L458
 					.L452:
-					// @loc session.hydro:2166
-					movi @t0, 18446744073709519014
-					mem64[stack + frame.l10] = t0
-					goto .L457
-					.L451:
-					// @loc session.hydro:2168
+					// @loc session.hydro:2165
 					t0 = mem64[stack + frame.l200]
 					t0 += 48
 					a0 := t0
@@ -15614,7 +15552,7 @@ _exec_wb_op:
 					invoke proj.sig_generate
 					t0 := r0
 					mem64[stack + frame.l203] = t0
-					// @loc session.hydro:2169
+					// @loc session.hydro:2166
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
 					a0 := t0
@@ -15627,37 +15565,36 @@ _exec_wb_op:
 					invoke _write_file_atomic
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L458
+						goto .L459
 					end
+					// @loc session.hydro:2167
+					a0 := r_s1
+					addr @t0, _hstr_14310
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc session.hydro:2168
+					movi @r_s2, 18446744073709519615
+					goto .L460
+					.L459:
 					// @loc session.hydro:2170
 					a0 := r_s1
-					addr @t0, _hstr_14289
+					addr @t0, _hstr_14325
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 					// @loc session.hydro:2171
-					movi @t0, 18446744073709519615
-					mem64[stack + frame.l10] = t0
-					goto .L459
-					.L458:
-					// @loc session.hydro:2173
-					a0 := r_s1
-					addr @t0, _hstr_14304
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-					// @loc session.hydro:2174
 					a0 := r_s1
 					a1 = mem64[stack + frame.l203]
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc session.hydro:2175
+					// @loc session.hydro:2172
 					a0 := r_s1
-					addr @t0, _hstr_14319
+					addr @t0, _hstr_14340
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2176
+					// @loc session.hydro:2173
 					a0 := r_s1
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15667,20 +15604,19 @@ _exec_wb_op:
 					a2 := t0
 					invoke wb.db_push_json_str
 					t0 := r0
-					// @loc session.hydro:2177
+					// @loc session.hydro:2174
 					a0 := r_s1
 					t0 = 125
 					t0 = zext8(t0)
 					a1 := t0
 					invoke wb.db_push_u8
 					t0 := r0
-					// @loc session.hydro:2178
-					t0 = 0
-					mem64[stack + frame.l10] = t0
-					.L459:
-					.L457:
+					// @loc session.hydro:2175
+					r_s2 = 0
+					.L460:
+					.L458:
 				else
-					// @loc session.hydro:2182
+					// @loc session.hydro:2179
 					t0 = mem64[stack + frame.l200]
 					t0 += 48
 					a0 := t0
@@ -15692,24 +15628,24 @@ _exec_wb_op:
 					invoke proj.sig_generate
 					t0 := r0
 					mem64[stack + frame.l204] = t0
-					// @loc session.hydro:2183
+					// @loc session.hydro:2180
 					a0 := r_s1
-					addr @t0, _hstr_14366
+					addr @t0, _hstr_14387
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2184
+					// @loc session.hydro:2181
 					a0 := r_s1
 					a1 = mem64[stack + frame.l204]
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc session.hydro:2185
+					// @loc session.hydro:2182
 					a0 := r_s1
-					addr @t0, _hstr_14381
+					addr @t0, _hstr_14402
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2186
+					// @loc session.hydro:2183
 					a0 := r_s1
 					addr_stack @t0, frame.l9
 					t0 = mem64[t0]
@@ -15719,50 +15655,49 @@ _exec_wb_op:
 					a2 := t0
 					invoke wb.db_push_json_str
 					t0 := r0
-					// @loc session.hydro:2187
+					// @loc session.hydro:2184
 					a0 := r_s1
 					t0 = 125
 					t0 = zext8(t0)
 					a1 := t0
 					invoke wb.db_push_u8
 					t0 := r0
-					// @loc session.hydro:2188
-					t0 = 0
-					mem64[stack + frame.l10] = t0
+					// @loc session.hydro:2185
+					r_s2 = 0
 				end
 			end
-			goto .L460
-			.L449:
-			// @loc session.hydro:2193
-			a0 := r_s4
+			goto .L461
+			.L450:
+			// @loc session.hydro:2190
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14415
+			addr @t0, _hstr_14436
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L462
+				goto .L463
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14424
+			addr @t0, _hstr_14445
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L461
+				goto .L462
 			end
-			.L462:
-			// @loc session.hydro:2194
+			.L463:
+			// @loc session.hydro:2191
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
-			addr @t0, _hstr_14437
+			a1 := r_s3
+			a2 := r_s4
+			addr @t0, _hstr_14458
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l205] = r0
 			mem64[stack + frame.l206] = r1
-			// @loc session.hydro:2195
+			// @loc session.hydro:2192
 			t0 = mem64[stack + frame.l0]
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
@@ -15776,40 +15711,39 @@ _exec_wb_op:
 			invoke sess_slot_by_id
 			t0 := r0
 			mem64[stack + frame.l207] = t0
-			// @loc session.hydro:2196
+			// @loc session.hydro:2193
 			if t0 == 0 then
-				// @loc session.hydro:2197
+				// @loc session.hydro:2194
 				a0 := r_s1
-				addr @t0, _hstr_14465
+				addr @t0, _hstr_14486
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2198
-				movi @t0, 18446744073709519615
-				mem64[stack + frame.l10] = t0
+				// @loc session.hydro:2195
+				movi @r_s2, 18446744073709519615
 			else
-				// @loc session.hydro:2200
+				// @loc session.hydro:2197
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_14483
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_14504
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l208] = r0
 				mem64[stack + frame.l209] = r1
-				// @loc session.hydro:2201
+				// @loc session.hydro:2198
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_14496
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_14517
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l210] = r0
 				mem64[stack + frame.l211] = r1
-				// @loc session.hydro:2202
+				// @loc session.hydro:2199
 				t0 = 0
 				mem64[stack + frame.l212] = t0
-				// @loc session.hydro:2203
+				// @loc session.hydro:2200
 				a0 := r_s0
 				a1 = mem64[stack + frame.l208]
 				a2 = mem64[stack + frame.l209]
@@ -15821,7 +15755,7 @@ _exec_wb_op:
 					t0:32 |= 1
 					mem64[stack + frame.l212] = t0
 				end
-				// @loc session.hydro:2204
+				// @loc session.hydro:2201
 				a0 := r_s0
 				a1 = mem64[stack + frame.l210]
 				a2 = mem64[stack + frame.l211]
@@ -15834,29 +15768,29 @@ _exec_wb_op:
 					t0:32 |= t1:32
 					mem64[stack + frame.l212] = t0
 				end
-				// @loc session.hydro:2205
+				// @loc session.hydro:2202
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_14538
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_14559
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l213] = r0
 				mem64[stack + frame.l214] = r1
-				// @loc session.hydro:2206
+				// @loc session.hydro:2203
 				a0 := r_s0
-				a1 := r_s2
-				a2 := r_s3
-				addr @t0, _hstr_14551
+				a1 := r_s3
+				a2 := r_s4
+				addr @t0, _hstr_14572
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l215] = r0
 				mem64[stack + frame.l216] = r1
-				// @loc session.hydro:2207
+				// @loc session.hydro:2204
 				t0 = mem64[stack + frame.l214]
 				t1 = mem64[stack + frame.l213]
 				if t0 >u t1 then
-					// @loc session.hydro:2208
+					// @loc session.hydro:2205
 					a0 := r_s0
 					a1 = mem64[stack + frame.l213]
 					a2 = mem64[stack + frame.l214]
@@ -15865,7 +15799,7 @@ _exec_wb_op:
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L464
+						goto .L465
 					end
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
@@ -15875,40 +15809,39 @@ _exec_wb_op:
 					mem64[stack + frame.e1] = t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == 0 then
-						goto .L467
+						goto .L468
 					end
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 0 then
-						goto .L466
+						goto .L467
 					end
-					.L467:
+					.L468:
 					t0 = 1
-					goto .L465
-					.L466:
+					goto .L466
+					.L467:
 					t0 = mem64[stack + frame.e1]
 					if t0 ~= 1 then
-						goto .L468
+						goto .L469
 					end
 					t0 = mem64[stack + frame.e0]
 					t0 = mem8[t0]
 					if t0 ~= 45 then
-						goto .L468
+						goto .L469
 					end
 					t0 = 1
-					goto .L465
-					.L468:
+					goto .L466
+					.L469:
 					t0 = 0
-					.L465:
+					.L466:
 					if t0 == 0 then
-						goto .L463
+						goto .L464
 					end
+					.L465:
+					// @loc session.hydro:2206
+					movi @r_s2, 18446744073709519014
+					goto .L470
 					.L464:
-					// @loc session.hydro:2209
-					movi @t0, 18446744073709519014
-					mem64[stack + frame.l10] = t0
-					goto .L469
-					.L463:
-					// @loc session.hydro:2211
+					// @loc session.hydro:2208
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0]
 					a0 := t0
@@ -15917,28 +15850,27 @@ _exec_wb_op:
 					invoke osfs.mmap_file_ro
 					mem64[stack + frame.l217] = r0
 					mem64[stack + frame.l218] = r1
-					// @loc session.hydro:2212
+					// @loc session.hydro:2209
 					t0 = mem64[stack + frame.l217]
 					if t0 <=s 0 then
-						goto .L471
+						goto .L472
 					end
 					t0 = mem64[stack + frame.l218]
 					if t0 ~= 0 then
-						goto .L470
+						goto .L471
 					end
-					.L471:
-					// @loc session.hydro:2213
+					.L472:
+					// @loc session.hydro:2210
 					a0 := r_s1
-					addr @t0, _hstr_14613
+					addr @t0, _hstr_14634
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2214
-					movi @t0, 18446744073709519615
-					mem64[stack + frame.l10] = t0
-					goto .L472
-					.L470:
-					// @loc session.hydro:2216
+					// @loc session.hydro:2211
+					movi @r_s2, 18446744073709519615
+					goto .L473
+					.L471:
+					// @loc session.hydro:2213
 					t0 = mem64[stack + frame.l207]
 					t0 += 48
 					a0 := t0
@@ -15967,36 +15899,34 @@ _exec_wb_op:
 					invoke proj.sig_match
 					t0 := r0
 					mem64[stack + frame.l219] = t0
-					// @loc session.hydro:2217
+					// @loc session.hydro:2214
 					t0 = mem64[stack + frame.l217]
 					a0 := t0
 					t0 = mem64[stack + frame.l218]
 					a1 := t0
 					invoke osfs.unmap_file_ro
 					t0 := r0
-					// @loc session.hydro:2218
+					// @loc session.hydro:2215
 					t0 = mem64[stack + frame.l219]
 					if t0 ~= 0 then
-						t0 = 0
-						mem64[stack + frame.l10] = t0
+						r_s2 = 0
 					else
-						// @loc session.hydro:2220
+						// @loc session.hydro:2217
 						a0 := r_s1
 						invoke wb.db_reset
-						// @loc session.hydro:2221
+						// @loc session.hydro:2218
 						a0 := r_s1
-						addr @t0, _hstr_14668
+						addr @t0, _hstr_14689
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:2222
-						movi @t0, 18446744073709519615
-						mem64[stack + frame.l10] = t0
+						// @loc session.hydro:2219
+						movi @r_s2, 18446744073709519615
 					end
-					.L472:
-					.L469:
+					.L473:
+					.L470:
 				else
-					// @loc session.hydro:2226
+					// @loc session.hydro:2223
 					a0 := r_s0
 					a1 = mem64[stack + frame.l215]
 					a2 = mem64[stack + frame.l216]
@@ -16005,14 +15935,14 @@ _exec_wb_op:
 					invoke _js_decode_str_into
 					t0 := r0
 					if t0 == 0 then
-						goto .L473
+						goto .L474
 					end
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0 + 8]
 					if t0 <=u 0 then
-						goto .L473
+						goto .L474
 					end
-					// @loc session.hydro:2227
+					// @loc session.hydro:2224
 					t0 = mem64[stack + frame.l207]
 					t0 += 48
 					a0 := t0
@@ -16044,58 +15974,55 @@ _exec_wb_op:
 					invoke proj.sig_match
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:2228
-						t0 = 0
-						mem64[stack + frame.l10] = t0
+						// @loc session.hydro:2225
+						r_s2 = 0
 					else
-						// @loc session.hydro:2230
+						// @loc session.hydro:2227
 						a0 := r_s1
 						invoke wb.db_reset
-						// @loc session.hydro:2231
+						// @loc session.hydro:2228
 						a0 := r_s1
-						addr @t0, _hstr_14724
+						addr @t0, _hstr_14745
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:2232
-						movi @t0, 18446744073709519615
-						mem64[stack + frame.l10] = t0
+						// @loc session.hydro:2229
+						movi @r_s2, 18446744073709519615
 					end
-					goto .L474
-					.L473:
-					// @loc session.hydro:2235
-					movi @t0, 18446744073709519014
-					mem64[stack + frame.l10] = t0
+					goto .L475
 					.L474:
+					// @loc session.hydro:2232
+					movi @r_s2, 18446744073709519014
+					.L475:
 				end
 			end
-			goto .L475
-			.L461:
-			// @loc session.hydro:2240
-			a0 := r_s4
+			goto .L476
+			.L462:
+			// @loc session.hydro:2237
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14745
+			addr @t0, _hstr_14766
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L477
+				goto .L478
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14754
+			addr @t0, _hstr_14775
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L476
+				goto .L477
 			end
-			.L477:
-			// @loc session.hydro:2241
+			.L478:
+			// @loc session.hydro:2238
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16106,34 +16033,34 @@ _exec_wb_op:
 			end
 			invoke _op_correlate
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L478
-			.L476:
-			// @loc session.hydro:2244
-			a0 := r_s4
+			r_s2 := t0
+			goto .L479
+			.L477:
+			// @loc session.hydro:2241
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14775
+			addr @t0, _hstr_14796
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L480
+				goto .L481
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14784
+			addr @t0, _hstr_14805
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L479
+				goto .L480
 			end
-			.L480:
-			// @loc session.hydro:2245
+			.L481:
+			// @loc session.hydro:2242
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16144,35 +16071,35 @@ _exec_wb_op:
 			end
 			invoke _op_patch_apply
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L481
-			.L479:
-			// @loc session.hydro:2248
-			a0 := r_s4
+			r_s2 := t0
+			goto .L482
+			.L480:
+			// @loc session.hydro:2245
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14805
+			addr @t0, _hstr_14826
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L483
+				goto .L484
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14814
+			addr @t0, _hstr_14835
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L482
+				goto .L483
 			end
-			.L483:
-			// @loc session.hydro:2249
+			.L484:
+			// @loc session.hydro:2246
 			a0 = mem64[stack + frame.l0]
 			a1 = 1
 			a2 := r_s0
-			a3 := r_s2
-			t0 := r_s3
+			a3 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -16190,35 +16117,35 @@ _exec_wb_op:
 			end
 			invoke _op_patch_ledger
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L484
-			.L482:
-			// @loc session.hydro:2252
-			a0 := r_s4
+			r_s2 := t0
+			goto .L485
+			.L483:
+			// @loc session.hydro:2249
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14836
+			addr @t0, _hstr_14857
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L486
+				goto .L487
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14845
+			addr @t0, _hstr_14866
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L485
+				goto .L486
 			end
-			.L486:
-			// @loc session.hydro:2253
+			.L487:
+			// @loc session.hydro:2250
 			a0 = mem64[stack + frame.l0]
 			a1 = 2
 			a2 := r_s0
-			a3 := r_s2
-			t0 := r_s3
+			a3 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -16236,34 +16163,34 @@ _exec_wb_op:
 			end
 			invoke _op_patch_ledger
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L487
-			.L485:
-			// @loc session.hydro:2256
-			a0 := r_s4
+			r_s2 := t0
+			goto .L488
+			.L486:
+			// @loc session.hydro:2253
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14867
+			addr @t0, _hstr_14888
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L489
+				goto .L490
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14876
+			addr @t0, _hstr_14897
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L488
+				goto .L489
 			end
-			.L489:
-			// @loc session.hydro:2257
+			.L490:
+			// @loc session.hydro:2254
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16274,34 +16201,34 @@ _exec_wb_op:
 			end
 			invoke _op_patch_diff
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L490
-			.L488:
-			// @loc session.hydro:2260
-			a0 := r_s4
+			r_s2 := t0
+			goto .L491
+			.L489:
+			// @loc session.hydro:2257
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14897
+			addr @t0, _hstr_14918
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L492
+				goto .L493
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14906
+			addr @t0, _hstr_14927
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L491
+				goto .L492
 			end
-			.L492:
-			// @loc session.hydro:2261
+			.L493:
+			// @loc session.hydro:2258
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16312,35 +16239,35 @@ _exec_wb_op:
 			end
 			invoke _op_patch_commit
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L493
-			.L491:
-			// @loc session.hydro:2264
-			a0 := r_s4
+			r_s2 := t0
+			goto .L494
+			.L492:
+			// @loc session.hydro:2261
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14927
+			addr @t0, _hstr_14948
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L495
+				goto .L496
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14936
+			addr @t0, _hstr_14957
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L494
+				goto .L495
 			end
-			.L495:
-			// @loc session.hydro:2265
+			.L496:
+			// @loc session.hydro:2262
 			a0 = mem64[stack + frame.l0]
 			a1 = 0
 			a2 := r_s0
-			a3 := r_s2
-			t0 := r_s3
+			a3 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -16358,34 +16285,34 @@ _exec_wb_op:
 			end
 			invoke _op_patch_ledger
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L496
-			.L494:
-			// @loc session.hydro:2268
-			a0 := r_s4
+			r_s2 := t0
+			goto .L497
+			.L495:
+			// @loc session.hydro:2265
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14958
+			addr @t0, _hstr_14979
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L498
+				goto .L499
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14967
+			addr @t0, _hstr_14988
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L497
+				goto .L498
 			end
-			.L498:
-			// @loc session.hydro:2269
+			.L499:
+			// @loc session.hydro:2266
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16396,34 +16323,34 @@ _exec_wb_op:
 			end
 			invoke _op_remediate
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L499
-			.L497:
-			// @loc session.hydro:2272
-			a0 := r_s4
+			r_s2 := t0
+			goto .L500
+			.L498:
+			// @loc session.hydro:2269
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14988
+			addr @t0, _hstr_15009
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L501
+				goto .L502
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_14997
+			addr @t0, _hstr_15018
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L500
+				goto .L501
 			end
-			.L501:
-			// @loc session.hydro:2273
+			.L502:
+			// @loc session.hydro:2270
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16434,34 +16361,34 @@ _exec_wb_op:
 			end
 			invoke _op_eval
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L502
-			.L500:
-			// @loc session.hydro:2276
-			a0 := r_s4
+			r_s2 := t0
+			goto .L503
+			.L501:
+			// @loc session.hydro:2273
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15018
+			addr @t0, _hstr_15039
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L504
+				goto .L505
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15027
+			addr @t0, _hstr_15048
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L503
+				goto .L504
 			end
-			.L504:
-			// @loc session.hydro:2277
+			.L505:
+			// @loc session.hydro:2274
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16472,34 +16399,34 @@ _exec_wb_op:
 			end
 			invoke _op_type
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L505
-			.L503:
-			// @loc session.hydro:2280
-			a0 := r_s4
+			r_s2 := t0
+			goto .L506
+			.L504:
+			// @loc session.hydro:2277
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15048
+			addr @t0, _hstr_15069
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L507
+				goto .L508
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15057
+			addr @t0, _hstr_15078
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L506
+				goto .L507
 			end
-			.L507:
-			// @loc session.hydro:2281
+			.L508:
+			// @loc session.hydro:2278
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16510,34 +16437,34 @@ _exec_wb_op:
 			end
 			invoke _op_pm4
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L508
-			.L506:
-			// @loc session.hydro:2284
-			a0 := r_s4
+			r_s2 := t0
+			goto .L509
+			.L507:
+			// @loc session.hydro:2281
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15078
+			addr @t0, _hstr_15099
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L510
+				goto .L511
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15087
+			addr @t0, _hstr_15108
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L509
+				goto .L510
 			end
-			.L510:
-			// @loc session.hydro:2285
+			.L511:
+			// @loc session.hydro:2282
 			a0 = mem64[stack + frame.l0]
 			a1 := r_s0
-			a2 := r_s2
-			a3 := r_s3
+			a2 := r_s3
+			a3 := r_s4
 			t0 := r_s1
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -16548,112 +16475,111 @@ _exec_wb_op:
 			end
 			invoke _op_perfetto
 			t0 := r0
-			mem64[stack + frame.l10] = t0
-			goto .L511
-			.L509:
-			// @loc session.hydro:2288
-			a0 := r_s4
+			r_s2 := t0
+			goto .L512
+			.L510:
+			// @loc session.hydro:2285
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15108
+			addr @t0, _hstr_15129
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L513
+				goto .L514
 			end
-			a0 := r_s4
+			a0 = mem64[stack + frame.l1]
 			a1 = mem64[stack + frame.l6]
-			addr @t0, _hstr_15117
+			addr @t0, _hstr_15138
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L512
+				goto .L513
 			end
-			.L513:
-			// @loc session.hydro:2289
+			.L514:
+			// @loc session.hydro:2286
 			a0 := r_s0
-			a1 := r_s2
-			a2 := r_s3
+			a1 := r_s3
+			a2 := r_s4
 			a3 := r_s1
 			invoke _op_remote
 			t0 := r0
-			mem64[stack + frame.l10] = t0
+			r_s2 := t0
+			.L513:
 			.L512:
-			.L511:
-			.L508:
-			.L505:
-			.L502:
-			.L499:
-			.L496:
-			.L493:
-			.L490:
-			.L487:
-			.L484:
-			.L481:
-			.L478:
-			.L475:
-			.L460:
-			.L448:
-			.L442:
-			.L424:
-			.L414:
-			.L404:
-			.L394:
-			.L385:
-			.L378:
-			.L369:
-			.L366:
-			.L358:
-			.L351:
-			.L344:
-			.L337:
-			.L334:
-			// @loc session.hydro:2292
+			.L509:
+			.L506:
+			.L503:
+			.L500:
+			.L497:
+			.L494:
+			.L491:
+			.L488:
+			.L485:
+			.L482:
+			.L479:
+			.L476:
+			.L461:
+			.L449:
+			.L443:
+			.L425:
+			.L415:
+			.L405:
+			.L395:
+			.L386:
+			.L379:
+			.L370:
+			.L367:
+			.L359:
+			.L352:
+			.L345:
+			.L338:
+			.L335:
+			// @loc session.hydro:2289
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2293
+			// @loc session.hydro:2290
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2294
+			// @loc session.hydro:2291
 			addr_stack @t0, frame.l9
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2295
-			t0 = mem64[stack + frame.l10]
-			r0 := t0
-			.L324:
+			// @loc session.hydro:2292
+			r0 := r_s2
+			.L325:
 		end
 		ret
 	end
 
-// @hydro-local _handle_rpc_line sm *SessionMgr session.hydro 2299 0 0 0 8 3
-// @hydro-local _handle_rpc_line line const*u8 session.hydro 2299 1 1 0 8 7
-// @hydro-local _handle_rpc_line llen u64 session.hydro 2299 1 2 0 8 7
-// @hydro-local _handle_rpc_line out *wb.DynBuf session.hydro 2299 1 0 0 8 7
-// @hydro-local _handle_rpc_line s u64 session.hydro 2301 1 4 0 8 6
-// @hydro-local _handle_rpc_line root_end u64 session.hydro 2309 0 0 8 8 2
-// @hydro-local _handle_rpc_line ids u64 session.hydro 2315 1 2 0 8 6
-// @hydro-local _handle_rpc_line ide u64 session.hydro 2315 1 3 0 8 6
-// @hydro-local _handle_rpc_line ms u64 session.hydro 2316 0 0 16 8 2
-// @hydro-local _handle_rpc_line me u64 session.hydro 2316 0 0 24 8 2
-// @hydro-local _handle_rpc_line meth wb.DynBuf session.hydro 2317 0 0 104 24 2
-// @hydro-local _handle_rpc_line ps u64 session.hydro 2331 1 4 0 8 6
-// @hydro-local _handle_rpc_line pe u64 session.hydro 2331 0 0 32 8 2
-// @hydro-local _handle_rpc_line pay wb.DynBuf session.hydro 2332 0 0 128 24 2
-// @hydro-local _handle_rpc_line pvs u64 session.hydro 2336 0 0 40 8 2
-// @hydro-local _handle_rpc_line pve u64 session.hydro 2336 0 0 48 8 2
-// @hydro-local _handle_rpc_line pver wb.DynBuf session.hydro 2337 0 0 152 24 2
-// @hydro-local _handle_rpc_line ns u64 session.hydro 2395 0 0 56 8 2
-// @hydro-local _handle_rpc_line ne u64 session.hydro 2395 0 0 64 8 2
-// @hydro-local _handle_rpc_line tnm wb.DynBuf session.hydro 2396 0 0 176 24 2
-// @hydro-local _handle_rpc_line ags u64 session.hydro 2401 0 0 72 8 2
-// @hydro-local _handle_rpc_line age u64 session.hydro 2401 0 0 80 8 2
-// @hydro-local _handle_rpc_line rc i64 session.hydro 2402 0 0 88 8 2
-// @hydro-local _handle_rpc_line rc i64 session.hydro 2415 0 0 96 8 2
-// @loc session.hydro:2299
+// @hydro-local _handle_rpc_line sm *SessionMgr session.hydro 2296 0 0 0 8 3
+// @hydro-local _handle_rpc_line line const*u8 session.hydro 2296 1 1 0 8 7
+// @hydro-local _handle_rpc_line llen u64 session.hydro 2296 1 2 0 8 7
+// @hydro-local _handle_rpc_line out *wb.DynBuf session.hydro 2296 1 0 0 8 7
+// @hydro-local _handle_rpc_line s u64 session.hydro 2298 1 4 0 8 6
+// @hydro-local _handle_rpc_line root_end u64 session.hydro 2306 0 0 8 8 2
+// @hydro-local _handle_rpc_line ids u64 session.hydro 2312 1 2 0 8 6
+// @hydro-local _handle_rpc_line ide u64 session.hydro 2312 1 3 0 8 6
+// @hydro-local _handle_rpc_line ms u64 session.hydro 2313 0 0 16 8 2
+// @hydro-local _handle_rpc_line me u64 session.hydro 2313 0 0 24 8 2
+// @hydro-local _handle_rpc_line meth wb.DynBuf session.hydro 2314 0 0 96 24 2
+// @hydro-local _handle_rpc_line ps u64 session.hydro 2328 1 4 0 8 6
+// @hydro-local _handle_rpc_line pe u64 session.hydro 2328 0 0 32 8 2
+// @hydro-local _handle_rpc_line pay wb.DynBuf session.hydro 2329 0 0 120 24 2
+// @hydro-local _handle_rpc_line pvs u64 session.hydro 2333 0 0 40 8 2
+// @hydro-local _handle_rpc_line pve u64 session.hydro 2333 0 0 48 8 2
+// @hydro-local _handle_rpc_line pver wb.DynBuf session.hydro 2334 0 0 144 24 2
+// @hydro-local _handle_rpc_line ns u64 session.hydro 2392 0 0 56 8 2
+// @hydro-local _handle_rpc_line ne u64 session.hydro 2392 0 0 64 8 2
+// @hydro-local _handle_rpc_line tnm wb.DynBuf session.hydro 2393 0 0 168 24 2
+// @hydro-local _handle_rpc_line ags u64 session.hydro 2398 0 0 72 8 2
+// @hydro-local _handle_rpc_line age u64 session.hydro 2398 0 0 80 8 2
+// @hydro-local _handle_rpc_line rc i64 session.hydro 2399 0 0 88 8 2
+// @hydro-local _handle_rpc_line rc i64 session.hydro 2412 1 4 0 8 6
+// @loc session.hydro:2296
 align 4
 _handle_rpc_line:
 	do
@@ -16661,29 +16587,29 @@ _handle_rpc_line:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l8: u64, l9: u64, l12: u64, l14: u64, l15: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l23: u64, l10: u8[24], l13: u8[24], l16: u8[24], l19: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l0: u64, l5: u64, l8: u64, l9: u64, l12: u64, l14: u64, l15: u64, l17: u64, l18: u64, l20: u64, l21: u64, l22: u64, l10: u8[24], l13: u8[24], l16: u8[24], l19: u8[24]), outargs 48, align 16
 			mem64[stack + frame.l0] = a0
 			r_s1 := a1
 			r_s2 := a2
 			r_s0 := a3
-			// @loc session.hydro:2300
+			// @loc session.hydro:2297
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc session.hydro:2301
+			// @loc session.hydro:2298
 			a0 := r_s1
 			a1 = 0
 			a2 := r_s2
 			invoke _js_skip_ws
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:2302
+			// @loc session.hydro:2299
 			if r_s4 >=u r_s2 then
-				goto .L514
+				goto .L515
 			end
-			// @loc session.hydro:2303
+			// @loc session.hydro:2300
 			t0 = mem8[r_s1 + r_s4]
 			if t0 ~= 123 then
-				// @loc session.hydro:2304
+				// @loc session.hydro:2301
 				t0 = mem8[r_s1 + r_s4]
 				if t0 == 91 then
 					a0 := r_s0
@@ -16698,7 +16624,7 @@ _handle_rpc_line:
 					elseif_arch aarch64
 						mov x4, @t0
 					end
-					addr @t0, _hstr_15204
+					addr @t0, _hstr_15225
 					if_abi win64_x64
 						mov [rsp + 40], @t0
 					elseif_arch x86_64
@@ -16708,7 +16634,7 @@ _handle_rpc_line:
 					end
 					invoke _emit_rpc_err
 				else
-					// @loc session.hydro:2305
+					// @loc session.hydro:2302
 					a0 := r_s0
 					a1 := r_s1
 					a2 = 0
@@ -16721,7 +16647,7 @@ _handle_rpc_line:
 					elseif_arch aarch64
 						mov x4, @t0
 					end
-					addr @t0, _hstr_15219
+					addr @t0, _hstr_15240
 					if_abi win64_x64
 						mov [rsp + 40], @t0
 					elseif_arch x86_64
@@ -16731,28 +16657,28 @@ _handle_rpc_line:
 					end
 					invoke _emit_rpc_err
 				end
-				// @loc session.hydro:2307
-				goto .L514
+				// @loc session.hydro:2304
+				goto .L515
 			end
-			// @loc session.hydro:2309
+			// @loc session.hydro:2306
 			a0 := r_s1
 			a1 := r_s4
 			a2 := r_s2
 			invoke _js_skip_val
 			t0 := r0
 			mem64[stack + frame.l5] = t0
-			// @loc session.hydro:2310
+			// @loc session.hydro:2307
 			if t0 <=u r_s4 then
-				goto .L516
+				goto .L517
 			end
 			t0 = mem64[stack + frame.l5]
 			t0 -= 1
 			t0 = mem8[r_s1 + t0]
 			if t0 == 125 then
-				goto .L515
+				goto .L516
 			end
-			.L516:
-			// @loc session.hydro:2311
+			.L517:
+			// @loc session.hydro:2308
 			a0 := r_s0
 			a1 := r_s1
 			a2 = 0
@@ -16765,7 +16691,7 @@ _handle_rpc_line:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			addr @t0, _hstr_15253
+			addr @t0, _hstr_15274
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -16774,34 +16700,34 @@ _handle_rpc_line:
 				mov x5, @t0
 			end
 			invoke _emit_rpc_err
+			// @loc session.hydro:2309
+			goto .L515
+			.L516:
 			// @loc session.hydro:2312
-			goto .L514
-			.L515:
-			// @loc session.hydro:2315
 			a0 := r_s1
 			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
-			addr @t0, _hstr_15267
+			addr @t0, _hstr_15288
 			a3 := t0
 			invoke _js_find_key
 			r_s2 := r0
 			r_s3 := r1
-			// @loc session.hydro:2316
+			// @loc session.hydro:2313
 			a0 := r_s1
 			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
-			addr @t0, _hstr_15280
+			addr @t0, _hstr_15301
 			a3 := t0
 			invoke _js_find_key
 			mem64[stack + frame.l8] = r0
 			mem64[stack + frame.l9] = r1
-			// @loc session.hydro:2317
-			// @loc session.hydro:2318
+			// @loc session.hydro:2314
+			// @loc session.hydro:2315
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:2319
+			// @loc session.hydro:2316
 			a0 := r_s1
 			a1 = mem64[stack + frame.l8]
 			a2 = mem64[stack + frame.l9]
@@ -16810,13 +16736,13 @@ _handle_rpc_line:
 			invoke _js_decode_str_into
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L517
+				goto .L518
 			end
-			// @loc session.hydro:2320
+			// @loc session.hydro:2317
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2321
+			// @loc session.hydro:2318
 			if r_s3 >u r_s2 then
 				a0 := r_s0
 				a1 := r_s1
@@ -16830,7 +16756,7 @@ _handle_rpc_line:
 				elseif_arch aarch64
 					mov x4, @t0
 				end
-				addr @t0, _hstr_15322
+				addr @t0, _hstr_15343
 				if_abi win64_x64
 					mov [rsp + 40], @t0
 				elseif_arch x86_64
@@ -16840,19 +16766,19 @@ _handle_rpc_line:
 				end
 				invoke _emit_rpc_err
 			end
+			// @loc session.hydro:2319
+			goto .L515
+			.L518:
 			// @loc session.hydro:2322
-			goto .L514
-			.L517:
-			// @loc session.hydro:2325
 			if r_s3 <=u r_s2 then
-				// @loc session.hydro:2326
+				// @loc session.hydro:2323
 				addr_stack @t0, frame.l10
 				t0 = mem64[t0]
 				a0 := t0
 				addr_stack @t0, frame.l10
 				t0 = mem64[t0 + 8]
 				a1 := t0
-				addr @t0, _hstr_15344
+				addr @t0, _hstr_15365
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
@@ -16863,56 +16789,56 @@ _handle_rpc_line:
 					t0 = 0
 					mem32[t1] = t0
 				end
-				// @loc session.hydro:2327
+				// @loc session.hydro:2324
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:2328
-				goto .L514
+				// @loc session.hydro:2325
+				goto .L515
 			end
-			// @loc session.hydro:2331
+			// @loc session.hydro:2328
 			a0 := r_s1
 			a1 := r_s4
 			a2 = mem64[stack + frame.l5]
-			addr @t0, _hstr_15369
+			addr @t0, _hstr_15390
 			a3 := t0
 			invoke _js_find_key
 			r_s4 := r0
 			mem64[stack + frame.l12] = r1
-			// @loc session.hydro:2332
-			// @loc session.hydro:2333
+			// @loc session.hydro:2329
+			// @loc session.hydro:2330
 			addr_stack @t0, frame.l13
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:2335
+			// @loc session.hydro:2332
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0]
 			a0 := t0
 			addr_stack @t0, frame.l10
 			t0 = mem64[t0 + 8]
 			a1 := t0
-			addr @t0, _hstr_15394
+			addr @t0, _hstr_15415
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2336
+				// @loc session.hydro:2333
 				a0 := r_s1
 				a1 := r_s4
 				a2 = mem64[stack + frame.l12]
-				addr @t0, _hstr_15406
+				addr @t0, _hstr_15427
 				a3 := t0
 				invoke _js_find_key
 				mem64[stack + frame.l14] = r0
 				mem64[stack + frame.l15] = r1
-				// @loc session.hydro:2337
-				// @loc session.hydro:2338
+				// @loc session.hydro:2334
+				// @loc session.hydro:2335
 				addr_stack @t0, frame.l16
 				a0 := t0
 				invoke wb.db_init
 				t0 := r0
-				// @loc session.hydro:2339
+				// @loc session.hydro:2336
 				a0 := r_s1
 				a1 = mem64[stack + frame.l14]
 				a2 = mem64[stack + frame.l15]
@@ -16921,39 +16847,39 @@ _handle_rpc_line:
 				invoke _js_decode_str_into
 				t0 := r0
 				if t0 == 0 then
-					goto .L519
+					goto .L520
 				end
 				addr_stack @t0, frame.l16
 				t0 = mem64[t0 + 8]
 				if t0 ~= 0 then
-					goto .L518
+					goto .L519
 				end
-				.L519:
-				// @loc session.hydro:2340
+				.L520:
+				// @loc session.hydro:2337
 				addr_stack @t0, frame.l16
 				a0 := t0
 				invoke wb.db_reset
-				// @loc session.hydro:2341
+				// @loc session.hydro:2338
 				addr_stack @t0, frame.l16
 				a0 := t0
-				addr @t0, _hstr_15446
+				addr @t0, _hstr_15467
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				.L518:
-				// @loc session.hydro:2343
+				.L519:
+				// @loc session.hydro:2340
 				t0 = mem64[stack + frame.l0]
 				t0 += 40
 				t1 := t0
 				t0 = 1
 				mem32[t1] = t0
-				// @loc session.hydro:2344
+				// @loc session.hydro:2341
 				a0 := r_s0
-				addr @t0, _hstr_15460
+				addr @t0, _hstr_15481
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2345
+				// @loc session.hydro:2342
 				a0 := r_s0
 				t0 := r_s2
 				t1 := r_s1
@@ -16964,13 +16890,13 @@ _handle_rpc_line:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
-				// @loc session.hydro:2346
+				// @loc session.hydro:2343
 				a0 := r_s0
-				addr @t0, _hstr_15481
+				addr @t0, _hstr_15502
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2347
+				// @loc session.hydro:2344
 				a0 := r_s0
 				addr_stack @t0, frame.l16
 				t0 = mem64[t0]
@@ -16980,36 +16906,36 @@ _handle_rpc_line:
 				a2 := t0
 				invoke wb.db_push_json_str
 				t0 := r0
-				// @loc session.hydro:2348
+				// @loc session.hydro:2345
 				a0 := r_s0
-				addr @t0, _hstr_15502
+				addr @t0, _hstr_15523
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:2349
+				// @loc session.hydro:2346
 				addr_stack @t0, frame.l16
 				a0 := t0
 				invoke wb.db_free
 			else
-				// @loc session.hydro:2350
+				// @loc session.hydro:2347
 				addr_stack @t0, frame.l10
 				t0 = mem64[t0]
 				a0 := t0
 				addr_stack @t0, frame.l10
 				t0 = mem64[t0 + 8]
 				a1 := t0
-				addr @t0, _hstr_15524
+				addr @t0, _hstr_15545
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:2351
+					// @loc session.hydro:2348
 					a0 := r_s0
-					addr @t0, _hstr_15533
+					addr @t0, _hstr_15554
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2352
+					// @loc session.hydro:2349
 					a0 := r_s0
 					t0 := r_s2
 					t1 := r_s1
@@ -17020,38 +16946,38 @@ _handle_rpc_line:
 					a2 := t0
 					invoke wb.db_push_bytes
 					t0 := r0
-					// @loc session.hydro:2353
+					// @loc session.hydro:2350
 					a0 := r_s0
-					addr @t0, _hstr_15554
+					addr @t0, _hstr_15575
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc session.hydro:2354
+					// @loc session.hydro:2351
 					addr_stack @t0, frame.l10
 					t0 = mem64[t0]
 					a0 := t0
 					addr_stack @t0, frame.l10
 					t0 = mem64[t0 + 8]
 					a1 := t0
-					addr @t0, _hstr_15570
+					addr @t0, _hstr_15591
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:2355
+						// @loc session.hydro:2352
 						t0 = mem64[stack + frame.l0]
 						t0 += 44
 						t1 := t0
 						t0 = 0
 						mem32[t1] = t0
-						// @loc session.hydro:2356
+						// @loc session.hydro:2353
 						a0 := r_s0
-						addr @t0, _hstr_15583
+						addr @t0, _hstr_15604
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:2357
+						// @loc session.hydro:2354
 						a0 := r_s0
 						t0 := r_s2
 						t1 := r_s1
@@ -17062,32 +16988,32 @@ _handle_rpc_line:
 						a2 := t0
 						invoke wb.db_push_bytes
 						t0 := r0
-						// @loc session.hydro:2358
+						// @loc session.hydro:2355
 						a0 := r_s0
-						addr @t0, _hstr_15604
+						addr @t0, _hstr_15625
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
 					else
-						// @loc session.hydro:2359
+						// @loc session.hydro:2356
 						addr_stack @t0, frame.l10
 						t0 = mem64[t0]
 						a0 := t0
 						addr_stack @t0, frame.l10
 						t0 = mem64[t0 + 8]
 						a1 := t0
-						addr @t0, _hstr_15620
+						addr @t0, _hstr_15641
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:2360
+							// @loc session.hydro:2357
 							a0 := r_s0
-							addr @t0, _hstr_15629
+							addr @t0, _hstr_15650
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
-							// @loc session.hydro:2361
+							// @loc session.hydro:2358
 							a0 := r_s0
 							t0 := r_s2
 							t1 := r_s1
@@ -17098,227 +17024,227 @@ _handle_rpc_line:
 							a2 := t0
 							invoke wb.db_push_bytes
 							t0 := r0
+							// @loc session.hydro:2359
+							a0 := r_s0
+							addr @t0, _hstr_15671
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+							// @loc session.hydro:2360
+							a0 := r_s0
+							addr @t0, _hstr_15680
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+							// @loc session.hydro:2361
+							a0 := r_s0
+							addr @t0, _hstr_15689
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
 							// @loc session.hydro:2362
 							a0 := r_s0
-							addr @t0, _hstr_15650
+							addr @t0, _hstr_15698
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2363
 							a0 := r_s0
-							addr @t0, _hstr_15659
+							addr @t0, _hstr_15707
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2364
 							a0 := r_s0
-							addr @t0, _hstr_15668
+							addr @t0, _hstr_15716
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2365
 							a0 := r_s0
-							addr @t0, _hstr_15677
+							addr @t0, _hstr_15725
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2366
 							a0 := r_s0
-							addr @t0, _hstr_15686
+							addr @t0, _hstr_15734
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2367
 							a0 := r_s0
-							addr @t0, _hstr_15695
+							addr @t0, _hstr_15743
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2368
 							a0 := r_s0
-							addr @t0, _hstr_15704
+							addr @t0, _hstr_15752
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2369
 							a0 := r_s0
-							addr @t0, _hstr_15713
+							addr @t0, _hstr_15761
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2370
 							a0 := r_s0
-							addr @t0, _hstr_15722
+							addr @t0, _hstr_15770
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2371
 							a0 := r_s0
-							addr @t0, _hstr_15731
+							addr @t0, _hstr_15779
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2372
 							a0 := r_s0
-							addr @t0, _hstr_15740
+							addr @t0, _hstr_15788
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2373
 							a0 := r_s0
-							addr @t0, _hstr_15749
+							addr @t0, _hstr_15797
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2374
 							a0 := r_s0
-							addr @t0, _hstr_15758
+							addr @t0, _hstr_15806
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2375
 							a0 := r_s0
-							addr @t0, _hstr_15767
+							addr @t0, _hstr_15815
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2376
 							a0 := r_s0
-							addr @t0, _hstr_15776
+							addr @t0, _hstr_15824
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2377
 							a0 := r_s0
-							addr @t0, _hstr_15785
+							addr @t0, _hstr_15833
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2378
 							a0 := r_s0
-							addr @t0, _hstr_15794
+							addr @t0, _hstr_15842
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2379
 							a0 := r_s0
-							addr @t0, _hstr_15803
+							addr @t0, _hstr_15851
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2380
 							a0 := r_s0
-							addr @t0, _hstr_15812
+							addr @t0, _hstr_15860
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2381
 							a0 := r_s0
-							addr @t0, _hstr_15821
+							addr @t0, _hstr_15869
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2382
 							a0 := r_s0
-							addr @t0, _hstr_15830
+							addr @t0, _hstr_15878
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2383
 							a0 := r_s0
-							addr @t0, _hstr_15839
+							addr @t0, _hstr_15887
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2384
 							a0 := r_s0
-							addr @t0, _hstr_15848
+							addr @t0, _hstr_15896
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2385
 							a0 := r_s0
-							addr @t0, _hstr_15857
+							addr @t0, _hstr_15905
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2386
 							a0 := r_s0
-							addr @t0, _hstr_15866
+							addr @t0, _hstr_15914
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2387
 							a0 := r_s0
-							addr @t0, _hstr_15875
+							addr @t0, _hstr_15923
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2388
 							a0 := r_s0
-							addr @t0, _hstr_15884
+							addr @t0, _hstr_15932
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2389
 							a0 := r_s0
-							addr @t0, _hstr_15893
+							addr @t0, _hstr_15941
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 							// @loc session.hydro:2390
 							a0 := r_s0
-							addr @t0, _hstr_15902
-							a1 := t0
-							invoke wb.db_push_cstr
-							t0 := r0
-							// @loc session.hydro:2391
-							a0 := r_s0
-							addr @t0, _hstr_15911
-							a1 := t0
-							invoke wb.db_push_cstr
-							t0 := r0
-							// @loc session.hydro:2392
-							a0 := r_s0
-							addr @t0, _hstr_15920
-							a1 := t0
-							invoke wb.db_push_cstr
-							t0 := r0
-							// @loc session.hydro:2393
-							a0 := r_s0
-							addr @t0, _hstr_15929
+							addr @t0, _hstr_15950
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 						else
-							// @loc session.hydro:2394
+							// @loc session.hydro:2391
 							addr_stack @t0, frame.l10
 							t0 = mem64[t0]
 							a0 := t0
 							addr_stack @t0, frame.l10
 							t0 = mem64[t0 + 8]
 							a1 := t0
-							addr @t0, _hstr_15945
+							addr @t0, _hstr_15966
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:2395
+								// @loc session.hydro:2392
 								a0 := r_s1
 								a1 := r_s4
 								a2 = mem64[stack + frame.l12]
-								addr @t0, _hstr_15957
+								addr @t0, _hstr_15978
 								a3 := t0
 								invoke _js_find_key
 								mem64[stack + frame.l17] = r0
 								mem64[stack + frame.l18] = r1
-								// @loc session.hydro:2396
-								// @loc session.hydro:2397
+								// @loc session.hydro:2393
+								// @loc session.hydro:2394
 								addr_stack @t0, frame.l19
 								a0 := t0
 								invoke wb.db_init
 								t0 := r0
-								// @loc session.hydro:2398
+								// @loc session.hydro:2395
 								a0 := r_s1
 								a1 = mem64[stack + frame.l17]
 								a2 = mem64[stack + frame.l18]
@@ -17327,9 +17253,9 @@ _handle_rpc_line:
 								invoke _js_decode_str_into
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L520
+									goto .L521
 								end
-								// @loc session.hydro:2399
+								// @loc session.hydro:2396
 								a0 := r_s0
 								a1 := r_s1
 								a2 := r_s2
@@ -17342,7 +17268,7 @@ _handle_rpc_line:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								addr @t0, _hstr_15989
+								addr @t0, _hstr_16010
 								if_abi win64_x64
 									mov [rsp + 40], @t0
 								elseif_arch x86_64
@@ -17351,18 +17277,18 @@ _handle_rpc_line:
 									mov x5, @t0
 								end
 								invoke _emit_rpc_err
-								goto .L521
-								.L520:
-								// @loc session.hydro:2401
+								goto .L522
+								.L521:
+								// @loc session.hydro:2398
 								a0 := r_s1
 								a1 := r_s4
 								a2 = mem64[stack + frame.l12]
-								addr @t0, _hstr_16003
+								addr @t0, _hstr_16024
 								a3 := t0
 								invoke _js_find_key
 								mem64[stack + frame.l20] = r0
 								mem64[stack + frame.l21] = r1
-								// @loc session.hydro:2402
+								// @loc session.hydro:2399
 								a0 = mem64[stack + frame.l0]
 								addr_stack @t0, frame.l19
 								t0 = mem64[t0]
@@ -17388,9 +17314,9 @@ _handle_rpc_line:
 								invoke _exec_wb_op
 								t0 := r0
 								mem64[stack + frame.l22] = t0
-								// @loc session.hydro:2403
+								// @loc session.hydro:2400
 								if t0 == 0 then
-									// @loc session.hydro:2404
+									// @loc session.hydro:2401
 									a0 := r_s0
 									a1 := r_s1
 									a2 := r_s2
@@ -17413,11 +17339,11 @@ _handle_rpc_line:
 									end
 									invoke _emit_mcp_wrap
 								else
-									// @loc session.hydro:2405
+									// @loc session.hydro:2402
 									t0 = mem64[stack + frame.l22]
 									movi @t1, 18446744073709519015
 									if t0 == t1 then
-										// @loc session.hydro:2406
+										// @loc session.hydro:2403
 										a0 := r_s0
 										a1 := r_s1
 										a2 := r_s2
@@ -17430,7 +17356,7 @@ _handle_rpc_line:
 										elseif_arch aarch64
 											mov x4, @t0
 										end
-										addr @t0, _hstr_16052
+										addr @t0, _hstr_16073
 										if_abi win64_x64
 											mov [rsp + 40], @t0
 										elseif_arch x86_64
@@ -17440,11 +17366,11 @@ _handle_rpc_line:
 										end
 										invoke _emit_rpc_err
 									else
-										// @loc session.hydro:2407
+										// @loc session.hydro:2404
 										t0 = mem64[stack + frame.l22]
 										movi @t1, 18446744073709519014
 										if t0 == t1 then
-											// @loc session.hydro:2408
+											// @loc session.hydro:2405
 											a0 := r_s0
 											a1 := r_s1
 											a2 := r_s2
@@ -17457,7 +17383,7 @@ _handle_rpc_line:
 											elseif_arch aarch64
 												mov x4, @t0
 											end
-											addr @t0, _hstr_16071
+											addr @t0, _hstr_16092
 											if_abi win64_x64
 												mov [rsp + 40], @t0
 											elseif_arch x86_64
@@ -17467,7 +17393,7 @@ _handle_rpc_line:
 											end
 											invoke _emit_rpc_err
 										else
-											// @loc session.hydro:2410
+											// @loc session.hydro:2407
 											a0 := r_s0
 											a1 := r_s1
 											a2 := r_s2
@@ -17492,13 +17418,13 @@ _handle_rpc_line:
 										end
 									end
 								end
-								.L521:
-								// @loc session.hydro:2413
+								.L522:
+								// @loc session.hydro:2410
 								addr_stack @t0, frame.l19
 								a0 := t0
 								invoke wb.db_free
 							else
-								// @loc session.hydro:2415
+								// @loc session.hydro:2412
 								a0 = mem64[stack + frame.l0]
 								addr_stack @t0, frame.l10
 								t0 = mem64[t0]
@@ -17523,16 +17449,16 @@ _handle_rpc_line:
 								end
 								invoke _exec_wb_op
 								t0 := r0
-								mem64[stack + frame.l23] = t0
-								// @loc session.hydro:2416
-								if t0 == 0 then
-									// @loc session.hydro:2417
+								r_s4 := t0
+								// @loc session.hydro:2413
+								if r_s4 == 0 then
+									// @loc session.hydro:2414
 									a0 := r_s0
-									addr @t0, _hstr_16119
+									addr @t0, _hstr_16140
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
-									// @loc session.hydro:2418
+									// @loc session.hydro:2415
 									a0 := r_s0
 									t0 := r_s2
 									t1 := r_s1
@@ -17543,13 +17469,13 @@ _handle_rpc_line:
 									a2 := t0
 									invoke wb.db_push_bytes
 									t0 := r0
-									// @loc session.hydro:2419
+									// @loc session.hydro:2416
 									a0 := r_s0
-									addr @t0, _hstr_16140
+									addr @t0, _hstr_16161
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
-									// @loc session.hydro:2420
+									// @loc session.hydro:2417
 									a0 := r_s0
 									addr_stack @t0, frame.l13
 									t0 = mem64[t0]
@@ -17559,18 +17485,17 @@ _handle_rpc_line:
 									a2 := t0
 									invoke wb.db_push_bytes
 									t0 := r0
-									// @loc session.hydro:2421
+									// @loc session.hydro:2418
 									a0 := r_s0
-									addr @t0, _hstr_16161
+									addr @t0, _hstr_16182
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
 								else
-									// @loc session.hydro:2422
-									t0 = mem64[stack + frame.l23]
-									movi @t1, 18446744073709519015
-									if t0 == t1 then
-										// @loc session.hydro:2423
+									// @loc session.hydro:2419
+									movi @t0, 18446744073709519015
+									if r_s4 == t0 then
+										// @loc session.hydro:2420
 										a0 := r_s0
 										a1 := r_s1
 										a2 := r_s2
@@ -17583,7 +17508,7 @@ _handle_rpc_line:
 										elseif_arch aarch64
 											mov x4, @t0
 										end
-										addr @t0, _hstr_16180
+										addr @t0, _hstr_16201
 										if_abi win64_x64
 											mov [rsp + 40], @t0
 										elseif_arch x86_64
@@ -17593,11 +17518,10 @@ _handle_rpc_line:
 										end
 										invoke _emit_rpc_err
 									else
-										// @loc session.hydro:2424
-										t0 = mem64[stack + frame.l23]
-										movi @t1, 18446744073709519014
-										if t0 == t1 then
-											// @loc session.hydro:2425
+										// @loc session.hydro:2421
+										movi @t0, 18446744073709519014
+										if r_s4 == t0 then
+											// @loc session.hydro:2422
 											a0 := r_s0
 											a1 := r_s1
 											a2 := r_s2
@@ -17610,7 +17534,7 @@ _handle_rpc_line:
 											elseif_arch aarch64
 												mov x4, @t0
 											end
-											addr @t0, _hstr_16199
+											addr @t0, _hstr_16220
 											if_abi win64_x64
 												mov [rsp + 40], @t0
 											elseif_arch x86_64
@@ -17620,7 +17544,7 @@ _handle_rpc_line:
 											end
 											invoke _emit_rpc_err
 										else
-											// @loc session.hydro:2427
+											// @loc session.hydro:2424
 											a0 := r_s0
 											a1 := r_s1
 											a2 := r_s2
@@ -17633,7 +17557,7 @@ _handle_rpc_line:
 											elseif_arch aarch64
 												mov x4, @t0
 											end
-											addr @t0, _hstr_16214
+											addr @t0, _hstr_16235
 											if_abi win64_x64
 												mov [rsp + 40], @t0
 											elseif_arch x86_64
@@ -17650,31 +17574,31 @@ _handle_rpc_line:
 					end
 				end
 			end
-			// @loc session.hydro:2431
+			// @loc session.hydro:2428
 			addr_stack @t0, frame.l13
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2432
+			// @loc session.hydro:2429
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			.L514:
+			.L515:
 		end
 		ret
 	end
 
-// @hydro-local run_serve mcp_mode u32 session.hydro 2436 1 0 0 4 7
-// @hydro-local run_serve sm SessionMgr session.hydro 2437 0 0 16 48 2
-// @hydro-local run_serve lbuf wb.DynBuf session.hydro 2440 0 0 64 24 2
-// @hydro-local run_serve out wb.DynBuf session.hydro 2441 0 0 88 24 2
-// @hydro-local run_serve rbuf [2048]u8 session.hydro 2444 0 0 112 2048 2
-// @hydro-local run_serve rpos u64 session.hydro 2445 1 0 0 8 6
-// @hydro-local run_serve rlen u64 session.hydro 2446 1 3 0 8 6
-// @hydro-local run_serve eof bool session.hydro 2447 1 2 0 1 6
-// @hydro-local run_serve b u8 session.hydro 2453 1 1 0 1 6
-// @hydro-local run_serve n isize session.hydro 2458 0 0 8 8 2
-// @hydro-local run_serve c u8 session.hydro 2473 1 1 0 1 6
-// @loc session.hydro:2436
+// @hydro-local run_serve mcp_mode u32 session.hydro 2433 1 0 0 4 7
+// @hydro-local run_serve sm SessionMgr session.hydro 2434 0 0 8 48 2
+// @hydro-local run_serve lbuf wb.DynBuf session.hydro 2437 0 0 56 24 2
+// @hydro-local run_serve out wb.DynBuf session.hydro 2438 0 0 80 24 2
+// @hydro-local run_serve rbuf [2048]u8 session.hydro 2441 0 0 104 2048 2
+// @hydro-local run_serve rpos u64 session.hydro 2442 1 0 0 8 6
+// @hydro-local run_serve rlen u64 session.hydro 2443 1 3 0 8 6
+// @hydro-local run_serve eof bool session.hydro 2444 1 2 0 1 6
+// @hydro-local run_serve b u8 session.hydro 2450 1 1 0 1 6
+// @hydro-local run_serve n isize session.hydro 2455 1 1 0 8 6
+// @hydro-local run_serve c u8 session.hydro 2470 1 1 0 1 6
+// @loc session.hydro:2433
 align 4
 run_serve:
 	do
@@ -17682,80 +17606,80 @@ run_serve:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l9: u64, l1: u8[48], l2: u8[24], l3: u8[24], l4: u8[2048]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l1: u8[48], l2: u8[24], l3: u8[24], l4: u8[2048]), align 16
 			r_s0:32 := a0:32
-			// @loc session.hydro:2437
-			// @loc session.hydro:2438
+			// @loc session.hydro:2434
+			// @loc session.hydro:2435
 			addr_stack @t0, frame.l1
 			a0 := t0
 			invoke sess_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L523
+				goto .L524
 			end
 			r0 = 1
-			goto .L522
-			.L523:
-			// @loc session.hydro:2439
+			goto .L523
+			.L524:
+			// @loc session.hydro:2436
 			addr_stack @t0, frame.l1
 			t0 += 40
 			t1 := t0
 			t0 := r_s0
 			mem32[t1] = t0
-			// @loc session.hydro:2440
-			// @loc session.hydro:2441
-			// @loc session.hydro:2442
+			// @loc session.hydro:2437
+			// @loc session.hydro:2438
+			// @loc session.hydro:2439
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:2443
+			// @loc session.hydro:2440
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
-			// @loc session.hydro:2444
-			// @loc session.hydro:2445
+			// @loc session.hydro:2441
+			// @loc session.hydro:2442
 			r_s0 = 0
-			// @loc session.hydro:2446
+			// @loc session.hydro:2443
 			r_s3 = 0
-			// @loc session.hydro:2447
+			// @loc session.hydro:2444
 			r_s2 = 0
-			// @loc session.hydro:2449
-			.L524:
+			// @loc session.hydro:2446
+			.L525:
 			addr_stack @t0, frame.l1
 			t0 = mem32[t0 + 44]
 			if t0 == 0 then
-				goto .L525
+				goto .L526
 			end
-			// @loc session.hydro:2450
+			// @loc session.hydro:2447
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_reset
-			// @loc session.hydro:2451
-			.L526:
-			// @loc session.hydro:2452
+			// @loc session.hydro:2448
+			.L527:
+			// @loc session.hydro:2449
 			if r_s0 <u r_s3 then
-				// @loc session.hydro:2453
+				// @loc session.hydro:2450
 				addr_stack @t1, frame.l4
 				t0 = mem8[t1 + r_s0]
 				r_s1 := t0
-				// @loc session.hydro:2454
+				// @loc session.hydro:2451
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				// @loc session.hydro:2455
+				// @loc session.hydro:2452
 				if r_s1 == 10 then
-					goto .L527
+					goto .L528
 				end
-				// @loc session.hydro:2456
+				// @loc session.hydro:2453
 				addr_stack @t0, frame.l2
 				a0 := t0
 				a1 := r_s1
 				invoke wb.db_push_u8
 				t0 := r0
 			else
-				// @loc session.hydro:2458
+				// @loc session.hydro:2455
 				a0 = 0
 				addr_stack @t0, frame.l4
 				mem64[stack + frame.e0] = t0
@@ -17767,44 +17691,42 @@ run_serve:
 				a2 := t0
 				invoke osfs.read
 				t0 := r0
-				mem64[stack + frame.l9] = t0
-				// @loc session.hydro:2459
-				if t0 <s 0 then
-					// @loc session.hydro:2460
-					t0 = mem64[stack + frame.l9]
-					movi @t1, 18446744073709551612
-					if t0 == t1 then
-						goto .L526
+				r_s1 := t0
+				// @loc session.hydro:2456
+				if r_s1 <s 0 then
+					// @loc session.hydro:2457
+					movi @t0, 18446744073709551612
+					if r_s1 == t0 then
+						goto .L527
 					end
-					// @loc session.hydro:2461
+					// @loc session.hydro:2458
 					r_s2 = 1
+					// @loc session.hydro:2459
+					goto .L528
+				end
+				// @loc session.hydro:2461
+				if r_s1 == 0 then
 					// @loc session.hydro:2462
-					goto .L527
-				end
-				// @loc session.hydro:2464
-				t0 = mem64[stack + frame.l9]
-				if t0 == 0 then
-					// @loc session.hydro:2465
 					r_s2 = 1
-					// @loc session.hydro:2466
-					goto .L527
+					// @loc session.hydro:2463
+					goto .L528
 				end
-				// @loc session.hydro:2468
+				// @loc session.hydro:2465
 				r_s0 = 0
-				// @loc session.hydro:2469
-				t0 = mem64[stack + frame.l9]
+				// @loc session.hydro:2466
+				t0 := r_s1
 				r_s3 := t0
 			end
-			goto .L526
-			.L527:
-			// @loc session.hydro:2472
+			goto .L527
 			.L528:
+			// @loc session.hydro:2469
+			.L529:
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
-				goto .L529
+				goto .L530
 			end
-			// @loc session.hydro:2473
+			// @loc session.hydro:2470
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
 			mem64[stack + frame.e0] = t0
@@ -17815,17 +17737,17 @@ run_serve:
 			t0 += t1
 			t0 = mem8[t0]
 			r_s1 := t0
-			// @loc session.hydro:2474
+			// @loc session.hydro:2471
 			if r_s1 == 13 then
-				goto .L531
+				goto .L532
 			end
 			if r_s1 == 32 then
-				goto .L531
+				goto .L532
 			end
 			if r_s1 ~= 9 then
-				goto .L530
+				goto .L531
 			end
-			.L531:
+			.L532:
 			addr_stack @t0, frame.l2
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -17834,17 +17756,17 @@ run_serve:
 			t0 -= 1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			goto .L532
-			.L530:
+			goto .L533
+			.L531:
+			goto .L530
+			.L533:
 			goto .L529
-			.L532:
-			goto .L528
-			.L529:
-			// @loc session.hydro:2476
+			.L530:
+			// @loc session.hydro:2473
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0 + 8]
 			if t0 >u 0 then
-				// @loc session.hydro:2477
+				// @loc session.hydro:2474
 				addr_stack @t0, frame.l1
 				a0 := t0
 				addr_stack @t0, frame.l2
@@ -17856,11 +17778,11 @@ run_serve:
 				addr_stack @t0, frame.l3
 				a3 := t0
 				invoke _handle_rpc_line
-				// @loc session.hydro:2478
+				// @loc session.hydro:2475
 				addr_stack @t0, frame.l3
 				t0 = mem64[t0 + 8]
 				if t0 >u 0 then
-					// @loc session.hydro:2479
+					// @loc session.hydro:2476
 					a0 = 1
 					addr_stack @t0, frame.l3
 					t0 = mem64[t0]
@@ -17871,52 +17793,52 @@ run_serve:
 					invoke write_fd_all
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L533
+						goto .L534
 					end
-					// @loc session.hydro:2480
+					// @loc session.hydro:2477
 					addr_stack @t0, frame.l1
 					t0 += 44
 					t1 := t0
 					t0 = 0
 					mem32[t1] = t0
-					.L533:
+					.L534:
 				end
 			end
-			// @loc session.hydro:2484
+			// @loc session.hydro:2481
 			if r_s2 ~= 0 then
-				goto .L525
+				goto .L526
 			end
-			goto .L524
-			.L525:
-			// @loc session.hydro:2487
+			goto .L525
+			.L526:
+			// @loc session.hydro:2484
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2488
+			// @loc session.hydro:2485
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2489
+			// @loc session.hydro:2486
 			addr_stack @t0, frame.l1
 			a0 := t0
 			invoke sess_free
-			// @loc session.hydro:2490
+			// @loc session.hydro:2487
 			r0 = 0
-			.L522:
+			.L523:
 		end
 		ret
 	end
 
-// @hydro-local _parse_wxh txt const*u8 session.hydro 2493 1 1 0 8 7
-// @hydro-local _parse_wxh out_w *u32 session.hydro 2493 1 4 0 8 7
-// @hydro-local _parse_wxh out_h *u32 session.hydro 2493 0 0 8 8 3
-// @hydro-local _parse_wxh n u64 session.hydro 2494 1 2 0 8 6
-// @hydro-local _parse_wxh xi u64 session.hydro 2495 1 0 0 8 6
-// @hydro-local _parse_wxh okw bool session.hydro 2501 0 0 16 1 2
-// @hydro-local _parse_wxh vw u64 session.hydro 2501 1 3 0 8 6
-// @hydro-local _parse_wxh okh bool session.hydro 2502 1 1 0 1 6
-// @hydro-local _parse_wxh vh u64 session.hydro 2502 1 0 0 8 6
-// @loc session.hydro:2493
+// @hydro-local _parse_wxh txt const*u8 session.hydro 2490 1 1 0 8 7
+// @hydro-local _parse_wxh out_w *u32 session.hydro 2490 1 4 0 8 7
+// @hydro-local _parse_wxh out_h *u32 session.hydro 2490 0 0 0 8 3
+// @hydro-local _parse_wxh n u64 session.hydro 2491 1 2 0 8 6
+// @hydro-local _parse_wxh xi u64 session.hydro 2492 1 0 0 8 6
+// @hydro-local _parse_wxh okw bool session.hydro 2498 0 0 8 1 2
+// @hydro-local _parse_wxh vw u64 session.hydro 2498 1 3 0 8 6
+// @hydro-local _parse_wxh okh bool session.hydro 2499 1 1 0 1 6
+// @hydro-local _parse_wxh vh u64 session.hydro 2499 1 0 0 8 6
+// @loc session.hydro:2490
 align 4
 _parse_wxh:
 	do
@@ -17924,60 +17846,60 @@ _parse_wxh:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l5: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l5: u64), align 16
 			r_s1 := a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc session.hydro:2494
+			// @loc session.hydro:2491
 			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:2495
+			// @loc session.hydro:2492
 			r_s0 = 0
-			// @loc session.hydro:2496
-			.L535:
+			// @loc session.hydro:2493
+			.L536:
 			if r_s0 >=u r_s2 then
-				goto .L536
+				goto .L537
 			end
-			// @loc session.hydro:2497
+			// @loc session.hydro:2494
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 120 then
-				goto .L538
+				goto .L539
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 88 then
-				goto .L537
+				goto .L538
 			end
+			.L539:
+			goto .L537
 			.L538:
-			goto .L536
-			.L537:
-			// @loc session.hydro:2498
+			// @loc session.hydro:2495
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L535
-			.L536:
-			// @loc session.hydro:2500
+			goto .L536
+			.L537:
+			// @loc session.hydro:2497
 			if r_s0 == 0 then
-				goto .L540
+				goto .L541
 			end
 			t0 := r_s0
 			t0 += 1
 			if t0 <u r_s2 then
-				goto .L539
+				goto .L540
 			end
-			.L540:
+			.L541:
 			r0 = 0
-			goto .L534
-			.L539:
-			// @loc session.hydro:2501
+			goto .L535
+			.L540:
+			// @loc session.hydro:2498
 			a0 := r_s1
 			a1 := r_s0
 			invoke wb.parse_u64_hex_or_dec
 			mem64[stack + frame.l5] = r0
 			r_s3 := r1
-			// @loc session.hydro:2502
+			// @loc session.hydro:2499
 			t0 := r_s0
 			t0 += 1
 			t1 := r_s1
@@ -17990,69 +17912,69 @@ _parse_wxh:
 			invoke wb.parse_u64_hex_or_dec
 			r_s1 := r0
 			r_s0 := r1
-			// @loc session.hydro:2503
+			// @loc session.hydro:2500
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
-				goto .L542
+				goto .L543
 			end
 			if r_s1 == 0 then
-				goto .L542
+				goto .L543
 			end
 			if r_s3 == 0 then
-				goto .L542
+				goto .L543
 			end
 			if r_s0 == 0 then
-				goto .L542
+				goto .L543
 			end
 			t0 = 9999
 			if r_s3 >u t0 then
-				goto .L542
+				goto .L543
 			end
 			t0 = 9999
 			if r_s0 <=u t0 then
-				goto .L541
+				goto .L542
 			end
-			.L542:
+			.L543:
 			r0 = 0
-			goto .L534
-			.L541:
-			// @loc session.hydro:2504
-			t0:32 := r_s3:32
+			goto .L535
+			.L542:
+			// @loc session.hydro:2501
+			t0 := r_s3
 			mem32[r_s4] = t0
-			// @loc session.hydro:2505
+			// @loc session.hydro:2502
 			t0 = 0
 			t0 <<= 2
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
-			mem64[stack + frame.e0] = t0
-			t0:32 := r_s0:32
-			t1 = mem64[stack + frame.e0]
+			t1 := t0
+			t0 := r_s0
 			mem32[t1] = t0
-			// @loc session.hydro:2506
+			// @loc session.hydro:2503
 			r0 = 1
-			.L534:
+			.L535:
 		end
 		ret
 	end
 
-// @hydro-local _parse_cli_arg cf *CliFlags session.hydro 2509 1 0 0 8 7
-// @hydro-local _parse_cli_arg argc i64 session.hydro 2510 0 0 16 8 2
-// @hydro-local _parse_cli_arg argv *const*u8 session.hydro 2511 1 3 0 8 6
-// @hydro-local _parse_cli_arg ai i64 session.hydro 2512 0 0 24 8 2
-// @hydro-local _parse_cli_arg arg const*u8 session.hydro 2513 1 1 0 8 6
-// @hydro-local _parse_cli_arg alen u64 session.hydro 2514 1 2 0 8 6
-// @hydro-local _parse_cli_arg v const*u8 session.hydro 2517 1 4 0 8 6
-// @hydro-local _parse_cli_arg v const*u8 session.hydro 2521 1 4 0 8 6
-// @hydro-local _parse_cli_arg ok bool session.hydro 2522 1 4 0 1 6
-// @hydro-local _parse_cli_arg o u64 session.hydro 2522 0 0 32 8 2
-// @hydro-local _parse_cli_arg v const*u8 session.hydro 2540 1 4 0 8 6
-// @hydro-local _parse_cli_arg v const*u8 session.hydro 2544 1 4 0 8 6
-// @hydro-local _parse_cli_arg okd bool session.hydro 2545 0 0 40 1 2
-// @hydro-local _parse_cli_arg dv u64 session.hydro 2545 1 4 0 8 6
-// @hydro-local _parse_cli_arg v const*u8 session.hydro 2549 1 4 0 8 6
-// @hydro-local _parse_cli_arg okl bool session.hydro 2550 1 4 0 1 6
-// @hydro-local _parse_cli_arg lv u64 session.hydro 2550 0 0 48 8 2
-// @loc session.hydro:2509
+// @hydro-local _parse_cli_arg cf *CliFlags session.hydro 2506 1 1 0 8 7
+// @hydro-local _parse_cli_arg argc i64 session.hydro 2507 0 0 16 8 2
+// @hydro-local _parse_cli_arg argv *const*u8 session.hydro 2508 1 4 0 8 6
+// @hydro-local _parse_cli_arg ai i64 session.hydro 2509 1 0 0 8 6
+// @hydro-local _parse_cli_arg arg const*u8 session.hydro 2510 1 2 0 8 6
+// @hydro-local _parse_cli_arg alen u64 session.hydro 2511 1 3 0 8 6
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2514 0 0 24 8 2
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2518 0 0 32 8 2
+// @hydro-local _parse_cli_arg ok bool session.hydro 2519 0 0 40 1 2
+// @hydro-local _parse_cli_arg o u64 session.hydro 2519 0 0 48 8 2
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2533 0 0 56 8 2
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2538 0 0 64 8 2
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2542 0 0 72 8 2
+// @hydro-local _parse_cli_arg okd bool session.hydro 2543 0 0 80 1 2
+// @hydro-local _parse_cli_arg dv u64 session.hydro 2543 0 0 88 8 2
+// @hydro-local _parse_cli_arg v const*u8 session.hydro 2547 0 0 96 8 2
+// @hydro-local _parse_cli_arg okl bool session.hydro 2548 0 0 104 1 2
+// @hydro-local _parse_cli_arg lv u64 session.hydro 2548 0 0 112 8 2
+// @loc session.hydro:2506
 align 4
 _parse_cli_arg:
 	do
@@ -18060,262 +17982,261 @@ _parse_cli_arg:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l9: u64, l12: u64, l16: u64), align 16
-			r_s0 := a0
-			// @loc session.hydro:2510
-			t0 = mem64[r_s0]
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64), align 16
+			r_s1 := a0
+			// @loc session.hydro:2507
+			t0 = mem64[r_s1]
 			mem64[stack + frame.l1] = t0
+			// @loc session.hydro:2508
+			t0 = mem64[r_s1 + 8]
+			r_s4 := t0
+			// @loc session.hydro:2509
+			t0 = mem64[r_s1 + 16]
+			r_s0 := t0
+			// @loc session.hydro:2510
+			t0 = mem64[r_s4 + r_s0 * 8]
+			r_s2 := t0
 			// @loc session.hydro:2511
-			t0 = mem64[r_s0 + 8]
-			r_s3 := t0
-			// @loc session.hydro:2512
-			t0 = mem64[r_s0 + 16]
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2513
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s1 := t0
-			// @loc session.hydro:2514
-			a0 := r_s1
+			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
-			r_s2 := t0
-			// @loc session.hydro:2515
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16638
+			r_s3 := t0
+			// @loc session.hydro:2512
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16659
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L544
+				goto .L545
 			end
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L544
+				goto .L545
 			end
-			// @loc session.hydro:2516
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2513
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2517
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s4 := t0
-			// @loc session.hydro:2518
-			t0 := r_s4
+			r_s0 := t0
+			// @loc session.hydro:2514
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l6] = t0
+			// @loc session.hydro:2515
 			mem64[stack + frame.e0] = t0
-			a0 := r_s4
+			a0 = mem64[stack + frame.l6]
 			invoke wb.cstr_len
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke _parse_arch_name
 			t0:32 := r0:32
-			mem32[r_s0 + 200] = t0
-			goto .L545
-			.L544:
-			// @loc session.hydro:2519
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16676
+			mem32[r_s1 + 200] = t0
+			goto .L546
+			.L545:
+			// @loc session.hydro:2516
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16697
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L546
+				goto .L547
 			end
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L546
+				goto .L547
 			end
-			// @loc session.hydro:2520
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2517
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2521
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s4 := t0
-			// @loc session.hydro:2522
-			t0 := r_s4
+			r_s0 := t0
+			// @loc session.hydro:2518
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l7] = t0
+			// @loc session.hydro:2519
 			mem64[stack + frame.e0] = t0
-			a0 := r_s4
+			a0 = mem64[stack + frame.l7]
 			invoke wb.cstr_len
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke wb.parse_u64_hex_or_dec
-			r_s4 := r0
+			mem64[stack + frame.l8] = r0
 			mem64[stack + frame.l9] = r1
-			// @loc session.hydro:2523
-			if r_s4 ~= 0 then
+			// @loc session.hydro:2520
+			t0 = mem64[stack + frame.l8]
+			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l9]
-				mem64[r_s0 + 24] = t0
+				mem64[r_s1 + 24] = t0
 			end
-			goto .L547
-			.L546:
-			// @loc session.hydro:2524
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16723
+			goto .L548
+			.L547:
+			// @loc session.hydro:2521
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16744
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
+				goto .L550
+			end
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16753
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
 				goto .L549
 			end
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16732
+			.L550:
+			t0 := r_s0
+			t0 += 1
+			t1 = mem64[stack + frame.l1]
+			if t0 >=s t1 then
+				goto .L549
+			end
+			// @loc session.hydro:2522
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			// @loc session.hydro:2523
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[r_s1 + 32] = t0
+			goto .L551
+			.L549:
+			// @loc session.hydro:2524
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16782
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L548
+				goto .L552
 			end
-			.L549:
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L548
+				goto .L552
 			end
 			// @loc session.hydro:2525
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
+			r_s0 := t0
 			// @loc session.hydro:2526
-			t0 = mem64[r_s3 + t0 * 8]
-			mem64[r_s0 + 32] = t0
-			goto .L550
-			.L548:
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[r_s1 + 40] = t0
+			goto .L553
+			.L552:
 			// @loc session.hydro:2527
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16761
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
-				goto .L551
-			end
-			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			t1 = mem64[stack + frame.l1]
-			if t0 >=s t1 then
-				goto .L551
-			end
-			// @loc session.hydro:2528
-			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2529
-			t0 = mem64[r_s3 + t0 * 8]
-			mem64[r_s0 + 40] = t0
-			goto .L552
-			.L551:
-			// @loc session.hydro:2530
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16789
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16810
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
+				goto .L555
+			end
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16819
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
 				goto .L554
 			end
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16798
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
-				goto .L553
-			end
-			.L554:
-			t0 = mem64[stack + frame.l3]
+			.L555:
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L553
+				goto .L554
 			end
-			// @loc session.hydro:2531
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2528
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2532
-			t0 = mem64[r_s3 + t0 * 8]
-			mem64[r_s0 + 48] = t0
-			// @loc session.hydro:2533
+			r_s0 := t0
+			// @loc session.hydro:2529
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[r_s1 + 48] = t0
+			// @loc session.hydro:2530
 			t0 = 1
-			mem32[r_s0 + 228] = t0
-			goto .L555
-			.L553:
-			// @loc session.hydro:2534
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16831
+			mem32[r_s1 + 228] = t0
+			goto .L556
+			.L554:
+			// @loc session.hydro:2531
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16852
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L556
+				goto .L557
 			end
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L556
+				goto .L557
 			end
-			// @loc session.hydro:2535
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2532
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2536
-			t0 = mem64[r_s3 + t0 * 8]
-			mem64[r_s0 + 56] = t0
-			// @loc session.hydro:2537
-			t0 = mem64[r_s0 + 56]
-			a0 := t0
+			r_s0 := t0
+			// @loc session.hydro:2533
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l10] = t0
+			// @loc session.hydro:2534
+			mem64[r_s1 + 56] = t0
+			// @loc session.hydro:2535
+			a0 = mem64[stack + frame.l10]
 			invoke wb.cstr_len
 			t0 := r0
-			mem64[r_s0 + 64] = t0
-			goto .L557
-			.L556:
-			// @loc session.hydro:2538
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16867
+			mem64[r_s1 + 64] = t0
+			goto .L558
+			.L557:
+			// @loc session.hydro:2536
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16891
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L558
+				goto .L559
 			end
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L558
+				goto .L559
 			end
-			// @loc session.hydro:2539
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2537
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2540
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s4 := t0
-			// @loc session.hydro:2541
-			t0 := r_s4
+			r_s0 := t0
+			// @loc session.hydro:2538
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l11] = t0
+			// @loc session.hydro:2539
 			mem64[stack + frame.e0] = t0
-			a0 := r_s4
+			a0 = mem64[stack + frame.l11]
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_16897
+			addr @t0, _hstr_16921
 			a2 := t0
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
@@ -18323,395 +18244,395 @@ _parse_cli_arg:
 			t0 := r0
 			if t0 ~= 0 then
 				t0 = 1
-				mem32[r_s0 + 204] = t0
+				mem32[r_s1 + 204] = t0
 			end
-			goto .L559
-			.L558:
+			goto .L560
+			.L559:
+			// @loc session.hydro:2540
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16937
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
+				goto .L561
+			end
+			t0 := r_s0
+			t0 += 1
+			t1 = mem64[stack + frame.l1]
+			if t0 >=s t1 then
+				goto .L561
+			end
+			// @loc session.hydro:2541
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
 			// @loc session.hydro:2542
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16913
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
-				goto .L560
-			end
-			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			t1 = mem64[stack + frame.l1]
-			if t0 >=s t1 then
-				goto .L560
-			end
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l12] = t0
 			// @loc session.hydro:2543
-			t0 = mem64[stack + frame.l3]
-			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2544
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s4 := t0
-			// @loc session.hydro:2545
-			t0 := r_s4
 			mem64[stack + frame.e0] = t0
-			a0 := r_s4
+			a0 = mem64[stack + frame.l12]
 			invoke wb.cstr_len
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke wb.parse_u64_hex_or_dec
-			mem64[stack + frame.l12] = r0
-			r_s4 := r1
-			// @loc session.hydro:2546
-			t0 = mem64[stack + frame.l12]
+			mem64[stack + frame.l13] = r0
+			mem64[stack + frame.l14] = r1
+			// @loc session.hydro:2544
+			t0 = mem64[stack + frame.l13]
 			if t0 == 0 then
-				goto .L561
+				goto .L562
 			end
-			if r_s4 <=u 0 then
-				goto .L561
+			t0 = mem64[stack + frame.l14]
+			if t0 <=u 0 then
+				goto .L562
 			end
-			t0 := r_s4
-			mem64[r_s0 + 72] = t0
+			t0 = mem64[stack + frame.l14]
+			mem64[r_s1 + 72] = t0
+			.L562:
+			goto .L563
 			.L561:
-			goto .L562
-			.L560:
-			// @loc session.hydro:2547
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_16964
+			// @loc session.hydro:2545
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_16988
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L563
+				goto .L564
 			end
-			t0 = mem64[stack + frame.l3]
+			t0 := r_s0
 			t0 += 1
 			t1 = mem64[stack + frame.l1]
 			if t0 >=s t1 then
-				goto .L563
+				goto .L564
 			end
-			// @loc session.hydro:2548
-			t0 = mem64[stack + frame.l3]
+			// @loc session.hydro:2546
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:2549
-			t0 = mem64[r_s3 + t0 * 8]
-			r_s4 := t0
-			// @loc session.hydro:2550
-			t0 := r_s4
+			r_s0 := t0
+			// @loc session.hydro:2547
+			t0 = mem64[r_s4 + r_s0 * 8]
+			mem64[stack + frame.l15] = t0
+			// @loc session.hydro:2548
 			mem64[stack + frame.e0] = t0
-			a0 := r_s4
+			a0 = mem64[stack + frame.l15]
 			invoke wb.cstr_len
 			t0 := r0
 			a1 := t0
 			a0 = mem64[stack + frame.e0]
 			invoke wb.parse_u64_hex_or_dec
-			r_s4 := r0
-			mem64[stack + frame.l16] = r1
-			// @loc session.hydro:2551
-			if r_s4 ~= 0 then
-				t0 = mem64[stack + frame.l16]
-				mem64[r_s0 + 80] = t0
+			mem64[stack + frame.l16] = r0
+			mem64[stack + frame.l17] = r1
+			// @loc session.hydro:2549
+			t0 = mem64[stack + frame.l16]
+			if t0 ~= 0 then
+				t0 = mem64[stack + frame.l17]
+				mem64[r_s1 + 80] = t0
 			end
-			goto .L564
-			.L563:
-			// @loc session.hydro:2552
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_17011
+			goto .L565
+			.L564:
+			// @loc session.hydro:2550
+			a0 := r_s2
+			a1 := r_s3
+			addr @t0, _hstr_17035
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2553
-				t0 = mem32[r_s0 + 208]
+				// @loc session.hydro:2551
+				t0 = mem32[r_s1 + 208]
 				t0:32 |= 1
-				mem32[r_s0 + 208] = t0
+				mem32[r_s1 + 208] = t0
 			else
-				// @loc session.hydro:2554
-				a0 := r_s1
-				a1 := r_s2
-				addr @t0, _hstr_17029
+				// @loc session.hydro:2552
+				a0 := r_s2
+				a1 := r_s3
+				addr @t0, _hstr_17053
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:2555
-					t0 = mem32[r_s0 + 208]
+					// @loc session.hydro:2553
+					t0 = mem32[r_s1 + 208]
 					t1 = 2
 					t0:32 |= t1:32
-					mem32[r_s0 + 208] = t0
+					mem32[r_s1 + 208] = t0
 				else
-					// @loc session.hydro:2556
-					a0 := r_s1
-					a1 := r_s2
-					addr @t0, _hstr_17047
+					// @loc session.hydro:2554
+					a0 := r_s2
+					a1 := r_s3
+					addr @t0, _hstr_17071
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:2557
-						t0 = mem64[stack + frame.l3]
+						// @loc session.hydro:2555
+						t0 := r_s0
 						t0 += 1
 						t1 = mem64[stack + frame.l1]
 						if t0 >=s t1 then
 							r0 = 0
-							goto .L543
+							goto .L544
 						end
-						// @loc session.hydro:2558
-						t0 = mem64[stack + frame.l3]
-						t0 += 1
-						mem64[stack + frame.l3] = t0
-						// @loc session.hydro:2559
-						t0 = mem64[r_s3 + t0 * 8]
-						a0 := t0
+						// @loc session.hydro:2556
 						t0 := r_s0
+						t0 += 1
+						r_s0 := t0
+						// @loc session.hydro:2557
+						t0 = mem64[r_s4 + r_s0 * 8]
+						a0 := t0
+						t0 := r_s1
 						t0 += 216
 						a1 := t0
-						t0 := r_s0
+						t0 := r_s1
 						t0 += 220
 						a2 := t0
 						invoke _parse_wxh
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L565
+							goto .L566
 						end
 						r0 = 0
-						goto .L543
-						.L565:
-						// @loc session.hydro:2560
+						goto .L544
+						.L566:
+						// @loc session.hydro:2558
 						t0 = 1
-						mem32[r_s0 + 212] = t0
+						mem32[r_s1 + 212] = t0
 					else
-						// @loc session.hydro:2561
-						a0 := r_s1
-						a1 := r_s2
-						addr @t0, _hstr_17092
+						// @loc session.hydro:2559
+						a0 := r_s2
+						a1 := r_s3
+						addr @t0, _hstr_17116
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 == 0 then
-							goto .L566
+							goto .L567
 						end
-						t0 = mem64[stack + frame.l3]
+						t0 := r_s0
 						t0 += 1
 						t1 = mem64[stack + frame.l1]
 						if t0 >=s t1 then
-							goto .L566
+							goto .L567
 						end
-						// @loc session.hydro:2562
-						t0 = mem64[stack + frame.l3]
+						// @loc session.hydro:2560
+						t0 := r_s0
 						t0 += 1
-						mem64[stack + frame.l3] = t0
-						// @loc session.hydro:2563
-						t0 = mem64[r_s3 + t0 * 8]
-						mem64[r_s0 + 88] = t0
-						goto .L567
-						.L566:
-						// @loc session.hydro:2564
-						a0 := r_s1
-						a1 := r_s2
-						addr @t0, _hstr_17120
+						r_s0 := t0
+						// @loc session.hydro:2561
+						t0 = mem64[r_s4 + r_s0 * 8]
+						mem64[r_s1 + 88] = t0
+						goto .L568
+						.L567:
+						// @loc session.hydro:2562
+						a0 := r_s2
+						a1 := r_s3
+						addr @t0, _hstr_17144
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:2565
+							// @loc session.hydro:2563
 							t0 = 1
-							mem32[r_s0 + 224] = t0
+							mem32[r_s1 + 224] = t0
 						else
+							// @loc session.hydro:2564
+							a0 := r_s2
+							a1 := r_s3
+							addr @t0, _hstr_17159
+							a2 := t0
+							invoke wb.span_eq_cstr
+							t0 := r0
+							if t0 == 0 then
+								goto .L569
+							end
+							t0 := r_s0
+							t0 += 1
+							t1 = mem64[stack + frame.l1]
+							if t0 >=s t1 then
+								goto .L569
+							end
+							// @loc session.hydro:2565
+							t0 := r_s0
+							t0 += 1
+							r_s0 := t0
 							// @loc session.hydro:2566
-							a0 := r_s1
-							a1 := r_s2
-							addr @t0, _hstr_17135
-							a2 := t0
-							invoke wb.span_eq_cstr
-							t0 := r0
-							if t0 == 0 then
-								goto .L568
-							end
-							t0 = mem64[stack + frame.l3]
-							t0 += 1
-							t1 = mem64[stack + frame.l1]
-							if t0 >=s t1 then
-								goto .L568
-							end
+							t0 = mem64[r_s4 + r_s0 * 8]
+							mem64[r_s1 + 96] = t0
+							goto .L570
+							.L569:
 							// @loc session.hydro:2567
-							t0 = mem64[stack + frame.l3]
+							a0 := r_s2
+							a1 := r_s3
+							addr @t0, _hstr_17187
+							a2 := t0
+							invoke wb.span_eq_cstr
+							t0 := r0
+							if t0 == 0 then
+								goto .L571
+							end
+							t0 := r_s0
 							t0 += 1
-							mem64[stack + frame.l3] = t0
+							t1 = mem64[stack + frame.l1]
+							if t0 >=s t1 then
+								goto .L571
+							end
 							// @loc session.hydro:2568
-							t0 = mem64[r_s3 + t0 * 8]
-							mem64[r_s0 + 96] = t0
-							goto .L569
-							.L568:
+							t0 := r_s0
+							t0 += 1
+							r_s0 := t0
 							// @loc session.hydro:2569
-							a0 := r_s1
-							a1 := r_s2
-							addr @t0, _hstr_17163
-							a2 := t0
-							invoke wb.span_eq_cstr
-							t0 := r0
-							if t0 == 0 then
-								goto .L570
-							end
-							t0 = mem64[stack + frame.l3]
-							t0 += 1
-							t1 = mem64[stack + frame.l1]
-							if t0 >=s t1 then
-								goto .L570
-							end
+							t0 = mem64[r_s4 + r_s0 * 8]
+							mem64[r_s1 + 104] = t0
+							goto .L572
+							.L571:
 							// @loc session.hydro:2570
-							t0 = mem64[stack + frame.l3]
+							a0 := r_s2
+							a1 := r_s3
+							addr @t0, _hstr_17215
+							a2 := t0
+							invoke wb.span_eq_cstr
+							t0 := r0
+							if t0 == 0 then
+								goto .L573
+							end
+							t0 := r_s0
 							t0 += 1
-							mem64[stack + frame.l3] = t0
+							t1 = mem64[stack + frame.l1]
+							if t0 >=s t1 then
+								goto .L573
+							end
 							// @loc session.hydro:2571
-							t0 = mem64[r_s3 + t0 * 8]
-							mem64[r_s0 + 104] = t0
-							goto .L571
-							.L570:
+							t0 := r_s0
+							t0 += 1
+							r_s0 := t0
 							// @loc session.hydro:2572
-							a0 := r_s1
-							a1 := r_s2
-							addr @t0, _hstr_17191
-							a2 := t0
-							invoke wb.span_eq_cstr
-							t0 := r0
-							if t0 == 0 then
-								goto .L572
-							end
-							t0 = mem64[stack + frame.l3]
-							t0 += 1
-							t1 = mem64[stack + frame.l1]
-							if t0 >=s t1 then
-								goto .L572
-							end
+							t0 = mem64[r_s4 + r_s0 * 8]
+							mem64[r_s1 + 112] = t0
+							goto .L574
+							.L573:
 							// @loc session.hydro:2573
-							t0 = mem64[stack + frame.l3]
-							t0 += 1
-							mem64[stack + frame.l3] = t0
-							// @loc session.hydro:2574
-							t0 = mem64[r_s3 + t0 * 8]
-							mem64[r_s0 + 112] = t0
-							goto .L573
-							.L572:
-							// @loc session.hydro:2575
-							a0 := r_s1
-							a1 := r_s2
-							addr @t0, _hstr_17219
+							a0 := r_s2
+							a1 := r_s3
+							addr @t0, _hstr_17243
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 == 0 then
-								goto .L574
+								goto .L575
 							end
-							t0 = mem64[stack + frame.l3]
+							t0 := r_s0
 							t0 += 1
 							t1 = mem64[stack + frame.l1]
 							if t0 >=s t1 then
-								goto .L574
+								goto .L575
 							end
-							// @loc session.hydro:2576
-							t0 = mem64[stack + frame.l3]
+							// @loc session.hydro:2574
+							t0 := r_s0
 							t0 += 1
-							mem64[stack + frame.l3] = t0
-							// @loc session.hydro:2577
-							t0 = mem64[r_s3 + t0 * 8]
-							mem64[r_s0 + 120] = t0
-							goto .L575
-							.L574:
-							// @loc session.hydro:2578
-							a0 := r_s1
-							a1 := r_s2
-							addr @t0, _hstr_17247
+							r_s0 := t0
+							// @loc session.hydro:2575
+							t0 = mem64[r_s4 + r_s0 * 8]
+							mem64[r_s1 + 120] = t0
+							goto .L576
+							.L575:
+							// @loc session.hydro:2576
+							a0 := r_s2
+							a1 := r_s3
+							addr @t0, _hstr_17271
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:2579
-								t0 = mem64[stack + frame.l3]
+								// @loc session.hydro:2577
+								t0 := r_s0
 								t0 += 1
 								t1 = mem64[stack + frame.l1]
 								if t0 >=s t1 then
-									// @loc session.hydro:2580
-									addr @t0, _hstr_17261
-									mem64[r_s0 + 240] = t0
-									// @loc session.hydro:2581
+									// @loc session.hydro:2578
+									addr @t0, _hstr_17285
+									mem64[r_s1 + 240] = t0
+									// @loc session.hydro:2579
 									r0 = 0
-									goto .L543
+									goto .L544
 								end
-								// @loc session.hydro:2583
-								t0 = mem64[stack + frame.l3]
+								// @loc session.hydro:2581
+								t0 := r_s0
 								t0 += 1
-								mem64[stack + frame.l3] = t0
-								// @loc session.hydro:2584
-								t0 = mem64[r_s3 + t0 * 8]
-								mem64[r_s0 + 232] = t0
+								r_s0 := t0
+								// @loc session.hydro:2582
+								t0 = mem64[r_s4 + r_s0 * 8]
+								mem64[r_s1 + 232] = t0
 							else
-								// @loc session.hydro:2585
-								a0 := r_s1
-								a1 := r_s2
-								addr @t0, _hstr_17285
+								// @loc session.hydro:2583
+								a0 := r_s2
+								a1 := r_s3
+								addr @t0, _hstr_17309
 								a2 := t0
 								invoke wb.span_eq_cstr
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc session.hydro:2586
+									// @loc session.hydro:2584
 									t0 = 1
-									mem32[r_s0 + 248] = t0
+									mem32[r_s1 + 248] = t0
 								else
-									// @loc session.hydro:2587
-									t0 = mem64[r_s0 + 192]
+									// @loc session.hydro:2585
+									t0 = mem64[r_s1 + 192]
 									if t0 <u 8 then
-										// @loc session.hydro:2588
-										t0 := r_s0
+										// @loc session.hydro:2586
+										t0 := r_s1
 										t0 += 128
 										mem64[stack + frame.e0] = t0
-										t0 = mem64[r_s0 + 192]
+										t0 = mem64[r_s1 + 192]
 										t0 <<= 3
 										t1 = mem64[stack + frame.e0]
 										t0 += t1
 										t1 := t0
-										t0 := r_s1
+										t0 := r_s2
 										mem64[t1] = t0
-										// @loc session.hydro:2589
-										t0 = mem64[r_s0 + 192]
+										// @loc session.hydro:2587
+										t0 = mem64[r_s1 + 192]
 										t0 += 1
-										mem64[r_s0 + 192] = t0
+										mem64[r_s1 + 192] = t0
 									end
 								end
 							end
-							.L575:
-							.L573:
-							.L571:
-							.L569:
+							.L576:
+							.L574:
+							.L572:
+							.L570:
 						end
-						.L567:
+						.L568:
 					end
 				end
 			end
-			.L564:
-			.L562:
-			.L559:
-			.L557:
-			.L555:
-			.L552:
-			.L550:
-			.L547:
-			.L545:
-			// @loc session.hydro:2591
-			t0 = mem64[stack + frame.l3]
+			.L565:
+			.L563:
+			.L560:
+			.L558:
+			.L556:
+			.L553:
+			.L551:
+			.L548:
+			.L546:
+			// @loc session.hydro:2589
+			t0 := r_s0
 			t0 += 1
-			mem64[r_s0 + 16] = t0
-			// @loc session.hydro:2592
+			mem64[r_s1 + 16] = t0
+			// @loc session.hydro:2590
 			r0 = 1
-			.L543:
+			.L544:
 		end
 		ret
 	end
 
-// @hydro-local _parse_cli_flags cf *CliFlags session.hydro 2595 1 0 0 8 7
-// @loc session.hydro:2595
+// @hydro-local _parse_cli_flags cf *CliFlags session.hydro 2593 1 0 0 8 7
+// @loc session.hydro:2593
 align 4
 _parse_cli_flags:
 	do
@@ -18721,43 +18642,43 @@ _parse_cli_flags:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc session.hydro:2596
+			// @loc session.hydro:2594
 			t0 = 2
 			mem64[r_s0 + 16] = t0
-			// @loc session.hydro:2597
-			.L577:
+			// @loc session.hydro:2595
+			.L578:
 			t0 = mem64[r_s0 + 16]
 			t1 = mem64[r_s0]
 			if t0 >=s t1 then
-				goto .L578
+				goto .L579
 			end
-			// @loc session.hydro:2598
+			// @loc session.hydro:2596
 			a0 := r_s0
 			invoke _parse_cli_arg
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L579
+				goto .L580
 			end
 			r0 = 0
-			goto .L576
-			.L579:
 			goto .L577
-			.L578:
-			// @loc session.hydro:2600
+			.L580:
+			goto .L578
+			.L579:
+			// @loc session.hydro:2598
 			r0 = 1
-			.L576:
+			.L577:
 		end
 		ret
 	end
 
-// @hydro-local _cli_correlate sl *SlotRec session.hydro 2603 1 1 0 8 7
-// @hydro-local _cli_correlate cf const*CliFlags session.hydro 2603 1 0 0 8 7
-// @hydro-local _cli_correlate out *wb.DynBuf session.hydro 2603 1 3 0 8 7
-// @hydro-local _cli_correlate tpath const*u8 session.hydro 2605 1 2 0 8 6
-// @hydro-local _cli_correlate t_addr i64 session.hydro 2607 0 0 16 8 2
-// @hydro-local _cli_correlate t_len u64 session.hydro 2607 1 2 0 8 6
-// @hydro-local _cli_correlate ok bool session.hydro 2609 1 4 0 1 6
-// @loc session.hydro:2603
+// @hydro-local _cli_correlate sl *SlotRec session.hydro 2601 1 1 0 8 7
+// @hydro-local _cli_correlate cf const*CliFlags session.hydro 2601 1 0 0 8 7
+// @hydro-local _cli_correlate out *wb.DynBuf session.hydro 2601 1 4 0 8 7
+// @hydro-local _cli_correlate tpath const*u8 session.hydro 2603 1 2 0 8 6
+// @hydro-local _cli_correlate t_addr i64 session.hydro 2605 1 2 0 8 6
+// @hydro-local _cli_correlate t_len u64 session.hydro 2605 1 3 0 8 6
+// @hydro-local _cli_correlate ok bool session.hydro 2607 0 0 16 1 2
+// @loc session.hydro:2601
 align 4
 _cli_correlate:
 	do
@@ -18765,75 +18686,74 @@ _cli_correlate:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
-			r_s3 := a2
-			// @loc session.hydro:2604
+			r_s4 := a2
+			// @loc session.hydro:2602
 			t0 = mem64[r_s0 + 192]
 			if t0 <u 2 then
 				r0 = 2
-				goto .L580
+				goto .L581
 			end
-			// @loc session.hydro:2605
+			// @loc session.hydro:2603
 			t0 := r_s0
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s2 := t0
-			// @loc session.hydro:2606
+			// @loc session.hydro:2604
 			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L583
+				goto .L584
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L582
+				goto .L583
 			end
-			.L583:
+			.L584:
 			t0 = 1
-			goto .L581
-			.L582:
+			goto .L582
+			.L583:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L584
+				goto .L585
 			end
 			t0 = mem8[r_s2]
 			if t0 ~= 45 then
-				goto .L584
+				goto .L585
 			end
 			t0 = 1
-			goto .L581
-			.L584:
+			goto .L582
+			.L585:
 			t0 = 0
-			.L581:
+			.L582:
 			if t0 ~= 0 then
 				r0 = 2
-				goto .L580
+				goto .L581
 			end
-			// @loc session.hydro:2607
+			// @loc session.hydro:2605
 			a0 := r_s2
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l4] = r0
-			r_s2 := r1
-			// @loc session.hydro:2608
-			t0 = mem64[stack + frame.l4]
-			if t0 <=s 0 then
+			r_s2 := r0
+			r_s3 := r1
+			// @loc session.hydro:2606
+			if r_s2 <=s 0 then
+				goto .L587
+			end
+			if r_s3 ~= 0 then
 				goto .L586
 			end
-			if r_s2 ~= 0 then
-				goto .L585
-			end
-			.L586:
+			.L587:
 			r0 = 1
-			goto .L580
-			.L585:
-			// @loc session.hydro:2609
+			goto .L581
+			.L586:
+			// @loc session.hydro:2607
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -18843,9 +18763,9 @@ _cli_correlate:
 			t0 := r_s1
 			t0 += 760
 			a2 := t0
-			t0 = mem64[stack + frame.l4]
-			a3 := t0
 			t0 := r_s2
+			a3 := t0
+			t0 := r_s3
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -18864,22 +18784,23 @@ _cli_correlate:
 			end
 			invoke corr.corr_ingest_ktr
 			t0 := r0
-			r_s4 := t0
-			// @loc session.hydro:2610
-			t0 = mem64[stack + frame.l4]
-			a0 := t0
+			mem64[stack + frame.l6] = t0
+			// @loc session.hydro:2608
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:2611
-			if r_s4 ~= 0 then
-				goto .L587
+			// @loc session.hydro:2609
+			t0 = mem64[stack + frame.l6]
+			if t0 ~= 0 then
+				goto .L588
 			end
 			r0 = 1
-			goto .L580
-			.L587:
-			// @loc session.hydro:2612
+			goto .L581
+			.L588:
+			// @loc session.hydro:2610
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -18891,7 +18812,7 @@ _cli_correlate:
 			a2 := t0
 			t0 = mem64[r_s0 + 80]
 			a3 := t0
-			t0 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -18902,34 +18823,34 @@ _cli_correlate:
 			invoke corr.emit_correlate_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L588
+				goto .L589
 			end
 			r0 = 1
-			goto .L580
-			.L588:
-			// @loc session.hydro:2613
-			a0 := r_s3
+			goto .L581
+			.L589:
+			// @loc session.hydro:2611
+			a0 := r_s4
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2614
+			// @loc session.hydro:2612
 			t0 = mem32[r_s0 + 208]
 			t0:32 &= 1
 			if t0 == 0 then
-				goto .L589
+				goto .L590
 			end
 			t0 = mem64[r_s0 + 48]
 			if t0 == 0 then
-				goto .L589
+				goto .L590
 			end
 			t0 = mem64[r_s0 + 48]
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L589
+				goto .L590
 			end
-			// @loc session.hydro:2615
+			// @loc session.hydro:2613
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 48]
@@ -18939,32 +18860,32 @@ _cli_correlate:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L594
+				goto .L595
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L593
+				goto .L594
 			end
-			.L594:
+			.L595:
 			t0 = 1
-			goto .L592
-			.L593:
+			goto .L593
+			.L594:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L595
+				goto .L596
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L595
+				goto .L596
 			end
 			t0 = 1
-			goto .L592
-			.L595:
+			goto .L593
+			.L596:
 			t0 = 0
-			.L592:
+			.L593:
 			if t0 ~= 0 then
-				goto .L591
+				goto .L592
 			end
 			t0 := r_s1
 			t0 += 48
@@ -18974,49 +18895,49 @@ _cli_correlate:
 			invoke proj.proj_save_notes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L590
+				goto .L591
 			end
-			.L591:
-			// @loc session.hydro:2616
+			.L592:
+			// @loc session.hydro:2614
 			r0 = 1
-			goto .L580
+			goto .L581
+			.L591:
 			.L590:
-			.L589:
-			// @loc session.hydro:2619
+			// @loc session.hydro:2617
 			r0 = 0
-			.L580:
+			.L581:
 		end
 		ret
 	end
 
-// @hydro-local _cli_patch sl *SlotRec session.hydro 2622 1 0 0 8 7
-// @hydro-local _cli_patch cf const*CliFlags session.hydro 2622 1 1 0 8 7
-// @hydro-local _cli_patch out *wb.DynBuf session.hydro 2622 0 0 32 8 3
-// @hydro-local _cli_patch kind const*u8 session.hydro 2624 1 3 0 8 6
-// @hydro-local _cli_patch klen u64 session.hydro 2625 0 0 40 8 2
-// @hydro-local _cli_patch targ const*u8 session.hydro 2626 1 4 0 8 6
-// @hydro-local _cli_patch arg3 const*u8 session.hydro 2627 1 2 0 8 6
-// @hydro-local _cli_patch vok bool session.hydro 2628 1 4 0 1 6
-// @hydro-local _cli_patch va u64 session.hydro 2628 0 0 48 8 2
-// @hydro-local _cli_patch pok bool session.hydro 2631 1 4 0 1 6
-// @hydro-local _cli_patch hbuf wb.DynBuf session.hydro 2632 0 0 144 24 2
-// @hydro-local _cli_patch okp bool session.hydro 2637 0 0 56 1 2
-// @hydro-local _cli_patch nlen u64 session.hydro 2637 0 0 64 8 2
-// @hydro-local _cli_patch ok1 bool session.hydro 2639 0 0 72 1 2
-// @hydro-local _cli_patch _e1 u32 session.hydro 2639 0 0 80 4 2
-// @hydro-local _cli_patch ok2 bool session.hydro 2643 0 0 88 1 2
-// @hydro-local _cli_patch _e2 u32 session.hydro 2643 0 0 96 4 2
-// @hydro-local _cli_patch tok bool session.hydro 2646 0 0 104 1 2
-// @hydro-local _cli_patch tva u64 session.hydro 2646 0 0 112 8 2
-// @hydro-local _cli_patch ok3 bool session.hydro 2648 0 0 120 1 2
-// @hydro-local _cli_patch _e3 u32 session.hydro 2648 0 0 128 4 2
-// @hydro-local _cli_patch ok4 bool session.hydro 2652 1 2 0 1 6
-// @hydro-local _cli_patch _e4 u32 session.hydro 2652 0 0 136 4 2
-// @hydro-local _cli_patch dok bool session.hydro 2665 1 1 0 1 6
-// @hydro-local _cli_patch dva u64 session.hydro 2665 1 2 0 8 6
-// @hydro-local _cli_patch fok bool session.hydro 2667 1 1 0 1 6
-// @hydro-local _cli_patch fidx u64 session.hydro 2667 1 2 0 8 6
-// @loc session.hydro:2622
+// @hydro-local _cli_patch sl *SlotRec session.hydro 2620 1 0 0 8 7
+// @hydro-local _cli_patch cf const*CliFlags session.hydro 2620 1 1 0 8 7
+// @hydro-local _cli_patch out *wb.DynBuf session.hydro 2620 0 0 32 8 3
+// @hydro-local _cli_patch kind const*u8 session.hydro 2622 1 3 0 8 6
+// @hydro-local _cli_patch klen u64 session.hydro 2623 0 0 40 8 2
+// @hydro-local _cli_patch targ const*u8 session.hydro 2624 1 4 0 8 6
+// @hydro-local _cli_patch arg3 const*u8 session.hydro 2625 1 2 0 8 6
+// @hydro-local _cli_patch vok bool session.hydro 2626 1 4 0 1 6
+// @hydro-local _cli_patch va u64 session.hydro 2626 0 0 48 8 2
+// @hydro-local _cli_patch pok bool session.hydro 2629 1 4 0 1 6
+// @hydro-local _cli_patch hbuf wb.DynBuf session.hydro 2630 0 0 144 24 2
+// @hydro-local _cli_patch okp bool session.hydro 2635 0 0 56 1 2
+// @hydro-local _cli_patch nlen u64 session.hydro 2635 0 0 64 8 2
+// @hydro-local _cli_patch ok1 bool session.hydro 2637 0 0 72 1 2
+// @hydro-local _cli_patch _e1 u32 session.hydro 2637 0 0 80 4 2
+// @hydro-local _cli_patch ok2 bool session.hydro 2641 0 0 88 1 2
+// @hydro-local _cli_patch _e2 u32 session.hydro 2641 0 0 96 4 2
+// @hydro-local _cli_patch tok bool session.hydro 2644 0 0 104 1 2
+// @hydro-local _cli_patch tva u64 session.hydro 2644 0 0 112 8 2
+// @hydro-local _cli_patch ok3 bool session.hydro 2646 0 0 120 1 2
+// @hydro-local _cli_patch _e3 u32 session.hydro 2646 0 0 128 4 2
+// @hydro-local _cli_patch ok4 bool session.hydro 2650 1 2 0 1 6
+// @hydro-local _cli_patch _e4 u32 session.hydro 2650 0 0 136 4 2
+// @hydro-local _cli_patch dok bool session.hydro 2663 1 1 0 1 6
+// @hydro-local _cli_patch dva u64 session.hydro 2663 1 2 0 8 6
+// @hydro-local _cli_patch fok bool session.hydro 2665 1 1 0 1 6
+// @hydro-local _cli_patch fidx u64 session.hydro 2665 1 2 0 8 6
+// @loc session.hydro:2620
 align 4
 _cli_patch:
 	do
@@ -19028,33 +18949,33 @@ _cli_patch:
 			r_s0 := a0
 			r_s1 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc session.hydro:2623
+			// @loc session.hydro:2621
 			t0 = mem64[r_s1 + 192]
 			if t0 <u 4 then
 				r0 = 2
-				goto .L596
+				goto .L597
 			end
-			// @loc session.hydro:2624
+			// @loc session.hydro:2622
 			t0 := r_s1
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s3 := t0
-			// @loc session.hydro:2625
+			// @loc session.hydro:2623
 			a0 := r_s3
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l4] = t0
-			// @loc session.hydro:2626
+			// @loc session.hydro:2624
 			t0 := r_s1
 			t0 += 128
 			t0 = mem64[t0 + 16]
 			r_s4 := t0
-			// @loc session.hydro:2627
+			// @loc session.hydro:2625
 			t0 := r_s1
 			t0 += 128
 			t0 = mem64[t0 + 24]
 			r_s2 := t0
-			// @loc session.hydro:2628
+			// @loc session.hydro:2626
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
@@ -19068,36 +18989,36 @@ _cli_patch:
 			invoke _resolve_target
 			r_s4 := r0
 			mem64[stack + frame.l8] = r1
-			// @loc session.hydro:2629
+			// @loc session.hydro:2627
 			if r_s4 ~= 0 then
-				goto .L597
+				goto .L598
 			end
 			r0 = 1
-			goto .L596
-			.L597:
-			// @loc session.hydro:2631
+			goto .L597
+			.L598:
+			// @loc session.hydro:2629
 			r_s4 = 0
-			// @loc session.hydro:2632
-			// @loc session.hydro:2633
+			// @loc session.hydro:2630
+			// @loc session.hydro:2631
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L598
+				goto .L599
 			end
 			r0 = 1
-			goto .L596
-			.L598:
-			// @loc session.hydro:2636
+			goto .L597
+			.L599:
+			// @loc session.hydro:2634
 			a0 := r_s3
 			a1 = mem64[stack + frame.l4]
-			addr @t0, _hstr_17619
+			addr @t0, _hstr_17643
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2637
+				// @loc session.hydro:2635
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				a0 := r_s2
@@ -19108,26 +19029,26 @@ _cli_patch:
 				invoke wb.parse_u64_hex_or_dec
 				mem64[stack + frame.l11] = r0
 				mem64[stack + frame.l12] = r1
-				// @loc session.hydro:2638
+				// @loc session.hydro:2636
 				t0 = mem64[stack + frame.l11]
 				if t0 == 0 then
-					goto .L600
+					goto .L601
 				end
 				t0 = mem64[stack + frame.l12]
 				if t0 ~= 0 then
-					goto .L599
+					goto .L600
 				end
-				.L600:
+				.L601:
 				r0 = 2
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L599:
-				// @loc session.hydro:2639
+				goto .L597
+				.L600:
+				// @loc session.hydro:2637
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -19150,18 +19071,18 @@ _cli_patch:
 				mem64[stack + frame.l13] = r0
 				t0:32 := r1:32
 				mem64[stack + frame.l14] = t0
-				// @loc session.hydro:2640
+				// @loc session.hydro:2638
 				r_s4 = mem64[stack + frame.l13]
 			else
-				// @loc session.hydro:2641
+				// @loc session.hydro:2639
 				a0 := r_s3
 				a1 = mem64[stack + frame.l4]
-				addr @t0, _hstr_17673
+				addr @t0, _hstr_17697
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:2642
+					// @loc session.hydro:2640
 					t0 := r_s2
 					mem64[stack + frame.e0] = t0
 					a0 := r_s2
@@ -19175,18 +19096,18 @@ _cli_patch:
 					invoke rw.rw_parse_hex
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L601
+						goto .L602
 					end
 					r0 = 2
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:2634
+					// @loc session.hydro:2632
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L596
-					.L601:
-					// @loc session.hydro:2643
+					goto .L597
+					.L602:
+					// @loc session.hydro:2641
 					t0 := r_s0
 					t0 += 48
 					a0 := t0
@@ -19219,18 +19140,18 @@ _cli_patch:
 					mem64[stack + frame.l15] = r0
 					t0:32 := r1:32
 					mem64[stack + frame.l16] = t0
-					// @loc session.hydro:2644
+					// @loc session.hydro:2642
 					r_s4 = mem64[stack + frame.l15]
 				else
-					// @loc session.hydro:2645
+					// @loc session.hydro:2643
 					a0 := r_s3
 					a1 = mem64[stack + frame.l4]
-					addr @t0, _hstr_17726
+					addr @t0, _hstr_17750
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:2646
+						// @loc session.hydro:2644
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
 						t0 := r_s2
@@ -19244,21 +19165,21 @@ _cli_patch:
 						invoke _resolve_target
 						mem64[stack + frame.l17] = r0
 						mem64[stack + frame.l18] = r1
-						// @loc session.hydro:2647
+						// @loc session.hydro:2645
 						t0 = mem64[stack + frame.l17]
 						if t0 ~= 0 then
-							goto .L602
+							goto .L603
 						end
 						r0 = 1
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:2634
+						// @loc session.hydro:2632
 						addr_stack @t0, frame.l10
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L596
-						.L602:
-						// @loc session.hydro:2648
+						goto .L597
+						.L603:
+						// @loc session.hydro:2646
 						t0 := r_s0
 						t0 += 48
 						a0 := t0
@@ -19289,18 +19210,18 @@ _cli_patch:
 						mem64[stack + frame.l19] = r0
 						t0:32 := r1:32
 						mem64[stack + frame.l20] = t0
-						// @loc session.hydro:2649
+						// @loc session.hydro:2647
 						r_s4 = mem64[stack + frame.l19]
 					else
-						// @loc session.hydro:2650
+						// @loc session.hydro:2648
 						a0 := r_s3
 						a1 = mem64[stack + frame.l4]
-						addr @t0, _hstr_17777
+						addr @t0, _hstr_17801
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:2651
+							// @loc session.hydro:2649
 							t0 := r_s2
 							mem64[stack + frame.e0] = t0
 							a0 := r_s2
@@ -19314,18 +19235,18 @@ _cli_patch:
 							invoke rw.rw_parse_hex
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L603
+								goto .L604
 							end
 							r0 = 2
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:2634
+							// @loc session.hydro:2632
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L596
-							.L603:
-							// @loc session.hydro:2652
+							goto .L597
+							.L604:
+							// @loc session.hydro:2650
 							t0 := r_s0
 							t0 += 48
 							a0 := t0
@@ -19358,39 +19279,39 @@ _cli_patch:
 							r_s2 := r0
 							t0:32 := r1:32
 							mem64[stack + frame.l22] = t0
-							// @loc session.hydro:2653
+							// @loc session.hydro:2651
 							r_s4 := r_s2
 						else
-							// @loc session.hydro:2655
+							// @loc session.hydro:2653
 							r0 = 2
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:2634
+							// @loc session.hydro:2632
 							addr_stack @t0, frame.l10
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L596
+							goto .L597
 						end
 					end
 				end
 			end
-			// @loc session.hydro:2657
+			// @loc session.hydro:2655
 			if r_s4 ~= 0 then
-				goto .L604
+				goto .L605
 			end
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2634
+			// @loc session.hydro:2632
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L596
-			.L604:
-			// @loc session.hydro:2659
+			goto .L597
+			.L605:
+			// @loc session.hydro:2657
 			t0 = mem64[r_s1 + 96]
 			if t0 ~= 0 then
-				// @loc session.hydro:2660
+				// @loc session.hydro:2658
 				t0 = mem64[r_s1 + 96]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 96]
@@ -19400,41 +19321,41 @@ _cli_patch:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L607
+					goto .L608
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L606
+					goto .L607
 				end
-				.L607:
+				.L608:
 				t0 = 1
-				goto .L605
-				.L606:
+				goto .L606
+				.L607:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L608
+					goto .L609
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L608
+					goto .L609
 				end
 				t0 = 1
-				goto .L605
-				.L608:
+				goto .L606
+				.L609:
 				t0 = 0
-				.L605:
+				.L606:
 				if t0 ~= 0 then
 					r0 = 2
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:2634
+					// @loc session.hydro:2632
 					addr_stack @t0, frame.l10
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L596
+					goto .L597
 				end
-				// @loc session.hydro:2661
+				// @loc session.hydro:2659
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -19446,22 +19367,22 @@ _cli_patch:
 				invoke rw.rw_commit
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L609
+					goto .L610
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L609:
+				goto .L597
+				.L610:
 			end
-			// @loc session.hydro:2664
+			// @loc session.hydro:2662
 			t0 = mem64[r_s1 + 104]
 			if t0 ~= 0 then
-				// @loc session.hydro:2665
+				// @loc session.hydro:2663
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 104]
@@ -19476,20 +19397,20 @@ _cli_patch:
 				invoke _resolve_target
 				r_s1 := r0
 				r_s2 := r1
-				// @loc session.hydro:2666
+				// @loc session.hydro:2664
 				if r_s1 ~= 0 then
-					goto .L610
+					goto .L611
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L610:
-				// @loc session.hydro:2667
+				goto .L597
+				.L611:
+				// @loc session.hydro:2665
 				t0 := r_s0
 				t0 += 552
 				a0 := t0
@@ -19497,20 +19418,20 @@ _cli_patch:
 				invoke anal.anal_find_func_va
 				r_s1 := r0
 				r_s2 := r1
-				// @loc session.hydro:2668
+				// @loc session.hydro:2666
 				if r_s1 ~= 0 then
-					goto .L611
+					goto .L612
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L611:
-				// @loc session.hydro:2669
+				goto .L597
+				.L612:
+				// @loc session.hydro:2667
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -19532,18 +19453,18 @@ _cli_patch:
 				invoke rw.rw_emit_diff_json
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L612
+					goto .L613
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L612:
-				// @loc session.hydro:2670
+				goto .L597
+				.L613:
+				// @loc session.hydro:2668
 				a0 = mem64[stack + frame.l2]
 				t0 = 10
 				t0 = zext8(t0)
@@ -19551,7 +19472,7 @@ _cli_patch:
 				invoke wb.db_push_u8
 				t0 := r0
 			else
-				// @loc session.hydro:2672
+				// @loc session.hydro:2670
 				t0 := r_s0
 				t0 += 944
 				a0 := t0
@@ -19559,18 +19480,18 @@ _cli_patch:
 				invoke rw.rw_emit_ledger_json
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L613
+					goto .L614
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2634
+				// @loc session.hydro:2632
 				addr_stack @t0, frame.l10
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L596
-				.L613:
-				// @loc session.hydro:2673
+				goto .L597
+				.L614:
+				// @loc session.hydro:2671
 				a0 = mem64[stack + frame.l2]
 				t0 = 10
 				t0 = zext8(t0)
@@ -19578,33 +19499,33 @@ _cli_patch:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc session.hydro:2675
+			// @loc session.hydro:2673
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2634
+			// @loc session.hydro:2632
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L596
+			goto .L597
 			addr_stack @t0, frame.l10
 			a0 := t0
 			invoke wb.db_free
-			.L596:
+			.L597:
 		end
 		ret
 	end
 
-// @hydro-local _cli_remediate sl *SlotRec session.hydro 2678 1 0 0 8 7
-// @hydro-local _cli_remediate cf const*CliFlags session.hydro 2678 1 1 0 8 7
-// @hydro-local _cli_remediate cfg const*wbcfg.WbConfig session.hydro 2678 1 2 0 8 7
-// @hydro-local _cli_remediate force_apply bool session.hydro 2678 0 0 32 1 3
-// @hydro-local _cli_remediate out *wb.DynBuf session.hydro 2678 1 3 0 8 7
-// @hydro-local _cli_remediate unown_ptr const*u8 session.hydro 2679 1 4 0 8 6
-// @hydro-local _cli_remediate sap_ptr const*u8 session.hydro 2684 1 2 0 8 6
-// @hydro-local _cli_remediate plan rem.RemPlan session.hydro 2696 0 0 40 80 2
-// @hydro-local _cli_remediate do_apply bool session.hydro 2701 1 4 0 1 6
-// @loc session.hydro:2678
+// @hydro-local _cli_remediate sl *SlotRec session.hydro 2676 1 0 0 8 7
+// @hydro-local _cli_remediate cf const*CliFlags session.hydro 2676 1 1 0 8 7
+// @hydro-local _cli_remediate cfg const*wbcfg.WbConfig session.hydro 2676 1 2 0 8 7
+// @hydro-local _cli_remediate force_apply bool session.hydro 2676 0 0 32 1 3
+// @hydro-local _cli_remediate out *wb.DynBuf session.hydro 2676 1 3 0 8 7
+// @hydro-local _cli_remediate unown_ptr const*u8 session.hydro 2677 1 4 0 8 6
+// @hydro-local _cli_remediate sap_ptr const*u8 session.hydro 2682 1 2 0 8 6
+// @hydro-local _cli_remediate plan rem.RemPlan session.hydro 2694 0 0 40 80 2
+// @hydro-local _cli_remediate do_apply bool session.hydro 2699 1 4 0 1 6
+// @loc session.hydro:2676
 align 4
 _cli_remediate:
 	do
@@ -19625,15 +19546,15 @@ _cli_remediate:
 			r_s1 := a1
 			r_s2 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc session.hydro:2679
+			// @loc session.hydro:2677
 			a0 := r_s2
 			invoke wbcfg.cfg_unown_path
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:2680
+			// @loc session.hydro:2678
 			t0 = mem64[r_s1 + 112]
 			if t0 ~= 0 then
-				// @loc session.hydro:2681
+				// @loc session.hydro:2679
 				t0 = mem64[r_s1 + 112]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 112]
@@ -19643,47 +19564,47 @@ _cli_remediate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L617
+					goto .L618
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L616
+					goto .L617
 				end
-				.L617:
+				.L618:
 				t0 = 1
-				goto .L615
-				.L616:
+				goto .L616
+				.L617:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L618
+					goto .L619
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L618
+					goto .L619
 				end
 				t0 = 1
-				goto .L615
-				.L618:
+				goto .L616
+				.L619:
 				t0 = 0
-				.L615:
+				.L616:
 				if t0 ~= 0 then
 					r0 = 2
-					goto .L614
+					goto .L615
 				end
-				// @loc session.hydro:2682
+				// @loc session.hydro:2680
 				t0 = mem64[r_s1 + 112]
 				r_s4 := t0
 			end
-			// @loc session.hydro:2684
+			// @loc session.hydro:2682
 			a0 := r_s2
 			invoke wbcfg.cfg_sapphire_path
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:2685
+			// @loc session.hydro:2683
 			t0 = mem64[r_s1 + 120]
 			if t0 ~= 0 then
-				// @loc session.hydro:2686
+				// @loc session.hydro:2684
 				t0 = mem64[r_s1 + 120]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1 + 120]
@@ -19693,42 +19614,42 @@ _cli_remediate:
 				mem64[stack + frame.e1] = t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == 0 then
-					goto .L621
+					goto .L622
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 0 then
-					goto .L620
+					goto .L621
 				end
-				.L621:
+				.L622:
 				t0 = 1
-				goto .L619
-				.L620:
+				goto .L620
+				.L621:
 				t0 = mem64[stack + frame.e1]
 				if t0 ~= 1 then
-					goto .L622
+					goto .L623
 				end
 				t0 = mem64[stack + frame.e0]
 				t0 = mem8[t0]
 				if t0 ~= 45 then
-					goto .L622
+					goto .L623
 				end
 				t0 = 1
-				goto .L619
-				.L622:
+				goto .L620
+				.L623:
 				t0 = 0
-				.L619:
+				.L620:
 				if t0 ~= 0 then
 					r0 = 2
-					goto .L614
+					goto .L615
 				end
-				// @loc session.hydro:2687
+				// @loc session.hydro:2685
 				t0 = mem64[r_s1 + 120]
 				r_s2 := t0
 			end
-			// @loc session.hydro:2689
+			// @loc session.hydro:2687
 			t0 = mem64[r_s1 + 96]
 			if t0 == 0 then
-				goto .L623
+				goto .L624
 			end
 			t0 = mem64[r_s1 + 96]
 			mem64[stack + frame.e0] = t0
@@ -19739,41 +19660,41 @@ _cli_remediate:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L626
+				goto .L627
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L625
+				goto .L626
 			end
-			.L626:
+			.L627:
 			t0 = 1
-			goto .L624
-			.L625:
+			goto .L625
+			.L626:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L627
+				goto .L628
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L627
+				goto .L628
 			end
 			t0 = 1
-			goto .L624
-			.L627:
+			goto .L625
+			.L628:
 			t0 = 0
-			.L624:
+			.L625:
 			if t0 == 0 then
-				goto .L623
+				goto .L624
 			end
-			// @loc session.hydro:2690
+			// @loc session.hydro:2688
 			r0 = 2
-			goto .L614
-			.L623:
-			// @loc session.hydro:2692
+			goto .L615
+			.L624:
+			// @loc session.hydro:2690
 			t0 = mem32[r_s0 + 40]
 			if t0 == 0 then
-				// @loc session.hydro:2693
+				// @loc session.hydro:2691
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -19784,23 +19705,23 @@ _cli_remediate:
 				t0 += 704
 				a2 := t0
 				invoke doc.run_doctor
-				// @loc session.hydro:2694
+				// @loc session.hydro:2692
 				t0 = 1
 				mem32[r_s0 + 40] = t0
 			end
-			// @loc session.hydro:2696
-			// @loc session.hydro:2697
+			// @loc session.hydro:2694
+			// @loc session.hydro:2695
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke rem.rem_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L628
+				goto .L629
 			end
 			r0 = 1
-			goto .L614
-			.L628:
-			// @loc session.hydro:2699
+			goto .L615
+			.L629:
+			// @loc session.hydro:2697
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -19814,7 +19735,7 @@ _cli_remediate:
 			a3 := t0
 			invoke rem.rem_propose
 			t0 := r0
-			// @loc session.hydro:2700
+			// @loc session.hydro:2698
 			t0 := r_s0
 			t0 += 48
 			a0 := t0
@@ -19826,10 +19747,10 @@ _cli_remediate:
 			a3 := r_s4
 			invoke rem.rem_verify_all
 			t0 := r0
-			// @loc session.hydro:2701
+			// @loc session.hydro:2699
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
-				goto .L629
+				goto .L630
 			end
 			t0 = mem32[r_s1 + 208]
 			t0:32 &= 1
@@ -19842,11 +19763,11 @@ _cli_remediate:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			.L629:
+			.L630:
 			r_s4 := t0
-			// @loc session.hydro:2702
+			// @loc session.hydro:2700
 			if r_s4 ~= 0 then
-				// @loc session.hydro:2703
+				// @loc session.hydro:2701
 				t0 := r_s0
 				t0 += 48
 				a0 := t0
@@ -19868,10 +19789,10 @@ _cli_remediate:
 				end
 				invoke rem.rem_apply_proven
 				t0 := r0
-				// @loc session.hydro:2704
+				// @loc session.hydro:2702
 				t0 = mem64[r_s1 + 96]
 				if t0 ~= 0 then
-					// @loc session.hydro:2705
+					// @loc session.hydro:2703
 					t0 := r_s0
 					t0 += 48
 					a0 := t0
@@ -19883,78 +19804,78 @@ _cli_remediate:
 					invoke rw.rw_commit
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L630
+						goto .L631
 					end
 					r0 = 1
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:2698
+					// @loc session.hydro:2696
 					addr_stack @t0, frame.l7
 					a0 := t0
 					invoke rem.rem_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L614
-					.L630:
+					goto .L615
+					.L631:
 				end
 			end
-			// @loc session.hydro:2708
+			// @loc session.hydro:2706
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 := r_s3
 			invoke rem.rem_emit_json
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L631
+				goto .L632
 			end
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2698
+			// @loc session.hydro:2696
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke rem.rem_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L614
-			.L631:
-			// @loc session.hydro:2709
+			goto .L615
+			.L632:
+			// @loc session.hydro:2707
 			a0 := r_s3
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2710
+			// @loc session.hydro:2708
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2698
+			// @loc session.hydro:2696
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke rem.rem_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L614
+			goto .L615
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke rem.rem_free
-			.L614:
+			.L615:
 		end
 		ret
 	end
 
-// @hydro-local _cli_note_edit sl *SlotRec session.hydro 2713 1 1 0 8 7
-// @hydro-local _cli_note_edit cf const*CliFlags session.hydro 2713 0 0 8 8 3
-// @hydro-local _cli_note_edit kind u32 session.hydro 2713 0 0 16 4 3
-// @hydro-local _cli_note_edit target const*u8 session.hydro 2713 1 2 0 8 7
-// @hydro-local _cli_note_edit arg const*u8 session.hydro 2713 1 4 0 8 7
-// @hydro-local _cli_note_edit out *wb.DynBuf session.hydro 2713 1 0 0 8 7
-// @hydro-local _cli_note_edit tlen u64 session.hydro 2714 0 0 24 8 2
-// @hydro-local _cli_note_edit ok bool session.hydro 2715 0 0 32 1 2
-// @hydro-local _cli_note_edit va u64 session.hydro 2716 1 3 0 8 6
-// @hydro-local _cli_note_edit tok bool session.hydro 2718 1 2 0 1 6
-// @hydro-local _cli_note_edit tva u64 session.hydro 2718 0 0 40 8 2
-// @hydro-local _cli_note_edit alen u64 session.hydro 2723 1 2 0 8 6
-// @hydro-local _cli_note_edit npath wb.DynBuf session.hydro 2731 0 0 56 24 2
-// @hydro-local _cli_note_edit spath const*u8 session.hydro 2733 1 2 0 8 6
-// @hydro-local _cli_note_edit rc i64 session.hydro 2739 0 0 48 8 2
-// @hydro-local _cli_note_edit stored const*u8 session.hydro 2743 1 1 0 8 6
-// @loc session.hydro:2713
+// @hydro-local _cli_note_edit sl *SlotRec session.hydro 2711 1 1 0 8 7
+// @hydro-local _cli_note_edit cf const*CliFlags session.hydro 2711 0 0 8 8 3
+// @hydro-local _cli_note_edit kind u32 session.hydro 2711 0 0 16 4 3
+// @hydro-local _cli_note_edit target const*u8 session.hydro 2711 1 2 0 8 7
+// @hydro-local _cli_note_edit arg const*u8 session.hydro 2711 1 4 0 8 7
+// @hydro-local _cli_note_edit out *wb.DynBuf session.hydro 2711 1 0 0 8 7
+// @hydro-local _cli_note_edit tlen u64 session.hydro 2712 0 0 24 8 2
+// @hydro-local _cli_note_edit ok bool session.hydro 2713 0 0 32 1 2
+// @hydro-local _cli_note_edit va u64 session.hydro 2714 1 3 0 8 6
+// @hydro-local _cli_note_edit tok bool session.hydro 2716 1 2 0 1 6
+// @hydro-local _cli_note_edit tva u64 session.hydro 2716 0 0 40 8 2
+// @hydro-local _cli_note_edit alen u64 session.hydro 2721 1 2 0 8 6
+// @hydro-local _cli_note_edit npath wb.DynBuf session.hydro 2729 0 0 56 24 2
+// @hydro-local _cli_note_edit spath const*u8 session.hydro 2731 1 2 0 8 6
+// @hydro-local _cli_note_edit rc i64 session.hydro 2737 0 0 48 8 2
+// @hydro-local _cli_note_edit stored const*u8 session.hydro 2741 1 1 0 8 6
+// @loc session.hydro:2711
 align 4
 _cli_note_edit:
 	do
@@ -19981,49 +19902,49 @@ _cli_note_edit:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s2 := a3
-			// @loc session.hydro:2714
+			// @loc session.hydro:2712
 			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:2715
+			// @loc session.hydro:2713
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc session.hydro:2716
+			// @loc session.hydro:2714
 			r_s3 = 0
-			// @loc session.hydro:2717
+			// @loc session.hydro:2715
 			t0 = mem64[stack + frame.l6]
 			if t0 >u 0 then
-				// @loc session.hydro:2718
+				// @loc session.hydro:2716
 				a0 := r_s1
 				a1 := r_s2
 				a2 = mem64[stack + frame.l6]
 				invoke _resolve_target
 				r_s2 := r0
 				mem64[stack + frame.l10] = r1
-				// @loc session.hydro:2719
+				// @loc session.hydro:2717
 				t0 := r_s2
 				mem64[stack + frame.l7] = t0
-				// @loc session.hydro:2720
+				// @loc session.hydro:2718
 				r_s3 = mem64[stack + frame.l10]
 			end
-			// @loc session.hydro:2722
+			// @loc session.hydro:2720
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
-				goto .L633
+				goto .L634
 			end
 			r0 = 1
-			goto .L632
-			.L633:
-			// @loc session.hydro:2723
+			goto .L633
+			.L634:
+			// @loc session.hydro:2721
 			a0 := r_s4
 			invoke wb.cstr_len
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:2724
+			// @loc session.hydro:2722
 			t0 = mem64[stack + frame.l2]
 			if t0 == 1 then
-				// @loc session.hydro:2725
+				// @loc session.hydro:2723
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -20043,16 +19964,16 @@ _cli_note_edit:
 				invoke proj.proj_rename
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L634
+					goto .L635
 				end
 				r0 = 1
-				goto .L632
-				.L634:
+				goto .L633
+				.L635:
 			else
-				// @loc session.hydro:2726
+				// @loc session.hydro:2724
 				t0 = mem64[stack + frame.l2]
 				if t0 == 2 then
-					// @loc session.hydro:2727
+					// @loc session.hydro:2725
 					t0 := r_s1
 					t0 += 48
 					a0 := t0
@@ -20062,13 +19983,13 @@ _cli_note_edit:
 					invoke proj.proj_comment
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L635
+						goto .L636
 					end
 					r0 = 1
-					goto .L632
-					.L635:
+					goto .L633
+					.L636:
 				else
-					// @loc session.hydro:2729
+					// @loc session.hydro:2727
 					t0 := r_s1
 					t0 += 48
 					a0 := t0
@@ -20078,40 +19999,40 @@ _cli_note_edit:
 					invoke proj.proj_retype
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L636
+						goto .L637
 					end
 					r0 = 1
-					goto .L632
-					.L636:
+					goto .L633
+					.L637:
 				end
 			end
-			// @loc session.hydro:2731
-			// @loc session.hydro:2732
+			// @loc session.hydro:2729
+			// @loc session.hydro:2730
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L637
+				goto .L638
 			end
 			r0 = 1
-			goto .L632
-			.L637:
-			// @loc session.hydro:2733
+			goto .L633
+			.L638:
+			// @loc session.hydro:2731
 			t0 = mem64[stack + frame.l1]
 			t0 = mem64[t0 + 48]
 			r_s2 := t0
-			// @loc session.hydro:2734
+			// @loc session.hydro:2732
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L639
+				goto .L640
 			end
 			t0 = mem8[r_s2]
 			if t0 ~= 0 then
-				goto .L638
+				goto .L639
 			end
-			.L639:
-			// @loc session.hydro:2735
+			.L640:
+			// @loc session.hydro:2733
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -20120,47 +20041,47 @@ _cli_note_edit:
 			invoke proj.proj_default_notes_path
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2736
+				// @loc session.hydro:2734
 				addr_stack @t0, frame.l12
 				t0 = mem64[t0]
 				r_s2 := t0
 			end
-			.L638:
-			// @loc session.hydro:2739
+			.L639:
+			// @loc session.hydro:2737
 			t0 = 0
 			mem64[stack + frame.l14] = t0
-			// @loc session.hydro:2740
+			// @loc session.hydro:2738
 			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L644
+				goto .L645
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L643
+				goto .L644
 			end
-			.L644:
+			.L645:
 			t0 = 1
-			goto .L642
-			.L643:
+			goto .L643
+			.L644:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L645
+				goto .L646
 			end
 			t0 = mem8[r_s2]
 			if t0 ~= 45 then
-				goto .L645
+				goto .L646
 			end
 			t0 = 1
-			goto .L642
-			.L645:
+			goto .L643
+			.L646:
 			t0 = 0
-			.L642:
+			.L643:
 			if t0 ~= 0 then
-				goto .L641
+				goto .L642
 			end
 			t0 := r_s1
 			t0 += 48
@@ -20169,18 +20090,18 @@ _cli_note_edit:
 			invoke proj.proj_save_notes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L640
+				goto .L641
 			end
-			.L641:
-			// @loc session.hydro:2741
+			.L642:
+			// @loc session.hydro:2739
 			t0 = 1
 			mem64[stack + frame.l14] = t0
-			goto .L646
-			.L640:
-			// @loc session.hydro:2742
+			goto .L647
+			.L641:
+			// @loc session.hydro:2740
 			t0 = mem64[stack + frame.l2]
 			if t0 == 1 then
-				// @loc session.hydro:2743
+				// @loc session.hydro:2741
 				t0 := r_s1
 				t0 += 48
 				a0 := t0
@@ -20189,124 +20110,124 @@ _cli_note_edit:
 				invoke ldr.img_annot_text
 				t0 := r0
 				r_s1 := t0
-				// @loc session.hydro:2744
+				// @loc session.hydro:2742
 				t0 := r_s1
 				if t0 == 0 then
 					r_s1 := r_s4
 				end
+				// @loc session.hydro:2743
+				a0 := r_s0
+				addr @t0, _hstr_18461
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:2744
+				a0 := r_s0
+				a1 := r_s3
+				invoke wb.db_push_hex0x
+				t0 := r0
 				// @loc session.hydro:2745
 				a0 := r_s0
-				addr @t0, _hstr_18437
+				addr @t0, _hstr_18476
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				// @loc session.hydro:2746
 				a0 := r_s0
-				a1 := r_s3
-				invoke wb.db_push_hex0x
+				a1 := r_s1
+				invoke wb.db_push_json_cstr
 				t0 := r0
 				// @loc session.hydro:2747
 				a0 := r_s0
-				addr @t0, _hstr_18452
+				addr @t0, _hstr_18491
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				// @loc session.hydro:2748
 				a0 := r_s0
-				a1 := r_s1
+				a1 := r_s2
 				invoke wb.db_push_json_cstr
 				t0 := r0
 				// @loc session.hydro:2749
 				a0 := r_s0
-				addr @t0, _hstr_18467
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:2750
-				a0 := r_s0
-				a1 := r_s2
-				invoke wb.db_push_json_cstr
-				t0 := r0
-				// @loc session.hydro:2751
-				a0 := r_s0
-				addr @t0, _hstr_18482
+				addr @t0, _hstr_18506
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
+				// @loc session.hydro:2751
+				a0 := r_s0
+				addr @t0, _hstr_18517
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc session.hydro:2752
+				a0 := r_s0
+				a1 := r_s3
+				invoke wb.db_push_hex0x
+				t0 := r0
 				// @loc session.hydro:2753
 				a0 := r_s0
-				addr @t0, _hstr_18493
+				addr @t0, _hstr_18532
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				// @loc session.hydro:2754
 				a0 := r_s0
-				a1 := r_s3
-				invoke wb.db_push_hex0x
-				t0 := r0
-				// @loc session.hydro:2755
-				a0 := r_s0
-				addr @t0, _hstr_18508
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-				// @loc session.hydro:2756
-				a0 := r_s0
 				a1 := r_s2
 				invoke wb.db_push_json_cstr
 				t0 := r0
-				// @loc session.hydro:2757
+				// @loc session.hydro:2755
 				a0 := r_s0
-				addr @t0, _hstr_18523
+				addr @t0, _hstr_18547
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			.L646:
-			// @loc session.hydro:2759
+			.L647:
+			// @loc session.hydro:2757
 			addr_stack @t0, frame.l12
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2760
+			// @loc session.hydro:2758
 			t0 = mem64[stack + frame.l14]
 			r0 := t0
-			.L632:
+			.L633:
 		end
 		ret
 	end
 
-// @hydro-local _cli_siggen sl *SlotRec session.hydro 2763 1 2 0 8 7
-// @hydro-local _cli_siggen out_path const*u8 session.hydro 2763 1 1 0 8 7
-// @hydro-local _cli_siggen out *wb.DynBuf session.hydro 2763 1 0 0 8 7
-// @hydro-local _cli_siggen sbuf wb.DynBuf session.hydro 2764 0 0 16 24 2
-// @hydro-local _cli_siggen cnt u64 session.hydro 2766 1 2 0 8 6
-// @hydro-local _cli_siggen rc i64 session.hydro 2767 0 0 8 8 2
-// @loc session.hydro:2763
+// @hydro-local _cli_siggen sl *SlotRec session.hydro 2761 1 2 0 8 7
+// @hydro-local _cli_siggen out_path const*u8 session.hydro 2761 1 1 0 8 7
+// @hydro-local _cli_siggen out *wb.DynBuf session.hydro 2761 1 0 0 8 7
+// @hydro-local _cli_siggen sbuf wb.DynBuf session.hydro 2762 0 0 8 24 2
+// @hydro-local _cli_siggen cnt u64 session.hydro 2764 1 3 0 8 6
+// @hydro-local _cli_siggen rc i64 session.hydro 2765 1 2 0 8 6
+// @loc session.hydro:2761
 align 4
 _cli_siggen:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l5: u64, l3: u8[24]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[24]), align 16
 			r_s2 := a0
 			r_s1 := a1
 			r_s0 := a2
-			// @loc session.hydro:2764
-			// @loc session.hydro:2765
+			// @loc session.hydro:2762
+			// @loc session.hydro:2763
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L648
+				goto .L649
 			end
 			r0 = 1
-			goto .L647
-			.L648:
-			// @loc session.hydro:2766
+			goto .L648
+			.L649:
+			// @loc session.hydro:2764
 			t0 := r_s2
 			t0 += 48
 			a0 := t0
@@ -20317,49 +20238,47 @@ _cli_siggen:
 			a2 := t0
 			invoke proj.sig_generate
 			t0 := r0
-			r_s2 := t0
-			// @loc session.hydro:2767
-			t0 = 0
-			mem64[stack + frame.l5] = t0
-			// @loc session.hydro:2768
+			r_s3 := t0
+			// @loc session.hydro:2765
+			r_s2 = 0
+			// @loc session.hydro:2766
 			t0 := r_s1
 			if t0 ~= 0 then
-				// @loc session.hydro:2769
+				// @loc session.hydro:2767
 				a0 := r_s1
 				invoke wb.cstr_len
 				t0 := r0
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
 				if t0 == 0 then
-					goto .L651
+					goto .L652
 				end
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= 0 then
-					goto .L650
+					goto .L651
 				end
-				.L651:
+				.L652:
 				t0 = 1
-				goto .L649
-				.L650:
+				goto .L650
+				.L651:
 				t0 = mem64[stack + frame.e0]
 				if t0 ~= 1 then
-					goto .L652
+					goto .L653
 				end
 				t0 = mem8[r_s1]
 				if t0 ~= 45 then
-					goto .L652
+					goto .L653
 				end
 				t0 = 1
-				goto .L649
-				.L652:
+				goto .L650
+				.L653:
 				t0 = 0
-				.L649:
+				.L650:
 				if t0 ~= 0 then
-					// @loc session.hydro:2770
-					t0 = 1
-					mem64[stack + frame.l5] = t0
+					// @loc session.hydro:2768
+					r_s2 = 1
 				else
-					// @loc session.hydro:2771
+					// @loc session.hydro:2769
 					a0 := r_s1
 					addr_stack @t0, frame.l3
 					t0 = mem64[t0]
@@ -20370,45 +20289,44 @@ _cli_siggen:
 					invoke _write_file_atomic
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L653
+						goto .L654
 					end
+					// @loc session.hydro:2770
+					r_s2 = 1
+					goto .L655
+					.L654:
 					// @loc session.hydro:2772
-					t0 = 1
-					mem64[stack + frame.l5] = t0
-					goto .L654
-					.L653:
+					a0 := r_s0
+					addr @t0, _hstr_18641
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc session.hydro:2773
+					a0 := r_s0
+					a1 := r_s3
+					invoke wb.db_push_u64
+					t0 := r0
 					// @loc session.hydro:2774
 					a0 := r_s0
-					addr @t0, _hstr_18617
+					addr @t0, _hstr_18656
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 					// @loc session.hydro:2775
 					a0 := r_s0
-					a1 := r_s2
-					invoke wb.db_push_u64
-					t0 := r0
-					// @loc session.hydro:2776
-					a0 := r_s0
-					addr @t0, _hstr_18632
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-					// @loc session.hydro:2777
-					a0 := r_s0
 					a1 := r_s1
 					invoke wb.db_push_json_cstr
 					t0 := r0
-					// @loc session.hydro:2778
+					// @loc session.hydro:2776
 					a0 := r_s0
-					addr @t0, _hstr_18647
+					addr @t0, _hstr_18671
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					.L654:
+					.L655:
 				end
 			else
-				// @loc session.hydro:2781
+				// @loc session.hydro:2779
 				a0 := r_s0
 				addr_stack @t0, frame.l3
 				t0 = mem64[t0]
@@ -20419,26 +20337,25 @@ _cli_siggen:
 				invoke wb.db_push_bytes
 				t0 := r0
 			end
-			// @loc session.hydro:2783
+			// @loc session.hydro:2781
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2784
-			t0 = mem64[stack + frame.l5]
-			r0 := t0
-			.L647:
+			// @loc session.hydro:2782
+			r0 := r_s2
+			.L648:
 		end
 		ret
 	end
 
-// @hydro-local _cli_sigmatch sl *SlotRec session.hydro 2787 1 1 0 8 7
-// @hydro-local _cli_sigmatch cf const*CliFlags session.hydro 2787 1 0 0 8 7
-// @hydro-local _cli_sigmatch bank_path const*u8 session.hydro 2787 1 2 0 8 7
-// @hydro-local _cli_sigmatch out *wb.DynBuf session.hydro 2787 1 3 0 8 7
-// @hydro-local _cli_sigmatch b_addr i64 session.hydro 2789 0 0 16 8 2
-// @hydro-local _cli_sigmatch b_len u64 session.hydro 2789 1 2 0 8 6
-// @hydro-local _cli_sigmatch mok bool session.hydro 2791 1 4 0 1 6
-// @loc session.hydro:2787
+// @hydro-local _cli_sigmatch sl *SlotRec session.hydro 2785 1 1 0 8 7
+// @hydro-local _cli_sigmatch cf const*CliFlags session.hydro 2785 1 0 0 8 7
+// @hydro-local _cli_sigmatch bank_path const*u8 session.hydro 2785 1 2 0 8 7
+// @hydro-local _cli_sigmatch out *wb.DynBuf session.hydro 2785 1 4 0 8 7
+// @hydro-local _cli_sigmatch b_addr i64 session.hydro 2787 1 2 0 8 6
+// @hydro-local _cli_sigmatch b_len u64 session.hydro 2787 1 3 0 8 6
+// @hydro-local _cli_sigmatch mok bool session.hydro 2789 0 0 16 1 2
+// @loc session.hydro:2785
 align 4
 _cli_sigmatch:
 	do
@@ -20446,74 +20363,73 @@ _cli_sigmatch:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l6: u64), outargs 48, align 16
 			r_s1 := a0
 			r_s0 := a1
 			r_s2 := a2
-			r_s3 := a3
-			// @loc session.hydro:2788
+			r_s4 := a3
+			// @loc session.hydro:2786
 			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L658
+				goto .L659
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L657
+				goto .L658
 			end
-			.L658:
+			.L659:
 			t0 = 1
-			goto .L656
-			.L657:
+			goto .L657
+			.L658:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L659
+				goto .L660
 			end
 			t0 = mem8[r_s2]
 			if t0 ~= 45 then
-				goto .L659
+				goto .L660
 			end
 			t0 = 1
-			goto .L656
-			.L659:
+			goto .L657
+			.L660:
 			t0 = 0
-			.L656:
+			.L657:
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L655
+				goto .L656
 			end
-			// @loc session.hydro:2789
+			// @loc session.hydro:2787
 			a0 := r_s2
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l4] = r0
-			r_s2 := r1
-			// @loc session.hydro:2790
-			t0 = mem64[stack + frame.l4]
-			if t0 <=s 0 then
+			r_s2 := r0
+			r_s3 := r1
+			// @loc session.hydro:2788
+			if r_s2 <=s 0 then
+				goto .L662
+			end
+			if r_s3 ~= 0 then
 				goto .L661
 			end
-			if r_s2 ~= 0 then
-				goto .L660
-			end
-			.L661:
+			.L662:
 			r0 = 1
-			goto .L655
-			.L660:
-			// @loc session.hydro:2791
+			goto .L656
+			.L661:
+			// @loc session.hydro:2789
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
 			t0 := r_s1
 			t0 += 552
 			a1 := t0
-			t0 = mem64[stack + frame.l4]
+			t0 := r_s2
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			t0 = mem32[r_s0 + 208]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -20522,7 +20438,7 @@ _cli_sigmatch:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			t0 := r_s3
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 40], @t0
 			elseif_arch x86_64
@@ -20532,44 +20448,45 @@ _cli_sigmatch:
 			end
 			invoke proj.sig_match
 			t0 := r0
-			r_s4 := t0
-			// @loc session.hydro:2792
-			t0 = mem64[stack + frame.l4]
-			a0 := t0
+			mem64[stack + frame.l6] = t0
+			// @loc session.hydro:2790
 			t0 := r_s2
+			a0 := t0
+			t0 := r_s3
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:2793
-			if r_s4 ~= 0 then
-				goto .L662
+			// @loc session.hydro:2791
+			t0 = mem64[stack + frame.l6]
+			if t0 ~= 0 then
+				goto .L663
 			end
 			r0 = 1
-			goto .L655
-			.L662:
-			// @loc session.hydro:2794
-			a0 := r_s3
+			goto .L656
+			.L663:
+			// @loc session.hydro:2792
+			a0 := r_s4
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2795
+			// @loc session.hydro:2793
 			t0 = mem32[r_s0 + 208]
 			t0:32 &= 1
 			if t0 == 0 then
-				goto .L663
+				goto .L664
 			end
 			t0 = mem64[r_s0 + 48]
 			if t0 == 0 then
-				goto .L663
+				goto .L664
 			end
 			t0 = mem64[r_s0 + 48]
 			t0 = mem8[t0]
 			if t0 == 0 then
-				goto .L663
+				goto .L664
 			end
-			// @loc session.hydro:2796
+			// @loc session.hydro:2794
 			t0 = mem64[r_s0 + 48]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 48]
@@ -20579,32 +20496,32 @@ _cli_sigmatch:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L668
+				goto .L669
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L667
+				goto .L668
 			end
-			.L668:
+			.L669:
 			t0 = 1
-			goto .L666
-			.L667:
+			goto .L667
+			.L668:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L669
+				goto .L670
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L669
+				goto .L670
 			end
 			t0 = 1
-			goto .L666
-			.L669:
+			goto .L667
+			.L670:
 			t0 = 0
-			.L666:
+			.L667:
 			if t0 ~= 0 then
-				goto .L665
+				goto .L666
 			end
 			t0 := r_s1
 			t0 += 48
@@ -20614,39 +20531,39 @@ _cli_sigmatch:
 			invoke proj.proj_save_notes
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L664
+				goto .L665
 			end
-			.L665:
-			// @loc session.hydro:2797
+			.L666:
+			// @loc session.hydro:2795
 			r0 = 1
-			goto .L655
+			goto .L656
+			.L665:
 			.L664:
-			.L663:
-			// @loc session.hydro:2800
+			// @loc session.hydro:2798
 			r0 = 0
-			.L655:
+			.L656:
 		end
 		ret
 	end
 
-// @hydro-local _cli_equiv sla *SlotRec session.hydro 2803 1 0 0 8 7
-// @hydro-local _cli_equiv slb *SlotRec session.hydro 2803 1 1 0 8 7
-// @hydro-local _cli_equiv func_a const*u8 session.hydro 2803 1 2 0 8 7
-// @hydro-local _cli_equiv func_b const*u8 session.hydro 2803 1 3 0 8 7
-// @hydro-local _cli_equiv out *wb.DynBuf session.hydro 2803 1 4 0 8 7
-// @hydro-local _cli_equiv oka bool session.hydro 2804 0 0 40 1 2
-// @hydro-local _cli_equiv vaa u64 session.hydro 2804 0 0 48 8 2
-// @hydro-local _cli_equiv okb bool session.hydro 2805 0 0 56 1 2
-// @hydro-local _cli_equiv vab u64 session.hydro 2805 0 0 64 8 2
-// @hydro-local _cli_equiv foka bool session.hydro 2806 1 2 0 1 6
-// @hydro-local _cli_equiv fa u64 session.hydro 2807 1 3 0 8 6
-// @hydro-local _cli_equiv fokb bool session.hydro 2808 0 0 72 1 2
-// @hydro-local _cli_equiv fb u64 session.hydro 2809 0 0 80 8 2
-// @hydro-local _cli_equiv tfa bool session.hydro 2811 0 0 88 1 2
-// @hydro-local _cli_equiv tia u64 session.hydro 2811 0 0 96 8 2
-// @hydro-local _cli_equiv tfb bool session.hydro 2816 0 0 104 1 2
-// @hydro-local _cli_equiv tib u64 session.hydro 2816 0 0 112 8 2
-// @loc session.hydro:2803
+// @hydro-local _cli_equiv sla *SlotRec session.hydro 2801 1 0 0 8 7
+// @hydro-local _cli_equiv slb *SlotRec session.hydro 2801 1 1 0 8 7
+// @hydro-local _cli_equiv func_a const*u8 session.hydro 2801 1 2 0 8 7
+// @hydro-local _cli_equiv func_b const*u8 session.hydro 2801 1 3 0 8 7
+// @hydro-local _cli_equiv out *wb.DynBuf session.hydro 2801 1 4 0 8 7
+// @hydro-local _cli_equiv oka bool session.hydro 2802 0 0 40 1 2
+// @hydro-local _cli_equiv vaa u64 session.hydro 2802 0 0 48 8 2
+// @hydro-local _cli_equiv okb bool session.hydro 2803 0 0 56 1 2
+// @hydro-local _cli_equiv vab u64 session.hydro 2803 0 0 64 8 2
+// @hydro-local _cli_equiv foka bool session.hydro 2804 1 2 0 1 6
+// @hydro-local _cli_equiv fa u64 session.hydro 2805 1 3 0 8 6
+// @hydro-local _cli_equiv fokb bool session.hydro 2806 0 0 72 1 2
+// @hydro-local _cli_equiv fb u64 session.hydro 2807 0 0 80 8 2
+// @hydro-local _cli_equiv tfa bool session.hydro 2809 0 0 88 1 2
+// @hydro-local _cli_equiv tia u64 session.hydro 2809 0 0 96 8 2
+// @hydro-local _cli_equiv tfb bool session.hydro 2814 0 0 104 1 2
+// @hydro-local _cli_equiv tib u64 session.hydro 2814 0 0 112 8 2
+// @loc session.hydro:2801
 align 4
 _cli_equiv:
 	do
@@ -20667,7 +20584,7 @@ _cli_equiv:
 			r_s1 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc session.hydro:2804
+			// @loc session.hydro:2802
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -20681,7 +20598,7 @@ _cli_equiv:
 			invoke _resolve_target
 			mem64[stack + frame.l5] = r0
 			mem64[stack + frame.l6] = r1
-			// @loc session.hydro:2805
+			// @loc session.hydro:2803
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -20695,20 +20612,20 @@ _cli_equiv:
 			invoke _resolve_target
 			mem64[stack + frame.l7] = r0
 			mem64[stack + frame.l8] = r1
-			// @loc session.hydro:2806
+			// @loc session.hydro:2804
 			r_s2 = 0
-			// @loc session.hydro:2807
+			// @loc session.hydro:2805
 			r_s3 = 0
-			// @loc session.hydro:2808
+			// @loc session.hydro:2806
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc session.hydro:2809
+			// @loc session.hydro:2807
 			t0 = 0
 			mem64[stack + frame.l12] = t0
-			// @loc session.hydro:2810
+			// @loc session.hydro:2808
 			t0 = mem64[stack + frame.l5]
 			if t0 ~= 0 then
-				// @loc session.hydro:2811
+				// @loc session.hydro:2809
 				t0 := r_s0
 				t0 += 552
 				a0 := t0
@@ -20716,15 +20633,15 @@ _cli_equiv:
 				invoke anal.anal_find_func_va
 				mem64[stack + frame.l13] = r0
 				mem64[stack + frame.l14] = r1
-				// @loc session.hydro:2812
+				// @loc session.hydro:2810
 				r_s2 = mem64[stack + frame.l13]
-				// @loc session.hydro:2813
+				// @loc session.hydro:2811
 				r_s3 = mem64[stack + frame.l14]
 			end
-			// @loc session.hydro:2815
+			// @loc session.hydro:2813
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
-				// @loc session.hydro:2816
+				// @loc session.hydro:2814
 				t0 := r_s1
 				t0 += 552
 				a0 := t0
@@ -20732,22 +20649,22 @@ _cli_equiv:
 				invoke anal.anal_find_func_va
 				mem64[stack + frame.l15] = r0
 				mem64[stack + frame.l16] = r1
-				// @loc session.hydro:2817
+				// @loc session.hydro:2815
 				t0 = mem64[stack + frame.l15]
 				mem64[stack + frame.l11] = t0
-				// @loc session.hydro:2818
+				// @loc session.hydro:2816
 				t0 = mem64[stack + frame.l16]
 				mem64[stack + frame.l12] = t0
 			end
-			// @loc session.hydro:2820
+			// @loc session.hydro:2818
 			if r_s2 == 0 then
-				goto .L671
+				goto .L672
 			end
 			t0 = mem64[stack + frame.l11]
 			if t0 == 0 then
-				goto .L671
+				goto .L672
 			end
-			// @loc session.hydro:2821
+			// @loc session.hydro:2819
 			t0 := r_s0
 			t0 += 48
 			mem64[stack + frame.e0] = t0
@@ -20792,34 +20709,34 @@ _cli_equiv:
 			end
 			invoke doc.emit_equiv_json
 			t0 := r0
-			// @loc session.hydro:2822
+			// @loc session.hydro:2820
 			a0 := r_s4
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2823
+			// @loc session.hydro:2821
 			r0 = 0
-			goto .L670
-			.L671:
-			// @loc session.hydro:2825
+			goto .L671
+			.L672:
+			// @loc session.hydro:2823
 			r0 = 1
-			.L670:
+			.L671:
 		end
 		ret
 	end
 
-// @hydro-local _cli_eval sl const*SlotRec session.hydro 2828 1 2 0 8 7
-// @hydro-local _cli_eval cf const*CliFlags session.hydro 2828 1 1 0 8 7
-// @hydro-local _cli_eval is_assert bool session.hydro 2828 1 3 0 1 7
-// @hydro-local _cli_eval out *wb.DynBuf session.hydro 2828 1 0 0 8 7
-// @hydro-local _cli_eval expr const*u8 session.hydro 2830 1 1 0 8 6
-// @hydro-local _cli_eval elen u64 session.hydro 2831 1 4 0 8 6
-// @hydro-local _cli_eval host ks.KsHostCtx session.hydro 2832 0 0 8 48 2
-// @hydro-local _cli_eval res ks.KsResult session.hydro 2840 0 0 56 32 2
-// @hydro-local _cli_eval ok bool session.hydro 2841 1 2 0 1 6
-// @loc session.hydro:2828
+// @hydro-local _cli_eval sl const*SlotRec session.hydro 2826 1 2 0 8 7
+// @hydro-local _cli_eval cf const*CliFlags session.hydro 2826 1 1 0 8 7
+// @hydro-local _cli_eval is_assert bool session.hydro 2826 1 3 0 1 7
+// @hydro-local _cli_eval out *wb.DynBuf session.hydro 2826 1 0 0 8 7
+// @hydro-local _cli_eval expr const*u8 session.hydro 2828 1 1 0 8 6
+// @hydro-local _cli_eval elen u64 session.hydro 2829 1 4 0 8 6
+// @hydro-local _cli_eval host ks.KsHostCtx session.hydro 2830 0 0 8 48 2
+// @hydro-local _cli_eval res ks.KsResult session.hydro 2838 0 0 56 32 2
+// @hydro-local _cli_eval ok bool session.hydro 2839 1 2 0 1 6
+// @loc session.hydro:2826
 align 4
 _cli_eval:
 	do
@@ -20832,73 +20749,73 @@ _cli_eval:
 			r_s1 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc session.hydro:2829
+			// @loc session.hydro:2827
 			t0 = mem64[r_s1 + 192]
 			if t0 <u 2 then
 				r0 = 2
-				goto .L672
+				goto .L673
 			end
-			// @loc session.hydro:2830
+			// @loc session.hydro:2828
 			t0 := r_s1
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s1 := t0
-			// @loc session.hydro:2831
+			// @loc session.hydro:2829
 			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
 			r_s4 := t0
-			// @loc session.hydro:2832
-			// @loc session.hydro:2833
+			// @loc session.hydro:2830
+			// @loc session.hydro:2831
 			addr_stack @t0, frame.l6
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			t0 += 48
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:2834
+			// @loc session.hydro:2832
 			addr_stack @t0, frame.l6
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:2835
+			// @loc session.hydro:2833
 			addr_stack @t0, frame.l6
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:2836
+			// @loc session.hydro:2834
 			addr_stack @t0, frame.l6
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:2837
+			// @loc session.hydro:2835
 			addr_stack @t0, frame.l6
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:2838
+			// @loc session.hydro:2836
 			addr_stack @t0, frame.l6
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:2839
+			// @loc session.hydro:2837
 			addr_stack @t0, frame.l6
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:2840
-			// @loc session.hydro:2841
+			// @loc session.hydro:2838
+			// @loc session.hydro:2839
 			r_s2 = 0
-			// @loc session.hydro:2842
+			// @loc session.hydro:2840
 			if r_s3 ~= 0 then
-				// @loc session.hydro:2843
+				// @loc session.hydro:2841
 				addr_stack @t0, frame.l6
 				a0 := t0
 				a1 := r_s1
@@ -20909,7 +20826,7 @@ _cli_eval:
 				t0 := r0
 				r_s2 := t0
 			else
-				// @loc session.hydro:2845
+				// @loc session.hydro:2843
 				addr_stack @t0, frame.l6
 				a0 := t0
 				a1 := r_s1
@@ -20920,26 +20837,26 @@ _cli_eval:
 				t0 := r0
 				r_s2 := t0
 			end
-			// @loc session.hydro:2847
+			// @loc session.hydro:2845
 			addr_stack @t0, frame.l7
 			a0 := t0
 			a1 := r_s3
 			a2 := r_s0
 			invoke ks.ks_emit_result_json
 			t0 := r0
-			// @loc session.hydro:2848
+			// @loc session.hydro:2846
 			a0 := r_s0
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2849
+			// @loc session.hydro:2847
 			if r_s2 ~= 0 then
 				r0 = 0
-				goto .L672
+				goto .L673
 			end
-			// @loc session.hydro:2850
+			// @loc session.hydro:2848
 			a0 = 1
 			t0 = mem64[r_s0]
 			a1 := t0
@@ -20947,35 +20864,35 @@ _cli_eval:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:2851
+			// @loc session.hydro:2849
 			t0 = 0
 			mem64[r_s0 + 8] = t0
-			// @loc session.hydro:2852
+			// @loc session.hydro:2850
 			r0 = 1
-			.L672:
+			.L673:
 		end
 		ret
 	end
 
-// @hydro-local _cli_type sl *SlotRec session.hydro 2855 1 2 0 8 7
-// @hydro-local _cli_type cf const*CliFlags session.hydro 2855 1 1 0 8 7
-// @hydro-local _cli_type out *wb.DynBuf session.hydro 2855 1 3 0 8 7
-// @hydro-local _cli_type op const*u8 session.hydro 2857 1 4 0 8 6
-// @hydro-local _cli_type oplen u64 session.hydro 2858 0 0 40 8 2
-// @hydro-local _cli_type sbuf wb.DynBuf session.hydro 2859 0 0 64 24 2
-// @hydro-local _cli_type nbuf wb.DynBuf session.hydro 2860 0 0 88 24 2
-// @hydro-local _cli_type i u64 session.hydro 2876 1 0 0 8 6
-// @hydro-local _cli_type nm const*u8 session.hydro 2889 1 0 0 8 6
-// @hydro-local _cli_type spec_or_name const*u8 session.hydro 2895 1 0 0 8 6
-// @hydro-local _cli_type slen u64 session.hydro 2896 1 4 0 8 6
-// @hydro-local _cli_type tname const*u8 session.hydro 2897 0 0 48 8 2
-// @hydro-local _cli_type targ const*u8 session.hydro 2903 1 0 0 8 6
-// @hydro-local _cli_type vok bool session.hydro 2904 1 0 0 1 6
-// @hydro-local _cli_type va u64 session.hydro 2904 1 4 0 8 6
-// @hydro-local _cli_type cnt u64 session.hydro 2906 1 0 0 8 6
-// @hydro-local _cli_type cok bool session.hydro 2908 1 1 0 1 6
-// @hydro-local _cli_type cv u64 session.hydro 2908 0 0 56 8 2
-// @loc session.hydro:2855
+// @hydro-local _cli_type sl *SlotRec session.hydro 2853 1 2 0 8 7
+// @hydro-local _cli_type cf const*CliFlags session.hydro 2853 1 1 0 8 7
+// @hydro-local _cli_type out *wb.DynBuf session.hydro 2853 1 3 0 8 7
+// @hydro-local _cli_type op const*u8 session.hydro 2855 1 4 0 8 6
+// @hydro-local _cli_type oplen u64 session.hydro 2856 0 0 40 8 2
+// @hydro-local _cli_type sbuf wb.DynBuf session.hydro 2857 0 0 64 24 2
+// @hydro-local _cli_type nbuf wb.DynBuf session.hydro 2858 0 0 88 24 2
+// @hydro-local _cli_type i u64 session.hydro 2874 1 0 0 8 6
+// @hydro-local _cli_type nm const*u8 session.hydro 2887 1 0 0 8 6
+// @hydro-local _cli_type spec_or_name const*u8 session.hydro 2893 1 0 0 8 6
+// @hydro-local _cli_type slen u64 session.hydro 2894 1 4 0 8 6
+// @hydro-local _cli_type tname const*u8 session.hydro 2895 0 0 48 8 2
+// @hydro-local _cli_type targ const*u8 session.hydro 2901 1 0 0 8 6
+// @hydro-local _cli_type vok bool session.hydro 2902 1 0 0 1 6
+// @hydro-local _cli_type va u64 session.hydro 2902 1 4 0 8 6
+// @hydro-local _cli_type cnt u64 session.hydro 2904 1 0 0 8 6
+// @hydro-local _cli_type cok bool session.hydro 2906 1 1 0 1 6
+// @hydro-local _cli_type cv u64 session.hydro 2906 0 0 56 8 2
+// @loc session.hydro:2853
 align 4
 _cli_type:
 	do
@@ -20987,37 +20904,26 @@ _cli_type:
 			r_s2 := a0
 			r_s1 := a1
 			r_s3 := a2
-			// @loc session.hydro:2856
+			// @loc session.hydro:2854
 			t0 = mem64[r_s1 + 192]
 			if t0 <u 2 then
 				r0 = 2
-				goto .L673
+				goto .L674
 			end
-			// @loc session.hydro:2857
+			// @loc session.hydro:2855
 			t0 := r_s1
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s4 := t0
-			// @loc session.hydro:2858
+			// @loc session.hydro:2856
 			a0 := r_s4
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.l4] = t0
+			// @loc session.hydro:2857
+			// @loc session.hydro:2858
 			// @loc session.hydro:2859
-			// @loc session.hydro:2860
-			// @loc session.hydro:2861
 			addr_stack @t0, frame.l5
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L674
-			end
-			r0 = 1
-			goto .L673
-			.L674:
-			// @loc session.hydro:2863
-			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
@@ -21025,23 +20931,34 @@ _cli_type:
 				goto .L675
 			end
 			r0 = 1
+			goto .L674
+			.L675:
+			// @loc session.hydro:2861
+			addr_stack @t0, frame.l6
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L676
+			end
+			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2862
+			// @loc session.hydro:2860
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L673
-			.L675:
-			// @loc session.hydro:2866
+			goto .L674
+			.L676:
+			// @loc session.hydro:2864
 			a0 := r_s4
 			a1 = mem64[stack + frame.l4]
-			addr @t0, _hstr_19170
+			addr @t0, _hstr_19194
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2867
+				// @loc session.hydro:2865
 				t0 := r_s2
 				t0 += 1088
 				a0 := t0
@@ -21049,108 +20966,108 @@ _cli_type:
 				invoke tdec.treg_emit_list_json
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L676
+					goto .L677
 				end
 				r0 = 1
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2864
+				// @loc session.hydro:2862
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:2862
+				// @loc session.hydro:2860
 				addr_stack @t0, frame.l5
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L673
-				.L676:
-				// @loc session.hydro:2868
+				goto .L674
+				.L677:
+				// @loc session.hydro:2866
 				a0 := r_s3
 				t0 = 10
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:2869
+				// @loc session.hydro:2867
 				r0 = 0
 				mem64[stack + frame.dr0] = r0
-				// @loc session.hydro:2864
+				// @loc session.hydro:2862
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:2862
+				// @loc session.hydro:2860
 				addr_stack @t0, frame.l5
 				a0 := t0
 				invoke wb.db_free
 				r0 = mem64[stack + frame.dr0]
-				goto .L673
+				goto .L674
 			else
-				// @loc session.hydro:2870
+				// @loc session.hydro:2868
 				a0 := r_s4
 				a1 = mem64[stack + frame.l4]
-				addr @t0, _hstr_19203
+				addr @t0, _hstr_19227
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:2871
+					// @loc session.hydro:2869
 					t0 := r_s2
 					t0 += 1088
 					a0 := t0
 					invoke tdec.treg_clear
-					// @loc session.hydro:2872
+					// @loc session.hydro:2870
 					a0 := r_s3
-					addr @t0, _hstr_19219
+					addr @t0, _hstr_19243
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc session.hydro:2873
+					// @loc session.hydro:2871
 					r0 = 0
 					mem64[stack + frame.dr0] = r0
-					// @loc session.hydro:2864
+					// @loc session.hydro:2862
 					addr_stack @t0, frame.l6
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:2862
+					// @loc session.hydro:2860
 					addr_stack @t0, frame.l5
 					a0 := t0
 					invoke wb.db_free
 					r0 = mem64[stack + frame.dr0]
-					goto .L673
+					goto .L674
 				else
-					// @loc session.hydro:2874
+					// @loc session.hydro:2872
 					a0 := r_s4
 					a1 = mem64[stack + frame.l4]
-					addr @t0, _hstr_19232
+					addr @t0, _hstr_19256
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:2875
+						// @loc session.hydro:2873
 						t0 = mem64[r_s1 + 192]
 						if t0 <u 3 then
 							r0 = 2
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:2864
+							// @loc session.hydro:2862
 							addr_stack @t0, frame.l6
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:2862
+							// @loc session.hydro:2860
 							addr_stack @t0, frame.l5
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L673
+							goto .L674
 						end
-						// @loc session.hydro:2876
+						// @loc session.hydro:2874
 						r_s0 = 2
-						// @loc session.hydro:2877
-						.L677:
+						// @loc session.hydro:2875
+						.L678:
 						t0 = mem64[r_s1 + 192]
 						if r_s0 >=u t0 then
-							goto .L678
+							goto .L679
 						end
-						// @loc session.hydro:2878
+						// @loc session.hydro:2876
 						if r_s0 >u 2 then
 							addr_stack @t0, frame.l5
 							a0 := t0
@@ -21160,7 +21077,7 @@ _cli_type:
 							invoke wb.db_push_u8
 							t0 := r0
 						end
-						// @loc session.hydro:2879
+						// @loc session.hydro:2877
 						addr_stack @t0, frame.l5
 						a0 := t0
 						t0 := r_s1
@@ -21174,13 +21091,13 @@ _cli_type:
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc session.hydro:2880
+						// @loc session.hydro:2878
 						t0 := r_s0
 						t0 += 1
 						r_s0 := t0
-						goto .L677
-						.L678:
-						// @loc session.hydro:2882
+						goto .L678
+						.L679:
+						// @loc session.hydro:2880
 						t0 := r_s2
 						t0 += 1088
 						a0 := t0
@@ -21193,22 +21110,22 @@ _cli_type:
 						invoke tdec.treg_define
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L679
+							goto .L680
 						end
 						r0 = 1
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:2864
+						// @loc session.hydro:2862
 						addr_stack @t0, frame.l6
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:2862
+						// @loc session.hydro:2860
 						addr_stack @t0, frame.l5
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L673
-						.L679:
-						// @loc session.hydro:2883
+						goto .L674
+						.L680:
+						// @loc session.hydro:2881
 						addr_stack @t0, frame.l5
 						t0 = mem64[t0]
 						a0 := t0
@@ -21220,22 +21137,22 @@ _cli_type:
 						invoke _extract_first_token
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L680
+							goto .L681
 						end
 						r0 = 1
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:2864
+						// @loc session.hydro:2862
 						addr_stack @t0, frame.l6
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:2862
+						// @loc session.hydro:2860
 						addr_stack @t0, frame.l5
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L673
-						.L680:
-						// @loc session.hydro:2884
+						goto .L674
+						.L681:
+						// @loc session.hydro:2882
 						t0 := r_s2
 						t0 += 1088
 						a0 := t0
@@ -21249,72 +21166,72 @@ _cli_type:
 						invoke tdec.treg_emit_show_json
 						t0 := r0
 						if t0 ~= 0 then
-							goto .L681
+							goto .L682
 						end
 						r0 = 1
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:2864
+						// @loc session.hydro:2862
 						addr_stack @t0, frame.l6
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:2862
+						// @loc session.hydro:2860
 						addr_stack @t0, frame.l5
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L673
-						.L681:
-						// @loc session.hydro:2885
+						goto .L674
+						.L682:
+						// @loc session.hydro:2883
 						a0 := r_s3
 						t0 = 10
 						t0 = zext8(t0)
 						a1 := t0
 						invoke wb.db_push_u8
 						t0 := r0
-						// @loc session.hydro:2886
+						// @loc session.hydro:2884
 						r0 = 0
 						mem64[stack + frame.dr0] = r0
-						// @loc session.hydro:2864
+						// @loc session.hydro:2862
 						addr_stack @t0, frame.l6
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:2862
+						// @loc session.hydro:2860
 						addr_stack @t0, frame.l5
 						a0 := t0
 						invoke wb.db_free
 						r0 = mem64[stack + frame.dr0]
-						goto .L673
+						goto .L674
 					else
-						// @loc session.hydro:2887
+						// @loc session.hydro:2885
 						a0 := r_s4
 						a1 = mem64[stack + frame.l4]
-						addr @t0, _hstr_19352
+						addr @t0, _hstr_19376
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:2888
+							// @loc session.hydro:2886
 							t0 = mem64[r_s1 + 192]
 							if t0 <u 3 then
 								r0 = 2
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:2864
+								// @loc session.hydro:2862
 								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:2862
+								// @loc session.hydro:2860
 								addr_stack @t0, frame.l5
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L673
+								goto .L674
 							end
-							// @loc session.hydro:2889
+							// @loc session.hydro:2887
 							t0 := r_s1
 							t0 += 128
 							t0 = mem64[t0 + 16]
 							r_s0 := t0
-							// @loc session.hydro:2890
+							// @loc session.hydro:2888
 							t0 := r_s2
 							t0 += 1088
 							mem64[stack + frame.e0] = t0
@@ -21332,86 +21249,86 @@ _cli_type:
 							invoke tdec.treg_emit_show_json
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L682
+								goto .L683
 							end
 							r0 = 1
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:2864
+							// @loc session.hydro:2862
 							addr_stack @t0, frame.l6
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:2862
+							// @loc session.hydro:2860
 							addr_stack @t0, frame.l5
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L673
-							.L682:
-							// @loc session.hydro:2891
+							goto .L674
+							.L683:
+							// @loc session.hydro:2889
 							a0 := r_s3
 							t0 = 10
 							t0 = zext8(t0)
 							a1 := t0
 							invoke wb.db_push_u8
 							t0 := r0
-							// @loc session.hydro:2892
+							// @loc session.hydro:2890
 							r0 = 0
 							mem64[stack + frame.dr0] = r0
-							// @loc session.hydro:2864
+							// @loc session.hydro:2862
 							addr_stack @t0, frame.l6
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:2862
+							// @loc session.hydro:2860
 							addr_stack @t0, frame.l5
 							a0 := t0
 							invoke wb.db_free
 							r0 = mem64[stack + frame.dr0]
-							goto .L673
+							goto .L674
 						else
-							// @loc session.hydro:2893
+							// @loc session.hydro:2891
 							a0 := r_s4
 							a1 = mem64[stack + frame.l4]
-							addr @t0, _hstr_19405
+							addr @t0, _hstr_19429
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:2894
+								// @loc session.hydro:2892
 								t0 = mem64[r_s1 + 192]
 								if t0 <u 4 then
 									r0 = 2
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:2864
+									// @loc session.hydro:2862
 									addr_stack @t0, frame.l6
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:2862
+									// @loc session.hydro:2860
 									addr_stack @t0, frame.l5
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L673
+									goto .L674
 								end
-								// @loc session.hydro:2895
+								// @loc session.hydro:2893
 								t0 := r_s1
 								t0 += 128
 								t0 = mem64[t0 + 16]
 								r_s0 := t0
-								// @loc session.hydro:2896
+								// @loc session.hydro:2894
 								a0 := r_s0
 								invoke wb.cstr_len
 								t0 := r0
 								r_s4 := t0
-								// @loc session.hydro:2897
+								// @loc session.hydro:2895
 								t0 := r_s0
 								mem64[stack + frame.l11] = t0
-								// @loc session.hydro:2898
+								// @loc session.hydro:2896
 								a0 := r_s0
 								a1 := r_s4
 								invoke _span_has_colon
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc session.hydro:2899
+									// @loc session.hydro:2897
 									t0 := r_s2
 									t0 += 1088
 									a0 := t0
@@ -21420,22 +21337,22 @@ _cli_type:
 									invoke tdec.treg_define
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L683
+										goto .L684
 									end
 									r0 = 1
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:2864
+									// @loc session.hydro:2862
 									addr_stack @t0, frame.l6
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:2862
+									// @loc session.hydro:2860
 									addr_stack @t0, frame.l5
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L673
-									.L683:
-									// @loc session.hydro:2900
+									goto .L674
+									.L684:
+									// @loc session.hydro:2898
 									a0 := r_s0
 									a1 := r_s4
 									addr_stack @t0, frame.l6
@@ -21443,32 +21360,32 @@ _cli_type:
 									invoke _extract_first_token
 									t0 := r0
 									if t0 ~= 0 then
-										goto .L684
+										goto .L685
 									end
 									r0 = 1
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:2864
+									// @loc session.hydro:2862
 									addr_stack @t0, frame.l6
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:2862
+									// @loc session.hydro:2860
 									addr_stack @t0, frame.l5
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L673
-									.L684:
-									// @loc session.hydro:2901
+									goto .L674
+									.L685:
+									// @loc session.hydro:2899
 									addr_stack @t0, frame.l6
 									t0 = mem64[t0]
 									mem64[stack + frame.l11] = t0
 								end
-								// @loc session.hydro:2903
+								// @loc session.hydro:2901
 								t0 := r_s1
 								t0 += 128
 								t0 = mem64[t0 + 24]
 								r_s0 := t0
-								// @loc session.hydro:2904
+								// @loc session.hydro:2902
 								t0 := r_s2
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -21482,29 +21399,29 @@ _cli_type:
 								invoke _resolve_target
 								r_s0 := r0
 								r_s4 := r1
-								// @loc session.hydro:2905
+								// @loc session.hydro:2903
 								if r_s0 ~= 0 then
-									goto .L685
+									goto .L686
 								end
 								r0 = 1
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:2864
+								// @loc session.hydro:2862
 								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:2862
+								// @loc session.hydro:2860
 								addr_stack @t0, frame.l5
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L673
-								.L685:
-								// @loc session.hydro:2906
+								goto .L674
+								.L686:
+								// @loc session.hydro:2904
 								r_s0 = 1
-								// @loc session.hydro:2907
+								// @loc session.hydro:2905
 								t0 = mem64[r_s1 + 192]
 								if t0 >=u 5 then
-									// @loc session.hydro:2908
+									// @loc session.hydro:2906
 									t0 := r_s1
 									t0 += 128
 									t0 = mem64[t0 + 32]
@@ -21520,27 +21437,27 @@ _cli_type:
 									invoke wb.parse_u64_hex_or_dec
 									r_s1 := r0
 									mem64[stack + frame.l17] = r1
-									// @loc session.hydro:2909
+									// @loc session.hydro:2907
 									if r_s1 ~= 0 then
-										goto .L686
+										goto .L687
 									end
 									r0 = 2
 									mem64[stack + frame.dr0] = r0
-									// @loc session.hydro:2864
+									// @loc session.hydro:2862
 									addr_stack @t0, frame.l6
 									a0 := t0
 									invoke wb.db_free
-									// @loc session.hydro:2862
+									// @loc session.hydro:2860
 									addr_stack @t0, frame.l5
 									a0 := t0
 									invoke wb.db_free
 									r0 = mem64[stack + frame.dr0]
-									goto .L673
-									.L686:
-									// @loc session.hydro:2910
+									goto .L674
+									.L687:
+									// @loc session.hydro:2908
 									r_s0 = mem64[stack + frame.l17]
 								end
-								// @loc session.hydro:2912
+								// @loc session.hydro:2910
 								t0 := r_s2
 								t0 += 48
 								a0 := t0
@@ -21568,201 +21485,200 @@ _cli_type:
 								invoke tdec.treg_decode_va_json
 								t0 := r0
 								if t0 ~= 0 then
-									goto .L687
+									goto .L688
 								end
 								r0 = 1
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:2864
+								// @loc session.hydro:2862
 								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:2862
+								// @loc session.hydro:2860
 								addr_stack @t0, frame.l5
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L673
-								.L687:
-								// @loc session.hydro:2913
+								goto .L674
+								.L688:
+								// @loc session.hydro:2911
 								a0 := r_s3
 								t0 = 10
 								t0 = zext8(t0)
 								a1 := t0
 								invoke wb.db_push_u8
 								t0 := r0
-								// @loc session.hydro:2914
+								// @loc session.hydro:2912
 								r0 = 0
 								mem64[stack + frame.dr0] = r0
-								// @loc session.hydro:2864
+								// @loc session.hydro:2862
 								addr_stack @t0, frame.l6
 								a0 := t0
 								invoke wb.db_free
-								// @loc session.hydro:2862
+								// @loc session.hydro:2860
 								addr_stack @t0, frame.l5
 								a0 := t0
 								invoke wb.db_free
 								r0 = mem64[stack + frame.dr0]
-								goto .L673
+								goto .L674
 							end
 						end
 					end
 				end
 			end
-			// @loc session.hydro:2916
+			// @loc session.hydro:2914
 			r0 = 2
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2864
+			// @loc session.hydro:2862
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2862
+			// @loc session.hydro:2860
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L673
-			// @loc session.hydro:2864
+			goto .L674
+			// @loc session.hydro:2862
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:2862
+			// @loc session.hydro:2860
 			addr_stack @t0, frame.l5
 			a0 := t0
 			invoke wb.db_free
-			.L673:
+			.L674:
 		end
 		ret
 	end
 
-// @hydro-local _cli_pm4 cf const*CliFlags session.hydro 2919 1 0 0 8 7
-// @hydro-local _cli_pm4 out *wb.DynBuf session.hydro 2919 1 2 0 8 7
-// @hydro-local _cli_pm4 path const*u8 session.hydro 2921 1 1 0 8 6
-// @hydro-local _cli_pm4 r_addr i64 session.hydro 2923 0 0 8 8 2
-// @hydro-local _cli_pm4 r_len u64 session.hydro 2923 1 1 0 8 6
-// @hydro-local _cli_pm4 ok bool session.hydro 2925 1 0 0 1 6
-// @loc session.hydro:2919
+// @hydro-local _cli_pm4 cf const*CliFlags session.hydro 2917 1 0 0 8 7
+// @hydro-local _cli_pm4 out *wb.DynBuf session.hydro 2917 1 3 0 8 7
+// @hydro-local _cli_pm4 path const*u8 session.hydro 2919 1 1 0 8 6
+// @hydro-local _cli_pm4 r_addr i64 session.hydro 2921 1 1 0 8 6
+// @hydro-local _cli_pm4 r_len u64 session.hydro 2921 1 2 0 8 6
+// @hydro-local _cli_pm4 ok bool session.hydro 2923 1 0 0 1 6
+// @loc session.hydro:2917
 align 4
 _cli_pm4:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			r_s2 := a1
-			// @loc session.hydro:2920
+			r_s3 := a1
+			// @loc session.hydro:2918
 			t0 = mem64[r_s0 + 192]
 			if t0 <u 1 then
 				r0 = 2
-				goto .L688
+				goto .L689
 			end
-			// @loc session.hydro:2921
+			// @loc session.hydro:2919
 			t0 := r_s0
 			t0 += 128
 			t0 = mem64[t0]
 			r_s1 := t0
-			// @loc session.hydro:2922
+			// @loc session.hydro:2920
 			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L691
+				goto .L692
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L690
+				goto .L691
 			end
-			.L691:
+			.L692:
 			t0 = 1
-			goto .L689
-			.L690:
+			goto .L690
+			.L691:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L692
+				goto .L693
 			end
 			t0 = mem8[r_s1]
 			if t0 ~= 45 then
-				goto .L692
+				goto .L693
 			end
 			t0 = 1
-			goto .L689
-			.L692:
+			goto .L690
+			.L693:
 			t0 = 0
-			.L689:
+			.L690:
 			if t0 ~= 0 then
 				r0 = 2
-				goto .L688
+				goto .L689
 			end
-			// @loc session.hydro:2923
+			// @loc session.hydro:2921
 			a0 := r_s1
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l3] = r0
-			r_s1 := r1
-			// @loc session.hydro:2924
-			t0 = mem64[stack + frame.l3]
-			if t0 <=s 0 then
+			r_s1 := r0
+			r_s2 := r1
+			// @loc session.hydro:2922
+			if r_s1 <=s 0 then
+				goto .L695
+			end
+			if r_s2 ~= 0 then
 				goto .L694
 			end
-			if r_s1 ~= 0 then
-				goto .L693
-			end
-			.L694:
+			.L695:
 			r0 = 1
-			goto .L688
-			.L693:
-			// @loc session.hydro:2925
-			t0 = mem64[stack + frame.l3]
+			goto .L689
+			.L694:
+			// @loc session.hydro:2923
+			t0 := r_s1
 			a0 := t0
-			a1 := r_s1
+			a1 := r_s2
 			t0 = mem64[r_s0 + 80]
 			a2 := t0
-			a3 := r_s2
+			a3 := r_s3
 			invoke gpud.pm4_decode_json
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:2926
-			t0 = mem64[stack + frame.l3]
-			a0 := t0
+			// @loc session.hydro:2924
 			t0 := r_s1
+			a0 := t0
+			t0 := r_s2
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:2927
+			// @loc session.hydro:2925
 			if r_s0 ~= 0 then
-				goto .L695
+				goto .L696
 			end
 			r0 = 1
-			goto .L688
-			.L695:
-			// @loc session.hydro:2928
-			a0 := r_s2
+			goto .L689
+			.L696:
+			// @loc session.hydro:2926
+			a0 := r_s3
 			t0 = 10
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc session.hydro:2929
+			// @loc session.hydro:2927
 			r0 = 0
-			.L688:
+			.L689:
 		end
 		ret
 	end
 
-// @hydro-local _cli_perfetto sl *SlotRec session.hydro 2932 1 1 0 8 7
-// @hydro-local _cli_perfetto cf const*CliFlags session.hydro 2932 1 2 0 8 7
-// @hydro-local _cli_perfetto out *wb.DynBuf session.hydro 2932 1 0 0 8 7
-// @hydro-local _cli_perfetto tpath const*u8 session.hydro 2934 1 3 0 8 6
-// @hydro-local _cli_perfetto opath const*u8 session.hydro 2935 1 2 0 8 6
-// @hydro-local _cli_perfetto t_addr i64 session.hydro 2939 0 0 24 8 2
-// @hydro-local _cli_perfetto t_len u64 session.hydro 2939 1 3 0 8 6
-// @hydro-local _cli_perfetto ok bool session.hydro 2941 1 4 0 1 6
-// @hydro-local _cli_perfetto pb wb.DynBuf session.hydro 2944 0 0 32 24 2
-// @loc session.hydro:2932
+// @hydro-local _cli_perfetto sl *SlotRec session.hydro 2930 1 1 0 8 7
+// @hydro-local _cli_perfetto cf const*CliFlags session.hydro 2930 1 2 0 8 7
+// @hydro-local _cli_perfetto out *wb.DynBuf session.hydro 2930 1 0 0 8 7
+// @hydro-local _cli_perfetto tpath const*u8 session.hydro 2932 1 3 0 8 6
+// @hydro-local _cli_perfetto opath const*u8 session.hydro 2933 1 2 0 8 6
+// @hydro-local _cli_perfetto t_addr i64 session.hydro 2937 1 3 0 8 6
+// @hydro-local _cli_perfetto t_len u64 session.hydro 2937 1 4 0 8 6
+// @hydro-local _cli_perfetto ok bool session.hydro 2939 0 0 24 1 2
+// @hydro-local _cli_perfetto pb wb.DynBuf session.hydro 2942 0 0 32 24 2
+// @loc session.hydro:2930
 align 4
 _cli_perfetto:
 	do
@@ -21770,58 +21686,58 @@ _cli_perfetto:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l5: u64, l8: u8[24]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l7: u64, l8: u8[24]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc session.hydro:2933
+			// @loc session.hydro:2931
 			t0 = mem64[r_s2 + 192]
 			if t0 <u 3 then
 				r0 = 2
-				goto .L696
+				goto .L697
 			end
-			// @loc session.hydro:2934
+			// @loc session.hydro:2932
 			t0 := r_s2
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s3 := t0
-			// @loc session.hydro:2935
+			// @loc session.hydro:2933
 			t0 := r_s2
 			t0 += 128
 			t0 = mem64[t0 + 16]
 			r_s2 := t0
-			// @loc session.hydro:2936
+			// @loc session.hydro:2934
 			a0 := r_s3
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
 			if t0 == 0 then
-				goto .L701
+				goto .L702
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L700
+				goto .L701
 			end
-			.L701:
+			.L702:
 			t0 = 1
-			goto .L699
-			.L700:
+			goto .L700
+			.L701:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L702
+				goto .L703
 			end
 			t0 = mem8[r_s3]
 			if t0 ~= 45 then
-				goto .L702
+				goto .L703
 			end
 			t0 = 1
-			goto .L699
-			.L702:
+			goto .L700
+			.L703:
 			t0 = 0
-			.L699:
+			.L700:
 			if t0 ~= 0 then
-				goto .L698
+				goto .L699
 			end
 			a0 := r_s2
 			invoke wb.cstr_len
@@ -21829,57 +21745,56 @@ _cli_perfetto:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L705
+				goto .L706
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L704
+				goto .L705
 			end
-			.L705:
+			.L706:
 			t0 = 1
-			goto .L703
-			.L704:
+			goto .L704
+			.L705:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L706
+				goto .L707
 			end
 			t0 = mem8[r_s2]
 			if t0 ~= 45 then
-				goto .L706
+				goto .L707
 			end
 			t0 = 1
-			goto .L703
-			.L706:
+			goto .L704
+			.L707:
 			t0 = 0
-			.L703:
+			.L704:
 			if t0 == 0 then
-				goto .L697
+				goto .L698
 			end
+			.L699:
+			// @loc session.hydro:2935
+			r0 = 2
+			goto .L697
 			.L698:
 			// @loc session.hydro:2937
-			r0 = 2
-			goto .L696
-			.L697:
-			// @loc session.hydro:2939
 			a0 := r_s3
 			t0 = 0
 			a1 := t0
 			invoke osfs.mmap_file_ro
-			mem64[stack + frame.l5] = r0
-			r_s3 := r1
-			// @loc session.hydro:2940
-			t0 = mem64[stack + frame.l5]
-			if t0 <=s 0 then
+			r_s3 := r0
+			r_s4 := r1
+			// @loc session.hydro:2938
+			if r_s3 <=s 0 then
+				goto .L709
+			end
+			if r_s4 ~= 0 then
 				goto .L708
 			end
-			if r_s3 ~= 0 then
-				goto .L707
-			end
-			.L708:
+			.L709:
 			r0 = 1
-			goto .L696
-			.L707:
-			// @loc session.hydro:2941
+			goto .L697
+			.L708:
+			// @loc session.hydro:2939
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -21889,9 +21804,9 @@ _cli_perfetto:
 			t0 := r_s1
 			t0 += 760
 			a2 := t0
-			t0 = mem64[stack + frame.l5]
-			a3 := t0
 			t0 := r_s3
+			a3 := t0
+			t0 := r_s4
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -21909,34 +21824,35 @@ _cli_perfetto:
 			end
 			invoke corr.corr_ingest_ktr
 			t0 := r0
-			r_s4 := t0
-			// @loc session.hydro:2942
-			t0 = mem64[stack + frame.l5]
-			a0 := t0
+			mem64[stack + frame.l7] = t0
+			// @loc session.hydro:2940
 			t0 := r_s3
+			a0 := t0
+			t0 := r_s4
 			a1 := t0
 			invoke osfs.unmap_file_ro
 			t0 := r0
-			// @loc session.hydro:2943
-			if r_s4 ~= 0 then
-				goto .L709
+			// @loc session.hydro:2941
+			t0 = mem64[stack + frame.l7]
+			if t0 ~= 0 then
+				goto .L710
 			end
 			r0 = 1
-			goto .L696
-			.L709:
-			// @loc session.hydro:2944
-			// @loc session.hydro:2945
+			goto .L697
+			.L710:
+			// @loc session.hydro:2942
+			// @loc session.hydro:2943
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L710
+				goto .L711
 			end
 			r0 = 1
-			goto .L696
-			.L710:
-			// @loc session.hydro:2947
+			goto .L697
+			.L711:
+			// @loc session.hydro:2945
 			t0 := r_s1
 			t0 += 48
 			a0 := t0
@@ -21951,18 +21867,18 @@ _cli_perfetto:
 			invoke gpud.perfetto_export_overlay
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L711
+				goto .L712
 			end
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2946
+			// @loc session.hydro:2944
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L696
-			.L711:
-			// @loc session.hydro:2948
+			goto .L697
+			.L712:
+			// @loc session.hydro:2946
 			a0 := r_s2
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0]
@@ -21973,44 +21889,58 @@ _cli_perfetto:
 			invoke proj.proj_write_atomic
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L712
+				goto .L713
 			end
 			r0 = 1
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2946
+			// @loc session.hydro:2944
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L696
-			.L712:
-			// @loc session.hydro:2949
+			goto .L697
+			.L713:
+			// @loc session.hydro:2947
 			a0 := r_s0
-			addr @t0, _hstr_19832
+			addr @t0, _hstr_19856
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:2950
+			// @loc session.hydro:2948
 			a0 := r_s0
 			a1 := r_s2
 			invoke wb.db_push_json_cstr
 			t0 := r0
-			// @loc session.hydro:2951
+			// @loc session.hydro:2949
 			a0 := r_s0
-			addr @t0, _hstr_19847
+			addr @t0, _hstr_19871
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:2952
+			// @loc session.hydro:2950
 			a0 := r_s0
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 8]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
+			// @loc session.hydro:2951
+			a0 := r_s0
+			addr @t0, _hstr_19887
+			a1 := t0
+			invoke wb.db_push_cstr
+			t0 := r0
+			// @loc session.hydro:2952
+			a0 := r_s0
+			t0 := r_s1
+			t0 += 760
+			t0 = mem64[t0 + 8]
+			a1 := t0
+			invoke wb.db_push_u64
+			t0 := r0
 			// @loc session.hydro:2953
 			a0 := r_s0
-			addr @t0, _hstr_19863
+			addr @t0, _hstr_19904
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
@@ -22018,63 +21948,49 @@ _cli_perfetto:
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 760
-			t0 = mem64[t0 + 8]
+			t0 = mem64[t0 + 128]
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
 			// @loc session.hydro:2955
 			a0 := r_s0
-			addr @t0, _hstr_19880
+			addr @t0, _hstr_19921
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
 			// @loc session.hydro:2956
-			a0 := r_s0
-			t0 := r_s1
-			t0 += 760
-			t0 = mem64[t0 + 128]
-			a1 := t0
-			invoke wb.db_push_u64
-			t0 := r0
-			// @loc session.hydro:2957
-			a0 := r_s0
-			addr @t0, _hstr_19897
-			a1 := t0
-			invoke wb.db_push_cstr
-			t0 := r0
-			// @loc session.hydro:2958
 			r0 = 0
 			mem64[stack + frame.dr0] = r0
-			// @loc session.hydro:2946
+			// @loc session.hydro:2944
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
 			r0 = mem64[stack + frame.dr0]
-			goto .L696
+			goto .L697
 			addr_stack @t0, frame.l8
 			a0 := t0
 			invoke wb.db_free
-			.L696:
+			.L697:
 		end
 		ret
 	end
 
-// @hydro-local _cli_remote cf const*CliFlags session.hydro 2961 1 0 0 8 7
-// @hydro-local _cli_remote out *wb.DynBuf session.hydro 2961 1 1 0 8 7
-// @hydro-local _cli_remote host const*u8 session.hydro 2963 0 0 16 8 2
-// @hydro-local _cli_remote sub const*u8 session.hydro 2964 1 2 0 8 6
-// @hydro-local _cli_remote slen u64 session.hydro 2965 1 3 0 8 6
-// @hydro-local _cli_remote addr u64 session.hydro 2966 0 0 24 8 2
-// @hydro-local _cli_remote mlen u64 session.hydro 2967 0 0 32 8 2
-// @hydro-local _cli_remote raw_ptr const*u8 session.hydro 2968 1 4 0 8 6
-// @hydro-local _cli_remote raw_len u64 session.hydro 2969 0 0 40 8 2
-// @hydro-local _cli_remote aok bool session.hydro 2972 0 0 48 1 2
-// @hydro-local _cli_remote av u64 session.hydro 2972 0 0 56 8 2
-// @hydro-local _cli_remote lok bool session.hydro 2973 0 0 64 1 2
-// @hydro-local _cli_remote lv u64 session.hydro 2973 0 0 72 8 2
-// @hydro-local _cli_remote req RemoteReq session.hydro 2982 0 0 88 64 2
-// @hydro-local _cli_remote rrc i64 session.hydro 2991 0 0 80 8 2
-// @loc session.hydro:2961
+// @hydro-local _cli_remote cf const*CliFlags session.hydro 2959 1 0 0 8 7
+// @hydro-local _cli_remote out *wb.DynBuf session.hydro 2959 1 1 0 8 7
+// @hydro-local _cli_remote host const*u8 session.hydro 2961 0 0 16 8 2
+// @hydro-local _cli_remote sub const*u8 session.hydro 2962 1 2 0 8 6
+// @hydro-local _cli_remote slen u64 session.hydro 2963 1 3 0 8 6
+// @hydro-local _cli_remote addr u64 session.hydro 2964 0 0 24 8 2
+// @hydro-local _cli_remote mlen u64 session.hydro 2965 0 0 32 8 2
+// @hydro-local _cli_remote raw_ptr const*u8 session.hydro 2966 1 4 0 8 6
+// @hydro-local _cli_remote raw_len u64 session.hydro 2967 0 0 40 8 2
+// @hydro-local _cli_remote aok bool session.hydro 2970 0 0 48 1 2
+// @hydro-local _cli_remote av u64 session.hydro 2970 0 0 56 8 2
+// @hydro-local _cli_remote lok bool session.hydro 2971 0 0 64 1 2
+// @hydro-local _cli_remote lv u64 session.hydro 2971 0 0 72 8 2
+// @hydro-local _cli_remote req RemoteReq session.hydro 2980 0 0 80 64 2
+// @hydro-local _cli_remote rrc i64 session.hydro 2989 1 0 0 8 6
+// @loc session.hydro:2959
 align 4
 _cli_remote:
 	do
@@ -22082,57 +21998,57 @@ _cli_remote:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l13: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l2: u64, l5: u64, l6: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u8[64]), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc session.hydro:2962
+			// @loc session.hydro:2960
 			t0 = mem64[r_s0 + 192]
 			if t0 <u 2 then
 				r0 = 2
-				goto .L713
+				goto .L714
 			end
-			// @loc session.hydro:2963
+			// @loc session.hydro:2961
 			t0 := r_s0
 			t0 += 128
 			t0 = mem64[t0]
 			mem64[stack + frame.l2] = t0
-			// @loc session.hydro:2964
+			// @loc session.hydro:2962
 			t0 := r_s0
 			t0 += 128
 			t0 = mem64[t0 + 8]
 			r_s2 := t0
-			// @loc session.hydro:2965
+			// @loc session.hydro:2963
 			a0 := r_s2
 			invoke wb.cstr_len
 			t0 := r0
 			r_s3 := t0
-			// @loc session.hydro:2966
+			// @loc session.hydro:2964
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc session.hydro:2967
+			// @loc session.hydro:2965
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc session.hydro:2968
-			addr @t0, _hstr_19951
+			// @loc session.hydro:2966
+			addr @t0, _hstr_19975
 			r_s4 := t0
-			// @loc session.hydro:2969
+			// @loc session.hydro:2967
 			t0 = 0
 			mem64[stack + frame.l8] = t0
-			// @loc session.hydro:2970
+			// @loc session.hydro:2968
 			a0 := r_s2
 			a1 := r_s3
-			addr @t0, _hstr_19963
+			addr @t0, _hstr_19987
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:2971
+				// @loc session.hydro:2969
 				t0 = mem64[r_s0 + 192]
 				if t0 <u 4 then
 					r0 = 2
-					goto .L713
+					goto .L714
 				end
-				// @loc session.hydro:2972
+				// @loc session.hydro:2970
 				t0 := r_s0
 				t0 += 128
 				t0 = mem64[t0 + 16]
@@ -22148,7 +22064,7 @@ _cli_remote:
 				invoke wb.parse_u64_hex_or_dec
 				mem64[stack + frame.l9] = r0
 				mem64[stack + frame.l10] = r1
-				// @loc session.hydro:2973
+				// @loc session.hydro:2971
 				t0 := r_s0
 				t0 += 128
 				t0 = mem64[t0 + 24]
@@ -22164,75 +22080,75 @@ _cli_remote:
 				invoke wb.parse_u64_hex_or_dec
 				mem64[stack + frame.l11] = r0
 				mem64[stack + frame.l12] = r1
-				// @loc session.hydro:2974
+				// @loc session.hydro:2972
 				t0 = mem64[stack + frame.l9]
-				if t0 == 0 then
-					goto .L715
-				end
-				t0 = mem64[stack + frame.l11]
-				if t0 == 0 then
-					goto .L715
-				end
-				t0 = mem64[stack + frame.l12]
-				if t0 ~= 0 then
-					goto .L714
-				end
-				.L715:
-				r0 = 2
-				goto .L713
-				.L714:
-				// @loc session.hydro:2975
-				t0 = mem64[stack + frame.l10]
-				mem64[stack + frame.l5] = t0
-				// @loc session.hydro:2976
-				t0 = mem64[stack + frame.l12]
-				mem64[stack + frame.l6] = t0
-			else
-				// @loc session.hydro:2977
-				a0 := r_s2
-				a1 := r_s3
-				addr @t0, _hstr_20037
-				a2 := t0
-				invoke wb.span_eq_cstr
-				t0 := r0
-				if t0 ~= 0 then
-					goto .L717
-				end
-				a0 := r_s2
-				a1 := r_s3
-				addr @t0, _hstr_20046
-				a2 := t0
-				invoke wb.span_eq_cstr
-				t0 := r0
 				if t0 == 0 then
 					goto .L716
 				end
-				.L717:
-				// @loc session.hydro:2978
+				t0 = mem64[stack + frame.l11]
+				if t0 == 0 then
+					goto .L716
+				end
+				t0 = mem64[stack + frame.l12]
+				if t0 ~= 0 then
+					goto .L715
+				end
+				.L716:
+				r0 = 2
+				goto .L714
+				.L715:
+				// @loc session.hydro:2973
+				t0 = mem64[stack + frame.l10]
+				mem64[stack + frame.l5] = t0
+				// @loc session.hydro:2974
+				t0 = mem64[stack + frame.l12]
+				mem64[stack + frame.l6] = t0
+			else
+				// @loc session.hydro:2975
+				a0 := r_s2
+				a1 := r_s3
+				addr @t0, _hstr_20061
+				a2 := t0
+				invoke wb.span_eq_cstr
+				t0 := r0
+				if t0 ~= 0 then
+					goto .L718
+				end
+				a0 := r_s2
+				a1 := r_s3
+				addr @t0, _hstr_20070
+				a2 := t0
+				invoke wb.span_eq_cstr
+				t0 := r0
+				if t0 == 0 then
+					goto .L717
+				end
+				.L718:
+				// @loc session.hydro:2976
 				t0 = mem64[r_s0 + 192]
 				if t0 <u 3 then
 					r0 = 2
-					goto .L713
+					goto .L714
 				end
-				// @loc session.hydro:2979
+				// @loc session.hydro:2977
 				t0 := r_s0
 				t0 += 128
 				t0 = mem64[t0 + 16]
 				r_s4 := t0
-				// @loc session.hydro:2980
+				// @loc session.hydro:2978
 				a0 := r_s4
 				invoke wb.cstr_len
 				t0 := r0
 				mem64[stack + frame.l8] = t0
-				.L716:
+				.L717:
 			end
-			// @loc session.hydro:2982
-			// @loc session.hydro:2983
+			// @loc session.hydro:2980
+			// @loc session.hydro:2981
 			addr_stack @t0, frame.l13
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
 			mem64[t1] = t0
-			// @loc session.hydro:2984
+			// @loc session.hydro:2982
 			addr_stack @t0, frame.l13
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -22241,80 +22157,79 @@ _cli_remote:
 			t0 := r0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:2985
+			// @loc session.hydro:2983
 			addr_stack @t0, frame.l13
 			t0 += 16
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc session.hydro:2986
+			// @loc session.hydro:2984
 			addr_stack @t0, frame.l13
 			t0 += 24
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc session.hydro:2987
+			// @loc session.hydro:2985
 			addr_stack @t0, frame.l13
 			t0 += 32
 			t1 := t0
 			t0 = mem64[stack + frame.l5]
 			mem64[t1] = t0
-			// @loc session.hydro:2988
+			// @loc session.hydro:2986
 			addr_stack @t0, frame.l13
 			t0 += 40
 			t1 := t0
 			t0 = mem64[stack + frame.l6]
 			mem64[t1] = t0
-			// @loc session.hydro:2989
+			// @loc session.hydro:2987
 			addr_stack @t0, frame.l13
 			t0 += 48
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc session.hydro:2990
+			// @loc session.hydro:2988
 			addr_stack @t0, frame.l13
 			t0 += 56
 			t1 := t0
 			t0 = mem64[stack + frame.l8]
 			mem64[t1] = t0
-			// @loc session.hydro:2991
+			// @loc session.hydro:2989
 			addr_stack @t0, frame.l13
 			a0 := t0
 			a1 := r_s1
 			invoke _run_remote_cmd
 			t0 := r0
-			mem64[stack + frame.l14] = t0
-			// @loc session.hydro:2992
-			if t0 == 0 then
-				// @loc session.hydro:2993
+			r_s0 := t0
+			// @loc session.hydro:2990
+			if r_s0 == 0 then
+				// @loc session.hydro:2991
 				a0 := r_s1
 				t0 = 10
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:2994
+				// @loc session.hydro:2992
 				r0 = 0
-				goto .L713
+				goto .L714
 			end
-			// @loc session.hydro:2996
-			t0 = mem64[stack + frame.l14]
-			movi @t1, 18446744073709519014
-			if t0 == t1 then
+			// @loc session.hydro:2994
+			movi @t0, 18446744073709519014
+			if r_s0 == t0 then
 				r0 = 2
-				goto .L713
+				goto .L714
 			end
-			// @loc session.hydro:2997
+			// @loc session.hydro:2995
 			t0 = mem64[r_s1 + 8]
 			if t0 >u 0 then
-				// @loc session.hydro:2998
+				// @loc session.hydro:2996
 				a0 := r_s1
 				t0 = 10
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc session.hydro:2999
+				// @loc session.hydro:2997
 				a0 = 1
 				t0 = mem64[r_s1]
 				a1 := t0
@@ -22322,23 +22237,23 @@ _cli_remote:
 				a2 := t0
 				invoke write_fd_all
 				t0 := r0
-				// @loc session.hydro:3000
+				// @loc session.hydro:2998
 				t0 = 0
 				mem64[r_s1 + 8] = t0
 			end
-			// @loc session.hydro:3002
+			// @loc session.hydro:3000
 			r0 = 1
-			.L713:
+			.L714:
 		end
 		ret
 	end
 
-// @hydro-local _starts_with p const*u8 session.hydro 3005 1 3 0 8 7
-// @hydro-local _starts_with n u64 session.hydro 3005 1 0 0 8 7
-// @hydro-local _starts_with lit const*u8 session.hydro 3005 1 1 0 8 7
-// @hydro-local _starts_with ln u64 session.hydro 3006 1 2 0 8 6
-// @hydro-local _starts_with i u64 session.hydro 3008 1 0 0 8 6
-// @loc session.hydro:3005
+// @hydro-local _starts_with p const*u8 session.hydro 3003 1 3 0 8 7
+// @hydro-local _starts_with n u64 session.hydro 3003 1 0 0 8 7
+// @hydro-local _starts_with lit const*u8 session.hydro 3003 1 1 0 8 7
+// @hydro-local _starts_with ln u64 session.hydro 3004 1 2 0 8 6
+// @hydro-local _starts_with i u64 session.hydro 3006 1 0 0 8 6
+// @loc session.hydro:3003
 align 4
 _starts_with:
 	do
@@ -22350,24 +22265,24 @@ _starts_with:
 			r_s3 := a0
 			r_s0 := a1
 			r_s1 := a2
-			// @loc session.hydro:3006
+			// @loc session.hydro:3004
 			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:3007
+			// @loc session.hydro:3005
 			if r_s0 <u r_s2 then
 				r0 = 0
-				goto .L718
+				goto .L719
+			end
+			// @loc session.hydro:3006
+			r_s0 = 0
+			// @loc session.hydro:3007
+			.L720:
+			if r_s0 >=u r_s2 then
+				goto .L721
 			end
 			// @loc session.hydro:3008
-			r_s0 = 0
-			// @loc session.hydro:3009
-			.L719:
-			if r_s0 >=u r_s2 then
-				goto .L720
-			end
-			// @loc session.hydro:3010
 			t0 = mem8[r_s3 + r_s0]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s1 + r_s0]
@@ -22375,24 +22290,24 @@ _starts_with:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L718
+				goto .L719
 			end
-			// @loc session.hydro:3011
+			// @loc session.hydro:3009
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L719
-			.L720:
-			// @loc session.hydro:3013
+			goto .L720
+			.L721:
+			// @loc session.hydro:3011
 			r0 = 1
-			.L718:
+			.L719:
 		end
 		ret
 	end
 
-// @hydro-local _is_live_flag cmd const*u8 session.hydro 3016 1 0 0 8 7
-// @hydro-local _is_live_flag clen u64 session.hydro 3016 1 1 0 8 7
-// @loc session.hydro:3016
+// @hydro-local _is_live_flag cmd const*u8 session.hydro 3014 1 0 0 8 7
+// @hydro-local _is_live_flag clen u64 session.hydro 3014 1 1 0 8 7
+// @loc session.hydro:3014
 align 4
 _is_live_flag:
 	do
@@ -22403,206 +22318,184 @@ _is_live_flag:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc session.hydro:3017
+			// @loc session.hydro:3015
 			if r_s1 <u 2 then
-				goto .L723
+				goto .L724
 			end
 			t0 = mem8[r_s0]
 			if t0 == 45 then
-				goto .L722
+				goto .L723
 			end
-			.L723:
+			.L724:
 			r0 = 0
-			goto .L721
-			.L722:
-			// @loc session.hydro:3018
+			goto .L722
+			.L723:
+			// @loc session.hydro:3016
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20247
+			addr @t0, _hstr_20271
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
+			end
+			// @loc session.hydro:3017
+			a0 := r_s0
+			a1 := r_s1
+			addr @t0, _hstr_20284
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				r0 = 1
+				goto .L722
+			end
+			// @loc session.hydro:3018
+			a0 := r_s0
+			a1 := r_s1
+			addr @t0, _hstr_20297
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				r0 = 1
+				goto .L722
 			end
 			// @loc session.hydro:3019
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20260
+			addr @t0, _hstr_20310
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3020
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20273
+			addr @t0, _hstr_20323
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3021
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20286
+			addr @t0, _hstr_20336
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3022
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20299
+			addr @t0, _hstr_20349
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3023
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20312
+			addr @t0, _hstr_20362
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3024
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20325
+			addr @t0, _hstr_20375
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3025
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20338
+			addr @t0, _hstr_20388
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3026
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20351
+			addr @t0, _hstr_20401
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3027
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20364
+			addr @t0, _hstr_20414
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3028
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20377
+			addr @t0, _hstr_20427
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3029
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20390
+			addr @t0, _hstr_20440
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
 			// @loc session.hydro:3030
 			a0 := r_s0
 			a1 := r_s1
-			addr @t0, _hstr_20403
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				r0 = 1
-				goto .L721
-			end
-			// @loc session.hydro:3031
-			a0 := r_s0
-			a1 := r_s1
-			addr @t0, _hstr_20416
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				r0 = 1
-				goto .L721
-			end
-			// @loc session.hydro:3032
-			a0 := r_s0
-			a1 := r_s1
-			addr @t0, _hstr_20429
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				r0 = 1
-				goto .L721
-			end
-			// @loc session.hydro:3033
-			a0 := r_s0
-			a1 := r_s1
-			addr @t0, _hstr_20441
-			a2 := t0
-			invoke _starts_with
-			t0 := r0
-			if t0 ~= 0 then
-				r0 = 1
-				goto .L721
-			end
-			// @loc session.hydro:3034
-			a0 := r_s0
-			a1 := r_s1
 			addr @t0, _hstr_20453
 			a2 := t0
-			invoke _starts_with
+			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
-			// @loc session.hydro:3035
+			// @loc session.hydro:3031
 			a0 := r_s0
 			a1 := r_s1
 			addr @t0, _hstr_20465
@@ -22611,9 +22504,9 @@ _is_live_flag:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
-			// @loc session.hydro:3036
+			// @loc session.hydro:3032
 			a0 := r_s0
 			a1 := r_s1
 			addr @t0, _hstr_20477
@@ -22622,9 +22515,9 @@ _is_live_flag:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
-			// @loc session.hydro:3037
+			// @loc session.hydro:3033
 			a0 := r_s0
 			a1 := r_s1
 			addr @t0, _hstr_20489
@@ -22633,9 +22526,9 @@ _is_live_flag:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
-			// @loc session.hydro:3038
+			// @loc session.hydro:3034
 			a0 := r_s0
 			a1 := r_s1
 			addr @t0, _hstr_20501
@@ -22644,19 +22537,41 @@ _is_live_flag:
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L721
+				goto .L722
 			end
-			// @loc session.hydro:3039
+			// @loc session.hydro:3035
+			a0 := r_s0
+			a1 := r_s1
+			addr @t0, _hstr_20513
+			a2 := t0
+			invoke _starts_with
+			t0 := r0
+			if t0 ~= 0 then
+				r0 = 1
+				goto .L722
+			end
+			// @loc session.hydro:3036
+			a0 := r_s0
+			a1 := r_s1
+			addr @t0, _hstr_20525
+			a2 := t0
+			invoke _starts_with
+			t0 := r0
+			if t0 ~= 0 then
+				r0 = 1
+				goto .L722
+			end
+			// @loc session.hydro:3037
 			r0 = 0
-			.L721:
+			.L722:
 		end
 		ret
 	end
 
-// @hydro-local _push_ptr abuf *wb.DynBuf session.hydro 3051 1 0 0 8 7
-// @hydro-local _push_ptr p u64 session.hydro 3051 1 1 0 8 7
-// @hydro-local _push_ptr v u64 session.hydro 3052 0 0 0 8 2
-// @loc session.hydro:3051
+// @hydro-local _push_ptr abuf *wb.DynBuf session.hydro 3049 1 0 0 8 7
+// @hydro-local _push_ptr p u64 session.hydro 3049 1 1 0 8 7
+// @hydro-local _push_ptr v u64 session.hydro 3050 0 0 0 8 2
+// @loc session.hydro:3049
 align 4
 _push_ptr:
 	do
@@ -22667,24 +22582,24 @@ _push_ptr:
 		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc session.hydro:3052
+			// @loc session.hydro:3050
 			t0 := r_s1
 			mem64[stack + frame.l2] = t0
-			// @loc session.hydro:3053
+			// @loc session.hydro:3051
 			a0 := r_s0
 			addr_stack @t0, frame.l2
 			a1 := t0
 			a2 = 8
 			invoke wb.db_push_bytes
-			.L724:
+			.L725:
 		end
 		ret
 	end
 
-// @hydro-local _env_has_hop envp *const*u8 session.hydro 3056 1 2 0 8 7
-// @hydro-local _env_has_hop i u64 session.hydro 3058 1 1 0 8 6
-// @hydro-local _env_has_hop entry const*u8 session.hydro 3060 1 0 0 8 6
-// @loc session.hydro:3056
+// @hydro-local _env_has_hop envp *const*u8 session.hydro 3054 1 2 0 8 7
+// @hydro-local _env_has_hop i u64 session.hydro 3056 1 1 0 8 6
+// @hydro-local _env_has_hop entry const*u8 session.hydro 3058 1 0 0 8 6
+// @loc session.hydro:3054
 align 4
 _env_has_hop:
 	do
@@ -22694,66 +22609,66 @@ _env_has_hop:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, e1: u64), align 16
 			r_s2 := a0
-			// @loc session.hydro:3057
+			// @loc session.hydro:3055
 			t0 := r_s2
 			if t0 == 0 then
 				r0 = 0
-				goto .L725
+				goto .L726
 			end
-			// @loc session.hydro:3058
+			// @loc session.hydro:3056
 			r_s1 = 0
-			// @loc session.hydro:3059
-			.L726:
-			// @loc session.hydro:3060
+			// @loc session.hydro:3057
+			.L727:
+			// @loc session.hydro:3058
 			t0 = mem64[r_s2 + r_s1 * 8]
 			r_s0 := t0
-			// @loc session.hydro:3061
+			// @loc session.hydro:3059
 			t0 := r_s0
 			if t0 == 0 then
 				r0 = 0
-				goto .L725
+				goto .L726
 			end
-			// @loc session.hydro:3062
+			// @loc session.hydro:3060
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			a0 := r_s0
 			invoke wb.cstr_len
 			t0 := r0
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_20595
+			addr @t0, _hstr_20619
 			a2 := t0
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3063
+				// @loc session.hydro:3061
 				r0 = 1
-				goto .L725
+				goto .L726
 			end
-			// @loc session.hydro:3065
+			// @loc session.hydro:3063
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L726
-			.L727:
-			// @loc session.hydro:3067
+			goto .L727
+			.L728:
+			// @loc session.hydro:3065
 			r0 = 0
-			.L725:
+			.L726:
 		end
 		ret
 	end
 
-// @hydro-local _try_exec_path exe_path const*u8 session.hydro 3070 1 4 0 8 7
-// @hydro-local _try_exec_path req const*ExecReq session.hydro 3070 1 1 0 8 7
-// @hydro-local _try_exec_path abuf wb.DynBuf session.hydro 3073 0 0 16 24 2
-// @hydro-local _try_exec_path ebuf wb.DynBuf session.hydro 3075 0 0 40 24 2
-// @hydro-local _try_exec_path ok bool session.hydro 3080 1 0 0 1 6
-// @hydro-local _try_exec_path nbytes u64 session.hydro 3085 1 2 0 8 6
-// @hydro-local _try_exec_path ei u64 session.hydro 3090 1 2 0 8 6
-// @hydro-local _try_exec_path ent const*u8 session.hydro 3092 1 3 0 8 6
-// @hydro-local _try_exec_path rc i32 session.hydro 3105 0 0 8 4 2
-// @loc session.hydro:3070
+// @hydro-local _try_exec_path exe_path const*u8 session.hydro 3068 1 4 0 8 7
+// @hydro-local _try_exec_path req const*ExecReq session.hydro 3068 1 1 0 8 7
+// @hydro-local _try_exec_path abuf wb.DynBuf session.hydro 3071 0 0 8 24 2
+// @hydro-local _try_exec_path ebuf wb.DynBuf session.hydro 3073 0 0 32 24 2
+// @hydro-local _try_exec_path ok bool session.hydro 3078 1 0 0 1 6
+// @hydro-local _try_exec_path nbytes u64 session.hydro 3083 1 2 0 8 6
+// @hydro-local _try_exec_path ei u64 session.hydro 3088 1 2 0 8 6
+// @hydro-local _try_exec_path ent const*u8 session.hydro 3090 1 3 0 8 6
+// @hydro-local _try_exec_path rc i32 session.hydro 3103 1 0 0 4 6
+// @loc session.hydro:3068
 align 4
 _try_exec_path:
 	do
@@ -22761,73 +22676,73 @@ _try_exec_path:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l8: u64, l2: u8[24], l3: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u8[24], l3: u8[24]), align 16
 			r_s4 := a0
 			r_s1 := a1
-			// @loc session.hydro:3071
+			// @loc session.hydro:3069
 			t0 := r_s4
 			if t0 == 0 then
-				goto .L730
+				goto .L731
 			end
 			t0 = mem8[r_s4]
 			if t0 ~= 0 then
-				goto .L729
+				goto .L730
 			end
-			.L730:
+			.L731:
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L728
-			.L729:
-			// @loc session.hydro:3072
+			goto .L729
+			.L730:
+			// @loc session.hydro:3070
 			a0 := r_s4
 			invoke osfs.exists
 			t0 := r0
 			if t0 == 0 then
-				goto .L732
+				goto .L733
 			end
 			a0 := r_s4
 			invoke osfs.is_dir
 			t0 := r0
 			if t0 == 0 then
-				goto .L731
+				goto .L732
 			end
-			.L732:
+			.L733:
 			movi @t0, 18446744073709551614
 			r0 := t0
-			goto .L728
-			.L731:
-			// @loc session.hydro:3073
-			// @loc session.hydro:3074
+			goto .L729
+			.L732:
+			// @loc session.hydro:3071
+			// @loc session.hydro:3072
 			addr_stack @t0, frame.l2
-			a0 := t0
-			invoke wb.db_init
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L733
-			end
-			movi @t0, 18446744073709551604
-			r0 := t0
-			goto .L728
-			.L733:
-			// @loc session.hydro:3075
-			// @loc session.hydro:3076
-			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L734
 			end
-			// @loc session.hydro:3077
+			movi @t0, 18446744073709551604
+			r0 := t0
+			goto .L729
+			.L734:
+			// @loc session.hydro:3073
+			// @loc session.hydro:3074
+			addr_stack @t0, frame.l3
+			a0 := t0
+			invoke wb.db_init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L735
+			end
+			// @loc session.hydro:3075
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3078
+			// @loc session.hydro:3076
 			movi @t0, 18446744073709551604
 			r0 := t0
-			goto .L728
-			.L734:
-			// @loc session.hydro:3080
+			goto .L729
+			.L735:
+			// @loc session.hydro:3078
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 := r_s4
@@ -22835,39 +22750,39 @@ _try_exec_path:
 			invoke _push_ptr
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:3081
+			// @loc session.hydro:3079
 			if r_s0 == 0 then
-				goto .L735
+				goto .L736
 			end
 			t0 = mem32[r_s1 + 32]
 			if t0 == 0 then
-				goto .L735
+				goto .L736
 			end
-			// @loc session.hydro:3082
+			// @loc session.hydro:3080
 			addr_stack @t0, frame.l2
 			a0 := t0
-			addr @t0, _hstr_20709
+			addr @t0, _hstr_20733
 			a1 := t0
 			invoke _push_ptr
 			t0 := r0
 			r_s0 := t0
-			.L735:
-			// @loc session.hydro:3084
+			.L736:
+			// @loc session.hydro:3082
 			if r_s0 == 0 then
-				goto .L736
+				goto .L737
 			end
 			t0 = mem64[r_s1]
 			t1 = mem64[r_s1 + 24]
 			if t0 <=s t1 then
-				goto .L736
+				goto .L737
 			end
-			// @loc session.hydro:3085
+			// @loc session.hydro:3083
 			t0 = mem64[r_s1]
 			t1 = mem64[r_s1 + 24]
 			t0 -= t1
 			t0 <<= 3
 			r_s2 := t0
-			// @loc session.hydro:3086
+			// @loc session.hydro:3084
 			addr_stack @t0, frame.l2
 			a0 := t0
 			t0 = mem64[r_s1 + 8]
@@ -22881,8 +22796,8 @@ _try_exec_path:
 			invoke wb.db_push_bytes
 			t0 := r0
 			r_s0 := t0
-			.L736:
-			// @loc session.hydro:3088
+			.L737:
+			// @loc session.hydro:3086
 			if r_s0 ~= 0 then
 				addr_stack @t0, frame.l2
 				a0 := t0
@@ -22891,31 +22806,31 @@ _try_exec_path:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc session.hydro:3089
+			// @loc session.hydro:3087
 			if r_s0 == 0 then
-				goto .L737
+				goto .L738
 			end
 			t0 = mem64[r_s1 + 16]
 			if t0 == 0 then
-				goto .L737
+				goto .L738
+			end
+			// @loc session.hydro:3088
+			r_s2 = 0
+			// @loc session.hydro:3089
+			.L739:
+			if r_s0 == 0 then
+				goto .L740
 			end
 			// @loc session.hydro:3090
-			r_s2 = 0
-			// @loc session.hydro:3091
-			.L738:
-			if r_s0 == 0 then
-				goto .L739
-			end
-			// @loc session.hydro:3092
 			t0 = mem64[r_s1 + 16]
 			t0 = mem64[t0 + r_s2 * 8]
 			r_s3 := t0
-			// @loc session.hydro:3093
+			// @loc session.hydro:3091
 			t0 := r_s3
 			if t0 == 0 then
-				goto .L739
+				goto .L740
 			end
-			// @loc session.hydro:3094
+			// @loc session.hydro:3092
 			addr_stack @t0, frame.l3
 			a0 := t0
 			t0 := r_s3
@@ -22923,24 +22838,24 @@ _try_exec_path:
 			invoke _push_ptr
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:3095
+			// @loc session.hydro:3093
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L738
-			.L739:
-			.L737:
-			// @loc session.hydro:3098
+			goto .L739
+			.L740:
+			.L738:
+			// @loc session.hydro:3096
 			if r_s0 ~= 0 then
 				addr_stack @t0, frame.l3
 				a0 := t0
-				addr @t0, _hstr_20816
+				addr @t0, _hstr_20840
 				a1 := t0
 				invoke _push_ptr
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc session.hydro:3099
+			// @loc session.hydro:3097
 			if r_s0 ~= 0 then
 				addr_stack @t0, frame.l3
 				a0 := t0
@@ -22949,24 +22864,24 @@ _try_exec_path:
 				t0 := r0
 				r_s0 := t0
 			end
-			// @loc session.hydro:3100
+			// @loc session.hydro:3098
 			if r_s0 ~= 0 then
-				goto .L740
+				goto .L741
 			end
-			// @loc session.hydro:3101
+			// @loc session.hydro:3099
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3102
+			// @loc session.hydro:3100
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3103
+			// @loc session.hydro:3101
 			movi @t0, 18446744073709551604
 			r0 := t0
-			goto .L728
-			.L740:
-			// @loc session.hydro:3105
+			goto .L729
+			.L741:
+			// @loc session.hydro:3103
 			a0 := r_s4
 			addr_stack @t0, frame.l2
 			t0 = mem64[t0]
@@ -22977,37 +22892,36 @@ _try_exec_path:
 			invoke osproc.execve
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l8] = t0
-			// @loc session.hydro:3106
+			r_s0 := t0
+			// @loc session.hydro:3104
 			addr_stack @t0, frame.l3
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3107
+			// @loc session.hydro:3105
 			addr_stack @t0, frame.l2
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3108
-			t0 = mem64[stack + frame.l8]
-			r0 := t0
-			.L728:
+			// @loc session.hydro:3106
+			r0 := r_s0
+			.L729:
 		end
 		ret
 	end
 
-// @hydro-local _exec_sibling sibling_name const*u8 session.hydro 3111 1 4 0 8 7
-// @hydro-local _exec_sibling cfg_override const*u8 session.hydro 3111 1 0 0 8 7
-// @hydro-local _exec_sibling req const*ExecReq session.hydro 3111 1 2 0 8 7
-// @hydro-local _exec_sibling rc1 i32 session.hydro 3113 0 0 8 4 2
-// @hydro-local _exec_sibling cand wb.DynBuf session.hydro 3116 0 0 48 24 2
-// @hydro-local _exec_sibling argv0 const*u8 session.hydro 3118 1 1 0 8 6
-// @hydro-local _exec_sibling a0len u64 session.hydro 3120 1 3 0 8 6
-// @hydro-local _exec_sibling last_slash i64 session.hydro 3121 0 0 16 8 2
-// @hydro-local _exec_sibling i u64 session.hydro 3122 1 0 0 8 6
-// @hydro-local _exec_sibling rc2 i32 session.hydro 3130 0 0 24 4 2
-// @hydro-local _exec_sibling rc3 i32 session.hydro 3140 0 0 32 4 2
-// @hydro-local _exec_sibling plen usize session.hydro 3150 1 0 0 8 6
-// @hydro-local _exec_sibling rc4 i32 session.hydro 3152 0 0 40 4 2
-// @loc session.hydro:3111
+// @hydro-local _exec_sibling sibling_name const*u8 session.hydro 3109 0 0 8 8 3
+// @hydro-local _exec_sibling cfg_override const*u8 session.hydro 3109 1 0 0 8 7
+// @hydro-local _exec_sibling req const*ExecReq session.hydro 3109 1 2 0 8 7
+// @hydro-local _exec_sibling rc1 i32 session.hydro 3111 1 0 0 4 6
+// @hydro-local _exec_sibling cand wb.DynBuf session.hydro 3114 0 0 16 24 2
+// @hydro-local _exec_sibling argv0 const*u8 session.hydro 3116 1 1 0 8 6
+// @hydro-local _exec_sibling a0len u64 session.hydro 3118 1 4 0 8 6
+// @hydro-local _exec_sibling last_slash i64 session.hydro 3119 1 3 0 8 6
+// @hydro-local _exec_sibling i u64 session.hydro 3120 1 0 0 8 6
+// @hydro-local _exec_sibling rc2 i32 session.hydro 3128 1 0 0 4 6
+// @hydro-local _exec_sibling rc3 i32 session.hydro 3138 1 0 0 4 6
+// @hydro-local _exec_sibling plen usize session.hydro 3148 1 0 0 8 6
+// @hydro-local _exec_sibling rc4 i32 session.hydro 3150 1 0 0 4 6
+// @loc session.hydro:3109
 align 4
 _exec_sibling:
 	do
@@ -23015,105 +22929,103 @@ _exec_sibling:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l7: u64, l9: u64, l10: u64, l12: u64, l4: u8[24]), align 16
-			r_s4 := a0
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l4: u8[24]), align 16
+			mem64[stack + frame.l0] = a0
 			r_s0 := a1
 			r_s2 := a2
-			// @loc session.hydro:3112
+			// @loc session.hydro:3110
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L742
+				goto .L743
 			end
 			t0 = mem8[r_s0]
 			if t0 == 0 then
-				goto .L742
+				goto .L743
 			end
-			// @loc session.hydro:3113
+			// @loc session.hydro:3111
 			a0 := r_s0
 			a1 := r_s2
 			invoke _try_exec_path
 			t0 := r0
 			t0 = sext32(t0)
-			mem64[stack + frame.l3] = t0
-			// @loc session.hydro:3114
-			if t0 == 0 then
+			r_s0 := t0
+			// @loc session.hydro:3112
+			if r_s0 == 0 then
 				r0 = 0
-				goto .L741
+				goto .L742
 			end
-			.L742:
-			// @loc session.hydro:3116
-			// @loc session.hydro:3117
+			.L743:
+			// @loc session.hydro:3114
+			// @loc session.hydro:3115
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3118
+				// @loc session.hydro:3116
 				t0 = mem64[r_s2 + 8]
 				t0 = mem64[t0]
 				r_s1 := t0
-				// @loc session.hydro:3119
+				// @loc session.hydro:3117
 				t0 := r_s1
 				if t0 == 0 then
-					goto .L743
+					goto .L744
 				end
 				t0 = mem8[r_s1]
 				if t0 == 0 then
-					goto .L743
+					goto .L744
 				end
-				// @loc session.hydro:3120
+				// @loc session.hydro:3118
 				a0 := r_s1
 				invoke wb.cstr_len
 				t0 := r0
-				r_s3 := t0
-				// @loc session.hydro:3121
-				movi @t0, 18446744073709551615
-				mem64[stack + frame.l7] = t0
-				// @loc session.hydro:3122
+				r_s4 := t0
+				// @loc session.hydro:3119
+				movi @r_s3, 18446744073709551615
+				// @loc session.hydro:3120
 				r_s0 = 0
-				// @loc session.hydro:3123
-				.L744:
-				if r_s0 >=u r_s3 then
-					goto .L745
+				// @loc session.hydro:3121
+				.L745:
+				if r_s0 >=u r_s4 then
+					goto .L746
 				end
-				// @loc session.hydro:3124
+				// @loc session.hydro:3122
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 47 then
 					t0 := r_s0
-					mem64[stack + frame.l7] = t0
+					r_s3 := t0
 				end
-				// @loc session.hydro:3125
+				// @loc session.hydro:3123
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L744
-				.L745:
-				// @loc session.hydro:3127
-				t0 = mem64[stack + frame.l7]
-				if t0 >=s 0 then
-					// @loc session.hydro:3128
+				goto .L745
+				.L746:
+				// @loc session.hydro:3125
+				if r_s3 >=s 0 then
+					// @loc session.hydro:3126
 					addr_stack @t0, frame.l4
 					a0 := t0
 					invoke wb.db_reset
-					// @loc session.hydro:3129
+					// @loc session.hydro:3127
 					addr_stack @t0, frame.l4
 					a0 := t0
 					a1 := r_s1
-					t0 = mem64[stack + frame.l7]
+					t0 := r_s3
 					t0 += 1
 					a2 := t0
 					invoke wb.db_push_bytes
 					t0 := r0
 					if t0 == 0 then
-						goto .L746
+						goto .L747
 					end
 					addr_stack @t0, frame.l4
 					a0 := t0
-					a1 := r_s4
+					a1 = mem64[stack + frame.l0]
 					invoke wb.db_push_cstr
 					t0 := r0
 					if t0 == 0 then
-						goto .L746
+						goto .L747
 					end
 					addr_stack @t0, frame.l4
 					a0 := t0
@@ -23123,9 +23035,9 @@ _exec_sibling:
 					invoke wb.db_push_u8
 					t0 := r0
 					if t0 == 0 then
-						goto .L746
+						goto .L747
 					end
-					// @loc session.hydro:3130
+					// @loc session.hydro:3128
 					addr_stack @t0, frame.l4
 					t0 = mem64[t0]
 					a0 := t0
@@ -23133,41 +23045,41 @@ _exec_sibling:
 					invoke _try_exec_path
 					t0 := r0
 					t0 = sext32(t0)
-					mem64[stack + frame.l9] = t0
-					// @loc session.hydro:3131
-					if t0 == 0 then
-						// @loc session.hydro:3132
+					r_s0 := t0
+					// @loc session.hydro:3129
+					if r_s0 == 0 then
+						// @loc session.hydro:3130
 						addr_stack @t0, frame.l4
 						a0 := t0
 						invoke wb.db_free
-						// @loc session.hydro:3133
+						// @loc session.hydro:3131
 						r0 = 0
-						goto .L741
+						goto .L742
 					end
-					.L746:
+					.L747:
 				end
-				.L743:
-				// @loc session.hydro:3138
+				.L744:
+				// @loc session.hydro:3136
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke wb.db_reset
-				// @loc session.hydro:3139
+				// @loc session.hydro:3137
 				addr_stack @t0, frame.l4
 				a0 := t0
-				addr @t0, _hstr_21061
+				addr @t0, _hstr_21085
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				if t0 == 0 then
-					goto .L747
+					goto .L748
 				end
 				addr_stack @t0, frame.l4
 				a0 := t0
-				a1 := r_s4
+				a1 = mem64[stack + frame.l0]
 				invoke wb.db_push_cstr
 				t0 := r0
 				if t0 == 0 then
-					goto .L747
+					goto .L748
 				end
 				addr_stack @t0, frame.l4
 				a0 := t0
@@ -23177,9 +23089,9 @@ _exec_sibling:
 				invoke wb.db_push_u8
 				t0 := r0
 				if t0 == 0 then
-					goto .L747
+					goto .L748
 				end
-				// @loc session.hydro:3140
+				// @loc session.hydro:3138
 				addr_stack @t0, frame.l4
 				t0 = mem64[t0]
 				a0 := t0
@@ -23187,34 +23099,34 @@ _exec_sibling:
 				invoke _try_exec_path
 				t0 := r0
 				t0 = sext32(t0)
-				mem64[stack + frame.l10] = t0
-				// @loc session.hydro:3141
-				if t0 == 0 then
-					// @loc session.hydro:3142
+				r_s0 := t0
+				// @loc session.hydro:3139
+				if r_s0 == 0 then
+					// @loc session.hydro:3140
 					addr_stack @t0, frame.l4
 					a0 := t0
 					invoke wb.db_free
-					// @loc session.hydro:3143
+					// @loc session.hydro:3141
 					r0 = 0
-					goto .L741
+					goto .L742
 				end
-				.L747:
-				// @loc session.hydro:3147
+				.L748:
+				// @loc session.hydro:3145
 				t0 = mem64[r_s2 + 16]
 				if t0 ~= 0 then
-					// @loc session.hydro:3148
+					// @loc session.hydro:3146
 					addr_stack @t0, frame.l4
 					a0 := t0
 					invoke wb.db_reset
-					// @loc session.hydro:3149
+					// @loc session.hydro:3147
 					addr_stack @t0, frame.l4
 					a0 := t0
 					a1 = 1024
 					invoke wb.db_ensure
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:3150
-						a0 := r_s4
+						// @loc session.hydro:3148
+						a0 = mem64[stack + frame.l0]
 						t0 = mem64[r_s2 + 16]
 						a1 := t0
 						addr_stack @t0, frame.l4
@@ -23225,9 +23137,9 @@ _exec_sibling:
 						invoke osproc.find_on_path
 						t0 := r0
 						r_s0 := t0
-						// @loc session.hydro:3151
+						// @loc session.hydro:3149
 						if r_s0 >u 0 then
-							// @loc session.hydro:3152
+							// @loc session.hydro:3150
 							addr_stack @t0, frame.l4
 							t0 = mem64[t0]
 							a0 := t0
@@ -23235,56 +23147,55 @@ _exec_sibling:
 							invoke _try_exec_path
 							t0 := r0
 							t0 = sext32(t0)
-							mem64[stack + frame.l12] = t0
-							// @loc session.hydro:3153
+							r_s0 := t0
+							// @loc session.hydro:3151
 							addr_stack @t0, frame.l4
 							a0 := t0
 							invoke wb.db_free
-							// @loc session.hydro:3154
-							t0 = mem64[stack + frame.l12]
-							r0 := t0
-							goto .L741
+							// @loc session.hydro:3152
+							r0 := r_s0
+							goto .L742
 						end
 					end
 				end
-				// @loc session.hydro:3158
+				// @loc session.hydro:3156
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:3159
+				// @loc session.hydro:3157
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L741
+				goto .L742
 			end
-			// @loc session.hydro:3161
+			// @loc session.hydro:3159
 			movi @t0, 18446744073709551604
 			r0 := t0
-			.L741:
+			.L742:
 		end
 		ret
 	end
 
-// @hydro-local _dispatch_sidecar argc i64 session.hydro 3164 0 0 16 8 3
-// @hydro-local _dispatch_sidecar argv *const*u8 session.hydro 3164 1 3 0 8 7
-// @hydro-local _dispatch_sidecar envp *const*u8 session.hydro 3164 1 0 0 8 7
-// @hydro-local _dispatch_sidecar shift i64 session.hydro 3164 0 0 24 8 3
-// @hydro-local _dispatch_sidecar flags u32 session.hydro 3164 1 1 0 4 7
-// @hydro-local _dispatch_sidecar lmsg const*u8 session.hydro 3166 1 2 0 8 6
-// @hydro-local _dispatch_sidecar req ExecReq session.hydro 3170 0 0 32 40 2
-// @hydro-local _dispatch_sidecar cfg wbcfg.WbConfig session.hydro 3177 0 0 72 184 2
-// @hydro-local _dispatch_sidecar cfg_ok bool session.hydro 3178 1 1 0 1 6
-// @hydro-local _dispatch_sidecar ov const*u8 session.hydro 3179 1 0 0 8 6
-// @hydro-local _dispatch_sidecar sib const*u8 session.hydro 3188 1 2 0 8 6
-// @hydro-local _dispatch_sidecar msg const*u8 session.hydro 3193 1 0 0 8 6
-// @hydro-local _dispatch_sidecar msg const*u8 session.hydro 3196 1 0 0 8 6
-// @loc session.hydro:3164
+// @hydro-local _dispatch_sidecar argc i64 session.hydro 3162 1 3 0 8 7
+// @hydro-local _dispatch_sidecar argv *const*u8 session.hydro 3162 1 4 0 8 7
+// @hydro-local _dispatch_sidecar envp *const*u8 session.hydro 3162 1 0 0 8 7
+// @hydro-local _dispatch_sidecar shift i64 session.hydro 3162 0 0 16 8 3
+// @hydro-local _dispatch_sidecar flags u32 session.hydro 3162 1 1 0 4 7
+// @hydro-local _dispatch_sidecar lmsg const*u8 session.hydro 3164 1 2 0 8 6
+// @hydro-local _dispatch_sidecar req ExecReq session.hydro 3168 0 0 24 40 2
+// @hydro-local _dispatch_sidecar cfg wbcfg.WbConfig session.hydro 3175 0 0 64 184 2
+// @hydro-local _dispatch_sidecar cfg_ok bool session.hydro 3176 1 1 0 1 6
+// @hydro-local _dispatch_sidecar ov const*u8 session.hydro 3177 1 0 0 8 6
+// @hydro-local _dispatch_sidecar sib const*u8 session.hydro 3186 1 2 0 8 6
+// @hydro-local _dispatch_sidecar msg const*u8 session.hydro 3191 1 0 0 8 6
+// @hydro-local _dispatch_sidecar msg const*u8 session.hydro 3194 1 0 0 8 6
+// @loc session.hydro:3162
 align 4
 _dispatch_sidecar:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		if_abi win64_x64
 			mov @t0, [rsp + 40]
 		elseif_arch x86_64
@@ -23292,22 +23203,22 @@ _dispatch_sidecar:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l0: u64, l3: u64, l6: u8[40], l7: u8[184]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l6: u8[40], l7: u8[184]), align 16
 			t0:32 := t0:32
 			r_s1 := t0
-			mem64[stack + frame.l0] = a0
-			r_s3 := a1
+			r_s3 := a0
+			r_s4 := a1
 			r_s0 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc session.hydro:3165
+			// @loc session.hydro:3163
 			a0 := r_s0
 			invoke _env_has_hop
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3166
-				addr @t0, _hstr_21201
+				// @loc session.hydro:3164
+				addr @t0, _hstr_21225
 				r_s2 := t0
-				// @loc session.hydro:3167
+				// @loc session.hydro:3165
 				t0 = 2
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -23320,35 +23231,35 @@ _dispatch_sidecar:
 				a1 = mem64[stack + frame.e1]
 				invoke write_fd_all
 				t0 := r0
-				// @loc session.hydro:3168
+				// @loc session.hydro:3166
 				r0 = 127
-				goto .L748
+				goto .L749
 			end
-			// @loc session.hydro:3170
-			// @loc session.hydro:3171
+			// @loc session.hydro:3168
+			// @loc session.hydro:3169
 			addr_stack @t0, frame.l6
-			t1 := t0
-			t0 = mem64[stack + frame.l0]
-			mem64[t1] = t0
-			// @loc session.hydro:3172
-			addr_stack @t0, frame.l6
-			t0 += 8
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc session.hydro:3173
+			// @loc session.hydro:3170
+			addr_stack @t0, frame.l6
+			t0 += 8
+			t1 := t0
+			t0 := r_s4
+			mem64[t1] = t0
+			// @loc session.hydro:3171
 			addr_stack @t0, frame.l6
 			t0 += 16
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc session.hydro:3174
+			// @loc session.hydro:3172
 			addr_stack @t0, frame.l6
 			t0 += 24
 			t1 := t0
 			t0 = mem64[stack + frame.l3]
 			mem64[t1] = t0
-			// @loc session.hydro:3175
+			// @loc session.hydro:3173
 			addr_stack @t0, frame.l6
 			t0 += 36
 			mem64[stack + frame.e0] = t0
@@ -23356,7 +23267,7 @@ _dispatch_sidecar:
 			t0:32 &= 1
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc session.hydro:3176
+			// @loc session.hydro:3174
 			addr_stack @t0, frame.l6
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -23365,35 +23276,35 @@ _dispatch_sidecar:
 			t0:32 &= 1
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc session.hydro:3177
-			// @loc session.hydro:3178
+			// @loc session.hydro:3175
+			// @loc session.hydro:3176
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke wbcfg.cfg_init
 			t0 := r0
 			r_s1 := t0
-			// @loc session.hydro:3179
-			addr @t0, _hstr_21262
+			// @loc session.hydro:3177
+			addr @t0, _hstr_21286
 			r_s0 := t0
-			// @loc session.hydro:3180
+			// @loc session.hydro:3178
 			if r_s1 ~= 0 then
-				// @loc session.hydro:3181
+				// @loc session.hydro:3179
 				addr_stack @t0, frame.l7
 				a0 := t0
 				invoke wbcfg.cfg_load_auto
 				t0 := r0
-				// @loc session.hydro:3182
+				// @loc session.hydro:3180
 				addr_stack @t0, frame.l6
 				t0 = mem32[t0 + 36]
 				if t0 ~= 0 then
-					// @loc session.hydro:3183
+					// @loc session.hydro:3181
 					addr_stack @t0, frame.l7
 					a0 := t0
 					invoke wbcfg.cfg_studio_path
 					t0 := r0
 					r_s0 := t0
 				else
-					// @loc session.hydro:3185
+					// @loc session.hydro:3183
 					addr_stack @t0, frame.l7
 					a0 := t0
 					invoke wbcfg.cfg_linux_live_path
@@ -23401,17 +23312,17 @@ _dispatch_sidecar:
 					r_s0 := t0
 				end
 			end
-			// @loc session.hydro:3188
-			addr @t0, _hstr_21299
+			// @loc session.hydro:3186
+			addr @t0, _hstr_21323
 			r_s2 := t0
-			// @loc session.hydro:3189
+			// @loc session.hydro:3187
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 36]
 			if t0 ~= 0 then
-				addr @t0, _hstr_21310
+				addr @t0, _hstr_21334
 				r_s2 := t0
 			end
-			// @loc session.hydro:3190
+			// @loc session.hydro:3188
 			a0 := r_s2
 			a1 := r_s0
 			addr_stack @t0, frame.l6
@@ -23419,20 +23330,20 @@ _dispatch_sidecar:
 			invoke _exec_sibling
 			t0 := r0
 			t0 = sext32(t0)
-			// @loc session.hydro:3191
+			// @loc session.hydro:3189
 			if r_s1 ~= 0 then
 				addr_stack @t0, frame.l7
 				a0 := t0
 				invoke wbcfg.cfg_free
 			end
-			// @loc session.hydro:3192
+			// @loc session.hydro:3190
 			addr_stack @t0, frame.l6
 			t0 = mem32[t0 + 36]
 			if t0 ~= 0 then
-				// @loc session.hydro:3193
-				addr @t0, _hstr_21339
+				// @loc session.hydro:3191
+				addr @t0, _hstr_21363
 				r_s0 := t0
-				// @loc session.hydro:3194
+				// @loc session.hydro:3192
 				t0 = 2
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -23446,10 +23357,10 @@ _dispatch_sidecar:
 				invoke write_fd_all
 				t0 := r0
 			else
-				// @loc session.hydro:3196
-				addr @t0, _hstr_21357
+				// @loc session.hydro:3194
+				addr @t0, _hstr_21381
 				r_s0 := t0
-				// @loc session.hydro:3197
+				// @loc session.hydro:3195
 				t0 = 2
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -23463,17 +23374,17 @@ _dispatch_sidecar:
 				invoke write_fd_all
 				t0 := r0
 			end
-			// @loc session.hydro:3199
+			// @loc session.hydro:3197
 			r0 = 127
-			.L748:
+			.L749:
 		end
 		ret
 	end
 
-// @hydro-local _print_help all bool session.hydro 3202 1 1 0 1 7
-// @hydro-local _print_help basic const*u8 session.hydro 3203 1 0 0 8 6
-// @hydro-local _print_help legacy const*u8 session.hydro 3206 1 0 0 8 6
-// @loc session.hydro:3202
+// @hydro-local _print_help all bool session.hydro 3200 1 1 0 1 7
+// @hydro-local _print_help basic const*u8 session.hydro 3201 1 0 0 8 6
+// @hydro-local _print_help legacy const*u8 session.hydro 3204 1 0 0 8 6
+// @loc session.hydro:3200
 align 4
 _print_help:
 	do
@@ -23483,10 +23394,10 @@ _print_help:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, e1: u64), align 16
 			r_s1 := a0
-			// @loc session.hydro:3203
-			addr @t0, _hstr_21379
+			// @loc session.hydro:3201
+			addr @t0, _hstr_21403
 			r_s0 := t0
-			// @loc session.hydro:3204
+			// @loc session.hydro:3202
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -23499,12 +23410,12 @@ _print_help:
 			a1 = mem64[stack + frame.e1]
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:3205
+			// @loc session.hydro:3203
 			if r_s1 ~= 0 then
-				// @loc session.hydro:3206
-				addr @t0, _hstr_21397
+				// @loc session.hydro:3204
+				addr @t0, _hstr_21421
 				r_s0 := t0
-				// @loc session.hydro:3207
+				// @loc session.hydro:3205
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -23518,174 +23429,170 @@ _print_help:
 				invoke write_fd_all
 				t0 := r0
 			end
-			.L749:
+			.L750:
 		end
 		ret
 	end
 
-// @hydro-local _cli_serve argc i64 session.hydro 3211 0 0 0 8 3
-// @hydro-local _cli_serve argv *const*u8 session.hydro 3211 1 2 0 8 7
-// @hydro-local _cli_serve i i64 session.hydro 3212 0 0 8 8 2
-// @hydro-local _cli_serve a const*u8 session.hydro 3214 1 0 0 8 6
-// @hydro-local _cli_serve al u64 session.hydro 3215 1 1 0 8 6
-// @loc session.hydro:3211
+// @hydro-local _cli_serve argc i64 session.hydro 3209 1 3 0 8 7
+// @hydro-local _cli_serve argv *const*u8 session.hydro 3209 1 4 0 8 7
+// @hydro-local _cli_serve i i64 session.hydro 3210 1 0 0 8 6
+// @hydro-local _cli_serve a const*u8 session.hydro 3212 1 1 0 8 6
+// @hydro-local _cli_serve al u64 session.hydro 3213 1 2 0 8 6
+// @loc session.hydro:3209
 align 4
 _cli_serve:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l0: u64, l2: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s2 := a1
-			// @loc session.hydro:3212
-			t0 = 1
-			mem64[stack + frame.l2] = t0
-			// @loc session.hydro:3213
-			.L751:
-			t0 = mem64[stack + frame.l2]
-			t1 = mem64[stack + frame.l0]
-			if t0 >=s t1 then
-				goto .L752
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			r_s3 := a0
+			r_s4 := a1
+			// @loc session.hydro:3210
+			r_s0 = 1
+			// @loc session.hydro:3211
+			.L752:
+			if r_s0 >=s r_s3 then
+				goto .L753
 			end
-			// @loc session.hydro:3214
-			t0 = mem64[stack + frame.l2]
-			t0 = mem64[r_s2 + t0 * 8]
-			r_s0 := t0
-			// @loc session.hydro:3215
-			a0 := r_s0
+			// @loc session.hydro:3212
+			t0 = mem64[r_s4 + r_s0 * 8]
+			r_s1 := t0
+			// @loc session.hydro:3213
+			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
-			r_s1 := t0
-			// @loc session.hydro:3216
-			a0 := r_s0
-			a1 := r_s1
-			addr @t0, _hstr_21444
+			r_s2 := t0
+			// @loc session.hydro:3214
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_21468
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3217
+				// @loc session.hydro:3215
 				a0 = 1
 				invoke run_serve
-				goto .L750
+				goto .L751
 			end
-			// @loc session.hydro:3219
-			t0 = mem64[stack + frame.l2]
+			// @loc session.hydro:3217
+			t0 := r_s0
 			t0 += 1
-			mem64[stack + frame.l2] = t0
-			goto .L751
-			.L752:
-			// @loc session.hydro:3221
+			r_s0 := t0
+			goto .L752
+			.L753:
+			// @loc session.hydro:3219
 			a0 = 0
 			invoke run_serve
-			.L750:
+			.L751:
 		end
 		ret
 	end
 
-// @hydro-local cli_main argc i64 session.hydro 3225 0 0 32 8 3
-// @hydro-local cli_main argv *const*u8 session.hydro 3225 1 0 0 8 7
-// @hydro-local cli_main envp *const*u8 session.hydro 3225 1 3 0 8 7
-// @hydro-local cli_main cmd const*u8 session.hydro 3230 1 1 0 8 6
-// @hydro-local cli_main clen u64 session.hydro 3231 1 2 0 8 6
-// @hydro-local cli_main rmsg const*u8 session.hydro 3248 1 4 0 8 6
-// @hydro-local cli_main out wb.DynBuf session.hydro 3260 0 0 608 24 2
-// @hydro-local cli_main cf CliFlags session.hydro 3264 0 0 632 256 2
-// @hydro-local cli_main farch u32 session.hydro 3302 0 0 40 4 2
-// @hydro-local cli_main forg u64 session.hydro 3303 0 0 48 8 2
-// @hydro-local cli_main sidecar const*u8 session.hydro 3304 0 0 56 8 2
-// @hydro-local cli_main sidecar_b const*u8 session.hydro 3305 0 0 64 8 2
-// @hydro-local cli_main notes const*u8 session.hydro 3306 0 0 72 8 2
-// @hydro-local cli_main notes_set bool session.hydro 3307 0 0 80 1 2
-// @hydro-local cli_main flt const*u8 session.hydro 3308 1 4 0 8 6
-// @hydro-local cli_main flen u64 session.hydro 3309 0 0 88 8 2
-// @hydro-local cli_main style u32 session.hydro 3310 0 0 96 4 2
-// @hydro-local cli_main depth u64 session.hydro 3311 0 0 104 8 2
-// @hydro-local cli_main limit_n u64 session.hydro 3312 0 0 112 8 2
-// @hydro-local cli_main sig_flags u32 session.hydro 3313 0 0 120 4 2
-// @hydro-local cli_main tui_headless u32 session.hydro 3314 0 0 128 4 2
-// @hydro-local cli_main tui_hw u32 session.hydro 3315 0 0 136 4 2
-// @hydro-local cli_main tui_hh u32 session.hydro 3316 0 0 144 4 2
-// @hydro-local cli_main tui_bench u32 session.hydro 3317 0 0 152 4 2
-// @hydro-local cli_main tui_keys const*u8 session.hydro 3318 0 0 160 8 2
-// @hydro-local cli_main pos [8]const*u8 session.hydro 3319 0 0 888 64 2
-// @hydro-local cli_main npos u64 session.hydro 3320 1 3 0 8 6
-// @hydro-local cli_main is_sig bool session.hydro 3321 1 0 0 1 6
-// @hydro-local cli_main prc i64 session.hydro 3342 0 0 168 8 2
-// @hydro-local cli_main rrc i64 session.hydro 3348 0 0 176 8 2
-// @hydro-local cli_main sm SessionMgr session.hydro 3354 0 0 952 48 2
-// @hydro-local cli_main open_path const*u8 session.hydro 3359 0 0 184 8 2
-// @hydro-local cli_main id1 u64 session.hydro 3361 0 0 192 8 2
-// @hydro-local cli_main sl *SlotRec session.hydro 3369 1 0 0 8 6
-// @hydro-local cli_main cfg wbcfg.WbConfig session.hydro 3370 0 0 1000 184 2
-// @hydro-local cli_main rc i64 session.hydro 3388 0 0 200 8 2
-// @hydro-local cli_main kind const*u8 session.hydro 3391 0 0 208 8 2
-// @hydro-local cli_main kind const*u8 session.hydro 3396 0 0 216 8 2
-// @hydro-local cli_main k const*u8 session.hydro 3398 0 0 224 8 2
-// @hydro-local cli_main kl u64 session.hydro 3399 0 0 232 8 2
-// @hydro-local cli_main tptr const*u8 session.hydro 3432 0 0 240 8 2
-// @hydro-local cli_main tlen u64 session.hydro 3433 0 0 248 8 2
-// @hydro-local cli_main cnt u64 session.hydro 3434 0 0 256 8 2
-// @hydro-local cli_main okc bool session.hydro 3440 0 0 264 1 2
-// @hydro-local cli_main cv u64 session.hydro 3440 0 0 272 8 2
-// @hydro-local cli_main ok bool session.hydro 3443 0 0 280 1 2
-// @hydro-local cli_main va u64 session.hydro 3443 0 0 288 8 2
-// @hydro-local cli_main ok bool session.hydro 3451 0 0 296 1 2
-// @hydro-local cli_main va u64 session.hydro 3451 0 0 304 8 2
-// @hydro-local cli_main ok bool session.hydro 3459 0 0 312 1 2
-// @hydro-local cli_main va u64 session.hydro 3459 0 0 320 8 2
-// @hydro-local cli_main fok bool session.hydro 3460 0 0 328 1 2
-// @hydro-local cli_main fidx u64 session.hydro 3461 0 0 336 8 2
-// @hydro-local cli_main tfok bool session.hydro 3463 0 0 344 1 2
-// @hydro-local cli_main tfidx u64 session.hydro 3463 0 0 352 8 2
-// @hydro-local cli_main ok bool session.hydro 3474 0 0 360 1 2
-// @hydro-local cli_main va u64 session.hydro 3474 0 0 368 8 2
-// @hydro-local cli_main fok bool session.hydro 3475 0 0 376 1 2
-// @hydro-local cli_main fidx u64 session.hydro 3476 0 0 384 8 2
-// @hydro-local cli_main tfok bool session.hydro 3478 0 0 392 1 2
-// @hydro-local cli_main tfidx u64 session.hydro 3478 0 0 400 8 2
-// @hydro-local cli_main ok bool session.hydro 3488 0 0 408 1 2
-// @hydro-local cli_main va u64 session.hydro 3488 0 0 416 8 2
-// @hydro-local cli_main fok bool session.hydro 3489 0 0 424 1 2
-// @hydro-local cli_main fidx u64 session.hydro 3490 0 0 432 8 2
-// @hydro-local cli_main tfok bool session.hydro 3492 0 0 440 1 2
-// @hydro-local cli_main tfidx u64 session.hydro 3492 0 0 448 8 2
-// @hydro-local cli_main ok bool session.hydro 3503 0 0 456 1 2
-// @hydro-local cli_main va u64 session.hydro 3503 0 0 464 8 2
-// @hydro-local cli_main fok bool session.hydro 3504 0 0 472 1 2
-// @hydro-local cli_main fidx u64 session.hydro 3505 0 0 480 8 2
-// @hydro-local cli_main tfok bool session.hydro 3507 0 0 488 1 2
-// @hydro-local cli_main tfidx u64 session.hydro 3507 0 0 496 8 2
-// @hydro-local cli_main f *anal.FuncRec session.hydro 3512 0 0 504 8 2
-// @hydro-local cli_main tva u64 session.hydro 3513 0 0 512 8 2
-// @hydro-local cli_main srole i32 session.hydro 3515 0 0 520 4 2
-// @hydro-local cli_main bad_reg bool session.hydro 3516 0 0 528 1 2
-// @hydro-local cli_main p2 const*u8 session.hydro 3518 0 0 536 8 2
-// @hydro-local cli_main p2l u64 session.hydro 3519 0 0 544 8 2
-// @hydro-local cli_main pok2 bool session.hydro 3520 0 0 552 1 2
-// @hydro-local cli_main v2 u64 session.hydro 3520 0 0 560 8 2
-// @hydro-local cli_main sub const*u8 session.hydro 3549 0 0 568 8 2
-// @hydro-local cli_main slen u64 session.hydro 3550 0 0 576 8 2
-// @hydro-local cli_main id2 u64 session.hydro 3573 1 4 0 8 6
-// @hydro-local cli_main sla *SlotRec session.hydro 3577 0 0 584 8 2
-// @hydro-local cli_main slb *SlotRec session.hydro 3578 1 4 0 8 6
-// @hydro-local cli_main op const*u8 session.hydro 3586 1 4 0 8 6
-// @hydro-local cli_main sub const*u8 session.hydro 3592 1 4 0 8 6
-// @hydro-local cli_main sublen u64 session.hydro 3593 0 0 592 8 2
-// @hydro-local cli_main op const*u8 session.hydro 3595 0 0 600 8 2
-// @hydro-local cli_main topts tui.TuiOpts session.hydro 3636 0 0 1184 32 2
-// @hydro-local cli_main id2 u64 session.hydro 3646 1 0 0 8 6
-// @hydro-local cli_main sla *SlotRec session.hydro 3650 1 4 0 8 6
-// @hydro-local cli_main slb *SlotRec session.hydro 3651 1 0 0 8 6
-// @hydro-local cli_main id2 u64 session.hydro 3659 1 0 0 8 6
-// @hydro-local cli_main sla *SlotRec session.hydro 3663 1 4 0 8 6
-// @hydro-local cli_main slb *SlotRec session.hydro 3664 1 0 0 8 6
-// @hydro-local cli_main id2 u64 session.hydro 3674 1 0 0 8 6
-// @hydro-local cli_main sla *SlotRec session.hydro 3678 1 1 0 8 6
-// @hydro-local cli_main slb *SlotRec session.hydro 3679 1 0 0 8 6
-// @loc session.hydro:3225
+// @hydro-local cli_main argc i64 session.hydro 3223 1 0 0 8 7
+// @hydro-local cli_main argv *const*u8 session.hydro 3223 1 3 0 8 7
+// @hydro-local cli_main envp *const*u8 session.hydro 3223 1 4 0 8 7
+// @hydro-local cli_main cmd const*u8 session.hydro 3228 1 1 0 8 6
+// @hydro-local cli_main clen u64 session.hydro 3229 1 2 0 8 6
+// @hydro-local cli_main rmsg const*u8 session.hydro 3246 0 0 32 8 2
+// @hydro-local cli_main out wb.DynBuf session.hydro 3258 0 0 624 24 2
+// @hydro-local cli_main cf CliFlags session.hydro 3262 0 0 648 256 2
+// @hydro-local cli_main farch u32 session.hydro 3300 0 0 40 4 2
+// @hydro-local cli_main forg u64 session.hydro 3301 0 0 48 8 2
+// @hydro-local cli_main sidecar const*u8 session.hydro 3302 0 0 56 8 2
+// @hydro-local cli_main sidecar_b const*u8 session.hydro 3303 0 0 64 8 2
+// @hydro-local cli_main notes const*u8 session.hydro 3304 0 0 72 8 2
+// @hydro-local cli_main notes_set bool session.hydro 3305 1 3 0 1 6
+// @hydro-local cli_main flt const*u8 session.hydro 3306 0 0 80 8 2
+// @hydro-local cli_main flen u64 session.hydro 3307 0 0 88 8 2
+// @hydro-local cli_main style u32 session.hydro 3308 0 0 96 4 2
+// @hydro-local cli_main depth u64 session.hydro 3309 0 0 104 8 2
+// @hydro-local cli_main limit_n u64 session.hydro 3310 0 0 112 8 2
+// @hydro-local cli_main sig_flags u32 session.hydro 3311 0 0 120 4 2
+// @hydro-local cli_main tui_headless u32 session.hydro 3312 0 0 128 4 2
+// @hydro-local cli_main tui_hw u32 session.hydro 3313 0 0 136 4 2
+// @hydro-local cli_main tui_hh u32 session.hydro 3314 0 0 144 4 2
+// @hydro-local cli_main tui_bench u32 session.hydro 3315 0 0 152 4 2
+// @hydro-local cli_main tui_keys const*u8 session.hydro 3316 0 0 160 8 2
+// @hydro-local cli_main pos [8]const*u8 session.hydro 3317 0 0 904 64 2
+// @hydro-local cli_main npos u64 session.hydro 3318 1 4 0 8 6
+// @hydro-local cli_main is_sig bool session.hydro 3319 1 0 0 1 6
+// @hydro-local cli_main prc i64 session.hydro 3340 1 3 0 8 6
+// @hydro-local cli_main rrc i64 session.hydro 3346 1 3 0 8 6
+// @hydro-local cli_main sm SessionMgr session.hydro 3352 0 0 968 48 2
+// @hydro-local cli_main open_path const*u8 session.hydro 3357 1 3 0 8 6
+// @hydro-local cli_main id1 u64 session.hydro 3359 0 0 168 8 2
+// @hydro-local cli_main sl *SlotRec session.hydro 3367 1 0 0 8 6
+// @hydro-local cli_main cfg wbcfg.WbConfig session.hydro 3368 0 0 1016 184 2
+// @hydro-local cli_main rc i64 session.hydro 3386 1 3 0 8 6
+// @hydro-local cli_main kind const*u8 session.hydro 3389 0 0 176 8 2
+// @hydro-local cli_main kind const*u8 session.hydro 3394 0 0 184 8 2
+// @hydro-local cli_main k const*u8 session.hydro 3396 0 0 192 8 2
+// @hydro-local cli_main kl u64 session.hydro 3397 0 0 200 8 2
+// @hydro-local cli_main tptr const*u8 session.hydro 3430 0 0 208 8 2
+// @hydro-local cli_main tlen u64 session.hydro 3431 0 0 216 8 2
+// @hydro-local cli_main cnt u64 session.hydro 3432 0 0 224 8 2
+// @hydro-local cli_main okc bool session.hydro 3438 0 0 232 1 2
+// @hydro-local cli_main cv u64 session.hydro 3438 0 0 240 8 2
+// @hydro-local cli_main ok bool session.hydro 3441 0 0 248 1 2
+// @hydro-local cli_main va u64 session.hydro 3441 0 0 256 8 2
+// @hydro-local cli_main ok bool session.hydro 3449 0 0 264 1 2
+// @hydro-local cli_main va u64 session.hydro 3449 0 0 272 8 2
+// @hydro-local cli_main ok bool session.hydro 3457 0 0 280 1 2
+// @hydro-local cli_main va u64 session.hydro 3457 0 0 288 8 2
+// @hydro-local cli_main fok bool session.hydro 3458 0 0 296 1 2
+// @hydro-local cli_main fidx u64 session.hydro 3459 0 0 304 8 2
+// @hydro-local cli_main tfok bool session.hydro 3461 0 0 312 1 2
+// @hydro-local cli_main tfidx u64 session.hydro 3461 0 0 320 8 2
+// @hydro-local cli_main ok bool session.hydro 3472 0 0 328 1 2
+// @hydro-local cli_main va u64 session.hydro 3472 0 0 336 8 2
+// @hydro-local cli_main fok bool session.hydro 3473 0 0 344 1 2
+// @hydro-local cli_main fidx u64 session.hydro 3474 0 0 352 8 2
+// @hydro-local cli_main tfok bool session.hydro 3476 0 0 360 1 2
+// @hydro-local cli_main tfidx u64 session.hydro 3476 0 0 368 8 2
+// @hydro-local cli_main ok bool session.hydro 3486 0 0 376 1 2
+// @hydro-local cli_main va u64 session.hydro 3486 0 0 384 8 2
+// @hydro-local cli_main fok bool session.hydro 3487 0 0 392 1 2
+// @hydro-local cli_main fidx u64 session.hydro 3488 0 0 400 8 2
+// @hydro-local cli_main tfok bool session.hydro 3490 0 0 408 1 2
+// @hydro-local cli_main tfidx u64 session.hydro 3490 0 0 416 8 2
+// @hydro-local cli_main ok bool session.hydro 3501 0 0 424 1 2
+// @hydro-local cli_main va u64 session.hydro 3501 0 0 432 8 2
+// @hydro-local cli_main fok bool session.hydro 3502 0 0 440 1 2
+// @hydro-local cli_main fidx u64 session.hydro 3503 0 0 448 8 2
+// @hydro-local cli_main tfok bool session.hydro 3505 0 0 456 1 2
+// @hydro-local cli_main tfidx u64 session.hydro 3505 0 0 464 8 2
+// @hydro-local cli_main f *anal.FuncRec session.hydro 3510 0 0 472 8 2
+// @hydro-local cli_main tva u64 session.hydro 3511 0 0 480 8 2
+// @hydro-local cli_main srole i32 session.hydro 3513 0 0 488 4 2
+// @hydro-local cli_main bad_reg bool session.hydro 3514 0 0 496 1 2
+// @hydro-local cli_main p2 const*u8 session.hydro 3516 0 0 504 8 2
+// @hydro-local cli_main p2l u64 session.hydro 3517 0 0 512 8 2
+// @hydro-local cli_main pok2 bool session.hydro 3518 0 0 520 1 2
+// @hydro-local cli_main v2 u64 session.hydro 3518 0 0 528 8 2
+// @hydro-local cli_main sub const*u8 session.hydro 3547 0 0 536 8 2
+// @hydro-local cli_main slen u64 session.hydro 3548 0 0 544 8 2
+// @hydro-local cli_main id2 u64 session.hydro 3571 0 0 552 8 2
+// @hydro-local cli_main sla *SlotRec session.hydro 3575 0 0 560 8 2
+// @hydro-local cli_main slb *SlotRec session.hydro 3576 0 0 568 8 2
+// @hydro-local cli_main op const*u8 session.hydro 3584 0 0 576 8 2
+// @hydro-local cli_main sub const*u8 session.hydro 3590 0 0 584 8 2
+// @hydro-local cli_main sublen u64 session.hydro 3591 0 0 592 8 2
+// @hydro-local cli_main op const*u8 session.hydro 3593 0 0 600 8 2
+// @hydro-local cli_main topts tui.TuiOpts session.hydro 3634 0 0 1200 32 2
+// @hydro-local cli_main id2 u64 session.hydro 3644 1 0 0 8 6
+// @hydro-local cli_main sla *SlotRec session.hydro 3648 0 0 608 8 2
+// @hydro-local cli_main slb *SlotRec session.hydro 3649 1 0 0 8 6
+// @hydro-local cli_main id2 u64 session.hydro 3657 1 0 0 8 6
+// @hydro-local cli_main sla *SlotRec session.hydro 3661 0 0 616 8 2
+// @hydro-local cli_main slb *SlotRec session.hydro 3662 1 0 0 8 6
+// @hydro-local cli_main id2 u64 session.hydro 3672 1 0 0 8 6
+// @hydro-local cli_main sla *SlotRec session.hydro 3676 1 1 0 8 6
+// @hydro-local cli_main slb *SlotRec session.hydro 3677 1 0 0 8 6
+// @loc session.hydro:3223
 align 4
 cli_main:
 	do
@@ -23693,94 +23600,93 @@ cli_main:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l0: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l28: u64, l29: u64, l31: u64, l32: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l84: u64, l88: u64, l89: u64, l6: u8[24], l7: u8[256], l25: u8[64], l30: u8[48], l34: u8[184], l90: u8[32]), outargs 48, align 16
-			mem64[stack + frame.l0] = a0
-			r_s0 := a1
-			r_s3 := a2
-			// @loc session.hydro:3226
-			t0 = mem64[stack + frame.l0]
-			if t0 <s 2 then
-				// @loc session.hydro:3227
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l5: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l32: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l86: u64, l87: u64, l88: u64, l89: u64, l92: u64, l95: u64, l6: u8[24], l7: u8[256], l25: u8[64], l30: u8[48], l34: u8[184], l90: u8[32]), outargs 48, align 16
+			r_s0 := a0
+			r_s3 := a1
+			r_s4 := a2
+			// @loc session.hydro:3224
+			if r_s0 <s 2 then
+				// @loc session.hydro:3225
 				a0 = 0
 				invoke _print_help
-				// @loc session.hydro:3228
+				// @loc session.hydro:3226
 				r0 = 0
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3230
-			t0 = mem64[r_s0 + 8]
+			// @loc session.hydro:3228
+			t0 = mem64[r_s3 + 8]
 			r_s1 := t0
-			// @loc session.hydro:3231
+			// @loc session.hydro:3229
 			a0 := r_s1
 			invoke wb.cstr_len
 			t0 := r0
 			r_s2 := t0
-			// @loc session.hydro:3232
+			// @loc session.hydro:3230
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_21505
+			addr @t0, _hstr_21529
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L755
-			end
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_21514
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
-				goto .L754
-			end
-			.L755:
-			// @loc session.hydro:3233
-			a0 = 0
-			invoke _print_help
-			// @loc session.hydro:3234
-			r0 = 0
-			goto .L753
-			.L754:
-			// @loc session.hydro:3236
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_21532
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:3237
-				a0 = 1
-				invoke _print_help
-				// @loc session.hydro:3238
-				r0 = 0
-				goto .L753
-			end
-			// @loc session.hydro:3240
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_21549
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L757
-			end
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_21558
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 == 0 then
 				goto .L756
 			end
-			.L757:
-			// @loc session.hydro:3241
-			a0 = mem64[stack + frame.l0]
-			a1 := r_s0
-			a2 := r_s3
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_21538
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
+				goto .L755
+			end
+			.L756:
+			// @loc session.hydro:3231
+			a0 = 0
+			invoke _print_help
+			// @loc session.hydro:3232
+			r0 = 0
+			goto .L754
+			.L755:
+			// @loc session.hydro:3234
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_21556
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:3235
+				a0 = 1
+				invoke _print_help
+				// @loc session.hydro:3236
+				r0 = 0
+				goto .L754
+			end
+			// @loc session.hydro:3238
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_21573
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L758
+			end
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_21582
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 == 0 then
+				goto .L757
+			end
+			.L758:
+			// @loc session.hydro:3239
+			a0 := r_s0
+			a1 := r_s3
+			a2 := r_s4
 			a3 = 2
 			t0 = 1
 			if_abi win64_x64
@@ -23791,20 +23697,20 @@ cli_main:
 				mov x4, @t0
 			end
 			invoke _dispatch_sidecar
-			goto .L753
-			.L756:
-			// @loc session.hydro:3243
+			goto .L754
+			.L757:
+			// @loc session.hydro:3241
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_21578
+			addr @t0, _hstr_21602
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3244
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s0
-				a2 := r_s3
+				// @loc session.hydro:3242
+				a0 := r_s0
+				a1 := r_s3
+				a2 := r_s4
 				a3 = 2
 				t0 = 0
 				if_abi win64_x64
@@ -23815,28 +23721,27 @@ cli_main:
 					mov x4, @t0
 				end
 				invoke _dispatch_sidecar
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3246
+			// @loc session.hydro:3244
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_21597
+			addr @t0, _hstr_21621
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3247
-				t0 = mem64[stack + frame.l0]
-				if t0 <s 3 then
-					// @loc session.hydro:3248
-					addr @t0, _hstr_21609
-					r_s4 := t0
-					// @loc session.hydro:3249
+				// @loc session.hydro:3245
+				if r_s0 <s 3 then
+					// @loc session.hydro:3246
+					addr @t0, _hstr_21633
+					mem64[stack + frame.l5] = t0
+					// @loc session.hydro:3247
 					t0 = 2
 					mem64[stack + frame.e0] = t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l5]
 					mem64[stack + frame.e1] = t0
-					a0 := r_s4
+					a0 = mem64[stack + frame.l5]
 					invoke wb.cstr_len
 					t0 := r0
 					a2 := t0
@@ -23844,14 +23749,14 @@ cli_main:
 					a1 = mem64[stack + frame.e1]
 					invoke write_fd_all
 					t0 := r0
-					// @loc session.hydro:3250
+					// @loc session.hydro:3248
 					r0 = 2
-					goto .L753
+					goto .L754
 				end
-				// @loc session.hydro:3252
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s0
-				a2 := r_s3
+				// @loc session.hydro:3250
+				a0 := r_s0
+				a1 := r_s3
+				a2 := r_s4
 				a3 = 2
 				t0 = 2
 				if_abi win64_x64
@@ -23862,18 +23767,18 @@ cli_main:
 					mov x4, @t0
 				end
 				invoke _dispatch_sidecar
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3254
+			// @loc session.hydro:3252
 			a0 := r_s1
 			a1 := r_s2
 			invoke _is_live_flag
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3255
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s0
-				a2 := r_s3
+				// @loc session.hydro:3253
+				a0 := r_s0
+				a1 := r_s3
+				a2 := r_s4
 				a3 = 1
 				t0 = 0
 				if_abi win64_x64
@@ -23884,228 +23789,228 @@ cli_main:
 					mov x4, @t0
 				end
 				invoke _dispatch_sidecar
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3257
+			// @loc session.hydro:3255
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_21653
+			addr @t0, _hstr_21677
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3258
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s0
+				// @loc session.hydro:3256
+				a0 := r_s0
+				a1 := r_s3
 				invoke _cli_serve
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3260
-			// @loc session.hydro:3261
+			// @loc session.hydro:3258
+			// @loc session.hydro:3259
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L758
+				goto .L759
 			end
 			r0 = 1
-			goto .L753
-			.L758:
-			// @loc session.hydro:3264
-			// @loc session.hydro:3265
+			goto .L754
+			.L759:
+			// @loc session.hydro:3262
+			// @loc session.hydro:3263
 			addr_stack @t0, frame.l7
-			t1 := t0
-			t0 = mem64[stack + frame.l0]
-			mem64[t1] = t0
-			// @loc session.hydro:3266
-			addr_stack @t0, frame.l7
-			t0 += 8
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc session.hydro:3267
+			// @loc session.hydro:3264
+			addr_stack @t0, frame.l7
+			t0 += 8
+			t1 := t0
+			t0 := r_s3
+			mem64[t1] = t0
+			// @loc session.hydro:3265
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:3268
+			// @loc session.hydro:3266
 			addr_stack @t0, frame.l7
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3269
+			// @loc session.hydro:3267
 			addr_stack @t0, frame.l7
 			t0 += 40
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3270
+			// @loc session.hydro:3268
 			addr_stack @t0, frame.l7
 			t0 += 48
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3271
+			// @loc session.hydro:3269
 			addr_stack @t0, frame.l7
 			t0 += 56
 			mem64[stack + frame.e0] = t0
-			addr @t0, _hstr_21715
+			addr @t0, _hstr_21739
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3272
+			// @loc session.hydro:3270
 			addr_stack @t0, frame.l7
 			t0 += 64
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:3273
+			// @loc session.hydro:3271
 			addr_stack @t0, frame.l7
 			t0 += 72
 			t1 := t0
 			t0 = 1
 			mem64[t1] = t0
-			// @loc session.hydro:3274
+			// @loc session.hydro:3272
 			addr_stack @t0, frame.l7
 			t0 += 80
 			t1 := t0
 			t0 = 200
 			mem64[t1] = t0
-			// @loc session.hydro:3275
+			// @loc session.hydro:3273
 			addr_stack @t0, frame.l7
 			t0 += 88
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3276
+			// @loc session.hydro:3274
 			addr_stack @t0, frame.l7
 			t0 += 96
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3277
+			// @loc session.hydro:3275
 			addr_stack @t0, frame.l7
 			t0 += 104
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3278
+			// @loc session.hydro:3276
 			addr_stack @t0, frame.l7
 			t0 += 112
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3279
+			// @loc session.hydro:3277
 			addr_stack @t0, frame.l7
 			t0 += 120
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3280
+			// @loc session.hydro:3278
 			addr_stack @t0, frame.l7
 			t0 += 192
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc session.hydro:3281
+			// @loc session.hydro:3279
 			addr_stack @t0, frame.l7
 			t0 += 200
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3282
+			// @loc session.hydro:3280
 			addr_stack @t0, frame.l7
 			t0 += 204
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3283
+			// @loc session.hydro:3281
 			addr_stack @t0, frame.l7
 			t0 += 208
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3284
+			// @loc session.hydro:3282
 			addr_stack @t0, frame.l7
 			t0 += 212
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3285
+			// @loc session.hydro:3283
 			addr_stack @t0, frame.l7
 			t0 += 216
 			t1 := t0
 			t0 = 120
 			mem32[t1] = t0
-			// @loc session.hydro:3286
+			// @loc session.hydro:3284
 			addr_stack @t0, frame.l7
 			t0 += 220
 			t1 := t0
 			t0 = 36
 			mem32[t1] = t0
-			// @loc session.hydro:3287
+			// @loc session.hydro:3285
 			addr_stack @t0, frame.l7
 			t0 += 224
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3288
+			// @loc session.hydro:3286
 			addr_stack @t0, frame.l7
 			t0 += 228
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3289
+			// @loc session.hydro:3287
 			addr_stack @t0, frame.l7
 			t0 += 232
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3290
+			// @loc session.hydro:3288
 			addr_stack @t0, frame.l7
 			t0 += 240
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc session.hydro:3291
+			// @loc session.hydro:3289
 			addr_stack @t0, frame.l7
 			t0 += 248
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc session.hydro:3292
+			// @loc session.hydro:3290
 			addr_stack @t0, frame.l7
 			a0 := t0
 			invoke _parse_cli_flags
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L759
+				goto .L760
 			end
-			// @loc session.hydro:3293
+			// @loc session.hydro:3291
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 240]
 			if t0 == 0 then
-				// @loc session.hydro:3294
+				// @loc session.hydro:3292
 				addr_stack @t0, frame.l6
 				a0 := t0
-				addr @t0, _hstr_21838
+				addr @t0, _hstr_21862
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc session.hydro:3296
+				// @loc session.hydro:3294
 				addr_stack @t0, frame.l6
 				a0 := t0
 				addr_stack @t0, frame.l7
@@ -24114,7 +24019,7 @@ cli_main:
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc session.hydro:3298
+			// @loc session.hydro:3296
 			a0 = 2
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
@@ -24124,35 +24029,35 @@ cli_main:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:3299
+			// @loc session.hydro:3297
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3300
+			// @loc session.hydro:3298
 			r0 = 2
-			goto .L753
-			.L759:
-			// @loc session.hydro:3302
+			goto .L754
+			.L760:
+			// @loc session.hydro:3300
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 200]
 			mem64[stack + frame.l8] = t0
-			// @loc session.hydro:3303
+			// @loc session.hydro:3301
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l9] = t0
-			// @loc session.hydro:3304
+			// @loc session.hydro:3302
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 32]
 			mem64[stack + frame.l10] = t0
-			// @loc session.hydro:3305
+			// @loc session.hydro:3303
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 40]
 			mem64[stack + frame.l11] = t0
-			// @loc session.hydro:3306
+			// @loc session.hydro:3304
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 48]
 			mem64[stack + frame.l12] = t0
-			// @loc session.hydro:3307
+			// @loc session.hydro:3305
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 228]
 			t1 = 0
@@ -24164,52 +24069,52 @@ cli_main:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			mem64[stack + frame.l13] = t0
-			// @loc session.hydro:3308
+			r_s3 := t0
+			// @loc session.hydro:3306
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 56]
-			r_s4 := t0
-			// @loc session.hydro:3309
+			mem64[stack + frame.l14] = t0
+			// @loc session.hydro:3307
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 64]
 			mem64[stack + frame.l15] = t0
-			// @loc session.hydro:3310
+			// @loc session.hydro:3308
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 204]
 			mem64[stack + frame.l16] = t0
-			// @loc session.hydro:3311
+			// @loc session.hydro:3309
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 72]
 			mem64[stack + frame.l17] = t0
-			// @loc session.hydro:3312
+			// @loc session.hydro:3310
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 80]
 			mem64[stack + frame.l18] = t0
-			// @loc session.hydro:3313
+			// @loc session.hydro:3311
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 208]
 			mem64[stack + frame.l19] = t0
-			// @loc session.hydro:3314
+			// @loc session.hydro:3312
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 212]
 			mem64[stack + frame.l20] = t0
-			// @loc session.hydro:3315
+			// @loc session.hydro:3313
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 216]
 			mem64[stack + frame.l21] = t0
-			// @loc session.hydro:3316
+			// @loc session.hydro:3314
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 220]
 			mem64[stack + frame.l22] = t0
-			// @loc session.hydro:3317
+			// @loc session.hydro:3315
 			addr_stack @t0, frame.l7
 			t0 = mem32[t0 + 224]
 			mem64[stack + frame.l23] = t0
-			// @loc session.hydro:3318
+			// @loc session.hydro:3316
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 88]
 			mem64[stack + frame.l24] = t0
-			// @loc session.hydro:3319
+			// @loc session.hydro:3317
 			addr_stack @t0, frame.l7
 			t0 += 128
 			addr_stack @t1, frame.l25
@@ -24229,37 +24134,37 @@ cli_main:
 			mem64[t1 + 48] = a0
 			a0 = mem64[t0 + 56]
 			mem64[t1 + 56] = a0
-			// @loc session.hydro:3320
+			// @loc session.hydro:3318
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 192]
-			r_s3 := t0
-			// @loc session.hydro:3321
+			r_s4 := t0
+			// @loc session.hydro:3319
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_21965
+			addr @t0, _hstr_21989
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:3323
-			if r_s3 == 0 then
-				goto .L761
+			// @loc session.hydro:3321
+			if r_s4 == 0 then
+				goto .L762
 			end
 			if r_s0 == 0 then
-				goto .L760
+				goto .L761
 			end
-			if r_s3 >=u 2 then
-				goto .L760
+			if r_s4 >=u 2 then
+				goto .L761
 			end
-			.L761:
-			// @loc session.hydro:3324
+			.L762:
+			// @loc session.hydro:3322
 			addr_stack @t0, frame.l6
 			a0 := t0
-			addr @t0, _hstr_21985
+			addr @t0, _hstr_22009
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:3325
+			// @loc session.hydro:3323
 			a0 = 2
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
@@ -24269,18 +24174,17 @@ cli_main:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:3326
+			// @loc session.hydro:3324
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3327
+			// @loc session.hydro:3325
 			r0 = 2
-			goto .L753
-			.L760:
-			// @loc session.hydro:3329
-			t0 = mem64[stack + frame.l13]
-			if t0 == 0 then
-				goto .L762
+			goto .L754
+			.L761:
+			// @loc session.hydro:3327
+			if r_s3 == 0 then
+				goto .L763
 			end
 			a0 = mem64[stack + frame.l12]
 			invoke wb.cstr_len
@@ -24288,41 +24192,41 @@ cli_main:
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l12]
 			if t0 == 0 then
-				goto .L765
+				goto .L766
 			end
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 0 then
-				goto .L764
+				goto .L765
 			end
-			.L765:
+			.L766:
 			t0 = 1
-			goto .L763
-			.L764:
+			goto .L764
+			.L765:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= 1 then
-				goto .L766
+				goto .L767
 			end
 			t0 = mem64[stack + frame.l12]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L766
+				goto .L767
 			end
 			t0 = 1
-			goto .L763
-			.L766:
+			goto .L764
+			.L767:
 			t0 = 0
-			.L763:
+			.L764:
 			if t0 == 0 then
-				goto .L762
+				goto .L763
 			end
-			// @loc session.hydro:3330
+			// @loc session.hydro:3328
 			addr_stack @t0, frame.l6
 			a0 := t0
-			addr @t0, _hstr_22025
+			addr @t0, _hstr_22049
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:3331
+			// @loc session.hydro:3329
 			a0 = 2
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
@@ -24332,19 +24236,19 @@ cli_main:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:3332
+			// @loc session.hydro:3330
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3333
+			// @loc session.hydro:3331
 			r0 = 2
-			goto .L753
-			.L762:
-			// @loc session.hydro:3335
+			goto .L754
+			.L763:
+			// @loc session.hydro:3333
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 232]
 			if t0 == 0 then
-				goto .L767
+				goto .L768
 			end
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 232]
@@ -24357,41 +24261,41 @@ cli_main:
 			mem64[stack + frame.e1] = t0
 			t0 = mem64[stack + frame.e0]
 			if t0 == 0 then
-				goto .L770
+				goto .L771
 			end
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 0 then
-				goto .L769
+				goto .L770
 			end
-			.L770:
+			.L771:
 			t0 = 1
-			goto .L768
-			.L769:
+			goto .L769
+			.L770:
 			t0 = mem64[stack + frame.e1]
 			if t0 ~= 1 then
-				goto .L771
+				goto .L772
 			end
 			t0 = mem64[stack + frame.e0]
 			t0 = mem8[t0]
 			if t0 ~= 45 then
-				goto .L771
+				goto .L772
 			end
 			t0 = 1
-			goto .L768
-			.L771:
+			goto .L769
+			.L772:
 			t0 = 0
-			.L768:
+			.L769:
 			if t0 == 0 then
-				goto .L767
+				goto .L768
 			end
-			// @loc session.hydro:3336
+			// @loc session.hydro:3334
 			addr_stack @t0, frame.l6
 			a0 := t0
-			addr @t0, _hstr_22072
+			addr @t0, _hstr_22096
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc session.hydro:3337
+			// @loc session.hydro:3335
 			a0 = 2
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
@@ -24401,76 +24305,32 @@ cli_main:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			// @loc session.hydro:3338
+			// @loc session.hydro:3336
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3339
+			// @loc session.hydro:3337
 			r0 = 2
-			goto .L753
-			.L767:
-			// @loc session.hydro:3341
+			goto .L754
+			.L768:
+			// @loc session.hydro:3339
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_22102
+			addr @t0, _hstr_22126
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3342
+				// @loc session.hydro:3340
 				addr_stack @t0, frame.l7
 				a0 := t0
 				addr_stack @t0, frame.l6
 				a1 := t0
 				invoke _cli_pm4
 				t0 := r0
-				mem64[stack + frame.l28] = t0
-				// @loc session.hydro:3343
-				if t0 ~= 0 then
-					goto .L772
-				end
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0 + 8]
-				if t0 <=u 0 then
-					goto .L772
-				end
-				a0 = 1
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0]
-				a1 := t0
-				addr_stack @t0, frame.l6
-				t0 = mem64[t0 + 8]
-				a2 := t0
-				invoke write_fd_all
-				t0 := r0
-				.L772:
-				// @loc session.hydro:3344
-				addr_stack @t0, frame.l6
-				a0 := t0
-				invoke wb.db_free
-				// @loc session.hydro:3345
-				t0 = mem64[stack + frame.l28]
-				r0 := t0
-				goto .L753
-			end
-			// @loc session.hydro:3347
-			a0 := r_s1
-			a1 := r_s2
-			addr @t0, _hstr_22150
-			a2 := t0
-			invoke wb.span_eq_cstr
-			t0 := r0
-			if t0 ~= 0 then
-				// @loc session.hydro:3348
-				addr_stack @t0, frame.l7
-				a0 := t0
-				addr_stack @t0, frame.l6
-				a1 := t0
-				invoke _cli_remote
-				t0 := r0
-				mem64[stack + frame.l29] = t0
-				// @loc session.hydro:3349
-				if t0 ~= 0 then
+				r_s3 := t0
+				// @loc session.hydro:3341
+				if r_s3 ~= 0 then
 					goto .L773
 				end
 				addr_stack @t0, frame.l6
@@ -24488,46 +24348,88 @@ cli_main:
 				invoke write_fd_all
 				t0 := r0
 				.L773:
-				// @loc session.hydro:3350
+				// @loc session.hydro:3342
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:3351
-				t0 = mem64[stack + frame.l29]
-				r0 := t0
-				goto .L753
+				// @loc session.hydro:3343
+				r0 := r_s3
+				goto .L754
 			end
-			// @loc session.hydro:3354
-			// @loc session.hydro:3355
+			// @loc session.hydro:3345
+			a0 := r_s1
+			a1 := r_s2
+			addr @t0, _hstr_22174
+			a2 := t0
+			invoke wb.span_eq_cstr
+			t0 := r0
+			if t0 ~= 0 then
+				// @loc session.hydro:3346
+				addr_stack @t0, frame.l7
+				a0 := t0
+				addr_stack @t0, frame.l6
+				a1 := t0
+				invoke _cli_remote
+				t0 := r0
+				r_s3 := t0
+				// @loc session.hydro:3347
+				if r_s3 ~= 0 then
+					goto .L774
+				end
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0 + 8]
+				if t0 <=u 0 then
+					goto .L774
+				end
+				a0 = 1
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0]
+				a1 := t0
+				addr_stack @t0, frame.l6
+				t0 = mem64[t0 + 8]
+				a2 := t0
+				invoke write_fd_all
+				t0 := r0
+				.L774:
+				// @loc session.hydro:3348
+				addr_stack @t0, frame.l6
+				a0 := t0
+				invoke wb.db_free
+				// @loc session.hydro:3349
+				r0 := r_s3
+				goto .L754
+			end
+			// @loc session.hydro:3352
+			// @loc session.hydro:3353
 			addr_stack @t0, frame.l30
 			a0 := t0
 			invoke sess_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L774
+				goto .L775
 			end
-			// @loc session.hydro:3356
+			// @loc session.hydro:3354
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3357
+			// @loc session.hydro:3355
 			r0 = 1
-			goto .L753
-			.L774:
-			// @loc session.hydro:3359
+			goto .L754
+			.L775:
+			// @loc session.hydro:3357
 			addr_stack @t0, frame.l25
 			t0 = mem64[t0]
-			mem64[stack + frame.l31] = t0
-			// @loc session.hydro:3360
+			r_s3 := t0
+			// @loc session.hydro:3358
 			if r_s0 ~= 0 then
 				addr_stack @t0, frame.l25
 				t0 = mem64[t0 + 8]
-				mem64[stack + frame.l31] = t0
+				r_s3 := t0
 			end
-			// @loc session.hydro:3361
+			// @loc session.hydro:3359
 			addr_stack @t0, frame.l30
 			a0 := t0
-			a1 = mem64[stack + frame.l31]
+			a1 := r_s3
 			a2 = mem64[stack + frame.l10]
 			a3 = mem64[stack + frame.l8]
 			t0 = mem64[stack + frame.l9]
@@ -24549,16 +24451,16 @@ cli_main:
 			invoke sess_open_file
 			t0 := r0
 			mem64[stack + frame.l32] = t0
-			// @loc session.hydro:3362
+			// @loc session.hydro:3360
 			if t0 == 0 then
-				// @loc session.hydro:3363
+				// @loc session.hydro:3361
 				addr_stack @t0, frame.l6
 				a0 := t0
-				addr @t0, _hstr_22244
+				addr @t0, _hstr_22268
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:3364
+				// @loc session.hydro:3362
 				a0 = 2
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0]
@@ -24568,51 +24470,51 @@ cli_main:
 				a2 := t0
 				invoke write_fd_all
 				t0 := r0
-				// @loc session.hydro:3365
+				// @loc session.hydro:3363
 				addr_stack @t0, frame.l30
 				a0 := t0
 				invoke sess_free
-				// @loc session.hydro:3366
+				// @loc session.hydro:3364
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:3367
+				// @loc session.hydro:3365
 				r0 = 1
-				goto .L753
+				goto .L754
 			end
-			// @loc session.hydro:3369
+			// @loc session.hydro:3367
 			addr_stack @t0, frame.l30
 			a0 := t0
 			a1 = mem64[stack + frame.l32]
 			invoke sess_slot_by_id
 			t0 := r0
 			r_s0 := t0
-			// @loc session.hydro:3370
-			// @loc session.hydro:3371
+			// @loc session.hydro:3368
+			// @loc session.hydro:3369
 			addr_stack @t0, frame.l34
 			a0 := t0
 			invoke wbcfg.cfg_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L775
+				goto .L776
 			end
-			// @loc session.hydro:3372
+			// @loc session.hydro:3370
 			addr_stack @t0, frame.l30
 			a0 := t0
 			invoke sess_free
-			// @loc session.hydro:3373
+			// @loc session.hydro:3371
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3374
+			// @loc session.hydro:3372
 			r0 = 1
-			goto .L753
-			.L775:
-			// @loc session.hydro:3376
+			goto .L754
+			.L776:
+			// @loc session.hydro:3374
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 232]
 			if t0 ~= 0 then
-				// @loc session.hydro:3377
+				// @loc session.hydro:3375
 				addr_stack @t0, frame.l34
 				a0 := t0
 				addr_stack @t0, frame.l7
@@ -24621,16 +24523,16 @@ cli_main:
 				invoke wbcfg.cfg_load_file
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L776
+					goto .L777
 				end
-				// @loc session.hydro:3378
+				// @loc session.hydro:3376
 				addr_stack @t0, frame.l6
 				a0 := t0
-				addr @t0, _hstr_22327
+				addr @t0, _hstr_22351
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc session.hydro:3379
+				// @loc session.hydro:3377
 				a0 = 2
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0]
@@ -24640,55 +24542,54 @@ cli_main:
 				a2 := t0
 				invoke write_fd_all
 				t0 := r0
-				// @loc session.hydro:3380
+				// @loc session.hydro:3378
 				addr_stack @t0, frame.l34
 				a0 := t0
 				invoke wbcfg.cfg_free
-				// @loc session.hydro:3381
+				// @loc session.hydro:3379
 				addr_stack @t0, frame.l30
 				a0 := t0
 				invoke sess_free
-				// @loc session.hydro:3382
+				// @loc session.hydro:3380
 				addr_stack @t0, frame.l6
 				a0 := t0
 				invoke wb.db_free
-				// @loc session.hydro:3383
+				// @loc session.hydro:3381
 				r0 = 2
-				goto .L753
-				.L776:
+				goto .L754
+				.L777:
 			else
-				// @loc session.hydro:3386
+				// @loc session.hydro:3384
 				addr_stack @t0, frame.l34
 				a0 := t0
 				invoke wbcfg.cfg_load_auto
 				t0 := r0
 			end
+			// @loc session.hydro:3386
+			r_s3 = 0
 			// @loc session.hydro:3388
-			t0 = 0
-			mem64[stack + frame.l35] = t0
-			// @loc session.hydro:3390
 			a0 := r_s1
 			a1 := r_s2
-			addr @t0, _hstr_22379
+			addr @t0, _hstr_22403
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc session.hydro:3391
-				addr @t0, _hstr_22387
+				// @loc session.hydro:3389
+				addr @t0, _hstr_22411
 				mem64[stack + frame.l36] = t0
-				// @loc session.hydro:3392
-				if r_s3 >=u 2 then
+				// @loc session.hydro:3390
+				if r_s4 >=u 2 then
 					addr_stack @t0, frame.l25
 					t0 = mem64[t0 + 8]
 					mem64[stack + frame.l36] = t0
 				end
-				// @loc session.hydro:3393
+				// @loc session.hydro:3391
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l36]
 				mem64[stack + frame.e1] = t0
-				t0 := r_s4
+				t0 = mem64[stack + frame.l14]
 				mem64[stack + frame.e2] = t0
 				t0 = 200
 				t0 <<= 32
@@ -24706,7 +24607,7 @@ cli_main:
 				a2 = mem64[stack + frame.e2]
 				a3 = mem64[stack + frame.e3]
 				invoke emit_inspect_json
-				// @loc session.hydro:3394
+				// @loc session.hydro:3392
 				addr_stack @t0, frame.l6
 				a0 := t0
 				t0 = 10
@@ -24715,64 +24616,64 @@ cli_main:
 				invoke wb.db_push_u8
 				t0 := r0
 			else
-				// @loc session.hydro:3395
+				// @loc session.hydro:3393
 				a0 := r_s1
 				a1 := r_s2
-				addr @t0, _hstr_22429
+				addr @t0, _hstr_22453
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc session.hydro:3396
-					addr @t0, _hstr_22437
+					// @loc session.hydro:3394
+					addr @t0, _hstr_22461
 					mem64[stack + frame.l37] = t0
-					// @loc session.hydro:3397
-					if r_s3 >=u 2 then
-						// @loc session.hydro:3398
+					// @loc session.hydro:3395
+					if r_s4 >=u 2 then
+						// @loc session.hydro:3396
 						addr_stack @t0, frame.l25
 						t0 = mem64[t0 + 8]
 						mem64[stack + frame.l38] = t0
-						// @loc session.hydro:3399
+						// @loc session.hydro:3397
 						a0 := t0
 						invoke wb.cstr_len
 						t0 := r0
 						mem64[stack + frame.l39] = t0
-						// @loc session.hydro:3400
+						// @loc session.hydro:3398
 						a0 = mem64[stack + frame.l38]
 						a1 = mem64[stack + frame.l39]
-						addr @t0, _hstr_22462
+						addr @t0, _hstr_22486
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:3401
-							addr @t0, _hstr_22469
+							// @loc session.hydro:3399
+							addr @t0, _hstr_22493
 							mem64[stack + frame.l37] = t0
 						else
-							// @loc session.hydro:3402
+							// @loc session.hydro:3400
 							a0 = mem64[stack + frame.l38]
 							a1 = mem64[stack + frame.l39]
-							addr @t0, _hstr_22479
+							addr @t0, _hstr_22503
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:3403
-								addr @t0, _hstr_22486
+								// @loc session.hydro:3401
+								addr @t0, _hstr_22510
 								mem64[stack + frame.l37] = t0
 							else
-								// @loc session.hydro:3405
+								// @loc session.hydro:3403
 								t0 = mem64[stack + frame.l38]
 								mem64[stack + frame.l37] = t0
 							end
 						end
 					end
-					// @loc session.hydro:3408
+					// @loc session.hydro:3406
 					t0 := r_s0
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[stack + frame.l37]
 					mem64[stack + frame.e1] = t0
-					t0 := r_s4
+					t0 = mem64[stack + frame.l14]
 					mem64[stack + frame.e2] = t0
 					t0 = 500
 					t0 <<= 32
@@ -24790,7 +24691,7 @@ cli_main:
 					a2 = mem64[stack + frame.e2]
 					a3 = mem64[stack + frame.e3]
 					invoke emit_inspect_json
-					// @loc session.hydro:3409
+					// @loc session.hydro:3407
 					addr_stack @t0, frame.l6
 					a0 := t0
 					t0 = 10
@@ -24799,20 +24700,20 @@ cli_main:
 					invoke wb.db_push_u8
 					t0 := r0
 				else
-					// @loc session.hydro:3410
+					// @loc session.hydro:3408
 					a0 := r_s1
 					a1 := r_s2
-					addr @t0, _hstr_22524
+					addr @t0, _hstr_22548
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc session.hydro:3411
+						// @loc session.hydro:3409
 						t0 := r_s0
 						mem64[stack + frame.e0] = t0
-						addr @t0, _hstr_22532
+						addr @t0, _hstr_22556
 						mem64[stack + frame.e1] = t0
-						t0 := r_s4
+						t0 = mem64[stack + frame.l14]
 						mem64[stack + frame.e2] = t0
 						t0 = 500
 						t0 <<= 32
@@ -24830,7 +24731,7 @@ cli_main:
 						a2 = mem64[stack + frame.e2]
 						a3 = mem64[stack + frame.e3]
 						invoke emit_inspect_json
-						// @loc session.hydro:3412
+						// @loc session.hydro:3410
 						addr_stack @t0, frame.l6
 						a0 := t0
 						t0 = 10
@@ -24839,20 +24740,20 @@ cli_main:
 						invoke wb.db_push_u8
 						t0 := r0
 					else
-						// @loc session.hydro:3413
+						// @loc session.hydro:3411
 						a0 := r_s1
 						a1 := r_s2
-						addr @t0, _hstr_22560
+						addr @t0, _hstr_22584
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc session.hydro:3414
+							// @loc session.hydro:3412
 							t0 := r_s0
 							mem64[stack + frame.e0] = t0
-							addr @t0, _hstr_22568
+							addr @t0, _hstr_22592
 							mem64[stack + frame.e1] = t0
-							t0 := r_s4
+							t0 = mem64[stack + frame.l14]
 							mem64[stack + frame.e2] = t0
 							t0 = 500
 							t0 <<= 32
@@ -24870,7 +24771,7 @@ cli_main:
 							a2 = mem64[stack + frame.e2]
 							a3 = mem64[stack + frame.e3]
 							invoke emit_inspect_json
-							// @loc session.hydro:3415
+							// @loc session.hydro:3413
 							addr_stack @t0, frame.l6
 							a0 := t0
 							t0 = 10
@@ -24879,20 +24780,20 @@ cli_main:
 							invoke wb.db_push_u8
 							t0 := r0
 						else
-							// @loc session.hydro:3416
+							// @loc session.hydro:3414
 							a0 := r_s1
 							a1 := r_s2
-							addr @t0, _hstr_22596
+							addr @t0, _hstr_22620
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc session.hydro:3417
+								// @loc session.hydro:3415
 								t0 := r_s0
 								mem64[stack + frame.e0] = t0
-								addr @t0, _hstr_22604
+								addr @t0, _hstr_22628
 								mem64[stack + frame.e1] = t0
-								t0 := r_s4
+								t0 = mem64[stack + frame.l14]
 								mem64[stack + frame.e2] = t0
 								t0 = 500
 								t0 <<= 32
@@ -24910,7 +24811,7 @@ cli_main:
 								a2 = mem64[stack + frame.e2]
 								a3 = mem64[stack + frame.e3]
 								invoke emit_inspect_json
-								// @loc session.hydro:3418
+								// @loc session.hydro:3416
 								addr_stack @t0, frame.l6
 								a0 := t0
 								t0 = 10
@@ -24919,20 +24820,20 @@ cli_main:
 								invoke wb.db_push_u8
 								t0 := r0
 							else
-								// @loc session.hydro:3419
+								// @loc session.hydro:3417
 								a0 := r_s1
 								a1 := r_s2
-								addr @t0, _hstr_22632
+								addr @t0, _hstr_22656
 								a2 := t0
 								invoke wb.span_eq_cstr
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc session.hydro:3420
+									// @loc session.hydro:3418
 									t0 := r_s0
 									mem64[stack + frame.e0] = t0
-									addr @t0, _hstr_22640
+									addr @t0, _hstr_22664
 									mem64[stack + frame.e1] = t0
-									t0 := r_s4
+									t0 = mem64[stack + frame.l14]
 									mem64[stack + frame.e2] = t0
 									t0 = 500
 									t0 <<= 32
@@ -24950,7 +24851,7 @@ cli_main:
 									a2 = mem64[stack + frame.e2]
 									a3 = mem64[stack + frame.e3]
 									invoke emit_inspect_json
-									// @loc session.hydro:3421
+									// @loc session.hydro:3419
 									addr_stack @t0, frame.l6
 									a0 := t0
 									t0 = 10
@@ -24959,20 +24860,20 @@ cli_main:
 									invoke wb.db_push_u8
 									t0 := r0
 								else
-									// @loc session.hydro:3422
+									// @loc session.hydro:3420
 									a0 := r_s1
 									a1 := r_s2
-									addr @t0, _hstr_22668
+									addr @t0, _hstr_22692
 									a2 := t0
 									invoke wb.span_eq_cstr
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc session.hydro:3423
+										// @loc session.hydro:3421
 										t0 := r_s0
 										mem64[stack + frame.e0] = t0
-										addr @t0, _hstr_22676
+										addr @t0, _hstr_22700
 										mem64[stack + frame.e1] = t0
-										t0 := r_s4
+										t0 = mem64[stack + frame.l14]
 										mem64[stack + frame.e2] = t0
 										t0 = 500
 										t0 <<= 32
@@ -24990,7 +24891,7 @@ cli_main:
 										a2 = mem64[stack + frame.e2]
 										a3 = mem64[stack + frame.e3]
 										invoke emit_inspect_json
-										// @loc session.hydro:3424
+										// @loc session.hydro:3422
 										addr_stack @t0, frame.l6
 										a0 := t0
 										t0 = 10
@@ -24999,20 +24900,20 @@ cli_main:
 										invoke wb.db_push_u8
 										t0 := r0
 									else
-										// @loc session.hydro:3425
+										// @loc session.hydro:3423
 										a0 := r_s1
 										a1 := r_s2
-										addr @t0, _hstr_22704
+										addr @t0, _hstr_22728
 										a2 := t0
 										invoke wb.span_eq_cstr
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc session.hydro:3426
+											// @loc session.hydro:3424
 											t0 := r_s0
 											mem64[stack + frame.e0] = t0
-											addr @t0, _hstr_22712
+											addr @t0, _hstr_22736
 											mem64[stack + frame.e1] = t0
-											t0 := r_s4
+											t0 = mem64[stack + frame.l14]
 											mem64[stack + frame.e2] = t0
 											t0 = 500
 											t0 <<= 32
@@ -25030,7 +24931,7 @@ cli_main:
 											a2 = mem64[stack + frame.e2]
 											a3 = mem64[stack + frame.e3]
 											invoke emit_inspect_json
-											// @loc session.hydro:3427
+											// @loc session.hydro:3425
 											addr_stack @t0, frame.l6
 											a0 := t0
 											t0 = 10
@@ -25039,20 +24940,20 @@ cli_main:
 											invoke wb.db_push_u8
 											t0 := r0
 										else
-											// @loc session.hydro:3428
+											// @loc session.hydro:3426
 											a0 := r_s1
 											a1 := r_s2
-											addr @t0, _hstr_22740
+											addr @t0, _hstr_22764
 											a2 := t0
 											invoke wb.span_eq_cstr
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc session.hydro:3429
+												// @loc session.hydro:3427
 												t0 := r_s0
 												mem64[stack + frame.e0] = t0
-												addr @t0, _hstr_22748
+												addr @t0, _hstr_22772
 												mem64[stack + frame.e1] = t0
-												t0 := r_s4
+												t0 = mem64[stack + frame.l14]
 												mem64[stack + frame.e2] = t0
 												t0 = 500
 												t0 <<= 32
@@ -25070,7 +24971,7 @@ cli_main:
 												a2 = mem64[stack + frame.e2]
 												a3 = mem64[stack + frame.e3]
 												invoke emit_inspect_json
-												// @loc session.hydro:3430
+												// @loc session.hydro:3428
 												addr_stack @t0, frame.l6
 												a0 := t0
 												t0 = 10
@@ -25079,38 +24980,38 @@ cli_main:
 												invoke wb.db_push_u8
 												t0 := r0
 											else
-												// @loc session.hydro:3431
+												// @loc session.hydro:3429
 												a0 := r_s1
 												a1 := r_s2
-												addr @t0, _hstr_22776
+												addr @t0, _hstr_22800
 												a2 := t0
 												invoke wb.span_eq_cstr
 												t0 := r0
 												if t0 ~= 0 then
-													// @loc session.hydro:3432
-													addr @t0, _hstr_22784
+													// @loc session.hydro:3430
+													addr @t0, _hstr_22808
 													mem64[stack + frame.l40] = t0
-													// @loc session.hydro:3433
+													// @loc session.hydro:3431
 													t0 = 0
 													mem64[stack + frame.l41] = t0
-													// @loc session.hydro:3434
+													// @loc session.hydro:3432
 													t0 = 64
 													mem64[stack + frame.l42] = t0
-													// @loc session.hydro:3435
-													if r_s3 >=u 2 then
-														// @loc session.hydro:3436
+													// @loc session.hydro:3433
+													if r_s4 >=u 2 then
+														// @loc session.hydro:3434
 														addr_stack @t0, frame.l25
 														t0 = mem64[t0 + 8]
 														mem64[stack + frame.l40] = t0
-														// @loc session.hydro:3437
+														// @loc session.hydro:3435
 														a0 := t0
 														invoke wb.cstr_len
 														t0 := r0
 														mem64[stack + frame.l41] = t0
 													end
-													// @loc session.hydro:3439
-													if r_s3 >=u 3 then
-														// @loc session.hydro:3440
+													// @loc session.hydro:3437
+													if r_s4 >=u 3 then
+														// @loc session.hydro:3438
 														addr_stack @t0, frame.l25
 														t0 = mem64[t0 + 16]
 														mem64[stack + frame.e0] = t0
@@ -25124,31 +25025,31 @@ cli_main:
 														invoke wb.parse_u64_hex_or_dec
 														mem64[stack + frame.l43] = r0
 														mem64[stack + frame.l44] = r1
-														// @loc session.hydro:3441
+														// @loc session.hydro:3439
 														t0 = mem64[stack + frame.l43]
 														if t0 ~= 0 then
 															t0 = mem64[stack + frame.l44]
 															mem64[stack + frame.l42] = t0
 														end
 													end
-													// @loc session.hydro:3443
+													// @loc session.hydro:3441
 													a0 := r_s0
 													a1 = mem64[stack + frame.l40]
 													a2 = mem64[stack + frame.l41]
 													invoke _resolve_target
 													mem64[stack + frame.l45] = r0
 													mem64[stack + frame.l46] = r1
-													// @loc session.hydro:3444
+													// @loc session.hydro:3442
 													t0 = mem64[stack + frame.l45]
 													if t0 ~= 0 then
-														// @loc session.hydro:3445
+														// @loc session.hydro:3443
 														a0 := r_s0
 														a1 = mem64[stack + frame.l46]
 														a2 = mem64[stack + frame.l42]
 														addr_stack @t0, frame.l6
 														a3 := t0
 														invoke emit_disas_json
-														// @loc session.hydro:3446
+														// @loc session.hydro:3444
 														addr_stack @t0, frame.l6
 														a0 := t0
 														t0 = 10
@@ -25157,25 +25058,24 @@ cli_main:
 														invoke wb.db_push_u8
 														t0 := r0
 													else
-														// @loc session.hydro:3448
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3446
+														r_s3 = 1
 													end
 												else
-													// @loc session.hydro:3450
+													// @loc session.hydro:3448
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_22876
+													addr @t0, _hstr_22900
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L777
+														goto .L778
 													end
-													if r_s3 <u 2 then
-														goto .L777
+													if r_s4 <u 2 then
+														goto .L778
 													end
-													// @loc session.hydro:3451
+													// @loc session.hydro:3449
 													t0 := r_s0
 													mem64[stack + frame.e0] = t0
 													addr_stack @t0, frame.l25
@@ -25192,10 +25092,10 @@ cli_main:
 													invoke _resolve_target
 													mem64[stack + frame.l47] = r0
 													mem64[stack + frame.l48] = r1
-													// @loc session.hydro:3452
+													// @loc session.hydro:3450
 													t0 = mem64[stack + frame.l47]
 													if t0 ~= 0 then
-														// @loc session.hydro:3453
+														// @loc session.hydro:3451
 														a0 := r_s0
 														a1 = mem64[stack + frame.l48]
 														a2 = 0
@@ -25209,7 +25109,7 @@ cli_main:
 															mov x4, @t0
 														end
 														invoke emit_xrefs_json
-														// @loc session.hydro:3454
+														// @loc session.hydro:3452
 														addr_stack @t0, frame.l6
 														a0 := t0
 														t0 = 10
@@ -25218,26 +25118,25 @@ cli_main:
 														invoke wb.db_push_u8
 														t0 := r0
 													else
-														// @loc session.hydro:3456
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3454
+														r_s3 = 1
 													end
-													goto .L778
-													.L777:
-													// @loc session.hydro:3458
+													goto .L779
+													.L778:
+													// @loc session.hydro:3456
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_22932
+													addr @t0, _hstr_22956
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L779
+														goto .L780
 													end
-													if r_s3 <u 2 then
-														goto .L779
+													if r_s4 <u 2 then
+														goto .L780
 													end
-													// @loc session.hydro:3459
+													// @loc session.hydro:3457
 													t0 := r_s0
 													mem64[stack + frame.e0] = t0
 													addr_stack @t0, frame.l25
@@ -25254,16 +25153,16 @@ cli_main:
 													invoke _resolve_target
 													mem64[stack + frame.l49] = r0
 													mem64[stack + frame.l50] = r1
-													// @loc session.hydro:3460
+													// @loc session.hydro:3458
 													t0 = 0
 													mem64[stack + frame.l51] = t0
-													// @loc session.hydro:3461
+													// @loc session.hydro:3459
 													t0 = 0
 													mem64[stack + frame.l52] = t0
-													// @loc session.hydro:3462
+													// @loc session.hydro:3460
 													t0 = mem64[stack + frame.l49]
 													if t0 ~= 0 then
-														// @loc session.hydro:3463
+														// @loc session.hydro:3461
 														t0 := r_s0
 														t0 += 552
 														a0 := t0
@@ -25271,23 +25170,23 @@ cli_main:
 														invoke anal.anal_find_func_va
 														mem64[stack + frame.l53] = r0
 														mem64[stack + frame.l54] = r1
-														// @loc session.hydro:3464
+														// @loc session.hydro:3462
 														t0 = mem64[stack + frame.l53]
 														mem64[stack + frame.l51] = t0
-														// @loc session.hydro:3465
+														// @loc session.hydro:3463
 														t0 = mem64[stack + frame.l54]
 														mem64[stack + frame.l52] = t0
 													end
-													// @loc session.hydro:3467
+													// @loc session.hydro:3465
 													t0 = mem64[stack + frame.l51]
 													if t0 ~= 0 then
-														// @loc session.hydro:3468
+														// @loc session.hydro:3466
 														a0 := r_s0
 														a1 = mem64[stack + frame.l52]
 														addr_stack @t0, frame.l6
 														a2 := t0
 														invoke emit_cfg_json
-														// @loc session.hydro:3469
+														// @loc session.hydro:3467
 														addr_stack @t0, frame.l6
 														a0 := t0
 														t0 = 10
@@ -25296,36 +25195,35 @@ cli_main:
 														invoke wb.db_push_u8
 														t0 := r0
 													else
-														// @loc session.hydro:3471
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3469
+														r_s3 = 1
 													end
-													goto .L780
-													.L779:
-													// @loc session.hydro:3473
+													goto .L781
+													.L780:
+													// @loc session.hydro:3471
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23012
+													addr @t0, _hstr_23036
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 ~= 0 then
-														goto .L782
+														goto .L783
 													end
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23021
+													addr @t0, _hstr_23045
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L781
+														goto .L782
 													end
-													.L782:
-													if r_s3 <u 2 then
-														goto .L781
+													.L783:
+													if r_s4 <u 2 then
+														goto .L782
 													end
-													// @loc session.hydro:3474
+													// @loc session.hydro:3472
 													t0 := r_s0
 													mem64[stack + frame.e0] = t0
 													addr_stack @t0, frame.l25
@@ -25342,16 +25240,16 @@ cli_main:
 													invoke _resolve_target
 													mem64[stack + frame.l55] = r0
 													mem64[stack + frame.l56] = r1
-													// @loc session.hydro:3475
+													// @loc session.hydro:3473
 													t0 = 0
 													mem64[stack + frame.l57] = t0
-													// @loc session.hydro:3476
+													// @loc session.hydro:3474
 													t0 = 0
 													mem64[stack + frame.l58] = t0
-													// @loc session.hydro:3477
+													// @loc session.hydro:3475
 													t0 = mem64[stack + frame.l55]
 													if t0 ~= 0 then
-														// @loc session.hydro:3478
+														// @loc session.hydro:3476
 														t0 := r_s0
 														t0 += 552
 														a0 := t0
@@ -25359,17 +25257,17 @@ cli_main:
 														invoke anal.anal_find_func_va
 														mem64[stack + frame.l59] = r0
 														mem64[stack + frame.l60] = r1
-														// @loc session.hydro:3479
+														// @loc session.hydro:3477
 														t0 = mem64[stack + frame.l59]
 														mem64[stack + frame.l57] = t0
-														// @loc session.hydro:3480
+														// @loc session.hydro:3478
 														t0 = mem64[stack + frame.l60]
 														mem64[stack + frame.l58] = t0
 													end
-													// @loc session.hydro:3482
+													// @loc session.hydro:3480
 													t0 = mem64[stack + frame.l57]
 													if t0 ~= 0 then
-														// @loc session.hydro:3483
+														// @loc session.hydro:3481
 														t0 := r_s0
 														t0 += 48
 														a0 := t0
@@ -25389,26 +25287,25 @@ cli_main:
 														invoke anal.decompile_func
 														t0 := r0
 													else
-														// @loc session.hydro:3485
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3483
+														r_s3 = 1
 													end
-													goto .L783
-													.L781:
-													// @loc session.hydro:3487
+													goto .L784
+													.L782:
+													// @loc session.hydro:3485
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23100
+													addr @t0, _hstr_23124
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L784
+														goto .L785
 													end
-													if r_s3 <u 2 then
-														goto .L784
+													if r_s4 <u 2 then
+														goto .L785
 													end
-													// @loc session.hydro:3488
+													// @loc session.hydro:3486
 													t0 := r_s0
 													mem64[stack + frame.e0] = t0
 													addr_stack @t0, frame.l25
@@ -25425,16 +25322,16 @@ cli_main:
 													invoke _resolve_target
 													mem64[stack + frame.l61] = r0
 													mem64[stack + frame.l62] = r1
-													// @loc session.hydro:3489
+													// @loc session.hydro:3487
 													t0 = 0
 													mem64[stack + frame.l63] = t0
-													// @loc session.hydro:3490
+													// @loc session.hydro:3488
 													t0 = 0
 													mem64[stack + frame.l64] = t0
-													// @loc session.hydro:3491
+													// @loc session.hydro:3489
 													t0 = mem64[stack + frame.l61]
 													if t0 ~= 0 then
-														// @loc session.hydro:3492
+														// @loc session.hydro:3490
 														t0 := r_s0
 														t0 += 552
 														a0 := t0
@@ -25442,17 +25339,17 @@ cli_main:
 														invoke anal.anal_find_func_va
 														mem64[stack + frame.l65] = r0
 														mem64[stack + frame.l66] = r1
-														// @loc session.hydro:3493
+														// @loc session.hydro:3491
 														t0 = mem64[stack + frame.l65]
 														mem64[stack + frame.l63] = t0
-														// @loc session.hydro:3494
+														// @loc session.hydro:3492
 														t0 = mem64[stack + frame.l66]
 														mem64[stack + frame.l64] = t0
 													end
-													// @loc session.hydro:3496
+													// @loc session.hydro:3494
 													t0 = mem64[stack + frame.l63]
 													if t0 ~= 0 then
-														// @loc session.hydro:3497
+														// @loc session.hydro:3495
 														t0 := r_s0
 														t0 += 48
 														a0 := t0
@@ -25470,7 +25367,7 @@ cli_main:
 															mov x4, @t0
 														end
 														invoke anal.emit_callgraph_json
-														// @loc session.hydro:3498
+														// @loc session.hydro:3496
 														addr_stack @t0, frame.l6
 														a0 := t0
 														t0 = 10
@@ -25479,26 +25376,25 @@ cli_main:
 														invoke wb.db_push_u8
 														t0 := r0
 													else
-														// @loc session.hydro:3500
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3498
+														r_s3 = 1
 													end
-													goto .L785
-													.L784:
-													// @loc session.hydro:3502
+													goto .L786
+													.L785:
+													// @loc session.hydro:3500
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23187
+													addr @t0, _hstr_23211
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L786
+														goto .L787
 													end
-													if r_s3 <u 2 then
-														goto .L786
+													if r_s4 <u 2 then
+														goto .L787
 													end
-													// @loc session.hydro:3503
+													// @loc session.hydro:3501
 													t0 := r_s0
 													mem64[stack + frame.e0] = t0
 													addr_stack @t0, frame.l25
@@ -25515,16 +25411,16 @@ cli_main:
 													invoke _resolve_target
 													mem64[stack + frame.l67] = r0
 													mem64[stack + frame.l68] = r1
-													// @loc session.hydro:3504
+													// @loc session.hydro:3502
 													t0 = 0
 													mem64[stack + frame.l69] = t0
-													// @loc session.hydro:3505
+													// @loc session.hydro:3503
 													t0 = 0
 													mem64[stack + frame.l70] = t0
-													// @loc session.hydro:3506
+													// @loc session.hydro:3504
 													t0 = mem64[stack + frame.l67]
 													if t0 ~= 0 then
-														// @loc session.hydro:3507
+														// @loc session.hydro:3505
 														t0 := r_s0
 														t0 += 552
 														a0 := t0
@@ -25532,17 +25428,17 @@ cli_main:
 														invoke anal.anal_find_func_va
 														mem64[stack + frame.l71] = r0
 														mem64[stack + frame.l72] = r1
-														// @loc session.hydro:3508
+														// @loc session.hydro:3506
 														t0 = mem64[stack + frame.l71]
 														mem64[stack + frame.l69] = t0
-														// @loc session.hydro:3509
+														// @loc session.hydro:3507
 														t0 = mem64[stack + frame.l72]
 														mem64[stack + frame.l70] = t0
 													end
-													// @loc session.hydro:3511
+													// @loc session.hydro:3509
 													t0 = mem64[stack + frame.l69]
 													if t0 ~= 0 then
-														// @loc session.hydro:3512
+														// @loc session.hydro:3510
 														t0 := r_s0
 														t0 += 552
 														a0 := t0
@@ -25550,10 +25446,10 @@ cli_main:
 														invoke anal.anal_func_at
 														t0 := r0
 														mem64[stack + frame.l73] = t0
-														// @loc session.hydro:3513
+														// @loc session.hydro:3511
 														t0 = 0
 														mem64[stack + frame.l74] = t0
-														// @loc session.hydro:3514
+														// @loc session.hydro:3512
 														t0 = mem64[stack + frame.l73]
 														t0 = mem64[t0]
 														t1 := t0
@@ -25562,38 +25458,38 @@ cli_main:
 															t0 = mem64[stack + frame.l68]
 															mem64[stack + frame.l74] = t0
 														end
-														// @loc session.hydro:3515
+														// @loc session.hydro:3513
 														movi @t0, 18446744073709551615
 														mem64[stack + frame.l75] = t0
-														// @loc session.hydro:3516
+														// @loc session.hydro:3514
 														t0 = 0
 														mem64[stack + frame.l76] = t0
-														// @loc session.hydro:3517
-														if r_s3 >=u 3 then
-															// @loc session.hydro:3518
+														// @loc session.hydro:3515
+														if r_s4 >=u 3 then
+															// @loc session.hydro:3516
 															addr_stack @t0, frame.l25
 															t0 = mem64[t0 + 16]
 															mem64[stack + frame.l77] = t0
-															// @loc session.hydro:3519
+															// @loc session.hydro:3517
 															a0 := t0
 															invoke wb.cstr_len
 															t0 := r0
 															mem64[stack + frame.l78] = t0
-															// @loc session.hydro:3520
+															// @loc session.hydro:3518
 															a0 = mem64[stack + frame.l77]
 															a1 = mem64[stack + frame.l78]
 															invoke wb.parse_u64_hex_or_dec
 															mem64[stack + frame.l79] = r0
 															mem64[stack + frame.l80] = r1
-															// @loc session.hydro:3521
+															// @loc session.hydro:3519
 															t0 = mem64[stack + frame.l79]
 															if t0 ~= 0 then
-																// @loc session.hydro:3522
+																// @loc session.hydro:3520
 																t0 = mem64[stack + frame.l80]
 																mem64[stack + frame.l74] = t0
-																// @loc session.hydro:3523
-																if r_s3 >=u 4 then
-																	// @loc session.hydro:3524
+																// @loc session.hydro:3521
+																if r_s4 >=u 4 then
+																	// @loc session.hydro:3522
 																	addr_stack @t0, frame.l25
 																	t0 = mem64[t0 + 24]
 																	mem64[stack + frame.e0] = t0
@@ -25608,35 +25504,34 @@ cli_main:
 																	t0 := r0
 																	t0 = sext32(t0)
 																	mem64[stack + frame.l75] = t0
-																	// @loc session.hydro:3525
+																	// @loc session.hydro:3523
 																	if t0 <s 0 then
 																		t0 = 1
 																		mem64[stack + frame.l76] = t0
 																	end
 																end
 															else
-																// @loc session.hydro:3528
+																// @loc session.hydro:3526
 																a0 = mem64[stack + frame.l77]
 																a1 = mem64[stack + frame.l78]
 																invoke anal.parse_role_name
 																t0 := r0
 																t0 = sext32(t0)
 																mem64[stack + frame.l75] = t0
-																// @loc session.hydro:3529
+																// @loc session.hydro:3527
 																if t0 <s 0 then
 																	t0 = 1
 																	mem64[stack + frame.l76] = t0
 																end
 															end
 														end
-														// @loc session.hydro:3532
+														// @loc session.hydro:3530
 														t0 = mem64[stack + frame.l76]
 														if t0 ~= 0 then
-															// @loc session.hydro:3533
-															t0 = 1
-															mem64[stack + frame.l35] = t0
+															// @loc session.hydro:3531
+															r_s3 = 1
 														else
-															// @loc session.hydro:3535
+															// @loc session.hydro:3533
 															t0 := r_s0
 															t0 += 48
 															a0 := t0
@@ -25662,7 +25557,7 @@ cli_main:
 																mov x5, @t0
 															end
 															invoke anal.emit_slice_json
-															// @loc session.hydro:3536
+															// @loc session.hydro:3534
 															addr_stack @t0, frame.l6
 															a0 := t0
 															t0 = 10
@@ -25672,26 +25567,25 @@ cli_main:
 															t0 := r0
 														end
 													else
-														// @loc session.hydro:3539
-														t0 = 1
-														mem64[stack + frame.l35] = t0
+														// @loc session.hydro:3537
+														r_s3 = 1
 													end
-													goto .L787
-													.L786:
-													// @loc session.hydro:3541
+													goto .L788
+													.L787:
+													// @loc session.hydro:3539
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23387
+													addr @t0, _hstr_23411
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L788
+														goto .L789
 													end
-													if r_s3 <u 3 then
-														goto .L788
+													if r_s4 <u 3 then
+														goto .L789
 													end
-													// @loc session.hydro:3542
+													// @loc session.hydro:3540
 													a0 := r_s0
 													addr_stack @t0, frame.l7
 													a1 := t0
@@ -25718,23 +25612,23 @@ cli_main:
 													end
 													invoke _cli_note_edit
 													t0 := r0
-													mem64[stack + frame.l35] = t0
-													goto .L789
-													.L788:
-													// @loc session.hydro:3543
+													r_s3 := t0
+													goto .L790
+													.L789:
+													// @loc session.hydro:3541
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23418
+													addr @t0, _hstr_23442
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L790
+														goto .L791
 													end
-													if r_s3 <u 3 then
-														goto .L790
+													if r_s4 <u 3 then
+														goto .L791
 													end
-													// @loc session.hydro:3544
+													// @loc session.hydro:3542
 													a0 := r_s0
 													addr_stack @t0, frame.l7
 													a1 := t0
@@ -25761,23 +25655,23 @@ cli_main:
 													end
 													invoke _cli_note_edit
 													t0 := r0
-													mem64[stack + frame.l35] = t0
-													goto .L791
-													.L790:
-													// @loc session.hydro:3545
+													r_s3 := t0
+													goto .L792
+													.L791:
+													// @loc session.hydro:3543
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23449
+													addr @t0, _hstr_23473
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 == 0 then
-														goto .L792
+														goto .L793
 													end
-													if r_s3 <u 3 then
-														goto .L792
+													if r_s4 <u 3 then
+														goto .L793
 													end
-													// @loc session.hydro:3546
+													// @loc session.hydro:3544
 													a0 := r_s0
 													addr_stack @t0, frame.l7
 													a1 := t0
@@ -25804,42 +25698,42 @@ cli_main:
 													end
 													invoke _cli_note_edit
 													t0 := r0
-													mem64[stack + frame.l35] = t0
-													goto .L793
-													.L792:
-													// @loc session.hydro:3547
+													r_s3 := t0
+													goto .L794
+													.L793:
+													// @loc session.hydro:3545
 													a0 := r_s1
 													a1 := r_s2
-													addr @t0, _hstr_23480
+													addr @t0, _hstr_23504
 													a2 := t0
 													invoke wb.span_eq_cstr
 													t0 := r0
 													if t0 ~= 0 then
-														// @loc session.hydro:3548
-														if r_s3 >=u 2 then
-															// @loc session.hydro:3549
+														// @loc session.hydro:3546
+														if r_s4 >=u 2 then
+															// @loc session.hydro:3547
 															addr_stack @t0, frame.l25
 															t0 = mem64[t0 + 8]
 															mem64[stack + frame.l81] = t0
-															// @loc session.hydro:3550
+															// @loc session.hydro:3548
 															a0 := t0
 															invoke wb.cstr_len
 															t0 := r0
 															mem64[stack + frame.l82] = t0
-															// @loc session.hydro:3551
+															// @loc session.hydro:3549
 															a0 = mem64[stack + frame.l81]
 															a1 = mem64[stack + frame.l82]
-															addr @t0, _hstr_23506
+															addr @t0, _hstr_23530
 															a2 := t0
 															invoke wb.span_eq_cstr
 															t0 := r0
 															if t0 ~= 0 then
-																// @loc session.hydro:3552
+																// @loc session.hydro:3550
 																t0 := r_s0
 																mem64[stack + frame.e0] = t0
-																addr @t0, _hstr_23514
+																addr @t0, _hstr_23538
 																mem64[stack + frame.e1] = t0
-																t0 := r_s4
+																t0 = mem64[stack + frame.l14]
 																mem64[stack + frame.e2] = t0
 																t0 = 500
 																t0 <<= 32
@@ -25857,7 +25751,7 @@ cli_main:
 																a2 = mem64[stack + frame.e2]
 																a3 = mem64[stack + frame.e3]
 																invoke emit_inspect_json
-																// @loc session.hydro:3553
+																// @loc session.hydro:3551
 																addr_stack @t0, frame.l6
 																a0 := t0
 																t0 = 10
@@ -25866,20 +25760,20 @@ cli_main:
 																invoke wb.db_push_u8
 																t0 := r0
 															else
-																// @loc session.hydro:3554
+																// @loc session.hydro:3552
 																a0 = mem64[stack + frame.l81]
 																a1 = mem64[stack + frame.l82]
-																addr @t0, _hstr_23542
+																addr @t0, _hstr_23566
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 == 0 then
-																	goto .L794
+																	goto .L795
 																end
-																if r_s3 <u 4 then
-																	goto .L794
+																if r_s4 <u 4 then
+																	goto .L795
 																end
-																// @loc session.hydro:3555
+																// @loc session.hydro:3553
 																a0 := r_s0
 																addr_stack @t0, frame.l7
 																a1 := t0
@@ -25906,23 +25800,23 @@ cli_main:
 																end
 																invoke _cli_note_edit
 																t0 := r0
-																mem64[stack + frame.l35] = t0
-																goto .L795
-																.L794:
-																// @loc session.hydro:3556
+																r_s3 := t0
+																goto .L796
+																.L795:
+																// @loc session.hydro:3554
 																a0 = mem64[stack + frame.l81]
 																a1 = mem64[stack + frame.l82]
-																addr @t0, _hstr_23573
+																addr @t0, _hstr_23597
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 == 0 then
-																	goto .L796
+																	goto .L797
 																end
-																if r_s3 <u 4 then
-																	goto .L796
+																if r_s4 <u 4 then
+																	goto .L797
 																end
-																// @loc session.hydro:3557
+																// @loc session.hydro:3555
 																a0 := r_s0
 																addr_stack @t0, frame.l7
 																a1 := t0
@@ -25949,23 +25843,23 @@ cli_main:
 																end
 																invoke _cli_note_edit
 																t0 := r0
-																mem64[stack + frame.l35] = t0
-																goto .L797
-																.L796:
-																// @loc session.hydro:3558
+																r_s3 := t0
+																goto .L798
+																.L797:
+																// @loc session.hydro:3556
 																a0 = mem64[stack + frame.l81]
 																a1 = mem64[stack + frame.l82]
-																addr @t0, _hstr_23604
+																addr @t0, _hstr_23628
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 == 0 then
-																	goto .L798
+																	goto .L799
 																end
-																if r_s3 <u 4 then
-																	goto .L798
+																if r_s4 <u 4 then
+																	goto .L799
 																end
-																// @loc session.hydro:3559
+																// @loc session.hydro:3557
 																a0 := r_s0
 																addr_stack @t0, frame.l7
 																a1 := t0
@@ -25992,17 +25886,17 @@ cli_main:
 																end
 																invoke _cli_note_edit
 																t0 := r0
-																mem64[stack + frame.l35] = t0
-																goto .L799
-																.L798:
-																// @loc session.hydro:3561
+																r_s3 := t0
+																goto .L800
+																.L799:
+																// @loc session.hydro:3559
 																addr_stack @t0, frame.l6
 																a0 := t0
-																addr @t0, _hstr_23636
+																addr @t0, _hstr_23660
 																a1 := t0
 																invoke wb.db_push_cstr
 																t0 := r0
-																// @loc session.hydro:3562
+																// @loc session.hydro:3560
 																a0 = 2
 																addr_stack @t0, frame.l6
 																t0 = mem64[t0]
@@ -26012,28 +25906,27 @@ cli_main:
 																a2 := t0
 																invoke write_fd_all
 																t0 := r0
-																// @loc session.hydro:3563
+																// @loc session.hydro:3561
 																addr_stack @t0, frame.l6
 																t0 += 8
 																t1 := t0
 																t0 = 0
 																mem64[t1] = t0
-																// @loc session.hydro:3564
-																t0 = 2
-																mem64[stack + frame.l35] = t0
-																.L799:
-																.L797:
-																.L795:
+																// @loc session.hydro:3562
+																r_s3 = 2
+																.L800:
+																.L798:
+																.L796:
 															end
 														else
-															// @loc session.hydro:3567
+															// @loc session.hydro:3565
 															addr_stack @t0, frame.l6
 															a0 := t0
-															addr @t0, _hstr_23666
+															addr @t0, _hstr_23690
 															a1 := t0
 															invoke wb.db_push_cstr
 															t0 := r0
-															// @loc session.hydro:3568
+															// @loc session.hydro:3566
 															a0 = 2
 															addr_stack @t0, frame.l6
 															t0 = mem64[t0]
@@ -26043,31 +25936,30 @@ cli_main:
 															a2 := t0
 															invoke write_fd_all
 															t0 := r0
-															// @loc session.hydro:3569
+															// @loc session.hydro:3567
 															addr_stack @t0, frame.l6
 															t0 += 8
 															t1 := t0
 															t0 = 0
 															mem64[t1] = t0
-															// @loc session.hydro:3570
-															t0 = 2
-															mem64[stack + frame.l35] = t0
+															// @loc session.hydro:3568
+															r_s3 = 2
 														end
 													else
-														// @loc session.hydro:3572
+														// @loc session.hydro:3570
 														a0 := r_s1
 														a1 := r_s2
-														addr @t0, _hstr_23695
+														addr @t0, _hstr_23719
 														a2 := t0
 														invoke wb.span_eq_cstr
 														t0 := r0
 														if t0 == 0 then
-															goto .L800
+															goto .L801
 														end
-														if r_s3 <u 2 then
-															goto .L800
+														if r_s4 <u 2 then
+															goto .L801
 														end
-														// @loc session.hydro:3573
+														// @loc session.hydro:3571
 														addr_stack @t0, frame.l30
 														a0 := t0
 														addr_stack @t0, frame.l25
@@ -26093,38 +25985,37 @@ cli_main:
 														end
 														invoke sess_open_file
 														t0 := r0
-														r_s4 := t0
-														// @loc session.hydro:3574
-														if r_s4 == 0 then
-															// @loc session.hydro:3575
-															t0 = 1
-															mem64[stack + frame.l35] = t0
+														mem64[stack + frame.l83] = t0
+														// @loc session.hydro:3572
+														if t0 == 0 then
+															// @loc session.hydro:3573
+															r_s3 = 1
 														else
-															// @loc session.hydro:3577
+															// @loc session.hydro:3575
 															addr_stack @t0, frame.l30
 															a0 := t0
 															a1 = mem64[stack + frame.l32]
 															invoke sess_slot_by_id
 															t0 := r0
 															mem64[stack + frame.l84] = t0
-															// @loc session.hydro:3578
+															// @loc session.hydro:3576
 															addr_stack @t0, frame.l30
 															a0 := t0
-															a1 := r_s4
+															a1 = mem64[stack + frame.l83]
 															invoke sess_slot_by_id
 															t0 := r0
-															r_s4 := t0
-															// @loc session.hydro:3579
+															mem64[stack + frame.l85] = t0
+															// @loc session.hydro:3577
 															t0 = mem64[stack + frame.l84]
 															t0 += 48
 															a0 := t0
 															t0 = mem64[stack + frame.l84]
 															t0 += 552
 															a1 := t0
-															t0 := r_s4
+															t0 = mem64[stack + frame.l85]
 															t0 += 48
 															a2 := t0
-															t0 := r_s4
+															t0 = mem64[stack + frame.l85]
 															t0 += 552
 															a3 := t0
 															t0 = mem64[stack + frame.l18]
@@ -26146,7 +26037,7 @@ cli_main:
 															invoke doc.emit_bindiff_json
 															t0 := r0
 															if t0 ~= 0 then
-																// @loc session.hydro:3580
+																// @loc session.hydro:3578
 																addr_stack @t0, frame.l6
 																a0 := t0
 																t0 = 10
@@ -26155,53 +26046,52 @@ cli_main:
 																invoke wb.db_push_u8
 																t0 := r0
 															else
-																// @loc session.hydro:3582
-																t0 = 1
-																mem64[stack + frame.l35] = t0
+																// @loc session.hydro:3580
+																r_s3 = 1
 															end
 														end
-														goto .L801
-														.L800:
-														// @loc session.hydro:3585
+														goto .L802
+														.L801:
+														// @loc session.hydro:3583
 														a0 := r_s1
 														a1 := r_s2
-														addr @t0, _hstr_23784
+														addr @t0, _hstr_23808
 														a2 := t0
 														invoke wb.span_eq_cstr
 														t0 := r0
 														if t0 ~= 0 then
-															// @loc session.hydro:3586
+															// @loc session.hydro:3584
 															t0 = 0
-															r_s4 := t0
-															// @loc session.hydro:3587
-															if r_s3 >=u 2 then
+															mem64[stack + frame.l86] = t0
+															// @loc session.hydro:3585
+															if r_s4 >=u 2 then
 																addr_stack @t0, frame.l25
 																t0 = mem64[t0 + 8]
-																r_s4 := t0
+																mem64[stack + frame.l86] = t0
 															end
-															// @loc session.hydro:3588
+															// @loc session.hydro:3586
 															a0 := r_s0
-															a1 := r_s4
+															a1 = mem64[stack + frame.l86]
 															addr_stack @t0, frame.l6
 															a2 := t0
 															invoke _cli_siggen
 															t0 := r0
-															mem64[stack + frame.l35] = t0
+															r_s3 := t0
 														else
-															// @loc session.hydro:3589
+															// @loc session.hydro:3587
 															a0 := r_s1
 															a1 := r_s2
-															addr @t0, _hstr_23820
+															addr @t0, _hstr_23844
 															a2 := t0
 															invoke wb.span_eq_cstr
 															t0 := r0
 															if t0 == 0 then
-																goto .L802
+																goto .L803
 															end
-															if r_s3 <u 2 then
-																goto .L802
+															if r_s4 <u 2 then
+																goto .L803
 															end
-															// @loc session.hydro:3590
+															// @loc session.hydro:3588
 															a0 := r_s0
 															addr_stack @t0, frame.l7
 															a1 := t0
@@ -26212,63 +26102,63 @@ cli_main:
 															a3 := t0
 															invoke _cli_sigmatch
 															t0 := r0
-															mem64[stack + frame.l35] = t0
-															goto .L803
-															.L802:
-															// @loc session.hydro:3591
+															r_s3 := t0
+															goto .L804
+															.L803:
+															// @loc session.hydro:3589
 															a0 := r_s1
 															a1 := r_s2
-															addr @t0, _hstr_23847
+															addr @t0, _hstr_23871
 															a2 := t0
 															invoke wb.span_eq_cstr
 															t0 := r0
 															if t0 ~= 0 then
-																// @loc session.hydro:3592
+																// @loc session.hydro:3590
 																addr_stack @t0, frame.l25
 																t0 = mem64[t0]
-																r_s4 := t0
-																// @loc session.hydro:3593
-																a0 := r_s4
+																mem64[stack + frame.l87] = t0
+																// @loc session.hydro:3591
+																a0 := t0
 																invoke wb.cstr_len
 																t0 := r0
 																mem64[stack + frame.l88] = t0
-																// @loc session.hydro:3594
-																a0 := r_s4
+																// @loc session.hydro:3592
+																a0 = mem64[stack + frame.l87]
 																a1 = mem64[stack + frame.l88]
-																addr @t0, _hstr_23869
+																addr @t0, _hstr_23893
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 ~= 0 then
-																	// @loc session.hydro:3595
+																	// @loc session.hydro:3593
 																	t0 = 0
 																	mem64[stack + frame.l89] = t0
-																	// @loc session.hydro:3596
-																	if r_s3 >=u 3 then
+																	// @loc session.hydro:3594
+																	if r_s4 >=u 3 then
 																		addr_stack @t0, frame.l25
 																		t0 = mem64[t0 + 16]
 																		mem64[stack + frame.l89] = t0
 																	end
-																	// @loc session.hydro:3597
+																	// @loc session.hydro:3595
 																	a0 := r_s0
 																	a1 = mem64[stack + frame.l89]
 																	addr_stack @t0, frame.l6
 																	a2 := t0
 																	invoke _cli_siggen
 																	t0 := r0
-																	mem64[stack + frame.l35] = t0
+																	r_s3 := t0
 																else
-																	// @loc session.hydro:3598
-																	a0 := r_s4
+																	// @loc session.hydro:3596
+																	a0 = mem64[stack + frame.l87]
 																	a1 = mem64[stack + frame.l88]
-																	addr @t0, _hstr_23905
+																	addr @t0, _hstr_23929
 																	a2 := t0
 																	invoke wb.span_eq_cstr
 																	t0 := r0
 																	if t0 ~= 0 then
-																		// @loc session.hydro:3599
-																		if r_s3 >=u 3 then
-																			// @loc session.hydro:3600
+																		// @loc session.hydro:3597
+																		if r_s4 >=u 3 then
+																			// @loc session.hydro:3598
 																			a0 := r_s0
 																			addr_stack @t0, frame.l7
 																			a1 := t0
@@ -26279,16 +26169,16 @@ cli_main:
 																			a3 := t0
 																			invoke _cli_sigmatch
 																			t0 := r0
-																			mem64[stack + frame.l35] = t0
+																			r_s3 := t0
 																		else
-																			// @loc session.hydro:3602
+																			// @loc session.hydro:3600
 																			addr_stack @t0, frame.l6
 																			a0 := t0
-																			addr @t0, _hstr_23933
+																			addr @t0, _hstr_23957
 																			a1 := t0
 																			invoke wb.db_push_cstr
 																			t0 := r0
-																			// @loc session.hydro:3603
+																			// @loc session.hydro:3601
 																			a0 = 2
 																			addr_stack @t0, frame.l6
 																			t0 = mem64[t0]
@@ -26298,25 +26188,24 @@ cli_main:
 																			a2 := t0
 																			invoke write_fd_all
 																			t0 := r0
-																			// @loc session.hydro:3604
+																			// @loc session.hydro:3602
 																			addr_stack @t0, frame.l6
 																			t0 += 8
 																			t1 := t0
 																			t0 = 0
 																			mem64[t1] = t0
-																			// @loc session.hydro:3605
-																			t0 = 2
-																			mem64[stack + frame.l35] = t0
+																			// @loc session.hydro:3603
+																			r_s3 = 2
 																		end
 																	else
-																		// @loc session.hydro:3608
+																		// @loc session.hydro:3606
 																		addr_stack @t0, frame.l6
 																		a0 := t0
-																		addr @t0, _hstr_23963
+																		addr @t0, _hstr_23987
 																		a1 := t0
 																		invoke wb.db_push_cstr
 																		t0 := r0
-																		// @loc session.hydro:3609
+																		// @loc session.hydro:3607
 																		a0 = 2
 																		addr_stack @t0, frame.l6
 																		t0 = mem64[t0]
@@ -26326,39 +26215,38 @@ cli_main:
 																		a2 := t0
 																		invoke write_fd_all
 																		t0 := r0
-																		// @loc session.hydro:3610
+																		// @loc session.hydro:3608
 																		addr_stack @t0, frame.l6
 																		t0 += 8
 																		t1 := t0
 																		t0 = 0
 																		mem64[t1] = t0
-																		// @loc session.hydro:3611
-																		t0 = 2
-																		mem64[stack + frame.l35] = t0
+																		// @loc session.hydro:3609
+																		r_s3 = 2
 																	end
 																end
 															else
-																// @loc session.hydro:3613
+																// @loc session.hydro:3611
 																a0 := r_s1
 																a1 := r_s2
-																addr @t0, _hstr_23992
+																addr @t0, _hstr_24016
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 ~= 0 then
-																	goto .L805
+																	goto .L806
 																end
 																a0 := r_s1
 																a1 := r_s2
-																addr @t0, _hstr_24001
+																addr @t0, _hstr_24025
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 == 0 then
-																	goto .L804
+																	goto .L805
 																end
-																.L805:
-																// @loc session.hydro:3614
+																.L806:
+																// @loc session.hydro:3612
 																a0 := r_s0
 																addr_stack @t0, frame.l7
 																a1 := t0
@@ -26366,18 +26254,18 @@ cli_main:
 																a2 := t0
 																invoke _cli_correlate
 																t0 := r0
-																mem64[stack + frame.l35] = t0
-																goto .L806
-																.L804:
-																// @loc session.hydro:3615
+																r_s3 := t0
+																goto .L807
+																.L805:
+																// @loc session.hydro:3613
 																a0 := r_s1
 																a1 := r_s2
-																addr @t0, _hstr_24022
+																addr @t0, _hstr_24046
 																a2 := t0
 																invoke wb.span_eq_cstr
 																t0 := r0
 																if t0 ~= 0 then
-																	// @loc session.hydro:3616
+																	// @loc session.hydro:3614
 																	a0 := r_s0
 																	addr_stack @t0, frame.l7
 																	a1 := t0
@@ -26385,17 +26273,17 @@ cli_main:
 																	a2 := t0
 																	invoke _cli_patch
 																	t0 := r0
-																	mem64[stack + frame.l35] = t0
+																	r_s3 := t0
 																else
-																	// @loc session.hydro:3617
+																	// @loc session.hydro:3615
 																	a0 := r_s1
 																	a1 := r_s2
-																	addr @t0, _hstr_24042
+																	addr @t0, _hstr_24066
 																	a2 := t0
 																	invoke wb.span_eq_cstr
 																	t0 := r0
 																	if t0 ~= 0 then
-																		// @loc session.hydro:3618
+																		// @loc session.hydro:3616
 																		a0 := r_s0
 																		addr_stack @t0, frame.l7
 																		a1 := t0
@@ -26404,17 +26292,17 @@ cli_main:
 																		a3 := t0
 																		invoke _cli_eval
 																		t0 := r0
-																		mem64[stack + frame.l35] = t0
+																		r_s3 := t0
 																	else
-																		// @loc session.hydro:3619
+																		// @loc session.hydro:3617
 																		a0 := r_s1
 																		a1 := r_s2
-																		addr @t0, _hstr_24063
+																		addr @t0, _hstr_24087
 																		a2 := t0
 																		invoke wb.span_eq_cstr
 																		t0 := r0
 																		if t0 ~= 0 then
-																			// @loc session.hydro:3620
+																			// @loc session.hydro:3618
 																			a0 := r_s0
 																			addr_stack @t0, frame.l7
 																			a1 := t0
@@ -26423,17 +26311,17 @@ cli_main:
 																			a3 := t0
 																			invoke _cli_eval
 																			t0 := r0
-																			mem64[stack + frame.l35] = t0
+																			r_s3 := t0
 																		else
-																			// @loc session.hydro:3621
+																			// @loc session.hydro:3619
 																			a0 := r_s1
 																			a1 := r_s2
-																			addr @t0, _hstr_24084
+																			addr @t0, _hstr_24108
 																			a2 := t0
 																			invoke wb.span_eq_cstr
 																			t0 := r0
 																			if t0 ~= 0 then
-																				// @loc session.hydro:3622
+																				// @loc session.hydro:3620
 																				a0 := r_s0
 																				addr_stack @t0, frame.l7
 																				a1 := t0
@@ -26441,17 +26329,17 @@ cli_main:
 																				a2 := t0
 																				invoke _cli_type
 																				t0 := r0
-																				mem64[stack + frame.l35] = t0
+																				r_s3 := t0
 																			else
-																				// @loc session.hydro:3623
+																				// @loc session.hydro:3621
 																				a0 := r_s1
 																				a1 := r_s2
-																				addr @t0, _hstr_24104
+																				addr @t0, _hstr_24128
 																				a2 := t0
 																				invoke wb.span_eq_cstr
 																				t0 := r0
 																				if t0 ~= 0 then
-																					// @loc session.hydro:3624
+																					// @loc session.hydro:3622
 																					a0 := r_s0
 																					addr_stack @t0, frame.l7
 																					a1 := t0
@@ -26459,17 +26347,17 @@ cli_main:
 																					a2 := t0
 																					invoke _cli_perfetto
 																					t0 := r0
-																					mem64[stack + frame.l35] = t0
+																					r_s3 := t0
 																				else
-																					// @loc session.hydro:3625
+																					// @loc session.hydro:3623
 																					a0 := r_s1
 																					a1 := r_s2
-																					addr @t0, _hstr_24124
+																					addr @t0, _hstr_24148
 																					a2 := t0
 																					invoke wb.span_eq_cstr
 																					t0 := r0
 																					if t0 ~= 0 then
-																						// @loc session.hydro:3626
+																						// @loc session.hydro:3624
 																						a0 := r_s0
 																						addr_stack @t0, frame.l7
 																						a1 := t0
@@ -26486,21 +26374,21 @@ cli_main:
 																						end
 																						invoke _cli_remediate
 																						t0 := r0
-																						mem64[stack + frame.l35] = t0
+																						r_s3 := t0
 																					else
-																						// @loc session.hydro:3627
+																						// @loc session.hydro:3625
 																						a0 := r_s1
 																						a1 := r_s2
-																						addr @t0, _hstr_24147
+																						addr @t0, _hstr_24171
 																						a2 := t0
 																						invoke wb.span_eq_cstr
 																						t0 := r0
 																						if t0 ~= 0 then
-																							// @loc session.hydro:3628
+																							// @loc session.hydro:3626
 																							addr_stack @t0, frame.l7
 																							t0 = mem32[t0 + 248]
 																							if t0 ~= 0 then
-																								// @loc session.hydro:3629
+																								// @loc session.hydro:3627
 																								a0 := r_s0
 																								addr_stack @t0, frame.l7
 																								a1 := t0
@@ -26517,9 +26405,9 @@ cli_main:
 																								end
 																								invoke _cli_remediate
 																								t0 := r0
-																								mem64[stack + frame.l35] = t0
+																								r_s3 := t0
 																							else
-																								// @loc session.hydro:3631
+																								// @loc session.hydro:3629
 																								t0 := r_s0
 																								t0 += 48
 																								a0 := t0
@@ -26530,7 +26418,7 @@ cli_main:
 																								t0 += 704
 																								a2 := t0
 																								invoke doc.run_doctor
-																								// @loc session.hydro:3632
+																								// @loc session.hydro:3630
 																								t0 := r_s0
 																								t0 += 48
 																								a0 := t0
@@ -26543,7 +26431,7 @@ cli_main:
 																								addr_stack @t0, frame.l6
 																								a3 := t0
 																								invoke doc.emit_doctor_json
-																								// @loc session.hydro:3633
+																								// @loc session.hydro:3631
 																								addr_stack @t0, frame.l6
 																								a0 := t0
 																								t0 = 10
@@ -26553,51 +26441,51 @@ cli_main:
 																								t0 := r0
 																							end
 																						else
-																							// @loc session.hydro:3635
+																							// @loc session.hydro:3633
 																							a0 := r_s1
 																							a1 := r_s2
-																							addr @t0, _hstr_24214
+																							addr @t0, _hstr_24238
 																							a2 := t0
 																							invoke wb.span_eq_cstr
 																							t0 := r0
 																							if t0 ~= 0 then
-																								// @loc session.hydro:3636
-																								// @loc session.hydro:3637
+																								// @loc session.hydro:3634
+																								// @loc session.hydro:3635
 																								addr_stack @t0, frame.l90
 																								t1 := t0
 																								t0 = mem64[stack + frame.l12]
 																								mem64[t1] = t0
-																								// @loc session.hydro:3638
+																								// @loc session.hydro:3636
 																								addr_stack @t0, frame.l90
 																								t0 += 8
 																								t1 := t0
 																								t0 = mem64[stack + frame.l24]
 																								mem64[t1] = t0
-																								// @loc session.hydro:3639
+																								// @loc session.hydro:3637
 																								addr_stack @t0, frame.l90
 																								t0 += 16
 																								t1 := t0
 																								t0 = mem64[stack + frame.l21]
 																								mem32[t1] = t0
-																								// @loc session.hydro:3640
+																								// @loc session.hydro:3638
 																								addr_stack @t0, frame.l90
 																								t0 += 20
 																								t1 := t0
 																								t0 = mem64[stack + frame.l22]
 																								mem32[t1] = t0
-																								// @loc session.hydro:3641
+																								// @loc session.hydro:3639
 																								addr_stack @t0, frame.l90
 																								t0 += 24
 																								t1 := t0
 																								t0 = mem64[stack + frame.l20]
 																								mem32[t1] = t0
-																								// @loc session.hydro:3642
+																								// @loc session.hydro:3640
 																								addr_stack @t0, frame.l90
 																								t0 += 28
 																								t1 := t0
 																								t0 = mem64[stack + frame.l23]
 																								mem32[t1] = t0
-																								// @loc session.hydro:3643
+																								// @loc session.hydro:3641
 																								t0 := r_s0
 																								t0 += 48
 																								a0 := t0
@@ -26611,19 +26499,19 @@ cli_main:
 																								a3 := t0
 																								invoke tui.run_tui
 																								t0 := r0
-																								mem64[stack + frame.l35] = t0
+																								r_s3 := t0
 																							else
-																								// @loc session.hydro:3644
+																								// @loc session.hydro:3642
 																								a0 := r_s1
 																								a1 := r_s2
-																								addr @t0, _hstr_24268
+																								addr @t0, _hstr_24292
 																								a2 := t0
 																								invoke wb.span_eq_cstr
 																								t0 := r0
 																								if t0 ~= 0 then
-																									// @loc session.hydro:3645
-																									if r_s3 == 2 then
-																										// @loc session.hydro:3646
+																									// @loc session.hydro:3643
+																									if r_s4 == 2 then
+																										// @loc session.hydro:3644
 																										addr_stack @t0, frame.l30
 																										a0 := t0
 																										addr_stack @t0, frame.l25
@@ -26650,31 +26538,30 @@ cli_main:
 																										invoke sess_open_file
 																										t0 := r0
 																										r_s0 := t0
-																										// @loc session.hydro:3647
+																										// @loc session.hydro:3645
 																										if r_s0 == 0 then
-																											// @loc session.hydro:3648
-																											t0 = 1
-																											mem64[stack + frame.l35] = t0
+																											// @loc session.hydro:3646
+																											r_s3 = 1
 																										else
-																											// @loc session.hydro:3650
+																											// @loc session.hydro:3648
 																											addr_stack @t0, frame.l30
 																											a0 := t0
 																											a1 = mem64[stack + frame.l32]
 																											invoke sess_slot_by_id
 																											t0 := r0
-																											r_s4 := t0
-																											// @loc session.hydro:3651
+																											mem64[stack + frame.l92] = t0
+																											// @loc session.hydro:3649
 																											addr_stack @t0, frame.l30
 																											a0 := t0
 																											a1 := r_s0
 																											invoke sess_slot_by_id
 																											t0 := r0
 																											r_s0 := t0
-																											// @loc session.hydro:3652
-																											t0 := r_s4
+																											// @loc session.hydro:3650
+																											t0 = mem64[stack + frame.l92]
 																											t0 += 48
 																											a0 := t0
-																											t0 := r_s4
+																											t0 = mem64[stack + frame.l92]
 																											t0 += 552
 																											a1 := t0
 																											t0 := r_s0
@@ -26702,7 +26589,7 @@ cli_main:
 																											invoke doc.emit_bindiff_json
 																											t0 := r0
 																											if t0 ~= 0 then
-																												// @loc session.hydro:3653
+																												// @loc session.hydro:3651
 																												addr_stack @t0, frame.l6
 																												a0 := t0
 																												t0 = 10
@@ -26711,15 +26598,14 @@ cli_main:
 																												invoke wb.db_push_u8
 																												t0 := r0
 																											else
-																												// @loc session.hydro:3655
-																												t0 = 1
-																												mem64[stack + frame.l35] = t0
+																												// @loc session.hydro:3653
+																												r_s3 = 1
 																											end
 																										end
 																									else
-																										// @loc session.hydro:3658
-																										if r_s3 == 4 then
-																											// @loc session.hydro:3659
+																										// @loc session.hydro:3656
+																										if r_s4 == 4 then
+																											// @loc session.hydro:3657
 																											addr_stack @t0, frame.l30
 																											a0 := t0
 																											addr_stack @t0, frame.l25
@@ -26746,28 +26632,27 @@ cli_main:
 																											invoke sess_open_file
 																											t0 := r0
 																											r_s0 := t0
-																											// @loc session.hydro:3660
+																											// @loc session.hydro:3658
 																											if r_s0 == 0 then
-																												// @loc session.hydro:3661
-																												t0 = 1
-																												mem64[stack + frame.l35] = t0
+																												// @loc session.hydro:3659
+																												r_s3 = 1
 																											else
-																												// @loc session.hydro:3663
+																												// @loc session.hydro:3661
 																												addr_stack @t0, frame.l30
 																												a0 := t0
 																												a1 = mem64[stack + frame.l32]
 																												invoke sess_slot_by_id
 																												t0 := r0
-																												r_s4 := t0
-																												// @loc session.hydro:3664
+																												mem64[stack + frame.l95] = t0
+																												// @loc session.hydro:3662
 																												addr_stack @t0, frame.l30
 																												a0 := t0
 																												a1 := r_s0
 																												invoke sess_slot_by_id
 																												t0 := r0
 																												r_s0 := t0
-																												// @loc session.hydro:3665
-																												a0 := r_s4
+																												// @loc session.hydro:3663
+																												a0 = mem64[stack + frame.l95]
 																												a1 := r_s0
 																												addr_stack @t0, frame.l25
 																												t0 = mem64[t0 + 16]
@@ -26785,17 +26670,17 @@ cli_main:
 																												end
 																												invoke _cli_equiv
 																												t0 := r0
-																												mem64[stack + frame.l35] = t0
+																												r_s3 := t0
 																											end
 																										else
-																											// @loc session.hydro:3668
+																											// @loc session.hydro:3666
 																											addr_stack @t0, frame.l6
 																											a0 := t0
-																											addr @t0, _hstr_24418
+																											addr @t0, _hstr_24442
 																											a1 := t0
 																											invoke wb.db_push_cstr
 																											t0 := r0
-																											// @loc session.hydro:3669
+																											// @loc session.hydro:3667
 																											a0 = 2
 																											addr_stack @t0, frame.l6
 																											t0 = mem64[t0]
@@ -26805,32 +26690,31 @@ cli_main:
 																											a2 := t0
 																											invoke write_fd_all
 																											t0 := r0
-																											// @loc session.hydro:3670
+																											// @loc session.hydro:3668
 																											addr_stack @t0, frame.l6
 																											t0 += 8
 																											t1 := t0
 																											t0 = 0
 																											mem64[t1] = t0
-																											// @loc session.hydro:3671
-																											t0 = 2
-																											mem64[stack + frame.l35] = t0
+																											// @loc session.hydro:3669
+																											r_s3 = 2
 																										end
 																									end
 																								else
-																									// @loc session.hydro:3673
+																									// @loc session.hydro:3671
 																									a0 := r_s1
 																									a1 := r_s2
-																									addr @t0, _hstr_24447
+																									addr @t0, _hstr_24471
 																									a2 := t0
 																									invoke wb.span_eq_cstr
 																									t0 := r0
 																									if t0 == 0 then
-																										goto .L807
+																										goto .L808
 																									end
-																									if r_s3 <u 4 then
-																										goto .L807
+																									if r_s4 <u 4 then
+																										goto .L808
 																									end
-																									// @loc session.hydro:3674
+																									// @loc session.hydro:3672
 																									addr_stack @t0, frame.l30
 																									a0 := t0
 																									addr_stack @t0, frame.l25
@@ -26858,27 +26742,26 @@ cli_main:
 																									invoke sess_open_file
 																									t0 := r0
 																									r_s0 := t0
-																									// @loc session.hydro:3675
+																									// @loc session.hydro:3673
 																									if r_s0 == 0 then
-																										// @loc session.hydro:3676
-																										t0 = 1
-																										mem64[stack + frame.l35] = t0
+																										// @loc session.hydro:3674
+																										r_s3 = 1
 																									else
-																										// @loc session.hydro:3678
+																										// @loc session.hydro:3676
 																										addr_stack @t0, frame.l30
 																										a0 := t0
 																										a1 = mem64[stack + frame.l32]
 																										invoke sess_slot_by_id
 																										t0 := r0
 																										r_s1 := t0
-																										// @loc session.hydro:3679
+																										// @loc session.hydro:3677
 																										addr_stack @t0, frame.l30
 																										a0 := t0
 																										a1 := r_s0
 																										invoke sess_slot_by_id
 																										t0 := r0
 																										r_s0 := t0
-																										// @loc session.hydro:3680
+																										// @loc session.hydro:3678
 																										a0 := r_s1
 																										a1 := r_s0
 																										addr_stack @t0, frame.l25
@@ -26897,18 +26780,18 @@ cli_main:
 																										end
 																										invoke _cli_equiv
 																										t0 := r0
-																										mem64[stack + frame.l35] = t0
+																										r_s3 := t0
 																									end
-																									goto .L808
-																									.L807:
-																									// @loc session.hydro:3683
+																									goto .L809
+																									.L808:
+																									// @loc session.hydro:3681
 																									addr_stack @t0, frame.l6
 																									a0 := t0
-																									addr @t0, _hstr_24521
+																									addr @t0, _hstr_24545
 																									a1 := t0
 																									invoke wb.db_push_cstr
 																									t0 := r0
-																									// @loc session.hydro:3684
+																									// @loc session.hydro:3682
 																									a0 = 2
 																									addr_stack @t0, frame.l6
 																									t0 = mem64[t0]
@@ -26918,10 +26801,9 @@ cli_main:
 																									a2 := t0
 																									invoke write_fd_all
 																									t0 := r0
-																									// @loc session.hydro:3685
-																									t0 = 2
-																									mem64[stack + frame.l35] = t0
-																									.L808:
+																									// @loc session.hydro:3683
+																									r_s3 = 2
+																									.L809:
 																								end
 																							end
 																						end
@@ -26931,20 +26813,20 @@ cli_main:
 																		end
 																	end
 																end
-																.L806:
+																.L807:
 															end
-															.L803:
+															.L804:
 														end
-														.L801:
+														.L802:
 													end
-													.L793:
-													.L791:
-													.L789:
-													.L787:
-													.L785:
-													.L783:
-													.L780:
-													.L778:
+													.L794:
+													.L792:
+													.L790:
+													.L788:
+													.L786:
+													.L784:
+													.L781:
+													.L779:
 												end
 											end
 										end
@@ -26955,17 +26837,16 @@ cli_main:
 					end
 				end
 			end
-			// @loc session.hydro:3688
-			t0 = mem64[stack + frame.l35]
-			if t0 ~= 0 then
-				goto .L809
+			// @loc session.hydro:3686
+			if r_s3 ~= 0 then
+				goto .L810
 			end
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
-				goto .L809
+				goto .L810
 			end
-			// @loc session.hydro:3689
+			// @loc session.hydro:3687
 			a0 = 1
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
@@ -26975,23 +26856,22 @@ cli_main:
 			a2 := t0
 			invoke write_fd_all
 			t0 := r0
-			.L809:
-			// @loc session.hydro:3691
+			.L810:
+			// @loc session.hydro:3689
 			addr_stack @t0, frame.l34
 			a0 := t0
 			invoke wbcfg.cfg_free
-			// @loc session.hydro:3692
+			// @loc session.hydro:3690
 			addr_stack @t0, frame.l30
 			a0 := t0
 			invoke sess_free
-			// @loc session.hydro:3693
+			// @loc session.hydro:3691
 			addr_stack @t0, frame.l6
 			a0 := t0
 			invoke wb.db_free
-			// @loc session.hydro:3694
-			t0 = mem64[stack + frame.l35]
-			r0 := t0
-			.L753:
+			// @loc session.hydro:3692
+			r0 := r_s3
+			.L754:
 		end
 		ret
 	end
@@ -27008,1440 +26888,1446 @@ _hstr_663:
 _hstr_673:
 	byte "sysv_x64", 0
 _hstr_687:
-	byte "a64", 0
-_hstr_696:
-	byte "aarch64", 0
-_hstr_706:
-	byte "aapcs64", 0
-_hstr_720:
-	byte "ir3", 0
-_hstr_729:
-	byte "adreno", 0
-_hstr_739:
-	byte "adreno_a7xx", 0
-_hstr_753:
-	byte "rdna2", 0
-_hstr_762:
-	byte "amd_rdna2", 0
-_hstr_776:
-	byte "rdna3", 0
-_hstr_785:
-	byte "amd_rdna3", 0
-_hstr_799:
-	byte "spirv", 0
-_hstr_820:
-	byte "ELF64", 0
-_hstr_830:
-	byte "ELF64_CORE", 0
-_hstr_840:
-	byte "PE32+", 0
-_hstr_850:
-	byte "Mach-O64", 0
-_hstr_860:
-	byte "EXE1", 0
-_hstr_870:
-	byte "SPIR-V", 0
-_hstr_880:
-	byte "PE32", 0
-_hstr_886:
-	byte "RAW", 0
-_hstr_901:
-	byte "x86_64", 0
-_hstr_911:
-	byte "aarch64", 0
-_hstr_921:
-	byte "adreno_ir3", 0
-_hstr_931:
-	byte "amd_rdna2", 0
-_hstr_941:
-	byte "amd_rdna3", 0
-_hstr_951:
-	byte "spirv", 0
-_hstr_957:
-	byte "unknown", 0
-_hstr_976:
 	byte "x86_32", 0
-_hstr_1093:
+_hstr_696:
+	byte "i386", 0
+_hstr_706:
+	byte "ia32", 0
+_hstr_721:
+	byte "a64", 0
+_hstr_730:
+	byte "aarch64", 0
+_hstr_740:
+	byte "aapcs64", 0
+_hstr_754:
+	byte "ir3", 0
+_hstr_763:
+	byte "adreno", 0
+_hstr_773:
+	byte "adreno_a7xx", 0
+_hstr_787:
+	byte "rdna2", 0
+_hstr_796:
+	byte "amd_rdna2", 0
+_hstr_810:
+	byte "rdna3", 0
+_hstr_819:
+	byte "amd_rdna3", 0
+_hstr_833:
+	byte "spirv", 0
+_hstr_854:
+	byte "ELF64", 0
+_hstr_864:
+	byte "ELF64_CORE", 0
+_hstr_874:
+	byte "PE32+", 0
+_hstr_884:
+	byte "Mach-O64", 0
+_hstr_894:
+	byte "EXE1", 0
+_hstr_904:
+	byte "SPIR-V", 0
+_hstr_914:
+	byte "PE32", 0
+_hstr_920:
+	byte "RAW", 0
+_hstr_935:
+	byte "x86_64", 0
+_hstr_946:
+	byte "x86_32", 0
+_hstr_956:
+	byte "aarch64", 0
+_hstr_966:
+	byte "adreno_ir3", 0
+_hstr_976:
+	byte "amd_rdna2", 0
+_hstr_986:
+	byte "amd_rdna3", 0
+_hstr_996:
+	byte "spirv", 0
+_hstr_1002:
+	byte "unknown", 0
+_hstr_1113:
 	byte ".defogger.notes", 0
-_hstr_1126:
+_hstr_1146:
 	byte ".notes", 0
-_hstr_2046:
+_hstr_2066:
 	byte "{", 34, "image_id", 34, ":", 0
-_hstr_2062:
+_hstr_2082:
 	byte ",", 34, "path", 34, ":", 0
-_hstr_2085:
+_hstr_2105:
 	byte ",", 34, "format", 34, ":", 0
-_hstr_2104:
+_hstr_2124:
 	byte ",", 34, "arch", 34, ":", 0
-_hstr_2123:
+_hstr_2143:
 	byte ",", 34, "bits", 34, ":", 0
-_hstr_2152:
+_hstr_2173:
 	byte ",", 34, "entry", 34, ":", 34, 0
-_hstr_2169:
+_hstr_2190:
 	byte 34, ",", 34, "bytes", 34, ":", 0
-_hstr_2185:
+_hstr_2206:
 	byte ",", 34, "sections", 34, ":", 0
-_hstr_2202:
+_hstr_2223:
 	byte ",", 34, "symbols", 34, ":", 0
-_hstr_2219:
+_hstr_2240:
 	byte ",", 34, "functions", 34, ":", 0
-_hstr_2236:
+_hstr_2257:
 	byte ",", 34, "instructions", 34, ":", 0
-_hstr_2253:
+_hstr_2274:
 	byte ",", 34, "xrefs", 34, ":", 0
-_hstr_2270:
+_hstr_2291:
 	byte ",", 34, "strings", 34, ":", 0
-_hstr_2287:
+_hstr_2308:
 	byte ",", 34, "has_sidecar", 34, ":", 0
-_hstr_2302:
+_hstr_2323:
 	byte "true", 0
-_hstr_2313:
+_hstr_2334:
 	byte "false", 0
-_hstr_2322:
+_hstr_2343:
 	byte ",", 34, "annotations", 34, ":", 0
-_hstr_2339:
+_hstr_2360:
 	byte ",", 34, "analysis_us", 34, ":", 0
-_hstr_2417:
+_hstr_2438:
 	byte "summary", 0
-_hstr_2435:
+_hstr_2456:
 	byte "sections", 0
-_hstr_2444:
+_hstr_2465:
 	byte "{", 34, "sections", 34, ":[", 0
-_hstr_2489:
+_hstr_2510:
 	byte "{", 34, "name", 34, ":", 0
-_hstr_2511:
+_hstr_2532:
 	byte ",", 34, "va", 34, ":", 34, 0
-_hstr_2527:
+_hstr_2548:
 	byte 34, ",", 34, "file_sz", 34, ":", 0
-_hstr_2543:
+_hstr_2564:
 	byte ",", 34, "mem_sz", 34, ":", 0
-_hstr_2559:
+_hstr_2580:
 	byte ",", 34, "perms", 34, ":", 0
-_hstr_2596:
-	byte "]}", 0
-_hstr_2608:
-	byte "symbols", 0
 _hstr_2617:
+	byte "]}", 0
+_hstr_2629:
+	byte "symbols", 0
+_hstr_2638:
 	byte "{", 34, "total", 34, ":", 0
-_hstr_2634:
+_hstr_2655:
 	byte ",", 34, "symbols", 34, ":[", 0
-_hstr_2712:
+_hstr_2733:
 	byte "{", 34, "name", 34, ":", 0
-_hstr_2727:
+_hstr_2748:
 	byte ",", 34, "va", 34, ":", 34, 0
-_hstr_2743:
+_hstr_2764:
 	byte 34, ",", 34, "size", 34, ":", 0
-_hstr_2759:
+_hstr_2780:
 	byte ",", 34, "kind", 34, ":", 0
-_hstr_2803:
-	byte "]}", 0
-_hstr_2815:
-	byte "functions", 0
 _hstr_2824:
+	byte "]}", 0
+_hstr_2836:
+	byte "functions", 0
+_hstr_2845:
 	byte "{", 34, "total", 34, ":", 0
-_hstr_2841:
+_hstr_2862:
 	byte ",", 34, "functions", 34, ":[", 0
-_hstr_2931:
+_hstr_2952:
 	byte "sub_", 0
-_hstr_2979:
-	byte "{", 34, "name", 34, ":", 0
 _hstr_3000:
-	byte ",", 34, "va", 34, ":", 34, 0
-_hstr_3016:
-	byte 34, ",", 34, "end", 34, ":", 34, 0
-_hstr_3032:
-	byte 34, ",", 34, "insns", 34, ":", 0
-_hstr_3050:
-	byte ",", 34, "leaf", 34, ":", 0
-_hstr_3066:
-	byte "true", 0
-_hstr_3077:
-	byte "false", 0
-_hstr_3105:
-	byte ",", 34, "comment", 34, ":", 0
-_hstr_3153:
-	byte "]}", 0
-_hstr_3165:
-	byte "strings", 0
-_hstr_3174:
-	byte "{", 34, "total", 34, ":", 0
-_hstr_3191:
-	byte ",", 34, "strings", 34, ":[", 0
-_hstr_3271:
-	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_3287:
-	byte 34, ",", 34, "text", 34, ":", 0
-_hstr_3340:
-	byte "]}", 0
-_hstr_3352:
-	byte "exports", 0
-_hstr_3361:
-	byte "imports", 0
-_hstr_3374:
-	byte "exports", 0
-_hstr_3383:
-	byte "imports", 0
-_hstr_3394:
-	byte "imports", 0
-_hstr_3403:
-	byte "{", 34, "total", 34, ":", 0
-_hstr_3458:
-	byte ",", 34, 0
-_hstr_3473:
-	byte 34, ":[", 0
-_hstr_3556:
 	byte "{", 34, "name", 34, ":", 0
-_hstr_3571:
+_hstr_3021:
 	byte ",", 34, "va", 34, ":", 34, 0
-_hstr_3622:
-	byte "]}", 0
-_hstr_3634:
-	byte "annotations", 0
-_hstr_3643:
-	byte "{", 34, "total", 34, ":", 0
-_hstr_3660:
-	byte ",", 34, "annotations", 34, ":[", 0
-_hstr_3702:
-	byte "{", 34, "kind", 34, ":", 0
-_hstr_3717:
-	byte "sym", 0
-_hstr_3733:
-	byte "cmt", 0
-_hstr_3749:
-	byte "bmk", 0
-_hstr_3760:
-	byte "type", 0
-_hstr_3769:
-	byte ",", 34, "va", 34, ":", 34, 0
-_hstr_3785:
-	byte 34, ",", 34, "text", 34, ":", 0
-_hstr_3821:
-	byte "]}", 0
-_hstr_3833:
-	byte "core", 0
-_hstr_3842:
-	byte "{", 34, "valid", 34, ":", 0
-_hstr_3858:
-	byte "true", 0
-_hstr_3869:
-	byte "false", 0
-_hstr_3878:
-	byte ",", 34, "signal", 34, ":", 0
-_hstr_3898:
-	byte ",", 34, "pc", 34, ":", 34, 0
-_hstr_3916:
-	byte 34, ",", 34, "sp", 34, ":", 34, 0
-_hstr_3934:
-	byte 34, ",", 34, "lr", 34, ":", 34, 0
-_hstr_3952:
-	byte 34, "}", 0
-_hstr_4003:
-	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_4018:
-	byte 34, ",", 34, "arch", 34, ":", 0
-_hstr_4037:
-	byte ",", 34, "instructions", 34, ":[", 0
-_hstr_4116:
-	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_4132:
-	byte 34, ",", 34, "len", 34, ":", 0
-_hstr_4150:
-	byte ",", 34, "text", 34, ":", 0
-_hstr_4171:
-	byte ",", 34, "cf", 34, ":", 0
-_hstr_4194:
-	byte ",", 34, "target", 34, ":", 34, 0
-_hstr_4238:
-	byte ",", 34, "comment", 34, ":", 0
-_hstr_4280:
-	byte "]}", 0
-_hstr_4317:
-	byte "{", 34, "from", 34, ":", 34, 0
-_hstr_4333:
-	byte 34, ",", 34, "to", 34, ":", 34, 0
-_hstr_4349:
-	byte 34, ",", 34, "kind", 34, ":", 0
-_hstr_4363:
-	byte "call", 0
-_hstr_4378:
-	byte "jmp", 0
-_hstr_4393:
-	byte "jcc", 0
-_hstr_4408:
-	byte "string", 0
-_hstr_4419:
-	byte "data", 0
-_hstr_4471:
-	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_4486:
-	byte 34, ",", 34, "xrefs", 34, ":[", 0
-_hstr_4614:
-	byte "]}", 0
-_hstr_4678:
-	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_4694:
+_hstr_3037:
 	byte 34, ",", 34, "end", 34, ":", 34, 0
-_hstr_4710:
-	byte 34, ",", 34, "blocks", 34, ":[", 0
-_hstr_4747:
-	byte "{", 34, "id", 34, ":", 0
-_hstr_4762:
-	byte ",", 34, "start", 34, ":", 34, 0
-_hstr_4778:
-	byte 34, ",", 34, "end", 34, ":", 34, 0
-_hstr_4794:
+_hstr_3053:
 	byte 34, ",", 34, "insns", 34, ":", 0
-_hstr_4812:
-	byte ",", 34, "succ0", 34, ":", 0
-_hstr_4830:
-	byte ",", 34, "succ1", 34, ":", 0
-_hstr_4848:
-	byte ",", 34, "loop_hdr", 34, ":", 0
-_hstr_4864:
+_hstr_3071:
+	byte ",", 34, "leaf", 34, ":", 0
+_hstr_3087:
 	byte "true", 0
-_hstr_4875:
+_hstr_3098:
 	byte "false", 0
-_hstr_4904:
+_hstr_3126:
+	byte ",", 34, "comment", 34, ":", 0
+_hstr_3174:
 	byte "]}", 0
-_hstr_5675:
-	byte "true", 0
-_hstr_5689:
-	byte "1", 0
-_hstr_5708:
-	byte "false", 0
-_hstr_5722:
-	byte "0", 0
-_hstr_5760:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_5787:
-	byte "null", 0
-_hstr_5796:
-	byte ",", 34, "error", 34, ":{", 34, "code", 34, ":", 0
-_hstr_5811:
-	byte ",", 34, "message", 34, ":", 0
-_hstr_5826:
-	byte "}}", 10, 0
-_hstr_5859:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_5880:
-	byte ",", 34, "result", 34, ":{", 34, "content", 34, ":[{", 34, "type", 34, ":", 34, "text", 34, ",", 34, "text", 34, ":", 0
-_hstr_5903:
-	byte "}],", 34, "isError", 34, ":true}}", 10, 0
-_hstr_5914:
-	byte "}],", 34, "isError", 34, ":false}}", 10, 0
-_hstr_5945:
-	byte "symbol", 0
-_hstr_5978:
-	byte "va", 0
-_hstr_6046:
-	byte "bad va", 0
-_hstr_6057:
-	byte "out of bounds", 0
-_hstr_6068:
-	byte "interior xref hazard", 0
-_hstr_6079:
-	byte "out of range or invalid argument", 0
-_hstr_6090:
-	byte "alignment error", 0
-_hstr_6101:
-	byte "no code cave available", 0
-_hstr_6112:
-	byte "out of memory", 0
-_hstr_6118:
-	byte "patch failed", 0
-_hstr_6246:
-	byte "image_id", 0
-_hstr_6274:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_6290:
-	byte "apply", 0
-_hstr_6317:
-	byte "limit", 0
-_hstr_6359:
-	byte "trace_path", 0
-_hstr_6372:
-	byte "trace_text", 0
-_hstr_6432:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "cannot open trace file", 34, "}", 0
-_hstr_6478:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid trace format", 34, "}", 0
-_hstr_6536:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid trace format", 34, "}", 0
-_hstr_6575:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit correlate json", 34, "}", 0
-_hstr_6610:
-	byte "image_id", 0
-_hstr_6638:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_6738:
-	byte "kind", 0
-_hstr_6796:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, ",", 34, "code", 34, ":1}", 0
-_hstr_6822:
-	byte "nop", 0
-_hstr_6834:
-	byte "len", 0
-_hstr_6891:
-	byte "bytes", 0
-_hstr_6903:
-	byte "hex", 0
-_hstr_6945:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid hex bytes", 34, ",", 34, "code", 34, ":4}", 0
-_hstr_6995:
-	byte "branch", 0
-_hstr_7005:
-	byte "target", 0
-_hstr_7038:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "branch target not found", 34, ",", 34, "code", 34, ":1}", 0
-_hstr_7054:
-	byte "mode", 0
-_hstr_7085:
-	byte "jmp", 0
-_hstr_7104:
-	byte "call", 0
-_hstr_7123:
-	byte "auto", 0
-_hstr_7192:
-	byte "trampoline", 0
-_hstr_7204:
-	byte "hex", 0
-_hstr_7246:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid hex bytes", 34, ",", 34, "code", 34, ":4}", 0
-_hstr_7297:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 0
-_hstr_7314:
-	byte ",", 34, "code", 34, ":", 0
-_hstr_7343:
-	byte "{", 34, "ok", 34, ":true,", 34, "txn_cnt", 34, ":", 0
-_hstr_7360:
-	byte ",", 34, "txn_cursor", 34, ":", 0
-_hstr_7409:
-	byte "image_id", 0
-_hstr_7437:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_7462:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "nothing to undo", 34, "}", 0
-_hstr_7488:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "nothing to redo", 34, "}", 0
-_hstr_7516:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit ledger json", 34, "}", 0
-_hstr_7551:
-	byte "image_id", 0
-_hstr_7579:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_7664:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
-_hstr_7698:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "patch diff failed", 34, "}", 0
-_hstr_7733:
-	byte "image_id", 0
-_hstr_7761:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_7798:
-	byte "out_path", 0
-_hstr_7847:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to commit patched binary", 34, "}", 0
-_hstr_7860:
-	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
-_hstr_7881:
-	byte ",", 34, "applied_txns", 34, ":", 0
-_hstr_7928:
-	byte "image_id", 0
-_hstr_7956:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_8031:
-	byte "../unown/build/unown", 0
-_hstr_8042:
-	byte "unown_path", 0
-_hstr_8086:
-	byte "./sapphire", 0
-_hstr_8097:
-	byte "sapphire_path", 0
-_hstr_8145:
-	byte "apply", 0
-_hstr_8169:
-	byte "out_path", 0
-_hstr_8243:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
-_hstr_8327:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to commit remediated binary", 34, "}", 0
-_hstr_8355:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit remediation json", 34, "}", 0
-_hstr_8560:
-	byte "regs", 0
-_hstr_8574:
-	byte "mem", 0
-_hstr_8588:
-	byte "step", 0
-_hstr_8602:
-	byte "cont", 0
-_hstr_8616:
-	byte "raw", 0
-_hstr_8625:
-	byte "cmd", 0
-_hstr_8711:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
-_hstr_8740:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "remote connect failed", 34, "}", 0
-_hstr_8763:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
-_hstr_8863:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "remote exchange failed", 34, "}", 0
-_hstr_8876:
-	byte "{", 34, "ok", 34, ":true,", 34, "cmd", 34, ":", 0
-_hstr_8892:
-	byte ",", 34, "reply", 34, ":", 0
-_hstr_8913:
-	byte ",", 34, "no_ack_mode", 34, ":", 0
-_hstr_8927:
-	byte "true", 0
-_hstr_8938:
-	byte "false", 0
-_hstr_8969:
-	byte ",", 34, "stop_kind", 34, ":", 0
-_hstr_8986:
-	byte ",", 34, "stop_code", 34, ":", 0
-_hstr_9034:
-	byte "image_id", 0
-_hstr_9062:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_9099:
-	byte "expr", 0
-_hstr_9130:
-	byte "assert", 0
-_hstr_9262:
-	byte "image_id", 0
-_hstr_9290:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_9369:
-	byte "op", 0
-_hstr_9403:
-	byte "list", 0
-_hstr_9426:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "type list failed", 34, "}", 0
-_hstr_9448:
-	byte "clear", 0
-_hstr_9464:
-	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":0}", 0
-_hstr_9482:
-	byte "define", 0
-_hstr_9494:
-	byte "spec", 0
-_hstr_9537:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
-_hstr_9584:
-	byte "{", 34, "ok", 34, ":true}", 0
-_hstr_9603:
-	byte "show", 0
-_hstr_9615:
-	byte "name", 0
-_hstr_9664:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown type", 34, "}", 0
-_hstr_9686:
-	byte "decode", 0
-_hstr_9698:
-	byte "spec", 0
-_hstr_9711:
-	byte "name", 0
-_hstr_9766:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
-_hstr_9850:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
-_hstr_9929:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_9945:
-	byte "count", 0
-_hstr_9987:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "type decode failed", 34, "}", 0
-_hstr_10026:
-	byte "image_id", 0
-_hstr_10054:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_10070:
-	byte "limit", 0
-_hstr_10106:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "pm4 decode failed", 34, "}", 0
-_hstr_10141:
-	byte "image_id", 0
-_hstr_10169:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_10227:
-	byte "out_path", 0
-_hstr_10276:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "perfetto export failed", 34, "}", 0
-_hstr_10306:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to write perfetto trace", 34, "}", 0
-_hstr_10319:
-	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
-_hstr_10340:
-	byte ",", 34, "bytes", 34, ":", 0
-_hstr_10356:
-	byte ",", 34, "events", 34, ":", 0
-_hstr_10373:
-	byte ",", 34, "edges", 34, ":", 0
-_hstr_10480:
-	byte "host", 0
-_hstr_10511:
-	byte "cmd", 0
-_hstr_10542:
-	byte "addr", 0
-_hstr_10563:
-	byte "len", 0
-_hstr_10584:
-	byte "raw", 0
-_hstr_10720:
-	byte "defogger_open", 0
-_hstr_10729:
-	byte "open", 0
-_hstr_10742:
-	byte "path", 0
-_hstr_10792:
-	byte "sidecar", 0
-_hstr_10833:
-	byte "arch", 0
-_hstr_10869:
-	byte "org", 0
-_hstr_10890:
-	byte "notes", 0
-_hstr_10946:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "cannot open or mmap file", 34, "}", 0
-_hstr_10978:
-	byte "defogger_inspect", 0
-_hstr_10987:
-	byte "inspect", 0
-_hstr_11000:
-	byte "image_id", 0
-_hstr_11031:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_11049:
-	byte "kind", 0
-_hstr_11070:
-	byte "filter", 0
-_hstr_11091:
-	byte "offset", 0
-_hstr_11112:
-	byte "limit", 0
-_hstr_11157:
-	byte "defogger_disas", 0
-_hstr_11166:
-	byte "disas", 0
-_hstr_11179:
-	byte "image_id", 0
-_hstr_11207:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_11225:
-	byte "symbol", 0
-_hstr_11247:
-	byte "va", 0
-_hstr_11302:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_11320:
-	byte "count", 0
-_hstr_11347:
-	byte "defogger_xrefs", 0
-_hstr_11356:
-	byte "xrefs", 0
-_hstr_11369:
-	byte "image_id", 0
-_hstr_11397:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_11415:
-	byte "symbol", 0
-_hstr_11437:
-	byte "va", 0
-_hstr_11492:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_11510:
-	byte "dir", 0
-_hstr_11537:
-	byte "to", 0
-_hstr_11556:
-	byte "from", 0
-_hstr_11573:
-	byte "limit", 0
-_hstr_11601:
-	byte "defogger_cfg", 0
-_hstr_11610:
-	byte "cfg", 0
-_hstr_11623:
-	byte "image_id", 0
-_hstr_11651:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_11669:
-	byte "symbol", 0
-_hstr_11691:
-	byte "va", 0
-_hstr_11772:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
-_hstr_11798:
-	byte "defogger_decompile", 0
-_hstr_11807:
-	byte "decompile", 0
-_hstr_11820:
-	byte "image_id", 0
-_hstr_11848:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_11866:
-	byte "symbol", 0
-_hstr_11888:
-	byte "va", 0
-_hstr_11969:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
-_hstr_11987:
-	byte "style", 0
-_hstr_12013:
-	byte "hydro", 0
-_hstr_12041:
+_hstr_3186:
+	byte "strings", 0
+_hstr_3195:
+	byte "{", 34, "total", 34, ":", 0
+_hstr_3212:
+	byte ",", 34, "strings", 34, ":[", 0
+_hstr_3292:
 	byte "{", 34, "va", 34, ":", 34, 0
-_hstr_12056:
-	byte 34, ",", 34, "style", 34, ":", 0
-_hstr_12069:
-	byte "hydro", 0
-_hstr_12080:
-	byte "c", 0
-_hstr_12089:
-	byte ",", 34, "code", 34, ":", 0
-_hstr_12123:
-	byte "defogger_doctor", 0
-_hstr_12132:
-	byte "doctor", 0
-_hstr_12145:
-	byte "image_id", 0
-_hstr_12173:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_12230:
-	byte "defogger_equiv", 0
-_hstr_12239:
-	byte "equiv", 0
-_hstr_12252:
-	byte "image_a", 0
-_hstr_12265:
-	byte "image_b", 0
-_hstr_12311:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_a or image_b", 34, "}", 0
-_hstr_12329:
-	byte "func_a", 0
-_hstr_12342:
-	byte "func_b", 0
-_hstr_12454:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found in image_a or image_b", 34, "}", 0
-_hstr_12503:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "equiv failed", 34, "}", 0
-_hstr_12518:
-	byte "defogger_callgraph", 0
-_hstr_12527:
-	byte "callgraph", 0
-_hstr_12540:
-	byte "image_id", 0
-_hstr_12568:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_12586:
-	byte "symbol", 0
-_hstr_12608:
-	byte "va", 0
-_hstr_12689:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
-_hstr_12707:
-	byte "depth", 0
-_hstr_12743:
-	byte "defogger_slice", 0
-_hstr_12752:
-	byte "slice", 0
-_hstr_12765:
-	byte "image_id", 0
-_hstr_12793:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_12811:
-	byte "symbol", 0
-_hstr_12833:
-	byte "va", 0
-_hstr_12914:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
-_hstr_12943:
-	byte "target_va", 0
-_hstr_12977:
-	byte "reg", 0
-_hstr_13030:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown register/role", 34, "}", 0
-_hstr_13064:
-	byte "defogger_rename", 0
-_hstr_13073:
-	byte "rename", 0
-_hstr_13086:
-	byte "image_id", 0
-_hstr_13114:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_13132:
-	byte "name", 0
-_hstr_13188:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_13221:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid name", 34, "}", 0
-_hstr_13290:
-	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
-_hstr_13305:
-	byte 34, ",", 34, "name", 34, ":", 0
-_hstr_13353:
-	byte "defogger_comment", 0
-_hstr_13362:
-	byte "comment", 0
-_hstr_13375:
-	byte "image_id", 0
-_hstr_13403:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_13421:
-	byte "text", 0
-_hstr_13477:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_13507:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid comment", 34, "}", 0
-_hstr_13522:
-	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
-_hstr_13537:
-	byte 34, "}", 0
-_hstr_13551:
-	byte "defogger_retype", 0
-_hstr_13560:
-	byte "retype", 0
-_hstr_13573:
-	byte "image_id", 0
-_hstr_13601:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_13619:
+_hstr_3308:
+	byte 34, ",", 34, "text", 34, ":", 0
+_hstr_3361:
+	byte "]}", 0
+_hstr_3373:
+	byte "exports", 0
+_hstr_3382:
+	byte "imports", 0
+_hstr_3395:
+	byte "exports", 0
+_hstr_3404:
+	byte "imports", 0
+_hstr_3415:
+	byte "imports", 0
+_hstr_3424:
+	byte "{", 34, "total", 34, ":", 0
+_hstr_3479:
+	byte ",", 34, 0
+_hstr_3494:
+	byte 34, ":[", 0
+_hstr_3577:
+	byte "{", 34, "name", 34, ":", 0
+_hstr_3592:
+	byte ",", 34, "va", 34, ":", 34, 0
+_hstr_3643:
+	byte "]}", 0
+_hstr_3655:
+	byte "annotations", 0
+_hstr_3664:
+	byte "{", 34, "total", 34, ":", 0
+_hstr_3681:
+	byte ",", 34, "annotations", 34, ":[", 0
+_hstr_3723:
+	byte "{", 34, "kind", 34, ":", 0
+_hstr_3738:
+	byte "sym", 0
+_hstr_3754:
+	byte "cmt", 0
+_hstr_3770:
+	byte "bmk", 0
+_hstr_3781:
 	byte "type", 0
-_hstr_13675:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
-_hstr_13705:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type", 34, "}", 0
-_hstr_13720:
-	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
-_hstr_13735:
+_hstr_3790:
+	byte ",", 34, "va", 34, ":", 34, 0
+_hstr_3806:
+	byte 34, ",", 34, "text", 34, ":", 0
+_hstr_3842:
+	byte "]}", 0
+_hstr_3854:
+	byte "core", 0
+_hstr_3863:
+	byte "{", 34, "valid", 34, ":", 0
+_hstr_3879:
+	byte "true", 0
+_hstr_3890:
+	byte "false", 0
+_hstr_3899:
+	byte ",", 34, "signal", 34, ":", 0
+_hstr_3919:
+	byte ",", 34, "pc", 34, ":", 34, 0
+_hstr_3937:
+	byte 34, ",", 34, "sp", 34, ":", 34, 0
+_hstr_3955:
+	byte 34, ",", 34, "lr", 34, ":", 34, 0
+_hstr_3973:
 	byte 34, "}", 0
-_hstr_13749:
-	byte "defogger_save_notes", 0
-_hstr_13758:
-	byte "save_notes", 0
-_hstr_13771:
+_hstr_4024:
+	byte "{", 34, "va", 34, ":", 34, 0
+_hstr_4039:
+	byte 34, ",", 34, "arch", 34, ":", 0
+_hstr_4058:
+	byte ",", 34, "instructions", 34, ":[", 0
+_hstr_4137:
+	byte "{", 34, "va", 34, ":", 34, 0
+_hstr_4153:
+	byte 34, ",", 34, "len", 34, ":", 0
+_hstr_4171:
+	byte ",", 34, "text", 34, ":", 0
+_hstr_4192:
+	byte ",", 34, "cf", 34, ":", 0
+_hstr_4215:
+	byte ",", 34, "target", 34, ":", 34, 0
+_hstr_4259:
+	byte ",", 34, "comment", 34, ":", 0
+_hstr_4301:
+	byte "]}", 0
+_hstr_4338:
+	byte "{", 34, "from", 34, ":", 34, 0
+_hstr_4354:
+	byte 34, ",", 34, "to", 34, ":", 34, 0
+_hstr_4370:
+	byte 34, ",", 34, "kind", 34, ":", 0
+_hstr_4384:
+	byte "call", 0
+_hstr_4399:
+	byte "jmp", 0
+_hstr_4414:
+	byte "jcc", 0
+_hstr_4429:
+	byte "string", 0
+_hstr_4440:
+	byte "data", 0
+_hstr_4492:
+	byte "{", 34, "va", 34, ":", 34, 0
+_hstr_4507:
+	byte 34, ",", 34, "xrefs", 34, ":[", 0
+_hstr_4635:
+	byte "]}", 0
+_hstr_4699:
+	byte "{", 34, "va", 34, ":", 34, 0
+_hstr_4715:
+	byte 34, ",", 34, "end", 34, ":", 34, 0
+_hstr_4731:
+	byte 34, ",", 34, "blocks", 34, ":[", 0
+_hstr_4768:
+	byte "{", 34, "id", 34, ":", 0
+_hstr_4783:
+	byte ",", 34, "start", 34, ":", 34, 0
+_hstr_4799:
+	byte 34, ",", 34, "end", 34, ":", 34, 0
+_hstr_4815:
+	byte 34, ",", 34, "insns", 34, ":", 0
+_hstr_4833:
+	byte ",", 34, "succ0", 34, ":", 0
+_hstr_4851:
+	byte ",", 34, "succ1", 34, ":", 0
+_hstr_4869:
+	byte ",", 34, "loop_hdr", 34, ":", 0
+_hstr_4885:
+	byte "true", 0
+_hstr_4896:
+	byte "false", 0
+_hstr_4925:
+	byte "]}", 0
+_hstr_5696:
+	byte "true", 0
+_hstr_5710:
+	byte "1", 0
+_hstr_5729:
+	byte "false", 0
+_hstr_5743:
+	byte "0", 0
+_hstr_5781:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_5808:
+	byte "null", 0
+_hstr_5817:
+	byte ",", 34, "error", 34, ":{", 34, "code", 34, ":", 0
+_hstr_5832:
+	byte ",", 34, "message", 34, ":", 0
+_hstr_5847:
+	byte "}}", 10, 0
+_hstr_5880:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_5901:
+	byte ",", 34, "result", 34, ":{", 34, "content", 34, ":[{", 34, "type", 34, ":", 34, "text", 34, ",", 34, "text", 34, ":", 0
+_hstr_5924:
+	byte "}],", 34, "isError", 34, ":true}}", 10, 0
+_hstr_5935:
+	byte "}],", 34, "isError", 34, ":false}}", 10, 0
+_hstr_5966:
+	byte "symbol", 0
+_hstr_5999:
+	byte "va", 0
+_hstr_6067:
+	byte "bad va", 0
+_hstr_6078:
+	byte "out of bounds", 0
+_hstr_6089:
+	byte "interior xref hazard", 0
+_hstr_6100:
+	byte "out of range or invalid argument", 0
+_hstr_6111:
+	byte "alignment error", 0
+_hstr_6122:
+	byte "no code cave available", 0
+_hstr_6133:
+	byte "out of memory", 0
+_hstr_6139:
+	byte "patch failed", 0
+_hstr_6267:
 	byte "image_id", 0
-_hstr_13799:
+_hstr_6295:
 	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_13817:
-	byte "path", 0
-_hstr_13927:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to save notes", 34, "}", 0
-_hstr_13942:
-	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
-_hstr_13963:
-	byte ",", 34, "annotations", 34, ":", 0
-_hstr_13993:
-	byte "defogger_bindiff", 0
-_hstr_14002:
-	byte "bindiff", 0
-_hstr_14015:
-	byte "image_a", 0
-_hstr_14028:
-	byte "image_b", 0
-_hstr_14074:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_a or image_b", 34, "}", 0
-_hstr_14092:
-	byte "limit", 0
-_hstr_14138:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "bindiff failed", 34, "}", 0
-_hstr_14153:
-	byte "defogger_siggen", 0
-_hstr_14162:
-	byte "siggen", 0
-_hstr_14175:
-	byte "image_id", 0
-_hstr_14203:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_14221:
-	byte "out_path", 0
-_hstr_14289:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to write signature bank", 34, "}", 0
-_hstr_14304:
-	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
-_hstr_14319:
-	byte ",", 34, "path", 34, ":", 0
-_hstr_14366:
-	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
-_hstr_14381:
-	byte ",", 34, "bank", 34, ":", 0
-_hstr_14415:
-	byte "defogger_sigmatch", 0
-_hstr_14424:
-	byte "sigmatch", 0
-_hstr_14437:
-	byte "image_id", 0
-_hstr_14465:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
-_hstr_14483:
+_hstr_6311:
 	byte "apply", 0
-_hstr_14496:
+_hstr_6338:
+	byte "limit", 0
+_hstr_6380:
+	byte "trace_path", 0
+_hstr_6393:
+	byte "trace_text", 0
+_hstr_6453:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "cannot open trace file", 34, "}", 0
+_hstr_6499:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid trace format", 34, "}", 0
+_hstr_6557:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid trace format", 34, "}", 0
+_hstr_6596:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit correlate json", 34, "}", 0
+_hstr_6631:
+	byte "image_id", 0
+_hstr_6659:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_6759:
+	byte "kind", 0
+_hstr_6817:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, ",", 34, "code", 34, ":1}", 0
+_hstr_6843:
+	byte "nop", 0
+_hstr_6855:
+	byte "len", 0
+_hstr_6912:
+	byte "bytes", 0
+_hstr_6924:
+	byte "hex", 0
+_hstr_6966:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid hex bytes", 34, ",", 34, "code", 34, ":4}", 0
+_hstr_7016:
+	byte "branch", 0
+_hstr_7026:
+	byte "target", 0
+_hstr_7059:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "branch target not found", 34, ",", 34, "code", 34, ":1}", 0
+_hstr_7075:
+	byte "mode", 0
+_hstr_7106:
+	byte "jmp", 0
+_hstr_7125:
+	byte "call", 0
+_hstr_7144:
+	byte "auto", 0
+_hstr_7213:
+	byte "trampoline", 0
+_hstr_7225:
+	byte "hex", 0
+_hstr_7267:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid hex bytes", 34, ",", 34, "code", 34, ":4}", 0
+_hstr_7318:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 0
+_hstr_7335:
+	byte ",", 34, "code", 34, ":", 0
+_hstr_7364:
+	byte "{", 34, "ok", 34, ":true,", 34, "txn_cnt", 34, ":", 0
+_hstr_7381:
+	byte ",", 34, "txn_cursor", 34, ":", 0
+_hstr_7430:
+	byte "image_id", 0
+_hstr_7458:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_7483:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "nothing to undo", 34, "}", 0
+_hstr_7509:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "nothing to redo", 34, "}", 0
+_hstr_7537:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit ledger json", 34, "}", 0
+_hstr_7572:
+	byte "image_id", 0
+_hstr_7600:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_7685:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
+_hstr_7719:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "patch diff failed", 34, "}", 0
+_hstr_7754:
+	byte "image_id", 0
+_hstr_7782:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_7819:
+	byte "out_path", 0
+_hstr_7868:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to commit patched binary", 34, "}", 0
+_hstr_7881:
+	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
+_hstr_7902:
+	byte ",", 34, "applied_txns", 34, ":", 0
+_hstr_7949:
+	byte "image_id", 0
+_hstr_7977:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_8052:
+	byte "../unown/build/unown", 0
+_hstr_8063:
+	byte "unown_path", 0
+_hstr_8107:
+	byte "./sapphire", 0
+_hstr_8118:
+	byte "sapphire_path", 0
+_hstr_8166:
+	byte "apply", 0
+_hstr_8190:
+	byte "out_path", 0
+_hstr_8264:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
+_hstr_8348:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to commit remediated binary", 34, "}", 0
+_hstr_8376:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to emit remediation json", 34, "}", 0
+_hstr_8581:
+	byte "regs", 0
+_hstr_8595:
+	byte "mem", 0
+_hstr_8609:
+	byte "step", 0
+_hstr_8623:
+	byte "cont", 0
+_hstr_8637:
+	byte "raw", 0
+_hstr_8646:
+	byte "cmd", 0
+_hstr_8732:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
+_hstr_8761:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "remote connect failed", 34, "}", 0
+_hstr_8784:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "out of memory", 34, "}", 0
+_hstr_8884:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "remote exchange failed", 34, "}", 0
+_hstr_8897:
+	byte "{", 34, "ok", 34, ":true,", 34, "cmd", 34, ":", 0
+_hstr_8913:
+	byte ",", 34, "reply", 34, ":", 0
+_hstr_8934:
+	byte ",", 34, "no_ack_mode", 34, ":", 0
+_hstr_8948:
+	byte "true", 0
+_hstr_8959:
+	byte "false", 0
+_hstr_8990:
+	byte ",", 34, "stop_kind", 34, ":", 0
+_hstr_9007:
+	byte ",", 34, "stop_code", 34, ":", 0
+_hstr_9055:
+	byte "image_id", 0
+_hstr_9083:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_9120:
+	byte "expr", 0
+_hstr_9151:
+	byte "assert", 0
+_hstr_9283:
+	byte "image_id", 0
+_hstr_9311:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_9390:
+	byte "op", 0
+_hstr_9424:
+	byte "list", 0
+_hstr_9447:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "type list failed", 34, "}", 0
+_hstr_9469:
+	byte "clear", 0
+_hstr_9485:
+	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":0}", 0
+_hstr_9503:
+	byte "define", 0
+_hstr_9515:
+	byte "spec", 0
+_hstr_9558:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
+_hstr_9605:
+	byte "{", 34, "ok", 34, ":true}", 0
+_hstr_9624:
+	byte "show", 0
+_hstr_9636:
+	byte "name", 0
+_hstr_9685:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown type", 34, "}", 0
+_hstr_9707:
+	byte "decode", 0
+_hstr_9719:
+	byte "spec", 0
+_hstr_9732:
+	byte "name", 0
+_hstr_9787:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
+_hstr_9871:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type spec", 34, "}", 0
+_hstr_9950:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_9966:
+	byte "count", 0
+_hstr_10008:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "type decode failed", 34, "}", 0
+_hstr_10047:
+	byte "image_id", 0
+_hstr_10075:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_10091:
+	byte "limit", 0
+_hstr_10127:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "pm4 decode failed", 34, "}", 0
+_hstr_10162:
+	byte "image_id", 0
+_hstr_10190:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_10248:
+	byte "out_path", 0
+_hstr_10297:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "perfetto export failed", 34, "}", 0
+_hstr_10327:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to write perfetto trace", 34, "}", 0
+_hstr_10340:
+	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
+_hstr_10361:
+	byte ",", 34, "bytes", 34, ":", 0
+_hstr_10377:
+	byte ",", 34, "events", 34, ":", 0
+_hstr_10394:
+	byte ",", 34, "edges", 34, ":", 0
+_hstr_10501:
+	byte "host", 0
+_hstr_10532:
+	byte "cmd", 0
+_hstr_10563:
+	byte "addr", 0
+_hstr_10584:
+	byte "len", 0
+_hstr_10605:
+	byte "raw", 0
+_hstr_10741:
+	byte "defogger_open", 0
+_hstr_10750:
+	byte "open", 0
+_hstr_10763:
+	byte "path", 0
+_hstr_10813:
+	byte "sidecar", 0
+_hstr_10854:
+	byte "arch", 0
+_hstr_10890:
+	byte "org", 0
+_hstr_10911:
+	byte "notes", 0
+_hstr_10967:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "cannot open or mmap file", 34, "}", 0
+_hstr_10999:
+	byte "defogger_inspect", 0
+_hstr_11008:
+	byte "inspect", 0
+_hstr_11021:
+	byte "image_id", 0
+_hstr_11052:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_11070:
+	byte "kind", 0
+_hstr_11091:
+	byte "filter", 0
+_hstr_11112:
+	byte "offset", 0
+_hstr_11133:
+	byte "limit", 0
+_hstr_11178:
+	byte "defogger_disas", 0
+_hstr_11187:
+	byte "disas", 0
+_hstr_11200:
+	byte "image_id", 0
+_hstr_11228:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_11246:
+	byte "symbol", 0
+_hstr_11268:
+	byte "va", 0
+_hstr_11323:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_11341:
+	byte "count", 0
+_hstr_11368:
+	byte "defogger_xrefs", 0
+_hstr_11377:
+	byte "xrefs", 0
+_hstr_11390:
+	byte "image_id", 0
+_hstr_11418:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_11436:
+	byte "symbol", 0
+_hstr_11458:
+	byte "va", 0
+_hstr_11513:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_11531:
+	byte "dir", 0
+_hstr_11558:
+	byte "to", 0
+_hstr_11577:
+	byte "from", 0
+_hstr_11594:
+	byte "limit", 0
+_hstr_11622:
+	byte "defogger_cfg", 0
+_hstr_11631:
+	byte "cfg", 0
+_hstr_11644:
+	byte "image_id", 0
+_hstr_11672:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_11690:
+	byte "symbol", 0
+_hstr_11712:
+	byte "va", 0
+_hstr_11793:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
+_hstr_11819:
+	byte "defogger_decompile", 0
+_hstr_11828:
+	byte "decompile", 0
+_hstr_11841:
+	byte "image_id", 0
+_hstr_11869:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_11887:
+	byte "symbol", 0
+_hstr_11909:
+	byte "va", 0
+_hstr_11990:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
+_hstr_12008:
+	byte "style", 0
+_hstr_12034:
+	byte "hydro", 0
+_hstr_12062:
+	byte "{", 34, "va", 34, ":", 34, 0
+_hstr_12077:
+	byte 34, ",", 34, "style", 34, ":", 0
+_hstr_12090:
+	byte "hydro", 0
+_hstr_12101:
+	byte "c", 0
+_hstr_12110:
+	byte ",", 34, "code", 34, ":", 0
+_hstr_12144:
+	byte "defogger_doctor", 0
+_hstr_12153:
+	byte "doctor", 0
+_hstr_12166:
+	byte "image_id", 0
+_hstr_12194:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_12251:
+	byte "defogger_equiv", 0
+_hstr_12260:
+	byte "equiv", 0
+_hstr_12273:
+	byte "image_a", 0
+_hstr_12286:
+	byte "image_b", 0
+_hstr_12332:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_a or image_b", 34, "}", 0
+_hstr_12350:
+	byte "func_a", 0
+_hstr_12363:
+	byte "func_b", 0
+_hstr_12475:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found in image_a or image_b", 34, "}", 0
+_hstr_12524:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "equiv failed", 34, "}", 0
+_hstr_12539:
+	byte "defogger_callgraph", 0
+_hstr_12548:
+	byte "callgraph", 0
+_hstr_12561:
+	byte "image_id", 0
+_hstr_12589:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_12607:
+	byte "symbol", 0
+_hstr_12629:
+	byte "va", 0
+_hstr_12710:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
+_hstr_12728:
+	byte "depth", 0
+_hstr_12764:
+	byte "defogger_slice", 0
+_hstr_12773:
+	byte "slice", 0
+_hstr_12786:
+	byte "image_id", 0
+_hstr_12814:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_12832:
+	byte "symbol", 0
+_hstr_12854:
+	byte "va", 0
+_hstr_12935:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "function not found", 34, "}", 0
+_hstr_12964:
+	byte "target_va", 0
+_hstr_12998:
+	byte "reg", 0
+_hstr_13051:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown register/role", 34, "}", 0
+_hstr_13085:
+	byte "defogger_rename", 0
+_hstr_13094:
+	byte "rename", 0
+_hstr_13107:
+	byte "image_id", 0
+_hstr_13135:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_13153:
+	byte "name", 0
+_hstr_13209:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_13242:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid name", 34, "}", 0
+_hstr_13311:
+	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
+_hstr_13326:
+	byte 34, ",", 34, "name", 34, ":", 0
+_hstr_13374:
+	byte "defogger_comment", 0
+_hstr_13383:
+	byte "comment", 0
+_hstr_13396:
+	byte "image_id", 0
+_hstr_13424:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_13442:
+	byte "text", 0
+_hstr_13498:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_13528:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid comment", 34, "}", 0
+_hstr_13543:
+	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
+_hstr_13558:
+	byte 34, "}", 0
+_hstr_13572:
+	byte "defogger_retype", 0
+_hstr_13581:
+	byte "retype", 0
+_hstr_13594:
+	byte "image_id", 0
+_hstr_13622:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_13640:
+	byte "type", 0
+_hstr_13696:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "symbol or va not found", 34, "}", 0
+_hstr_13726:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid type", 34, "}", 0
+_hstr_13741:
+	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
+_hstr_13756:
+	byte 34, "}", 0
+_hstr_13770:
+	byte "defogger_save_notes", 0
+_hstr_13779:
+	byte "save_notes", 0
+_hstr_13792:
+	byte "image_id", 0
+_hstr_13820:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_13838:
+	byte "path", 0
+_hstr_13948:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to save notes", 34, "}", 0
+_hstr_13963:
+	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
+_hstr_13984:
+	byte ",", 34, "annotations", 34, ":", 0
+_hstr_14014:
+	byte "defogger_bindiff", 0
+_hstr_14023:
+	byte "bindiff", 0
+_hstr_14036:
+	byte "image_a", 0
+_hstr_14049:
+	byte "image_b", 0
+_hstr_14095:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_a or image_b", 34, "}", 0
+_hstr_14113:
+	byte "limit", 0
+_hstr_14159:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "bindiff failed", 34, "}", 0
+_hstr_14174:
+	byte "defogger_siggen", 0
+_hstr_14183:
+	byte "siggen", 0
+_hstr_14196:
+	byte "image_id", 0
+_hstr_14224:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_14242:
+	byte "out_path", 0
+_hstr_14310:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "failed to write signature bank", 34, "}", 0
+_hstr_14325:
+	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
+_hstr_14340:
+	byte ",", 34, "path", 34, ":", 0
+_hstr_14387:
+	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
+_hstr_14402:
+	byte ",", 34, "bank", 34, ":", 0
+_hstr_14436:
+	byte "defogger_sigmatch", 0
+_hstr_14445:
+	byte "sigmatch", 0
+_hstr_14458:
+	byte "image_id", 0
+_hstr_14486:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "unknown image_id", 34, "}", 0
+_hstr_14504:
+	byte "apply", 0
+_hstr_14517:
 	byte "all", 0
-_hstr_14538:
+_hstr_14559:
 	byte "bank_path", 0
-_hstr_14551:
+_hstr_14572:
 	byte "bank_text", 0
-_hstr_14613:
+_hstr_14634:
 	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "cannot open signature bank", 34, "}", 0
-_hstr_14668:
-	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid signature bank", 34, "}", 0
-_hstr_14724:
+_hstr_14689:
 	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid signature bank", 34, "}", 0
 _hstr_14745:
+	byte "{", 34, "ok", 34, ":false,", 34, "error", 34, ":", 34, "invalid signature bank", 34, "}", 0
+_hstr_14766:
 	byte "defogger_correlate", 0
-_hstr_14754:
-	byte "correlate", 0
 _hstr_14775:
-	byte "defogger_patch_apply", 0
-_hstr_14784:
-	byte "patch_apply", 0
-_hstr_14805:
-	byte "defogger_patch_undo", 0
-_hstr_14814:
-	byte "patch_undo", 0
-_hstr_14836:
-	byte "defogger_patch_redo", 0
-_hstr_14845:
-	byte "patch_redo", 0
-_hstr_14867:
-	byte "defogger_patch_diff", 0
-_hstr_14876:
-	byte "patch_diff", 0
-_hstr_14897:
-	byte "defogger_patch_commit", 0
-_hstr_14906:
-	byte "patch_commit", 0
-_hstr_14927:
-	byte "defogger_patch_list", 0
-_hstr_14936:
-	byte "patch_list", 0
-_hstr_14958:
-	byte "defogger_remediate", 0
-_hstr_14967:
-	byte "remediate", 0
-_hstr_14988:
-	byte "defogger_eval", 0
-_hstr_14997:
-	byte "eval", 0
-_hstr_15018:
-	byte "defogger_type", 0
-_hstr_15027:
-	byte "type", 0
-_hstr_15048:
-	byte "defogger_pm4", 0
-_hstr_15057:
-	byte "pm4", 0
-_hstr_15078:
-	byte "defogger_perfetto", 0
-_hstr_15087:
-	byte "perfetto", 0
-_hstr_15108:
-	byte "defogger_remote", 0
-_hstr_15117:
-	byte "remote", 0
-_hstr_15204:
-	byte "invalid JSON-RPC request", 0
-_hstr_15219:
-	byte "parse error", 0
-_hstr_15253:
-	byte "parse error", 0
-_hstr_15267:
-	byte "id", 0
-_hstr_15280:
-	byte "method", 0
-_hstr_15322:
-	byte "invalid JSON-RPC request", 0
-_hstr_15344:
-	byte "shutdown", 0
-_hstr_15369:
-	byte "params", 0
-_hstr_15394:
-	byte "initialize", 0
-_hstr_15406:
-	byte "protocolVersion", 0
-_hstr_15446:
-	byte "2024-11-05", 0
-_hstr_15460:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_15481:
-	byte ",", 34, "result", 34, ":{", 34, "protocolVersion", 34, ":", 0
-_hstr_15502:
-	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.2.0", 34, "}}}", 10, 0
-_hstr_15524:
-	byte "ping", 0
-_hstr_15533:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_15554:
-	byte ",", 34, "result", 34, ":{}}", 10, 0
-_hstr_15570:
-	byte "shutdown", 0
-_hstr_15583:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_15604:
-	byte ",", 34, "result", 34, ":{}}", 10, 0
-_hstr_15620:
-	byte "tools/list", 0
-_hstr_15629:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_15650:
-	byte ",", 34, "result", 34, ":{", 34, "tools", 34, ":[", 0
-_hstr_15659:
-	byte "{", 34, "name", 34, ":", 34, "defogger_open", 34, ",", 34, "description", 34, ":", 34, "Load and analyze an ELF64/ET_CORE/PE64/Mach-O/EXE1/SPIR-V/raw binary into resident memory once.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "sidecar", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "arch", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "org", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "path", 34, "]}},", 0
-_hstr_15668:
-	byte "{", 34, "name", 34, ":", 34, "defogger_inspect", 34, ",", 34, "description", 34, ":", 34, "Query resident binary summary, sections, symbols, functions, strings, or core dump state with zero re-analysis.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "kind", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "summary", 34, ",", 34, "sections", 34, ",", 34, "symbols", 34, ",", 34, "functions", 34, ",", 34, "strings", 34, ",", 34, "core", 34, "]},", 34, "filter", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "offset", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15677:
-	byte "{", 34, "name", 34, ":", 34, "defogger_disas", 34, ",", 34, "description", 34, ":", 34, "Disassemble AArch64, x86-64, Adreno ir3, AMD RDNA2/3, or SPIR-V instructions from a resident image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "count", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15686:
-	byte "{", 34, "name", 34, ":", 34, "defogger_xrefs", 34, ",", 34, "description", 34, ":", 34, "Instant code, call, data, and string cross-reference lookup (incl. A64 ADRP+ADD and x64 RIP-rel).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "dir", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "both", 34, ",", 34, "to", 34, ",", 34, "from", 34, "]},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15695:
-	byte "{", 34, "name", 34, ":", 34, "defogger_cfg", 34, ",", 34, "description", 34, ":", 34, "Return basic-block control-flow graph and loop headers for a function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15704:
-	byte "{", 34, "name", 34, ":", 34, "defogger_decompile", 34, ",", 34, "description", 34, ":", 34, "Decompile a function via normalized Shared Semantic IR into C or Hydro pseudocode with VA provenance.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "style", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "c", 34, ",", 34, "hydro", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15713:
-	byte "{", 34, "name", 34, ":", 34, "defogger_doctor", 34, ",", 34, "description", 34, ":", 34, "Run evidence-backed CPU/GPU/core-dump problem-finder returning PROVEN/OBSERVED/SUSPECTED findings with instruction slices.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15722:
-	byte "{", 34, "name", 34, ":", 34, "defogger_equiv", 34, ",", 34, "description", 34, ":", 34, "Verify cross-architecture semantic equivalence (e.g. aapcs64 vs sysv_x64) via normalized Shared Semantic IR.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_a", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "func_a", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "image_b", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "func_b", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_a", 34, ",", 34, "func_a", 34, ",", 34, "image_b", 34, ",", 34, "func_b", 34, "]}},", 0
-_hstr_15731:
-	byte "{", 34, "name", 34, ":", 34, "defogger_callgraph", 34, ",", 34, "description", 34, ":", 34, "Query O(log X + K) indexed callers and depth-limited BFS callee call graph for a function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "depth", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15740:
-	byte "{", 34, "name", 34, ":", 34, "defogger_slice", 34, ",", 34, "description", 34, ":", 34, "Compute backward SemIR data-flow dependency slice inside a function from a target VA and register/role.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "target_va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "reg", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15749:
-	byte "{", 34, "name", 34, ":", 34, "defogger_rename", 34, ",", 34, "description", 34, ":", 34, "Rename a symbol or function VA live in resident memory (reflected immediately in funcs, disas, decompile, callgraph).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "name", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "name", 34, "]}},", 0
-_hstr_15758:
-	byte "{", 34, "name", 34, ":", 34, "defogger_comment", 34, ",", 34, "description", 34, ":", 34, "Attach or update a persistent inline comment annotation at a VA.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "text", 34, "]}},", 0
-_hstr_15767:
-	byte "{", 34, "name", 34, ":", 34, "defogger_retype", 34, ",", 34, "description", 34, ":", 34, "Attach or update a persistent type/signature annotation at a VA.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "type", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "type", 34, "]}},", 0
-_hstr_15776:
-	byte "{", 34, "name", 34, ":", 34, "defogger_save_notes", 34, ",", 34, "description", 34, ":", 34, "Atomically save all project annotations in DEFOGGER_ANNOT v1 format (.defogger.notes).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15785:
-	byte "{", 34, "name", 34, ":", 34, "defogger_bindiff", 34, ",", 34, "description", 34, ":", 34, "Whole-binary structural and SemIR semantic version diffing across two resident images (supports stripped & cross-arch).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_a", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "image_b", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_a", 34, ",", 34, "image_b", 34, "]}},", 0
-_hstr_15794:
-	byte "{", 34, "name", 34, ":", 34, "defogger_siggen", 34, ",", 34, "description", 34, ":", 34, "Generate a portable DSIG1 SemIR + prologue function signature bank from a resident image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15803:
-	byte "{", 34, "name", 34, ":", 34, "defogger_sigmatch", 34, ",", 34, "description", 34, ":", 34, "Match functions in a resident image against a DSIG1 signature bank and optionally apply recovered names live.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "bank_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "bank_text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "all", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15812:
-	byte "{", 34, "name", 34, ":", 34, "defogger_correlate", 34, ",", 34, "description", 34, ":", 34, "Correlate a KTR v1 or JSONL execution trace against a resident image for hot/cold coverage, resolved indirect edges, and OBSERVED type hints.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "trace_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "trace_text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15821:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_apply", 34, ",", 34, "description", 34, ":", 34, "Apply a transactional binary patch (nop, bytes, branch, trampoline) into the resident copy-on-write patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "kind", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "nop", 34, ",", 34, "bytes", 34, ",", 34, "branch", 34, ",", 34, "trampoline", 34, "]},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "len", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "hex", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "target", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "mode", 34, ":{", 34, "type", 34, ":[", 34, "string", 34, ",", 34, "integer", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "kind", 34, "]}},", 0
-_hstr_15830:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_undo", 34, ",", 34, "description", 34, ":", 34, "Undo the most recent transactional patch in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15839:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_redo", 34, ",", 34, "description", 34, ":", 34, "Redo the next undone transactional patch in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15848:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_diff", 34, ",", 34, "description", 34, ":", 34, "Compute live before/after normalized Shared Semantic IR equivalence and disassembly diff for a patched function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15857:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_commit", 34, ",", 34, "description", 34, ":", 34, "Atomically write the patched copy-on-write binary bytes to out_path.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "out_path", 34, "]}},", 0
-_hstr_15866:
-	byte "{", 34, "name", 34, ":", 34, "defogger_patch_list", 34, ",", 34, "description", 34, ":", 34, "List all transactions and undo/redo cursor state in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15875:
-	byte "{", 34, "name", 34, ":", 34, "defogger_remediate", 34, ",", 34, "description", 34, ":", 34, "Run Advisor -> Unown SMT proof gate -> Sapphire byte emission -> transactional rewrite remediation pipeline.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "unown_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "sapphire_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15884:
-	byte "{", 34, "name", 34, ":", 34, "defogger_eval", 34, ",", 34, "description", 34, ":", 34, "Compile, verify, and execute a Kscript RPN expression or assertion against a resident binary image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "expr", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "assert", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "expr", 34, "]}},", 0
-_hstr_15893:
-	byte "{", 34, "name", 34, ":", 34, "defogger_type", 34, ",", 34, "description", 34, ":", 34, "Define, inspect, list, clear, or decode structured C/packed/big-endian types from resident image memory.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "op", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "define", 34, ",", 34, "list", 34, ",", 34, "show", 34, ",", 34, "decode", 34, ",", 34, "clear", 34, "]},", 34, "spec", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "name", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "count", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "op", 34, "]}},", 0
-_hstr_15902:
-	byte "{", 34, "name", 34, ":", 34, "defogger_pm4", 34, ",", 34, "description", 34, ":", 34, "Decode AMD PM4 GPU command-buffer packets directly from resident slot raw bytes.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
-_hstr_15911:
-	byte "{", 34, "name", 34, ":", 34, "defogger_perfetto", 34, ",", 34, "description", 34, ":", 34, "Export correlated execution trace overlay to a Perfetto protobuf trace file atomically.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "out_path", 34, "]}},", 0
-_hstr_15920:
-	byte "{", 34, "name", 34, ":", 34, "defogger_remote", 34, ",", 34, "description", 34, ":", 34, "Execute a GDB RSP command (regs, mem, step, cont, raw) over TCP against a remote debug stub.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "host", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "cmd", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "regs", 34, ",", 34, "mem", 34, ",", 34, "step", 34, ",", 34, "cont", 34, ",", 34, "raw", 34, "]},", 34, "addr", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "len", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "raw", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "host", 34, ",", 34, "cmd", 34, "]}}", 0
-_hstr_15929:
-	byte "]}}", 10, 0
-_hstr_15945:
-	byte "tools/call", 0
-_hstr_15957:
-	byte "name", 0
-_hstr_15989:
-	byte "missing tool name", 0
-_hstr_16003:
-	byte "arguments", 0
-_hstr_16052:
-	byte "unknown tool", 0
-_hstr_16071:
-	byte "invalid params", 0
-_hstr_16119:
-	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
-_hstr_16140:
-	byte ",", 34, "result", 34, ":", 0
-_hstr_16161:
-	byte "}", 10, 0
-_hstr_16180:
-	byte "method not found", 0
-_hstr_16199:
-	byte "invalid params", 0
-_hstr_16214:
-	byte "operation failed", 0
-_hstr_16638:
-	byte "--arch", 0
-_hstr_16676:
-	byte "--org", 0
-_hstr_16723:
-	byte "-g", 0
-_hstr_16732:
-	byte "--sidecar", 0
-_hstr_16761:
-	byte "--sidecar-b", 0
-_hstr_16789:
-	byte "-a", 0
-_hstr_16798:
-	byte "--notes", 0
-_hstr_16831:
-	byte "--filter", 0
-_hstr_16867:
-	byte "--style", 0
-_hstr_16897:
-	byte "hydro", 0
-_hstr_16913:
-	byte "--depth", 0
-_hstr_16964:
-	byte "--limit", 0
-_hstr_17011:
-	byte "--apply", 0
-_hstr_17029:
-	byte "--all", 0
-_hstr_17047:
-	byte "--headless-render", 0
-_hstr_17092:
-	byte "--keys", 0
-_hstr_17120:
-	byte "--bench", 0
-_hstr_17135:
-	byte "--out", 0
-_hstr_17163:
-	byte "--diff", 0
-_hstr_17191:
-	byte "--unown", 0
-_hstr_17219:
-	byte "--sapphire", 0
-_hstr_17247:
-	byte "--config", 0
-_hstr_17261:
-	byte "error: missing argument for --config", 10, 0
-_hstr_17285:
-	byte "--fix", 0
-_hstr_17619:
-	byte "nop", 0
-_hstr_17673:
-	byte "bytes", 0
-_hstr_17726:
-	byte "branch", 0
-_hstr_17777:
-	byte "trampoline", 0
-_hstr_18437:
-	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
-_hstr_18452:
-	byte 34, ",", 34, "name", 34, ":", 0
-_hstr_18467:
-	byte ",", 34, "notes", 34, ":", 0
-_hstr_18482:
-	byte "}", 10, 0
-_hstr_18493:
-	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
-_hstr_18508:
-	byte 34, ",", 34, "notes", 34, ":", 0
-_hstr_18523:
-	byte "}", 10, 0
-_hstr_18617:
-	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
-_hstr_18632:
-	byte ",", 34, "path", 34, ":", 0
-_hstr_18647:
-	byte "}", 10, 0
-_hstr_19170:
-	byte "list", 0
-_hstr_19203:
-	byte "clear", 0
-_hstr_19219:
-	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":0}", 10, 0
-_hstr_19232:
-	byte "define", 0
-_hstr_19352:
-	byte "show", 0
-_hstr_19405:
-	byte "decode", 0
-_hstr_19832:
-	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
-_hstr_19847:
-	byte ",", 34, "bytes", 34, ":", 0
-_hstr_19863:
-	byte ",", 34, "events", 34, ":", 0
-_hstr_19880:
-	byte ",", 34, "edges", 34, ":", 0
-_hstr_19897:
-	byte "}", 10, 0
-_hstr_19951:
-	byte 0
-_hstr_19963:
-	byte "mem", 0
-_hstr_20037:
-	byte "cmd", 0
-_hstr_20046:
-	byte "raw", 0
-_hstr_20247:
-	byte "-e", 0
-_hstr_20260:
-	byte "-x", 0
-_hstr_20273:
-	byte "-d", 0
-_hstr_20286:
-	byte "-m", 0
-_hstr_20299:
-	byte "-l", 0
-_hstr_20312:
-	byte "-g", 0
-_hstr_20325:
-	byte "--", 0
-_hstr_20338:
-	byte "--mcp", 0
-_hstr_20351:
-	byte "--allow-live-gpu", 0
-_hstr_20364:
-	byte "--defogger", 0
-_hstr_20377:
-	byte "--source-dir", 0
-_hstr_20390:
-	byte "--map", 0
-_hstr_20403:
-	byte "--list", 0
-_hstr_20416:
-	byte "--script", 0
-_hstr_20429:
-	byte "--command", 0
-_hstr_20441:
-	byte "--defogger=", 0
-_hstr_20453:
-	byte "--source-dir=", 0
-_hstr_20465:
-	byte "--map=", 0
-_hstr_20477:
-	byte "--list=", 0
-_hstr_20489:
-	byte "--script=", 0
-_hstr_20501:
-	byte "--command=", 0
-_hstr_20595:
-	byte "DEFOGGER_SIDECAR_HOP=1", 0
-_hstr_20709:
-	byte "--", 0
-_hstr_20816:
-	byte "DEFOGGER_SIDECAR_HOP=1", 0
-_hstr_21061:
-	byte "./", 0
-_hstr_21201:
-	byte "error: sidecar dispatch loop detected (configured sidecar resolves back to defogger)", 10, 0
-_hstr_21262:
-	byte 0
-_hstr_21299:
-	byte "defogger-linux-live", 0
-_hstr_21310:
-	byte "defogger-studio", 0
-_hstr_21339:
-	byte "error: defogger-studio not found or could not be executed (build with `make defogger-studio` or set [tools] studio in sapphire.toml)", 10, 0
-_hstr_21357:
-	byte "error: defogger-linux-live not found or could not be executed (Linux x86-64 live ptrace/KFD sidecar; build with `make defogger` on x86-64 Linux, or use `defogger remote <host:port>`)", 10, 0
-_hstr_21379:
-	byte "Usage: defogger <command> <binary> [options]", 10, 10, "  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]", 10, "  disas <bin> [target] [count]", 10, "  decomp <bin> <target> [--style c|hydro]", 10, "  cfg <bin> <target>", 10, "  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>", 10, "  diff <bin_a> <bin_b> [func_a func_b]", 10, "  note <bin> <rename|comment|retype|list> [args...]", 10, "  sig <gen|match> <bin> [args...]", 10, "  trace <bin> <trace.ktr|jsonl> [--apply]", 10, "  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]", 10, "  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>", 10, "  type <bin> <define|list|show|decode|clear> [args...]", 10, "  pm4 <bin_or_ib> [--limit N]", 10, "  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>", 10, "  remote <host:port> <regs|mem|step|cont|cmd> [args...]", 10, "  doctor <bin> [--fix [--out <fixed>]]", 10, "  tui <bin>   |   gui <bin>   |   serve [--mcp]", 10, "  live [opts] |   run <prog> [args...]   |   -- <prog> [args...]   (Linux x86-64 live ptrace/KFD)", 10, 10, "Options:", 10, "  --config <sapphire.toml>   explicit config (auto-discovers upward)", 10, "  --help-all                 list legacy flat command aliases", 10, 0
-_hstr_21397:
-	byte 10, "Legacy flat aliases (backward compatible):", 10, "  inspect disas funcs strings exports imports annotations sections symbols", 10, "  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen", 10, "  sigmatch correlate patch remediate doctor equiv eval assert type pm4", 10, "  perfetto remote tui serve", 10, 0
-_hstr_21444:
-	byte "--mcp", 0
-_hstr_21505:
-	byte "--help", 0
-_hstr_21514:
-	byte "-h", 0
-_hstr_21532:
-	byte "--help-all", 0
-_hstr_21549:
-	byte "gui", 0
-_hstr_21558:
-	byte "studio", 0
-_hstr_21578:
-	byte "live", 0
-_hstr_21597:
-	byte "run", 0
-_hstr_21609:
-	byte "error: missing program path for 'run'", 10, 0
-_hstr_21653:
-	byte "serve", 0
-_hstr_21715:
-	byte 0
-_hstr_21838:
-	byte "error: invalid --headless-render <WxH>", 10, 0
-_hstr_21965:
-	byte "sig", 0
-_hstr_21985:
-	byte "error: missing input binary path", 10, 0
-_hstr_22025:
-	byte "error: invalid notes path", 10, 0
-_hstr_22072:
-	byte "error: invalid config path", 10, 0
-_hstr_22102:
-	byte "pm4", 0
-_hstr_22150:
-	byte "remote", 0
-_hstr_22244:
-	byte "error: cannot open input file", 10, 0
-_hstr_22327:
-	byte "error: cannot open config file", 10, 0
-_hstr_22379:
-	byte "inspect", 0
-_hstr_22387:
-	byte "summary", 0
-_hstr_22429:
-	byte "info", 0
-_hstr_22437:
-	byte "summary", 0
-_hstr_22462:
-	byte "notes", 0
-_hstr_22469:
-	byte "annotations", 0
-_hstr_22479:
-	byte "funcs", 0
-_hstr_22486:
-	byte "functions", 0
-_hstr_22524:
-	byte "funcs", 0
-_hstr_22532:
-	byte "functions", 0
-_hstr_22560:
-	byte "strings", 0
-_hstr_22568:
-	byte "strings", 0
-_hstr_22596:
-	byte "exports", 0
-_hstr_22604:
-	byte "exports", 0
-_hstr_22632:
-	byte "imports", 0
-_hstr_22640:
-	byte "imports", 0
-_hstr_22668:
-	byte "annotations", 0
-_hstr_22676:
-	byte "annotations", 0
-_hstr_22704:
-	byte "sections", 0
-_hstr_22712:
-	byte "sections", 0
-_hstr_22740:
-	byte "symbols", 0
-_hstr_22748:
-	byte "symbols", 0
-_hstr_22776:
-	byte "disas", 0
-_hstr_22784:
-	byte 0
-_hstr_22876:
-	byte "xrefs", 0
-_hstr_22932:
-	byte "cfg", 0
-_hstr_23012:
-	byte "decompile", 0
-_hstr_23021:
-	byte "decomp", 0
-_hstr_23100:
-	byte "callgraph", 0
-_hstr_23187:
-	byte "slice", 0
-_hstr_23387:
-	byte "rename", 0
-_hstr_23418:
-	byte "comment", 0
-_hstr_23449:
-	byte "retype", 0
-_hstr_23480:
-	byte "note", 0
-_hstr_23506:
-	byte "list", 0
-_hstr_23514:
-	byte "annotations", 0
-_hstr_23542:
-	byte "rename", 0
-_hstr_23573:
-	byte "comment", 0
-_hstr_23604:
-	byte "retype", 0
-_hstr_23636:
-	byte "error: unknown note action or missing args", 10, 0
-_hstr_23666:
-	byte "error: missing note action", 10, 0
-_hstr_23695:
-	byte "bindiff", 0
-_hstr_23784:
-	byte "siggen", 0
-_hstr_23820:
-	byte "sigmatch", 0
-_hstr_23847:
-	byte "sig", 0
-_hstr_23869:
-	byte "gen", 0
-_hstr_23905:
-	byte "match", 0
-_hstr_23933:
-	byte "error: missing signature bank path", 10, 0
-_hstr_23963:
-	byte "error: unknown sig action", 10, 0
-_hstr_23992:
 	byte "correlate", 0
-_hstr_24001:
-	byte "trace", 0
-_hstr_24022:
-	byte "patch", 0
-_hstr_24042:
-	byte "eval", 0
-_hstr_24063:
-	byte "assert", 0
-_hstr_24084:
-	byte "type", 0
-_hstr_24104:
-	byte "perfetto", 0
-_hstr_24124:
+_hstr_14796:
+	byte "defogger_patch_apply", 0
+_hstr_14805:
+	byte "patch_apply", 0
+_hstr_14826:
+	byte "defogger_patch_undo", 0
+_hstr_14835:
+	byte "patch_undo", 0
+_hstr_14857:
+	byte "defogger_patch_redo", 0
+_hstr_14866:
+	byte "patch_redo", 0
+_hstr_14888:
+	byte "defogger_patch_diff", 0
+_hstr_14897:
+	byte "patch_diff", 0
+_hstr_14918:
+	byte "defogger_patch_commit", 0
+_hstr_14927:
+	byte "patch_commit", 0
+_hstr_14948:
+	byte "defogger_patch_list", 0
+_hstr_14957:
+	byte "patch_list", 0
+_hstr_14979:
+	byte "defogger_remediate", 0
+_hstr_14988:
 	byte "remediate", 0
-_hstr_24147:
+_hstr_15009:
+	byte "defogger_eval", 0
+_hstr_15018:
+	byte "eval", 0
+_hstr_15039:
+	byte "defogger_type", 0
+_hstr_15048:
+	byte "type", 0
+_hstr_15069:
+	byte "defogger_pm4", 0
+_hstr_15078:
+	byte "pm4", 0
+_hstr_15099:
+	byte "defogger_perfetto", 0
+_hstr_15108:
+	byte "perfetto", 0
+_hstr_15129:
+	byte "defogger_remote", 0
+_hstr_15138:
+	byte "remote", 0
+_hstr_15225:
+	byte "invalid JSON-RPC request", 0
+_hstr_15240:
+	byte "parse error", 0
+_hstr_15274:
+	byte "parse error", 0
+_hstr_15288:
+	byte "id", 0
+_hstr_15301:
+	byte "method", 0
+_hstr_15343:
+	byte "invalid JSON-RPC request", 0
+_hstr_15365:
+	byte "shutdown", 0
+_hstr_15390:
+	byte "params", 0
+_hstr_15415:
+	byte "initialize", 0
+_hstr_15427:
+	byte "protocolVersion", 0
+_hstr_15467:
+	byte "2024-11-05", 0
+_hstr_15481:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_15502:
+	byte ",", 34, "result", 34, ":{", 34, "protocolVersion", 34, ":", 0
+_hstr_15523:
+	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.2.0", 34, "}}}", 10, 0
+_hstr_15545:
+	byte "ping", 0
+_hstr_15554:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_15575:
+	byte ",", 34, "result", 34, ":{}}", 10, 0
+_hstr_15591:
+	byte "shutdown", 0
+_hstr_15604:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_15625:
+	byte ",", 34, "result", 34, ":{}}", 10, 0
+_hstr_15641:
+	byte "tools/list", 0
+_hstr_15650:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_15671:
+	byte ",", 34, "result", 34, ":{", 34, "tools", 34, ":[", 0
+_hstr_15680:
+	byte "{", 34, "name", 34, ":", 34, "defogger_open", 34, ",", 34, "description", 34, ":", 34, "Load and analyze an ELF64/ET_CORE/PE64/Mach-O/EXE1/SPIR-V/raw binary into resident memory once.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "sidecar", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "arch", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "org", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "path", 34, "]}},", 0
+_hstr_15689:
+	byte "{", 34, "name", 34, ":", 34, "defogger_inspect", 34, ",", 34, "description", 34, ":", 34, "Query resident binary summary, sections, symbols, functions, strings, or core dump state with zero re-analysis.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "kind", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "summary", 34, ",", 34, "sections", 34, ",", 34, "symbols", 34, ",", 34, "functions", 34, ",", 34, "strings", 34, ",", 34, "core", 34, "]},", 34, "filter", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "offset", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15698:
+	byte "{", 34, "name", 34, ":", 34, "defogger_disas", 34, ",", 34, "description", 34, ":", 34, "Disassemble AArch64, x86-64, Adreno ir3, AMD RDNA2/3, or SPIR-V instructions from a resident image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "count", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15707:
+	byte "{", 34, "name", 34, ":", 34, "defogger_xrefs", 34, ",", 34, "description", 34, ":", 34, "Instant code, call, data, and string cross-reference lookup (incl. A64 ADRP+ADD and x64 RIP-rel).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "dir", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "both", 34, ",", 34, "to", 34, ",", 34, "from", 34, "]},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15716:
+	byte "{", 34, "name", 34, ":", 34, "defogger_cfg", 34, ",", 34, "description", 34, ":", 34, "Return basic-block control-flow graph and loop headers for a function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15725:
+	byte "{", 34, "name", 34, ":", 34, "defogger_decompile", 34, ",", 34, "description", 34, ":", 34, "Decompile a function via normalized Shared Semantic IR into C or Hydro pseudocode with VA provenance.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "style", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "c", 34, ",", 34, "hydro", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15734:
+	byte "{", 34, "name", 34, ":", 34, "defogger_doctor", 34, ",", 34, "description", 34, ":", 34, "Run evidence-backed CPU/GPU/core-dump problem-finder returning PROVEN/OBSERVED/SUSPECTED findings with instruction slices.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15743:
+	byte "{", 34, "name", 34, ":", 34, "defogger_equiv", 34, ",", 34, "description", 34, ":", 34, "Verify cross-architecture semantic equivalence (e.g. aapcs64 vs sysv_x64) via normalized Shared Semantic IR.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_a", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "func_a", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "image_b", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "func_b", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_a", 34, ",", 34, "func_a", 34, ",", 34, "image_b", 34, ",", 34, "func_b", 34, "]}},", 0
+_hstr_15752:
+	byte "{", 34, "name", 34, ":", 34, "defogger_callgraph", 34, ",", 34, "description", 34, ":", 34, "Query O(log X + K) indexed callers and depth-limited BFS callee call graph for a function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "depth", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15761:
+	byte "{", 34, "name", 34, ":", 34, "defogger_slice", 34, ",", 34, "description", 34, ":", 34, "Compute backward SemIR data-flow dependency slice inside a function from a target VA and register/role.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "target_va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "reg", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15770:
+	byte "{", 34, "name", 34, ":", 34, "defogger_rename", 34, ",", 34, "description", 34, ":", 34, "Rename a symbol or function VA live in resident memory (reflected immediately in funcs, disas, decompile, callgraph).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "name", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "name", 34, "]}},", 0
+_hstr_15779:
+	byte "{", 34, "name", 34, ":", 34, "defogger_comment", 34, ",", 34, "description", 34, ":", 34, "Attach or update a persistent inline comment annotation at a VA.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "text", 34, "]}},", 0
+_hstr_15788:
+	byte "{", 34, "name", 34, ":", 34, "defogger_retype", 34, ",", 34, "description", 34, ":", 34, "Attach or update a persistent type/signature annotation at a VA.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "type", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "type", 34, "]}},", 0
+_hstr_15797:
+	byte "{", 34, "name", 34, ":", 34, "defogger_save_notes", 34, ",", 34, "description", 34, ":", 34, "Atomically save all project annotations in DEFOGGER_ANNOT v1 format (.defogger.notes).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15806:
+	byte "{", 34, "name", 34, ":", 34, "defogger_bindiff", 34, ",", 34, "description", 34, ":", 34, "Whole-binary structural and SemIR semantic version diffing across two resident images (supports stripped & cross-arch).", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_a", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "image_b", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_a", 34, ",", 34, "image_b", 34, "]}},", 0
+_hstr_15815:
+	byte "{", 34, "name", 34, ":", 34, "defogger_siggen", 34, ",", 34, "description", 34, ":", 34, "Generate a portable DSIG1 SemIR + prologue function signature bank from a resident image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15824:
+	byte "{", 34, "name", 34, ":", 34, "defogger_sigmatch", 34, ",", 34, "description", 34, ":", 34, "Match functions in a resident image against a DSIG1 signature bank and optionally apply recovered names live.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "bank_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "bank_text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "all", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15833:
+	byte "{", 34, "name", 34, ":", 34, "defogger_correlate", 34, ",", 34, "description", 34, ":", 34, "Correlate a KTR v1 or JSONL execution trace against a resident image for hot/cold coverage, resolved indirect edges, and OBSERVED type hints.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "trace_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "trace_text", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15842:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_apply", 34, ",", 34, "description", 34, ":", 34, "Apply a transactional binary patch (nop, bytes, branch, trampoline) into the resident copy-on-write patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "kind", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "nop", 34, ",", 34, "bytes", 34, ",", 34, "branch", 34, ",", 34, "trampoline", 34, "]},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "len", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "hex", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "target", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "mode", 34, ":{", 34, "type", 34, ":[", 34, "string", 34, ",", 34, "integer", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "kind", 34, "]}},", 0
+_hstr_15851:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_undo", 34, ",", 34, "description", 34, ":", 34, "Undo the most recent transactional patch in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15860:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_redo", 34, ",", 34, "description", 34, ":", 34, "Redo the next undone transactional patch in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15869:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_diff", 34, ",", 34, "description", 34, ":", 34, "Compute live before/after normalized Shared Semantic IR equivalence and disassembly diff for a patched function.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15878:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_commit", 34, ",", 34, "description", 34, ":", 34, "Atomically write the patched copy-on-write binary bytes to out_path.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "out_path", 34, "]}},", 0
+_hstr_15887:
+	byte "{", 34, "name", 34, ":", 34, "defogger_patch_list", 34, ",", 34, "description", 34, ":", 34, "List all transactions and undo/redo cursor state in the resident patch ledger.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15896:
+	byte "{", 34, "name", 34, ":", 34, "defogger_remediate", 34, ",", 34, "description", 34, ":", 34, "Run Advisor -> Unown SMT proof gate -> Sapphire byte emission -> transactional rewrite remediation pipeline.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "unown_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "sapphire_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "apply", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15905:
+	byte "{", 34, "name", 34, ":", 34, "defogger_eval", 34, ",", 34, "description", 34, ":", 34, "Compile, verify, and execute a Kscript RPN expression or assertion against a resident binary image.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "expr", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "assert", 34, ":{", 34, "type", 34, ":", 34, "boolean", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "expr", 34, "]}},", 0
+_hstr_15914:
+	byte "{", 34, "name", 34, ":", 34, "defogger_type", 34, ",", 34, "description", 34, ":", 34, "Define, inspect, list, clear, or decode structured C/packed/big-endian types from resident image memory.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "op", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "define", 34, ",", 34, "list", 34, ",", 34, "show", 34, ",", 34, "decode", 34, ",", 34, "clear", 34, "]},", 34, "spec", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "name", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "va", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "symbol", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "count", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "op", 34, "]}},", 0
+_hstr_15923:
+	byte "{", 34, "name", 34, ":", 34, "defogger_pm4", 34, ",", 34, "description", 34, ":", 34, "Decode AMD PM4 GPU command-buffer packets directly from resident slot raw bytes.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "limit", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, "]}},", 0
+_hstr_15932:
+	byte "{", 34, "name", 34, ":", 34, "defogger_perfetto", 34, ",", 34, "description", 34, ":", 34, "Export correlated execution trace overlay to a Perfetto protobuf trace file atomically.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "image_id", 34, ":{", 34, "type", 34, ":", 34, "integer", 34, "},", 34, "out_path", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "image_id", 34, ",", 34, "out_path", 34, "]}},", 0
+_hstr_15941:
+	byte "{", 34, "name", 34, ":", 34, "defogger_remote", 34, ",", 34, "description", 34, ":", 34, "Execute a GDB RSP command (regs, mem, step, cont, raw) over TCP against a remote debug stub.", 34, ",", 34, "inputSchema", 34, ":{", 34, "type", 34, ":", 34, "object", 34, ",", 34, "properties", 34, ":{", 34, "host", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "},", 34, "cmd", 34, ":{", 34, "type", 34, ":", 34, "string", 34, ",", 34, "enum", 34, ":[", 34, "regs", 34, ",", 34, "mem", 34, ",", 34, "step", 34, ",", 34, "cont", 34, ",", 34, "raw", 34, "]},", 34, "addr", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "len", 34, ":{", 34, "type", 34, ":[", 34, "integer", 34, ",", 34, "string", 34, "]},", 34, "raw", 34, ":{", 34, "type", 34, ":", 34, "string", 34, "}},", 34, "required", 34, ":[", 34, "host", 34, ",", 34, "cmd", 34, "]}}", 0
+_hstr_15950:
+	byte "]}}", 10, 0
+_hstr_15966:
+	byte "tools/call", 0
+_hstr_15978:
+	byte "name", 0
+_hstr_16010:
+	byte "missing tool name", 0
+_hstr_16024:
+	byte "arguments", 0
+_hstr_16073:
+	byte "unknown tool", 0
+_hstr_16092:
+	byte "invalid params", 0
+_hstr_16140:
+	byte "{", 34, "jsonrpc", 34, ":", 34, "2.0", 34, ",", 34, "id", 34, ":", 0
+_hstr_16161:
+	byte ",", 34, "result", 34, ":", 0
+_hstr_16182:
+	byte "}", 10, 0
+_hstr_16201:
+	byte "method not found", 0
+_hstr_16220:
+	byte "invalid params", 0
+_hstr_16235:
+	byte "operation failed", 0
+_hstr_16659:
+	byte "--arch", 0
+_hstr_16697:
+	byte "--org", 0
+_hstr_16744:
+	byte "-g", 0
+_hstr_16753:
+	byte "--sidecar", 0
+_hstr_16782:
+	byte "--sidecar-b", 0
+_hstr_16810:
+	byte "-a", 0
+_hstr_16819:
+	byte "--notes", 0
+_hstr_16852:
+	byte "--filter", 0
+_hstr_16891:
+	byte "--style", 0
+_hstr_16921:
+	byte "hydro", 0
+_hstr_16937:
+	byte "--depth", 0
+_hstr_16988:
+	byte "--limit", 0
+_hstr_17035:
+	byte "--apply", 0
+_hstr_17053:
+	byte "--all", 0
+_hstr_17071:
+	byte "--headless-render", 0
+_hstr_17116:
+	byte "--keys", 0
+_hstr_17144:
+	byte "--bench", 0
+_hstr_17159:
+	byte "--out", 0
+_hstr_17187:
+	byte "--diff", 0
+_hstr_17215:
+	byte "--unown", 0
+_hstr_17243:
+	byte "--sapphire", 0
+_hstr_17271:
+	byte "--config", 0
+_hstr_17285:
+	byte "error: missing argument for --config", 10, 0
+_hstr_17309:
+	byte "--fix", 0
+_hstr_17643:
+	byte "nop", 0
+_hstr_17697:
+	byte "bytes", 0
+_hstr_17750:
+	byte "branch", 0
+_hstr_17801:
+	byte "trampoline", 0
+_hstr_18461:
+	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
+_hstr_18476:
+	byte 34, ",", 34, "name", 34, ":", 0
+_hstr_18491:
+	byte ",", 34, "notes", 34, ":", 0
+_hstr_18506:
+	byte "}", 10, 0
+_hstr_18517:
+	byte "{", 34, "ok", 34, ":true,", 34, "va", 34, ":", 34, 0
+_hstr_18532:
+	byte 34, ",", 34, "notes", 34, ":", 0
+_hstr_18547:
+	byte "}", 10, 0
+_hstr_18641:
+	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":", 0
+_hstr_18656:
+	byte ",", 34, "path", 34, ":", 0
+_hstr_18671:
+	byte "}", 10, 0
+_hstr_19194:
+	byte "list", 0
+_hstr_19227:
+	byte "clear", 0
+_hstr_19243:
+	byte "{", 34, "ok", 34, ":true,", 34, "count", 34, ":0}", 10, 0
+_hstr_19256:
+	byte "define", 0
+_hstr_19376:
+	byte "show", 0
+_hstr_19429:
+	byte "decode", 0
+_hstr_19856:
+	byte "{", 34, "ok", 34, ":true,", 34, "path", 34, ":", 0
+_hstr_19871:
+	byte ",", 34, "bytes", 34, ":", 0
+_hstr_19887:
+	byte ",", 34, "events", 34, ":", 0
+_hstr_19904:
+	byte ",", 34, "edges", 34, ":", 0
+_hstr_19921:
+	byte "}", 10, 0
+_hstr_19975:
+	byte 0
+_hstr_19987:
+	byte "mem", 0
+_hstr_20061:
+	byte "cmd", 0
+_hstr_20070:
+	byte "raw", 0
+_hstr_20271:
+	byte "-e", 0
+_hstr_20284:
+	byte "-x", 0
+_hstr_20297:
+	byte "-d", 0
+_hstr_20310:
+	byte "-m", 0
+_hstr_20323:
+	byte "-l", 0
+_hstr_20336:
+	byte "-g", 0
+_hstr_20349:
+	byte "--", 0
+_hstr_20362:
+	byte "--mcp", 0
+_hstr_20375:
+	byte "--allow-live-gpu", 0
+_hstr_20388:
+	byte "--defogger", 0
+_hstr_20401:
+	byte "--source-dir", 0
+_hstr_20414:
+	byte "--map", 0
+_hstr_20427:
+	byte "--list", 0
+_hstr_20440:
+	byte "--script", 0
+_hstr_20453:
+	byte "--command", 0
+_hstr_20465:
+	byte "--defogger=", 0
+_hstr_20477:
+	byte "--source-dir=", 0
+_hstr_20489:
+	byte "--map=", 0
+_hstr_20501:
+	byte "--list=", 0
+_hstr_20513:
+	byte "--script=", 0
+_hstr_20525:
+	byte "--command=", 0
+_hstr_20619:
+	byte "DEFOGGER_SIDECAR_HOP=1", 0
+_hstr_20733:
+	byte "--", 0
+_hstr_20840:
+	byte "DEFOGGER_SIDECAR_HOP=1", 0
+_hstr_21085:
+	byte "./", 0
+_hstr_21225:
+	byte "error: sidecar dispatch loop detected (configured sidecar resolves back to defogger)", 10, 0
+_hstr_21286:
+	byte 0
+_hstr_21323:
+	byte "defogger-linux-live", 0
+_hstr_21334:
+	byte "defogger-studio", 0
+_hstr_21363:
+	byte "error: defogger-studio not found or could not be executed (build with `make defogger-studio` or set [tools] studio in sapphire.toml)", 10, 0
+_hstr_21381:
+	byte "error: defogger-linux-live not found or could not be executed (Linux x86-64 live ptrace/KFD sidecar; build with `make defogger` on x86-64 Linux, or use `defogger remote <host:port>`)", 10, 0
+_hstr_21403:
+	byte "Usage: defogger <command> <binary> [options]", 10, 10, "  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]", 10, "  disas <bin> [target] [count]", 10, "  decomp <bin> <target> [--style c|hydro]", 10, "  cfg <bin> <target>", 10, "  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>", 10, "  diff <bin_a> <bin_b> [func_a func_b]", 10, "  note <bin> <rename|comment|retype|list> [args...]", 10, "  sig <gen|match> <bin> [args...]", 10, "  trace <bin> <trace.ktr|jsonl> [--apply]", 10, "  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]", 10, "  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>", 10, "  type <bin> <define|list|show|decode|clear> [args...]", 10, "  pm4 <bin_or_ib> [--limit N]", 10, "  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>", 10, "  remote <host:port> <regs|mem|step|cont|cmd> [args...]", 10, "  doctor <bin> [--fix [--out <fixed>]]", 10, "  tui <bin>   |   gui <bin>   |   serve [--mcp]", 10, "  live [opts] |   run <prog> [args...]   |   -- <prog> [args...]   (Linux x86-64 live ptrace/KFD)", 10, 10, "Options:", 10, "  --config <sapphire.toml>   explicit config (auto-discovers upward)", 10, "  --help-all                 list legacy flat command aliases", 10, 0
+_hstr_21421:
+	byte 10, "Legacy flat aliases (backward compatible):", 10, "  inspect disas funcs strings exports imports annotations sections symbols", 10, "  xrefs cfg decompile callgraph slice rename comment retype bindiff siggen", 10, "  sigmatch correlate patch remediate doctor equiv eval assert type pm4", 10, "  perfetto remote tui serve", 10, 0
+_hstr_21468:
+	byte "--mcp", 0
+_hstr_21529:
+	byte "--help", 0
+_hstr_21538:
+	byte "-h", 0
+_hstr_21556:
+	byte "--help-all", 0
+_hstr_21573:
+	byte "gui", 0
+_hstr_21582:
+	byte "studio", 0
+_hstr_21602:
+	byte "live", 0
+_hstr_21621:
+	byte "run", 0
+_hstr_21633:
+	byte "error: missing program path for 'run'", 10, 0
+_hstr_21677:
+	byte "serve", 0
+_hstr_21739:
+	byte 0
+_hstr_21862:
+	byte "error: invalid --headless-render <WxH>", 10, 0
+_hstr_21989:
+	byte "sig", 0
+_hstr_22009:
+	byte "error: missing input binary path", 10, 0
+_hstr_22049:
+	byte "error: invalid notes path", 10, 0
+_hstr_22096:
+	byte "error: invalid config path", 10, 0
+_hstr_22126:
+	byte "pm4", 0
+_hstr_22174:
+	byte "remote", 0
+_hstr_22268:
+	byte "error: cannot open input file", 10, 0
+_hstr_22351:
+	byte "error: cannot open config file", 10, 0
+_hstr_22403:
+	byte "inspect", 0
+_hstr_22411:
+	byte "summary", 0
+_hstr_22453:
+	byte "info", 0
+_hstr_22461:
+	byte "summary", 0
+_hstr_22486:
+	byte "notes", 0
+_hstr_22493:
+	byte "annotations", 0
+_hstr_22503:
+	byte "funcs", 0
+_hstr_22510:
+	byte "functions", 0
+_hstr_22548:
+	byte "funcs", 0
+_hstr_22556:
+	byte "functions", 0
+_hstr_22584:
+	byte "strings", 0
+_hstr_22592:
+	byte "strings", 0
+_hstr_22620:
+	byte "exports", 0
+_hstr_22628:
+	byte "exports", 0
+_hstr_22656:
+	byte "imports", 0
+_hstr_22664:
+	byte "imports", 0
+_hstr_22692:
+	byte "annotations", 0
+_hstr_22700:
+	byte "annotations", 0
+_hstr_22728:
+	byte "sections", 0
+_hstr_22736:
+	byte "sections", 0
+_hstr_22764:
+	byte "symbols", 0
+_hstr_22772:
+	byte "symbols", 0
+_hstr_22800:
+	byte "disas", 0
+_hstr_22808:
+	byte 0
+_hstr_22900:
+	byte "xrefs", 0
+_hstr_22956:
+	byte "cfg", 0
+_hstr_23036:
+	byte "decompile", 0
+_hstr_23045:
+	byte "decomp", 0
+_hstr_23124:
+	byte "callgraph", 0
+_hstr_23211:
+	byte "slice", 0
+_hstr_23411:
+	byte "rename", 0
+_hstr_23442:
+	byte "comment", 0
+_hstr_23473:
+	byte "retype", 0
+_hstr_23504:
+	byte "note", 0
+_hstr_23530:
+	byte "list", 0
+_hstr_23538:
+	byte "annotations", 0
+_hstr_23566:
+	byte "rename", 0
+_hstr_23597:
+	byte "comment", 0
+_hstr_23628:
+	byte "retype", 0
+_hstr_23660:
+	byte "error: unknown note action or missing args", 10, 0
+_hstr_23690:
+	byte "error: missing note action", 10, 0
+_hstr_23719:
+	byte "bindiff", 0
+_hstr_23808:
+	byte "siggen", 0
+_hstr_23844:
+	byte "sigmatch", 0
+_hstr_23871:
+	byte "sig", 0
+_hstr_23893:
+	byte "gen", 0
+_hstr_23929:
+	byte "match", 0
+_hstr_23957:
+	byte "error: missing signature bank path", 10, 0
+_hstr_23987:
+	byte "error: unknown sig action", 10, 0
+_hstr_24016:
+	byte "correlate", 0
+_hstr_24025:
+	byte "trace", 0
+_hstr_24046:
+	byte "patch", 0
+_hstr_24066:
+	byte "eval", 0
+_hstr_24087:
+	byte "assert", 0
+_hstr_24108:
+	byte "type", 0
+_hstr_24128:
+	byte "perfetto", 0
+_hstr_24148:
+	byte "remediate", 0
+_hstr_24171:
 	byte "doctor", 0
-_hstr_24214:
+_hstr_24238:
 	byte "tui", 0
-_hstr_24268:
+_hstr_24292:
 	byte "diff", 0
-_hstr_24418:
+_hstr_24442:
 	byte "error: diff expects 2 (bindiff) or 4 (func+func) arguments", 10, 0
-_hstr_24447:
+_hstr_24471:
 	byte "equiv", 0
-_hstr_24521:
+_hstr_24545:
 	byte "error: unknown subcommand or missing args", 10, 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=a9dd8b2a71f9fa57de8c6474a9710dd77fa2abaad2066dae921733cf11884732
+// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=c2c403be56b534c68ba23d6b1a20e3dcb1b27698f0e4345cef65db97224389d0
 // @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-input kind=asm path=config.asm ver=1.0.0 blake3=16d7daf7e36de0d205b4282576a8f595a11e0aa2415ed189a98b8e79c4a91dfb
 // @hydro-input kind=asm path=correlate.asm ver=1.0.0 blake3=5fe1d4fc939abccbbc3fa0962fcc93fc6b1e939e90b139423e6e4404e02036b8
-// @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=6f35860bb2f698b2e7023d8cfd72325cfa87543b5c7a0776c95104fa01821dca
+// @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=3736364e75150e554aac817a81f4789534245078939463de54df06df3a2372ec
 // @hydro-input kind=asm path=doctor.asm ver=1.0.0 blake3=5be4b6f61580299611de7dc4ff19fdb92ab8008f1ee448ff1715d5e1513eba26
 // @hydro-input kind=asm path=gpu_decode.asm ver=1.0.0 blake3=bb8ab81a993b0cc1c196e9dfceac4cfe03ec6d2a4c68f418f10284d4b28041cd
 // @hydro-input kind=asm path=kscript.asm ver=1.0.0 blake3=b60c7837ed32588c6a4eedf078c20c19a29760754f03ab0ea31edd443b2b3365
-// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=472c62f7db46932ae40deba5f3ec684580ace5e800423eb9fe1c24fce2317588
+// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=76ed04e6dc4de67994f29ebb96e23512d8790089b157c2b580d8c6ed61a819ab
 // @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=62e2f87f21d324a615943919cc12ea2ce7e453847cbb69ec8d36061ebc60aba9
 // @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 // @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 // @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=09cc8b0ef3081bb8aa76528fcc6b2b46b5e860f31da55579b5a7f898026a9d49
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
+// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=f9e0c5465de3bb772bb240fbf6fd21a33deabf63d20c7340a5e05cb63c8275b2
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
-// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743
-// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=8dae537b5950b1f4dc0966b2d48981a1599edce6bed44cd090b362b5244fdf54
-// @hydro-input kind=asm path=std/os/linux_proc.asm ver=1.0.0 blake3=f69f864e2e4c1115ec0cabb51e7c65bdaf67a1c2e1a19a6188dbdb3cf4925e09
-// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=5c50eef10c8f9122c41452120c8e57818a1bec33421f4dcaa4a9963e00d08f9e
-// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=bdb4dc7a90b5ed9358e31421e600002ac399a934a6b19f06336cd285c11a3aae
-// @hydro-input kind=asm path=std/os/proc.asm ver=1.0.0 blake3=7c93c92aca3dc86490c9e255621aae1a5a5ecdc2aa0601f5aa6e2fbbdd90c2c8
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=b4f37b738f8d174ad04407ed0094117d6a0faf40caac4130dd9a8779570052b7
+// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
+// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
+// @hydro-input kind=asm path=std/os/linux_proc.asm ver=1.0.0 blake3=3186ab9e11890d471cd806746951f66f6e889c16e6509020a3cb8c67db7f4611
+// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=4f6274e03d6b9a7d9641570429f2be0b87c194fa1c1eea66abfc1fdd4251d9e1
+// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=8687c31f6f807c15d48dff804365c214ce99083ed308016e778d57439376a853
+// @hydro-input kind=asm path=std/os/proc.asm ver=1.0.0 blake3=429de139feb80897fdbde596015248ef95eea02ba4cd00d450b8fdaa822da58d
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
-// @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=264cbe4676c285e6b785e5260b21a19c3fe65a64423a919eb7c151ec28ef7216
-// @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=9de6cea54d68b025d459d3146f6755e15d977367af968243ec41252f724e1f4a
-// @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=c78c1f9704ff473c4ea6ecc0ab3102c7d8a1beb3e92b0bb17d0af34a27f6f7c0
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
+// @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=f7037d741b24d597c8256a9121bdf1ef088de395b17fad840828f0a59b240248
+// @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=618cc6b706e0f9dcd020a7fe602896ce071b58d22d8e14f3374e913122ca0465
+// @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=3df113b5a1c0ba0394c3e6a7985a06e0d5d6915627d8b917bf240c2bd0310706
 // @hydro-input kind=asm path=tui.asm ver=1.0.0 blake3=b1186e75fb1efd0cc1fadd576b51b78cdbab47b7fd167d59f89962eef2f37922
 // @hydro-input kind=asm path=tui_term.asm ver=1.0.0 blake3=ed46e5fa8f1dc646af6d8315dc65c3bbee4cd2c4e0b42f541d90e1c87642c0be
 // @hydro-input kind=asm path=types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
