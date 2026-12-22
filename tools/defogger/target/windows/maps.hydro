@@ -1,0 +1,399 @@
+// Read-only WOW64 map evidence: 32-bit loader modules, registered heap bases,
+// and per-thread stack bounds. Any missing, malformed or ambiguous evidence
+// leaves the existing image/private fallback intact.
+module_version 1, 0, 0
+
+import "defogger/target/windows/process.asm" as proc
+import "defogger/wb/buf.asm" as wb
+import "std/abi/win32.asm" as win
+
+const KIND_IMAGE = 0x1000000
+const KIND_PRIVATE = 0x20000
+
+const PEB32_LDR = 0x0c
+const PEB32_PROCESS_HEAP = 0x18
+const PEB32_NUMBER_OF_HEAPS = 0x88
+const PEB32_MAXIMUM_NUMBER_OF_HEAPS = 0x8c
+const PEB32_PROCESS_HEAPS = 0x90
+const PEB32_BYTES = 0x98
+
+const LDR32_IN_LOAD_ORDER = 0x0c
+const LDR32_BYTES = 0x10
+const ENTRY32_DLL_BASE = 0x18
+const ENTRY32_SIZE_OF_IMAGE = 0x20
+const ENTRY32_FULL_DLL_NAME = 0x24
+const ENTRY32_BYTES = 0x30
+
+const TEB32_WOW64_OFFSET = 0x2000
+const TEB32_STACK_BASE = 0x04
+const TEB32_STACK_LIMIT = 0x08
+const TEB32_SELF = 0x18
+const TEB32_PROCESS_ID = 0x20
+const TEB32_THREAD_ID = 0x24
+const TEB32_PEB = 0x30
+const TEB32_BYTES = 0x34
+
+const MAX32 = 0x100000000
+
+struct Module
+	base: u64
+	stop: u64
+	name_off: u64
+	name_len: u64
+end
+
+struct Range
+	lo: u64
+	hi: u64
+end
+
+export struct Evidence
+	modules: wb.DynBuf
+	names: wb.DynBuf
+	heaps: wb.DynBuf
+	stacks: wb.DynBuf
+end
+
+region text
+
+function _clear_buf(b: *wb.DynBuf)
+	b.ptr = 0 as *u8
+	b.len = 0
+	b.cap = 0
+end
+
+export function init(ev: *Evidence)
+	_clear_buf(&ev.modules)
+	_clear_buf(&ev.names)
+	_clear_buf(&ev.heaps)
+	_clear_buf(&ev.stacks)
+end
+
+export function free(ev: *Evidence)
+	wb.db_free(&ev.modules)
+	wb.db_free(&ev.names)
+	wb.db_free(&ev.heaps)
+	wb.db_free(&ev.stacks)
+end
+
+function _has_u64(b: *const wb.DynBuf, val: u64): bool
+	local p = b.ptr as *const u64
+	local n = b.len / 8
+	local i: u64 = 0
+	while i < n do
+		if p[i] == val then return true end
+		i += 1
+	end
+	return false
+end
+
+function _valid_heap(v: u64): bool
+	return v >= 0x10000 and v < MAX32 and (v & 0xfff) == 0
+end
+
+function _has_heap(ev: *const Evidence, v: u64): bool
+	if v == 0 then return false end
+	local p = ev.heaps.ptr as *const u32
+	local n = ev.heaps.len / 4
+	local i: u64 = 0
+	while i < n do
+		if (p[i] as u64) == v then return true end
+		i += 1
+	end
+	return false
+end
+
+function _append_heap(ev: *Evidence, v: u64)
+	if not _valid_heap(v) then return end
+	local h: u32 = v as u32
+	wb.db_push_bytes(&ev.heaps, &h as *const u8, 4)
+end
+
+function _append_range(ev: *Evidence, lo: u64, hi: u64)
+	local r: Range
+	r.lo = lo
+	r.hi = hi
+	wb.db_push_bytes(&ev.stacks, &r as *const u8, sizeof(Range) as u64)
+end
+
+function _append_module(ev: *Evidence, base: u64, stop: u64, name_off: u64, name_len: u64): bool
+	local m: Module
+	m.base = base
+	m.stop = stop
+	m.name_off = name_off
+	m.name_len = name_len
+	return wb.db_push_bytes(&ev.modules, &m as *const u8, sizeof(Module) as u64)
+end
+
+function _clear_modules(ev: *Evidence)
+	ev.modules.len = 0
+	ev.names.len = 0
+end
+
+function _append_ascii_name(ev: *Evidence, handle: u64, addr: u64, nbytes: u64): u64
+	if nbytes == 0 or (nbytes & 1) ~= 0 then return 0 end
+	if addr < 0x10000 or addr >= MAX32 or nbytes > MAX32 - addr then return 0 end
+	local start_len = ev.names.len
+	local wbuf: [128]u8
+	local pos: u64 = 0
+	while pos < nbytes do
+		local chunk = nbytes - pos
+		if chunk > 128 then chunk = 128 end
+		if proc.read(handle, addr + pos, &wbuf[0], chunk) ~= chunk then
+			ev.names.len = start_len
+			return 0
+		end
+		local j: u64 = 0
+		while j < chunk do
+			local code = wb.rd_u16(&wbuf[0], j)
+			if code < 32 or code > 126 then
+				ev.names.len = start_len
+				return 0
+			end
+			if not wb.db_push_u8(&ev.names, code as u8) then
+				ev.names.len = start_len
+				return 0
+			end
+			j += 2
+		end
+		pos += chunk
+	end
+	return ev.names.len - start_len
+end
+
+function _collect_modules(ev: *Evidence, handle: u64, ldr: u64)
+	if ldr < 0x10000 or ldr > MAX32 - LDR32_BYTES or (ldr & 3) ~= 0 then
+		_clear_modules(ev)
+		return
+	end
+	local head = ldr + LDR32_IN_LOAD_ORDER
+	local seen: wb.DynBuf
+	_clear_buf(&seen)
+	defer wb.db_free(&seen)
+	local flink_bytes: [4]u8
+	if proc.read(handle, head, &flink_bytes[0], 4) ~= 4 then
+		_clear_modules(ev)
+		return
+	end
+	local cur = wb.rd_u32(&flink_bytes[0], 0) as u64
+	local ebuf: [ENTRY32_BYTES]u8
+	while cur ~= head do
+		if cur < 0x10000 or cur > MAX32 - ENTRY32_BYTES or (cur & 3) ~= 0 then
+			_clear_modules(ev)
+			return
+		end
+		if _has_u64(&seen, cur) then
+			_clear_modules(ev)
+			return
+		end
+		local seen_cur: u64 = cur
+		if not wb.db_push_bytes(&seen, &seen_cur as *const u8, 8) then
+			_clear_modules(ev)
+			return
+		end
+		if proc.read(handle, cur, &ebuf[0], ENTRY32_BYTES as u64) ~= (ENTRY32_BYTES as u64) then
+			_clear_modules(ev)
+			return
+		end
+		local flink = wb.rd_u32(&ebuf[0], 0) as u64
+		local base = wb.rd_u32(&ebuf[0], ENTRY32_DLL_BASE) as u64
+		local size = wb.rd_u32(&ebuf[0], ENTRY32_SIZE_OF_IMAGE) as u64
+		local nlen = wb.rd_u16(&ebuf[0], ENTRY32_FULL_DLL_NAME) as u64
+		local nmax = wb.rd_u16(&ebuf[0], ENTRY32_FULL_DLL_NAME + 2) as u64
+		local nbuf = wb.rd_u32(&ebuf[0], ENTRY32_FULL_DLL_NAME + 4) as u64
+		if base < 0x10000 or base >= MAX32 or size == 0 or size > MAX32 - base then
+			_clear_modules(ev)
+			return
+		end
+		local name_off = ev.names.len
+		local name_len: u64 = 0
+		if nlen > 0 and (nlen & 1) == 0 and nmax >= nlen and (nmax & 1) == 0 then
+			if nbuf >= 0x10000 and (nbuf & 1) == 0 and nmax > 0 and nmax <= MAX32 - nbuf then
+				name_len = _append_ascii_name(ev, handle, nbuf, nlen)
+			end
+		end
+		if name_len == 0 then name_off = 0 end
+		if not _append_module(ev, base, base + size, name_off, name_len) then
+			_clear_modules(ev)
+			return
+		end
+		cur = flink
+	end
+end
+
+function _collect_stacks(ev: *Evidence, handle: u64, peb: u64, pid: u32)
+	local snap = proc.snapshot_threads()
+	if snap == 0 then return end
+	defer proc.detach(snap)
+	local te: proc.ThreadEntry
+	local ok = proc.thread_first(snap, &te)
+	local tbuf: [TEB32_BYTES]u8
+	while ok ~= 0 do
+		if te.owner == pid then
+			local th = proc.open_thread(te.id)
+			if th ~= 0 then
+				local teb64: u64 = 0
+				if proc.thread_teb(th, &teb64) ~= 0 then
+					if teb64 ~= 0 and teb64 < MAX32 - TEB32_WOW64_OFFSET then
+						local teb32 = teb64 + TEB32_WOW64_OFFSET
+						if teb32 >= 0x10000 and teb32 <= MAX32 - TEB32_BYTES then
+							if proc.read(handle, teb32, &tbuf[0], TEB32_BYTES as u64) == (TEB32_BYTES as u64) then
+								local self = wb.rd_u32(&tbuf[0], TEB32_SELF) as u64
+								local tpeb = wb.rd_u32(&tbuf[0], TEB32_PEB) as u64
+								local tpid = wb.rd_u32(&tbuf[0], TEB32_PROCESS_ID) as u64
+								local tid = wb.rd_u32(&tbuf[0], TEB32_THREAD_ID) as u64
+								local limit = wb.rd_u32(&tbuf[0], TEB32_STACK_LIMIT) as u64
+								local base = wb.rd_u32(&tbuf[0], TEB32_STACK_BASE) as u64
+								if self == teb32 and tpeb == peb and tpid == (pid as u64) and tid == (te.id as u64) then
+									if limit >= 0x10000 and base > limit and base <= MAX32 then
+										_append_range(ev, limit, base)
+									end
+								end
+							end
+						end
+					end
+				end
+				proc.detach(th)
+			end
+		end
+		ok = proc.thread_next(snap, &te)
+	end
+end
+
+function _collect_heaps(ev: *Evidence, handle: u64, peb_buf: *const u8)
+	local process_heap = wb.rd_u32(peb_buf, PEB32_PROCESS_HEAP) as u64
+	local num_heaps = wb.rd_u32(peb_buf, PEB32_NUMBER_OF_HEAPS) as u64
+	local max_heaps = wb.rd_u32(peb_buf, PEB32_MAXIMUM_NUMBER_OF_HEAPS) as u64
+	local heaps_ptr = wb.rd_u32(peb_buf, PEB32_PROCESS_HEAPS) as u64
+	_append_heap(ev, process_heap)
+	if num_heaps == 0 or max_heaps == 0 or num_heaps > max_heaps then return end
+	if heaps_ptr < 0x10000 or heaps_ptr >= MAX32 or (heaps_ptr & 3) ~= 0 then return end
+	local count_bytes = num_heaps * 4
+	local cap_bytes = max_heaps * 4
+	if count_bytes > MAX32 - heaps_ptr or cap_bytes > MAX32 - heaps_ptr then return end
+	local hr: proc.MemoryRegion
+	if proc.query(handle, heaps_ptr, &hr) ~= (sizeof(proc.MemoryRegion) as u64) then return end
+	if hr.state ~= win.MEM_COMMIT or (hr.protect & win.PAGE_GUARD) ~= 0 or (hr.protect & 0xee) == 0 then return end
+	if heaps_ptr < hr.base then return end
+	local offset = heaps_ptr - hr.base
+	if offset > hr.size then return end
+	local avail = hr.size - offset
+	if count_bytes > avail or cap_bytes > avail then return end
+	local start_len = ev.heaps.len
+	local failed = false
+	local hbuf: [256]u8
+	local i: u64 = 0
+	while i < num_heaps and not failed do
+		local chunk = num_heaps - i
+		if chunk > 64 then chunk = 64 end
+		local bytes = chunk * 4
+		local addr = heaps_ptr + i * 4
+		if proc.read(handle, addr, &hbuf[0], bytes) ~= bytes then
+			failed = true
+		else
+			local j: u64 = 0
+			while j < chunk do
+				local hv = wb.rd_u32(&hbuf[0], j * 4) as u64
+				if not _valid_heap(hv) then
+					failed = true
+					break
+				end
+				_append_heap(ev, hv)
+				j += 1
+			end
+		end
+		i += chunk
+	end
+	if failed then ev.heaps.len = start_len end
+end
+
+export function collect(ev: *Evidence, handle: u64, pid: u32)
+	init(ev)
+	local peb = proc.peb32(handle)
+	if peb < 0x10000 or peb > MAX32 - PEB32_BYTES then return end
+	local peb_buf: [PEB32_BYTES]u8
+	if proc.read(handle, peb, &peb_buf[0], PEB32_BYTES as u64) ~= (PEB32_BYTES as u64) then return end
+	local ldr = wb.rd_u32(&peb_buf[0], PEB32_LDR) as u64
+	if ldr >= 0x10000 and ldr < MAX32 then
+		_collect_modules(ev, handle, ldr)
+	end
+	_collect_heaps(ev, handle, &peb_buf[0])
+	_collect_stacks(ev, handle, peb, pid)
+end
+
+function _module_for(ev: *const Evidence, alloc_base: u64, start: u64, stop: u64): i64
+	if ev.modules.len == 0 then return -1 end
+	local mods = ev.modules.ptr as *const Module
+	local n = ev.modules.len / (sizeof(Module) as u64)
+	local found: i64 = -1
+	local matches: u64 = 0
+	local i: u64 = 0
+	while i < n do
+		if mods[i].base == alloc_base then
+			matches += 1
+			if mods[i].name_len == 0 then return -2 end
+			if start >= mods[i].base and stop <= mods[i].stop and stop > start then
+				found = i as i64
+			else
+				return -2
+			end
+		end
+		i += 1
+	end
+	if matches ~= 1 then return -1 end
+	return found
+end
+
+function _stack_state(ev: *const Evidence, start: u64, stop: u64): u32
+	if ev.stacks.len == 0 then return 0 end
+	local ranges = ev.stacks.ptr as *const Range
+	local n = ev.stacks.len / (sizeof(Range) as u64)
+	local overlaps: u32 = 0
+	local contains: u32 = 0
+	local i: u64 = 0
+	while i < n do
+		if ranges[i].lo < stop and start < ranges[i].hi then
+			overlaps += 1
+			if start >= ranges[i].lo and stop <= ranges[i].hi then
+				contains += 1
+			end
+		end
+		i += 1
+	end
+	if overlaps == 0 then return 0 end
+	if overlaps == 1 and contains == 1 then return 1 end
+	return 2
+end
+
+export function emit_label(ev: *const Evidence, out: *wb.DynBuf, r: *const proc.MemoryRegion): (bool, bool)
+	if r.state ~= win.MEM_COMMIT then return true, false end
+	local start = r.base
+	local stop = r.base + r.size
+	if r.kind == KIND_IMAGE then
+		local idx = _module_for(ev, r.allocation_base, start, stop)
+		if idx >= 0 then
+			local mods = ev.modules.ptr as *const Module
+			local m = mods[idx as u64]
+			local names = ev.names.ptr as *const u8
+			if not wb.db_push_bytes(out, &names[m.name_off], m.name_len) then return false, false end
+			if not wb.db_push_u8(out, 10 as u8) then return false, false end
+			return true, true
+		end
+		return true, false
+	end
+	if r.kind == KIND_PRIVATE then
+		local stack_state = _stack_state(ev, start, stop)
+		local heap_hit = _has_heap(ev, r.allocation_base)
+		if stack_state == 1 and not heap_hit then
+			if not wb.db_push_cstr(out, "[stack]\n" as *const u8) then return false, false end
+			return true, true
+		end
+		if stack_state == 0 and heap_hit then
+			if not wb.db_push_cstr(out, "[heap]\n" as *const u8) then return false, false end
+			return true, true
+		end
+	end
+	return true, false
+end
+
+end

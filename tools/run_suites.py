@@ -117,7 +117,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-i386-interop", "bash tests/test_export_i386.sh && bash tests/test_i386_interop.sh", 0.7),
         Suite("test-i386-defogger", "bash tests/defogger/test_issue283.sh && python3 tests/defogger/test_sapphire_pe32.py", 1.0),
         Suite("test-i386-operands", "bash tests/defogger/test_issue283_address.sh && bash tests/defogger/test_issue283_flags.sh", 1.0),
-        Suite("test-defogger-windows", "bash tests/defogger/test_issue309.sh", 0.6),
+        Suite("test-defogger-windows", "bash tests/defogger/test_issue308.sh", 0.6),
         Suite("test-defogger-unified", "bash tests/defogger/test_unified_defogger.sh", 3.0),
         Suite("test-defogger-backtrace", "bash tests/defogger/test_issue300.sh", 1.0),
         Suite("test-defogger-memory", "bash tests/defogger/test_memory.sh", 0.3),

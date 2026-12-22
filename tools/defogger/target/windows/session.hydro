@@ -3,6 +3,7 @@
 module_version 1, 0, 0
 
 import "defogger/target/windows/process.asm" as proc
+import "defogger/target/windows/maps.asm" as mapinfo
 import "defogger/target/windows/service.asm" as service
 import "defogger/memory.asm" as memory
 import "defogger/wb/buf.asm" as wb
@@ -18,6 +19,7 @@ const ARG_OOM = 3
 const SNAPSHOT_RETRY_NS = 1000000000
 
 struct Session
+	pid: u32
 	handle: u64
 	limit: u64
 	output: wb.DynBuf
@@ -90,7 +92,7 @@ end
 
 // One maps-compatible line per region. A reserved region consumes address
 // space even though it consumes no committed pages. Guard pages are not read.
-function emit_region(out: *wb.DynBuf, r: *const proc.MemoryRegion, start: u64, stop: u64): bool
+function emit_region(out: *wb.DynBuf, r: *const proc.MemoryRegion, start: u64, stop: u64, ev: *const mapinfo.Evidence): bool
 	if not wb.db_ensure(out, 128) then return false end
 	wb.db_push_hex(out, start, 8)
 	wb.db_push_u8(out, 45 as u8)
@@ -100,17 +102,25 @@ function emit_region(out: *wb.DynBuf, r: *const proc.MemoryRegion, start: u64, s
 	if readable(r) and (r.protect & 0xcc) ~= 0 then wb.db_push_u8(out, 119 as u8) else wb.db_push_u8(out, 45 as u8) end
 	if r.state == win.MEM_COMMIT and (r.protect & 0xf0) ~= 0 then wb.db_push_u8(out, 120 as u8) else wb.db_push_u8(out, 45 as u8) end
 	wb.db_push_cstr(out, "p 00000000 00:00 0 " as *const u8)
-	if r.state == 0x10000 then wb.db_push_cstr(out, "[free]\n" as *const u8)
-	elseif r.state == win.MEM_RESERVE then wb.db_push_cstr(out, "[reserved]\n" as *const u8)
-	elseif r.kind == 0x1000000 then wb.db_push_cstr(out, "[image]\n" as *const u8)
-	elseif r.kind == 0x40000 then wb.db_push_cstr(out, "[mapped]\n" as *const u8)
-	else wb.db_push_cstr(out, "[private]\n" as *const u8) end
+	local label_ok, labeled = mapinfo.emit_label(ev, out, r)
+	if not label_ok then return false end
+	if not labeled then
+		if r.state == 0x10000 then wb.db_push_cstr(out, "[free]\n" as *const u8)
+		elseif r.state == win.MEM_RESERVE then wb.db_push_cstr(out, "[reserved]\n" as *const u8)
+		elseif r.kind == 0x1000000 then wb.db_push_cstr(out, "[image]\n" as *const u8)
+		elseif r.kind == 0x40000 then wb.db_push_cstr(out, "[mapped]\n" as *const u8)
+		else wb.db_push_cstr(out, "[private]\n" as *const u8) end
+	end
 	return true
 end
 
 function inspect_range(s: *Session, start: u64, stop: u64, maps: bool, snapshot: bool): u64
 	local at = start
 	local out = &s.output
+	local ev: mapinfo.Evidence
+	mapinfo.init(&ev)
+	defer mapinfo.free(&ev)
+	if maps then mapinfo.collect(&ev, s.handle, s.pid) end
 	wb.db_reset(out)
 	while at < stop do
 		if snapshot and service.cancel_requested() ~= 0 then return 3 end
@@ -124,7 +134,7 @@ function inspect_range(s: *Session, start: u64, stop: u64, maps: bool, snapshot:
 		local next = r.base + r.size
 		if next > stop then next = stop end
 		if maps then
-			if not emit_region(out, &r, at, next) then return 1 end
+			if not emit_region(out, &r, at, next, &ev) then return 1 end
 			if not snapshot and out.len >= 8192 and not flush(out) then return 1 end
 		else
 			if not readable(&r) then return failure("Region is not readable" as *const u8, 0) end
@@ -423,6 +433,7 @@ function memory_snapshot(w: *Words, force_interval: bool): u64
 	if proc.wow64(handle, &is32) == 0 then return failure("IsWow64Process" as *const u8, proc.last_error()) end
 	if is32 == 0 then return failure("Expected a 32-bit WOW64 process" as *const u8, 0) end
 	local s: Session
+	s.pid = pid as u32
 	s.handle = handle
 	s.limit = 0x100000000
 	if not wb.db_init(&s.output) then return 1 end
@@ -556,6 +567,7 @@ export function run(): u64
 	local ok, pid = number(&w)
 	if not ok or pid == 0 or pid > 0xffffffff then return usage() end
 	local s: Session
+	s.pid = pid as u32
 	s.handle = proc.attach(pid as u32)
 	if s.handle == 0 then return failure("OpenProcess" as *const u8, proc.last_error()) end
 	defer proc.detach(s.handle)

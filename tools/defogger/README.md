@@ -47,6 +47,13 @@ The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
 outer checksum file. After extraction, compare `(Get-FileHash .\defogger-windows.exe -Algorithm SHA256).Hash`
 with the hash in the extracted `SHA256SUMS`. No compiler or WSL is required.
 
+### Native Windows workbench
+
+`defogger-windows.exe` also runs the shared workbench and `serve --mcp`.
+Use `info`, `disas`, `context` and the other commands listed by `--help` on
+Windows paths. The Linux live engine, Unix terminal renderer and Milotic
+frontend are not part of this PE build.
+
 ### Read-only Windows attachment
 
 On x64 Windows, run the native observer against a 32-bit program you own:
@@ -63,10 +70,22 @@ commands, EOF and detach close the process handle. The observer requests query,
 read and synchronization rights. It does not change debug privileges, suspend
 threads, install breakpoints or modify the target. `maps` walks the low 4 GiB
 as `VirtualQueryEx` sees them, using ASCII `/proc/maps`-style rows with
-`[image]`, `[mapped]`, `[private]`, `[reserved]` or `[free]` labels. The
-mapping kind alone cannot distinguish a stack or a heap from other private
-storage. Memory can change while a command runs. Check the exit status before
-using streamed output; discard a partial result on read or query failure.
+`[image]`, `[mapped]`, `[private]`, `[reserved]` or `[free]` labels. When
+read-only OS evidence is available it also emits the target's 32-bit loader
+DLL path for unique image ranges, `[heap]` for registered PEB heap ranges, and
+`[stack]` for ranges inside a thread's TEB stack bounds via a read-only
+Toolhelp thread query. Unmatched or ambiguous images keep `[image]`, and
+unmatched private mappings keep `[private]`. Memory can change while a command
+runs. Check the exit status before using streamed output; discard a partial
+result on read or query failure.
+
+Build the native regression with `bash tests/defogger/test_issue297.sh DIR`,
+then run `test_issue297.ps1` from `DIR` on x64 Windows. It creates its own PE32
+child, verifies reads and rejected ranges, and checks the child still responds
+after detach. `bash tests/defogger/test_issue308.sh DIR` similarly builds the
+owned WOW64 maps fixture; `test_issue308.ps1` checks DLL paths, heap and worker
+stack labels, the honest `[private]` and `[image]` fallbacks, and continued
+execution after maps.
 
 The same executable can compare and capture memory metadata natively:
 
