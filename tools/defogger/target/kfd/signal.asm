@@ -4,12 +4,14 @@
 //   - Fatal synchronous signals: SIGSEGV(11), SIGBUS(7), SIGFPE(8), SIGILL(4), SIGABRT(6)
 // On signal delivery, runs the KFD finally-path (RESUME_QUEUES -> SET_WAVE_LAUNCH_MODE(NORMAL)
 // -> DBG_TRAP DISABLE -> close pipe/kfd fds) before exiting via exit_group(128 + signum).
-// For SIGPIPE during CPU attachment the live command loop finishes that exit.
+// The live command loop owns CPU cleanup for SIGINT, SIGHUP, SIGTERM and attached SIGPIPE.
 //
 // Zero libc, zero heap allocation, atomic re-entrancy guard, 100% offline testable via
 // kfd_sig_set_test_mode(1) + mock KfdOpsVtable.
 
 import "defogger/target/kfd/client.asm" as kfd
+import "defogger/api/types.asm" as kapi
+import "std/abi/linux.asm" as sys
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 
@@ -101,13 +103,7 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract take_cpu_signal
-        inputs    none
-        outputs   rax
-        clobbers  rcx, flags
-        stack_max 0
-        stack_net 0
-    end
+
 end
 
 region rodata, align=8
@@ -122,9 +118,7 @@ g_kfd_sig_sess:        qword 0
 g_kfd_sig_in_progress: dword 0
 g_kfd_sig_test_mode:   dword 0
 g_kfd_sig_last_signum: dword 0
-g_cpu_signal:          dword 0
 g_pipe_failed:         dword 0
-g_cpu_attached:        qword 0
 g_cpu_ctx:             qword 0
 g_pipe_quit:           qword 0
 end
@@ -157,14 +151,6 @@ if_arch x86_64
         mov edi, eax
         mov eax, SYS_KILL
         syscall
-        ret
-
-    // Atomically consume a pending CPU termination request. The handler never
-    // mutates ptrace state: normal control flow restores breakpoints and releases
-    // the target after the interrupted syscall has returned.
-    take_cpu_signal:
-        xor eax, eax
-        lock xchg eax, dword [rel g_cpu_signal]
         ret
 
     // kfd_sig_handler(signum=rdi)
@@ -200,12 +186,24 @@ if_arch x86_64
         .cpu_exit:
             // Publish only after all handler-local GPU work is complete. A
             // second signal may not erase the first request.
+            mov rdx, qword [rel g_cpu_ctx]
+            test rdx, rdx
+            jz .reentered
             xor eax, eax
-            lock cmpxchg dword [rel g_cpu_signal], ebx
-            mov rax, qword [rel g_cpu_ctx]
-            test rax, rax
-            jz .test_ret
-            mov esi, dword [rax]
+            lock cmpxchg dword [rdx + kapi.TargetCtx.host_signal], ebx
+            jne .test_ret
+            mov rax, qword [rel g_pipe_quit]
+            mov dword [rax], 1
+            // Wake the CLI even when the signal arrived between testing
+            // the quit flag and entering read. No new commands are accepted.
+            xor edi, edi
+            mov eax, sys.SYS_CLOSE
+            syscall
+            // Wake a seized target if wait4 has not been entered yet. All
+            // ledger mutation and detach still run on the normal exit path.
+            cmp dword [rdx + kapi.TargetCtx.attached], 0
+            je .test_ret
+            mov esi, dword [rdx + kapi.TargetCtx.pid]
             test esi, esi
             jz .test_ret
             mov edi, pt.PTRACE_INTERRUPT
@@ -214,10 +212,10 @@ if_arch x86_64
             call psys.ptrace
             jmp .test_ret
         .pipe:
-            mov rax, qword [rel g_cpu_attached]
+            mov rax, qword [rel g_cpu_ctx]
             test rax, rax
             jz .reentered
-            cmp dword [rax], 0
+            cmp dword [rax + kapi.TargetCtx.attached], 0
             je .reentered
             mov rax, qword [rel g_pipe_quit]
             mov dword [rax], 1
@@ -238,7 +236,6 @@ if_arch x86_64
             mov qword [rel g_kfd_sig_sess], rdi
             mov dword [rel g_kfd_sig_in_progress], 0
             mov dword [rel g_kfd_sig_last_signum], 0
-            mov dword [rel g_cpu_signal], 0
 
             // 1. Install alternate signal stack if provided
             test rsi, rsi
@@ -280,7 +277,7 @@ if_arch x86_64
             je .repeatable
             cmp edi, KFD_SIGPIPE
             jne .flags
-            cmp qword [rel g_cpu_attached], 0
+            cmp qword [rel g_cpu_ctx], 0
             je .flags
         .repeatable:
             mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK

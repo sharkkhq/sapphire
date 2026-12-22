@@ -208,13 +208,6 @@ if_arch x86_64
 		stack_max 384
 		stack_net 0
 	end
-	contract _parse_u64
-		inputs rdi, rsi
-		outputs rax, rdx
-		clobbers rax, rcx, rdx, r8, r9, flags
-		stack_max 0
-		stack_net 0
-	end
 	contract _print_u128
 		inputs rdi, rsi
 		outputs none
@@ -436,7 +429,7 @@ if_arch x86_64
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 48
+		stack_max kapi.PROFILE_EXIT_STACK
 		stack_net 0
 	end
 	contract session_end
@@ -450,7 +443,7 @@ if_arch x86_64
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 5872
+		stack_max kapi.PROFILE_STOP_STACK
 		stack_net 0
 	end
 	contract on_return
@@ -1015,86 +1008,6 @@ if_arch x86_64
 		pop r13
 		pop r12
 		pop rbx
-		ret
-
-		// Strict unsigned parser: rejects values that do not fit in 64 bits.
-	_parse_u64:
-		test rsi, rsi
-		jz .fail
-		xor eax, eax
-		xor r8d, r8d
-		cmp rsi, 2
-		jb .dec_lp
-		cmp byte [rdi], '0'
-		jne .dec_lp
-		movzx ecx, byte [rdi + 1]
-		cmp cl, 'x'
-		je .hex_check
-		cmp cl, 'X'
-		jne .dec_lp
-	.hex_check:
-		cmp rsi, 2
-		jbe .fail
-		mov r8d, 2
-	.hex_lp:
-		cmp r8, rsi
-		jae .ok
-		movzx ecx, byte [rdi + r8]
-		cmp cl, '0'
-		jb .fail
-		cmp cl, '9'
-		jbe .hex_dec
-		cmp cl, 'a'
-		jb .hex_up
-		cmp cl, 'f'
-		jbe .hex_lo
-		jmp .fail
-	.hex_up:
-		cmp cl, 'A'
-		jb .fail
-		cmp cl, 'F'
-		ja .fail
-		sub cl, 'A' - 10
-		jmp .hex_acc
-	.hex_lo:
-		sub cl, 'a' - 10
-		jmp .hex_acc
-	.hex_dec:
-		sub cl, '0'
-	.hex_acc:
-		mov r9, 1152921504606846975
-		cmp rax, r9
-		ja .fail
-		shl rax, 4
-		or rax, rcx
-		inc r8
-		jmp .hex_lp
-	.dec_lp:
-		cmp r8, rsi
-		jae .ok
-		movzx ecx, byte [rdi + r8]
-		cmp cl, '0'
-		jb .fail
-		cmp cl, '9'
-		ja .fail
-		sub cl, '0'
-		mov r9, 1844674407370955161
-		cmp rax, r9
-		ja .fail
-		jb .dec_mul
-		cmp rcx, 5
-		ja .fail
-	.dec_mul:
-		imul rax, rax, 10
-		add rax, rcx
-		inc r8
-		jmp .dec_lp
-	.ok:
-		mov edx, 1
-		ret
-	.fail:
-		xor eax, eax
-		xor edx, edx
 		ret
 
 	kind:
@@ -2653,7 +2566,7 @@ if_arch x86_64
 			jz .try_rule
 			lea rdi, [r14 + 4]
 			lea rsi, [r15 - 4]
-			call _parse_u64
+			call clip.parse_u64
 			test rdx, rdx
 			jz .bad_add
 			mov rcx, rax
@@ -2802,7 +2715,7 @@ if_arch x86_64
 			mov r12, rcx
 			mov rdi, rax
 			mov rsi, rdx
-			call _parse_u64
+			call clip.parse_u64
 			test rdx, rdx
 			jz .bad
 			mov r14, rax

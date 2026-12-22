@@ -8,7 +8,6 @@ import "defogger/core/compat32.asm" as c32
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/platform/linux/sys.asm" as psys
 import "defogger/target/linux/ptrace.asm" as ptc
-import "defogger/target/kfd/signal.asm" as kfdsig
 
 contract _stop
 	inputs rdi, rsi
@@ -53,11 +52,7 @@ _stop:
 		xor ecx, ecx
 		call psys.wait4
 		cmp rax, -sys.EINTR
-		jne .wait_done
-		cmp dword [kfdsig.g_cpu_signal], 0
-		jne .release
-		jmp .wait
-	.wait_done:
+		je .wait
 		test rax, rax
 		js .release
 		mov rax, -sys.ESRCH
@@ -179,7 +174,7 @@ attach:
 		call lfs.getdents64
 		cmp rax, -sys.EINTR
 		jne .read_done
-		cmp dword [kfdsig.g_cpu_signal], 0
+		cmp dword [rbx + kapi.TargetCtx.host_signal], 0
 		jne .close_error
 		jmp .read
 	.read_done:

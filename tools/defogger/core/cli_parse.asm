@@ -129,6 +129,9 @@ if_arch x86_64
     .h_dec:
         sub cl, '0'
     .h_acc:
+        mov rdx, rax
+        shr rdx, 60
+        jnz .fail
         shl rax, 4
         or rax, rcx
         inc r8
@@ -142,8 +145,15 @@ if_arch x86_64
         jb .fail
         cmp cl, '9'
         ja .fail
-        imul rax, rax, 10
         sub cl, '0'
+        mov rdx, 1844674407370955161 // UINT64_MAX / 10
+        cmp rax, rdx
+        ja .fail
+        jb .dec_acc
+        cmp ecx, 5
+        ja .fail
+    .dec_acc:
+        imul rax, rax, 10
         add rax, rcx
         inc r8
         jmp .dec_lp

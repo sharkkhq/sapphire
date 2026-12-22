@@ -194,6 +194,26 @@ def run_mode(work, debugger, fixture, main_addr, worker_addr, sig_name, mode):
             target_proc.wait()
 
 
+def test_prompt(work, debugger, fixture, main_addr, worker_addr, signum):
+    """An open, idle stdin must not prevent detaching at a stopped allocation site."""
+    output = work / f"prompt-{signum}.out"
+    with output.open('wb') as out, subprocess.Popen(
+            [debugger, 'live'], stdin=subprocess.PIPE, stdout=out, stderr=subprocess.STDOUT) as proc:
+        with subprocess.Popen([fixture, str(proc.pid)], stdout=subprocess.PIPE) as child:
+            try:
+                assert child.stdout.readline().startswith(b'READY ')
+                send(proc.stdin.fileno(), f'attach {child.pid}\nallocation add alloc 0x{main_addr:x}\n'
+                     f'allocation add free 0x{worker_addr:x}\nallocation start\n')
+                wait_for(lambda: 'allocation tracking started' in read_text(output), 5, 'probes not armed')
+                proc.send_signal(signum)
+                assert proc.wait(timeout=5) == 128 + signum, read_text(output)
+                assert child.wait(timeout=5) == 0
+                assert child.stdout.readline().strip() == b'DONE 400 400'
+            finally:
+                if proc.poll() is None: proc.kill()
+                if child.poll() is None: child.kill()
+
+
 def main():
     if sys.platform != "linux" or os.uname().machine != "x86_64":
         print("SKIP: Linux x86-64 ptrace signal test")
@@ -220,9 +240,10 @@ def main():
             ])
             os.chmod(debugger, 0o755)
         for sig_name in SIGNALS:
+            test_prompt(work, debugger, fixture, main_addr, worker_addr, SIGNALS[sig_name])
             run_mode(work, debugger, fixture, main_addr, worker_addr, sig_name, "launch")
             run_mode(work, debugger, fixture, main_addr, worker_addr, sig_name, "attach")
-    print("PASS: CPU signal cleanup restores owned breakpoints; launched children are reaped; attached targets continue")
+    print("PASS: CPU signal cleanup restores idle allocation probes and running tracepoints; launched children are reaped; attached targets continue")
 
 
 if __name__ == "__main__":

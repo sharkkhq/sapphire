@@ -105,7 +105,7 @@ contract _start
     inputs    none
     outputs   none
     clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
-    stack_max 6712
+    stack_max 6840
     stack_net 0
     noreturn
 end

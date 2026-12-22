@@ -344,8 +344,6 @@ mov qword [st.g_wave_ctx + wi.WaveInspectCtx.scratch_ptr], rax
 mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], 0
 lea rdi, [st.g_kfd_sess]
 lea rsi, [st.g_kfd_altstack]
-lea rax, [st.g_ctx + kapi.TargetCtx.attached]
-mov qword [kfdsig.g_cpu_attached], rax
 lea rax, [st.g_ctx]
 mov qword [kfdsig.g_cpu_ctx], rax
 lea rax, [st.g_quit_flag]
@@ -824,7 +822,6 @@ mov ebx, 1
 	lea rdi, [exec_line]
 	mov esi, dword [st.g_mcp_allow_gpu]
 	call mcp.run
-	call check_cpu_signal
 	jmp .exit_ok
 .not_mcp:
 	// If `-- <cmd> [args...]` launch mode was used, run it first
@@ -844,9 +841,6 @@ mov ebx, 1
 mov dword [st.g_batch_mode], 1
 xor ebx, ebx
 .batch_lp:
-	call check_cpu_signal
-	cmp dword [st.g_quit_flag], 0
-	jne .exit_ok
 	cmp ebx, dword [st.g_batch_cnt]
 	jae .exit_ok
 	cmp dword [st.g_quit_flag], 0
@@ -866,25 +860,24 @@ xor ebx, ebx
 	mov rdi, r15
 	mov rsi, rax
 	call exec_line
-	call check_cpu_signal
 .batch_next:
 	inc ebx
 	jmp .batch_lp
 
 // Stdin line-oriented REPL
 .repl_loop:
-	call check_cpu_signal
 	cmp dword [st.g_quit_flag], 0
 	jne .exit_ok
 	lea rdi, [st.g_line_buf]
 	mov esi, 4095
 	call read_stdin_line
+	cmp dword [st.g_quit_flag], 0
+	jne .exit_ok
 	test rdx, rdx
 	jz .exit_ok
 	lea rdi, [st.g_line_buf]
 	mov rsi, rax
 	call exec_line
-	call check_cpu_signal
 	jmp .repl_loop
 
 .exit_ok:
@@ -894,15 +887,16 @@ xor ebx, ebx
 	// Mandatory KFD cleanup on every normal exit path
 	lea rdi, [st.g_kfd_sess]
 	call kfdcli.detach
-	cmp dword [st.g_ctx + kapi.TargetCtx.cleanup_only], 0
-	jne .exit_retry
 	lea rdi, [st.g_ctx]
-	call ptc.detach_attached
-	jmp .exit_detach_result
-.exit_retry:
-	lea rdi, [st.g_ctx]
-	xor esi, esi
+	mov eax, dword [rdi + kapi.TargetCtx.host_signal]
+	test eax, eax
+	jz .normal_exit
+	add eax, 128
+	mov dword [st.g_exit_code], eax
 	call ptc.signal_cleanup
+	jmp .exit_detach_result
+.normal_exit:
+	call ptc.detach_attached
 .exit_detach_result:
 	test rax, rax
 	jns .exit_status
@@ -920,30 +914,6 @@ xor ebx, ebx
 	call linux.exit
 
 // ---- Helper: cli_prefix(str=rdi, prefix=rsi) -> rax=ptr after prefix or 0 ----
-contract check_cpu_signal
-	inputs    none
-	outputs   rax
-	clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-	stack_max 752
-	stack_net 0
-end
-check_cpu_signal:
-	frame save rbx, align 16
-		call kfdsig.take_cpu_signal
-		test eax, eax
-		jz .done
-		mov ebx, eax
-		lea rdi, [st.g_ctx]
-		mov esi, ebx
-		call ptc.signal_cleanup
-		add ebx, 128
-		mov dword [st.g_exit_code], ebx
-		mov dword [st.g_quit_flag], 1
-		mov eax, 1
-	.done:
-	end
-	ret
-
 contract cli_prefix
 	inputs    rdi, rsi
 	outputs   rax
@@ -1715,7 +1685,7 @@ s_cn_imports:  byte "imports", 0
 s_ca_imports:  byte "<module> [filter]", 0
 s_ch_imports:  byte "List PE module imported DLLs and functions (IAT VA, dll!func)", 0
 s_cn_alloc: byte "allocation", 0
-s_ca_alloc: byte "add|start|stop|report|reset|fail", 0
+s_ca_alloc: byte "add|min|start|stop|report|reset|fail", 0
 s_ch_alloc: byte "Track live allocations by caller and stop or log failures", 0
 s_cn_pe:       byte "pe", 0
 s_ca_pe:       byte "load <path> [base] | info <module> | demangle <name>", 0

@@ -64,7 +64,7 @@ if_arch x86_64
         inputs    none
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6528
+        stack_max 6656
         stack_net 0
     end
     contract _live_rec_stop

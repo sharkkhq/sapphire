@@ -145,6 +145,16 @@ scales with the number of observed calls and with the number of threads that
 must be stopped; use `allocation min` to exclude small allocations from a busy
 allocator.
 
+## Interrupts and terminal closure
+
+For a target attached by PID, Defogger handles SIGINT (Ctrl-C), SIGTERM and
+SIGHUP by leaving the command loop, stopping the target threads, restoring
+owned probes and detaching. The same process continues running. A program
+launched by Defogger is instead terminated and reaped. An interrupted
+session exits with 128 plus the signal number. These paths cannot run after
+SIGKILL, a power loss or an unrecoverable OS error. Use `allocation stop`
+and `detach` when performing an orderly shutdown.
+
 ## Lifetime and limits
 
 `allocation start` clears the previous counters and live set only after

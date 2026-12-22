@@ -147,8 +147,8 @@ cancellation, quoting, and errors.
 ### Linux allocation tracking
 
 On Linux x86-64, the [allocation tracker](../../docs/defogger/allocation.md)
-measures live bytes by caller in 32-bit and 64-bit x86 targets. Configure
-allocator and free endpoints after launch or attach, then use `allocation
+measures live bytes by caller in 32-bit and 64-bit x86 targets. Use `allocation min BYTES` to filter small requests. Configure
+`alloc`, `free`, `realloc` or `calloc` endpoints after launch or attach, then use `allocation
 start`, `allocation stop` and `allocation report`. `allocation fail stop|log`
 selects the response to allocation, reserve and commit failures.
 
