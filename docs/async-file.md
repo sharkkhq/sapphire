@@ -139,8 +139,8 @@ bash tests/test_std_os_async_file.sh
 ### Windows PE fixture
 
 ```bash
-./sapphire build --target win64_x64 tests/fixtures/async_file_win64.asm -o async_file_win64.exe
-powershell -NoProfile -File tests/fixtures/run_async_file_win64.ps1 -Exe .\async_file_win64.exe
+./sapphire build --target win64_x64 tests/windows/async_file_win64.asm -o async_file_win64.exe
+powershell -NoProfile -File tests/windows/run_async_file_win64.ps1 -Exe .\async_file_win64.exe
 ```
 
 The runner creates a temporary directory and a unique named pipe before

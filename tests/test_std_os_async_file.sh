@@ -1063,7 +1063,7 @@ else
 fi
 
 echo "=== 5. Win64 PE Fixture Build + Optional Live Windows Run ==="
-WIN_FIXTURE="$ROOT/tests/fixtures/async_file_win64.asm"
+WIN_FIXTURE="$ROOT/tests/windows/async_file_win64.asm"
 "$SAPPHIRE" check --target win64_x64,win64_a64 --contracts --lint --fmt --pin-safe "$WIN_FIXTURE" >/dev/null
 for tgt in win64_x64 win64_a64; do
 	"$SAPPHIRE" build --target "$tgt" "$WIN_FIXTURE" -o "$TMP/async_file_${tgt}.exe"

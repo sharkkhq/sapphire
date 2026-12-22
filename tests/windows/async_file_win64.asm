@@ -1,6 +1,6 @@
-// tests/fixtures/async_file_win64.asm — Native Win64 PE fixture for std/os/async_file.asm (#292)
-// Build (win64_x64): ./sapphire build --target win64_x64 tests/fixtures/async_file_win64.asm -o async_file_win64.exe
-// Build (win64_a64): ./sapphire build --target win64_a64 tests/fixtures/async_file_win64.asm -o async_file_win64_a64.exe
+// tests/windows/async_file_win64.asm — Native Win64 PE fixture for std/os/async_file.asm (#292)
+// Build (win64_x64): ./sapphire build --target win64_x64 tests/windows/async_file_win64.asm -o async_file_win64.exe
+// Build (win64_a64): ./sapphire build --target win64_a64 tests/windows/async_file_win64.asm -o async_file_win64_a64.exe
 // Run: async_file_win64.exe --src C:\temp\af_src.bin --dst C:\temp\af_dst.bin --copy C:\temp\af_copy.bin
 //      [--pipe \\.\pipe\sapphire_async_292]   (server supplied by run_async_file_win64.ps1)
 // Exit code 0 prints ASYNC_FILE_WIN64_OK; non-zero codes identify the failed check.
