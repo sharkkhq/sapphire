@@ -884,6 +884,8 @@ check_plt() {
 }
 check_plt "$TMP/plt.asm"
 check_has "$TMP/plt.out" '1 proven, 0 violated, 0 unproven, 0 findings'
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/plt.asm" >"$TMP/plt.fmt"
+check_has "$TMP/plt.fmt" '0 findings'
 for edit in 's/plt(consume)/plt(consume + 4)/' '/stack_args 12/d' '/contract consume/,/^end/d'; do
 	sed "$edit" "$TMP/plt.asm" >"$TMP/unknown.asm"
 	if check_plt "$TMP/unknown.asm"; then echo 'FAIL: unbound PLT effects accepted'; exit 1; fi

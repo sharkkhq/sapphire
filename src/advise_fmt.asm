@@ -832,7 +832,7 @@ format_source:
 			// Classify line & compute target_tabs
 			addr_stack @a2, frame.linfo
 
-			// Check if top of block stack is BLK_DECL (struct/enum/contract/callback/dll_import)
+			// Check if top of block stack is BLK_DECL (struct/enum/contract/dll_import)
 			t0 = 0
 			t1 = mem64[stack + frame.blk_top]
 			if t1 >s 0 then
@@ -1194,7 +1194,7 @@ format_source:
 				goto .fs_push_blk_emit
 			end
 
-			// 11. Opener: `struct`, `enum`, `contract`, `callback`, `dll_import` (BLK_DECL)
+			// 11. `callback` is a contract clause and has no matching `end`.
 			addr_stack @a2, frame.linfo
 			a0 = mem64[a2 + LI_FIRST_PTR]
 			a1 = mem64[a2 + LI_FIRST_LEN]
@@ -1690,7 +1690,6 @@ kw_elseif_const: byte "elseif_const", 0
 kw_struct:       byte "struct", 0
 kw_enum:         byte "enum", 0
 kw_contract:     byte "contract", 0
-kw_callback:     byte "callback", 0
 kw_dll_import:   byte "dll_import", 0
 kw_frame:        byte "frame", 0
 kw_repeat:       byte "repeat", 0
@@ -1703,7 +1702,7 @@ align 8
 tbl_mid_kw:
 	qword kw_elseif - tbl_mid_kw, kw_elseif_arch - tbl_mid_kw, kw_elseif_abi - tbl_mid_kw, kw_elseif_gpu - tbl_mid_kw, kw_elseif_const - tbl_mid_kw, 0
 tbl_decl_kw:
-	qword kw_struct - tbl_decl_kw, kw_enum - tbl_decl_kw, kw_contract - tbl_decl_kw, kw_callback - tbl_decl_kw, kw_dll_import - tbl_decl_kw, 0
+	qword kw_struct - tbl_decl_kw, kw_enum - tbl_decl_kw, kw_contract - tbl_decl_kw, kw_dll_import - tbl_decl_kw, 0
 tbl_open_kw:
 	qword kw_frame - tbl_open_kw, kw_repeat - tbl_open_kw, kw_if_arch - tbl_open_kw, kw_if_abi - tbl_open_kw, kw_if_gpu - tbl_open_kw, kw_if_const - tbl_open_kw, 0
 
