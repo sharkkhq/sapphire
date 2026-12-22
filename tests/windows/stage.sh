@@ -7,7 +7,7 @@ mkdir -p "$out"
 export SAPPHIRE_WINDOWS_STAGE="$(cd "$out" && pwd)"
 bash tests/test_i386_interop.sh
 bash tests/defogger/test_issue297.sh "$out/observer"
-"${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/fixtures/win64_net_bind.asm -o "$out/net-bind.exe"
+"${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/net_bind.asm -o "$out/net-bind.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/fixtures/async_file_win64.asm -o "$out/async-file.exe"
 cp tests/fixtures/run_async_file_win64.ps1 "$out/"
 cp tests/windows/run.ps1 "$out/"
