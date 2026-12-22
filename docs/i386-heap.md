@@ -71,49 +71,17 @@ on failure `out_key` is left untouched. `stable_pop`/`stable_peek` also leave
 non-null outputs untouched on failure.
 
 ```c
-typedef unsigned int u32;
-typedef unsigned long long u64;
+// Generate heap.h with --header heap.h on the export command below.
+#include "heap.h"
 
-typedef struct HeapEntry {
-    u64 key;   /* +0  */
-    u32 id;    /* +8  */
-    u32 _pad;  /* +12 reserved scratch; may change on rejected heapify */
-} HeapEntry;   /* sizeof == 16 */
-
-typedef struct StableIndexedHeap {
-    HeapEntry *entries; /* +0  */
-    u32 *pos_map;       /* +4  */
-    u32 cap;            /* +8  */
-    u32 len;            /* +12 */
-    u32 pos_cap;        /* +16 */
-    u32 _pad;           /* +20 */
-    u64 *order;         /* +24 */
-    u32 _reserved;      /* +28 keeps next_seq at +32 on both targets */
-    u64 next_seq;       /* +32 */
-} StableIndexedHeap;    /* sizeof == 40 */
-
-typedef struct StableHeapConfig {
-    HeapEntry *entries; /* +0  */
-    u32 *pos_map;       /* +4  */
-    u64 *order;         /* +8  */
-    u32 cap;            /* +12 */
-    u32 _pad;           /* +16 */
-} StableHeapConfig;     /* sizeof == 20 */
-
-int      stable_init(StableIndexedHeap *h, const StableHeapConfig *cfg);
-int      stable_push(StableIndexedHeap *h, u64 key, u32 id);
-int      stable_push_tie(StableIndexedHeap *h, u64 key, u32 id, u64 tie);
-int      stable_pop(StableIndexedHeap *h, u64 *out_key, u32 *out_id);
-int      stable_peek(const StableIndexedHeap *h, u64 *out_key, u32 *out_id);
-int      stable_decrease_key(StableIndexedHeap *h, u32 id, u64 new_key);
-int      stable_increase_key(StableIndexedHeap *h, u32 id, u64 new_key);
-int      stable_remove(StableIndexedHeap *h, u32 id, u64 *out_key);
-int      stable_heapify(StableIndexedHeap *h);
-void     stable_clear(StableIndexedHeap *h);
-u32      stable_len(const StableIndexedHeap *h);
+// Example: lower a priority and remove an entry by ID.
+bool edit(StableIndexedHeap *queue, uint32_t id, uint64_t *key) {
+    if (!stable_decrease_key(queue, id, 12)) return false;
+    return stable_remove(queue, id, key);
+}
 ```
 
-All boolean results are `int` `0`/`1` in `eax`. `u64` value arguments are passed
+The generated C header uses `bool`; the implementation returns `0` or `1` in `eax`. `u64` value arguments are passed
 as two 32-bit stack words (low word at the lower address); GCC/Clang i686 SysV
 and i686 Windows MSVC place them at those offsets for these prototypes. Both
 targets preserve `ebx`, `ebp`, `edi`, and `esi`; `eax`, `ecx`, `edx` are volatile.
@@ -198,7 +166,7 @@ at link time. `GetProcAddress` finds the plain exported names.
 
 ```sh
 # Linux i386 PIC ELF shared object (no relocations; loaded with dlopen)
-./sapphire export -t sysv_x86 \
+./sapphire export -t sysv_x86 --header heap.h \
   "std/i386/heap.asm::stable_init,stable_push,stable_push_tie,stable_pop,stable_peek,stable_decrease_key,stable_increase_key,stable_remove,stable_heapify,stable_clear,stable_len" \
   -o heap_linux.o
 gcc -m32 -shared -nostdlib -Wl,-z,text,-z,defs heap_linux.o -o libi386heap.so

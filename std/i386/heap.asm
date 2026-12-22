@@ -3,15 +3,15 @@
 // code for sysv_x86 (Linux i386 PIC ELF) and win32_x86 (Windows COFF cdecl DLLs).
 //
 // Public C-ABI shapes (see docs/i386-heap.md):
-//   int      stable_init(StableIndexedHeap *h, const StableHeapConfig *cfg)
-//   int      stable_push(StableIndexedHeap *h, uint64_t key, uint32_t id)
-//   int      stable_push_tie(StableIndexedHeap *h, uint64_t key, uint32_t id, uint64_t tie)
-//   int      stable_pop(StableIndexedHeap *h, uint64_t *out_key, uint32_t *out_id)
-//   int      stable_peek(const StableIndexedHeap *h, uint64_t *out_key, uint32_t *out_id)
-//   int      stable_decrease_key(StableIndexedHeap *h, uint32_t id, uint64_t new_key)
-//   int      stable_increase_key(StableIndexedHeap *h, uint32_t id, uint64_t new_key)
-//   int      stable_remove(StableIndexedHeap *h, uint32_t id, uint64_t *out_key)
-//   int      stable_heapify(StableIndexedHeap *h)
+//   bool     stable_init(StableIndexedHeap *h, const StableHeapConfig *cfg)
+//   bool     stable_push(StableIndexedHeap *h, uint64_t key, uint32_t id)
+//   bool     stable_push_tie(StableIndexedHeap *h, uint64_t key, uint32_t id, uint64_t tie)
+//   bool     stable_pop(StableIndexedHeap *h, uint64_t *out_key, uint32_t *out_id)
+//   bool     stable_peek(const StableIndexedHeap *h, uint64_t *out_key, uint32_t *out_id)
+//   bool     stable_decrease_key(StableIndexedHeap *h, uint32_t id, uint64_t new_key)
+//   bool     stable_increase_key(StableIndexedHeap *h, uint32_t id, uint64_t new_key)
+//   bool     stable_remove(StableIndexedHeap *h, uint32_t id, uint64_t *out_key)
+//   bool     stable_heapify(StableIndexedHeap *h)
 //   void     stable_clear(StableIndexedHeap *h)
 //   uint32_t stable_len(const StableIndexedHeap *h)
 //

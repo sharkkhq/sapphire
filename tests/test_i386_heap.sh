@@ -72,7 +72,7 @@ else
 fi
 
 echo "=== 3. sysv_x86 PIC ELF32 library and runtime differential C caller ==="
-"$SAPPHIRE" export -t sysv_x86 "std/i386/heap.asm::$SYMS" -o "$TMP/heap_linux.o"
+"$SAPPHIRE" export -t sysv_x86 --header "$TMP/heap.h" "std/i386/heap.asm::$SYMS" -o "$TMP/heap_linux.o"
 if readelf -rW "$TMP/heap_linux.o" | grep -q 'R_386'; then
 	fail "sysv_x86 object contains relocations (not PIC-clean)"
 else
@@ -90,7 +90,7 @@ else
 fi
 
 if printf '#include <dlfcn.h>\nint main(void){return 0;}\n' | gcc -m32 -x c - -ldl -o "$TMP/probe32" 2>/dev/null && "$TMP/probe32"; then
-	gcc -m32 -std=c99 -O2 -Wall -Wextra -Itests/fixtures/i386/heap \
+	gcc -m32 -std=c99 -O2 -Wall -Wextra -I"$TMP" \
 		tests/fixtures/i386/heap/differential.c -ldl -o "$TMP/heap_linux_test"
 	(cd "$TMP" && ./heap_linux_test ./libi386heap.so)
 	pass "Linux i386 dlopen differential model (deterministic + 700 random steps)"
@@ -107,7 +107,7 @@ if ! command -v lld-link >/dev/null 2>&1 || ! command -v llvm-dlltool >/dev/null
 	|| ! command -v clang >/dev/null 2>&1 || ! command -v llvm-readobj >/dev/null 2>&1; then
 	echo "  [SKIP] Windows cross-tools unavailable (lld-link/llvm-dlltool/clang/llvm-readobj)"
 else
-	"$SAPPHIRE" export -t win32_x86 --def "$TMP/i386heap.def" \
+	"$SAPPHIRE" export -t win32_x86 --header "$TMP/heap.h" --def "$TMP/i386heap.def" \
 		"std/i386/heap.asm::$SYMS" -o "$TMP/heap_win.obj"
 	if lld-link /dll /machine:x86 /noentry /def:"$TMP/i386heap.def" \
 		/out:"$TMP/i386heap.dll" "$TMP/heap_win.obj"; then
@@ -128,7 +128,7 @@ else
 	printf 'LIBRARY KERNEL32.dll\nEXPORTS\nLoadLibraryA@4\nGetProcAddress@8\nExitProcess@4\n' > "$TMP/kernel32.def"
 	llvm-dlltool -k -m i386 -d "$TMP/kernel32.def" -l "$TMP/kernel32.lib"
 	clang --target=i686-pc-windows-msvc -std=c99 -ffreestanding -fno-builtin -O2 \
-		-Itests/fixtures/i386/heap -c tests/fixtures/i386/heap/differential.c \
+		-I"$TMP" -c tests/fixtures/i386/heap/differential.c \
 		-o "$TMP/heap_win_test.obj"
 	lld-link /entry:start /subsystem:console /nodefaultlib /machine:x86 \
 		/out:"$TMP/heap_test.exe" "$TMP/heap_win_test.obj" "$TMP/kernel32.lib"

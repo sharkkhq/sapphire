@@ -2,7 +2,9 @@
  * Runtime C caller + reference model for std/i386/heap.asm.
  * Compiled for Linux i386 (dlopen) and Win32 PE (LoadLibraryA/GetProcAddress).
  */
-#include "heap.h"
+#include "heap.h"  /* generated for this target by sapphire export */
+typedef uint32_t u32;
+typedef uint64_t u64;
 
 #ifdef _WIN32
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *name);
@@ -29,17 +31,17 @@ void *memcpy(void *dst, const void *src, unsigned count) {
 #define CAP 16
 
 typedef struct Api {
-	stable_init_fn stable_init;
-	stable_push_fn stable_push;
-	stable_push_tie_fn stable_push_tie;
-	stable_pop_fn stable_pop;
-	stable_peek_fn stable_peek;
-	stable_decrease_key_fn stable_decrease_key;
-	stable_increase_key_fn stable_increase_key;
-	stable_remove_fn stable_remove;
-	stable_heapify_fn stable_heapify;
-	stable_clear_fn stable_clear;
-	stable_len_fn stable_len;
+	__typeof__(&stable_init) stable_init;
+	__typeof__(&stable_push) stable_push;
+	__typeof__(&stable_push_tie) stable_push_tie;
+	__typeof__(&stable_pop) stable_pop;
+	__typeof__(&stable_peek) stable_peek;
+	__typeof__(&stable_decrease_key) stable_decrease_key;
+	__typeof__(&stable_increase_key) stable_increase_key;
+	__typeof__(&stable_remove) stable_remove;
+	__typeof__(&stable_heapify) stable_heapify;
+	__typeof__(&stable_clear) stable_clear;
+	__typeof__(&stable_len) stable_len;
 } Api;
 
 static Api api;
@@ -60,19 +62,19 @@ static void zero_bytes(void *dst, unsigned count) {
 static int load_api(const char *path) {
 	void *module = LOAD_LIBRARY(path);
 	if (!module) return 0;
-	api.stable_init = (stable_init_fn)LOAD_SYMBOL(module, "stable_init");
-	api.stable_push = (stable_push_fn)LOAD_SYMBOL(module, "stable_push");
-	api.stable_push_tie = (stable_push_tie_fn)LOAD_SYMBOL(module, "stable_push_tie");
-	api.stable_pop = (stable_pop_fn)LOAD_SYMBOL(module, "stable_pop");
-	api.stable_peek = (stable_peek_fn)LOAD_SYMBOL(module, "stable_peek");
+	api.stable_init = (__typeof__(&stable_init))LOAD_SYMBOL(module, "stable_init");
+	api.stable_push = (__typeof__(&stable_push))LOAD_SYMBOL(module, "stable_push");
+	api.stable_push_tie = (__typeof__(&stable_push_tie))LOAD_SYMBOL(module, "stable_push_tie");
+	api.stable_pop = (__typeof__(&stable_pop))LOAD_SYMBOL(module, "stable_pop");
+	api.stable_peek = (__typeof__(&stable_peek))LOAD_SYMBOL(module, "stable_peek");
 	api.stable_decrease_key =
-		(stable_decrease_key_fn)LOAD_SYMBOL(module, "stable_decrease_key");
+		(__typeof__(&stable_decrease_key))LOAD_SYMBOL(module, "stable_decrease_key");
 	api.stable_increase_key =
-		(stable_increase_key_fn)LOAD_SYMBOL(module, "stable_increase_key");
-	api.stable_remove = (stable_remove_fn)LOAD_SYMBOL(module, "stable_remove");
-	api.stable_heapify = (stable_heapify_fn)LOAD_SYMBOL(module, "stable_heapify");
-	api.stable_clear = (stable_clear_fn)LOAD_SYMBOL(module, "stable_clear");
-	api.stable_len = (stable_len_fn)LOAD_SYMBOL(module, "stable_len");
+		(__typeof__(&stable_increase_key))LOAD_SYMBOL(module, "stable_increase_key");
+	api.stable_remove = (__typeof__(&stable_remove))LOAD_SYMBOL(module, "stable_remove");
+	api.stable_heapify = (__typeof__(&stable_heapify))LOAD_SYMBOL(module, "stable_heapify");
+	api.stable_clear = (__typeof__(&stable_clear))LOAD_SYMBOL(module, "stable_clear");
+	api.stable_len = (__typeof__(&stable_len))LOAD_SYMBOL(module, "stable_len");
 	if (!api.stable_init || !api.stable_push || !api.stable_push_tie ||
 		!api.stable_pop || !api.stable_peek || !api.stable_decrease_key ||
 		!api.stable_increase_key || !api.stable_remove || !api.stable_heapify ||
