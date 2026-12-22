@@ -783,6 +783,8 @@ function _parse_pe(img: *BinaryImage): bool
 		if (chrs & 0x40000000) ~= 0 then perms = perms | PERM_R end
 		if (chrs & 0x80000000) ~= 0 then perms = perms | PERM_W end
 		if (chrs & 0x20000000) ~= 0 then perms = perms | PERM_X end
+		// FileAlignment padding after VirtualSize is outside the mapped code.
+		if vsz ~= 0 and rsz > vsz then rsz = vsz end
 		img_add_section(img, img.image_base + rva, rptr, rsz, vsz, (perms as u64) | ((noff as u64) << 32))
 		si = si + 1
 	end

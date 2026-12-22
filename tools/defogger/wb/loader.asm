@@ -4397,21 +4397,21 @@ _parse_elf64:
 // @hydro-local _parse_pe ddir_off u64 loader.hydro 744 0 0 88 8 2
 // @hydro-local _parse_pe nrva_off u64 loader.hydro 745 0 0 96 8 2
 // @hydro-local _parse_pe sec_off u64 loader.hydro 767 0 0 104 8 2
-// @hydro-local _parse_pe si u64 loader.hydro 768 1 4 0 8 6
+// @hydro-local _parse_pe si u64 loader.hydro 768 0 0 112 8 2
 // @hydro-local _parse_pe so u64 loader.hydro 770 1 2 0 8 6
 // @hydro-local _parse_pe nlen u64 loader.hydro 772 1 0 0 8 6
-// @hydro-local _parse_pe noff u32 loader.hydro 776 0 0 112 4 2
-// @hydro-local _parse_pe vsz u64 loader.hydro 777 0 0 120 8 2
+// @hydro-local _parse_pe noff u32 loader.hydro 776 0 0 120 4 2
+// @hydro-local _parse_pe vsz u64 loader.hydro 777 1 4 0 8 6
 // @hydro-local _parse_pe rva u64 loader.hydro 778 0 0 128 8 2
 // @hydro-local _parse_pe rsz u64 loader.hydro 779 0 0 136 8 2
 // @hydro-local _parse_pe rptr u64 loader.hydro 780 0 0 144 8 2
 // @hydro-local _parse_pe chrs u32 loader.hydro 781 1 2 0 4 6
 // @hydro-local _parse_pe perms u32 loader.hydro 782 1 0 0 4 6
-// @hydro-local _parse_pe nrva u64 loader.hydro 791 1 0 0 8 6
-// @hydro-local _parse_pe exp_rva u64 loader.hydro 793 1 0 0 8 6
-// @hydro-local _parse_pe exp_sz u64 loader.hydro 794 1 2 0 8 6
-// @hydro-local _parse_pe imp_rva u64 loader.hydro 795 1 4 0 8 6
-// @hydro-local _parse_pe imp_sz u64 loader.hydro 796 1 1 0 8 6
+// @hydro-local _parse_pe nrva u64 loader.hydro 793 1 0 0 8 6
+// @hydro-local _parse_pe exp_rva u64 loader.hydro 795 1 0 0 8 6
+// @hydro-local _parse_pe exp_sz u64 loader.hydro 796 1 2 0 8 6
+// @hydro-local _parse_pe imp_rva u64 loader.hydro 797 1 4 0 8 6
+// @hydro-local _parse_pe imp_sz u64 loader.hydro 798 1 1 0 8 6
 // @loc loader.hydro:725
 align 4
 _parse_pe:
@@ -4420,7 +4420,7 @@ _parse_pe:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l2: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l2: u64, l5: u64, l6: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l19: u64, l20: u64, l21: u64), outargs 48, align 16
 			r_s3 := a0
 			// @loc loader.hydro:726
 			t0 = mem64[r_s3]
@@ -4654,15 +4654,17 @@ _parse_pe:
 			t0 += t1
 			mem64[stack + frame.l13] = t0
 			// @loc loader.hydro:768
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l14] = t0
 			// @loc loader.hydro:769
 			.L139:
-			t0 = mem64[stack + frame.l5]
-			if r_s4 >=u t0 then
+			t0 = mem64[stack + frame.l14]
+			t1 = mem64[stack + frame.l5]
+			if t0 >=u t1 then
 				goto .L140
 			end
 			// @loc loader.hydro:770
-			t0 := r_s4
+			t0 = mem64[stack + frame.l14]
 			t1 = 40
 			t0 *= t1
 			t1 := t0
@@ -4712,7 +4714,7 @@ _parse_pe:
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
-			mem64[stack + frame.l18] = t0
+			r_s4 := t0
 			// @loc loader.hydro:778
 			a0 := r_s1
 			t0 := r_s2
@@ -4776,7 +4778,18 @@ _parse_pe:
 				t0:32 |= t1:32
 				r_s0 := t0
 			end
-			// @loc loader.hydro:786
+			// @loc loader.hydro:787
+			if r_s4 == 0 then
+				goto .L143
+			end
+			t0 = mem64[stack + frame.l20]
+			if t0 <=u r_s4 then
+				goto .L143
+			end
+			t0 := r_s4
+			mem64[stack + frame.l20] = t0
+			.L143:
+			// @loc loader.hydro:788
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s3 + 40]
@@ -4787,7 +4800,7 @@ _parse_pe:
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l20]
 			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l18]
+			t0 := r_s4
 			mem64[stack + frame.e4] = t0
 			t0 := r_s0
 			mem64[stack + frame.e5] = t0
@@ -4816,36 +4829,36 @@ _parse_pe:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			// @loc loader.hydro:787
-			t0 := r_s4
+			// @loc loader.hydro:789
+			t0 = mem64[stack + frame.l14]
 			t0 += 1
-			r_s4 := t0
+			mem64[stack + frame.l14] = t0
 			goto .L139
 			.L140:
-			// @loc loader.hydro:791
+			// @loc loader.hydro:793
 			a0 := r_s1
 			a1 = mem64[stack + frame.l12]
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:792
+			// @loc loader.hydro:794
 			if r_s0 <=u 0 then
-				goto .L143
+				goto .L144
 			end
 			t0 = mem64[stack + frame.l11]
 			t0 += 16
 			t1 = mem64[stack + frame.l2]
 			if t0 >u t1 then
-				goto .L143
+				goto .L144
 			end
-			// @loc loader.hydro:793
+			// @loc loader.hydro:795
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:794
+			// @loc loader.hydro:796
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			t0 += 4
@@ -4853,7 +4866,7 @@ _parse_pe:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc loader.hydro:795
+			// @loc loader.hydro:797
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			t0 += 8
@@ -4861,7 +4874,7 @@ _parse_pe:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s4 := t0
-			// @loc loader.hydro:796
+			// @loc loader.hydro:798
 			a0 := r_s1
 			t0 = mem64[stack + frame.l11]
 			t0 += 12
@@ -4869,59 +4882,59 @@ _parse_pe:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc loader.hydro:797
+			// @loc loader.hydro:799
 			a0 := r_s3
 			a1 := r_s0
 			a2 := r_s2
 			invoke _pe_parse_exports
-			// @loc loader.hydro:798
+			// @loc loader.hydro:800
 			a0 := r_s3
 			a1 := r_s4
 			a2 := r_s1
 			invoke _pe_parse_imports
-			.L143:
-			// @loc loader.hydro:800
+			.L144:
+			// @loc loader.hydro:802
 			r0 = 1
 			.L132:
 		end
 		ret
 	end
 
-// @hydro-local _parse_macho64 img *BinaryImage loader.hydro 804 1 4 0 8 7
-// @hydro-local _parse_macho64 raw const*u8 loader.hydro 805 1 1 0 8 6
-// @hydro-local _parse_macho64 rlen u64 loader.hydro 806 0 0 48 8 2
-// @hydro-local _parse_macho64 cputype u32 loader.hydro 808 1 0 0 4 6
-// @hydro-local _parse_macho64 ncmds u64 loader.hydro 809 0 0 56 8 2
-// @hydro-local _parse_macho64 cur u64 loader.hydro 819 1 3 0 8 6
-// @hydro-local _parse_macho64 ci u64 loader.hydro 820 0 0 64 8 2
-// @hydro-local _parse_macho64 cmd u32 loader.hydro 822 0 0 72 4 2
-// @hydro-local _parse_macho64 csz u64 loader.hydro 823 0 0 80 8 2
-// @hydro-local _parse_macho64 vmaddr u64 loader.hydro 826 1 2 0 8 6
-// @hydro-local _parse_macho64 vmsize u64 loader.hydro 827 0 0 88 8 2
-// @hydro-local _parse_macho64 foff u64 loader.hydro 828 0 0 96 8 2
-// @hydro-local _parse_macho64 fsz u64 loader.hydro 829 0 0 104 8 2
-// @hydro-local _parse_macho64 initp u32 loader.hydro 830 0 0 112 4 2
-// @hydro-local _parse_macho64 nsects u64 loader.hydro 831 0 0 120 8 2
-// @hydro-local _parse_macho64 nlen u64 loader.hydro 836 1 0 0 8 6
-// @hydro-local _parse_macho64 noff u32 loader.hydro 838 1 0 0 4 6
-// @hydro-local _parse_macho64 si u64 loader.hydro 841 0 0 128 8 2
-// @hydro-local _parse_macho64 so u64 loader.hydro 843 1 2 0 8 6
-// @hydro-local _parse_macho64 nlen u64 loader.hydro 845 1 0 0 8 6
-// @hydro-local _parse_macho64 noff u32 loader.hydro 847 0 0 136 4 2
-// @hydro-local _parse_macho64 sva u64 loader.hydro 848 0 0 144 8 2
-// @hydro-local _parse_macho64 ssz u64 loader.hydro 849 1 0 0 8 6
-// @hydro-local _parse_macho64 sfo u64 loader.hydro 850 1 2 0 8 6
-// @hydro-local _parse_macho64 eoff u64 loader.hydro 856 1 0 0 8 6
-// @hydro-local _parse_macho64 symoff u64 loader.hydro 859 0 0 152 8 2
-// @hydro-local _parse_macho64 nsyms u64 loader.hydro 860 0 0 160 8 2
-// @hydro-local _parse_macho64 stroff u64 loader.hydro 861 0 0 168 8 2
-// @hydro-local _parse_macho64 strsz u64 loader.hydro 862 0 0 176 8 2
-// @hydro-local _parse_macho64 k u64 loader.hydro 863 1 2 0 8 6
-// @hydro-local _parse_macho64 eo u64 loader.hydro 865 0 0 184 8 2
-// @hydro-local _parse_macho64 n_strx u64 loader.hydro 867 1 0 0 8 6
-// @hydro-local _parse_macho64 n_val u64 loader.hydro 868 0 0 192 8 2
-// @hydro-local _parse_macho64 noff u32 loader.hydro 870 1 0 0 4 6
-// @loc loader.hydro:804
+// @hydro-local _parse_macho64 img *BinaryImage loader.hydro 806 1 4 0 8 7
+// @hydro-local _parse_macho64 raw const*u8 loader.hydro 807 1 1 0 8 6
+// @hydro-local _parse_macho64 rlen u64 loader.hydro 808 0 0 48 8 2
+// @hydro-local _parse_macho64 cputype u32 loader.hydro 810 1 0 0 4 6
+// @hydro-local _parse_macho64 ncmds u64 loader.hydro 811 0 0 56 8 2
+// @hydro-local _parse_macho64 cur u64 loader.hydro 821 1 3 0 8 6
+// @hydro-local _parse_macho64 ci u64 loader.hydro 822 0 0 64 8 2
+// @hydro-local _parse_macho64 cmd u32 loader.hydro 824 0 0 72 4 2
+// @hydro-local _parse_macho64 csz u64 loader.hydro 825 0 0 80 8 2
+// @hydro-local _parse_macho64 vmaddr u64 loader.hydro 828 1 2 0 8 6
+// @hydro-local _parse_macho64 vmsize u64 loader.hydro 829 0 0 88 8 2
+// @hydro-local _parse_macho64 foff u64 loader.hydro 830 0 0 96 8 2
+// @hydro-local _parse_macho64 fsz u64 loader.hydro 831 0 0 104 8 2
+// @hydro-local _parse_macho64 initp u32 loader.hydro 832 0 0 112 4 2
+// @hydro-local _parse_macho64 nsects u64 loader.hydro 833 0 0 120 8 2
+// @hydro-local _parse_macho64 nlen u64 loader.hydro 838 1 0 0 8 6
+// @hydro-local _parse_macho64 noff u32 loader.hydro 840 1 0 0 4 6
+// @hydro-local _parse_macho64 si u64 loader.hydro 843 0 0 128 8 2
+// @hydro-local _parse_macho64 so u64 loader.hydro 845 1 2 0 8 6
+// @hydro-local _parse_macho64 nlen u64 loader.hydro 847 1 0 0 8 6
+// @hydro-local _parse_macho64 noff u32 loader.hydro 849 0 0 136 4 2
+// @hydro-local _parse_macho64 sva u64 loader.hydro 850 0 0 144 8 2
+// @hydro-local _parse_macho64 ssz u64 loader.hydro 851 1 0 0 8 6
+// @hydro-local _parse_macho64 sfo u64 loader.hydro 852 1 2 0 8 6
+// @hydro-local _parse_macho64 eoff u64 loader.hydro 858 1 0 0 8 6
+// @hydro-local _parse_macho64 symoff u64 loader.hydro 861 0 0 152 8 2
+// @hydro-local _parse_macho64 nsyms u64 loader.hydro 862 0 0 160 8 2
+// @hydro-local _parse_macho64 stroff u64 loader.hydro 863 0 0 168 8 2
+// @hydro-local _parse_macho64 strsz u64 loader.hydro 864 0 0 176 8 2
+// @hydro-local _parse_macho64 k u64 loader.hydro 865 1 2 0 8 6
+// @hydro-local _parse_macho64 eo u64 loader.hydro 867 0 0 184 8 2
+// @hydro-local _parse_macho64 n_strx u64 loader.hydro 869 1 0 0 8 6
+// @hydro-local _parse_macho64 n_val u64 loader.hydro 870 0 0 192 8 2
+// @hydro-local _parse_macho64 noff u32 loader.hydro 872 1 0 0 4 6
+// @loc loader.hydro:806
 align 4
 _parse_macho64:
 	do
@@ -4931,79 +4944,79 @@ _parse_macho64:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, e5: u64, l2: u64, l4: u64, l6: u64, l7: u64, l8: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l17: u64, l20: u64, l21: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l32: u64), outargs 48, align 16
 			r_s4 := a0
-			// @loc loader.hydro:805
+			// @loc loader.hydro:807
 			t0 = mem64[r_s4]
 			r_s1 := t0
-			// @loc loader.hydro:806
+			// @loc loader.hydro:808
 			t0 = mem64[r_s4 + 8]
 			mem64[stack + frame.l2] = t0
-			// @loc loader.hydro:807
+			// @loc loader.hydro:809
 			if t0 <u 32 then
 				r0 = 0
-				goto .L144
+				goto .L145
 			end
-			// @loc loader.hydro:808
+			// @loc loader.hydro:810
 			a0 := r_s1
 			a1 = 4
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:809
+			// @loc loader.hydro:811
 			a0 := r_s1
 			a1 = 16
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l4] = t0
-			// @loc loader.hydro:810
+			// @loc loader.hydro:812
 			t0 = 4
 			mem32[r_s4 + 20] = t0
-			// @loc loader.hydro:811
+			// @loc loader.hydro:813
 			movi @t0, 16777228
 			if r_s0 == t0 then
-				// @loc loader.hydro:812
+				// @loc loader.hydro:814
 				t0 = 2
 				mem32[r_s4 + 24] = t0
-				// @loc loader.hydro:813
+				// @loc loader.hydro:815
 				t0 = 6
 				mem32[r_s4 + 28] = t0
 			else
-				// @loc loader.hydro:814
+				// @loc loader.hydro:816
 				movi @t0, 16777223
 				if r_s0 == t0 then
-					// @loc loader.hydro:815
+					// @loc loader.hydro:817
 					t0 = 1
 					mem32[r_s4 + 24] = t0
-					// @loc loader.hydro:816
+					// @loc loader.hydro:818
 					t0 = 3
 					mem32[r_s4 + 28] = t0
 				end
 			end
-			// @loc loader.hydro:819
+			// @loc loader.hydro:821
 			r_s3 = 32
-			// @loc loader.hydro:820
+			// @loc loader.hydro:822
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc loader.hydro:821
-			.L145:
+			// @loc loader.hydro:823
+			.L146:
 			t0 = mem64[stack + frame.l6]
 			t1 = mem64[stack + frame.l4]
 			if t0 >=u t1 then
-				goto .L146
+				goto .L147
 			end
 			t0 := r_s3
 			t0 += 8
 			t1 = mem64[stack + frame.l2]
 			if t0 >u t1 then
-				goto .L146
+				goto .L147
 			end
-			// @loc loader.hydro:822
+			// @loc loader.hydro:824
 			a0 := r_s1
 			t0 := r_s3
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l7] = t0
-			// @loc loader.hydro:823
+			// @loc loader.hydro:825
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 4
@@ -5011,30 +5024,30 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:824
+			// @loc loader.hydro:826
 			if t0 <u 8 then
-				goto .L148
+				goto .L149
 			end
 			t0 := r_s3
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			t1 = mem64[stack + frame.l2]
 			if t0 <=u t1 then
-				goto .L147
+				goto .L148
 			end
+			.L149:
+			goto .L147
 			.L148:
-			goto .L146
-			.L147:
-			// @loc loader.hydro:825
+			// @loc loader.hydro:827
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 25 then
-				goto .L149
+				goto .L150
 			end
 			t0 = mem64[stack + frame.l8]
 			if t0 <u 72 then
-				goto .L149
+				goto .L150
 			end
-			// @loc loader.hydro:826
+			// @loc loader.hydro:828
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 24
@@ -5042,7 +5055,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			r_s2 := t0
-			// @loc loader.hydro:827
+			// @loc loader.hydro:829
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 32
@@ -5050,7 +5063,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc loader.hydro:828
+			// @loc loader.hydro:830
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 40
@@ -5058,7 +5071,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc loader.hydro:829
+			// @loc loader.hydro:831
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 48
@@ -5066,7 +5079,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l12] = t0
-			// @loc loader.hydro:830
+			// @loc loader.hydro:832
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 56
@@ -5074,7 +5087,7 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l13] = t0
-			// @loc loader.hydro:831
+			// @loc loader.hydro:833
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 64
@@ -5082,51 +5095,51 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l14] = t0
-			// @loc loader.hydro:832
+			// @loc loader.hydro:834
 			t0 = mem64[r_s4 + 40]
 			if t0 ~= 0 then
-				goto .L150
+				goto .L151
 			end
 			if r_s2 <=u 0 then
-				goto .L150
+				goto .L151
 			end
 			t0 = mem64[stack + frame.l12]
 			if t0 <=u 0 then
-				goto .L150
+				goto .L151
 			end
-			// @loc loader.hydro:833
+			// @loc loader.hydro:835
 			t0 := r_s2
 			mem64[r_s4 + 40] = t0
-			.L150:
-			// @loc loader.hydro:835
+			.L151:
+			// @loc loader.hydro:837
 			t0 = mem64[stack + frame.l14]
 			if t0 ~= 0 then
-				goto .L151
+				goto .L152
 			end
 			t0 = mem64[stack + frame.l12]
 			if t0 <=u 0 then
-				goto .L151
+				goto .L152
 			end
-			// @loc loader.hydro:836
+			// @loc loader.hydro:838
 			r_s0 = 0
-			// @loc loader.hydro:837
-			.L152:
+			// @loc loader.hydro:839
+			.L153:
 			if r_s0 >=u 16 then
-				goto .L153
+				goto .L154
 			end
 			t0 := r_s3
 			t0 += 8
 			t0 += r_s0
 			t0 = mem8[r_s1 + t0]
 			if t0 == 0 then
-				goto .L153
+				goto .L154
 			end
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L152
-			.L153:
-			// @loc loader.hydro:838
+			goto .L153
+			.L154:
+			// @loc loader.hydro:840
 			a0 := r_s4
 			t0 := r_s3
 			t0 += 8
@@ -5137,7 +5150,7 @@ _parse_macho64:
 			invoke img_pool_add
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:839
+			// @loc loader.hydro:841
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -5176,19 +5189,19 @@ _parse_macho64:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			goto .L154
-			.L151:
-			// @loc loader.hydro:841
+			goto .L155
+			.L152:
+			// @loc loader.hydro:843
 			t0 = 0
 			mem64[stack + frame.l17] = t0
-			// @loc loader.hydro:842
-			.L155:
+			// @loc loader.hydro:844
+			.L156:
 			t0 = mem64[stack + frame.l17]
 			t1 = mem64[stack + frame.l14]
 			if t0 >=u t1 then
-				goto .L156
+				goto .L157
 			end
-			// @loc loader.hydro:843
+			// @loc loader.hydro:845
 			t0 := r_s3
 			t0 += 72
 			mem64[stack + frame.e0] = t0
@@ -5199,7 +5212,7 @@ _parse_macho64:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc loader.hydro:844
+			// @loc loader.hydro:846
 			t0 := r_s2
 			t0 += 80
 			mem64[stack + frame.e0] = t0
@@ -5209,27 +5222,27 @@ _parse_macho64:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 >u t1 then
-				goto .L156
+				goto .L157
 			end
-			// @loc loader.hydro:845
+			// @loc loader.hydro:847
 			r_s0 = 0
-			// @loc loader.hydro:846
-			.L157:
+			// @loc loader.hydro:848
+			.L158:
 			if r_s0 >=u 16 then
-				goto .L158
+				goto .L159
 			end
 			t0 := r_s2
 			t0 += r_s0
 			t0 = mem8[r_s1 + t0]
 			if t0 == 0 then
-				goto .L158
+				goto .L159
 			end
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L157
-			.L158:
-			// @loc loader.hydro:847
+			goto .L158
+			.L159:
+			// @loc loader.hydro:849
 			a0 := r_s4
 			t0 := r_s2
 			t1 := r_s1
@@ -5239,7 +5252,7 @@ _parse_macho64:
 			invoke img_pool_add
 			t0:32 := r0:32
 			mem64[stack + frame.l20] = t0
-			// @loc loader.hydro:848
+			// @loc loader.hydro:850
 			a0 := r_s1
 			t0 := r_s2
 			t0 += 32
@@ -5247,7 +5260,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l21] = t0
-			// @loc loader.hydro:849
+			// @loc loader.hydro:851
 			a0 := r_s1
 			t0 := r_s2
 			t0 += 40
@@ -5255,7 +5268,7 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			r_s0 := t0
-			// @loc loader.hydro:850
+			// @loc loader.hydro:852
 			a0 := r_s1
 			t0 := r_s2
 			t0 += 48
@@ -5263,7 +5276,7 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc loader.hydro:851
+			// @loc loader.hydro:853
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l21]
@@ -5302,26 +5315,26 @@ _parse_macho64:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			// @loc loader.hydro:852
+			// @loc loader.hydro:854
 			t0 = mem64[stack + frame.l17]
 			t0 += 1
 			mem64[stack + frame.l17] = t0
-			goto .L155
-			.L156:
-			.L154:
-			goto .L159
-			.L149:
-			// @loc loader.hydro:855
+			goto .L156
+			.L157:
+			.L155:
+			goto .L160
+			.L150:
+			// @loc loader.hydro:857
 			t0 = mem64[stack + frame.l7]
 			movi @t1, 2147483688
 			if t0 ~= t1 then
-				goto .L160
+				goto .L161
 			end
 			t0 = mem64[stack + frame.l8]
 			if t0 <u 16 then
-				goto .L160
+				goto .L161
 			end
-			// @loc loader.hydro:856
+			// @loc loader.hydro:858
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 8
@@ -5329,22 +5342,22 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			r_s0 := t0
-			// @loc loader.hydro:857
+			// @loc loader.hydro:859
 			t0 = mem64[r_s4 + 40]
 			t0 += r_s0
 			mem64[r_s4 + 32] = t0
-			goto .L161
-			.L160:
-			// @loc loader.hydro:858
+			goto .L162
+			.L161:
+			// @loc loader.hydro:860
 			t0 = mem64[stack + frame.l7]
 			if t0 ~= 2 then
-				goto .L162
+				goto .L163
 			end
 			t0 = mem64[stack + frame.l8]
 			if t0 <u 24 then
-				goto .L162
+				goto .L163
 			end
-			// @loc loader.hydro:859
+			// @loc loader.hydro:861
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 8
@@ -5352,7 +5365,7 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l25] = t0
-			// @loc loader.hydro:860
+			// @loc loader.hydro:862
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 12
@@ -5360,7 +5373,7 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l26] = t0
-			// @loc loader.hydro:861
+			// @loc loader.hydro:863
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 16
@@ -5368,7 +5381,7 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l27] = t0
-			// @loc loader.hydro:862
+			// @loc loader.hydro:864
 			a0 := r_s1
 			t0 := r_s3
 			t0 += 20
@@ -5376,35 +5389,35 @@ _parse_macho64:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l28] = t0
-			// @loc loader.hydro:863
+			// @loc loader.hydro:865
 			r_s2 = 0
-			// @loc loader.hydro:864
-			.L163:
+			// @loc loader.hydro:866
+			.L164:
 			t0 = mem64[stack + frame.l26]
 			if r_s2 >=u t0 then
-				goto .L164
+				goto .L165
 			end
-			// @loc loader.hydro:865
+			// @loc loader.hydro:867
 			t0 := r_s2
 			t0 <<= 4
 			t1 := t0
 			t0 = mem64[stack + frame.l25]
 			t0 += t1
 			mem64[stack + frame.l30] = t0
-			// @loc loader.hydro:866
+			// @loc loader.hydro:868
 			t0 += 16
 			t1 = mem64[stack + frame.l2]
 			if t0 >u t1 then
-				goto .L164
+				goto .L165
 			end
-			// @loc loader.hydro:867
+			// @loc loader.hydro:869
 			a0 := r_s1
 			t0 = mem64[stack + frame.l30]
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:868
+			// @loc loader.hydro:870
 			a0 := r_s1
 			t0 = mem64[stack + frame.l30]
 			t0 += 8
@@ -5412,24 +5425,24 @@ _parse_macho64:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l32] = t0
-			// @loc loader.hydro:869
+			// @loc loader.hydro:871
 			if t0 == 0 then
-				goto .L165
+				goto .L166
 			end
 			if r_s0 <=u 0 then
-				goto .L165
+				goto .L166
 			end
 			t0 = mem64[stack + frame.l28]
 			if r_s0 >=u t0 then
-				goto .L165
+				goto .L166
 			end
 			t0 = mem64[stack + frame.l27]
 			t0 += r_s0
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
-				goto .L165
+				goto .L166
 			end
-			// @loc loader.hydro:870
+			// @loc loader.hydro:872
 			a0 := r_s4
 			t0 = mem64[stack + frame.l27]
 			t0 += r_s0
@@ -5439,7 +5452,7 @@ _parse_macho64:
 			invoke img_pool_add_cstr
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc loader.hydro:871
+			// @loc loader.hydro:873
 			a0 := r_s4
 			a1 = mem64[stack + frame.l32]
 			a2 = 0
@@ -5453,44 +5466,44 @@ _parse_macho64:
 				mov x4, @t0
 			end
 			invoke img_add_symbol
-			.L165:
-			// @loc loader.hydro:873
+			.L166:
+			// @loc loader.hydro:875
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			goto .L163
-			.L164:
+			goto .L164
+			.L165:
+			.L163:
 			.L162:
-			.L161:
-			.L159:
-			// @loc loader.hydro:876
+			.L160:
+			// @loc loader.hydro:878
 			t0 := r_s3
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s3 := t0
-			// @loc loader.hydro:877
+			// @loc loader.hydro:879
 			t0 = mem64[stack + frame.l6]
 			t0 += 1
 			mem64[stack + frame.l6] = t0
-			goto .L145
-			.L146:
-			// @loc loader.hydro:879
+			goto .L146
+			.L147:
+			// @loc loader.hydro:881
 			r0 = 1
-			.L144:
+			.L145:
 		end
 		ret
 	end
 
-// @hydro-local _parse_exe1 img *BinaryImage loader.hydro 883 1 0 0 8 7
-// @hydro-local _parse_exe1 raw const*u8 loader.hydro 884 1 1 0 8 6
-// @hydro-local _parse_exe1 rlen u64 loader.hydro 885 1 2 0 8 6
-// @hydro-local _parse_exe1 arch_code u16 loader.hydro 888 1 3 0 2 6
-// @hydro-local _parse_exe1 entry_off u64 loader.hydro 896 1 4 0 8 6
-// @hydro-local _parse_exe1 code_off u64 loader.hydro 897 1 3 0 8 6
-// @hydro-local _parse_exe1 code_sz u64 loader.hydro 898 1 1 0 8 6
-// @hydro-local _parse_exe1 nm u32 loader.hydro 902 1 4 0 4 6
-// @hydro-local _parse_exe1 nm u32 loader.hydro 905 1 1 0 4 6
-// @loc loader.hydro:883
+// @hydro-local _parse_exe1 img *BinaryImage loader.hydro 885 1 0 0 8 7
+// @hydro-local _parse_exe1 raw const*u8 loader.hydro 886 1 1 0 8 6
+// @hydro-local _parse_exe1 rlen u64 loader.hydro 887 1 2 0 8 6
+// @hydro-local _parse_exe1 arch_code u16 loader.hydro 890 1 3 0 2 6
+// @hydro-local _parse_exe1 entry_off u64 loader.hydro 898 1 4 0 8 6
+// @hydro-local _parse_exe1 code_off u64 loader.hydro 899 1 3 0 8 6
+// @hydro-local _parse_exe1 code_sz u64 loader.hydro 900 1 1 0 8 6
+// @hydro-local _parse_exe1 nm u32 loader.hydro 904 1 4 0 4 6
+// @hydro-local _parse_exe1 nm u32 loader.hydro 907 1 1 0 4 6
+// @loc loader.hydro:885
 align 4
 _parse_exe1:
 	do
@@ -5500,89 +5513,89 @@ _parse_exe1:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc loader.hydro:884
+			// @loc loader.hydro:886
 			t0 = mem64[r_s0]
 			r_s1 := t0
-			// @loc loader.hydro:885
+			// @loc loader.hydro:887
 			t0 = mem64[r_s0 + 8]
 			r_s2 := t0
-			// @loc loader.hydro:886
+			// @loc loader.hydro:888
 			if r_s2 <u 64 then
 				r0 = 0
-				goto .L166
+				goto .L167
 			end
-			// @loc loader.hydro:887
+			// @loc loader.hydro:889
 			t0 = 5
 			mem32[r_s0 + 20] = t0
-			// @loc loader.hydro:888
+			// @loc loader.hydro:890
 			a0 := r_s1
 			a1 = 6
 			invoke wb.rd_u16
 			t0 := r0
 			t0 = zext16(t0)
 			r_s3 := t0
-			// @loc loader.hydro:889
+			// @loc loader.hydro:891
 			if r_s3 == 1 then
-				// @loc loader.hydro:890
+				// @loc loader.hydro:892
 				t0 = 1
 				mem32[r_s0 + 24] = t0
-				// @loc loader.hydro:891
+				// @loc loader.hydro:893
 				t0 = 1
 				mem32[r_s0 + 28] = t0
 			else
-				// @loc loader.hydro:892
+				// @loc loader.hydro:894
 				if r_s3 == 2 then
-					// @loc loader.hydro:893
+					// @loc loader.hydro:895
 					t0 = 2
 					mem32[r_s0 + 24] = t0
-					// @loc loader.hydro:894
+					// @loc loader.hydro:896
 					t0 = 4
 					mem32[r_s0 + 28] = t0
 				end
 			end
-			// @loc loader.hydro:896
+			// @loc loader.hydro:898
 			a0 := r_s1
 			a1 = 16
 			invoke wb.rd_u64
 			t0 := r0
 			r_s4 := t0
-			// @loc loader.hydro:897
+			// @loc loader.hydro:899
 			a0 := r_s1
 			a1 = 24
 			invoke wb.rd_u64
 			t0 := r0
 			r_s3 := t0
-			// @loc loader.hydro:898
+			// @loc loader.hydro:900
 			a0 := r_s1
 			a1 = 32
 			invoke wb.rd_u64
 			t0 := r0
 			r_s1 := t0
-			// @loc loader.hydro:899
+			// @loc loader.hydro:901
 			movi @t0, 65536
 			mem64[r_s0 + 40] = t0
-			// @loc loader.hydro:900
+			// @loc loader.hydro:902
 			t0 = mem64[r_s0 + 40]
 			t0 += r_s4
 			mem64[r_s0 + 32] = t0
-			// @loc loader.hydro:901
+			// @loc loader.hydro:903
 			if r_s1 <=u 0 then
-				goto .L167
+				goto .L168
 			end
 			t0 := r_s3
 			t0 += r_s1
 			if t0 >u r_s2 then
-				goto .L167
+				goto .L168
 			end
-			// @loc loader.hydro:902
+			// @loc loader.hydro:904
 			a0 := r_s0
-			addr @t0, _hstr_4740
+			addr @t0, _hstr_4752
 			a1 := t0
 			a2 = 5
 			invoke img_pool_add
 			t0:32 := r0:32
 			r_s4 := t0
-			// @loc loader.hydro:903
+			// @loc loader.hydro:905
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 40]
@@ -5618,17 +5631,17 @@ _parse_exe1:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			goto .L168
-			.L167:
-			// @loc loader.hydro:905
+			goto .L169
+			.L168:
+			// @loc loader.hydro:907
 			a0 := r_s0
-			addr @t0, _hstr_4772
+			addr @t0, _hstr_4784
 			a1 := t0
 			a2 = 4
 			invoke img_pool_add
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc loader.hydro:906
+			// @loc loader.hydro:908
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s0 + 40]
@@ -5664,32 +5677,32 @@ _parse_exe1:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			.L168:
-			// @loc loader.hydro:908
+			.L169:
+			// @loc loader.hydro:910
 			r0 = 1
-			.L166:
+			.L167:
 		end
 		ret
 	end
 
-// @hydro-local _dfg_range_kind_at sraw const*u8 loader.hydro 914 1 0 0 8 7
-// @hydro-local _dfg_range_kind_at rng_off u64 loader.hydro 914 0 0 0 8 3
-// @hydro-local _dfg_range_kind_at rng_cnt u64 loader.hydro 914 0 0 8 8 3
-// @hydro-local _dfg_range_kind_at sorted bool loader.hydro 914 1 1 0 1 7
-// @hydro-local _dfg_range_kind_at va u64 loader.hydro 914 1 2 0 8 7
-// @hydro-local _dfg_range_kind_at sec_filter u64 loader.hydro 914 0 0 16 8 3
-// @hydro-local _dfg_range_kind_at check_sec bool loader.hydro 916 0 0 24 1 2
-// @hydro-local _dfg_range_kind_at lo u64 loader.hydro 918 1 1 0 8 6
-// @hydro-local _dfg_range_kind_at hi u64 loader.hydro 919 0 0 32 8 2
-// @hydro-local _dfg_range_kind_at mid u64 loader.hydro 921 1 3 0 8 6
-// @hydro-local _dfg_range_kind_at ro u64 loader.hydro 922 1 4 0 8 6
-// @hydro-local _dfg_range_kind_at rva u64 loader.hydro 923 0 0 40 8 2
-// @hydro-local _dfg_range_kind_at rsz u64 loader.hydro 924 0 0 48 8 2
-// @hydro-local _dfg_range_kind_at ri u64 loader.hydro 935 1 3 0 8 6
-// @hydro-local _dfg_range_kind_at ro u64 loader.hydro 937 1 1 0 8 6
-// @hydro-local _dfg_range_kind_at rva u64 loader.hydro 939 1 4 0 8 6
-// @hydro-local _dfg_range_kind_at rsz u64 loader.hydro 940 0 0 56 8 2
-// @loc loader.hydro:914
+// @hydro-local _dfg_range_kind_at sraw const*u8 loader.hydro 916 1 0 0 8 7
+// @hydro-local _dfg_range_kind_at rng_off u64 loader.hydro 916 0 0 0 8 3
+// @hydro-local _dfg_range_kind_at rng_cnt u64 loader.hydro 916 0 0 8 8 3
+// @hydro-local _dfg_range_kind_at sorted bool loader.hydro 916 1 1 0 1 7
+// @hydro-local _dfg_range_kind_at va u64 loader.hydro 916 1 2 0 8 7
+// @hydro-local _dfg_range_kind_at sec_filter u64 loader.hydro 916 0 0 16 8 3
+// @hydro-local _dfg_range_kind_at check_sec bool loader.hydro 918 0 0 24 1 2
+// @hydro-local _dfg_range_kind_at lo u64 loader.hydro 920 1 1 0 8 6
+// @hydro-local _dfg_range_kind_at hi u64 loader.hydro 921 0 0 32 8 2
+// @hydro-local _dfg_range_kind_at mid u64 loader.hydro 923 1 3 0 8 6
+// @hydro-local _dfg_range_kind_at ro u64 loader.hydro 924 1 4 0 8 6
+// @hydro-local _dfg_range_kind_at rva u64 loader.hydro 925 0 0 40 8 2
+// @hydro-local _dfg_range_kind_at rsz u64 loader.hydro 926 0 0 48 8 2
+// @hydro-local _dfg_range_kind_at ri u64 loader.hydro 937 1 3 0 8 6
+// @hydro-local _dfg_range_kind_at ro u64 loader.hydro 939 1 1 0 8 6
+// @hydro-local _dfg_range_kind_at rva u64 loader.hydro 941 1 4 0 8 6
+// @hydro-local _dfg_range_kind_at rsz u64 loader.hydro 942 0 0 56 8 2
+// @loc loader.hydro:916
 align 4
 _dfg_range_kind_at:
 	do
@@ -5715,13 +5728,13 @@ _dfg_range_kind_at:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
-			// @loc loader.hydro:915
+			// @loc loader.hydro:917
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
 				r0 = 0
-				goto .L169
+				goto .L170
 			end
-			// @loc loader.hydro:916
+			// @loc loader.hydro:918
 			t0 = mem64[stack + frame.l5]
 			movi @t1, 18446744073709551615
 			if_arch aarch64
@@ -5733,26 +5746,26 @@ _dfg_range_kind_at:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l6] = t0
-			// @loc loader.hydro:917
+			// @loc loader.hydro:919
 			if r_s1 == 0 then
-				goto .L170
+				goto .L171
 			end
 			t0 = mem64[stack + frame.l6]
 			if t0 ~= 0 then
-				goto .L170
+				goto .L171
 			end
-			// @loc loader.hydro:918
+			// @loc loader.hydro:920
 			r_s1 = 0
-			// @loc loader.hydro:919
+			// @loc loader.hydro:921
 			t0 = mem64[stack + frame.l2]
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:920
-			.L171:
+			// @loc loader.hydro:922
+			.L172:
 			t0 = mem64[stack + frame.l8]
 			if r_s1 >=u t0 then
-				goto .L172
+				goto .L173
 			end
-			// @loc loader.hydro:921
+			// @loc loader.hydro:923
 			t0 = mem64[stack + frame.l8]
 			t0 -= r_s1
 			t0 >>= 1
@@ -5760,7 +5773,7 @@ _dfg_range_kind_at:
 			t0 := r_s1
 			t0 += t1
 			r_s3 := t0
-			// @loc loader.hydro:922
+			// @loc loader.hydro:924
 			t0 := r_s3
 			t1 = 56
 			t0 *= t1
@@ -5768,13 +5781,13 @@ _dfg_range_kind_at:
 			t0 = mem64[stack + frame.l1]
 			t0 += t1
 			r_s4 := t0
-			// @loc loader.hydro:923
+			// @loc loader.hydro:925
 			a0 := r_s0
 			a1 := r_s4
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc loader.hydro:924
+			// @loc loader.hydro:926
 			a0 := r_s0
 			t0 := r_s4
 			t0 += 16
@@ -5782,47 +5795,47 @@ _dfg_range_kind_at:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l12] = t0
-			// @loc loader.hydro:925
+			// @loc loader.hydro:927
 			t0 = mem64[stack + frame.l11]
 			if r_s2 <u t0 then
-				// @loc loader.hydro:926
+				// @loc loader.hydro:928
 				t0 := r_s3
 				mem64[stack + frame.l8] = t0
 			else
-				// @loc loader.hydro:927
+				// @loc loader.hydro:929
 				t0 := r_s2
 				t1 = mem64[stack + frame.l11]
 				t0 -= t1
 				t1 = mem64[stack + frame.l12]
 				if t0 >=u t1 then
-					// @loc loader.hydro:928
+					// @loc loader.hydro:930
 					t0 := r_s3
 					t0 += 1
 					r_s1 := t0
 				else
-					// @loc loader.hydro:930
+					// @loc loader.hydro:932
 					t0 := r_s4
 					t0 += 52
 					t0 = mem8[r_s0 + t0]
 					r0 := t0
-					goto .L169
+					goto .L170
 				end
 			end
-			goto .L171
-			.L172:
-			// @loc loader.hydro:933
-			r0 = 0
-			goto .L169
-			.L170:
-			// @loc loader.hydro:935
-			r_s3 = 0
-			// @loc loader.hydro:936
+			goto .L172
 			.L173:
+			// @loc loader.hydro:935
+			r0 = 0
+			goto .L170
+			.L171:
+			// @loc loader.hydro:937
+			r_s3 = 0
+			// @loc loader.hydro:938
+			.L174:
 			t0 = mem64[stack + frame.l2]
 			if r_s3 >=u t0 then
-				goto .L174
+				goto .L175
 			end
-			// @loc loader.hydro:937
+			// @loc loader.hydro:939
 			t0 := r_s3
 			t1 = 56
 			t0 *= t1
@@ -5830,10 +5843,10 @@ _dfg_range_kind_at:
 			t0 = mem64[stack + frame.l1]
 			t0 += t1
 			r_s1 := t0
-			// @loc loader.hydro:938
+			// @loc loader.hydro:940
 			t0 = mem64[stack + frame.l6]
 			if t0 == 0 then
-				goto .L176
+				goto .L177
 			end
 			a0 := r_s0
 			t0 := r_s1
@@ -5843,16 +5856,16 @@ _dfg_range_kind_at:
 			t0:32 := r0:32
 			t1 = mem64[stack + frame.l5]
 			if t0 ~= t1 then
-				goto .L175
+				goto .L176
 			end
-			.L176:
-			// @loc loader.hydro:939
+			.L177:
+			// @loc loader.hydro:941
 			a0 := r_s0
 			a1 := r_s1
 			invoke wb.rd_u64
 			t0 := r0
 			r_s4 := t0
-			// @loc loader.hydro:940
+			// @loc loader.hydro:942
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 16
@@ -5860,56 +5873,56 @@ _dfg_range_kind_at:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l16] = t0
-			// @loc loader.hydro:941
+			// @loc loader.hydro:943
 			if r_s2 <u r_s4 then
-				goto .L177
+				goto .L178
 			end
 			t0 := r_s2
 			t0 -= r_s4
 			t1 = mem64[stack + frame.l16]
 			if t0 >=u t1 then
-				goto .L177
+				goto .L178
 			end
-			// @loc loader.hydro:942
+			// @loc loader.hydro:944
 			t0 := r_s1
 			t0 += 52
 			t0 = mem8[r_s0 + t0]
 			r0 := t0
-			goto .L169
-			.L177:
-			.L175:
-			// @loc loader.hydro:945
+			goto .L170
+			.L178:
+			.L176:
+			// @loc loader.hydro:947
 			t0 := r_s3
 			t0 += 1
 			r_s3 := t0
-			goto .L173
-			.L174:
-			// @loc loader.hydro:947
+			goto .L174
+			.L175:
+			// @loc loader.hydro:949
 			r0 = 0
-			.L169:
+			.L170:
 		end
 		ret
 	end
 
-// @hydro-local _dfg_noncode_span_at sraw const*u8 loader.hydro 951 1 1 0 8 7
-// @hydro-local _dfg_noncode_span_at rng_off u64 loader.hydro 951 0 0 0 8 3
-// @hydro-local _dfg_noncode_span_at rng_cnt u64 loader.hydro 951 0 0 8 8 3
-// @hydro-local _dfg_noncode_span_at sorted bool loader.hydro 951 1 0 0 1 7
-// @hydro-local _dfg_noncode_span_at va u64 loader.hydro 951 0 0 16 8 3
-// @hydro-local _dfg_noncode_span_at lo u64 loader.hydro 953 1 3 0 8 6
-// @hydro-local _dfg_noncode_span_at hi u64 loader.hydro 954 1 4 0 8 6
-// @hydro-local _dfg_noncode_span_at idx u64 loader.hydro 955 1 0 0 8 6
-// @hydro-local _dfg_noncode_span_at mid u64 loader.hydro 957 1 2 0 8 6
-// @hydro-local _dfg_noncode_span_at ro u64 loader.hydro 958 0 0 24 8 2
-// @hydro-local _dfg_noncode_span_at rva u64 loader.hydro 959 0 0 32 8 2
-// @hydro-local _dfg_noncode_span_at rsz u64 loader.hydro 960 0 0 40 8 2
-// @hydro-local _dfg_noncode_span_at end_va u64 loader.hydro 971 1 4 0 8 6
-// @hydro-local _dfg_noncode_span_at ro u64 loader.hydro 973 1 2 0 8 6
-// @hydro-local _dfg_noncode_span_at rva u64 loader.hydro 974 1 3 0 8 6
-// @hydro-local _dfg_noncode_span_at rsz u64 loader.hydro 975 0 0 48 8 2
-// @hydro-local _dfg_noncode_span_at rk u8 loader.hydro 976 1 2 0 1 6
-// @hydro-local _dfg_noncode_span_at rend u64 loader.hydro 980 1 2 0 8 6
-// @loc loader.hydro:951
+// @hydro-local _dfg_noncode_span_at sraw const*u8 loader.hydro 953 1 1 0 8 7
+// @hydro-local _dfg_noncode_span_at rng_off u64 loader.hydro 953 0 0 0 8 3
+// @hydro-local _dfg_noncode_span_at rng_cnt u64 loader.hydro 953 0 0 8 8 3
+// @hydro-local _dfg_noncode_span_at sorted bool loader.hydro 953 1 0 0 1 7
+// @hydro-local _dfg_noncode_span_at va u64 loader.hydro 953 0 0 16 8 3
+// @hydro-local _dfg_noncode_span_at lo u64 loader.hydro 955 1 3 0 8 6
+// @hydro-local _dfg_noncode_span_at hi u64 loader.hydro 956 1 4 0 8 6
+// @hydro-local _dfg_noncode_span_at idx u64 loader.hydro 957 1 0 0 8 6
+// @hydro-local _dfg_noncode_span_at mid u64 loader.hydro 959 1 2 0 8 6
+// @hydro-local _dfg_noncode_span_at ro u64 loader.hydro 960 0 0 24 8 2
+// @hydro-local _dfg_noncode_span_at rva u64 loader.hydro 961 0 0 32 8 2
+// @hydro-local _dfg_noncode_span_at rsz u64 loader.hydro 962 0 0 40 8 2
+// @hydro-local _dfg_noncode_span_at end_va u64 loader.hydro 973 1 4 0 8 6
+// @hydro-local _dfg_noncode_span_at ro u64 loader.hydro 975 1 2 0 8 6
+// @hydro-local _dfg_noncode_span_at rva u64 loader.hydro 976 1 3 0 8 6
+// @hydro-local _dfg_noncode_span_at rsz u64 loader.hydro 977 0 0 48 8 2
+// @hydro-local _dfg_noncode_span_at rk u8 loader.hydro 978 1 2 0 1 6
+// @hydro-local _dfg_noncode_span_at rend u64 loader.hydro 982 1 2 0 8 6
+// @loc loader.hydro:953
 align 4
 _dfg_noncode_span_at:
 	do
@@ -5930,30 +5943,30 @@ _dfg_noncode_span_at:
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
 			r_s0 := a3
-			// @loc loader.hydro:952
+			// @loc loader.hydro:954
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				goto .L180
+				goto .L181
 			end
 			if r_s0 ~= 0 then
-				goto .L179
+				goto .L180
 			end
-			.L180:
-			r0 = 0
-			goto .L178
-			.L179:
-			// @loc loader.hydro:953
-			r_s3 = 0
-			// @loc loader.hydro:954
-			r_s4 = mem64[stack + frame.l2]
-			// @loc loader.hydro:955
-			r_s0 = mem64[stack + frame.l2]
-			// @loc loader.hydro:956
 			.L181:
-			if r_s3 >=u r_s4 then
-				goto .L182
-			end
+			r0 = 0
+			goto .L179
+			.L180:
+			// @loc loader.hydro:955
+			r_s3 = 0
+			// @loc loader.hydro:956
+			r_s4 = mem64[stack + frame.l2]
 			// @loc loader.hydro:957
+			r_s0 = mem64[stack + frame.l2]
+			// @loc loader.hydro:958
+			.L182:
+			if r_s3 >=u r_s4 then
+				goto .L183
+			end
+			// @loc loader.hydro:959
 			t0 := r_s4
 			t0 -= r_s3
 			t0 >>= 1
@@ -5961,7 +5974,7 @@ _dfg_noncode_span_at:
 			t0 := r_s3
 			t0 += t1
 			r_s2 := t0
-			// @loc loader.hydro:958
+			// @loc loader.hydro:960
 			t0 := r_s2
 			t1 = 56
 			t0 *= t1
@@ -5969,13 +5982,13 @@ _dfg_noncode_span_at:
 			t0 = mem64[stack + frame.l1]
 			t0 += t1
 			mem64[stack + frame.l9] = t0
-			// @loc loader.hydro:959
+			// @loc loader.hydro:961
 			a0 := r_s1
 			a1 = mem64[stack + frame.l9]
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc loader.hydro:960
+			// @loc loader.hydro:962
 			a0 := r_s1
 			t0 = mem64[stack + frame.l9]
 			t0 += 16
@@ -5983,47 +5996,47 @@ _dfg_noncode_span_at:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l11] = t0
-			// @loc loader.hydro:961
+			// @loc loader.hydro:963
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l10]
 			if t0 <u t1 then
-				// @loc loader.hydro:962
+				// @loc loader.hydro:964
 				r_s4 := r_s2
 			else
-				// @loc loader.hydro:963
+				// @loc loader.hydro:965
 				t0 = mem64[stack + frame.l4]
 				t1 = mem64[stack + frame.l10]
 				t0 -= t1
 				t1 = mem64[stack + frame.l11]
 				if t0 >=u t1 then
-					// @loc loader.hydro:964
+					// @loc loader.hydro:966
 					t0 := r_s2
 					t0 += 1
 					r_s3 := t0
 				else
-					// @loc loader.hydro:966
+					// @loc loader.hydro:968
 					r_s0 := r_s2
-					// @loc loader.hydro:967
-					goto .L182
+					// @loc loader.hydro:969
+					goto .L183
 				end
 			end
-			goto .L181
-			.L182:
-			// @loc loader.hydro:970
+			goto .L182
+			.L183:
+			// @loc loader.hydro:972
 			t0 = mem64[stack + frame.l2]
 			if r_s0 >=u t0 then
 				r0 = 0
-				goto .L178
-			end
-			// @loc loader.hydro:971
-			r_s4 = mem64[stack + frame.l4]
-			// @loc loader.hydro:972
-			.L183:
-			t0 = mem64[stack + frame.l2]
-			if r_s0 >=u t0 then
-				goto .L184
+				goto .L179
 			end
 			// @loc loader.hydro:973
+			r_s4 = mem64[stack + frame.l4]
+			// @loc loader.hydro:974
+			.L184:
+			t0 = mem64[stack + frame.l2]
+			if r_s0 >=u t0 then
+				goto .L185
+			end
+			// @loc loader.hydro:975
 			t0 := r_s0
 			t1 = 56
 			t0 *= t1
@@ -6031,13 +6044,13 @@ _dfg_noncode_span_at:
 			t0 = mem64[stack + frame.l1]
 			t0 += t1
 			r_s2 := t0
-			// @loc loader.hydro:974
+			// @loc loader.hydro:976
 			a0 := r_s1
 			a1 := r_s2
 			invoke wb.rd_u64
 			t0 := r0
 			r_s3 := t0
-			// @loc loader.hydro:975
+			// @loc loader.hydro:977
 			a0 := r_s1
 			t0 := r_s2
 			t0 += 16
@@ -6045,59 +6058,59 @@ _dfg_noncode_span_at:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l15] = t0
-			// @loc loader.hydro:976
+			// @loc loader.hydro:978
 			t0 := r_s2
 			t0 += 52
 			t0 = mem8[r_s1 + t0]
 			r_s2 := t0
-			// @loc loader.hydro:977
-			if r_s2 == 1 then
-				goto .L184
-			end
-			// @loc loader.hydro:978
-			if r_s3 >u r_s4 then
-				goto .L184
-			end
 			// @loc loader.hydro:979
+			if r_s2 == 1 then
+				goto .L185
+			end
+			// @loc loader.hydro:980
+			if r_s3 >u r_s4 then
+				goto .L185
+			end
+			// @loc loader.hydro:981
 			movi @t0, 18446744073709551615
 			t0 -= r_s3
 			t1 := t0
 			t0 = mem64[stack + frame.l15]
 			if t0 >u t1 then
-				goto .L184
+				goto .L185
 			end
-			// @loc loader.hydro:980
+			// @loc loader.hydro:982
 			t0 := r_s3
 			t1 = mem64[stack + frame.l15]
 			t0 += t1
 			r_s2 := t0
-			// @loc loader.hydro:981
+			// @loc loader.hydro:983
 			if r_s2 >u r_s4 then
 				r_s4 := r_s2
 			end
-			// @loc loader.hydro:982
+			// @loc loader.hydro:984
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L183
-			.L184:
-			// @loc loader.hydro:984
+			goto .L184
+			.L185:
+			// @loc loader.hydro:986
 			t0 := r_s4
 			t1 = mem64[stack + frame.l4]
 			t0 -= t1
 			r0 := t0
-			.L178:
+			.L179:
 		end
 		ret
 	end
 
-// @hydro-local _has_region_stem p const*u8 loader.hydro 987 2 0 0 8 7
-// @hydro-local _has_region_stem nlen u64 loader.hydro 987 2 1 0 8 7
-// @hydro-local _has_region_stem stem const*u8 loader.hydro 987 2 2 0 8 7
-// @hydro-local _has_region_stem slen u64 loader.hydro 987 1 0 0 8 7
-// @hydro-local _has_region_stem i u64 loader.hydro 989 2 3 0 8 6
-// @hydro-local _has_region_stem sep u8 loader.hydro 995 2 3 0 1 6
-// @loc loader.hydro:987
+// @hydro-local _has_region_stem p const*u8 loader.hydro 989 2 0 0 8 7
+// @hydro-local _has_region_stem nlen u64 loader.hydro 989 2 1 0 8 7
+// @hydro-local _has_region_stem stem const*u8 loader.hydro 989 2 2 0 8 7
+// @hydro-local _has_region_stem slen u64 loader.hydro 989 1 0 0 8 7
+// @hydro-local _has_region_stem i u64 loader.hydro 991 2 3 0 8 6
+// @hydro-local _has_region_stem sep u8 loader.hydro 997 2 3 0 1 6
+// @loc loader.hydro:989
 align 4
 _has_region_stem:
 	do
@@ -6107,19 +6120,19 @@ _has_region_stem:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s0 := a3
-			// @loc loader.hydro:988
+			// @loc loader.hydro:990
 			if r_s6 <u r_s0 then
 				r0 = 0
-				goto .L185
-			end
-			// @loc loader.hydro:989
-			r_s8 = 0
-			// @loc loader.hydro:990
-			.L186:
-			if r_s8 >=u r_s0 then
-				goto .L187
+				goto .L186
 			end
 			// @loc loader.hydro:991
+			r_s8 = 0
+			// @loc loader.hydro:992
+			.L187:
+			if r_s8 >=u r_s0 then
+				goto .L188
+			end
+			// @loc loader.hydro:993
 			t0 = mem8[r_s5 + r_s8]
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s7 + r_s8]
@@ -6127,23 +6140,23 @@ _has_region_stem:
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L185
+				goto .L186
 			end
-			// @loc loader.hydro:992
+			// @loc loader.hydro:994
 			t0 := r_s8
 			t0 += 1
 			r_s8 := t0
-			goto .L186
-			.L187:
-			// @loc loader.hydro:994
+			goto .L187
+			.L188:
+			// @loc loader.hydro:996
 			if r_s6 == r_s0 then
 				r0 = 1
-				goto .L185
+				goto .L186
 			end
-			// @loc loader.hydro:995
+			// @loc loader.hydro:997
 			t0 = mem8[r_s5 + r_s0]
 			r_s8 := t0
-			// @loc loader.hydro:996
+			// @loc loader.hydro:998
 			t0 := r_s8
 			t1 = 46
 			if_arch aarch64
@@ -6155,7 +6168,7 @@ _has_region_stem:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L188
+				goto .L189
 			end
 			t0 := r_s8
 			t1 = 95
@@ -6167,19 +6180,19 @@ _has_region_stem:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L188:
+			.L189:
 			r0 := t0
-			.L185:
+			.L186:
 		end
 		ret
 	end
 
-// @hydro-local _dfg_is_data_region_name p const*u8 loader.hydro 999 1 1 0 8 7
-// @hydro-local _dfg_is_data_region_name max_len u64 loader.hydro 999 1 2 0 8 7
-// @hydro-local _dfg_is_data_region_name nlen u64 loader.hydro 1000 1 0 0 8 6
-// @hydro-local _dfg_is_data_region_name s const*u8 loader.hydro 1005 1 2 0 8 6
-// @hydro-local _dfg_is_data_region_name l u64 loader.hydro 1006 1 3 0 8 6
-// @loc loader.hydro:999
+// @hydro-local _dfg_is_data_region_name p const*u8 loader.hydro 1001 1 1 0 8 7
+// @hydro-local _dfg_is_data_region_name max_len u64 loader.hydro 1001 1 2 0 8 7
+// @hydro-local _dfg_is_data_region_name nlen u64 loader.hydro 1002 1 0 0 8 6
+// @hydro-local _dfg_is_data_region_name s const*u8 loader.hydro 1007 1 2 0 8 6
+// @hydro-local _dfg_is_data_region_name l u64 loader.hydro 1008 1 3 0 8 6
+// @loc loader.hydro:1001
 align 4
 _dfg_is_data_region_name:
 	do
@@ -6190,109 +6203,109 @@ _dfg_is_data_region_name:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			r_s1 := a0
 			r_s2 := a1
-			// @loc loader.hydro:1000
+			// @loc loader.hydro:1002
 			r_s0 = 0
-			// @loc loader.hydro:1001
-			.L190:
+			// @loc loader.hydro:1003
+			.L191:
 			if r_s0 >=u r_s2 then
-				goto .L191
+				goto .L192
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 0 then
-				goto .L191
+				goto .L192
 			end
-			// @loc loader.hydro:1002
+			// @loc loader.hydro:1004
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L190
-			.L191:
-			// @loc loader.hydro:1004
+			goto .L191
+			.L192:
+			// @loc loader.hydro:1006
 			if r_s0 == 0 then
 				r0 = 0
-				goto .L189
+				goto .L190
 			end
-			// @loc loader.hydro:1005
-			r_s2 := r_s1
-			// @loc loader.hydro:1006
-			r_s3 := r_s0
 			// @loc loader.hydro:1007
+			r_s2 := r_s1
+			// @loc loader.hydro:1008
+			r_s3 := r_s0
+			// @loc loader.hydro:1009
 			t0 = mem8[r_s2]
 			if t0 == 46 then
-				// @loc loader.hydro:1008
+				// @loc loader.hydro:1010
 				t0 = 1
 				t1 := r_s1
 				t0 += t1
 				r_s2 := t0
-				// @loc loader.hydro:1009
+				// @loc loader.hydro:1011
 				t0 := r_s0
 				t0 -= 1
 				r_s3 := t0
 			end
-			// @loc loader.hydro:1011
+			// @loc loader.hydro:1013
 			a0 := r_s2
 			a1 := r_s3
-			addr @t0, _hstr_5294
+			addr @t0, _hstr_5306
 			a2 := t0
 			a3 = 6
 			invoke _has_region_stem
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L189
+				goto .L190
 			end
-			// @loc loader.hydro:1012
+			// @loc loader.hydro:1014
 			a0 := r_s2
 			a1 := r_s3
-			addr @t0, _hstr_5307
+			addr @t0, _hstr_5319
 			a2 := t0
 			a3 = 5
 			invoke _has_region_stem
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L189
+				goto .L190
 			end
-			// @loc loader.hydro:1013
+			// @loc loader.hydro:1015
 			a0 := r_s2
 			a1 := r_s3
-			addr @t0, _hstr_5320
+			addr @t0, _hstr_5332
 			a2 := t0
 			a3 = 4
 			invoke _has_region_stem
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L189
+				goto .L190
 			end
-			// @loc loader.hydro:1014
+			// @loc loader.hydro:1016
 			a0 := r_s2
 			a1 := r_s3
-			addr @t0, _hstr_5333
+			addr @t0, _hstr_5345
 			a2 := t0
 			a3 = 3
 			invoke _has_region_stem
 			t0 := r0
 			if t0 ~= 0 then
 				r0 = 1
-				goto .L189
+				goto .L190
 			end
-			// @loc loader.hydro:1015
+			// @loc loader.hydro:1017
 			r0 = 0
-			.L189:
+			.L190:
 		end
 		ret
 	end
 
-// @hydro-local _dfg_internal_name_kind p const*u8 loader.hydro 1022 1 2 0 8 7
-// @hydro-local _dfg_internal_name_kind max_len u64 loader.hydro 1022 1 0 0 8 7
-// @hydro-local _dfg_internal_name_kind leaf_off u64 loader.hydro 1024 1 3 0 8 6
-// @hydro-local _dfg_internal_name_kind nlen u64 loader.hydro 1025 1 1 0 8 6
-// @hydro-local _dfg_internal_name_kind lp const*u8 loader.hydro 1033 1 0 0 8 6
-// @hydro-local _dfg_internal_name_kind llen u64 loader.hydro 1034 1 4 0 8 6
-// @hydro-local _dfg_internal_name_kind k u64 loader.hydro 1057 1 3 0 8 6
-// @hydro-local _dfg_internal_name_kind j u64 loader.hydro 1067 1 0 0 8 6
-// @loc loader.hydro:1022
+// @hydro-local _dfg_internal_name_kind p const*u8 loader.hydro 1024 1 2 0 8 7
+// @hydro-local _dfg_internal_name_kind max_len u64 loader.hydro 1024 1 0 0 8 7
+// @hydro-local _dfg_internal_name_kind leaf_off u64 loader.hydro 1026 1 3 0 8 6
+// @hydro-local _dfg_internal_name_kind nlen u64 loader.hydro 1027 1 1 0 8 6
+// @hydro-local _dfg_internal_name_kind lp const*u8 loader.hydro 1035 1 0 0 8 6
+// @hydro-local _dfg_internal_name_kind llen u64 loader.hydro 1036 1 4 0 8 6
+// @hydro-local _dfg_internal_name_kind k u64 loader.hydro 1059 1 3 0 8 6
+// @hydro-local _dfg_internal_name_kind j u64 loader.hydro 1069 1 0 0 8 6
+// @loc loader.hydro:1024
 align 4
 _dfg_internal_name_kind:
 	do
@@ -6303,376 +6316,376 @@ _dfg_internal_name_kind:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			r_s2 := a0
 			r_s0 := a1
-			// @loc loader.hydro:1023
+			// @loc loader.hydro:1025
 			if r_s0 == 0 then
 				r0 = 0
-				goto .L192
+				goto .L193
 			end
-			// @loc loader.hydro:1024
-			r_s3 = 0
-			// @loc loader.hydro:1025
-			r_s1 = 0
 			// @loc loader.hydro:1026
-			.L193:
+			r_s3 = 0
+			// @loc loader.hydro:1027
+			r_s1 = 0
+			// @loc loader.hydro:1028
+			.L194:
 			if r_s1 >=u r_s0 then
-				goto .L194
+				goto .L195
 			end
 			t0 = mem8[r_s2 + r_s1]
 			if t0 == 0 then
-				goto .L194
+				goto .L195
 			end
-			// @loc loader.hydro:1027
+			// @loc loader.hydro:1029
 			t0 = mem8[r_s2 + r_s1]
 			if t0 == 46 then
-				// @loc loader.hydro:1028
+				// @loc loader.hydro:1030
 				t0 := r_s1
 				t0 += 1
 				r_s3 := t0
 			end
-			// @loc loader.hydro:1030
+			// @loc loader.hydro:1032
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L193
-			.L194:
-			// @loc loader.hydro:1032
+			goto .L194
+			.L195:
+			// @loc loader.hydro:1034
 			if r_s1 == 0 then
 				r0 = 0
-				goto .L192
+				goto .L193
 			end
-			// @loc loader.hydro:1033
+			// @loc loader.hydro:1035
 			t0 := r_s3
 			t1 := r_s2
 			t0 += t1
 			r_s0 := t0
-			// @loc loader.hydro:1034
+			// @loc loader.hydro:1036
 			t0 := r_s1
 			t0 -= r_s3
 			r_s4 := t0
-			// @loc loader.hydro:1036
+			// @loc loader.hydro:1038
 			if r_s4 <u 6 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0]
 			if t0 ~= 95 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0 + 1]
 			if t0 ~= 104 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0 + 2]
 			if t0 ~= 115 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0 + 3]
 			if t0 ~= 116 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0 + 4]
 			if t0 ~= 114 then
-				goto .L195
+				goto .L196
 			end
 			t0 = mem8[r_s0 + 5]
 			if t0 ~= 95 then
-				goto .L195
-			end
-			// @loc loader.hydro:1037
-			r0 = 2
-			goto .L192
-			.L195:
-			// @loc loader.hydro:1040
-			if r_s4 <u 7 then
 				goto .L196
+			end
+			// @loc loader.hydro:1039
+			r0 = 2
+			goto .L193
+			.L196:
+			// @loc loader.hydro:1042
+			if r_s4 <u 7 then
+				goto .L197
 			end
 			t0 = mem8[r_s0]
 			if t0 ~= 95 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 1]
 			if t0 ~= 99 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 2]
 			if t0 ~= 111 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 3]
 			if t0 ~= 110 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 4]
 			if t0 ~= 115 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 5]
 			if t0 ~= 116 then
-				goto .L196
+				goto .L197
 			end
 			t0 = mem8[r_s0 + 6]
 			if t0 ~= 115 then
-				goto .L196
+				goto .L197
 			end
-			// @loc loader.hydro:1041
+			// @loc loader.hydro:1043
 			r0 = 2
-			goto .L192
-			.L196:
-			// @loc loader.hydro:1044
-			if r_s4 <u 4 then
-				goto .L197
-			end
-			t0 = mem8[r_s0]
-			if t0 ~= 116 then
-				goto .L197
-			end
-			t0 = mem8[r_s0 + 1]
-			if t0 ~= 98 then
-				goto .L197
-			end
-			t0 = mem8[r_s0 + 2]
-			if t0 ~= 108 then
-				goto .L197
-			end
-			t0 = mem8[r_s0 + 3]
-			if t0 ~= 95 then
-				goto .L197
-			end
-			// @loc loader.hydro:1045
-			r0 = 2
-			goto .L192
+			goto .L193
 			.L197:
-			// @loc loader.hydro:1048
-			if r_s4 <u 5 then
+			// @loc loader.hydro:1046
+			if r_s4 <u 4 then
 				goto .L198
 			end
 			t0 = mem8[r_s0]
-			if t0 ~= 95 then
-				goto .L198
-			end
-			t0 = mem8[r_s0 + 1]
 			if t0 ~= 116 then
 				goto .L198
 			end
-			t0 = mem8[r_s0 + 2]
+			t0 = mem8[r_s0 + 1]
 			if t0 ~= 98 then
 				goto .L198
 			end
-			t0 = mem8[r_s0 + 3]
+			t0 = mem8[r_s0 + 2]
 			if t0 ~= 108 then
 				goto .L198
+			end
+			t0 = mem8[r_s0 + 3]
+			if t0 ~= 95 then
+				goto .L198
+			end
+			// @loc loader.hydro:1047
+			r0 = 2
+			goto .L193
+			.L198:
+			// @loc loader.hydro:1050
+			if r_s4 <u 5 then
+				goto .L199
+			end
+			t0 = mem8[r_s0]
+			if t0 ~= 95 then
+				goto .L199
+			end
+			t0 = mem8[r_s0 + 1]
+			if t0 ~= 116 then
+				goto .L199
+			end
+			t0 = mem8[r_s0 + 2]
+			if t0 ~= 98 then
+				goto .L199
+			end
+			t0 = mem8[r_s0 + 3]
+			if t0 ~= 108 then
+				goto .L199
 			end
 			t0 = mem8[r_s0 + 4]
 			if t0 ~= 95 then
-				goto .L198
+				goto .L199
 			end
-			// @loc loader.hydro:1049
+			// @loc loader.hydro:1051
 			r0 = 2
-			goto .L192
-			.L198:
-			// @loc loader.hydro:1052
+			goto .L193
+			.L199:
+			// @loc loader.hydro:1054
 			a0 := r_s0
 			a1 := r_s4
-			addr @t0, _hstr_5577
+			addr @t0, _hstr_5589
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L200
+				goto .L201
 			end
 			a0 := r_s0
 			a1 := r_s4
-			addr @t0, _hstr_5586
+			addr @t0, _hstr_5598
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L200
+				goto .L201
 			end
 			a0 := r_s0
 			a1 := r_s4
-			addr @t0, _hstr_5596
+			addr @t0, _hstr_5608
 			a2 := t0
 			invoke wb.span_eq_cstr
 			t0 := r0
 			if t0 == 0 then
-				goto .L199
+				goto .L200
 			end
-			.L200:
-			// @loc loader.hydro:1053
+			.L201:
+			// @loc loader.hydro:1055
 			r0 = 2
-			goto .L192
-			.L199:
-			// @loc loader.hydro:1056
+			goto .L193
+			.L200:
+			// @loc loader.hydro:1058
 			if r_s4 <u 3 then
-				goto .L201
+				goto .L202
 			end
 			t0 = mem8[r_s0]
 			if t0 ~= 95 then
-				goto .L201
+				goto .L202
 			end
 			t0 = mem8[r_s0 + 1]
 			if t0 ~= 76 then
-				goto .L201
+				goto .L202
 			end
 			t0 = mem8[r_s0 + 2]
 			if t0 <u 48 then
-				goto .L201
+				goto .L202
 			end
 			t0 = mem8[r_s0 + 2]
 			if t0 >u 57 then
-				goto .L201
-			end
-			// @loc loader.hydro:1057
-			r_s3 = 2
-			// @loc loader.hydro:1058
-			.L202:
-			if r_s3 >=u r_s4 then
-				goto .L203
+				goto .L202
 			end
 			// @loc loader.hydro:1059
+			r_s3 = 2
+			// @loc loader.hydro:1060
+			.L203:
+			if r_s3 >=u r_s4 then
+				goto .L204
+			end
+			// @loc loader.hydro:1061
 			t0 = mem8[r_s0 + r_s3]
 			if t0 <u 48 then
-				goto .L205
+				goto .L206
 			end
 			t0 = mem8[r_s0 + r_s3]
 			if t0 <=u 57 then
-				goto .L204
+				goto .L205
 			end
+			.L206:
+			goto .L204
 			.L205:
-			goto .L203
-			.L204:
-			// @loc loader.hydro:1060
+			// @loc loader.hydro:1062
 			t0 := r_s3
 			t0 += 1
 			r_s3 := t0
-			goto .L202
-			.L203:
-			// @loc loader.hydro:1062
+			goto .L203
+			.L204:
+			// @loc loader.hydro:1064
 			if r_s3 == r_s4 then
-				// @loc loader.hydro:1063
+				// @loc loader.hydro:1065
 				r0 = 1
-				goto .L192
+				goto .L193
 			end
-			.L201:
-			// @loc loader.hydro:1067
+			.L202:
+			// @loc loader.hydro:1069
 			r_s0 = 0
-			// @loc loader.hydro:1068
-			.L206:
+			// @loc loader.hydro:1070
+			.L207:
 			t0 := r_s0
 			t0 += 4
 			if t0 >=u r_s1 then
-				goto .L207
+				goto .L208
 			end
-			// @loc loader.hydro:1069
+			// @loc loader.hydro:1071
 			t0 = mem8[r_s2 + r_s0]
 			if t0 ~= 95 then
-				goto .L208
+				goto .L209
 			end
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[r_s2 + t0]
 			if t0 ~= 95 then
-				goto .L208
+				goto .L209
 			end
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[r_s2 + t0]
 			if t0 ~= 106 then
-				goto .L208
+				goto .L209
 			end
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[r_s2 + t0]
 			if t0 ~= 116 then
-				goto .L208
+				goto .L209
 			end
 			t0 := r_s0
 			t0 += 4
 			t0 = mem8[r_s2 + t0]
 			if t0 ~= 95 then
-				goto .L208
+				goto .L209
 			end
-			// @loc loader.hydro:1070
-			r0 = 2
-			goto .L192
-			.L208:
 			// @loc loader.hydro:1072
+			r0 = 2
+			goto .L193
+			.L209:
+			// @loc loader.hydro:1074
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
-			goto .L206
-			.L207:
-			// @loc loader.hydro:1074
+			goto .L207
+			.L208:
+			// @loc loader.hydro:1076
 			r0 = 0
-			.L192:
+			.L193:
 		end
 		ret
 	end
 
-// @hydro-local img_load_sidecar img *BinaryImage loader.hydro 1078 1 3 0 8 7
-// @hydro-local img_load_sidecar sraw const*u8 loader.hydro 1078 1 0 0 8 7
-// @hydro-local img_load_sidecar slen u64 loader.hydro 1078 0 0 8 8 3
-// @hydro-local img_load_sidecar ntbl u64 loader.hydro 1081 0 0 16 8 2
-// @hydro-local img_load_sidecar tbl_dir u64 loader.hydro 1082 0 0 24 8 2
-// @hydro-local img_load_sidecar str_off u64 loader.hydro 1086 0 0 32 8 2
-// @hydro-local img_load_sidecar str_sz u64 loader.hydro 1087 0 0 40 8 2
-// @hydro-local img_load_sidecar reg_off u64 loader.hydro 1088 0 0 48 8 2
-// @hydro-local img_load_sidecar reg_cnt u64 loader.hydro 1089 0 0 56 8 2
-// @hydro-local img_load_sidecar rng_off u64 loader.hydro 1090 0 0 64 8 2
-// @hydro-local img_load_sidecar rng_cnt u64 loader.hydro 1091 1 4 0 8 6
-// @hydro-local img_load_sidecar sym_off u64 loader.hydro 1092 0 0 72 8 2
-// @hydro-local img_load_sidecar sym_cnt u64 loader.hydro 1093 0 0 80 8 2
-// @hydro-local img_load_sidecar ct_off u64 loader.hydro 1094 0 0 88 8 2
-// @hydro-local img_load_sidecar ct_cnt u64 loader.hydro 1095 0 0 96 8 2
-// @hydro-local img_load_sidecar ti u64 loader.hydro 1096 0 0 104 8 2
-// @hydro-local img_load_sidecar eo u64 loader.hydro 1098 0 0 112 8 2
-// @hydro-local img_load_sidecar kind u32 loader.hydro 1099 0 0 120 4 2
-// @hydro-local img_load_sidecar toff u64 loader.hydro 1100 1 2 0 8 6
-// @hydro-local img_load_sidecar tsz u64 loader.hydro 1101 1 1 0 8 6
-// @hydro-local img_load_sidecar tcnt u64 loader.hydro 1102 0 0 128 8 2
-// @hydro-local img_load_sidecar out_fmt u8 loader.hydro 1136 1 1 0 1 6
-// @hydro-local img_load_sidecar check_sec bool loader.hydro 1137 0 0 136 1 2
-// @hydro-local img_load_sidecar rng_sorted bool loader.hydro 1140 0 0 144 1 2
-// @hydro-local img_load_sidecar prev_va u64 loader.hydro 1142 1 2 0 8 6
-// @hydro-local img_load_sidecar prev_sz u64 loader.hydro 1143 1 1 0 8 6
-// @hydro-local img_load_sidecar prev_end u64 loader.hydro 1147 0 0 152 8 2
-// @hydro-local img_load_sidecar ri u64 loader.hydro 1148 1 1 0 8 6
-// @hydro-local img_load_sidecar ro u64 loader.hydro 1150 0 0 160 8 2
-// @hydro-local img_load_sidecar cur_va u64 loader.hydro 1151 1 2 0 8 6
-// @hydro-local img_load_sidecar cur_sz u64 loader.hydro 1152 0 0 168 8 2
-// @hydro-local img_load_sidecar i u64 loader.hydro 1165 0 0 176 8 2
-// @hydro-local img_load_sidecar so u64 loader.hydro 1167 1 1 0 8 6
-// @hydro-local img_load_sidecar sym_va u64 loader.hydro 1168 1 2 0 8 6
-// @hydro-local img_load_sidecar sym_sz u64 loader.hydro 1169 0 0 184 8 2
-// @hydro-local img_load_sidecar name_id u64 loader.hydro 1170 0 0 192 8 2
-// @hydro-local img_load_sidecar reg_id u64 loader.hydro 1172 0 0 200 8 2
-// @hydro-local img_load_sidecar sec_id u64 loader.hydro 1173 0 0 208 8 2
-// @hydro-local img_load_sidecar raw_kind u8 loader.hydro 1174 0 0 216 1 2
-// @hydro-local img_load_sidecar raw_flags u8 loader.hydro 1175 0 0 224 1 2
-// @hydro-local img_load_sidecar parent_id u64 loader.hydro 1176 0 0 232 8 2
-// @hydro-local img_load_sidecar ct_id u64 loader.hydro 1177 1 1 0 8 6
-// @hydro-local img_load_sidecar has_ct bool loader.hydro 1178 0 0 240 1 2
-// @hydro-local img_load_sidecar is_local_name bool loader.hydro 1179 0 0 248 1 2
-// @hydro-local img_load_sidecar sym_type u32 loader.hydro 1180 0 0 256 4 2
-// @hydro-local img_load_sidecar skind u32 loader.hydro 1181 1 1 0 4 6
-// @hydro-local img_load_sidecar is_exec bool loader.hydro 1189 0 0 264 1 2
-// @hydro-local img_load_sidecar reg_non_exec bool loader.hydro 1195 0 0 272 1 2
-// @hydro-local img_load_sidecar rname_id u64 loader.hydro 1197 0 0 280 8 2
-// @hydro-local img_load_sidecar rattrs u32 loader.hydro 1198 0 0 288 4 2
-// @hydro-local img_load_sidecar sec_flt u64 loader.hydro 1209 0 0 296 8 2
-// @hydro-local img_load_sidecar rk u8 loader.hydro 1211 0 0 304 1 2
-// @hydro-local img_load_sidecar nk u32 loader.hydro 1219 0 0 312 4 2
-// @hydro-local img_load_sidecar noff u32 loader.hydro 1238 0 0 320 4 2
-// @hydro-local img_load_sidecar ci u64 loader.hydro 1246 1 1 0 8 6
-// @hydro-local img_load_sidecar co u64 loader.hydro 1248 1 2 0 8 6
-// @hydro-local img_load_sidecar sid u64 loader.hydro 1249 1 4 0 8 6
-// @hydro-local img_load_sidecar clob u64 loader.hydro 1250 0 0 328 8 2
-// @hydro-local img_load_sidecar smax u32 loader.hydro 1251 0 0 336 4 2
-// @hydro-local img_load_sidecar sym_va u64 loader.hydro 1253 1 2 0 8 6
-// @hydro-local img_load_sidecar ok bool loader.hydro 1254 1 2 0 1 6
-// @hydro-local img_load_sidecar idx u64 loader.hydro 1254 1 4 0 8 6
-// @hydro-local img_load_sidecar sym *ImgSymbol loader.hydro 1256 1 2 0 8 6
-// @loc loader.hydro:1078
+// @hydro-local img_load_sidecar img *BinaryImage loader.hydro 1080 1 3 0 8 7
+// @hydro-local img_load_sidecar sraw const*u8 loader.hydro 1080 1 0 0 8 7
+// @hydro-local img_load_sidecar slen u64 loader.hydro 1080 0 0 8 8 3
+// @hydro-local img_load_sidecar ntbl u64 loader.hydro 1083 0 0 16 8 2
+// @hydro-local img_load_sidecar tbl_dir u64 loader.hydro 1084 0 0 24 8 2
+// @hydro-local img_load_sidecar str_off u64 loader.hydro 1088 0 0 32 8 2
+// @hydro-local img_load_sidecar str_sz u64 loader.hydro 1089 0 0 40 8 2
+// @hydro-local img_load_sidecar reg_off u64 loader.hydro 1090 0 0 48 8 2
+// @hydro-local img_load_sidecar reg_cnt u64 loader.hydro 1091 0 0 56 8 2
+// @hydro-local img_load_sidecar rng_off u64 loader.hydro 1092 0 0 64 8 2
+// @hydro-local img_load_sidecar rng_cnt u64 loader.hydro 1093 1 4 0 8 6
+// @hydro-local img_load_sidecar sym_off u64 loader.hydro 1094 0 0 72 8 2
+// @hydro-local img_load_sidecar sym_cnt u64 loader.hydro 1095 0 0 80 8 2
+// @hydro-local img_load_sidecar ct_off u64 loader.hydro 1096 0 0 88 8 2
+// @hydro-local img_load_sidecar ct_cnt u64 loader.hydro 1097 0 0 96 8 2
+// @hydro-local img_load_sidecar ti u64 loader.hydro 1098 0 0 104 8 2
+// @hydro-local img_load_sidecar eo u64 loader.hydro 1100 0 0 112 8 2
+// @hydro-local img_load_sidecar kind u32 loader.hydro 1101 0 0 120 4 2
+// @hydro-local img_load_sidecar toff u64 loader.hydro 1102 1 2 0 8 6
+// @hydro-local img_load_sidecar tsz u64 loader.hydro 1103 1 1 0 8 6
+// @hydro-local img_load_sidecar tcnt u64 loader.hydro 1104 0 0 128 8 2
+// @hydro-local img_load_sidecar out_fmt u8 loader.hydro 1138 1 1 0 1 6
+// @hydro-local img_load_sidecar check_sec bool loader.hydro 1139 0 0 136 1 2
+// @hydro-local img_load_sidecar rng_sorted bool loader.hydro 1142 0 0 144 1 2
+// @hydro-local img_load_sidecar prev_va u64 loader.hydro 1144 1 2 0 8 6
+// @hydro-local img_load_sidecar prev_sz u64 loader.hydro 1145 1 1 0 8 6
+// @hydro-local img_load_sidecar prev_end u64 loader.hydro 1149 0 0 152 8 2
+// @hydro-local img_load_sidecar ri u64 loader.hydro 1150 1 1 0 8 6
+// @hydro-local img_load_sidecar ro u64 loader.hydro 1152 0 0 160 8 2
+// @hydro-local img_load_sidecar cur_va u64 loader.hydro 1153 1 2 0 8 6
+// @hydro-local img_load_sidecar cur_sz u64 loader.hydro 1154 0 0 168 8 2
+// @hydro-local img_load_sidecar i u64 loader.hydro 1167 0 0 176 8 2
+// @hydro-local img_load_sidecar so u64 loader.hydro 1169 1 1 0 8 6
+// @hydro-local img_load_sidecar sym_va u64 loader.hydro 1170 1 2 0 8 6
+// @hydro-local img_load_sidecar sym_sz u64 loader.hydro 1171 0 0 184 8 2
+// @hydro-local img_load_sidecar name_id u64 loader.hydro 1172 0 0 192 8 2
+// @hydro-local img_load_sidecar reg_id u64 loader.hydro 1174 0 0 200 8 2
+// @hydro-local img_load_sidecar sec_id u64 loader.hydro 1175 0 0 208 8 2
+// @hydro-local img_load_sidecar raw_kind u8 loader.hydro 1176 0 0 216 1 2
+// @hydro-local img_load_sidecar raw_flags u8 loader.hydro 1177 0 0 224 1 2
+// @hydro-local img_load_sidecar parent_id u64 loader.hydro 1178 0 0 232 8 2
+// @hydro-local img_load_sidecar ct_id u64 loader.hydro 1179 1 1 0 8 6
+// @hydro-local img_load_sidecar has_ct bool loader.hydro 1180 0 0 240 1 2
+// @hydro-local img_load_sidecar is_local_name bool loader.hydro 1181 0 0 248 1 2
+// @hydro-local img_load_sidecar sym_type u32 loader.hydro 1182 0 0 256 4 2
+// @hydro-local img_load_sidecar skind u32 loader.hydro 1183 1 1 0 4 6
+// @hydro-local img_load_sidecar is_exec bool loader.hydro 1191 0 0 264 1 2
+// @hydro-local img_load_sidecar reg_non_exec bool loader.hydro 1197 0 0 272 1 2
+// @hydro-local img_load_sidecar rname_id u64 loader.hydro 1199 0 0 280 8 2
+// @hydro-local img_load_sidecar rattrs u32 loader.hydro 1200 0 0 288 4 2
+// @hydro-local img_load_sidecar sec_flt u64 loader.hydro 1211 0 0 296 8 2
+// @hydro-local img_load_sidecar rk u8 loader.hydro 1213 0 0 304 1 2
+// @hydro-local img_load_sidecar nk u32 loader.hydro 1221 0 0 312 4 2
+// @hydro-local img_load_sidecar noff u32 loader.hydro 1240 0 0 320 4 2
+// @hydro-local img_load_sidecar ci u64 loader.hydro 1248 1 1 0 8 6
+// @hydro-local img_load_sidecar co u64 loader.hydro 1250 1 2 0 8 6
+// @hydro-local img_load_sidecar sid u64 loader.hydro 1251 1 4 0 8 6
+// @hydro-local img_load_sidecar clob u64 loader.hydro 1252 0 0 328 8 2
+// @hydro-local img_load_sidecar smax u32 loader.hydro 1253 0 0 336 4 2
+// @hydro-local img_load_sidecar sym_va u64 loader.hydro 1255 1 2 0 8 6
+// @hydro-local img_load_sidecar ok bool loader.hydro 1256 1 2 0 1 6
+// @hydro-local img_load_sidecar idx u64 loader.hydro 1256 1 4 0 8 6
+// @hydro-local img_load_sidecar sym *ImgSymbol loader.hydro 1258 1 2 0 8 6
+// @loc loader.hydro:1080
 align 4
 img_load_sidecar:
 	do
@@ -6684,13 +6697,13 @@ img_load_sidecar:
 			r_s3 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc loader.hydro:1079
+			// @loc loader.hydro:1081
 			t0 := a2
 			if t0 <u 80 then
 				r0 = 0
-				goto .L209
+				goto .L210
 			end
-			// @loc loader.hydro:1080
+			// @loc loader.hydro:1082
 			a0 := r_s0
 			a1 = 0
 			invoke wb.rd_u32
@@ -6698,18 +6711,18 @@ img_load_sidecar:
 			movi @t1, 1380402756
 			if t0 ~= t1 then
 				r0 = 0
-				goto .L209
+				goto .L210
 			end
-			// @loc loader.hydro:1081
+			// @loc loader.hydro:1083
 			a0 := r_s0
 			a1 = 12
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l3] = t0
-			// @loc loader.hydro:1082
+			// @loc loader.hydro:1084
 			t0 = 80
 			mem64[stack + frame.l4] = t0
-			// @loc loader.hydro:1083
+			// @loc loader.hydro:1085
 			t0 = mem64[stack + frame.l3]
 			t0 <<= 5
 			t1 := t0
@@ -6718,62 +6731,62 @@ img_load_sidecar:
 			t1 = mem64[stack + frame.l2]
 			if t0 >u t1 then
 				r0 = 0
-				goto .L209
+				goto .L210
 			end
-			// @loc loader.hydro:1086
-			t0 = 0
-			mem64[stack + frame.l5] = t0
-			// @loc loader.hydro:1087
-			t0 = 0
-			mem64[stack + frame.l6] = t0
 			// @loc loader.hydro:1088
 			t0 = 0
-			mem64[stack + frame.l7] = t0
+			mem64[stack + frame.l5] = t0
 			// @loc loader.hydro:1089
 			t0 = 0
-			mem64[stack + frame.l8] = t0
+			mem64[stack + frame.l6] = t0
 			// @loc loader.hydro:1090
 			t0 = 0
-			mem64[stack + frame.l9] = t0
+			mem64[stack + frame.l7] = t0
 			// @loc loader.hydro:1091
-			r_s4 = 0
+			t0 = 0
+			mem64[stack + frame.l8] = t0
 			// @loc loader.hydro:1092
 			t0 = 0
-			mem64[stack + frame.l11] = t0
+			mem64[stack + frame.l9] = t0
 			// @loc loader.hydro:1093
-			t0 = 0
-			mem64[stack + frame.l12] = t0
+			r_s4 = 0
 			// @loc loader.hydro:1094
 			t0 = 0
-			mem64[stack + frame.l13] = t0
+			mem64[stack + frame.l11] = t0
 			// @loc loader.hydro:1095
 			t0 = 0
-			mem64[stack + frame.l14] = t0
+			mem64[stack + frame.l12] = t0
 			// @loc loader.hydro:1096
 			t0 = 0
-			mem64[stack + frame.l15] = t0
+			mem64[stack + frame.l13] = t0
 			// @loc loader.hydro:1097
-			.L210:
+			t0 = 0
+			mem64[stack + frame.l14] = t0
+			// @loc loader.hydro:1098
+			t0 = 0
+			mem64[stack + frame.l15] = t0
+			// @loc loader.hydro:1099
+			.L211:
 			t0 = mem64[stack + frame.l15]
 			t1 = mem64[stack + frame.l3]
 			if t0 >=u t1 then
-				goto .L211
+				goto .L212
 			end
-			// @loc loader.hydro:1098
+			// @loc loader.hydro:1100
 			t0 = mem64[stack + frame.l15]
 			t0 <<= 5
 			t1 := t0
 			t0 = mem64[stack + frame.l4]
 			t0 += t1
 			mem64[stack + frame.l16] = t0
-			// @loc loader.hydro:1099
+			// @loc loader.hydro:1101
 			a0 := r_s0
 			t0 = mem64[stack + frame.l16]
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l17] = t0
-			// @loc loader.hydro:1100
+			// @loc loader.hydro:1102
 			a0 := r_s0
 			t0 = mem64[stack + frame.l16]
 			t0 += 8
@@ -6781,7 +6794,7 @@ img_load_sidecar:
 			invoke wb.rd_u64
 			t0 := r0
 			r_s2 := t0
-			// @loc loader.hydro:1101
+			// @loc loader.hydro:1103
 			a0 := r_s0
 			t0 = mem64[stack + frame.l16]
 			t0 += 16
@@ -6789,7 +6802,7 @@ img_load_sidecar:
 			invoke wb.rd_u64
 			t0 := r0
 			r_s1 := t0
-			// @loc loader.hydro:1102
+			// @loc loader.hydro:1104
 			a0 := r_s0
 			t0 = mem64[stack + frame.l16]
 			t0 += 24
@@ -6797,36 +6810,36 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l20] = t0
-			// @loc loader.hydro:1103
+			// @loc loader.hydro:1105
 			t0 = mem64[stack + frame.l2]
 			if r_s2 >u t0 then
-				goto .L212
+				goto .L213
 			end
 			t0 = mem64[stack + frame.l2]
 			t0 -= r_s2
 			if r_s1 >u t0 then
-				goto .L212
+				goto .L213
 			end
-			// @loc loader.hydro:1104
+			// @loc loader.hydro:1106
 			t0 = mem64[stack + frame.l17]
 			if t0 == 1 then
-				// @loc loader.hydro:1105
+				// @loc loader.hydro:1107
 				t0 := r_s2
 				mem64[stack + frame.l5] = t0
-				// @loc loader.hydro:1106
+				// @loc loader.hydro:1108
 				t0 := r_s1
 				mem64[stack + frame.l6] = t0
 			else
-				// @loc loader.hydro:1107
+				// @loc loader.hydro:1109
 				t0 = mem64[stack + frame.l17]
 				if t0 == 3 then
-					// @loc loader.hydro:1108
+					// @loc loader.hydro:1110
 					t0 := r_s2
 					mem64[stack + frame.l7] = t0
-					// @loc loader.hydro:1109
+					// @loc loader.hydro:1111
 					t0 = mem64[stack + frame.l20]
 					mem64[stack + frame.l8] = t0
-					// @loc loader.hydro:1110
+					// @loc loader.hydro:1112
 					t1 = 40
 					t0 *= t1
 					if t0 >u r_s1 then
@@ -6848,15 +6861,15 @@ img_load_sidecar:
 						mem64[stack + frame.l8] = t0
 					end
 				else
-					// @loc loader.hydro:1111
+					// @loc loader.hydro:1113
 					t0 = mem64[stack + frame.l17]
 					if t0 == 5 then
-						// @loc loader.hydro:1112
+						// @loc loader.hydro:1114
 						t0 := r_s2
 						mem64[stack + frame.l9] = t0
-						// @loc loader.hydro:1113
+						// @loc loader.hydro:1115
 						r_s4 = mem64[stack + frame.l20]
-						// @loc loader.hydro:1114
+						// @loc loader.hydro:1116
 						t0 := r_s4
 						t1 = 56
 						t0 *= t1
@@ -6879,16 +6892,16 @@ img_load_sidecar:
 							r_s4 := t0
 						end
 					else
-						// @loc loader.hydro:1115
+						// @loc loader.hydro:1117
 						t0 = mem64[stack + frame.l17]
 						if t0 == 7 then
-							// @loc loader.hydro:1116
+							// @loc loader.hydro:1118
 							t0 := r_s2
 							mem64[stack + frame.l11] = t0
-							// @loc loader.hydro:1117
+							// @loc loader.hydro:1119
 							t0 = mem64[stack + frame.l20]
 							mem64[stack + frame.l12] = t0
-							// @loc loader.hydro:1118
+							// @loc loader.hydro:1120
 							t1 = 56
 							t0 *= t1
 							if t0 >u r_s1 then
@@ -6910,16 +6923,16 @@ img_load_sidecar:
 								mem64[stack + frame.l12] = t0
 							end
 						else
-							// @loc loader.hydro:1119
+							// @loc loader.hydro:1121
 							t0 = mem64[stack + frame.l17]
 							if t0 == 8 then
-								// @loc loader.hydro:1120
+								// @loc loader.hydro:1122
 								t0 := r_s2
 								mem64[stack + frame.l13] = t0
-								// @loc loader.hydro:1121
+								// @loc loader.hydro:1123
 								t0 = mem64[stack + frame.l20]
 								mem64[stack + frame.l14] = t0
-								// @loc loader.hydro:1122
+								// @loc loader.hydro:1124
 								t1 = 96
 								t0 *= t1
 								if t0 >u r_s1 then
@@ -6945,25 +6958,25 @@ img_load_sidecar:
 					end
 				end
 			end
-			.L212:
-			// @loc loader.hydro:1125
+			.L213:
+			// @loc loader.hydro:1127
 			t0 = mem64[stack + frame.l15]
 			t0 += 1
 			mem64[stack + frame.l15] = t0
-			goto .L210
-			.L211:
-			// @loc loader.hydro:1129
+			goto .L211
+			.L212:
+			// @loc loader.hydro:1131
 			t0 = mem64[stack + frame.l5]
 			if t0 >u 0 then
-				// @loc loader.hydro:1130
+				// @loc loader.hydro:1132
 				t0 = mem64[stack + frame.l6]
 				if t0 == 0 then
-					goto .L214
+					goto .L215
 				end
 				t0 = mem64[stack + frame.l5]
 				t0 = mem8[r_s0 + t0]
 				if t0 ~= 0 then
-					goto .L214
+					goto .L215
 				end
 				t0 = mem64[stack + frame.l5]
 				t1 = mem64[stack + frame.l6]
@@ -6971,18 +6984,18 @@ img_load_sidecar:
 				t0 -= 1
 				t0 = mem8[r_s0 + t0]
 				if t0 == 0 then
-					goto .L213
+					goto .L214
 				end
-				.L214:
-				// @loc loader.hydro:1131
+				.L215:
+				// @loc loader.hydro:1133
 				r0 = 0
-				goto .L209
-				.L213:
+				goto .L210
+				.L214:
 			end
-			// @loc loader.hydro:1136
+			// @loc loader.hydro:1138
 			t0 = mem8[r_s0 + 19]
 			r_s1 := t0
-			// @loc loader.hydro:1137
+			// @loc loader.hydro:1139
 			t0 := r_s1
 			t1 = 0
 			if_arch aarch64
@@ -6994,7 +7007,7 @@ img_load_sidecar:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l22] = t0
-			// @loc loader.hydro:1140
+			// @loc loader.hydro:1142
 			if_arch aarch64
 				cmp @t0, 0
 				cset @t0:32, eq
@@ -7004,20 +7017,20 @@ img_load_sidecar:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l23] = t0
-			// @loc loader.hydro:1141
+			// @loc loader.hydro:1143
 			if t0 == 0 then
-				goto .L215
+				goto .L216
 			end
 			if r_s4 <=u 1 then
-				goto .L215
+				goto .L216
 			end
-			// @loc loader.hydro:1142
+			// @loc loader.hydro:1144
 			a0 := r_s0
 			a1 = mem64[stack + frame.l9]
 			invoke wb.rd_u64
 			t0 := r0
 			r_s2 := t0
-			// @loc loader.hydro:1143
+			// @loc loader.hydro:1145
 			a0 := r_s0
 			t0 = mem64[stack + frame.l9]
 			t0 += 16
@@ -7025,33 +7038,33 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc loader.hydro:1144
+			// @loc loader.hydro:1146
 			if r_s1 == 0 then
-				goto .L217
+				goto .L218
 			end
 			movi @t0, 18446744073709551615
 			t0 -= r_s2
 			if r_s1 <=u t0 then
-				goto .L216
+				goto .L217
 			end
-			.L217:
-			// @loc loader.hydro:1145
+			.L218:
+			// @loc loader.hydro:1147
 			t0 = 0
 			mem64[stack + frame.l23] = t0
-			goto .L218
-			.L216:
-			// @loc loader.hydro:1147
+			goto .L219
+			.L217:
+			// @loc loader.hydro:1149
 			t0 := r_s2
 			t0 += r_s1
 			mem64[stack + frame.l26] = t0
-			// @loc loader.hydro:1148
-			r_s1 = 1
-			// @loc loader.hydro:1149
-			.L219:
-			if r_s1 >=u r_s4 then
-				goto .L220
-			end
 			// @loc loader.hydro:1150
+			r_s1 = 1
+			// @loc loader.hydro:1151
+			.L220:
+			if r_s1 >=u r_s4 then
+				goto .L221
+			end
+			// @loc loader.hydro:1152
 			t0 := r_s1
 			t1 = 56
 			t0 *= t1
@@ -7059,13 +7072,13 @@ img_load_sidecar:
 			t0 = mem64[stack + frame.l9]
 			t0 += t1
 			mem64[stack + frame.l28] = t0
-			// @loc loader.hydro:1151
+			// @loc loader.hydro:1153
 			a0 := r_s0
 			a1 = mem64[stack + frame.l28]
 			invoke wb.rd_u64
 			t0 := r0
 			r_s2 := t0
-			// @loc loader.hydro:1152
+			// @loc loader.hydro:1154
 			a0 := r_s0
 			t0 = mem64[stack + frame.l28]
 			t0 += 16
@@ -7073,62 +7086,62 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l30] = t0
-			// @loc loader.hydro:1153
+			// @loc loader.hydro:1155
 			t0 = mem64[stack + frame.l26]
 			if r_s2 <u t0 then
-				goto .L222
+				goto .L223
 			end
 			t0 = mem64[stack + frame.l30]
 			if t0 == 0 then
-				goto .L222
+				goto .L223
 			end
 			movi @t0, 18446744073709551615
 			t0 -= r_s2
 			t1 := t0
 			t0 = mem64[stack + frame.l30]
 			if t0 <=u t1 then
-				goto .L221
+				goto .L222
 			end
-			.L222:
-			// @loc loader.hydro:1154
+			.L223:
+			// @loc loader.hydro:1156
 			t0 = 0
 			mem64[stack + frame.l23] = t0
-			// @loc loader.hydro:1155
-			goto .L220
-			.L221:
 			// @loc loader.hydro:1157
+			goto .L221
+			.L222:
+			// @loc loader.hydro:1159
 			t0 := r_s2
 			t1 = mem64[stack + frame.l30]
 			t0 += t1
 			mem64[stack + frame.l26] = t0
-			// @loc loader.hydro:1158
+			// @loc loader.hydro:1160
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L219
-			.L220:
-			.L218:
-			.L215:
-			// @loc loader.hydro:1164
+			goto .L220
+			.L221:
+			.L219:
+			.L216:
+			// @loc loader.hydro:1166
 			t0 = mem64[stack + frame.l11]
 			if t0 <=u 0 then
-				goto .L223
+				goto .L224
 			end
 			t0 = mem64[stack + frame.l5]
 			if t0 <=u 0 then
-				goto .L223
+				goto .L224
 			end
-			// @loc loader.hydro:1165
+			// @loc loader.hydro:1167
 			t0 = 0
 			mem64[stack + frame.l31] = t0
-			// @loc loader.hydro:1166
-			.L224:
+			// @loc loader.hydro:1168
+			.L225:
 			t0 = mem64[stack + frame.l31]
 			t1 = mem64[stack + frame.l12]
 			if t0 >=u t1 then
-				goto .L225
+				goto .L226
 			end
-			// @loc loader.hydro:1167
+			// @loc loader.hydro:1169
 			t0 = mem64[stack + frame.l31]
 			t1 = 56
 			t0 *= t1
@@ -7136,14 +7149,14 @@ img_load_sidecar:
 			t0 = mem64[stack + frame.l11]
 			t0 += t1
 			r_s1 := t0
-			// @loc loader.hydro:1168
+			// @loc loader.hydro:1170
 			a0 := r_s0
 			t0 := r_s1
 			a1 := t0
 			invoke wb.rd_u64
 			t0 := r0
 			r_s2 := t0
-			// @loc loader.hydro:1169
+			// @loc loader.hydro:1171
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 8
@@ -7151,7 +7164,7 @@ img_load_sidecar:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l34] = t0
-			// @loc loader.hydro:1170
+			// @loc loader.hydro:1172
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 16
@@ -7159,16 +7172,16 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l35] = t0
-			// @loc loader.hydro:1171
+			// @loc loader.hydro:1173
 			if r_s2 == 0 then
-				goto .L226
+				goto .L227
 			end
 			t0 = mem64[stack + frame.l35]
 			t1 = mem64[stack + frame.l6]
 			if t0 >=u t1 then
-				goto .L226
+				goto .L227
 			end
-			// @loc loader.hydro:1172
+			// @loc loader.hydro:1174
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 28
@@ -7176,7 +7189,7 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l36] = t0
-			// @loc loader.hydro:1173
+			// @loc loader.hydro:1175
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 32
@@ -7184,17 +7197,17 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l37] = t0
-			// @loc loader.hydro:1174
+			// @loc loader.hydro:1176
 			t0 := r_s1
 			t0 += 44
 			t0 = mem8[r_s0 + t0]
 			mem64[stack + frame.l38] = t0
-			// @loc loader.hydro:1175
+			// @loc loader.hydro:1177
 			t0 := r_s1
 			t0 += 45
 			t0 = mem8[r_s0 + t0]
 			mem64[stack + frame.l39] = t0
-			// @loc loader.hydro:1176
+			// @loc loader.hydro:1178
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 48
@@ -7202,7 +7215,7 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[stack + frame.l40] = t0
-			// @loc loader.hydro:1177
+			// @loc loader.hydro:1179
 			a0 := r_s0
 			t0 := r_s1
 			t0 += 52
@@ -7210,7 +7223,7 @@ img_load_sidecar:
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc loader.hydro:1178
+			// @loc loader.hydro:1180
 			t0 := r_s1
 			movi @t1, 4294967295
 			if_arch aarch64
@@ -7222,7 +7235,7 @@ img_load_sidecar:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l42] = t0
-			// @loc loader.hydro:1179
+			// @loc loader.hydro:1181
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l35]
 			t0 += t1
@@ -7241,67 +7254,67 @@ img_load_sidecar:
 				movzx @t0:32, r10b
 			end
 			mem64[stack + frame.l43] = t0
-			// @loc loader.hydro:1180
+			// @loc loader.hydro:1182
 			t0 = mem64[stack + frame.l39]
 			t0 >>= 4
 			t0:32 &= 3
 			mem64[stack + frame.l44] = t0
-			// @loc loader.hydro:1181
+			// @loc loader.hydro:1183
 			r_s1 = 6
-			// @loc loader.hydro:1182
+			// @loc loader.hydro:1184
 			t0 = mem64[stack + frame.l38]
 			if t0 == 4 then
-				// @loc loader.hydro:1183
+				// @loc loader.hydro:1185
 				r_s1 = 4
 			else
-				// @loc loader.hydro:1184
+				// @loc loader.hydro:1186
 				t0 = mem64[stack + frame.l38]
 				if t0 == 2 then
-					goto .L228
+					goto .L229
 				end
 				t0 = mem64[stack + frame.l44]
 				if t0 ~= 1 then
-					goto .L227
+					goto .L228
 				end
-				.L228:
-				// @loc loader.hydro:1185
+				.L229:
+				// @loc loader.hydro:1187
 				r_s1 = 2
-				goto .L229
-				.L227:
-				// @loc loader.hydro:1186
+				goto .L230
+				.L228:
+				// @loc loader.hydro:1188
 				t0 = mem64[stack + frame.l38]
 				if t0 == 1 then
-					goto .L231
+					goto .L232
 				end
 				t0 = mem64[stack + frame.l38]
 				if t0 == 3 then
-					goto .L231
+					goto .L232
 				end
 				t0 = mem64[stack + frame.l43]
 				if t0 ~= 0 then
-					goto .L231
+					goto .L232
 				end
 				t0 = mem64[stack + frame.l40]
 				movi @t1, 4294967295
 				if t0 == t1 then
-					goto .L230
+					goto .L231
 				end
-				.L231:
-				// @loc loader.hydro:1187
+				.L232:
+				// @loc loader.hydro:1189
 				r_s1 = 6
-				goto .L232
-				.L230:
-				// @loc loader.hydro:1188
+				goto .L233
+				.L231:
+				// @loc loader.hydro:1190
 				t0 = mem64[stack + frame.l44]
 				if t0 == 2 then
-					goto .L234
+					goto .L235
 				end
 				t0 = mem64[stack + frame.l38]
 				if t0 ~= 0 then
-					goto .L233
+					goto .L234
 				end
-				.L234:
-				// @loc loader.hydro:1189
+				.L235:
+				// @loc loader.hydro:1191
 				a0 := r_s3
 				a1 := r_s2
 				invoke img_va_perms
@@ -7318,36 +7331,36 @@ img_load_sidecar:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l46] = t0
-				// @loc loader.hydro:1190
-				if t0 ~= 0 then
-					goto .L235
-				end
-				// @loc loader.hydro:1191
-				r_s1 = 2
-				goto .L236
-				.L235:
 				// @loc loader.hydro:1192
+				if t0 ~= 0 then
+					goto .L236
+				end
+				// @loc loader.hydro:1193
+				r_s1 = 2
+				goto .L237
+				.L236:
+				// @loc loader.hydro:1194
 				t0 = mem32[r_s3 + 24]
 				if t0 ~= 2 then
-					goto .L237
+					goto .L238
 				end
 				t0 := r_s2
 				t0 &= 3
 				if t0 == 0 then
-					goto .L237
+					goto .L238
 				end
-				// @loc loader.hydro:1193
-				r_s1 = 2
-				goto .L238
-				.L237:
 				// @loc loader.hydro:1195
+				r_s1 = 2
+				goto .L239
+				.L238:
+				// @loc loader.hydro:1197
 				t0 = 0
 				mem64[stack + frame.l47] = t0
-				// @loc loader.hydro:1196
+				// @loc loader.hydro:1198
 				t0 = mem64[stack + frame.l36]
 				t1 = mem64[stack + frame.l8]
 				if t0 <u t1 then
-					// @loc loader.hydro:1197
+					// @loc loader.hydro:1199
 					a0 := r_s0
 					t0 = mem64[stack + frame.l36]
 					t1 = 40
@@ -7359,7 +7372,7 @@ img_load_sidecar:
 					invoke wb.rd_u32
 					t0:32 := r0:32
 					mem64[stack + frame.l48] = t0
-					// @loc loader.hydro:1198
+					// @loc loader.hydro:1200
 					a0 := r_s0
 					t0 = mem64[stack + frame.l36]
 					t1 = 40
@@ -7372,34 +7385,34 @@ img_load_sidecar:
 					invoke wb.rd_u32
 					t0:32 := r0:32
 					mem64[stack + frame.l49] = t0
-					// @loc loader.hydro:1200
+					// @loc loader.hydro:1202
 					t1 = 8
 					t0:32 &= t1:32
 					if t0 ~= 0 then
-						goto .L240
+						goto .L241
 					end
 					t0 = mem64[stack + frame.l49]
 					t0:32 &= 3
 					if t0 == 0 then
-						goto .L239
+						goto .L240
 					end
 					t0 = mem64[stack + frame.l49]
 					t1 = 4
 					t0:32 &= t1:32
 					if t0 ~= 0 then
-						goto .L239
+						goto .L240
 					end
-					.L240:
-					// @loc loader.hydro:1201
+					.L241:
+					// @loc loader.hydro:1203
 					t0 = 1
 					mem64[stack + frame.l47] = t0
-					goto .L241
-					.L239:
-					// @loc loader.hydro:1202
+					goto .L242
+					.L240:
+					// @loc loader.hydro:1204
 					t0 = mem64[stack + frame.l48]
 					t1 = mem64[stack + frame.l6]
 					if t0 >=u t1 then
-						goto .L242
+						goto .L243
 					end
 					t0 = mem64[stack + frame.l5]
 					t1 = mem64[stack + frame.l48]
@@ -7414,30 +7427,30 @@ img_load_sidecar:
 					invoke _dfg_is_data_region_name
 					t0 := r0
 					if t0 == 0 then
-						goto .L242
+						goto .L243
 					end
-					// @loc loader.hydro:1203
+					// @loc loader.hydro:1205
 					t0 = 1
 					mem64[stack + frame.l47] = t0
+					.L243:
 					.L242:
-					.L241:
 				end
-				// @loc loader.hydro:1206
+				// @loc loader.hydro:1208
 				t0 = mem64[stack + frame.l47]
 				if t0 ~= 0 then
-					// @loc loader.hydro:1207
+					// @loc loader.hydro:1209
 					r_s1 = 2
 				else
-					// @loc loader.hydro:1209
+					// @loc loader.hydro:1211
 					movi @t0, 18446744073709551615
 					mem64[stack + frame.l50] = t0
-					// @loc loader.hydro:1210
+					// @loc loader.hydro:1212
 					t0 = mem64[stack + frame.l22]
 					if t0 ~= 0 then
 						t0 = mem64[stack + frame.l37]
 						mem64[stack + frame.l50] = t0
 					end
-					// @loc loader.hydro:1211
+					// @loc loader.hydro:1213
 					a0 := r_s0
 					a1 = mem64[stack + frame.l9]
 					a2 := r_s4
@@ -7462,75 +7475,75 @@ img_load_sidecar:
 					t0 := r0
 					t0 = zext8(t0)
 					mem64[stack + frame.l51] = t0
-					// @loc loader.hydro:1212
+					// @loc loader.hydro:1214
 					if t0 == 2 then
-						goto .L244
+						goto .L245
 					end
 					t0 = mem64[stack + frame.l51]
 					if t0 == 3 then
-						goto .L244
+						goto .L245
 					end
 					t0 = mem64[stack + frame.l51]
 					if t0 ~= 6 then
-						goto .L243
+						goto .L244
 					end
-					.L244:
-					// @loc loader.hydro:1213
+					.L245:
+					// @loc loader.hydro:1215
 					r_s1 = 2
-					goto .L245
-					.L243:
-					// @loc loader.hydro:1214
+					goto .L246
+					.L244:
+					// @loc loader.hydro:1216
 					t0 = mem64[stack + frame.l51]
 					if t0 == 4 then
-						goto .L247
+						goto .L248
 					end
 					t0 = mem64[stack + frame.l51]
 					if t0 ~= 5 then
-						goto .L246
+						goto .L247
 					end
-					.L247:
-					// @loc loader.hydro:1215
+					.L248:
+					// @loc loader.hydro:1217
 					r_s1 = 6
-					goto .L248
-					.L246:
-					// @loc loader.hydro:1216
+					goto .L249
+					.L247:
+					// @loc loader.hydro:1218
 					if r_s4 <=u 0 then
-						goto .L249
+						goto .L250
 					end
 					t0 = mem64[stack + frame.l51]
 					if t0 ~= 0 then
-						goto .L249
+						goto .L250
 					end
 					t0 = mem64[stack + frame.l42]
 					if t0 ~= 0 then
-						goto .L249
+						goto .L250
 					end
 					t0 = mem64[stack + frame.l44]
 					if t0 == 2 then
-						goto .L249
+						goto .L250
 					end
 					t0 = mem64[r_s3 + 32]
 					if r_s2 == t0 then
-						goto .L249
-					end
-					// @loc loader.hydro:1217
-					r_s1 = 2
-					goto .L250
-					.L249:
-					// @loc loader.hydro:1218
-					t0 = mem64[stack + frame.l42]
-					if t0 ~= 0 then
-						goto .L251
-					end
-					t0 = mem64[stack + frame.l44]
-					if t0 == 2 then
-						goto .L251
-					end
-					t0 = mem64[r_s3 + 32]
-					if r_s2 == t0 then
-						goto .L251
+						goto .L250
 					end
 					// @loc loader.hydro:1219
+					r_s1 = 2
+					goto .L251
+					.L250:
+					// @loc loader.hydro:1220
+					t0 = mem64[stack + frame.l42]
+					if t0 ~= 0 then
+						goto .L252
+					end
+					t0 = mem64[stack + frame.l44]
+					if t0 == 2 then
+						goto .L252
+					end
+					t0 = mem64[r_s3 + 32]
+					if r_s2 == t0 then
+						goto .L252
+					end
+					// @loc loader.hydro:1221
 					t0 = mem64[stack + frame.l5]
 					t1 = mem64[stack + frame.l35]
 					t0 += t1
@@ -7544,56 +7557,56 @@ img_load_sidecar:
 					invoke _dfg_internal_name_kind
 					t0:32 := r0:32
 					mem64[stack + frame.l52] = t0
-					// @loc loader.hydro:1220
+					// @loc loader.hydro:1222
 					if t0 == 2 then
-						// @loc loader.hydro:1221
+						// @loc loader.hydro:1223
 						r_s1 = 2
 					else
-						// @loc loader.hydro:1222
+						// @loc loader.hydro:1224
 						t0 = mem64[stack + frame.l52]
 						if t0 == 1 then
-							// @loc loader.hydro:1223
+							// @loc loader.hydro:1225
 							r_s1 = 6
 						else
-							// @loc loader.hydro:1225
+							// @loc loader.hydro:1227
 							r_s1 = 1
 						end
 					end
-					goto .L252
-					.L251:
-					// @loc loader.hydro:1228
-					r_s1 = 1
+					goto .L253
 					.L252:
-					.L250:
-					.L248:
-					.L245:
+					// @loc loader.hydro:1230
+					r_s1 = 1
+					.L253:
+					.L251:
+					.L249:
+					.L246:
 				end
-				.L238:
-				.L236:
-				goto .L253
-				.L233:
-				// @loc loader.hydro:1233
-				r_s1 = 6
-				.L253:
-				.L232:
-				.L229:
-			end
-			// @loc loader.hydro:1235
-			if r_s1 ~= 2 then
+				.L239:
+				.L237:
 				goto .L254
+				.L234:
+				// @loc loader.hydro:1235
+				r_s1 = 6
+				.L254:
+				.L233:
+				.L230:
+			end
+			// @loc loader.hydro:1237
+			if r_s1 ~= 2 then
+				goto .L255
 			end
 			t0 = mem64[stack + frame.l34]
 			if t0 ~= 0 then
-				goto .L254
+				goto .L255
 			end
 			t0 = mem64[stack + frame.l23]
 			if t0 == 0 then
-				goto .L254
+				goto .L255
 			end
 			if r_s4 <=u 0 then
-				goto .L254
+				goto .L255
 			end
-			// @loc loader.hydro:1236
+			// @loc loader.hydro:1238
 			a0 := r_s0
 			a1 = mem64[stack + frame.l9]
 			a2 := r_s4
@@ -7609,8 +7622,8 @@ img_load_sidecar:
 			invoke _dfg_noncode_span_at
 			t0 := r0
 			mem64[stack + frame.l34] = t0
-			.L254:
-			// @loc loader.hydro:1238
+			.L255:
+			// @loc loader.hydro:1240
 			a0 := r_s3
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l35]
@@ -7621,7 +7634,7 @@ img_load_sidecar:
 			invoke img_pool_add_cstr
 			t0:32 := r0:32
 			mem64[stack + frame.l53] = t0
-			// @loc loader.hydro:1239
+			// @loc loader.hydro:1241
 			a0 := r_s3
 			a1 := r_s2
 			a2 = mem64[stack + frame.l34]
@@ -7635,32 +7648,32 @@ img_load_sidecar:
 				mov x4, @t0
 			end
 			invoke img_add_symbol
-			.L226:
-			// @loc loader.hydro:1241
+			.L227:
+			// @loc loader.hydro:1243
 			t0 = mem64[stack + frame.l31]
 			t0 += 1
 			mem64[stack + frame.l31] = t0
-			goto .L224
-			.L225:
-			.L223:
-			// @loc loader.hydro:1245
+			goto .L225
+			.L226:
+			.L224:
+			// @loc loader.hydro:1247
 			t0 = mem64[stack + frame.l13]
 			if t0 <=u 0 then
-				goto .L255
+				goto .L256
 			end
 			t0 = mem64[stack + frame.l11]
 			if t0 <=u 0 then
-				goto .L255
-			end
-			// @loc loader.hydro:1246
-			r_s1 = 0
-			// @loc loader.hydro:1247
-			.L256:
-			t0 = mem64[stack + frame.l14]
-			if r_s1 >=u t0 then
-				goto .L257
+				goto .L256
 			end
 			// @loc loader.hydro:1248
+			r_s1 = 0
+			// @loc loader.hydro:1249
+			.L257:
+			t0 = mem64[stack + frame.l14]
+			if r_s1 >=u t0 then
+				goto .L258
+			end
+			// @loc loader.hydro:1250
 			t0 := r_s1
 			t1 = 96
 			t0 *= t1
@@ -7668,14 +7681,14 @@ img_load_sidecar:
 			t0 = mem64[stack + frame.l13]
 			t0 += t1
 			r_s2 := t0
-			// @loc loader.hydro:1249
+			// @loc loader.hydro:1251
 			a0 := r_s0
 			t0 := r_s2
 			a1 := t0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s4 := t0
-			// @loc loader.hydro:1250
+			// @loc loader.hydro:1252
 			a0 := r_s0
 			t0 := r_s2
 			t0 += 56
@@ -7683,7 +7696,7 @@ img_load_sidecar:
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[stack + frame.l57] = t0
-			// @loc loader.hydro:1251
+			// @loc loader.hydro:1253
 			a0 := r_s0
 			t0 := r_s2
 			t0 += 72
@@ -7692,10 +7705,10 @@ img_load_sidecar:
 			t0 := r0
 			t0:32 := t0:32
 			mem64[stack + frame.l58] = t0
-			// @loc loader.hydro:1252
+			// @loc loader.hydro:1254
 			t0 = mem64[stack + frame.l12]
 			if r_s4 <u t0 then
-				// @loc loader.hydro:1253
+				// @loc loader.hydro:1255
 				a0 := r_s0
 				t0 := r_s4
 				t1 = 56
@@ -7707,85 +7720,85 @@ img_load_sidecar:
 				invoke wb.rd_u64
 				t0 := r0
 				r_s2 := t0
-				// @loc loader.hydro:1254
+				// @loc loader.hydro:1256
 				a0 := r_s3
 				a1 := r_s2
 				invoke img_find_sym_at_va
 				r_s2 := r0
 				r_s4 := r1
-				// @loc loader.hydro:1255
+				// @loc loader.hydro:1257
 				if r_s2 ~= 0 then
-					// @loc loader.hydro:1256
+					// @loc loader.hydro:1258
 					a0 := r_s3
 					a1 := r_s4
 					invoke img_sym_at
 					t0 := r0
 					r_s2 := t0
-					// @loc loader.hydro:1257
+					// @loc loader.hydro:1259
 					t0 = mem64[stack + frame.l57]
 					mem64[r_s2 + 24] = t0
-					// @loc loader.hydro:1258
+					// @loc loader.hydro:1260
 					t0 = mem64[stack + frame.l58]
 					mem32[r_s2 + 32] = t0
-					// @loc loader.hydro:1259
+					// @loc loader.hydro:1261
 					t0 = 1
 					mem32[r_s2 + 36] = t0
 				end
 			end
-			// @loc loader.hydro:1262
+			// @loc loader.hydro:1264
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
-			goto .L256
-			.L257:
-			.L255:
-			// @loc loader.hydro:1265
+			goto .L257
+			.L258:
+			.L256:
+			// @loc loader.hydro:1267
 			t0 = 1
 			mem32[r_s3 + 48] = t0
-			// @loc loader.hydro:1266
+			// @loc loader.hydro:1268
 			r0 = 1
-			.L209:
+			.L210:
 		end
 		ret
 	end
 
-// @hydro-local img_load_notes img *BinaryImage loader.hydro 1270 1 4 0 8 7
-// @hydro-local img_load_notes raw const*u8 loader.hydro 1270 1 0 0 8 7
-// @hydro-local img_load_notes rlen u64 loader.hydro 1270 0 0 0 8 3
-// @hydro-local img_load_notes rawp const*u8 loader.hydro 1272 1 1 0 8 6
-// @hydro-local img_load_notes cur u64 loader.hydro 1273 0 0 8 8 2
-// @hydro-local img_load_notes eol u64 loader.hydro 1275 0 0 16 8 2
-// @hydro-local img_load_notes line_end u64 loader.hydro 1279 1 2 0 8 6
-// @hydro-local img_load_notes p u64 loader.hydro 1283 1 0 0 8 6
-// @hydro-local img_load_notes kind u32 loader.hydro 1287 0 0 24 4 2
-// @hydro-local img_load_notes t1s u64 loader.hydro 1303 1 3 0 8 6
-// @hydro-local img_load_notes ok1 bool loader.hydro 1305 0 0 32 1 2
-// @hydro-local img_load_notes rva u64 loader.hydro 1305 0 0 40 8 2
-// @hydro-local img_load_notes t2s u64 loader.hydro 1308 1 3 0 8 6
-// @hydro-local img_load_notes ok2 bool loader.hydro 1310 0 0 48 1 2
-// @hydro-local img_load_notes va u64 loader.hydro 1310 0 0 56 8 2
-// @hydro-local img_load_notes t3s u64 loader.hydro 1313 0 0 64 8 2
-// @hydro-local img_load_notes slen u64 loader.hydro 1315 0 0 72 8 2
-// @hydro-local img_load_notes has_stem bool loader.hydro 1316 1 3 0 1 6
-// @hydro-local img_load_notes ts u64 loader.hydro 1319 0 0 80 8 2
-// @hydro-local img_load_notes tlen u64 loader.hydro 1320 0 0 88 8 2
-// @hydro-local img_load_notes eff_va u64 loader.hydro 1322 0 0 96 8 2
-// @hydro-local img_load_notes path const*u8 loader.hydro 1326 0 0 104 8 2
-// @hydro-local img_load_notes plen u64 loader.hydro 1327 1 2 0 8 6
-// @hydro-local img_load_notes base_start u64 loader.hydro 1328 0 0 112 8 2
-// @hydro-local img_load_notes pi u64 loader.hydro 1329 1 0 0 8 6
-// @hydro-local img_load_notes stem_end u64 loader.hydro 1336 1 3 0 8 6
-// @hydro-local img_load_notes stem_len u64 loader.hydro 1345 1 0 0 8 6
-// @hydro-local img_load_notes stem_match bool loader.hydro 1346 0 0 120 1 2
-// @hydro-local img_load_notes sti u64 loader.hydro 1349 1 3 0 8 6
-// @hydro-local img_load_notes ca u8 loader.hydro 1351 1 0 0 1 6
-// @hydro-local img_load_notes cb u8 loader.hydro 1352 1 2 0 1 6
-// @hydro-local img_load_notes noff u32 loader.hydro 1366 1 3 0 4 6
-// @hydro-local img_load_notes si u64 loader.hydro 1368 1 0 0 8 6
-// @hydro-local img_load_notes found bool loader.hydro 1369 0 0 128 1 2
-// @hydro-local img_load_notes sym *ImgSymbol loader.hydro 1371 1 2 0 8 6
-// @hydro-local img_load_notes ar ImgAnnotation loader.hydro 1386 0 0 136 16 2
-// @loc loader.hydro:1270
+// @hydro-local img_load_notes img *BinaryImage loader.hydro 1272 1 4 0 8 7
+// @hydro-local img_load_notes raw const*u8 loader.hydro 1272 1 0 0 8 7
+// @hydro-local img_load_notes rlen u64 loader.hydro 1272 0 0 0 8 3
+// @hydro-local img_load_notes rawp const*u8 loader.hydro 1274 1 1 0 8 6
+// @hydro-local img_load_notes cur u64 loader.hydro 1275 0 0 8 8 2
+// @hydro-local img_load_notes eol u64 loader.hydro 1277 0 0 16 8 2
+// @hydro-local img_load_notes line_end u64 loader.hydro 1281 1 2 0 8 6
+// @hydro-local img_load_notes p u64 loader.hydro 1285 1 0 0 8 6
+// @hydro-local img_load_notes kind u32 loader.hydro 1289 0 0 24 4 2
+// @hydro-local img_load_notes t1s u64 loader.hydro 1305 1 3 0 8 6
+// @hydro-local img_load_notes ok1 bool loader.hydro 1307 0 0 32 1 2
+// @hydro-local img_load_notes rva u64 loader.hydro 1307 0 0 40 8 2
+// @hydro-local img_load_notes t2s u64 loader.hydro 1310 1 3 0 8 6
+// @hydro-local img_load_notes ok2 bool loader.hydro 1312 0 0 48 1 2
+// @hydro-local img_load_notes va u64 loader.hydro 1312 0 0 56 8 2
+// @hydro-local img_load_notes t3s u64 loader.hydro 1315 0 0 64 8 2
+// @hydro-local img_load_notes slen u64 loader.hydro 1317 0 0 72 8 2
+// @hydro-local img_load_notes has_stem bool loader.hydro 1318 1 3 0 1 6
+// @hydro-local img_load_notes ts u64 loader.hydro 1321 0 0 80 8 2
+// @hydro-local img_load_notes tlen u64 loader.hydro 1322 0 0 88 8 2
+// @hydro-local img_load_notes eff_va u64 loader.hydro 1324 0 0 96 8 2
+// @hydro-local img_load_notes path const*u8 loader.hydro 1328 0 0 104 8 2
+// @hydro-local img_load_notes plen u64 loader.hydro 1329 1 2 0 8 6
+// @hydro-local img_load_notes base_start u64 loader.hydro 1330 0 0 112 8 2
+// @hydro-local img_load_notes pi u64 loader.hydro 1331 1 0 0 8 6
+// @hydro-local img_load_notes stem_end u64 loader.hydro 1338 1 3 0 8 6
+// @hydro-local img_load_notes stem_len u64 loader.hydro 1347 1 0 0 8 6
+// @hydro-local img_load_notes stem_match bool loader.hydro 1348 0 0 120 1 2
+// @hydro-local img_load_notes sti u64 loader.hydro 1351 1 3 0 8 6
+// @hydro-local img_load_notes ca u8 loader.hydro 1353 1 0 0 1 6
+// @hydro-local img_load_notes cb u8 loader.hydro 1354 1 2 0 1 6
+// @hydro-local img_load_notes noff u32 loader.hydro 1368 1 3 0 4 6
+// @hydro-local img_load_notes si u64 loader.hydro 1370 1 0 0 8 6
+// @hydro-local img_load_notes found bool loader.hydro 1371 0 0 128 1 2
+// @hydro-local img_load_notes sym *ImgSymbol loader.hydro 1373 1 2 0 8 6
+// @hydro-local img_load_notes ar ImgAnnotation loader.hydro 1388 0 0 136 16 2
+// @loc loader.hydro:1272
 align 4
 img_load_notes:
 	do
@@ -7797,278 +7810,278 @@ img_load_notes:
 			r_s4 := a0
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc loader.hydro:1271
+			// @loc loader.hydro:1273
 			t0 := a2
 			if t0 == 0 then
 				r0 = 0
-				goto .L258
+				goto .L259
 			end
-			// @loc loader.hydro:1272
+			// @loc loader.hydro:1274
 			r_s1 := r_s0
-			// @loc loader.hydro:1273
+			// @loc loader.hydro:1275
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc loader.hydro:1274
-			.L259:
+			// @loc loader.hydro:1276
+			.L260:
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
-				goto .L260
+				goto .L261
 			end
-			// @loc loader.hydro:1275
+			// @loc loader.hydro:1277
 			t0 = mem64[stack + frame.l4]
 			mem64[stack + frame.l5] = t0
-			// @loc loader.hydro:1276
-			.L261:
+			// @loc loader.hydro:1278
+			.L262:
 			t0 = mem64[stack + frame.l5]
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
-				goto .L262
+				goto .L263
 			end
 			t0 = mem64[stack + frame.l5]
 			t0 = mem8[r_s1 + t0]
 			if t0 == 10 then
-				goto .L262
+				goto .L263
 			end
-			// @loc loader.hydro:1277
+			// @loc loader.hydro:1279
 			t0 = mem64[stack + frame.l5]
 			t0 += 1
 			mem64[stack + frame.l5] = t0
-			goto .L261
-			.L262:
-			// @loc loader.hydro:1279
+			goto .L262
+			.L263:
+			// @loc loader.hydro:1281
 			r_s2 = mem64[stack + frame.l5]
-			// @loc loader.hydro:1280
+			// @loc loader.hydro:1282
 			t0 = mem64[stack + frame.l4]
 			if r_s2 <=u t0 then
-				goto .L263
+				goto .L264
 			end
 			t0 := r_s2
 			t0 -= 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 13 then
-				goto .L263
+				goto .L264
 			end
-			// @loc loader.hydro:1281
+			// @loc loader.hydro:1283
 			t0 := r_s2
 			t0 -= 1
 			r_s2 := t0
-			.L263:
-			// @loc loader.hydro:1283
-			r_s0 = mem64[stack + frame.l4]
-			// @loc loader.hydro:1284
 			.L264:
+			// @loc loader.hydro:1285
+			r_s0 = mem64[stack + frame.l4]
+			// @loc loader.hydro:1286
+			.L265:
 			if r_s0 >=u r_s2 then
-				goto .L265
-			end
-			t0 = mem8[r_s1 + r_s0]
-			if t0 == 32 then
 				goto .L266
 			end
 			t0 = mem8[r_s1 + r_s0]
-			if t0 ~= 9 then
-				goto .L265
-			end
-			.L266:
-			// @loc loader.hydro:1285
-			t0 := r_s0
-			t0 += 1
-			r_s0 := t0
-			goto .L264
-			.L265:
-			// @loc loader.hydro:1287
-			t0 = 0
-			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:1288
-			t0 := r_s0
-			t0 += 4
-			if t0 >u r_s2 then
+			if t0 == 32 then
 				goto .L267
 			end
 			t0 = mem8[r_s1 + r_s0]
+			if t0 ~= 9 then
+				goto .L266
+			end
+			.L267:
+			// @loc loader.hydro:1287
+			t0 := r_s0
+			t0 += 1
+			r_s0 := t0
+			goto .L265
+			.L266:
+			// @loc loader.hydro:1289
+			t0 = 0
+			mem64[stack + frame.l8] = t0
+			// @loc loader.hydro:1290
+			t0 := r_s0
+			t0 += 4
+			if t0 >u r_s2 then
+				goto .L268
+			end
+			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 83 then
-				goto .L267
+				goto .L268
 			end
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 89 then
-				goto .L267
+				goto .L268
 			end
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 77 then
-				goto .L267
+				goto .L268
 			end
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L267
+				goto .L268
 			end
-			// @loc loader.hydro:1289
+			// @loc loader.hydro:1291
 			t0 = 1
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:1290
+			// @loc loader.hydro:1292
 			t0 := r_s0
 			t0 += 4
 			r_s0 := t0
-			goto .L268
-			.L267:
-			// @loc loader.hydro:1291
+			goto .L269
+			.L268:
+			// @loc loader.hydro:1293
 			t0 := r_s0
 			t0 += 4
 			if t0 >u r_s2 then
-				goto .L269
+				goto .L270
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 67 then
-				goto .L269
+				goto .L270
 			end
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 77 then
-				goto .L269
+				goto .L270
 			end
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 84 then
-				goto .L269
+				goto .L270
 			end
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L269
+				goto .L270
 			end
-			// @loc loader.hydro:1292
+			// @loc loader.hydro:1294
 			t0 = 2
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:1293
+			// @loc loader.hydro:1295
 			t0 := r_s0
 			t0 += 4
 			r_s0 := t0
-			goto .L270
-			.L269:
-			// @loc loader.hydro:1294
+			goto .L271
+			.L270:
+			// @loc loader.hydro:1296
 			t0 := r_s0
 			t0 += 4
 			if t0 >u r_s2 then
-				goto .L271
+				goto .L272
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 66 then
-				goto .L271
+				goto .L272
 			end
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 77 then
-				goto .L271
+				goto .L272
 			end
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 75 then
-				goto .L271
+				goto .L272
 			end
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L271
+				goto .L272
 			end
-			// @loc loader.hydro:1295
+			// @loc loader.hydro:1297
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:1296
+			// @loc loader.hydro:1298
 			t0 := r_s0
 			t0 += 4
 			r_s0 := t0
-			goto .L272
-			.L271:
-			// @loc loader.hydro:1297
+			goto .L273
+			.L272:
+			// @loc loader.hydro:1299
 			t0 := r_s0
 			t0 += 5
 			if t0 >u r_s2 then
-				goto .L273
+				goto .L274
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 84 then
-				goto .L273
+				goto .L274
 			end
 			t0 := r_s0
 			t0 += 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 89 then
-				goto .L273
+				goto .L274
 			end
 			t0 := r_s0
 			t0 += 2
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 80 then
-				goto .L273
+				goto .L274
 			end
 			t0 := r_s0
 			t0 += 3
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 69 then
-				goto .L273
+				goto .L274
 			end
 			t0 := r_s0
 			t0 += 4
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L273
+				goto .L274
 			end
-			// @loc loader.hydro:1298
+			// @loc loader.hydro:1300
 			t0 = 4
 			mem64[stack + frame.l8] = t0
-			// @loc loader.hydro:1299
+			// @loc loader.hydro:1301
 			t0 := r_s0
 			t0 += 5
 			r_s0 := t0
+			.L274:
 			.L273:
-			.L272:
-			.L270:
-			.L268:
-			// @loc loader.hydro:1301
+			.L271:
+			.L269:
+			// @loc loader.hydro:1303
 			t0 = mem64[stack + frame.l8]
 			if t0 ~= 0 then
-				// @loc loader.hydro:1302
-				.L274:
+				// @loc loader.hydro:1304
+				.L275:
 				if r_s0 >=u r_s2 then
-					goto .L275
+					goto .L276
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 ~= 32 then
-					goto .L275
+					goto .L276
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L274
-				.L275:
-				// @loc loader.hydro:1303
-				r_s3 := r_s0
-				// @loc loader.hydro:1304
+				goto .L275
 				.L276:
+				// @loc loader.hydro:1305
+				r_s3 := r_s0
+				// @loc loader.hydro:1306
+				.L277:
 				if r_s0 >=u r_s2 then
-					goto .L277
+					goto .L278
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 32 then
-					goto .L277
+					goto .L278
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L276
-				.L277:
-				// @loc loader.hydro:1305
+				goto .L277
+				.L278:
+				// @loc loader.hydro:1307
 				t0 := r_s3
 				t1 := r_s1
 				t0 += t1
@@ -8079,43 +8092,43 @@ img_load_notes:
 				invoke wb.parse_u64_hex_or_dec
 				mem64[stack + frame.l10] = r0
 				mem64[stack + frame.l11] = r1
-				// @loc loader.hydro:1306
+				// @loc loader.hydro:1308
 				if r_s0 <u r_s2 then
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
 				end
-				// @loc loader.hydro:1307
-				.L278:
+				// @loc loader.hydro:1309
+				.L279:
 				if r_s0 >=u r_s2 then
-					goto .L279
+					goto .L280
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 ~= 32 then
-					goto .L279
+					goto .L280
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L278
-				.L279:
-				// @loc loader.hydro:1308
-				r_s3 := r_s0
-				// @loc loader.hydro:1309
+				goto .L279
 				.L280:
+				// @loc loader.hydro:1310
+				r_s3 := r_s0
+				// @loc loader.hydro:1311
+				.L281:
 				if r_s0 >=u r_s2 then
-					goto .L281
+					goto .L282
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 32 then
-					goto .L281
+					goto .L282
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L280
-				.L281:
-				// @loc loader.hydro:1310
+				goto .L281
+				.L282:
+				// @loc loader.hydro:1312
 				t0 := r_s3
 				t1 := r_s1
 				t0 += t1
@@ -8126,253 +8139,253 @@ img_load_notes:
 				invoke wb.parse_u64_hex_or_dec
 				mem64[stack + frame.l13] = r0
 				mem64[stack + frame.l14] = r1
-				// @loc loader.hydro:1311
+				// @loc loader.hydro:1313
 				if r_s0 <u r_s2 then
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
 				end
-				// @loc loader.hydro:1312
-				.L282:
+				// @loc loader.hydro:1314
+				.L283:
 				if r_s0 >=u r_s2 then
-					goto .L283
+					goto .L284
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 ~= 32 then
-					goto .L283
+					goto .L284
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L282
-				.L283:
-				// @loc loader.hydro:1313
+				goto .L283
+				.L284:
+				// @loc loader.hydro:1315
 				t0 := r_s0
 				mem64[stack + frame.l15] = t0
-				// @loc loader.hydro:1314
-				.L284:
+				// @loc loader.hydro:1316
+				.L285:
 				if r_s0 >=u r_s2 then
-					goto .L285
+					goto .L286
 				end
 				t0 = mem8[r_s1 + r_s0]
 				if t0 == 32 then
-					goto .L285
+					goto .L286
 				end
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
-				goto .L284
-				.L285:
-				// @loc loader.hydro:1315
+				goto .L285
+				.L286:
+				// @loc loader.hydro:1317
 				t0 := r_s0
 				t1 = mem64[stack + frame.l15]
 				t0 -= t1
 				mem64[stack + frame.l16] = t0
-				// @loc loader.hydro:1316
+				// @loc loader.hydro:1318
 				r_s3 = 1
-				// @loc loader.hydro:1317
+				// @loc loader.hydro:1319
 				t0 = mem64[stack + frame.l16]
 				if t0 ~= 1 then
-					goto .L286
+					goto .L287
 				end
 				t0 = mem64[stack + frame.l15]
 				t0 = mem8[r_s1 + t0]
 				if t0 ~= 45 then
-					goto .L286
+					goto .L287
 				end
 				r_s3 = 0
-				.L286:
-				// @loc loader.hydro:1318
+				.L287:
+				// @loc loader.hydro:1320
 				if r_s0 <u r_s2 then
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
 				end
-				// @loc loader.hydro:1319
+				// @loc loader.hydro:1321
 				t0 := r_s0
 				mem64[stack + frame.l18] = t0
-				// @loc loader.hydro:1320
+				// @loc loader.hydro:1322
 				t0 := r_s2
 				t1 = mem64[stack + frame.l18]
 				t0 -= t1
 				mem64[stack + frame.l19] = t0
-				// @loc loader.hydro:1321
+				// @loc loader.hydro:1323
 				t0 = mem64[stack + frame.l10]
 				if t0 == 0 then
-					goto .L287
+					goto .L288
 				end
 				t0 = mem64[stack + frame.l13]
 				if t0 == 0 then
-					goto .L287
+					goto .L288
 				end
 				t0 = mem64[stack + frame.l19]
 				if t0 <=u 0 then
-					goto .L287
+					goto .L288
 				end
-				// @loc loader.hydro:1322
+				// @loc loader.hydro:1324
 				t0 = mem64[stack + frame.l14]
 				mem64[stack + frame.l20] = t0
-				// @loc loader.hydro:1323
+				// @loc loader.hydro:1325
 				if r_s3 ~= 0 then
-					// @loc loader.hydro:1326
+					// @loc loader.hydro:1328
 					a0 := r_s4
 					t0 = mem32[r_s4 + 16]
 					a1 := t0
 					invoke img_pool_cstr
 					t0 := r0
 					mem64[stack + frame.l21] = t0
-					// @loc loader.hydro:1327
+					// @loc loader.hydro:1329
 					a0 := t0
 					invoke wb.cstr_len
 					t0 := r0
 					r_s2 := t0
-					// @loc loader.hydro:1328
+					// @loc loader.hydro:1330
 					t0 = 0
 					mem64[stack + frame.l23] = t0
-					// @loc loader.hydro:1329
-					r_s0 = 0
-					// @loc loader.hydro:1330
-					.L288:
-					if r_s0 >=u r_s2 then
-						goto .L289
-					end
 					// @loc loader.hydro:1331
+					r_s0 = 0
+					// @loc loader.hydro:1332
+					.L289:
+					if r_s0 >=u r_s2 then
+						goto .L290
+					end
+					// @loc loader.hydro:1333
 					t1 = mem64[stack + frame.l21]
 					t0 = mem8[t1 + r_s0]
 					if t0 == 47 then
-						goto .L291
+						goto .L292
 					end
 					t1 = mem64[stack + frame.l21]
 					t0 = mem8[t1 + r_s0]
 					if t0 ~= 92 then
-						goto .L290
+						goto .L291
 					end
-					.L291:
-					// @loc loader.hydro:1332
-					t0 := r_s0
-					t0 += 1
-					mem64[stack + frame.l23] = t0
-					.L290:
+					.L292:
 					// @loc loader.hydro:1334
 					t0 := r_s0
 					t0 += 1
-					r_s0 := t0
-					goto .L288
-					.L289:
+					mem64[stack + frame.l23] = t0
+					.L291:
 					// @loc loader.hydro:1336
-					r_s3 := r_s2
-					// @loc loader.hydro:1337
-					r_s0 := r_s2
+					t0 := r_s0
+					t0 += 1
+					r_s0 := t0
+					goto .L289
+					.L290:
 					// @loc loader.hydro:1338
-					.L292:
+					r_s3 := r_s2
+					// @loc loader.hydro:1339
+					r_s0 := r_s2
+					// @loc loader.hydro:1340
+					.L293:
 					t0 = mem64[stack + frame.l23]
 					if r_s0 <=u t0 then
-						goto .L293
+						goto .L294
 					end
-					// @loc loader.hydro:1339
+					// @loc loader.hydro:1341
 					t0 := r_s0
 					t0 -= 1
 					r_s0 := t0
-					// @loc loader.hydro:1340
+					// @loc loader.hydro:1342
 					t1 = mem64[stack + frame.l21]
 					t0 = mem8[t1 + r_s0]
 					if t0 == 46 then
-						// @loc loader.hydro:1341
+						// @loc loader.hydro:1343
 						r_s3 := r_s0
-						// @loc loader.hydro:1342
-						goto .L293
+						// @loc loader.hydro:1344
+						goto .L294
 					end
-					goto .L292
-					.L293:
-					// @loc loader.hydro:1345
+					goto .L293
+					.L294:
+					// @loc loader.hydro:1347
 					t0 := r_s3
 					t1 = mem64[stack + frame.l23]
 					t0 -= t1
 					r_s0 := t0
-					// @loc loader.hydro:1346
+					// @loc loader.hydro:1348
 					t0 = 0
 					mem64[stack + frame.l27] = t0
-					// @loc loader.hydro:1347
+					// @loc loader.hydro:1349
 					t0 = mem64[stack + frame.l16]
 					if t0 <=u 0 then
-						goto .L294
+						goto .L295
 					end
 					t0 = mem64[stack + frame.l16]
 					if t0 ~= r_s0 then
-						goto .L294
+						goto .L295
 					end
-					// @loc loader.hydro:1348
+					// @loc loader.hydro:1350
 					t0 = 1
 					mem64[stack + frame.l27] = t0
-					// @loc loader.hydro:1349
+					// @loc loader.hydro:1351
 					r_s3 = 0
-					// @loc loader.hydro:1350
-					.L295:
+					// @loc loader.hydro:1352
+					.L296:
 					t0 = mem64[stack + frame.l16]
 					if r_s3 >=u t0 then
-						goto .L296
+						goto .L297
 					end
-					// @loc loader.hydro:1351
+					// @loc loader.hydro:1353
 					t0 = mem64[stack + frame.l15]
 					t0 += r_s3
 					t0 = mem8[r_s1 + t0]
 					r_s0 := t0
-					// @loc loader.hydro:1352
+					// @loc loader.hydro:1354
 					t0 = mem64[stack + frame.l23]
 					t0 += r_s3
 					t1 = mem64[stack + frame.l21]
 					t0 = mem8[t1 + t0]
 					r_s2 := t0
-					// @loc loader.hydro:1353
+					// @loc loader.hydro:1355
 					if r_s0 <u 65 then
-						goto .L297
+						goto .L298
 					end
 					if r_s0 >u 90 then
-						goto .L297
+						goto .L298
 					end
 					t0 := r_s0
 					t0 += 32
 					t0 = zext8(t0)
 					r_s0 := t0
-					.L297:
-					// @loc loader.hydro:1354
+					.L298:
+					// @loc loader.hydro:1356
 					if r_s2 <u 65 then
-						goto .L298
+						goto .L299
 					end
 					if r_s2 >u 90 then
-						goto .L298
+						goto .L299
 					end
 					t0 := r_s2
 					t0 += 32
 					t0 = zext8(t0)
 					r_s2 := t0
-					.L298:
-					// @loc loader.hydro:1355
+					.L299:
+					// @loc loader.hydro:1357
 					if r_s0 ~= r_s2 then
-						// @loc loader.hydro:1356
+						// @loc loader.hydro:1358
 						t0 = 0
 						mem64[stack + frame.l27] = t0
-						// @loc loader.hydro:1357
-						goto .L296
+						// @loc loader.hydro:1359
+						goto .L297
 					end
-					// @loc loader.hydro:1359
+					// @loc loader.hydro:1361
 					t0 := r_s3
 					t0 += 1
 					r_s3 := t0
-					goto .L295
-					.L296:
-					.L294:
-					// @loc loader.hydro:1362
+					goto .L296
+					.L297:
+					.L295:
+					// @loc loader.hydro:1364
 					t0 = mem64[stack + frame.l27]
 					if t0 ~= 0 then
-						// @loc loader.hydro:1363
+						// @loc loader.hydro:1365
 						t0 = mem64[r_s4 + 40]
 						t1 = mem64[stack + frame.l11]
 						t0 += t1
 						mem64[stack + frame.l20] = t0
 					end
 				end
-				// @loc loader.hydro:1366
+				// @loc loader.hydro:1368
 				a0 := r_s4
 				t0 = mem64[stack + frame.l18]
 				t1 := r_s1
@@ -8382,34 +8395,34 @@ img_load_notes:
 				invoke img_pool_add
 				t0:32 := r0:32
 				r_s3 := t0
-				// @loc loader.hydro:1367
+				// @loc loader.hydro:1369
 				t0 = mem64[stack + frame.l8]
 				if t0 == 1 then
-					// @loc loader.hydro:1368
+					// @loc loader.hydro:1370
 					r_s0 = 0
-					// @loc loader.hydro:1369
+					// @loc loader.hydro:1371
 					t0 = 0
 					mem64[stack + frame.l33] = t0
-					// @loc loader.hydro:1370
-					.L299:
+					// @loc loader.hydro:1372
+					.L300:
 					t0 = mem64[r_s4 + 112]
 					if r_s0 >=u t0 then
-						goto .L300
+						goto .L301
 					end
-					// @loc loader.hydro:1371
+					// @loc loader.hydro:1373
 					a0 := r_s4
 					a1 := r_s0
 					invoke img_sym_at
 					t0 := r0
 					r_s2 := t0
-					// @loc loader.hydro:1372
+					// @loc loader.hydro:1374
 					t0 = mem64[r_s2]
 					t1 = mem64[stack + frame.l20]
 					if t0 == t1 then
-						// @loc loader.hydro:1373
+						// @loc loader.hydro:1375
 						t0 := r_s3
 						mem32[r_s2 + 16] = t0
-						// @loc loader.hydro:1374
+						// @loc loader.hydro:1376
 						a0 := r_s4
 						a1 = mem64[stack + frame.l20]
 						invoke img_va_perms
@@ -8417,28 +8430,28 @@ img_load_notes:
 						t1 = 4
 						t0:32 &= t1:32
 						if t0 ~= 0 then
-							// @loc loader.hydro:1375
+							// @loc loader.hydro:1377
 							t0 = 1
 							mem32[r_s2 + 20] = t0
 						end
-						// @loc loader.hydro:1377
+						// @loc loader.hydro:1379
 						t0 = 1
 						mem64[stack + frame.l33] = t0
-						// @loc loader.hydro:1378
-						goto .L300
+						// @loc loader.hydro:1380
+						goto .L301
 					end
-					// @loc loader.hydro:1380
+					// @loc loader.hydro:1382
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
-					goto .L299
-					.L300:
-					// @loc loader.hydro:1382
+					goto .L300
+					.L301:
+					// @loc loader.hydro:1384
 					t0 = mem64[stack + frame.l33]
 					if t0 ~= 0 then
-						goto .L301
+						goto .L302
 					end
-					// @loc loader.hydro:1383
+					// @loc loader.hydro:1385
 					a0 := r_s4
 					a1 = mem64[stack + frame.l20]
 					a2 = 0
@@ -8452,27 +8465,27 @@ img_load_notes:
 						mov x4, @t0
 					end
 					invoke img_add_symbol
-					.L301:
+					.L302:
 				end
-				// @loc loader.hydro:1386
-				// @loc loader.hydro:1387
+				// @loc loader.hydro:1388
+				// @loc loader.hydro:1389
 				addr_stack @t0, frame.l35
 				t1 := t0
 				t0 = mem64[stack + frame.l20]
 				mem64[t1] = t0
-				// @loc loader.hydro:1388
+				// @loc loader.hydro:1390
 				addr_stack @t0, frame.l35
 				t0 += 8
 				t1 := t0
 				t0 = mem64[stack + frame.l8]
 				mem32[t1] = t0
-				// @loc loader.hydro:1389
+				// @loc loader.hydro:1391
 				addr_stack @t0, frame.l35
 				t0 += 12
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc loader.hydro:1390
+				// @loc loader.hydro:1392
 				t0 := r_s4
 				t0 += 472
 				a0 := t0
@@ -8481,38 +8494,38 @@ img_load_notes:
 				a2 = 16
 				invoke wb.db_push_bytes
 				t0 := r0
-				// @loc loader.hydro:1391
+				// @loc loader.hydro:1393
 				t0 = mem64[r_s4 + 496]
 				t0 += 1
 				mem64[r_s4 + 496] = t0
-				.L287:
+				.L288:
 			end
-			// @loc loader.hydro:1394
+			// @loc loader.hydro:1396
 			t0 = mem64[stack + frame.l5]
 			t0 += 1
 			mem64[stack + frame.l4] = t0
-			goto .L259
-			.L260:
-			// @loc loader.hydro:1396
+			goto .L260
+			.L261:
+			// @loc loader.hydro:1398
 			r0 = 1
-			.L258:
+			.L259:
 		end
 		ret
 	end
 
-// @hydro-local img_load_bytes img *BinaryImage loader.hydro 1400 1 0 0 8 7
-// @hydro-local img_load_bytes raw const*u8 loader.hydro 1400 1 4 0 8 7
-// @hydro-local img_load_bytes rlen u64 loader.hydro 1400 1 1 0 8 7
-// @hydro-local img_load_bytes path const*u8 loader.hydro 1400 1 3 0 8 7
-// @hydro-local img_load_bytes force_arch u32 loader.hydro 1400 1 2 0 4 7
-// @hydro-local img_load_bytes force_org u64 loader.hydro 1400 0 0 40 8 3
-// @hydro-local img_load_bytes m32 u32 loader.hydro 1405 1 3 0 4 6
-// @hydro-local img_load_bytes m16 u16 loader.hydro 1406 1 4 0 2 6
-// @hydro-local img_load_bytes nm u32 loader.hydro 1420 1 3 0 4 6
-// @hydro-local img_load_bytes nm u32 loader.hydro 1429 1 3 0 4 6
-// @hydro-local img_load_bytes ok bool loader.hydro 1443 1 1 0 1 6
-// @hydro-local img_load_bytes enm u32 loader.hydro 1445 1 1 0 4 6
-// @loc loader.hydro:1400
+// @hydro-local img_load_bytes img *BinaryImage loader.hydro 1402 1 0 0 8 7
+// @hydro-local img_load_bytes raw const*u8 loader.hydro 1402 1 4 0 8 7
+// @hydro-local img_load_bytes rlen u64 loader.hydro 1402 1 1 0 8 7
+// @hydro-local img_load_bytes path const*u8 loader.hydro 1402 1 3 0 8 7
+// @hydro-local img_load_bytes force_arch u32 loader.hydro 1402 1 2 0 4 7
+// @hydro-local img_load_bytes force_org u64 loader.hydro 1402 0 0 40 8 3
+// @hydro-local img_load_bytes m32 u32 loader.hydro 1407 1 3 0 4 6
+// @hydro-local img_load_bytes m16 u16 loader.hydro 1408 1 4 0 2 6
+// @hydro-local img_load_bytes nm u32 loader.hydro 1422 1 3 0 4 6
+// @hydro-local img_load_bytes nm u32 loader.hydro 1431 1 3 0 4 6
+// @hydro-local img_load_bytes ok bool loader.hydro 1445 1 1 0 1 6
+// @hydro-local img_load_bytes enm u32 loader.hydro 1447 1 1 0 4 6
+// @loc loader.hydro:1402
 align 4
 img_load_bytes:
 	do
@@ -8539,89 +8552,89 @@ img_load_bytes:
 			r_s4 := a1
 			r_s1 := a2
 			r_s3 := a3
-			// @loc loader.hydro:1401
+			// @loc loader.hydro:1403
 			t0 := r_s4
 			mem64[r_s0] = t0
-			// @loc loader.hydro:1402
+			// @loc loader.hydro:1404
 			t0 := r_s1
 			mem64[r_s0 + 8] = t0
-			// @loc loader.hydro:1403
+			// @loc loader.hydro:1405
 			a0 := r_s0
 			a1 := r_s3
 			invoke img_pool_add_cstr
 			t0:32 := r0:32
 			mem32[r_s0 + 16] = t0
-			// @loc loader.hydro:1404
+			// @loc loader.hydro:1406
 			if r_s1 >=u 4 then
-				// @loc loader.hydro:1405
+				// @loc loader.hydro:1407
 				a0 := r_s4
 				a1 = 0
 				invoke wb.rd_u32
 				t0:32 := r0:32
 				r_s3 := t0
-				// @loc loader.hydro:1406
+				// @loc loader.hydro:1408
 				a0 := r_s4
 				a1 = 0
 				invoke wb.rd_u16
 				t0 := r0
 				t0 = zext16(t0)
 				r_s4 := t0
-				// @loc loader.hydro:1407
+				// @loc loader.hydro:1409
 				movi @t0, 1179403647
 				if r_s3 == t0 then
-					// @loc loader.hydro:1408
+					// @loc loader.hydro:1410
 					a0 := r_s0
 					invoke _parse_elf64
 					t0 := r0
 				else
-					// @loc loader.hydro:1409
+					// @loc loader.hydro:1411
 					t0 = 23117
 					if r_s4 == t0 then
-						// @loc loader.hydro:1410
+						// @loc loader.hydro:1412
 						a0 := r_s0
 						invoke _parse_pe
 						t0 := r0
 					else
-						// @loc loader.hydro:1411
+						// @loc loader.hydro:1413
 						movi @t0, 4277009103
 						if r_s3 == t0 then
-							// @loc loader.hydro:1412
+							// @loc loader.hydro:1414
 							a0 := r_s0
 							invoke _parse_macho64
 							t0 := r0
 						else
-							// @loc loader.hydro:1413
+							// @loc loader.hydro:1415
 							movi @t0, 826628165
 							if r_s3 == t0 then
-								// @loc loader.hydro:1414
+								// @loc loader.hydro:1416
 								a0 := r_s0
 								invoke _parse_exe1
 								t0 := r0
 							else
-								// @loc loader.hydro:1415
+								// @loc loader.hydro:1417
 								movi @t0, 119734787
 								if r_s3 == t0 then
-									// @loc loader.hydro:1416
+									// @loc loader.hydro:1418
 									t0 = 6
 									mem32[r_s0 + 20] = t0
-									// @loc loader.hydro:1417
+									// @loc loader.hydro:1419
 									t0 = 6
 									mem32[r_s0 + 24] = t0
-									// @loc loader.hydro:1418
+									// @loc loader.hydro:1420
 									t0 = 0
 									mem64[r_s0 + 40] = t0
-									// @loc loader.hydro:1419
+									// @loc loader.hydro:1421
 									t0 = 0
 									mem64[r_s0 + 32] = t0
-									// @loc loader.hydro:1420
+									// @loc loader.hydro:1422
 									a0 := r_s0
-									addr @t0, _hstr_7627
+									addr @t0, _hstr_7639
 									a1 := t0
 									a2 = 5
 									invoke img_pool_add
 									t0:32 := r0:32
 									r_s3 := t0
-									// @loc loader.hydro:1421
+									// @loc loader.hydro:1423
 									t0 := r_s0
 									mem64[stack + frame.e0] = t0
 									t0 = 0
@@ -8663,32 +8676,32 @@ img_load_bytes:
 					end
 				end
 			end
-			// @loc loader.hydro:1425
+			// @loc loader.hydro:1427
 			t0 = mem64[r_s0 + 80]
 			if t0 ~= 0 then
-				goto .L303
+				goto .L304
 			end
 			if r_s1 <=u 0 then
-				goto .L303
+				goto .L304
 			end
-			// @loc loader.hydro:1426
+			// @loc loader.hydro:1428
 			t0 = 0
 			mem32[r_s0 + 20] = t0
-			// @loc loader.hydro:1427
+			// @loc loader.hydro:1429
 			t0 = mem64[stack + frame.l5]
 			mem64[r_s0 + 40] = t0
-			// @loc loader.hydro:1428
+			// @loc loader.hydro:1430
 			t0 = mem64[stack + frame.l5]
 			mem64[r_s0 + 32] = t0
-			// @loc loader.hydro:1429
+			// @loc loader.hydro:1431
 			a0 := r_s0
-			addr @t0, _hstr_7679
+			addr @t0, _hstr_7691
 			a1 := t0
 			a2 = 4
 			invoke img_pool_add
 			t0:32 := r0:32
 			r_s3 := t0
-			// @loc loader.hydro:1430
+			// @loc loader.hydro:1432
 			t0 := r_s0
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -8724,15 +8737,15 @@ img_load_bytes:
 				mov x4, @t0
 			end
 			invoke img_add_section
-			.L303:
-			// @loc loader.hydro:1432
+			.L304:
+			// @loc loader.hydro:1434
 			if r_s2 ~= 0 then
-				// @loc loader.hydro:1433
+				// @loc loader.hydro:1435
 				t0 := r_s2
 				mem32[r_s0 + 24] = t0
-				// @loc loader.hydro:1434
+				// @loc loader.hydro:1436
 				if r_s2 == 1 then
-					// @loc loader.hydro:1435
+					// @loc loader.hydro:1437
 					t0 = mem32[r_s0 + 20]
 					if t0 == 3 then
 						t0 = 2
@@ -8742,9 +8755,9 @@ img_load_bytes:
 						mem32[r_s0 + 28] = t0
 					end
 				else
-					// @loc loader.hydro:1436
+					// @loc loader.hydro:1438
 					if r_s2 == 7 then
-						// @loc loader.hydro:1437
+						// @loc loader.hydro:1439
 						t0 = mem32[r_s0 + 20]
 						if t0 == 7 then
 							t0 = 7
@@ -8754,37 +8767,37 @@ img_load_bytes:
 							mem32[r_s0 + 28] = t0
 						end
 					else
-						// @loc loader.hydro:1438
+						// @loc loader.hydro:1440
 						if r_s2 == 2 then
-							// @loc loader.hydro:1439
+							// @loc loader.hydro:1441
 							t0 = 4
 							mem32[r_s0 + 28] = t0
 						end
 					end
 				end
 			end
-			// @loc loader.hydro:1442
+			// @loc loader.hydro:1444
 			t0 = mem64[r_s0 + 32]
 			if t0 ~= 0 then
-				// @loc loader.hydro:1443
+				// @loc loader.hydro:1445
 				a0 := r_s0
 				t0 = mem64[r_s0 + 32]
 				a1 := t0
 				invoke img_find_sym_at_va
 				r_s1 := r0
-				// @loc loader.hydro:1444
+				// @loc loader.hydro:1446
 				if r_s1 ~= 0 then
-					goto .L304
+					goto .L305
 				end
-				// @loc loader.hydro:1445
+				// @loc loader.hydro:1447
 				a0 := r_s0
-				addr @t0, _hstr_7785
+				addr @t0, _hstr_7797
 				a1 := t0
 				a2 = 6
 				invoke img_pool_add
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc loader.hydro:1446
+				// @loc loader.hydro:1448
 				a0 := r_s0
 				t0 = mem64[r_s0 + 32]
 				a1 := t0
@@ -8799,15 +8812,15 @@ img_load_bytes:
 					mov x4, @t0
 				end
 				invoke img_add_symbol
-				.L304:
+				.L305:
 			end
-			// @loc loader.hydro:1449
+			// @loc loader.hydro:1451
 			a0 := r_s0
 			a1 = 4
 			invoke img_scan_strings
-			// @loc loader.hydro:1450
+			// @loc loader.hydro:1452
 			r0 = 1
-			.L302:
+			.L303:
 		end
 		ret
 	end
@@ -8817,36 +8830,36 @@ end
 region rodata
 _hstr_3157:
 	byte "PT_LOAD", 0
-_hstr_4740:
+_hstr_4752:
 	byte ".text", 0
-_hstr_4772:
+_hstr_4784:
 	byte "exe1", 0
-_hstr_5294:
+_hstr_5306:
 	byte "rodata", 0
-_hstr_5307:
+_hstr_5319:
 	byte "rdata", 0
-_hstr_5320:
+_hstr_5332:
 	byte "data", 0
-_hstr_5333:
+_hstr_5345:
 	byte "bss", 0
-_hstr_5577:
+_hstr_5589:
 	byte "_table", 0
-_hstr_5586:
+_hstr_5598:
 	byte "_rodata", 0
-_hstr_5596:
+_hstr_5608:
 	byte "rodata", 0
-_hstr_7627:
+_hstr_7639:
 	byte "spirv", 0
-_hstr_7679:
+_hstr_7691:
 	byte ".raw", 0
-_hstr_7785:
+_hstr_7797:
 	byte "_start", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
 // @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
-// @hydro-input kind=hydro path=loader.hydro ver=1.0.0 blake3=9b6516b7535dbf0155ec94b82ce985a72fd33a5b497933a15869883f011a8f60
+// @hydro-input kind=hydro path=loader.hydro ver=1.0.0 blake3=c1e4b363079f6dfbff9767b7df17e1740c752f65ba6934a453cd1b16a485162b
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=b4f37b738f8d174ad04407ed0094117d6a0faf40caac4130dd9a8779570052b7
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end

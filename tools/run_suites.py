@@ -31,6 +31,12 @@ class Suite:
 
 
 def _defogger_suites(sapphire: str, defogger_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
+    # Some fixtures change directory before executing these tools. Preserve
+    # bare command names for PATH lookup, but anchor explicit paths here.
+    if '/' in sapphire:
+        sapphire = str((ROOT / sapphire).resolve())
+    if '/' in defogger_bin:
+        defogger_bin = str((ROOT / defogger_bin).resolve())
     env_ky = {"SAPPHIRE": sapphire}
     env_both = {"SAPPHIRE": sapphire, "DEFOGGER": defogger_bin}
     env_rec = {"SAPPHIRE": sapphire, **({"DEFOGGER_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
@@ -112,6 +118,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-i386-interop", "bash tests/test_export_i386.sh && bash tests/test_i386_interop.sh", 0.7),
         Suite("test-i386-defogger", "bash tests/defogger/test_issue283.sh && python3 tests/defogger/test_sapphire_pe32.py", 1.0),
         Suite("test-i386-operands", "bash tests/defogger/test_issue283_address.sh && bash tests/defogger/test_issue283_flags.sh", 1.0),
+        Suite("test-defogger-context", "bash tests/defogger/test_issue282.sh && python3 tests/defogger/test_context_i386.py && python3 tests/defogger/test_context_resident.py", 1.0),
         Suite("test-std", "bash tests/test_std.sh", 2.2),
         Suite("test-std-linux-fs", "bash tests/test_std_linux_fs.sh", 1.5),
         Suite("test-std-os-fs-ext", "bash tests/test_std_os_fs_ext.sh", 2.0),

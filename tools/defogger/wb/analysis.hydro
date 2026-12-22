@@ -21,7 +21,7 @@ export struct FuncRec
 	first_insn:  u32
 	insn_cnt:    u32
 	sym_idx:     i32 // -1 if unnamed (sub_<hex>)
-	flags:       u32 // bit0=has_ind_cf, bit1=is_leaf, bit2=has_unknown
+	flags:       u32 // bit0=has_ind_cf, bit1=is_leaf, bit2=has_unknown, bit3=no modeled instructions
 end
 
 export struct XrefRec
@@ -385,6 +385,35 @@ export function anal_find_insn_va(a: *const AnalysisCtx, va: u64): (bool, u64)
 	return false, lo
 end
 
+// Evidence for a common guarded i386 switch: CMP index,last; JA default;
+// JMP [index*4+table]. Check each entry against an actual instruction start.
+// This is an inferred table, never a resolved dynamic branch destination.
+export function switch_entries(img: *const ldr.BinaryImage, a: *const AnalysisCtx, idx: u64): u64
+	if img.arch ~= semir.ARCH_I386 or idx < 2 or idx >= a.insn_cnt then return 0 end
+	local jump: *const semir.DecInsn = anal_insn_at(a, idx)
+	if jump.cf ~= 5 or jump.width ~= 4 or (jump.mem_rw & 1) == 0 then return 0 end
+	local index: i16, scale: u8 = dec.x86_index(jump)
+	local base: i16, segment: u8 = dec.x86_base(jump)
+	if base >= 0 or segment ~= 0 or index < 0 or scale ~= 4 then return 0 end
+	local guard: *const semir.DecInsn = anal_insn_at(a, idx - 1)
+	local bound: *const semir.DecInsn = anal_insn_at(a, idx - 2)
+	if guard.cf ~= 2 or guard.cond ~= 5 or guard.va + (guard.len as u64) ~= jump.va then return 0 end
+	if bound.op_kind ~= 23 or bound.width ~= 4 or bound.rn ~= index or bound.rm >= 0 or bound.mem_rw ~= 0 then return 0 end
+	if bound.va + (bound.len as u64) ~= guard.va or not dec.x86_has_immediate(bound) then return 0 end
+	local table: u64 = dec.x86_displacement(jump) & 0xffffffff
+	local ok: bool, file_off: u64 = ldr.img_va_to_file(img, table)
+	if not ok or file_off >= img.raw_len then return 0 end
+	if bound.imm >= (ldr.img_va_avail(img, table) >> 2) or bound.imm >= ((img.raw_len - file_off) >> 2) then return 0 end
+	local i: u64 = 0
+	while i <= bound.imm do
+		local target: u64 = wb.rd_u32(img.raw, file_off + i * 4) as u64
+		local found: bool, _ = anal_find_insn_va(a, target)
+		if not found then return 0 end
+		i = i + 1
+	end
+	return i
+end
+
 // Binary search functions by VA (exact or containing)
 export function anal_find_func_va(a: *const AnalysisCtx, va: u64): (bool, u64)
 	local lo: u64 = 0
@@ -392,7 +421,7 @@ export function anal_find_func_va(a: *const AnalysisCtx, va: u64): (bool, u64)
 	while lo < hi do
 		local mid: u64 = lo + ((hi - lo) >> 1)
 		local f: *FuncRec = anal_func_at(a, mid)
-		if va >= f.va and va < f.end_va then
+		if va == f.va or (va > f.va and va < f.end_va) then
 			return true, mid
 		elseif f.va < va then
 			lo = mid + 1
@@ -641,7 +670,11 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 				end
 				local ok: bool = dec.decode_one(img.arch, &img.raw[sec.file_off + off], lim - off, va, &d)
 				if not ok or d.len == 0 then
-					break
+					// Every decoder initializes d. Preserve an incomplete final word
+					// as unknown bytes so bounded queries cover the entire input.
+					if lim - off >= 4 then break end
+					d.len = (lim - off) as u8
+					d.op_kind = 47
 				end
 				if img.arch == 1 or img.arch == semir.ARCH_I386 or img.arch == 2 then
 					local bound_va: u64 = 0xffffffffffffffff
@@ -799,6 +832,7 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 		local is_leaf: bool = true
 		local has_ind: bool = false
 		local has_unk: bool = false
+		local modeled: bool = false
 		while cur < a.insn_cnt do
 			local di: *semir.DecInsn = anal_insn_at(a, cur)
 			if di.va >= limit_va then break end
@@ -806,7 +840,7 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 			if cur > start_idx and di.va > (last_end + 64) then break end
 			if di.cf == 3 or di.cf == 4 then is_leaf = false end
 			if di.cf == 4 or di.cf == 5 then has_ind = true end
-			if di.op_kind == 47 then has_unk = true end
+			if di.op_kind == 47 or di.op_kind == 48 then has_unk = true else modeled = true end
 			last_end = di.va + (di.len as u64)
 			cur = cur + 1
 		end
@@ -817,6 +851,7 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 		if has_ind then fl = fl | 1 end
 		if is_leaf then fl = fl | 2 end
 		if has_unk then fl = fl | 4 end
+		if not modeled then fl = fl | 8 end
 		f.flags = fl
 		fi = fi + 1
 	end
@@ -1083,7 +1118,7 @@ function _fmt_str_preview(img: *const ldr.BinaryImage, str_idx: u64, out: *wb.Dy
 end
 
 // Infer function parameter count (0..6) and return-value presence from live SemIR
-function _infer_func_sig(ir_arr: *const semir.IrInsn, ir_cnt: u64): (u64, bool)
+export function infer_func_sig(ir_arr: *const semir.IrInsn, ir_cnt: u64): (u64, bool)
 	local written: u64 = 0
 	local arg_used: u64 = 0
 	local writes_ret: bool = false
@@ -1861,7 +1896,7 @@ export function decompile_func(img: *const ldr.BinaryImage, a: *const AnalysisCt
 	local bb_arr: *BbRec = bbs.ptr as *BbRec
 
 	// 1. Recover function signature (params + return) & stack locals
-	local nargs: u64, has_ret: bool = _infer_func_sig(ir_arr, ir_cnt)
+	local nargs: u64, has_ret: bool = infer_func_sig(ir_arr, ir_cnt)
 	local slot_cnt: u64 = _collect_stack_slots(a, ir_arr, ir_cnt, &slots_buf)
 
 	// Optional ANNOT_TYPE and ANNOT_CMT header comments

@@ -32,6 +32,59 @@ The same targets can also be invoked directly via `make -f tools/defogger/build.
            [-l|--list <FILE>] [-x|--script <FILE>] [-e|--command <CMD>] [-h|--help]
 ```
 
+## Compact function context (v1)
+
+`context` is the opt-in, compact JSON view for large functions. It has the same
+implementation for one-shot CLI and resident MCP use:
+
+```sh
+./defogger context <bin> <symbol|va> [--expand instructions] \
+  [--cursor 0] [--limit 32]
+
+# Resident MCP tool: defogger_context
+# arguments: image_id, symbol|va, expand, cursor, limit
+```
+
+The response has `schema: "defogger.function-context"` and `version: 1`.
+Function IDs are `digest:rva`; `digest` is the `fnv1a64-v1` digest of the exact
+opened image bytes. IDs therefore stay stable when the image is reopened and do
+not depend on absolute load addresses. The `status` is `complete`, `partial`, or
+`unsupported`: an empty facts/evidence array is never used as the sole indication
+that analysis was incomplete.
+
+The summary is bounded: callers, direct callees, constants, referenced strings,
+memory accesses, switches, unknown regions, unresolved indirect control flow, and user notes are represented
+as collection objects with exact `count`, `cursor`, `returned`, `next_cursor`, and
+at most the requested preview `items`. The CLI and MCP default is 32.
+An instruction expansion retains this compact header and adds only the selected
+instruction page; it does not repeat every summary item.
+
+Instruction evidence includes raw bytes, structured register operands, branch
+predicates, control-flow targets, and typed memory access. Memory widths are only
+reported when the decoded record actually represents that width; x86 `movzx`/
+`movsx` source widths are derived from their encoding, while unavailable fields
+remain `null`. `syscall` and `trap` remain control-flow kinds.
+ABI comes from the image. A type annotation takes precedence over the SemIR
+register-argument and return-value hypothesis for x64 and AArch64. Other
+signatures can be `unsupported`. Raw function boundaries are inferred.
+
+Indirect calls and jumps appear in `unknown_control_flow`. For guarded i386
+tables, `switches` links the compare, guard and indirect jump after every table
+entry is checked against a decoded instruction start. A trace observation includes
+the function hit count, the first observed PC and the one-based `first_event`
+ordinal in the input event stream. Resident images retain their bytes and digest
+until closed. Reopen an image to analyze edits made on disk.
+
+Pagination is by instruction ordinal. Continue with the returned `next_cursor`;
+`null` means the page is final. Every collection also reports its own preview
+cursor/count. Cursors beyond a collection or instruction count clamp to the end
+and return no items, which distinguishes an empty page from incomplete or
+unsupported analysis. Claims retain `decoded`, `inferred`, or `user` provenance.
+
+The decoder remains responsible for supported encodings. In particular, a mode
+or instruction decoder that reports `UNKNOWN` appears as `partial`/unknown-region
+evidence rather than being guessed by the context layer.
+
 ## Module layout
 
 | Directory | Contents |
