@@ -3938,6 +3938,21 @@ contract _bind_stack_contracts
 	clobbers abi.volatile_gp, flags
 	stack_net 0
 end
+
+contract _selected_contract
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _verify_export_contracts
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+
 _bind_stack_contracts:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
@@ -3949,23 +3964,8 @@ _bind_stack_contracts:
 			count = mem64[ctx + ExpCtx.sel_len]
 			while count ~= 0 do
 				info = mem64[selected + ExpSelected.ct_ptr]
-				t0 = mem64[state + sapphire.ST_CT_HT]
-				if t0 == 0 then
-					goto .missing
-				end
-				a0 = 0
-				a1 = mem64[selected + ExpSelected.c_name]
-				invoke core.find_ordinary_sym
-				a0 := r0
-				invoke core.resolve_alias_sym
-				if r0 <s 0 then
-					goto .missing
-				end
-				a0 := r0
-				invoke core.sym_ptr
-				a1 = mem64[r0 + sapphire.SM_NAME]
-				a0 = mem64[r0 + sapphire.SM_MOD]
-				invoke core_abi.ct_ht_lookup
+				a0 = selected
+				invoke _selected_contract
 				if r0 == 0 then
 					goto .missing
 				end
@@ -4048,6 +4048,148 @@ _bind_stack_contracts:
 			invoke sys.write_cstr
 			r0 = 0
 			.done:
+		end
+		ret
+	end
+
+align 4
+// Resolve the wrapper alias once per lookup through the compiler contract index.
+_selected_contract:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		frame save abi.lr, align 16
+			a1 = mem64[a0 + ExpSelected.c_name]
+			a0 = 0
+			invoke core.find_ordinary_sym
+			if r0 >=s 0 then
+				a0 := r0
+				invoke core.resolve_alias_sym
+				if r0 >=s 0 then
+					a0 := r0
+					invoke core.sym_ptr
+					a1 = mem64[r0 + sapphire.SM_NAME]
+					a0 = mem64[r0 + sapphire.SM_MOD]
+					invoke advise_contracts.find_contract_for_sym
+					goto .done
+				end
+			end
+			r0 = 0
+		.done:
+		end
+		ret
+	end
+
+align 4
+// Verify contracts on the assembled, selected/pruned wrapper before any output is written.
+// ret0=1 allows export, 0 refuses it.
+_verify_export_contracts:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+		let t0 @ abi.t0, t1 @ abi.t1
+		let cfg @ abi.s0, actx @ abi.s1, selected @ abi.s2, count @ abi.s3
+		let callback_only @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(old_adv_flags: u64, object_len: u64, ctx: u64), align 16
+			mem64[stack + frame.ctx] = a0
+			cfg = mem64[a0 + ExpCtx.cfg]
+			a0 = advise.AC_SIZE
+			invoke sys.alloc
+			actx = r0
+			// The normal finding allocator grows lazily on the first diagnostic.
+
+			invoke advise.flatten_obj_stmts_for_advise
+			a0 = actx
+			invoke advise.build_cfg
+
+			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
+			mem64[stack + frame.old_adv_flags] = t0
+			t0 = sapphire.ADVF_CONTRACTS | sapphire.ADVF_FAILURES_ONLY
+			mem64[state + sapphire.ST_ADV_FLAGS] = t0
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
+			mem64[stack + frame.object_len] = t0
+			a0 = actx
+			invoke advise_contracts.check_contracts
+			t0 = mem64[state + sapphire.ST_OUT_LEN]
+			t1 = mem64[stack + frame.object_len]
+			if t0 >u t1 then
+				t0 -= t1
+				a0 = 2
+				a1 = mem64[state + sapphire.ST_OUT_BUF]
+				a1 += t1
+				a2 = t0
+				invoke sys.write_fd
+			end
+			t0 = mem64[stack + frame.object_len]
+			mem64[state + sapphire.ST_OUT_LEN] = t0
+			t0 = mem64[stack + frame.old_adv_flags]
+			mem64[state + sapphire.ST_ADV_FLAGS] = t0
+
+			callback_only = 0
+			selected = mem64[stack + frame.ctx]
+			count = mem64[selected + ExpCtx.sel_len]
+			selected = mem64[selected + ExpCtx.sels]
+			while count ~= 0 do
+				a0 = selected
+				invoke _selected_contract
+				if r0 ~= 0 then
+					r0 = mem64[r0 + sapphire.CT_FLAGS]
+					r0 &= sapphire.CT_FLG_CALLBACK
+				end
+				if r0 ~= 0 then
+					callback_only += 1
+					a0 = 2
+					addr.near @a1, exp_warn_callback_only_1
+					invoke sys.write_cstr
+					a0 = 2
+					a1 = mem64[selected + ExpSelected.c_name]
+					invoke sys.write_cstr
+					a0 = 2
+					addr.near @a1, exp_warn_callback_only_2
+					invoke sys.write_cstr
+				end
+				selected += ExpSelected.SIZE
+				count -= 1
+			end
+
+			t0 = mem64[actx + advise.AC_CT_UNPROV]
+			t0 += callback_only
+			if t0 ~= 0 then
+				a0 = 2
+				addr.near @a1, exp_warn_unproven_1
+				invoke sys.write_cstr
+				a0 = 2
+				a1 = t0
+				invoke sys.write_dec
+				a0 = 2
+				addr.near @a1, exp_warn_unproven_2
+				invoke sys.write_cstr
+			end
+
+			t0 = mem64[actx + advise.AC_CT_VIOL]
+			if t0 == 0 then
+				r0 = 1
+				goto .vec_done
+			end
+			t1 = mem64[cfg + cli.CFG_FLAGS]
+			movi @a0, cli.CFGF_ALLOW_CONTRACT_VIOLATIONS
+			t1 &= a0
+			if t1 ~= 0 then
+				a0 = 2
+				addr.near @a1, exp_warn_viol_override
+				invoke sys.write_cstr
+				r0 = 1
+				goto .vec_done
+			end
+			a0 = 2
+			addr.near @a1, exp_err_viol_1
+			invoke sys.write_cstr
+			a0 = 2
+			a1 = t0
+			invoke sys.write_dec
+			a0 = 2
+			addr.near @a1, exp_err_viol_2
+			invoke sys.write_cstr
+			r0 = 0
+			.vec_done:
 		end
 		ret
 	end
@@ -4758,7 +4900,8 @@ run_export_cmd:
 			addr_stack @a1, frame.asm_buf
 			invoke _synth_wrapper
 
-			// 6. Assemble native object if -o <path> was provided (or if no aux outputs were given)
+			// 6. Assemble the selected/pruned wrapper even for aux-only exports.
+			// Contract verification must observe the same C-ABI wrapper that -o emits.
 			t0 = mem64[cfg + cli.CFG_OUT]
 			if t0 == 0 then
 				t1 = mem64[cfg + cli.CFG_OPT_EMIT_ASM]
@@ -4766,13 +4909,7 @@ run_export_cmd:
 				t1 |= a0
 				a0 = mem64[cfg + cli.CFG_OPT_DEF]
 				t1 |= a0
-				if t1 ~= 0 then
-					t0 = mem64[ctx + ExpCtx.profile]
-					t0 = mem64[t0 + sapphire.AP_WORD]
-					if t0 ~= 4 then
-						goto .rec_aux
-					end
-				else
+				if t1 == 0 then
 					addr.near @t0, exp_s_def_out
 					mem64[cfg + cli.CFG_OUT] = t0
 				end
@@ -4785,7 +4922,7 @@ run_export_cmd:
 			mem64[state + sapphire.ST_STDIN_LEN] = a0
 			t0 = sapphire.FMT_OBJECT
 			mem64[state + sapphire.ST_OUT_FMT] = t0
-			t0 = 0
+			t0 = 1
 			mem64[state + sapphire.ST_COLLECT_ADV] = t0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
 			movi @t1, cli.CFGF_NO_PRUNE
@@ -4820,6 +4957,14 @@ run_export_cmd:
 					goto .rec_ret
 				end
 			end
+
+			a0 = ctx
+			invoke _verify_export_contracts
+			if r0 == 0 then
+				r0 = 1
+				goto .rec_ret
+			end
+
 			.rec_aux:
 			// --emit-asm <file.asm>
 			t0 = mem64[cfg + cli.CFG_OPT_EMIT_ASM]
@@ -5054,6 +5199,13 @@ exp_err_quote_nl:   byte "'\n", 0
 exp_err_free_1:     byte "error: --freestanding rejected Layer-2 module '", 0
 exp_err_nosels:     byte "error: no C-ABI compatible symbols found to export\n", 0
 exp_err_write:      byte "error: failed to write output file\n", 0
+exp_err_viol_1:     byte "error: export refused: ", 0
+exp_err_viol_2:     byte " assembled contract(s) VIOLATED (use --allow-contract-violations to override)\n", 0
+exp_warn_unproven_1: byte "warning: export has ", 0
+exp_warn_unproven_2: byte " assembled contract(s) UNPROVEN; no proof was established\n", 0
+exp_warn_callback_only_1: byte "[UNPROVEN] ", 0
+exp_warn_callback_only_2: byte " — symbol body has only an abstract callback contract and was not verified\n", 0
+exp_warn_viol_override: byte "warning: export override permits assembled contract VIOLATED result(s)\n", 0
 exp_err_cabi_1:     byte "error: symbol '", 0
 exp_err_cabi_ret1:  byte "' is not C-ABI compatible (2-register return abi.ret1); pass --allow-non-c-abi to override\n", 0
 exp_err_cabi_args:   byte "' is not C-ABI compatible (argument register is unavailable on this target); pass --allow-non-c-abi to override\n", 0

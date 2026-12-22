@@ -1563,9 +1563,8 @@ push_finding_rec:
 		let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
 		len = mem64[ac + AC_FIND_LEN]
 		dst = mem64[ac + AC_FIND_CAP]
-		if dst == 0 then
-			dst = 1024
-		end
+		// A fresh context has no backing array. grow_findings owns both the
+		// initial allocation and subsequent growth.
 		if len >=s dst then
 			tail_invoke grow_findings
 		end
