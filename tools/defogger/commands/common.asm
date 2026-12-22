@@ -111,6 +111,13 @@ if_arch x86_64
 		stack_max 800
 		stack_net 0
 	end
+	contract refresh_load_bias
+		inputs none
+		outputs none
+		clobbers abi.volatile_gp, flags
+		stack_max 4416
+		stack_net 0
+	end
 	contract resolve_addr
 		inputs    rdi, rsi
 		outputs   rax, rdx
@@ -157,7 +164,7 @@ if_arch x86_64
 		inputs    rdi
 		outputs   rax
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 2240
+		stack_max 6328
 		stack_net 0
 	end
 	contract parse_gp_reg
@@ -1600,6 +1607,39 @@ if_arch x86_64
 			end
 			ret
 
+		// nm reports linked addresses for ET_EXEC and relative addresses for
+		// PIE. Use the mapped executable's ELF type for either target width.
+		refresh_load_bias:
+			frame save rbx, locals(header: u8[20]), align 16
+				mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+				xor esi, esi
+				call io.compute_load_bias
+				mov rbx, rax
+				test rax, rax
+				jz .commit
+				cmp dword [st.g_dfg_loaded], 0
+				je .elf
+				sub rbx, qword [st.g_dfg_view + sidecar.DefoggerView.image_org]
+				jmp .commit
+			.elf:
+				mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+				mov rsi, rbx
+				mov rdx, rsp
+				mov ecx, 20
+				call tmem.read_mem
+				cmp rax, 20
+				jne .fixed
+				cmp dword [rsp], 0x464c457f
+				jne .fixed
+				cmp word [rsp + 16], 3 // ET_DYN
+				je .commit
+			.fixed:
+				xor ebx, ebx
+			.commit:
+				mov qword [st.g_load_bias], rbx
+			end
+			ret
+
 			// ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
 		resolve_addr:
 			frame save rbx, r12, locals(next: u64), align 16
@@ -2939,10 +2979,7 @@ if_arch x86_64
 
 		.ev_exec:
 			// Recompute load bias for the new image after exec
-			mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
-			mov esi, 0x400000
-			call io.compute_load_bias
-			mov qword [st.g_load_bias], rax
+			call refresh_load_bias
 			lea rdi, [s_exec_stop]
 			call io.write_cstr
 			mov rdi, qword [st.g_ctx + kapi.TargetCtx.last_rip]

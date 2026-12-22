@@ -70,7 +70,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 96
+        stack_max 112
         stack_net 0
     end
     contract check_rwatch_exact
@@ -91,7 +91,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 136
+        stack_max 152
         stack_net 0
     end
     contract _private_image
@@ -147,28 +147,35 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 144
+        stack_net 0
+    end
+    contract _profile_exit
+        inputs rdi, rsi
+        outputs none
+        clobbers abi.volatile_gp, flags
+        stack_max 80
         stack_net 0
     end
     contract wait_and_decode
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1984
+        stack_max 6208
         stack_net 0
     end
     contract step_one
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2048
+        stack_max 6240
         stack_net 0
     end
     contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2112
+        stack_max 6280
         stack_net 0
     end
     contract print_regs
@@ -406,9 +413,13 @@ if_arch x86_64
     threads_remove:
         push rbx
         push r12
+        sub rsp, 8
         mov rbx, rdi
         mov r12, rsi
         call bpt.close_perf_for_tid
+        mov rdi, rbx
+        mov rsi, r12
+        call _profile_exit
         mov rdi, rbx
         mov rsi, r12
         call threads_find
@@ -418,6 +429,7 @@ if_arch x86_64
         mov dword [rax + kapi.ThreadEntry.tid], 0
         dec dword [rbx + kapi.TargetCtx.thread_cnt]
     .tr_ret:
+        add rsp, 8
         pop r12
         pop rbx
         ret
@@ -974,6 +986,9 @@ if_arch x86_64
         mov edi, dword [r15 + kapi.ThreadEntry.tid]
         lea rsi, [rsp + 16]
         call set_regs
+        test rax, rax
+        jns .sao_nx
+        mov dword [rbx + kapi.TargetCtx.cleanup_only], 1
         jmp .sao_nx
     .sao_policy:
         mov eax, dword [r15 + kapi.ThreadEntry.pending_sig]
@@ -1108,6 +1123,16 @@ if_arch x86_64
     .done:
         ret
 
+    _profile_exit:
+        mov rdi, qword [rdi + kapi.TargetCtx.profiler]
+        test rdi, rdi
+        jz .done
+        sub rsp, 8
+        call [rdi + kapi.ProfileHooks.on_exit] // advise:contract kapi.profile_exit_cb
+        add rsp, 8
+    .done:
+        ret
+
     _cleanup_warning: byte "error: incomplete breakpoint restoration or detach; retry detach", 10, 0
 
     // Retry failed collection first. Restore inherited copies before removing
@@ -1228,6 +1253,9 @@ if_arch x86_64
         test rax, rax
         js .failed
     .reset:
+        mov rdi, rbx
+        xor esi, esi
+        call _profile_exit
         mov dword [rbx + kapi.TargetCtx.attached], 0
         mov dword [rbx + kapi.TargetCtx.pid], 0
         mov dword [rbx + kapi.TargetCtx.tgid], 0
@@ -1283,6 +1311,9 @@ if_arch x86_64
         cmp dword [rbx + kapi.TargetCtx.thread_cnt], 0
         ja .reap
     .kt_done:
+        mov rdi, rbx
+        xor esi, esi
+        call _profile_exit
         mov dword [rbx + kapi.TargetCtx.pid], 0
         mov dword [rbx + kapi.TargetCtx.tgid], 0
         mov dword [rbx + kapi.TargetCtx.thread_cnt], 0
@@ -1380,7 +1411,7 @@ if_arch x86_64
         cmp eax, 0x7f
         je .stopped
 
-        // Thread exited or killed: remove from thread table
+        // Thread exited or killed: drop profiler return state for this TID first.
         mov rdi, rbx
         mov esi, r14d
         call threads_remove
@@ -1394,6 +1425,9 @@ if_arch x86_64
 
         // Killed by signal
         mov dword [rbx + kapi.TargetCtx.stop_sig], eax
+        mov rdi, rbx
+        xor esi, esi
+        call _profile_exit
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_KILLED
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_EXITED
         mov dword [rbx + kapi.TargetCtx.pid], 0
@@ -1406,6 +1440,9 @@ if_arch x86_64
         shr eax, 8
         and eax, 0xff
         mov dword [rbx + kapi.TargetCtx.stop_sig], eax
+        mov rdi, rbx
+        xor esi, esi
+        call _profile_exit
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_EXITED
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_EXITED
         mov dword [rbx + kapi.TargetCtx.pid], 0
@@ -1522,6 +1559,8 @@ if_arch x86_64
         mov edi, r14d
         lea rsi, [rsp + 144]
         call set_regs
+        test rax, rax
+        js .err_exit
         // Record RIP rewind in effect ledger
         mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_RIP_REWIND
@@ -1542,14 +1581,20 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, r14d
         call stop_all_other_threads
+        cmp dword [rbx + kapi.TargetCtx.cleanup_only], 0
+        jne .err_exit
         mov rdi, rbx
         mov rsi, qword [rsp + 368]
         call bpt.temp_disable_sw
+        test eax, eax
+        jz .err_exit
         mov edi, pt.PTRACE_SINGLESTEP
         mov esi, r14d
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
+        test rax, rax
+        js .err_exit
     .sw_cond_w:
         mov edi, r14d
         mov rsi, rsp
@@ -1567,6 +1612,8 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, qword [rsp + 368]
         call bpt.temp_reenable_sw
+        test eax, eax
+        jz .err_exit
         mov eax, dword [rsp]
         shr eax, 8
         cmp eax, 5
@@ -1655,6 +1702,8 @@ if_arch x86_64
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
+        test rax, rax
+        js .err_exit
     .hw_cond_w:
         mov edi, r14d
         mov rsi, rsp
@@ -1705,11 +1754,30 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, r14d
         call stop_all_other_threads
+        cmp dword [rbx + kapi.TargetCtx.cleanup_only], 0
+        jne .err_exit
+        cmp byte [r15 + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+        jne .ordinary_bp
+        // Return-site changes require stopped peers. Internal hits do not
+        // consume a tracepoint's actions or print one line per allocation.
+        mov rdi, qword [rbx + kapi.TargetCtx.profiler]
+        test rdi, rdi
+        jz .ordinary_bp
+        mov rsi, rbx
+        lea rdx, [rsp + 144]
+        mov rcx, r15
+        call [rdi + kapi.ProfileHooks.on_stop] // advise:contract kapi.profile_stop_cb
+        cmp eax, kapi.PROFILE_STOP
+        setne al
+        movzx eax, al
+        jmp .bp_decided
+    .ordinary_bp:
         mov rdi, rbx
         mov rsi, r15
         mov edx, r14d
         lea rcx, [rsp + 144]
         call bp_hit_decide
+    .bp_decided:
         mov dword [rsp + 400], eax
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         mov rcx, qword [rsp + 360]
@@ -1723,6 +1791,8 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, eax
         call bpt.delete_bp
+        test rax, rax
+        jz .err_exit
         cmp dword [rsp + 400], 0
         jne .resume_all_and_wait
         mov ecx, dword [rsp + 412]
@@ -1746,11 +1816,15 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r15
         call bpt.temp_disable_sw
+        test eax, eax
+        jz .err_exit
         mov edi, pt.PTRACE_SINGLESTEP
         mov esi, r14d
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
+        test rax, rax
+        js .err_exit
     .bphc_ssw_w:
         mov edi, r14d
         mov rsi, rsp
@@ -1768,6 +1842,8 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r15
         call bpt.temp_reenable_sw
+        test eax, eax
+        jz .err_exit
         mov eax, dword [rsp]
         shr eax, 8
         cmp eax, 5
@@ -1782,6 +1858,8 @@ if_arch x86_64
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
+        test rax, rax
+        js .err_exit
     .bphc_shw_w:
         mov edi, r14d
         mov rsi, rsp
@@ -1919,7 +1997,11 @@ if_arch x86_64
         jmp .out
 
     .ev_exec:
-        // Exec replaces address space and terminates all other threads
+        // Exec replaces address space; invalidate tracker ownership/pending calls,
+        // but retain the previous report for comparison after the new image stops.
+        mov rdi, rbx
+        xor esi, esi
+        call _profile_exit
         mov rdi, rbx
         call bpt.invalidate_all
         mov rdi, rbx
@@ -2037,6 +2119,8 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r12
         call bpt.temp_disable_sw
+        test eax, eax
+        jz .step_failed
 
     .chk_hw:
         // If stopped at owned HW EXEC BP, temporarily disable its DR slot
@@ -2073,6 +2157,8 @@ if_arch x86_64
         mov ecx, dword [rbx + kapi.TargetCtx.pending_sig]
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         call psys.ptrace
+        test rax, rax
+        js .step_failed
         mov rdi, rbx
         call wait_and_decode
         mov rdx, rax            // preserve stop reason
@@ -2087,6 +2173,8 @@ if_arch x86_64
         mov rsi, r12
         call bpt.temp_reenable_sw
         pop rdx
+        test eax, eax
+        jz .step_failed
     .reen_hw:
         test r13, r13
         jz .done_step
@@ -2095,6 +2183,12 @@ if_arch x86_64
         mov rsi, r13
         call bpt.temp_reenable_hw
         pop rdx
+        jmp .done_step
+    .step_failed:
+        mov dword [rbx + kapi.TargetCtx.cleanup_only], 1
+        lea rdi, [_cleanup_warning]
+        call io.write_cstr
+        mov edx, kapi.STOP_INTERRUPT
     .done_step:
         mov rax, rdx
         pop r13
