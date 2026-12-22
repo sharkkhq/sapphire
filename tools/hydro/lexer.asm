@@ -33,6 +33,14 @@ contract lookup_kw
     stack_net 0
 end
 
+contract _hydro_scan_str_swar
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 48
+    stack_net 0
+end
+
 contract tokenize
     inputs    state
     outputs   abi.ret0
@@ -958,9 +966,47 @@ tokenize:
             goto .loop
 
         .block_comment:
-            // Non-nesting block comment: skip until first '*/'
+            // Non-nesting block comment: SWAR 8-byte scan for '*' or '\n'
             mem64[stack + frame.sp_line] = line
             pos += 2
+            .bc_loop:
+            a5 = slen
+            if a5 <u 8 then
+                goto .bc_tail
+            end
+            a5 -= 8
+            if pos >u a5 then
+                goto .bc_tail
+            end
+            movi @a1, 0x2a2a2a2a2a2a2a2a
+            movi @a2, 0x0101010101010101
+            movi @a3, 0x8080808080808080
+            movi @a4, 0x0a0a0a0a0a0a0a0a
+            while pos <=u a5 do
+                a0 = mem64[src + pos]
+                a0 ~= a1
+                t1 = a0
+                t1 -= a2
+                a0 = ~a0
+                t1 &= a0
+                t1 &= a3
+                a0 = mem64[src + pos]
+                a0 ~= a4
+                t0 = a0
+                t0 -= a2
+                a0 = ~a0
+                t0 &= a0
+                t0 &= a3
+                t1 |= t0
+                if t1 ~= 0 then
+                    a0 = ctz64(t1)
+                    a0 >>= 3
+                    pos += a0
+                    goto .bc_body
+                end
+                pos += 8
+            end
+            .bc_tail:
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == 10 then
@@ -969,7 +1015,9 @@ tokenize:
                     lstart := pos
                     t0 = 1
                     mem64[stack + frame.saw_nl] = t0
-                elseif a0:32 == '*' then
+                    continue
+                end
+                if a0:32 == '*' then
                     a1 := pos
                     a1 += 1
                     if a1 <u slen then
@@ -980,11 +1028,37 @@ tokenize:
                         end
                     end
                     pos += 1
-                else
-                    pos += 1
+                    continue
                 end
+                pos += 1
             end
-
+            goto .bc_unterm
+            .bc_body:
+            a0 = mem8[src + pos]
+            if a0:32 == 10 then
+                pos += 1
+                line += 1
+                lstart := pos
+                t0 = 1
+                mem64[stack + frame.saw_nl] = t0
+                goto .bc_loop
+            end
+            if a0:32 == '*' then
+                a1 := pos
+                a1 += 1
+                if a1 <u slen then
+                    a2 = mem8[src + a1]
+                    if a2:32 == '/' then
+                        pos += 2
+                        goto .loop
+                    end
+                end
+                pos += 1
+                goto .bc_loop
+            end
+            pos += 1
+            goto .bc_tail
+            .bc_unterm:
             // Unterminated block comment
             a0 = mem64[stack + frame.sp_line]
             addr.near @a1, .m_unterm_bc
@@ -1022,51 +1096,137 @@ tokenize:
             goto .emit_punct
 
         .raw_scan:
+            // SWAR 8-byte scan for ']' or '\n' with exact line/column tracking
+            .raw_loop:
+            a5 = slen
+            if a5 <u 8 then
+                goto .raw_tail
+            end
+            a5 -= 8
+            if pos >u a5 then
+                goto .raw_tail
+            end
+            movi @a1, 0x5d5d5d5d5d5d5d5d
+            movi @a2, 0x0101010101010101
+            movi @a3, 0x8080808080808080
+            movi @a4, 0x0a0a0a0a0a0a0a0a
+            while pos <=u a5 do
+                a0 = mem64[src + pos]
+                a0 ~= a1
+                t1 = a0
+                t1 -= a2
+                a0 = ~a0
+                t1 &= a0
+                t1 &= a3
+                a0 = mem64[src + pos]
+                a0 ~= a4
+                t0 = a0
+                t0 -= a2
+                a0 = ~a0
+                t0 &= a0
+                t0 &= a3
+                t1 |= t0
+                if t1 ~= 0 then
+                    a0 = ctz64(t1)
+                    a0 >>= 3
+                    pos += a0
+                    goto .raw_single
+                end
+                pos += 8
+            end
+            goto .raw_tail
+            .raw_single:
+            a0 = mem8[src + pos]
+            if a0:32 == 10 then
+                pos += 1
+                line += 1
+                lstart := pos
+                goto .raw_loop
+            end
             a2 = mem64[stack + frame.sp_k]
+            t0 := pos
+            t0 += 1
+            t0 += a2
+            if t0 <u slen then
+                a1 := pos
+                a1 += 1
+                a3 = 0
+                while a3 <u a2 do
+                    a4 = mem8[src + a1]
+                    if a4:32 ~= '=' then
+                        break
+                    end
+                    a1 += 1
+                    a3 += 1
+                end
+                if a3 == a2 then
+                    a4 = mem8[src + a1]
+                    if a4:32 == ']' then
+                        t1 = mem64[stack + frame.sp_pstart]
+                        a3 := pos
+                        a3 -= t1        // payload len
+                        a2 := src
+                        a2 += t1        // payload ptr
+                        pos := a1
+                        pos += 1
+                        a0 = defs.TK_RAW
+                        a1 = 0
+                        a4 = 0
+                        a5 = 0
+                        goto .emit_tok
+                    end
+                end
+            end
+            pos += 1
+            goto .raw_loop
+            .raw_tail:
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == 10 then
                     pos += 1
                     line += 1
                     lstart := pos
-                elseif a0:32 == ']' then
-                    t0 := pos
-                    t0 += 1
-                    t0 += a2
-                    if t0 <u slen then
-                        a1 := pos
-                        a1 += 1
-                        a3 = 0
-                        while a3 <u a2 do
-                            a4 = mem8[src + a1]
-                            if a4:32 ~= '=' then
-                                break
-                            end
-                            a1 += 1
-                            a3 += 1
+                    continue
+                end
+                if a0:32 ~= ']' then
+                    pos += 1
+                    continue
+                end
+                a2 = mem64[stack + frame.sp_k]
+                t0 := pos
+                t0 += 1
+                t0 += a2
+                if t0 <u slen then
+                    a1 := pos
+                    a1 += 1
+                    a3 = 0
+                    while a3 <u a2 do
+                        a4 = mem8[src + a1]
+                        if a4:32 ~= '=' then
+                            break
                         end
-                        if a3 == a2 then
-                            a4 = mem8[src + a1]
-                            if a4:32 == ']' then
-                                t1 = mem64[stack + frame.sp_pstart]
-                                a3 := pos
-                                a3 -= t1        // payload len
-                                a2 := src
-                                a2 += t1        // payload ptr
-                                pos := a1
-                                pos += 1
-                                a0 = defs.TK_RAW
-                                a1 = 0
-                                a4 = 0
-                                a5 = 0
-                                goto .emit_tok
-                            end
+                        a1 += 1
+                        a3 += 1
+                    end
+                    if a3 == a2 then
+                        a4 = mem8[src + a1]
+                        if a4:32 == ']' then
+                            t1 = mem64[stack + frame.sp_pstart]
+                            a3 := pos
+                            a3 -= t1        // payload len
+                            a2 := src
+                            a2 += t1        // payload ptr
+                            pos := a1
+                            pos += 1
+                            a0 = defs.TK_RAW
+                            a1 = 0
+                            a4 = 0
+                            a5 = 0
+                            goto .emit_tok
                         end
                     end
-                    pos += 1
-                else
-                    pos += 1
                 end
+                pos += 1
             end
 
             // Unterminated raw block
@@ -1079,6 +1239,61 @@ tokenize:
         .do_ident:
             addr.near @a1, .ch_class_lut
             pos += 1
+            // Fast unrolled 8-byte continuation probe; short identifiers stay branch-light scalar
+            a4 = pos
+            a4 += 8
+            if a4 >u slen then
+                goto .ident_scalar
+            end
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            a0 = mem8[src + pos]
+            a2 = mem8[a1 + a0]
+            if a2:32 == 0 then
+                goto .ident_done
+            end
+            pos += 1
+            .ident_scalar:
             while pos <u slen do
                 a0 = mem8[src + pos]
                 a2 = mem8[a1 + a0]
@@ -1087,6 +1302,7 @@ tokenize:
                 end
                 pos += 1
             end
+            .ident_done:
             t0 = mem64[stack + frame.sp_pos]
             a2 := src
             a2 += t0
@@ -1485,6 +1701,18 @@ tokenize:
         .do_string:
             pos += 1
             mem64[stack + frame.sp_pstart] = pos
+            .str_scan:
+            a4 = slen
+            a4 -= pos
+            if a4 <u 32 then
+                goto .str_scalar
+            end
+            a0 := src
+            a1 := pos
+            a2 := slen
+            invoke _hydro_scan_str_swar
+            pos := r0
+            .str_scalar:
             while pos <u slen do
                 a0 = mem8[src + pos]
                 if a0:32 == '"' then
@@ -1514,6 +1742,7 @@ tokenize:
                     a3 := line
                     invoke parse_escape
                     pos := r1
+                    goto .str_scan
                 else
                     pos += 1
                 end
@@ -1651,6 +1880,7 @@ tokenize:
 .m_unterm_str: byte "unterminated string literal", 0
 .m_tok_ovf:    byte "too many tokens", 0
 
+
 // 256-byte character class LUT: 0=other, 1=digit [0-9], 2=ident_start [A-Za-z_] (nonzero=ident_cont)
 align 16
 .ch_class_lut:
@@ -1690,6 +1920,67 @@ align 16
     byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xD0..0xDF
     byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xE0..0xEF
     byte 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255   // 0xF0..0xFF
+
+align 4
+// _hydro_scan_str_swar(src, start, slen) -> first byte offset >= start in {"\\", '"', control<0x20}
+_hydro_scan_str_swar:
+    do
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let src @ abi.s0, cur @ abi.s1, endoff @ abi.s2, limit @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            src = a0
+            cur = a1
+            endoff = a2
+            r0 = cur
+            if endoff <u 8 then
+                goto .done
+            end
+            limit = endoff
+            limit -= 8
+            movi @a1, 0x0101010101010101
+            movi @a2, 0x8080808080808080
+            movi @a3, 0x2020202020202020
+            movi @a4, 0x2222222222222222
+            movi @a5, 0x5c5c5c5c5c5c5c5c
+            while cur <=u limit do
+                a0 = mem64[src + cur]
+                a0 ~= a4
+                t0 = a0
+                t0 -= a1
+                a0 = ~a0
+                t0 &= a0
+                t0 &= a2
+                t1 = t0
+                a0 = mem64[src + cur]
+                a0 ~= a5
+                t0 = a0
+                t0 -= a1
+                a0 = ~a0
+                t0 &= a0
+                t0 &= a2
+                t1 |= t0
+                a0 = mem64[src + cur]
+                t0 = a0
+                t0 -= a3
+                a0 = ~a0
+                t0 &= a0
+                t0 &= a2
+                t1 |= t0
+                if t1 ~= 0 then
+                    a0 = ctz64(t1)
+                    a0 >>= 3
+                    cur += a0
+                    r0 = cur
+                    goto .done
+                end
+                cur += 8
+            end
+            r0 = cur
+            .done:
+        end
+        ret
+    end
 
 // ---- Token Kind Name Table & Dumper ----
 

@@ -1,0 +1,17 @@
+// fast-path lexer fixture: long line comment exceeding both 8/16/32 byte SWAR windows
+// second long line comment with mixed punctuation !@#$%^&*()_+-=[]{};:'",.<>/?
+/* block comment with enough bytes to exercise SWAR scanning
+ * line with stars *** and more text
+ * final block comment line
+ */
+module_version 1, 0, 0
+
+function identifier_with_more_than_thirty_two_characters_0123456789(a: u64): u64
+    const LONG_STRING = "a string literal longer than thirty two bytes with escapes \n \t \x41 and tail"
+    const RAW_BLOCK = [=[raw payload line one with ] bracket
+raw payload line two with = equals
+raw payload line three close marker later
+]=]
+    const SHORT_ID = a
+    return SHORT_ID + 1
+end

@@ -1,0 +1,36 @@
+7:1 IDENT module_version
+7:16 INT 1
+7:17 COMMA ,
+7:19 INT 0
+7:20 COMMA ,
+7:22 INT 0
+9:1 KW function
+9:10 IDENT identifier_with_more_than_thirty_two_characters_0123456789
+9:68 LPAREN (
+9:69 IDENT a
+9:70 COLON :
+9:72 IDENT u64
+9:75 RPAREN )
+9:76 COLON :
+9:78 IDENT u64
+10:5 KW const
+10:11 IDENT LONG_STRING
+10:23 EQ =
+10:25 STR "a string literal longer than thirty two bytes with escapes \n \t \x41 and tail"
+11:5 KW const
+11:11 IDENT RAW_BLOCK
+11:21 EQ =
+11:23 RAW raw payload line one with ] bracket
+raw payload line two with = equals
+raw payload line three close marker later
+
+15:5 KW const
+15:11 IDENT SHORT_ID
+15:20 EQ =
+15:22 IDENT a
+16:5 KW return
+16:12 IDENT SHORT_ID
+16:21 PLUS +
+16:23 INT 1
+17:1 KW end
+18:1 EOF

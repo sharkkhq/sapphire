@@ -21,6 +21,14 @@ contract parse_escape
 	stack_max 256
 	stack_net 0
 end
+
+contract _lex_scan_str_swar
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+	stack_max 48
+	stack_net 0
+end
 contract _intern_ident
 	inputs    abi.arg0, abi.arg1, state
 	outputs   abi.ret0
@@ -1013,13 +1021,83 @@ _lex_core:
 			// ---- Block Comment ----
 			.block_comment:
 			t0 = mem64[stack + frame.sp_line]   // open_line
+			mem64[stack + frame.sp_t0] = t0
 			pos += 2
+			// SWAR 8-byte scan for '*' or '\n' with exact line/column tracking
+			.bc_loop:
+			a5 = slen
+			if a5 <u 8 then
+				goto .bc_tail
+			end
+			a5 -= 8
+			if pos >s a5 then
+				goto .bc_tail
+			end
+			movi @a1, 0x2a2a2a2a2a2a2a2a
+			movi @a2, 0x0101010101010101
+			movi @a3, 0x8080808080808080
+			movi @a4, 0x0a0a0a0a0a0a0a0a
+			while pos <=s a5 do
+				a0 = mem64[src + pos]
+				a0 ~= a1
+				t1 = a0
+				t1 -= a2
+				a0 = ~a0
+				t1 &= a0
+				t1 &= a3
+				a0 = mem64[src + pos]
+				a0 ~= a4
+				t0 = a0
+				t0 -= a2
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a3
+				t1 |= t0
+				if t1 ~= 0 then
+					a0 = ctz64(t1)
+					a0 >>= 3
+					pos += a0
+					goto .bc_body
+				end
+				pos += 8
+			end
+			.bc_tail:
+			while pos <s slen do
+				a1 = pos
+				a1 += 1
+				if a1 >=s slen then
+					a0 = mem64[stack + frame.sp_file]
+					a1 = mem64[stack + frame.sp_t0]
+					addr.near @a2, .m_unterm_bc
+					invoke sys.diag_err
+					goto .eof
+				end
+				a2 = mem8[src + pos]
+				a3 = mem8[src + a1]
+				if a2:32 == '*' then
+					if a3:32 == '/' then
+						pos += 2
+						goto .loop
+					end
+				end
+				if a2:32 == 10 then
+					t1 = mem64[stack + frame.sp_line]
+					t1 += 1
+					mem64[stack + frame.sp_line] = t1
+				end
+				pos += 1
+			end
+			a0 = mem64[stack + frame.sp_file]
+			a1 = mem64[stack + frame.sp_t0]
+			addr.near @a2, .m_unterm_bc
+			invoke sys.diag_err
+			goto .eof
 			.bc_body:
 			a1 = pos
 			a1 += 1
 			if a1 >=s slen then
 				a0 = mem64[stack + frame.sp_file]
-				a1 = t0
+				a1 = mem64[stack + frame.sp_t0]
 				addr.near @a2, .m_unterm_bc
 				invoke sys.diag_err
 				goto .eof
@@ -1038,7 +1116,7 @@ _lex_core:
 				mem64[stack + frame.sp_line] = t1
 			end
 			pos += 1
-			goto .bc_body
+			goto .bc_loop
 
 			// ---- String Literal ----
 			.do_string:
@@ -1046,7 +1124,20 @@ _lex_core:
 			// Pre-scan to closing quote to compute exact length (eliminates fixed ST_TMP_BUF cap)
 			t0 = pos                // scan_p
 			t1 = 0                  // has_esc
+			mem64[stack + frame.sp_t1] = t1
 			.str_scan:
+			a4 = slen
+			a4 -= t0
+			if a4 <s 32 then
+				goto .str_scalar_loop
+			end
+			mem64[stack + frame.sp_t0] = t0
+			a0 = src
+			a1 = t0
+			a2 = slen
+			invoke _lex_scan_str_swar
+			t0 = r0
+			.str_scalar_loop:
 			if t0 >=s slen then
 				goto .str_scan_done
 			end
@@ -1062,6 +1153,7 @@ _lex_core:
 			end
 			if a0:32 == '\\' then
 				t1 = 1
+				mem64[stack + frame.sp_t1] = t1
 				t0 += 1
 				if t0 <s slen then
 					a0 = mem8[src + t0]
@@ -1074,8 +1166,9 @@ _lex_core:
 				goto .str_scan
 			end
 			t0 += 1
-			goto .str_scan
+			goto .str_scalar_loop
 			.str_scan_done:
+			t1 = mem64[stack + frame.sp_t1]
 			if t1 == 0 then
 				if t0 <s slen then
 					a0 = mem8[src + t0]
@@ -1914,6 +2007,69 @@ _lex_core:
 			.do_ident:
 			t0 = pos
 			pos += 1
+			// Fast unrolled 8-byte continuation probe; short identifiers stay branch-light scalar
+			a3 = pos
+			a3 += 8
+			if a3 >s slen then
+				goto .ident_scalar
+			end
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			a0 = mem8[src + pos]
+			a1 = mem8[t1 + a0]
+			a1:32 &= 2
+			if a1:32 == 0 then
+				goto .ident_done
+			end
+			pos += 1
+			.ident_scalar:
 			while pos <s slen do
 				a0 = mem8[src + pos]
 				a1 = mem8[t1 + a0]
@@ -1923,6 +2079,7 @@ _lex_core:
 				end
 				pos += 1
 			end
+			.ident_done:
 			// Fast raw-byte --only skip: track top-level labels & skip non-target `do ... end` blocks without lexing/interning!
 			a2 = mem64[stack + frame.sp_skip_only]
 			if a2 ~= 0 then
@@ -2843,6 +3000,72 @@ _record_prove_annot:
 .rpa_asm: byte "assume", 0
 .rpa_sec: byte "secret", 0
 .rpa_smem: byte "secret_mem", 0
+
+
+align 4
+// _lex_scan_str_swar(src, start, slen) -> first byte offset >= start in {"\\", '"', control<0x20}
+// Scans 8 bytes at a time with SWAR; stops at first special or when <8 bytes remain.
+_lex_scan_str_swar:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let src @ abi.s0, cur @ abi.s1, endoff @ abi.s2, limit @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			src = a0
+			cur = a1
+			endoff = a2
+			r0 = cur
+			if endoff <u 8 then
+				goto .done
+			end
+			limit = endoff
+			limit -= 8
+			movi @a1, 0x0101010101010101
+			movi @a2, 0x8080808080808080
+			movi @a3, 0x2020202020202020
+			movi @a4, 0x2222222222222222
+			movi @a5, 0x5c5c5c5c5c5c5c5c
+			while cur <=u limit do
+				// '"' match mask
+				a0 = mem64[src + cur]
+				a0 ~= a4
+				t0 = a0
+				t0 -= a1
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a2
+				t1 = t0
+				// '\\' match mask
+				a0 = mem64[src + cur]
+				a0 ~= a5
+				t0 = a0
+				t0 -= a1
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a2
+				t1 |= t0
+				// any control byte < 0x20 (covers LF/CR)
+				a0 = mem64[src + cur]
+				t0 = a0
+				t0 -= a3
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a2
+				t1 |= t0
+				if t1 ~= 0 then
+					a0 = ctz64(t1)
+					a0 >>= 3
+					cur += a0
+					r0 = cur
+					goto .done
+				end
+				cur += 8
+			end
+			r0 = cur
+			.done:
+		end
+		ret
+	end
 
 align 16
 // Character-class LUT (256 bytes):
