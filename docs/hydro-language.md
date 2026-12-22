@@ -183,7 +183,7 @@ end
 | 7 | `&` | Bitwise AND. |
 | 8 | `^` | Bitwise XOR (replaces Lua 5.3's binary `~` to eliminate collision with `~=`). |
 | 9 | `\|` | Bitwise OR. |
-| 10 | `==` `~=` `<` `<=` `>` `>=` | Comparisons yielding `bool`. Ordered comparisons derive `<u`/`<s` from operand type. **Bitwise ops (`&`, `\|`, `^`, `<<`, `>>`) require parentheses when mixed with comparisons.** |
+| 10 | `==` `~=` `<` `<=` `>` `>=` | Comparisons yielding `bool`. Ordered comparisons derive `<u`/`<s` from operand type. **Bitwise ops (`&`, `\|`, `^`, `<<`, `>>`) require parentheses when mixed with comparisons.** Unary `not` combined with a comparison is likewise rejected unless the intended operand is parenthesized. This diagnostic preserves explicit forms such as `(not a) == b`, `(x & mask) ~= 0`, and `x == (A \| B \| C)`. |
 | 11 | `and` | Short-circuiting boolean AND (`bool` operands only). |
 | 12 | `or` | Short-circuiting boolean OR (`bool` operands only). |
 

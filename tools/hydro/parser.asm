@@ -1321,6 +1321,13 @@ primary:
                 a0 = defs.TK_RPAREN
                 addr.near @a1, m_exp_rparen
                 invoke expect
+                if s_nid ~= 0 then
+                    a0 := s_nid
+                    invoke node_ptr
+                    t0:32 = mem32[r0 + defs.AstNode.flags]
+                    t0 |= defs.NFLG_PAREN
+                    mem32[r0 + defs.AstNode.flags] = t0:32
+                end
                 r0 := s_nid
                 goto .ret
             end

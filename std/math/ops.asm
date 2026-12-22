@@ -226,6 +226,150 @@ contract mul_i48_checked
 	stack_net 0
 end
 
+// hydro: function f32_to_i64_checked(v: f32): (i64, bool)
+if_arch x86_64
+	contract f32_to_i64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract f32_to_i64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function f32_to_u64_checked(v: f32): (u64, bool)
+if_arch x86_64
+	contract f32_to_u64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract f32_to_u64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function f64_to_i64_checked(v: f64): (i64, bool)
+if_arch x86_64
+	contract f64_to_i64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract f64_to_i64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function f64_to_u64_checked(v: f64): (u64, bool)
+if_arch x86_64
+	contract f64_to_u64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract f64_to_u64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function i64_to_f32_checked(v: i64): (f32, bool)
+if_arch x86_64
+	contract i64_to_f32_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract i64_to_f32_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function u64_to_f32_checked(v: u64): (f32, bool)
+if_arch x86_64
+	contract u64_to_f32_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract u64_to_f32_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function i64_to_f64_checked(v: i64): (f64, bool)
+if_arch x86_64
+	contract i64_to_f64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract i64_to_f64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
+// hydro: function u64_to_f64_checked(v: u64): (f64, bool)
+if_arch x86_64
+	contract u64_to_f64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, xmm0..xmm2, flags
+		stack_max 0
+		stack_net 0
+	end
+elseif_arch aarch64
+	contract u64_to_f64_checked
+		inputs    abi.arg0
+		outputs   abi.ret0, abi.ret1
+		clobbers  abi.t0, abi.t1, v0..v1, flags
+		stack_max 0
+		stack_net 0
+	end
+end
 // ---- Implementation ----
 
 region text, align=16
@@ -795,6 +939,379 @@ mul_i48_checked:
 		end
 		.ovf:
 		lo = 0
+		ok = 0
+		ret
+	end
+
+// Checked conversions return (value, 1) only when the round trip is exact.
+// Failures return (0, 0). Float-to-integer rejects NaN, infinity, fractions,
+// signed overflow, and unsigned-negative/out-of-range values; integer-to-float
+// rejects rounding, including f32 values above the 2^24 exact-integer boundary
+// and saturation at signed/unsigned 64-bit limits.
+f32_to_i64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0
+		if_arch aarch64
+			fmov s1, @v:32
+			movi @t0, 0x5f000000
+			fmov s0, @t0:32
+			fcmp s1, s0
+			b.hs .bad
+			movi @t0, 0xdf000000
+			fmov s0, @t0:32
+			fcmp s1, s0
+			b.lt .bad
+			fcvtzs @out, s1
+			scvtf s0, @out
+			fcmp s0, s1
+			b.vs .bad
+			b.ne .bad
+		elseif_arch x86_64
+			movd xmm0, @v:32
+			cvttss2si @out, xmm0
+			mov @t0, @out
+			cvtsi2ss xmm1, @out
+			ucomiss xmm1, xmm0
+			jp .bad
+			jne .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+f32_to_u64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0
+		if_arch aarch64
+			fmov s1, @v:32
+			movi @t0, 0
+			fmov s0, @t0:32
+			fcmp s1, s0
+			b.lt .bad
+			movi @t0, 0x5f800000
+			fmov s0, @t0:32
+			fcmp s1, s0
+			b.vs .bad
+			b.hs .bad
+			fcvtzu @out, s1
+			ucvtf s0, @out
+			fcmp s0, s1
+			b.ne .bad
+		elseif_arch x86_64
+			movd xmm0, @v:32
+			movss xmm2, xmm0
+			xorps xmm1, xmm1
+			ucomiss xmm0, xmm1
+			jb .bad
+			movi @t0, 0x5f800000
+			movd xmm1, @t0:32
+			ucomiss xmm0, xmm1
+			jae .bad
+			movi @t0, 0x5f000000
+			movd xmm1, @t0:32
+			ucomiss xmm0, xmm1
+			jae .large
+			cvttss2si @out, xmm0
+			cvtsi2ss xmm1, @out
+			ucomiss xmm1, xmm2
+			jp .bad
+			jne .bad
+			jmp .done_x86
+			.large:
+			subss xmm0, xmm1
+			cvttss2si @t0, xmm0
+			movi @out, 0x8000000000000000
+			or @out, @t0
+			cvtsi2ss xmm1, @t0
+			movi @t0, 0x5f000000
+			movd xmm0, @t0:32
+			addss xmm1, xmm0
+			ucomiss xmm1, xmm2
+			jne .bad
+			.done_x86:
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+f64_to_i64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0
+		if_arch aarch64
+			fmov d0, @v
+			movi @t0, 0x43e0000000000000
+			fmov d1, @t0
+			fcmp d0, d1
+			b.hs .bad
+			movi @t0, 0xc3e0000000000000
+			fmov d1, @t0
+			fcmp d0, d1
+			b.lt .bad
+			fcvtzs @out, d0
+			scvtf d1, @out
+			fcmp d1, d0
+			b.vs .bad
+			b.ne .bad
+		elseif_arch x86_64
+			movq xmm0, @v
+			cvttsd2si @out, xmm0
+			cvtsi2sd xmm1, @out
+			ucomisd xmm1, xmm0
+			jp .bad
+			jne .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+f64_to_u64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let t0 @ abi.t0
+		if_arch aarch64
+			fmov d0, @v
+			movi @t0, 0
+			fmov d1, @t0
+			fcmp d0, d1
+			b.lt .bad
+			movi @t0, 0x43f0000000000000
+			fmov d1, @t0
+			fcmp d0, d1
+			b.vs .bad
+			b.hs .bad
+			fcvtzu @out, d0
+			ucvtf d1, @out
+			fcmp d1, d0
+			b.ne .bad
+		elseif_arch x86_64
+			movq xmm0, @v
+			movsd xmm2, xmm0
+			xorpd xmm1, xmm1
+			ucomisd xmm0, xmm1
+			jb .bad
+			movi @t0, 0x43f0000000000000
+			movq xmm1, @t0
+			ucomisd xmm0, xmm1
+			jae .bad
+			movi @t0, 0x43e0000000000000
+			movq xmm1, @t0
+			ucomisd xmm0, xmm1
+			jae .large
+			cvttsd2si @out, xmm0
+			cvtsi2sd xmm1, @out
+			ucomisd xmm1, xmm2
+			jp .bad
+			jne .bad
+			jmp .done_x86
+			.large:
+			subsd xmm0, xmm1
+			cvttsd2si @t0, xmm0
+			movi @out, 0x8000000000000000
+			or @out, @t0
+			cvtsi2sd xmm1, @t0
+			movi @t0, 0x43e0000000000000
+			movq xmm0, @t0
+			addsd xmm1, xmm0
+			ucomisd xmm1, xmm2
+			jne .bad
+			.done_x86:
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+i64_to_f32_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let round @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			scvtf s0, @v
+			movi @t1, 0x5f000000
+			fmov s1, @t1:32
+			fcmp s0, s1
+			b.hs .bad
+			fcvtzs @round, s0
+			cmp @round, @v
+			b.ne .bad
+			fmov @out:32, s0
+			mov x1, 1
+			ret
+		elseif_arch x86_64
+			cvtsi2ss xmm0, @v
+			movd @out:32, xmm0
+			cvttss2si @round, xmm0
+		end
+		if round ~= v then
+			goto .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+u64_to_f32_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let round @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			ucvtf s0, @v
+			movi @t1, 0x5f800000
+			fmov s1, @t1:32
+			fcmp s0, s1
+			b.hs .bad
+			fcvtzu @round, s0
+			cmp @round, @v
+			b.ne .bad
+			fmov @out:32, s0
+			mov x1, 1
+			ret
+		elseif_arch x86_64
+			movi @round, 0x8000000000000000
+			cmp @v, @round
+			jb .small
+			mov @round, @v
+			movi @t1, 0x7fffffffffffffff
+			and @round, @t1
+			cvtsi2ss xmm0, @round
+			movi @round, 0x5f000000
+			movd xmm1, @round:32
+			addss xmm0, xmm1
+			jmp .converted
+			.small:
+			cvtsi2ss xmm0, @v
+			.converted:
+			movd @out:32, xmm0
+			movi @round, 0x5f000000
+			movd xmm1, @round:32
+			comiss xmm0, xmm1
+			jb .back_small
+			subss xmm0, xmm1
+			cvttss2si @round, xmm0
+			movi @t1, 0x8000000000000000
+			or @round, @t1
+			jmp .back_done
+			.back_small:
+			cvttss2si @round, xmm0
+			.back_done:
+		end
+		if round ~= v then
+			goto .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+i64_to_f64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let round @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			scvtf d0, @v
+			movi @t1, 0x43e0000000000000
+			fmov d1, @t1
+			fcmp d0, d1
+			b.hs .bad
+			fcvtzs @round, d0
+			cmp @round, @v
+			b.ne .bad
+			fmov @out, d0
+			mov x1, 1
+			ret
+		elseif_arch x86_64
+			cvtsi2sd xmm0, @v
+			movq @out, xmm0
+			cvttsd2si @round, xmm0
+		end
+		if round ~= v then
+			goto .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
+		ok = 0
+		ret
+	end
+
+u64_to_f64_checked:
+	do
+		let v @ abi.arg0, out @ abi.ret0, ok @ abi.ret1
+		let round @ abi.t0, t1 @ abi.t1
+		if_arch aarch64
+			ucvtf d0, @v
+			movi @t1, 0x43f0000000000000
+			fmov d1, @t1
+			fcmp d0, d1
+			b.hs .bad
+			fcvtzu @round, d0
+			cmp @round, @v
+			b.ne .bad
+			fmov @out, d0
+			mov x1, 1
+			ret
+		elseif_arch x86_64
+			mov @out, @v
+			movi @round, 0x8000000000000000
+			cmp @v, @round
+			jae .large
+			cvtsi2sd xmm0, @v
+			jmp .converted
+			.large:
+			mov @t1, @v
+			movi @round, 0x7fffffffffffffff
+			and @t1, @round
+			cvtsi2sd xmm0, @t1
+			movi @round, 0x43e0000000000000
+			movq xmm1, @round
+			addsd xmm0, xmm1
+			.converted:
+			movq @out, xmm0
+			movi @round, 0x43e0000000000000
+			movq xmm1, @round
+			ucomisd xmm0, xmm1
+			jae .back_large
+			cvttsd2si @round, xmm0
+			jmp .back_done
+			.back_large:
+			subsd xmm0, xmm1
+			cvttsd2si @round, xmm0
+			movi @t1, 0x8000000000000000
+			or @round, @t1
+			.back_done:
+		end
+		if round ~= v then
+			goto .bad
+		end
+		ok = 1
+		ret
+		.bad:
+		out = 0
 		ok = 0
 		ret
 	end

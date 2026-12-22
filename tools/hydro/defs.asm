@@ -347,6 +347,7 @@ NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
 NFLG_NO_INLINE      = 1048576 // call site gated from auto-inlining by caller pressure/budget/site cap
 NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never inlined)
+NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0

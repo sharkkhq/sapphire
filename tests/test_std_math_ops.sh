@@ -17,10 +17,10 @@ if grep -qE '^\s*region\s+(data|bss)\b' std/math/ops.asm; then
     exit 1
 fi
 
-CONTRACT_CNT=$(grep -c '^contract ' std/math/ops.asm)
+CONTRACT_CNT=$(grep -c '^[[:space:]]*contract ' std/math/ops.asm)
 HYDRO_CNT=$(grep -c '^// hydro: function ' std/math/ops.asm)
-if [ "$CONTRACT_CNT" -ne 23 ] || [ "$HYDRO_CNT" -ne 23 ]; then
-    echo "FAIL: expected 23 contracts and 23 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
+if [ "$CONTRACT_CNT" -ne 39 ] || [ "$HYDRO_CNT" -ne 31 ]; then
+    echo "FAIL: expected 39 arch contracts and 31 hydro signatures (got $CONTRACT_CNT contracts, $HYDRO_CNT hydro comments)"
     exit 1
 fi
 
@@ -38,7 +38,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (23 contracts, 23 hydro signatures, 0 OS deps, 0 globals)"
+echo "PASS: Layer 1 freestanding check passed (39 arch contracts, 31 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. Dual-Target Contract Verification (sysv_x64,aapcs64) ==="
 cat > "$TMP/check_math_ops.asm" <<'EOF'
@@ -60,7 +60,7 @@ for tgt in sysv_x64 aapcs64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 23 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 31 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
@@ -71,7 +71,7 @@ if [ "$NONZERO_STACK" -ne 0 ]; then
     echo "FAIL: found $NONZERO_STACK routines with non-zero stack peak/net"
     exit 1
 fi
-echo "PASS: 23/23 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
+echo "PASS: 31/31 PROVEN on both sysv_x64 and aapcs64 (0 violated, 0 unproven, 0 findings, all stack peak=0)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
