@@ -117,7 +117,7 @@ int main(int argc, char **argv) {
   init(&j);
   if (cs(&j, "missing-source", b) != 0)
     FAIL(24);
-  if (wait(&j, 500000000ULL) != 1 || j.result >= 0)
+  if (wait(&j, 500000000ULL) != 1 || j.result >= 0 || j.result == -1006)
     FAIL(25);
   if (release(&j))
     FAIL(26);
@@ -134,13 +134,13 @@ int main(int argc, char **argv) {
     for (int mode = 1; mode <= 3; ++mode) {
       if (mode != 3) {
         fault(mode);
-        if (ws(&j, b, "x", 1) || wait(&j, UINT64_MAX) != 1 || j.result >= 0 || release(&j)) FAIL(30);
+        if (ws(&j, b, "x", 1) || wait(&j, UINT64_MAX) != 1 || j.result >= 0 || j.result == -1006 || release(&j)) FAIL(30);
         fault(0);
       }
       int keep = open(b, O_CREAT | O_WRONLY | O_TRUNC, 0600);
       if (keep < 0 || write(keep, "keep", 4) != 4 || close(keep)) FAIL(31);
       fault(mode);
-      if (cs(&j, a, b) || wait(&j, UINT64_MAX) != 1 || j.result >= 0 || release(&j)) FAIL(32);
+      if (cs(&j, a, b) || wait(&j, UINT64_MAX) != 1 || j.result >= 0 || j.result == -1006 || release(&j)) FAIL(32);
       fault(0);
       fd = open(b, O_RDONLY);
       if (fd < 0 || read(fd, check, 5) != 4 || memcmp(check, "keep", 4) || close(fd)) FAIL(33);
@@ -151,7 +151,61 @@ int main(int argc, char **argv) {
         if (strstr(entry->d_name, ".aftmp-")) FAIL(35);
       closedir(dir);
     }
+    fault(3);
+    init(&j);
+    if (cs(&j, a, b) || wait(&j, UINT64_MAX) != 1 || j.result != -1005 || release(&j)) FAIL(38);
+    fault(0);
+    fd = open(b, O_RDONLY);
+    if (fd < 0 || read(fd, check, 5) != 4 || memcmp(check, "keep", 4) || close(fd)) FAIL(39);
+    init(&j);
+    if (cs(&j, a, b) || wait(&j, 500000000ULL) != 1 || j.result != (int32_t)n || release(&j)) FAIL(40);
+    fd = open(b, O_RDONLY);
+    char check5[5];
+    if (fd < 0 || read(fd, check5, 5) != 5 || memcmp(check5, "\0\1\2\3\4", 5) || close(fd)) FAIL(41);
   }
+  // Allowed reads and copies while another program holds the source open for appending.
+  int writer_fd = open(a, O_WRONLY | O_APPEND);
+  if (writer_fd < 0 || write(writer_fd, "Z", 1) != 1) FAIL(42);
+  init(&j);
+  if (rs(&j, a, 0) != 0 || wait(&j, 500000000ULL) != 1 ||
+      j.result != (int32_t)(n + 1) || j.length != n + 1 ||
+      ((unsigned char *)(uintptr_t)j.data)[n] != 'Z' || release(&j)) FAIL(43);
+  char cpath[512];
+  snprintf(cpath, sizeof(cpath), "%s/copy", argv[2]);
+  unlink(cpath);
+  init(&j);
+  if (cs(&j, a, cpath) != 0 || wait(&j, 500000000ULL) != 1 ||
+      j.result != (int32_t)(n + 1) || release(&j)) FAIL(44);
+  fd = open(cpath, O_RDONLY);
+  char last = 0;
+  if (fd < 0 || lseek(fd, -1, SEEK_END) != (off_t)n || read(fd, &last, 1) != 1 ||
+      last != 'Z' || close(fd)) FAIL(45);
+  unlink(cpath);
+  if (close(writer_fd)) FAIL(46);
+  // Allowed write while another descriptor has the target open for reading.
+  fd = open(b, O_RDONLY);
+  if (fd < 0) FAIL(47);
+  init(&j);
+  if (ws(&j, b, "live", 4) != 0 || wait(&j, 500000000ULL) != 1 || j.result != 4 || release(&j)) FAIL(48);
+  if (close(fd)) FAIL(49);
+  fd = open(b, O_RDONLY);
+  if (fd < 0 || read(fd, check, 5) != 4 || memcmp(check, "live", 4) || close(fd)) FAIL(50);
+  // Denied copy from a directory keeps the destination and returns a generic error, not ERR_IN_USE.
+  init(&j);
+  if (cs(&j, argv[2], b) != 0 || wait(&j, 500000000ULL) != 1 ||
+      j.result >= 0 || j.result == -1006 || release(&j)) FAIL(51);
+  fd = open(b, O_RDONLY);
+  if (fd < 0 || read(fd, check, 5) != 4 || memcmp(check, "live", 4) || close(fd)) FAIL(52);
+  DIR *leftover = opendir(argv[2]);
+  if (!leftover) FAIL(53);
+  struct dirent *left_entry;
+  while ((left_entry = readdir(leftover)))
+    if (strstr(left_entry->d_name, ".aftmp-")) FAIL(54);
+  closedir(leftover);
+  // Denied write to a directory returns a generic error, not ERR_IN_USE.
+  init(&j);
+  if (ws(&j, argv[2], "x", 1) != 0 || wait(&j, 500000000ULL) != 1 ||
+      j.result >= 0 || j.result == -1006 || release(&j)) FAIL(55);
   if (ws(&j, b, (void *)1, 0x80000001u) >= 0 || j.op) FAIL(37);
   if (mkfifo(fifo, 0600))
     return 95;
