@@ -14,9 +14,24 @@ defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
 - `snapshot` reads the same procfs file without ptrace, signals, or suspension and saves it verbatim. The output is suitable as a portable diff input on any Defogger host.
 - `diff` compares saved snapshots. With `--address-space` it also reports used categories, free space and the largest contiguous gap before and after the change. Without that option it prints only region and net deltas.
 
-For a WOW64 target, use `defogger-windows.exe attach PID maps > before.maps` in `cmd.exe`. Take a second snapshot the same way, then compare the two files on a Defogger host with `--address-space 4g`. Use an ASCII-compatible encoding if redirecting from PowerShell. These are virtual address ranges. The largest gap is an upper bound on space available for an allocation; alignment and OS policy can reduce it.
+For a WOW64 target, the native Windows observer can also capture and compare snapshots itself, without WSL or another host:
 
-`2g`, `3g`, and `4g` mean exclusive upper addresses `0x80000000`, `0xc0000000`, and `0x100000000`.
+```text
+defogger-windows.exe memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
+defogger-windows.exe memory snapshot <pid> <out.maps>
+defogger-windows.exe memory snapshot <pid> <out.maps> --interval <duration> [--count <n>]
+defogger-windows.exe memory interval <pid> <out.maps> --interval <duration> [--count <n>]
+```
+
+- `memory diff` uses the same portable `memory.hydro` parser, matching, accounting and report renderer as the host `defogger` CLI (both call `emit_diff_report`). For the same snapshot files and options its stdout and exit code are identical. Paths containing spaces may be double-quoted; an unterminated quote is rejected even after otherwise valid options. It performs no process access.
+- `memory snapshot` opens the 32-bit WOW64 process with the same read-only query rights as `attach`, walks the low 4 GiB with `VirtualQueryEx`, and captures the same maps-compatible rows as `attach PID maps` (including quoted paths and current labels). It never reads process memory bytes, suspends threads, or modifies the target. Publication uses `std/storage/atomic_file.asm` `replace_file`: the complete snapshot is written to an exclusive sibling, flushed, and atomically renamed over the destination. A failed or sharing-conflicted publication leaves any previous destination file intact rather than truncating it; sharing conflicts retry for at most one second.
+- `memory interval` is an alias of `memory snapshot ... --interval ...`; `watch` is also accepted. The first snapshot is written immediately and later snapshots follow the monotonic schedule. A plain output path writes `OUT` for snapshot 0 and `OUT.1`, `OUT.2`, ... for later snapshots. If the path contains `{n}`, `{i}`, or `%d`, that token expands to the zero-based snapshot index and no suffix is added.
+- `--interval` takes a positive number of seconds by default. Suffixes `ms`, `s`, `m`, and `h` select a unit. Fractional seconds work down to millisecond resolution.
+- `--count N` (alias `--iterations`) stops after exactly `N` snapshots for any positive 64-bit value, with no built-in upper cap. For `memory snapshot`, `--count 1` without `--interval` is also accepted. Without `--count`, interval snapshots continue until the target exits or the operator presses Ctrl-C.
+- Cancellation and liveness are bounded: the interval wait sleeps in at most 50 ms slices, checking both the Ctrl-C cancellation flag and target liveness every slice, even for intervals such as `1h`. Target liveness is also checked while walking regions and immediately before publication. Ctrl-C stops cleanly with exit code 0 and never publishes a partial snapshot file. If the observed target exits, the command stops promptly with a nonzero status instead of waiting for the next interval.
+- Exit codes match the portable diff behavior: `0` success, `1` file/parse/overlap/process/target-exit/publication/allocation failure, `2` invalid arguments (including unterminated quotes) or an address-space bound smaller than a snapshot map. `snapshot` and interval modes are silent on stdout; diagnostics go to stderr, and `memory diff` stdout stays byte-identical to the portable host command.
+
+These are virtual address ranges. The largest gap is an upper bound on space available for an allocation; alignment and OS policy can reduce it. `2g`, `3g`, and `4g` mean exclusive upper addresses `0x80000000`, `0xc0000000`, and `0x100000000`.
 
 ## Snapshot interchange
 

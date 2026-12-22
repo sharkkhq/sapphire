@@ -33061,7 +33061,7 @@ contract _hydro_cb_295
 		// @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=f7037d741b24d597c8256a9121bdf1ef088de395b17fad840828f0a59b240248
 		// @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=618cc6b706e0f9dcd020a7fe602896ce071b58d22d8e14f3374e913122ca0465
 		// @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=3df113b5a1c0ba0394c3e6a7985a06e0d5d6915627d8b917bf240c2bd0310706
-		// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=1ec184ca9ee659bac7141ee0e65493c9654203dd588b4dae85b894763215595b
+		// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=0835c5eff9f1bd366b9c224ecac7f6a6327fef1970ddcea10d68c66da01bb3dc
 		// @hydro-input kind=asm path=tui.asm ver=1.0.0 blake3=b1186e75fb1efd0cc1fadd576b51b78cdbab47b7fd167d59f89962eef2f37922
 		// @hydro-input kind=asm path=tui_term.asm ver=1.0.0 blake3=ed46e5fa8f1dc646af6d8315dc65c3bbee4cd2c4e0b42f541d90e1c87642c0be
 		// @hydro-input kind=asm path=types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
