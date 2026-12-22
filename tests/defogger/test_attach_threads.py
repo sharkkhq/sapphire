@@ -28,15 +28,19 @@ def until(proc, marker):
 
 def tracers(child):
     tasks = Path(f'/proc/{child.pid}/task')
-    return {int(p.name): int(re.search(r'TracerPid:\s*(\d+)', (p / 'status').read_text())[1])
-            for p in tasks.iterdir()}
+    result = {}
+    for p in tasks.iterdir():
+        try:
+            status = (p / 'status').read_text()
+        except (FileNotFoundError, ProcessLookupError):
+            # A joined thread may leave procfs between readdir and open.
+            continue
+        result[int(p.name)] = int(re.search(r'TracerPid:\s*(\d+)', status)[1])
+    return result
 
 
 def exercise(program, ending):
-    command = [sys.argv[1]]
-    if not command[0].endswith('linux-live'):
-        command.append('live')
-    debug = sp.Popen(command, stdin=sp.PIPE, stdout=sp.PIPE)
+    debug = sp.Popen([sys.argv[1], 'live'], stdin=sp.PIPE, stdout=sp.PIPE)
     child = sp.Popen([program, str(debug.pid)], stdin=sp.PIPE, stdout=sp.PIPE)
     try:
         marker, restored, changed, parent_only = until(child, b'\n').decode().split()
@@ -112,7 +116,8 @@ def exercise(program, ending):
         debug.stdin.close()
         assert debug.wait(timeout=5) == {'pipe': 141, 'retry': 1}.get(ending, 0)
         until(child, b'completed')
-        assert set(tracers(child).values()) == {0}
+        final = tracers(child)
+        assert initial.keys() <= final.keys() and set(final.values()) == {0}, final
         send(child, 'q')
         assert child.wait(timeout=5) == 0
         print(f'PASS: attach threads, clone, breakpoint cleanup on {ending}')
