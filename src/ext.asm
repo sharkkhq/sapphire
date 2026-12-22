@@ -957,18 +957,6 @@ contract parse_compound
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
-contract parse_compound_sar
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
-	clobbers  abi.volatile_gp, flags
-	stack_net 0
-end
-contract is_sarreq_at
-	inputs    abi.arg0, abi.arg1
-	outputs   abi.ret0
-	clobbers  abi.volatile_gp, flags
-	stack_max 128
-	stack_net 0
-end
 contract parse_assign
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
@@ -4386,123 +4374,62 @@ emit_shift_reg:
 				t0 = x86_enc.XR_GP64
 			end
 			mem64[stack + frame.shift_cls] = t0
-			if dst == EXT_X86_RCX then
-				if cnt == EXT_X86_RCX then
-					a0 = ctx
-					a1 = mem64[stack + frame.shmnem]
-					a2 = t0
-					a2 <<= 8
-					a2 |= EXT_X86_RCX
-					t0 = x86_enc.XR_GP8
-					t0 <<= 8
-					a3 = t0
-					a3 |= EXT_X86_CL
-					a4 = line
-					invoke _emit_x86_2r
-				else
-					a0 = ctx
-					addr.near @a1, ext_mn_push
-					t0 = x86_enc.XR_GP64
-					t0 <<= 8
-					a2 = t0
+			// CL already holds the count, or a single slot preserves whichever
+			// register must temporarily give way to CL. Keep a full-width save
+			// even for :32 shifts so the count register's high half survives.
+			op = dst
+			if cnt ~= EXT_X86_RCX then
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				a2 = x86_enc.XR_GP64 << 8
+				if dst == EXT_X86_RCX then
 					a2 |= cnt
-					a3 = line
-					invoke _emit_x86_1r
-					a0 = ctx
+					op = cnt
+				else
+					a2 |= EXT_X86_RCX
+				end
+				a3 = line
+				invoke _emit_x86_1r
+				a0 = ctx
+				if dst == EXT_X86_RCX then
 					addr.near @a1, ext_mn_xchg
-					t0 = x86_enc.XR_GP64
-					t0 <<= 8
-					a2 = t0
-					a2 |= EXT_X86_RCX
-					a3 = t0
-					a3 |= cnt
-					a4 = line
-					invoke _emit_x86_2r
-					a0 = ctx
-					a1 = mem64[stack + frame.shmnem]
-					t0 = mem64[stack + frame.shift_cls]
-					t0 <<= 8
-					a2 = t0
-					a2 |= cnt
-					t0 = x86_enc.XR_GP8
-					t0 <<= 8
-					a3 = t0
-					a3 |= EXT_X86_CL
-					a4 = line
-					invoke _emit_x86_2r
+				else
+					addr.near @a1, ext_mn_mov
+				end
+				a2 = (x86_enc.XR_GP64 << 8) | EXT_X86_RCX
+				a3 = x86_enc.XR_GP64 << 8
+				a3 |= cnt
+				a4 = line
+				invoke _emit_x86_2r
+			end
+			a0 = ctx
+			a1 = mem64[stack + frame.shmnem]
+			a2 = mem64[stack + frame.shift_cls]
+			a2 <<= 8
+			a2 |= op
+			a3 = (x86_enc.XR_GP8 << 8) | EXT_X86_CL
+			a4 = line
+			invoke _emit_x86_2r
+			if cnt ~= EXT_X86_RCX then
+				if dst == EXT_X86_RCX then
 					a0 = ctx
 					addr.near @a1, ext_mn_mov
-					t0 = mem64[stack + frame.shift_cls]
-					t0 <<= 8
-					a2 = t0
+					a2 = mem64[stack + frame.shift_cls]
+					a2 <<= 8
+					a3 = a2
 					a2 |= EXT_X86_RCX
-					a3 = t0
 					a3 |= cnt
-					a4 = line
-					invoke _emit_x86_2r
-					a0 = ctx
-					addr.near @a1, ext_mn_pop
-					t0 = x86_enc.XR_GP64
-					t0 <<= 8
-					a2 = t0
-					a2 |= cnt
-					a3 = line
-					invoke _emit_x86_1r
-				end
-			else
-				if cnt == EXT_X86_RCX then
-					a0 = ctx
-					a1 = mem64[stack + frame.shmnem]
-					t0 = mem64[stack + frame.shift_cls]
-					t0 <<= 8
-					a2 = t0
-					a2 |= dst
-					t0 = x86_enc.XR_GP8
-					t0 <<= 8
-					a3 = t0
-					a3 |= EXT_X86_CL
 					a4 = line
 					invoke _emit_x86_2r
 				else
-					a0 = ctx
-					addr.near @a1, ext_mn_push
-					t0 = x86_enc.XR_GP64
-					t0 <<= 8
-					a2 = t0
-					a2 |= EXT_X86_RCX
-					a3 = line
-					invoke _emit_x86_1r
-					a0 = ctx
-					addr.near @a1, ext_mn_mov
-					t0 = mem64[stack + frame.shift_cls]
-					t0 <<= 8
-					a2 = t0
-					a2 |= EXT_X86_RCX
-					a3 = t0
-					a3 |= cnt
-					a4 = line
-					invoke _emit_x86_2r
-					a0 = ctx
-					a1 = mem64[stack + frame.shmnem]
-					t0 = mem64[stack + frame.shift_cls]
-					t0 <<= 8
-					a2 = t0
-					a2 |= dst
-					t0 = x86_enc.XR_GP8
-					t0 <<= 8
-					a3 = t0
-					a3 |= EXT_X86_CL
-					a4 = line
-					invoke _emit_x86_2r
-					a0 = ctx
-					addr.near @a1, ext_mn_pop
-					t0 = x86_enc.XR_GP64
-					t0 <<= 8
-					a2 = t0
-					a2 |= EXT_X86_RCX
-					a3 = line
-					invoke _emit_x86_1r
+					cnt = EXT_X86_RCX
 				end
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				a2 = x86_enc.XR_GP64 << 8
+				a2 |= cnt
+				a3 = line
+				invoke _emit_x86_1r
 			end
 			.esr_ret:
 		end
@@ -5448,7 +5375,7 @@ _emit_a64_2r:
 
 // emit_umulh(a0=ctx, a1=dst, a2=src1, a3=src2, a4=line)
 // Unsigned 64x64->128 high-half multiply. Preserves all registers except dst
-// (and flags on x86-64); x86 uses up to 32 bytes of balanced stack.
+// (and flags on x86-64); x86 uses up to 16 bytes of balanced stack.
 emit_umulh:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
@@ -5462,7 +5389,7 @@ emit_umulh:
 			line = a4
 			t0 = mem64[state + sapphire.ST_ARCH]
 			if t0 == sapphire.ARCH_AARCH64 then
-				addr.near @a1, ext_mn_umulh
+				addr.near @a1, ext_kw_umulh
 				t0 = a64_enc.RCLS_X
 				t0 <<= 8
 				a0 = ctx
@@ -5495,43 +5422,23 @@ emit_umulh:
 				a3 = line
 				invoke _emit_x86_1r
 			end
-			a0 = ctx
-			addr.near @a1, ext_mn_push
-			t0 = x86_enc.XR_GP64
-			t0 <<= 8
-			a2 = t0
-			a2 |= src2
-			a3 = line
-			invoke _emit_x86_1r
-			a0 = ctx
-			addr.near @a1, ext_mn_push
-			t0 = x86_enc.XR_GP64
-			t0 <<= 8
-			a2 = t0
-			a2 |= src1
-			a3 = line
-			invoke _emit_x86_1r
-			a0 = ctx
-			addr.near @a1, ext_mn_pop
-			t0 = x86_enc.XR_GP64
-			t0 <<= 8
-			a2 = t0
-			a3 = line
-			invoke _emit_x86_1r
-			a0 = ctx
-			addr.near @a1, ext_mn_pop
-			t0 = x86_enc.XR_GP64
-			t0 <<= 8
-			a2 = t0
-			a2 |= EXT_X86_RDX
-			a3 = line
-			invoke _emit_x86_1r
+			// MUL reads both operands before writing RDX:RAX. Select the
+			// factor already in RAX when possible, including squaring RAX.
+			if src2 == EXT_X86_RAX then
+				src2 = src1
+			elseif src1 ~= EXT_X86_RAX then
+				a0 = ctx
+				addr.near @a1, ext_mn_mov
+				a2 = x86_enc.XR_GP64 << 8
+				a3 = a2
+				a3 |= src1
+				a4 = line
+				invoke _emit_x86_2r
+			end
 			a0 = ctx
 			addr.near @a1, ext_mn_mul
-			t0 = x86_enc.XR_GP64
-			t0 <<= 8
-			a2 = t0
-			a2 |= EXT_X86_RDX
+			a2 = x86_enc.XR_GP64 << 8
+			a2 |= src2
 			a3 = line
 			invoke _emit_x86_1r
 			// The internal result move reads the freshly computed rdx, not a user alias.
@@ -10915,141 +10822,6 @@ parse_umulh_rhs:
 		ret
 	end
 
-// is_sarreq_at(a0=ctx, a1=delta) -> r0=1 if tokens at delta are `>>`, `s`, `=`
-is_sarreq_at:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1
-		let t0 @ abi.t0, r0 @ abi.ret0
-		let ctx @ abi.s0, delta @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			ctx = a0
-			delta = a1
-			a0 = ctx
-			a1 = delta
-			invoke peek_tok
-			if r0 == 0 then
-				r0 = 0
-				goto .sar_ret
-			end
-			t0 = mem64[r0 + sapphire.TK_KIND]
-			if t0 ~= sapphire.TOK_SHR then
-				r0 = 0
-				goto .sar_ret
-			end
-			a0 = ctx
-			a1 = delta
-			a1 += 1
-			invoke peek_tok
-			if r0 == 0 then
-				r0 = 0
-				goto .sar_ret
-			end
-			t0 = mem64[r0 + sapphire.TK_KIND]
-			if t0 ~= sapphire.TOK_IDENT then
-				r0 = 0
-				goto .sar_ret
-			end
-			a0 = mem64[r0 + sapphire.TK_TEXT]
-			t0:32 = mem8[a0]
-			if t0:32 ~= 's' then
-				r0 = 0
-				goto .sar_ret
-			end
-			t0:32 = mem8[a0 + 1]
-			if t0:32 ~= 0 then
-				r0 = 0
-				goto .sar_ret
-			end
-			a0 = ctx
-			a1 = delta
-			a1 += 2
-			invoke peek_tok
-			if r0 == 0 then
-				r0 = 0
-				goto .sar_ret
-			end
-			t0 = mem64[r0 + sapphire.TK_KIND]
-			if t0 == sapphire.TOK_EQ then
-				r0 = 1
-			else
-				r0 = 0
-			end
-			.sar_ret:
-		end
-		ret
-	end
-
-// parse_compound_sar(a0=ctx, a1=dst_name, a2=line)
-// Parses `d >>s= rhs` / `d:32 >>s= rhs` (tokens: IDENT [':' 32] '>>' 's' '=' RHS).
-parse_compound_sar:
-	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, r0 @ abi.ret0
-		let ctx @ abi.s0, dname @ abi.s1, line @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			ctx = a0
-			dname = a1
-			line = a2
-			t0 = mem64[ctx + EC_W32]
-			if t0 ~= 0 then
-				a1 = 6
-			else
-				a1 = 4
-			end
-			invoke adv
-			a0 = ctx
-			a1 = dname
-			invoke resolve_reg
-			if r0 <s 0 then
-				a0 = ctx
-				a1 = dname
-				a2 = line
-				invoke check_unmapped_pin
-				if r0 == 0 then
-					t0 = mem64[ctx + EC_PORTABLE]
-					if t0 ~= 0 then
-						a0 = dname
-						invoke is_any_arch_reg
-						if r0 ~= 0 then
-							a0 = ctx
-							a1 = line
-							addr.near @a2, ext_m_port_phys
-							invoke err
-							goto .pcs_skip
-						end
-					end
-					a0 = ctx
-					a1 = line
-					addr.near @a2, ext_m_bad_dst
-					invoke err
-				end
-				.pcs_skip:
-				a0 = ctx
-				invoke skip_eol
-				goto .pcs_ret
-			end
-			a1 = r0
-			mem64[ctx + EC_LAST_AT] = a1
-			a0 = ctx
-			a1 = dname
-			a2 = line
-			invoke al_read
-			a0 = ctx
-			a1 = mem64[ctx + EC_LAST_AT]
-			a2 = sapphire.TOK_ASHREQ
-			a3 = line
-			invoke parse_binop_rhs
-			a0 = ctx
-			a1 = dname
-			a2 = line
-			invoke al_write
-			.pcs_ret:
-			t0 = 0
-			mem64[ctx + EC_W32] = t0
-		end
-		ret
-	end
-
 // parse_compound(a0=ctx, a1=dst_name, a2=binop_tok, a3=line)
 // Already checked: tok[0]=IDENT(dst_name), [':', 32], compound_op
 parse_compound:
@@ -14779,15 +14551,6 @@ parse_block:
 							if t0 == sapphire.TOK_COLONEQ then
 								goto .after_labels
 							end
-							if t0 == sapphire.TOK_SHR then
-								a0 = ctx
-								a1 = 3
-								invoke is_sarreq_at
-								if r0 ~= 0 then
-									goto .after_labels
-								end
-								t0 = sapphire.TOK_SHR
-							end
 							a0 = t0
 							invoke compound_to_binop
 							if r0 ~= 0 then
@@ -14889,19 +14652,6 @@ parse_block:
 			invoke peek_tok
 			if r0 ~= 0 then
 				t0 = mem64[r0 + sapphire.TK_KIND]
-				if t0 == sapphire.TOK_SHR then
-					a0 = ctx
-					a1 = 1
-					invoke is_sarreq_at
-					if r0 ~= 0 then
-						a0 = ctx
-						a1 = kw
-						a2 = line
-						invoke parse_compound_sar
-						goto .stmt_loop
-					end
-					t0 = sapphire.TOK_SHR
-				end
 				match t0
 					when sapphire.TOK_EQ then
 						a0 = ctx
@@ -15578,21 +15328,6 @@ parse_block:
 							a2 = line
 							invoke parse_elide_copy
 							goto .stmt_loop
-						end
-						if t0 == sapphire.TOK_SHR then
-							a0 = ctx
-							a1 = 3
-							invoke is_sarreq_at
-							if r0 ~= 0 then
-								t1 = 1
-								mem64[ctx + EC_W32] = t1
-								a0 = ctx
-								a1 = kw
-								a2 = line
-								invoke parse_compound_sar
-								goto .stmt_loop
-							end
-							t0 = sapphire.TOK_SHR
 						end
 						if t0 == sapphire.TOK_EQ then
 							t1 = 1
@@ -19245,7 +18980,6 @@ ext_mn_lsr:   byte "lsr", 0
 ext_mn_asr:   byte "asr", 0
 ext_mn_imul:  byte "imul", 0
 ext_mn_mul:   byte "mul", 0
-ext_mn_umulh: byte "umulh", 0
 ext_mn_xchg:  byte "xchg", 0
 ext_mn_neg:   byte "neg", 0
 ext_mn_not:   byte "not", 0

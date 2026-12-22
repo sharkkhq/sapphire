@@ -711,7 +711,11 @@ _lex_core:
 					a1 += 2
 					if a1 <s slen then
 						a2 = mem8[src + a1]
-						if a2:32 == '>' then
+						if a2:32 == 's' then
+							goto .arithmetic_shift
+						elseif a2:32 == '>' then
+							// Both >>= with an explicit sign marker (>>s=) and >>>=.
+							.arithmetic_shift:
 							a1 = pos
 							a1 += 3
 							if a1 <s slen then

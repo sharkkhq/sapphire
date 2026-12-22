@@ -89,7 +89,7 @@ for pat in \
 	'\bshl (e|r)[a-z0-9]+, cl' \
 	'\bshr (e|r)[a-z0-9]+, cl' \
 	'\bsar (e|r)[a-z0-9]+, cl' \
-	'\bmul rdx' \
+	'\bmul (r[a-z0-9]+)' \
 	'\bpush rax' \
 	'\bpop rdx'; do
 	grep -qE "$pat" "$TMP/var_ops_x64.exp" || {

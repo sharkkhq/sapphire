@@ -163,7 +163,7 @@
       }
     ],
     "expected": {
-      "ext.": 134
+      "ext.": 132
     },
     "require_zero_findings": true,
     "seed_mode": "counts"

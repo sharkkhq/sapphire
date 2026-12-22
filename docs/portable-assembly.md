@@ -119,16 +119,15 @@ Portable `do … end` provides explicit, fixed-recipe hardware primitives for en
   ```asm
   if d != rax: push rax
   if d != rdx: push rdx
-  push b
-  push a
-  pop rax
-  pop rdx
-  mul rdx                  // rdx:rax = rax * rdx (unsigned)
+  if b == rax: mul a
+  else:
+      if a != rax: mov rax, a
+      mul b                 // rdx:rax = a * b (unsigned)
   if d != rdx: mov d, rdx
   if d != rdx: pop rdx
   if d != rax: pop rax
   ```
-  The sequence modifies only `d` and the flags from `mul` (CF/OF computed from the upper half; SF/ZF/AF/PF undefined); all other registers, including `rax`, `rdx`, `rcx`, both inputs and pinned registers, are restored even when they alias each other or `d`. It transiently uses at most 32 bytes of balanced stack (`stack_net 0`) on x86-64, so portable contracts using `umulh` must permit `flags` and allow up to 32 bytes of `stack_max` for x86-64 targets.
+  The sequence modifies only `d` and the flags from `mul` (CF/OF computed from the upper half; SF/ZF/AF/PF undefined); all other registers, including `rax`, `rdx`, `rcx`, both inputs and pinned registers, are restored even when they alias each other or `d`. It transiently uses at most 16 bytes of balanced stack (`stack_net 0`) on x86-64, so portable contracts using `umulh` must permit `flags` and allow up to 16 bytes of `stack_max` for x86-64 targets.
 - **ISV-safe MMIO (`mmio8`, `mmio16`, `mmio32`, `mmio64`):** mirrors `memW` load/store syntax (`d = mmioW[base {± const}]`, `mmioW[base {± const}] = s`), enforcing the ARMv8-A `ESR_EL2.ISV = 1` single-instruction immediate-offset invariant on **both** targets:
   - Register-indexed addressing (`[base + idx]`, `[base + idx * S]`) and `stack` base are rejected at compile time.
   - Constant displacements must fit both x86-64 `disp32` and AArch64 single-instruction immediate-offset addressing: signed unscaled `[-256, 255]` (`ldur`/`stur`) or unsigned access-width-aligned `0..4095 * W` (`ldr`/`str`). Out-of-range or unaligned large offsets are compile-time errors.

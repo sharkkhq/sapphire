@@ -5,7 +5,7 @@ contract shift_var_keep
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -13,7 +13,7 @@ contract shift_dest_arg3
 	inputs    abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.arg3, abi.ret0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -21,7 +21,7 @@ contract shift_same_alias
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -29,7 +29,7 @@ contract umulh_rax_keep
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.ret0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -37,7 +37,7 @@ contract umulh_t0_keep
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -45,7 +45,7 @@ contract umulh_ret1_dst
 	inputs    abi.arg0, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.ret1, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -53,7 +53,7 @@ contract umulh_ret1_src
 	inputs    abi.arg0, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.ret1, abi.t0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
@@ -61,7 +61,7 @@ contract umulh_alias_self
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.ret0, abi.t0, flags
-	stack_max 64
+	stack_max 16
 	stack_net 0
 end
 
