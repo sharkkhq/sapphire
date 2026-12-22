@@ -6,8 +6,6 @@ This change adds portable, word-parallel (SWAR) fast paths and table lookups to:
 - `src/toml.asm` (Sapphire manifest/parser)
 - `tools/hydro/lexer.asm` (Hydro lexer)
 
-No new dependencies, no bootstrap/version changes, and no changes outside these files, targeted tests, and this document.
-
 ## What changed
 
 ### `src/lexer.asm`
@@ -82,22 +80,16 @@ times are not comparable across machines.
   diagnostics.
 - `tests/test_selfhost.sh`: sysv_x64 and aapcs64 Stage-0 → Stage-1 → Stage-2
   fixed points and cross-host byte identity pass.
-- Full targeted difftest run: 371/371 spec vectors pass; `tests/hydro/run.sh`,
-  `tests/test_check_config.sh`, `tests/test_resolve.sh` pass.
-- Full contract verification: `src/sapphire.asm` `1794 proven, 0 violated,
-  0 unproven, 0 findings` on `sysv_x64`, `aapcs64`, `darwin_a64`;
-  `tools/hydro/hydro.asm` clean on `sysv_x64` (479), `aapcs64` (469), and
-  `darwin_a64` (469).
+- Run `make test-difftest` for the full differential suite, and `make advise-hydro`
+  for Hydro compiler contracts across all three host ABIs.
 
 ## Limitations / future work
 - Identifier scanning beyond the unrolled first 8 continuation bytes remains
   scalar LUT-based. Full 8-byte SWAR identifier classification was not kept
   because it needs several 64-bit constants live and did not beat the unrolled
   probe on the predominantly short-identifier corpus.
-- SIMD/vector-register fast paths (SSE2/NEON/AVX2) were intentionally not used:
-  existing caller contracts only declare `abi.volatile_gp`, so touching vector
-  state would require widening contracts across compiler callers outside this
-  item's file scope.
+- The scanners use parallel operations on general-purpose registers to preserve
+  the `abi.volatile_gp` clobber contract throughout the compiler.
 - TOML line/key/string scanning keeps the existing single-line, no-escape dialect
   semantics; only the hot byte-scanning loops were optimized.
 - The `src/toml.asm` string helper threshold (16 bytes) and lexer thresholds

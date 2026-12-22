@@ -147,6 +147,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-std-unicode-ext", "bash tests/test_std_unicode_ext.sh", 2.5),
         Suite("test-std-unicode-props", "bash tests/test_std_unicode_props.sh", 1.5),
         Suite("test-check-config", "bash tests/test_check_config.sh", 1.0),
+        Suite("test-lexer-toml-fastpath", "bash tests/test_lexer_toml_fastpath.sh", 1.0),
         Suite("test-resolve", "bash tests/test_resolve.sh", 1.5),
         Suite("test-std-archive", "bash tests/test_std_archive.sh", 2.0),
         Suite("test-std-sha512", "bash tests/test_std_sha512.sh", 1.5),
