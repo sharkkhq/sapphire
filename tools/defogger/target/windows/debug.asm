@@ -8501,7 +8501,7 @@ _hstr_5892:
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
-// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=b8c5e48b60754c4d5aa40748556ba8ae02bd0dda75300b3d7a6697a14d88d9dd
+// @hydro-input kind=asm path=allocation.asm ver=1.0.0 blake3=bff12d1a21d3f126d9a244ea609e655abac40d6946eebb8c95b03d644c92bc02
 // @hydro-input kind=hydro path=debug.hydro ver=1.0.0 blake3=d470cb192b279dfacb93965ed9820f8019a85e199347cc65d20576dcf6e1248d
 // @hydro-input kind=asm path=debug_abi.asm ver=1.0.0 blake3=71690426268118372b340a43c0c871c9b23fc36061df3f034f9cf8ebd0283fb6
 // @hydro-input kind=asm path=maps.asm ver=1.0.0 blake3=3ce911d1e49caa05c79f14f2f321cca546e42ef78251b99ea7343f2285496cdc
