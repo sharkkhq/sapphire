@@ -1788,7 +1788,7 @@ _hstr_1270:
 	byte "Expected a 32-bit WOW64 process", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=win64_x64
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=9b8d3574d9d4c34053cd31de769ee53e45e31a9e60ead92c154d6515ec47b414
 // @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=fc889122369e4f3f95e792bdecbe4aa94887d450cf0511ae26dcb411f1a40f9e
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4

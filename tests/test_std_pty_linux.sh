@@ -42,13 +42,13 @@ if printf '%s\n' "$OUT" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: sapphire check had VIOLATED or UNPROVEN"
     exit 1
 fi
-SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '40 proven, 0 violated, 0 unproven, 0 findings' || true)
+SUMMARY_OK=$(printf '%s\n' "$OUT" | grep -c '44 proven, 0 violated, 0 unproven, 0 findings' || true)
 if [ "$SUMMARY_OK" -ne 2 ]; then
     printf '%s\n' "$OUT"
-    echo "FAIL: expected 40 proven, 0 findings on BOTH sysv_x64 and aapcs64"
+    echo "FAIL: expected 44 proven, 0 findings on BOTH sysv_x64 and aapcs64"
     exit 1
 fi
-echo "PASS: sapphire check (sysv_x64+aapcs64) -> 40/40 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
+echo "PASS: sapphire check (sysv_x64+aapcs64) -> 44/44 PROVEN, 0 VIOLATED, 0 UNPROVEN, 0 findings."
 
 echo "=== 3. Build Dual-Arch Freestanding PTY Child Helper & Test Harness ==="
 # Tiny freestanding PTY child binary:
