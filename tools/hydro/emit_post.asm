@@ -2071,10 +2071,10 @@ func_body:
                         s_i += 1
                     end
 
-                    // Emit vector spill slots v0..v{n_vspills-1}: u8[16]
+                    // Emit vector spill slots v0..v{n_vspills-1}: u8[32] (byte-vector safe).
                     s_n = mem64[stack + frame.n_vspills]
                     tmp := s_n
-                    tmp <<= 4
+                    tmp <<= 5
                     tmp2 = mem64[stack + frame.f_bytes]
                     tmp2 += tmp
                     mem64[stack + frame.f_bytes] = tmp2

@@ -518,6 +518,11 @@ INTR_MUL_WIDE_U64        = 39
 INTR_MUL_WIDE_I64        = 40
 INTR_DIVMOD_U64          = 41
 INTR_DIVMOD_I64          = 42
+INTR_SHUFFLE             = 43
+INTR_TBL                 = 44
+INTR_MOVEMASK            = 45
+INTR_CLEAR_LOWEST_BIT32  = 46
+INTR_CLEAR_LOWEST_BIT64  = 47
 
 // ---- asm portable register roles (stored in NK_ASM_BIND.val) ----
 ASM_ROLE_ARG0            = 0
@@ -587,8 +592,10 @@ TY_ID_I32X4       = 22
 TY_ID_U32X2       = 23
 TY_ID_U32X3       = 24
 TY_ID_U32X4       = 25
-TY_ID_ERROR       = 26
-TY_FIRST_USER     = 27
+TY_ID_U8X16       = 26
+TY_ID_U8X32       = 27
+TY_ID_ERROR       = 28
+TY_FIRST_USER     = 29
 
 // ---- Symbol Record (64 bytes, power-of-two: idx << 6; sym ID 0 = none) ----
 struct Sym, layout=c
