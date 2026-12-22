@@ -151,19 +151,21 @@ end
 end
 EOF
 
-"$HYDRO_X64" check "$TMP/byte_simd.hydro"
-"$HYDRO_A64" check "$TMP/byte_simd.hydro"
-"$HYDRO_X64" compile --reproducible "$TMP/byte_simd.hydro" -o "$TMP/x.asm"
-"$HYDRO_A64" compile --reproducible "$TMP/byte_simd.hydro" -o "$TMP/a.asm"
-cmp "$TMP/x.asm" "$TMP/a.asm"
+run_x64 "$HYDRO_X64" check "$TMP/byte_simd.hydro"
+run_x64 "$HYDRO_X64" compile --reproducible "$TMP/byte_simd.hydro" -o "$TMP/x.asm"
+if [ "$HOST_ARCH" = aarch64 ] || [ -n "$A64_QEMU" ]; then
+    run_a64 "$HYDRO_A64" check "$TMP/byte_simd.hydro"
+    run_a64 "$HYDRO_A64" compile --reproducible "$TMP/byte_simd.hydro" -o "$TMP/a.asm"
+    cmp "$TMP/x.asm" "$TMP/a.asm"
+fi
 
 grep -q 'pshufb xmm0, xmm1' "$TMP/x.asm"
 grep -q 'vpshufb ymm0, ymm0, ymm1' "$TMP/x.asm"
 grep -q 'pmovmskb' "$TMP/x.asm"
 grep -q 'vpmovmskb' "$TMP/x.asm"
-grep -q 'tbl v0.16b' "$TMP/a.asm"
-grep -q 'usra v0.2d, v0.2d, 28' "$TMP/a.asm"
-"$KY" check --profile strict --target sysv_x64,aapcs64 "$TMP/x.asm"
+grep -q 'tbl v0.16b' "$TMP/x.asm"
+grep -q 'usra v0.2d, v0.2d, 28' "$TMP/x.asm"
+"$KY" check --profile strict --check-unemitted --target sysv_x64,aapcs64 "$TMP/x.asm"
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
     "$KY" check --contracts --check-unemitted --json --target "$abi" "$TMP/x.asm" > "$TMP/contracts-$abi.json"
     python3 - "$TMP/contracts-$abi.json" <<'PY'
@@ -178,7 +180,7 @@ done
 check_negative() {
     local name="$1" code="$2"
     printf '%s\n' "$code" > "$TMP/negative-$name.hydro"
-    if "$HYDRO_X64" check "$TMP/negative-$name.hydro" >/dev/null 2>&1; then
+    if run_x64 "$HYDRO_X64" check "$TMP/negative-$name.hydro" >/dev/null 2>&1; then
         echo "FAIL: unsupported byte-vector form '$name' accepted" >&2
         exit 1
     fi
@@ -212,7 +214,7 @@ bad:
 end
 EOF
 printf '%s\n' 'import "import_ret32.asm" as m' 'region text function f(): u8x32 return m.bad() end end' > "$TMP/negative-import.hydro"
-if "$HYDRO_X64" check -I "$TMP" "$TMP/negative-import.hydro" >/dev/null 2>&1; then
+if run_x64 "$HYDRO_X64" check -I "$TMP" "$TMP/negative-import.hydro" >/dev/null 2>&1; then
     echo 'FAIL: imported u8x32 by-value return accepted' >&2
     exit 1
 fi
@@ -253,7 +255,7 @@ XRC=$?
 set -e
 [ "$XRC" -eq 42 ] || { echo "FAIL: x64 returned $XRC" >&2; exit 1; }
 
-if [ "$A64_CAN_RUN" -eq 1 ]; then
+if [ "$HOST_ARCH" = aarch64 ] || [ -n "$A64_QEMU" ]; then
     set +e
     run_a64 "$TMP/run_aapcs64"
     ARC=$?
