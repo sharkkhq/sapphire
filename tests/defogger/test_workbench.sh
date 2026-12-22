@@ -385,6 +385,8 @@ p.stdin.flush()
 send({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}}, crlf=True)
 r = recv()
 assert r["result"]["protocolVersion"] == "2025-03-26" and r["result"]["serverInfo"]["name"] == "defogger-wb", r
+assert r["result"]["serverInfo"]["version"] == json.loads(
+    subprocess.check_output([SAP, "version", "--json"]))["sapphire_version"], r
 send({"jsonrpc": "2.0", "method": "notifications/initialized"})
 send({"jsonrpc": "2.0", "id": "ping-1", "method": "ping"})
 assert recv() == {"jsonrpc": "2.0", "id": "ping-1", "result": {}}
