@@ -74,6 +74,10 @@ frontend are not part of this PE build.
 
 The [interactive WOW64 debugger](../../docs/defogger/windows-debug.md) is
 available only through `defogger.exe attach --debug PID` on x64 Windows.
+Use `allocation start vm` or `allocation start heap` in that session to
+measure live requests by module and caller. `allocation report` displays
+outstanding blocks and bytes. See the debugger guide for the slot requirements
+and filtering options.
 
 ### Read-only Windows attachment
 
