@@ -114,7 +114,7 @@ jobs:
 
       - name: Cross-build & verify all supported release ABIs
         if: matrix.group == 'build'
-        run: bash tools/build_release.sh --version "ci-${GITHUB_SHA::8}" --skip-bootstrap
+        run: bash tools/build_release.sh --version "ci-${GITHUB_SHA::8}" --skip-bootstrap --studio
 
       - name: Stage native Windows regression programs
         if: github.server_url == 'https://github.com' && matrix.group == 'core'

@@ -45,7 +45,8 @@ def git_release_notes(tag: str) -> str:
     header = (
         f"## Sapphire {tag}\n\n"
         "Multi-ABI release bundles (`linux-x86_64`, `linux-aarch64`, `darwin-arm64`, "
-        "`ruby-x86_64`, `ruby-aarch64`) + deterministic `SHA256SUMS`.\n"
+        "`ruby-x86_64`, `ruby-aarch64`) and native Defogger (`windows-x86_64.zip`) "
+        "with `SHA256SUMS`. The Windows ZIP also contains the executable checksum.\n"
     )
     if changes:
         return f"{header}\n### Changes\n{changes}\n"

@@ -3,14 +3,15 @@
 # Works identically locally (`make release`), on GitHub Actions, and on Gitea Actions.
 #
 # Builds & verifies release bundles for every supported host & Ruby EXE1 ABI:
-#   - linux-x86_64   (sysv_x64:   sapphire, hydro, defogger, defogger-linux-live, defogger-remote)
-#   - linux-aarch64  (aapcs64:    sapphire, hydro, defogger, defogger-remote)
-#   - darwin-arm64   (darwin_a64: sapphire, hydro, defogger, defogger-remote — signed via --sign-macho)
+#   - linux-x86_64   (sysv_x64:   sapphire, hydro, defogger)
+#   - linux-aarch64  (aapcs64:    sapphire, hydro, defogger)
+#   - darwin-arm64   (darwin_a64: sapphire, hydro, defogger — signed via --sign-macho)
+#   - windows-x86_64 (win64_x64: defogger-windows.exe + checksum)
 #   - ruby-x86_64    (sysv_x64    --emit exe: sapphire.exe, hydro.exe)
 #   - ruby-aarch64   (aapcs64     --emit exe: sapphire.exe, hydro.exe)
 #
 # Usage:
-#   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap]
+#   bash tools/build_release.sh [--version <vX.Y.Z>] [--out <dir>] [--skip-bootstrap] [--studio]
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -19,12 +20,14 @@ cd "$ROOT"
 VERSION=""
 OUT_DIR="$ROOT/dist"
 SKIP_BOOTSTRAP=0
+STUDIO=0
 
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--version) VERSION="$2"; shift 2 ;;
 		--out)     OUT_DIR="$2"; shift 2 ;;
 		--skip-bootstrap) SKIP_BOOTSTRAP=1; shift ;;
+		--studio) STUDIO=1; shift ;;
 		-h|--help)
 			sed -n '2,15p' "$0"
 			exit 0
@@ -62,7 +65,22 @@ echo "--- 2. Stdlib manifest & Hydro co-location freshness gates ---"
 make check-hydro-std
 
 mkdir -p "$OUT_DIR"
-rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/SHA256SUMS"
+rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip" "$OUT_DIR/SHA256SUMS"
+
+# Official archives include Studio in the same image. Keep the base compiler
+# and console build offline. An explicit local Milotic tree is also supported.
+debugger=(tools/defogger/main.asm)
+if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
+	if [[ -z ${MILOTIC_DIR:-} ]]; then
+		MILOTIC_DIR="$STAGE/milotic"
+		git init -q "$MILOTIC_DIR"
+		git -C "$MILOTIC_DIR" fetch -q --depth=1 https://github.com/sharkkhq/milotic.git 754819ea2f4dbec33846118d0a76f04c181f0d25
+		git -C "$MILOTIC_DIR" checkout -q --detach FETCH_HEAD
+	fi
+	make hydro
+	make -C "$MILOTIC_DIR" SAPPHIRE="$SAP" HYDRO="$ROOT/hydro" hydro host/sys_fonts.asm
+	debugger=(-I "$MILOTIC_DIR" tools/defogger/desktop.asm)
+fi
 
 # Pack a reproducible gzip-compressed tar archive from $1 (directory) -> $2 (tar.gz path)
 pack_tar_gz() {
@@ -97,25 +115,21 @@ build_host_bundle() {
 	local label="$1"
 	local abi="$2"
 	local extra_flags="$3"
-	local has_live="$4"
 
 	local pkg_name="sapphire-${SAFE_VER}-${label}"
 	local pkg_dir="$STAGE/$pkg_name"
 	stage_shared_assets "$pkg_dir"
 
 	echo "--- Building $label ($abi) ---"
-	# Build sapphire, hydro, defogger, defogger-remote
+	# Build sapphire, hydro and one Defogger image.
 	# shellcheck disable=SC2086
 	"$SAP" build --opt safe --target "$abi" $extra_flags src/sapphire.asm -o "$pkg_dir/bin/sapphire"
 	# shellcheck disable=SC2086
 	"$SAP" build --opt safe --target "$abi" $extra_flags tools/hydro/hydro.asm -o "$pkg_dir/bin/hydro"
 	# shellcheck disable=SC2086
-	"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/main.asm -o "$pkg_dir/bin/defogger"
-	# shellcheck disable=SC2086
-	"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/main_remote.asm -o "$pkg_dir/bin/defogger-remote"
-	if [ "$has_live" -eq 1 ]; then
-		# shellcheck disable=SC2086
-		"$SAP" build --opt safe --target "$abi" $extra_flags tools/defogger/linux_live.asm -o "$pkg_dir/bin/defogger-linux-live"
+	"$SAP" build --opt safe --target "$abi" $extra_flags "${debugger[@]}" -o "$pkg_dir/bin/defogger"
+	if [[ -n ${MILOTIC_DIR:-} ]]; then
+		cp "$MILOTIC_DIR/LICENSE" "$pkg_dir/LICENSE-Milotic"
 	fi
 	chmod +x "$pkg_dir"/bin/*
 
@@ -125,6 +139,13 @@ build_host_bundle() {
 			if [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "x86_64" ]; then
 				"$pkg_dir/bin/sapphire" version | grep -q '^sapphire '
 				"$pkg_dir/bin/hydro" version | grep -q '^hydro '
+				"$pkg_dir/bin/defogger" hardware hw list | grep -Fx nvme
+				"$pkg_dir/bin/defogger" -e help > "$STAGE/live-help"
+				grep -q 'break ' "$STAGE/live-help"
+				if [[ -n ${MILOTIC_DIR:-} ]]; then
+					"$pkg_dir/bin/defogger" gui "$pkg_dir/bin/sapphire" --headless-png "$STAGE/studio.png"
+					test -s "$STAGE/studio.png"
+				fi
 				# Verify self-recompilation fixed point on linux-x86_64
 				"$pkg_dir/bin/sapphire" build --opt safe --target sysv_x64 src/sapphire.asm -o "$STAGE/verify_x64.bin"
 				cmp "$pkg_dir/bin/sapphire" "$STAGE/verify_x64.bin"
@@ -141,6 +162,7 @@ build_host_bundle() {
 			if [ -n "$runner" ] || { [ "$(uname -s)" = "Linux" ] && [ "$(uname -m)" = "aarch64" ]; }; then
 				$runner "$pkg_dir/bin/sapphire" version | grep -q '^sapphire '
 				$runner "$pkg_dir/bin/hydro" version | grep -q '^hydro '
+				$runner "$pkg_dir/bin/defogger" hardware hw list | grep -Fx nvme
 				echo "  PASS: $label (${runner:-native}) smoke check"
 			else
 				# Verify ELF64 AArch64 magic & e_machine=183 (0xb7)
@@ -155,7 +177,7 @@ PY
 			;;
 		darwin_a64)
 			# Verify Mach-O 64-bit little-endian magic (0xfeedfacf), CPU_TYPE_ARM64 (0x0100000c), & LC_CODE_SIGNATURE (0x1d)
-			python3 - "$pkg_dir/bin/sapphire" "$pkg_dir/bin/hydro" "$pkg_dir/bin/defogger" "$pkg_dir/bin/defogger-remote" <<'PY'
+			python3 - "$pkg_dir/bin/sapphire" "$pkg_dir/bin/hydro" "$pkg_dir/bin/defogger" <<'PY'
 import struct, sys
 for p in sys.argv[1:]:
     b = open(p, "rb").read()
@@ -203,22 +225,25 @@ build_ruby_exe_bundle() {
 }
 
 # Build all supported release ABIs
-build_host_bundle "linux-x86_64"  "sysv_x64"   ""             1
-build_host_bundle "linux-aarch64" "aapcs64"    ""             0
-build_host_bundle "darwin-arm64"  "darwin_a64" "--sign-macho" 0
+build_host_bundle "linux-x86_64"  "sysv_x64"   ""
+build_host_bundle "linux-aarch64" "aapcs64"    ""
+build_host_bundle "darwin-arm64"  "darwin_a64" "--sign-macho"
 build_ruby_exe_bundle "ruby-x86_64"  "sysv_x64"
 build_ruby_exe_bundle "ruby-aarch64" "aapcs64"
+
+"$SAP" build --target win64_x64 tools/defogger/windows.asm -o "$STAGE/defogger-windows.exe"
+python3 tools/package_windows.py "$STAGE/defogger-windows.exe" "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip"
 
 echo "--- Generating SHA256SUMS ---"
 (
 	cd "$OUT_DIR"
 	if command -v sha256sum >/dev/null 2>&1; then
-		LC_ALL=C sha256sum sapphire-"$SAFE_VER"-*.tar.gz > SHA256SUMS
+		LC_ALL=C sha256sum sapphire-"$SAFE_VER"-*.tar.gz "sapphire-$SAFE_VER-windows-x86_64.zip" > SHA256SUMS
 	else
-		LC_ALL=C shasum -a 256 sapphire-"$SAFE_VER"-*.tar.gz > SHA256SUMS
+		LC_ALL=C shasum -a 256 sapphire-"$SAFE_VER"-*.tar.gz "sapphire-$SAFE_VER-windows-x86_64.zip" > SHA256SUMS
 	fi
 )
 
-ls -lh "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/SHA256SUMS"
+ls -lh "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip" "$OUT_DIR/SHA256SUMS"
 cat "$OUT_DIR/SHA256SUMS"
 echo "=== Release build complete ==="

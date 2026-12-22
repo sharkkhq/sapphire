@@ -29,7 +29,7 @@ Per-suite logs are written to `.cache/test_logs/<tier-or-group>_<timestamp>/`. O
 
 ## Parallel CI
 
-The [CI workflow](../.github/workflows/ci.yml) runs the `check` tier across nine Linux jobs. Each job bootstraps its own tools from the same commit. The `build` job verifies the manifest, versions, compiler contracts, and five release bundles. `core` runs compiler, ISA, and differential checks; `stdlib` covers the standard library and GPU integrations; `compression` runs codec tests; and `proofs` builds the pinned Unown solver and runs the formal checks. GitHub also runs the native Apple Silicon job.
+The [CI workflow](../.github/workflows/ci.yml) runs the `check` tier across nine Linux jobs. Each job bootstraps its own tools from the same commit. The `build` job verifies the manifest, versions, compiler contracts, and six release bundles including the Windows ZIP. `core` runs compiler, ISA, and differential checks; `stdlib` covers the standard library and GPU integrations; `compression` runs codec tests; and `proofs` builds the pinned Unown solver and runs the formal checks. GitHub also runs the native Apple Silicon job.
 
 `ct-1` through `ct-4` divide Defogger's trace cases by measured runtime. All three inputs for a primitive run together. `ct-1` also runs the full residue, live contract and hardware-counter sections (when counters are available). `tests/test_ci_groups.py` checks the workflow matrix against the local suite registry. New suites default to `core` unless a more specific rule applies.
 

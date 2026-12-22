@@ -17,14 +17,35 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 `tools/defogger/build.mk` is included by the root `Makefile`:
 
 ```sh
-make defogger           # Build freestanding x86-64 defogger binary (via ./sapphire build --target sysv_x64)
-make defogger-windows   # Cross-build build/defogger/defogger-windows.exe for WOW64 inspection
-make advise-defogger    # Run sapphire check --target sysv_x64 --contracts on tools/defogger/main.asm
-make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict check gate)
-make clean-defogger     # Remove defogger binary and depfile
+make defogger                              # Native host, Studio if Milotic is available
+make defogger MILOTIC_DIR=/path/to/milotic # Link the GUI into the same executable
+make defogger MILOTIC_DIR=                 # Offline console-only build
+make defogger-windows                      # Cross-build the x64 PE for Windows
+make advise-defogger
+make test-defogger
 ```
 
-The same targets can also be invoked directly via `make -f tools/defogger/build.mk <target>`.
+### One executable per host
+
+`defogger --help` lists the commands built into the image. The Linux x86-64,
+Linux AArch64 and macOS arm64 builds share the workbench, `serve --mcp`,
+remote protocol support and `hardware` commands. For example, use
+`defogger hardware hw list` and `defogger hardware pcap capture.pcap`.
+Linux x86-64 also includes the native `live`, `run`, `-e` and `--mcp` engine.
+Desktop builds include `defogger gui FILE` with Milotic and the Studio assets.
+These commands call linked entrypoints directly. The old `[tools] linux_live`
+and `studio` paths no longer select programs. `sapphire` and `unown` remain
+separate development tools for operations that invoke a compiler or solver.
+
+`main.asm` and `desktop.asm` compose the same `host.asm` regions. `wb/main.asm`,
+`main_remote.asm`, `linux_live.asm` and `studio/main.asm` are component test
+harnesses. None is a runtime dependency. Build release archives with
+`bash tools/build_release.sh --studio` to use the pinned Milotic revision.
+
+The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
+`defogger-windows.exe` and `SHA256SUMS`. Verify the ZIP against the release's
+outer checksum file. After extraction, compare `(Get-FileHash .\defogger-windows.exe -Algorithm SHA256).Hash`
+with the hash in the extracted `SHA256SUMS`. No compiler or WSL is required.
 
 ### Read-only Windows attachment
 
