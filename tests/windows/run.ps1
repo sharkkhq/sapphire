@@ -5,9 +5,16 @@ Push-Location i386
 try {
     foreach ($dll in 'direct.dll', 'definition.dll', 'gnu.dll', 'mingw.dll') {
         if (!(Test-Path $dll) -and $dll -in 'gnu.dll', 'mingw.dll') { continue }
-        Copy-Item -Force $dll api.dll
-        .\load.exe
-        if ($LASTEXITCODE) { throw "Win32 loader failed on $dll, exit $LASTEXITCODE" }
+        # Windows can retain an image mapping briefly after process exit.
+        # Never overwrite the preceding case's DLL while it is still mapped.
+        $case = New-Item -ItemType Directory -Path ([guid]::NewGuid().ToString('N'))
+        Copy-Item $dll (Join-Path $case.FullName 'api.dll')
+        Copy-Item .\load.exe $case.FullName
+        Push-Location $case.FullName
+        try {
+            .\load.exe
+            if ($LASTEXITCODE) { throw "Win32 loader failed on $dll, exit $LASTEXITCODE" }
+        } finally { Pop-Location }
         "PASS: $dll, 10,000 calls per return shape"
     }
 } finally { Pop-Location }
