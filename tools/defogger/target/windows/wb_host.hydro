@@ -82,7 +82,8 @@ export function run(): i64
 	if argc >= 2 then
 		local cmd = argv[1]
 		local n = wb.cstr_len(cmd)
-		if wb.span_eq_cstr(cmd, n, "attach") or wb.span_eq_cstr(cmd, n, "memory") then return observer.run() as i64 end
+		local snapshot = wb.span_eq_cstr(cmd, n, "memory") and argc >= 3 and not wb.span_eq_cstr(argv[2], wb.cstr_len(argv[2]), "diff")
+		if wb.span_eq_cstr(cmd, n, "attach") or snapshot then return observer.run(argc, argv) as i64 end
 		network = wb.span_eq_cstr(cmd, n, "remote") or wb.span_eq_cstr(cmd, n, "serve")
 		if wb.span_eq_cstr(cmd, n, "--help") or wb.span_eq_cstr(cmd, n, "--help-all") or wb.span_eq_cstr(cmd, n, "-h") then
 			observer.help()
