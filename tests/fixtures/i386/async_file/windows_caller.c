@@ -11,7 +11,7 @@ typedef struct {
   u32 security;
   u32 length;
   u32 inherit;
-} SecurityAttributes32;
+} SecurityAttributes;
 
 __declspec(dllimport) void *__stdcall LoadLibraryA(const char *);
 __declspec(dllimport) void *__stdcall GetProcAddress(void *, const char *);
@@ -20,11 +20,12 @@ __declspec(dllimport) void __stdcall ExitProcess(u32);
 __declspec(dllimport) void *__stdcall GetModuleHandleA(const char *);
 __declspec(dllimport) u32 __stdcall GetModuleFileNameA(void *, char *, u32);
 __declspec(dllimport) u32 __stdcall GetLastError(void);
+__declspec(dllimport) const char *__stdcall GetCommandLineA(void);
 __declspec(dllimport) void *__stdcall GetStdHandle(i32);
 __declspec(dllimport) u32 __stdcall WriteFile(void *, const void *, u32, u32 *,
                                               void *);
 __declspec(dllimport) void *__stdcall
-CreateFileA(const char *, u32, u32, SecurityAttributes32 *, u32, u32, void *);
+CreateFileA(const char *, u32, u32, SecurityAttributes *, u32, u32, void *);
 __declspec(dllimport) void *__stdcall VirtualAlloc(void *, u32, u32, u32);
 __declspec(dllimport) u32 __stdcall VirtualFree(void *, u32, u32);
 __declspec(dllimport) u32 __stdcall VirtualProtect(void *, u32, u32, u32 *);
@@ -41,7 +42,7 @@ __declspec(dllimport) u32 __stdcall ReadFile(void *, void *, u32, u32 *,
                                              void *);
 __declspec(dllimport) void *__stdcall CreateNamedPipeA(const char *, u32, u32,
                                                        u32, u32, u32, u32,
-                                                       SecurityAttributes32 *);
+                                                       SecurityAttributes *);
 __declspec(dllimport) u32 __stdcall ConnectNamedPipe(void *, void *);
 __declspec(dllimport) u32 __stdcall GetTickCount(void);
 __declspec(dllimport) void __stdcall Sleep(u32);
@@ -476,9 +477,28 @@ static void run(const char *dir) {
   ok();
 }
 
+static void cross_process(void) {
+  AsyncFileJob j;
+  af_init(&j);
+  if (af_read(&j, "live.log", 0) || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 1 || *(u8 *)j.data != 'A' || af_release(&j))
+    fail(89);
+  if (af_copy(&j, "live.log", "copy.log") || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 1 || af_release(&j) || !check_file("copy.log", "A", 1))
+    fail(90);
+  if (af_copy(&j, "live.log", "readonly.log") || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != -1005 || af_release(&j) || !check_file("readonly.log", "old", 3))
+    fail(91);
+}
+
 void __cdecl start(void) {
   if (!load_api())
     ExitProcess(91);
+  const char *cmd = GetCommandLineA();
+  const char *end = cmd;
+  while (*end) ++end;
+  if (end - cmd >= 10 && bytes_same((const u8 *)(end - 10), (const u8 *)" --interop", 10))
+    cross_process();
   run(".");
   ExitProcess(0);
 }

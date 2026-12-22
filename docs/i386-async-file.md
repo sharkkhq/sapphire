@@ -45,7 +45,9 @@ Public status/result constants are signed 32-bit values:
 
 On Windows (`win32_x86`), `ERR_IN_USE` is returned in `AsyncFileJob.result` when a file operation fails with Win32 `ERROR_SHARING_VIOLATION` (32): opening a read source, write destination, copy source, or copy scratch file; a failed `ReadFile`/`WriteFile` during a job; or copy publication through `MoveFileExA`. When publication is blocked, the existing destination is preserved and the operation's own `destination.aftmp-XXXXXXXX` scratch file is removed before reporting `ERR_IN_USE`, so the caller can retry after the other program closes or adjusts its sharing. Other I/O failures remain `ERR_IO` (or the Linux open failure value), which distinguishes a permanent error from a retryable sharing conflict.
 
-Read opens, including the source side of a copy, use `GENERIC_READ` with share mode `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, matching `open_ro` in the 64-bit `std/os/win32_fs.asm`. A read therefore succeeds while another program has the file open for writing if that program permits readers. Write opens request `GENERIC_WRITE` with exclusive sharing (`0`) and `CREATE_ALWAYS`; opening a destination currently held without compatible sharing fails with `ERR_IN_USE` instead of the general `ERR_IO`.
+Windows can report `ERROR_ACCESS_DENIED` when a reader blocks replacement. On that failure path only, the worker requests delete access to the existing destination without modifying it. A confirmed sharing conflict yields `ERR_IN_USE`; an ordinary denial such as a read-only destination remains `ERR_IO`. Release the completed job before retrying.
+
+Read opens, including the source side of a copy, use `GENERIC_READ` with share mode `FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE`, matching `open_ro` in the 64-bit `std/os/win32_fs.asm`. A read therefore succeeds while another program has the file open for writing if that program permits readers. This does not guarantee a consistent snapshot while the writer is modifying the file. Write opens request `GENERIC_WRITE` with exclusive sharing (`0`) and `CREATE_ALWAYS`.
 
 ## Ownership
 
