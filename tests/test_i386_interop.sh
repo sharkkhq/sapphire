@@ -182,6 +182,10 @@ llvm-dlltool -k -m i386 -d kernel32.def -l kernel32.lib
 lld-link /dll /machine:x86 /noentry /out:imports.dll imports.obj kernel32.lib
 clang --target=i686-pc-windows-msvc -ffreestanding -O2 -c load.c -o load.obj
 lld-link /entry:start /subsystem:console /nodefaultlib /machine:x86 /out:load.exe load.obj kernel32.lib
+if [[ -n ${SAPPHIRE_WINDOWS_STAGE:-} ]]; then
+	mkdir -p "$SAPPHIRE_WINDOWS_STAGE/i386"
+	cp load.exe *.dll "$SAPPHIRE_WINDOWS_STAGE/i386/"
+fi
 if [[ ${SAPPHIRE_TEST_WINE:-0} == 1 ]]; then
 	export WINEPREFIX="$tmp/wine" WINEDEBUG=-all WINEDLLOVERRIDES='mscoree,mshtml='
 	for dll in *.dll; do

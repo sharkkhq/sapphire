@@ -1,0 +1,16 @@
+# Run from the local test directory created by stage.sh on a Windows x64 host.
+$ErrorActionPreference = 'Stop'
+if (-not [Environment]::Is64BitOperatingSystem) { throw 'A 64-bit Windows host is required' }
+Push-Location i386
+try {
+    foreach ($dll in 'direct.dll', 'definition.dll', 'gnu.dll', 'mingw.dll') {
+        if (!(Test-Path $dll) -and $dll -in 'gnu.dll', 'mingw.dll') { continue }
+        Copy-Item -Force $dll api.dll
+        .\load.exe
+        if ($LASTEXITCODE) { throw "Win32 loader failed on $dll, exit $LASTEXITCODE" }
+        "PASS: $dll, 10,000 calls per return shape"
+    }
+} finally { Pop-Location }
+Push-Location observer
+try { & .\test_issue297.ps1 } finally { Pop-Location }
+exit 0

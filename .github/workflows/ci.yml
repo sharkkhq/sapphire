@@ -116,6 +116,34 @@ jobs:
         if: matrix.group == 'build'
         run: bash tools/build_release.sh --version "ci-${GITHUB_SHA::8}" --skip-bootstrap
 
+      - name: Stage native Windows regression programs
+        if: github.server_url == 'https://github.com' && matrix.group == 'core'
+        run: bash tests/windows/stage.sh
+
+      - name: Transfer Windows fixtures
+        if: github.server_url == 'https://github.com' && matrix.group == 'core'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: windows-tests
+          path: build/windows/
+          if-no-files-found: error
+          retention-days: 1
+
+  windows-native:
+    name: Native Windows x64 and WOW64
+    if: github.server_url == 'https://github.com'
+    needs: linux
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: windows-tests
+      - name: Exercise the OS loader and debugger against owned fixtures
+        shell: pwsh
+        run: .\run.ps1
+
   macos-native:
     name: Native macOS Apple Silicon (darwin_a64)
     # Automatically skipped on Linux-only Gitea runners; runs natively on GitHub macOS runners
