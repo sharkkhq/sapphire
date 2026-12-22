@@ -341,6 +341,9 @@ def parse_prov(asm_path: str):
     return tool, inputs, block
 
 # Verify tool fingerprint & targets
+import tomllib
+with open('version.toml', 'rb') as f:
+    hydro_version = tomllib.load(f)['toolchain']['hydro']
 host_hash = blake3_file(hydro_host)
 for tgt, fname in [
     ("portable", "out_a_portable.asm"),
@@ -348,7 +351,7 @@ for tgt, fname in [
     ("sysv_x64", "out_a_sysv_x64.asm"),
 ]:
     tool, inputs, _ = parse_prov(os.path.join(tmp, fname))
-    assert tool["ver"] == "0.1.0", f"unexpected ver: {tool}"
+    assert tool["ver"] == hydro_version, f"unexpected ver: {tool}"
     assert tool["commit"] == "dev", f"unexpected commit: {tool}"
     assert tool["blake3"] == host_hash, f"tool blake3 mismatch: {tool['blake3']} != {host_hash}"
     assert tool["target"] == tgt, f"target mismatch: {tool['target']} != {tgt}"

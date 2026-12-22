@@ -223,6 +223,8 @@ make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler ne
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
+`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. Running the script without a bump checks the embedded constants and server identities. Version bumps and publishing release tags are separate steps.
+
 ```bash
 make check          # Fast parallel verification gate (~1–3 min)
 make check-full     # Full pre-push gate (adds Defogger, GPU, GFX, fuzz, full ISA audits)

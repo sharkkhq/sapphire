@@ -74,7 +74,7 @@ end
 EOF
 
 "$HYDRO_HOST" compile -t darwin_a64 --reproducible "$TMP/prov_probe.hydro" -o "$TMP/prov_darwin.asm"
-grep -q '^// @hydro-tool ver=0\.1\.0 commit=dev blake3=[0-9a-f]\{64\} target=darwin_a64$' "$TMP/prov_darwin.asm" \
+grep -qE '^// @hydro-tool ver=[0-9]+\.[0-9]+\.[0-9]+ commit=dev blake3=[0-9a-f]{64} target=darwin_a64$' "$TMP/prov_darwin.asm" \
 	|| { echo "FAIL: -t darwin_a64 did not emit target=darwin_a64:"; tail -n 10 "$TMP/prov_darwin.asm"; exit 1; }
 echo "  PASS: -t darwin_a64 emits target=darwin_a64 in @hydro-tool"
 
@@ -123,7 +123,7 @@ cmp "$TMP/repro_x64.asm" "$TMP/repro_x64_pad.asm"
 cmp "$TMP/repro_x64.asm" "$TMP/repro_a64.asm"
 echo "  PASS: hydro_x64, hydro_x64+pad, and hydro_a64 emit 100% byte-identical .asm (including @hydro-tool blake3=)"
 
-# Verify exact BLAKE3("hydro-tool:0.1.0:dev") digest
+# Verify the reproducible compiler identity for the current tool version.
 python3 - "$TMP/repro_x64.asm" <<'PY'
 import re, struct, sys
 
@@ -145,12 +145,15 @@ def blake3_short(data: bytes) -> str:
         if r != 6: m = [m[i] for i in MSG_PERM]
     return struct.pack("<8I", *[(s[i] ^ s[i+8]) & 0xFFFFFFFF for i in range(8)]).hex()
 
-expected = blake3_short(b"hydro-tool:0.1.0:dev")
+import tomllib
+with open('version.toml', 'rb') as f:
+    version = tomllib.load(f)['toolchain']['hydro']
+expected = blake3_short(f"hydro-tool:{version}:dev".encode())
 txt = open(sys.argv[1]).read()
-m = re.search(r"^// @hydro-tool ver=0\.1\.0 commit=dev blake3=([0-9a-f]{64}) target=portable$", txt, re.M)
+m = re.search(r"^// @hydro-tool ver=" + re.escape(version) + r" commit=dev blake3=([0-9a-f]{64}) target=portable$", txt, re.M)
 assert m, "missing @hydro-tool line"
 assert m.group(1) == expected, f"canonical hash mismatch: got {m.group(1)} expected {expected}"
-print(f"  PASS: canonical @hydro-tool BLAKE3 matches blake3('hydro-tool:0.1.0:dev') = {expected[:16]}...")
+print(f"  PASS: canonical @hydro-tool BLAKE3 matches blake3('hydro-tool:{version}:dev') = {expected[:16]}...")
 PY
 
 # 3. Issue #153: Peephole codegen inspection + dual-arch runtime verification

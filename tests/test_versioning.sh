@@ -184,8 +184,9 @@ elif cmd == "verify-manifest":
 PY
 
 echo "--- 1. Root version.toml & sapphire/hydro version [--toml] ---"
-grep -q '^sapphire = "0.1.0"$' version.toml
-grep -q '^hydro = "0.1.0"$' version.toml
+python3 tools/version.py
+KY_VERSION=$(awk -F'"' '/^sapphire = / {print $2}' version.toml)
+HY_VERSION=$(awk -F'"' '/^hydro = / {print $2}' version.toml)
 grep -q '^stdlib = "1.0.0"$' version.toml
 
 KY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$SAPPHIRE")"
@@ -193,9 +194,9 @@ HY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$HYDRO")"
 
 KY_VER_TXT="$("$SAPPHIRE" version -S "$ROOT/std")"
 KY_VER_TOML="$("$SAPPHIRE" version --toml -S "$ROOT/std")"
-echo "$KY_VER_TXT" | grep -q "sapphire 0.1.0"
+echo "$KY_VER_TXT" | grep -Fq "sapphire $KY_VERSION "
 echo "$KY_VER_TXT" | grep -q "binary_blake3: $KY_B3_EXP"
-echo "$KY_VER_TOML" | grep -q '^sapphire_version = "0.1.0"$'
+echo "$KY_VER_TOML" | grep -Fxq "sapphire_version = \"$KY_VERSION\""
 echo "$KY_VER_TOML" | grep -q '^commit = '
 echo "$KY_VER_TOML" | grep -q "^binary_blake3 = \"$KY_B3_EXP\"$"
 python3 - "$SAPPHIRE" "$KY_VER_TXT" "$KY_VER_TOML" <<'PY'
@@ -213,9 +214,9 @@ echo "  PASS: sapphire version & --toml verified (binary_blake3=${KY_B3_EXP:0:16
 
 HY_VER_TXT="$("$HYDRO" version -S "$ROOT/std")"
 HY_VER_TOML="$("$HYDRO" version --toml -S "$ROOT/std")"
-echo "$HY_VER_TXT" | grep -q "hydro 0.1.0"
+echo "$HY_VER_TXT" | grep -Fq "hydro $HY_VERSION "
 echo "$HY_VER_TXT" | grep -q "binary_blake3: $HY_B3_EXP"
-echo "$HY_VER_TOML" | grep -q '^hydro_version = "0.1.0"$'
+echo "$HY_VER_TOML" | grep -Fxq "hydro_version = \"$HY_VERSION\""
 echo "$HY_VER_TOML" | grep -q '^commit = '
 echo "$HY_VER_TOML" | grep -q "^binary_blake3 = \"$HY_B3_EXP\"$"
 echo "$HY_VER_TOML" | grep -q '^targets = \["portable", "aapcs64", "sysv_x64", "darwin_a64", "darwin_x64", "win64_x64", "win64_a64"\]$'

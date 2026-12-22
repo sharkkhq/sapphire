@@ -18,10 +18,11 @@ fail() { echo "FAIL: $*" >&2; exit 1; }
 
 echo "=== 1. version --json ==="
 VJSON="$("$KY" version --json)"
-python3 - "$VJSON" <<'PY'
-import json, sys
+python3 - "$VJSON" "$ROOT/version.toml" <<'PY'
+import json, sys, tomllib
 d = json.loads(sys.argv[1])
-assert d["sapphire_version"] == "0.1.0", d
+with open(sys.argv[2], 'rb') as f:
+    assert d["sapphire_version"] == tomllib.load(f)['toolchain']['sapphire'], d
 assert "sysv_x64" in d["targets"] and "aapcs64" in d["targets"], d
 assert len(d["binary_blake3"]) == 64, d
 assert d.get("stdlib_version") == "1.0.0", d

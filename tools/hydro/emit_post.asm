@@ -4129,12 +4129,14 @@ emit_provenance:
 			mem64[a0 + 24] = t0
 
 			// Compute @hydro-tool BLAKE3 digest:
-			// --reproducible: canonical cross-OS compiler identity digest ("hydro-tool:0.1.0:dev")
+			// --reproducible: canonical cross-OS compiler identity digest
 			// default: host hydro executable binary digest (required by sapphire status DEP0 check)
 			t0 = mem64[state + defs.State.reproducible]
 			if t0 ~= 0 then
 				addr.near @a0, codegen.s_prov_canon_id
-				a1 = 20
+				invoke sys.strlen
+				a1 = r0
+				addr.near @a0, codegen.s_prov_canon_id
 				addr_stack @a2, frame.tool_dig
 				invoke sys.hash_blake3
 			else

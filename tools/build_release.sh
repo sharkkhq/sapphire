@@ -88,7 +88,7 @@ stage_shared_assets() {
 	if [ -d "$ROOT/skills" ]; then
 		cp -R "$ROOT/skills" "$dst/skills"
 	fi
-	for f in README.md LICENSE LICENSE.md sapphire.toml; do
+	for f in README.md LICENSE LICENSE.md sapphire.toml version.toml; do
 		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$dst/$f"
 	done
 }
