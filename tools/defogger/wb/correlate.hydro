@@ -80,7 +80,7 @@ export struct TraceOverlay
 	mem_events:     u64
 	insn_hits_buf:  wb.DynBuf // u64[a.insn_cnt] hit counts per decoded instruction
 	insn_hits_cnt:  u64
-	func_hits_buf:  wb.DynBuf // u64[a.func_cnt] hit counts per function
+	func_hits_buf:  wb.DynBuf // parallel u64 arrays: hits, first event ordinal, first PC
 	func_hits_cnt:  u64
 	edges_buf:      wb.DynBuf // DynEdge[] sorted by (from_va, to_va)
 	edge_cnt:       u64
@@ -217,12 +217,12 @@ function _ov_reset_for_ingest(ov: *TraceOverlay, a: *const anal.AnalysisCtx): bo
 		end
 	end
 	if fcnt > 0 then
-		local fbytes: u64 = fcnt * 8
+		local fbytes: u64 = fcnt * 24
 		if not wb.db_ensure(&ov.func_hits_buf, fbytes) then return false end
 		ov.func_hits_buf.len = fbytes
 		local farr: *u64 = ov.func_hits_buf.ptr as *u64
 		local i: u64 = 0
-		while i < fcnt do
+		while i < fcnt * 3 do
 			farr[i] = 0
 			i = i + 1
 		end
@@ -248,6 +248,13 @@ export function corr_func_hits(ov: *const TraceOverlay, func_idx: u64): u64
 	end
 	local arr: *const u64 = ov.func_hits_buf.ptr as *const u64
 	return arr[func_idx]
+end
+
+// One-based ordinal in the decoded event stream, independent of KTR codec.
+export function corr_first_event(ov: *const TraceOverlay, func_idx: u64): (u64, u64)
+	if corr_func_hits(ov, func_idx) == 0 then return 0, 0 end
+	local arr: *const u64 = ov.func_hits_buf.ptr as *const u64
+	return arr[ov.func_hits_cnt + func_idx], arr[ov.func_hits_cnt * 2 + func_idx]
 end
 
 export function corr_bb_hits(ov: *const TraceOverlay, a: *const anal.AnalysisCtx, bb: *const anal.BbRec): u64
@@ -765,6 +772,10 @@ function _process_event(st: *IngestState, ev: *const KtrEv)
 		local fok: bool, fidx: u64 = anal.anal_find_func_va(a, ev.pc)
 		if fok and fidx < ov.func_hits_cnt then
 			local farr: *u64 = ov.func_hits_buf.ptr as *u64
+			if farr[fidx] == 0 then
+				farr[ov.func_hits_cnt + fidx] = ov.total_events
+				farr[ov.func_hits_cnt * 2 + fidx] = ev.pc
+			end
 			farr[fidx] = farr[fidx] + 1
 		end
 		local hprev: bool, prev_pc: u64 = _actor_get_prev(st, ev.actor_id)

@@ -382,8 +382,8 @@ try:
     assert recv()["result"]["serverInfo"]["name"] == "defogger-wb"
     send({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})
     tools_list = [t["name"] for t in recv()["result"]["tools"]]
-    assert len(tools_list) == 30, (len(tools_list), tools_list)
-    for tname in ("defogger_eval", "defogger_type", "defogger_pm4", "defogger_perfetto", "defogger_remote"):
+    assert len(tools_list) == 31, (len(tools_list), tools_list)
+    for tname in ("defogger_context", "defogger_eval", "defogger_type", "defogger_pm4", "defogger_perfetto", "defogger_remote"):
         assert tname in tools_list, tools_list
 
     # Open probe & pm4 into resident session
@@ -444,7 +444,7 @@ try:
 
     p.stdin.close()
     assert p.wait(timeout=5) == 0 and p.stderr.read() == ""
-    print("  PASS: Resident MCP (30 tools: defogger_eval, defogger_type, defogger_pm4, defogger_perfetto, defogger_remote)")
+    print("  PASS: Resident MCP (31 tools: defogger_eval, defogger_type, defogger_pm4, defogger_perfetto, defogger_remote)")
 finally:
     srv.close()
 PY

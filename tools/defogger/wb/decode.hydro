@@ -807,6 +807,31 @@ function _x86_meta_asize(d: *const semir.DecInsn): u8
 	return 0
 end
 
+// Query the same address components used for disassembly. Do not infer an
+// indirect branch destination from the address of its operand.
+export function x86_index(d: *const semir.DecInsn): (i16, u8)
+	return _x86_meta_index(d), _x86_meta_scale(d)
+end
+
+export function x86_base(d: *const semir.DecInsn): (i16, u8)
+	return _x86_meta_base(d), _x86_meta_seg(d)
+end
+
+export function x86_has_immediate(d: *const semir.DecInsn): bool
+	return _x86_has_imm(d) or d.op_kind == 1 or ((d.raw1 & 255) == XMN_TEST and d.rm < 0)
+end
+
+export function memory_width(d: *const semir.DecInsn): u8
+	if d.arch == 1 or d.arch == semir.ARCH_I386 then
+		// MOVZX and MOVSX have different operand and result widths.
+		local source: u32 = d.raw1 >> 30
+		if source == 1 then return 1 end
+		if source == 2 then return 2 end
+		if source == 3 then return 4 end
+	end
+	return d.width
+end
+
 // Applies a parsed ModRM memory operand once the full instruction length is known.
 // This is the single place that resolves boundaries -> targets, MEM_* flags and display metadata.
 function _x86_apply_mem(d: *semir.DecInsn, ma: *X86Addr, va: u64, final_len: u64)
@@ -1772,8 +1797,10 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 				d.reads_mask = d.reads_mask | _bit(reg)
 			elseif op2 == 0xb6 or op2 == 0xb7 then
 				d.op_kind = 20 // ZEXT
+				if op2 == 0xb6 then d.raw1 = d.raw1 | 0x40000000 else d.raw1 = d.raw1 | 0x80000000 end
 			elseif op2 == 0xbe or op2 == 0xbf then
 				d.op_kind = 21 // SEXT
+				if op2 == 0xbe then d.raw1 = d.raw1 | 0x40000000 else d.raw1 = d.raw1 | 0x80000000 end
 			elseif op2 == 0xbc or op2 == 0xbd then
 				d.op_kind = 3 // BSF/BSR/TZCNT/LZCNT
 			else
@@ -1933,6 +1960,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 		d.writes_mask = _bit(reg)
 		if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 		d.op_kind = 21 // SEXT
+		d.raw1 = d.raw1 | 0xc0000000
 		return true
 	end
 
@@ -2421,10 +2449,12 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 			end
 			if subop == 0 then d.op_kind = 3 else d.op_kind = 4 end
 		elseif op == 0xff and subop == 2 then
+			if mode == 64 then d.width = 8 end
 			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 			d.cf = 4 // CALL_IND
 			d.op_kind = 35
 		elseif op == 0xff and subop == 4 then
+			if mode == 64 then d.width = 8 end
 			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 			d.cf = 5 // JMP_IND
 			d.op_kind = 36
