@@ -8,6 +8,7 @@ export SAPPHIRE_WINDOWS_STAGE="$(cd "$out" && pwd)"
 bash tests/test_i386_interop.sh
 bash tests/defogger/test_issue297.sh "$out/observer"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/net_bind.asm -o "$out/net-bind.exe"
+"${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/net_dns.asm -o "$out/net-dns.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/async_file_win64.asm -o "$out/async-file.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/lock.asm -o "$out/lock.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/detached.asm -o "$out/detached.exe"

@@ -62,8 +62,8 @@ emit net.text
 EOF
 "$SAPPHIRE" check --target sysv_x64,aapcs64 --contracts "$TMP/pin_linux.asm" > "$TMP/pin_linux.out"
 grep -E '^# (target:|check summary:)' "$TMP/pin_linux.out"
-if [ "$(grep -c '32 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_linux.out")" -ne 2 ]; then
-	echo "FAIL: expected 32 proven listener contracts on sysv_x64 and aapcs64"
+if [ "$(grep -c '33 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_linux.out")" -ne 2 ]; then
+	echo "FAIL: expected 33 proven network contracts on sysv_x64 and aapcs64"
 	exit 1
 fi
 
@@ -76,8 +76,8 @@ emit net.dns_text
 EOF
 "$SAPPHIRE" check --target darwin_a64,darwin_x64 --contracts "$TMP/pin_darwin.asm" > "$TMP/pin_darwin.out"
 grep -E '^# (target:|check summary:)' "$TMP/pin_darwin.out"
-if [ "$(grep -c '32 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_darwin.out")" -ne 2 ]; then
-	echo "FAIL: expected 32 proven listener contracts on darwin_a64 and darwin_x64"
+if [ "$(grep -c '35 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_darwin.out")" -ne 2 ]; then
+	echo "FAIL: expected 35 proven network contracts on darwin_a64 and darwin_x64"
 	exit 1
 fi
 
@@ -92,8 +92,8 @@ emit net.rdata
 EOF
 "$SAPPHIRE" check --target win64_x64,win64_a64 --contracts "$TMP/pin_win64.asm" > "$TMP/pin_win64.out"
 grep -E '^# (target:|check summary:)' "$TMP/pin_win64.out"
-if [ "$(grep -c '30 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_win64.out")" -ne 2 ]; then
-	echo "FAIL: expected 30 proven listener contracts on win64_x64 and win64_a64"
+if [ "$(grep -c '33 proven, 0 violated, 0 unproven, 0 findings' "$TMP/pin_win64.out")" -ne 2 ]; then
+	echo "FAIL: expected 33 proven network contracts on win64_x64 and win64_a64"
 	exit 1
 fi
 echo "PASS: emitted pin-safe contracts proven across all 6 ABIs."

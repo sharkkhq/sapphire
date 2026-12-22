@@ -342,6 +342,15 @@ contract resolve_ipv4
 	stack_net 0
 end
 
+// hydro: function resolve_ipv4_timeout(host_cstr: *const u8, timeout_ms: u32): i64
+contract resolve_ipv4_timeout
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 4320
+	stack_net 0
+end
+
 // ============================================================================
 // Implementation Region
 // ============================================================================
@@ -1872,10 +1881,29 @@ _read_resolv_ns:
 align 16
 resolve_ipv4:
 	do
+		let a1 @ abi.arg1, rv @ abi.ret0
+		frame save abi.lr, align 16
+			a1 = 2000
+			invoke resolve_ipv4_timeout
+			if rv <s 0 then
+				rv = -1
+			end
+		end
+		ret
+	end
+
+align 16
+resolve_ipv4_timeout:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let host @ abi.s0, hlen @ abi.s1, fd @ abi.s2, txid @ abi.s3, ns_ip @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd, ts: sys.Timespec, rnd: u16), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: sys.SockAddrIn, pfd: sys.PollFd, ts: sys.Timespec, wait_ms: u32, rnd: u16), align 16
+			if a1:32 == 0 then
+				rv = -110
+				goto .ret
+			end
+			mem32[stack + frame.wait_ms] = a1:32
 			host = a0
 			if host == 0 then
 				rv = -1
@@ -1929,7 +1957,7 @@ resolve_ipv4:
 			// Randomize 16-bit DNS TXID via SYS_GETRANDOM (fallback 0x4b59)
 			addr_stack @a0, frame.rnd
 			a1 = 2
-			a2 = 0
+			a2 = 1 // GRND_NONBLOCK
 			sys_trap sys.SYS_GETRANDOM
 			if rv == 2 then
 				txid:32 = mem16[stack + frame.rnd]
@@ -1951,7 +1979,7 @@ resolve_ipv4:
 			hlen = rv
 
 			a0 = sys.AF_INET
-			movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC
+			movi @a1, sys.SOCK_DGRAM | sys.SOCK_CLOEXEC | sys.SOCK_NONBLOCK
 			a2 = 0
 			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
@@ -1984,17 +2012,29 @@ resolve_ipv4:
 				goto .fail_close
 			end
 
-			// Poll up to 2000 ms for UDP reply via SYS_PPOLL
+			// Poll once for UDP reply via SYS_PPOLL
 			addr_stack @t0, frame.pfd
 			mem32[t0 + sys.PollFd.fd] = fd:32
 			t1 = sys.POLLIN
 			mem16[t0 + sys.PollFd.events] = t1:32
 			t1 = 0
 			mem16[t0 + sys.PollFd.revents] = t1:32
-			t1 = 2
-			mem64[stack + frame.ts + sys.Timespec.tv_sec] = t1
-			t1 = 0
-			mem64[stack + frame.ts + sys.Timespec.tv_nsec] = t1
+			// Split the full unsigned millisecond range into seconds and nanoseconds.
+			rv:32 = mem32[stack + frame.wait_ms]
+			t1 = 1000
+			if_arch x86_64
+				xor edx, edx
+				div @t1:32
+				imul edx, edx, 1000000
+			elseif_arch aarch64
+				udiv x2, x0, @t1
+				msub x3, x2, @t1, x0
+				movi @t1, 1000000
+				mov x0, x2
+				mul x2, x3, @t1
+			end
+			mem64[stack + frame.ts + sys.Timespec.tv_sec] = rv
+			mem64[stack + frame.ts + sys.Timespec.tv_nsec] = a2
 			a0 = t0
 			a1 = 1
 			addr_stack @a2, frame.ts
@@ -2005,6 +2045,12 @@ resolve_ipv4:
 			elseif_arch aarch64
 			end
 			sys_trap sys.SYS_PPOLL
+			if rv == 0 then
+				a0 = fd
+				sys_trap sys.SYS_CLOSE
+				rv = -110
+				goto .ret
+			end
 			if rv ~= 1 then
 				goto .fail_close
 			end

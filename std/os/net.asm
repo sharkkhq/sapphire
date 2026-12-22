@@ -12,8 +12,15 @@
 //   tcp_listen6, tcp_listen6_shared, tcp_listen6_ex,
 //   tcp_accept, tcp_accept_peer, tcp_connect, tcp_connect_nonblock,
 //   socket_error, local_port, set_nonblock, set_sockopt, get_sockopt,
-//   send_all, recv_some, resolve_ipv4,
+//   send_all, recv_some, resolve_ipv4, resolve_ipv4_timeout,
 //   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
+//
+// resolve_ipv4_timeout(host_cstr, timeout_ms: u32) returns a network-order
+// IPv4 address, -110 on timeout (including zero), or -1 on lookup failure.
+// One finite network wait; local setup and scheduling may add elapsed time.
+// Linux/macOS use nonblocking UDP; an interrupted wait fails without retry.
+// Windows uses a private worker which may finish after the caller returns.
+// No extra regions required. resolve_ipv4 retains its original defaults.
 //
 // Listener policy (IPv4 and IPv6):
 //   tcp_listen/tcp_listen6       default one owner + fast restart
@@ -72,6 +79,7 @@ if_abi linux
 	alias shutdown             = impl.shutdown
 	alias close                = impl.close
 	alias resolve_ipv4         = impl.resolve_ipv4
+	alias resolve_ipv4_timeout = impl.resolve_ipv4_timeout
 
 	region text, align=16
 		emit impl.text
@@ -116,6 +124,7 @@ elseif_abi darwin
 	alias shutdown             = impl.shutdown
 	alias close                = impl.close
 	alias resolve_ipv4         = impl.resolve_ipv4
+	alias resolve_ipv4_timeout = impl.resolve_ipv4_timeout
 
 	region text, align=16
 		emit impl.text
@@ -156,6 +165,7 @@ elseif_abi win64
 	alias send_some            = impl.send_some
 	alias recv_some            = impl.recv_some
 	alias resolve_ipv4         = impl.resolve_ipv4
+	alias resolve_ipv4_timeout = impl.resolve_ipv4_timeout
 	alias init                 = impl.init
 	alias cleanup              = impl.cleanup
 	alias close                = impl.close

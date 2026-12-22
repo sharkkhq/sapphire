@@ -263,9 +263,25 @@ if_abi darwin
 		stack_net 0
 	end
 
+	contract _udp_sendto
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
 	// hydro: function udp_recvfrom(sock: i32, buf: *u8, len: usize, src_addr: *u8): isize
 	contract udp_recvfrom
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+
+	contract _udp_recvfrom
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_max 64
@@ -336,6 +352,15 @@ if_abi darwin
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
 		stack_max 4608
+		stack_net 0
+	end
+
+	// hydro: function resolve_ipv4_timeout(host_cstr: *const u8, timeout_ms: u32): i64
+	contract resolve_ipv4_timeout
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 4352
 		stack_net 0
 	end
 
@@ -1339,11 +1364,20 @@ if_abi darwin
 	align 16
 	udp_sendto:
 		do
+			let retry @ abi.arg4
+			retry = 1
+			tail_invoke _udp_sendto
+		end
+
+	_udp_sendto:
+		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let rv @ abi.ret0, t0 @ abi.t0
 			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, dst @ abi.s3
-			frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				let retry @ abi.s4
+				retry = a4
 				fd = a0
 				buf = a1
 				len = a2
@@ -1369,6 +1403,9 @@ if_abi darwin
 						neg rax
 						.ust_ok:
 					end
+					if retry == 0 then
+						break
+					end
 					t0 = -dar.EINTR
 				until rv ~= t0
 			end
@@ -1379,11 +1416,20 @@ if_abi darwin
 	align 16
 	udp_recvfrom:
 		do
+			let retry @ abi.arg4
+			retry = 1
+			tail_invoke _udp_recvfrom
+		end
+
+	_udp_recvfrom:
+		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let rv @ abi.ret0, t0 @ abi.t0
 			let fd @ abi.s0, buf @ abi.s1, len @ abi.s2, src @ abi.s3
-			frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(slen: u32), align 16
+			frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(slen: u32), align 16
+				let retry @ abi.s4
+				retry = a4
 				fd = a0
 				buf = a1
 				len = a2
@@ -1414,6 +1460,9 @@ if_abi darwin
 						jnc .urf_ok
 						neg rax
 						.urf_ok:
+					end
+					if retry == 0 then
+						break
 					end
 					t0 = -dar.EINTR
 				until rv ~= t0
@@ -2141,11 +2190,30 @@ if_abi darwin
 	align 16
 	resolve_ipv4:
 		do
+			let a1 @ abi.arg1, rv @ abi.ret0
+			frame save abi.lr, align 16
+				a1 = 2000
+				invoke resolve_ipv4_timeout
+				if rv <s 0 then
+					rv = -1
+				end
+			end
+			ret
+		end
+
+	align 16
+	resolve_ipv4_timeout:
+		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			let host @ abi.s0, hlen @ abi.s1, fd @ abi.s2, txid @ abi.s3, kqfd @ abi.s4
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent, ts: dar.Timespec, rnd: u16), align 16
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pkt: u8[512], resp: u8[512], sa: dar.SockAddrIn, kev: dar.Kevent, ts: dar.Timespec, wait_ms: u32, rnd: u16), align 16
+				if a1:32 == 0 then
+					rv = -110
+					goto .ret
+				end
+				mem32[stack + frame.wait_ms] = a1:32
 				host = a0
 				if host == 0 then
 					rv = -1
@@ -2235,6 +2303,12 @@ if_abi darwin
 					goto .fail
 				end
 				fd = rv
+				a0 = fd
+				a1 = 1
+				invoke set_nonblock
+				if rv <s 0 then
+					goto .fail_fd
+				end
 
 				// Build Darwin SockAddrIn for ns_ip:53
 				addr_stack @t0, frame.sa
@@ -2253,12 +2327,13 @@ if_abi darwin
 				addr_stack @a1, frame.pkt
 				a2 = hlen
 				addr_stack @a3, frame.sa
-				invoke udp_sendto
+				a4 = 0 // no EINTR retry
+				invoke _udp_sendto
 				if rv <s 0 then
 					goto .fail_fd
 				end
 
-				// Wait up to 2000 ms for UDP reply via XNU kqueue/kevent
+				// Wait once for UDP reply via XNU kqueue/kevent
 				if_arch aarch64
 					mov x16, dar.SYS_KQUEUE
 					svc 0x80
@@ -2277,7 +2352,7 @@ if_abi darwin
 				end
 				kqfd = rv
 
-				// Register EVFILT_READ on fd and wait 2 seconds in a single kevent() call
+				// Register EVFILT_READ on fd and wait in a single kevent() call
 				mem64[stack + frame.kev + dar.Kevent.ident] = fd
 				t0 = dar.EVFILT_READ
 				mem16[stack + frame.kev + dar.Kevent.filter] = t0:32
@@ -2288,38 +2363,53 @@ if_abi darwin
 				mem64[stack + frame.kev + dar.Kevent.data] = t0
 				mem64[stack + frame.kev + dar.Kevent.udata] = t0
 
-				t0 = 2
-				mem64[stack + frame.ts + dar.Timespec.tv_sec] = t0
-				t0 = 0
-				mem64[stack + frame.ts + dar.Timespec.tv_nsec] = t0
+				// Split the full unsigned millisecond range into seconds and nanoseconds.
+				rv:32 = mem32[stack + frame.wait_ms]
+				t1 = 1000
+				if_arch x86_64
+					xor edx, edx
+					div @t1:32
+					imul edx, edx, 1000000
+				elseif_arch aarch64
+					udiv x2, x0, @t1
+					msub x3, x2, @t1, x0
+					movi @t1, 1000000
+					mov x0, x2
+					mul x2, x3, @t1
+				end
+				mem64[stack + frame.ts + dar.Timespec.tv_sec] = rv
+				mem64[stack + frame.ts + dar.Timespec.tv_nsec] = a2
 
-				repeat
-					a0 = kqfd
-					addr_stack @a1, frame.kev
-					a2 = 1
-					addr_stack @a3, frame.kev
-					a4 = 1
-					addr_stack @a5, frame.ts
-					if_arch aarch64
-						mov x16, dar.SYS_KEVENT
-						svc 0x80
-						b.cc .kv_ok
-						neg x0, x0
-						.kv_ok:
-					elseif_arch x86_64
-						mov r10, @a3
-						mov eax, 0x2000000 | dar.SYS_KEVENT
-						syscall
-						jnc .kv_ok
-						neg rax
-						.kv_ok:
-					end
-					t0 = -dar.EINTR
-				until rv ~= t0
+				a0 = kqfd
+				addr_stack @a1, frame.kev
+				a2 = 1
+				addr_stack @a3, frame.kev
+				a4 = 1
+				addr_stack @a5, frame.ts
+				if_arch aarch64
+					mov x16, dar.SYS_KEVENT
+					svc 0x80
+					b.cc .kv_ok
+					neg x0, x0
+					.kv_ok:
+				elseif_arch x86_64
+					mov r10, @a3
+					mov eax, 0x2000000 | dar.SYS_KEVENT
+					syscall
+					jnc .kv_ok
+					neg rax
+					.kv_ok:
+				end
 				hlen = rv
 
 				a0 = kqfd
 				invoke close
+				if hlen == 0 then
+					a0 = fd
+					invoke close
+					rv = -110
+					goto .ret
+				end
 				if hlen <s 1 then
 					goto .fail_fd
 				end
@@ -2328,7 +2418,8 @@ if_abi darwin
 				addr_stack @a1, frame.resp
 				a2 = 512
 				a3 = 0
-				invoke udp_recvfrom
+				a4 = 0 // no EINTR retry
+				invoke _udp_recvfrom
 				hlen = rv
 				a0 = fd
 				invoke close
