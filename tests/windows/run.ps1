@@ -27,6 +27,7 @@ function Test-I386Library([string]$module, [string]$caller) {
 Test-I386Library heap heap_test.exe
 Test-I386Library net win32_caller.exe
 Test-I386Library lock lock32_caller.exe
+Test-I386Library proc caller.exe
 Expand-Archive .\defogger.zip -DestinationPath .\package -Force
 $sum = ((Get-Content .\package\SHA256SUMS -Raw) -split '\s+')[0]
 if ($sum -ne (Get-FileHash .\package\defogger-windows.exe -Algorithm SHA256).Hash) { throw 'Windows release checksum mismatch' }
