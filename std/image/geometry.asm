@@ -16128,7 +16128,7 @@ build_composite_rgba8:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
 // @hydro-input kind=hydro path=std/image/geometry.hydro ver=1.0.0 blake3=d99f0d61705f54219060461ce1fb125b292ddc95a3d5d400ab102483453590a7
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 // @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf

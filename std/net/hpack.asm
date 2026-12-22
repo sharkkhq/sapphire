@@ -5378,6 +5378,6 @@ _hstr_2278:
 	byte "www-authenticate", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
 // @hydro-input kind=hydro path=std/net/hpack.hydro ver=1.0.0 blake3=986508cb4f56e6076e3017ac650baa87d83543c8762a86bcd5026889d7a9467d
 // @hydro-provenance-end

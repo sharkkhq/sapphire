@@ -246,6 +246,7 @@ def rel_posix(path: Path) -> str:
 
 
 _RE_HYDRO_TOOL = re.compile(rb"^[ \t]*// @hydro-tool ", re.M)
+_RE_TOOL_VERSION = re.compile(rb"^[ \t]*// @hydro-tool ver=([^ ]+)", re.M)
 
 
 def have_hydro_tool(data: bytes) -> bool:
@@ -520,6 +521,10 @@ def compile_and_sync() -> int:
                 old_inputs = parse_hydro_inputs(old_data)
                 new_inputs = parse_hydro_inputs(new_data)
                 if not have_hydro_tool(old_data) or old_inputs != new_inputs:
+                    need_write = True
+                elif _RE_TOOL_VERSION.findall(old_data) != _RE_TOOL_VERSION.findall(new_data):
+                    # The tool version participates in reproducible builds even
+                    # when the generated instructions remain byte-identical.
                     need_write = True
                 elif non_comment_lines(old_data) != non_comment_lines(new_data):
                     need_write = True

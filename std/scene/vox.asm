@@ -2330,6 +2330,6 @@ encode:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
 // @hydro-input kind=hydro path=std/scene/vox.hydro ver=1.0.0 blake3=0d29b2e01cb51762162e2a9c9d2a4b153beac9240ad82e27b782188e289672d5
 // @hydro-provenance-end

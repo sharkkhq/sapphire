@@ -4851,6 +4851,6 @@ _hstr_3594:
 	byte "</triangles></mesh></object></resources><build><item objectid=", 34, "1", 34, "/></build></model>", 10, 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
 // @hydro-input kind=hydro path=std/scene/threemf.hydro ver=1.0.0 blake3=97a89b7a4c8f01200649fadd52de31e3cee7e503928e503d05fbd2abfdf5e7a6
 // @hydro-provenance-end

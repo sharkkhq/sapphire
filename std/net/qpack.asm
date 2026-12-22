@@ -7673,7 +7673,7 @@ _hstr_2918:
 	byte 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=7303731fa336a842fe08094f351cca7134e845b2f0da01d9e9d80688de544bd5
+// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-input kind=asm path=std/net/hpack.asm ver=1.0.0 blake3=bc46a235124e971f731506f52f76aa6ffd3a86a9cce7d8079b3a84c78b94e442
 // @hydro-input kind=hydro path=std/net/qpack.hydro ver=1.0.0 blake3=c438513b518f279ab97795124e03f642bba3dddef5ebfed887f9ec884aa69f47
 // @hydro-provenance-end
