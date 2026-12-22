@@ -111,13 +111,16 @@ execution after maps.
 The same executable can compare and capture memory metadata natively:
 
 ```text
-defogger.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]
+defogger.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g] [--top N] [--show-unchanged]
 defogger.exe memory snapshot PID OUT [--interval DURATION [--count N]]
 defogger.exe memory interval PID OUT --interval DURATION [--count N]
 ```
 
 `memory diff` shares the portable `memory.hydro` parser and report renderer and
 produces the same output as host `defogger memory diff` on the same files.
+`committed_net` and `reserved_net` separate committed and reserved changes.
+`--top N` limits detail while preserving all per-kind totals. New Windows
+snapshots include a 2 or 4 GiB policy when the PE header can be validated.
 `memory snapshot` writes the same maps rows as `attach PID maps` and publishes
 through atomic sibling replacement, preserving an existing destination on
 failure. Intervals use monotonic timing, optional zero-based `{n}`/`{i}`/`%d`

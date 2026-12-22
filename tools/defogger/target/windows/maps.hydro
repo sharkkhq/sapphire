@@ -6,10 +6,12 @@ module_version 1, 0, 0
 import "defogger/target/windows/process.asm" as proc
 import "defogger/wb/buf.asm" as wb
 import "std/abi/win32.asm" as win
+import "std/abi/pe64.asm" as pe
 
 const KIND_IMAGE = 0x1000000
 const KIND_PRIVATE = 0x20000
 
+const PEB32_IMAGE_BASE = 0x08
 const PEB32_LDR = 0x0c
 const PEB32_PROCESS_HEAP = 0x18
 const PEB32_NUMBER_OF_HEAPS = 0x88
@@ -55,6 +57,29 @@ export struct Evidence
 end
 
 region text
+
+// On x64 Windows the 32-bit main executable selects 2 or 4 GiB. The
+// high-water mark of the current mappings cannot establish that policy.
+export function address_limit(handle: u64): u64
+	local peb = proc.peb32(handle)
+	if peb < 0x10000 or peb > MAX32 - PEB32_BYTES then return 0 end
+	local image: u32 = 0
+	if proc.read(handle, peb + PEB32_IMAGE_BASE, &image as *u8, 4) ~= 4 then return 0 end
+	local base = image as u64
+	if base < 0x10000 or (base & 0xffff) ~= 0 then return 0 end
+	local r: proc.MemoryRegion
+	if proc.query(handle, base, &r) ~= (sizeof(proc.MemoryRegion) as u64) then return 0 end
+	if r.kind ~= KIND_IMAGE or r.base ~= base or r.allocation_base ~= base or r.state ~= win.MEM_COMMIT or (r.protect & win.PAGE_GUARD) ~= 0 then return 0 end
+	local header: [64]u8
+	if proc.read(handle, base, &header[0], 64) ~= 64 or wb.rd_u16(&header[0], 0) ~= pe.IMAGE_DOS_SIGNATURE then return 0 end
+	local pos = wb.rd_u32(&header[0], 0x3c) as u64
+	if pos < 64 or pos + 26 > r.size or base + pos + 26 > MAX32 then return 0 end
+	if proc.read(handle, base + pos, &header[0], 26) ~= 26 then return 0 end
+	if wb.rd_u32(&header[0], 0) ~= pe.IMAGE_NT_SIGNATURE or wb.rd_u16(&header[0], 4) ~= pe.IMAGE_FILE_MACHINE_I386 then return 0 end
+	if wb.rd_u16(&header[0], 20) < 2 or wb.rd_u16(&header[0], 24) ~= 0x10b then return 0 end
+	if (wb.rd_u16(&header[0], 22) & pe.IMAGE_FILE_LARGE_ADDRESS_AWARE) ~= 0 then return MAX32 end
+	return 0x80000000
+end
 
 function _clear_buf(b: *wb.DynBuf)
 	b.ptr = 0 as *u8

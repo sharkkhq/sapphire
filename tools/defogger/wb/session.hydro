@@ -3676,7 +3676,7 @@ function _unavailable(message: *const u8): i64
 end
 
 function _version(): *const u8
-	return "0.25.0" as *const u8
+	return "0.26.0" as *const u8
 end
 
 function _print_version(revision: u64): i64
@@ -3703,7 +3703,7 @@ function _help_word(arg: *const u8): bool
 end
 
 function _memory_help(host: *const HostCommands)
-	local usage: *const u8 = "  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n"
+	local usage: *const u8 = "  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>] [--top N] [--show-unchanged]\n"
 	write_fd_all(1, usage, wb.cstr_len(usage))
 	if host.observer ~= nil then
 		local extra: *const u8 = "  memory snapshot PID OUT [--interval DURATION [--count N]]\n  memory interval PID OUT --interval DURATION [--count N]\n  DURATION: seconds by default; examples: 250ms, 5s, 1.5m, 1h\n"

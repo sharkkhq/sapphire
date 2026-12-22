@@ -44,6 +44,7 @@ printf '1000-3000 rw-p 00000000 00:00 0\n2000-4000 rw-p 00000000 00:00 0\n' > "$
 printf '1000-2000 rw-p 00000000 00:00 0\nnot a map line\n' > "$out/malformed.maps"
 "$defogger" memory diff "$out/before.maps" "$out/after.maps" --address-space 3g > "$out/expected-bounded.out"
 "$defogger" memory diff "$out/before.maps" "$out/after.maps" > "$out/expected-unbounded.out"
+"$defogger" memory diff "$out/before.maps" "$out/after.maps" --top 1 > "$out/expected-top.out"
 "$defogger" memory diff "$out/crlf-before.maps" "$out/crlf-after.maps" --address-space 4g > "$out/expected-crlf.out"
 
 cat > "$tmp/ctrl.c" <<'EOF'

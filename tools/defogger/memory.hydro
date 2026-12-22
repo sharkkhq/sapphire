@@ -3,6 +3,7 @@
 module_version 1, 0, 0
 
 import "std/os/fs.asm" as osfs
+import "defogger/wb/stdio.asm" as stdio
 import "defogger/wb/buf.asm" as wb
 
 export struct MemoryRegion
@@ -47,20 +48,22 @@ export struct DiffRow
 	kind: u32
 end
 
+export struct KindSummary
+	before: u64
+	after: u64
+	added: u64
+	removed: u64
+	grown: u64
+	shrunk: u64
+	unchanged: u64
+	largest: u64
+end
+
 export struct DiffSet
 	rows: wb.DynBuf
 	count: u64
 	names: wb.DynBuf
-end
-
-struct KindSummary
-	regions: u64
-	added: u64
-	removed: u64
-	unchanged: u64
-	added_bytes: u64
-	removed_bytes: u64
-	largest: u64
+	kinds: [8]KindSummary // NameKind.FILE through RESERVED; FREE is a gap
 end
 
 export const PERM_R = 1
@@ -131,6 +134,8 @@ function _classify(name: *const u8, len: u64, rdev_inode: u64): u32
 	if _span_eq(name, 0, len, "[image]" as *const u8) then return (NameKind.IMAGE as u32) end
 	if _span_eq(name, 0, len, "[reserved]" as *const u8) then return (NameKind.RESERVED as u32) end
 	if _span_eq(name, 0, len, "[free]" as *const u8) then return (NameKind.FREE as u32) end
+	// The WOW64 maps producer names loaded images with their drive path.
+	if rdev_inode == 0 and len >= 3 and name[1] == 58 and name[2] == 92 then return NameKind.IMAGE as u32 end
 	if len > 0 or rdev_inode ~= 0 then return (NameKind.FILE as u32) end
 	return (NameKind.UNKNOWN as u32)
 end
@@ -281,7 +286,22 @@ noinline function _account(r: *const MemoryRegion, out: *Totals)
 	else out.file += size end
 end
 
-export function snapshot_totals(s: *const Snapshot, limit: u64, out: *Totals): bool
+function _hole(out: *Totals, start: u64, stop: u64)
+	if stop <= start then return end
+	local size = stop - start
+	out.free += size
+	if size > out.largest_free then out.largest_free = size end
+	local split: u64 = 0x80000000
+	local low = stop
+	if low > split then low = split end
+	if low > start and low - start > out.largest_free_below_2g then out.largest_free_below_2g = low - start end
+	local high = start
+	if high < split then high = split end
+	if stop > high and stop - high > out.largest_free_above_2g then out.largest_free_above_2g = stop - high end
+end
+
+// The caller has validated order and overlap. A zero policy omits holes.
+function _totals(s: *const Snapshot, limit: u64, out: *Totals): bool
 	out.private = 0
 	out.file = 0
 	out.stack = 0
@@ -291,60 +311,36 @@ export function snapshot_totals(s: *const Snapshot, limit: u64, out: *Totals): b
 	out.reserved = 0
 	out.largest_free_below_2g = 0
 	out.largest_free_above_2g = 0
-	if s.count == 0 or limit == 0 then
-		out.free = limit
-		out.largest_free = limit
-		return limit > 0
-	end
-	if not snapshot_validate(s) then return false end
-	local rs: *MemoryRegion = s.regions.ptr as *MemoryRegion
-	local i: u64 = 0
+	local rs = s.regions.ptr as *const MemoryRegion
 	local cursor: u64 = 0
-	while i < s.count do
-		local r: *MemoryRegion = &rs[i]
-		if r.limit > limit then return false end
-		i += 1
-		// Explicit free records stay within the same hole until an occupied region closes it.
+	for i in 0 ..< s.count do
+		local r = &rs[i]
+		if limit ~= 0 and r.limit > limit then return false end
 		if r.name_kind == (NameKind.FREE as u32) then continue end
-		local hole_start = cursor
-		local hole_end = r.start
-		if hole_end > hole_start then
-			local hole = hole_end - hole_start
-			out.free += hole
-			if hole > out.largest_free then out.largest_free = hole end
-			local split: u64 = 0x80000000
-			local low_end = hole_end
-			if low_end > split then low_end = split end
-			if low_end > hole_start then
-				local low = low_end - hole_start
-				if low > out.largest_free_below_2g then out.largest_free_below_2g = low end
-			end
-			local high_start = hole_start
-			if high_start < split then high_start = split end
-			if hole_end > high_start then
-				local high = hole_end - high_start
-				if high > out.largest_free_above_2g then out.largest_free_above_2g = high end
-			end
-		end
+		if limit ~= 0 then _hole(out, cursor, r.start) end
 		cursor = r.limit
 		_account(r, out)
 	end
-	local tail = limit - cursor
-	out.free += tail
-	if tail > out.largest_free then out.largest_free = tail end
-	if cursor < 0x80000000 then
-		local low_tail_end = limit
-		if low_tail_end > 0x80000000 then low_tail_end = 0x80000000 end
-		local low_tail = low_tail_end - cursor
-		if low_tail > out.largest_free_below_2g then out.largest_free_below_2g = low_tail end
-	end
-	local high_start = cursor
-	if high_start < 0x80000000 then high_start = 0x80000000 end
-	if limit > high_start then
-		local high_tail = limit - high_start
-		if high_tail > out.largest_free_above_2g then out.largest_free_above_2g = high_tail end
-	end
+	_hole(out, cursor, limit)
 	return true
+end
+
+export function snapshot_totals(s: *const Snapshot, limit: u64, out: *Totals): bool
+	return limit ~= 0 and snapshot_validate(s) and _totals(s, limit, out)
+end
+
+function _reset_kinds(d: *DiffSet)
+	for k in 0 ..< 8 do
+		local group = &d.kinds[k]
+		group.before = 0
+		group.after = 0
+		group.added = 0
+		group.removed = 0
+		group.grown = 0
+		group.shrunk = 0
+		group.unchanged = 0
+		group.largest = 0
+	end
 end
 
 export function diff_init(d: *DiffSet): bool
@@ -354,6 +350,7 @@ export function diff_init(d: *DiffSet): bool
 		return false
 	end
 	d.count = 0
+	_reset_kinds(d)
 	return true
 end
 
@@ -363,7 +360,7 @@ export function diff_free(d: *DiffSet)
 	d.count = 0
 end
 
-function _add_row(d: *DiffSet, old: *const MemoryRegion, new: *const MemoryRegion, names: *const u8, old_names: *const u8): bool
+function _add_row(d: *DiffSet, old: *const MemoryRegion, new: *const MemoryRegion, names: *const u8, old_names: *const u8, keep_equal: bool): bool
 	if (old as u64) ~= 0 and old.name_kind == (NameKind.FREE as u32) then return true end
 	if (new as u64) ~= 0 and new.name_kind == (NameKind.FREE as u32) then return true end
 	local row: DiffRow
@@ -377,6 +374,23 @@ function _add_row(d: *DiffSet, old: *const MemoryRegion, new: *const MemoryRegio
 	if (new as u64) ~= 0 then row.new_start = new.start; row.new_size = new.limit - new.start end
 	if row.new_size >= row.old_size then row.delta_magnitude = row.new_size - row.old_size else row.delta_negative = 1; row.delta_magnitude = row.old_size - row.new_size end
 	if (new as u64) ~= 0 then row.name_off = new.name_off; row.name_len = new.name_len; row.perms = new.perms; row.kind = new.name_kind else row.name_off = old.name_off; row.name_len = old.name_len; row.perms = old.perms; row.kind = old.name_kind end
+	// Count every pair before filtering detail. Each validated snapshot contains
+	// disjoint ranges, so its per-kind sums fit in an unsigned address word.
+	if row.kind == 0 then
+		if (row.perms & PERM_P) ~= 0 then row.kind = NameKind.PRIVATE as u32 else row.kind = NameKind.FILE as u32 end
+	end
+	if row.kind > (NameKind.RESERVED as u32) then return false end
+	local group = &d.kinds[row.kind]
+	group.before += row.old_size
+	group.after += row.new_size
+	if row.delta_magnitude > group.largest then group.largest = row.delta_magnitude end
+	if row.delta_magnitude == 0 then
+		group.unchanged += 1
+		if not keep_equal then return true end
+	elseif row.old_size == 0 then group.added += 1
+	elseif row.new_size == 0 then group.removed += 1
+	elseif row.delta_negative == 0 then group.grown += 1
+	else group.shrunk += 1 end
 	local noff: u64 = d.names.len
 	local base: *const u8 = names
 	if (new as u64) == 0 then base = old_names end
@@ -421,6 +435,9 @@ end
 
 function _sort_regions(rs: *MemoryRegion, n: u64, names: *const u8)
 	if n < 2 then return end
+	local ordered: u64 = 1
+	while ordered < n and not _cmp_match(&rs[ordered], names, &rs[ordered - 1], names) do ordered += 1 end
+	if ordered == n then return end
 	local i: u64 = n >> 1
 	while i > 0 do
 		i = i - 1
@@ -457,7 +474,8 @@ function _copy_regions(src: *const Snapshot, out: *wb.DynBuf): *MemoryRegion
 	return out.ptr as *MemoryRegion
 end
 
-export function snapshots_diff(before: *const Snapshot, after: *const Snapshot, d: *DiffSet): bool
+function _match_regions(before: *const Snapshot, after: *const Snapshot, d: *DiffSet, keep_equal: bool): bool
+	_reset_kinds(d)
 	wb.db_reset(&d.rows); wb.db_reset(&d.names); d.count = 0
 	if not snapshot_validate(before) or not snapshot_validate(after) then return false end
 	local ba: wb.DynBuf
@@ -508,7 +526,7 @@ export function snapshots_diff(before: *const Snapshot, after: *const Snapshot, 
 					b[keep_b] = b[j]
 					keep_b += 1
 				end
-			elseif not _add_row(d, old, new, new_names, old_names) then return false end
+			elseif not _add_row(d, old, new, new_names, old_names, keep_equal) then return false end
 			if c <= 0 then i += 1 end
 			if c >= 0 then j += 1 end
 		end
@@ -518,15 +536,13 @@ export function snapshots_diff(before: *const Snapshot, after: *const Snapshot, 
 	return true
 end
 
+export function snapshots_diff(before: *const Snapshot, after: *const Snapshot, d: *DiffSet): bool
+	return _match_regions(before, after, d, true)
+end
+
 function _row_less(lhs_row: *const DiffRow, rhs_row: *const DiffRow, row_names: *const u8): bool
-	if lhs_row.delta_negative ~= rhs_row.delta_negative then
-		return lhs_row.delta_negative < rhs_row.delta_negative
-	end
-	if lhs_row.delta_negative == 0 then
-		if lhs_row.delta_magnitude ~= rhs_row.delta_magnitude then return lhs_row.delta_magnitude > rhs_row.delta_magnitude end
-	else
-		if lhs_row.delta_magnitude ~= rhs_row.delta_magnitude then return lhs_row.delta_magnitude < rhs_row.delta_magnitude end
-	end
+	if lhs_row.delta_magnitude ~= rhs_row.delta_magnitude then return lhs_row.delta_magnitude > rhs_row.delta_magnitude end
+	if lhs_row.delta_negative ~= rhs_row.delta_negative then return lhs_row.delta_negative < rhs_row.delta_negative end
 	if lhs_row.name_len ~= rhs_row.name_len then return lhs_row.name_len < rhs_row.name_len end
 	local n: u64 = lhs_row.name_len
 	local i: u64 = 0
@@ -540,42 +556,55 @@ function _row_less(lhs_row: *const DiffRow, rhs_row: *const DiffRow, row_names: 
 	return lhs_row.new_start < rhs_row.new_start
 end
 
-function _sort_rows(records: *DiffRow, n: u64, names_buf: *const u8)
-	if n < 2 then return end
-	local i: u64 = n >> 1
-	while i > 0 do
-		i = i - 1
-		local root: u64 = i
-		while true do
-			local child: u64 = root * 2 + 1
-			if child >= n then break end
-			if child + 1 < n and _row_less(&records[child], &records[child + 1], names_buf) then child = child + 1 end
-			if not _row_less(&records[root], &records[child], names_buf) then break end
-			local tmp: DiffRow = records[root]
-			records[root] = records[child]; records[child] = tmp
-			root = child
-		end
-	end
-	local end_n: u64 = n
-	while end_n > 1 do
-		end_n = end_n - 1
-		local tmp: DiffRow = records[0]
-		records[0] = records[end_n]; records[end_n] = tmp
-		local root: u64 = 0
-		while true do
-			local child: u64 = root * 2 + 1
-			if child >= end_n then break end
-			if child + 1 < end_n and _row_less(&records[child], &records[child + 1], names_buf) then child = child + 1 end
-			if not _row_less(&records[root], &records[child], names_buf) then break end
-			local value: DiffRow = records[root]
-			records[root] = records[child]; records[child] = value
-			root = child
-		end
+function _sift_rows(rows: *DiffRow, n: u64, root: u64, names: *const u8)
+	while true do
+		local child = root * 2 + 1
+		if child >= n then return end
+		if child + 1 < n and _row_less(&rows[child], &rows[child + 1], names) then child += 1 end
+		if not _row_less(&rows[root], &rows[child], names) then return end
+		local tmp = rows[root]
+		rows[root] = rows[child]
+		rows[child] = tmp
+		root = child
 	end
 end
 
+// Keep the worst selected row at the root. --top K costs O(n log K) and
+// does not require a second array or a full sort of the discarded suffix.
+function _rank_prefix(d: *const DiffSet, top: u64): u64
+	local rows = d.rows.ptr as *DiffRow
+	local names = d.names.ptr as *const u8
+	local n = d.count
+	if top ~= 0 and top < n then n = top end
+	if n == 0 then return 0 end
+	local i = n >> 1
+	while i > 0 do
+		i -= 1
+		_sift_rows(rows, n, i, names)
+	end
+	i = n
+	while i < d.count do
+		if _row_less(&rows[i], &rows[0], names) then
+			local tmp = rows[0]
+			rows[0] = rows[i]
+			rows[i] = tmp
+			_sift_rows(rows, n, 0, names)
+		end
+		i += 1
+	end
+	i = n
+	while i > 1 do
+		i -= 1
+		local tmp = rows[0]
+		rows[0] = rows[i]
+		rows[i] = tmp
+		_sift_rows(rows, i, 0, names)
+	end
+	return n
+end
+
 export function diff_rank(d: *DiffSet)
-	_sort_rows(d.rows.ptr as *DiffRow, d.count, d.names.ptr as *const u8)
+	_rank_prefix(d, 0)
 end
 
 function _push_name(out: *wb.DynBuf, s: *const u8, len: u64): bool
@@ -595,7 +624,7 @@ function _write_stderr_lit(lit: *const u8)
 	local p = lit
 	local n = wb.cstr_len(lit)
 	while n > 0 do
-		local wrote: isize = osfs.write(2, p, n as usize)
+		local wrote: isize = stdio.write(2, p, n as usize)
 		if wrote == -4 then continue end
 		if wrote <= 0 then return end
 		p = &p[wrote as u64]
@@ -663,98 +692,49 @@ function _kind_name(kind: u32): *const u8
 	return "unknown" as *const u8
 end
 
-function _kind_summary(kind: u32, perms: u32, file: *KindSummary, heap: *KindSummary, stack: *KindSummary, private: *KindSummary, mapped: *KindSummary, image: *KindSummary, reserved: *KindSummary): *KindSummary
-	if kind == (NameKind.UNKNOWN as u32) then
-		if (perms & PERM_P) ~= 0 then return private end
-		return file
-	end
-	if kind == (NameKind.FILE as u32) then return file end
-	if kind == (NameKind.HEAP as u32) then return heap end
-	if kind == (NameKind.STACK as u32) then return stack end
-	if kind == (NameKind.PRIVATE as u32) then return private end
-	if kind == (NameKind.MAPPED as u32) then return mapped end
-	if kind == (NameKind.IMAGE as u32) then return image end
-	if kind == (NameKind.RESERVED as u32) then return reserved end
-	return 0 as *KindSummary
-end
-
-function _emit_kind_summary(d: *const DiffSet, show_unchanged: bool, out: *wb.DynBuf): bool
-	local by_file: KindSummary
-	local by_heap: KindSummary
-	local by_stack: KindSummary
-	local by_private: KindSummary
-	local by_mapped: KindSummary
-	local by_image: KindSummary
-	local by_reserved: KindSummary
-	by_file.regions = 0; by_file.added = 0; by_file.removed = 0; by_file.unchanged = 0; by_file.added_bytes = 0; by_file.removed_bytes = 0; by_file.largest = 0
-	by_heap.regions = 0; by_heap.added = 0; by_heap.removed = 0; by_heap.unchanged = 0; by_heap.added_bytes = 0; by_heap.removed_bytes = 0; by_heap.largest = 0
-	by_stack.regions = 0; by_stack.added = 0; by_stack.removed = 0; by_stack.unchanged = 0; by_stack.added_bytes = 0; by_stack.removed_bytes = 0; by_stack.largest = 0
-	by_private.regions = 0; by_private.added = 0; by_private.removed = 0; by_private.unchanged = 0; by_private.added_bytes = 0; by_private.removed_bytes = 0; by_private.largest = 0
-	by_mapped.regions = 0; by_mapped.added = 0; by_mapped.removed = 0; by_mapped.unchanged = 0; by_mapped.added_bytes = 0; by_mapped.removed_bytes = 0; by_mapped.largest = 0
-	by_image.regions = 0; by_image.added = 0; by_image.removed = 0; by_image.unchanged = 0; by_image.added_bytes = 0; by_image.removed_bytes = 0; by_image.largest = 0
-	by_reserved.regions = 0; by_reserved.added = 0; by_reserved.removed = 0; by_reserved.unchanged = 0; by_reserved.added_bytes = 0; by_reserved.removed_bytes = 0; by_reserved.largest = 0
-	local rows: *DiffRow = d.rows.ptr as *DiffRow
-	local i: u64 = 0
-	while i < d.count do
-		local r: *DiffRow = &rows[i]
-		if r.delta_magnitude == 0 and not show_unchanged then i += 1; continue end
-		local s = _kind_summary(r.kind, r.perms, &by_file, &by_heap, &by_stack, &by_private, &by_mapped, &by_image, &by_reserved)
-		if (s as u64) ~= 0 then
-			s.regions += 1
-			if r.delta_magnitude > s.largest then s.largest = r.delta_magnitude end
-			if r.delta_magnitude == 0 then
-				s.unchanged += 1
-			elseif r.delta_negative ~= 0 then
-				s.removed += 1
-				if r.delta_magnitude > 0xffffffffffffffff - s.removed_bytes then return false end
-				s.removed_bytes += r.delta_magnitude
-			else
-				s.added += 1
-				if r.delta_magnitude > 0xffffffffffffffff - s.added_bytes then return false end
-				s.added_bytes += r.delta_magnitude
-			end
-		end
-		i += 1
-	end
-	local k: u32 = (NameKind.FILE as u32)
-	while k <= (NameKind.RESERVED as u32) do
-		local s = _kind_summary(k, 0, &by_file, &by_heap, &by_stack, &by_private, &by_mapped, &by_image, &by_reserved)
-		if s.regions ~= 0 then
-			wb.db_push_cstr(out, "kind=" as *const u8); wb.db_push_cstr(out, _kind_name(k))
-			wb.db_push_cstr(out, " regions=" as *const u8); wb.db_push_u64(out, s.regions)
-			wb.db_push_cstr(out, " added=" as *const u8); wb.db_push_u64(out, s.added)
-			wb.db_push_cstr(out, " removed=" as *const u8); wb.db_push_u64(out, s.removed)
-			wb.db_push_cstr(out, " unchanged=" as *const u8); wb.db_push_u64(out, s.unchanged)
-			wb.db_push_cstr(out, " bytes=" as *const u8)
-			if s.removed_bytes > s.added_bytes then wb.db_push_u8(out, 45 as u8); wb.db_push_u64(out, s.removed_bytes - s.added_bytes) else wb.db_push_u64(out, s.added_bytes - s.removed_bytes) end
-			wb.db_push_cstr(out, " largest=" as *const u8); wb.db_push_u64(out, s.largest); wb.db_push_u8(out, 10 as u8)
-		end
-		k += 1
-	end
-	return true
+function _delta(out: *wb.DynBuf, old: u64, new: u64): bool
+	if new >= old then return wb.db_push_u64(out, new - old) end
+	return wb.db_push_u8(out, 45) and wb.db_push_u64(out, old - new)
 end
 
 function _emit_diff_text_options(d: *const DiffSet, out: *wb.DynBuf, top: u64, show_unchanged: bool): bool
-	diff_rank(d as *DiffSet)
-	local rows: *DiffRow = d.rows.ptr as *DiffRow
-	local names_buf: *const u8 = d.names.ptr as *const u8
-	local pos: u64 = 0
-	local neg: u64 = 0
-	local i: u64 = 0
-	local shown: u64 = 0
-	if not _emit_kind_summary(d, show_unchanged, out) then return false end
-	while i < d.count do
-		local r: *DiffRow = &rows[i]
-		if top ~= 0 and shown >= top then break end
-		if r.kind == (NameKind.FREE as u32) or (r.delta_magnitude == 0 and not show_unchanged) then i = i + 1; continue end
-		if r.delta_negative ~= 0 then
-			wb.db_push_u8(out, 45 as u8)
-			if r.delta_magnitude > 0xffffffffffffffff - neg then return false end
-			neg = neg + r.delta_magnitude
-		else
-			if r.delta_magnitude > 0xffffffffffffffff - pos then return false end
-			pos = pos + r.delta_magnitude
+	local before: u64 = 0
+	local after: u64 = 0
+	local k = NameKind.FILE as u32
+	while k <= (NameKind.RESERVED as u32) do
+		local group = &d.kinds[k]
+		if k ~= (NameKind.RESERVED as u32) then
+			before += group.before
+			after += group.after
 		end
+		if group.before ~= 0 or group.after ~= 0 then
+			if not wb.db_ensure(out, 384) then return false end
+			wb.db_push_cstr(out, "kind="); wb.db_push_cstr(out, _kind_name(k))
+			wb.db_push_cstr(out, " before="); wb.db_push_u64(out, group.before)
+			wb.db_push_cstr(out, " after="); wb.db_push_u64(out, group.after)
+			wb.db_push_cstr(out, " change="); _delta(out, group.before, group.after)
+			wb.db_push_cstr(out, " added="); wb.db_push_u64(out, group.added)
+			wb.db_push_cstr(out, " removed="); wb.db_push_u64(out, group.removed)
+			wb.db_push_cstr(out, " grown="); wb.db_push_u64(out, group.grown)
+			wb.db_push_cstr(out, " shrunk="); wb.db_push_u64(out, group.shrunk)
+			wb.db_push_cstr(out, " unchanged="); wb.db_push_u64(out, group.unchanged)
+			wb.db_push_cstr(out, " largest="); wb.db_push_u64(out, group.largest); wb.db_push_u8(out, 10)
+		end
+		k += 1
+	end
+	if not wb.db_ensure(out, 160) then return false end
+	local reserved = &d.kinds[NameKind.RESERVED as u32]
+	wb.db_push_cstr(out, "committed_net="); _delta(out, before, after)
+	wb.db_push_cstr(out, " reserved_net="); _delta(out, reserved.before, reserved.after)
+	wb.db_push_cstr(out, " net_basis=committed+reserved\n")
+	local count = _rank_prefix(d, top)
+	local rows = d.rows.ptr as *const DiffRow
+	local names_buf = d.names.ptr as *const u8
+	for i in 0 ..< count do
+		local r = &rows[i]
+		if r.delta_magnitude == 0 and not show_unchanged then break end
+		if not wb.db_ensure(out, 160 + r.name_len) then return false end
+		if r.delta_negative ~= 0 then wb.db_push_u8(out, 45) end
 		wb.db_push_u64(out, r.delta_magnitude)
 		wb.db_push_cstr(out, " old=" as *const u8); wb.db_push_u64(out, r.old_size)
 		wb.db_push_cstr(out, " new=" as *const u8); wb.db_push_u64(out, r.new_size)
@@ -764,13 +744,8 @@ function _emit_diff_text_options(d: *const DiffSet, out: *wb.DynBuf, top: u64, s
 		if r.new_start == 0 and r.new_size == 0 then wb.db_push_u8(out, 45 as u8) else wb.db_push_hex0x(out, r.new_start) end
 		wb.db_push_cstr(out, " name=" as *const u8); _push_name(out, &names_buf[r.name_off], r.name_len)
 		wb.db_push_u8(out, 10 as u8)
-		shown += 1
-		i = i + 1
 	end
-	wb.db_push_cstr(out, "net=" as *const u8)
-	if neg > pos then wb.db_push_u8(out, 45 as u8); wb.db_push_u64(out, neg - pos) else wb.db_push_u64(out, pos - neg) end
-	wb.db_push_u8(out, 10 as u8)
-	return true
+	return wb.db_push_cstr(out, "net=") and _delta(out, before + reserved.before, after + reserved.after) and wb.db_push_u8(out, 10)
 end
 
 export function emit_diff_text(d: *const DiffSet, out: *wb.DynBuf): bool
@@ -785,47 +760,36 @@ function _snapshot_from_file(path: *const u8, s: *Snapshot): bool
 	return ok
 end
 
-function _unbounded_totals(s: *const Snapshot, out: *Totals)
-	out.private = 0; out.file = 0; out.stack = 0; out.heap = 0
-	out.free = 0; out.largest_free = 0; out.reserved = 0
-	out.largest_free_below_2g = 0; out.largest_free_above_2g = 0
-	local rs: *MemoryRegion = s.regions.ptr as *MemoryRegion
-	local i: u64 = 0
-	while i < s.count do
-		if rs[i].name_kind ~= (NameKind.FREE as u32) then _account(&rs[i], out) end
-		i += 1
-	end
-end
-
 // Shared report renderer keeps every Defogger memory diff byte-identical.
 function _emit_diff_report_options(before: *const Snapshot, after: *const Snapshot, d: *DiffSet, explicit_limit: u64, top: u64, show_unchanged: bool, out: *wb.DynBuf): i64
-	if explicit_limit == 0 and before.address_limit ~= 0 and after.address_limit ~= 0 and before.address_limit ~= after.address_limit then return 2 end
+	if explicit_limit == 0 and before.address_limit ~= 0 and after.address_limit ~= 0 and before.address_limit ~= after.address_limit then
+		_write_stderr_lit("snapshot address spaces differ; specify --address-space 2g, 3g or 4g\n")
+		return 2
+	end
 	local limit = _resolve_limit(before, after, explicit_limit)
 	local tb: Totals
 	local ta: Totals
-	if limit ~= 0 then
-		if not snapshot_totals(before, limit, &tb) or not snapshot_totals(after, limit, &ta) then
-			local max_end: u64 = 0
-			local before_regs: *MemoryRegion = before.regions.ptr as *MemoryRegion
-			local after_regs: *MemoryRegion = after.regions.ptr as *MemoryRegion
-			local i: u64 = 0
-			while i < before.count do if before_regs[i].limit > max_end then max_end = before_regs[i].limit end; i += 1 end
-			i = 0
-			while i < after.count do if after_regs[i].limit > max_end then max_end = after_regs[i].limit end; i += 1 end
-			local fit = _smallest_bound(max_end)
-			if fit == 0x80000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 2g\n" as *const u8)
-			elseif fit == 0xc0000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 3g\n" as *const u8)
-			elseif fit == 0x100000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 4g\n" as *const u8)
-			else _write_stderr_lit("address-space bound too small; no 2g/3g/4g bound fits\n" as *const u8) end
-			return 2
-		end
-	else
-		_unbounded_totals(before, &tb); _unbounded_totals(after, &ta)
+	if not _totals(before, limit, &tb) or not _totals(after, limit, &ta) then
+		local max_end: u64 = 0
+		local before_regs: *MemoryRegion = before.regions.ptr as *MemoryRegion
+		local after_regs: *MemoryRegion = after.regions.ptr as *MemoryRegion
+		local i: u64 = 0
+		while i < before.count do if before_regs[i].limit > max_end then max_end = before_regs[i].limit end; i += 1 end
+		i = 0
+		while i < after.count do if after_regs[i].limit > max_end then max_end = after_regs[i].limit end; i += 1 end
+		local fit = _smallest_bound(max_end)
+		if fit == 0x80000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 2g\n" as *const u8)
+		elseif fit == 0xc0000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 3g\n" as *const u8)
+		elseif fit == 0x100000000 then _write_stderr_lit("address-space bound too small; smallest fitting bound: 4g\n" as *const u8)
+		else _write_stderr_lit("address-space bound too small; no 2g/3g/4g bound fits\n" as *const u8) end
+		return 2
 	end
+	if not wb.db_ensure(out, 1024) then return 1 end
 	_emit_labeled_totals("before " as *const u8, &tb, limit ~= 0, out)
 	_emit_labeled_totals("after " as *const u8, &ta, limit ~= 0, out)
 	if not _emit_diff_text_options(d, out, top, show_unchanged) then return 1 end
 	if limit ~= 0 then
+		if not wb.db_ensure(out, 40) then return 1 end
 		local ub = _totals_used(&tb)
 		local ua = _totals_used(&ta)
 		wb.db_push_cstr(out, "bounded_net=" as *const u8)
@@ -834,10 +798,6 @@ function _emit_diff_report_options(before: *const Snapshot, after: *const Snapsh
 		wb.db_push_u8(out, 10 as u8)
 	end
 	return 0
-end
-
-function emit_diff_report(before: *const Snapshot, after: *const Snapshot, d: *DiffSet, limit: u64, out: *wb.DynBuf): i64
-	return _emit_diff_report_options(before, after, d, limit, 0, false, out)
 end
 
 function _read_proc_maps(path: *const u8, out: *wb.DynBuf): bool
@@ -888,7 +848,7 @@ function _diff_files_options(first: *const u8, second: *const u8, limit: u64, to
 	if not diff_init(&ds) then return 1 end
 	defer diff_free(&ds)
 	if not _snapshot_from_file(first, &before) or not _snapshot_from_file(second, &after) then return 1 end
-	if not snapshots_diff(&before, &after, &ds) then return 1 end
+	if not _match_regions(&before, &after, &ds, show_unchanged) then return 1 end
 	return _emit_diff_report_options(&before, &after, &ds, limit, top, show_unchanged, out)
 end
 
@@ -909,8 +869,13 @@ export function cli(argc: i64, argv: **const u8, out: *wb.DynBuf): i64
 	local show_unchanged: bool = false
 	local args: i64 = 5
 	if sampling then args = 4 end
-	if saving or sampling then
+	if argc < args then return 2 end
+	if saving then
 		if argc ~= args then return 2 end
+	elseif sampling then
+		if argc ~= args + 2 or not wb.span_eq_cstr(argv[args], wb.cstr_len(argv[args]), "--address-space") then return 2 end
+		limit = address_limit(argv[args + 1])
+		if limit == 0 then return 2 end
 	else
 		local i: i64 = args
 		while i < argc do

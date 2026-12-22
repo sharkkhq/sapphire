@@ -61,5 +61,7 @@ llvm-dlltool -k -m i386 -d "$tmp/k32.def" -l "$tmp/k32.lib"
 clang --target=i686-pc-windows-msvc -ffreestanding -O2 -c "$tmp/fixture.c" -o "$tmp/child.obj"
 lld-link /entry:start /machine:x86 /largeaddressaware /subsystem:console /nodefaultlib \
 	"/out:$out/child32.exe" "$tmp/child.obj" "$tmp/k32.lib"
+lld-link /entry:start /machine:x86 /largeaddressaware:no /subsystem:console /nodefaultlib \
+	"/out:$out/child2g.exe" "$tmp/child.obj" "$tmp/k32.lib"
 cp tests/defogger/test_windows_wb.ps1 tests/defogger/test_issue297.ps1 "$out/"
 echo 'PASS: Win64 observer contracts, imports, reproducibility and owned WOW64 child build'
