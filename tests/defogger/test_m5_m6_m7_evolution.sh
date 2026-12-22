@@ -7,7 +7,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SAP="${SAPPHIRE:-$ROOT/sapphire}"
-WB="${WB:-$ROOT/defogger-wb}"
+WB="${WB:-$ROOT/defogger}"
 UNOWN="${UNOWN:-/home/sky/Projects/unown/build/unown}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_m5_m6_m7.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
@@ -20,7 +20,7 @@ else
 fi
 
 if [ ! -x "$WB" ]; then
-    "$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+    "$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$WB"
     chmod +x "$WB"
 fi
 

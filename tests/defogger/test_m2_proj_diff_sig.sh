@@ -17,7 +17,7 @@ else
 fi
 
 echo "=== 1. Build defogger-wb & Dual-Arch v1/v2 Synthetic Probes (Named + Stripped) ==="
-"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb"
+"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb"
 chmod +x "$TMP/defogger-wb"
 
 python3 - "$SAP" "$ROOT" "$TMP" <<'PY'

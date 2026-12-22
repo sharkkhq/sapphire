@@ -12,7 +12,7 @@ trap 'rm -rf "$TMP"' EXIT
 # workbench used by other suites running in parallel.
 if [ -z "${WB:-}" ]; then
 	WB="$TMP/defogger-wb"
-	"$SAP" build --target sysv_x64 --opt none "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+	"$SAP" build --target sysv_x64 --opt none "$ROOT/tests/defogger/fixtures/workbench.asm" -o "$WB"
 	chmod +x "$WB"
 fi
 

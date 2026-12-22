@@ -5,9 +5,11 @@ description: Inspect, decompile, diff, correlate KTR traces, transactionally pat
 
 # Defogger (`./defogger`)
 
-Unified 3-ABI portable pure-assembly reverse-engineering workbench, SemIR decompiler, KTR dynamic-to-static correlator, transactional binary rewriter, Unown/Sapphire verified remediator, TUI, and 30-tool resident MCP server — with in-process Linux x86-64 live `ptrace`/KFD/`rr` (`./defogger live`) and Milotic desktop GUI (`./defogger gui`).
+Unified 64-bit portable pure-assembly reverse-engineering workbench, SemIR decompiler, KTR dynamic-to-static correlator, transactional binary rewriter, Unown/Sapphire verified remediator, TUI, and 30-tool resident MCP server — with in-process Linux x86-64 live `ptrace`/KFD/`rr` (`./defogger live`) and Milotic desktop GUI (`./defogger gui`).
 
-## Portable CLI & Resident MCP (`sysv_x64` / `aapcs64` / `darwin_a64`)
+## Portable CLI & Resident MCP
+
+`tools/defogger/main.asm` builds `defogger` or `defogger.exe` for Linux, Darwin and Windows on x86-64 and AArch64. Use `make defogger DEFOGGER_ABI=win64_x64` to cross-build or `./sapphire build -t <abi> tools/defogger/main.asm -o <path>`. `--help` lists linked features. On Windows x64, `defogger.exe attach PID maps` is read-only; `memory snapshot PID OUT` and `memory diff BEFORE AFTER --address-space 4g` run locally.
 
 All legacy flat `defogger-wb` verbs remain supported as silent aliases (`defogger --help-all`). Config auto-discovers `sapphire.toml` upward (`[tools]` `unown`/`sapphire` and `[defogger]` `theme`/`fonts`/`notes`).
 

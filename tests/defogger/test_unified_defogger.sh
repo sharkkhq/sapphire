@@ -4,6 +4,7 @@
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+cd "$ROOT"
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
 
@@ -29,26 +30,34 @@ assert_contains() {
 [ -x "$DEFOGGER" ] || fail "defogger not found at $DEFOGGER"
 
 
-echo "=== 1. Verify 3-ABI native builds of unified tools/defogger/main.asm ==="
-nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger_x64"
-nice -n 10 "$SAPPHIRE" build --target aapcs64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger_a64"
-nice -n 10 "$SAPPHIRE" build --target darwin_a64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger_darwin"
-chmod +x "$TMP/defogger_x64" "$TMP/defogger_a64"
-
-python3 - "$TMP/defogger_x64" "$TMP/defogger_a64" "$TMP/defogger_darwin" <<'PY'
-import struct, sys
-x64, a64, dar = sys.argv[1:4]
-with open(x64, "rb") as f:
-    h = f.read(20)
-    assert h[:4] == b"\x7fELF" and struct.unpack("<H", h[18:20])[0] == 62, h[:20]
-with open(a64, "rb") as f:
-    h = f.read(20)
-    assert h[:4] == b"\x7fELF" and struct.unpack("<H", h[18:20])[0] == 183, h[:20]
-with open(dar, "rb") as f:
-    h = f.read(8)
-    assert struct.unpack("<I", h[:4])[0] == 0xFEEDFACF, h[:8]
-print("PASS: 3-ABI binaries verified (ELF x86-64, ELF AArch64, Mach-O ARM64)")
-PY
+echo "=== 1. Cross-build one Defogger root for all 64-bit ABI profiles ==="
+python3 - "$SAPPHIRE" "$TMP" <<'PY_ABI'
+from pathlib import Path
+import struct, subprocess, sys
+compiler, out = sys.argv[1], Path(sys.argv[2])
+for abi in ('sysv_x64', 'aapcs64', 'darwin_x64', 'darwin_a64', 'win64_x64', 'win64_a64'):
+    windows = abi.startswith('win64')
+    x86 = abi.endswith('x64')
+    folder = out/abi
+    folder.mkdir()
+    binary = folder/('defogger.exe' if windows else 'defogger')
+    flags = ['--sign-macho'] if abi.startswith('darwin') else []
+    subprocess.run([compiler, 'build', '-t', abi, *flags, 'tools/defogger/main.asm', '-o', binary], check=True)
+    binary.chmod(0o755)
+    data = binary.read_bytes()
+    if windows:
+        pe, = struct.unpack_from('<I', data, 60)
+        assert data[:2] == b'MZ' and data[pe:pe+4] == b'PE\0\0'
+        assert struct.unpack_from('<H', data, pe+4)[0] == (0x8664 if x86 else 0xaa64)
+        assert (b'VirtualQueryEx\0' in data) == x86
+    elif abi.startswith('darwin'):
+        assert struct.unpack_from('<II', data) == (0xfeedfacf, 0x1000007 if x86 else 0x100000c)
+    else:
+        assert data[:4] == b'\x7fELF' and struct.unpack_from('<H', data, 18)[0] == (62 if x86 else 183)
+    assert b'defogger-linux-live\0' not in data
+    assert b'defogger-windows.exe' not in data
+    print('PASS:', abi, binary.name, len(data), 'bytes')
+PY_ABI
 
 echo "=== 2. Build tiny fixture binary + PM4 IB for portable verb checks ==="
 cat > "$TMP/sample.asm" <<'EOF'
@@ -160,7 +169,7 @@ PY
 run_portable_verbs "host sysv_x64" "$DEFOGGER"
 
 if command -v qemu-aarch64 >/dev/null 2>&1; then
-    run_portable_verbs "qemu-aarch64 aapcs64" qemu-aarch64 "$TMP/defogger_a64"
+    run_portable_verbs "qemu-aarch64 aapcs64" qemu-aarch64 "$TMP/aapcs64/defogger"
 fi
 
 echo "=== 3. Exercise the live engine with no helper programs ==="
@@ -229,7 +238,7 @@ echo "=== 5. Verify unsupported local debugging on AArch64 ==="
 if command -v qemu-aarch64 >/dev/null 2>&1; then
     ISOLATED="$TMP/isolated_a64"
     mkdir -p "$ISOLATED"
-    cp "$TMP/defogger_a64" "$ISOLATED/defogger"
+    cp "$TMP/aapcs64/defogger" "$ISOLATED/defogger"
     chmod +x "$ISOLATED/defogger"
     set +e
     ERR_OUT="$(cd "$ISOLATED" && qemu-aarch64 "$ISOLATED/defogger" live -e help 2>&1)"

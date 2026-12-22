@@ -215,7 +215,8 @@ Both AArch64-hosted and x86-64-hosted `./hydro` binaries emit **byte-identical**
 ```bash
 make                # Bootstrap & verify native ./sapphire (sysv_x64, aapcs64 or darwin_a64)
 make hydro          # Build the pure-assembly Hydro compiler (./hydro)
-make defogger       # Build the pure-assembly CPU/GPU debugger (./defogger)
+make defogger       # One native debugger from tools/defogger/main.asm
+make defogger DEFOGGER_ABI=win64_x64  # Same root -> build/defogger/win64_x64/defogger.exe
 make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler needed)
 ```
 

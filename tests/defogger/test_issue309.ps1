@@ -1,6 +1,6 @@
 # Run from the directory populated by tests/defogger/test_issue309.sh.
 $ErrorActionPreference = 'Stop'
-$exe = (Resolve-Path .\defogger-windows.exe).Path
+$exe = (Resolve-Path .\defogger.exe).Path
 
 function Invoke-RawLine {
     param([string]$Path, [string]$ArgumentLine)

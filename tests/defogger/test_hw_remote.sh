@@ -19,7 +19,7 @@ trap 'rm -rf "$SCRATCH"' EXIT
 
 echo "=== [1/6] Strict contract verification across sysv_x64, aapcs64, darwin_a64 ==="
 nice -n 10 "$SAPPHIRE" check --target sysv_x64,aapcs64,darwin_a64 --contracts \
-	tools/defogger/main_remote.asm > "$SCRATCH/check.log"
+	tools/defogger/main.asm > "$SCRATCH/check.log"
 grep '^# check summary:' "$SCRATCH/check.log"
 if grep -qE '([1-9][0-9]* violated|[1-9][0-9]* unproven|[1-9][0-9]* findings)' "$SCRATCH/check.log"; then
 	echo "FAIL: contract check had violations or findings" >&2
@@ -28,14 +28,14 @@ if grep -qE '([1-9][0-9]* violated|[1-9][0-9]* unproven|[1-9][0-9]* findings)' "
 fi
 echo "PASS: 0 violated, 0 unproven, 0 findings across sysv_x64, aapcs64, darwin_a64"
 
-echo "=== [2/6] Build main_remote.asm for sysv_x64, aapcs64, and darwin_a64 ==="
+echo "=== [2/6] Build main.asm for sysv_x64, aapcs64, and darwin_a64 ==="
 BIN_X64="$SCRATCH/defogger_remote_x64"
 BIN_A64="$SCRATCH/defogger_remote_a64"
 BIN_DAR="$SCRATCH/defogger_remote_darwin_a64"
 
-nice -n 10 "$SAPPHIRE" build --target sysv_x64 tools/defogger/main_remote.asm -o "$BIN_X64"
-nice -n 10 "$SAPPHIRE" build --target aapcs64 tools/defogger/main_remote.asm -o "$BIN_A64"
-nice -n 10 "$SAPPHIRE" build --target darwin_a64 tools/defogger/main_remote.asm -o "$BIN_DAR"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 tools/defogger/main.asm -o "$BIN_X64"
+nice -n 10 "$SAPPHIRE" build --target aapcs64 tools/defogger/main.asm -o "$BIN_A64"
+nice -n 10 "$SAPPHIRE" build --target darwin_a64 tools/defogger/main.asm -o "$BIN_DAR"
 chmod +x "$BIN_X64" "$BIN_A64"
 
 # Verify darwin_a64 Mach-O 64-bit ARM64 header magic (0xfeedfacf LE = cf fa ed fe) + CPU_TYPE_ARM64 (0x0100000c)
@@ -177,7 +177,7 @@ run_matrix() {
 	local arch="$1"
 	local out_file="$2"
 	shift 2
-	local -a runner=("$@")
+	local -a runner=("$@" hardware)
 	: > "$out_file"
 
 	echo "--- [$arch] hw list & 10 non-GPU KHD spaces ---" >> "$out_file"
@@ -311,7 +311,7 @@ def serve():
 
 t = threading.Thread(target=serve, daemon=True)
 t.start()
-res = subprocess.run([sys.argv[1], "rsp", "127.0.0.1", str(port), "qSupported"], capture_output=True, text=True, check=True)
+res = subprocess.run([sys.argv[1], "hardware", "rsp", "127.0.0.1", str(port), "qSupported"], capture_output=True, text=True, check=True)
 t.join(timeout=2)
 assert received and received[0].startswith(b"$qSupported#"), f"bad RSP tx: {received}"
 assert "PacketSize=4096" in res.stdout, f"bad RSP rx: {res.stdout!r}"

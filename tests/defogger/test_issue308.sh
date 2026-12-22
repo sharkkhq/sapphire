@@ -13,7 +13,7 @@ src=tools/defogger/target/windows/maps
 cmp "$src.asm" "$tmp/maps.asm"
 bash tests/defogger/test_issue309.sh "$out"
 if [ ! -f "$out/child32.exe" ]; then exit 0; fi
-llvm-readobj --coff-imports "$out/defogger-windows.exe" > "$tmp/imports"
+llvm-readobj --coff-imports "$out/defogger.exe" > "$tmp/imports"
 for fn in CreateToolhelp32Snapshot Thread32First Thread32Next OpenThread NtQueryInformationProcess NtQueryInformationThread; do
 	grep -q "Symbol: $fn " "$tmp/imports"
 done

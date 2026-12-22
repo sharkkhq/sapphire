@@ -3659,6 +3659,7 @@ end
 // Each host binds only the handlers linked into its own image. No file or
 // environment lookup participates in selecting a debugger implementation.
 export struct HostCommands
+	observer: function(u64, **const u8): u64
 	procfs: u64
 	tui: function(*ldr.BinaryImage, *anal.AnalysisCtx, *doc.DoctorReport, *const view.TuiOpts): i64
 	live: function(i64, **const u8, **const u8): i64
@@ -3674,6 +3675,10 @@ end
 function _print_help(all: bool, host: *const HostCommands)
 	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
+	if host.observer ~= nil then
+		local extra: *const u8 = "  attach PID [maps | read ADDRESS LENGTH | detach]\n  memory snapshot PID OUT [--interval DURATION [--count N]]\n"
+		write_fd_all(1, extra, wb.cstr_len(extra))
+	end
 	if host.procfs ~= 0 then
 		local extra: *const u8 = "  memory sample <pid> --address-space <2g|3g|4g>\n  memory snapshot <pid> <out.maps>\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
@@ -3729,7 +3734,16 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 		_print_help(true, host)
 		return 0
 	end
+	if wb.span_eq_cstr(cmd, clen, "attach") then
+		if host.observer == nil then return _unavailable("error: this host does not provide the WOW64 observer\n") end
+		return host.observer(argc as u64, argv) as i64
+	end
 	if wb.span_eq_cstr(cmd, clen, "memory" as *const u8) then
+		if argc < 3 then return 2 end
+		if not wb.span_eq_cstr(argv[2], wb.cstr_len(argv[2]), "diff") then
+			if host.observer ~= nil then return host.observer(argc as u64, argv) as i64 end
+			if host.procfs == 0 then return _unavailable("error: live memory maps unavailable on this host\n") end
+		end
 		local report: wb.DynBuf
 		if not wb.db_init(&report) then return 1 end
 		local status = memory.cli(argc, argv, &report)

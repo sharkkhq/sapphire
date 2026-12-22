@@ -1973,7 +1973,7 @@ end
 function _refresh_diff(st: *Studio)
 	if st.has_b == 0 then
 		_set_text_lit(st, st.n_diff_sum, "No second binary loaded")
-		_set_text_lit(st, st.n_diff_meta, "Usage: defogger-studio <bin_a> <bin_b> [--tab diff]")
+		_set_text_lit(st, st.n_diff_meta, "Usage: defogger gui <bin_a> <bin_b> [--tab diff]")
 		_set_text_lit(st, st.n_diff_range, "0 / 0")
 		capi.milotic_set_value(st.ui, st.n_diff_meter, 0)
 		local r0: u64 = 0
@@ -3624,7 +3624,7 @@ end
 
 function _print_stage_diag(st: *Studio, stage: *const u8, rc: u32, diag: *const capi.MiloticDiagnostic)
 	wb.db_reset(&st.tmp)
-	wb.db_push_cstr(&st.tmp, "defogger-studio: " as *const u8)
+	wb.db_push_cstr(&st.tmp, "defogger gui: " as *const u8)
 	wb.db_push_cstr(&st.tmp, stage)
 	wb.db_push_cstr(&st.tmp, " parse error " as *const u8)
 	wb.db_push_u64(&st.tmp, rc as u64)
@@ -3878,7 +3878,7 @@ function _resolve_target_func(st: *Studio, txt: *const u8, tlen: u64): (bool, u6
 end
 
 function _print_usage(st: *Studio)
-	local u: *const u8 = "Usage: defogger-studio <bin> [<bin_b>] [options]\n\nCore:\n  <bin> [<bin_b>]                  load resident binary (and optional diff binary)\n  -g <sidecar>  --sidecar-b <sc>   sidecar for binary A / B\n  -a <notes>    --notes-b <notes>  annotations for binary A / B\n  --func <sym|va>                  initial function\n  --config <sapphire.toml>         explicit config (auto-discovers upward)\n\nAnalysis:\n  --tab disas|decompile|cfg|doctor|diff\n  --semir                          SemIR live-op disassembly mode\n  --trace <trace.ktr|jsonl>        dynamic trace overlay\n  --arch <name>  --org <hex>       force arch / origin VA\n\nAppearance:\n  --light | --dark                 theme (overrides [defogger] theme)\n  --fonts <path>                   custom GLYF font pack\n  --system-fonts                   use system fonts when available\n  --width W  --height H            render dimensions\n\nHeadless CI:\n  --headless-png <out.png>\n  --headless-ppm <out.ppm>\n  --help, -h\n" as *const u8
+	local u: *const u8 = "Usage: defogger gui <bin> [<bin_b>] [options]\n\nCore:\n  <bin> [<bin_b>]                  load resident binary (and optional diff binary)\n  -g <sidecar>  --sidecar-b <sc>   sidecar for binary A / B\n  -a <notes>    --notes-b <notes>  annotations for binary A / B\n  --func <sym|va>                  initial function\n  --config <sapphire.toml>         explicit config (auto-discovers upward)\n\nAnalysis:\n  --tab disas|decompile|cfg|doctor|diff\n  --semir                          SemIR live-op disassembly mode\n  --trace <trace.ktr|jsonl>        dynamic trace overlay\n  --arch <name>  --org <hex>       force arch / origin VA\n\nAppearance:\n  --light | --dark                 theme (overrides [defogger] theme)\n  --fonts <path>                   custom GLYF font pack\n  --system-fonts                   use system fonts when available\n  --width W  --height H            render dimensions\n\nHeadless CI:\n  --headless-png <out.png>\n  --headless-ppm <out.ppm>\n  --help, -h\n" as *const u8
 	_write_fd_all(1, u, _cslen(u))
 end
 
@@ -3995,14 +3995,14 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			fonts_explicit = true
 		elseif wb.span_eq_cstr(arg, alen, "--config" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --config\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --config\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			config_arg = argv[ai]
 			if _bad_path_arg(config_arg) then
-				_stderr_lit("defogger-studio: invalid --config path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --config path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4010,7 +4010,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			want_semir = 1
 		elseif wb.span_eq_cstr(arg, alen, "-g" as *const u8) or wb.span_eq_cstr(arg, alen, "--sidecar" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for -g/--sidecar\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for -g/--sidecar\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4018,7 +4018,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			sidecar_a = argv[ai]
 		elseif wb.span_eq_cstr(arg, alen, "--sidecar-b" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --sidecar-b\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --sidecar-b\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4026,20 +4026,20 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			sidecar_b = argv[ai]
 		elseif wb.span_eq_cstr(arg, alen, "-a" as *const u8) or wb.span_eq_cstr(arg, alen, "--notes" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for -a/--notes\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for -a/--notes\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			notes_a = argv[ai]
 			if _bad_path_arg(notes_a) then
-				_stderr_lit("defogger-studio: invalid -a/--notes path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid -a/--notes path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--notes-b" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --notes-b\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --notes-b\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4047,20 +4047,20 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			notes_b = argv[ai]
 		elseif wb.span_eq_cstr(arg, alen, "--trace" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --trace\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --trace\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			trace_arg = argv[ai]
 			if _bad_path_arg(trace_arg) then
-				_stderr_lit("defogger-studio: invalid --trace path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --trace path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--fonts" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --fonts\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --fonts\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4068,13 +4068,13 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			fonts_path = argv[ai]
 			fonts_explicit = true
 			if _bad_path_arg(fonts_path) then
-				_stderr_lit("defogger-studio: invalid --fonts path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --fonts path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--func" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --func\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --func\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4083,7 +4083,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			func_arg_len = wb.cstr_len(func_arg)
 		elseif wb.span_eq_cstr(arg, alen, "--arch" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --arch\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --arch\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4107,27 +4107,27 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 				arch_ok = false
 			end
 			if not arch_ok then
-				_stderr_lit("defogger-studio: unknown --arch value\n" as *const u8)
+				_stderr_lit("defogger gui: unknown --arch value\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--org" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --org\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --org\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			local oka, ov = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
 			if not oka then
-				_stderr_lit("defogger-studio: invalid --org value\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --org value\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			force_org = ov
 		elseif wb.span_eq_cstr(arg, alen, "--tab" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --tab\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --tab\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4149,66 +4149,66 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 				tab_ok = false
 			end
 			if not tab_ok then
-				_stderr_lit("defogger-studio: unknown --tab value\n" as *const u8)
+				_stderr_lit("defogger gui: unknown --tab value\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--width" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --width\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --width\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			local okw, wv = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
 			if not okw or wv < 320 or wv > 16384 then
-				_stderr_lit("defogger-studio: invalid --width (expected 320..16384)\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --width (expected 320..16384)\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			want_w = wv as u32
 		elseif wb.span_eq_cstr(arg, alen, "--height" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --height\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --height\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			local okh, hv = wb.parse_u64_hex_or_dec(argv[ai], wb.cstr_len(argv[ai]))
 			if not okh or hv < 320 or hv > 16384 then
-				_stderr_lit("defogger-studio: invalid --height (expected 320..16384)\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --height (expected 320..16384)\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			want_h = hv as u32
 		elseif wb.span_eq_cstr(arg, alen, "--headless-png" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --headless-png\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --headless-png\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			headless_png = argv[ai]
 			if _bad_path_arg(headless_png) then
-				_stderr_lit("defogger-studio: invalid --headless-png path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --headless-png path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif wb.span_eq_cstr(arg, alen, "--headless-ppm" as *const u8) then
 			if (ai + 1) >= argc then
-				_stderr_lit("defogger-studio: missing argument for --headless-ppm\n" as *const u8)
+				_stderr_lit("defogger gui: missing argument for --headless-ppm\n" as *const u8)
 				cli_bad = true
 				break
 			end
 			ai += 1
 			headless_ppm = argv[ai]
 			if _bad_path_arg(headless_ppm) then
-				_stderr_lit("defogger-studio: invalid --headless-ppm path (empty or '-')\n" as *const u8)
+				_stderr_lit("defogger gui: invalid --headless-ppm path (empty or '-')\n" as *const u8)
 				cli_bad = true
 				break
 			end
 		elseif alen > 0 and arg[0] == 45 then
-			_stderr_lit("defogger-studio: unknown flag\n" as *const u8)
+			_stderr_lit("defogger gui: unknown flag\n" as *const u8)
 			cli_bad = true
 			break
 		elseif alen > 0 then
@@ -4217,7 +4217,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 			elseif (bin_b as u64) == 0 then
 				bin_b = arg
 			else
-				_stderr_lit("defogger-studio: too many input binaries\n" as *const u8)
+				_stderr_lit("defogger gui: too many input binaries\n" as *const u8)
 				cli_bad = true
 				break
 			end
@@ -4244,7 +4244,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 	// ---- Load sapphire.toml config (explicit --config or auto-discovery upward) ----
 	if (config_arg as u64) ~= 0 then
 		if not wbcfg.cfg_load_file(&st.cfg, config_arg) then
-			_stderr_lit("defogger-studio: cannot open config file\n" as *const u8)
+			_stderr_lit("defogger gui: cannot open config file\n" as *const u8)
 			_cleanup(st)
 			osvm.free(st_mem, st_sz as usize)
 			return 2
@@ -4268,7 +4268,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 
 	// ---- Load resident engines ----
 	if not _engine_load(&st.eng_a, bin_a, sidecar_a, notes_a, force_arch, force_org) then
-		_stderr_lit("defogger-studio: cannot open input binary\n" as *const u8)
+		_stderr_lit("defogger gui: cannot open input binary\n" as *const u8)
 		_cleanup(st)
 		osvm.free(st_mem, st_sz as usize)
 		return 1
@@ -4277,7 +4277,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 		if _engine_load(&st.eng_b, bin_b, sidecar_b, notes_b, 0, 0) then
 			st.has_b = 1
 		else
-			_stderr_lit("defogger-studio: cannot open diff binary\n" as *const u8)
+			_stderr_lit("defogger gui: cannot open diff binary\n" as *const u8)
 			_cleanup(st)
 			osvm.free(st_mem, st_sz as usize)
 			return 1
@@ -4286,7 +4286,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 	if (trace_arg as u64) ~= 0 then
 		local t_addr: i64, t_len: u64 = osfs.mmap_file_ro(trace_arg, 0 as usize)
 		if t_addr <= 0 or t_len == 0 then
-			_stderr_lit("defogger-studio: cannot open trace file\n" as *const u8)
+			_stderr_lit("defogger gui: cannot open trace file\n" as *const u8)
 			_cleanup(st)
 			osvm.free(st_mem, st_sz as usize)
 			return 1
@@ -4294,7 +4294,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 		local ing_ok: bool = corr.corr_ingest_ktr(&st.eng_a.img, &st.eng_a.anal, &st.ov, t_addr as *const u8, t_len, 1)
 		osfs.unmap_file_ro(t_addr as u64, t_len as usize)
 		if not ing_ok then
-			_stderr_lit("defogger-studio: invalid trace file\n" as *const u8)
+			_stderr_lit("defogger gui: invalid trace file\n" as *const u8)
 			_cleanup(st)
 			osvm.free(st_mem, st_sz as usize)
 			return 1
@@ -4369,7 +4369,7 @@ export function studio_main(argc: i64, argv: **const u8, envp: **const u8, asset
 
 	// ---- Resolve nodes & bind CFG pixel buffer ----
 	if not _resolve_nodes(st) then
-		_stderr_lit("defogger-studio: UIML node id resolution failed\n" as *const u8)
+		_stderr_lit("defogger gui: UIML node id resolution failed\n" as *const u8)
 		_cleanup(st)
 		osvm.free(st_mem, st_sz as usize)
 		return 4

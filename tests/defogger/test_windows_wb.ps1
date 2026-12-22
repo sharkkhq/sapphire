@@ -1,6 +1,6 @@
 # Native Win64 workbench smoke test. Run from the staged observer directory.
 $ErrorActionPreference = 'Stop'
-$exe = (Resolve-Path .\defogger-windows.exe).Path
+$exe = (Resolve-Path .\defogger.exe).Path
 function Invoke-Text {
     param([string[]]$Arguments, $InputText = $null)
     $psi = New-Object Diagnostics.ProcessStartInfo
