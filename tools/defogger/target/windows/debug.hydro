@@ -477,7 +477,9 @@ function after_call(w: *Walk, process: u64, pc: u64, base: u64, entry: u64): (bo
 		local n = len - i
 		if (op == 0xe8 and n == 5) or op == 0xff then
 			if dec.decode_one(semir.ARCH_I386, &bytes[i], n, pc - n, &d) and (d.len as u64) == n then
-				if d.cf == 4 then return true, entry ~= 0 end
+				// A saved indirect CALL has no verified destination. Even at ESP
+				// it needs an independent frame record before losing [guess].
+				if d.cf == 4 then return true, false end
 				if d.cf == 3 then
 					local dest = d.target & 0xffffffff
 					if code_region(w, process, dest) as u64 ~= 0 then return true, dest == entry end
