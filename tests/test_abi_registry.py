@@ -43,7 +43,7 @@ def check_registry(tmp):
         }
         checks = ''.join(f'if_abi {tag}\n\tbyte 1\nelse\n\tbyte 0\nend\n' for tag in predicates)
         code = f'''if_arch {p['arch']}
-	byte abi.PTR_SIZE, abi.LONG_SIZE, abi.INT_ARGS, abi.FP_ARGS, abi.STACK_ALIGN, abi.RED_ZONE, abi.SHADOW_SIZE
+	byte abi.PTR_SIZE, abi.LONG_SIZE, abi.INT_ARGS, abi.FP_ARGS, abi.STACK_ALIGN, abi.RED_ZONE, abi.SHADOW_SIZE, abi.SRET_POP
 end
 {checks}'''
         if p['arch'].startswith('x86'):
@@ -63,8 +63,10 @@ byte Wide.value, Wide.SIZE
 '''
         source.write_text(code)
         run('build', '-t', target, source, '-o', binary)
-        fields = ('pointer_size', 'long_size', 'max_gp_args', 'fp_args', 'stack_align', 'red_zone', 'shadow_space')
+        fields = ('pointer_size', 'long_size', 'max_gp_args', 'fp_args', 'stack_align', 'red_zone', 'shadow_space', 'sret_pop')
         alignment = 4 if target == 'sysv_x86' else 8
+        assert p['wide_align'] == alignment
+        assert p['sret_pop'] == (4 if target == 'sysv_x86' else 0)
         expected = bytes([*(p[key] for key in fields), *predicates.values(), alignment, alignment + 8])
         assert binary.read_bytes() == expected, (target, binary.read_bytes(), expected)
     print(f'PASS: registry, target selection, ABI predicates and C layout for {len(profiles)} profiles')
@@ -119,6 +121,8 @@ sample:
         source.write_text('region text\nentry:\n\tret\nend\n')
         assert '64-bit' in run('check', '-t', target, '--prove', source, succeeds=False)
         assert 'stack_args' in run('new', 'routine', 'sample', '-t', target, succeeds=False)
+        for fmt in ('exe', 'exe-lib'):
+            assert 'EXE1 requires' in run('build', '-t', target, '--emit', fmt, source, '-o', binary, succeeds=False)
         source.write_text('bits 64\nregion text\nentry:\n\tret\nend\n')
         run('build', '--emit', 'obj', '-t', target, source, '-o', binary, succeeds=False)
         source.write_text('extern other\nalias missing = other\nexport missing\n')

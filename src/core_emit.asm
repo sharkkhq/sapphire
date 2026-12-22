@@ -234,6 +234,16 @@ assemble_file:
 			a0 = mem64[state + sapphire.ST_ABI]
 			invoke sapphire.abi_profile
 			a3 = mem64[r0 + sapphire.AP_WORD]
+			if a3 ~= 8 then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 == sapphire.FMT_EXE then
+					a0 = p0
+					a1 = 1
+					addr.near @a2, .m_exe_width
+					invoke sys.diag_err
+					goto .fail
+				end
+			end
 			a3 <<= 3
 			a0 = p0
 			a1 = p0
@@ -1107,6 +1117,8 @@ assemble_file:
 .m_data_ovf:     byte "data value out of range for directive width", 0
 .m_pad_ov:       byte "'padto' overrun: current file offset exceeds target offset", 0
 .m_after_nobits: byte "cannot emit bytes after a 'nobits' region in flat-binary output", 0
+
+.m_exe_width: byte "EXE1 requires a 64-bit target; use --emit obj for i386", 0
 
 // ---- Relocatable Object Layout & Emission (--emit obj) ----
 align 4

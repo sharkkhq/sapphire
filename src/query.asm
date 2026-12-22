@@ -313,6 +313,51 @@ _emit_role_kv:
 		ret
 	end
 
+// Text and JSON expose the same numeric fields in the same order.
+contract _emit_profile_fields
+	inputs abi.arg0, abi.arg1, state
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+align 4
+_emit_profile_fields:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.t0
+		let profile @ abi.s0, json @ abi.s1, entry @ abi.s2, name @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			profile = a0
+			json = a1
+			addr.near @entry, q_profile_fields
+			repeat
+				name = mem64[entry]
+				if name == 0 then
+					break
+				end
+				addr.near @tmp, q_profile_fields
+				name += tmp
+				a0 = ','
+				invoke sys.out_push_byte
+				if json ~= 0 then
+					a0 = name
+					invoke sys.out_json_cstr
+					a0 = ':'
+				else
+					a0 = ' '
+					invoke sys.out_push_byte
+					a0 = name
+					invoke sys.out_cstr
+					a0 = '='
+				end
+				invoke sys.out_push_byte
+				tmp = mem64[entry + 8]
+				a0 = mem64[profile + tmp]
+				invoke sys.out_dec
+				entry += 16
+			until entry == 0
+		end
+		ret
+	end
+
 align 4
 // _emit_one_abi(arg0=abi_id, arg1=is_json)
 _emit_one_abi:
@@ -363,51 +408,9 @@ _emit_one_abi:
 				invoke sys.out_cstr
 				a0 = mem64[stack + frame.obj_nm]
 				invoke sys.out_json_cstr
-				addr.near @a0, q_j_abi_ptr
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_WORD]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_long
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_LONG]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_align
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_STACK_ALIGN]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_args
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_INT_ARGS]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_fp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_FP_ARGS]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_rz
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_RED_ZONE]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_sh
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_SHADOW]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_vgp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_VOLATILE_GP]
-				invoke sys.out_dec
-				addr.near @a0, q_j_abi_sgp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_SAVED_GP]
-				invoke sys.out_dec
+				a0 = mem64[stack + frame.prof]
+				a1 = is_j
+				invoke _emit_profile_fields
 				addr.near @a0, q_j_abi_ov
 				invoke sys.out_cstr
 				a0 = '"'
@@ -466,51 +469,9 @@ _emit_one_abi:
 				invoke sys.out_cstr
 				a0 = mem64[stack + frame.obj_nm]
 				invoke sys.out_cstr
-				addr.near @a0, q_t_abi_ptr
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_WORD]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_long
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_LONG]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_align
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_STACK_ALIGN]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_gp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_INT_ARGS]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_fp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_FP_ARGS]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_rz
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_RED_ZONE]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_sh
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_SHADOW]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_vgp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_VOLATILE_GP]
-				invoke sys.out_dec
-				addr.near @a0, q_t_abi_sgp
-				invoke sys.out_cstr
-				t0 = mem64[stack + frame.prof]
-				a0 = mem64[t0 + sapphire.AP_SAVED_GP]
-				invoke sys.out_dec
+				a0 = mem64[stack + frame.prof]
+				a1 = is_j
+				invoke _emit_profile_fields
 				addr.near @a0, q_t_abi_ov
 				invoke sys.out_cstr
 				a0 = abid
@@ -2095,19 +2056,35 @@ q_return_roles:
 	qword q_r_lr - (q_role_tbl + 176)
 	qword 0
 
+q_profile_fields:
+	qword q_field_pointer_size - q_profile_fields, sapphire.AP_WORD
+	qword q_field_long_size - q_profile_fields, sapphire.AP_LONG
+	qword q_field_stack_align - q_profile_fields, sapphire.AP_STACK_ALIGN
+	qword q_field_max_gp_args - q_profile_fields, sapphire.AP_INT_ARGS
+	qword q_field_fp_args - q_profile_fields, sapphire.AP_FP_ARGS
+	qword q_field_red_zone - q_profile_fields, sapphire.AP_RED_ZONE
+	qword q_field_shadow_space - q_profile_fields, sapphire.AP_SHADOW
+	qword q_field_volatile_gp - q_profile_fields, sapphire.AP_VOLATILE_GP
+	qword q_field_saved_gp - q_profile_fields, sapphire.AP_SAVED_GP
+	qword q_field_wide_align - q_profile_fields, sapphire.AP_WIDE_ALIGN
+	qword q_field_sret_pop - q_profile_fields, sapphire.AP_SRET_POP
+	qword 0,0
+q_field_pointer_size: byte "pointer_size", 0
+q_field_long_size: byte "long_size", 0
+q_field_stack_align: byte "stack_align", 0
+q_field_max_gp_args: byte "max_gp_args", 0
+q_field_fp_args: byte "fp_args", 0
+q_field_red_zone: byte "red_zone", 0
+q_field_shadow_space: byte "shadow_space", 0
+q_field_volatile_gp: byte "volatile_gp", 0
+q_field_saved_gp: byte "saved_gp", 0
+q_field_wide_align: byte "wide_align", 0
+q_field_sret_pop: byte "sret_pop", 0
+
 q_j_abis_open:  byte "{\"abis\":[", 0
 q_j_abi_1:      byte "{\"abi\":", 0
 q_j_abi_arch:   byte ",\"arch\":", 0
 q_j_abi_obj:    byte ",\"object_format\":", 0
-q_j_abi_ptr:    byte ",\"pointer_size\":", 0
-q_j_abi_long:   byte ",\"long_size\":", 0
-q_j_abi_align:  byte ",\"stack_align\":", 0
-q_j_abi_args:   byte ",\"max_gp_args\":", 0
-q_j_abi_fp:     byte ",\"fp_args\":", 0
-q_j_abi_rz:     byte ",\"red_zone\":", 0
-q_j_abi_sh:     byte ",\"shadow_space\":", 0
-q_j_abi_vgp:    byte ",\"volatile_gp\":", 0
-q_j_abi_sgp:    byte ",\"saved_gp\":", 0
 q_j_abi_ov:     byte ",\"overlaps\":", 0
 q_j_abi_res:    byte ",\"reserved\":", 0
 q_j_abi_roles:  byte ",\"roles\":{", 0
@@ -2119,15 +2096,6 @@ q_j_false:      byte "false", 0
 
 q_t_abi_hdr:    byte " (arch=", 0
 q_t_abi_obj:    byte ", object_format=", 0
-q_t_abi_ptr:    byte ", pointer_size=", 0
-q_t_abi_long:   byte ", long_size=", 0
-q_t_abi_align:  byte ", stack_align=", 0
-q_t_abi_gp:     byte ", max_gp_args=", 0
-q_t_abi_fp:     byte ", fp_args=", 0
-q_t_abi_rz:     byte ", red_zone=", 0
-q_t_abi_sh:     byte ", shadow_space=", 0
-q_t_abi_vgp:    byte ", volatile_gp=", 0
-q_t_abi_sgp:    byte ", saved_gp=", 0
 q_t_abi_ov:     byte ", overlaps=", 0
 q_t_abi_res:    byte ", reserved=", 0
 q_t_abi_roles:  byte ")\n  ", 0
