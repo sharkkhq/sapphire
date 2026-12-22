@@ -118,7 +118,11 @@ emit_vec_store_ptr:
             s_t1 := a1
             s_n := a2
             if s_n == 32 then
-                addr.near @a0, codegen.s_vec_st32_0
+                if s_t1 == 0 then
+                    addr.near @a0, codegen.s_vec_st32_t0
+                else
+                    addr.near @a0, codegen.s_vec_st32_t1
+                end
                 invoke sys.out_cstr
             elseif s_n == 16 then
                 addr.near @a0, codegen.s_vec_st16_a64
@@ -184,58 +188,6 @@ emit_vec_store_ptr:
                 addr.near @a0, codegen.s_end_nl
                 invoke sys.out_cstr
             end
-        end
-        ret
-    end
-
-contract emit_movemask
-    inputs    abi.arg0, state
-    outputs   none
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
-end
-align 4
-emit_movemask:
-    do
-        let n @ abi.arg0, a0 @ abi.arg0
-        let s_n @ abi.s0, s_i @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            s_n := n
-            addr.near @a0, codegen.s_vec_mask_addr
-            invoke sys.out_cstr
-            if s_n == 16 then
-                addr.near @a0, codegen.s_vec_mask16_x86
-            else
-                addr.near @a0, codegen.s_vec_mask32_x86
-            end
-            invoke sys.out_cstr
-            if s_n == 16 then
-                addr.near @a0, codegen.s_vec_mask_a64_1
-            else
-                addr.near @a0, codegen.s_vec_mask_a64_1_32
-            end
-            invoke sys.out_cstr
-            s_i = 0
-            while s_i <u s_n do
-                addr.near @a0, codegen.s_vec_mask_a64_ld
-                invoke sys.out_cstr
-                a0 := s_i
-                invoke sys.out_u64
-                if s_i == 0 then
-                    addr.near @a0, codegen.s_vec_mask_a64_zero
-                    invoke sys.out_cstr
-                else
-                    addr.near @a0, codegen.s_vec_mask_a64_or
-                    invoke sys.out_cstr
-                    a0 := s_i
-                    invoke sys.out_u64
-                    addr.near @a0, codegen.s_vec_mask_a64_2
-                    invoke sys.out_cstr
-                end
-                s_i += 1
-            end
-            addr.near @a0, codegen.s_vec_mask_a64_3
-            invoke sys.out_cstr
         end
         ret
     end
@@ -1509,7 +1461,7 @@ vec_expr:
         ret
     end
 
-// calc_vspill_expr(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, has_vec: ret1)
+// calc_vspill_expr(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, vector flags: ret1, bit 0 used, bit 1 needs 32-byte spills)
 contract calc_vspill_expr
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
@@ -1537,7 +1489,11 @@ calc_vspill_expr:
             a0 = mem32[s_np + defs.AstNode.type_id]
             invoke sema.is_vec_type
             if r0 ~= 0 then
-                s_hv = 1
+                s_hv |= 1
+                kind = mem32[s_np + defs.AstNode.type_id]
+                if kind == defs.TY_ID_U8X32 then
+                    s_hv |= 2
+                end
             end
 
             kind = mem32[s_np + defs.AstNode.kind]
@@ -1560,7 +1516,7 @@ calc_vspill_expr:
             elseif kind == defs.NK_FIELD then
                 op = mem32[s_np + defs.AstNode.op]
                 if op == 1 then
-                    s_hv = 1
+                    s_hv |= 1
                     kind = mem64[s_np + defs.AstNode.val]
                     kind >>= 21
                     kind &= 1
@@ -1617,7 +1573,7 @@ calc_vspill_expr:
                     kind := r0
                 end
                 if kind ~= 0 then
-                    s_hv = 1
+                    s_hv |= 1
                     a0 = mem32[s_np + defs.AstNode.b]
                     invoke is_simple_vec_rhs
                     if r0 ~= 0 then
@@ -1675,11 +1631,6 @@ calc_vspill_expr:
                 op = mem32[s_np + defs.AstNode.op]
                 s_cur = mem32[s_np + defs.AstNode.b]
                 if op == defs.INTR_MOVEMASK then
-                    kind := s_vd
-                    kind += 1
-                    if kind >u s_max then
-                        s_max := kind
-                    end
                     while s_cur ~= 0 do
                         a0 := s_cur
                         a1 := s_vd
@@ -1697,7 +1648,7 @@ calc_vspill_expr:
                     goto .cv_shuffle
                 elseif op == defs.INTR_TBL then
                 .cv_shuffle:
-                    s_hv = 1
+                    s_hv |= 1
                     kind := s_vd
                     kind += 1
                     if kind >u s_max then
@@ -1726,7 +1677,7 @@ calc_vspill_expr:
                     end
                     goto .cv_call_done
                 elseif op == defs.INTR_VEC_CTOR then
-                    s_hv = 1
+                    s_hv |= 1
                     kind = mem32[s_np + defs.AstNode.c]
                     if kind >=u 2 then
                         kind := s_vd
@@ -1750,7 +1701,7 @@ calc_vspill_expr:
                     end
                 elseif op >=u defs.INTR_VEC_DOT then
                     if op <=u defs.INTR_VEC_CLAMP then
-                        s_hv = 1
+                        s_hv |= 1
                         // Zero-vspill fast path for dot(a, b), min(a, b), max(a, b) with simple RHS
                         if op ~= defs.INTR_VEC_CLAMP then
                             if s_cur ~= 0 then
@@ -1809,7 +1760,7 @@ calc_vspill_expr:
                         invoke sema.type_ptr
                         kind = mem32[r0 + defs.TypeDesc.kind]
                         if kind == defs.TY_VEC then
-                            s_hv = 1
+                            s_hv |= 1
                             op = mem32[r0 + defs.TypeDesc.size]
                             if op >u 8 then
                                 kind := s_vd
@@ -1862,7 +1813,7 @@ calc_vspill_expr:
         ret
     end
 
-// calc_vspill_stmt(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, has_vec: ret1)
+// calc_vspill_stmt(node_id: arg0, vdepth: arg1) -> (max_vs: ret0, vector flags: ret1, bit 0 used, bit 1 needs 32-byte spills)
 contract calc_vspill_stmt
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0, abi.ret1
@@ -1938,7 +1889,7 @@ calc_vspill_stmt:
                     a0 = mem32[r0 + defs.AstNode.type_id]
                     invoke sema.is_vec_type
                     if r0 ~= 0 then
-                        s_hv = 1
+                        s_hv |= 1
                         op = mem32[s_np + defs.AstNode.op]
                         if op == defs.TK_SLASH_EQ then
                             kind := s_vd

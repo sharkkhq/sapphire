@@ -8387,7 +8387,12 @@ emit_intrinsic:
                 a0 = mem32[r0 + defs.AstNode.type_id]
                 invoke sema.type_ptr
                 a0 = mem32[r0 + defs.TypeDesc.count]
-                invoke emit_vec.emit_movemask
+                if a0 == 16 then
+                    addr.near @a0, codegen.s_vec_mask16
+                else
+                    addr.near @a0, codegen.s_vec_mask32
+                end
+                invoke sys.out_cstr
                 goto .done
             end
 

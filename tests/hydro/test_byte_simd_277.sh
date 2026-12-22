@@ -80,6 +80,11 @@ export function test_all(): u64
         15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0)
     if movemask(shuffle(sign32, reverse32)) ~= 0x699a952c then return 16 end
 
+    // movemask on a scalar RHS must not overwrite a live vector LHS spill.
+    local base: u32x4 = u32x4(1, 2, 3, 4)
+    local byte_high: u8x16 = u8x16(0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    local nested: u32x4 = base + movemask(byte_high)
+    if nested.x ~= 2 or nested.w ~= 5 then return 20 end
     if clear_lowest_bit32(0 as u32) ~= 0 then return 11 end
     if clear_lowest_bit32(0x80000008 as u32) ~= 0x80000000 then return 12 end
     if clear_lowest_bit64(0 as u64) ~= 0 then return 13 end
@@ -100,6 +105,7 @@ grep -q 'vpshufb ymm0, ymm0, ymm1' "$TMP/x.asm"
 grep -q 'pmovmskb' "$TMP/x.asm"
 grep -q 'vpmovmskb' "$TMP/x.asm"
 grep -q 'tbl v2.16b' "$TMP/a.asm"
+grep -q 'usra v0.2d, v0.2d, 28' "$TMP/a.asm"
 "$KY" check --profile strict --target sysv_x64,aapcs64 "$TMP/x.asm"
 for abi in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
     "$KY" check --contracts --target "$abi" "$TMP/x.asm" >/dev/null
