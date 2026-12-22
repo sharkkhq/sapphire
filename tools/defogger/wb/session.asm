@@ -33231,7 +33231,7 @@ _hstr_20260:
 _hstr_20281:
 	byte ",", 34, "result", 34, ":{", 34, "protocolVersion", 34, ":", 0
 _hstr_20302:
-	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.15.0", 34, "}}}", 10, 0
+	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.16.0", 34, "}}}", 10, 0
 _hstr_20324:
 	byte "ping", 0
 _hstr_20333:
@@ -33718,15 +33718,15 @@ end
 // @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 // @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 // @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=29843d7548671a636857a1a8a74add80340a3bb5b165048fc47c3bbd1a5d522a
+// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=63768c48b96cfc184a07f4ee888867576c88a94093aab4cc28051b288da57c74
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
 // @hydro-input kind=asm path=std/os/linux_proc.asm ver=1.0.0 blake3=b679368cea46135f84de4c21c8246ee2d818c06f81bd11238f5300f797e4bdbd
-// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=837e53068352b096682c05a18b6ec593e225a4465daa4c9b3173f57819f34330
-// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=8245b26cd92e1844bed897aceb0b7268fb356f0132ef9aab97c322c31c2603b9
+// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=39bfeb6625d16290a996088b4e881d7aba3899aee1e98ef5b0ae40b7c07681dc
+// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=476017b84f29163bce941141e97f2cbd6786405e4c5231efa89f9f674cece832
 // @hydro-input kind=asm path=std/os/proc.asm ver=1.0.0 blake3=84933086e19aacf40e5ca8a4b194052e5a6a2ac9653fb2786375606a49a31620
 // @hydro-input kind=asm path=std/os/proc_types.asm ver=1.0.0 blake3=01823143032a36d5c70290bbd66438dc6398d65d548076b11841494f308d941b
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
@@ -33734,7 +33734,7 @@ end
 // @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=f7037d741b24d597c8256a9121bdf1ef088de395b17fad840828f0a59b240248
 // @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=618cc6b706e0f9dcd020a7fe602896ce071b58d22d8e14f3374e913122ca0465
 // @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=3df113b5a1c0ba0394c3e6a7985a06e0d5d6915627d8b917bf240c2bd0310706
-// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=d451e247f8812638b94590a3594677759b03c545eb4fb8bacac8e73f4f65a8c0
+// @hydro-input kind=asm path=tools/defogger/memory.asm ver=1.0.0 blake3=1ec184ca9ee659bac7141ee0e65493c9654203dd588b4dae85b894763215595b
 // @hydro-input kind=asm path=tui.asm ver=1.0.0 blake3=b1186e75fb1efd0cc1fadd576b51b78cdbab47b7fd167d59f89962eef2f37922
 // @hydro-input kind=asm path=tui_term.asm ver=1.0.0 blake3=ed46e5fa8f1dc646af6d8315dc65c3bbee4cd2c4e0b42f541d90e1c87642c0be
 // @hydro-input kind=asm path=types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
