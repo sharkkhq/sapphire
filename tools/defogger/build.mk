@@ -95,7 +95,7 @@ advise-defogger-remote:
 	nice -n 10 $(SAPPHIRE) check --target sysv_x64,aapcs64,darwin_a64 --contracts tools/defogger/main_remote.asm
 
 test-defogger: $(DEFOGGER_BIN)
-	@$(SAPPHIRE) build --help 2>&1 | grep -q -- --defogger || { echo "test-defogger: $(SAPPHIRE) lacks --defogger; build this branch's assembler first (make sapphire)"; exit 1; }
+	@$(SAPPHIRE) --help-all 2>&1 | grep -q -- --defogger || { echo "test-defogger: $(SAPPHIRE) lacks --defogger; build this branch's assembler first (make sapphire)"; exit 1; }
 	python3 tools/run_suites.py --tier defogger --sapphire $(SAPPHIRE) --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 $(DEFOGGER_WB_BIN): tools/defogger/wb/main.asm $(SAPPHIRE)
