@@ -186,6 +186,13 @@ Selective export omits unreferenced regions, unreachable routines, and empty ("g
 
 ### 32-bit x86 C libraries
 
+For `sysv_x86` PIC libraries, a direct `call plt(name)` can use an explicit
+`contract name` on the corresponding `extern name`. Declare `callback`,
+`stack_args`, `stack_net`, outputs and volatile clobbers. The checker composes
+the declared external effects with the caller and verifies the argument
+footprint. It cannot prove the linked implementation. A bare external or a
+PLT expression with an addend remains unproven.
+
 Both i386 profiles default to `bits 32`. Save this module as `add32.asm`:
 
 ```asm
