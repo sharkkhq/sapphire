@@ -229,12 +229,15 @@ assemble_file:
 			mem64[state + sapphire.ST_EV_RSYM] = t0
 			mem64[state + sapphire.ST_EV_RREG] = t0
 
-			// Parse root file (default bits = 64)
+			// Imports inherit this mode from the root, including export wrappers.
 			invoke core_abi.inject_cli_pins
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			a3 = mem64[r0 + sapphire.AP_WORD]
+			a3 <<= 3
 			a0 = p0
 			a1 = p0
 			a2 = 0
-			a3 = 64
 			a4 = 1
 			invoke core.parse_include
 			if r0 == 0 then
@@ -1307,7 +1310,7 @@ layout_and_emit_obj:
 		assert_distinct a1, a3
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64, x86_cache: u64, rel_list: u64, rel_len: u64, g_idx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pass: u64, any_chg: u64, any_wid: u64, had_lbl_sz_dep: u64, cur_off: u64, reg_len: u64, stmt_len: u64, d_width: u64, d_items: u64, d_cnt: u64, d_idx: u64, d_item: u64, d_lo: u64, d_hi: u64, pad_n: u64, ss_j: u64, ss_next: u64, ss_st: u64, ss_sym: u64, ss_off: u64, x86_cache: u64, rel_list: u64, rel_len: u64, g_idx: u64, object_bits: u64), align 16
 			invoke apply_exports
 			if r0 == 0 then
 				goto .lo_fail
@@ -1380,6 +1383,13 @@ layout_and_emit_obj:
 				invoke core.sym_ptr
 				p2 = r0
 				t0 = mem64[p2 + sapphire.SM_KIND]
+				if t0 == sapphire.SYM_EXTERN then
+					a0 = mem64[p2 + sapphire.SM_FILE]
+					a1 = mem64[p2 + sapphire.SM_LINE]
+					addr.near @a2, .m_exp_alias_ext
+					invoke sys.diag_err
+					goto .lo_fail
+				end
 			end
 			if t0 ~= 0 then
 				goto .lo_cs_nx          // SYM_LABEL == 0
@@ -1403,6 +1413,11 @@ layout_and_emit_obj:
 			goto .lo_cs
 
 			.lo_chk_bits:
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_WORD]
+			t0 <<= 3
+			mem64[stack + frame.object_bits] = t0
 			p0 = 0
 			t0 = mem64[state + sapphire.ST_REG_LEN]
 			mem64[stack + frame.reg_len] = t0
@@ -1431,11 +1446,16 @@ layout_and_emit_obj:
 			t0 = mem64[p4 + sapphire.SN_KIND]
 			if t0 == sapphire.STMT_INSN then
 				t1 = mem64[p4 + sapphire.SN_BITS]
-				if t1 ~= 64 then
+				t0 = mem64[stack + frame.object_bits]
+				if t1 ~= t0 then
 					a0 = mem64[p4 + sapphire.SN_FILE]
 					a1 = mem64[p4 + sapphire.SN_LINE]
-					addr.near @a2, .m_obj_64
+					addr.near @a2, .m_obj_mode
+					if t1 == 32 then
+						addr.near @a2, .m_obj_i386
+					end
 					invoke sys.diag_err
+					goto .lo_fail
 				end
 			end
 			p3 += 1
@@ -2050,6 +2070,10 @@ layout_and_emit_obj:
 					a1 = elf64_obj.R_AARCH64_ABS32
 				else
 					a1 = elf64_obj.R_X86_64_32
+					a0 = mem64[stack + frame.object_bits]
+					if a0 == 32 then
+						a1 = elf64_obj.R_386_32
+					end
 				end
 				a0 = p2
 				a2 = t0
@@ -2058,6 +2082,15 @@ layout_and_emit_obj:
 				a0 = 0
 				invoke sys.out_push_u32
 				p2 += 4
+				goto .lo_ed_nx
+			end
+			a0 = mem64[stack + frame.object_bits]
+			if a0 == 32 then
+				a0 = mem64[p4 + sapphire.SN_FILE]
+				t1 = mem64[stack + frame.d_item]
+				a1 = mem64[t1 + sapphire.DI_LINE]
+				addr.near @a2, .m_dat_i386
+				invoke sys.diag_err
 				goto .lo_ed_nx
 			end
 			if t1 ~= 8 then
@@ -2403,14 +2436,12 @@ layout_and_emit_obj:
 			if t0 ~= 0 then
 				goto .lo_fail
 			end
-			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_DARWIN_A64 then
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_OBJECT]
+			if t0 == sapphire.OBJ_MACHO then
 				invoke macho64_obj.write_object
-			elseif t0 == sapphire.ABI_DARWIN_X64 then
-				invoke macho64_obj.write_object
-			elseif t0 == sapphire.ABI_WIN64_X64 then
-				invoke coff64_obj.write_object
-			elseif t0 == sapphire.ABI_WIN64_A64 then
+			elseif t0 == sapphire.OBJ_COFF then
 				invoke coff64_obj.write_object
 			else
 				invoke elf64_obj.write_object
@@ -2427,7 +2458,10 @@ layout_and_emit_obj:
 		ret
 	end
 .m_exp_unem: byte "exported symbol belongs to an unemitted region", 0
-.m_obj_64:   byte "'--format elf64-obj' only supports 64-bit instructions", 0
+.m_exp_alias_ext: byte "cannot export an alias of an undefined external symbol", 0
+.m_obj_mode: byte "instruction mode does not match the object target", 0
+.m_obj_i386: byte "32-bit x86 object output requires --target win32_x86 or --target sysv_x86", 0
+.m_dat_i386: byte "i386 address relocation requires 'dword'", 0
 .m_dat_rop:  byte "relocation operator is not supported inside a data directive", 0
 .m_dat_rw:   byte "relocatable symbol in data directive requires 'dword' or 'qword'", 0
 .m_lo_conv:  byte "object layout did not converge", 0
@@ -2985,8 +3019,8 @@ write_map_file:
 					if p1 >=s p0 then
 						goto .wm_pin_end
 					end
-					a0 = p1
-					a0 <<= 6
+					a0 = core_abi.PIN_SIZE
+					a0 *= p1
 					t0 = mem64[state + sapphire.ST_PINS]
 					a0 += t0
 					mem64[stack + frame.pin_rec] = a0

@@ -6424,6 +6424,28 @@ run_prove_cmd:
 				goto .rpc_ret
 			end
 
+			// The SMT execution model still uses 64-bit stack addresses. Validate
+			// the complete target set before either single- or multi-ABI proofs.
+			ntgts = mem64[cfg + cli.CFG_NTARGETS]
+			ti = 0
+			while ti <u ntgts do
+				t0 = cfg
+				t0 += cli.CFG_TARGETS
+				a0 = mem64[t0 + ti * 8]
+				invoke sapphire.lookup_abi_tag
+				a0 := r0
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_WORD]
+				if t0 ~= 8 then
+					a0 = 2
+					addr.near @a1, .rpc_width
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rpc_ret
+				end
+				ti += 1
+			end
+
 			// Dispatch --equiv (cross-ABI equivalence) or --opt-equiv (optimizer translation validation)
 			t0 = mem64[cfg + cli.CFG_PROVE_FLAGS]
 			t0 &= sapphire.PROVEF_EQUIV
@@ -6548,6 +6570,7 @@ run_prove_cmd:
 		ret
 	end
 .rpc_noin: byte "error: missing input file\n", 0
+.rpc_width: byte "error: --prove requires a 64-bit ABI; use check --contracts for i386\n", 0
 .rpc_thdr: byte "# target: ", 0
 .rpc_nl:   byte "\n", 0
 align 4

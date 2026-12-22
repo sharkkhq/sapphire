@@ -286,6 +286,13 @@ contract imm_fits_s8_for_sz
 	stack_max 0
 	stack_net 0
 end
+contract imm_reloc_unsup
+	inputs    abi.arg0, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.arg0, abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
 contract enc_zero_op
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -3088,12 +3095,65 @@ resolve_mem:
 				mem64[stack + frame.dhi] = a1
 				mem64[stack + frame.dflg] = a2
 				mem64[p3 + EM_RAW_LO] = r0
-				// Check explicit relocation operator: gotpcrel(sym) or tpoff(sym)
+				// Check explicit relocation operator. i386 only accepts got/gotpc/gotoff in dword displacement slots.
 				t0 = mem64[state + sapphire.ST_EV_ROP]
 				if t0 ~= 0 then
 					t1 = mem64[state + sapphire.ST_OUT_FMT]
 					if t1 ~= sapphire.FMT_ELF64_OBJ then
 						goto .fail
+					end
+					if p2 == 32 then
+						if p4 ~= 32 then
+							goto .fail
+						end
+						t1 = mem64[p1 + XO_RNUM]
+						if t1 ~= XAM_AUTO then
+							goto .fail
+						end
+						a4 = mem64[state + sapphire.ST_EV_RSYM]
+						if a4 <s 0 then
+							goto .fail
+						end
+						a0 = mem64[state + sapphire.ST_TMP_BUF]
+						a1 = mem64[state + sapphire.ST_EV_RADD]
+						mem64[a0 + XR_ADD_OFF] = a1
+						a4 <<= 16
+						if t0 ~= sapphire.RELOC_OP_GOTPC then
+							a2 = mem64[stack + frame.icls]
+							if a2 ~= 0 then
+								goto .fail
+							end
+							a2 = mem64[stack + frame.bcls]
+							if a2 ~= XR_GP32 then
+								goto .fail
+							end
+							if t0 == sapphire.RELOC_OP_GOT then
+								t1 = 1 | (elf64_obj.R_386_GOT32 << 8)
+							else
+								if t0 ~= sapphire.RELOC_OP_GOTOFF then
+									goto .fail
+								end
+								t1 = 1 | (elf64_obj.R_386_GOTOFF << 8)
+							end
+						else
+							a2 = mem64[stack + frame.bcls]
+							a3 = mem64[stack + frame.icls]
+							a2 |= a3
+							if a2 ~= 0 then
+								goto .fail
+							end
+							t1 = 1 | (elf64_obj.R_386_GOTPC << 8)
+						end
+						a4 |= t1
+						mem64[a0 + XR_EM_OFF] = a4
+						t1 = 0
+						mem64[stack + frame.dlo] = t1
+						mem64[stack + frame.dhi] = t1
+						t1 = mem64[stack + frame.dflg]
+						t1 &= ~sapphire.EVF_ADDR
+						t1 |= sapphire.EVF_LABEL_DEP
+						mem64[stack + frame.dflg] = t1
+						goto .mem32_rel_done
 					end
 					if p2 ~= 64 then
 						goto .fail
@@ -3149,6 +3209,7 @@ resolve_mem:
 					t1 |= sapphire.EVF_LABEL_DEP
 					mem64[stack + frame.dflg] = t1
 				end
+				.mem32_rel_done:
 			end
 
 			// Reject RIP as index register
@@ -3194,10 +3255,51 @@ resolve_mem:
 			// Check explicit [rel ...]
 			t0 = mem64[p1 + XO_RNUM]    // addr_mode
 			if t0 == XAM_REL then
+				if p2 ~= 64 then
+					goto .fail
+				end
 				goto .is_rip
+			end
+			// In 32-bit mode, AUTO symbolic displacement is absolute. This covers both
+			// [symbol] and [reg + symbol], preserving explicit addressing rather than rewriting it.
+			if p2 == 32 then
+				t0 = mem64[p1 + XO_RNUM]
+				if t0 == XAM_REL then
+					goto .fail
+				end
+				t1 = mem64[stack + frame.dflg]
+				t1 &= sapphire.EVF_ADDR
+				if t1 ~= 0 then
+					if p4 ~= 32 then
+						goto .fail
+					end
+					t1 = mem64[state + sapphire.ST_EV_ROP]
+					if t1 ~= 0 then
+						goto .mem32_rel_done2
+					end
+					a0 = mem64[state + sapphire.ST_EV_RSYM]
+					a1 = 0
+					invoke core.symbol_needs_reloc
+					if r0 ~= 0 then
+						a4 = mem64[state + sapphire.ST_EV_RSYM]
+						a0 = mem64[state + sapphire.ST_TMP_BUF]
+						a1 = mem64[state + sapphire.ST_EV_RADD]
+						mem64[a0 + XR_ADD_OFF] = a1
+						a4 <<= 16
+						t1 = 1 | (elf64_obj.R_386_32 << 8)
+						a4 |= t1
+						mem64[a0 + XR_EM_OFF] = a4
+						t1 = 0
+						mem64[stack + frame.dlo] = t1
+						mem64[stack + frame.dhi] = t1
+					end
+				end
+				.mem32_rel_done2:
 			end
 			// In 64-bit mode with AUTO and disp is VAL_ADDR:
 			if p2 == 64 then
+				a4 = mem64[stack + frame.bcls]
+				a5 = mem64[stack + frame.icls]
 				if t0 == 0 then
 					t1 = mem64[stack + frame.dflg]
 					t1 &= sapphire.EVF_ADDR
@@ -3670,6 +3772,40 @@ imm_fits_s8_for_sz:
 		ret
 	end
 
+// Helper: imm_reloc_unsup(arg0=mode_bits, arg1=eval_flags) -> ret0 (1 if unsupported relocatable address in i386 object imm)
+imm_reloc_unsup:
+	do
+		let mbits @ abi.arg0, flg @ abi.arg2, res @ abi.ret0
+		let t0 @ abi.t0
+		if mbits ~= 32 then
+			res = 0
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_OUT_FMT]
+		if t0 ~= sapphire.FMT_ELF64_OBJ then
+			res = 0
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_EV_ROP]
+		if t0 ~= 0 then
+			res = 1
+			ret
+		end
+		t0 = mem64[state + sapphire.ST_EV_RSYM]
+		if t0 >=s 0 then
+			res = 1
+			ret
+		end
+		t0 = flg
+		t0 &= sapphire.EVF_ADDR
+		if t0 ~= 0 then
+			res = 1
+			ret
+		end
+		res = 0
+		ret
+	end
+
 align 4
 // ---- Category 1: Zero-operand fixed instructions ----
 // enc_zero_op(arg0=XEncCtx*) -> ret0=XRES_*
@@ -3859,7 +3995,12 @@ enc_branches:
 					mem64[t0 + XR_DYN_OFF] = t1
 				end
 				mem64[stack + frame.v0] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v0]
 				a3 = 1
 				a4 = 1
 				invoke imm_fits_sz
@@ -3906,7 +4047,12 @@ enc_branches:
 					mem64[t0 + XR_DYN_OFF] = t1
 				end
 				mem64[stack + frame.v1] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v1]
 				a3 = 2
 				a4 = 1
 				invoke imm_fits_sz
@@ -4287,7 +4433,16 @@ enc_branches:
 			a1 = mem64[state + sapphire.ST_EV_RADD]
 			mem64[a0 + XR_ADD_OFF] = a1
 			a2 <<= 16
-			t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
+			t1 = elf64_obj.R_X86_64_PLT32
+			if p2 == 32 then
+				t0 = mem64[state + sapphire.ST_EV_ROP]
+				t1 = elf64_obj.R_386_PC32
+				if t0 == sapphire.RELOC_OP_PLT then
+					t1 = elf64_obj.R_386_PLT32
+				end
+			end
+			t1 <<= 8
+			t1 |= 3
 			a2 |= t1
 			mem64[a0 + XR_IREL_OFF] = a2
 			goto .build
@@ -4437,6 +4592,10 @@ enc_branches:
 				if t0 ~= sapphire.RELOC_OP_PLT then
 					goto .unsup
 				end
+				t1 = mem64[state + sapphire.ST_OUT_FMT]
+				if t1 ~= sapphire.FMT_ELF64_OBJ then
+					goto .unsup
+				end
 				goto .jcc_need_rel
 			end
 			a0 = mem64[state + sapphire.ST_EV_RSYM]
@@ -4469,7 +4628,16 @@ enc_branches:
 			a1 = mem64[state + sapphire.ST_EV_RADD]
 			mem64[a0 + XR_ADD_OFF] = a1
 			a2 <<= 16
-			t1 = 3 | (elf64_obj.R_X86_64_PLT32 << 8)
+			t1 = elf64_obj.R_X86_64_PLT32
+			if p2 == 32 then
+				t0 = mem64[state + sapphire.ST_EV_ROP]
+				t1 = elf64_obj.R_386_PC32
+				if t0 == sapphire.RELOC_OP_PLT then
+					t1 = elf64_obj.R_386_PLT32
+				end
+			end
+			t1 <<= 8
+			t1 |= 3
 			a2 |= t1
 			mem64[a0 + XR_IREL_OFF] = a2
 			goto .build
@@ -5264,6 +5432,52 @@ enc_mov:
 			mem64[stack + frame.v1] = r0 // lo
 			mem64[stack + frame.v2] = a1 // hi
 			mem64[stack + frame.v3] = a2 // flags
+			if p2 == 32 then
+				t0 = mem64[state + sapphire.ST_EV_ROP]
+				if t0 ~= 0 then
+					if t0 ~= sapphire.RELOC_OP_GOTPC then
+						goto .unsup
+					end
+					t0 = mem64[stack + frame.v0]
+					if t0 ~= 4 then
+						goto .unsup
+					end
+					a0 = mem64[p3 + XO_RCLS]
+					if a0 ~= XR_GP32 then
+						goto .unsup
+					end
+					t0 = mem64[p3 + XO_RNUM]
+					if t0 >=s 8 then
+						goto .unsup
+					end
+					a2 = mem64[state + sapphire.ST_EV_RSYM]
+					if a2 <s 0 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = mem64[p3 + XO_RNUM]
+					t0 &= 7
+					t0 += 0xb8
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = 4
+					mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					a2 = mem64[state + sapphire.ST_EV_RSYM]
+					a0 = mem64[state + sapphire.ST_TMP_BUF]
+					a1 = mem64[state + sapphire.ST_EV_RADD]
+					mem64[a0 + XR_ADD_OFF] = a1
+					a2 <<= 16
+					t1 = 1 | (elf64_obj.R_386_GOTPC << 8)
+					a2 |= t1
+					mem64[a0 + XR_IREL_OFF] = a2
+					goto .build
+				end
+			end
 			a0 = mem64[state + sapphire.ST_EV_RSYM]
 			a1 = 0
 			invoke core.symbol_needs_reloc
@@ -5303,8 +5517,15 @@ enc_mov:
 				a1 = mem64[state + sapphire.ST_EV_RADD]
 				mem64[a0 + XR_ADD_OFF] = a1
 				t1 = elf64_obj.R_X86_64_32
-				if t0 == 8 then
-					t1 = elf64_obj.R_X86_64_64
+				if p2 == 32 then
+					if t0 ~= 4 then
+						goto .unsup
+					end
+					t1 = elf64_obj.R_386_32
+				else
+					if t0 == 8 then
+						t1 = elf64_obj.R_X86_64_64
+					end
 				end
 				t1 <<= 8
 				t1 |= 1
@@ -5312,6 +5533,12 @@ enc_mov:
 				a2 |= t1
 				mem64[a0 + XR_IREL_OFF] = a2
 				goto .build
+			end
+			a0 = p2
+			a2 = mem64[stack + frame.v3]
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
 			end
 			t0 = mem64[stack + frame.v0]
 			a0 = mem64[stack + frame.v1]
@@ -5436,7 +5663,14 @@ enc_mov:
 				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0
-			a0 := r0
+			if p2 == 32 then
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+			end
+			a0 = mem64[stack + frame.v1]
 			t0 = mem64[stack + frame.v0]
 			a3 = t0
 			a4 = 0
@@ -5561,6 +5795,20 @@ enc_mov:
 							mem64[p0 + XEC_ES + ES_IBYTES] = t0
 							t0 = mem64[p0 + XEC_MEM + EM_RAW_LO]
 							mem64[p0 + XEC_ES + ES_IVAL] = t0
+							t0 = mem64[state + sapphire.ST_TMP_BUF]
+							t1 = mem64[t0 + XR_EM_OFF]
+							t1 &= 1
+							if t1 ~= 0 then
+								t1 = mem64[p0 + XEC_ES + ES_IBYTES]
+								if t1 ~= 4 then
+									goto .unsup
+								end
+								a0 = mem64[state + sapphire.ST_TMP_BUF]
+								t1 = mem64[a0 + XR_EM_OFF]
+								mem64[a0 + XR_IREL_OFF] = t1
+								t1 = 0
+								mem64[p0 + XEC_ES + ES_IVAL] = t1
+							end
 							a0 = p0
 							a0 += XEC_ES
 							a1 = p0
@@ -5982,7 +6230,30 @@ enc_alu_grp1:
 			mem64[stack + frame.lo] = r0
 			mem64[stack + frame.hi] = a1
 			mem64[stack + frame.flg] = a2
-			a0 := r0
+			t0 = mem64[state + sapphire.ST_EV_ROP]
+			if p2 == 32 then
+				if t0 ~= 0 then
+					if t0 ~= sapphire.RELOC_OP_GOTPC then
+						goto .unsup
+					end
+					t1 = mem64[stack + frame.sz]
+					if t1 ~= 4 then
+						goto .unsup
+					end
+					a4 = mem64[state + sapphire.ST_EV_RSYM]
+					if a4 <s 0 then
+						goto .unsup
+					end
+					goto .alu_imm_full
+				end
+			end
+			a0 = p2
+			a2 = mem64[stack + frame.flg]
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.lo]
 			t0 = mem64[stack + frame.sz]
 			a3 = t0
 			a4 = 0
@@ -6081,6 +6352,7 @@ enc_alu_grp1:
 			end
 
 			// Candidate C: 80/81 /alu imm
+			.alu_imm_full:
 			a0 = p0
 			a0 += XEC_ES
 			a1 = p1
@@ -6123,6 +6395,19 @@ enc_alu_grp1:
 			mem64[p0 + XEC_ES + ES_IBYTES] = t1
 			t0 = mem64[stack + frame.lo]
 			mem64[p0 + XEC_ES + ES_IVAL] = t0
+			if p2 == 32 then
+				t0 = mem64[state + sapphire.ST_EV_ROP]
+				if t0 == sapphire.RELOC_OP_GOTPC then
+					a2 = mem64[state + sapphire.ST_EV_RSYM]
+					a0 = mem64[state + sapphire.ST_TMP_BUF]
+					a1 = mem64[state + sapphire.ST_EV_RADD]
+					mem64[a0 + XR_ADD_OFF] = a1
+					a2 <<= 16
+					t1 = 1 | (elf64_obj.R_386_GOTPC << 8)
+					a2 |= t1
+					mem64[a0 + XR_IREL_OFF] = a2
+				end
+			end
 			goto .build
 
 			.err_ambig:
@@ -6362,7 +6647,12 @@ enc_test_lea_shift:
 				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0 // imm
-			a0 := r0
+			a0 = p2
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.v1]
 			t0 = mem64[stack + frame.v0]
 			a3 = t0
 			a4 = 0
@@ -6924,7 +7214,12 @@ enc_test_lea_shift:
 				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v1] = r0
-			a0 := r0
+			a0 = p2
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.v1]
 			a3 = 1
 			a4 = 1
 			invoke imm_fits_sz
@@ -7209,7 +7504,12 @@ enc_3op_1op_gp:
 				mem64[t0 + XR_DYN_OFF] = a2
 			end
 			mem64[stack + frame.v3] = r0
-			a0 := r0
+			a0 = p2
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.v3]
 			a3 = 1
 			a4 = 1
 			invoke imm_fits_sz
@@ -7346,7 +7646,12 @@ enc_3op_1op_gp:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v2] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v2]
 				a3 = 1
 				a4 = 1
 				invoke imm_fits_sz
@@ -7457,7 +7762,13 @@ enc_3op_1op_gp:
 			end
 			mem64[stack + frame.v1] = r0 // lo
 			mem64[stack + frame.v2] = a2 // flags
-			a0 := r0
+			a0 = p2
+			a2 = mem64[stack + frame.v2]
+			invoke imm_reloc_unsup
+			if r0 ~= 0 then
+				goto .unsup
+			end
+			a0 = mem64[stack + frame.v1]
 			t0 = mem64[stack + frame.v0]
 			a3 = t0
 			a4 = 0
@@ -7838,7 +8149,50 @@ enc_3op_1op_gp:
 				end
 				mem64[stack + frame.v1] = r0 // lo
 				mem64[stack + frame.v2] = a2 // flags
-				a0 := r0
+				mem64[stack + frame.v4] = a1 // hi
+				if p2 == 32 then
+					t0 = mem64[state + sapphire.ST_EV_ROP]
+					if t0 ~= 0 then
+						goto .unsup
+					end
+				end
+				a0 = mem64[state + sapphire.ST_EV_RSYM]
+				a1 = 0
+				invoke core.symbol_needs_reloc
+				if r0 ~= 0 then
+					if p2 ~= 32 then
+						goto .unsup
+					end
+					a0 = p0
+					a0 += XEC_ES
+					a1 = p1
+					a2 = p2
+					invoke es_init
+					t0 = 1
+					mem64[p0 + XEC_ES + ES_OPLEN] = t0
+					t0 = 0x68
+					mem64[p0 + XEC_ES + ES_OP0] = t0
+					t0 = 4
+					mem64[p0 + XEC_ES + ES_IBYTES] = t0
+					a2 = mem64[state + sapphire.ST_EV_RSYM]
+					a0 = mem64[state + sapphire.ST_TMP_BUF]
+					a1 = mem64[state + sapphire.ST_EV_RADD]
+					mem64[a0 + XR_ADD_OFF] = a1
+					a2 <<= 16
+					t1 = 1 | (elf64_obj.R_386_32 << 8)
+					a2 |= t1
+					mem64[a0 + XR_IREL_OFF] = a2
+					goto .build
+				end
+				a0 = p2
+				a2 = mem64[stack + frame.v2]
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v1]
+				a1 = mem64[stack + frame.v4]
+				a2 = mem64[stack + frame.v2]
 				a3 = 4
 				a4 = 0
 				if p2 == 16 then
@@ -8202,7 +8556,12 @@ enc_ext2_gp:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v0] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v0]
 				a3 = 2
 				a4 = 1
 				invoke imm_fits_sz
@@ -8219,7 +8578,12 @@ enc_ext2_gp:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v1] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v1]
 				a3 = 1
 				a4 = 1
 				invoke imm_fits_sz
@@ -9188,7 +9552,12 @@ enc_io_imul_bt_avx512:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v3] = r0 // imm8 val
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v3]
 				a3 = 1
 				a4 = 1
 				invoke imm_fits_sz
@@ -9383,7 +9752,13 @@ enc_io_imul_bt_avx512:
 					end
 					mem64[stack + frame.v1] = r0
 					mem64[stack + frame.v2] = a2
-					a0 := r0
+					a0 = p2
+					a2 = mem64[stack + frame.v2]
+					invoke imm_reloc_unsup
+					if r0 ~= 0 then
+						goto .unsup
+					end
+					a0 = mem64[stack + frame.v1]
 					t1 = mem64[stack + frame.v0]
 					a3 = t1
 					a4 = 0
@@ -9565,7 +9940,12 @@ enc_io_imul_bt_avx512:
 						mem64[t0 + XR_DYN_OFF] = a2
 					end
 					mem64[stack + frame.v2] = r0
-					a0 := r0
+					a0 = p2
+					invoke imm_reloc_unsup
+					if r0 ~= 0 then
+						goto .unsup
+					end
+					a0 = mem64[stack + frame.v2]
 					a3 = 1
 					a4 = 1
 					invoke imm_fits_sz
@@ -10813,7 +11193,12 @@ enc_sys_1op:
 					mem64[t0 + XR_DYN_OFF] = a2
 				end
 				mem64[stack + frame.v0] = r0
-				a0 := r0
+				a0 = p2
+				invoke imm_reloc_unsup
+				if r0 ~= 0 then
+					goto .unsup
+				end
+				a0 = mem64[stack + frame.v0]
 				a3 = 1
 				a4 = 1
 				invoke imm_fits_sz

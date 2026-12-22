@@ -82,7 +82,7 @@ PFA_EVS  = PushFindingArgs.evs
 PFA_CS   = PushFindingArgs.cs
 PFA_SIZE = PushFindingArgs.SIZE
 
-// ContractCheckCtx (1280 bytes, stack-allocated in check_contracts)
+// ContractCheckCtx (stack-allocated in check_contracts)
 assert advise.CS_SIZE == 864
 struct ContractCheckCtx
 	ctx:            u64         // AdviseCtx*
@@ -147,8 +147,12 @@ struct ContractCheckCtx
 	redzone_st:     u64         // first Stmt* accessing below ABI red zone
 	noshadow_st:    u64         // first Stmt* calling external/callback on win64_x64 with sdepth < 32
 	unaligned_st:   u64         // first Stmt* calling with unaligned 16-byte stack depth
+	profile: u64
+	x86_gp: u64
 end
-assert ContractCheckCtx.SIZE == 1352
+assert ContractCheckCtx.SIZE == 1368
+CCC_PROFILE = ContractCheckCtx.profile
+CCC_X86_GP = ContractCheckCtx.x86_gp
 CCC_CTX            = ContractCheckCtx.ctx
 CCC_CONTRACTS      = ContractCheckCtx.contracts
 CCC_CONTRACT_LEN   = ContractCheckCtx.contract_len
@@ -440,10 +444,24 @@ contract cc_apply_call_effects
 	stack_net 0
 end
 
+contract cc_check_i386_stack_reads
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+
+contract cc_check_i386_preserve
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 320
+	stack_net 0
+end
+
 contract cc_do_ret
-	inputs    abi.arg0
-	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
-	stack_max 0
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, abi.lr, flags
+	stack_max 352
 	stack_net 0
 end
 
@@ -1320,6 +1338,21 @@ contract_satisfies_callback:
 				goto .csc_no
 			end
 		end
+		// A callback cannot require arguments the calling site did not promise.
+		a2 = t0
+		a2 &= sapphire.CT_FLG_HAS_ARGS
+		a3 = t1
+		a3 &= sapphire.CT_FLG_HAS_ARGS
+		if a2 ~= a3 then
+			goto .csc_no
+		end
+		if a2 ~= 0 then
+			a2 = mem64[fn_ct + sapphire.CT_STACK_ARGS]
+			a3 = mem64[cb_ct + sapphire.CT_STACK_ARGS]
+			if a2 >u a3 then
+				goto .csc_no
+			end
+		end
 		// 4. stack_max & stack_net
 		a3 = t1
 		a3 &= sapphire.CT_FLG_HAS_SMAX
@@ -1597,6 +1630,10 @@ cstate_invalidate_range:
 				t0 = mem64[t0 + 8]      // s_tag
 				if t0 >=s 200 then
 					t1 -= 16
+				elseif t0 <u 32 then
+					t1 -= 8
+				elseif t0 <u 64 then
+					t1 -= 4
 				else
 					t1 -= 8
 				end
@@ -1662,7 +1699,7 @@ cstate_invalidate_below_sp:
 
 align 4
 // cstate_save_slot(arg0=ContractState*, arg1=frame_off, arg2=reg_num)
-// reg_num tags: 0..31 = GP (8B), 100..131 = dN (8B), 200..231 = qN/xmmN (16B)
+// reg_num tags: 0..31 = GP (8B), 32..63 = GP (4B), 100..131 = dN (8B), 200..231 = qN/xmmN (16B)
 cstate_save_slot:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -1676,6 +1713,10 @@ cstate_save_slot:
 			a2 = 8
 			if rnum >=s 200 then
 				a2 = 16
+			elseif rnum >=u 32 then
+				if rnum <u 64 then
+					a2 = 4
+				end
 			end
 			invoke cstate_invalidate_range
 			if rnum <s 0 then
@@ -1703,10 +1744,11 @@ cstate_save_slot:
 					goto .css_done
 				end
 			else
-				if rnum >=s 32 then
+				if rnum >=s 64 then
 					goto .css_done
 				end
 				cnt = rnum
+				cnt &= 31
 				t0 = 1
 				if_arch aarch64
 					lsl @t0, @t0, @cnt
@@ -1786,6 +1828,7 @@ cstate_try_restore:
 						mem64[cst + advise.CS_UNSP_VEC] = cnt
 					else
 						cnt = rnum
+						cnt &= 31
 						t0 = 1
 						if_arch aarch64
 							lsl @t0, @t0, @cnt
@@ -1809,7 +1852,9 @@ cstate_try_restore:
 						cnt = cst
 						cnt += advise.CS_REG_SYM
 						t0 = 0
-						mem64[cnt + rnum * 8] = t0
+						t1 = rnum
+						t1 &= 31
+						mem64[cnt + t1 * 8] = t0
 					end
 					r0 = 1
 					ret
@@ -3555,7 +3600,7 @@ cc_apply_call_effects:
 					end
 				end
 			end
-			// HAS_SMAX
+			// HAS_SMAX. The modeled call-site depth includes the machine return word.
 			t0 = flg
 			t0 &= sapphire.CT_FLG_HAS_SMAX
 			if t0 ~= 0 then
@@ -3577,9 +3622,15 @@ cc_apply_call_effects:
 				t1 = mem64[ct + sapphire.CT_STACK_MAX]
 				t0 += t1
 				if mode == 1 then
-					t0 += 8
+					t1 = mem64[ccc + CCC_ST]
+					t1 = mem64[t1 + sapphire.SN_BITS]
+					t1 >>= 3
+					t0 += t1
 				elseif mode == 3 then
-					t0 += 8
+					t1 = mem64[ccc + CCC_ST]
+					t1 = mem64[t1 + sapphire.SN_BITS]
+					t1 >>= 3
+					t0 += t1
 				end
 				t1 = mem64[ccc + CCC_PEAK_STACK]
 				if t0 >u t1 then
@@ -3589,18 +3640,38 @@ cc_apply_call_effects:
 			.cace_snet:
 			// Per-ABI call-site safety checks (skip tail-jumps mode==4 and naked/raw_entry callers)
 			if mode ~= 4 then
+				t0 = flg
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				if t0 ~= 0 then
+					t0 = mem64[ct + sapphire.CT_STACK_ARGS]
+					a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+					if a1 <s t0 then
+						t1 = mem64[ccc + CCC_VAL_ERR]
+						if t1 == 0 then
+							t1 = 6
+							mem64[ccc + CCC_VAL_ERR] = t1
+						end
+					elseif t0 ~= 0 then
+						// C callees own their argument words for the duration of the call.
+						a0 = ccc
+						a0 += CCC_CUR
+						a2 = t0
+						invoke cstate_invalidate_range
+					end
+				end
 				t0 = mem64[ccc + CCC_CD]
 				t0 = mem64[t0 + sapphire.CT_FLAGS]
 				t0 &= sapphire.CT_FLG_RAW_ENTRY
 				if t0 == 0 then
 					// 1. Win64 external/callback 32-byte shadow space check & slot invalidation
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_WIN64_X64 then
+					a2 = mem64[ccc + CCC_PROFILE]
+					a2 = mem64[a2 + sapphire.AP_SHADOW]
+					if a2 ~= 0 then
 						t0 = flg
 						t0 &= sapphire.CT_FLG_CALLBACK
 						if t0 ~= 0 then
 							a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-							if a1 <s 32 then
+							if a1 <s a2 then
 								t0 = mem64[ccc + CCC_NOSHADOW_ST]
 								if t0 == 0 then
 									t0 = mem64[ccc + CCC_ST]
@@ -3609,31 +3680,30 @@ cc_apply_call_effects:
 							end
 							a0 = ccc
 							a0 += CCC_CUR
-							a2 = 32
 							invoke cstate_invalidate_range
 						end
 					end
-					// 2. Call-site 16-byte stack alignment check (under --intent across all 6 ABIs; exempt __chkstk)
+					// 2. ABI-specific call-site stack alignment check (under --intent; exempt __chkstk)
 					t0 = mem64[ccc + CCC_UNALIGNED_ST]
 					if t0 == 0 then
 						t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 						t0 &= sapphire.ADVF_INTENT
 						if t0 ~= 0 then
+							a0 = mem64[ccc + CCC_PROFILE]
+							a2 = mem64[a0 + sapphire.AP_STACK_ALIGN]
+							a5 = mem64[a0 + sapphire.AP_WORD]
 							a0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-							a0 &= 15
-							t1 = 0
 							if mode == 1 then
-								if a0 ~= 8 then
-									t1 = 1
-								end
+								a0 += a5
 							elseif mode == 3 then
-								if a0 ~= 8 then
-									t1 = 1
-								end
-							else
-								if a0 ~= 0 then
-									t1 = 1
-								end
+								a0 += a5
+							end
+							t1 = a2
+							t1 -= 1
+							a0 &= t1
+							t1 = 0
+							if a0 ~= 0 then
+								t1 = 1
 							end
 							if t1 ~= 0 then
 								a0 = mem64[ct + sapphire.CT_NAME]
@@ -3653,6 +3723,8 @@ cc_apply_call_effects:
 					end
 				end
 			end
+			// A 32-bit call's declared stack_net is applied to the modeled caller depth.
+			// The 64-bit return word is already included in smax only; it is balanced by ret.
 			// S4: call may clobber any saved slot below current SP
 			a0 = ccc
 			a0 += CCC_CUR
@@ -3688,6 +3760,204 @@ cc_apply_call_effects:
 							mem64[ccc + CCC_UNPROV_STMT] = t0
 							addr.near @t0, d_s_ct_tail_snet
 							mem64[ccc + CCC_UNPROV_RSN] = t0
+						end
+					end
+				end
+			end
+		end
+		ret
+	end
+
+align 4
+// Check the complete operand interval in bytes relative to entry ESP. The
+// return address occupies [0, 4); locals are below it and arguments above.
+cc_check_i386_stack_reads:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let ccc @ abi.s0, st @ abi.s1, op @ abi.s2, idx @ abi.s3, offset @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ccc = a0
+			st = mem64[ccc + CCC_ST]
+			op = mem64[ccc + CCC_OPS]
+			idx = 0
+			.ccis_loop:
+			t0 = mem64[ccc + CCC_NOPS]
+			if idx >=u t0 then
+				goto .ccis_done
+			end
+			t0 = mem64[op + x86_enc.XO_KIND]
+			if t0 ~= x86_enc.XOP_MEM then
+				goto .ccis_next
+			end
+			t0 = mem64[op + x86_enc.XO_BASE_CLS]
+			if t0 ~= x86_enc.XR_GP32 then
+				goto .ccis_next
+			end
+			t0 = mem64[op + x86_enc.XO_BASE_NUM]
+			if t0 ~= 4 then
+				goto .ccis_next
+			end
+			a0 = mem64[ccc + CCC_MNEM]
+			addr.near @a1, advise.xm_lea
+			invoke sys.streq
+			if r0 ~= 0 then
+				goto .ccis_next
+			end
+			t0 = mem64[op + x86_enc.XO_IDX_CLS]
+			if t0 ~= 0 then
+				goto .ccis_bad
+			end
+			offset = 0
+			a1 = mem64[op + x86_enc.XO_DISP]
+			if a1 ~= 0 then
+				a0 = st
+				invoke advise.eval_pure_i64
+				if r1 == 0 then
+					goto .ccis_bad
+				end
+				offset = sext32(r0)
+			end
+			t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+			offset -= t0
+			// For POP r/m the CPU advances ESP before evaluating the address.
+			if idx == 0 then
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.xm_pop
+				invoke sys.streq
+				if r0 ~= 0 then
+					t0 = mem64[op + x86_enc.XO_SZHINT]
+					if t0 == 2 then
+						offset += 2
+					else
+						offset += 4
+					end
+				end
+			end
+			t1 = mem64[op + x86_enc.XO_SZHINT]
+			if t1 == 0 then
+				// Unqualified scalar MOV uses its register operand's width.
+				t1 = 4
+				t0 = mem64[ccc + CCC_NOPS]
+				if t0 >=u 2 then
+					t0 = mem64[ccc + CCC_OPS]
+					if idx == 0 then
+						t0 += x86_enc.XO_SIZE
+					end
+					a0 = mem64[t0 + x86_enc.XO_KIND]
+					if a0 == x86_enc.XOP_REG then
+						a0 = mem64[t0 + x86_enc.XO_RCLS]
+						match a0
+							when x86_enc.XR_GP8, x86_enc.XR_GP8H then
+								t1 = 1
+							when x86_enc.XR_GP16 then
+								t1 = 2
+							when x86_enc.XR_GP32 then
+								t1 = 4
+							else
+								goto .ccis_bad
+						end
+					end
+				end
+			end
+			t1 += offset
+			if t1 <=s 0 then
+				goto .ccis_next
+			end
+			t0 = mem64[ccc + CCC_CD]
+			t0 = mem64[t0 + sapphire.CT_STACK_ARGS]
+			t0 += 4
+			if t1 >s t0 then
+				goto .ccis_bad
+			end
+			if idx == 0 then
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.m_cmp
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccis_next
+				end
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.xm_test
+				invoke sys.streq
+				if r0 ~= 0 then
+					goto .ccis_next
+				end
+				a0 = mem64[ccc + CCC_MNEM]
+				addr.near @a1, advise.xm_push
+				invoke sys.streq
+				if r0 == 0 then
+					goto .ccis_bad
+				end
+			end
+			.ccis_next:
+			op += x86_enc.XO_SIZE
+			idx += 1
+			goto .ccis_loop
+			.ccis_bad:
+			t0 = mem64[ccc + CCC_ANY_UNPROV]
+			if t0 == 0 then
+				t0 = 1
+				mem64[ccc + CCC_ANY_UNPROV] = t0
+				t0 = mem64[ccc + CCC_CUR_IDX]
+				mem64[ccc + CCC_UNPROV_STMT] = t0
+				addr.near @t0, d_s_ct_stack_args
+				mem64[ccc + CCC_UNPROV_RSN] = t0
+			end
+			.ccis_done:
+		end
+		ret
+	end
+
+align 4
+// cc_check_i386_preserve(arg0=ContractCheckCtx*)
+cc_check_i386_preserve:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(ccc_ptr: u64, cd_ptr: u64, has_args: u64), align 16
+			mem64[stack + frame.ccc_ptr] = a0
+			t0 = mem64[a0 + CCC_CD]
+			mem64[stack + frame.cd_ptr] = t0
+			t0 = mem64[a0 + CCC_PROFILE]
+			t0 = mem64[t0 + sapphire.AP_WORD]
+			if t0 == 4 then
+				t0 = mem64[stack + frame.cd_ptr]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				mem64[stack + frame.has_args] = t0
+				t0 = mem64[stack + frame.cd_ptr]
+				a0 = mem64[t0 + sapphire.CT_MOD]
+				a1 = mem64[t0 + sapphire.CT_NAME]
+				invoke advise_lint.is_exported_sym
+				t1 = mem64[stack + frame.has_args]
+				t1 |= r0
+				if t1 ~= 0 then
+					a0 = mem64[stack + frame.ccc_ptr]
+					t0 = mem64[a0 + CCC_PROFILE]
+					t1 = mem64[a0 + CCC_EXP_NET]
+					if t1 ~= 0 then
+						a1 = mem64[t0 + sapphire.AP_SRET_POP]
+						t1 += a1
+						if t1 ~= 0 then
+							goto .bad_cleanup
+						end
+						t1 = mem64[a0 + CCC_CD]
+						t1 = mem64[t1 + sapphire.CT_STACK_ARGS]
+						if t1 <u a1 then
+							.bad_cleanup:
+							t1 = 7
+							mem64[a0 + CCC_VAL_ERR] = t1
+						end
+					end
+					t0 = mem64[t0 + sapphire.AP_SAVED_GP]
+					t1 = mem64[a0 + CCC_CUR + advise.CS_PRES_GP]
+					t1 = ~t1
+					t0 &= t1
+					if t0 ~= 0 then
+						t1 = mem64[a0 + CCC_VAL_ERR]
+						if t1 == 0 then
+							t1 = 5
+							mem64[a0 + CCC_VAL_ERR] = t1
 						end
 					end
 				end
@@ -3754,7 +4024,7 @@ cc_do_ret:
 		end
 		t0 = 0
 		mem64[ccc + CCC_FALLS_THRU] = t0
-		ret
+		tail_invoke cc_check_i386_preserve
 	end
 
 align 4
@@ -6174,6 +6444,57 @@ cc_step_x86_ctrl:
 				end
 				goto .cxc_call_have_ct
 				.cxc_call_indir:
+				// Only a proven IAT reference carries implicit call effects. A
+				// writable pointer with a coincidentally matching name does not.
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 ~= sapphire.ABI_WIN32_X86 then
+					goto .annotated
+				end
+				t1 = mem64[ccc + CCC_OPS]
+				t0 = mem64[t1 + x86_enc.XO_KIND]
+				if t0 ~= x86_enc.XOP_MEM then
+					goto .annotated
+				end
+				t0 = mem64[t1 + x86_enc.XO_BASE_CLS]
+				a1 = mem64[t1 + x86_enc.XO_IDX_CLS]
+				t0 |= a1
+				if t0 ~= 0 then
+					goto .annotated
+				end
+				a1 = mem64[t1 + x86_enc.XO_DISP]
+				if a1 == 0 then
+					goto .annotated
+				end
+				t0 = mem64[a1 + sapphire.EX_KIND]
+				if t0 ~= sapphire.EXPR_SYM then
+					goto .annotated
+				end
+				a1 = mem64[a1 + sapphire.EX_B]
+				a0 = mem64[st + sapphire.SN_MOD]
+				invoke core.find_ordinary_sym
+				a0 := r0
+				invoke core.resolve_alias_sym
+				if r0 <s 0 then
+					goto .annotated
+				end
+				a0 := r0
+				invoke core.sym_ptr
+				t0 = mem64[r0 + sapphire.SM_KIND]
+				if t0 ~= sapphire.SYM_EXTERN then
+					goto .annotated
+				end
+				a2 = mem64[r0 + sapphire.SM_NAME]
+				a1 = mem64[r0 + sapphire.SM_MOD]
+				a0 = ccc
+				invoke cc_find_contract_for_sym
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_IAT
+					if t0 ~= 0 then
+						goto .cxc_call_have_ct
+					end
+				end
+				.annotated:
 				a0 = mem64[st + sapphire.SN_FILE]
 				a1 = mem64[st + sapphire.SN_LINE]
 				a2 = mem64[st + sapphire.SN_MOD]
@@ -6185,7 +6506,7 @@ cc_step_x86_ctrl:
 				mc = r0
 				a0 = ccc
 				a1 = mc
-				a2 = 1          // x86 call (+8 smax)
+				a2 = 1          // x86 call (+ABI return-word smax)
 				invoke cc_apply_call_effects
 				t0 = mem64[mc + sapphire.CT_FLAGS]
 				t0 &= sapphire.CT_FLG_NORETURN
@@ -6430,7 +6751,7 @@ align 4
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_x86_mem:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3, gp @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, op1 @ abi.s4
@@ -6465,7 +6786,7 @@ cc_step_x86_mem:
 				end
 			end
 
-			// 1. push (8-byte default, 2-byte for 16-bit reg/mem)
+			// 1. push (ABI-word default, 2-byte for 16-bit reg/mem)
 			a0 = mnem
 			addr.near @a1, advise.xm_push
 			invoke sys.streq
@@ -6476,6 +6797,12 @@ cc_step_x86_mem:
 					goto .cxm_done
 				end
 				a2 = 8
+				t0 = mem64[st + sapphire.SN_BITS]
+				if t0 == 16 then
+					a2 = 2
+				elseif t0 == 32 then
+					a2 = 4
+				end
 				t1 = mem64[ops + x86_enc.XO_KIND]
 				if t1 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
@@ -6493,13 +6820,17 @@ cc_step_x86_mem:
 				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
 				if t1 == x86_enc.XOP_REG then
 					t1 = mem64[ops + x86_enc.XO_RCLS]
-					if t1 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t1 == gp then
 						t1 = mem64[ops + x86_enc.XO_RNUM]
 						if t1 ~= 4 then
 							a0 = ccc
 							a0 += CCC_CUR
 							a1 = t0
 							a2 = t1
+							if gp == x86_enc.XR_GP32 then
+								a2 += 32
+							end
 							invoke cstate_save_slot
 							r0 = CC_ACT_PROP
 							goto .cxm_done
@@ -6514,7 +6845,7 @@ cc_step_x86_mem:
 				goto .cxm_done
 			end
 
-			// 2. pop (8-byte default, 2-byte for 16-bit reg/mem)
+			// 2. pop (ABI-word default, 2-byte for 16-bit reg/mem)
 			a0 = mnem
 			addr.near @a1, advise.xm_pop
 			invoke sys.streq
@@ -6524,7 +6855,8 @@ cc_step_x86_mem:
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
-				t1 = 8
+				t1 = mem64[st + sapphire.SN_BITS]
+				t1 >>= 3
 				t0 = mem64[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
@@ -6541,7 +6873,8 @@ cc_step_x86_mem:
 				t0 = mem64[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					if t0 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						cnt = mem64[ops + x86_enc.XO_RNUM]
 						if cnt == 4 then
 							goto .cxm_dynsp
@@ -6551,6 +6884,9 @@ cc_step_x86_mem:
 						a0 += CCC_CUR
 						a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						a2 = cnt
+						if gp == x86_enc.XR_GP32 then
+							a2 += 32
+						end
 						invoke cstate_try_restore
 						if r0 == 0 then
 							cnt = mem64[stack + frame.tmp]
@@ -6610,7 +6946,8 @@ cc_step_x86_mem:
 				t0 = mem64[ops + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_MEM then
 					t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-					if t0 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 						if t0 == 4 then
 							t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -6958,7 +7295,8 @@ cc_step_x86_mem:
 					goto .cxm_done
 				end
 				t0 = mem64[ops + x86_enc.XO_RCLS]
-				if t0 ~= x86_enc.XR_GP64 then
+				gp = mem64[ccc + CCC_X86_GP]
+				if t0 ~= gp then
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
@@ -7117,7 +7455,8 @@ cc_step_x86_mem:
 						end
 					elseif t0 == x86_enc.XOP_MEM then
 						t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-						if t0 == x86_enc.XR_GP64 then
+						gp = mem64[ccc + CCC_X86_GP]
+						if t0 == gp then
 							t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 							if t0 == 4 then
 								t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -7178,7 +7517,8 @@ cc_step_x86_mem:
 					t0 = mem64[ops + x86_enc.XO_KIND]
 					if t0 == x86_enc.XOP_MEM then
 						t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-						if t0 == x86_enc.XR_GP64 then
+						gp = mem64[ccc + CCC_X86_GP]
+						if t0 == gp then
 							t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 							if t0 == 4 then
 								t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -7289,7 +7629,8 @@ cc_step_x86_mem:
 					end
 				elseif t0 == x86_enc.XOP_MEM then
 					t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-					if t0 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 						if t0 == 4 then
 							t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -7340,7 +7681,8 @@ cc_step_x86_mem:
 					end
 				elseif t0 == x86_enc.XOP_MEM then
 					t0 = mem64[a2 + x86_enc.XO_BASE_CLS]
-					if t0 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						t0 = mem64[a2 + x86_enc.XO_BASE_NUM]
 						if t0 == 4 then
 							t0 = mem64[a2 + x86_enc.XO_IDX_CLS]
@@ -7454,7 +7796,8 @@ cc_step_x86_mem:
 							t0 = mem64[op1 + x86_enc.XO_KIND]
 							if t0 == x86_enc.XOP_REG then
 								t0 = mem64[op1 + x86_enc.XO_RCLS]
-								if t0 == x86_enc.XR_GP64 then
+								gp = mem64[ccc + CCC_X86_GP]
+								if t0 == gp then
 									t1 = mem64[op1 + x86_enc.XO_RNUM]
 									t0 = ccc
 									t0 += CCC_CUR + advise.CS_REG_SYM
@@ -7501,9 +7844,10 @@ cc_step_x86_mem:
 						end
 					end
 				end
-				// Check [rsp + disp] spill
+				// Check a full-width stack spill.
 				t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-				if t0 ~= x86_enc.XR_GP64 then
+				gp = mem64[ccc + CCC_X86_GP]
+				if t0 ~= gp then
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
@@ -7534,8 +7878,12 @@ cc_step_x86_mem:
 					t0 = mem64[stack + frame.is_xmm]
 					t1 = mem64[op1 + x86_enc.XO_RCLS]
 					if t0 == 0 then
-						if t1 == x86_enc.XR_GP64 then
+						gp = mem64[ccc + CCC_X86_GP]
+						if t1 == gp then
 							a2 = mem64[op1 + x86_enc.XO_RNUM]
+							if gp == x86_enc.XR_GP32 then
+								a2 += 32
+							end
 							a0 = ccc
 							a0 += CCC_CUR
 							invoke cstate_save_slot
@@ -7599,7 +7947,8 @@ cc_step_x86_mem:
 			t0 = mem64[stack + frame.is_xmm]
 			t1 = mem64[ops + x86_enc.XO_RCLS]
 			if t0 == 0 then
-				if t1 ~= x86_enc.XR_GP64 then
+				gp = mem64[ccc + CCC_X86_GP]
+				if t1 ~= gp then
 					r0 = CC_ACT_NEXT
 					goto .cxm_done
 				end
@@ -7615,7 +7964,8 @@ cc_step_x86_mem:
 				goto .cxm_done
 			end
 			t0 = mem64[op1 + x86_enc.XO_BASE_CLS]
-			if t0 ~= x86_enc.XR_GP64 then
+			gp = mem64[ccc + CCC_X86_GP]
+			if t0 ~= gp then
 				r0 = CC_ACT_NEXT
 				goto .cxm_done
 			end
@@ -7654,6 +8004,11 @@ cc_step_x86_mem:
 			t0 = mem64[stack + frame.is_xmm]
 			if t0 ~= 0 then
 				a2 += 200
+			else
+				gp = mem64[ccc + CCC_X86_GP]
+				if gp == x86_enc.XR_GP32 then
+					a2 += 32
+				end
 			end
 			a0 = ccc
 			a0 += CCC_CUR
@@ -7719,7 +8074,7 @@ align 4
 // Deferred contract in src/ (calls uncontracted advise.*).
 cc_step_x86_gen:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3, gp @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, ptr @ abi.s4
@@ -7821,9 +8176,10 @@ cc_step_x86_gen:
 			end
 			t0 = mem64[ops + x86_enc.XO_KIND]
 			if t0 == x86_enc.XOP_MEM then
-				// SIMD store to [rsp + disp]: invalidate overlapping saved stack slots
+				// SIMD store to [sp + disp]: invalidate overlapping saved stack slots
 				t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-				if t0 == x86_enc.XR_GP64 then
+				gp = mem64[ccc + CCC_X86_GP]
+				if t0 == gp then
 					t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 					if t0 == 4 then
 						t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -8164,7 +8520,8 @@ cc_step_x86_gen:
 			if t0 == x86_enc.XOP_MEM then
 				// RMW / store to [rsp + disp]: invalidate overlapping saved stack slots
 				t0 = mem64[ops + x86_enc.XO_BASE_CLS]
-				if t0 == x86_enc.XR_GP64 then
+				gp = mem64[ccc + CCC_X86_GP]
+				if t0 == gp then
 					t0 = mem64[ops + x86_enc.XO_BASE_NUM]
 					if t0 == 4 then
 						t0 = mem64[ops + x86_enc.XO_IDX_CLS]
@@ -8216,11 +8573,12 @@ cc_step_x86_gen:
 			a1 = mem64[ops + x86_enc.XO_RNUM]
 			invoke advise.x86_reg_bit
 			if r0 == 1 << 4 then
-				// Allow 64-bit `mov rsp, r64(!=rsp)/m64` and `lea rsp, [non-rsp]` with `// advise:stack-reset [N]`
+				// Allow `mov rsp, r64(!=rsp)/m64` and `lea rsp, [non-rsp]` with `// advise:stack-reset [N]`
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 == 2 then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					if t0 == x86_enc.XR_GP64 then
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						ptr = ops
 						ptr += x86_enc.XO_SIZE
 						a0 = mnem
@@ -8233,7 +8591,8 @@ cc_step_x86_gen:
 								t1 = 1
 							elseif t0 == x86_enc.XOP_REG then
 								t0 = mem64[ptr + x86_enc.XO_RCLS]
-								if t0 == x86_enc.XR_GP64 then
+								gp = mem64[ccc + CCC_X86_GP]
+								if t0 == gp then
 									t0 = mem64[ptr + x86_enc.XO_RNUM]
 									if t0 ~= 4 then
 										t1 = 1
@@ -8363,11 +8722,8 @@ cc_step_x86_gen:
 					end
 				elseif t0 == x86_enc.XOP_IMM then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					if t0 == x86_enc.XR_GP64 then
-						goto .cxg_mov_i
-					end
-					if t0 == x86_enc.XR_GP32 then
-						.cxg_mov_i:
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						a0 = st
 						a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
 						invoke advise.resolve_expr_to_label_sym
@@ -8403,11 +8759,8 @@ cc_step_x86_gen:
 				t0 = mem64[ptr + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					if t0 == x86_enc.XR_GP64 then
-						goto .cxg_xor_z
-					end
-					if t0 == x86_enc.XR_GP32 then
-						.cxg_xor_z:
+					gp = mem64[ccc + CCC_X86_GP]
+					if t0 == gp then
 						t0 = mem64[ops + x86_enc.XO_RNUM]
 						t1 = mem64[ptr + x86_enc.XO_RNUM]
 						if t0 == t1 then
@@ -9229,6 +9582,15 @@ cc_eval_and_report:
 					when 3 then
 						addr.near @a0, d_s_ct_output_missing
 						invoke advise.sb_cstr
+					when 7 then
+						addr.near @a0, d_s_ct_cleanup
+						invoke advise.sb_cstr
+					when 6 then
+						addr.near @a0, d_s_ct_missing_args
+						invoke advise.sb_cstr
+					when 5 then
+						addr.near @a0, d_s_ct_preserve
+						invoke advise.sb_cstr
 					else
 						addr.near @a0, d_s_ct_cb_viol
 						invoke advise.sb_cstr
@@ -9575,16 +9937,9 @@ cc_check_redzone:
 			if t0 ~= 0 then
 				goto .ccrz_done
 			end
-			// ABI red-zone size: 128 on sysv_x64/darwin_x64/darwin_a64; 0 on win64_x64/aapcs64/win64_a64
-			rz_lim = 0
-			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_SYSV_X64 then
-				movi @rz_lim, -128
-			elseif t0 == sapphire.ABI_DARWIN_X64 then
-				movi @rz_lim, -128
-			elseif t0 == sapphire.ABI_DARWIN_A64 then
-				movi @rz_lim, -128
-			end
+			t0 = mem64[ccc + CCC_PROFILE]
+			rz_lim = mem64[t0 + sapphire.AP_RED_ZONE]
+			rz_lim = -rz_lim
 			st = mem64[ccc + CCC_ST]
 			ops = mem64[ccc + CCC_OPS]
 			t0 = mem64[ccc + CCC_ARCH]
@@ -9633,7 +9988,9 @@ cc_check_redzone:
 				addr.near @a1, advise.xm_pop
 				invoke sys.streq
 				if r0 ~= 0 then
-					rz_lim -= 8
+					t0 = mem64[ccc + CCC_PROFILE]
+				t0 = mem64[t0 + sapphire.AP_WORD]
+				rz_lim -= t0
 				end
 				i = 0
 				t1 = mem64[ccc + CCC_NOPS]
@@ -9645,7 +10002,8 @@ cc_check_redzone:
 					a0 = mem64[t0 + x86_enc.XO_KIND]
 					if a0 == x86_enc.XOP_MEM then
 						a0 = mem64[t0 + x86_enc.XO_BASE_CLS]
-						if a0 == x86_enc.XR_GP64 then
+						t1 = mem64[ccc + CCC_X86_GP]
+						if a0 == t1 then
 							a0 = mem64[t0 + x86_enc.XO_BASE_NUM]
 							if a0 == 4 then
 								a0 = mem64[t0 + x86_enc.XO_IDX_CLS]
@@ -9736,7 +10094,7 @@ lift_gp_mask_portable:
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let mask @ abi.s0, flg @ abi.s1, sb @ abi.s2, tbl @ abi.s3, any @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vol_m: u64, abi_id: u64, extra_m: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vol_m: u64, roles: u64, extra_m: u64), align 16
 			mask = a0
 			flg = a1
 			any = 0
@@ -9750,35 +10108,13 @@ lift_gp_mask_portable:
 					t0 = sapphire.ABI_SYSV_X64
 				end
 			end
-			mem64[stack + frame.abi_id] = t0
-
-			// Select volatile mask, extra-volatile mask, and role table
-			if t0 == sapphire.ABI_WIN64_X64 then
-				movi @t1, 0x0F07
-				mem64[stack + frame.vol_m] = t1
-				t1 = 0
-				mem64[stack + frame.extra_m] = t1
-				addr.near @tbl, tbl_lift_win64
-			elseif t0 == sapphire.ABI_SYSV_X64 then
-				movi @t1, 0x0FC7
-				mem64[stack + frame.vol_m] = t1
-				t1 = 0
-				mem64[stack + frame.extra_m] = t1
-				addr.near @tbl, tbl_lift_sysv
-			elseif t0 == sapphire.ABI_DARWIN_X64 then
-				movi @t1, 0x0FC7
-				mem64[stack + frame.vol_m] = t1
-				t1 = 0
-				mem64[stack + frame.extra_m] = t1
-				addr.near @tbl, tbl_lift_sysv
-			else
-				// AArch64: x0..x17 volatile (0x0003FFFF); x6..x8,x11..x17 extra (0x0003F9C0)
-				movi @t1, 0x0003FFFF
-				mem64[stack + frame.vol_m] = t1
-				movi @t1, 0x0003F9C0
-				mem64[stack + frame.extra_m] = t1
-				addr.near @tbl, tbl_lift_a64
-			end
+			a0 = t0
+			invoke sapphire.abi_profile
+			t1 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+			mem64[stack + frame.vol_m] = t1
+			t0 = mem64[r0 + sapphire.AP_ROLES]
+			t0 += r0
+			mem64[stack + frame.roles] = t0
 
 			// Hard safety check: reject any non-volatile / callee-saved / platform-reserved register
 			t0 = mem64[stack + frame.vol_m]
@@ -9788,6 +10124,28 @@ lift_gp_mask_portable:
 				r0 = 0
 				goto .lmp_ret
 			end
+
+			// Determine which physical registers have a portable spelling by
+			// walking the same role map used by the assembler and ABI inspector.
+			addr.near @tbl, tbl_lift
+			t0 = 0
+			.lmp_named:
+			t1 = mem64[tbl + 8]
+			if t1 ~= 0 then
+				t1 = mem64[tbl]
+				a0 = mem64[stack + frame.roles]
+				t1:32 = mem8[a0 + t1]
+				if t1 <u 32 then
+					addr.near @a0, advise.d_bit32_tbl
+					t1:32 = mem32[a0 + t1 * 4]
+					t0 |= t1
+				end
+				tbl += 16
+				goto .lmp_named
+			end
+			t0 = ~t0
+			mem64[stack + frame.extra_m] = t0
+			addr.near @tbl, tbl_lift
 
 			if mask == 0 then
 				if flg == 0 then
@@ -9827,12 +10185,20 @@ lift_gp_mask_portable:
 						invoke advise.sb_cstr
 						any = 1
 					else
-						// Walk role table: (bit_mask, name_rel_off)
+						// Argument names take precedence over aliased return registers.
 						.lmp_tbl_lp:
-						t0 = mem64[tbl]
+						t0 = mem64[tbl + 8]
 						if t0 == 0 then
 							goto .lmp_tbl_done
 						end
+						t0 = mem64[tbl]
+						t1 = mem64[stack + frame.roles]
+						t0:32 = mem8[t1 + t0]
+						if t0 >=u 32 then
+							goto .lmp_next
+						end
+						addr.near @t1, advise.d_bit32_tbl
+						t0:32 = mem32[t1 + t0 * 4]
 						t1 = mask
 						t1 &= t0
 						if t1 ~= 0 then
@@ -9848,6 +10214,7 @@ lift_gp_mask_portable:
 							invoke advise.sb_cstr
 							any = 1
 						end
+						.lmp_next:
 						tbl += 16
 						goto .lmp_tbl_lp
 						.lmp_tbl_done:
@@ -10419,7 +10786,7 @@ check_contracts:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1352], pcla: u8[120]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[CCC_SIZE], pcla: u8[120]), align 16
 			addr_stack @ccc, frame.ctx_buf
 			mem64[ccc + CCC_CTX] = a0
 			t0 = mem64[a0 + advise.AC_SYM2STMT]
@@ -10435,6 +10802,9 @@ check_contracts:
 			mem64[ccc + CCC_STMT_LEN] = t0
 			t0 = mem64[state + sapphire.ST_ARCH]
 			mem64[ccc + CCC_ARCH] = t0
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			mem64[ccc + CCC_PROFILE] = r0
 			t0 = mem64[state + sapphire.ST_CONTRACT_STEPS]
 			if t0 == 0 then
 				movi @t0, 32768
@@ -10730,6 +11100,14 @@ check_contracts:
 			t1 = mem64[cd + sapphire.CT_IN_MASK]
 			mem64[a0 + advise.CS_VAL_GP] = t1
 			mem64[a0 + advise.CS_PRES_GP] = t1
+			t1 = mem64[ccc + CCC_PROFILE]
+			t0 = mem64[t1 + sapphire.AP_WORD]
+			if t0 == 4 then
+				t1 = mem64[t1 + sapphire.AP_SAVED_GP]
+				t0 = mem64[a0 + advise.CS_PRES_GP]
+				t0 |= t1
+				mem64[a0 + advise.CS_PRES_GP] = t0
+			end
 			t1 = mem64[cd + sapphire.CT_IN_VEC]
 			mem64[a0 + advise.CS_VAL_VEC] = t1
 			mem64[a0 + advise.CS_PRES_VEC] = t1
@@ -11115,6 +11493,19 @@ check_contracts:
 				t1 = sb
 				t1 += x86_enc.XI_OPS
 				mem64[ccc + CCC_OPS] = t1
+
+				t0 = mem64[st + sapphire.SN_BITS]
+				t1 = x86_enc.XR_GP64
+				if t0 == 32 then
+					t1 = x86_enc.XR_GP32
+				end
+				mem64[ccc + CCC_X86_GP] = t1
+				t0 = mem64[ccc + CCC_PROFILE]
+				t0 = mem64[t0 + sapphire.AP_WORD]
+				if t0 == 4 then
+					a0 = ccc
+					invoke cc_check_i386_stack_reads
+				end
 
 				// Win64 x86-64 4 KiB page-probe / chkstk detector
 				t0 = mem64[state + sapphire.ST_ABI]
@@ -11792,7 +12183,7 @@ d_s_x18_can:   byte "never write x18/w18 on darwin_a64 or win64_a64 (TEB reads v
 d_s_x18_evs:   byte "x18 is OS-reserved for TLS/TEB; async signals/SEH observe corrupted x18 even if saved/restored", 0
 d_s_x18_cs:    byte "ABI safety (prevents macOS/Windows ARM64 crash)", 0
 d_r_redzone:   byte "red-zone-violation", 0
-d_s_rz_msg:    byte "Memory access below stack pointer exceeds this ABI's red zone (0 B on win64_x64/aapcs64/win64_a64, 128 B on sysv_x64/darwin).", 0
+d_s_rz_msg:    byte "Memory access below stack pointer exceeds this ABI's red zone (abi.RED_ZONE).", 0
 d_s_rz_act:    byte "SP/RSP-relative memory access below ABI red zone", 0
 d_s_rz_can:    byte "allocate stack space (sub rsp/sp or frame locals) before accessing below SP", 0
 d_s_rz_evs:    byte "async signals, interrupts, or SEH overwrite memory below the ABI red zone", 0
@@ -11804,10 +12195,10 @@ d_s_ns_can:    byte "allocate >= 32 bytes of shadow space (e.g. `frame ... align
 d_s_ns_evs:    byte "Win64 ABI permits callees to spill rcx/rdx/r8/r9 into [rsp+8..32] above return address", 0
 d_s_ns_cs:     byte "Win64 ABI safety (prevents caller stack corruption)", 0
 d_r_call_align: byte "call-stack-unaligned", 0
-d_s_ca_msg:    byte "Stack pointer is not 16-byte aligned at call site (x86-64 requires depth % 16 == 8 before `call`; AArch64 requires depth % 16 == 0 before `bl`/`blr`).", 0
+d_s_ca_msg:    byte "Stack pointer does not satisfy abi.STACK_ALIGN at call site (account for the return address on x86).", 0
 d_s_ca_act:    byte "misaligned stack pointer at call instruction", 0
-d_s_ca_can:    byte "use `frame ... align 16` or adjust stack by an odd/even 8-byte slot so callee sees 16-byte alignment", 0
-d_s_ca_evs:    byte "ABI requires 16-byte alignment at call sites (aligned SSE/NEON spills fault with #GP/#BUS)", 0
+d_s_ca_can:    byte "align the stack to abi.STACK_ALIGN before the call", 0
+d_s_ca_evs:    byte "call-site alignment is part of the target ABI", 0
 d_s_ca_cs:     byte "ABI safety (prevents aligned-SIMD crash in callee)", 0
 d_s_empty:   byte "", 0
 d_s_semi:    byte "; ", 0
@@ -11821,6 +12212,7 @@ d_s_ct_dynsp: byte "dynamic stack pointer adjustment", 0
 d_s_ct_sr_raw: byte "stack-reset requires naked/raw_entry contract", 0
 d_s_ct_sr_bad: byte "malformed advise:stack-reset annotation", 0
 d_s_ct_ncsp:  byte "non-constant stack offset", 0
+d_s_ct_stack_args: byte "stack-relative access exceeds declared stack_args footprint", 0
 d_s_ct_sconf: byte "inconsistent stack depth at control-flow merge", 0
 d_s_ct_eof:   byte "control falls off end of program", 0
 d_s_ct_tail_snet: byte "tail callee lacks stack_net declaration", 0
@@ -11846,6 +12238,9 @@ d_s_ct_clob1: byte " (clobbered by ", 0
 d_s_ct_clob2: byte " at line ", 0
 d_s_ct_call_input: byte "call reads an unavailable contract input", 0
 d_s_ct_output_missing: byte "contract output lacks a defined or preserved value on return", 0
+d_s_ct_cleanup: byte "stack_net violates i386 C argument cleanup (check abi.SRET_POP)", 0
+d_s_ct_missing_args: byte "caller has fewer stack argument bytes than required by stack_args", 0
+d_s_ct_preserve: byte "callee-saved GP register is not preserved at the i386 C boundary", 0
 d_s_ct_cb_viol: byte "callback contract mismatch when populating callback slot", 0
 d_s_ct_cb_unp:  byte "untyped or uncontracted callback stored into callback slot", 0
 d_s_ct_jt_bad:  byte "jump table missing, writable, empty, or contains non-local target", 0
@@ -11873,38 +12268,21 @@ d_s_r_arg3:   byte "abi.arg3", 0
 d_s_r_arg4:   byte "abi.arg4", 0
 d_s_r_arg5:   byte "abi.arg5", 0
 d_s_r_ret0:   byte "abi.ret0", 0
+d_s_r_ret1:   byte "abi.ret1", 0
 d_s_r_t0:     byte "abi.t0", 0
 d_s_r_t1:     byte "abi.t1", 0
 align 8
-tbl_lift_sysv:
-	qword 128, d_s_r_arg0 - tbl_lift_sysv
-	qword 64,  d_s_r_arg1 - (tbl_lift_sysv + 16)
-	qword 4,   d_s_r_arg2 - (tbl_lift_sysv + 32)
-	qword 2,   d_s_r_arg3 - (tbl_lift_sysv + 48)
-	qword 256, d_s_r_arg4 - (tbl_lift_sysv + 64)
-	qword 512, d_s_r_arg5 - (tbl_lift_sysv + 80)
-	qword 1,   d_s_r_ret0 - (tbl_lift_sysv + 96)
-	qword 1024, d_s_r_t0  - (tbl_lift_sysv + 112)
-	qword 2048, d_s_r_t1  - (tbl_lift_sysv + 128)
-	qword 0, 0
-tbl_lift_win64:
-	qword 2,    d_s_r_arg0 - tbl_lift_win64
-	qword 4,    d_s_r_arg1 - (tbl_lift_win64 + 16)
-	qword 256,  d_s_r_arg2 - (tbl_lift_win64 + 32)
-	qword 512,  d_s_r_arg3 - (tbl_lift_win64 + 48)
-	qword 1,    d_s_r_ret0 - (tbl_lift_win64 + 64)
-	qword 1024, d_s_r_t0   - (tbl_lift_win64 + 80)
-	qword 2048, d_s_r_t1   - (tbl_lift_win64 + 96)
-	qword 0, 0
-tbl_lift_a64:
-	qword 1,    d_s_r_arg0 - tbl_lift_a64
-	qword 2,    d_s_r_arg1 - (tbl_lift_a64 + 16)
-	qword 4,    d_s_r_arg2 - (tbl_lift_a64 + 32)
-	qword 8,    d_s_r_arg3 - (tbl_lift_a64 + 48)
-	qword 16,   d_s_r_arg4 - (tbl_lift_a64 + 64)
-	qword 32,   d_s_r_arg5 - (tbl_lift_a64 + 80)
-	qword 512,  d_s_r_t0   - (tbl_lift_a64 + 96)
-	qword 1024, d_s_r_t1   - (tbl_lift_a64 + 112)
+tbl_lift:
+	qword sapphire.AR_ARGUMENTS + 0, d_s_r_arg0 - (tbl_lift + 0)
+	qword sapphire.AR_ARGUMENTS + 1, d_s_r_arg1 - (tbl_lift + 16)
+	qword sapphire.AR_ARGUMENTS + 2, d_s_r_arg2 - (tbl_lift + 32)
+	qword sapphire.AR_ARGUMENTS + 3, d_s_r_arg3 - (tbl_lift + 48)
+	qword sapphire.AR_ARGUMENTS + 4, d_s_r_arg4 - (tbl_lift + 64)
+	qword sapphire.AR_ARGUMENTS + 5, d_s_r_arg5 - (tbl_lift + 80)
+	qword sapphire.AR_RETURNS + 0, d_s_r_ret0 - (tbl_lift + 96)
+	qword sapphire.AR_RETURNS + 1, d_s_r_ret1 - (tbl_lift + 112)
+	qword sapphire.AR_TEMPORARIES + 0, d_s_r_t0 - (tbl_lift + 128)
+	qword sapphire.AR_TEMPORARIES + 1, d_s_r_t1 - (tbl_lift + 144)
 	qword 0, 0
 d_s_cv_m2:    byte "`: ", 0
 d_s_cv_cs:    byte "contract verification: VIOLATED (0 bytes emitted)", 0

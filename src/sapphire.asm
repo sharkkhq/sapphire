@@ -57,6 +57,47 @@ ABI_AAPCS64 = st.ABI_AAPCS64
 ABI_WIN64_A64 = st.ABI_WIN64_A64
 ABI_DARWIN_A64 = st.ABI_DARWIN_A64
 ABI_DARWIN_X64 = st.ABI_DARWIN_X64
+ABI_WIN32_X86 = st.ABI_WIN32_X86
+ABI_SYSV_X86 = st.ABI_SYSV_X86
+ABI_COUNT = st.ABI_COUNT
+OBJ_ELF = st.OBJ_ELF
+OBJ_COFF = st.OBJ_COFF
+OBJ_MACHO = st.OBJ_MACHO
+RELOC_OP_GOTPC = st.RELOC_OP_GOTPC
+RELOC_OP_GOTOFF = st.RELOC_OP_GOTOFF
+CT_FLG_HAS_ARGS = st.CT_FLG_HAS_ARGS
+CT_FLG_IAT = st.CT_FLG_IAT
+CT_STACK_ARGS = st.CT_STACK_ARGS
+SM_STDCALL = st.SM_STDCALL
+AP_NAME = st.AP_NAME
+AP_ARCH = st.AP_ARCH
+AP_OBJECT = st.AP_OBJECT
+AP_WORD = st.AP_WORD
+AP_LONG = st.AP_LONG
+AP_STACK_ALIGN = st.AP_STACK_ALIGN
+AP_WIDE_ALIGN = st.AP_WIDE_ALIGN
+AP_SHADOW = st.AP_SHADOW
+AP_RED_ZONE = st.AP_RED_ZONE
+AP_INT_ARGS = st.AP_INT_ARGS
+AP_FP_ARGS = st.AP_FP_ARGS
+AP_VOLATILE_GP = st.AP_VOLATILE_GP
+AP_SAVED_GP = st.AP_SAVED_GP
+AP_VOLATILE_VEC = st.AP_VOLATILE_VEC
+AP_SAVED_VEC = st.AP_SAVED_VEC
+AP_SYSCALL_MASK = st.AP_SYSCALL_MASK
+AP_ROLES = st.AP_ROLES
+AP_SRET_POP = st.AP_SRET_POP
+AP_SIZE = st.AP_SIZE
+AR_ARGUMENTS = st.AR_ARGUMENTS
+AR_SAVED = st.AR_SAVED
+AR_RETURNS = st.AR_RETURNS
+AR_TEMPORARIES = st.AR_TEMPORARIES
+AR_FP_SAVED_FIRST = st.AR_FP_SAVED_FIRST
+AR_FP_SAVED_COUNT = st.AR_FP_SAVED_COUNT
+AR_FP_RETURNS = st.AR_FP_RETURNS
+AR_DEFAULT_PIN = st.AR_DEFAULT_PIN
+AR_PIN_COUNT = st.AR_PIN_COUNT
+AR_SIZE = st.AR_SIZE
 GPU_NONE = st.GPU_NONE
 GPU_ADRENO_A7XX = st.GPU_ADRENO_A7XX
 GPU_AMD_RDNA2 = st.GPU_AMD_RDNA2
@@ -1489,125 +1530,11 @@ parse_arch_arg:
 		ret
 	end
 
-contract lookup_abi_tag
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-	stack_max 48
-	stack_net 0
-end
-
-// lookup_abi_tag(arg0=str) -> ret0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
-lookup_abi_tag:
-	do
-		let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
-		let saved_s @ abi.s0, tbl @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			saved_s = s_in
-			addr.near @tbl, abi_name_tbl
-			repeat
-				a1 = mem64[tbl]
-				if a1 == 0 then
-					res = -1
-					break
-				end
-				addr.near @a2, abi_name_tbl
-				a1 += a2
-				a0 = saved_s
-				invoke sys.strcaseeq
-				if res ~= 0 then
-					res = mem64[tbl + 8]
-					break
-				end
-				tbl += 16
-			until tbl == 0
-		end
-		ret
-	end
-
-contract finalize_abi_opt
-	inputs    state
-	outputs   abi.ret0
-	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
-	stack_max 80
-	stack_net 0
-end
-
-// finalize_abi_opt() -> ret0=1 (ok) / 0 (invalid or incompatible with --arch)
-finalize_abi_opt:
-	do
-		let a0 @ abi.arg0, res @ abi.ret0
-		let tbl @ abi.arg1, idx @ abi.arg2, cname @ abi.arg3, req_arch @ abi.arg4
-		let t0 @ abi.t0
-		let cur_arch @ abi.s0, arch_exp @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			a0 = mem64[state + ST_ABI_NAME]
-			if a0 == 0 then
-				res = 1
-				goto .fao_done
-			end
-			cur_arch = mem64[state + ST_ARCH]
-			arch_exp = mem64[state + ST_ARCH_EXPLICIT]
-			invoke lookup_abi_tag
-			if res <s 0 then
-				res = 0
-				goto .fao_done
-			end
-			if res == 0 then
-				t0 = 0
-				mem64[state + ST_ABI] = t0
-				mem64[state + ST_ABI_NAME] = t0
-				res = 1
-				goto .fao_done
-			end
-			if res >s 6 then
-				// Arch-relative shorthands: 10=sysv/linux, 11=win64/windows, 12=darwin/macos
-				if res == 10 then
-					if cur_arch == ARCH_AARCH64 then
-						res = ABI_AAPCS64
-					else
-						res = ABI_SYSV_X64
-					end
-				elseif res == 11 then
-					if cur_arch == ARCH_AARCH64 then
-						res = ABI_WIN64_A64
-					else
-						res = ABI_WIN64_X64
-					end
-				elseif res == 12 then
-					if cur_arch == ARCH_AARCH64 then
-						res = ABI_DARWIN_A64
-					else
-						res = ABI_DARWIN_X64
-					end
-				else
-					res = 0
-					goto .fao_done
-				end
-			end
-			// Map ABI ID (1..6) -> canonical name ptr (cname) & required arch (req_arch)
-			addr.near @tbl, abi_canon_tbl
-			idx = res
-			idx -= 1
-			idx <<= 4
-			cname = mem64[tbl + idx]
-			cname += tbl
-			tbl += idx
-			req_arch = mem64[tbl + 8]
-			if arch_exp ~= 0 then
-				if cur_arch ~= req_arch then
-					res = 0
-					goto .fao_done
-				end
-			end
-			mem64[state + ST_ARCH] = req_arch
-			mem64[state + ST_ABI] = res
-			mem64[state + ST_ABI_NAME] = cname
-			res = 1
-			.fao_done:
-		end
-		ret
-	end
+include once "abi_profiles.asm" as profiles
+alias abi_profile = profiles.get
+alias lookup_abi_tag = profiles.lookup
+alias abi_matches = profiles.matches
+alias abi_mask = profiles.mask
 
 contract lookup_gpu_tag
 	inputs    abi.arg0
@@ -4163,66 +4090,10 @@ str_gpu_metal:   byte "metal", 0
 str_gpu_apple:   byte "apple", 0
 str_gpu_amd:     byte "amd", 0
 str_gpu_rdna:    byte "rdna", 0
-str_abi_none:          byte "none", 0
-str_abi_sysv:          byte "sysv", 0
-str_abi_linux:         byte "linux", 0
-str_abi_win64:         byte "win64", 0
-str_abi_windows:       byte "windows", 0
-str_abi_darwin:        byte "darwin", 0
-str_abi_macos:         byte "macos", 0
-str_abi_sysv_x64:      byte "sysv_x64", 0
-str_abi_linux_x86_64:  byte "linux_x86_64", 0
-str_abi_sysv_amd64:    byte "sysv_amd64", 0
-str_abi_win64_x64:     byte "win64_x64", 0
-str_abi_windows_x86_64: byte "windows_x86_64", 0
-str_abi_darwin_x64:    byte "darwin_x64", 0
-str_abi_macos_x86_64:  byte "macos_x86_64", 0
-str_abi_aapcs64:       byte "aapcs64", 0
-str_abi_linux_a64:     byte "linux_aarch64", 0
-str_abi_sysv_a64:      byte "sysv_aarch64", 0
-str_abi_win64_a64:     byte "win64_a64", 0
-str_abi_windows_a64:   byte "windows_aarch64", 0
-str_abi_win_arm64:     byte "win_arm64", 0
-str_abi_darwin_a64:    byte "darwin_a64", 0
-str_abi_macos_a64:     byte "macos_aarch64", 0
-str_abi_lp64:          byte "lp64", 0
-str_abi_llp64:         byte "llp64", 0
+str_gpu_none: byte "none", 0
 align 8
-abi_name_tbl:
-	qword str_abi_none - abi_name_tbl, 0
-	qword str_abi_sysv_x64 - abi_name_tbl, ABI_SYSV_X64
-	qword str_abi_linux_x86_64 - abi_name_tbl, ABI_SYSV_X64
-	qword str_abi_sysv_amd64 - abi_name_tbl, ABI_SYSV_X64
-	qword str_abi_win64_x64 - abi_name_tbl, ABI_WIN64_X64
-	qword str_abi_windows_x86_64 - abi_name_tbl, ABI_WIN64_X64
-	qword str_abi_aapcs64 - abi_name_tbl, ABI_AAPCS64
-	qword str_abi_linux_a64 - abi_name_tbl, ABI_AAPCS64
-	qword str_abi_sysv_a64 - abi_name_tbl, ABI_AAPCS64
-	qword str_abi_win64_a64 - abi_name_tbl, ABI_WIN64_A64
-	qword str_abi_windows_a64 - abi_name_tbl, ABI_WIN64_A64
-	qword str_abi_win_arm64 - abi_name_tbl, ABI_WIN64_A64
-	qword str_abi_darwin_a64 - abi_name_tbl, ABI_DARWIN_A64
-	qword str_abi_macos_a64 - abi_name_tbl, ABI_DARWIN_A64
-	qword str_abi_darwin_x64 - abi_name_tbl, ABI_DARWIN_X64
-	qword str_abi_macos_x86_64 - abi_name_tbl, ABI_DARWIN_X64
-	qword str_abi_sysv - abi_name_tbl, 10
-	qword str_abi_linux - abi_name_tbl, 10
-	qword str_abi_win64 - abi_name_tbl, 11
-	qword str_abi_windows - abi_name_tbl, 11
-	qword str_abi_darwin - abi_name_tbl, 12
-	qword str_abi_macos - abi_name_tbl, 12
-	qword str_abi_lp64 - abi_name_tbl, 13
-	qword str_abi_llp64 - abi_name_tbl, 14
-	qword 0, 0
-abi_canon_tbl:
-	qword str_abi_sysv_x64 - abi_canon_tbl, ARCH_X86
-	qword str_abi_win64_x64 - abi_canon_tbl, ARCH_X86
-	qword str_abi_aapcs64 - abi_canon_tbl, ARCH_AARCH64
-	qword str_abi_win64_a64 - abi_canon_tbl, ARCH_AARCH64
-	qword str_abi_darwin_a64 - abi_canon_tbl, ARCH_AARCH64
-	qword str_abi_darwin_x64 - abi_canon_tbl, ARCH_X86
 gpu_name_tbl:
-	qword str_abi_none - gpu_name_tbl, 0
+	qword str_gpu_none - gpu_name_tbl, 0
 	qword str_gpu_a7xx - gpu_name_tbl, GPU_ADRENO_A7XX
 	qword str_gpu_adreno - gpu_name_tbl, GPU_ADRENO_A7XX
 	qword str_gpu_a7 - gpu_name_tbl, GPU_ADRENO_A7XX

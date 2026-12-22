@@ -315,10 +315,18 @@ _run_scaffold_routine:
 				r0 = 2
 				goto .rsr_ret
 			end
-			// Check win64_x64 4-arg limit if win64_x64 is requested
-			t0 = mem64[state + sapphire.ST_ABI]
-			if t0 == sapphire.ABI_WIN64_X64 then
-				if nin >u 4 then
+			a0 = mem64[state + sapphire.ST_ABI]
+			if a0 ~= 0 then
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_INT_ARGS]
+				if t0 == 0 then
+					a0 = 2
+					addr.near @a1, sc_err_i386
+					invoke sys.write_cstr
+					r0 = 2
+					goto .rsr_ret
+				end
+				if nin >u t0 then
 					a0 = 2
 					addr.near @a1, sc_err_win64_in
 					invoke sys.write_cstr
@@ -1141,7 +1149,7 @@ _run_scaffold_contract:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let cfg @ abi.s0, sym_nm @ abi.s1, qso @ abi.s2, abid @ abi.s3, lifted @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, in_p: u64, actx: u64, found_sym: u64, mod_idx: u64, existing_ct: u64, in_mask: u64, out_mask: u64, clob_mask: u64, flags_bit: u64, peak_stk: u64, snet: u64, pin_safe: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_j: u64, in_p: u64, actx: u64, found_sym: u64, mod_idx: u64, existing_ct: u64, in_mask: u64, out_mask: u64, clob_mask: u64, flags_bit: u64, peak_stk: u64, snet: u64, pin_safe: u64, profile: u64, roles: u64), align 16
 			cfg = a0
 			t0 = mem64[cfg + cli.CFG_FLAGS]
 			mem64[stack + frame.is_j] = t0
@@ -1176,6 +1184,12 @@ _run_scaffold_contract:
 				mem64[state + sapphire.ST_ABI] = abid
 			end
 
+			a0 = abid
+			invoke sapphire.abi_profile
+			mem64[stack + frame.profile] = r0
+			t0 = mem64[r0 + sapphire.AP_ROLES]
+			t0 += r0
+			mem64[stack + frame.roles] = t0
 			a0 = mem64[stack + frame.in_p]
 			invoke core_emit.assemble_file
 			if r0 == 0 then
@@ -1322,79 +1336,24 @@ _run_scaffold_contract:
 					invoke sys.parse_u64
 					t0 = r0
 				else
-					if abid == sapphire.ABI_WIN64_X64 then
-						t0 = 4
-					else
-						t0 = 6
-					end
+					t0 = 6
 				end
-				// Build input bitmask from first t0 arg roles on active ABI
+				// The scaffold's portable interface has at most six GP arguments.
+				a1 = mem64[stack + frame.profile]
+				a1 = mem64[a1 + sapphire.AP_INT_ARGS]
+				if t0 >u a1 then
+					t0 = a1
+				end
 				a2 = 0
 				t1 = 0
-				.rsc_im_lp:
-				if t1 >=u t0 then
-					goto .rsc_im_done
+				while t1 <u t0 do
+					a0 = mem64[stack + frame.roles]
+					a1:32 = mem8[a0 + t1]
+					addr.near @a0, advise.d_bit32_tbl
+					a1:32 = mem32[a0 + a1 * 4]
+					a2 |= a1
+					t1 += 1
 				end
-				if t1 >=u 6 then
-					goto .rsc_im_done
-				end
-				if abid == sapphire.ABI_WIN64_X64 then
-					if t1 >=u 4 then
-						goto .rsc_im_done
-					end
-					match t1
-						when 0 then
-							a2 |= 2
-						when 1 then
-							a2 |= 4
-						when 2 then
-							a2 |= 256
-						else
-							a2 |= 512
-					end
-				elseif abid == sapphire.ABI_SYSV_X64 then
-					match t1
-						when 0 then
-							a2 |= 128
-						when 1 then
-							a2 |= 64
-						when 2 then
-							a2 |= 4
-						when 3 then
-							a2 |= 2
-						when 4 then
-							a2 |= 256
-						else
-							a2 |= 512
-					end
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					match t1
-						when 0 then
-							a2 |= 128
-						when 1 then
-							a2 |= 64
-						when 2 then
-							a2 |= 4
-						when 3 then
-							a2 |= 2
-						when 4 then
-							a2 |= 256
-						else
-							a2 |= 512
-					end
-				else
-					a0 = 1
-					if_arch aarch64
-						lsl @a0, @a0, @t1
-					elseif_arch x86
-						mov rcx, @t1
-						shl @a0, cl
-					end
-					a2 |= a0
-				end
-				t1 += 1
-				goto .rsc_im_lp
-				.rsc_im_done:
 				a0 = mem64[stack + frame.existing_ct]
 				mem64[a0 + sapphire.CT_IN_MASK] = a2
 
@@ -1408,15 +1367,11 @@ _run_scaffold_contract:
 						a2 |= 1
 					end
 					if r0 >=u 2 then
-						if abid == sapphire.ABI_SYSV_X64 then
-							a2 |= 4
-						elseif abid == sapphire.ABI_WIN64_X64 then
-							a2 |= 4
-						elseif abid == sapphire.ABI_DARWIN_X64 then
-							a2 |= 4
-						else
-							a2 |= 2
-						end
+						a0 = mem64[stack + frame.roles]
+						a1:32 = mem8[a0 + sapphire.AR_RETURNS + 1]
+						addr.near @a0, advise.d_bit32_tbl
+						a1:32 = mem32[a0 + a1 * 4]
+						a2 |= a1
 					end
 				else
 					a2 = 0
@@ -1424,15 +1379,8 @@ _run_scaffold_contract:
 				a0 = mem64[stack + frame.existing_ct]
 				mem64[a0 + sapphire.CT_OUT_MASK] = a2
 
-				if abid == sapphire.ABI_WIN64_X64 then
-					movi @t1, 0x0F07
-				elseif abid == sapphire.ABI_SYSV_X64 then
-					movi @t1, 0x0FC7
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					movi @t1, 0x0FC7
-				else
-					movi @t1, 0x0003FFFF
-				end
+				t1 = mem64[stack + frame.profile]
+				t1 = mem64[t1 + sapphire.AP_VOLATILE_GP]
 				mem64[a0 + sapphire.CT_CLOB_MASK] = t1
 				t0 = 0
 				mem64[a0 + sapphire.CT_IN_VEC] = t0
@@ -1551,15 +1499,10 @@ _run_scaffold_contract:
 					addr.near @a0, sc_s_abi_ret0
 					invoke sys.out_cstr
 				end
-				if abid == sapphire.ABI_SYSV_X64 then
-					a1 = 4
-				elseif abid == sapphire.ABI_WIN64_X64 then
-					a1 = 4
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					a1 = 4
-				else
-					a1 = 2
-				end
+				a0 = mem64[stack + frame.roles]
+				a1:32 = mem8[a0 + sapphire.AR_RETURNS + 1]
+				addr.near @a0, advise.d_bit32_tbl
+				a1:32 = mem32[a0 + a1 * 4]
 				t0 = mem64[stack + frame.out_mask]
 				t0 &= a1
 				if t0 ~= 0 then
@@ -1583,6 +1526,35 @@ _run_scaffold_contract:
 			a0 = 10
 			invoke sys.out_push_byte
 
+			t0 = mem64[stack + frame.profile]
+			t0 = mem64[t0 + sapphire.AP_WORD]
+			if t0 == 4 then
+				t0 = mem64[stack + frame.existing_ct]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				if t0 ~= 0 then
+					addr.near @a0, sc_s_args
+					invoke sys.out_cstr
+					a0 = mem64[stack + frame.existing_ct]
+					a0 = mem64[a0 + sapphire.CT_STACK_ARGS]
+					invoke sys.out_dec
+					a0 = 10
+					invoke sys.out_push_byte
+				else
+					a0 = mem64[cfg + cli.CFG_OPT_IN]
+					if a0 ~= 0 then
+						addr.near @a0, sc_s_args
+						invoke sys.out_cstr
+						a0 = mem64[cfg + cli.CFG_OPT_IN]
+						invoke sys.parse_u64
+						a0 := r0
+						a0 <<= 2
+						invoke sys.out_dec
+						a0 = 10
+						invoke sys.out_push_byte
+					end
+				end
+			end
 			addr.near @a0, sc_s_smax
 			invoke sys.out_cstr
 			a0 = mem64[stack + frame.peak_stk]
@@ -1705,6 +1677,7 @@ sc_s_out:        byte "\toutputs   ", 0
 sc_s_clob_none:  byte "\tclobbers  none\n", 0
 sc_s_clob_flags: byte "\tclobbers  flags\n", 0
 sc_s_clob_hdr:   byte "\tclobbers  ", 0
+sc_s_args: byte "\tstack_args ", 0
 sc_s_smax:       byte "\tstack_max ", 0
 sc_s_snet_end:   byte "\n\tstack_net 0\nend\n", 0
 sc_s_snet_hdr:   byte "\tstack_net ", 0
@@ -1752,6 +1725,7 @@ sc_err_usage:    byte "usage: sapphire scaffold <contract|routine|struct|module>
 sc_err_bad_id:   byte "sapphire scaffold: reserved or invalid identifier: ", 0
 sc_err_rt_usage: byte "usage: sapphire scaffold routine <name> [--in <0..6>] [--out <0..2>] [--save <0..5>] [--locals \"...\"] [--hydro \"...\"] [--json]\n", 0
 sc_err_rt_in:    byte "sapphire scaffold routine: --in must be 0..6\n", 0
+sc_err_i386: byte "sapphire scaffold: portable routines require register arguments; write explicit i386 stack accesses and a stack_args contract instead\n", 0
 sc_err_win64_in: byte "sapphire scaffold routine: --in > 4 is unavailable on win64_x64 (pass a descriptor struct pointer)\n", 0
 sc_err_rt_out:   byte "sapphire scaffold routine: --out must be 0..2\n", 0
 sc_err_rt_save:  byte "sapphire scaffold routine: --save must be 0..5 (abi.s5 is pin-reserved)\n", 0

@@ -248,7 +248,7 @@ sapphire build [-t|--target <TARGET>] [-G|--gpu <GPU>] [-e|--emit bin|obj] \
              [-m|--map <FILE>] [-l|--list <FILE>] [-d|--deps <FILE>] \
              [-r|--remap-path <OLD=NEW>]... <input.asm>
 
-# Export a selective 6-ABI C-ABI object (.o/.obj) with optional C99 header / Windows .def / .drectve exports
+# Export a selective C-ABI object (.o/.obj) with optional C99 header / Windows .def / .drectve exports
 sapphire export [-t|--target <TARGET>] [-o|--output <FILE>] [--prefix <PFX>] \
               [--freestanding] [--allow-non-c-abi] [-p|--prune|-P|--no-prune] \
               [--dllexport] [--header <OUT.h>] [--def <OUT.def>] [--emit-asm <OUT.asm>] \
@@ -286,7 +286,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
          [-l|--list <FILE>] [-x|--script <FILE>] [-e|--command <CMD>] [-h|--help]
 ```
 
-- **Canonical `--target` values:** `x86` (default), `aarch64`, `sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`.
+- **Canonical `--target` values:** `x86` (default), `aarch64`, and the profiles reported by `sapphire inspect abi`. See [32-bit C libraries](docs/abi-profiles.md#32-bit-x86-c-libraries) for `win32_x86` DLLs and `sysv_x86` shared objects.
 - **Canonical `--gpu` values:** `adreno_a7xx`, `amd_rdna2`, `amd_rdna3`, `spirv10`, `shader_ir`.
 - **Automatic `std/` & `sapphire.toml` resolution:** `import "std/..."` resolves automatically relative to the `sapphire` executable (overrideable via `-S`/`--std <DIR>`), eliminating `-I .` boilerplate. The project root is discovered from the nearest `sapphire.toml` walking upward from the invocation directory (or the invocation directory itself), and `sapphire.toml` supports `[packages]` entries (`name = "relative/path"`).
 
@@ -296,7 +296,7 @@ defogger [-g|--defogger <FILE>] [-d|--source-dir <DIR>] [-m|--map <FILE>] \
 
 | Path | What lives here |
 | --- | --- |
-| [`src/`](src/) | Self-hosted portable-assembly toolchain (`./sapphire`) — assembler, disassembler, ELF64 writer, GPU shader compiler, and `advise` engine |
+| [`src/`](src/) | Self-hosted portable-assembly toolchain (`./sapphire`) — assembler, disassembler, ELF32/ELF64, COFF and Mach-O object writers, GPU shader compiler, and `advise` engine |
 | [`bootstrap/`](bootstrap/) | Checked-in Stage-0 Sapphire binaries for Linux x86-64, Linux AArch64 and macOS Apple Silicon, with SHA-256 checksums |
 | [`tools/hydro/`](tools/hydro/) | Pure-assembly Hydro compiler (`./hydro`, [`tools/hydro/README.md`](tools/hydro/README.md)) |
 | [`tools/defogger/`](tools/defogger/) | Pure-assembly CPU/GPU debugger, tracer & time-travel replay tool (`./defogger`, [`tools/defogger/README.md`](tools/defogger/README.md)) |

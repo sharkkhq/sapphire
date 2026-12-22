@@ -22,6 +22,7 @@ ST_GC_KEPT     = 216
 ST_GC_PRUNED   = 224
 ST_GC_STMTS_RM = 232
 ST_DEFOGGER_PATH = 240
+ST_ABI         = 136
 ST_SIZE        = 248
 
 // Compact RegRec (176 bytes)

@@ -2401,6 +2401,8 @@ add_sym:
 			mem64[t0 + sapphire.SM_PARENT] = parent
 			mem64[t0 + sapphire.SM_FILE] = file
 			mem64[t0 + sapphire.SM_LINE] = line
+			t1 = 0
+			mem64[t0 + sapphire.SM_STDCALL] = t1
 			t1 = mem64[state + sapphire.ST_ACT_REG]
 			mem64[t0 + sapphire.SM_REG_IDX] = t1
 			t1 = mem64[state + sapphire.ST_PARSE_ORD]
@@ -8050,6 +8052,19 @@ parse_file_tokens:
 			addr.near @a1, _kw_dll_imp
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
+				// Win32 imports require a linker. Check the same relocations and
+				// IAT symbols as object output, even in a standalone check.
+				t0 = mem64[state + sapphire.ST_COLLECT_ADV]
+				if t0 ~= 0 then
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN32_X86 then
+						t0 = mem64[state + sapphire.ST_OUT_FMT]
+						if t0 == sapphire.FMT_RAW then
+							t0 = sapphire.FMT_ELF64_OBJ
+							mem64[state + sapphire.ST_OUT_FMT] = t0
+						end
+					end
+				end
 				t0 = mem64[s_ctx + PC_CUR_REG]
 				if t0 >=s 0 then
 					a0 = mem64[s_ctx + PC_FILE]
@@ -8954,11 +8969,11 @@ _m_res_region:  byte "'reserve' requires an address or nobits region", 0
 _m_reg_conf:    byte "conflicting attributes when reopening region", 0
 _m_emit_addr:   byte "address region is non-emitting; reference its labels directly", 0
 _m_alias_syn:   byte "malformed 'alias' directive (expected: alias <name> = [<mod>.]<target>)", 0
-_m_org_obj:     byte "'org' is not allowed in '--format elf64-obj' output", 0
+_m_org_obj:     byte "'org' is not allowed in relocatable object output", 0
 _m_in_nobits:   byte "initialized data or instructions are not allowed inside a 'nobits' region", 0
 _m_nobits_fill: byte "non-zero fill byte is not allowed inside a 'nobits' region", 0
 _m_exp_syn:     byte "malformed 'export' or 'extern' directive", 0
-_m_obj_only:    byte "'export'/'extern' requires '--format elf64-obj'", 0
+_m_obj_only:    byte "'export'/'extern' requires '--emit obj'", 0
 _m_ext_conf:    byte "conflicting 'extern' declaration", 0
 _m_cond_eif:    byte "elseif_arch/elseif_const without matching open conditional", 0
 _m_cond_else:   byte "else without matching open conditional", 0

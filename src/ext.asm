@@ -16405,33 +16405,9 @@ eval_native_arm_mask:
 					r0 = 0
 					goto .done
 				end
-				if r0 <=s 6 then
-					t1 = r0
-					match t1
-						when sapphire.ABI_SYSV_X64 then
-							t1 = 1 << sapphire.ABI_SYSV_X64
-						when sapphire.ABI_WIN64_X64 then
-							t1 = 1 << sapphire.ABI_WIN64_X64
-						when sapphire.ABI_AAPCS64 then
-							t1 = 1 << sapphire.ABI_AAPCS64
-						when sapphire.ABI_WIN64_A64 then
-							t1 = 1 << sapphire.ABI_WIN64_A64
-						when sapphire.ABI_DARWIN_A64 then
-							t1 = 1 << sapphire.ABI_DARWIN_A64
-						when sapphire.ABI_DARWIN_X64 then
-							t1 = 1 << sapphire.ABI_DARWIN_X64
-						else
-							t1 = 0
-					end
-					a1 = t1
-					invoke active_port_mask
-					r0 &= a1
-					goto .done
-				end
-				t0 = r0
-				t0 -= 10
-				addr.near @a1, .enam_fam
-				a1:32 = mem8[a1 + t0]
+				a0 := r0
+				invoke sapphire.abi_mask
+				a1 = r0
 				invoke active_port_mask
 				r0 &= a1
 				goto .done
@@ -16450,8 +16426,6 @@ eval_native_arm_mask:
 		end
 		ret
 	end
-.enam_fam:
-	byte (1<<1)|(1<<3), (1<<2)|(1<<4), (1<<5)|(1<<6), (1<<1)|(1<<3)|(1<<5)|(1<<6), (1<<2)|(1<<4)
 	align 4
 
 // dry_run_native_line(a0=ctx, a1=target_abi, a2=line)

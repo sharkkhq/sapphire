@@ -8489,12 +8489,13 @@ refine_opt_reg_liveness:
 			else
 				t1 = advise.XREG_ALL
 				mem64[stack + frame.all_r] = t1
-				t0 = mem64[state + sapphire.ST_ABI]
-				if t0 == sapphire.ABI_WIN64_X64 then
-					movi @t1, 0xF0F8                // rbx, rsp, rbp, rsi, rdi, r12..r15
-				else
-					movi @t1, 0xF038                // rbx, rsp, rbp, r12..r15
+				a0 = mem64[state + sapphire.ST_ABI]
+				if a0 == 0 then
+					a0 = sapphire.ABI_SYSV_X64
 				end
+				invoke sapphire.abi_profile
+				t1 = mem64[r0 + sapphire.AP_SAVED_GP]
+				t1 |= 16                            // include the stack pointer
 				mem64[stack + frame.base_ret] = t1
 				t1 = 16                             // bit 4 = rsp
 				mem64[stack + frame.sp_bit] = t1
@@ -8511,8 +8512,8 @@ refine_opt_reg_liveness:
 					t0 += core_abi.PIN_REGS
 					idx = 0
 					while idx <s a0 do
-						u1 = idx
-						u1 <<= 6                    // idx * PIN_SIZE (64)
+						u1 = core_abi.PIN_SIZE
+						u1 *= idx
 						u1 += a1
 						u1 = mem64[u1 + t0]
 						if u1 >=s 0 then
@@ -9038,15 +9039,14 @@ opt_x64_lowreg_pass:
 				goto .done
 			end
 
-			// Determine ABI-safe volatile low GP reg mask:
-			//   win64_x64 / raw: rax(0), rcx(1), rdx(2) = 0x07 (rsi/rdi are callee-saved on Win64!)
-			//   sysv_x64 / darwin_x64: + rsi(6), rdi(7) = 0xC7
-			t0 = mem64[state + sapphire.ST_ABI]
-			t1 = 0x07
-			if t0 == sapphire.ABI_SYSV_X64 then
-				t1 = 0xC7
-			elseif t0 == sapphire.ABI_DARWIN_X64 then
-				t1 = 0xC7
+			// Only the low eight encodings are candidates for this pass.
+			a0 = mem64[state + sapphire.ST_ABI]
+			if a0 == 0 then
+				t1 = 7
+			else
+				invoke sapphire.abi_profile
+				t1 = mem64[r0 + sapphire.AP_VOLATILE_GP]
+				t1 &= 255
 			end
 			mem64[stack + frame.abi_vol] = t1
 

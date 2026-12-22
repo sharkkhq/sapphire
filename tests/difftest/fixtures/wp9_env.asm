@@ -91,14 +91,6 @@ STMT_ALIGN    = 1
 STMT_ANCHOR   = 2
 STMT_EMIT_REG = 8
 
-contract lookup_abi_tag
-    inputs    abi.arg0
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
-    stack_max 64
-    stack_net 0
-end
-
 contract lookup_gpu_tag
     inputs    abi.arg0
     outputs   abi.ret0
@@ -106,51 +98,6 @@ contract lookup_gpu_tag
     stack_max 64
     stack_net 0
 end
-
-align 4
-lookup_abi_tag:
-    do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-        let name @ abi.s0, tbl @ abi.s1
-        frame save abi.lr, abi.s0, abi.s1, align 16
-            name = a0
-            addr.near @tbl, .abi_tbl
-        .lp:
-            a1 = mem64[tbl]
-            if a1 == 0 then
-                r0 = -1
-                goto .ret
-            end
-            a0 = name
-            invoke sys.strcaseeq
-            if r0 ~= 0 then
-                r0 = mem64[tbl + 8]
-                goto .ret
-            end
-            tbl += 16
-            goto .lp
-        .ret:
-        end
-        ret
-    end
-.ab_none:   byte "none", 0
-.ab_sx64:   byte "sysv_x64", 0
-.ab_wx64:   byte "win64_x64", 0
-.ab_a64:    byte "aapcs64", 0
-.ab_wa64:   byte "win64_a64", 0
-.ab_da64:   byte "darwin_a64", 0
-.ab_dx64:   byte "darwin_x64", 0
-.ab_sysv:   byte "sysv", 0
-.ab_win64:  byte "win64", 0
-.ab_darwin: byte "darwin", 0
-.ab_lp64:   byte "lp64", 0
-.ab_llp64:  byte "llp64", 0
-align 8
-.abi_tbl:
-    qword .ab_none, 0, .ab_sx64, 1, .ab_wx64, 2, .ab_a64, 3
-    qword .ab_wa64, 4, .ab_da64, 5, .ab_dx64, 6
-    qword .ab_sysv, 10, .ab_win64, 11, .ab_darwin, 12, .ab_lp64, 13, .ab_llp64, 14
-    qword 0, 0
 
 align 4
 lookup_gpu_tag:

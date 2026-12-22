@@ -12,8 +12,7 @@ TMP="$(mktemp -d "$TMP_BASE/ky_wp16_x86_enc.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 python3 "$ROOT/tests/difftest/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" >/dev/null
 
-# 1. Cross-ABI strict contract verification for all 29 routines in src/x86_enc.asm
-#    (19 contracted directly in src/x86_enc.asm + 10 deferred contracts verified against contracted stubs)
+# 1. Cross-ABI strict contract verification for all 32 routines in src/x86_enc.asm
 cat > "$TMP/wp16_contracts.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
 import "tests/difftest/fixtures/wp18b_sapphire_env.asm" as sapphire
@@ -30,13 +29,13 @@ cat src/x86_enc.asm >> "$TMP/wp16_contracts.asm"
 for abi in sysv_x64 aapcs64; do
     out="$("$KY" check --target "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/wp16_contracts.asm" 2>&1 || true)"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] wp16_contracts\.' || true)"
-    if [ "$cnt" -ne 31 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
-        echo "FAIL: WP16 strict contracts on $abi (got $cnt/31):"
+    if [ "$cnt" -ne 32 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: WP16 strict contracts on $abi (got $cnt/32):"
         printf '%s\n' "$out" | grep -v '^\[PROVEN' || printf '%s\n' "$out" | tail -n 40
         exit 1
     fi
 done
-echo "  PASS: WP16 strict contracts: 31/31 x86_enc routines PROVEN (0 findings) on both sysv_x64 and aapcs64"
+echo "  PASS: WP16 strict contracts: 32/32 x86_enc routines PROVEN (0 findings) on both sysv_x64 and aapcs64"
 
 # 2. Cross-host encoder identity: portable sysv_x64 NATIVE vs portable aapcs64 EMULATED vs ref x86_enc_a64.asm
 #    Reads x86 assembly lines from stdin (with optional "bits 16/32/64" directives),

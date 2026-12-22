@@ -170,14 +170,15 @@ CFGF_EXP_GPU          = 1048576
 CFGF_EXP_EMIT         = 2097152
 CFGF_EXP_PROFILE      = 4194304
 
-// Parsed CLI configuration (312 bytes)
+// Every concrete profile plus the two raw architecture targets.
+TARGET_COUNT = sapphire.ABI_COUNT + 2
 struct CliCfg
 	in_path:       u64
 	out_path:      u64
 	bits_explicit: u64
 	verb:          u64
 	ntargets:      u64
-	targets:       u64[8]
+	targets:       u64[TARGET_COUNT]
 	flags:         u64
 	key_path:      u64
 	trust_str:     u64
@@ -205,7 +206,7 @@ struct CliCfg
 	opt_def:       u64
 	opt_emit_asm:  u64
 end
-assert CliCfg.SIZE == 312
+assert CliCfg.SIZE == 248 + TARGET_COUNT * 8
 
 CFG_IN          = CliCfg.in_path
 CFG_OUT         = CliCfg.out_path
@@ -274,7 +275,7 @@ contract parse_target_first
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 160
+	stack_max 192
 	stack_net 0
 end
 contract ends_with_asm
@@ -333,7 +334,7 @@ contract parse_target
 	inputs    abi.arg0, state
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, flags
-	stack_max 64
+	stack_max 112
 	stack_net 0
 end
 
@@ -1172,34 +1173,54 @@ parse_target:
 		let s_in @ abi.s0, tbl @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			s_in = a0
-			addr.near @tbl, target_tbl
-			repeat
-				a1 = mem64[tbl]
-				if a1 == 0 then
-					res = 0
-					break
-				end
-				addr.near @a2, target_tbl
-				a1 += a2
-				a0 = s_in
-				invoke sys.streq
-				if res ~= 0 then
-					t0 = mem64[tbl + 8]
-					mem64[state + sapphire.ST_ARCH] = t0
-					t0 = mem64[tbl + 16]
-					mem64[state + sapphire.ST_ABI] = t0
-					addr.near @a2, target_tbl
-					t0 = mem64[tbl + 24]
-					if t0 ~= 0 then
-						t0 += a2
-					end
-					mem64[state + sapphire.ST_ABI_NAME] = t0
-					res = mem64[tbl]
-					res += a2
-					break
-				end
-				tbl += 32
-			until tbl == 0
+			addr.near @tbl, str_tgt_x86
+			a1 = tbl
+			invoke sys.streq
+			if res ~= 0 then
+				t0 = sapphire.ARCH_X86
+				goto .raw
+			end
+			addr.near @tbl, str_tgt_aarch64
+			a0 = s_in
+			a1 = tbl
+			invoke sys.streq
+			if res ~= 0 then
+				t0 = sapphire.ARCH_AARCH64
+				.raw:
+				mem64[state + sapphire.ST_ARCH] = t0
+				t0 = 0
+				mem64[state + sapphire.ST_ABI] = t0
+				mem64[state + sapphire.ST_ABI_NAME] = t0
+				res = tbl
+				goto .done
+			end
+			a0 = s_in
+			invoke sapphire.lookup_abi_tag
+			if res >u sapphire.ABI_COUNT then
+				res = 0
+			end
+			if res == 0 then
+				goto .done
+			end
+			tbl = res
+			a0 := res
+			invoke sapphire.abi_profile
+			a1 = mem64[res + sapphire.AP_NAME]
+			a1 += res
+			a0 = s_in
+			invoke sys.streq
+			if res == 0 then
+				goto .done
+			end
+			a0 = tbl
+			invoke sapphire.abi_profile
+			t0 = mem64[res + sapphire.AP_ARCH]
+			mem64[state + sapphire.ST_ARCH] = t0
+			mem64[state + sapphire.ST_ABI] = tbl
+			t0 = mem64[res + sapphire.AP_NAME]
+			res += t0
+			mem64[state + sapphire.ST_ABI_NAME] = res
+			.done:
 		end
 		ret
 	end
@@ -1237,7 +1258,7 @@ parse_target_list:
 				r0 = 0
 				goto .ptl_ret
 			end
-			if cnt >=s 8 then
+			if cnt >=s TARGET_COUNT then
 				r0 = 0
 				goto .ptl_ret
 			end
@@ -2524,7 +2545,13 @@ parse_verb_args:
 			end
 			if vbit == VERB_DISASM then
 				t0 = mem64[cfg + CFG_BITS_EXP]
-				if t0 ~= 0 then
+				if t0 == 0 then
+					a0 = mem64[state + sapphire.ST_ABI]
+					invoke sapphire.abi_profile
+					t0 = mem64[r0 + sapphire.AP_WORD]
+					t0 <<= 3
+					mem64[state + sapphire.ST_DIS_BITS] = t0
+				else
 					t1 = mem64[state + sapphire.ST_ARCH]
 					if t1 == sapphire.ARCH_AARCH64 then
 						a0 = 2
@@ -2691,12 +2718,6 @@ str_opt_max:        byte "max", 0
 
 str_tgt_x86:        byte "x86", 0
 str_tgt_aarch64:    byte "aarch64", 0
-str_tgt_sysv_x64:   byte "sysv_x64", 0
-str_tgt_win64_x64:  byte "win64_x64", 0
-str_tgt_darwin_x64: byte "darwin_x64", 0
-str_tgt_aapcs64:    byte "aapcs64", 0
-str_tgt_win64_a64:  byte "win64_a64", 0
-str_tgt_darwin_a64: byte "darwin_a64", 0
 
 str_gpu_a7xx:   byte "adreno_a7xx", 0
 str_gpu_rdna2:  byte "amd_rdna2", 0
@@ -2739,7 +2760,7 @@ msg_usage:
 	byte "  serve [--mcp]               Warm JSON-RPC 2.0 / MCP stdio server\n"
 	byte "  version [--toml|--json]     Print toolchain & stdlib version\n\n"
 	byte "Common options:\n"
-	byte "  -t, --target <ABI[,...]>    sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
+	byte "  -t, --target <ABI[,...]>    List targets with 'sapphire inspect abi'\n"
 	byte "  -o, --output <FILE>         Output path (build)\n"
 	byte "      --debug                 Auto-emit <out>.defogger provenance sidecar (build)\n"
 	byte "      --opt <none|safe|max>   CFG-proven peephole & uArch optimizer (build)\n"
@@ -2780,7 +2801,7 @@ msg_usage_all:
 	byte "  sapphire serve [--mcp]\n"
 	byte "\nCommon options:\n"
 	byte "  -h, --help                  Show this help and exit\n"
-	byte "  -t, --target <TARGET>       x86|aarch64|sysv_x64|win64_x64|darwin_x64|aapcs64|win64_a64|darwin_a64\n"
+	byte "  -t, --target <TARGET>       x86, aarch64 or a profile from 'sapphire inspect abi'\n"
 	byte "\nAssembly options (build, check, advise, expand):\n"
 	byte "  -G, --gpu <GPU>             adreno_a7xx|amd_rdna2|amd_rdna3|spirv10|shader_ir|apple_msl|dxil|intel_gen9|intel_gen12|intel_xe|intel_xe2|nvidia_sm80|nvidia_sm50|nvidia_sm35|nvidia_sm30|cpu|cpu_x64_sse2|cpu_x64_avx2|cpu_a64_neon\n"
 	byte "  -e, --emit <bin|obj>        Output format (default: bin)\n"
@@ -2829,13 +2850,13 @@ msg_usage_all:
 	byte "\nDisassemble options:\n"
 	byte "  -o, --output <FILE>         Output file (default: stdout)\n"
 	byte "  -f, --format <listing|asm>  Output format (default: listing)\n"
-	byte "  -b, --bits <16|32|64>       x86 bitness (default: 64; x86 targets only)\n"
+	byte "  -b, --bits <16|32|64>       x86 bitness (default: target mode)\n"
 	byte "  -O, --org <ADDR>            Base origin address (default: 0)\n", 0
 
 msg_missing_in: byte "error: missing input file\n", 0
 msg_extra_pos:  byte "error: unexpected extra positional argument\n", 0
 msg_bad_opt:    byte "error: invalid option or missing option argument\n", 0
-msg_bad_target: byte "error: unknown target (expected x86, aarch64, sysv_x64, win64_x64, darwin_x64, aapcs64, win64_a64, or darwin_a64)\n", 0
+msg_bad_target: byte "error: unknown target (use x86, aarch64, or an ABI from 'sapphire inspect abi')\n", 0
 msg_bad_gpu:    byte "error: unknown GPU target (expected adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir, apple_msl, dxil, intel_gen9, intel_gen12, intel_xe, intel_xe2, nvidia_sm80, nvidia_sm50, nvidia_sm35, nvidia_sm30, cpu, cpu_x64_sse2, cpu_x64_avx2, or cpu_a64_neon)\n", 0
 msg_bad_emit:   byte "error: invalid emit format (expected 'bin', 'obj', 'exe', or 'exe-lib')\n", 0
 msg_bad_opt_lvl: byte "error: invalid --opt level (expected 'none', 'safe', or 'max')\n", 0
@@ -2874,17 +2895,6 @@ verb_tbl:
 	qword str_v_h - verb_tbl,       VERB_HELP
 	qword str_v_help - verb_tbl,    VERB_HELP
 	qword 0, 0
-
-target_tbl:
-	qword str_tgt_x86 - target_tbl,        sapphire.ARCH_X86,     sapphire.ABI_NONE,       0
-	qword str_tgt_aarch64 - target_tbl,    sapphire.ARCH_AARCH64, sapphire.ABI_NONE,       0
-	qword str_tgt_sysv_x64 - target_tbl,   sapphire.ARCH_X86,     sapphire.ABI_SYSV_X64,   str_tgt_sysv_x64 - target_tbl
-	qword str_tgt_win64_x64 - target_tbl,  sapphire.ARCH_X86,     sapphire.ABI_WIN64_X64,  str_tgt_win64_x64 - target_tbl
-	qword str_tgt_darwin_x64 - target_tbl, sapphire.ARCH_X86,     sapphire.ABI_DARWIN_X64, str_tgt_darwin_x64 - target_tbl
-	qword str_tgt_aapcs64 - target_tbl,    sapphire.ARCH_AARCH64, sapphire.ABI_AAPCS64,    str_tgt_aapcs64 - target_tbl
-	qword str_tgt_win64_a64 - target_tbl,  sapphire.ARCH_AARCH64, sapphire.ABI_WIN64_A64,  str_tgt_win64_a64 - target_tbl
-	qword str_tgt_darwin_a64 - target_tbl, sapphire.ARCH_AARCH64, sapphire.ABI_DARWIN_A64, str_tgt_darwin_a64 - target_tbl
-	qword 0, 0, 0, 0
 
 gpu_tbl:
 	qword str_gpu_a7xx - gpu_tbl,  sapphire.GPU_ADRENO_A7XX

@@ -678,20 +678,8 @@ eval_abi_cond:
     cmp x0, 0
     b.lt .eac_bad
     ldr x22, [x28, sapphire.ST_ABI]
-    cmp x0, 6
-    b.le .eac_exact
-    // Family bitmasks indexed by (tag - 10): 10=sysv(1,3), 11=win64(2,4), 12=darwin(5,6), 13=lp64(1,3,5,6), 14=llp64(2,4)
-    sub x0, x0, 10
-    adr x1, .eac_fam_masks
-    ldrb w2, [x1, x0]
-    mov w3, 1
-    lsl w3, w3, w22
-    tst w2, w3
-    cset x0, ne
-    b .eac_ret
-.eac_exact:
-    cmp x22, x0
-    cset x0, eq
+    mov x1, x22
+    bl sapphire.abi_matches
     b .eac_ret
 .eac_bad:
     mov x0, x19

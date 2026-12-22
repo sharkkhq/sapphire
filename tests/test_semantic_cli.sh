@@ -263,18 +263,73 @@ PY
 ok
 
 echo "=== 8. sapphire query (abi, ident, symbol, state, scope) ==="
-# 8a. query abi (all 6 default + multi-target JSON)
+# 8a. query abi (all 8 default + multi-target JSON + text)
 J_ABI="$("$KY" query abi --json)"
 python3 - "$J_ABI" <<'PY'
 import json, sys
 d = json.loads(sys.argv[1])
 by_abi = {a["abi"]: a for a in d["abis"]}
-assert len(by_abi) == 6, by_abi.keys()
-assert by_abi["win64_x64"]["max_gp_args"] == 4 and by_abi["win64_x64"]["shadow_space"] == 32, by_abi["win64_x64"]
-assert "arg4" not in by_abi["win64_x64"]["roles"] and by_abi["win64_x64"]["roles"]["arg0"] == "rcx", by_abi["win64_x64"]
-assert by_abi["aapcs64"]["roles"]["arg0"] == "x0" and by_abi["aapcs64"]["roles"]["ret0"] == "x0", by_abi["aapcs64"]
-assert by_abi["sysv_x64"]["red_zone"] == 128 and "x18" in by_abi["darwin_a64"]["reserved"], by_abi
+expected = ["sysv_x64", "win64_x64", "aapcs64", "win64_a64", "darwin_a64", "darwin_x64", "win32_x86", "sysv_x86"]
+assert list(by_abi) == expected, list(by_abi)
+# x86-64 profiles
+s = by_abi["sysv_x64"]
+assert (s["arch"], s["object_format"], s["pointer_size"], s["long_size"], s["stack_align"]) == ("x86_64", "elf", 8, 8, 16), s
+assert (s["max_gp_args"], s["fp_args"], s["red_zone"], s["shadow_space"]) == (6, 8, 128, 0), s
+assert (s["volatile_gp"], s["saved_gp"]) == (0x0FC7, 0xF028), s
+assert s["roles"]["arg0"] == "rdi" and s["roles"]["arg2"] == "rdx" and s["roles"]["ret1"] == "rdx", s
+assert s["overlaps"] == "arg2==ret1 (rdx)", s
+w = by_abi["win64_x64"]
+assert (w["arch"], w["object_format"], w["pointer_size"], w["long_size"], w["stack_align"]) == ("x86_64", "coff", 8, 4, 16), w
+assert (w["max_gp_args"], w["fp_args"], w["red_zone"], w["shadow_space"]) == (4, 4, 0, 32), w
+assert (w["volatile_gp"], w["saved_gp"]) == (0x0F07, 0xF0E8), w
+assert w["roles"]["arg0"] == "rcx" and w["roles"]["arg1"] == "rdx" and w["roles"]["ret1"] == "rdx", w
+assert "arg4" not in w["roles"], w
+assert w["overlaps"] == "arg1==ret1 (rdx)", w
+dx = by_abi["darwin_x64"]
+assert (dx["arch"], dx["object_format"], dx["red_zone"]) == ("x86_64", "macho", 128), dx
+assert dx["overlaps"] == "arg2==ret1 (rdx)", dx
+# AArch64 profiles
+a = by_abi["aapcs64"]
+assert (a["arch"], a["object_format"], a["pointer_size"], a["long_size"], a["stack_align"]) == ("aarch64", "elf", 8, 8, 16), a
+assert (a["max_gp_args"], a["fp_args"], a["red_zone"], a["shadow_space"]) == (8, 8, 0, 0), a
+assert a["roles"]["arg0"] == "x0" and a["roles"]["ret0"] == "x0", a
+assert a["roles"]["arg1"] == "x1" and a["roles"]["ret1"] == "x1", a
+assert a["overlaps"] == "arg0==ret0 (x0), arg1==ret1 (x1)", a
+assert "x18" not in a["reserved"], a
+da = by_abi["darwin_a64"]
+assert (da["arch"], da["object_format"], da["red_zone"]) == ("aarch64", "macho", 128), da
+assert "x18" in da["reserved"], da
+assert da["overlaps"] == "arg0==ret0 (x0), arg1==ret1 (x1)", da
+wa = by_abi["win64_a64"]
+assert (wa["arch"], wa["object_format"], wa["long_size"], wa["red_zone"]) == ("aarch64", "coff", 4, 0), wa
+assert "x18" in wa["reserved"], wa
+# x86-32 profiles
+for name, obj, align in [("win32_x86", "coff", 4), ("sysv_x86", "elf", 16)]:
+    x = by_abi[name]
+    assert (x["arch"], x["object_format"], x["pointer_size"], x["long_size"], x["stack_align"]) == ("x86_32", obj, 4, 4, align), x
+    assert (x["max_gp_args"], x["fp_args"], x["red_zone"], x["shadow_space"]) == (0, 0, 0, 0), x
+    assert (x["volatile_gp"], x["saved_gp"]) == (0x07, 0xE8), x
+    assert x["roles"]["ret0"] == "eax" and x["roles"]["ret1"] == "edx", x
+    assert x["roles"]["t0"] == "ecx", x
+    assert x["roles"]["s0"] == "ebx" and x["roles"]["s1"] == "ebp" and x["roles"]["s2"] == "edi" and x["roles"]["s3"] == "esi", x
+    assert "arg0" not in x["roles"] and "arg4" not in x["roles"] and "s5" not in x["roles"], x
+    assert x["overlaps"] == "none", x
+    assert x["reserved"] == "none", x
 PY
+ok
+
+J_ABI32="$("$KY" query abi --target win32_x86,sysv_x86 --json)"
+python3 - "$J_ABI32" <<'PY'
+import json, sys
+d = json.loads(sys.argv[1])
+by_abi = {a["abi"]: a for a in d["abis"]}
+assert list(by_abi) == ["win32_x86", "sysv_x86"], by_abi
+assert by_abi["win32_x86"]["arch"] == "x86_32" and by_abi["sysv_x86"]["stack_align"] == 16, by_abi
+PY
+ok
+ABI_TXT="$("$KY" query abi --target win32_x86)"
+printf '%s\n' "$ABI_TXT" | grep -qF 'win32_x86 (arch=x86_32, object_format=coff, pointer_size=4, long_size=4, stack_align=4, max_gp_args=0, fp_args=0, red_zone=0, shadow_space=0' || fail "query abi text missing i386 profile fields: $ABI_TXT"
+printf '%s\n' "$ABI_TXT" | grep -qF 'ret0=eax' || fail "query abi text missing i386 role: $ABI_TXT"
 ok
 
 # 8b. query ident (legal vs arch_register, directive, mnemonic; exit code 0 vs 1)
@@ -326,10 +381,11 @@ assert any(c["reg"] == "x1" and c["callee"] == "clobberer" and c["line"] == 27 f
 PY
 ok
 
-# 8e. query scope (abi. with win64_x64 + --pin-safe, Struct., imported mod., bare)
+# 8e. query scope (abi. with win64_x64/win32_x86 + --pin-safe, Struct., imported mod., bare)
 J_SC1="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix abi. --target win64_x64 --pin-safe --json)"
 J_SC2="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix HashMap. --check-unemitted --json)"
-python3 - "$J_SC1" "$J_SC2" <<'PY'
+J_SC3="$("$KY" query scope "$ROOT/std/ds/hashmap.asm" 100 --prefix abi. --target win32_x86 --json)"
+python3 - "$J_SC1" "$J_SC2" "$J_SC3" <<'PY'
 import json, sys
 d1 = json.loads(sys.argv[1])
 names1 = {x["name"] for x in d1["items"]}
@@ -337,6 +393,11 @@ assert "arg0" in names1 and "arg3" in names1 and "arg4" not in names1 and "s5" n
 d2 = json.loads(sys.argv[2])
 vals2 = {x["name"]: x["value"] for x in d2["items"]}
 assert vals2["HashMap.SIZE"] == 32 and vals2["HashMap.len"] == 16, vals2
+d3 = json.loads(sys.argv[3])
+roles3 = {x["name"]: x["reg"] for x in d3["items"]}
+assert roles3["ret0"] == "eax" and roles3["ret1"] == "edx" and roles3["t0"] == "ecx", roles3
+assert roles3["s0"] == "ebx" and roles3["s1"] == "ebp" and roles3["s2"] == "edi" and roles3["s3"] == "esi", roles3
+assert "arg0" not in roles3 and "s5" not in roles3, roles3
 PY
 ok
 

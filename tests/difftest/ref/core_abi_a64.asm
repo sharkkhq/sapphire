@@ -1646,7 +1646,7 @@ align 4
 abi_canon_name:
     cmp x0, 1
     b.lt .acn_none
-    cmp x0, 6
+    cmp x0, 8
     b.gt .acn_none
     sub x1, x0, 1
     adr x2, .acn_tbl
@@ -1662,9 +1662,11 @@ abi_canon_name:
 .acn_s_4:    byte "win64_a64", 0
 .acn_s_5:    byte "darwin_a64", 0
 .acn_s_6:    byte "darwin_x64", 0
+.acn_s_7:    byte "win32_x86", 0
+.acn_s_8:    byte "sysv_x86", 0
 align 8
 .acn_tbl:
-    qword .acn_s_1, .acn_s_2, .acn_s_3, .acn_s_4, .acn_s_5, .acn_s_6
+    qword .acn_s_1, .acn_s_2, .acn_s_3, .acn_s_4, .acn_s_5, .acn_s_6, .acn_s_7, .acn_s_8
 
 align 4
 // abi_phys_reg_name(x0=abi, x1=reg_num) -> x0=cstr

@@ -18,9 +18,28 @@ contract _abi_num_from_name
 	stack_net 0
 end
 
+contract _abi_gp_lim
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
 contract _emit_role_kv
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _emit_overlaps
+	inputs    abi.arg0, state
+	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+
+contract _emit_reserved
+	inputs    abi.arg0, state
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -94,25 +113,155 @@ align 4
 // _abi_num_from_name(arg0=cstr) -> ret0=ABI_* (0 if unknown)
 _abi_num_from_name:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
-		let name @ abi.s0, cur @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, align 16
-			name = a0
-			cur = 1
-			while cur <=u 6 do
-				a0 = cur
-				invoke core_abi.abi_canon_name
-				a1 := r0
-				a0 = name
-				invoke sys.streq
-				if r0 ~= 0 then
-					r0 = cur
-					goto .anfn_ret
-				end
-				cur += 1
+		let a0 @ abi.arg0, result @ abi.ret0
+		frame save abi.lr, align 16
+			invoke sapphire.lookup_abi_tag
+			if result >u sapphire.ABI_COUNT then
+				result = 0
 			end
-			r0 = 0
-			.anfn_ret:
+		end
+		ret
+	end
+
+align 4
+// _abi_gp_lim(arg0=abi_id) -> ret0=physical GP register count for mask formatting
+_abi_gp_lim:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let prof @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			invoke sapphire.abi_profile
+			prof = r0
+			t0 = mem64[prof + sapphire.AP_ARCH]
+			if t0 == sapphire.ARCH_X86 then
+				t1 = mem64[prof + sapphire.AP_WORD]
+				if t1 == 4 then
+					r0 = 8
+				else
+					r0 = 16
+				end
+			else
+				r0 = 31
+			end
+		end
+		ret
+	end
+
+align 4
+// _emit_overlaps(arg0=abi_id) — writes comma-separated argN==retM (reg) overlaps
+_emit_overlaps:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let abid @ abi.s0, i @ abi.s1, j @ abi.s2, any @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(va: u64, arg_p: u64, ret_p: u64), align 16
+			abid = a0
+			any = 0
+			i = 0
+			while i <u 8 do
+				addr.near @t0, q_role_tbl
+				t1 = i
+				t1 <<= 3
+				t1 += t0
+				t0 = mem64[t1]
+				t0 += t1
+				mem64[stack + frame.arg_p] = t0
+				a0 = abid
+				a1 = t0
+				invoke core_abi.abi_resolve_role_for
+				mem64[stack + frame.va] = a1
+				if r0 == 1 then
+					j = 0
+					while j <u 2 do
+						addr.near @t0, q_return_roles
+						t1 = j
+						t1 <<= 3
+						t1 += t0
+						t0 = mem64[t1]
+						t0 += t1
+						mem64[stack + frame.ret_p] = t0
+						a0 = abid
+						a1 = t0
+						invoke core_abi.abi_resolve_role_for
+						if r0 == 1 then
+							t0 = mem64[stack + frame.va]
+							if a1 == t0 then
+								if any ~= 0 then
+									addr.near @a0, q_s_comma
+									invoke sys.out_cstr
+								end
+								a0 = mem64[stack + frame.arg_p]
+								invoke sys.out_cstr
+								addr.near @a0, q_s_eqeq
+								invoke sys.out_cstr
+								a0 = mem64[stack + frame.ret_p]
+								invoke sys.out_cstr
+								addr.near @a0, q_s_sp_lp
+								invoke sys.out_cstr
+								a0 = abid
+								a1 = mem64[stack + frame.va]
+								invoke core_abi.abi_phys_reg_name
+								a0 := r0
+								invoke sys.out_cstr
+								a0 = ')'
+								invoke sys.out_push_byte
+								any = 1
+							end
+						end
+						j += 1
+					end
+				end
+				i += 1
+			end
+			if any == 0 then
+				addr.near @a0, q_s_none
+				invoke sys.out_cstr
+			end
+		end
+		ret
+	end
+
+align 4
+// _emit_reserved(arg0=abi_id) — writes pin-safe and OS-reserved physical registers
+_emit_reserved:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let abid @ abi.s0, any @ abi.s1, prof @ abi.s2, rnum @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			abid = a0
+			any = 0
+			a0 = abid
+			invoke sapphire.abi_profile
+			prof = r0
+			t0 = mem64[prof + sapphire.AP_ROLES]
+			t0 += prof
+			rnum = smem8[t0 + sapphire.AR_DEFAULT_PIN]
+			if rnum >=s 0 then
+				a0 = abid
+				a1 = rnum
+				invoke core_abi.abi_phys_reg_name
+				a0 := r0
+				invoke sys.out_cstr
+				addr.near @a0, q_s_res_pinsafe
+				invoke sys.out_cstr
+				any = 1
+			end
+			t0 = mem64[prof + sapphire.AP_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				t0 = mem64[prof + sapphire.AP_OBJECT]
+				if t0 ~= sapphire.OBJ_ELF then
+					if any ~= 0 then
+						addr.near @a0, q_s_comma
+						invoke sys.out_cstr
+					end
+					addr.near @a0, q_s_res_x18
+					invoke sys.out_cstr
+					any = 1
+				end
+			end
+			if any == 0 then
+				addr.near @a0, q_s_none
+				invoke sys.out_cstr
+			end
 		end
 		ret
 	end
@@ -170,9 +319,33 @@ _emit_one_abi:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
 		let abid @ abi.s0, is_j @ abi.s1, tbl @ abi.s2, any @ abi.s3, aname @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(prof: u64, arch_nm: u64, obj_nm: u64), align 16
 			abid = a0
 			is_j = a1
+			a0 = abid
+			invoke sapphire.abi_profile
+			mem64[stack + frame.prof] = r0
+			t0 = mem64[r0 + sapphire.AP_ARCH]
+			a2 = mem64[r0 + sapphire.AP_WORD]
+			if t0 == sapphire.ARCH_X86 then
+				if a2 == 4 then
+					addr.near @t0, q_s_x86_32
+				else
+					addr.near @t0, q_s_x86_64
+				end
+			else
+				addr.near @t0, q_s_aarch64
+			end
+			mem64[stack + frame.arch_nm] = t0
+			t0 = mem64[r0 + sapphire.AP_OBJECT]
+			if t0 == sapphire.OBJ_ELF then
+				addr.near @t0, q_s_obj_elf
+			elseif t0 == sapphire.OBJ_COFF then
+				addr.near @t0, q_s_obj_coff
+			else
+				addr.near @t0, q_s_obj_macho
+			end
+			mem64[stack + frame.obj_nm] = t0
 			a0 = abid
 			invoke core_abi.abi_canon_name
 			aname = r0
@@ -184,66 +357,73 @@ _emit_one_abi:
 				invoke sys.out_json_cstr
 				addr.near @a0, q_j_abi_arch
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_SYSV_X64 then
-					addr.near @a0, q_s_x86_64
-				elseif abid == sapphire.ABI_WIN64_X64 then
-					addr.near @a0, q_s_x86_64
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					addr.near @a0, q_s_x86_64
-				else
-					addr.near @a0, q_s_aarch64
-				end
+				a0 = mem64[stack + frame.arch_nm]
 				invoke sys.out_json_cstr
+				addr.near @a0, q_j_abi_obj
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.obj_nm]
+				invoke sys.out_json_cstr
+				addr.near @a0, q_j_abi_ptr
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_WORD]
+				invoke sys.out_dec
+				addr.near @a0, q_j_abi_long
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_LONG]
+				invoke sys.out_dec
+				addr.near @a0, q_j_abi_align
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_STACK_ALIGN]
+				invoke sys.out_dec
 				addr.near @a0, q_j_abi_args
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					a0 = 4
-				else
-					a0 = 6
-				end
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_INT_ARGS]
+				invoke sys.out_dec
+				addr.near @a0, q_j_abi_fp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_FP_ARGS]
 				invoke sys.out_dec
 				addr.near @a0, q_j_abi_rz
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_SYSV_X64 then
-					a0 = 128
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					a0 = 128
-				else
-					a0 = 0
-				end
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_RED_ZONE]
 				invoke sys.out_dec
 				addr.near @a0, q_j_abi_sh
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					a0 = 32
-				else
-					a0 = 0
-				end
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_SHADOW]
+				invoke sys.out_dec
+				addr.near @a0, q_j_abi_vgp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_VOLATILE_GP]
+				invoke sys.out_dec
+				addr.near @a0, q_j_abi_sgp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_SAVED_GP]
 				invoke sys.out_dec
 				addr.near @a0, q_j_abi_ov
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					addr.near @a0, q_s_ov_win64
-				elseif abid == sapphire.ABI_SYSV_X64 then
-					addr.near @a0, q_s_ov_sysv
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					addr.near @a0, q_s_ov_sysv
-				else
-					addr.near @a0, q_s_ov_a64
-				end
-				invoke sys.out_json_cstr
+				a0 = '"'
+				invoke sys.out_push_byte
+				a0 = abid
+				invoke _emit_overlaps
+				a0 = '"'
+				invoke sys.out_push_byte
 				addr.near @a0, q_j_abi_res
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_DARWIN_A64 then
-					addr.near @a0, q_s_res_a64_x18
-				elseif abid == sapphire.ABI_WIN64_A64 then
-					addr.near @a0, q_s_res_a64_x18
-				elseif abid == sapphire.ABI_AAPCS64 then
-					addr.near @a0, q_s_res_a64
-				else
-					addr.near @a0, q_s_res_x64
-				end
-				invoke sys.out_json_cstr
+				a0 = '"'
+				invoke sys.out_push_byte
+				a0 = abid
+				invoke _emit_reserved
+				a0 = '"'
+				invoke sys.out_push_byte
 				addr.near @a0, q_j_abi_roles
 				invoke sys.out_cstr
 				addr.near @tbl, q_role_tbl
@@ -280,54 +460,65 @@ _emit_one_abi:
 				invoke sys.out_cstr
 				addr.near @a0, q_t_abi_hdr
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					a0 = 4
-				else
-					a0 = 6
-				end
+				a0 = mem64[stack + frame.arch_nm]
+				invoke sys.out_cstr
+				addr.near @a0, q_t_abi_obj
+				invoke sys.out_cstr
+				a0 = mem64[stack + frame.obj_nm]
+				invoke sys.out_cstr
+				addr.near @a0, q_t_abi_ptr
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_WORD]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_long
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_LONG]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_align
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_STACK_ALIGN]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_gp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_INT_ARGS]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_fp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_FP_ARGS]
 				invoke sys.out_dec
 				addr.near @a0, q_t_abi_rz
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_SYSV_X64 then
-					a0 = 128
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					a0 = 128
-				else
-					a0 = 0
-				end
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_RED_ZONE]
 				invoke sys.out_dec
 				addr.near @a0, q_t_abi_sh
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					a0 = 32
-				else
-					a0 = 0
-				end
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_SHADOW]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_vgp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_VOLATILE_GP]
+				invoke sys.out_dec
+				addr.near @a0, q_t_abi_sgp
+				invoke sys.out_cstr
+				t0 = mem64[stack + frame.prof]
+				a0 = mem64[t0 + sapphire.AP_SAVED_GP]
 				invoke sys.out_dec
 				addr.near @a0, q_t_abi_ov
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_WIN64_X64 then
-					addr.near @a0, q_s_ov_win64
-				elseif abid == sapphire.ABI_SYSV_X64 then
-					addr.near @a0, q_s_ov_sysv
-				elseif abid == sapphire.ABI_DARWIN_X64 then
-					addr.near @a0, q_s_ov_sysv
-				else
-					addr.near @a0, q_s_ov_a64
-				end
-				invoke sys.out_cstr
+				a0 = abid
+				invoke _emit_overlaps
 				addr.near @a0, q_t_abi_res
 				invoke sys.out_cstr
-				if abid == sapphire.ABI_DARWIN_A64 then
-					addr.near @a0, q_s_res_a64_x18
-				elseif abid == sapphire.ABI_WIN64_A64 then
-					addr.near @a0, q_s_res_a64_x18
-				elseif abid == sapphire.ABI_AAPCS64 then
-					addr.near @a0, q_s_res_a64
-				else
-					addr.near @a0, q_s_res_x64
-				end
-				invoke sys.out_cstr
+				a0 = abid
+				invoke _emit_reserved
 				addr.near @a0, q_t_abi_roles
 				invoke sys.out_cstr
 				addr.near @tbl, q_role_tbl
@@ -383,9 +574,9 @@ _run_query_abi:
 
 			cnt = mem64[cfg + cli.CFG_NTARGETS]
 			if cnt == 0 then
-				// Default: all 6 canonical ABIs
+				// Default: every canonical ABI profile
 				idx = 1
-				while idx <=u 6 do
+				while idx <=u sapphire.ABI_COUNT do
 					if is_j ~= 0 then
 						if idx ~= 1 then
 							a0 = ','
@@ -622,15 +813,9 @@ _out_reg_mask:
 			mask = a0
 			abid = a1
 			any = 0
-			if abid == sapphire.ABI_SYSV_X64 then
-				lim = 16
-			elseif abid == sapphire.ABI_WIN64_X64 then
-				lim = 16
-			elseif abid == sapphire.ABI_DARWIN_X64 then
-				lim = 16
-			else
-				lim = 31
-			end
+			a0 = abid
+			invoke _abi_gp_lim
+			lim = r0
 			bit = 0
 			while bit <u lim do
 				t0 = mask
@@ -1098,16 +1283,9 @@ _run_query_state:
 				goto .rqst_ret
 			end
 
-			if abid == sapphire.ABI_SYSV_X64 then
-				t0 = 16
-			elseif abid == sapphire.ABI_WIN64_X64 then
-				t0 = 16
-			elseif abid == sapphire.ABI_DARWIN_X64 then
-				t0 = 16
-			else
-				t0 = 31
-			end
-			mem64[stack + frame.lim] = t0
+			a0 = abid
+			invoke _abi_gp_lim
+			mem64[stack + frame.lim] = r0
 
 			if is_j ~= 0 then
 				addr.near @a0, q_j_st_1
@@ -1840,14 +2018,16 @@ q_sub_symbol: byte "symbol", 0
 q_sub_state:  byte "state", 0
 q_sub_scope:  byte "scope", 0
 
+q_s_x86_32:      byte "x86_32", 0
 q_s_x86_64:      byte "x86_64", 0
 q_s_aarch64:     byte "aarch64", 0
-q_s_ov_sysv:     byte "arg2==ret1 (rdx)", 0
-q_s_ov_win64:    byte "arg1==ret1 (rdx)", 0
-q_s_ov_a64:      byte "arg0==ret0 (x0), arg1==ret1 (x1)", 0
-q_s_res_x64:     byte "abi.s5 (r15, pin-safe)", 0
-q_s_res_a64:     byte "abi.s5 (x28, pin-safe)", 0
-q_s_res_a64_x18: byte "abi.s5 (x28, pin-safe), x18 (OS TLS/TEB)", 0
+q_s_obj_elf:     byte "elf", 0
+q_s_obj_coff:    byte "coff", 0
+q_s_obj_macho:   byte "macho", 0
+q_s_eqeq:        byte "==", 0
+q_s_sp_lp:       byte " (", 0
+q_s_res_pinsafe: byte " (pin-safe)", 0
+q_s_res_x18:     byte "x18 (OS TLS/TEB)", 0
 q_s_ok:          byte "ok", 0
 q_s_none:        byte "none", 0
 q_s_comma:       byte ", ", 0
@@ -1869,6 +2049,8 @@ q_r_arg2: byte "arg2", 0
 q_r_arg3: byte "arg3", 0
 q_r_arg4: byte "arg4", 0
 q_r_arg5: byte "arg5", 0
+q_r_arg6: byte "arg6", 0
+q_r_arg7: byte "arg7", 0
 q_r_ret0: byte "ret0", 0
 q_r_ret1: byte "ret1", 0
 q_r_t0:   byte "t0", 0
@@ -1879,50 +2061,76 @@ q_r_s2:   byte "s2", 0
 q_r_s3:   byte "s3", 0
 q_r_s4:   byte "s4", 0
 q_r_s5:   byte "s5", 0
+q_r_s6: byte "s6", 0
+q_r_s7: byte "s7", 0
+q_r_s8: byte "s8", 0
+q_r_s9: byte "s9", 0
 q_r_lr:   byte "lr", 0
 
 align 8
 q_role_tbl:
-	qword q_r_arg0 - q_role_tbl
+	qword q_r_arg0 - (q_role_tbl + 0)
 	qword q_r_arg1 - (q_role_tbl + 8)
 	qword q_r_arg2 - (q_role_tbl + 16)
 	qword q_r_arg3 - (q_role_tbl + 24)
 	qword q_r_arg4 - (q_role_tbl + 32)
 	qword q_r_arg5 - (q_role_tbl + 40)
-	qword q_r_ret0 - (q_role_tbl + 48)
-	qword q_r_ret1 - (q_role_tbl + 56)
-	qword q_r_t0   - (q_role_tbl + 64)
-	qword q_r_t1   - (q_role_tbl + 72)
-	qword q_r_s0   - (q_role_tbl + 80)
-	qword q_r_s1   - (q_role_tbl + 88)
-	qword q_r_s2   - (q_role_tbl + 96)
-	qword q_r_s3   - (q_role_tbl + 104)
-	qword q_r_s4   - (q_role_tbl + 112)
-	qword q_r_s5   - (q_role_tbl + 120)
-	qword q_r_lr   - (q_role_tbl + 128)
+	qword q_r_arg6 - (q_role_tbl + 48)
+	qword q_r_arg7 - (q_role_tbl + 56)
+q_return_roles:
+	qword q_r_ret0 - (q_role_tbl + 64)
+	qword q_r_ret1 - (q_role_tbl + 72)
+	qword q_r_t0 - (q_role_tbl + 80)
+	qword q_r_t1 - (q_role_tbl + 88)
+	qword q_r_s0 - (q_role_tbl + 96)
+	qword q_r_s1 - (q_role_tbl + 104)
+	qword q_r_s2 - (q_role_tbl + 112)
+	qword q_r_s3 - (q_role_tbl + 120)
+	qword q_r_s4 - (q_role_tbl + 128)
+	qword q_r_s5 - (q_role_tbl + 136)
+	qword q_r_s6 - (q_role_tbl + 144)
+	qword q_r_s7 - (q_role_tbl + 152)
+	qword q_r_s8 - (q_role_tbl + 160)
+	qword q_r_s9 - (q_role_tbl + 168)
+	qword q_r_lr - (q_role_tbl + 176)
 	qword 0
 
-q_j_abis_open: byte "{\"abis\":[", 0
-q_j_abi_1:     byte "{\"abi\":", 0
-q_j_abi_arch:  byte ",\"arch\":", 0
-q_j_abi_args:  byte ",\"max_gp_args\":", 0
-q_j_abi_rz:    byte ",\"red_zone\":", 0
-q_j_abi_sh:    byte ",\"shadow_space\":", 0
-q_j_abi_ov:    byte ",\"overlaps\":", 0
-q_j_abi_res:   byte ",\"reserved\":", 0
-q_j_abi_roles: byte ",\"roles\":{", 0
-q_j_abi_end:   byte "}}", 0
-q_j_arr_close: byte "]}\n", 0
-q_j_obj_close: byte "}\n", 0
-q_j_true:      byte "true", 0
-q_j_false:     byte "false", 0
+q_j_abis_open:  byte "{\"abis\":[", 0
+q_j_abi_1:      byte "{\"abi\":", 0
+q_j_abi_arch:   byte ",\"arch\":", 0
+q_j_abi_obj:    byte ",\"object_format\":", 0
+q_j_abi_ptr:    byte ",\"pointer_size\":", 0
+q_j_abi_long:   byte ",\"long_size\":", 0
+q_j_abi_align:  byte ",\"stack_align\":", 0
+q_j_abi_args:   byte ",\"max_gp_args\":", 0
+q_j_abi_fp:     byte ",\"fp_args\":", 0
+q_j_abi_rz:     byte ",\"red_zone\":", 0
+q_j_abi_sh:     byte ",\"shadow_space\":", 0
+q_j_abi_vgp:    byte ",\"volatile_gp\":", 0
+q_j_abi_sgp:    byte ",\"saved_gp\":", 0
+q_j_abi_ov:     byte ",\"overlaps\":", 0
+q_j_abi_res:    byte ",\"reserved\":", 0
+q_j_abi_roles:  byte ",\"roles\":{", 0
+q_j_abi_end:    byte "}}", 0
+q_j_arr_close:  byte "]}\n", 0
+q_j_obj_close:  byte "}\n", 0
+q_j_true:       byte "true", 0
+q_j_false:      byte "false", 0
 
-q_t_abi_hdr:   byte " (max_gp_args=", 0
-q_t_abi_rz:    byte ", red_zone=", 0
-q_t_abi_sh:    byte ", shadow=", 0
-q_t_abi_ov:    byte ", overlaps=", 0
-q_t_abi_res:   byte ", reserved=", 0
-q_t_abi_roles: byte ")\n  ", 0
+q_t_abi_hdr:    byte " (arch=", 0
+q_t_abi_obj:    byte ", object_format=", 0
+q_t_abi_ptr:    byte ", pointer_size=", 0
+q_t_abi_long:   byte ", long_size=", 0
+q_t_abi_align:  byte ", stack_align=", 0
+q_t_abi_gp:     byte ", max_gp_args=", 0
+q_t_abi_fp:     byte ", fp_args=", 0
+q_t_abi_rz:     byte ", red_zone=", 0
+q_t_abi_sh:     byte ", shadow_space=", 0
+q_t_abi_vgp:    byte ", volatile_gp=", 0
+q_t_abi_sgp:    byte ", saved_gp=", 0
+q_t_abi_ov:     byte ", overlaps=", 0
+q_t_abi_res:    byte ", reserved=", 0
+q_t_abi_roles:  byte ")\n  ", 0
 
 q_j_id_open:   byte "{\"identifiers\":[", 0
 q_j_id_nm:     byte "{\"name\":", 0

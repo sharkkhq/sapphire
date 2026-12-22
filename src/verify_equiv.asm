@@ -351,97 +351,35 @@ align 4
 // _ve_abi_arg_reg(arg0=abi, arg1=slot 0..5) -> ret0=physical GP reg or -1
 _ve_abi_arg_reg:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let id @ abi.arg0, slot @ abi.arg1, result @ abi.ret0, roles @ abi.t0
 		frame save abi.lr, align 16
-			t0 = a0
-			if t0 == sapphire.ABI_SYSV_X64 then
-				goto .ve_arg_x64
-			end
-			if t0 == sapphire.ABI_DARWIN_X64 then
-				goto .ve_arg_x64
-			end
-			if t0 == sapphire.ABI_WIN64_X64 then
-				if a1 >=u 4 then
-					r0 = -1
-					goto .ve_arg_ret
-				end
-				addr.near @t1, .ve_arg_w64
-				t0 = a1
-				t0 <<= 3
-				t1 += t0
-				r0 = mem64[t1]
-				goto .ve_arg_ret
-			end
-			if t0 == sapphire.ABI_AAPCS64 then
-				goto .ve_arg_a64
-			end
-			if t0 == sapphire.ABI_WIN64_A64 then
-				goto .ve_arg_a64
-			end
-			if t0 == sapphire.ABI_DARWIN_A64 then
-				goto .ve_arg_a64
-			end
-			r0 = -1
-			goto .ve_arg_ret
-			.ve_arg_a64:
-			if a1 >=u 6 then
-				r0 = -1
+			invoke sapphire.abi_profile
+			roles = mem64[result + sapphire.AP_INT_ARGS]
+			if slot >=u roles then
+				result = -1
 			else
-				r0 = a1
+				roles = mem64[result + sapphire.AP_ROLES]
+				roles += result
+				result = smem8[roles + slot]
 			end
-			goto .ve_arg_ret
-			.ve_arg_x64:
-			if a1 >=u 6 then
-				r0 = -1
-				goto .ve_arg_ret
-			end
-			addr.near @t1, .ve_arg_tbl_x64
-			t0 = a1
-			t0 <<= 3
-			t1 += t0
-			r0 = mem64[t1]
-			.ve_arg_ret:
 		end
 		ret
 	end
-.ve_arg_tbl_x64:
-	qword 7, 6, 2, 1, 8, 9
-.ve_arg_w64:
-	qword 1, 2, 8, 9
 
 align 4
 // _ve_abi_pin_reg(arg0=abi) -> ret0=physical GP reg reserved for canonical pin0 (r15/x28) or -1
 _ve_abi_pin_reg:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		let id @ abi.arg0, result @ abi.ret0, roles @ abi.t0
 		frame save abi.lr, align 16
-			t0 = a0
-			if t0 == sapphire.ABI_SYSV_X64 then
-				r0 = 15
-				goto .ve_pin_ret
+			invoke sapphire.abi_profile
+			roles = mem64[result + sapphire.AP_ROLES]
+			if roles ~= 0 then
+				roles += result
+				result = smem8[roles + sapphire.AR_DEFAULT_PIN]
+			else
+				result = -1
 			end
-			if t0 == sapphire.ABI_WIN64_X64 then
-				r0 = 15
-				goto .ve_pin_ret
-			end
-			if t0 == sapphire.ABI_DARWIN_X64 then
-				r0 = 15
-				goto .ve_pin_ret
-			end
-			if t0 == sapphire.ABI_AAPCS64 then
-				r0 = 28
-				goto .ve_pin_ret
-			end
-			if t0 == sapphire.ABI_WIN64_A64 then
-				r0 = 28
-				goto .ve_pin_ret
-			end
-			if t0 == sapphire.ABI_DARWIN_A64 then
-				r0 = 28
-				goto .ve_pin_ret
-			end
-			r0 = -1
-			.ve_pin_ret:
 		end
 		ret
 	end
@@ -470,76 +408,24 @@ align 4
 // _ve_abi_ret_reg(arg0=abi, arg1=which(0=ret0,1=ret1)) -> ret0=phys reg
 _ve_abi_ret_reg:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let id @ abi.arg0, slot @ abi.arg1, result @ abi.ret0, roles @ abi.t0
 		frame save abi.lr, align 16
-			t0 = a0
-			if t0 == sapphire.ABI_AAPCS64 then
-				if a1 == 0 then
-					r0 = 0
-				else
-					r0 = 1
-				end
-				goto .ve_rr_ret
-			end
-			if t0 == sapphire.ABI_WIN64_A64 then
-				if a1 == 0 then
-					r0 = 0
-				else
-					r0 = 1
-				end
-				goto .ve_rr_ret
-			end
-			if t0 == sapphire.ABI_DARWIN_A64 then
-				if a1 == 0 then
-					r0 = 0
-				else
-					r0 = 1
-				end
-				goto .ve_rr_ret
-			end
-			if a1 == 0 then
-				r0 = 0
-			else
-				r0 = 2
-			end
-			.ve_rr_ret:
+			invoke sapphire.abi_profile
+			roles = mem64[result + sapphire.AP_ROLES]
+			roles += result
+			roles += sapphire.AR_RETURNS
+			result = smem8[roles + slot]
 		end
 		ret
 	end
 
 align 4
-// _ve_abi_cs_mask(arg0=abi) -> ret0=callee-saved GP mask
 _ve_abi_cs_mask:
 	do
-		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+		let id @ abi.arg0, result @ abi.ret0
 		frame save abi.lr, align 16
-			t0 = a0
-			if t0 == sapphire.ABI_WIN64_X64 then
-				movi @r0, 0xF0E8
-				goto .ve_cs_ret
-			end
-			if t0 == sapphire.ABI_SYSV_X64 then
-				movi @r0, 0xF028
-				goto .ve_cs_ret
-			end
-			if t0 == sapphire.ABI_DARWIN_X64 then
-				movi @r0, 0xF028
-				goto .ve_cs_ret
-			end
-			if t0 == sapphire.ABI_AAPCS64 then
-				movi @r0, 0x1FF80000
-				goto .ve_cs_ret
-			end
-			if t0 == sapphire.ABI_WIN64_A64 then
-				movi @r0, 0x1FF80000
-				goto .ve_cs_ret
-			end
-			if t0 == sapphire.ABI_DARWIN_A64 then
-				movi @r0, 0x1FF80000
-				goto .ve_cs_ret
-			end
-			r0 = 0
-			.ve_cs_ret:
+			invoke sapphire.abi_profile
+			result = mem64[result + sapphire.AP_SAVED_GP]
 		end
 		ret
 	end

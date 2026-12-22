@@ -1137,8 +1137,9 @@ sb_reg_mask:
 						a0 = r
 						invoke sb_u64
 					else
-						a0 = r
-						invoke x64_reg64_name
+						a0 = mem64[state + sapphire.ST_ABI]
+						a1 = r
+						invoke core_abi.abi_phys_reg_name
 						a0 := r0
 						invoke sb_cstr
 					end
@@ -5288,8 +5289,8 @@ check_region_features:
 						eff_req = mem64[state + sapphire.ST_PINS]
 						idx = 0
 						while idx <s t1 do
-							a0 = idx
-							a0 <<= 6                    // * core_abi.PIN_SIZE (64)
+							a0 = core_abi.PIN_SIZE
+							a0 *= idx
 							a0 += eff_req
 							invoke core_abi.pin_active_reg
 							if r0 >=s 0 then

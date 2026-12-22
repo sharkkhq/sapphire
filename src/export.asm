@@ -65,12 +65,13 @@ end
 assert ExpStruct.SIZE == 64
 
 struct ExpContract
-	name:     u64
-	hydro:    u64
-	cabi_err: u64
-	arg_cnt:  u64
-	has_ret0: u64
-	_pad:     u64[3]
+	name:       u64
+	hydro:      u64
+	cabi_err:   u64
+	arg_cnt:    u64
+	_pad:       u64[2]
+	has_ret0:   u64
+	has_ret1:   u64
 end
 assert ExpContract.SIZE == 64
 
@@ -135,8 +136,9 @@ struct ExpCtx
 	sels:     u64
 	sel_len:  u64
 	sel_cap:  u64
+	profile:  u64
 end
-assert ExpCtx.SIZE == 88
+assert ExpCtx.SIZE == 96
 
 // ============================================================================
 // Contracts
@@ -386,6 +388,7 @@ end
 
 contract _synth_header
 	inputs    abi.arg0, abi.arg1, state
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
@@ -921,62 +924,22 @@ _next_ident_slice:
 align 4
 _eval_arch_slice:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
-		let p @ abi.s0, n @ abi.s1, cur @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let slice_name @ abi.s0, word_bytes @ abi.s1, profile_rec @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
-			p = a0
-			n = a1
-			cur = mem64[state + sapphire.ST_ARCH]
-			a0 = p
-			a1 = n
-			addr.near @a2, exp_s_x86
-			invoke _slice_eq_cstr
-			if r0 ~= 0 then
-				if cur == sapphire.ARCH_X86 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eas_ret
+			invoke sys.strndup
+			slice_name = r0
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			profile_rec = r0
+			word_bytes = mem64[profile_rec + sapphire.AP_WORD]
+			word_bytes <<= 3
+			a0 = slice_name
+			a1 = word_bytes
+			invoke core_decl.arch_matches
+			if r0 <s 0 then
+				r0 = 0
 			end
-			a0 = p
-			a1 = n
-			addr.near @a2, exp_s_x86_64
-			invoke _slice_eq_cstr
-			if r0 ~= 0 then
-				if cur == sapphire.ARCH_X86 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eas_ret
-			end
-			a0 = p
-			a1 = n
-			addr.near @a2, exp_s_aarch64
-			invoke _slice_eq_cstr
-			if r0 ~= 0 then
-				if cur == sapphire.ARCH_AARCH64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eas_ret
-			end
-			a0 = p
-			a1 = n
-			addr.near @a2, exp_s_arm64
-			invoke _slice_eq_cstr
-			if r0 ~= 0 then
-				if cur == sapphire.ARCH_AARCH64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eas_ret
-			end
-			r0 = 0
-			.eas_ret:
 		end
 		ret
 	end
@@ -984,86 +947,21 @@ _eval_arch_slice:
 align 4
 _eval_abi_slice:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
-		let cur @ abi.s0
-		frame save abi.lr, abi.s0, align 16
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let abi_tag @ abi.s0, cur @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			invoke sys.strndup
 			a0 := r0
 			invoke sapphire.lookup_abi_tag
+			abi_tag = r0
 			cur = mem64[state + sapphire.ST_ABI]
-			if r0 <s 0 then
+			if abi_tag <s 0 then
 				r0 = 0
-				goto .eab_ret
+			else
+				a0 = abi_tag
+				a1 = cur
+				invoke sapphire.abi_matches
 			end
-			if r0 <=s 6 then
-				if r0 == cur then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			if r0 == 10 then
-				// sysv / linux
-				if cur == sapphire.ABI_SYSV_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_AAPCS64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			if r0 == 11 then
-				// win64 / windows
-				if cur == sapphire.ABI_WIN64_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_WIN64_A64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			if r0 == 12 then
-				// darwin / macos
-				if cur == sapphire.ABI_DARWIN_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_DARWIN_A64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			if r0 == 13 then
-				// lp64
-				if cur == sapphire.ABI_SYSV_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_AAPCS64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_DARWIN_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_DARWIN_A64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			if r0 == 14 then
-				// llp64
-				if cur == sapphire.ABI_WIN64_X64 then
-					r0 = 1
-				elseif cur == sapphire.ABI_WIN64_A64 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eab_ret
-			end
-			r0 = 0
-			.eab_ret:
 		end
 		ret
 	end
@@ -2411,6 +2309,14 @@ _scan_module:
 			// ---- 5. Inside active `contract` block ----
 			t0 = mem64[stack + frame.cur_ct]
 			if t0 ~= 0 then
+				// Stack ABI contracts are bound after assembly. Only the parser
+				// can evaluate their layout expressions and conditional clauses.
+				t0 = mem64[ctx + ExpCtx.profile]
+				t0 = mem64[t0 + sapphire.AP_WORD]
+				if t0 == 4 then
+					cur = mem64[stack + frame.next_cur]
+					goto .sm_line
+				end
 				if active ~= 0 then
 					a0 = mem64[stack + frame.lp]
 					a1 = mem64[stack + frame.ln]
@@ -4137,6 +4043,128 @@ _emit_hydro_proto:
 		ret
 	end
 
+// Resolve the generated C aliases to the actual declarations. In particular,
+// `stack_args Struct.SIZE` is a layout expression, not a decimal token.
+contract _bind_stack_contracts
+	inputs abi.arg0, state
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+_bind_stack_contracts:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ctx @ abi.s0, selected @ abi.s1, count @ abi.s2, cfg @ abi.s3, info @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			cfg = mem64[ctx + ExpCtx.cfg]
+			selected = mem64[ctx + ExpCtx.sels]
+			count = mem64[ctx + ExpCtx.sel_len]
+			while count ~= 0 do
+				info = mem64[selected + ExpSelected.ct_ptr]
+				t0 = mem64[state + sapphire.ST_CT_HT]
+				if t0 == 0 then
+					goto .missing
+				end
+				a0 = 0
+				a1 = mem64[selected + ExpSelected.c_name]
+				invoke core.find_ordinary_sym
+				a0 := r0
+				invoke core.resolve_alias_sym
+				if r0 <s 0 then
+					goto .missing
+				end
+				a0 := r0
+				invoke core.sym_ptr
+				a1 = mem64[r0 + sapphire.SM_NAME]
+				a0 = mem64[r0 + sapphire.SM_MOD]
+				invoke core_abi.ct_ht_lookup
+				if r0 == 0 then
+					goto .missing
+				end
+				t0 = mem64[r0 + sapphire.CT_IN_MASK]
+				t1 = mem64[r0 + sapphire.CT_IN_VEC]
+				t0 |= t1
+				t1 = mem64[r0 + sapphire.CT_OUT_VEC]
+				t0 |= t1
+				if t0 ~= 0 then
+					goto .incompatible
+				end
+				t0 = mem64[ctx + ExpCtx.profile]
+				t0 = mem64[t0 + sapphire.AP_SAVED_GP]
+				t1 = mem64[r0 + sapphire.CT_CLOB_MASK]
+				t0 &= t1
+				if t0 ~= 0 then
+					goto .incompatible
+				end
+				t0 = mem64[r0 + sapphire.CT_OUT_MASK]
+				if t0 ~= 0 then
+					if t0 ~= 1 then
+						if t0 ~= 5 then
+							goto .incompatible
+						end
+					end
+				end
+				t1 = mem64[r0 + sapphire.CT_STACK_NET]
+				if t1 ~= 0 then
+					a1 = mem64[ctx + ExpCtx.profile]
+					a1 = mem64[a1 + sapphire.AP_SRET_POP]
+					t1 += a1
+					if t1 ~= 0 then
+						goto .incompatible
+					end
+					if t0 ~= 1 then
+						goto .incompatible
+					end
+					// A count of stack words cannot describe an aggregate return.
+					goto .missing
+				end
+				if info == 0 then
+					goto .missing
+				end
+				t1 = mem64[r0 + sapphire.CT_FLAGS]
+				t1 &= sapphire.CT_FLG_HAS_ARGS
+				if t1 == 0 then
+					goto .missing
+				end
+				t1 = mem64[r0 + sapphire.CT_STACK_ARGS]
+				t1 >>= 2
+				mem64[info + ExpContract.arg_cnt] = t1
+				t1 = t0
+				t1 &= 1
+				mem64[info + ExpContract.has_ret0] = t1
+				t0 >>= 2
+				mem64[info + ExpContract.has_ret1] = t0
+				goto .next
+				.incompatible:
+				t0 = mem64[cfg + cli.CFG_FLAGS]
+				movi @t1, cli.CFGF_ALLOW_NON_C_ABI
+				t0 &= t1
+				if t0 == 0 then
+					addr.near @a1, exp_err_stack_abi
+					goto .fail
+				end
+				.missing:
+				t0 = mem64[cfg + cli.CFG_OPT_HEADER]
+				if t0 ~= 0 then
+					addr.near @a1, exp_err_header_proto
+					goto .fail
+				end
+				.next:
+				selected += ExpSelected.SIZE
+				count -= 1
+			end
+			r0 = 1
+			goto .done
+			.fail:
+			a0 = 2
+			invoke sys.write_cstr
+			r0 = 0
+			.done:
+		end
+		ret
+	end
+
 align 4
 // _synth_header(arg0=ctx, arg1=ExpBuf*)
 _synth_header:
@@ -4418,13 +4446,25 @@ _synth_header:
 					a1 = mem64[mod_p + ExpSelected.c_name]
 					invoke _emit_hydro_proto
 				else
-					// Fallback from contract arg_cnt / has_ret0
+					// Fallback from contract arg_cnt / has_ret0. i386 uses stack words.
 					a2 = mem64[mod_p + ExpSelected.ct_ptr]
 					a0 = eb
 					if a2 ~= 0 then
 						t1 = mem64[a2 + ExpContract.has_ret0]
-						if t1 ~= 0 then
+						t0 = mem64[a2 + ExpContract.has_ret1]
+						if t0 ~= 0 then
+							if t1 == 0 then
+								goto .sh_bad_proto
+							end
 							addr.near @a1, exp_c_u64
+						elseif t1 ~= 0 then
+							t0 = mem64[ctx + ExpCtx.profile]
+							t0 = mem64[t0 + sapphire.AP_WORD]
+							if t0 == 4 then
+								addr.near @a1, exp_c_u32
+							else
+								addr.near @a1, exp_c_u64
+							end
 						else
 							addr.near @a1, exp_c_void
 						end
@@ -4461,7 +4501,13 @@ _synth_header:
 								invoke _buf_push_cstr
 							end
 							a0 = eb
-							addr.near @a1, exp_c_u64_a
+							t0 = mem64[ctx + ExpCtx.profile]
+							t0 = mem64[t0 + sapphire.AP_WORD]
+							if t0 == 4 then
+								addr.near @a1, exp_c_u32_a
+							else
+								addr.near @a1, exp_c_u64_a
+							end
 							invoke _buf_push_cstr
 							a0 = eb
 							a1 = j
@@ -4481,6 +4527,15 @@ _synth_header:
 			a0 = eb
 			addr.near @a1, exp_h_bot
 			invoke _buf_push_cstr
+			r0 = 1
+			goto .sh_ret
+
+			.sh_bad_proto:
+			a0 = 2
+			addr.near @a1, exp_err_header_proto
+			invoke sys.write_cstr
+			r0 = 0
+			.sh_ret:
 		end
 		ret
 	end
@@ -4590,6 +4645,9 @@ run_export_cmd:
 			invoke sys.alloc
 			ctx = r0
 			mem64[ctx + ExpCtx.cfg] = cfg
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			mem64[ctx + ExpCtx.profile] = r0
 			t0 = mem64[cfg + cli.CFG_KEY]
 			mem64[ctx + ExpCtx.prefix] = t0
 
@@ -4813,6 +4871,69 @@ run_export_cmd:
 			addr_stack @a1, frame.asm_buf
 			invoke _synth_wrapper
 
+			// 6. Assemble native object if -o <path> was provided (or if no aux outputs were given)
+			t0 = mem64[cfg + cli.CFG_OUT]
+			if t0 == 0 then
+				t1 = mem64[cfg + cli.CFG_OPT_EMIT_ASM]
+				a0 = mem64[cfg + cli.CFG_OPT_HEADER]
+				t1 |= a0
+				a0 = mem64[cfg + cli.CFG_OPT_DEF]
+				t1 |= a0
+				if t1 ~= 0 then
+					t0 = mem64[ctx + ExpCtx.profile]
+					t0 = mem64[t0 + sapphire.AP_WORD]
+					if t0 ~= 4 then
+						goto .rec_aux
+					end
+				else
+					addr.near @t0, exp_s_def_out
+					mem64[cfg + cli.CFG_OUT] = t0
+				end
+			end
+
+			addr_stack @t1, frame.asm_buf
+			a0 = mem64[t1 + ExpBuf.ptr]
+			mem64[state + sapphire.ST_STDIN_BUF] = a0
+			a0 = mem64[t1 + ExpBuf.len]
+			mem64[state + sapphire.ST_STDIN_LEN] = a0
+			t0 = sapphire.FMT_ELF64_OBJ
+			mem64[state + sapphire.ST_OUT_FMT] = t0
+			t0 = 0
+			mem64[state + sapphire.ST_COLLECT_ADV] = t0
+			t0 = mem64[cfg + cli.CFG_FLAGS]
+			movi @t1, cli.CFGF_NO_PRUNE
+			t0 &= t1
+			if t0 == 0 then
+				t1 = 1
+			else
+				t1 = 0
+			end
+			mem64[state + sapphire.ST_GC_ENABLED] = t1
+
+			addr.near @a0, exp_s_dash
+			invoke core_emit.assemble_file
+
+			t0 = 0
+			mem64[state + sapphire.ST_STDIN_BUF] = t0
+			mem64[state + sapphire.ST_STDIN_LEN] = t0
+
+			t0 = mem64[state + sapphire.ST_ERR_COUNT]
+			if t0 ~= 0 then
+				r0 = 1
+				goto .rec_ret
+			end
+
+			t0 = mem64[ctx + ExpCtx.profile]
+			t0 = mem64[t0 + sapphire.AP_WORD]
+			if t0 == 4 then
+				a0 = ctx
+				invoke _bind_stack_contracts
+				if r0 == 0 then
+					r0 = 1
+					goto .rec_ret
+				end
+			end
+			.rec_aux:
 			// --emit-asm <file.asm>
 			t0 = mem64[cfg + cli.CFG_OPT_EMIT_ASM]
 			if t0 ~= 0 then
@@ -4862,6 +4983,10 @@ run_export_cmd:
 				a0 = ctx
 				addr_stack @a1, frame.aux_buf
 				invoke _synth_header
+				if r0 == 0 then
+					r0 = 1
+					goto .rec_ret
+				end
 				a0 = mem64[cfg + cli.CFG_OPT_HEADER]
 				addr_stack @t1, frame.aux_buf
 				a1 = mem64[t1 + ExpBuf.ptr]
@@ -4876,54 +5001,11 @@ run_export_cmd:
 				end
 			end
 
-			// 6. Assemble native object if -o <path> was provided (or if no aux outputs were given)
 			t0 = mem64[cfg + cli.CFG_OUT]
 			if t0 == 0 then
-				t1 = mem64[cfg + cli.CFG_OPT_EMIT_ASM]
-				a0 = mem64[cfg + cli.CFG_OPT_HEADER]
-				t1 |= a0
-				a0 = mem64[cfg + cli.CFG_OPT_DEF]
-				t1 |= a0
-				if t1 ~= 0 then
-					r0 = 0
-					goto .rec_ret
-				end
-				addr.near @t0, exp_s_def_out
-				mem64[cfg + cli.CFG_OUT] = t0
-			end
-
-			addr_stack @t1, frame.asm_buf
-			a0 = mem64[t1 + ExpBuf.ptr]
-			mem64[state + sapphire.ST_STDIN_BUF] = a0
-			a0 = mem64[t1 + ExpBuf.len]
-			mem64[state + sapphire.ST_STDIN_LEN] = a0
-			t0 = sapphire.FMT_ELF64_OBJ
-			mem64[state + sapphire.ST_OUT_FMT] = t0
-			t0 = 0
-			mem64[state + sapphire.ST_COLLECT_ADV] = t0
-			t0 = mem64[cfg + cli.CFG_FLAGS]
-			movi @t1, cli.CFGF_NO_PRUNE
-			t0 &= t1
-			if t0 == 0 then
-				t1 = 1
-			else
-				t1 = 0
-			end
-			mem64[state + sapphire.ST_GC_ENABLED] = t1
-
-			addr.near @a0, exp_s_dash
-			invoke core_emit.assemble_file
-
-			t0 = 0
-			mem64[state + sapphire.ST_STDIN_BUF] = t0
-			mem64[state + sapphire.ST_STDIN_LEN] = t0
-
-			t0 = mem64[state + sapphire.ST_ERR_COUNT]
-			if t0 ~= 0 then
-				r0 = 1
+				r0 = 0
 				goto .rec_ret
 			end
-
 			a0 = mem64[cfg + cli.CFG_OUT]
 			a1 = mem64[state + sapphire.ST_OUT_BUF]
 			a2 = mem64[state + sapphire.ST_OUT_LEN]
@@ -5037,6 +5119,7 @@ exp_c_culong:       byte "unsigned long", 0
 exp_c_const:        byte "const ", 0
 exp_c_comma:        byte ", ", 0
 exp_c_semi:         byte ");\n", 0
+exp_c_u32_a:        byte "uint32_t arg", 0
 exp_c_u64_a:        byte "uint64_t arg", 0
 
 exp_w_hdr:          byte "// Generated by sapphire export\n", 0
@@ -5088,6 +5171,8 @@ exp_err_cabi_1:     byte "error: symbol '", 0
 exp_err_cabi_ret1:  byte "' is not C-ABI compatible (2-register return abi.ret1); pass --allow-non-c-abi to override\n", 0
 exp_err_cabi_w64:   byte "' is not C-ABI compatible (win64_x64 supports at most 4 GP register arguments); pass --allow-non-c-abi to override\n", 0
 exp_err_cabi_raw:   byte "' is not C-ABI compatible (incompatible raw ISA register input); pass --allow-non-c-abi to override\n", 0
+exp_err_stack_abi: byte "error: incompatible i386 C contract (check stack cleanup, inputs, outputs and preserved registers)\n", 0
+exp_err_header_proto: byte "error: --header cannot represent an export without a complete C prototype\n", 0
 exp_note_skip_1:    byte "note: skipped non-C-ABI symbol '", 0
 
 exp_r_rdi: byte "rdi", 0

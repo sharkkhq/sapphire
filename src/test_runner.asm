@@ -37,14 +37,6 @@ contract detect_qemu
 	stack_net 0
 end
 
-contract target_name_for_abi
-	inputs    abi.arg0
-	outputs   abi.ret0
-	clobbers  abi.arg0, flags
-	stack_max 0
-	stack_net 0
-end
-
 contract tr_append_u64
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -94,12 +86,6 @@ tr_s_o:          byte "-o", 0
 tr_s_self_fb:    byte "./sapphire", 0
 tr_s_tmp_pfx:    byte "/tmp/sapphire_test_", 0
 tr_s_us:         byte "_", 0
-tr_s_sysv_x64:   byte "sysv_x64", 0
-tr_s_win64_x64:  byte "win64_x64", 0
-tr_s_darwin_x64: byte "darwin_x64", 0
-tr_s_aapcs64:    byte "aapcs64", 0
-tr_s_win64_a64:  byte "win64_a64", 0
-tr_s_darwin_a64: byte "darwin_a64", 0
 tr_s_qemu_a64_1: byte "/usr/bin/qemu-aarch64", 0
 tr_s_qemu_a64_2: byte "/usr/bin/qemu-aarch64-static", 0
 tr_s_qemu_x64_1: byte "/usr/bin/qemu-x86_64", 0
@@ -418,29 +404,6 @@ tr_append_u64:
 		ret
 	end
 
-// target_name_for_abi(arg0=ABI_*) -> ret0=cstr*
-target_name_for_abi:
-	do
-		let abi_id @ abi.arg0, r0 @ abi.ret0
-		match abi_id
-			when sapphire.ABI_SYSV_X64 then
-				addr.near @r0, tr_s_sysv_x64
-			when sapphire.ABI_WIN64_X64 then
-				addr.near @r0, tr_s_win64_x64
-			when sapphire.ABI_DARWIN_X64 then
-				addr.near @r0, tr_s_darwin_x64
-			when sapphire.ABI_AAPCS64 then
-				addr.near @r0, tr_s_aapcs64
-			when sapphire.ABI_WIN64_A64 then
-				addr.near @r0, tr_s_win64_a64
-			when sapphire.ABI_DARWIN_A64 then
-				addr.near @r0, tr_s_darwin_a64
-			else
-				addr.near @r0, tr_s_sysv_x64
-		end
-		ret
-	end
-
 // detect_qemu(arg0=target_abi, arg1=user_qemu_or_0) -> ret0=runner_cstr (0=native, 1=unrunnable/skip, >1=qemu_path)
 detect_qemu:
 	do
@@ -543,7 +506,7 @@ run_test_cmd:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let cfg @ abi.s0, fi @ abi.s1, ti @ abi.s2, self_exe @ abi.s3, pid @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[8], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, is_json: u64, j_cnt: u64, argv_b: u64[10], tmp_path: u8[256]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(files: u64, nfiles: u64, fcap: u64, ntgts: u64, tgts: u64[sapphire.ABI_COUNT], n_pass: u64, n_fail: u64, n_skip: u64, cur_file: u64, cur_abi: u64, cur_tname: u64, runner: u64, is_json: u64, j_cnt: u64, argv_b: u64[10], tmp_path: u8[256]), align 16
 			cfg = a0
 			t0 = 0
 			mem64[stack + frame.files] = t0
@@ -685,7 +648,7 @@ run_test_cmd:
 					addr_stack @a1, frame.tgts
 					a0 = mem64[a1 + ti * 8]
 					mem64[stack + frame.cur_abi] = a0
-					invoke target_name_for_abi
+					invoke core_abi.abi_canon_name
 					mem64[stack + frame.cur_tname] = r0
 
 					a0 = mem64[stack + frame.cur_abi]

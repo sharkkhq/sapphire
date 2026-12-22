@@ -1225,6 +1225,39 @@ eval_arch_cond:
 			t0 += 1
 			mem64[t1] = t0
 
+			a0 = txt
+			a1 = cur_bits
+			invoke arch_matches
+			if r0 >=s 0 then
+				goto .eac_arch_ret
+			end
+			.eac_arch_bad:
+			a0 = file
+			a1 = line
+			addr.near @a2, _m_bad_arch_c
+			invoke sys.diag_err
+			r0 = 0
+			goto .eac_arch_ret
+			.eac_arch_ret:
+		end
+		ret
+	end
+
+// Used by the parser and the selective export scanner. -1 denotes an unknown tag.
+contract arch_matches
+	inputs abi.arg0, abi.arg1, state
+	outputs abi.ret0
+	clobbers abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+	stack_max 64
+	stack_net 0
+end
+arch_matches:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+		let txt @ abi.s0, cur_bits @ abi.s1, arch @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			txt = a0
+			cur_bits = a1
 			arch = mem64[state + sapphire.ST_ARCH]
 			a0 = txt
 			addr.near @a1, .ar_x86
@@ -1235,7 +1268,7 @@ eval_arch_cond:
 				else
 					r0 = 0
 				end
-				goto .eac_arch_ret
+				goto .done
 			end
 			a0 = txt
 			addr.near @a1, .ar_x86_16
@@ -1244,11 +1277,11 @@ eval_arch_cond:
 				if arch == sapphire.ARCH_X86 then
 					if cur_bits == 16 then
 						r0 = 1
-						goto .eac_arch_ret
+						goto .done
 					end
 				end
 				r0 = 0
-				goto .eac_arch_ret
+				goto .done
 			end
 			a0 = txt
 			addr.near @a1, .ar_x86_32
@@ -1257,11 +1290,11 @@ eval_arch_cond:
 				if arch == sapphire.ARCH_X86 then
 					if cur_bits == 32 then
 						r0 = 1
-						goto .eac_arch_ret
+						goto .done
 					end
 				end
 				r0 = 0
-				goto .eac_arch_ret
+				goto .done
 			end
 			a0 = txt
 			addr.near @a1, .ar_x86_64
@@ -1287,29 +1320,24 @@ eval_arch_cond:
 			if r0 ~= 0 then
 				goto .eac_m_a64
 			end
-			.eac_arch_bad:
-			a0 = file
-			a1 = line
-			addr.near @a2, .m_bad_arch_c
-			invoke sys.diag_err
-			r0 = 0
-			goto .eac_arch_ret
+			r0 = -1
+			goto .done
 			.eac_m_x64:
 			if arch == sapphire.ARCH_X86 then
 				if cur_bits == 64 then
 					r0 = 1
-					goto .eac_arch_ret
+					goto .done
 				end
 			end
 			r0 = 0
-			goto .eac_arch_ret
+			goto .done
 			.eac_m_a64:
 			if arch == sapphire.ARCH_AARCH64 then
 				r0 = 1
 			else
 				r0 = 0
 			end
-			.eac_arch_ret:
+			.done:
 		end
 		ret
 	end
@@ -1320,7 +1348,7 @@ eval_arch_cond:
 .ar_amd64:    byte "amd64", 0
 .ar_a64:      byte "aarch64", 0
 .ar_arm64:    byte "arm64", 0
-.m_bad_arch_c: byte "unknown target in if_arch/elseif_arch", 0
+_m_bad_arch_c: byte "unknown target in if_arch/elseif_arch", 0
 
 align 4
 // eval_abi_cond(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=line) -> ret0=1/0
@@ -1362,33 +1390,9 @@ eval_abi_cond:
 				goto .eac_bad
 			end
 			cur_abi = mem64[state + sapphire.ST_ABI]
-			if r0 <=s 6 then
-				if cur_abi == r0 then
-					r0 = 1
-				else
-					r0 = 0
-				end
-				goto .eac_ret
-			end
-			// Family bitmasks indexed by (tag - 10)
-			t0 = r0
-			t0 -= 10
-			addr.near @a1, .eac_fam_masks
-			t1:32 = mem8[a1 + t0]
-			a3 = cur_abi
-			if_arch aarch64
-				mov @t0:32, 1
-				lsl @t0:32, @t0:32, @a3:32
-			elseif_arch x86
-				mov @t0:32, 1
-				shl @t0:32, cl
-			end
-			t1:32 &= t0:32
-			if t1:32 ~= 0 then
-				r0 = 1
-			else
-				r0 = 0
-			end
+			a0 := r0
+			a1 = cur_abi
+			invoke sapphire.abi_matches
 			goto .eac_ret
 			.eac_bad:
 			a0 = file
@@ -1400,8 +1404,6 @@ eval_abi_cond:
 		end
 		ret
 	end
-.eac_fam_masks:
-	byte (1<<1)|(1<<3), (1<<2)|(1<<4), (1<<5)|(1<<6), (1<<1)|(1<<3)|(1<<5)|(1<<6), (1<<2)|(1<<4)
 .m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
 
 align 4
@@ -1828,17 +1830,18 @@ lookup_prim_type:
 				if r0 <s 16 then
 					goto .lpt_ret
 				end
-				if r0 ~= 16 then
-					// 17: c_long / c_ulong -> 4 on LLP64
-					t0 = mem64[state + sapphire.ST_ABI]
-					if t0 == sapphire.ABI_WIN64_X64 then
-						r0 = 4
-						goto .lpt_ret
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 ~= 0 then
+					// An instruction-mode override never changes the C data model.
+					a1 = r0
+					a0 = t0
+					invoke sapphire.abi_profile
+					if a1 == 16 then
+						r0 = mem64[r0 + sapphire.AP_WORD]
+					else
+						r0 = mem64[r0 + sapphire.AP_LONG]
 					end
-					if t0 == sapphire.ABI_WIN64_A64 then
-						r0 = 4
-						goto .lpt_ret
-					end
+					goto .lpt_ret
 				end
 				r0 = cur_bits
 				r0 >>= 3
@@ -2252,6 +2255,11 @@ parse_struct_decl:
 			invoke lookup_prim_type
 			if r0 ~= 0 then
 				mem64[stack + frame.elem_sz] = r0
+				if r0 == 8 then
+					a0 = mem64[state + sapphire.ST_ABI]
+					invoke sapphire.abi_profile
+					r0 = mem64[r0 + sapphire.AP_WIDE_ALIGN]
+				end
 				mem64[stack + frame.fld_al] = r0
 				goto .chk_arr
 			end
@@ -5354,7 +5362,7 @@ parse_region_attrs:
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
 .m_ra_align:  byte "'region' align must be a positive power of two", 0
-.m_ra_addr_obj: byte "address regions are for raw address spaces; use a 'nobits' region for elf64-obj", 0
+.m_ra_addr_obj: byte "address regions are for raw address spaces; use a 'nobits' region for object output", 0
 .m_ra_attr:   byte "unknown region attribute", 0
 kf_asimd:     byte "asimd", 0
 kf_sse2:      byte "sse2", 0
