@@ -115,6 +115,9 @@ run_portable_verbs() {
     local out
     out="$("${runner[@]}" --help)"
     assert_contains "$out" "Usage: defogger" "$label --help branding"
+    [[ $("${runner[@]}" help) == "$out" ]] || fail "$label help alias"
+    assert_contains "$("${runner[@]}" memory --help)" 'memory diff' "$label requested memory help"
+    assert_contains "$("${runner[@]}" --version)" "defogger $(awk -F '"' '/^sapphire = / {print $2}' version.toml) (commit " "$label build identity"
     assert_contains "$out" "hardware <hw" "$label --help hardware"
     if [[ $label == *sysv_x64 ]]; then
         assert_contains "$out" "live [opts]" "$label --help live"

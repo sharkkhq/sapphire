@@ -26,6 +26,16 @@ function Invoke-Text {
 }
 $help = Invoke-Text @('--help')
 if ($help -notmatch 'context' -or $help -notmatch 'serve \[--mcp\]') { throw 'missing shared CLI help' }
+if ((Invoke-Text @('help')) -cne $help) { throw 'help alias mismatch' }
+$expectedVersion = (Get-Content -Raw .\version.txt).Trim().ToLowerInvariant()
+$version = (Invoke-Text @('--version')).Trim()
+if ($version -cne $expectedVersion) { throw "Unexpected version '$version', wanted '$expectedVersion'" }
+foreach ($text in @($help, (Invoke-Text @('memory','--help')), (Invoke-Text @('help','memory')))) {
+    foreach ($needle in 'memory interval', 'memory diff', 'memory snapshot', '250ms', '5s', '1.5m', '1h') {
+        if (!$text.Contains($needle)) { throw "Missing $needle in requested help" }
+    }
+}
+"PASS: $version and requested Windows help"
 $info = Invoke-Text @('info', $exe, 'summary')
 $j = $info | ConvertFrom-Json
 if ($j.format -ne 'PE32+' -or $j.arch -ne 'x86_64' -or $j.bytes -le 0) { throw "bad summary: $info" }

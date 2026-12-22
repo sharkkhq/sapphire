@@ -69,6 +69,7 @@ rm -f "$OUT_DIR"/sapphire-"$SAFE_VER"-*.tar.gz "$OUT_DIR/sapphire-$SAFE_VER-wind
 
 # Official archives include Studio in the same image. Keep the base compiler
 # and console build offline. An explicit local Milotic tree is also supported.
+revision=$(sh tools/defogger/revision.sh)
 debugger=(tools/defogger/main.asm)
 if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
 	if [[ -z ${MILOTIC_DIR:-} ]]; then
@@ -127,7 +128,7 @@ build_host_bundle() {
 	# shellcheck disable=SC2086
 	"$SAP" build --opt safe --target "$abi" $extra_flags tools/hydro/hydro.asm -o "$pkg_dir/bin/hydro"
 	# shellcheck disable=SC2086
-	"$SAP" build --opt safe --target "$abi" $extra_flags "${debugger[@]}" -o "$pkg_dir/bin/defogger"
+	"$SAP" build --opt safe --target "$abi" $extra_flags ${revision:+"$revision"} "${debugger[@]}" -o "$pkg_dir/bin/defogger"
 	if [[ -n ${MILOTIC_DIR:-} ]]; then
 		cp "$MILOTIC_DIR/LICENSE" "$pkg_dir/LICENSE-Milotic"
 	fi
@@ -231,7 +232,7 @@ build_host_bundle "darwin-arm64"  "darwin_a64" "--sign-macho"
 build_ruby_exe_bundle "ruby-x86_64"  "sysv_x64"
 build_ruby_exe_bundle "ruby-aarch64" "aapcs64"
 
-"$SAP" build --target win64_x64 tools/defogger/main.asm -o "$STAGE/defogger.exe"
+"$SAP" build --target win64_x64 ${revision:+"$revision"} tools/defogger/main.asm -o "$STAGE/defogger.exe"
 python3 tools/package_windows.py "$STAGE/defogger.exe" "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip"
 
 echo "--- Generating SHA256SUMS ---"

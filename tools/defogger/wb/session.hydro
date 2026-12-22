@@ -2942,7 +2942,9 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_bytes(out, &line[ids], ide - ids)
 		wb.db_push_cstr(out, ",\"result\":{\"protocolVersion\":" as *const u8)
 		wb.db_push_json_str(out, pver.ptr as *const u8, pver.len)
-		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.23.0\"}}}\n" as *const u8)
+		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"")
+		wb.db_push_cstr(out, _version())
+		wb.db_push_cstr(out, "\"}}}\n")
 		wb.db_free(&pver)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "ping" as *const u8) then
 		wb.db_push_cstr(out, "{\"jsonrpc\":\"2.0\",\"id\":" as *const u8)
@@ -3659,6 +3661,7 @@ end
 // Each host binds only the handlers linked into its own image. No file or
 // environment lookup participates in selecting a debugger implementation.
 export struct HostCommands
+	revision: u64
 	observer: function(u64, **const u8): u64
 	procfs: u64
 	tui: function(*ldr.BinaryImage, *anal.AnalysisCtx, *doc.DoctorReport, *const view.TuiOpts): i64
@@ -3672,15 +3675,52 @@ function _unavailable(message: *const u8): i64
 	return 127
 end
 
-function _print_help(all: bool, host: *const HostCommands)
-	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
-	write_fd_all(1, basic, wb.cstr_len(basic))
+function _version(): *const u8
+	return "0.23.1" as *const u8
+end
+
+function _print_version(revision: u64): i64
+	local version = _version()
+	if not write_fd_all(1, "defogger ", 9) or not write_fd_all(1, version, wb.cstr_len(version)) then return 1 end
+	if revision == 0xffffffffffffffff then
+		if not write_fd_all(1, " (commit unknown)\n", 18) then return 1 end
+	else
+		local digits: [12]u8
+		local i: u64 = 12
+		while i > 0 do
+			i -= 1
+			digits[i] = wb.hex_digit(revision)
+			revision = revision >> 4
+		end
+		if not write_fd_all(1, " (commit ", 9) or not write_fd_all(1, &digits[0], 12) or not write_fd_all(1, ")\n", 2) then return 1 end
+	end
+	return 0
+end
+
+function _help_word(arg: *const u8): bool
+	local n = wb.cstr_len(arg)
+	return wb.span_eq_cstr(arg, n, "--help") or wb.span_eq_cstr(arg, n, "-h") or wb.span_eq_cstr(arg, n, "help")
+end
+
+function _memory_help(host: *const HostCommands)
+	local usage: *const u8 = "  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n"
+	write_fd_all(1, usage, wb.cstr_len(usage))
 	if host.observer ~= nil then
-		local extra: *const u8 = "  attach PID [maps | read ADDRESS LENGTH | detach]\n  attach --debug PID (interactive WOW64 debugger)\n  memory snapshot PID OUT [--interval DURATION [--count N]]\n"
+		local extra: *const u8 = "  memory snapshot PID OUT [--interval DURATION [--count N]]\n  memory interval PID OUT --interval DURATION [--count N]\n  DURATION: seconds by default; examples: 250ms, 5s, 1.5m, 1h\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
 	end
 	if host.procfs ~= 0 then
 		local extra: *const u8 = "  memory sample <pid> --address-space <2g|3g|4g>\n  memory snapshot <pid> <out.maps>\n"
+		write_fd_all(1, extra, wb.cstr_len(extra))
+	end
+end
+
+function _print_help(all: bool, host: *const HostCommands)
+	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  doctor <bin> [--fix [--out <fixed>]]\n  serve [--mcp]\n\nOptions:\n  --version                  show version and build commit\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	write_fd_all(1, basic, wb.cstr_len(basic))
+	_memory_help(host)
+	if host.observer ~= nil then
+		local extra: *const u8 = "  attach PID [maps | read ADDRESS LENGTH | detach]\n  attach --debug PID (interactive WOW64 debugger)\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
 	end
 	if host.tui ~= nil then
@@ -3726,7 +3766,12 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 	end
 	local cmd: *const u8 = argv[1]
 	local clen: u64 = wb.cstr_len(cmd)
-	if wb.span_eq_cstr(cmd, clen, "--help" as *const u8) or wb.span_eq_cstr(cmd, clen, "-h" as *const u8) then
+	if wb.span_eq_cstr(cmd, clen, "--version") then return _print_version(host.revision) end
+	if _help_word(cmd) then
+		if argc == 3 and wb.span_eq_cstr(argv[2], wb.cstr_len(argv[2]), "memory") then
+			_memory_help(host)
+			return 0
+		end
 		_print_help(false, host)
 		return 0
 	end
@@ -3740,6 +3785,10 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 	end
 	if wb.span_eq_cstr(cmd, clen, "memory" as *const u8) then
 		if argc < 3 then return 2 end
+		if (argc == 3 and _help_word(argv[2])) or (argc == 4 and _help_word(argv[3])) then
+			_memory_help(host)
+			return 0
+		end
 		if not wb.span_eq_cstr(argv[2], wb.cstr_len(argv[2]), "diff") then
 			if host.observer ~= nil then return host.observer(argc as u64, argv) as i64 end
 			if host.procfs == 0 then return _unavailable("error: live memory maps unavailable on this host\n") end

@@ -27,6 +27,12 @@ make test-defogger
 
 ### One executable per host
 
+`defogger --version` prints the Sapphire version and a 12-digit Git commit
+prefix embedded at build time. Make, release packaging and Windows staging
+stamp the checked-out commit. For a source archive, set `DEFOGGER_COMMIT` to
+its original commit when building. Direct assembly without a revision reports
+`commit unknown`. `help`, `--help`, `help memory` and `memory --help` exit 0.
+
 `defogger --help` lists the commands built into the image. The Linux x86-64,
 Linux AArch64 and macOS arm64 builds share the workbench, `serve --mcp`,
 remote protocol support and `hardware` commands. For example, use

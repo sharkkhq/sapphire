@@ -10,6 +10,8 @@ _enter:
 		let a3 @ abi.arg3, t0 @ abi.t0
 		frame save abi.lr, locals(commands: app.HostCommands), align 16
 			addr_stack @a3, frame.commands
+			t0 = -1
+			mem64[a3 + app.HostCommands.revision] = t0
 			t0 = 0
 			mem64[a3 + app.HostCommands.observer] = t0
 			mem64[a3 + app.HostCommands.live] = t0
