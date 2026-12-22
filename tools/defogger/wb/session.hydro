@@ -1463,26 +1463,6 @@ function _js_parse_u64(p: *const u8, vs: u64, ve: u64, defv: u64): u64
 end
 
 
-function _ctx_js_u64(p: *const u8, vs: u64, ve: u64): (bool, u64)
-	if ve <= vs then return false, 0 end
-	local i: u64 = vs
-	local is_hex: bool = false
-	if (ve - vs) >= 2 and p[i] == 48 and (p[i + 1] == 120 or p[i + 1] == 88) then
-		is_hex = true
-		i = i + 2
-		if i >= ve then return false, 0 end
-	end
-	while i < ve do
-		local c: u8 = p[i]
-		if c >= 48 and c <= 57 then
-		elseif is_hex and ((c >= 65 and c <= 70) or (c >= 97 and c <= 102)) then
-		else return false, 0 end
-		i = i + 1
-	end
-	local ok: bool, value: u64 = wb.parse_u64_hex_or_dec(&p[vs], ve - vs)
-	return ok, value
-end
-
 function _js_parse_bool(p: *const u8, vs: u64, ve: u64, defv: bool): bool
 	if ve <= vs then return defv end
 	local s: u64 = _js_skip_ws(p, vs, ve)
@@ -2332,7 +2312,7 @@ function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u6
 					local cc: u64 = 0
 					local cok2: bool = true
 					if cue > cus then
-						local tcok: bool, tcc: u64 = _ctx_js_u64(line, cus, cue)
+						local tcok: bool, tcc: u64 = wb.parse_u64_hex_or_dec(&line[cus], cue - cus)
 						cok2 = tcok
 						cc = tcc
 					end
@@ -2340,7 +2320,7 @@ function _exec_wb_op(sm: *SessionMgr, name: *const u8, line: *const u8, as_s: u6
 					local ctxlim: u64 = 32
 					local lok: bool = true
 					if lme > lms then
-						local tlok: bool, tlim: u64 = _ctx_js_u64(line, lms, lme)
+						local tlok: bool, tlim: u64 = wb.parse_u64_hex_or_dec(&line[lms], lme - lms)
 						lok = tlok
 						ctxlim = tlim
 						if ctxlim == 0 then lok = false end
@@ -3198,7 +3178,7 @@ function _parse_cli_arg(cf: *CliFlags): bool
 		ai = ai + 1
 		local v: *const u8 = argv[ai]
 		local okl: bool, lv: u64 = wb.parse_u64_hex_or_dec(v, wb.cstr_len(v))
-		if not okl or lv == 0 or v[0] == 45 then cf.err_msg = "error: invalid --limit (expected a positive integer)\n" as *const u8 return false end
+		if not okl then cf.err_msg = "error: invalid --limit\n" as *const u8 return false end
 		cf.limit_n = lv
 		cf.context_limit_set = 1
 	elseif wb.span_eq_cstr(arg, alen, "--apply" as *const u8) then
@@ -4084,22 +4064,16 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8): i64
 		emit_inspect_json(sl, "symbols" as *const u8, flt, (500 as u64) << 32, &out)
 		wb.db_push_u8(&out, 10 as u8)
 	elseif wb.span_eq_cstr(cmd, clen, "context" as *const u8) then
-		if npos < 2 then
-			wb.db_push_cstr(&out, "error: context requires <symbol|va>\n" as *const u8)
+		if npos ~= 2 or limit_n == 0 then
+			wb.db_push_cstr(&out, "error: expected context <binary> <symbol|va> [--limit positive-integer]\n" as *const u8)
 			write_fd_all(2, out.ptr as *const u8, out.len)
 			out.len = 0
 			rc = 2
 		else
-		local ok: bool, va: u64 = _resolve_target(sl, pos[1], wb.cstr_len(pos[1]))
-		local fok: bool = false
-		local fidx: u64 = 0
-		if ok then
-			local tfok: bool, tfidx: u64 = anal.anal_find_func_va(&sl.anal, va)
-			fok = tfok
-			fidx = tfidx
-		end
-		if not fok then
-			rc = 1
+			local ok: bool, va: u64 = _resolve_target(sl, pos[1], wb.cstr_len(pos[1]))
+			local fok: bool, fidx: u64 = anal.anal_find_func_va(&sl.anal, va)
+			if not ok or not fok then
+				rc = 1
 			else
 				local ctx_limit: u64 = 32
 				if cf.context_limit_set ~= 0 then ctx_limit = limit_n end

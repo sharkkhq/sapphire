@@ -25,6 +25,12 @@ with tempfile.TemporaryDirectory() as directory:
         assert report['evidence'][-1]['bytes'] == [255]
         assert report['evidence'][-1]['width'] is None
 
+    path.write_bytes(bytes.fromhex('48b801000000'))
+    truncated = context(path, 'x64')
+    assert truncated['status'] == 'unsupported' and truncated['constants']['count'] == 0
+    path.write_bytes(bytes.fromhex('6a003d00000000c3'))
+    zeros = context(path, 'i386')
+    assert zeros['constants']['count'] == 2 and zeros['memory']['items'][0]['width'] == 4
     path.write_bytes(bytes.fromhex('b800000000' * 70 + 'c3'))
     initial = context(path, 'x64')
     assert initial['constants']['count'] == 70 and initial['constants']['items'][0]['value'] == '0x0'

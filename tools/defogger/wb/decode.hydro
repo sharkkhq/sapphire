@@ -818,7 +818,7 @@ export function x86_base(d: *const semir.DecInsn): (i16, u8)
 end
 
 export function x86_has_immediate(d: *const semir.DecInsn): bool
-	return _x86_has_imm(d) or d.op_kind == 1 or ((d.raw1 & 255) == XMN_TEST and d.rm < 0)
+	return _x86_has_imm(d) or d.op_kind == 1
 end
 
 export function memory_width(d: *const semir.DecInsn): u8
@@ -1435,7 +1435,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 	if op == 0xc3 or op == 0xc2 then
 		if op == 0xc2 then
 			if p + 2 > avail then d.len = avail as u8 return true end
-			d.imm = wb.rd_u16(bytes, p) as u64
+			_x86_set_imm(d, wb.rd_u16(bytes, p) as u64)
 			d.len = (p + 2) as u8
 		else
 			d.len = p as u8
@@ -1458,7 +1458,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 	if op == 0xcc or op == 0xcd then
 		if op == 0xcd then
 			if p + 1 > avail then d.len = avail as u8 return true end
-			d.imm = bytes[p] as u64
+			_x86_set_imm(d, bytes[p] as u64)
 			d.len = (p + 1) as u8
 		else
 			d.len = p as u8
@@ -1481,7 +1481,8 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 		else d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
 		end
 		d.len = (p + isz) as u8
-		d.width = 8
+		d.raw1 = d.raw1 | X86_META_IMM
+		if has_66 then d.width = 2 elseif mode == 64 then d.width = 8 else d.width = 4 end
 		d.mem_rw = 6
 		d.reads_mask = _bit(4)
 		d.writes_mask = _bit(4)
@@ -1492,7 +1493,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 	// ALU/TEST AL, imm8 (0x04/0c/14/1c/24/2c/34/3c/a8)
 	if op == 0x04 or op == 0x0c or op == 0x14 or op == 0x1c or op == 0x24 or op == 0x2c or op == 0x34 or op == 0x3c or op == 0xa8 then
 		if p + 1 > avail then d.len = avail as u8 return true end
-		d.imm = bytes[p] as u64
+		_x86_set_imm(d, bytes[p] as u64)
 		d.len = (p + 1) as u8
 		d.width = 1
 		d.rn = 0
@@ -1501,7 +1502,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 			d.op_kind = 11
 			d.rd = -1
 			d.rm = -1
-			d.raw1 = XMN_TEST
+			_x86_set_hint(d, XMN_TEST)
 		elseif op == 0x3c then // CMP al, imm8
 			d.op_kind = 23
 		else
@@ -1527,6 +1528,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 		else d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
 		end
 		d.len = (p + isz) as u8
+		d.raw1 = d.raw1 | X86_META_IMM
 		d.rn = 0
 		d.reads_mask = _bit(0)
 		if op == 0xa9 then // TEST rAX, imm
@@ -1534,7 +1536,7 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 			d.rd = -1
 			d.rm = -1
 			d.width = osz as u8
-			d.raw1 = XMN_TEST
+			_x86_set_hint(d, XMN_TEST)
 		elseif op == 0x3d then // CMP rAX, imm
 			d.op_kind = 23
 		else
@@ -1592,21 +1594,20 @@ function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.
 
 	// MOV r, imm (0xb8..0xbf)
 	if op >= 0xb8 and op <= 0xbf then
+		if p + osz > avail then d.len = avail as u8 return true end
 		local r: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
 		d.rd = r
 		d.writes_mask = _bit(r)
 		d.op_kind = 1 // CONST
-		if rex_w ~= 0 and p + 8 <= avail then
+		if osz == 8 then
 			d.imm = wb.rd_u64(bytes, p)
 			d.len = (p + 8) as u8
-		elseif has_66 and rex_w == 0 and p + 2 <= avail then
+		elseif osz == 2 then
 			d.imm = wb.rd_u16(bytes, p) as u64
 			d.len = (p + 2) as u8
-		elseif p + 4 <= avail then
+		else
 			d.imm = wb.rd_u32(bytes, p) as u64
 			d.len = (p + 4) as u8
-		else
-			d.len = avail as u8
 		end
 		return true
 	end
