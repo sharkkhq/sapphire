@@ -4,7 +4,23 @@
 // Public status/result is signed i32, pointers and sizes are 32-bit, and wait's
 // u64 nanosecond budget is represented as cdecl arguments (lo, hi).
 
-module_version 1, 0, 0
+module_version 1, 1, 0
+
+if_abi win32_x86
+	// Keep the 64-bit structures in std/abi/win32.asm out of generated
+	// i386 headers. These are the width-independent CreateFile flags.
+	_GENERIC_READ = 0x80000000
+	_GENERIC_WRITE = 0x40000000
+	_DELETE_ACCESS = 0x10000
+	_SHARE_ALL = 1 | 2 | 4 // FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE
+	_FILE_ATTRIBUTE_NORMAL = 0x80
+	_OPEN_EXISTING = 3
+	_CREATE_ALWAYS = 2
+	_CREATE_NEW = 1
+	_MOVEFILE_REPLACE_EXISTING = 1
+	_ERROR_SHARING_VIOLATION = 32
+	_ERROR_ACCESS_DENIED = 5
+end
 
 KIND_NONE = 0 // advise:ignore enum-opportunity
 KIND_READ = 1
@@ -19,6 +35,7 @@ ERR_SPAWN = -1002
 ERR_BUSY = -1003
 ERR_NOSPACE = -1004
 ERR_IO = -1005
+ERR_IN_USE = -1006 // retryable: Win32 ERROR_SHARING_VIOLATION
 WAIT_FOREVER_LO = 0xffffffff
 WAIT_FOREVER_HI = 0xffffffff
 COPY_BYTES = 65536
@@ -420,6 +437,24 @@ contract _write_some
 	clobbers eax, ecx, edx, flags
 	stack_max 80
 	stack_net 0
+end
+if_abi win32_x86
+	contract _io_error_status
+		internal
+		stack_args 0
+		outputs eax
+		clobbers eax, ecx, edx, flags
+		stack_max 32
+		stack_net 0
+	end
+	contract _publish_error
+		internal
+		stack_args 4
+		outputs eax
+		clobbers eax, ecx, edx, flags
+		stack_max 64
+		stack_net 0
+	end
 end
 contract _close_fd
 	internal
@@ -1064,11 +1099,11 @@ _unlock_pic:
 	_open_ro:
 		mov eax, [esp + 4]
 		push 0
-		push 0x80
-		push 3
+		push _FILE_ATTRIBUTE_NORMAL
+		push _OPEN_EXISTING
 		push 0
-		push 1
-		push 0x80000000
+		push _SHARE_ALL
+		push _GENERIC_READ
 		push eax
 		call [iat_CreateFileA]
 		cmp eax, -1
@@ -1076,11 +1111,11 @@ _unlock_pic:
 	_open_write:
 		mov eax, [esp + 4]
 		push 0
-		push 0x80
-		push 2
+		push _FILE_ATTRIBUTE_NORMAL
+		push _CREATE_ALWAYS
 		push 0
 		push 0
-		push 0x40000000
+		push _GENERIC_WRITE
 		push eax
 		call [iat_CreateFileA]
 		cmp eax, -1
@@ -1128,11 +1163,11 @@ _open_exclusive:
 	mov eax, [esp + 4]
 	if_abi win32_x86
 		push 0
-		push 0x80
-		push 1
+		push _FILE_ATTRIBUTE_NORMAL
+		push _CREATE_NEW
 		push 0
 		push 0
-		push 0x40000000
+		push _GENERIC_WRITE
 		push eax
 		call [iat_CreateFileA]
 	else
@@ -1176,7 +1211,7 @@ _read_some:
 	.win_fail:
 		add esp, 4
 		pop esi
-		mov eax, -1
+		jmp _io_error_status
 	else
 		push ebx
 		sub esp, 8
@@ -1221,7 +1256,7 @@ _write_some:
 	.win_fail:
 		add esp, 4
 		pop esi
-		mov eax, -1
+		jmp _io_error_status
 	else
 		push ebx
 		sub esp, 8
@@ -1241,6 +1276,47 @@ _write_some:
 		pop ebx
 	end
 	ret
+
+	if_abi win32_x86
+	_io_error_status:
+		call [iat_GetLastError]
+		cmp eax, _ERROR_SHARING_VIOLATION
+		jne .generic
+		mov eax, ERR_IN_USE
+		ret
+	.generic:
+		mov eax, ERR_IO
+		ret
+
+		// MoveFileEx can report ACCESS_DENIED when an existing reader denied
+		// delete sharing. Ask for DELETE access without changing the file. Only
+		// a confirmed sharing violation is retryable; never retry a denied ACL.
+	_publish_error:
+		call [iat_GetLastError]
+		cmp eax, _ERROR_SHARING_VIOLATION
+		je .sharing
+		cmp eax, _ERROR_ACCESS_DENIED
+		jne .generic
+		mov eax, [esp + 4]
+		push 0
+		push _FILE_ATTRIBUTE_NORMAL
+		push _OPEN_EXISTING
+		push 0
+		push _SHARE_ALL
+		push _DELETE_ACCESS
+		push eax
+		call [iat_CreateFileA]
+		cmp eax, -1
+		je _io_error_status
+		push eax
+		call [iat_CloseHandle]
+	.generic:
+		mov eax, ERR_IO
+		ret
+	.sharing:
+		mov eax, ERR_IN_USE
+		ret
+	end
 
 _close_fd:
 	mov eax, [esp + 4]
@@ -1309,7 +1385,7 @@ _worker:
 	add esp, 12
 	if_abi win32_x86
 		cmp eax, -1
-		je worker_ioerr
+		je worker_ioerr_last
 	else
 		test eax, eax
 		js worker_ioerr_result
@@ -1419,7 +1495,7 @@ _worker:
 	add esp, 12
 	if_abi win32_x86
 		cmp eax, -1
-		je worker_ioerr
+		je worker_ioerr_last
 	else
 		test eax, eax
 		js worker_ioerr_result
@@ -1452,6 +1528,11 @@ _worker:
 	jmp .write_loop
 .write_err:
 	mov edx, ERR_IO
+	if_abi win32_x86
+		test eax, eax
+		jns .write_close
+		mov edx, eax
+	end
 	jmp .write_close
 .write_overflow:
 	mov edx, ERR_NOSPACE
@@ -1483,7 +1564,7 @@ _worker:
 	add esp, 12
 	if_abi win32_x86
 		cmp eax, -1
-		je worker_ioerr
+		je worker_ioerr_last
 	else
 		test eax, eax
 		js worker_ioerr_result
@@ -1495,7 +1576,11 @@ _worker:
 	add esp, 12
 	if_abi win32_x86
 		cmp eax, -1
-		je worker_copy_open_fail
+		jne .copy_tmp_ready
+		call _io_error_status
+		mov [ebp - 28], eax
+		jmp worker_copy_open_fail
+	.copy_tmp_ready:
 	else
 		test eax, eax
 		js worker_copy_open_fail
@@ -1516,8 +1601,9 @@ _worker:
 	push esi
 	call _read_some
 	add esp, 12
-	cmp eax, 0
-	jle worker_copy_read_end
+	test eax, eax
+	jz worker_copy_read_end
+	js worker_copy_read_end
 	mov [ebp - 28], eax
 	mov edx, [ebp - 20]
 	mov [ebp - 16], edx
@@ -1528,8 +1614,13 @@ _worker:
 	push edi
 	call _write_some
 	add esp, 12
-	cmp eax, 0
-	jle worker_copy_fail
+	test eax, eax
+	jz worker_copy_fail
+	if_abi win32_x86
+		js worker_copy_read_end
+	else
+		js worker_copy_fail
+	end
 	sub [ebp - 28], eax
 	add dword [ebp - 16], eax
 	cmp dword [ebp - 28], 0
@@ -1576,12 +1667,21 @@ worker_copy_read_end:
 	push dword [ebx + _Op.tmp_path]
 	call _worker_rename
 	add esp, 12
-	test eax, eax
 	if_abi win32_x86
-		jz .copy_remove
+		test eax, eax
+		jnz .copy_publish_ok
+		push dword [ebx + _Op.path2]
+		call _publish_error
+		add esp, 4
+		mov [ebp - 28], eax
+		jmp .copy_remove
 	else
-		jnz .copy_remove
+		test eax, eax
+		jz .copy_publish_ok
+		mov dword [ebp - 28], ERR_IO
+		jmp .copy_remove
 	end
+.copy_publish_ok:
 	mov eax, [ebx + _Op.data_n]
 	jmp worker_finish
 .copy_remove:
@@ -1594,11 +1694,15 @@ worker_copy_read_end:
 	jnz worker_finish
 	jmp worker_ioerr
 worker_copy_open_fail:
+	if_abi sysv_x86
+		mov dword [ebp - 28], ERR_IO
+	end
 	sub esp, 8
 	push esi
 	call _close_fd
 	add esp, 12
-	jmp worker_ioerr
+	mov eax, [ebp - 28]
+	jmp worker_finish
 worker_copy_mem_fail:
 	sub esp, 8
 	push edi
@@ -1621,6 +1725,11 @@ worker_copy_fail:
 worker_ioerr:
 	mov eax, ERR_IO
 	jmp worker_finish
+	if_abi win32_x86
+	worker_ioerr_last:
+		call _io_error_status
+		jmp worker_finish
+	end
 worker_ioerr_result:
 	mov edx, eax
 	jmp worker_finish_result
@@ -2094,7 +2203,7 @@ _worker_rename_pic:
 	mov eax, [esp + 8]
 	mov ecx, [esp + 12]
 	if_abi win32_x86
-		push 1
+		push _MOVEFILE_REPLACE_EXISTING
 		push ecx
 		push eax
 		call [iat_MoveFileExA]

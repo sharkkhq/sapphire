@@ -20,6 +20,7 @@ __declspec(dllimport) void __stdcall ExitProcess(u32);
 __declspec(dllimport) void *__stdcall GetModuleHandleA(const char *);
 __declspec(dllimport) u32 __stdcall GetModuleFileNameA(void *, char *, u32);
 __declspec(dllimport) u32 __stdcall GetLastError(void);
+__declspec(dllimport) const char *__stdcall GetCommandLineA(void);
 __declspec(dllimport) void *__stdcall GetStdHandle(i32);
 __declspec(dllimport) u32 __stdcall WriteFile(void *, const void *, u32, u32 *,
                                               void *);
@@ -220,6 +221,184 @@ static void test_wait_pause(void) {
     fail(47);
 }
 
+
+static int bytes_same(const u8 *a, const u8 *b, u32 n) {
+  while (n--)
+    if (*a++ != *b++)
+      return 0;
+  return 1;
+}
+
+static int check_file(const char *path, const char *want, u32 n) {
+  u8 buf[64], extra = 0;
+  u32 got = 0, more = 0;
+  if (n > sizeof(buf))
+    return 0;
+  HANDLE h = CreateFileA(path, 0x80000000u, 7, 0, 3, 0x80, 0);
+  if ((i32)(u32)h == -1)
+    return 0;
+  int ok = ReadFile(h, buf, n, &got, 0) && got == n &&
+           bytes_same(buf, (const u8 *)want, n);
+  if (ok)
+    ok = ReadFile(h, &extra, 1, &more, 0) && more == 0;
+  if (!CloseHandle(h))
+    ok = 0;
+  return ok;
+}
+
+static void make_temp_path(char out[320], const char *dst, u32 op) {
+  u32 p = 0;
+  append(out, &p, dst);
+  append(out, &p, ".aftmp-");
+  for (i32 shift = 28; shift >= 0; shift -= 4) {
+    u32 d = (op >> (u32)shift) & 15;
+    out[p++] = (char)(d < 10 ? '0' + d : 'a' + (d - 10));
+  }
+  out[p] = 0;
+}
+
+static int file_absent(const char *path) {
+  HANDLE h = CreateFileA(path, 0x80000000u, 7, 0, 3, 0x80, 0);
+  if ((i32)(u32)h != -1) {
+    CloseHandle(h);
+    return 0;
+  }
+  return GetLastError() == 2;
+}
+
+static void test_sharing(const char *dir) {
+  char sh[320], sdst[320], blk[320], up[320], bad[320], tmp[320];
+  AsyncFileJob j;
+  make_path(sh, dir, "share.bin");
+  make_path(sdst, dir, "share-dst.bin");
+  make_path(blk, dir, "blocked.bin");
+  make_path(up, dir, "update.bin");
+  make_path(bad, dir, "no-such-dir\\out.bin");
+  const char initial[] = "shared-data";
+  const char payload[] = "NEW!";
+  const char olddest[] = "keep-old";
+  af_init(&j);
+  if (af_write(&j, sh, initial, 11) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != 11 ||
+      af_release(&j) != 0)
+    fail(60);
+
+  // Another program has the source open for appending with read/write sharing.
+  HANDLE writer = CreateFileA(sh, 4, 3, 0, 3, 0x80, 0);
+  u32 wrote = 0;
+  if ((i32)(u32)writer == -1 || !WriteFile(writer, "Z", 1, &wrote, 0) ||
+      wrote != 1)
+    fail(61);
+  af_init(&j);
+  if (af_read(&j, sh, 0) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 12 || j.length != 12 ||
+      ((u8 *)j.data)[0] != 's' || ((u8 *)j.data)[11] != 'Z' ||
+      af_release(&j) != 0)
+    fail(62);
+  af_init(&j);
+  if (af_copy(&j, sh, sdst) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 12 || af_release(&j) != 0)
+    fail(63);
+  if (!check_file(sdst, "shared-dataZ", 12) || !CloseHandle(writer))
+    fail(64);
+
+  // A sharing violation denies read and copy source opens with ERR_IN_USE.
+  af_init(&j);
+  if (af_write(&j, sdst, olddest, 8) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != 8 ||
+      af_release(&j) != 0)
+    fail(65);
+  HANDLE block = CreateFileA(sh, 0x40000000u, 0, 0, 3, 0x80, 0);
+  if ((i32)(u32)block == -1)
+    fail(66);
+  af_init(&j);
+  if (af_read(&j, sh, 0) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != -1006 || af_release(&j) != 0)
+    fail(67);
+  af_init(&j);
+  if (af_copy(&j, sh, sdst) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != -1006)
+    fail(68);
+  make_temp_path(tmp, sdst, j.op);
+  if (!check_file(sdst, olddest, 8) || !file_absent(tmp) ||
+      af_release(&j) != 0)
+    fail(69);
+  if (!CloseHandle(block))
+    fail(70);
+  af_init(&j);
+  if (af_read(&j, sh, 0) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 12 || af_release(&j) != 0)
+    fail(71);
+  af_init(&j);
+  if (af_copy(&j, sh, sdst) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 12 || af_release(&j) != 0)
+    fail(72);
+  if (!check_file(sdst, "shared-dataZ", 12))
+    fail(73);
+
+  // A sharing violation denies writes with ERR_IN_USE, preserving the target.
+  HANDLE reader = CreateFileA(sh, 0x80000000u, 1, 0, 3, 0x80, 0);
+  if ((i32)(u32)reader == -1)
+    fail(74);
+  af_init(&j);
+  if (af_write(&j, sh, payload, 4) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != -1006 ||
+      af_release(&j) != 0)
+    fail(75);
+  if (!check_file(sh, "shared-dataZ", 12) || !CloseHandle(reader))
+    fail(76);
+  af_init(&j);
+  if (af_write(&j, sh, payload, 4) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != 4 ||
+      af_release(&j) != 0)
+    fail(77);
+  if (!check_file(sh, "NEW!", 4))
+    fail(78);
+  af_init(&j);
+  if (af_write(&j, bad, payload, 4) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != -1005 ||
+      af_release(&j) != 0)
+    fail(79);
+
+  // A blocked destination replacement reports ERR_IN_USE, keeps the old
+  // destination, and removes its own scratch file so the caller can retry.
+  af_init(&j);
+  if (af_write(&j, up, "new-source", 10) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != 10 ||
+      af_release(&j) != 0)
+    fail(80);
+  af_init(&j);
+  if (af_write(&j, blk, "old-dest", 8) != 0 ||
+      af_wait(&j, 2000000000ULL) != 1 || j.result != 8 ||
+      af_release(&j) != 0)
+    fail(81);
+  HANDLE dstblock = CreateFileA(blk, 0x80000000u, 1, 0, 3, 0x80, 0);
+  if ((i32)(u32)dstblock == -1)
+    fail(82);
+  af_init(&j);
+  if (af_copy(&j, up, blk) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != -1006)
+    fail(83);
+  make_temp_path(tmp, blk, j.op);
+  if (!check_file(blk, "old-dest", 8) || !file_absent(tmp) ||
+      af_release(&j) != 0)
+    fail(84);
+  if (!CloseHandle(dstblock))
+    fail(85);
+  af_init(&j);
+  if (af_copy(&j, up, blk) != 0 || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 10)
+    fail(86);
+  tmp[0] = 0;
+  make_temp_path(tmp, blk, j.op);
+  if (af_release(&j) != 0 || !check_file(blk, "new-source", 10) ||
+      !file_absent(tmp))
+    fail(87);
+  if (!DeleteFileA(sh) || !DeleteFileA(sdst) || !DeleteFileA(blk) ||
+      !DeleteFileA(up))
+    fail(88);
+}
+
 static void run(const char *dir) {
   char src[320], dst[320];
   AsyncFileJob j;
@@ -250,7 +429,7 @@ static void run(const char *dir) {
     fail(4);
   af_init(&j);
   if (af_copy(&j, "missing-source.bin", dst) != 0 ||
-      af_wait(&j, 2000000000ULL) != 1 || j.result >= 0 || af_release(&j) != 0)
+      af_wait(&j, 2000000000ULL) != 1 || j.result != -1005 || af_release(&j) != 0)
     fail(5);
   HANDLE verify = CreateFileA(dst, 0x80000000, 0, 0, 3, 0x80, 0);
   u8 verify_bytes[4];
@@ -262,6 +441,7 @@ static void run(const char *dir) {
   }
   if (!CloseHandle(verify))
     fail(40);
+  test_sharing(dir);
   HANDLE page = (HANDLE)VirtualAlloc(0, 4096, 0x3000, 4);
   if (!page)
     fail(5);
@@ -297,9 +477,28 @@ static void run(const char *dir) {
   ok();
 }
 
+static void cross_process(void) {
+  AsyncFileJob j;
+  af_init(&j);
+  if (af_read(&j, "live.log", 0) || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 1 || *(u8 *)j.data != 'A' || af_release(&j))
+    fail(89);
+  if (af_copy(&j, "live.log", "copy.log") || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != 1 || af_release(&j) || !check_file("copy.log", "A", 1))
+    fail(90);
+  if (af_copy(&j, "live.log", "readonly.log") || af_wait(&j, 2000000000ULL) != 1 ||
+      j.result != -1005 || af_release(&j) || !check_file("readonly.log", "old", 3))
+    fail(91);
+}
+
 void __cdecl start(void) {
   if (!load_api())
     ExitProcess(91);
+  const char *cmd = GetCommandLineA();
+  const char *end = cmd;
+  while (*end) ++end;
+  if (end - cmd >= 10 && bytes_same((const u8 *)(end - 10), (const u8 *)" --interop", 10))
+    cross_process();
   run(".");
   ExitProcess(0);
 }

@@ -331,7 +331,7 @@ flush_code:
 	end
 	ret
 
-// Return -1 on closed input, 0 on idle, 1 on file/pipe data, 2 on console.
+// Return -1 on closed input, 0 on idle, 1 on file/pipe data, 2/3 on ready/idle console.
 input_ready:
 	frame save rbx, outargs 48, locals(available: u32), align 16
 		mov ecx, -10
@@ -365,7 +365,7 @@ input_ready:
 		call [iat_GetNumberOfConsoleInputEvents] // advise:contract iat_GetNumberOfConsoleInputEvents
 		test eax, eax
 		jz .read // redirected character device, e.g. NUL
-		xor eax, eax
+		mov eax, 3
 		cmp dword [rsp + frame.available], 0
 		je .done
 		mov eax, 2

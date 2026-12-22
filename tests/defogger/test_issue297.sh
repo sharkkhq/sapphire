@@ -18,7 +18,11 @@ cmp "$src.asm" "$tmp/session.asm"
 cmp tools/defogger/target/windows/wb_host.asm "$tmp/wb_host.asm"
 "$sap" check --profile strict -t win64_x64 tools/defogger/main.asm > "$tmp/proof"
 grep -Eq '[1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings' "$tmp/proof"
-"$sap" build -t win64_x64 tools/defogger/main.asm -o "$out/defogger.exe"
+revision=$(sh tools/defogger/revision.sh)
+"$sap" build -t win64_x64 ${revision:+"$revision"} tools/defogger/main.asm -o "$out/defogger.exe"
+version=$(awk -F '"' '/^sapphire = / {print $2}' version.toml)
+commit=${revision##*0x}
+printf 'defogger %s (commit %s)\n' "$version" "${commit:-unknown}" >"$out/version.txt"
 for tool in llvm-dlltool llvm-readobj clang lld-link; do
 	if ! command -v "$tool" >/dev/null; then
 		if [[ ${CI_GROUP:-} == core ]]; then echo "FAIL: missing $tool"; exit 1; fi
@@ -57,5 +61,7 @@ llvm-dlltool -k -m i386 -d "$tmp/k32.def" -l "$tmp/k32.lib"
 clang --target=i686-pc-windows-msvc -ffreestanding -O2 -c "$tmp/fixture.c" -o "$tmp/child.obj"
 lld-link /entry:start /machine:x86 /largeaddressaware /subsystem:console /nodefaultlib \
 	"/out:$out/child32.exe" "$tmp/child.obj" "$tmp/k32.lib"
+lld-link /entry:start /machine:x86 /largeaddressaware:no /subsystem:console /nodefaultlib \
+	"/out:$out/child2g.exe" "$tmp/child.obj" "$tmp/k32.lib"
 cp tests/defogger/test_windows_wb.ps1 tests/defogger/test_issue297.ps1 "$out/"
 echo 'PASS: Win64 observer contracts, imports, reproducibility and owned WOW64 child build'

@@ -1,6 +1,11 @@
 // Every target enters wb.cli_main with a table of linked capabilities.
 // Use runtime addresses so the table is valid for position-independent hosts.
 import "defogger/wb/image.asm" as wb
+if_const cli_defined(DEFOGGER_COMMIT)
+	BUILD_REVISION = DEFOGGER_COMMIT
+else
+	BUILD_REVISION = -1
+end
 if_abi sysv_x64
 	import "defogger/live.asm" as live
 end
@@ -75,6 +80,8 @@ run:
 _bind:
 		do
 			let a3 @ abi.arg3, t0 @ abi.t0
+			movi @t0, BUILD_REVISION
+			mem64[a3 + wb.HostCommands.revision] = t0
 			t0 = 0
 			mem64[a3 + wb.HostCommands.observer] = t0
 			mem64[a3 + wb.HostCommands.live] = t0

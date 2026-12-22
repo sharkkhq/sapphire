@@ -19,6 +19,8 @@ assert af.KIND_WRITE == 2
 assert af.KIND_COPY == 3
 assert af.WAIT_FOREVER_LO == 0xffffffff
 assert af.WAIT_FOREVER_HI == 0xffffffff
+assert af.ERR_IO == -1005
+assert af.ERR_IN_USE == -1006
 EOF
 for t in sysv_x86 win32_x86; do
 	"$SAP" build --emit obj -t "$t" "$TMP/import.asm" -o "$TMP/zero-$t.obj"

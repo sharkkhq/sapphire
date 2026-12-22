@@ -77,9 +77,9 @@ function Assert-FailureLine {
     return $r
 }
 
-function Start-Child {
+function Start-Child([string]$program = '.\child32.exe') {
     $child = New-Object System.Diagnostics.Process
-    $child.StartInfo.FileName = (Resolve-Path .\child32.exe).Path
+    $child.StartInfo.FileName = (Resolve-Path $program).Path
     $child.StartInfo.UseShellExecute = $false
     $child.StartInfo.RedirectStandardInput = $true
     $child.StartInfo.RedirectStandardOutput = $true
@@ -139,6 +139,21 @@ Assert-Bytes 'CRLF diff' ([IO.File]::ReadAllBytes((Join-Path $pwd 'expected-crlf
 $r = Assert-Success 'quoted paths' @('memory', 'diff', 'before space.maps', 'after space.maps', '--address-space', '3g')
 Assert-Bytes 'quoted paths' ([IO.File]::ReadAllBytes((Join-Path $pwd 'expected-bounded.out'))) $r.Out
 
+$top = Assert-Success 'top diff' @('memory','diff','before.maps','after.maps','--top','1')
+Assert-Bytes 'top diff' $top.Out ([IO.File]::ReadAllBytes((Join-Path $pwd 'expected-top.out')))
+$topText = [Text.Encoding]::ASCII.GetString($top.Out)
+if ($topText -notmatch '(?m)^committed_net=81920 reserved_net=8192 ' -or
+    $topText -notmatch '(?m)^net=90112$' -or $topText -notmatch 'new_addr=0x80000000' -or
+    $topText -notmatch 'kind=heap before=4096 after=16384 change=12288 ') { throw 'incomplete --top report' }
+$child = Start-Child '.\child2g.exe'
+try {
+    [void](Assert-Success '2 GiB snapshot' @('memory','snapshot',"$($child.Id)",'small.maps'))
+    $small = [IO.File]::ReadAllText((Join-Path $pwd 'small.maps'))
+    if (!$small.StartsWith("# address-space 2g`n")) { throw 'missing 2 GiB policy' }
+    $self = Assert-Success '2 GiB self diff' @('memory','diff','small.maps','small.maps')
+    if ([Text.Encoding]::ASCII.GetString($self.Out) -notmatch '(?m)largest_free_above_2g=0$') { throw 'incorrect 2 GiB free space' }
+} finally { Stop-Child $child }
+
 # Single snapshot, interval templates, default suffixes, finite counts, and
 # bounded stop when the observed WOW64 target exits.
 $child = $null
@@ -149,12 +164,18 @@ try {
     $snap = Assert-Success 'snapshot' @('memory', 'snapshot', "$id", 'snap1.maps')
     if ($snap.Out.Length -ne 0) { throw 'snapshot wrote stdout' }
     $snapBytes = [IO.File]::ReadAllBytes((Join-Path $pwd 'snap1.maps'))
-    Assert-Bytes 'snapshot vs attach maps' $maps.Out $snapBytes
     $snapText = [Text.Encoding]::ASCII.GetString($snapBytes)
+    $header = "# address-space 4g`n"
+    if (!$snapText.StartsWith($header)) { throw 'missing large-address-aware policy' }
+    Assert-Bytes 'snapshot vs attach maps' $maps.Out ([Text.Encoding]::ASCII.GetBytes($snapText.Substring($header.Length)))
     foreach ($tag in '[image]', '[free]', '[private]', '[reserved]', '[mapped]') {
         if ($snapText.IndexOf($tag) -lt 0) { throw "snapshot missing $tag" }
     }
     $self = Assert-Success 'self diff' @('memory', 'diff', 'snap1.maps', 'snap1.maps', '--address-space', '4g')
+    $auto = Assert-Success 'auto-bound diff' @('memory', 'diff', 'snap1.maps', 'snap1.maps')
+    Assert-Bytes 'auto 4 GiB' $self.Out $auto.Out
+    $expanded = Assert-Success 'unchanged rows' @('memory','diff','snap1.maps','snap1.maps','--show-unchanged','--top','1')
+    if ([Text.Encoding]::ASCII.GetString($expanded.Out) -notmatch '(?m)^0 old=') { throw 'missing unchanged row' }
     $selfText = [Text.Encoding]::ASCII.GetString($self.Out)
     if ($selfText -notmatch '(?m)^bounded_net=0$') { throw 'snapshot self diff did not conserve free space' }
     if ($child.HasExited) { throw 'snapshot terminated the target' }
@@ -305,7 +326,8 @@ try {
     Assert-FailureLine 'diff unterminated path quote' 'memory diff "before.maps after.maps' 2 | Out-Null
     Assert-FailureLine 'diff trailing quote' 'memory diff before.maps after.maps "unterminated' 2 | Out-Null
     Assert-FailureLine 'snapshot unterminated after options' "memory snapshot $id q.maps --interval 100ms --count 1 `"unterminated" 2 | Out-Null
-    Assert-Failure 'diff too small' @('memory', 'diff', 'before.maps', 'after.maps', '--address-space', '2g') 2 | Out-Null
+    $small = Assert-Failure 'diff too small' @('memory', 'diff', 'before.maps', 'after.maps', '--address-space', '2g') 2
+    if ($small.Err -notmatch 'smallest fitting bound: 3g') { throw 'missing 3g suggestion' }
     Assert-Failure 'diff missing file' @('memory', 'diff', 'before.maps', 'missing.maps') 1 | Out-Null
     Assert-Failure 'diff malformed' @('memory', 'diff', 'malformed.maps', 'after.maps') 1 | Out-Null
     Assert-Failure 'diff overlap' @('memory', 'diff', 'overlap.maps', 'after.maps') 1 | Out-Null

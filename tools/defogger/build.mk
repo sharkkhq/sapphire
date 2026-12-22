@@ -19,7 +19,11 @@ MILOTIC_GEN_DEP := $(if $(MILOTIC_DIR),defogger-studio-milotic-gen,)
 STUDIO_DIR := tools/defogger/studio
 DEFOGGER_STUDIO_CFG_ASM := $(STUDIO_DIR)/cfg_render.asm
 DEFOGGER_STUDIO_ASM := $(STUDIO_DIR)/studio.asm
-DEFOGGER_FLAGS := $(if $(filter darwin_%,$(DEFOGGER_ABI)),--sign-macho,)
+DEFOGGER_FLAGS := $(shell sh tools/defogger/revision.sh || echo invalid-revision)
+ifeq ($(DEFOGGER_FLAGS),invalid-revision)
+$(error Invalid Defogger revision)
+endif
+DEFOGGER_FLAGS += $(if $(filter darwin_%,$(DEFOGGER_ABI)),--sign-macho,)
 ifeq ($(DEFOGGER_SUFFIX),)
 ifneq ($(MILOTIC_DIR),)
 DEFOGGER_FLAGS += -DDEFOGGER_STUDIO -I $(abspath $(MILOTIC_DIR))

@@ -18,20 +18,47 @@ static volatile unsigned worker_done[MAX_WORKERS];
 static volatile unsigned worker_started[MAX_WORKERS];
 static volatile unsigned worker_tids[MAX_WORKERS];
 
-static __declspec(noinline) void sw_target(void) {
+__declspec(noinline) void sw_target(void) {
     sw_count += 1;
     marker ^= 0x01020304u;
 }
 
-static __declspec(noinline) void hw_one(void) {
+__declspec(noinline) void hw_one(void) {
     hw1_count ^= 0x11111111u;
     marker += hw1_count;
 }
 
-static __declspec(noinline) void hw_two(void) {
+__declspec(noinline) void hw_two(void) {
     hw2_count ^= 0x22222222u;
     marker -= hw2_count;
 }
+
+// Main and workers share these call sites. Labels immediately after CALL give
+// the actual return PCs even when the loader relocates the image. The software
+// path saves EBP and clears it across two frameless calls, so only a stack scan
+// can recover sw_guess. The hardware paths retain a normal EBP chain.
+extern char __ImageBase, sw_return, sw_guess, hw1_return, hw2_return;
+void call_sw(void);
+void call_hw1(void);
+void call_hw2(void);
+__asm__(
+    "_call_sw: pushl %ebp\n"
+    "          xorl %ebp, %ebp\n"
+    "          calll _sw_caller\n"
+    "_sw_guess: popl %ebp\n"
+    "           retl\n"
+    "_sw_caller: calll _sw_target\n"
+    "_sw_return: retl\n"
+    "_call_hw1: pushl %ebp\n"
+    "           movl %esp, %ebp\n"
+    "           calll _hw_one\n"
+    "_hw1_return: popl %ebp\n"
+    "             retl\n"
+    "_call_hw2: pushl %ebp\n"
+    "           movl %esp, %ebp\n"
+    "           calll _hw_two\n"
+    "_hw2_return: popl %ebp\n"
+    "             retl\n");
 
 static __declspec(noinline) void write_byte(void) {
     *(volatile unsigned char *)&watched = 0x5au;
@@ -116,11 +143,11 @@ static unsigned __stdcall worker(void *arg) {
         }
         worker_cmd[index] = 0;
         if (command == 1)
-            sw_target();
+            call_sw();
         else if (command == 2)
-            hw_one();
+            call_hw1();
         else if (command == 3)
-            hw_two();
+            call_hw2();
         worker_done[index] = 1;
     }
 }
@@ -154,14 +181,28 @@ void start(void) {
     unsigned next_worker = 1;
     char command[64];
     while (read_line(command, sizeof command)) {
-        if (same(command, "sw")) {
-            sw_target();
+        if (same(command, "sites")) {
+            at = 0;
+            put_str(line, &at, "image=");
+            put_hex8(line, &at, (unsigned)&__ImageBase);
+            put_str(line, &at, " sw=");
+            put_hex8(line, &at, (unsigned)&sw_return);
+            put_str(line, &at, " hw1=");
+            put_hex8(line, &at, (unsigned)&hw1_return);
+            put_str(line, &at, " hw2=");
+            put_hex8(line, &at, (unsigned)&hw2_return);
+            put_str(line, &at, " guess=");
+            put_hex8(line, &at, (unsigned)&sw_guess);
+            line[at++] = '\n';
+            write_out(line, at);
+        } else if (same(command, "sw")) {
+            call_sw();
             write_ok();
         } else if (same(command, "hw1")) {
-            hw_one();
+            call_hw1();
             write_ok();
         } else if (same(command, "hw2")) {
-            hw_two();
+            call_hw2();
             write_ok();
         } else if (same(command, "p1")) {
             write_byte();

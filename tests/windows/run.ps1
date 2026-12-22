@@ -5,24 +5,49 @@ Push-Location i386
 try {
     foreach ($dll in 'direct.dll', 'definition.dll', 'gnu.dll', 'mingw.dll') {
         if (!(Test-Path $dll) -and $dll -in 'gnu.dll', 'mingw.dll') { continue }
-        Copy-Item -Force $dll api.dll
-        .\load.exe
-        if ($LASTEXITCODE) { throw "Win32 loader failed on $dll, exit $LASTEXITCODE" }
+        # Windows can retain an image mapping briefly after process exit.
+        # Never overwrite the preceding case's DLL while it is still mapped.
+        $case = New-Item -ItemType Directory -Path ([guid]::NewGuid().ToString('N'))
+        Copy-Item $dll (Join-Path $case.FullName 'api.dll')
+        Copy-Item .\load.exe, .\imports.dll $case.FullName
+        Push-Location $case.FullName
+        try {
+            .\load.exe
+            if ($LASTEXITCODE) { throw "Win32 loader failed on $dll, exit $LASTEXITCODE" }
+        } finally { Pop-Location }
         "PASS: $dll, 10,000 calls per return shape"
     }
 } finally { Pop-Location }
 function Test-I386Library([string]$module, [string]$caller) {
     Push-Location "i386-$module"
+    $writer = $null
     try {
         $info = New-Object Diagnostics.ProcessStartInfo (Resolve-Path $caller).Path
-        if ($module -eq 'lock') { $info.Arguments = '--interop' }
         $info.UseShellExecute = $false
         $info.WorkingDirectory = (Get-Location).Path
+        if ($module -eq 'lock') { $info.Arguments = '--interop' }
+        if ($module -eq 'async') {
+            # Keep a writer open in this process and mark a separate file read-only.
+            $path = Join-Path $info.WorkingDirectory 'live.log'
+            $writer = [IO.File]::Open($path, 'Create', 'Write', 'ReadWrite')
+            $writer.WriteByte(65)
+            $writer.Flush()
+            $blocked = Join-Path $info.WorkingDirectory 'readonly.log'
+            [IO.File]::WriteAllText($blocked, 'old')
+            [IO.File]::SetAttributes($blocked, [IO.FileAttributes]::ReadOnly)
+            $info.Arguments = '--interop'
+        }
         $p = [Diagnostics.Process]::Start($info)
         if (!$p.WaitForExit(60000)) { $p.Kill(); throw "i386 $module timeout" }
         if ($p.ExitCode) { throw "i386 $module failed with exit $($p.ExitCode)" }
         "PASS: i386 $module native C caller"
-    } finally { Pop-Location }
+    } finally {
+        if ($writer) {
+            $writer.Dispose()
+            if ($blocked -and (Test-Path $blocked)) { [IO.File]::SetAttributes($blocked, [IO.FileAttributes]::Normal) }
+        }
+        Pop-Location
+    }
 }
 Test-I386Library heap heap_test.exe
 Test-I386Library net win32_caller.exe
