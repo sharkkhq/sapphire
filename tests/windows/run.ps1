@@ -27,4 +27,5 @@ if (Test-Path detached-child.txt) {
     if ((Get-Content detached-child.txt -Raw) -ne "child`r`nchild`r`n") { throw 'Unexpected detached child count' }
     'PASS: detached launches with default and inherited handles, then job denial'
 } else { 'PASS: host job denies breakaway (denial path only)' }
+& .\atomic_file.ps1
 exit 0
