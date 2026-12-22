@@ -27,7 +27,9 @@ CreateThread@24
 GetCurrentThreadId@0
 EOF
 llvm-dlltool -k -m i386 -d "$tmp/k32.def" -l "$tmp/k32.lib"
-clang --target=i686-pc-windows-msvc -ffreestanding -fno-builtin -O1 -fno-omit-frame-pointer \
+# Preserve C frames (including leaf targets); only the software call chain omits EBP.
+clang --target=i686-pc-windows-msvc -ffreestanding -fno-builtin -O1 \
+	-fno-omit-frame-pointer -mno-omit-leaf-frame-pointer \
 	-c tests/defogger/fixtures/windows-debug/fixture.c -o "$tmp/child.obj"
 lld-link /entry:start /machine:x86 /largeaddressaware /subsystem:console /nodefaultlib \
 	"/out:$out/debug32.exe" "$tmp/child.obj" "$tmp/k32.lib"

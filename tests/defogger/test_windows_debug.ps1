@@ -2,6 +2,10 @@
 $ErrorActionPreference = 'Stop'
 $DebugExe = (Resolve-Path .\defogger.exe).Path
 $ChildExe = (Resolve-Path .\debug32.exe).Path
+# PE SizeOfImage bounds the frames that must resolve to the fixture under ASLR.
+$pe = [IO.File]::ReadAllBytes($ChildExe)
+$optionalHeader = [BitConverter]::ToInt32($pe, 0x3c) + 24
+$imageSize = [BitConverter]::ToUInt32($pe, $optionalHeader + 56)
 
 function Get-StderrText($p) {
     try {
@@ -32,14 +36,27 @@ function Start-Fixture {
         if (-not ($line -match '^break=(0x[0-9a-f]{8}) hw1=(0x[0-9a-f]{8}) hw2=(0x[0-9a-f]{8}) watch=(0x[0-9a-f]{8}) main=(0x[0-9a-f]{8}) worker=(0x[0-9a-f]{8})$')) {
             throw "Bad fixture identity: $line"
         }
+        $identity = $Matches
+        Send-Line $p 'sites'
+        $line = Read-Line $p 5000 'fixture call sites'
+        if (-not ($line -match '^image=(0x[0-9a-f]{8}) sw=(0x[0-9a-f]{8}) hw1=(0x[0-9a-f]{8}) hw2=(0x[0-9a-f]{8}) guess=(0x[0-9a-f]{8})$')) {
+            throw "Bad fixture call sites: $line"
+        }
+        $returns = @{}
+        $returns[$identity[1]] = $Matches[2]
+        $returns[$identity[2]] = $Matches[3]
+        $returns[$identity[3]] = $Matches[4]
         return [pscustomobject]@{
             Proc = $p
-            SwAddress = $Matches[1]
-            Hw1Address = $Matches[2]
-            Hw2Address = $Matches[3]
-            WatchAddress = $Matches[4]
-            MainTid = [Convert]::ToUInt32($Matches[5].Substring(2), 16)
-            WorkerTid = [Convert]::ToUInt32($Matches[6].Substring(2), 16)
+            SwAddress = $identity[1]
+            Hw1Address = $identity[2]
+            Hw2Address = $identity[3]
+            WatchAddress = $identity[4]
+            MainTid = [Convert]::ToUInt32($identity[5].Substring(2), 16)
+            WorkerTid = [Convert]::ToUInt32($identity[6].Substring(2), 16)
+            ImageBase = [Convert]::ToUInt32($Matches[1].Substring(2), 16)
+            Returns = $returns
+            SwGuess = $Matches[5]
         }
     } catch {
         try { if (-not $p.HasExited) { $p.Kill(); [void]$p.WaitForExit(1000) } } catch { }
@@ -136,6 +153,18 @@ function Command-Threads($debugger, [string]$command) {
     return Sync-Threads $debugger
 }
 
+function Assert-RejectedCommand($debugger, [string]$command, $fixture) {
+    Send-Line $debugger $command
+    $errorLine = $debugger.StandardError.ReadLineAsync()
+    if (-not $errorLine.Wait(5000)) { throw "No stderr response to '$command'" }
+    if (-not ($errorLine.Result -match '\b(error|unknown|invalid|malformed|unrecognized|failed|usage)\b')) {
+        throw "Expected a command diagnostic for '$command', got '$($errorLine.Result)'"
+    }
+    $state = Sync-Threads $debugger
+    Assert-Threads $state @($fixture.MainTid, $fixture.WorkerTid) "after '$command'"
+    if ($state.Selected -ne $fixture.MainTid) { throw "Lost thread selection after '$command'" }
+}
+
 function Assert-Threads($state, [uint32[]]$expected, [string]$what) {
     $tids = @($state.Tids)
     $got = @($tids | Sort-Object -Unique)
@@ -175,25 +204,46 @@ function Trigger-Stop {
     return Read-Stop $debugger $kind $tid $expectedAddress
 }
 
-function Read-Bt($debugger, [string]$expectedTop = '', [int]$timeoutMs = 5000) {
+function Read-Bt($debugger, $fixture, [string]$expectedTop = '', [int]$timeoutMs = 5000) {
     Send-Line $debugger 'bt'
     $deadline = [DateTime]::UtcNow.AddMilliseconds($timeoutMs)
     $frames = @()
+    $foundGuess = $false
     while ($true) {
         $remaining = [int][Math]::Ceiling(($deadline - [DateTime]::UtcNow).TotalMilliseconds)
         if ($remaining -le 0) { throw 'Timed out reading backtrace output' }
         $line = Read-Line $debugger $remaining 'bt output'
         if ($line -eq 'end') { break }
-        if (-not ($line -match '^#([0-9]+) 0x([0-9a-f]{8})$')) {
+        if (-not ($line -match '^#([0-9]+) (0x[0-9a-f]{8})(?: (.+)\+0x([0-9a-f]{1,8}))?( \[guess\])?$')) {
             throw "Malformed backtrace line: '$line'"
         }
         $index = [Convert]::ToInt32($Matches[1], 10)
         if ($index -ne $frames.Count) { throw "Non-contiguous backtrace line: '$line'" }
-        $frames += ('0x' + $Matches[2])
+        $address = $Matches[2]
+        $guess = [bool]$Matches[5]
+        $offset = [long][Convert]::ToUInt32($address.Substring(2), 16) - $fixture.ImageBase
+        if ($offset -ge 0 -and $offset -lt $imageSize) {
+            if ($Matches[3] -ne 'debug32.exe' -or [Convert]::ToUInt32($Matches[4], 16) -ne $offset) {
+                throw "Expected debug32.exe+0x$($offset.ToString('x')) in '$line'"
+            }
+        } elseif ($Matches[3] -eq 'debug32.exe') {
+            throw "Frame outside the fixture attributed to debug32.exe: '$line'"
+        }
+        if ($guess -and ($index -eq 0 -or ($index -eq 1 -and $expectedTop))) {
+            throw "Known frame marked as a guess: '$line'"
+        }
+        if ($index -gt 1 -and $address -eq $fixture.SwGuess -and $guess) { $foundGuess = $true }
+        $frames += $address
     }
     if ($frames.Count -lt 2) { throw "Backtrace returned too few frames: $($frames -join ';')" }
     if ($expectedTop -and $frames[0] -ne $expectedTop.ToLowerInvariant()) {
         throw "Expected top frame $expectedTop, got $($frames -join ';')"
+    }
+    if ($expectedTop -and $frames[1] -ne $fixture.Returns[$expectedTop]) {
+        throw "Expected #1 $($fixture.Returns[$expectedTop]), got $($frames -join ';')"
+    }
+    if ($expectedTop -eq $fixture.SwAddress -and -not $foundGuess) {
+        throw "Missing frameless return $($fixture.SwGuess) [guess] in $($frames -join ';')"
     }
     return $frames
 }
@@ -292,16 +342,20 @@ function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName)
         [void](Command-Threads $debugger "break $($fixture.SwAddress)")
         [void](Command-Threads $debugger "hbreak $hwAddress")
         [void](Command-Threads $debugger "watch $($fixture.WatchAddress) 4")
+        if ($ending -eq 'command recovery') {
+            # A parse failure while running must not leave the target suspended.
+            Assert-RejectedCommand $debugger 'break not-an-address' $fixture
+        }
 
         if ($stopKind -eq 'software') {
             [void](Trigger-Stop $debugger $fixture.Proc 'sw' 'software' $fixture.MainTid $fixture.SwAddress)
-            [void](Read-Bt $debugger $fixture.SwAddress)
+            [void](Read-Bt $debugger $fixture $fixture.SwAddress)
         } elseif ($stopKind -eq 'hardware') {
             [void](Trigger-Stop $debugger $fixture.Proc $hwName 'hardware' $fixture.MainTid $hwAddress)
-            [void](Read-Bt $debugger $hwAddress)
+            [void](Read-Bt $debugger $fixture $hwAddress)
         } elseif ($stopKind -eq 'watch') {
             $stop = Trigger-Stop $debugger $fixture.Proc 'p4' 'watch' $fixture.MainTid
-            $frames = @(Read-Bt $debugger)
+            $frames = @(Read-Bt $debugger $fixture)
             Assert-WatchStop $stop $fixture $frames
         } elseif ($stopKind -eq 'running') {
             if ($ending -eq 'waiting') { Send-Line $debugger 'wait 60000' }
@@ -315,21 +369,24 @@ function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName)
             Send-Line $debugger 'quit'
         } elseif ($ending -in 'eof','waiting') {
             Close-Stdin $debugger
-        } elseif ($ending -eq 'command error') {
-            Send-Line $debugger 'bogus-command'
+        } elseif ($ending -eq 'command recovery') {
+            foreach ($bad in 'bogus-command', 'detach extra') {
+                Assert-RejectedCommand $debugger $bad $fixture
+                [void](Read-Bt $debugger $fixture $fixture.SwAddress)
+            }
+            Continue-To-ChildOk $debugger $fixture.Proc
+            [void](Trigger-Stop $debugger $fixture.Proc 'sw' 'software' $fixture.MainTid $fixture.SwAddress)
+            [void](Read-Bt $debugger $fixture $fixture.SwAddress)
+            Send-Line $debugger 'detach'
         } else {
             throw "Unknown cleanup ending $ending"
         }
         $debuggerExit = Wait-Exit $debugger 5000 "debugger $ending"
-        if ($ending -eq 'command error') {
-            if ($debuggerExit -eq 0) { throw 'Debugger exited 0 for a command error' }
-        } else {
-            if ($debuggerExit -ne 0) {
-                throw "Debugger $ending exited ${debuggerExit}: $(Get-StderrText $debugger)"
-            }
-            Close-Stdin $debugger
-            Assert-NoExtraOutput $debugger
+        if ($debuggerExit -ne 0) {
+            throw "Debugger $ending exited ${debuggerExit}: $(Get-StderrText $debugger)"
         }
+        Close-Stdin $debugger
+        Assert-NoExtraOutput $debugger
         $debugger.Dispose()
         $debugger = $null
         $hwList = @($hwName)
@@ -366,14 +423,14 @@ try {
 
     # Main hits the first of two simultaneous hardware slots.
     [void](Trigger-Stop $debugger $fixture.Proc 'hw1' 'hardware' $fixture.MainTid $fixture.Hw1Address)
-    [void](Read-Bt $debugger $fixture.Hw1Address)
+    [void](Read-Bt $debugger $fixture $fixture.Hw1Address)
     Continue-To-ChildOk $debugger $fixture.Proc
 
     # Worker hits the second hardware slot and gets its own selected-thread bt.
     [void](Trigger-Stop $debugger $fixture.Proc 'w0 hw2' 'hardware' $fixture.WorkerTid $fixture.Hw2Address)
     $state = Command-Threads $debugger "thread $($fixture.WorkerTid)"
     if ($state.Selected -ne $fixture.WorkerTid) { throw 'Could not select worker thread' }
-    [void](Read-Bt $debugger $fixture.Hw2Address)
+    [void](Read-Bt $debugger $fixture $fixture.Hw2Address)
     Continue-To-ChildOk $debugger $fixture.Proc
 
     # Create a new worker while wait is active, then hit hw1 on the new thread.
@@ -389,24 +446,24 @@ try {
     Assert-Threads $state $expected 'new worker stop'
     $state = Command-Threads $debugger "thread $newTid"
     if ($state.Selected -ne $newTid) { throw 'Could not select new worker thread' }
-    [void](Read-Bt $debugger $fixture.Hw1Address)
+    [void](Read-Bt $debugger $fixture $fixture.Hw1Address)
     Continue-To-ChildOk $debugger $fixture.Proc
 
     # Software breakpoint repeats on main and worker.
     $state = Command-Threads $debugger "thread $($fixture.MainTid)"
     if ($state.Selected -ne $fixture.MainTid) { throw 'Could not reselect main thread' }
     [void](Trigger-Stop $debugger $fixture.Proc 'sw' 'software' $fixture.MainTid $fixture.SwAddress)
-    [void](Read-Bt $debugger $fixture.SwAddress)
+    [void](Read-Bt $debugger $fixture $fixture.SwAddress)
     [void](Command-Threads $debugger "delete $($fixture.SwAddress)")
     [void](Command-Threads $debugger "break $($fixture.SwAddress)")
     Continue-To-ChildOk $debugger $fixture.Proc
     [void](Trigger-Stop $debugger $fixture.Proc 'sw' 'software' $fixture.MainTid $fixture.SwAddress)
-    [void](Read-Bt $debugger $fixture.SwAddress)
+    [void](Read-Bt $debugger $fixture $fixture.SwAddress)
     Continue-To-ChildOk $debugger $fixture.Proc
     [void](Trigger-Stop $debugger $fixture.Proc 'w0 sw' 'software' $fixture.WorkerTid $fixture.SwAddress)
     $state = Command-Threads $debugger "thread $($fixture.WorkerTid)"
     if ($state.Selected -ne $fixture.WorkerTid) { throw 'Could not select worker at software stop' }
-    [void](Read-Bt $debugger $fixture.SwAddress)
+    [void](Read-Bt $debugger $fixture $fixture.SwAddress)
     [void](Command-Threads $debugger "delete $($fixture.SwAddress)")
     Continue-To-ChildOk $debugger $fixture.Proc
 
@@ -421,7 +478,7 @@ try {
     foreach ($watch in @(@{ Size = 1; Code = 0; Write = 'p1' }, @{ Size = 2; Code = 1; Write = 'p2' }, @{ Size = 4; Code = 3; Write = 'p4' })) {
         [void](Command-Threads $debugger "watch $($fixture.WatchAddress) $($watch.Size)")
         $stop = Trigger-Stop $debugger $fixture.Proc $watch.Write 'watch' $fixture.MainTid
-        $frames = @(Read-Bt $debugger)
+        $frames = @(Read-Bt $debugger $fixture)
         Assert-WatchStop $stop $fixture $frames
         [void](Command-Threads $debugger "delete-watch $($fixture.WatchAddress) 1")
         Continue-To-ChildOk $debugger $fixture.Proc
@@ -430,7 +487,7 @@ try {
     # Detach while stopped with software, both hardware slots, and a watch active.
     [void](Command-Threads $debugger "watch $($fixture.WatchAddress) 4")
     [void](Trigger-Stop $debugger $fixture.Proc 'sw' 'software' $fixture.MainTid $fixture.SwAddress)
-    [void](Read-Bt $debugger $fixture.SwAddress)
+    [void](Read-Bt $debugger $fixture $fixture.SwAddress)
     Send-Line $debugger 'detach'
     Close-Stdin $debugger
     $debuggerExit = Wait-Exit $debugger 5000 'debugger detach'
@@ -452,5 +509,5 @@ Invoke-CleanupCase 'running' 'running' 'hw2'
 Invoke-CleanupCase 'waiting' 'running' 'hw1'
 Invoke-CleanupCase 'quit' 'watch' 'hw1'
 Invoke-CleanupCase 'eof' 'hardware' 'hw2'
-Invoke-CleanupCase 'command error' 'software' 'hw1'
+Invoke-CleanupCase 'command recovery' 'software' 'hw1'
 'PASS: native WOW64 debugger protocol, controlled threads, breakpoints, watches and cleanup'
