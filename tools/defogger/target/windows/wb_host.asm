@@ -580,7 +580,7 @@ contract _hydro_cb_227
 				// @hydro-input kind=asm path=tools/defogger/wb/remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 				// @hydro-input kind=asm path=tools/defogger/wb/remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 				// @hydro-input kind=asm path=tools/defogger/wb/rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-				// @hydro-input kind=asm path=tools/defogger/wb/session.asm ver=1.0.0 blake3=6e18e0afc60dc387a2575754d8ef2ca76c2fc9c746934b4a506f92be9f4cbd29
+				// @hydro-input kind=asm path=tools/defogger/wb/session.asm ver=1.0.0 blake3=4bb4a1fcc180b0d32c55417550caf999ee69723c6d2eee2da40fef58934d8cec
 				// @hydro-input kind=asm path=tools/defogger/wb/stdio.asm ver=1.0.0 blake3=5cee1b28161a1b400ecc9c59f8c86e5416a030421530d0cde73c6b68163d4169
 				// @hydro-input kind=asm path=tools/defogger/wb/types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
 				// @hydro-input kind=asm path=tools/defogger/wb/view.asm ver=1.0.0 blake3=02e1e085074c37fb61e950b2807612e538e4b382984cd205bfab5cbf56dbaa08
