@@ -144,6 +144,19 @@ contract _collect_heaps
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+contract _load_images
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function collect_images(ev: *Evidence, handle: u64)
+contract collect_images
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 // hydro: function collect(ev: *Evidence, handle: u64, pid: u32)
 contract collect
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -155,6 +168,13 @@ contract _module_for
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+// hydro: function emit_location(ev: *const Evidence, out: *wb.DynBuf, base: u64, pc: u64): bool
+contract emit_location
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
 	stack_net 0
 end
 contract _stack_state
@@ -1906,54 +1926,48 @@ _collect_heaps:
 		ret
 	end
 
-// @hydro-local collect ev *Evidence maps.hydro 310 1 1 0 8 7
-// @hydro-local collect handle u64 maps.hydro 310 1 0 0 8 7
-// @hydro-local collect pid u32 maps.hydro 310 1 4 0 4 7
-// @hydro-local collect peb u64 maps.hydro 312 1 2 0 8 6
-// @hydro-local collect peb_buf [152]u8 maps.hydro 314 0 0 8 152 2
-// @hydro-local collect ldr u64 maps.hydro 316 1 3 0 8 6
+// @hydro-local _load_images ev *Evidence maps.hydro 310 1 3 0 8 7
+// @hydro-local _load_images handle u64 maps.hydro 310 1 1 0 8 7
+// @hydro-local _load_images peb_buf *u8 maps.hydro 310 1 2 0 8 7
+// @hydro-local _load_images peb u64 maps.hydro 312 1 0 0 8 6
+// @hydro-local _load_images ldr u64 maps.hydro 315 1 2 0 8 6
 // @loc maps.hydro:310
 align 4
-collect:
+_load_images:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u8[152]), align 16
-			r_s1 := a0
-			r_s0 := a1
-			r_s4:32 := a2:32
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s3 := a0
+			r_s1 := a1
+			r_s2 := a2
 			// @loc maps.hydro:311
-			a0 := r_s1
+			a0 := r_s3
 			invoke init
 			// @loc maps.hydro:312
-			a0 := r_s0
+			a0 := r_s1
 			invoke proc.peb32
 			t0 := r0
-			r_s2 := t0
+			r_s0 := t0
 			// @loc maps.hydro:313
 			movi @t0, 65536
-			if r_s2 <u t0 then
+			if r_s0 <u t0 then
 				goto .L82
 			end
 			movi @t0, 4294967144
-			if r_s2 <=u t0 then
+			if r_s0 <=u t0 then
 				goto .L81
 			end
 			.L82:
+			r0 = 0
 			goto .L80
 			.L81:
 			// @loc maps.hydro:314
-			// @loc maps.hydro:315
-			a0 := r_s0
-			a1 := r_s2
-			addr_stack @t0, frame.l4
-			mem64[stack + frame.e0] = t0
-			t0 = 0
-			t1 = mem64[stack + frame.e0]
-			t0 += t1
-			a2 := t0
+			a0 := r_s1
+			a1 := r_s0
+			a2 := r_s2
 			t0 = 152
 			a3 := t0
 			invoke proc.read
@@ -1963,65 +1977,133 @@ collect:
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 ~= t1 then
+				r0 = 0
 				goto .L80
 			end
+			// @loc maps.hydro:315
+			a0 := r_s2
+			a1 = 12
+			invoke wb.rd_u32
+			t0:32 := r0:32
+			r_s2 := t0
 			// @loc maps.hydro:316
-			addr_stack @t0, frame.l4
+			movi @t0, 65536
+			if r_s2 <u t0 then
+				goto .L83
+			end
+			movi @t0, 4294967296
+			if r_s2 >=u t0 then
+				goto .L83
+			end
+			// @loc maps.hydro:317
+			a0 := r_s3
+			a1 := r_s1
+			a2 := r_s2
+			invoke _collect_modules
+			.L83:
+			// @loc maps.hydro:319
+			r0 := r_s0
+			.L80:
+		end
+		ret
+	end
+
+// @hydro-local collect_images ev *Evidence maps.hydro 323 1 0 0 8 7
+// @hydro-local collect_images handle u64 maps.hydro 323 1 1 0 8 7
+// @hydro-local collect_images peb_buf [152]u8 maps.hydro 324 0 0 8 152 2
+// @loc maps.hydro:323
+align 4
+collect_images:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64, l2: u8[152]), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc maps.hydro:324
+			// @loc maps.hydro:325
+			a0 := r_s0
+			a1 := r_s1
+			addr_stack @t0, frame.l2
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
-			a0 := t0
-			a1 = 12
-			invoke wb.rd_u32
-			t0:32 := r0:32
-			r_s3 := t0
-			// @loc maps.hydro:317
-			movi @t0, 65536
-			if r_s3 <u t0 then
-				goto .L83
+			a2 := t0
+			invoke _load_images
+			t0 := r0
+			.L84:
+		end
+		ret
+	end
+
+// @hydro-local collect ev *Evidence maps.hydro 328 1 0 0 8 7
+// @hydro-local collect handle u64 maps.hydro 328 1 1 0 8 7
+// @hydro-local collect pid u32 maps.hydro 328 1 3 0 4 7
+// @hydro-local collect peb_buf [152]u8 maps.hydro 329 0 0 8 152 2
+// @hydro-local collect peb u64 maps.hydro 330 1 2 0 8 6
+// @loc maps.hydro:328
+align 4
+collect:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l3: u8[152]), align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s3:32 := a2:32
+			// @loc maps.hydro:329
+			// @loc maps.hydro:330
+			a0 := r_s0
+			a1 := r_s1
+			addr_stack @t0, frame.l3
+			mem64[stack + frame.e0] = t0
+			t0 = 0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a2 := t0
+			invoke _load_images
+			t0 := r0
+			r_s2 := t0
+			// @loc maps.hydro:331
+			if r_s2 == 0 then
+				goto .L85
 			end
-			movi @t0, 4294967296
-			if r_s3 >=u t0 then
-				goto .L83
-			end
-			// @loc maps.hydro:318
-			a0 := r_s1
-			a1 := r_s0
-			a2 := r_s3
-			invoke _collect_modules
-			.L83:
-			// @loc maps.hydro:320
-			a0 := r_s1
-			a1 := r_s0
-			addr_stack @t0, frame.l4
+			// @loc maps.hydro:332
+			a0 := r_s0
+			a1 := r_s1
+			addr_stack @t0, frame.l3
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a2 := t0
 			invoke _collect_heaps
-			// @loc maps.hydro:321
-			a0 := r_s1
-			a1 := r_s0
+			// @loc maps.hydro:333
+			a0 := r_s0
+			a1 := r_s1
 			a2 := r_s2
-			a3 := r_s4
+			a3 := r_s3
 			invoke _collect_stacks
-			.L80:
+			.L85:
 		end
 		ret
 	end
 
-// @hydro-local _module_for ev const*Evidence maps.hydro 324 1 1 0 8 7
-// @hydro-local _module_for alloc_base u64 maps.hydro 324 0 0 8 8 3
-// @hydro-local _module_for start u64 maps.hydro 324 1 2 0 8 7
-// @hydro-local _module_for stop u64 maps.hydro 324 1 3 0 8 7
-// @hydro-local _module_for mods const*Module maps.hydro 326 1 0 0 8 6
-// @hydro-local _module_for n u64 maps.hydro 327 0 0 16 8 2
-// @hydro-local _module_for found i64 maps.hydro 328 1 4 0 8 6
-// @hydro-local _module_for matches u64 maps.hydro 329 1 1 0 8 6
-// @hydro-local _module_for i u64 maps.hydro 330 2 3 0 8 6
-// @loc maps.hydro:324
+// @hydro-local _module_for ev const*Evidence maps.hydro 336 1 1 0 8 7
+// @hydro-local _module_for alloc_base u64 maps.hydro 336 0 0 8 8 3
+// @hydro-local _module_for start u64 maps.hydro 336 1 2 0 8 7
+// @hydro-local _module_for stop u64 maps.hydro 336 1 3 0 8 7
+// @hydro-local _module_for mods const*Module maps.hydro 338 1 0 0 8 6
+// @hydro-local _module_for n u64 maps.hydro 339 0 0 16 8 2
+// @hydro-local _module_for found i64 maps.hydro 340 1 4 0 8 6
+// @hydro-local _module_for matches u64 maps.hydro 341 1 1 0 8 6
+// @hydro-local _module_for i u64 maps.hydro 342 2 3 0 8 6
+// @loc maps.hydro:336
 align 4
 _module_for:
 	do
@@ -2034,19 +2116,19 @@ _module_for:
 			mem64[stack + frame.l1] = a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc maps.hydro:325
+			// @loc maps.hydro:337
 			t0 := r_s1
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L84
+				goto .L86
 			end
-			// @loc maps.hydro:326
+			// @loc maps.hydro:338
 			t0 := r_s1
 			t0 = mem64[t0]
 			r_s0 := t0
-			// @loc maps.hydro:327
+			// @loc maps.hydro:339
 			t0 := r_s1
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.e0] = t0
@@ -2066,19 +2148,19 @@ _module_for:
 				end
 			end
 			mem64[stack + frame.l5] = t0
-			// @loc maps.hydro:328
+			// @loc maps.hydro:340
 			movi @r_s4, 18446744073709551615
-			// @loc maps.hydro:329
+			// @loc maps.hydro:341
 			r_s1 = 0
-			// @loc maps.hydro:330
+			// @loc maps.hydro:342
 			r_s8 = 0
-			// @loc maps.hydro:331
-			.L85:
+			// @loc maps.hydro:343
+			.L87:
 			t0 = mem64[stack + frame.l5]
 			if r_s8 >=u t0 then
-				goto .L86
+				goto .L88
 			end
-			// @loc maps.hydro:332
+			// @loc maps.hydro:344
 			t0 := r_s8
 			t0 <<= 5
 			t1 := r_s0
@@ -2086,9 +2168,9 @@ _module_for:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.l1]
 			if t0 == t1 then
-				// @loc maps.hydro:333
+				// @loc maps.hydro:345
 				r_s1 += 1
-				// @loc maps.hydro:334
+				// @loc maps.hydro:346
 				t0 := r_s8
 				t0 <<= 5
 				t1 := r_s0
@@ -2097,16 +2179,16 @@ _module_for:
 				if t0 == 0 then
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L84
+					goto .L86
 				end
-				// @loc maps.hydro:335
+				// @loc maps.hydro:347
 				t0 := r_s8
 				t0 <<= 5
 				t1 := r_s0
 				t0 += t1
 				t0 = mem64[t0]
 				if r_s2 <u t0 then
-					goto .L87
+					goto .L89
 				end
 				t0 := r_s8
 				t0 <<= 5
@@ -2114,48 +2196,210 @@ _module_for:
 				t0 += t1
 				t0 = mem64[t0 + 8]
 				if r_s3 >u t0 then
-					goto .L87
+					goto .L89
 				end
 				if r_s3 <=u r_s2 then
-					goto .L87
+					goto .L89
 				end
-				// @loc maps.hydro:336
+				// @loc maps.hydro:348
 				t0 := r_s8
 				r_s4 := t0
-				goto .L88
-				.L87:
-				// @loc maps.hydro:338
+				goto .L90
+				.L89:
+				// @loc maps.hydro:350
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L84
-				.L88:
+				goto .L86
+				.L90:
 			end
-			// @loc maps.hydro:341
+			// @loc maps.hydro:353
 			r_s8 += 1
-			goto .L85
-			.L86:
-			// @loc maps.hydro:343
+			goto .L87
+			.L88:
+			// @loc maps.hydro:355
 			if r_s1 ~= 1 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L84
+				goto .L86
 			end
-			// @loc maps.hydro:344
+			// @loc maps.hydro:356
 			r0 := r_s4
-			.L84:
+			.L86:
 		end
 		ret
 	end
 
-// @hydro-local _stack_state ev const*Evidence maps.hydro 347 2 3 0 8 7
-// @hydro-local _stack_state start u64 maps.hydro 347 1 3 0 8 7
-// @hydro-local _stack_state stop u64 maps.hydro 347 1 4 0 8 7
-// @hydro-local _stack_state ranges const*Range maps.hydro 349 1 0 0 8 6
-// @hydro-local _stack_state n u64 maps.hydro 350 0 0 8 8 2
-// @hydro-local _stack_state overlaps u32 maps.hydro 351 1 1 0 4 6
-// @hydro-local _stack_state contains u32 maps.hydro 352 1 2 0 4 6
-// @hydro-local _stack_state i u64 maps.hydro 353 2 3 0 8 6
-// @loc maps.hydro:347
+// @hydro-local emit_location ev const*Evidence maps.hydro 359 1 1 0 8 7
+// @hydro-local emit_location out *wb.DynBuf maps.hydro 359 1 2 0 8 7
+// @hydro-local emit_location base u64 maps.hydro 359 1 4 0 8 7
+// @hydro-local emit_location pc u64 maps.hydro 359 1 3 0 8 7
+// @hydro-local emit_location idx i64 maps.hydro 360 1 0 0 8 6
+// @hydro-local emit_location mods const*Module maps.hydro 362 0 0 8 8 2
+// @hydro-local emit_location m Module maps.hydro 363 0 0 24 32 2
+// @hydro-local emit_location start u64 maps.hydro 364 1 0 0 8 6
+// @hydro-local emit_location len u64 maps.hydro 366 0 0 16 8 2
+// @loc maps.hydro:359
+align 4
+emit_location:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l8: u64, l6: u8[32]), align 16
+			r_s1 := a0
+			r_s2 := a1
+			r_s4 := a2
+			r_s3 := a3
+			// @loc maps.hydro:360
+			a0 := r_s1
+			a1 := r_s4
+			a2 := r_s3
+			t0 := r_s3
+			t0 += 1
+			a3 := t0
+			invoke _module_for
+			t0 := r0
+			r_s0 := t0
+			// @loc maps.hydro:361
+			if r_s0 <s 0 then
+				r0 = 1
+				goto .L91
+			end
+			// @loc maps.hydro:362
+			t0 := r_s1
+			t0 = mem64[t0]
+			mem64[stack + frame.l5] = t0
+			// @loc maps.hydro:363
+			t0 := r_s0
+			t0 <<= 5
+			t1 = mem64[stack + frame.l5]
+			t0 += t1
+			addr_stack @t1, frame.l6
+			a0 = mem64[t0]
+			mem64[t1] = a0
+			a0 = mem64[t0 + 8]
+			mem64[t1 + 8] = a0
+			a0 = mem64[t0 + 16]
+			mem64[t1 + 16] = a0
+			a0 = mem64[t0 + 24]
+			mem64[t1 + 24] = a0
+			// @loc maps.hydro:364
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 16]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 24]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			r_s0 := t0
+			// @loc maps.hydro:365
+			.L92:
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 16]
+			if r_s0 <=u t0 then
+				goto .L93
+			end
+			t0 := r_s1
+			t0 += 24
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 -= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem8[t0]
+			if t0 == 92 then
+				goto .L93
+			end
+			t0 := r_s1
+			t0 += 24
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 -= 1
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 = mem8[t0]
+			if t0 == 47 then
+				goto .L93
+			end
+			r_s0 -= 1
+			goto .L92
+			.L93:
+			// @loc maps.hydro:366
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 16]
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l6
+			t0 = mem64[t0 + 24]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			t0 -= r_s0
+			mem64[stack + frame.l8] = t0
+			// @loc maps.hydro:367
+			if t0 == 0 then
+				r0 = 1
+				goto .L91
+			end
+			// @loc maps.hydro:368
+			a0 := r_s2
+			a1 = 32
+			invoke wb.db_push_u8
+			t0 := r0
+			if t0 == 0 then
+				goto .L96
+			end
+			a0 := r_s2
+			t0 := r_s1
+			t0 += 24
+			t0 = mem64[t0]
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t1 = mem64[stack + frame.e0]
+			t0 += t1
+			a1 := t0
+			a2 = mem64[stack + frame.l8]
+			invoke wb.db_push_bytes
+			t0 := r0
+			.L96:
+			if t0 == 0 then
+				goto .L95
+			end
+			a0 := r_s2
+			addr @t0, _hstr_1809
+			a1 := t0
+			invoke wb.db_push_cstr
+			t0 := r0
+			.L95:
+			if t0 == 0 then
+				goto .L94
+			end
+			a0 := r_s2
+			t0 := r_s3
+			t0 -= r_s4
+			a1 := t0
+			a2 = 1
+			invoke wb.db_push_hex
+			t0 := r0
+			.L94:
+			r0 := t0
+			.L91:
+		end
+		ret
+	end
+
+// @hydro-local _stack_state ev const*Evidence maps.hydro 371 2 3 0 8 7
+// @hydro-local _stack_state start u64 maps.hydro 371 1 3 0 8 7
+// @hydro-local _stack_state stop u64 maps.hydro 371 1 4 0 8 7
+// @hydro-local _stack_state ranges const*Range maps.hydro 373 1 0 0 8 6
+// @hydro-local _stack_state n u64 maps.hydro 374 0 0 8 8 2
+// @hydro-local _stack_state overlaps u32 maps.hydro 375 1 1 0 4 6
+// @hydro-local _stack_state contains u32 maps.hydro 376 1 2 0 4 6
+// @hydro-local _stack_state i u64 maps.hydro 377 2 3 0 8 6
+// @loc maps.hydro:371
 align 4
 _stack_state:
 	do
@@ -2167,20 +2411,20 @@ _stack_state:
 			r_s8 := a0
 			r_s3 := a1
 			r_s4 := a2
-			// @loc maps.hydro:348
+			// @loc maps.hydro:372
 			t0 := r_s8
 			t0 += 72
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
 				r0 = 0
-				goto .L89
+				goto .L97
 			end
-			// @loc maps.hydro:349
+			// @loc maps.hydro:373
 			t0 := r_s8
 			t0 += 72
 			t0 = mem64[t0]
 			r_s0 := t0
-			// @loc maps.hydro:350
+			// @loc maps.hydro:374
 			t0 := r_s8
 			t0 += 72
 			t0 = mem64[t0 + 8]
@@ -2201,26 +2445,26 @@ _stack_state:
 				end
 			end
 			mem64[stack + frame.l4] = t0
-			// @loc maps.hydro:351
+			// @loc maps.hydro:375
 			r_s1 = 0
-			// @loc maps.hydro:352
+			// @loc maps.hydro:376
 			r_s2 = 0
-			// @loc maps.hydro:353
+			// @loc maps.hydro:377
 			r_s8 = 0
-			// @loc maps.hydro:354
-			.L90:
+			// @loc maps.hydro:378
+			.L98:
 			t0 = mem64[stack + frame.l4]
 			if r_s8 >=u t0 then
-				goto .L91
+				goto .L99
 			end
-			// @loc maps.hydro:355
+			// @loc maps.hydro:379
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			if t0 >=u r_s4 then
-				goto .L92
+				goto .L100
 			end
 			t0 := r_s8
 			t0 <<= 4
@@ -2228,18 +2472,18 @@ _stack_state:
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			if r_s3 >=u t0 then
-				goto .L92
+				goto .L100
 			end
-			// @loc maps.hydro:356
+			// @loc maps.hydro:380
 			r_s1:32 += 1
-			// @loc maps.hydro:357
+			// @loc maps.hydro:381
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s0
 			t0 += t1
 			t0 = mem64[t0]
 			if r_s3 <u t0 then
-				goto .L93
+				goto .L101
 			end
 			t0 := r_s8
 			t0 <<= 4
@@ -2247,50 +2491,50 @@ _stack_state:
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			if r_s4 >u t0 then
-				goto .L93
+				goto .L101
 			end
-			// @loc maps.hydro:358
+			// @loc maps.hydro:382
 			r_s2:32 += 1
-			.L93:
-			.L92:
-			// @loc maps.hydro:361
+			.L101:
+			.L100:
+			// @loc maps.hydro:385
 			r_s8 += 1
-			goto .L90
-			.L91:
-			// @loc maps.hydro:363
+			goto .L98
+			.L99:
+			// @loc maps.hydro:387
 			if r_s1 == 0 then
 				r0 = 0
-				goto .L89
+				goto .L97
 			end
-			// @loc maps.hydro:364
+			// @loc maps.hydro:388
 			if r_s1 ~= 1 then
-				goto .L94
+				goto .L102
 			end
 			if r_s2 ~= 1 then
-				goto .L94
+				goto .L102
 			end
 			r0 = 1
-			goto .L89
-			.L94:
-			// @loc maps.hydro:365
+			goto .L97
+			.L102:
+			// @loc maps.hydro:389
 			r0 = 2
-			.L89:
+			.L97:
 		end
 		ret
 	end
 
-// @hydro-local emit_label ev const*Evidence maps.hydro 368 1 1 0 8 7
-// @hydro-local emit_label out *wb.DynBuf maps.hydro 368 1 2 0 8 7
-// @hydro-local emit_label r const*proc.MemoryRegion maps.hydro 368 1 0 0 8 7
-// @hydro-local emit_label start u64 maps.hydro 370 1 3 0 8 6
-// @hydro-local emit_label stop u64 maps.hydro 371 1 4 0 8 6
-// @hydro-local emit_label idx i64 maps.hydro 373 0 0 8 8 2
-// @hydro-local emit_label mods const*Module maps.hydro 375 0 0 16 8 2
-// @hydro-local emit_label m Module maps.hydro 376 0 0 32 32 2
-// @hydro-local emit_label names const*u8 maps.hydro 377 0 0 24 8 2
-// @hydro-local emit_label stack_state u32 maps.hydro 385 1 3 0 4 6
-// @hydro-local emit_label heap_hit bool maps.hydro 386 1 0 0 1 6
-// @loc maps.hydro:368
+// @hydro-local emit_label ev const*Evidence maps.hydro 392 1 1 0 8 7
+// @hydro-local emit_label out *wb.DynBuf maps.hydro 392 1 2 0 8 7
+// @hydro-local emit_label r const*proc.MemoryRegion maps.hydro 392 1 0 0 8 7
+// @hydro-local emit_label start u64 maps.hydro 394 1 3 0 8 6
+// @hydro-local emit_label stop u64 maps.hydro 395 1 4 0 8 6
+// @hydro-local emit_label idx i64 maps.hydro 397 0 0 8 8 2
+// @hydro-local emit_label mods const*Module maps.hydro 399 0 0 16 8 2
+// @hydro-local emit_label m Module maps.hydro 400 0 0 32 32 2
+// @hydro-local emit_label names const*u8 maps.hydro 401 0 0 24 8 2
+// @hydro-local emit_label stack_state u32 maps.hydro 409 1 3 0 4 6
+// @hydro-local emit_label heap_hit bool maps.hydro 410 1 0 0 1 6
+// @loc maps.hydro:392
 align 4
 emit_label:
 	do
@@ -2302,7 +2546,7 @@ emit_label:
 			r_s1 := a0
 			r_s2 := a1
 			r_s0 := a2
-			// @loc maps.hydro:369
+			// @loc maps.hydro:393
 			t0 = mem32[r_s0 + 32]
 			t1 = 4096
 			if t0 ~= t1 then
@@ -2311,21 +2555,21 @@ emit_label:
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
+				goto .L103
 			end
-			// @loc maps.hydro:370
+			// @loc maps.hydro:394
 			t0 = mem64[r_s0]
 			r_s3 := t0
-			// @loc maps.hydro:371
+			// @loc maps.hydro:395
 			t0 = mem64[r_s0]
 			t1 = mem64[r_s0 + 24]
 			t0 += t1
 			r_s4 := t0
-			// @loc maps.hydro:372
+			// @loc maps.hydro:396
 			t0 = mem32[r_s0 + 40]
 			movi @t1, 16777216
 			if t0 == t1 then
-				// @loc maps.hydro:373
+				// @loc maps.hydro:397
 				a0 := r_s1
 				t0 = mem64[r_s0 + 8]
 				a1 := t0
@@ -2334,13 +2578,13 @@ emit_label:
 				invoke _module_for
 				t0 := r0
 				mem64[stack + frame.l5] = t0
-				// @loc maps.hydro:374
+				// @loc maps.hydro:398
 				if t0 >=s 0 then
-					// @loc maps.hydro:375
+					// @loc maps.hydro:399
 					t0 := r_s1
 					t0 = mem64[t0]
 					mem64[stack + frame.l6] = t0
-					// @loc maps.hydro:376
+					// @loc maps.hydro:400
 					t0 = mem64[stack + frame.l5]
 					t0 <<= 5
 					t1 = mem64[stack + frame.l6]
@@ -2354,12 +2598,12 @@ emit_label:
 					mem64[t1 + 16] = a0
 					a0 = mem64[t0 + 24]
 					mem64[t1 + 24] = a0
-					// @loc maps.hydro:377
+					// @loc maps.hydro:401
 					t0 := r_s1
 					t0 += 24
 					t0 = mem64[t0]
 					mem64[stack + frame.l8] = t0
-					// @loc maps.hydro:378
+					// @loc maps.hydro:402
 					a0 := r_s2
 					addr_stack @t0, frame.l7
 					t0 = mem64[t0 + 16]
@@ -2372,16 +2616,16 @@ emit_label:
 					invoke wb.db_push_bytes
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L96
+						goto .L104
 					end
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L95
-					.L96:
-					// @loc maps.hydro:379
+					goto .L103
+					.L104:
+					// @loc maps.hydro:403
 					a0 := r_s2
 					t0 = 10
 					t0 = zext8(t0)
@@ -2389,119 +2633,119 @@ emit_label:
 					invoke wb.db_push_u8
 					t0 := r0
 					if t0 ~= 0 then
-						goto .L97
+						goto .L105
 					end
 					t0 = 0
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L95
-					.L97:
-					// @loc maps.hydro:380
+					goto .L103
+					.L105:
+					// @loc maps.hydro:404
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = 1
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
-					goto .L95
+					goto .L103
 				end
-				// @loc maps.hydro:382
+				// @loc maps.hydro:406
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
+				goto .L103
 			end
-			// @loc maps.hydro:384
+			// @loc maps.hydro:408
 			t0 = mem32[r_s0 + 40]
 			movi @t1, 131072
 			if t0 == t1 then
-				// @loc maps.hydro:385
+				// @loc maps.hydro:409
 				a0 := r_s1
 				a1 := r_s3
 				a2 := r_s4
 				invoke _stack_state
 				t0:32 := r0:32
 				r_s3 := t0
-				// @loc maps.hydro:386
+				// @loc maps.hydro:410
 				a0 := r_s1
 				t0 = mem64[r_s0 + 8]
 				a1 := t0
 				invoke _has_heap
 				t0 := r0
 				r_s0 := t0
-				// @loc maps.hydro:387
+				// @loc maps.hydro:411
 				if r_s3 ~= 1 then
-					goto .L98
+					goto .L106
 				end
 				if r_s0 ~= 0 then
-					goto .L98
+					goto .L106
 				end
-				// @loc maps.hydro:388
+				// @loc maps.hydro:412
 				a0 := r_s2
-				addr @t0, _hstr_1896
+				addr @t0, _hstr_2066
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L99
+					goto .L107
 				end
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
-				.L99:
-				// @loc maps.hydro:389
+				goto .L103
+				.L107:
+				// @loc maps.hydro:413
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
-				.L98:
-				// @loc maps.hydro:391
+				goto .L103
+				.L106:
+				// @loc maps.hydro:415
 				if r_s3 ~= 0 then
-					goto .L100
+					goto .L108
 				end
 				if r_s0 == 0 then
-					goto .L100
+					goto .L108
 				end
-				// @loc maps.hydro:392
+				// @loc maps.hydro:416
 				a0 := r_s2
-				addr @t0, _hstr_1920
+				addr @t0, _hstr_2090
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					goto .L101
+					goto .L109
 				end
 				t0 = 0
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
-				.L101:
-				// @loc maps.hydro:393
+				goto .L103
+				.L109:
+				// @loc maps.hydro:417
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = 1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
-				goto .L95
-				.L100:
+				goto .L103
+				.L108:
 			end
-			// @loc maps.hydro:396
+			// @loc maps.hydro:420
 			t0 = 1
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L95:
+			.L103:
 		end
 		ret
 	end
@@ -2509,14 +2753,16 @@ emit_label:
 end
 
 region rodata
-_hstr_1896:
+_hstr_1809:
+	byte "+0x", 0
+_hstr_2066:
 	byte "[stack]", 10, 0
-_hstr_1920:
+_hstr_2090:
 	byte "[heap]", 10, 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
-// @hydro-input kind=hydro path=maps.hydro ver=1.0.0 blake3=b940a5746d96bd01b502f24fc881ac484d8aee8f9b574d017a1ebec30d5af08a
+// @hydro-input kind=hydro path=maps.hydro ver=1.0.0 blake3=46e2d0a838853a5361db7bbb9f51beab166853af36964ae8d0c2e28bf105f55d
 // @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df

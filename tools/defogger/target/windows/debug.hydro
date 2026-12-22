@@ -6,6 +6,10 @@ import "defogger/target/windows/process.asm" as proc
 import "defogger/target/windows/session.asm" as obs
 import "defogger/target/windows/service.asm" as service
 import "defogger/wb/buf.asm" as wb
+import "defogger/target/windows/maps.asm" as maps
+import "defogger/wb/decode.asm" as dec
+import "std/ir/semir.asm" as semir
+import "std/abi/win32.asm" as win
 import "std/os/io.asm" as io
 import "std/os/vm.asm" as vm
 
@@ -79,6 +83,16 @@ struct Session
 	ready: bool
 	exited: bool
 	out: wb.DynBuf
+end
+
+// A walk reads the stack sequentially. Cache page queries only for this
+// stop. A collision just repeats a query; neither slots nor frames are capped.
+const STACK_CHUNK = 16384
+struct Walk
+	images: maps.Evidence
+	regions: [256]proc.MemoryRegion
+	chunk: [STACK_CHUNK]u8
+	frames: u64
 end
 
 region text
@@ -435,22 +449,103 @@ function threads(s: *Session): bool
 	end
 	return append_text(&s.out, "end\n") and obs.flush(&s.out)
 end
+function code_region(w: *Walk, process: u64, pc: u64): *proc.MemoryRegion
+	if pc < 0x10000 or pc >= 0x100000000 then return 0 as *proc.MemoryRegion end
+	local r = &w.regions[(pc >> 12) & 255]
+	if pc < r.base or pc - r.base >= r.size then
+		if proc.query(process, pc, r) ~= (sizeof(proc.MemoryRegion) as u64) then
+			r.size = 0
+			return 0 as *proc.MemoryRegion
+		end
+	end
+	if r.state ~= win.MEM_COMMIT or (r.protect & win.PAGE_GUARD) ~= 0 or (r.protect & 0xf0) == 0 then return 0 as *proc.MemoryRegion end
+	return r
+end
+
+// Test for a near CALL ending exactly at the candidate PC. A suffix match
+// alone is heuristic; an EBP record or a matching call into the stopped
+// function independently establishes the slot.
+function after_call(w: *Walk, process: u64, pc: u64, base: u64, entry: u64): (bool, bool)
+	local bytes: [15]u8
+	local len = pc - base
+	if len > 15 then len = 15 end
+	if len < 2 or proc.read(process, pc - len, &bytes[0], len) ~= len then return false, false end
+	local d: semir.DecInsn
+	local i: u64 = 0
+	while i + 2 <= len do
+		local op = bytes[i]
+		local n = len - i
+		if (op == 0xe8 and n == 5) or op == 0xff then
+			if dec.decode_one(semir.ARCH_I386, &bytes[i], n, pc - n, &d) and (d.len as u64) == n then
+				if d.cf == 4 then return true, entry ~= 0 end
+				if d.cf == 3 then
+					local dest = d.target & 0xffffffff
+					if code_region(w, process, dest) as u64 ~= 0 then return true, dest == entry end
+				end
+			end
+		end
+		i += 1
+	end
+	return false, false
+end
+
+function show_frame(w: *Walk, out: *wb.DynBuf, pc: u64, base: u64, guess: bool): bool
+	if not append_text(out, "#") or not wb.db_push_u64(out, w.frames) or not append_text(out, " 0x") then return false end
+	if not wb.db_push_hex(out, pc, 8) or not maps.emit_location(&w.images, out, base, pc) then return false end
+	if guess and not append_text(out, " [guess]") then return false end
+	w.frames += 1
+	return newline(out)
+end
+
 function trace(s: *Session): bool
 	local t = thread(s, s.selected)
 	if t as u64 == 0 then return false end
 	local c: Context
 	if not context(t, &c, CONTROL) then return false end
-	local next = c.base as u64
-	local pc = c.pc
-	local i: u64 = 0
-	while pc ~= 0 do
-		if not append_text(&s.out, "#") or not wb.db_push_u64(&s.out, i) or not append_text(&s.out, " ") or not address(&s.out, pc) then return false end
-		i += 1
-		if next < c.stack_pointer as u64 or next > 0xfffffff8 or (next & 3) ~= 0 then break end
-		local pair: [2]u32
-		if proc.read(s.process, next, &pair[0] as *u8, 8) ~= 8 then break end
-		pc = pair[1]
-		if (pair[0] as u64) <= next then next = 0 else next = pair[0] as u64 end
+	local w = vm.alloc_rw(sizeof(Walk)) as *Walk
+	if w as u64 == 0 then return false end
+	defer vm.free(w as *u8, sizeof(Walk))
+	maps.collect_images(&w.images, s.process)
+	defer maps.free(&w.images)
+	local code = code_region(w, s.process, c.pc as u64)
+	local base: u64 = 0
+	if code as u64 ~= 0 then base = code.allocation_base end
+	if not show_frame(w, &s.out, c.pc as u64, base, false) then return false end
+	local at = c.stack_pointer as u64
+	local chain = c.base as u64
+	local stack: proc.MemoryRegion
+	local last: u64 = 0
+	if proc.query(s.process, at, &stack) == (sizeof(proc.MemoryRegion) as u64) and stack.state == win.MEM_COMMIT and (stack.protect & win.PAGE_GUARD) == 0 and (stack.protect & 0xee) ~= 0 then
+		last = stack.base + stack.size
+		if last > 0x100000000 then last = 0x100000000 end
+	end
+	local previous: u64 = 0
+	while at + 4 <= last and service.cancel_requested() == 0 do
+		local bytes = last - at
+		if bytes > STACK_CHUNK then bytes = STACK_CHUNK end
+		if proc.read(s.process, at, &w.chunk[0], bytes) ~= bytes then break end
+		local offset: u64 = 0
+		while offset + 4 <= bytes do
+			local slot = at + offset
+			local pc = wb.rd_u32(&w.chunk[0], offset) as u64
+			local record = chain >= (c.stack_pointer as u64) and chain + 4 == slot
+			if record then
+				if previous > slot and (previous & 3) == 0 then chain = previous else chain = 0 end
+			end
+			previous = pc
+			offset += 4
+			code = code_region(w, s.process, pc)
+			if code as u64 == 0 then continue end
+			// The destination lookup in after_call can evict this cache entry.
+			base = code.allocation_base
+			local entry: u64 = 0
+			if slot == (c.stack_pointer as u64) and s.pending and s.event.tid == s.selected and (s.stop == SOFTWARE or s.stop == EXECUTE) then entry = c.pc as u64 end
+			local called, direct = after_call(w, s.process, pc, code.base, entry)
+			if called or record then
+				if not show_frame(w, &s.out, pc, base, not (direct or (called and record))) then return false end
+			end
+		end
+		at += bytes
 	end
 	return append_text(&s.out, "end\n") and obs.flush(&s.out)
 end
@@ -474,42 +569,68 @@ function wait_stop(s: *Session, timeout: u64): bool
 	elseif not append_text(&s.out, "stop watch thread ") then return false end
 	return wb.db_push_u64(&s.out, s.event.tid as u64) and append_text(&s.out, " address ") and address(&s.out, s.address) and obs.flush(&s.out)
 end
-function change(s: *Session, w: *obs.Words, cmd: *const u8, n: u64): bool
-	if wb.span_eq_cstr(cmd, n, "bt") then return obs.done(w) and trace(s) end
-	local valid, value = obs.number(w)
-	if not valid or value == 0 or value > 0xffffffff then return false end
-	local addr = value as u32
-	if wb.span_eq_cstr(cmd, n, "break") then return obs.done(w) and software(s, addr, false) end
-	if wb.span_eq_cstr(cmd, n, "delete") then return obs.done(w) and software(s, addr, true) end
-	if wb.span_eq_cstr(cmd, n, "hbreak") then return obs.done(w) and hardware(s, addr, 0, false) end
-	if wb.span_eq_cstr(cmd, n, "watch") then
-		local ok, width = obs.number(w)
-		if not ok or not obs.done(w) or (width ~= 1 and width ~= 2 and width ~= 4) then return false end
-		if value % width ~= 0 then return false end
-		return hardware(s, addr, (((width - 1) << 2) | 1) as u32, false)
-	end
-	if wb.span_eq_cstr(cmd, n, "delete-watch") then
-		local ok, access = obs.number(w)
-		return ok and access == 1 and obs.done(w) and hardware(s, addr, 1, true)
-	end
-	return false
+// Syntax and selection failures are recoverable. Validate the whole command
+// before suspending anything. OS errors during mutation still require cleanup.
+function reject(): bool
+	local text: *const u8 = "error: invalid debug command or argument; type help for commands\n"
+	local n = wb.cstr_len(text)
+	return io.write_all(2, text, n as usize) == (n as i64)
 end
 function execute(s: *Session, w: *obs.Words, cmd: *const u8, n: u64): bool
-	if wb.span_eq_cstr(cmd, n, "threads") then return obs.done(w) and threads(s) end
-	if wb.span_eq_cstr(cmd, n, "thread") then
-		local valid, value = obs.number(w)
-		if not valid or value > 0xffffffff or not obs.done(w) then return false end
-		if thread(s, value as u32) as u64 == 0 then return false end
-		s.selected = value as u32
+	if wb.span_eq_cstr(cmd, n, "help") then
+		if not obs.done(w) then return reject() end
+		return append_text(&s.out, "threads | thread TID | bt | break ADDRESS | hbreak ADDRESS | watch ADDRESS 1|2|4\ndelete ADDRESS | delete-watch ADDRESS 1 | wait MS | continue | detach | quit\n") and obs.flush(&s.out)
+	end
+	if wb.span_eq_cstr(cmd, n, "detach") or wb.span_eq_cstr(cmd, n, "quit") then
+		if not obs.done(w) then return reject() end
+		s.closing = true
 		return true
 	end
-	if wb.span_eq_cstr(cmd, n, "continue") then return obs.done(w) and resume(s) end
-	if wb.span_eq_cstr(cmd, n, "wait") then
-		local valid, ms = obs.number(w)
-		return valid and obs.done(w) and wait_stop(s, ms)
+	if wb.span_eq_cstr(cmd, n, "threads") then
+		if not obs.done(w) then return reject() end
+		return threads(s)
 	end
+	if wb.span_eq_cstr(cmd, n, "continue") then
+		if not obs.done(w) then return reject() end
+		return resume(s)
+	end
+	local bt = wb.span_eq_cstr(cmd, n, "bt")
+	local sw = wb.span_eq_cstr(cmd, n, "break")
+	local remove = wb.span_eq_cstr(cmd, n, "delete")
+	local clear_watch = wb.span_eq_cstr(cmd, n, "delete-watch")
+	local addr: u32 = 0
+	local mode: u32 = 0
+	if not bt then
+		local valid, value = obs.number(w)
+		if not valid then return reject() end
+		if wb.span_eq_cstr(cmd, n, "wait") then
+			if not obs.done(w) then return reject() end
+			return wait_stop(s, value)
+		end
+		if value == 0 or value > 0xffffffff then return reject() end
+		addr = value as u32
+		if wb.span_eq_cstr(cmd, n, "thread") then
+			if not obs.done(w) or thread(s, addr) as u64 == 0 then return reject() end
+			s.selected = addr
+			return true
+		end
+		if wb.span_eq_cstr(cmd, n, "watch") then
+			local ok, width = obs.number(w)
+			if not ok or (width ~= 1 and width ~= 2 and width ~= 4) or value % width ~= 0 then return reject() end
+			mode = (((width - 1) << 2) | 1) as u32
+		elseif clear_watch then
+			local ok, access = obs.number(w)
+			if not ok or access ~= 1 then return reject() end
+			mode = 1
+		elseif not sw and not remove and not wb.span_eq_cstr(cmd, n, "hbreak") then return reject() end
+	end
+	if not obs.done(w) then return reject() end
 	if not s.pending and not pause_all(s, 0) then return false end
-	if not change(s, w, cmd, n) then return false end
+	if bt then
+		if not trace(s) then return false end
+	elseif sw or remove then
+		if not software(s, addr, remove) then return false end
+	elseif not hardware(s, addr, mode, clear_watch) then return false end
 	return resume_all(s)
 end
 function loop(s: *Session): u64
@@ -520,9 +641,14 @@ function loop(s: *Session): u64
 	local line: wb.DynBuf
 	if not wb.db_init(&line) then return 1 end
 	defer wb.db_free(&line)
+	local prompt = true
 	while not s.exited and not s.closing and service.cancel_requested() == 0 do
 		local ready = api.input_ready()
-		if ready == 0 then
+		if ready >= 2 and prompt then
+			io.write_all(1, "defogger> ", 10)
+			prompt = false
+		end
+		if ready == 0 or ready == 3 then
 			if s.pending then service.sleep_ms(5)
 			elseif not pump(s, 5) then return obs.failure("Debug event", proc.last_error()) end
 			continue
@@ -552,14 +678,11 @@ function loop(s: *Session): u64
 			w.pos = 0
 			local cmd, n = obs.next_word(&w)
 			if n ~= 0 then
-				if wb.span_eq_cstr(cmd, n, "quit") or wb.span_eq_cstr(cmd, n, "detach") then
-					if not obs.done(&w) then return 2 end
-					return 0
-				end
 				if not execute(s, &w, cmd, n) then return obs.failure("Debug command failed", proc.last_error()) end
 			end
 			if got <= 0 then return 0 end
 			wb.db_reset(&line)
+			prompt = true
 		elseif not wb.db_push_u8(&line, c) then return 1 end
 	end
 	return 0
@@ -581,7 +704,8 @@ export function run(argc: u64, argv: **const u8): u64
 	defer proc.detach(s.process)
 	local wow: u32 = 0
 	if proc.wow64(s.process, &wow) == 0 or wow == 0 then return obs.failure("Expected a WOW64 process", 0) end
-	if service.install_cancel_handler() == 0 then return 1 end
+	if service.install_debug_handler() == 0 then return 1 end
+	defer service.cleanup_complete()
 	if api.attach(s.pid) == 0 then return obs.failure("DebugActiveProcess", proc.last_error()) end
 	local result: u64 = 1
 	if api.kill_on_exit(0) ~= 0 then result = loop(s) end

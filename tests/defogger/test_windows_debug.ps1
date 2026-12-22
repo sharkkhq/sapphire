@@ -19,6 +19,7 @@ function Get-StderrText($p) {
 function Start-Owned([string]$file, [string]$arguments, [string]$what) {
     $p = New-Object System.Diagnostics.Process
     $p.StartInfo.FileName = $file
+    $p.StartInfo.WorkingDirectory = (Get-Location).Path
     $p.StartInfo.Arguments = $arguments
     $p.StartInfo.UseShellExecute = $false
     $p.StartInfo.RedirectStandardInput = $true
@@ -330,8 +331,14 @@ function Close-OwnedChild($p) {
 function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName) {
     $fixture = Start-Fixture
     $debugger = $null
+    $close = $null
     try {
-        $debugger = Start-Debugger $fixture.Proc.Id
+        if ($ending -eq 'console') {
+            $close = [Threading.EventWaitHandle]::new($false, 'ManualReset', "Local\SapphireConsoleClose-$($fixture.Proc.Id)")
+            $debugger = Start-Owned (Resolve-Path .\console.exe).Path "$($fixture.Proc.Id)" 'isolated console'
+        } else {
+            $debugger = Start-Debugger $fixture.Proc.Id
+        }
         $state = Sync-Threads $debugger
         $expected = @($fixture.MainTid, $fixture.WorkerTid)
         Assert-Threads $state $expected "$ending initial attach"
@@ -363,7 +370,9 @@ function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName)
             throw "Unknown stop kind $stopKind"
         }
 
-        if ($ending -eq 'running') {
+        if ($ending -eq 'console') {
+            [void]$close.Set()
+        } elseif ($ending -eq 'running') {
             Send-Line $debugger 'detach'
         } elseif ($ending -eq 'quit') {
             Send-Line $debugger 'quit'
@@ -381,7 +390,7 @@ function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName)
         } else {
             throw "Unknown cleanup ending $ending"
         }
-        $debuggerExit = Wait-Exit $debugger 5000 "debugger $ending"
+        $debuggerExit = Wait-Exit $debugger 8500 "debugger $ending"
         if ($debuggerExit -ne 0) {
             throw "Debugger $ending exited ${debuggerExit}: $(Get-StderrText $debugger)"
         }
@@ -393,6 +402,7 @@ function Invoke-CleanupCase([string]$ending, [string]$stopKind, [string]$hwName)
         Complete-Cleanup $fixture $hwList $ending
         "PASS: $ending cleanup ($stopKind) preserved the child and its workers"
     } finally {
+        if ($close) { $close.Dispose() }
         Close-Debugger $debugger
         if ($debugger) { $debugger.Dispose() }
         Close-OwnedChild $fixture.Proc
@@ -508,6 +518,7 @@ try {
 Invoke-CleanupCase 'running' 'running' 'hw2'
 Invoke-CleanupCase 'waiting' 'running' 'hw1'
 Invoke-CleanupCase 'quit' 'watch' 'hw1'
+Invoke-CleanupCase 'console' 'hardware' 'hw2'
 Invoke-CleanupCase 'eof' 'hardware' 'hw2'
 Invoke-CleanupCase 'command recovery' 'software' 'hw1'
 'PASS: native WOW64 debugger protocol, controlled threads, breakpoints, watches and cleanup'

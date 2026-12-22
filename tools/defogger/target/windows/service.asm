@@ -6,6 +6,31 @@ dll_import kernel, "KERNEL32.dll"
 	GetTickCount64
 	Sleep
 	SetConsoleCtrlHandler
+	CreateEventW
+	SetEvent
+	WaitForSingleObject
+end
+
+contract iat_CreateEventW
+	callback
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_SetEvent
+	callback
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract iat_WaitForSingleObject
+	callback
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
 end
 
 contract iat_GetTickCount64
@@ -65,14 +90,71 @@ contract reset_cancel
 	stack_net 0
 end
 
+// hydro: function install_debug_handler(): u32
+contract install_debug_handler
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+// hydro: function cleanup_complete(): u32
+contract cleanup_complete
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+contract _cancel_handler
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.volatile, flags
+	stack_net 0
+end
+
 region data, align=8
+g_cleanup_event: qword 0
 g_cancel_flag: byte 0
 end
 
 region text
 _cancel_handler:
 	mov byte [rel g_cancel_flag], 1
+	// Windows can terminate the process as soon as its close handler returns.
+	// Only the debug loop may continue events or change target state. Keep
+	// this OS callback alive until the loop signals that cleanup has finished.
+	cmp ecx, 2 // CTRL_CLOSE_EVENT; Ctrl+C and Break only request cancellation
+	jb .done
+	mov rcx, [rel g_cleanup_event]
+	test rcx, rcx
+	jz .done
+	frame outargs 32 align 16
+		mov edx, -1 // INFINITE; Windows enforces the console shutdown deadline
+		call [iat_WaitForSingleObject] // advise:contract iat_WaitForSingleObject
+	end
+.done:
 	mov eax, 1
+	ret
+install_debug_handler:
+	// One session per process. Retain this manual-reset event until process
+	// exit so late or concurrent handlers can safely wait on the same handle.
+	frame outargs 32 align 16
+		xor ecx, ecx
+		mov edx, 1
+		xor r8d, r8d
+		xor r9d, r9d
+		call [iat_CreateEventW] // advise:contract iat_CreateEventW
+		mov [rel g_cleanup_event], rax
+		test rax, rax
+		jz .done
+		call install_cancel_handler
+	.done:
+	end
+	ret
+cleanup_complete:
+	frame outargs 32 align 16
+		mov rcx, [rel g_cleanup_event]
+		call [iat_SetEvent] // advise:contract iat_SetEvent
+	end
 	ret
 ticks_ms:
 	frame outargs 32 align 16

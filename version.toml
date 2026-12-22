@@ -1,4 +1,4 @@
 [toolchain]
-sapphire = "0.24.0"
+sapphire = "0.25.0"
 hydro = "0.3.0"
 stdlib = "1.0.0"

@@ -20,7 +20,8 @@ next launch.
 | --- | --- |
 | `threads` | List thread IDs. `*` marks the selected thread. |
 | `thread TID` | Select a thread for `bt`. |
-| `bt` | Show the selected thread's current PC and walk its 32-bit EBP chain. Optimized code without frame pointers can yield a partial trace. |
+| `bt` | Show the selected thread's PC, callers, and available `module+0xOFFSET` labels. Stack-scan candidates are marked `[guess]`. |
+| `help` | List commands and arguments. |
 | `break ADDRESS` | Set a software execution breakpoint at an instruction boundary. |
 | `hbreak ADDRESS` | Set a hardware execution breakpoint. |
 | `watch ADDRESS SIZE` | Stop after a write to an aligned 1-, 2- or 4-byte location. |
@@ -33,11 +34,19 @@ next launch.
 The debugger starts with the application running. A stop stays pending until
 continued or detached. Hardware breakpoints and watches share four processor
 slots. Defogger skips slots already enabled by the application and applies
-its own settings to newly created threads. A command error ends the session
-with a nonzero status. EOF and normal shutdown use the same restoration path
-as `detach`. Avoid forcibly killing the debugger: OS cleanup alone cannot
-restore a byte modified in another process. An incomplete restoration is
-reported as an error.
+its own settings to newly created threads. Mistyped commands print an error
+and keep the session and thread selection. A failed OS mutation still ends
+the session through cleanup. EOF and normal shutdown use the same restoration
+path as `detach`. On console close, the control handler waits for the main
+debug loop to finish cleanup. Windows can still enforce its shutdown deadline.
+Force-killing the debugger can leave modified code in the target.
+
+At an execution stop on a function's first instruction, `bt` checks the
+return PC at ESP before following EBP. It reads the committed stack region in
+chunks and checks executable candidate addresses against the i386 decoder.
+When a frame pointer is absent, a plausible call site can be stale, so treat
+`[guess]` rows as clues. Labels use validated WOW64 loader names and offsets
+relative to each module's image base. Unresolved frames keep the raw PC.
 
 ## Verification
 
@@ -45,5 +54,6 @@ reported as an error.
 checks generated sources, and stages the owned 32-bit test programs. On x64
 Windows, run `test_windows_debug.ps1` from `OUT` in PowerShell. The test
 requires continued execution of the same child after cleanup, including calls
-on its workers. The full native runner in `tests/windows` tests the executable
+on its workers. It checks exact direct callers, a frameless chain and a real
+`WM_CLOSE` on a dedicated hidden console. The native runner in `tests/windows` tests the executable
 extracted from the checksummed ZIP.

@@ -307,16 +307,28 @@ function _collect_heaps(ev: *Evidence, handle: u64, peb_buf: *const u8)
 	if failed then ev.heaps.len = start_len end
 end
 
-export function collect(ev: *Evidence, handle: u64, pid: u32)
+function _load_images(ev: *Evidence, handle: u64, peb_buf: *u8): u64
 	init(ev)
 	local peb = proc.peb32(handle)
-	if peb < 0x10000 or peb > MAX32 - PEB32_BYTES then return end
-	local peb_buf: [PEB32_BYTES]u8
-	if proc.read(handle, peb, &peb_buf[0], PEB32_BYTES as u64) ~= (PEB32_BYTES as u64) then return end
-	local ldr = wb.rd_u32(&peb_buf[0], PEB32_LDR) as u64
+	if peb < 0x10000 or peb > MAX32 - PEB32_BYTES then return 0 end
+	if proc.read(handle, peb, peb_buf, PEB32_BYTES as u64) ~= (PEB32_BYTES as u64) then return 0 end
+	local ldr = wb.rd_u32(peb_buf, PEB32_LDR) as u64
 	if ldr >= 0x10000 and ldr < MAX32 then
 		_collect_modules(ev, handle, ldr)
 	end
+	return peb
+end
+
+// A backtrace only needs the loader list, not heap and thread snapshots.
+export function collect_images(ev: *Evidence, handle: u64)
+	local peb_buf: [PEB32_BYTES]u8
+	_load_images(ev, handle, &peb_buf[0])
+end
+
+export function collect(ev: *Evidence, handle: u64, pid: u32)
+	local peb_buf: [PEB32_BYTES]u8
+	local peb = _load_images(ev, handle, &peb_buf[0])
+	if peb == 0 then return end
 	_collect_heaps(ev, handle, &peb_buf[0])
 	_collect_stacks(ev, handle, peb, pid)
 end
@@ -342,6 +354,18 @@ function _module_for(ev: *const Evidence, alloc_base: u64, start: u64, stop: u64
 	end
 	if matches ~= 1 then return -1 end
 	return found
+end
+
+export function emit_location(ev: *const Evidence, out: *wb.DynBuf, base: u64, pc: u64): bool
+	local idx = _module_for(ev, base, pc, pc + 1)
+	if idx < 0 then return true end
+	local mods = ev.modules.ptr as *const Module
+	local m = mods[idx as u64]
+	local start = m.name_off + m.name_len
+	while start > m.name_off and ev.names.ptr[start - 1] ~= 92 and ev.names.ptr[start - 1] ~= 47 do start -= 1 end
+	local len = m.name_off + m.name_len - start
+	if len == 0 then return true end
+	return wb.db_push_u8(out, 32) and wb.db_push_bytes(out, &ev.names.ptr[start], len) and wb.db_push_cstr(out, "+0x") and wb.db_push_hex(out, pc - base, 1)
 end
 
 function _stack_state(ev: *const Evidence, start: u64, stop: u64): u32
