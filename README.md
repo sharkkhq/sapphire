@@ -224,7 +224,16 @@ make rebuild        # Self-compile ./sapphire using ./sapphire (no C compiler ne
 
 The Linux CI job installs the [test dependencies](.github/workflows/ci.yml) in an Arch Linux container and builds a pinned [Unown](https://github.com/sharkkhq/unown) solver for the proof suites. For local proofs, place the solver next to `./sapphire` or at `../unown/build/unown`. Bootstrap and release packaging work without Unown.
 
-`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. After a Sapphire bump, rebuild the bundled workbench with `./hydro compile --reproducible tools/defogger/wb/session.hydro -o tools/defogger/wb/session.asm`. Running the script without a bump checks the embedded constants and server identities. Version bumps and publishing release tags are separate steps.
+`version.toml` records the toolchain versions. Use `python3 tools/version.py --bump patch` for a compatible fix or `--bump minor` for a new development feature. Add `--tool hydro` to change Hydro's own version. After a Sapphire bump, regenerate the workbench and the Windows adapter that imports it, in this order:
+
+```sh
+make hydro
+./hydro compile --reproducible tools/defogger/wb/session.hydro -o tools/defogger/wb/session.asm
+./hydro compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o tools/defogger/target/windows/wb_host.asm
+python3 tools/version.py
+```
+
+The last command checks the embedded constants and server identities. Version bumps and publishing release tags are separate steps.
 
 ```bash
 make check          # Fast parallel verification gate (~1–3 min)
