@@ -140,4 +140,43 @@ for abi in sysv_x64 aapcs64; do
 	expect_fail "umulh missing second operand" "$abi" "malformed umulh" "$FIX/neg_umulh_shape.asm"
 done
 
+echo '=== 5. Scratch saves preserve the undefined state of call-clobbered registers ==='
+cat > "$TMP/save.asm" <<'EOF'
+contract invalidate
+	inputs none
+	outputs none
+	clobbers rax, rcx, rdx
+	stack_net 0
+end
+invalidate:
+	ret
+contract after_call
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+after_call:
+	do
+		let value @ abi.t0, count @ abi.t1, answer @ abi.ret0
+		frame save abi.lr, align 16
+			invoke invalidate
+			value = 51
+			count = 3
+			value >>= count
+			value = umulh(value, count)
+			answer = value
+		end
+		ret
+	end
+EOF
+"$SAPPHIRE" check --contracts -t sysv_x64 "$TMP/save.asm"
+for reg in rcx rax rdx; do
+	sed "s/answer = value/if_arch x86_64\nmov @answer, $reg\nelseif_arch aarch64\nmov @answer, @value\nend/" "$TMP/save.asm" > "$TMP/reuse.asm"
+	if "$SAPPHIRE" check --contracts -t sysv_x64 "$TMP/reuse.asm" > "$TMP/report" 2>&1; then
+		echo "FAIL: $reg treated as defined after scratch restore" >&2
+		exit 1
+	fi
+	grep -E "unspecified register $reg .*clobbered by invalidate" "$TMP/report"
+done
 echo "PASS: all portable variable shift and umulh tests succeeded!"

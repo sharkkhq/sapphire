@@ -1188,7 +1188,7 @@ try_apply_stack_reset:
 			// Valid stack-pivot reset: set CS_SDEPTH = a3, invalidate all saved slots from old stack!
 			mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a3
 			t0 = 0
-			mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
+			mem32[ccc + CCC_CUR + advise.CS_NSLOTS] = t0:32
 			r0 = 1
 			goto .tsr_done
 
@@ -1576,7 +1576,7 @@ cstate_invalidate_slot:
 		let nslots @ abi.arg2, slots @ abi.arg3
 		let idx @ abi.arg4, off @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		nslots = mem64[cst + advise.CS_NSLOTS]
+		nslots = mem32[cst + advise.CS_NSLOTS]
 		slots = cst
 		slots += advise.CS_SLOTS
 		idx = 0
@@ -1586,7 +1586,7 @@ cstate_invalidate_slot:
 			t0 = mem64[slots + off]
 			if t0 == foff then
 				nslots -= 1
-				mem64[cst + advise.CS_NSLOTS] = nslots
+				mem32[cst + advise.CS_NSLOTS] = nslots:32
 				t0 = nslots
 				t0 <<= 4
 				t0 += slots
@@ -1611,7 +1611,7 @@ cstate_invalidate_range:
 		let cst @ abi.arg0, foff @ abi.arg1, w_lo @ abi.arg2
 		let nslots @ abi.arg3, slots @ abi.arg4, idx @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
-		nslots = mem64[cst + advise.CS_NSLOTS]
+		nslots = mem32[cst + advise.CS_NSLOTS]
 		if nslots == 0 then
 			ret
 		end
@@ -1639,7 +1639,7 @@ cstate_invalidate_range:
 				end
 				if t1 <s foff then
 					nslots -= 1
-					mem64[cst + advise.CS_NSLOTS] = nslots
+					mem32[cst + advise.CS_NSLOTS] = nslots:32
 					t0 = nslots
 					t0 <<= 4
 					t0 += slots
@@ -1650,7 +1650,7 @@ cstate_invalidate_range:
 					mem64[t1] = nslots
 					nslots = mem64[t0 + 8]
 					mem64[t1 + 8] = nslots
-					nslots = mem64[cst + advise.CS_NSLOTS]
+					nslots = mem32[cst + advise.CS_NSLOTS]
 					continue
 				end
 			end
@@ -1667,7 +1667,7 @@ cstate_invalidate_below_sp:
 		let cst @ abi.arg0, sd @ abi.arg1
 		let nslots @ abi.arg2, slots @ abi.arg3, idx @ abi.arg4
 		let t0 @ abi.t0, t1 @ abi.t1
-		nslots = mem64[cst + advise.CS_NSLOTS]
+		nslots = mem32[cst + advise.CS_NSLOTS]
 		if nslots == 0 then
 			ret
 		end
@@ -1681,7 +1681,7 @@ cstate_invalidate_below_sp:
 			t1 = mem64[t0]
 			if t1 >s sd then
 				nslots -= 1
-				mem64[cst + advise.CS_NSLOTS] = nslots
+				mem32[cst + advise.CS_NSLOTS] = nslots:32
 				t1 = nslots
 				t1 <<= 4
 				t1 += slots
@@ -1689,7 +1689,7 @@ cstate_invalidate_below_sp:
 				mem64[t0] = nslots
 				nslots = mem64[t1 + 8]
 				mem64[t0 + 8] = nslots
-				nslots = mem64[cst + advise.CS_NSLOTS]
+				nslots = mem32[cst + advise.CS_NSLOTS]
 				continue
 			end
 			idx += 1
@@ -1761,7 +1761,7 @@ cstate_save_slot:
 					goto .css_done
 				end
 			end
-			t0 = mem64[cst + advise.CS_NSLOTS]
+			t0 = mem32[cst + advise.CS_NSLOTS]
 			if t0 >=s 32 then
 				goto .css_done
 			end
@@ -1772,7 +1772,7 @@ cstate_save_slot:
 			mem64[t1] = foff
 			mem64[t1 + 8] = rnum
 			t0 += 1
-			mem64[cst + advise.CS_NSLOTS] = t0
+			mem32[cst + advise.CS_NSLOTS] = t0:32
 			.css_done:
 		end
 		ret
@@ -1788,7 +1788,7 @@ cstate_try_restore:
 		assert_distinct cnt, t0
 		assert_distinct cnt, t1
 		assert_distinct cst, cnt
-		nslots = mem64[cst + advise.CS_NSLOTS]
+		nslots = mem32[cst + advise.CS_NSLOTS]
 		idx = 0
 		while idx <s nslots do
 			t0 = idx
@@ -1925,7 +1925,7 @@ cstate_copy:
 		// Active saved stack slots: CS_SLOTS[0..nslots-1] (48..48+nslots*16)
 		src -= 816
 		dst -= 816
-		rem = mem64[src - 8]
+		rem = mem32[src - 8]
 		if rem >u 32 then
 			rem = 32
 		end
@@ -2231,7 +2231,7 @@ check_unsp_a64_reads:
 	end
 
 align 4
-// check_unsp_x86_reads(arg0=state, arg1=Insn*) -> ret0=unspecified GPRs read
+// check_unsp_x86_reads(arg0=state, arg1=Stmt*) -> ret0=unspecified GPRs read
 // Deferred contract in src/ (calls uncontracted advise.x86_reg_bit)
 check_unsp_x86_reads:
 	do
@@ -2243,9 +2243,10 @@ check_unsp_x86_reads:
 			r0 = 0
 			ret
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_ptr: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_ptr: u64, stmt: u64), align 16
 			cst = a0
-			ins = a1
+			mem64[stack + frame.stmt] = a1
+			ins = mem64[a1 + sapphire.SN_ARG1]
 			nops = mem64[ins + x86_enc.XI_NOPS]
 			// xor r32/r64, same_r32/r64 is a zero-idiom (does not read prior register value)
 			if nops == 2 then
@@ -2291,6 +2292,17 @@ check_unsp_x86_reads:
 			end
 			idx = 0
 			acc = 0
+			// One-operand MUL also consumes the accumulator, even if it is
+			// not named as an operand (e.g. umulh with a factor in RAX).
+			if nops == 1 then
+				a0 = mem64[ins + x86_enc.XI_MNEM]
+				addr.near @a1, advise.m_mul
+				invoke sys.streq
+				if r0 ~= 0 then
+					acc = mem64[cst + advise.CS_UNSP_GP]
+					acc &= 1
+				end
+			end
 			// Skip op0 ONLY when op0 is XOP_REG and the instruction is pure write-only on op0
 			if nops >=s 1 then
 				t1 = ins
@@ -2421,6 +2433,32 @@ check_unsp_x86_reads:
 				end
 				idx += 1
 			end
+			// Only compiler-generated, full-width, balanced saves can move
+			// an unspecified value without consuming it. A raw push is a read.
+			if acc == 0 then
+				goto .cux_read
+			end
+			t0 = mem64[stack + frame.stmt]
+			t0 = mem64[t0 + sapphire.SN_SUGAR]
+			if t0 ~= 1 then
+				goto .cux_read
+			end
+			a0 = mem64[ins + x86_enc.XI_MNEM]
+			addr.near @a1, advise.xm_push
+			invoke sys.streq
+			if r0 ~= 0 then
+				t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+				t1 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_RCLS]
+				if t0 == x86_enc.XOP_REG then
+					if t1 == x86_enc.XR_GP64 then
+						t0 = mem32[cst + advise.CS_TEMP_UNSP]
+						t0 |= acc
+						mem32[cst + advise.CS_TEMP_UNSP] = t0:32
+						acc = 0
+					end
+				end
+			end
+			.cux_read:
 			r0 = acc
 			.cux_done:
 		end
@@ -2575,9 +2613,16 @@ cstate_merge:
 			if a3 ~= 0 then
 				changed = 1
 			end
+			t0 = mem32[dst + advise.CS_TEMP_UNSP]
+			t1 = mem32[src + advise.CS_TEMP_UNSP]
+			t1 |= t0
+			if t1 ~= t0 then
+				mem32[dst + advise.CS_TEMP_UNSP] = t1:32
+				changed = 1
+			end
 			// Intersect dst->slots with src->slots
-			old_ns = mem64[dst + advise.CS_NSLOTS]
-			t0 = mem64[src + advise.CS_NSLOTS]
+			old_ns = mem32[dst + advise.CS_NSLOTS]
+			t0 = mem32[src + advise.CS_NSLOTS]
 			mem64[stack + frame.src_ns] = t0
 			t0 = dst
 			t0 += advise.CS_SLOTS
@@ -2620,7 +2665,7 @@ cstate_merge:
 				.csm_inx:
 				a0 += 1
 			end
-			mem64[dst + advise.CS_NSLOTS] = out_ns
+			mem32[dst + advise.CS_NSLOTS] = out_ns:32
 			if out_ns ~= old_ns then
 				changed = 1
 			end
@@ -3417,6 +3462,8 @@ cc_enqueue_merge:
 			t0 = mem64[ccc + CCC_CLOB_STATES]
 			a2 += t0
 			a4 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+			t0 = mem32[ccc + CCC_CUR + advise.CS_TEMP_UNSP]
+			a4 |= t0
 			if first_v ~= 0 then
 				if a4 == 0 then
 					// Fast-zero 512 bytes (16 * 32)
@@ -4904,13 +4951,13 @@ cc_step_a64_mem:
 					mem64[stack + frame.mmode] = t0
 					if t0 == a64_enc.AMEM_REG then
 						t0 = 0
-						mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
+						mem32[ccc + CCC_CUR + advise.CS_NSLOTS] = t0:32
 						r0 = CC_ACT_PROP
 						goto .cam_done
 					end
 					if t0 == a64_enc.AMEM_POST_REG then
 						t0 = 0
-						mem64[ccc + CCC_CUR + advise.CS_NSLOTS] = t0
+						mem32[ccc + CCC_CUR + advise.CS_NSLOTS] = t0:32
 						goto .cam_ncsp
 					end
 					a1 = mem64[reg_k + a64_enc.AO_E]
@@ -6908,6 +6955,26 @@ cc_step_x86_mem:
 							a1 = t0
 							a2 = 0
 							invoke cstate_define
+						end
+						// A temporary save transports the old value, including its
+						// undefined state. No register is nested in one expansion.
+						t1 = mem32[ccc + CCC_CUR + advise.CS_TEMP_UNSP]
+						if t1 ~= 0 then
+							cnt = mem64[stack + frame.tmp]
+							t0 = 1
+							if_arch aarch64
+								lsl @t0, @t0, @cnt
+							elseif_arch x86
+								shl @t0, cl
+							end
+							t0 &= t1
+							t1 ^= t0
+							mem32[ccc + CCC_CUR + advise.CS_TEMP_UNSP] = t1:32
+							a0 = ccc
+							a0 += CCC_CUR
+							a1 = t0
+							a2 = 0
+							invoke cstate_clobber
 						end
 					elseif t0 == x86_enc.XR_GP16 then
 						cnt = mem64[ops + x86_enc.XO_RNUM]
@@ -11189,8 +11256,10 @@ check_contracts:
 			t1 = mem64[ccc + CCC_STATES]
 			a1 += t1
 			invoke cstate_copy
-			// cur_clob = pool_clob[slot] (only needed when CS_UNSP_GP != 0)
+			// Keep call-site evidence while a scratch register is saved.
 			t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+			t1 = mem32[ccc + CCC_CUR + advise.CS_TEMP_UNSP]
+			t0 |= t1
 			if t0 ~= 0 then
 				a0 = mem64[ccc + CCC_CUR_CLOB]
 				a1 = sb
@@ -11649,7 +11718,7 @@ check_contracts:
 
 				a0 = ccc
 				a0 += CCC_CUR
-				a1 = sb
+				a1 = st
 				invoke check_unsp_x86_reads
 				if r0 ~= 0 then
 					t0 = mem64[ccc + CCC_VAL_ERR]
