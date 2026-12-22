@@ -931,6 +931,217 @@ _start:
                 invoke fail_at
             end
 
+            // Idle Wayland socket stand-in: no data will wake poll before the repeat.
+            addr_stack @a0, frame.ev_in
+            a1 = 0
+            sys_trap lsys.SYS_PIPE2
+            if r0 ~= 0 then
+                a0 = 101
+                invoke fail_at
+            end
+            a0 = sv1
+            movi @a1, win.WIN_BACKEND_BYTES
+            invoke mem.zero
+            t0 = wabi.WIN_BACKEND_WAYLAND
+            mem32[stack + frame.w + wabi.Window.backend_id] = t0:32
+            t0 = lwin.LINUX_WIN_WAYLAND
+            mem32[sv1 + win.LinuxWinAdapter.lw + lwin.LinuxWindow.backend] = t0:32
+            sv2 = sv1
+            sv2 += win.LinuxWinAdapter.lw + lwin.LinuxWindow.storage
+            t0 = mem32[stack + frame.ev_in]
+            mem32[sv2 + wl.WlWindow.fd] = t0:32
+            t0 = 90
+            mem32[sv2 + wl.WlWindow.kbd_id] = t0:32
+            t0 = wl_abi.WIN_STATE_FOCUSED
+            mem32[sv2 + wl.WlWindow.win_state] = t0:32
+            a0 = sv2
+            addr.near @a1, repeat_info
+            a2 = 16
+            invoke wl.dispatch_one
+            a0 = sv2
+            addr.near @a1, back_down
+            a2 = 24
+            invoke wl.dispatch_one
+            t0 = mem64[sv2 + wl.WlWindow.repeat_interval]
+            movi @t1, 1000000000
+            if t0 ~= t1 then
+                a0 = 102
+                invoke fail_at
+            end
+            t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            t1 = mem64[sv2 + wl.WlWindow.repeat_start]
+            t0 -= t1
+            movi @t1, 20000000
+            if t0 ~= t1 then
+                a0 = 103
+                invoke fail_at
+            end
+            // Drain repeat_info and press; evaluate one ns before the deadline.
+            t0 = mem32[sv2 + wl.WlWindow.ev_tail]
+            mem32[sv2 + wl.WlWindow.ev_head] = t0:32
+            a0 = sv2
+            a1 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            a1 -= 1
+            invoke wl._repeat_due
+            t0 = mem32[sv2 + wl.WlWindow.ev_tail]
+            if t0 ~= 2 then
+                a0 = 104
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            movi @a1, 500000000
+            invoke win.wait_events
+            if r0 ~= 0 then
+                a0 = 105
+                invoke fail_at
+            end
+            addr_stack @a0, frame.w
+            invoke win.pump
+            addr_stack @a0, frame.w
+            addr_stack @a1, frame.ev_out
+            invoke win.next_event
+            t0 = mem32[stack + frame.ev_out + wabi.InputEvent.flags]
+            t1 = mem32[stack + frame.ev_out + wabi.InputEvent.a]
+            if t0 ~= wabi.EVF_REPEAT then
+                a0 = 106
+                invoke fail_at
+            end
+            if t1 ~= 14 then
+                a0 = 107
+                invoke fail_at
+            end
+            // Replace Backspace with A; releasing the old key must not cancel A.
+            a0 = sv2
+            addr.near @a1, letter_down
+            a2 = 24
+            invoke wl.dispatch_one
+            a0 = sv2
+            addr.near @a1, back_up
+            a2 = 24
+            invoke wl.dispatch_one
+            t0 = mem32[sv2 + wl.WlWindow.ev_tail]
+            mem32[sv2 + wl.WlWindow.ev_head] = t0:32
+            t0 = 1
+            mem32[sv2 + wl.WlWindow.kbd_mods] = t0:32
+            a0 = sv2
+            a1 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            invoke wl._repeat_due
+            addr_stack @a0, frame.w
+            invoke win.pump
+            sv0 = wabi.EV_KEY
+            while sv0 ~= 0 do
+                addr_stack @a0, frame.w
+                addr_stack @a1, frame.ev_out
+                invoke win.next_event
+                if r0 ~= 1 then
+                    a0 = 108
+                    invoke fail_at
+                end
+                t0 = mem32[stack + frame.ev_out + wabi.InputEvent.kind]
+                if t0 ~= sv0 then
+                    a0 = 109
+                    invoke fail_at
+                end
+                t0 = mem32[stack + frame.ev_out + wabi.InputEvent.flags]
+                if t0 ~= wabi.EVF_REPEAT then
+                    a0 = 110
+                    invoke fail_at
+                end
+                if sv0 == wabi.EV_TEXT then
+                    t0 = mem32[stack + frame.ev_out + wabi.InputEvent.a]
+                    if t0 ~= 65 then
+                        a0 = 111
+                        invoke fail_at
+                    end
+                    break
+                end
+                sv0 = wabi.EV_TEXT
+            end
+            a0 = sv2
+            addr.near @a1, letter_up
+            a2 = 24
+            invoke wl.dispatch_one
+            t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            if t0 ~= 0 then
+                a0 = 112
+                invoke fail_at
+            end
+            a0 = sv2
+            addr.near @a1, back_down
+            a2 = 24
+            invoke wl.dispatch_one
+            a0 = sv2
+            addr.near @a1, keyboard_leave
+            a2 = 16
+            invoke wl.dispatch_one
+            t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            if t0 ~= 0 then
+                a0 = 113
+                invoke fail_at
+            end
+            t0 = wl_abi.WIN_STATE_FOCUSED
+            mem32[sv2 + wl.WlWindow.win_state] = t0:32
+            // Escape, Tab, Enter and Insert must cancel the old repeat without
+            // arming a second activation. No compositor tick is needed here.
+            addr.near @sv0, one_shots
+            repeat
+                a0 = sv2
+                addr.near @a1, back_down
+                a2 = 24
+                invoke wl.dispatch_one
+                t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+                if t0 == 0 then
+                    a0 = 115
+                    invoke fail_at
+                end
+                a0 = sv2
+                a1 = sv0
+                a2 = 24
+                invoke wl.dispatch_one
+                t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+                if t0 ~= 0 then
+                    a0 = 116
+                    invoke fail_at
+                end
+                sv0 += 24
+                addr.near @t0, one_shots_end
+            until sv0 == t0
+            // A seat losing its keyboard cancels a running repeat too.
+            a0 = sv2
+            addr.near @a1, back_down
+            a2 = 24
+            invoke wl.dispatch_one
+            t0 = 91
+            mem32[sv2 + wl.WlWindow.seat_id] = t0:32
+            a0 = sv2
+            addr.near @a1, keyboard_removed
+            a2 = 12
+            invoke wl.dispatch_one
+            t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            t1 = mem32[sv2 + wl.WlWindow.kbd_id]
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = 117
+                invoke fail_at
+            end
+            t0 = 90
+            mem32[sv2 + wl.WlWindow.kbd_id] = t0:32
+            t0 = wl_abi.WIN_STATE_FOCUSED
+            mem32[sv2 + wl.WlWindow.win_state] = t0:32
+            a0 = sv2
+            addr.near @a1, repeat_off
+            a2 = 16
+            invoke wl.dispatch_one
+            a0 = sv2
+            addr.near @a1, back_down
+            a2 = 24
+            invoke wl.dispatch_one
+            t0 = mem64[sv2 + wl.WlWindow.repeat_deadline]
+            if t0 ~= 0 then
+                a0 = 114
+                invoke fail_at
+            end
+
             // 7e: Closed-window guards for wait_events & system_appearance
             t0 = wabi.WIN_BACKEND_NONE
             mem32[stack + frame.w + wabi.Window.backend_id] = t0:32
@@ -956,6 +1167,21 @@ _start:
         end
     end
 
+align 8
+repeat_info: dword 90, 0x100005, 1, 20
+repeat_off: dword 90, 0x100005, 0, 20
+back_down: dword 90, 0x180003, 1, 100, 14, 1
+back_up: dword 90, 0x180003, 2, 200, 14, 0
+letter_down: dword 90, 0x180003, 3, 300, 30, 1
+letter_up: dword 90, 0x180003, 4, 400, 30, 0
+keyboard_leave: dword 90, 0x100002, 5, 3
+one_shots:
+    dword 90, 0x180003, 6, 500, 1, 1
+    dword 90, 0x180003, 7, 600, 15, 1
+    dword 90, 0x180003, 8, 700, 28, 1
+    dword 90, 0x180003, 9, 800, 110, 1
+one_shots_end:
+keyboard_removed: dword 91, 0xc0000, 0
 align 8
 empty_envp:      qword 0
 str_test_title:  byte "Win64Test", 0

@@ -98,7 +98,12 @@ struct WlWindow
 	cur_buf_idx:      u32           // +10108 last written slot (0 or 1)
 	cur_hot_x:        i32           // +10112 active custom cursor hotspot X
 	cur_hot_y:        i32           // +10116 active custom cursor hotspot Y
-	_pad_ext:         u64           // +10120
+	repeat_interval: u64 // nanoseconds; zero disables repeat
+	repeat_delay: u64
+	repeat_deadline: u64 // local monotonic time; zero when disarmed
+	repeat_start: u64
+	repeat_time: u32 // original compositor timestamp in milliseconds
+	repeat_code: u32
 end
 assert WlWindow.SIZE <= 16480
 assert WlWindow.app_id_ptr == 168
@@ -175,6 +180,30 @@ contract push_ev
 	outputs   none
 	clobbers  abi.ret0, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
 	stack_max 0
+	stack_net 0
+end
+
+contract _repeat_now
+	inputs none
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 48
+	stack_net 0
+end
+
+contract _repeat_key
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 80
+	stack_net 0
+end
+
+contract _repeat_due
+	inputs abi.arg0, abi.arg1
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 64
 	stack_net 0
 end
 
@@ -557,6 +586,145 @@ push_ev:
 		ret
 	end
 
+// Wayland key.time has an unspecified epoch. Schedule against a local clock.
+_repeat_now:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, rv @ abi.ret0, t0 @ abi.t0
+		frame save abi.lr, locals(ts: sys.Timespec), align 16
+			a0 = sys.CLOCK_MONOTONIC
+			addr_stack @a1, frame.ts
+			invoke linux.clock_gettime
+			if rv == 0 then
+				rv = mem64[stack + frame.ts + sys.Timespec.tv_sec]
+				movi @t0, 1000000000
+				rv *= t0
+				t0 = mem64[stack + frame.ts + sys.Timespec.tv_nsec]
+				rv += t0
+			else
+				rv = 0
+			end
+		end
+		ret
+	end
+
+// Track one editing, navigation or printable key. Modifier changes update the
+// next event without restarting the delay. Never repeat activation shortcuts.
+_repeat_key:
+	do
+		let a0 @ abi.arg0, msg @ abi.arg1, rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let win @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			win = a0
+			t0 = mem32[msg + 16]
+			t1 = mem32[msg + 20]
+			if t1 == 0 then
+				t1 = mem32[win + WlWindow.repeat_code]
+				if t0 ~= t1 then
+					goto .done
+				end
+				goto .stop
+			end
+			if t1 ~= 1 then
+				goto .stop
+			end
+			match t0
+				when 29, 42, 54, 56, 58, 97, 100, 125, 126 goto .done
+				when 0, 1, 15, 28, 110 goto .stop
+			end
+			if t0 >u 57 then
+				if t0 <u 102 then
+					goto .stop
+				end
+				if t0 >u 111 then
+					goto .stop
+				end
+			end
+			t1 = mem32[win + WlWindow.win_state]
+			t1:32 &= wl.WIN_STATE_FOCUSED
+			if t1 == 0 then
+				goto .stop
+			end
+			t1 = mem64[win + WlWindow.repeat_interval]
+			if t1 == 0 then
+				goto .stop
+			end
+			mem32[win + WlWindow.repeat_code] = t0:32
+			t0 = mem32[msg + 12]
+			mem32[win + WlWindow.repeat_time] = t0:32
+			invoke _repeat_now
+			if rv == 0 then
+				goto .stop
+			end
+			mem64[win + WlWindow.repeat_start] = rv
+			t0 = mem64[win + WlWindow.repeat_delay]
+			rv += t0
+			mem64[win + WlWindow.repeat_deadline] = rv
+			goto .done
+			.stop:
+			t0 = 0
+			mem64[win + WlWindow.repeat_deadline] = t0
+			.done:
+		end
+		ret
+	end
+
+// Drain real events before timers. Coalesce missed periods after a slow frame;
+// no catch-up burst, no synthetic press pulse, no eviction of a real event.
+_repeat_due:
+	do
+		let a0 @ abi.arg0, now @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, locals(event: wl.InputEvent), align 16
+			t0 = mem64[a0 + WlWindow.repeat_deadline]
+			if t0 == 0 then
+				goto .done
+			end
+			if now <u t0 then
+				goto .done
+			end
+			t1 = mem64[a0 + WlWindow.repeat_interval]
+			t0 += t1
+			if t0 <=u now then
+				t0 = now
+				t0 += t1
+			end
+			mem64[a0 + WlWindow.repeat_deadline] = t0
+			t0 = mem32[a0 + WlWindow.ev_tail]
+			t1 = mem32[a0 + WlWindow.ev_head]
+			t0:32 -= t1:32
+			if t0:32 >=u wl.WIN_EV_FIFO_CAP then
+				goto .done
+			end
+			t0 = wl.WIN_EV_KEY
+			mem32[stack + frame.event + wl.InputEvent.type] = t0:32
+			t0 = mem32[a0 + WlWindow.repeat_code]
+			mem32[stack + frame.event + wl.InputEvent.code] = t0:32
+			t0 = 2
+			mem32[stack + frame.event + wl.InputEvent.val] = t0:32
+			t0 = 0
+			mem32[stack + frame.event + wl.InputEvent.aux] = t0:32
+			t0 = mem32[a0 + WlWindow.kbd_mods]
+			mem32[stack + frame.event + wl.InputEvent.mods] = t0:32
+			t0 = mem64[a0 + WlWindow.repeat_start]
+			now -= t0
+			movi @t1, 1000000
+			if_arch x86_64
+				mov rax, @now
+				xor edx, edx
+				div @t1
+				mov @now, rax
+			elseif_arch aarch64
+				udiv @now, @now, @t1
+			end
+			t0 = mem32[a0 + WlWindow.repeat_time]
+			t0:32 += now:32
+			mem32[stack + frame.event + wl.InputEvent.time] = t0:32
+			addr_stack @now, frame.event
+			invoke push_ev
+			.done:
+		end
+		ret
+	end
+
 // send_raw(arg0=sock_fd, arg1=buf, arg2=len, arg3=opt_fd_or_neg1) -> ret0=0 ok / -err
 align 16
 send_raw:
@@ -914,6 +1082,8 @@ dispatch_one:
 					// 5. xdg_toplevel.close() / xdg_toplevel.configure(w, h, states_array)
 					match t1
 						when wl.XDG_TOPLEVEL_EV_CLOSE then
+							t0 = 0
+							mem64[win + WlWindow.repeat_deadline] = t0
 							t0 = mem64[win + WlWindow.input_ptr]
 							if t0 ~= 0 then
 								t1 = 1
@@ -1045,6 +1215,9 @@ dispatch_one:
 											mem32[win + WlWindow.kbd_id] = t0:32
 											t0 = mem32[win + WlWindow.flags]
 											t0:32 &= ~WL_F_HAS_KBD
+											t1 = 0
+											mem64[win + WlWindow.repeat_deadline] = t1
+											mem32[win + WlWindow.kbd_mods] = t1:32
 											mem32[win + WlWindow.flags] = t0:32
 											t0 = mem32[win + WlWindow.win_state]
 											t0:32 &= ~wl.WIN_STATE_FOCUSED
@@ -1168,6 +1341,9 @@ dispatch_one:
 							match t1
 								when wl.WL_KEYBOARD_EV_KEY then
 									if a2:32 >=u 24 then
+										a0 = win
+										a1 = msg
+										invoke _repeat_key
 										u2 = mem32[msg + 12]        // time
 										t0 = mem32[msg + 16]        // key (evdev)
 										t1 = mem32[msg + 20]        // state (0=up, 1=down)
@@ -1211,6 +1387,8 @@ dispatch_one:
 								when 0 then
 									// WL_KEYBOARD_EV_KEYMAP = 0
 									if a2:32 >=u 16 then
+										t0 = 0
+										mem64[win + WlWindow.repeat_deadline] = t0
 										u2 = -1
 										t0 = mem32[win + WlWindow.rx_fd_head]
 										t1 = mem32[win + WlWindow.rx_fd_tail]
@@ -1267,6 +1445,9 @@ dispatch_one:
 
 								when wl.WL_KEYBOARD_EV_LEAVE then
 									if a2:32 >=u 16 then
+										t0 = 0
+										mem64[win + WlWindow.repeat_deadline] = t0
+										mem32[win + WlWindow.kbd_mods] = t0:32
 										t0 = mem32[win + WlWindow.win_state]
 										t0:32 &= ~wl.WIN_STATE_FOCUSED
 										mem32[win + WlWindow.win_state] = t0:32
@@ -1326,6 +1507,24 @@ dispatch_one:
 										mem32[stack + frame.tx + wl.InputEvent.aux] = t0:32
 										mem32[stack + frame.tx + wl.InputEvent.mods] = a0:32
 										mem32[stack + frame.tx + wl.InputEvent.time] = a0:32
+										mem64[win + WlWindow.repeat_deadline] = a0
+										mem64[win + WlWindow.repeat_interval] = a0
+										t1 = mem32[msg + 8]
+										if t1:32 >s 0 then
+											if t0:32 >=s 0 then
+												movi @a0, 1000000
+												t0 *= a0
+												mem64[win + WlWindow.repeat_delay] = t0
+												movi @rv, 1000000000
+												if_arch x86_64
+													xor edx, edx
+													div @t1
+												elseif_arch aarch64
+													udiv @rv, @rv, @t1
+												end
+												mem64[win + WlWindow.repeat_interval] = rv
+											end
+										end
 										a0 = win
 										addr_stack @a1, frame.tx
 										invoke push_ev
@@ -1661,6 +1860,33 @@ poll:
 			end
 
 			mem32[stack + frame.pfd + sys.PollFd.fd] = t0:32
+			// A held key also wakes clients blocked in wait_events. Keep shorter
+			// caller timeouts, including a nonblocking pump, unchanged.
+			t0 = mem64[win + WlWindow.repeat_deadline]
+			if t0 ~= 0 then
+				if u1:32 ~= 0 then
+					invoke _repeat_now
+					t0 = mem64[win + WlWindow.repeat_deadline]
+					if t0 <=u rv then
+						u1 = 0
+					else
+						t0 -= rv
+						movi @t1, 999999
+						t0 += t1
+						t1 += 1
+						if_arch x86_64
+							mov rax, @t0
+							xor edx, edx
+							div @t1
+						elseif_arch aarch64
+							udiv @rv, @t0, @t1
+						end
+						if rv <u u1 then
+							u1 = rv
+						end
+					end
+				end
+			end
 			t0 = sys.POLLIN
 			mem16[stack + frame.pfd + sys.PollFd.events] = t0:32
 			t0 = 0
@@ -1833,6 +2059,13 @@ poll:
 			t0:32 -= u2:32
 			mem32[win + WlWindow.rx_len] = t0:32
 			if u2:32 == 0 then
+				t0 = mem64[win + WlWindow.repeat_deadline]
+				if t0 ~= 0 then
+					invoke _repeat_now
+					a1 = rv
+					a0 = win
+					invoke _repeat_due
+				end
 				rv = 0
 				goto .done
 			end
@@ -1903,6 +2136,11 @@ open_fd:
 			a0 = win
 			a1 = WlWindow.SIZE
 			invoke mem.zero
+			// Older seats (< v4) do not advertise repeat_info. Default to 25 Hz.
+			movi @t0, 40000000
+			mem64[win + WlWindow.repeat_interval] = t0
+			movi @t0, 400000000
+			mem64[win + WlWindow.repeat_delay] = t0
 
 			t0 = mem64[stack + frame.app_id]
 			mem64[win + WlWindow.app_id_ptr] = t0
