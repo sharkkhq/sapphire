@@ -1,15 +1,11 @@
 #!/usr/bin/env bash
 # tests/defogger/test_unified_defogger.sh — End-to-end tests for unified portable `./defogger`
-# Verifies 3-ABI builds (sysv_x64, aapcs64, darwin_a64), native in-process workbench verbs
-# (host + qemu-aarch64), transparent execve sidecar dispatch to `defogger-linux-live` &
-# `defogger-studio`, and clean non-zero diagnostics when sidecars are absent.
+# Cross-build the three portable hosts, then invoke a single isolated binary.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
-LIVE_BIN="$ROOT/defogger-linux-live"
-STUDIO_BIN="$ROOT/defogger-studio"
 
 TMP="$(mktemp -d /tmp/opencode/unified_defogger.XXXXXX)"
 trap 'rm -rf "$TMP"' EXIT
@@ -31,7 +27,7 @@ assert_contains() {
 
 [ -x "$SAPPHIRE" ] || fail "sapphire not found at $SAPPHIRE"
 [ -x "$DEFOGGER" ] || fail "defogger not found at $DEFOGGER"
-[ -x "$LIVE_BIN" ] || fail "defogger-linux-live not found at $LIVE_BIN"
+
 
 echo "=== 1. Verify 3-ABI native builds of unified tools/defogger/main.asm ==="
 nice -n 10 "$SAPPHIRE" build --target sysv_x64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger_x64"
@@ -108,8 +104,14 @@ run_portable_verbs() {
     local out
     out="$("${runner[@]}" --help)"
     assert_contains "$out" "Usage: defogger" "$label --help branding"
-    assert_contains "$out" "gui <bin>" "$label --help gui"
-    assert_contains "$out" "live [opts]" "$label --help live"
+    assert_contains "$out" "hardware <hw" "$label --help hardware"
+    if [[ $label == *sysv_x64 ]]; then
+        assert_contains "$out" "live [opts]" "$label --help live"
+    elif [[ $out == *'live [opts]'* ]]; then
+        fail "Unsupported host advertised local tracing"
+    fi
+    out="$("${runner[@]}" hardware hw list)"
+    assert_contains "$out" nvme "$label embedded hardware decoder"
 
     out="$("${runner[@]}" info "$TMP/sample_x64")"
     assert_contains "$out" '"arch":"x86_64"' "$label info"
@@ -161,35 +163,21 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
     run_portable_verbs "qemu-aarch64 aapcs64" qemu-aarch64 "$TMP/defogger_a64"
 fi
 
-echo "=== 3. Verify transparent execve dispatch to defogger-linux-live ==="
-OUT_E="$("$DEFOGGER" -e help)"
-assert_contains "$OUT_E" "break" "-e help dispatched to defogger-linux-live"
-
-OUT_LIVE="$("$DEFOGGER" live -e help)"
-assert_contains "$OUT_LIVE" "break" "live -e help dispatched to defogger-linux-live"
-
-OUT_DD="$("$DEFOGGER" -e "c" -- /bin/true)"
-assert_contains "$OUT_DD" "exited with code 0" "-e c -- /bin/true dispatched to defogger-linux-live"
-
-OUT_RUN="$("$DEFOGGER" run /bin/true <<< "c")"
-assert_contains "$OUT_RUN" "exited with code 0" "run /bin/true dispatched to defogger-linux-live"
-
-# Verify PATH-based dispatch from an unrelated CWD
-OTHER_CWD="$TMP/other_cwd"
-mkdir -p "$OTHER_CWD"
-OUT_PATH="$(cd "$OTHER_CWD" && PATH="$(dirname "$DEFOGGER"):$PATH" defogger live -e help)"
-assert_contains "$OUT_PATH" "break" "PATH-invoked defogger finds defogger-linux-live from another CWD"
-
-# Verify self-exec loop guard (linux_live pointing back to defogger exits 127 cleanly, no hang)
-LOOP_DIR="$TMP/loop_cfg"
-mkdir -p "$LOOP_DIR"
-printf '[tools]\nlinux_live = "%s"\n' "$DEFOGGER" > "$LOOP_DIR/sapphire.toml"
-set +e
-LOOP_OUT="$(cd "$LOOP_DIR" && "$DEFOGGER" live -e help 2>&1)"
-LOOP_RC=$?
-set -e
-[ "$LOOP_RC" -eq 127 ] || fail "expected exit 127 on sidecar self-exec loop, got $LOOP_RC"
-assert_contains "$LOOP_OUT" "loop detected" "sidecar loop diagnostic"
+echo "=== 3. Exercise the live engine with no helper programs ==="
+mkdir "$TMP/isolated"
+cp "$DEFOGGER" "$TMP/isolated/defogger"
+DEFOGGER="$TMP/isolated/defogger"
+# Even obsolete paths in a local config cannot redirect command execution.
+printf '[tools]\nlinux_live = "/bin/false"\nstudio = "/bin/false"\n' > "$TMP/isolated/sapphire.toml"
+cd "$TMP/isolated"
+OUT_E="$(PATH=/nonexistent "$DEFOGGER" -e help)"
+assert_contains "$OUT_E" "break" "embedded -e help"
+OUT_LIVE="$(PATH=/nonexistent "$DEFOGGER" live -e help)"
+assert_contains "$OUT_LIVE" "break" "embedded live -e help"
+OUT_DD="$(PATH=/nonexistent "$DEFOGGER" -e c -- /bin/true)"
+assert_contains "$OUT_DD" "exited with code 0" "live -- program"
+OUT_RUN="$(PATH=/nonexistent "$DEFOGGER" run /bin/true <<< c)"
+assert_contains "$OUT_RUN" "exited with code 0" "run program"
 
 # Verify bare `defogger run` with no program exits 2 cleanly
 set +e
@@ -198,10 +186,10 @@ RUN_RC=$?
 set -e
 [ "$RUN_RC" -eq 2 ] || fail "expected exit 2 on bare 'defogger run', got $RUN_RC"
 assert_contains "$RUN_ERR" "missing program path" "bare run diagnostic"
-echo "PASS: transparent execve dispatch, PATH resolution, loop guard & bare run verified"
+echo "PASS: embedded live commands, stale config and bare run verified"
 
-echo "=== 4. Verify transparent execve dispatch to defogger-studio ==="
-if [ -x "$STUDIO_BIN" ]; then
+echo "=== 4. Verify embedded Studio when enabled ==="
+if [[ $("$DEFOGGER" --help) == *"gui <bin>"* ]]; then
     PNG_OUT="$TMP/studio_unified.png"
     "$DEFOGGER" gui "$TMP/sample_x64" -g "$TMP/sample_x64.defogger" --headless-png "$PNG_OUT"
     [ -s "$PNG_OUT" ] || fail "defogger gui did not produce non-empty PNG at $PNG_OUT"
@@ -210,13 +198,15 @@ import sys
 with open(sys.argv[1], "rb") as f:
     sig = f.read(8)
     assert sig == b"\x89PNG\r\n\x1a\n", sig
-print("PASS: defogger gui dispatched to defogger-studio and rendered valid PNG")
+print("PASS: integrated Studio rendered valid PNG")
 PY
 else
-    echo "SKIP: defogger-studio not built at $STUDIO_BIN"
+    rc=0
+    "$DEFOGGER" gui --help > "$TMP/disabled" 2>&1 || rc=$?
+    [[ $rc == 127 ]] && grep -q MILOTIC_DIR "$TMP/disabled" || fail 'missing Studio build instructions'
 fi
 
-echo "=== 5. Verify clean non-zero diagnostic when defogger-linux-live is absent ==="
+echo "=== 5. Verify unsupported local debugging on AArch64 ==="
 if command -v qemu-aarch64 >/dev/null 2>&1; then
     ISOLATED="$TMP/isolated_a64"
     mkdir -p "$ISOLATED"
@@ -226,10 +216,10 @@ if command -v qemu-aarch64 >/dev/null 2>&1; then
     ERR_OUT="$(cd "$ISOLATED" && qemu-aarch64 "$ISOLATED/defogger" live -e help 2>&1)"
     ERR_RC=$?
     set -e
-    [ "$ERR_RC" -eq 127 ] || fail "expected exit 127 when defogger-linux-live absent, got $ERR_RC"
-    assert_contains "$ERR_OUT" "defogger-linux-live" "missing sidecar diagnostic mentions defogger-linux-live"
-    assert_contains "$ERR_OUT" "defogger remote" "missing sidecar diagnostic suggests defogger remote"
-    echo "PASS: qemu-aarch64 missing defogger-linux-live exited 127 with clear diagnostic"
+    [ "$ERR_RC" -eq 127 ] || fail "expected exit 127 on non-Linux-x64, got $ERR_RC"
+    assert_contains "$ERR_OUT" "Linux x86-64" "diagnostic mentions the required ABI"
+    assert_contains "$ERR_OUT" "defogger remote" "live diagnostic suggests defogger remote"
+    echo "PASS: qemu-aarch64 unsupported live backend exited 127 with clear diagnostic"
 fi
 
 echo "[PASS] ALL UNIFIED DEFOGGER E2E TESTS PASSED"

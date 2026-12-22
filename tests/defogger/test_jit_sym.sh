@@ -4,7 +4,7 @@ source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
-DEFOGGER_LIVE="$ROOT/defogger-linux-live"
+DEFOGGER_LIVE="${DEFOGGER:-$ROOT/defogger}"
 SCRATCH="$ROOT/build/defogger/test_jit_sym_$$"
 TARGET_PID=""
 

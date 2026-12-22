@@ -2,7 +2,7 @@
 # Native call stacks on both x86 ABIs, without a multilib libc dependency.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 cd "$(dirname "$0")/../.."
-debugger=${DEFOGGER:-./defogger-linux-live}
+debugger=${DEFOGGER:-./defogger}
 work=$(mktemp -d /tmp/opencode/defogger300.XXXXXX)
 trap 'rm -rf "$work"' EXIT
 addr() { nm "$app" | awk -v symbol="$1" '$3 == symbol { print "0x" $1 }'; }
