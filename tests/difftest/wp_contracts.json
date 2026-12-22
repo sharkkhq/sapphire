@@ -1,7 +1,7 @@
 [
   {
     "id": "wp9",
-    "label": "WP9 core_abi + core_decl (44/44)",
+    "label": "WP9 core_abi + core_decl (59/59)",
     "env_overlay": "tests/difftest/fixtures/wp9_env.asm",
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -31,8 +31,8 @@
       }
     ],
     "expected": {
-      "core_abi.": 24,
-      "core_decl.": 33
+      "core_abi.": 25,
+      "core_decl.": 34
     },
     "seed_mode": "counts"
   },
@@ -296,7 +296,7 @@
   },
   {
     "id": "wp20b",
-    "label": "WP20b advise_contracts (41/41)",
+    "label": "WP20b advise_contracts (50/50)",
     "env_overlay": null,
     "driver_name": "wp20b_contracts.asm",
     "preamble": [
@@ -314,7 +314,7 @@
       "src": "src/advise_contracts.asm"
     },
     "expected": {
-      "wp20b_contracts.": 48
+      "wp20b_contracts.": 50
     },
     "require_zero_findings": true,
     "seed_mode": "diff_exact_strict_hide_imm"

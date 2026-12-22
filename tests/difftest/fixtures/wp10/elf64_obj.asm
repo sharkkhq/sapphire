@@ -18,3 +18,12 @@ write_object:
         r0 = 1
         ret
     end
+
+// Standard ELF32 i386 relocation types
+R_386_NONE   = 0
+R_386_32     = 1
+R_386_PC32   = 2
+R_386_GOT32  = 3
+R_386_PLT32  = 4
+R_386_GOTOFF = 9
+R_386_GOTPC  = 10

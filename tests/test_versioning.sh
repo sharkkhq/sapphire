@@ -198,7 +198,15 @@ echo "$KY_VER_TXT" | grep -q "binary_blake3: $KY_B3_EXP"
 echo "$KY_VER_TOML" | grep -q '^sapphire_version = "0.1.0"$'
 echo "$KY_VER_TOML" | grep -q '^commit = '
 echo "$KY_VER_TOML" | grep -q "^binary_blake3 = \"$KY_B3_EXP\"$"
-echo "$KY_VER_TOML" | grep -q '^targets = \["x86", "aarch64", "sysv_x64", "win64_x64", "darwin_x64", "aapcs64", "win64_a64", "darwin_a64"\]$'
+python3 - "$SAPPHIRE" "$KY_VER_TXT" "$KY_VER_TOML" <<'PY'
+import json, subprocess, sys
+sap, text, toml = sys.argv[1:]
+profiles = json.loads(subprocess.check_output([sap, 'inspect', 'abi', '--json']))['abis']
+expected = ['x86', 'aarch64'] + [p['abi'] for p in profiles]
+assert 'targets: ' + ', '.join(expected) in text.splitlines()
+assert 'targets = ' + json.dumps(expected) in toml.splitlines()
+assert json.loads(subprocess.check_output([sap, 'version', '--json']))['targets'] == expected
+PY
 echo "$KY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
 echo "$KY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
 echo "  PASS: sapphire version & --toml verified (binary_blake3=${KY_B3_EXP:0:16}...)"

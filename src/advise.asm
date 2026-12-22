@@ -1137,8 +1137,15 @@ sb_reg_mask:
 						a0 = r
 						invoke sb_u64
 					else
+						a0 = mem64[state + sapphire.ST_ABI]
+						invoke sapphire.abi_profile
+						tmp = mem64[r0 + sapphire.AP_WORD]
 						a0 = r
-						invoke x64_reg64_name
+						if tmp == 4 then
+							invoke x64_reg32_name
+						else
+							invoke x64_reg64_name
+						end
 						a0 := r0
 						invoke sb_cstr
 					end
@@ -5288,8 +5295,8 @@ check_region_features:
 						eff_req = mem64[state + sapphire.ST_PINS]
 						idx = 0
 						while idx <s t1 do
-							a0 = idx
-							a0 <<= 6                    // * core_abi.PIN_SIZE (64)
+							a0 = core_abi.PIN_SIZE
+							a0 *= idx
 							a0 += eff_req
 							invoke core_abi.pin_active_reg
 							if r0 >=s 0 then
@@ -6015,7 +6022,7 @@ flatten_obj_stmts_for_advise:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let ri @ abi.s0, rlen @ abi.s1, reg @ abi.s2, sidx @ abi.s3, slen @ abi.s4
 		t0 = mem64[state + sapphire.ST_OUT_FMT]
-		if t0 ~= sapphire.FMT_ELF64_OBJ then
+		if t0 ~= sapphire.FMT_OBJECT then
 			ret
 		end
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_p: u64, sv_act: u64, last_file: u64, last_line: u64), align 16

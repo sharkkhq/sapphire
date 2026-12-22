@@ -2130,7 +2130,7 @@ enc_ldst_fp:
 			t0 = mem64[stack + frame.sp1]
 			mem64[stack + frame.r9] = t0
 			a5 = mem64[state + sapphire.ST_OUT_FMT]
-			if a5 ~= sapphire.FMT_ELF64_OBJ then
+			if a5 ~= sapphire.FMT_OBJECT then
 				goto .h_unsup
 			end
 			t0 = mem64[stack + frame.r11]

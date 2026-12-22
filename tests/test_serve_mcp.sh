@@ -169,7 +169,7 @@ print("  PASS: sapphire_api (single, batch queries[], batch files[], combined)")
 
 # 5. sapphire_query: all 5 kinds (abi, ident with reasons, symbol, state, scope)
 d, err = call_tool(p, 20, "sapphire_query", {"kind": "abi"})
-assert not err and len(d["abis"]) == 6, d
+assert not err and d == json.loads(subprocess.check_output([SAP, "inspect", "abi", "--json"])), d
 
 d, err = call_tool(p, 21, "sapphire_query", {"kind": "abi", "targets": ["sysv_x64", "aapcs64", "win64_x64"]})
 assert not err and [a["abi"] for a in d["abis"]] == ["sysv_x64", "aapcs64", "win64_x64"], d
@@ -195,7 +195,7 @@ assert not err and d["line"] == 12, d
 
 d, err = call_tool(p, 27, "sapphire_query", {"kind": "scope", "file": good1, "line": 12, "target": "aapcs64"})
 assert not err and isinstance(d.get("items"), list) and len(d["items"]) >= 1, d
-print("  PASS: sapphire_query (abi 6-ABI/subset, ident+reason, symbol, state int/str, scope)")
+print("  PASS: sapphire_query (ABI registry/subset, ident+reason, symbol, state int/str, scope)")
 
 # 6. sapphire_check: 6-ABI single file + batch files[] + inline source
 all6 = ["sysv_x64", "win64_x64", "darwin_x64", "aapcs64", "win64_a64", "darwin_a64"]

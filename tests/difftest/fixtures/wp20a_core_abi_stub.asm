@@ -1,5 +1,10 @@
 // Minimal core_abi stub for WP20a standalone verification
 
+PIN_NAME = 0
+PIN_REGS = 8
+PIN_LINE = PIN_REGS + 8 * sapphire.ABI_COUNT
+PIN_SIZE = PIN_LINE + 8
+
 contract pin_active_reg
 	inputs    abi.arg0, state
 	outputs   abi.ret0
@@ -14,3 +19,6 @@ pin_active_reg:
 		r0 = -1
 		ret
 	end
+
+
+align 4

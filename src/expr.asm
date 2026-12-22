@@ -501,6 +501,20 @@ parse_reloc_op:
 				goto .ro_ret
 			end
 			a0 = s_name
+			addr.near @a1, .ro_gotpc
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = sapphire.RELOC_OP_GOTPC
+				goto .ro_ret
+			end
+			a0 = s_name
+			addr.near @a1, .ro_gotoff
+			invoke sys.strcaseeq
+			if res ~= 0 then
+				res = sapphire.RELOC_OP_GOTOFF
+				goto .ro_ret
+			end
+			a0 = s_name
 			addr.near @a1, .ro_plt
 			invoke sys.strcaseeq
 			if res ~= 0 then
@@ -525,6 +539,8 @@ parse_reloc_op:
 .ro_tprel_hi12: byte "tprel_hi12",0
 .ro_tprel_lo12: byte "tprel_lo12",0
 .ro_gotpcrel:   byte "gotpcrel",0
+.ro_gotpc:      byte "gotpc",0
+.ro_gotoff:     byte "gotoff",0
 .ro_plt:        byte "plt",0
 .ro_tpoff:      byte "tpoff",0
 
@@ -1338,5 +1354,5 @@ eval:
 .m_mul_addr: byte "cannot multiply an address", 0
 .m_neg_sh:   byte "shift count must be nonnegative", 0
 .m_nest_rel: byte "nested relocation operators are not allowed", 0
-.m_rel_sym:  byte "relocation operator requires a symbolic address expression in '--format elf64-obj' mode", 0
+.m_rel_sym:  byte "relocation operator requires a symbolic address expression in '--emit obj' mode", 0
 .m_sub_rel:  byte "cannot subtract symbols from different sections or external symbols", 0

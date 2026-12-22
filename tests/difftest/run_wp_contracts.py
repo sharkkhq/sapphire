@@ -48,7 +48,10 @@ def _build_driver(root: Path, stage: Path, entry: dict) -> Path:
 
     driver_name = entry.get("driver_name", "driver.asm")
     driver = stage / driver_name
-    driver.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    text = "\n".join(lines) + "\n"
+    if re.search(r'(?m)^\s*(?:import|include(?:\s+once)?)\s+"[^"]*_env\.asm"\s+as\s+sapphire\b', text):
+        text += "\nemit sapphire.abi_registry\n"
+    driver.write_text(text, encoding="utf-8")
     return driver
 
 

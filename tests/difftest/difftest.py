@@ -1287,6 +1287,8 @@ def build_and_run(
 ) -> TargetRun:
     runner, mode_label = resolve_runner(abi)
     stage_dir.mkdir(parents=True, exist_ok=True)
+    if re.search(r'(?m)^\s*(?:import|include(?:\s+once)?)\s+"[^"]*_env\.asm"\s+as\s+sapphire\b', impl_text):
+        impl_text = impl_text.rstrip("\n") + "\n\nemit sapphire.abi_registry\n"
     (stage_dir / "target_impl.asm").write_text(impl_text, encoding="utf-8")
     driver_src = gen_driver_x64(spec) if abi == "sysv_x64" else gen_driver_a64(spec, entry_label)
     driver_path = stage_dir / f"driver_{abi}.asm"

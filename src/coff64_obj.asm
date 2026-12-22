@@ -1,5 +1,6 @@
-// COFF/PE32+ Relocatable Object (.obj) Serializer (win64_x64, win64_a64)
+// COFF/PE32+ Relocatable Object (.obj) Serializer (win64_x64, win64_a64, i386)
 
+IMAGE_FILE_MACHINE_I386  = 0x014c
 IMAGE_FILE_MACHINE_AMD64 = 0x8664
 IMAGE_FILE_MACHINE_ARM64 = 0xaa64
 
@@ -16,6 +17,10 @@ IMAGE_SYM_ABSOLUTE       = 0xffff
 IMAGE_SYM_TYPE_FUNC      = 0x20
 IMAGE_SYM_CLASS_EXTERNAL = 2
 IMAGE_SYM_CLASS_STATIC   = 3
+
+// COFF I386 relocation types
+IMAGE_REL_I386_DIR32 = 0x0006
+IMAGE_REL_I386_REL32 = 0x0014
 
 // COFF AMD64 relocation types
 IMAGE_REL_AMD64_ADDR64 = 1
@@ -46,13 +51,15 @@ CS_ALIGN       = 64
 CS_REL_BUF_O   = 72
 CS_STRUCT_SIZE = 80
 
-// CoffSymArgs layout (40 bytes)
+// CoffSymArgs layout (56 bytes)
 CSA_NAME        = 0
 CSA_VAL         = 8
 CSA_SEC         = 16
 CSA_TYPE        = 24
 CSA_CLASS       = 32
-CSA_STRUCT_SIZE = 40
+CSA_MANGLE      = 40   // 0=raw, 1=C external (prefix _), 2=extern (__imp_ / stdcall aware)
+CSA_STDCALL     = 48   // stdcall byte count + 1 for __imp_ externs (0=none)
+CSA_STRUCT_SIZE = 56
 
 contract format_dec_into
 	inputs    abi.arg0, abi.arg1, abi.arg2
@@ -63,20 +70,20 @@ end
 contract emit_coff_sym
 	inputs    abi.arg0, abi.arg1, abi.arg2, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 224
+	stack_max 320
 	stack_net 0
 end
 contract drectve_push_export
-	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 144
+	stack_max 160
 	stack_net 0
 end
 contract write_object
 	inputs    state
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 1024
+	stack_max 1152
 	stack_net 0
 end
 
@@ -133,45 +140,169 @@ align 4
 emit_coff_sym:
 	do
 		let sbb_in @ abi.arg0, strbb_in @ abi.arg1, args_in @ abi.arg2
-		let a0 @ abi.arg0, a1 @ abi.arg1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
 		let sbb @ abi.s0, strbb @ abi.s1, args @ abi.s2, nm @ abi.s3, len @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sfx: u64[4], total: u64, has_us: u64, sfx_p: u64, sfx_len: u64, mangle: u64, stdcall: u64, is_imp: u64, str_start: u64), align 16
 			sbb = sbb_in
 			strbb = strbb_in
 			args = args_in
 			nm = mem64[args + CSA_NAME]
+			t0 = mem64[args + CSA_MANGLE]
+			mem64[stack + frame.mangle] = t0
+			t0 = mem64[args + CSA_STDCALL]
+			mem64[stack + frame.stdcall] = t0
+			t0 = 0
+			mem64[stack + frame.has_us] = t0
+			mem64[stack + frame.sfx_len] = t0
+			mem64[stack + frame.sfx_p] = t0
+			mem64[stack + frame.is_imp] = t0
+			mem64[stack + frame.str_start] = t0
+
+			a0 = nm
+			invoke sys.strlen
+			len = r0
+
+			// i386 name decoration: C external -> "_name";
+			// extern __imp_* -> raw for cdecl, "__imp_name@N" for stdcall.
+			t0 = mem64[stack + frame.mangle]
+			if t0 ~= 0 then
+				if t0 == 2 then
+					if len >=u 6 then
+						t1 = 1
+						t0:32 = mem8[nm]
+						if t0:32 ~= '_' then
+							t1 = 0
+						end
+						t0:32 = mem8[nm + 1]
+						if t0:32 ~= '_' then
+							t1 = 0
+						end
+						t0:32 = mem8[nm + 2]
+						if t0:32 ~= 'i' then
+							t1 = 0
+						end
+						t0:32 = mem8[nm + 3]
+						if t0:32 ~= 'm' then
+							t1 = 0
+						end
+						t0:32 = mem8[nm + 4]
+						if t0:32 ~= 'p' then
+							t1 = 0
+						end
+						t0:32 = mem8[nm + 5]
+						if t0:32 ~= '_' then
+							t1 = 0
+						end
+						mem64[stack + frame.is_imp] = t1
+					end
+				end
+				t0 = mem64[stack + frame.is_imp]
+				if t0 ~= 0 then
+					t0 = mem64[stack + frame.stdcall]
+					if t0 ~= 0 then
+						addr_stack @a0, frame.sfx
+						addr.near @a1, s_at
+						a2 = t0
+						a2 -= 1
+						invoke format_dec_into
+						addr_stack @t0, frame.sfx
+						mem64[stack + frame.sfx_p] = t0
+						a0 = t0
+						invoke sys.strlen
+						mem64[stack + frame.sfx_len] = r0
+					end
+				else
+					t0 = 1
+					mem64[stack + frame.has_us] = t0
+				end
+			end
+
+			t0 = len
+			t1 = mem64[stack + frame.has_us]
+			t0 += t1
+			t1 = mem64[stack + frame.sfx_len]
+			t0 += t1
+			mem64[stack + frame.total] = t0
 
 			a0 = sbb
 			a1 = 18
 			invoke elf64_obj.bb_ensure
 
-			a0 = nm
-			invoke sys.strlen
-			len = r0
-			if len <=u 8 then
+			t0 = mem64[stack + frame.total]
+			if t0 <=u 8 then
+				t1 = mem64[stack + frame.has_us]
+				if t1 ~= 0 then
+					a0 = sbb
+					a1 = '_'
+					invoke elf64_obj.bb_push_u8
+				end
 				t0 = 0
+				while t0 <u len do
+					a0 = sbb
+					a1:32 = mem8[nm + t0]
+					invoke elf64_obj.bb_push_u8
+					t0 += 1
+				end
+				t1 = mem64[stack + frame.sfx_len]
+				if t1 ~= 0 then
+					t0 = 0
+					while t0 <u t1 do
+						a2 = mem64[stack + frame.sfx_p]
+						a0 = sbb
+						a1:32 = mem8[a2 + t0]
+						invoke elf64_obj.bb_push_u8
+						t0 += 1
+					end
+				end
+				t0 = mem64[stack + frame.total]
 				while t0 <u 8 do
 					a0 = sbb
-					if t0 <u len then
-						a1:32 = mem8[nm + t0]
-					else
-						a1 = 0
-					end
+					a1 = 0
 					invoke elf64_obj.bb_push_u8
 					t0 += 1
 				end
 			else
+				t0 = mem64[stack + frame.total]
 				a0 = strbb
-				a1 = nm
-				invoke elf64_obj.strtab_add
-				t1 = r0
+				a1 = t0
+				a1 += 1
+				invoke elf64_obj.bb_ensure
+				t0 = mem64[strbb + elf64_obj.BB_LEN]
+				mem64[stack + frame.str_start] = t0
+				t1 = mem64[stack + frame.has_us]
+				if t1 ~= 0 then
+					a0 = strbb
+					a1 = '_'
+					invoke elf64_obj.bb_push_u8
+				end
+				t0 = 0
+				while t0 <u len do
+					a0 = strbb
+					a1:32 = mem8[nm + t0]
+					invoke elf64_obj.bb_push_u8
+					t0 += 1
+				end
+				t1 = mem64[stack + frame.sfx_len]
+				if t1 ~= 0 then
+					t0 = 0
+					while t0 <u t1 do
+						a2 = mem64[stack + frame.sfx_p]
+						a0 = strbb
+						a1:32 = mem8[a2 + t0]
+						invoke elf64_obj.bb_push_u8
+						t0 += 1
+					end
+				end
+				a0 = strbb
+				a1 = 0
+				invoke elf64_obj.bb_push_u8
 				a0 = sbb
 				a1 = 0
 				invoke elf64_obj.bb_push_u32
 				a0 = sbb
-				a1 = t1
+				a1 = mem64[stack + frame.str_start]
 				invoke elf64_obj.bb_push_u32
 			end
 
@@ -195,24 +326,28 @@ emit_coff_sym:
 	end
 
 align 4
-// drectve_push_export(bb*, sym_name_cstr, is_data) — appends " /EXPORT:<sym_name>[,DATA]" (no NUL)
+// drectve_push_export(bb*, sym_name_cstr, is_data, underscore) — appends " /EXPORT:[_]<sym_name>[,DATA]" (no NUL)
 drectve_push_export:
 	do
-		let bb_in @ abi.arg0, nm_in @ abi.arg1, data_in @ abi.arg2
+		let bb_in @ abi.arg0, nm_in @ abi.arg1, data_in @ abi.arg2, us_in @ abi.arg3
 		let a0 @ abi.arg0, a1 @ abi.arg1, t3 @ abi.arg3
 		let r0 @ abi.ret0
 		let t0 @ abi.t0, t1 @ abi.t1
-		let bb @ abi.s0, nm @ abi.s1, len @ abi.s2, is_data @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let bb @ abi.s0, nm @ abi.s1, len @ abi.s2, is_data @ abi.s3, us @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			bb = bb_in
 			nm = nm_in
 			is_data = data_in
+			us = us_in
 			a0 = nm
 			invoke sys.strlen
 			len = r0
 			a0 = bb
 			a1 = len
 			a1 += 9
+			if us ~= 0 then
+				a1 += 1
+			end
 			if is_data ~= 0 then
 				a1 += 5
 			end
@@ -228,6 +363,13 @@ drectve_push_export:
 				a1 += 1
 			end
 			t0 += 9
+			t1 += 9
+			if us ~= 0 then
+				a1 = '_'
+				mem8[t0] = a1:32
+				t0 += 1
+				t1 += 1
+			end
 			a1 = 0
 			while a1 <u len do
 				t3:32 = mem8[nm + a1]
@@ -235,7 +377,6 @@ drectve_push_export:
 				a1 += 1
 			end
 			t0 += len
-			t1 += 9
 			t1 += len
 			if is_data ~= 0 then
 				addr.near @a0, s_export_data
@@ -256,12 +397,12 @@ align 4
 // ---- Main Serializer: write_object() -> ok(1/0) ----
 write_object:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t3 @ abi.arg3, t4 @ abi.arg4, t5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, secs_len: u64, secs_cap: u64, rel_ptr: u64, rel_len: u64, rel_cap: u64, drectve_ptr: u64, drectve_len: u64, drectve_cap: u64, reg_to_sec: u64, sym_ref: u64, sym_to_idx: u64, reg_len: u64, total_syms: u64, nsects: u64, nsyms: u64, symtab_off: u64, is_a64: u64, ok: u64, cur_sec: u64, cur_val: u64, cur_rel: u64, cur_si: u64, cur_add: u64, cur_rtype: u64, csa_rec: u64[5], tmp_name: u64[4]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, secs_len: u64, secs_cap: u64, rel_ptr: u64, rel_len: u64, rel_cap: u64, drectve_ptr: u64, drectve_len: u64, drectve_cap: u64, reg_to_sec: u64, sym_ref: u64, sym_to_idx: u64, reg_len: u64, total_syms: u64, nsects: u64, nsyms: u64, symtab_off: u64, is_a64: u64, is_i386: u64, ok: u64, cur_sec: u64, cur_val: u64, cur_rel: u64, cur_si: u64, cur_add: u64, cur_rtype: u64, csa_rec: u64[7], tmp_name: u64[4]), align 16
 			t0 = 1
 			mem64[stack + frame.ok] = t0
 			t0 = 0
@@ -273,6 +414,14 @@ write_object:
 				t1 = 1
 			end
 			mem64[stack + frame.is_a64] = t1
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_WORD]
+			t1 = 0
+			if t0 == 4 then
+				t1 = 1
+			end
+			mem64[stack + frame.is_i386] = t1
 
 			// Initialize growable buffers
 			addr_stack @a0, frame.str_ptr
@@ -594,6 +743,9 @@ write_object:
 									t1 = IMAGE_SYM_TYPE_FUNC
 								end
 								mem64[sv4 + CSA_TYPE] = t1
+								t0 = 0
+								mem64[sv4 + CSA_MANGLE] = t0
+								mem64[sv4 + CSA_STDCALL] = t0
 								t0 = IMAGE_SYM_CLASS_STATIC
 								mem64[sv4 + CSA_CLASS] = t0
 								addr_stack @a0, frame.sym_ptr
@@ -693,6 +845,10 @@ write_object:
 							t1 = IMAGE_SYM_TYPE_FUNC
 						end
 						mem64[sv4 + CSA_TYPE] = t1
+						t0 = mem64[stack + frame.is_i386]
+						mem64[sv4 + CSA_MANGLE] = t0
+						t0 = 0
+						mem64[sv4 + CSA_STDCALL] = t0
 						t0 = IMAGE_SYM_CLASS_EXTERNAL
 						mem64[sv4 + CSA_CLASS] = t0
 						addr_stack @a0, frame.sym_ptr
@@ -735,6 +891,7 @@ write_object:
 									end
 									addr_stack @a0, frame.drectve_ptr
 									a1 = mem64[sv3 + sapphire.SM_NAME]
+									a3 = mem64[stack + frame.is_i386]
 									invoke drectve_push_export
 								end
 							end
@@ -765,10 +922,26 @@ write_object:
 							a1 = mem64[sv3 + sapphire.SM_NAME]
 							invoke sys.streq
 							if r0 ~= 0 then
-								t1 = mem64[stack + frame.sym_to_idx]
-								t0 = mem64[t1 + sv4 * 8]
-								mem64[stack + frame.cur_si] = t0
-								break
+								t0 = 1
+								mem64[stack + frame.cur_val] = t0
+								t0 = mem64[stack + frame.is_i386]
+								if t0 ~= 0 then
+									a0 = sv4
+									invoke core.sym_ptr
+									t0 = mem64[r0 + sapphire.SM_STDCALL]
+									t1 = mem64[sv3 + sapphire.SM_STDCALL]
+									if t0 ~= t1 then
+										t0 = 0
+										mem64[stack + frame.cur_val] = t0
+									end
+								end
+								t0 = mem64[stack + frame.cur_val]
+								if t0 ~= 0 then
+									t1 = mem64[stack + frame.sym_to_idx]
+									t0 = mem64[t1 + sv4 * 8]
+									mem64[stack + frame.cur_si] = t0
+									break
+								end
 							end
 						end
 						sv4 += 1
@@ -793,6 +966,17 @@ write_object:
 							t1 = IMAGE_SYM_TYPE_FUNC
 						end
 						mem64[sv4 + CSA_TYPE] = t1
+						t0 = mem64[stack + frame.is_i386]
+						if t0 ~= 0 then
+							t0 = 2
+						end
+						mem64[sv4 + CSA_MANGLE] = t0
+						t0 = 0
+						t1 = mem64[stack + frame.is_i386]
+						if t1 ~= 0 then
+							t0 = mem64[sv3 + sapphire.SM_STDCALL]
+						end
+						mem64[sv4 + CSA_STDCALL] = t0
 						t0 = IMAGE_SYM_CLASS_EXTERNAL
 						mem64[sv4 + CSA_CLASS] = t0
 						addr_stack @a0, frame.sym_ptr
@@ -807,6 +991,32 @@ write_object:
 					end
 				end
 				sv2 += 1
+			end
+
+			// COFF i386: emit @feat.00 absolute SafeSEH marker (value 1) so
+			// lld-link's default /safeseh accepts objects without handlers.
+			t0 = mem64[stack + frame.is_i386]
+			if t0 ~= 0 then
+				addr_stack @sv4, frame.csa_rec
+				addr.near @t0, s_feat00
+				mem64[sv4 + CSA_NAME] = t0
+				t0 = 1
+				mem64[sv4 + CSA_VAL] = t0
+				movi @t0, IMAGE_SYM_ABSOLUTE
+				mem64[sv4 + CSA_SEC] = t0
+				t0 = 0
+				mem64[sv4 + CSA_TYPE] = t0
+				mem64[sv4 + CSA_MANGLE] = t0
+				mem64[sv4 + CSA_STDCALL] = t0
+				t0 = IMAGE_SYM_CLASS_STATIC
+				mem64[sv4 + CSA_CLASS] = t0
+				addr_stack @a0, frame.sym_ptr
+				addr_stack @a1, frame.str_ptr
+				a2 = sv4
+				invoke emit_coff_sym
+				t0 = mem64[stack + frame.nsyms]
+				t0 += 1
+				mem64[stack + frame.nsyms] = t0
 			end
 
 			// Patch COFF string table 4-byte total length at offset 0
@@ -951,172 +1161,231 @@ write_object:
 						t3 = mem64[sv3 + sapphire.RG_DATA_BUF]
 						t5 = mem64[stack + frame.cur_val] // off
 						a2 = mem64[stack + frame.cur_add] // addend
-
-						t0 = mem64[stack + frame.is_a64]
+						// Every supported COFF fixup writes a dword except ADDR64.
+						// Validate by subtraction so off + width cannot wrap.
+						a0 = mem64[sv3 + sapphire.RG_DATA_LEN]
+						if t3 == 0 then
+							goto .bad_field
+						end
+						if t5 >u a0 then
+							goto .bad_field
+						end
+						a0 -= t5
+						a1 = 4
+						t0 = mem64[stack + frame.is_i386]
 						if t0 == 0 then
-							// ---- COFF AMD64 relocations ----
-							if t1 == elf64_obj.R_X86_64_64 then
-								mem64[t3 + t5] = a2
-								t0 = IMAGE_REL_AMD64_ADDR64
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_X86_64_32 then
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_AMD64_ADDR32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_X86_64_32S then
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_AMD64_ADDR32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_X86_64_PLT32 then
-								a2 += 4
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_AMD64_REL32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_X86_64_PC32 then
-								a2 += 4
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_AMD64_REL32
-								mem64[stack + frame.cur_rtype] = t0
-							else
-								a0 = 0
-								a1 = 0
-								addr.near @a2, m_unsup_rel
-								invoke sys.diag_err
-								t0 = 0
-								mem64[stack + frame.ok] = t0
-								break
+							t0 = mem64[stack + frame.is_a64]
+							if t0 ~= 0 then
+								if t1 == elf64_obj.R_AARCH64_ABS64 then
+									a1 = 8
+								end
+							elseif t1 == elf64_obj.R_X86_64_64 then
+								a1 = 8
 							end
+						end
+						if a0 <u a1 then
+							.bad_field:
+							a0 = 0
+							a1 = 0
+							addr.near @a2, m_rel_bounds
+							invoke sys.diag_err
+							t0 = 0
+							mem64[stack + frame.ok] = t0
+							break
+						end
+
+						t0 = mem64[stack + frame.is_i386]
+						if t0 ~= 0 then
+							match t1
+								when elf64_obj.R_386_32 then
+									t0 = IMAGE_REL_I386_DIR32
+								when elf64_obj.R_386_PC32, elf64_obj.R_386_PLT32 then
+									// COFF measures from the end of the dword.
+									a2 += 4
+									t0 = IMAGE_REL_I386_REL32
+								else
+									a0 = 0
+									a1 = 0
+									addr.near @a2, m_unsup_rel
+									invoke sys.diag_err
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+									break
+							end
+							mem64[stack + frame.cur_rtype] = t0
+							a0 = a2
+							invoke elf64_obj.fits_dword
+							if r0 == 0 then
+								goto .bad_field
+							end
+							mem32[t3 + t5] = a2:32
 						else
-							// ---- COFF ARM64 relocations ----
-							if t1 == elf64_obj.R_AARCH64_ABS64 then
-								mem64[t3 + t5] = a2
-								t0 = IMAGE_REL_ARM64_ADDR64
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_ABS32 then
-								mem32[t3 + t5] = a2:32
-								t0 = IMAGE_REL_ARM64_ADDR32
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_JUMP26 then
-								t0:32 = mem32[t3 + t5]
-								a2 >>= 2
-								a2 &= 0x3ffffff
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_BRANCH26
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_CALL26 then
-								t0:32 = mem32[t3 + t5]
-								a2 >>= 2
-								a2 &= 0x3ffffff
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_BRANCH26
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_ADR_PREL_PG_HI21 then
-								// Unshifted byte addend in ADRP immlo[30:29] | immhi[23:5]
-								t0:32 = mem32[t3 + t5]
-								t4 = a2
-								t4 &= 3
-								t4 <<= 29
-								t0:32 |= t4:32
-								a2 >>= 2
-								a2 &= 0x7ffff
-								a2 <<= 5
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEBASE_REL21
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_ADR_PREL_LO21 then
-								t0:32 = mem32[t3 + t5]
-								t4 = a2
-								t4 &= 3
-								t4 <<= 29
-								t0:32 |= t4:32
-								a2 >>= 2
-								a2 &= 0x7ffff
-								a2 <<= 5
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_REL21
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_ADD_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12A
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_LDST8_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_LDST16_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 >>= 1
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_LDST32_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 >>= 2
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_LDST64_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 >>= 3
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_LDST128_ABS_LO12_NC then
-								t0:32 = mem32[t3 + t5]
-								a2 &= 0xfff
-								a2 >>= 4
-								a2 <<= 10
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_CONDBR19 then
-								t0:32 = mem32[t3 + t5]
-								a2 >>= 2
-								a2 &= 0x7ffff
-								a2 <<= 5
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_BRANCH19
-								mem64[stack + frame.cur_rtype] = t0
-							elseif t1 == elf64_obj.R_AARCH64_TSTBR14 then
-								t0:32 = mem32[t3 + t5]
-								a2 >>= 2
-								a2 &= 0x3fff
-								a2 <<= 5
-								t0:32 |= a2:32
-								mem32[t3 + t5] = t0:32
-								t0 = IMAGE_REL_ARM64_BRANCH14
-								mem64[stack + frame.cur_rtype] = t0
+							t0 = mem64[stack + frame.is_a64]
+							if t0 == 0 then
+								// ---- COFF AMD64 relocations ----
+								if t1 == elf64_obj.R_X86_64_64 then
+									mem64[t3 + t5] = a2
+									t0 = IMAGE_REL_AMD64_ADDR64
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_X86_64_32 then
+									mem32[t3 + t5] = a2:32
+									t0 = IMAGE_REL_AMD64_ADDR32
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_X86_64_32S then
+									mem32[t3 + t5] = a2:32
+									t0 = IMAGE_REL_AMD64_ADDR32
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_X86_64_PLT32 then
+									a2 += 4
+									mem32[t3 + t5] = a2:32
+									t0 = IMAGE_REL_AMD64_REL32
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_X86_64_PC32 then
+									a2 += 4
+									mem32[t3 + t5] = a2:32
+									t0 = IMAGE_REL_AMD64_REL32
+									mem64[stack + frame.cur_rtype] = t0
+								else
+									a0 = 0
+									a1 = 0
+									addr.near @a2, m_unsup_rel
+									invoke sys.diag_err
+									t0 = 0
+									mem64[stack + frame.ok] = t0
+									break
+								end
 							else
-								a0 = 0
-								a1 = 0
-								addr.near @a2, m_unsup_rel
-								invoke sys.diag_err
-								t0 = 0
-								mem64[stack + frame.ok] = t0
+								// ---- COFF ARM64 relocations ----
+								if t1 == elf64_obj.R_AARCH64_ABS64 then
+									mem64[t3 + t5] = a2
+									t0 = IMAGE_REL_ARM64_ADDR64
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_ABS32 then
+									mem32[t3 + t5] = a2:32
+									t0 = IMAGE_REL_ARM64_ADDR32
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_JUMP26 then
+									t0:32 = mem32[t3 + t5]
+									a2 >>= 2
+									a2 &= 0x3ffffff
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_BRANCH26
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_CALL26 then
+									t0:32 = mem32[t3 + t5]
+									a2 >>= 2
+									a2 &= 0x3ffffff
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_BRANCH26
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_ADR_PREL_PG_HI21 then
+									// Unshifted byte addend in ADRP immlo[30:29] | immhi[23:5]
+									t0:32 = mem32[t3 + t5]
+									t4 = a2
+									t4 &= 3
+									t4 <<= 29
+									t0:32 |= t4:32
+									a2 >>= 2
+									a2 &= 0x7ffff
+									a2 <<= 5
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEBASE_REL21
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_ADR_PREL_LO21 then
+									t0:32 = mem32[t3 + t5]
+									t4 = a2
+									t4 &= 3
+									t4 <<= 29
+									t0:32 |= t4:32
+									a2 >>= 2
+									a2 &= 0x7ffff
+									a2 <<= 5
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_REL21
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_ADD_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12A
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_LDST8_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_LDST16_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 >>= 1
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_LDST32_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 >>= 2
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_LDST64_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 >>= 3
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_LDST128_ABS_LO12_NC then
+									t0:32 = mem32[t3 + t5]
+									a2 &= 0xfff
+									a2 >>= 4
+									a2 <<= 10
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_PAGEOFFSET_12L
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_CONDBR19 then
+									t0:32 = mem32[t3 + t5]
+									a2 >>= 2
+									a2 &= 0x7ffff
+									a2 <<= 5
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_BRANCH19
+									mem64[stack + frame.cur_rtype] = t0
+								elseif t1 == elf64_obj.R_AARCH64_TSTBR14 then
+									t0:32 = mem32[t3 + t5]
+									a2 >>= 2
+									a2 &= 0x3fff
+									a2 <<= 5
+									t0:32 |= a2:32
+									mem32[t3 + t5] = t0:32
+									t0 = IMAGE_REL_ARM64_BRANCH14
+									mem64[stack + frame.cur_rtype] = t0
+								else
+									a0 = 0
+									a1 = 0
+									addr.near @a2, m_unsup_rel
+									invoke sys.diag_err
+									t0 = 0
+									mem64[stack + frame.ok] = t0
 								break
+								end
 							end
 						end
 
@@ -1146,11 +1415,16 @@ write_object:
 				sv0 = mem64[stack + frame.nsects]
 
 				// IMAGE_FILE_HEADER (20 bytes)
-				t0 = mem64[stack + frame.is_a64]
+				t0 = mem64[stack + frame.is_i386]
 				if t0 ~= 0 then
-					a0 = IMAGE_FILE_MACHINE_ARM64
+					a0 = IMAGE_FILE_MACHINE_I386
 				else
-					a0 = IMAGE_FILE_MACHINE_AMD64
+					t0 = mem64[stack + frame.is_a64]
+					if t0 ~= 0 then
+						a0 = IMAGE_FILE_MACHINE_ARM64
+					else
+						a0 = IMAGE_FILE_MACHINE_AMD64
+					end
 				end
 				invoke sys.out_push_u16
 				a0 = sv0                   // NumberOfSections
@@ -1280,5 +1554,8 @@ s_rodata:    byte "rodata", 0
 s_text:       byte "text", 0
 s_export_pfx:  byte " /EXPORT:", 0
 s_export_data: byte ",DATA", 0
+s_at:          byte "@", 0
+s_feat00:      byte "@feat.00", 0
 m_unpl_rel:  byte "relocation references unplaced symbol", 0
 m_unsup_rel: byte "unsupported COFF relocation type", 0
+m_rel_bounds: byte "COFF relocation exceeds field or section bounds", 0

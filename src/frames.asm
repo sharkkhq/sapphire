@@ -1758,7 +1758,7 @@ parse_open_save:
 		let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
 		let s_ctx @ abi.s0, s_args @ abi.s1, s_txt @ abi.s2, s_rs @ abi.s3, s_re @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_dreg: u64, role_nm: u64, oabi: u64, cabi: u64, pi: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_dreg: u64, role_nm: u64, profiles: u64[sapphire.ABI_COUNT], live: u64, cabi: u64, pi: u64), align 16
 			s_ctx = a0
 			s_args = mem64[s_ctx + POC_ARGS]
 
@@ -1870,40 +1870,17 @@ parse_open_save:
 									r0 = 1
 									goto .sv_ret
 								end
-								// Cross-arch invariant: check all 6 canonical portable profiles for pin collision
-								// Order: counterpart (other_port_abi) first, then remaining canon[0..5].
-								t0 = mem64[state + sapphire.ST_ABI]
-								if t0 == sapphire.ABI_AAPCS64 then
-									a0 = sapphire.ABI_SYSV_X64
-								elseif t0 == sapphire.ABI_DARWIN_A64 then
-									a0 = sapphire.ABI_SYSV_X64
-								elseif t0 == sapphire.ABI_WIN64_A64 then
-									a0 = sapphire.ABI_SYSV_X64
-								else
-									a0 = sapphire.ABI_AAPCS64
-								end
-								mem64[stack + frame.oabi] = a0
-								t1 = 0
+								// Check the same portable profiles as let and assert_distinct.
+								addr_stack @a0, frame.profiles
+								a1 = mem64[state + sapphire.ST_ABI]
+								invoke sapphire.portable_profiles
+								mem64[stack + frame.live] = r0
+								t1 = 1
 								mem64[stack + frame.pi] = t1
-								while t1 <s 7 do
-									if t1 == 0 then
-										a0 = mem64[stack + frame.oabi]
-									else
-										t0 = t1
-										t0 -= 1
-										addr.near @a1, _po_canon_abis
-										t0 <<= 3
-										t0 += a1
-										a0 = mem64[t0]
-										t0 = mem64[stack + frame.oabi]
-										if a0 == t0 then
-											goto .sv_pin_next
-										end
-									end
-									t0 = mem64[state + sapphire.ST_ABI]
-									if a0 == t0 then
-										goto .sv_pin_next
-									end
+								t0 = r0
+								while t1 <u t0 do
+									addr_stack @a0, frame.profiles
+									a0 = mem64[a0 + t1 * 8]
 									mem64[stack + frame.cabi] = a0
 									a1 = mem64[stack + frame.role_nm]
 									invoke core_abi.abi_resolve_role_for
@@ -1923,10 +1900,10 @@ parse_open_save:
 											goto .sv_ret
 										end
 									end
-									.sv_pin_next:
 									t1 = mem64[stack + frame.pi]
 									t1 += 1
 									mem64[stack + frame.pi] = t1
+									t0 = mem64[stack + frame.live]
 								end
 							end
 							t0 = 0
@@ -3141,10 +3118,6 @@ _fbi_kw_if_abi:     byte "if_abi", 0
 _fbi_kw_if_gpu:     byte "if_gpu", 0
 _fbi_kw_if:         byte "if", 0
 _fbi_kw_then:       byte "then", 0
-align 8
-_po_canon_abis:
-	qword sapphire.ABI_SYSV_X64, sapphire.ABI_AAPCS64, sapphire.ABI_DARWIN_A64
-	qword sapphire.ABI_DARWIN_X64, sapphire.ABI_WIN64_A64, sapphire.ABI_WIN64_X64
 _po_s_SIZE:     byte "SIZE", 0
 _po_s_LOCALS:   byte "LOCALS", 0
 _po_s_OUTARGS:  byte "OUTARGS", 0
@@ -3587,7 +3560,7 @@ mech_expand_addr_ldsym:
 			a5 = mem64[s_mc + MCX_LINE]
 			invoke emit_synth_str
 
-			// Second instruction: addr -> add, ldsym -> ldr; raw vs elf64-obj
+			// Second instruction: addr -> add, ldsym -> ldr; raw vs object
 			a0 = s_lbuf
 			t0 = mem64[s_mc + MCX_KIND]
 			if t0 == 1 then
@@ -3604,7 +3577,7 @@ mech_expand_addr_ldsym:
 				invoke buf_u64
 				a0 := r0
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					addr.near @a1, _tm_s_cm_lo12
 					invoke buf_cstr
 					a0 := r0
@@ -3642,7 +3615,7 @@ mech_expand_addr_ldsym:
 				invoke buf_u64
 				a0 := r0
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					addr.near @a1, _tm_s_cm_lo12
 					invoke buf_cstr
 					a0 := r0
@@ -4278,7 +4251,7 @@ mech_expand_calltail:
 				invoke buf_u64
 				a0 := r0
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					addr.near @a1, _tm_s_cm_lo12
 					invoke buf_cstr
 					a0 := r0

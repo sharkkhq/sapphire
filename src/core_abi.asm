@@ -37,9 +37,9 @@ DIA_KW_LINE      = 56
 DIA_SIZE         = 64
 
 PIN_NAME = 0
-PIN_REGS = 8        // 6 x u64 indexed by (abi - 1) * 8, -1 if unmapped
-PIN_LINE = 56
-PIN_SIZE = 64
+PIN_REGS = 8        // indexed by (abi - 1) * 8, -1 if unmapped
+PIN_LINE = PIN_REGS + 8 * sapphire.ABI_COUNT
+PIN_SIZE = PIN_LINE + 8
 MAX_PINS = 32
 
 // ============================================================================
@@ -97,7 +97,7 @@ contract abi_canon_name
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
@@ -105,7 +105,7 @@ contract abi_phys_reg_name
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, flags
-	stack_max 0
+	stack_max 32
 	stack_net 0
 end
 
@@ -281,6 +281,22 @@ parse_contract_reg_num:
 			invoke x86_enc.parse_reg
 			rcls = ok
 			out_num := rnum_in
+			name = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			arch = mem64[ok + sapphire.AP_WORD]
+			if arch == 4 then
+				if out_num >=u 8 then
+					goto .pcr_fail
+				end
+				if rcls == x86_enc.XR_GP64 then
+					goto .pcr_fail
+				end
+				if rcls == x86_enc.XR_GP8 then
+					if out_num >=u 4 then
+						goto .pcr_fail
+					end
+				end
+			end
 			if rcls == x86_enc.XR_GP8 then
 				goto .pcr_x_gp
 			end
@@ -734,6 +750,8 @@ parse_contract_decl:
 			mem64[ct + sapphire.CT_FILE] = t0
 			t0 = mem64[stack + frame.decl_line]
 			mem64[ct + sapphire.CT_LINE] = t0
+			t0 = 0
+			mem64[ct + sapphire.CT_STACK_ARGS] = t0
 
 			.pcd_lp:
 			t0 = mem64[pos_ptr]
@@ -863,6 +881,57 @@ parse_contract_decl:
 					mem64[ct + sapphire.CT_FLAGS] = t0
 				end
 				goto .pcd_eol
+			end
+
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_stack_args
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				if t0 ~= 0 then
+					goto .pcd_args_bad
+				end
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_WORD]
+				if t0 ~= 4 then
+					goto .pcd_args_bad
+				end
+				a0 = toks
+				a1 = mem64[args + CDA_NTOKS]
+				a2 = pos_ptr
+				a3 = mem64[args + CDA_FILE]
+				invoke expr.parse
+				if r0 == 0 then
+					goto .pcd_eol
+				end
+				a0 := r0
+				a1 = mem64[args + CDA_MOD]
+				a2 = mem64[args + CDA_SCOPE]
+				invoke core.eval_layout_int
+				if a2 == 0 then
+					goto .pcd_eol
+				end
+				t0 = r0
+				t0 >>= 32
+				if t0 == 0 then
+					t0 = r0
+					t0 &= 3
+					if t0 == 0 then
+						mem64[ct + sapphire.CT_STACK_ARGS] = r0
+						t0 = mem64[ct + sapphire.CT_FLAGS]
+						t0 |= sapphire.CT_FLG_HAS_ARGS
+						mem64[ct + sapphire.CT_FLAGS] = t0
+						goto .pcd_eol
+					end
+				end
+				.pcd_args_bad:
+				a0 = mem64[args + CDA_FILE]
+				a1 = mem64[cur_tok + sapphire.TK_LINE]
+				addr.near @a2, .m_pc_args
+				invoke sys.diag_err
+				goto .pcd_skip
 			end
 
 			a0 = mem64[cur_tok + sapphire.TK_TEXT]
@@ -1019,6 +1088,7 @@ parse_contract_decl:
 			a1 = mem64[cur_tok + sapphire.TK_LINE]
 			addr.near @a2, .m_pc_clause
 			invoke sys.diag_err
+			.pcd_skip:
 			a0 = toks
 			a1 = mem64[args + CDA_NTOKS]
 			a2 = pos_ptr
@@ -1061,6 +1131,8 @@ parse_contract_decl:
 .pc_clobbers:  byte "clobbers", 0
 .pc_stack_max: byte "stack_max", 0
 .pc_stack_net: byte "stack_net", 0
+.pc_stack_args: byte "stack_args", 0
+.m_pc_args: byte "stack_args requires an i386 ABI and one nonnegative, word-aligned byte count", 0
 .pc_noreturn:  byte "noreturn", 0
 .pc_callback:  byte "callback", 0
 .pc_naked:     byte "naked", 0
@@ -1428,149 +1500,115 @@ abi_lookup_const:
 				goto .alc_ret
 			end
 
+			a0 = cur_abi
+			invoke sapphire.abi_profile
+			cur_abi = r0
+			a0 = member
+			addr.near @a1, .ac_sret_pop
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				r0 = mem64[cur_abi + sapphire.AP_SRET_POP]
+				r1 = 1
+				goto .alc_ret
+			end
 			a0 = member
 			addr.near @a1, .ac_shadow
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 32
-				else
-					r0 = 0
-				end
+				r0 = mem64[cur_abi + sapphire.AP_SHADOW]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_salign
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				r0 = 16
+				r0 = mem64[cur_abi + sapphire.AP_STACK_ALIGN]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_ptrsz
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				r0 = 8
+				r0 = mem64[cur_abi + sapphire.AP_WORD]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_longsz
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 4
-				else
-					if cur_abi == sapphire.ABI_WIN64_A64 then
-						r0 = 4
-					else
-						r0 = 8
-					end
-				end
+				r0 = mem64[cur_abi + sapphire.AP_LONG]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_intargs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 4
-				else
-					if cur_abi == sapphire.ABI_SYSV_X64 then
-						r0 = 6
-					else
-						if cur_abi == sapphire.ABI_DARWIN_X64 then
-							r0 = 6
-						else
-							r0 = 8
-						end
-					end
-				end
+				r0 = mem64[cur_abi + sapphire.AP_INT_ARGS]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_fpargs
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 4
-				else
-					r0 = 8
-				end
+				r0 = mem64[cur_abi + sapphire.AP_FP_ARGS]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_redzone
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					r0 = 128
-				else
-					if cur_abi == sapphire.ABI_DARWIN_X64 then
-						r0 = 128
-					else
-						if cur_abi == sapphire.ABI_DARWIN_A64 then
-							r0 = 128
-						else
-							r0 = 0
-						end
-					end
-				end
+				r0 = mem64[cur_abi + sapphire.AP_RED_ZONE]
 				r1 = 1
 				goto .alc_ret
 			end
-
 			a0 = member
 			addr.near @a1, .ac_iswin
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 1
-				else
-					if cur_abi == sapphire.ABI_WIN64_A64 then
-						r0 = 1
-					else
-						r0 = 0
-					end
+				r0 = mem64[cur_abi + sapphire.AP_OBJECT]
+				if r0 == sapphire.OBJ_COFF then
+					goto .alc_true
 				end
-				r1 = 1
-				goto .alc_ret
+				goto .alc_false
 			end
-
 			a0 = member
 			addr.near @a1, .ac_islp64
 			invoke sys.strcaseeq
 			if r0 ~= 0 then
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					r0 = 0
-				else
-					if cur_abi == sapphire.ABI_WIN64_A64 then
-						r0 = 0
-					else
-						r0 = 1
-					end
+				r0 = mem64[cur_abi + sapphire.AP_LONG]
+				if r0 == 8 then
+					goto .alc_true
 				end
+				goto .alc_false
+			end
+			a0 = member
+			addr.near @a1, .ac_isilp32
+			invoke sys.strcaseeq
+			if r0 == 0 then
+				r1 = 0
+				goto .alc_ret
+			end
+			r0 = mem64[cur_abi + sapphire.AP_WORD]
+			if r0 == 4 then
+				.alc_true:
+				r0 = 1
 				r1 = 1
 				goto .alc_ret
 			end
-
+			.alc_false:
 			r0 = 0
-			r1 = 0
+			r1 = 1
 			.alc_ret:
 		end
 		ret
 	end
+.ac_sret_pop: byte "SRET_POP", 0
 .ac_shadow:  byte "SHADOW_SIZE", 0
 .ac_salign:  byte "STACK_ALIGN", 0
 .ac_ptrsz:   byte "PTR_SIZE", 0
@@ -1579,6 +1617,7 @@ abi_lookup_const:
 .ac_fpargs:  byte "FP_ARGS", 0
 .ac_redzone: byte "RED_ZONE", 0
 .ac_iswin:   byte "IS_WINDOWS", 0
+.ac_isilp32: byte "IS_ILP32", 0
 .ac_islp64:  byte "IS_LP64", 0
 
 align 4
@@ -1813,154 +1852,77 @@ abi_resolve_role:
 				goto .arr_err
 			end
 
-			// Special named masks / lr
+			a0 = cur_abi
+			invoke sapphire.abi_profile
+			cur_abi = kind
 			a0 = role
 			addr.near @val1, .ar_vol
 			invoke sys.strcaseeq
 			if kind ~= 0 then
 				kind = 3
+				val1 = mem64[cur_abi + sapphire.AP_VOLATILE_GP]
+				val2 = mem64[cur_abi + sapphire.AP_VOLATILE_VEC]
 				flgs = 1
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					val1 = 0x0F07
-					val2 = 0x003F
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					val1 = 0x0FC7
-					val2 = 0xFFFF
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					val1 = 0x0FC7
-					val2 = 0xFFFF
-					goto .arr_ret
-				end
-				movi @val1, 0x3FFFF
-				movi @val2, 0xFFFF00FF
 				goto .arr_ret
 			end
-
 			a0 = role
 			addr.near @val1, .ar_vol_gp
 			invoke sys.strcaseeq
 			if kind ~= 0 then
 				kind = 3
+				val1 = mem64[cur_abi + sapphire.AP_VOLATILE_GP]
 				val2 = 0
 				flgs = 1
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					val1 = 0x0F07
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					val1 = 0x0FC7
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					val1 = 0x0FC7
-					goto .arr_ret
-				end
-				movi @val1, 0x3FFFF
 				goto .arr_ret
 			end
-
 			a0 = role
 			addr.near @val1, .ar_cs_gp
 			invoke sys.strcaseeq
 			if kind ~= 0 then
 				kind = 3
+				val1 = mem64[cur_abi + sapphire.AP_SAVED_GP]
 				val2 = 0
 				flgs = 0
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					val1 = 0xF0E8
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					val1 = 0xF028
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					val1 = 0xF028
-					goto .arr_ret
-				end
-				movi @val1, 0x1FF80000
 				goto .arr_ret
 			end
-
 			a0 = role
 			addr.near @val1, .ar_cs_vec
 			invoke sys.strcaseeq
 			if kind ~= 0 then
 				kind = 3
 				val1 = 0
+				val2 = mem64[cur_abi + sapphire.AP_SAVED_VEC]
 				flgs = 0
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					val2 = 0xFFC0
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					val2 = 0
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					val2 = 0
-					goto .arr_ret
-				end
-				val2 = 0xFF00
 				goto .arr_ret
 			end
-
 			a0 = role
 			addr.near @val1, .ar_syscl
 			invoke sys.strcaseeq
 			if kind ~= 0 then
 				kind = 3
+				val1 = mem64[cur_abi + sapphire.AP_SYSCALL_MASK]
 				val2 = 0
 				flgs = 0
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					val1 = 0x0803
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					val1 = 0x0803
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					val1 = 0x0803
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_DARWIN_A64 then
-					movi @val1, 1 << 16
-					goto .arr_ret
-				end
-				val1 = 1 << 8
 				goto .arr_ret
 			end
-
 			a0 = role
 			addr.near @val1, .ar_lr
 			invoke sys.strcaseeq
 			if kind ~= 0 then
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					goto .arr_lr_noop
+				kind = mem64[cur_abi + sapphire.AP_ARCH]
+				if kind == sapphire.ARCH_X86 then
+					kind = 4
+					val1 = 0
+				else
+					kind = 1
+					val1 = 30
 				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					goto .arr_lr_noop
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					goto .arr_lr_noop
-				end
-				kind = 1
-				val1 = 30
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
-				.arr_lr_noop:
-				kind = 4
-				val1 = 0
 				val2 = 0
 				flgs = 0
 				goto .arr_ret
 			end
+			tbl = mem64[cur_abi + sapphire.AP_ROLES]
+			tbl += cur_abi
 
 			// arg0..arg7
 			chr:32 = mem8[role + 0]
@@ -1985,38 +1947,7 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					if idx >=u 4 then
-						goto .arr_err
-					end
-					addr.near @tbl, .tbl_arg_w64
-					val1:32 = mem8[tbl + idx]
-					kind = 1
-					val2 = 0
-					flgs = 0
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					goto .arr_arg_sysv
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					goto .arr_arg_sysv
-				end
-				kind = 1
-				val1 = idx
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
-				.arr_arg_sysv:
-				if idx >=u 6 then
-					goto .arr_err
-				end
-				addr.near @tbl, .tbl_arg_sysv
-				val1:32 = mem8[tbl + idx]
-				kind = 1
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
+				goto .arr_gp
 			end
 
 			// ret0, ret1
@@ -2040,30 +1971,8 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					goto .arr_ret_sysv
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					goto .arr_ret_sysv
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					goto .arr_ret_sysv
-				end
-				kind = 1
-				val1 = idx
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
-				.arr_ret_sysv:
-				kind = 1
-				if idx == 0 then
-					val1 = 0
-				else
-					val1 = 2
-				end
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
+				idx += sapphire.AR_RETURNS
+				goto .arr_gp
 			end
 
 			// farg0..farg7, fret0..fret1, fs0..fs9
@@ -2090,10 +1999,9 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == sapphire.ABI_WIN64_X64 then
-						if idx >=u 4 then
-							goto .arr_err
-						end
+					val1 = mem64[cur_abi + sapphire.AP_FP_ARGS]
+					if idx >=u val1 then
+						goto .arr_err
 					end
 					kind = 2
 					val1 = idx
@@ -2121,10 +2029,9 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == sapphire.ABI_WIN64_X64 then
-						if idx ~= 0 then
-							goto .arr_err
-						end
+					val1:32 = mem8[tbl + sapphire.AR_FP_RETURNS]
+					if idx >=u val1 then
+						goto .arr_err
 					end
 					kind = 2
 					val1 = idx
@@ -2142,25 +2049,12 @@ abi_resolve_role:
 					if chr:32 ~= 0 then
 						goto .arr_err
 					end
-					if cur_abi == sapphire.ABI_WIN64_X64 then
-						val1 = idx
-						val1 += 6
-						kind = 2
-						val2 = 0
-						flgs = 0
-						goto .arr_ret
-					end
-					if cur_abi == sapphire.ABI_SYSV_X64 then
+					val1:32 = mem8[tbl + sapphire.AR_FP_SAVED_COUNT]
+					if idx >=u val1 then
 						goto .arr_err
 					end
-					if cur_abi == sapphire.ABI_DARWIN_X64 then
-						goto .arr_err
-					end
-					if idx >=u 8 then
-						goto .arr_err
-					end
-					val1 = idx
-					val1 += 8
+					val1:32 = mem8[tbl + sapphire.AR_FP_SAVED_FIRST]
+					val1 += idx
 					kind = 2
 					val2 = 0
 					flgs = 0
@@ -2180,39 +2074,8 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					if idx >=u 8 then
-						goto .arr_err
-					end
-					addr.near @tbl, .tbl_s_w64
-					val1:32 = mem8[tbl + idx]
-					kind = 1
-					val2 = 0
-					flgs = 0
-					goto .arr_ret
-				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					goto .arr_s_sysv
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					goto .arr_s_sysv
-				end
-				val1 = idx
-				val1 += 19
-				kind = 1
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
-				.arr_s_sysv:
-				if idx >=u 6 then
-					goto .arr_err
-				end
-				addr.near @tbl, .tbl_s_sysv
-				val1:32 = mem8[tbl + idx]
-				kind = 1
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
+				idx += sapphire.AR_SAVED
+				goto .arr_gp
 			end
 
 			// t0, t1 (dedicated scratch GP outside arg/ret regs)
@@ -2226,30 +2089,19 @@ abi_resolve_role:
 				if chr:32 ~= 0 then
 					goto .arr_err
 				end
-				if cur_abi == sapphire.ABI_SYSV_X64 then
-					goto .arr_t_x64
-				end
-				if cur_abi == sapphire.ABI_WIN64_X64 then
-					goto .arr_t_x64
-				end
-				if cur_abi == sapphire.ABI_DARWIN_X64 then
-					goto .arr_t_x64
-				end
-				val1 = idx
-				val1 += 9
-				kind = 1
-				val2 = 0
-				flgs = 0
-				goto .arr_ret
-				.arr_t_x64:
-				val1 = idx
-				val1 += 10
+				idx += sapphire.AR_TEMPORARIES
+				goto .arr_gp
+			end
+
+			goto .arr_err
+			.arr_gp:
+			val1:32 = mem8[tbl + idx]
+			if val1 ~= 255 then
 				kind = 1
 				val2 = 0
 				flgs = 0
 				goto .arr_ret
 			end
-
 			.arr_err:
 			kind = 0
 			val1 = 0
@@ -2266,12 +2118,14 @@ abi_resolve_role:
 .ar_cs_vec:   byte "callee_saved_vec", 0
 .ar_syscl:    byte "syscall_clobbers", 0
 .ar_lr:       byte "lr", 0
-.tbl_arg_sysv: byte 7, 6, 2, 1, 8, 9
-.tbl_arg_w64:  byte 1, 2, 8, 9
-.tbl_s_sysv:   byte 3, 5, 12, 13, 14, 15
-.tbl_s_w64:    byte 3, 5, 7, 6, 12, 13, 14, 15
 
 align 4
+struct DllFunction
+	name: u64
+	argument_bytes: u64
+	stdcall: u64
+end
+
 // parse_dll_import(arg0=DllImportArgs*)
 // Declares 0-byte PE32+ import regions: <pfx>_iat, <pfx>_idt, <pfx>_rdata + iat_<fn> labels.
 parse_dll_import:
@@ -2289,12 +2143,12 @@ parse_dll_import:
 		let args @ abi.s0
 		let cur @ abi.s1
 		let prefix @ abi.s2
-		let fn_names @ abi.s3
+		let functions @ abi.s3
 		let idx @ abi.s4
 		assert_distinct a3, r0
 		assert_distinct a2, a3
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dll_name: u64, n_fns: u64, buf_start: u64, cur_tok: u64, fn_txt: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dll_name: u64, n_fns: u64, buf_start: u64, cur_tok: u64, fn_txt: u64, fn_cap: u64, current: u64, conv_is_std: u64, sym_p: u64), align 16
 			args = a0
 
 			// Expect: <prefix>, "<DLL>"
@@ -2351,10 +2205,10 @@ parse_dll_import:
 			a3 = mem64[args + DIA_FILE]
 			invoke core.expect_eol
 
-			// Allocate fn_names[256] array
-			a0 = 256 * 8
-			invoke sys.alloc
-			fn_names = r0
+			// Keep the name and its convention together as the table grows.
+			functions = 0
+			t0 = 0
+			mem64[stack + frame.fn_cap] = t0
 			idx = 0                     // n_fns = 0
 
 			.pdi_lp:
@@ -2388,20 +2242,138 @@ parse_dll_import:
 			if r0 ~= 0 then
 				goto .pdi_close
 			end
-			if idx >=s 256 then
-				goto .pdi_err_item
+			t1 = mem64[stack + frame.fn_cap]
+			if idx >=u t1 then
+				t1 <<= 1
+				if t1 == 0 then
+					t1 = 8
+				end
+				mem64[stack + frame.fn_cap] = t1
+				a0 = DllFunction.SIZE
+				a0 *= t1
+				invoke sys.alloc
+				a2 = DllFunction.SIZE
+				a2 *= idx
+				a1 = 0
+				while a1 <u a2 do
+					t0 = mem64[functions + a1]
+					mem64[r0 + a1] = t0
+					a1 += 8
+				end
+				functions = r0
 			end
-			t0 = mem64[stack + frame.fn_txt]
-			mem64[fn_names + idx * 8] = t0
-			idx += 1
+			t0 = DllFunction.SIZE
+			t0 *= idx
+			t0 += functions
+			mem64[stack + frame.current] = t0
+			t1 = mem64[stack + frame.fn_txt]
+			mem64[t0 + DllFunction.name] = t1
+			t1 = 0
+			mem64[t0 + DllFunction.stdcall] = t1
+			mem64[t0 + DllFunction.argument_bytes] = t1
 			t0 = mem64[cur]
 			t0 += 1
 			mem64[cur] = t0
+			// Peek optional explicit convention: `fn, stdcall N` or `fn, cdecl [N]`
+			t1 = mem64[args + DIA_NTOKS]
+			if t0 >=s t1 then
+				goto .pdi_item_done
+			end
+			a0 = mem64[args + DIA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.cur_tok] = r0
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_COMMA then
+				goto .pdi_item_done
+			end
+			// Explicit conventions are only supported for win32_x86
+			t1 = mem64[state + sapphire.ST_ABI]
+			if t1 ~= sapphire.ABI_WIN32_X86 then
+				goto .pdi_err_conv_unsup
+			end
+			t0 = mem64[cur]
+			t0 += 1
+			mem64[cur] = t0
+			t1 = mem64[args + DIA_NTOKS]
+			if t0 >=s t1 then
+				goto .pdi_err_conv
+			end
+			a0 = mem64[args + DIA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.cur_tok] = r0
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_IDENT then
+				goto .pdi_err_conv
+			end
+			t0 = mem64[r0 + sapphire.TK_TEXT]
+			mem64[stack + frame.fn_txt] = t0
+			a0 = t0
+			addr.near @a1, .pdi_kw_stdcall
+			invoke sys.strcaseeq
+			mem64[stack + frame.conv_is_std] = r0
+			if r0 == 0 then
+				a0 = mem64[stack + frame.fn_txt]
+				addr.near @a1, .pdi_kw_cdecl
+				invoke sys.strcaseeq
+				if r0 == 0 then
+					goto .pdi_err_conv
+				end
+			end
+			t0 = mem64[cur]
+			t0 += 1
+			mem64[cur] = t0
+			t1 = mem64[args + DIA_NTOKS]
+			if t0 >=s t1 then
+				goto .pdi_missing_bytes
+			end
+			a0 = mem64[args + DIA_TOKS]
+			a1 = t0
+			invoke lexer.tok_ptr
+			mem64[stack + frame.cur_tok] = r0
+			t1 = mem64[r0 + sapphire.TK_KIND]
+			if t1 ~= sapphire.TOK_INT then
+				.pdi_missing_bytes:
+				t0 = mem64[stack + frame.conv_is_std]
+				if t0 ~= 0 then
+					goto .pdi_err_conv
+				end
+				goto .pdi_item_done
+			end
+			t1 = mem64[r0 + sapphire.TK_HI]
+			if t1 ~= 0 then
+				goto .pdi_err_conv
+			end
+			t0 = mem64[r0 + sapphire.TK_LO]
+			t1 = t0
+			t1 &= 3
+			if t1 ~= 0 then
+				goto .pdi_err_conv
+			end
+			t1 = t0
+			t1 >>= 32
+			if t1 ~= 0 then
+				goto .pdi_err_conv
+			end
+			a0 = mem64[stack + frame.current]
+			mem64[a0 + DllFunction.argument_bytes] = t0
+			t1 = mem64[stack + frame.conv_is_std]
+			if t1 ~= 0 then
+				t0 += 1
+				mem64[a0 + DllFunction.stdcall] = t0
+			end
+			t0 = mem64[cur]
+			t0 += 1
+			mem64[cur] = t0
+
+			.pdi_item_done:
 			a0 = mem64[args + DIA_TOKS]
 			a1 = mem64[args + DIA_NTOKS]
 			a2 = cur
 			a3 = mem64[args + DIA_FILE]
 			invoke core.expect_eol
+			idx += 1
 			goto .pdi_lp
 
 			.pdi_close:
@@ -2416,7 +2388,6 @@ parse_dll_import:
 			invoke core.expect_eol
 
 			// Size synthesis buffer dynamically from exact prefix/dll/fn lengths (minimum 32 KiB)
-			// Per-fn worst case (PE32+ bin): 63 + 3*len(prefix) + 5*len(fn) -> allocate 4*len(prefix) + 8*len(fn) + 128
 			a0 = prefix
 			invoke sys.strlen
 			t0 = r0                     // pfx_len
@@ -2433,10 +2404,15 @@ parse_dll_import:
 			idx = 0
 			t1 = mem64[stack + frame.n_fns]
 			while idx <s t1 do
-				a0 = mem64[fn_names + idx * 8]
+				t0 = DllFunction.SIZE
+				t0 *= idx
+				t0 += functions
+				mem64[stack + frame.current] = t0
+				a0 = mem64[stack + frame.current]
+				a0 = mem64[a0 + DllFunction.name]
 				invoke sys.strlen
-				r0 <<= 3                // 8 * len(fn)
-				r0 += 128
+				r0 <<= 4                // 16 * len(fn)
+				r0 += 512               // room for i386 extern/alias/contracts
 				cur += r0
 				idx += 1
 				t1 = mem64[stack + frame.n_fns]
@@ -2450,35 +2426,98 @@ parse_dll_import:
 			mem64[stack + frame.buf_start] = r0
 			cur = r0                    // reuse cur as output buffer cursor
 
+			// Validate win32_x86 (#281) mode; existing 64-bit ABI behavior is unchanged.
+			t1 = mem64[state + sapphire.ST_ABI]
+			if t1 == sapphire.ABI_WIN32_X86 then
+				t0 = mem64[state + sapphire.ST_OUT_FMT]
+				if t0 ~= sapphire.FMT_OBJECT then
+					goto .pdi_err_raw32
+				end
+			elseif t1 == sapphire.ABI_SYSV_X86 then
+				goto .pdi_err_abi
+			end
+
 			// COFF object output: synthesize extern __imp_<fn>, object + alias iat_<fn> = __imp_<fn>
 			// plus empty <pfx>_{iat,idt,rdata} regions for wrappers that emit them.
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				idx = 0
 				t1 = mem64[stack + frame.n_fns]
 				while idx <s t1 do
+					t0 = DllFunction.SIZE
+					t0 *= idx
+					t0 += functions
+					mem64[stack + frame.current] = t0
 					a0 = cur
 					addr.near @a1, .pdi_obj_ext
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN32_X86 then
+						addr.near @a1, .pdi_obj_ext32
+					end
 					invoke frames.buf_cstr
 					a0 := r0
-					a1 = mem64[fn_names + idx * 8]
+					a1 = mem64[stack + frame.current]
+					a1 = mem64[a1 + DllFunction.name]
 					invoke frames.buf_cstr
 					a0 := r0
 					addr.near @a1, .pdi_obj_obj
 					invoke frames.buf_cstr
 					a0 := r0
-					a1 = mem64[fn_names + idx * 8]
+					a1 = mem64[stack + frame.current]
+					a1 = mem64[a1 + DllFunction.name]
 					invoke frames.buf_cstr
 					a0 := r0
 					addr.near @a1, .pdi_obj_eq
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN32_X86 then
+						addr.near @a1, .pdi_obj_eq32
+					end
 					invoke frames.buf_cstr
 					a0 := r0
-					a1 = mem64[fn_names + idx * 8]
+					a1 = mem64[stack + frame.current]
+					a1 = mem64[a1 + DllFunction.name]
 					invoke frames.buf_cstr
 					a0 := r0
 					addr.near @a1, .pdi_obj_nl
 					invoke frames.buf_cstr
 					cur = r0
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 == sapphire.ABI_WIN32_X86 then
+						// The alias and direct IAT spelling share one contract.
+						a0 = cur
+						addr.near @a1, .pdi_ct_kw
+						invoke frames.buf_cstr
+						a0 := r0
+						a1 = mem64[stack + frame.current]
+						a1 = mem64[a1 + DllFunction.name]
+						invoke frames.buf_cstr
+						a0 := r0
+						addr.near @a1, .pdi_ct_body
+						invoke frames.buf_cstr
+						a0 := r0
+						t0 = mem64[stack + frame.current]
+						a1 = mem64[t0 + DllFunction.argument_bytes]
+						invoke frames.buf_u64
+						a0 := r0
+						addr.near @a1, .pdi_ct_net
+						invoke frames.buf_cstr
+						a0 := r0
+						t0 = mem64[stack + frame.current]
+						a1 = mem64[t0 + DllFunction.stdcall]
+						if a1 ~= 0 then
+							a1 -= 1
+							if a1 ~= 0 then
+								t1:32 = '-'
+								mem8[a0] = t1:32
+								a0 += 1
+							end
+						end
+						invoke frames.buf_u64
+						a0 := r0
+						addr.near @a1, .pdi_ct_end
+						invoke frames.buf_cstr
+						cur = r0
+					end
 					idx += 1
 					t1 = mem64[stack + frame.n_fns]
 				end
@@ -2491,6 +2530,10 @@ parse_dll_import:
 				invoke frames.buf_cstr
 				a0 := r0
 				addr.near @a1, .pdi_obj_iat
+				t0 = mem64[state + sapphire.ST_ABI]
+				if t0 == sapphire.ABI_WIN32_X86 then
+					addr.near @a1, .pdi_obj_iat32
+				end
 				invoke frames.buf_cstr
 				cur = r0
 				// region <pfx>_idt, align=4\nend\n
@@ -2539,11 +2582,16 @@ parse_dll_import:
 			idx = 0
 			t1 = mem64[stack + frame.n_fns]
 			while idx <s t1 do
+				t0 = DllFunction.SIZE
+				t0 *= idx
+				t0 += functions
+				mem64[stack + frame.current] = t0
 				a0 = cur
 				addr.near @a1, .pdi_iat_pfx
 				invoke frames.buf_cstr
 				a0 := r0
-				a1 = mem64[fn_names + idx * 8]
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
 				invoke frames.buf_cstr
 				a0 := r0
 				addr.near @a1, .pdi_iat_mid
@@ -2555,7 +2603,8 @@ parse_dll_import:
 				mem8[r0] = t0:32
 				a0 := r0
 				a0 += 1
-				a1 = mem64[fn_names + idx * 8]
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
 				invoke frames.buf_cstr
 				t0:32 = '\n'
 				mem8[r0] = t0:32
@@ -2619,6 +2668,10 @@ parse_dll_import:
 			idx = 0
 			t1 = mem64[stack + frame.n_fns]
 			while idx <s t1 do
+				t0 = DllFunction.SIZE
+				t0 *= idx
+				t0 += functions
+				mem64[stack + frame.current] = t0
 				a0 = cur
 				addr.near @a1, .pdi_qw_hn
 				invoke frames.buf_cstr
@@ -2629,7 +2682,8 @@ parse_dll_import:
 				mem8[r0] = t0:32
 				a0 := r0
 				a0 += 1
-				a1 = mem64[fn_names + idx * 8]
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
 				invoke frames.buf_cstr
 				t0:32 = '\n'
 				mem8[r0] = t0:32
@@ -2659,6 +2713,10 @@ parse_dll_import:
 			idx = 0
 			t1 = mem64[stack + frame.n_fns]
 			while idx <s t1 do
+				t0 = DllFunction.SIZE
+				t0 *= idx
+				t0 += functions
+				mem64[stack + frame.current] = t0
 				a0 = cur
 				addr.near @a1, .pdi_hn_pfx
 				invoke frames.buf_cstr
@@ -2669,13 +2727,15 @@ parse_dll_import:
 				mem8[r0] = t0:32
 				a0 := r0
 				a0 += 1
-				a1 = mem64[fn_names + idx * 8]
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
 				invoke frames.buf_cstr
 				a0 := r0
 				addr.near @a1, .pdi_hn_mid
 				invoke frames.buf_cstr
 				a0 := r0
-				a1 = mem64[fn_names + idx * 8]
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
 				invoke frames.buf_cstr
 				a0 := r0
 				addr.near @a1, .pdi_q_nl
@@ -2703,6 +2763,59 @@ parse_dll_import:
 			a4 = 0                      // is_root = 0
 			a5 = 1                      // is_import = 1
 			invoke core.parse_file_tokens
+			// Annotate win32_x86 SYM_EXTERN __imp__<fn> symbols in DIA_MOD with stdcall bytes + 1
+			t0 = mem64[state + sapphire.ST_ABI]
+			if t0 ~= sapphire.ABI_WIN32_X86 then
+				goto .pdi_ret
+			end
+			idx = 0
+			t1 = mem64[stack + frame.n_fns]
+			while idx <s t1 do
+				t0 = DllFunction.SIZE
+				t0 *= idx
+				t0 += functions
+				mem64[stack + frame.current] = t0
+				a0 = mem64[stack + frame.current]
+				a0 = mem64[a0 + DllFunction.name]
+				invoke sys.strlen
+				a0 := r0
+				a0 += 8
+				invoke sys.alloc
+				mem64[stack + frame.sym_p] = r0
+				a0 := r0
+				addr.near @a1, .pdi_ct_ext
+				invoke frames.buf_cstr
+				a0 := r0
+				a1 = mem64[stack + frame.current]
+				a1 = mem64[a1 + DllFunction.name]
+				invoke frames.buf_cstr
+				a0 = mem64[args + DIA_MOD]
+				a1 = mem64[stack + frame.sym_p]
+				invoke core.find_ordinary_sym
+				if r0 >=s 0 then
+					a0 := r0
+					invoke core.sym_ptr
+					t0 = mem64[r0 + sapphire.SM_KIND]
+					if t0 == sapphire.SYM_EXTERN then
+						t0 = mem64[stack + frame.current]
+						t1 = mem64[t0 + DllFunction.stdcall]
+						mem64[r0 + sapphire.SM_STDCALL] = t1
+						t0 = mem64[state + sapphire.ST_CT_HT]
+						if t0 ~= 0 then
+							a1 = mem64[r0 + sapphire.SM_NAME]
+							a0 = mem64[r0 + sapphire.SM_MOD]
+							invoke ct_ht_lookup
+							if r0 ~= 0 then
+								t0 = mem64[r0 + sapphire.CT_FLAGS]
+								t0 |= sapphire.CT_FLG_IAT
+								mem64[r0 + sapphire.CT_FLAGS] = t0
+							end
+						end
+					end
+				end
+				idx += 1
+				t1 = mem64[stack + frame.n_fns]
+			end
 			goto .pdi_ret
 
 			.pdi_err_hdr:
@@ -2728,6 +2841,44 @@ parse_dll_import:
 			invoke core.skip_eol
 			goto .pdi_lp
 
+			.pdi_err_conv:
+			a0 = mem64[args + DIA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_pdi_conv
+			invoke sys.diag_err
+			a0 = mem64[args + DIA_TOKS]
+			a1 = mem64[args + DIA_NTOKS]
+			a2 = cur
+			invoke core.skip_eol
+			goto .pdi_lp
+
+			.pdi_err_conv_unsup:
+			a0 = mem64[args + DIA_FILE]
+			t0 = mem64[stack + frame.cur_tok]
+			a1 = mem64[t0 + sapphire.TK_LINE]
+			addr.near @a2, .m_pdi_conv_abi
+			invoke sys.diag_err
+			a0 = mem64[args + DIA_TOKS]
+			a1 = mem64[args + DIA_NTOKS]
+			a2 = cur
+			invoke core.skip_eol
+			goto .pdi_lp
+
+			.pdi_err_raw32:
+			a0 = mem64[args + DIA_FILE]
+			a1 = mem64[args + DIA_KW_LINE]
+			addr.near @a2, .m_pdi_raw32
+			invoke sys.diag_err
+			goto .pdi_ret
+
+			.pdi_err_abi:
+			a0 = mem64[args + DIA_FILE]
+			a1 = mem64[args + DIA_KW_LINE]
+			addr.near @a2, .m_pdi_abi
+			invoke sys.diag_err
+			goto .pdi_ret
+
 			.pdi_err_eof:
 			a0 = mem64[args + DIA_FILE]
 			a1 = mem64[args + DIA_KW_LINE]
@@ -2739,13 +2890,23 @@ parse_dll_import:
 		ret
 	end
 .pdi_s_end:   byte "end", 0
+.pdi_kw_stdcall: byte "stdcall", 0
+.pdi_kw_cdecl:   byte "cdecl", 0
 .pdi_obj_ext: byte "extern __imp_", 0
 .pdi_obj_obj: byte ", object\nalias iat_", 0
 .pdi_obj_eq:  byte " = __imp_", 0
 .pdi_obj_nl:  byte "\n", 0
+.pdi_obj_ext32: byte "extern __imp__", 0
+.pdi_obj_eq32:  byte " = __imp__", 0
+.pdi_ct_kw:   byte "contract __imp__", 0
+.pdi_ct_ext:  byte "__imp__", 0
+.pdi_ct_body: byte "\n\tcallback\n\tinputs\tnone\n\toutputs\teax\n\tclobbers\tabi.volatile_gp, flags\n\tstack_args ", 0
+.pdi_ct_net:  byte "\n\tstack_net ", 0
+.pdi_ct_end:  byte "\n\tend\n", 0
 .pdi_obj_iat: byte "_iat, align=8\nend\n", 0
 .pdi_obj_idt: byte "_idt, align=4\nend\n", 0
 .pdi_obj_rdata: byte "_rdata, align=2\nend\n", 0
+.pdi_obj_iat32: byte "_iat, align=4\nend\n", 0
 .pdi_reg_iat: byte "region ", 0
 .pdi_iat_hdr: byte "_iat, align=8\n", 0
 .pdi_iat_st:  byte "_iat_start:\n", 0
@@ -2769,6 +2930,10 @@ parse_dll_import:
 .pdi_end_nl:  byte "end\n", 0
 .m_pdi_hdr:   byte "malformed 'dll_import' (expected: dll_import <prefix>, \"<DLL>\")", 0
 .m_pdi_item:  byte "expected function identifier inside 'dll_import' block", 0
+.m_pdi_conv:  byte "expected 'stdcall <bytes>' or 'cdecl [bytes]' in 'dll_import' block", 0
+.m_pdi_conv_abi: byte "explicit stdcall/cdecl imports require --target win32_x86", 0
+.m_pdi_raw32: byte "raw PE32 import tables are not supported for win32_x86; build a COFF object with --emit obj", 0
+.m_pdi_abi:   byte "'dll_import' is only supported for Windows target profiles", 0
 .m_pdi_eof:   byte "unterminated 'dll_import' block before EOF", 0
 
 // ============================================================================
@@ -2779,33 +2944,14 @@ align 4
 // abi_canon_name(arg0=abi) -> ret0=cstr
 abi_canon_name:
 	do
-		let cur_abi @ abi.arg0
-		let idx @ abi.arg1
-		let tbl @ abi.arg2
-		let res @ abi.ret0
-		if cur_abi >=s 1 then
-			if cur_abi <=s 6 then
-				idx = cur_abi
-				idx -= 1
-				addr.near @tbl, .acn_tbl
-				res = mem64[tbl + idx * 8]
-				res += tbl
-				ret
-			end
+		let a0 @ abi.arg0, result @ abi.ret0, tmp @ abi.arg2
+		frame save abi.lr, align 16
+			invoke sapphire.abi_profile
+			tmp = mem64[result + sapphire.AP_NAME]
+			result += tmp
 		end
-		addr.near @res, .acn_s_none
 		ret
 	end
-.acn_s_none: byte "none", 0
-.acn_s_1:    byte "sysv_x64", 0
-.acn_s_2:    byte "win64_x64", 0
-.acn_s_3:    byte "aapcs64", 0
-.acn_s_4:    byte "win64_a64", 0
-.acn_s_5:    byte "darwin_a64", 0
-.acn_s_6:    byte "darwin_x64", 0
-align 8
-.acn_tbl:
-	qword .acn_s_1 - .acn_tbl, .acn_s_2 - .acn_tbl, .acn_s_3 - .acn_tbl, .acn_s_4 - .acn_tbl, .acn_s_5 - .acn_tbl, .acn_s_6 - .acn_tbl
 
 align 4
 // abi_phys_reg_name(arg0=abi, arg1=reg_num) -> ret0=cstr
@@ -2815,37 +2961,60 @@ abi_phys_reg_name:
 		let rnum @ abi.arg1
 		let tbl @ abi.arg2
 		let res @ abi.ret0
-		if cur_abi == sapphire.ABI_SYSV_X64 then
-			goto .aprn_x64
-		end
-		if cur_abi == sapphire.ABI_WIN64_X64 then
-			goto .aprn_x64
-		end
-		if cur_abi == sapphire.ABI_DARWIN_X64 then
-			goto .aprn_x64
-		end
-		if rnum >=s 0 then
-			if rnum <s 31 then
-				addr.near @tbl, .aprn_a64_tbl
-				res = mem64[tbl + rnum * 8]
-				res += tbl
-				ret
+		frame save abi.lr, align 16
+			invoke sapphire.abi_profile
+			tbl = mem64[res + sapphire.AP_ARCH]
+			if tbl == sapphire.ARCH_X86 then
+				tbl = mem64[res + sapphire.AP_WORD]
+				if tbl == 4 then
+					if rnum <u 8 then
+						addr.near @tbl, .aprn_x86_tbl
+						res = mem64[tbl + rnum * 8]
+						res += tbl
+					else
+						addr.near @res, .aprn_s_q
+					end
+					goto .aprn_done
+				end
+				goto .aprn_x64
 			end
-		end
-		addr.near @res, .aprn_s_q
-		ret
-		.aprn_x64:
-		if rnum >=s 0 then
-			if rnum <s 16 then
-				addr.near @tbl, .aprn_x64_tbl
-				res = mem64[tbl + rnum * 8]
-				res += tbl
-				ret
+			if rnum >=s 0 then
+				if rnum <s 31 then
+					addr.near @tbl, .aprn_a64_tbl
+					res = mem64[tbl + rnum * 8]
+					res += tbl
+					goto .aprn_done
+				end
 			end
+			addr.near @res, .aprn_s_q
+			goto .aprn_done
+			.aprn_x64:
+			if rnum >=s 0 then
+				if rnum <s 16 then
+					addr.near @tbl, .aprn_x64_tbl
+					res = mem64[tbl + rnum * 8]
+					res += tbl
+					goto .aprn_done
+				end
+			end
+			addr.near @res, .aprn_s_q
+			goto .aprn_done
+			.aprn_done:
 		end
-		addr.near @res, .aprn_s_q
 		ret
 	end
+align 8
+.aprn_x86_tbl:
+	qword .er0 - .aprn_x86_tbl, .er1 - .aprn_x86_tbl, .er2 - .aprn_x86_tbl, .er3 - .aprn_x86_tbl
+	qword .er4 - .aprn_x86_tbl, .er5 - .aprn_x86_tbl, .er6 - .aprn_x86_tbl, .er7 - .aprn_x86_tbl
+.er0: byte "eax", 0
+.er1: byte "ecx", 0
+.er2: byte "edx", 0
+.er3: byte "ebx", 0
+.er4: byte "esp", 0
+.er5: byte "ebp", 0
+.er6: byte "esi", 0
+.er7: byte "edi", 0
 .aprn_s_q: byte "?", 0
 .xr0:  byte "rax", 0
 .xr1:  byte "rcx", 0
@@ -2954,15 +3123,15 @@ pin_find:
 			end
 			idx = 0
 			while idx <s plen do
-				off = idx
-				off <<= 6
+				off = PIN_SIZE
+				off *= idx
 				off += pins
 				a0 = mem64[off + PIN_NAME]
 				a1 = name
 				invoke sys.streq
 				if r0 ~= 0 then
-					r0 = idx
-					r0 <<= 6
+					r0 = PIN_SIZE
+					r0 *= idx
 					r0 += pins
 					goto .pf_ret
 				end
@@ -2992,7 +3161,7 @@ pin_find_by_reg:
 			res = 0
 			ret
 		end
-		if cur_abi >s 6 then
+		if cur_abi >s sapphire.ABI_COUNT then
 			res = 0
 			ret
 		end
@@ -3012,8 +3181,8 @@ pin_find_by_reg:
 		reg_off += PIN_REGS
 		idx = 0
 		while idx <s plen do
-			rec = idx
-			rec <<= 6
+			rec = PIN_SIZE
+			rec *= idx
 			rec += pins
 			val = mem64[rec + reg_off]
 			if val == rnum then
@@ -3042,7 +3211,7 @@ pin_active_reg:
 			res = -1
 			ret
 		end
-		if cur_abi >s 6 then
+		if cur_abi >s sapphire.ABI_COUNT then
 			res = -1
 			ret
 		end
@@ -3307,7 +3476,7 @@ parse_pin_decl:
 		let file @ abi.s3
 		let pname @ abi.s4
 
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_regs: u64[6], kw_line: u64, pline: u64, count: u64, prof_s: u64, prof_line: u64, prof: u64, reg_s: u64, cur_p: u64, msg: u8[192]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp_regs: u64[sapphire.ABI_COUNT], kw_line: u64, pline: u64, count: u64, prof_s: u64, prof_line: u64, prof: u64, reg_s: u64, cur_p: u64, msg: u8[192]), align 16
 			toks = a0
 			ntoks = a1
 			pos_ptr = a2
@@ -3391,14 +3560,13 @@ parse_pin_decl:
 			t0 += 1
 			mem64[pos_ptr] = t0
 
-			// Init tmp_regs[0..5] = -1, count = 0
+			addr_stack @a0, frame.tmp_regs
 			t0 = -1
-			mem64[stack + frame.tmp_regs + 0] = t0
-			mem64[stack + frame.tmp_regs + 8] = t0
-			mem64[stack + frame.tmp_regs + 16] = t0
-			mem64[stack + frame.tmp_regs + 24] = t0
-			mem64[stack + frame.tmp_regs + 32] = t0
-			mem64[stack + frame.tmp_regs + 40] = t0
+			t1 = 0
+			while t1 <u sapphire.ABI_COUNT do
+				mem64[a0 + t1 * 8] = t0
+				t1 += 1
+			end
 			t0 = 0
 			mem64[stack + frame.count] = t0
 
@@ -3422,13 +3590,13 @@ parse_pin_decl:
 			t0 += 1
 			mem64[pos_ptr] = t0
 
-			// Lookup concrete ABI profile (1..6)
+			// Lookup concrete ABI profile
 			a0 = mem64[stack + frame.prof_s]
 			invoke sapphire.lookup_abi_tag
 			if r0 <s 1 then
 				goto .ppd_err_prof
 			end
-			if r0 >s 6 then
+			if r0 >s sapphire.ABI_COUNT then
 				goto .ppd_err_prof
 			end
 			mem64[stack + frame.prof] = r0
@@ -3478,45 +3646,32 @@ parse_pin_decl:
 			t0 += 1
 			mem64[pos_ptr] = t0
 
-			// Parse 64-bit GP reg for profile's architecture and check callee_saved_gp mask
-			t0 = mem64[stack + frame.prof]
-			if t0 == sapphire.ABI_SYSV_X64 then
-				goto .ppd_reg_x64
-			end
-			if t0 == sapphire.ABI_WIN64_X64 then
-				goto .ppd_reg_x64
-			end
-			if t0 == sapphire.ABI_DARWIN_X64 then
-				goto .ppd_reg_x64
-			end
-			// AArch64: x19..x28 (mask 0x1FF80000)
-			a0 = mem64[stack + frame.reg_s]
-			invoke a64_enc.parse_reg
-			if r0 ~= a64_enc.RCLS_X then
-				goto .ppd_err_not_pres
-			end
-			if r1 >=s 31 then
-				goto .ppd_err_not_pres
-			end
-			a3 = r1
-			movi @t1, 0x1FF80000
-			goto .ppd_chk_mask
-
-			.ppd_reg_x64:
-			a0 = mem64[stack + frame.reg_s]
-			invoke x86_enc.parse_reg
-			if r0 ~= x86_enc.XR_GP64 then
-				goto .ppd_err_not_pres
-			end
-			a3 = r1
-			t0 = mem64[stack + frame.prof]
-			if t0 == sapphire.ABI_WIN64_X64 then
-				t1 = 0xF0E8
+			a0 = mem64[stack + frame.prof]
+			invoke sapphire.abi_profile
+			mem64[stack + frame.cur_p] = r0
+			t0 = mem64[r0 + sapphire.AP_ARCH]
+			if t0 == sapphire.ARCH_X86 then
+				a0 = mem64[stack + frame.reg_s]
+				invoke x86_enc.parse_reg
+				t0 = mem64[stack + frame.cur_p]
+				t0 = mem64[t0 + sapphire.AP_WORD]
+				if t0 == 4 then
+					if r0 ~= x86_enc.XR_GP32 then
+						goto .ppd_err_not_pres
+					end
+				elseif r0 ~= x86_enc.XR_GP64 then
+					goto .ppd_err_not_pres
+				end
 			else
-				t1 = 0xF028
+				a0 = mem64[stack + frame.reg_s]
+				invoke a64_enc.parse_reg
+				if r0 ~= a64_enc.RCLS_X then
+					goto .ppd_err_not_pres
+				end
 			end
-
-			.ppd_chk_mask:
+			a3 = r1
+			t1 = mem64[stack + frame.cur_p]
+			t1 = mem64[t1 + sapphire.AP_SAVED_GP]
 			// a3 = rnum, t1 = callee_saved_gp mask
 			if_arch aarch64
 				mov @t0, 1
@@ -3584,22 +3739,19 @@ parse_pin_decl:
 			if t1 >=s MAX_PINS then
 				goto .ppd_ret
 			end
-			a0 = t1
-			a0 <<= 6
+			a0 = PIN_SIZE
+			a0 *= t1
 			a0 += t0
 			mem64[a0 + PIN_NAME] = pname
-			a1 = mem64[stack + frame.tmp_regs + 0]
-			mem64[a0 + PIN_REGS + 0] = a1
-			a1 = mem64[stack + frame.tmp_regs + 8]
-			mem64[a0 + PIN_REGS + 8] = a1
-			a1 = mem64[stack + frame.tmp_regs + 16]
-			mem64[a0 + PIN_REGS + 16] = a1
-			a1 = mem64[stack + frame.tmp_regs + 24]
-			mem64[a0 + PIN_REGS + 24] = a1
-			a1 = mem64[stack + frame.tmp_regs + 32]
-			mem64[a0 + PIN_REGS + 32] = a1
-			a1 = mem64[stack + frame.tmp_regs + 40]
-			mem64[a0 + PIN_REGS + 40] = a1
+			addr_stack @a1, frame.tmp_regs
+			a2 = a0
+			a2 += PIN_REGS
+			a3 = 0
+			while a3 <u sapphire.ABI_COUNT do
+				t0 = mem64[a1 + a3 * 8]
+				mem64[a2 + a3 * 8] = t0
+				a3 += 1
+			end
 			a1 = mem64[stack + frame.pline]
 			mem64[a0 + PIN_LINE] = a1
 			t1 += 1
@@ -3864,94 +4016,80 @@ parse_pin_decl:
 .m_ppd_q:     byte "'", 0
 
 align 4
-// inject_cli_pins() — injects synthetic pin declarations requested by --std-pin / --pin
+// Bind command-line pins from the profile's saved register map. The CLI
+// default is the highest available saved register, descending by slot.
+contract _inject_pin
+	inputs abi.arg0, state
+	clobbers abi.volatile_gp, flags
+	stack_max 160
+	stack_net 0
+end
+_inject_pin:
+	do
+		let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let pname @ abi.s0, entry @ abi.s1, slot @ abi.s2, id @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			pname = a0
+			invoke pin_find
+			if r0 ~= 0 then
+				goto .done
+			end
+			slot = mem64[state + sapphire.ST_PIN_LEN]
+			if slot >=u MAX_PINS then
+				goto .done
+			end
+			entry = mem64[state + sapphire.ST_PINS]
+			if entry == 0 then
+				a0 = MAX_PINS * PIN_SIZE
+				invoke sys.alloc
+				entry = r0
+				mem64[state + sapphire.ST_PINS] = entry
+			end
+			t0 = PIN_SIZE
+			t0 *= slot
+			entry += t0
+			mem64[entry + PIN_NAME] = pname
+			t0 = 0
+			mem64[entry + PIN_LINE] = t0
+			id = 1
+			while id <=u sapphire.ABI_COUNT do
+				a0 = id
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_ROLES]
+				t0 += r0
+				t1 = smem8[t0 + sapphire.AR_DEFAULT_PIN]
+				t0:32 = mem8[t0 + sapphire.AR_PIN_COUNT]
+				if slot <u t0 then
+					t1 -= slot
+				end
+				mem64[entry + id * 8] = t1
+				id += 1
+			end
+			slot += 1
+			mem64[state + sapphire.ST_PIN_LEN] = slot
+			.done:
+		end
+		ret
+	end
+
 inject_cli_pins:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let idx @ abi.s0, cnt @ abi.s1, pname @ abi.s2, arr @ abi.s3, slot @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
-			// Check --std-pin
+		let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+		let idx @ abi.s0, count @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			t0 = mem64[state + sapphire.ST_ADV_FLAGS]
 			movi @t1, sapphire.ADVF_STD_PIN
 			t0 &= t1
 			if t0 ~= 0 then
-				addr.near @pname, .s_pin_rt
-				a0 = pname
-				invoke pin_find
-				if r0 == 0 then
-					arr = mem64[state + sapphire.ST_PINS]
-					if arr == 0 then
-						a0 = MAX_PINS * PIN_SIZE
-						invoke sys.alloc
-						arr = r0
-						mem64[state + sapphire.ST_PINS] = arr
-					end
-					slot = mem64[state + sapphire.ST_PIN_LEN]
-					if slot <s MAX_PINS then
-						t0 = slot
-						t0 <<= 6
-						t0 += arr
-						mem64[t0 + PIN_NAME] = pname
-						t1 = 15
-						mem64[t0 + PIN_REGS + 0] = t1
-						mem64[t0 + PIN_REGS + 8] = t1
-						mem64[t0 + PIN_REGS + 40] = t1
-						t1 = 28
-						mem64[t0 + PIN_REGS + 16] = t1
-						mem64[t0 + PIN_REGS + 24] = t1
-						mem64[t0 + PIN_REGS + 32] = t1
-						t1 = 0
-						mem64[t0 + PIN_LINE] = t1
-						slot += 1
-						mem64[state + sapphire.ST_PIN_LEN] = slot
-					end
-				end
+				addr.near @a0, .s_pin_rt
+				invoke _inject_pin
 			end
-
-			// Check --pin <NAME> entries
-			cnt = mem64[state + sapphire.ST_CLI_PIN_LEN]
+			count = mem64[state + sapphire.ST_CLI_PIN_LEN]
 			idx = 0
-			while idx <u cnt do
+			while idx <u count do
 				t0 = mem64[state + sapphire.ST_CLI_PINS]
-				pname = mem64[t0 + idx * 8]
-				a0 = pname
-				invoke pin_find
-				if r0 == 0 then
-					arr = mem64[state + sapphire.ST_PINS]
-					if arr == 0 then
-						a0 = MAX_PINS * PIN_SIZE
-						invoke sys.alloc
-						arr = r0
-						mem64[state + sapphire.ST_PINS] = arr
-					end
-					slot = mem64[state + sapphire.ST_PIN_LEN]
-					if slot <s MAX_PINS then
-						t0 = slot
-						t0 <<= 6
-						t0 += arr
-						mem64[t0 + PIN_NAME] = pname
-						// Default to r15/x28 for slot 0, stepping down r14/x27..r12/x25 if multiple pins
-						t1 = 15
-						a1 = slot
-						if a1 <=u 3 then
-							t1 -= a1
-						end
-						mem64[t0 + PIN_REGS + 0] = t1
-						mem64[t0 + PIN_REGS + 8] = t1
-						mem64[t0 + PIN_REGS + 40] = t1
-						t1 = 28
-						if a1 <=u 8 then
-							t1 -= a1
-						end
-						mem64[t0 + PIN_REGS + 16] = t1
-						mem64[t0 + PIN_REGS + 24] = t1
-						mem64[t0 + PIN_REGS + 32] = t1
-						t1 = 0
-						mem64[t0 + PIN_LINE] = t1
-						slot += 1
-						mem64[state + sapphire.ST_PIN_LEN] = slot
-					end
-				end
+				a0 = mem64[t0 + idx * 8]
+				invoke _inject_pin
 				idx += 1
 			end
 		end

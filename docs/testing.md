@@ -33,6 +33,8 @@ The [CI workflow](../.github/workflows/ci.yml) runs the `check` tier across nine
 
 `ct-1` through `ct-4` divide Defogger's trace cases by measured runtime. All three inputs for a primitive run together. `ct-1` also runs the full residue, live contract and hardware-counter sections (when counters are available). `tests/test_ci_groups.py` checks the workflow matrix against the local suite registry. New suites default to `core` unless a more specific rule applies.
 
+The `core` job installs a 32-bit C runtime and MinGW binutils for the i386 interoperability suites. It requires a working `gcc -m32` loader. Local runs without multilib still check the objects and relocation fields. To exercise the Win32 loader too, run `SAPPHIRE_TEST_WINE=1 bash tests/test_i386_interop.sh` with a Wine installation supporting PE32. This uses a temporary Wine prefix.
+
 ```bash
 make hydro defogger defogger-wb
 python3 tools/run_suites.py --tier check --ci-group core --list

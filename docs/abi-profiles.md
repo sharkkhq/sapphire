@@ -18,11 +18,13 @@ CLI `--target` accepts **strictly canonical names** (no CLI aliases):
 | `win64_a64` | `win64_a64`, `win64`, `windows`, `llp64` (arch: `aarch64`) | `aarch64` | LLP64 (`c_long = 4`) | `0` |
 | `darwin_a64` | `darwin_a64`, `darwin`, `macos`, `lp64` (arch: `aarch64`) | `aarch64` | LP64 (`c_long = 8`) | `0` |
 | `darwin_x64` | `darwin_x64`, `darwin`, `macos`, `lp64` (arch: `x86`) | `x86` (64-bit) | LP64 (`c_long = 8`) | `0` |
+| `win32_x86` | `win32_x86`, `windows`, `ilp32` (arch: `x86_32`) | x86 (32-bit) | ILP32 | `0` |
+| `sysv_x86` | `sysv_x86`, `sysv`, `linux`, `ilp32` (arch: `x86_32`) | x86 (32-bit) | ILP32 | `0` |
 | `x86` | `none` (arch: `x86`) | `x86` (16/32/64-bit) | raw (`ABI_NONE`) | `0` |
 | `aarch64` | `none` (arch: `aarch64`) | `aarch64` | raw (`ABI_NONE`) | `0` |
 
-- Each ABI target (`sysv_x64`, `win64_x64`, `darwin_x64`, `aapcs64`, `win64_a64`, `darwin_a64`) uniquely selects both the architecture and the ABI profile in a single `--target` flag.
-- While CLI `--target` accepts only canonical names, in-source `if_abi <pred>` / `elseif_abi <pred>` and `if_arch <pred>` predicates continue to support exact canonical names and family/alias predicates (`sysv`, `linux`, `win64`, `windows`, `darwin`, `macos`, `lp64`, `llp64`, `none`).
+- Each concrete target selects the architecture, instruction mode, data model and object format. `sapphire inspect abi --json` reports the available profiles. The native and EXE1 compilers share [the ABI registry](../src/abi_profiles.asm).
+- `if_abi` and `elseif_abi` accept the family predicates above. `windows` covers all Windows profiles; `win64` selects only the 64-bit ones. `if_arch x86` covers all x86 modes. Use `x86_32` or `x86_64` for mode-specific instructions.
 - `--map` includes `abi:        <canonical>` whenever an ABI profile is active.
 
 ---
@@ -74,8 +76,8 @@ export pipeline_create, function
 Available when an ABI `--target` is active (0 bytes emitted):
 
 - **Constants** (usable in expressions, `outargs`, `assert`, `struct`, etc.):
-  `abi.SHADOW_SIZE`, `abi.STACK_ALIGN`, `abi.PTR_SIZE`, `abi.LONG_SIZE`, `abi.INT_ARGS`, `abi.FP_ARGS`, `abi.RED_ZONE`, `abi.IS_WINDOWS`, `abi.IS_LP64`.
-- **Register roles** (usable in `contract`, `frame save`, and portable `do ... end` `let` bindings across all 6 canonical ABIs):
+  `abi.SHADOW_SIZE`, `abi.STACK_ALIGN`, `abi.PTR_SIZE`, `abi.LONG_SIZE`, `abi.INT_ARGS`, `abi.FP_ARGS`, `abi.RED_ZONE`, `abi.IS_WINDOWS`, `abi.IS_LP64`, `abi.IS_ILP32`.
+- **64-bit register roles** (usable in `contract`, `frame save`, and portable `do ... end` `let` bindings):
   - `abi.arg0..arg7` (`arg0..arg3` on `win64_x64`, `arg0..arg5` on `sysv_x64`/`darwin_x64`, `arg0..arg7` on AArch64), `abi.ret0..ret1` (`rax, rdx` on all x86-64 ABIs including `win64_x64`; `x0, x1` on AArch64), `abi.farg0..farg7`, `abi.fret0..fret1`
   - `abi.s0..s9` (callee-saved GP; `rbx, rbp, rdi, rsi, r12, r13, r14, r15` on `win64_x64`), `abi.fs0..fs9` (callee-saved FP/SIMD; `xmm6..xmm15` on Win64 x64, `d8..d15` on AArch64)
   - `abi.t0..t1` (dedicated scratch GP outside argument/return registers: `r10..r11` on x86-64, `x9..x10` on AArch64)
@@ -94,7 +96,7 @@ Available when an ABI `--target` is active (0 bytes emitted):
 - Default `struct Name` remains **byte-packed** (`Name.ALIGN == 1`) for wire/GPU/manual layouts.
 - Opt-in `struct Name, layout=c` (or `layout=abi`) inserts natural field alignment padding, propagates nested `Type.ALIGN`, and tail-pads `Name.SIZE` to `Name.ALIGN`.
 - `struct Name, packed` explicitly selects packed layout.
-- Primitive scalar types across `struct`, `reserve`, and `frame locals(...)`: `u8..u64`, `i8..i64`, `f32`, `f64`, plus `ptr`, `usize`, `isize` (word-sized) and `c_long`, `c_ulong` (`4` bytes on LLP64 Windows, `8` bytes on LP64).
+- `ptr`, `usize` and `isize` follow the ABI pointer size; `c_long` and `c_ulong` are 4 bytes on ILP32/LLP64 and 8 on LP64. Raw targets use the current instruction width. In `layout=c`, 64-bit scalar fields have 4-byte alignment on `sysv_x86` and 8-byte alignment on `win32_x86`.
 
 ---
 
@@ -150,7 +152,7 @@ Pass `--prune` on `sapphire build` (or `sapphire check` / `sapphire advise` / `s
 
 ## 9. Native C-ABI Object Export (`sapphire export`)
 
-`sapphire export` emits linkable native object files (`.o` on ELF64/Mach-O 64, `.obj` on COFF/PE32+) directly from Sapphire modules, selecting only the requested region or symbols:
+`sapphire export` emits linkable native object files (`.o` on ELF and Mach-O, `.obj` on COFF) directly from Sapphire modules, selecting only the requested region or symbols:
 
 ```bash
 sapphire export [OPTIONS] <spec> [<spec>...] [-o <out.o|out.obj>]
@@ -165,7 +167,7 @@ sapphire export [OPTIONS] <spec> [<spec>...] [-o <out.o|out.obj>]
 
 | Option | Behavior |
 | --- | --- |
-| `--target <abi>` | One of `sysv_x64`, `aapcs64`, `darwin_x64`, `darwin_a64`, `win64_x64`, `win64_a64`. |
+| `--target <abi>` | A canonical ABI from `sapphire inspect abi`. |
 | `-o <file>` | Output object path (`.o` / `.obj`). |
 | `--prefix <pfx>` | Prefix exported C symbol names (e.g. `--prefix sha256_` maps `hash` to `sha256_hash`). |
 | `--freestanding` | Rejects Layer-2 OS modules (e.g. `std/os/time.asm`). |
@@ -180,7 +182,68 @@ Selective export omits unreferenced regions, unreachable routines, and empty ("g
 
 **Strict C-ABI gate:** by default `sapphire export` rejects exported routines with non-C-ABI returns (for example `std/compress/corphish.asm::compress`, which returns two registers `abi.ret0`/`abi.ret1`). Pass `--allow-non-c-abi` when linking such routines from non-C callers.
 
-### 6-Platform `.a`/`.lib`/`.so`/`.dylib`/`.dll` Workflows
+### 32-bit x86 C libraries
+
+Both i386 profiles default to `bits 32`. Save this module as `add32.asm`:
+
+```asm
+contract add32
+	stack_args 8
+	outputs eax
+	clobbers flags
+	stack_max 0
+	stack_net 0
+end
+region text
+add32:
+	mov eax, [esp + 4]
+	add eax, [esp + 8]
+	ret
+end
+```
+
+```sh
+sapphire check -t win32_x86,sysv_x86 --contracts --check-unemitted add32.asm
+sapphire export -t win32_x86 --dllexport add32.asm::add32 -o add32.obj
+lld-link /DLL /NOENTRY /MACHINE:X86 add32.obj /OUT:add32.dll
+
+# GNU and Microsoft linkers both accept plain names in the definition file.
+sapphire export -t win32_x86 --def add32.def add32.asm::add32 -o add32.obj
+i686-w64-mingw32-gcc -shared add32.obj add32.def -o add32.dll
+
+sapphire export -t sysv_x86 add32.asm::add32 -o add32.o
+gcc -m32 -shared -Wl,-z,text add32.o -o add32.so
+```
+
+`build --emit obj` uses the same writers for modules with explicit `export` declarations. Windows C symbols carry a leading underscore in COFF. `--dllexport` writes Microsoft-compatible `/EXPORT:_add32` directives; `GetProcAddress` looks up `add32`. For GNU linking use `--def` alone. The linker supplies the final PE32 or ELF32 shared library.
+
+**Calling convention.** The return address occupies `[esp]`. `stack_args N` declares the incoming byte count above it, including any hidden result pointer. Use a multiple of four. Keep stack accesses explicit and adjust displacements after pushes. Both targets preserve `ebx`, `ebp`, `edi` and `esi`; `eax`, `ecx`, `edx` are volatile. Integer results use `eax` or the `edx:eax` pair. `abi.INT_ARGS` and `abi.FP_ARGS` count argument registers and are zero. Windows callers can assume 4-byte stack alignment. On modern i386 System V, align `esp` to 16 **before** `call`, accounting for the return address on entry.
+
+For an ordinary C return, use `ret` and `stack_net 0`. For an indirect 16-byte aggregate result, write to the address passed at `[esp + 4]`, return it in `eax`, and read the first explicit argument at `[esp + 8]`. Windows cdecl leaves the hidden pointer for the caller. System V normally uses `ret 4` and `stack_net -4`. For shared source, `stack_net -abi.SRET_POP` expresses that difference. An eligible 8-byte Windows aggregate instead returns directly in `edx:eax`. Check the exact SDK type, layout and compiler ABI. Use the SDK's C declaration for aggregate returns; a generic word-based `--header` cannot express a hidden pointer reliably. See [the loader tests](../tests/test_i386_interop.sh) for all three shapes.
+
+**Windows imports.** Specify the convention per function, and link with the corresponding i386 import library:
+
+```asm
+dll_import kernel, "KERNEL32.dll"
+	Sleep, stdcall 4
+	GetCurrentProcessId, stdcall 0
+end
+region text, exec
+wait_and_identify:
+	push 1
+	call [iat_Sleep]
+	call [iat_GetCurrentProcessId]
+	ret
+end
+```
+
+`Sleep, stdcall 4` references `__imp__Sleep@4` and models four bytes of callee cleanup. `cdecl N` leaves cleanup to the caller. The declarations describe the imported function's ABI; the programmer supplies the pushes and any caller cleanup. Raw PE32 import tables are unsupported.
+
+**Linux PIC.** Use explicit `gotpc(base_label)` to form the GOT address from the saved PC, `got(symbol)` for an external object's GOT entry, `gotoff(local_label)` for local data, and `call plt(function)` with the GOT in `ebx` for external calls. Preserve the caller's `ebx`. The [PIC test](../tests/test_i386_reloc.sh) shows the complete sequence and links it with `-z text`. ELF32 uses `.rel.*` sections and places the addend in the relocated field.
+
+The i386 surface supports native assembly, C integer/pointer interfaces and explicit aggregate returns. Portable `do`/`frame`, Hydro code generation and SMT `--prove` still require 64-bit targets. Use `check --contracts` for stack and register checks; use `--emit obj` when checking explicit object declarations.
+
+### 64-bit `.a`/`.lib`/`.so`/`.dylib`/`.dll` Workflows
 
 | Target | Object | Static archive | Shared / dynamic library | Notes |
 | --- | --- | --- | --- | --- |

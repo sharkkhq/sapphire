@@ -21,6 +21,80 @@ ABI_AAPCS64    = 3
 ABI_WIN64_A64  = 4
 ABI_DARWIN_A64 = 5
 ABI_DARWIN_X64 = 6
+ABI_WIN32_X86  = 7
+ABI_SYSV_X86   = 8
+ABI_COUNT = ABI_SYSV_X86
+
+OBJ_ELF = 1
+OBJ_COFF = 2
+OBJ_MACHO = 3
+
+// One record per target in abi_profiles.asm. Strings and role maps are
+// relative to the record, so this table also works in a PIC EXE1 compiler.
+struct AbiProfile
+	name: u64
+	arch: u64
+	object_format: u64
+	word: u64
+	long_size: u64
+	stack_align: u64
+	wide_align: u64
+	shadow: u64
+	red_zone: u64
+	int_args: u64
+	fp_args: u64
+	volatile_gp: u64
+	saved_gp: u64
+	volatile_vec: u64
+	saved_vec: u64
+	syscall_mask: u64
+	roles: u64
+	sret_pop: u64
+end
+assert AbiProfile.SIZE == 144
+
+struct AbiRoles
+	arguments: u8[8]
+	saved: u8[10]
+	returns: u8[2]
+	temporaries: u8[2]
+	fp_saved_first: u8
+	fp_saved_count: u8
+	fp_returns: u8
+	default_pin: u8
+	pin_count: u8
+end
+assert AbiRoles.SIZE == 27
+
+AP_NAME = AbiProfile.name
+AP_ARCH = AbiProfile.arch
+AP_OBJECT = AbiProfile.object_format
+AP_WORD = AbiProfile.word
+AP_LONG = AbiProfile.long_size
+AP_STACK_ALIGN = AbiProfile.stack_align
+AP_WIDE_ALIGN = AbiProfile.wide_align
+AP_SHADOW = AbiProfile.shadow
+AP_RED_ZONE = AbiProfile.red_zone
+AP_INT_ARGS = AbiProfile.int_args
+AP_FP_ARGS = AbiProfile.fp_args
+AP_VOLATILE_GP = AbiProfile.volatile_gp
+AP_SAVED_GP = AbiProfile.saved_gp
+AP_VOLATILE_VEC = AbiProfile.volatile_vec
+AP_SAVED_VEC = AbiProfile.saved_vec
+AP_SYSCALL_MASK = AbiProfile.syscall_mask
+AP_ROLES = AbiProfile.roles
+AP_SRET_POP = AbiProfile.sret_pop
+AP_SIZE = AbiProfile.SIZE
+AR_ARGUMENTS = AbiRoles.arguments
+AR_SAVED = AbiRoles.saved
+AR_RETURNS = AbiRoles.returns
+AR_TEMPORARIES = AbiRoles.temporaries
+AR_FP_SAVED_FIRST = AbiRoles.fp_saved_first
+AR_FP_SAVED_COUNT = AbiRoles.fp_saved_count
+AR_FP_RETURNS = AbiRoles.fp_returns
+AR_DEFAULT_PIN = AbiRoles.default_pin
+AR_PIN_COUNT = AbiRoles.pin_count
+AR_SIZE = AbiRoles.SIZE
 
 // ---- Canonical GPU Target Profile Constants ----
 GPU_NONE        = 0
@@ -44,7 +118,7 @@ GPU_CPU_AVX2    = 17
 GPU_CPU_NEON    = 18
 
 FMT_RAW       = 0
-FMT_ELF64_OBJ = 1
+FMT_OBJECT    = 1
 FMT_EXE       = 2
 
 // ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
@@ -53,7 +127,7 @@ OPT_LVL_SAFE   = 1
 OPT_LVL_MAX    = 2
 ALIGN_FILL_NOP = 0x100
 
-// ---- Relocation Operators (for --format elf64-obj) ----
+// ---- Relocation Operators (for --emit obj) ----
 RELOC_OP_NONE       = 0
 RELOC_OP_LO12       = 1
 RELOC_OP_GOT        = 2
@@ -63,6 +137,8 @@ RELOC_OP_TPREL_LO12 = 5
 RELOC_OP_GOTPCREL   = 6
 RELOC_OP_PLT        = 7
 RELOC_OP_TPOFF      = 8
+RELOC_OP_GOTPC      = 9
+RELOC_OP_GOTOFF     = 10
 
 // ---- ELF Region Attributes & Symbol Linkage ----
 REG_ATTR_ALLOC        = 1
@@ -101,6 +177,8 @@ CT_FLG_HAS_SNET   = 4
 CT_FLG_NORETURN   = 8
 CT_FLG_CALLBACK   = 16
 CT_FLG_RAW_ENTRY  = 32
+CT_FLG_HAS_ARGS   = 64
+CT_FLG_IAT        = 128
 
 SYM_BIND_LOCAL  = 0
 SYM_BIND_GLOBAL = 1
@@ -613,8 +691,9 @@ struct ContractDecl
 	flags:     u64
 	stack_max: u64
 	stack_net: u64
+	stack_args: u64
 end
-assert ContractDecl.SIZE == 104
+assert ContractDecl.SIZE == 112
 CT_MOD       = ContractDecl.mod_idx
 CT_NAME      = ContractDecl.sym_name
 CT_FILE      = ContractDecl.file
@@ -628,6 +707,7 @@ CT_CLOB_VEC  = ContractDecl.clob_vec
 CT_FLAGS     = ContractDecl.flags
 CT_STACK_MAX = ContractDecl.stack_max
 CT_STACK_NET = ContractDecl.stack_net
+CT_STACK_ARGS = ContractDecl.stack_args
 CT_SIZE      = ContractDecl.SIZE
 
 // Formal verification clauses attached to contracts (side-table ST_PROVE_CLAUSES)
@@ -1122,6 +1202,9 @@ SM_ADDR_DEF  = Symbol.addr_def
 SM_EVAL_ST   = Symbol.eval_st
 SM_CACHE_LO  = Symbol.cache_lo
 SM_CACHE_HI  = Symbol.cache_hi
+// EXTERN symbols have no constant cache. Store stdcall argument bytes + 1
+// here (zero means no stdcall decoration), keeping the hot symbol stride.
+SM_STDCALL   = Symbol.cache_hi
 SM_CACHE_FLG = Symbol.cache_flg
 SM_REG_IDX   = Symbol.reg_idx
 SM_OBJ_META  = Symbol.obj_meta

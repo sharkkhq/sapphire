@@ -34,8 +34,20 @@ R_X86_64_32       = 10
 R_X86_64_32S      = 11
 R_X86_64_TPOFF32  = 23
 
-// Internal ELF64 constants
+// Standard ELF32 i386 relocation types
+R_386_NONE   = 0
+R_386_32     = 1
+R_386_PC32   = 2
+R_386_GOT32  = 3
+R_386_PLT32  = 4
+R_386_GOTOFF = 9
+R_386_GOTPC  = 10
+
+// Internal ELF constants
 ET_REL       = 1
+ELFCLASS32   = 1
+ELFCLASS64   = 2
+EM_386       = 3
 EM_X86_64    = 62
 EM_AARCH64   = 183
 
@@ -45,6 +57,7 @@ SHT_SYMTAB   = 2
 SHT_STRTAB   = 3
 SHT_RELA     = 4
 SHT_NOBITS   = 8
+SHT_REL      = 9
 
 SHF_WRITE     = 1
 SHF_ALLOC     = 2
@@ -95,6 +108,15 @@ PSA_SHNDX = 24
 PSA_VALUE = 32
 PSA_SIZE  = 40
 PSA_STRUCT_SIZE = 48
+
+// Rel32Args layout (48 bytes): caller-owned parameter record for rel32_write(args*)
+RA_DEST = 0
+RA_SEC  = 8
+RA_OFF  = 16
+RA_TYPE = 24
+RA_SYM  = 32
+RA_ADD  = 40
+RA_SIZE = 48
 
 contract bb_init
 	inputs    abi.arg0, abi.arg1, state
@@ -156,6 +178,27 @@ contract push_sym
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
 	stack_max 192
+	stack_net 0
+end
+contract push_sym32
+	inputs    abi.arg0, abi.arg1, state
+	clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
+	stack_max 192
+	stack_net 0
+end
+contract rel32_write
+	inputs    abi.arg0
+	outputs   abi.ret0
+	clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+	stack_max 0
+	stack_net 0
+end
+
+contract fits_dword
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.arg1, flags
+	stack_max 0
 	stack_net 0
 end
 contract secs_ensure
@@ -497,6 +540,119 @@ push_sym:
 		ret
 	end
 
+// push_sym32(bb*, PushSymArgs*) — 16-byte ELF32 symbol (name, value, size, info, other, shndx)
+push_sym32:
+	do
+		let bb_in @ abi.arg0, args_in @ abi.arg1
+		let bb @ abi.s0, args @ abi.s1
+		let a0 @ abi.arg0, a1 @ abi.arg1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			bb = bb_in
+			args = args_in
+			a0 = bb
+			a1 = 16
+			invoke bb_ensure
+			a0 = bb
+			a1 = mem64[args + PSA_NAME]
+			invoke bb_push_u32
+			a0 = bb
+			a1 = mem64[args + PSA_VALUE]
+			invoke bb_push_u32
+			a0 = bb
+			a1 = mem64[args + PSA_SIZE]
+			invoke bb_push_u32
+			a0 = bb
+			a1 = mem64[args + PSA_INFO]
+			invoke bb_push_u8
+			a0 = bb
+			a1 = mem64[args + PSA_OTHER]
+			invoke bb_push_u8
+			a0 = bb
+			a1 = mem64[args + PSA_SHNDX]
+			invoke bb_push_u16
+		end
+		ret
+	end
+
+// Both ELF32 REL and COFF i386 store addends in the actual operand.
+// Like `dword`, permit signed or unsigned values without losing high bits.
+fits_dword:
+	do
+		let value @ abi.arg0, result @ abi.ret0, narrowed @ abi.arg1
+		if value <s 0 then
+			narrowed = sext32(value)
+		else
+			narrowed:32 = value:32
+		end
+		if narrowed == value then
+			result = 1
+		else
+			result = 0
+		end
+		ret
+	end
+
+// rel32_write(Rel32Args*) -> 1 if a valid R_386-style REL entry was emitted and
+// its addend applied to the target section data in place; 0 on type/symbol/offset
+// range or section-bounds failure.
+rel32_write:
+	do
+		let args @ abi.arg0, res @ abi.ret0
+		let sec @ abi.arg1, off @ abi.arg2, dlen @ abi.arg3
+		let t0 @ abi.t0, t1 @ abi.t1
+		t0 = mem64[args + RA_TYPE]
+		t1 = t0
+		t1 >>= 8
+		if t1 ~= 0 then
+			res = 0
+			ret
+		end
+		t1 = mem64[args + RA_SYM]
+		off = t1
+		off >>= 24
+		if off ~= 0 then
+			res = 0
+			ret
+		end
+		off = mem64[args + RA_OFF]
+		dlen = off
+		dlen >>= 32
+		if dlen ~= 0 then
+			res = 0
+			ret
+		end
+		sec = mem64[args + RA_SEC]
+		dlen = mem64[sec + ES_TYPE]
+		if dlen == SHT_NOBITS then
+			res = 0
+			ret
+		end
+		dlen = mem64[sec + ES_DLEN]
+		if off >u dlen then
+			res = 0
+			ret
+		end
+		dlen -= off
+		if dlen <u 4 then
+			res = 0
+			ret
+		end
+		// r_info = (st_sym << 8) | r_type
+		t1 <<= 8
+		t1 |= t0
+		dlen = mem64[args + RA_DEST]
+		mem32[dlen] = off:32
+		mem32[dlen + 4] = t1:32
+		// Apply the REL addend to the relocation target field in place.
+		dlen = mem64[args + RA_SEC]
+		dlen = mem64[dlen + ES_DATA]
+		dlen += off
+		t0 = mem64[args + RA_ADD]
+		mem32[dlen] = t0:32
+		res = 1
+		ret
+	end
+
 // secs_ensure(secs_ptr, sec_len, sec_cap, need) -> (ret0=secs_ptr, ret1=sec_cap)
 secs_ensure:
 	do
@@ -613,9 +769,18 @@ write_object:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shstr_ptr: u64, shstr_len: u64, shstr_cap: u64, str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, sec_len: u64, sec_cap: u64, reg_to_shndx: u64, reg_sec_sym: u64, sym_to_elf: u64, symtab_shndx: u64, sym_count: u64, first_nonlocal: u64, reg_len: u64, total_syms: u64, ok: u64, cur_ri: u64, cur_shndx: u64, cur_val: u64, cur_sz: u64, cur_rbuf: u64, cur_roff: u64, cur_rlen: u64, cur_rel: u64, psa_name: u64, psa_info: u64, psa_other: u64, psa_shndx: u64, psa_value: u64, psa_size: u64, ela_secs: u64, ela_sec_len: u64, ela_r2s: u64, ela_reg_len: u64, ela_shstr: u64, ela_shoff: u64, ela_totlen: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shstr_ptr: u64, shstr_len: u64, shstr_cap: u64, str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, sec_len: u64, sec_cap: u64, reg_to_shndx: u64, reg_sec_sym: u64, sym_to_elf: u64, symtab_shndx: u64, sym_count: u64, first_nonlocal: u64, reg_len: u64, total_syms: u64, ok: u64, cur_ri: u64, cur_shndx: u64, cur_val: u64, cur_sz: u64, cur_rbuf: u64, cur_roff: u64, cur_rlen: u64, cur_rel: u64, psa_name: u64, psa_info: u64, psa_other: u64, psa_shndx: u64, psa_value: u64, psa_size: u64, ela_secs: u64, ela_sec_len: u64, ela_r2s: u64, ela_reg_len: u64, ela_shstr: u64, ela_shoff: u64, ela_totlen: u64, is_elf32: u64, rw_dest: u64, rw_sec: u64, rw_off: u64, rw_type: u64, rw_sym: u64, rw_add: u64), align 16
 			t0 = 1
 			mem64[stack + frame.ok] = t0
+
+			a0 = mem64[state + sapphire.ST_ABI]
+			invoke sapphire.abi_profile
+			t1 = mem64[r0 + sapphire.AP_WORD]
+			t0 = 0
+			if t1 == 4 then
+				t0 = 1
+			end
+			mem64[stack + frame.is_elf32] = t0
 
 			addr_stack @a0, frame.shstr_ptr
 			movi @a1, 65536
@@ -802,9 +967,16 @@ write_object:
 			mem64[stack + frame.psa_shndx] = t0
 			mem64[stack + frame.psa_value] = t0
 			mem64[stack + frame.psa_size] = t0
-			addr_stack @a0, frame.sym_ptr
-			addr_stack @a1, frame.psa_name
-			invoke push_sym
+			t0 = mem64[stack + frame.is_elf32]
+			if t0 == 0 then
+				addr_stack @a0, frame.sym_ptr
+				addr_stack @a1, frame.psa_name
+				invoke push_sym
+			else
+				addr_stack @a0, frame.sym_ptr
+				addr_stack @a1, frame.psa_name
+				invoke push_sym32
+			end
 			sv4 = 1                      // sym_count = 1
 
 			// Local STT_SECTION symbols for each emitted region
@@ -825,9 +997,16 @@ write_object:
 					mem64[stack + frame.psa_shndx] = t4
 					mem64[stack + frame.psa_value] = t0
 					mem64[stack + frame.psa_size] = t0
-					addr_stack @a0, frame.sym_ptr
-					addr_stack @a1, frame.psa_name
-					invoke push_sym
+					t0 = mem64[stack + frame.is_elf32]
+					if t0 == 0 then
+						addr_stack @a0, frame.sym_ptr
+						addr_stack @a1, frame.psa_name
+						invoke push_sym
+					else
+						addr_stack @a0, frame.sym_ptr
+						addr_stack @a1, frame.psa_name
+						invoke push_sym32
+					end
 				end
 				sv2 += 1
 			end
@@ -864,9 +1043,16 @@ write_object:
 								mem64[stack + frame.psa_value] = t0
 								t0 = mem64[sv3 + sapphire.SM_SYM_SIZE]
 								mem64[stack + frame.psa_size] = t0
-								addr_stack @a0, frame.sym_ptr
-								addr_stack @a1, frame.psa_name
-								invoke push_sym
+								t0 = mem64[stack + frame.is_elf32]
+								if t0 == 0 then
+									addr_stack @a0, frame.sym_ptr
+									addr_stack @a1, frame.psa_name
+									invoke push_sym
+								else
+									addr_stack @a0, frame.sym_ptr
+									addr_stack @a1, frame.psa_name
+									invoke push_sym32
+								end
 								t3 = mem64[stack + frame.sym_to_elf]
 								mem64[t3 + sv2 * 8] = sv4
 								sv4 += 1
@@ -971,9 +1157,16 @@ write_object:
 						mem64[stack + frame.psa_value] = t0
 						t0 = mem64[stack + frame.cur_sz]
 						mem64[stack + frame.psa_size] = t0
-						addr_stack @a0, frame.sym_ptr
-						addr_stack @a1, frame.psa_name
-						invoke push_sym
+						t0 = mem64[stack + frame.is_elf32]
+						if t0 == 0 then
+							addr_stack @a0, frame.sym_ptr
+							addr_stack @a1, frame.psa_name
+							invoke push_sym
+						else
+							addr_stack @a0, frame.sym_ptr
+							addr_stack @a1, frame.psa_name
+							invoke push_sym32
+						end
 						t3 = mem64[stack + frame.sym_to_elf]
 						mem64[t3 + sv2 * 8] = sv4
 						sv4 += 1
@@ -1005,9 +1198,16 @@ write_object:
 					t0 = 0
 					mem64[stack + frame.psa_value] = t0
 					mem64[stack + frame.psa_size] = t0
-					addr_stack @a0, frame.sym_ptr
-					addr_stack @a1, frame.psa_name
-					invoke push_sym
+					t0 = mem64[stack + frame.is_elf32]
+					if t0 == 0 then
+						addr_stack @a0, frame.sym_ptr
+						addr_stack @a1, frame.psa_name
+						invoke push_sym
+					else
+						addr_stack @a0, frame.sym_ptr
+						addr_stack @a1, frame.psa_name
+						invoke push_sym32
+					end
 					t3 = mem64[stack + frame.sym_to_elf]
 					mem64[t3 + sv2 * 8] = sv4
 					sv4 += 1
@@ -1051,8 +1251,16 @@ write_object:
 			t0 = mem64[stack + frame.first_nonlocal]
 			mem64[t3 + ES_INFO] = t0
 			t0 = 8
+			t1 = mem64[stack + frame.is_elf32]
+			if t1 ~= 0 then
+				t0 = 4
+			end
 			mem64[t3 + ES_ALIGN] = t0
 			t0 = 24
+			t1 = mem64[stack + frame.is_elf32]
+			if t1 ~= 0 then
+				t0 = 16
+			end
 			mem64[t3 + ES_ENTSIZE] = t0
 
 			addr_stack @a0, frame.shstr_ptr
@@ -1091,6 +1299,10 @@ write_object:
 							mem64[stack + frame.cur_rlen] = t1
 							a0 = t1
 							t0 = 24
+							t1 = mem64[stack + frame.is_elf32]
+							if t1 ~= 0 then
+								t0 = 8
+							end
 							a0 *= t0
 							invoke sys.alloc
 							mem64[stack + frame.cur_rbuf] = r0
@@ -1106,107 +1318,137 @@ write_object:
 								t3 += t0
 								mem64[stack + frame.cur_rel] = t3 // ObjReloc*
 								a0 = mem64[t3 + sapphire.OR_SYM]
+								mem64[stack + frame.cur_sz] = a0
 								invoke core.sym_ptr
-								t5 = r0 // Symbol*
-								t3 = mem64[stack + frame.cur_rel]
+								t5 = r0
 								t0 = mem64[t5 + sapphire.SM_KIND]
-								t1 = mem64[t5 + sapphire.SM_OBJ_META]
-								t4 = mem64[t3 + sapphire.OR_ADDEND] // adj_addend
-								a2 = 0  // is_direct = 0
-								if t0 == sapphire.SYM_EXTERN then
-									a2 = 1
-								else
+								if t0 == sapphire.SYM_ALIAS then
+									t1 = mem64[t5 + sapphire.SM_OBJ_META]
 									t1 &= 1
-									if t1 ~= 0 then
-										a2 = 1
-									end
-								end
-								if a2 ~= 0 then
-									t0 = mem64[t3 + sapphire.OR_SYM]
-									t1 = mem64[stack + frame.sym_to_elf]
-									t1 = mem64[t1 + t0 * 8] // elf_sym
 									if t1 == 0 then
-										a0 = mem64[t5 + sapphire.SM_FILE]
-										a1 = mem64[t5 + sapphire.SM_LINE]
-										addr.near @a2, m_unpl_rel
-										invoke sys.diag_err
-										t0 = 0
-										mem64[stack + frame.ok] = t0
-										sv3 = sv4 // break inner loop
-									else
-										// Emit 24-byte Elf64_Rela
-										t0 = mem64[t3 + sapphire.OR_OFFSET]
-										t5 = mem64[t3 + sapphire.OR_TYPE]
-										t1 <<= 32
-										t5 |= t1
-										a0 = mem64[stack + frame.cur_rbuf]
-										a1 = mem64[stack + frame.cur_roff]
-										a0 += a1
-										mem64[a0] = t0
-										mem64[a0 + 8] = t5
-										mem64[a0 + 16] = t4
-										a1 += 24
-										mem64[stack + frame.cur_roff] = a1
-										sv3 += 1
-									end
-								else
-									a2 = 0 // err = 0
-									mem64[stack + frame.cur_val] = t4 // save addend across calls
-									if t0 == sapphire.SYM_ALIAS then
-										mem64[stack + frame.cur_sz] = t5  // save sym* for diag
-										a0 = mem64[t3 + sapphire.OR_SYM]
+										a0 = mem64[stack + frame.cur_sz]
 										invoke core.resolve_alias_sym
-										t0 = r0
-										if t0 <s 0 then
-											t5 = mem64[stack + frame.cur_sz]
-											a2 = 1
-										else
-											a0 = t0
-											invoke core.sym_ptr
-											t5 = r0
-											a2 = 0
+										if r0 <s 0 then
+											goto .unplaced
 										end
-									end
-									if a2 == 0 then
-										t0 = mem64[t5 + sapphire.SM_REG_IDX]
-										if t0 <s 0 then
-											a2 = 1
-										else
-											t1 = mem64[stack + frame.reg_sec_sym]
-											t1 = mem64[t1 + t0 * 8] // elf_sym
-											if t1 == 0 then
-												a2 = 1
-											else
-												t4 = mem64[stack + frame.cur_val]
-												t0 = mem64[t5 + sapphire.SM_ADDR]
-												t4 += t0
-												t3 = mem64[stack + frame.cur_rel]
-												t0 = mem64[t3 + sapphire.OR_OFFSET]
-												t5 = mem64[t3 + sapphire.OR_TYPE]
-												t1 <<= 32
-												t5 |= t1
-												a0 = mem64[stack + frame.cur_rbuf]
-												a1 = mem64[stack + frame.cur_roff]
-												a0 += a1
-												mem64[a0] = t0
-												mem64[a0 + 8] = t5
-												mem64[a0 + 16] = t4
-												a1 += 24
-												mem64[stack + frame.cur_roff] = a1
-												sv3 += 1
-											end
-										end
-									end
-									if a2 ~= 0 then
-										a0 = mem64[t5 + sapphire.SM_FILE]
-										a1 = mem64[t5 + sapphire.SM_LINE]
-										addr.near @a2, m_unpl_rel
-										invoke sys.diag_err
-										t0 = 0
-										mem64[stack + frame.ok] = t0
-										sv3 = sv4 // break inner loop
+										mem64[stack + frame.cur_sz] = r0
+										a0 := r0
+										invoke core.sym_ptr
+										t5 = r0
 									end
 								end
+								// Resolve once for both REL and RELA. Local labels normally become
+								// section + offset. GOT entries require the original symbol identity.
+								t3 = mem64[stack + frame.cur_rel]
+								t4 = mem64[t3 + sapphire.OR_ADDEND]
+								t0 = mem64[stack + frame.is_elf32]
+								if t0 ~= 0 then
+									t0 = mem64[t3 + sapphire.OR_TYPE]
+									if t0 == R_386_GOT32 then
+										goto .named_symbol
+									elseif t0 == R_386_GOTPC then
+										// Linker computes GOT + A - P. Supply A = P - saved_PC + addend.
+										t0 = mem64[t5 + sapphire.SM_KIND]
+										if t0 == sapphire.SYM_EXTERN then
+											goto .bad_base
+										end
+										t0 = mem64[t5 + sapphire.SM_REG_IDX]
+										if t0 ~= sv1 then
+											goto .bad_base
+										end
+										t0 = mem64[t3 + sapphire.OR_OFFSET]
+										t4 += t0
+										t0 = mem64[t5 + sapphire.SM_ADDR]
+										t4 -= t0
+										t0 = sv1
+										goto .section_symbol
+									end
+								end
+								t0 = mem64[t5 + sapphire.SM_KIND]
+								if t0 == sapphire.SYM_EXTERN then
+									goto .named_symbol
+								end
+								t0 = mem64[t5 + sapphire.SM_OBJ_META]
+								t0 &= 1
+								if t0 ~= 0 then
+									.named_symbol:
+									t0 = mem64[stack + frame.cur_sz]
+									t1 = mem64[stack + frame.sym_to_elf]
+									t1 = mem64[t1 + t0 * 8]
+								else
+									t0 = mem64[t5 + sapphire.SM_ADDR]
+									t4 += t0
+									t0 = mem64[t5 + sapphire.SM_REG_IDX]
+									if t0 <s 0 then
+										goto .unplaced
+									end
+									.section_symbol:
+									t1 = mem64[stack + frame.reg_sec_sym]
+									t1 = mem64[t1 + t0 * 8]
+								end
+								if t1 == 0 then
+									goto .unplaced
+								end
+								t0 = mem64[t3 + sapphire.OR_OFFSET]
+								t5 = mem64[t3 + sapphire.OR_TYPE]
+								a0 = mem64[stack + frame.cur_rbuf]
+								a1 = mem64[stack + frame.cur_roff]
+								a0 += a1
+								a2 = mem64[stack + frame.is_elf32]
+								if a2 == 0 then
+									t1 <<= 32
+									t5 |= t1
+									mem64[a0] = t0
+									mem64[a0 + 8] = t5
+									mem64[a0 + 16] = t4
+									a1 += 24
+								else
+									mem64[stack + frame.rw_dest] = a0
+									mem64[stack + frame.rw_off] = t0
+									mem64[stack + frame.rw_type] = t5
+									mem64[stack + frame.rw_sym] = t1
+									mem64[stack + frame.rw_add] = t4
+									a0 = t4
+									invoke fits_dword
+									if r0 == 0 then
+										addr.near @t1, m_rel_bounds
+										goto .rel_error
+									end
+									a0 = mem64[stack + frame.reg_to_shndx]
+									a0 = mem64[a0 + sv1 * 8]
+									t0 = ES_STRUCT_SIZE
+									a0 *= t0
+									t0 = mem64[stack + frame.secs_ptr]
+									a0 += t0
+									mem64[stack + frame.rw_sec] = a0
+									addr_stack @a0, frame.rw_dest
+									invoke rel32_write
+									if r0 == 0 then
+										addr.near @t1, m_rel_bounds
+										goto .rel_error
+									end
+									a1 = mem64[stack + frame.cur_roff]
+									a1 += 8
+								end
+								mem64[stack + frame.cur_roff] = a1
+								sv3 += 1
+								continue
+								.bad_base:
+								addr.near @t1, m_got_base
+								goto .rel_error
+								.unplaced:
+								addr.near @t1, m_unpl_rel
+								.rel_error:
+								mem64[stack + frame.cur_val] = t1
+								a0 = mem64[stack + frame.cur_sz]
+								invoke core.sym_ptr
+								a1 = mem64[r0 + sapphire.SM_LINE]
+								a0 = mem64[r0 + sapphire.SM_FILE]
+								a2 = mem64[stack + frame.cur_val]
+								invoke sys.diag_err
+								t0 = 0
+								mem64[stack + frame.ok] = t0
+								break
 							end
 
 							t0 = mem64[stack + frame.ok]
@@ -1218,13 +1460,21 @@ write_object:
 								invoke secs_ensure
 								mem64[stack + frame.secs_ptr] = r0
 								mem64[stack + frame.sec_cap] = r1
-								// Section name: ".rela" + name if name[0]=='.', else ".rela." + name
+								// Section name: ".rela"/".rel" + name if name[0]=='.', else prefix + "." + name
 								a2 = mem64[sv2 + sapphire.RG_NAME]
 								t0:32 = mem8[a2]
 								if t0:32 == '.' then
 									addr.near @a1, s_rela
+									t1 = mem64[stack + frame.is_elf32]
+									if t1 ~= 0 then
+										addr.near @a1, s_rel
+									end
 								else
 									addr.near @a1, s_rela_dot
+									t1 = mem64[stack + frame.is_elf32]
+									if t1 ~= 0 then
+										addr.near @a1, s_rel_dot
+									end
 								end
 								addr_stack @a0, frame.shstr_ptr
 								invoke strtab_add_dot
@@ -1239,6 +1489,10 @@ write_object:
 								t3 += t0
 								mem64[t3 + ES_NAME] = r0
 								t0 = SHT_RELA
+								t1 = mem64[stack + frame.is_elf32]
+								if t1 ~= 0 then
+									t0 = SHT_REL
+								end
 								mem64[t3 + ES_TYPE] = t0
 								t0 = SHF_INFO_LINK
 								mem64[t3 + ES_FLAGS] = t0
@@ -1253,8 +1507,16 @@ write_object:
 								t0 = mem64[t0 + sv1 * 8]
 								mem64[t3 + ES_INFO] = t0
 								t0 = 8
+								t1 = mem64[stack + frame.is_elf32]
+								if t1 ~= 0 then
+									t0 = 4
+								end
 								mem64[t3 + ES_ALIGN] = t0
 								t0 = 24
+								t1 = mem64[stack + frame.is_elf32]
+								if t1 ~= 0 then
+									t0 = 8
+								end
 								mem64[t3 + ES_ENTSIZE] = t0
 							end
 						end
@@ -1296,43 +1558,83 @@ write_object:
 				t0 = 1
 				mem64[t3 + ES_ALIGN] = t0
 
-				// ==== 6. Emit ELF64 Header (64 bytes) into ST_OUT_BUF ====
+				// ==== 6. Emit ELF Header into ST_OUT_BUF ====
 				t0 = 0
 				mem64[state + sapphire.ST_OUT_LEN] = t0
-				addr.near @a0, elf_ident
-				a1 = 16
-				invoke sys.out_bytes
-				a0 = ET_REL
-				invoke sys.out_push_u16
-				t0 = mem64[state + sapphire.ST_ARCH]
-				if t0 == sapphire.ARCH_AARCH64 then
-					a0 = EM_AARCH64
+				t1 = mem64[stack + frame.is_elf32]
+				if t1 ~= 0 then
+					// ELF32 header (52 bytes)
+					t0 = mem64[stack + frame.sec_len]
+					movi @t1, 0xff00 // SHN_LORESERVE: extended section indices required
+					if t0 >=u t1 then
+						goto .overflow
+					end
+					addr.near @a0, elf_ident32
+					a1 = 16
+					invoke sys.out_bytes
+					a0 = ET_REL
+					invoke sys.out_push_u16
+					a0 = EM_386
+					invoke sys.out_push_u16
+					a0 = 1              // e_version
+					invoke sys.out_push_u32
+					a0 = 0              // e_entry
+					invoke sys.out_push_u32
+					a0 = 0              // e_phoff
+					invoke sys.out_push_u32
+					a0 = 0              // e_shoff (patched below)
+					invoke sys.out_push_u32
+					a0 = 0              // e_flags
+					invoke sys.out_push_u32
+					a0 = 52             // e_ehsize
+					invoke sys.out_push_u16
+					a0 = 0              // e_phentsize
+					invoke sys.out_push_u16
+					a0 = 0              // e_phnum
+					invoke sys.out_push_u16
+					a0 = 40             // e_shentsize
+					invoke sys.out_push_u16
+					a0 = mem64[stack + frame.sec_len] // e_shnum
+					invoke sys.out_push_u16
+					a0 = sv4            // e_shstrndx
+					invoke sys.out_push_u16
 				else
-					a0 = EM_X86_64
+					// ELF64 header (64 bytes)
+					addr.near @a0, elf_ident
+					a1 = 16
+					invoke sys.out_bytes
+					a0 = ET_REL
+					invoke sys.out_push_u16
+					t0 = mem64[state + sapphire.ST_ARCH]
+					if t0 == sapphire.ARCH_AARCH64 then
+						a0 = EM_AARCH64
+					else
+						a0 = EM_X86_64
+					end
+					invoke sys.out_push_u16
+					a0 = 1                  // e_version
+					invoke sys.out_push_u32
+					a0 = 0                  // e_entry
+					invoke sys.out_push_u64
+					a0 = 0                  // e_phoff
+					invoke sys.out_push_u64
+					a0 = 0                  // e_shoff (patched below)
+					invoke sys.out_push_u64
+					a0 = 0                  // e_flags
+					invoke sys.out_push_u32
+					a0 = 64                 // e_ehsize
+					invoke sys.out_push_u16
+					a0 = 0                  // e_phentsize
+					invoke sys.out_push_u16
+					a0 = 0                  // e_phnum
+					invoke sys.out_push_u16
+					a0 = 64                 // e_shentsize
+					invoke sys.out_push_u16
+					a0 = mem64[stack + frame.sec_len] // e_shnum
+					invoke sys.out_push_u16
+					a0 = sv4                 // e_shstrndx
+					invoke sys.out_push_u16
 				end
-				invoke sys.out_push_u16
-				a0 = 1                  // e_version
-				invoke sys.out_push_u32
-				a0 = 0                  // e_entry
-				invoke sys.out_push_u64
-				a0 = 0                  // e_phoff
-				invoke sys.out_push_u64
-				a0 = 0                  // e_shoff (patched below)
-				invoke sys.out_push_u64
-				a0 = 0                  // e_flags
-				invoke sys.out_push_u32
-				a0 = 64                 // e_ehsize
-				invoke sys.out_push_u16
-				a0 = 0                  // e_phentsize
-				invoke sys.out_push_u16
-				a0 = 0                  // e_phnum
-				invoke sys.out_push_u16
-				a0 = 64                 // e_shentsize
-				invoke sys.out_push_u16
-				a0 = mem64[stack + frame.sec_len] // e_shnum
-				invoke sys.out_push_u16
-				a0 = sv4                 // e_shstrndx
-				invoke sys.out_push_u16
 
 				// ==== 7. Emit Section Payloads ====
 				sv0 = mem64[stack + frame.sec_len]
@@ -1343,8 +1645,23 @@ write_object:
 					sv2 *= t0
 					t0 = mem64[stack + frame.secs_ptr]
 					sv2 += t0            // ElfSec*
+					t0 = mem64[stack + frame.is_elf32]
+					if t0 ~= 0 then
+						t0 = mem64[sv2 + ES_SIZE_B]
+						t1 = mem64[sv2 + ES_ALIGN]
+						t0 |= t1
+						t0 >>= 32
+						if t0 ~= 0 then
+							goto .overflow
+						end
+					end
 					t0 = mem64[sv2 + ES_TYPE]
 					if t0 == SHT_NOBITS then
+						t0 = mem64[stack + frame.is_elf32]
+						if t0 ~= 0 then
+							a0 = mem64[sv2 + ES_ALIGN]
+							invoke out_align
+						end
 						t1 = mem64[state + sapphire.ST_OUT_LEN]
 						mem64[sv2 + ES_OFFSET] = t1
 					else
@@ -1362,40 +1679,86 @@ write_object:
 				end
 
 				// ==== 8. Align & Patch e_shoff, then write Section Header Table ====
+				t1 = mem64[stack + frame.is_elf32]
 				a0 = 8
+				if t1 ~= 0 then
+					a0 = 4
+				end
 				invoke out_align
 				t0 = mem64[state + sapphire.ST_OUT_LEN] // shoff
 				t1 = mem64[state + sapphire.ST_OUT_BUF]
-				mem64[t1 + 40] = t0     // little-endian u64 patch at e_shoff
+				a0 = mem64[stack + frame.is_elf32]
+				if a0 == 0 then
+					mem64[t1 + 40] = t0     // little-endian u64 patch at e_shoff
+				else
+					a0 = t0
+					a0 >>= 32
+					if a0 ~= 0 then
+						goto .overflow
+					end
+					mem32[t1 + 32] = t0:32  // little-endian u32 patch at e_shoff
+				end
 
 				sv1 = 0
-				while sv1 <s sv0 do
-					sv2 = sv1
-					t0 = ES_STRUCT_SIZE
-					sv2 *= t0
-					t0 = mem64[stack + frame.secs_ptr]
-					sv2 += t0
-					a0 = mem64[sv2 + ES_NAME]
-					invoke sys.out_push_u32
-					a0 = mem64[sv2 + ES_TYPE]
-					invoke sys.out_push_u32
-					a0 = mem64[sv2 + ES_FLAGS]
-					invoke sys.out_push_u64
-					a0 = mem64[sv2 + ES_ADDR]
-					invoke sys.out_push_u64
-					a0 = mem64[sv2 + ES_OFFSET]
-					invoke sys.out_push_u64
-					a0 = mem64[sv2 + ES_SIZE_B]
-					invoke sys.out_push_u64
-					a0 = mem64[sv2 + ES_LINK]
-					invoke sys.out_push_u32
-					a0 = mem64[sv2 + ES_INFO]
-					invoke sys.out_push_u32
-					a0 = mem64[sv2 + ES_ALIGN]
-					invoke sys.out_push_u64
-					a0 = mem64[sv2 + ES_ENTSIZE]
-					invoke sys.out_push_u64
-					sv1 += 1
+				t1 = mem64[stack + frame.is_elf32]
+				if t1 == 0 then
+					while sv1 <s sv0 do
+						sv2 = sv1
+						t0 = ES_STRUCT_SIZE
+						sv2 *= t0
+						t0 = mem64[stack + frame.secs_ptr]
+						sv2 += t0
+						a0 = mem64[sv2 + ES_NAME]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_TYPE]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_FLAGS]
+						invoke sys.out_push_u64
+						a0 = mem64[sv2 + ES_ADDR]
+						invoke sys.out_push_u64
+						a0 = mem64[sv2 + ES_OFFSET]
+						invoke sys.out_push_u64
+						a0 = mem64[sv2 + ES_SIZE_B]
+						invoke sys.out_push_u64
+						a0 = mem64[sv2 + ES_LINK]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_INFO]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_ALIGN]
+						invoke sys.out_push_u64
+						a0 = mem64[sv2 + ES_ENTSIZE]
+						invoke sys.out_push_u64
+						sv1 += 1
+					end
+				else
+					while sv1 <s sv0 do
+						sv2 = sv1
+						t0 = ES_STRUCT_SIZE
+						sv2 *= t0
+						t0 = mem64[stack + frame.secs_ptr]
+						sv2 += t0
+						a0 = mem64[sv2 + ES_NAME]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_TYPE]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_FLAGS]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_ADDR]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_OFFSET]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_SIZE_B]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_LINK]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_INFO]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_ALIGN]
+						invoke sys.out_push_u32
+						a0 = mem64[sv2 + ES_ENTSIZE]
+						invoke sys.out_push_u32
+						sv1 += 1
+					end
 				end
 
 				t0 = mem64[state + sapphire.ST_DEFOGGER_PATH]
@@ -1411,7 +1774,12 @@ write_object:
 					t0 = mem64[stack + frame.shstr_ptr]
 					mem64[stack + frame.ela_shstr] = t0
 					t0 = mem64[state + sapphire.ST_OUT_BUF]
-					t0 = mem64[t0 + 40] // e_shoff
+					t1 = mem64[stack + frame.is_elf32]
+					if t1 == 0 then
+						t0 = mem64[t0 + 40] // e_shoff
+					else
+						t0 = mem32[t0 + 32] // e_shoff
+					end
 					mem64[stack + frame.ela_shoff] = t0
 					t0 = mem64[state + sapphire.ST_OUT_LEN]
 					mem64[stack + frame.ela_totlen] = t0
@@ -1421,12 +1789,22 @@ write_object:
 			end
 
 			r0 = mem64[stack + frame.ok]
+			goto .done
+			.overflow:
+			a0 = 0
+			a1 = 0
+			addr.near @a2, m_overflow
+			invoke sys.diag_err
+			r0 = 0
+			.done:
 		end
 		ret
 	end
 
 elf_ident:
 	byte 0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0
+elf_ident32:
+	byte 0x7f, 'E', 'L', 'F', 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0
 s_dot:       byte ".",0
 s_gnu_stack: byte ".note.GNU-stack",0
 s_symtab:    byte ".symtab",0
@@ -1434,4 +1812,9 @@ s_strtab:    byte ".strtab",0
 s_shstrtab:  byte ".shstrtab",0
 s_rela:      byte ".rela",0
 s_rela_dot:  byte ".rela.",0
+s_rel:       byte ".rel",0
+s_rel_dot:   byte ".rel.",0
 m_unpl_rel:  byte "relocation references unplaced symbol",0
+m_got_base: byte "gotpc requires a saved-PC label in the same section",0
+m_rel_bounds: byte "ELF32 relocation out of range or target bounds",0
+m_overflow: byte "section layout exceeds ELF32 representation",0

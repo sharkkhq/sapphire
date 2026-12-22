@@ -60,6 +60,10 @@ if ! grep -q 'mov @rem, rdx' tools/hydro/sys_common.asm; then
 	exit 1
 fi
 for seam in src/sapphire.asm src/os_ruby.asm; do
+	if ! grep -q 'include once "abi_profiles.asm"' "$seam" || grep -qE '^(abi_name_tbl|abi_canon_tbl|lookup_abi_tag):' "$seam"; then
+		echo "FAIL: $seam must use the shared ABI registry"
+		exit 1
+	fi
 	if ! grep -q 'include once "state.asm"' "$seam"; then
 		echo "FAIL: $seam does not include once \"state.asm\""
 		exit 1

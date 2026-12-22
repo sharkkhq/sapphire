@@ -204,9 +204,39 @@ def render_env(root: Path, env_path: Path) -> str:
         for name in ov_order:
             out.append(f"{name} = {ov_map[name]}")
 
+    if "FMT_ELF64_OBJ" not in override_names:
+        out.append("FMT_ELF64_OBJ = FMT_OBJECT")  # frozen pre-COFF reference sources
+
     if trailing:
         out.append("")
         out.extend(trailing)
+
+    # Shared ABI profile registry from src/abi_profiles.asm. Inline it inside the
+    # environment (renaming module-qualified constants to the environment's own
+    # unqualified constants) so both import-style and include-style env fixtures
+    # expose the same aliases as src/sapphire.asm without duplicating tables.
+    has_custom_lookup = any(
+        re.match(r"\s*(?:contract\s+lookup_abi_tag\b|lookup_abi_tag\s*:)", line)
+        for line in trailing
+    )
+    prof_src = (root / "src" / "abi_profiles.asm").read_text(encoding="utf-8")
+    prof_src = prof_src.replace("sapphire.", "").replace("sys.strcaseeq", "abi_strcaseeq")
+    sc_src = (root / "tests" / "difftest" / "fixtures" / "sys_strcaseeq.asm").read_text(encoding="utf-8")
+    sc_src = sc_src.replace("contract strcaseeq", "contract abi_strcaseeq").replace("\nstrcaseeq:", "\nabi_strcaseeq:")
+    out.extend([
+        "",
+        "// ---- Shared ABI profile registry (src/abi_profiles.asm) ----",
+        "region abi_registry",
+        sc_src.rstrip("\n"),
+        prof_src.rstrip("\n"),
+        "end",
+        "alias abi_profile = get",
+        "alias abi_matches = matches",
+        "alias abi_mask = mask",
+        "alias portable_profiles = portable",
+    ])
+    if not has_custom_lookup:
+        out.append("alias lookup_abi_tag = lookup")
 
     out.append("")
     return "\n".join(out)
