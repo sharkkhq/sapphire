@@ -2,7 +2,8 @@
 
 The Linux x86-64 live debugger can measure calls made by an owned x86-64 or
 32-bit x86 program between two stops. It groups outstanding allocations by
-caller return address. Each row shows a count and the sum of requested bytes.
+caller return address. Each row shows a count, the sum of requested bytes, and
+the caller's cached `module+offset` identity, sorted by descending bytes.
 Allocations that predate the observation window are unknown.
 
 ## Run a measurement
@@ -21,12 +22,15 @@ exports without source code:
 ```
 
 At the prompt, start or attach to the target. For example, if `allocate`,
-`release_block` and `finish_window` are defined in this executable:
+`reallocate`, `allocate_zeroed`, `release_block` and `finish_window` are
+defined in this executable:
 
 ```text
 run ./server
 break finish_window
 allocation add alloc allocate
+allocation add realloc reallocate
+allocation add calloc allocate_zeroed
 allocation add free release_block
 allocation fail log
 allocation start
@@ -43,6 +47,23 @@ object, give its runtime address; the executable's load bias applies to names
 in its own link-time map. Defogger does not enumerate dynamic exports in
 other loaded ELF objects.
 
+## Report and caller identity
+
+Each report row has the form:
+
+```text
+caller=0x401252 (server+0x1252) count=1 bytes=48
+```
+
+The `module+offset` identity uses the module's basename and the file offset
+from `/proc/PID/maps`, matching the fallback identity in failure backtraces.
+Defogger caches the identity when a caller is first seen while the target is
+mapped, so `allocation report` still shows `module+offset` after the target
+exits, detaches, or is replaced. Rows are ordered by descending byte total
+using an `O(n log n)` index heapsort; ties are ordered by caller address.
+Totals and requested sizes are 128-bit decimal values, so large or overflowing
+`calloc` products do not wrap.
+
 ## Endpoints and failure policy
 
 - `allocation add alloc EXPR [arg=N]` records the returned pointer and request
@@ -54,13 +75,59 @@ other loaded ELF objects.
   length argument and a `-1` failure sentinel.
 - `allocation add commit EXPR [fail=nonzero]` monitors a status result without
   adding a live object. `fail=zero` and `fail=map_failed` are also available.
+- `allocation add realloc EXPR [arg=N]` reads the old pointer from argument `N`
+  and the requested size from argument `N+1` (defaults `0` and `1`). On
+  success it removes the old pointer and records the returned pointer with the
+  new size, whether `realloc` moved the block or returned the same address. On
+  failure the old block remains live with its previous size and the failure
+  line reports the requested bytes.
+- `allocation add calloc EXPR [arg=N]` reads the element count from argument
+  `N` and element size from argument `N+1` (defaults `0` and `1`) and records
+  their full 128-bit product. Multiplication overflow is retained rather than
+  truncated; a failed call reports the exact requested bytes, including values
+  above 64 bits.
 - `allocation fail stop` (default) prints a native backtrace and stops when
-  a call fails. `allocation fail log` prints it and continues.
+  a call fails. `allocation fail log` prints it and continues. The failure line
+  includes the caller address, cached identity when available, and `bytes=N`
+  with the requested size.
 
 Argument indexes start at zero and default to zero. The 64-bit System V
-backend reads register arguments 0–5. The 32-bit backend reads cdecl stack
-slots. Use an endpoint matching that calling convention. Native Windows
-allocation profiling is not included.
+backend reads register arguments 0–5, so paired `realloc` and `calloc`
+endpoints accept `arg=0` through `arg=4` on 64-bit targets. The 32-bit backend
+reads cdecl stack slots. Use an endpoint matching that calling convention.
+Native Windows allocation profiling is not included.
+
+## Minimum size
+
+`allocation min BYTES` sets the smallest requested allocation size to track
+(default `0`, accepting every size). Requests below the threshold are not
+captured: for `alloc`, `reserve`, `calloc`, and `realloc` below the threshold,
+the tracker skips the return-site breakpoint and host storage, and below-min
+failures are not reported. A `realloc` that shrinks a currently tracked block
+below the threshold still removes the old block on success; on failure the old
+block survives unchanged. `free` and `commit` are unaffected. The setting is
+locked while tracking is active, persists across `start`/`stop` windows, and
+returns to `0` after `allocation reset`.
+
+## Cost
+
+Every tracked call stops all target threads at the entry breakpoint and again
+at the return-site breakpoint. On an AMD Ryzen 9 7950X running Linux
+7.3.8-4-omarchy, the checked-in `tests/defogger/fixtures/cpu/alloc_cost.c`
+fixture (10,000 calls to a 32-byte allocator, median of three runs of
+`tests/defogger/test_alloc_track_cost.sh`) measured:
+
+- untracked run: `0.0009–0.0010 s`
+- tracked with two stops per call: `0.28–0.31 s`, about `28–31 µs/call`
+  (roughly `14–15 µs` per all-stop breakpoint stop plus bookkeeping)
+- tracked with `allocation min 64` (entry stop only, 32-byte calls skipped):
+  `0.17–0.19 s`, about `17–19 µs/call`
+
+The minimum filter removes the return stop and storage for small calls, but
+the entry breakpoint still stops all threads to read the size argument. Cost
+scales with the number of observed calls and with the number of threads that
+must be stopped; use `allocation min` to exclude small allocations from a busy
+allocator.
 
 ## Lifetime and limits
 
@@ -70,12 +137,14 @@ clears pending calls. Endpoints can be reused in the same address space.
 Detach, target exit and exec invalidate the resolved addresses; configure
 new endpoints before starting another window. The report remains readable
 until the next successful start or `allocation reset`, which also frees the
-tracker's storage.
+tracker's storage and cached caller identities.
 
-The tracker records every observed call. Breakpoint stops can affect timing.
-The live and caller indexes grow with demand. Endpoint and return-site probes
-share the debugger's software breakpoint pool. A collision at startup rolls
-back the tracker probes and preserves existing user breakpoints. Calls with
-unreadable arguments or unavailable return sites increment `dropped`. Check
-`storage_errors` as well; either counter being nonzero means the totals may
-be incomplete. `pending` counts calls that have entered but have yet to return.
+The tracker records every observed call above the minimum. Breakpoint stops
+can affect timing. The live and caller indexes grow with demand, and report
+sorting allocates one temporary index array for the current caller count with
+no fixed cap. Endpoint and return-site probes share the debugger's software
+breakpoint pool. A collision at startup rolls back the tracker probes and
+preserves existing user breakpoints. Calls with unreadable arguments or
+unavailable return sites increment `dropped`. Check `storage_errors` as well;
+either counter being nonzero means the totals may be incomplete. `pending`
+counts calls that have entered but have yet to return.

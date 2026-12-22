@@ -9,6 +9,7 @@ import "std/os/linux.asm" as linux
 import "defogger/platform/linux/io.asm" as io
 import "defogger/api/types.asm" as kapi
 import "defogger/core/cli_parse.asm" as clip
+import "defogger/core/pe.asm" as pe
 import "defogger/target/linux/abi/ptrace_x64.asm" as pt
 import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
@@ -20,7 +21,10 @@ enum EndpointKind
 	FREE = 2
 	RESERVE = 3
 	COMMIT = 4
+	REALLOC = 5
+	CALLOC = 6
 end
+TRACK_CALL_BELOW_MIN = 1
 TRACK_FAIL_STOP = 1
 TRACK_FAIL_LOG = 2
 TRACK_RESULT_ZERO = 0
@@ -42,27 +46,51 @@ assert TrackEndpoint.SIZE == 20
 struct TrackCall
 	caller: u64
 	argument: u64
+	extra: u64
 	entry_sp: u64
 	kind: u32
 	tid: u32
 	bp_id: u32
 	result_rule: u32
+	flags: u32
+	_pad: u32
 end
-assert TrackCall.SIZE == 40
+assert TrackCall.SIZE == 56
 
 struct TrackLive
 	address: u64
-	size: u64
+	size_lo: u64
+	size_hi: u64
 	caller: u64
 end
-assert TrackLive.SIZE == 24
+assert TrackLive.SIZE == 32
+
+struct TrackIdentity
+	module_off: u64
+	module_len: u64
+	module_delta: u64
+end
+assert TrackIdentity.SIZE == 24
 
 struct TrackCaller
 	address: u64
 	count: u64
-	bytes: u64
+	bytes_lo: u64
+	bytes_hi: u64
+	module_off: u64
+	module_len: u64
+	module_delta: u64
 end
-assert TrackCaller.SIZE == 24
+assert TrackCaller.SIZE == 56
+
+struct TrackMap
+	start: u64
+	limit: u64
+	offset: u64
+	path: u64
+	length: u64
+end
+assert TrackMap.SIZE == 40
 
 struct TrackSession
 	hooks: kapi.ProfileHooks
@@ -70,6 +98,7 @@ struct TrackSession
 	calls: u8[bb.ByteBuf.SIZE]
 	live: u8[bb.ByteBuf.SIZE]
 	callers: u8[bb.ByteBuf.SIZE]
+	callers_text: u8[bb.ByteBuf.SIZE]
 	live_index_data: u8[bb.ByteBuf.SIZE]
 	caller_index_data: u8[bb.ByteBuf.SIZE]
 	live_index: u8[hm.HashMap.SIZE]
@@ -82,6 +111,10 @@ struct TrackSession
 	dropped: u64
 	failures: u64
 	storage_errors: u64
+	min_bytes: u64
+	maps_ptr: u64
+	maps_len: u64
+	maps_cap: u64
 	ctx_ptr: u64
 	resolve_cb: u64
 	backtrace_cb: u64
@@ -117,7 +150,91 @@ if_arch x86_64
 		inputs rdi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 256
+		stack_net 0
+	end
+	contract _release_maps
+		inputs rdi
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 64
+		stack_net 0
+	end
+	contract _load_maps
+		inputs rdi
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 320
+		stack_net 0
+	end
+	contract _scan_maps
+		inputs rdi, rsi, rdx
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 192
+		stack_net 0
+	end
+	contract _text_append
+		inputs rdi, rsi, rdx
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 160
+		stack_net 0
+	end
+	contract _identity
+		inputs rdi, rsi, rdx
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 512
+		stack_net 0
+	end
+	contract _print_u128
+		inputs rdi, rsi
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 160
+		stack_net 0
+	end
+	contract _print_identity
+		inputs rdi, rsi
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 128
+		stack_net 0
+	end
+	contract _print_call_bytes
+		inputs rdi
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 224
+		stack_net 0
+	end
+	contract _print_caller
+		inputs rdi, rsi
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 192
+		stack_net 0
+	end
+	contract _caller_less
+		inputs rdi, rsi, rdx
+		outputs rax
+		clobbers rcx, flags
+		stack_max 0
+		stack_net 0
+	end
+	contract _sift
+		inputs rdi, rsi, rdx, rcx
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 128
+		stack_net 0
+	end
+	contract _sort_indices
+		inputs rdi, rsi, rdx
+		outputs none
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 224
 		stack_net 0
 	end
 	contract _array_push
@@ -191,31 +308,31 @@ if_arch x86_64
 		stack_net 0
 	end
 	contract _caller_add
-		inputs rdi, rsi, rdx
-		outputs rax
-		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 448
-		stack_net 0
-	end
-	contract _caller_remove
-		inputs rdi, rsi, rdx
-		outputs rax
-		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 144
-		stack_net 0
-	end
-	contract remember_live
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 496
+		stack_max 768
+		stack_net 0
+	end
+	contract _caller_remove
+		inputs rdi, rsi, rdx, rcx
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 192
+		stack_net 0
+	end
+	contract remember_live
+		inputs rdi, rsi, rdx, rcx, r8
+		outputs rax
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 832
 		stack_net 0
 	end
 	contract forget_live
 		inputs rdi, rsi
 		outputs rax
 		clobbers abi.volatile_gp, flags
-		stack_max 192
+		stack_max 288
 		stack_net 0
 	end
 	contract set_failure
@@ -229,7 +346,7 @@ if_arch x86_64
 		inputs rdi
 		outputs none
 		clobbers abi.volatile_gp, flags
-		stack_max 168
+		stack_max 384
 		stack_net 0
 	end
 	contract cmd_alloc
@@ -282,38 +399,38 @@ if_arch x86_64
 		stack_net 0
 	end
 	contract capture_entry
-		inputs rdi, rsi, rdx, rcx, r8
+		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 224
+		stack_max 192
 		stack_net 0
 	end
 	contract on_thread_exit
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 64
+		stack_max 128
 		stack_net 0
 	end
 	contract session_end
 		inputs rdi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 0
+		stack_max 96
 		stack_net 0
 	end
 	contract on_stop
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 5744
+		stack_max 6000
 		stack_net 0
 	end
 	contract on_return
 		inputs rdi, rsi, rdx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 5680
+		stack_max 5840
 		stack_net 0
 	end
 end
@@ -323,7 +440,10 @@ s_alloc: byte "alloc", 0
 s_free: byte "free", 0
 s_reserve: byte "reserve", 0
 s_commit: byte "commit", 0
+s_realloc: byte "realloc", 0
+s_calloc: byte "calloc", 0
 s_add: byte "add", 0
+s_min: byte "min", 0
 s_start: byte "start", 0
 s_stop: byte "stop", 0
 s_report: byte "report", 0
@@ -340,10 +460,15 @@ s_added: byte "allocation endpoint ", 0
 s_started: byte "allocation tracking started\n", 0
 s_stopped: byte "allocation tracking stopped\n", 0
 s_reset_ok: byte "allocation tracking reset\n", 0
+s_min_set: byte "allocation minimum size ", 0
 s_header: byte "live allocations grouped by caller:\n", 0
 s_caller: byte "caller=", 0
 s_count: byte " count=", 0
 s_bytes: byte " bytes=", 0
+s_identity_open: byte " (", 0
+s_identity_close: byte ")", 0
+s_plus: byte "+", 0
+s_anon: byte "[anonymous]", 0
 s_none: byte "no live allocations", 0
 s_summary: byte " (pending=", 0
 s_summary_live: byte " live=", 0
@@ -356,7 +481,7 @@ s_drop_arg: byte "allocation: cannot read argument\n", 0
 s_failure: byte "allocation failure: caller=", 0
 s_log_only: byte " (logged; continuing)\n", 0
 s_stop_now: byte " (stopping)\n", 0
-s_usage: byte "usage: allocation add <alloc|free|reserve|commit> <address> [arg=<n>] [fail=zero|map_failed|nonzero] | start | stop | report | reset | fail <stop|log>\n", 0
+s_usage: byte "usage: allocation add <alloc|free|reserve|commit|realloc|calloc> <address> [arg=<n>] [fail=zero|map_failed|nonzero] | min <bytes> | start | stop | report | reset | fail <stop|log>\n", 0
 s_bad: byte "error: invalid allocation tracking command or argument\n", 0
 s_oom: byte "error: allocation tracker host storage operation failed\n", 0
 s_active: byte "error: allocation tracking configuration locked while active\n", 0
@@ -548,6 +673,7 @@ if_arch x86_64
 	destroy:
 		frame save rbx, align 16
 			mov rbx, rdi
+			call _release_maps
 			lea rdi, [rbx + TrackSession.endpoints]
 			call bb.destroy_mmap
 			lea rdi, [rbx + TrackSession.calls]
@@ -555,6 +681,8 @@ if_arch x86_64
 			lea rdi, [rbx + TrackSession.live]
 			call bb.destroy_mmap
 			lea rdi, [rbx + TrackSession.callers]
+			call bb.destroy_mmap
+			lea rdi, [rbx + TrackSession.callers_text]
 			call bb.destroy_mmap
 			lea rdi, [rbx + TrackSession.live_index_data]
 			call bb.destroy_mmap
@@ -565,6 +693,211 @@ if_arch x86_64
 			call mem.zero
 			mov dword [rbx + TrackSession.failure_policy], TRACK_FAIL_STOP
 			mov eax, 1
+		end
+		ret
+
+	_release_maps:
+		frame save rbx, align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + TrackSession.maps_ptr]
+			test rdi, rdi
+			jz .clear
+			mov rsi, qword [rbx + TrackSession.maps_cap]
+			call linux.munmap
+		.clear:
+			mov qword [rbx + TrackSession.maps_ptr], 0
+			mov qword [rbx + TrackSession.maps_len], 0
+			mov qword [rbx + TrackSession.maps_cap], 0
+		end
+		ret
+
+	_load_maps:
+		frame save rbx, r12, locals(path: u8[160]), align 16
+			mov rbx, rdi
+			cmp qword [rbx + TrackSession.maps_ptr], 0
+			jne .ok
+			mov rax, qword [rbx + TrackSession.ctx_ptr]
+			test rax, rax
+			jz .fail
+			mov edi, dword [rax + kapi.TargetCtx.pid]
+			test edi, edi
+			jz .fail
+			lea rsi, [pe._s_maps]
+			mov rdx, rsp
+			call pe._build_proc_path
+			test eax, eax
+			jz .fail
+			mov rdi, rsp
+			call pe._read_dynamic
+			test rax, rax
+			jz .fail
+			mov qword [rbx + TrackSession.maps_ptr], rax
+			mov qword [rbx + TrackSession.maps_len], rdx
+			mov qword [rbx + TrackSession.maps_cap], rcx
+		.ok:
+			mov eax, 1
+			jmp .out
+		.fail:
+			xor eax, eax
+		.out:
+		end
+		ret
+
+	_scan_maps:
+		frame save rbx, r12, r13, r14, r15, locals(next: u64), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov r14, qword [rbx + TrackSession.maps_ptr]
+			test r14, r14
+			jz .none
+			mov r15, qword [rbx + TrackSession.maps_len]
+			add r15, r14
+		.line:
+			cmp r14, r15
+			jae .none
+			mov rcx, r14
+		.scan_nl:
+			cmp rcx, r15
+			jae .have_end
+			cmp byte [rcx], 10
+			je .have_end
+			inc rcx
+			jmp .scan_nl
+		.have_end:
+			mov rax, rcx
+			inc rax
+			cmp rax, r15
+			jbe .store_next
+			mov rax, r15
+		.store_next:
+			mov qword [rsp + frame.next], rax
+			mov rdi, r14
+			mov rsi, rcx
+			mov rdx, r13
+			call pe.parse_mapping
+			test eax, eax
+			jz .next
+			cmp r12, qword [r13 + TrackMap.start]
+			jb .next
+			cmp r12, qword [r13 + TrackMap.limit]
+			jae .next
+			mov eax, 1
+			jmp .out
+		.next:
+			mov r14, qword [rsp + frame.next]
+			jmp .line
+		.none:
+			xor eax, eax
+		.out:
+		end
+		ret
+
+	_text_append:
+		frame save rbx, r12, r13, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			lea rdi, [rbx + TrackSession.callers_text]
+			cmp qword [rdi + bb.ByteBuf.data], 0
+			jne .have
+			mov esi, TRACK_INITIAL_BYTES
+			call bb.init_mmap
+			test rax, rax
+			jz .fail
+		.have:
+			lea rdi, [rbx + TrackSession.callers_text]
+			mov rsi, r12
+			mov rdx, r13
+			call bb.push_bytes_mmap
+			test rax, rax
+			jz .fail
+			mov eax, 1
+			jmp .out
+		.fail:
+			xor eax, eax
+		.out:
+		end
+		ret
+
+		// Cache module basename and module-relative offset for a caller while the
+		// target is still mapped. The report remains meaningful after exit.
+	_identity:
+		frame save rbx, r12, r13, r14, r15, locals(map: TrackMap, old: u64), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov qword [r13 + TrackIdentity.module_off], 0
+			mov qword [r13 + TrackIdentity.module_len], 0
+			mov qword [r13 + TrackIdentity.module_delta], 0
+			mov rdi, rbx
+			call _load_maps
+			test rax, rax
+			jz .fail
+			mov rdi, rbx
+			mov rsi, r12
+			lea rdx, [rsp + frame.map]
+			call _scan_maps
+			test rax, rax
+			jnz .found
+			mov rdi, rbx
+			call _release_maps
+			mov rdi, rbx
+			call _load_maps
+			test rax, rax
+			jz .fail
+			mov rdi, rbx
+			mov rsi, r12
+			lea rdx, [rsp + frame.map]
+			call _scan_maps
+			test rax, rax
+			jz .fail
+		.found:
+			mov r14, r12
+			sub r14, qword [rsp + frame.map + TrackMap.start]
+			add r14, qword [rsp + frame.map + TrackMap.offset]
+			mov rax, qword [rsp + frame.map + TrackMap.length]
+			test rax, rax
+			jz .anon
+			mov rdx, qword [rsp + frame.map + TrackMap.path]
+			mov rcx, rax
+		.base_lp:
+			test rcx, rcx
+			jz .base_done
+			cmp byte [rdx + rcx - 1], '/'
+			je .base_found
+			dec rcx
+			jmp .base_lp
+		.base_found:
+			add rdx, rcx
+			sub rax, rcx
+		.base_done:
+			mov r12, rdx
+			mov r15, rax
+			jmp .append
+		.anon:
+			lea r12, [s_anon]
+			mov r15d, 11
+		.append:
+			mov rax, qword [rbx + TrackSession.callers_text + bb.ByteBuf.len]
+			mov qword [rsp + frame.old], rax
+			mov rdi, rbx
+			mov rsi, r12
+			mov rdx, r15
+			call _text_append
+			test rax, rax
+			jz .append_fail
+			mov rax, qword [rsp + frame.old]
+			mov qword [r13 + TrackIdentity.module_off], rax
+			mov qword [r13 + TrackIdentity.module_len], r15
+			mov qword [r13 + TrackIdentity.module_delta], r14
+			mov eax, 1
+			jmp .out
+		.append_fail:
+			inc qword [rbx + TrackSession.storage_errors]
+		.fail:
+			xor eax, eax
+		.out:
 		end
 		ret
 
@@ -616,6 +949,18 @@ if_arch x86_64
 		call _span_cstr
 		test rax, rax
 		jnz .commit
+		mov rdi, rbx
+		mov rsi, r12
+		lea rdx, [s_realloc]
+		call _span_cstr
+		test rax, rax
+		jnz .realloc
+		mov rdi, rbx
+		mov rsi, r12
+		lea rdx, [s_calloc]
+		call _span_cstr
+		test rax, rax
+		jnz .calloc
 		xor eax, eax
 		jmp .out
 	.alloc: mov eax, EndpointKind.ALLOC
@@ -625,6 +970,10 @@ if_arch x86_64
 	.reserve: mov eax, EndpointKind.RESERVE
 	jmp .out
 	.commit: mov eax, EndpointKind.COMMIT
+	jmp .out
+	.realloc: mov eax, EndpointKind.REALLOC
+	jmp .out
+	.calloc: mov eax, EndpointKind.CALLOC
 	.out:
 		pop r12
 		pop rbx
@@ -681,10 +1030,11 @@ if_arch x86_64
 		ret
 
 	_caller_add:
-		frame save rbx, r12, r13, locals(rec: TrackCaller), align 16
+		frame save rbx, r12, r13, r14, r15, locals(rec: TrackCaller), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov r13, rdx
+			mov r14, rcx
 			lea rdi, [rbx + TrackSession.caller_index]
 			lea rsi, [rbx + TrackSession.caller_index_data]
 			call _index_init
@@ -697,23 +1047,26 @@ if_arch x86_64
 			jz .new
 			mov rcx, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
 			add rcx, rax
-			mov rax, qword [rcx + TrackCaller.bytes]
-			add rax, r13
-			jc .fail
-			mov qword [rcx + TrackCaller.bytes], rax
+			add qword [rcx + TrackCaller.bytes_lo], r13
+			adc qword [rcx + TrackCaller.bytes_hi], r14
 			inc qword [rcx + TrackCaller.count]
 			mov eax, 1
 			jmp .out
 		.new:
-			mov qword [rsp + TrackCaller.address], r12
-			mov qword [rsp + TrackCaller.count], 1
-			mov qword [rsp + TrackCaller.bytes], r13
+			mov qword [rsp + frame.rec + TrackCaller.address], r12
+			mov qword [rsp + frame.rec + TrackCaller.count], 1
+			mov qword [rsp + frame.rec + TrackCaller.bytes_lo], r13
+			mov qword [rsp + frame.rec + TrackCaller.bytes_hi], r14
+			mov qword [rsp + frame.rec + TrackCaller.module_off], 0
+			mov qword [rsp + frame.rec + TrackCaller.module_len], 0
+			mov qword [rsp + frame.rec + TrackCaller.module_delta], 0
 			lea rdi, [rbx + TrackSession.callers]
-			mov rsi, rsp
+			lea rsi, [rsp + frame.rec]
 			mov edx, TrackCaller.SIZE
 			call _array_push
 			test rdx, rdx
 			jz .fail
+			mov r15, rax
 			sub rax, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
 			lea rdi, [rbx + TrackSession.caller_index]
 			lea rsi, [rbx + TrackSession.caller_index_data]
@@ -721,32 +1074,39 @@ if_arch x86_64
 			mov rcx, rax
 			call _index_put
 			test rax, rax
-			jnz .ok
+			jnz .ident
 			sub qword [rbx + TrackSession.callers + bb.ByteBuf.len], TrackCaller.SIZE
+			jmp .fail
+		.ident:
+			mov rdi, rbx
+			mov rsi, r12
+			lea rdx, [r15 + TrackCaller.module_off]
+			call _identity
+			mov eax, 1
+			jmp .out
 		.fail:
 			xor eax, eax
-			jmp .out
-		.ok:
-			mov eax, 1
 		.out:
 		end
 		ret
 
 	_caller_remove:
-		frame save rbx, r12, r13, locals(off: u64), align 16
+		frame save rbx, r12, r13, r14, locals(off: u64), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov r13, rdx
+			mov r14, rcx
 			lea rdi, [rbx + TrackSession.caller_index]
 			mov rsi, r12
 			call hm.get
 			test rdx, rdx
 			jz .none
-			mov qword [rsp], rax
+			mov qword [rsp + frame.off], rax
 			mov rcx, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
 			add rcx, rax
 			dec qword [rcx + TrackCaller.count]
-			sub qword [rcx + TrackCaller.bytes], r13
+			sub qword [rcx + TrackCaller.bytes_lo], r13
+			sbb qword [rcx + TrackCaller.bytes_hi], r14
 			cmp qword [rcx + TrackCaller.count], 0
 			jne .ok
 			lea rdi, [rbx + TrackSession.caller_index]
@@ -755,7 +1115,7 @@ if_arch x86_64
 			mov rax, qword [rbx + TrackSession.callers + bb.ByteBuf.len]
 			sub rax, TrackCaller.SIZE
 			mov rdi, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
-			add rdi, qword [rsp]
+			add rdi, qword [rsp + frame.off]
 			mov rsi, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
 			add rsi, rax
 			mov edx, TrackCaller.SIZE
@@ -763,7 +1123,7 @@ if_arch x86_64
 			mov rax, qword [rbx + TrackSession.callers + bb.ByteBuf.len]
 			sub rax, TrackCaller.SIZE
 			mov qword [rbx + TrackSession.callers + bb.ByteBuf.len], rax
-			mov rcx, qword [rsp]
+			mov rcx, qword [rsp + frame.off]
 			cmp rcx, rax
 			je .ok
 			mov rdi, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
@@ -785,13 +1145,15 @@ if_arch x86_64
 	remember_live:
 		frame save rbx, locals(rec: TrackLive), align 16
 			mov rbx, rdi
-			mov qword [rsp + TrackLive.address], rsi
-			mov qword [rsp + TrackLive.size], rdx
-			mov qword [rsp + TrackLive.caller], rcx
-			// A wrapper may return the same pointer as a nested allocator.
+			mov qword [rsp + frame.rec + TrackLive.address], rsi
+			mov qword [rsp + frame.rec + TrackLive.size_lo], rdx
+			mov qword [rsp + frame.rec + TrackLive.size_hi], rcx
+			mov qword [rsp + frame.rec + TrackLive.caller], r8
+			mov rdi, rbx
+			mov rsi, qword [rsp + frame.rec + TrackLive.address]
 			call forget_live
 			lea rdi, [rbx + TrackSession.live]
-			mov rsi, rsp
+			lea rsi, [rsp + frame.rec]
 			mov edx, TrackLive.SIZE
 			call _array_push
 			test rdx, rdx
@@ -805,7 +1167,7 @@ if_arch x86_64
 			sub rax, qword [rbx + TrackSession.live + bb.ByteBuf.data]
 			lea rdi, [rbx + TrackSession.live_index]
 			lea rsi, [rbx + TrackSession.live_index_data]
-			mov rdx, qword [rsp + TrackLive.address]
+			mov rdx, qword [rsp + frame.rec + TrackLive.address]
 			mov rcx, rax
 			call _index_put
 			test rax, rax
@@ -814,14 +1176,15 @@ if_arch x86_64
 			jmp .storage_fail
 		.caller:
 			mov rdi, rbx
-			mov rsi, qword [rsp + TrackLive.caller]
-			mov rdx, qword [rsp + TrackLive.size]
+			mov rsi, qword [rsp + frame.rec + TrackLive.caller]
+			mov rdx, qword [rsp + frame.rec + TrackLive.size_lo]
+			mov rcx, qword [rsp + frame.rec + TrackLive.size_hi]
 			call _caller_add
 			test rax, rax
 			jnz .ok
 			sub qword [rbx + TrackSession.live + bb.ByteBuf.len], TrackLive.SIZE
 			lea rdi, [rbx + TrackSession.live_index]
-			mov rsi, qword [rsp + TrackLive.address]
+			mov rsi, qword [rsp + frame.rec + TrackLive.address]
 			call hm.remove
 		.storage_fail:
 			inc qword [rbx + TrackSession.storage_errors]
@@ -837,26 +1200,26 @@ if_arch x86_64
 		ret
 
 	forget_live:
-		frame save rbx, r12, r13, locals(off: u64, address: u64), align 16
+		frame save rbx, r12, r13, r14, locals(off: u64, address: u64), align 16
 			mov rbx, rdi
-			mov r12, rsi
 			call find_live
 			test rax, rax
 			jz .none
 			mov rdi, rax
 			mov r8, qword [rdi + TrackLive.address]
-			mov qword [rsp + 8], r8
+			mov qword [rsp + frame.address], r8
 			mov r12, qword [rdi + TrackLive.caller]
-			mov r13, qword [rdi + TrackLive.size]
+			mov r13, qword [rdi + TrackLive.size_lo]
+			mov r14, qword [rdi + TrackLive.size_hi]
 			sub rax, qword [rbx + TrackSession.live + bb.ByteBuf.data]
-			mov qword [rsp], rax
+			mov qword [rsp + frame.off], rax
 			lea rdi, [rbx + TrackSession.live_index]
-			mov rsi, qword [rsp + 8]
+			mov rsi, qword [rsp + frame.address]
 			call hm.remove
 			mov rax, qword [rbx + TrackSession.live + bb.ByteBuf.len]
 			sub rax, TrackLive.SIZE
 			mov rdi, qword [rbx + TrackSession.live + bb.ByteBuf.data]
-			add rdi, qword [rsp]
+			add rdi, qword [rsp + frame.off]
 			mov rsi, qword [rbx + TrackSession.live + bb.ByteBuf.data]
 			add rsi, rax
 			mov edx, TrackLive.SIZE
@@ -864,7 +1227,7 @@ if_arch x86_64
 			mov rax, qword [rbx + TrackSession.live + bb.ByteBuf.len]
 			sub rax, TrackLive.SIZE
 			mov qword [rbx + TrackSession.live + bb.ByteBuf.len], rax
-			mov rcx, qword [rsp]
+			mov rcx, qword [rsp + frame.off]
 			cmp rcx, rax
 			je .caller_update
 			mov rdi, qword [rbx + TrackSession.live + bb.ByteBuf.data]
@@ -877,6 +1240,7 @@ if_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r13
+			mov rcx, r14
 			call _caller_remove
 			dec qword [rbx + TrackSession.live_count]
 			mov eax, 1
@@ -1132,6 +1496,7 @@ if_arch x86_64
 			call hm.clear
 			mov qword [rbx + TrackSession.live + bb.ByteBuf.len], 0
 			mov qword [rbx + TrackSession.callers + bb.ByteBuf.len], 0
+			mov qword [rbx + TrackSession.callers_text + bb.ByteBuf.len], 0
 			mov qword [rbx + TrackSession.live_count], 0
 			mov qword [rbx + TrackSession.failures], 0
 			mov qword [rbx + TrackSession.dropped], 0
@@ -1230,22 +1595,15 @@ if_arch x86_64
 		pop rbx
 		ret
 
-		// capture_entry(session=rdi, tid=rsi, argument=rdx, endpoint=rcx, caller=r8)
+		// capture_entry(session=rdi, call=rsi) -> rax=record pointer or 0
 	capture_entry:
-		frame save rbx, locals(rec: TrackCall), align 16
+		frame save rbx, r12, align 16
 			mov rbx, rdi
+			mov r12, rsi
 			cmp dword [rbx + TrackSession.active], 0
 			je .skip
-			mov qword [rsp + TrackCall.caller], r8
-			mov qword [rsp + TrackCall.argument], rdx
-			mov qword [rsp + TrackCall.entry_sp], 0
-			mov eax, dword [rcx + TrackEndpoint.kind]
-			mov dword [rsp + TrackCall.kind], eax
-			mov dword [rsp + TrackCall.tid], esi
-			mov dword [rsp + TrackCall.bp_id], 0
-			mov dword [rsp + TrackCall.result_rule], TRACK_RESULT_ZERO
 			lea rdi, [rbx + TrackSession.calls]
-			mov rsi, rsp
+			mov rsi, r12
 			mov edx, TrackCall.SIZE
 			call _array_push
 			test rdx, rdx
@@ -1305,187 +1663,240 @@ if_arch x86_64
 		ret
 
 	session_end:
-		mov dword [rdi + TrackSession.active], 0
-		mov qword [rdi + TrackSession.calls + bb.ByteBuf.len], 0
-		mov qword [rdi + TrackSession.pending_count], 0
+		frame save rbx, align 16
+			mov rbx, rdi
+			mov dword [rbx + TrackSession.active], 0
+			mov qword [rbx + TrackSession.calls + bb.ByteBuf.len], 0
+			mov qword [rbx + TrackSession.pending_count], 0
+			mov rdi, rbx
+			call _release_maps
+		end
 		ret
 
 		// Called only for owned stops with peers already stopped.
 	on_stop:
-		push rbx
-		push r12
-		push r13
-		push r14
-		push r15
-		sub rsp, 16
-		cmp dword [rdi + TrackSession.active], 0
-		je .none
-		mov r12, rdi
-		mov r13, rsi
-		mov r14, rdx
-		mov r15, rcx
-		cmp dword [r12 + TrackSession.reap_returns], 0
-		je .classify
-		mov rsi, r15
-		call disarm
-		test eax, eax
-		jnz .classify
-		mov eax, kapi.PROFILE_STOP
-		jmp .out
-	.classify:
-		mov rdi, r12
-		mov rsi, qword [r15 + kapi.BpEntry.addr]
-		call find_endpoint
-		test rax, rax
-		jnz .entry
-	.owned_return:
-		mov rdi, r12
-		mov esi, dword [r13 + kapi.TargetCtx.pid]
-		mov rdx, r14
-		call on_return
-		mov dword [rsp + 8], eax
-		mov rdi, r12
-		mov esi, dword [r15 + kapi.BpEntry.id]
-		call pending_return
-		test rax, rax
-		jnz .have_pending
-		mov byte [r15 + kapi.BpEntry.one_shot], 1
-	.have_pending:
-		mov eax, dword [rsp + 8]
-		jmp .out
-	.entry:
-		mov rbx, rax
-		mov esi, dword [r13 + kapi.TargetCtx.pid]
-		mov rdi, rsi
-		mov rsi, qword [r14 + pt.UserRegsX64.rsp]
-		mov edx, 8
-		cmp dword [r13 + kapi.TargetCtx.compat32], 0
-		je .read_ret
-		mov edx, 4
-	.read_ret:
-		call read_return
-		test rdx, rdx
-		jz .drop_ret
-		mov qword [rsp], rax
-		mov edi, dword [r13 + kapi.TargetCtx.pid]
-		mov rsi, r14
-		mov edx, dword [rbx + TrackEndpoint.arg_index]
-		mov ecx, dword [r13 + kapi.TargetCtx.compat32]
-		call argument
-		test rdx, rdx
-		jz .drop_arg
-		mov r8, qword [rsp]
-		mov rdx, rax
-		mov rdi, r12
-		mov esi, dword [r13 + kapi.TargetCtx.pid]
-		mov rcx, rbx
-		cmp dword [rbx + TrackEndpoint.kind], EndpointKind.FREE
-		jne .capture
-		mov rsi, rdx
-		call forget_live
-		jmp .resume
-	.capture:
-		call capture_entry
-		test rax, rax
-		jz .resume
-		mov qword [rsp + 8], rax
-		mov rcx, qword [r14 + pt.UserRegsX64.rsp]
-		add rcx, 8
-		cmp dword [r13 + kapi.TargetCtx.compat32], 0
-		je .store_return_sp
-		sub rcx, 4
-	.store_return_sp:
-		mov qword [rax + TrackCall.entry_sp], rcx
-		// A tail call into another configured endpoint has no second
-		// return. Retain the outer request, including its size and policy.
-		mov rdi, qword [r12 + TrackSession.calls + bb.ByteBuf.data]
-		mov esi, dword [r13 + kapi.TargetCtx.pid]
-		mov rdx, qword [rsp]
-	.same_frame:
-		cmp rdi, rax
-		jae .distinct
-		cmp dword [rdi + TrackCall.tid], esi
-		jne .next_frame
-		cmp qword [rdi + TrackCall.entry_sp], rcx
-		jne .next_frame
-		cmp qword [rdi + TrackCall.caller], rdx
-		jne .next_frame
-		sub qword [r12 + TrackSession.calls + bb.ByteBuf.len], TrackCall.SIZE
-		dec qword [r12 + TrackSession.pending_count]
-		jmp .resume
-	.next_frame:
-		add rdi, TrackCall.SIZE
-		jmp .same_frame
-	.distinct:
-		mov ecx, dword [rbx + TrackEndpoint.result_rule]
-		mov dword [rax + TrackCall.result_rule], ecx
-		mov rdi, r13
-		mov rsi, qword [rsp]
-		call bpt.add_sw
-		test rdx, rdx
-		jnz .new_return
-		mov rdi, r13
-		mov rsi, qword [rsp]
-		call bpt.find_sw_by_addr
-		test rax, rax
-		jz .reject_return
-		cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
-		jne .reject_return
-		mov rdi, r12
-		mov rsi, qword [rsp]
-		call find_endpoint
-		test rax, rax
-		jnz .reject_return
-		mov rdi, r13
-		mov rsi, qword [rsp]
-		call bpt.find_sw_by_addr
-		jmp .return_entry
-	.new_return:
-		mov rdi, r13
-		mov esi, eax
-		call bpt.find_by_id
-	.return_entry:
-		test rax, rax
-		jz .reject_return
-		mov byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
-		mov edx, dword [rax + kapi.BpEntry.id]
-		mov rcx, qword [rsp + 8]
-		mov dword [rcx + TrackCall.bp_id], edx
-		jmp .resume
-	.reject_return:
-		sub qword [r12 + TrackSession.calls + bb.ByteBuf.len], TrackCall.SIZE
-		dec qword [r12 + TrackSession.pending_count]
-		inc qword [r12 + TrackSession.dropped]
-	.resume:
-		mov eax, TRACK_EVENT_RESUME
-		jmp .out
-	.drop_ret:
-		lea rdi, [s_drop_ret]
-		call io.write_cstr
-		jmp .drop
-	.drop_arg:
-		lea rdi, [s_drop_arg]
-		call io.write_cstr
-	.drop:
-		inc qword [r12 + TrackSession.dropped]
-		mov eax, TRACK_EVENT_RESUME
-		jmp .out
-	.none:
-		xor eax, eax
-	.out:
-		add rsp, 16
-		pop r15
-		pop r14
-		pop r13
-		pop r12
-		pop rbx
+		frame save rbx, r12, r13, r14, r15, locals(call: TrackCall, event: u64, rec: u64), align 16
+			cmp dword [rdi + TrackSession.active], 0
+			je .none
+			mov r12, rdi
+			mov r13, rsi
+			mov r14, rdx
+			mov r15, rcx
+			cmp dword [r12 + TrackSession.reap_returns], 0
+			je .classify
+			mov rdi, r12
+			mov rsi, r15
+			call disarm
+			test eax, eax
+			jnz .classify
+			mov eax, kapi.PROFILE_STOP
+			jmp .out
+		.classify:
+			mov rdi, r12
+			mov rsi, qword [r15 + kapi.BpEntry.addr]
+			call find_endpoint
+			test rax, rax
+			jnz .entry
+		.owned_return:
+			mov rdi, r12
+			mov esi, dword [r13 + kapi.TargetCtx.pid]
+			mov rdx, r14
+			call on_return
+			mov qword [rsp + frame.event], rax
+			mov rdi, r12
+			mov esi, dword [r15 + kapi.BpEntry.id]
+			call pending_return
+			test rax, rax
+			jnz .have_pending
+			mov byte [r15 + kapi.BpEntry.one_shot], 1
+		.have_pending:
+			mov rax, qword [rsp + frame.event]
+			jmp .out
+		.entry:
+			mov rbx, rax
+			mov edi, dword [r13 + kapi.TargetCtx.pid]
+			mov rsi, qword [r14 + pt.UserRegsX64.rsp]
+			mov edx, 8
+			cmp dword [r13 + kapi.TargetCtx.compat32], 0
+			je .read_ret
+			mov edx, 4
+		.read_ret:
+			call read_return
+			test rdx, rdx
+			jz .drop_ret
+			mov qword [rsp + frame.call + TrackCall.caller], rax
+			mov edi, dword [r13 + kapi.TargetCtx.pid]
+			mov rsi, r14
+			mov edx, dword [rbx + TrackEndpoint.arg_index]
+			mov ecx, dword [r13 + kapi.TargetCtx.compat32]
+			call argument
+			test rdx, rdx
+			jz .drop_arg
+			mov qword [rsp + frame.call + TrackCall.argument], rax
+			mov qword [rsp + frame.call + TrackCall.extra], 0
+			mov dword [rsp + frame.call + TrackCall.flags], 0
+			cmp dword [rbx + TrackEndpoint.kind], EndpointKind.FREE
+			jne .sized
+			mov rdi, r12
+			mov rsi, rax
+			call forget_live
+			jmp .resume
+		.sized:
+			mov eax, dword [rbx + TrackEndpoint.kind]
+			cmp eax, EndpointKind.REALLOC
+			je .second_arg
+			cmp eax, EndpointKind.CALLOC
+			je .second_arg
+			jmp .check_min
+		.second_arg:
+			mov edi, dword [r13 + kapi.TargetCtx.pid]
+			mov rsi, r14
+			mov edx, dword [rbx + TrackEndpoint.arg_index]
+			inc edx
+			mov ecx, dword [r13 + kapi.TargetCtx.compat32]
+			call argument
+			test rdx, rdx
+			jz .drop_arg
+			cmp dword [rbx + TrackEndpoint.kind], EndpointKind.CALLOC
+			je .calloc_mul
+			mov rcx, qword [rsp + frame.call + TrackCall.argument]
+			mov qword [rsp + frame.call + TrackCall.extra], rcx
+			mov qword [rsp + frame.call + TrackCall.argument], rax
+			jmp .check_min
+		.calloc_mul:
+			mul qword [rsp + frame.call + TrackCall.argument]
+			mov qword [rsp + frame.call + TrackCall.argument], rax
+			mov qword [rsp + frame.call + TrackCall.extra], rdx
+		.check_min:
+			mov eax, dword [rbx + TrackEndpoint.kind]
+			cmp eax, EndpointKind.COMMIT
+			je .prepare_capture
+			xor ecx, ecx
+			cmp eax, EndpointKind.CALLOC
+			jne .have_size_hi
+			mov rcx, qword [rsp + frame.call + TrackCall.extra]
+		.have_size_hi:
+			mov rdx, qword [r12 + TrackSession.min_bytes]
+			test rcx, rcx
+			jnz .prepare_capture
+			cmp qword [rsp + frame.call + TrackCall.argument], rdx
+			jae .prepare_capture
+			cmp eax, EndpointKind.REALLOC
+			jne .resume
+			mov rsi, qword [rsp + frame.call + TrackCall.extra]
+			test rsi, rsi
+			jz .resume
+			mov rdi, r12
+			call find_live
+			test rax, rax
+			jz .resume
+			mov dword [rsp + frame.call + TrackCall.flags], TRACK_CALL_BELOW_MIN
+		.prepare_capture:
+			mov qword [rsp + frame.call + TrackCall.entry_sp], 0
+			mov eax, dword [rbx + TrackEndpoint.kind]
+			mov dword [rsp + frame.call + TrackCall.kind], eax
+			mov eax, dword [r13 + kapi.TargetCtx.pid]
+			mov dword [rsp + frame.call + TrackCall.tid], eax
+			mov dword [rsp + frame.call + TrackCall.bp_id], 0
+			mov eax, dword [rbx + TrackEndpoint.result_rule]
+			mov dword [rsp + frame.call + TrackCall.result_rule], eax
+			mov rdi, r12
+			lea rsi, [rsp + frame.call]
+			call capture_entry
+			test rax, rax
+			jz .resume
+			mov qword [rsp + frame.rec], rax
+			mov rcx, qword [r14 + pt.UserRegsX64.rsp]
+			add rcx, 8
+			cmp dword [r13 + kapi.TargetCtx.compat32], 0
+			je .store_return_sp
+			sub rcx, 4
+		.store_return_sp:
+			mov qword [rax + TrackCall.entry_sp], rcx
+			// A tail call into another configured endpoint has no second
+			// return. Retain the outer request, including its size and policy.
+			mov rdi, qword [r12 + TrackSession.calls + bb.ByteBuf.data]
+			mov esi, dword [r13 + kapi.TargetCtx.pid]
+			mov rdx, qword [rsp + frame.call + TrackCall.caller]
+			mov rax, qword [rsp + frame.rec]
+		.same_frame:
+			cmp rdi, rax
+			jae .distinct
+			cmp dword [rdi + TrackCall.tid], esi
+			jne .next_frame
+			cmp qword [rdi + TrackCall.entry_sp], rcx
+			jne .next_frame
+			cmp qword [rdi + TrackCall.caller], rdx
+			jne .next_frame
+			sub qword [r12 + TrackSession.calls + bb.ByteBuf.len], TrackCall.SIZE
+			dec qword [r12 + TrackSession.pending_count]
+			jmp .resume
+		.next_frame:
+			add rdi, TrackCall.SIZE
+			jmp .same_frame
+		.distinct:
+			mov rdi, r13
+			mov rsi, qword [rsp + frame.call + TrackCall.caller]
+			call bpt.add_sw
+			test rdx, rdx
+			jnz .new_return
+			mov rdi, r13
+			mov rsi, qword [rsp + frame.call + TrackCall.caller]
+			call bpt.find_sw_by_addr
+			test rax, rax
+			jz .reject_return
+			cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+			jne .reject_return
+			mov rdi, r12
+			mov rsi, qword [rsp + frame.call + TrackCall.caller]
+			call find_endpoint
+			test rax, rax
+			jnz .reject_return
+			mov rdi, r13
+			mov rsi, qword [rsp + frame.call + TrackCall.caller]
+			call bpt.find_sw_by_addr
+			jmp .return_entry
+		.new_return:
+			mov rdi, r13
+			mov esi, eax
+			call bpt.find_by_id
+		.return_entry:
+			test rax, rax
+			jz .reject_return
+			mov byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+			mov edx, dword [rax + kapi.BpEntry.id]
+			mov rcx, qword [rsp + frame.rec]
+			mov dword [rcx + TrackCall.bp_id], edx
+			jmp .resume
+		.reject_return:
+			sub qword [r12 + TrackSession.calls + bb.ByteBuf.len], TrackCall.SIZE
+			dec qword [r12 + TrackSession.pending_count]
+			inc qword [r12 + TrackSession.dropped]
+		.resume:
+			mov eax, TRACK_EVENT_RESUME
+			jmp .out
+		.drop_ret:
+			lea rdi, [s_drop_ret]
+			call io.write_cstr
+			jmp .drop
+		.drop_arg:
+			lea rdi, [s_drop_arg]
+			call io.write_cstr
+		.drop:
+			inc qword [r12 + TrackSession.dropped]
+			mov eax, TRACK_EVENT_RESUME
+			jmp .out
+		.none:
+			xor eax, eax
+		.out:
+		end
 		ret
 
 		// on_return(session=rdi, tid=rsi, regs=rdx) -> event
 		// The integration invokes this after the debugger identifies a return-address
 		// breakpoint. Match the most recent call with the same TID, return PC and stack pointer.
 	on_return:
-		frame save rbx, r12, r13, r14, r15, locals(off: u64, event: u64), align 16
+		frame save rbx, r12, r13, r14, r15, locals(off: u64, event: u64, ident: TrackIdentity, caller: u64, argument: u64, extra: u64, flags: u64, kind: u32), align 16
 			cmp dword [rdi + TrackSession.active], 0
 			je .none
 			mov rbx, rdi
@@ -1506,24 +1917,47 @@ if_arch x86_64
 			mov rdx, qword [r13 + pt.UserRegsX64.rsp]
 			cmp rax, rdx
 			jne .scan
+			mov rax, qword [r14 + r15 + TrackCall.caller]
+			mov qword [rsp + frame.caller], rax
+			mov rax, qword [r14 + r15 + TrackCall.argument]
+			mov qword [rsp + frame.argument], rax
+			mov rax, qword [r14 + r15 + TrackCall.extra]
+			mov qword [rsp + frame.extra], rax
+			mov eax, dword [r14 + r15 + TrackCall.flags]
+			mov qword [rsp + frame.flags], rax
+			mov eax, dword [r14 + r15 + TrackCall.kind]
+			mov dword [rsp + frame.kind], eax
 			mov rdi, qword [r13 + pt.UserRegsX64.rax]
 			mov esi, dword [r14 + r15 + TrackCall.result_rule]
 			call _failure_result
 			test eax, eax
 			jz .success
 		.failure:
+			test qword [rsp + frame.flags], TRACK_CALL_BELOW_MIN
+			jnz .success_done
 			inc qword [rbx + TrackSession.failures]
 			lea rdi, [s_failure]
 			call io.write_cstr
-			mov rdi, qword [r14 + r15 + TrackCall.caller]
+			mov rdi, qword [rsp + frame.caller]
 			call io.write_hex64
+			mov rdi, rbx
+			mov rsi, qword [rsp + frame.caller]
+			lea rdx, [rsp + frame.ident]
+			call _identity
+			mov rdi, rbx
+			lea rsi, [rsp + frame.ident]
+			call _print_identity
+			lea rdi, [s_bytes]
+			call io.write_cstr
+			lea rdi, [r14 + r15]
+			call _print_call_bytes
 			call io.write_nl
 			mov eax, TRACK_EVENT_RESUME
 			cmp dword [rbx + TrackSession.failure_policy], TRACK_FAIL_STOP
-			jne .failure_done
+			jne .failure_event
 			mov eax, kapi.PROFILE_STOP
-		.failure_done:
-			mov qword [rsp + 8], rax
+		.failure_event:
+			mov qword [rsp + frame.event], rax
 			mov rax, qword [rbx + TrackSession.backtrace_cb]
 			test rax, rax
 			jz .no_backtrace
@@ -1541,15 +1975,41 @@ if_arch x86_64
 			call io.write_cstr
 			jmp .remove
 		.success:
-			cmp dword [r14 + r15 + TrackCall.kind], EndpointKind.COMMIT
+			mov eax, dword [rsp + frame.kind]
+			cmp eax, EndpointKind.COMMIT
 			je .success_done
+			cmp eax, EndpointKind.REALLOC
+			je .success_realloc
 			mov rdi, rbx
 			mov rsi, qword [r13 + pt.UserRegsX64.rax]
-			mov rdx, qword [r14 + r15 + TrackCall.argument]
-			mov rcx, qword [r14 + r15 + TrackCall.caller]
+			mov rdx, qword [rsp + frame.argument]
+			xor ecx, ecx
+			cmp eax, EndpointKind.CALLOC
+			jne .remember
+			mov rcx, qword [rsp + frame.extra]
+		.remember:
+			mov r8, qword [rsp + frame.caller]
+			call remember_live
+			jmp .success_done
+		.success_realloc:
+			mov rsi, qword [rsp + frame.extra]
+			test rsi, rsi
+			jz .realloc_remember
+			mov rdi, rbx
+			call forget_live
+		.realloc_remember:
+			test qword [rsp + frame.flags], TRACK_CALL_BELOW_MIN
+			jnz .success_done
+			mov rsi, qword [r13 + pt.UserRegsX64.rax]
+			test rsi, rsi
+			jz .success_done
+			mov rdi, rbx
+			mov rdx, qword [rsp + frame.argument]
+			xor ecx, ecx
+			mov r8, qword [rsp + frame.caller]
 			call remember_live
 		.success_done:
-			mov qword [rsp + 8], TRACK_EVENT_RESUME
+			mov qword [rsp + frame.event], TRACK_EVENT_RESUME
 		.remove:
 			mov rdx, qword [rbx + TrackSession.calls + bb.ByteBuf.len]
 			sub rdx, TrackCall.SIZE
@@ -1562,7 +2022,7 @@ if_arch x86_64
 			sub rax, TrackCall.SIZE
 			mov qword [rbx + TrackSession.calls + bb.ByteBuf.len], rax
 			dec qword [rbx + TrackSession.pending_count]
-			mov rax, qword [rsp + 8]
+			mov rax, qword [rsp + frame.event]
 			jmp .out
 		.none:
 			xor eax, eax
@@ -1570,8 +2030,192 @@ if_arch x86_64
 		end
 		ret
 
+	_print_u128:
+		test rsi, rsi
+		jnz .wide
+		jmp io.write_dec64
+	.wide:
+		frame save rbx, r12, r13, locals(buf: u8[64]), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13d, 64
+		.lp:
+			mov rax, r12
+			xor edx, edx
+			mov ecx, 10
+			div rcx
+			mov r12, rax
+			mov rax, rbx
+			div rcx
+			mov rbx, rax
+			add dl, '0'
+			dec r13
+			mov byte [rsp + r13], dl
+			mov rax, r12
+			or rax, rbx
+			jnz .lp
+			lea rdi, [rsp + r13]
+			mov esi, 64
+			sub rsi, r13
+			call io.write_str
+		end
+		ret
+
+	_print_identity:
+		frame save rbx, r12, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov rax, qword [r12 + TrackIdentity.module_len]
+			test rax, rax
+			jz .done
+			lea rdi, [s_identity_open]
+			call io.write_cstr
+			mov rdi, qword [rbx + TrackSession.callers_text + bb.ByteBuf.data]
+			add rdi, qword [r12 + TrackIdentity.module_off]
+			mov rsi, qword [r12 + TrackIdentity.module_len]
+			call io.write_str
+			lea rdi, [s_plus]
+			call io.write_cstr
+			mov rdi, qword [r12 + TrackIdentity.module_delta]
+			call io.write_hex64
+			lea rdi, [s_identity_close]
+			call io.write_cstr
+		.done:
+		end
+		ret
+
+	_print_call_bytes:
+		frame save rbx, align 16
+			mov rbx, rdi
+			mov rdi, qword [rbx + TrackCall.argument]
+			xor esi, esi
+			cmp dword [rbx + TrackCall.kind], EndpointKind.CALLOC
+			jne .go
+			mov rsi, qword [rbx + TrackCall.extra]
+		.go:
+			call _print_u128
+		end
+		ret
+
+	_print_caller:
+		frame save rbx, r12, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			lea rdi, [s_caller]
+			call io.write_cstr
+			mov rdi, qword [r12 + TrackCaller.address]
+			call io.write_hex64
+			mov rdi, rbx
+			lea rsi, [r12 + TrackCaller.module_off]
+			call _print_identity
+			lea rdi, [s_count]
+			call io.write_cstr
+			mov rdi, qword [r12 + TrackCaller.count]
+			call io.write_dec64
+			lea rdi, [s_bytes]
+			call io.write_cstr
+			mov rdi, qword [r12 + TrackCaller.bytes_lo]
+			mov rsi, qword [r12 + TrackCaller.bytes_hi]
+			call _print_u128
+			call io.write_nl
+		end
+		ret
+
+	_caller_less:
+		mov rcx, qword [rdi + rsi + TrackCaller.bytes_hi]
+		cmp rcx, qword [rdi + rdx + TrackCaller.bytes_hi]
+		jb .yes
+		ja .no
+		mov rcx, qword [rdi + rsi + TrackCaller.bytes_lo]
+		cmp rcx, qword [rdi + rdx + TrackCaller.bytes_lo]
+		jb .yes
+		ja .no
+		mov rcx, qword [rdi + rsi + TrackCaller.address]
+		cmp rcx, qword [rdi + rdx + TrackCaller.address]
+		ja .yes
+	.no:
+		xor eax, eax
+		ret
+	.yes:
+		mov eax, 1
+		ret
+
+	_sift:
+		frame save rbx, r12, r13, r14, r15, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov r14, rcx
+		.lp:
+			lea r15, [r13 + r13 + 1]
+			cmp r15, r14
+			jae .done
+			lea rax, [r15 + 1]
+			cmp rax, r14
+			jae .have_child
+			mov rdi, rbx
+			mov rsi, qword [r12 + r15 * 8]
+			mov rdx, qword [r12 + rax * 8]
+			call _caller_less
+			test rax, rax
+			jz .have_child
+			inc r15
+		.have_child:
+			mov rdi, rbx
+			mov rsi, qword [r12 + r13 * 8]
+			mov rdx, qword [r12 + r15 * 8]
+			call _caller_less
+			test rax, rax
+			jz .done
+			mov rax, qword [r12 + r13 * 8]
+			mov rcx, qword [r12 + r15 * 8]
+			mov qword [r12 + r13 * 8], rcx
+			mov qword [r12 + r15 * 8], rax
+			mov r13, r15
+			jmp .lp
+		.done:
+		end
+		ret
+
+	_sort_indices:
+		frame save rbx, r12, r13, r14, align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov r14, r13
+			shr r14, 1
+		.build:
+			test r14, r14
+			jz .extract_setup
+			dec r14
+			mov rdi, rbx
+			mov rsi, r12
+			mov rdx, r14
+			mov rcx, r13
+			call _sift
+			jmp .build
+		.extract_setup:
+			mov r14, r13
+		.extract:
+			cmp r14, 1
+			jbe .done
+			dec r14
+			mov rax, qword [r12]
+			mov rcx, qword [r12 + r14 * 8]
+			mov qword [r12], rcx
+			mov qword [r12 + r14 * 8], rax
+			mov rdi, rbx
+			mov rsi, r12
+			xor edx, edx
+			mov rcx, r14
+			call _sift
+			jmp .extract
+		.done:
+		end
+		ret
+
 	report:
-		frame save rbx, r12, r13, align 16
+		frame save rbx, r12, r13, r14, r15, locals(sort: bb.ByteBuf, n: u64), align 16
 			mov rbx, rdi
 			cmp qword [rbx + TrackSession.live + bb.ByteBuf.len], 0
 			jne .have
@@ -1581,27 +2225,61 @@ if_arch x86_64
 		.have:
 			lea rdi, [s_header]
 			call io.write_cstr
+			mov rax, qword [rbx + TrackSession.callers + bb.ByteBuf.len]
+			xor edx, edx
+			mov ecx, TrackCaller.SIZE
+			div rcx
+			mov qword [rsp + frame.n], rax
+			test rax, rax
+			jz .summary
+			imul rsi, rax, 8
+			jo .fallback
+			lea rdi, [rsp + frame.sort]
+			call bb.init_mmap
+			test rax, rax
+			jz .fallback
+			mov r12, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
+			mov r13, qword [rsp + frame.sort + bb.ByteBuf.data]
+			xor r14d, r14d
+			xor r15d, r15d
+		.fill:
+			cmp r15, qword [rbx + TrackSession.callers + bb.ByteBuf.len]
+			jae .fill_done
+			mov qword [r13 + r14 * 8], r15
+			add r15, TrackCaller.SIZE
+			inc r14
+			jmp .fill
+		.fill_done:
+			mov rdi, r12
+			mov rsi, r13
+			mov rdx, qword [rsp + frame.n]
+			call _sort_indices
+			mov r14, qword [rsp + frame.n]
+		.print_sorted:
+			test r14, r14
+			jz .sorted_done
+			dec r14
+			mov rsi, qword [r13 + r14 * 8]
+			add rsi, r12
+			mov rdi, rbx
+			call _print_caller
+			jmp .print_sorted
+		.sorted_done:
+			lea rdi, [rsp + frame.sort]
+			call bb.destroy_mmap
+			jmp .summary
+		.fallback:
+			inc qword [rbx + TrackSession.storage_errors]
 			xor r12d, r12d
-		.print_lp:
+		.unsorted_lp:
 			cmp r12, qword [rbx + TrackSession.callers + bb.ByteBuf.len]
 			jae .summary
-			mov r13, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
-			add r13, r12
-			lea rdi, [s_caller]
-			call io.write_cstr
-			mov rdi, qword [r13 + TrackCaller.address]
-			call io.write_hex64
-			lea rdi, [s_count]
-			call io.write_cstr
-			mov rdi, qword [r13 + TrackCaller.count]
-			call io.write_dec64
-			lea rdi, [s_bytes]
-			call io.write_cstr
-			mov rdi, qword [r13 + TrackCaller.bytes]
-			call io.write_dec64
-			call io.write_nl
+			mov rsi, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
+			add rsi, r12
+			mov rdi, rbx
+			call _print_caller
 			add r12, TrackCaller.SIZE
-			jmp .print_lp
+			jmp .unsorted_lp
 		.summary:
 			lea rdi, [s_summary]
 			call io.write_cstr
@@ -1676,6 +2354,12 @@ if_arch x86_64
 			jnz .fail
 			mov rdi, r14
 			mov rsi, r15
+			lea rdx, [s_min]
+			call _span_cstr
+			test rax, rax
+			jnz .min_cmd
+			mov rdi, r14
+			mov rsi, r15
 			lea rdx, [s_add]
 			call _span_cstr
 			test rax, rax
@@ -1743,7 +2427,16 @@ if_arch x86_64
 			mov rcx, qword [rbx + TrackSession.ctx_ptr]
 			cmp dword [rcx + kapi.TargetCtx.compat32], 0
 			jne .store_arg
+			mov ecx, dword [rsp + TrackEndpoint.kind]
+			cmp ecx, EndpointKind.REALLOC
+			je .pair_arg
+			cmp ecx, EndpointKind.CALLOC
+			je .pair_arg
 			cmp eax, 5
+			ja .bad
+			jmp .store_arg
+		.pair_arg:
+			cmp eax, 4
 			ja .bad
 		.store_arg:
 			mov dword [rsp + TrackEndpoint.arg_index], eax
@@ -1862,6 +2555,33 @@ if_arch x86_64
 			call set_failure
 			test rax, rax
 			jz .bad
+			jmp .ok
+		.min_cmd:
+			cmp dword [rbx + TrackSession.active], 0
+			jne .active
+			mov rdi, r12
+			mov rsi, r13
+			call clip.next_tok
+			test rdx, rdx
+			jz .usage
+			mov r12, rcx
+			mov rdi, rax
+			mov rsi, rdx
+			call clip.parse_u64
+			test rdx, rdx
+			jz .bad
+			mov r14, rax
+			mov rdi, r12
+			mov rsi, r13
+			call clip.next_tok
+			test rdx, rdx
+			jnz .bad
+			mov qword [rbx + TrackSession.min_bytes], r14
+			lea rdi, [s_min_set]
+			call io.write_cstr
+			mov rdi, r14
+			call io.write_dec64
+			call io.write_nl
 			jmp .ok
 		.oom:
 			inc qword [rbx + TrackSession.storage_errors]

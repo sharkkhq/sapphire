@@ -198,4 +198,6 @@ link_flags='-fPIE -pie'
 for bits in 64 32; do run_log "$bits" "$(build_fixture "$bits")"; done
 bash "$ROOT/tests/defogger/test_alloc_track_attach.sh"
 bash "$ROOT/tests/defogger/test_alloc_track_scale.sh"
+bash "$ROOT/tests/defogger/test_alloc_track_features.sh"
+bash "$ROOT/tests/defogger/test_alloc_track_cost.sh"
 echo "PASS: allocation tracking live execution (x86-64, x86-32, stop/log, ownership, normal breakpoint)"
