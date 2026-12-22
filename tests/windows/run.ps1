@@ -9,7 +9,7 @@ try {
         # Never overwrite the preceding case's DLL while it is still mapped.
         $case = New-Item -ItemType Directory -Path ([guid]::NewGuid().ToString('N'))
         Copy-Item $dll (Join-Path $case.FullName 'api.dll')
-        Copy-Item .\load.exe $case.FullName
+        Copy-Item .\load.exe, .\imports.dll $case.FullName
         Push-Location $case.FullName
         try {
             .\load.exe
