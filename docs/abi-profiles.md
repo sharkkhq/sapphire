@@ -182,6 +182,8 @@ Selective export omits unreferenced regions, unreachable routines, and empty ("g
 
 **Strict C-ABI gate:** by default `sapphire export` rejects exported routines with non-C-ABI returns (for example `std/compress/corphish.asm::compress`, which returns two registers `abi.ret0`/`abi.ret1`). Pass `--allow-non-c-abi` when linking such routines from non-C callers.
 
+**Check the implementation before exporting.** `export` validates the declared interface. It does not run the contract checker on the routine body. An object can therefore be written even when the implementation corrupts a preserved register. Run `sapphire check --contracts --emit obj -t <target> <module.asm>` first and require a `PROVEN` result for each intended entry point. For a selective export, `--emit-asm` also lets you check the generated wrapper before linking. Use either an explicit `export` declaration with `build --emit obj` or a `module.asm::symbol` selection with `sapphire export`; declaring the same export both ways can produce duplicate symbols.
+
 ### 32-bit x86 C libraries
 
 Both i386 profiles default to `bits 32`. Save this module as `add32.asm`:
@@ -240,6 +242,8 @@ end
 `Sleep, stdcall 4` references `__imp__Sleep@4` and models four bytes of callee cleanup. `cdecl N` leaves cleanup to the caller. The declarations describe the imported function's ABI; the programmer supplies the pushes and any caller cleanup. Raw PE32 import tables are unsupported.
 
 **Linux PIC.** Use explicit `gotpc(base_label)` to form the GOT address from the saved PC, `got(symbol)` for an external object's GOT entry, `gotoff(local_label)` for local data, and `call plt(function)` with the GOT in `ebx` for external calls. Preserve the caller's `ebx`. The [PIC test](../tests/test_i386_reloc.sh) shows the complete sequence and links it with `-z text`. ELF32 uses `.rel.*` sections and places the addend in the relocated field.
+
+For a [contract-checked PIC example](../tests/fixtures/i386/pic.asm), keep `stack_args 0` on the public no-argument C function. **Omit `stack_args` on the private PC helper** and declare `outputs ebx`. Even `stack_args 0` selects the C preservation rules. A private helper may return the PC in `ebx`; the public caller saves and restores the incoming `ebx` around its use. Keep the helper unexported. A `call` to the next instruction followed by `pop ebx` currently fails the checker's ordinary call/return stack model.
 
 The i386 surface supports native assembly, C integer/pointer interfaces and explicit aggregate returns. Portable `do`/`frame`, Hydro code generation and SMT `--prove` still require 64-bit targets. Use `check --contracts` for stack and register checks; use `--emit obj` when checking explicit object declarations.
 
