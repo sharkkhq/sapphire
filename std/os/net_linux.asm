@@ -39,6 +39,23 @@ _SO_SNDBUF   = 7
 _SO_RCVBUF   = 8
 _SO_KEEPALIVE = 9
 
+_AF_INET6        = 10
+_SO_REUSEPORT    = 15
+_LISTEN_SHARE    = 1
+_EADDRINUSE      = 98
+_ERR_ADDR_IN_USE = 98
+
+struct SockAddrIn6
+	sin6_family:   u16
+	sin6_port:     u16
+	sin6_flowinfo: u32
+	sin6_addr:     u8[16]
+	sin6_scope_id: u32
+end
+assert SockAddrIn6.SIZE == 28
+assert SockAddrIn6.sin6_port == 2
+assert SockAddrIn6.sin6_addr == 8
+
 // ============================================================================
 // Unified Contracts (`sysv_x64`, `aapcs64`)
 // ============================================================================
@@ -48,7 +65,60 @@ contract tcp_listen
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
-	stack_max 112
+	stack_max 176
+	stack_net 0
+end
+
+// hydro: function tcp_listen_shared(ipv4_net: u32, port_host: u16, backlog: i32): i64
+contract tcp_listen_shared
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 176
+	stack_net 0
+end
+
+// hydro: function tcp_listen_ex(ipv4_net: u32, port_host: u16, backlog: i32, mode: u32): i64
+contract tcp_listen_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 176
+	stack_net 0
+end
+
+// hydro: function tcp_listen6(addr: *const u8, port_host: u16, backlog: i32): i64
+contract tcp_listen6
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+// hydro: function tcp_listen6_shared(addr: *const u8, port_host: u16, backlog: i32): i64
+contract tcp_listen6_shared
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+// hydro: function tcp_listen6_ex(addr: *const u8, port_host: u16, backlog: i32, mode: u32): i64
+contract tcp_listen6_ex
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 192
+	stack_net 0
+end
+
+contract _tcp_listen_bind
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 56
 	stack_net 0
 end
 
@@ -278,30 +348,26 @@ end
 
 region text, align=16
 
-// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog) -> ret0=fd or -errno
+// _tcp_listen_bind(fd=arg0, sa=arg1, sa_len=arg2, backlog=arg3, flags=arg4)
+// Sets fast-restart SO_REUSEADDR; shared mode (flags bit 0) adds SO_REUSEPORT.
+// Closes fd on failure and normalizes EADDRINUSE to -ERR_ADDR_IN_USE.
 align 16
-tcp_listen:
+_tcp_listen_bind:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
-		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, fd @ abi.s3
-		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: sys.SockAddrIn, one: u32), align 16
-			ip:32 = a0:32
-			port:32 = a1:32
-			backlog:32 = a2:32
+		let rv @ abi.ret0, t0 @ abi.t0
+		let fd @ abi.s0, sa @ abi.s1, salen @ abi.s2, backlog @ abi.s3, mode @ abi.s4
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(one: u32), align 16
+			fd = a0
+			sa = a1
+			salen:32 = a2:32
+			backlog:32 = a3:32
+			mode:32 = a4:32
 
-			a0 = sys.AF_INET
-			movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
-			a2 = 0
-			sys_trap sys.SYS_SOCKET
-			if rv <s 0 then
-				goto .ret
-			end
-			fd = rv
-
-			// SO_REUSEADDR = 1
 			t0 = 1
 			mem32[stack + frame.one] = t0:32
+
+			// SO_REUSEADDR=1 gives fast restart without active port sharing.
 			a0 = fd
 			a1 = sys.SOL_SOCKET
 			a2 = sys.SO_REUSEADDR
@@ -312,6 +378,104 @@ tcp_listen:
 			elseif_arch aarch64
 			end
 			sys_trap sys.SYS_SETSOCKOPT
+			if rv <s 0 then
+				goto .fail
+			end
+
+			// Explicit opt-in sharing adds SO_REUSEPORT.
+			t0 = mode
+			t0 &= 1
+			if t0 ~= 0 then
+				a0 = fd
+				a1 = sys.SOL_SOCKET
+				a2 = _SO_REUSEPORT
+				addr_stack @a3, frame.one
+				a4 = 4
+				if_arch x86
+					mov r10, @a3
+				elseif_arch aarch64
+				end
+				sys_trap sys.SYS_SETSOCKOPT
+				if rv <s 0 then
+					goto .fail
+				end
+			end
+
+			a0 = fd
+			a1 = sa
+			a2 = salen
+			sys_trap sys.SYS_BIND
+			if rv <s 0 then
+				t0 = -_EADDRINUSE
+				if rv == t0 then
+					rv = -_ERR_ADDR_IN_USE
+				end
+				goto .fail
+			end
+
+			a0 = fd
+			a1:32 = backlog:32
+			sys_trap sys.SYS_LISTEN
+			if rv <s 0 then
+				goto .fail
+			end
+
+			rv = fd
+			goto .ret
+			.fail:
+			t0 = rv
+			a0 = fd
+			sys_trap sys.SYS_CLOSE
+			rv = t0
+			.ret:
+		end
+		ret
+	end
+
+// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog)
+// Default exclusive TLS listener (fast restart, no active port sharing).
+align 16
+tcp_listen:
+	do
+		let a3 @ abi.arg3
+		a3 = 0
+		tail_invoke tcp_listen_ex
+	end
+	ret
+
+// tcp_listen_shared(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog)
+// Explicit opt-in shared listener (SO_REUSEPORT).
+align 16
+tcp_listen_shared:
+	do
+		let a3 @ abi.arg3
+		a3 = _LISTEN_SHARE
+		tail_invoke tcp_listen_ex
+	end
+	ret
+
+// tcp_listen_ex(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog, arg3=flags)
+// flags bit 0 = explicit sharing; 0 = default exclusive fast restart.
+align 16
+tcp_listen_ex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, mode @ abi.s3, fd @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sa: sys.SockAddrIn), align 16
+			ip:32 = a0:32
+			port:32 = a1:32
+			backlog:32 = a2:32
+			mode:32 = a3:32
+
+			a0 = sys.AF_INET
+			movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
+			a2 = 0
+			sys_trap sys.SYS_SOCKET
+			if rv <s 0 then
+				goto .ret
+			end
+			fd = rv
 
 			// Build SockAddrIn (port big-endian)
 			t0 = 0
@@ -332,25 +496,88 @@ tcp_listen:
 			a0 = fd
 			addr_stack @a1, frame.sa
 			a2 = sys.SockAddrIn.SIZE
-			sys_trap sys.SYS_BIND
+			a3 = backlog
+			a4 = mode
+			invoke _tcp_listen_bind
+			.ret:
+		end
+		ret
+	end
+
+// tcp_listen6(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog)
+// Default exclusive IPv6 listener; NULL address means in6addr_any (::).
+align 16
+tcp_listen6:
+	do
+		let a3 @ abi.arg3
+		a3 = 0
+		tail_invoke tcp_listen6_ex
+	end
+	ret
+
+// tcp_listen6_shared(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog)
+// Explicit opt-in shared IPv6 listener (SO_REUSEPORT).
+align 16
+tcp_listen6_shared:
+	do
+		let a3 @ abi.arg3
+		a3 = _LISTEN_SHARE
+		tail_invoke tcp_listen6_ex
+	end
+	ret
+
+// tcp_listen6_ex(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog, arg3=flags)
+// flags bit 0 = explicit sharing; 0 = default exclusive fast restart.
+align 16
+tcp_listen6_ex:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let addr @ abi.s0, port @ abi.s1, backlog @ abi.s2, mode @ abi.s3, fd @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sa: SockAddrIn6), align 16
+			addr = a0
+			port:32 = a1:32
+			backlog:32 = a2:32
+			mode:32 = a3:32
+
+			a0 = _AF_INET6
+			movi @a1, sys.SOCK_STREAM | sys.SOCK_CLOEXEC
+			a2 = 0
+			sys_trap sys.SYS_SOCKET
 			if rv <s 0 then
-				goto .fail_close
+				goto .ret
+			end
+			fd = rv
+
+			// Build SockAddrIn6 (port big-endian; zero flowinfo/scope)
+			t0 = 0
+			mem64[stack + frame.sa + 0] = t0
+			mem64[stack + frame.sa + 8] = t0
+			mem64[stack + frame.sa + 16] = t0
+			mem32[stack + frame.sa + 24] = t0:32
+			t0 = _AF_INET6
+			mem16[stack + frame.sa + SockAddrIn6.sin6_family] = t0:32
+			t0 = port
+			t0 &= 0xFF
+			t0 <<= 8
+			t1 = port
+			t1 >>= 8
+			t1 &= 0xFF
+			t0 |= t1
+			mem16[stack + frame.sa + SockAddrIn6.sin6_port] = t0:32
+			if addr ~= 0 then
+				t0 = mem64[addr + 0]
+				mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 0] = t0
+				t0 = mem64[addr + 8]
+				mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 8] = t0
 			end
 
 			a0 = fd
-			a1:32 = backlog:32
-			sys_trap sys.SYS_LISTEN
-			if rv <s 0 then
-				goto .fail_close
-			end
-
-			rv = fd
-			goto .ret
-			.fail_close:
-			ip = rv
-			a0 = fd
-			sys_trap sys.SYS_CLOSE
-			rv = ip
+			addr_stack @a1, frame.sa
+			a2 = SockAddrIn6.SIZE
+			a3 = backlog
+			a4 = mode
+			invoke _tcp_listen_bind
 			.ret:
 		end
 		ret
@@ -611,8 +838,8 @@ local_port:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-		frame locals(sa: sys.SockAddrIn, slen: u32), align 16
-			t0 = sys.SockAddrIn.SIZE
+		frame locals(sa: SockAddrIn6, slen: u32), align 16
+			t0 = SockAddrIn6.SIZE
 			mem32[stack + frame.slen] = t0:32
 			addr_stack @a1, frame.sa
 			addr_stack @a2, frame.slen

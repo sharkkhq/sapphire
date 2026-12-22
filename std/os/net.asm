@@ -8,18 +8,37 @@
 // `emit net.text` is 100% self-contained across all 6 ABIs (zero hidden transitive emits).
 //
 // Common Cross-OS Aliases (all 6 targets, <= 4 GP args):
-//   tcp_listen, tcp_accept, tcp_accept_peer, tcp_connect, tcp_connect_nonblock,
+//   tcp_listen, tcp_listen_shared, tcp_listen_ex,
+//   tcp_listen6, tcp_listen6_shared, tcp_listen6_ex,
+//   tcp_accept, tcp_accept_peer, tcp_connect, tcp_connect_nonblock,
 //   socket_error, local_port, set_nonblock, set_sockopt, get_sockopt,
 //   send_all, recv_some, resolve_ipv4,
 //   udp_socket, udp_bind, udp_sendto, udp_recvfrom, shutdown, close
+//
+// Listener policy (IPv4 and IPv6):
+//   tcp_listen/tcp_listen6       default one owner + fast restart
+//                                (Linux/macOS SO_REUSEADDR only; Windows SO_EXCLUSIVEADDRUSE)
+//   tcp_listen_shared/..._shared explicit opt-in port sharing
+//                                (Linux/macOS SO_REUSEADDR + SO_REUSEPORT; Windows SO_REUSEADDR only)
+//   tcp_listen_ex/..._ex(..., mode=TCP_LISTEN_SHARED or 0)
+//   A negative result is failure. Bind conflicts normalize to ERR_ADDR_IN_USE
+//   (-98), including Winsock's ambiguous WSAEACCES on exclusive binds.
+//   Close accepted sockets before restart. Windows can retain exclusivity
+//   until outstanding connections finish; callers must handle a busy port.
 
 module_version 1, 0, 0
+
+ERR_ADDR_IN_USE     = -98
+TCP_LISTEN_EXCLUSIVE = 0
+TCP_LISTEN_SHARED    = 1
+SO_EXCLUSIVEADDRUSE  = -5
 
 if_abi linux
 	import "net_linux.asm" as impl
 
 	SOL_SOCKET   = 1
 	SO_REUSEADDR = 2
+	SO_REUSEPORT = 15
 	SO_ERROR     = 4
 	SO_SNDBUF    = 7
 	SO_RCVBUF    = 8
@@ -28,6 +47,11 @@ if_abi linux
 	TCP_NODELAY  = 1
 
 	alias tcp_listen           = impl.tcp_listen
+	alias tcp_listen_shared    = impl.tcp_listen_shared
+	alias tcp_listen_ex        = impl.tcp_listen_ex
+	alias tcp_listen6          = impl.tcp_listen6
+	alias tcp_listen6_shared   = impl.tcp_listen6_shared
+	alias tcp_listen6_ex       = impl.tcp_listen6_ex
 	alias tcp_accept           = impl.tcp_accept
 	alias tcp_accept_peer      = impl.tcp_accept_peer
 	alias tcp_connect          = impl.tcp_connect
@@ -57,6 +81,7 @@ elseif_abi darwin
 
 	SOL_SOCKET   = 0xffff
 	SO_REUSEADDR = 0x0004
+	SO_REUSEPORT = 0x0200
 	SO_KEEPALIVE = 0x0008
 	SO_SNDBUF    = 0x1001
 	SO_RCVBUF    = 0x1002
@@ -66,6 +91,11 @@ elseif_abi darwin
 	TCP_NODELAY  = 1
 
 	alias tcp_listen           = impl.tcp_listen
+	alias tcp_listen_shared    = impl.tcp_listen_shared
+	alias tcp_listen_ex        = impl.tcp_listen_ex
+	alias tcp_listen6          = impl.tcp_listen6
+	alias tcp_listen6_shared   = impl.tcp_listen6_shared
+	alias tcp_listen6_ex       = impl.tcp_listen6_ex
 	alias tcp_accept           = impl.tcp_accept
 	alias tcp_accept_peer      = impl.tcp_accept_peer
 	alias tcp_connect          = impl.tcp_connect
@@ -108,6 +138,11 @@ elseif_abi win64
 	TCP_NODELAY  = 1
 
 	alias tcp_listen           = impl.tcp_listen
+	alias tcp_listen_shared    = impl.tcp_listen_shared
+	alias tcp_listen_ex        = impl.tcp_listen_ex
+	alias tcp_listen6          = impl.tcp_listen6
+	alias tcp_listen6_shared   = impl.tcp_listen6_shared
+	alias tcp_listen6_ex       = impl.tcp_listen6_ex
 	alias tcp_accept           = impl.tcp_accept
 	alias tcp_accept_peer      = impl.tcp_accept_peer
 	alias tcp_connect          = impl.tcp_connect

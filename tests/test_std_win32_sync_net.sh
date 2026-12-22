@@ -411,8 +411,8 @@ if_arch aarch64
             mov w2, 8
             bl wnet.tcp_listen
             mov x21, x0                     // listen_sock
-            cmp x21, -1
-            b.ne .ok19
+            cmp x21, 0
+            b.ge .ok19
             mov w0, 19
             bl fail
         .ok19:
@@ -885,8 +885,8 @@ elseif_arch x86_64
             mov r8d, 8
             call wnet.tcp_listen
             mov r13, rax
-            cmp r13, -1
-            jne .ok19
+            test r13, r13
+            jns .ok19
             mov ecx, 19
             call fail
         .ok19:

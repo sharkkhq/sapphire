@@ -35,6 +35,23 @@ if_abi darwin
 	_SO_ERROR       = 0x1007
 	_SO_NOSIGPIPE   = 0x1022
 	_EINPROGRESS    = 36
+	_AF_INET6        = 30
+	_SO_REUSEPORT    = 0x0200
+	_LISTEN_SHARE    = 1
+	_EADDRINUSE      = 48
+	_ERR_ADDR_IN_USE = 98
+
+	struct SockAddrIn6, layout=c
+		sin6_len:      u8
+		sin6_family:   u8
+		sin6_port:     u16
+		sin6_flowinfo: u32
+		sin6_addr:     u8[16]
+		sin6_scope_id: u32
+	end
+	assert SockAddrIn6.SIZE == 28
+	assert SockAddrIn6.sin6_port == 2
+	assert SockAddrIn6.sin6_addr == 8
 
 	// ============================================================================
 	// Unified Contracts (`darwin_a64`, `darwin_x64`)
@@ -90,7 +107,60 @@ if_abi darwin
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
 		clobbers  abi.volatile_gp, flags
-		stack_max 112
+		stack_max 144
+		stack_net 0
+	end
+
+	// hydro: function tcp_listen_shared(ipv4_net: u32, port_host: u16, backlog: i32): i64
+	contract tcp_listen_shared
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 144
+		stack_net 0
+	end
+
+	// hydro: function tcp_listen_ex(ipv4_net: u32, port_host: u16, backlog: i32, mode: u32): i64
+	contract tcp_listen_ex
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 144
+		stack_net 0
+	end
+
+	// hydro: function tcp_listen6(addr: *const u8, port_host: u16, backlog: i32): i64
+	contract tcp_listen6
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	// hydro: function tcp_listen6_shared(addr: *const u8, port_host: u16, backlog: i32): i64
+	contract tcp_listen6_shared
+		inputs    abi.arg0, abi.arg1, abi.arg2
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	// hydro: function tcp_listen6_ex(addr: *const u8, port_host: u16, backlog: i32, mode: u32): i64
+	contract tcp_listen6_ex
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 160
+		stack_net 0
+	end
+
+	contract _tcp_listen_bind
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_max 80
 		stack_net 0
 	end
 
@@ -344,8 +414,8 @@ if_abi darwin
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-			frame locals(sa: dar.SockAddrIn, slen: u32), align 16
-				t0 = dar.SockAddrIn.SIZE
+			frame locals(sa: SockAddrIn6, slen: u32), align 16
+				t0 = SockAddrIn6.SIZE
 				mem32[stack + frame.slen] = t0:32
 				addr_stack @a1, frame.sa
 				addr_stack @a2, frame.slen
@@ -463,17 +533,134 @@ if_abi darwin
 			ret
 		end
 
-	// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog) -> ret0=listen_fd or -errno
+	// _tcp_listen_bind(fd=arg0, sa=arg1, sa_len=arg2, backlog=arg3, mode=arg4)
+	// Sets fast-restart SO_REUSEADDR; shared mode (bit 0) adds SO_REUSEPORT.
+	// Closes fd on failure and normalizes EADDRINUSE to -ERR_ADDR_IN_USE.
+	align 16
+	_tcp_listen_bind:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let rv @ abi.ret0, t0 @ abi.t0
+			let fd @ abi.s0, sa @ abi.s1, salen @ abi.s2, backlog @ abi.s3, mode @ abi.s4
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+				fd = a0
+				sa = a1
+				salen:32 = a2:32
+				backlog:32 = a3:32
+				mode:32 = a4:32
+
+				a0 = fd
+				movi @a1, dar.SOL_SOCKET
+				a2 = dar.SO_REUSEADDR
+				a3 = 1
+				invoke set_sockopt
+				if rv <s 0 then
+					goto .fail
+				end
+
+				t0 = mode
+				t0 &= 1
+				if t0 ~= 0 then
+					a0 = fd
+					movi @a1, dar.SOL_SOCKET
+					a2 = _SO_REUSEPORT
+					a3 = 1
+					invoke set_sockopt
+					if rv <s 0 then
+						goto .fail
+					end
+				end
+
+				a0 = fd
+				a1 = sa
+				a2 = salen
+				if_arch aarch64
+					mov x16, dar.SYS_BIND
+					svc 0x80
+					b.cc .tlb_bd_ok
+					neg x0, x0
+					.tlb_bd_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_BIND
+					syscall
+					jnc .tlb_bd_ok
+					neg rax
+					.tlb_bd_ok:
+				end
+				if rv <s 0 then
+					goto .listen_error
+				end
+
+				a0 = fd
+				a1:32 = backlog:32
+				if_arch aarch64
+					mov x16, dar.SYS_LISTEN
+					svc 0x80
+					b.cc .tlb_ls_ok
+					neg x0, x0
+					.tlb_ls_ok:
+				elseif_arch x86_64
+					mov eax, 0x2000000 | dar.SYS_LISTEN
+					syscall
+					jnc .tlb_ls_ok
+					neg rax
+					.tlb_ls_ok:
+				end
+				if rv <s 0 then
+					.listen_error:
+					t0 = -_EADDRINUSE
+					if rv == t0 then
+						rv = -_ERR_ADDR_IN_USE
+					end
+					goto .fail
+				end
+
+				rv = fd
+				goto .ret
+				.fail:
+				sa = rv
+				a0 = fd
+				invoke close
+				rv = sa
+				.ret:
+			end
+			ret
+		end
+
+	// tcp_listen(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog)
+	// Default exclusive TCP listener (fast restart, no active port sharing).
 	align 16
 	tcp_listen:
 		do
-			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+			let a3 @ abi.arg3
+			a3 = 0
+			tail_invoke tcp_listen_ex
+		end
+		ret
+
+	// tcp_listen_shared(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog)
+	// Explicit opt-in shared listener (SO_REUSEPORT).
+	align 16
+	tcp_listen_shared:
+		do
+			let a3 @ abi.arg3
+			a3 = _LISTEN_SHARE
+			tail_invoke tcp_listen_ex
+		end
+		ret
+
+	// tcp_listen_ex(arg0=ipv4_net_u32, arg1=port_host_u16, arg2=backlog, arg3=mode)
+	align 16
+	tcp_listen_ex:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
-			let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, fd @ abi.s3
-			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sa: dar.SockAddrIn), align 16
+			let ip @ abi.s0, port @ abi.s1, backlog @ abi.s2, mode @ abi.s3, fd @ abi.s4
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sa: dar.SockAddrIn), align 16
 				ip:32 = a0:32
 				port:32 = a1:32
 				backlog:32 = a2:32
+				mode:32 = a3:32
 
 				a0 = dar.AF_INET
 				a1 = dar.SOCK_STREAM
@@ -481,27 +668,20 @@ if_abi darwin
 				if_arch aarch64
 					mov x16, dar.SYS_SOCKET
 					svc 0x80
-					b.cc .tl_sk_ok
+					b.cc .t4_sk_ok
 					neg x0, x0
-					.tl_sk_ok:
+					.t4_sk_ok:
 				elseif_arch x86_64
 					mov eax, 0x2000000 | dar.SYS_SOCKET
 					syscall
-					jnc .tl_sk_ok
+					jnc .t4_sk_ok
 					neg rax
-					.tl_sk_ok:
+					.t4_sk_ok:
 				end
 				if rv <s 0 then
 					goto .ret
 				end
 				fd = rv
-
-				// SO_REUSEADDR = 1
-				a0 = fd
-				movi @a1, dar.SOL_SOCKET
-				a2 = dar.SO_REUSEADDR
-				a3 = 1
-				invoke set_sockopt
 
 				// Fill Darwin SockAddrIn (sin_len=16, sin_family=AF_INET)
 				t0 = 0
@@ -524,49 +704,99 @@ if_abi darwin
 				a0 = fd
 				addr_stack @a1, frame.sa
 				a2 = dar.SockAddrIn.SIZE
+				a3 = backlog
+				a4 = mode
+				invoke _tcp_listen_bind
+				.ret:
+			end
+			ret
+		end
+
+	// tcp_listen6(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog)
+	align 16
+	tcp_listen6:
+		do
+			let a3 @ abi.arg3
+			a3 = 0
+			tail_invoke tcp_listen6_ex
+		end
+		ret
+
+	// tcp_listen6_shared(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog)
+	align 16
+	tcp_listen6_shared:
+		do
+			let a3 @ abi.arg3
+			a3 = _LISTEN_SHARE
+			tail_invoke tcp_listen6_ex
+		end
+		ret
+
+	// tcp_listen6_ex(arg0=ipv6_addr_16bytes_ptr_or_0, arg1=port_host_u16, arg2=backlog, arg3=mode)
+	align 16
+	tcp_listen6_ex:
+		do
+			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+			let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+			let addr @ abi.s0, port @ abi.s1, backlog @ abi.s2, mode @ abi.s3, fd @ abi.s4
+			frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sa: SockAddrIn6), align 16
+				addr = a0
+				port:32 = a1:32
+				backlog:32 = a2:32
+				mode:32 = a3:32
+
+				a0 = _AF_INET6
+				a1 = dar.SOCK_STREAM
+				a2 = 0
 				if_arch aarch64
-					mov x16, dar.SYS_BIND
+					mov x16, dar.SYS_SOCKET
 					svc 0x80
-					b.cc .tl_bd_ok
+					b.cc .t6_sk_ok
 					neg x0, x0
-					.tl_bd_ok:
+					.t6_sk_ok:
 				elseif_arch x86_64
-					mov eax, 0x2000000 | dar.SYS_BIND
+					mov eax, 0x2000000 | dar.SYS_SOCKET
 					syscall
-					jnc .tl_bd_ok
+					jnc .t6_sk_ok
 					neg rax
-					.tl_bd_ok:
+					.t6_sk_ok:
 				end
 				if rv <s 0 then
-					goto .fail_close
+					goto .ret
+				end
+				fd = rv
+
+				// Fill Darwin SockAddrIn6 (sin6_len=28, sin6_family=AF_INET6)
+				t0 = 0
+				mem64[stack + frame.sa + 0] = t0
+				mem64[stack + frame.sa + 8] = t0
+				mem64[stack + frame.sa + 16] = t0
+				mem32[stack + frame.sa + 24] = t0:32
+				t0 = SockAddrIn6.SIZE
+				mem8[stack + frame.sa + SockAddrIn6.sin6_len] = t0:32
+				t0 = _AF_INET6
+				mem8[stack + frame.sa + SockAddrIn6.sin6_family] = t0:32
+				t0 = port
+				t0 &= 0xFF
+				t0 <<= 8
+				t1 = port
+				t1 >>= 8
+				t1 &= 0xFF
+				t0 |= t1
+				mem16[stack + frame.sa + SockAddrIn6.sin6_port] = t0:32
+				if addr ~= 0 then
+					t0 = mem64[addr + 0]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 0] = t0
+					t0 = mem64[addr + 8]
+					mem64[stack + frame.sa + SockAddrIn6.sin6_addr + 8] = t0
 				end
 
 				a0 = fd
-				a1:32 = backlog:32
-				if_arch aarch64
-					mov x16, dar.SYS_LISTEN
-					svc 0x80
-					b.cc .tl_ls_ok
-					neg x0, x0
-					.tl_ls_ok:
-				elseif_arch x86_64
-					mov eax, 0x2000000 | dar.SYS_LISTEN
-					syscall
-					jnc .tl_ls_ok
-					neg rax
-					.tl_ls_ok:
-				end
-				if rv <s 0 then
-					goto .fail_close
-				end
-
-				rv = fd
-				goto .ret
-				.fail_close:
-				ip = rv
-				a0 = fd
-				invoke close
-				rv = ip
+				addr_stack @a1, frame.sa
+				a2 = SockAddrIn6.SIZE
+				a3 = backlog
+				a4 = mode
+				invoke _tcp_listen_bind
 				.ret:
 			end
 			ret

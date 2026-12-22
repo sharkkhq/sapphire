@@ -13,4 +13,6 @@ try {
 } finally { Pop-Location }
 Push-Location observer
 try { & .\test_issue297.ps1 } finally { Pop-Location }
+.\net-bind.exe
+if ($LASTEXITCODE) { throw "Win64 TCP bind failed at step $LASTEXITCODE" }
 exit 0
