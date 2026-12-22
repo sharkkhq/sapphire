@@ -45,8 +45,7 @@ for pair in "${MODS[@]}"; do
 	done
 	"$HYDRO" check "$hsrc" >/dev/null
 	"$HYDRO" compile --reproducible "$hsrc" -o "$TMP/${base}_repro.asm"
-	"$SAPPHIRE" advise --target sysv_x64 --fmt --fix "$TMP/${base}_repro.asm" >/dev/null
-	cmp "$asm" "$TMP/${base}_repro.asm" || { echo "FAIL: reproducible mismatch for $asm"; exit 1; }
+	compare_hydro_assembly "$SAPPHIRE" "$asm" "$TMP/${base}_repro.asm" || { echo "FAIL: reproducible mismatch for $asm"; exit 1; }
 	echo "  PASS: $asm (0B import, 6-ABI proven+lint-clean, reproducible)"
 done
 

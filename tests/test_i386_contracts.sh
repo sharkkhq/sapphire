@@ -306,7 +306,8 @@ if "$SAPPHIRE" export -t sysv_x86 --allow-non-c-abi "$TMP/internal_selected.asm:
 	exit 1
 fi
 check_has "$TMP/internal_sel.err" 'callee-saved GP register is not preserved'
-test ! -e "$TMP/internal_selected_wrap.asm" && test ! -e "$TMP/internal_selected.o"
+test ! -e "$TMP/internal_selected_wrap.asm"
+test ! -e "$TMP/internal_selected.o"
 
 # Internal skips C argument cleanup, but stack_net still must match the body.
 cat >"$TMP/internal_cleanup.asm" <<'ASM'
@@ -850,5 +851,70 @@ if "$SAPPHIRE" check --contracts -t sysv_x86 "$TMP/internal_callback.asm" >"$TMP
 	exit 1
 fi
 check_has "$TMP/internal_callback.out" 'internal and callback clauses are mutually exclusive'
+
+# A PLT relocation may use a complete callback contract on that external.
+# A bare extern, an incomplete signature or an offset is still unproven.
+cat >"$TMP/plt.asm" <<'ASM'
+extern consume
+contract consume
+	callback
+	stack_args 12
+	outputs eax
+	clobbers ecx, edx, flags
+	stack_net 0
+end
+contract wrapper
+	stack_args 0
+	outputs eax
+	clobbers ecx, edx, flags
+	stack_net 0
+end
+region text, exec
+wrapper:
+	push 3
+	push 2
+	push 1
+	call plt(consume)
+	add esp, 12
+	ret
+end
+ASM
+check_plt() {
+	"$SAPPHIRE" check --contracts --check-unemitted --emit obj -t sysv_x86 "$1" >"$TMP/plt.out" 2>&1
+}
+check_plt "$TMP/plt.asm"
+check_has "$TMP/plt.out" '1 proven, 0 violated, 0 unproven, 0 findings'
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/plt.asm" >"$TMP/plt.fmt"
+check_has "$TMP/plt.fmt" '0 findings'
+# Check-only accepts intact pre-migration files. Formatting always rewrites
+# those files canonically, and must not mask a mixed-indentation defect.
+sed '4,$s/^/\t/' "$TMP/plt.asm" >"$TMP/legacy.asm"
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/legacy.asm" >"$TMP/legacy.fmt"
+check_has "$TMP/legacy.fmt" '0 findings'
+sed 's/^\t\tpush 3/    push 3/' "$TMP/legacy.asm" >"$TMP/mixed.asm"
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/mixed.asm" >"$TMP/mixed.fmt" || true
+check_has "$TMP/mixed.fmt" '[indent-style]'
+"$SAPPHIRE" fix --fmt-only --write --emit obj -t sysv_x86 "$TMP/legacy.asm"
+cmp "$TMP/plt.asm" "$TMP/legacy.asm"
+for edit in 's/plt(consume)/plt(consume + 4)/' '/stack_args 12/d' '/contract consume/,/^end/d'; do
+	sed "$edit" "$TMP/plt.asm" >"$TMP/unknown.asm"
+	if check_plt "$TMP/unknown.asm"; then echo 'FAIL: unbound PLT effects accepted'; exit 1; fi
+	check_has "$TMP/plt.out" '[UNPROVEN]'
+done
+sed 's/stack_args 12/stack_args 16/' "$TMP/plt.asm" >"$TMP/short.asm"
+if check_plt "$TMP/short.asm"; then echo 'FAIL: missing PLT argument accepted'; exit 1; fi
+check_has "$TMP/plt.out" 'caller has fewer stack argument bytes'
+sed '/contract wrapper/,/^end/s/ecx, edx/ecx/' "$TMP/plt.asm" >"$TMP/clobber.asm"
+if check_plt "$TMP/clobber.asm"; then echo 'FAIL: PLT clobber accepted'; exit 1; fi
+check_has "$TMP/plt.out" 'unpermitted register clobber (edx)'
+sed -e '/call plt/i\	push 4' -e 's/add esp, 12/add esp, 16/' "$TMP/plt.asm" >"$TMP/misaligned.asm"
+for source in plt misaligned; do
+	"$SAPPHIRE" advise --intent --contracts --check-unemitted --emit obj -t sysv_x86 "$TMP/$source.asm" >"$TMP/$source.intent"
+done
+if check_has "$TMP/plt.intent" '[call-stack-unaligned]'; then
+	echo 'FAIL: properly aligned cdecl PLT call flagged' >&2
+	exit 1
+fi
+check_has "$TMP/misaligned.intent" '[call-stack-unaligned]'
 
 echo "PASS: i386 contract stack and preservation checks"

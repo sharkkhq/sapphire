@@ -117,34 +117,19 @@ assert LockHolder.acquired_ns == 8
 assert LockHolder.label == 16
 
 // ---- On-Disk Layout & Constants ----
-LABEL_CAP    = 64
-LABEL_MAX    = 63
-MARKER_OFF   = 8
-MARKER_LEN   = 1
-META_OFF     = 64
-META_SIZE    = 96
-META_MAGIC   = 0x314B4F4C50414853      // "SHAPLOK1" little-endian
-META_VERSION = 2                       // v2: checksum + separate publication marker
-POLL_NS      = 2000000                 // 2 ms retry interval
-COMPANION_PATH_MAX = 1019              // Darwin "<path>.pub" fits in 1024-byte buffer
+import "std/os/lock_format.asm" as wire
 
-struct _LockMeta, layout=c
-	magic:       u64            // +0
-	version:     u32            // +8
-	label_len:   u32            // +12
-	pid:         u32            // +16
-	checksum:    u32            // +20 FNV-1a over bytes [0..19] + [24..95]
-	acquired_ns: u64            // +24
-	label:       u8[64]         // +32
-end
-assert _LockMeta.SIZE == META_SIZE
-assert _LockMeta.magic == 0
-assert _LockMeta.version == 8
-assert _LockMeta.label_len == 12
-assert _LockMeta.pid == 16
-assert _LockMeta.checksum == 20
-assert _LockMeta.acquired_ns == 24
-assert _LockMeta.label == 32
+alias _LockMeta = wire.Record
+LABEL_CAP = wire.LABEL_CAP
+LABEL_MAX = wire.LABEL_MAX
+MARKER_OFF = wire.MARKER_OFF
+MARKER_LEN = wire.MARKER_LEN
+META_OFF = wire.META_OFF
+META_SIZE = wire.META_SIZE
+META_MAGIC = wire.META_MAGIC
+META_VERSION = wire.META_VERSION
+POLL_NS = wire.POLL_NS
+COMPANION_PATH_MAX = 1019 // Darwin companion suffix must fit PATH_MAX
 
 // Linux fcntl OFD-write-lock descriptor (32 bytes on both Linux ABIs).
 struct _Flock, layout=c
@@ -1818,30 +1803,48 @@ if_abi win64
 	_lock_os_probe:
 		do
 			let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-			let res @ abi.ret0
-			let m0 @ abi.s0, m1 @ abi.s1
+			let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 			if a0 == 0 then
 				res = ERR_INVAL
 				ret
 			end
-			frame save abi.lr, abi.s0, abi.s1, locals(sample: u8[8]), align 16
-				m0 = a1
-				m1 = mem64[a0 + Lock.handle]
-				if m1 <s 0 then
-					res = ERR_CLOSED
-					goto .x_wp_done
-				end
-				a0 = m1
+			a0 = mem64[a0 + Lock.handle]
+			if a0 <s 0 then
+				res = ERR_CLOSED
+				ret
+			end
+			// The lock file is synchronous. Read the marker directly so no
+			// event cleanup can overwrite the distinguishing Win32 error.
+			frame save abi.lr, outargs 48, locals(ov: w32.Overlapped, used: u32, sample: u8), align 16
+				t0 = 0
+				mem64[stack + frame.ov + w32.Overlapped.internal] = t0
+				mem64[stack + frame.ov + w32.Overlapped.internal_high] = t0
+				mem64[stack + frame.ov + w32.Overlapped.offset] = a1
+				mem64[stack + frame.ov + w32.Overlapped.h_event] = t0
 				addr_stack @a1, frame.sample
 				a2 = 1
-				a3 = m0
-				invoke _lock_os_read_at
-				if res <s 0 then
-					res = BUSY
-				else
-					res = 0
+				addr_stack @a3, frame.used
+				addr_stack @t0, frame.ov
+				if_arch x86_64
+					mov [rsp + 32], @t0
+				elseif_arch aarch64
+					mov x4, @t0
 				end
-				.x_wp_done:
+				addr @t1, iat_ReadFile
+				t1 = mem64[t1]
+				invoke_ind @t1 // advise:contract iat_ReadFile
+				if res:32 == 0 then
+					addr @t1, iat_GetLastError
+					t1 = mem64[t1]
+					invoke_ind @t1 // advise:contract iat_GetLastError
+					if res:32 == 33 then
+						res = BUSY
+					else
+						res = ERR_IO
+					end
+				else
+					res = OK
+				end
 			end
 			ret
 		end
@@ -2041,15 +2044,15 @@ if_abi win64
 				stack_max 0
 				stack_net 0
 			end
-			contract iat_GetLastError
+			contract iat_ReadFile
 				callback
-					inputs    none
-					outputs   abi.ret0
-					clobbers  abi.volatile, flags
+					inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3
+					outputs abi.ret0
+					clobbers abi.volatile, flags
 					stack_max 0
 					stack_net 0
 				end
-				contract iat_GetCurrentProcessId
+				contract iat_GetLastError
 					callback
 						inputs    none
 						outputs   abi.ret0
@@ -2057,29 +2060,38 @@ if_abi win64
 						stack_max 0
 						stack_net 0
 					end
+					contract iat_GetCurrentProcessId
+						callback
+							inputs    none
+							outputs   abi.ret0
+							clobbers  abi.volatile, flags
+							stack_max 0
+							stack_net 0
+						end
 
-					dll_import wlock, "KERNEL32.dll"
-						LockFileEx
-						UnlockFileEx
-						GetLastError
-						GetCurrentProcessId
-					end
+						dll_import wlock, "KERNEL32.dll"
+							ReadFile
+							LockFileEx
+							UnlockFileEx
+							GetLastError
+							GetCurrentProcessId
+						end
 
-					region iat, align=8
-						emit_once os_fs.iat
-						emit_once os_time.iat
-						emit wlock_iat
-					end
+						region iat, align=8
+							emit_once os_fs.iat
+							emit_once os_time.iat
+							emit wlock_iat
+						end
 
-					region idt, align=4
-						emit_once os_fs.idt
-						emit_once os_time.idt
-						emit wlock_idt
-					end
+						region idt, align=4
+							emit_once os_fs.idt
+							emit_once os_time.idt
+							emit wlock_idt
+						end
 
-					region rdata, align=8
-						emit_once os_fs.rdata
-						emit_once os_time.rdata
-						emit wlock_rdata
+						region rdata, align=8
+							emit_once os_fs.rdata
+							emit_once os_time.rdata
+							emit wlock_rdata
+						end
 					end
-				end
