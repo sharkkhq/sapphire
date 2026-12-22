@@ -41,6 +41,7 @@ import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/linux/xstate.asm" as xst
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/alloc_track.asm" as alloc
 import "defogger/target/linux/session.asm" as session
 import "defogger/target/rsp/proto.asm" as rproto
 import "defogger/target/rsp/xml.asm" as rxml
@@ -243,6 +244,13 @@ mov dword [st.g_dfg_loaded], 0
 mov dword [st.g_dfg_explicit], 0
 mov dword [st.g_dfg_verified], 0
 mov qword [st.g_load_bias], 0
+lea rdi, [alloc.g_session]
+call alloc.init
+lea rdi, [alloc.g_session]
+lea rsi, [st.g_ctx]
+lea rdx, [cmn.resolve_addr]
+lea rcx, [stacktrace.cmd_backtrace]
+call alloc.bind
 lea rdi, [st.g_srcpath]
 call prov.srcpath_init
 
@@ -1285,6 +1293,9 @@ emit bpt.text
 emit tact.text
 emit xst.text
 emit ptc.text
+emit alloc.deps
+emit alloc.text
+emit alloc.rodata
 emit session.text
 emit rproto.text
 emit rxml.text
@@ -1662,6 +1673,9 @@ s_ch_exports:  byte "List PE module exports (RVA, VA, ordinal, name, forwarder)"
 s_cn_imports:  byte "imports", 0
 s_ca_imports:  byte "<module> [filter]", 0
 s_ch_imports:  byte "List PE module imported DLLs and functions (IAT VA, dll!func)", 0
+s_cn_alloc: byte "allocation", 0
+s_ca_alloc: byte "add|start|stop|report|reset|fail", 0
+s_ch_alloc: byte "Track live allocations by caller and stop or log failures", 0
 s_cn_pe:       byte "pe", 0
 s_ca_pe:       byte "load <path> [base] | info <module> | demangle <name>", 0
 s_ch_pe:       byte "Load/inspect PE32/PE32+ modules and demangle MSVC names", 0
@@ -1804,7 +1818,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
 	qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 83
+CORE_CMD_COUNT = 84
 
 align 8
 g_core_cmds:
@@ -2058,6 +2072,11 @@ dword 0, 0
 // 83. backtrace
 qword stacktrace.name, stacktrace.short_name, 0, stacktrace.help, stacktrace.cmd_backtrace, ct.TCAP_STOPPED | ct.TCAP_READ_REGS | ct.TCAP_READ_MEM
 dword 0, 0
+// 84. allocation
+qword s_cn_alloc, 0, s_ca_alloc, s_ch_alloc, alloc.cmd_alloc, ct.TCAP_NONE
+dword 0, 0
+g_core_cmds_end:
+assert g_core_cmds_end - g_core_cmds == CORE_CMD_COUNT * cmdt.CmdDesc.SIZE
 
 end
 
@@ -2079,4 +2098,5 @@ region bss, nobits, align=16
 	emit annot.bss
 	emit annotcmd.bss
 	emit mcp.bss
+	emit alloc.bss
 end

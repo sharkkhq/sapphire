@@ -45,6 +45,7 @@ OWNER_HBREAK    = 1
 OWNER_WATCH     = 2
 OWNER_BREAK     = 3
 OWNER_TRACEPOINT = 4
+OWNER_ALLOCATION = 5
 
 // ---- Session breakpoint/exception policy ----
 BP_MODE_AUTO    = 0
@@ -279,8 +280,9 @@ struct TargetCtx
     thread_slots:    u32        // +164 initialized prefix of threads
     abi_mode:        u32        // +168 active calling-convention profile (ABI_*)
     cleanup_only:    u32        // +172 child or detach failure; no further resume
+    profiler:        u64        // +176 optional ProfileHooks; zero in standalone drivers
 end
-assert TargetCtx.SIZE == 176
+assert TargetCtx.SIZE == 184
 assert TargetCtx.compat32 == 160
 assert TargetCtx.abi_mode == 168
 
@@ -294,3 +296,29 @@ if_arch x86_64
             stack_net 0
         end
     end
+
+// Only the live application supplies a profiler. Exit receives the departing
+// TID or zero when the address space has been detached or replaced.
+struct ProfileHooks
+	on_stop: ptr
+	on_exit: ptr
+end
+PROFILE_STOP = 2
+if_arch x86_64
+	contract profile_stop_cb
+		callback
+		inputs rdi, rsi, rdx, rcx
+		outputs rax
+		clobbers abi.volatile_gp, flags
+		stack_max 5744
+		stack_net 0
+	end
+	contract profile_exit_cb
+		callback
+		inputs rdi, rsi
+		outputs none
+		clobbers abi.volatile_gp, flags
+		stack_max 64
+		stack_net 0
+	end
+end

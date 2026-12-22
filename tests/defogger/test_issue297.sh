@@ -9,6 +9,8 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 out=${1:-$tmp/windows}
 mkdir -p "$out"
+"$hydro" compile --reproducible tools/defogger/wb/session.hydro -o "$tmp/workbench.asm"
+cmp tools/defogger/wb/session.asm "$tmp/workbench.asm"
 src=tools/defogger/target/windows/session
 "$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/session.asm"
 cmp "$src.asm" "$tmp/session.asm"

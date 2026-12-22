@@ -564,15 +564,7 @@ exec_native_cmd:
 		call ptc.launch
 		test rax, rax
 		js .run_fail
-		// Compute ASLR/PIE load bias from /proc/<pid>/maps
-		mov esi, 0x400000
-		cmp dword [st.g_dfg_loaded], 0
-		je .run_bias
-		mov rsi, qword [st.g_dfg_view + sidecar.DefoggerView.image_org]
-	.run_bias:
-		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
-		call io.compute_load_bias
-		mov qword [st.g_load_bias], rax
+		call cmn.refresh_load_bias
 		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
 		call pe.discover_pid
 		call cmn.auto_select_abi
@@ -658,6 +650,7 @@ exec_native_cmd:
 		call session.attach
 		test rax, rax
 		js .attach_fail
+		call cmn.refresh_load_bias
 		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
 		call pe.discover_pid
 		call cmn.auto_select_abi

@@ -1251,7 +1251,10 @@ if_arch x86_64
         mov rsi, qword [rbx + kapi.BpEntry.addr]
         movzx edx, byte [rbx + kapi.BpEntry.orig_byte]
         call tmem.poke_byte
+        test rdx, rdx
+        jz .unchanged
         mov byte [rbx + kapi.BpEntry.enabled], 0
+    .unchanged:
         mov rax, rdx
         pop rbx
         ret
@@ -1264,7 +1267,10 @@ if_arch x86_64
         mov rsi, qword [rbx + kapi.BpEntry.addr]
         mov edx, 0xcc
         call tmem.poke_byte
+        test rdx, rdx
+        jz .unchanged
         mov byte [rbx + kapi.BpEntry.enabled], 1
+    .unchanged:
         mov rax, rdx
         pop rbx
         ret
@@ -1375,6 +1381,8 @@ if_arch x86_64
             call find_by_id
             test rax, rax
             jz .not_found
+            cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+            je .not_found
             mov r14, rax
             movzx eax, byte [r14 + kapi.BpEntry.enabled]
             test r13d, r13d

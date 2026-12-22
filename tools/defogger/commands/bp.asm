@@ -486,6 +486,8 @@ cmd_cond:
 		call bpt.find_by_id
 		test rax, rax
 		jz .not_found
+		cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+		je .not_found
 		mov byte [rax + kapi.BpEntry.cond_kind], kapi.COND_KSCRIPT
 		mov r8d, 1
 
@@ -1009,6 +1011,8 @@ cmd_bp:
 		call bpt.find_by_id
 		test rax, rax
 		jz .err_not_found
+		cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+		je .err_not_found
 		mov r15, rax
 		mov rdi, rbx
 		mov rsi, r13

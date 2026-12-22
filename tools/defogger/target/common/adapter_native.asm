@@ -49,14 +49,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2176
+        stack_max 6304
         stack_net 0
     end
     contract native_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2112
+        stack_max 6264
         stack_net 0
     end
     contract native_read_reg
@@ -623,6 +623,11 @@ if_arch x86_64
     native_break_clear:
         cmp dword [rdi + kapi.TargetCtx.state], kapi.TARGET_STOPPED
         jne .not_st
+        call bpt.find_by_id
+        test rax, rax
+        jz .not_found
+        cmp byte [rax + kapi.BpEntry.owner_type], kapi.OWNER_ALLOCATION
+        je .not_found
         call bpt.delete_bp
         test rax, rax
         jz .not_found
