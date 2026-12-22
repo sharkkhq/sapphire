@@ -4,7 +4,7 @@
 // ---- Toolchain Version Constants (matches root version.toml) ----
 SAPPHIRE_VER_MAJOR = 0
 SAPPHIRE_VER_MINOR = 1
-SAPPHIRE_VER_PATCH = 1
+SAPPHIRE_VER_PATCH = 2
 STDLIB_VER_MAJOR = 1
 STDLIB_VER_MINOR = 0
 STDLIB_VER_PATCH = 0
