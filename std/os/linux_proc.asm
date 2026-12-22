@@ -7,6 +7,15 @@ module_version 1, 0, 0
 import "../abi/linux.asm" as sys
 
 SPAWN_IO_MERGE_STDERR = 1 << 0
+_SYS_CLOSE_RANGE = 436
+import "proc_types.asm" as types
+alias DetachedProc = types.DetachedProc
+alias DetachedSpawn = types.DetachedSpawn
+alias DETACHED_NOT_IN_JOB = types.DETACHED_NOT_IN_JOB
+alias DETACHED_IN_RESTRICTIVE_JOB = types.DETACHED_IN_RESTRICTIVE_JOB
+alias DETACHED_IN_BREAKAWAY_JOB = types.DETACHED_IN_BREAKAWAY_JOB
+alias DETACHED_STDIO_INHERIT = types.DETACHED_STDIO_INHERIT
+
 
 _POLLNVAL = 0x0020
 if_arch x86
@@ -286,6 +295,41 @@ contract spawn_io
 	stack_net 0
 end
 
+contract _detached_exit_group
+	inputs abi.arg0
+	outputs none
+	clobbers abi.ret0, abi.syscall_clobbers, flags
+	stack_max 0
+	noreturn
+end
+
+// hydro: function detached_query(out: *DetachedProc): i64
+contract detached_query
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, abi.syscall_clobbers, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function detached_close(out: *DetachedProc): i64
+contract detached_close
+	inputs abi.arg0
+	outputs abi.ret0
+	clobbers abi.t0, flags
+	stack_max 0
+	stack_net 0
+end
+
+// hydro: function spawn_detached(opts: *const DetachedSpawn, out: *DetachedProc): i64
+contract spawn_detached
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile, abi.syscall_clobbers, abi.s0, abi.s1, abi.s2, flags
+	stack_max 192
+	stack_net 0
+end
+
 // hydro: function find_on_path(name_cstr: *const u8, envp: **const u8, dst_buf: *u8, cap: usize): usize
 contract find_on_path
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -296,6 +340,11 @@ contract find_on_path
 end
 
 region text
+
+_detached_exit_group:
+	do
+		sys_trap sys.SYS_EXIT_GROUP
+	end
 
 align 4
 
@@ -539,7 +588,329 @@ setsid:
 		ret
 	end
 
-// pipe_create(arg0=i32[2]* fds_out) -> ret0=0 or -errno
+// detached_query(out) reports that Linux has no job object dependency.
+detached_query:
+	do
+		let out @ abi.arg0, res @ abi.ret0, z @ abi.t0
+		z = 0
+		if out == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		mem64[out + DetachedProc.handle] = z
+		mem64[out + DetachedProc.pid] = z
+		mem64[out + DetachedProc.session] = z
+		z:32 = DETACHED_NOT_IN_JOB
+		mem32[out + DetachedProc.status] = z:32
+		mem32[out + DetachedProc.exit_code] = z:32
+		mem64[out + DetachedProc.reserved0] = z
+		mem64[out + DetachedProc.reserved1] = z
+		res = 0
+		ret
+	end
+
+detached_close:
+	do
+		let out @ abi.arg0, res @ abi.ret0, z @ abi.t0
+		if out == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		z = 0
+		mem64[out + DetachedProc.handle] = z
+		res = 0
+		ret
+	end
+
+// spawn_detached(opts,out) returns pid only after exec succeeds. The child
+// creates a session, applies optional cwd, and redirects standard fds unless
+// inheritance is explicitly requested. Errors before exec are written over a
+// CLOEXEC pipe and the failed child is reaped; there is no detached fallback.
+spawn_detached:
+	do
+		let opts @ abi.s0, out @ abi.s1, child @ abi.s2
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		if a0 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		if a1 == 0 then
+			res = -sys.EINVAL
+			ret
+		end
+		frame save abi.s0, abi.s1, abi.s2, locals(pipefds: i32[2], error_value: i32, path_value: u64, argv_value: u64, env_value: u64, cwd_value: u64, flags_value: u32, result_value: i64), align 16
+			opts = a0
+			out = a1
+			t0 = mem64[opts + DetachedSpawn.path]
+			mem64[stack + frame.path_value] = t0
+			t0 = mem64[opts + DetachedSpawn.argv]
+			mem64[stack + frame.argv_value] = t0
+			t0 = mem64[opts + DetachedSpawn.env]
+			mem64[stack + frame.env_value] = t0
+			t0 = mem64[opts + DetachedSpawn.cwd]
+			mem64[stack + frame.cwd_value] = t0
+			t0:32 = mem32[opts + DetachedSpawn.flags]
+			mem32[stack + frame.flags_value] = t0:32
+			t0 = 0
+			mem64[out + DetachedProc.handle] = t0
+			mem64[out + DetachedProc.pid] = t0
+			mem64[out + DetachedProc.session] = t0
+			mem32[out + DetachedProc.status] = t0:32
+			mem32[out + DetachedProc.exit_code] = t0:32
+			mem64[out + DetachedProc.reserved0] = t0
+			mem64[out + DetachedProc.reserved1] = t0
+			mem64[stack + frame.result_value] = t0
+
+			addr_stack @a0, frame.pipefds
+			movi @a1, sys.O_CLOEXEC
+			sys_trap sys.SYS_PIPE2
+			if res <s 0 then
+				mem64[stack + frame.result_value] = res
+			else
+				if_arch x86
+					mov edi, sys.SIGCHLD
+					xor esi, esi
+					xor edx, edx
+					xor r10d, r10d
+					xor r8d, r8d
+					sys_trap sys.SYS_CLONE
+				elseif_arch aarch64
+					mov x0, sys.SIGCHLD
+					mov x1, 0
+					mov x2, 0
+					mov x3, 0
+					mov x4, 0
+					sys_trap sys.SYS_CLONE
+				end
+				if res <s 0 then
+					mem64[stack + frame.result_value] = res
+					a0:32 = mem32[stack + frame.pipefds]
+					sys_trap sys.SYS_CLOSE
+					a0:32 = mem32[stack + frame.pipefds + 4]
+					sys_trap sys.SYS_CLOSE
+				elseif res == 0 then
+					a0:32 = mem32[stack + frame.pipefds]
+					sys_trap sys.SYS_CLOSE
+					// The write end may have landed on 0/1/2 when the caller
+					// closed standard descriptors. Move it above 2 before dup3.
+					child:32 = mem32[stack + frame.pipefds + 4]
+					if child <=s 2 then
+						a0 = child
+						movi @a1, sys.F_DUPFD_CLOEXEC
+						a2 = 3
+						sys_trap sys.SYS_FCNTL
+						if res <s 0 then
+							mem32[stack + frame.error_value] = res:32
+							goto _detached_child_error
+						end
+						t0 = res
+						a0 = child
+						sys_trap sys.SYS_CLOSE
+						mem32[stack + frame.pipefds + 4] = t0:32
+					end
+					sys_trap sys.SYS_SETSID
+					t0 = res
+					mem64[stack + frame.result_value] = t0
+					if res >=s 0 then
+						a0 = mem64[stack + frame.cwd_value]
+						if a0 ~= 0 then
+							sys_trap sys.SYS_CHDIR
+							mem64[stack + frame.result_value] = res
+						end
+					end
+					t0 = mem64[stack + frame.result_value]
+					if t0 >=s 0 then
+						t0:32 = mem32[stack + frame.flags_value]
+						movi @t1, DETACHED_STDIO_INHERIT
+						t0 &= t1
+						if t0 == 0 then
+							movi @a0, sys.AT_FDCWD
+							addr.near @a1, _detached_dev_null
+							movi @a2, sys.O_RDWR
+							if_arch x86
+								xor r10d, r10d
+							elseif_arch aarch64
+								mov x3, 0
+							end
+							sys_trap sys.SYS_OPENAT
+							if res <s 0 then
+								mem64[stack + frame.result_value] = res
+							else
+								child = res
+								if child ~= 0 then
+									a0 = child
+									a1 = 0
+									a2 = 0
+									sys_trap sys.SYS_DUP3
+									if res <s 0 then
+										mem64[stack + frame.result_value] = res
+									end
+								end
+								if res >=s 0 then
+									if child ~= 1 then
+										a0 = child
+										a1 = 1
+										a2 = 0
+										sys_trap sys.SYS_DUP3
+										if res <s 0 then
+											mem64[stack + frame.result_value] = res
+										end
+									end
+								end
+								if res >=s 0 then
+									if child ~= 2 then
+										a0 = child
+										a1 = 2
+										a2 = 0
+										sys_trap sys.SYS_DUP3
+										if res <s 0 then
+											mem64[stack + frame.result_value] = res
+										end
+									end
+								end
+								if child >s 2 then
+									a0 = child
+									sys_trap sys.SYS_CLOSE
+								end
+							end
+						end
+					end
+					t0 = mem64[stack + frame.result_value]
+					if t0 >=s 0 then
+						// Keep only standard fds 0..2 and the CLOEXEC exec-error fd.
+						t0:32 = mem32[stack + frame.pipefds + 4]
+						if t0 >s 3 then
+							a0 = 3
+							a1 = t0
+							a1 -= 1
+							a2 = 0
+							sys_trap _SYS_CLOSE_RANGE
+							mem64[stack + frame.result_value] = res
+						end
+						t0 = mem64[stack + frame.result_value]
+						if t0 >=s 0 then
+							a0:32 = mem32[stack + frame.pipefds + 4]
+							a0 += 1
+							a1 = -1
+							a2 = 0
+							sys_trap _SYS_CLOSE_RANGE
+							mem64[stack + frame.result_value] = res
+						end
+					end
+					t0 = mem64[stack + frame.result_value]
+					if t0 <s 0 then
+						mem32[stack + frame.error_value] = t0:32
+					else
+						a0 = mem64[stack + frame.path_value]
+						a1 = mem64[stack + frame.argv_value]
+						a2 = mem64[stack + frame.env_value]
+						sys_trap sys.SYS_EXECVE
+						mem32[stack + frame.error_value] = res:32
+					end
+				_detached_child_error:
+					t0 = 0
+					while t0 <u 4 do
+						a0:32 = mem32[stack + frame.pipefds + 4]
+						addr_stack @a1, frame.error_value
+						a1 += t0
+						a2 = 4
+						a2 -= t0
+						sys_trap sys.SYS_WRITE
+						movi @t1, -sys.EINTR
+						if res == t1 then
+							continue
+						end
+						if res <=s 0 then
+							break
+						end
+						t0 += res
+					end
+					a0 = 127
+					invoke _detached_exit_group
+				else
+					child = res
+					mem64[stack + frame.result_value] = res
+					a0:32 = mem32[stack + frame.pipefds + 4]
+					sys_trap sys.SYS_CLOSE
+					t0 = 0
+					while t0 <u 4 do
+						a0:32 = mem32[stack + frame.pipefds]
+						addr_stack @a1, frame.error_value
+						a1 += t0
+						a2 = 4
+						a2 -= t0
+						sys_trap sys.SYS_READ
+						movi @t1, -sys.EINTR
+						if res == t1 then
+							continue
+						end
+						if res <=s 0 then
+							break
+						end
+						t0 += res
+					end
+					if res <s 0 then
+						mem64[stack + frame.result_value] = res
+					elseif t0 == 0 then
+						// A successful exec produces EOF. Recommit the saved PID here
+						// after all syscalls because syscall/alias overlaps must not
+						// determine the return value indirectly.
+						mem64[stack + frame.result_value] = child
+						mem64[out + DetachedProc.pid] = child
+						mem64[out + DetachedProc.session] = child
+						t1:32 = DETACHED_NOT_IN_JOB
+						mem32[out + DetachedProc.status] = t1:32
+					elseif t0 == 4 then
+						t1:32 = mem32[stack + frame.error_value]
+						if_arch x86
+							movsxd @t1, r11d
+						elseif_arch aarch64
+							sxtw @t1, w10
+						end
+						mem64[stack + frame.result_value] = t1
+					else
+						movi @t1, -sys.EIO
+						mem64[stack + frame.result_value] = t1
+					end
+					t1 = mem64[stack + frame.result_value]
+					if t1 <s 0 then
+						// No launch is left running after an error. A child may be
+						// blocked in setup or already a zombie; SIGKILL and wait4
+						// cover both without changing the original error result.
+						a0 = child
+						a1 = 9 // SIGKILL
+						sys_trap sys.SYS_KILL
+						while child ~= 0 do
+							a0 = child
+							a1 = 0
+							a2 = 0
+							if_arch x86
+								xor r10d, r10d
+							elseif_arch aarch64
+								mov x3, 0
+							end
+							sys_trap sys.SYS_WAIT4
+							movi @t1, -sys.EINTR
+							if res ~= t1 then
+								break
+							end
+						end
+					end
+					a0:32 = mem32[stack + frame.pipefds]
+					sys_trap sys.SYS_CLOSE
+				end
+			end
+			res = mem64[stack + frame.result_value]
+		end
+		ret
+	end
+
+_detached_dev_null:
+	byte "/dev/null", 0
+	align 4
+
+	// pipe_create(arg0=i32[2]* fds_out) -> ret0=0 or -errno
 pipe_create:
 	do
 		let a1 @ abi.arg1
