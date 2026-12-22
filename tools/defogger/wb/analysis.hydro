@@ -932,6 +932,29 @@ export function build_func_cfg(a: *const AnalysisCtx, func_idx: u64, bb_buf: *wb
 	return bcnt
 end
 
+function _changes_flags(op: u16): bool
+	return (op >= 3 and op <= 13) or (op >= 15 and op <= 19) or op == 23 or op == 34 or op == 35 or op == 40 or op == 47
+end
+
+// Keep the flags producer live only where its flags feed a conditional
+// branch. Unobserved arithmetic flags must not affect cross-ISA equivalence.
+function _keep_branch_flags(irs: *semir.IrInsn, count: u64)
+	local i: u64 = count
+	local needed: bool = false
+	local block: u16 = 0
+	while i > 0 do
+		i = i - 1
+		local ins: *semir.IrInsn = &irs[i]
+		if ins.op == 37 then
+			needed = true
+			block = ins.block
+		elseif needed and ins.block == block and _changes_flags(ins.op) then
+			ins.flags = ins.flags | 2
+			needed = false
+		end
+	end
+end
+
 // Lift an entire function into normalized canonical Shared Semantic IR (std/ir/semir!)
 export function lift_func_to_ir(img: *const ldr.BinaryImage, a: *const AnalysisCtx, func_idx: u64, ir_buf: *wb.DynBuf): u64
 	wb.db_reset(ir_buf)
@@ -974,6 +997,7 @@ export function lift_func_to_ir(img: *const ldr.BinaryImage, a: *const AnalysisC
 	end
 	if cnt > 0 then
 		local irs: *semir.IrInsn = ir_buf.ptr as *semir.IrInsn
+		if img.arch == 1 or img.arch == semir.ARCH_I386 then _keep_branch_flags(irs, cnt) end
 		semir.normalize_ir(irs, cnt)
 	end
 	return cnt
@@ -1271,6 +1295,12 @@ function _invert_cond(c: u32): u32
 	if c == 10 then return 7 end
 	if c == 8 then return 9 end
 	if c == 9 then return 8 end
+	if c == 11 then return 12 end
+	if c == 12 then return 11 end
+	if c == 13 then return 14 end
+	if c == 14 then return 13 end
+	if c == 15 then return 16 end
+	if c == 16 then return 15 end
 	return c
 end
 
@@ -1308,9 +1338,21 @@ function _fmt_addr_or_sym(img: *const ldr.BinaryImage, out: *wb.DynBuf, va: u64)
 end
 
 function _fmt_cond_role(out: *wb.DynBuf, role: i32, width_bits: u32)
-	if width_bits == 8 then wb.db_push_cstr(out, "(u8)" as *const u8)
-	elseif width_bits == 16 then wb.db_push_cstr(out, "(u16)" as *const u8)
-	elseif width_bits == 32 then wb.db_push_cstr(out, "(u32)" as *const u8)
+	_fmt_cond_role_signed(out, role, width_bits, false)
+end
+
+function _fmt_cond_role_signed(out: *wb.DynBuf, role: i32, width_bits: u32, signed: bool)
+	if signed then
+		if width_bits == 8 then wb.db_push_cstr(out, "(i8)" as *const u8)
+		elseif width_bits == 16 then wb.db_push_cstr(out, "(i16)" as *const u8)
+		elseif width_bits == 32 then wb.db_push_cstr(out, "(i32)" as *const u8)
+		elseif width_bits == 64 then wb.db_push_cstr(out, "(i64)" as *const u8)
+		end
+	else
+		if width_bits == 8 then wb.db_push_cstr(out, "(u8)" as *const u8)
+		elseif width_bits == 16 then wb.db_push_cstr(out, "(u16)" as *const u8)
+		elseif width_bits == 32 then wb.db_push_cstr(out, "(u32)" as *const u8)
+		end
 	end
 	_fmt_role(out, role)
 end
@@ -1325,22 +1367,37 @@ function _fmt_cond(out: *wb.DynBuf, cmp: *const CmpState, cond: u32, cbr_src0: i
 		end
 		return
 	end
+	if eff >= 11 and eff <= 16 then
+		if eff == 11 then wb.db_push_cstr(out, "of" as *const u8)
+		elseif eff == 12 then wb.db_push_cstr(out, "!of" as *const u8)
+		elseif eff == 13 then wb.db_push_cstr(out, "sf" as *const u8)
+		elseif eff == 14 then wb.db_push_cstr(out, "!sf" as *const u8)
+		elseif eff == 15 then wb.db_push_cstr(out, "pf" as *const u8)
+		else wb.db_push_cstr(out, "!pf" as *const u8)
+		end
+		return
+	end
 	if cmp.valid == 0 then
-		if negate then wb.db_push_u8(out, 33 as u8) end
-		wb.db_push_cstr(out, "cond_" as *const u8)
+		wb.db_push_cstr(out, "unknown_cond_" as *const u8)
 		wb.db_push_u64(out, cond as u64)
 		return
 	end
 	local is_signed: bool = eff >= 7 and eff <= 10
 	if cmp.kind == 4 then
+		if is_signed and style == 0 then
+			if cmp.width == 8 then wb.db_push_cstr(out, "(i8)" as *const u8)
+			elseif cmp.width == 16 then wb.db_push_cstr(out, "(i16)" as *const u8)
+			elseif cmp.width == 32 then wb.db_push_cstr(out, "(i32)" as *const u8)
+			else wb.db_push_cstr(out, "(i64)" as *const u8)
+			end
+		end
 		wb.db_push_u8(out, 40 as u8) // '('
 		_fmt_cond_role(out, cmp.lhs, cmp.width)
 		wb.db_push_cstr(out, " & " as *const u8)
 		if cmp.rhs >= 0 then _fmt_cond_role(out, cmp.rhs, cmp.width) else wb.db_push_hex0x(out, cmp.imm) end
 		wb.db_push_u8(out, 41 as u8) // ')'
 	else
-		if is_signed and style == 0 then wb.db_push_cstr(out, "(i64)" as *const u8) end
-		_fmt_cond_role(out, cmp.lhs, cmp.width)
+		_fmt_cond_role_signed(out, cmp.lhs, cmp.width, is_signed and style == 0)
 	end
 	if eff == 1 then wb.db_push_cstr(out, " == " as *const u8)
 	elseif eff == 2 then wb.db_push_cstr(out, " != " as *const u8)
@@ -1356,8 +1413,7 @@ function _fmt_cond(out: *wb.DynBuf, cmp: *const CmpState, cond: u32, cbr_src0: i
 	end
 	if cmp.kind == 1 then
 		if cmp.rhs >= 0 then
-			if is_signed and style == 0 then wb.db_push_cstr(out, "(i64)" as *const u8) end
-			_fmt_cond_role(out, cmp.rhs, cmp.width)
+			_fmt_cond_role_signed(out, cmp.rhs, cmp.width, is_signed and style == 0)
 		else
 			_fmt_signed_imm(out, cmp.imm)
 		end
@@ -1405,7 +1461,7 @@ function _update_cmp_state(cmp: *CmpState, ins: *const semir.IrInsn)
 		cmp.imm = 0
 		cmp.width = ins.width as u32
 	elseif cmp.valid ~= 0 then
-		if op == 34 or op == 35 or op == 40 then
+		if _changes_flags(op) then
 			cmp.valid = 0
 		elseif op ~= 31 and ins.dst > 0 then
 			if ins.dst == cmp.lhs or (cmp.rhs >= 0 and ins.dst == cmp.rhs) then
@@ -1745,7 +1801,7 @@ function _bb_find_final_cmp(ir_arr: *const semir.IrInsn, ir_s: u64, cbr_k: i64):
 		if (ins.flags & 1) == 0 then
 			if ins.op == 23 then return k as i64 end
 			if ins.op == 11 and ins.dst < 0 then return k as i64 end
-			if ins.op == 4 or ins.op == 11 or ins.op == 34 or ins.op == 35 or ins.op == 40 then return -1 end
+			if _changes_flags(ins.op) then return -1 end
 		end
 	end
 	return -1

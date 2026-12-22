@@ -1023,7 +1023,10 @@ function _check_core_crash(img: *const ldr.BinaryImage, rep: *DoctorReport)
 	if (d.mem_rw & 3) ~= 0 and d.rn >= 0 and d.rn < 32 then
 		local base_v: u64 = img.core_st.regs[d.rn as u64]
 		local ea: u64 = base_v
-		if (d.mem_rw & 16) == 0 then ea = base_v + d.imm end
+		if (d.mem_rw & 16) == 0 then
+			if img.arch == 1 or img.arch == semir.ARCH_I386 then ea = base_v + dec.x86_displacement(&d)
+			else ea = base_v + d.imm end
+		end
 		local perms: u32 = ldr.img_va_perms(img, ea)
 		local rid: u32 = RULE_CORE_UNMAPPED
 		if ea < 4096 then

@@ -89,17 +89,23 @@ enum CfKind
 end
 
 enum CondKind
-	NONE = 0
-	EQ   = 1
-	NE   = 2
-	ULT  = 3
-	ULE  = 4
-	UGT  = 5
-	UGE  = 6
-	SLT  = 7
-	SLE  = 8
-	SGT  = 9
-	SGE  = 10
+	NONE     = 0
+	EQ       = 1
+	NE       = 2
+	ULT      = 3
+	ULE      = 4
+	UGT      = 5
+	UGE      = 6
+	SLT      = 7
+	SLE      = 8
+	SGT      = 9
+	SGE      = 10
+	OVERFLOW = 11
+	NO_OVERFLOW = 12
+	SIGN     = 13
+	NO_SIGN  = 14
+	PARITY   = 15
+	NO_PARITY = 16
 end
 
 // DecInsn.mem_rw bit flags
@@ -606,7 +612,10 @@ normalize_ir:
 							goto .p1_to_const0
 						end
 						if t0 == IrOp.AND then
-							goto .p1_to_const0
+							a3:32 = mem32[cur + IrInsn.dst]
+							if a3:32 >=s 0 then
+								goto .p1_to_const0
+							end
 						end
 					end
 					a3:32 = mem32[cur + IrInsn.src0]
