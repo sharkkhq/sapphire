@@ -5233,11 +5233,11 @@ contract _hydro_cb_167
 		end
 
 		// @hydro-provenance v1
-		// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e1fc3fc9d5da3f554313a6e8e9406803dfc0d18e4186d1ac7dfbde1dcd8dbd40
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=1891b668720acf3e91cad01297b6baa8611f8939dcfff7f730a64362984f1420
 		// @hydro-input kind=hydro path=std/bifrost/ergo_debug.hydro ver=1.0.0 blake3=30181bd08cc546962bf12bc53eb68db691bf90f9c2d3599622c409d603922a29
-		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=f64630d2d05f72a6e1a3cac44cc7126e3338e2f58fd2cf38aee5f73768500022
+		// @hydro-input kind=asm path=std/bifrost/scene.asm ver=1.0.0 blake3=d3eb92c20a210c1ea8ddf84065ad94b68bb6e94809ef2a6410366cdc97e40b37
 		// @hydro-input kind=asm path=std/bifrost/sim.asm ver=1.0.0 blake3=1ba93a5c9ac7ba2fdf1815161c8a59ce591bc35c19d41c82b75a6caef5cd4e1d
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=b829eb260ff60aa00ecd5e3cbf4a146bb11b17336acb0c875e2cd140c6f10bd9
 		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8d86f2de5f4c62ac82ea094b7c47823a152fa0a9c4b2cc85123eda7abd6ca364

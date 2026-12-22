@@ -5484,7 +5484,7 @@ project_uv_spherical:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/math/f64_bits.asm ver=1.0.0 blake3=075415dd388caa00f0dc0f200b48f6faa99294a3422b8007877319cef464099d
 // @hydro-input kind=asm path=std/math/float64.asm ver=1.0.0 blake3=157362031564c263410e824d49d6a0f003ee96688811a618846200cf83c8debf
 // @hydro-input kind=hydro path=std/scene/uv_mikk.hydro ver=1.0.0 blake3=97a4de4f360974d24dad9e5b200dd3e1835ceb6b6d5167eff6d13d8922197a9c

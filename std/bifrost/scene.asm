@@ -44649,7 +44649,7 @@ contract _hydro_cb_162
 		end
 
 		// @hydro-provenance v1
-		// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e1fc3fc9d5da3f554313a6e8e9406803dfc0d18e4186d1ac7dfbde1dcd8dbd40
 		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=1891b668720acf3e91cad01297b6baa8611f8939dcfff7f730a64362984f1420
 		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=920211a1475f4a65f89fde5e351f2d65efd697df31054b8f2ac1218c13de35ed

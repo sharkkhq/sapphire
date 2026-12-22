@@ -4530,6 +4530,6 @@ _hstr_3477:
 	byte "}],", 34, "isError", 34, ":false}}", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/net/mcp.hydro ver=1.0.0 blake3=231be367d6de770a1defe2ea537ad28dff4203f2eb71f73e6383a7cca2f0487c
 // @hydro-provenance-end

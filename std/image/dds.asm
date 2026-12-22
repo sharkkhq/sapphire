@@ -8407,7 +8407,7 @@ contract _hydro_cb_44
 					end
 
 					// @hydro-provenance v1
-					// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 					// @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 					// @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 					// @hydro-input kind=asm path=std/compress/corphish.asm ver=1.0.0 blake3=4e7df1ae7e264b41749dbf8d0b73da56a8d321f84cc54c09c727056c929f78ed
@@ -8427,8 +8427,8 @@ contract _hydro_cb_44
 					// @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 					// @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
 					// @hydro-input kind=hydro path=std/image/dds.hydro ver=1.0.0 blake3=124bac9af46f89758dd1ba1f731a9765eda0377b77a5a7dbe46f34effbaa9c9b
-					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b9f2e605a789add445238bffd3a3b0d95e466215dbe8f1ef3eaee7fdc49aea77
-					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=b9efbea592659338b36788d0aaa78f9892b35793d2273d7d0cae44d802dc6885
+					// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=5b8fd052fbd107c4c8037ebc92a88bc67f8f551991eeaee4592666cdc40653a8
+					// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=57e6ad4f3d0c61fa098a303c5d39b9b95252e261f56edee25a1be5230ad3bd16
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 					// @hydro-provenance-end
