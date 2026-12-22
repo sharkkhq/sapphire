@@ -25,6 +25,9 @@ enum EndpointKind
 	CALLOC = 6
 end
 TRACK_CALL_BELOW_MIN = 1
+TRACK_CALLER_FAIL = 0
+TRACK_CALLER_OK = 1
+TRACK_CALLER_OVERFLOW = 2
 TRACK_FAIL_STOP = 1
 TRACK_FAIL_LOG = 2
 TRACK_RESULT_ZERO = 0
@@ -47,6 +50,7 @@ struct TrackCall
 	caller: u64
 	argument: u64
 	extra: u64
+	generation: u64
 	entry_sp: u64
 	kind: u32
 	tid: u32
@@ -55,15 +59,22 @@ struct TrackCall
 	flags: u32
 	_pad: u32
 end
-assert TrackCall.SIZE == 56
+assert TrackCall.SIZE == 64
 
 struct TrackLive
 	address: u64
 	size_lo: u64
 	size_hi: u64
 	caller: u64
+	generation: u64
 end
-assert TrackLive.SIZE == 32
+assert TrackLive.SIZE == 40
+
+struct TrackModuleName
+	off: u64
+	len: u64
+end
+assert TrackModuleName.SIZE == 16
 
 struct TrackIdentity
 	module_off: u64
@@ -98,7 +109,8 @@ struct TrackSession
 	calls: u8[bb.ByteBuf.SIZE]
 	live: u8[bb.ByteBuf.SIZE]
 	callers: u8[bb.ByteBuf.SIZE]
-	callers_text: u8[bb.ByteBuf.SIZE]
+	names_text: u8[bb.ByteBuf.SIZE]
+	module_names: u8[bb.ByteBuf.SIZE]
 	live_index_data: u8[bb.ByteBuf.SIZE]
 	caller_index_data: u8[bb.ByteBuf.SIZE]
 	live_index: u8[hm.HashMap.SIZE]
@@ -112,6 +124,7 @@ struct TrackSession
 	failures: u64
 	storage_errors: u64
 	min_bytes: u64
+	next_generation: u64
 	maps_ptr: u64
 	maps_len: u64
 	maps_cap: u64
@@ -150,70 +163,84 @@ if_arch x86_64
 		inputs rdi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 256
+		stack_max 48
 		stack_net 0
 	end
 	contract _release_maps
 		inputs rdi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 64
+		stack_max 16
 		stack_net 0
 	end
 	contract _load_maps
 		inputs rdi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 320
+		stack_max 288
 		stack_net 0
 	end
 	contract _scan_maps
 		inputs rdi, rsi, rdx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 192
+		stack_max 128
 		stack_net 0
 	end
 	contract _text_append
 		inputs rdi, rsi, rdx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 160
+		stack_max 112
+		stack_net 0
+	end
+	contract _intern_name
+		inputs rdi, rsi, rdx
+		outputs rax, rdx
+		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
+		stack_max 192
 		stack_net 0
 	end
 	contract _identity
-		inputs rdi, rsi, rdx
+		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 512
+		stack_max 384
+		stack_net 0
+	end
+	contract _parse_u64
+		inputs rdi, rsi
+		outputs rax, rdx
+		clobbers rax, rcx, rdx, r8, r9, flags
+		stack_max 0
 		stack_net 0
 	end
 	contract _print_u128
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 160
+		stack_max 128
 		stack_net 0
 	end
 	contract _print_identity
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 128
+		stack_max 96
 		stack_net 0
 	end
 	contract _print_call_bytes
 		inputs rdi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 224
+		stack_max 144
 		stack_net 0
 	end
 	contract _print_caller
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 192
+		stack_max 160
 		stack_net 0
 	end
 	contract _caller_less
@@ -227,49 +254,49 @@ if_arch x86_64
 		inputs rdi, rsi, rdx, rcx
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 128
+		stack_max 48
 		stack_net 0
 	end
 	contract _sort_indices
 		inputs rdi, rsi, rdx
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 224
+		stack_max 96
 		stack_net 0
 	end
 	contract _array_push
 		inputs rdi, rsi, rdx
 		outputs rax, rdx
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 160
+		stack_max 80
 		stack_net 0
 	end
 	contract _index_grow
 		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 320
+		stack_max 256
 		stack_net 0
 	end
 	contract _index_put
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 384
+		stack_max 304
 		stack_net 0
 	end
 	contract _index_init
 		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 96
+		stack_max 64
 		stack_net 0
 	end
 	contract init
 		inputs rdi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 24
+		stack_max 16
 		stack_net 0
 	end
 	contract _span_cstr
@@ -304,35 +331,35 @@ if_arch x86_64
 		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 96
+		stack_max 88
 		stack_net 0
 	end
 	contract _caller_add
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 768
+		stack_max 496
 		stack_net 0
 	end
 	contract _caller_remove
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 192
+		stack_max 160
 		stack_net 0
 	end
 	contract remember_live
 		inputs rdi, rsi, rdx, rcx, r8
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 832
+		stack_max 576
 		stack_net 0
 	end
 	contract forget_live
 		inputs rdi, rsi
 		outputs rax
 		clobbers abi.volatile_gp, flags
-		stack_max 288
+		stack_max 224
 		stack_net 0
 	end
 	contract set_failure
@@ -346,14 +373,14 @@ if_arch x86_64
 		inputs rdi
 		outputs none
 		clobbers abi.volatile_gp, flags
-		stack_max 384
+		stack_max 256
 		stack_net 0
 	end
 	contract cmd_alloc
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers abi.volatile_gp, flags
-		stack_max 960
+		stack_max 944
 		stack_net 0
 	end
 	contract argument
@@ -367,7 +394,7 @@ if_arch x86_64
 		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 192
+		stack_max 176
 		stack_net 0
 	end
 	contract pending_return
@@ -381,7 +408,7 @@ if_arch x86_64
 		inputs rdi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 256
+		stack_max 224
 		stack_net 0
 	end
 	contract _failure_result
@@ -402,35 +429,35 @@ if_arch x86_64
 		inputs rdi, rsi
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 192
+		stack_max 112
 		stack_net 0
 	end
 	contract on_thread_exit
 		inputs rdi, rsi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 128
+		stack_max 48
 		stack_net 0
 	end
 	contract session_end
 		inputs rdi
 		outputs none
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 96
+		stack_max 32
 		stack_net 0
 	end
 	contract on_stop
 		inputs rdi, rsi, rdx, rcx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 6000
+		stack_max 5872
 		stack_net 0
 	end
 	contract on_return
 		inputs rdi, rsi, rdx
 		outputs rax
 		clobbers rax, rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 5840
+		stack_max 5744
 		stack_net 0
 	end
 end
@@ -484,6 +511,7 @@ s_stop_now: byte " (stopping)\n", 0
 s_usage: byte "usage: allocation add <alloc|free|reserve|commit|realloc|calloc> <address> [arg=<n>] [fail=zero|map_failed|nonzero] | min <bytes> | start | stop | report | reset | fail <stop|log>\n", 0
 s_bad: byte "error: invalid allocation tracking command or argument\n", 0
 s_oom: byte "error: allocation tracker host storage operation failed\n", 0
+s_overflow: byte "allocation: caller total overflow; record dropped\n", 0
 s_active: byte "error: allocation tracking configuration locked while active\n", 0
 s_no_endpoints: byte "error: allocation tracking has no endpoints\n", 0
 s_arm: byte "error: endpoint already has a debugger breakpoint; tracker did not take ownership\n", 0
@@ -682,7 +710,9 @@ if_arch x86_64
 			call bb.destroy_mmap
 			lea rdi, [rbx + TrackSession.callers]
 			call bb.destroy_mmap
-			lea rdi, [rbx + TrackSession.callers_text]
+			lea rdi, [rbx + TrackSession.names_text]
+			call bb.destroy_mmap
+			lea rdi, [rbx + TrackSession.module_names]
 			call bb.destroy_mmap
 			lea rdi, [rbx + TrackSession.live_index_data]
 			call bb.destroy_mmap
@@ -798,7 +828,7 @@ if_arch x86_64
 			mov rbx, rdi
 			mov r12, rsi
 			mov r13, rdx
-			lea rdi, [rbx + TrackSession.callers_text]
+			lea rdi, [rbx + TrackSession.names_text]
 			cmp qword [rdi + bb.ByteBuf.data], 0
 			jne .have
 			mov esi, TRACK_INITIAL_BYTES
@@ -806,7 +836,7 @@ if_arch x86_64
 			test rax, rax
 			jz .fail
 		.have:
-			lea rdi, [rbx + TrackSession.callers_text]
+			lea rdi, [rbx + TrackSession.names_text]
 			mov rsi, r12
 			mov rdx, r13
 			call bb.push_bytes_mmap
@@ -820,16 +850,86 @@ if_arch x86_64
 		end
 		ret
 
-		// Cache module basename and module-relative offset for a caller while the
-		// target is still mapped. The report remains meaningful after exit.
-	_identity:
-		frame save rbx, r12, r13, r14, r15, locals(map: TrackMap, old: u64), align 16
+		// Intern each module basename once. Repeated alloc/free cycles and
+		// repeated failures reuse the existing name offset.
+	_intern_name:
+		frame save rbx, r12, r13, r14, r15, locals(entry: TrackModuleName, scan: u64), align 16
 			mov rbx, rdi
 			mov r12, rsi
 			mov r13, rdx
+			mov r14, qword [rbx + TrackSession.module_names + bb.ByteBuf.data]
+			mov r15, qword [rbx + TrackSession.module_names + bb.ByteBuf.len]
+			mov qword [rsp + frame.scan], 0
+		.lp:
+			mov rcx, qword [rsp + frame.scan]
+			cmp rcx, r15
+			jae .add
+			mov rax, qword [r14 + rcx + TrackModuleName.len]
+			cmp rax, r13
+			jne .next
+			mov rdi, qword [rbx + TrackSession.names_text + bb.ByteBuf.data]
+			add rdi, qword [r14 + rcx + TrackModuleName.off]
+			mov rsi, r13
+			mov rdx, r12
+			mov rcx, r13
+			call str.span_eq
+			test rax, rax
+			jz .next
+			mov rcx, qword [rsp + frame.scan]
+			mov rax, qword [r14 + rcx + TrackModuleName.off]
+			mov edx, 1
+			jmp .out
+		.next:
+			add qword [rsp + frame.scan], TrackModuleName.SIZE
+			jmp .lp
+		.add:
+			mov rax, qword [rbx + TrackSession.names_text + bb.ByteBuf.len]
+			mov qword [rsp + frame.entry + TrackModuleName.off], rax
+			mov qword [rsp + frame.entry + TrackModuleName.len], r13
+			mov rdi, rbx
+			mov rsi, r12
+			mov rdx, r13
+			call _text_append
+			test rax, rax
+			jz .fail
+			lea rdi, [rbx + TrackSession.module_names]
+			lea rsi, [rsp + frame.entry]
+			mov edx, TrackModuleName.SIZE
+			call _array_push
+			test rdx, rdx
+			jnz .added
+			mov rax, qword [rsp + frame.entry + TrackModuleName.off]
+			mov qword [rbx + TrackSession.names_text + bb.ByteBuf.len], rax
+			jmp .fail
+		.added:
+			mov rax, qword [rsp + frame.entry + TrackModuleName.off]
+			mov edx, 1
+			jmp .out
+		.fail:
+			xor eax, eax
+			xor edx, edx
+		.out:
+		end
+		ret
+
+		// Cache module basename and module-relative offset for a caller while the
+		// target is still mapped. The report remains meaningful after exit.
+		// refresh=1 reloads /proc/PID/maps so a new caller cannot reuse a stale
+		// same-address module after dlclose.
+	_identity:
+		frame save rbx, r12, r13, r14, r15, locals(map: TrackMap, refresh: u64), align 16
+			mov rbx, rdi
+			mov r12, rsi
+			mov r13, rdx
+			mov qword [rsp + frame.refresh], rcx
 			mov qword [r13 + TrackIdentity.module_off], 0
 			mov qword [r13 + TrackIdentity.module_len], 0
 			mov qword [r13 + TrackIdentity.module_delta], 0
+			cmp qword [rsp + frame.refresh], 0
+			je .load
+			mov rdi, rbx
+			call _release_maps
+		.load:
 			mov rdi, rbx
 			call _load_maps
 			test rax, rax
@@ -879,15 +979,12 @@ if_arch x86_64
 			lea r12, [s_anon]
 			mov r15d, 11
 		.append:
-			mov rax, qword [rbx + TrackSession.callers_text + bb.ByteBuf.len]
-			mov qword [rsp + frame.old], rax
 			mov rdi, rbx
 			mov rsi, r12
 			mov rdx, r15
-			call _text_append
-			test rax, rax
+			call _intern_name
+			test rdx, rdx
 			jz .append_fail
-			mov rax, qword [rsp + frame.old]
 			mov qword [r13 + TrackIdentity.module_off], rax
 			mov qword [r13 + TrackIdentity.module_len], r15
 			mov qword [r13 + TrackIdentity.module_delta], r14
@@ -918,6 +1015,86 @@ if_arch x86_64
 		pop r13
 		pop r12
 		pop rbx
+		ret
+
+		// Strict unsigned parser: rejects values that do not fit in 64 bits.
+	_parse_u64:
+		test rsi, rsi
+		jz .fail
+		xor eax, eax
+		xor r8d, r8d
+		cmp rsi, 2
+		jb .dec_lp
+		cmp byte [rdi], '0'
+		jne .dec_lp
+		movzx ecx, byte [rdi + 1]
+		cmp cl, 'x'
+		je .hex_check
+		cmp cl, 'X'
+		jne .dec_lp
+	.hex_check:
+		cmp rsi, 2
+		jbe .fail
+		mov r8d, 2
+	.hex_lp:
+		cmp r8, rsi
+		jae .ok
+		movzx ecx, byte [rdi + r8]
+		cmp cl, '0'
+		jb .fail
+		cmp cl, '9'
+		jbe .hex_dec
+		cmp cl, 'a'
+		jb .hex_up
+		cmp cl, 'f'
+		jbe .hex_lo
+		jmp .fail
+	.hex_up:
+		cmp cl, 'A'
+		jb .fail
+		cmp cl, 'F'
+		ja .fail
+		sub cl, 'A' - 10
+		jmp .hex_acc
+	.hex_lo:
+		sub cl, 'a' - 10
+		jmp .hex_acc
+	.hex_dec:
+		sub cl, '0'
+	.hex_acc:
+		mov r9, 1152921504606846975
+		cmp rax, r9
+		ja .fail
+		shl rax, 4
+		or rax, rcx
+		inc r8
+		jmp .hex_lp
+	.dec_lp:
+		cmp r8, rsi
+		jae .ok
+		movzx ecx, byte [rdi + r8]
+		cmp cl, '0'
+		jb .fail
+		cmp cl, '9'
+		ja .fail
+		sub cl, '0'
+		mov r9, 1844674407370955161
+		cmp rax, r9
+		ja .fail
+		jb .dec_mul
+		cmp rcx, 5
+		ja .fail
+	.dec_mul:
+		imul rax, rax, 10
+		add rax, rcx
+		inc r8
+		jmp .dec_lp
+	.ok:
+		mov edx, 1
+		ret
+	.fail:
+		xor eax, eax
+		xor edx, edx
 		ret
 
 	kind:
@@ -1047,10 +1224,18 @@ if_arch x86_64
 			jz .new
 			mov rcx, qword [rbx + TrackSession.callers + bb.ByteBuf.data]
 			add rcx, rax
-			add qword [rcx + TrackCaller.bytes_lo], r13
-			adc qword [rcx + TrackCaller.bytes_hi], r14
+			mov rax, qword [rcx + TrackCaller.bytes_lo]
+			add rax, r13
+			mov rdx, qword [rcx + TrackCaller.bytes_hi]
+			adc rdx, r14
+			jc .overflow
+			mov qword [rcx + TrackCaller.bytes_lo], rax
+			mov qword [rcx + TrackCaller.bytes_hi], rdx
 			inc qword [rcx + TrackCaller.count]
-			mov eax, 1
+			mov eax, TRACK_CALLER_OK
+			jmp .out
+		.overflow:
+			mov eax, TRACK_CALLER_OVERFLOW
 			jmp .out
 		.new:
 			mov qword [rsp + frame.rec + TrackCaller.address], r12
@@ -1081,8 +1266,9 @@ if_arch x86_64
 			mov rdi, rbx
 			mov rsi, r12
 			lea rdx, [r15 + TrackCaller.module_off]
+			mov ecx, 1
 			call _identity
-			mov eax, 1
+			mov eax, TRACK_CALLER_OK
 			jmp .out
 		.fail:
 			xor eax, eax
@@ -1143,12 +1329,20 @@ if_arch x86_64
 		ret
 
 	remember_live:
-		frame save rbx, locals(rec: TrackLive), align 16
+		frame save rbx, r12, locals(rec: TrackLive), align 16
 			mov rbx, rdi
 			mov qword [rsp + frame.rec + TrackLive.address], rsi
 			mov qword [rsp + frame.rec + TrackLive.size_lo], rdx
 			mov qword [rsp + frame.rec + TrackLive.size_hi], rcx
 			mov qword [rsp + frame.rec + TrackLive.caller], r8
+			mov rax, qword [rbx + TrackSession.next_generation]
+			inc rax
+			test rax, rax
+			jnz .generation
+			mov eax, 1
+		.generation:
+			mov qword [rbx + TrackSession.next_generation], rax
+			mov qword [rsp + frame.rec + TrackLive.generation], rax
 			mov rdi, rbx
 			mov rsi, qword [rsp + frame.rec + TrackLive.address]
 			call forget_live
@@ -1180,15 +1374,24 @@ if_arch x86_64
 			mov rdx, qword [rsp + frame.rec + TrackLive.size_lo]
 			mov rcx, qword [rsp + frame.rec + TrackLive.size_hi]
 			call _caller_add
-			test rax, rax
-			jnz .ok
+			mov r12d, eax
+			cmp eax, TRACK_CALLER_OK
+			je .ok
 			sub qword [rbx + TrackSession.live + bb.ByteBuf.len], TrackLive.SIZE
 			lea rdi, [rbx + TrackSession.live_index]
 			mov rsi, qword [rsp + frame.rec + TrackLive.address]
 			call hm.remove
+			cmp r12d, TRACK_CALLER_OVERFLOW
+			je .overflow
 		.storage_fail:
 			inc qword [rbx + TrackSession.storage_errors]
 			lea rdi, [s_oom]
+			call io.write_cstr
+			xor eax, eax
+			jmp .out
+		.overflow:
+			inc qword [rbx + TrackSession.dropped]
+			lea rdi, [s_overflow]
 			call io.write_cstr
 			xor eax, eax
 			jmp .out
@@ -1496,7 +1699,9 @@ if_arch x86_64
 			call hm.clear
 			mov qword [rbx + TrackSession.live + bb.ByteBuf.len], 0
 			mov qword [rbx + TrackSession.callers + bb.ByteBuf.len], 0
-			mov qword [rbx + TrackSession.callers_text + bb.ByteBuf.len], 0
+			mov qword [rbx + TrackSession.names_text + bb.ByteBuf.len], 0
+			mov qword [rbx + TrackSession.module_names + bb.ByteBuf.len], 0
+			mov qword [rbx + TrackSession.next_generation], 0
 			mov qword [rbx + TrackSession.live_count], 0
 			mov qword [rbx + TrackSession.failures], 0
 			mov qword [rbx + TrackSession.dropped], 0
@@ -1734,6 +1939,7 @@ if_arch x86_64
 			jz .drop_arg
 			mov qword [rsp + frame.call + TrackCall.argument], rax
 			mov qword [rsp + frame.call + TrackCall.extra], 0
+			mov qword [rsp + frame.call + TrackCall.generation], 0
 			mov dword [rsp + frame.call + TrackCall.flags], 0
 			cmp dword [rbx + TrackEndpoint.kind], EndpointKind.FREE
 			jne .sized
@@ -1762,6 +1968,15 @@ if_arch x86_64
 			mov rcx, qword [rsp + frame.call + TrackCall.argument]
 			mov qword [rsp + frame.call + TrackCall.extra], rcx
 			mov qword [rsp + frame.call + TrackCall.argument], rax
+			test rcx, rcx
+			jz .check_min
+			mov rdi, r12
+			mov rsi, rcx
+			call find_live
+			test rax, rax
+			jz .check_min
+			mov rax, qword [rax + TrackLive.generation]
+			mov qword [rsp + frame.call + TrackCall.generation], rax
 			jmp .check_min
 		.calloc_mul:
 			mul qword [rsp + frame.call + TrackCall.argument]
@@ -1783,13 +1998,8 @@ if_arch x86_64
 			jae .prepare_capture
 			cmp eax, EndpointKind.REALLOC
 			jne .resume
-			mov rsi, qword [rsp + frame.call + TrackCall.extra]
-			test rsi, rsi
-			jz .resume
-			mov rdi, r12
-			call find_live
-			test rax, rax
-			jz .resume
+			cmp qword [rsp + frame.call + TrackCall.generation], 0
+			je .resume
 			mov dword [rsp + frame.call + TrackCall.flags], TRACK_CALL_BELOW_MIN
 		.prepare_capture:
 			mov qword [rsp + frame.call + TrackCall.entry_sp], 0
@@ -1896,7 +2106,7 @@ if_arch x86_64
 		// The integration invokes this after the debugger identifies a return-address
 		// breakpoint. Match the most recent call with the same TID, return PC and stack pointer.
 	on_return:
-		frame save rbx, r12, r13, r14, r15, locals(off: u64, event: u64, ident: TrackIdentity, caller: u64, argument: u64, extra: u64, flags: u64, kind: u32), align 16
+		frame save rbx, r12, r13, r14, r15, locals(off: u64, event: u64, ident: TrackIdentity, caller: u64, argument: u64, extra: u64, generation: u64, flags: u64, kind: u32), align 16
 			cmp dword [rdi + TrackSession.active], 0
 			je .none
 			mov rbx, rdi
@@ -1923,6 +2133,8 @@ if_arch x86_64
 			mov qword [rsp + frame.argument], rax
 			mov rax, qword [r14 + r15 + TrackCall.extra]
 			mov qword [rsp + frame.extra], rax
+			mov rax, qword [r14 + r15 + TrackCall.generation]
+			mov qword [rsp + frame.generation], rax
 			mov eax, dword [r14 + r15 + TrackCall.flags]
 			mov qword [rsp + frame.flags], rax
 			mov eax, dword [r14 + r15 + TrackCall.kind]
@@ -1932,6 +2144,17 @@ if_arch x86_64
 			call _failure_result
 			test eax, eax
 			jz .success
+			// glibc realloc(non-null, 0) frees and returns NULL: treat as a
+			// successful free, including when the zero size is below minimum.
+			cmp dword [rsp + frame.kind], EndpointKind.REALLOC
+			jne .failure
+			cmp qword [rsp + frame.argument], 0
+			jne .failure
+			cmp qword [rsp + frame.extra], 0
+			je .failure
+			cmp qword [r13 + pt.UserRegsX64.rax], 0
+			jne .failure
+			jmp .success
 		.failure:
 			test qword [rsp + frame.flags], TRACK_CALL_BELOW_MIN
 			jnz .success_done
@@ -1943,6 +2166,7 @@ if_arch x86_64
 			mov rdi, rbx
 			mov rsi, qword [rsp + frame.caller]
 			lea rdx, [rsp + frame.ident]
+			xor ecx, ecx
 			call _identity
 			mov rdi, rbx
 			lea rsi, [rsp + frame.ident]
@@ -1995,7 +2219,18 @@ if_arch x86_64
 			mov rsi, qword [rsp + frame.extra]
 			test rsi, rsi
 			jz .realloc_remember
+			mov rcx, qword [rsp + frame.generation]
+			test rcx, rcx
+			jz .realloc_remember
 			mov rdi, rbx
+			call find_live
+			test rax, rax
+			jz .realloc_remember
+			mov rcx, qword [rsp + frame.generation]
+			cmp qword [rax + TrackLive.generation], rcx
+			jne .realloc_remember
+			mov rdi, rbx
+			mov rsi, qword [rsp + frame.extra]
 			call forget_live
 		.realloc_remember:
 			test qword [rsp + frame.flags], TRACK_CALL_BELOW_MIN
@@ -2070,7 +2305,7 @@ if_arch x86_64
 			jz .done
 			lea rdi, [s_identity_open]
 			call io.write_cstr
-			mov rdi, qword [rbx + TrackSession.callers_text + bb.ByteBuf.data]
+			mov rdi, qword [rbx + TrackSession.names_text + bb.ByteBuf.data]
 			add rdi, qword [r12 + TrackIdentity.module_off]
 			mov rsi, qword [r12 + TrackIdentity.module_len]
 			call io.write_str
@@ -2418,7 +2653,7 @@ if_arch x86_64
 			jz .try_rule
 			lea rdi, [r14 + 4]
 			lea rsi, [r15 - 4]
-			call clip.parse_u64
+			call _parse_u64
 			test rdx, rdx
 			jz .bad_add
 			mov rcx, rax
@@ -2567,7 +2802,7 @@ if_arch x86_64
 			mov r12, rcx
 			mov rdi, rax
 			mov rsi, rdx
-			call clip.parse_u64
+			call _parse_u64
 			test rdx, rdx
 			jz .bad
 			mov r14, rax

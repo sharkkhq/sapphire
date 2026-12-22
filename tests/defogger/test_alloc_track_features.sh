@@ -105,4 +105,5 @@ run_min() {
 run_min 64
 run_min 32
 
+bash "${ROOT}/tests/defogger/test_alloc_track_regress.sh"
 echo "PASS: realloc, calloc, overflow, failure bytes, min size, sorting and cached module identities (x86-64, x86-32)"

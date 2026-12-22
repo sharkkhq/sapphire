@@ -59,10 +59,17 @@ The `module+offset` identity uses the module's basename and the file offset
 from `/proc/PID/maps`, matching the fallback identity in failure backtraces.
 Defogger caches the identity when a caller is first seen while the target is
 mapped, so `allocation report` still shows `module+offset` after the target
-exits, detaches, or is replaced. Rows are ordered by descending byte total
-using an `O(n log n)` index heapsort; ties are ordered by caller address.
-Totals and requested sizes are 128-bit decimal values, so large or overflowing
-`calloc` products do not wrap.
+exits, detaches, or is replaced. New callers revalidate `/proc/PID/maps`, so a
+`dlclose` followed by a new image mapped at the same address reports the new
+module; allocations from an already-known caller reuse its cached identity
+without reparsing maps on every entry. Module basenames are interned once, so
+repeated alloc/free cycles and repeated failures do not accumulate name
+storage. Rows are ordered by descending byte total using an `O(n log n)`
+index heapsort; ties are ordered by caller address. Totals and requested sizes
+are 128-bit decimal values, so large or overflowing `calloc` products do not
+wrap. If adding a record would overflow a caller's 128-bit byte total, the
+existing totals are preserved, the record is dropped, `dropped` is incremented,
+and an overflow line is printed.
 
 ## Endpoints and failure policy
 
@@ -78,9 +85,14 @@ Totals and requested sizes are 128-bit decimal values, so large or overflowing
 - `allocation add realloc EXPR [arg=N]` reads the old pointer from argument `N`
   and the requested size from argument `N+1` (defaults `0` and `1`). On
   success it removes the old pointer and records the returned pointer with the
-  new size, whether `realloc` moved the block or returned the same address. On
-  failure the old block remains live with its previous size and the failure
-  line reports the requested bytes.
+  new size, whether `realloc` moved the block or returned the same address. A
+  moving `realloc` removes the old address only when it still holds the live
+  generation recorded at entry, so a pointer freed and reused during the call
+  keeps its new generation. A `realloc` with a non-null old pointer and a zero
+  size that returns `NULL` follows glibc semantics: it is treated as a
+  successful free, not a failure, including when zero is below the configured
+  minimum. On other failures the old block remains live with its previous size
+  and the failure line reports the requested bytes.
 - `allocation add calloc EXPR [arg=N]` reads the element count from argument
   `N` and element size from argument `N+1` (defaults `0` and `1`) and records
   their full 128-bit product. Multiplication overflow is retained rather than
@@ -105,9 +117,13 @@ captured: for `alloc`, `reserve`, `calloc`, and `realloc` below the threshold,
 the tracker skips the return-site breakpoint and host storage, and below-min
 failures are not reported. A `realloc` that shrinks a currently tracked block
 below the threshold still removes the old block on success; on failure the old
-block survives unchanged. `free` and `commit` are unaffected. The setting is
-locked while tracking is active, persists across `start`/`stop` windows, and
-returns to `0` after `allocation reset`.
+block survives unchanged. A below-min `realloc(non-null, 0)` still removes the
+tracked old block because the zero-size free is treated as success. `free` and
+`commit` are unaffected. Minimum values and `arg=` indexes that do not fit in
+64 bits (including decimal `18446744073709551616` and hexadecimal
+`0x10000000000000000`) are rejected before changing configuration. The setting
+is locked while tracking is active, persists across `start`/`stop` windows,
+and returns to `0` after `allocation reset`.
 
 ## Cost
 
