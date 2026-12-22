@@ -22,6 +22,8 @@ if_abi win64
 		import "defogger/target/windows/maps.asm" as mapinfo
 		import "defogger/target/windows/service.asm" as service
 		import "defogger/target/windows/session.asm" as observer
+		import "defogger/target/windows/debug_abi.asm" as debug_api
+		import "defogger/target/windows/debug.asm" as debugger
 	end
 else
 	import "defogger/hardware.asm" as hardware
@@ -93,7 +95,7 @@ _bind:
 			if_abi win64_x64
 				do
 					let table @ abi.arg3, t0 @ abi.t0
-					addr @t0, observer.run
+					addr @t0, debugger.run
 					mem64[table + wb.HostCommands.observer] = t0
 				end
 			end
@@ -126,6 +128,8 @@ _bind:
 			emit mapinfo.text
 			emit service.text
 			emit observer.text
+			emit debug_api.text
+			emit debugger.text
 		end
 	else
 		emit hardware.text
@@ -166,6 +170,7 @@ if_abi win64
 			emit proc.kernel_iat
 			emit proc.ntdll_iat
 			emit service.kernel_iat
+			emit debug_api.debug_kernel_iat
 		end
 	end
 	region idt, align=4
@@ -175,6 +180,7 @@ if_abi win64
 			emit proc.kernel_idt
 			emit proc.ntdll_idt
 			emit service.kernel_idt
+			emit debug_api.debug_kernel_idt
 		end
 	end
 	region rdata, align=8
@@ -184,8 +190,10 @@ if_abi win64
 			emit proc.kernel_rdata
 			emit proc.ntdll_rdata
 			emit service.kernel_rdata
+			emit debug_api.debug_kernel_rdata
 			emit mapinfo.rodata
 			emit observer.rodata
+			emit debugger.rodata
 		end
 		emit args.rodata
 	end

@@ -21,6 +21,7 @@ try {
     & .\test_issue297.ps1
     & .\test_issue309.ps1
     & .\test_issue308.ps1
+    & .\test_windows_debug.ps1
 } finally { Pop-Location }
 .\net-bind.exe
 if ($LASTEXITCODE) { throw "Win64 TCP bind failed at step $LASTEXITCODE" }
