@@ -6,7 +6,7 @@ HOST_ABI ?= sysv_x64
 DEFOGGER_ABI ?= $(HOST_ABI)
 DEFOGGER_ENTRY := tools/defogger/main.asm
 DEFOGGER_SUFFIX := $(if $(filter win64_%,$(DEFOGGER_ABI)),.exe,)
-DEFOGGER_BIN ?= $(if $(filter $(HOST_ABI),$(DEFOGGER_ABI)),defogger,build/defogger/$(DEFOGGER_ABI)/defogger$(DEFOGGER_SUFFIX))
+DEFOGGER_BIN ?= $(if $(filter $(HOST_ABI),$(DEFOGGER_ABI)),,build/defogger/$(DEFOGGER_ABI)/)defogger$(DEFOGGER_SUFFIX)
 DEFOGGER_DEP ?= build/defogger/$(DEFOGGER_ABI)/defogger.d
 
 # Link Studio into the same image whenever Milotic is available. Use
