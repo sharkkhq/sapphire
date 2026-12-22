@@ -457,11 +457,18 @@ t_i32x4:  byte "i32x4", 0
 t_u32x2:  byte "u32x2", 0
 t_u32x3:  byte "u32x3", 0
 t_u32x4:  byte "u32x4", 0
+t_u8x16:  byte "u8x16", 0
+t_u8x32:  byte "u8x32", 0
 
 i_dot:                 byte "dot", 0
 i_min:                 byte "min", 0
 i_max:                 byte "max", 0
 i_clamp:               byte "clamp", 0
+i_shuffle:             byte "shuffle", 0
+i_tbl:                 byte "tbl", 0
+i_movemask:            byte "movemask", 0
+i_clear_lowest_bit32:  byte "clear_lowest_bit32", 0
+i_clear_lowest_bit64:  byte "clear_lowest_bit64", 0
 
 i_bswap16:             byte "bswap16", 0
 i_bswap32:             byte "bswap32", 0
@@ -562,6 +569,8 @@ m_rec_missing:  byte "missing field in struct literal (use '..0' to zero-initial
 m_rec_redund:   byte "redundant '..0' when all struct fields are initialized", 0
 m_cfor_bound:   byte "const for iteration count exceeds maximum of 256", 0
 m_bad_swizzle:  byte "invalid vector swizzle", 0
+m_bad_byte_vec: byte "unsupported byte-vector operation (use only constructors, assignment, shuffle/tbl, and movemask)", 0
+m_byte_vec_ret: byte "u8x32 cannot be returned by value (pass a *u8x32 result explicitly)", 0
 m_bad_vec_ctor: byte "invalid vector constructor arguments", 0
 m_vec_ret2:     byte "2-value return cannot contain 3-lane or 4-lane vector type", 0
 m_defer_esc:    byte "cannot return, break, or continue out of a defer block", 0
@@ -666,7 +675,11 @@ set_vec_type:
         t1 = defs.TY_VEC
         mem32[t0 + defs.TypeDesc.kind] = t1:32
         mem32[t0 + defs.TypeDesc.size] = a1:32
-        t1 = 4
+        if a2 == defs.TY_ID_U8 then
+            t1 = 1
+        else
+            t1 = 4
+        end
         mem32[t0 + defs.TypeDesc.align] = t1:32
         mem32[t0 + defs.TypeDesc.elem] = a2:32
         mem32[t0 + defs.TypeDesc.count] = a3:32
@@ -809,6 +822,16 @@ init_types:
             a2 = defs.TY_ID_U32
             a3 = 4
             invoke set_vec_type
+            a0 = defs.TY_ID_U8X16
+            a1 = 16
+            a2 = defs.TY_ID_U8
+            a3 = 16
+            invoke set_vec_type
+            a0 = defs.TY_ID_U8X32
+            a1 = 32
+            a2 = defs.TY_ID_U8
+            a3 = 32
+            invoke set_vec_type
             a0 = defs.TY_ID_ERROR
             a1 = defs.TY_ERROR
             a2 = 0
@@ -937,6 +960,15 @@ vec_type_for:
             ret
         end
         if a1 >u 4 then
+            if a0 == defs.TY_ID_U8 then
+                if a1 == 16 then
+                    r0 = defs.TY_ID_U8X16
+                    ret
+                elseif a1 == 32 then
+                    r0 = defs.TY_ID_U8X32
+                    ret
+                end
+            end
             r0 = 0
             ret
         end
@@ -2673,6 +2705,22 @@ resolve_prim_name:
                     r0 = defs.TY_ID_U32X4
                     goto .ret
                 end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u8x16
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U8X16
+                    goto .ret
+                end
+                a0 := s_ptr
+                a1 := s_len
+                addr.near @a2, t_u8x32
+                invoke sys.streq_cstr
+                if r0 ~= 0 then
+                    r0 = defs.TY_ID_U8X32
+                    goto .ret
+                end
                 r0 = 0
                 goto .ret
             end
@@ -2888,6 +2936,12 @@ resolve_type:
                             elseif t0 == defs.TY_ARRAY then
                                 a0 := s_line
                                 addr.near @a1, m_agg_sig
+                                invoke sys.diag_err
+                            end
+                            t1 = mem64[stack + frame.fnr]
+                            if t1 == defs.TY_ID_U8X32 then
+                                a0 := s_line
+                                addr.near @a1, m_byte_vec_ret
                                 invoke sys.diag_err
                             end
                         end
@@ -4696,6 +4750,16 @@ check_expr:
                                 a0 := s_res
                                 invoke is_vec_type
                                 if r0 ~= 0 then
+                                    a0 := s_res
+                                    invoke type_ptr
+                                    t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                                    if t1 == defs.TY_ID_U8 then
+                                        a0 = mem64[stack + frame.line]
+                                        addr.near @a1, m_bad_byte_vec
+                                        invoke sys.diag_err
+                                        s_res = defs.TY_ID_ERROR
+                                        goto .store
+                                    end
                                     invoke mark_mod_uses_fp
                                     goto .store
                                 end
@@ -4706,6 +4770,13 @@ check_expr:
                                     a0 := s_res
                                     invoke type_ptr
                                     t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                                    if t1 == defs.TY_ID_U8 then
+                                        a0 = mem64[stack + frame.line]
+                                        addr.near @a1, m_bad_byte_vec
+                                        invoke sys.diag_err
+                                        s_res = defs.TY_ID_ERROR
+                                        goto .store
+                                    end
                                     if t1 ~= defs.TY_ID_F32 then
                                         invoke mark_mod_uses_fp
                                         goto .store
@@ -4895,6 +4966,13 @@ check_expr:
                                     a0 = mem64[stack + frame.line]
                                     addr.near @a1, m_bad_binary
                                     invoke sys.diag_err
+                                elseif t0 == defs.TY_VEC then
+                                    t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                                    if t0 == defs.TY_ID_U8 then
+                                        a0 = mem64[stack + frame.line]
+                                        addr.near @a1, m_bad_binary
+                                        invoke sys.diag_err
+                                    end
                                 end
                             end
                         end
@@ -4961,6 +5039,22 @@ check_expr:
                 invoke is_vec_type
                 if r0 ~= 0 then
                 .bin_vec:
+                    a0 = mem64[stack + frame.lt]
+                    invoke is_vec_type
+                    if r0 ~= 0 then
+                        a0 = mem64[stack + frame.lt]
+                    else
+                        a0 = mem64[stack + frame.rt]
+                    end
+                    invoke type_ptr
+                    t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                    if t0 == defs.TY_ID_U8 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_binary
+                        invoke sys.diag_err
+                        s_res = defs.TY_ID_ERROR
+                        goto .store
+                    end
                     t0 = mem64[stack + frame.tmp1]
                     if t0 ~= defs.OP_ADD then
                         if t0 ~= defs.OP_SUB then
@@ -5441,11 +5535,18 @@ check_expr:
                 t0:32 = mem32[r0 + defs.TypeDesc.kind]
                 if t0 == defs.TY_VEC then
                     // Vector component access / swizzle (.xyzw / .rgba + optional '0'/'1')
-                    invoke mark_mod_uses_fp
                     t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                    if t0 == defs.TY_ID_U8 then
+                        a0 = mem64[stack + frame.line]
+                        addr.near @a1, m_bad_byte_vec
+                        invoke sys.diag_err
+                        s_res = defs.TY_ID_ERROR
+                        goto .store
+                    end
                     mem64[stack + frame.lt] = t0
                     t0:32 = mem32[r0 + defs.TypeDesc.count]
                     mem64[stack + frame.rt] = t0
+                    invoke mark_mod_uses_fp
 
                     t0 = mem64[s_np + defs.AstNode.len]
                     if t0 <u 1 then
@@ -7485,6 +7586,15 @@ check_stmt:
                     a0 := s_tid
                     invoke is_vec_type
                     if r0 ~= 0 then
+                        a0 := s_tid
+                        invoke type_ptr
+                        t0:32 = mem32[r0 + defs.TypeDesc.elem]
+                        if t0 == defs.TY_ID_U8 then
+                            a0 := s_line
+                            addr.near @a1, m_bad_byte_vec
+                            invoke sys.diag_err
+                            goto .ret
+                        end
                         // Allowed compound ops on TY_VEC: +=, -=, *=, /=
                         t0 = mem64[stack + frame.tmp1]
                         if t0 ~= defs.TK_PLUS_EQ then
@@ -9930,6 +10040,12 @@ layout_structs:
                 a0:32 = mem32[s_np + defs.AstNode.b]
                 invoke resolve_type
                 mem64[stack + frame.fsize] = r0         // ret1
+                if r0 == defs.TY_ID_U8X32 then
+                    a0:32 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, m_byte_vec_ret
+                    invoke sys.diag_err
+                end
+                r0 = mem64[stack + frame.fsize]
                 if r0 ~= 0 then
                     a0 := r0
                     invoke type_ptr
@@ -9957,6 +10073,12 @@ layout_structs:
                 a0:32 = mem32[s_np + defs.AstNode.op]
                 invoke resolve_type
                 mem64[stack + frame.falign] = r0        // ret2
+                if r0 == defs.TY_ID_U8X32 then
+                    a0:32 = mem32[s_np + defs.AstNode.line]
+                    addr.near @a1, m_byte_vec_ret
+                    invoke sys.diag_err
+                end
+                r0 = mem64[stack + frame.falign]
                 if r0 ~= 0 then
                     a0 := r0
                     invoke type_ptr
@@ -10633,6 +10755,22 @@ lookup_intrinsic:
 			when 'c' then
 				a0 := s_ptr
 				a1 := s_len
+				addr.near @a2, i_clear_lowest_bit32
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CLEAR_LOWEST_BIT32
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_clear_lowest_bit64
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_CLEAR_LOWEST_BIT64
+					goto .ret
+				end
+				a0 := s_ptr
+				a1 := s_len
 				addr.near @a2, i_clamp
 				invoke sys.streq_cstr
 				if r0 ~= 0 then
@@ -10730,6 +10868,14 @@ lookup_intrinsic:
 					goto .ret
 				end
 			when 'm' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_movemask
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_MOVEMASK
+					goto .ret
+				end
 				a0 := s_ptr
 				a1 := s_len
 				addr.near @a2, i_min
@@ -10843,6 +10989,24 @@ lookup_intrinsic:
 					r0 = defs.INTR_POPCNT64
 					goto .ret
 				end
+			when 's' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_shuffle
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_SHUFFLE
+					goto .ret
+				end
+			when 't' then
+				a0 := s_ptr
+				a1 := s_len
+				addr.near @a2, i_tbl
+				invoke sys.streq_cstr
+				if r0 ~= 0 then
+					r0 = defs.INTR_TBL
+					goto .ret
+				end
 			when 'r' then
 				a0 := s_ptr
 				a1 := s_len
@@ -10900,6 +11064,64 @@ check_intrinsic_call:
             mem64[stack + frame.a2t] = t0
             s_ret = defs.TY_ID_VOID
 
+            // Byte-vector shuffles and mask extraction
+            if s_intr >=u defs.INTR_SHUFFLE then
+                if s_intr <=u defs.INTR_MOVEMASK then
+                    invoke mark_mod_uses_fp
+                    if s_intr == defs.INTR_MOVEMASK then
+                        t1 = 1
+                    else
+                        t1 = 2
+                    end
+                    mem64[stack + frame.argc] = t1
+                    t0:32 = mem32[s_np + defs.AstNode.c]
+                    if t0 ~= t1 then
+                        a0 := s_line
+                        addr.near @a1, m_bad_argc
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
+                    s_arg:32 = mem32[s_np + defs.AstNode.b]
+                    a0 := s_arg
+                    a1 = 0
+                    invoke check_expr
+                    mem64[stack + frame.aty] = r0
+                    if r0 == defs.TY_ID_U8X16 then
+                        t0 = defs.TY_ID_U8X16
+                    elseif r0 == defs.TY_ID_U8X32 then
+                        t0 = defs.TY_ID_U8X32
+                    else
+                        a0 := s_line
+                        addr.near @a1, m_ty_mismatch
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
+                    if s_intr == defs.INTR_MOVEMASK then
+                        s_ret = defs.TY_ID_U32
+                    else
+                        s_ret = mem64[stack + frame.aty]
+                        a0 := s_arg
+                        invoke parser.node_ptr
+                        s_arg:32 = mem32[r0 + defs.AstNode.next]
+                        a0 := s_arg
+                        a1 = mem64[stack + frame.aty]
+                        invoke check_expr
+                        t0 = mem64[stack + frame.aty]
+                        if r0 ~= t0 then
+                            a0 := s_line
+                            addr.near @a1, m_ty_mismatch
+                            invoke sys.diag_err
+                            r0 = 0
+                            goto .ret
+                        end
+                    end
+                    r0 := s_ret
+                    goto .ret
+                end
+            end
+
             // Vector builtins: dot(a, b), min(a, b), max(a, b), clamp(v, lo, hi)
             if s_intr >=u defs.INTR_VEC_DOT then
                 if s_intr <=u defs.INTR_VEC_CLAMP then
@@ -10941,6 +11163,13 @@ check_intrinsic_call:
                     invoke type_ptr
                     t0:32 = mem32[r0 + defs.TypeDesc.elem]
                     mem64[stack + frame.a1t] = t0           // elem_tid
+                    if t0 == defs.TY_ID_U8 then
+                        a0 := s_line
+                        addr.near @a1, m_bad_byte_vec
+                        invoke sys.diag_err
+                        r0 = 0
+                        goto .ret
+                    end
                     if s_intr == defs.INTR_VEC_DOT then
                         s_ret := t0
                     else
@@ -11035,6 +11264,18 @@ check_intrinsic_call:
             end
 
             match s_intr
+            when defs.INTR_CLEAR_LOWEST_BIT32 then
+                t0 = 1
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_U32
+                mem64[stack + frame.a0k] = t0
+                s_ret = defs.TY_ID_U32
+            when defs.INTR_CLEAR_LOWEST_BIT64 then
+                t0 = 1
+                mem64[stack + frame.argc] = t0
+                t0 = defs.TY_ID_U64
+                mem64[stack + frame.a0k] = t0
+                s_ret = defs.TY_ID_U64
             when defs.INTR_BSWAP16 then
                 t0 = 1
                 mem64[stack + frame.argc] = t0
@@ -11455,7 +11696,9 @@ check_vec_ctor:
                     if r0 ~= s_vtid then
                         t1 = mem64[stack + frame.elem]
                         if r0 == defs.TY_ID_UNTYPED_INT then
-                            if t1 == defs.TY_ID_I32 then
+                            if t1 == defs.TY_ID_U8 then
+                                goto .ctor1_fix
+                            elseif t1 == defs.TY_ID_I32 then
                                 goto .ctor1_fix
                             elseif t1 == defs.TY_ID_U32 then
                             .ctor1_fix:
@@ -11509,7 +11752,9 @@ check_vec_ctor:
                         r0 = mem64[stack + frame.aty]
                         t1 = mem64[stack + frame.elem]
                         if r0 == defs.TY_ID_UNTYPED_INT then
-                            if t1 == defs.TY_ID_I32 then
+                            if t1 == defs.TY_ID_U8 then
+                                goto .ctor_fix
+                            elseif t1 == defs.TY_ID_I32 then
                                 goto .ctor_fix
                             elseif t1 == defs.TY_ID_U32 then
                             .ctor_fix:

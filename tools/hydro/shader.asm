@@ -2067,6 +2067,11 @@ sh_type_lanes:
             invoke sema.type_ptr
             t0:32 = mem32[r0 + defs.TypeDesc.kind]
             if t0 == defs.TY_VEC then
+                t1:32 = mem32[r0 + defs.TypeDesc.elem]
+                if t1 == defs.TY_ID_U8 then
+                    r0 = 0
+                    goto .ret
+                end
                 r0:32 = mem32[r0 + defs.TypeDesc.count]
                 goto .ret
             end
@@ -2890,11 +2895,7 @@ check_header:
 						invoke sys.diag_err
 					else
 						t0 = 1
-						t1 := r0
-						while t1 ~= 0 do
-							t0 <<= 1
-							t1 -= 1
-						end
+						t0 <<= r0
 						t1 = mem64[stack + frame.tex_m]
 						a0 := t1
 						a0 &= t0
@@ -2937,11 +2938,7 @@ check_header:
 						invoke sys.diag_err
 					else
 						t0 = 1
-						t1 := r0
-						while t1 ~= 0 do
-							t0 <<= 1
-							t1 -= 1
-						end
+						t0 <<= r0
 						t1 = mem64[stack + frame.mrt_m]
 						a0 := t1
 						a0 &= t0
@@ -3079,10 +3076,7 @@ check_header:
 							t0 = 1
 							a0 = mem64[stack + frame.mv]
 							a0 += a1
-							while a0 ~= 0 do
-								t0 <<= 1
-								a0 -= 1
-							end
+							t0 <<= a0
 							t1 = mem64[stack + frame.uni_m]
 							a0 := t1
 							a0 &= t0
@@ -3110,11 +3104,7 @@ check_header:
 						invoke sys.diag_err
 					else
 						t0 = 1
-						t1 := r0
-						while t1 ~= 0 do
-							t0 <<= 1
-							t1 -= 1
-						end
+						t0 <<= r0
 						t1 = mem64[stack + frame.buf_m]
 						a0 := t1
 						a0 &= t0
@@ -3303,19 +3293,16 @@ check_expr:
                     if t0 == defs.SHSEM_VARYINGS then
                         a0:32 = mem32[s_tmp + defs.Sym.type_id]
                         invoke sh_type_lanes
-                        a1 = 0
-                        while a1 <u r0 do
+                        if r0 <u 64 then
                             a2 = 1
-                            t1 := a1
-                            while t1 ~= 0 do
-                                a2 <<= 1
-                                t1 -= 1
-                            end
-                            t1 = mem64[s_ctx + ShSemaCtx.bary_used_mask]
-                            t1 |= a2
-                            mem64[s_ctx + ShSemaCtx.bary_used_mask] = t1
-                            a1 += 1
+                            a2 <<= r0
+                        else
+                            a2 = 0
                         end
+                        a2 -= 1
+                        t1 = mem64[s_ctx + ShSemaCtx.bary_used_mask]
+                        t1 |= a2
+                        mem64[s_ctx + ShSemaCtx.bary_used_mask] = t1
                     end
                     goto .id_ok
                 end
@@ -3434,10 +3421,10 @@ check_expr:
                                                 a2 = 1
                                                 t1 := t0
                                                 t1 += a1
-                                                while t1 ~= 0 do
-                                                    a2 <<= 1
-                                                    t1 -= 1
+                                                if t1 >=u 64 then
+                                                    break
                                                 end
+                                                a2 <<= t1
                                                 t1 = mem64[s_ctx + ShSemaCtx.bary_used_mask]
                                                 t1 |= a2
                                                 mem64[s_ctx + ShSemaCtx.bary_used_mask] = t1
@@ -3484,10 +3471,7 @@ check_expr:
                                                 a3 >>= 4
                                                 if t0 <u 4 then
                                                     a2 = 1
-                                                    while t0 ~= 0 do
-                                                        a2 <<= 1
-                                                        t0 -= 1
-                                                    end
+                                                    a2 <<= t0
                                                     t1 = mem64[s_ctx + ShSemaCtx.bary_used_mask]
                                                     t1 |= a2
                                                     mem64[s_ctx + ShSemaCtx.bary_used_mask] = t1

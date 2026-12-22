@@ -45,7 +45,8 @@ def main():
             for key, value in zip(('MAJOR', 'MINOR', 'PATCH'), versions[name].split('.')):
                 text = replace(text, rf'^({name.upper()}_VER_{key}\s*=\s*)\d+', value)
         files[source] = text
-    for path, count in [('src/serve.asm', 2), ('tools/defogger/mcp/server.asm', 1)]:
+    for path, count in [('src/serve.asm', 2), ('tools/defogger/mcp/server.asm', 1),
+                        ('tools/defogger/wb/session.hydro', 1)]:
         source = ROOT / path
         files[source] = replace(source.read_text(), r'(\\"version\\":\\")' + VERSION,
                                 versions['sapphire'], count)

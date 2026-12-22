@@ -737,28 +737,28 @@ function _parse_pe(img: *BinaryImage): bool
 	local is32: bool = magic == 0x010b
 	if not is32 and magic ~= 0x020b then return false end
 	if opt_off + opt_sz > rlen then return false end
-	if not is32 then
-		if opt_off + 112 > rlen or opt_sz < 112 then return false end
-	end
+	if opt_sz < 96 or (not is32 and opt_sz < 112) then return false end
+	if (mach == 0x014c and not is32) or (mach == 0x8664 and is32) then return false end
 
 	local entry_rva: u64 = wb.rd_u32(raw, opt_off + 16) as u64
 	local ddir_off: u64 = opt_off + 112
 	local nrva_off: u64 = opt_off + 108
 	if is32 then
 		img.fmt = FMT_PE32
-		img._pad0 = 1
 		img.image_base = wb.rd_u32(raw, opt_off + 28) as u64
 		ddir_off = opt_off + 96
 		nrva_off = opt_off + 92
 	else
 		img.fmt = FMT_PE64
-		img._pad0 = 0
 		img.image_base = wb.rd_u64(raw, opt_off + 24)
 	end
 	img.entry_va = img.image_base + entry_rva
-	if mach == 0x8664 or mach == 0x014c then
-		img.arch = 1 // X86_64 (PE32 uses 32-bit flag)
-		img.abi = 2  // WIN64_X64
+	if mach == 0x014c then
+		img.arch = semir.ARCH_I386
+		img.abi = semir.ABI_WIN32
+	elseif mach == 0x8664 then
+		img.arch = 1 // X86_64
+		img.abi = 2 // WIN64_X64
 	elseif mach == 0xAA64 then
 		img.arch = 2 // AARCH64
 		img.abi = 5  // WIN64_A64
@@ -1431,8 +1431,12 @@ export function img_load_bytes(img: *BinaryImage, raw: *const u8, rlen: u64, pat
 	end
 	if force_arch ~= 0 then
 		img.arch = force_arch
-		if force_arch == 1 then img.abi = 1
-		elseif force_arch == 2 then img.abi = 4
+		if force_arch == 1 then
+			if img.fmt == FMT_PE64 then img.abi = 2 else img.abi = 1 end
+		elseif force_arch == semir.ARCH_I386 then
+			if img.fmt == FMT_PE32 then img.abi = semir.ABI_WIN32 else img.abi = 0 end
+		elseif force_arch == 2 then
+			img.abi = 4
 		end
 	end
 	if img.entry_va ~= 0 then

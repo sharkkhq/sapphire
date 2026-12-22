@@ -7,6 +7,59 @@ module_version 1, 0, 0
 import "std/ir/semir.asm" as semir
 import "defogger/wb/buf.asm" as wb
 
+// Internal x86 mnemonic hints stored in DecInsn.raw1 (unused by x86 raw-byte facts)
+const XMN_NONE:     u32 = 0
+const XMN_TEST:     u32 = 1
+const XMN_MOV:      u32 = 2
+const XMN_FLD:      u32 = 3
+const XMN_FST:      u32 = 4
+const XMN_FSTP:     u32 = 5
+const XMN_FADD:     u32 = 6
+const XMN_FMUL:     u32 = 7
+const XMN_FCOM:     u32 = 8
+const XMN_FCOMP:    u32 = 9
+const XMN_FSUB:     u32 = 10
+const XMN_FSUBR:    u32 = 11
+const XMN_FDIV:     u32 = 12
+const XMN_FDIVR:    u32 = 13
+const XMN_FILD:     u32 = 14
+const XMN_FIST:     u32 = 15
+const XMN_FISTP:    u32 = 16
+const XMN_FISTTP:   u32 = 17
+const XMN_FBLD:     u32 = 18
+const XMN_FBSTP:    u32 = 19
+const XMN_FLDCW:    u32 = 20
+const XMN_FNSTCW:   u32 = 21
+const XMN_FNSTSW:   u32 = 22
+const XMN_FLDENV:   u32 = 23
+const XMN_FNSTENV:  u32 = 24
+const XMN_FRSTOR:   u32 = 25
+const XMN_FNSAVE:   u32 = 26
+const XMN_FUCOMPP:  u32 = 27
+const XMN_FCOMPP:   u32 = 28
+const XMN_FXCH:     u32 = 29
+const XMN_FNOP:     u32 = 30
+const XMN_FNSTSW_AX: u32 = 31
+const XMN_FADDP:    u32 = 32
+const XMN_FMULP:    u32 = 33
+const XMN_FSUBP:    u32 = 34
+const XMN_FSUBRP:   u32 = 35
+const XMN_FDIVP:    u32 = 36
+const XMN_FDIVRP:   u32 = 37
+const XMN_FCOMPL:   u32 = 38 // generic known-length x87 op with mnemonic hint unused
+const XMN_FFREE:    u32 = 39
+const XMN_LDS:      u32 = 40
+const XMN_LES:      u32 = 41
+const XMN_FIADD:    u32 = 42
+const XMN_FIMUL:    u32 = 43
+const XMN_FICOM:    u32 = 44
+const XMN_FICOMP:   u32 = 45
+const XMN_FISUB:    u32 = 46
+const XMN_FISUBR:   u32 = 47
+const XMN_FIDIV:    u32 = 48
+const XMN_FIDIVR:   u32 = 49
+const X86_META_IMM: u32 = 0x20000000
+
 region text
 
 function _sext(val: u64, bits: u64): u64
@@ -61,17 +114,23 @@ end
 // Map x86 4-bit jcc/cmovcc -> CondKind
 function _x64_cond(c: u32): u8
 	local cc: u32 = c & 15
+	if cc == 0 then return 11 end // O -> OF
+	if cc == 1 then return 12 end // NO -> !OF
 	if cc == 2 then return 3 end  // B -> ULT
 	if cc == 3 then return 6 end  // AE -> UGE
 	if cc == 4 then return 1 end  // E -> EQ
 	if cc == 5 then return 2 end  // NE -> NE
 	if cc == 6 then return 4 end  // BE -> ULE
 	if cc == 7 then return 5 end  // A -> UGT
+	if cc == 8 then return 13 end // S -> SF
+	if cc == 9 then return 14 end // NS -> !SF
+	if cc == 10 then return 15 end // P -> PF
+	if cc == 11 then return 16 end // NP -> !PF
 	if cc == 12 then return 7 end // L -> SLT
 	if cc == 13 then return 10 end // GE -> SGE
 	if cc == 14 then return 8 end // LE -> SLE
 	if cc == 15 then return 9 end // G -> SGT
-	return 1
+	return 0
 end
 
 // ============================================================================
@@ -493,79 +552,303 @@ end
 // 2. x86-64 Structured Decoder (1..15B, REX, ModRM/SIB, RIP-rel, ALU, CF, sys)
 // ============================================================================
 
-// Parses ModRM + optional SIB/disp, returning (ok, next_pos) and writing resolved rm reg (-1 if RIP-rel) to d.ra
-function _x64_modrm_len(bytes: *const u8, pos: u64, avail: u64, rex_xb: u64, va: u64, d: *semir.DecInsn): (bool, u64)
+// Resolved internal ModRM address operand (single source of truth for boundaries/addresses)
+struct X86Addr
+	is_mem: u32
+	reg_id: i16
+	base: i16
+	index: i16
+	scale: u8
+	kind: u8       // 0=register, 1=dynamic base/index, 2=absolute, 3=pc-relative
+	asize: u8
+	seg: u8        // SEG_NONE..SEG_GS
+	_pad0: u16
+	disp: u64      // signed displacement (or offset)
+	raw: u64       // raw unsigned displacement/address bits
+end
+
+// Parses x86 ModRM + optional SIB/disp for 16/32/64-bit mode.
+// xa packs: mode (bits 0..7), address size (bits 8..15), rex_b/x (bits 16..23).
+// Pure parse: fills ma only; caller applies resolved address once final length is known.
+function _x86_modrm_parse(bytes: *const u8, pos: u64, avail: u64, xa: u64, seg: u8, ma: *X86Addr): (bool, u64)
+	ma.is_mem = 0
+	ma.reg_id = -1
+	ma.base = -1
+	ma.index = -1
+	ma.scale = 0
+	ma.kind = 0
+	ma.asize = ((xa >> 8) & 0xff) as u8
+	ma.seg = seg
+	ma.disp = 0
+	ma.raw = 0
 	if pos >= avail then return false, pos end
+	local mode: u64 = xa & 0xff
+	local asize: u64 = (xa >> 8) & 0xff
+	local rex_xb: u64 = (xa >> 16) & 0xff
 	local rex_b: u64 = rex_xb & 1
 	local rex_x: u64 = (rex_xb >> 1) & 1
 	local modrm: u8 = bytes[pos]
 	local md: u64 = ((modrm >> 6) & 3) as u64
-	local rm: u64 = ((modrm & 7) as u64) | (rex_b << 3)
+	local rm_lo: u64 = (modrm & 7) as u64
 	local p: u64 = pos + 1
 	if md == 3 then
-		d.ra = rm as i16
+		ma.reg_id = (rm_lo | (rex_b << 3)) as i16
 		return true, p
 	end
-	local rm_lo: u64 = (modrm & 7) as u64
-	if rm_lo == 4 then
-		// SIB byte
-		if p >= avail then return false, p end
-		local sib: u8 = bytes[p]
-		local base: u64 = ((sib & 7) as u64) | (rex_b << 3)
-		local idx: u64 = (((sib >> 3) & 7) as u64) | (rex_x << 3)
-		p = p + 1
-		if (sib & 7) == 5 and md == 0 then
-			if p + 4 > avail then return false, p end
-			d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
-			p = p + 4
+	ma.is_mem = 1
+	ma.scale = 1
+
+	// 16-bit addressing (address-size override 67 from 32-bit or 16-bit default)
+	if asize == 2 then
+		if md == 0 and rm_lo == 6 then
+			if p + 2 > avail then return false, p end
+			local addr16: u64 = wb.rd_u16(bytes, p) as u64
+			p = p + 2
+			ma.kind = 2
+			ma.raw = addr16
+			ma.disp = addr16
+			return true, p
+		end
+		if rm_lo == 0 then
+			ma.base = 3; ma.index = 6
+		elseif rm_lo == 1 then
+			ma.base = 3; ma.index = 7
+		elseif rm_lo == 2 then
+			ma.base = 5; ma.index = 6
+		elseif rm_lo == 3 then
+			ma.base = 5; ma.index = 7
+		elseif rm_lo == 4 then
+			ma.base = 6
+		elseif rm_lo == 5 then
+			ma.base = 7
+		elseif rm_lo == 6 then
+			ma.base = 5
 		else
-			d.reads_mask = d.reads_mask | _bit(base as i16)
-			if base == 4 or base == 5 then d.mem_rw = d.mem_rw | 4 end
+			ma.base = 3
 		end
-		if ((sib >> 3) & 7) ~= 4 then
-			d.reads_mask = d.reads_mask | _bit(idx as i16)
-		end
+		ma.kind = 1
+		if ma.index < 0 then ma.scale = 0 end
 		if md == 1 then
 			if p + 1 > avail then return false, p end
-			d.imm = _sext(bytes[p] as u64, 8)
+			ma.disp = _sext(bytes[p] as u64, 8)
+			ma.raw = bytes[p] as u64
 			p = p + 1
 		elseif md == 2 then
-			if p + 4 > avail then return false, p end
-			d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
-			p = p + 4
+			if p + 2 > avail then return false, p end
+			ma.raw = wb.rd_u16(bytes, p) as u64
+			ma.disp = _sext(ma.raw, 16)
+			p = p + 2
 		end
-		d.ra = base as i16
 		return true, p
 	end
+
+	// 32/64-bit addressing: SIB
+	if rm_lo == 4 then
+		if p >= avail then return false, p end
+		local sib: u8 = bytes[p]
+		local base_lo: u64 = (sib & 7) as u64
+		local idx_lo: u64 = ((sib >> 3) & 7) as u64
+		local scale_n: u8 = (1 as u8) << (((sib >> 6) & 3) as u8)
+		local base_reg: i16 = (base_lo | (rex_b << 3)) as i16
+		local idx_reg: i16 = (idx_lo | (rex_x << 3)) as i16
+		p = p + 1
+		if md == 0 and base_lo == 5 then
+			if p + 4 > avail then return false, p end
+			local raw32: u64 = wb.rd_u32(bytes, p) as u64
+			p = p + 4
+			if idx_lo == 4 then
+				// No base and no index: absolute disp32
+				local addr_sib: u64 = raw32
+				if mode == 64 and asize == 8 then addr_sib = _sext(raw32, 32) end
+				ma.kind = 2
+				ma.raw = addr_sib
+				ma.disp = addr_sib
+			else
+				// Indexed base-less SIB is dynamic (not a concrete absolute xref)
+				ma.kind = 1
+				ma.base = -1
+				ma.index = idx_reg
+				ma.scale = scale_n
+				ma.raw = raw32
+				if asize == 8 then ma.disp = _sext(raw32, 32) else ma.disp = raw32 end
+			end
+		else
+			ma.kind = 1
+			ma.base = base_reg
+			if idx_lo ~= 4 then
+				ma.index = idx_reg
+				ma.scale = scale_n
+			else
+				ma.scale = 0
+			end
+			if md == 1 then
+				if p + 1 > avail then return false, p end
+				ma.raw = bytes[p] as u64
+				ma.disp = _sext(ma.raw, 8)
+				p = p + 1
+			elseif md == 2 then
+				if p + 4 > avail then return false, p end
+				ma.raw = wb.rd_u32(bytes, p) as u64
+				ma.disp = _sext(ma.raw, 32)
+				p = p + 4
+			end
+		end
+		return true, p
+	end
+
 	if md == 0 and rm_lo == 5 then
-		// RIP-relative disp32!
 		if p + 4 > avail then return false, p end
-		local disp: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		local raw_disp: u64 = wb.rd_u32(bytes, p) as u64
 		p = p + 4
-		d.imm = disp
-		d.mem_rw = d.mem_rw | 8 // PC_REL
-		d.target = va + p + disp
-		d.ra = -1
+		ma.raw = raw_disp
+		if mode == 64 then
+			// RIP-relative (asize 8) or EIP-relative truncated to 32 bits (asize 4)
+			ma.kind = 3
+			ma.disp = _sext(raw_disp, 32)
+		else
+			// i386 absolute disp32 (zero-extended to 64-bit)
+			ma.kind = 2
+			ma.disp = raw_disp
+		end
 		return true, p
 	end
-	d.reads_mask = d.reads_mask | _bit(rm as i16)
-	if rm == 4 or rm == 5 then d.mem_rw = d.mem_rw | 4 end
+
+	local rm_reg: i16 = (rm_lo | (rex_b << 3)) as i16
+	ma.kind = 1
+	ma.base = rm_reg
+	ma.scale = 0
 	if md == 1 then
 		if p + 1 > avail then return false, p end
-		d.imm = _sext(bytes[p] as u64, 8)
+		ma.raw = bytes[p] as u64
+		ma.disp = _sext(ma.raw, 8)
 		p = p + 1
 	elseif md == 2 then
 		if p + 4 > avail then return false, p end
-		d.imm = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		ma.raw = wb.rd_u32(bytes, p) as u64
+		ma.disp = _sext(ma.raw, 32)
 		p = p + 4
 	end
-	d.ra = rm as i16
 	return true, p
 end
 
+function _x86_set_hint(d: *semir.DecInsn, h: u32)
+	d.raw1 = (d.raw1 & 0xffffff00) | (h & 0xff)
+end
+
+// Packs resolved x86 address metadata into raw1 bits 8..28 (low byte is mnemonic hint):
+// base+1 (5b @8), index+1 (5b @13), scale (4b @18), seg (3b @22), kind (2b @25), asize code (2b @27).
+function _x86_meta_write(d: *semir.DecInsn, base: i16, index: i16, scale: u8, seg: u8, kind: u8, asize: u8)
+	local bc: u32 = 0
+	if base >= 0 then bc = (base as u32) + 1 end
+	local ic: u32 = 0
+	if index >= 0 then ic = (index as u32) + 1 end
+	local ac: u32 = 0
+	if asize == 2 then ac = 1 elseif asize == 4 then ac = 2 elseif asize == 8 then ac = 3 end
+	local meta: u32 = ((bc & 31) << 8) | ((ic & 31) << 13) | (((scale as u32) & 15) << 18) | (((seg as u32) & 7) << 22) | (((kind as u32) & 3) << 25) | ((ac & 3) << 27)
+	d.raw1 = (d.raw1 & 0xe00000ff) | meta
+end
+
+// A ModRM memory operand and an immediate can coexist. In that case
+// both fields fit in 32 bits. Preserve the displacement before writing the
+// literal; moffs and register-only immediates retain the full 64 bits.
+function _x86_set_imm(d: *semir.DecInsn, value: u64)
+	if _x86_meta_kind(d) ~= 0 then
+		d.imm = (d.imm << 32) | (value & 0xffffffff)
+	else
+		d.imm = value
+	end
+	d.raw1 = d.raw1 | X86_META_IMM
+end
+
+export function x86_displacement(d: *const semir.DecInsn): u64
+	if not _x86_has_imm(d) then return d.imm end
+	if _x86_meta_kind(d) == 2 then return d.imm >> 32 end
+	return _sext(d.imm >> 32, 32)
+end
+
+export function x86_immediate(d: *const semir.DecInsn): u64
+	if _x86_has_imm(d) and _x86_meta_kind(d) ~= 0 then return d.imm & 0xffffffff end
+	return d.imm
+end
+
+function _x86_has_imm(d: *const semir.DecInsn): bool
+	return (d.raw1 & X86_META_IMM) ~= 0
+end
+
+function _x86_meta_base(d: *const semir.DecInsn): i16
+	local v: u32 = (d.raw1 >> 8) & 31
+	if v == 0 then return -1 end
+	return (v - 1) as i16
+end
+
+function _x86_meta_index(d: *const semir.DecInsn): i16
+	local v: u32 = (d.raw1 >> 13) & 31
+	if v == 0 then return -1 end
+	return (v - 1) as i16
+end
+
+function _x86_meta_scale(d: *const semir.DecInsn): u8
+	return ((d.raw1 >> 18) & 15) as u8
+end
+
+function _x86_meta_seg(d: *const semir.DecInsn): u8
+	return ((d.raw1 >> 22) & 7) as u8
+end
+
+function _x86_meta_kind(d: *const semir.DecInsn): u8
+	return ((d.raw1 >> 25) & 3) as u8
+end
+
+function _x86_meta_asize(d: *const semir.DecInsn): u8
+	local ac: u32 = (d.raw1 >> 27) & 3
+	if ac == 1 then return 2 end
+	if ac == 2 then return 4 end
+	if ac == 3 then return 8 end
+	return 0
+end
+
+// Applies a parsed ModRM memory operand once the full instruction length is known.
+// This is the single place that resolves boundaries -> targets, MEM_* flags and display metadata.
+function _x86_apply_mem(d: *semir.DecInsn, ma: *X86Addr, va: u64, final_len: u64)
+	if ma.is_mem == 0 then
+		_x86_meta_write(d, -1, -1, 0, ma.seg, 0, ma.asize)
+		d.ra = -1
+		return
+	end
+	_x86_meta_write(d, ma.base, ma.index, ma.scale, ma.seg, ma.kind, ma.asize)
+	d.ra = ma.index
+	if ma.base >= 0 then d.reads_mask = d.reads_mask | _bit(ma.base) end
+	if ma.index >= 0 then d.reads_mask = d.reads_mask | _bit(ma.index) end
+	if ma.base == 4 or ma.base == 5 then
+		d.mem_rw = d.mem_rw | semir.MEM_STACK_REL
+	end
+	// FS/GS segment bases are runtime state: keep the offset but no concrete linear target.
+	if ma.seg == 5 or ma.seg == 6 then
+		if ma.kind == 2 then d.imm = ma.raw else d.imm = ma.disp end
+		return
+	end
+	if ma.kind == 2 then
+		d.mem_rw = d.mem_rw | semir.MEM_ABS
+		d.target = ma.raw
+		d.imm = ma.raw
+	elseif ma.kind == 3 then
+		local tgt: u64 = va + final_len + ma.disp
+		if ma.asize == 4 then tgt = tgt & 0xffffffff end
+		d.mem_rw = d.mem_rw | semir.MEM_PC_REL
+		d.target = tgt
+		d.imm = ma.disp
+	else
+		d.imm = ma.disp
+	end
+end
+
+// Synthetic raw IDs 16..19 preserve AH/CH/DH/BH; 20..23 preserve SPL/BPL/SIL/DIL.
 function _x64_reg8(raw3: u64, rex_ext: u64, has_rex: bool): i16
 	if not has_rex and raw3 >= 4 then
-		return (raw3 - 4) as i16
+		return (raw3 + 12) as i16
+	end
+	if has_rex and rex_ext == 0 and raw3 >= 4 and raw3 < 8 then
+		return (raw3 + 16) as i16
 	end
 	return (raw3 | (rex_ext << 3)) as i16
 end
@@ -575,8 +858,194 @@ function _x64_imm_sz(has_66: bool, rex_w: u64): u64
 	return 4
 end
 
-export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
-	_zero_dec(d, va, 1)
+// x87 D8..DF decoder: parses exact ModRM/SIB/displacement length for all forms,
+// records memory read/store reference facts, and marks unmodeled effects explicitly.
+// xa carries: mode/asize/rex (bits 0..23), osz (bits 24..31), seg_ov (bits 32..35).
+function _x86_x87(bytes: *const u8, avail: u64, pk: u64, xa: u64, va: u64, d: *semir.DecInsn): (bool, u64)
+	local pos: u64 = pk & 0xff
+	if pos >= avail then return false, pos end
+	local op: u8 = ((pk >> 8) & 0xff) as u8
+	local osz: u64 = (xa >> 24) & 0xff
+	local seg: u8 = ((xa >> 32) & 7) as u8
+	local modrm: u8 = bytes[pos]
+	local md: u64 = ((modrm >> 6) & 3) as u64
+	local regf: u64 = ((modrm >> 3) & 7) as u64
+	local ma: X86Addr
+	local ok: bool, np: u64 = _x86_modrm_parse(bytes, pos, avail, xa, seg, &ma)
+	if not ok then
+		d.len = avail as u8
+		d.op_kind = 47
+		d.cf = 0
+		return false, pos
+	end
+	d.len = np as u8
+	_x86_apply_mem(d, &ma, va, np)
+	d.rm = -1
+	d.rd = -1
+	if ma.is_mem ~= 0 then
+		d.rn = ma.base
+	else
+		d.rn = -1
+		d.ra = -1
+	end
+	d.cf = 0
+	d.op_kind = 48 // IrOp.UNSUPPORTED: known length, unmodeled x87 semantics
+	local h: u32 = XMN_NONE
+	local rw_mode: u32 = 0
+	local w: u8 = d.width
+	if md < 3 then
+		if op == 0xd8 then
+			w = 4
+			rw_mode = 1
+			if regf == 0 then h = XMN_FADD
+			elseif regf == 1 then h = XMN_FMUL
+			elseif regf == 2 then h = XMN_FCOM
+			elseif regf == 3 then h = XMN_FCOMP
+			elseif regf == 4 then h = XMN_FSUB
+			elseif regf == 5 then h = XMN_FSUBR
+			elseif regf == 6 then h = XMN_FDIV
+			else h = XMN_FDIVR
+			end
+		elseif op == 0xd9 then
+			if regf == 0 then h = XMN_FLD; w = 4; rw_mode = 1
+			elseif regf == 2 then h = XMN_FST; w = 4; rw_mode = 2
+			elseif regf == 3 then h = XMN_FSTP; w = 4; rw_mode = 2
+			elseif regf == 4 then
+				h = XMN_FLDENV
+				if osz == 2 then w = 14 else w = 28 end
+				rw_mode = 1
+			elseif regf == 5 then h = XMN_FLDCW; w = 2; rw_mode = 1
+			elseif regf == 6 then
+				h = XMN_FNSTENV
+				if osz == 2 then w = 14 else w = 28 end
+				rw_mode = 2
+			elseif regf == 7 then h = XMN_FNSTCW; w = 2; rw_mode = 2
+			end
+		elseif op == 0xda then
+			w = 4
+			rw_mode = 1
+			if regf == 0 then h = XMN_FIADD
+			elseif regf == 1 then h = XMN_FIMUL
+			elseif regf == 2 then h = XMN_FICOM
+			elseif regf == 3 then h = XMN_FICOMP
+			elseif regf == 4 then h = XMN_FISUB
+			elseif regf == 5 then h = XMN_FISUBR
+			elseif regf == 6 then h = XMN_FIDIV
+			else h = XMN_FIDIVR
+			end
+		elseif op == 0xdb then
+			if regf == 0 then h = XMN_FILD; w = 4; rw_mode = 1
+			elseif regf == 1 then h = XMN_FISTTP; w = 4; rw_mode = 2
+			elseif regf == 2 then h = XMN_FIST; w = 4; rw_mode = 2
+			elseif regf == 3 then h = XMN_FISTP; w = 4; rw_mode = 2
+			elseif regf == 5 then h = XMN_FLD; w = 10; rw_mode = 1
+			elseif regf == 7 then h = XMN_FSTP; w = 10; rw_mode = 2
+			end
+		elseif op == 0xdc then
+			w = 8
+			rw_mode = 1
+			if regf == 0 then h = XMN_FADD
+			elseif regf == 1 then h = XMN_FMUL
+			elseif regf == 2 then h = XMN_FCOM
+			elseif regf == 3 then h = XMN_FCOMP
+			elseif regf == 4 then h = XMN_FSUB
+			elseif regf == 5 then h = XMN_FSUBR
+			elseif regf == 6 then h = XMN_FDIV
+			else h = XMN_FDIVR
+			end
+		elseif op == 0xdd then
+			if regf == 0 then h = XMN_FLD; w = 8; rw_mode = 1
+			elseif regf == 1 then h = XMN_FISTTP; w = 8; rw_mode = 2
+			elseif regf == 2 then h = XMN_FST; w = 8; rw_mode = 2
+			elseif regf == 3 then h = XMN_FSTP; w = 8; rw_mode = 2
+			elseif regf == 4 then
+				h = XMN_FRSTOR
+				if osz == 2 then w = 94 else w = 108 end
+				rw_mode = 1
+			elseif regf == 6 then
+				h = XMN_FNSAVE
+				if osz == 2 then w = 94 else w = 108 end
+				rw_mode = 2
+			elseif regf == 7 then h = XMN_FNSTSW; w = 2; rw_mode = 2
+			end
+		elseif op == 0xde then
+			w = 2
+			rw_mode = 1
+			if regf == 0 then h = XMN_FIADD
+			elseif regf == 1 then h = XMN_FIMUL
+			elseif regf == 2 then h = XMN_FICOM
+			elseif regf == 3 then h = XMN_FICOMP
+			elseif regf == 4 then h = XMN_FISUB
+			elseif regf == 5 then h = XMN_FISUBR
+			elseif regf == 6 then h = XMN_FIDIV
+			else h = XMN_FIDIVR
+			end
+		else
+			// DF memory forms
+			if regf == 0 then h = XMN_FILD; w = 2; rw_mode = 1
+			elseif regf == 1 then h = XMN_FISTTP; w = 2; rw_mode = 2
+			elseif regf == 2 then h = XMN_FIST; w = 2; rw_mode = 2
+			elseif regf == 3 then h = XMN_FISTP; w = 2; rw_mode = 2
+			elseif regf == 4 then h = XMN_FBLD; w = 10; rw_mode = 1
+			elseif regf == 5 then h = XMN_FILD; w = 8; rw_mode = 1
+			elseif regf == 6 then h = XMN_FBSTP; w = 10; rw_mode = 2
+			else h = XMN_FISTP; w = 8; rw_mode = 2
+			end
+		end
+		if rw_mode == 1 then
+			d.op_kind = 30
+			d.mem_rw = d.mem_rw | semir.MEM_READ
+		elseif rw_mode == 2 then
+			// x87 stores consume ST(0), not a GP register: keep reference facts but
+			// expose the unmodeled store explicitly rather than storing base/disp.
+			d.op_kind = 48
+			d.mem_rw = d.mem_rw | semir.MEM_WRITE
+		end
+		if h ~= XMN_NONE then d.width = w end
+	else
+		// Register forms (all 2 bytes; exact length already parsed)
+		if op == 0xd9 then
+			if regf == 0 then h = XMN_FLD
+			elseif regf == 1 then h = XMN_FXCH
+			elseif modrm == 0xd0 then h = XMN_FNOP
+			end
+		elseif op == 0xda then
+			if modrm == 0xe9 then h = XMN_FUCOMPP end
+		elseif op == 0xdd then
+			if regf == 0 then h = XMN_FFREE
+			elseif regf == 2 then h = XMN_FST
+			elseif regf == 3 then h = XMN_FSTP
+			end
+		elseif op == 0xde then
+			if modrm == 0xd9 then h = XMN_FCOMPP
+			elseif regf == 0 then h = XMN_FADDP
+			elseif regf == 1 then h = XMN_FMULP
+			elseif regf == 4 then h = XMN_FSUBRP
+			elseif regf == 5 then h = XMN_FSUBP
+			elseif regf == 6 then h = XMN_FDIVRP
+			elseif regf == 7 then h = XMN_FDIVP
+			end
+		elseif op == 0xdf then
+			if modrm == 0xe0 then h = XMN_FNSTSW_AX end
+		end
+	end
+	_x86_set_hint(d, h)
+	return true, np
+end
+
+function _x86_branch_target(d: *const semir.DecInsn, near_bytes: u64): u64
+	local next: u64 = d.va + (d.len as u64) + d.imm
+	if d.arch == semir.ARCH_I386 then
+		if near_bytes == 2 then return next & 0xffff end
+		return next & 0xffffffff
+	end
+	return next
+end
+
+function decode_x86(bytes: *const u8, avail: u64, va: u64, mode: u32, d: *semir.DecInsn): bool
+	local x86_arch: u32 = 1
+	if mode == 32 then x86_arch = semir.ARCH_I386 end
+	_zero_dec(d, va, x86_arch)
 	if avail == 0 then return false end
 	local p: u64 = 0
 	local rex_w: u64 = 0
@@ -587,11 +1056,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	local has_66: bool = false
 	local has_f2: bool = false
 	local has_f3: bool = false
+	local has_67: bool = false
+	local seg_ov: u8 = 0
 
-	// Prefixes (legacy + REX)
-	while p < avail and p < 8 do
+	// Prefixes (legacy + REX in 64-bit mode only)
+	while p < avail and p < 15 do
 		local b: u8 = bytes[p]
-		if b >= 0x40 and b <= 0x4f then
+		if mode == 64 and b >= 0x40 and b <= 0x4f then
 			rex_w = ((b >> 3) & 1) as u64
 			rex_r = ((b >> 2) & 1) as u64
 			rex_x = ((b >> 1) & 1) as u64
@@ -607,7 +1078,16 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		elseif b == 0xf3 then
 			has_f3 = true
 			p = p + 1
-		elseif b == 0x26 or b == 0x2e or b == 0x36 or b == 0x3e or b == 0x64 or b == 0x65 or b == 0x67 or b == 0xf0 then
+		elseif b == 0x67 then
+			has_67 = true
+			p = p + 1
+		elseif b == 0x26 then seg_ov = 1; p = p + 1
+		elseif b == 0x2e then seg_ov = 2; p = p + 1
+		elseif b == 0x36 then seg_ov = 3; p = p + 1
+		elseif b == 0x3e then seg_ov = 4; p = p + 1
+		elseif b == 0x64 then seg_ov = 5; p = p + 1
+		elseif b == 0x65 then seg_ov = 6; p = p + 1
+		elseif b == 0xf0 then
 			p = p + 1
 		else
 			break
@@ -615,13 +1095,139 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	end
 	if p >= avail then
 		d.len = avail as u8
+		d.op_kind = 47
 		return true
+	end
+
+	// Effective address size and operand size from explicit mode + prefixes
+	local asize: u64 = 4
+	if mode == 64 then asize = 8 elseif mode == 32 then asize = 4 else asize = 2 end
+	if has_67 then
+		if asize == 8 then asize = 4
+		elseif asize == 4 then asize = 2
+		else asize = 4
+		end
+	end
+	local osz: u64 = 4
+	if mode == 16 then osz = 2 end
+	if has_66 then
+		if osz == 4 then osz = 2 else osz = 4 end
+	end
+	if mode == 64 and rex_w ~= 0 then osz = 8 end
+	// Near CALL/JMP/Jcc displacement size: 16-bit with 66 in 16/32-bit mode, 32-bit default/64-bit.
+	local near_sz: u64 = 4
+	if mode == 16 then near_sz = 2 end
+	if mode ~= 64 and has_66 then
+		if near_sz == 4 then near_sz = 2 else near_sz = 4 end
 	end
 
 	local op: u8 = bytes[p]
 	d.raw0 = op as u32
 	p = p + 1
-	if rex_w ~= 0 then d.width = 8 elseif has_66 then d.width = 2 else d.width = 4 end
+	d.width = osz as u8
+	// Pack mode/asize/rex for mode-aware ModRM parsing; refreshed after VEX RXB decode.
+	local xa: u64 = (mode as u64) | (asize << 8) | ((rex_b | (rex_x << 1)) << 16)
+
+	// x87 FPU escape opcodes D8..DF (length-exact ModRM forms + selected semantics)
+	if op >= 0xd8 and op <= 0xdf then
+		local xpk: u64 = p | ((op as u64) << 8)
+		local xok: bool, xnp: u64 = _x86_x87(bytes, avail, xpk, xa | (osz << 24) | ((seg_ov as u64) << 32), va, d)
+		if not xok then
+			d.len = avail as u8
+			d.op_kind = 47
+			d.cf = 0
+		end
+		return true
+	end
+
+	// MOV AL/AX/EAX/RAX <-> moffs (absolute address width from explicit mode/67 prefix)
+	if op >= 0xa0 and op <= 0xa3 then
+		if p + asize > avail then
+			d.len = avail as u8
+			d.op_kind = 47
+			return true
+		end
+		local moffs_addr: u64 = 0
+		if asize == 8 then moffs_addr = wb.rd_u64(bytes, p)
+		elseif asize == 4 then moffs_addr = wb.rd_u32(bytes, p) as u64
+		else moffs_addr = wb.rd_u16(bytes, p) as u64
+		end
+		p = p + asize
+		d.len = p as u8
+		_x86_set_hint(d, XMN_MOV)
+		_x86_meta_write(d, -1, -1, 0, seg_ov, 2, asize as u8)
+		d.imm = moffs_addr
+		d.mem_rw = 0
+		if seg_ov ~= 5 and seg_ov ~= 6 then
+			d.target = moffs_addr
+			d.mem_rw = semir.MEM_ABS
+		end
+		d.ra = -1
+		if op == 0xa0 or op == 0xa1 then
+			d.op_kind = 30
+			d.rd = 0
+			d.rn = -1
+			d.rm = -1
+			d.writes_mask = _bit(0)
+			d.mem_rw = d.mem_rw | semir.MEM_READ
+			if op == 0xa0 then d.width = 1 else d.width = osz as u8 end
+		else
+			d.op_kind = 31
+			d.rd = -1
+			d.rn = 0
+			d.rm = -1
+			d.reads_mask = _bit(0)
+			d.mem_rw = d.mem_rw | semir.MEM_WRITE
+			if op == 0xa2 then d.width = 1 else d.width = osz as u8 end
+		end
+		return true
+	end
+
+	// INC/DEC r16/r32 (0x40..0x4F are opcodes in 16/32-bit mode; REX in 64-bit)
+	if op >= 0x40 and op <= 0x4f and mode ~= 64 then
+		local ird: i16 = ((op & 7) as u64 | (rex_b << 3)) as i16
+		d.len = p as u8
+		d.width = osz as u8
+		d.rd = ird
+		d.rn = ird
+		d.reads_mask = _bit(ird)
+		d.writes_mask = _bit(ird)
+		d.imm = 1
+		if op < 0x48 then d.op_kind = 3 else d.op_kind = 4 end
+		return true
+	end
+
+	// In 16/32-bit mode C5/C4 are LDS/LES unless the next byte is a valid VEX marker (top bits 11)
+	if (op == 0xc5 or op == 0xc4) and mode ~= 64 then
+		local looks_vex: bool = false
+		if p < avail then
+			if ((bytes[p] >> 6) & 3) == 3 then looks_vex = true end
+		end
+		if not looks_vex then
+			if p >= avail then
+				d.len = avail as u8
+				d.op_kind = 47
+				return true
+			end
+			local ma: X86Addr
+			local lok: bool, lnp: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			if not lok then d.len = avail as u8 return true end
+			d.len = lnp as u8
+			d.width = osz as u8
+			d.rd = (((bytes[p] >> 3) & 7) as i16) | ((rex_r as i16) << 3)
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			if ma.is_mem ~= 0 then
+				if ma.base >= 0 then d.rn = ma.base else d.rn = -1 end
+				d.rm = -1
+				d.mem_rw = d.mem_rw | semir.MEM_READ
+			else
+				d.rn = ma.reg_id
+			end
+			d.op_kind = 48
+			if op == 0xc5 then _x86_set_hint(d, XMN_LDS) else _x86_set_hint(d, XMN_LES) end
+			return true
+		end
+	end
 
 	// VEX 2-byte (0xc5 <b1> <vop>) and 3-byte (0xc4 <b1> <b2> <vop>) AVX/AVX2/BMI prefixes
 	if op == 0xc5 or op == 0xc4 then
@@ -660,19 +1266,24 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			return true
 		end
 		if p >= avail then d.len = avail as u8 return true end
+		xa = (mode as u64) | (asize << 8) | ((rex_b | (rex_x << 1)) << 16)
 		local vreg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 		local vmd: u8 = (bytes[p] >> 6) & 3
-		local vok: bool, vnp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local vrm: i16 = d.ra
-		d.ra = -1
+		local vma: X86Addr
+		local vok: bool, vnp: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &vma)
+		local vrm: i16 = vma.base
+		if vma.is_mem == 0 then vrm = vma.reg_id end
 		if not vok then d.len = avail as u8 return true end
 		local need_imm8: bool = v_mmmmm == 3 or (v_mmmmm == 1 and (vop == 0x70 or vop == 0x71 or vop == 0x72 or vop == 0x73 or vop == 0xc2 or vop == 0xc4 or vop == 0xc5 or vop == 0xc6))
+		local vimm: u64 = 0
 		if need_imm8 then
 			if vnp + 1 > avail then d.len = avail as u8 return true end
-			d.imm = bytes[vnp] as u64
+			vimm = bytes[vnp] as u64
 			vnp = vnp + 1
 		end
 		d.len = vnp as u8
+		_x86_apply_mem(d, &vma, va, d.len as u64)
+		if need_imm8 then _x86_set_imm(d, vimm) end
 		d.op_kind = 3
 		// Only record GP writes_mask for VEX instructions whose destination is a GP register (NOT XMM/YMM!)
 		if v_mmmmm == 1 then
@@ -861,7 +1472,12 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		d.width = 1
 		d.rn = 0
 		d.reads_mask = _bit(0)
-		if op == 0x3c or op == 0xa8 then
+		if op == 0xa8 then // TEST al, imm8 (flags-only AND/TST)
+			d.op_kind = 11
+			d.rd = -1
+			d.rm = -1
+			d.raw1 = XMN_TEST
+		elseif op == 0x3c then // CMP al, imm8
 			d.op_kind = 23
 		else
 			d.rd = 0
@@ -888,7 +1504,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		d.len = (p + isz) as u8
 		d.rn = 0
 		d.reads_mask = _bit(0)
-		if op == 0x3d or op == 0xa9 then
+		if op == 0xa9 then // TEST rAX, imm
+			d.op_kind = 11
+			d.rd = -1
+			d.rm = -1
+			d.width = osz as u8
+			d.raw1 = XMN_TEST
+		elseif op == 0x3d then // CMP rAX, imm
 			d.op_kind = 23
 		else
 			d.rd = 0
@@ -910,8 +1532,10 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	if op >= 0x50 and op <= 0x5f then
 		local r: i16 = (((op & 7) as u64) | (rex_b << 3)) as i16
 		d.len = p as u8
-		d.width = 8
-		d.mem_rw = 4 // STACK_REL
+		if mode == 64 then
+			if has_66 then d.width = 2 else d.width = 8 end
+		else d.width = osz as u8 end
+		d.mem_rw = semir.MEM_STACK_REL
 		if op < 0x58 then
 			d.rn = r
 			d.mem_rw = d.mem_rw | 2
@@ -962,13 +1586,16 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		return true
 	end
 
-	// CALL rel32 (0xe8) / JMP rel32 (0xe9) / JMP rel8 (0xeb)
+	// CALL/JMP rel32 (or rel16 with 66 in 16/32-bit mode) / JMP rel8 (0xeb)
 	if op == 0xe8 or op == 0xe9 then
-		if p + 4 > avail then d.len = avail as u8 return true end
-		local rel: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
-		d.len = (p + 4) as u8
+		if p + near_sz > avail then d.len = avail as u8 return true end
+		local rel: u64 = 0
+		if near_sz == 2 then rel = _sext(wb.rd_u16(bytes, p) as u64, 16)
+		else rel = _sext(wb.rd_u32(bytes, p) as u64, 32)
+		end
+		d.len = (p + near_sz) as u8
 		d.imm = rel
-		d.target = va + (d.len as u64) + rel
+		d.target = _x86_branch_target(d, near_sz)
 		if op == 0xe8 then
 			d.cf = 3
 			d.op_kind = 34
@@ -985,7 +1612,7 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local rel: u64 = _sext(bytes[p] as u64, 8)
 		d.len = (p + 1) as u8
 		d.imm = rel
-		d.target = va + (d.len as u64) + rel
+		d.target = _x86_branch_target(d, 1)
 		d.cf = 1
 		d.op_kind = 36
 		return true
@@ -997,7 +1624,7 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local rel: u64 = _sext(bytes[p] as u64, 8)
 		d.len = (p + 1) as u8
 		d.imm = rel
-		d.target = va + (d.len as u64) + rel
+		d.target = _x86_branch_target(d, 1)
 		d.cf = 2
 		d.cond = _x64_cond((op & 15) as u32)
 		d.op_kind = 37
@@ -1044,12 +1671,15 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			d.writes_mask = _bit(r)
 			d.op_kind = 2
 			return true
-		elseif op2 >= 0x80 and op2 <= 0x8f then // Jcc rel32
-			if p + 4 > avail then d.len = avail as u8 return true end
-			local rel: u64 = _sext(wb.rd_u32(bytes, p) as u64, 32)
-			d.len = (p + 4) as u8
+		elseif op2 >= 0x80 and op2 <= 0x8f then // Jcc rel32/rel16 (66 in 16/32-bit)
+			if p + near_sz > avail then d.len = avail as u8 return true end
+			local rel: u64 = 0
+			if near_sz == 2 then rel = _sext(wb.rd_u16(bytes, p) as u64, 16)
+			else rel = _sext(wb.rd_u32(bytes, p) as u64, 32)
+			end
+			d.len = (p + near_sz) as u8
 			d.imm = rel
-			d.target = va + (d.len as u64) + rel
+			d.target = _x86_branch_target(d, near_sz)
 			d.cf = 2
 			d.cond = _x64_cond((op2 & 15) as u32)
 			d.op_kind = 37
@@ -1061,16 +1691,20 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if p >= avail then d.len = avail as u8 return true end
 			local reg3: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 			local md3: u8 = (bytes[p] >> 6) & 3
-			local ok3: bool, np3: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			local rm3: i16 = d.ra
-			d.ra = -1
+			local ma: X86Addr
+			local ok3: bool, np3: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			local rm3: i16 = ma.base
+			if ma.is_mem == 0 then rm3 = ma.reg_id end
 			if not ok3 then d.len = avail as u8 return true end
+			local imm3: u64 = 0
 			if op2 == 0x3a then
 				if np3 + 1 > avail then d.len = avail as u8 return true end
-				d.imm = bytes[np3] as u64
+				imm3 = bytes[np3] as u64
 				np3 = np3 + 1
 			end
 			d.len = np3 as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			if op2 == 0x3a then _x86_set_imm(d, imm3) end
 			d.op_kind = 3
 			if op2 == 0x38 then
 				if op3 == 0xf0 or (op3 == 0xf1 and has_f2) or op3 == 0xf6 then
@@ -1091,20 +1725,22 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			return true
 		elseif op2 == 0x1f or op2 == 0x18 or op2 == 0x1e or op2 == 0x0d or op2 == 0xae then // Multi-byte NOP / PREFETCH / FENCE
 			if p >= avail then d.len = avail as u8 return true end
-			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			d.ra = -1
+			local ma: X86Addr
+			local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
 			if not ok then d.len = avail as u8 return true end
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			if op2 == 0xae then d.op_kind = 44 else d.op_kind = 0 end
 			return true
 		elseif op2 >= 0x90 and op2 <= 0x9f then // SETcc r/m8
 			if p >= avail then d.len = avail as u8 return true end
 			local md: u8 = (bytes[p] >> 6) & 3
 			local rm_raw: u64 = (bytes[p] & 7) as u64
-			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			d.ra = -1
+			local ma: X86Addr
+			local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
 			if not ok then d.len = avail as u8 return true end
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			d.width = 1
 			d.op_kind = 29
 			d.cond = _x64_cond((op2 & 15) as u32)
@@ -1120,11 +1756,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if p >= avail then d.len = avail as u8 return true end
 			local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 			local md: u8 = (bytes[p] >> 6) & 3
-			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			local rm: i16 = d.ra
-			d.ra = -1
+			local ma: X86Addr
+			local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			local rm: i16 = ma.base
+			if ma.is_mem == 0 then rm = ma.reg_id end
 			if not ok then d.len = avail as u8 return true end
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			d.rd = reg
 			d.rn = rm
 			d.writes_mask = _bit(reg)
@@ -1150,16 +1788,22 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			local reg: i16 = (reg_raw | (rex_r << 3)) as i16
 			local md: u8 = (bytes[p] >> 6) & 3
 			local rm_raw: u64 = (bytes[p] & 7) as u64
-			local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			local rm: i16 = d.ra
-			d.ra = -1
+			local ma: X86Addr
+			local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			local rm: i16 = ma.base
+			if ma.is_mem == 0 then rm = ma.reg_id end
 			if not ok then d.len = avail as u8 return true end
+			local imm_bit: u64 = 0
+			local has_imm_bit: bool = false
 			if op2 == 0xa4 or op2 == 0xac or op2 == 0xba then
 				if np + 1 > avail then d.len = avail as u8 return true end
-				d.imm = bytes[np] as u64
+				imm_bit = bytes[np] as u64
+				has_imm_bit = true
 				np = np + 1
 			end
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			if has_imm_bit then _x86_set_imm(d, imm_bit) end
 			d.op_kind = 11
 			if op2 == 0xb0 or op2 == 0xc0 then
 				d.width = 1
@@ -1202,16 +1846,22 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if p >= avail then d.len = avail as u8 return true end
 			local sreg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 			local smd: u8 = (bytes[p] >> 6) & 3
-			local sok: bool, snp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			local srm: i16 = d.ra
-			d.ra = -1
+			local ma: X86Addr
+			local sok: bool, snp: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			local srm: i16 = ma.base
+			if ma.is_mem == 0 then srm = ma.reg_id end
 			if not sok then d.len = avail as u8 return true end
+			local simm: u64 = 0
+			local has_simm: bool = false
 			if op2 == 0x70 or op2 == 0x71 or op2 == 0x72 or op2 == 0x73 or op2 == 0xc2 or op2 == 0xc4 or op2 == 0xc5 or op2 == 0xc6 then
 				if snp + 1 > avail then d.len = avail as u8 return true end
-				d.imm = bytes[snp] as u64
+				simm = bytes[snp] as u64
+				has_simm = true
 				snp = snp + 1
 			end
 			d.len = snp as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			if has_simm then _x86_set_imm(d, simm) end
 			if op2 == 0x11 or op2 == 0x13 or op2 == 0x17 or op2 == 0x29 or op2 == 0x2b or op2 == 0x7f or op2 == 0xe7 then
 				d.op_kind = 31
 				if smd ~= 3 then d.mem_rw = d.mem_rw | 2 end
@@ -1240,11 +1890,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if p >= avail then d.len = avail as u8 return true end
 			local preg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 			local pmd: u8 = (bytes[p] >> 6) & 3
-			local okp: bool, npp: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-			local prm: i16 = d.ra
-			d.ra = -1
+			local ma: X86Addr
+			local okp: bool, npp: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+			local prm: i16 = ma.base
+			if ma.is_mem == 0 then prm = ma.reg_id end
 			if not okp then d.len = avail as u8 return true end
 			d.len = npp as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			if op2 == 0xb8 then
 				d.op_kind = 3
 				d.rd = preg
@@ -1269,11 +1921,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if p >= avail then d.len = avail as u8 return true end
 		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 		local md: u8 = (bytes[p] >> 6) & 3
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
 		d.rd = reg
 		d.rn = rm
 		d.writes_mask = _bit(reg)
@@ -1287,18 +1941,22 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if p >= avail then d.len = avail as u8 return true end
 		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 		local md: u8 = (bytes[p] >> 6) & 3
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		local isz: u64 = 1
 		if op == 0x69 then isz = _x64_imm_sz(has_66, rex_w) end
 		if np + isz > avail then d.len = avail as u8 return true end
-		if isz == 1 then d.imm = _sext(bytes[np] as u64, 8)
-		elseif isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
-		else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+		local imul_imm: u64 = 0
+		if isz == 1 then imul_imm = _sext(bytes[np] as u64, 8)
+		elseif isz == 2 then imul_imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+		else imul_imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
 		end
 		d.len = (np + isz) as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
+		_x86_set_imm(d, imul_imm)
 		d.rd = reg
 		d.rn = rm
 		d.writes_mask = _bit(reg)
@@ -1313,11 +1971,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local reg_raw: u64 = ((bytes[p] >> 3) & 7) as u64
 		local rm_raw: u64 = (bytes[p] & 7) as u64
 		local md: u8 = (bytes[p] >> 6) & 3
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
 		local reg: i16 = (reg_raw | (rex_r << 3)) as i16
 		if op == 0x86 then
 			d.width = 1
@@ -1344,11 +2004,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local reg_raw: u64 = ((bytes[p] >> 3) & 7) as u64
 		local rm_raw: u64 = (bytes[p] & 7) as u64
 		local md: u8 = (bytes[p] >> 6) & 3
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
 		d.width = 1
 		local reg: i16 = _x64_reg8(reg_raw, rex_r, has_rex)
 		if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
@@ -1380,7 +2042,18 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			end
 			return true
 		end
-		if op == 0x84 or op == 0x38 or op == 0x3a then // TEST / CMP
+		if op == 0x84 then // TEST r/m8, r8 (flags-only AND/TST, byte width)
+			d.rn = rm
+			d.rm = reg
+			d.rd = -1
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm)
+			else d.mem_rw = d.mem_rw | semir.MEM_READ d.op_kind = 48 end
+			if md == 3 then d.op_kind = 11 end
+			_x86_set_hint(d, XMN_TEST)
+			return true
+		end
+		if op == 0x38 or op == 0x3a then // CMP r/m8, r8
 			d.rn = rm
 			d.rm = reg
 			d.reads_mask = d.reads_mask | _bit(reg)
@@ -1427,17 +2100,19 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if p >= avail then d.len = avail as u8 return true end
 		local reg: i16 = ((((bytes[p] >> 3) & 7) as u64) | (rex_r << 3)) as i16
 		local md: u8 = (bytes[p] >> 6) & 3
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
 		local is_load_dir: bool = (op & 2) ~= 0
 		if op == 0x8d then // LEA
 			d.rd = reg
 			d.rn = rm
 			d.writes_mask = _bit(reg)
-			if (d.mem_rw & 8) ~= 0 then d.op_kind = 33 else d.op_kind = 3 end
+			if (d.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 then d.op_kind = 33 else d.op_kind = 3 end
 			return true
 		end
 		if op == 0x89 then // MOV r/m, reg
@@ -1465,10 +2140,22 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			else
 				d.mem_rw = d.mem_rw | 1
 				d.op_kind = 30 // LOAD
+				if (d.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 then _x86_set_hint(d, XMN_MOV) end
 			end
 			return true
 		end
-		if op == 0x85 or op == 0x39 or op == 0x3b then // TEST / CMP
+		if op == 0x85 then // TEST r/m, r (flags-only AND/TST)
+			d.rn = rm
+			d.rm = reg
+			d.rd = -1
+			d.reads_mask = d.reads_mask | _bit(reg)
+			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm)
+			else d.mem_rw = d.mem_rw | semir.MEM_READ d.op_kind = 48 end
+			if md == 3 then d.op_kind = 11 end
+			_x86_set_hint(d, XMN_TEST)
+			return true
+		end
+		if op == 0x39 or op == 0x3b then // CMP
 			d.rn = rm
 			d.rm = reg
 			d.reads_mask = d.reads_mask | _bit(reg)
@@ -1516,26 +2203,30 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
 		local rm_raw: u64 = (bytes[p] & 7) as u64
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		if op == 0x80 then
 			d.width = 1
 			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
 		end
+		local grp1_imm: u64 = 0
 		if op == 0x80 or op == 0x83 then
 			if np + 1 > avail then d.len = avail as u8 return true end
-			d.imm = _sext(bytes[np] as u64, 8)
+			grp1_imm = _sext(bytes[np] as u64, 8)
 			d.len = (np + 1) as u8
 		else
 			local isz: u64 = _x64_imm_sz(has_66, rex_w)
 			if np + isz > avail then d.len = avail as u8 return true end
-			if isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
-			else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+			if isz == 2 then grp1_imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+			else grp1_imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
 			end
 			d.len = (np + isz) as u8
 		end
+		_x86_apply_mem(d, &ma, va, d.len as u64)
+		_x86_set_imm(d, grp1_imm)
 		if md == 3 then
 			d.rn = rm
 			d.reads_mask = _bit(rm)
@@ -1564,9 +2255,10 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		if p >= avail then d.len = avail as u8 return true end
 		local md: u8 = (bytes[p] >> 6) & 3
 		local rm_raw: u64 = (bytes[p] & 7) as u64
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		local isz: u64 = 1
 		if op == 0xc6 then
@@ -1576,11 +2268,14 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			isz = _x64_imm_sz(has_66, rex_w)
 		end
 		if np + isz > avail then d.len = avail as u8 return true end
-		if isz == 1 then d.imm = bytes[np] as u64
-		elseif isz == 2 then d.imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
-		else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+		local mov_imm: u64 = 0
+		if isz == 1 then mov_imm = bytes[np] as u64
+		elseif isz == 2 then mov_imm = _sext(wb.rd_u16(bytes, np) as u64, 16)
+		else mov_imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
 		end
 		d.len = (np + isz) as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
+		_x86_set_imm(d, mov_imm)
 		if md == 3 then
 			d.rd = rm
 			d.writes_mask = _bit(rm)
@@ -1599,9 +2294,10 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
 		local rm_raw: u64 = (bytes[p] & 7) as u64
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		if op == 0xc0 or op == 0xd0 or op == 0xd2 then
 			d.width = 1
@@ -1609,11 +2305,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		end
 		if op == 0xc0 or op == 0xc1 then
 			if np + 1 > avail then d.len = avail as u8 return true end
-			d.imm = bytes[np] as u64
 			d.len = (np + 1) as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			_x86_set_imm(d, bytes[np] as u64)
 		else
-			if op == 0xd0 or op == 0xd1 then d.imm = 1 else d.reads_mask = d.reads_mask | _bit(1) end
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			if op == 0xd0 or op == 0xd1 then _x86_set_imm(d, 1) else d.reads_mask = d.reads_mask | _bit(1) end
 		end
 		if md == 3 then
 			d.rd = rm
@@ -1637,28 +2335,36 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
 		local rm_raw: u64 = (bytes[p] & 7) as u64
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		if op == 0xf6 then
 			d.width = 1
 			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
 		end
-		if subop == 0 or subop == 1 then // TEST r/m, imm
+		if subop == 0 or subop == 1 then // TEST r/m, imm (flags-only AND/TST)
 			local isz: u64 = 1
 			if op == 0xf7 then isz = _x64_imm_sz(has_66, rex_w) end
 			if np + isz > avail then d.len = avail as u8 return true end
-			if isz == 1 then d.imm = bytes[np] as u64
-			elseif isz == 2 then d.imm = wb.rd_u16(bytes, np) as u64
-			else d.imm = _sext(wb.rd_u32(bytes, np) as u64, 32)
+			local test_imm: u64 = 0
+			if isz == 1 then test_imm = bytes[np] as u64
+			elseif isz == 2 then test_imm = wb.rd_u16(bytes, np) as u64
+			else test_imm = wb.rd_u32(bytes, np) as u64
 			end
 			d.len = (np + isz) as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
+			_x86_set_imm(d, test_imm)
 			d.rn = rm
-			if md == 3 then d.reads_mask = _bit(rm) else d.mem_rw = d.mem_rw | 1 end
-			d.op_kind = 23
+			d.rd = -1
+			if md == 3 then d.reads_mask = _bit(rm)
+			else d.mem_rw = d.mem_rw | semir.MEM_READ d.op_kind = 48 end
+			if md == 3 then d.op_kind = 11 end
+			_x86_set_hint(d, XMN_TEST)
 		elseif subop == 2 or subop == 3 then // NOT / NEG
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			if md == 3 then
 				d.rd = rm
 				d.rn = rm
@@ -1670,6 +2376,7 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 			if subop == 2 then d.op_kind = 14 else d.op_kind = 10 end
 		else // MUL(4)/IMUL(5)/DIV(6)/IDIV(7)
 			d.len = np as u8
+			_x86_apply_mem(d, &ma, va, d.len as u64)
 			d.rn = rm
 			if md == 3 then d.reads_mask = d.reads_mask | _bit(rm) else d.mem_rw = d.mem_rw | 1 end
 			d.reads_mask = d.reads_mask | _bit(0)
@@ -1692,11 +2399,13 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 		local subop: u8 = (bytes[p] >> 3) & 7
 		local md: u8 = (bytes[p] >> 6) & 3
 		local rm_raw: u64 = (bytes[p] & 7) as u64
-		local ok: bool, np: u64 = _x64_modrm_len(bytes, p, avail, rex_b | (rex_x << 1), va, d)
-		local rm: i16 = d.ra
-		d.ra = -1
+		local ma: X86Addr
+		local ok: bool, np: u64 = _x86_modrm_parse(bytes, p, avail, xa, seg_ov, &ma)
+		local rm: i16 = ma.base
+		if ma.is_mem == 0 then rm = ma.reg_id end
 		if not ok then d.len = avail as u8 return true end
 		d.len = np as u8
+		_x86_apply_mem(d, &ma, va, d.len as u64)
 		if op == 0xfe then
 			d.width = 1
 			if md == 3 then rm = _x64_reg8(rm_raw, rex_b, has_rex) end
@@ -1731,6 +2440,11 @@ export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecI
 	// Fallback: advance 1 byte cleanly, keep UNKNOWN honestly
 	d.len = p as u8
 	return true
+end
+
+// Backward-compatible x86-64 entrypoint
+export function decode_x64(bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
+	return decode_x86(bytes, avail, va, 64, d)
 end
 
 // ============================================================================
@@ -2115,10 +2829,11 @@ export function decode_spirv(bytes: *const u8, avail: u64, va: u64, d: *semir.De
 	return true
 end
 
-// Unified multi-ISA dispatch
+// The decoded architecture determines the default address and operand widths.
 export function decode_one(arch: u32, bytes: *const u8, avail: u64, va: u64, d: *semir.DecInsn): bool
 	if arch == 2 then return decode_a64(bytes, avail, va, d) end
 	if arch == 1 then return decode_x64(bytes, avail, va, d) end
+	if arch == semir.ARCH_I386 then return decode_x86(bytes, avail, va, 32, d) end
 	if arch == 3 then return decode_ir3(bytes, avail, va, d) end
 	if arch == 4 or arch == 5 then return decode_rdna(bytes, avail, va, arch, d) end
 	if arch == 6 then return decode_spirv(bytes, avail, va, d) end
@@ -2131,18 +2846,66 @@ end
 // Human-Readable Multi-ISA Formatter
 // ============================================================================
 
-function _fmt_x64_reg(out: *wb.DynBuf, r: i16)
-	if r == 0 then wb.db_push_cstr(out, "rax" as *const u8)
-	elseif r == 1 then wb.db_push_cstr(out, "rcx" as *const u8)
-	elseif r == 2 then wb.db_push_cstr(out, "rdx" as *const u8)
-	elseif r == 3 then wb.db_push_cstr(out, "rbx" as *const u8)
-	elseif r == 4 then wb.db_push_cstr(out, "rsp" as *const u8)
-	elseif r == 5 then wb.db_push_cstr(out, "rbp" as *const u8)
-	elseif r == 6 then wb.db_push_cstr(out, "rsi" as *const u8)
-	elseif r == 7 then wb.db_push_cstr(out, "rdi" as *const u8)
+function _fmt_gpreg(out: *wb.DynBuf, r: i16, width: u8)
+	if r >= 0 and r < 8 then
+		if width == 1 then
+			if r == 0 then wb.db_push_cstr(out, "al" as *const u8)
+			elseif r == 1 then wb.db_push_cstr(out, "cl" as *const u8)
+			elseif r == 2 then wb.db_push_cstr(out, "dl" as *const u8)
+			elseif r == 3 then wb.db_push_cstr(out, "bl" as *const u8)
+			elseif r == 4 then wb.db_push_cstr(out, "ah" as *const u8)
+			elseif r == 5 then wb.db_push_cstr(out, "ch" as *const u8)
+			elseif r == 6 then wb.db_push_cstr(out, "dh" as *const u8)
+			else wb.db_push_cstr(out, "bh" as *const u8)
+			end
+		elseif width == 2 then
+			if r == 0 then wb.db_push_cstr(out, "ax" as *const u8)
+			elseif r == 1 then wb.db_push_cstr(out, "cx" as *const u8)
+			elseif r == 2 then wb.db_push_cstr(out, "dx" as *const u8)
+			elseif r == 3 then wb.db_push_cstr(out, "bx" as *const u8)
+			elseif r == 4 then wb.db_push_cstr(out, "sp" as *const u8)
+			elseif r == 5 then wb.db_push_cstr(out, "bp" as *const u8)
+			elseif r == 6 then wb.db_push_cstr(out, "si" as *const u8)
+			else wb.db_push_cstr(out, "di" as *const u8)
+			end
+		elseif width == 4 then
+			if r == 0 then wb.db_push_cstr(out, "eax" as *const u8)
+			elseif r == 1 then wb.db_push_cstr(out, "ecx" as *const u8)
+			elseif r == 2 then wb.db_push_cstr(out, "edx" as *const u8)
+			elseif r == 3 then wb.db_push_cstr(out, "ebx" as *const u8)
+			elseif r == 4 then wb.db_push_cstr(out, "esp" as *const u8)
+			elseif r == 5 then wb.db_push_cstr(out, "ebp" as *const u8)
+			elseif r == 6 then wb.db_push_cstr(out, "esi" as *const u8)
+			else wb.db_push_cstr(out, "edi" as *const u8)
+			end
+		else
+			if r == 0 then wb.db_push_cstr(out, "rax" as *const u8)
+			elseif r == 1 then wb.db_push_cstr(out, "rcx" as *const u8)
+			elseif r == 2 then wb.db_push_cstr(out, "rdx" as *const u8)
+			elseif r == 3 then wb.db_push_cstr(out, "rbx" as *const u8)
+			elseif r == 4 then wb.db_push_cstr(out, "rsp" as *const u8)
+			elseif r == 5 then wb.db_push_cstr(out, "rbp" as *const u8)
+			elseif r == 6 then wb.db_push_cstr(out, "rsi" as *const u8)
+			else wb.db_push_cstr(out, "rdi" as *const u8)
+			end
+		end
 	elseif r >= 8 and r < 16 then
 		wb.db_push_u8(out, 114 as u8)
 		wb.db_push_u64(out, r as u64)
+		if width == 1 then wb.db_push_u8(out, 98 as u8)
+		elseif width == 2 then wb.db_push_u8(out, 119 as u8)
+		elseif width == 4 then wb.db_push_u8(out, 100 as u8)
+		end
+	elseif width == 1 and r >= 16 and r < 24 then
+		if r == 16 then wb.db_push_cstr(out, "ah" as *const u8)
+		elseif r == 17 then wb.db_push_cstr(out, "ch" as *const u8)
+		elseif r == 18 then wb.db_push_cstr(out, "dh" as *const u8)
+		elseif r == 19 then wb.db_push_cstr(out, "bh" as *const u8)
+		elseif r == 20 then wb.db_push_cstr(out, "spl" as *const u8)
+		elseif r == 21 then wb.db_push_cstr(out, "bpl" as *const u8)
+		elseif r == 22 then wb.db_push_cstr(out, "sil" as *const u8)
+		else wb.db_push_cstr(out, "dil" as *const u8)
+		end
 	else
 		wb.db_push_cstr(out, "?" as *const u8)
 	end
@@ -2158,6 +2921,90 @@ function _fmt_a64_reg(out: *wb.DynBuf, r: i16, use_sp: bool)
 		wb.db_push_u64(out, r as u64)
 	else
 		wb.db_push_cstr(out, "?" as *const u8)
+	end
+end
+
+function _fmt_x86_jcc(out: *wb.DynBuf, cond: u8)
+	if cond == 1 then wb.db_push_cstr(out, "je" as *const u8)
+	elseif cond == 2 then wb.db_push_cstr(out, "jne" as *const u8)
+	elseif cond == 3 then wb.db_push_cstr(out, "jb" as *const u8)
+	elseif cond == 4 then wb.db_push_cstr(out, "jbe" as *const u8)
+	elseif cond == 5 then wb.db_push_cstr(out, "ja" as *const u8)
+	elseif cond == 6 then wb.db_push_cstr(out, "jae" as *const u8)
+	elseif cond == 7 then wb.db_push_cstr(out, "jl" as *const u8)
+	elseif cond == 8 then wb.db_push_cstr(out, "jle" as *const u8)
+	elseif cond == 9 then wb.db_push_cstr(out, "jg" as *const u8)
+	elseif cond == 10 then wb.db_push_cstr(out, "jge" as *const u8)
+	elseif cond == 11 then wb.db_push_cstr(out, "jo" as *const u8)
+	elseif cond == 12 then wb.db_push_cstr(out, "jno" as *const u8)
+	elseif cond == 13 then wb.db_push_cstr(out, "js" as *const u8)
+	elseif cond == 14 then wb.db_push_cstr(out, "jns" as *const u8)
+	elseif cond == 15 then wb.db_push_cstr(out, "jp" as *const u8)
+	elseif cond == 16 then wb.db_push_cstr(out, "jnp" as *const u8)
+	else wb.db_push_cstr(out, "jcc" as *const u8)
+	end
+end
+
+function _fmt_xmn(out: *wb.DynBuf, hint: u32)
+	if hint == XMN_TEST then wb.db_push_cstr(out, "test" as *const u8)
+	elseif hint == XMN_MOV then wb.db_push_cstr(out, "mov" as *const u8)
+	elseif hint == XMN_FLD then wb.db_push_cstr(out, "fld" as *const u8)
+	elseif hint == XMN_FST then wb.db_push_cstr(out, "fst" as *const u8)
+	elseif hint == XMN_FSTP then wb.db_push_cstr(out, "fstp" as *const u8)
+	elseif hint == XMN_FADD then wb.db_push_cstr(out, "fadd" as *const u8)
+	elseif hint == XMN_FMUL then wb.db_push_cstr(out, "fmul" as *const u8)
+	elseif hint == XMN_FCOM then wb.db_push_cstr(out, "fcom" as *const u8)
+	elseif hint == XMN_FCOMP then wb.db_push_cstr(out, "fcomp" as *const u8)
+	elseif hint == XMN_FSUB then wb.db_push_cstr(out, "fsub" as *const u8)
+	elseif hint == XMN_FSUBR then wb.db_push_cstr(out, "fsubr" as *const u8)
+	elseif hint == XMN_FDIV then wb.db_push_cstr(out, "fdiv" as *const u8)
+	elseif hint == XMN_FDIVR then wb.db_push_cstr(out, "fdivr" as *const u8)
+	elseif hint == XMN_FILD then wb.db_push_cstr(out, "fild" as *const u8)
+	elseif hint == XMN_FIST then wb.db_push_cstr(out, "fist" as *const u8)
+	elseif hint == XMN_FISTP then wb.db_push_cstr(out, "fistp" as *const u8)
+	elseif hint == XMN_FISTTP then wb.db_push_cstr(out, "fisttp" as *const u8)
+	elseif hint == XMN_FBLD then wb.db_push_cstr(out, "fbld" as *const u8)
+	elseif hint == XMN_FBSTP then wb.db_push_cstr(out, "fbstp" as *const u8)
+	elseif hint == XMN_FLDCW then wb.db_push_cstr(out, "fldcw" as *const u8)
+	elseif hint == XMN_FNSTCW then wb.db_push_cstr(out, "fnstcw" as *const u8)
+	elseif hint == XMN_FNSTSW then wb.db_push_cstr(out, "fnstsw" as *const u8)
+	elseif hint == XMN_FLDENV then wb.db_push_cstr(out, "fldenv" as *const u8)
+	elseif hint == XMN_FNSTENV then wb.db_push_cstr(out, "fnstenv" as *const u8)
+	elseif hint == XMN_FRSTOR then wb.db_push_cstr(out, "frstor" as *const u8)
+	elseif hint == XMN_FNSAVE then wb.db_push_cstr(out, "fnsave" as *const u8)
+	elseif hint == XMN_FUCOMPP then wb.db_push_cstr(out, "fucompp" as *const u8)
+	elseif hint == XMN_FCOMPP then wb.db_push_cstr(out, "fcompp" as *const u8)
+	elseif hint == XMN_FXCH then wb.db_push_cstr(out, "fxch" as *const u8)
+	elseif hint == XMN_FNOP then wb.db_push_cstr(out, "fnop" as *const u8)
+	elseif hint == XMN_FNSTSW_AX then wb.db_push_cstr(out, "fnstsw" as *const u8)
+	elseif hint == XMN_FADDP then wb.db_push_cstr(out, "faddp" as *const u8)
+	elseif hint == XMN_FMULP then wb.db_push_cstr(out, "fmulp" as *const u8)
+	elseif hint == XMN_FSUBP then wb.db_push_cstr(out, "fsubp" as *const u8)
+	elseif hint == XMN_FSUBRP then wb.db_push_cstr(out, "fsubrp" as *const u8)
+	elseif hint == XMN_FDIVP then wb.db_push_cstr(out, "fdivp" as *const u8)
+	elseif hint == XMN_FDIVRP then wb.db_push_cstr(out, "fdivrp" as *const u8)
+	elseif hint == XMN_FFREE then wb.db_push_cstr(out, "ffree" as *const u8)
+	elseif hint == XMN_LDS then wb.db_push_cstr(out, "lds" as *const u8)
+	elseif hint == XMN_LES then wb.db_push_cstr(out, "les" as *const u8)
+	elseif hint == XMN_FIADD then wb.db_push_cstr(out, "fiadd" as *const u8)
+	elseif hint == XMN_FIMUL then wb.db_push_cstr(out, "fimul" as *const u8)
+	elseif hint == XMN_FICOM then wb.db_push_cstr(out, "ficom" as *const u8)
+	elseif hint == XMN_FICOMP then wb.db_push_cstr(out, "ficomp" as *const u8)
+	elseif hint == XMN_FISUB then wb.db_push_cstr(out, "fisub" as *const u8)
+	elseif hint == XMN_FISUBR then wb.db_push_cstr(out, "fisubr" as *const u8)
+	elseif hint == XMN_FIDIV then wb.db_push_cstr(out, "fidiv" as *const u8)
+	elseif hint == XMN_FIDIVR then wb.db_push_cstr(out, "fidivr" as *const u8)
+	else wb.db_push_cstr(out, "unsupported" as *const u8)
+	end
+end
+
+function _fmt_x87_mem_qual(out: *wb.DynBuf, width: u8)
+	if width == 1 then wb.db_push_cstr(out, "byte" as *const u8)
+	elseif width == 2 then wb.db_push_cstr(out, "word" as *const u8)
+	elseif width == 4 then wb.db_push_cstr(out, "dword" as *const u8)
+	elseif width == 8 then wb.db_push_cstr(out, "qword" as *const u8)
+	elseif width == 10 then wb.db_push_cstr(out, "tbyte" as *const u8)
+	else wb.db_push_cstr(out, "mem" as *const u8)
 	end
 end
 
@@ -2221,11 +3068,165 @@ function _fmt_op_mnem(out: *wb.DynBuf, op: u8, cf: u8, arch: u8)
 	elseif op == 43 then wb.db_push_cstr(out, "s_waitcnt" as *const u8)
 	elseif op == 44 then wb.db_push_cstr(out, "barrier" as *const u8)
 	elseif op == 45 then wb.db_push_cstr(out, "tex" as *const u8)
+	elseif op == 48 then wb.db_push_cstr(out, "unsupported" as *const u8)
 	else wb.db_push_cstr(out, "unk" as *const u8)
 	end
 end
 
+function _is_x87_hint(hint: u32): bool
+	return (hint >= XMN_FLD and hint <= XMN_FFREE) or (hint >= XMN_FIADD and hint <= XMN_FIDIVR)
+end
+
+function _fmt_x86_mem(out: *wb.DynBuf, d: *const semir.DecInsn)
+	local seg: u8 = _x86_meta_seg(d)
+	if seg == 1 then wb.db_push_cstr(out, "es:" as *const u8)
+	elseif seg == 2 then wb.db_push_cstr(out, "cs:" as *const u8)
+	elseif seg == 3 then wb.db_push_cstr(out, "ss:" as *const u8)
+	elseif seg == 4 then wb.db_push_cstr(out, "ds:" as *const u8)
+	elseif seg == 5 then wb.db_push_cstr(out, "fs:" as *const u8)
+	elseif seg == 6 then wb.db_push_cstr(out, "gs:" as *const u8)
+	end
+	wb.db_push_u8(out, 91 as u8)
+	local kind: u8 = _x86_meta_kind(d)
+	if kind == 2 and seg ~= 5 and seg ~= 6 then
+		if d.target ~= 0 or _x86_has_imm(d) then wb.db_push_hex0x(out, d.target) else wb.db_push_hex0x(out, d.imm) end
+	elseif kind == 3 and seg ~= 5 and seg ~= 6 then
+		wb.db_push_hex0x(out, d.target)
+	else
+		local aw: u8 = _x86_meta_asize(d)
+		if aw == 0 then
+			if d.arch == semir.ARCH_I386 then aw = 4 else aw = 8 end
+		end
+		local base: i16 = _x86_meta_base(d)
+		local index: i16 = _x86_meta_index(d)
+		local scale: u8 = _x86_meta_scale(d)
+		if scale == 0 then scale = 1 end
+		local have: bool = false
+		if base >= 0 then
+			_fmt_gpreg(out, base, aw)
+			have = true
+		end
+		if index >= 0 then
+			if have then wb.db_push_u8(out, 43 as u8) end
+			_fmt_gpreg(out, index, aw)
+			if aw ~= 2 then
+				wb.db_push_u8(out, 42 as u8)
+				wb.db_push_u64(out, scale as u64)
+			end
+			have = true
+		end
+		local disp: u64 = x86_displacement(d)
+		if disp ~= 0 then
+			if have then
+				if (disp as i64) < 0 then
+					wb.db_push_u8(out, 45 as u8)
+					wb.db_push_hex0x(out, (0 as u64) - disp)
+				else
+					wb.db_push_u8(out, 43 as u8)
+					wb.db_push_hex0x(out, disp)
+				end
+			else
+				wb.db_push_hex0x(out, disp)
+			end
+		end
+	end
+	wb.db_push_u8(out, 93 as u8)
+end
+
+function _format_x86_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
+	local hint: u32 = d.raw1 & 0xff
+	local kind: u8 = _x86_meta_kind(d)
+	local has_mem: bool = kind ~= 0 or (d.mem_rw & (semir.MEM_ABS | semir.MEM_PC_REL)) ~= 0
+	if hint ~= 0 then
+		_fmt_xmn(out, hint)
+	elseif d.cf == 2 then
+		_fmt_x86_jcc(out, d.cond)
+	else
+		_fmt_op_mnem(out, d.op_kind, d.cf, d.arch)
+	end
+	if hint == XMN_FNSTSW_AX then
+		wb.db_push_cstr(out, " ax" as *const u8)
+		return
+	end
+	if _is_x87_hint(hint) then
+		if has_mem then
+			wb.db_push_u8(out, 32 as u8)
+			_fmt_x87_mem_qual(out, d.width)
+			wb.db_push_u8(out, 32 as u8)
+			_fmt_x86_mem(out, d)
+		end
+		return
+	end
+	if d.cf == 1 or d.cf == 2 or d.cf == 3 then
+		wb.db_push_u8(out, 32 as u8)
+		wb.db_push_hex0x(out, d.target)
+		return
+	end
+	if has_mem then
+		if d.rd >= 0 then
+			wb.db_push_u8(out, 32 as u8)
+			_fmt_gpreg(out, d.rd, d.width)
+			wb.db_push_cstr(out, ", " as *const u8)
+			_fmt_x86_mem(out, d)
+			if _x86_has_imm(d) then
+				wb.db_push_cstr(out, ", " as *const u8)
+				wb.db_push_hex0x(out, x86_immediate(d))
+			end
+			return
+		end
+		wb.db_push_u8(out, 32 as u8)
+		if hint == XMN_TEST then
+			_fmt_x87_mem_qual(out, d.width)
+			wb.db_push_u8(out, 32 as u8)
+		end
+		_fmt_x86_mem(out, d)
+		local raw: u8 = (d.raw0 & 0xff) as u8
+		if d.op_kind == 31 then
+			if raw ~= 0xc6 and raw ~= 0xc7 and d.rn >= 0 then
+				wb.db_push_cstr(out, ", " as *const u8)
+				_fmt_gpreg(out, d.rn, d.width)
+			end
+			if _x86_has_imm(d) then
+				wb.db_push_cstr(out, ", " as *const u8)
+				wb.db_push_hex0x(out, x86_immediate(d))
+			end
+		else
+			if d.rm >= 0 then
+				wb.db_push_cstr(out, ", " as *const u8)
+				_fmt_gpreg(out, d.rm, d.width)
+			end
+			if _x86_has_imm(d) then
+				wb.db_push_cstr(out, ", " as *const u8)
+				wb.db_push_hex0x(out, x86_immediate(d))
+			end
+		end
+		return
+	end
+	local sep: bool = false
+	if d.rd >= 0 then
+		wb.db_push_u8(out, 32 as u8)
+		_fmt_gpreg(out, d.rd, d.width)
+		sep = true
+	end
+	if d.rn >= 0 then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		_fmt_gpreg(out, d.rn, d.width)
+		sep = true
+	end
+	if d.rm >= 0 then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		_fmt_gpreg(out, d.rm, d.width)
+	elseif hint == XMN_TEST or _x86_has_imm(d) or d.op_kind == 1 or d.op_kind == 33 or d.imm ~= 0 then
+		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
+		wb.db_push_hex0x(out, x86_immediate(d))
+	end
+end
+
 export function format_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
+	if d.arch == 1 or d.arch == semir.ARCH_I386 then
+		_format_x86_insn(d, out)
+		return
+	end
 	if d.arch == 3 then
 		if (d.gpu_flags & 1) ~= 0 then wb.db_push_cstr(out, "(sy)" as *const u8) end
 		if (d.gpu_flags & 2) ~= 0 then wb.db_push_cstr(out, "(ss)" as *const u8) end
@@ -2246,7 +3247,6 @@ export function format_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
 	if d.rd >= 0 then
 		wb.db_push_u8(out, 32 as u8)
 		if d.arch == 2 then _fmt_a64_reg(out, d.rd, true)
-		elseif d.arch == 1 then _fmt_x64_reg(out, d.rd)
 		else
 			wb.db_push_u8(out, 114 as u8)
 			wb.db_push_u64(out, d.rd as u64)
@@ -2257,7 +3257,6 @@ export function format_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
 		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
 		if (d.mem_rw & 3) ~= 0 then wb.db_push_u8(out, 91 as u8) end
 		if d.arch == 2 then _fmt_a64_reg(out, d.rn, true)
-		elseif d.arch == 1 then _fmt_x64_reg(out, d.rn)
 		else
 			wb.db_push_u8(out, 114 as u8)
 			wb.db_push_u64(out, d.rn as u64)
@@ -2274,7 +3273,6 @@ export function format_insn(d: *const semir.DecInsn, out: *wb.DynBuf)
 	if d.rm >= 0 then
 		if sep then wb.db_push_cstr(out, ", " as *const u8) else wb.db_push_u8(out, 32 as u8) end
 		if d.arch == 2 then _fmt_a64_reg(out, d.rm, false)
-		elseif d.arch == 1 then _fmt_x64_reg(out, d.rm)
 		else
 			wb.db_push_u8(out, 114 as u8)
 			wb.db_push_u64(out, d.rm as u64)
@@ -2292,6 +3290,9 @@ end
 
 function _map_reg(arch: u32, abi: u32, raw_r: i16): i32
 	if raw_r < 0 then return -1 end
+	if (arch == 1 or arch == semir.ARCH_I386) and raw_r >= 16 and raw_r < 24 then
+		return 48 + (raw_r as i32) - 16
+	end
 	if arch == 2 and raw_r == 31 then return 9 end // RegRole.SP
 	return semir.reg_to_role(arch as u64, abi as u64, raw_r as u64) as i32
 end
@@ -2300,7 +3301,12 @@ export function lift_insn_to_ir(d: *const semir.DecInsn, abi: u32, block_id: u16
 	local insn: semir.IrInsn
 	insn.va = d.va
 	insn.imm = d.imm
-	insn.op = d.op_kind as u16
+	if d.arch == 1 or d.arch == semir.ARCH_I386 then insn.imm = x86_immediate(d) end
+	if d.op_kind == 48 then
+		insn.op = 47 // IrOp.UNKNOWN (known-length unsupported semantics)
+	else
+		insn.op = d.op_kind as u16
+	end
 	insn.width = (d.width as u16) * 8
 	insn.flags = 0
 	if (d.gpu_flags & 1) ~= 0 then insn.flags = insn.flags | 16 end
@@ -2313,6 +3319,9 @@ export function lift_insn_to_ir(d: *const semir.DecInsn, abi: u32, block_id: u16
 	insn.src2 = _map_reg(arch, abi, d.ra)
 	insn.aux0 = d.cond as u32
 	insn.aux1 = 0
+	if insn.op == 11 and insn.dst < 0 then
+		insn.flags = insn.flags | 2 // IRF_VOLATILE: flags effect has no value dst
+	end
 
 	// Normalize x86-64 / AArch64 return-value & argument roles so cross-arch equivalence works directly:
 	// On aapcs64, x0 is BOTH ARG0 and RET0; when an op writes x0 before RET or writes final result,
@@ -2341,8 +3350,8 @@ export function lift_insn_to_ir(d: *const semir.DecInsn, abi: u32, block_id: u16
 		ir_cnt[0] = ir_cnt[0] + 1
 	end
 	if insn.op == 38 then
-		// Canonicalize RET across all ISAs (x86 ret vs A64 ret x30): returns canonical RET0, width=64
-		insn.width = 64
+		// Canonicalize RET across all ISAs (x86 ret vs A64 ret x30): returns the primary register at the ABI word width
+		if arch == semir.ARCH_I386 then insn.width = 32 else insn.width = 64 end
 		insn.dst = -1
 		insn.src0 = 7 // RegRole.RET0
 		insn.src1 = -1

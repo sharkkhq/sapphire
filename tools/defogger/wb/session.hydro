@@ -183,6 +183,7 @@ end
 function _parse_arch_name(txt: *const u8, n: u64): u32
 	if n == 0 then return 0 end
 	if wb.span_eq_cstr(txt, n, "x64" as *const u8) or wb.span_eq_cstr(txt, n, "x86_64" as *const u8) or wb.span_eq_cstr(txt, n, "sysv_x64" as *const u8) then return 1 end
+	if wb.span_eq_cstr(txt, n, "x86_32" as *const u8) or wb.span_eq_cstr(txt, n, "i386" as *const u8) or wb.span_eq_cstr(txt, n, "ia32" as *const u8) then return semir.ARCH_I386 end
 	if wb.span_eq_cstr(txt, n, "a64" as *const u8) or wb.span_eq_cstr(txt, n, "aarch64" as *const u8) or wb.span_eq_cstr(txt, n, "aapcs64" as *const u8) then return 2 end
 	if wb.span_eq_cstr(txt, n, "ir3" as *const u8) or wb.span_eq_cstr(txt, n, "adreno" as *const u8) or wb.span_eq_cstr(txt, n, "adreno_a7xx" as *const u8) then return 3 end
 	if wb.span_eq_cstr(txt, n, "rdna2" as *const u8) or wb.span_eq_cstr(txt, n, "amd_rdna2" as *const u8) then return 4 end
@@ -204,17 +205,13 @@ end
 
 function _arch_name(arch: u32): *const u8
 	if arch == 1 then return "x86_64" as *const u8 end
+	if arch == semir.ARCH_I386 then return "x86_32" as *const u8 end
 	if arch == 2 then return "aarch64" as *const u8 end
 	if arch == 3 then return "adreno_ir3" as *const u8 end
 	if arch == 4 then return "amd_rdna2" as *const u8 end
 	if arch == 5 then return "amd_rdna3" as *const u8 end
 	if arch == 6 then return "spirv" as *const u8 end
 	return "unknown" as *const u8
-end
-
-function _img_arch_name(img: *const ldr.BinaryImage): *const u8
-	if img.fmt == ldr.FMT_PE32 then return "x86_32" as *const u8 end
-	return _arch_name(img.arch)
 end
 
 function _load_notes_file(img: *ldr.BinaryImage, path: *const u8): bool
@@ -402,9 +399,9 @@ export function emit_slot_summary_json(sl: *const SlotRec, out: *wb.DynBuf)
 	wb.db_push_cstr(out, ",\"format\":" as *const u8)
 	wb.db_push_json_cstr(out, _fmt_name(sl.img.fmt))
 	wb.db_push_cstr(out, ",\"arch\":" as *const u8)
-	wb.db_push_json_cstr(out, _img_arch_name(&sl.img))
+	wb.db_push_json_cstr(out, _arch_name(sl.img.arch))
 	wb.db_push_cstr(out, ",\"bits\":" as *const u8)
-	if sl.img._pad0 ~= 0 then wb.db_push_u64(out, 32) else wb.db_push_u64(out, 64) end
+	if sl.img.arch == semir.ARCH_I386 then wb.db_push_u64(out, 32) else wb.db_push_u64(out, 64) end
 	wb.db_push_cstr(out, ",\"entry\":\"" as *const u8)
 	wb.db_push_hex0x(out, sl.img.entry_va)
 	wb.db_push_cstr(out, "\",\"bytes\":" as *const u8)
@@ -667,7 +664,7 @@ export function emit_disas_json(sl: *const SlotRec, va: u64, count: u64, out: *w
 	wb.db_push_cstr(out, "{\"va\":\"" as *const u8)
 	wb.db_push_hex0x(out, va)
 	wb.db_push_cstr(out, "\",\"arch\":" as *const u8)
-	wb.db_push_json_cstr(out, _img_arch_name(&sl.img))
+	wb.db_push_json_cstr(out, _arch_name(sl.img.arch))
 	wb.db_push_cstr(out, ",\"instructions\":[" as *const u8)
 	local tmp: wb.DynBuf
 	wb.db_init(&tmp)
@@ -2345,7 +2342,7 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_bytes(out, &line[ids], ide - ids)
 		wb.db_push_cstr(out, ",\"result\":{\"protocolVersion\":" as *const u8)
 		wb.db_push_json_str(out, pver.ptr as *const u8, pver.len)
-		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.2.0\"}}}\n" as *const u8)
+		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.3.0\"}}}\n" as *const u8)
 		wb.db_free(&pver)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "ping" as *const u8) then
 		wb.db_push_cstr(out, "{\"jsonrpc\":\"2.0\",\"id\":" as *const u8)
@@ -2533,8 +2530,9 @@ function _parse_cli_arg(cf: *CliFlags): bool
 		cf.notes_set = 1
 	elseif wb.span_eq_cstr(arg, alen, "--filter" as *const u8) and (ai + 1) < argc then
 		ai = ai + 1
-		cf.flt = argv[ai]
-		cf.flen = wb.cstr_len(cf.flt)
+		local v: *const u8 = argv[ai]
+		cf.flt = v
+		cf.flen = wb.cstr_len(v)
 	elseif wb.span_eq_cstr(arg, alen, "--style" as *const u8) and (ai + 1) < argc then
 		ai = ai + 1
 		local v: *const u8 = argv[ai]

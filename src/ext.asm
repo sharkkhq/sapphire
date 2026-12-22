@@ -164,6 +164,10 @@ FPOP_F64_CMP_LE = 26
 
 // Mirrors x86_enc.XR_XMM & a64_enc.{RCLS_B,RCLS_S,RCLS_D,RCLS_V,ARR_8B,AOP_COND,AOP_BARRIER} (kept local for wp13 stub compatibility)
 EXT_X86_XR_XMM      = 9
+EXT_X86_RAX         = 0
+EXT_X86_RCX         = 1
+EXT_X86_RDX         = 2
+EXT_X86_CL          = 1
 EXT_A64_RCLS_B      = 6
 EXT_A64_RCLS_S      = 8
 EXT_A64_RCLS_D      = 9
@@ -707,6 +711,12 @@ contract emit_alu_ri
 	stack_max 768
 	stack_net 0
 end
+contract emit_shift_reg
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
 contract emit_unary
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
@@ -745,11 +755,23 @@ contract emit_rot
 	stack_max 768
 	stack_net 0
 end
+contract emit_umulh
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 1024
+	stack_net 0
+end
 contract fpop_kind
 	inputs    abi.arg0
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
+	stack_net 0
+end
+contract _emit_x86_1r
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 768
 	stack_net 0
 end
 contract _emit_x86_2r
@@ -887,6 +909,12 @@ end
 contract parse_binop_rhs
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
 	clobbers  abi.volatile_gp, flags
+	stack_net 0
+end
+contract parse_umulh_rhs
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	clobbers  abi.volatile_gp, flags
+	stack_max 1280
 	stack_net 0
 end
 contract record_expand_note
@@ -4287,6 +4315,127 @@ emit_alu_ri:
 		ret
 	end
 
+// emit_shift_reg(a0=ctx, a1=op_tok_kind, a2=dst, a3=count_reg, a4=line)
+// Variable shift by low width bits of count_reg. Preserves all registers except dst
+// and (on x86-64) flags.
+emit_shift_reg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let a5 @ abi.arg5
+		let t0 @ abi.t0
+		let ctx @ abi.s0, op @ abi.s1, dst @ abi.s2, cnt @ abi.s3, line @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shmnem: u64, shift_cls: u64), align 16
+			ctx = a0
+			op = a1
+			dst = a2
+			cnt = a3
+			line = a4
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				match op
+					when sapphire.TOK_SHL then
+						addr.near @a1, ext_mn_lsl
+					when sapphire.TOK_SHR then
+						addr.near @a1, ext_mn_lsr
+					else
+						addr.near @a1, ext_mn_asr
+				end
+				t0 = mem64[ctx + EC_W32]
+				if t0 ~= 0 then
+					t0 = a64_enc.RCLS_W
+				else
+					t0 = a64_enc.RCLS_X
+				end
+				t0 <<= 8
+				a0 = ctx
+				a2 = dst
+				a2 |= t0
+				a3 = dst
+				a3 |= t0
+				a4 = cnt
+				a4 |= t0
+				a5 = line
+				invoke _emit_a64_3r
+				goto .esr_ret
+			end
+			match op
+				when sapphire.TOK_SHL then
+					addr.near @t0, ext_mn_shl
+				when sapphire.TOK_SHR then
+					addr.near @t0, ext_mn_shr
+				else
+					addr.near @t0, ext_mn_sar
+			end
+			mem64[stack + frame.shmnem] = t0
+			t0 = mem64[ctx + EC_W32]
+			if t0 ~= 0 then
+				t0 = x86_enc.XR_GP32
+			else
+				t0 = x86_enc.XR_GP64
+			end
+			mem64[stack + frame.shift_cls] = t0
+			// CL already holds the count, or a single slot preserves whichever
+			// register must temporarily give way to CL. Keep a full-width save
+			// even for :32 shifts so the count register's high half survives.
+			op = dst
+			if cnt ~= EXT_X86_RCX then
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				a2 = x86_enc.XR_GP64 << 8
+				if dst == EXT_X86_RCX then
+					a2 |= cnt
+					op = cnt
+				else
+					a2 |= EXT_X86_RCX
+				end
+				a3 = line
+				invoke _emit_x86_1r
+				a0 = ctx
+				if dst == EXT_X86_RCX then
+					addr.near @a1, ext_mn_xchg
+				else
+					addr.near @a1, ext_mn_mov
+				end
+				a2 = (x86_enc.XR_GP64 << 8) | EXT_X86_RCX
+				a3 = x86_enc.XR_GP64 << 8
+				a3 |= cnt
+				a4 = line
+				invoke _emit_x86_2r
+			end
+			a0 = ctx
+			a1 = mem64[stack + frame.shmnem]
+			a2 = mem64[stack + frame.shift_cls]
+			a2 <<= 8
+			a2 |= op
+			a3 = (x86_enc.XR_GP8 << 8) | EXT_X86_CL
+			a4 = line
+			invoke _emit_x86_2r
+			if cnt ~= EXT_X86_RCX then
+				if dst == EXT_X86_RCX then
+					a0 = ctx
+					addr.near @a1, ext_mn_mov
+					a2 = mem64[stack + frame.shift_cls]
+					a2 <<= 8
+					a3 = a2
+					a2 |= EXT_X86_RCX
+					a3 |= cnt
+					a4 = line
+					invoke _emit_x86_2r
+				else
+					cnt = EXT_X86_RCX
+				end
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				a2 = x86_enc.XR_GP64 << 8
+				a2 |= cnt
+				a3 = line
+				invoke _emit_x86_1r
+			end
+			.esr_ret:
+		end
+		ret
+	end
+
 // emit_unary(a0=ctx, a1=op_tok(MINUS|TILDE), a2=dst, a3=line)
 emit_unary:
 	do
@@ -5044,6 +5193,36 @@ emit_rot:
 		ret
 	end
 
+// _emit_x86_1r(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=line)
+_emit_x86_1r:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0
+		let ctx @ abi.s0, p0 @ abi.s1, line @ abi.s2, insn @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			ctx = a0
+			p0 = a2
+			line = a3
+			a2 = 1
+			a3 = line
+			invoke alloc_x86
+			insn = r0
+			a0 = insn
+			a0 += x86_enc.XI_OPS
+			a1 = p0
+			a1 >>= 8
+			a2 = p0
+			a2 &= 0xff
+			a3 = line
+			invoke xop_reg
+			a0 = ctx
+			a1 = insn
+			a2 = line
+			invoke emit_stmt
+		end
+		ret
+	end
+
 // _emit_x86_2r(a0=ctx, a1=mnem, a2=(cls0<<8)|reg0, a3=(cls1<<8)|reg1, a4=line)
 _emit_x86_2r:
 	do
@@ -5190,6 +5369,113 @@ _emit_a64_2r:
 			a1 = insn
 			a2 = line
 			invoke emit_stmt
+		end
+		ret
+	end
+
+// emit_umulh(a0=ctx, a1=dst, a2=src1, a3=src2, a4=line)
+// Unsigned 64x64->128 high-half multiply. Preserves all registers except dst
+// (and flags on x86-64); x86 uses up to 16 bytes of balanced stack.
+emit_umulh:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0
+		let ctx @ abi.s0, dst @ abi.s1, src1 @ abi.s2, src2 @ abi.s3, line @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			ctx = a0
+			dst = a1
+			src1 = a2
+			src2 = a3
+			line = a4
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
+				addr.near @a1, ext_kw_umulh
+				t0 = a64_enc.RCLS_X
+				t0 <<= 8
+				a0 = ctx
+				a2 = dst
+				a2 |= t0
+				a3 = src1
+				a3 |= t0
+				a4 = src2
+				a4 |= t0
+				a5 = line
+				invoke _emit_a64_3r
+				goto .eu_ret
+			end
+			if dst ~= EXT_X86_RAX then
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				t0 = x86_enc.XR_GP64
+				t0 <<= 8
+				a2 = t0
+				a3 = line
+				invoke _emit_x86_1r
+			end
+			if dst ~= EXT_X86_RDX then
+				a0 = ctx
+				addr.near @a1, ext_mn_push
+				t0 = x86_enc.XR_GP64
+				t0 <<= 8
+				a2 = t0
+				a2 |= EXT_X86_RDX
+				a3 = line
+				invoke _emit_x86_1r
+			end
+			// MUL reads both operands before writing RDX:RAX. Select the
+			// factor already in RAX when possible, including squaring RAX.
+			if src2 == EXT_X86_RAX then
+				src2 = src1
+			elseif src1 ~= EXT_X86_RAX then
+				a0 = ctx
+				addr.near @a1, ext_mn_mov
+				a2 = x86_enc.XR_GP64 << 8
+				a3 = a2
+				a3 |= src1
+				a4 = line
+				invoke _emit_x86_2r
+			end
+			a0 = ctx
+			addr.near @a1, ext_mn_mul
+			a2 = x86_enc.XR_GP64 << 8
+			a2 |= src2
+			a3 = line
+			invoke _emit_x86_1r
+			// The internal result move reads the freshly computed rdx, not a user alias.
+			t0 = 0
+			mem64[ctx + EC_RDX_AL_REF] = t0
+			if dst ~= EXT_X86_RDX then
+				a0 = ctx
+				addr.near @a1, ext_mn_mov
+				t0 = x86_enc.XR_GP64
+				t0 <<= 8
+				a2 = t0
+				a2 |= dst
+				a3 = t0
+				a3 |= EXT_X86_RDX
+				a4 = line
+				invoke _emit_x86_2r
+			end
+			if dst ~= EXT_X86_RDX then
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				t0 = x86_enc.XR_GP64
+				t0 <<= 8
+				a2 = t0
+				a2 |= EXT_X86_RDX
+				a3 = line
+				invoke _emit_x86_1r
+			end
+			if dst ~= EXT_X86_RAX then
+				a0 = ctx
+				addr.near @a1, ext_mn_pop
+				t0 = x86_enc.XR_GP64
+				t0 <<= 8
+				a2 = t0
+				a3 = line
+				invoke _emit_x86_1r
+			end
+			.eu_ret:
 		end
 		ret
 	end
@@ -9344,33 +9630,78 @@ parse_binop_rhs:
 				end
 				goto .sh_const_expr
 			end
-			if t0 == sapphire.TOK_IDENT then
+			if t0 ~= sapphire.TOK_IDENT then
+				goto .sh_const_expr
+			end
+			a0 = ctx
+			a1 = 1
+			invoke check_w32
+			if r0 <s 0 then
+				goto .err_shift_width
+			end
+			mem64[stack + frame.rhs_w32] = r0
+			if r0 ~= 0 then
+				a1 = 3
+			else
+				a1 = 1
+			end
+			a0 = ctx
+			invoke peek_tok
+			if r0 == 0 then
+				goto .sh_const_expr
+			end
+			a0 := r0
+			invoke is_eol
+			if r0 == 0 then
+				goto .sh_const_expr
+			end
+			a0 = ctx
+			a1 = mem64[tok + sapphire.TK_TEXT]
+			invoke resolve_reg
+			if r0 <s 0 then
+				a0 = ctx
+				a1 = mem64[tok + sapphire.TK_TEXT]
+				a2 = line
+				invoke check_unmapped_pin
+				if r0 ~= 0 then
+					goto .skip_ret
+				end
+				a0 = mem64[tok + sapphire.TK_TEXT]
+				invoke is_any_arch_reg
+				if r0 ~= 0 then
+					goto .err_sh_skip
+				end
+				goto .sh_const_expr
+			end
+			t0 = mem64[ctx + EC_W32]
+			t1 = mem64[stack + frame.rhs_w32]
+			if t0 ~= t1 then
+				goto .err_shift_width
+			end
+			mem64[stack + frame.expr_p] = r0
+			a0 = ctx
+			a1 = mem64[tok + sapphire.TK_TEXT]
+			a2 = line
+			invoke al_read
+			t1 = mem64[stack + frame.rhs_w32]
+			if t1 ~= 0 then
+				a0 = ctx
+				a1 = 3
+			else
 				a0 = ctx
 				a1 = 1
-				invoke peek_tok
-				a0 := r0
-				invoke is_eol
-				if r0 ~= 0 then
-					a0 = ctx
-					a1 = mem64[tok + sapphire.TK_TEXT]
-					invoke resolve_reg
-					if r0 >=s 0 then
-						goto .err_sh_skip
-					end
-					a0 = ctx
-					a1 = mem64[tok + sapphire.TK_TEXT]
-					a2 = line
-					invoke check_unmapped_pin
-					if r0 ~= 0 then
-						goto .skip_ret
-					end
-					a0 = mem64[tok + sapphire.TK_TEXT]
-					invoke is_any_arch_reg
-					if r0 ~= 0 then
-						goto .err_sh_skip
-					end
-				end
 			end
+			invoke adv
+			a0 = ctx
+			invoke expect_eol
+			a0 = ctx
+			a1 = op
+			a2 = dst
+			a3 = mem64[stack + frame.expr_p]
+			a4 = line
+			invoke emit_shift_reg
+			goto .ret
+
 			.sh_const_expr:
 			a0 = mem64[ctx + EC_TOKS]
 			a1 = mem64[ctx + EC_NTOKS]
@@ -9404,6 +9735,13 @@ parse_binop_rhs:
 			mem64[a0 + PCA_LINE] = line
 			invoke record_port_check
 			goto .ret
+
+			.err_shift_width:
+			a0 = ctx
+			a1 = line
+			addr.near @a2, ext_m_shift_width
+			invoke err
+			goto .skip_ret
 
 			.err_sh_skip:
 			a0 = ctx
@@ -10327,6 +10665,163 @@ parse_elide_copy:
 		ret
 	end
 
+// parse_umulh_rhs(a0=ctx, a1=dname, a2=dreg, a3=line)
+// Parses `d = umulh(a, b)` after `=`; emits unsigned 64x64 high-half multiply.
+parse_umulh_rhs:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+		let t0 @ abi.t0, r0 @ abi.ret0
+		let ctx @ abi.s0, dname @ abi.s1, dreg @ abi.s2, line @ abi.s3, name @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(r1: u64, r2: u64), align 16
+			ctx = a0
+			dname = a1
+			dreg = a2
+			line = a3
+			t0 = mem64[ctx + EC_W32]
+			if t0 ~= 0 then
+				goto .pum_err_32
+			end
+			a0 = ctx
+			a1 = 2
+			invoke adv
+
+			a0 = ctx
+			invoke cur_tok
+			if r0 == 0 then
+				goto .pum_err_shape
+			end
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
+				goto .pum_err_shape
+			end
+			name = mem64[r0 + sapphire.TK_TEXT]
+			a0 = ctx
+			a1 = name
+			invoke resolve_reg
+			if r0 <s 0 then
+				a0 = ctx
+				a1 = name
+				a2 = line
+				invoke check_unmapped_pin
+				if r0 ~= 0 then
+					goto .pum_skip
+				end
+				a0 = name
+				invoke is_any_arch_reg
+				if r0 ~= 0 then
+					goto .pum_err_phys
+				end
+				goto .pum_err_shape
+			end
+			mem64[stack + frame.r1] = r0
+			a0 = ctx
+			a1 = name
+			a2 = line
+			invoke al_read
+			a0 = ctx
+			a1 = 1
+			invoke peek_tok
+			if r0 == 0 then
+				goto .pum_err_shape
+			end
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_COLON then
+				goto .pum_err_32
+			end
+			if t0 ~= sapphire.TOK_COMMA then
+				goto .pum_err_shape
+			end
+			a0 = ctx
+			a1 = 2
+			invoke adv
+
+			a0 = ctx
+			invoke cur_tok
+			if r0 == 0 then
+				goto .pum_err_shape
+			end
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 ~= sapphire.TOK_IDENT then
+				goto .pum_err_shape
+			end
+			name = mem64[r0 + sapphire.TK_TEXT]
+			a0 = ctx
+			a1 = name
+			invoke resolve_reg
+			if r0 <s 0 then
+				a0 = ctx
+				a1 = name
+				a2 = line
+				invoke check_unmapped_pin
+				if r0 ~= 0 then
+					goto .pum_skip
+				end
+				a0 = name
+				invoke is_any_arch_reg
+				if r0 ~= 0 then
+					goto .pum_err_phys
+				end
+				goto .pum_err_shape
+			end
+			mem64[stack + frame.r2] = r0
+			a0 = ctx
+			a1 = name
+			a2 = line
+			invoke al_read
+			a0 = ctx
+			a1 = 1
+			invoke peek_tok
+			if r0 == 0 then
+				goto .pum_err_shape
+			end
+			t0 = mem64[r0 + sapphire.TK_KIND]
+			if t0 == sapphire.TOK_COLON then
+				goto .pum_err_32
+			end
+			if t0 ~= sapphire.TOK_RPAREN then
+				goto .pum_err_shape
+			end
+			a0 = ctx
+			a1 = 2
+			invoke adv
+			a0 = ctx
+			invoke expect_eol
+			a0 = ctx
+			a1 = dreg
+			a2 = mem64[stack + frame.r1]
+			a3 = mem64[stack + frame.r2]
+			a4 = line
+			invoke emit_umulh
+			a0 = ctx
+			a1 = dname
+			a2 = line
+			invoke al_write
+			goto .pum_ret
+			.pum_err_32:
+			a0 = ctx
+			a1 = line
+			addr.near @a2, ext_m_umulh_32
+			invoke err
+			goto .pum_skip
+			.pum_err_phys:
+			a0 = ctx
+			a1 = line
+			addr.near @a2, ext_m_port_phys
+			invoke err
+			goto .pum_skip
+			.pum_err_shape:
+			a0 = ctx
+			a1 = line
+			addr.near @a2, ext_m_umulh_shape
+			invoke err
+			.pum_skip:
+			a0 = ctx
+			invoke skip_eol
+			.pum_ret:
+		end
+		ret
+	end
+
 // parse_compound(a0=ctx, a1=dst_name, a2=binop_tok, a3=line)
 // Already checked: tok[0]=IDENT(dst_name), [':', 32], compound_op
 parse_compound:
@@ -10843,6 +11338,27 @@ parse_assign:
 				a2 = line
 				invoke al_write
 				goto .ret
+			end
+
+			// Case 1b2c: Portable unsigned high-half multiply: `d = umulh(a, b)`
+			a0 = cur
+			addr.near @a1, ext_kw_umulh
+			invoke sys.streq
+			if r0 ~= 0 then
+				a0 = ctx
+				a1 = 1
+				invoke peek_tok
+				if r0 ~= 0 then
+					t0 = mem64[r0 + sapphire.TK_KIND]
+					if t0 == sapphire.TOK_LPAREN then
+						a0 = ctx
+						a1 = dname
+						a2 = dreg
+						a3 = line
+						invoke parse_umulh_rhs
+						goto .ret
+					end
+				end
 			end
 
 			// Case 1b3: Portable scalar FP intrinsics: `d = f32_sqrt(s)` / `d = f64_add(a, b)` / `d = f64_cmp_lt(a, b)`
@@ -18285,6 +18801,7 @@ ext_kw_frame:    byte "frame", 0
 ext_kw_stack:    byte "stack", 0
 ext_kw_ret:      byte "ret", 0
 ext_kw_movi:     byte "movi", 0
+ext_kw_umulh:    byte "umulh", 0
 ext_kw_if_arch:  byte "if_arch", 0
 ext_kw_eif_arch: byte "elseif_arch", 0
 ext_kw_if_abi:   byte "if_abi", 0
@@ -18463,6 +18980,7 @@ ext_mn_lsr:   byte "lsr", 0
 ext_mn_asr:   byte "asr", 0
 ext_mn_imul:  byte "imul", 0
 ext_mn_mul:   byte "mul", 0
+ext_mn_xchg:  byte "xchg", 0
 ext_mn_neg:   byte "neg", 0
 ext_mn_not:   byte "not", 0
 ext_mn_mvn:   byte "mvn", 0
@@ -18617,6 +19135,9 @@ ext_m_bad_imm:    byte "expected nonnegative integer literal or active alias", 0
 ext_m_imm_rng:    byte "immediate operand out of single-instruction range", 0
 ext_m_bad_sh:     byte "shift count must be an integer literal in 0..63", 0
 ext_m_bad_rhs:    byte "malformed assignment right-hand side", 0
+ext_m_shift_width: byte "variable shift count register width must match destination width", 0
+ext_m_umulh_32:   byte "32-bit view is not allowed in umulh expression", 0
+ext_m_umulh_shape: byte "malformed umulh expression (expected d = umulh(a, b) with 64-bit register aliases)", 0
 ext_m_coloneq_np: byte "':=' is only allowed inside portable 'do' blocks", 0
 ext_m_bad_flag:   byte "invalid flag guard (expected flags.z/c/n/v or ~flags.z/c/n/v)", 0
 ext_m_cmp_sign:   byte "ordered comparison requires explicit signedness (<u, <=u, >u, >=u, <s, <=s, >s, >=s)", 0

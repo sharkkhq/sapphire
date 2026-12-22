@@ -2071,10 +2071,15 @@ func_body:
                         s_i += 1
                     end
 
-                    // Emit vector spill slots v0..v{n_vspills-1}: u8[16]
+                    // Keep 16-byte slots in functions with no wide vectors.
                     s_n = mem64[stack + frame.n_vspills]
                     tmp := s_n
                     tmp <<= 4
+                    tmp2 = mem64[stack + frame.has_vec]
+                    tmp2 &= 2
+                    if tmp2 ~= 0 then
+                        tmp <<= 1
+                    end
                     tmp2 = mem64[stack + frame.f_bytes]
                     tmp2 += tmp
                     mem64[stack + frame.f_bytes] = tmp2
@@ -2089,7 +2094,13 @@ func_body:
                         invoke sys.out_ch
                         a0 := s_i
                         invoke sys.out_u64
-                        addr.near @a0, codegen.s_vspill_decl
+                        tmp = mem64[stack + frame.has_vec]
+                        tmp &= 2
+                        if tmp ~= 0 then
+                            addr.near @a0, codegen.s_vspill_wide
+                        else
+                            addr.near @a0, codegen.s_vspill_decl
+                        end
                         invoke sys.out_cstr
                         tmp = 1
                         mem64[stack + frame.tmp_val] = tmp

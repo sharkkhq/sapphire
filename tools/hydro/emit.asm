@@ -1693,7 +1693,7 @@ s_prov_darwin_a64: byte "darwin_a64", 0
 s_prov_win64_x64:  byte "win64_x64", 0
 s_prov_win64_a64:  byte "win64_a64", 0
 s_prov_darwin_x64: byte "darwin_x64", 0
-s_prov_canon_id:  byte "hydro-tool:0.1.0:dev", 0
+s_prov_canon_id:  byte "hydro-tool:0.2.0:dev", 0
 s_ld_pfx_u8:      byte "\t\t\tt0 = mem8[", 0
 s_ld_pfx_u16:     byte "\t\t\tt0 = mem16[", 0
 s_ld_pfx_u32:     byte "\t\t\tt0 = mem32[", 0
@@ -1867,6 +1867,7 @@ s_clz32:          byte "\t\t\tt0 = clz32(t0)", 10, 0
 s_clz64:          byte "\t\t\tt0 = clz64(t0)", 10, 0
 s_ctz32:          byte "\t\t\tt0 = ctz32(t0)", 10, 0
 s_ctz64:          byte "\t\t\tt0 = ctz64(t0)", 10, 0
+s_clear_lowest:   byte "\t\t\tif_arch x86", 10, "\t\t\t\tlea @t1, [@t0 - 1]", 10, "\t\t\t\tand @t0, @t1", 10, "\t\t\telseif_arch aarch64", 10, "\t\t\t\tsub @t1, @t0, 1", 10, "\t\t\t\tand @t0, @t0, @t1", 10, "\t\t\tend", 10, 0
 s_popcnt32:       byte "\t\t\tt0 = popcnt32(t0)", 10, 0
 s_popcnt64:       byte "\t\t\tt0 = popcnt64(t0)", 10, 0
 s_rol32_pfx:      byte "\t\t\tt0 = rol32(t0, ", 0
@@ -1992,8 +1993,11 @@ s_hty_i32x4:      byte "i32x4", 0
 s_hty_u32x2:      byte "u32x2", 0
 s_hty_u32x3:      byte "u32x3", 0
 s_hty_u32x4:      byte "u32x4", 0
+s_hty_u8x16:      byte "u8x16", 0
+s_hty_u8x32:      byte "u8x32", 0
 s_u32_lbrack:     byte "u32[", 0
 s_vspill_decl:    byte ": u8[16]", 0
+s_vspill_wide:    byte ": u8[32]", 0
 s_fpad_pfx:       byte "_fpad: u8[", 0
 s_w64_probe_1:    byte "\t\tif_abi win64_x64", 10, "\t\t\tmov @t0, rsp", 10, "\t\t\tmovi @t1, ", 0
 s_w64_probe_2:    byte 10, "\t\t\t.L", 0
@@ -2093,8 +2097,54 @@ s_vec_st12_t1_1:  byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr d1, [@t1]", 10,
 s_vec_st16_a64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr q", 0
 s_vec_st16_x86_t0: byte ", [@t0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups [@t0], xmm", 0
 s_vec_st16_x86_t1: byte ", [@t1]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovups [@t1], xmm", 0
+s_vec_ld32_0:      byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr q0, [@t0]", 10, "\t\t\t\tldr q1, [@t0, 16]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovdqu ymm0, [@t0]", 10, "\t\t\tend", 10, 0
+s_vec_ld32_1:      byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tldr q2, [@t0]", 10, "\t\t\t\tldr q3, [@t0, 16]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovdqu ymm1, [@t0]", 10, "\t\t\tend", 10, 0
+s_vec_st32_t0:      byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr q0, [@t0]", 10, "\t\t\t\tstr q1, [@t0, 16]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovdqu [@t0], ymm0", 10, "\t\t\tend", 10, 0
+s_vec_st32_t1:      byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tstr q0, [@t1]", 10, "\t\t\t\tstr q1, [@t1, 16]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovdqu [@t1], ymm0", 10, "\t\t\tend", 10, 0
+// Pack each sign bit into its lane number with pairwise shifts. The low
+// byte of each 64-bit half then holds eight sign bits; UZP1 gathers them.
+s_vec_mask16:
+	byte "\t\t\tif_arch x86", 10
+	byte "\t\t\t\tpmovmskb @t0:32, xmm0", 10
+	byte "\t\t\telseif_arch aarch64", 10
+	byte "\t\t\t\tushr v0.16b, v0.16b, 7", 10
+	byte "\t\t\t\tusra v0.8h, v0.8h, 7", 10
+	byte "\t\t\t\tusra v0.4s, v0.4s, 14", 10
+	byte "\t\t\t\tusra v0.2d, v0.2d, 28", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v0.16b", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v0.16b", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v0.16b", 10
+	byte "\t\t\t\tumov @t0:32, v0.h[0]", 10
+	byte "\t\t\tend", 10
+	byte 0
+s_vec_mask32:
+	byte "\t\t\tif_arch x86", 10
+	byte "\t\t\t\tvpmovmskb @t0:32, ymm0", 10
+	byte "\t\t\telseif_arch aarch64", 10
+	byte "\t\t\t\tushr v0.16b, v0.16b, 7", 10
+	byte "\t\t\t\tushr v1.16b, v1.16b, 7", 10
+	byte "\t\t\t\tusra v0.8h, v0.8h, 7", 10
+	byte "\t\t\t\tusra v1.8h, v1.8h, 7", 10
+	byte "\t\t\t\tusra v0.4s, v0.4s, 14", 10
+	byte "\t\t\t\tusra v1.4s, v1.4s, 14", 10
+	byte "\t\t\t\tusra v0.2d, v0.2d, 28", 10
+	byte "\t\t\t\tusra v1.2d, v1.2d, 28", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v1.16b", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v0.16b", 10
+	byte "\t\t\t\tuzp1 v0.16b, v0.16b, v0.16b", 10
+	byte "\t\t\t\tumov @t0:32, v0.s[0]", 10
+	byte "\t\t\tend", 10
+	byte 0
 s_vec_splat_0:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.4s, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tpshufd xmm0, xmm0, 0", 10, "\t\t\tend", 10, 0
 s_vec_splat_1:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v1.4s, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm1, @t0:32", 10, "\t\t\t\tpshufd xmm1, xmm1, 0", 10, "\t\t\tend", 10, 0
+s_vec_bcast16:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.16b, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd xmm0, @t0:32", 10, "\t\t\t\tpunpcklbw xmm0, xmm0", 10, "\t\t\t\tpshuflw xmm0, xmm0, 0", 10, "\t\t\t\tpshufd xmm0, xmm0, 0", 10, "\t\t\tend", 10, 0
+s_vec_bcast32:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tdup v0.16b, @t0:32", 10, "\t\t\t\tdup v1.16b, @t0:32", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovd xmm0, @t0:32", 10, "\t\t\t\tvpbroadcastb ymm0, xmm0", 10, "\t\t\tend", 10, 0
+// TBL zeros out-of-range indices. Preserve bit 7 and the low nibble to
+// match PSHUFB, with independent tables for the two halves of a u8x32.
+s_vec_shuffle_move16: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tmovi v2.16b, 143", 10, "\t\t\t\tand v1.16b, v0.16b, v2.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm1, xmm0", 10, "\t\t\tend", 10, 0
+s_vec_shuffle16:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\ttbl v0.16b, {v0.16b}, v1.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tpshufb xmm0, xmm1", 10, "\t\t\tend", 10, 0
+s_vec_shuffle_move32: byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tmovi v4.16b, 143", 10, "\t\t\t\tand v2.16b, v0.16b, v4.16b", 10, "\t\t\t\tand v3.16b, v1.16b, v4.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvmovdqa ymm1, ymm0", 10, "\t\t\tend", 10, 0
+s_vec_shuffle32:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\ttbl v0.16b, {v0.16b}, v2.16b", 10, "\t\t\t\ttbl v1.16b, {v1.16b}, v3.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tvpshufb ymm0, ymm0, ymm1", 10, "\t\t\tend", 10, 0
 s_vec_mov_10:     byte "\t\t\tif_arch aarch64", 10, "\t\t\t\torr v1.16b, v0.16b, v0.16b", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovdqa xmm1, xmm0", 10, "\t\t\tend", 10, 0
 s_vec_ext0_t0:    byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[0]", 10, "\t\t\telseif_arch x86", 10, "\t\t\t\tmovd @t0:32, xmm0", 10, "\t\t\tend", 10, 0
 s_vec_extk_a64:   byte "\t\t\tif_arch aarch64", 10, "\t\t\t\tumov @t0:32, v0.s[", 0

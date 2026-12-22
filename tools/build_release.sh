@@ -187,7 +187,7 @@ build_ruby_exe_bundle() {
 	local pkg_name="sapphire-${SAFE_VER}-${label}"
 	local pkg_dir="$STAGE/$pkg_name"
 	mkdir -p "$pkg_dir/bin"
-	for f in README.md LICENSE LICENSE.md; do
+	for f in README.md LICENSE LICENSE.md version.toml; do
 		[ -f "$ROOT/$f" ] && cp "$ROOT/$f" "$pkg_dir/$f"
 	done
 

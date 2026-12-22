@@ -3,6 +3,57 @@
 module_version 1, 0, 0
 import "std/ir/semir.asm" as semir
 import "defogger/wb/buf.asm" as wb
+XMN_NONE = 0
+XMN_TEST = 1
+XMN_MOV = 2
+XMN_FLD = 3
+XMN_FST = 4
+XMN_FSTP = 5
+XMN_FADD = 6
+XMN_FMUL = 7
+XMN_FCOM = 8
+XMN_FCOMP = 9
+XMN_FSUB = 10
+XMN_FSUBR = 11
+XMN_FDIV = 12
+XMN_FDIVR = 13
+XMN_FILD = 14
+XMN_FIST = 15
+XMN_FISTP = 16
+XMN_FISTTP = 17
+XMN_FBLD = 18
+XMN_FBSTP = 19
+XMN_FLDCW = 20
+XMN_FNSTCW = 21
+XMN_FNSTSW = 22
+XMN_FLDENV = 23
+XMN_FNSTENV = 24
+XMN_FRSTOR = 25
+XMN_FNSAVE = 26
+XMN_FUCOMPP = 27
+XMN_FCOMPP = 28
+XMN_FXCH = 29
+XMN_FNOP = 30
+XMN_FNSTSW_AX = 31
+XMN_FADDP = 32
+XMN_FMULP = 33
+XMN_FSUBP = 34
+XMN_FSUBRP = 35
+XMN_FDIVP = 36
+XMN_FDIVRP = 37
+XMN_FCOMPL = 38
+XMN_FFREE = 39
+XMN_LDS = 40
+XMN_LES = 41
+XMN_FIADD = 42
+XMN_FIMUL = 43
+XMN_FICOM = 44
+XMN_FICOMP = 45
+XMN_FISUB = 46
+XMN_FISUBR = 47
+XMN_FIDIV = 48
+XMN_FIDIVR = 49
+X86_META_IMM = 536870912
 if_arch x86
 	contract _sext
 		inputs    abi.arg0, abi.arg1
@@ -94,16 +145,42 @@ else
 		stack_net 0
 	end
 end
+struct X86Addr, layout=c
+	is_mem: u32
+	reg_id: u16 // hydro: i16
+	base: u16 // hydro: i16
+	index: u16 // hydro: i16
+	scale: u8
+	kind: u8
+	asize: u8
+	seg: u8
+	_pad0: u16
+	disp: u64
+	raw: u64
+end
+assert X86Addr.SIZE == 32
+assert X86Addr.is_mem == 0
+assert X86Addr.reg_id == 4
+assert X86Addr.base == 6
+assert X86Addr.index == 8
+assert X86Addr.scale == 10
+assert X86Addr.kind == 11
+assert X86Addr.asize == 12
+assert X86Addr.seg == 13
+assert X86Addr._pad0 == 14
+assert X86Addr.disp == 16
+assert X86Addr.raw == 24
+
 if_arch x86
 	if_abi win64_x64
-		contract _x64_modrm_len
+		contract _x86_modrm_parse
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0, abi.ret1
 			clobbers  abi.volatile_gp, flags
 			stack_net 0
 		end
 	else
-		contract _x64_modrm_len
+		contract _x86_modrm_parse
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 			outputs   abi.ret0, abi.ret1
 			clobbers  abi.volatile_gp, flags
@@ -111,7 +188,7 @@ if_arch x86
 		end
 	end
 else
-	contract _x64_modrm_len
+	contract _x86_modrm_parse
 		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
 		outputs   abi.ret0, abi.ret1
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
@@ -119,6 +196,212 @@ else
 	end
 end
 if_arch x86
+	contract _x86_set_hint
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_set_hint
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract _x86_meta_write
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _x86_meta_write
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   none
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
+	contract _x86_meta_write
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_set_imm
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_set_imm
+		inputs    abi.arg0, abi.arg1
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+// hydro: function x86_displacement(d: *const semir.DecInsn): u64
+if_arch x86
+	contract x86_displacement
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract x86_displacement
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+// hydro: function x86_immediate(d: *const semir.DecInsn): u64
+if_arch x86
+	contract x86_immediate
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract x86_immediate
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_has_imm
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_has_imm
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_base
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_base
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_index
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_index
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_scale
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_scale
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_seg
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_seg
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_kind
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_kind
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_meta_asize
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_meta_asize
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_apply_mem
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_apply_mem
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   none
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
 	contract _x64_reg8
 		inputs    abi.arg0, abi.arg1, abi.arg2
 		outputs   abi.ret0
@@ -143,6 +426,69 @@ if_arch x86
 else
 	contract _x64_imm_sz
 		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract _x86_x87
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract _x86_x87
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+			outputs   abi.ret0, abi.ret1
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
+	contract _x86_x87
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+		outputs   abi.ret0, abi.ret1
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	contract _x86_branch_target
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _x86_branch_target
+		inputs    abi.arg0, abi.arg1
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+if_arch x86
+	if_abi win64_x64
+		contract decode_x86
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	else
+		contract decode_x86
+			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+			outputs   abi.ret0
+			clobbers  abi.volatile_gp, flags
+			stack_net 0
+		end
+	end
+else
+	contract decode_x86
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
 		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
 		stack_net 0
@@ -246,8 +592,8 @@ else
 		stack_net 0
 	end
 end
-contract _fmt_x64_reg
-	inputs    abi.arg0, abi.arg1
+contract _fmt_gpreg
+	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   none
 	clobbers  abi.volatile, flags
 	stack_net 0
@@ -258,8 +604,53 @@ contract _fmt_a64_reg
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+contract _fmt_x86_jcc
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract _fmt_xmn
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract _fmt_x87_mem_qual
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
 contract _fmt_op_mnem
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_arch x86
+	contract _is_x87_hint
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  abi.volatile_gp, flags
+		stack_net 0
+	end
+else
+	contract _is_x87_hint
+		inputs    abi.arg0
+		outputs   abi.ret0
+		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+contract _fmt_x86_mem
+	inputs    abi.arg0, abi.arg1
+	outputs   none
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+contract _format_x86_insn
+	inputs    abi.arg0, abi.arg1
 	outputs   none
 	clobbers  abi.volatile, flags
 	stack_net 0
@@ -303,11 +694,11 @@ else
 	end
 end
 region text
-// @hydro-local _sext val u64 decode.hydro 12 1 0 0 8 7
-// @hydro-local _sext bits u64 decode.hydro 12 2 1 0 8 7
-// @hydro-local _sext shift u64 decode.hydro 13 2 2 0 8 6
-// @hydro-local _sext s i64 decode.hydro 14 0 0 8 8 2
-// @loc decode.hydro:12
+// @hydro-local _sext val u64 decode.hydro 65 1 0 0 8 7
+// @hydro-local _sext bits u64 decode.hydro 65 2 1 0 8 7
+// @hydro-local _sext shift u64 decode.hydro 66 2 2 0 8 6
+// @hydro-local _sext s i64 decode.hydro 67 2 2 0 8 6
+// @loc decode.hydro:65
 align 4
 _sext:
 	do
@@ -315,13 +706,13 @@ _sext:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		frame save abi.s0, locals(e0: u64, l3: u64), align 16
+		frame save abi.s0, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc decode.hydro:13
+			// @loc decode.hydro:66
 			t0 = 64
 			t0 -= r_s6
 			r_s7 := t0
-			// @loc decode.hydro:14
+			// @loc decode.hydro:67
 			t0 := r_s0
 			t1 := r_s7
 			if_arch x86
@@ -340,18 +731,19 @@ _sext:
 			elseif_arch aarch64
 				asrv @t0, @t0, @t1
 			end
-			mem64[stack + frame.l3] = t0
-			// @loc decode.hydro:15
+			r_s7 := t0
+			// @loc decode.hydro:68
+			t0 := r_s7
 			r0 := t0
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local _zero_dec d *semir.DecInsn decode.hydro 18 2 0 0 8 7
-// @hydro-local _zero_dec va u64 decode.hydro 18 2 1 0 8 7
-// @hydro-local _zero_dec arch u32 decode.hydro 18 2 2 0 4 7
-// @loc decode.hydro:18
+// @hydro-local _zero_dec d *semir.DecInsn decode.hydro 71 2 0 0 8 7
+// @hydro-local _zero_dec va u64 decode.hydro 71 2 1 0 8 7
+// @hydro-local _zero_dec arch u32 decode.hydro 71 2 2 0 4 7
+// @loc decode.hydro:71
 align 4
 _zero_dec:
 	do
@@ -360,111 +752,107 @@ _zero_dec:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
 		r_s7:32 := a2:32
-		// @loc decode.hydro:19
+		// @loc decode.hydro:72
 		t0 := r_s6
 		mem64[r_s5] = t0
-		// @loc decode.hydro:20
+		// @loc decode.hydro:73
 		t0 = 0
 		mem64[r_s5 + 8] = t0
-		// @loc decode.hydro:21
+		// @loc decode.hydro:74
 		t0 = 0
 		mem64[r_s5 + 16] = t0
-		// @loc decode.hydro:22
+		// @loc decode.hydro:75
 		t0 = 0
 		mem64[r_s5 + 24] = t0
-		// @loc decode.hydro:23
+		// @loc decode.hydro:76
 		t0 = 0
 		mem64[r_s5 + 32] = t0
-		// @loc decode.hydro:24
+		// @loc decode.hydro:77
 		t0 = 0
 		mem8[r_s5 + 40] = t0
-		// @loc decode.hydro:25
+		// @loc decode.hydro:78
 		t0 := r_s7
-		t0 = zext8(t0)
 		mem8[r_s5 + 41] = t0
-		// @loc decode.hydro:26
+		// @loc decode.hydro:79
 		t0 = 0
 		mem8[r_s5 + 42] = t0
-		// @loc decode.hydro:27
+		// @loc decode.hydro:80
 		t0 = 0
 		mem8[r_s5 + 43] = t0
-		// @loc decode.hydro:28
+		// @loc decode.hydro:81
 		t0 = 0
 		mem8[r_s5 + 44] = t0
-		// @loc decode.hydro:29
+		// @loc decode.hydro:82
 		t0 = 8
 		mem8[r_s5 + 45] = t0
-		// @loc decode.hydro:30
+		// @loc decode.hydro:83
 		t0 = 0
 		mem8[r_s5 + 46] = t0
-		// @loc decode.hydro:31
+		// @loc decode.hydro:84
 		t0 = 47
 		mem8[r_s5 + 47] = t0
-		// @loc decode.hydro:32
+		// @loc decode.hydro:85
 		movi @t0, 18446744073709551615
 		mem16[r_s5 + 48] = t0
-		// @loc decode.hydro:33
+		// @loc decode.hydro:86
 		movi @t0, 18446744073709551615
 		mem16[r_s5 + 50] = t0
-		// @loc decode.hydro:34
+		// @loc decode.hydro:87
 		movi @t0, 18446744073709551615
 		mem16[r_s5 + 52] = t0
-		// @loc decode.hydro:35
+		// @loc decode.hydro:88
 		movi @t0, 18446744073709551615
 		mem16[r_s5 + 54] = t0
-		// @loc decode.hydro:36
+		// @loc decode.hydro:89
 		t0 = 0
 		mem32[r_s5 + 56] = t0
-		// @loc decode.hydro:37
+		// @loc decode.hydro:90
 		t0 = 0
 		mem32[r_s5 + 60] = t0
 		.L1:
 		ret
 	end
 
-// @hydro-local _bit r i16 decode.hydro 40 0 0 0 2 3
-// @loc decode.hydro:40
+// @hydro-local _bit r i16 decode.hydro 93 2 2 0 2 7
+// @loc decode.hydro:93
 align 4
 _bit:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		frame locals(l0: u64), align 16
-			t0 := a0
-			t0 = sext16(t0)
-			mem64[stack + frame.l0] = t0
-			// @loc decode.hydro:41
-			if t0 <s 0 then
-				goto .L4
-			end
-			t0 = mem64[stack + frame.l0]
-			if t0 <s 64 then
-				goto .L3
-			end
-			.L4:
-			r0 = 0
-			goto .L2
-			.L3:
-			// @loc decode.hydro:42
-			t0 = mem64[stack + frame.l0]
-			t1 := t0
-			t0 = 1
-			if_arch x86
-				mov rcx, @t1
-				shl @t0, cl
-			elseif_arch aarch64
-				lslv @t0, @t0, @t1
-			end
-			r0 := t0
-			.L2:
+		let r_s7 @ abi.arg2
+		r_s7 := a0
+		r_s7 = sext16(r_s7)
+		// @loc decode.hydro:94
+		if r_s7 <s 0 then
+			goto .L4
 		end
+		if r_s7 <s 64 then
+			goto .L3
+		end
+		.L4:
+		r0 = 0
+		goto .L2
+		.L3:
+		// @loc decode.hydro:95
+		t0 := r_s7
+		t1 := t0
+		t0 = 1
+		if_arch x86
+			mov rcx, @t1
+			shl @t0, cl
+		elseif_arch aarch64
+			lslv @t0, @t0, @t1
+		end
+		r0 := t0
+		.L2:
 		ret
 	end
 
-// @hydro-local _a64_cond c u32 decode.hydro 46 2 0 0 4 7
-// @hydro-local _a64_cond cc u32 decode.hydro 47 2 3 0 4 6
-// @loc decode.hydro:46
+// @hydro-local _a64_cond c u32 decode.hydro 99 2 0 0 4 7
+// @hydro-local _a64_cond cc u32 decode.hydro 100 2 3 0 4 6
+// @loc decode.hydro:99
 align 4
 _a64_cond:
 	do
@@ -473,69 +861,69 @@ _a64_cond:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		r_s5:32 := a0:32
-		// @loc decode.hydro:47
+		// @loc decode.hydro:100
 		t0 := r_s5
 		t0:32 &= 15
 		r_s8 := t0
-		// @loc decode.hydro:48
+		// @loc decode.hydro:101
 		if r_s8 == 0 then
 			r0 = 1
 			goto .L5
 		end
-		// @loc decode.hydro:49
+		// @loc decode.hydro:102
 		if r_s8 == 1 then
 			r0 = 2
 			goto .L5
 		end
-		// @loc decode.hydro:50
+		// @loc decode.hydro:103
 		if r_s8 == 2 then
 			r0 = 6
 			goto .L5
 		end
-		// @loc decode.hydro:51
+		// @loc decode.hydro:104
 		if r_s8 == 3 then
 			r0 = 3
 			goto .L5
 		end
-		// @loc decode.hydro:52
+		// @loc decode.hydro:105
 		if r_s8 == 8 then
 			r0 = 5
 			goto .L5
 		end
-		// @loc decode.hydro:53
+		// @loc decode.hydro:106
 		if r_s8 == 9 then
 			r0 = 4
 			goto .L5
 		end
-		// @loc decode.hydro:54
+		// @loc decode.hydro:107
 		if r_s8 == 10 then
 			r0 = 10
 			goto .L5
 		end
-		// @loc decode.hydro:55
+		// @loc decode.hydro:108
 		if r_s8 == 11 then
 			r0 = 7
 			goto .L5
 		end
-		// @loc decode.hydro:56
+		// @loc decode.hydro:109
 		if r_s8 == 12 then
 			r0 = 9
 			goto .L5
 		end
-		// @loc decode.hydro:57
+		// @loc decode.hydro:110
 		if r_s8 == 13 then
 			r0 = 8
 			goto .L5
 		end
-		// @loc decode.hydro:58
+		// @loc decode.hydro:111
 		r0 = 1
 		.L5:
 		ret
 	end
 
-// @hydro-local _x64_cond c u32 decode.hydro 62 2 0 0 4 7
-// @hydro-local _x64_cond cc u32 decode.hydro 63 2 3 0 4 6
-// @loc decode.hydro:62
+// @hydro-local _x64_cond c u32 decode.hydro 115 2 0 0 4 7
+// @hydro-local _x64_cond cc u32 decode.hydro 116 2 3 0 4 6
+// @loc decode.hydro:115
 align 4
 _x64_cond:
 	do
@@ -544,138 +932,168 @@ _x64_cond:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
 		r_s5:32 := a0:32
-		// @loc decode.hydro:63
+		// @loc decode.hydro:116
 		t0 := r_s5
 		t0:32 &= 15
 		r_s8 := t0
-		// @loc decode.hydro:64
+		// @loc decode.hydro:117
+		if r_s8 == 0 then
+			r0 = 11
+			goto .L6
+		end
+		// @loc decode.hydro:118
+		if r_s8 == 1 then
+			r0 = 12
+			goto .L6
+		end
+		// @loc decode.hydro:119
 		if r_s8 == 2 then
 			r0 = 3
 			goto .L6
 		end
-		// @loc decode.hydro:65
+		// @loc decode.hydro:120
 		if r_s8 == 3 then
 			r0 = 6
 			goto .L6
 		end
-		// @loc decode.hydro:66
+		// @loc decode.hydro:121
 		if r_s8 == 4 then
 			r0 = 1
 			goto .L6
 		end
-		// @loc decode.hydro:67
+		// @loc decode.hydro:122
 		if r_s8 == 5 then
 			r0 = 2
 			goto .L6
 		end
-		// @loc decode.hydro:68
+		// @loc decode.hydro:123
 		if r_s8 == 6 then
 			r0 = 4
 			goto .L6
 		end
-		// @loc decode.hydro:69
+		// @loc decode.hydro:124
 		if r_s8 == 7 then
 			r0 = 5
 			goto .L6
 		end
-		// @loc decode.hydro:70
+		// @loc decode.hydro:125
+		if r_s8 == 8 then
+			r0 = 13
+			goto .L6
+		end
+		// @loc decode.hydro:126
+		if r_s8 == 9 then
+			r0 = 14
+			goto .L6
+		end
+		// @loc decode.hydro:127
+		if r_s8 == 10 then
+			r0 = 15
+			goto .L6
+		end
+		// @loc decode.hydro:128
+		if r_s8 == 11 then
+			r0 = 16
+			goto .L6
+		end
+		// @loc decode.hydro:129
 		if r_s8 == 12 then
 			r0 = 7
 			goto .L6
 		end
-		// @loc decode.hydro:71
+		// @loc decode.hydro:130
 		if r_s8 == 13 then
 			r0 = 10
 			goto .L6
 		end
-		// @loc decode.hydro:72
+		// @loc decode.hydro:131
 		if r_s8 == 14 then
 			r0 = 8
 			goto .L6
 		end
-		// @loc decode.hydro:73
+		// @loc decode.hydro:132
 		if r_s8 == 15 then
 			r0 = 9
 			goto .L6
 		end
-		// @loc decode.hydro:74
-		r0 = 1
+		// @loc decode.hydro:133
+		r0 = 0
 		.L6:
 		ret
 	end
 
-// @hydro-local decode_a64 bytes const*u8 decode.hydro 81 1 1 0 8 7
-// @hydro-local decode_a64 avail u64 decode.hydro 81 1 3 0 8 7
-// @hydro-local decode_a64 va u64 decode.hydro 81 1 2 0 8 7
-// @hydro-local decode_a64 d *semir.DecInsn decode.hydro 81 1 0 0 8 7
-// @hydro-local decode_a64 w u32 decode.hydro 84 1 1 0 4 6
-// @hydro-local decode_a64 op0 u32 decode.hydro 87 0 0 8 4 2
-// @hydro-local decode_a64 imm26 u64 decode.hydro 97 1 3 0 8 6
-// @hydro-local decode_a64 imm19 u64 decode.hydro 113 1 3 0 8 6
-// @hydro-local decode_a64 imm19 u64 decode.hydro 124 1 3 0 8 6
-// @hydro-local decode_a64 rt i16 decode.hydro 125 0 0 16 2 2
-// @hydro-local decode_a64 imm14 u64 decode.hydro 139 1 3 0 8 6
-// @hydro-local decode_a64 rt i16 decode.hydro 140 0 0 24 2 2
-// @hydro-local decode_a64 opc u32 decode.hydro 153 1 3 0 4 6
-// @hydro-local decode_a64 rn i16 decode.hydro 154 0 0 32 2 2
-// @hydro-local decode_a64 rd i16 decode.hydro 188 0 0 40 2 2
-// @hydro-local decode_a64 immlo u64 decode.hydro 189 1 3 0 8 6
-// @hydro-local decode_a64 immhi u64 decode.hydro 190 1 4 0 8 6
-// @hydro-local decode_a64 off21 u64 decode.hydro 191 1 3 0 8 6
-// @hydro-local decode_a64 page u64 decode.hydro 197 1 4 0 8 6
-// @hydro-local decode_a64 rd i16 decode.hydro 209 0 0 48 2 2
-// @hydro-local decode_a64 hw u64 decode.hydro 210 1 3 0 8 6
-// @hydro-local decode_a64 imm16 u64 decode.hydro 211 0 0 56 8 2
-// @hydro-local decode_a64 opc u32 decode.hydro 212 1 4 0 4 6
-// @hydro-local decode_a64 shifted u64 decode.hydro 216 1 3 0 8 6
-// @hydro-local decode_a64 rd i16 decode.hydro 234 0 0 64 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 235 0 0 72 2 2
-// @hydro-local decode_a64 imm12 u64 decode.hydro 236 1 3 0 8 6
-// @hydro-local decode_a64 is_sub bool decode.hydro 239 1 4 0 1 6
-// @hydro-local decode_a64 sets_f bool decode.hydro 240 0 0 80 1 2
-// @hydro-local decode_a64 rd i16 decode.hydro 261 0 0 88 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 262 0 0 96 2 2
-// @hydro-local decode_a64 rm i16 decode.hydro 263 0 0 104 2 2
-// @hydro-local decode_a64 imm6 u64 decode.hydro 264 1 3 0 8 6
-// @hydro-local decode_a64 is_sub bool decode.hydro 266 1 4 0 1 6
-// @hydro-local decode_a64 sets_f bool decode.hydro 267 0 0 112 1 2
-// @hydro-local decode_a64 rd i16 decode.hydro 290 0 0 120 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 291 0 0 128 2 2
-// @hydro-local decode_a64 rm i16 decode.hydro 292 0 0 136 2 2
-// @hydro-local decode_a64 opc u32 decode.hydro 293 1 3 0 4 6
-// @hydro-local decode_a64 nbit u32 decode.hydro 294 1 4 0 4 6
-// @hydro-local decode_a64 rd i16 decode.hydro 324 0 0 144 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 325 0 0 152 2 2
-// @hydro-local decode_a64 rm i16 decode.hydro 326 0 0 160 2 2
-// @hydro-local decode_a64 op2 u32 decode.hydro 327 1 3 0 4 6
-// @hydro-local decode_a64 rd i16 decode.hydro 346 0 0 168 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 347 0 0 176 2 2
-// @hydro-local decode_a64 rm i16 decode.hydro 348 0 0 184 2 2
-// @hydro-local decode_a64 ra i16 decode.hydro 349 0 0 192 2 2
-// @hydro-local decode_a64 rd i16 decode.hydro 365 0 0 200 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 366 0 0 208 2 2
-// @hydro-local decode_a64 rm i16 decode.hydro 367 0 0 216 2 2
-// @hydro-local decode_a64 rt i16 decode.hydro 382 0 0 224 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 383 0 0 232 2 2
-// @hydro-local decode_a64 rt2 i16 decode.hydro 384 0 0 240 2 2
-// @hydro-local decode_a64 opc u32 decode.hydro 385 1 3 0 4 6
-// @hydro-local decode_a64 is_load bool decode.hydro 386 1 4 0 1 6
-// @hydro-local decode_a64 scale u64 decode.hydro 387 1 3 0 8 6
-// @hydro-local decode_a64 imm7 u64 decode.hydro 388 0 0 248 8 2
-// @hydro-local decode_a64 rt i16 decode.hydro 417 0 0 256 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 418 0 0 264 2 2
-// @hydro-local decode_a64 sz u64 decode.hydro 419 1 3 0 8 6
-// @hydro-local decode_a64 opc u32 decode.hydro 420 1 4 0 4 6
-// @hydro-local decode_a64 imm12 u64 decode.hydro 421 0 0 272 8 2
-// @hydro-local decode_a64 mode u32 decode.hydro 442 1 3 0 4 6
-// @hydro-local decode_a64 sz u64 decode.hydro 443 1 4 0 8 6
-// @hydro-local decode_a64 opc u32 decode.hydro 444 0 0 280 4 2
-// @hydro-local decode_a64 rt i16 decode.hydro 446 0 0 288 2 2
-// @hydro-local decode_a64 rn i16 decode.hydro 447 0 0 296 2 2
-// @hydro-local decode_a64 imm9 u64 decode.hydro 448 0 0 304 8 2
-// @hydro-local decode_a64 rt i16 decode.hydro 474 0 0 312 2 2
-// @hydro-local decode_a64 imm19 u64 decode.hydro 475 1 1 0 8 6
-// @loc decode.hydro:81
+// @hydro-local decode_a64 bytes const*u8 decode.hydro 140 1 1 0 8 7
+// @hydro-local decode_a64 avail u64 decode.hydro 140 1 3 0 8 7
+// @hydro-local decode_a64 va u64 decode.hydro 140 1 2 0 8 7
+// @hydro-local decode_a64 d *semir.DecInsn decode.hydro 140 1 0 0 8 7
+// @hydro-local decode_a64 w u32 decode.hydro 143 1 1 0 4 6
+// @hydro-local decode_a64 op0 u32 decode.hydro 146 0 0 8 4 2
+// @hydro-local decode_a64 imm26 u64 decode.hydro 156 1 3 0 8 6
+// @hydro-local decode_a64 imm19 u64 decode.hydro 172 1 3 0 8 6
+// @hydro-local decode_a64 imm19 u64 decode.hydro 183 1 4 0 8 6
+// @hydro-local decode_a64 rt i16 decode.hydro 184 1 3 0 2 6
+// @hydro-local decode_a64 imm14 u64 decode.hydro 198 1 4 0 8 6
+// @hydro-local decode_a64 rt i16 decode.hydro 199 1 3 0 2 6
+// @hydro-local decode_a64 opc u32 decode.hydro 212 1 3 0 4 6
+// @hydro-local decode_a64 rn i16 decode.hydro 213 1 4 0 2 6
+// @hydro-local decode_a64 rd i16 decode.hydro 247 1 3 0 2 6
+// @hydro-local decode_a64 immlo u64 decode.hydro 248 1 4 0 8 6
+// @hydro-local decode_a64 immhi u64 decode.hydro 249 0 0 16 8 2
+// @hydro-local decode_a64 off21 u64 decode.hydro 250 1 4 0 8 6
+// @hydro-local decode_a64 page u64 decode.hydro 256 1 3 0 8 6
+// @hydro-local decode_a64 rd i16 decode.hydro 268 1 3 0 2 6
+// @hydro-local decode_a64 hw u64 decode.hydro 269 1 4 0 8 6
+// @hydro-local decode_a64 imm16 u64 decode.hydro 270 0 0 24 8 2
+// @hydro-local decode_a64 opc u32 decode.hydro 271 0 0 32 4 2
+// @hydro-local decode_a64 shifted u64 decode.hydro 275 1 4 0 8 6
+// @hydro-local decode_a64 rd i16 decode.hydro 293 1 4 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 294 0 0 40 2 2
+// @hydro-local decode_a64 imm12 u64 decode.hydro 295 1 3 0 8 6
+// @hydro-local decode_a64 is_sub bool decode.hydro 298 0 0 48 1 2
+// @hydro-local decode_a64 sets_f bool decode.hydro 299 0 0 56 1 2
+// @hydro-local decode_a64 rd i16 decode.hydro 320 1 3 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 321 1 4 0 2 6
+// @hydro-local decode_a64 rm i16 decode.hydro 322 0 0 64 2 2
+// @hydro-local decode_a64 imm6 u64 decode.hydro 323 0 0 72 8 2
+// @hydro-local decode_a64 is_sub bool decode.hydro 325 0 0 80 1 2
+// @hydro-local decode_a64 sets_f bool decode.hydro 326 0 0 88 1 2
+// @hydro-local decode_a64 rd i16 decode.hydro 349 0 0 96 2 2
+// @hydro-local decode_a64 rn i16 decode.hydro 350 1 4 0 2 6
+// @hydro-local decode_a64 rm i16 decode.hydro 351 0 0 104 2 2
+// @hydro-local decode_a64 opc u32 decode.hydro 352 1 3 0 4 6
+// @hydro-local decode_a64 nbit u32 decode.hydro 353 0 0 112 4 2
+// @hydro-local decode_a64 rd i16 decode.hydro 383 1 4 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 384 0 0 120 2 2
+// @hydro-local decode_a64 rm i16 decode.hydro 385 0 0 128 2 2
+// @hydro-local decode_a64 op2 u32 decode.hydro 386 1 3 0 4 6
+// @hydro-local decode_a64 rd i16 decode.hydro 405 1 3 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 406 1 4 0 2 6
+// @hydro-local decode_a64 rm i16 decode.hydro 407 0 0 136 2 2
+// @hydro-local decode_a64 ra i16 decode.hydro 408 0 0 144 2 2
+// @hydro-local decode_a64 rd i16 decode.hydro 424 1 3 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 425 1 4 0 2 6
+// @hydro-local decode_a64 rm i16 decode.hydro 426 0 0 152 2 2
+// @hydro-local decode_a64 rt i16 decode.hydro 441 1 3 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 442 1 4 0 2 6
+// @hydro-local decode_a64 rt2 i16 decode.hydro 443 0 0 160 2 2
+// @hydro-local decode_a64 opc u32 decode.hydro 444 0 0 168 4 2
+// @hydro-local decode_a64 is_load bool decode.hydro 445 0 0 176 1 2
+// @hydro-local decode_a64 scale u64 decode.hydro 446 0 0 184 8 2
+// @hydro-local decode_a64 imm7 u64 decode.hydro 447 0 0 192 8 2
+// @hydro-local decode_a64 rt i16 decode.hydro 476 1 3 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 477 1 4 0 2 6
+// @hydro-local decode_a64 sz u64 decode.hydro 478 0 0 200 8 2
+// @hydro-local decode_a64 opc u32 decode.hydro 479 0 0 208 4 2
+// @hydro-local decode_a64 imm12 u64 decode.hydro 480 0 0 216 8 2
+// @hydro-local decode_a64 mode u32 decode.hydro 501 1 3 0 4 6
+// @hydro-local decode_a64 sz u64 decode.hydro 502 0 0 224 8 2
+// @hydro-local decode_a64 opc u32 decode.hydro 503 0 0 232 4 2
+// @hydro-local decode_a64 rt i16 decode.hydro 505 1 4 0 2 6
+// @hydro-local decode_a64 rn i16 decode.hydro 506 0 0 240 2 2
+// @hydro-local decode_a64 imm9 u64 decode.hydro 507 0 0 248 8 2
+// @hydro-local decode_a64 rt i16 decode.hydro 533 1 3 0 2 6
+// @hydro-local decode_a64 imm19 u64 decode.hydro 534 1 1 0 8 6
+// @loc decode.hydro:140
 align 4
 decode_a64:
 	do
@@ -683,55 +1101,55 @@ decode_a64:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l9: u64, l11: u64, l13: u64, l14: u64, l19: u64, l21: u64, l24: u64, l25: u64, l28: u64, l29: u64, l30: u64, l31: u64, l34: u64, l35: u64, l36: u64, l37: u64, l40: u64, l41: u64, l42: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l57: u64, l58: u64, l59: u64, l62: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l16: u64, l21: u64, l22: u64, l25: u64, l27: u64, l28: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l37: u64, l39: u64, l41: u64, l42: u64, l46: u64, l47: u64, l50: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l60: u64, l61: u64, l62: u64, l64: u64, l65: u64, l67: u64, l68: u64), align 16
 			r_s1 := a0
 			r_s3 := a1
 			r_s2 := a2
 			r_s0 := a3
-			// @loc decode.hydro:82
+			// @loc decode.hydro:141
 			a0 := r_s0
 			a1 := r_s2
 			a2 = 2
 			invoke _zero_dec
-			// @loc decode.hydro:83
+			// @loc decode.hydro:142
 			if r_s3 <u 4 then
 				r0 = 0
 				goto .L7
 			end
-			// @loc decode.hydro:84
+			// @loc decode.hydro:143
 			a0 := r_s1
 			a1 = 0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc decode.hydro:85
+			// @loc decode.hydro:144
 			t0 = 4
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:86
+			// @loc decode.hydro:145
 			t0 := r_s1
 			mem32[r_s0 + 56] = t0
-			// @loc decode.hydro:87
+			// @loc decode.hydro:146
 			t0 := r_s1
 			t0 >>= 25
 			t0:32 &= 15
 			mem64[stack + frame.l5] = t0
-			// @loc decode.hydro:90
+			// @loc decode.hydro:149
 			movi @t0, 3573751839
 			if r_s1 == t0 then
-				// @loc decode.hydro:91
+				// @loc decode.hydro:150
 				t0 = 0
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:92
+				// @loc decode.hydro:151
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:96
+			// @loc decode.hydro:155
 			t0 := r_s1
 			movi @t1, 2080374784
 			t0:32 &= t1:32
 			movi @t1, 335544320
 			if t0 == t1 then
-				// @loc decode.hydro:97
+				// @loc decode.hydro:156
 				t0 := r_s1
 				movi @t1, 67108863
 				t0:32 &= t1:32
@@ -741,25 +1159,25 @@ decode_a64:
 				t0 := r0
 				t0 <<= 2
 				r_s3 := t0
-				// @loc decode.hydro:98
+				// @loc decode.hydro:157
 				t0 := r_s2
 				t0 += r_s3
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:99
+				// @loc decode.hydro:158
 				t0 := r_s3
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:100
+				// @loc decode.hydro:159
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc decode.hydro:101
+					// @loc decode.hydro:160
 					t0 = 3
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:102
+					// @loc decode.hydro:161
 					t0 = 34
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:103
+					// @loc decode.hydro:162
 					t0 = 30
 					if t0 <s 0 then
 						goto .L10
@@ -784,24 +1202,24 @@ decode_a64:
 					.L8:
 					mem64[r_s0 + 32] = t0
 				else
-					// @loc decode.hydro:105
+					// @loc decode.hydro:164
 					t0 = 1
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:106
+					// @loc decode.hydro:165
 					t0 = 36
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:108
+				// @loc decode.hydro:167
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:112
+			// @loc decode.hydro:171
 			t0 := r_s1
 			movi @t1, 4278190096
 			t0:32 &= t1:32
 			movi @t1, 1409286144
 			if t0 == t1 then
-				// @loc decode.hydro:113
+				// @loc decode.hydro:172
 				t0 := r_s1
 				t0 >>= 5
 				movi @t1, 524287
@@ -813,17 +1231,17 @@ decode_a64:
 				t0 := r0
 				t0 <<= 2
 				r_s3 := t0
-				// @loc decode.hydro:114
+				// @loc decode.hydro:173
 				t0 := r_s2
 				t0 += r_s3
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:115
+				// @loc decode.hydro:174
 				t0 := r_s3
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:116
+				// @loc decode.hydro:175
 				t0 = 2
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:117
+				// @loc decode.hydro:176
 				t0 := r_s1
 				t0:32 &= 15
 				a0 := t0
@@ -831,20 +1249,20 @@ decode_a64:
 				t0 := r0
 				t0 = zext8(t0)
 				mem8[r_s0 + 44] = t0
-				// @loc decode.hydro:118
+				// @loc decode.hydro:177
 				t0 = 37
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:119
+				// @loc decode.hydro:178
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:123
+			// @loc decode.hydro:182
 			t0 := r_s1
 			movi @t1, 2113929216
 			t0:32 &= t1:32
 			movi @t1, 872415232
 			if t0 == t1 then
-				// @loc decode.hydro:124
+				// @loc decode.hydro:183
 				t0 := r_s1
 				t0 >>= 5
 				movi @t1, 524287
@@ -855,26 +1273,26 @@ decode_a64:
 				invoke _sext
 				t0 := r0
 				t0 <<= 2
-				r_s3 := t0
-				// @loc decode.hydro:125
+				r_s4 := t0
+				// @loc decode.hydro:184
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l9] = t0
-				// @loc decode.hydro:126
+				r_s3 := t0
+				// @loc decode.hydro:185
 				t0 := r_s2
-				t0 += r_s3
+				t0 += r_s4
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:127
-				t0 := r_s3
+				// @loc decode.hydro:186
+				t0 := r_s4
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:128
-				t0 = mem64[stack + frame.l9]
+				// @loc decode.hydro:187
+				t0 := r_s3
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:129
+				// @loc decode.hydro:188
 				t0 = 2
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:130
+				// @loc decode.hydro:189
 				t0 := r_s1
 				movi @t1, 16777216
 				t0:32 &= t1:32
@@ -885,25 +1303,22 @@ decode_a64:
 					t0 = 1
 					mem8[r_s0 + 44] = t0
 				end
-				// @loc decode.hydro:131
+				// @loc decode.hydro:190
 				t0 = 37
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:132
-				t0 = mem64[stack + frame.l9]
-				if t0 <s 31 then
-					t0 = mem64[stack + frame.l9]
-					if t0 <s 0 then
+				// @loc decode.hydro:191
+				if r_s3 <s 31 then
+					if r_s3 <s 0 then
 						goto .L13
 					end
-					t0 = mem64[stack + frame.l9]
-					if t0 <s 64 then
+					if r_s3 <s 64 then
 						goto .L12
 					end
 					.L13:
 					t0 = 0
 					goto .L11
 					.L12:
-					t0 = mem64[stack + frame.l9]
+					t0 := r_s3
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -915,7 +1330,7 @@ decode_a64:
 					.L11:
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:133
+				// @loc decode.hydro:192
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -923,17 +1338,17 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:134
+				// @loc decode.hydro:193
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:138
+			// @loc decode.hydro:197
 			t0 := r_s1
 			movi @t1, 2113929216
 			t0:32 &= t1:32
 			movi @t1, 905969664
 			if t0 == t1 then
-				// @loc decode.hydro:139
+				// @loc decode.hydro:198
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 16383
@@ -943,17 +1358,17 @@ decode_a64:
 				invoke _sext
 				t0 := r0
 				t0 <<= 2
-				r_s3 := t0
-				// @loc decode.hydro:140
+				r_s4 := t0
+				// @loc decode.hydro:199
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l11] = t0
-				// @loc decode.hydro:141
+				r_s3 := t0
+				// @loc decode.hydro:200
 				t0 := r_s2
-				t0 += r_s3
+				t0 += r_s4
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:142
+				// @loc decode.hydro:201
 				t0 := r_s1
 				t0 >>= 31
 				t0:32 &= 1
@@ -966,13 +1381,13 @@ decode_a64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:143
-				t0 = mem64[stack + frame.l11]
+				// @loc decode.hydro:202
+				t0 := r_s3
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:144
+				// @loc decode.hydro:203
 				t0 = 2
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:145
+				// @loc decode.hydro:204
 				t0 := r_s1
 				movi @t1, 16777216
 				t0:32 &= t1:32
@@ -983,25 +1398,22 @@ decode_a64:
 					t0 = 1
 					mem8[r_s0 + 44] = t0
 				end
-				// @loc decode.hydro:146
+				// @loc decode.hydro:205
 				t0 = 37
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:147
-				t0 = mem64[stack + frame.l11]
-				if t0 <s 31 then
-					t0 = mem64[stack + frame.l11]
-					if t0 <s 0 then
+				// @loc decode.hydro:206
+				if r_s3 <s 31 then
+					if r_s3 <s 0 then
 						goto .L16
 					end
-					t0 = mem64[stack + frame.l11]
-					if t0 <s 64 then
+					if r_s3 <s 64 then
 						goto .L15
 					end
 					.L16:
 					t0 = 0
 					goto .L14
 					.L15:
-					t0 = mem64[stack + frame.l11]
+					t0 := r_s3
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -1013,45 +1425,43 @@ decode_a64:
 					.L14:
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:148
+				// @loc decode.hydro:207
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:152
+			// @loc decode.hydro:211
 			t0 := r_s1
 			movi @t1, 4288674847
 			t0:32 &= t1:32
 			movi @t1, 3592355840
 			if t0 == t1 then
-				// @loc decode.hydro:153
+				// @loc decode.hydro:212
 				t0 := r_s1
 				t0 >>= 21
 				t0:32 &= 3
 				r_s3 := t0
-				// @loc decode.hydro:154
+				// @loc decode.hydro:213
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l13] = t0
-				// @loc decode.hydro:155
+				r_s4 := t0
+				// @loc decode.hydro:214
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:156
-				t0 = mem64[stack + frame.l13]
-				if t0 <s 31 then
-					t0 = mem64[stack + frame.l13]
-					if t0 <s 0 then
+				// @loc decode.hydro:215
+				if r_s4 <s 31 then
+					if r_s4 <s 0 then
 						goto .L19
 					end
-					t0 = mem64[stack + frame.l13]
-					if t0 <s 64 then
+					if r_s4 <s 64 then
 						goto .L18
 					end
 					.L19:
 					t0 = 0
 					goto .L17
 					.L18:
-					t0 = mem64[stack + frame.l13]
+					t0 := r_s4
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -1063,24 +1473,24 @@ decode_a64:
 					.L17:
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:157
+				// @loc decode.hydro:216
 				if r_s3 == 0 then
-					// @loc decode.hydro:158
+					// @loc decode.hydro:217
 					t0 = 5
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:159
+					// @loc decode.hydro:218
 					t0 = 36
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:160
+					// @loc decode.hydro:219
 					if r_s3 == 1 then
-						// @loc decode.hydro:161
+						// @loc decode.hydro:220
 						t0 = 4
 						mem8[r_s0 + 42] = t0
-						// @loc decode.hydro:162
+						// @loc decode.hydro:221
 						t0 = 35
 						mem8[r_s0 + 47] = t0
-						// @loc decode.hydro:163
+						// @loc decode.hydro:222
 						t0 = 30
 						if t0 <s 0 then
 							goto .L22
@@ -1105,45 +1515,45 @@ decode_a64:
 						.L20:
 						mem64[r_s0 + 32] = t0
 					else
-						// @loc decode.hydro:164
+						// @loc decode.hydro:223
 						if r_s3 == 2 then
-							// @loc decode.hydro:165
+							// @loc decode.hydro:224
 							t0 = 6
 							mem8[r_s0 + 42] = t0
-							// @loc decode.hydro:166
+							// @loc decode.hydro:225
 							t0 = 38
 							mem8[r_s0 + 47] = t0
 						end
 					end
 				end
-				// @loc decode.hydro:168
+				// @loc decode.hydro:227
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:172
+			// @loc decode.hydro:231
 			t0 := r_s1
 			movi @t1, 4278190080
 			t0:32 &= t1:32
 			movi @t1, 3556769792
 			if t0 == t1 then
-				// @loc decode.hydro:173
+				// @loc decode.hydro:232
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 65535
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:174
+				// @loc decode.hydro:233
 				t0 := r_s1
 				movi @t1, 4292870175
 				t0:32 &= t1:32
 				movi @t1, 3556769793
 				if t0 == t1 then
-					// @loc decode.hydro:175
+					// @loc decode.hydro:234
 					t0 = 8
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:176
+					// @loc decode.hydro:235
 					t0 = 40
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:177
+					// @loc decode.hydro:236
 					t0 = 8
 					if t0 <s 0 then
 						goto .L25
@@ -1247,134 +1657,132 @@ decode_a64:
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:178
+					// @loc decode.hydro:237
 					a0 = 0
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				else
-					// @loc decode.hydro:180
+					// @loc decode.hydro:239
 					t0 = 7
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:181
+					// @loc decode.hydro:240
 					t0 = 39
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:183
+				// @loc decode.hydro:242
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:187
+			// @loc decode.hydro:246
 			t0 := r_s1
 			movi @t1, 520093696
 			t0:32 &= t1:32
 			movi @t1, 268435456
 			if t0 == t1 then
-				// @loc decode.hydro:188
+				// @loc decode.hydro:247
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l14] = t0
-				// @loc decode.hydro:189
+				r_s3 := t0
+				// @loc decode.hydro:248
 				t0 := r_s1
 				t0 >>= 29
 				t0:32 &= 3
-				r_s3 := t0
-				// @loc decode.hydro:190
+				r_s4 := t0
+				// @loc decode.hydro:249
 				t0 := r_s1
 				t0 >>= 5
 				movi @t1, 524287
 				t0:32 &= t1:32
-				r_s4 := t0
-				// @loc decode.hydro:191
-				t0 := r_s4
+				mem64[stack + frame.l16] = t0
+				// @loc decode.hydro:250
 				t0 <<= 2
-				t0 |= r_s3
+				t0 |= r_s4
 				mem64[stack + frame.e0] = t0
 				a1 = 21
 				a0 = mem64[stack + frame.e0]
 				invoke _sext
 				t0 := r0
-				r_s3 := t0
-				// @loc decode.hydro:192
-				t0 = mem64[stack + frame.l14]
+				r_s4 := t0
+				// @loc decode.hydro:251
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:193
-				t0 = mem64[stack + frame.l14]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l14]
+				// @loc decode.hydro:252
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:194
+				// @loc decode.hydro:253
 				t0 = 8
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:195
+				// @loc decode.hydro:254
 				t0 = 33
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:196
+				// @loc decode.hydro:255
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc decode.hydro:197
+					// @loc decode.hydro:256
 					t0 = 4095
 					t0 = ~t0
 					t1 := t0
 					t0 := r_s2
 					t0 &= t1
-					r_s4 := t0
-					// @loc decode.hydro:198
-					t0 := r_s3
+					r_s3 := t0
+					// @loc decode.hydro:257
+					t0 := r_s4
 					t0 <<= 12
 					t1 := t0
-					t0 := r_s4
+					t0 := r_s3
 					t0 += t1
 					mem64[r_s0 + 8] = t0
-					// @loc decode.hydro:199
+					// @loc decode.hydro:258
 					t0 = mem64[r_s0 + 8]
 					mem64[r_s0 + 16] = t0
 				else
-					// @loc decode.hydro:201
+					// @loc decode.hydro:260
 					t0 := r_s2
-					t0 += r_s3
+					t0 += r_s4
 					mem64[r_s0 + 8] = t0
-					// @loc decode.hydro:202
+					// @loc decode.hydro:261
 					t0 = mem64[r_s0 + 8]
 					mem64[r_s0 + 16] = t0
 				end
-				// @loc decode.hydro:204
+				// @loc decode.hydro:263
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:208
+			// @loc decode.hydro:267
 			t0 := r_s1
 			movi @t1, 528482304
 			t0:32 &= t1:32
 			movi @t1, 310378496
 			if t0 == t1 then
-				// @loc decode.hydro:209
+				// @loc decode.hydro:268
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l19] = t0
-				// @loc decode.hydro:210
+				r_s3 := t0
+				// @loc decode.hydro:269
 				t0 := r_s1
 				t0 >>= 21
 				t0:32 &= 3
-				r_s3 := t0
-				// @loc decode.hydro:211
+				r_s4 := t0
+				// @loc decode.hydro:270
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 65535
 				mem64[stack + frame.l21] = t0
-				// @loc decode.hydro:212
+				// @loc decode.hydro:271
 				t0 := r_s1
 				t0 >>= 29
 				t0:32 &= 3
-				r_s4 := t0
-				// @loc decode.hydro:213
+				mem64[stack + frame.l22] = t0
+				// @loc decode.hydro:272
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -1382,19 +1790,18 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:214
-				t0 = mem64[stack + frame.l19]
+				// @loc decode.hydro:273
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:215
-				t0 = mem64[stack + frame.l19]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l19]
+				// @loc decode.hydro:274
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:216
-				t0 := r_s3
+				// @loc decode.hydro:275
+				t0 := r_s4
 				t0 <<= 4
 				t1 := t0
 				t0 = mem64[stack + frame.l21]
@@ -1404,72 +1811,73 @@ decode_a64:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				r_s3 := t0
-				// @loc decode.hydro:217
-				if r_s4 == 0 then
-					// @loc decode.hydro:218
-					t0 := r_s3
+				r_s4 := t0
+				// @loc decode.hydro:276
+				t0 = mem64[stack + frame.l22]
+				if t0 == 0 then
+					// @loc decode.hydro:277
+					t0 := r_s4
 					t0 = ~t0
 					mem64[r_s0 + 16] = t0
-					// @loc decode.hydro:219
+					// @loc decode.hydro:278
 					t0 = 1
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:220
-					if r_s4 == 2 then
-						// @loc decode.hydro:221
-						t0 := r_s3
+					// @loc decode.hydro:279
+					t0 = mem64[stack + frame.l22]
+					if t0 == 2 then
+						// @loc decode.hydro:280
+						t0 := r_s4
 						mem64[r_s0 + 16] = t0
-						// @loc decode.hydro:222
+						// @loc decode.hydro:281
 						t0 = 1
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:224
-						t0 := r_s3
+						// @loc decode.hydro:283
+						t0 := r_s4
 						mem64[r_s0 + 16] = t0
-						// @loc decode.hydro:225
-						t0 = mem64[stack + frame.l19]
+						// @loc decode.hydro:284
+						t0 := r_s3
 						mem16[r_s0 + 50] = t0
-						// @loc decode.hydro:226
-						t0 = mem64[stack + frame.l19]
-						if t0 <s 31 then
-							a0 = mem64[stack + frame.l19]
+						// @loc decode.hydro:285
+						if r_s3 <s 31 then
+							a0 := r_s3
 							invoke _bit
 							t0 := r0
 							mem64[r_s0 + 24] = t0
 						end
-						// @loc decode.hydro:227
+						// @loc decode.hydro:286
 						t0 = 12
 						mem8[r_s0 + 47] = t0
 					end
 				end
-				// @loc decode.hydro:229
+				// @loc decode.hydro:288
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:233
+			// @loc decode.hydro:292
 			t0 := r_s1
 			movi @t1, 520093696
 			t0:32 &= t1:32
 			movi @t1, 285212672
 			if t0 == t1 then
-				// @loc decode.hydro:234
+				// @loc decode.hydro:293
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l24] = t0
-				// @loc decode.hydro:235
+				r_s4 := t0
+				// @loc decode.hydro:294
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l25] = t0
-				// @loc decode.hydro:236
+				// @loc decode.hydro:295
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 4095
 				r_s3 := t0
-				// @loc decode.hydro:237
+				// @loc decode.hydro:296
 				t0 := r_s1
 				t0 >>= 22
 				t0:32 &= 1
@@ -1478,7 +1886,7 @@ decode_a64:
 					t0 <<= 12
 					r_s3 := t0
 				end
-				// @loc decode.hydro:238
+				// @loc decode.hydro:297
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -1486,7 +1894,7 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:239
+				// @loc decode.hydro:298
 				t0 := r_s1
 				t0 >>= 30
 				t0:32 &= 1
@@ -1499,8 +1907,8 @@ decode_a64:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				r_s4 := t0
-				// @loc decode.hydro:240
+				mem64[stack + frame.l27] = t0
+				// @loc decode.hydro:299
 				t0 := r_s1
 				t0 >>= 29
 				t0:32 &= 1
@@ -1514,51 +1922,51 @@ decode_a64:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l28] = t0
-				// @loc decode.hydro:241
-				t0 = mem64[stack + frame.l24]
+				// @loc decode.hydro:300
+				t0 := r_s4
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:242
+				// @loc decode.hydro:301
 				t0 = mem64[stack + frame.l25]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:243
+				// @loc decode.hydro:302
 				t0 := r_s3
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:244
+				// @loc decode.hydro:303
 				a0 = mem64[stack + frame.l25]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:245
+				// @loc decode.hydro:304
 				t0 = mem64[stack + frame.l28]
 				if t0 == 0 then
 					goto .L32
 				end
-				t0 = mem64[stack + frame.l24]
-				if t0 ~= 31 then
+				if r_s4 ~= 31 then
 					goto .L32
 				end
-				// @loc decode.hydro:247
+				// @loc decode.hydro:306
 				movi @t0, 18446744073709551615
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:248
+				// @loc decode.hydro:307
 				t0 = 23
 				mem8[r_s0 + 47] = t0
 				goto .L33
 				.L32:
-				// @loc decode.hydro:250
-				a0 = mem64[stack + frame.l24]
+				// @loc decode.hydro:309
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:251
-				if r_s4 ~= 0 then
+				// @loc decode.hydro:310
+				t0 = mem64[stack + frame.l27]
+				if t0 ~= 0 then
 					t0 = 4
 					mem8[r_s0 + 47] = t0
 				else
 					t0 = 3
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:252
+				// @loc decode.hydro:311
 				t0 = mem64[stack + frame.l25]
 				if t0 ~= 31 then
 					goto .L34
@@ -1566,51 +1974,52 @@ decode_a64:
 				if r_s3 ~= 0 then
 					goto .L34
 				end
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l27]
+				if t0 ~= 0 then
 					goto .L34
 				end
 				t0 = mem64[stack + frame.l28]
 				if t0 ~= 0 then
 					goto .L34
 				end
-				// @loc decode.hydro:253
+				// @loc decode.hydro:312
 				t0 = 2
 				mem8[r_s0 + 47] = t0
 				.L34:
 				.L33:
-				// @loc decode.hydro:256
+				// @loc decode.hydro:315
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:260
+			// @loc decode.hydro:319
 			t0 := r_s1
 			movi @t1, 522190848
 			t0:32 &= t1:32
 			movi @t1, 184549376
 			if t0 == t1 then
-				// @loc decode.hydro:261
+				// @loc decode.hydro:320
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l29] = t0
-				// @loc decode.hydro:262
+				r_s3 := t0
+				// @loc decode.hydro:321
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l30] = t0
-				// @loc decode.hydro:263
+				r_s4 := t0
+				// @loc decode.hydro:322
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l31] = t0
-				// @loc decode.hydro:264
+				// @loc decode.hydro:323
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 63
-				r_s3 := t0
-				// @loc decode.hydro:265
+				mem64[stack + frame.l32] = t0
+				// @loc decode.hydro:324
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -1618,7 +2027,7 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:266
+				// @loc decode.hydro:325
 				t0 := r_s1
 				t0 >>= 30
 				t0:32 &= 1
@@ -1631,8 +2040,8 @@ decode_a64:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				r_s4 := t0
-				// @loc decode.hydro:267
+				mem64[stack + frame.l33] = t0
+				// @loc decode.hydro:326
 				t0 := r_s1
 				t0 >>= 29
 				t0:32 &= 1
@@ -1646,24 +2055,23 @@ decode_a64:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l34] = t0
-				// @loc decode.hydro:268
-				t0 = mem64[stack + frame.l29]
+				// @loc decode.hydro:327
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:269
-				t0 = mem64[stack + frame.l30]
+				// @loc decode.hydro:328
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:270
+				// @loc decode.hydro:329
 				t0 = mem64[stack + frame.l31]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:271
-				t0 := r_s3
+				// @loc decode.hydro:330
+				t0 = mem64[stack + frame.l32]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:272
-				t0 = mem64[stack + frame.l30]
-				if t0 <s 31 then
+				// @loc decode.hydro:331
+				if r_s4 <s 31 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l30]
+					a0 := r_s4
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -1671,7 +2079,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:273
+				// @loc decode.hydro:332
 				t0 = mem64[stack + frame.l31]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -1684,36 +2092,34 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:274
+				// @loc decode.hydro:333
 				t0 = mem64[stack + frame.l34]
 				if t0 == 0 then
 					goto .L35
 				end
-				t0 = mem64[stack + frame.l29]
-				if t0 ~= 31 then
+				if r_s3 ~= 31 then
 					goto .L35
 				end
-				// @loc decode.hydro:275
+				// @loc decode.hydro:334
 				movi @t0, 18446744073709551615
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:276
+				// @loc decode.hydro:335
 				t0 = 23
 				mem8[r_s0 + 47] = t0
 				goto .L36
 				.L35:
-				// @loc decode.hydro:278
-				t0 = mem64[stack + frame.l29]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l29]
+				// @loc decode.hydro:337
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:279
-				if r_s4 ~= 0 then
-					// @loc decode.hydro:280
-					t0 = mem64[stack + frame.l30]
-					if t0 == 31 then
+				// @loc decode.hydro:338
+				t0 = mem64[stack + frame.l33]
+				if t0 ~= 0 then
+					// @loc decode.hydro:339
+					if r_s4 == 31 then
 						t0 = 10
 						mem8[r_s0 + 47] = t0
 					else
@@ -1721,49 +2127,49 @@ decode_a64:
 						mem8[r_s0 + 47] = t0
 					end
 				else
-					// @loc decode.hydro:282
+					// @loc decode.hydro:341
 					t0 = 3
 					mem8[r_s0 + 47] = t0
 				end
 				.L36:
-				// @loc decode.hydro:285
+				// @loc decode.hydro:344
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:289
+			// @loc decode.hydro:348
 			t0 := r_s1
 			movi @t1, 520093696
 			t0:32 &= t1:32
 			movi @t1, 167772160
 			if t0 == t1 then
-				// @loc decode.hydro:290
+				// @loc decode.hydro:349
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l35] = t0
-				// @loc decode.hydro:291
+				// @loc decode.hydro:350
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l36] = t0
-				// @loc decode.hydro:292
+				r_s4 := t0
+				// @loc decode.hydro:351
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l37] = t0
-				// @loc decode.hydro:293
+				// @loc decode.hydro:352
 				t0 := r_s1
 				t0 >>= 29
 				t0:32 &= 3
 				r_s3 := t0
-				// @loc decode.hydro:294
+				// @loc decode.hydro:353
 				t0 := r_s1
 				t0 >>= 21
 				t0:32 &= 1
-				r_s4 := t0
-				// @loc decode.hydro:295
+				mem64[stack + frame.l39] = t0
+				// @loc decode.hydro:354
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -1771,21 +2177,20 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:296
+				// @loc decode.hydro:355
 				t0 = mem64[stack + frame.l35]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:297
-				t0 = mem64[stack + frame.l36]
+				// @loc decode.hydro:356
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:298
+				// @loc decode.hydro:357
 				t0 = mem64[stack + frame.l37]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:299
-				t0 = mem64[stack + frame.l36]
-				if t0 <s 31 then
+				// @loc decode.hydro:358
+				if r_s4 <s 31 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l36]
+					a0 := r_s4
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -1793,7 +2198,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:300
+				// @loc decode.hydro:359
 				t0 = mem64[stack + frame.l37]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -1806,7 +2211,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:301
+				// @loc decode.hydro:360
 				t0 = mem64[stack + frame.l35]
 				if t0 <s 31 then
 					a0 = mem64[stack + frame.l35]
@@ -1814,15 +2219,15 @@ decode_a64:
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:302
+				// @loc decode.hydro:361
 				if r_s3 ~= 1 then
 					goto .L37
 				end
-				if r_s4 ~= 0 then
+				t0 = mem64[stack + frame.l39]
+				if t0 ~= 0 then
 					goto .L37
 				end
-				t0 = mem64[stack + frame.l36]
-				if t0 ~= 31 then
+				if r_s4 ~= 31 then
 					goto .L37
 				end
 				t0 := r_s1
@@ -1831,40 +2236,40 @@ decode_a64:
 				if t0 ~= 0 then
 					goto .L37
 				end
-				// @loc decode.hydro:304
+				// @loc decode.hydro:363
 				t0 = mem64[stack + frame.l37]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:305
+				// @loc decode.hydro:364
 				movi @t0, 18446744073709551615
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:306
+				// @loc decode.hydro:365
 				t0 = 2
 				mem8[r_s0 + 47] = t0
 				goto .L38
 				.L37:
-				// @loc decode.hydro:307
+				// @loc decode.hydro:366
 				if r_s3 ~= 1 then
 					goto .L39
 				end
-				if r_s4 ~= 1 then
+				t0 = mem64[stack + frame.l39]
+				if t0 ~= 1 then
 					goto .L39
 				end
-				t0 = mem64[stack + frame.l36]
-				if t0 ~= 31 then
+				if r_s4 ~= 31 then
 					goto .L39
 				end
-				// @loc decode.hydro:308
+				// @loc decode.hydro:367
 				t0 = mem64[stack + frame.l37]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:309
+				// @loc decode.hydro:368
 				movi @t0, 18446744073709551615
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:310
+				// @loc decode.hydro:369
 				t0 = 14
 				mem8[r_s0 + 47] = t0
 				goto .L40
 				.L39:
-				// @loc decode.hydro:311
+				// @loc decode.hydro:370
 				if r_s3 == 0 then
 					goto .L42
 				end
@@ -1872,10 +2277,10 @@ decode_a64:
 					goto .L41
 				end
 				.L42:
-				// @loc decode.hydro:312
+				// @loc decode.hydro:371
 				t0 = 11
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:313
+				// @loc decode.hydro:372
 				if r_s3 ~= 3 then
 					goto .L43
 				end
@@ -1888,52 +2293,52 @@ decode_a64:
 				.L43:
 				goto .L44
 				.L41:
-				// @loc decode.hydro:314
+				// @loc decode.hydro:373
 				if r_s3 == 1 then
-					// @loc decode.hydro:315
+					// @loc decode.hydro:374
 					t0 = 12
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:317
+					// @loc decode.hydro:376
 					t0 = 13
 					mem8[r_s0 + 47] = t0
 				end
 				.L44:
 				.L40:
 				.L38:
-				// @loc decode.hydro:319
+				// @loc decode.hydro:378
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:323
+			// @loc decode.hydro:382
 			t0 := r_s1
 			movi @t1, 1608515584
 			t0:32 &= t1:32
 			movi @t1, 448790528
 			if t0 == t1 then
-				// @loc decode.hydro:324
+				// @loc decode.hydro:383
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l40] = t0
-				// @loc decode.hydro:325
+				r_s4 := t0
+				// @loc decode.hydro:384
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l41] = t0
-				// @loc decode.hydro:326
+				// @loc decode.hydro:385
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l42] = t0
-				// @loc decode.hydro:327
+				// @loc decode.hydro:386
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 63
 				r_s3 := t0
-				// @loc decode.hydro:328
+				// @loc decode.hydro:387
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -1941,16 +2346,16 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:329
-				t0 = mem64[stack + frame.l40]
+				// @loc decode.hydro:388
+				t0 := r_s4
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:330
+				// @loc decode.hydro:389
 				t0 = mem64[stack + frame.l41]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:331
+				// @loc decode.hydro:390
 				t0 = mem64[stack + frame.l42]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:332
+				// @loc decode.hydro:391
 				t0 = mem64[stack + frame.l41]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -1963,7 +2368,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:333
+				// @loc decode.hydro:392
 				t0 = mem64[stack + frame.l42]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -1976,35 +2381,34 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:334
-				t0 = mem64[stack + frame.l40]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l40]
+				// @loc decode.hydro:393
+				if r_s4 <s 31 then
+					a0 := r_s4
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:335
+				// @loc decode.hydro:394
 				if r_s3 == 2 then
 					t0 = 6
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:336
+					// @loc decode.hydro:395
 					if r_s3 == 3 then
 						t0 = 7
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:337
+						// @loc decode.hydro:396
 						if r_s3 == 8 then
 							t0 = 15
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:338
+							// @loc decode.hydro:397
 							if r_s3 == 9 then
 								t0 = 16
 								mem8[r_s0 + 47] = t0
 							else
-								// @loc decode.hydro:339
+								// @loc decode.hydro:398
 								if r_s3 == 10 then
 									t0 = 17
 									mem8[r_s0 + 47] = t0
@@ -2013,40 +2417,40 @@ decode_a64:
 						end
 					end
 				end
-				// @loc decode.hydro:341
+				// @loc decode.hydro:400
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:345
+			// @loc decode.hydro:404
 			t0 := r_s1
 			movi @t1, 2145419264
 			t0:32 &= t1:32
 			movi @t1, 452984832
 			if t0 == t1 then
-				// @loc decode.hydro:346
+				// @loc decode.hydro:405
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l44] = t0
-				// @loc decode.hydro:347
+				r_s3 := t0
+				// @loc decode.hydro:406
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l45] = t0
-				// @loc decode.hydro:348
+				r_s4 := t0
+				// @loc decode.hydro:407
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l46] = t0
-				// @loc decode.hydro:349
+				// @loc decode.hydro:408
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l47] = t0
-				// @loc decode.hydro:350
+				// @loc decode.hydro:409
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -2054,24 +2458,23 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:351
-				t0 = mem64[stack + frame.l44]
+				// @loc decode.hydro:410
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:352
-				t0 = mem64[stack + frame.l45]
+				// @loc decode.hydro:411
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:353
+				// @loc decode.hydro:412
 				t0 = mem64[stack + frame.l46]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:354
+				// @loc decode.hydro:413
 				t0 = mem64[stack + frame.l47]
 				mem16[r_s0 + 54] = t0
-				// @loc decode.hydro:355
-				t0 = mem64[stack + frame.l45]
-				if t0 <s 31 then
+				// @loc decode.hydro:414
+				if r_s4 <s 31 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l45]
+					a0 := r_s4
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -2079,7 +2482,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:356
+				// @loc decode.hydro:415
 				t0 = mem64[stack + frame.l46]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -2092,7 +2495,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:357
+				// @loc decode.hydro:416
 				t0 = mem64[stack + frame.l47]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -2105,54 +2508,53 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:358
-				t0 = mem64[stack + frame.l44]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l44]
+				// @loc decode.hydro:417
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:359
+				// @loc decode.hydro:418
 				t0 = 5
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:360
+				// @loc decode.hydro:419
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:364
+			// @loc decode.hydro:423
 			t0 := r_s1
 			movi @t1, 534773760
 			t0:32 &= t1:32
 			movi @t1, 444596224
 			if t0 == t1 then
-				// @loc decode.hydro:365
+				// @loc decode.hydro:424
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l48] = t0
-				// @loc decode.hydro:366
+				r_s3 := t0
+				// @loc decode.hydro:425
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l49] = t0
-				// @loc decode.hydro:367
+				r_s4 := t0
+				// @loc decode.hydro:426
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l50] = t0
-				// @loc decode.hydro:368
-				t0 = mem64[stack + frame.l48]
+				// @loc decode.hydro:427
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:369
-				t0 = mem64[stack + frame.l49]
+				// @loc decode.hydro:428
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:370
+				// @loc decode.hydro:429
 				t0 = mem64[stack + frame.l50]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:371
+				// @loc decode.hydro:430
 				t0 := r_s1
 				t0 >>= 12
 				t0:32 &= 15
@@ -2161,7 +2563,7 @@ decode_a64:
 				t0 := r0
 				t0 = zext8(t0)
 				mem8[r_s0 + 44] = t0
-				// @loc decode.hydro:372
+				// @loc decode.hydro:431
 				t0 := r_s1
 				movi @t1, 2147483648
 				t0:32 &= t1:32
@@ -2169,12 +2571,11 @@ decode_a64:
 					t0 = 4
 					mem8[r_s0 + 45] = t0
 				end
-				// @loc decode.hydro:373
-				t0 = mem64[stack + frame.l49]
-				if t0 <s 31 then
+				// @loc decode.hydro:432
+				if r_s4 <s 31 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l49]
+					a0 := r_s4
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -2182,7 +2583,7 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:374
+				// @loc decode.hydro:433
 				t0 = mem64[stack + frame.l50]
 				if t0 <s 31 then
 					t0 = mem64[r_s0 + 24]
@@ -2195,50 +2596,49 @@ decode_a64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:375
-				t0 = mem64[stack + frame.l48]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l48]
+				// @loc decode.hydro:434
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:376
+				// @loc decode.hydro:435
 				t0 = 29
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:377
+				// @loc decode.hydro:436
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:381
+			// @loc decode.hydro:440
 			t0 := r_s1
 			movi @t1, 973078528
 			t0:32 &= t1:32
 			movi @t1, 671088640
 			if t0 == t1 then
-				// @loc decode.hydro:382
+				// @loc decode.hydro:441
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l51] = t0
-				// @loc decode.hydro:383
+				r_s3 := t0
+				// @loc decode.hydro:442
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l52] = t0
-				// @loc decode.hydro:384
+				r_s4 := t0
+				// @loc decode.hydro:443
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l53] = t0
-				// @loc decode.hydro:385
+				// @loc decode.hydro:444
 				t0 := r_s1
 				t0 >>= 30
 				t0:32 &= 3
-				r_s3 := t0
-				// @loc decode.hydro:386
+				mem64[stack + frame.l54] = t0
+				// @loc decode.hydro:445
 				t0 := r_s1
 				t0 >>= 22
 				t0:32 &= 1
@@ -2251,13 +2651,13 @@ decode_a64:
 					setne r10b
 					movzx @t0:32, r10b
 				end
-				r_s4 := t0
-				// @loc decode.hydro:387
-				t0 := r_s3
+				mem64[stack + frame.l55] = t0
+				// @loc decode.hydro:446
+				t0 = mem64[stack + frame.l54]
 				t0 >>= 1
 				t0 += 2
-				r_s3 := t0
-				// @loc decode.hydro:388
+				mem64[stack + frame.l56] = t0
+				// @loc decode.hydro:447
 				t0 := r_s1
 				t0 >>= 15
 				t0:32 &= 127
@@ -2266,7 +2666,7 @@ decode_a64:
 				a0 = mem64[stack + frame.e0]
 				invoke _sext
 				t0 := r0
-				t1 := r_s3
+				t1 = mem64[stack + frame.l56]
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -2274,20 +2674,20 @@ decode_a64:
 					lslv @t0, @t0, @t1
 				end
 				mem64[stack + frame.l57] = t0
-				// @loc decode.hydro:389
-				t0 = mem64[stack + frame.l51]
+				// @loc decode.hydro:448
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:390
-				t0 = mem64[stack + frame.l52]
+				// @loc decode.hydro:449
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:391
+				// @loc decode.hydro:450
 				t0 = mem64[stack + frame.l53]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:392
+				// @loc decode.hydro:451
 				t0 = mem64[stack + frame.l57]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:393
-				t0 := r_s3
+				// @loc decode.hydro:452
+				t0 = mem64[stack + frame.l56]
 				t0 = zext8(t0)
 				t1 := t0
 				t0 = 1
@@ -2300,18 +2700,16 @@ decode_a64:
 				end
 				t0 = zext8(t0)
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:394
-				a0 = mem64[stack + frame.l52]
+				// @loc decode.hydro:453
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:395
-				t0 = mem64[stack + frame.l52]
-				if t0 == 31 then
+				// @loc decode.hydro:454
+				if r_s4 == 31 then
 					goto .L46
 				end
-				t0 = mem64[stack + frame.l52]
-				if t0 ~= 29 then
+				if r_s4 ~= 29 then
 					goto .L45
 				end
 				.L46:
@@ -2320,7 +2718,7 @@ decode_a64:
 				t0 |= t1
 				mem8[r_s0 + 43] = t0
 				.L45:
-				// @loc decode.hydro:396
+				// @loc decode.hydro:455
 				t0 := r_s1
 				t0 >>= 23
 				t0:32 &= 3
@@ -2334,17 +2732,17 @@ decode_a64:
 					goto .L47
 				end
 				.L48:
-				// @loc decode.hydro:398
+				// @loc decode.hydro:457
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l52]
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:399
+				// @loc decode.hydro:458
 				t0 := r_s1
 				t0 >>= 23
 				t0:32 &= 3
@@ -2355,22 +2753,22 @@ decode_a64:
 					mem8[r_s0 + 43] = t0
 				end
 				.L47:
-				// @loc decode.hydro:401
-				if r_s4 ~= 0 then
-					// @loc decode.hydro:402
+				// @loc decode.hydro:460
+				t0 = mem64[stack + frame.l55]
+				if t0 ~= 0 then
+					// @loc decode.hydro:461
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:403
+					// @loc decode.hydro:462
 					t0 = 30
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:404
-					t0 = mem64[stack + frame.l51]
-					if t0 <s 31 then
+					// @loc decode.hydro:463
+					if r_s3 <s 31 then
 						t0 = mem64[r_s0 + 32]
 						mem64[stack + frame.e0] = t0
-						a0 = mem64[stack + frame.l51]
+						a0 := r_s3
 						invoke _bit
 						t0 := r0
 						t1 := t0
@@ -2378,7 +2776,7 @@ decode_a64:
 						t0 |= t1
 						mem64[r_s0 + 32] = t0
 					end
-					// @loc decode.hydro:405
+					// @loc decode.hydro:464
 					t0 = mem64[stack + frame.l53]
 					if t0 <s 31 then
 						t0 = mem64[r_s0 + 32]
@@ -2392,20 +2790,19 @@ decode_a64:
 						mem64[r_s0 + 32] = t0
 					end
 				else
-					// @loc decode.hydro:407
+					// @loc decode.hydro:466
 					t0 = mem8[r_s0 + 43]
 					t1 = 2
 					t0 |= t1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:408
+					// @loc decode.hydro:467
 					t0 = 31
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:409
-					t0 = mem64[stack + frame.l51]
-					if t0 <s 31 then
+					// @loc decode.hydro:468
+					if r_s3 <s 31 then
 						t0 = mem64[r_s0 + 24]
 						mem64[stack + frame.e0] = t0
-						a0 = mem64[stack + frame.l51]
+						a0 := r_s3
 						invoke _bit
 						t0 := r0
 						t1 := t0
@@ -2413,7 +2810,7 @@ decode_a64:
 						t0 |= t1
 						mem64[r_s0 + 24] = t0
 					end
-					// @loc decode.hydro:410
+					// @loc decode.hydro:469
 					t0 = mem64[stack + frame.l53]
 					if t0 <s 31 then
 						t0 = mem64[r_s0 + 24]
@@ -2427,42 +2824,42 @@ decode_a64:
 						mem64[r_s0 + 24] = t0
 					end
 				end
-				// @loc decode.hydro:412
+				// @loc decode.hydro:471
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:416
+			// @loc decode.hydro:475
 			t0 := r_s1
 			movi @t1, 989855744
 			t0:32 &= t1:32
 			movi @t1, 956301312
 			if t0 == t1 then
-				// @loc decode.hydro:417
+				// @loc decode.hydro:476
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l58] = t0
-				// @loc decode.hydro:418
+				r_s3 := t0
+				// @loc decode.hydro:477
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l59] = t0
-				// @loc decode.hydro:419
+				r_s4 := t0
+				// @loc decode.hydro:478
 				t0 := r_s1
 				t0 >>= 30
 				t0:32 &= 3
-				r_s3 := t0
-				// @loc decode.hydro:420
+				mem64[stack + frame.l60] = t0
+				// @loc decode.hydro:479
 				t0 := r_s1
 				t0 >>= 22
 				t0:32 &= 3
-				r_s4 := t0
-				// @loc decode.hydro:421
+				mem64[stack + frame.l61] = t0
+				// @loc decode.hydro:480
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 4095
-				t1 := r_s3
+				t1 = mem64[stack + frame.l60]
 				if_arch x86
 					mov rcx, @t1
 					shl @t0, cl
@@ -2470,17 +2867,17 @@ decode_a64:
 					lslv @t0, @t0, @t1
 				end
 				mem64[stack + frame.l62] = t0
-				// @loc decode.hydro:422
-				t0 = mem64[stack + frame.l58]
+				// @loc decode.hydro:481
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:423
-				t0 = mem64[stack + frame.l59]
+				// @loc decode.hydro:482
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:424
+				// @loc decode.hydro:483
 				t0 = mem64[stack + frame.l62]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:425
-				t0 := r_s3
+				// @loc decode.hydro:484
+				t0 = mem64[stack + frame.l60]
 				t0 = zext8(t0)
 				t1 := t0
 				t0 = 1
@@ -2493,18 +2890,16 @@ decode_a64:
 				end
 				t0 = zext8(t0)
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:426
-				a0 = mem64[stack + frame.l59]
+				// @loc decode.hydro:485
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:427
-				t0 = mem64[stack + frame.l59]
-				if t0 == 31 then
+				// @loc decode.hydro:486
+				if r_s4 == 31 then
 					goto .L50
 				end
-				t0 = mem64[stack + frame.l59]
-				if t0 ~= 29 then
+				if r_s4 ~= 29 then
 					goto .L49
 				end
 				.L50:
@@ -2513,22 +2908,22 @@ decode_a64:
 				t0 |= t1
 				mem8[r_s0 + 43] = t0
 				.L49:
-				// @loc decode.hydro:428
-				if r_s4 == 0 then
-					// @loc decode.hydro:429
+				// @loc decode.hydro:487
+				t0 = mem64[stack + frame.l61]
+				if t0 == 0 then
+					// @loc decode.hydro:488
 					t0 = mem8[r_s0 + 43]
 					t1 = 2
 					t0 |= t1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:430
+					// @loc decode.hydro:489
 					t0 = 31
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:431
-					t0 = mem64[stack + frame.l58]
-					if t0 <s 31 then
+					// @loc decode.hydro:490
+					if r_s3 <s 31 then
 						t0 = mem64[r_s0 + 24]
 						mem64[stack + frame.e0] = t0
-						a0 = mem64[stack + frame.l58]
+						a0 := r_s3
 						invoke _bit
 						t0 := r0
 						t1 := t0
@@ -2537,49 +2932,48 @@ decode_a64:
 						mem64[r_s0 + 24] = t0
 					end
 				else
-					// @loc decode.hydro:433
+					// @loc decode.hydro:492
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:434
+					// @loc decode.hydro:493
 					t0 = 30
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:435
-					t0 = mem64[stack + frame.l58]
-					if t0 <s 31 then
-						a0 = mem64[stack + frame.l58]
+					// @loc decode.hydro:494
+					if r_s3 <s 31 then
+						a0 := r_s3
 						invoke _bit
 						t0 := r0
 						mem64[r_s0 + 32] = t0
 					end
 				end
-				// @loc decode.hydro:437
+				// @loc decode.hydro:496
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:441
+			// @loc decode.hydro:500
 			t0 := r_s1
 			movi @t1, 1059061760
 			t0:32 &= t1:32
 			movi @t1, 939524096
 			if t0 == t1 then
-				// @loc decode.hydro:442
+				// @loc decode.hydro:501
 				t0 := r_s1
 				t0 >>= 10
 				t0:32 &= 3
 				r_s3 := t0
-				// @loc decode.hydro:443
+				// @loc decode.hydro:502
 				t0 := r_s1
 				t0 >>= 30
 				t0:32 &= 3
-				r_s4 := t0
-				// @loc decode.hydro:444
+				mem64[stack + frame.l64] = t0
+				// @loc decode.hydro:503
 				t0 := r_s1
 				t0 >>= 22
 				t0:32 &= 3
 				mem64[stack + frame.l65] = t0
-				// @loc decode.hydro:445
+				// @loc decode.hydro:504
 				if r_s3 == 0 then
 					goto .L52
 				end
@@ -2594,7 +2988,8 @@ decode_a64:
 				if t0 ~= 3 then
 					goto .L53
 				end
-				if r_s4 >=u 2 then
+				t0 = mem64[stack + frame.l64]
+				if t0 >=u 2 then
 					goto .L51
 				end
 				.L53:
@@ -2602,22 +2997,23 @@ decode_a64:
 				if t0 ~= 2 then
 					goto .L54
 				end
-				if r_s4 == 3 then
+				t0 = mem64[stack + frame.l64]
+				if t0 == 3 then
 					goto .L51
 				end
 				.L54:
-				// @loc decode.hydro:446
+				// @loc decode.hydro:505
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l66] = t0
-				// @loc decode.hydro:447
+				r_s4 := t0
+				// @loc decode.hydro:506
 				t0 := r_s1
 				t0 >>= 5
 				t0:32 &= 31
 				t0 = sext16(t0)
 				mem64[stack + frame.l67] = t0
-				// @loc decode.hydro:448
+				// @loc decode.hydro:507
 				t0 := r_s1
 				t0 >>= 12
 				t0:32 &= 511
@@ -2627,17 +3023,17 @@ decode_a64:
 				invoke _sext
 				t0 := r0
 				mem64[stack + frame.l68] = t0
-				// @loc decode.hydro:449
-				t0 = mem64[stack + frame.l66]
+				// @loc decode.hydro:508
+				t0 := r_s4
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:450
+				// @loc decode.hydro:509
 				t0 = mem64[stack + frame.l67]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:451
+				// @loc decode.hydro:510
 				t0 = mem64[stack + frame.l68]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:452
-				t0 := r_s4
+				// @loc decode.hydro:511
+				t0 = mem64[stack + frame.l64]
 				t0 = zext8(t0)
 				t1 := t0
 				t0 = 1
@@ -2650,12 +3046,12 @@ decode_a64:
 				end
 				t0 = zext8(t0)
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:453
+				// @loc decode.hydro:512
 				a0 = mem64[stack + frame.l67]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:454
+				// @loc decode.hydro:513
 				t0 = mem64[stack + frame.l67]
 				if t0 == 31 then
 					goto .L56
@@ -2670,7 +3066,7 @@ decode_a64:
 				t0 |= t1
 				mem8[r_s0 + 43] = t0
 				.L55:
-				// @loc decode.hydro:455
+				// @loc decode.hydro:514
 				if r_s3 == 1 then
 					goto .L58
 				end
@@ -2678,7 +3074,7 @@ decode_a64:
 					goto .L57
 				end
 				.L58:
-				// @loc decode.hydro:456
+				// @loc decode.hydro:515
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.e0] = t0
 				a0 = mem64[stack + frame.l67]
@@ -2688,7 +3084,7 @@ decode_a64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:457
+				// @loc decode.hydro:516
 				if r_s3 == 1 then
 					t0 = mem8[r_s0 + 43]
 					t1 = 16
@@ -2696,23 +3092,22 @@ decode_a64:
 					mem8[r_s0 + 43] = t0
 				end
 				.L57:
-				// @loc decode.hydro:459
+				// @loc decode.hydro:518
 				t0 = mem64[stack + frame.l65]
 				if t0 == 0 then
-					// @loc decode.hydro:460
+					// @loc decode.hydro:519
 					t0 = mem8[r_s0 + 43]
 					t1 = 2
 					t0 |= t1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:461
+					// @loc decode.hydro:520
 					t0 = 31
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:462
-					t0 = mem64[stack + frame.l66]
-					if t0 <s 31 then
+					// @loc decode.hydro:521
+					if r_s4 <s 31 then
 						t0 = mem64[r_s0 + 24]
 						mem64[stack + frame.e0] = t0
-						a0 = mem64[stack + frame.l66]
+						a0 := r_s4
 						invoke _bit
 						t0 := r0
 						t1 := t0
@@ -2721,20 +3116,19 @@ decode_a64:
 						mem64[r_s0 + 24] = t0
 					end
 				else
-					// @loc decode.hydro:464
+					// @loc decode.hydro:523
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:465
+					// @loc decode.hydro:524
 					t0 = 30
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:466
-					t0 = mem64[stack + frame.l66]
-					if t0 <s 31 then
+					// @loc decode.hydro:525
+					if r_s4 <s 31 then
 						t0 = mem64[r_s0 + 32]
 						mem64[stack + frame.e0] = t0
-						a0 = mem64[stack + frame.l66]
+						a0 := r_s4
 						invoke _bit
 						t0 := r0
 						t1 := t0
@@ -2743,23 +3137,23 @@ decode_a64:
 						mem64[r_s0 + 32] = t0
 					end
 				end
-				// @loc decode.hydro:468
+				// @loc decode.hydro:527
 				r0 = 1
 				goto .L7
 				.L51:
 			end
-			// @loc decode.hydro:473
+			// @loc decode.hydro:532
 			t0 := r_s1
 			movi @t1, 989855744
 			t0:32 &= t1:32
 			movi @t1, 402653184
 			if t0 == t1 then
-				// @loc decode.hydro:474
+				// @loc decode.hydro:533
 				t0 := r_s1
 				t0:32 &= 31
 				t0 = sext16(t0)
-				mem64[stack + frame.l69] = t0
-				// @loc decode.hydro:475
+				r_s3 := t0
+				// @loc decode.hydro:534
 				t0 := r_s1
 				t0 >>= 5
 				movi @t1, 524287
@@ -2771,68 +3165,76 @@ decode_a64:
 				t0 := r0
 				t0 <<= 2
 				r_s1 := t0
-				// @loc decode.hydro:476
-				t0 = mem64[stack + frame.l69]
+				// @loc decode.hydro:535
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:477
+				// @loc decode.hydro:536
 				t0 := r_s2
 				t0 += r_s1
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:478
+				// @loc decode.hydro:537
 				t0 = mem64[r_s0 + 8]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:479
+				// @loc decode.hydro:538
 				t0 = 9
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:480
+				// @loc decode.hydro:539
 				t0 = 30
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:481
-				t0 = mem64[stack + frame.l69]
-				if t0 <s 31 then
-					a0 = mem64[stack + frame.l69]
+				// @loc decode.hydro:540
+				if r_s3 <s 31 then
+					a0 := r_s3
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
-				// @loc decode.hydro:482
+				// @loc decode.hydro:541
 				r0 = 1
 				goto .L7
 			end
-			// @loc decode.hydro:486
+			// @loc decode.hydro:545
 			t0 = mem64[stack + frame.l5]
 			if t0 == 0 then
-				// @loc decode.hydro:487
+				// @loc decode.hydro:546
 				t0 = 47
 				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:489
+			// @loc decode.hydro:548
 			r0 = 1
 			.L7:
 		end
 		ret
 	end
 
-// @hydro-local _x64_modrm_len bytes const*u8 decode.hydro 497 1 2 0 8 7
-// @hydro-local _x64_modrm_len pos u64 decode.hydro 497 1 0 0 8 7
-// @hydro-local _x64_modrm_len avail u64 decode.hydro 497 1 3 0 8 7
-// @hydro-local _x64_modrm_len rex_xb u64 decode.hydro 497 1 4 0 8 7
-// @hydro-local _x64_modrm_len va u64 decode.hydro 497 0 0 16 8 3
-// @hydro-local _x64_modrm_len d *semir.DecInsn decode.hydro 497 1 1 0 8 7
-// @hydro-local _x64_modrm_len rex_b u64 decode.hydro 499 0 0 24 8 2
-// @hydro-local _x64_modrm_len rex_x u64 decode.hydro 500 0 0 32 8 2
-// @hydro-local _x64_modrm_len modrm u8 decode.hydro 501 0 0 40 1 2
-// @hydro-local _x64_modrm_len md u64 decode.hydro 502 1 4 0 8 6
-// @hydro-local _x64_modrm_len rm u64 decode.hydro 503 0 0 48 8 2
-// @hydro-local _x64_modrm_len p u64 decode.hydro 504 1 0 0 8 6
-// @hydro-local _x64_modrm_len rm_lo u64 decode.hydro 509 0 0 56 8 2
-// @hydro-local _x64_modrm_len sib u8 decode.hydro 513 0 0 64 1 2
-// @hydro-local _x64_modrm_len base u64 decode.hydro 514 0 0 72 8 2
-// @hydro-local _x64_modrm_len idx u64 decode.hydro 515 0 0 80 8 2
-// @hydro-local _x64_modrm_len disp u64 decode.hydro 543 0 0 88 8 2
-// @loc decode.hydro:497
+// @hydro-local _x86_modrm_parse bytes const*u8 decode.hydro 573 1 2 0 8 7
+// @hydro-local _x86_modrm_parse pos u64 decode.hydro 573 1 1 0 8 7
+// @hydro-local _x86_modrm_parse avail u64 decode.hydro 573 1 4 0 8 7
+// @hydro-local _x86_modrm_parse xa u64 decode.hydro 573 1 3 0 8 7
+// @hydro-local _x86_modrm_parse seg u8 decode.hydro 573 0 0 8 1 3
+// @hydro-local _x86_modrm_parse ma *X86Addr decode.hydro 573 1 0 0 8 7
+// @hydro-local _x86_modrm_parse mode u64 decode.hydro 585 0 0 16 8 2
+// @hydro-local _x86_modrm_parse asize u64 decode.hydro 586 0 0 24 8 2
+// @hydro-local _x86_modrm_parse rex_xb u64 decode.hydro 587 1 3 0 8 6
+// @hydro-local _x86_modrm_parse rex_b u64 decode.hydro 588 0 0 32 8 2
+// @hydro-local _x86_modrm_parse rex_x u64 decode.hydro 589 0 0 40 8 2
+// @hydro-local _x86_modrm_parse modrm u8 decode.hydro 590 1 3 0 1 6
+// @hydro-local _x86_modrm_parse md u64 decode.hydro 591 0 0 48 8 2
+// @hydro-local _x86_modrm_parse rm_lo u64 decode.hydro 592 1 3 0 8 6
+// @hydro-local _x86_modrm_parse p u64 decode.hydro 593 1 1 0 8 6
+// @hydro-local _x86_modrm_parse addr16 u64 decode.hydro 605 0 0 56 8 2
+// @hydro-local _x86_modrm_parse sib u8 decode.hydro 648 0 0 64 1 2
+// @hydro-local _x86_modrm_parse base_lo u64 decode.hydro 649 0 0 72 8 2
+// @hydro-local _x86_modrm_parse idx_lo u64 decode.hydro 650 0 0 80 8 2
+// @hydro-local _x86_modrm_parse scale_n u8 decode.hydro 651 0 0 88 1 2
+// @hydro-local _x86_modrm_parse base_reg i16 decode.hydro 652 0 0 96 2 2
+// @hydro-local _x86_modrm_parse idx_reg i16 decode.hydro 653 0 0 104 2 2
+// @hydro-local _x86_modrm_parse raw32 u64 decode.hydro 657 0 0 112 8 2
+// @hydro-local _x86_modrm_parse addr_sib u64 decode.hydro 661 0 0 120 8 2
+// @hydro-local _x86_modrm_parse raw_disp u64 decode.hydro 701 0 0 128 8 2
+// @hydro-local _x86_modrm_parse rm_reg i16 decode.hydro 716 1 3 0 2 6
+// @loc decode.hydro:573
 align 4
-_x64_modrm_len:
+_x86_modrm_parse:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
@@ -2848,169 +3250,1294 @@ _x64_modrm_len:
 			mov @t0, x4
 			mov @t1, x5
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l6: u64, l7: u64, l8: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u64, l7: u64, l9: u64, l10: u64, l12: u64, l15: u64, l16: u64, l17: u64, l18: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64), align 16
+			t0 = zext8(t0)
 			mem64[stack + frame.l4] = t0
 			t0 := t1
-			r_s1 := t0
+			r_s0 := t0
 			r_s2 := a0
-			r_s0 := a1
-			r_s3 := a2
-			r_s4 := a3
-			// @loc decode.hydro:498
-			if r_s0 >=u r_s3 then
+			r_s1 := a1
+			r_s4 := a2
+			r_s3 := a3
+			// @loc decode.hydro:574
+			t0 = 0
+			mem32[r_s0] = t0
+			// @loc decode.hydro:575
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 4] = t0
+			// @loc decode.hydro:576
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 6] = t0
+			// @loc decode.hydro:577
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 8] = t0
+			// @loc decode.hydro:578
+			t0 = 0
+			mem8[r_s0 + 10] = t0
+			// @loc decode.hydro:579
+			t0 = 0
+			mem8[r_s0 + 11] = t0
+			// @loc decode.hydro:580
+			t0 := r_s3
+			t0 >>= 8
+			t0 &= 255
+			mem8[r_s0 + 12] = t0
+			// @loc decode.hydro:581
+			t0 = mem64[stack + frame.l4]
+			mem8[r_s0 + 13] = t0
+			// @loc decode.hydro:582
+			t0 = 0
+			mem64[r_s0 + 16] = t0
+			// @loc decode.hydro:583
+			t0 = 0
+			mem64[r_s0 + 24] = t0
+			// @loc decode.hydro:584
+			if r_s1 >=u r_s4 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L59
 			end
-			// @loc decode.hydro:499
-			t0 := r_s4
-			t0 &= 1
+			// @loc decode.hydro:585
+			t0 := r_s3
+			t0 &= 255
 			mem64[stack + frame.l6] = t0
-			// @loc decode.hydro:500
-			t0 := r_s4
+			// @loc decode.hydro:586
+			t0 := r_s3
+			t0 >>= 8
+			t0 &= 255
+			mem64[stack + frame.l7] = t0
+			// @loc decode.hydro:587
+			t0 := r_s3
+			t0 >>= 16
+			t0 &= 255
+			r_s3 := t0
+			// @loc decode.hydro:588
+			t0 := r_s3
+			t0 &= 1
+			mem64[stack + frame.l9] = t0
+			// @loc decode.hydro:589
+			t0 := r_s3
 			t0 >>= 1
 			t0 &= 1
-			mem64[stack + frame.l7] = t0
-			// @loc decode.hydro:501
-			t0 = mem8[r_s2 + r_s0]
-			mem64[stack + frame.l8] = t0
-			// @loc decode.hydro:502
+			mem64[stack + frame.l10] = t0
+			// @loc decode.hydro:590
+			t0 = mem8[r_s2 + r_s1]
+			r_s3 := t0
+			// @loc decode.hydro:591
+			t0 := r_s3
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:503
-			t0 = mem64[stack + frame.l8]
+			mem64[stack + frame.l12] = t0
+			// @loc decode.hydro:592
+			t0 := r_s3
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
-			t0 <<= 3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			mem64[stack + frame.l10] = t0
-			// @loc decode.hydro:504
-			t0 := r_s0
+			r_s3 := t0
+			// @loc decode.hydro:593
+			t0 := r_s1
 			t0 += 1
-			r_s0 := t0
-			// @loc decode.hydro:505
-			if r_s4 == 3 then
-				// @loc decode.hydro:506
-				t0 = mem64[stack + frame.l10]
-				t0 = sext16(t0)
-				mem16[r_s1 + 54] = t0
-				// @loc decode.hydro:507
+			r_s1 := t0
+			// @loc decode.hydro:594
+			t0 = mem64[stack + frame.l12]
+			if t0 == 3 then
+				// @loc decode.hydro:595
+				t0 = mem64[stack + frame.l9]
+				t0 <<= 3
+				t1 := t0
+				t0 := r_s3
+				t0 |= t1
+				mem16[r_s0 + 4] = t0
+				// @loc decode.hydro:596
 				t0 = 1
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
+				t0 := r_s1
 				r1 := t0
 				r0 = mem64[stack + frame.e0]
 				goto .L59
 			end
-			// @loc decode.hydro:509
-			t0 = mem64[stack + frame.l8]
-			t0 &= 7
-			t0 = zext8(t0)
-			mem64[stack + frame.l12] = t0
-			// @loc decode.hydro:510
-			if t0 == 4 then
-				// @loc decode.hydro:512
-				if r_s0 >=u r_s3 then
+			// @loc decode.hydro:598
+			t0 = 1
+			mem32[r_s0] = t0
+			// @loc decode.hydro:599
+			t0 = 1
+			mem8[r_s0 + 10] = t0
+			// @loc decode.hydro:602
+			t0 = mem64[stack + frame.l7]
+			if t0 == 2 then
+				// @loc decode.hydro:603
+				t0 = mem64[stack + frame.l12]
+				if t0 ~= 0 then
+					goto .L60
+				end
+				if r_s3 ~= 6 then
+					goto .L60
+				end
+				// @loc decode.hydro:604
+				t0 := r_s1
+				t0 += 2
+				if t0 >u r_s4 then
 					t0 = 0
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s1
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					goto .L59
 				end
-				// @loc decode.hydro:513
-				t0 = mem8[r_s2 + r_s0]
-				mem64[stack + frame.l13] = t0
-				// @loc decode.hydro:514
+				// @loc decode.hydro:605
+				a0 := r_s2
+				a1 := r_s1
+				invoke wb.rd_u16
+				t0 := r0
+				t0 = zext16(t0)
+				mem64[stack + frame.l15] = t0
+				// @loc decode.hydro:606
+				t0 := r_s1
+				t0 += 2
+				r_s1 := t0
+				// @loc decode.hydro:607
+				t0 = 2
+				mem8[r_s0 + 11] = t0
+				// @loc decode.hydro:608
+				t0 = mem64[stack + frame.l15]
+				mem64[r_s0 + 24] = t0
+				// @loc decode.hydro:609
+				t0 = mem64[stack + frame.l15]
+				mem64[r_s0 + 16] = t0
+				// @loc decode.hydro:610
+				t0 = 1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				r1 := t0
+				r0 = mem64[stack + frame.e0]
+				goto .L59
+				.L60:
+				// @loc decode.hydro:612
+				if r_s3 == 0 then
+					// @loc decode.hydro:613
+					t0 = 3
+					mem16[r_s0 + 6] = t0
+					t0 = 6
+					mem16[r_s0 + 8] = t0
+				else
+					// @loc decode.hydro:614
+					if r_s3 == 1 then
+						// @loc decode.hydro:615
+						t0 = 3
+						mem16[r_s0 + 6] = t0
+						t0 = 7
+						mem16[r_s0 + 8] = t0
+					else
+						// @loc decode.hydro:616
+						if r_s3 == 2 then
+							// @loc decode.hydro:617
+							t0 = 5
+							mem16[r_s0 + 6] = t0
+							t0 = 6
+							mem16[r_s0 + 8] = t0
+						else
+							// @loc decode.hydro:618
+							if r_s3 == 3 then
+								// @loc decode.hydro:619
+								t0 = 5
+								mem16[r_s0 + 6] = t0
+								t0 = 7
+								mem16[r_s0 + 8] = t0
+							else
+								// @loc decode.hydro:620
+								if r_s3 == 4 then
+									// @loc decode.hydro:621
+									t0 = 6
+									mem16[r_s0 + 6] = t0
+								else
+									// @loc decode.hydro:622
+									if r_s3 == 5 then
+										// @loc decode.hydro:623
+										t0 = 7
+										mem16[r_s0 + 6] = t0
+									else
+										// @loc decode.hydro:624
+										if r_s3 == 6 then
+											// @loc decode.hydro:625
+											t0 = 5
+											mem16[r_s0 + 6] = t0
+										else
+											// @loc decode.hydro:627
+											t0 = 3
+											mem16[r_s0 + 6] = t0
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				// @loc decode.hydro:629
+				t0 = 1
+				mem8[r_s0 + 11] = t0
+				// @loc decode.hydro:630
+				t0 = smem16[r_s0 + 8]
+				if t0 <s 0 then
+					t0 = 0
+					mem8[r_s0 + 10] = t0
+				end
+				// @loc decode.hydro:631
+				t0 = mem64[stack + frame.l12]
+				if t0 == 1 then
+					// @loc decode.hydro:632
+					t0 := r_s1
+					t0 += 1
+					if t0 >u r_s4 then
+						t0 = 0
+						mem64[stack + frame.e0] = t0
+						t0 := r_s1
+						r1 := t0
+						r0 = mem64[stack + frame.e0]
+						goto .L59
+					end
+					// @loc decode.hydro:633
+					t0 = mem8[r_s2 + r_s1]
+					a0 := t0
+					a1 = 8
+					invoke _sext
+					t0 := r0
+					mem64[r_s0 + 16] = t0
+					// @loc decode.hydro:634
+					t0 = mem8[r_s2 + r_s1]
+					mem64[r_s0 + 24] = t0
+					// @loc decode.hydro:635
+					t0 := r_s1
+					t0 += 1
+					r_s1 := t0
+				else
+					// @loc decode.hydro:636
+					t0 = mem64[stack + frame.l12]
+					if t0 == 2 then
+						// @loc decode.hydro:637
+						t0 := r_s1
+						t0 += 2
+						if t0 >u r_s4 then
+							t0 = 0
+							mem64[stack + frame.e0] = t0
+							t0 := r_s1
+							r1 := t0
+							r0 = mem64[stack + frame.e0]
+							goto .L59
+						end
+						// @loc decode.hydro:638
+						a0 := r_s2
+						a1 := r_s1
+						invoke wb.rd_u16
+						t0 := r0
+						t0 = zext16(t0)
+						mem64[r_s0 + 24] = t0
+						// @loc decode.hydro:639
+						t0 = mem64[r_s0 + 24]
+						a0 := t0
+						a1 = 16
+						invoke _sext
+						t0 := r0
+						mem64[r_s0 + 16] = t0
+						// @loc decode.hydro:640
+						t0 := r_s1
+						t0 += 2
+						r_s1 := t0
+					end
+				end
+				// @loc decode.hydro:642
+				t0 = 1
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				r1 := t0
+				r0 = mem64[stack + frame.e0]
+				goto .L59
+			end
+			// @loc decode.hydro:646
+			if r_s3 == 4 then
+				// @loc decode.hydro:647
+				if r_s1 >=u r_s4 then
+					t0 = 0
+					mem64[stack + frame.e0] = t0
+					t0 := r_s1
+					r1 := t0
+					r0 = mem64[stack + frame.e0]
+					goto .L59
+				end
+				// @loc decode.hydro:648
+				t0 = mem8[r_s2 + r_s1]
+				mem64[stack + frame.l16] = t0
+				// @loc decode.hydro:649
 				t0 &= 7
 				t0 = zext8(t0)
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l6]
-				t0 <<= 3
-				t1 := t0
-				t0 = mem64[stack + frame.e0]
-				t0 |= t1
-				mem64[stack + frame.l14] = t0
-				// @loc decode.hydro:515
-				t0 = mem64[stack + frame.l13]
+				mem64[stack + frame.l17] = t0
+				// @loc decode.hydro:650
+				t0 = mem64[stack + frame.l16]
 				t0 >>= 3
 				t0 &= 7
 				t0 = zext8(t0)
-				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l7]
+				mem64[stack + frame.l18] = t0
+				// @loc decode.hydro:651
+				t0 = mem64[stack + frame.l16]
+				t0 >>= 6
+				t0 &= 3
+				t0 = zext8(t0)
+				t1 := t0
+				t0 = 1
+				t1 &= 7
+				if_arch x86
+					mov ecx, @t1:32
+					shl @t0:32, cl
+				elseif_arch aarch64
+					lslv @t0:32, @t0:32, @t1:32
+				end
+				t0 = zext8(t0)
+				mem64[stack + frame.l19] = t0
+				// @loc decode.hydro:652
+				t0 = mem64[stack + frame.l9]
 				t0 <<= 3
 				t1 := t0
-				t0 = mem64[stack + frame.e0]
+				t0 = mem64[stack + frame.l17]
 				t0 |= t1
-				mem64[stack + frame.l15] = t0
-				// @loc decode.hydro:516
-				t0 := r_s0
+				t0 = sext16(t0)
+				mem64[stack + frame.l20] = t0
+				// @loc decode.hydro:653
+				t0 = mem64[stack + frame.l10]
+				t0 <<= 3
+				t1 := t0
+				t0 = mem64[stack + frame.l18]
+				t0 |= t1
+				t0 = sext16(t0)
+				mem64[stack + frame.l21] = t0
+				// @loc decode.hydro:654
+				t0 := r_s1
 				t0 += 1
-				r_s0 := t0
-				// @loc decode.hydro:517
-				t0 = mem64[stack + frame.l13]
-				t0 &= 7
-				t0 = zext8(t0)
+				r_s1 := t0
+				// @loc decode.hydro:655
+				t0 = mem64[stack + frame.l12]
+				if t0 ~= 0 then
+					goto .L61
+				end
+				t0 = mem64[stack + frame.l17]
 				if t0 ~= 5 then
-					goto .L60
+					goto .L61
 				end
-				if r_s4 ~= 0 then
-					goto .L60
-				end
-				// @loc decode.hydro:518
-				t0 := r_s0
+				// @loc decode.hydro:656
+				t0 := r_s1
 				t0 += 4
-				if t0 >u r_s3 then
+				if t0 >u r_s4 then
 					t0 = 0
 					mem64[stack + frame.e0] = t0
-					t0 := r_s0
+					t0 := r_s1
 					r1 := t0
 					r0 = mem64[stack + frame.e0]
 					goto .L59
 				end
-				// @loc decode.hydro:519
+				// @loc decode.hydro:657
 				a0 := r_s2
-				a1 := r_s0
+				a1 := r_s1
 				invoke wb.rd_u32
 				t0:32 := r0:32
+				mem64[stack + frame.l22] = t0
+				// @loc decode.hydro:658
+				t0 := r_s1
+				t0 += 4
+				r_s1 := t0
+				// @loc decode.hydro:659
+				t0 = mem64[stack + frame.l18]
+				if t0 == 4 then
+					// @loc decode.hydro:661
+					t0 = mem64[stack + frame.l22]
+					mem64[stack + frame.l23] = t0
+					// @loc decode.hydro:662
+					t0 = mem64[stack + frame.l6]
+					if t0 ~= 64 then
+						goto .L62
+					end
+					t0 = mem64[stack + frame.l7]
+					if t0 ~= 8 then
+						goto .L62
+					end
+					a0 = mem64[stack + frame.l22]
+					a1 = 32
+					invoke _sext
+					t0 := r0
+					mem64[stack + frame.l23] = t0
+					.L62:
+					// @loc decode.hydro:663
+					t0 = 2
+					mem8[r_s0 + 11] = t0
+					// @loc decode.hydro:664
+					t0 = mem64[stack + frame.l23]
+					mem64[r_s0 + 24] = t0
+					// @loc decode.hydro:665
+					t0 = mem64[stack + frame.l23]
+					mem64[r_s0 + 16] = t0
+				else
+					// @loc decode.hydro:668
+					t0 = 1
+					mem8[r_s0 + 11] = t0
+					// @loc decode.hydro:669
+					movi @t0, 18446744073709551615
+					mem16[r_s0 + 6] = t0
+					// @loc decode.hydro:670
+					t0 = mem64[stack + frame.l21]
+					mem16[r_s0 + 8] = t0
+					// @loc decode.hydro:671
+					t0 = mem64[stack + frame.l19]
+					mem8[r_s0 + 10] = t0
+					// @loc decode.hydro:672
+					t0 = mem64[stack + frame.l22]
+					mem64[r_s0 + 24] = t0
+					// @loc decode.hydro:673
+					t0 = mem64[stack + frame.l7]
+					if t0 == 8 then
+						a0 = mem64[stack + frame.l22]
+						a1 = 32
+						invoke _sext
+						t0 := r0
+						mem64[r_s0 + 16] = t0
+					else
+						t0 = mem64[stack + frame.l22]
+						mem64[r_s0 + 16] = t0
+					end
+				end
+				goto .L63
+				.L61:
+				// @loc decode.hydro:676
+				t0 = 1
+				mem8[r_s0 + 11] = t0
+				// @loc decode.hydro:677
+				t0 = mem64[stack + frame.l20]
+				mem16[r_s0 + 6] = t0
+				// @loc decode.hydro:678
+				t0 = mem64[stack + frame.l18]
+				if t0 ~= 4 then
+					// @loc decode.hydro:679
+					t0 = mem64[stack + frame.l21]
+					mem16[r_s0 + 8] = t0
+					// @loc decode.hydro:680
+					t0 = mem64[stack + frame.l19]
+					mem8[r_s0 + 10] = t0
+				else
+					// @loc decode.hydro:682
+					t0 = 0
+					mem8[r_s0 + 10] = t0
+				end
+				// @loc decode.hydro:684
+				t0 = mem64[stack + frame.l12]
+				if t0 == 1 then
+					// @loc decode.hydro:685
+					t0 := r_s1
+					t0 += 1
+					if t0 >u r_s4 then
+						t0 = 0
+						mem64[stack + frame.e0] = t0
+						t0 := r_s1
+						r1 := t0
+						r0 = mem64[stack + frame.e0]
+						goto .L59
+					end
+					// @loc decode.hydro:686
+					t0 = mem8[r_s2 + r_s1]
+					mem64[r_s0 + 24] = t0
+					// @loc decode.hydro:687
+					t0 = mem64[r_s0 + 24]
+					a0 := t0
+					a1 = 8
+					invoke _sext
+					t0 := r0
+					mem64[r_s0 + 16] = t0
+					// @loc decode.hydro:688
+					t0 := r_s1
+					t0 += 1
+					r_s1 := t0
+				else
+					// @loc decode.hydro:689
+					t0 = mem64[stack + frame.l12]
+					if t0 == 2 then
+						// @loc decode.hydro:690
+						t0 := r_s1
+						t0 += 4
+						if t0 >u r_s4 then
+							t0 = 0
+							mem64[stack + frame.e0] = t0
+							t0 := r_s1
+							r1 := t0
+							r0 = mem64[stack + frame.e0]
+							goto .L59
+						end
+						// @loc decode.hydro:691
+						a0 := r_s2
+						a1 := r_s1
+						invoke wb.rd_u32
+						t0:32 := r0:32
+						mem64[r_s0 + 24] = t0
+						// @loc decode.hydro:692
+						t0 = mem64[r_s0 + 24]
+						a0 := t0
+						a1 = 32
+						invoke _sext
+						t0 := r0
+						mem64[r_s0 + 16] = t0
+						// @loc decode.hydro:693
+						t0 := r_s1
+						t0 += 4
+						r_s1 := t0
+					end
+				end
+				.L63:
+				// @loc decode.hydro:696
+				t0 = 1
 				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				r1 := t0
+				r0 = mem64[stack + frame.e0]
+				goto .L59
+			end
+			// @loc decode.hydro:699
+			t0 = mem64[stack + frame.l12]
+			if t0 ~= 0 then
+				goto .L64
+			end
+			if r_s3 ~= 5 then
+				goto .L64
+			end
+			// @loc decode.hydro:700
+			t0 := r_s1
+			t0 += 4
+			if t0 >u r_s4 then
+				t0 = 0
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				r1 := t0
+				r0 = mem64[stack + frame.e0]
+				goto .L59
+			end
+			// @loc decode.hydro:701
+			a0 := r_s2
+			a1 := r_s1
+			invoke wb.rd_u32
+			t0:32 := r0:32
+			mem64[stack + frame.l24] = t0
+			// @loc decode.hydro:702
+			t0 := r_s1
+			t0 += 4
+			r_s1 := t0
+			// @loc decode.hydro:703
+			t0 = mem64[stack + frame.l24]
+			mem64[r_s0 + 24] = t0
+			// @loc decode.hydro:704
+			t0 = mem64[stack + frame.l6]
+			if t0 == 64 then
+				// @loc decode.hydro:706
+				t0 = 3
+				mem8[r_s0 + 11] = t0
+				// @loc decode.hydro:707
+				a0 = mem64[stack + frame.l24]
 				a1 = 32
-				a0 = mem64[stack + frame.e0]
 				invoke _sext
 				t0 := r0
-				mem64[r_s1 + 16] = t0
-				// @loc decode.hydro:520
-				t0 := r_s0
-				t0 += 4
-				r_s0 := t0
-				goto .L61
-				.L60:
-				// @loc decode.hydro:522
+				mem64[r_s0 + 16] = t0
+			else
+				// @loc decode.hydro:710
+				t0 = 2
+				mem8[r_s0 + 11] = t0
+				// @loc decode.hydro:711
+				t0 = mem64[stack + frame.l24]
+				mem64[r_s0 + 16] = t0
+			end
+			// @loc decode.hydro:713
+			t0 = 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			r1 := t0
+			r0 = mem64[stack + frame.e0]
+			goto .L59
+			.L64:
+			// @loc decode.hydro:716
+			t0 = mem64[stack + frame.l9]
+			t0 <<= 3
+			t1 := t0
+			t0 := r_s3
+			t0 |= t1
+			t0 = sext16(t0)
+			r_s3 := t0
+			// @loc decode.hydro:717
+			t0 = 1
+			mem8[r_s0 + 11] = t0
+			// @loc decode.hydro:718
+			t0 := r_s3
+			mem16[r_s0 + 6] = t0
+			// @loc decode.hydro:719
+			t0 = 0
+			mem8[r_s0 + 10] = t0
+			// @loc decode.hydro:720
+			t0 = mem64[stack + frame.l12]
+			if t0 == 1 then
+				// @loc decode.hydro:721
+				t0 := r_s1
+				t0 += 1
+				if t0 >u r_s4 then
+					t0 = 0
+					mem64[stack + frame.e0] = t0
+					t0 := r_s1
+					r1 := t0
+					r0 = mem64[stack + frame.e0]
+					goto .L59
+				end
+				// @loc decode.hydro:722
+				t0 = mem8[r_s2 + r_s1]
+				mem64[r_s0 + 24] = t0
+				// @loc decode.hydro:723
+				t0 = mem64[r_s0 + 24]
+				a0 := t0
+				a1 = 8
+				invoke _sext
+				t0 := r0
+				mem64[r_s0 + 16] = t0
+				// @loc decode.hydro:724
+				t0 := r_s1
+				t0 += 1
+				r_s1 := t0
+			else
+				// @loc decode.hydro:725
+				t0 = mem64[stack + frame.l12]
+				if t0 == 2 then
+					// @loc decode.hydro:726
+					t0 := r_s1
+					t0 += 4
+					if t0 >u r_s4 then
+						t0 = 0
+						mem64[stack + frame.e0] = t0
+						t0 := r_s1
+						r1 := t0
+						r0 = mem64[stack + frame.e0]
+						goto .L59
+					end
+					// @loc decode.hydro:727
+					a0 := r_s2
+					a1 := r_s1
+					invoke wb.rd_u32
+					t0:32 := r0:32
+					mem64[r_s0 + 24] = t0
+					// @loc decode.hydro:728
+					t0 = mem64[r_s0 + 24]
+					a0 := t0
+					a1 = 32
+					invoke _sext
+					t0 := r0
+					mem64[r_s0 + 16] = t0
+					// @loc decode.hydro:729
+					t0 := r_s1
+					t0 += 4
+					r_s1 := t0
+				end
+			end
+			// @loc decode.hydro:731
+			t0 = 1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s1
+			r1 := t0
+			r0 = mem64[stack + frame.e0]
+			.L59:
+		end
+		ret
+	end
+
+// @hydro-local _x86_set_hint d *semir.DecInsn decode.hydro 734 2 0 0 8 7
+// @hydro-local _x86_set_hint h u32 decode.hydro 734 2 1 0 4 7
+// @loc decode.hydro:734
+align 4
+_x86_set_hint:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
+		frame locals(e0: u64), align 16
+			r_s6:32 := a1:32
+			// @loc decode.hydro:735
+			t0 = mem32[r_s5 + 60]
+			movi @t1, 4294967040
+			t0:32 &= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 := r_s6
+			t0:32 &= 255
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem32[r_s5 + 60] = t0
+			.L65:
+		end
+		ret
+	end
+
+// @hydro-local _x86_meta_write d *semir.DecInsn decode.hydro 740 1 2 0 8 7
+// @hydro-local _x86_meta_write base i16 decode.hydro 740 1 0 0 2 7
+// @hydro-local _x86_meta_write index i16 decode.hydro 740 1 3 0 2 7
+// @hydro-local _x86_meta_write scale u8 decode.hydro 740 0 0 8 1 3
+// @hydro-local _x86_meta_write seg u8 decode.hydro 740 0 0 16 1 3
+// @hydro-local _x86_meta_write kind u8 decode.hydro 740 0 0 24 1 3
+// @hydro-local _x86_meta_write asize u8 decode.hydro 740 1 1 0 1 7
+// @hydro-local _x86_meta_write bc u32 decode.hydro 741 1 4 0 4 6
+// @hydro-local _x86_meta_write ic u32 decode.hydro 743 0 0 32 4 2
+// @hydro-local _x86_meta_write ac u32 decode.hydro 745 1 0 0 4 6
+// @hydro-local _x86_meta_write meta u32 decode.hydro 747 1 0 0 4 6
+// @loc decode.hydro:740
+align 4
+_x86_meta_write:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l4: u64, l5: u64, l8: u64), align 16
+			t0 = zext8(t0)
+			mem64[stack + frame.l4] = t0
+			t0 = mem64[t1]
+			t0 = zext8(t0)
+			mem64[stack + frame.l5] = t0
+			t0 = mem64[t1 + 8]
+			t0 = zext8(t0)
+			r_s1 := t0
+			r_s2 := a0
+			r_s0 := a1
+			r_s0 = sext16(r_s0)
+			r_s3 := a2
+			r_s3 = sext16(r_s3)
+			t0 := a3
+			t0 = zext8(t0)
+			mem64[stack + frame.l3] = t0
+			// @loc decode.hydro:741
+			r_s4 = 0
+			// @loc decode.hydro:742
+			if r_s0 >=s 0 then
+				t0:32 := r_s0:32
+				t0:32 += 1
+				r_s4 := t0
+			end
+			// @loc decode.hydro:743
+			t0 = 0
+			mem64[stack + frame.l8] = t0
+			// @loc decode.hydro:744
+			if r_s3 >=s 0 then
+				t0:32 := r_s3:32
+				t0:32 += 1
+				mem64[stack + frame.l8] = t0
+			end
+			// @loc decode.hydro:745
+			r_s0 = 0
+			// @loc decode.hydro:746
+			if r_s1 == 2 then
+				r_s0 = 1
+			else
+				if r_s1 == 4 then
+					r_s0 = 2
+				else
+					if r_s1 == 8 then
+						r_s0 = 3
+					end
+				end
+			end
+			// @loc decode.hydro:747
+			t0 := r_s4
+			t0:32 &= 31
+			t0:32 <<= 8
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l8]
+			t0:32 &= 31
+			t0:32 <<= 13
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l3]
+			t0:32 &= 15
+			t0:32 <<= 18
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l4]
+			t0:32 &= 7
+			t0:32 <<= 22
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l5]
+			t0:32 &= 3
+			t0:32 <<= 25
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0:32 &= 3
+			t0:32 <<= 27
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			r_s0 := t0
+			// @loc decode.hydro:748
+			t0 = mem32[r_s2 + 60]
+			movi @t1, 3758096639
+			t0:32 &= t1:32
+			t0:32 |= r_s0:32
+			mem32[r_s2 + 60] = t0
+			.L66:
+		end
+		ret
+	end
+
+// @hydro-local _x86_set_imm d *semir.DecInsn decode.hydro 754 1 0 0 8 7
+// @hydro-local _x86_set_imm value u64 decode.hydro 754 1 1 0 8 7
+// @loc decode.hydro:754
+align 4
+_x86_set_imm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc decode.hydro:755
+			t0 = mem32[r_s0 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			if t0 ~= 0 then
+				// @loc decode.hydro:756
+				t0 = mem64[r_s0 + 16]
+				t0 <<= 32
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				movi @t1, 4294967295
+				t0 &= t1
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 |= t1
+				mem64[r_s0 + 16] = t0
+			else
+				// @loc decode.hydro:758
+				t0 := r_s1
+				mem64[r_s0 + 16] = t0
+			end
+			// @loc decode.hydro:760
+			t0 = mem32[r_s0 + 60]
+			movi @t1, 536870912
+			t0:32 |= t1:32
+			mem32[r_s0 + 60] = t0
+			.L67:
+		end
+		ret
+	end
+
+// @hydro-local x86_displacement d const*semir.DecInsn decode.hydro 763 1 0 0 8 7
+// @loc decode.hydro:763
+align 4
+x86_displacement:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.lr, abi.s0, locals(e0: u64, e1: u64, e2: u64, e3: u64), align 16
+			r_s0 := a0
+			// @loc decode.hydro:764
+			t0 = mem32[r_s0 + 60]
+			movi @t1, 536870912
+			t0:32 &= t1:32
+			if t0 ~= 0 then
+				goto .L69
+			end
+			t0 = mem64[r_s0 + 16]
+			r0 := t0
+			goto .L68
+			.L69:
+			// @loc decode.hydro:765
+			t0 = mem32[r_s0 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			if t0 == 2 then
+				t0 = mem64[r_s0 + 16]
+				t0 >>= 32
+				r0 := t0
+				goto .L68
+			end
+			// @loc decode.hydro:766
+			t0 = mem64[r_s0 + 16]
+			t0 >>= 32
+			mem64[stack + frame.e0] = t0
+			t0 = 32
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if_arch x86
+				mov rcx, @t1
+				sar @t0, cl
+			elseif_arch aarch64
+				asrv @t0, @t0, @t1
+			end
+			.L70:
+			r0 := t0
+			.L68:
+		end
+		ret
+	end
+
+// @hydro-local x86_immediate d const*semir.DecInsn decode.hydro 769 1 0 0 8 7
+// @loc decode.hydro:769
+align 4
+x86_immediate:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0
+		frame save abi.lr, abi.s0, align 16
+			r_s0 := a0
+			// @loc decode.hydro:770
+			t0 = mem32[r_s0 + 60]
+			movi @t1, 536870912
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L72
+			end
+			t0 = mem32[r_s0 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			if t0 == 0 then
+				goto .L72
+			end
+			t0 = mem64[r_s0 + 16]
+			movi @t1, 4294967295
+			t0 &= t1
+			r0 := t0
+			goto .L71
+			.L72:
+			// @loc decode.hydro:771
+			t0 = mem64[r_s0 + 16]
+			r0 := t0
+			.L71:
+		end
+		ret
+	end
+
+// @hydro-local _x86_has_imm d const*semir.DecInsn decode.hydro 774 2 0 0 8 7
+// @loc decode.hydro:774
+align 4
+_x86_has_imm:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		// @loc decode.hydro:775
+		t0 = mem32[r_s5 + 60]
+		movi @t1, 536870912
+		t0:32 &= t1:32
+		t1 = 0
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, ne
+		elseif_arch x86
+			cmp @t0, @t1
+			setne r10b
+			movzx @t0:32, r10b
+		end
+		r0 := t0
+		.L73:
+		ret
+	end
+
+// @hydro-local _x86_meta_base d const*semir.DecInsn decode.hydro 778 2 0 0 8 7
+// @hydro-local _x86_meta_base v u32 decode.hydro 779 2 3 0 4 6
+// @loc decode.hydro:778
+align 4
+_x86_meta_base:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		// @loc decode.hydro:779
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 8
+		t0:32 &= 31
+		r_s8 := t0
+		// @loc decode.hydro:780
+		if r_s8 == 0 then
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L74
+		end
+		// @loc decode.hydro:781
+		t0 := r_s8
+		t0:32 -= 1
+		t0 = sext16(t0)
+		r0 := t0
+		.L74:
+		ret
+	end
+
+// @hydro-local _x86_meta_index d const*semir.DecInsn decode.hydro 784 2 0 0 8 7
+// @hydro-local _x86_meta_index v u32 decode.hydro 785 2 3 0 4 6
+// @loc decode.hydro:784
+align 4
+_x86_meta_index:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		// @loc decode.hydro:785
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 13
+		t0:32 &= 31
+		r_s8 := t0
+		// @loc decode.hydro:786
+		if r_s8 == 0 then
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L75
+		end
+		// @loc decode.hydro:787
+		t0 := r_s8
+		t0:32 -= 1
+		t0 = sext16(t0)
+		r0 := t0
+		.L75:
+		ret
+	end
+
+// @hydro-local _x86_meta_scale d const*semir.DecInsn decode.hydro 790 2 0 0 8 7
+// @loc decode.hydro:790
+align 4
+_x86_meta_scale:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		// @loc decode.hydro:791
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 18
+		t0:32 &= 15
+		t0 = zext8(t0)
+		r0 := t0
+		.L76:
+		ret
+	end
+
+// @hydro-local _x86_meta_seg d const*semir.DecInsn decode.hydro 794 2 0 0 8 7
+// @loc decode.hydro:794
+align 4
+_x86_meta_seg:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		// @loc decode.hydro:795
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 22
+		t0:32 &= 7
+		t0 = zext8(t0)
+		r0 := t0
+		.L77:
+		ret
+	end
+
+// @hydro-local _x86_meta_kind d const*semir.DecInsn decode.hydro 798 2 0 0 8 7
+// @loc decode.hydro:798
+align 4
+_x86_meta_kind:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		// @loc decode.hydro:799
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 25
+		t0:32 &= 3
+		t0 = zext8(t0)
+		r0 := t0
+		.L78:
+		ret
+	end
+
+// @hydro-local _x86_meta_asize d const*semir.DecInsn decode.hydro 802 2 0 0 8 7
+// @hydro-local _x86_meta_asize ac u32 decode.hydro 803 2 3 0 4 6
+// @loc decode.hydro:802
+align 4
+_x86_meta_asize:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
+		// @loc decode.hydro:803
+		t0 = mem32[r_s5 + 60]
+		t0 >>= 27
+		t0:32 &= 3
+		r_s8 := t0
+		// @loc decode.hydro:804
+		if r_s8 == 1 then
+			r0 = 2
+			goto .L79
+		end
+		// @loc decode.hydro:805
+		if r_s8 == 2 then
+			r0 = 4
+			goto .L79
+		end
+		// @loc decode.hydro:806
+		if r_s8 == 3 then
+			r0 = 8
+			goto .L79
+		end
+		// @loc decode.hydro:807
+		r0 = 0
+		.L79:
+		ret
+	end
+
+// @hydro-local _x86_apply_mem d *semir.DecInsn decode.hydro 812 1 1 0 8 7
+// @hydro-local _x86_apply_mem ma *X86Addr decode.hydro 812 1 0 0 8 7
+// @hydro-local _x86_apply_mem va u64 decode.hydro 812 1 2 0 8 7
+// @hydro-local _x86_apply_mem final_len u64 decode.hydro 812 1 3 0 8 7
+// @hydro-local _x86_apply_mem tgt u64 decode.hydro 835 1 2 0 8 6
+// @loc decode.hydro:812
+align 4
+_x86_apply_mem:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, xargs: u64[2]), outargs 48, align 16
+			r_s1 := a0
+			r_s0 := a1
+			r_s2 := a2
+			r_s3 := a3
+			// @loc decode.hydro:813
+			t0 = mem32[r_s0]
+			if t0 == 0 then
+				// @loc decode.hydro:814
+				a0 := r_s1
+				movi @a1, 18446744073709551615
+				movi @a2, 18446744073709551615
+				a3 = 0
+				t0 = mem8[r_s0 + 13]
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				t0 = 0
+				addr_stack @t1, frame.xargs
+				mem64[t1 + 0] = t0
+				t0 = mem8[r_s0 + 12]
+				addr_stack @t1, frame.xargs
+				mem64[t1 + 8] = t0
+				addr_stack @t0, frame.xargs
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke _x86_meta_write
+				// @loc decode.hydro:815
+				movi @t0, 18446744073709551615
+				mem16[r_s1 + 54] = t0
+				// @loc decode.hydro:816
+				goto .L80
+			end
+			// @loc decode.hydro:818
+			a0 := r_s1
+			t0 = smem16[r_s0 + 6]
+			a1 := t0
+			t0 = smem16[r_s0 + 8]
+			a2 := t0
+			t0 = mem8[r_s0 + 10]
+			a3 := t0
+			t0 = mem8[r_s0 + 13]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			t0 = mem8[r_s0 + 11]
+			addr_stack @t1, frame.xargs
+			mem64[t1 + 0] = t0
+			t0 = mem8[r_s0 + 12]
+			addr_stack @t1, frame.xargs
+			mem64[t1 + 8] = t0
+			addr_stack @t0, frame.xargs
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_meta_write
+			// @loc decode.hydro:819
+			t0 = smem16[r_s0 + 8]
+			mem16[r_s1 + 54] = t0
+			// @loc decode.hydro:820
+			t0 = smem16[r_s0 + 6]
+			if t0 >=s 0 then
 				t0 = mem64[r_s1 + 24]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l14]
-				t0 = sext16(t0)
+				t0 = smem16[r_s0 + 6]
 				mem64[stack + frame.e1] = t0
 				if t0 <s 0 then
-					goto .L64
+					goto .L83
 				end
 				t0 = mem64[stack + frame.e1]
 				if t0 <s 64 then
-					goto .L63
+					goto .L82
 				end
-				.L64:
+				.L83:
 				t0 = 0
-				goto .L62
-				.L63:
+				goto .L81
+				.L82:
 				t0 = mem64[stack + frame.e1]
 				t1 := t0
 				t0 = 1
@@ -3020,311 +4547,141 @@ _x64_modrm_len:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				.L62:
+				.L81:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s1 + 24] = t0
-				// @loc decode.hydro:523
-				t0 = mem64[stack + frame.l14]
-				if t0 == 4 then
-					goto .L66
-				end
-				t0 = mem64[stack + frame.l14]
-				if t0 ~= 5 then
-					goto .L65
-				end
-				.L66:
-				t0 = mem8[r_s1 + 43]
-				t1 = 4
-				t0 |= t1
-				mem8[r_s1 + 43] = t0
-				.L65:
-				.L61:
-				// @loc decode.hydro:525
-				t0 = mem64[stack + frame.l13]
-				t0 >>= 3
-				t0 &= 7
-				t0 = zext8(t0)
-				if t0 ~= 4 then
-					// @loc decode.hydro:526
-					t0 = mem64[r_s1 + 24]
-					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l15]
-					t0 = sext16(t0)
-					mem64[stack + frame.e1] = t0
-					if t0 <s 0 then
-						goto .L69
-					end
-					t0 = mem64[stack + frame.e1]
-					if t0 <s 64 then
-						goto .L68
-					end
-					.L69:
-					t0 = 0
-					goto .L67
-					.L68:
-					t0 = mem64[stack + frame.e1]
-					t1 := t0
-					t0 = 1
-					if_arch x86
-						mov rcx, @t1
-						shl @t0, cl
-					elseif_arch aarch64
-						lslv @t0, @t0, @t1
-					end
-					.L67:
-					t1 := t0
-					t0 = mem64[stack + frame.e0]
-					t0 |= t1
-					mem64[r_s1 + 24] = t0
-				end
-				// @loc decode.hydro:528
-				if r_s4 == 1 then
-					// @loc decode.hydro:529
-					t0 := r_s0
-					t0 += 1
-					if t0 >u r_s3 then
-						t0 = 0
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						r1 := t0
-						r0 = mem64[stack + frame.e0]
-						goto .L59
-					end
-					// @loc decode.hydro:530
-					t0 = mem8[r_s2 + r_s0]
-					a0 := t0
-					a1 = 8
-					invoke _sext
-					t0 := r0
-					mem64[r_s1 + 16] = t0
-					// @loc decode.hydro:531
-					t0 := r_s0
-					t0 += 1
-					r_s0 := t0
-				else
-					// @loc decode.hydro:532
-					if r_s4 == 2 then
-						// @loc decode.hydro:533
-						t0 := r_s0
-						t0 += 4
-						if t0 >u r_s3 then
-							t0 = 0
-							mem64[stack + frame.e0] = t0
-							t0 := r_s0
-							r1 := t0
-							r0 = mem64[stack + frame.e0]
-							goto .L59
-						end
-						// @loc decode.hydro:534
-						a0 := r_s2
-						a1 := r_s0
-						invoke wb.rd_u32
-						t0:32 := r0:32
-						mem64[stack + frame.e0] = t0
-						a1 = 32
-						a0 = mem64[stack + frame.e0]
-						invoke _sext
-						t0 := r0
-						mem64[r_s1 + 16] = t0
-						// @loc decode.hydro:535
-						t0 := r_s0
-						t0 += 4
-						r_s0 := t0
-					end
-				end
-				// @loc decode.hydro:537
-				t0 = mem64[stack + frame.l14]
-				t0 = sext16(t0)
-				mem16[r_s1 + 54] = t0
-				// @loc decode.hydro:538
-				t0 = 1
+			end
+			// @loc decode.hydro:821
+			t0 = smem16[r_s0 + 8]
+			if t0 >=s 0 then
+				t0 = mem64[r_s1 + 24]
 				mem64[stack + frame.e0] = t0
-				t0 := r_s0
-				r1 := t0
-				r0 = mem64[stack + frame.e0]
-				goto .L59
-			end
-			// @loc decode.hydro:540
-			if r_s4 ~= 0 then
-				goto .L70
-			end
-			t0 = mem64[stack + frame.l12]
-			if t0 ~= 5 then
-				goto .L70
-			end
-			// @loc decode.hydro:542
-			t0 := r_s0
-			t0 += 4
-			if t0 >u r_s3 then
+				t0 = smem16[r_s0 + 8]
+				mem64[stack + frame.e1] = t0
+				if t0 <s 0 then
+					goto .L86
+				end
+				t0 = mem64[stack + frame.e1]
+				if t0 <s 64 then
+					goto .L85
+				end
+				.L86:
 				t0 = 0
-				mem64[stack + frame.e0] = t0
-				t0 := r_s0
-				r1 := t0
-				r0 = mem64[stack + frame.e0]
-				goto .L59
+				goto .L84
+				.L85:
+				t0 = mem64[stack + frame.e1]
+				t1 := t0
+				t0 = 1
+				if_arch x86
+					mov rcx, @t1
+					shl @t0, cl
+				elseif_arch aarch64
+					lslv @t0, @t0, @t1
+				end
+				.L84:
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 |= t1
+				mem64[r_s1 + 24] = t0
 			end
-			// @loc decode.hydro:543
-			a0 := r_s2
-			a1 := r_s0
-			invoke wb.rd_u32
-			t0:32 := r0:32
-			mem64[stack + frame.e0] = t0
-			a1 = 32
-			a0 = mem64[stack + frame.e0]
-			invoke _sext
-			t0 := r0
-			mem64[stack + frame.l16] = t0
-			// @loc decode.hydro:544
-			t0 := r_s0
-			t0 += 4
-			r_s0 := t0
-			// @loc decode.hydro:545
-			t0 = mem64[stack + frame.l16]
-			mem64[r_s1 + 16] = t0
-			// @loc decode.hydro:546
-			t0 = mem8[r_s1 + 43]
-			t1 = 8
-			t0 |= t1
-			mem8[r_s1 + 43] = t0
-			// @loc decode.hydro:547
-			t0 = mem64[stack + frame.l4]
-			t0 += r_s0
-			t1 = mem64[stack + frame.l16]
-			t0 += t1
-			mem64[r_s1 + 8] = t0
-			// @loc decode.hydro:548
-			movi @t0, 18446744073709551615
-			mem16[r_s1 + 54] = t0
-			// @loc decode.hydro:549
-			t0 = 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			goto .L59
-			.L70:
-			// @loc decode.hydro:551
-			t0 = mem64[r_s1 + 24]
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l10]
-			t0 = sext16(t0)
-			mem64[stack + frame.e1] = t0
-			if t0 <s 0 then
-				goto .L73
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 <s 64 then
-				goto .L72
-			end
-			.L73:
-			t0 = 0
-			goto .L71
-			.L72:
-			t0 = mem64[stack + frame.e1]
-			t1 := t0
-			t0 = 1
-			if_arch x86
-				mov rcx, @t1
-				shl @t0, cl
-			elseif_arch aarch64
-				lslv @t0, @t0, @t1
-			end
-			.L71:
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			mem64[r_s1 + 24] = t0
-			// @loc decode.hydro:552
-			t0 = mem64[stack + frame.l10]
+			// @loc decode.hydro:822
+			t0 = smem16[r_s0 + 6]
 			if t0 == 4 then
-				goto .L75
+				goto .L88
 			end
-			t0 = mem64[stack + frame.l10]
+			t0 = smem16[r_s0 + 6]
 			if t0 ~= 5 then
-				goto .L74
+				goto .L87
 			end
-			.L75:
+			.L88:
+			// @loc decode.hydro:823
 			t0 = mem8[r_s1 + 43]
 			t1 = 4
 			t0 |= t1
 			mem8[r_s1 + 43] = t0
-			.L74:
-			// @loc decode.hydro:553
-			if r_s4 == 1 then
-				// @loc decode.hydro:554
-				t0 := r_s0
-				t0 += 1
-				if t0 >u r_s3 then
-					t0 = 0
-					mem64[stack + frame.e0] = t0
-					t0 := r_s0
-					r1 := t0
-					r0 = mem64[stack + frame.e0]
-					goto .L59
-				end
-				// @loc decode.hydro:555
-				t0 = mem8[r_s2 + r_s0]
-				a0 := t0
-				a1 = 8
-				invoke _sext
-				t0 := r0
+			.L87:
+			// @loc decode.hydro:826
+			t0 = mem8[r_s0 + 13]
+			if t0 == 5 then
+				goto .L90
+			end
+			t0 = mem8[r_s0 + 13]
+			if t0 ~= 6 then
+				goto .L89
+			end
+			.L90:
+			// @loc decode.hydro:827
+			t0 = mem8[r_s0 + 11]
+			if t0 == 2 then
+				t0 = mem64[r_s0 + 24]
 				mem64[r_s1 + 16] = t0
-				// @loc decode.hydro:556
-				t0 := r_s0
-				t0 += 1
-				r_s0 := t0
 			else
-				// @loc decode.hydro:557
-				if r_s4 == 2 then
-					// @loc decode.hydro:558
-					t0 := r_s0
-					t0 += 4
-					if t0 >u r_s3 then
-						t0 = 0
-						mem64[stack + frame.e0] = t0
-						t0 := r_s0
-						r1 := t0
-						r0 = mem64[stack + frame.e0]
-						goto .L59
+				t0 = mem64[r_s0 + 16]
+				mem64[r_s1 + 16] = t0
+			end
+			// @loc decode.hydro:828
+			goto .L80
+			.L89:
+			// @loc decode.hydro:830
+			t0 = mem8[r_s0 + 11]
+			if t0 == 2 then
+				// @loc decode.hydro:831
+				t0 = mem8[r_s1 + 43]
+				t1 = 32
+				t0 |= t1
+				mem8[r_s1 + 43] = t0
+				// @loc decode.hydro:832
+				t0 = mem64[r_s0 + 24]
+				mem64[r_s1 + 8] = t0
+				// @loc decode.hydro:833
+				t0 = mem64[r_s0 + 24]
+				mem64[r_s1 + 16] = t0
+			else
+				// @loc decode.hydro:834
+				t0 = mem8[r_s0 + 11]
+				if t0 == 3 then
+					// @loc decode.hydro:835
+					t0 := r_s2
+					t0 += r_s3
+					t1 = mem64[r_s0 + 16]
+					t0 += t1
+					r_s2 := t0
+					// @loc decode.hydro:836
+					t0 = mem8[r_s0 + 12]
+					if t0 == 4 then
+						t0 := r_s2
+						movi @t1, 4294967295
+						t0 &= t1
+						r_s2 := t0
 					end
-					// @loc decode.hydro:559
-					a0 := r_s2
-					a1 := r_s0
-					invoke wb.rd_u32
-					t0:32 := r0:32
-					mem64[stack + frame.e0] = t0
-					a1 = 32
-					a0 = mem64[stack + frame.e0]
-					invoke _sext
-					t0 := r0
+					// @loc decode.hydro:837
+					t0 = mem8[r_s1 + 43]
+					t1 = 8
+					t0 |= t1
+					mem8[r_s1 + 43] = t0
+					// @loc decode.hydro:838
+					t0 := r_s2
+					mem64[r_s1 + 8] = t0
+					// @loc decode.hydro:839
+					t0 = mem64[r_s0 + 16]
 					mem64[r_s1 + 16] = t0
-					// @loc decode.hydro:560
-					t0 := r_s0
-					t0 += 4
-					r_s0 := t0
+				else
+					// @loc decode.hydro:841
+					t0 = mem64[r_s0 + 16]
+					mem64[r_s1 + 16] = t0
 				end
 			end
-			// @loc decode.hydro:562
-			t0 = mem64[stack + frame.l10]
-			t0 = sext16(t0)
-			mem16[r_s1 + 54] = t0
-			// @loc decode.hydro:563
-			t0 = 1
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			r1 := t0
-			r0 = mem64[stack + frame.e0]
-			.L59:
+			.L80:
 		end
 		ret
 	end
 
-// @hydro-local _x64_reg8 raw3 u64 decode.hydro 566 2 0 0 8 7
-// @hydro-local _x64_reg8 rex_ext u64 decode.hydro 566 2 1 0 8 7
-// @hydro-local _x64_reg8 has_rex bool decode.hydro 566 2 2 0 1 7
-// @loc decode.hydro:566
+// @hydro-local _x64_reg8 raw3 u64 decode.hydro 846 2 0 0 8 7
+// @hydro-local _x64_reg8 rex_ext u64 decode.hydro 846 2 1 0 8 7
+// @hydro-local _x64_reg8 has_rex bool decode.hydro 846 2 2 0 1 7
+// @loc decode.hydro:846
 align 4
 _x64_reg8:
 	do
@@ -3332,21 +4689,41 @@ _x64_reg8:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2
-		// @loc decode.hydro:567
+		// @loc decode.hydro:847
 		if r_s7 ~= 0 then
-			goto .L77
+			goto .L92
 		end
 		if r_s5 <u 4 then
-			goto .L77
+			goto .L92
 		end
-		// @loc decode.hydro:568
+		// @loc decode.hydro:848
 		t0 := r_s5
-		t0 -= 4
+		t0 += 12
 		t0 = sext16(t0)
 		r0 := t0
-		goto .L76
-		.L77:
-		// @loc decode.hydro:570
+		goto .L91
+		.L92:
+		// @loc decode.hydro:850
+		if r_s7 == 0 then
+			goto .L93
+		end
+		if r_s6 ~= 0 then
+			goto .L93
+		end
+		if r_s5 <u 4 then
+			goto .L93
+		end
+		if r_s5 >=u 8 then
+			goto .L93
+		end
+		// @loc decode.hydro:851
+		t0 := r_s5
+		t0 += 16
+		t0 = sext16(t0)
+		r0 := t0
+		goto .L91
+		.L93:
+		// @loc decode.hydro:853
 		t0 := r_s6
 		t0 <<= 3
 		t1 := t0
@@ -3354,13 +4731,13 @@ _x64_reg8:
 		t0 |= t1
 		t0 = sext16(t0)
 		r0 := t0
-		.L76:
+		.L91:
 		ret
 	end
 
-// @hydro-local _x64_imm_sz has_66 bool decode.hydro 573 2 0 0 1 7
-// @hydro-local _x64_imm_sz rex_w u64 decode.hydro 573 2 1 0 8 7
-// @loc decode.hydro:573
+// @hydro-local _x64_imm_sz has_66 bool decode.hydro 856 2 0 0 1 7
+// @hydro-local _x64_imm_sz rex_w u64 decode.hydro 856 2 1 0 8 7
+// @loc decode.hydro:856
 align 4
 _x64_imm_sz:
 	do
@@ -3368,580 +4745,1421 @@ _x64_imm_sz:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc decode.hydro:574
+		// @loc decode.hydro:857
 		if r_s5 == 0 then
-			goto .L79
+			goto .L95
 		end
 		if r_s6 ~= 0 then
-			goto .L79
+			goto .L95
 		end
 		r0 = 2
-		goto .L78
-		.L79:
-		// @loc decode.hydro:575
+		goto .L94
+		.L95:
+		// @loc decode.hydro:858
 		r0 = 4
-		.L78:
+		.L94:
 		ret
 	end
 
-// @hydro-local decode_x64 bytes const*u8 decode.hydro 578 0 0 40 8 3
-// @hydro-local decode_x64 avail u64 decode.hydro 578 1 3 0 8 7
-// @hydro-local decode_x64 va u64 decode.hydro 578 0 0 48 8 3
-// @hydro-local decode_x64 d *semir.DecInsn decode.hydro 578 1 0 0 8 7
-// @hydro-local decode_x64 p u64 decode.hydro 581 1 2 0 8 6
-// @hydro-local decode_x64 rex_w u64 decode.hydro 582 0 0 56 8 2
-// @hydro-local decode_x64 rex_r u64 decode.hydro 583 0 0 64 8 2
-// @hydro-local decode_x64 rex_x u64 decode.hydro 584 0 0 72 8 2
-// @hydro-local decode_x64 rex_b u64 decode.hydro 585 0 0 80 8 2
-// @hydro-local decode_x64 has_rex bool decode.hydro 586 0 0 88 1 2
-// @hydro-local decode_x64 has_66 bool decode.hydro 587 0 0 96 1 2
-// @hydro-local decode_x64 has_f2 bool decode.hydro 588 0 0 104 1 2
-// @hydro-local decode_x64 has_f3 bool decode.hydro 589 0 0 112 1 2
-// @hydro-local decode_x64 b u8 decode.hydro 593 1 1 0 1 6
-// @hydro-local decode_x64 op u8 decode.hydro 621 1 1 0 1 6
-// @hydro-local decode_x64 v_mmmmm u64 decode.hydro 628 0 0 120 8 2
-// @hydro-local decode_x64 v_pp u64 decode.hydro 629 0 0 128 8 2
-// @hydro-local decode_x64 v_vvvv i16 decode.hydro 630 0 0 136 2 2
-// @hydro-local decode_x64 vop u8 decode.hydro 631 1 4 0 1 6
-// @hydro-local decode_x64 b1 u8 decode.hydro 634 0 0 144 1 2
-// @hydro-local decode_x64 b1 u8 decode.hydro 644 0 0 152 1 2
-// @hydro-local decode_x64 b2 u8 decode.hydro 645 0 0 160 1 2
-// @hydro-local decode_x64 vreg i16 decode.hydro 663 0 0 168 2 2
-// @hydro-local decode_x64 vmd u8 decode.hydro 664 0 0 176 1 2
-// @hydro-local decode_x64 vok bool decode.hydro 665 0 0 184 1 2
-// @hydro-local decode_x64 vnp u64 decode.hydro 665 0 0 192 8 2
-// @hydro-local decode_x64 vrm i16 decode.hydro 666 0 0 200 2 2
-// @hydro-local decode_x64 need_imm8 bool decode.hydro 669 0 0 208 1 2
-// @hydro-local decode_x64 xr i16 decode.hydro 720 0 0 216 2 2
-// @hydro-local decode_x64 isz u64 decode.hydro 837 1 4 0 8 6
-// @hydro-local decode_x64 isz u64 decode.hydro 883 1 4 0 8 6
-// @hydro-local decode_x64 r i16 decode.hydro 911 0 0 224 2 2
-// @hydro-local decode_x64 r i16 decode.hydro 934 0 0 232 2 2
-// @hydro-local decode_x64 r i16 decode.hydro 946 0 0 240 2 2
-// @hydro-local decode_x64 rel u64 decode.hydro 968 1 4 0 8 6
-// @hydro-local decode_x64 rel u64 decode.hydro 985 1 4 0 8 6
-// @hydro-local decode_x64 rel u64 decode.hydro 997 1 4 0 8 6
-// @hydro-local decode_x64 op2 u8 decode.hydro 1009 1 4 0 1 6
-// @hydro-local decode_x64 r i16 decode.hydro 1039 0 0 248 2 2
-// @hydro-local decode_x64 rel u64 decode.hydro 1049 0 0 256 8 2
-// @hydro-local decode_x64 op3 u8 decode.hydro 1059 0 0 264 1 2
-// @hydro-local decode_x64 reg3 i16 decode.hydro 1062 0 0 272 2 2
-// @hydro-local decode_x64 md3 u8 decode.hydro 1063 0 0 280 1 2
-// @hydro-local decode_x64 ok3 bool decode.hydro 1064 0 0 288 1 2
-// @hydro-local decode_x64 np3 u64 decode.hydro 1064 0 0 296 8 2
-// @hydro-local decode_x64 rm3 i16 decode.hydro 1065 0 0 304 2 2
-// @hydro-local decode_x64 ok bool decode.hydro 1094 0 0 312 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1094 0 0 320 8 2
-// @hydro-local decode_x64 md u8 decode.hydro 1102 0 0 328 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1103 0 0 336 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1104 0 0 344 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1104 0 0 352 8 2
-// @hydro-local decode_x64 r8 i16 decode.hydro 1112 0 0 360 2 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1121 0 0 368 2 2
-// @hydro-local decode_x64 md u8 decode.hydro 1122 0 0 376 1 2
-// @hydro-local decode_x64 ok bool decode.hydro 1123 0 0 384 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1123 0 0 392 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1124 0 0 400 2 2
-// @hydro-local decode_x64 reg_raw u64 decode.hydro 1149 0 0 408 8 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1150 0 0 416 2 2
-// @hydro-local decode_x64 md u8 decode.hydro 1151 0 0 424 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1152 0 0 432 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1153 0 0 440 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1153 0 0 448 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1154 0 0 456 2 2
-// @hydro-local decode_x64 sreg i16 decode.hydro 1203 0 0 464 2 2
-// @hydro-local decode_x64 smd u8 decode.hydro 1204 0 0 472 1 2
-// @hydro-local decode_x64 sok bool decode.hydro 1205 0 0 480 1 2
-// @hydro-local decode_x64 snp u64 decode.hydro 1205 0 0 488 8 2
-// @hydro-local decode_x64 srm i16 decode.hydro 1206 0 0 496 2 2
-// @hydro-local decode_x64 preg i16 decode.hydro 1241 0 0 504 2 2
-// @hydro-local decode_x64 pmd u8 decode.hydro 1242 0 0 512 1 2
-// @hydro-local decode_x64 okp bool decode.hydro 1243 0 0 520 1 2
-// @hydro-local decode_x64 npp u64 decode.hydro 1243 0 0 528 8 2
-// @hydro-local decode_x64 prm i16 decode.hydro 1244 0 0 536 2 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1270 0 0 544 2 2
-// @hydro-local decode_x64 md u8 decode.hydro 1271 1 4 0 1 6
-// @hydro-local decode_x64 ok bool decode.hydro 1272 0 0 552 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1272 0 0 560 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1273 0 0 568 2 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1288 0 0 576 2 2
-// @hydro-local decode_x64 md u8 decode.hydro 1289 0 0 584 1 2
-// @hydro-local decode_x64 ok bool decode.hydro 1290 0 0 592 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1290 1 4 0 8 6
-// @hydro-local decode_x64 rm i16 decode.hydro 1291 0 0 600 2 2
-// @hydro-local decode_x64 isz u64 decode.hydro 1294 0 0 608 8 2
-// @hydro-local decode_x64 reg_raw u64 decode.hydro 1313 1 4 0 8 6
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1314 0 0 616 8 2
-// @hydro-local decode_x64 md u8 decode.hydro 1315 0 0 624 1 2
-// @hydro-local decode_x64 ok bool decode.hydro 1316 0 0 632 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1316 0 0 640 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1317 0 0 648 2 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1321 0 0 656 2 2
-// @hydro-local decode_x64 reg_raw u64 decode.hydro 1344 0 0 664 8 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1345 0 0 672 8 2
-// @hydro-local decode_x64 md u8 decode.hydro 1346 1 4 0 1 6
-// @hydro-local decode_x64 ok bool decode.hydro 1347 0 0 680 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1347 0 0 688 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1348 0 0 696 2 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1353 0 0 704 2 2
-// @hydro-local decode_x64 alu u8 decode.hydro 1391 0 0 712 1 2
-// @hydro-local decode_x64 reg i16 decode.hydro 1428 0 0 720 2 2
-// @hydro-local decode_x64 md u8 decode.hydro 1429 1 4 0 1 6
-// @hydro-local decode_x64 ok bool decode.hydro 1430 0 0 728 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1430 0 0 736 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1431 0 0 744 2 2
-// @hydro-local decode_x64 is_load_dir bool decode.hydro 1435 0 0 752 1 2
-// @hydro-local decode_x64 alu u8 decode.hydro 1479 0 0 760 1 2
-// @hydro-local decode_x64 subop u8 decode.hydro 1516 1 4 0 1 6
-// @hydro-local decode_x64 md u8 decode.hydro 1517 0 0 768 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1518 0 0 776 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1519 0 0 784 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1519 0 0 792 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1520 0 0 800 2 2
-// @hydro-local decode_x64 isz u64 decode.hydro 1532 0 0 808 8 2
-// @hydro-local decode_x64 md u8 decode.hydro 1565 0 0 816 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1566 0 0 824 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1567 0 0 832 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1567 1 4 0 8 6
-// @hydro-local decode_x64 rm i16 decode.hydro 1568 0 0 840 2 2
-// @hydro-local decode_x64 isz u64 decode.hydro 1571 0 0 848 8 2
-// @hydro-local decode_x64 subop u8 decode.hydro 1599 1 4 0 1 6
-// @hydro-local decode_x64 md u8 decode.hydro 1600 0 0 856 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1601 0 0 864 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1602 0 0 872 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1602 0 0 880 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1603 0 0 888 2 2
-// @hydro-local decode_x64 subop u8 decode.hydro 1637 1 4 0 1 6
-// @hydro-local decode_x64 md u8 decode.hydro 1638 0 0 896 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1639 0 0 904 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1640 0 0 912 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1640 0 0 920 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1641 0 0 928 2 2
-// @hydro-local decode_x64 isz u64 decode.hydro 1649 0 0 936 8 2
-// @hydro-local decode_x64 subop u8 decode.hydro 1692 1 4 0 1 6
-// @hydro-local decode_x64 md u8 decode.hydro 1693 0 0 944 1 2
-// @hydro-local decode_x64 rm_raw u64 decode.hydro 1694 0 0 952 8 2
-// @hydro-local decode_x64 ok bool decode.hydro 1695 0 0 960 1 2
-// @hydro-local decode_x64 np u64 decode.hydro 1695 0 0 968 8 2
-// @hydro-local decode_x64 rm i16 decode.hydro 1696 0 0 976 2 2
-// @loc decode.hydro:578
+// @hydro-local _x86_x87 bytes const*u8 decode.hydro 864 0 0 8 8 3
+// @hydro-local _x86_x87 avail u64 decode.hydro 864 1 2 0 8 7
+// @hydro-local _x86_x87 pk u64 decode.hydro 864 1 1 0 8 7
+// @hydro-local _x86_x87 xa u64 decode.hydro 864 1 3 0 8 7
+// @hydro-local _x86_x87 va u64 decode.hydro 864 0 0 16 8 3
+// @hydro-local _x86_x87 d *semir.DecInsn decode.hydro 864 1 4 0 8 7
+// @hydro-local _x86_x87 pos u64 decode.hydro 865 1 0 0 8 6
+// @hydro-local _x86_x87 op u8 decode.hydro 867 0 0 24 1 2
+// @hydro-local _x86_x87 osz u64 decode.hydro 868 0 0 32 8 2
+// @hydro-local _x86_x87 seg u8 decode.hydro 869 0 0 40 1 2
+// @hydro-local _x86_x87 modrm u8 decode.hydro 870 0 0 48 1 2
+// @hydro-local _x86_x87 md u64 decode.hydro 871 0 0 56 8 2
+// @hydro-local _x86_x87 regf u64 decode.hydro 872 1 1 0 8 6
+// @hydro-local _x86_x87 ma X86Addr decode.hydro 873 0 0 72 32 2
+// @hydro-local _x86_x87 ok bool decode.hydro 874 1 3 0 1 6
+// @hydro-local _x86_x87 np u64 decode.hydro 874 0 0 64 8 2
+// @hydro-local _x86_x87 h u32 decode.hydro 893 1 0 0 4 6
+// @hydro-local _x86_x87 rw_mode u32 decode.hydro 894 1 3 0 4 6
+// @hydro-local _x86_x87 w u8 decode.hydro 895 1 2 0 1 6
+// @loc decode.hydro:864
 align 4
-decode_x64:
+_x86_x87:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l0: u64, l2: u64, l5: u64, l6: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l15: u64, l16: u64, l17: u64, l19: u64, l20: u64, l21: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l31: u64, l32: u64, l33: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l62: u64, l63: u64, l64: u64, l65: u64, l66: u64, l67: u64, l68: u64, l69: u64, l70: u64, l71: u64, l72: u64, l73: u64, l74: u64, l75: u64, l77: u64, l78: u64, l79: u64, l80: u64, l81: u64, l82: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l94: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l114: u64, l115: u64, l116: u64, l117: u64, l119: u64, l120: u64, l122: u64, l123: u64, l124: u64, l125: u64, l126: u64, l128: u64, l129: u64, l130: u64, l131: u64, l132: u64, l133: u64, l135: u64, l136: u64, l137: u64, l138: u64, l139: u64), outargs 48, align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+			mov @t1, [rsp + 48]
+		elseif_arch x86_64
+			mov @t0, r8
+			mov @t1, r9
+		elseif_arch aarch64
+			mov @t0, x4
+			mov @t1, x5
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l0: u64, l4: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l15: u64, l13: u8[32]), outargs 48, align 16
+			mem64[stack + frame.l4] = t0
+			t0 := t1
+			r_s4 := t0
 			mem64[stack + frame.l0] = a0
-			r_s3 := a1
-			mem64[stack + frame.l2] = a2
-			r_s0 := a3
-			// @loc decode.hydro:579
-			a0 := r_s0
-			a1 = mem64[stack + frame.l2]
-			a2 = 1
-			invoke _zero_dec
-			// @loc decode.hydro:580
-			if r_s3 == 0 then
-				r0 = 0
-				goto .L80
-			end
-			// @loc decode.hydro:581
-			r_s2 = 0
-			// @loc decode.hydro:582
-			t0 = 0
-			mem64[stack + frame.l5] = t0
-			// @loc decode.hydro:583
-			t0 = 0
-			mem64[stack + frame.l6] = t0
-			// @loc decode.hydro:584
-			t0 = 0
-			mem64[stack + frame.l7] = t0
-			// @loc decode.hydro:585
-			t0 = 0
-			mem64[stack + frame.l8] = t0
-			// @loc decode.hydro:586
-			t0 = 0
-			mem64[stack + frame.l9] = t0
-			// @loc decode.hydro:587
-			t0 = 0
-			mem64[stack + frame.l10] = t0
-			// @loc decode.hydro:588
-			t0 = 0
-			mem64[stack + frame.l11] = t0
-			// @loc decode.hydro:589
-			t0 = 0
-			mem64[stack + frame.l12] = t0
-			// @loc decode.hydro:592
-			.L81:
-			if r_s2 >=u r_s3 then
-				goto .L82
-			end
-			if r_s2 >=u 8 then
-				goto .L82
-			end
-			// @loc decode.hydro:593
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
-			r_s1 := t0
-			// @loc decode.hydro:594
-			if r_s1 <u 64 then
-				goto .L83
-			end
-			if r_s1 >u 79 then
-				goto .L83
-			end
-			// @loc decode.hydro:595
+			r_s2 := a1
+			r_s1 := a2
+			r_s3 := a3
+			// @loc decode.hydro:865
 			t0 := r_s1
-			t0 >>= 3
-			t0 &= 1
-			t0 = zext8(t0)
-			mem64[stack + frame.l5] = t0
-			// @loc decode.hydro:596
+			t0 &= 255
+			r_s0 := t0
+			// @loc decode.hydro:866
+			if r_s0 >=u r_s2 then
+				t0 = 0
+				mem64[stack + frame.e0] = t0
+				t0 := r_s0
+				r1 := t0
+				r0 = mem64[stack + frame.e0]
+				goto .L96
+			end
+			// @loc decode.hydro:867
 			t0 := r_s1
-			t0 >>= 2
-			t0 &= 1
-			t0 = zext8(t0)
-			mem64[stack + frame.l6] = t0
-			// @loc decode.hydro:597
-			t0 := r_s1
-			t0 >>= 1
-			t0 &= 1
+			t0 >>= 8
+			t0 &= 255
 			t0 = zext8(t0)
 			mem64[stack + frame.l7] = t0
-			// @loc decode.hydro:598
-			t0 := r_s1
-			t0 &= 1
-			t0 = zext8(t0)
+			// @loc decode.hydro:868
+			t0 := r_s3
+			t0 >>= 24
+			t0 &= 255
 			mem64[stack + frame.l8] = t0
-			// @loc decode.hydro:599
-			t0 = 1
-			mem64[stack + frame.l9] = t0
-			// @loc decode.hydro:600
-			t0 := r_s2
-			t0 += 1
-			r_s2 := t0
-			goto .L84
-			.L83:
-			// @loc decode.hydro:601
-			if r_s1 == 102 then
-				// @loc decode.hydro:602
-				t0 = 1
-				mem64[stack + frame.l10] = t0
-				// @loc decode.hydro:603
-				t0 := r_s2
-				t0 += 1
-				r_s2 := t0
-			else
-				// @loc decode.hydro:604
-				if r_s1 == 242 then
-					// @loc decode.hydro:605
-					t0 = 1
-					mem64[stack + frame.l11] = t0
-					// @loc decode.hydro:606
-					t0 := r_s2
-					t0 += 1
-					r_s2 := t0
-				else
-					// @loc decode.hydro:607
-					if r_s1 == 243 then
-						// @loc decode.hydro:608
-						t0 = 1
-						mem64[stack + frame.l12] = t0
-						// @loc decode.hydro:609
-						t0 := r_s2
-						t0 += 1
-						r_s2 := t0
-					else
-						// @loc decode.hydro:610
-						if r_s1 == 38 then
-							goto .L86
-						end
-						if r_s1 == 46 then
-							goto .L86
-						end
-						if r_s1 == 54 then
-							goto .L86
-						end
-						if r_s1 == 62 then
-							goto .L86
-						end
-						if r_s1 == 100 then
-							goto .L86
-						end
-						if r_s1 == 101 then
-							goto .L86
-						end
-						if r_s1 == 103 then
-							goto .L86
-						end
-						if r_s1 ~= 240 then
-							goto .L85
-						end
-						.L86:
-						// @loc decode.hydro:611
-						t0 := r_s2
-						t0 += 1
-						r_s2 := t0
-						goto .L87
-						.L85:
-						// @loc decode.hydro:613
-						goto .L82
-						.L87:
-					end
-				end
-			end
-			.L84:
-			goto .L81
-			.L82:
-			// @loc decode.hydro:616
-			if r_s2 >=u r_s3 then
-				// @loc decode.hydro:617
-				t0 := r_s3
-				t0 = zext8(t0)
-				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:618
-				r0 = 1
-				goto .L80
-			end
-			// @loc decode.hydro:621
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
-			r_s1 := t0
-			// @loc decode.hydro:622
-			t0:32 := r_s1:32
-			mem32[r_s0 + 56] = t0
-			// @loc decode.hydro:623
-			t0 := r_s2
-			t0 += 1
-			r_s2 := t0
-			// @loc decode.hydro:624
-			t0 = mem64[stack + frame.l5]
-			if t0 ~= 0 then
-				t0 = 8
-				mem8[r_s0 + 45] = t0
-			else
-				t0 = mem64[stack + frame.l10]
-				if t0 ~= 0 then
-					t0 = 2
-					mem8[r_s0 + 45] = t0
-				else
-					t0 = 4
-					mem8[r_s0 + 45] = t0
-				end
-			end
-			// @loc decode.hydro:627
-			if r_s1 == 197 then
-				goto .L89
-			end
-			if r_s1 ~= 196 then
-				goto .L88
-			end
-			.L89:
-			// @loc decode.hydro:628
-			t0 = 1
-			mem64[stack + frame.l15] = t0
-			// @loc decode.hydro:629
-			t0 = 0
-			mem64[stack + frame.l16] = t0
-			// @loc decode.hydro:630
-			t0 = 0
-			mem64[stack + frame.l17] = t0
-			// @loc decode.hydro:631
-			r_s4 = 0
-			// @loc decode.hydro:632
-			if r_s1 == 197 then
-				// @loc decode.hydro:633
-				t0 := r_s2
-				t0 += 2
-				if t0 >u r_s3 then
-					t0 := r_s3
-					t0 = zext8(t0)
-					mem8[r_s0 + 40] = t0
-					r0 = 1
-					goto .L80
-				end
-				// @loc decode.hydro:634
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
-				mem64[stack + frame.l19] = t0
-				// @loc decode.hydro:635
-				t0 := r_s2
-				t0 += 1
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + t0]
-				r_s4 := t0
-				// @loc decode.hydro:636
-				t0 := r_s2
-				t0 += 2
-				r_s2 := t0
-				// @loc decode.hydro:637
-				t0 = mem64[stack + frame.l19]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 7
-				t0 &= 1
-				t0 = zext8(t0)
-				mem64[stack + frame.l6] = t0
-				// @loc decode.hydro:638
-				t0 = 0
-				mem64[stack + frame.l7] = t0
-				// @loc decode.hydro:639
-				t0 = 0
-				mem64[stack + frame.l8] = t0
-				// @loc decode.hydro:640
-				t0 = mem64[stack + frame.l19]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 3
-				t0 &= 15
-				t0 = zext8(t0)
-				mem64[stack + frame.l17] = t0
-				// @loc decode.hydro:641
-				t0 = mem64[stack + frame.l19]
-				t0 &= 3
-				t0 = zext8(t0)
-				mem64[stack + frame.l16] = t0
-			else
-				// @loc decode.hydro:643
-				t0 := r_s2
-				t0 += 3
-				if t0 >u r_s3 then
-					t0 := r_s3
-					t0 = zext8(t0)
-					mem8[r_s0 + 40] = t0
-					r0 = 1
-					goto .L80
-				end
-				// @loc decode.hydro:644
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
-				mem64[stack + frame.l20] = t0
-				// @loc decode.hydro:645
-				t0 := r_s2
-				t0 += 1
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + t0]
-				mem64[stack + frame.l21] = t0
-				// @loc decode.hydro:646
-				t0 := r_s2
-				t0 += 2
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + t0]
-				r_s4 := t0
-				// @loc decode.hydro:647
-				t0 := r_s2
-				t0 += 3
-				r_s2 := t0
-				// @loc decode.hydro:648
-				t0 = mem64[stack + frame.l20]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 7
-				t0 &= 1
-				t0 = zext8(t0)
-				mem64[stack + frame.l6] = t0
-				// @loc decode.hydro:649
-				t0 = mem64[stack + frame.l20]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 6
-				t0 &= 1
-				t0 = zext8(t0)
-				mem64[stack + frame.l7] = t0
-				// @loc decode.hydro:650
-				t0 = mem64[stack + frame.l20]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 5
-				t0 &= 1
-				t0 = zext8(t0)
-				mem64[stack + frame.l8] = t0
-				// @loc decode.hydro:651
-				t0 = mem64[stack + frame.l20]
-				t0 &= 31
-				t0 = zext8(t0)
-				mem64[stack + frame.l15] = t0
-				// @loc decode.hydro:652
-				t0 = mem64[stack + frame.l21]
-				t0 >>= 7
-				t0 &= 1
-				t0 = zext8(t0)
-				mem64[stack + frame.l5] = t0
-				// @loc decode.hydro:653
-				t0 = mem64[stack + frame.l21]
-				t0 ^= 255
-				t0 = zext8(t0)
-				t0 >>= 3
-				t0 &= 15
-				t0 = zext8(t0)
-				mem64[stack + frame.l17] = t0
-				// @loc decode.hydro:654
-				t0 = mem64[stack + frame.l21]
-				t0 &= 3
-				t0 = zext8(t0)
-				mem64[stack + frame.l16] = t0
-			end
-			// @loc decode.hydro:656
-			t0 = mem64[stack + frame.l15]
-			if t0 ~= 1 then
-				goto .L90
-			end
-			if r_s4 ~= 119 then
-				goto .L90
-			end
-			// @loc decode.hydro:658
-			t0 := r_s2
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:659
-			t0 = 0
-			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:660
-			r0 = 1
-			goto .L80
-			.L90:
-			// @loc decode.hydro:662
-			if r_s2 >=u r_s3 then
-				t0 := r_s3
-				t0 = zext8(t0)
-				mem8[r_s0 + 40] = t0
-				r0 = 1
-				goto .L80
-			end
-			// @loc decode.hydro:663
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
-			t0 >>= 3
+			// @loc decode.hydro:869
+			t0 := r_s3
+			t0 >>= 32
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
-			t0 <<= 3
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			t0 = sext16(t0)
-			mem64[stack + frame.l22] = t0
-			// @loc decode.hydro:664
+			mem64[stack + frame.l9] = t0
+			// @loc decode.hydro:870
 			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			t0 = mem8[t1 + r_s0]
+			mem64[stack + frame.l10] = t0
+			// @loc decode.hydro:871
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l23] = t0
-			// @loc decode.hydro:665
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
+			mem64[stack + frame.l11] = t0
+			// @loc decode.hydro:872
+			t0 = mem64[stack + frame.l10]
+			t0 >>= 3
+			t0 &= 7
+			t0 = zext8(t0)
+			r_s1 := t0
+			// @loc decode.hydro:873
+			// @loc decode.hydro:874
+			a0 = mem64[stack + frame.l0]
+			a1 := r_s0
+			a2 := r_s2
+			a3 := r_s3
+			t0 = mem64[stack + frame.l9]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			addr_stack @t0, frame.l13
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			r_s3 := r0
+			mem64[stack + frame.l15] = r1
+			// @loc decode.hydro:875
+			if r_s3 ~= 0 then
+				goto .L97
+			end
+			// @loc decode.hydro:876
 			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
+			mem8[r_s4 + 40] = t0
+			// @loc decode.hydro:877
+			t0 = 47
+			mem8[r_s4 + 47] = t0
+			// @loc decode.hydro:878
+			t0 = 0
+			mem8[r_s4 + 42] = t0
+			// @loc decode.hydro:879
+			t0 = 0
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			r1 := t0
+			r0 = mem64[stack + frame.e0]
+			goto .L96
+			.L97:
+			// @loc decode.hydro:881
+			t0 = mem64[stack + frame.l15]
+			mem8[r_s4 + 40] = t0
+			// @loc decode.hydro:882
+			a0 := r_s4
+			addr_stack @t0, frame.l13
+			a1 := t0
+			a2 = mem64[stack + frame.l4]
+			a3 = mem64[stack + frame.l15]
+			invoke _x86_apply_mem
+			// @loc decode.hydro:883
+			movi @t0, 18446744073709551615
+			mem16[r_s4 + 52] = t0
+			// @loc decode.hydro:884
+			movi @t0, 18446744073709551615
+			mem16[r_s4 + 48] = t0
+			// @loc decode.hydro:885
+			addr_stack @t0, frame.l13
+			t0 = mem32[t0]
+			if t0 ~= 0 then
+				// @loc decode.hydro:886
+				addr_stack @t0, frame.l13
+				t0 = smem16[t0 + 6]
+				mem16[r_s4 + 50] = t0
+			else
+				// @loc decode.hydro:888
+				movi @t0, 18446744073709551615
+				mem16[r_s4 + 50] = t0
+				// @loc decode.hydro:889
+				movi @t0, 18446744073709551615
+				mem16[r_s4 + 54] = t0
+			end
+			// @loc decode.hydro:891
+			t0 = 0
+			mem8[r_s4 + 42] = t0
+			// @loc decode.hydro:892
+			t0 = 48
+			mem8[r_s4 + 47] = t0
+			// @loc decode.hydro:893
+			r_s0 = 0
+			// @loc decode.hydro:894
+			r_s3 = 0
+			// @loc decode.hydro:895
+			t0 = mem8[r_s4 + 45]
+			r_s2 := t0
+			// @loc decode.hydro:896
+			t0 = mem64[stack + frame.l11]
+			if t0 <u 3 then
+				// @loc decode.hydro:897
+				t0 = mem64[stack + frame.l7]
+				if t0 == 216 then
+					// @loc decode.hydro:898
+					r_s2 = 4
+					// @loc decode.hydro:899
+					r_s3 = 1
+					// @loc decode.hydro:900
+					if r_s1 == 0 then
+						r_s0 = 6
+					else
+						// @loc decode.hydro:901
+						if r_s1 == 1 then
+							r_s0 = 7
+						else
+							// @loc decode.hydro:902
+							if r_s1 == 2 then
+								r_s0 = 8
+							else
+								// @loc decode.hydro:903
+								if r_s1 == 3 then
+									r_s0 = 9
+								else
+									// @loc decode.hydro:904
+									if r_s1 == 4 then
+										r_s0 = 10
+									else
+										// @loc decode.hydro:905
+										if r_s1 == 5 then
+											r_s0 = 11
+										else
+											// @loc decode.hydro:906
+											if r_s1 == 6 then
+												r_s0 = 12
+											else
+												// @loc decode.hydro:907
+												r_s0 = 13
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				else
+					// @loc decode.hydro:909
+					t0 = mem64[stack + frame.l7]
+					if t0 == 217 then
+						// @loc decode.hydro:910
+						if r_s1 == 0 then
+							r_s0 = 3
+							r_s2 = 4
+							r_s3 = 1
+						else
+							// @loc decode.hydro:911
+							if r_s1 == 2 then
+								r_s0 = 4
+								r_s2 = 4
+								r_s3 = 2
+							else
+								// @loc decode.hydro:912
+								if r_s1 == 3 then
+									r_s0 = 5
+									r_s2 = 4
+									r_s3 = 2
+								else
+									// @loc decode.hydro:913
+									if r_s1 == 4 then
+										// @loc decode.hydro:914
+										r_s0 = 23
+										// @loc decode.hydro:915
+										t0 = mem64[stack + frame.l8]
+										if t0 == 2 then
+											r_s2 = 14
+										else
+											r_s2 = 28
+										end
+										// @loc decode.hydro:916
+										r_s3 = 1
+									else
+										// @loc decode.hydro:917
+										if r_s1 == 5 then
+											r_s0 = 20
+											r_s2 = 2
+											r_s3 = 1
+										else
+											// @loc decode.hydro:918
+											if r_s1 == 6 then
+												// @loc decode.hydro:919
+												r_s0 = 24
+												// @loc decode.hydro:920
+												t0 = mem64[stack + frame.l8]
+												if t0 == 2 then
+													r_s2 = 14
+												else
+													r_s2 = 28
+												end
+												// @loc decode.hydro:921
+												r_s3 = 2
+											else
+												// @loc decode.hydro:922
+												if r_s1 == 7 then
+													r_s0 = 21
+													r_s2 = 2
+													r_s3 = 2
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					else
+						// @loc decode.hydro:924
+						t0 = mem64[stack + frame.l7]
+						if t0 == 218 then
+							// @loc decode.hydro:925
+							r_s2 = 4
+							// @loc decode.hydro:926
+							r_s3 = 1
+							// @loc decode.hydro:927
+							if r_s1 == 0 then
+								r_s0 = 42
+							else
+								// @loc decode.hydro:928
+								if r_s1 == 1 then
+									r_s0 = 43
+								else
+									// @loc decode.hydro:929
+									if r_s1 == 2 then
+										r_s0 = 44
+									else
+										// @loc decode.hydro:930
+										if r_s1 == 3 then
+											r_s0 = 45
+										else
+											// @loc decode.hydro:931
+											if r_s1 == 4 then
+												r_s0 = 46
+											else
+												// @loc decode.hydro:932
+												if r_s1 == 5 then
+													r_s0 = 47
+												else
+													// @loc decode.hydro:933
+													if r_s1 == 6 then
+														r_s0 = 48
+													else
+														// @loc decode.hydro:934
+														r_s0 = 49
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						else
+							// @loc decode.hydro:936
+							t0 = mem64[stack + frame.l7]
+							if t0 == 219 then
+								// @loc decode.hydro:937
+								if r_s1 == 0 then
+									r_s0 = 14
+									r_s2 = 4
+									r_s3 = 1
+								else
+									// @loc decode.hydro:938
+									if r_s1 == 1 then
+										r_s0 = 17
+										r_s2 = 4
+										r_s3 = 2
+									else
+										// @loc decode.hydro:939
+										if r_s1 == 2 then
+											r_s0 = 15
+											r_s2 = 4
+											r_s3 = 2
+										else
+											// @loc decode.hydro:940
+											if r_s1 == 3 then
+												r_s0 = 16
+												r_s2 = 4
+												r_s3 = 2
+											else
+												// @loc decode.hydro:941
+												if r_s1 == 5 then
+													r_s0 = 3
+													r_s2 = 10
+													r_s3 = 1
+												else
+													// @loc decode.hydro:942
+													if r_s1 == 7 then
+														r_s0 = 5
+														r_s2 = 10
+														r_s3 = 2
+													end
+												end
+											end
+										end
+									end
+								end
+							else
+								// @loc decode.hydro:944
+								t0 = mem64[stack + frame.l7]
+								if t0 == 220 then
+									// @loc decode.hydro:945
+									r_s2 = 8
+									// @loc decode.hydro:946
+									r_s3 = 1
+									// @loc decode.hydro:947
+									if r_s1 == 0 then
+										r_s0 = 6
+									else
+										// @loc decode.hydro:948
+										if r_s1 == 1 then
+											r_s0 = 7
+										else
+											// @loc decode.hydro:949
+											if r_s1 == 2 then
+												r_s0 = 8
+											else
+												// @loc decode.hydro:950
+												if r_s1 == 3 then
+													r_s0 = 9
+												else
+													// @loc decode.hydro:951
+													if r_s1 == 4 then
+														r_s0 = 10
+													else
+														// @loc decode.hydro:952
+														if r_s1 == 5 then
+															r_s0 = 11
+														else
+															// @loc decode.hydro:953
+															if r_s1 == 6 then
+																r_s0 = 12
+															else
+																// @loc decode.hydro:954
+																r_s0 = 13
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								else
+									// @loc decode.hydro:956
+									t0 = mem64[stack + frame.l7]
+									if t0 == 221 then
+										// @loc decode.hydro:957
+										if r_s1 == 0 then
+											r_s0 = 3
+											r_s2 = 8
+											r_s3 = 1
+										else
+											// @loc decode.hydro:958
+											if r_s1 == 1 then
+												r_s0 = 17
+												r_s2 = 8
+												r_s3 = 2
+											else
+												// @loc decode.hydro:959
+												if r_s1 == 2 then
+													r_s0 = 4
+													r_s2 = 8
+													r_s3 = 2
+												else
+													// @loc decode.hydro:960
+													if r_s1 == 3 then
+														r_s0 = 5
+														r_s2 = 8
+														r_s3 = 2
+													else
+														// @loc decode.hydro:961
+														if r_s1 == 4 then
+															// @loc decode.hydro:962
+															r_s0 = 25
+															// @loc decode.hydro:963
+															t0 = mem64[stack + frame.l8]
+															if t0 == 2 then
+																r_s2 = 94
+															else
+																r_s2 = 108
+															end
+															// @loc decode.hydro:964
+															r_s3 = 1
+														else
+															// @loc decode.hydro:965
+															if r_s1 == 6 then
+																// @loc decode.hydro:966
+																r_s0 = 26
+																// @loc decode.hydro:967
+																t0 = mem64[stack + frame.l8]
+																if t0 == 2 then
+																	r_s2 = 94
+																else
+																	r_s2 = 108
+																end
+																// @loc decode.hydro:968
+																r_s3 = 2
+															else
+																// @loc decode.hydro:969
+																if r_s1 == 7 then
+																	r_s0 = 22
+																	r_s2 = 2
+																	r_s3 = 2
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									else
+										// @loc decode.hydro:971
+										t0 = mem64[stack + frame.l7]
+										if t0 == 222 then
+											// @loc decode.hydro:972
+											r_s2 = 2
+											// @loc decode.hydro:973
+											r_s3 = 1
+											// @loc decode.hydro:974
+											if r_s1 == 0 then
+												r_s0 = 42
+											else
+												// @loc decode.hydro:975
+												if r_s1 == 1 then
+													r_s0 = 43
+												else
+													// @loc decode.hydro:976
+													if r_s1 == 2 then
+														r_s0 = 44
+													else
+														// @loc decode.hydro:977
+														if r_s1 == 3 then
+															r_s0 = 45
+														else
+															// @loc decode.hydro:978
+															if r_s1 == 4 then
+																r_s0 = 46
+															else
+																// @loc decode.hydro:979
+																if r_s1 == 5 then
+																	r_s0 = 47
+																else
+																	// @loc decode.hydro:980
+																	if r_s1 == 6 then
+																		r_s0 = 48
+																	else
+																		// @loc decode.hydro:981
+																		r_s0 = 49
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										else
+											// @loc decode.hydro:985
+											if r_s1 == 0 then
+												r_s0 = 14
+												r_s2 = 2
+												r_s3 = 1
+											else
+												// @loc decode.hydro:986
+												if r_s1 == 1 then
+													r_s0 = 17
+													r_s2 = 2
+													r_s3 = 2
+												else
+													// @loc decode.hydro:987
+													if r_s1 == 2 then
+														r_s0 = 15
+														r_s2 = 2
+														r_s3 = 2
+													else
+														// @loc decode.hydro:988
+														if r_s1 == 3 then
+															r_s0 = 16
+															r_s2 = 2
+															r_s3 = 2
+														else
+															// @loc decode.hydro:989
+															if r_s1 == 4 then
+																r_s0 = 18
+																r_s2 = 10
+																r_s3 = 1
+															else
+																// @loc decode.hydro:990
+																if r_s1 == 5 then
+																	r_s0 = 14
+																	r_s2 = 8
+																	r_s3 = 1
+																else
+																	// @loc decode.hydro:991
+																	if r_s1 == 6 then
+																		r_s0 = 19
+																		r_s2 = 10
+																		r_s3 = 2
+																	else
+																		// @loc decode.hydro:992
+																		r_s0 = 16
+																		r_s2 = 8
+																		r_s3 = 2
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+				// @loc decode.hydro:995
+				if r_s3 == 1 then
+					// @loc decode.hydro:996
+					t0 = 30
+					mem8[r_s4 + 47] = t0
+					// @loc decode.hydro:997
+					t0 = mem8[r_s4 + 43]
+					t0 |= 1
+					t0 = zext8(t0)
+					mem8[r_s4 + 43] = t0
+				else
+					// @loc decode.hydro:998
+					if r_s3 == 2 then
+						// @loc decode.hydro:1001
+						t0 = 48
+						mem8[r_s4 + 47] = t0
+						// @loc decode.hydro:1002
+						t0 = mem8[r_s4 + 43]
+						t1 = 2
+						t0 |= t1
+						mem8[r_s4 + 43] = t0
+					end
+				end
+				// @loc decode.hydro:1004
+				if r_s0 ~= 0 then
+					t0 := r_s2
+					mem8[r_s4 + 45] = t0
+				end
+			else
+				// @loc decode.hydro:1007
+				t0 = mem64[stack + frame.l7]
+				if t0 == 217 then
+					// @loc decode.hydro:1008
+					if r_s1 == 0 then
+						r_s0 = 3
+					else
+						// @loc decode.hydro:1009
+						if r_s1 == 1 then
+							r_s0 = 29
+						else
+							// @loc decode.hydro:1010
+							t0 = mem64[stack + frame.l10]
+							if t0 == 208 then
+								r_s0 = 30
+							end
+						end
+					end
+				else
+					// @loc decode.hydro:1012
+					t0 = mem64[stack + frame.l7]
+					if t0 == 218 then
+						// @loc decode.hydro:1013
+						t0 = mem64[stack + frame.l10]
+						if t0 == 233 then
+							r_s0 = 27
+						end
+					else
+						// @loc decode.hydro:1014
+						t0 = mem64[stack + frame.l7]
+						if t0 == 221 then
+							// @loc decode.hydro:1015
+							if r_s1 == 0 then
+								r_s0 = 39
+							else
+								// @loc decode.hydro:1016
+								if r_s1 == 2 then
+									r_s0 = 4
+								else
+									// @loc decode.hydro:1017
+									if r_s1 == 3 then
+										r_s0 = 5
+									end
+								end
+							end
+						else
+							// @loc decode.hydro:1019
+							t0 = mem64[stack + frame.l7]
+							if t0 == 222 then
+								// @loc decode.hydro:1020
+								t0 = mem64[stack + frame.l10]
+								if t0 == 217 then
+									r_s0 = 28
+								else
+									// @loc decode.hydro:1021
+									if r_s1 == 0 then
+										r_s0 = 32
+									else
+										// @loc decode.hydro:1022
+										if r_s1 == 1 then
+											r_s0 = 33
+										else
+											// @loc decode.hydro:1023
+											if r_s1 == 4 then
+												r_s0 = 35
+											else
+												// @loc decode.hydro:1024
+												if r_s1 == 5 then
+													r_s0 = 34
+												else
+													// @loc decode.hydro:1025
+													if r_s1 == 6 then
+														r_s0 = 37
+													else
+														// @loc decode.hydro:1026
+														if r_s1 == 7 then
+															r_s0 = 36
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							else
+								// @loc decode.hydro:1028
+								t0 = mem64[stack + frame.l7]
+								if t0 == 223 then
+									// @loc decode.hydro:1029
+									t0 = mem64[stack + frame.l10]
+									if t0 == 224 then
+										r_s0 = 31
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			// @loc decode.hydro:1032
+			t0 = mem32[r_s4 + 60]
+			movi @t1, 4294967040
+			t0:32 &= t1:32
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0:32 &= 255
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0:32 |= t1:32
+			mem32[r_s4 + 60] = t0
+			.L98:
+			// @loc decode.hydro:1033
+			t0 = 1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l15]
+			r1 := t0
+			r0 = mem64[stack + frame.e0]
+			.L96:
+		end
+		ret
+	end
+
+// @hydro-local _x86_branch_target d const*semir.DecInsn decode.hydro 1036 2 0 0 8 7
+// @hydro-local _x86_branch_target near_bytes u64 decode.hydro 1036 2 1 0 8 7
+// @hydro-local _x86_branch_target next u64 decode.hydro 1037 2 3 0 8 6
+// @loc decode.hydro:1036
+align 4
+_x86_branch_target:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
+		frame locals(e0: u64), align 16
+			// @loc decode.hydro:1037
+			t0 = mem64[r_s5]
+			mem64[stack + frame.e0] = t0
+			t0 = mem8[r_s5 + 40]
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 += t1
+			t1 = mem64[r_s5 + 16]
+			t0 += t1
+			r_s8 := t0
+			// @loc decode.hydro:1038
+			t0 = mem8[r_s5 + 41]
+			if t0 == 7 then
+				// @loc decode.hydro:1039
+				if r_s6 == 2 then
+					t0 := r_s8
+					t0 &= 65535
+					r0 := t0
+					goto .L99
+				end
+				// @loc decode.hydro:1040
+				t0 := r_s8
+				movi @t1, 4294967295
+				t0 &= t1
+				r0 := t0
+				goto .L99
+			end
+			// @loc decode.hydro:1042
+			r0 := r_s8
+			.L99:
+		end
+		ret
+	end
+
+// @hydro-local decode_x86 bytes const*u8 decode.hydro 1045 1 4 0 8 7
+// @hydro-local decode_x86 avail u64 decode.hydro 1045 1 3 0 8 7
+// @hydro-local decode_x86 va u64 decode.hydro 1045 0 0 40 8 3
+// @hydro-local decode_x86 mode u32 decode.hydro 1045 0 0 48 4 3
+// @hydro-local decode_x86 d *semir.DecInsn decode.hydro 1045 1 0 0 8 7
+// @hydro-local decode_x86 x86_arch u32 decode.hydro 1046 1 1 0 4 6
+// @hydro-local decode_x86 p u64 decode.hydro 1050 1 1 0 8 6
+// @hydro-local decode_x86 rex_w u64 decode.hydro 1051 0 0 56 8 2
+// @hydro-local decode_x86 rex_r u64 decode.hydro 1052 0 0 64 8 2
+// @hydro-local decode_x86 rex_x u64 decode.hydro 1053 0 0 72 8 2
+// @hydro-local decode_x86 rex_b u64 decode.hydro 1054 0 0 80 8 2
+// @hydro-local decode_x86 has_rex bool decode.hydro 1055 0 0 88 1 2
+// @hydro-local decode_x86 has_66 bool decode.hydro 1056 0 0 96 1 2
+// @hydro-local decode_x86 has_f2 bool decode.hydro 1057 0 0 104 1 2
+// @hydro-local decode_x86 has_f3 bool decode.hydro 1058 0 0 112 1 2
+// @hydro-local decode_x86 has_67 bool decode.hydro 1059 0 0 120 1 2
+// @hydro-local decode_x86 seg_ov u8 decode.hydro 1060 0 0 128 1 2
+// @hydro-local decode_x86 b u8 decode.hydro 1064 1 2 0 1 6
+// @hydro-local decode_x86 asize u64 decode.hydro 1103 0 0 136 8 2
+// @hydro-local decode_x86 osz u64 decode.hydro 1111 0 0 144 8 2
+// @hydro-local decode_x86 near_sz u64 decode.hydro 1118 0 0 152 8 2
+// @hydro-local decode_x86 op u8 decode.hydro 1124 1 2 0 1 6
+// @hydro-local decode_x86 xa u64 decode.hydro 1129 0 0 160 8 2
+// @hydro-local decode_x86 xpk u64 decode.hydro 1133 0 0 168 8 2
+// @hydro-local decode_x86 xok bool decode.hydro 1134 0 0 176 1 2
+// @hydro-local decode_x86 xnp u64 decode.hydro 1134 0 0 184 8 2
+// @hydro-local decode_x86 moffs_addr u64 decode.hydro 1150 0 0 192 8 2
+// @hydro-local decode_x86 ird i16 decode.hydro 1188 0 0 200 2 2
+// @hydro-local decode_x86 looks_vex bool decode.hydro 1202 0 0 208 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1212 0 0 1304 32 2
+// @hydro-local decode_x86 lok bool decode.hydro 1213 0 0 216 1 2
+// @hydro-local decode_x86 lnp u64 decode.hydro 1213 0 0 224 8 2
+// @hydro-local decode_x86 v_mmmmm u64 decode.hydro 1234 0 0 232 8 2
+// @hydro-local decode_x86 v_pp u64 decode.hydro 1235 0 0 240 8 2
+// @hydro-local decode_x86 v_vvvv i16 decode.hydro 1236 0 0 248 2 2
+// @hydro-local decode_x86 vop u8 decode.hydro 1237 0 0 256 1 2
+// @hydro-local decode_x86 b1 u8 decode.hydro 1240 0 0 264 1 2
+// @hydro-local decode_x86 b1 u8 decode.hydro 1250 0 0 272 1 2
+// @hydro-local decode_x86 b2 u8 decode.hydro 1251 0 0 280 1 2
+// @hydro-local decode_x86 vreg i16 decode.hydro 1270 0 0 288 2 2
+// @hydro-local decode_x86 vmd u8 decode.hydro 1271 0 0 296 1 2
+// @hydro-local decode_x86 vma X86Addr decode.hydro 1272 0 0 1336 32 2
+// @hydro-local decode_x86 vok bool decode.hydro 1273 0 0 304 1 2
+// @hydro-local decode_x86 vnp u64 decode.hydro 1273 0 0 312 8 2
+// @hydro-local decode_x86 vrm i16 decode.hydro 1274 0 0 320 2 2
+// @hydro-local decode_x86 need_imm8 bool decode.hydro 1277 0 0 328 1 2
+// @hydro-local decode_x86 vimm u64 decode.hydro 1278 0 0 336 8 2
+// @hydro-local decode_x86 xr i16 decode.hydro 1331 0 0 344 2 2
+// @hydro-local decode_x86 isz u64 decode.hydro 1448 0 0 352 8 2
+// @hydro-local decode_x86 isz u64 decode.hydro 1499 0 0 360 8 2
+// @hydro-local decode_x86 r i16 decode.hydro 1533 0 0 368 2 2
+// @hydro-local decode_x86 r i16 decode.hydro 1558 0 0 376 2 2
+// @hydro-local decode_x86 r i16 decode.hydro 1570 0 0 384 2 2
+// @hydro-local decode_x86 rel u64 decode.hydro 1592 0 0 392 8 2
+// @hydro-local decode_x86 rel u64 decode.hydro 1612 0 0 400 8 2
+// @hydro-local decode_x86 rel u64 decode.hydro 1624 0 0 408 8 2
+// @hydro-local decode_x86 op2 u8 decode.hydro 1636 0 0 416 1 2
+// @hydro-local decode_x86 r i16 decode.hydro 1666 0 0 424 2 2
+// @hydro-local decode_x86 rel u64 decode.hydro 1676 0 0 432 8 2
+// @hydro-local decode_x86 op3 u8 decode.hydro 1689 0 0 440 1 2
+// @hydro-local decode_x86 reg3 i16 decode.hydro 1692 0 0 448 2 2
+// @hydro-local decode_x86 md3 u8 decode.hydro 1693 0 0 456 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1694 0 0 1368 32 2
+// @hydro-local decode_x86 ok3 bool decode.hydro 1695 0 0 464 1 2
+// @hydro-local decode_x86 np3 u64 decode.hydro 1695 0 0 472 8 2
+// @hydro-local decode_x86 rm3 i16 decode.hydro 1696 0 0 480 2 2
+// @hydro-local decode_x86 imm3 u64 decode.hydro 1699 0 0 488 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1728 0 0 1400 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1729 0 0 496 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1729 0 0 504 8 2
+// @hydro-local decode_x86 md u8 decode.hydro 1737 0 0 512 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 1738 0 0 520 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1739 0 0 1432 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1740 0 0 528 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1740 0 0 536 8 2
+// @hydro-local decode_x86 r8 i16 decode.hydro 1748 0 0 544 2 2
+// @hydro-local decode_x86 reg i16 decode.hydro 1757 0 0 552 2 2
+// @hydro-local decode_x86 md u8 decode.hydro 1758 0 0 560 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1759 0 0 1464 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1760 0 0 568 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1760 0 0 576 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 1761 0 0 584 2 2
+// @hydro-local decode_x86 reg_raw u64 decode.hydro 1787 0 0 592 8 2
+// @hydro-local decode_x86 reg i16 decode.hydro 1788 0 0 600 2 2
+// @hydro-local decode_x86 md u8 decode.hydro 1789 0 0 608 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 1790 0 0 616 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1791 0 0 1496 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1792 0 0 624 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1792 0 0 632 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 1793 0 0 640 2 2
+// @hydro-local decode_x86 imm_bit u64 decode.hydro 1796 0 0 648 8 2
+// @hydro-local decode_x86 has_imm_bit bool decode.hydro 1797 0 0 656 1 2
+// @hydro-local decode_x86 sreg i16 decode.hydro 1847 0 0 664 2 2
+// @hydro-local decode_x86 smd u8 decode.hydro 1848 0 0 672 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1849 0 0 1528 32 2
+// @hydro-local decode_x86 sok bool decode.hydro 1850 0 0 680 1 2
+// @hydro-local decode_x86 snp u64 decode.hydro 1850 0 0 688 8 2
+// @hydro-local decode_x86 srm i16 decode.hydro 1851 0 0 696 2 2
+// @hydro-local decode_x86 simm u64 decode.hydro 1854 0 0 704 8 2
+// @hydro-local decode_x86 has_simm bool decode.hydro 1855 0 0 712 1 2
+// @hydro-local decode_x86 preg i16 decode.hydro 1891 0 0 720 2 2
+// @hydro-local decode_x86 pmd u8 decode.hydro 1892 0 0 728 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1893 0 0 1560 32 2
+// @hydro-local decode_x86 okp bool decode.hydro 1894 0 0 736 1 2
+// @hydro-local decode_x86 npp u64 decode.hydro 1894 0 0 744 8 2
+// @hydro-local decode_x86 prm i16 decode.hydro 1895 0 0 752 2 2
+// @hydro-local decode_x86 reg i16 decode.hydro 1922 0 0 760 2 2
+// @hydro-local decode_x86 md u8 decode.hydro 1923 0 0 768 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1924 0 0 1592 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1925 0 0 776 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1925 0 0 784 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 1926 0 0 792 2 2
+// @hydro-local decode_x86 reg i16 decode.hydro 1942 0 0 800 2 2
+// @hydro-local decode_x86 md u8 decode.hydro 1943 0 0 808 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1944 0 0 1624 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1945 0 0 816 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1945 0 0 824 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 1946 0 0 832 2 2
+// @hydro-local decode_x86 isz u64 decode.hydro 1949 0 0 840 8 2
+// @hydro-local decode_x86 imul_imm u64 decode.hydro 1952 0 0 848 8 2
+// @hydro-local decode_x86 reg_raw u64 decode.hydro 1971 0 0 856 8 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 1972 0 0 864 8 2
+// @hydro-local decode_x86 md u8 decode.hydro 1973 0 0 872 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 1974 0 0 1656 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 1975 0 0 880 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 1975 0 0 888 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 1976 0 0 896 2 2
+// @hydro-local decode_x86 reg i16 decode.hydro 1981 0 0 904 2 2
+// @hydro-local decode_x86 reg_raw u64 decode.hydro 2004 0 0 912 8 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2005 0 0 920 8 2
+// @hydro-local decode_x86 md u8 decode.hydro 2006 0 0 928 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2007 0 0 1688 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2008 0 0 936 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2008 0 0 944 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2009 0 0 952 2 2
+// @hydro-local decode_x86 reg i16 decode.hydro 2015 0 0 960 2 2
+// @hydro-local decode_x86 alu u8 decode.hydro 2064 0 0 968 1 2
+// @hydro-local decode_x86 reg i16 decode.hydro 2101 0 0 976 2 2
+// @hydro-local decode_x86 md u8 decode.hydro 2102 0 0 984 1 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2103 0 0 1720 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2104 0 0 992 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2104 0 0 1000 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2105 0 0 1008 2 2
+// @hydro-local decode_x86 is_load_dir bool decode.hydro 2110 0 0 1016 1 2
+// @hydro-local decode_x86 alu u8 decode.hydro 2166 0 0 1024 1 2
+// @hydro-local decode_x86 subop u8 decode.hydro 2203 0 0 1032 1 2
+// @hydro-local decode_x86 md u8 decode.hydro 2204 0 0 1040 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2205 0 0 1048 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2206 0 0 1752 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2207 0 0 1056 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2207 0 0 1064 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2208 0 0 1072 2 2
+// @hydro-local decode_x86 grp1_imm u64 decode.hydro 2215 0 0 1080 8 2
+// @hydro-local decode_x86 isz u64 decode.hydro 2221 0 0 1088 8 2
+// @hydro-local decode_x86 md u8 decode.hydro 2256 0 0 1096 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2257 0 0 1104 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2258 0 0 1784 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2259 0 0 1112 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2259 0 0 1120 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2260 0 0 1128 2 2
+// @hydro-local decode_x86 isz u64 decode.hydro 2263 0 0 1136 8 2
+// @hydro-local decode_x86 mov_imm u64 decode.hydro 2271 0 0 1144 8 2
+// @hydro-local decode_x86 subop u8 decode.hydro 2294 0 0 1152 1 2
+// @hydro-local decode_x86 md u8 decode.hydro 2295 0 0 1160 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2296 0 0 1168 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2297 0 0 1816 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2298 0 0 1176 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2298 0 0 1184 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2299 0 0 1192 2 2
+// @hydro-local decode_x86 subop u8 decode.hydro 2335 0 0 1200 1 2
+// @hydro-local decode_x86 md u8 decode.hydro 2336 0 0 1208 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2337 0 0 1216 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2338 0 0 1848 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2339 0 0 1224 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2339 0 0 1232 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2340 0 0 1240 2 2
+// @hydro-local decode_x86 isz u64 decode.hydro 2348 0 0 1248 8 2
+// @hydro-local decode_x86 test_imm u64 decode.hydro 2351 0 0 1256 8 2
+// @hydro-local decode_x86 subop u8 decode.hydro 2399 0 0 1264 1 2
+// @hydro-local decode_x86 md u8 decode.hydro 2400 0 0 1272 1 2
+// @hydro-local decode_x86 rm_raw u64 decode.hydro 2401 0 0 1280 8 2
+// @hydro-local decode_x86 ma X86Addr decode.hydro 2402 0 0 1880 32 2
+// @hydro-local decode_x86 ok bool decode.hydro 2403 0 0 1288 1 2
+// @hydro-local decode_x86 np u64 decode.hydro 2403 0 0 1296 8 2
+// @hydro-local decode_x86 rm i16 decode.hydro 2404 1 4 0 2 6
+// @loc decode.hydro:1045
+align 4
+decode_x86:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l2: u64, l3: u64, l7: u64, l8: u64, l9: u64, l10: u64, l11: u64, l12: u64, l13: u64, l14: u64, l15: u64, l16: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l28: u64, l30: u64, l31: u64, l32: u64, l33: u64, l34: u64, l35: u64, l36: u64, l37: u64, l38: u64, l39: u64, l40: u64, l42: u64, l43: u64, l44: u64, l45: u64, l46: u64, l47: u64, l48: u64, l49: u64, l50: u64, l51: u64, l52: u64, l53: u64, l54: u64, l55: u64, l56: u64, l57: u64, l58: u64, l59: u64, l60: u64, l61: u64, l63: u64, l64: u64, l65: u64, l66: u64, l68: u64, l69: u64, l70: u64, l71: u64, l73: u64, l74: u64, l75: u64, l76: u64, l77: u64, l79: u64, l80: u64, l81: u64, l82: u64, l83: u64, l84: u64, l85: u64, l87: u64, l88: u64, l89: u64, l90: u64, l91: u64, l92: u64, l93: u64, l95: u64, l96: u64, l97: u64, l98: u64, l99: u64, l100: u64, l101: u64, l103: u64, l104: u64, l105: u64, l106: u64, l107: u64, l109: u64, l110: u64, l111: u64, l112: u64, l113: u64, l115: u64, l116: u64, l117: u64, l118: u64, l119: u64, l120: u64, l121: u64, l122: u64, l124: u64, l125: u64, l126: u64, l127: u64, l128: u64, l129: u64, l130: u64, l132: u64, l133: u64, l134: u64, l135: u64, l136: u64, l137: u64, l138: u64, l140: u64, l141: u64, l142: u64, l143: u64, l144: u64, l145: u64, l146: u64, l147: u64, l149: u64, l150: u64, l151: u64, l152: u64, l153: u64, l154: u64, l155: u64, l157: u64, l158: u64, l159: u64, l160: u64, l161: u64, l162: u64, l163: u64, l164: u64, l166: u64, l167: u64, l168: u64, l169: u64, l170: u64, l171: u64, l173: u64, l174: u64, l175: u64, l176: u64, l177: u64, l178: u64, l179: u64, l180: u64, l182: u64, l183: u64, l29: u8[32], l41: u8[32], l62: u8[32], l67: u8[32], l72: u8[32], l78: u8[32], l86: u8[32], l94: u8[32], l102: u8[32], l108: u8[32], l114: u8[32], l123: u8[32], l131: u8[32], l139: u8[32], l148: u8[32], l156: u8[32], l165: u8[32], l172: u8[32], l181: u8[32], xargs: u64[2]), outargs 48, align 16
+			r_s0 := t0
+			r_s4 := a0
+			r_s3 := a1
+			mem64[stack + frame.l2] = a2
+			t0:32 := a3:32
+			mem64[stack + frame.l3] = t0
+			// @loc decode.hydro:1046
+			r_s1 = 1
+			// @loc decode.hydro:1047
+			t0 = mem64[stack + frame.l3]
+			if t0 == 32 then
+				r_s1 = 7
+			end
+			// @loc decode.hydro:1048
+			a0 := r_s0
+			a1 = mem64[stack + frame.l2]
+			a2 := r_s1
+			invoke _zero_dec
+			// @loc decode.hydro:1049
+			if r_s3 == 0 then
+				r0 = 0
+				goto .L100
+			end
+			// @loc decode.hydro:1050
+			r_s1 = 0
+			// @loc decode.hydro:1051
+			t0 = 0
+			mem64[stack + frame.l7] = t0
+			// @loc decode.hydro:1052
+			t0 = 0
+			mem64[stack + frame.l8] = t0
+			// @loc decode.hydro:1053
+			t0 = 0
+			mem64[stack + frame.l9] = t0
+			// @loc decode.hydro:1054
+			t0 = 0
+			mem64[stack + frame.l10] = t0
+			// @loc decode.hydro:1055
+			t0 = 0
+			mem64[stack + frame.l11] = t0
+			// @loc decode.hydro:1056
+			t0 = 0
+			mem64[stack + frame.l12] = t0
+			// @loc decode.hydro:1057
+			t0 = 0
+			mem64[stack + frame.l13] = t0
+			// @loc decode.hydro:1058
+			t0 = 0
+			mem64[stack + frame.l14] = t0
+			// @loc decode.hydro:1059
+			t0 = 0
+			mem64[stack + frame.l15] = t0
+			// @loc decode.hydro:1060
+			t0 = 0
+			mem64[stack + frame.l16] = t0
+			// @loc decode.hydro:1063
+			.L101:
+			if r_s1 >=u r_s3 then
+				goto .L102
+			end
+			if r_s1 >=u 15 then
+				goto .L102
+			end
+			// @loc decode.hydro:1064
+			t0 = mem8[r_s4 + r_s1]
+			r_s2 := t0
+			// @loc decode.hydro:1065
+			t0 = mem64[stack + frame.l3]
+			if t0 ~= 64 then
+				goto .L103
+			end
+			if r_s2 <u 64 then
+				goto .L103
+			end
+			if r_s2 >u 79 then
+				goto .L103
+			end
+			// @loc decode.hydro:1066
+			t0 := r_s2
+			t0 >>= 3
+			t0 &= 1
+			t0 = zext8(t0)
+			mem64[stack + frame.l7] = t0
+			// @loc decode.hydro:1067
+			t0 := r_s2
+			t0 >>= 2
+			t0 &= 1
+			t0 = zext8(t0)
+			mem64[stack + frame.l8] = t0
+			// @loc decode.hydro:1068
+			t0 := r_s2
+			t0 >>= 1
+			t0 &= 1
+			t0 = zext8(t0)
+			mem64[stack + frame.l9] = t0
+			// @loc decode.hydro:1069
+			t0 := r_s2
+			t0 &= 1
+			t0 = zext8(t0)
+			mem64[stack + frame.l10] = t0
+			// @loc decode.hydro:1070
+			t0 = 1
+			mem64[stack + frame.l11] = t0
+			// @loc decode.hydro:1071
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			goto .L104
+			.L103:
+			// @loc decode.hydro:1072
+			if r_s2 == 102 then
+				// @loc decode.hydro:1073
+				t0 = 1
+				mem64[stack + frame.l12] = t0
+				// @loc decode.hydro:1074
+				t0 := r_s1
+				t0 += 1
+				r_s1 := t0
+			else
+				// @loc decode.hydro:1075
+				if r_s2 == 242 then
+					// @loc decode.hydro:1076
+					t0 = 1
+					mem64[stack + frame.l13] = t0
+					// @loc decode.hydro:1077
+					t0 := r_s1
+					t0 += 1
+					r_s1 := t0
+				else
+					// @loc decode.hydro:1078
+					if r_s2 == 243 then
+						// @loc decode.hydro:1079
+						t0 = 1
+						mem64[stack + frame.l14] = t0
+						// @loc decode.hydro:1080
+						t0 := r_s1
+						t0 += 1
+						r_s1 := t0
+					else
+						// @loc decode.hydro:1081
+						if r_s2 == 103 then
+							// @loc decode.hydro:1082
+							t0 = 1
+							mem64[stack + frame.l15] = t0
+							// @loc decode.hydro:1083
+							t0 := r_s1
+							t0 += 1
+							r_s1 := t0
+						else
+							// @loc decode.hydro:1084
+							if r_s2 == 38 then
+								t0 = 1
+								mem64[stack + frame.l16] = t0
+								t0 := r_s1
+								t0 += 1
+								r_s1 := t0
+							else
+								// @loc decode.hydro:1085
+								if r_s2 == 46 then
+									t0 = 2
+									mem64[stack + frame.l16] = t0
+									t0 := r_s1
+									t0 += 1
+									r_s1 := t0
+								else
+									// @loc decode.hydro:1086
+									if r_s2 == 54 then
+										t0 = 3
+										mem64[stack + frame.l16] = t0
+										t0 := r_s1
+										t0 += 1
+										r_s1 := t0
+									else
+										// @loc decode.hydro:1087
+										if r_s2 == 62 then
+											t0 = 4
+											mem64[stack + frame.l16] = t0
+											t0 := r_s1
+											t0 += 1
+											r_s1 := t0
+										else
+											// @loc decode.hydro:1088
+											if r_s2 == 100 then
+												t0 = 5
+												mem64[stack + frame.l16] = t0
+												t0 := r_s1
+												t0 += 1
+												r_s1 := t0
+											else
+												// @loc decode.hydro:1089
+												if r_s2 == 101 then
+													t0 = 6
+													mem64[stack + frame.l16] = t0
+													t0 := r_s1
+													t0 += 1
+													r_s1 := t0
+												else
+													// @loc decode.hydro:1090
+													if r_s2 == 240 then
+														// @loc decode.hydro:1091
+														t0 := r_s1
+														t0 += 1
+														r_s1 := t0
+													else
+														// @loc decode.hydro:1093
+														goto .L102
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			.L104:
+			goto .L101
+			.L102:
+			// @loc decode.hydro:1096
+			if r_s1 >=u r_s3 then
+				// @loc decode.hydro:1097
+				t0 := r_s3
+				mem8[r_s0 + 40] = t0
+				// @loc decode.hydro:1098
+				t0 = 47
+				mem8[r_s0 + 47] = t0
+				// @loc decode.hydro:1099
+				r0 = 1
+				goto .L100
+			end
+			// @loc decode.hydro:1103
+			t0 = 4
+			mem64[stack + frame.l18] = t0
+			// @loc decode.hydro:1104
+			t0 = mem64[stack + frame.l3]
+			if t0 == 64 then
+				t0 = 8
+				mem64[stack + frame.l18] = t0
+			else
+				t0 = mem64[stack + frame.l3]
+				if t0 == 32 then
+					t0 = 4
+					mem64[stack + frame.l18] = t0
+				else
+					t0 = 2
+					mem64[stack + frame.l18] = t0
+				end
+			end
+			// @loc decode.hydro:1105
+			t0 = mem64[stack + frame.l15]
+			if t0 ~= 0 then
+				// @loc decode.hydro:1106
+				t0 = mem64[stack + frame.l18]
+				if t0 == 8 then
+					t0 = 4
+					mem64[stack + frame.l18] = t0
+				else
+					// @loc decode.hydro:1107
+					t0 = mem64[stack + frame.l18]
+					if t0 == 4 then
+						t0 = 2
+						mem64[stack + frame.l18] = t0
+					else
+						// @loc decode.hydro:1108
+						t0 = 4
+						mem64[stack + frame.l18] = t0
+					end
+				end
+			end
+			// @loc decode.hydro:1111
+			t0 = 4
+			mem64[stack + frame.l19] = t0
+			// @loc decode.hydro:1112
+			t0 = mem64[stack + frame.l3]
+			if t0 == 16 then
+				t0 = 2
+				mem64[stack + frame.l19] = t0
+			end
+			// @loc decode.hydro:1113
+			t0 = mem64[stack + frame.l12]
+			if t0 ~= 0 then
+				// @loc decode.hydro:1114
+				t0 = mem64[stack + frame.l19]
+				if t0 == 4 then
+					t0 = 2
+					mem64[stack + frame.l19] = t0
+				else
+					t0 = 4
+					mem64[stack + frame.l19] = t0
+				end
+			end
+			// @loc decode.hydro:1116
+			t0 = mem64[stack + frame.l3]
+			if t0 ~= 64 then
+				goto .L105
+			end
 			t0 = mem64[stack + frame.l7]
+			if t0 == 0 then
+				goto .L105
+			end
+			t0 = 8
+			mem64[stack + frame.l19] = t0
+			.L105:
+			// @loc decode.hydro:1118
+			t0 = 4
+			mem64[stack + frame.l20] = t0
+			// @loc decode.hydro:1119
+			t0 = mem64[stack + frame.l3]
+			if t0 == 16 then
+				t0 = 2
+				mem64[stack + frame.l20] = t0
+			end
+			// @loc decode.hydro:1120
+			t0 = mem64[stack + frame.l3]
+			if t0 == 64 then
+				goto .L106
+			end
+			t0 = mem64[stack + frame.l12]
+			if t0 == 0 then
+				goto .L106
+			end
+			// @loc decode.hydro:1121
+			t0 = mem64[stack + frame.l20]
+			if t0 == 4 then
+				t0 = 2
+				mem64[stack + frame.l20] = t0
+			else
+				t0 = 4
+				mem64[stack + frame.l20] = t0
+			end
+			.L106:
+			// @loc decode.hydro:1124
+			t0 = mem8[r_s4 + r_s1]
+			r_s2 := t0
+			// @loc decode.hydro:1125
+			t0:32 := r_s2:32
+			mem32[r_s0 + 56] = t0
+			// @loc decode.hydro:1126
+			t0 := r_s1
+			t0 += 1
+			r_s1 := t0
+			// @loc decode.hydro:1127
+			t0 = mem64[stack + frame.l19]
+			mem8[r_s0 + 45] = t0
+			// @loc decode.hydro:1129
+			t0 = mem64[stack + frame.l3]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l18]
+			t0 <<= 8
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l9]
 			t0 <<= 1
 			t1 := t0
-			t0 = mem64[stack + frame.l8]
+			t0 = mem64[stack + frame.l10]
+			t0 |= t1
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.l22] = t0
+			// @loc decode.hydro:1132
+			if r_s2 <u 216 then
+				goto .L107
+			end
+			if r_s2 >u 223 then
+				goto .L107
+			end
+			// @loc decode.hydro:1133
+			t0 := r_s2
+			t0 <<= 8
+			t1 := t0
+			t0 := r_s1
+			t0 |= t1
+			mem64[stack + frame.l23] = t0
+			// @loc decode.hydro:1134
+			t0 := r_s4
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.l23]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.l19]
+			t0 <<= 24
+			t1 := t0
+			t0 = mem64[stack + frame.l22]
+			t0 |= t1
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.l16]
+			t0 <<= 32
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
 			t0 |= t1
 			mem64[stack + frame.e3] = t0
 			t0 = mem64[stack + frame.l2]
@@ -3966,28 +6184,782 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
+			invoke _x86_x87
 			mem64[stack + frame.l24] = r0
 			mem64[stack + frame.l25] = r1
-			// @loc decode.hydro:666
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l26] = t0
-			// @loc decode.hydro:667
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:668
+			// @loc decode.hydro:1135
 			t0 = mem64[stack + frame.l24]
 			if t0 ~= 0 then
-				goto .L91
+				goto .L108
+			end
+			// @loc decode.hydro:1136
+			t0 := r_s3
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1137
+			t0 = 47
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1138
+			t0 = 0
+			mem8[r_s0 + 42] = t0
+			.L108:
+			// @loc decode.hydro:1140
+			r0 = 1
+			goto .L100
+			.L107:
+			// @loc decode.hydro:1144
+			if r_s2 <u 160 then
+				goto .L109
+			end
+			if r_s2 >u 163 then
+				goto .L109
+			end
+			// @loc decode.hydro:1145
+			t0 := r_s1
+			t1 = mem64[stack + frame.l18]
+			t0 += t1
+			if t0 >u r_s3 then
+				// @loc decode.hydro:1146
+				t0 := r_s3
+				mem8[r_s0 + 40] = t0
+				// @loc decode.hydro:1147
+				t0 = 47
+				mem8[r_s0 + 47] = t0
+				// @loc decode.hydro:1148
+				r0 = 1
+				goto .L100
+			end
+			// @loc decode.hydro:1150
+			t0 = 0
+			mem64[stack + frame.l26] = t0
+			// @loc decode.hydro:1151
+			t0 = mem64[stack + frame.l18]
+			if t0 == 8 then
+				a0 := r_s4
+				a1 := r_s1
+				invoke wb.rd_u64
+				t0 := r0
+				mem64[stack + frame.l26] = t0
+			else
+				// @loc decode.hydro:1152
+				t0 = mem64[stack + frame.l18]
+				if t0 == 4 then
+					a0 := r_s4
+					a1 := r_s1
+					invoke wb.rd_u32
+					t0:32 := r0:32
+					mem64[stack + frame.l26] = t0
+				else
+					// @loc decode.hydro:1153
+					a0 := r_s4
+					a1 := r_s1
+					invoke wb.rd_u16
+					t0 := r0
+					t0 = zext16(t0)
+					mem64[stack + frame.l26] = t0
+				end
+			end
+			// @loc decode.hydro:1155
+			t0 := r_s1
+			t1 = mem64[stack + frame.l18]
+			t0 += t1
+			r_s1 := t0
+			// @loc decode.hydro:1156
+			t0 := r_s1
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1157
+			t0 = mem32[r_s0 + 60]
+			movi @t1, 4294967040
+			t0:32 &= t1:32
+			t1 = 2
+			t0:32 |= t1:32
+			mem32[r_s0 + 60] = t0
+			.L110:
+			// @loc decode.hydro:1158
+			a0 := r_s0
+			movi @a1, 18446744073709551615
+			movi @a2, 18446744073709551615
+			a3 = 0
+			t0 = mem64[stack + frame.l16]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			t0 = 2
+			addr_stack @t1, frame.xargs
+			mem64[t1 + 0] = t0
+			t0 = mem64[stack + frame.l18]
+			t0 = zext8(t0)
+			addr_stack @t1, frame.xargs
+			mem64[t1 + 8] = t0
+			addr_stack @t0, frame.xargs
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_meta_write
+			// @loc decode.hydro:1159
+			t0 = mem64[stack + frame.l26]
+			mem64[r_s0 + 16] = t0
+			// @loc decode.hydro:1160
+			t0 = 0
+			mem8[r_s0 + 43] = t0
+			// @loc decode.hydro:1161
+			t0 = mem64[stack + frame.l16]
+			if t0 == 5 then
+				goto .L111
+			end
+			t0 = mem64[stack + frame.l16]
+			if t0 == 6 then
+				goto .L111
+			end
+			// @loc decode.hydro:1162
+			t0 = mem64[stack + frame.l26]
+			mem64[r_s0 + 8] = t0
+			// @loc decode.hydro:1163
+			t0 = 32
+			mem8[r_s0 + 43] = t0
+			.L111:
+			// @loc decode.hydro:1165
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 54] = t0
+			// @loc decode.hydro:1166
+			if r_s2 == 160 then
+				goto .L113
+			end
+			if r_s2 ~= 161 then
+				goto .L112
+			end
+			.L113:
+			// @loc decode.hydro:1167
+			t0 = 30
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1168
+			t0 = 0
+			mem16[r_s0 + 48] = t0
+			// @loc decode.hydro:1169
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 50] = t0
+			// @loc decode.hydro:1170
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 52] = t0
+			// @loc decode.hydro:1171
+			t0 = 0
+			if t0 <s 0 then
+				goto .L116
+			end
+			t0 = 0
+			if t0 <s 64 then
+				goto .L115
+			end
+			.L116:
+			t0 = 0
+			goto .L114
+			.L115:
+			t0 = 0
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			.L114:
+			mem64[r_s0 + 32] = t0
+			// @loc decode.hydro:1172
+			t0 = mem8[r_s0 + 43]
+			t0 |= 1
+			t0 = zext8(t0)
+			mem8[r_s0 + 43] = t0
+			// @loc decode.hydro:1173
+			if r_s2 == 160 then
+				t0 = 1
+				mem8[r_s0 + 45] = t0
+			else
+				t0 = mem64[stack + frame.l19]
+				mem8[r_s0 + 45] = t0
+			end
+			goto .L117
+			.L112:
+			// @loc decode.hydro:1175
+			t0 = 31
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1176
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 48] = t0
+			// @loc decode.hydro:1177
+			t0 = 0
+			mem16[r_s0 + 50] = t0
+			// @loc decode.hydro:1178
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 52] = t0
+			// @loc decode.hydro:1179
+			t0 = 0
+			if t0 <s 0 then
+				goto .L120
+			end
+			t0 = 0
+			if t0 <s 64 then
+				goto .L119
+			end
+			.L120:
+			t0 = 0
+			goto .L118
+			.L119:
+			t0 = 0
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			.L118:
+			mem64[r_s0 + 24] = t0
+			// @loc decode.hydro:1180
+			t0 = mem8[r_s0 + 43]
+			t1 = 2
+			t0 |= t1
+			mem8[r_s0 + 43] = t0
+			// @loc decode.hydro:1181
+			if r_s2 == 162 then
+				t0 = 1
+				mem8[r_s0 + 45] = t0
+			else
+				t0 = mem64[stack + frame.l19]
+				mem8[r_s0 + 45] = t0
+			end
+			.L117:
+			// @loc decode.hydro:1183
+			r0 = 1
+			goto .L100
+			.L109:
+			// @loc decode.hydro:1187
+			if r_s2 <u 64 then
+				goto .L121
+			end
+			if r_s2 >u 79 then
+				goto .L121
+			end
+			t0 = mem64[stack + frame.l3]
+			if t0 == 64 then
+				goto .L121
+			end
+			// @loc decode.hydro:1188
+			t0 := r_s2
+			t0 &= 7
+			t0 = zext8(t0)
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l10]
+			t0 <<= 3
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			t0 = sext16(t0)
+			mem64[stack + frame.l27] = t0
+			// @loc decode.hydro:1189
+			t0 := r_s1
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1190
+			t0 = mem64[stack + frame.l19]
+			mem8[r_s0 + 45] = t0
+			// @loc decode.hydro:1191
+			t0 = mem64[stack + frame.l27]
+			mem16[r_s0 + 48] = t0
+			// @loc decode.hydro:1192
+			t0 = mem64[stack + frame.l27]
+			mem16[r_s0 + 50] = t0
+			// @loc decode.hydro:1193
+			t0 = mem64[stack + frame.l27]
+			if t0 <s 0 then
+				goto .L124
+			end
+			t0 = mem64[stack + frame.l27]
+			if t0 <s 64 then
+				goto .L123
+			end
+			.L124:
+			t0 = 0
+			goto .L122
+			.L123:
+			t0 = mem64[stack + frame.l27]
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			.L122:
+			mem64[r_s0 + 24] = t0
+			// @loc decode.hydro:1194
+			t0 = mem64[stack + frame.l27]
+			if t0 <s 0 then
+				goto .L127
+			end
+			t0 = mem64[stack + frame.l27]
+			if t0 <s 64 then
+				goto .L126
+			end
+			.L127:
+			t0 = 0
+			goto .L125
+			.L126:
+			t0 = mem64[stack + frame.l27]
+			t1 := t0
+			t0 = 1
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			.L125:
+			mem64[r_s0 + 32] = t0
+			// @loc decode.hydro:1195
+			t0 = 1
+			mem64[r_s0 + 16] = t0
+			// @loc decode.hydro:1196
+			if r_s2 <u 72 then
+				t0 = 3
+				mem8[r_s0 + 47] = t0
+			else
+				t0 = 4
+				mem8[r_s0 + 47] = t0
+			end
+			// @loc decode.hydro:1197
+			r0 = 1
+			goto .L100
+			.L121:
+			// @loc decode.hydro:1201
+			if r_s2 == 197 then
+				goto .L129
+			end
+			if r_s2 ~= 196 then
+				goto .L128
+			end
+			.L129:
+			t0 = mem64[stack + frame.l3]
+			if t0 == 64 then
+				goto .L128
+			end
+			// @loc decode.hydro:1202
+			t0 = 0
+			mem64[stack + frame.l28] = t0
+			// @loc decode.hydro:1203
+			if r_s1 <u r_s3 then
+				// @loc decode.hydro:1204
+				t0 = mem8[r_s4 + r_s1]
+				t0 >>= 6
+				t0 &= 3
+				t0 = zext8(t0)
+				if t0 == 3 then
+					t0 = 1
+					mem64[stack + frame.l28] = t0
+				end
+			end
+			// @loc decode.hydro:1206
+			t0 = mem64[stack + frame.l28]
+			if t0 ~= 0 then
+				goto .L130
+			end
+			// @loc decode.hydro:1207
+			if r_s1 >=u r_s3 then
+				// @loc decode.hydro:1208
+				t0 := r_s3
+				mem8[r_s0 + 40] = t0
+				// @loc decode.hydro:1209
+				t0 = 47
+				mem8[r_s0 + 47] = t0
+				// @loc decode.hydro:1210
+				r0 = 1
+				goto .L100
+			end
+			// @loc decode.hydro:1212
+			// @loc decode.hydro:1213
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			addr_stack @t0, frame.l29
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l30] = r0
+			mem64[stack + frame.l31] = r1
+			// @loc decode.hydro:1214
+			t0 = mem64[stack + frame.l30]
+			if t0 ~= 0 then
+				goto .L131
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L91:
-			// @loc decode.hydro:669
-			t0 = mem64[stack + frame.l15]
+			goto .L100
+			.L131:
+			// @loc decode.hydro:1215
+			t0 = mem64[stack + frame.l31]
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1216
+			t0 = mem64[stack + frame.l19]
+			mem8[r_s0 + 45] = t0
+			// @loc decode.hydro:1217
+			t0 = mem8[r_s4 + r_s1]
+			t0 >>= 3
+			t0 &= 7
+			t0 = zext8(t0)
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l8]
+			t0 = sext16(t0)
+			t0 <<= 3
+			t0 = sext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem16[r_s0 + 48] = t0
+			// @loc decode.hydro:1218
+			a0 := r_s0
+			addr_stack @t0, frame.l29
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:1219
+			addr_stack @t0, frame.l29
+			t0 = mem32[t0]
+			if t0 ~= 0 then
+				// @loc decode.hydro:1220
+				addr_stack @t0, frame.l29
+				t0 = smem16[t0 + 6]
+				if t0 >=s 0 then
+					addr_stack @t0, frame.l29
+					t0 = smem16[t0 + 6]
+					mem16[r_s0 + 50] = t0
+				else
+					movi @t0, 18446744073709551615
+					mem16[r_s0 + 50] = t0
+				end
+				// @loc decode.hydro:1221
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 52] = t0
+				// @loc decode.hydro:1222
+				t0 = mem8[r_s0 + 43]
+				t0 |= 1
+				t0 = zext8(t0)
+				mem8[r_s0 + 43] = t0
+			else
+				// @loc decode.hydro:1224
+				addr_stack @t0, frame.l29
+				t0 = smem16[t0 + 4]
+				mem16[r_s0 + 50] = t0
+			end
+			// @loc decode.hydro:1226
+			t0 = 48
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1227
+			if r_s2 == 197 then
+				t0 = mem32[r_s0 + 60]
+				movi @t1, 4294967040
+				t0:32 &= t1:32
+				t1 = 40
+				t0:32 |= t1:32
+				mem32[r_s0 + 60] = t0
+				.L132:
+			else
+				t0 = mem32[r_s0 + 60]
+				movi @t1, 4294967040
+				t0:32 &= t1:32
+				t1 = 41
+				t0:32 |= t1:32
+				mem32[r_s0 + 60] = t0
+				.L133:
+			end
+			// @loc decode.hydro:1228
+			r0 = 1
+			goto .L100
+			.L130:
+			.L128:
+			// @loc decode.hydro:1233
+			if r_s2 == 197 then
+				goto .L135
+			end
+			if r_s2 ~= 196 then
+				goto .L134
+			end
+			.L135:
+			// @loc decode.hydro:1234
+			t0 = 1
+			mem64[stack + frame.l32] = t0
+			// @loc decode.hydro:1235
+			t0 = 0
+			mem64[stack + frame.l33] = t0
+			// @loc decode.hydro:1236
+			t0 = 0
+			mem64[stack + frame.l34] = t0
+			// @loc decode.hydro:1237
+			t0 = 0
+			mem64[stack + frame.l35] = t0
+			// @loc decode.hydro:1238
+			if r_s2 == 197 then
+				// @loc decode.hydro:1239
+				t0 := r_s1
+				t0 += 2
+				if t0 >u r_s3 then
+					t0 := r_s3
+					mem8[r_s0 + 40] = t0
+					r0 = 1
+					goto .L100
+				end
+				// @loc decode.hydro:1240
+				t0 = mem8[r_s4 + r_s1]
+				mem64[stack + frame.l36] = t0
+				// @loc decode.hydro:1241
+				t0 := r_s1
+				t0 += 1
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l35] = t0
+				// @loc decode.hydro:1242
+				t0 := r_s1
+				t0 += 2
+				r_s1 := t0
+				// @loc decode.hydro:1243
+				t0 = mem64[stack + frame.l36]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 7
+				t0 &= 1
+				t0 = zext8(t0)
+				mem64[stack + frame.l8] = t0
+				// @loc decode.hydro:1244
+				t0 = 0
+				mem64[stack + frame.l9] = t0
+				// @loc decode.hydro:1245
+				t0 = 0
+				mem64[stack + frame.l10] = t0
+				// @loc decode.hydro:1246
+				t0 = mem64[stack + frame.l36]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 3
+				t0 &= 15
+				t0 = zext8(t0)
+				mem64[stack + frame.l34] = t0
+				// @loc decode.hydro:1247
+				t0 = mem64[stack + frame.l36]
+				t0 &= 3
+				t0 = zext8(t0)
+				mem64[stack + frame.l33] = t0
+			else
+				// @loc decode.hydro:1249
+				t0 := r_s1
+				t0 += 3
+				if t0 >u r_s3 then
+					t0 := r_s3
+					mem8[r_s0 + 40] = t0
+					r0 = 1
+					goto .L100
+				end
+				// @loc decode.hydro:1250
+				t0 = mem8[r_s4 + r_s1]
+				mem64[stack + frame.l37] = t0
+				// @loc decode.hydro:1251
+				t0 := r_s1
+				t0 += 1
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l38] = t0
+				// @loc decode.hydro:1252
+				t0 := r_s1
+				t0 += 2
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l35] = t0
+				// @loc decode.hydro:1253
+				t0 := r_s1
+				t0 += 3
+				r_s1 := t0
+				// @loc decode.hydro:1254
+				t0 = mem64[stack + frame.l37]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 7
+				t0 &= 1
+				t0 = zext8(t0)
+				mem64[stack + frame.l8] = t0
+				// @loc decode.hydro:1255
+				t0 = mem64[stack + frame.l37]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 6
+				t0 &= 1
+				t0 = zext8(t0)
+				mem64[stack + frame.l9] = t0
+				// @loc decode.hydro:1256
+				t0 = mem64[stack + frame.l37]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 5
+				t0 &= 1
+				t0 = zext8(t0)
+				mem64[stack + frame.l10] = t0
+				// @loc decode.hydro:1257
+				t0 = mem64[stack + frame.l37]
+				t0 &= 31
+				t0 = zext8(t0)
+				mem64[stack + frame.l32] = t0
+				// @loc decode.hydro:1258
+				t0 = mem64[stack + frame.l38]
+				t0 >>= 7
+				t0 &= 1
+				t0 = zext8(t0)
+				mem64[stack + frame.l7] = t0
+				// @loc decode.hydro:1259
+				t0 = mem64[stack + frame.l38]
+				t0 ^= 255
+				t0 = zext8(t0)
+				t0 >>= 3
+				t0 &= 15
+				t0 = zext8(t0)
+				mem64[stack + frame.l34] = t0
+				// @loc decode.hydro:1260
+				t0 = mem64[stack + frame.l38]
+				t0 &= 3
+				t0 = zext8(t0)
+				mem64[stack + frame.l33] = t0
+			end
+			// @loc decode.hydro:1262
+			t0 = mem64[stack + frame.l32]
+			if t0 ~= 1 then
+				goto .L136
+			end
+			t0 = mem64[stack + frame.l35]
+			if t0 ~= 119 then
+				goto .L136
+			end
+			// @loc decode.hydro:1264
+			t0 := r_s1
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1265
+			t0 = 0
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1266
+			r0 = 1
+			goto .L100
+			.L136:
+			// @loc decode.hydro:1268
+			if r_s1 >=u r_s3 then
+				t0 := r_s3
+				mem8[r_s0 + 40] = t0
+				r0 = 1
+				goto .L100
+			end
+			// @loc decode.hydro:1269
+			t0 = mem64[stack + frame.l3]
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l18]
+			t0 <<= 8
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l9]
+			t0 <<= 1
+			t1 := t0
+			t0 = mem64[stack + frame.l10]
+			t0 |= t1
+			t0 <<= 16
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[stack + frame.l22] = t0
+			// @loc decode.hydro:1270
+			t0 = mem8[r_s4 + r_s1]
+			t0 >>= 3
+			t0 &= 7
+			t0 = zext8(t0)
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l8]
+			t0 <<= 3
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			t0 = sext16(t0)
+			mem64[stack + frame.l39] = t0
+			// @loc decode.hydro:1271
+			t0 = mem8[r_s4 + r_s1]
+			t0 >>= 6
+			t0 &= 3
+			t0 = zext8(t0)
+			mem64[stack + frame.l40] = t0
+			// @loc decode.hydro:1272
+			// @loc decode.hydro:1273
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			addr_stack @t0, frame.l41
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l42] = r0
+			mem64[stack + frame.l43] = r1
+			// @loc decode.hydro:1274
+			addr_stack @t0, frame.l41
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l44] = t0
+			// @loc decode.hydro:1275
+			addr_stack @t0, frame.l41
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l41
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l44] = t0
+			end
+			// @loc decode.hydro:1276
+			t0 = mem64[stack + frame.l42]
+			if t0 ~= 0 then
+				goto .L137
+			end
+			t0 := r_s3
+			mem8[r_s0 + 40] = t0
+			r0 = 1
+			goto .L100
+			.L137:
+			// @loc decode.hydro:1277
+			t0 = mem64[stack + frame.l32]
 			t1 = 3
 			if_arch aarch64
 				cmp @t0, @t1
@@ -3998,9 +6970,9 @@ decode_x64:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L92
+				goto .L138
 			end
-			t0 = mem64[stack + frame.l15]
+			t0 = mem64[stack + frame.l32]
 			t1 = 1
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4011,9 +6983,9 @@ decode_x64:
 				movzx @t0:32, r10b
 			end
 			if t0 == 0 then
-				goto .L93
+				goto .L139
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 112
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4024,9 +6996,9 @@ decode_x64:
 				movzx @t0:32, r10b
 			end
 			if t0 ~= 0 then
-				goto .L100
+				goto .L146
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 113
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4036,11 +7008,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L100:
+			.L146:
 			if t0 ~= 0 then
-				goto .L99
+				goto .L145
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 114
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4050,11 +7022,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L99:
+			.L145:
 			if t0 ~= 0 then
-				goto .L98
+				goto .L144
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 115
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4064,11 +7036,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L98:
+			.L144:
 			if t0 ~= 0 then
-				goto .L97
+				goto .L143
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 194
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4078,11 +7050,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L97:
+			.L143:
 			if t0 ~= 0 then
-				goto .L96
+				goto .L142
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 196
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4092,11 +7064,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L96:
+			.L142:
 			if t0 ~= 0 then
-				goto .L95
+				goto .L141
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 197
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4106,11 +7078,11 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L95:
+			.L141:
 			if t0 ~= 0 then
-				goto .L94
+				goto .L140
 			end
-			t0 := r_s4
+			t0 = mem64[stack + frame.l35]
 			t1 = 198
 			if_arch aarch64
 				cmp @t0, @t1
@@ -4120,86 +7092,107 @@ decode_x64:
 				sete r10b
 				movzx @t0:32, r10b
 			end
-			.L94:
-			.L93:
-			.L92:
-			mem64[stack + frame.l27] = t0
-			// @loc decode.hydro:670
+			.L140:
+			.L139:
+			.L138:
+			mem64[stack + frame.l45] = t0
+			// @loc decode.hydro:1278
+			t0 = 0
+			mem64[stack + frame.l46] = t0
+			// @loc decode.hydro:1279
+			t0 = mem64[stack + frame.l45]
 			if t0 ~= 0 then
-				// @loc decode.hydro:671
-				t0 = mem64[stack + frame.l25]
+				// @loc decode.hydro:1280
+				t0 = mem64[stack + frame.l43]
 				t0 += 1
 				if t0 >u r_s3 then
 					t0 := r_s3
-					t0 = zext8(t0)
 					mem8[r_s0 + 40] = t0
 					r0 = 1
-					goto .L80
+					goto .L100
 				end
-				// @loc decode.hydro:672
-				t0 = mem64[stack + frame.l25]
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + t0]
-				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:673
-				t0 = mem64[stack + frame.l25]
+				// @loc decode.hydro:1281
+				t0 = mem64[stack + frame.l43]
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l46] = t0
+				// @loc decode.hydro:1282
+				t0 = mem64[stack + frame.l43]
 				t0 += 1
-				mem64[stack + frame.l25] = t0
+				mem64[stack + frame.l43] = t0
 			end
-			// @loc decode.hydro:675
-			t0 = mem64[stack + frame.l25]
-			t0 = zext8(t0)
+			// @loc decode.hydro:1284
+			t0 = mem64[stack + frame.l43]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:676
+			// @loc decode.hydro:1285
+			a0 := r_s0
+			addr_stack @t0, frame.l41
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:1286
+			t0 = mem64[stack + frame.l45]
+			if t0 ~= 0 then
+				a0 := r_s0
+				a1 = mem64[stack + frame.l46]
+				invoke _x86_set_imm
+			end
+			// @loc decode.hydro:1287
 			t0 = 3
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:678
-			t0 = mem64[stack + frame.l15]
+			// @loc decode.hydro:1289
+			t0 = mem64[stack + frame.l32]
 			if t0 == 1 then
-				// @loc decode.hydro:679
-				if r_s4 == 44 then
-					goto .L104
+				// @loc decode.hydro:1290
+				t0 = mem64[stack + frame.l35]
+				if t0 == 44 then
+					goto .L150
 				end
-				if r_s4 ~= 45 then
-					goto .L103
+				t0 = mem64[stack + frame.l35]
+				if t0 ~= 45 then
+					goto .L149
 				end
-				.L104:
-				t0 = mem64[stack + frame.l16]
+				.L150:
+				t0 = mem64[stack + frame.l33]
 				if t0 == 2 then
-					goto .L102
+					goto .L148
 				end
-				t0 = mem64[stack + frame.l16]
+				t0 = mem64[stack + frame.l33]
 				if t0 == 3 then
-					goto .L102
+					goto .L148
 				end
-				.L103:
-				if r_s4 == 80 then
-					goto .L102
+				.L149:
+				t0 = mem64[stack + frame.l35]
+				if t0 == 80 then
+					goto .L148
 				end
-				if r_s4 == 197 then
-					goto .L102
+				t0 = mem64[stack + frame.l35]
+				if t0 == 197 then
+					goto .L148
 				end
-				if r_s4 ~= 215 then
-					goto .L101
+				t0 = mem64[stack + frame.l35]
+				if t0 ~= 215 then
+					goto .L147
 				end
-				.L102:
-				// @loc decode.hydro:680
-				t0 = mem64[stack + frame.l22]
+				.L148:
+				// @loc decode.hydro:1291
+				t0 = mem64[stack + frame.l39]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:681
-				t0 = mem64[stack + frame.l22]
+				// @loc decode.hydro:1292
+				t0 = mem64[stack + frame.l39]
 				if t0 <s 0 then
-					goto .L107
+					goto .L153
 				end
-				t0 = mem64[stack + frame.l22]
+				t0 = mem64[stack + frame.l39]
 				if t0 <s 64 then
-					goto .L106
+					goto .L152
 				end
-				.L107:
+				.L153:
 				t0 = 0
-				goto .L105
-				.L106:
-				t0 = mem64[stack + frame.l22]
+				goto .L151
+				.L152:
+				t0 = mem64[stack + frame.l39]
 				t1 := t0
 				t0 = 1
 				if_arch x86
@@ -4208,39 +7201,40 @@ decode_x64:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				.L105:
+				.L151:
 				mem64[r_s0 + 32] = t0
-				goto .L108
-				.L101:
-				// @loc decode.hydro:682
-				if r_s4 ~= 126 then
-					goto .L109
+				goto .L154
+				.L147:
+				// @loc decode.hydro:1293
+				t0 = mem64[stack + frame.l35]
+				if t0 ~= 126 then
+					goto .L155
 				end
-				t0 = mem64[stack + frame.l16]
+				t0 = mem64[stack + frame.l33]
 				if t0 ~= 1 then
-					goto .L109
+					goto .L155
 				end
-				t0 = mem64[stack + frame.l23]
+				t0 = mem64[stack + frame.l40]
 				if t0 ~= 3 then
-					goto .L109
+					goto .L155
 				end
-				// @loc decode.hydro:683
-				t0 = mem64[stack + frame.l26]
+				// @loc decode.hydro:1294
+				t0 = mem64[stack + frame.l44]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:684
-				t0 = mem64[stack + frame.l26]
+				// @loc decode.hydro:1295
+				t0 = mem64[stack + frame.l44]
 				if t0 <s 0 then
-					goto .L112
+					goto .L158
 				end
-				t0 = mem64[stack + frame.l26]
+				t0 = mem64[stack + frame.l44]
 				if t0 <s 64 then
-					goto .L111
+					goto .L157
 				end
-				.L112:
+				.L158:
 				t0 = 0
-				goto .L110
-				.L111:
-				t0 = mem64[stack + frame.l26]
+				goto .L156
+				.L157:
+				t0 = mem64[stack + frame.l44]
 				t1 := t0
 				t0 = 1
 				if_arch x86
@@ -4249,517 +7243,403 @@ decode_x64:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				.L110:
+				.L156:
 				mem64[r_s0 + 32] = t0
-				.L109:
-				.L108:
+				.L155:
+				.L154:
 			else
-				// @loc decode.hydro:686
-				t0 = mem64[stack + frame.l15]
+				// @loc decode.hydro:1297
+				t0 = mem64[stack + frame.l32]
 				if t0 == 2 then
-					// @loc decode.hydro:687
-					if r_s4 == 243 then
-						// @loc decode.hydro:688
-						t0 = mem64[stack + frame.l17]
+					// @loc decode.hydro:1298
+					t0 = mem64[stack + frame.l35]
+					if t0 == 243 then
+						// @loc decode.hydro:1299
+						t0 = mem64[stack + frame.l34]
 						mem16[r_s0 + 48] = t0
-						// @loc decode.hydro:689
-						t0 = mem64[stack + frame.l17]
-						if t0 <s 0 then
-							goto .L115
-						end
-						t0 = mem64[stack + frame.l17]
-						if t0 <s 64 then
-							goto .L114
-						end
-						.L115:
-						t0 = 0
-						goto .L113
-						.L114:
-						t0 = mem64[stack + frame.l17]
-						t1 := t0
-						t0 = 1
-						if_arch x86
-							mov rcx, @t1
-							shl @t0, cl
-						elseif_arch aarch64
-							lslv @t0, @t0, @t1
-						end
-						.L113:
+						// @loc decode.hydro:1300
+						a0 = mem64[stack + frame.l34]
+						invoke _bit
+						t0 := r0
 						mem64[r_s0 + 32] = t0
 					else
-						// @loc decode.hydro:690
-						if r_s4 == 242 then
-							goto .L117
+						// @loc decode.hydro:1301
+						t0 = mem64[stack + frame.l35]
+						if t0 == 242 then
+							goto .L160
 						end
-						if r_s4 == 245 then
-							goto .L117
+						t0 = mem64[stack + frame.l35]
+						if t0 == 245 then
+							goto .L160
 						end
-						if r_s4 == 246 then
-							goto .L117
+						t0 = mem64[stack + frame.l35]
+						if t0 == 246 then
+							goto .L160
 						end
-						if r_s4 ~= 247 then
-							goto .L116
+						t0 = mem64[stack + frame.l35]
+						if t0 ~= 247 then
+							goto .L159
 						end
-						.L117:
-						// @loc decode.hydro:691
-						t0 = mem64[stack + frame.l22]
+						.L160:
+						// @loc decode.hydro:1302
+						t0 = mem64[stack + frame.l39]
 						mem16[r_s0 + 48] = t0
-						// @loc decode.hydro:692
-						t0 = mem64[stack + frame.l22]
-						if t0 <s 0 then
-							goto .L120
-						end
-						t0 = mem64[stack + frame.l22]
-						if t0 <s 64 then
-							goto .L119
-						end
-						.L120:
-						t0 = 0
-						goto .L118
-						.L119:
-						t0 = mem64[stack + frame.l22]
-						t1 := t0
-						t0 = 1
-						if_arch x86
-							mov rcx, @t1
-							shl @t0, cl
-						elseif_arch aarch64
-							lslv @t0, @t0, @t1
-						end
-						.L118:
+						// @loc decode.hydro:1303
+						a0 = mem64[stack + frame.l39]
+						invoke _bit
+						t0 := r0
 						mem64[r_s0 + 32] = t0
-						// @loc decode.hydro:693
-						if r_s4 == 246 then
+						// @loc decode.hydro:1304
+						t0 = mem64[stack + frame.l35]
+						if t0 == 246 then
 							t0 = mem64[r_s0 + 32]
 							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l17]
-							if t0 <s 0 then
-								goto .L123
-							end
-							t0 = mem64[stack + frame.l17]
-							if t0 <s 64 then
-								goto .L122
-							end
-							.L123:
-							t0 = 0
-							goto .L121
-							.L122:
-							t0 = mem64[stack + frame.l17]
-							t1 := t0
-							t0 = 1
-							if_arch x86
-								mov rcx, @t1
-								shl @t0, cl
-							elseif_arch aarch64
-								lslv @t0, @t0, @t1
-							end
-							.L121:
+							a0 = mem64[stack + frame.l34]
+							invoke _bit
+							t0 := r0
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							t0 |= t1
 							mem64[r_s0 + 32] = t0
 						end
-						.L116:
+						.L159:
 					end
 				else
-					// @loc decode.hydro:695
-					t0 = mem64[stack + frame.l15]
+					// @loc decode.hydro:1306
+					t0 = mem64[stack + frame.l32]
 					if t0 == 3 then
-						// @loc decode.hydro:696
-						if r_s4 == 240 then
-							// @loc decode.hydro:697
-							t0 = mem64[stack + frame.l22]
+						// @loc decode.hydro:1307
+						t0 = mem64[stack + frame.l35]
+						if t0 == 240 then
+							// @loc decode.hydro:1308
+							t0 = mem64[stack + frame.l39]
 							mem16[r_s0 + 48] = t0
-							// @loc decode.hydro:698
-							t0 = mem64[stack + frame.l22]
-							if t0 <s 0 then
-								goto .L126
-							end
-							t0 = mem64[stack + frame.l22]
-							if t0 <s 64 then
-								goto .L125
-							end
-							.L126:
-							t0 = 0
-							goto .L124
-							.L125:
-							t0 = mem64[stack + frame.l22]
-							t1 := t0
-							t0 = 1
-							if_arch x86
-								mov rcx, @t1
-								shl @t0, cl
-							elseif_arch aarch64
-								lslv @t0, @t0, @t1
-							end
-							.L124:
+							// @loc decode.hydro:1309
+							a0 = mem64[stack + frame.l39]
+							invoke _bit
+							t0 := r0
 							mem64[r_s0 + 32] = t0
 						else
-							// @loc decode.hydro:699
-							if r_s4 <u 20 then
-								goto .L127
+							// @loc decode.hydro:1310
+							t0 = mem64[stack + frame.l35]
+							if t0 <u 20 then
+								goto .L161
 							end
-							if r_s4 >u 23 then
-								goto .L127
+							t0 = mem64[stack + frame.l35]
+							if t0 >u 23 then
+								goto .L161
 							end
-							t0 = mem64[stack + frame.l23]
+							t0 = mem64[stack + frame.l40]
 							if t0 ~= 3 then
-								goto .L127
+								goto .L161
 							end
-							// @loc decode.hydro:700
-							t0 = mem64[stack + frame.l26]
+							// @loc decode.hydro:1311
+							t0 = mem64[stack + frame.l44]
 							mem16[r_s0 + 48] = t0
-							// @loc decode.hydro:701
-							t0 = mem64[stack + frame.l26]
-							if t0 <s 0 then
-								goto .L130
-							end
-							t0 = mem64[stack + frame.l26]
-							if t0 <s 64 then
-								goto .L129
-							end
-							.L130:
-							t0 = 0
-							goto .L128
-							.L129:
-							t0 = mem64[stack + frame.l26]
-							t1 := t0
-							t0 = 1
-							if_arch x86
-								mov rcx, @t1
-								shl @t0, cl
-							elseif_arch aarch64
-								lslv @t0, @t0, @t1
-							end
-							.L128:
+							// @loc decode.hydro:1312
+							a0 = mem64[stack + frame.l44]
+							invoke _bit
+							t0 := r0
 							mem64[r_s0 + 32] = t0
-							.L127:
+							.L161:
 						end
 					end
 				end
 			end
-			// @loc decode.hydro:704
+			// @loc decode.hydro:1315
 			r0 = 1
-			goto .L80
-			.L88:
-			// @loc decode.hydro:708
-			t0 = mem64[stack + frame.l12]
+			goto .L100
+			.L134:
+			// @loc decode.hydro:1319
+			t0 = mem64[stack + frame.l14]
 			if t0 == 0 then
-				goto .L131
+				goto .L162
 			end
-			if r_s1 ~= 15 then
-				goto .L131
+			if r_s2 ~= 15 then
+				goto .L162
 			end
-			t0 := r_s2
+			t0 := r_s1
 			t0 += 2
 			if t0 >u r_s3 then
-				goto .L131
+				goto .L162
 			end
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			t0 = mem8[r_s4 + r_s1]
 			if t0 ~= 30 then
-				goto .L131
+				goto .L162
 			end
-			t0 := r_s2
-			t0 += 1
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + t0]
-			if t0 ~= 250 then
-				goto .L131
-			end
-			// @loc decode.hydro:709
-			t0 := r_s2
-			t0 += 2
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:710
-			t0 = 0
-			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:711
-			r0 = 1
-			goto .L80
-			.L131:
-			// @loc decode.hydro:715
-			if r_s1 <u 144 then
-				goto .L132
-			end
-			if r_s1 >u 151 then
-				goto .L132
-			end
-			// @loc decode.hydro:716
-			t0 := r_s2
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:717
-			if r_s1 ~= 144 then
-				goto .L133
-			end
-			t0 = mem64[stack + frame.l8]
-			if t0 ~= 0 then
-				goto .L133
-			end
-			// @loc decode.hydro:718
-			t0 = 0
-			mem8[r_s0 + 47] = t0
-			goto .L134
-			.L133:
-			// @loc decode.hydro:720
 			t0 := r_s1
+			t0 += 1
+			t0 = mem8[r_s4 + t0]
+			if t0 ~= 250 then
+				goto .L162
+			end
+			// @loc decode.hydro:1320
+			t0 := r_s1
+			t0 += 2
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1321
+			t0 = 0
+			mem8[r_s0 + 47] = t0
+			// @loc decode.hydro:1322
+			r0 = 1
+			goto .L100
+			.L162:
+			// @loc decode.hydro:1326
+			if r_s2 <u 144 then
+				goto .L163
+			end
+			if r_s2 >u 151 then
+				goto .L163
+			end
+			// @loc decode.hydro:1327
+			t0 := r_s1
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1328
+			if r_s2 ~= 144 then
+				goto .L164
+			end
+			t0 = mem64[stack + frame.l10]
+			if t0 ~= 0 then
+				goto .L164
+			end
+			// @loc decode.hydro:1329
+			t0 = 0
+			mem8[r_s0 + 47] = t0
+			goto .L165
+			.L164:
+			// @loc decode.hydro:1331
+			t0 := r_s2
 			t0 &= 7
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l8]
+			t0 = mem64[stack + frame.l10]
 			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l28] = t0
-			// @loc decode.hydro:721
+			mem64[stack + frame.l47] = t0
+			// @loc decode.hydro:1332
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:722
+			// @loc decode.hydro:1333
 			t0 = 0
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:723
-			t0 = 0
-			if t0 <s 0 then
-				goto .L137
-			end
-			t0 = 0
-			if t0 <s 64 then
-				goto .L136
-			end
-			.L137:
-			t0 = 0
-			goto .L135
-			.L136:
-			t0 = 0
-			t1 := t0
-			t0 = 1
-			if_arch x86
-				mov rcx, @t1
-				shl @t0, cl
-			elseif_arch aarch64
-				lslv @t0, @t0, @t1
-			end
-			.L135:
-			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l28]
-			invoke _bit
-			t0 := r0
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:724
+			// @loc decode.hydro:1334
 			a0 = 0
 			invoke _bit
 			t0 := r0
 			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l28]
+			a0 = mem64[stack + frame.l47]
+			invoke _bit
+			t0 := r0
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			t0 |= t1
+			mem64[r_s0 + 24] = t0
+			// @loc decode.hydro:1335
+			a0 = 0
+			invoke _bit
+			t0 := r0
+			mem64[stack + frame.e0] = t0
+			a0 = mem64[stack + frame.l47]
 			invoke _bit
 			t0 := r0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:725
+			// @loc decode.hydro:1336
 			t0 = 2
 			mem8[r_s0 + 47] = t0
-			.L134:
-			// @loc decode.hydro:727
+			.L165:
+			// @loc decode.hydro:1338
 			r0 = 1
-			goto .L80
-			.L132:
-			// @loc decode.hydro:730
-			if r_s1 == 152 then
-				// @loc decode.hydro:731
-				t0 := r_s2
-				t0 = zext8(t0)
+			goto .L100
+			.L163:
+			// @loc decode.hydro:1341
+			if r_s2 == 152 then
+				// @loc decode.hydro:1342
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:732
+				// @loc decode.hydro:1343
 				t0 = 0
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:733
+				// @loc decode.hydro:1344
 				t0 = 0
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:734
+				// @loc decode.hydro:1345
 				a0 = 0
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:735
+				// @loc decode.hydro:1346
 				a0 = 0
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:736
+				// @loc decode.hydro:1347
 				t0 = 21
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:737
+				// @loc decode.hydro:1348
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:739
-			if r_s1 == 153 then
-				// @loc decode.hydro:740
-				t0 := r_s2
-				t0 = zext8(t0)
+			// @loc decode.hydro:1350
+			if r_s2 == 153 then
+				// @loc decode.hydro:1351
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:741
+				// @loc decode.hydro:1352
 				t0 = 2
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:742
+				// @loc decode.hydro:1353
 				t0 = 0
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:743
+				// @loc decode.hydro:1354
 				a0 = 0
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:744
+				// @loc decode.hydro:1355
 				a0 = 2
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:745
+				// @loc decode.hydro:1356
 				t0 = 21
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:746
+				// @loc decode.hydro:1357
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:749
-			if r_s1 == 156 then
-				goto .L139
+			// @loc decode.hydro:1360
+			if r_s2 == 156 then
+				goto .L167
 			end
-			if r_s1 ~= 157 then
-				goto .L138
+			if r_s2 ~= 157 then
+				goto .L166
 			end
-			.L139:
-			// @loc decode.hydro:750
-			t0 := r_s2
-			t0 = zext8(t0)
+			.L167:
+			// @loc decode.hydro:1361
+			t0 := r_s1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:751
+			// @loc decode.hydro:1362
 			t0 = 8
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:752
+			// @loc decode.hydro:1363
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:753
+			// @loc decode.hydro:1364
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:754
-			if r_s1 == 156 then
-				// @loc decode.hydro:755
+			// @loc decode.hydro:1365
+			if r_s2 == 156 then
+				// @loc decode.hydro:1366
 				t0 = 6
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:756
+				// @loc decode.hydro:1367
 				t0 = 31
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:758
+				// @loc decode.hydro:1369
 				t0 = 5
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:759
+				// @loc decode.hydro:1370
 				t0 = 30
 				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:761
+			// @loc decode.hydro:1372
 			r0 = 1
-			goto .L80
-			.L138:
-			// @loc decode.hydro:764
-			if r_s1 == 158 then
-				goto .L141
+			goto .L100
+			.L166:
+			// @loc decode.hydro:1375
+			if r_s2 == 158 then
+				goto .L169
 			end
-			if r_s1 == 159 then
-				goto .L141
+			if r_s2 == 159 then
+				goto .L169
 			end
-			if r_s1 == 244 then
-				goto .L141
+			if r_s2 == 244 then
+				goto .L169
 			end
-			if r_s1 == 245 then
-				goto .L141
+			if r_s2 == 245 then
+				goto .L169
 			end
-			if r_s1 == 248 then
-				goto .L141
+			if r_s2 == 248 then
+				goto .L169
 			end
-			if r_s1 == 249 then
-				goto .L141
+			if r_s2 == 249 then
+				goto .L169
 			end
-			if r_s1 == 252 then
-				goto .L141
+			if r_s2 == 252 then
+				goto .L169
 			end
-			if r_s1 ~= 253 then
-				goto .L140
+			if r_s2 ~= 253 then
+				goto .L168
 			end
-			.L141:
-			// @loc decode.hydro:765
-			t0 := r_s2
-			t0 = zext8(t0)
+			.L169:
+			// @loc decode.hydro:1376
+			t0 := r_s1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:766
+			// @loc decode.hydro:1377
 			t0 = 0
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:767
-			if r_s1 == 159 then
+			// @loc decode.hydro:1378
+			if r_s2 == 159 then
 				a0 = 0
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
 			end
-			// @loc decode.hydro:768
+			// @loc decode.hydro:1379
 			r0 = 1
-			goto .L80
-			.L140:
-			// @loc decode.hydro:771
-			if r_s1 <u 164 then
-				goto .L144
+			goto .L100
+			.L168:
+			// @loc decode.hydro:1382
+			if r_s2 <u 164 then
+				goto .L172
 			end
-			if r_s1 <=u 167 then
-				goto .L143
+			if r_s2 <=u 167 then
+				goto .L171
 			end
-			.L144:
-			if r_s1 <u 170 then
-				goto .L142
+			.L172:
+			if r_s2 <u 170 then
+				goto .L170
 			end
-			if r_s1 >u 175 then
-				goto .L142
+			if r_s2 >u 175 then
+				goto .L170
 			end
-			.L143:
-			// @loc decode.hydro:772
-			t0 := r_s2
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:773
+			.L171:
+			// @loc decode.hydro:1383
 			t0 := r_s1
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1384
+			t0 := r_s2
 			t0 &= 1
 			t0 = zext8(t0)
 			if t0 == 0 then
 				t0 = 1
 				mem8[r_s0 + 45] = t0
 			end
-			// @loc decode.hydro:774
+			// @loc decode.hydro:1385
 			t0 = 2
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:775
-			if r_s1 == 164 then
-				goto .L146
+			// @loc decode.hydro:1386
+			if r_s2 == 164 then
+				goto .L174
 			end
-			if r_s1 ~= 165 then
-				goto .L145
+			if r_s2 ~= 165 then
+				goto .L173
 			end
-			.L146:
-			// @loc decode.hydro:776
+			.L174:
+			// @loc decode.hydro:1387
 			t0 = 3
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:777
+			// @loc decode.hydro:1388
 			a0 = 6
 			invoke _bit
 			t0 := r0
@@ -4771,7 +7651,7 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:778
+			// @loc decode.hydro:1389
 			a0 = 6
 			invoke _bit
 			t0 := r0
@@ -4783,20 +7663,20 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 32] = t0
-			goto .L147
-			.L145:
-			// @loc decode.hydro:779
-			if r_s1 == 170 then
-				goto .L149
+			goto .L175
+			.L173:
+			// @loc decode.hydro:1390
+			if r_s2 == 170 then
+				goto .L177
 			end
-			if r_s1 ~= 171 then
-				goto .L148
+			if r_s2 ~= 171 then
+				goto .L176
 			end
-			.L149:
-			// @loc decode.hydro:780
+			.L177:
+			// @loc decode.hydro:1391
 			t0 = 2
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:781
+			// @loc decode.hydro:1392
 			a0 = 0
 			invoke _bit
 			t0 := r0
@@ -4808,30 +7688,30 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:782
+			// @loc decode.hydro:1393
 			a0 = 7
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			goto .L150
-			.L148:
-			// @loc decode.hydro:783
-			if r_s1 == 172 then
-				goto .L152
+			goto .L178
+			.L176:
+			// @loc decode.hydro:1394
+			if r_s2 == 172 then
+				goto .L180
 			end
-			if r_s1 ~= 173 then
-				goto .L151
+			if r_s2 ~= 173 then
+				goto .L179
 			end
-			.L152:
-			// @loc decode.hydro:784
+			.L180:
+			// @loc decode.hydro:1395
 			t0 = 1
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:785
+			// @loc decode.hydro:1396
 			a0 = 6
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:786
+			// @loc decode.hydro:1397
 			a0 = 0
 			invoke _bit
 			t0 := r0
@@ -4843,12 +7723,12 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 32] = t0
-			goto .L153
-			.L151:
-			// @loc decode.hydro:788
+			goto .L181
+			.L179:
+			// @loc decode.hydro:1399
 			t0 = 1
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:789
+			// @loc decode.hydro:1400
 			a0 = 6
 			invoke _bit
 			t0 := r0
@@ -4860,7 +7740,7 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:790
+			// @loc decode.hydro:1401
 			a0 = 6
 			invoke _bit
 			t0 := r0
@@ -4872,20 +7752,20 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 32] = t0
-			.L153:
-			.L150:
-			.L147:
-			// @loc decode.hydro:792
-			t0 = mem64[stack + frame.l12]
+			.L181:
+			.L178:
+			.L175:
+			// @loc decode.hydro:1403
+			t0 = mem64[stack + frame.l14]
 			if t0 ~= 0 then
-				goto .L155
+				goto .L183
 			end
-			t0 = mem64[stack + frame.l11]
+			t0 = mem64[stack + frame.l13]
 			if t0 == 0 then
-				goto .L154
+				goto .L182
 			end
-			.L155:
-			// @loc decode.hydro:793
+			.L183:
+			// @loc decode.hydro:1404
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			a0 = 1
@@ -4895,7 +7775,7 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:794
+			// @loc decode.hydro:1405
 			t0 = mem64[r_s0 + 32]
 			mem64[stack + frame.e0] = t0
 			a0 = 1
@@ -4905,84 +7785,80 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 32] = t0
-			.L154:
-			// @loc decode.hydro:796
+			.L182:
+			// @loc decode.hydro:1407
 			r0 = 1
-			goto .L80
-			.L142:
-			// @loc decode.hydro:799
-			if r_s1 == 195 then
-				goto .L157
+			goto .L100
+			.L170:
+			// @loc decode.hydro:1410
+			if r_s2 == 195 then
+				goto .L185
 			end
-			if r_s1 ~= 194 then
-				goto .L156
+			if r_s2 ~= 194 then
+				goto .L184
 			end
-			.L157:
-			// @loc decode.hydro:800
-			if r_s1 == 194 then
-				// @loc decode.hydro:801
-				t0 := r_s2
+			.L185:
+			// @loc decode.hydro:1411
+			if r_s2 == 194 then
+				// @loc decode.hydro:1412
+				t0 := r_s1
 				t0 += 2
 				if t0 >u r_s3 then
 					t0 := r_s3
-					t0 = zext8(t0)
 					mem8[r_s0 + 40] = t0
 					r0 = 1
-					goto .L80
+					goto .L100
 				end
-				// @loc decode.hydro:802
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s2
+				// @loc decode.hydro:1413
+				a0 := r_s4
+				a1 := r_s1
 				invoke wb.rd_u16
 				t0 := r0
 				t0 = zext16(t0)
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:803
-				t0 := r_s2
+				// @loc decode.hydro:1414
+				t0 := r_s1
 				t0 += 2
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 			else
-				// @loc decode.hydro:805
-				t0 := r_s2
-				t0 = zext8(t0)
+				// @loc decode.hydro:1416
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
 			end
-			// @loc decode.hydro:807
+			// @loc decode.hydro:1418
 			t0 = 6
 			mem8[r_s0 + 42] = t0
-			// @loc decode.hydro:808
+			// @loc decode.hydro:1419
 			t0 = 38
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:809
+			// @loc decode.hydro:1420
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:810
+			// @loc decode.hydro:1421
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:811
+			// @loc decode.hydro:1422
 			r0 = 1
-			goto .L80
-			.L156:
-			// @loc decode.hydro:814
-			if r_s1 == 201 then
-				// @loc decode.hydro:815
-				t0 := r_s2
-				t0 = zext8(t0)
+			goto .L100
+			.L184:
+			// @loc decode.hydro:1425
+			if r_s2 == 201 then
+				// @loc decode.hydro:1426
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:816
+				// @loc decode.hydro:1427
 				t0 = 2
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:817
+				// @loc decode.hydro:1428
 				a0 = 5
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:818
+				// @loc decode.hydro:1429
 				a0 = 4
 				invoke _bit
 				t0 := r0
@@ -4994,99 +7870,99 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:819
+				// @loc decode.hydro:1430
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:822
-			if r_s1 == 204 then
-				goto .L159
+			// @loc decode.hydro:1433
+			if r_s2 == 204 then
+				goto .L187
 			end
-			if r_s1 ~= 205 then
-				goto .L158
+			if r_s2 ~= 205 then
+				goto .L186
 			end
-			.L159:
-			// @loc decode.hydro:823
-			if r_s1 == 205 then
-				// @loc decode.hydro:824
-				t0 := r_s2
+			.L187:
+			// @loc decode.hydro:1434
+			if r_s2 == 205 then
+				// @loc decode.hydro:1435
+				t0 := r_s1
 				t0 += 1
 				if t0 >u r_s3 then
 					t0 := r_s3
-					t0 = zext8(t0)
 					mem8[r_s0 + 40] = t0
 					r0 = 1
-					goto .L80
+					goto .L100
 				end
-				// @loc decode.hydro:825
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
+				// @loc decode.hydro:1436
+				t0 = mem8[r_s4 + r_s1]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:826
-				t0 := r_s2
+				// @loc decode.hydro:1437
+				t0 := r_s1
 				t0 += 1
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 			else
-				// @loc decode.hydro:828
-				t0 := r_s2
-				t0 = zext8(t0)
+				// @loc decode.hydro:1439
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
 			end
-			// @loc decode.hydro:830
+			// @loc decode.hydro:1441
 			t0 = 7
 			mem8[r_s0 + 42] = t0
-			// @loc decode.hydro:831
+			// @loc decode.hydro:1442
 			t0 = 39
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:832
+			// @loc decode.hydro:1443
 			r0 = 1
-			goto .L80
-			.L158:
-			// @loc decode.hydro:836
-			if r_s1 == 104 then
-				goto .L161
+			goto .L100
+			.L186:
+			// @loc decode.hydro:1447
+			if r_s2 == 104 then
+				goto .L189
 			end
-			if r_s1 ~= 106 then
-				goto .L160
+			if r_s2 ~= 106 then
+				goto .L188
 			end
-			.L161:
-			// @loc decode.hydro:837
-			r_s4 = 1
-			// @loc decode.hydro:838
-			if r_s1 == 104 then
-				// @loc decode.hydro:839
-				r_s4 = 4
-				// @loc decode.hydro:840
-				t0 = mem64[stack + frame.l10]
+			.L189:
+			// @loc decode.hydro:1448
+			t0 = 1
+			mem64[stack + frame.l48] = t0
+			// @loc decode.hydro:1449
+			if r_s2 == 104 then
+				// @loc decode.hydro:1450
+				t0 = 4
+				mem64[stack + frame.l48] = t0
+				// @loc decode.hydro:1451
+				t0 = mem64[stack + frame.l12]
 				if t0 ~= 0 then
-					r_s4 = 2
+					t0 = 2
+					mem64[stack + frame.l48] = t0
 				end
 			end
-			// @loc decode.hydro:842
-			t0 := r_s2
-			t0 += r_s4
+			// @loc decode.hydro:1453
+			t0 := r_s1
+			t1 = mem64[stack + frame.l48]
+			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:843
-			if r_s4 == 1 then
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1454
+			t0 = mem64[stack + frame.l48]
+			if t0 == 1 then
+				t0 = mem8[r_s4 + r_s1]
 				a0 := t0
 				a1 = 8
 				invoke _sext
 				t0 := r0
 				mem64[r_s0 + 16] = t0
 			else
-				// @loc decode.hydro:844
-				if r_s4 == 2 then
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s2
+				// @loc decode.hydro:1455
+				t0 = mem64[stack + frame.l48]
+				if t0 == 2 then
+					a0 := r_s4
+					a1 := r_s1
 					invoke wb.rd_u16
 					t0 := r0
 					t0 = zext16(t0)
@@ -5097,9 +7973,9 @@ decode_x64:
 					t0 := r0
 					mem64[r_s0 + 16] = t0
 				else
-					// @loc decode.hydro:845
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s2
+					// @loc decode.hydro:1456
+					a0 := r_s4
+					a1 := r_s1
 					invoke wb.rd_u32
 					t0:32 := r0:32
 					mem64[stack + frame.e0] = t0
@@ -5110,236 +7986,243 @@ decode_x64:
 					mem64[r_s0 + 16] = t0
 				end
 			end
-			// @loc decode.hydro:847
-			t0 := r_s2
-			t0 += r_s4
-			t0 = zext8(t0)
+			// @loc decode.hydro:1458
+			t0 := r_s1
+			t1 = mem64[stack + frame.l48]
+			t0 += t1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:848
+			// @loc decode.hydro:1459
 			t0 = 8
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:849
+			// @loc decode.hydro:1460
 			t0 = 6
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:850
+			// @loc decode.hydro:1461
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:851
+			// @loc decode.hydro:1462
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:852
+			// @loc decode.hydro:1463
 			t0 = 31
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:853
+			// @loc decode.hydro:1464
 			r0 = 1
-			goto .L80
-			.L160:
-			// @loc decode.hydro:857
-			if r_s1 == 4 then
-				goto .L163
+			goto .L100
+			.L188:
+			// @loc decode.hydro:1468
+			if r_s2 == 4 then
+				goto .L191
 			end
-			if r_s1 == 12 then
-				goto .L163
+			if r_s2 == 12 then
+				goto .L191
 			end
-			if r_s1 == 20 then
-				goto .L163
+			if r_s2 == 20 then
+				goto .L191
 			end
-			if r_s1 == 28 then
-				goto .L163
+			if r_s2 == 28 then
+				goto .L191
 			end
-			if r_s1 == 36 then
-				goto .L163
+			if r_s2 == 36 then
+				goto .L191
 			end
-			if r_s1 == 44 then
-				goto .L163
+			if r_s2 == 44 then
+				goto .L191
 			end
-			if r_s1 == 52 then
-				goto .L163
+			if r_s2 == 52 then
+				goto .L191
 			end
-			if r_s1 == 60 then
-				goto .L163
+			if r_s2 == 60 then
+				goto .L191
 			end
-			if r_s1 ~= 168 then
-				goto .L162
+			if r_s2 ~= 168 then
+				goto .L190
 			end
-			.L163:
-			// @loc decode.hydro:858
-			t0 := r_s2
+			.L191:
+			// @loc decode.hydro:1469
+			t0 := r_s1
 			t0 += 1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:859
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1470
+			t0 = mem8[r_s4 + r_s1]
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:860
-			t0 := r_s2
+			// @loc decode.hydro:1471
+			t0 := r_s1
 			t0 += 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:861
+			// @loc decode.hydro:1472
 			t0 = 1
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:862
+			// @loc decode.hydro:1473
 			t0 = 0
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:863
+			// @loc decode.hydro:1474
 			a0 = 0
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:864
-			if r_s1 == 60 then
-				goto .L165
-			end
-			if r_s1 ~= 168 then
-				goto .L164
-			end
-			.L165:
-			// @loc decode.hydro:865
-			t0 = 23
-			mem8[r_s0 + 47] = t0
-			goto .L166
-			.L164:
-			// @loc decode.hydro:867
-			t0 = 0
-			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:868
-			a0 = 0
-			invoke _bit
-			t0 := r0
-			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:869
-			if r_s1 == 4 then
-				goto .L168
-			end
-			if r_s1 ~= 20 then
-				goto .L167
-			end
-			.L168:
-			t0 = 3
-			mem8[r_s0 + 47] = t0
-			goto .L169
-			.L167:
-			// @loc decode.hydro:870
-			if r_s1 == 12 then
-				t0 = 12
+			// @loc decode.hydro:1475
+			if r_s2 == 168 then
+				// @loc decode.hydro:1476
+				t0 = 11
 				mem8[r_s0 + 47] = t0
+				// @loc decode.hydro:1477
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 48] = t0
+				// @loc decode.hydro:1478
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 52] = t0
+				// @loc decode.hydro:1479
+				t0 = 1
+				mem32[r_s0 + 60] = t0
 			else
-				// @loc decode.hydro:871
-				if r_s1 == 36 then
-					t0 = 11
+				// @loc decode.hydro:1480
+				if r_s2 == 60 then
+					// @loc decode.hydro:1481
+					t0 = 23
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:872
-					if r_s1 == 44 then
-						goto .L171
+					// @loc decode.hydro:1483
+					t0 = 0
+					mem16[r_s0 + 48] = t0
+					// @loc decode.hydro:1484
+					a0 = 0
+					invoke _bit
+					t0 := r0
+					mem64[r_s0 + 32] = t0
+					// @loc decode.hydro:1485
+					if r_s2 == 4 then
+						goto .L193
 					end
-					if r_s1 ~= 28 then
-						goto .L170
+					if r_s2 ~= 20 then
+						goto .L192
 					end
-					.L171:
-					t0 = 4
+					.L193:
+					t0 = 3
 					mem8[r_s0 + 47] = t0
-					goto .L172
-					.L170:
-					// @loc decode.hydro:873
-					t0 = 13
-					mem8[r_s0 + 47] = t0
-					.L172:
+					goto .L194
+					.L192:
+					// @loc decode.hydro:1486
+					if r_s2 == 12 then
+						t0 = 12
+						mem8[r_s0 + 47] = t0
+					else
+						// @loc decode.hydro:1487
+						if r_s2 == 36 then
+							t0 = 11
+							mem8[r_s0 + 47] = t0
+						else
+							// @loc decode.hydro:1488
+							if r_s2 == 44 then
+								goto .L196
+							end
+							if r_s2 ~= 28 then
+								goto .L195
+							end
+							.L196:
+							t0 = 4
+							mem8[r_s0 + 47] = t0
+							goto .L197
+							.L195:
+							// @loc decode.hydro:1489
+							t0 = 13
+							mem8[r_s0 + 47] = t0
+							.L197:
+						end
+					end
+					.L194:
+					// @loc decode.hydro:1491
+					if r_s2 == 20 then
+						goto .L199
+					end
+					if r_s2 ~= 28 then
+						goto .L198
+					end
+					.L199:
+					// @loc decode.hydro:1492
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0 <<= 12
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 |= t1
+					mem64[r_s0 + 24] = t0
+					.L198:
 				end
 			end
-			.L169:
-			// @loc decode.hydro:875
-			if r_s1 == 20 then
-				goto .L174
-			end
-			if r_s1 ~= 28 then
-				goto .L173
-			end
-			.L174:
-			// @loc decode.hydro:876
-			t0 = mem64[r_s0 + 24]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 12
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			mem64[r_s0 + 24] = t0
-			.L173:
-			.L166:
-			// @loc decode.hydro:879
+			// @loc decode.hydro:1495
 			r0 = 1
-			goto .L80
-			.L162:
-			// @loc decode.hydro:882
-			if r_s1 == 5 then
-				goto .L176
+			goto .L100
+			.L190:
+			// @loc decode.hydro:1498
+			if r_s2 == 5 then
+				goto .L201
 			end
-			if r_s1 == 13 then
-				goto .L176
+			if r_s2 == 13 then
+				goto .L201
 			end
-			if r_s1 == 21 then
-				goto .L176
+			if r_s2 == 21 then
+				goto .L201
 			end
-			if r_s1 == 29 then
-				goto .L176
+			if r_s2 == 29 then
+				goto .L201
 			end
-			if r_s1 == 37 then
-				goto .L176
+			if r_s2 == 37 then
+				goto .L201
 			end
-			if r_s1 == 45 then
-				goto .L176
+			if r_s2 == 45 then
+				goto .L201
 			end
-			if r_s1 == 53 then
-				goto .L176
+			if r_s2 == 53 then
+				goto .L201
 			end
-			if r_s1 == 61 then
-				goto .L176
+			if r_s2 == 61 then
+				goto .L201
 			end
-			if r_s1 ~= 169 then
-				goto .L175
+			if r_s2 ~= 169 then
+				goto .L200
 			end
-			.L176:
-			// @loc decode.hydro:883
-			t0 = mem64[stack + frame.l10]
+			.L201:
+			// @loc decode.hydro:1499
+			t0 = mem64[stack + frame.l12]
 			if t0 == 0 then
-				goto .L178
+				goto .L203
 			end
-			t0 = mem64[stack + frame.l5]
+			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
-				goto .L178
+				goto .L203
 			end
 			t0 = 2
-			goto .L177
-			.L178:
+			goto .L202
+			.L203:
 			t0 = 4
-			.L177:
-			r_s4 := t0
-			// @loc decode.hydro:884
-			t0 := r_s2
-			t0 += r_s4
+			.L202:
+			mem64[stack + frame.l49] = t0
+			// @loc decode.hydro:1500
+			t0 := r_s1
+			t1 = mem64[stack + frame.l49]
+			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:885
-			if r_s4 == 2 then
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s2
+			// @loc decode.hydro:1501
+			t0 = mem64[stack + frame.l49]
+			if t0 == 2 then
+				a0 := r_s4
+				a1 := r_s1
 				invoke wb.rd_u16
 				t0 := r0
 				t0 = zext16(t0)
@@ -5350,9 +8233,9 @@ decode_x64:
 				t0 := r0
 				mem64[r_s0 + 16] = t0
 			else
-				// @loc decode.hydro:886
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s2
+				// @loc decode.hydro:1502
+				a0 := r_s4
+				a1 := r_s1
 				invoke wb.rd_u32
 				t0:32 := r0:32
 				mem64[stack + frame.e0] = t0
@@ -5362,145 +8245,170 @@ decode_x64:
 				t0 := r0
 				mem64[r_s0 + 16] = t0
 			end
-			// @loc decode.hydro:888
-			t0 := r_s2
-			t0 += r_s4
-			t0 = zext8(t0)
+			// @loc decode.hydro:1504
+			t0 := r_s1
+			t1 = mem64[stack + frame.l49]
+			t0 += t1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:889
+			// @loc decode.hydro:1505
 			t0 = 0
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:890
+			// @loc decode.hydro:1506
 			a0 = 0
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:891
-			if r_s1 == 61 then
-				goto .L180
-			end
-			if r_s1 ~= 169 then
-				goto .L179
-			end
-			.L180:
-			// @loc decode.hydro:892
-			t0 = 23
-			mem8[r_s0 + 47] = t0
-			goto .L181
-			.L179:
-			// @loc decode.hydro:894
-			t0 = 0
-			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:895
-			a0 = 0
-			invoke _bit
-			t0 := r0
-			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:896
-			if r_s1 == 5 then
-				goto .L183
-			end
-			if r_s1 ~= 21 then
-				goto .L182
-			end
-			.L183:
-			t0 = 3
-			mem8[r_s0 + 47] = t0
-			goto .L184
-			.L182:
-			// @loc decode.hydro:897
-			if r_s1 == 13 then
-				t0 = 12
+			// @loc decode.hydro:1507
+			if r_s2 == 169 then
+				// @loc decode.hydro:1508
+				t0 = 11
 				mem8[r_s0 + 47] = t0
+				// @loc decode.hydro:1509
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 48] = t0
+				// @loc decode.hydro:1510
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 52] = t0
+				// @loc decode.hydro:1511
+				t0 = mem64[stack + frame.l19]
+				mem8[r_s0 + 45] = t0
+				// @loc decode.hydro:1512
+				t0 = 1
+				mem32[r_s0 + 60] = t0
 			else
-				// @loc decode.hydro:898
-				if r_s1 == 37 then
-					t0 = 11
+				// @loc decode.hydro:1513
+				if r_s2 == 61 then
+					// @loc decode.hydro:1514
+					t0 = 23
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:899
-					if r_s1 == 45 then
-						goto .L186
+					// @loc decode.hydro:1516
+					t0 = 0
+					mem16[r_s0 + 48] = t0
+					// @loc decode.hydro:1517
+					a0 = 0
+					invoke _bit
+					t0 := r0
+					mem64[r_s0 + 32] = t0
+					// @loc decode.hydro:1518
+					if r_s2 == 5 then
+						goto .L205
 					end
-					if r_s1 ~= 29 then
-						goto .L185
+					if r_s2 ~= 21 then
+						goto .L204
 					end
-					.L186:
-					t0 = 4
+					.L205:
+					t0 = 3
 					mem8[r_s0 + 47] = t0
-					goto .L187
-					.L185:
-					// @loc decode.hydro:900
-					t0 = 13
-					mem8[r_s0 + 47] = t0
-					.L187:
+					goto .L206
+					.L204:
+					// @loc decode.hydro:1519
+					if r_s2 == 13 then
+						t0 = 12
+						mem8[r_s0 + 47] = t0
+					else
+						// @loc decode.hydro:1520
+						if r_s2 == 37 then
+							t0 = 11
+							mem8[r_s0 + 47] = t0
+						else
+							// @loc decode.hydro:1521
+							if r_s2 == 45 then
+								goto .L208
+							end
+							if r_s2 ~= 29 then
+								goto .L207
+							end
+							.L208:
+							t0 = 4
+							mem8[r_s0 + 47] = t0
+							goto .L209
+							.L207:
+							// @loc decode.hydro:1522
+							t0 = 13
+							mem8[r_s0 + 47] = t0
+							.L209:
+						end
+					end
+					.L206:
+					// @loc decode.hydro:1524
+					if r_s2 == 21 then
+						goto .L211
+					end
+					if r_s2 ~= 29 then
+						goto .L210
+					end
+					.L211:
+					// @loc decode.hydro:1525
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					t0 = 1
+					t0 <<= 12
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 |= t1
+					mem64[r_s0 + 24] = t0
+					.L210:
 				end
 			end
-			.L184:
-			// @loc decode.hydro:902
-			if r_s1 == 21 then
-				goto .L189
-			end
-			if r_s1 ~= 29 then
-				goto .L188
-			end
-			.L189:
-			// @loc decode.hydro:903
-			t0 = mem64[r_s0 + 24]
-			mem64[stack + frame.e0] = t0
-			t0 = 1
-			t0 <<= 12
-			t1 := t0
-			t0 = mem64[stack + frame.e0]
-			t0 |= t1
-			mem64[r_s0 + 24] = t0
-			.L188:
-			.L181:
-			// @loc decode.hydro:906
+			// @loc decode.hydro:1528
 			r0 = 1
-			goto .L80
-			.L175:
-			// @loc decode.hydro:910
-			if r_s1 <u 80 then
-				goto .L190
+			goto .L100
+			.L200:
+			// @loc decode.hydro:1532
+			if r_s2 <u 80 then
+				goto .L212
 			end
-			if r_s1 >u 95 then
-				goto .L190
+			if r_s2 >u 95 then
+				goto .L212
 			end
-			// @loc decode.hydro:911
-			t0 := r_s1
+			// @loc decode.hydro:1533
+			t0 := r_s2
 			t0 &= 7
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l8]
+			t0 = mem64[stack + frame.l10]
 			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l31] = t0
-			// @loc decode.hydro:912
-			t0 := r_s2
-			t0 = zext8(t0)
+			mem64[stack + frame.l50] = t0
+			// @loc decode.hydro:1534
+			t0 := r_s1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:913
-			t0 = 8
-			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:914
+			// @loc decode.hydro:1535
+			t0 = mem64[stack + frame.l3]
+			if t0 == 64 then
+				// @loc decode.hydro:1536
+				t0 = mem64[stack + frame.l12]
+				if t0 ~= 0 then
+					t0 = 2
+					mem8[r_s0 + 45] = t0
+				else
+					t0 = 8
+					mem8[r_s0 + 45] = t0
+				end
+			else
+				// @loc decode.hydro:1537
+				t0 = mem64[stack + frame.l19]
+				mem8[r_s0 + 45] = t0
+			end
+			// @loc decode.hydro:1538
 			t0 = 4
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:915
-			if r_s1 <u 88 then
-				// @loc decode.hydro:916
-				t0 = mem64[stack + frame.l31]
+			// @loc decode.hydro:1539
+			if r_s2 <u 88 then
+				// @loc decode.hydro:1540
+				t0 = mem64[stack + frame.l50]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:917
+				// @loc decode.hydro:1541
 				t0 = mem8[r_s0 + 43]
 				t1 = 2
 				t0 |= t1
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:918
-				a0 = mem64[stack + frame.l31]
+				// @loc decode.hydro:1542
+				a0 = mem64[stack + frame.l50]
 				invoke _bit
 				t0 := r0
 				mem64[stack + frame.e0] = t0
@@ -5511,30 +8419,30 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:919
+				// @loc decode.hydro:1543
 				a0 = 4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:920
+				// @loc decode.hydro:1544
 				t0 = 31
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:922
-				t0 = mem64[stack + frame.l31]
+				// @loc decode.hydro:1546
+				t0 = mem64[stack + frame.l50]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:923
+				// @loc decode.hydro:1547
 				t0 = mem8[r_s0 + 43]
 				t0 |= 1
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:924
+				// @loc decode.hydro:1548
 				a0 = 4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:925
-				a0 = mem64[stack + frame.l31]
+				// @loc decode.hydro:1549
+				a0 = mem64[stack + frame.l50]
 				invoke _bit
 				t0 := r0
 				mem64[stack + frame.e0] = t0
@@ -5545,234 +8453,245 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:926
+				// @loc decode.hydro:1550
 				t0 = 30
 				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:928
+			// @loc decode.hydro:1552
 			r0 = 1
-			goto .L80
-			.L190:
-			// @loc decode.hydro:932
-			if r_s1 <u 176 then
-				goto .L191
+			goto .L100
+			.L212:
+			// @loc decode.hydro:1556
+			if r_s2 <u 176 then
+				goto .L213
 			end
-			if r_s1 >u 183 then
-				goto .L191
+			if r_s2 >u 183 then
+				goto .L213
 			end
-			// @loc decode.hydro:933
-			t0 := r_s2
+			// @loc decode.hydro:1557
+			t0 := r_s1
 			t0 += 1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:934
-			t0 := r_s1
+			// @loc decode.hydro:1558
+			t0 := r_s2
 			t0 &= 7
 			t0 = zext8(t0)
 			a0 := t0
-			a1 = mem64[stack + frame.l8]
-			a2 = mem64[stack + frame.l9]
+			a1 = mem64[stack + frame.l10]
+			a2 = mem64[stack + frame.l11]
 			invoke _x64_reg8
 			t0 := r0
 			t0 = sext16(t0)
-			mem64[stack + frame.l32] = t0
-			// @loc decode.hydro:935
+			mem64[stack + frame.l51] = t0
+			// @loc decode.hydro:1559
 			t0 = 1
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:936
-			t0 = mem64[stack + frame.l32]
+			// @loc decode.hydro:1560
+			t0 = mem64[stack + frame.l51]
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:937
-			a0 = mem64[stack + frame.l32]
+			// @loc decode.hydro:1561
+			a0 = mem64[stack + frame.l51]
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:938
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1562
+			t0 = mem8[r_s4 + r_s1]
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:939
-			t0 := r_s2
+			// @loc decode.hydro:1563
+			t0 := r_s1
 			t0 += 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:940
+			// @loc decode.hydro:1564
 			t0 = 1
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:941
+			// @loc decode.hydro:1565
 			r0 = 1
-			goto .L80
-			.L191:
-			// @loc decode.hydro:945
-			if r_s1 <u 184 then
-				goto .L192
+			goto .L100
+			.L213:
+			// @loc decode.hydro:1569
+			if r_s2 <u 184 then
+				goto .L214
 			end
-			if r_s1 >u 191 then
-				goto .L192
+			if r_s2 >u 191 then
+				goto .L214
 			end
-			// @loc decode.hydro:946
-			t0 := r_s1
+			// @loc decode.hydro:1570
+			t0 := r_s2
 			t0 &= 7
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l8]
+			t0 = mem64[stack + frame.l10]
 			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l33] = t0
-			// @loc decode.hydro:947
+			mem64[stack + frame.l52] = t0
+			// @loc decode.hydro:1571
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:948
-			a0 = mem64[stack + frame.l33]
+			// @loc decode.hydro:1572
+			a0 = mem64[stack + frame.l52]
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:949
+			// @loc decode.hydro:1573
 			t0 = 1
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:950
-			t0 = mem64[stack + frame.l5]
+			// @loc decode.hydro:1574
+			t0 = mem64[stack + frame.l7]
 			if t0 == 0 then
-				goto .L193
+				goto .L215
 			end
-			t0 := r_s2
+			t0 := r_s1
 			t0 += 8
 			if t0 >u r_s3 then
-				goto .L193
+				goto .L215
 			end
-			// @loc decode.hydro:951
-			a0 = mem64[stack + frame.l0]
-			a1 := r_s2
+			// @loc decode.hydro:1575
+			a0 := r_s4
+			a1 := r_s1
 			invoke wb.rd_u64
 			t0 := r0
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:952
-			t0 := r_s2
+			// @loc decode.hydro:1576
+			t0 := r_s1
 			t0 += 8
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			goto .L194
-			.L193:
-			// @loc decode.hydro:953
-			t0 = mem64[stack + frame.l10]
+			goto .L216
+			.L215:
+			// @loc decode.hydro:1577
+			t0 = mem64[stack + frame.l12]
 			if t0 == 0 then
-				goto .L195
+				goto .L217
 			end
-			t0 = mem64[stack + frame.l5]
+			t0 = mem64[stack + frame.l7]
 			if t0 ~= 0 then
-				goto .L195
+				goto .L217
 			end
-			t0 := r_s2
+			t0 := r_s1
 			t0 += 2
 			if t0 >u r_s3 then
-				goto .L195
+				goto .L217
 			end
-			// @loc decode.hydro:954
-			a0 = mem64[stack + frame.l0]
-			a1 := r_s2
+			// @loc decode.hydro:1578
+			a0 := r_s4
+			a1 := r_s1
 			invoke wb.rd_u16
 			t0 := r0
 			t0 = zext16(t0)
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:955
-			t0 := r_s2
+			// @loc decode.hydro:1579
+			t0 := r_s1
 			t0 += 2
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			goto .L196
-			.L195:
-			// @loc decode.hydro:956
-			t0 := r_s2
+			goto .L218
+			.L217:
+			// @loc decode.hydro:1580
+			t0 := r_s1
 			t0 += 4
 			if t0 <=u r_s3 then
-				// @loc decode.hydro:957
-				a0 = mem64[stack + frame.l0]
-				a1 := r_s2
+				// @loc decode.hydro:1581
+				a0 := r_s4
+				a1 := r_s1
 				invoke wb.rd_u32
 				t0:32 := r0:32
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:958
-				t0 := r_s2
+				// @loc decode.hydro:1582
+				t0 := r_s1
 				t0 += 4
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 			else
-				// @loc decode.hydro:960
+				// @loc decode.hydro:1584
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 			end
-			.L196:
-			.L194:
-			// @loc decode.hydro:962
+			.L218:
+			.L216:
+			// @loc decode.hydro:1586
 			r0 = 1
-			goto .L80
-			.L192:
-			// @loc decode.hydro:966
-			if r_s1 == 232 then
-				goto .L198
+			goto .L100
+			.L214:
+			// @loc decode.hydro:1590
+			if r_s2 == 232 then
+				goto .L220
 			end
-			if r_s1 ~= 233 then
-				goto .L197
+			if r_s2 ~= 233 then
+				goto .L219
 			end
-			.L198:
-			// @loc decode.hydro:967
-			t0 := r_s2
-			t0 += 4
+			.L220:
+			// @loc decode.hydro:1591
+			t0 := r_s1
+			t1 = mem64[stack + frame.l20]
+			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:968
-			a0 = mem64[stack + frame.l0]
-			a1 := r_s2
-			invoke wb.rd_u32
-			t0:32 := r0:32
-			mem64[stack + frame.e0] = t0
-			a1 = 32
-			a0 = mem64[stack + frame.e0]
-			invoke _sext
-			t0 := r0
-			r_s4 := t0
-			// @loc decode.hydro:969
-			t0 := r_s2
-			t0 += 4
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:970
-			t0 := r_s4
-			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:971
-			t0 = mem8[r_s0 + 40]
-			t1 := t0
-			t0 = mem64[stack + frame.l2]
+			// @loc decode.hydro:1592
+			t0 = 0
+			mem64[stack + frame.l53] = t0
+			// @loc decode.hydro:1593
+			t0 = mem64[stack + frame.l20]
+			if t0 == 2 then
+				a0 := r_s4
+				a1 := r_s1
+				invoke wb.rd_u16
+				t0 := r0
+				t0 = zext16(t0)
+				mem64[stack + frame.e0] = t0
+				a1 = 16
+				a0 = mem64[stack + frame.e0]
+				invoke _sext
+				t0 := r0
+				mem64[stack + frame.l53] = t0
+			else
+				// @loc decode.hydro:1594
+				a0 := r_s4
+				a1 := r_s1
+				invoke wb.rd_u32
+				t0:32 := r0:32
+				mem64[stack + frame.e0] = t0
+				a1 = 32
+				a0 = mem64[stack + frame.e0]
+				invoke _sext
+				t0 := r0
+				mem64[stack + frame.l53] = t0
+			end
+			// @loc decode.hydro:1596
+			t0 := r_s1
+			t1 = mem64[stack + frame.l20]
 			t0 += t1
-			t0 += r_s4
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:1597
+			t0 = mem64[stack + frame.l53]
+			mem64[r_s0 + 16] = t0
+			// @loc decode.hydro:1598
+			a0 := r_s0
+			a1 = mem64[stack + frame.l20]
+			invoke _x86_branch_target
+			t0 := r0
 			mem64[r_s0 + 8] = t0
-			// @loc decode.hydro:972
-			if r_s1 == 232 then
-				// @loc decode.hydro:973
+			// @loc decode.hydro:1599
+			if r_s2 == 232 then
+				// @loc decode.hydro:1600
 				t0 = 3
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:974
+				// @loc decode.hydro:1601
 				t0 = 34
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:975
+				// @loc decode.hydro:1602
 				a0 = 4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:976
+				// @loc decode.hydro:1603
 				a0 = 4
 				invoke _bit
 				t0 := r0
@@ -5785,107 +8704,99 @@ decode_x64:
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
 			else
-				// @loc decode.hydro:978
+				// @loc decode.hydro:1605
 				t0 = 1
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:979
+				// @loc decode.hydro:1606
 				t0 = 36
 				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:981
+			// @loc decode.hydro:1608
 			r0 = 1
-			goto .L80
-			.L197:
-			// @loc decode.hydro:983
-			if r_s1 == 235 then
-				// @loc decode.hydro:984
-				t0 := r_s2
+			goto .L100
+			.L219:
+			// @loc decode.hydro:1610
+			if r_s2 == 235 then
+				// @loc decode.hydro:1611
+				t0 := r_s1
 				t0 += 1
 				if t0 >u r_s3 then
 					t0 := r_s3
-					t0 = zext8(t0)
 					mem8[r_s0 + 40] = t0
 					r0 = 1
-					goto .L80
+					goto .L100
 				end
-				// @loc decode.hydro:985
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
+				// @loc decode.hydro:1612
+				t0 = mem8[r_s4 + r_s1]
 				a0 := t0
 				a1 = 8
 				invoke _sext
 				t0 := r0
-				r_s4 := t0
-				// @loc decode.hydro:986
-				t0 := r_s2
+				mem64[stack + frame.l54] = t0
+				// @loc decode.hydro:1613
+				t0 := r_s1
 				t0 += 1
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:987
-				t0 := r_s4
+				// @loc decode.hydro:1614
+				t0 = mem64[stack + frame.l54]
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:988
-				t0 = mem8[r_s0 + 40]
-				t1 := t0
-				t0 = mem64[stack + frame.l2]
-				t0 += t1
-				t0 += r_s4
+				// @loc decode.hydro:1615
+				a0 := r_s0
+				a1 = 1
+				invoke _x86_branch_target
+				t0 := r0
 				mem64[r_s0 + 8] = t0
-				// @loc decode.hydro:989
+				// @loc decode.hydro:1616
 				t0 = 1
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:990
+				// @loc decode.hydro:1617
 				t0 = 36
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:991
+				// @loc decode.hydro:1618
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:995
-			if r_s1 <u 112 then
-				goto .L199
+			// @loc decode.hydro:1622
+			if r_s2 <u 112 then
+				goto .L221
 			end
-			if r_s1 >u 127 then
-				goto .L199
+			if r_s2 >u 127 then
+				goto .L221
 			end
-			// @loc decode.hydro:996
-			t0 := r_s2
+			// @loc decode.hydro:1623
+			t0 := r_s1
 			t0 += 1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:997
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1624
+			t0 = mem8[r_s4 + r_s1]
 			a0 := t0
 			a1 = 8
 			invoke _sext
 			t0 := r0
-			r_s4 := t0
-			// @loc decode.hydro:998
-			t0 := r_s2
+			mem64[stack + frame.l55] = t0
+			// @loc decode.hydro:1625
+			t0 := r_s1
 			t0 += 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:999
-			t0 := r_s4
+			// @loc decode.hydro:1626
+			t0 = mem64[stack + frame.l55]
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:1000
-			t0 = mem8[r_s0 + 40]
-			t1 := t0
-			t0 = mem64[stack + frame.l2]
-			t0 += t1
-			t0 += r_s4
+			// @loc decode.hydro:1627
+			a0 := r_s0
+			a1 = 1
+			invoke _x86_branch_target
+			t0 := r0
 			mem64[r_s0 + 8] = t0
-			// @loc decode.hydro:1001
+			// @loc decode.hydro:1628
 			t0 = 2
 			mem8[r_s0 + 42] = t0
-			// @loc decode.hydro:1002
-			t0 := r_s1
+			// @loc decode.hydro:1629
+			t0 := r_s2
 			t0 &= 15
 			t0 = zext8(t0)
 			a0 := t0
@@ -5893,41 +8804,40 @@ decode_x64:
 			t0 := r0
 			t0 = zext8(t0)
 			mem8[r_s0 + 44] = t0
-			// @loc decode.hydro:1003
+			// @loc decode.hydro:1630
 			t0 = 37
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1004
+			// @loc decode.hydro:1631
 			r0 = 1
-			goto .L80
-			.L199:
-			// @loc decode.hydro:1008
-			if r_s1 ~= 15 then
-				goto .L200
+			goto .L100
+			.L221:
+			// @loc decode.hydro:1635
+			if r_s2 ~= 15 then
+				goto .L222
 			end
-			if r_s2 >=u r_s3 then
-				goto .L200
+			if r_s1 >=u r_s3 then
+				goto .L222
 			end
-			// @loc decode.hydro:1009
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
-			r_s4 := t0
-			// @loc decode.hydro:1010
-			t0 := r_s2
+			// @loc decode.hydro:1636
+			t0 = mem8[r_s4 + r_s1]
+			mem64[stack + frame.l56] = t0
+			// @loc decode.hydro:1637
+			t0 := r_s1
 			t0 += 1
-			r_s2 := t0
-			// @loc decode.hydro:1011
-			if r_s4 == 5 then
-				// @loc decode.hydro:1012
-				t0 := r_s2
-				t0 = zext8(t0)
+			r_s1 := t0
+			// @loc decode.hydro:1638
+			t0 = mem64[stack + frame.l56]
+			if t0 == 5 then
+				// @loc decode.hydro:1639
+				t0 := r_s1
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:1013
+				// @loc decode.hydro:1640
 				t0 = 8
 				mem8[r_s0 + 42] = t0
-				// @loc decode.hydro:1014
+				// @loc decode.hydro:1641
 				t0 = 40
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:1015
+				// @loc decode.hydro:1642
 				a0 = 0
 				invoke _bit
 				t0 := r0
@@ -5974,7 +8884,7 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1016
+				// @loc decode.hydro:1643
 				a0 = 0
 				invoke _bit
 				t0 := r0
@@ -5993,36 +8903,36 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1017
+				// @loc decode.hydro:1644
 				r0 = 1
-				goto .L80
+				goto .L100
 			else
-				// @loc decode.hydro:1018
-				if r_s4 == 11 then
-					// @loc decode.hydro:1019
-					t0 := r_s2
-					t0 = zext8(t0)
+				// @loc decode.hydro:1645
+				t0 = mem64[stack + frame.l56]
+				if t0 == 11 then
+					// @loc decode.hydro:1646
+					t0 := r_s1
 					mem8[r_s0 + 40] = t0
-					// @loc decode.hydro:1020
+					// @loc decode.hydro:1647
 					t0 = 7
 					mem8[r_s0 + 42] = t0
-					// @loc decode.hydro:1021
+					// @loc decode.hydro:1648
 					t0 = 39
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:1022
+					// @loc decode.hydro:1649
 					r0 = 1
-					goto .L80
+					goto .L100
 				else
-					// @loc decode.hydro:1023
-					if r_s4 == 49 then
-						// @loc decode.hydro:1024
-						t0 := r_s2
-						t0 = zext8(t0)
+					// @loc decode.hydro:1650
+					t0 = mem64[stack + frame.l56]
+					if t0 == 49 then
+						// @loc decode.hydro:1651
+						t0 := r_s1
 						mem8[r_s0 + 40] = t0
-						// @loc decode.hydro:1025
+						// @loc decode.hydro:1652
 						t0 = 0
 						mem8[r_s0 + 47] = t0
-						// @loc decode.hydro:1026
+						// @loc decode.hydro:1653
 						a0 = 0
 						invoke _bit
 						t0 := r0
@@ -6034,33 +8944,33 @@ decode_x64:
 						t0 = mem64[stack + frame.e0]
 						t0 |= t1
 						mem64[r_s0 + 32] = t0
-						// @loc decode.hydro:1027
+						// @loc decode.hydro:1654
 						r0 = 1
-						goto .L80
+						goto .L100
 					else
-						// @loc decode.hydro:1028
-						if r_s4 == 119 then
-							// @loc decode.hydro:1029
-							t0 := r_s2
-							t0 = zext8(t0)
+						// @loc decode.hydro:1655
+						t0 = mem64[stack + frame.l56]
+						if t0 == 119 then
+							// @loc decode.hydro:1656
+							t0 := r_s1
 							mem8[r_s0 + 40] = t0
-							// @loc decode.hydro:1030
+							// @loc decode.hydro:1657
 							t0 = 0
 							mem8[r_s0 + 47] = t0
-							// @loc decode.hydro:1031
+							// @loc decode.hydro:1658
 							r0 = 1
-							goto .L80
+							goto .L100
 						else
-							// @loc decode.hydro:1032
-							if r_s4 == 162 then
-								// @loc decode.hydro:1033
-								t0 := r_s2
-								t0 = zext8(t0)
+							// @loc decode.hydro:1659
+							t0 = mem64[stack + frame.l56]
+							if t0 == 162 then
+								// @loc decode.hydro:1660
+								t0 := r_s1
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1034
+								// @loc decode.hydro:1661
 								t0 = 0
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1035
+								// @loc decode.hydro:1662
 								a0 = 0
 								invoke _bit
 								t0 := r0
@@ -6072,7 +8982,7 @@ decode_x64:
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
-								// @loc decode.hydro:1036
+								// @loc decode.hydro:1663
 								a0 = 0
 								invoke _bit
 								t0 := r0
@@ -6098,106 +9008,126 @@ decode_x64:
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 32] = t0
-								// @loc decode.hydro:1037
+								// @loc decode.hydro:1664
 								r0 = 1
-								goto .L80
+								goto .L100
 							else
-								// @loc decode.hydro:1038
-								if r_s4 <u 200 then
-									goto .L201
+								// @loc decode.hydro:1665
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 200 then
+									goto .L223
 								end
-								if r_s4 >u 207 then
-									goto .L201
+								t0 = mem64[stack + frame.l56]
+								if t0 >u 207 then
+									goto .L223
 								end
-								// @loc decode.hydro:1039
-								t0 := r_s4
+								// @loc decode.hydro:1666
+								t0 = mem64[stack + frame.l56]
 								t0 &= 7
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l8]
+								t0 = mem64[stack + frame.l10]
 								t0 <<= 3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l38] = t0
-								// @loc decode.hydro:1040
-								t0 := r_s2
-								t0 = zext8(t0)
+								mem64[stack + frame.l57] = t0
+								// @loc decode.hydro:1667
+								t0 := r_s1
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1041
-								t0 = mem64[stack + frame.l38]
+								// @loc decode.hydro:1668
+								t0 = mem64[stack + frame.l57]
 								mem16[r_s0 + 48] = t0
-								// @loc decode.hydro:1042
-								t0 = mem64[stack + frame.l38]
+								// @loc decode.hydro:1669
+								t0 = mem64[stack + frame.l57]
 								mem16[r_s0 + 50] = t0
-								// @loc decode.hydro:1043
-								a0 = mem64[stack + frame.l38]
+								// @loc decode.hydro:1670
+								a0 = mem64[stack + frame.l57]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 24] = t0
-								// @loc decode.hydro:1044
-								a0 = mem64[stack + frame.l38]
+								// @loc decode.hydro:1671
+								a0 = mem64[stack + frame.l57]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								// @loc decode.hydro:1045
+								// @loc decode.hydro:1672
 								t0 = 2
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1046
+								// @loc decode.hydro:1673
 								r0 = 1
-								goto .L80
-								goto .L202
-								.L201:
-								// @loc decode.hydro:1047
-								if r_s4 <u 128 then
-									goto .L203
+								goto .L100
+								goto .L224
+								.L223:
+								// @loc decode.hydro:1674
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 128 then
+									goto .L225
 								end
-								if r_s4 >u 143 then
-									goto .L203
+								t0 = mem64[stack + frame.l56]
+								if t0 >u 143 then
+									goto .L225
 								end
-								// @loc decode.hydro:1048
-								t0 := r_s2
-								t0 += 4
+								// @loc decode.hydro:1675
+								t0 := r_s1
+								t1 = mem64[stack + frame.l20]
+								t0 += t1
 								if t0 >u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1049
-								a0 = mem64[stack + frame.l0]
-								a1 := r_s2
-								invoke wb.rd_u32
-								t0:32 := r0:32
-								mem64[stack + frame.e0] = t0
-								a1 = 32
-								a0 = mem64[stack + frame.e0]
-								invoke _sext
-								t0 := r0
-								mem64[stack + frame.l39] = t0
-								// @loc decode.hydro:1050
-								t0 := r_s2
-								t0 += 4
-								t0 = zext8(t0)
+								// @loc decode.hydro:1676
+								t0 = 0
+								mem64[stack + frame.l58] = t0
+								// @loc decode.hydro:1677
+								t0 = mem64[stack + frame.l20]
+								if t0 == 2 then
+									a0 := r_s4
+									a1 := r_s1
+									invoke wb.rd_u16
+									t0 := r0
+									t0 = zext16(t0)
+									mem64[stack + frame.e0] = t0
+									a1 = 16
+									a0 = mem64[stack + frame.e0]
+									invoke _sext
+									t0 := r0
+									mem64[stack + frame.l58] = t0
+								else
+									// @loc decode.hydro:1678
+									a0 := r_s4
+									a1 := r_s1
+									invoke wb.rd_u32
+									t0:32 := r0:32
+									mem64[stack + frame.e0] = t0
+									a1 = 32
+									a0 = mem64[stack + frame.e0]
+									invoke _sext
+									t0 := r0
+									mem64[stack + frame.l58] = t0
+								end
+								// @loc decode.hydro:1680
+								t0 := r_s1
+								t1 = mem64[stack + frame.l20]
+								t0 += t1
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1051
-								t0 = mem64[stack + frame.l39]
+								// @loc decode.hydro:1681
+								t0 = mem64[stack + frame.l58]
 								mem64[r_s0 + 16] = t0
-								// @loc decode.hydro:1052
-								t0 = mem8[r_s0 + 40]
-								t1 := t0
-								t0 = mem64[stack + frame.l2]
-								t0 += t1
-								t1 = mem64[stack + frame.l39]
-								t0 += t1
+								// @loc decode.hydro:1682
+								a0 := r_s0
+								a1 = mem64[stack + frame.l20]
+								invoke _x86_branch_target
+								t0 := r0
 								mem64[r_s0 + 8] = t0
-								// @loc decode.hydro:1053
+								// @loc decode.hydro:1683
 								t0 = 2
 								mem8[r_s0 + 42] = t0
-								// @loc decode.hydro:1054
-								t0 := r_s4
+								// @loc decode.hydro:1684
+								t0 = mem64[stack + frame.l56]
 								t0 &= 15
 								t0 = zext8(t0)
 								a0 := t0
@@ -6205,95 +9135,71 @@ decode_x64:
 								t0 := r0
 								t0 = zext8(t0)
 								mem8[r_s0 + 44] = t0
-								// @loc decode.hydro:1055
+								// @loc decode.hydro:1685
 								t0 = 37
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1056
+								// @loc decode.hydro:1686
 								r0 = 1
-								goto .L80
-								goto .L204
-								.L203:
-								// @loc decode.hydro:1057
-								if r_s4 == 56 then
-									goto .L206
+								goto .L100
+								goto .L226
+								.L225:
+								// @loc decode.hydro:1687
+								t0 = mem64[stack + frame.l56]
+								if t0 == 56 then
+									goto .L228
 								end
-								if r_s4 ~= 58 then
-									goto .L205
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 58 then
+									goto .L227
 								end
-								.L206:
-								// @loc decode.hydro:1058
-								if r_s2 >=u r_s3 then
+								.L228:
+								// @loc decode.hydro:1688
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1059
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
-								mem64[stack + frame.l40] = t0
-								// @loc decode.hydro:1060
-								t0 := r_s2
+								// @loc decode.hydro:1689
+								t0 = mem8[r_s4 + r_s1]
+								mem64[stack + frame.l59] = t0
+								// @loc decode.hydro:1690
+								t0 := r_s1
 								t0 += 1
-								r_s2 := t0
-								// @loc decode.hydro:1061
-								if r_s2 >=u r_s3 then
+								r_s1 := t0
+								// @loc decode.hydro:1691
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1062
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1692
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 3
 								t0 &= 7
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l6]
+								t0 = mem64[stack + frame.l8]
 								t0 <<= 3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l41] = t0
-								// @loc decode.hydro:1063
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l60] = t0
+								// @loc decode.hydro:1693
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l42] = t0
-								// @loc decode.hydro:1064
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l61] = t0
+								// @loc decode.hydro:1694
+								// @loc decode.hydro:1695
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6301,191 +9207,204 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l43] = r0
-								mem64[stack + frame.l44] = r1
-								// @loc decode.hydro:1065
-								t0 = smem16[r_s0 + 54]
-								mem64[stack + frame.l45] = t0
-								// @loc decode.hydro:1066
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1067
-								t0 = mem64[stack + frame.l43]
+								addr_stack @t0, frame.l62
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l63] = r0
+								mem64[stack + frame.l64] = r1
+								// @loc decode.hydro:1696
+								addr_stack @t0, frame.l62
+								t0 = smem16[t0 + 6]
+								mem64[stack + frame.l65] = t0
+								// @loc decode.hydro:1697
+								addr_stack @t0, frame.l62
+								t0 = mem32[t0]
+								if t0 == 0 then
+									addr_stack @t0, frame.l62
+									t0 = smem16[t0 + 4]
+									mem64[stack + frame.l65] = t0
+								end
+								// @loc decode.hydro:1698
+								t0 = mem64[stack + frame.l63]
 								if t0 ~= 0 then
-									goto .L207
+									goto .L229
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L207:
-								// @loc decode.hydro:1068
-								if r_s4 == 58 then
-									// @loc decode.hydro:1069
-									t0 = mem64[stack + frame.l44]
+								goto .L100
+								.L229:
+								// @loc decode.hydro:1699
+								t0 = 0
+								mem64[stack + frame.l66] = t0
+								// @loc decode.hydro:1700
+								t0 = mem64[stack + frame.l56]
+								if t0 == 58 then
+									// @loc decode.hydro:1701
+									t0 = mem64[stack + frame.l64]
 									t0 += 1
 									if t0 >u r_s3 then
 										t0 := r_s3
-										t0 = zext8(t0)
 										mem8[r_s0 + 40] = t0
 										r0 = 1
-										goto .L80
+										goto .L100
 									end
-									// @loc decode.hydro:1070
-									t0 = mem64[stack + frame.l44]
-									t1 = mem64[stack + frame.l0]
-									t0 = mem8[t1 + t0]
-									mem64[r_s0 + 16] = t0
-									// @loc decode.hydro:1071
-									t0 = mem64[stack + frame.l44]
+									// @loc decode.hydro:1702
+									t0 = mem64[stack + frame.l64]
+									t0 = mem8[r_s4 + t0]
+									mem64[stack + frame.l66] = t0
+									// @loc decode.hydro:1703
+									t0 = mem64[stack + frame.l64]
 									t0 += 1
-									mem64[stack + frame.l44] = t0
+									mem64[stack + frame.l64] = t0
 								end
-								// @loc decode.hydro:1073
-								t0 = mem64[stack + frame.l44]
-								t0 = zext8(t0)
+								// @loc decode.hydro:1705
+								t0 = mem64[stack + frame.l64]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1074
+								// @loc decode.hydro:1706
+								a0 := r_s0
+								addr_stack @t0, frame.l62
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1707
+								t0 = mem64[stack + frame.l56]
+								if t0 == 58 then
+									a0 := r_s0
+									a1 = mem64[stack + frame.l66]
+									invoke _x86_set_imm
+								end
+								// @loc decode.hydro:1708
 								t0 = 3
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1075
-								if r_s4 == 56 then
-									// @loc decode.hydro:1076
-									t0 = mem64[stack + frame.l40]
+								// @loc decode.hydro:1709
+								t0 = mem64[stack + frame.l56]
+								if t0 == 56 then
+									// @loc decode.hydro:1710
+									t0 = mem64[stack + frame.l59]
 									if t0 == 240 then
-										goto .L209
+										goto .L231
 									end
-									t0 = mem64[stack + frame.l40]
+									t0 = mem64[stack + frame.l59]
 									if t0 ~= 241 then
-										goto .L210
+										goto .L232
 									end
-									t0 = mem64[stack + frame.l11]
+									t0 = mem64[stack + frame.l13]
 									if t0 ~= 0 then
-										goto .L209
+										goto .L231
 									end
-									.L210:
-									t0 = mem64[stack + frame.l40]
+									.L232:
+									t0 = mem64[stack + frame.l59]
 									if t0 ~= 246 then
-										goto .L208
+										goto .L230
 									end
-									.L209:
-									// @loc decode.hydro:1077
-									t0 = mem64[stack + frame.l41]
+									.L231:
+									// @loc decode.hydro:1711
+									t0 = mem64[stack + frame.l60]
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1078
-									a0 = mem64[stack + frame.l41]
+									// @loc decode.hydro:1712
+									a0 = mem64[stack + frame.l60]
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
-									goto .L211
-									.L208:
-									// @loc decode.hydro:1079
-									t0 = mem64[stack + frame.l40]
+									goto .L233
+									.L230:
+									// @loc decode.hydro:1713
+									t0 = mem64[stack + frame.l59]
 									if t0 == 241 then
-										// @loc decode.hydro:1081
+										// @loc decode.hydro:1715
 										t0 = mem64[r_s0 + 24]
 										mem64[stack + frame.e0] = t0
-										a0 = mem64[stack + frame.l41]
+										a0 = mem64[stack + frame.l60]
 										invoke _bit
 										t0 := r0
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
 										t0 |= t1
 										mem64[r_s0 + 24] = t0
-										// @loc decode.hydro:1082
+										// @loc decode.hydro:1716
 										t0 = mem8[r_s0 + 43]
 										t1 = 2
 										t0 |= t1
 										mem8[r_s0 + 43] = t0
-										// @loc decode.hydro:1083
+										// @loc decode.hydro:1717
 										t0 = 31
 										mem8[r_s0 + 47] = t0
 									end
-									.L211:
+									.L233:
 								else
-									// @loc decode.hydro:1086
-									t0 = mem64[stack + frame.l40]
+									// @loc decode.hydro:1720
+									t0 = mem64[stack + frame.l59]
 									if t0 <u 20 then
-										goto .L212
+										goto .L234
 									end
-									t0 = mem64[stack + frame.l40]
+									t0 = mem64[stack + frame.l59]
 									if t0 >u 23 then
-										goto .L212
+										goto .L234
 									end
-									t0 = mem64[stack + frame.l42]
+									t0 = mem64[stack + frame.l61]
 									if t0 ~= 3 then
-										goto .L212
+										goto .L234
 									end
-									// @loc decode.hydro:1087
-									t0 = mem64[stack + frame.l45]
+									// @loc decode.hydro:1721
+									t0 = mem64[stack + frame.l65]
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1088
-									a0 = mem64[stack + frame.l45]
+									// @loc decode.hydro:1722
+									a0 = mem64[stack + frame.l65]
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
-									.L212:
+									.L234:
 								end
-								// @loc decode.hydro:1091
+								// @loc decode.hydro:1725
 								r0 = 1
-								goto .L80
-								goto .L213
-								.L205:
-								// @loc decode.hydro:1092
-								if r_s4 == 31 then
-									goto .L215
+								goto .L100
+								goto .L235
+								.L227:
+								// @loc decode.hydro:1726
+								t0 = mem64[stack + frame.l56]
+								if t0 == 31 then
+									goto .L237
 								end
-								if r_s4 == 24 then
-									goto .L215
+								t0 = mem64[stack + frame.l56]
+								if t0 == 24 then
+									goto .L237
 								end
-								if r_s4 == 30 then
-									goto .L215
+								t0 = mem64[stack + frame.l56]
+								if t0 == 30 then
+									goto .L237
 								end
-								if r_s4 == 13 then
-									goto .L215
+								t0 = mem64[stack + frame.l56]
+								if t0 == 13 then
+									goto .L237
 								end
-								if r_s4 ~= 174 then
-									goto .L214
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 174 then
+									goto .L236
 								end
-								.L215:
-								// @loc decode.hydro:1093
-								if r_s2 >=u r_s3 then
+								.L237:
+								// @loc decode.hydro:1727
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1094
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								// @loc decode.hydro:1728
+								// @loc decode.hydro:1729
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6493,96 +9412,86 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l46] = r0
-								mem64[stack + frame.l47] = r1
-								// @loc decode.hydro:1095
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1096
-								t0 = mem64[stack + frame.l46]
+								addr_stack @t0, frame.l67
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l68] = r0
+								mem64[stack + frame.l69] = r1
+								// @loc decode.hydro:1730
+								t0 = mem64[stack + frame.l68]
 								if t0 ~= 0 then
-									goto .L216
+									goto .L238
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L216:
-								// @loc decode.hydro:1097
-								t0 = mem64[stack + frame.l47]
-								t0 = zext8(t0)
+								goto .L100
+								.L238:
+								// @loc decode.hydro:1731
+								t0 = mem64[stack + frame.l69]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1098
-								if r_s4 == 174 then
+								// @loc decode.hydro:1732
+								a0 := r_s0
+								addr_stack @t0, frame.l67
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1733
+								t0 = mem64[stack + frame.l56]
+								if t0 == 174 then
 									t0 = 44
 									mem8[r_s0 + 47] = t0
 								else
 									t0 = 0
 									mem8[r_s0 + 47] = t0
 								end
-								// @loc decode.hydro:1099
+								// @loc decode.hydro:1734
 								r0 = 1
-								goto .L80
-								goto .L217
-								.L214:
-								// @loc decode.hydro:1100
-								if r_s4 <u 144 then
-									goto .L218
+								goto .L100
+								goto .L239
+								.L236:
+								// @loc decode.hydro:1735
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 144 then
+									goto .L240
 								end
-								if r_s4 >u 159 then
-									goto .L218
+								t0 = mem64[stack + frame.l56]
+								if t0 >u 159 then
+									goto .L240
 								end
-								// @loc decode.hydro:1101
-								if r_s2 >=u r_s3 then
+								// @loc decode.hydro:1736
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1102
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1737
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l48] = t0
-								// @loc decode.hydro:1103
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l70] = t0
+								// @loc decode.hydro:1738
+								t0 = mem8[r_s4 + r_s1]
 								t0 &= 7
 								t0 = zext8(t0)
-								mem64[stack + frame.l49] = t0
-								// @loc decode.hydro:1104
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l71] = t0
+								// @loc decode.hydro:1739
+								// @loc decode.hydro:1740
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6590,35 +9499,46 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l50] = r0
-								mem64[stack + frame.l51] = r1
-								// @loc decode.hydro:1105
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1106
-								t0 = mem64[stack + frame.l50]
+								addr_stack @t0, frame.l72
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l73] = r0
+								mem64[stack + frame.l74] = r1
+								// @loc decode.hydro:1741
+								t0 = mem64[stack + frame.l73]
 								if t0 ~= 0 then
-									goto .L219
+									goto .L241
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L219:
-								// @loc decode.hydro:1107
-								t0 = mem64[stack + frame.l51]
-								t0 = zext8(t0)
+								goto .L100
+								.L241:
+								// @loc decode.hydro:1742
+								t0 = mem64[stack + frame.l74]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1108
+								// @loc decode.hydro:1743
+								a0 := r_s0
+								addr_stack @t0, frame.l72
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1744
 								t0 = 1
 								mem8[r_s0 + 45] = t0
-								// @loc decode.hydro:1109
+								// @loc decode.hydro:1745
 								t0 = 29
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1110
-								t0 := r_s4
+								// @loc decode.hydro:1746
+								t0 = mem64[stack + frame.l56]
 								t0 &= 15
 								t0 = zext8(t0)
 								a0 := t0
@@ -6626,122 +9546,107 @@ decode_x64:
 								t0 := r0
 								t0 = zext8(t0)
 								mem8[r_s0 + 44] = t0
-								// @loc decode.hydro:1111
-								t0 = mem64[stack + frame.l48]
+								// @loc decode.hydro:1747
+								t0 = mem64[stack + frame.l70]
 								if t0 == 3 then
-									// @loc decode.hydro:1112
-									a0 = mem64[stack + frame.l49]
-									a1 = mem64[stack + frame.l8]
-									a2 = mem64[stack + frame.l9]
+									// @loc decode.hydro:1748
+									a0 = mem64[stack + frame.l71]
+									a1 = mem64[stack + frame.l10]
+									a2 = mem64[stack + frame.l11]
 									invoke _x64_reg8
 									t0 := r0
 									t0 = sext16(t0)
-									mem64[stack + frame.l52] = t0
-									// @loc decode.hydro:1113
+									mem64[stack + frame.l75] = t0
+									// @loc decode.hydro:1749
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1114
-									a0 = mem64[stack + frame.l52]
+									// @loc decode.hydro:1750
+									a0 = mem64[stack + frame.l75]
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
 								else
-									// @loc decode.hydro:1116
+									// @loc decode.hydro:1752
 									t0 = mem8[r_s0 + 43]
 									t1 = 2
 									t0 |= t1
 									mem8[r_s0 + 43] = t0
 								end
-								// @loc decode.hydro:1118
+								// @loc decode.hydro:1754
 								r0 = 1
-								goto .L80
-								goto .L220
-								.L218:
-								// @loc decode.hydro:1119
-								if r_s4 == 175 then
-									goto .L222
+								goto .L100
+								goto .L242
+								.L240:
+								// @loc decode.hydro:1755
+								t0 = mem64[stack + frame.l56]
+								if t0 == 175 then
+									goto .L244
 								end
-								if r_s4 == 182 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 182 then
+									goto .L244
 								end
-								if r_s4 == 183 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 183 then
+									goto .L244
 								end
-								if r_s4 == 190 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 190 then
+									goto .L244
 								end
-								if r_s4 == 191 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 191 then
+									goto .L244
 								end
-								if r_s4 == 188 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 188 then
+									goto .L244
 								end
-								if r_s4 == 189 then
-									goto .L222
+								t0 = mem64[stack + frame.l56]
+								if t0 == 189 then
+									goto .L244
 								end
-								if r_s4 <u 64 then
-									goto .L221
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 64 then
+									goto .L243
 								end
-								if r_s4 >u 79 then
-									goto .L221
+								t0 = mem64[stack + frame.l56]
+								if t0 >u 79 then
+									goto .L243
 								end
-								.L222:
-								// @loc decode.hydro:1120
-								if r_s2 >=u r_s3 then
+								.L244:
+								// @loc decode.hydro:1756
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1121
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1757
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 3
 								t0 &= 7
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l6]
+								t0 = mem64[stack + frame.l8]
 								t0 <<= 3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l53] = t0
-								// @loc decode.hydro:1122
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l76] = t0
+								// @loc decode.hydro:1758
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l54] = t0
-								// @loc decode.hydro:1123
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l77] = t0
+								// @loc decode.hydro:1759
+								// @loc decode.hydro:1760
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6749,47 +9654,67 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l55] = r0
-								mem64[stack + frame.l56] = r1
-								// @loc decode.hydro:1124
-								t0 = smem16[r_s0 + 54]
-								mem64[stack + frame.l57] = t0
-								// @loc decode.hydro:1125
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1126
-								t0 = mem64[stack + frame.l55]
+								addr_stack @t0, frame.l78
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l79] = r0
+								mem64[stack + frame.l80] = r1
+								// @loc decode.hydro:1761
+								addr_stack @t0, frame.l78
+								t0 = smem16[t0 + 6]
+								mem64[stack + frame.l81] = t0
+								// @loc decode.hydro:1762
+								addr_stack @t0, frame.l78
+								t0 = mem32[t0]
+								if t0 == 0 then
+									addr_stack @t0, frame.l78
+									t0 = smem16[t0 + 4]
+									mem64[stack + frame.l81] = t0
+								end
+								// @loc decode.hydro:1763
+								t0 = mem64[stack + frame.l79]
 								if t0 ~= 0 then
-									goto .L223
+									goto .L245
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L223:
-								// @loc decode.hydro:1127
-								t0 = mem64[stack + frame.l56]
-								t0 = zext8(t0)
+								goto .L100
+								.L245:
+								// @loc decode.hydro:1764
+								t0 = mem64[stack + frame.l80]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1128
-								t0 = mem64[stack + frame.l53]
+								// @loc decode.hydro:1765
+								a0 := r_s0
+								addr_stack @t0, frame.l78
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1766
+								t0 = mem64[stack + frame.l76]
 								mem16[r_s0 + 48] = t0
-								// @loc decode.hydro:1129
-								t0 = mem64[stack + frame.l57]
+								// @loc decode.hydro:1767
+								t0 = mem64[stack + frame.l81]
 								mem16[r_s0 + 50] = t0
-								// @loc decode.hydro:1130
-								a0 = mem64[stack + frame.l53]
+								// @loc decode.hydro:1768
+								a0 = mem64[stack + frame.l76]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								// @loc decode.hydro:1131
-								t0 = mem64[stack + frame.l54]
+								// @loc decode.hydro:1769
+								t0 = mem64[stack + frame.l77]
 								if t0 == 3 then
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l57]
+									a0 = mem64[stack + frame.l81]
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -6802,15 +9727,16 @@ decode_x64:
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								end
-								// @loc decode.hydro:1132
-								if r_s4 == 175 then
-									// @loc decode.hydro:1133
+								// @loc decode.hydro:1770
+								t0 = mem64[stack + frame.l56]
+								if t0 == 175 then
+									// @loc decode.hydro:1771
 									t0 = 5
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:1134
+									// @loc decode.hydro:1772
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l53]
+									a0 = mem64[stack + frame.l76]
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -6818,50 +9744,56 @@ decode_x64:
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
 								else
-									// @loc decode.hydro:1135
-									if r_s4 == 182 then
-										goto .L225
+									// @loc decode.hydro:1773
+									t0 = mem64[stack + frame.l56]
+									if t0 == 182 then
+										goto .L247
 									end
-									if r_s4 ~= 183 then
-										goto .L224
+									t0 = mem64[stack + frame.l56]
+									if t0 ~= 183 then
+										goto .L246
 									end
-									.L225:
-									// @loc decode.hydro:1136
+									.L247:
+									// @loc decode.hydro:1774
 									t0 = 20
 									mem8[r_s0 + 47] = t0
-									goto .L226
-									.L224:
-									// @loc decode.hydro:1137
-									if r_s4 == 190 then
-										goto .L228
+									goto .L248
+									.L246:
+									// @loc decode.hydro:1775
+									t0 = mem64[stack + frame.l56]
+									if t0 == 190 then
+										goto .L250
 									end
-									if r_s4 ~= 191 then
-										goto .L227
+									t0 = mem64[stack + frame.l56]
+									if t0 ~= 191 then
+										goto .L249
 									end
-									.L228:
-									// @loc decode.hydro:1138
+									.L250:
+									// @loc decode.hydro:1776
 									t0 = 21
 									mem8[r_s0 + 47] = t0
-									goto .L229
-									.L227:
-									// @loc decode.hydro:1139
-									if r_s4 == 188 then
-										goto .L231
+									goto .L251
+									.L249:
+									// @loc decode.hydro:1777
+									t0 = mem64[stack + frame.l56]
+									if t0 == 188 then
+										goto .L253
 									end
-									if r_s4 ~= 189 then
-										goto .L230
+									t0 = mem64[stack + frame.l56]
+									if t0 ~= 189 then
+										goto .L252
 									end
-									.L231:
-									// @loc decode.hydro:1140
+									.L253:
+									// @loc decode.hydro:1778
 									t0 = 3
 									mem8[r_s0 + 47] = t0
-									goto .L232
-									.L230:
-									// @loc decode.hydro:1142
+									goto .L254
+									.L252:
+									// @loc decode.hydro:1780
 									t0 = 29
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:1143
-									t0 := r_s4
+									// @loc decode.hydro:1781
+									t0 = mem64[stack + frame.l56]
 									t0 &= 15
 									t0 = zext8(t0)
 									a0 := t0
@@ -6869,120 +9801,108 @@ decode_x64:
 									t0 := r0
 									t0 = zext8(t0)
 									mem8[r_s0 + 44] = t0
-									.L232:
-									.L229:
-									.L226:
+									.L254:
+									.L251:
+									.L248:
 								end
-								// @loc decode.hydro:1145
+								// @loc decode.hydro:1783
 								r0 = 1
-								goto .L80
-								goto .L233
-								.L221:
-								// @loc decode.hydro:1146
-								if r_s4 == 163 then
-									goto .L235
+								goto .L100
+								goto .L255
+								.L243:
+								// @loc decode.hydro:1784
+								t0 = mem64[stack + frame.l56]
+								if t0 == 163 then
+									goto .L257
 								end
-								if r_s4 == 171 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 171 then
+									goto .L257
 								end
-								if r_s4 == 179 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 179 then
+									goto .L257
 								end
-								if r_s4 == 187 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 187 then
+									goto .L257
 								end
-								if r_s4 == 164 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 164 then
+									goto .L257
 								end
-								if r_s4 == 165 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 165 then
+									goto .L257
 								end
-								if r_s4 == 172 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 172 then
+									goto .L257
 								end
-								if r_s4 == 173 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 173 then
+									goto .L257
 								end
-								if r_s4 == 186 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 186 then
+									goto .L257
 								end
-								if r_s4 == 176 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 176 then
+									goto .L257
 								end
-								if r_s4 == 177 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 177 then
+									goto .L257
 								end
-								if r_s4 == 192 then
-									goto .L235
+								t0 = mem64[stack + frame.l56]
+								if t0 == 192 then
+									goto .L257
 								end
-								if r_s4 ~= 193 then
-									goto .L234
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 193 then
+									goto .L256
 								end
-								.L235:
-								// @loc decode.hydro:1148
-								if r_s2 >=u r_s3 then
+								.L257:
+								// @loc decode.hydro:1786
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1149
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1787
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 3
 								t0 &= 7
 								t0 = zext8(t0)
-								mem64[stack + frame.l58] = t0
-								// @loc decode.hydro:1150
-								t0 = mem64[stack + frame.l6]
+								mem64[stack + frame.l82] = t0
+								// @loc decode.hydro:1788
+								t0 = mem64[stack + frame.l8]
 								t0 <<= 3
 								t1 := t0
-								t0 = mem64[stack + frame.l58]
+								t0 = mem64[stack + frame.l82]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l59] = t0
-								// @loc decode.hydro:1151
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l83] = t0
+								// @loc decode.hydro:1789
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l60] = t0
-								// @loc decode.hydro:1152
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l84] = t0
+								// @loc decode.hydro:1790
+								t0 = mem8[r_s4 + r_s1]
 								t0 &= 7
 								t0 = zext8(t0)
-								mem64[stack + frame.l61] = t0
-								// @loc decode.hydro:1153
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l85] = t0
+								// @loc decode.hydro:1791
+								// @loc decode.hydro:1792
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -6990,104 +9910,145 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l62] = r0
-								mem64[stack + frame.l63] = r1
-								// @loc decode.hydro:1154
-								t0 = smem16[r_s0 + 54]
-								mem64[stack + frame.l64] = t0
-								// @loc decode.hydro:1155
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1156
-								t0 = mem64[stack + frame.l62]
+								addr_stack @t0, frame.l86
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l87] = r0
+								mem64[stack + frame.l88] = r1
+								// @loc decode.hydro:1793
+								addr_stack @t0, frame.l86
+								t0 = smem16[t0 + 6]
+								mem64[stack + frame.l89] = t0
+								// @loc decode.hydro:1794
+								addr_stack @t0, frame.l86
+								t0 = mem32[t0]
+								if t0 == 0 then
+									addr_stack @t0, frame.l86
+									t0 = smem16[t0 + 4]
+									mem64[stack + frame.l89] = t0
+								end
+								// @loc decode.hydro:1795
+								t0 = mem64[stack + frame.l87]
 								if t0 ~= 0 then
-									goto .L236
+									goto .L258
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L236:
-								// @loc decode.hydro:1157
-								if r_s4 == 164 then
-									goto .L238
+								goto .L100
+								.L258:
+								// @loc decode.hydro:1796
+								t0 = 0
+								mem64[stack + frame.l90] = t0
+								// @loc decode.hydro:1797
+								t0 = 0
+								mem64[stack + frame.l91] = t0
+								// @loc decode.hydro:1798
+								t0 = mem64[stack + frame.l56]
+								if t0 == 164 then
+									goto .L260
 								end
-								if r_s4 == 172 then
-									goto .L238
+								t0 = mem64[stack + frame.l56]
+								if t0 == 172 then
+									goto .L260
 								end
-								if r_s4 ~= 186 then
-									goto .L237
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 186 then
+									goto .L259
 								end
-								.L238:
-								// @loc decode.hydro:1158
-								t0 = mem64[stack + frame.l63]
+								.L260:
+								// @loc decode.hydro:1799
+								t0 = mem64[stack + frame.l88]
 								t0 += 1
 								if t0 >u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1159
-								t0 = mem64[stack + frame.l63]
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + t0]
-								mem64[r_s0 + 16] = t0
-								// @loc decode.hydro:1160
-								t0 = mem64[stack + frame.l63]
+								// @loc decode.hydro:1800
+								t0 = mem64[stack + frame.l88]
+								t0 = mem8[r_s4 + t0]
+								mem64[stack + frame.l90] = t0
+								// @loc decode.hydro:1801
+								t0 = 1
+								mem64[stack + frame.l91] = t0
+								// @loc decode.hydro:1802
+								t0 = mem64[stack + frame.l88]
 								t0 += 1
-								mem64[stack + frame.l63] = t0
-								.L237:
-								// @loc decode.hydro:1162
-								t0 = mem64[stack + frame.l63]
-								t0 = zext8(t0)
+								mem64[stack + frame.l88] = t0
+								.L259:
+								// @loc decode.hydro:1804
+								t0 = mem64[stack + frame.l88]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1163
+								// @loc decode.hydro:1805
+								a0 := r_s0
+								addr_stack @t0, frame.l86
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1806
+								t0 = mem64[stack + frame.l91]
+								if t0 ~= 0 then
+									a0 := r_s0
+									a1 = mem64[stack + frame.l90]
+									invoke _x86_set_imm
+								end
+								// @loc decode.hydro:1807
 								t0 = 11
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1164
-								if r_s4 == 176 then
-									goto .L240
+								// @loc decode.hydro:1808
+								t0 = mem64[stack + frame.l56]
+								if t0 == 176 then
+									goto .L262
 								end
-								if r_s4 ~= 192 then
-									goto .L239
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 192 then
+									goto .L261
 								end
-								.L240:
-								// @loc decode.hydro:1165
+								.L262:
+								// @loc decode.hydro:1809
 								t0 = 1
 								mem8[r_s0 + 45] = t0
-								// @loc decode.hydro:1166
-								a0 = mem64[stack + frame.l58]
-								a1 = mem64[stack + frame.l6]
-								a2 = mem64[stack + frame.l9]
+								// @loc decode.hydro:1810
+								a0 = mem64[stack + frame.l82]
+								a1 = mem64[stack + frame.l8]
+								a2 = mem64[stack + frame.l11]
 								invoke _x64_reg8
 								t0 := r0
 								t0 = sext16(t0)
-								mem64[stack + frame.l59] = t0
-								// @loc decode.hydro:1167
-								t0 = mem64[stack + frame.l60]
+								mem64[stack + frame.l83] = t0
+								// @loc decode.hydro:1811
+								t0 = mem64[stack + frame.l84]
 								if t0 == 3 then
-									a0 = mem64[stack + frame.l61]
-									a1 = mem64[stack + frame.l8]
-									a2 = mem64[stack + frame.l9]
+									a0 = mem64[stack + frame.l85]
+									a1 = mem64[stack + frame.l10]
+									a2 = mem64[stack + frame.l11]
 									invoke _x64_reg8
 									t0 := r0
 									t0 = sext16(t0)
-									mem64[stack + frame.l64] = t0
+									mem64[stack + frame.l89] = t0
 								end
-								.L239:
-								// @loc decode.hydro:1169
-								if r_s4 == 176 then
-									goto .L242
+								.L261:
+								// @loc decode.hydro:1813
+								t0 = mem64[stack + frame.l56]
+								if t0 == 176 then
+									goto .L264
 								end
-								if r_s4 ~= 177 then
-									goto .L241
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 177 then
+									goto .L263
 								end
-								.L242:
-								// @loc decode.hydro:1170
+								.L264:
+								// @loc decode.hydro:1814
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
 								a0 = 0
@@ -7097,35 +10058,35 @@ decode_x64:
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[stack + frame.e0] = t0
-								a0 = mem64[stack + frame.l59]
+								a0 = mem64[stack + frame.l83]
 								invoke _bit
 								t0 := r0
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
-								// @loc decode.hydro:1171
+								// @loc decode.hydro:1815
 								a0 = 0
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								// @loc decode.hydro:1172
-								t0 = mem64[stack + frame.l60]
+								// @loc decode.hydro:1816
+								t0 = mem64[stack + frame.l84]
 								if t0 == 3 then
-									// @loc decode.hydro:1173
+									// @loc decode.hydro:1817
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
-									// @loc decode.hydro:1174
+									// @loc decode.hydro:1818
 									t0 = mem64[r_s0 + 32]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -7133,54 +10094,56 @@ decode_x64:
 									t0 |= t1
 									mem64[r_s0 + 32] = t0
 								else
-									// @loc decode.hydro:1176
+									// @loc decode.hydro:1820
 									t0 = mem8[r_s0 + 43]
 									t0 |= 3
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								end
-								goto .L243
-								.L241:
-								// @loc decode.hydro:1178
-								if r_s4 == 192 then
-									goto .L245
+								goto .L265
+								.L263:
+								// @loc decode.hydro:1822
+								t0 = mem64[stack + frame.l56]
+								if t0 == 192 then
+									goto .L267
 								end
-								if r_s4 ~= 193 then
-									goto .L244
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 193 then
+									goto .L266
 								end
-								.L245:
-								// @loc decode.hydro:1179
+								.L267:
+								// @loc decode.hydro:1823
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
-								a0 = mem64[stack + frame.l59]
+								a0 = mem64[stack + frame.l83]
 								invoke _bit
 								t0 := r0
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
-								// @loc decode.hydro:1180
-								a0 = mem64[stack + frame.l59]
+								// @loc decode.hydro:1824
+								a0 = mem64[stack + frame.l83]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								// @loc decode.hydro:1181
-								t0 = mem64[stack + frame.l60]
+								// @loc decode.hydro:1825
+								t0 = mem64[stack + frame.l84]
 								if t0 == 3 then
-									// @loc decode.hydro:1182
+									// @loc decode.hydro:1826
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
-									// @loc decode.hydro:1183
+									// @loc decode.hydro:1827
 									t0 = mem64[r_s0 + 32]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -7188,32 +10151,34 @@ decode_x64:
 									t0 |= t1
 									mem64[r_s0 + 32] = t0
 								else
-									// @loc decode.hydro:1185
+									// @loc decode.hydro:1829
 									t0 = mem8[r_s0 + 43]
 									t0 |= 3
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								end
-								goto .L246
-								.L244:
-								// @loc decode.hydro:1187
-								if r_s4 == 163 then
-									goto .L248
+								goto .L268
+								.L266:
+								// @loc decode.hydro:1831
+								t0 = mem64[stack + frame.l56]
+								if t0 == 163 then
+									goto .L270
 								end
-								if r_s4 ~= 186 then
-									goto .L247
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 186 then
+									goto .L269
 								end
-								t0 = mem64[stack + frame.l58]
+								t0 = mem64[stack + frame.l82]
 								if t0 ~= 4 then
-									goto .L247
+									goto .L269
 								end
-								.L248:
-								// @loc decode.hydro:1188
-								t0 = mem64[stack + frame.l60]
+								.L270:
+								// @loc decode.hydro:1832
+								t0 = mem64[stack + frame.l84]
 								if t0 == 3 then
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -7226,16 +10191,18 @@ decode_x64:
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								end
-								goto .L249
-								.L247:
-								// @loc decode.hydro:1190
-								if r_s4 == 165 then
-									goto .L251
+								goto .L271
+								.L269:
+								// @loc decode.hydro:1834
+								t0 = mem64[stack + frame.l56]
+								if t0 == 165 then
+									goto .L273
 								end
-								if r_s4 ~= 173 then
-									goto .L250
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 173 then
+									goto .L272
 								end
-								.L251:
+								.L273:
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
 								a0 = 1
@@ -7245,136 +10212,122 @@ decode_x64:
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
-								.L250:
-								// @loc decode.hydro:1191
-								t0 = mem64[stack + frame.l60]
+								.L272:
+								// @loc decode.hydro:1835
+								t0 = mem64[stack + frame.l84]
 								if t0 == 3 then
-									// @loc decode.hydro:1192
-									t0 = mem64[stack + frame.l64]
+									// @loc decode.hydro:1836
+									t0 = mem64[stack + frame.l89]
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1193
+									// @loc decode.hydro:1837
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l64]
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
-									// @loc decode.hydro:1194
-									a0 = mem64[stack + frame.l64]
+									// @loc decode.hydro:1838
+									a0 = mem64[stack + frame.l89]
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
 								else
-									// @loc decode.hydro:1196
+									// @loc decode.hydro:1840
 									t0 = mem8[r_s0 + 43]
 									t0 |= 3
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								end
-								.L249:
-								.L246:
-								.L243:
-								// @loc decode.hydro:1199
+								.L271:
+								.L268:
+								.L265:
+								// @loc decode.hydro:1843
 								r0 = 1
-								goto .L80
-								goto .L252
-								.L234:
-								// @loc decode.hydro:1200
-								if r_s4 <u 16 then
-									goto .L255
-								end
-								if r_s4 <=u 23 then
-									goto .L254
-								end
-								.L255:
-								if r_s4 <u 40 then
-									goto .L256
-								end
-								if r_s4 <=u 47 then
-									goto .L254
-								end
+								goto .L100
+								goto .L274
 								.L256:
-								if r_s4 <u 80 then
-									goto .L257
+								// @loc decode.hydro:1844
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 16 then
+									goto .L277
 								end
-								if r_s4 <=u 127 then
-									goto .L254
+								t0 = mem64[stack + frame.l56]
+								if t0 <=u 23 then
+									goto .L276
 								end
-								.L257:
-								if r_s4 == 194 then
-									goto .L254
+								.L277:
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 40 then
+									goto .L278
 								end
-								if r_s4 <u 196 then
-									goto .L258
+								t0 = mem64[stack + frame.l56]
+								if t0 <=u 47 then
+									goto .L276
 								end
-								if r_s4 <=u 198 then
-									goto .L254
+								.L278:
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 80 then
+									goto .L279
 								end
-								.L258:
-								if r_s4 <u 208 then
-									goto .L253
+								t0 = mem64[stack + frame.l56]
+								if t0 <=u 127 then
+									goto .L276
 								end
-								.L254:
-								// @loc decode.hydro:1202
-								if r_s2 >=u r_s3 then
+								.L279:
+								t0 = mem64[stack + frame.l56]
+								if t0 == 194 then
+									goto .L276
+								end
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 196 then
+									goto .L280
+								end
+								t0 = mem64[stack + frame.l56]
+								if t0 <=u 198 then
+									goto .L276
+								end
+								.L280:
+								t0 = mem64[stack + frame.l56]
+								if t0 <u 208 then
+									goto .L275
+								end
+								.L276:
+								// @loc decode.hydro:1846
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1203
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1847
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 3
 								t0 &= 7
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l6]
+								t0 = mem64[stack + frame.l8]
 								t0 <<= 3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l65] = t0
-								// @loc decode.hydro:1204
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l92] = t0
+								// @loc decode.hydro:1848
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l66] = t0
-								// @loc decode.hydro:1205
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l93] = t0
+								// @loc decode.hydro:1849
+								// @loc decode.hydro:1850
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -7382,305 +10335,345 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l67] = r0
-								mem64[stack + frame.l68] = r1
-								// @loc decode.hydro:1206
-								t0 = smem16[r_s0 + 54]
-								mem64[stack + frame.l69] = t0
-								// @loc decode.hydro:1207
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1208
-								t0 = mem64[stack + frame.l67]
+								addr_stack @t0, frame.l94
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l95] = r0
+								mem64[stack + frame.l96] = r1
+								// @loc decode.hydro:1851
+								addr_stack @t0, frame.l94
+								t0 = smem16[t0 + 6]
+								mem64[stack + frame.l97] = t0
+								// @loc decode.hydro:1852
+								addr_stack @t0, frame.l94
+								t0 = mem32[t0]
+								if t0 == 0 then
+									addr_stack @t0, frame.l94
+									t0 = smem16[t0 + 4]
+									mem64[stack + frame.l97] = t0
+								end
+								// @loc decode.hydro:1853
+								t0 = mem64[stack + frame.l95]
 								if t0 ~= 0 then
-									goto .L259
+									goto .L281
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L259:
-								// @loc decode.hydro:1209
-								if r_s4 == 112 then
-									goto .L261
+								goto .L100
+								.L281:
+								// @loc decode.hydro:1854
+								t0 = 0
+								mem64[stack + frame.l98] = t0
+								// @loc decode.hydro:1855
+								t0 = 0
+								mem64[stack + frame.l99] = t0
+								// @loc decode.hydro:1856
+								t0 = mem64[stack + frame.l56]
+								if t0 == 112 then
+									goto .L283
 								end
-								if r_s4 == 113 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 113 then
+									goto .L283
 								end
-								if r_s4 == 114 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 114 then
+									goto .L283
 								end
-								if r_s4 == 115 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 115 then
+									goto .L283
 								end
-								if r_s4 == 194 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 194 then
+									goto .L283
 								end
-								if r_s4 == 196 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 196 then
+									goto .L283
 								end
-								if r_s4 == 197 then
-									goto .L261
+								t0 = mem64[stack + frame.l56]
+								if t0 == 197 then
+									goto .L283
 								end
-								if r_s4 ~= 198 then
-									goto .L260
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 198 then
+									goto .L282
 								end
-								.L261:
-								// @loc decode.hydro:1210
-								t0 = mem64[stack + frame.l68]
+								.L283:
+								// @loc decode.hydro:1857
+								t0 = mem64[stack + frame.l96]
 								t0 += 1
 								if t0 >u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1211
-								t0 = mem64[stack + frame.l68]
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + t0]
-								mem64[r_s0 + 16] = t0
-								// @loc decode.hydro:1212
-								t0 = mem64[stack + frame.l68]
+								// @loc decode.hydro:1858
+								t0 = mem64[stack + frame.l96]
+								t0 = mem8[r_s4 + t0]
+								mem64[stack + frame.l98] = t0
+								// @loc decode.hydro:1859
+								t0 = 1
+								mem64[stack + frame.l99] = t0
+								// @loc decode.hydro:1860
+								t0 = mem64[stack + frame.l96]
 								t0 += 1
-								mem64[stack + frame.l68] = t0
-								.L260:
-								// @loc decode.hydro:1214
-								t0 = mem64[stack + frame.l68]
-								t0 = zext8(t0)
+								mem64[stack + frame.l96] = t0
+								.L282:
+								// @loc decode.hydro:1862
+								t0 = mem64[stack + frame.l96]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1215
-								if r_s4 == 17 then
-									goto .L263
+								// @loc decode.hydro:1863
+								a0 := r_s0
+								addr_stack @t0, frame.l94
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1864
+								t0 = mem64[stack + frame.l99]
+								if t0 ~= 0 then
+									a0 := r_s0
+									a1 = mem64[stack + frame.l98]
+									invoke _x86_set_imm
 								end
-								if r_s4 == 19 then
-									goto .L263
+								// @loc decode.hydro:1865
+								t0 = mem64[stack + frame.l56]
+								if t0 == 17 then
+									goto .L285
 								end
-								if r_s4 == 23 then
-									goto .L263
+								t0 = mem64[stack + frame.l56]
+								if t0 == 19 then
+									goto .L285
 								end
-								if r_s4 == 41 then
-									goto .L263
+								t0 = mem64[stack + frame.l56]
+								if t0 == 23 then
+									goto .L285
 								end
-								if r_s4 == 43 then
-									goto .L263
+								t0 = mem64[stack + frame.l56]
+								if t0 == 41 then
+									goto .L285
 								end
-								if r_s4 == 127 then
-									goto .L263
+								t0 = mem64[stack + frame.l56]
+								if t0 == 43 then
+									goto .L285
 								end
-								if r_s4 ~= 231 then
-									goto .L262
+								t0 = mem64[stack + frame.l56]
+								if t0 == 127 then
+									goto .L285
 								end
-								.L263:
-								// @loc decode.hydro:1216
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 231 then
+									goto .L284
+								end
+								.L285:
+								// @loc decode.hydro:1866
 								t0 = 31
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1217
-								t0 = mem64[stack + frame.l66]
+								// @loc decode.hydro:1867
+								t0 = mem64[stack + frame.l93]
 								if t0 ~= 3 then
 									t0 = mem8[r_s0 + 43]
 									t1 = 2
 									t0 |= t1
 									mem8[r_s0 + 43] = t0
 								end
-								goto .L264
-								.L262:
-								// @loc decode.hydro:1218
-								if r_s4 == 16 then
-									goto .L266
+								goto .L286
+								.L284:
+								// @loc decode.hydro:1868
+								t0 = mem64[stack + frame.l56]
+								if t0 == 16 then
+									goto .L288
 								end
-								if r_s4 == 18 then
-									goto .L266
+								t0 = mem64[stack + frame.l56]
+								if t0 == 18 then
+									goto .L288
 								end
-								if r_s4 == 22 then
-									goto .L266
+								t0 = mem64[stack + frame.l56]
+								if t0 == 22 then
+									goto .L288
 								end
-								if r_s4 == 40 then
-									goto .L266
+								t0 = mem64[stack + frame.l56]
+								if t0 == 40 then
+									goto .L288
 								end
-								if r_s4 ~= 111 then
-									goto .L265
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 111 then
+									goto .L287
 								end
-								.L266:
-								// @loc decode.hydro:1219
-								t0 = mem64[stack + frame.l66]
+								.L288:
+								// @loc decode.hydro:1869
+								t0 = mem64[stack + frame.l93]
 								if t0 ~= 3 then
-									// @loc decode.hydro:1220
+									// @loc decode.hydro:1870
 									t0 = 30
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:1221
+									// @loc decode.hydro:1871
 									t0 = mem8[r_s0 + 43]
 									t0 |= 1
 									t0 = zext8(t0)
 									mem8[r_s0 + 43] = t0
 								else
-									// @loc decode.hydro:1223
+									// @loc decode.hydro:1873
 									t0 = 2
 									mem8[r_s0 + 47] = t0
 								end
-								goto .L267
-								.L265:
-								// @loc decode.hydro:1226
+								goto .L289
+								.L287:
+								// @loc decode.hydro:1876
 								t0 = 3
 								mem8[r_s0 + 47] = t0
-								.L267:
-								.L264:
-								// @loc decode.hydro:1229
-								if r_s4 == 44 then
-									goto .L271
+								.L289:
+								.L286:
+								// @loc decode.hydro:1879
+								t0 = mem64[stack + frame.l56]
+								if t0 == 44 then
+									goto .L293
 								end
-								if r_s4 ~= 45 then
-									goto .L270
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 45 then
+									goto .L292
 								end
-								.L271:
-								t0 = mem64[stack + frame.l11]
+								.L293:
+								t0 = mem64[stack + frame.l13]
 								if t0 ~= 0 then
-									goto .L269
+									goto .L291
 								end
-								t0 = mem64[stack + frame.l12]
+								t0 = mem64[stack + frame.l14]
 								if t0 ~= 0 then
-									goto .L269
+									goto .L291
 								end
-								.L270:
-								if r_s4 == 80 then
-									goto .L269
+								.L292:
+								t0 = mem64[stack + frame.l56]
+								if t0 == 80 then
+									goto .L291
 								end
-								if r_s4 == 197 then
-									goto .L269
+								t0 = mem64[stack + frame.l56]
+								if t0 == 197 then
+									goto .L291
 								end
-								if r_s4 ~= 215 then
-									goto .L268
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 215 then
+									goto .L290
 								end
-								.L269:
-								// @loc decode.hydro:1230
-								t0 = mem64[stack + frame.l65]
+								.L291:
+								// @loc decode.hydro:1880
+								t0 = mem64[stack + frame.l92]
 								mem16[r_s0 + 48] = t0
-								// @loc decode.hydro:1231
-								a0 = mem64[stack + frame.l65]
+								// @loc decode.hydro:1881
+								a0 = mem64[stack + frame.l92]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								goto .L272
-								.L268:
-								// @loc decode.hydro:1232
-								if r_s4 ~= 126 then
-									goto .L273
+								goto .L294
+								.L290:
+								// @loc decode.hydro:1882
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 126 then
+									goto .L295
 								end
-								t0 = mem64[stack + frame.l12]
+								t0 = mem64[stack + frame.l14]
 								if t0 ~= 0 then
-									goto .L273
+									goto .L295
 								end
-								t0 = mem64[stack + frame.l66]
+								t0 = mem64[stack + frame.l93]
 								if t0 ~= 3 then
-									goto .L273
+									goto .L295
 								end
-								// @loc decode.hydro:1233
-								t0 = mem64[stack + frame.l69]
+								// @loc decode.hydro:1883
+								t0 = mem64[stack + frame.l97]
 								mem16[r_s0 + 48] = t0
-								// @loc decode.hydro:1234
-								a0 = mem64[stack + frame.l69]
+								// @loc decode.hydro:1884
+								a0 = mem64[stack + frame.l97]
 								invoke _bit
 								t0 := r0
 								mem64[r_s0 + 32] = t0
-								goto .L274
-								.L273:
-								// @loc decode.hydro:1235
-								if r_s4 ~= 110 then
-									goto .L275
+								goto .L296
+								.L295:
+								// @loc decode.hydro:1885
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 110 then
+									goto .L297
 								end
-								t0 = mem64[stack + frame.l66]
+								t0 = mem64[stack + frame.l93]
 								if t0 ~= 3 then
-									goto .L275
+									goto .L297
 								end
-								// @loc decode.hydro:1236
+								// @loc decode.hydro:1886
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
-								a0 = mem64[stack + frame.l69]
+								a0 = mem64[stack + frame.l97]
 								invoke _bit
 								t0 := r0
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
-								.L275:
-								.L274:
-								.L272:
-								// @loc decode.hydro:1238
+								.L297:
+								.L296:
+								.L294:
+								// @loc decode.hydro:1888
 								r0 = 1
-								goto .L80
-								goto .L276
-								.L253:
-								// @loc decode.hydro:1239
-								if r_s4 == 184 then
-									goto .L278
+								goto .L100
+								goto .L298
+								.L275:
+								// @loc decode.hydro:1889
+								t0 = mem64[stack + frame.l56]
+								if t0 == 184 then
+									goto .L300
 								end
-								if r_s4 == 195 then
-									goto .L278
+								t0 = mem64[stack + frame.l56]
+								if t0 == 195 then
+									goto .L300
 								end
-								if r_s4 ~= 199 then
-									goto .L277
+								t0 = mem64[stack + frame.l56]
+								if t0 ~= 199 then
+									goto .L299
 								end
-								.L278:
-								// @loc decode.hydro:1240
-								if r_s2 >=u r_s3 then
+								.L300:
+								// @loc decode.hydro:1890
+								if r_s1 >=u r_s3 then
 									t0 := r_s3
-									t0 = zext8(t0)
 									mem8[r_s0 + 40] = t0
 									r0 = 1
-									goto .L80
+									goto .L100
 								end
-								// @loc decode.hydro:1241
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								// @loc decode.hydro:1891
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 3
 								t0 &= 7
 								t0 = zext8(t0)
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l6]
+								t0 = mem64[stack + frame.l8]
 								t0 <<= 3
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								t0 = sext16(t0)
-								mem64[stack + frame.l70] = t0
-								// @loc decode.hydro:1242
-								t1 = mem64[stack + frame.l0]
-								t0 = mem8[t1 + r_s2]
+								mem64[stack + frame.l100] = t0
+								// @loc decode.hydro:1892
+								t0 = mem8[r_s4 + r_s1]
 								t0 >>= 6
 								t0 &= 3
 								t0 = zext8(t0)
-								mem64[stack + frame.l71] = t0
-								// @loc decode.hydro:1243
-								t0 = mem64[stack + frame.l0]
-								mem64[stack + frame.e0] = t0
-								t0 := r_s2
-								mem64[stack + frame.e1] = t0
-								t0 := r_s3
-								mem64[stack + frame.e2] = t0
-								t0 = mem64[stack + frame.l7]
-								t0 <<= 1
-								t1 := t0
-								t0 = mem64[stack + frame.l8]
-								t0 |= t1
-								mem64[stack + frame.e3] = t0
-								t0 = mem64[stack + frame.l2]
-								mem64[stack + frame.e4] = t0
-								t0 := r_s0
-								if_abi win64_x64
-									mov [rsp + 40], @t0
-								elseif_arch x86_64
-									mov r9, @t0
-								elseif_arch aarch64
-									mov x5, @t0
-								end
-								a0 = mem64[stack + frame.e0]
-								a1 = mem64[stack + frame.e1]
-								a2 = mem64[stack + frame.e2]
-								a3 = mem64[stack + frame.e3]
-								t0 = mem64[stack + frame.e4]
+								mem64[stack + frame.l101] = t0
+								// @loc decode.hydro:1893
+								// @loc decode.hydro:1894
+								a0 := r_s4
+								a1 := r_s1
+								a2 := r_s3
+								a3 = mem64[stack + frame.l22]
+								t0 = mem64[stack + frame.l16]
 								if_abi win64_x64
 									mov [rsp + 32], @t0
 								elseif_arch x86_64
@@ -7688,49 +10681,70 @@ decode_x64:
 								elseif_arch aarch64
 									mov x4, @t0
 								end
-								invoke _x64_modrm_len
-								mem64[stack + frame.l72] = r0
-								mem64[stack + frame.l73] = r1
-								// @loc decode.hydro:1244
-								t0 = smem16[r_s0 + 54]
-								mem64[stack + frame.l74] = t0
-								// @loc decode.hydro:1245
-								movi @t0, 18446744073709551615
-								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1246
-								t0 = mem64[stack + frame.l72]
+								addr_stack @t0, frame.l102
+								if_abi win64_x64
+									mov [rsp + 40], @t0
+								elseif_arch x86_64
+									mov r9, @t0
+								elseif_arch aarch64
+									mov x5, @t0
+								end
+								invoke _x86_modrm_parse
+								mem64[stack + frame.l103] = r0
+								mem64[stack + frame.l104] = r1
+								// @loc decode.hydro:1895
+								addr_stack @t0, frame.l102
+								t0 = smem16[t0 + 6]
+								mem64[stack + frame.l105] = t0
+								// @loc decode.hydro:1896
+								addr_stack @t0, frame.l102
+								t0 = mem32[t0]
+								if t0 == 0 then
+									addr_stack @t0, frame.l102
+									t0 = smem16[t0 + 4]
+									mem64[stack + frame.l105] = t0
+								end
+								// @loc decode.hydro:1897
+								t0 = mem64[stack + frame.l103]
 								if t0 ~= 0 then
-									goto .L279
+									goto .L301
 								end
 								t0 := r_s3
-								t0 = zext8(t0)
 								mem8[r_s0 + 40] = t0
 								r0 = 1
-								goto .L80
-								.L279:
-								// @loc decode.hydro:1247
-								t0 = mem64[stack + frame.l73]
-								t0 = zext8(t0)
+								goto .L100
+								.L301:
+								// @loc decode.hydro:1898
+								t0 = mem64[stack + frame.l104]
 								mem8[r_s0 + 40] = t0
-								// @loc decode.hydro:1248
-								if r_s4 == 184 then
-									// @loc decode.hydro:1249
+								// @loc decode.hydro:1899
+								a0 := r_s0
+								addr_stack @t0, frame.l102
+								a1 := t0
+								a2 = mem64[stack + frame.l2]
+								t0 = mem8[r_s0 + 40]
+								a3 := t0
+								invoke _x86_apply_mem
+								// @loc decode.hydro:1900
+								t0 = mem64[stack + frame.l56]
+								if t0 == 184 then
+									// @loc decode.hydro:1901
 									t0 = 3
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:1250
-									t0 = mem64[stack + frame.l70]
+									// @loc decode.hydro:1902
+									t0 = mem64[stack + frame.l100]
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1251
-									a0 = mem64[stack + frame.l70]
+									// @loc decode.hydro:1903
+									a0 = mem64[stack + frame.l100]
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
-									// @loc decode.hydro:1252
-									t0 = mem64[stack + frame.l71]
+									// @loc decode.hydro:1904
+									t0 = mem64[stack + frame.l101]
 									if t0 == 3 then
 										t0 = mem64[r_s0 + 24]
 										mem64[stack + frame.e0] = t0
-										a0 = mem64[stack + frame.l74]
+										a0 = mem64[stack + frame.l105]
 										invoke _bit
 										t0 := r0
 										t1 := t0
@@ -7744,121 +10758,97 @@ decode_x64:
 										mem8[r_s0 + 43] = t0
 									end
 								else
-									// @loc decode.hydro:1253
-									if r_s4 == 195 then
-										// @loc decode.hydro:1254
+									// @loc decode.hydro:1905
+									t0 = mem64[stack + frame.l56]
+									if t0 == 195 then
+										// @loc decode.hydro:1906
 										t0 = 31
 										mem8[r_s0 + 47] = t0
-										// @loc decode.hydro:1255
+										// @loc decode.hydro:1907
 										t0 = mem64[r_s0 + 24]
 										mem64[stack + frame.e0] = t0
-										a0 = mem64[stack + frame.l70]
+										a0 = mem64[stack + frame.l100]
 										invoke _bit
 										t0 := r0
 										t1 := t0
 										t0 = mem64[stack + frame.e0]
 										t0 |= t1
 										mem64[r_s0 + 24] = t0
-										// @loc decode.hydro:1256
+										// @loc decode.hydro:1908
 										t0 = mem8[r_s0 + 43]
 										t1 = 2
 										t0 |= t1
 										mem8[r_s0 + 43] = t0
 									else
-										// @loc decode.hydro:1258
+										// @loc decode.hydro:1910
 										t0 = 3
 										mem8[r_s0 + 47] = t0
-										// @loc decode.hydro:1259
+										// @loc decode.hydro:1911
 										t0 = mem8[r_s0 + 43]
 										t0 |= 3
 										t0 = zext8(t0)
 										mem8[r_s0 + 43] = t0
 									end
 								end
-								// @loc decode.hydro:1261
+								// @loc decode.hydro:1913
 								r0 = 1
-								goto .L80
-								.L277:
-								.L276:
-								.L252:
-								.L233:
-								.L220:
-								.L217:
-								.L213:
-								.L204:
-								.L202:
+								goto .L100
+								.L299:
+								.L298:
+								.L274:
+								.L255:
+								.L242:
+								.L239:
+								.L235:
+								.L226:
+								.L224:
 							end
 						end
 					end
 				end
 			end
-			// @loc decode.hydro:1263
-			t0 := r_s2
-			t0 = zext8(t0)
+			// @loc decode.hydro:1915
+			t0 := r_s1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1264
+			// @loc decode.hydro:1916
 			r0 = 1
-			goto .L80
-			.L200:
-			// @loc decode.hydro:1268
-			if r_s1 == 99 then
-				// @loc decode.hydro:1269
-				if r_s2 >=u r_s3 then
+			goto .L100
+			.L222:
+			// @loc decode.hydro:1920
+			if r_s2 == 99 then
+				// @loc decode.hydro:1921
+				if r_s1 >=u r_s3 then
 					t0 := r_s3
-					t0 = zext8(t0)
 					mem8[r_s0 + 40] = t0
 					r0 = 1
-					goto .L80
+					goto .L100
 				end
-				// @loc decode.hydro:1270
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
+				// @loc decode.hydro:1922
+				t0 = mem8[r_s4 + r_s1]
 				t0 >>= 3
 				t0 &= 7
 				t0 = zext8(t0)
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l6]
+				t0 = mem64[stack + frame.l8]
 				t0 <<= 3
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				t0 = sext16(t0)
-				mem64[stack + frame.l75] = t0
-				// @loc decode.hydro:1271
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s2]
+				mem64[stack + frame.l106] = t0
+				// @loc decode.hydro:1923
+				t0 = mem8[r_s4 + r_s1]
 				t0 >>= 6
 				t0 &= 3
 				t0 = zext8(t0)
-				r_s4 := t0
-				// @loc decode.hydro:1272
-				t0 = mem64[stack + frame.l0]
-				mem64[stack + frame.e0] = t0
-				t0 := r_s2
-				mem64[stack + frame.e1] = t0
-				t0 := r_s3
-				mem64[stack + frame.e2] = t0
-				t0 = mem64[stack + frame.l7]
-				t0 <<= 1
-				t1 := t0
-				t0 = mem64[stack + frame.l8]
-				t0 |= t1
-				mem64[stack + frame.e3] = t0
-				t0 = mem64[stack + frame.l2]
-				mem64[stack + frame.e4] = t0
-				t0 := r_s0
-				if_abi win64_x64
-					mov [rsp + 40], @t0
-				elseif_arch x86_64
-					mov r9, @t0
-				elseif_arch aarch64
-					mov x5, @t0
-				end
-				a0 = mem64[stack + frame.e0]
-				a1 = mem64[stack + frame.e1]
-				a2 = mem64[stack + frame.e2]
-				a3 = mem64[stack + frame.e3]
-				t0 = mem64[stack + frame.e4]
+				mem64[stack + frame.l107] = t0
+				// @loc decode.hydro:1924
+				// @loc decode.hydro:1925
+				a0 := r_s4
+				a1 := r_s1
+				a2 := r_s3
+				a3 = mem64[stack + frame.l22]
+				t0 = mem64[stack + frame.l16]
 				if_abi win64_x64
 					mov [rsp + 32], @t0
 				elseif_arch x86_64
@@ -7866,44 +10856,65 @@ decode_x64:
 				elseif_arch aarch64
 					mov x4, @t0
 				end
-				invoke _x64_modrm_len
-				mem64[stack + frame.l77] = r0
-				mem64[stack + frame.l78] = r1
-				// @loc decode.hydro:1273
-				t0 = smem16[r_s0 + 54]
-				mem64[stack + frame.l79] = t0
-				// @loc decode.hydro:1274
-				movi @t0, 18446744073709551615
-				mem16[r_s0 + 54] = t0
-				// @loc decode.hydro:1275
-				t0 = mem64[stack + frame.l77]
+				addr_stack @t0, frame.l108
+				if_abi win64_x64
+					mov [rsp + 40], @t0
+				elseif_arch x86_64
+					mov r9, @t0
+				elseif_arch aarch64
+					mov x5, @t0
+				end
+				invoke _x86_modrm_parse
+				mem64[stack + frame.l109] = r0
+				mem64[stack + frame.l110] = r1
+				// @loc decode.hydro:1926
+				addr_stack @t0, frame.l108
+				t0 = smem16[t0 + 6]
+				mem64[stack + frame.l111] = t0
+				// @loc decode.hydro:1927
+				addr_stack @t0, frame.l108
+				t0 = mem32[t0]
+				if t0 == 0 then
+					addr_stack @t0, frame.l108
+					t0 = smem16[t0 + 4]
+					mem64[stack + frame.l111] = t0
+				end
+				// @loc decode.hydro:1928
+				t0 = mem64[stack + frame.l109]
 				if t0 ~= 0 then
-					goto .L280
+					goto .L302
 				end
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
-				.L280:
-				// @loc decode.hydro:1276
-				t0 = mem64[stack + frame.l78]
-				t0 = zext8(t0)
+				goto .L100
+				.L302:
+				// @loc decode.hydro:1929
+				t0 = mem64[stack + frame.l110]
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:1277
-				t0 = mem64[stack + frame.l75]
+				// @loc decode.hydro:1930
+				a0 := r_s0
+				addr_stack @t0, frame.l108
+				a1 := t0
+				a2 = mem64[stack + frame.l2]
+				t0 = mem8[r_s0 + 40]
+				a3 := t0
+				invoke _x86_apply_mem
+				// @loc decode.hydro:1931
+				t0 = mem64[stack + frame.l106]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1278
-				t0 = mem64[stack + frame.l79]
+				// @loc decode.hydro:1932
+				t0 = mem64[stack + frame.l111]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1279
-				a0 = mem64[stack + frame.l75]
+				// @loc decode.hydro:1933
+				a0 = mem64[stack + frame.l106]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1280
-				if r_s4 == 3 then
-					a0 = mem64[stack + frame.l79]
+				// @loc decode.hydro:1934
+				t0 = mem64[stack + frame.l107]
+				if t0 == 3 then
+					a0 = mem64[stack + frame.l111]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 24] = t0
@@ -7913,78 +10924,54 @@ decode_x64:
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
 				end
-				// @loc decode.hydro:1281
+				// @loc decode.hydro:1935
 				t0 = 21
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:1282
+				// @loc decode.hydro:1936
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1286
-			if r_s1 == 105 then
-				goto .L282
+			// @loc decode.hydro:1940
+			if r_s2 == 105 then
+				goto .L304
 			end
-			if r_s1 ~= 107 then
-				goto .L281
+			if r_s2 ~= 107 then
+				goto .L303
 			end
-			.L282:
-			// @loc decode.hydro:1287
-			if r_s2 >=u r_s3 then
+			.L304:
+			// @loc decode.hydro:1941
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1288
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1942
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
+			t0 = mem64[stack + frame.l8]
 			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l80] = t0
-			// @loc decode.hydro:1289
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l112] = t0
+			// @loc decode.hydro:1943
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l81] = t0
-			// @loc decode.hydro:1290
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l113] = t0
+			// @loc decode.hydro:1944
+			// @loc decode.hydro:1945
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -7992,64 +10979,79 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l82] = r0
-			r_s4 := r1
-			// @loc decode.hydro:1291
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l84] = t0
-			// @loc decode.hydro:1292
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1293
-			t0 = mem64[stack + frame.l82]
+			addr_stack @t0, frame.l114
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l115] = r0
+			mem64[stack + frame.l116] = r1
+			// @loc decode.hydro:1946
+			addr_stack @t0, frame.l114
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l117] = t0
+			// @loc decode.hydro:1947
+			addr_stack @t0, frame.l114
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l114
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l117] = t0
+			end
+			// @loc decode.hydro:1948
+			t0 = mem64[stack + frame.l115]
 			if t0 ~= 0 then
-				goto .L283
+				goto .L305
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L283:
-			// @loc decode.hydro:1294
+			goto .L100
+			.L305:
+			// @loc decode.hydro:1949
 			t0 = 1
-			mem64[stack + frame.l85] = t0
-			// @loc decode.hydro:1295
-			if r_s1 == 105 then
-				a0 = mem64[stack + frame.l10]
-				a1 = mem64[stack + frame.l5]
+			mem64[stack + frame.l118] = t0
+			// @loc decode.hydro:1950
+			if r_s2 == 105 then
+				a0 = mem64[stack + frame.l12]
+				a1 = mem64[stack + frame.l7]
 				invoke _x64_imm_sz
 				t0 := r0
-				mem64[stack + frame.l85] = t0
+				mem64[stack + frame.l118] = t0
 			end
-			// @loc decode.hydro:1296
-			t0 := r_s4
-			t1 = mem64[stack + frame.l85]
+			// @loc decode.hydro:1951
+			t0 = mem64[stack + frame.l116]
+			t1 = mem64[stack + frame.l118]
 			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1297
-			t0 = mem64[stack + frame.l85]
+			// @loc decode.hydro:1952
+			t0 = 0
+			mem64[stack + frame.l119] = t0
+			// @loc decode.hydro:1953
+			t0 = mem64[stack + frame.l118]
 			if t0 == 1 then
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s4]
+				t0 = mem64[stack + frame.l116]
+				t0 = mem8[r_s4 + t0]
 				a0 := t0
 				a1 = 8
 				invoke _sext
 				t0 := r0
-				mem64[r_s0 + 16] = t0
+				mem64[stack + frame.l119] = t0
 			else
-				// @loc decode.hydro:1298
-				t0 = mem64[stack + frame.l85]
+				// @loc decode.hydro:1954
+				t0 = mem64[stack + frame.l118]
 				if t0 == 2 then
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s4
+					a0 := r_s4
+					a1 = mem64[stack + frame.l116]
 					invoke wb.rd_u16
 					t0 := r0
 					t0 = zext16(t0)
@@ -8058,11 +11060,11 @@ decode_x64:
 					a0 = mem64[stack + frame.e0]
 					invoke _sext
 					t0 := r0
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l119] = t0
 				else
-					// @loc decode.hydro:1299
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s4
+					// @loc decode.hydro:1955
+					a0 := r_s4
+					a1 = mem64[stack + frame.l116]
 					invoke wb.rd_u32
 					t0:32 := r0:32
 					mem64[stack + frame.e0] = t0
@@ -8070,32 +11072,43 @@ decode_x64:
 					a0 = mem64[stack + frame.e0]
 					invoke _sext
 					t0 := r0
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l119] = t0
 				end
 			end
-			// @loc decode.hydro:1301
-			t0 := r_s4
-			t1 = mem64[stack + frame.l85]
+			// @loc decode.hydro:1957
+			t0 = mem64[stack + frame.l116]
+			t1 = mem64[stack + frame.l118]
 			t0 += t1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1302
-			t0 = mem64[stack + frame.l80]
+			// @loc decode.hydro:1958
+			a0 := r_s0
+			addr_stack @t0, frame.l114
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:1959
+			a0 := r_s0
+			a1 = mem64[stack + frame.l119]
+			invoke _x86_set_imm
+			// @loc decode.hydro:1960
+			t0 = mem64[stack + frame.l112]
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:1303
-			t0 = mem64[stack + frame.l84]
+			// @loc decode.hydro:1961
+			t0 = mem64[stack + frame.l117]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1304
-			a0 = mem64[stack + frame.l80]
+			// @loc decode.hydro:1962
+			a0 = mem64[stack + frame.l112]
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:1305
-			t0 = mem64[stack + frame.l81]
+			// @loc decode.hydro:1963
+			t0 = mem64[stack + frame.l113]
 			if t0 == 3 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l84]
+				a0 = mem64[stack + frame.l117]
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -8108,77 +11121,52 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1306
+			// @loc decode.hydro:1964
 			t0 = 5
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1307
+			// @loc decode.hydro:1965
 			r0 = 1
-			goto .L80
-			.L281:
-			// @loc decode.hydro:1311
-			if r_s1 == 134 then
-				goto .L285
+			goto .L100
+			.L303:
+			// @loc decode.hydro:1969
+			if r_s2 == 134 then
+				goto .L307
 			end
-			if r_s1 ~= 135 then
-				goto .L284
+			if r_s2 ~= 135 then
+				goto .L306
 			end
-			.L285:
-			// @loc decode.hydro:1312
-			if r_s2 >=u r_s3 then
+			.L307:
+			// @loc decode.hydro:1970
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1313
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:1971
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1314
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l120] = t0
+			// @loc decode.hydro:1972
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l87] = t0
-			// @loc decode.hydro:1315
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l121] = t0
+			// @loc decode.hydro:1973
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l88] = t0
-			// @loc decode.hydro:1316
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l122] = t0
+			// @loc decode.hydro:1974
+			// @loc decode.hydro:1975
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -8186,101 +11174,121 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l89] = r0
-			mem64[stack + frame.l90] = r1
-			// @loc decode.hydro:1317
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l91] = t0
-			// @loc decode.hydro:1318
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1319
-			t0 = mem64[stack + frame.l89]
+			addr_stack @t0, frame.l123
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l124] = r0
+			mem64[stack + frame.l125] = r1
+			// @loc decode.hydro:1976
+			addr_stack @t0, frame.l123
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l126] = t0
+			// @loc decode.hydro:1977
+			addr_stack @t0, frame.l123
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l123
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l126] = t0
+			end
+			// @loc decode.hydro:1978
+			t0 = mem64[stack + frame.l124]
 			if t0 ~= 0 then
-				goto .L286
+				goto .L308
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L286:
-			// @loc decode.hydro:1320
-			t0 = mem64[stack + frame.l90]
-			t0 = zext8(t0)
+			goto .L100
+			.L308:
+			// @loc decode.hydro:1979
+			t0 = mem64[stack + frame.l125]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1321
-			t0 = mem64[stack + frame.l6]
+			// @loc decode.hydro:1980
+			a0 := r_s0
+			addr_stack @t0, frame.l123
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:1981
+			t0 = mem64[stack + frame.l8]
 			t0 <<= 3
 			t1 := t0
-			t0 := r_s4
+			t0 = mem64[stack + frame.l120]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l92] = t0
-			// @loc decode.hydro:1322
-			if r_s1 == 134 then
-				// @loc decode.hydro:1323
+			mem64[stack + frame.l127] = t0
+			// @loc decode.hydro:1982
+			if r_s2 == 134 then
+				// @loc decode.hydro:1983
 				t0 = 1
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:1324
-				a0 := r_s4
-				a1 = mem64[stack + frame.l6]
-				a2 = mem64[stack + frame.l9]
+				// @loc decode.hydro:1984
+				a0 = mem64[stack + frame.l120]
+				a1 = mem64[stack + frame.l8]
+				a2 = mem64[stack + frame.l11]
 				invoke _x64_reg8
 				t0 := r0
 				t0 = sext16(t0)
-				mem64[stack + frame.l92] = t0
-				// @loc decode.hydro:1325
-				t0 = mem64[stack + frame.l88]
+				mem64[stack + frame.l127] = t0
+				// @loc decode.hydro:1985
+				t0 = mem64[stack + frame.l122]
 				if t0 == 3 then
-					a0 = mem64[stack + frame.l87]
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l9]
+					a0 = mem64[stack + frame.l121]
+					a1 = mem64[stack + frame.l10]
+					a2 = mem64[stack + frame.l11]
 					invoke _x64_reg8
 					t0 := r0
 					t0 = sext16(t0)
-					mem64[stack + frame.l91] = t0
+					mem64[stack + frame.l126] = t0
 				end
 			end
-			// @loc decode.hydro:1327
-			t0 = mem64[stack + frame.l92]
+			// @loc decode.hydro:1987
+			t0 = mem64[stack + frame.l127]
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:1328
-			t0 = mem64[stack + frame.l91]
+			// @loc decode.hydro:1988
+			t0 = mem64[stack + frame.l126]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1329
+			// @loc decode.hydro:1989
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l92]
+			a0 = mem64[stack + frame.l127]
 			invoke _bit
 			t0 := r0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:1330
-			a0 = mem64[stack + frame.l92]
+			// @loc decode.hydro:1990
+			a0 = mem64[stack + frame.l127]
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:1331
-			t0 = mem64[stack + frame.l88]
+			// @loc decode.hydro:1991
+			t0 = mem64[stack + frame.l122]
 			if t0 == 3 then
-				// @loc decode.hydro:1332
+				// @loc decode.hydro:1992
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l91]
+				a0 = mem64[stack + frame.l126]
 				invoke _bit
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1333
+				// @loc decode.hydro:1993
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l91]
+				a0 = mem64[stack + frame.l126]
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -8288,134 +11296,109 @@ decode_x64:
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
 			else
-				// @loc decode.hydro:1335
+				// @loc decode.hydro:1995
 				t0 = mem8[r_s0 + 43]
 				t0 |= 3
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1337
+			// @loc decode.hydro:1997
 			t0 = 2
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1338
+			// @loc decode.hydro:1998
 			r0 = 1
-			goto .L80
-			.L284:
-			// @loc decode.hydro:1342
-			if r_s1 == 0 then
-				goto .L288
+			goto .L100
+			.L306:
+			// @loc decode.hydro:2002
+			if r_s2 == 0 then
+				goto .L310
 			end
-			if r_s1 == 2 then
-				goto .L288
+			if r_s2 == 2 then
+				goto .L310
 			end
-			if r_s1 == 8 then
-				goto .L288
+			if r_s2 == 8 then
+				goto .L310
 			end
-			if r_s1 == 10 then
-				goto .L288
+			if r_s2 == 10 then
+				goto .L310
 			end
-			if r_s1 == 16 then
-				goto .L288
+			if r_s2 == 16 then
+				goto .L310
 			end
-			if r_s1 == 18 then
-				goto .L288
+			if r_s2 == 18 then
+				goto .L310
 			end
-			if r_s1 == 24 then
-				goto .L288
+			if r_s2 == 24 then
+				goto .L310
 			end
-			if r_s1 == 26 then
-				goto .L288
+			if r_s2 == 26 then
+				goto .L310
 			end
-			if r_s1 == 32 then
-				goto .L288
+			if r_s2 == 32 then
+				goto .L310
 			end
-			if r_s1 == 34 then
-				goto .L288
+			if r_s2 == 34 then
+				goto .L310
 			end
-			if r_s1 == 40 then
-				goto .L288
+			if r_s2 == 40 then
+				goto .L310
 			end
-			if r_s1 == 42 then
-				goto .L288
+			if r_s2 == 42 then
+				goto .L310
 			end
-			if r_s1 == 48 then
-				goto .L288
+			if r_s2 == 48 then
+				goto .L310
 			end
-			if r_s1 == 50 then
-				goto .L288
+			if r_s2 == 50 then
+				goto .L310
 			end
-			if r_s1 == 56 then
-				goto .L288
+			if r_s2 == 56 then
+				goto .L310
 			end
-			if r_s1 == 58 then
-				goto .L288
+			if r_s2 == 58 then
+				goto .L310
 			end
-			if r_s1 == 132 then
-				goto .L288
+			if r_s2 == 132 then
+				goto .L310
 			end
-			if r_s1 == 136 then
-				goto .L288
+			if r_s2 == 136 then
+				goto .L310
 			end
-			if r_s1 ~= 138 then
-				goto .L287
+			if r_s2 ~= 138 then
+				goto .L309
 			end
-			.L288:
-			// @loc decode.hydro:1343
-			if r_s2 >=u r_s3 then
+			.L310:
+			// @loc decode.hydro:2003
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1344
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2004
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l93] = t0
-			// @loc decode.hydro:1345
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l128] = t0
+			// @loc decode.hydro:2005
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l94] = t0
-			// @loc decode.hydro:1346
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l129] = t0
+			// @loc decode.hydro:2006
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1347
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l130] = t0
+			// @loc decode.hydro:2007
+			// @loc decode.hydro:2008
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -8423,170 +11406,247 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l96] = r0
-			mem64[stack + frame.l97] = r1
-			// @loc decode.hydro:1348
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l98] = t0
-			// @loc decode.hydro:1349
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1350
-			t0 = mem64[stack + frame.l96]
+			addr_stack @t0, frame.l131
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l132] = r0
+			mem64[stack + frame.l133] = r1
+			// @loc decode.hydro:2009
+			addr_stack @t0, frame.l131
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l134] = t0
+			// @loc decode.hydro:2010
+			addr_stack @t0, frame.l131
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l131
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l134] = t0
+			end
+			// @loc decode.hydro:2011
+			t0 = mem64[stack + frame.l132]
 			if t0 ~= 0 then
-				goto .L289
+				goto .L311
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L289:
-			// @loc decode.hydro:1351
-			t0 = mem64[stack + frame.l97]
-			t0 = zext8(t0)
+			goto .L100
+			.L311:
+			// @loc decode.hydro:2012
+			t0 = mem64[stack + frame.l133]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1352
+			// @loc decode.hydro:2013
+			a0 := r_s0
+			addr_stack @t0, frame.l131
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2014
 			t0 = 1
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:1353
-			a0 = mem64[stack + frame.l93]
-			a1 = mem64[stack + frame.l6]
-			a2 = mem64[stack + frame.l9]
+			// @loc decode.hydro:2015
+			a0 = mem64[stack + frame.l128]
+			a1 = mem64[stack + frame.l8]
+			a2 = mem64[stack + frame.l11]
 			invoke _x64_reg8
 			t0 := r0
 			t0 = sext16(t0)
-			mem64[stack + frame.l99] = t0
-			// @loc decode.hydro:1354
-			if r_s4 == 3 then
-				a0 = mem64[stack + frame.l94]
-				a1 = mem64[stack + frame.l8]
-				a2 = mem64[stack + frame.l9]
+			mem64[stack + frame.l135] = t0
+			// @loc decode.hydro:2016
+			t0 = mem64[stack + frame.l130]
+			if t0 == 3 then
+				a0 = mem64[stack + frame.l129]
+				a1 = mem64[stack + frame.l10]
+				a2 = mem64[stack + frame.l11]
 				invoke _x64_reg8
 				t0 := r0
 				t0 = sext16(t0)
-				mem64[stack + frame.l98] = t0
+				mem64[stack + frame.l134] = t0
 			end
-			// @loc decode.hydro:1355
-			if r_s1 == 136 then
-				// @loc decode.hydro:1356
-				t0 = mem64[stack + frame.l99]
+			// @loc decode.hydro:2017
+			if r_s2 == 136 then
+				// @loc decode.hydro:2018
+				t0 = mem64[stack + frame.l135]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1357
-				if r_s4 == 3 then
-					// @loc decode.hydro:1358
-					t0 = mem64[stack + frame.l98]
+				// @loc decode.hydro:2019
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
+					// @loc decode.hydro:2020
+					t0 = mem64[stack + frame.l134]
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1359
-					a0 = mem64[stack + frame.l99]
+					// @loc decode.hydro:2021
+					a0 = mem64[stack + frame.l135]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1360
-					a0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2022
+					a0 = mem64[stack + frame.l134]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
-					// @loc decode.hydro:1361
+					// @loc decode.hydro:2023
 					t0 = 2
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1363
-					t0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2025
+					t0 = mem64[stack + frame.l134]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1364
+					// @loc decode.hydro:2026
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l99]
+					a0 = mem64[stack + frame.l135]
 					invoke _bit
 					t0 := r0
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1365
+					// @loc decode.hydro:2027
 					t0 = mem8[r_s0 + 43]
 					t1 = 2
 					t0 |= t1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:1366
+					// @loc decode.hydro:2028
 					t0 = 31
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:1368
+				// @loc decode.hydro:2030
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1370
-			if r_s1 == 138 then
-				// @loc decode.hydro:1371
-				t0 = mem64[stack + frame.l99]
+			// @loc decode.hydro:2032
+			if r_s2 == 138 then
+				// @loc decode.hydro:2033
+				t0 = mem64[stack + frame.l135]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1372
-				t0 = mem64[stack + frame.l98]
+				// @loc decode.hydro:2034
+				t0 = mem64[stack + frame.l134]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1373
-				a0 = mem64[stack + frame.l99]
+				// @loc decode.hydro:2035
+				a0 = mem64[stack + frame.l135]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1374
-				if r_s4 == 3 then
-					// @loc decode.hydro:1375
-					a0 = mem64[stack + frame.l98]
+				// @loc decode.hydro:2036
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
+					// @loc decode.hydro:2037
+					a0 = mem64[stack + frame.l134]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1376
+					// @loc decode.hydro:2038
 					t0 = 2
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1378
+					// @loc decode.hydro:2040
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:1379
+					// @loc decode.hydro:2041
 					t0 = 30
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:1381
+				// @loc decode.hydro:2043
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1383
-			if r_s1 == 132 then
-				goto .L291
+			// @loc decode.hydro:2045
+			if r_s2 == 132 then
+				// @loc decode.hydro:2046
+				t0 = mem64[stack + frame.l134]
+				mem16[r_s0 + 50] = t0
+				// @loc decode.hydro:2047
+				t0 = mem64[stack + frame.l135]
+				mem16[r_s0 + 52] = t0
+				// @loc decode.hydro:2048
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 48] = t0
+				// @loc decode.hydro:2049
+				t0 = mem64[r_s0 + 24]
+				mem64[stack + frame.e0] = t0
+				a0 = mem64[stack + frame.l135]
+				invoke _bit
+				t0 := r0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 |= t1
+				mem64[r_s0 + 24] = t0
+				// @loc decode.hydro:2050
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					a0 = mem64[stack + frame.l134]
+					invoke _bit
+					t0 := r0
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 |= t1
+					mem64[r_s0 + 24] = t0
+				else
+					// @loc decode.hydro:2051
+					t0 = mem8[r_s0 + 43]
+					t0 |= 1
+					t0 = zext8(t0)
+					mem8[r_s0 + 43] = t0
+					t0 = 48
+					mem8[r_s0 + 47] = t0
+				end
+				// @loc decode.hydro:2052
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
+					t0 = 11
+					mem8[r_s0 + 47] = t0
+				end
+				// @loc decode.hydro:2053
+				a0 := r_s0
+				a1 = 1
+				invoke _x86_set_hint
+				// @loc decode.hydro:2054
+				r0 = 1
+				goto .L100
 			end
-			if r_s1 == 56 then
-				goto .L291
+			// @loc decode.hydro:2056
+			if r_s2 == 56 then
+				goto .L313
 			end
-			if r_s1 ~= 58 then
-				goto .L290
+			if r_s2 ~= 58 then
+				goto .L312
 			end
-			.L291:
-			// @loc decode.hydro:1384
-			t0 = mem64[stack + frame.l98]
+			.L313:
+			// @loc decode.hydro:2057
+			t0 = mem64[stack + frame.l134]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1385
-			t0 = mem64[stack + frame.l99]
+			// @loc decode.hydro:2058
+			t0 = mem64[stack + frame.l135]
 			mem16[r_s0 + 52] = t0
-			// @loc decode.hydro:1386
+			// @loc decode.hydro:2059
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l99]
+			a0 = mem64[stack + frame.l135]
 			invoke _bit
 			t0 := r0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:1387
-			if r_s4 == 3 then
+			// @loc decode.hydro:2060
+			t0 = mem64[stack + frame.l130]
+			if t0 == 3 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l98]
+				a0 = mem64[stack + frame.l134]
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -8599,109 +11659,110 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1388
+			// @loc decode.hydro:2061
 			t0 = 23
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1389
+			// @loc decode.hydro:2062
 			r0 = 1
-			goto .L80
-			.L290:
-			// @loc decode.hydro:1391
+			goto .L100
+			.L312:
+			// @loc decode.hydro:2064
 			t0 = 3
-			mem64[stack + frame.l100] = t0
-			// @loc decode.hydro:1392
-			if r_s1 == 8 then
-				goto .L293
+			mem64[stack + frame.l136] = t0
+			// @loc decode.hydro:2065
+			if r_s2 == 8 then
+				goto .L315
 			end
-			if r_s1 ~= 10 then
-				goto .L292
+			if r_s2 ~= 10 then
+				goto .L314
 			end
-			.L293:
+			.L315:
 			t0 = 12
-			mem64[stack + frame.l100] = t0
-			goto .L294
-			.L292:
-			// @loc decode.hydro:1393
-			if r_s1 == 32 then
-				goto .L296
+			mem64[stack + frame.l136] = t0
+			goto .L316
+			.L314:
+			// @loc decode.hydro:2066
+			if r_s2 == 32 then
+				goto .L318
 			end
-			if r_s1 ~= 34 then
-				goto .L295
+			if r_s2 ~= 34 then
+				goto .L317
 			end
-			.L296:
+			.L318:
 			t0 = 11
-			mem64[stack + frame.l100] = t0
-			goto .L297
-			.L295:
-			// @loc decode.hydro:1394
-			if r_s1 == 40 then
-				goto .L299
+			mem64[stack + frame.l136] = t0
+			goto .L319
+			.L317:
+			// @loc decode.hydro:2067
+			if r_s2 == 40 then
+				goto .L321
 			end
-			if r_s1 == 42 then
-				goto .L299
+			if r_s2 == 42 then
+				goto .L321
 			end
-			if r_s1 == 24 then
-				goto .L299
+			if r_s2 == 24 then
+				goto .L321
 			end
-			if r_s1 ~= 26 then
-				goto .L298
+			if r_s2 ~= 26 then
+				goto .L320
 			end
-			.L299:
+			.L321:
 			t0 = 4
-			mem64[stack + frame.l100] = t0
-			goto .L300
-			.L298:
-			// @loc decode.hydro:1395
-			if r_s1 == 48 then
-				goto .L302
+			mem64[stack + frame.l136] = t0
+			goto .L322
+			.L320:
+			// @loc decode.hydro:2068
+			if r_s2 == 48 then
+				goto .L324
 			end
-			if r_s1 ~= 50 then
-				goto .L301
+			if r_s2 ~= 50 then
+				goto .L323
 			end
-			.L302:
+			.L324:
 			t0 = 13
-			mem64[stack + frame.l100] = t0
-			.L301:
-			.L300:
-			.L297:
-			.L294:
-			// @loc decode.hydro:1397
-			t0 = mem64[stack + frame.l100]
+			mem64[stack + frame.l136] = t0
+			.L323:
+			.L322:
+			.L319:
+			.L316:
+			// @loc decode.hydro:2070
+			t0 = mem64[stack + frame.l136]
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1398
-			t0 := r_s1
+			// @loc decode.hydro:2071
+			t0 := r_s2
 			t1 = 2
 			t0 &= t1
 			if t0 ~= 0 then
-				// @loc decode.hydro:1399
-				t0 = mem64[stack + frame.l99]
+				// @loc decode.hydro:2072
+				t0 = mem64[stack + frame.l135]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1400
-				t0 = mem64[stack + frame.l99]
+				// @loc decode.hydro:2073
+				t0 = mem64[stack + frame.l135]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1401
-				t0 = mem64[stack + frame.l98]
+				// @loc decode.hydro:2074
+				t0 = mem64[stack + frame.l134]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:1402
-				a0 = mem64[stack + frame.l99]
+				// @loc decode.hydro:2075
+				a0 = mem64[stack + frame.l135]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1403
+				// @loc decode.hydro:2076
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l99]
+				a0 = mem64[stack + frame.l135]
 				invoke _bit
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1404
-				if r_s4 == 3 then
+				// @loc decode.hydro:2077
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l98]
+					a0 = mem64[stack + frame.l134]
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -8715,28 +11776,29 @@ decode_x64:
 					mem8[r_s0 + 43] = t0
 				end
 			else
-				// @loc decode.hydro:1406
-				if r_s4 == 3 then
-					// @loc decode.hydro:1407
-					t0 = mem64[stack + frame.l98]
+				// @loc decode.hydro:2079
+				t0 = mem64[stack + frame.l130]
+				if t0 == 3 then
+					// @loc decode.hydro:2080
+					t0 = mem64[stack + frame.l134]
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1408
-					t0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2081
+					t0 = mem64[stack + frame.l134]
 					mem16[r_s0 + 50] = t0
-					// @loc decode.hydro:1409
-					t0 = mem64[stack + frame.l99]
+					// @loc decode.hydro:2082
+					t0 = mem64[stack + frame.l135]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1410
-					a0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2083
+					a0 = mem64[stack + frame.l134]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
-					// @loc decode.hydro:1411
-					a0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2084
+					a0 = mem64[stack + frame.l134]
 					invoke _bit
 					t0 := r0
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l99]
+					a0 = mem64[stack + frame.l135]
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -8744,44 +11806,44 @@ decode_x64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				else
-					// @loc decode.hydro:1413
-					t0 = mem64[stack + frame.l98]
+					// @loc decode.hydro:2086
+					t0 = mem64[stack + frame.l134]
 					mem16[r_s0 + 50] = t0
-					// @loc decode.hydro:1414
-					t0 = mem64[stack + frame.l99]
+					// @loc decode.hydro:2087
+					t0 = mem64[stack + frame.l135]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1415
+					// @loc decode.hydro:2088
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l99]
+					a0 = mem64[stack + frame.l135]
 					invoke _bit
 					t0 := r0
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1416
+					// @loc decode.hydro:2089
 					t0 = mem8[r_s0 + 43]
 					t0 |= 3
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
 				end
 			end
-			// @loc decode.hydro:1419
-			if r_s1 == 16 then
-				goto .L304
+			// @loc decode.hydro:2092
+			if r_s2 == 16 then
+				goto .L326
 			end
-			if r_s1 == 18 then
-				goto .L304
+			if r_s2 == 18 then
+				goto .L326
 			end
-			if r_s1 == 24 then
-				goto .L304
+			if r_s2 == 24 then
+				goto .L326
 			end
-			if r_s1 ~= 26 then
-				goto .L303
+			if r_s2 ~= 26 then
+				goto .L325
 			end
-			.L304:
-			// @loc decode.hydro:1420
+			.L326:
+			// @loc decode.hydro:2093
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -8790,130 +11852,106 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			.L303:
-			// @loc decode.hydro:1422
+			.L325:
+			// @loc decode.hydro:2095
 			r0 = 1
-			goto .L80
-			.L287:
-			// @loc decode.hydro:1426
-			if r_s1 == 1 then
-				goto .L306
+			goto .L100
+			.L309:
+			// @loc decode.hydro:2099
+			if r_s2 == 1 then
+				goto .L328
 			end
-			if r_s1 == 3 then
-				goto .L306
+			if r_s2 == 3 then
+				goto .L328
 			end
-			if r_s1 == 9 then
-				goto .L306
+			if r_s2 == 9 then
+				goto .L328
 			end
-			if r_s1 == 11 then
-				goto .L306
+			if r_s2 == 11 then
+				goto .L328
 			end
-			if r_s1 == 17 then
-				goto .L306
+			if r_s2 == 17 then
+				goto .L328
 			end
-			if r_s1 == 19 then
-				goto .L306
+			if r_s2 == 19 then
+				goto .L328
 			end
-			if r_s1 == 25 then
-				goto .L306
+			if r_s2 == 25 then
+				goto .L328
 			end
-			if r_s1 == 27 then
-				goto .L306
+			if r_s2 == 27 then
+				goto .L328
 			end
-			if r_s1 == 33 then
-				goto .L306
+			if r_s2 == 33 then
+				goto .L328
 			end
-			if r_s1 == 35 then
-				goto .L306
+			if r_s2 == 35 then
+				goto .L328
 			end
-			if r_s1 == 41 then
-				goto .L306
+			if r_s2 == 41 then
+				goto .L328
 			end
-			if r_s1 == 43 then
-				goto .L306
+			if r_s2 == 43 then
+				goto .L328
 			end
-			if r_s1 == 49 then
-				goto .L306
+			if r_s2 == 49 then
+				goto .L328
 			end
-			if r_s1 == 51 then
-				goto .L306
+			if r_s2 == 51 then
+				goto .L328
 			end
-			if r_s1 == 57 then
-				goto .L306
+			if r_s2 == 57 then
+				goto .L328
 			end
-			if r_s1 == 59 then
-				goto .L306
+			if r_s2 == 59 then
+				goto .L328
 			end
-			if r_s1 == 133 then
-				goto .L306
+			if r_s2 == 133 then
+				goto .L328
 			end
-			if r_s1 == 137 then
-				goto .L306
+			if r_s2 == 137 then
+				goto .L328
 			end
-			if r_s1 == 139 then
-				goto .L306
+			if r_s2 == 139 then
+				goto .L328
 			end
-			if r_s1 ~= 141 then
-				goto .L305
+			if r_s2 ~= 141 then
+				goto .L327
 			end
-			.L306:
-			// @loc decode.hydro:1427
-			if r_s2 >=u r_s3 then
+			.L328:
+			// @loc decode.hydro:2100
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1428
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2101
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
 			mem64[stack + frame.e0] = t0
-			t0 = mem64[stack + frame.l6]
+			t0 = mem64[stack + frame.l8]
 			t0 <<= 3
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			t0 = sext16(t0)
-			mem64[stack + frame.l101] = t0
-			// @loc decode.hydro:1429
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l137] = t0
+			// @loc decode.hydro:2102
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1430
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l138] = t0
+			// @loc decode.hydro:2103
+			// @loc decode.hydro:2104
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -8921,32 +11959,52 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l103] = r0
-			mem64[stack + frame.l104] = r1
-			// @loc decode.hydro:1431
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l105] = t0
-			// @loc decode.hydro:1432
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1433
-			t0 = mem64[stack + frame.l103]
+			addr_stack @t0, frame.l139
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l140] = r0
+			mem64[stack + frame.l141] = r1
+			// @loc decode.hydro:2105
+			addr_stack @t0, frame.l139
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l142] = t0
+			// @loc decode.hydro:2106
+			addr_stack @t0, frame.l139
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l139
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l142] = t0
+			end
+			// @loc decode.hydro:2107
+			t0 = mem64[stack + frame.l140]
 			if t0 ~= 0 then
-				goto .L307
+				goto .L329
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L307:
-			// @loc decode.hydro:1434
-			t0 = mem64[stack + frame.l104]
-			t0 = zext8(t0)
+			goto .L100
+			.L329:
+			// @loc decode.hydro:2108
+			t0 = mem64[stack + frame.l141]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1435
-			t0 := r_s1
+			// @loc decode.hydro:2109
+			a0 := r_s0
+			addr_stack @t0, frame.l139
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2110
+			t0 := r_s2
 			t1 = 2
 			t0 &= t1
 			t1 = 0
@@ -8958,23 +12016,23 @@ decode_x64:
 				setne r10b
 				movzx @t0:32, r10b
 			end
-			mem64[stack + frame.l106] = t0
-			// @loc decode.hydro:1436
-			if r_s1 == 141 then
-				// @loc decode.hydro:1437
-				t0 = mem64[stack + frame.l101]
+			mem64[stack + frame.l143] = t0
+			// @loc decode.hydro:2111
+			if r_s2 == 141 then
+				// @loc decode.hydro:2112
+				t0 = mem64[stack + frame.l137]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1438
-				t0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2113
+				t0 = mem64[stack + frame.l142]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1439
-				a0 = mem64[stack + frame.l101]
+				// @loc decode.hydro:2114
+				a0 = mem64[stack + frame.l137]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1440
+				// @loc decode.hydro:2115
 				t0 = mem8[r_s0 + 43]
-				t1 = 8
+				t1 = 40
 				t0 &= t1
 				if t0 ~= 0 then
 					t0 = 33
@@ -8983,129 +12041,194 @@ decode_x64:
 					t0 = 3
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:1441
+				// @loc decode.hydro:2116
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1443
-			if r_s1 == 137 then
-				// @loc decode.hydro:1444
-				t0 = mem64[stack + frame.l101]
+			// @loc decode.hydro:2118
+			if r_s2 == 137 then
+				// @loc decode.hydro:2119
+				t0 = mem64[stack + frame.l137]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1445
-				if r_s4 == 3 then
-					// @loc decode.hydro:1446
-					t0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2120
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
+					// @loc decode.hydro:2121
+					t0 = mem64[stack + frame.l142]
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1447
-					a0 = mem64[stack + frame.l101]
+					// @loc decode.hydro:2122
+					a0 = mem64[stack + frame.l137]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1448
-					a0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2123
+					a0 = mem64[stack + frame.l142]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
-					// @loc decode.hydro:1449
+					// @loc decode.hydro:2124
 					t0 = 2
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1451
-					t0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2126
+					t0 = mem64[stack + frame.l142]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1452
+					// @loc decode.hydro:2127
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l101]
+					a0 = mem64[stack + frame.l137]
 					invoke _bit
 					t0 := r0
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1453
+					// @loc decode.hydro:2128
 					t0 = mem8[r_s0 + 43]
 					t1 = 2
 					t0 |= t1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:1454
+					// @loc decode.hydro:2129
 					t0 = 31
 					mem8[r_s0 + 47] = t0
 				end
-				// @loc decode.hydro:1456
+				// @loc decode.hydro:2131
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1458
-			if r_s1 == 139 then
-				// @loc decode.hydro:1459
-				t0 = mem64[stack + frame.l101]
+			// @loc decode.hydro:2133
+			if r_s2 == 139 then
+				// @loc decode.hydro:2134
+				t0 = mem64[stack + frame.l137]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1460
-				t0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2135
+				t0 = mem64[stack + frame.l142]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1461
-				a0 = mem64[stack + frame.l101]
+				// @loc decode.hydro:2136
+				a0 = mem64[stack + frame.l137]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1462
-				if r_s4 == 3 then
-					// @loc decode.hydro:1463
-					a0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2137
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
+					// @loc decode.hydro:2138
+					a0 = mem64[stack + frame.l142]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1464
+					// @loc decode.hydro:2139
 					t0 = 2
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1466
+					// @loc decode.hydro:2141
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:1467
+					// @loc decode.hydro:2142
 					t0 = 30
 					mem8[r_s0 + 47] = t0
+					// @loc decode.hydro:2143
+					t0 = mem8[r_s0 + 43]
+					t1 = 40
+					t0 &= t1
+					if t0 ~= 0 then
+						a0 := r_s0
+						a1 = 2
+						invoke _x86_set_hint
+					end
 				end
-				// @loc decode.hydro:1469
+				// @loc decode.hydro:2145
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1471
-			if r_s1 == 133 then
-				goto .L309
+			// @loc decode.hydro:2147
+			if r_s2 == 133 then
+				// @loc decode.hydro:2148
+				t0 = mem64[stack + frame.l142]
+				mem16[r_s0 + 50] = t0
+				// @loc decode.hydro:2149
+				t0 = mem64[stack + frame.l137]
+				mem16[r_s0 + 52] = t0
+				// @loc decode.hydro:2150
+				movi @t0, 18446744073709551615
+				mem16[r_s0 + 48] = t0
+				// @loc decode.hydro:2151
+				t0 = mem64[r_s0 + 24]
+				mem64[stack + frame.e0] = t0
+				a0 = mem64[stack + frame.l137]
+				invoke _bit
+				t0 := r0
+				t1 := t0
+				t0 = mem64[stack + frame.e0]
+				t0 |= t1
+				mem64[r_s0 + 24] = t0
+				// @loc decode.hydro:2152
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
+					t0 = mem64[r_s0 + 24]
+					mem64[stack + frame.e0] = t0
+					a0 = mem64[stack + frame.l142]
+					invoke _bit
+					t0 := r0
+					t1 := t0
+					t0 = mem64[stack + frame.e0]
+					t0 |= t1
+					mem64[r_s0 + 24] = t0
+				else
+					// @loc decode.hydro:2153
+					t0 = mem8[r_s0 + 43]
+					t0 |= 1
+					t0 = zext8(t0)
+					mem8[r_s0 + 43] = t0
+					t0 = 48
+					mem8[r_s0 + 47] = t0
+				end
+				// @loc decode.hydro:2154
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
+					t0 = 11
+					mem8[r_s0 + 47] = t0
+				end
+				// @loc decode.hydro:2155
+				a0 := r_s0
+				a1 = 1
+				invoke _x86_set_hint
+				// @loc decode.hydro:2156
+				r0 = 1
+				goto .L100
 			end
-			if r_s1 == 57 then
-				goto .L309
+			// @loc decode.hydro:2158
+			if r_s2 == 57 then
+				goto .L331
 			end
-			if r_s1 ~= 59 then
-				goto .L308
+			if r_s2 ~= 59 then
+				goto .L330
 			end
-			.L309:
-			// @loc decode.hydro:1472
-			t0 = mem64[stack + frame.l105]
+			.L331:
+			// @loc decode.hydro:2159
+			t0 = mem64[stack + frame.l142]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1473
-			t0 = mem64[stack + frame.l101]
+			// @loc decode.hydro:2160
+			t0 = mem64[stack + frame.l137]
 			mem16[r_s0 + 52] = t0
-			// @loc decode.hydro:1474
+			// @loc decode.hydro:2161
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
-			a0 = mem64[stack + frame.l101]
+			a0 = mem64[stack + frame.l137]
 			invoke _bit
 			t0 := r0
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:1475
-			if r_s4 == 3 then
+			// @loc decode.hydro:2162
+			t0 = mem64[stack + frame.l138]
+			if t0 == 3 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l105]
+				a0 = mem64[stack + frame.l142]
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -9118,107 +12241,108 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1476
+			// @loc decode.hydro:2163
 			t0 = 23
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1477
+			// @loc decode.hydro:2164
 			r0 = 1
-			goto .L80
-			.L308:
-			// @loc decode.hydro:1479
+			goto .L100
+			.L330:
+			// @loc decode.hydro:2166
 			t0 = 3
-			mem64[stack + frame.l107] = t0
-			// @loc decode.hydro:1480
-			if r_s1 == 9 then
-				goto .L311
+			mem64[stack + frame.l144] = t0
+			// @loc decode.hydro:2167
+			if r_s2 == 9 then
+				goto .L333
 			end
-			if r_s1 ~= 11 then
-				goto .L310
+			if r_s2 ~= 11 then
+				goto .L332
 			end
-			.L311:
+			.L333:
 			t0 = 12
-			mem64[stack + frame.l107] = t0
-			goto .L312
-			.L310:
-			// @loc decode.hydro:1481
-			if r_s1 == 33 then
-				goto .L314
+			mem64[stack + frame.l144] = t0
+			goto .L334
+			.L332:
+			// @loc decode.hydro:2168
+			if r_s2 == 33 then
+				goto .L336
 			end
-			if r_s1 ~= 35 then
-				goto .L313
+			if r_s2 ~= 35 then
+				goto .L335
 			end
-			.L314:
+			.L336:
 			t0 = 11
-			mem64[stack + frame.l107] = t0
-			goto .L315
-			.L313:
-			// @loc decode.hydro:1482
-			if r_s1 == 41 then
-				goto .L317
+			mem64[stack + frame.l144] = t0
+			goto .L337
+			.L335:
+			// @loc decode.hydro:2169
+			if r_s2 == 41 then
+				goto .L339
 			end
-			if r_s1 == 43 then
-				goto .L317
+			if r_s2 == 43 then
+				goto .L339
 			end
-			if r_s1 == 25 then
-				goto .L317
+			if r_s2 == 25 then
+				goto .L339
 			end
-			if r_s1 ~= 27 then
-				goto .L316
+			if r_s2 ~= 27 then
+				goto .L338
 			end
-			.L317:
+			.L339:
 			t0 = 4
-			mem64[stack + frame.l107] = t0
-			goto .L318
-			.L316:
-			// @loc decode.hydro:1483
-			if r_s1 == 49 then
-				goto .L320
+			mem64[stack + frame.l144] = t0
+			goto .L340
+			.L338:
+			// @loc decode.hydro:2170
+			if r_s2 == 49 then
+				goto .L342
 			end
-			if r_s1 ~= 51 then
-				goto .L319
+			if r_s2 ~= 51 then
+				goto .L341
 			end
-			.L320:
+			.L342:
 			t0 = 13
-			mem64[stack + frame.l107] = t0
-			.L319:
-			.L318:
-			.L315:
-			.L312:
-			// @loc decode.hydro:1485
-			t0 = mem64[stack + frame.l107]
+			mem64[stack + frame.l144] = t0
+			.L341:
+			.L340:
+			.L337:
+			.L334:
+			// @loc decode.hydro:2172
+			t0 = mem64[stack + frame.l144]
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:1486
-			t0 = mem64[stack + frame.l106]
+			// @loc decode.hydro:2173
+			t0 = mem64[stack + frame.l143]
 			if t0 ~= 0 then
-				// @loc decode.hydro:1487
-				t0 = mem64[stack + frame.l101]
+				// @loc decode.hydro:2174
+				t0 = mem64[stack + frame.l137]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1488
-				t0 = mem64[stack + frame.l101]
+				// @loc decode.hydro:2175
+				t0 = mem64[stack + frame.l137]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1489
-				t0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2176
+				t0 = mem64[stack + frame.l142]
 				mem16[r_s0 + 52] = t0
-				// @loc decode.hydro:1490
-				a0 = mem64[stack + frame.l101]
+				// @loc decode.hydro:2177
+				a0 = mem64[stack + frame.l137]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1491
+				// @loc decode.hydro:2178
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l101]
+				a0 = mem64[stack + frame.l137]
 				invoke _bit
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1492
-				if r_s4 == 3 then
+				// @loc decode.hydro:2179
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l105]
+					a0 = mem64[stack + frame.l142]
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -9232,28 +12356,29 @@ decode_x64:
 					mem8[r_s0 + 43] = t0
 				end
 			else
-				// @loc decode.hydro:1494
-				if r_s4 == 3 then
-					// @loc decode.hydro:1495
-					t0 = mem64[stack + frame.l105]
+				// @loc decode.hydro:2181
+				t0 = mem64[stack + frame.l138]
+				if t0 == 3 then
+					// @loc decode.hydro:2182
+					t0 = mem64[stack + frame.l142]
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1496
-					t0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2183
+					t0 = mem64[stack + frame.l142]
 					mem16[r_s0 + 50] = t0
-					// @loc decode.hydro:1497
-					t0 = mem64[stack + frame.l101]
+					// @loc decode.hydro:2184
+					t0 = mem64[stack + frame.l137]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1498
-					a0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2185
+					a0 = mem64[stack + frame.l142]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
-					// @loc decode.hydro:1499
-					a0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2186
+					a0 = mem64[stack + frame.l142]
 					invoke _bit
 					t0 := r0
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l101]
+					a0 = mem64[stack + frame.l137]
 					invoke _bit
 					t0 := r0
 					t1 := t0
@@ -9261,44 +12386,44 @@ decode_x64:
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
 				else
-					// @loc decode.hydro:1501
-					t0 = mem64[stack + frame.l105]
+					// @loc decode.hydro:2188
+					t0 = mem64[stack + frame.l142]
 					mem16[r_s0 + 50] = t0
-					// @loc decode.hydro:1502
-					t0 = mem64[stack + frame.l101]
+					// @loc decode.hydro:2189
+					t0 = mem64[stack + frame.l137]
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:1503
+					// @loc decode.hydro:2190
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
-					a0 = mem64[stack + frame.l101]
+					a0 = mem64[stack + frame.l137]
 					invoke _bit
 					t0 := r0
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 |= t1
 					mem64[r_s0 + 24] = t0
-					// @loc decode.hydro:1504
+					// @loc decode.hydro:2191
 					t0 = mem8[r_s0 + 43]
 					t0 |= 3
 					t0 = zext8(t0)
 					mem8[r_s0 + 43] = t0
 				end
 			end
-			// @loc decode.hydro:1507
-			if r_s1 == 17 then
-				goto .L322
+			// @loc decode.hydro:2194
+			if r_s2 == 17 then
+				goto .L344
 			end
-			if r_s1 == 19 then
-				goto .L322
+			if r_s2 == 19 then
+				goto .L344
 			end
-			if r_s1 == 25 then
-				goto .L322
+			if r_s2 == 25 then
+				goto .L344
 			end
-			if r_s1 ~= 27 then
-				goto .L321
+			if r_s2 ~= 27 then
+				goto .L343
 			end
-			.L322:
-			// @loc decode.hydro:1508
+			.L344:
+			// @loc decode.hydro:2195
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -9307,78 +12432,53 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			.L321:
-			// @loc decode.hydro:1510
+			.L343:
+			// @loc decode.hydro:2197
 			r0 = 1
-			goto .L80
-			.L305:
-			// @loc decode.hydro:1514
-			if r_s1 == 128 then
-				goto .L324
+			goto .L100
+			.L327:
+			// @loc decode.hydro:2201
+			if r_s2 == 128 then
+				goto .L346
 			end
-			if r_s1 == 129 then
-				goto .L324
+			if r_s2 == 129 then
+				goto .L346
 			end
-			if r_s1 ~= 131 then
-				goto .L323
+			if r_s2 ~= 131 then
+				goto .L345
 			end
-			.L324:
-			// @loc decode.hydro:1515
-			if r_s2 >=u r_s3 then
+			.L346:
+			// @loc decode.hydro:2202
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1516
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2203
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1517
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l145] = t0
+			// @loc decode.hydro:2204
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l109] = t0
-			// @loc decode.hydro:1518
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l146] = t0
+			// @loc decode.hydro:2205
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l110] = t0
-			// @loc decode.hydro:1519
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l147] = t0
+			// @loc decode.hydro:2206
+			// @loc decode.hydro:2207
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -9386,99 +12486,111 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l111] = r0
-			mem64[stack + frame.l112] = r1
-			// @loc decode.hydro:1520
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l113] = t0
-			// @loc decode.hydro:1521
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1522
-			t0 = mem64[stack + frame.l111]
+			addr_stack @t0, frame.l148
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l149] = r0
+			mem64[stack + frame.l150] = r1
+			// @loc decode.hydro:2208
+			addr_stack @t0, frame.l148
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l151] = t0
+			// @loc decode.hydro:2209
+			addr_stack @t0, frame.l148
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l148
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l151] = t0
+			end
+			// @loc decode.hydro:2210
+			t0 = mem64[stack + frame.l149]
 			if t0 ~= 0 then
-				goto .L325
+				goto .L347
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L325:
-			// @loc decode.hydro:1523
-			if r_s1 == 128 then
-				// @loc decode.hydro:1524
+			goto .L100
+			.L347:
+			// @loc decode.hydro:2211
+			if r_s2 == 128 then
+				// @loc decode.hydro:2212
 				t0 = 1
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:1525
-				t0 = mem64[stack + frame.l109]
+				// @loc decode.hydro:2213
+				t0 = mem64[stack + frame.l146]
 				if t0 == 3 then
-					a0 = mem64[stack + frame.l110]
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l9]
+					a0 = mem64[stack + frame.l147]
+					a1 = mem64[stack + frame.l10]
+					a2 = mem64[stack + frame.l11]
 					invoke _x64_reg8
 					t0 := r0
 					t0 = sext16(t0)
-					mem64[stack + frame.l113] = t0
+					mem64[stack + frame.l151] = t0
 				end
 			end
-			// @loc decode.hydro:1527
-			if r_s1 == 128 then
-				goto .L327
+			// @loc decode.hydro:2215
+			t0 = 0
+			mem64[stack + frame.l152] = t0
+			// @loc decode.hydro:2216
+			if r_s2 == 128 then
+				goto .L349
 			end
-			if r_s1 ~= 131 then
-				goto .L326
+			if r_s2 ~= 131 then
+				goto .L348
 			end
-			.L327:
-			// @loc decode.hydro:1528
-			t0 = mem64[stack + frame.l112]
+			.L349:
+			// @loc decode.hydro:2217
+			t0 = mem64[stack + frame.l150]
 			t0 += 1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1529
-			t0 = mem64[stack + frame.l112]
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + t0]
+			// @loc decode.hydro:2218
+			t0 = mem64[stack + frame.l150]
+			t0 = mem8[r_s4 + t0]
 			a0 := t0
 			a1 = 8
 			invoke _sext
 			t0 := r0
-			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:1530
-			t0 = mem64[stack + frame.l112]
+			mem64[stack + frame.l152] = t0
+			// @loc decode.hydro:2219
+			t0 = mem64[stack + frame.l150]
 			t0 += 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			goto .L328
-			.L326:
-			// @loc decode.hydro:1532
-			a0 = mem64[stack + frame.l10]
-			a1 = mem64[stack + frame.l5]
+			goto .L350
+			.L348:
+			// @loc decode.hydro:2221
+			a0 = mem64[stack + frame.l12]
+			a1 = mem64[stack + frame.l7]
 			invoke _x64_imm_sz
 			t0 := r0
-			mem64[stack + frame.l114] = t0
-			// @loc decode.hydro:1533
-			t0 = mem64[stack + frame.l112]
-			t1 = mem64[stack + frame.l114]
+			mem64[stack + frame.l153] = t0
+			// @loc decode.hydro:2222
+			t0 = mem64[stack + frame.l150]
+			t1 = mem64[stack + frame.l153]
 			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1534
-			t0 = mem64[stack + frame.l114]
+			// @loc decode.hydro:2223
+			t0 = mem64[stack + frame.l153]
 			if t0 == 2 then
-				a0 = mem64[stack + frame.l0]
-				a1 = mem64[stack + frame.l112]
+				a0 := r_s4
+				a1 = mem64[stack + frame.l150]
 				invoke wb.rd_u16
 				t0 := r0
 				t0 = zext16(t0)
@@ -9487,11 +12599,11 @@ decode_x64:
 				a0 = mem64[stack + frame.e0]
 				invoke _sext
 				t0 := r0
-				mem64[r_s0 + 16] = t0
+				mem64[stack + frame.l152] = t0
 			else
-				// @loc decode.hydro:1535
-				a0 = mem64[stack + frame.l0]
-				a1 = mem64[stack + frame.l112]
+				// @loc decode.hydro:2224
+				a0 := r_s4
+				a1 = mem64[stack + frame.l150]
 				invoke wb.rd_u32
 				t0:32 := r0:32
 				mem64[stack + frame.e0] = t0
@@ -9499,40 +12611,53 @@ decode_x64:
 				a0 = mem64[stack + frame.e0]
 				invoke _sext
 				t0 := r0
-				mem64[r_s0 + 16] = t0
+				mem64[stack + frame.l152] = t0
 			end
-			// @loc decode.hydro:1537
-			t0 = mem64[stack + frame.l112]
-			t1 = mem64[stack + frame.l114]
+			// @loc decode.hydro:2226
+			t0 = mem64[stack + frame.l150]
+			t1 = mem64[stack + frame.l153]
 			t0 += t1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			.L328:
-			// @loc decode.hydro:1539
-			t0 = mem64[stack + frame.l109]
+			.L350:
+			// @loc decode.hydro:2228
+			a0 := r_s0
+			addr_stack @t0, frame.l148
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2229
+			a0 := r_s0
+			a1 = mem64[stack + frame.l152]
+			invoke _x86_set_imm
+			// @loc decode.hydro:2230
+			t0 = mem64[stack + frame.l146]
 			if t0 == 3 then
-				// @loc decode.hydro:1540
-				t0 = mem64[stack + frame.l113]
+				// @loc decode.hydro:2231
+				t0 = mem64[stack + frame.l151]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1541
-				a0 = mem64[stack + frame.l113]
+				// @loc decode.hydro:2232
+				a0 = mem64[stack + frame.l151]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1542
-				if r_s4 ~= 7 then
-					// @loc decode.hydro:1543
-					t0 = mem64[stack + frame.l113]
+				// @loc decode.hydro:2233
+				t0 = mem64[stack + frame.l145]
+				if t0 ~= 7 then
+					// @loc decode.hydro:2234
+					t0 = mem64[stack + frame.l151]
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1544
-					a0 = mem64[stack + frame.l113]
+					// @loc decode.hydro:2235
+					a0 = mem64[stack + frame.l151]
 					invoke _bit
 					t0 := r0
 					mem64[r_s0 + 32] = t0
 				end
 			else
-				// @loc decode.hydro:1547
-				if r_s4 == 7 then
+				// @loc decode.hydro:2238
+				t0 = mem64[stack + frame.l145]
+				if t0 == 7 then
 					t0 = mem8[r_s0 + 43]
 					t0 |= 1
 					t0 = zext8(t0)
@@ -9544,64 +12669,74 @@ decode_x64:
 					mem8[r_s0 + 43] = t0
 				end
 			end
-			// @loc decode.hydro:1549
-			if r_s4 == 0 then
-				goto .L330
+			// @loc decode.hydro:2240
+			t0 = mem64[stack + frame.l145]
+			if t0 == 0 then
+				goto .L352
 			end
-			if r_s4 ~= 2 then
-				goto .L329
+			t0 = mem64[stack + frame.l145]
+			if t0 ~= 2 then
+				goto .L351
 			end
-			.L330:
+			.L352:
 			t0 = 3
 			mem8[r_s0 + 47] = t0
-			goto .L331
-			.L329:
-			// @loc decode.hydro:1550
-			if r_s4 == 1 then
+			goto .L353
+			.L351:
+			// @loc decode.hydro:2241
+			t0 = mem64[stack + frame.l145]
+			if t0 == 1 then
 				t0 = 12
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:1551
-				if r_s4 == 4 then
+				// @loc decode.hydro:2242
+				t0 = mem64[stack + frame.l145]
+				if t0 == 4 then
 					t0 = 11
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1552
-					if r_s4 == 5 then
-						goto .L333
+					// @loc decode.hydro:2243
+					t0 = mem64[stack + frame.l145]
+					if t0 == 5 then
+						goto .L355
 					end
-					if r_s4 ~= 3 then
-						goto .L332
+					t0 = mem64[stack + frame.l145]
+					if t0 ~= 3 then
+						goto .L354
 					end
-					.L333:
+					.L355:
 					t0 = 4
 					mem8[r_s0 + 47] = t0
-					goto .L334
-					.L332:
-					// @loc decode.hydro:1553
-					if r_s4 == 6 then
+					goto .L356
+					.L354:
+					// @loc decode.hydro:2244
+					t0 = mem64[stack + frame.l145]
+					if t0 == 6 then
 						t0 = 13
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:1554
-						if r_s4 == 7 then
+						// @loc decode.hydro:2245
+						t0 = mem64[stack + frame.l145]
+						if t0 == 7 then
 							t0 = 23
 							mem8[r_s0 + 47] = t0
 						end
 					end
-					.L334:
+					.L356:
 				end
 			end
-			.L331:
-			// @loc decode.hydro:1556
-			if r_s4 == 2 then
-				goto .L336
+			.L353:
+			// @loc decode.hydro:2247
+			t0 = mem64[stack + frame.l145]
+			if t0 == 2 then
+				goto .L358
 			end
-			if r_s4 ~= 3 then
-				goto .L335
+			t0 = mem64[stack + frame.l145]
+			if t0 ~= 3 then
+				goto .L357
 			end
-			.L336:
-			// @loc decode.hydro:1557
+			.L358:
+			// @loc decode.hydro:2248
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -9610,68 +12745,44 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			.L335:
-			// @loc decode.hydro:1559
+			.L357:
+			// @loc decode.hydro:2250
 			r0 = 1
-			goto .L80
-			.L323:
-			// @loc decode.hydro:1563
-			if r_s1 == 198 then
-				goto .L338
+			goto .L100
+			.L345:
+			// @loc decode.hydro:2254
+			if r_s2 == 198 then
+				goto .L360
 			end
-			if r_s1 ~= 199 then
-				goto .L337
+			if r_s2 ~= 199 then
+				goto .L359
 			end
-			.L338:
-			// @loc decode.hydro:1564
-			if r_s2 >=u r_s3 then
+			.L360:
+			// @loc decode.hydro:2255
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1565
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2256
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l115] = t0
-			// @loc decode.hydro:1566
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l154] = t0
+			// @loc decode.hydro:2257
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l116] = t0
-			// @loc decode.hydro:1567
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l155] = t0
+			// @loc decode.hydro:2258
+			// @loc decode.hydro:2259
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -9679,76 +12790,91 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l117] = r0
-			r_s4 := r1
-			// @loc decode.hydro:1568
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l119] = t0
-			// @loc decode.hydro:1569
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1570
-			t0 = mem64[stack + frame.l117]
+			addr_stack @t0, frame.l156
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l157] = r0
+			mem64[stack + frame.l158] = r1
+			// @loc decode.hydro:2260
+			addr_stack @t0, frame.l156
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l159] = t0
+			// @loc decode.hydro:2261
+			addr_stack @t0, frame.l156
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l156
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l159] = t0
+			end
+			// @loc decode.hydro:2262
+			t0 = mem64[stack + frame.l157]
 			if t0 ~= 0 then
-				goto .L339
+				goto .L361
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L339:
-			// @loc decode.hydro:1571
+			goto .L100
+			.L361:
+			// @loc decode.hydro:2263
 			t0 = 1
-			mem64[stack + frame.l120] = t0
-			// @loc decode.hydro:1572
-			if r_s1 == 198 then
-				// @loc decode.hydro:1573
+			mem64[stack + frame.l160] = t0
+			// @loc decode.hydro:2264
+			if r_s2 == 198 then
+				// @loc decode.hydro:2265
 				t0 = 1
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:1574
-				t0 = mem64[stack + frame.l115]
+				// @loc decode.hydro:2266
+				t0 = mem64[stack + frame.l154]
 				if t0 == 3 then
-					a0 = mem64[stack + frame.l116]
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l9]
+					a0 = mem64[stack + frame.l155]
+					a1 = mem64[stack + frame.l10]
+					a2 = mem64[stack + frame.l11]
 					invoke _x64_reg8
 					t0 := r0
 					t0 = sext16(t0)
-					mem64[stack + frame.l119] = t0
+					mem64[stack + frame.l159] = t0
 				end
 			else
-				// @loc decode.hydro:1576
-				a0 = mem64[stack + frame.l10]
-				a1 = mem64[stack + frame.l5]
+				// @loc decode.hydro:2268
+				a0 = mem64[stack + frame.l12]
+				a1 = mem64[stack + frame.l7]
 				invoke _x64_imm_sz
 				t0 := r0
-				mem64[stack + frame.l120] = t0
+				mem64[stack + frame.l160] = t0
 			end
-			// @loc decode.hydro:1578
-			t0 := r_s4
-			t1 = mem64[stack + frame.l120]
+			// @loc decode.hydro:2270
+			t0 = mem64[stack + frame.l158]
+			t1 = mem64[stack + frame.l160]
 			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1579
-			t0 = mem64[stack + frame.l120]
+			// @loc decode.hydro:2271
+			t0 = 0
+			mem64[stack + frame.l161] = t0
+			// @loc decode.hydro:2272
+			t0 = mem64[stack + frame.l160]
 			if t0 == 1 then
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + r_s4]
-				mem64[r_s0 + 16] = t0
+				t0 = mem64[stack + frame.l158]
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l161] = t0
 			else
-				// @loc decode.hydro:1580
-				t0 = mem64[stack + frame.l120]
+				// @loc decode.hydro:2273
+				t0 = mem64[stack + frame.l160]
 				if t0 == 2 then
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s4
+					a0 := r_s4
+					a1 = mem64[stack + frame.l158]
 					invoke wb.rd_u16
 					t0 := r0
 					t0 = zext16(t0)
@@ -9757,11 +12883,11 @@ decode_x64:
 					a0 = mem64[stack + frame.e0]
 					invoke _sext
 					t0 := r0
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l161] = t0
 				else
-					// @loc decode.hydro:1581
-					a0 = mem64[stack + frame.l0]
-					a1 := r_s4
+					// @loc decode.hydro:2274
+					a0 := r_s4
+					a1 = mem64[stack + frame.l158]
 					invoke wb.rd_u32
 					t0:32 := r0:32
 					mem64[stack + frame.e0] = t0
@@ -9769,122 +12895,108 @@ decode_x64:
 					a0 = mem64[stack + frame.e0]
 					invoke _sext
 					t0 := r0
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l161] = t0
 				end
 			end
-			// @loc decode.hydro:1583
-			t0 := r_s4
-			t1 = mem64[stack + frame.l120]
+			// @loc decode.hydro:2276
+			t0 = mem64[stack + frame.l158]
+			t1 = mem64[stack + frame.l160]
 			t0 += t1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1584
-			t0 = mem64[stack + frame.l115]
+			// @loc decode.hydro:2277
+			a0 := r_s0
+			addr_stack @t0, frame.l156
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2278
+			a0 := r_s0
+			a1 = mem64[stack + frame.l161]
+			invoke _x86_set_imm
+			// @loc decode.hydro:2279
+			t0 = mem64[stack + frame.l154]
 			if t0 == 3 then
-				// @loc decode.hydro:1585
-				t0 = mem64[stack + frame.l119]
+				// @loc decode.hydro:2280
+				t0 = mem64[stack + frame.l159]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1586
-				a0 = mem64[stack + frame.l119]
+				// @loc decode.hydro:2281
+				a0 = mem64[stack + frame.l159]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1587
+				// @loc decode.hydro:2282
 				t0 = 1
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:1589
-				t0 = mem64[stack + frame.l119]
+				// @loc decode.hydro:2284
+				t0 = mem64[stack + frame.l159]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1590
+				// @loc decode.hydro:2285
 				t0 = mem8[r_s0 + 43]
 				t1 = 2
 				t0 |= t1
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:1591
+				// @loc decode.hydro:2286
 				t0 = 31
 				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:1593
+			// @loc decode.hydro:2288
 			r0 = 1
-			goto .L80
-			.L337:
-			// @loc decode.hydro:1597
-			if r_s1 == 192 then
-				goto .L341
+			goto .L100
+			.L359:
+			// @loc decode.hydro:2292
+			if r_s2 == 192 then
+				goto .L363
 			end
-			if r_s1 == 193 then
-				goto .L341
+			if r_s2 == 193 then
+				goto .L363
 			end
-			if r_s1 == 208 then
-				goto .L341
+			if r_s2 == 208 then
+				goto .L363
 			end
-			if r_s1 == 209 then
-				goto .L341
+			if r_s2 == 209 then
+				goto .L363
 			end
-			if r_s1 == 210 then
-				goto .L341
+			if r_s2 == 210 then
+				goto .L363
 			end
-			if r_s1 ~= 211 then
-				goto .L340
+			if r_s2 ~= 211 then
+				goto .L362
 			end
-			.L341:
-			// @loc decode.hydro:1598
-			if r_s2 >=u r_s3 then
+			.L363:
+			// @loc decode.hydro:2293
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1599
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2294
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1600
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l162] = t0
+			// @loc decode.hydro:2295
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l122] = t0
-			// @loc decode.hydro:1601
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l163] = t0
+			// @loc decode.hydro:2296
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l123] = t0
-			// @loc decode.hydro:1602
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l164] = t0
+			// @loc decode.hydro:2297
+			// @loc decode.hydro:2298
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -9892,94 +13004,126 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l124] = r0
-			mem64[stack + frame.l125] = r1
-			// @loc decode.hydro:1603
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l126] = t0
-			// @loc decode.hydro:1604
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1605
-			t0 = mem64[stack + frame.l124]
+			addr_stack @t0, frame.l165
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l166] = r0
+			mem64[stack + frame.l167] = r1
+			// @loc decode.hydro:2299
+			addr_stack @t0, frame.l165
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l168] = t0
+			// @loc decode.hydro:2300
+			addr_stack @t0, frame.l165
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l165
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l168] = t0
+			end
+			// @loc decode.hydro:2301
+			t0 = mem64[stack + frame.l166]
 			if t0 ~= 0 then
-				goto .L342
+				goto .L364
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L342:
-			// @loc decode.hydro:1606
-			if r_s1 == 192 then
-				goto .L344
+			goto .L100
+			.L364:
+			// @loc decode.hydro:2302
+			if r_s2 == 192 then
+				goto .L366
 			end
-			if r_s1 == 208 then
-				goto .L344
+			if r_s2 == 208 then
+				goto .L366
 			end
-			if r_s1 ~= 210 then
-				goto .L343
+			if r_s2 ~= 210 then
+				goto .L365
 			end
-			.L344:
-			// @loc decode.hydro:1607
+			.L366:
+			// @loc decode.hydro:2303
 			t0 = 1
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:1608
-			t0 = mem64[stack + frame.l122]
+			// @loc decode.hydro:2304
+			t0 = mem64[stack + frame.l163]
 			if t0 == 3 then
-				a0 = mem64[stack + frame.l123]
-				a1 = mem64[stack + frame.l8]
-				a2 = mem64[stack + frame.l9]
+				a0 = mem64[stack + frame.l164]
+				a1 = mem64[stack + frame.l10]
+				a2 = mem64[stack + frame.l11]
 				invoke _x64_reg8
 				t0 := r0
 				t0 = sext16(t0)
-				mem64[stack + frame.l126] = t0
+				mem64[stack + frame.l168] = t0
 			end
-			.L343:
-			// @loc decode.hydro:1610
-			if r_s1 == 192 then
-				goto .L346
+			.L365:
+			// @loc decode.hydro:2306
+			if r_s2 == 192 then
+				goto .L368
 			end
-			if r_s1 ~= 193 then
-				goto .L345
+			if r_s2 ~= 193 then
+				goto .L367
 			end
-			.L346:
-			// @loc decode.hydro:1611
-			t0 = mem64[stack + frame.l125]
+			.L368:
+			// @loc decode.hydro:2307
+			t0 = mem64[stack + frame.l167]
 			t0 += 1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1612
-			t0 = mem64[stack + frame.l125]
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + t0]
-			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:1613
-			t0 = mem64[stack + frame.l125]
+			// @loc decode.hydro:2308
+			t0 = mem64[stack + frame.l167]
 			t0 += 1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			goto .L347
-			.L345:
-			// @loc decode.hydro:1615
-			if r_s1 == 208 then
-				goto .L349
+			// @loc decode.hydro:2309
+			a0 := r_s0
+			addr_stack @t0, frame.l165
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2310
+			a0 := r_s0
+			t0 = mem64[stack + frame.l167]
+			t0 = mem8[r_s4 + t0]
+			a1 := t0
+			invoke _x86_set_imm
+			goto .L369
+			.L367:
+			// @loc decode.hydro:2312
+			t0 = mem64[stack + frame.l167]
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:2313
+			a0 := r_s0
+			addr_stack @t0, frame.l165
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2314
+			if r_s2 == 208 then
+				goto .L371
 			end
-			if r_s1 ~= 209 then
-				goto .L348
+			if r_s2 ~= 209 then
+				goto .L370
 			end
-			.L349:
-			t0 = 1
-			mem64[r_s0 + 16] = t0
-			goto .L350
-			.L348:
+			.L371:
+			a0 := r_s0
+			a1 = 1
+			invoke _x86_set_imm
+			goto .L372
+			.L370:
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			a0 = 1
@@ -9989,139 +13133,114 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			.L350:
-			// @loc decode.hydro:1616
-			t0 = mem64[stack + frame.l125]
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			.L347:
-			// @loc decode.hydro:1618
-			t0 = mem64[stack + frame.l122]
+			.L372:
+			.L369:
+			// @loc decode.hydro:2316
+			t0 = mem64[stack + frame.l163]
 			if t0 == 3 then
-				// @loc decode.hydro:1619
-				t0 = mem64[stack + frame.l126]
+				// @loc decode.hydro:2317
+				t0 = mem64[stack + frame.l168]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1620
-				t0 = mem64[stack + frame.l126]
+				// @loc decode.hydro:2318
+				t0 = mem64[stack + frame.l168]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1621
+				// @loc decode.hydro:2319
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l126]
+				a0 = mem64[stack + frame.l168]
 				invoke _bit
 				t0 := r0
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1622
-				a0 = mem64[stack + frame.l126]
+				// @loc decode.hydro:2320
+				a0 = mem64[stack + frame.l168]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
 			else
-				// @loc decode.hydro:1624
+				// @loc decode.hydro:2322
 				t0 = mem8[r_s0 + 43]
 				t0 |= 3
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1626
-			if r_s4 == 4 then
-				goto .L352
+			// @loc decode.hydro:2324
+			t0 = mem64[stack + frame.l162]
+			if t0 == 4 then
+				goto .L374
 			end
-			if r_s4 ~= 6 then
-				goto .L351
+			t0 = mem64[stack + frame.l162]
+			if t0 ~= 6 then
+				goto .L373
 			end
-			.L352:
+			.L374:
 			t0 = 15
 			mem8[r_s0 + 47] = t0
-			goto .L353
-			.L351:
-			// @loc decode.hydro:1627
-			if r_s4 == 5 then
+			goto .L375
+			.L373:
+			// @loc decode.hydro:2325
+			t0 = mem64[stack + frame.l162]
+			if t0 == 5 then
 				t0 = 16
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:1628
-				if r_s4 == 7 then
+				// @loc decode.hydro:2326
+				t0 = mem64[stack + frame.l162]
+				if t0 == 7 then
 					t0 = 17
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1629
+					// @loc decode.hydro:2327
 					t0 = 15
 					mem8[r_s0 + 47] = t0
 				end
 			end
-			.L353:
-			// @loc decode.hydro:1631
+			.L375:
+			// @loc decode.hydro:2329
 			r0 = 1
-			goto .L80
-			.L340:
-			// @loc decode.hydro:1635
-			if r_s1 == 246 then
-				goto .L355
+			goto .L100
+			.L362:
+			// @loc decode.hydro:2333
+			if r_s2 == 246 then
+				goto .L377
 			end
-			if r_s1 ~= 247 then
-				goto .L354
+			if r_s2 ~= 247 then
+				goto .L376
 			end
-			.L355:
-			// @loc decode.hydro:1636
-			if r_s2 >=u r_s3 then
+			.L377:
+			// @loc decode.hydro:2334
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1637
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2335
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1638
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l169] = t0
+			// @loc decode.hydro:2336
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l128] = t0
-			// @loc decode.hydro:1639
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l170] = t0
+			// @loc decode.hydro:2337
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l129] = t0
-			// @loc decode.hydro:1640
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l171] = t0
+			// @loc decode.hydro:2338
+			// @loc decode.hydro:2339
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -10129,192 +13248,244 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l130] = r0
-			mem64[stack + frame.l131] = r1
-			// @loc decode.hydro:1641
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l132] = t0
-			// @loc decode.hydro:1642
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1643
-			t0 = mem64[stack + frame.l130]
+			addr_stack @t0, frame.l172
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l173] = r0
+			mem64[stack + frame.l174] = r1
+			// @loc decode.hydro:2340
+			addr_stack @t0, frame.l172
+			t0 = smem16[t0 + 6]
+			mem64[stack + frame.l175] = t0
+			// @loc decode.hydro:2341
+			addr_stack @t0, frame.l172
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l172
+				t0 = smem16[t0 + 4]
+				mem64[stack + frame.l175] = t0
+			end
+			// @loc decode.hydro:2342
+			t0 = mem64[stack + frame.l173]
 			if t0 ~= 0 then
-				goto .L356
+				goto .L378
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L356:
-			// @loc decode.hydro:1644
-			if r_s1 == 246 then
-				// @loc decode.hydro:1645
+			goto .L100
+			.L378:
+			// @loc decode.hydro:2343
+			if r_s2 == 246 then
+				// @loc decode.hydro:2344
 				t0 = 1
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:1646
-				t0 = mem64[stack + frame.l128]
+				// @loc decode.hydro:2345
+				t0 = mem64[stack + frame.l170]
 				if t0 == 3 then
-					a0 = mem64[stack + frame.l129]
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l9]
+					a0 = mem64[stack + frame.l171]
+					a1 = mem64[stack + frame.l10]
+					a2 = mem64[stack + frame.l11]
 					invoke _x64_reg8
 					t0 := r0
 					t0 = sext16(t0)
-					mem64[stack + frame.l132] = t0
+					mem64[stack + frame.l175] = t0
 				end
 			end
-			// @loc decode.hydro:1648
-			if r_s4 == 0 then
-				goto .L358
+			// @loc decode.hydro:2347
+			t0 = mem64[stack + frame.l169]
+			if t0 == 0 then
+				goto .L380
 			end
-			if r_s4 ~= 1 then
-				goto .L357
+			t0 = mem64[stack + frame.l169]
+			if t0 ~= 1 then
+				goto .L379
 			end
-			.L358:
-			// @loc decode.hydro:1649
+			.L380:
+			// @loc decode.hydro:2348
 			t0 = 1
-			mem64[stack + frame.l133] = t0
-			// @loc decode.hydro:1650
-			if r_s1 == 247 then
-				a0 = mem64[stack + frame.l10]
-				a1 = mem64[stack + frame.l5]
+			mem64[stack + frame.l176] = t0
+			// @loc decode.hydro:2349
+			if r_s2 == 247 then
+				a0 = mem64[stack + frame.l12]
+				a1 = mem64[stack + frame.l7]
 				invoke _x64_imm_sz
 				t0 := r0
-				mem64[stack + frame.l133] = t0
+				mem64[stack + frame.l176] = t0
 			end
-			// @loc decode.hydro:1651
-			t0 = mem64[stack + frame.l131]
-			t1 = mem64[stack + frame.l133]
+			// @loc decode.hydro:2350
+			t0 = mem64[stack + frame.l174]
+			t1 = mem64[stack + frame.l176]
 			t0 += t1
 			if t0 >u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1652
-			t0 = mem64[stack + frame.l133]
+			// @loc decode.hydro:2351
+			t0 = 0
+			mem64[stack + frame.l177] = t0
+			// @loc decode.hydro:2352
+			t0 = mem64[stack + frame.l176]
 			if t0 == 1 then
-				t0 = mem64[stack + frame.l131]
-				t1 = mem64[stack + frame.l0]
-				t0 = mem8[t1 + t0]
-				mem64[r_s0 + 16] = t0
+				t0 = mem64[stack + frame.l174]
+				t0 = mem8[r_s4 + t0]
+				mem64[stack + frame.l177] = t0
 			else
-				// @loc decode.hydro:1653
-				t0 = mem64[stack + frame.l133]
+				// @loc decode.hydro:2353
+				t0 = mem64[stack + frame.l176]
 				if t0 == 2 then
-					a0 = mem64[stack + frame.l0]
-					a1 = mem64[stack + frame.l131]
+					a0 := r_s4
+					a1 = mem64[stack + frame.l174]
 					invoke wb.rd_u16
 					t0 := r0
 					t0 = zext16(t0)
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l177] = t0
 				else
-					// @loc decode.hydro:1654
-					a0 = mem64[stack + frame.l0]
-					a1 = mem64[stack + frame.l131]
+					// @loc decode.hydro:2354
+					a0 := r_s4
+					a1 = mem64[stack + frame.l174]
 					invoke wb.rd_u32
 					t0:32 := r0:32
-					mem64[stack + frame.e0] = t0
-					a1 = 32
-					a0 = mem64[stack + frame.e0]
-					invoke _sext
-					t0 := r0
-					mem64[r_s0 + 16] = t0
+					mem64[stack + frame.l177] = t0
 				end
 			end
-			// @loc decode.hydro:1656
-			t0 = mem64[stack + frame.l131]
-			t1 = mem64[stack + frame.l133]
+			// @loc decode.hydro:2356
+			t0 = mem64[stack + frame.l174]
+			t1 = mem64[stack + frame.l176]
 			t0 += t1
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1657
-			t0 = mem64[stack + frame.l132]
+			// @loc decode.hydro:2357
+			a0 := r_s0
+			addr_stack @t0, frame.l172
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2358
+			a0 := r_s0
+			a1 = mem64[stack + frame.l177]
+			invoke _x86_set_imm
+			// @loc decode.hydro:2359
+			t0 = mem64[stack + frame.l175]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1658
-			t0 = mem64[stack + frame.l128]
+			// @loc decode.hydro:2360
+			movi @t0, 18446744073709551615
+			mem16[r_s0 + 48] = t0
+			// @loc decode.hydro:2361
+			t0 = mem64[stack + frame.l170]
 			if t0 == 3 then
-				a0 = mem64[stack + frame.l132]
+				a0 = mem64[stack + frame.l175]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
 			else
+				// @loc decode.hydro:2362
 				t0 = mem8[r_s0 + 43]
 				t0 |= 1
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
+				t0 = 48
+				mem8[r_s0 + 47] = t0
 			end
-			// @loc decode.hydro:1659
-			t0 = 23
-			mem8[r_s0 + 47] = t0
-			goto .L359
-			.L357:
-			// @loc decode.hydro:1660
-			if r_s4 == 2 then
-				goto .L361
-			end
-			if r_s4 ~= 3 then
-				goto .L360
-			end
-			.L361:
-			// @loc decode.hydro:1661
-			t0 = mem64[stack + frame.l131]
-			t0 = zext8(t0)
-			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1662
-			t0 = mem64[stack + frame.l128]
+			// @loc decode.hydro:2363
+			t0 = mem64[stack + frame.l170]
 			if t0 == 3 then
-				// @loc decode.hydro:1663
-				t0 = mem64[stack + frame.l132]
+				t0 = 11
+				mem8[r_s0 + 47] = t0
+			end
+			// @loc decode.hydro:2364
+			a0 := r_s0
+			a1 = 1
+			invoke _x86_set_hint
+			goto .L381
+			.L379:
+			// @loc decode.hydro:2365
+			t0 = mem64[stack + frame.l169]
+			if t0 == 2 then
+				goto .L383
+			end
+			t0 = mem64[stack + frame.l169]
+			if t0 ~= 3 then
+				goto .L382
+			end
+			.L383:
+			// @loc decode.hydro:2366
+			t0 = mem64[stack + frame.l174]
+			mem8[r_s0 + 40] = t0
+			// @loc decode.hydro:2367
+			a0 := r_s0
+			addr_stack @t0, frame.l172
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2368
+			t0 = mem64[stack + frame.l170]
+			if t0 == 3 then
+				// @loc decode.hydro:2369
+				t0 = mem64[stack + frame.l175]
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1664
-				t0 = mem64[stack + frame.l132]
+				// @loc decode.hydro:2370
+				t0 = mem64[stack + frame.l175]
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:1665
-				a0 = mem64[stack + frame.l132]
+				// @loc decode.hydro:2371
+				a0 = mem64[stack + frame.l175]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1666
-				a0 = mem64[stack + frame.l132]
+				// @loc decode.hydro:2372
+				a0 = mem64[stack + frame.l175]
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
 			else
-				// @loc decode.hydro:1668
+				// @loc decode.hydro:2374
 				t0 = mem8[r_s0 + 43]
 				t0 |= 3
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1670
-			if r_s4 == 2 then
+			// @loc decode.hydro:2376
+			t0 = mem64[stack + frame.l169]
+			if t0 == 2 then
 				t0 = 14
 				mem8[r_s0 + 47] = t0
 			else
 				t0 = 10
 				mem8[r_s0 + 47] = t0
 			end
-			goto .L362
-			.L360:
-			// @loc decode.hydro:1672
-			t0 = mem64[stack + frame.l131]
-			t0 = zext8(t0)
+			goto .L384
+			.L382:
+			// @loc decode.hydro:2378
+			t0 = mem64[stack + frame.l174]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1673
-			t0 = mem64[stack + frame.l132]
+			// @loc decode.hydro:2379
+			a0 := r_s0
+			addr_stack @t0, frame.l172
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2380
+			t0 = mem64[stack + frame.l175]
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1674
-			t0 = mem64[stack + frame.l128]
+			// @loc decode.hydro:2381
+			t0 = mem64[stack + frame.l170]
 			if t0 == 3 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l132]
+				a0 = mem64[stack + frame.l175]
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -10327,7 +13498,7 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1675
+			// @loc decode.hydro:2382
 			t0 = mem64[r_s0 + 24]
 			mem64[stack + frame.e0] = t0
 			a0 = 0
@@ -10337,14 +13508,14 @@ decode_x64:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[r_s0 + 24] = t0
-			// @loc decode.hydro:1676
+			// @loc decode.hydro:2383
 			a0 = 0
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:1677
-			if r_s1 == 247 then
-				// @loc decode.hydro:1678
+			// @loc decode.hydro:2384
+			if r_s2 == 247 then
+				// @loc decode.hydro:2385
 				t0 = mem64[r_s0 + 32]
 				mem64[stack + frame.e0] = t0
 				a0 = 2
@@ -10354,8 +13525,9 @@ decode_x64:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 32] = t0
-				// @loc decode.hydro:1679
-				if r_s4 >=u 6 then
+				// @loc decode.hydro:2386
+				t0 = mem64[stack + frame.l169]
+				if t0 >=u 6 then
 					t0 = mem64[r_s0 + 24]
 					mem64[stack + frame.e0] = t0
 					a0 = 2
@@ -10367,91 +13539,68 @@ decode_x64:
 					mem64[r_s0 + 24] = t0
 				end
 			end
-			// @loc decode.hydro:1681
-			if r_s4 == 6 then
+			// @loc decode.hydro:2388
+			t0 = mem64[stack + frame.l169]
+			if t0 == 6 then
 				t0 = 6
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:1682
-				if r_s4 == 7 then
+				// @loc decode.hydro:2389
+				t0 = mem64[stack + frame.l169]
+				if t0 == 7 then
 					t0 = 7
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1683
+					// @loc decode.hydro:2390
 					t0 = 5
 					mem8[r_s0 + 47] = t0
 				end
 			end
-			.L362:
-			.L359:
-			// @loc decode.hydro:1686
+			.L384:
+			.L381:
+			// @loc decode.hydro:2393
 			r0 = 1
-			goto .L80
-			.L354:
-			// @loc decode.hydro:1690
-			if r_s1 == 254 then
-				goto .L364
+			goto .L100
+			.L376:
+			// @loc decode.hydro:2397
+			if r_s2 == 254 then
+				goto .L386
 			end
-			if r_s1 ~= 255 then
-				goto .L363
+			if r_s2 ~= 255 then
+				goto .L385
 			end
-			.L364:
-			// @loc decode.hydro:1691
-			if r_s2 >=u r_s3 then
+			.L386:
+			// @loc decode.hydro:2398
+			if r_s1 >=u r_s3 then
 				t0 := r_s3
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 				r0 = 1
-				goto .L80
+				goto .L100
 			end
-			// @loc decode.hydro:1692
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			// @loc decode.hydro:2399
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 3
 			t0 &= 7
 			t0 = zext8(t0)
-			r_s4 := t0
-			// @loc decode.hydro:1693
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l178] = t0
+			// @loc decode.hydro:2400
+			t0 = mem8[r_s4 + r_s1]
 			t0 >>= 6
 			t0 &= 3
 			t0 = zext8(t0)
-			mem64[stack + frame.l135] = t0
-			// @loc decode.hydro:1694
-			t1 = mem64[stack + frame.l0]
-			t0 = mem8[t1 + r_s2]
+			mem64[stack + frame.l179] = t0
+			// @loc decode.hydro:2401
+			t0 = mem8[r_s4 + r_s1]
 			t0 &= 7
 			t0 = zext8(t0)
-			mem64[stack + frame.l136] = t0
-			// @loc decode.hydro:1695
-			t0 = mem64[stack + frame.l0]
-			mem64[stack + frame.e0] = t0
-			t0 := r_s2
-			mem64[stack + frame.e1] = t0
-			t0 := r_s3
-			mem64[stack + frame.e2] = t0
-			t0 = mem64[stack + frame.l7]
-			t0 <<= 1
-			t1 := t0
-			t0 = mem64[stack + frame.l8]
-			t0 |= t1
-			mem64[stack + frame.e3] = t0
-			t0 = mem64[stack + frame.l2]
-			mem64[stack + frame.e4] = t0
-			t0 := r_s0
-			if_abi win64_x64
-				mov [rsp + 40], @t0
-			elseif_arch x86_64
-				mov r9, @t0
-			elseif_arch aarch64
-				mov x5, @t0
-			end
-			a0 = mem64[stack + frame.e0]
-			a1 = mem64[stack + frame.e1]
-			a2 = mem64[stack + frame.e2]
-			a3 = mem64[stack + frame.e3]
-			t0 = mem64[stack + frame.e4]
+			mem64[stack + frame.l180] = t0
+			// @loc decode.hydro:2402
+			// @loc decode.hydro:2403
+			a0 := r_s4
+			a1 := r_s1
+			a2 := r_s3
+			a3 = mem64[stack + frame.l22]
+			t0 = mem64[stack + frame.l16]
 			if_abi win64_x64
 				mov [rsp + 32], @t0
 			elseif_arch x86_64
@@ -10459,102 +13608,126 @@ decode_x64:
 			elseif_arch aarch64
 				mov x4, @t0
 			end
-			invoke _x64_modrm_len
-			mem64[stack + frame.l137] = r0
-			mem64[stack + frame.l138] = r1
-			// @loc decode.hydro:1696
-			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.l139] = t0
-			// @loc decode.hydro:1697
-			movi @t0, 18446744073709551615
-			mem16[r_s0 + 54] = t0
-			// @loc decode.hydro:1698
-			t0 = mem64[stack + frame.l137]
+			addr_stack @t0, frame.l181
+			if_abi win64_x64
+				mov [rsp + 40], @t0
+			elseif_arch x86_64
+				mov r9, @t0
+			elseif_arch aarch64
+				mov x5, @t0
+			end
+			invoke _x86_modrm_parse
+			mem64[stack + frame.l182] = r0
+			mem64[stack + frame.l183] = r1
+			// @loc decode.hydro:2404
+			addr_stack @t0, frame.l181
+			t0 = smem16[t0 + 6]
+			r_s4 := t0
+			// @loc decode.hydro:2405
+			addr_stack @t0, frame.l181
+			t0 = mem32[t0]
+			if t0 == 0 then
+				addr_stack @t0, frame.l181
+				t0 = smem16[t0 + 4]
+				r_s4 := t0
+			end
+			// @loc decode.hydro:2406
+			t0 = mem64[stack + frame.l182]
 			if t0 ~= 0 then
-				goto .L365
+				goto .L387
 			end
 			t0 := r_s3
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
 			r0 = 1
-			goto .L80
-			.L365:
-			// @loc decode.hydro:1699
-			t0 = mem64[stack + frame.l138]
-			t0 = zext8(t0)
+			goto .L100
+			.L387:
+			// @loc decode.hydro:2407
+			t0 = mem64[stack + frame.l183]
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1700
-			if r_s1 == 254 then
-				// @loc decode.hydro:1701
+			// @loc decode.hydro:2408
+			a0 := r_s0
+			addr_stack @t0, frame.l181
+			a1 := t0
+			a2 = mem64[stack + frame.l2]
+			t0 = mem8[r_s0 + 40]
+			a3 := t0
+			invoke _x86_apply_mem
+			// @loc decode.hydro:2409
+			if r_s2 == 254 then
+				// @loc decode.hydro:2410
 				t0 = 1
 				mem8[r_s0 + 45] = t0
-				// @loc decode.hydro:1702
-				t0 = mem64[stack + frame.l135]
+				// @loc decode.hydro:2411
+				t0 = mem64[stack + frame.l179]
 				if t0 == 3 then
-					a0 = mem64[stack + frame.l136]
-					a1 = mem64[stack + frame.l8]
-					a2 = mem64[stack + frame.l9]
+					a0 = mem64[stack + frame.l180]
+					a1 = mem64[stack + frame.l10]
+					a2 = mem64[stack + frame.l11]
 					invoke _x64_reg8
 					t0 := r0
 					t0 = sext16(t0)
-					mem64[stack + frame.l139] = t0
+					r_s4 := t0
 				end
 			end
-			// @loc decode.hydro:1704
-			t0 = mem64[stack + frame.l139]
+			// @loc decode.hydro:2413
+			t0 := r_s4
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:1705
-			if r_s4 == 0 then
-				goto .L367
+			// @loc decode.hydro:2414
+			t0 = mem64[stack + frame.l178]
+			if t0 == 0 then
+				goto .L389
 			end
-			if r_s4 ~= 1 then
-				goto .L366
+			t0 = mem64[stack + frame.l178]
+			if t0 ~= 1 then
+				goto .L388
 			end
-			.L367:
-			// @loc decode.hydro:1706
-			t0 = mem64[stack + frame.l135]
+			.L389:
+			// @loc decode.hydro:2415
+			t0 = mem64[stack + frame.l179]
 			if t0 == 3 then
-				// @loc decode.hydro:1707
-				t0 = mem64[stack + frame.l139]
+				// @loc decode.hydro:2416
+				t0 := r_s4
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:1708
-				a0 = mem64[stack + frame.l139]
+				// @loc decode.hydro:2417
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
-				// @loc decode.hydro:1709
-				a0 = mem64[stack + frame.l139]
+				// @loc decode.hydro:2418
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 32] = t0
 			else
-				// @loc decode.hydro:1711
+				// @loc decode.hydro:2420
 				t0 = mem8[r_s0 + 43]
 				t0 |= 3
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1713
-			if r_s4 == 0 then
+			// @loc decode.hydro:2422
+			t0 = mem64[stack + frame.l178]
+			if t0 == 0 then
 				t0 = 3
 				mem8[r_s0 + 47] = t0
 			else
 				t0 = 4
 				mem8[r_s0 + 47] = t0
 			end
-			goto .L368
-			.L366:
-			// @loc decode.hydro:1714
-			if r_s1 ~= 255 then
-				goto .L369
+			goto .L390
+			.L388:
+			// @loc decode.hydro:2423
+			if r_s2 ~= 255 then
+				goto .L391
 			end
-			if r_s4 ~= 2 then
-				goto .L369
+			t0 = mem64[stack + frame.l178]
+			if t0 ~= 2 then
+				goto .L391
 			end
-			// @loc decode.hydro:1715
-			t0 = mem64[stack + frame.l135]
+			// @loc decode.hydro:2424
+			t0 = mem64[stack + frame.l179]
 			if t0 == 3 then
-				a0 = mem64[stack + frame.l139]
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
@@ -10564,25 +13737,26 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1716
+			// @loc decode.hydro:2425
 			t0 = 4
 			mem8[r_s0 + 42] = t0
-			// @loc decode.hydro:1717
+			// @loc decode.hydro:2426
 			t0 = 35
 			mem8[r_s0 + 47] = t0
-			goto .L370
-			.L369:
-			// @loc decode.hydro:1718
-			if r_s1 ~= 255 then
-				goto .L371
+			goto .L392
+			.L391:
+			// @loc decode.hydro:2427
+			if r_s2 ~= 255 then
+				goto .L393
 			end
-			if r_s4 ~= 4 then
-				goto .L371
+			t0 = mem64[stack + frame.l178]
+			if t0 ~= 4 then
+				goto .L393
 			end
-			// @loc decode.hydro:1719
-			t0 = mem64[stack + frame.l135]
+			// @loc decode.hydro:2428
+			t0 = mem64[stack + frame.l179]
 			if t0 == 3 then
-				a0 = mem64[stack + frame.l139]
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[r_s0 + 24] = t0
@@ -10592,25 +13766,26 @@ decode_x64:
 				t0 = zext8(t0)
 				mem8[r_s0 + 43] = t0
 			end
-			// @loc decode.hydro:1720
+			// @loc decode.hydro:2429
 			t0 = 5
 			mem8[r_s0 + 42] = t0
-			// @loc decode.hydro:1721
+			// @loc decode.hydro:2430
 			t0 = 36
 			mem8[r_s0 + 47] = t0
-			goto .L372
-			.L371:
-			// @loc decode.hydro:1722
-			if r_s1 ~= 255 then
-				goto .L373
+			goto .L394
+			.L393:
+			// @loc decode.hydro:2431
+			if r_s2 ~= 255 then
+				goto .L395
 			end
-			if r_s4 ~= 6 then
-				goto .L373
+			t0 = mem64[stack + frame.l178]
+			if t0 ~= 6 then
+				goto .L395
 			end
-			// @loc decode.hydro:1723
-			t0 = mem64[stack + frame.l135]
+			// @loc decode.hydro:2432
+			t0 = mem64[stack + frame.l179]
 			if t0 == 3 then
-				a0 = mem64[stack + frame.l139]
+				a0 := r_s4
 				invoke _bit
 				t0 := r0
 				mem64[stack + frame.e0] = t0
@@ -10632,82 +13807,117 @@ decode_x64:
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
 			end
-			// @loc decode.hydro:1724
+			// @loc decode.hydro:2433
 			a0 = 4
 			invoke _bit
 			t0 := r0
 			mem64[r_s0 + 32] = t0
-			// @loc decode.hydro:1725
+			// @loc decode.hydro:2434
 			t0 = mem8[r_s0 + 43]
 			t1 = 6
 			t0 |= t1
 			mem8[r_s0 + 43] = t0
-			// @loc decode.hydro:1726
+			// @loc decode.hydro:2435
 			t0 = 31
 			mem8[r_s0 + 47] = t0
-			.L373:
-			.L372:
-			.L370:
-			.L368:
-			// @loc decode.hydro:1728
+			.L395:
+			.L394:
+			.L392:
+			.L390:
+			// @loc decode.hydro:2437
 			r0 = 1
-			goto .L80
-			.L363:
-			// @loc decode.hydro:1732
-			t0 := r_s2
-			t0 = zext8(t0)
+			goto .L100
+			.L385:
+			// @loc decode.hydro:2441
+			t0 := r_s1
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1733
+			// @loc decode.hydro:2442
 			r0 = 1
-			.L80:
+			.L100:
 		end
 		ret
 	end
 
-// @hydro-local decode_ir3 bytes const*u8 decode.hydro 1740 1 1 0 8 7
-// @hydro-local decode_ir3 avail u64 decode.hydro 1740 1 2 0 8 7
-// @hydro-local decode_ir3 va u64 decode.hydro 1740 0 0 8 8 3
-// @hydro-local decode_ir3 d *semir.DecInsn decode.hydro 1740 1 0 0 8 7
-// @hydro-local decode_ir3 lo u32 decode.hydro 1743 1 3 0 4 6
-// @hydro-local decode_ir3 hi u32 decode.hydro 1744 1 2 0 4 6
-// @hydro-local decode_ir3 cat u32 decode.hydro 1750 1 4 0 4 6
-// @hydro-local decode_ir3 gflg u8 decode.hydro 1755 1 1 0 1 6
-// @hydro-local decode_ir3 opc u32 decode.hydro 1763 1 1 0 4 6
-// @hydro-local decode_ir3 rel u64 decode.hydro 1767 0 0 16 8 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1788 0 0 24 2 2
-// @hydro-local decode_ir3 src_kind u32 decode.hydro 1789 1 1 0 4 6
-// @hydro-local decode_ir3 src0 i16 decode.hydro 1793 0 0 32 2 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1808 0 0 40 2 2
-// @hydro-local decode_ir3 ms1 u32 decode.hydro 1809 0 0 48 4 2
-// @hydro-local decode_ir3 ms2 u32 decode.hydro 1810 0 0 56 4 2
-// @hydro-local decode_ir3 opc u32 decode.hydro 1811 1 1 0 4 6
-// @hydro-local decode_ir3 s0 i16 decode.hydro 1817 0 0 64 2 2
-// @hydro-local decode_ir3 is_unary bool decode.hydro 1822 0 0 72 1 2
-// @hydro-local decode_ir3 s1 i16 decode.hydro 1824 0 0 80 2 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1843 0 0 88 2 2
-// @hydro-local decode_ir3 ms1 u32 decode.hydro 1844 1 1 0 4 6
-// @hydro-local decode_ir3 s2 i16 decode.hydro 1845 0 0 96 2 2
-// @hydro-local decode_ir3 ms3 u32 decode.hydro 1846 0 0 104 4 2
-// @hydro-local decode_ir3 opc u32 decode.hydro 1847 0 0 112 4 2
-// @hydro-local decode_ir3 s0 i16 decode.hydro 1853 0 0 120 2 2
-// @hydro-local decode_ir3 s3 i16 decode.hydro 1859 0 0 128 2 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1867 0 0 136 2 2
-// @hydro-local decode_ir3 src_m u32 decode.hydro 1868 1 1 0 4 6
-// @hydro-local decode_ir3 s0 i16 decode.hydro 1874 0 0 144 2 2
-// @hydro-local decode_ir3 opc u32 decode.hydro 1882 0 0 152 4 2
-// @hydro-local decode_ir3 wrmask u32 decode.hydro 1883 0 0 160 4 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1884 0 0 168 2 2
-// @hydro-local decode_ir3 src0 i16 decode.hydro 1885 0 0 176 2 2
-// @hydro-local decode_ir3 ch u32 decode.hydro 1894 1 1 0 4 6
-// @hydro-local decode_ir3 r_ch i16 decode.hydro 1897 0 0 184 2 2
-// @hydro-local decode_ir3 src2 i16 decode.hydro 1908 0 0 192 2 2
-// @hydro-local decode_ir3 opc u32 decode.hydro 1918 1 1 0 4 6
-// @hydro-local decode_ir3 base_g i16 decode.hydro 1921 0 0 200 2 2
-// @hydro-local decode_ir3 val_g i16 decode.hydro 1922 0 0 208 2 2
-// @hydro-local decode_ir3 dst i16 decode.hydro 1931 0 0 216 2 2
-// @hydro-local decode_ir3 addr_g i16 decode.hydro 1932 0 0 224 2 2
-// @hydro-local decode_ir3 val_g i16 decode.hydro 1950 0 0 232 2 2
-// @loc decode.hydro:1740
+// @hydro-local decode_x64 bytes const*u8 decode.hydro 2446 1 0 0 8 7
+// @hydro-local decode_x64 avail u64 decode.hydro 2446 1 1 0 8 7
+// @hydro-local decode_x64 va u64 decode.hydro 2446 1 2 0 8 7
+// @hydro-local decode_x64 d *semir.DecInsn decode.hydro 2446 1 3 0 8 7
+// @loc decode.hydro:2446
+align 4
+decode_x64:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, outargs 48, align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
+			r_s3 := a3
+			// @loc decode.hydro:2447
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
+			a3 = 64
+			t0 := r_s3
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke decode_x86
+			.L396:
+		end
+		ret
+	end
+
+// @hydro-local decode_ir3 bytes const*u8 decode.hydro 2454 1 1 0 8 7
+// @hydro-local decode_ir3 avail u64 decode.hydro 2454 1 2 0 8 7
+// @hydro-local decode_ir3 va u64 decode.hydro 2454 1 4 0 8 7
+// @hydro-local decode_ir3 d *semir.DecInsn decode.hydro 2454 1 0 0 8 7
+// @hydro-local decode_ir3 lo u32 decode.hydro 2457 1 3 0 4 6
+// @hydro-local decode_ir3 hi u32 decode.hydro 2458 1 2 0 4 6
+// @hydro-local decode_ir3 cat u32 decode.hydro 2464 0 0 8 4 2
+// @hydro-local decode_ir3 gflg u8 decode.hydro 2469 1 1 0 1 6
+// @hydro-local decode_ir3 opc u32 decode.hydro 2477 1 1 0 4 6
+// @hydro-local decode_ir3 rel u64 decode.hydro 2481 0 0 16 8 2
+// @hydro-local decode_ir3 dst i16 decode.hydro 2502 1 1 0 2 6
+// @hydro-local decode_ir3 src_kind u32 decode.hydro 2503 1 4 0 4 6
+// @hydro-local decode_ir3 src0 i16 decode.hydro 2507 1 1 0 2 6
+// @hydro-local decode_ir3 dst i16 decode.hydro 2522 1 4 0 2 6
+// @hydro-local decode_ir3 ms1 u32 decode.hydro 2523 0 0 24 4 2
+// @hydro-local decode_ir3 ms2 u32 decode.hydro 2524 0 0 32 4 2
+// @hydro-local decode_ir3 opc u32 decode.hydro 2525 1 1 0 4 6
+// @hydro-local decode_ir3 s0 i16 decode.hydro 2531 1 4 0 2 6
+// @hydro-local decode_ir3 is_unary bool decode.hydro 2536 1 4 0 1 6
+// @hydro-local decode_ir3 s1 i16 decode.hydro 2538 1 4 0 2 6
+// @hydro-local decode_ir3 dst i16 decode.hydro 2557 1 1 0 2 6
+// @hydro-local decode_ir3 ms1 u32 decode.hydro 2558 0 0 40 4 2
+// @hydro-local decode_ir3 s2 i16 decode.hydro 2559 1 4 0 2 6
+// @hydro-local decode_ir3 ms3 u32 decode.hydro 2560 0 0 48 4 2
+// @hydro-local decode_ir3 opc u32 decode.hydro 2561 0 0 56 4 2
+// @hydro-local decode_ir3 s0 i16 decode.hydro 2567 1 1 0 2 6
+// @hydro-local decode_ir3 s3 i16 decode.hydro 2573 1 1 0 2 6
+// @hydro-local decode_ir3 dst i16 decode.hydro 2581 1 1 0 2 6
+// @hydro-local decode_ir3 src_m u32 decode.hydro 2582 1 4 0 4 6
+// @hydro-local decode_ir3 s0 i16 decode.hydro 2588 1 1 0 2 6
+// @hydro-local decode_ir3 opc u32 decode.hydro 2596 0 0 64 4 2
+// @hydro-local decode_ir3 wrmask u32 decode.hydro 2597 0 0 72 4 2
+// @hydro-local decode_ir3 dst i16 decode.hydro 2598 0 0 80 2 2
+// @hydro-local decode_ir3 src0 i16 decode.hydro 2599 0 0 88 2 2
+// @hydro-local decode_ir3 ch u32 decode.hydro 2608 1 1 0 4 6
+// @hydro-local decode_ir3 r_ch i16 decode.hydro 2611 1 4 0 2 6
+// @hydro-local decode_ir3 src2 i16 decode.hydro 2622 1 1 0 2 6
+// @hydro-local decode_ir3 opc u32 decode.hydro 2632 1 1 0 4 6
+// @hydro-local decode_ir3 base_g i16 decode.hydro 2635 1 4 0 2 6
+// @hydro-local decode_ir3 val_g i16 decode.hydro 2636 0 0 96 2 2
+// @hydro-local decode_ir3 dst i16 decode.hydro 2645 1 4 0 2 6
+// @hydro-local decode_ir3 addr_g i16 decode.hydro 2646 1 2 0 2 6
+// @hydro-local decode_ir3 val_g i16 decode.hydro 2664 1 2 0 2 6
+// @loc decode.hydro:2454
 align 4
 decode_ir3:
 	do
@@ -10715,53 +13925,53 @@ decode_ir3:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l2: u64, l9: u64, l10: u64, l12: u64, l13: u64, l14: u64, l15: u64, l17: u64, l18: u64, l19: u64, l20: u64, l22: u64, l23: u64, l24: u64, l25: u64, l26: u64, l27: u64, l29: u64, l30: u64, l31: u64, l32: u64, l33: u64, l35: u64, l36: u64, l38: u64, l39: u64, l40: u64, l41: u64, l42: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l6: u64, l9: u64, l14: u64, l15: u64, l21: u64, l23: u64, l24: u64, l30: u64, l31: u64, l32: u64, l33: u64, l39: u64), align 16
 			r_s1 := a0
 			r_s2 := a1
-			mem64[stack + frame.l2] = a2
+			r_s4 := a2
 			r_s0 := a3
-			// @loc decode.hydro:1741
+			// @loc decode.hydro:2455
 			a0 := r_s0
-			a1 = mem64[stack + frame.l2]
+			a1 := r_s4
 			a2 = 3
 			invoke _zero_dec
-			// @loc decode.hydro:1742
+			// @loc decode.hydro:2456
 			if r_s2 <u 8 then
 				r0 = 0
-				goto .L374
+				goto .L397
 			end
-			// @loc decode.hydro:1743
+			// @loc decode.hydro:2457
 			a0 := r_s1
 			a1 = 0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s3 := t0
-			// @loc decode.hydro:1744
+			// @loc decode.hydro:2458
 			a0 := r_s1
 			a1 = 4
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc decode.hydro:1745
+			// @loc decode.hydro:2459
 			t0 = 8
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1746
+			// @loc decode.hydro:2460
 			t0 := r_s3
 			mem32[r_s0 + 56] = t0
-			// @loc decode.hydro:1747
+			// @loc decode.hydro:2461
 			t0 := r_s2
 			mem32[r_s0 + 60] = t0
-			// @loc decode.hydro:1748
+			// @loc decode.hydro:2462
 			t0 = 4
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:1750
+			// @loc decode.hydro:2464
 			t0 := r_s2
 			t0 >>= 29
 			t0:32 &= 7
-			r_s4 := t0
-			// @loc decode.hydro:1755
+			mem64[stack + frame.l6] = t0
+			// @loc decode.hydro:2469
 			r_s1 = 0
-			// @loc decode.hydro:1756
+			// @loc decode.hydro:2470
 			t0 := r_s2
 			t0 >>= 28
 			t0:32 &= 1
@@ -10771,22 +13981,23 @@ decode_ir3:
 				t0 = zext8(t0)
 				r_s1 := t0
 			end
-			// @loc decode.hydro:1757
-			if r_s4 >u 4 then
-				goto .L375
+			// @loc decode.hydro:2471
+			t0 = mem64[stack + frame.l6]
+			if t0 >u 4 then
+				goto .L398
 			end
 			t0 := r_s2
 			t0 >>= 12
 			t0:32 &= 1
 			if t0 == 0 then
-				goto .L375
+				goto .L398
 			end
 			t0 := r_s1
 			t1 = 2
 			t0 |= t1
 			r_s1 := t0
-			.L375:
-			// @loc decode.hydro:1758
+			.L398:
+			// @loc decode.hydro:2472
 			t0 := r_s2
 			t0 >>= 27
 			t0:32 &= 1
@@ -10796,34 +14007,35 @@ decode_ir3:
 				t0 |= t1
 				r_s1 := t0
 			end
-			// @loc decode.hydro:1759
+			// @loc decode.hydro:2473
 			t0 := r_s1
 			mem8[r_s0 + 46] = t0
-			// @loc decode.hydro:1761
-			if r_s4 == 0 then
-				// @loc decode.hydro:1763
+			// @loc decode.hydro:2475
+			t0 = mem64[stack + frame.l6]
+			if t0 == 0 then
+				// @loc decode.hydro:2477
 				t0 := r_s2
 				t0 >>= 23
 				t0:32 &= 15
 				r_s1 := t0
-				// @loc decode.hydro:1764
+				// @loc decode.hydro:2478
 				if r_s1 == 0 then
-					// @loc decode.hydro:1765
+					// @loc decode.hydro:2479
 					t0 = 0
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1766
+					// @loc decode.hydro:2480
 					if r_s1 == 1 then
-						goto .L377
+						goto .L400
 					end
 					if r_s1 == 2 then
-						goto .L377
+						goto .L400
 					end
 					if r_s1 ~= 3 then
-						goto .L376
+						goto .L399
 					end
-					.L377:
-					// @loc decode.hydro:1767
+					.L400:
+					// @loc decode.hydro:2481
 					t0 := r_s3
 					a0 := t0
 					a1 = 32
@@ -10831,61 +14043,61 @@ decode_ir3:
 					t0 := r0
 					t0 <<= 3
 					mem64[stack + frame.l9] = t0
-					// @loc decode.hydro:1768
-					t0 = mem64[stack + frame.l2]
+					// @loc decode.hydro:2482
+					t0 := r_s4
 					t1 = mem64[stack + frame.l9]
 					t0 += t1
 					mem64[r_s0 + 8] = t0
-					// @loc decode.hydro:1769
+					// @loc decode.hydro:2483
 					t0 = mem64[stack + frame.l9]
 					mem64[r_s0 + 16] = t0
-					// @loc decode.hydro:1770
+					// @loc decode.hydro:2484
 					if r_s1 == 1 then
 						t0 = 2
 						mem8[r_s0 + 42] = t0
 						t0 = 37
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:1771
+						// @loc decode.hydro:2485
 						if r_s1 == 2 then
 							t0 = 1
 							mem8[r_s0 + 42] = t0
 							t0 = 36
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:1772
+							// @loc decode.hydro:2486
 							t0 = 3
 							mem8[r_s0 + 42] = t0
 							t0 = 34
 							mem8[r_s0 + 47] = t0
 						end
 					end
-					goto .L378
-					.L376:
-					// @loc decode.hydro:1774
+					goto .L401
+					.L399:
+					// @loc decode.hydro:2488
 					if r_s1 == 4 then
-						// @loc decode.hydro:1775
+						// @loc decode.hydro:2489
 						t0 = 6
 						mem8[r_s0 + 42] = t0
-						// @loc decode.hydro:1776
+						// @loc decode.hydro:2490
 						t0 = 38
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:1777
+						// @loc decode.hydro:2491
 						if r_s1 == 5 then
-							// @loc decode.hydro:1778
+							// @loc decode.hydro:2492
 							t0 = 39
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:1779
+							// @loc decode.hydro:2493
 							if r_s1 == 6 then
-								// @loc decode.hydro:1780
+								// @loc decode.hydro:2494
 								t0 = 6
 								mem8[r_s0 + 42] = t0
-								// @loc decode.hydro:1781
+								// @loc decode.hydro:2495
 								t0 = 38
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1782
+								// @loc decode.hydro:2496
 								t0 = mem8[r_s0 + 46]
 								t1 = 16
 								t0 |= t1
@@ -10893,42 +14105,40 @@ decode_ir3:
 							end
 						end
 					end
-					.L378:
+					.L401:
 				end
-				// @loc decode.hydro:1784
+				// @loc decode.hydro:2498
 				r0 = 1
 			else
-				// @loc decode.hydro:1785
-				if r_s4 == 1 then
-					// @loc decode.hydro:1788
+				// @loc decode.hydro:2499
+				t0 = mem64[stack + frame.l6]
+				if t0 == 1 then
+					// @loc decode.hydro:2502
 					t0 := r_s2
 					t0:32 &= 255
 					t0 = sext16(t0)
-					mem64[stack + frame.l10] = t0
-					// @loc decode.hydro:1789
+					r_s1 := t0
+					// @loc decode.hydro:2503
 					t0 := r_s2
 					t0 >>= 21
 					t0:32 &= 3
-					r_s1 := t0
-					// @loc decode.hydro:1790
-					t0 = mem64[stack + frame.l10]
+					r_s4 := t0
+					// @loc decode.hydro:2504
+					t0 := r_s1
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:1791
-					t0 = mem64[stack + frame.l10]
-					if t0 <s 64 then
-						t0 = mem64[stack + frame.l10]
-						if t0 <s 0 then
-							goto .L381
+					// @loc decode.hydro:2505
+					if r_s1 <s 64 then
+						if r_s1 <s 0 then
+							goto .L404
 						end
-						t0 = mem64[stack + frame.l10]
-						if t0 <s 64 then
-							goto .L380
+						if r_s1 <s 64 then
+							goto .L403
 						end
-						.L381:
+						.L404:
 						t0 = 0
-						goto .L379
-						.L380:
-						t0 = mem64[stack + frame.l10]
+						goto .L402
+						.L403:
+						t0 := r_s1
 						t1 := t0
 						t0 = 1
 						if_arch x86
@@ -10937,37 +14147,35 @@ decode_ir3:
 						elseif_arch aarch64
 							lslv @t0, @t0, @t1
 						end
-						.L379:
+						.L402:
 						mem64[r_s0 + 32] = t0
 					end
-					// @loc decode.hydro:1792
-					if r_s1 == 0 then
-						// @loc decode.hydro:1793
+					// @loc decode.hydro:2506
+					if r_s4 == 0 then
+						// @loc decode.hydro:2507
 						t0 := r_s3
 						t0:32 &= 255
 						t0 = sext16(t0)
-						mem64[stack + frame.l12] = t0
-						// @loc decode.hydro:1794
+						r_s1 := t0
+						// @loc decode.hydro:2508
+						t0 := r_s1
 						mem16[r_s0 + 50] = t0
-						// @loc decode.hydro:1795
+						// @loc decode.hydro:2509
 						t0 = 2
 						mem8[r_s0 + 47] = t0
-						// @loc decode.hydro:1796
-						t0 = mem64[stack + frame.l12]
-						if t0 <s 64 then
-							t0 = mem64[stack + frame.l12]
-							if t0 <s 0 then
-								goto .L384
+						// @loc decode.hydro:2510
+						if r_s1 <s 64 then
+							if r_s1 <s 0 then
+								goto .L407
 							end
-							t0 = mem64[stack + frame.l12]
-							if t0 <s 64 then
-								goto .L383
+							if r_s1 <s 64 then
+								goto .L406
 							end
-							.L384:
+							.L407:
 							t0 = 0
-							goto .L382
-							.L383:
-							t0 = mem64[stack + frame.l12]
+							goto .L405
+							.L406:
+							t0 := r_s1
 							t1 := t0
 							t0 = 1
 							if_arch x86
@@ -10976,59 +14184,60 @@ decode_ir3:
 							elseif_arch aarch64
 								lslv @t0, @t0, @t1
 							end
-							.L382:
+							.L405:
 							mem64[r_s0 + 24] = t0
 						end
 					else
-						// @loc decode.hydro:1797
-						if r_s1 == 2 then
-							// @loc decode.hydro:1798
+						// @loc decode.hydro:2511
+						if r_s4 == 2 then
+							// @loc decode.hydro:2512
 							t0 := r_s3
 							mem64[r_s0 + 16] = t0
-							// @loc decode.hydro:1799
+							// @loc decode.hydro:2513
 							t0 = 1
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:1801
+							// @loc decode.hydro:2515
 							t0 := r_s3
 							t0:32 &= 2047
 							mem64[r_s0 + 16] = t0
-							// @loc decode.hydro:1802
+							// @loc decode.hydro:2516
 							t0 = 2
 							mem8[r_s0 + 47] = t0
 						end
 					end
-					// @loc decode.hydro:1804
+					// @loc decode.hydro:2518
 					r0 = 1
 				else
-					// @loc decode.hydro:1805
-					if r_s4 == 2 then
-						// @loc decode.hydro:1808
+					// @loc decode.hydro:2519
+					t0 = mem64[stack + frame.l6]
+					if t0 == 2 then
+						// @loc decode.hydro:2522
 						t0 := r_s2
 						t0:32 &= 255
 						t0 = sext16(t0)
-						mem64[stack + frame.l13] = t0
-						// @loc decode.hydro:1809
+						r_s4 := t0
+						// @loc decode.hydro:2523
 						t0 := r_s3
 						t0:32 &= 65535
 						mem64[stack + frame.l14] = t0
-						// @loc decode.hydro:1810
+						// @loc decode.hydro:2524
 						t0 := r_s3
 						t0 >>= 16
 						t0:32 &= 65535
 						mem64[stack + frame.l15] = t0
-						// @loc decode.hydro:1811
+						// @loc decode.hydro:2525
 						t0 := r_s2
 						t0 >>= 21
 						t0:32 &= 63
 						r_s1 := t0
-						// @loc decode.hydro:1812
-						t0 = mem64[stack + frame.l13]
+						// @loc decode.hydro:2526
+						t0 := r_s4
 						mem16[r_s0 + 48] = t0
-						// @loc decode.hydro:1813
+						// @loc decode.hydro:2527
 						t0 := r_s1
 						mem64[r_s0 + 16] = t0
-						// @loc decode.hydro:1814
+						// @loc decode.hydro:2528
 						t0 := r_s2
 						t0 >>= 10
 						t0:32 &= 1
@@ -11038,22 +14247,19 @@ decode_ir3:
 							t0 |= t1
 							mem8[r_s0 + 46] = t0
 						end
-						// @loc decode.hydro:1815
-						t0 = mem64[stack + frame.l13]
-						if t0 <s 64 then
-							t0 = mem64[stack + frame.l13]
-							if t0 <s 0 then
-								goto .L387
+						// @loc decode.hydro:2529
+						if r_s4 <s 64 then
+							if r_s4 <s 0 then
+								goto .L410
 							end
-							t0 = mem64[stack + frame.l13]
-							if t0 <s 64 then
-								goto .L386
+							if r_s4 <s 64 then
+								goto .L409
 							end
-							.L387:
+							.L410:
 							t0 = 0
-							goto .L385
-							.L386:
-							t0 = mem64[stack + frame.l13]
+							goto .L408
+							.L409:
+							t0 := r_s4
 							t1 := t0
 							t0 = 1
 							if_arch x86
@@ -11062,39 +14268,37 @@ decode_ir3:
 							elseif_arch aarch64
 								lslv @t0, @t0, @t1
 							end
-							.L385:
+							.L408:
 							mem64[r_s0 + 32] = t0
 						end
-						// @loc decode.hydro:1816
+						// @loc decode.hydro:2530
 						t0 = mem64[stack + frame.l14]
 						t0 >>= 12
 						t0:32 &= 3
 						if t0 == 0 then
-							// @loc decode.hydro:1817
+							// @loc decode.hydro:2531
 							t0 = mem64[stack + frame.l14]
 							t0:32 &= 255
 							t0 = sext16(t0)
-							mem64[stack + frame.l17] = t0
-							// @loc decode.hydro:1818
+							r_s4 := t0
+							// @loc decode.hydro:2532
+							t0 := r_s4
 							mem16[r_s0 + 50] = t0
-							// @loc decode.hydro:1819
-							t0 = mem64[stack + frame.l17]
-							if t0 <s 64 then
+							// @loc decode.hydro:2533
+							if r_s4 <s 64 then
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l17]
-								if t0 <s 0 then
-									goto .L390
+								if r_s4 <s 0 then
+									goto .L413
 								end
-								t0 = mem64[stack + frame.l17]
-								if t0 <s 64 then
-									goto .L389
+								if r_s4 <s 64 then
+									goto .L412
 								end
-								.L390:
+								.L413:
 								t0 = 0
-								goto .L388
-								.L389:
-								t0 = mem64[stack + frame.l17]
+								goto .L411
+								.L412:
+								t0 := r_s4
 								t1 := t0
 								t0 = 1
 								if_arch x86
@@ -11103,14 +14307,14 @@ decode_ir3:
 								elseif_arch aarch64
 									lslv @t0, @t0, @t1
 								end
-								.L388:
+								.L411:
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
 							end
 						end
-						// @loc decode.hydro:1822
+						// @loc decode.hydro:2536
 						t0 := r_s1
 						t1 = 6
 						if_arch aarch64
@@ -11122,7 +14326,7 @@ decode_ir3:
 							movzx @t0:32, r10b
 						end
 						if t0 ~= 0 then
-							goto .L398
+							goto .L421
 						end
 						t0 := r_s1
 						t1 = 9
@@ -11135,7 +14339,7 @@ decode_ir3:
 							movzx @t0:32, r10b
 						end
 						if t0 == 0 then
-							goto .L399
+							goto .L422
 						end
 						t0 := r_s1
 						t1 = 13
@@ -11147,10 +14351,10 @@ decode_ir3:
 							setbe r10b
 							movzx @t0:32, r10b
 						end
-						.L399:
-						.L398:
+						.L422:
+						.L421:
 						if t0 ~= 0 then
-							goto .L397
+							goto .L420
 						end
 						t0 := r_s1
 						t1 = 30
@@ -11162,9 +14366,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L397:
+						.L420:
 						if t0 ~= 0 then
-							goto .L396
+							goto .L419
 						end
 						t0 := r_s1
 						t1 = 33
@@ -11176,9 +14380,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L396:
+						.L419:
 						if t0 ~= 0 then
-							goto .L395
+							goto .L418
 						end
 						t0 := r_s1
 						t1 = 34
@@ -11190,9 +14394,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L395:
+						.L418:
 						if t0 ~= 0 then
-							goto .L394
+							goto .L417
 						end
 						t0 := r_s1
 						t1 = 35
@@ -11204,9 +14408,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L394:
+						.L417:
 						if t0 ~= 0 then
-							goto .L393
+							goto .L416
 						end
 						t0 := r_s1
 						t1 = 37
@@ -11218,9 +14422,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L393:
+						.L416:
 						if t0 ~= 0 then
-							goto .L392
+							goto .L415
 						end
 						t0 := r_s1
 						t1 = 43
@@ -11232,9 +14436,9 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L392:
+						.L415:
 						if t0 ~= 0 then
-							goto .L391
+							goto .L414
 						end
 						t0 := r_s1
 						t1 = 53
@@ -11246,43 +14450,41 @@ decode_ir3:
 							sete r10b
 							movzx @t0:32, r10b
 						end
-						.L391:
-						mem64[stack + frame.l18] = t0
-						// @loc decode.hydro:1823
-						if t0 ~= 0 then
-							goto .L400
+						.L414:
+						r_s4 := t0
+						// @loc decode.hydro:2537
+						if r_s4 ~= 0 then
+							goto .L423
 						end
 						t0 = mem64[stack + frame.l15]
 						t0 >>= 12
 						t0:32 &= 3
 						if t0 ~= 0 then
-							goto .L400
+							goto .L423
 						end
-						// @loc decode.hydro:1824
+						// @loc decode.hydro:2538
 						t0 = mem64[stack + frame.l15]
 						t0:32 &= 255
 						t0 = sext16(t0)
-						mem64[stack + frame.l19] = t0
-						// @loc decode.hydro:1825
+						r_s4 := t0
+						// @loc decode.hydro:2539
+						t0 := r_s4
 						mem16[r_s0 + 52] = t0
-						// @loc decode.hydro:1826
-						t0 = mem64[stack + frame.l19]
-						if t0 <s 64 then
+						// @loc decode.hydro:2540
+						if r_s4 <s 64 then
 							t0 = mem64[r_s0 + 24]
 							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l19]
-							if t0 <s 0 then
-								goto .L403
+							if r_s4 <s 0 then
+								goto .L426
 							end
-							t0 = mem64[stack + frame.l19]
-							if t0 <s 64 then
-								goto .L402
+							if r_s4 <s 64 then
+								goto .L425
 							end
-							.L403:
+							.L426:
 							t0 = 0
-							goto .L401
-							.L402:
-							t0 = mem64[stack + frame.l19]
+							goto .L424
+							.L425:
+							t0 := r_s4
 							t1 := t0
 							t0 = 1
 							if_arch x86
@@ -11291,76 +14493,76 @@ decode_ir3:
 							elseif_arch aarch64
 								lslv @t0, @t0, @t1
 							end
-							.L401:
+							.L424:
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							t0 |= t1
 							mem64[r_s0 + 24] = t0
 						end
-						.L400:
-						// @loc decode.hydro:1828
+						.L423:
+						// @loc decode.hydro:2542
 						if r_s1 == 0 then
-							goto .L405
+							goto .L428
 						end
 						if r_s1 ~= 16 then
-							goto .L404
+							goto .L427
 						end
-						.L405:
+						.L428:
 						t0 = 3
 						mem8[r_s0 + 47] = t0
-						goto .L406
-						.L404:
-						// @loc decode.hydro:1829
+						goto .L429
+						.L427:
+						// @loc decode.hydro:2543
 						if r_s1 == 18 then
 							t0 = 4
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:1830
+							// @loc decode.hydro:2544
 							if r_s1 == 3 then
-								goto .L408
+								goto .L431
 							end
 							if r_s1 == 48 then
-								goto .L408
+								goto .L431
 							end
 							if r_s1 ~= 50 then
-								goto .L407
+								goto .L430
 							end
-							.L408:
+							.L431:
 							t0 = 5
 							mem8[r_s0 + 47] = t0
-							goto .L409
-							.L407:
-							// @loc decode.hydro:1831
+							goto .L432
+							.L430:
+							// @loc decode.hydro:2545
 							if r_s1 == 28 then
 								t0 = 11
 								mem8[r_s0 + 47] = t0
 							else
-								// @loc decode.hydro:1832
+								// @loc decode.hydro:2546
 								if r_s1 == 29 then
 									t0 = 12
 									mem8[r_s0 + 47] = t0
 								else
-									// @loc decode.hydro:1833
+									// @loc decode.hydro:2547
 									if r_s1 == 31 then
 										t0 = 13
 										mem8[r_s0 + 47] = t0
 									else
-										// @loc decode.hydro:1834
+										// @loc decode.hydro:2548
 										if r_s1 == 54 then
 											t0 = 15
 											mem8[r_s0 + 47] = t0
 										else
-											// @loc decode.hydro:1835
+											// @loc decode.hydro:2549
 											if r_s1 == 55 then
 												t0 = 16
 												mem8[r_s0 + 47] = t0
 											else
-												// @loc decode.hydro:1836
+												// @loc decode.hydro:2550
 												if r_s1 == 56 then
 													t0 = 17
 													mem8[r_s0 + 47] = t0
 												else
-													// @loc decode.hydro:1837
+													// @loc decode.hydro:2551
 													t0 = 3
 													mem8[r_s0 + 47] = t0
 												end
@@ -11369,46 +14571,47 @@ decode_ir3:
 									end
 								end
 							end
-							.L409:
+							.L432:
 						end
-						.L406:
-						// @loc decode.hydro:1839
+						.L429:
+						// @loc decode.hydro:2553
 						r0 = 1
 					else
-						// @loc decode.hydro:1840
-						if r_s4 == 3 then
-							// @loc decode.hydro:1843
+						// @loc decode.hydro:2554
+						t0 = mem64[stack + frame.l6]
+						if t0 == 3 then
+							// @loc decode.hydro:2557
 							t0 := r_s2
 							t0:32 &= 255
 							t0 = sext16(t0)
-							mem64[stack + frame.l20] = t0
-							// @loc decode.hydro:1844
+							r_s1 := t0
+							// @loc decode.hydro:2558
 							t0 := r_s3
 							t0:32 &= 65535
-							r_s1 := t0
-							// @loc decode.hydro:1845
+							mem64[stack + frame.l21] = t0
+							// @loc decode.hydro:2559
 							t0 := r_s2
 							t0 >>= 15
 							t0:32 &= 255
 							t0 = sext16(t0)
-							mem64[stack + frame.l22] = t0
-							// @loc decode.hydro:1846
+							r_s4 := t0
+							// @loc decode.hydro:2560
 							t0 := r_s3
 							t0 >>= 16
 							t0:32 &= 65535
 							mem64[stack + frame.l23] = t0
-							// @loc decode.hydro:1847
+							// @loc decode.hydro:2561
 							t0 := r_s2
 							t0 >>= 23
 							t0:32 &= 15
 							mem64[stack + frame.l24] = t0
-							// @loc decode.hydro:1848
-							t0 = mem64[stack + frame.l20]
+							// @loc decode.hydro:2562
+							t0 := r_s1
 							mem16[r_s0 + 48] = t0
-							// @loc decode.hydro:1849
-							t0 = mem64[stack + frame.l22]
+							// @loc decode.hydro:2563
+							t0 := r_s4
 							mem16[r_s0 + 52] = t0
-							// @loc decode.hydro:1850
+							// @loc decode.hydro:2564
 							t0 = mem64[stack + frame.l24]
 							if t0 == 8 then
 								t0 = 29
@@ -11417,22 +14620,19 @@ decode_ir3:
 								t0 = 5
 								mem8[r_s0 + 47] = t0
 							end
-							// @loc decode.hydro:1851
-							t0 = mem64[stack + frame.l20]
-							if t0 <s 64 then
-								t0 = mem64[stack + frame.l20]
-								if t0 <s 0 then
-									goto .L412
+							// @loc decode.hydro:2565
+							if r_s1 <s 64 then
+								if r_s1 <s 0 then
+									goto .L435
 								end
-								t0 = mem64[stack + frame.l20]
-								if t0 <s 64 then
-									goto .L411
+								if r_s1 <s 64 then
+									goto .L434
 								end
-								.L412:
+								.L435:
 								t0 = 0
-								goto .L410
-								.L411:
-								t0 = mem64[stack + frame.l20]
+								goto .L433
+								.L434:
+								t0 := r_s1
 								t1 := t0
 								t0 = 1
 								if_arch x86
@@ -11441,39 +14641,37 @@ decode_ir3:
 								elseif_arch aarch64
 									lslv @t0, @t0, @t1
 								end
-								.L410:
+								.L433:
 								mem64[r_s0 + 32] = t0
 							end
-							// @loc decode.hydro:1852
-							t0 := r_s1
+							// @loc decode.hydro:2566
+							t0 = mem64[stack + frame.l21]
 							t0 >>= 12
 							t0:32 &= 3
 							if t0 == 0 then
-								// @loc decode.hydro:1853
-								t0 := r_s1
+								// @loc decode.hydro:2567
+								t0 = mem64[stack + frame.l21]
 								t0:32 &= 255
 								t0 = sext16(t0)
-								mem64[stack + frame.l25] = t0
-								// @loc decode.hydro:1854
+								r_s1 := t0
+								// @loc decode.hydro:2568
+								t0 := r_s1
 								mem16[r_s0 + 50] = t0
-								// @loc decode.hydro:1855
-								t0 = mem64[stack + frame.l25]
-								if t0 <s 64 then
+								// @loc decode.hydro:2569
+								if r_s1 <s 64 then
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									t0 = mem64[stack + frame.l25]
-									if t0 <s 0 then
-										goto .L415
+									if r_s1 <s 0 then
+										goto .L438
 									end
-									t0 = mem64[stack + frame.l25]
-									if t0 <s 64 then
-										goto .L414
+									if r_s1 <s 64 then
+										goto .L437
 									end
-									.L415:
+									.L438:
 									t0 = 0
-									goto .L413
-									.L414:
-									t0 = mem64[stack + frame.l25]
+									goto .L436
+									.L437:
+									t0 := r_s1
 									t1 := t0
 									t0 = 1
 									if_arch x86
@@ -11482,31 +14680,28 @@ decode_ir3:
 									elseif_arch aarch64
 										lslv @t0, @t0, @t1
 									end
-									.L413:
+									.L436:
 									t1 := t0
 									t0 = mem64[stack + frame.e0]
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
 								end
 							end
-							// @loc decode.hydro:1857
-							t0 = mem64[stack + frame.l22]
-							if t0 <s 64 then
+							// @loc decode.hydro:2571
+							if r_s4 <s 64 then
 								t0 = mem64[r_s0 + 24]
 								mem64[stack + frame.e0] = t0
-								t0 = mem64[stack + frame.l22]
-								if t0 <s 0 then
-									goto .L418
+								if r_s4 <s 0 then
+									goto .L441
 								end
-								t0 = mem64[stack + frame.l22]
-								if t0 <s 64 then
-									goto .L417
+								if r_s4 <s 64 then
+									goto .L440
 								end
-								.L418:
+								.L441:
 								t0 = 0
-								goto .L416
-								.L417:
-								t0 = mem64[stack + frame.l22]
+								goto .L439
+								.L440:
+								t0 := r_s4
 								t1 := t0
 								t0 = 1
 								if_arch x86
@@ -11515,30 +14710,30 @@ decode_ir3:
 								elseif_arch aarch64
 									lslv @t0, @t0, @t1
 								end
-								.L416:
+								.L439:
 								t1 := t0
 								t0 = mem64[stack + frame.e0]
 								t0 |= t1
 								mem64[r_s0 + 24] = t0
 							end
-							// @loc decode.hydro:1858
+							// @loc decode.hydro:2572
 							t0 = mem64[stack + frame.l23]
 							t0 >>= 12
 							t0:32 &= 3
 							if t0 == 0 then
-								// @loc decode.hydro:1859
+								// @loc decode.hydro:2573
 								t0 = mem64[stack + frame.l23]
 								t0:32 &= 255
 								t0 = sext16(t0)
-								mem64[stack + frame.l26] = t0
-								// @loc decode.hydro:1860
+								r_s1 := t0
+								// @loc decode.hydro:2574
+								t0 := r_s1
 								mem16[r_s0 + 54] = t0
-								// @loc decode.hydro:1861
-								t0 = mem64[stack + frame.l26]
-								if t0 <s 64 then
+								// @loc decode.hydro:2575
+								if r_s1 <s 64 then
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
-									a0 = mem64[stack + frame.l26]
+									a0 := r_s1
 									invoke _bit
 									t0 := r0
 									t1 := t0
@@ -11547,107 +14742,108 @@ decode_ir3:
 									mem64[r_s0 + 24] = t0
 								end
 							end
-							// @loc decode.hydro:1863
+							// @loc decode.hydro:2577
 							r0 = 1
 						else
-							// @loc decode.hydro:1864
-							if r_s4 == 4 then
-								// @loc decode.hydro:1867
+							// @loc decode.hydro:2578
+							t0 = mem64[stack + frame.l6]
+							if t0 == 4 then
+								// @loc decode.hydro:2581
 								t0 := r_s2
 								t0:32 &= 255
 								t0 = sext16(t0)
-								mem64[stack + frame.l27] = t0
-								// @loc decode.hydro:1868
+								r_s1 := t0
+								// @loc decode.hydro:2582
 								t0 := r_s3
 								t0:32 &= 65535
-								r_s1 := t0
-								// @loc decode.hydro:1869
-								t0 = mem64[stack + frame.l27]
+								r_s4 := t0
+								// @loc decode.hydro:2583
+								t0 := r_s1
 								mem16[r_s0 + 48] = t0
-								// @loc decode.hydro:1870
+								// @loc decode.hydro:2584
 								t0 = 6
 								mem8[r_s0 + 47] = t0
-								// @loc decode.hydro:1871
+								// @loc decode.hydro:2585
 								t0 = mem8[r_s0 + 46]
 								t1 = 64
 								t0 |= t1
 								mem8[r_s0 + 46] = t0
-								// @loc decode.hydro:1872
-								t0 = mem64[stack + frame.l27]
-								if t0 <s 64 then
-									a0 = mem64[stack + frame.l27]
+								// @loc decode.hydro:2586
+								if r_s1 <s 64 then
+									a0 := r_s1
 									invoke _bit
 									t0 := r0
 									mem64[r_s0 + 32] = t0
 								end
-								// @loc decode.hydro:1873
-								t0 := r_s1
+								// @loc decode.hydro:2587
+								t0 := r_s4
 								t0 >>= 12
 								t0:32 &= 3
 								if t0 == 0 then
-									// @loc decode.hydro:1874
-									t0 := r_s1
+									// @loc decode.hydro:2588
+									t0 := r_s4
 									t0:32 &= 255
 									t0 = sext16(t0)
-									mem64[stack + frame.l29] = t0
-									// @loc decode.hydro:1875
+									r_s1 := t0
+									// @loc decode.hydro:2589
+									t0 := r_s1
 									mem16[r_s0 + 50] = t0
-									// @loc decode.hydro:1876
-									t0 = mem64[stack + frame.l29]
-									if t0 <s 64 then
-										a0 = mem64[stack + frame.l29]
+									// @loc decode.hydro:2590
+									if r_s1 <s 64 then
+										a0 := r_s1
 										invoke _bit
 										t0 := r0
 										mem64[r_s0 + 24] = t0
 									end
 								end
-								// @loc decode.hydro:1878
+								// @loc decode.hydro:2592
 								r0 = 1
 							else
-								// @loc decode.hydro:1879
-								if r_s4 == 5 then
-									// @loc decode.hydro:1882
+								// @loc decode.hydro:2593
+								t0 = mem64[stack + frame.l6]
+								if t0 == 5 then
+									// @loc decode.hydro:2596
 									t0 := r_s2
 									t0 >>= 22
 									t0:32 &= 31
 									mem64[stack + frame.l30] = t0
-									// @loc decode.hydro:1883
+									// @loc decode.hydro:2597
 									t0 := r_s2
 									t0 >>= 8
 									t0:32 &= 15
 									mem64[stack + frame.l31] = t0
-									// @loc decode.hydro:1884
+									// @loc decode.hydro:2598
 									t0 := r_s2
 									t0:32 &= 255
 									t0 = sext16(t0)
 									mem64[stack + frame.l32] = t0
-									// @loc decode.hydro:1885
+									// @loc decode.hydro:2599
 									t0 := r_s3
 									t0 >>= 1
 									t0:32 &= 255
 									t0 = sext16(t0)
 									mem64[stack + frame.l33] = t0
-									// @loc decode.hydro:1886
+									// @loc decode.hydro:2600
 									t0 = mem64[stack + frame.l32]
 									mem16[r_s0 + 48] = t0
-									// @loc decode.hydro:1887
+									// @loc decode.hydro:2601
 									t0 = mem64[stack + frame.l33]
 									mem16[r_s0 + 50] = t0
-									// @loc decode.hydro:1888
+									// @loc decode.hydro:2602
 									t0 = 45
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:1889
+									// @loc decode.hydro:2603
 									t0 = 1
 									mem8[r_s0 + 43] = t0
-									// @loc decode.hydro:1890
+									// @loc decode.hydro:2604
 									t0 = mem8[r_s0 + 46]
 									t1 = 128
 									t0 |= t1
 									mem8[r_s0 + 46] = t0
-									// @loc decode.hydro:1891
+									// @loc decode.hydro:2605
 									t0 = mem64[stack + frame.l31]
 									if t0 == 0 then
-										// @loc decode.hydro:1892
+										// @loc decode.hydro:2606
 										t0 = mem64[stack + frame.l32]
 										if t0 <s 64 then
 											a0 = mem64[stack + frame.l32]
@@ -11656,14 +14852,14 @@ decode_ir3:
 											mem64[r_s0 + 32] = t0
 										end
 									else
-										// @loc decode.hydro:1894
+										// @loc decode.hydro:2608
 										r_s1 = 0
-										// @loc decode.hydro:1895
-										.L419:
+										// @loc decode.hydro:2609
+										.L442:
 										if r_s1 >=u 4 then
-											goto .L420
+											goto .L443
 										end
-										// @loc decode.hydro:1896
+										// @loc decode.hydro:2610
 										t0 = mem64[stack + frame.l31]
 										t1 := r_s1
 										if_arch x86
@@ -11674,19 +14870,19 @@ decode_ir3:
 										end
 										t0:32 &= 1
 										if t0 ~= 0 then
-											// @loc decode.hydro:1897
+											// @loc decode.hydro:2611
 											t0 := r_s1
 											t0 = sext16(t0)
 											t1 := t0
 											t0 = mem64[stack + frame.l32]
 											t0 += t1
 											t0 = sext16(t0)
-											mem64[stack + frame.l35] = t0
-											// @loc decode.hydro:1898
-											if t0 <s 64 then
+											r_s4 := t0
+											// @loc decode.hydro:2612
+											if r_s4 <s 64 then
 												t0 = mem64[r_s0 + 32]
 												mem64[stack + frame.e0] = t0
-												a0 = mem64[stack + frame.l35]
+												a0 := r_s4
 												invoke _bit
 												t0 := r0
 												t1 := t0
@@ -11695,14 +14891,14 @@ decode_ir3:
 												mem64[r_s0 + 32] = t0
 											end
 										end
-										// @loc decode.hydro:1900
+										// @loc decode.hydro:2614
 										t0 := r_s1
 										t0:32 += 1
 										r_s1 := t0
-										goto .L419
-										.L420:
+										goto .L442
+										.L443:
 									end
-									// @loc decode.hydro:1903
+									// @loc decode.hydro:2617
 									t0 = mem64[stack + frame.l33]
 									if t0 <s 64 then
 										t0 = mem64[r_s0 + 24]
@@ -11715,23 +14911,23 @@ decode_ir3:
 										t0 |= t1
 										mem64[r_s0 + 24] = t0
 									end
-									// @loc decode.hydro:1904
+									// @loc decode.hydro:2618
 									t0 = mem64[stack + frame.l30]
 									if t0 == 3 then
-										goto .L422
+										goto .L445
 									end
 									t0 = mem64[stack + frame.l30]
 									if t0 ~= 5 then
-										goto .L421
+										goto .L444
 									end
-									.L422:
+									.L445:
 									t0 = mem64[stack + frame.l33]
 									t0 += 1
 									t0 = sext16(t0)
 									if t0 >=s 64 then
-										goto .L421
+										goto .L444
 									end
-									// @loc decode.hydro:1905
+									// @loc decode.hydro:2619
 									t0 = mem64[r_s0 + 24]
 									mem64[stack + frame.e0] = t0
 									t0 = mem64[stack + frame.l33]
@@ -11744,24 +14940,24 @@ decode_ir3:
 									t0 = mem64[stack + frame.e0]
 									t0 |= t1
 									mem64[r_s0 + 24] = t0
-									.L421:
-									// @loc decode.hydro:1907
+									.L444:
+									// @loc decode.hydro:2621
 									t0 = mem64[stack + frame.l30]
 									if t0 == 5 then
-										// @loc decode.hydro:1908
+										// @loc decode.hydro:2622
 										t0 := r_s3
 										t0 >>= 9
 										t0:32 &= 255
 										t0 = sext16(t0)
-										mem64[stack + frame.l36] = t0
-										// @loc decode.hydro:1909
+										r_s1 := t0
+										// @loc decode.hydro:2623
+										t0 := r_s1
 										mem16[r_s0 + 52] = t0
-										// @loc decode.hydro:1910
-										t0 = mem64[stack + frame.l36]
-										if t0 <s 64 then
+										// @loc decode.hydro:2624
+										if r_s1 <s 64 then
 											t0 = mem64[r_s0 + 24]
 											mem64[stack + frame.e0] = t0
-											a0 = mem64[stack + frame.l36]
+											a0 := r_s1
 											invoke _bit
 											t0 := r0
 											t1 := t0
@@ -11770,63 +14966,63 @@ decode_ir3:
 											mem64[r_s0 + 24] = t0
 										end
 									end
-									// @loc decode.hydro:1912
+									// @loc decode.hydro:2626
 									r0 = 1
 								else
-									// @loc decode.hydro:1913
-									if r_s4 == 6 then
-										// @loc decode.hydro:1918
+									// @loc decode.hydro:2627
+									t0 = mem64[stack + frame.l6]
+									if t0 == 6 then
+										// @loc decode.hydro:2632
 										t0 := r_s2
 										t0 >>= 22
 										t0:32 &= 31
 										r_s1 := t0
-										// @loc decode.hydro:1919
+										// @loc decode.hydro:2633
 										t0 := r_s1
 										mem64[r_s0 + 16] = t0
-										// @loc decode.hydro:1920
+										// @loc decode.hydro:2634
 										if r_s1 == 3 then
-											goto .L424
+											goto .L447
 										end
 										if r_s1 == 4 then
-											goto .L424
+											goto .L447
 										end
 										if r_s1 == 5 then
-											goto .L424
+											goto .L447
 										end
 										if r_s1 ~= 8 then
-											goto .L423
+											goto .L446
 										end
-										.L424:
-										// @loc decode.hydro:1921
+										.L447:
+										// @loc decode.hydro:2635
 										t0 := r_s2
 										t0 >>= 9
 										t0:32 &= 255
 										t0 = sext16(t0)
-										mem64[stack + frame.l38] = t0
-										// @loc decode.hydro:1922
+										r_s4 := t0
+										// @loc decode.hydro:2636
 										t0 := r_s3
 										t0 >>= 1
 										t0:32 &= 255
 										t0 = sext16(t0)
 										mem64[stack + frame.l39] = t0
-										// @loc decode.hydro:1923
-										t0 = mem64[stack + frame.l38]
+										// @loc decode.hydro:2637
+										t0 := r_s4
 										mem16[r_s0 + 50] = t0
-										// @loc decode.hydro:1924
+										// @loc decode.hydro:2638
 										t0 = mem64[stack + frame.l39]
 										mem16[r_s0 + 52] = t0
-										// @loc decode.hydro:1925
+										// @loc decode.hydro:2639
 										t0 = 2
 										mem8[r_s0 + 43] = t0
-										// @loc decode.hydro:1926
+										// @loc decode.hydro:2640
 										t0 = 31
 										mem8[r_s0 + 47] = t0
-										// @loc decode.hydro:1927
-										t0 = mem64[stack + frame.l38]
-										if t0 <s 64 then
+										// @loc decode.hydro:2641
+										if r_s4 <s 64 then
 											t0 = mem64[r_s0 + 24]
 											mem64[stack + frame.e0] = t0
-											a0 = mem64[stack + frame.l38]
+											a0 := r_s4
 											invoke _bit
 											t0 := r0
 											t1 := t0
@@ -11834,19 +15030,19 @@ decode_ir3:
 											t0 |= t1
 											mem64[r_s0 + 24] = t0
 										end
-										// @loc decode.hydro:1928
+										// @loc decode.hydro:2642
 										if r_s1 ~= 3 then
-											goto .L425
+											goto .L448
 										end
-										t0 = mem64[stack + frame.l38]
+										t0 := r_s4
 										t0 += 1
 										t0 = sext16(t0)
 										if t0 >=s 64 then
-											goto .L425
+											goto .L448
 										end
 										t0 = mem64[r_s0 + 24]
 										mem64[stack + frame.e0] = t0
-										t0 = mem64[stack + frame.l38]
+										t0 := r_s4
 										t0 += 1
 										t0 = sext16(t0)
 										a0 := t0
@@ -11856,8 +15052,8 @@ decode_ir3:
 										t0 = mem64[stack + frame.e0]
 										t0 |= t1
 										mem64[r_s0 + 24] = t0
-										.L425:
-										// @loc decode.hydro:1929
+										.L448:
+										// @loc decode.hydro:2643
 										t0 = mem64[stack + frame.l39]
 										if t0 <s 64 then
 											t0 = mem64[r_s0 + 24]
@@ -11870,66 +15066,64 @@ decode_ir3:
 											t0 |= t1
 											mem64[r_s0 + 24] = t0
 										end
-										goto .L426
-										.L423:
-										// @loc decode.hydro:1931
+										goto .L449
+										.L446:
+										// @loc decode.hydro:2645
 										t0 := r_s2
 										t0:32 &= 255
 										t0 = sext16(t0)
-										mem64[stack + frame.l40] = t0
-										// @loc decode.hydro:1932
+										r_s4 := t0
+										// @loc decode.hydro:2646
 										t0 := r_s3
 										t0 >>= 14
 										t0:32 &= 255
 										t0 = sext16(t0)
-										mem64[stack + frame.l41] = t0
-										// @loc decode.hydro:1933
-										t0 = mem64[stack + frame.l40]
+										r_s2 := t0
+										// @loc decode.hydro:2647
+										t0 := r_s4
 										mem16[r_s0 + 48] = t0
-										// @loc decode.hydro:1934
-										t0 = mem64[stack + frame.l41]
+										// @loc decode.hydro:2648
+										t0 := r_s2
 										mem16[r_s0 + 50] = t0
-										// @loc decode.hydro:1935
+										// @loc decode.hydro:2649
 										t0 = 1
 										mem8[r_s0 + 43] = t0
-										// @loc decode.hydro:1936
+										// @loc decode.hydro:2650
 										t0 = 30
 										mem8[r_s0 + 47] = t0
-										// @loc decode.hydro:1937
+										// @loc decode.hydro:2651
 										if r_s1 == 1 then
-											goto .L428
+											goto .L451
 										end
 										if r_s1 ~= 7 then
-											goto .L427
+											goto .L450
 										end
-										.L428:
-										// @loc decode.hydro:1939
+										.L451:
+										// @loc decode.hydro:2653
 										t0 = mem8[r_s0 + 46]
 										t1 = 64
 										t0 |= t1
 										mem8[r_s0 + 46] = t0
-										goto .L429
-										.L427:
-										// @loc decode.hydro:1942
+										goto .L452
+										.L450:
+										// @loc decode.hydro:2656
 										t0 = mem8[r_s0 + 46]
 										t1 = 128
 										t0 |= t1
 										mem8[r_s0 + 46] = t0
-										.L429:
-										// @loc decode.hydro:1944
-										t0 = mem64[stack + frame.l40]
-										if t0 <s 64 then
-											a0 = mem64[stack + frame.l40]
+										.L452:
+										// @loc decode.hydro:2658
+										if r_s4 <s 64 then
+											a0 := r_s4
 											invoke _bit
 											t0 := r0
 											mem64[r_s0 + 32] = t0
 										end
-										// @loc decode.hydro:1945
-										t0 = mem64[stack + frame.l41]
-										if t0 <s 64 then
+										// @loc decode.hydro:2659
+										if r_s2 <s 64 then
 											t0 = mem64[r_s0 + 24]
 											mem64[stack + frame.e0] = t0
-											a0 = mem64[stack + frame.l41]
+											a0 := r_s2
 											invoke _bit
 											t0 := r0
 											t1 := t0
@@ -11937,24 +15131,24 @@ decode_ir3:
 											t0 |= t1
 											mem64[r_s0 + 24] = t0
 										end
-										// @loc decode.hydro:1946
+										// @loc decode.hydro:2660
 										if r_s1 == 0 then
-											goto .L431
+											goto .L454
 										end
 										if r_s1 <u 16 then
-											goto .L430
+											goto .L453
 										end
-										.L431:
-										t0 = mem64[stack + frame.l41]
+										.L454:
+										t0 := r_s2
 										t0 += 1
 										t0 = sext16(t0)
 										if t0 >=s 64 then
-											goto .L430
+											goto .L453
 										end
-										// @loc decode.hydro:1947
+										// @loc decode.hydro:2661
 										t0 = mem64[r_s0 + 24]
 										mem64[stack + frame.e0] = t0
-										t0 = mem64[stack + frame.l41]
+										t0 := r_s2
 										t0 += 1
 										t0 = sext16(t0)
 										a0 := t0
@@ -11964,23 +15158,23 @@ decode_ir3:
 										t0 = mem64[stack + frame.e0]
 										t0 |= t1
 										mem64[r_s0 + 24] = t0
-										.L430:
-										// @loc decode.hydro:1949
+										.L453:
+										// @loc decode.hydro:2663
 										if r_s1 >=u 16 then
-											// @loc decode.hydro:1950
+											// @loc decode.hydro:2664
 											t0 := r_s3
 											t0 >>= 24
 											t0:32 &= 255
 											t0 = sext16(t0)
-											mem64[stack + frame.l42] = t0
-											// @loc decode.hydro:1951
+											r_s2 := t0
+											// @loc decode.hydro:2665
+											t0 := r_s2
 											mem16[r_s0 + 52] = t0
-											// @loc decode.hydro:1952
-											t0 = mem64[stack + frame.l42]
-											if t0 <s 64 then
+											// @loc decode.hydro:2666
+											if r_s2 <s 64 then
 												t0 = mem64[r_s0 + 24]
 												mem64[stack + frame.e0] = t0
-												a0 = mem64[stack + frame.l42]
+												a0 := r_s2
 												invoke _bit
 												t0 := r0
 												t1 := t0
@@ -11988,20 +15182,20 @@ decode_ir3:
 												t0 |= t1
 												mem64[r_s0 + 24] = t0
 											end
-											// @loc decode.hydro:1953
+											// @loc decode.hydro:2667
 											if r_s1 ~= 21 then
-												goto .L432
+												goto .L455
 											end
-											t0 = mem64[stack + frame.l42]
+											t0 := r_s2
 											t0 += 1
 											t0 = sext16(t0)
 											if t0 >=s 64 then
-												goto .L432
+												goto .L455
 											end
-											// @loc decode.hydro:1954
+											// @loc decode.hydro:2668
 											t0 = mem64[r_s0 + 24]
 											mem64[stack + frame.e0] = t0
-											t0 = mem64[stack + frame.l42]
+											t0 := r_s2
 											t0 += 1
 											t0 = sext16(t0)
 											a0 := t0
@@ -12011,16 +15205,16 @@ decode_ir3:
 											t0 = mem64[stack + frame.e0]
 											t0 |= t1
 											mem64[r_s0 + 24] = t0
-											.L432:
+											.L455:
 										end
-										.L426:
-										// @loc decode.hydro:1958
+										.L449:
+										// @loc decode.hydro:2672
 										r0 = 1
 									else
-										// @loc decode.hydro:1961
+										// @loc decode.hydro:2675
 										t0 = 44
 										mem8[r_s0 + 47] = t0
-										// @loc decode.hydro:1962
+										// @loc decode.hydro:2676
 										r0 = 1
 									end
 								end
@@ -12029,31 +15223,31 @@ decode_ir3:
 					end
 				end
 			end
-			.L374:
+			.L397:
 		end
 		ret
 	end
 
-// @hydro-local decode_rdna bytes const*u8 decode.hydro 1970 1 4 0 8 7
-// @hydro-local decode_rdna avail u64 decode.hydro 1970 0 0 32 8 3
-// @hydro-local decode_rdna va u64 decode.hydro 1970 1 3 0 8 7
-// @hydro-local decode_rdna arch u32 decode.hydro 1970 0 0 40 4 3
-// @hydro-local decode_rdna d *semir.DecInsn decode.hydro 1970 1 0 0 8 7
-// @hydro-local decode_rdna w0 u32 decode.hydro 1973 1 1 0 4 6
-// @hydro-local decode_rdna sop u32 decode.hydro 1980 1 2 0 4 6
-// @hydro-local decode_rdna simm16 u64 decode.hydro 1981 0 0 48 8 2
-// @hydro-local decode_rdna hi6 u32 decode.hydro 2012 1 2 0 4 6
-// @hydro-local decode_rdna sdst i16 decode.hydro 2020 0 0 56 2 2
-// @hydro-local decode_rdna vdst i16 decode.hydro 2028 0 0 64 2 2
-// @hydro-local decode_rdna vaddr i16 decode.hydro 2029 0 0 72 2 2
-// @hydro-local decode_rdna opc u32 decode.hydro 2030 1 3 0 4 6
-// @hydro-local decode_rdna vdst i16 decode.hydro 2048 0 0 80 2 2
-// @hydro-local decode_rdna src0 i16 decode.hydro 2049 0 0 88 2 2
-// @hydro-local decode_rdna src1 i16 decode.hydro 2050 0 0 96 2 2
-// @hydro-local decode_rdna vdst i16 decode.hydro 2063 0 0 104 2 2
-// @hydro-local decode_rdna src0 i16 decode.hydro 2064 0 0 112 2 2
-// @hydro-local decode_rdna vsrc1 i16 decode.hydro 2065 0 0 120 2 2
-// @loc decode.hydro:1970
+// @hydro-local decode_rdna bytes const*u8 decode.hydro 2684 1 4 0 8 7
+// @hydro-local decode_rdna avail u64 decode.hydro 2684 0 0 8 8 3
+// @hydro-local decode_rdna va u64 decode.hydro 2684 1 3 0 8 7
+// @hydro-local decode_rdna arch u32 decode.hydro 2684 0 0 16 4 3
+// @hydro-local decode_rdna d *semir.DecInsn decode.hydro 2684 1 0 0 8 7
+// @hydro-local decode_rdna w0 u32 decode.hydro 2687 1 1 0 4 6
+// @hydro-local decode_rdna sop u32 decode.hydro 2694 1 2 0 4 6
+// @hydro-local decode_rdna simm16 u64 decode.hydro 2695 0 0 24 8 2
+// @hydro-local decode_rdna hi6 u32 decode.hydro 2726 1 2 0 4 6
+// @hydro-local decode_rdna sdst i16 decode.hydro 2734 1 3 0 2 6
+// @hydro-local decode_rdna vdst i16 decode.hydro 2742 1 3 0 2 6
+// @hydro-local decode_rdna vaddr i16 decode.hydro 2743 1 4 0 2 6
+// @hydro-local decode_rdna opc u32 decode.hydro 2744 0 0 32 4 2
+// @hydro-local decode_rdna vdst i16 decode.hydro 2762 1 2 0 2 6
+// @hydro-local decode_rdna src0 i16 decode.hydro 2763 1 3 0 2 6
+// @hydro-local decode_rdna src1 i16 decode.hydro 2764 1 4 0 2 6
+// @hydro-local decode_rdna vdst i16 decode.hydro 2777 1 2 0 2 6
+// @hydro-local decode_rdna src0 i16 decode.hydro 2778 1 3 0 2 6
+// @hydro-local decode_rdna vsrc1 i16 decode.hydro 2779 1 1 0 2 6
+// @loc decode.hydro:2684
 align 4
 decode_rdna:
 	do
@@ -12068,105 +15262,87 @@ decode_rdna:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l1: u64, l3: u64, l7: u64, l9: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l16: u64, l17: u64, l18: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l7: u64, l12: u64), align 16
 			r_s0 := t0
 			r_s4 := a0
 			mem64[stack + frame.l1] = a1
 			r_s3 := a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc decode.hydro:1971
+			// @loc decode.hydro:2685
 			a0 := r_s0
 			a1 := r_s3
 			a2 = mem64[stack + frame.l3]
 			invoke _zero_dec
-			// @loc decode.hydro:1972
+			// @loc decode.hydro:2686
 			t0 = mem64[stack + frame.l1]
 			if t0 <u 4 then
 				r0 = 0
-				goto .L433
+				goto .L456
 			end
-			// @loc decode.hydro:1973
+			// @loc decode.hydro:2687
 			a0 := r_s4
 			a1 = 0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc decode.hydro:1974
+			// @loc decode.hydro:2688
 			t0 := r_s1
 			mem32[r_s0 + 56] = t0
-			// @loc decode.hydro:1975
+			// @loc decode.hydro:2689
 			t0 = 4
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:1976
+			// @loc decode.hydro:2690
 			t0 = 4
 			mem8[r_s0 + 45] = t0
-			// @loc decode.hydro:1979
+			// @loc decode.hydro:2693
 			t0 := r_s1
 			t0 >>= 23
 			if t0 == 383 then
-				// @loc decode.hydro:1980
+				// @loc decode.hydro:2694
 				t0 := r_s1
 				t0 >>= 16
 				t0:32 &= 127
 				r_s2 := t0
-				// @loc decode.hydro:1981
+				// @loc decode.hydro:2695
 				t0 := r_s1
 				t0:32 &= 65535
-				mem64[stack + frame.e0] = t0
-				t0 = 48
-				mem64[stack + frame.e1] = t0
-				t0 = mem64[stack + frame.e0]
-				t1 = mem64[stack + frame.e1]
-				if_arch x86
-					mov rcx, @t1
-					shl @t0, cl
-				elseif_arch aarch64
-					lslv @t0, @t0, @t1
-				end
-				mem64[stack + frame.e3] = t0
-				t0 = mem64[stack + frame.e1]
-				t1 := t0
-				t0 = mem64[stack + frame.e3]
-				if_arch x86
-					mov rcx, @t1
-					sar @t0, cl
-				elseif_arch aarch64
-					asrv @t0, @t0, @t1
-				end
-				.L434:
+				a0 := t0
+				a1 = 16
+				invoke _sext
+				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc decode.hydro:1982
+				// @loc decode.hydro:2696
 				t0 := r_s1
 				t0:32 &= 65535
 				mem64[r_s0 + 16] = t0
-				// @loc decode.hydro:1983
+				// @loc decode.hydro:2697
 				if r_s2 == 0 then
-					// @loc decode.hydro:1984
+					// @loc decode.hydro:2698
 					t0 = 0
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:1985
+					// @loc decode.hydro:2699
 					if r_s2 == 1 then
-						// @loc decode.hydro:1986
+						// @loc decode.hydro:2700
 						t0 = 6
 						mem8[r_s0 + 42] = t0
-						// @loc decode.hydro:1987
+						// @loc decode.hydro:2701
 						t0 = 38
 						mem8[r_s0 + 47] = t0
-						// @loc decode.hydro:1988
+						// @loc decode.hydro:2702
 						t0 = 16
 						mem8[r_s0 + 46] = t0
 					else
-						// @loc decode.hydro:1989
+						// @loc decode.hydro:2703
 						if r_s2 == 2 then
-							// @loc decode.hydro:1990
+							// @loc decode.hydro:2704
 							t0 = 1
 							mem8[r_s0 + 42] = t0
-							// @loc decode.hydro:1991
+							// @loc decode.hydro:2705
 							t0 = 36
 							mem8[r_s0 + 47] = t0
-							// @loc decode.hydro:1992
+							// @loc decode.hydro:2706
 							t0 := r_s3
 							t0 += 4
 							mem64[stack + frame.e0] = t0
@@ -12177,18 +15353,18 @@ decode_rdna:
 							t0 += t1
 							mem64[r_s0 + 8] = t0
 						else
-							// @loc decode.hydro:1993
+							// @loc decode.hydro:2707
 							t0 = mem64[stack + frame.l3]
 							if t0 ~= 5 then
-								goto .L435
+								goto .L457
 							end
 							if r_s2 ~= 9 then
-								goto .L435
+								goto .L457
 							end
-							// @loc decode.hydro:1994
+							// @loc decode.hydro:2708
 							t0 = 43
 							mem8[r_s0 + 47] = t0
-							// @loc decode.hydro:1995
+							// @loc decode.hydro:2709
 							t0 := r_s1
 							t0 >>= 10
 							t0:32 &= 63
@@ -12198,7 +15374,7 @@ decode_rdna:
 								t0 |= t1
 								mem8[r_s0 + 46] = t0
 							end
-							// @loc decode.hydro:1996
+							// @loc decode.hydro:2710
 							t0 := r_s1
 							t0 >>= 4
 							t0:32 &= 63
@@ -12208,22 +15384,22 @@ decode_rdna:
 								t0 |= t1
 								mem8[r_s0 + 46] = t0
 							end
-							goto .L436
-							.L435:
-							// @loc decode.hydro:1997
+							goto .L458
+							.L457:
+							// @loc decode.hydro:2711
 							if r_s2 <u 4 then
-								goto .L437
+								goto .L459
 							end
 							if r_s2 >u 9 then
-								goto .L437
+								goto .L459
 							end
-							// @loc decode.hydro:1998
+							// @loc decode.hydro:2712
 							t0 = 2
 							mem8[r_s0 + 42] = t0
-							// @loc decode.hydro:1999
+							// @loc decode.hydro:2713
 							t0 = 37
 							mem8[r_s0 + 47] = t0
-							// @loc decode.hydro:2000
+							// @loc decode.hydro:2714
 							t0 := r_s3
 							t0 += 4
 							mem64[stack + frame.e0] = t0
@@ -12233,20 +15409,20 @@ decode_rdna:
 							t0 = mem64[stack + frame.e0]
 							t0 += t1
 							mem64[r_s0 + 8] = t0
-							goto .L438
-							.L437:
-							// @loc decode.hydro:2001
+							goto .L460
+							.L459:
+							// @loc decode.hydro:2715
 							if r_s2 == 10 then
-								// @loc decode.hydro:2002
+								// @loc decode.hydro:2716
 								t0 = 44
 								mem8[r_s0 + 47] = t0
 							else
-								// @loc decode.hydro:2003
+								// @loc decode.hydro:2717
 								if r_s2 == 12 then
-									// @loc decode.hydro:2004
+									// @loc decode.hydro:2718
 									t0 = 43
 									mem8[r_s0 + 47] = t0
-									// @loc decode.hydro:2005
+									// @loc decode.hydro:2719
 									t0 := r_s1
 									t0:32 &= 15
 									if t0 == 0 then
@@ -12255,7 +15431,7 @@ decode_rdna:
 										t0 |= t1
 										mem8[r_s0 + 46] = t0
 									end
-									// @loc decode.hydro:2006
+									// @loc decode.hydro:2720
 									t0 := r_s1
 									t0 >>= 8
 									t0:32 &= 63
@@ -12267,84 +15443,82 @@ decode_rdna:
 									end
 								end
 							end
-							.L438:
-							.L436:
+							.L460:
+							.L458:
 						end
 					end
 				end
-				// @loc decode.hydro:2008
+				// @loc decode.hydro:2722
 				r0 = 1
-				goto .L433
+				goto .L456
 			end
-			// @loc decode.hydro:2012
+			// @loc decode.hydro:2726
 			t0 := r_s1
 			t0 >>= 26
 			r_s2 := t0
-			// @loc decode.hydro:2013
+			// @loc decode.hydro:2727
 			if r_s2 == 61 then
-				goto .L440
+				goto .L462
 			end
 			if r_s2 == 55 then
-				goto .L440
+				goto .L462
 			end
 			if r_s2 == 54 then
-				goto .L440
+				goto .L462
 			end
 			if r_s2 == 53 then
-				goto .L440
+				goto .L462
 			end
 			if r_s2 ~= 56 then
-				goto .L439
+				goto .L461
 			end
-			.L440:
-			// @loc decode.hydro:2014
+			.L462:
+			// @loc decode.hydro:2728
 			t0 = mem64[stack + frame.l1]
 			if t0 >=u 8 then
-				// @loc decode.hydro:2015
+				// @loc decode.hydro:2729
 				t0 = 8
 				mem8[r_s0 + 40] = t0
-				// @loc decode.hydro:2016
+				// @loc decode.hydro:2730
 				a0 := r_s4
 				a1 = 4
 				invoke wb.rd_u32
 				t0:32 := r0:32
 				mem32[r_s0 + 60] = t0
 			end
-			// @loc decode.hydro:2018
+			// @loc decode.hydro:2732
 			if r_s2 == 61 then
-				// @loc decode.hydro:2020
+				// @loc decode.hydro:2734
 				t0 := r_s1
 				t0 >>= 6
 				t0:32 &= 127
 				t0 = sext16(t0)
-				mem64[stack + frame.l9] = t0
-				// @loc decode.hydro:2021
+				r_s3 := t0
+				// @loc decode.hydro:2735
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:2022
+				// @loc decode.hydro:2736
 				t0 = 1
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:2023
+				// @loc decode.hydro:2737
 				t0 = 30
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:2024
+				// @loc decode.hydro:2738
 				t0 = 64
 				mem8[r_s0 + 46] = t0
-				// @loc decode.hydro:2025
-				t0 = mem64[stack + frame.l9]
-				if t0 <s 64 then
-					t0 = mem64[stack + frame.l9]
-					if t0 <s 0 then
-						goto .L443
+				// @loc decode.hydro:2739
+				if r_s3 <s 64 then
+					if r_s3 <s 0 then
+						goto .L465
 					end
-					t0 = mem64[stack + frame.l9]
-					if t0 <s 64 then
-						goto .L442
+					if r_s3 <s 64 then
+						goto .L464
 					end
-					.L443:
+					.L465:
 					t0 = 0
-					goto .L441
-					.L442:
-					t0 = mem64[stack + frame.l9]
+					goto .L463
+					.L464:
+					t0 := r_s3
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -12353,53 +15527,50 @@ decode_rdna:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					.L441:
+					.L463:
 					mem64[r_s0 + 32] = t0
 				end
 			else
-				// @loc decode.hydro:2026
+				// @loc decode.hydro:2740
 				if r_s2 == 55 then
-					goto .L445
+					goto .L467
 				end
 				if r_s2 ~= 56 then
-					goto .L444
+					goto .L466
 				end
-				.L445:
-				// @loc decode.hydro:2028
+				.L467:
+				// @loc decode.hydro:2742
 				t0 = mem32[r_s0 + 60]
 				t0 >>= 24
 				t0:32 &= 255
 				t0 = sext16(t0)
-				mem64[stack + frame.l10] = t0
-				// @loc decode.hydro:2029
+				r_s3 := t0
+				// @loc decode.hydro:2743
 				t0 = mem32[r_s0 + 60]
 				t0:32 &= 255
 				t0 = sext16(t0)
-				mem64[stack + frame.l11] = t0
-				// @loc decode.hydro:2030
+				r_s4 := t0
+				// @loc decode.hydro:2744
 				t0 := r_s1
 				t0 >>= 18
 				t0:32 &= 127
-				r_s3 := t0
-				// @loc decode.hydro:2031
-				t0 = mem64[stack + frame.l11]
+				mem64[stack + frame.l12] = t0
+				// @loc decode.hydro:2745
+				t0 := r_s4
 				mem16[r_s0 + 50] = t0
-				// @loc decode.hydro:2032
-				t0 = mem64[stack + frame.l11]
-				if t0 <s 64 then
-					t0 = mem64[stack + frame.l11]
-					if t0 <s 0 then
-						goto .L448
+				// @loc decode.hydro:2746
+				if r_s4 <s 64 then
+					if r_s4 <s 0 then
+						goto .L470
 					end
-					t0 = mem64[stack + frame.l11]
-					if t0 <s 64 then
-						goto .L447
+					if r_s4 <s 64 then
+						goto .L469
 					end
-					.L448:
+					.L470:
 					t0 = 0
-					goto .L446
-					.L447:
-					t0 = mem64[stack + frame.l11]
+					goto .L468
+					.L469:
+					t0 := r_s4
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -12408,52 +15579,51 @@ decode_rdna:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					.L446:
+					.L468:
 					mem64[r_s0 + 24] = t0
 				end
-				// @loc decode.hydro:2033
-				if r_s3 <u 24 then
-					goto .L449
+				// @loc decode.hydro:2747
+				t0 = mem64[stack + frame.l12]
+				if t0 <u 24 then
+					goto .L471
 				end
-				if r_s3 >u 31 then
-					goto .L449
+				t0 = mem64[stack + frame.l12]
+				if t0 >u 31 then
+					goto .L471
 				end
-				// @loc decode.hydro:2034
+				// @loc decode.hydro:2748
 				t0 = 2
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:2035
+				// @loc decode.hydro:2749
 				t0 = 31
 				mem8[r_s0 + 47] = t0
-				goto .L450
-				.L449:
-				// @loc decode.hydro:2037
-				t0 = mem64[stack + frame.l10]
+				goto .L472
+				.L471:
+				// @loc decode.hydro:2751
+				t0 := r_s3
 				mem16[r_s0 + 48] = t0
-				// @loc decode.hydro:2038
+				// @loc decode.hydro:2752
 				t0 = 1
 				mem8[r_s0 + 43] = t0
-				// @loc decode.hydro:2039
+				// @loc decode.hydro:2753
 				t0 = 30
 				mem8[r_s0 + 47] = t0
-				// @loc decode.hydro:2040
+				// @loc decode.hydro:2754
 				t0 = 128
 				mem8[r_s0 + 46] = t0
-				// @loc decode.hydro:2041
-				t0 = mem64[stack + frame.l10]
-				if t0 <s 64 then
-					t0 = mem64[stack + frame.l10]
-					if t0 <s 0 then
-						goto .L453
+				// @loc decode.hydro:2755
+				if r_s3 <s 64 then
+					if r_s3 <s 0 then
+						goto .L475
 					end
-					t0 = mem64[stack + frame.l10]
-					if t0 <s 64 then
-						goto .L452
+					if r_s3 <s 64 then
+						goto .L474
 					end
-					.L453:
+					.L475:
 					t0 = 0
-					goto .L451
-					.L452:
-					t0 = mem64[stack + frame.l10]
+					goto .L473
+					.L474:
+					t0 := r_s3
 					t1 := t0
 					t0 = 1
 					if_arch x86
@@ -12462,68 +15632,65 @@ decode_rdna:
 					elseif_arch aarch64
 						lslv @t0, @t0, @t1
 					end
-					.L451:
+					.L473:
 					mem64[r_s0 + 32] = t0
 				end
-				.L450:
-				goto .L454
-				.L444:
-				// @loc decode.hydro:2043
+				.L472:
+				goto .L476
+				.L466:
+				// @loc decode.hydro:2757
 				if r_s2 == 54 then
-					// @loc decode.hydro:2044
+					// @loc decode.hydro:2758
 					t0 = 1
 					mem8[r_s0 + 43] = t0
-					// @loc decode.hydro:2045
+					// @loc decode.hydro:2759
 					t0 = 30
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:2046
+					// @loc decode.hydro:2760
 					t0 = 64
 					mem8[r_s0 + 46] = t0
 				else
-					// @loc decode.hydro:2048
+					// @loc decode.hydro:2762
 					t0 := r_s1
 					t0:32 &= 255
 					t0 = sext16(t0)
-					mem64[stack + frame.l13] = t0
-					// @loc decode.hydro:2049
+					r_s2 := t0
+					// @loc decode.hydro:2763
 					t0 = mem32[r_s0 + 60]
 					t0:32 &= 255
 					t0 = sext16(t0)
-					mem64[stack + frame.l14] = t0
-					// @loc decode.hydro:2050
+					r_s3 := t0
+					// @loc decode.hydro:2764
 					t0 = mem32[r_s0 + 60]
 					t0 >>= 9
 					t0:32 &= 255
 					t0 = sext16(t0)
-					mem64[stack + frame.l15] = t0
-					// @loc decode.hydro:2051
-					t0 = mem64[stack + frame.l13]
+					r_s4 := t0
+					// @loc decode.hydro:2765
+					t0 := r_s2
 					mem16[r_s0 + 48] = t0
-					// @loc decode.hydro:2052
-					t0 = mem64[stack + frame.l14]
+					// @loc decode.hydro:2766
+					t0 := r_s3
 					mem16[r_s0 + 50] = t0
-					// @loc decode.hydro:2053
-					t0 = mem64[stack + frame.l15]
+					// @loc decode.hydro:2767
+					t0 := r_s4
 					mem16[r_s0 + 52] = t0
-					// @loc decode.hydro:2054
+					// @loc decode.hydro:2768
 					t0 = 3
 					mem8[r_s0 + 47] = t0
-					// @loc decode.hydro:2055
-					t0 = mem64[stack + frame.l13]
-					if t0 <s 64 then
-						t0 = mem64[stack + frame.l13]
-						if t0 <s 0 then
-							goto .L457
+					// @loc decode.hydro:2769
+					if r_s2 <s 64 then
+						if r_s2 <s 0 then
+							goto .L479
 						end
-						t0 = mem64[stack + frame.l13]
-						if t0 <s 64 then
-							goto .L456
+						if r_s2 <s 64 then
+							goto .L478
 						end
-						.L457:
+						.L479:
 						t0 = 0
-						goto .L455
-						.L456:
-						t0 = mem64[stack + frame.l13]
+						goto .L477
+						.L478:
+						t0 := r_s2
 						t1 := t0
 						t0 = 1
 						if_arch x86
@@ -12532,27 +15699,24 @@ decode_rdna:
 						elseif_arch aarch64
 							lslv @t0, @t0, @t1
 						end
-						.L455:
+						.L477:
 						mem64[r_s0 + 32] = t0
 					end
-					// @loc decode.hydro:2056
-					t0 = mem64[stack + frame.l14]
-					if t0 <s 64 then
+					// @loc decode.hydro:2770
+					if r_s3 <s 64 then
 						t0 = mem64[r_s0 + 24]
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l14]
-						if t0 <s 0 then
-							goto .L460
+						if r_s3 <s 0 then
+							goto .L482
 						end
-						t0 = mem64[stack + frame.l14]
-						if t0 <s 64 then
-							goto .L459
+						if r_s3 <s 64 then
+							goto .L481
 						end
-						.L460:
+						.L482:
 						t0 = 0
-						goto .L458
-						.L459:
-						t0 = mem64[stack + frame.l14]
+						goto .L480
+						.L481:
+						t0 := r_s3
 						t1 := t0
 						t0 = 1
 						if_arch x86
@@ -12561,30 +15725,27 @@ decode_rdna:
 						elseif_arch aarch64
 							lslv @t0, @t0, @t1
 						end
-						.L458:
+						.L480:
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						t0 |= t1
 						mem64[r_s0 + 24] = t0
 					end
-					// @loc decode.hydro:2057
-					t0 = mem64[stack + frame.l15]
-					if t0 <s 64 then
+					// @loc decode.hydro:2771
+					if r_s4 <s 64 then
 						t0 = mem64[r_s0 + 24]
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l15]
-						if t0 <s 0 then
-							goto .L463
+						if r_s4 <s 0 then
+							goto .L485
 						end
-						t0 = mem64[stack + frame.l15]
-						if t0 <s 64 then
-							goto .L462
+						if r_s4 <s 64 then
+							goto .L484
 						end
-						.L463:
+						.L485:
 						t0 = 0
-						goto .L461
-						.L462:
-						t0 = mem64[stack + frame.l15]
+						goto .L483
+						.L484:
+						t0 := r_s4
 						t1 := t0
 						t0 = 1
 						if_arch x86
@@ -12593,64 +15754,61 @@ decode_rdna:
 						elseif_arch aarch64
 							lslv @t0, @t0, @t1
 						end
-						.L461:
+						.L483:
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						t0 |= t1
 						mem64[r_s0 + 24] = t0
 					end
 				end
-				.L454:
+				.L476:
 			end
-			// @loc decode.hydro:2059
+			// @loc decode.hydro:2773
 			r0 = 1
-			goto .L433
-			.L439:
-			// @loc decode.hydro:2063
+			goto .L456
+			.L461:
+			// @loc decode.hydro:2777
 			t0 := r_s1
 			t0 >>= 17
 			t0:32 &= 255
 			t0 = sext16(t0)
-			mem64[stack + frame.l16] = t0
-			// @loc decode.hydro:2064
+			r_s2 := t0
+			// @loc decode.hydro:2778
 			t0 := r_s1
 			t0:32 &= 255
 			t0 = sext16(t0)
-			mem64[stack + frame.l17] = t0
-			// @loc decode.hydro:2065
+			r_s3 := t0
+			// @loc decode.hydro:2779
 			t0 := r_s1
 			t0 >>= 9
 			t0:32 &= 255
 			t0 = sext16(t0)
-			mem64[stack + frame.l18] = t0
-			// @loc decode.hydro:2066
-			t0 = mem64[stack + frame.l16]
+			r_s1 := t0
+			// @loc decode.hydro:2780
+			t0 := r_s2
 			mem16[r_s0 + 48] = t0
-			// @loc decode.hydro:2067
-			t0 = mem64[stack + frame.l17]
+			// @loc decode.hydro:2781
+			t0 := r_s3
 			mem16[r_s0 + 50] = t0
-			// @loc decode.hydro:2068
-			t0 = mem64[stack + frame.l18]
+			// @loc decode.hydro:2782
+			t0 := r_s1
 			mem16[r_s0 + 52] = t0
-			// @loc decode.hydro:2069
+			// @loc decode.hydro:2783
 			t0 = 3
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:2070
-			t0 = mem64[stack + frame.l16]
-			if t0 <s 64 then
-				t0 = mem64[stack + frame.l16]
-				if t0 <s 0 then
-					goto .L466
+			// @loc decode.hydro:2784
+			if r_s2 <s 64 then
+				if r_s2 <s 0 then
+					goto .L488
 				end
-				t0 = mem64[stack + frame.l16]
-				if t0 <s 64 then
-					goto .L465
+				if r_s2 <s 64 then
+					goto .L487
 				end
-				.L466:
+				.L488:
 				t0 = 0
-				goto .L464
-				.L465:
-				t0 = mem64[stack + frame.l16]
+				goto .L486
+				.L487:
+				t0 := r_s2
 				t1 := t0
 				t0 = 1
 				if_arch x86
@@ -12659,27 +15817,24 @@ decode_rdna:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				.L464:
+				.L486:
 				mem64[r_s0 + 32] = t0
 			end
-			// @loc decode.hydro:2071
-			t0 = mem64[stack + frame.l17]
-			if t0 <s 64 then
+			// @loc decode.hydro:2785
+			if r_s3 <s 64 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				t0 = mem64[stack + frame.l17]
-				if t0 <s 0 then
-					goto .L469
+				if r_s3 <s 0 then
+					goto .L491
 				end
-				t0 = mem64[stack + frame.l17]
-				if t0 <s 64 then
-					goto .L468
+				if r_s3 <s 64 then
+					goto .L490
 				end
-				.L469:
+				.L491:
 				t0 = 0
-				goto .L467
-				.L468:
-				t0 = mem64[stack + frame.l17]
+				goto .L489
+				.L490:
+				t0 := r_s3
 				t1 := t0
 				t0 = 1
 				if_arch x86
@@ -12688,18 +15843,17 @@ decode_rdna:
 				elseif_arch aarch64
 					lslv @t0, @t0, @t1
 				end
-				.L467:
+				.L489:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
 			end
-			// @loc decode.hydro:2072
-			t0 = mem64[stack + frame.l18]
-			if t0 <s 64 then
+			// @loc decode.hydro:2786
+			if r_s1 <s 64 then
 				t0 = mem64[r_s0 + 24]
 				mem64[stack + frame.e0] = t0
-				a0 = mem64[stack + frame.l18]
+				a0 := r_s1
 				invoke _bit
 				t0 := r0
 				t1 := t0
@@ -12707,21 +15861,21 @@ decode_rdna:
 				t0 |= t1
 				mem64[r_s0 + 24] = t0
 			end
-			// @loc decode.hydro:2073
+			// @loc decode.hydro:2787
 			r0 = 1
-			.L433:
+			.L456:
 		end
 		ret
 	end
 
-// @hydro-local decode_spirv bytes const*u8 decode.hydro 2080 1 2 0 8 7
-// @hydro-local decode_spirv avail u64 decode.hydro 2080 1 4 0 8 7
-// @hydro-local decode_spirv va u64 decode.hydro 2080 1 3 0 8 7
-// @hydro-local decode_spirv d *semir.DecInsn decode.hydro 2080 1 0 0 8 7
-// @hydro-local decode_spirv w0 u32 decode.hydro 2083 1 1 0 4 6
-// @hydro-local decode_spirv wc u64 decode.hydro 2093 1 3 0 8 6
-// @hydro-local decode_spirv op u32 decode.hydro 2094 1 1 0 4 6
-// @loc decode.hydro:2080
+// @hydro-local decode_spirv bytes const*u8 decode.hydro 2794 1 2 0 8 7
+// @hydro-local decode_spirv avail u64 decode.hydro 2794 1 4 0 8 7
+// @hydro-local decode_spirv va u64 decode.hydro 2794 1 3 0 8 7
+// @hydro-local decode_spirv d *semir.DecInsn decode.hydro 2794 1 0 0 8 7
+// @hydro-local decode_spirv w0 u32 decode.hydro 2797 1 1 0 4 6
+// @hydro-local decode_spirv wc u64 decode.hydro 2807 1 3 0 8 6
+// @hydro-local decode_spirv op u32 decode.hydro 2808 1 1 0 4 6
+// @loc decode.hydro:2794
 align 4
 decode_spirv:
 	do
@@ -12734,92 +15888,91 @@ decode_spirv:
 			r_s4 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc decode.hydro:2081
+			// @loc decode.hydro:2795
 			a0 := r_s0
 			a1 := r_s3
 			a2 = 6
 			invoke _zero_dec
-			// @loc decode.hydro:2082
+			// @loc decode.hydro:2796
 			if r_s4 <u 4 then
 				r0 = 0
-				goto .L470
+				goto .L492
 			end
-			// @loc decode.hydro:2083
+			// @loc decode.hydro:2797
 			a0 := r_s2
 			a1 = 0
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc decode.hydro:2084
+			// @loc decode.hydro:2798
 			t0 := r_s1
 			mem32[r_s0 + 56] = t0
-			// @loc decode.hydro:2085
+			// @loc decode.hydro:2799
 			if r_s3 ~= 0 then
-				goto .L471
+				goto .L493
 			end
 			movi @t0, 119734787
 			if r_s1 ~= t0 then
-				goto .L471
+				goto .L493
 			end
 			if r_s4 <u 20 then
-				goto .L471
+				goto .L493
 			end
-			// @loc decode.hydro:2087
+			// @loc decode.hydro:2801
 			t0 = 20
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:2088
+			// @loc decode.hydro:2802
 			a0 := r_s2
 			a1 = 4
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem32[r_s0 + 60] = t0
-			// @loc decode.hydro:2089
+			// @loc decode.hydro:2803
 			a0 := r_s2
 			a1 = 12
 			invoke wb.rd_u32
 			t0:32 := r0:32
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:2090
+			// @loc decode.hydro:2804
 			t0 = 0
 			mem8[r_s0 + 47] = t0
-			// @loc decode.hydro:2091
+			// @loc decode.hydro:2805
 			r0 = 1
-			goto .L470
-			.L471:
-			// @loc decode.hydro:2093
+			goto .L492
+			.L493:
+			// @loc decode.hydro:2807
 			t0 := r_s1
 			t0 >>= 16
 			r_s3 := t0
-			// @loc decode.hydro:2094
+			// @loc decode.hydro:2808
 			t0 := r_s1
 			t0:32 &= 65535
 			r_s1 := t0
-			// @loc decode.hydro:2095
+			// @loc decode.hydro:2809
 			if r_s3 == 0 then
-				goto .L473
+				goto .L495
 			end
 			t0 := r_s3
 			t0 <<= 2
 			if t0 <=u r_s4 then
-				goto .L472
+				goto .L494
 			end
-			.L473:
-			// @loc decode.hydro:2096
+			.L495:
+			// @loc decode.hydro:2810
 			t0 = 4
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:2097
+			// @loc decode.hydro:2811
 			r0 = 1
-			goto .L470
-			.L472:
-			// @loc decode.hydro:2099
+			goto .L492
+			.L494:
+			// @loc decode.hydro:2813
 			t0 := r_s3
 			t0 <<= 2
-			t0 = zext8(t0)
 			mem8[r_s0 + 40] = t0
-			// @loc decode.hydro:2100
+			// @loc decode.hydro:2814
 			t0 := r_s1
 			mem64[r_s0 + 16] = t0
-			// @loc decode.hydro:2101
+			// @loc decode.hydro:2815
 			if r_s3 >=u 2 then
 				a0 := r_s2
 				a1 = 4
@@ -12827,142 +15980,142 @@ decode_spirv:
 				t0:32 := r0:32
 				mem32[r_s0 + 60] = t0
 			end
-			// @loc decode.hydro:2102
+			// @loc decode.hydro:2816
 			if r_s1 == 249 then
 				t0 = 1
 				mem8[r_s0 + 42] = t0
 				t0 = 36
 				mem8[r_s0 + 47] = t0
 			else
-				// @loc decode.hydro:2103
+				// @loc decode.hydro:2817
 				if r_s1 == 250 then
 					t0 = 2
 					mem8[r_s0 + 42] = t0
 					t0 = 37
 					mem8[r_s0 + 47] = t0
 				else
-					// @loc decode.hydro:2104
+					// @loc decode.hydro:2818
 					if r_s1 == 253 then
-						goto .L475
+						goto .L497
 					end
 					if r_s1 ~= 254 then
-						goto .L474
+						goto .L496
 					end
-					.L475:
+					.L497:
 					t0 = 6
 					mem8[r_s0 + 42] = t0
 					t0 = 38
 					mem8[r_s0 + 47] = t0
-					goto .L476
-					.L474:
-					// @loc decode.hydro:2105
+					goto .L498
+					.L496:
+					// @loc decode.hydro:2819
 					if r_s1 == 61 then
 						t0 = 1
 						mem8[r_s0 + 43] = t0
 						t0 = 30
 						mem8[r_s0 + 47] = t0
 					else
-						// @loc decode.hydro:2106
+						// @loc decode.hydro:2820
 						if r_s1 == 62 then
 							t0 = 2
 							mem8[r_s0 + 43] = t0
 							t0 = 31
 							mem8[r_s0 + 47] = t0
 						else
-							// @loc decode.hydro:2107
+							// @loc decode.hydro:2821
 							if r_s1 == 128 then
-								goto .L478
+								goto .L500
 							end
 							if r_s1 ~= 129 then
-								goto .L477
+								goto .L499
 							end
-							.L478:
+							.L500:
 							t0 = 3
 							mem8[r_s0 + 47] = t0
-							goto .L479
-							.L477:
-							// @loc decode.hydro:2108
+							goto .L501
+							.L499:
+							// @loc decode.hydro:2822
 							if r_s1 == 130 then
-								goto .L481
+								goto .L503
 							end
 							if r_s1 ~= 131 then
-								goto .L480
+								goto .L502
 							end
-							.L481:
+							.L503:
 							t0 = 4
 							mem8[r_s0 + 47] = t0
-							goto .L482
-							.L480:
-							// @loc decode.hydro:2109
+							goto .L504
+							.L502:
+							// @loc decode.hydro:2823
 							if r_s1 == 132 then
-								goto .L484
+								goto .L506
 							end
 							if r_s1 ~= 133 then
-								goto .L483
+								goto .L505
 							end
-							.L484:
+							.L506:
 							t0 = 5
 							mem8[r_s0 + 47] = t0
-							goto .L485
-							.L483:
-							// @loc decode.hydro:2110
+							goto .L507
+							.L505:
+							// @loc decode.hydro:2824
 							if r_s1 == 224 then
-								goto .L487
+								goto .L509
 							end
 							if r_s1 ~= 225 then
-								goto .L486
+								goto .L508
 							end
-							.L487:
+							.L509:
 							t0 = 44
 							mem8[r_s0 + 47] = t0
-							goto .L488
-							.L486:
-							// @loc decode.hydro:2111
+							goto .L510
+							.L508:
+							// @loc decode.hydro:2825
 							if r_s1 == 87 then
-								goto .L490
+								goto .L512
 							end
 							if r_s1 ~= 88 then
-								goto .L489
+								goto .L511
 							end
-							.L490:
+							.L512:
 							t0 = 45
 							mem8[r_s0 + 47] = t0
-							goto .L491
-							.L489:
-							// @loc decode.hydro:2112
+							goto .L513
+							.L511:
+							// @loc decode.hydro:2826
 							if r_s1 == 57 then
 								t0 = 3
 								mem8[r_s0 + 42] = t0
 								t0 = 34
 								mem8[r_s0 + 47] = t0
 							else
-								// @loc decode.hydro:2113
+								// @loc decode.hydro:2827
 								t0 = 0
 								mem8[r_s0 + 47] = t0
 							end
-							.L491:
-							.L488:
-							.L485:
-							.L482:
-							.L479:
+							.L513:
+							.L510:
+							.L507:
+							.L504:
+							.L501:
 						end
 					end
-					.L476:
+					.L498:
 				end
 			end
-			// @loc decode.hydro:2115
+			// @loc decode.hydro:2829
 			r0 = 1
-			.L470:
+			.L492:
 		end
 		ret
 	end
 
-// @hydro-local decode_one arch u32 decode.hydro 2119 1 1 0 4 7
-// @hydro-local decode_one bytes const*u8 decode.hydro 2119 1 4 0 8 7
-// @hydro-local decode_one avail u64 decode.hydro 2119 1 2 0 8 7
-// @hydro-local decode_one va u64 decode.hydro 2119 1 3 0 8 7
-// @hydro-local decode_one d *semir.DecInsn decode.hydro 2119 1 0 0 8 7
-// @loc decode.hydro:2119
+// @hydro-local decode_one arch u32 decode.hydro 2833 1 1 0 4 7
+// @hydro-local decode_one bytes const*u8 decode.hydro 2833 1 4 0 8 7
+// @hydro-local decode_one avail u64 decode.hydro 2833 1 2 0 8 7
+// @hydro-local decode_one va u64 decode.hydro 2833 1 3 0 8 7
+// @hydro-local decode_one d *semir.DecInsn decode.hydro 2833 1 0 0 8 7
+// @loc decode.hydro:2833
 align 4
 decode_one:
 	do
@@ -12983,41 +16136,69 @@ decode_one:
 			r_s4 := a1
 			r_s2 := a2
 			r_s3 := a3
-			// @loc decode.hydro:2120
+			// @loc decode.hydro:2834
 			if r_s1 == 2 then
 				a0 := r_s4
 				a1 := r_s2
 				a2 := r_s3
 				a3 := r_s0
 				invoke decode_a64
-				goto .L492
+				goto .L514
 			end
-			// @loc decode.hydro:2121
+			// @loc decode.hydro:2835
 			if r_s1 == 1 then
 				a0 := r_s4
 				a1 := r_s2
 				a2 := r_s3
-				a3 := r_s0
-				invoke decode_x64
-				goto .L492
+				a3 = 64
+				t0 := r_s0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke decode_x86
+				t0 := r0
+				.L515:
+				r0 := t0
+				goto .L514
 			end
-			// @loc decode.hydro:2122
+			// @loc decode.hydro:2836
+			if r_s1 == 7 then
+				a0 := r_s4
+				a1 := r_s2
+				a2 := r_s3
+				a3 = 32
+				t0 := r_s0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				invoke decode_x86
+				goto .L514
+			end
+			// @loc decode.hydro:2837
 			if r_s1 == 3 then
 				a0 := r_s4
 				a1 := r_s2
 				a2 := r_s3
 				a3 := r_s0
 				invoke decode_ir3
-				goto .L492
+				goto .L514
 			end
-			// @loc decode.hydro:2123
+			// @loc decode.hydro:2838
 			if r_s1 == 4 then
-				goto .L494
+				goto .L517
 			end
 			if r_s1 ~= 5 then
-				goto .L493
+				goto .L516
 			end
-			.L494:
+			.L517:
 			a0 := r_s4
 			a1 := r_s2
 			a2 := r_s3
@@ -13031,32 +16212,31 @@ decode_one:
 				mov x4, @t0
 			end
 			invoke decode_rdna
-			goto .L492
-			.L493:
-			// @loc decode.hydro:2124
+			goto .L514
+			.L516:
+			// @loc decode.hydro:2839
 			if r_s1 == 6 then
 				a0 := r_s4
 				a1 := r_s2
 				a2 := r_s3
 				a3 := r_s0
 				invoke decode_spirv
-				goto .L492
+				goto .L514
 			end
-			// @loc decode.hydro:2125
+			// @loc decode.hydro:2840
 			a0 := r_s0
 			a1 := r_s3
 			a2 := r_s1
 			invoke _zero_dec
-			// @loc decode.hydro:2126
+			// @loc decode.hydro:2841
 			if r_s2 >=u 4 then
 				t0 = 4
 				mem8[r_s0 + 40] = t0
 			else
 				t0 := r_s2
-				t0 = zext8(t0)
 				mem8[r_s0 + 40] = t0
 			end
-			// @loc decode.hydro:2127
+			// @loc decode.hydro:2842
 			t0 = mem8[r_s0 + 40]
 			t1 = 0
 			if_arch aarch64
@@ -13068,128 +16248,315 @@ decode_one:
 				movzx @t0:32, r10b
 			end
 			r0 := t0
-			.L492:
+			.L514:
 		end
 		ret
 	end
 
-// @hydro-local _fmt_x64_reg out *wb.DynBuf decode.hydro 2134 1 0 0 8 7
-// @hydro-local _fmt_x64_reg r i16 decode.hydro 2134 0 0 0 2 3
-// @loc decode.hydro:2134
+// @hydro-local _fmt_gpreg out *wb.DynBuf decode.hydro 2849 1 0 0 8 7
+// @hydro-local _fmt_gpreg r i16 decode.hydro 2849 1 1 0 2 7
+// @hydro-local _fmt_gpreg width u8 decode.hydro 2849 1 2 0 1 7
+// @loc decode.hydro:2849
 align 4
-_fmt_x64_reg:
+_fmt_gpreg:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0
-		frame save abi.lr, abi.s0, locals(l1: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
-			t0 := a1
-			t0 = sext16(t0)
-			mem64[stack + frame.l1] = t0
-			// @loc decode.hydro:2135
-			if t0 == 0 then
-				a0 := r_s0
-				addr @t0, _hstr_13200
-				a1 := t0
-				invoke wb.db_push_cstr
-				t0 := r0
-			else
-				// @loc decode.hydro:2136
-				t0 = mem64[stack + frame.l1]
-				if t0 == 1 then
+			r_s1 := a1
+			r_s1 = sext16(r_s1)
+			r_s2 := a2
+			r_s2 = zext8(r_s2)
+			// @loc decode.hydro:2850
+			if r_s1 <s 0 then
+				goto .L519
+			end
+			if r_s1 >=s 8 then
+				goto .L519
+			end
+			// @loc decode.hydro:2851
+			if r_s2 == 1 then
+				// @loc decode.hydro:2852
+				if r_s1 == 0 then
 					a0 := r_s0
-					addr @t0, _hstr_13214
+					addr @t0, _hstr_17033
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc decode.hydro:2137
-					t0 = mem64[stack + frame.l1]
-					if t0 == 2 then
+					// @loc decode.hydro:2853
+					if r_s1 == 1 then
 						a0 := r_s0
-						addr @t0, _hstr_13228
+						addr @t0, _hstr_17047
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
 					else
-						// @loc decode.hydro:2138
-						t0 = mem64[stack + frame.l1]
-						if t0 == 3 then
+						// @loc decode.hydro:2854
+						if r_s1 == 2 then
 							a0 := r_s0
-							addr @t0, _hstr_13242
+							addr @t0, _hstr_17061
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 						else
-							// @loc decode.hydro:2139
-							t0 = mem64[stack + frame.l1]
-							if t0 == 4 then
+							// @loc decode.hydro:2855
+							if r_s1 == 3 then
 								a0 := r_s0
-								addr @t0, _hstr_13256
+								addr @t0, _hstr_17075
 								a1 := t0
 								invoke wb.db_push_cstr
 								t0 := r0
 							else
-								// @loc decode.hydro:2140
-								t0 = mem64[stack + frame.l1]
-								if t0 == 5 then
+								// @loc decode.hydro:2856
+								if r_s1 == 4 then
 									a0 := r_s0
-									addr @t0, _hstr_13270
+									addr @t0, _hstr_17089
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
 								else
-									// @loc decode.hydro:2141
-									t0 = mem64[stack + frame.l1]
-									if t0 == 6 then
+									// @loc decode.hydro:2857
+									if r_s1 == 5 then
 										a0 := r_s0
-										addr @t0, _hstr_13284
+										addr @t0, _hstr_17103
 										a1 := t0
 										invoke wb.db_push_cstr
 										t0 := r0
 									else
-										// @loc decode.hydro:2142
-										t0 = mem64[stack + frame.l1]
-										if t0 == 7 then
+										// @loc decode.hydro:2858
+										if r_s1 == 6 then
 											a0 := r_s0
-											addr @t0, _hstr_13298
+											addr @t0, _hstr_17117
 											a1 := t0
 											invoke wb.db_push_cstr
 											t0 := r0
 										else
-											// @loc decode.hydro:2143
-											t0 = mem64[stack + frame.l1]
-											if t0 <s 8 then
-												goto .L496
-											end
-											t0 = mem64[stack + frame.l1]
-											if t0 >=s 16 then
-												goto .L496
-											end
-											// @loc decode.hydro:2144
+											// @loc decode.hydro:2859
 											a0 := r_s0
-											t0 = 114
-											t0 = zext8(t0)
-											a1 := t0
-											invoke wb.db_push_u8
-											t0 := r0
-											// @loc decode.hydro:2145
-											a0 := r_s0
-											t0 = mem64[stack + frame.l1]
-											a1 := t0
-											invoke wb.db_push_u64
-											t0 := r0
-											goto .L497
-											.L496:
-											// @loc decode.hydro:2147
-											a0 := r_s0
-											addr @t0, _hstr_13334
+											addr @t0, _hstr_17128
 											a1 := t0
 											invoke wb.db_push_cstr
 											t0 := r0
-											.L497:
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			else
+				// @loc decode.hydro:2861
+				if r_s2 == 2 then
+					// @loc decode.hydro:2862
+					if r_s1 == 0 then
+						a0 := r_s0
+						addr @t0, _hstr_17146
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:2863
+						if r_s1 == 1 then
+							a0 := r_s0
+							addr @t0, _hstr_17160
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:2864
+							if r_s1 == 2 then
+								a0 := r_s0
+								addr @t0, _hstr_17174
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:2865
+								if r_s1 == 3 then
+									a0 := r_s0
+									addr @t0, _hstr_17188
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:2866
+									if r_s1 == 4 then
+										a0 := r_s0
+										addr @t0, _hstr_17202
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:2867
+										if r_s1 == 5 then
+											a0 := r_s0
+											addr @t0, _hstr_17216
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											// @loc decode.hydro:2868
+											if r_s1 == 6 then
+												a0 := r_s0
+												addr @t0, _hstr_17230
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											else
+												// @loc decode.hydro:2869
+												a0 := r_s0
+												addr @t0, _hstr_17241
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				else
+					// @loc decode.hydro:2871
+					if r_s2 == 4 then
+						// @loc decode.hydro:2872
+						if r_s1 == 0 then
+							a0 := r_s0
+							addr @t0, _hstr_17259
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:2873
+							if r_s1 == 1 then
+								a0 := r_s0
+								addr @t0, _hstr_17273
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:2874
+								if r_s1 == 2 then
+									a0 := r_s0
+									addr @t0, _hstr_17287
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:2875
+									if r_s1 == 3 then
+										a0 := r_s0
+										addr @t0, _hstr_17301
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:2876
+										if r_s1 == 4 then
+											a0 := r_s0
+											addr @t0, _hstr_17315
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											// @loc decode.hydro:2877
+											if r_s1 == 5 then
+												a0 := r_s0
+												addr @t0, _hstr_17329
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											else
+												// @loc decode.hydro:2878
+												if r_s1 == 6 then
+													a0 := r_s0
+													addr @t0, _hstr_17343
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												else
+													// @loc decode.hydro:2879
+													a0 := r_s0
+													addr @t0, _hstr_17354
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					else
+						// @loc decode.hydro:2882
+						if r_s1 == 0 then
+							a0 := r_s0
+							addr @t0, _hstr_17369
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:2883
+							if r_s1 == 1 then
+								a0 := r_s0
+								addr @t0, _hstr_17383
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:2884
+								if r_s1 == 2 then
+									a0 := r_s0
+									addr @t0, _hstr_17397
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:2885
+									if r_s1 == 3 then
+										a0 := r_s0
+										addr @t0, _hstr_17411
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:2886
+										if r_s1 == 4 then
+											a0 := r_s0
+											addr @t0, _hstr_17425
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											// @loc decode.hydro:2887
+											if r_s1 == 5 then
+												a0 := r_s0
+												addr @t0, _hstr_17439
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											else
+												// @loc decode.hydro:2888
+												if r_s1 == 6 then
+													a0 := r_s0
+													addr @t0, _hstr_17453
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												else
+													// @loc decode.hydro:2889
+													a0 := r_s0
+													addr @t0, _hstr_17464
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												end
+											end
 										end
 									end
 								end
@@ -13198,514 +16565,817 @@ _fmt_x64_reg:
 					end
 				end
 			end
-			.L495:
+			goto .L520
+			.L519:
+			// @loc decode.hydro:2892
+			if r_s1 <s 8 then
+				goto .L521
+			end
+			if r_s1 >=s 16 then
+				goto .L521
+			end
+			// @loc decode.hydro:2893
+			a0 := r_s0
+			t0 = 114
+			t0 = zext8(t0)
+			a1 := t0
+			invoke wb.db_push_u8
+			t0 := r0
+			// @loc decode.hydro:2894
+			a0 := r_s0
+			t0 := r_s1
+			a1 := t0
+			invoke wb.db_push_u64
+			t0 := r0
+			// @loc decode.hydro:2895
+			if r_s2 == 1 then
+				a0 := r_s0
+				t0 = 98
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+			else
+				// @loc decode.hydro:2896
+				if r_s2 == 2 then
+					a0 := r_s0
+					t0 = 119
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+				else
+					// @loc decode.hydro:2897
+					if r_s2 == 4 then
+						a0 := r_s0
+						t0 = 100
+						t0 = zext8(t0)
+						a1 := t0
+						invoke wb.db_push_u8
+						t0 := r0
+					end
+				end
+			end
+			goto .L522
+			.L521:
+			// @loc decode.hydro:2899
+			if r_s2 ~= 1 then
+				goto .L523
+			end
+			if r_s1 <s 16 then
+				goto .L523
+			end
+			if r_s1 >=s 24 then
+				goto .L523
+			end
+			// @loc decode.hydro:2900
+			if r_s1 == 16 then
+				a0 := r_s0
+				addr @t0, _hstr_17554
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+			else
+				// @loc decode.hydro:2901
+				if r_s1 == 17 then
+					a0 := r_s0
+					addr @t0, _hstr_17568
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:2902
+					if r_s1 == 18 then
+						a0 := r_s0
+						addr @t0, _hstr_17582
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:2903
+						if r_s1 == 19 then
+							a0 := r_s0
+							addr @t0, _hstr_17596
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:2904
+							if r_s1 == 20 then
+								a0 := r_s0
+								addr @t0, _hstr_17610
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:2905
+								if r_s1 == 21 then
+									a0 := r_s0
+									addr @t0, _hstr_17624
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:2906
+									if r_s1 == 22 then
+										a0 := r_s0
+										addr @t0, _hstr_17638
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:2907
+										a0 := r_s0
+										addr @t0, _hstr_17649
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			goto .L524
+			.L523:
+			// @loc decode.hydro:2910
+			a0 := r_s0
+			addr @t0, _hstr_17660
+			a1 := t0
+			invoke wb.db_push_cstr
+			t0 := r0
+			.L524:
+			.L522:
+			.L520:
+			.L518:
 		end
 		ret
 	end
 
-// @hydro-local _fmt_a64_reg out *wb.DynBuf decode.hydro 2151 1 0 0 8 7
-// @hydro-local _fmt_a64_reg r i16 decode.hydro 2151 0 0 0 2 3
-// @hydro-local _fmt_a64_reg use_sp bool decode.hydro 2151 1 1 0 1 7
-// @loc decode.hydro:2151
+// @hydro-local _fmt_a64_reg out *wb.DynBuf decode.hydro 2914 1 0 0 8 7
+// @hydro-local _fmt_a64_reg r i16 decode.hydro 2914 1 1 0 2 7
+// @hydro-local _fmt_a64_reg use_sp bool decode.hydro 2914 1 2 0 1 7
+// @loc decode.hydro:2914
 align 4
 _fmt_a64_reg:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l1: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
-			t0 := a1
-			t0 = sext16(t0)
-			mem64[stack + frame.l1] = t0
-			r_s1 := a2
-			// @loc decode.hydro:2152
-			t0 = mem64[stack + frame.l1]
-			if t0 == 31 then
-				// @loc decode.hydro:2153
-				if r_s1 ~= 0 then
+			r_s1 := a1
+			r_s1 = sext16(r_s1)
+			r_s2 := a2
+			// @loc decode.hydro:2915
+			if r_s1 == 31 then
+				// @loc decode.hydro:2916
+				if r_s2 ~= 0 then
 					a0 := r_s0
-					addr @t0, _hstr_13359
+					addr @t0, _hstr_17685
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc decode.hydro:2154
+					// @loc decode.hydro:2917
 					a0 := r_s0
-					addr @t0, _hstr_13370
+					addr @t0, _hstr_17696
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
 			else
-				// @loc decode.hydro:2156
-				t0 = mem64[stack + frame.l1]
-				if t0 <s 0 then
-					goto .L499
+				// @loc decode.hydro:2919
+				if r_s1 <s 0 then
+					goto .L526
 				end
-				t0 = mem64[stack + frame.l1]
-				if t0 >=s 31 then
-					goto .L499
+				if r_s1 >=s 31 then
+					goto .L526
 				end
-				// @loc decode.hydro:2157
+				// @loc decode.hydro:2920
 				a0 := r_s0
 				t0 = 120
 				t0 = zext8(t0)
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc decode.hydro:2158
+				// @loc decode.hydro:2921
 				a0 := r_s0
-				t0 = mem64[stack + frame.l1]
+				t0 := r_s1
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				goto .L500
-				.L499:
-				// @loc decode.hydro:2160
+				goto .L527
+				.L526:
+				// @loc decode.hydro:2923
 				a0 := r_s0
-				addr @t0, _hstr_13406
+				addr @t0, _hstr_17732
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				.L500:
+				.L527:
 			end
-			.L498:
+			.L525:
 		end
 		ret
 	end
 
-// @hydro-local _fmt_op_mnem out *wb.DynBuf decode.hydro 2164 1 0 0 8 7
-// @hydro-local _fmt_op_mnem op u8 decode.hydro 2164 1 1 0 1 7
-// @hydro-local _fmt_op_mnem cf u8 decode.hydro 2164 1 3 0 1 7
-// @hydro-local _fmt_op_mnem arch u8 decode.hydro 2164 1 2 0 1 7
-// @loc decode.hydro:2164
+// @hydro-local _fmt_x86_jcc out *wb.DynBuf decode.hydro 2927 1 0 0 8 7
+// @hydro-local _fmt_x86_jcc cond u8 decode.hydro 2927 1 1 0 1 7
+// @loc decode.hydro:2927
 align 4
-_fmt_op_mnem:
+_fmt_x86_jcc:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
 			r_s1 = zext8(r_s1)
-			r_s3 := a2
-			r_s3 = zext8(r_s3)
-			r_s2 := a3
-			r_s2 = zext8(r_s2)
-			// @loc decode.hydro:2165
-			if r_s2 ~= 6 then
-				goto .L502
-			end
-			if r_s1 ~= 0 then
-				goto .L502
-			end
-			if r_s3 ~= 0 then
-				goto .L502
-			end
-			// @loc decode.hydro:2166
-			a0 := r_s0
-			addr @t0, _hstr_13439
-			a1 := t0
-			invoke wb.db_push_cstr
-			t0 := r0
-			// @loc decode.hydro:2167
-			goto .L501
-			.L502:
-			// @loc decode.hydro:2169
-			if r_s3 == 6 then
-				// @loc decode.hydro:2170
-				if r_s2 == 3 then
-					a0 := r_s0
-					addr @t0, _hstr_13458
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-				else
-					// @loc decode.hydro:2171
-					if r_s2 == 4 then
-						goto .L504
-					end
-					if r_s2 ~= 5 then
-						goto .L503
-					end
-					.L504:
-					a0 := r_s0
-					addr @t0, _hstr_13476
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-					goto .L505
-					.L503:
-					// @loc decode.hydro:2172
-					a0 := r_s0
-					addr @t0, _hstr_13487
-					a1 := t0
-					invoke wb.db_push_cstr
-					t0 := r0
-					.L505:
-				end
-				// @loc decode.hydro:2174
-				goto .L501
-			else
-				// @loc decode.hydro:2175
-				if r_s3 == 3 then
-					// @loc decode.hydro:2176
-					if r_s2 == 2 then
-						a0 := r_s0
-						addr @t0, _hstr_13506
-						a1 := t0
-						invoke wb.db_push_cstr
-						t0 := r0
-					else
-						a0 := r_s0
-						addr @t0, _hstr_13517
-						a1 := t0
-						invoke wb.db_push_cstr
-						t0 := r0
-					end
-					// @loc decode.hydro:2177
-					goto .L501
-				else
-					// @loc decode.hydro:2178
-					if r_s3 == 4 then
-						// @loc decode.hydro:2179
-						if r_s2 == 2 then
-							a0 := r_s0
-							addr @t0, _hstr_13536
-							a1 := t0
-							invoke wb.db_push_cstr
-							t0 := r0
-						else
-							a0 := r_s0
-							addr @t0, _hstr_13547
-							a1 := t0
-							invoke wb.db_push_cstr
-							t0 := r0
-						end
-						// @loc decode.hydro:2180
-						goto .L501
-					else
-						// @loc decode.hydro:2181
-						if r_s3 == 1 then
-							// @loc decode.hydro:2182
-							if r_s2 == 2 then
-								a0 := r_s0
-								addr @t0, _hstr_13566
-								a1 := t0
-								invoke wb.db_push_cstr
-								t0 := r0
-							else
-								a0 := r_s0
-								addr @t0, _hstr_13577
-								a1 := t0
-								invoke wb.db_push_cstr
-								t0 := r0
-							end
-							// @loc decode.hydro:2183
-							goto .L501
-						else
-							// @loc decode.hydro:2184
-							if r_s3 == 2 then
-								// @loc decode.hydro:2185
-								if r_s2 == 2 then
-									a0 := r_s0
-									addr @t0, _hstr_13596
-									a1 := t0
-									invoke wb.db_push_cstr
-									t0 := r0
-								else
-									a0 := r_s0
-									addr @t0, _hstr_13607
-									a1 := t0
-									invoke wb.db_push_cstr
-									t0 := r0
-								end
-								// @loc decode.hydro:2186
-								goto .L501
-							else
-								// @loc decode.hydro:2187
-								if r_s3 == 5 then
-									// @loc decode.hydro:2188
-									if r_s2 == 2 then
-										a0 := r_s0
-										addr @t0, _hstr_13626
-										a1 := t0
-										invoke wb.db_push_cstr
-										t0 := r0
-									else
-										a0 := r_s0
-										addr @t0, _hstr_13637
-										a1 := t0
-										invoke wb.db_push_cstr
-										t0 := r0
-									end
-									// @loc decode.hydro:2189
-									goto .L501
-								else
-									// @loc decode.hydro:2190
-									if r_s3 == 8 then
-										// @loc decode.hydro:2191
-										if r_s2 == 2 then
-											a0 := r_s0
-											addr @t0, _hstr_13656
-											a1 := t0
-											invoke wb.db_push_cstr
-											t0 := r0
-										else
-											a0 := r_s0
-											addr @t0, _hstr_13667
-											a1 := t0
-											invoke wb.db_push_cstr
-											t0 := r0
-										end
-										// @loc decode.hydro:2192
-										goto .L501
-									else
-										// @loc decode.hydro:2193
-										if r_s3 == 7 then
-											// @loc decode.hydro:2194
-											a0 := r_s0
-											addr @t0, _hstr_13682
-											a1 := t0
-											invoke wb.db_push_cstr
-											t0 := r0
-											// @loc decode.hydro:2195
-											goto .L501
-										end
-									end
-								end
-							end
-						end
-					end
-				end
-			end
-			// @loc decode.hydro:2197
-			if r_s1 == 0 then
+			// @loc decode.hydro:2928
+			if r_s1 == 1 then
 				a0 := r_s0
-				addr @t0, _hstr_13697
+				addr @t0, _hstr_17753
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc decode.hydro:2198
-				if r_s1 == 1 then
+				// @loc decode.hydro:2929
+				if r_s1 == 2 then
 					a0 := r_s0
-					addr @t0, _hstr_13711
+					addr @t0, _hstr_17767
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc decode.hydro:2199
-					if r_s1 == 2 then
+					// @loc decode.hydro:2930
+					if r_s1 == 3 then
 						a0 := r_s0
-						addr @t0, _hstr_13725
+						addr @t0, _hstr_17781
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
 					else
-						// @loc decode.hydro:2200
-						if r_s1 == 3 then
+						// @loc decode.hydro:2931
+						if r_s1 == 4 then
 							a0 := r_s0
-							addr @t0, _hstr_13739
+							addr @t0, _hstr_17795
 							a1 := t0
 							invoke wb.db_push_cstr
 							t0 := r0
 						else
-							// @loc decode.hydro:2201
-							if r_s1 == 4 then
+							// @loc decode.hydro:2932
+							if r_s1 == 5 then
 								a0 := r_s0
-								addr @t0, _hstr_13753
+								addr @t0, _hstr_17809
 								a1 := t0
 								invoke wb.db_push_cstr
 								t0 := r0
 							else
-								// @loc decode.hydro:2202
-								if r_s1 == 5 then
+								// @loc decode.hydro:2933
+								if r_s1 == 6 then
 									a0 := r_s0
-									addr @t0, _hstr_13767
+									addr @t0, _hstr_17823
 									a1 := t0
 									invoke wb.db_push_cstr
 									t0 := r0
 								else
-									// @loc decode.hydro:2203
-									if r_s1 == 6 then
+									// @loc decode.hydro:2934
+									if r_s1 == 7 then
 										a0 := r_s0
-										addr @t0, _hstr_13781
+										addr @t0, _hstr_17837
 										a1 := t0
 										invoke wb.db_push_cstr
 										t0 := r0
 									else
-										// @loc decode.hydro:2204
-										if r_s1 == 7 then
+										// @loc decode.hydro:2935
+										if r_s1 == 8 then
 											a0 := r_s0
-											addr @t0, _hstr_13795
+											addr @t0, _hstr_17851
 											a1 := t0
 											invoke wb.db_push_cstr
 											t0 := r0
 										else
-											// @loc decode.hydro:2205
-											if r_s1 == 10 then
+											// @loc decode.hydro:2936
+											if r_s1 == 9 then
 												a0 := r_s0
-												addr @t0, _hstr_13809
+												addr @t0, _hstr_17865
 												a1 := t0
 												invoke wb.db_push_cstr
 												t0 := r0
 											else
-												// @loc decode.hydro:2206
-												if r_s1 == 11 then
+												// @loc decode.hydro:2937
+												if r_s1 == 10 then
 													a0 := r_s0
-													addr @t0, _hstr_13823
+													addr @t0, _hstr_17879
 													a1 := t0
 													invoke wb.db_push_cstr
 													t0 := r0
 												else
-													// @loc decode.hydro:2207
-													if r_s1 == 12 then
+													// @loc decode.hydro:2938
+													if r_s1 == 11 then
 														a0 := r_s0
-														addr @t0, _hstr_13837
+														addr @t0, _hstr_17893
 														a1 := t0
 														invoke wb.db_push_cstr
 														t0 := r0
 													else
-														// @loc decode.hydro:2208
-														if r_s1 == 13 then
+														// @loc decode.hydro:2939
+														if r_s1 == 12 then
 															a0 := r_s0
-															addr @t0, _hstr_13851
+															addr @t0, _hstr_17907
 															a1 := t0
 															invoke wb.db_push_cstr
 															t0 := r0
 														else
-															// @loc decode.hydro:2209
-															if r_s1 == 14 then
+															// @loc decode.hydro:2940
+															if r_s1 == 13 then
 																a0 := r_s0
-																addr @t0, _hstr_13865
+																addr @t0, _hstr_17921
 																a1 := t0
 																invoke wb.db_push_cstr
 																t0 := r0
 															else
-																// @loc decode.hydro:2210
-																if r_s1 == 15 then
+																// @loc decode.hydro:2941
+																if r_s1 == 14 then
 																	a0 := r_s0
-																	addr @t0, _hstr_13879
+																	addr @t0, _hstr_17935
 																	a1 := t0
 																	invoke wb.db_push_cstr
 																	t0 := r0
 																else
-																	// @loc decode.hydro:2211
-																	if r_s1 == 16 then
+																	// @loc decode.hydro:2942
+																	if r_s1 == 15 then
 																		a0 := r_s0
-																		addr @t0, _hstr_13893
+																		addr @t0, _hstr_17949
 																		a1 := t0
 																		invoke wb.db_push_cstr
 																		t0 := r0
 																	else
-																		// @loc decode.hydro:2212
-																		if r_s1 == 17 then
+																		// @loc decode.hydro:2943
+																		if r_s1 == 16 then
 																			a0 := r_s0
-																			addr @t0, _hstr_13907
+																			addr @t0, _hstr_17963
 																			a1 := t0
 																			invoke wb.db_push_cstr
 																			t0 := r0
 																		else
-																			// @loc decode.hydro:2213
-																			if r_s1 == 20 then
+																			// @loc decode.hydro:2944
+																			a0 := r_s0
+																			addr @t0, _hstr_17974
+																			a1 := t0
+																			invoke wb.db_push_cstr
+																			t0 := r0
+																		end
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			.L528:
+		end
+		ret
+	end
+
+// @hydro-local _fmt_xmn out *wb.DynBuf decode.hydro 2948 1 0 0 8 7
+// @hydro-local _fmt_xmn hint u32 decode.hydro 2948 1 1 0 4 7
+// @loc decode.hydro:2948
+align 4
+_fmt_xmn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
+			r_s0 := a0
+			r_s1:32 := a1:32
+			// @loc decode.hydro:2949
+			if r_s1 == 1 then
+				a0 := r_s0
+				addr @t0, _hstr_17995
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+			else
+				// @loc decode.hydro:2950
+				if r_s1 == 2 then
+					a0 := r_s0
+					addr @t0, _hstr_18009
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:2951
+					if r_s1 == 3 then
+						a0 := r_s0
+						addr @t0, _hstr_18023
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:2952
+						if r_s1 == 4 then
+							a0 := r_s0
+							addr @t0, _hstr_18037
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:2953
+							if r_s1 == 5 then
+								a0 := r_s0
+								addr @t0, _hstr_18051
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:2954
+								if r_s1 == 6 then
+									a0 := r_s0
+									addr @t0, _hstr_18065
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:2955
+									if r_s1 == 7 then
+										a0 := r_s0
+										addr @t0, _hstr_18079
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:2956
+										if r_s1 == 8 then
+											a0 := r_s0
+											addr @t0, _hstr_18093
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											// @loc decode.hydro:2957
+											if r_s1 == 9 then
+												a0 := r_s0
+												addr @t0, _hstr_18107
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											else
+												// @loc decode.hydro:2958
+												if r_s1 == 10 then
+													a0 := r_s0
+													addr @t0, _hstr_18121
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												else
+													// @loc decode.hydro:2959
+													if r_s1 == 11 then
+														a0 := r_s0
+														addr @t0, _hstr_18135
+														a1 := t0
+														invoke wb.db_push_cstr
+														t0 := r0
+													else
+														// @loc decode.hydro:2960
+														if r_s1 == 12 then
+															a0 := r_s0
+															addr @t0, _hstr_18149
+															a1 := t0
+															invoke wb.db_push_cstr
+															t0 := r0
+														else
+															// @loc decode.hydro:2961
+															if r_s1 == 13 then
+																a0 := r_s0
+																addr @t0, _hstr_18163
+																a1 := t0
+																invoke wb.db_push_cstr
+																t0 := r0
+															else
+																// @loc decode.hydro:2962
+																if r_s1 == 14 then
+																	a0 := r_s0
+																	addr @t0, _hstr_18177
+																	a1 := t0
+																	invoke wb.db_push_cstr
+																	t0 := r0
+																else
+																	// @loc decode.hydro:2963
+																	if r_s1 == 15 then
+																		a0 := r_s0
+																		addr @t0, _hstr_18191
+																		a1 := t0
+																		invoke wb.db_push_cstr
+																		t0 := r0
+																	else
+																		// @loc decode.hydro:2964
+																		if r_s1 == 16 then
+																			a0 := r_s0
+																			addr @t0, _hstr_18205
+																			a1 := t0
+																			invoke wb.db_push_cstr
+																			t0 := r0
+																		else
+																			// @loc decode.hydro:2965
+																			if r_s1 == 17 then
 																				a0 := r_s0
-																				addr @t0, _hstr_13921
+																				addr @t0, _hstr_18219
 																				a1 := t0
 																				invoke wb.db_push_cstr
 																				t0 := r0
 																			else
-																				// @loc decode.hydro:2214
-																				if r_s1 == 21 then
+																				// @loc decode.hydro:2966
+																				if r_s1 == 18 then
 																					a0 := r_s0
-																					addr @t0, _hstr_13935
+																					addr @t0, _hstr_18233
 																					a1 := t0
 																					invoke wb.db_push_cstr
 																					t0 := r0
 																				else
-																					// @loc decode.hydro:2215
-																					if r_s1 == 23 then
+																					// @loc decode.hydro:2967
+																					if r_s1 == 19 then
 																						a0 := r_s0
-																						addr @t0, _hstr_13949
+																						addr @t0, _hstr_18247
 																						a1 := t0
 																						invoke wb.db_push_cstr
 																						t0 := r0
 																					else
-																						// @loc decode.hydro:2216
-																						if r_s1 == 29 then
+																						// @loc decode.hydro:2968
+																						if r_s1 == 20 then
 																							a0 := r_s0
-																							addr @t0, _hstr_13963
+																							addr @t0, _hstr_18261
 																							a1 := t0
 																							invoke wb.db_push_cstr
 																							t0 := r0
 																						else
-																							// @loc decode.hydro:2217
-																							if r_s1 == 30 then
+																							// @loc decode.hydro:2969
+																							if r_s1 == 21 then
 																								a0 := r_s0
-																								addr @t0, _hstr_13977
+																								addr @t0, _hstr_18275
 																								a1 := t0
 																								invoke wb.db_push_cstr
 																								t0 := r0
 																							else
-																								// @loc decode.hydro:2218
-																								if r_s1 == 31 then
+																								// @loc decode.hydro:2970
+																								if r_s1 == 22 then
 																									a0 := r_s0
-																									addr @t0, _hstr_13991
+																									addr @t0, _hstr_18289
 																									a1 := t0
 																									invoke wb.db_push_cstr
 																									t0 := r0
 																								else
-																									// @loc decode.hydro:2219
-																									if r_s1 == 33 then
-																										// @loc decode.hydro:2220
-																										if r_s2 == 2 then
-																											a0 := r_s0
-																											addr @t0, _hstr_14009
-																											a1 := t0
-																											invoke wb.db_push_cstr
-																											t0 := r0
-																										else
-																											a0 := r_s0
-																											addr @t0, _hstr_14020
-																											a1 := t0
-																											invoke wb.db_push_cstr
-																											t0 := r0
-																										end
+																									// @loc decode.hydro:2971
+																									if r_s1 == 23 then
+																										a0 := r_s0
+																										addr @t0, _hstr_18303
+																										a1 := t0
+																										invoke wb.db_push_cstr
+																										t0 := r0
 																									else
-																										// @loc decode.hydro:2221
-																										if r_s1 == 43 then
+																										// @loc decode.hydro:2972
+																										if r_s1 == 24 then
 																											a0 := r_s0
-																											addr @t0, _hstr_14034
+																											addr @t0, _hstr_18317
 																											a1 := t0
 																											invoke wb.db_push_cstr
 																											t0 := r0
 																										else
-																											// @loc decode.hydro:2222
-																											if r_s1 == 44 then
+																											// @loc decode.hydro:2973
+																											if r_s1 == 25 then
 																												a0 := r_s0
-																												addr @t0, _hstr_14048
+																												addr @t0, _hstr_18331
 																												a1 := t0
 																												invoke wb.db_push_cstr
 																												t0 := r0
 																											else
-																												// @loc decode.hydro:2223
-																												if r_s1 == 45 then
+																												// @loc decode.hydro:2974
+																												if r_s1 == 26 then
 																													a0 := r_s0
-																													addr @t0, _hstr_14062
+																													addr @t0, _hstr_18345
 																													a1 := t0
 																													invoke wb.db_push_cstr
 																													t0 := r0
 																												else
-																													// @loc decode.hydro:2224
-																													a0 := r_s0
-																													addr @t0, _hstr_14073
-																													a1 := t0
-																													invoke wb.db_push_cstr
-																													t0 := r0
+																													// @loc decode.hydro:2975
+																													if r_s1 == 27 then
+																														a0 := r_s0
+																														addr @t0, _hstr_18359
+																														a1 := t0
+																														invoke wb.db_push_cstr
+																														t0 := r0
+																													else
+																														// @loc decode.hydro:2976
+																														if r_s1 == 28 then
+																															a0 := r_s0
+																															addr @t0, _hstr_18373
+																															a1 := t0
+																															invoke wb.db_push_cstr
+																															t0 := r0
+																														else
+																															// @loc decode.hydro:2977
+																															if r_s1 == 29 then
+																																a0 := r_s0
+																																addr @t0, _hstr_18387
+																																a1 := t0
+																																invoke wb.db_push_cstr
+																																t0 := r0
+																															else
+																																// @loc decode.hydro:2978
+																																if r_s1 == 30 then
+																																	a0 := r_s0
+																																	addr @t0, _hstr_18401
+																																	a1 := t0
+																																	invoke wb.db_push_cstr
+																																	t0 := r0
+																																else
+																																	// @loc decode.hydro:2979
+																																	if r_s1 == 31 then
+																																		a0 := r_s0
+																																		addr @t0, _hstr_18415
+																																		a1 := t0
+																																		invoke wb.db_push_cstr
+																																		t0 := r0
+																																	else
+																																		// @loc decode.hydro:2980
+																																		if r_s1 == 32 then
+																																			a0 := r_s0
+																																			addr @t0, _hstr_18429
+																																			a1 := t0
+																																			invoke wb.db_push_cstr
+																																			t0 := r0
+																																		else
+																																			// @loc decode.hydro:2981
+																																			if r_s1 == 33 then
+																																				a0 := r_s0
+																																				addr @t0, _hstr_18443
+																																				a1 := t0
+																																				invoke wb.db_push_cstr
+																																				t0 := r0
+																																			else
+																																				// @loc decode.hydro:2982
+																																				if r_s1 == 34 then
+																																					a0 := r_s0
+																																					addr @t0, _hstr_18457
+																																					a1 := t0
+																																					invoke wb.db_push_cstr
+																																					t0 := r0
+																																				else
+																																					// @loc decode.hydro:2983
+																																					if r_s1 == 35 then
+																																						a0 := r_s0
+																																						addr @t0, _hstr_18471
+																																						a1 := t0
+																																						invoke wb.db_push_cstr
+																																						t0 := r0
+																																					else
+																																						// @loc decode.hydro:2984
+																																						if r_s1 == 36 then
+																																							a0 := r_s0
+																																							addr @t0, _hstr_18485
+																																							a1 := t0
+																																							invoke wb.db_push_cstr
+																																							t0 := r0
+																																						else
+																																							// @loc decode.hydro:2985
+																																							if r_s1 == 37 then
+																																								a0 := r_s0
+																																								addr @t0, _hstr_18499
+																																								a1 := t0
+																																								invoke wb.db_push_cstr
+																																								t0 := r0
+																																							else
+																																								// @loc decode.hydro:2986
+																																								if r_s1 == 39 then
+																																									a0 := r_s0
+																																									addr @t0, _hstr_18513
+																																									a1 := t0
+																																									invoke wb.db_push_cstr
+																																									t0 := r0
+																																								else
+																																									// @loc decode.hydro:2987
+																																									if r_s1 == 40 then
+																																										a0 := r_s0
+																																										addr @t0, _hstr_18527
+																																										a1 := t0
+																																										invoke wb.db_push_cstr
+																																										t0 := r0
+																																									else
+																																										// @loc decode.hydro:2988
+																																										if r_s1 == 41 then
+																																											a0 := r_s0
+																																											addr @t0, _hstr_18541
+																																											a1 := t0
+																																											invoke wb.db_push_cstr
+																																											t0 := r0
+																																										else
+																																											// @loc decode.hydro:2989
+																																											if r_s1 == 42 then
+																																												a0 := r_s0
+																																												addr @t0, _hstr_18555
+																																												a1 := t0
+																																												invoke wb.db_push_cstr
+																																												t0 := r0
+																																											else
+																																												// @loc decode.hydro:2990
+																																												if r_s1 == 43 then
+																																													a0 := r_s0
+																																													addr @t0, _hstr_18569
+																																													a1 := t0
+																																													invoke wb.db_push_cstr
+																																													t0 := r0
+																																												else
+																																													// @loc decode.hydro:2991
+																																													if r_s1 == 44 then
+																																														a0 := r_s0
+																																														addr @t0, _hstr_18583
+																																														a1 := t0
+																																														invoke wb.db_push_cstr
+																																														t0 := r0
+																																													else
+																																														// @loc decode.hydro:2992
+																																														if r_s1 == 45 then
+																																															a0 := r_s0
+																																															addr @t0, _hstr_18597
+																																															a1 := t0
+																																															invoke wb.db_push_cstr
+																																															t0 := r0
+																																														else
+																																															// @loc decode.hydro:2993
+																																															if r_s1 == 46 then
+																																																a0 := r_s0
+																																																addr @t0, _hstr_18611
+																																																a1 := t0
+																																																invoke wb.db_push_cstr
+																																																t0 := r0
+																																															else
+																																																// @loc decode.hydro:2994
+																																																if r_s1 == 47 then
+																																																	a0 := r_s0
+																																																	addr @t0, _hstr_18625
+																																																	a1 := t0
+																																																	invoke wb.db_push_cstr
+																																																	t0 := r0
+																																																else
+																																																	// @loc decode.hydro:2995
+																																																	if r_s1 == 48 then
+																																																		a0 := r_s0
+																																																		addr @t0, _hstr_18639
+																																																		a1 := t0
+																																																		invoke wb.db_push_cstr
+																																																		t0 := r0
+																																																	else
+																																																		// @loc decode.hydro:2996
+																																																		if r_s1 == 49 then
+																																																			a0 := r_s0
+																																																			addr @t0, _hstr_18653
+																																																			a1 := t0
+																																																			invoke wb.db_push_cstr
+																																																			t0 := r0
+																																																		else
+																																																			// @loc decode.hydro:2997
+																																																			a0 := r_s0
+																																																			addr @t0, _hstr_18664
+																																																			a1 := t0
+																																																			invoke wb.db_push_cstr
+																																																			t0 := r0
+																																																		end
+																																																	end
+																																																end
+																																															end
+																																														end
+																																													end
+																																												end
+																																											end
+																																										end
+																																									end
+																																								end
+																																							end
+																																						end
+																																					end
+																																				end
+																																			end
+																																		end
+																																	end
+																																end
+																															end
+																														end
+																													end
 																												end
 																											end
 																										end
@@ -13732,174 +17402,1421 @@ _fmt_op_mnem:
 					end
 				end
 			end
-			.L501:
+			.L529:
 		end
 		ret
 	end
 
-// @hydro-local format_insn d const*semir.DecInsn decode.hydro 2228 1 0 0 8 7
-// @hydro-local format_insn out *wb.DynBuf decode.hydro 2228 1 1 0 8 7
-// @hydro-local format_insn sep bool decode.hydro 2245 1 2 0 1 6
-// @loc decode.hydro:2228
+// @hydro-local _fmt_x87_mem_qual out *wb.DynBuf decode.hydro 3001 1 0 0 8 7
+// @hydro-local _fmt_x87_mem_qual width u8 decode.hydro 3001 1 1 0 1 7
+// @loc decode.hydro:3001
 align 4
-format_insn:
+_fmt_x87_mem_qual:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1
+		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc decode.hydro:2229
-			t0 = mem8[r_s0 + 41]
+			r_s1 = zext8(r_s1)
+			// @loc decode.hydro:3002
+			if r_s1 == 1 then
+				a0 := r_s0
+				addr @t0, _hstr_18685
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+			else
+				// @loc decode.hydro:3003
+				if r_s1 == 2 then
+					a0 := r_s0
+					addr @t0, _hstr_18699
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:3004
+					if r_s1 == 4 then
+						a0 := r_s0
+						addr @t0, _hstr_18713
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:3005
+						if r_s1 == 8 then
+							a0 := r_s0
+							addr @t0, _hstr_18727
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:3006
+							if r_s1 == 10 then
+								a0 := r_s0
+								addr @t0, _hstr_18741
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:3007
+								a0 := r_s0
+								addr @t0, _hstr_18752
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							end
+						end
+					end
+				end
+			end
+			.L530:
+		end
+		ret
+	end
+
+// @hydro-local _fmt_op_mnem out *wb.DynBuf decode.hydro 3011 1 0 0 8 7
+// @hydro-local _fmt_op_mnem op u8 decode.hydro 3011 1 1 0 1 7
+// @hydro-local _fmt_op_mnem cf u8 decode.hydro 3011 1 3 0 1 7
+// @hydro-local _fmt_op_mnem arch u8 decode.hydro 3011 1 2 0 1 7
+// @loc decode.hydro:3011
+align 4
+_fmt_op_mnem:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s1 = zext8(r_s1)
+			r_s3 := a2
+			r_s3 = zext8(r_s3)
+			r_s2 := a3
+			r_s2 = zext8(r_s2)
+			// @loc decode.hydro:3012
+			if r_s2 ~= 6 then
+				goto .L532
+			end
+			if r_s1 ~= 0 then
+				goto .L532
+			end
+			if r_s3 ~= 0 then
+				goto .L532
+			end
+			// @loc decode.hydro:3013
+			a0 := r_s0
+			addr @t0, _hstr_18785
+			a1 := t0
+			invoke wb.db_push_cstr
+			t0 := r0
+			// @loc decode.hydro:3014
+			goto .L531
+			.L532:
+			// @loc decode.hydro:3016
+			if r_s3 == 6 then
+				// @loc decode.hydro:3017
+				if r_s2 == 3 then
+					a0 := r_s0
+					addr @t0, _hstr_18804
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:3018
+					if r_s2 == 4 then
+						goto .L534
+					end
+					if r_s2 ~= 5 then
+						goto .L533
+					end
+					.L534:
+					a0 := r_s0
+					addr @t0, _hstr_18822
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					goto .L535
+					.L533:
+					// @loc decode.hydro:3019
+					a0 := r_s0
+					addr @t0, _hstr_18833
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					.L535:
+				end
+				// @loc decode.hydro:3021
+				goto .L531
+			else
+				// @loc decode.hydro:3022
+				if r_s3 == 3 then
+					// @loc decode.hydro:3023
+					if r_s2 == 2 then
+						a0 := r_s0
+						addr @t0, _hstr_18852
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						a0 := r_s0
+						addr @t0, _hstr_18863
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					end
+					// @loc decode.hydro:3024
+					goto .L531
+				else
+					// @loc decode.hydro:3025
+					if r_s3 == 4 then
+						// @loc decode.hydro:3026
+						if r_s2 == 2 then
+							a0 := r_s0
+							addr @t0, _hstr_18882
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							a0 := r_s0
+							addr @t0, _hstr_18893
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						end
+						// @loc decode.hydro:3027
+						goto .L531
+					else
+						// @loc decode.hydro:3028
+						if r_s3 == 1 then
+							// @loc decode.hydro:3029
+							if r_s2 == 2 then
+								a0 := r_s0
+								addr @t0, _hstr_18912
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								a0 := r_s0
+								addr @t0, _hstr_18923
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							end
+							// @loc decode.hydro:3030
+							goto .L531
+						else
+							// @loc decode.hydro:3031
+							if r_s3 == 2 then
+								// @loc decode.hydro:3032
+								if r_s2 == 2 then
+									a0 := r_s0
+									addr @t0, _hstr_18942
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									a0 := r_s0
+									addr @t0, _hstr_18953
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								end
+								// @loc decode.hydro:3033
+								goto .L531
+							else
+								// @loc decode.hydro:3034
+								if r_s3 == 5 then
+									// @loc decode.hydro:3035
+									if r_s2 == 2 then
+										a0 := r_s0
+										addr @t0, _hstr_18972
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										a0 := r_s0
+										addr @t0, _hstr_18983
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									end
+									// @loc decode.hydro:3036
+									goto .L531
+								else
+									// @loc decode.hydro:3037
+									if r_s3 == 8 then
+										// @loc decode.hydro:3038
+										if r_s2 == 2 then
+											a0 := r_s0
+											addr @t0, _hstr_19002
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											a0 := r_s0
+											addr @t0, _hstr_19013
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										end
+										// @loc decode.hydro:3039
+										goto .L531
+									else
+										// @loc decode.hydro:3040
+										if r_s3 == 7 then
+											// @loc decode.hydro:3041
+											a0 := r_s0
+											addr @t0, _hstr_19028
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+											// @loc decode.hydro:3042
+											goto .L531
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			// @loc decode.hydro:3044
+			if r_s1 == 0 then
+				a0 := r_s0
+				addr @t0, _hstr_19043
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+			else
+				// @loc decode.hydro:3045
+				if r_s1 == 1 then
+					a0 := r_s0
+					addr @t0, _hstr_19057
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:3046
+					if r_s1 == 2 then
+						a0 := r_s0
+						addr @t0, _hstr_19071
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:3047
+						if r_s1 == 3 then
+							a0 := r_s0
+							addr @t0, _hstr_19085
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:3048
+							if r_s1 == 4 then
+								a0 := r_s0
+								addr @t0, _hstr_19099
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:3049
+								if r_s1 == 5 then
+									a0 := r_s0
+									addr @t0, _hstr_19113
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								else
+									// @loc decode.hydro:3050
+									if r_s1 == 6 then
+										a0 := r_s0
+										addr @t0, _hstr_19127
+										a1 := t0
+										invoke wb.db_push_cstr
+										t0 := r0
+									else
+										// @loc decode.hydro:3051
+										if r_s1 == 7 then
+											a0 := r_s0
+											addr @t0, _hstr_19141
+											a1 := t0
+											invoke wb.db_push_cstr
+											t0 := r0
+										else
+											// @loc decode.hydro:3052
+											if r_s1 == 10 then
+												a0 := r_s0
+												addr @t0, _hstr_19155
+												a1 := t0
+												invoke wb.db_push_cstr
+												t0 := r0
+											else
+												// @loc decode.hydro:3053
+												if r_s1 == 11 then
+													a0 := r_s0
+													addr @t0, _hstr_19169
+													a1 := t0
+													invoke wb.db_push_cstr
+													t0 := r0
+												else
+													// @loc decode.hydro:3054
+													if r_s1 == 12 then
+														a0 := r_s0
+														addr @t0, _hstr_19183
+														a1 := t0
+														invoke wb.db_push_cstr
+														t0 := r0
+													else
+														// @loc decode.hydro:3055
+														if r_s1 == 13 then
+															a0 := r_s0
+															addr @t0, _hstr_19197
+															a1 := t0
+															invoke wb.db_push_cstr
+															t0 := r0
+														else
+															// @loc decode.hydro:3056
+															if r_s1 == 14 then
+																a0 := r_s0
+																addr @t0, _hstr_19211
+																a1 := t0
+																invoke wb.db_push_cstr
+																t0 := r0
+															else
+																// @loc decode.hydro:3057
+																if r_s1 == 15 then
+																	a0 := r_s0
+																	addr @t0, _hstr_19225
+																	a1 := t0
+																	invoke wb.db_push_cstr
+																	t0 := r0
+																else
+																	// @loc decode.hydro:3058
+																	if r_s1 == 16 then
+																		a0 := r_s0
+																		addr @t0, _hstr_19239
+																		a1 := t0
+																		invoke wb.db_push_cstr
+																		t0 := r0
+																	else
+																		// @loc decode.hydro:3059
+																		if r_s1 == 17 then
+																			a0 := r_s0
+																			addr @t0, _hstr_19253
+																			a1 := t0
+																			invoke wb.db_push_cstr
+																			t0 := r0
+																		else
+																			// @loc decode.hydro:3060
+																			if r_s1 == 20 then
+																				a0 := r_s0
+																				addr @t0, _hstr_19267
+																				a1 := t0
+																				invoke wb.db_push_cstr
+																				t0 := r0
+																			else
+																				// @loc decode.hydro:3061
+																				if r_s1 == 21 then
+																					a0 := r_s0
+																					addr @t0, _hstr_19281
+																					a1 := t0
+																					invoke wb.db_push_cstr
+																					t0 := r0
+																				else
+																					// @loc decode.hydro:3062
+																					if r_s1 == 23 then
+																						a0 := r_s0
+																						addr @t0, _hstr_19295
+																						a1 := t0
+																						invoke wb.db_push_cstr
+																						t0 := r0
+																					else
+																						// @loc decode.hydro:3063
+																						if r_s1 == 29 then
+																							a0 := r_s0
+																							addr @t0, _hstr_19309
+																							a1 := t0
+																							invoke wb.db_push_cstr
+																							t0 := r0
+																						else
+																							// @loc decode.hydro:3064
+																							if r_s1 == 30 then
+																								a0 := r_s0
+																								addr @t0, _hstr_19323
+																								a1 := t0
+																								invoke wb.db_push_cstr
+																								t0 := r0
+																							else
+																								// @loc decode.hydro:3065
+																								if r_s1 == 31 then
+																									a0 := r_s0
+																									addr @t0, _hstr_19337
+																									a1 := t0
+																									invoke wb.db_push_cstr
+																									t0 := r0
+																								else
+																									// @loc decode.hydro:3066
+																									if r_s1 == 33 then
+																										// @loc decode.hydro:3067
+																										if r_s2 == 2 then
+																											a0 := r_s0
+																											addr @t0, _hstr_19355
+																											a1 := t0
+																											invoke wb.db_push_cstr
+																											t0 := r0
+																										else
+																											a0 := r_s0
+																											addr @t0, _hstr_19366
+																											a1 := t0
+																											invoke wb.db_push_cstr
+																											t0 := r0
+																										end
+																									else
+																										// @loc decode.hydro:3068
+																										if r_s1 == 43 then
+																											a0 := r_s0
+																											addr @t0, _hstr_19380
+																											a1 := t0
+																											invoke wb.db_push_cstr
+																											t0 := r0
+																										else
+																											// @loc decode.hydro:3069
+																											if r_s1 == 44 then
+																												a0 := r_s0
+																												addr @t0, _hstr_19394
+																												a1 := t0
+																												invoke wb.db_push_cstr
+																												t0 := r0
+																											else
+																												// @loc decode.hydro:3070
+																												if r_s1 == 45 then
+																													a0 := r_s0
+																													addr @t0, _hstr_19408
+																													a1 := t0
+																													invoke wb.db_push_cstr
+																													t0 := r0
+																												else
+																													// @loc decode.hydro:3071
+																													if r_s1 == 48 then
+																														a0 := r_s0
+																														addr @t0, _hstr_19422
+																														a1 := t0
+																														invoke wb.db_push_cstr
+																														t0 := r0
+																													else
+																														// @loc decode.hydro:3072
+																														a0 := r_s0
+																														addr @t0, _hstr_19433
+																														a1 := t0
+																														invoke wb.db_push_cstr
+																														t0 := r0
+																													end
+																												end
+																											end
+																										end
+																									end
+																								end
+																							end
+																						end
+																					end
+																				end
+																			end
+																		end
+																	end
+																end
+															end
+														end
+													end
+												end
+											end
+										end
+									end
+								end
+							end
+						end
+					end
+				end
+			end
+			.L531:
+		end
+		ret
+	end
+
+// @hydro-local _is_x87_hint hint u32 decode.hydro 3076 2 0 0 4 7
+// @loc decode.hydro:3076
+align 4
+_is_x87_hint:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s5 @ abi.arg0
+		r_s5:32 := a0:32
+		// @loc decode.hydro:3077
+		t0 := r_s5
+		t1 = 3
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, hs
+		elseif_arch x86
+			cmp @t0, @t1
+			setae r10b
+			movzx @t0:32, r10b
+		end
+		if t0 == 0 then
+			goto .L538
+		end
+		t0 := r_s5
+		t1 = 39
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, ls
+		elseif_arch x86
+			cmp @t0, @t1
+			setbe r10b
+			movzx @t0:32, r10b
+		end
+		.L538:
+		if t0 ~= 0 then
+			goto .L537
+		end
+		t0 := r_s5
+		t1 = 42
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, hs
+		elseif_arch x86
+			cmp @t0, @t1
+			setae r10b
+			movzx @t0:32, r10b
+		end
+		if t0 == 0 then
+			goto .L539
+		end
+		t0 := r_s5
+		t1 = 49
+		if_arch aarch64
+			cmp @t0, @t1
+			cset @t0:32, ls
+		elseif_arch x86
+			cmp @t0, @t1
+			setbe r10b
+			movzx @t0:32, r10b
+		end
+		.L539:
+		.L537:
+		r0 := t0
+		.L536:
+		ret
+	end
+
+// @hydro-local _fmt_x86_mem out *wb.DynBuf decode.hydro 3080 1 0 0 8 7
+// @hydro-local _fmt_x86_mem d const*semir.DecInsn decode.hydro 3080 1 1 0 8 7
+// @hydro-local _fmt_x86_mem seg u8 decode.hydro 3081 1 2 0 1 6
+// @hydro-local _fmt_x86_mem kind u8 decode.hydro 3090 1 3 0 1 6
+// @hydro-local _fmt_x86_mem aw u8 decode.hydro 3096 1 2 0 1 6
+// @hydro-local _fmt_x86_mem base i16 decode.hydro 3100 0 0 32 2 2
+// @hydro-local _fmt_x86_mem index i16 decode.hydro 3101 0 0 40 2 2
+// @hydro-local _fmt_x86_mem scale u8 decode.hydro 3102 1 4 0 1 6
+// @hydro-local _fmt_x86_mem have bool decode.hydro 3104 1 3 0 1 6
+// @hydro-local _fmt_x86_mem disp u64 decode.hydro 3118 1 1 0 8 6
+// @loc decode.hydro:3080
+align 4
+_fmt_x86_mem:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, l5: u64, l6: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc decode.hydro:3081
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 22
+			t0:32 &= 7
+			t0 = zext8(t0)
+			r_s2 := t0
+			// @loc decode.hydro:3082
+			if r_s2 == 1 then
+				a0 := r_s0
+				addr @t0, _hstr_19482
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+			else
+				// @loc decode.hydro:3083
+				if r_s2 == 2 then
+					a0 := r_s0
+					addr @t0, _hstr_19496
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					// @loc decode.hydro:3084
+					if r_s2 == 3 then
+						a0 := r_s0
+						addr @t0, _hstr_19510
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+					else
+						// @loc decode.hydro:3085
+						if r_s2 == 4 then
+							a0 := r_s0
+							addr @t0, _hstr_19524
+							a1 := t0
+							invoke wb.db_push_cstr
+							t0 := r0
+						else
+							// @loc decode.hydro:3086
+							if r_s2 == 5 then
+								a0 := r_s0
+								addr @t0, _hstr_19538
+								a1 := t0
+								invoke wb.db_push_cstr
+								t0 := r0
+							else
+								// @loc decode.hydro:3087
+								if r_s2 == 6 then
+									a0 := r_s0
+									addr @t0, _hstr_19552
+									a1 := t0
+									invoke wb.db_push_cstr
+									t0 := r0
+								end
+							end
+						end
+					end
+				end
+			end
+			// @loc decode.hydro:3089
+			a0 := r_s0
+			t0 = 91
+			t0 = zext8(t0)
+			a1 := t0
+			invoke wb.db_push_u8
+			t0 := r0
+			// @loc decode.hydro:3090
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			r_s3 := t0
+			// @loc decode.hydro:3091
+			if r_s3 ~= 2 then
+				goto .L541
+			end
+			if r_s2 == 5 then
+				goto .L541
+			end
+			if r_s2 == 6 then
+				goto .L541
+			end
+			// @loc decode.hydro:3092
+			t0 = mem64[r_s1 + 8]
+			if t0 ~= 0 then
+				goto .L543
+			end
+			t0 = mem32[r_s1 + 60]
+			movi @t1, 536870912
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L542
+			end
+			.L543:
+			a0 := r_s0
+			t0 = mem64[r_s1 + 8]
+			a1 := t0
+			invoke wb.db_push_hex0x
+			t0 := r0
+			goto .L544
+			.L542:
+			a0 := r_s0
+			t0 = mem64[r_s1 + 16]
+			a1 := t0
+			invoke wb.db_push_hex0x
+			t0 := r0
+			.L544:
+			goto .L545
+			.L541:
+			// @loc decode.hydro:3093
+			if r_s3 ~= 3 then
+				goto .L546
+			end
+			if r_s2 == 5 then
+				goto .L546
+			end
+			if r_s2 == 6 then
+				goto .L546
+			end
+			// @loc decode.hydro:3094
+			a0 := r_s0
+			t0 = mem64[r_s1 + 8]
+			a1 := t0
+			invoke wb.db_push_hex0x
+			t0 := r0
+			goto .L547
+			.L546:
+			// @loc decode.hydro:3096
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 27
+			t0:32 &= 3
+			mem64[stack + frame.e0] = t0
+			if t0 == 1 then
+				t0 = 2
+				goto .L548
+			end
+			t0 = mem64[stack + frame.e0]
+			if t0 == 2 then
+				t0 = 4
+				goto .L548
+			end
+			t0 = mem64[stack + frame.e0]
 			if t0 == 3 then
-				// @loc decode.hydro:2230
-				t0 = mem8[r_s0 + 46]
-				t0 &= 1
-				t0 = zext8(t0)
-				if t0 ~= 0 then
-					a0 := r_s1
-					addr @t0, _hstr_14104
+				t0 = 8
+				goto .L548
+			end
+			t0 = 0
+			.L548:
+			r_s2 := t0
+			// @loc decode.hydro:3097
+			if r_s2 == 0 then
+				// @loc decode.hydro:3098
+				t0 = mem8[r_s1 + 41]
+				if t0 == 7 then
+					r_s2 = 4
+				else
+					r_s2 = 8
+				end
+			end
+			// @loc decode.hydro:3100
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 8
+			t0:32 &= 31
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				movi @t0, 18446744073709551615
+				goto .L549
+			end
+			t0 = mem64[stack + frame.e0]
+			t0:32 -= 1
+			t0 = sext16(t0)
+			.L549:
+			mem64[stack + frame.l5] = t0
+			// @loc decode.hydro:3101
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 13
+			t0:32 &= 31
+			mem64[stack + frame.e0] = t0
+			if t0 == 0 then
+				movi @t0, 18446744073709551615
+				goto .L550
+			end
+			t0 = mem64[stack + frame.e0]
+			t0:32 -= 1
+			t0 = sext16(t0)
+			.L550:
+			mem64[stack + frame.l6] = t0
+			// @loc decode.hydro:3102
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 18
+			t0:32 &= 15
+			t0 = zext8(t0)
+			r_s4 := t0
+			// @loc decode.hydro:3103
+			if r_s4 == 0 then
+				r_s4 = 1
+			end
+			// @loc decode.hydro:3104
+			r_s3 = 0
+			// @loc decode.hydro:3105
+			t0 = mem64[stack + frame.l5]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3106
+				a0 := r_s0
+				a1 = mem64[stack + frame.l5]
+				a2 := r_s2
+				invoke _fmt_gpreg
+				// @loc decode.hydro:3107
+				r_s3 = 1
+			end
+			// @loc decode.hydro:3109
+			t0 = mem64[stack + frame.l6]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3110
+				if r_s3 ~= 0 then
+					a0 := r_s0
+					t0 = 43
+					t0 = zext8(t0)
 					a1 := t0
-					invoke wb.db_push_cstr
+					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2231
-				t0 = mem8[r_s0 + 46]
-				t1 = 2
-				t0 &= t1
-				if t0 ~= 0 then
-					a0 := r_s1
-					addr @t0, _hstr_14121
+				// @loc decode.hydro:3111
+				a0 := r_s0
+				a1 = mem64[stack + frame.l6]
+				a2 := r_s2
+				invoke _fmt_gpreg
+				// @loc decode.hydro:3112
+				if r_s2 ~= 2 then
+					// @loc decode.hydro:3113
+					a0 := r_s0
+					t0 = 42
+					t0 = zext8(t0)
 					a1 := t0
-					invoke wb.db_push_cstr
+					invoke wb.db_push_u8
+					t0 := r0
+					// @loc decode.hydro:3114
+					a0 := r_s0
+					t0 := r_s4
+					a1 := t0
+					invoke wb.db_push_u64
 					t0 := r0
 				end
-				// @loc decode.hydro:2232
-				t0 = mem8[r_s0 + 46]
-				t1 = 4
-				t0 &= t1
-				if t0 ~= 0 then
-					a0 := r_s1
-					addr @t0, _hstr_14138
-					a1 := t0
-					invoke wb.db_push_cstr
+				// @loc decode.hydro:3116
+				r_s3 = 1
+			end
+			// @loc decode.hydro:3118
+			t0 = mem32[r_s1 + 60]
+			movi @t1, 536870912
+			t0:32 &= t1:32
+			if t0 ~= 0 then
+				goto .L552
+			end
+			t0 = mem64[r_s1 + 16]
+			goto .L551
+			.L552:
+			t0 = mem32[r_s1 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			if t0 == 2 then
+				t0 = mem64[r_s1 + 16]
+				t0 >>= 32
+				goto .L551
+			end
+			t0 = mem64[r_s1 + 16]
+			t0 >>= 32
+			mem64[stack + frame.e0] = t0
+			t0 = 32
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t1 = mem64[stack + frame.e1]
+			if_arch x86
+				mov rcx, @t1
+				shl @t0, cl
+			elseif_arch aarch64
+				lslv @t0, @t0, @t1
+			end
+			mem64[stack + frame.e3] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 := t0
+			t0 = mem64[stack + frame.e3]
+			if_arch x86
+				mov rcx, @t1
+				sar @t0, cl
+			elseif_arch aarch64
+				asrv @t0, @t0, @t1
+			end
+			.L553:
+			.L551:
+			r_s1 := t0
+			// @loc decode.hydro:3119
+			if r_s1 ~= 0 then
+				// @loc decode.hydro:3120
+				if r_s3 ~= 0 then
+					// @loc decode.hydro:3121
+					t0 := r_s1
+					if t0 <s 0 then
+						// @loc decode.hydro:3122
+						a0 := r_s0
+						t0 = 45
+						t0 = zext8(t0)
+						a1 := t0
+						invoke wb.db_push_u8
+						t0 := r0
+						// @loc decode.hydro:3123
+						a0 := r_s0
+						t0 = 0
+						t0 -= r_s1
+						a1 := t0
+						invoke wb.db_push_hex0x
+						t0 := r0
+					else
+						// @loc decode.hydro:3125
+						a0 := r_s0
+						t0 = 43
+						t0 = zext8(t0)
+						a1 := t0
+						invoke wb.db_push_u8
+						t0 := r0
+						// @loc decode.hydro:3126
+						a0 := r_s0
+						a1 := r_s1
+						invoke wb.db_push_hex0x
+						t0 := r0
+					end
+				else
+					// @loc decode.hydro:3129
+					a0 := r_s0
+					a1 := r_s1
+					invoke wb.db_push_hex0x
 					t0 := r0
 				end
 			end
-			// @loc decode.hydro:2234
-			a0 := r_s1
-			t0 = mem8[r_s0 + 47]
+			.L547:
+			.L545:
+			// @loc decode.hydro:3133
+			a0 := r_s0
+			t0 = 93
+			t0 = zext8(t0)
 			a1 := t0
-			t0 = mem8[r_s0 + 42]
-			a2 := t0
-			t0 = mem8[r_s0 + 41]
-			a3 := t0
-			invoke _fmt_op_mnem
-			// @loc decode.hydro:2235
+			invoke wb.db_push_u8
+			t0 := r0
+			.L540:
+		end
+		ret
+	end
+
+// @hydro-local _format_x86_insn d const*semir.DecInsn decode.hydro 3136 1 0 0 8 7
+// @hydro-local _format_x86_insn out *wb.DynBuf decode.hydro 3136 1 1 0 8 7
+// @hydro-local _format_x86_insn hint u32 decode.hydro 3137 1 2 0 4 6
+// @hydro-local _format_x86_insn kind u8 decode.hydro 3138 1 3 0 1 6
+// @hydro-local _format_x86_insn has_mem bool decode.hydro 3139 1 3 0 1 6
+// @hydro-local _format_x86_insn raw u8 decode.hydro 3183 1 3 0 1 6
+// @hydro-local _format_x86_insn sep bool decode.hydro 3205 1 3 0 1 6
+// @loc decode.hydro:3136
+align 4
+_format_x86_insn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc decode.hydro:3137
+			t0 = mem32[r_s0 + 60]
+			t0:32 &= 255
+			r_s2 := t0
+			// @loc decode.hydro:3138
+			t0 = mem32[r_s0 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			r_s3 := t0
+			// @loc decode.hydro:3139
+			t0 := r_s3
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
+			end
+			if t0 ~= 0 then
+				goto .L555
+			end
+			t0 = mem8[r_s0 + 43]
+			t1 = 40
+			t0 &= t1
+			t1 = 0
+			if_arch aarch64
+				cmp @t0, @t1
+				cset @t0:32, ne
+			elseif_arch x86
+				cmp @t0, @t1
+				setne r10b
+				movzx @t0:32, r10b
+			end
+			.L555:
+			r_s3 := t0
+			// @loc decode.hydro:3140
+			if r_s2 ~= 0 then
+				// @loc decode.hydro:3141
+				a0 := r_s1
+				a1 := r_s2
+				invoke _fmt_xmn
+			else
+				// @loc decode.hydro:3142
+				t0 = mem8[r_s0 + 42]
+				if t0 == 2 then
+					// @loc decode.hydro:3143
+					a0 := r_s1
+					t0 = mem8[r_s0 + 44]
+					a1 := t0
+					invoke _fmt_x86_jcc
+				else
+					// @loc decode.hydro:3145
+					a0 := r_s1
+					t0 = mem8[r_s0 + 47]
+					a1 := t0
+					t0 = mem8[r_s0 + 42]
+					a2 := t0
+					t0 = mem8[r_s0 + 41]
+					a3 := t0
+					invoke _fmt_op_mnem
+				end
+			end
+			// @loc decode.hydro:3147
+			if r_s2 == 31 then
+				// @loc decode.hydro:3148
+				a0 := r_s1
+				addr @t0, _hstr_19886
+				a1 := t0
+				invoke wb.db_push_cstr
+				t0 := r0
+				// @loc decode.hydro:3149
+				goto .L554
+			end
+			// @loc decode.hydro:3151
+			if r_s2 <u 3 then
+				goto .L558
+			end
+			if r_s2 <=u 39 then
+				goto .L557
+			end
+			.L558:
+			if r_s2 <u 42 then
+				goto .L556
+			end
+			if r_s2 >u 49 then
+				goto .L556
+			end
+			.L557:
+			// @loc decode.hydro:3152
+			if r_s3 ~= 0 then
+				// @loc decode.hydro:3153
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3154
+				a0 := r_s1
+				t0 = mem8[r_s0 + 45]
+				a1 := t0
+				invoke _fmt_x87_mem_qual
+				// @loc decode.hydro:3155
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3156
+				a0 := r_s1
+				a1 := r_s0
+				invoke _fmt_x86_mem
+			end
+			// @loc decode.hydro:3158
+			goto .L554
+			.L556:
+			// @loc decode.hydro:3160
 			t0 = mem8[r_s0 + 42]
 			if t0 == 1 then
-				goto .L508
+				goto .L560
 			end
 			t0 = mem8[r_s0 + 42]
 			if t0 == 2 then
-				goto .L508
+				goto .L560
 			end
 			t0 = mem8[r_s0 + 42]
 			if t0 ~= 3 then
-				goto .L507
+				goto .L559
 			end
-			.L508:
-			// @loc decode.hydro:2236
+			.L560:
+			// @loc decode.hydro:3161
 			a0 := r_s1
 			t0 = 32
 			t0 = zext8(t0)
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc decode.hydro:2237
+			// @loc decode.hydro:3162
 			a0 := r_s1
 			t0 = mem64[r_s0 + 8]
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc decode.hydro:2238
-			goto .L506
-			.L507:
-			// @loc decode.hydro:2240
-			t0 = mem8[r_s0 + 41]
-			if t0 == 6 then
-				// @loc decode.hydro:2241
-				a0 := r_s1
-				t0 = 32
-				t0 = zext8(t0)
-				a1 := t0
-				invoke wb.db_push_u8
-				t0 := r0
-				// @loc decode.hydro:2242
-				a0 := r_s1
-				t0 = mem64[r_s0 + 16]
-				a1 := t0
-				invoke wb.db_push_u64
-				t0 := r0
-				// @loc decode.hydro:2243
-				goto .L506
-			end
-			// @loc decode.hydro:2245
-			r_s2 = 0
-			// @loc decode.hydro:2246
-			t0 = smem16[r_s0 + 48]
-			if t0 >=s 0 then
-				// @loc decode.hydro:2247
-				a0 := r_s1
-				t0 = 32
-				t0 = zext8(t0)
-				a1 := t0
-				invoke wb.db_push_u8
-				t0 := r0
-				// @loc decode.hydro:2248
-				t0 = mem8[r_s0 + 41]
-				if t0 == 2 then
+			// @loc decode.hydro:3163
+			goto .L554
+			.L559:
+			// @loc decode.hydro:3165
+			if r_s3 ~= 0 then
+				// @loc decode.hydro:3166
+				t0 = smem16[r_s0 + 48]
+				if t0 >=s 0 then
+					// @loc decode.hydro:3167
+					a0 := r_s1
+					t0 = 32
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+					// @loc decode.hydro:3168
 					a0 := r_s1
 					t0 = smem16[r_s0 + 48]
 					a1 := t0
-					a2 = 1
-					invoke _fmt_a64_reg
-				else
-					// @loc decode.hydro:2249
-					t0 = mem8[r_s0 + 41]
-					if t0 == 1 then
-						a0 := r_s1
-						t0 = smem16[r_s0 + 48]
-						a1 := t0
-						invoke _fmt_x64_reg
-					else
-						// @loc decode.hydro:2251
-						a0 := r_s1
-						t0 = 114
-						t0 = zext8(t0)
-						a1 := t0
-						invoke wb.db_push_u8
-						t0 := r0
-						// @loc decode.hydro:2252
-						a0 := r_s1
-						t0 = smem16[r_s0 + 48]
-						a1 := t0
-						invoke wb.db_push_u64
-						t0 := r0
+					t0 = mem8[r_s0 + 45]
+					a2 := t0
+					invoke _fmt_gpreg
+					// @loc decode.hydro:3169
+					a0 := r_s1
+					addr @t0, _hstr_19988
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc decode.hydro:3170
+					a0 := r_s1
+					a1 := r_s0
+					invoke _fmt_x86_mem
+					// @loc decode.hydro:3171
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L561
 					end
+					// @loc decode.hydro:3172
+					a0 := r_s1
+					addr @t0, _hstr_20006
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc decode.hydro:3173
+					t0 := r_s1
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L563
+					end
+					t0 = mem32[r_s0 + 60]
+					t0 >>= 25
+					t0:32 &= 3
+					t0 = zext8(t0)
+					if t0 == 0 then
+						goto .L563
+					end
+					t0 = mem64[r_s0 + 16]
+					movi @t1, 4294967295
+					t0 &= t1
+					goto .L562
+					.L563:
+					t0 = mem64[r_s0 + 16]
+					.L562:
+					a1 := t0
+					a0 = mem64[stack + frame.e0]
+					invoke wb.db_push_hex0x
+					t0 := r0
+					.L561:
+					// @loc decode.hydro:3175
+					goto .L554
 				end
-				// @loc decode.hydro:2254
-				r_s2 = 1
+				// @loc decode.hydro:3177
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3178
+				if r_s2 == 1 then
+					// @loc decode.hydro:3179
+					a0 := r_s1
+					t0 = mem8[r_s0 + 45]
+					a1 := t0
+					invoke _fmt_x87_mem_qual
+					// @loc decode.hydro:3180
+					a0 := r_s1
+					t0 = 32
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+				end
+				// @loc decode.hydro:3182
+				a0 := r_s1
+				a1 := r_s0
+				invoke _fmt_x86_mem
+				// @loc decode.hydro:3183
+				t0 = mem32[r_s0 + 56]
+				t0:32 &= 255
+				t0 = zext8(t0)
+				r_s3 := t0
+				// @loc decode.hydro:3184
+				t0 = mem8[r_s0 + 47]
+				if t0 == 31 then
+					// @loc decode.hydro:3185
+					if r_s3 == 198 then
+						goto .L564
+					end
+					if r_s3 == 199 then
+						goto .L564
+					end
+					t0 = smem16[r_s0 + 50]
+					if t0 <s 0 then
+						goto .L564
+					end
+					// @loc decode.hydro:3186
+					a0 := r_s1
+					addr @t0, _hstr_20084
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc decode.hydro:3187
+					a0 := r_s1
+					t0 = smem16[r_s0 + 50]
+					a1 := t0
+					t0 = mem8[r_s0 + 45]
+					a2 := t0
+					invoke _fmt_gpreg
+					.L564:
+					// @loc decode.hydro:3189
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L565
+					end
+					// @loc decode.hydro:3190
+					a0 := r_s1
+					addr @t0, _hstr_20106
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc decode.hydro:3191
+					t0 := r_s1
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L567
+					end
+					t0 = mem32[r_s0 + 60]
+					t0 >>= 25
+					t0:32 &= 3
+					t0 = zext8(t0)
+					if t0 == 0 then
+						goto .L567
+					end
+					t0 = mem64[r_s0 + 16]
+					movi @t1, 4294967295
+					t0 &= t1
+					goto .L566
+					.L567:
+					t0 = mem64[r_s0 + 16]
+					.L566:
+					a1 := t0
+					a0 = mem64[stack + frame.e0]
+					invoke wb.db_push_hex0x
+					t0 := r0
+					.L565:
+				else
+					// @loc decode.hydro:3194
+					t0 = smem16[r_s0 + 52]
+					if t0 >=s 0 then
+						// @loc decode.hydro:3195
+						a0 := r_s1
+						addr @t0, _hstr_20131
+						a1 := t0
+						invoke wb.db_push_cstr
+						t0 := r0
+						// @loc decode.hydro:3196
+						a0 := r_s1
+						t0 = smem16[r_s0 + 52]
+						a1 := t0
+						t0 = mem8[r_s0 + 45]
+						a2 := t0
+						invoke _fmt_gpreg
+					end
+					// @loc decode.hydro:3198
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L568
+					end
+					// @loc decode.hydro:3199
+					a0 := r_s1
+					addr @t0, _hstr_20153
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+					// @loc decode.hydro:3200
+					t0 := r_s1
+					mem64[stack + frame.e0] = t0
+					t0 = mem32[r_s0 + 60]
+					movi @t1, 536870912
+					t0:32 &= t1:32
+					if t0 == 0 then
+						goto .L570
+					end
+					t0 = mem32[r_s0 + 60]
+					t0 >>= 25
+					t0:32 &= 3
+					t0 = zext8(t0)
+					if t0 == 0 then
+						goto .L570
+					end
+					t0 = mem64[r_s0 + 16]
+					movi @t1, 4294967295
+					t0 &= t1
+					goto .L569
+					.L570:
+					t0 = mem64[r_s0 + 16]
+					.L569:
+					a1 := t0
+					a0 = mem64[stack + frame.e0]
+					invoke wb.db_push_hex0x
+					t0 := r0
+					.L568:
+				end
+				// @loc decode.hydro:3203
+				goto .L554
 			end
-			// @loc decode.hydro:2256
+			// @loc decode.hydro:3205
+			r_s3 = 0
+			// @loc decode.hydro:3206
+			t0 = smem16[r_s0 + 48]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3207
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3208
+				a0 := r_s1
+				t0 = smem16[r_s0 + 48]
+				a1 := t0
+				t0 = mem8[r_s0 + 45]
+				a2 := t0
+				invoke _fmt_gpreg
+				// @loc decode.hydro:3209
+				r_s3 = 1
+			end
+			// @loc decode.hydro:3211
 			t0 = smem16[r_s0 + 50]
 			if t0 >=s 0 then
-				// @loc decode.hydro:2257
-				if r_s2 ~= 0 then
+				// @loc decode.hydro:3212
+				if r_s3 ~= 0 then
 					a0 := r_s1
-					addr @t0, _hstr_14283
+					addr @t0, _hstr_20208
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
@@ -13911,7 +18828,297 @@ format_insn:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2258
+				// @loc decode.hydro:3213
+				a0 := r_s1
+				t0 = smem16[r_s0 + 50]
+				a1 := t0
+				t0 = mem8[r_s0 + 45]
+				a2 := t0
+				invoke _fmt_gpreg
+				// @loc decode.hydro:3214
+				r_s3 = 1
+			end
+			// @loc decode.hydro:3216
+			t0 = smem16[r_s0 + 52]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3217
+				if r_s3 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20246
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					a0 := r_s1
+					t0 = 32
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+				end
+				// @loc decode.hydro:3218
+				a0 := r_s1
+				t0 = smem16[r_s0 + 52]
+				a1 := t0
+				t0 = mem8[r_s0 + 45]
+				a2 := t0
+				invoke _fmt_gpreg
+			else
+				// @loc decode.hydro:3219
+				if r_s2 == 1 then
+					goto .L572
+				end
+				t0 = mem32[r_s0 + 60]
+				movi @t1, 536870912
+				t0:32 &= t1:32
+				if t0 ~= 0 then
+					goto .L572
+				end
+				t0 = mem8[r_s0 + 47]
+				if t0 == 1 then
+					goto .L572
+				end
+				t0 = mem8[r_s0 + 47]
+				if t0 == 33 then
+					goto .L572
+				end
+				t0 = mem64[r_s0 + 16]
+				if t0 == 0 then
+					goto .L571
+				end
+				.L572:
+				// @loc decode.hydro:3220
+				if r_s3 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20299
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					a0 := r_s1
+					t0 = 32
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+				end
+				// @loc decode.hydro:3221
+				t0 := r_s1
+				mem64[stack + frame.e0] = t0
+				t0 = mem32[r_s0 + 60]
+				movi @t1, 536870912
+				t0:32 &= t1:32
+				if t0 == 0 then
+					goto .L574
+				end
+				t0 = mem32[r_s0 + 60]
+				t0 >>= 25
+				t0:32 &= 3
+				t0 = zext8(t0)
+				if t0 == 0 then
+					goto .L574
+				end
+				t0 = mem64[r_s0 + 16]
+				movi @t1, 4294967295
+				t0 &= t1
+				goto .L573
+				.L574:
+				t0 = mem64[r_s0 + 16]
+				.L573:
+				a1 := t0
+				a0 = mem64[stack + frame.e0]
+				invoke wb.db_push_hex0x
+				t0 := r0
+				.L571:
+			end
+			.L554:
+		end
+		ret
+	end
+
+// @hydro-local format_insn d const*semir.DecInsn decode.hydro 3225 1 0 0 8 7
+// @hydro-local format_insn out *wb.DynBuf decode.hydro 3225 1 1 0 8 7
+// @hydro-local format_insn sep bool decode.hydro 3246 1 2 0 1 6
+// @loc decode.hydro:3225
+align 4
+format_insn:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			r_s0 := a0
+			r_s1 := a1
+			// @loc decode.hydro:3226
+			t0 = mem8[r_s0 + 41]
+			if t0 == 1 then
+				goto .L577
+			end
+			t0 = mem8[r_s0 + 41]
+			if t0 ~= 7 then
+				goto .L576
+			end
+			.L577:
+			// @loc decode.hydro:3227
+			a0 := r_s0
+			a1 := r_s1
+			invoke _format_x86_insn
+			// @loc decode.hydro:3228
+			goto .L575
+			.L576:
+			// @loc decode.hydro:3230
+			t0 = mem8[r_s0 + 41]
+			if t0 == 3 then
+				// @loc decode.hydro:3231
+				t0 = mem8[r_s0 + 46]
+				t0 &= 1
+				t0 = zext8(t0)
+				if t0 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20367
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				end
+				// @loc decode.hydro:3232
+				t0 = mem8[r_s0 + 46]
+				t1 = 2
+				t0 &= t1
+				if t0 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20384
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				end
+				// @loc decode.hydro:3233
+				t0 = mem8[r_s0 + 46]
+				t1 = 4
+				t0 &= t1
+				if t0 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20401
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				end
+			end
+			// @loc decode.hydro:3235
+			a0 := r_s1
+			t0 = mem8[r_s0 + 47]
+			a1 := t0
+			t0 = mem8[r_s0 + 42]
+			a2 := t0
+			t0 = mem8[r_s0 + 41]
+			a3 := t0
+			invoke _fmt_op_mnem
+			// @loc decode.hydro:3236
+			t0 = mem8[r_s0 + 42]
+			if t0 == 1 then
+				goto .L579
+			end
+			t0 = mem8[r_s0 + 42]
+			if t0 == 2 then
+				goto .L579
+			end
+			t0 = mem8[r_s0 + 42]
+			if t0 ~= 3 then
+				goto .L578
+			end
+			.L579:
+			// @loc decode.hydro:3237
+			a0 := r_s1
+			t0 = 32
+			t0 = zext8(t0)
+			a1 := t0
+			invoke wb.db_push_u8
+			t0 := r0
+			// @loc decode.hydro:3238
+			a0 := r_s1
+			t0 = mem64[r_s0 + 8]
+			a1 := t0
+			invoke wb.db_push_hex0x
+			t0 := r0
+			// @loc decode.hydro:3239
+			goto .L575
+			.L578:
+			// @loc decode.hydro:3241
+			t0 = mem8[r_s0 + 41]
+			if t0 == 6 then
+				// @loc decode.hydro:3242
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3243
+				a0 := r_s1
+				t0 = mem64[r_s0 + 16]
+				a1 := t0
+				invoke wb.db_push_u64
+				t0 := r0
+				// @loc decode.hydro:3244
+				goto .L575
+			end
+			// @loc decode.hydro:3246
+			r_s2 = 0
+			// @loc decode.hydro:3247
+			t0 = smem16[r_s0 + 48]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3248
+				a0 := r_s1
+				t0 = 32
+				t0 = zext8(t0)
+				a1 := t0
+				invoke wb.db_push_u8
+				t0 := r0
+				// @loc decode.hydro:3249
+				t0 = mem8[r_s0 + 41]
+				if t0 == 2 then
+					a0 := r_s1
+					t0 = smem16[r_s0 + 48]
+					a1 := t0
+					a2 = 1
+					invoke _fmt_a64_reg
+				else
+					// @loc decode.hydro:3251
+					a0 := r_s1
+					t0 = 114
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+					// @loc decode.hydro:3252
+					a0 := r_s1
+					t0 = smem16[r_s0 + 48]
+					a1 := t0
+					invoke wb.db_push_u64
+					t0 := r0
+				end
+				// @loc decode.hydro:3254
+				r_s2 = 1
+			end
+			// @loc decode.hydro:3256
+			t0 = smem16[r_s0 + 50]
+			if t0 >=s 0 then
+				// @loc decode.hydro:3257
+				if r_s2 ~= 0 then
+					a0 := r_s1
+					addr @t0, _hstr_20534
+					a1 := t0
+					invoke wb.db_push_cstr
+					t0 := r0
+				else
+					a0 := r_s1
+					t0 = 32
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+				end
+				// @loc decode.hydro:3258
 				t0 = mem8[r_s0 + 43]
 				t0 &= 3
 				t0 = zext8(t0)
@@ -13923,7 +19130,7 @@ format_insn:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2259
+				// @loc decode.hydro:3259
 				t0 = mem8[r_s0 + 41]
 				if t0 == 2 then
 					a0 := r_s1
@@ -13932,51 +19139,42 @@ format_insn:
 					a2 = 1
 					invoke _fmt_a64_reg
 				else
-					// @loc decode.hydro:2260
-					t0 = mem8[r_s0 + 41]
-					if t0 == 1 then
-						a0 := r_s1
-						t0 = smem16[r_s0 + 50]
-						a1 := t0
-						invoke _fmt_x64_reg
-					else
-						// @loc decode.hydro:2262
-						a0 := r_s1
-						t0 = 114
-						t0 = zext8(t0)
-						a1 := t0
-						invoke wb.db_push_u8
-						t0 := r0
-						// @loc decode.hydro:2263
-						a0 := r_s1
-						t0 = smem16[r_s0 + 50]
-						a1 := t0
-						invoke wb.db_push_u64
-						t0 := r0
-					end
+					// @loc decode.hydro:3261
+					a0 := r_s1
+					t0 = 114
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+					// @loc decode.hydro:3262
+					a0 := r_s1
+					t0 = smem16[r_s0 + 50]
+					a1 := t0
+					invoke wb.db_push_u64
+					t0 := r0
 				end
-				// @loc decode.hydro:2265
+				// @loc decode.hydro:3264
 				t0 = mem8[r_s0 + 43]
 				t0 &= 3
 				t0 = zext8(t0)
 				if t0 ~= 0 then
-					// @loc decode.hydro:2266
+					// @loc decode.hydro:3265
 					t0 = mem64[r_s0 + 16]
 					if t0 ~= 0 then
-						// @loc decode.hydro:2267
+						// @loc decode.hydro:3266
 						a0 := r_s1
-						addr @t0, _hstr_14373
+						addr @t0, _hstr_20612
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc decode.hydro:2268
+						// @loc decode.hydro:3267
 						a0 := r_s1
 						t0 = mem64[r_s0 + 16]
 						a1 := t0
 						invoke wb.db_push_hex0x
 						t0 := r0
 					end
-					// @loc decode.hydro:2270
+					// @loc decode.hydro:3269
 					a0 := r_s1
 					t0 = 93
 					t0 = zext8(t0)
@@ -13984,16 +19182,16 @@ format_insn:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2272
+				// @loc decode.hydro:3271
 				r_s2 = 1
 			end
-			// @loc decode.hydro:2274
+			// @loc decode.hydro:3273
 			t0 = smem16[r_s0 + 52]
 			if t0 >=s 0 then
-				// @loc decode.hydro:2275
+				// @loc decode.hydro:3274
 				if r_s2 ~= 0 then
 					a0 := r_s1
-					addr @t0, _hstr_14410
+					addr @t0, _hstr_20649
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
@@ -14005,7 +19203,7 @@ format_insn:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2276
+				// @loc decode.hydro:3275
 				t0 = mem8[r_s0 + 41]
 				if t0 == 2 then
 					a0 := r_s1
@@ -14014,56 +19212,47 @@ format_insn:
 					a2 = 0
 					invoke _fmt_a64_reg
 				else
-					// @loc decode.hydro:2277
-					t0 = mem8[r_s0 + 41]
-					if t0 == 1 then
-						a0 := r_s1
-						t0 = smem16[r_s0 + 52]
-						a1 := t0
-						invoke _fmt_x64_reg
-					else
-						// @loc decode.hydro:2279
-						a0 := r_s1
-						t0 = 114
-						t0 = zext8(t0)
-						a1 := t0
-						invoke wb.db_push_u8
-						t0 := r0
-						// @loc decode.hydro:2280
-						a0 := r_s1
-						t0 = smem16[r_s0 + 52]
-						a1 := t0
-						invoke wb.db_push_u64
-						t0 := r0
-					end
+					// @loc decode.hydro:3277
+					a0 := r_s1
+					t0 = 114
+					t0 = zext8(t0)
+					a1 := t0
+					invoke wb.db_push_u8
+					t0 := r0
+					// @loc decode.hydro:3278
+					a0 := r_s1
+					t0 = smem16[r_s0 + 52]
+					a1 := t0
+					invoke wb.db_push_u64
+					t0 := r0
 				end
-				// @loc decode.hydro:2282
+				// @loc decode.hydro:3280
 				r_s2 = 1
 			else
-				// @loc decode.hydro:2283
+				// @loc decode.hydro:3281
 				t0 = mem8[r_s0 + 43]
 				t0 &= 3
 				t0 = zext8(t0)
 				if t0 ~= 0 then
-					goto .L509
+					goto .L580
 				end
 				t0 = mem8[r_s0 + 47]
 				if t0 == 1 then
-					goto .L510
+					goto .L581
 				end
 				t0 = mem8[r_s0 + 47]
 				if t0 == 33 then
-					goto .L510
+					goto .L581
 				end
 				t0 = mem64[r_s0 + 16]
 				if t0 == 0 then
-					goto .L509
+					goto .L580
 				end
-				.L510:
-				// @loc decode.hydro:2284
+				.L581:
+				// @loc decode.hydro:3282
 				if r_s2 ~= 0 then
 					a0 := r_s1
-					addr @t0, _hstr_14500
+					addr @t0, _hstr_20727
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
@@ -14075,78 +19264,99 @@ format_insn:
 					invoke wb.db_push_u8
 					t0 := r0
 				end
-				// @loc decode.hydro:2285
+				// @loc decode.hydro:3283
 				a0 := r_s1
 				t0 = mem64[r_s0 + 16]
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				.L509:
+				.L580:
 			end
-			.L506:
+			.L575:
 		end
 		ret
 	end
 
-// @hydro-local _map_reg arch u32 decode.hydro 2293 1 0 0 4 7
-// @hydro-local _map_reg abi u32 decode.hydro 2293 1 1 0 4 7
-// @hydro-local _map_reg raw_r i16 decode.hydro 2293 0 0 0 2 3
-// @loc decode.hydro:2293
+// @hydro-local _map_reg arch u32 decode.hydro 3291 1 1 0 4 7
+// @hydro-local _map_reg abi u32 decode.hydro 3291 1 2 0 4 7
+// @hydro-local _map_reg raw_r i16 decode.hydro 3291 1 0 0 2 7
+// @loc decode.hydro:3291
 align 4
 _map_reg:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
-			r_s0:32 := a0:32
-			r_s1:32 := a1:32
-			t0 := a2
-			t0 = sext16(t0)
-			mem64[stack + frame.l2] = t0
-			// @loc decode.hydro:2294
-			if t0 <s 0 then
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			r_s1:32 := a0:32
+			r_s2:32 := a1:32
+			r_s0 := a2
+			r_s0 = sext16(r_s0)
+			// @loc decode.hydro:3292
+			if r_s0 <s 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L511
+				goto .L582
 			end
-			// @loc decode.hydro:2295
-			if r_s0 ~= 2 then
-				goto .L512
+			// @loc decode.hydro:3293
+			if r_s1 == 1 then
+				goto .L584
 			end
-			t0 = mem64[stack + frame.l2]
-			if t0 ~= 31 then
-				goto .L512
+			if r_s1 ~= 7 then
+				goto .L583
+			end
+			.L584:
+			if r_s0 <s 16 then
+				goto .L583
+			end
+			if r_s0 >=s 24 then
+				goto .L583
+			end
+			// @loc decode.hydro:3294
+			t0 := r_s0
+			t0 += 48
+			t0 = sext32(t0)
+			t0 -= 16
+			t0 = sext32(t0)
+			r0 := t0
+			goto .L582
+			.L583:
+			// @loc decode.hydro:3296
+			if r_s1 ~= 2 then
+				goto .L585
+			end
+			if r_s0 ~= 31 then
+				goto .L585
 			end
 			r0 = 9
-			goto .L511
-			.L512:
-			// @loc decode.hydro:2296
-			t0 := r_s0
-			a0 := t0
+			goto .L582
+			.L585:
+			// @loc decode.hydro:3297
 			t0 := r_s1
+			a0 := t0
+			t0 := r_s2
 			a1 := t0
-			t0 = mem64[stack + frame.l2]
+			t0 := r_s0
 			a2 := t0
 			invoke semir.reg_to_role
 			t0 := r0
 			t0 = sext32(t0)
 			r0 := t0
-			.L511:
+			.L582:
 		end
 		ret
 	end
 
-// @hydro-local lift_insn_to_ir d const*semir.DecInsn decode.hydro 2299 1 0 0 8 7
-// @hydro-local lift_insn_to_ir abi u32 decode.hydro 2299 1 2 0 4 7
-// @hydro-local lift_insn_to_ir block_id u16 decode.hydro 2299 1 4 0 2 7
-// @hydro-local lift_insn_to_ir ir_buf *wb.DynBuf decode.hydro 2299 0 0 16 8 3
-// @hydro-local lift_insn_to_ir ir_cnt *u64 decode.hydro 2299 1 3 0 8 7
-// @hydro-local lift_insn_to_ir insn semir.IrInsn decode.hydro 2300 0 0 24 48 2
-// @hydro-local lift_insn_to_ir arch u32 decode.hydro 2309 1 1 0 4 6
-// @hydro-local lift_insn_to_ir mv semir.IrInsn decode.hydro 2327 0 0 72 48 2
-// @loc decode.hydro:2299
+// @hydro-local lift_insn_to_ir d const*semir.DecInsn decode.hydro 3300 1 0 0 8 7
+// @hydro-local lift_insn_to_ir abi u32 decode.hydro 3300 1 2 0 4 7
+// @hydro-local lift_insn_to_ir block_id u16 decode.hydro 3300 1 4 0 2 7
+// @hydro-local lift_insn_to_ir ir_buf *wb.DynBuf decode.hydro 3300 0 0 8 8 3
+// @hydro-local lift_insn_to_ir ir_cnt *u64 decode.hydro 3300 1 3 0 8 7
+// @hydro-local lift_insn_to_ir insn semir.IrInsn decode.hydro 3301 0 0 16 48 2
+// @hydro-local lift_insn_to_ir arch u32 decode.hydro 3315 1 1 0 4 6
+// @hydro-local lift_insn_to_ir mv semir.IrInsn decode.hydro 3336 0 0 64 48 2
+// @loc decode.hydro:3300
 align 4
 lift_insn_to_ir:
 	do
@@ -14161,33 +19371,80 @@ lift_insn_to_ir:
 		elseif_arch aarch64
 			mov @t0, x4
 		end
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l3: u64, l5: u8[48], l7: u8[48]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l3: u64, l5: u8[48], l7: u8[48]), align 16
 			r_s3 := t0
 			r_s0 := a0
 			r_s2:32 := a1:32
 			r_s4 := a2
 			r_s4 = zext16(r_s4)
 			mem64[stack + frame.l3] = a3
-			// @loc decode.hydro:2300
-			// @loc decode.hydro:2301
+			// @loc decode.hydro:3301
+			// @loc decode.hydro:3302
 			addr_stack @t0, frame.l5
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc decode.hydro:2302
+			// @loc decode.hydro:3303
 			addr_stack @t0, frame.l5
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s0 + 16]
 			mem64[t1] = t0
-			// @loc decode.hydro:2303
+			// @loc decode.hydro:3304
+			t0 = mem8[r_s0 + 41]
+			if t0 == 1 then
+				goto .L588
+			end
+			t0 = mem8[r_s0 + 41]
+			if t0 ~= 7 then
+				goto .L587
+			end
+			.L588:
 			addr_stack @t0, frame.l5
-			t0 += 16
+			t0 += 8
 			mem64[stack + frame.e0] = t0
-			t0 = mem8[r_s0 + 47]
+			t0 = mem32[r_s0 + 60]
+			movi @t1, 536870912
+			t0:32 &= t1:32
+			if t0 == 0 then
+				goto .L590
+			end
+			t0 = mem32[r_s0 + 60]
+			t0 >>= 25
+			t0:32 &= 3
+			t0 = zext8(t0)
+			if t0 == 0 then
+				goto .L590
+			end
+			t0 = mem64[r_s0 + 16]
+			movi @t1, 4294967295
+			t0 &= t1
+			goto .L589
+			.L590:
+			t0 = mem64[r_s0 + 16]
+			.L589:
 			t1 = mem64[stack + frame.e0]
-			mem16[t1] = t0
-			// @loc decode.hydro:2304
+			mem64[t1] = t0
+			.L587:
+			// @loc decode.hydro:3305
+			t0 = mem8[r_s0 + 47]
+			if t0 == 48 then
+				// @loc decode.hydro:3306
+				addr_stack @t0, frame.l5
+				t0 += 16
+				t1 := t0
+				t0 = 47
+				mem16[t1] = t0
+			else
+				// @loc decode.hydro:3308
+				addr_stack @t0, frame.l5
+				t0 += 16
+				mem64[stack + frame.e0] = t0
+				t0 = mem8[r_s0 + 47]
+				t1 = mem64[stack + frame.e0]
+				mem16[t1] = t0
+			end
+			// @loc decode.hydro:3310
 			addr_stack @t0, frame.l5
 			t0 += 18
 			mem64[stack + frame.e0] = t0
@@ -14196,13 +19453,13 @@ lift_insn_to_ir:
 			t0 = zext16(t0)
 			t1 = mem64[stack + frame.e0]
 			mem16[t1] = t0
-			// @loc decode.hydro:2305
+			// @loc decode.hydro:3311
 			addr_stack @t0, frame.l5
 			t0 += 20
 			t1 := t0
 			t0 = 0
 			mem16[t1] = t0
-			// @loc decode.hydro:2306
+			// @loc decode.hydro:3312
 			t0 = mem8[r_s0 + 46]
 			t0 &= 1
 			t0 = zext8(t0)
@@ -14217,7 +19474,7 @@ lift_insn_to_ir:
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 			end
-			// @loc decode.hydro:2307
+			// @loc decode.hydro:3313
 			t0 = mem8[r_s0 + 46]
 			t1 = 2
 			t0 &= t1
@@ -14232,339 +19489,293 @@ lift_insn_to_ir:
 				t1 = mem64[stack + frame.e0]
 				mem16[t1] = t0
 			end
-			// @loc decode.hydro:2308
+			// @loc decode.hydro:3314
 			addr_stack @t0, frame.l5
 			t0 += 22
 			t1 := t0
 			t0 := r_s4
 			mem16[t1] = t0
-			// @loc decode.hydro:2309
+			// @loc decode.hydro:3315
 			t0 = mem8[r_s0 + 41]
 			r_s1 := t0
-			// @loc decode.hydro:2310
+			// @loc decode.hydro:3316
 			addr_stack @t0, frame.l5
 			t0 += 24
 			mem64[stack + frame.e0] = t0
+			a0 := r_s1
+			a1 := r_s2
 			t0 = smem16[r_s0 + 48]
-			mem64[stack + frame.e1] = t0
-			if t0 <s 0 then
-				movi @t0, 18446744073709551615
-				goto .L514
-			end
-			if r_s1 ~= 2 then
-				goto .L515
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 ~= 31 then
-				goto .L515
-			end
-			t0 = 9
-			goto .L514
-			.L515:
-			t0 := r_s1
-			a0 := t0
-			t0 := r_s2
-			a1 := t0
-			t0 = mem64[stack + frame.e1]
 			a2 := t0
-			invoke semir.reg_to_role
+			invoke _map_reg
 			t0 := r0
 			t0 = sext32(t0)
-			.L514:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc decode.hydro:2311
+			// @loc decode.hydro:3317
 			addr_stack @t0, frame.l5
 			t0 += 28
 			mem64[stack + frame.e0] = t0
+			a0 := r_s1
+			a1 := r_s2
 			t0 = smem16[r_s0 + 50]
-			mem64[stack + frame.e1] = t0
-			if t0 <s 0 then
-				movi @t0, 18446744073709551615
-				goto .L516
-			end
-			if r_s1 ~= 2 then
-				goto .L517
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 ~= 31 then
-				goto .L517
-			end
-			t0 = 9
-			goto .L516
-			.L517:
-			t0 := r_s1
-			a0 := t0
-			t0 := r_s2
-			a1 := t0
-			t0 = mem64[stack + frame.e1]
 			a2 := t0
-			invoke semir.reg_to_role
+			invoke _map_reg
 			t0 := r0
 			t0 = sext32(t0)
-			.L516:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc decode.hydro:2312
+			// @loc decode.hydro:3318
 			addr_stack @t0, frame.l5
 			t0 += 32
 			mem64[stack + frame.e0] = t0
+			a0 := r_s1
+			a1 := r_s2
 			t0 = smem16[r_s0 + 52]
-			mem64[stack + frame.e1] = t0
-			if t0 <s 0 then
-				movi @t0, 18446744073709551615
-				goto .L518
-			end
-			if r_s1 ~= 2 then
-				goto .L519
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 ~= 31 then
-				goto .L519
-			end
-			t0 = 9
-			goto .L518
-			.L519:
-			t0 := r_s1
-			a0 := t0
-			t0 := r_s2
-			a1 := t0
-			t0 = mem64[stack + frame.e1]
 			a2 := t0
-			invoke semir.reg_to_role
+			invoke _map_reg
 			t0 := r0
 			t0 = sext32(t0)
-			.L518:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc decode.hydro:2313
+			// @loc decode.hydro:3319
 			addr_stack @t0, frame.l5
 			t0 += 36
 			mem64[stack + frame.e0] = t0
+			a0 := r_s1
+			a1 := r_s2
 			t0 = smem16[r_s0 + 54]
-			mem64[stack + frame.e1] = t0
-			if t0 <s 0 then
-				movi @t0, 18446744073709551615
-				goto .L520
-			end
-			if r_s1 ~= 2 then
-				goto .L521
-			end
-			t0 = mem64[stack + frame.e1]
-			if t0 ~= 31 then
-				goto .L521
-			end
-			t0 = 9
-			goto .L520
-			.L521:
-			t0 := r_s1
-			a0 := t0
-			t0 := r_s2
-			a1 := t0
-			t0 = mem64[stack + frame.e1]
 			a2 := t0
-			invoke semir.reg_to_role
+			invoke _map_reg
 			t0 := r0
 			t0 = sext32(t0)
-			.L520:
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc decode.hydro:2314
+			// @loc decode.hydro:3320
 			addr_stack @t0, frame.l5
 			t0 += 40
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[r_s0 + 44]
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc decode.hydro:2315
+			// @loc decode.hydro:3321
 			addr_stack @t0, frame.l5
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc decode.hydro:2320
+			// @loc decode.hydro:3322
+			addr_stack @t0, frame.l5
+			t0 = mem16[t0 + 16]
+			if t0 ~= 11 then
+				goto .L591
+			end
+			addr_stack @t0, frame.l5
+			t0 = smem32[t0 + 24]
+			if t0 >=s 0 then
+				goto .L591
+			end
+			// @loc decode.hydro:3323
+			addr_stack @t0, frame.l5
+			t0 += 20
+			mem64[stack + frame.e0] = t0
+			addr_stack @t0, frame.l5
+			t0 = mem16[t0 + 20]
+			t1 = 2
+			t0 |= t1
+			t1 = mem64[stack + frame.e0]
+			mem16[t1] = t0
+			.L591:
+			// @loc decode.hydro:3329
 			if r_s1 ~= 2 then
-				goto .L522
+				goto .L592
 			end
 			addr_stack @t0, frame.l5
 			t0 = smem32[t0 + 24]
 			if t0 ~= 1 then
-				goto .L522
+				goto .L592
 			end
-			// @loc decode.hydro:2323
+			// @loc decode.hydro:3332
 			addr_stack @t0, frame.l5
 			t0 += 44
 			t1 := t0
 			t0 = 1
 			mem32[t1] = t0
-			.L522:
-			// @loc decode.hydro:2325
+			.L592:
+			// @loc decode.hydro:3334
 			addr_stack @t0, frame.l5
 			t0 = mem16[t0 + 16]
 			if t0 ~= 38 then
-				goto .L523
+				goto .L593
 			end
 			if r_s1 ~= 2 then
-				goto .L523
+				goto .L593
 			end
-			// @loc decode.hydro:2327
-			// @loc decode.hydro:2328
+			// @loc decode.hydro:3336
+			// @loc decode.hydro:3337
 			addr_stack @t0, frame.l7
 			t1 := t0
 			t0 = mem64[r_s0]
 			mem64[t1] = t0
-			// @loc decode.hydro:2329
+			// @loc decode.hydro:3338
 			addr_stack @t0, frame.l7
 			t0 += 8
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc decode.hydro:2330
+			// @loc decode.hydro:3339
 			addr_stack @t0, frame.l7
 			t0 += 16
 			t1 := t0
 			t0 = 2
 			mem16[t1] = t0
-			// @loc decode.hydro:2331
+			// @loc decode.hydro:3340
 			addr_stack @t0, frame.l7
 			t0 += 18
 			t1 := t0
 			t0 = 64
 			mem16[t1] = t0
-			// @loc decode.hydro:2332
+			// @loc decode.hydro:3341
 			addr_stack @t0, frame.l7
 			t0 += 20
 			t1 := t0
 			t0 = 8
 			mem16[t1] = t0
-			// @loc decode.hydro:2333
+			// @loc decode.hydro:3342
 			addr_stack @t0, frame.l7
 			t0 += 22
 			t1 := t0
 			t0 := r_s4
 			mem16[t1] = t0
-			// @loc decode.hydro:2334
+			// @loc decode.hydro:3343
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 = 7
 			mem32[t1] = t0
-			// @loc decode.hydro:2335
+			// @loc decode.hydro:3344
 			addr_stack @t0, frame.l7
 			t0 += 28
 			t1 := t0
 			t0 = 1
 			mem32[t1] = t0
-			// @loc decode.hydro:2336
+			// @loc decode.hydro:3345
 			addr_stack @t0, frame.l7
 			t0 += 32
 			t1 := t0
 			movi @t0, 18446744073709551615
 			mem32[t1] = t0
-			// @loc decode.hydro:2337
+			// @loc decode.hydro:3346
 			addr_stack @t0, frame.l7
 			t0 += 36
 			t1 := t0
 			movi @t0, 18446744073709551615
 			mem32[t1] = t0
-			// @loc decode.hydro:2338
+			// @loc decode.hydro:3347
 			addr_stack @t0, frame.l7
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc decode.hydro:2339
+			// @loc decode.hydro:3348
 			addr_stack @t0, frame.l7
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc decode.hydro:2340
+			// @loc decode.hydro:3349
 			a0 = mem64[stack + frame.l3]
 			addr_stack @t0, frame.l7
 			a1 := t0
 			a2 = 48
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc decode.hydro:2341
+			// @loc decode.hydro:3350
 			t0 = mem64[r_s3]
 			t0 += 1
 			mem64[r_s3] = t0
-			.L523:
-			// @loc decode.hydro:2343
+			.L593:
+			// @loc decode.hydro:3352
 			addr_stack @t0, frame.l5
 			t0 = mem16[t0 + 16]
 			if t0 == 38 then
-				// @loc decode.hydro:2345
-				addr_stack @t0, frame.l5
-				t0 += 18
-				t1 := t0
-				t0 = 64
-				mem16[t1] = t0
-				// @loc decode.hydro:2346
+				// @loc decode.hydro:3354
+				if r_s1 == 7 then
+					addr_stack @t0, frame.l5
+					t0 += 18
+					t1 := t0
+					t0 = 32
+					mem16[t1] = t0
+				else
+					addr_stack @t0, frame.l5
+					t0 += 18
+					t1 := t0
+					t0 = 64
+					mem16[t1] = t0
+				end
+				// @loc decode.hydro:3355
 				addr_stack @t0, frame.l5
 				t0 += 24
 				t1 := t0
 				movi @t0, 18446744073709551615
 				mem32[t1] = t0
-				// @loc decode.hydro:2347
+				// @loc decode.hydro:3356
 				addr_stack @t0, frame.l5
 				t0 += 28
 				t1 := t0
 				t0 = 7
 				mem32[t1] = t0
-				// @loc decode.hydro:2348
+				// @loc decode.hydro:3357
 				addr_stack @t0, frame.l5
 				t0 += 32
 				t1 := t0
 				movi @t0, 18446744073709551615
 				mem32[t1] = t0
-				// @loc decode.hydro:2349
+				// @loc decode.hydro:3358
 				addr_stack @t0, frame.l5
 				t0 += 36
 				t1 := t0
 				movi @t0, 18446744073709551615
 				mem32[t1] = t0
-				// @loc decode.hydro:2350
+				// @loc decode.hydro:3359
 				addr_stack @t0, frame.l5
 				t0 += 8
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc decode.hydro:2352
+			// @loc decode.hydro:3361
 			t0 = mem8[r_s0 + 42]
 			if t0 == 1 then
-				goto .L525
+				goto .L595
 			end
 			t0 = mem8[r_s0 + 42]
 			if t0 == 2 then
-				goto .L525
+				goto .L595
 			end
 			t0 = mem8[r_s0 + 42]
 			if t0 ~= 3 then
-				goto .L524
+				goto .L594
 			end
-			.L525:
-			// @loc decode.hydro:2353
+			.L595:
+			// @loc decode.hydro:3362
 			addr_stack @t0, frame.l5
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s0 + 8]
 			mem64[t1] = t0
-			.L524:
-			// @loc decode.hydro:2355
+			.L594:
+			// @loc decode.hydro:3364
 			a0 = mem64[stack + frame.l3]
 			addr_stack @t0, frame.l5
 			a1 := t0
 			a2 = 48
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc decode.hydro:2356
+			// @loc decode.hydro:3365
 			t0 = mem64[r_s3]
 			t0 += 1
 			mem64[r_s3] = t0
-			.L513:
+			.L586:
 		end
 		ret
 	end
@@ -14572,140 +19783,382 @@ lift_insn_to_ir:
 end
 
 region rodata
-_hstr_13200:
-	byte "rax", 0
-_hstr_13214:
-	byte "rcx", 0
-_hstr_13228:
-	byte "rdx", 0
-_hstr_13242:
-	byte "rbx", 0
-_hstr_13256:
-	byte "rsp", 0
-_hstr_13270:
-	byte "rbp", 0
-_hstr_13284:
-	byte "rsi", 0
-_hstr_13298:
-	byte "rdi", 0
-_hstr_13334:
-	byte "?", 0
-_hstr_13359:
-	byte "sp", 0
-_hstr_13370:
-	byte "xzr", 0
-_hstr_13406:
-	byte "?", 0
-_hstr_13439:
-	byte "spv.op", 0
-_hstr_13458:
-	byte "end", 0
-_hstr_13476:
-	byte "s_endpgm", 0
-_hstr_13487:
-	byte "ret", 0
-_hstr_13506:
+_hstr_17033:
+	byte "al", 0
+_hstr_17047:
+	byte "cl", 0
+_hstr_17061:
+	byte "dl", 0
+_hstr_17075:
 	byte "bl", 0
-_hstr_13517:
-	byte "call", 0
-_hstr_13536:
-	byte "blr", 0
-_hstr_13547:
-	byte "call*", 0
-_hstr_13566:
-	byte "b", 0
-_hstr_13577:
-	byte "jmp", 0
-_hstr_13596:
-	byte "b.cc", 0
-_hstr_13607:
+_hstr_17089:
+	byte "ah", 0
+_hstr_17103:
+	byte "ch", 0
+_hstr_17117:
+	byte "dh", 0
+_hstr_17128:
+	byte "bh", 0
+_hstr_17146:
+	byte "ax", 0
+_hstr_17160:
+	byte "cx", 0
+_hstr_17174:
+	byte "dx", 0
+_hstr_17188:
+	byte "bx", 0
+_hstr_17202:
+	byte "sp", 0
+_hstr_17216:
+	byte "bp", 0
+_hstr_17230:
+	byte "si", 0
+_hstr_17241:
+	byte "di", 0
+_hstr_17259:
+	byte "eax", 0
+_hstr_17273:
+	byte "ecx", 0
+_hstr_17287:
+	byte "edx", 0
+_hstr_17301:
+	byte "ebx", 0
+_hstr_17315:
+	byte "esp", 0
+_hstr_17329:
+	byte "ebp", 0
+_hstr_17343:
+	byte "esi", 0
+_hstr_17354:
+	byte "edi", 0
+_hstr_17369:
+	byte "rax", 0
+_hstr_17383:
+	byte "rcx", 0
+_hstr_17397:
+	byte "rdx", 0
+_hstr_17411:
+	byte "rbx", 0
+_hstr_17425:
+	byte "rsp", 0
+_hstr_17439:
+	byte "rbp", 0
+_hstr_17453:
+	byte "rsi", 0
+_hstr_17464:
+	byte "rdi", 0
+_hstr_17554:
+	byte "ah", 0
+_hstr_17568:
+	byte "ch", 0
+_hstr_17582:
+	byte "dh", 0
+_hstr_17596:
+	byte "bh", 0
+_hstr_17610:
+	byte "spl", 0
+_hstr_17624:
+	byte "bpl", 0
+_hstr_17638:
+	byte "sil", 0
+_hstr_17649:
+	byte "dil", 0
+_hstr_17660:
+	byte "?", 0
+_hstr_17685:
+	byte "sp", 0
+_hstr_17696:
+	byte "xzr", 0
+_hstr_17732:
+	byte "?", 0
+_hstr_17753:
+	byte "je", 0
+_hstr_17767:
+	byte "jne", 0
+_hstr_17781:
+	byte "jb", 0
+_hstr_17795:
+	byte "jbe", 0
+_hstr_17809:
+	byte "ja", 0
+_hstr_17823:
+	byte "jae", 0
+_hstr_17837:
+	byte "jl", 0
+_hstr_17851:
+	byte "jle", 0
+_hstr_17865:
+	byte "jg", 0
+_hstr_17879:
+	byte "jge", 0
+_hstr_17893:
+	byte "jo", 0
+_hstr_17907:
+	byte "jno", 0
+_hstr_17921:
+	byte "js", 0
+_hstr_17935:
+	byte "jns", 0
+_hstr_17949:
+	byte "jp", 0
+_hstr_17963:
+	byte "jnp", 0
+_hstr_17974:
 	byte "jcc", 0
-_hstr_13626:
-	byte "br", 0
-_hstr_13637:
-	byte "jmp*", 0
-_hstr_13656:
-	byte "svc", 0
-_hstr_13667:
-	byte "syscall", 0
-_hstr_13682:
-	byte "trap", 0
-_hstr_13697:
-	byte "nop", 0
-_hstr_13711:
-	byte "movi", 0
-_hstr_13725:
+_hstr_17995:
+	byte "test", 0
+_hstr_18009:
 	byte "mov", 0
-_hstr_13739:
+_hstr_18023:
+	byte "fld", 0
+_hstr_18037:
+	byte "fst", 0
+_hstr_18051:
+	byte "fstp", 0
+_hstr_18065:
+	byte "fadd", 0
+_hstr_18079:
+	byte "fmul", 0
+_hstr_18093:
+	byte "fcom", 0
+_hstr_18107:
+	byte "fcomp", 0
+_hstr_18121:
+	byte "fsub", 0
+_hstr_18135:
+	byte "fsubr", 0
+_hstr_18149:
+	byte "fdiv", 0
+_hstr_18163:
+	byte "fdivr", 0
+_hstr_18177:
+	byte "fild", 0
+_hstr_18191:
+	byte "fist", 0
+_hstr_18205:
+	byte "fistp", 0
+_hstr_18219:
+	byte "fisttp", 0
+_hstr_18233:
+	byte "fbld", 0
+_hstr_18247:
+	byte "fbstp", 0
+_hstr_18261:
+	byte "fldcw", 0
+_hstr_18275:
+	byte "fnstcw", 0
+_hstr_18289:
+	byte "fnstsw", 0
+_hstr_18303:
+	byte "fldenv", 0
+_hstr_18317:
+	byte "fnstenv", 0
+_hstr_18331:
+	byte "frstor", 0
+_hstr_18345:
+	byte "fnsave", 0
+_hstr_18359:
+	byte "fucompp", 0
+_hstr_18373:
+	byte "fcompp", 0
+_hstr_18387:
+	byte "fxch", 0
+_hstr_18401:
+	byte "fnop", 0
+_hstr_18415:
+	byte "fnstsw", 0
+_hstr_18429:
+	byte "faddp", 0
+_hstr_18443:
+	byte "fmulp", 0
+_hstr_18457:
+	byte "fsubp", 0
+_hstr_18471:
+	byte "fsubrp", 0
+_hstr_18485:
+	byte "fdivp", 0
+_hstr_18499:
+	byte "fdivrp", 0
+_hstr_18513:
+	byte "ffree", 0
+_hstr_18527:
+	byte "lds", 0
+_hstr_18541:
+	byte "les", 0
+_hstr_18555:
+	byte "fiadd", 0
+_hstr_18569:
+	byte "fimul", 0
+_hstr_18583:
+	byte "ficom", 0
+_hstr_18597:
+	byte "ficomp", 0
+_hstr_18611:
+	byte "fisub", 0
+_hstr_18625:
+	byte "fisubr", 0
+_hstr_18639:
+	byte "fidiv", 0
+_hstr_18653:
+	byte "fidivr", 0
+_hstr_18664:
+	byte "unsupported", 0
+_hstr_18685:
+	byte "byte", 0
+_hstr_18699:
+	byte "word", 0
+_hstr_18713:
+	byte "dword", 0
+_hstr_18727:
+	byte "qword", 0
+_hstr_18741:
+	byte "tbyte", 0
+_hstr_18752:
+	byte "mem", 0
+_hstr_18785:
+	byte "spv.op", 0
+_hstr_18804:
+	byte "end", 0
+_hstr_18822:
+	byte "s_endpgm", 0
+_hstr_18833:
+	byte "ret", 0
+_hstr_18852:
+	byte "bl", 0
+_hstr_18863:
+	byte "call", 0
+_hstr_18882:
+	byte "blr", 0
+_hstr_18893:
+	byte "call*", 0
+_hstr_18912:
+	byte "b", 0
+_hstr_18923:
+	byte "jmp", 0
+_hstr_18942:
+	byte "b.cc", 0
+_hstr_18953:
+	byte "jcc", 0
+_hstr_18972:
+	byte "br", 0
+_hstr_18983:
+	byte "jmp*", 0
+_hstr_19002:
+	byte "svc", 0
+_hstr_19013:
+	byte "syscall", 0
+_hstr_19028:
+	byte "trap", 0
+_hstr_19043:
+	byte "nop", 0
+_hstr_19057:
+	byte "movi", 0
+_hstr_19071:
+	byte "mov", 0
+_hstr_19085:
 	byte "add", 0
-_hstr_13753:
+_hstr_19099:
 	byte "sub", 0
-_hstr_13767:
+_hstr_19113:
 	byte "mul", 0
-_hstr_13781:
+_hstr_19127:
 	byte "udiv", 0
-_hstr_13795:
+_hstr_19141:
 	byte "sdiv", 0
-_hstr_13809:
+_hstr_19155:
 	byte "neg", 0
-_hstr_13823:
+_hstr_19169:
 	byte "and", 0
-_hstr_13837:
+_hstr_19183:
 	byte "or", 0
-_hstr_13851:
+_hstr_19197:
 	byte "xor", 0
-_hstr_13865:
+_hstr_19211:
 	byte "not", 0
-_hstr_13879:
+_hstr_19225:
 	byte "shl", 0
-_hstr_13893:
+_hstr_19239:
 	byte "shr", 0
-_hstr_13907:
+_hstr_19253:
 	byte "sar", 0
-_hstr_13921:
+_hstr_19267:
 	byte "zext", 0
-_hstr_13935:
+_hstr_19281:
 	byte "sext", 0
-_hstr_13949:
+_hstr_19295:
 	byte "cmp", 0
-_hstr_13963:
+_hstr_19309:
 	byte "sel", 0
-_hstr_13977:
+_hstr_19323:
 	byte "ldr", 0
-_hstr_13991:
+_hstr_19337:
 	byte "str", 0
-_hstr_14009:
+_hstr_19355:
 	byte "adrp", 0
-_hstr_14020:
+_hstr_19366:
 	byte "lea", 0
-_hstr_14034:
+_hstr_19380:
 	byte "s_waitcnt", 0
-_hstr_14048:
+_hstr_19394:
 	byte "barrier", 0
-_hstr_14062:
+_hstr_19408:
 	byte "tex", 0
-_hstr_14073:
+_hstr_19422:
+	byte "unsupported", 0
+_hstr_19433:
 	byte "unk", 0
-_hstr_14104:
+_hstr_19482:
+	byte "es:", 0
+_hstr_19496:
+	byte "cs:", 0
+_hstr_19510:
+	byte "ss:", 0
+_hstr_19524:
+	byte "ds:", 0
+_hstr_19538:
+	byte "fs:", 0
+_hstr_19552:
+	byte "gs:", 0
+_hstr_19886:
+	byte " ax", 0
+_hstr_19988:
+	byte ", ", 0
+_hstr_20006:
+	byte ", ", 0
+_hstr_20084:
+	byte ", ", 0
+_hstr_20106:
+	byte ", ", 0
+_hstr_20131:
+	byte ", ", 0
+_hstr_20153:
+	byte ", ", 0
+_hstr_20208:
+	byte ", ", 0
+_hstr_20246:
+	byte ", ", 0
+_hstr_20299:
+	byte ", ", 0
+_hstr_20367:
 	byte "(sy)", 0
-_hstr_14121:
+_hstr_20384:
 	byte "(ss)", 0
-_hstr_14138:
+_hstr_20401:
 	byte "(jp)", 0
-_hstr_14283:
+_hstr_20534:
 	byte ", ", 0
-_hstr_14373:
+_hstr_20612:
 	byte "+", 0
-_hstr_14410:
+_hstr_20649:
 	byte ", ", 0
-_hstr_14500:
+_hstr_20727:
 	byte ", ", 0
 end
 // @hydro-provenance v1
 // @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
 // @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
-// @hydro-input kind=hydro path=decode.hydro ver=1.0.0 blake3=6f29bd815bf1f97ca7e6556416ef9fa8ef9dc80381e7574a7c7ceabd9cfaf659
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
+// @hydro-input kind=hydro path=decode.hydro ver=1.0.0 blake3=bbe82ffb50b695f30ed06530dae2133ecd783b7bc957f74cbbd3e8ec7b21307b
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-provenance-end

@@ -70,6 +70,7 @@ struct CmpState
 	kind:  u32
 	lhs:   i32
 	rhs:   i32
+	width: u32
 	imm:   u64
 end
 
@@ -633,7 +634,7 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 					end
 					continue
 				end
-				if img.arch == 1 then
+				if img.arch == 1 or img.arch == semir.ARCH_I386 then
 					while fcur < seed_cnt and anal_func_at(a, fcur).va <= va do
 						fcur = fcur + 1
 					end
@@ -642,9 +643,9 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 				if not ok or d.len == 0 then
 					break
 				end
-				if img.arch == 1 or img.arch == 2 then
+				if img.arch == 1 or img.arch == semir.ARCH_I386 or img.arch == 2 then
 					local bound_va: u64 = 0xffffffffffffffff
-					if img.arch == 1 and fcur < seed_cnt then
+					if (img.arch == 1 or img.arch == semir.ARCH_I386) and fcur < seed_cnt then
 						bound_va = anal_func_at(a, fcur).va
 					end
 					if dsi < data_cnt and data_spans[dsi].start_va < bound_va then
@@ -677,9 +678,9 @@ function _decode_exec_sections(img: *const ldr.BinaryImage, a: *AnalysisCtx, see
 					elseif d.rd >= 0 and d.rd < 31 then
 						adrp_ok[d.rd as u64] = 0
 					end
-				elseif img.arch == 1 then
-					// x86-64 RIP-relative data/string xref
-					if (d.mem_rw & 8) ~= 0 and d.target ~= 0 then
+				elseif img.arch == 1 or img.arch == semir.ARCH_I386 then
+					// x86-64 RIP-relative and i386 absolute data/string xrefs
+					if (d.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 and d.target ~= 0 then
 						local xk: u32 = XREF_DATA
 						if _va_is_string(img, d.target) then xk = XREF_STRING end
 						_push_xref(a, va, d.target, xk)
@@ -741,7 +742,7 @@ export function analyze_image(img: *const ldr.BinaryImage, a: *AnalysisCtx)
 
 	// 1b. On variable-length x86-64 stripped binaries, if any newly discovered CALL target was
 	// misaligned by prior header/padding bytes, re-decode once with those targets as resync boundaries.
-	if img.arch == 1 and a.func_cnt > seed_cnt then
+	if (img.arch == 1 or img.arch == semir.ARCH_I386) and a.func_cnt > seed_cnt then
 		_sort_and_dedup_funcs(a)
 		local need_resync: bool = false
 		local rfi: u64 = 0
@@ -931,6 +932,29 @@ export function build_func_cfg(a: *const AnalysisCtx, func_idx: u64, bb_buf: *wb
 	return bcnt
 end
 
+function _changes_flags(op: u16): bool
+	return (op >= 3 and op <= 13) or (op >= 15 and op <= 19) or op == 23 or op == 34 or op == 35 or op == 40 or op == 47
+end
+
+// Keep the flags producer live only where its flags feed a conditional
+// branch. Unobserved arithmetic flags must not affect cross-ISA equivalence.
+function _keep_branch_flags(irs: *semir.IrInsn, count: u64)
+	local i: u64 = count
+	local needed: bool = false
+	local block: u16 = 0
+	while i > 0 do
+		i = i - 1
+		local ins: *semir.IrInsn = &irs[i]
+		if ins.op == 37 then
+			needed = true
+			block = ins.block
+		elseif needed and ins.block == block and _changes_flags(ins.op) then
+			ins.flags = ins.flags | 2
+			needed = false
+		end
+	end
+end
+
 // Lift an entire function into normalized canonical Shared Semantic IR (std/ir/semir!)
 export function lift_func_to_ir(img: *const ldr.BinaryImage, a: *const AnalysisCtx, func_idx: u64, ir_buf: *wb.DynBuf): u64
 	wb.db_reset(ir_buf)
@@ -973,6 +997,7 @@ export function lift_func_to_ir(img: *const ldr.BinaryImage, a: *const AnalysisC
 	end
 	if cnt > 0 then
 		local irs: *semir.IrInsn = ir_buf.ptr as *semir.IrInsn
+		if img.arch == 1 or img.arch == semir.ARCH_I386 then _keep_branch_flags(irs, cnt) end
 		semir.normalize_ir(irs, cnt)
 	end
 	return cnt
@@ -1172,7 +1197,7 @@ function _collect_stack_slots(a: *const AnalysisCtx, ir_arr: *const semir.IrInsn
 			local dok: bool, didx: u64 = anal_find_insn_va(a, ins.va)
 			if dok then
 				local di: *semir.DecInsn = anal_insn_at(a, didx)
-				if (di.mem_rw & 8) ~= 0 then is_pcrel = true end
+				if (di.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 then is_pcrel = true end
 			end
 			if not is_pcrel then
 				local base: i32 = ins.src0
@@ -1270,6 +1295,12 @@ function _invert_cond(c: u32): u32
 	if c == 10 then return 7 end
 	if c == 8 then return 9 end
 	if c == 9 then return 8 end
+	if c == 11 then return 12 end
+	if c == 12 then return 11 end
+	if c == 13 then return 14 end
+	if c == 14 then return 13 end
+	if c == 15 then return 16 end
+	if c == 16 then return 15 end
 	return c
 end
 
@@ -1306,6 +1337,26 @@ function _fmt_addr_or_sym(img: *const ldr.BinaryImage, out: *wb.DynBuf, va: u64)
 	wb.db_push_hex0x(out, va)
 end
 
+function _fmt_cond_role(out: *wb.DynBuf, role: i32, width_bits: u32)
+	_fmt_cond_role_signed(out, role, width_bits, false)
+end
+
+function _fmt_cond_role_signed(out: *wb.DynBuf, role: i32, width_bits: u32, signed: bool)
+	if signed then
+		if width_bits == 8 then wb.db_push_cstr(out, "(i8)" as *const u8)
+		elseif width_bits == 16 then wb.db_push_cstr(out, "(i16)" as *const u8)
+		elseif width_bits == 32 then wb.db_push_cstr(out, "(i32)" as *const u8)
+		elseif width_bits == 64 then wb.db_push_cstr(out, "(i64)" as *const u8)
+		end
+	else
+		if width_bits == 8 then wb.db_push_cstr(out, "(u8)" as *const u8)
+		elseif width_bits == 16 then wb.db_push_cstr(out, "(u16)" as *const u8)
+		elseif width_bits == 32 then wb.db_push_cstr(out, "(u32)" as *const u8)
+		end
+	end
+	_fmt_role(out, role)
+end
+
 function _fmt_cond(out: *wb.DynBuf, cmp: *const CmpState, cond: u32, cbr_src0: i32, negate: bool, style: u32)
 	local eff: u32 = cond
 	if negate then eff = _invert_cond(cond) end
@@ -1316,22 +1367,37 @@ function _fmt_cond(out: *wb.DynBuf, cmp: *const CmpState, cond: u32, cbr_src0: i
 		end
 		return
 	end
+	if eff >= 11 and eff <= 16 then
+		if eff == 11 then wb.db_push_cstr(out, "of" as *const u8)
+		elseif eff == 12 then wb.db_push_cstr(out, "!of" as *const u8)
+		elseif eff == 13 then wb.db_push_cstr(out, "sf" as *const u8)
+		elseif eff == 14 then wb.db_push_cstr(out, "!sf" as *const u8)
+		elseif eff == 15 then wb.db_push_cstr(out, "pf" as *const u8)
+		else wb.db_push_cstr(out, "!pf" as *const u8)
+		end
+		return
+	end
 	if cmp.valid == 0 then
-		if negate then wb.db_push_u8(out, 33 as u8) end
-		wb.db_push_cstr(out, "cond_" as *const u8)
+		wb.db_push_cstr(out, "unknown_cond_" as *const u8)
 		wb.db_push_u64(out, cond as u64)
 		return
 	end
 	local is_signed: bool = eff >= 7 and eff <= 10
 	if cmp.kind == 4 then
+		if is_signed and style == 0 then
+			if cmp.width == 8 then wb.db_push_cstr(out, "(i8)" as *const u8)
+			elseif cmp.width == 16 then wb.db_push_cstr(out, "(i16)" as *const u8)
+			elseif cmp.width == 32 then wb.db_push_cstr(out, "(i32)" as *const u8)
+			else wb.db_push_cstr(out, "(i64)" as *const u8)
+			end
+		end
 		wb.db_push_u8(out, 40 as u8) // '('
-		_fmt_role(out, cmp.lhs)
+		_fmt_cond_role(out, cmp.lhs, cmp.width)
 		wb.db_push_cstr(out, " & " as *const u8)
-		if cmp.rhs >= 0 then _fmt_role(out, cmp.rhs) else wb.db_push_hex0x(out, cmp.imm) end
+		if cmp.rhs >= 0 then _fmt_cond_role(out, cmp.rhs, cmp.width) else wb.db_push_hex0x(out, cmp.imm) end
 		wb.db_push_u8(out, 41 as u8) // ')'
 	else
-		if is_signed and style == 0 then wb.db_push_cstr(out, "(i64)" as *const u8) end
-		_fmt_role(out, cmp.lhs)
+		_fmt_cond_role_signed(out, cmp.lhs, cmp.width, is_signed and style == 0)
 	end
 	if eff == 1 then wb.db_push_cstr(out, " == " as *const u8)
 	elseif eff == 2 then wb.db_push_cstr(out, " != " as *const u8)
@@ -1347,8 +1413,7 @@ function _fmt_cond(out: *wb.DynBuf, cmp: *const CmpState, cond: u32, cbr_src0: i
 	end
 	if cmp.kind == 1 then
 		if cmp.rhs >= 0 then
-			if is_signed and style == 0 then wb.db_push_cstr(out, "(i64)" as *const u8) end
-			_fmt_role(out, cmp.rhs)
+			_fmt_cond_role_signed(out, cmp.rhs, cmp.width, is_signed and style == 0)
 		else
 			_fmt_signed_imm(out, cmp.imm)
 		end
@@ -1359,27 +1424,29 @@ end
 
 function _update_cmp_state(cmp: *CmpState, ins: *const semir.IrInsn)
 	local op: u16 = ins.op
-	if op == 23 then
+	if op == 23 then // CMP (arithmetic compare, distinct from TEST/AND)
 		cmp.valid = 1
+		cmp.kind = 1
 		cmp.lhs = ins.src0
-		if ins.src1 >= 0 and ins.src1 == ins.src0 then
-			// TEST r, r -> compare against 0
-			cmp.kind = 2
-			cmp.rhs = -1
-			cmp.imm = 0
-		else
-			cmp.kind = 1
-			cmp.rhs = ins.src1
-			cmp.imm = ins.imm
-		end
+		cmp.rhs = ins.src1
+		cmp.imm = ins.imm
+		cmp.width = ins.width as u32
 	elseif op == 11 then
 		cmp.valid = 1
+		cmp.width = ins.width as u32
 		if ins.dst < 0 then
-			// Pure TST/ANDS xzr: preserve mask operand for (lhs & rhs/imm) == 0
-			cmp.kind = 4
 			cmp.lhs = ins.src0
-			cmp.rhs = ins.src1
-			cmp.imm = ins.imm
+			if ins.src1 >= 0 and ins.src1 == ins.src0 then
+				// TEST r, r / TST r, r: compare width-masked value against 0
+				cmp.kind = 2
+				cmp.rhs = -1
+				cmp.imm = 0
+			else
+				// Pure TST/ANDS xzr or TEST r/m, r/imm: mask operand
+				cmp.kind = 4
+				cmp.rhs = ins.src1
+				cmp.imm = ins.imm
+			end
 		else
 			cmp.kind = 3
 			cmp.lhs = ins.dst
@@ -1392,8 +1459,9 @@ function _update_cmp_state(cmp: *CmpState, ins: *const semir.IrInsn)
 		if ins.dst >= 0 then cmp.lhs = ins.dst else cmp.lhs = ins.src0 end
 		cmp.rhs = -1
 		cmp.imm = 0
+		cmp.width = ins.width as u32
 	elseif cmp.valid ~= 0 then
-		if op == 34 or op == 35 or op == 40 then
+		if _changes_flags(op) then
 			cmp.valid = 0
 		elseif op ~= 31 and ins.dst > 0 then
 			if ins.dst == cmp.lhs or (cmp.rhs >= 0 and ins.dst == cmp.rhs) then
@@ -1401,6 +1469,16 @@ function _update_cmp_state(cmp: *CmpState, ins: *const semir.IrInsn)
 			end
 		end
 	end
+end
+
+function _live_arg_count(live: u64): u64
+	if (live & 32) ~= 0 then return 6 end
+	if (live & 16) ~= 0 then return 5 end
+	if (live & 8) ~= 0 then return 4 end
+	if (live & 4) ~= 0 then return 3 end
+	if (live & 2) ~= 0 then return 2 end
+	if (live & 1) ~= 0 then return 1 end
+	return 0
 end
 
 function _emit_call_args(out: *wb.DynBuf, nargs: u64)
@@ -1446,12 +1524,7 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 			wb.db_push_cstr(out, "sub_" as *const u8)
 			wb.db_push_hex(out, ins.imm, 1)
 		end
-		local nargs: u64 = 0
-		local bi: u64 = 0
-		while bi < 6 do
-			if (dctx.live_args & ((1 as u64) << bi)) ~= 0 then nargs = bi + 1 end
-			bi = bi + 1
-		end
+		local nargs: u64 = _live_arg_count(dctx.live_args)
 		if nargs == 0 then
 			nargs = _infer_callee_nargs(dctx.img, dctx.anal, ins.imm)
 		end
@@ -1462,12 +1535,7 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 		wb.db_push_cstr(out, "ret0 = (*" as *const u8)
 		_fmt_role(out, ins.src0)
 		wb.db_push_u8(out, 41 as u8)
-		local nargs: u64 = 0
-		local bi: u64 = 0
-		while bi < 6 do
-			if (dctx.live_args & ((1 as u64) << bi)) ~= 0 then nargs = bi + 1 end
-			bi = bi + 1
-		end
+		local nargs: u64 = _live_arg_count(dctx.live_args)
 		_emit_call_args(out, nargs)
 		if style == 0 then wb.db_push_u8(out, 59 as u8) end
 		dctx.live_args = 0
@@ -1495,7 +1563,7 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 		local sdok: bool, sdidx: u64 = anal_find_insn_va(dctx.anal, ins.va)
 		if sdok then
 			local sdi: *semir.DecInsn = anal_insn_at(dctx.anal, sdidx)
-			if (sdi.mem_rw & 8) ~= 0 then
+			if (sdi.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 then
 				is_pcrel = true
 				if sdi.target ~= 0 then pcrel_va = sdi.target end
 			end
@@ -1544,10 +1612,12 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 		if ldok then
 			local ldi: *semir.DecInsn = anal_insn_at(dctx.anal, ldidx)
 			if ldi.target ~= 0 then lva = ldi.target end
-			if (ldi.mem_rw & 8) ~= 0 then is_pcrel = true end
+			if (ldi.mem_rw & (semir.MEM_PC_REL | semir.MEM_ABS)) ~= 0 then is_pcrel = true end
 		end
-		_fmt_role(out, ins.dst)
-		wb.db_push_cstr(out, " = " as *const u8)
+		if ins.dst >= 0 then
+			_fmt_role(out, ins.dst)
+			wb.db_push_cstr(out, " = " as *const u8)
+		end
 		local sidx: i64 = -1
 		if not is_pcrel and (ins.src0 == 9 or ins.src0 == 10) then
 			sidx = _find_stack_slot(dctx.slots, dctx.slot_cnt, ins.src0, ins.imm as i64)
@@ -1638,15 +1708,25 @@ function _emit_ir_stmt(dctx: *DecompCtx, ins: *const semir.IrInsn, cmp: *const C
 		str_idx = si
 	elseif op == 23 then // CMP
 		wb.db_push_cstr(out, "flags = cmp(" as *const u8)
-		_fmt_role(out, ins.src0)
+		_fmt_cond_role(out, ins.src0, ins.width as u32)
 		wb.db_push_cstr(out, ", " as *const u8)
-		if ins.src1 >= 0 then _fmt_role(out, ins.src1) else _fmt_signed_imm(out, ins.imm) end
+		if ins.src1 >= 0 then _fmt_cond_role(out, ins.src1, ins.width as u32) else _fmt_signed_imm(out, ins.imm) end
+		wb.db_push_u8(out, 41 as u8)
+		if style == 0 then wb.db_push_u8(out, 59 as u8) end
+	elseif op == 11 and ins.dst < 0 then // TEST/TST (flags-only AND)
+		wb.db_push_cstr(out, "flags = test(" as *const u8)
+		_fmt_cond_role(out, ins.src0, ins.width as u32)
+		wb.db_push_cstr(out, ", " as *const u8)
+		if ins.src1 >= 0 then _fmt_cond_role(out, ins.src1, ins.width as u32) else _fmt_signed_imm(out, ins.imm) end
 		wb.db_push_u8(out, 41 as u8)
 		if style == 0 then wb.db_push_u8(out, 59 as u8) end
 	elseif op == 40 then // SYSCALL
 		wb.db_push_cstr(out, "ret0 = syscall()" as *const u8)
 		if style == 0 then wb.db_push_u8(out, 59 as u8) end
 		dctx.live_args = 0
+	elseif op == 47 then // UNKNOWN / known-length unsupported semantics
+		wb.db_push_cstr(out, "unsupported" as *const u8)
+		if style == 0 then wb.db_push_u8(out, 59 as u8) end
 	else
 		if ins.dst >= 0 then
 			_fmt_role(out, ins.dst)
@@ -1720,7 +1800,8 @@ function _bb_find_final_cmp(ir_arr: *const semir.IrInsn, ir_s: u64, cbr_k: i64):
 		local ins: *const semir.IrInsn = &ir_arr[k]
 		if (ins.flags & 1) == 0 then
 			if ins.op == 23 then return k as i64 end
-			if ins.op == 4 or ins.op == 11 or ins.op == 34 or ins.op == 35 or ins.op == 40 then return -1 end
+			if ins.op == 11 and ins.dst < 0 then return k as i64 end
+			if _changes_flags(ins.op) then return -1 end
 		end
 	end
 	return -1
@@ -1735,6 +1816,7 @@ function _emit_bb_body(dctx: *DecompCtx, ir_s: u64, ir_e: u64, bb: *const BbRec,
 	cmp.kind = 0
 	cmp.lhs = -1
 	cmp.rhs = -1
+	cmp.width = 0
 	cmp.imm = 0
 	local cbr_k: i64 = _bb_find_cbr(dctx.ir_arr, ir_s, ir_e)
 	local final_cmp_k: i64 = _bb_find_final_cmp(dctx.ir_arr, ir_s, cbr_k)
@@ -1801,6 +1883,8 @@ export function decompile_func(img: *const ldr.BinaryImage, a: *const AnalysisCt
 	// Function header
 	if style == 1 then
 		wb.db_push_cstr(out, "function " as *const u8)
+	elseif has_ret and img.arch == semir.ARCH_I386 then
+		wb.db_push_cstr(out, "u32 " as *const u8)
 	elseif has_ret then
 		wb.db_push_cstr(out, "u64 " as *const u8)
 	else
@@ -1832,7 +1916,8 @@ export function decompile_func(img: *const ldr.BinaryImage, a: *const AnalysisCt
 		end
 	end
 	if style == 1 then
-		if has_ret then wb.db_push_cstr(out, "): u64 // @ " as *const u8)
+		if has_ret and img.arch == semir.ARCH_I386 then wb.db_push_cstr(out, "): u32 // @ " as *const u8)
+		elseif has_ret then wb.db_push_cstr(out, "): u64 // @ " as *const u8)
 		else wb.db_push_cstr(out, ") // @ " as *const u8)
 		end
 	else

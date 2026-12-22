@@ -8063,7 +8063,7 @@ end
 align 4
 emit_intrinsic:
     do
-        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, r1 @ abi.ret1
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
         let s_np @ abi.s0, s_depth @ abi.s1, s_intr @ abi.s2, s_lbl1 @ abi.s3, s_lbl2 @ abi.s4
         let tmp @ abi.t0
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arg0: u64, arg1: u64, arg2: u64, lbl3: u64), align 16
@@ -8376,6 +8376,26 @@ emit_intrinsic:
                 goto .done
             end
 
+            // Byte-vector mask extraction evaluates the aggregate into SIMD regs.
+            if s_intr == defs.INTR_MOVEMASK then
+                a0 = mem64[stack + frame.arg0]
+                a1 := s_depth
+                a2 = mem64[state + defs.State.cur_vdepth]
+                invoke emit_vec.vec_expr
+                a0 = mem64[stack + frame.arg0]
+                invoke parser.node_ptr
+                a0 = mem32[r0 + defs.AstNode.type_id]
+                invoke sema.type_ptr
+                a0 = mem32[r0 + defs.TypeDesc.count]
+                if a0 == 16 then
+                    addr.near @a0, codegen.s_vec_mask16
+                else
+                    addr.near @a0, codegen.s_vec_mask32
+                end
+                invoke sys.out_cstr
+                goto .done
+            end
+
             // 1-arg: bswap*, clz*, ctz*, popcnt*, mmio_read*, atomic_load_acq_*
             a0 = mem64[stack + frame.arg0]
             a1 := s_depth
@@ -8395,6 +8415,8 @@ emit_intrinsic:
                 addr.near @a0, codegen.s_ctz32
             when defs.INTR_CTZ64 then
                 addr.near @a0, codegen.s_ctz64
+            when defs.INTR_CLEAR_LOWEST_BIT32, defs.INTR_CLEAR_LOWEST_BIT64 then
+                addr.near @a0, codegen.s_clear_lowest
             when defs.INTR_POPCNT32 then
                 addr.near @a0, codegen.s_popcnt32
             when defs.INTR_POPCNT64 then

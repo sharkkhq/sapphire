@@ -98,7 +98,7 @@ end
 contract is_key_start
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  flags
+	clobbers  abi.arg1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -106,7 +106,7 @@ end
 contract is_key_char
 	inputs    abi.arg0
 	outputs   abi.ret0
-	clobbers  flags
+	clobbers  abi.arg1, flags
 	stack_max 0
 	stack_net 0
 end
@@ -130,8 +130,16 @@ end
 contract parse_quoted_val
 	inputs    abi.arg0, abi.arg1
 	outputs   abi.ret0, abi.ret1
-	clobbers  abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
-	stack_max 0
+	clobbers  abi.volatile_gp, flags
+	stack_max 128
+	stack_net 0
+end
+
+contract _toml_scan_str_swar
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 48
 	stack_net 0
 end
 
@@ -528,48 +536,31 @@ find_pkg:
 // is_key_start(arg0=c) -> ret0=1 if [A-Za-z_], else 0
 is_key_start:
 	do
-		let c @ abi.arg0, res @ abi.ret0
-		if c:32 == '_' then
-			res = 1
+		let c @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+		res:32 = c:32
+		if res:32 >=u 256 then
+			res = 0
 			ret
 		end
-		res := c
-		res:32 |= 32
-		res:32 -= 'a'
-		if res:32 <u 26 then
-			res = 1
-			ret
-		end
-		res = 0
+		addr.near @tbl, _toml_key_lut
+		res = mem8[tbl + res]
+		res:32 &= 1
 		ret
 	end
 
 // is_key_char(arg0=c) -> ret0=1 if [A-Za-z0-9_-], else 0
 is_key_char:
 	do
-		let c @ abi.arg0, res @ abi.ret0
-		if c:32 == '_' then
-			res = 1
+		let c @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+		res:32 = c:32
+		if res:32 >=u 256 then
+			res = 0
 			ret
 		end
-		if c:32 == '-' then
-			res = 1
-			ret
-		end
-		res := c
-		res:32 -= '0'
-		if res:32 <u 10 then
-			res = 1
-			ret
-		end
-		res:32 += '0'
-		res:32 |= 32
-		res:32 -= 'a'
-		if res:32 <u 26 then
-			res = 1
-			ret
-		end
-		res = 0
+		addr.near @tbl, _toml_key_lut
+		res = mem8[tbl + res]
+		res:32 &= 2
+		res:32 >>= 1
 		ret
 	end
 
@@ -624,69 +615,83 @@ check_eol_trailing:
 parse_quoted_val:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1
-		let cur @ abi.arg3, lim @ abi.arg4, start @ abi.arg5, c @ abi.t0
+		let cur @ abi.s0, lim @ abi.s1, start @ abi.s2, c @ abi.t0
 		let res0 @ abi.ret0, res1 @ abi.ret1
-		cur = a0
-		lim = a1
-		if cur >=s lim then
-			res0 = 0
-			res1 = 1
-			ret
-		end
-		c = mem8[cur]
-		if c:32 ~= '"' then
-			res0 = 0
-			res1 = 1
-			ret
-		end
-		cur += 1
-		start = cur
-		while cur <s lim do
-			c = mem8[cur]
-			if c:32 == '"' then
-				break
-			end
-			if c:32 <u 32 then
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			cur = a0
+			lim = a1
+			if cur >=s lim then
 				res0 = 0
-				res1 = 3
-				ret
+				res1 = 1
+				goto .q_ret
+			end
+			c = mem8[cur]
+			if c:32 ~= '"' then
+				res0 = 0
+				res1 = 1
+				goto .q_ret
 			end
 			cur += 1
-		end
-		if cur >=s lim then
-			res0 = 0
-			res1 = 2
-			ret
-		end
-		if cur == start then
-			res0 = 0
-			res1 = 4
-			ret
-		end
-		c = mem8[start]
-		if c:32 == '/' then
-			res0 = 0
-			res1 = 5
-			ret
-		end
-		res1 = cur
-		res1 -= start
-		cur += 1
-		while cur <s lim do
-			c = mem8[cur]
-			if c:32 == ' ' then
-				cur += 1
-			elseif c:32 == 9 then
-				cur += 1
-			elseif c:32 == '#' then
-				break
-			else
-				res0 = 0
-				res1 = 6
-				ret
+			start = cur
+			// SWAR 8-byte scan for closing quote or control byte (<0x20), scalar tail
+			a0 = lim
+			a0 -= cur
+			if a0 <s 16 then
+				goto .q_scalar
 			end
+			a0 = cur
+			a1 = lim
+			invoke _toml_scan_str_swar
+			cur = res0
+			.q_scalar:
+			while cur <s lim do
+				c = mem8[cur]
+				if c:32 == '"' then
+					break
+				end
+				if c:32 <u 32 then
+					res0 = 0
+					res1 = 3
+					goto .q_ret
+				end
+				cur += 1
+			end
+			if cur >=s lim then
+				res0 = 0
+				res1 = 2
+				goto .q_ret
+			end
+			if cur == start then
+				res0 = 0
+				res1 = 4
+				goto .q_ret
+			end
+			c = mem8[start]
+			if c:32 == '/' then
+				res0 = 0
+				res1 = 5
+				goto .q_ret
+			end
+			res1 = cur
+			res1 -= start
+			cur += 1
+			while cur <s lim do
+				c = mem8[cur]
+				if c:32 == ' ' then
+					cur += 1
+				elseif c:32 == 9 then
+					cur += 1
+				elseif c:32 == '#' then
+					break
+				else
+					res0 = 0
+					res1 = 6
+					goto .q_ret
+				end
+			end
+			res0 = start
+			.q_ret:
 		end
-		res0 = start
 		ret
 	end
 
@@ -824,6 +829,7 @@ find_bin:
 parse_str_val:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+		let p @ abi.arg2, lane @ abi.t1
 		let cur @ abi.s0, lim @ abi.s1, start @ abi.s2, slen @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			cur = a0
@@ -838,6 +844,17 @@ parse_str_val:
 			end
 			cur += 1
 			start = cur
+			// SWAR 8-byte scan for closing quote or control byte (<0x20), scalar tail
+			a0 = lim
+			a0 -= cur
+			if a0 <s 16 then
+				goto .sv_scalar
+			end
+			a0 = cur
+			a1 = lim
+			invoke _toml_scan_str_swar
+			cur = r0
+			.sv_scalar:
 			while cur <s lim do
 				t0:32 = mem8[cur]
 				if t0:32 == '"' then
@@ -1048,7 +1065,7 @@ parse_u64_val:
 // Accepts either "a,b" or ["a", "b"] on one line, normalized to comma-separated cstr.
 parse_str_or_array_val:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let cur @ abi.s0, lim @ abi.s1, out @ abi.s2, olen @ abi.s3, count @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
 			cur = a0
@@ -1115,6 +1132,41 @@ parse_str_or_array_val:
 			end
 			cur += 1
 			t1 = 0
+			// SWAR run scan + bulk copy for long array strings, scalar tail
+			a0 = lim
+			a0 -= cur
+			if a0 <s 16 then
+				goto .psa_scalar
+			end
+			a0 = cur
+			a1 = lim
+			invoke _toml_scan_str_swar
+			t1 = 0
+			a3 = r0
+			a4 = a3
+			a4 -= cur
+			a1 = out
+			a1 += olen
+			a2 = cur
+			a0 = a4
+			while a0 >=u 8 do
+				t0 = mem64[a2]
+				mem64[a1] = t0
+				a2 += 8
+				a1 += 8
+				a0 -= 8
+			end
+			while a0 ~= 0 do
+				t0 = mem8[a2]
+				mem8[a1] = t0
+				a2 += 1
+				a1 += 1
+				a0 -= 1
+			end
+			cur = a3
+			olen += a4
+			t1 += a4
+			.psa_scalar:
 			while cur <s lim do
 				t0:32 = mem8[cur]
 				if t0:32 == '"' then
@@ -1374,9 +1426,11 @@ parse_section_line:
 								p += 4
 								eol = nstart
 								eol += nlen
+								addr.near @a4, _toml_key_lut
 								a0 = mem8[p]
-								invoke is_key_start
-								if res == 0 then
+								a1 = mem8[a4 + a0]
+								a1:32 &= 1
+								if a1:32 == 0 then
 									a0 = mem64[stack + frame.path]
 									a1 = mem64[stack + frame.lno]
 									addr.near @a2, err_bin_name
@@ -1388,8 +1442,9 @@ parse_section_line:
 								p += 1
 								while p <s eol do
 									a0 = mem8[p]
-									invoke is_key_char
-									if res == 0 then
+									a1 = mem8[a4 + a0]
+									a1:32 &= 2
+									if a1:32 == 0 then
 										a0 = mem64[stack + frame.path]
 										a1 = mem64[stack + frame.lno]
 										addr.near @a2, err_bin_name
@@ -1479,9 +1534,11 @@ parse_kv_line:
 			mem64[stack + frame.bdir] = a4
 
 			kstart = p
+			addr.near @a3, _toml_key_lut
 			a0 = mem8[p]
-			invoke is_key_start
-			if res0 == 0 then
+			a1 = mem8[a3 + a0]
+			a1:32 &= 1
+			if a1:32 == 0 then
 				a0 = mem64[stack + frame.path]
 				a1 = mem64[stack + frame.lno]
 				addr.near @a2, err_key_invalid
@@ -1491,8 +1548,9 @@ parse_kv_line:
 				p += 1
 				while p <s eol do
 					a0 = mem8[p]
-					invoke is_key_char
-					if res0 == 0 then
+					a1 = mem8[a3 + a0]
+					a1:32 &= 2
+					if a1:32 == 0 then
 						break
 					end
 					p += 1
@@ -1600,17 +1658,20 @@ parse_v2_kv:
 			ctx = a2
 
 			kstart = p
+			addr.near @t1, _toml_key_lut
 			a0 = mem8[p]
-			invoke is_key_start
-			if r0 == 0 then
+			a1 = mem8[t1 + a0]
+			a1:32 &= 1
+			if a1:32 == 0 then
 				addr.near @a2, err_key_invalid
 				goto .v2_err
 			end
 			p += 1
 			while p <s eol do
 				a0 = mem8[p]
-				invoke is_key_char
-				if r0 == 0 then
+				a1 = mem8[t1 + a0]
+				a1:32 &= 2
+				if a1:32 == 0 then
 					break
 				end
 				p += 1
@@ -2185,6 +2246,31 @@ parse_toml:
 
 			while cur <s src_end do
 				eol = cur
+				// SWAR 8-byte fast scan for '\n'
+				a4 = src_end
+				a4 -= 8
+				if eol <=s a4 then
+					movi @a1, 0x0a0a0a0a0a0a0a0a
+					movi @a2, 0x0101010101010101
+					movi @a3, 0x8080808080808080
+					while eol <=s a4 do
+						a0 = mem64[eol]
+						a0 ~= a1
+						t1 = a0
+						t1 -= a2
+						a0 = ~a0
+						t1 &= a0
+						t1 &= a3
+						if t1 ~= 0 then
+							a0 = ctz64(t1)
+							a0 >>= 3
+							eol += a0
+							goto .line_found
+						end
+						eol += 8
+					end
+				end
+				.line_scalar:
 				while eol <s src_end do
 					c = mem8[eol]
 					if c:32 == 10 then
@@ -2192,6 +2278,7 @@ parse_toml:
 					end
 					eol += 1
 				end
+				.line_found:
 				next_cur = eol
 				if next_cur <s src_end then
 					next_cur += 1
@@ -2285,6 +2372,59 @@ parse_toml:
 				cur = next_cur
 				lno += 1
 			end
+		end
+		ret
+	end
+
+align 4
+// _toml_scan_str_swar(cur, lim) -> pointer to first byte in {'"', control<0x20} or cur if <8 bytes remain
+_toml_scan_str_swar:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+		let cur @ abi.s0, lim @ abi.s1, limit @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			cur = a0
+			lim = a1
+			a2 = lim
+			a2 -= cur
+			if a2 <s 8 then
+				r0 = cur
+				goto .done
+			end
+			limit = lim
+			limit -= 8
+			movi @a1, 0x0101010101010101
+			movi @a2, 0x8080808080808080
+			movi @a3, 0x2020202020202020
+			movi @a4, 0x2222222222222222
+			while cur <=u limit do
+				a0 = mem64[cur]
+				a0 ~= a4
+				t0 = a0
+				t0 -= a1
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a2
+				t1 = t0
+				a0 = mem64[cur]
+				t0 = a0
+				t0 -= a3
+				a0 = ~a0
+				t0 &= a0
+				t0 &= a2
+				t1 |= t0
+				if t1 ~= 0 then
+					a0 = ctz64(t1)
+					a0 >>= 3
+					cur += a0
+					r0 = cur
+					goto .done
+				end
+				cur += 8
+			end
+			r0 = cur
+			.done:
 		end
 		ret
 	end
@@ -2512,3 +2652,23 @@ discover_std:
 		end
 		ret
 	end
+
+// 256-byte TOML bare-key class LUT: bit0=key_start [A-Za-z_], bit1=key_char [A-Za-z0-9_-]
+align 16
+_toml_key_lut:
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x02,0x00,0x00
+	byte 0x02,0x02,0x02,0x02,0x02,0x02,0x02,0x02,0x02,0x02,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03
+	byte 0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,0x03
+	byte 0x00,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03
+	byte 0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00
+	byte 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00

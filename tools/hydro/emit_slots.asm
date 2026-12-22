@@ -2617,7 +2617,12 @@ sapphire_type:
                 a0 = mem32[s_td + defs.TypeDesc.sym_id]
                 invoke emit_expr.sym_name
             when defs.TY_VEC then
-                addr.near @a0, codegen.s_u32_lbrack
+                s_sz = mem32[s_td + defs.TypeDesc.elem]
+                if s_sz == defs.TY_ID_U8 then
+                    addr.near @a0, codegen.s_u8_lbrack
+                else
+                    addr.near @a0, codegen.s_u32_lbrack
+                end
                 invoke sys.out_cstr
                 a0 = mem32[s_td + defs.TypeDesc.count]
                 invoke sys.out_u64
@@ -2734,8 +2739,12 @@ hydro_type:
                     addr.near @a0, codegen.s_hty_u32x2
                 when defs.TY_ID_U32X3 then
                     addr.near @a0, codegen.s_hty_u32x3
-                else
+                when defs.TY_ID_U32X4 then
                     addr.near @a0, codegen.s_hty_u32x4
+                when defs.TY_ID_U8X16 then
+                    addr.near @a0, codegen.s_hty_u8x16
+                else
+                    addr.near @a0, codegen.s_hty_u8x32
                 end
                 invoke sys.out_cstr
             elseif s_kind == defs.TY_FLOAT then

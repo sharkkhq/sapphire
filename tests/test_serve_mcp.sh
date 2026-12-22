@@ -119,6 +119,8 @@ r = recv(p)
 assert r["id"] == 1 and r["result"]["protocolVersion"] == "2025-03-26", r
 assert r["result"]["capabilities"] == {"tools": {}}, r
 assert r["result"]["serverInfo"]["name"] == "sapphire", r
+assert r["result"]["serverInfo"]["version"] == json.loads(
+    subprocess.check_output([SAP, "version", "--json"]))["sapphire_version"], r
 
 # 2. Silent notifications (MUST emit 0 bytes!) + string & negative int IDs on ping
 send_json(p, {"jsonrpc": "2.0", "method": "notifications/initialized"})
