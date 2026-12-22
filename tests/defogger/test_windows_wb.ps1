@@ -18,7 +18,7 @@ function Invoke-Text {
     if ($null -ne $InputText) { $p.StandardInput.Write($InputText); $p.StandardInput.Close() }
     $stdout = $p.StandardOutput.ReadToEndAsync()
     $stderr = $p.StandardError.ReadToEndAsync()
-    if (!$p.WaitForExit(20000)) { $p.Kill(); throw 'workbench timeout' }
+    if (!$p.WaitForExit(20000)) { $p.Kill(); throw "workbench timeout: $($psi.Arguments)" }
     $out = $stdout.Result
     $err = $stderr.Result
     if ($p.ExitCode -ne 0) { throw "command failed ($($Arguments -join ' ')): $($p.ExitCode) $err" }

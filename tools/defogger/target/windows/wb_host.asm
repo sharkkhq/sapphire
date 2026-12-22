@@ -337,11 +337,11 @@ contract _hydro_cb_240
 			// @hydro-local run copy_at u64 wb_host.hydro 72 1 0 0 8 6
 			// @hydro-local run argv *const*u8 wb_host.hydro 78 1 3 0 8 6
 			// @hydro-local run argc u64 wb_host.hydro 79 1 2 0 8 6
-			// @hydro-local run cmd const*u8 wb_host.hydro 82 1 0 0 8 6
-			// @hydro-local run n u64 wb_host.hydro 83 1 1 0 8 6
-			// @hydro-local run host sess.HostCommands wb_host.hydro 89 0 0 32 40 2
-			// @hydro-local run started bool wb_host.hydro 95 1 0 0 1 6
-			// @hydro-local run status i64 wb_host.hydro 96 1 1 0 8 6
+			// @hydro-local run network bool wb_host.hydro 81 0 0 32 1 2
+			// @hydro-local run cmd const*u8 wb_host.hydro 83 1 0 0 8 6
+			// @hydro-local run n u64 wb_host.hydro 84 1 1 0 8 6
+			// @hydro-local run host sess.HostCommands wb_host.hydro 91 0 0 40 40 2
+			// @hydro-local run status i64 wb_host.hydro 98 1 0 0 8 6
 			// @loc wb_host.hydro:60
 			align 4
 			run:
@@ -350,7 +350,7 @@ contract _hydro_cb_240
 					let r0 @ abi.ret0, r1 @ abi.ret1
 					let t0 @ abi.t0, t1 @ abi.t1
 					let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l4: u64, l12: u8[40]), align 16
+					frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, dr0: u64, dr1: u64, l4: u64, l10: u64, l13: u8[40]), align 16
 						// @loc wb_host.hydro:61
 						invoke proc.command_line
 						t0 := r0
@@ -451,19 +451,22 @@ contract _hydro_cb_240
 							goto .L22
 						end
 						// @loc wb_host.hydro:81
+						t0 = 0
+						mem64[stack + frame.l10] = t0
+						// @loc wb_host.hydro:82
 						if r_s2 >=u 2 then
-							// @loc wb_host.hydro:82
+							// @loc wb_host.hydro:83
 							t0 = mem64[r_s3 + 8]
 							r_s0 := t0
-							// @loc wb_host.hydro:83
+							// @loc wb_host.hydro:84
 							a0 := r_s0
 							invoke wb.cstr_len
 							t0 := r0
 							r_s1 := t0
-							// @loc wb_host.hydro:84
+							// @loc wb_host.hydro:85
 							a0 := r_s0
 							a1 := r_s1
-							addr @t0, _hstr_405
+							addr @t0, _hstr_407
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
@@ -472,7 +475,7 @@ contract _hydro_cb_240
 							end
 							a0 := r_s0
 							a1 := r_s1
-							addr @t0, _hstr_411
+							addr @t0, _hstr_413
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
@@ -493,102 +496,129 @@ contract _hydro_cb_240
 							r0 = mem64[stack + frame.dr0]
 							goto .L22
 							.L25:
-							// @loc wb_host.hydro:85
+							// @loc wb_host.hydro:86
 							a0 := r_s0
 							a1 := r_s1
-							addr @t0, _hstr_426
+							addr @t0, _hstr_429
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L28
+								goto .L27
 							end
 							a0 := r_s0
 							a1 := r_s1
-							addr @t0, _hstr_432
+							addr @t0, _hstr_435
+							a2 := t0
+							invoke wb.span_eq_cstr
+							t0 := r0
+							.L27:
+							mem64[stack + frame.l10] = t0
+							// @loc wb_host.hydro:87
+							a0 := r_s0
+							a1 := r_s1
+							addr @t0, _hstr_443
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								goto .L28
+								goto .L29
 							end
 							a0 := r_s0
 							a1 := r_s1
-							addr @t0, _hstr_439
+							addr @t0, _hstr_449
+							a2 := t0
+							invoke wb.span_eq_cstr
+							t0 := r0
+							if t0 ~= 0 then
+								goto .L29
+							end
+							a0 := r_s0
+							a1 := r_s1
+							addr @t0, _hstr_456
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 == 0 then
-								goto .L27
+								goto .L28
 							end
-							.L28:
-							// @loc wb_host.hydro:86
+							.L29:
+							// @loc wb_host.hydro:88
 							invoke observer.help
-							.L27:
+							.L28:
 						end
-						// @loc wb_host.hydro:89
-						// @loc wb_host.hydro:90
-						addr_stack @t0, frame.l12
-						t1 := t0
-						t0 = 0
-						mem64[t1] = t0
 						// @loc wb_host.hydro:91
-						addr_stack @t0, frame.l12
-						t0 += 16
-						t1 := t0
-						t0 = 0
-						mem64[t1] = t0
 						// @loc wb_host.hydro:92
-						addr_stack @t0, frame.l12
-						t0 += 24
+						addr_stack @t0, frame.l13
 						t1 := t0
 						t0 = 0
 						mem64[t1] = t0
 						// @loc wb_host.hydro:93
-						addr_stack @t0, frame.l12
-						t0 += 32
+						addr_stack @t0, frame.l13
+						t0 += 16
 						t1 := t0
 						t0 = 0
 						mem64[t1] = t0
 						// @loc wb_host.hydro:94
-						addr_stack @t0, frame.l12
-						t0 += 8
+						addr_stack @t0, frame.l13
+						t0 += 24
 						t1 := t0
 						t0 = 0
 						mem64[t1] = t0
 						// @loc wb_host.hydro:95
+						addr_stack @t0, frame.l13
+						t0 += 32
+						t1 := t0
+						t0 = 0
+						mem64[t1] = t0
+						// @loc wb_host.hydro:96
+						addr_stack @t0, frame.l13
+						t0 += 8
+						t1 := t0
+						t0 = 0
+						mem64[t1] = t0
+						// @loc wb_host.hydro:97
+						t0 = mem64[stack + frame.l10]
+						if t0 == 0 then
+							goto .L30
+						end
 						invoke net.init
 						t0 := r0
 						t0 = sext32(t0)
-						t1 = 0
-						if_arch aarch64
-							cmp @t0, @t1
-							cset @t0:32, eq
-						elseif_arch x86
-							cmp @t0, @t1
-							sete r10b
-							movzx @t0:32, r10b
+						if t0 == 0 then
+							goto .L30
 						end
-						r_s0 := t0
-						// @loc wb_host.hydro:96
+						r0 = 1
+						mem64[stack + frame.dr0] = r0
+						// @loc wb_host.hydro:70
+						a0 := r_s4
+						t0 = mem64[stack + frame.l4]
+						a1 := t0
+						invoke vm.free
+						t0 := r0
+						r0 = mem64[stack + frame.dr0]
+						goto .L22
+						.L30:
+						// @loc wb_host.hydro:98
 						t0 := r_s2
 						a0 := t0
 						a1 := r_s3
 						t0 = 0
 						a2 := t0
-						addr_stack @t0, frame.l12
+						addr_stack @t0, frame.l13
 						a3 := t0
 						invoke sess.cli_main
 						t0 := r0
-						r_s1 := t0
-						// @loc wb_host.hydro:97
-						if r_s0 ~= 0 then
+						r_s0 := t0
+						// @loc wb_host.hydro:99
+						t0 = mem64[stack + frame.l10]
+						if t0 ~= 0 then
 							invoke net.cleanup
 							t0 := r0
 							t0 = sext32(t0)
 						end
-						// @loc wb_host.hydro:98
-						r0 := r_s1
+						// @loc wb_host.hydro:100
+						r0 := r_s0
 						mem64[stack + frame.dr0] = r0
 						// @loc wb_host.hydro:70
 						a0 := r_s4
@@ -611,15 +641,19 @@ contract _hydro_cb_240
 			end
 
 			region rodata
-			_hstr_405:
+			_hstr_407:
 				byte "attach", 0
-			_hstr_411:
+			_hstr_413:
 				byte "memory", 0
-			_hstr_426:
+			_hstr_429:
+				byte "remote", 0
+			_hstr_435:
+				byte "serve", 0
+			_hstr_443:
 				byte "--help", 0
-			_hstr_432:
+			_hstr_449:
 				byte "--help-all", 0
-			_hstr_439:
+			_hstr_456:
 				byte "-h", 0
 			end
 			// @hydro-provenance v1
@@ -662,5 +696,5 @@ contract _hydro_cb_240
 			// @hydro-input kind=asm path=tools/defogger/wb/stdio.asm ver=1.0.0 blake3=5cee1b28161a1b400ecc9c59f8c86e5416a030421530d0cde73c6b68163d4169
 			// @hydro-input kind=asm path=tools/defogger/wb/types_dec.asm ver=1.0.0 blake3=224330221899db5bb7326204497f5cc96ac279afeb58aafa59b084526b38bf7c
 			// @hydro-input kind=asm path=tools/defogger/wb/view.asm ver=1.0.0 blake3=02e1e085074c37fb61e950b2807612e538e4b382984cd205bfab5cbf56dbaa08
-			// @hydro-input kind=hydro path=wb_host.hydro ver=1.0.0 blake3=7b052c98e7d24cec9fc85e2ef7dea7ab425cdc87b307731a91a37a5a77372d56
+			// @hydro-input kind=hydro path=wb_host.hydro ver=1.0.0 blake3=5e1fba511fb3b5a1e875a18b94868691e6db026e6a312cf5c7d1a610540656e4
 			// @hydro-provenance-end
