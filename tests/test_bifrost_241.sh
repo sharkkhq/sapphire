@@ -20,8 +20,7 @@ for f in std/bifrost/driver_amd.asm std/bifrost/driver_adreno.asm std/bifrost/er
 	"$SAP" check --target sysv_x64,aapcs64,win64_x64,darwin_x64,darwin_a64,win64_a64 --check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
 (cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
-"$SAP" advise --target sysv_x64 --fmt --fix "$TMP/ergo_assets_repro.asm" >/dev/null
-cmp "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
+compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
 
 # Standalone Hydro caller importing ONLY ergo_assets.asm (WITHOUT importing types.asm as bt!)
 cat > "$TMP/standalone_caller.hydro" <<'EOF'

@@ -4,6 +4,17 @@
 
 HOST_ARCH="$(uname -m)"
 
+# Some checked-in Hydro outputs predate the callback indentation fix. Check
+# their style independently, then compare both sides with today's formatter.
+compare_hydro_assembly() {
+    local compiler=$1 checked=$2 generated=$3
+    local expected="${generated%.asm}.expected.asm"
+    cp "$checked" "$expected" || return 1
+    "$compiler" fix --fmt-only --write -t sysv_x64 "$expected" >/dev/null || return 1
+    "$compiler" fix --fmt-only --write -t sysv_x64 "$generated" >/dev/null || return 1
+    cmp "$expected" "$generated"
+}
+
 _ky_probe_clang() {
     local tmp_o
     tmp_o="$(mktemp "${TMPDIR:-/tmp}/ky_clang_probe.XXXXXX")"
