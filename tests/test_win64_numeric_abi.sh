@@ -63,8 +63,8 @@ align 16
 emit tw.text
 EOF
 
-"$SAPPHIRE" build --target sysv_x64 "$TMP/abi_blob.asm" -o "$TMP/sysv.bin"
-"$SAPPHIRE" build --target win64_x64 "$TMP/abi_blob.asm" -o "$TMP/win64.bin"
+"$SAPPHIRE" build -S "$ROOT/std" --target sysv_x64 "$TMP/abi_blob.asm" -o "$TMP/sysv.bin"
+"$SAPPHIRE" build -S "$ROOT/std" --target win64_x64 "$TMP/abi_blob.asm" -o "$TMP/win64.bin"
 
 cat > "$TMP/runtime.c" <<'EOF'
 #define _GNU_SOURCE
