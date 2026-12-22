@@ -12,7 +12,9 @@ case "$GROUP" in
 esac
 SAPPHIRE="${SAPPHIRE:-$ROOT/sapphire}"
 DEFOGGER="${DEFOGGER:-$ROOT/defogger}"
-SCRATCH="$(mktemp -d /tmp/opencode/test_defogger_ct.XXXXXX 2>/dev/null || mktemp -d /tmp/test_defogger_ct.XXXXXX)"
+# Trace files can exceed the free space on a tmpfs. Honor the runner's
+# scratch directory, including when /tmp/opencode already exists.
+SCRATCH="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_defogger_ct.XXXXXX" 2>/dev/null || mktemp -d)"
 trap 'rm -rf "$SCRATCH"' EXIT
 
 if [ ! -x "$SAPPHIRE" ]; then
