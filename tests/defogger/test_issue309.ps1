@@ -20,7 +20,7 @@ function Invoke-RawLine {
     $errTask = $p.StandardError.ReadToEndAsync()
     if (-not $p.WaitForExit(20000)) {
         try { $p.Kill() } catch { }
-        throw 'Observer did not exit'
+        throw "Observer did not exit within 20 seconds: $Path $ArgumentLine"
     }
     if (-not $outTask.Wait(5000)) { throw 'Observer stdout drain timed out' }
     if (-not $errTask.Wait(5000)) { throw 'Observer stderr drain timed out' }

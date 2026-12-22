@@ -11,6 +11,21 @@ try {
         "PASS: $dll, 10,000 calls per return shape"
     }
 } finally { Pop-Location }
+function Test-I386Library([string]$module, [string]$caller) {
+    Push-Location "i386-$module"
+    try {
+        $info = New-Object Diagnostics.ProcessStartInfo (Resolve-Path $caller).Path
+        $info.UseShellExecute = $false
+        $info.WorkingDirectory = (Get-Location).Path
+        $p = [Diagnostics.Process]::Start($info)
+        if (!$p.WaitForExit(60000)) { $p.Kill(); throw "i386 $module timeout" }
+        if ($p.ExitCode) { throw "i386 $module failed with exit $($p.ExitCode)" }
+        "PASS: i386 $module native C caller"
+    } finally { Pop-Location }
+}
+Test-I386Library heap heap_test.exe
+Test-I386Library net win32_caller.exe
+Test-I386Library lock lock32_caller.exe
 Expand-Archive .\defogger.zip -DestinationPath .\package -Force
 $sum = ((Get-Content .\package\SHA256SUMS -Raw) -split '\s+')[0]
 if ($sum -ne (Get-FileHash .\package\defogger-windows.exe -Algorithm SHA256).Hash) { throw 'Windows release checksum mismatch' }

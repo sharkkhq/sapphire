@@ -117,34 +117,19 @@ assert LockHolder.acquired_ns == 8
 assert LockHolder.label == 16
 
 // ---- On-Disk Layout & Constants ----
-LABEL_CAP    = 64
-LABEL_MAX    = 63
-MARKER_OFF   = 8
-MARKER_LEN   = 1
-META_OFF     = 64
-META_SIZE    = 96
-META_MAGIC   = 0x314B4F4C50414853      // "SHAPLOK1" little-endian
-META_VERSION = 2                       // v2: checksum + separate publication marker
-POLL_NS      = 2000000                 // 2 ms retry interval
-COMPANION_PATH_MAX = 1019              // Darwin "<path>.pub" fits in 1024-byte buffer
+import "std/os/lock_format.asm" as wire
 
-struct _LockMeta, layout=c
-	magic:       u64            // +0
-	version:     u32            // +8
-	label_len:   u32            // +12
-	pid:         u32            // +16
-	checksum:    u32            // +20 FNV-1a over bytes [0..19] + [24..95]
-	acquired_ns: u64            // +24
-	label:       u8[64]         // +32
-end
-assert _LockMeta.SIZE == META_SIZE
-assert _LockMeta.magic == 0
-assert _LockMeta.version == 8
-assert _LockMeta.label_len == 12
-assert _LockMeta.pid == 16
-assert _LockMeta.checksum == 20
-assert _LockMeta.acquired_ns == 24
-assert _LockMeta.label == 32
+alias _LockMeta = wire.Record
+LABEL_CAP = wire.LABEL_CAP
+LABEL_MAX = wire.LABEL_MAX
+MARKER_OFF = wire.MARKER_OFF
+MARKER_LEN = wire.MARKER_LEN
+META_OFF = wire.META_OFF
+META_SIZE = wire.META_SIZE
+META_MAGIC = wire.META_MAGIC
+META_VERSION = wire.META_VERSION
+POLL_NS = wire.POLL_NS
+COMPANION_PATH_MAX = 1019 // Darwin companion suffix must fit PATH_MAX
 
 // Linux fcntl OFD-write-lock descriptor (32 bytes on both Linux ABIs).
 struct _Flock, layout=c
