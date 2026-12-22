@@ -2415,7 +2415,7 @@ _s_h_tail:  byte 13, 10, "Server: sapphire/1.0", 13, 10, "Connection: keep-alive
 _s_sp:      byte " ", 0
 _s_rq_mid:  byte " HTTP/1.1", 13, 10, "Host: ", 0
 _s_rq_post: byte 13, 10, "Content-Type: application/json", 13, 10, "Content-Length: ", 0
-_s_rq_end:  byte 13, 10, "User-Agent: kcurl/1.0", 13, 10, "Connection: close", 13, 10, 13, 10, 0
+_s_rq_end:  byte 13, 10, "User-Agent: Sapphire", 13, 10, "Connection: close", 13, 10, 13, 10, 0
 _s_ws_up_pre:
 	byte "HTTP/1.1 101 Switching Protocols", 13, 10
 	byte "Upgrade: websocket", 13, 10

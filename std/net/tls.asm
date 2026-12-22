@@ -5,6 +5,8 @@ import "std/net/tls13.asm" as tls13
 import "std/net/tls12.asm" as tls12
 import "std/net/ca_bundle.asm" as ca
 import "std/os/net.asm" as net
+import "std/os/poll.asm" as poll
+import "std/os/time.asm" as otime
 import "std/crypto/random.asm" as rng
 VERSION_TLS12 = 771
 VERSION_TLS13 = 772
@@ -15,6 +17,8 @@ ERR_HANDSHAKE = -3
 ERR_IO = -4
 ERR_CA = -5
 ERR_VERIFY = -6
+ERR_IDLE_TIMEOUT = -8
+ERR_TOTAL_TIMEOUT = -9
 VERIFY_NONE = 0
 VERIFY_SKIP_HOSTNAME = 1
 VERIFY_INSECURE_NO_VERIFY = 2
@@ -22,6 +26,7 @@ REC_BUF_CAP = 16640
 MAX_PLAINTEXT_LEN = 16384
 ALPN_WIRE_CAP = 256
 EINTR_NEG = -4
+EAGAIN_NEG = -11
 struct TlsConfig, layout=c
 	sni: u64 // hydro: *const u8
 	sni_len: u64 // hydro: usize
@@ -96,8 +101,10 @@ struct TlsConn, layout=c
 	eng: TlsEngine
 	rec_buf: u8[16640] // hydro: [16640]u8
 	tx_buf: u8[16640] // hydro: [16640]u8
+	io_idle_ms: u64
+	io_total_deadline_ms: u64
 end
-assert TlsConn.SIZE == 87808
+assert TlsConn.SIZE == 87824
 assert TlsConn.active_version == 0
 assert TlsConn.owns_fd == 2
 assert TlsConn._pad0 == 3
@@ -105,6 +112,8 @@ assert TlsConn.fd == 4
 assert TlsConn.eng == 8
 assert TlsConn.rec_buf == 54528
 assert TlsConn.tx_buf == 71168
+assert TlsConn.io_idle_ms == 87808
+assert TlsConn.io_total_deadline_ms == 87816
 
 if_arch x86
 	contract _zero_bytes
@@ -193,6 +202,55 @@ else
 		inputs    abi.arg0, abi.arg1
 		outputs   abi.ret0
 		clobbers  x0, x1, x2, x3, x4, x5, x9, x10, flags
+		stack_net 0
+	end
+end
+contract _tls_now_ms
+	inputs    none
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function wait_io(fd: i64, write: bool, idle_deadline_ms: u64, total_deadline_ms: u64): i64
+contract wait_io
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract _recv_exact_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _recv_exact_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+contract _recv_record_timed
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0
+	clobbers  abi.volatile, flags
+	stack_net 0
+end
+if_abi win64_x64
+	contract _send_all_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _send_all_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
 		stack_net 0
 	end
 end
@@ -283,17 +341,35 @@ else
 		stack_net 0
 	end
 end
-contract _client_handshake_13
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_abi win64_x64
+	contract _client_handshake_13
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _client_handshake_13
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
 end
-contract _client_handshake_12
-	inputs    abi.arg0, abi.arg1, abi.arg2
-	outputs   abi.ret0
-	clobbers  abi.volatile, flags
-	stack_net 0
+if_abi win64_x64
+	contract _client_handshake_12
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _client_handshake_12
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
 end
 contract _server_handshake_13
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -346,6 +422,37 @@ contract client_handshake_fd
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
+// hydro: function client_handshake_fd_timed(conn: *TlsConn, fd: i32, cfg: *const TlsConfig, idle_ms: u32, total_deadline_ms: u64): i64
+if_abi win64_x64
+	contract client_handshake_fd_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract client_handshake_fd_timed
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
+if_abi win64_x64
+	contract _client_handshake
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+else
+	contract _client_handshake
+		inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+		outputs   abi.ret0
+		clobbers  abi.volatile, flags
+		stack_net 0
+	end
+end
 // hydro: function connect_tcp(conn: *TlsConn, host_cstr: *const u8, port: u16, cfg: *const TlsConfig): i64
 contract connect_tcp
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
@@ -365,6 +472,13 @@ contract send
 	inputs    abi.arg0, abi.arg1, abi.arg2
 	outputs   abi.ret0
 	clobbers  abi.volatile, flags
+	stack_net 0
+end
+// hydro: function recv_pending(conn: *TlsConn, out: *u8, cap: usize): isize
+contract recv_pending
+	inputs    abi.arg0, abi.arg1, abi.arg2
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
 	stack_net 0
 end
 // hydro: function recv(conn: *TlsConn, out: *u8, cap: usize): isize
@@ -405,10 +519,10 @@ contract close
 	stack_net 0
 end
 region text
-// @hydro-local _zero_bytes dst *u8 tls.hydro 120 2 0 0 8 7
-// @hydro-local _zero_bytes n usize tls.hydro 120 2 1 0 8 7
-// @hydro-local _zero_bytes i usize tls.hydro 121 2 3 0 8 6
-// @loc tls.hydro:120
+// @hydro-local _zero_bytes dst *u8 tls.hydro 130 2 0 0 8 7
+// @hydro-local _zero_bytes n usize tls.hydro 130 2 1 0 8 7
+// @hydro-local _zero_bytes i usize tls.hydro 131 2 3 0 8 6
+// @loc tls.hydro:130
 align 4
 _zero_bytes:
 	do
@@ -416,17 +530,17 @@ _zero_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s8 @ abi.arg3
-		// @loc tls.hydro:121
+		// @loc tls.hydro:131
 		r_s8 = 0
-		// @loc tls.hydro:122
+		// @loc tls.hydro:132
 		.L1:
 		if r_s8 >=u r_s6 then
 			goto .L2
 		end
-		// @loc tls.hydro:123
+		// @loc tls.hydro:133
 		t0 = 0
 		mem8[r_s5 + r_s8] = t0
-		// @loc tls.hydro:124
+		// @loc tls.hydro:134
 		r_s8 += 1
 		goto .L1
 		.L2:
@@ -434,11 +548,11 @@ _zero_bytes:
 		ret
 	end
 
-// @hydro-local _copy_bytes dst *u8 tls.hydro 128 2 0 0 8 7
-// @hydro-local _copy_bytes src const*u8 tls.hydro 128 2 1 0 8 7
-// @hydro-local _copy_bytes n usize tls.hydro 128 2 2 0 8 7
-// @hydro-local _copy_bytes i usize tls.hydro 129 2 3 0 8 6
-// @loc tls.hydro:128
+// @hydro-local _copy_bytes dst *u8 tls.hydro 138 2 0 0 8 7
+// @hydro-local _copy_bytes src const*u8 tls.hydro 138 2 1 0 8 7
+// @hydro-local _copy_bytes n usize tls.hydro 138 2 2 0 8 7
+// @hydro-local _copy_bytes i usize tls.hydro 139 2 3 0 8 6
+// @loc tls.hydro:138
 align 4
 _copy_bytes:
 	do
@@ -446,17 +560,17 @@ _copy_bytes:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc tls.hydro:129
+		// @loc tls.hydro:139
 		r_s8 = 0
-		// @loc tls.hydro:130
+		// @loc tls.hydro:140
 		.L4:
 		if r_s8 >=u r_s7 then
 			goto .L5
 		end
-		// @loc tls.hydro:131
+		// @loc tls.hydro:141
 		t0 = mem8[r_s6 + r_s8]
 		mem8[r_s5 + r_s8] = t0
-		// @loc tls.hydro:132
+		// @loc tls.hydro:142
 		r_s8 += 1
 		goto .L4
 		.L5:
@@ -464,9 +578,9 @@ _copy_bytes:
 		ret
 	end
 
-// @hydro-local _cptr_add p const*u8 tls.hydro 136 2 0 0 8 7
-// @hydro-local _cptr_add off usize tls.hydro 136 2 1 0 8 7
-// @loc tls.hydro:136
+// @hydro-local _cptr_add p const*u8 tls.hydro 146 2 0 0 8 7
+// @hydro-local _cptr_add off usize tls.hydro 146 2 1 0 8 7
+// @loc tls.hydro:146
 align 4
 _cptr_add:
 	do
@@ -474,7 +588,7 @@ _cptr_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc tls.hydro:137
+		// @loc tls.hydro:147
 		t0 := r_s5
 		t0 += r_s6
 		r0 := t0
@@ -482,9 +596,9 @@ _cptr_add:
 		ret
 	end
 
-// @hydro-local _mptr_add p *u8 tls.hydro 140 2 0 0 8 7
-// @hydro-local _mptr_add off usize tls.hydro 140 2 1 0 8 7
-// @loc tls.hydro:140
+// @hydro-local _mptr_add p *u8 tls.hydro 150 2 0 0 8 7
+// @hydro-local _mptr_add off usize tls.hydro 150 2 1 0 8 7
+// @loc tls.hydro:150
 align 4
 _mptr_add:
 	do
@@ -492,7 +606,7 @@ _mptr_add:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc tls.hydro:141
+		// @loc tls.hydro:151
 		t0 := r_s5
 		t0 += r_s6
 		r0 := t0
@@ -500,9 +614,9 @@ _mptr_add:
 		ret
 	end
 
-// @hydro-local _cstr_len s const*u8 tls.hydro 144 2 0 0 8 7
-// @hydro-local _cstr_len n usize tls.hydro 148 2 3 0 8 6
-// @loc tls.hydro:144
+// @hydro-local _cstr_len s const*u8 tls.hydro 154 2 0 0 8 7
+// @hydro-local _cstr_len n usize tls.hydro 158 2 3 0 8 6
+// @loc tls.hydro:154
 align 4
 _cstr_len:
 	do
@@ -510,36 +624,36 @@ _cstr_len:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s8 @ abi.arg3
-		// @loc tls.hydro:145
+		// @loc tls.hydro:155
 		t0 := r_s5
 		if t0 == 0 then
-			// @loc tls.hydro:146
+			// @loc tls.hydro:156
 			r0 = 0
 			goto .L8
 		end
-		// @loc tls.hydro:148
+		// @loc tls.hydro:158
 		r_s8 = 0
-		// @loc tls.hydro:149
+		// @loc tls.hydro:159
 		.L9:
 		t0 = mem8[r_s5 + r_s8]
 		if t0 == 0 then
 			goto .L10
 		end
-		// @loc tls.hydro:150
+		// @loc tls.hydro:160
 		r_s8 += 1
 		goto .L9
 		.L10:
-		// @loc tls.hydro:152
+		// @loc tls.hydro:162
 		r0 := r_s8
 		.L8:
 		ret
 	end
 
-// @hydro-local _rd_be16 p const*u8 tls.hydro 155 2 0 0 8 7
-// @hydro-local _rd_be16 off usize tls.hydro 155 2 1 0 8 7
-// @hydro-local _rd_be16 hi u16 tls.hydro 156 2 3 0 2 6
-// @hydro-local _rd_be16 lo u16 tls.hydro 157 2 2 0 2 6
-// @loc tls.hydro:155
+// @hydro-local _rd_be16 p const*u8 tls.hydro 165 2 0 0 8 7
+// @hydro-local _rd_be16 off usize tls.hydro 165 2 1 0 8 7
+// @hydro-local _rd_be16 hi u16 tls.hydro 166 2 3 0 2 6
+// @hydro-local _rd_be16 lo u16 tls.hydro 167 2 2 0 2 6
+// @loc tls.hydro:165
 align 4
 _rd_be16:
 	do
@@ -547,17 +661,17 @@ _rd_be16:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc tls.hydro:156
+		// @loc tls.hydro:166
 		t0 = mem8[r_s5 + r_s6]
 		t0 <<= 8
 		t0 = zext16(t0)
 		r_s8 := t0
-		// @loc tls.hydro:157
+		// @loc tls.hydro:167
 		t0 := r_s6
 		t0 += 1
 		t0 = mem8[r_s5 + t0]
 		r_s7 := t0
-		// @loc tls.hydro:158
+		// @loc tls.hydro:168
 		t0 := r_s8
 		t0 |= r_s7
 		r0 := t0
@@ -565,12 +679,664 @@ _rd_be16:
 		ret
 	end
 
-// @hydro-local _recv_exact fd i32 tls.hydro 163 1 3 0 4 7
-// @hydro-local _recv_exact dst *u8 tls.hydro 163 1 4 0 8 7
-// @hydro-local _recv_exact want usize tls.hydro 163 1 2 0 8 7
-// @hydro-local _recv_exact got usize tls.hydro 164 1 0 0 8 6
-// @hydro-local _recv_exact r isize tls.hydro 166 1 1 0 8 6
-// @loc tls.hydro:163
+// @loc tls.hydro:173
+align 4
+_tls_now_ms:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			// @loc tls.hydro:174
+			invoke otime.clock_monotonic_ns
+			t0 := r0
+			movi @t1, 896069040124515180
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
+			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 19
+			t0 := r0
+			r0 := t0
+			.L12:
+		end
+		ret
+	end
+
+// @hydro-local wait_io fd i64 tls.hydro 179 1 2 0 8 7
+// @hydro-local wait_io write bool tls.hydro 179 1 3 0 1 7
+// @hydro-local wait_io idle_deadline_ms u64 tls.hydro 179 1 4 0 8 7
+// @hydro-local wait_io total_deadline_ms u64 tls.hydro 179 1 0 0 8 7
+// @hydro-local wait_io p poll.Poller tls.hydro 181 0 0 16 16 2
+// @hydro-local wait_io flags u32 tls.hydro 184 1 1 0 4 6
+// @hydro-local wait_io deadline u64 tls.hydro 187 1 1 0 8 6
+// @hydro-local wait_io expired i64 tls.hydro 188 1 2 0 8 6
+// @hydro-local wait_io ev poll.PollEvent tls.hydro 193 0 0 32 16 2
+// @hydro-local wait_io now u64 tls.hydro 195 1 0 0 8 6
+// @hydro-local wait_io rem u64 tls.hydro 197 1 0 0 8 6
+// @hydro-local wait_io n i64 tls.hydro 199 1 0 0 8 6
+// @loc tls.hydro:179
+align 4
+wait_io:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dr0: u64, dr1: u64, l4: u8[16], l8: u8[16]), align 16
+			r_s2 := a0
+			r_s3 := a1
+			r_s4 := a2
+			r_s0 := a3
+			// @loc tls.hydro:180
+			if r_s0 == 0 then
+				r0 = 0
+				goto .L13
+			end
+			// @loc tls.hydro:181
+			// @loc tls.hydro:182
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke poll.open
+			t0 := r0
+			if t0 <s 0 then
+				movi @t0, 18446744073709551612
+				r0 := t0
+				goto .L13
+			end
+			// @loc tls.hydro:184
+			r_s1 = 1
+			// @loc tls.hydro:185
+			if r_s3 ~= 0 then
+				r_s1 = 2
+			end
+			// @loc tls.hydro:186
+			addr_stack @t0, frame.l4
+			a0 := t0
+			a1 := r_s2
+			a2 := r_s1
+			a3 = 1
+			invoke poll.add
+			t0 := r0
+			if t0 <s 0 then
+				movi @t0, 18446744073709551612
+				r0 := t0
+				mem64[stack + frame.dr0] = r0
+				// @loc tls.hydro:183
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke poll.close
+				t0 := r0
+				r0 = mem64[stack + frame.dr0]
+				goto .L13
+			end
+			// @loc tls.hydro:187
+			r_s1 := r_s4
+			// @loc tls.hydro:188
+			movi @r_s2, 18446744073709551608
+			// @loc tls.hydro:189
+			if r_s0 <=u r_s1 then
+				// @loc tls.hydro:190
+				r_s1 := r_s0
+				// @loc tls.hydro:191
+				movi @r_s2, 18446744073709551607
+			end
+			// @loc tls.hydro:193
+			// @loc tls.hydro:194
+			.L14:
+			// @loc tls.hydro:195
+			invoke otime.clock_monotonic_ns
+			t0 := r0
+			movi @t1, 896069040124515180
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
+			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 19
+			t0 := r0
+			.L16:
+			r_s0 := t0
+			// @loc tls.hydro:196
+			if r_s0 >=u r_s1 then
+				r0 := r_s2
+				mem64[stack + frame.dr0] = r0
+				// @loc tls.hydro:183
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke poll.close
+				t0 := r0
+				r0 = mem64[stack + frame.dr0]
+				goto .L13
+			end
+			// @loc tls.hydro:197
+			t0 := r_s1
+			t0 -= r_s0
+			r_s0 := t0
+			// @loc tls.hydro:198
+			movi @t0, 2147483647
+			if r_s0 >u t0 then
+				movi @r_s0, 2147483647
+			end
+			// @loc tls.hydro:199
+			addr_stack @t0, frame.l4
+			a0 := t0
+			addr_stack @t0, frame.l8
+			a1 := t0
+			a2 = 1
+			t0 := r_s0
+			t0 = sext32(t0)
+			a3 := t0
+			invoke poll.wait
+			t0 := r0
+			r_s0 := t0
+			// @loc tls.hydro:200
+			if r_s0 == 0 then
+				goto .L18
+			end
+			movi @t0, 18446744073709551612
+			if r_s0 ~= t0 then
+				goto .L17
+			end
+			.L18:
+			goto .L14
+			.L17:
+			// @loc tls.hydro:201
+			if r_s0 <s 0 then
+				movi @t0, 18446744073709551612
+				r0 := t0
+				mem64[stack + frame.dr0] = r0
+				// @loc tls.hydro:183
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke poll.close
+				t0 := r0
+				r0 = mem64[stack + frame.dr0]
+				goto .L13
+			end
+			// @loc tls.hydro:202
+			invoke otime.clock_monotonic_ns
+			t0 := r0
+			movi @t1, 896069040124515180
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
+			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 19
+			t0 := r0
+			.L19:
+			if t0 >=u r_s1 then
+				r0 := r_s2
+				mem64[stack + frame.dr0] = r0
+				// @loc tls.hydro:183
+				addr_stack @t0, frame.l4
+				a0 := t0
+				invoke poll.close
+				t0 := r0
+				r0 = mem64[stack + frame.dr0]
+				goto .L13
+			end
+			// @loc tls.hydro:203
+			r0 = 0
+			mem64[stack + frame.dr0] = r0
+			// @loc tls.hydro:183
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke poll.close
+			t0 := r0
+			r0 = mem64[stack + frame.dr0]
+			goto .L13
+			goto .L14
+			.L15:
+			// @loc tls.hydro:205
+			movi @t0, 18446744073709551612
+			r0 := t0
+			mem64[stack + frame.dr0] = r0
+			// @loc tls.hydro:183
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke poll.close
+			t0 := r0
+			r0 = mem64[stack + frame.dr0]
+			goto .L13
+			addr_stack @t0, frame.l4
+			a0 := t0
+			invoke poll.close
+			t0 := r0
+			.L13:
+		end
+		ret
+	end
+
+// @hydro-local _recv_exact_timed fd i32 tls.hydro 208 1 2 0 4 7
+// @hydro-local _recv_exact_timed dst *u8 tls.hydro 208 0 0 16 8 3
+// @hydro-local _recv_exact_timed want usize tls.hydro 208 1 3 0 8 7
+// @hydro-local _recv_exact_timed idle_ms u64 tls.hydro 208 0 0 24 8 3
+// @hydro-local _recv_exact_timed total_deadline_ms u64 tls.hydro 208 0 0 32 8 3
+// @hydro-local _recv_exact_timed got usize tls.hydro 209 1 0 0 8 6
+// @hydro-local _recv_exact_timed idle_deadline_ms u64 tls.hydro 210 1 4 0 8 6
+// @hydro-local _recv_exact_timed w i64 tls.hydro 212 1 1 0 8 6
+// @hydro-local _recv_exact_timed r isize tls.hydro 214 1 1 0 8 6
+// @loc tls.hydro:208
+align 4
+_recv_exact_timed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64), align 16
+			mem64[stack + frame.l4] = t0
+			r_s2 := a0
+			r_s2 = sext32(r_s2)
+			mem64[stack + frame.l1] = a1
+			r_s3 := a2
+			mem64[stack + frame.l3] = a3
+			// @loc tls.hydro:209
+			r_s0 = 0
+			// @loc tls.hydro:210
+			invoke otime.clock_monotonic_ns
+			t0 := r0
+			movi @t1, 896069040124515180
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
+			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 19
+			t0 := r0
+			.L21:
+			t1 = mem64[stack + frame.l3]
+			t0 += t1
+			r_s4 := t0
+			// @loc tls.hydro:211
+			.L22:
+			if r_s0 >=u r_s3 then
+				goto .L23
+			end
+			// @loc tls.hydro:212
+			t0 := r_s2
+			a0 := t0
+			a1 = 0
+			a2 := r_s4
+			a3 = mem64[stack + frame.l4]
+			invoke wait_io
+			t0 := r0
+			r_s1 := t0
+			// @loc tls.hydro:213
+			if r_s1 ~= 0 then
+				r0 := r_s1
+				goto .L20
+			end
+			// @loc tls.hydro:214
+			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l1]
+			t0 += r_s0
+			mem64[stack + frame.e1] = t0
+			t0 := r_s3
+			t0 -= r_s0
+			a2 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			invoke net.recv_some
+			t0 := r0
+			r_s1 := t0
+			// @loc tls.hydro:215
+			if r_s1 >s 0 then
+				// @loc tls.hydro:216
+				t0 := r_s1
+				r_s0 += t0
+				// @loc tls.hydro:217
+				invoke otime.clock_monotonic_ns
+				t0 := r0
+				movi @t1, 896069040124515180
+				if_arch x86
+					mov rax, @t1
+					mul @t0
+					mov @t1, rdx
+				elseif_arch aarch64
+					umulh @t1, @t1, @t0
+				end
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 19
+				t0 := r0
+				.L24:
+				t1 = mem64[stack + frame.l3]
+				t0 += t1
+				r_s4 := t0
+			else
+				// @loc tls.hydro:218
+				if r_s1 == 0 then
+					// @loc tls.hydro:219
+					if r_s0 == 0 then
+						r0 = 0
+						goto .L20
+					end
+					// @loc tls.hydro:220
+					movi @t0, 18446744073709551615
+					r0 := t0
+					goto .L20
+				else
+					// @loc tls.hydro:221
+					movi @t0, 18446744073709551612
+					if r_s1 == t0 then
+						goto .L25
+					end
+					movi @t0, 18446744073709551605
+					if r_s1 == t0 then
+						goto .L25
+					end
+					movi @t0, 18446744073709551612
+					r0 := t0
+					goto .L20
+					.L25:
+				end
+			end
+			goto .L22
+			.L23:
+			// @loc tls.hydro:223
+			r0 = 1
+			.L20:
+		end
+		ret
+	end
+
+// @hydro-local _recv_record_timed fd i32 tls.hydro 226 1 2 0 4 7
+// @hydro-local _recv_record_timed buf *u8 tls.hydro 226 1 1 0 8 7
+// @hydro-local _recv_record_timed idle_ms u64 tls.hydro 226 1 3 0 8 7
+// @hydro-local _recv_record_timed total_deadline_ms u64 tls.hydro 226 1 4 0 8 7
+// @hydro-local _recv_record_timed h i64 tls.hydro 227 1 0 0 8 6
+// @hydro-local _recv_record_timed plen usize tls.hydro 229 1 0 0 8 6
+// @hydro-local _recv_record_timed b i64 tls.hydro 232 1 1 0 8 6
+// @loc tls.hydro:226
+align 4
+_recv_record_timed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64), outargs 48, align 16
+			r_s2 := a0
+			r_s2 = sext32(r_s2)
+			r_s1 := a1
+			r_s3 := a2
+			r_s4 := a3
+			// @loc tls.hydro:227
+			a0 := r_s2
+			a1 := r_s1
+			a2 = 5
+			a3 := r_s3
+			t0 := r_s4
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _recv_exact_timed
+			t0 := r0
+			r_s0 := t0
+			// @loc tls.hydro:228
+			if r_s0 <=s 0 then
+				r0 := r_s0
+				goto .L26
+			end
+			// @loc tls.hydro:229
+			t0 := r_s1
+			mem64[stack + frame.e0] = t0
+			t0 = mem8[t0 + 3]
+			t0 <<= 8
+			t0 = zext16(t0)
+			mem64[stack + frame.e1] = t0
+			t0 = mem64[stack + frame.e0]
+			t0 = mem8[t0 + 4]
+			mem64[stack + frame.e2] = t0
+			t0 = mem64[stack + frame.e1]
+			t1 = mem64[stack + frame.e2]
+			t0 |= t1
+			.L27:
+			r_s0 := t0
+			// @loc tls.hydro:230
+			t0 := r_s0
+			t0 += 5
+			t1 = 16640
+			if t0 >u t1 then
+				movi @t0, 18446744073709551612
+				r0 := t0
+				goto .L26
+			end
+			// @loc tls.hydro:231
+			if r_s0 >u 0 then
+				// @loc tls.hydro:232
+				t0 := r_s2
+				mem64[stack + frame.e0] = t0
+				t0 := r_s1
+				t0 += 5
+				mem64[stack + frame.e1] = t0
+				t0 := r_s0
+				mem64[stack + frame.e2] = t0
+				t0 := r_s3
+				mem64[stack + frame.e3] = t0
+				t0 := r_s4
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
+				a0 = mem64[stack + frame.e0]
+				a1 = mem64[stack + frame.e1]
+				a2 = mem64[stack + frame.e2]
+				a3 = mem64[stack + frame.e3]
+				invoke _recv_exact_timed
+				t0 := r0
+				r_s1 := t0
+				// @loc tls.hydro:233
+				if r_s1 == 0 then
+					movi @t0, 18446744073709551612
+					r0 := t0
+					goto .L26
+				end
+				// @loc tls.hydro:234
+				if r_s1 <s 0 then
+					r0 := r_s1
+					goto .L26
+				end
+			end
+			// @loc tls.hydro:236
+			t0 := r_s0
+			t0 += 5
+			r0 := t0
+			.L26:
+		end
+		ret
+	end
+
+// @hydro-local _send_all_timed fd i32 tls.hydro 239 1 2 0 4 7
+// @hydro-local _send_all_timed buf const*u8 tls.hydro 239 0 0 16 8 3
+// @hydro-local _send_all_timed len usize tls.hydro 239 1 3 0 8 7
+// @hydro-local _send_all_timed idle_ms u64 tls.hydro 239 0 0 24 8 3
+// @hydro-local _send_all_timed total_deadline_ms u64 tls.hydro 239 0 0 32 8 3
+// @hydro-local _send_all_timed sent usize tls.hydro 240 1 0 0 8 6
+// @hydro-local _send_all_timed idle_deadline_ms u64 tls.hydro 241 1 4 0 8 6
+// @hydro-local _send_all_timed w i64 tls.hydro 243 1 1 0 8 6
+// @hydro-local _send_all_timed n isize tls.hydro 245 1 1 0 8 6
+// @loc tls.hydro:239
+align 4
+_send_all_timed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l1: u64, l3: u64, l4: u64), align 16
+			mem64[stack + frame.l4] = t0
+			r_s2 := a0
+			r_s2 = sext32(r_s2)
+			mem64[stack + frame.l1] = a1
+			r_s3 := a2
+			mem64[stack + frame.l3] = a3
+			// @loc tls.hydro:240
+			r_s0 = 0
+			// @loc tls.hydro:241
+			invoke otime.clock_monotonic_ns
+			t0 := r0
+			movi @t1, 896069040124515180
+			if_arch x86
+				mov rax, @t1
+				mul @t0
+				mov @t1, rdx
+			elseif_arch aarch64
+				umulh @t1, @t1, @t0
+			end
+			r0 := t0
+			r0 -= t1
+			r0 >>= 1
+			r0 += t1
+			r0 >>= 19
+			t0 := r0
+			.L29:
+			t1 = mem64[stack + frame.l3]
+			t0 += t1
+			r_s4 := t0
+			// @loc tls.hydro:242
+			.L30:
+			if r_s0 >=u r_s3 then
+				goto .L31
+			end
+			// @loc tls.hydro:243
+			t0 := r_s2
+			a0 := t0
+			a1 = 1
+			a2 := r_s4
+			a3 = mem64[stack + frame.l4]
+			invoke wait_io
+			t0 := r0
+			r_s1 := t0
+			// @loc tls.hydro:244
+			if r_s1 ~= 0 then
+				t0 := r_s1
+				r0 := t0
+				goto .L28
+			end
+			// @loc tls.hydro:245
+			t0 := r_s2
+			mem64[stack + frame.e0] = t0
+			t0 = mem64[stack + frame.l1]
+			t0 += r_s0
+			mem64[stack + frame.e1] = t0
+			t0 := r_s3
+			t0 -= r_s0
+			a2 := t0
+			a0 = mem64[stack + frame.e0]
+			a1 = mem64[stack + frame.e1]
+			invoke net.send_some
+			t0 := r0
+			r_s1 := t0
+			// @loc tls.hydro:246
+			if r_s1 >s 0 then
+				// @loc tls.hydro:247
+				t0 := r_s1
+				r_s0 += t0
+				// @loc tls.hydro:248
+				invoke otime.clock_monotonic_ns
+				t0 := r0
+				movi @t1, 896069040124515180
+				if_arch x86
+					mov rax, @t1
+					mul @t0
+					mov @t1, rdx
+				elseif_arch aarch64
+					umulh @t1, @t1, @t0
+				end
+				r0 := t0
+				r0 -= t1
+				r0 >>= 1
+				r0 += t1
+				r0 >>= 19
+				t0 := r0
+				.L32:
+				t1 = mem64[stack + frame.l3]
+				t0 += t1
+				r_s4 := t0
+			else
+				// @loc tls.hydro:249
+				movi @t0, 18446744073709551612
+				if r_s1 == t0 then
+					goto .L33
+				end
+				movi @t0, 18446744073709551605
+				if r_s1 == t0 then
+					goto .L33
+				end
+				movi @t0, 18446744073709551612
+				r0 := t0
+				goto .L28
+				.L33:
+			end
+			goto .L30
+			.L31:
+			// @loc tls.hydro:251
+			t0 := r_s0
+			r0 := t0
+			.L28:
+		end
+		ret
+	end
+
+// @hydro-local _recv_exact fd i32 tls.hydro 254 1 3 0 4 7
+// @hydro-local _recv_exact dst *u8 tls.hydro 254 1 4 0 8 7
+// @hydro-local _recv_exact want usize tls.hydro 254 1 2 0 8 7
+// @hydro-local _recv_exact got usize tls.hydro 255 1 0 0 8 6
+// @hydro-local _recv_exact r isize tls.hydro 257 1 1 0 8 6
+// @loc tls.hydro:254
 align 4
 _recv_exact:
 	do
@@ -583,14 +1349,14 @@ _recv_exact:
 			r_s3 = sext32(r_s3)
 			r_s4 := a1
 			r_s2 := a2
-			// @loc tls.hydro:164
+			// @loc tls.hydro:255
 			r_s0 = 0
-			// @loc tls.hydro:165
-			.L13:
+			// @loc tls.hydro:256
+			.L35:
 			if r_s0 >=u r_s2 then
-				goto .L14
+				goto .L36
 			end
-			// @loc tls.hydro:166
+			// @loc tls.hydro:257
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
@@ -604,50 +1370,56 @@ _recv_exact:
 			invoke net.recv_some
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:167
+			// @loc tls.hydro:258
 			if r_s1 >s 0 then
-				// @loc tls.hydro:168
+				// @loc tls.hydro:259
 				t0 := r_s1
 				r_s0 += t0
 			else
-				// @loc tls.hydro:169
+				// @loc tls.hydro:260
 				if r_s1 == 0 then
-					// @loc tls.hydro:170
+					// @loc tls.hydro:261
 					if r_s0 == 0 then
-						// @loc tls.hydro:171
+						// @loc tls.hydro:262
 						r0 = 0
-						goto .L12
+						goto .L34
 					end
-					// @loc tls.hydro:173
+					// @loc tls.hydro:264
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L12
+					goto .L34
 				else
-					// @loc tls.hydro:175
+					// @loc tls.hydro:266
+					movi @t0, 18446744073709551605
+					if r_s1 == t0 then
+						movi @t0, 18446744073709551605
+						r0 := t0
+						goto .L34
+					end
+					// @loc tls.hydro:267
 					movi @t0, 18446744073709551612
 					if r_s1 ~= t0 then
-						// @loc tls.hydro:176
 						movi @t0, 18446744073709551615
 						r0 := t0
-						goto .L12
+						goto .L34
 					end
 				end
 			end
-			goto .L13
-			.L14:
-			// @loc tls.hydro:180
+			goto .L35
+			.L36:
+			// @loc tls.hydro:270
 			r0 = 1
-			.L12:
+			.L34:
 		end
 		ret
 	end
 
-// @hydro-local _recv_record fd i32 tls.hydro 185 1 2 0 4 7
-// @hydro-local _recv_record buf *u8 tls.hydro 185 1 1 0 8 7
-// @hydro-local _recv_record h i64 tls.hydro 186 1 0 0 8 6
-// @hydro-local _recv_record plen usize tls.hydro 190 1 0 0 8 6
-// @hydro-local _recv_record b i64 tls.hydro 195 1 1 0 8 6
-// @loc tls.hydro:185
+// @hydro-local _recv_record fd i32 tls.hydro 275 1 2 0 4 7
+// @hydro-local _recv_record buf *u8 tls.hydro 275 1 1 0 8 7
+// @hydro-local _recv_record h i64 tls.hydro 276 1 0 0 8 6
+// @hydro-local _recv_record plen usize tls.hydro 279 1 0 0 8 6
+// @hydro-local _recv_record b i64 tls.hydro 284 1 1 0 8 6
+// @loc tls.hydro:275
 align 4
 _recv_record:
 	do
@@ -659,20 +1431,25 @@ _recv_record:
 			r_s2 := a0
 			r_s2 = sext32(r_s2)
 			r_s1 := a1
-			// @loc tls.hydro:186
+			// @loc tls.hydro:276
 			a0 := r_s2
 			a1 := r_s1
 			a2 = 5
 			invoke _recv_exact
 			t0 := r0
 			r_s0 := t0
-			// @loc tls.hydro:187
-			if r_s0 <=s 0 then
-				// @loc tls.hydro:188
+			// @loc tls.hydro:277
+			movi @t0, 18446744073709551605
+			if r_s0 == t0 then
 				r0 := r_s0
-				goto .L15
+				goto .L37
 			end
-			// @loc tls.hydro:190
+			// @loc tls.hydro:278
+			if r_s0 <=s 0 then
+				r0 := r_s0
+				goto .L37
+			end
+			// @loc tls.hydro:279
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 = mem8[t0 + 3]
@@ -685,21 +1462,21 @@ _recv_record:
 			t0 = mem64[stack + frame.e1]
 			t1 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L16:
+			.L38:
 			r_s0 := t0
-			// @loc tls.hydro:191
+			// @loc tls.hydro:280
 			t0 := r_s0
 			t0 += 5
 			t1 = 16640
 			if t0 >u t1 then
-				// @loc tls.hydro:192
+				// @loc tls.hydro:281
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L15
+				goto .L37
 			end
-			// @loc tls.hydro:194
+			// @loc tls.hydro:283
 			if r_s0 >u 0 then
-				// @loc tls.hydro:195
+				// @loc tls.hydro:284
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -712,28 +1489,33 @@ _recv_record:
 				invoke _recv_exact
 				t0 := r0
 				r_s1 := t0
-				// @loc tls.hydro:196
+				// @loc tls.hydro:285
+				movi @t0, 18446744073709551605
+				if r_s1 == t0 then
+					r0 := r_s1
+					goto .L37
+				end
+				// @loc tls.hydro:286
 				if r_s1 <=s 0 then
-					// @loc tls.hydro:197
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L15
+					goto .L37
 				end
 			end
-			// @loc tls.hydro:200
+			// @loc tls.hydro:288
 			t0 := r_s0
 			t0 += 5
 			r0 := t0
-			.L15:
+			.L37:
 		end
 		ret
 	end
 
-// @hydro-local _alpn_is_wire src const*u8 tls.hydro 204 2 0 0 8 7
-// @hydro-local _alpn_is_wire len usize tls.hydro 204 2 1 0 8 7
-// @hydro-local _alpn_is_wire pos usize tls.hydro 211 2 3 0 8 6
-// @hydro-local _alpn_is_wire l usize tls.hydro 213 2 2 0 8 6
-// @loc tls.hydro:204
+// @hydro-local _alpn_is_wire src const*u8 tls.hydro 292 2 0 0 8 7
+// @hydro-local _alpn_is_wire len usize tls.hydro 292 2 1 0 8 7
+// @hydro-local _alpn_is_wire pos usize tls.hydro 299 2 3 0 8 6
+// @hydro-local _alpn_is_wire l usize tls.hydro 301 2 2 0 8 6
+// @loc tls.hydro:292
 align 4
 _alpn_is_wire:
 	do
@@ -741,57 +1523,57 @@ _alpn_is_wire:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc tls.hydro:205
+		// @loc tls.hydro:293
 		if r_s6 <u 2 then
-			// @loc tls.hydro:206
+			// @loc tls.hydro:294
 			r0 = 0
-			goto .L17
+			goto .L39
 		end
-		// @loc tls.hydro:208
+		// @loc tls.hydro:296
 		t0 = mem8[r_s5]
 		if t0 == 0 then
-			goto .L19
+			goto .L41
 		end
 		t0 = mem8[r_s5]
 		if t0 <u 32 then
-			goto .L18
+			goto .L40
 		end
-		.L19:
-		// @loc tls.hydro:209
+		.L41:
+		// @loc tls.hydro:297
 		r0 = 0
-		goto .L17
-		.L18:
-		// @loc tls.hydro:211
+		goto .L39
+		.L40:
+		// @loc tls.hydro:299
 		r_s8 = 0
-		// @loc tls.hydro:212
-		.L20:
+		// @loc tls.hydro:300
+		.L42:
 		if r_s8 >=u r_s6 then
-			goto .L21
+			goto .L43
 		end
-		// @loc tls.hydro:213
+		// @loc tls.hydro:301
 		t0 = mem8[r_s5 + r_s8]
 		r_s7 := t0
-		// @loc tls.hydro:214
+		// @loc tls.hydro:302
 		if r_s7 == 0 then
-			// @loc tls.hydro:215
+			// @loc tls.hydro:303
 			r0 = 0
-			goto .L17
+			goto .L39
 		end
-		// @loc tls.hydro:217
+		// @loc tls.hydro:305
 		r_s8 += 1
-		// @loc tls.hydro:218
+		// @loc tls.hydro:306
 		t0 := r_s8
 		t0 += r_s7
 		if t0 >u r_s6 then
-			// @loc tls.hydro:219
+			// @loc tls.hydro:307
 			r0 = 0
-			goto .L17
+			goto .L39
 		end
-		// @loc tls.hydro:221
+		// @loc tls.hydro:309
 		r_s8 += r_s7
-		goto .L20
-		.L21:
-		// @loc tls.hydro:223
+		goto .L42
+		.L43:
+		// @loc tls.hydro:311
 		t0 := r_s8
 		t1 := r_s6
 		if_arch aarch64
@@ -803,20 +1585,20 @@ _alpn_is_wire:
 			movzx @t0:32, r10b
 		end
 		r0 := t0
-		.L17:
+		.L39:
 		ret
 	end
 
-// @hydro-local _alpn_to_wire src const*u8 tls.hydro 229 1 1 0 8 7
-// @hydro-local _alpn_to_wire len usize tls.hydro 229 1 3 0 8 7
-// @hydro-local _alpn_to_wire dst *u8 tls.hydro 229 0 0 16 8 3
-// @hydro-local _alpn_to_wire cap usize tls.hydro 229 0 0 24 8 3
-// @hydro-local _alpn_to_wire pos usize tls.hydro 240 1 0 0 8 6
-// @hydro-local _alpn_to_wire out usize tls.hydro 241 1 4 0 8 6
-// @hydro-local _alpn_to_wire start usize tls.hydro 247 0 0 32 8 2
-// @hydro-local _alpn_to_wire tok_end usize tls.hydro 251 1 2 0 8 6
-// @hydro-local _alpn_to_wire tok_len usize tls.hydro 256 1 2 0 8 6
-// @loc tls.hydro:229
+// @hydro-local _alpn_to_wire src const*u8 tls.hydro 317 1 1 0 8 7
+// @hydro-local _alpn_to_wire len usize tls.hydro 317 1 3 0 8 7
+// @hydro-local _alpn_to_wire dst *u8 tls.hydro 317 0 0 16 8 3
+// @hydro-local _alpn_to_wire cap usize tls.hydro 317 0 0 24 8 3
+// @hydro-local _alpn_to_wire pos usize tls.hydro 328 1 0 0 8 6
+// @hydro-local _alpn_to_wire out usize tls.hydro 329 1 4 0 8 6
+// @hydro-local _alpn_to_wire start usize tls.hydro 335 0 0 32 8 2
+// @hydro-local _alpn_to_wire tok_end usize tls.hydro 339 1 2 0 8 6
+// @hydro-local _alpn_to_wire tok_len usize tls.hydro 344 1 2 0 8 6
+// @loc tls.hydro:317
 align 4
 _alpn_to_wire:
 	do
@@ -829,132 +1611,132 @@ _alpn_to_wire:
 			r_s3 := a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc tls.hydro:230
+			// @loc tls.hydro:318
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L24
+				goto .L46
 			end
 			if r_s3 ~= 0 then
-				goto .L23
+				goto .L45
 			end
-			.L24:
-			// @loc tls.hydro:231
+			.L46:
+			// @loc tls.hydro:319
 			r0 = 0
-			goto .L22
-			.L23:
-			// @loc tls.hydro:233
+			goto .L44
+			.L45:
+			// @loc tls.hydro:321
 			a0 := r_s1
 			a1 := r_s3
 			invoke _alpn_is_wire
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tls.hydro:234
+				// @loc tls.hydro:322
 				t0 = mem64[stack + frame.l3]
 				if r_s3 >u t0 then
-					// @loc tls.hydro:235
+					// @loc tls.hydro:323
 					r0 = 0
-					goto .L22
+					goto .L44
 				end
-				// @loc tls.hydro:237
+				// @loc tls.hydro:325
 				a0 = mem64[stack + frame.l2]
 				a1 := r_s1
 				a2 := r_s3
 				invoke _copy_bytes
-				// @loc tls.hydro:238
+				// @loc tls.hydro:326
 				r0 := r_s3
-				goto .L22
+				goto .L44
 			end
-			// @loc tls.hydro:240
+			// @loc tls.hydro:328
 			r_s0 = 0
-			// @loc tls.hydro:241
+			// @loc tls.hydro:329
 			r_s4 = 0
-			// @loc tls.hydro:242
-			.L25:
+			// @loc tls.hydro:330
+			.L47:
 			if r_s0 >=u r_s3 then
-				goto .L26
+				goto .L48
 			end
-			// @loc tls.hydro:244
-			.L27:
+			// @loc tls.hydro:332
+			.L49:
 			if r_s0 >=u r_s3 then
-				goto .L28
+				goto .L50
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 44 then
-				goto .L29
+				goto .L51
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 32 then
-				goto .L28
+				goto .L50
 			end
-			.L29:
-			// @loc tls.hydro:245
+			.L51:
+			// @loc tls.hydro:333
 			r_s0 += 1
-			goto .L27
-			.L28:
-			// @loc tls.hydro:247
+			goto .L49
+			.L50:
+			// @loc tls.hydro:335
 			t0 := r_s0
 			mem64[stack + frame.l6] = t0
-			// @loc tls.hydro:248
-			.L30:
+			// @loc tls.hydro:336
+			.L52:
 			if r_s0 >=u r_s3 then
-				goto .L31
+				goto .L53
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 44 then
-				goto .L31
+				goto .L53
 			end
-			// @loc tls.hydro:249
+			// @loc tls.hydro:337
 			r_s0 += 1
-			goto .L30
-			.L31:
-			// @loc tls.hydro:251
+			goto .L52
+			.L53:
+			// @loc tls.hydro:339
 			r_s2 := r_s0
-			// @loc tls.hydro:253
-			.L32:
+			// @loc tls.hydro:341
+			.L54:
 			t0 = mem64[stack + frame.l6]
 			if r_s2 <=u t0 then
-				goto .L33
+				goto .L55
 			end
 			t0 := r_s2
 			t0 -= 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L33
+				goto .L55
 			end
-			// @loc tls.hydro:254
+			// @loc tls.hydro:342
 			r_s2 -= 1
-			goto .L32
-			.L33:
-			// @loc tls.hydro:256
+			goto .L54
+			.L55:
+			// @loc tls.hydro:344
 			t0 := r_s2
 			t1 = mem64[stack + frame.l6]
 			t0 -= t1
 			r_s2 := t0
-			// @loc tls.hydro:257
+			// @loc tls.hydro:345
 			if r_s2 >u 0 then
-				// @loc tls.hydro:258
+				// @loc tls.hydro:346
 				if r_s2 >u 255 then
-					goto .L35
+					goto .L57
 				end
 				t0 := r_s4
 				t0 += 1
 				t0 += r_s2
 				t1 = mem64[stack + frame.l3]
 				if t0 <=u t1 then
-					goto .L34
+					goto .L56
 				end
-				.L35:
-				// @loc tls.hydro:259
+				.L57:
+				// @loc tls.hydro:347
 				r0 = 0
-				goto .L22
-				.L34:
-				// @loc tls.hydro:261
+				goto .L44
+				.L56:
+				// @loc tls.hydro:349
 				t0 := r_s2
 				t1 = mem64[stack + frame.l2]
 				mem8[t1 + r_s4] = t0
-				// @loc tls.hydro:262
+				// @loc tls.hydro:350
 				r_s4 += 1
-				// @loc tls.hydro:263
+				// @loc tls.hydro:351
 				t0 = mem64[stack + frame.l2]
 				t0 += r_s4
 				mem64[stack + frame.e0] = t0
@@ -967,28 +1749,28 @@ _alpn_to_wire:
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				invoke _copy_bytes
-				// @loc tls.hydro:264
+				// @loc tls.hydro:352
 				r_s4 += r_s2
 			end
-			goto .L25
-			.L26:
-			// @loc tls.hydro:267
+			goto .L47
+			.L48:
+			// @loc tls.hydro:355
 			r0 := r_s4
-			.L22:
+			.L44:
 		end
 		ret
 	end
 
-// @hydro-local _alpn_first_raw src const*u8 tls.hydro 272 1 1 0 8 7
-// @hydro-local _alpn_first_raw len usize tls.hydro 272 1 2 0 8 7
-// @hydro-local _alpn_first_raw dst *u8 tls.hydro 272 1 4 0 8 7
-// @hydro-local _alpn_first_raw cap usize tls.hydro 272 0 0 16 8 3
-// @hydro-local _alpn_first_raw l usize tls.hydro 277 1 0 0 8 6
-// @hydro-local _alpn_first_raw pos usize tls.hydro 284 1 0 0 8 6
-// @hydro-local _alpn_first_raw start usize tls.hydro 288 1 3 0 8 6
-// @hydro-local _alpn_first_raw tok_end usize tls.hydro 292 1 0 0 8 6
-// @hydro-local _alpn_first_raw tok_len usize tls.hydro 296 1 0 0 8 6
-// @loc tls.hydro:272
+// @hydro-local _alpn_first_raw src const*u8 tls.hydro 360 1 1 0 8 7
+// @hydro-local _alpn_first_raw len usize tls.hydro 360 1 2 0 8 7
+// @hydro-local _alpn_first_raw dst *u8 tls.hydro 360 1 4 0 8 7
+// @hydro-local _alpn_first_raw cap usize tls.hydro 360 0 0 16 8 3
+// @hydro-local _alpn_first_raw l usize tls.hydro 365 1 0 0 8 6
+// @hydro-local _alpn_first_raw pos usize tls.hydro 372 1 0 0 8 6
+// @hydro-local _alpn_first_raw start usize tls.hydro 376 1 3 0 8 6
+// @hydro-local _alpn_first_raw tok_end usize tls.hydro 380 1 0 0 8 6
+// @hydro-local _alpn_first_raw tok_len usize tls.hydro 384 1 0 0 8 6
+// @loc tls.hydro:360
 align 4
 _alpn_first_raw:
 	do
@@ -1001,47 +1783,47 @@ _alpn_first_raw:
 			r_s2 := a1
 			r_s4 := a2
 			mem64[stack + frame.l3] = a3
-			// @loc tls.hydro:273
+			// @loc tls.hydro:361
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L38
+				goto .L60
 			end
 			if r_s2 ~= 0 then
-				goto .L37
+				goto .L59
 			end
-			.L38:
-			// @loc tls.hydro:274
+			.L60:
+			// @loc tls.hydro:362
 			r0 = 0
-			goto .L36
-			.L37:
-			// @loc tls.hydro:276
+			goto .L58
+			.L59:
+			// @loc tls.hydro:364
 			a0 := r_s1
 			a1 := r_s2
 			invoke _alpn_is_wire
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tls.hydro:277
+				// @loc tls.hydro:365
 				t0 = mem8[r_s1]
 				r_s0 := t0
-				// @loc tls.hydro:278
+				// @loc tls.hydro:366
 				if r_s0 == 0 then
-					goto .L40
+					goto .L62
 				end
 				t0 = mem64[stack + frame.l3]
 				if r_s0 >u t0 then
-					goto .L40
+					goto .L62
 				end
 				t0 := r_s0
 				t0 += 1
 				if t0 <=u r_s2 then
-					goto .L39
+					goto .L61
 				end
-				.L40:
-				// @loc tls.hydro:279
+				.L62:
+				// @loc tls.hydro:367
 				r0 = 0
-				goto .L36
-				.L39:
-				// @loc tls.hydro:281
+				goto .L58
+				.L61:
+				// @loc tls.hydro:369
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -1052,82 +1834,82 @@ _alpn_first_raw:
 				a0 = mem64[stack + frame.e0]
 				a1 = mem64[stack + frame.e1]
 				invoke _copy_bytes
-				// @loc tls.hydro:282
+				// @loc tls.hydro:370
 				r0 := r_s0
-				goto .L36
+				goto .L58
 			end
-			// @loc tls.hydro:284
+			// @loc tls.hydro:372
 			r_s0 = 0
-			// @loc tls.hydro:285
-			.L41:
+			// @loc tls.hydro:373
+			.L63:
 			if r_s0 >=u r_s2 then
-				goto .L42
+				goto .L64
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 44 then
-				goto .L43
+				goto .L65
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 ~= 32 then
-				goto .L42
+				goto .L64
 			end
-			.L43:
-			// @loc tls.hydro:286
+			.L65:
+			// @loc tls.hydro:374
 			r_s0 += 1
-			goto .L41
-			.L42:
-			// @loc tls.hydro:288
+			goto .L63
+			.L64:
+			// @loc tls.hydro:376
 			r_s3 := r_s0
-			// @loc tls.hydro:289
-			.L44:
+			// @loc tls.hydro:377
+			.L66:
 			if r_s0 >=u r_s2 then
-				goto .L45
+				goto .L67
 			end
 			t0 = mem8[r_s1 + r_s0]
 			if t0 == 44 then
-				goto .L45
+				goto .L67
 			end
-			// @loc tls.hydro:290
+			// @loc tls.hydro:378
 			r_s0 += 1
-			goto .L44
-			.L45:
-			// @loc tls.hydro:292
-			// @loc tls.hydro:293
-			.L46:
+			goto .L66
+			.L67:
+			// @loc tls.hydro:380
+			// @loc tls.hydro:381
+			.L68:
 			if r_s0 <=u r_s3 then
-				goto .L47
+				goto .L69
 			end
 			t0 := r_s0
 			t0 -= 1
 			t0 = mem8[r_s1 + t0]
 			if t0 ~= 32 then
-				goto .L47
+				goto .L69
 			end
-			// @loc tls.hydro:294
+			// @loc tls.hydro:382
 			r_s0 -= 1
-			goto .L46
-			.L47:
-			// @loc tls.hydro:296
+			goto .L68
+			.L69:
+			// @loc tls.hydro:384
 			t0 := r_s0
 			t0 -= r_s3
 			r_s0 := t0
-			// @loc tls.hydro:297
+			// @loc tls.hydro:385
 			if r_s0 == 0 then
-				goto .L49
+				goto .L71
 			end
 			t0 = mem64[stack + frame.l3]
 			if r_s0 >u t0 then
-				goto .L49
+				goto .L71
 			end
 			if r_s0 <=u 255 then
-				goto .L48
+				goto .L70
 			end
-			.L49:
-			// @loc tls.hydro:298
+			.L71:
+			// @loc tls.hydro:386
 			r0 = 0
-			goto .L36
-			.L48:
-			// @loc tls.hydro:300
+			goto .L58
+			.L70:
+			// @loc tls.hydro:388
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1138,18 +1920,18 @@ _alpn_first_raw:
 			a0 = mem64[stack + frame.e0]
 			a1 = mem64[stack + frame.e1]
 			invoke _copy_bytes
-			// @loc tls.hydro:301
+			// @loc tls.hydro:389
 			r0 := r_s0
-			.L36:
+			.L58:
 		end
 		ret
 	end
 
-// @hydro-local _resolve_versions min_in u16 tls.hydro 305 2 0 0 2 7
-// @hydro-local _resolve_versions max_in u16 tls.hydro 305 2 1 0 2 7
-// @hydro-local _resolve_versions max_v u16 tls.hydro 306 2 3 0 2 6
-// @hydro-local _resolve_versions min_v u16 tls.hydro 310 2 2 0 2 6
-// @loc tls.hydro:305
+// @hydro-local _resolve_versions min_in u16 tls.hydro 393 2 0 0 2 7
+// @hydro-local _resolve_versions max_in u16 tls.hydro 393 2 1 0 2 7
+// @hydro-local _resolve_versions max_v u16 tls.hydro 394 2 3 0 2 6
+// @hydro-local _resolve_versions min_v u16 tls.hydro 398 2 2 0 2 6
+// @loc tls.hydro:393
 align 4
 _resolve_versions:
 	do
@@ -1160,70 +1942,70 @@ _resolve_versions:
 		frame locals(e0: u64), align 16
 			r_s5 = zext16(r_s5)
 			r_s6 = zext16(r_s6)
-			// @loc tls.hydro:306
+			// @loc tls.hydro:394
 			r_s8 := r_s6
-			// @loc tls.hydro:307
+			// @loc tls.hydro:395
 			if r_s8 == 0 then
-				// @loc tls.hydro:308
+				// @loc tls.hydro:396
 				r_s8 = 772
 			end
-			// @loc tls.hydro:310
+			// @loc tls.hydro:398
 			r_s7 := r_s5
-			// @loc tls.hydro:311
+			// @loc tls.hydro:399
 			if r_s7 == 0 then
-				// @loc tls.hydro:312
+				// @loc tls.hydro:400
 				if r_s8 == 771 then
-					// @loc tls.hydro:313
+					// @loc tls.hydro:401
 					r_s7 = 771
 				else
-					// @loc tls.hydro:315
+					// @loc tls.hydro:403
 					r_s7 = 772
 				end
 			end
-			// @loc tls.hydro:318
+			// @loc tls.hydro:406
 			if r_s7 >u r_s8 then
-				goto .L52
+				goto .L74
 			end
 			if r_s8 <u 771 then
-				goto .L52
+				goto .L74
 			end
 			if r_s7 <=u 772 then
-				goto .L51
+				goto .L73
 			end
-			.L52:
-			// @loc tls.hydro:319
+			.L74:
+			// @loc tls.hydro:407
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			goto .L50
-			.L51:
-			// @loc tls.hydro:321
+			goto .L72
+			.L73:
+			// @loc tls.hydro:409
 			t0 := r_s7
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
 			r1 := t0
 			r0 = mem64[stack + frame.e0]
-			.L50:
+			.L72:
 		end
 		ret
 	end
 
-// @hydro-local _ch_offers_tls13 rec const*u8 tls.hydro 326 1 2 0 8 7
-// @hydro-local _ch_offers_tls13 rec_len usize tls.hydro 326 1 1 0 8 7
-// @hydro-local _ch_offers_tls13 pos usize tls.hydro 334 1 0 0 8 6
-// @hydro-local _ch_offers_tls13 sid_len usize tls.hydro 339 1 3 0 8 6
-// @hydro-local _ch_offers_tls13 cs_len usize tls.hydro 345 1 3 0 8 6
-// @hydro-local _ch_offers_tls13 comp_len usize tls.hydro 351 1 3 0 8 6
-// @hydro-local _ch_offers_tls13 ext_total usize tls.hydro 357 1 3 0 8 6
-// @hydro-local _ch_offers_tls13 ext_end usize tls.hydro 359 0 0 24 8 2
-// @hydro-local _ch_offers_tls13 ext_type u16 tls.hydro 364 1 1 0 2 6
-// @hydro-local _ch_offers_tls13 ext_len usize tls.hydro 365 1 4 0 8 6
-// @hydro-local _ch_offers_tls13 vlen usize tls.hydro 371 1 3 0 8 6
-// @hydro-local _ch_offers_tls13 max_vlen usize tls.hydro 372 1 1 0 8 6
-// @hydro-local _ch_offers_tls13 vi usize tls.hydro 376 1 1 0 8 6
-// @loc tls.hydro:326
+// @hydro-local _ch_offers_tls13 rec const*u8 tls.hydro 414 1 2 0 8 7
+// @hydro-local _ch_offers_tls13 rec_len usize tls.hydro 414 1 1 0 8 7
+// @hydro-local _ch_offers_tls13 pos usize tls.hydro 422 1 0 0 8 6
+// @hydro-local _ch_offers_tls13 sid_len usize tls.hydro 427 1 3 0 8 6
+// @hydro-local _ch_offers_tls13 cs_len usize tls.hydro 433 1 3 0 8 6
+// @hydro-local _ch_offers_tls13 comp_len usize tls.hydro 439 1 3 0 8 6
+// @hydro-local _ch_offers_tls13 ext_total usize tls.hydro 445 1 3 0 8 6
+// @hydro-local _ch_offers_tls13 ext_end usize tls.hydro 447 0 0 24 8 2
+// @hydro-local _ch_offers_tls13 ext_type u16 tls.hydro 452 1 1 0 2 6
+// @hydro-local _ch_offers_tls13 ext_len usize tls.hydro 453 1 4 0 8 6
+// @hydro-local _ch_offers_tls13 vlen usize tls.hydro 459 1 3 0 8 6
+// @hydro-local _ch_offers_tls13 max_vlen usize tls.hydro 460 1 1 0 8 6
+// @hydro-local _ch_offers_tls13 vi usize tls.hydro 464 1 1 0 8 6
+// @loc tls.hydro:414
 align 4
 _ch_offers_tls13:
 	do
@@ -1234,50 +2016,50 @@ _ch_offers_tls13:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, l7: u64), align 16
 			r_s2 := a0
 			r_s1 := a1
-			// @loc tls.hydro:328
+			// @loc tls.hydro:416
 			if r_s1 <u 44 then
-				// @loc tls.hydro:329
+				// @loc tls.hydro:417
 				r0 = 0
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:331
+			// @loc tls.hydro:419
 			t0 = mem8[r_s2]
 			if t0 ~= 22 then
-				goto .L55
+				goto .L77
 			end
 			t0 = mem8[r_s2 + 5]
 			if t0 == 1 then
-				goto .L54
+				goto .L76
 			end
-			.L55:
-			// @loc tls.hydro:332
+			.L77:
+			// @loc tls.hydro:420
 			r0 = 0
-			goto .L53
-			.L54:
-			// @loc tls.hydro:334
+			goto .L75
+			.L76:
+			// @loc tls.hydro:422
 			r_s0 = 43
-			// @loc tls.hydro:335
+			// @loc tls.hydro:423
 			if r_s0 >=u r_s1 then
-				// @loc tls.hydro:336
+				// @loc tls.hydro:424
 				r0 = 0
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:339
+			// @loc tls.hydro:427
 			t0 = mem8[r_s2 + r_s0]
 			r_s3 := t0
-			// @loc tls.hydro:340
+			// @loc tls.hydro:428
 			t0 := r_s3
 			t0 += 1
 			r_s0 += t0
-			// @loc tls.hydro:341
+			// @loc tls.hydro:429
 			t0 := r_s0
 			t0 += 2
 			if t0 >u r_s1 then
-				// @loc tls.hydro:342
+				// @loc tls.hydro:430
 				r0 = 0
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:345
+			// @loc tls.hydro:433
 			t0 = mem8[r_s2 + r_s0]
 			t0 <<= 8
 			t0 = zext16(t0)
@@ -1289,36 +2071,36 @@ _ch_offers_tls13:
 			t0 = mem64[stack + frame.e0]
 			t1 = mem64[stack + frame.e1]
 			t0 |= t1
-			.L56:
+			.L78:
 			r_s3 := t0
-			// @loc tls.hydro:346
+			// @loc tls.hydro:434
 			t0 := r_s3
 			t0 += 2
 			r_s0 += t0
-			// @loc tls.hydro:347
+			// @loc tls.hydro:435
 			t0 := r_s0
 			t0 += 1
 			if t0 >u r_s1 then
-				// @loc tls.hydro:348
+				// @loc tls.hydro:436
 				r0 = 0
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:351
+			// @loc tls.hydro:439
 			t0 = mem8[r_s2 + r_s0]
 			r_s3 := t0
-			// @loc tls.hydro:352
+			// @loc tls.hydro:440
 			t0 := r_s3
 			t0 += 1
 			r_s0 += t0
-			// @loc tls.hydro:353
+			// @loc tls.hydro:441
 			t0 := r_s0
 			t0 += 2
 			if t0 >u r_s1 then
-				// @loc tls.hydro:354
+				// @loc tls.hydro:442
 				r0 = 0
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:357
+			// @loc tls.hydro:445
 			t0 = mem8[r_s2 + r_s0]
 			t0 <<= 8
 			t0 = zext16(t0)
@@ -1330,29 +2112,29 @@ _ch_offers_tls13:
 			t0 = mem64[stack + frame.e0]
 			t1 = mem64[stack + frame.e1]
 			t0 |= t1
-			.L57:
+			.L79:
 			r_s3 := t0
-			// @loc tls.hydro:358
+			// @loc tls.hydro:446
 			r_s0 += 2
-			// @loc tls.hydro:359
+			// @loc tls.hydro:447
 			t0 := r_s0
 			t0 += r_s3
 			mem64[stack + frame.l7] = t0
-			// @loc tls.hydro:360
+			// @loc tls.hydro:448
 			if t0 >u r_s1 then
-				// @loc tls.hydro:361
+				// @loc tls.hydro:449
 				t0 := r_s1
 				mem64[stack + frame.l7] = t0
 			end
-			// @loc tls.hydro:363
-			.L58:
+			// @loc tls.hydro:451
+			.L80:
 			t0 := r_s0
 			t0 += 4
 			t1 = mem64[stack + frame.l7]
 			if t0 >u t1 then
-				goto .L59
+				goto .L81
 			end
-			// @loc tls.hydro:364
+			// @loc tls.hydro:452
 			t0 = mem8[r_s2 + r_s0]
 			t0 <<= 8
 			t0 = zext16(t0)
@@ -1364,9 +2146,9 @@ _ch_offers_tls13:
 			t0 = mem64[stack + frame.e0]
 			t1 = mem64[stack + frame.e1]
 			t0 |= t1
-			.L60:
+			.L82:
 			r_s1 := t0
-			// @loc tls.hydro:365
+			// @loc tls.hydro:453
 			t0 := r_s0
 			t0 += 2
 			mem64[stack + frame.e0] = t0
@@ -1381,47 +2163,47 @@ _ch_offers_tls13:
 			t0 = mem64[stack + frame.e1]
 			t1 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L61:
+			.L83:
 			r_s4 := t0
-			// @loc tls.hydro:366
+			// @loc tls.hydro:454
 			r_s0 += 4
-			// @loc tls.hydro:367
+			// @loc tls.hydro:455
 			t0 := r_s0
 			t0 += r_s4
 			t1 = mem64[stack + frame.l7]
 			if t0 >u t1 then
-				// @loc tls.hydro:368
-				goto .L59
+				// @loc tls.hydro:456
+				goto .L81
 			end
-			// @loc tls.hydro:370
+			// @loc tls.hydro:458
 			if r_s1 ~= 43 then
-				goto .L62
+				goto .L84
 			end
 			if r_s4 <u 3 then
-				goto .L62
+				goto .L84
 			end
-			// @loc tls.hydro:371
+			// @loc tls.hydro:459
 			t0 = mem8[r_s2 + r_s0]
 			r_s3 := t0
-			// @loc tls.hydro:372
+			// @loc tls.hydro:460
 			t0 := r_s4
 			t0 -= 1
 			r_s1 := t0
-			// @loc tls.hydro:373
+			// @loc tls.hydro:461
 			if r_s3 >u r_s1 then
-				// @loc tls.hydro:374
+				// @loc tls.hydro:462
 				r_s3 := r_s1
 			end
-			// @loc tls.hydro:376
+			// @loc tls.hydro:464
 			r_s1 = 0
-			// @loc tls.hydro:377
-			.L63:
+			// @loc tls.hydro:465
+			.L85:
 			t0 := r_s1
 			t0 += 2
 			if t0 >u r_s3 then
-				goto .L64
+				goto .L86
 			end
-			// @loc tls.hydro:378
+			// @loc tls.hydro:466
 			t0 := r_s0
 			t0 += 1
 			t0 += r_s1
@@ -1437,60 +2219,71 @@ _ch_offers_tls13:
 			t0 = mem64[stack + frame.e1]
 			t1 = mem64[stack + frame.e2]
 			t0 |= t1
-			.L65:
+			.L87:
 			if t0 == 772 then
-				// @loc tls.hydro:379
+				// @loc tls.hydro:467
 				r0 = 1
-				goto .L53
+				goto .L75
 			end
-			// @loc tls.hydro:381
+			// @loc tls.hydro:469
 			r_s1 += 2
-			goto .L63
-			.L64:
-			.L62:
-			// @loc tls.hydro:384
+			goto .L85
+			.L86:
+			.L84:
+			// @loc tls.hydro:472
 			r_s0 += r_s4
-			goto .L58
-			.L59:
-			// @loc tls.hydro:386
+			goto .L80
+			.L81:
+			// @loc tls.hydro:474
 			r0 = 0
-			.L53:
+			.L75:
 		end
 		ret
 	end
 
-// @hydro-local _client_handshake_13 conn *TlsConn tls.hydro 390 1 0 0 8 7
-// @hydro-local _client_handshake_13 fd i32 tls.hydro 390 1 3 0 4 7
-// @hydro-local _client_handshake_13 cfg const*TlsConfig tls.hydro 390 1 1 0 8 7
-// @hydro-local _client_handshake_13 seed32 [32]u8 tls.hydro 391 0 0 16 32 2
-// @hydro-local _client_handshake_13 alpn_wire [256]u8 tls.hydro 396 0 0 48 256 2
-// @hydro-local _client_handshake_13 alpn_wlen usize tls.hydro 397 1 2 0 8 6
-// @hydro-local _client_handshake_13 c13 tls13.Tls13ClientCfg tls.hydro 406 0 0 304 96 2
-// @hydro-local _client_handshake_13 ch_len usize tls.hydro 436 1 1 0 8 6
-// @hydro-local _client_handshake_13 ch_ok bool tls.hydro 436 1 2 0 1 6
-// @hydro-local _client_handshake_13 wr isize tls.hydro 441 1 2 0 8 6
-// @hydro-local _client_handshake_13 io tls13.Tls13Io tls.hydro 447 0 0 400 48 2
-// @hydro-local _client_handshake_13 rlen i64 tls.hydro 449 1 1 0 8 6
-// @hydro-local _client_handshake_13 st i64 tls.hydro 461 1 1 0 8 6
-// @hydro-local _client_handshake_13 sw isize tls.hydro 463 1 2 0 8 6
-// @hydro-local _client_handshake_13 fail_st u32 tls.hydro 472 1 1 0 4 6
-// @hydro-local _client_handshake_13 fail_alert u32 tls.hydro 473 1 2 0 4 6
-// @loc tls.hydro:390
+// @hydro-local _client_handshake_13 conn *TlsConn tls.hydro 478 1 0 0 8 7
+// @hydro-local _client_handshake_13 fd i32 tls.hydro 478 1 3 0 4 7
+// @hydro-local _client_handshake_13 cfg const*TlsConfig tls.hydro 478 1 1 0 8 7
+// @hydro-local _client_handshake_13 idle_ms u64 tls.hydro 478 1 4 0 8 7
+// @hydro-local _client_handshake_13 total_deadline_ms u64 tls.hydro 478 0 0 16 8 3
+// @hydro-local _client_handshake_13 seed32 [32]u8 tls.hydro 479 0 0 24 32 2
+// @hydro-local _client_handshake_13 alpn_wire [256]u8 tls.hydro 484 0 0 56 256 2
+// @hydro-local _client_handshake_13 alpn_wlen usize tls.hydro 485 1 2 0 8 6
+// @hydro-local _client_handshake_13 c13 tls13.Tls13ClientCfg tls.hydro 494 0 0 312 96 2
+// @hydro-local _client_handshake_13 ch_len usize tls.hydro 524 1 2 0 8 6
+// @hydro-local _client_handshake_13 ch_ok bool tls.hydro 524 1 1 0 1 6
+// @hydro-local _client_handshake_13 wr isize tls.hydro 529 1 1 0 8 6
+// @hydro-local _client_handshake_13 io tls13.Tls13Io tls.hydro 539 0 0 408 48 2
+// @hydro-local _client_handshake_13 rlen i64 tls.hydro 541 1 1 0 8 6
+// @hydro-local _client_handshake_13 st i64 tls.hydro 557 1 2 0 8 6
+// @hydro-local _client_handshake_13 sw isize tls.hydro 559 1 1 0 8 6
+// @hydro-local _client_handshake_13 fail_st u32 tls.hydro 572 1 1 0 4 6
+// @hydro-local _client_handshake_13 fail_alert u32 tls.hydro 573 1 2 0 4 6
+// @loc tls.hydro:478
 align 4
 _client_handshake_13:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l3: u8[32], l4: u8[256], l6: u8[96], l10: u8[48]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u8[32], l6: u8[256], l8: u8[96], l12: u8[48]), outargs 48, align 16
+			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			r_s3 := a1
 			r_s3 = sext32(r_s3)
 			r_s1 := a2
-			// @loc tls.hydro:391
-			// @loc tls.hydro:392
-			addr_stack @t0, frame.l3
+			r_s4 := a3
+			// @loc tls.hydro:479
+			// @loc tls.hydro:480
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -1500,23 +2293,23 @@ _client_handshake_13:
 			invoke rng.fill_bytes
 			t0 := r0
 			if t0 <s 0 then
-				// @loc tls.hydro:393
+				// @loc tls.hydro:481
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L66
+				goto .L88
 			end
-			// @loc tls.hydro:396
-			// @loc tls.hydro:397
+			// @loc tls.hydro:484
+			// @loc tls.hydro:485
 			r_s2 = 0
-			// @loc tls.hydro:398
+			// @loc tls.hydro:486
 			t0 = mem64[r_s1 + 24]
 			if t0 >u 0 then
-				// @loc tls.hydro:399
+				// @loc tls.hydro:487
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				t0 = mem64[r_s1 + 24]
 				a1 := t0
-				addr_stack @t0, frame.l4
+				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
@@ -1526,10 +2319,10 @@ _client_handshake_13:
 				invoke _alpn_to_wire
 				t0 := r0
 				r_s2 := t0
-				// @loc tls.hydro:400
+				// @loc tls.hydro:488
 				if r_s2 == 0 then
-					// @loc tls.hydro:401
-					addr_stack @t0, frame.l3
+					// @loc tls.hydro:489
+					addr_stack @t0, frame.l5
 					mem64[stack + frame.e0] = t0
 					t0 = 0
 					t1 = mem64[stack + frame.e0]
@@ -1537,154 +2330,154 @@ _client_handshake_13:
 					a0 := t0
 					a1 = 32
 					invoke _zero_bytes
-					// @loc tls.hydro:402
+					// @loc tls.hydro:490
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L66
+					goto .L88
 				end
 			end
-			// @loc tls.hydro:406
-			// @loc tls.hydro:407
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:494
+			// @loc tls.hydro:495
+			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:408
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:496
+			addr_stack @t0, frame.l8
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:409
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:497
+			addr_stack @t0, frame.l8
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 32]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:410
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:498
+			addr_stack @t0, frame.l8
 			t0 += 24
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 40]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:411
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:499
+			addr_stack @t0, frame.l8
 			t0 += 32
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 48]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:412
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:500
+			addr_stack @t0, frame.l8
 			t0 += 40
 			t1 := t0
 			t0 = mem64[r_s1 + 56]
 			mem64[t1] = t0
-			// @loc tls.hydro:413
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:501
+			addr_stack @t0, frame.l8
 			t0 += 48
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l3
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:414
+			// @loc tls.hydro:502
 			t0 = mem32[r_s1 + 72]
 			t1 = 4865
 			if t0 <u t1 then
-				goto .L67
+				goto .L89
 			end
 			t0 = mem32[r_s1 + 72]
 			t1 = 4867
 			if t0 >u t1 then
-				goto .L67
+				goto .L89
 			end
-			// @loc tls.hydro:415
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:503
+			addr_stack @t0, frame.l8
 			t0 += 56
 			t1 := t0
 			t0 = mem32[r_s1 + 72]
 			mem32[t1] = t0
-			goto .L68
-			.L67:
-			// @loc tls.hydro:417
-			addr_stack @t0, frame.l6
+			goto .L90
+			.L89:
+			// @loc tls.hydro:505
+			addr_stack @t0, frame.l8
 			t0 += 56
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			.L68:
-			// @loc tls.hydro:419
-			addr_stack @t0, frame.l6
+			.L90:
+			// @loc tls.hydro:507
+			addr_stack @t0, frame.l8
 			t0 += 60
 			t1 := t0
 			t0 = mem32[r_s1 + 68]
 			mem32[t1] = t0
-			// @loc tls.hydro:420
+			// @loc tls.hydro:508
 			if r_s2 >u 0 then
-				// @loc tls.hydro:421
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:509
+				addr_stack @t0, frame.l8
 				t0 += 64
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l4
+				addr_stack @t0, frame.l6
 				mem64[stack + frame.e1] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:422
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:510
+				addr_stack @t0, frame.l8
 				t0 += 72
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
 			else
-				// @loc tls.hydro:424
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:512
+				addr_stack @t0, frame.l8
 				t0 += 64
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc tls.hydro:425
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:513
+				addr_stack @t0, frame.l8
 				t0 += 72
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc tls.hydro:427
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:515
+			addr_stack @t0, frame.l8
 			t0 += 80
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:428
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:516
+			addr_stack @t0, frame.l8
 			t0 += 88
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:430
+			// @loc tls.hydro:518
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke tls13.client_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L69
+				goto .L91
 			end
-			// @loc tls.hydro:431
-			addr_stack @t0, frame.l3
+			// @loc tls.hydro:519
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -1692,13 +2485,13 @@ _client_handshake_13:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:432
+			// @loc tls.hydro:520
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L66
-			.L69:
-			// @loc tls.hydro:434
-			addr_stack @t0, frame.l3
+			goto .L88
+			.L91:
+			// @loc tls.hydro:522
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -1706,7 +2499,7 @@ _client_handshake_13:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:436
+			// @loc tls.hydro:524
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -1720,30 +2513,29 @@ _client_handshake_13:
 			a1 := t0
 			a2 = 16640
 			invoke tls13.client_start
-			r_s1 := r0
-			r_s2 := r1
-			// @loc tls.hydro:437
-			if r_s2 == 0 then
-				goto .L71
+			r_s2 := r0
+			r_s1 := r1
+			// @loc tls.hydro:525
+			if r_s1 == 0 then
+				goto .L93
 			end
-			if r_s1 ~= 0 then
-				goto .L70
+			if r_s2 ~= 0 then
+				goto .L92
 			end
-			.L71:
-			// @loc tls.hydro:438
+			.L93:
+			// @loc tls.hydro:526
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
 			a1 = 34696
 			invoke _zero_bytes
-			// @loc tls.hydro:439
+			// @loc tls.hydro:527
 			movi @t0, 18446744073709551613
 			r0 := t0
-			goto .L66
-			.L70:
-			// @loc tls.hydro:441
-			t0 := r_s3
-			a0 := t0
+			goto .L88
+			.L92:
+			// @loc tls.hydro:529
+			a0 := r_s3
 			t0 := r_s0
 			movi @t1, 71168
 			t0 += t1
@@ -1752,34 +2544,64 @@ _client_handshake_13:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			a2 := r_s1
-			invoke net.send_all
+			a2 := r_s2
+			a3 := r_s4
+			t0 = mem64[stack + frame.l4]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _send_all_timed
 			t0 := r0
-			r_s2 := t0
-			// @loc tls.hydro:442
-			if r_s2 <s 0 then
-				goto .L73
+			r_s1 := t0
+			// @loc tls.hydro:530
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L95
 			end
-			t0 := r_s2
-			if t0 == r_s1 then
-				goto .L72
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L94
 			end
-			.L73:
-			// @loc tls.hydro:443
+			.L95:
+			// @loc tls.hydro:531
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
 			a1 = 34696
 			invoke _zero_bytes
-			// @loc tls.hydro:444
+			// @loc tls.hydro:532
+			t0 := r_s1
+			r0 := t0
+			goto .L88
+			.L94:
+			// @loc tls.hydro:534
+			if r_s1 <s 0 then
+				goto .L97
+			end
+			t0 := r_s1
+			if t0 == r_s2 then
+				goto .L96
+			end
+			.L97:
+			// @loc tls.hydro:535
+			t0 := r_s0
+			t0 += 8
+			a0 := t0
+			a1 = 34696
+			invoke _zero_bytes
+			// @loc tls.hydro:536
 			movi @t0, 18446744073709551612
 			r0 := t0
-			goto .L66
-			.L72:
-			// @loc tls.hydro:447
-			// @loc tls.hydro:448
-			.L74:
-			// @loc tls.hydro:449
+			goto .L88
+			.L96:
+			// @loc tls.hydro:539
+			// @loc tls.hydro:540
+			.L98:
+			// @loc tls.hydro:541
 			a0 := r_s3
 			t0 := r_s0
 			t1 = 54528
@@ -1789,24 +2611,46 @@ _client_handshake_13:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			invoke _recv_record
+			a2 := r_s4
+			a3 = mem64[stack + frame.l4]
+			invoke _recv_record_timed
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:450
+			// @loc tls.hydro:542
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L101
+			end
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L100
+			end
+			.L101:
+			// @loc tls.hydro:543
+			t0 := r_s0
+			t0 += 8
+			a0 := t0
+			a1 = 34696
+			invoke _zero_bytes
+			// @loc tls.hydro:544
+			r0 := r_s1
+			goto .L88
+			.L100:
+			// @loc tls.hydro:546
 			if r_s1 <=s 0 then
-				// @loc tls.hydro:451
+				// @loc tls.hydro:547
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:452
+				// @loc tls.hydro:548
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L66
+				goto .L88
 			end
-			// @loc tls.hydro:454
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:550
+			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			movi @t1, 71168
@@ -1817,37 +2661,37 @@ _client_handshake_13:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:455
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:551
+			addr_stack @t0, frame.l12
 			t0 += 8
 			t1 := t0
 			t0 = 16640
 			mem64[t1] = t0
-			// @loc tls.hydro:456
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:552
+			addr_stack @t0, frame.l12
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:457
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:553
+			addr_stack @t0, frame.l12
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:458
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:554
+			addr_stack @t0, frame.l12
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:459
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:555
+			addr_stack @t0, frame.l12
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:461
+			// @loc tls.hydro:557
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -1861,18 +2705,17 @@ _client_handshake_13:
 			a1 := t0
 			t0 := r_s1
 			a2 := t0
-			addr_stack @t0, frame.l10
+			addr_stack @t0, frame.l12
 			a3 := t0
 			invoke tls13.feed_record
 			t0 := r0
-			r_s1 := t0
-			// @loc tls.hydro:462
-			addr_stack @t0, frame.l10
+			r_s2 := t0
+			// @loc tls.hydro:558
+			addr_stack @t0, frame.l12
 			t0 = mem64[t0 + 16]
 			if t0 >u 0 then
-				// @loc tls.hydro:463
-				t0 := r_s3
-				a0 := t0
+				// @loc tls.hydro:559
+				a0 := r_s3
 				t0 := r_s0
 				movi @t1, 71168
 				t0 += t1
@@ -1881,144 +2724,185 @@ _client_handshake_13:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l12
 				t0 = mem64[t0 + 16]
 				a2 := t0
-				invoke net.send_all
-				t0 := r0
-				r_s2 := t0
-				// @loc tls.hydro:464
-				if r_s2 <s 0 then
-					goto .L77
+				a3 := r_s4
+				t0 = mem64[stack + frame.l4]
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
 				end
-				t0 := r_s2
+				invoke _send_all_timed
+				t0 := r0
+				r_s1 := t0
+				// @loc tls.hydro:560
+				movi @t0, 18446744073709551608
+				if r_s1 == t0 then
+					goto .L103
+				end
+				movi @t0, 18446744073709551607
+				if r_s1 ~= t0 then
+					goto .L102
+				end
+				.L103:
+				// @loc tls.hydro:561
+				t0 := r_s0
+				t0 += 8
+				a0 := t0
+				a1 = 34696
+				invoke _zero_bytes
+				// @loc tls.hydro:562
+				t0 := r_s1
+				r0 := t0
+				goto .L88
+				.L102:
+				// @loc tls.hydro:564
+				if r_s1 <s 0 then
+					goto .L105
+				end
+				t0 := r_s1
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l12
 				t0 = mem64[t0 + 16]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					goto .L76
+					goto .L104
 				end
-				.L77:
-				// @loc tls.hydro:465
+				.L105:
+				// @loc tls.hydro:565
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:466
+				// @loc tls.hydro:566
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L66
-				.L76:
+				goto .L88
+				.L104:
 			end
-			// @loc tls.hydro:469
-			if r_s1 == 1 then
-				// @loc tls.hydro:470
+			// @loc tls.hydro:569
+			if r_s2 == 1 then
+				// @loc tls.hydro:570
 				r0 = 0
-				goto .L66
+				goto .L88
 			else
-				// @loc tls.hydro:471
-				if r_s1 <s 0 then
-					goto .L79
+				// @loc tls.hydro:571
+				if r_s2 <s 0 then
+					goto .L107
 				end
-				if r_s1 ~= 2 then
-					goto .L78
+				if r_s2 ~= 2 then
+					goto .L106
 				end
-				.L79:
-				// @loc tls.hydro:472
+				.L107:
+				// @loc tls.hydro:572
 				t0 := r_s0
 				t0 += 8
 				t0 = mem32[t0 + 4]
 				r_s1 := t0
-				// @loc tls.hydro:473
+				// @loc tls.hydro:573
 				t0 := r_s0
 				t0 += 8
 				t0 = mem32[t0 + 12]
 				r_s2 := t0
-				// @loc tls.hydro:474
+				// @loc tls.hydro:574
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:475
+				// @loc tls.hydro:575
 				if r_s1 <u 3 then
-					goto .L80
+					goto .L108
 				end
 				if r_s1 >u 4 then
-					goto .L80
+					goto .L108
 				end
-				// @loc tls.hydro:476
+				// @loc tls.hydro:576
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L66
-				.L80:
-				// @loc tls.hydro:478
+				goto .L88
+				.L108:
+				// @loc tls.hydro:578
 				t0 := r_s2
 				t0:32 &= 255
 				if t0 == 42 then
-					goto .L82
+					goto .L110
 				end
 				t0 := r_s2
 				t0:32 &= 255
 				if t0 ~= 48 then
-					goto .L81
+					goto .L109
 				end
-				.L82:
-				// @loc tls.hydro:479
+				.L110:
+				// @loc tls.hydro:579
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L66
-				.L81:
-				// @loc tls.hydro:481
+				goto .L88
+				.L109:
+				// @loc tls.hydro:581
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L66
-				.L78:
+				goto .L88
+				.L106:
 			end
-			goto .L74
-			.L75:
-			// @loc tls.hydro:484
+			goto .L98
+			.L99:
+			// @loc tls.hydro:584
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L66:
+			.L88:
 		end
 		ret
 	end
 
-// @hydro-local _client_handshake_12 conn *TlsConn tls.hydro 488 1 0 0 8 7
-// @hydro-local _client_handshake_12 fd i32 tls.hydro 488 1 3 0 4 7
-// @hydro-local _client_handshake_12 cfg const*TlsConfig tls.hydro 488 1 1 0 8 7
-// @hydro-local _client_handshake_12 seed32 [32]u8 tls.hydro 489 0 0 16 32 2
-// @hydro-local _client_handshake_12 alpn_raw [256]u8 tls.hydro 494 0 0 48 256 2
-// @hydro-local _client_handshake_12 alpn_rlen usize tls.hydro 495 1 2 0 8 6
-// @hydro-local _client_handshake_12 c12 tls12.Tls12ClientCfg tls.hydro 500 0 0 304 88 2
-// @hydro-local _client_handshake_12 ch_len usize tls.hydro 530 1 1 0 8 6
-// @hydro-local _client_handshake_12 ch_ok bool tls.hydro 530 1 2 0 1 6
-// @hydro-local _client_handshake_12 wr isize tls.hydro 535 1 2 0 8 6
-// @hydro-local _client_handshake_12 io tls12.Tls12Io tls.hydro 541 0 0 392 24 2
-// @hydro-local _client_handshake_12 rlen i64 tls.hydro 543 1 1 0 8 6
-// @hydro-local _client_handshake_12 st i64 tls.hydro 552 1 1 0 8 6
-// @hydro-local _client_handshake_12 sw isize tls.hydro 554 1 2 0 8 6
-// @hydro-local _client_handshake_12 fail_alert u32 tls.hydro 563 1 1 0 4 6
-// @loc tls.hydro:488
+// @hydro-local _client_handshake_12 conn *TlsConn tls.hydro 588 1 0 0 8 7
+// @hydro-local _client_handshake_12 fd i32 tls.hydro 588 1 3 0 4 7
+// @hydro-local _client_handshake_12 cfg const*TlsConfig tls.hydro 588 1 1 0 8 7
+// @hydro-local _client_handshake_12 idle_ms u64 tls.hydro 588 1 4 0 8 7
+// @hydro-local _client_handshake_12 total_deadline_ms u64 tls.hydro 588 0 0 16 8 3
+// @hydro-local _client_handshake_12 seed32 [32]u8 tls.hydro 589 0 0 24 32 2
+// @hydro-local _client_handshake_12 alpn_raw [256]u8 tls.hydro 594 0 0 56 256 2
+// @hydro-local _client_handshake_12 alpn_rlen usize tls.hydro 595 1 2 0 8 6
+// @hydro-local _client_handshake_12 c12 tls12.Tls12ClientCfg tls.hydro 600 0 0 312 88 2
+// @hydro-local _client_handshake_12 ch_len usize tls.hydro 630 1 2 0 8 6
+// @hydro-local _client_handshake_12 ch_ok bool tls.hydro 630 1 1 0 1 6
+// @hydro-local _client_handshake_12 wr isize tls.hydro 635 1 1 0 8 6
+// @hydro-local _client_handshake_12 io tls12.Tls12Io tls.hydro 645 0 0 400 24 2
+// @hydro-local _client_handshake_12 rlen i64 tls.hydro 647 1 1 0 8 6
+// @hydro-local _client_handshake_12 st i64 tls.hydro 660 1 2 0 8 6
+// @hydro-local _client_handshake_12 sw isize tls.hydro 662 1 1 0 8 6
+// @hydro-local _client_handshake_12 fail_alert u32 tls.hydro 675 1 1 0 4 6
+// @loc tls.hydro:588
 align 4
 _client_handshake_12:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, e1: u64, l3: u8[32], l4: u8[256], l6: u8[88], l10: u8[24]), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l4: u64, l5: u8[32], l6: u8[256], l8: u8[88], l12: u8[24]), outargs 48, align 16
+			mem64[stack + frame.l4] = t0
 			r_s0 := a0
 			r_s3 := a1
 			r_s3 = sext32(r_s3)
 			r_s1 := a2
-			// @loc tls.hydro:489
-			// @loc tls.hydro:490
-			addr_stack @t0, frame.l3
+			r_s4 := a3
+			// @loc tls.hydro:589
+			// @loc tls.hydro:590
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2028,23 +2912,23 @@ _client_handshake_12:
 			invoke rng.fill_bytes
 			t0 := r0
 			if t0 <s 0 then
-				// @loc tls.hydro:491
+				// @loc tls.hydro:591
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L83
+				goto .L111
 			end
-			// @loc tls.hydro:494
-			// @loc tls.hydro:495
+			// @loc tls.hydro:594
+			// @loc tls.hydro:595
 			r_s2 = 0
-			// @loc tls.hydro:496
+			// @loc tls.hydro:596
 			t0 = mem64[r_s1 + 24]
 			if t0 >u 0 then
-				// @loc tls.hydro:497
+				// @loc tls.hydro:597
 				t0 = mem64[r_s1 + 16]
 				a0 := t0
 				t0 = mem64[r_s1 + 24]
 				a1 := t0
-				addr_stack @t0, frame.l4
+				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
@@ -2055,136 +2939,136 @@ _client_handshake_12:
 				t0 := r0
 				r_s2 := t0
 			end
-			// @loc tls.hydro:500
-			// @loc tls.hydro:501
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:600
+			// @loc tls.hydro:601
+			addr_stack @t0, frame.l8
 			t1 := t0
 			t0 = mem64[r_s1]
 			mem64[t1] = t0
-			// @loc tls.hydro:502
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:602
+			addr_stack @t0, frame.l8
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s1 + 8]
 			mem64[t1] = t0
-			// @loc tls.hydro:503
+			// @loc tls.hydro:603
 			if r_s2 >u 0 then
-				// @loc tls.hydro:504
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:604
+				addr_stack @t0, frame.l8
 				t0 += 16
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l4
+				addr_stack @t0, frame.l6
 				mem64[stack + frame.e1] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e1]
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:505
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:605
+				addr_stack @t0, frame.l8
 				t0 += 24
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
 			else
-				// @loc tls.hydro:507
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:607
+				addr_stack @t0, frame.l8
 				t0 += 16
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:508
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:608
+				addr_stack @t0, frame.l8
 				t0 += 24
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc tls.hydro:510
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:610
+			addr_stack @t0, frame.l8
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s1 + 32]
 			mem64[t1] = t0
-			// @loc tls.hydro:511
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:611
+			addr_stack @t0, frame.l8
 			t0 += 40
 			t1 := t0
 			t0 = mem64[r_s1 + 40]
 			mem64[t1] = t0
-			// @loc tls.hydro:512
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:612
+			addr_stack @t0, frame.l8
 			t0 += 48
 			t1 := t0
 			t0 = mem64[r_s1 + 48]
 			mem64[t1] = t0
-			// @loc tls.hydro:513
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:613
+			addr_stack @t0, frame.l8
 			t0 += 56
 			t1 := t0
 			t0 = mem64[r_s1 + 56]
 			mem64[t1] = t0
-			// @loc tls.hydro:514
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:614
+			addr_stack @t0, frame.l8
 			t0 += 64
 			mem64[stack + frame.e0] = t0
-			addr_stack @t0, frame.l3
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e1] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e1]
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:515
+			// @loc tls.hydro:615
 			t0 = mem32[r_s1 + 72]
 			t1 = 49152
 			if t0 >=u t1 then
-				// @loc tls.hydro:516
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:616
+				addr_stack @t0, frame.l8
 				t0 += 72
 				t1 := t0
 				t0 = mem32[r_s1 + 72]
 				mem32[t1] = t0
 			else
-				// @loc tls.hydro:518
-				addr_stack @t0, frame.l6
+				// @loc tls.hydro:618
+				addr_stack @t0, frame.l8
 				t0 += 72
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
 			end
-			// @loc tls.hydro:520
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:620
+			addr_stack @t0, frame.l8
 			t0 += 76
 			t1 := t0
 			t0 = mem32[r_s1 + 68]
 			mem32[t1] = t0
-			// @loc tls.hydro:521
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:621
+			addr_stack @t0, frame.l8
 			t0 += 80
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:522
-			addr_stack @t0, frame.l6
+			// @loc tls.hydro:622
+			addr_stack @t0, frame.l8
 			t0 += 84
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:524
+			// @loc tls.hydro:624
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
-			addr_stack @t0, frame.l6
+			addr_stack @t0, frame.l8
 			a1 := t0
 			invoke tls12.client_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L84
+				goto .L112
 			end
-			// @loc tls.hydro:525
-			addr_stack @t0, frame.l3
+			// @loc tls.hydro:625
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2192,13 +3076,13 @@ _client_handshake_12:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:526
+			// @loc tls.hydro:626
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L83
-			.L84:
-			// @loc tls.hydro:528
-			addr_stack @t0, frame.l3
+			goto .L111
+			.L112:
+			// @loc tls.hydro:628
+			addr_stack @t0, frame.l5
 			mem64[stack + frame.e0] = t0
 			t0 = 0
 			t1 = mem64[stack + frame.e0]
@@ -2206,7 +3090,7 @@ _client_handshake_12:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:530
+			// @loc tls.hydro:630
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -2220,29 +3104,28 @@ _client_handshake_12:
 			a1 := t0
 			a2 = 16640
 			invoke tls12.client_start
-			r_s1 := r0
-			r_s2 := r1
-			// @loc tls.hydro:531
-			if r_s2 == 0 then
-				goto .L86
+			r_s2 := r0
+			r_s1 := r1
+			// @loc tls.hydro:631
+			if r_s1 == 0 then
+				goto .L114
 			end
-			if r_s1 ~= 0 then
-				goto .L85
+			if r_s2 ~= 0 then
+				goto .L113
 			end
-			.L86:
-			// @loc tls.hydro:532
+			.L114:
+			// @loc tls.hydro:632
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
 			invoke tls12.zeroize
-			// @loc tls.hydro:533
+			// @loc tls.hydro:633
 			movi @t0, 18446744073709551613
 			r0 := t0
-			goto .L83
-			.L85:
-			// @loc tls.hydro:535
-			t0 := r_s3
-			a0 := t0
+			goto .L111
+			.L113:
+			// @loc tls.hydro:635
+			a0 := r_s3
 			t0 := r_s0
 			movi @t1, 71168
 			t0 += t1
@@ -2251,33 +3134,62 @@ _client_handshake_12:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			a2 := r_s1
-			invoke net.send_all
+			a2 := r_s2
+			a3 := r_s4
+			t0 = mem64[stack + frame.l4]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _send_all_timed
 			t0 := r0
-			r_s2 := t0
-			// @loc tls.hydro:536
-			if r_s2 <s 0 then
-				goto .L88
+			r_s1 := t0
+			// @loc tls.hydro:636
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L116
 			end
-			t0 := r_s2
-			if t0 == r_s1 then
-				goto .L87
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L115
 			end
-			.L88:
-			// @loc tls.hydro:537
+			.L116:
+			// @loc tls.hydro:637
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
 			invoke tls12.zeroize
-			// @loc tls.hydro:538
+			// @loc tls.hydro:638
+			t0 := r_s1
+			r0 := t0
+			goto .L111
+			.L115:
+			// @loc tls.hydro:640
+			if r_s1 <s 0 then
+				goto .L118
+			end
+			t0 := r_s1
+			if t0 == r_s2 then
+				goto .L117
+			end
+			.L118:
+			// @loc tls.hydro:641
+			t0 := r_s0
+			t0 += 8
+			a0 := t0
+			invoke tls12.zeroize
+			// @loc tls.hydro:642
 			movi @t0, 18446744073709551612
 			r0 := t0
-			goto .L83
-			.L87:
-			// @loc tls.hydro:541
-			// @loc tls.hydro:542
-			.L89:
-			// @loc tls.hydro:543
+			goto .L111
+			.L117:
+			// @loc tls.hydro:645
+			// @loc tls.hydro:646
+			.L119:
+			// @loc tls.hydro:647
 			a0 := r_s3
 			t0 := r_s0
 			t1 = 54528
@@ -2287,23 +3199,44 @@ _client_handshake_12:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			invoke _recv_record
+			a2 := r_s4
+			a3 = mem64[stack + frame.l4]
+			invoke _recv_record_timed
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:544
+			// @loc tls.hydro:648
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L122
+			end
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L121
+			end
+			.L122:
+			// @loc tls.hydro:649
+			t0 := r_s0
+			t0 += 8
+			a0 := t0
+			invoke tls12.zeroize
+			// @loc tls.hydro:650
+			r0 := r_s1
+			goto .L111
+			.L121:
+			// @loc tls.hydro:652
 			if r_s1 <=s 0 then
-				// @loc tls.hydro:545
+				// @loc tls.hydro:653
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:546
+				// @loc tls.hydro:654
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L83
+				goto .L111
 			end
-			// @loc tls.hydro:548
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:656
+			addr_stack @t0, frame.l12
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			movi @t1, 71168
@@ -2314,19 +3247,19 @@ _client_handshake_12:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:549
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:657
+			addr_stack @t0, frame.l12
 			t0 += 8
 			t1 := t0
 			t0 = 16640
 			mem64[t1] = t0
-			// @loc tls.hydro:550
-			addr_stack @t0, frame.l10
+			// @loc tls.hydro:658
+			addr_stack @t0, frame.l12
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:552
+			// @loc tls.hydro:660
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -2340,18 +3273,17 @@ _client_handshake_12:
 			a1 := t0
 			t0 := r_s1
 			a2 := t0
-			addr_stack @t0, frame.l10
+			addr_stack @t0, frame.l12
 			a3 := t0
 			invoke tls12.feed_record
 			t0 := r0
-			r_s1 := t0
-			// @loc tls.hydro:553
-			addr_stack @t0, frame.l10
+			r_s2 := t0
+			// @loc tls.hydro:661
+			addr_stack @t0, frame.l12
 			t0 = mem64[t0 + 16]
 			if t0 >u 0 then
-				// @loc tls.hydro:554
-				t0 := r_s3
-				a0 := t0
+				// @loc tls.hydro:662
+				a0 := r_s3
 				t0 := r_s0
 				movi @t1, 71168
 				t0 += t1
@@ -2360,108 +3292,137 @@ _client_handshake_12:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l12
 				t0 = mem64[t0 + 16]
 				a2 := t0
-				invoke net.send_all
-				t0 := r0
-				r_s2 := t0
-				// @loc tls.hydro:555
-				if r_s2 <s 0 then
-					goto .L92
+				a3 := r_s4
+				t0 = mem64[stack + frame.l4]
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
 				end
-				t0 := r_s2
+				invoke _send_all_timed
+				t0 := r0
+				r_s1 := t0
+				// @loc tls.hydro:663
+				movi @t0, 18446744073709551608
+				if r_s1 == t0 then
+					goto .L124
+				end
+				movi @t0, 18446744073709551607
+				if r_s1 ~= t0 then
+					goto .L123
+				end
+				.L124:
+				// @loc tls.hydro:664
+				t0 := r_s0
+				t0 += 8
+				a0 := t0
+				invoke tls12.zeroize
+				// @loc tls.hydro:665
+				t0 := r_s1
+				r0 := t0
+				goto .L111
+				.L123:
+				// @loc tls.hydro:667
+				if r_s1 <s 0 then
+					goto .L126
+				end
+				t0 := r_s1
 				mem64[stack + frame.e0] = t0
-				addr_stack @t0, frame.l10
+				addr_stack @t0, frame.l12
 				t0 = mem64[t0 + 16]
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					goto .L91
+					goto .L125
 				end
-				.L92:
-				// @loc tls.hydro:556
+				.L126:
+				// @loc tls.hydro:668
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:557
+				// @loc tls.hydro:669
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L83
-				.L91:
+				goto .L111
+				.L125:
 			end
-			// @loc tls.hydro:560
-			if r_s1 == 1 then
-				// @loc tls.hydro:561
+			// @loc tls.hydro:672
+			if r_s2 == 1 then
+				// @loc tls.hydro:673
 				r0 = 0
-				goto .L83
+				goto .L111
 			else
-				// @loc tls.hydro:562
-				if r_s1 <s 0 then
-					goto .L94
+				// @loc tls.hydro:674
+				if r_s2 <s 0 then
+					goto .L128
 				end
-				if r_s1 ~= 2 then
-					goto .L93
+				if r_s2 ~= 2 then
+					goto .L127
 				end
-				.L94:
-				// @loc tls.hydro:563
+				.L128:
+				// @loc tls.hydro:675
 				t0 := r_s0
 				t0 += 8
 				t0 = mem32[t0 + 12]
 				r_s1 := t0
-				// @loc tls.hydro:564
+				// @loc tls.hydro:676
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:565
+				// @loc tls.hydro:677
 				t0 := r_s1
 				t0:32 &= 255
 				if t0 == 42 then
-					goto .L96
+					goto .L130
 				end
 				t0 := r_s1
 				t0:32 &= 255
 				if t0 ~= 48 then
-					goto .L95
+					goto .L129
 				end
-				.L96:
-				// @loc tls.hydro:566
+				.L130:
+				// @loc tls.hydro:678
 				movi @t0, 18446744073709551610
 				r0 := t0
-				goto .L83
-				.L95:
-				// @loc tls.hydro:568
+				goto .L111
+				.L129:
+				// @loc tls.hydro:680
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L83
-				.L93:
+				goto .L111
+				.L127:
 			end
-			goto .L89
-			.L90:
-			// @loc tls.hydro:571
+			goto .L119
+			.L120:
+			// @loc tls.hydro:683
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L83:
+			.L111:
 		end
 		ret
 	end
 
-// @hydro-local _server_handshake_13 conn *TlsConn tls.hydro 575 1 0 0 8 7
-// @hydro-local _server_handshake_13 fd i32 tls.hydro 575 1 3 0 4 7
-// @hydro-local _server_handshake_13 cfg const*TlsServerConfig tls.hydro 575 1 1 0 8 7
-// @hydro-local _server_handshake_13 first_len usize tls.hydro 575 1 4 0 8 7
-// @hydro-local _server_handshake_13 seed32 [32]u8 tls.hydro 576 0 0 16 32 2
-// @hydro-local _server_handshake_13 alpn_wire [256]u8 tls.hydro 581 0 0 48 256 2
-// @hydro-local _server_handshake_13 alpn_wlen usize tls.hydro 582 1 2 0 8 6
-// @hydro-local _server_handshake_13 s13 tls13.Tls13ServerCfg tls.hydro 591 0 0 304 96 2
-// @hydro-local _server_handshake_13 io tls13.Tls13Io tls.hydro 617 0 0 400 48 2
-// @hydro-local _server_handshake_13 cur_len usize tls.hydro 618 1 4 0 8 6
-// @hydro-local _server_handshake_13 st i64 tls.hydro 627 1 1 0 8 6
-// @hydro-local _server_handshake_13 sw isize tls.hydro 629 1 2 0 8 6
-// @hydro-local _server_handshake_13 rlen i64 tls.hydro 642 1 1 0 8 6
-// @loc tls.hydro:575
+// @hydro-local _server_handshake_13 conn *TlsConn tls.hydro 687 1 0 0 8 7
+// @hydro-local _server_handshake_13 fd i32 tls.hydro 687 1 3 0 4 7
+// @hydro-local _server_handshake_13 cfg const*TlsServerConfig tls.hydro 687 1 1 0 8 7
+// @hydro-local _server_handshake_13 first_len usize tls.hydro 687 1 4 0 8 7
+// @hydro-local _server_handshake_13 seed32 [32]u8 tls.hydro 688 0 0 16 32 2
+// @hydro-local _server_handshake_13 alpn_wire [256]u8 tls.hydro 693 0 0 48 256 2
+// @hydro-local _server_handshake_13 alpn_wlen usize tls.hydro 694 1 2 0 8 6
+// @hydro-local _server_handshake_13 s13 tls13.Tls13ServerCfg tls.hydro 703 0 0 304 96 2
+// @hydro-local _server_handshake_13 io tls13.Tls13Io tls.hydro 729 0 0 400 48 2
+// @hydro-local _server_handshake_13 cur_len usize tls.hydro 730 1 4 0 8 6
+// @hydro-local _server_handshake_13 st i64 tls.hydro 739 1 1 0 8 6
+// @hydro-local _server_handshake_13 sw isize tls.hydro 741 1 2 0 8 6
+// @hydro-local _server_handshake_13 rlen i64 tls.hydro 754 1 1 0 8 6
+// @loc tls.hydro:687
 align 4
 _server_handshake_13:
 	do
@@ -2475,8 +3436,8 @@ _server_handshake_13:
 			r_s3 = sext32(r_s3)
 			r_s1 := a2
 			r_s4 := a3
-			// @loc tls.hydro:576
-			// @loc tls.hydro:577
+			// @loc tls.hydro:688
+			// @loc tls.hydro:689
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2487,18 +3448,18 @@ _server_handshake_13:
 			invoke rng.fill_bytes
 			t0 := r0
 			if t0 <s 0 then
-				// @loc tls.hydro:578
+				// @loc tls.hydro:690
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L97
+				goto .L131
 			end
-			// @loc tls.hydro:581
-			// @loc tls.hydro:582
+			// @loc tls.hydro:693
+			// @loc tls.hydro:694
 			r_s2 = 0
-			// @loc tls.hydro:583
+			// @loc tls.hydro:695
 			t0 = mem64[r_s1 + 48]
 			if t0 >u 0 then
-				// @loc tls.hydro:584
+				// @loc tls.hydro:696
 				t0 = mem64[r_s1 + 40]
 				a0 := t0
 				t0 = mem64[r_s1 + 48]
@@ -2513,9 +3474,9 @@ _server_handshake_13:
 				invoke _alpn_to_wire
 				t0 := r0
 				r_s2 := t0
-				// @loc tls.hydro:585
+				// @loc tls.hydro:697
 				if r_s2 == 0 then
-					// @loc tls.hydro:586
+					// @loc tls.hydro:698
 					addr_stack @t0, frame.l4
 					mem64[stack + frame.e0] = t0
 					t0 = 0
@@ -2524,41 +3485,41 @@ _server_handshake_13:
 					a0 := t0
 					a1 = 32
 					invoke _zero_bytes
-					// @loc tls.hydro:587
+					// @loc tls.hydro:699
 					movi @t0, 18446744073709551615
 					r0 := t0
-					goto .L97
+					goto .L131
 				end
 			end
-			// @loc tls.hydro:591
-			// @loc tls.hydro:592
+			// @loc tls.hydro:703
+			// @loc tls.hydro:704
 			addr_stack @t0, frame.l7
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:593
+			// @loc tls.hydro:705
 			addr_stack @t0, frame.l7
 			t0 += 8
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 8]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:594
+			// @loc tls.hydro:706
 			addr_stack @t0, frame.l7
 			t0 += 16
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 16]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:595
+			// @loc tls.hydro:707
 			addr_stack @t0, frame.l7
 			t0 += 24
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 24]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:596
+			// @loc tls.hydro:708
 			addr_stack @t0, frame.l7
 			t0 += 32
 			mem64[stack + frame.e0] = t0
@@ -2569,35 +3530,35 @@ _server_handshake_13:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:597
+			// @loc tls.hydro:709
 			addr_stack @t0, frame.l7
 			t0 += 40
 			t1 := t0
 			t0 = mem32[r_s1 + 32]
 			mem32[t1] = t0
-			// @loc tls.hydro:598
+			// @loc tls.hydro:710
 			addr_stack @t0, frame.l7
 			t0 += 44
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:599
+			// @loc tls.hydro:711
 			addr_stack @t0, frame.l7
 			t0 += 48
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 64]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:600
+			// @loc tls.hydro:712
 			addr_stack @t0, frame.l7
 			t0 += 56
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[r_s1 + 72]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:601
+			// @loc tls.hydro:713
 			if r_s2 >u 0 then
-				// @loc tls.hydro:602
+				// @loc tls.hydro:714
 				addr_stack @t0, frame.l7
 				t0 += 64
 				mem64[stack + frame.e0] = t0
@@ -2608,39 +3569,39 @@ _server_handshake_13:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:603
+				// @loc tls.hydro:715
 				addr_stack @t0, frame.l7
 				t0 += 72
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
 			else
-				// @loc tls.hydro:605
+				// @loc tls.hydro:717
 				addr_stack @t0, frame.l7
 				t0 += 64
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc tls.hydro:606
+				// @loc tls.hydro:718
 				addr_stack @t0, frame.l7
 				t0 += 72
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc tls.hydro:608
+			// @loc tls.hydro:720
 			addr_stack @t0, frame.l7
 			t0 += 80
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:609
+			// @loc tls.hydro:721
 			addr_stack @t0, frame.l7
 			t0 += 88
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:611
+			// @loc tls.hydro:723
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -2649,9 +3610,9 @@ _server_handshake_13:
 			invoke tls13.server_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L98
+				goto .L132
 			end
-			// @loc tls.hydro:612
+			// @loc tls.hydro:724
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2660,12 +3621,12 @@ _server_handshake_13:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:613
+			// @loc tls.hydro:725
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L97
-			.L98:
-			// @loc tls.hydro:615
+			goto .L131
+			.L132:
+			// @loc tls.hydro:727
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2674,11 +3635,11 @@ _server_handshake_13:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:617
-			// @loc tls.hydro:618
-			// @loc tls.hydro:619
-			.L99:
-			// @loc tls.hydro:620
+			// @loc tls.hydro:729
+			// @loc tls.hydro:730
+			// @loc tls.hydro:731
+			.L133:
+			// @loc tls.hydro:732
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -2690,37 +3651,37 @@ _server_handshake_13:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:621
+			// @loc tls.hydro:733
 			addr_stack @t0, frame.l8
 			t0 += 8
 			t1 := t0
 			t0 = 16640
 			mem64[t1] = t0
-			// @loc tls.hydro:622
+			// @loc tls.hydro:734
 			addr_stack @t0, frame.l8
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:623
+			// @loc tls.hydro:735
 			addr_stack @t0, frame.l8
 			t0 += 24
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:624
+			// @loc tls.hydro:736
 			addr_stack @t0, frame.l8
 			t0 += 32
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:625
+			// @loc tls.hydro:737
 			addr_stack @t0, frame.l8
 			t0 += 40
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:627
+			// @loc tls.hydro:739
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -2738,11 +3699,11 @@ _server_handshake_13:
 			invoke tls13.feed_record
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:628
+			// @loc tls.hydro:740
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 16]
 			if t0 >u 0 then
-				// @loc tls.hydro:629
+				// @loc tls.hydro:741
 				t0 := r_s3
 				a0 := t0
 				t0 := r_s0
@@ -2759,9 +3720,9 @@ _server_handshake_13:
 				invoke net.send_all
 				t0 := r0
 				r_s2 := t0
-				// @loc tls.hydro:630
+				// @loc tls.hydro:742
 				if r_s2 <s 0 then
-					goto .L102
+					goto .L136
 				end
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
@@ -2770,48 +3731,48 @@ _server_handshake_13:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					goto .L101
+					goto .L135
 				end
-				.L102:
-				// @loc tls.hydro:631
+				.L136:
+				// @loc tls.hydro:743
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:632
+				// @loc tls.hydro:744
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L97
-				.L101:
+				goto .L131
+				.L135:
 			end
-			// @loc tls.hydro:635
+			// @loc tls.hydro:747
 			if r_s1 == 1 then
-				// @loc tls.hydro:636
+				// @loc tls.hydro:748
 				r0 = 0
-				goto .L97
+				goto .L131
 			else
-				// @loc tls.hydro:637
+				// @loc tls.hydro:749
 				if r_s1 <s 0 then
-					goto .L104
+					goto .L138
 				end
 				if r_s1 ~= 2 then
-					goto .L103
+					goto .L137
 				end
-				.L104:
-				// @loc tls.hydro:638
+				.L138:
+				// @loc tls.hydro:750
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:639
+				// @loc tls.hydro:751
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L97
-				.L103:
+				goto .L131
+				.L137:
 			end
-			// @loc tls.hydro:642
+			// @loc tls.hydro:754
 			a0 := r_s3
 			t0 := r_s0
 			t1 = 54528
@@ -2824,46 +3785,46 @@ _server_handshake_13:
 			invoke _recv_record
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:643
+			// @loc tls.hydro:755
 			if r_s1 <=s 0 then
-				// @loc tls.hydro:644
+				// @loc tls.hydro:756
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
-				// @loc tls.hydro:645
+				// @loc tls.hydro:757
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L97
+				goto .L131
 			end
-			// @loc tls.hydro:647
+			// @loc tls.hydro:759
 			t0 := r_s1
 			r_s4 := t0
-			goto .L99
-			.L100:
-			// @loc tls.hydro:649
+			goto .L133
+			.L134:
+			// @loc tls.hydro:761
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L97:
+			.L131:
 		end
 		ret
 	end
 
-// @hydro-local _server_handshake_12 conn *TlsConn tls.hydro 653 1 0 0 8 7
-// @hydro-local _server_handshake_12 fd i32 tls.hydro 653 1 3 0 4 7
-// @hydro-local _server_handshake_12 cfg const*TlsServerConfig tls.hydro 653 1 1 0 8 7
-// @hydro-local _server_handshake_12 first_len usize tls.hydro 653 1 4 0 8 7
-// @hydro-local _server_handshake_12 seed32 [32]u8 tls.hydro 654 0 0 16 32 2
-// @hydro-local _server_handshake_12 alpn_raw [256]u8 tls.hydro 659 0 0 48 256 2
-// @hydro-local _server_handshake_12 alpn_rlen usize tls.hydro 660 1 2 0 8 6
-// @hydro-local _server_handshake_12 s12 tls12.Tls12ServerCfg tls.hydro 665 0 0 304 96 2
-// @hydro-local _server_handshake_12 io tls12.Tls12Io tls.hydro 692 0 0 400 24 2
-// @hydro-local _server_handshake_12 cur_len usize tls.hydro 693 1 4 0 8 6
-// @hydro-local _server_handshake_12 st i64 tls.hydro 699 1 1 0 8 6
-// @hydro-local _server_handshake_12 sw isize tls.hydro 701 1 2 0 8 6
-// @hydro-local _server_handshake_12 rlen i64 tls.hydro 714 1 1 0 8 6
-// @loc tls.hydro:653
+// @hydro-local _server_handshake_12 conn *TlsConn tls.hydro 765 1 0 0 8 7
+// @hydro-local _server_handshake_12 fd i32 tls.hydro 765 1 3 0 4 7
+// @hydro-local _server_handshake_12 cfg const*TlsServerConfig tls.hydro 765 1 1 0 8 7
+// @hydro-local _server_handshake_12 first_len usize tls.hydro 765 1 4 0 8 7
+// @hydro-local _server_handshake_12 seed32 [32]u8 tls.hydro 766 0 0 16 32 2
+// @hydro-local _server_handshake_12 alpn_raw [256]u8 tls.hydro 771 0 0 48 256 2
+// @hydro-local _server_handshake_12 alpn_rlen usize tls.hydro 772 1 2 0 8 6
+// @hydro-local _server_handshake_12 s12 tls12.Tls12ServerCfg tls.hydro 777 0 0 304 96 2
+// @hydro-local _server_handshake_12 io tls12.Tls12Io tls.hydro 804 0 0 400 24 2
+// @hydro-local _server_handshake_12 cur_len usize tls.hydro 805 1 4 0 8 6
+// @hydro-local _server_handshake_12 st i64 tls.hydro 811 1 1 0 8 6
+// @hydro-local _server_handshake_12 sw isize tls.hydro 813 1 2 0 8 6
+// @hydro-local _server_handshake_12 rlen i64 tls.hydro 826 1 1 0 8 6
+// @loc tls.hydro:765
 align 4
 _server_handshake_12:
 	do
@@ -2877,8 +3838,8 @@ _server_handshake_12:
 			r_s3 = sext32(r_s3)
 			r_s1 := a2
 			r_s4 := a3
-			// @loc tls.hydro:654
-			// @loc tls.hydro:655
+			// @loc tls.hydro:766
+			// @loc tls.hydro:767
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2889,18 +3850,18 @@ _server_handshake_12:
 			invoke rng.fill_bytes
 			t0 := r0
 			if t0 <s 0 then
-				// @loc tls.hydro:656
+				// @loc tls.hydro:768
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L105
+				goto .L139
 			end
-			// @loc tls.hydro:659
-			// @loc tls.hydro:660
+			// @loc tls.hydro:771
+			// @loc tls.hydro:772
 			r_s2 = 0
-			// @loc tls.hydro:661
+			// @loc tls.hydro:773
 			t0 = mem64[r_s1 + 48]
 			if t0 >u 0 then
-				// @loc tls.hydro:662
+				// @loc tls.hydro:774
 				t0 = mem64[r_s1 + 40]
 				a0 := t0
 				t0 = mem64[r_s1 + 48]
@@ -2916,49 +3877,49 @@ _server_handshake_12:
 				t0 := r0
 				r_s2 := t0
 			end
-			// @loc tls.hydro:665
-			// @loc tls.hydro:666
+			// @loc tls.hydro:777
+			// @loc tls.hydro:778
 			addr_stack @t0, frame.l7
 			t1 := t0
 			t0 = mem64[r_s1]
 			mem64[t1] = t0
-			// @loc tls.hydro:667
+			// @loc tls.hydro:779
 			addr_stack @t0, frame.l7
 			t0 += 8
 			t1 := t0
 			t0 = mem64[r_s1 + 8]
 			mem64[t1] = t0
-			// @loc tls.hydro:668
+			// @loc tls.hydro:780
 			addr_stack @t0, frame.l7
 			t0 += 16
 			t1 := t0
 			t0 = mem64[r_s1 + 64]
 			mem64[t1] = t0
-			// @loc tls.hydro:669
+			// @loc tls.hydro:781
 			addr_stack @t0, frame.l7
 			t0 += 24
 			t1 := t0
 			t0 = mem64[r_s1 + 72]
 			mem64[t1] = t0
-			// @loc tls.hydro:670
+			// @loc tls.hydro:782
 			addr_stack @t0, frame.l7
 			t0 += 32
 			t1 := t0
 			t0 = mem64[r_s1 + 16]
 			mem64[t1] = t0
-			// @loc tls.hydro:671
+			// @loc tls.hydro:783
 			addr_stack @t0, frame.l7
 			t0 += 40
 			t1 := t0
 			t0 = 32
 			mem64[t1] = t0
-			// @loc tls.hydro:672
+			// @loc tls.hydro:784
 			addr_stack @t0, frame.l7
 			t0 += 48
 			t1 := t0
 			t0 = mem64[r_s1 + 24]
 			mem64[t1] = t0
-			// @loc tls.hydro:673
+			// @loc tls.hydro:785
 			addr_stack @t0, frame.l7
 			t0 += 56
 			mem64[stack + frame.e0] = t0
@@ -2969,9 +3930,9 @@ _server_handshake_12:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:674
+			// @loc tls.hydro:786
 			if r_s2 >u 0 then
-				// @loc tls.hydro:675
+				// @loc tls.hydro:787
 				addr_stack @t0, frame.l7
 				t0 += 64
 				mem64[stack + frame.e0] = t0
@@ -2982,52 +3943,52 @@ _server_handshake_12:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:676
+				// @loc tls.hydro:788
 				addr_stack @t0, frame.l7
 				t0 += 72
 				t1 := t0
 				t0 := r_s2
 				mem64[t1] = t0
 			else
-				// @loc tls.hydro:678
+				// @loc tls.hydro:790
 				addr_stack @t0, frame.l7
 				t0 += 64
 				mem64[stack + frame.e0] = t0
 				t0 = 0
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:679
+				// @loc tls.hydro:791
 				addr_stack @t0, frame.l7
 				t0 += 72
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
 			end
-			// @loc tls.hydro:681
+			// @loc tls.hydro:793
 			addr_stack @t0, frame.l7
 			t0 += 80
 			t1 := t0
 			t0 = mem32[r_s1 + 32]
 			mem32[t1] = t0
-			// @loc tls.hydro:682
+			// @loc tls.hydro:794
 			addr_stack @t0, frame.l7
 			t0 += 84
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:683
+			// @loc tls.hydro:795
 			addr_stack @t0, frame.l7
 			t0 += 88
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:684
+			// @loc tls.hydro:796
 			addr_stack @t0, frame.l7
 			t0 += 92
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tls.hydro:686
+			// @loc tls.hydro:798
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -3036,9 +3997,9 @@ _server_handshake_12:
 			invoke tls12.server_init
 			t0 := r0
 			if t0 ~= 0 then
-				goto .L106
+				goto .L140
 			end
-			// @loc tls.hydro:687
+			// @loc tls.hydro:799
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3047,12 +4008,12 @@ _server_handshake_12:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:688
+			// @loc tls.hydro:800
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L105
-			.L106:
-			// @loc tls.hydro:690
+			goto .L139
+			.L140:
+			// @loc tls.hydro:802
 			addr_stack @t0, frame.l4
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -3061,11 +4022,11 @@ _server_handshake_12:
 			a0 := t0
 			a1 = 32
 			invoke _zero_bytes
-			// @loc tls.hydro:692
-			// @loc tls.hydro:693
-			// @loc tls.hydro:694
-			.L107:
-			// @loc tls.hydro:695
+			// @loc tls.hydro:804
+			// @loc tls.hydro:805
+			// @loc tls.hydro:806
+			.L141:
+			// @loc tls.hydro:807
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -3077,19 +4038,19 @@ _server_handshake_12:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tls.hydro:696
+			// @loc tls.hydro:808
 			addr_stack @t0, frame.l8
 			t0 += 8
 			t1 := t0
 			t0 = 16640
 			mem64[t1] = t0
-			// @loc tls.hydro:697
+			// @loc tls.hydro:809
 			addr_stack @t0, frame.l8
 			t0 += 16
 			t1 := t0
 			t0 = 0
 			mem64[t1] = t0
-			// @loc tls.hydro:699
+			// @loc tls.hydro:811
 			t0 := r_s0
 			t0 += 8
 			a0 := t0
@@ -3107,11 +4068,11 @@ _server_handshake_12:
 			invoke tls12.feed_record
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:700
+			// @loc tls.hydro:812
 			addr_stack @t0, frame.l8
 			t0 = mem64[t0 + 16]
 			if t0 >u 0 then
-				// @loc tls.hydro:701
+				// @loc tls.hydro:813
 				t0 := r_s3
 				a0 := t0
 				t0 := r_s0
@@ -3128,9 +4089,9 @@ _server_handshake_12:
 				invoke net.send_all
 				t0 := r0
 				r_s2 := t0
-				// @loc tls.hydro:702
+				// @loc tls.hydro:814
 				if r_s2 <s 0 then
-					goto .L110
+					goto .L144
 				end
 				t0 := r_s2
 				mem64[stack + frame.e0] = t0
@@ -3139,46 +4100,46 @@ _server_handshake_12:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 == t1 then
-					goto .L109
+					goto .L143
 				end
-				.L110:
-				// @loc tls.hydro:703
+				.L144:
+				// @loc tls.hydro:815
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:704
+				// @loc tls.hydro:816
 				movi @t0, 18446744073709551612
 				r0 := t0
-				goto .L105
-				.L109:
+				goto .L139
+				.L143:
 			end
-			// @loc tls.hydro:707
+			// @loc tls.hydro:819
 			if r_s1 == 1 then
-				// @loc tls.hydro:708
+				// @loc tls.hydro:820
 				r0 = 0
-				goto .L105
+				goto .L139
 			else
-				// @loc tls.hydro:709
+				// @loc tls.hydro:821
 				if r_s1 <s 0 then
-					goto .L112
+					goto .L146
 				end
 				if r_s1 ~= 2 then
-					goto .L111
+					goto .L145
 				end
-				.L112:
-				// @loc tls.hydro:710
+				.L146:
+				// @loc tls.hydro:822
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:711
+				// @loc tls.hydro:823
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L105
-				.L111:
+				goto .L139
+				.L145:
 			end
-			// @loc tls.hydro:714
+			// @loc tls.hydro:826
 			a0 := r_s3
 			t0 := r_s0
 			t1 = 54528
@@ -3191,33 +4152,33 @@ _server_handshake_12:
 			invoke _recv_record
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:715
+			// @loc tls.hydro:827
 			if r_s1 <=s 0 then
-				// @loc tls.hydro:716
+				// @loc tls.hydro:828
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				invoke tls12.zeroize
-				// @loc tls.hydro:717
+				// @loc tls.hydro:829
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L105
+				goto .L139
 			end
-			// @loc tls.hydro:719
+			// @loc tls.hydro:831
 			t0 := r_s1
 			r_s4 := t0
-			goto .L107
-			.L108:
-			// @loc tls.hydro:721
+			goto .L141
+			.L142:
+			// @loc tls.hydro:833
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L105:
+			.L139:
 		end
 		ret
 	end
 
-// @hydro-local config_default cfg *TlsConfig tls.hydro 726 1 0 0 8 7
-// @loc tls.hydro:726
+// @hydro-local config_default cfg *TlsConfig tls.hydro 838 1 0 0 8 7
+// @loc tls.hydro:838
 align 4
 config_default:
 	do
@@ -3227,34 +4188,34 @@ config_default:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc tls.hydro:727
+			// @loc tls.hydro:839
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc tls.hydro:728
-				goto .L113
+				// @loc tls.hydro:840
+				goto .L147
 			end
-			// @loc tls.hydro:730
+			// @loc tls.hydro:842
 			t0 := r_s0
 			a0 := t0
 			a1 = 80
 			invoke _zero_bytes
-			// @loc tls.hydro:731
+			// @loc tls.hydro:843
 			t0 = 772
 			mem16[r_s0 + 64] = t0
-			// @loc tls.hydro:732
+			// @loc tls.hydro:844
 			t0 = 772
 			mem16[r_s0 + 66] = t0
-			// @loc tls.hydro:733
+			// @loc tls.hydro:845
 			t0 = 0
 			mem32[r_s0 + 68] = t0
-			.L113:
+			.L147:
 		end
 		ret
 	end
 
-// @hydro-local config_set_ca_bundle cfg *TlsConfig tls.hydro 736 2 0 0 8 7
-// @hydro-local config_set_ca_bundle bundle const*ca.CaBundle tls.hydro 736 2 1 0 8 7
-// @loc tls.hydro:736
+// @hydro-local config_set_ca_bundle cfg *TlsConfig tls.hydro 848 2 0 0 8 7
+// @hydro-local config_set_ca_bundle bundle const*ca.CaBundle tls.hydro 848 2 1 0 8 7
+// @loc tls.hydro:848
 align 4
 config_set_ca_bundle:
 	do
@@ -3262,71 +4223,174 @@ config_set_ca_bundle:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
-		// @loc tls.hydro:737
+		// @loc tls.hydro:849
 		t0 := r_s5
 		if t0 == 0 then
-			goto .L116
+			goto .L150
 		end
 		t0 := r_s6
 		if t0 ~= 0 then
-			goto .L115
+			goto .L149
 		end
-		.L116:
-		// @loc tls.hydro:738
-		goto .L114
-		.L115:
-		// @loc tls.hydro:740
+		.L150:
+		// @loc tls.hydro:850
+		goto .L148
+		.L149:
+		// @loc tls.hydro:852
 		t0 = mem64[r_s6 + 24]
 		mem64[r_s5 + 32] = t0
-		// @loc tls.hydro:741
+		// @loc tls.hydro:853
 		t0 = mem64[r_s6 + 32]
 		mem64[r_s5 + 40] = t0
-		// @loc tls.hydro:742
+		// @loc tls.hydro:854
 		t0 = mem64[r_s6 + 48]
 		mem64[r_s5 + 48] = t0
-		.L114:
+		.L148:
 		ret
 	end
 
-// @hydro-local client_handshake_fd conn *TlsConn tls.hydro 745 1 0 0 8 7
-// @hydro-local client_handshake_fd fd i32 tls.hydro 745 1 2 0 4 7
-// @hydro-local client_handshake_fd cfg const*TlsConfig tls.hydro 745 1 1 0 8 7
-// @hydro-local client_handshake_fd min_v u16 tls.hydro 749 1 3 0 2 6
-// @hydro-local client_handshake_fd max_v u16 tls.hydro 749 1 4 0 2 6
-// @hydro-local client_handshake_fd rc i64 tls.hydro 762 1 3 0 8 6
-// @hydro-local client_handshake_fd rc12 i64 tls.hydro 770 1 1 0 8 6
-// @loc tls.hydro:745
+// @hydro-local client_handshake_fd conn *TlsConn tls.hydro 857 1 0 0 8 7
+// @hydro-local client_handshake_fd fd i32 tls.hydro 857 1 1 0 4 7
+// @hydro-local client_handshake_fd cfg const*TlsConfig tls.hydro 857 1 2 0 8 7
+// @loc tls.hydro:857
 align 4
 client_handshake_fd:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs 48, align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s1 = sext32(r_s1)
+			r_s2 := a2
+			// @loc tls.hydro:858
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
+			a3 = 0
+			t0 = 0
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _client_handshake
+			.L151:
+		end
+		ret
+	end
+
+// @hydro-local client_handshake_fd_timed conn *TlsConn tls.hydro 861 1 2 0 8 7
+// @hydro-local client_handshake_fd_timed fd i32 tls.hydro 861 1 3 0 4 7
+// @hydro-local client_handshake_fd_timed cfg const*TlsConfig tls.hydro 861 1 4 0 8 7
+// @hydro-local client_handshake_fd_timed idle_ms u32 tls.hydro 861 1 0 0 4 7
+// @hydro-local client_handshake_fd_timed total_deadline_ms u64 tls.hydro 861 1 1 0 8 7
+// @loc tls.hydro:861
+align 4
+client_handshake_fd_timed:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
+			r_s1 := t0
+			r_s2 := a0
+			r_s3 := a1
+			r_s3 = sext32(r_s3)
+			r_s4 := a2
+			r_s0:32 := a3:32
+			// @loc tls.hydro:862
+			if r_s0 == 0 then
+				goto .L154
+			end
+			if r_s1 ~= 0 then
+				goto .L153
+			end
+			.L154:
+			movi @t0, 18446744073709551615
+			r0 := t0
+			goto .L152
+			.L153:
+			// @loc tls.hydro:863
+			a0 := r_s2
+			a1 := r_s3
+			a2 := r_s4
+			a3 := r_s0
+			t0 := r_s1
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _client_handshake
+			.L152:
+		end
+		ret
+	end
+
+// @hydro-local _client_handshake conn *TlsConn tls.hydro 866 1 0 0 8 7
+// @hydro-local _client_handshake fd i32 tls.hydro 866 1 2 0 4 7
+// @hydro-local _client_handshake cfg const*TlsConfig tls.hydro 866 1 1 0 8 7
+// @hydro-local _client_handshake idle_ms u32 tls.hydro 866 1 3 0 4 7
+// @hydro-local _client_handshake total_deadline_ms u64 tls.hydro 866 1 4 0 8 7
+// @hydro-local _client_handshake min_v u16 tls.hydro 868 0 0 8 2 2
+// @hydro-local _client_handshake max_v u16 tls.hydro 868 0 0 16 2 2
+// @hydro-local _client_handshake rc i64 tls.hydro 877 0 0 24 8 2
+// @hydro-local _client_handshake rc12 i64 tls.hydro 882 1 1 0 8 6
+// @loc tls.hydro:866
+align 4
+_client_handshake:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		if_abi win64_x64
+			mov @t0, [rsp + 40]
+		elseif_arch x86_64
+			mov @t0, r8
+		elseif_arch aarch64
+			mov @t0, x4
+		end
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l5: u64, l6: u64, l7: u64), outargs 48, align 16
+			r_s4 := t0
 			r_s0 := a0
 			r_s2 := a1
 			r_s2 = sext32(r_s2)
 			r_s1 := a2
-			// @loc tls.hydro:746
+			r_s3:32 := a3:32
+			// @loc tls.hydro:867
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L119
+				goto .L157
 			end
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L119
+				goto .L157
 			end
 			if r_s2 >=s 0 then
-				goto .L118
+				goto .L156
 			end
-			.L119:
-			// @loc tls.hydro:747
+			.L157:
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L117
-			.L118:
-			// @loc tls.hydro:749
+			goto .L155
+			.L156:
+			// @loc tls.hydro:868
 			t0 = mem16[r_s1 + 64]
 			a0 := t0
 			t0 = mem16[r_s1 + 66]
@@ -3334,101 +4398,157 @@ client_handshake_fd:
 			invoke _resolve_versions
 			t0 := r0
 			t0 = zext16(t0)
-			r_s3 := t0
+			mem64[stack + frame.l5] = t0
 			t0 := r1
 			t0 = zext16(t0)
-			r_s4 := t0
-			// @loc tls.hydro:750
-			if r_s3 == 0 then
-				// @loc tls.hydro:751
+			mem64[stack + frame.l6] = t0
+			// @loc tls.hydro:869
+			t0 = mem64[stack + frame.l5]
+			if t0 == 0 then
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L117
+				goto .L155
 			end
-			// @loc tls.hydro:753
+			// @loc tls.hydro:870
 			t0 = mem32[r_s1 + 68]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				goto .L120
+				goto .L158
 			end
 			t0 = mem64[r_s1 + 48]
 			if t0 ~= 0 then
-				goto .L120
+				goto .L158
 			end
-			// @loc tls.hydro:754
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L117
-			.L120:
-			// @loc tls.hydro:757
+			goto .L155
+			.L158:
+			// @loc tls.hydro:871
 			t0 = 0
 			mem16[r_s0] = t0
-			// @loc tls.hydro:758
+			// @loc tls.hydro:872
 			t0 = 0
 			mem8[r_s0 + 2] = t0
-			// @loc tls.hydro:759
+			// @loc tls.hydro:873
 			t0 := r_s2
 			mem32[r_s0 + 4] = t0
-			// @loc tls.hydro:761
-			if r_s4 >=u 772 then
-				// @loc tls.hydro:762
+			// @loc tls.hydro:874
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			mem64[stack + frame.e0] = t0
+			t0 := r_s3
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc tls.hydro:875
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t1 := t0
+			t0 := r_s4
+			mem64[t1] = t0
+			// @loc tls.hydro:876
+			t0 = mem64[stack + frame.l6]
+			if t0 >=u 772 then
+				// @loc tls.hydro:877
 				a0 := r_s0
 				a1 := r_s2
 				a2 := r_s1
+				t0 := r_s3
+				a3 := t0
+				t0 := r_s4
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
 				invoke _client_handshake_13
 				t0 := r0
-				r_s3 := t0
-				// @loc tls.hydro:763
-				if r_s3 == 0 then
-					// @loc tls.hydro:764
+				mem64[stack + frame.l7] = t0
+				// @loc tls.hydro:878
+				if t0 == 0 then
 					t0 = 772
 					mem16[r_s0] = t0
-					// @loc tls.hydro:765
-					r0 = 0
-					goto .L117
+				else
+					// @loc tls.hydro:879
+					t0 := r_s0
+					movi @t1, 87808
+					t0 += t1
+					t1 := t0
+					t0 = 0
+					mem64[t1] = t0
+					t0 := r_s0
+					movi @t1, 87816
+					t0 += t1
+					t1 := t0
+					t0 = 0
+					mem64[t1] = t0
 				end
-				// @loc tls.hydro:767
-				r0 := r_s3
-				goto .L117
+				// @loc tls.hydro:880
+				t0 = mem64[stack + frame.l7]
+				r0 := t0
+				goto .L155
 			end
-			// @loc tls.hydro:770
+			// @loc tls.hydro:882
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s1
+			t0 := r_s3
+			a3 := t0
+			t0 := r_s4
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
 			invoke _client_handshake_12
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:771
+			// @loc tls.hydro:883
 			if r_s1 == 0 then
-				// @loc tls.hydro:772
 				t0 = 771
 				mem16[r_s0] = t0
-				// @loc tls.hydro:773
-				r0 = 0
-				goto .L117
+			else
+				// @loc tls.hydro:884
+				t0 := r_s0
+				movi @t1, 87808
+				t0 += t1
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
+				t0 := r_s0
+				movi @t1, 87816
+				t0 += t1
+				t1 := t0
+				t0 = 0
+				mem64[t1] = t0
 			end
-			// @loc tls.hydro:775
+			// @loc tls.hydro:885
 			r0 := r_s1
-			.L117:
+			.L155:
 		end
 		ret
 	end
 
-// @hydro-local connect_tcp conn *TlsConn tls.hydro 778 1 0 0 8 7
-// @hydro-local connect_tcp host_cstr const*u8 tls.hydro 778 1 2 0 8 7
-// @hydro-local connect_tcp port u16 tls.hydro 778 1 3 0 2 7
-// @hydro-local connect_tcp cfg const*TlsConfig tls.hydro 778 1 1 0 8 7
-// @hydro-local connect_tcp min_v u16 tls.hydro 782 0 0 8 2 2
-// @hydro-local connect_tcp max_v u16 tls.hydro 782 1 4 0 2 6
-// @hydro-local connect_tcp eff TlsConfig tls.hydro 791 0 0 16 80 2
-// @hydro-local connect_tcp ip i64 tls.hydro 798 1 2 0 8 6
-// @hydro-local connect_tcp fd i64 tls.hydro 802 1 1 0 8 6
-// @hydro-local connect_tcp rc i64 tls.hydro 812 1 4 0 8 6
-// @hydro-local connect_tcp fd2 i64 tls.hydro 823 1 2 0 8 6
-// @hydro-local connect_tcp rc2 i64 tls.hydro 827 1 3 0 8 6
-// @hydro-local connect_tcp rc12 i64 tls.hydro 840 1 2 0 8 6
-// @loc tls.hydro:778
+// @hydro-local connect_tcp conn *TlsConn tls.hydro 888 1 0 0 8 7
+// @hydro-local connect_tcp host_cstr const*u8 tls.hydro 888 1 2 0 8 7
+// @hydro-local connect_tcp port u16 tls.hydro 888 1 3 0 2 7
+// @hydro-local connect_tcp cfg const*TlsConfig tls.hydro 888 1 1 0 8 7
+// @hydro-local connect_tcp min_v u16 tls.hydro 892 0 0 8 2 2
+// @hydro-local connect_tcp max_v u16 tls.hydro 892 1 4 0 2 6
+// @hydro-local connect_tcp eff TlsConfig tls.hydro 901 0 0 16 80 2
+// @hydro-local connect_tcp ip i64 tls.hydro 908 1 2 0 8 6
+// @hydro-local connect_tcp fd i64 tls.hydro 912 1 1 0 8 6
+// @hydro-local connect_tcp rc i64 tls.hydro 924 1 4 0 8 6
+// @hydro-local connect_tcp fd2 i64 tls.hydro 935 1 2 0 8 6
+// @hydro-local connect_tcp rc2 i64 tls.hydro 939 1 3 0 8 6
+// @hydro-local connect_tcp rc12 i64 tls.hydro 952 1 2 0 8 6
+// @loc tls.hydro:888
 align 4
 connect_tcp:
 	do
@@ -3436,35 +4556,35 @@ connect_tcp:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u8[80]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l4: u64, l6: u8[80]), outargs 48, align 16
 			r_s0 := a0
 			r_s2 := a1
 			r_s3 := a2
 			r_s3 = zext16(r_s3)
 			r_s1 := a3
-			// @loc tls.hydro:779
+			// @loc tls.hydro:889
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L123
+				goto .L161
 			end
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L123
+				goto .L161
 			end
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L123
+				goto .L161
 			end
 			if r_s3 ~= 0 then
-				goto .L122
+				goto .L160
 			end
-			.L123:
-			// @loc tls.hydro:780
+			.L161:
+			// @loc tls.hydro:890
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L121
-			.L122:
-			// @loc tls.hydro:782
+			goto .L159
+			.L160:
+			// @loc tls.hydro:892
 			t0 = mem16[r_s1 + 64]
 			a0 := t0
 			t0 = mem16[r_s1 + 66]
@@ -3476,56 +4596,56 @@ connect_tcp:
 			t0 := r1
 			t0 = zext16(t0)
 			r_s4 := t0
-			// @loc tls.hydro:783
+			// @loc tls.hydro:893
 			t0 = mem64[stack + frame.l4]
 			if t0 == 0 then
-				// @loc tls.hydro:784
+				// @loc tls.hydro:894
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L121
+				goto .L159
 			end
-			// @loc tls.hydro:786
+			// @loc tls.hydro:896
 			t0 = mem32[r_s1 + 68]
 			t1 = 2
 			t0:32 &= t1:32
 			if t0 ~= 0 then
-				goto .L124
+				goto .L162
 			end
 			t0 = mem64[r_s1 + 48]
 			if t0 ~= 0 then
-				goto .L124
+				goto .L162
 			end
-			// @loc tls.hydro:787
+			// @loc tls.hydro:897
 			movi @t0, 18446744073709551611
 			r0 := t0
-			goto .L121
-			.L124:
-			// @loc tls.hydro:791
-			// @loc tls.hydro:792
+			goto .L159
+			.L162:
+			// @loc tls.hydro:901
+			// @loc tls.hydro:902
 			addr_stack @t0, frame.l6
 			a0 := t0
 			t0 := r_s1
 			a1 := t0
 			a2 = 80
 			invoke _copy_bytes
-			// @loc tls.hydro:793
+			// @loc tls.hydro:903
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0]
 			if t0 == 0 then
-				goto .L126
+				goto .L164
 			end
 			addr_stack @t0, frame.l6
 			t0 = mem64[t0 + 8]
 			if t0 ~= 0 then
-				goto .L125
+				goto .L163
 			end
-			.L126:
-			// @loc tls.hydro:794
+			.L164:
+			// @loc tls.hydro:904
 			addr_stack @t0, frame.l6
 			t1 := t0
 			t0 := r_s2
 			mem64[t1] = t0
-			// @loc tls.hydro:795
+			// @loc tls.hydro:905
 			addr_stack @t0, frame.l6
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -3534,188 +4654,229 @@ connect_tcp:
 			t0 := r0
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			.L125:
-			// @loc tls.hydro:798
+			.L163:
+			// @loc tls.hydro:908
 			a0 := r_s2
 			invoke net.resolve_ipv4
 			t0 := r0
 			r_s2 := t0
-			// @loc tls.hydro:799
+			// @loc tls.hydro:909
 			if r_s2 <s 0 then
-				// @loc tls.hydro:800
+				// @loc tls.hydro:910
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L121
+				goto .L159
 			end
-			// @loc tls.hydro:802
+			// @loc tls.hydro:912
 			t0:32 := r_s2:32
 			a0 := t0
 			a1 := r_s3
 			invoke net.tcp_connect
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:803
+			// @loc tls.hydro:913
 			if r_s1 <s 0 then
-				// @loc tls.hydro:804
+				// @loc tls.hydro:914
 				movi @t0, 18446744073709551614
 				r0 := t0
-				goto .L121
+				goto .L159
 			end
-			// @loc tls.hydro:807
+			// @loc tls.hydro:917
 			t0 = 0
 			mem16[r_s0] = t0
-			// @loc tls.hydro:808
+			// @loc tls.hydro:918
 			t0 = 0
 			mem8[r_s0 + 2] = t0
-			// @loc tls.hydro:809
+			// @loc tls.hydro:919
 			movi @t0, 18446744073709551615
 			mem32[r_s0 + 4] = t0
-			// @loc tls.hydro:811
+			// @loc tls.hydro:920
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc tls.hydro:921
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc tls.hydro:923
 			if r_s4 >=u 772 then
-				// @loc tls.hydro:812
+				// @loc tls.hydro:924
 				a0 := r_s0
 				t0 := r_s1
 				t0 = sext32(t0)
 				a1 := t0
 				addr_stack @t0, frame.l6
 				a2 := t0
+				a3 = 0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
 				invoke _client_handshake_13
 				t0 := r0
 				r_s4 := t0
-				// @loc tls.hydro:813
+				// @loc tls.hydro:925
 				if r_s4 == 0 then
-					// @loc tls.hydro:814
+					// @loc tls.hydro:926
 					t0 = 772
 					mem16[r_s0] = t0
-					// @loc tls.hydro:815
+					// @loc tls.hydro:927
 					t0 = 1
 					mem8[r_s0 + 2] = t0
-					// @loc tls.hydro:816
+					// @loc tls.hydro:928
 					t0 := r_s1
 					mem32[r_s0 + 4] = t0
-					// @loc tls.hydro:817
+					// @loc tls.hydro:929
 					r0 = 0
-					goto .L121
+					goto .L159
 				end
-				// @loc tls.hydro:819
+				// @loc tls.hydro:931
 				t0 := r_s1
 				t0 = sext32(t0)
 				a0 := t0
 				invoke net.close
 				t0 := r0
 				t0 = sext32(t0)
-				// @loc tls.hydro:822
+				// @loc tls.hydro:934
 				t0 = mem64[stack + frame.l4]
 				if t0 >u 771 then
-					goto .L127
+					goto .L165
 				end
 				movi @t0, 18446744073709551610
 				if r_s4 == t0 then
-					goto .L127
+					goto .L165
 				end
-				// @loc tls.hydro:823
+				// @loc tls.hydro:935
 				t0:32 := r_s2:32
 				a0 := t0
 				a1 := r_s3
 				invoke net.tcp_connect
 				t0 := r0
 				r_s2 := t0
-				// @loc tls.hydro:824
+				// @loc tls.hydro:936
 				if r_s2 <s 0 then
-					// @loc tls.hydro:825
+					// @loc tls.hydro:937
 					movi @t0, 18446744073709551614
 					r0 := t0
-					goto .L121
+					goto .L159
 				end
-				// @loc tls.hydro:827
+				// @loc tls.hydro:939
 				a0 := r_s0
 				t0 := r_s2
 				t0 = sext32(t0)
 				a1 := t0
 				addr_stack @t0, frame.l6
 				a2 := t0
+				a3 = 0
+				t0 = 0
+				if_abi win64_x64
+					mov [rsp + 32], @t0
+				elseif_arch x86_64
+					mov r8, @t0
+				elseif_arch aarch64
+					mov x4, @t0
+				end
 				invoke _client_handshake_12
 				t0 := r0
 				r_s3 := t0
-				// @loc tls.hydro:828
+				// @loc tls.hydro:940
 				if r_s3 == 0 then
-					// @loc tls.hydro:829
+					// @loc tls.hydro:941
 					t0 = 771
 					mem16[r_s0] = t0
-					// @loc tls.hydro:830
+					// @loc tls.hydro:942
 					t0 = 1
 					mem8[r_s0 + 2] = t0
-					// @loc tls.hydro:831
+					// @loc tls.hydro:943
 					t0 := r_s2
 					mem32[r_s0 + 4] = t0
-					// @loc tls.hydro:832
+					// @loc tls.hydro:944
 					r0 = 0
-					goto .L121
+					goto .L159
 				end
-				// @loc tls.hydro:834
+				// @loc tls.hydro:946
 				t0 := r_s2
 				t0 = sext32(t0)
 				a0 := t0
 				invoke net.close
 				t0 := r0
 				t0 = sext32(t0)
-				// @loc tls.hydro:835
+				// @loc tls.hydro:947
 				r0 := r_s3
-				goto .L121
-				.L127:
-				// @loc tls.hydro:837
+				goto .L159
+				.L165:
+				// @loc tls.hydro:949
 				r0 := r_s4
-				goto .L121
+				goto .L159
 			end
-			// @loc tls.hydro:840
+			// @loc tls.hydro:952
 			a0 := r_s0
 			t0 := r_s1
 			t0 = sext32(t0)
 			a1 := t0
 			addr_stack @t0, frame.l6
 			a2 := t0
+			a3 = 0
+			t0 = 0
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
 			invoke _client_handshake_12
 			t0 := r0
 			r_s2 := t0
-			// @loc tls.hydro:841
+			// @loc tls.hydro:953
 			if r_s2 == 0 then
-				// @loc tls.hydro:842
+				// @loc tls.hydro:954
 				t0 = 771
 				mem16[r_s0] = t0
-				// @loc tls.hydro:843
+				// @loc tls.hydro:955
 				t0 = 1
 				mem8[r_s0 + 2] = t0
-				// @loc tls.hydro:844
+				// @loc tls.hydro:956
 				t0 := r_s1
 				mem32[r_s0 + 4] = t0
-				// @loc tls.hydro:845
+				// @loc tls.hydro:957
 				r0 = 0
-				goto .L121
+				goto .L159
 			end
-			// @loc tls.hydro:847
+			// @loc tls.hydro:959
 			t0 := r_s1
 			t0 = sext32(t0)
 			a0 := t0
 			invoke net.close
 			t0 := r0
 			t0 = sext32(t0)
-			// @loc tls.hydro:848
+			// @loc tls.hydro:960
 			r0 := r_s2
-			.L121:
+			.L159:
 		end
 		ret
 	end
 
-// @hydro-local server_accept_fd conn *TlsConn tls.hydro 851 1 0 0 8 7
-// @hydro-local server_accept_fd fd i32 tls.hydro 851 1 1 0 4 7
-// @hydro-local server_accept_fd cfg const*TlsServerConfig tls.hydro 851 1 2 0 8 7
-// @hydro-local server_accept_fd min_v u16 tls.hydro 855 1 4 0 2 6
-// @hydro-local server_accept_fd max_v u16 tls.hydro 855 0 0 8 2 2
-// @hydro-local server_accept_fd rlen i64 tls.hydro 865 1 3 0 8 6
-// @hydro-local server_accept_fd offers_13 bool tls.hydro 869 0 0 16 1 2
-// @hydro-local server_accept_fd rc i64 tls.hydro 872 0 0 24 8 2
-// @hydro-local server_accept_fd rc12 i64 tls.hydro 880 1 1 0 8 6
-// @loc tls.hydro:851
+// @hydro-local server_accept_fd conn *TlsConn tls.hydro 963 1 0 0 8 7
+// @hydro-local server_accept_fd fd i32 tls.hydro 963 1 1 0 4 7
+// @hydro-local server_accept_fd cfg const*TlsServerConfig tls.hydro 963 1 2 0 8 7
+// @hydro-local server_accept_fd min_v u16 tls.hydro 967 1 4 0 2 6
+// @hydro-local server_accept_fd max_v u16 tls.hydro 967 0 0 8 2 2
+// @hydro-local server_accept_fd rlen i64 tls.hydro 979 1 3 0 8 6
+// @hydro-local server_accept_fd offers_13 bool tls.hydro 983 0 0 16 1 2
+// @hydro-local server_accept_fd rc i64 tls.hydro 986 0 0 24 8 2
+// @hydro-local server_accept_fd rc12 i64 tls.hydro 994 1 1 0 8 6
+// @loc tls.hydro:963
 align 4
 server_accept_fd:
 	do
@@ -3728,25 +4889,25 @@ server_accept_fd:
 			r_s1 := a1
 			r_s1 = sext32(r_s1)
 			r_s2 := a2
-			// @loc tls.hydro:852
+			// @loc tls.hydro:964
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L130
+				goto .L168
 			end
 			t0 := r_s2
 			if t0 == 0 then
-				goto .L130
+				goto .L168
 			end
 			if r_s1 >=s 0 then
-				goto .L129
+				goto .L167
 			end
-			.L130:
-			// @loc tls.hydro:853
+			.L168:
+			// @loc tls.hydro:965
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L128
-			.L129:
-			// @loc tls.hydro:855
+			goto .L166
+			.L167:
+			// @loc tls.hydro:967
 			t0 = mem16[r_s2 + 56]
 			a0 := t0
 			t0 = mem16[r_s2 + 58]
@@ -3758,23 +4919,37 @@ server_accept_fd:
 			t0 := r1
 			t0 = zext16(t0)
 			mem64[stack + frame.l4] = t0
-			// @loc tls.hydro:856
+			// @loc tls.hydro:968
 			if r_s4 == 0 then
-				// @loc tls.hydro:857
+				// @loc tls.hydro:969
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L128
+				goto .L166
 			end
-			// @loc tls.hydro:860
+			// @loc tls.hydro:972
 			t0 = 0
 			mem16[r_s0] = t0
-			// @loc tls.hydro:861
+			// @loc tls.hydro:973
 			t0 = 0
 			mem8[r_s0 + 2] = t0
-			// @loc tls.hydro:862
+			// @loc tls.hydro:974
 			t0 := r_s1
 			mem32[r_s0 + 4] = t0
-			// @loc tls.hydro:865
+			// @loc tls.hydro:975
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc tls.hydro:976
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc tls.hydro:979
 			a0 := r_s1
 			t0 := r_s0
 			t1 = 54528
@@ -3787,14 +4962,14 @@ server_accept_fd:
 			invoke _recv_record
 			t0 := r0
 			r_s3 := t0
-			// @loc tls.hydro:866
+			// @loc tls.hydro:980
 			if r_s3 <=s 0 then
-				// @loc tls.hydro:867
+				// @loc tls.hydro:981
 				movi @t0, 18446744073709551613
 				r0 := t0
-				goto .L128
+				goto .L166
 			end
-			// @loc tls.hydro:869
+			// @loc tls.hydro:983
 			t0 := r_s0
 			t1 = 54528
 			t0 += t1
@@ -3808,15 +4983,15 @@ server_accept_fd:
 			invoke _ch_offers_tls13
 			t0 := r0
 			mem64[stack + frame.l6] = t0
-			// @loc tls.hydro:871
+			// @loc tls.hydro:985
 			if t0 == 0 then
-				goto .L131
+				goto .L169
 			end
 			t0 = mem64[stack + frame.l4]
 			if t0 <u 772 then
-				goto .L131
+				goto .L169
 			end
-			// @loc tls.hydro:872
+			// @loc tls.hydro:986
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
@@ -3825,23 +5000,23 @@ server_accept_fd:
 			invoke _server_handshake_13
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc tls.hydro:873
+			// @loc tls.hydro:987
 			if t0 == 0 then
-				// @loc tls.hydro:874
+				// @loc tls.hydro:988
 				t0 = 772
 				mem16[r_s0] = t0
-				// @loc tls.hydro:875
+				// @loc tls.hydro:989
 				r0 = 0
-				goto .L128
+				goto .L166
 			end
-			// @loc tls.hydro:877
+			// @loc tls.hydro:991
 			t0 = mem64[stack + frame.l7]
 			r0 := t0
-			goto .L128
-			.L131:
-			// @loc tls.hydro:879
+			goto .L166
+			.L169:
+			// @loc tls.hydro:993
 			if r_s4 <=u 771 then
-				// @loc tls.hydro:880
+				// @loc tls.hydro:994
 				a0 := r_s0
 				a1 := r_s1
 				a2 := r_s2
@@ -3850,41 +5025,41 @@ server_accept_fd:
 				invoke _server_handshake_12
 				t0 := r0
 				r_s1 := t0
-				// @loc tls.hydro:881
+				// @loc tls.hydro:995
 				if r_s1 == 0 then
-					// @loc tls.hydro:882
+					// @loc tls.hydro:996
 					t0 = 771
 					mem16[r_s0] = t0
-					// @loc tls.hydro:883
+					// @loc tls.hydro:997
 					r0 = 0
-					goto .L128
+					goto .L166
 				end
-				// @loc tls.hydro:885
+				// @loc tls.hydro:999
 				r0 := r_s1
-				goto .L128
+				goto .L166
 			end
-			// @loc tls.hydro:887
+			// @loc tls.hydro:1001
 			movi @t0, 18446744073709551613
 			r0 := t0
-			.L128:
+			.L166:
 		end
 		ret
 	end
 
-// @hydro-local send conn *TlsConn tls.hydro 890 1 0 0 8 7
-// @hydro-local send data const*u8 tls.hydro 890 0 0 8 8 3
-// @hydro-local send len usize tls.hydro 890 0 0 16 8 3
-// @hydro-local send sent usize tls.hydro 904 1 3 0 8 6
-// @hydro-local send chunk usize tls.hydro 906 1 1 0 8 6
-// @hydro-local send src const*u8 tls.hydro 910 0 0 24 8 2
-// @hydro-local send rec_len usize tls.hydro 911 1 2 0 8 6
-// @hydro-local send ok bool tls.hydro 912 1 4 0 1 6
-// @hydro-local send rl usize tls.hydro 914 0 0 32 8 2
-// @hydro-local send wok bool tls.hydro 914 0 0 40 1 2
-// @hydro-local send rl usize tls.hydro 918 0 0 48 8 2
-// @hydro-local send wok bool tls.hydro 918 0 0 56 1 2
-// @hydro-local send wr isize tls.hydro 925 1 4 0 8 6
-// @loc tls.hydro:890
+// @hydro-local send conn *TlsConn tls.hydro 1004 1 0 0 8 7
+// @hydro-local send data const*u8 tls.hydro 1004 0 0 8 8 3
+// @hydro-local send len usize tls.hydro 1004 0 0 16 8 3
+// @hydro-local send sent usize tls.hydro 1018 1 4 0 8 6
+// @hydro-local send chunk usize tls.hydro 1020 1 2 0 8 6
+// @hydro-local send src const*u8 tls.hydro 1024 0 0 24 8 2
+// @hydro-local send rec_len usize tls.hydro 1025 1 3 0 8 6
+// @hydro-local send ok bool tls.hydro 1026 1 1 0 1 6
+// @hydro-local send rl usize tls.hydro 1028 0 0 32 8 2
+// @hydro-local send wok bool tls.hydro 1028 0 0 40 1 2
+// @hydro-local send rl usize tls.hydro 1032 0 0 48 8 2
+// @hydro-local send wok bool tls.hydro 1032 0 0 56 1 2
+// @hydro-local send wr isize tls.hydro 1039 1 1 0 8 6
+// @loc tls.hydro:1004
 align 4
 send:
 	do
@@ -3896,85 +5071,85 @@ send:
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
 			mem64[stack + frame.l2] = a2
-			// @loc tls.hydro:891
+			// @loc tls.hydro:1005
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L134
+				goto .L172
 			end
 			t0 = smem32[r_s0 + 4]
 			if t0 >=s 0 then
-				goto .L133
+				goto .L171
 			end
-			.L134:
-			// @loc tls.hydro:892
+			.L172:
+			// @loc tls.hydro:1006
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L132
-			.L133:
-			// @loc tls.hydro:894
+			goto .L170
+			.L171:
+			// @loc tls.hydro:1008
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				goto .L135
+				goto .L173
 			end
 			t0 = mem16[r_s0]
 			if t0 == 771 then
-				goto .L135
+				goto .L173
 			end
-			// @loc tls.hydro:895
+			// @loc tls.hydro:1009
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L132
-			.L135:
-			// @loc tls.hydro:897
+			goto .L170
+			.L173:
+			// @loc tls.hydro:1011
 			t0 = mem64[stack + frame.l2]
 			if t0 == 0 then
-				// @loc tls.hydro:898
+				// @loc tls.hydro:1012
 				r0 = 0
-				goto .L132
+				goto .L170
 			end
-			// @loc tls.hydro:900
+			// @loc tls.hydro:1014
 			t0 = mem64[stack + frame.l1]
 			if t0 == 0 then
-				// @loc tls.hydro:901
+				// @loc tls.hydro:1015
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L132
+				goto .L170
 			end
-			// @loc tls.hydro:904
-			r_s3 = 0
-			// @loc tls.hydro:905
-			.L136:
-			t0 = mem64[stack + frame.l2]
-			if r_s3 >=u t0 then
-				goto .L137
-			end
-			// @loc tls.hydro:906
-			t0 = mem64[stack + frame.l2]
-			t0 -= r_s3
-			r_s1 := t0
-			// @loc tls.hydro:907
-			t0 = 16384
-			if r_s1 >u t0 then
-				// @loc tls.hydro:908
-				r_s1 = 16384
-			end
-			// @loc tls.hydro:910
-			t0 = mem64[stack + frame.l1]
-			t0 += r_s3
-			mem64[stack + frame.l5] = t0
-			// @loc tls.hydro:911
-			r_s2 = 0
-			// @loc tls.hydro:912
+			// @loc tls.hydro:1018
 			r_s4 = 0
-			// @loc tls.hydro:913
+			// @loc tls.hydro:1019
+			.L174:
+			t0 = mem64[stack + frame.l2]
+			if r_s4 >=u t0 then
+				goto .L175
+			end
+			// @loc tls.hydro:1020
+			t0 = mem64[stack + frame.l2]
+			t0 -= r_s4
+			r_s2 := t0
+			// @loc tls.hydro:1021
+			t0 = 16384
+			if r_s2 >u t0 then
+				// @loc tls.hydro:1022
+				r_s2 = 16384
+			end
+			// @loc tls.hydro:1024
+			t0 = mem64[stack + frame.l1]
+			t0 += r_s4
+			mem64[stack + frame.l5] = t0
+			// @loc tls.hydro:1025
+			r_s3 = 0
+			// @loc tls.hydro:1026
+			r_s1 = 0
+			// @loc tls.hydro:1027
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				// @loc tls.hydro:914
+				// @loc tls.hydro:1028
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = mem64[stack + frame.l5]
-				a2 := r_s1
+				a2 := r_s2
 				t0 := r_s0
 				movi @t1, 71168
 				t0 += t1
@@ -3994,17 +5169,17 @@ send:
 				invoke tls13.write_app
 				mem64[stack + frame.l8] = r0
 				mem64[stack + frame.l9] = r1
-				// @loc tls.hydro:915
-				r_s2 = mem64[stack + frame.l8]
-				// @loc tls.hydro:916
-				r_s4 = mem64[stack + frame.l9]
+				// @loc tls.hydro:1029
+				r_s3 = mem64[stack + frame.l8]
+				// @loc tls.hydro:1030
+				r_s1 = mem64[stack + frame.l9]
 			else
-				// @loc tls.hydro:918
+				// @loc tls.hydro:1032
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = mem64[stack + frame.l5]
-				a2 := r_s1
+				a2 := r_s2
 				t0 := r_s0
 				movi @t1, 71168
 				t0 += t1
@@ -4024,25 +5199,25 @@ send:
 				invoke tls12.write_app
 				mem64[stack + frame.l10] = r0
 				mem64[stack + frame.l11] = r1
-				// @loc tls.hydro:919
-				r_s2 = mem64[stack + frame.l10]
-				// @loc tls.hydro:920
-				r_s4 = mem64[stack + frame.l11]
+				// @loc tls.hydro:1033
+				r_s3 = mem64[stack + frame.l10]
+				// @loc tls.hydro:1034
+				r_s1 = mem64[stack + frame.l11]
 			end
-			// @loc tls.hydro:922
-			if r_s4 == 0 then
-				goto .L139
+			// @loc tls.hydro:1036
+			if r_s1 == 0 then
+				goto .L177
 			end
-			if r_s2 ~= 0 then
-				goto .L138
+			if r_s3 ~= 0 then
+				goto .L176
 			end
-			.L139:
-			// @loc tls.hydro:923
+			.L177:
+			// @loc tls.hydro:1037
 			movi @t0, 18446744073709551612
 			r0 := t0
-			goto .L132
-			.L138:
-			// @loc tls.hydro:925
+			goto .L170
+			.L176:
+			// @loc tls.hydro:1039
 			t0 = smem32[r_s0 + 4]
 			a0 := t0
 			t0 := r_s0
@@ -4053,50 +5228,148 @@ send:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			a2 := r_s2
-			invoke net.send_all
+			a2 := r_s3
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			t0 = mem64[t0]
+			a3 := t0
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t0 = mem64[t0]
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _send_all_timed
 			t0 := r0
-			r_s4 := t0
-			// @loc tls.hydro:926
-			if r_s4 <s 0 then
-				goto .L141
+			r_s1 := t0
+			// @loc tls.hydro:1040
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L179
 			end
-			t0 := r_s4
-			if t0 == r_s2 then
-				goto .L140
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L178
 			end
-			.L141:
-			// @loc tls.hydro:927
+			.L179:
+			r0 := r_s1
+			goto .L170
+			.L178:
+			// @loc tls.hydro:1041
+			movi @t0, 18446744073709551605
+			if r_s1 == t0 then
+				r0 := r_s1
+				goto .L170
+			end
+			// @loc tls.hydro:1042
+			if r_s1 <s 0 then
+				goto .L181
+			end
+			t0 := r_s1
+			if t0 == r_s3 then
+				goto .L180
+			end
+			.L181:
 			movi @t0, 18446744073709551612
 			r0 := t0
-			goto .L132
-			.L140:
-			// @loc tls.hydro:929
-			r_s3 += r_s1
-			goto .L136
-			.L137:
-			// @loc tls.hydro:931
-			t0 := r_s3
+			goto .L170
+			.L180:
+			// @loc tls.hydro:1043
+			r_s4 += r_s2
+			goto .L174
+			.L175:
+			// @loc tls.hydro:1045
+			t0 := r_s4
 			r0 := t0
-			.L132:
+			.L170:
 		end
 		ret
 	end
 
-// @hydro-local recv conn *TlsConn tls.hydro 934 1 0 0 8 7
-// @hydro-local recv out *u8 tls.hydro 934 1 2 0 8 7
-// @hydro-local recv cap usize tls.hydro 934 1 3 0 8 7
-// @hydro-local recv pend usize tls.hydro 950 1 1 0 8 6
-// @hydro-local recv pend usize tls.hydro 955 1 1 0 8 6
-// @hydro-local recv rlen i64 tls.hydro 962 1 1 0 8 6
-// @hydro-local recv io tls13.Tls13Io tls.hydro 970 0 0 24 48 2
-// @hydro-local recv st i64 tls.hydro 978 1 4 0 8 6
-// @hydro-local recv sw isize tls.hydro 980 0 0 16 8 2
-// @hydro-local recv io tls12.Tls12Io tls.hydro 995 0 0 72 24 2
-// @hydro-local recv st i64 tls.hydro 1000 1 1 0 8 6
-// @hydro-local recv sw isize tls.hydro 1002 1 4 0 8 6
-// @hydro-local recv got usize tls.hydro 1010 1 4 0 8 6
-// @loc tls.hydro:934
+// @hydro-local recv_pending conn *TlsConn tls.hydro 1048 1 0 0 8 7
+// @hydro-local recv_pending out *u8 tls.hydro 1048 1 1 0 8 7
+// @hydro-local recv_pending cap usize tls.hydro 1048 1 2 0 8 7
+// @loc tls.hydro:1048
+align 4
+recv_pending:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+		let r0 @ abi.ret0, r1 @ abi.ret1
+		let t0 @ abi.t0, t1 @ abi.t1
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+			r_s0 := a0
+			r_s1 := a1
+			r_s2 := a2
+			// @loc tls.hydro:1049
+			t0 := r_s0
+			if t0 == 0 then
+				goto .L184
+			end
+			t0 := r_s1
+			if t0 == 0 then
+				goto .L184
+			end
+			if r_s2 ~= 0 then
+				goto .L183
+			end
+			.L184:
+			r0 = 0
+			goto .L182
+			.L183:
+			// @loc tls.hydro:1050
+			t0 = mem16[r_s0]
+			if t0 == 772 then
+				t0 := r_s0
+				t0 += 8
+				a0 := t0
+				a1 := r_s1
+				a2 := r_s2
+				invoke tls13.read_pending
+				t0 := r0
+				r0 := t0
+				goto .L182
+			end
+			// @loc tls.hydro:1051
+			t0 = mem16[r_s0]
+			if t0 == 771 then
+				t0 := r_s0
+				t0 += 8
+				a0 := t0
+				a1 := r_s1
+				a2 := r_s2
+				invoke tls12.read_pending
+				t0 := r0
+				r0 := t0
+				goto .L182
+			end
+			// @loc tls.hydro:1052
+			r0 = 0
+			.L182:
+		end
+		ret
+	end
+
+// @hydro-local recv conn *TlsConn tls.hydro 1055 1 0 0 8 7
+// @hydro-local recv out *u8 tls.hydro 1055 1 3 0 8 7
+// @hydro-local recv cap usize tls.hydro 1055 1 4 0 8 7
+// @hydro-local recv pend usize tls.hydro 1071 1 1 0 8 6
+// @hydro-local recv pend usize tls.hydro 1076 1 1 0 8 6
+// @hydro-local recv rlen i64 tls.hydro 1083 1 1 0 8 6
+// @hydro-local recv io tls13.Tls13Io tls.hydro 1093 0 0 24 48 2
+// @hydro-local recv st i64 tls.hydro 1101 0 0 16 8 2
+// @hydro-local recv sw isize tls.hydro 1103 1 2 0 8 6
+// @hydro-local recv io tls12.Tls12Io tls.hydro 1118 0 0 72 24 2
+// @hydro-local recv st i64 tls.hydro 1123 1 2 0 8 6
+// @hydro-local recv sw isize tls.hydro 1125 1 1 0 8 6
+// @hydro-local recv got usize tls.hydro 1133 1 1 0 8 6
+// @loc tls.hydro:1055
 align 4
 recv:
 	do
@@ -4104,93 +5377,93 @@ recv:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l8: u64, l6: u8[48], l9: u8[24]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, l7: u64, l6: u8[48], l9: u8[24]), outargs 48, align 16
 			r_s0 := a0
-			r_s2 := a1
-			r_s3 := a2
-			// @loc tls.hydro:935
+			r_s3 := a1
+			r_s4 := a2
+			// @loc tls.hydro:1056
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L144
+				goto .L187
 			end
 			t0 = smem32[r_s0 + 4]
 			if t0 >=s 0 then
-				goto .L143
+				goto .L186
 			end
-			.L144:
-			// @loc tls.hydro:936
+			.L187:
+			// @loc tls.hydro:1057
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L142
-			.L143:
-			// @loc tls.hydro:938
+			goto .L185
+			.L186:
+			// @loc tls.hydro:1059
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				goto .L145
+				goto .L188
 			end
 			t0 = mem16[r_s0]
 			if t0 == 771 then
-				goto .L145
+				goto .L188
 			end
-			// @loc tls.hydro:939
+			// @loc tls.hydro:1060
 			movi @t0, 18446744073709551615
 			r0 := t0
-			goto .L142
-			.L145:
-			// @loc tls.hydro:941
-			if r_s3 == 0 then
-				// @loc tls.hydro:942
+			goto .L185
+			.L188:
+			// @loc tls.hydro:1062
+			if r_s4 == 0 then
+				// @loc tls.hydro:1063
 				r0 = 0
-				goto .L142
+				goto .L185
 			end
-			// @loc tls.hydro:944
-			t0 := r_s2
+			// @loc tls.hydro:1065
+			t0 := r_s3
 			if t0 == 0 then
-				// @loc tls.hydro:945
+				// @loc tls.hydro:1066
 				movi @t0, 18446744073709551615
 				r0 := t0
-				goto .L142
+				goto .L185
 			end
-			// @loc tls.hydro:949
+			// @loc tls.hydro:1070
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				// @loc tls.hydro:950
+				// @loc tls.hydro:1071
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				invoke tls13.read_pending
 				t0 := r0
 				r_s1 := t0
-				// @loc tls.hydro:951
+				// @loc tls.hydro:1072
 				if r_s1 >u 0 then
-					// @loc tls.hydro:952
+					// @loc tls.hydro:1073
 					t0 := r_s1
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
 			else
-				// @loc tls.hydro:955
+				// @loc tls.hydro:1076
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				invoke tls12.read_pending
 				t0 := r0
 				r_s1 := t0
-				// @loc tls.hydro:956
+				// @loc tls.hydro:1077
 				if r_s1 >u 0 then
-					// @loc tls.hydro:957
+					// @loc tls.hydro:1078
 					t0 := r_s1
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
 			end
-			// @loc tls.hydro:961
-			.L146:
-			// @loc tls.hydro:962
+			// @loc tls.hydro:1082
+			.L189:
+			// @loc tls.hydro:1083
 			t0 = smem32[r_s0 + 4]
 			a0 := t0
 			t0 := r_s0
@@ -4201,28 +5474,59 @@ recv:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			a1 := t0
-			invoke _recv_record
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			t0 = mem64[t0]
+			a2 := t0
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t0 = mem64[t0]
+			a3 := t0
+			invoke _recv_record_timed
 			t0 := r0
 			r_s1 := t0
-			// @loc tls.hydro:963
+			// @loc tls.hydro:1084
+			movi @t0, 18446744073709551608
+			if r_s1 == t0 then
+				goto .L192
+			end
+			movi @t0, 18446744073709551607
+			if r_s1 ~= t0 then
+				goto .L191
+			end
+			.L192:
+			t0 := r_s1
+			r0 := t0
+			goto .L185
+			.L191:
+			// @loc tls.hydro:1085
+			movi @t0, 18446744073709551605
+			if r_s1 == t0 then
+				movi @t0, 18446744073709551605
+				r0 := t0
+				goto .L185
+			end
+			// @loc tls.hydro:1086
 			if r_s1 == 0 then
-				// @loc tls.hydro:964
+				// @loc tls.hydro:1087
 				r0 = 0
-				goto .L142
+				goto .L185
 			else
-				// @loc tls.hydro:965
+				// @loc tls.hydro:1088
 				if r_s1 <s 0 then
-					// @loc tls.hydro:966
+					// @loc tls.hydro:1089
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
 			end
-			// @loc tls.hydro:969
+			// @loc tls.hydro:1092
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				// @loc tls.hydro:970
-				// @loc tls.hydro:971
+				// @loc tls.hydro:1093
+				// @loc tls.hydro:1094
 				addr_stack @t0, frame.l6
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -4234,38 +5538,38 @@ recv:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:972
+				// @loc tls.hydro:1095
 				addr_stack @t0, frame.l6
 				t0 += 8
 				t1 := t0
 				t0 = 16640
 				mem64[t1] = t0
-				// @loc tls.hydro:973
+				// @loc tls.hydro:1096
 				addr_stack @t0, frame.l6
 				t0 += 16
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc tls.hydro:974
+				// @loc tls.hydro:1097
 				addr_stack @t0, frame.l6
 				t0 += 24
 				mem64[stack + frame.e0] = t0
-				t0 := r_s2
+				t0 := r_s3
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:975
+				// @loc tls.hydro:1098
 				addr_stack @t0, frame.l6
 				t0 += 32
 				t1 := t0
-				t0 := r_s3
+				t0 := r_s4
 				mem64[t1] = t0
-				// @loc tls.hydro:976
+				// @loc tls.hydro:1099
 				addr_stack @t0, frame.l6
 				t0 += 40
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc tls.hydro:978
+				// @loc tls.hydro:1101
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
@@ -4283,12 +5587,12 @@ recv:
 				a3 := t0
 				invoke tls13.feed_record
 				t0 := r0
-				r_s4 := t0
-				// @loc tls.hydro:979
+				mem64[stack + frame.l7] = t0
+				// @loc tls.hydro:1102
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 16]
 				if t0 >u 0 then
-					// @loc tls.hydro:980
+					// @loc tls.hydro:1103
 					t0 = smem32[r_s0 + 4]
 					a0 := t0
 					t0 := r_s0
@@ -4302,55 +5606,91 @@ recv:
 					addr_stack @t0, frame.l6
 					t0 = mem64[t0 + 16]
 					a2 := t0
-					invoke net.send_all
-					t0 := r0
-					mem64[stack + frame.l8] = t0
-					// @loc tls.hydro:981
-					if t0 <s 0 then
-						goto .L149
+					t0 := r_s0
+					movi @t1, 87808
+					t0 += t1
+					t0 = mem64[t0]
+					a3 := t0
+					t0 := r_s0
+					movi @t1, 87816
+					t0 += t1
+					t0 = mem64[t0]
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
 					end
-					t0 = mem64[stack + frame.l8]
+					invoke _send_all_timed
+					t0 := r0
+					r_s2 := t0
+					// @loc tls.hydro:1104
+					movi @t0, 18446744073709551608
+					if r_s2 == t0 then
+						goto .L194
+					end
+					movi @t0, 18446744073709551607
+					if r_s2 ~= t0 then
+						goto .L193
+					end
+					.L194:
+					r0 := r_s2
+					goto .L185
+					.L193:
+					// @loc tls.hydro:1105
+					movi @t0, 18446744073709551605
+					if r_s2 == t0 then
+						r0 := r_s2
+						goto .L185
+					end
+					// @loc tls.hydro:1106
+					if r_s2 <s 0 then
+						goto .L196
+					end
+					t0 := r_s2
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l6
 					t0 = mem64[t0 + 16]
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == t1 then
-						goto .L148
+						goto .L195
 					end
-					.L149:
-					// @loc tls.hydro:982
+					.L196:
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L142
-					.L148:
+					goto .L185
+					.L195:
 				end
-				// @loc tls.hydro:985
-				if r_s4 <s 0 then
-					// @loc tls.hydro:986
+				// @loc tls.hydro:1108
+				t0 = mem64[stack + frame.l7]
+				if t0 <s 0 then
+					// @loc tls.hydro:1109
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
-				// @loc tls.hydro:988
+				// @loc tls.hydro:1111
 				addr_stack @t0, frame.l6
 				t0 = mem64[t0 + 40]
 				if t0 >u 0 then
-					// @loc tls.hydro:989
+					// @loc tls.hydro:1112
 					addr_stack @t0, frame.l6
 					t0 = mem64[t0 + 40]
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
-				// @loc tls.hydro:991
-				if r_s4 == 2 then
-					// @loc tls.hydro:992
+				// @loc tls.hydro:1114
+				t0 = mem64[stack + frame.l7]
+				if t0 == 2 then
+					// @loc tls.hydro:1115
 					r0 = 0
-					goto .L142
+					goto .L185
 				end
 			else
-				// @loc tls.hydro:995
-				// @loc tls.hydro:996
+				// @loc tls.hydro:1118
+				// @loc tls.hydro:1119
 				addr_stack @t0, frame.l9
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -4362,19 +5702,19 @@ recv:
 				t0 += t1
 				t1 = mem64[stack + frame.e0]
 				mem64[t1] = t0
-				// @loc tls.hydro:997
+				// @loc tls.hydro:1120
 				addr_stack @t0, frame.l9
 				t0 += 8
 				t1 := t0
 				t0 = 16640
 				mem64[t1] = t0
-				// @loc tls.hydro:998
+				// @loc tls.hydro:1121
 				addr_stack @t0, frame.l9
 				t0 += 16
 				t1 := t0
 				t0 = 0
 				mem64[t1] = t0
-				// @loc tls.hydro:1000
+				// @loc tls.hydro:1123
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
@@ -4392,12 +5732,12 @@ recv:
 				a3 := t0
 				invoke tls12.feed_record
 				t0 := r0
-				r_s1 := t0
-				// @loc tls.hydro:1001
+				r_s2 := t0
+				// @loc tls.hydro:1124
 				addr_stack @t0, frame.l9
 				t0 = mem64[t0 + 16]
 				if t0 >u 0 then
-					// @loc tls.hydro:1002
+					// @loc tls.hydro:1125
 					t0 = smem32[r_s0 + 4]
 					a0 := t0
 					t0 := r_s0
@@ -4411,70 +5751,104 @@ recv:
 					addr_stack @t0, frame.l9
 					t0 = mem64[t0 + 16]
 					a2 := t0
-					invoke net.send_all
-					t0 := r0
-					r_s4 := t0
-					// @loc tls.hydro:1003
-					if r_s4 <s 0 then
-						goto .L151
+					t0 := r_s0
+					movi @t1, 87808
+					t0 += t1
+					t0 = mem64[t0]
+					a3 := t0
+					t0 := r_s0
+					movi @t1, 87816
+					t0 += t1
+					t0 = mem64[t0]
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
 					end
-					t0 := r_s4
+					invoke _send_all_timed
+					t0 := r0
+					r_s1 := t0
+					// @loc tls.hydro:1126
+					movi @t0, 18446744073709551608
+					if r_s1 == t0 then
+						goto .L198
+					end
+					movi @t0, 18446744073709551607
+					if r_s1 ~= t0 then
+						goto .L197
+					end
+					.L198:
+					r0 := r_s1
+					goto .L185
+					.L197:
+					// @loc tls.hydro:1127
+					movi @t0, 18446744073709551605
+					if r_s1 == t0 then
+						r0 := r_s1
+						goto .L185
+					end
+					// @loc tls.hydro:1128
+					if r_s1 <s 0 then
+						goto .L200
+					end
+					t0 := r_s1
 					mem64[stack + frame.e0] = t0
 					addr_stack @t0, frame.l9
 					t0 = mem64[t0 + 16]
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 == t1 then
-						goto .L150
+						goto .L199
 					end
-					.L151:
-					// @loc tls.hydro:1004
+					.L200:
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L142
-					.L150:
+					goto .L185
+					.L199:
 				end
-				// @loc tls.hydro:1007
-				if r_s1 <s 0 then
-					// @loc tls.hydro:1008
+				// @loc tls.hydro:1130
+				if r_s2 <s 0 then
+					// @loc tls.hydro:1131
 					movi @t0, 18446744073709551612
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
-				// @loc tls.hydro:1010
+				// @loc tls.hydro:1133
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
-				a1 := r_s2
-				a2 := r_s3
+				a1 := r_s3
+				a2 := r_s4
 				invoke tls12.read_pending
 				t0 := r0
-				r_s4 := t0
-				// @loc tls.hydro:1011
-				if r_s4 >u 0 then
-					// @loc tls.hydro:1012
-					t0 := r_s4
+				r_s1 := t0
+				// @loc tls.hydro:1134
+				if r_s1 >u 0 then
+					// @loc tls.hydro:1135
+					t0 := r_s1
 					r0 := t0
-					goto .L142
+					goto .L185
 				end
-				// @loc tls.hydro:1014
-				if r_s1 == 2 then
-					// @loc tls.hydro:1015
+				// @loc tls.hydro:1137
+				if r_s2 == 2 then
+					// @loc tls.hydro:1138
 					r0 = 0
-					goto .L142
+					goto .L185
 				end
 			end
-			goto .L146
-			.L147:
-			// @loc tls.hydro:1019
+			goto .L189
+			.L190:
+			// @loc tls.hydro:1142
 			r0 = 0
-			.L142:
+			.L185:
 		end
 		ret
 	end
 
-// @hydro-local negotiated_version conn const*TlsConn tls.hydro 1022 2 0 0 8 7
-// @loc tls.hydro:1022
+// @hydro-local negotiated_version conn const*TlsConn tls.hydro 1145 2 0 0 8 7
+// @loc tls.hydro:1145
 align 4
 negotiated_version:
 	do
@@ -4482,24 +5856,24 @@ negotiated_version:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc tls.hydro:1023
+		// @loc tls.hydro:1146
 		t0 := r_s5
 		if t0 == 0 then
-			// @loc tls.hydro:1024
+			// @loc tls.hydro:1147
 			r0 = 0
-			goto .L152
+			goto .L201
 		end
-		// @loc tls.hydro:1026
+		// @loc tls.hydro:1149
 		t0 = mem16[r_s5]
 		r0 := t0
-		.L152:
+		.L201:
 		ret
 	end
 
-// @hydro-local negotiated_alpn conn const*TlsConn tls.hydro 1029 1 0 0 8 7
-// @hydro-local negotiated_alpn out *u8 tls.hydro 1029 1 1 0 8 7
-// @hydro-local negotiated_alpn cap usize tls.hydro 1029 1 2 0 8 7
-// @loc tls.hydro:1029
+// @hydro-local negotiated_alpn conn const*TlsConn tls.hydro 1152 1 0 0 8 7
+// @hydro-local negotiated_alpn out *u8 tls.hydro 1152 1 1 0 8 7
+// @hydro-local negotiated_alpn cap usize tls.hydro 1152 1 2 0 8 7
+// @loc tls.hydro:1152
 align 4
 negotiated_alpn:
 	do
@@ -4511,64 +5885,64 @@ negotiated_alpn:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc tls.hydro:1030
+			// @loc tls.hydro:1153
 			t0 := r_s0
 			if t0 == 0 then
-				goto .L155
+				goto .L204
 			end
 			t0 := r_s1
 			if t0 == 0 then
-				goto .L155
+				goto .L204
 			end
 			if r_s2 ~= 0 then
-				goto .L154
+				goto .L203
 			end
-			.L155:
-			// @loc tls.hydro:1031
+			.L204:
+			// @loc tls.hydro:1154
 			r0 = 0
-			goto .L153
-			.L154:
-			// @loc tls.hydro:1033
+			goto .L202
+			.L203:
+			// @loc tls.hydro:1156
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				// @loc tls.hydro:1034
+				// @loc tls.hydro:1157
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 := r_s1
 				a2 := r_s2
 				invoke tls13.get_alpn
-				goto .L153
+				goto .L202
 			else
-				// @loc tls.hydro:1035
+				// @loc tls.hydro:1158
 				t0 = mem16[r_s0]
 				if t0 == 771 then
-					// @loc tls.hydro:1036
+					// @loc tls.hydro:1159
 					t0 := r_s0
 					t0 += 8
 					a0 := t0
 					a1 := r_s1
 					a2 := r_s2
 					invoke tls12.get_alpn
-					goto .L153
+					goto .L202
 				end
 			end
-			// @loc tls.hydro:1038
+			// @loc tls.hydro:1161
 			r0 = 0
-			.L153:
+			.L202:
 		end
 		ret
 	end
 
-// @hydro-local close conn *TlsConn tls.hydro 1041 1 0 0 8 7
-// @hydro-local close n usize tls.hydro 1047 1 1 0 8 6
-// @hydro-local close ok bool tls.hydro 1047 1 2 0 1 6
-// @hydro-local close _ isize tls.hydro 1049 0 0 8 8 2
-// @hydro-local close n usize tls.hydro 1055 1 1 0 8 6
-// @hydro-local close ok bool tls.hydro 1055 1 2 0 1 6
-// @hydro-local close _ isize tls.hydro 1057 0 0 16 8 2
-// @hydro-local close _ i32 tls.hydro 1063 0 0 24 4 2
-// @loc tls.hydro:1041
+// @hydro-local close conn *TlsConn tls.hydro 1164 1 0 0 8 7
+// @hydro-local close n usize tls.hydro 1170 1 1 0 8 6
+// @hydro-local close ok bool tls.hydro 1170 1 2 0 1 6
+// @hydro-local close _ isize tls.hydro 1172 0 0 8 8 2
+// @hydro-local close n usize tls.hydro 1178 1 1 0 8 6
+// @hydro-local close ok bool tls.hydro 1178 1 2 0 1 6
+// @hydro-local close _ isize tls.hydro 1180 0 0 16 8 2
+// @hydro-local close _ i32 tls.hydro 1186 0 0 24 4 2
+// @loc tls.hydro:1164
 align 4
 close:
 	do
@@ -4576,21 +5950,21 @@ close:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64, l6: u64, l7: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l3: u64, l6: u64, l7: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc tls.hydro:1042
+			// @loc tls.hydro:1165
 			t0 := r_s0
 			if t0 == 0 then
-				// @loc tls.hydro:1043
-				goto .L156
+				// @loc tls.hydro:1166
+				goto .L205
 			end
-			// @loc tls.hydro:1045
+			// @loc tls.hydro:1168
 			t0 = mem16[r_s0]
 			if t0 == 772 then
-				// @loc tls.hydro:1046
+				// @loc tls.hydro:1169
 				t0 = smem32[r_s0 + 4]
 				if t0 >=s 0 then
-					// @loc tls.hydro:1047
+					// @loc tls.hydro:1170
 					t0 := r_s0
 					t0 += 8
 					a0 := t0
@@ -4606,14 +5980,14 @@ close:
 					invoke tls13.close_notify
 					r_s1 := r0
 					r_s2 := r1
-					// @loc tls.hydro:1048
+					// @loc tls.hydro:1171
 					if r_s2 == 0 then
-						goto .L157
+						goto .L206
 					end
 					if r_s1 <=u 0 then
-						goto .L157
+						goto .L206
 					end
-					// @loc tls.hydro:1049
+					// @loc tls.hydro:1172
 					t0 = smem32[r_s0 + 4]
 					a0 := t0
 					t0 := r_s0
@@ -4625,25 +5999,41 @@ close:
 					t0 += t1
 					a1 := t0
 					a2 := r_s1
-					invoke net.send_all
+					t0 := r_s0
+					movi @t1, 87808
+					t0 += t1
+					t0 = mem64[t0]
+					a3 := t0
+					t0 := r_s0
+					movi @t1, 87816
+					t0 += t1
+					t0 = mem64[t0]
+					if_abi win64_x64
+						mov [rsp + 32], @t0
+					elseif_arch x86_64
+						mov r8, @t0
+					elseif_arch aarch64
+						mov x4, @t0
+					end
+					invoke _send_all_timed
 					t0 := r0
 					mem64[stack + frame.l3] = t0
-					.L157:
+					.L206:
 				end
-				// @loc tls.hydro:1052
+				// @loc tls.hydro:1175
 				t0 := r_s0
 				t0 += 8
 				a0 := t0
 				a1 = 34696
 				invoke _zero_bytes
 			else
-				// @loc tls.hydro:1053
+				// @loc tls.hydro:1176
 				t0 = mem16[r_s0]
 				if t0 == 771 then
-					// @loc tls.hydro:1054
+					// @loc tls.hydro:1177
 					t0 = smem32[r_s0 + 4]
 					if t0 >=s 0 then
-						// @loc tls.hydro:1055
+						// @loc tls.hydro:1178
 						t0 := r_s0
 						t0 += 8
 						a0 := t0
@@ -4659,14 +6049,14 @@ close:
 						invoke tls12.close_notify
 						r_s1 := r0
 						r_s2 := r1
-						// @loc tls.hydro:1056
+						// @loc tls.hydro:1179
 						if r_s2 == 0 then
-							goto .L158
+							goto .L207
 						end
 						if r_s1 <=u 0 then
-							goto .L158
+							goto .L207
 						end
-						// @loc tls.hydro:1057
+						// @loc tls.hydro:1180
 						t0 = smem32[r_s0 + 4]
 						a0 := t0
 						t0 := r_s0
@@ -4678,45 +6068,75 @@ close:
 						t0 += t1
 						a1 := t0
 						a2 := r_s1
-						invoke net.send_all
+						t0 := r_s0
+						movi @t1, 87808
+						t0 += t1
+						t0 = mem64[t0]
+						a3 := t0
+						t0 := r_s0
+						movi @t1, 87816
+						t0 += t1
+						t0 = mem64[t0]
+						if_abi win64_x64
+							mov [rsp + 32], @t0
+						elseif_arch x86_64
+							mov r8, @t0
+						elseif_arch aarch64
+							mov x4, @t0
+						end
+						invoke _send_all_timed
 						t0 := r0
 						mem64[stack + frame.l6] = t0
-						.L158:
+						.L207:
 					end
-					// @loc tls.hydro:1060
+					// @loc tls.hydro:1183
 					t0 := r_s0
 					t0 += 8
 					a0 := t0
 					invoke tls12.zeroize
 				end
 			end
-			// @loc tls.hydro:1062
+			// @loc tls.hydro:1185
 			t0 = mem8[r_s0 + 2]
 			if t0 ~= 1 then
-				goto .L159
+				goto .L208
 			end
 			t0 = smem32[r_s0 + 4]
 			if t0 <s 0 then
-				goto .L159
+				goto .L208
 			end
-			// @loc tls.hydro:1063
+			// @loc tls.hydro:1186
 			t0 = smem32[r_s0 + 4]
 			a0 := t0
 			invoke net.close
 			t0 := r0
 			t0 = sext32(t0)
 			mem64[stack + frame.l7] = t0
-			.L159:
-			// @loc tls.hydro:1065
+			.L208:
+			// @loc tls.hydro:1188
 			movi @t0, 18446744073709551615
 			mem32[r_s0 + 4] = t0
-			// @loc tls.hydro:1066
+			// @loc tls.hydro:1189
 			t0 = 0
 			mem8[r_s0 + 2] = t0
-			// @loc tls.hydro:1067
+			// @loc tls.hydro:1190
 			t0 = 0
 			mem16[r_s0] = t0
-			.L156:
+			// @loc tls.hydro:1191
+			t0 := r_s0
+			movi @t1, 87808
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			// @loc tls.hydro:1192
+			t0 := r_s0
+			movi @t1, 87816
+			t0 += t1
+			t1 := t0
+			t0 = 0
+			mem64[t1] = t0
+			.L205:
 		end
 		ret
 	end
@@ -4744,14 +6164,16 @@ end
 // @hydro-input kind=asm path=std/crypto/x509.asm ver=1.0.0 blake3=d16b93d3c1b79e3b13f5d4078d703da4c9f74879679d2d22c0d723b46561c961
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=asm path=std/net/ca_bundle.asm ver=1.0.0 blake3=21998eae8f278f7cedd3a05a75bdb4138973534a0278b7a415c05cce1f60e7a4
-// @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=ab8f8df82f1aa26ee0652d06f84f394539c1811796f7cc5189b0d2b89766939e
+// @hydro-input kind=hydro path=std/net/tls.hydro ver=1.0.0 blake3=e8666c27a62f06123a34ded376e519a151e4cb08e4af3580f3c1fb90de18bf92
 // @hydro-input kind=asm path=std/net/tls12.asm ver=1.0.0 blake3=7522bf5ba963bd8be55e9a58071fea1483c583c27dd969b2da251a272f2c0a02
 // @hydro-input kind=asm path=std/net/tls13.asm ver=1.0.0 blake3=7985a0a95132e3748b735ad85876fff962fec15ceebaaedc7ac97aad1782df3a
 // @hydro-input kind=asm path=std/net/tls13_record.asm ver=1.0.0 blake3=290638668049f0caf308639acebdd4814c1bb8a2a555e2e7dd8a3ea81777acea
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
-// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=837e53068352b096682c05a18b6ec593e225a4465daa4c9b3173f57819f34330
-// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=8245b26cd92e1844bed897aceb0b7268fb356f0132ef9aab97c322c31c2603b9
+// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=39bfeb6625d16290a996088b4e881d7aba3899aee1e98ef5b0ae40b7c07681dc
+// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=476017b84f29163bce941141e97f2cbd6786405e4c5231efa89f9f674cece832
+// @hydro-input kind=asm path=std/os/poll.asm ver=1.0.0 blake3=4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a
+// @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
 // @hydro-input kind=asm path=std/parse/asn1.asm ver=1.0.0 blake3=863c619c4807d8b323ef86296d73be6ba3ee0cc679eeb311aba059a9138039e2
 // @hydro-input kind=asm path=std/parse/pem.asm ver=1.0.0 blake3=25f6fc529dd92afad5bd6a4aa31df2553f2c550e3f4b25199efd4dc2ce364bba
 // @hydro-provenance-end

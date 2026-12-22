@@ -421,7 +421,7 @@ check_clobbers() {
     local expect="$2"
     local lines
     lines="$(awk -v fn="contract $fn" '{ line=$0; sub(/^[\t ]+/, "", line) } line == fn { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/clobber_matrix.asm")"
-    if ! printf '%s\n' "$lines" | grep -qF "$expect"; then
+    if [[ $lines != *"$expect"* ]]; then
         echo "  FAIL: contract $fn clobbers mismatch: got '$lines', expected substring '$expect'"
         exit 1
     fi
@@ -545,7 +545,7 @@ check_fp_clobbers() {
     local expect="$2"
     local lines
     lines="$(awk -v fn="contract $fn" '{ line=$0; sub(/^[\t ]+/, "", line) } line == fn { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/fp_consumer.asm")"
-    if ! printf '%s\n' "$lines" | grep -qF "$expect"; then
+    if [[ $lines != *"$expect"* ]]; then
         echo "  FAIL: contract $fn clobbers mismatch: got '$lines', expected '$expect'"
         exit 1
     fi
@@ -609,11 +609,11 @@ run_a64 "$TMP/hydro_a64" compile --reproducible -I "$TMP" "$TMP/alias_fp_app.hyd
 cmp "$TMP/alias_fp_app_x64.asm" "$TMP/alias_fp_app_a64.asm"
 
 CLOBBER_274="$(awk '{ line=$0; sub(/^[\t ]+/, "", line) } line == "contract caller" { in_c=1; next } in_c && line == "end" { in_c=0; next } in_c && line ~ /^clobbers/ { print line }' "$TMP/alias_fp_app_x64.asm")"
-if ! printf '%s\n' "$CLOBBER_274" | grep -qF "abi.volatile, flags"; then
+if [[ $CLOBBER_274 != *"abi.volatile, flags"* ]]; then
     echo "  FAIL: aliased imported function caller clobbers mismatch: got '$CLOBBER_274', expected 'abi.volatile, flags'"
     exit 1
 fi
-if printf '%s\n' "$CLOBBER_274" | grep -qF "abi.volatile_gp"; then
+if [[ $CLOBBER_274 == *"abi.volatile_gp"* ]]; then
     echo "  FAIL: aliased imported function caller wrongly narrowed to abi.volatile_gp: '$CLOBBER_274'"
     exit 1
 fi

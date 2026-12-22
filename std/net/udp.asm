@@ -3268,7 +3268,7 @@ end
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
 // @hydro-input kind=hydro path=std/net/udp.hydro ver=1.0.0 blake3=222626c0332fda95660de215560b609f82af1d9fbd7711c990d40551b745df7b
-// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=837e53068352b096682c05a18b6ec593e225a4465daa4c9b3173f57819f34330
-// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=8245b26cd92e1844bed897aceb0b7268fb356f0132ef9aab97c322c31c2603b9
+// @hydro-input kind=asm path=std/os/net.asm ver=1.0.0 blake3=39bfeb6625d16290a996088b4e881d7aba3899aee1e98ef5b0ae40b7c07681dc
+// @hydro-input kind=asm path=std/os/net_linux.asm ver=1.0.0 blake3=476017b84f29163bce941141e97f2cbd6786405e4c5231efa89f9f674cece832
 // @hydro-input kind=asm path=std/os/poll.asm ver=1.0.0 blake3=4601bbb099fe0bd2d377ebd335305795f4fe252350cef84b198ae3ab949ab04a
 // @hydro-provenance-end

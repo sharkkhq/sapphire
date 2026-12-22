@@ -461,10 +461,180 @@ contract iat_WSAStartup
 																						stack_net 0
 																					end
 
+																					// Heap ownership: caller and worker each release exactly once. The worker
+																					// never references caller storage and holds its own Winsock startup count.
+																					struct _Lookup
+																						released: u64
+																						result: i64
+																					end
+
+																					contract _release_lookup
+																						inputs    abi.arg0
+																						outputs   none
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 64
+																						stack_net 0
+																					end
+
+																					contract _lookup_worker
+																						inputs    abi.arg0
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 560
+																						stack_net 0
+																					end
+
+																					// hydro: function resolve_ipv4_timeout(host_cstr: *const u8, timeout_ms: u32): i64
+																					contract resolve_ipv4_timeout
+																						inputs    abi.arg0, abi.arg1
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 176
+																						stack_net 0
+																					end
+
 																					// ============================================================================
 																					// Implementation Region
 																					// ============================================================================
 																					region text, align=16
+
+																					align 16
+																					_release_lookup:
+																						do
+																							let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+																							frame save abi.lr, outargs 32, align 16
+																								// Atomic exchange: the second release frees the request.
+																								if_arch x86_64
+																									mov @t0:32, 1
+																									xchg dword [@a0], @t0:32
+																								elseif_arch aarch64
+																									mov w11, 1
+																									.again:
+																									ldaxr w9, [x0]
+																									stlxr w10, w11, [x0]
+																									cbnz w10, .again
+																								end
+																								if t0:32 ~= 0 then
+																									addr @t1, iat_LocalFree
+																									t1 = mem64[t1]
+																									invoke_ind @t1 // advise:contract iat_LocalFree
+																								end
+																							end
+																							ret
+																						end
+
+																					align 16
+																					_lookup_worker:
+																						do
+																							let a0 @ abi.arg0, rv @ abi.ret0, job @ abi.s0
+																							frame save abi.lr, abi.s0, outargs 32, align 16
+																								job = a0
+																								invoke init
+																								if rv:32 == 0 then
+																									a0 = job
+																									a0 += _Lookup.SIZE
+																									invoke resolve_ipv4
+																									mem64[job + _Lookup.result] = rv
+																									invoke cleanup
+																								end
+																								a0 = job
+																								invoke _release_lookup
+																								rv = 0
+																							end
+																							ret
+																						end
+
+																					align 16
+																					resolve_ipv4_timeout:
+																						do
+																							let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+																							let rv @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+																							let host @ abi.s0, wait_ms @ abi.s1, job @ abi.s2, thread @ abi.s3, result @ abi.s4
+																							frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 48, align 16
+																								result = -110
+																								if a1:32 == 0 then
+																									goto .done
+																								end
+																								result = -1
+																								if a0 == 0 then
+																									goto .done
+																								end
+																								host = a0
+																								wait_ms:32 = a1:32
+																								// MAXDWORD means INFINITE to WaitForSingleObject.
+																								t0 = -1
+																								if wait_ms:32 == t0:32 then
+																									wait_ms -= 1
+																								end
+																								a1 = 0
+																								repeat
+																									t0:32 = mem8[host + a1]
+																									a1 += 1
+																								until t0:32 == 0
+																								thread = a1 // retain byte length including terminator across allocation
+																								a1 += _Lookup.SIZE
+																								a0 = 0
+																								addr @t1, iat_LocalAlloc
+																								t1 = mem64[t1]
+																								invoke_ind @t1 // advise:contract iat_LocalAlloc
+																								if rv == 0 then
+																									goto .done
+																								end
+																								job = rv
+																								t0 = 0
+																								mem64[job + _Lookup.released] = t0
+																								mem64[job + _Lookup.result] = result
+																								a2 = job
+																								a2 += _Lookup.SIZE
+																								repeat
+																									t1:32 = mem8[host + t0]
+																									mem8[a2 + t0] = t1:32
+																									t0 += 1
+																								until t0 == thread
+
+																								a0 = 0
+																								a1 = 0
+																								addr @a2, _lookup_worker
+																								a3 = job
+																								if_arch x86_64
+																									mov qword [rsp + 32], 0
+																									mov qword [rsp + 40], 0
+																								elseif_arch aarch64
+																									mov x4, 0
+																									mov x5, 0
+																								end
+																								addr @t1, iat_CreateThread
+																								t1 = mem64[t1]
+																								invoke_ind @t1 // advise:contract iat_CreateThread
+																								if rv == 0 then
+																									a0 = job
+																									addr @t1, iat_LocalFree
+																									t1 = mem64[t1]
+																									invoke_ind @t1 // advise:contract iat_LocalFree
+																									goto .done
+																								end
+																								thread = rv
+																								a0 = thread
+																								a1 = wait_ms
+																								addr @t1, iat_WaitForSingleObject
+																								t1 = mem64[t1]
+																								invoke_ind @t1 // advise:contract iat_WaitForSingleObject
+																								if rv:32 == 0 then
+																									result = mem64[job + _Lookup.result]
+																								elseif rv:32 == 258 then
+																									result = -110
+																								end
+																								a0 = thread
+																								addr @t1, iat_CloseHandle
+																								t1 = mem64[t1]
+																								invoke_ind @t1 // advise:contract iat_CloseHandle
+																								a0 = job
+																								invoke _release_lookup
+																								.done:
+																								rv = result
+																							end
+																							ret
+																						end
 
 																					if_arch aarch64
 
@@ -1905,14 +2075,70 @@ contract iat_WSAStartup
 																						freeaddrinfo
 																					end
 
+																					dll_import lookup, "kernel32.dll"
+																						LocalAlloc
+																						LocalFree
+																						CreateThread
+																						WaitForSingleObject
+																						CloseHandle
+																					end
+
 																					region iat, align=8
 																						emit wnet_iat
+																						emit lookup_iat
 																					end
 
 																					region idt, align=4
 																						emit wnet_idt
+																						emit lookup_idt
 																					end
 
 																					region rdata, align=8
 																						emit wnet_rdata
+																						emit lookup_rdata
 																					end
+
+																					contract iat_LocalAlloc
+																						callback
+																							inputs    abi.arg0, abi.arg1
+																							outputs   abi.ret0
+																							clobbers  abi.volatile, flags
+																							stack_max 0
+																							stack_net 0
+																						end
+
+																						contract iat_LocalFree
+																							callback
+																								inputs    abi.arg0
+																								outputs   abi.ret0
+																								clobbers  abi.volatile, flags
+																								stack_max 0
+																								stack_net 0
+																							end
+
+																							contract iat_CreateThread
+																								callback
+																									inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																									outputs   abi.ret0
+																									clobbers  abi.volatile, flags
+																									stack_max 0
+																									stack_net 0
+																								end
+
+																								contract iat_WaitForSingleObject
+																									callback
+																										inputs    abi.arg0, abi.arg1
+																										outputs   abi.ret0
+																										clobbers  abi.volatile, flags
+																										stack_max 0
+																										stack_net 0
+																									end
+
+																									contract iat_CloseHandle
+																										callback
+																											inputs    abi.arg0
+																											outputs   abi.ret0
+																											clobbers  abi.volatile, flags
+																											stack_max 0
+																											stack_net 0
+																										end

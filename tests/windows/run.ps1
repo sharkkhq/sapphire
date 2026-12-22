@@ -15,6 +15,8 @@ Push-Location observer
 try { & .\test_issue297.ps1 } finally { Pop-Location }
 .\net-bind.exe
 if ($LASTEXITCODE) { throw "Win64 TCP bind failed at step $LASTEXITCODE" }
+.\net-dns.exe
+if ($LASTEXITCODE) { throw "Win64 DNS failed at step $LASTEXITCODE" }
 & .\run_async_file_win64.ps1 -Exe .\async-file.exe
 .\lock.exe
 if ($LASTEXITCODE) { throw "Win64 process lock failed: $LASTEXITCODE" }
@@ -25,4 +27,5 @@ if (Test-Path detached-child.txt) {
     if ((Get-Content detached-child.txt -Raw) -ne "child`r`nchild`r`n") { throw 'Unexpected detached child count' }
     'PASS: detached launches with default and inherited handles, then job denial'
 } else { 'PASS: host job denies breakaway (denial path only)' }
+& .\atomic_file.ps1
 exit 0

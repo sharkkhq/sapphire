@@ -42,16 +42,23 @@ export const ERR_REDIRECT:   i64 = -6
 export const ERR_DECOMPRESS: i64 = -7
 export const ERR_BUFFER:     i64 = -8
 export const ERR_PROXY:      i64 = -9
-export const ERR_TIMEOUT:    i64 = -10
-export const ERR_SSRF:       i64 = -11
+export const ERR_TIMEOUT:         i64 = -10 // legacy timeout code, retained for source compatibility
+export const ERR_SSRF:            i64 = -11
+export const ERR_CONNECT_TIMEOUT: i64 = -12
+export const ERR_IDLE_TIMEOUT:    i64 = -13
+export const ERR_TOTAL_TIMEOUT:   i64 = -14
 
 const IO_BUF_CAP:      usize = 32768
 const RAW_BUF_CAP:     usize = 32768
 const URL_BUF_CAP:     usize = 2048
 const HDR_SCRATCH_CAP: usize = 4096
 const MAX_EXTRA_HDRS:  usize = 56
-const DEFAULT_TIMEOUT: u32   = 5000
+const DEFAULT_CONNECT_TIMEOUT: u32 = 5000
+const DEFAULT_IDLE_TIMEOUT:    u32 = 5000
+const DEFAULT_TOTAL_TIMEOUT:   u32 = 30000
 const EINTR_NEG:       isize = -4
+const EAGAIN_NEG:      isize = -11
+const ETIMEDOUT_NEG:   isize = -110
 
 // ============================================================================
 // Public Structs (C layout)
@@ -88,15 +95,19 @@ export struct FetchReq
 	auto_decompress:   u8
 	_pad0:             [2]u8
 	block_private_ips: u8
-	timeout_ms:        u32
+	timeout_ms:        u32 // total deadline; 0 uses finite default
+	connect_timeout_ms: u32
+	idle_timeout_ms:    u32
 end
 
-const assert(sizeof(FetchReq) == 112)
+const assert(sizeof(FetchReq) == 120)
 const assert(offsetof(FetchReq, proto) == 96)
 const assert(offsetof(FetchReq, max_redirects) == 100)
 const assert(offsetof(FetchReq, auto_decompress) == 104)
 const assert(offsetof(FetchReq, block_private_ips) == 107)
 const assert(offsetof(FetchReq, timeout_ms) == 108)
+const assert(offsetof(FetchReq, connect_timeout_ms) == 112)
+const assert(offsetof(FetchReq, idle_timeout_ms) == 116)
 
 export struct FetchResp
 	status:      u32
@@ -157,6 +168,14 @@ struct _HopMeta
 	has_loc: u8
 	_pad0:   [3]u8
 	loc_len: usize
+end
+
+struct _Deadline
+	total_ms:            u64
+	idle_ms:             u64
+	connect_ms:          u64
+	connect_deadline_ms: u64
+	idle_deadline_ms:    u64
 end
 
 // ============================================================================
@@ -328,6 +347,17 @@ function _has_crlf_or_nul(p: *const u8, n: usize): bool
 	return false
 end
 
+function _valid_req_headers(req: *const FetchReq): bool
+	if (req.headers as usize) == 0 or req.header_count == 0 then return true end
+	local i: usize = 0
+	while i < req.header_count do
+		local kv: HeaderKV = req.headers[i]
+		if kv.name_len == 0 or _has_crlf_or_nul(kv.name, kv.name_len) or _has_crlf_or_nul(kv.val, kv.val_len) then return false end
+		i += 1
+	end
+	return true
+end
+
 function _build_authority(host: *const u8, host_len: usize, port: u16, is_https: bool, dst: *u8, cap: usize): (usize, bool)
 	local pos: usize = 0
 	if not _buf_put(dst, cap, &pos, host, host_len) then return 0, false end
@@ -417,49 +447,140 @@ end
 
 // ---- Low-level TCP / TLS I/O Wrappers ----
 
-function _io_send_all(use_tls: bool, fd: i64, tc: *tls.TlsConn, data: *const u8, len: usize): bool
-	if len == 0 then
-		return true
-	end
-	if use_tls then
-		local sent: usize = 0
-		while sent < len do
-			local n: isize = tls.send(tc, &data[sent], len - sent)
-			if n <= 0 then
-				return false
-			end
-			sent += n as usize
-		end
-		return true
-	end
-	local sn: isize = net.send_all(fd, data, len)
-	return sn == (len as isize)
+function _now_ms(): u64
+	return otime.clock_monotonic_ns() / 1000000
 end
 
-function _io_recv_some(use_tls: bool, fd: i64, tc: *tls.TlsConn, dst: *u8, cap: usize): isize
-	if use_tls then
-		return tls.recv(tc, dst, cap)
+function _mark_progress(dl: *_Deadline)
+	dl.idle_deadline_ms = _now_ms() + dl.idle_ms
+end
+
+function _begin_connect(dl: *_Deadline)
+	local now: u64 = _now_ms()
+	local deadline: u64 = now + dl.connect_ms
+	if deadline < dl.total_ms then dl.connect_deadline_ms = deadline
+	else dl.connect_deadline_ms = dl.total_ms end
+	dl.idle_deadline_ms = now + dl.idle_ms
+end
+
+function _tls_retry_allowed(rc: i64, cfg: *const tls.TlsConfig): bool
+	if rc == tls.ERR_VERIFY or rc == tls.ERR_IDLE_TIMEOUT or rc == tls.ERR_TOTAL_TIMEOUT then return false end
+	return cfg.max_version >= tls.VERSION_TLS13 and cfg.min_version <= tls.VERSION_TLS12
+end
+
+function _connect_error(dl: *_Deadline): i64
+	if dl.total_ms <= dl.connect_deadline_ms then return ERR_TOTAL_TIMEOUT end
+	return ERR_CONNECT_TIMEOUT
+end
+
+function _wait_fd(fd: i64, write: bool, dl: *_Deadline, connect_phase: bool): i64
+	local phase = dl.idle_deadline_ms
+	if connect_phase then phase = dl.connect_deadline_ms end
+	local rc = tls.wait_io(fd, write, phase, dl.total_ms)
+	if rc == tls.ERR_TOTAL_TIMEOUT then return ERR_TOTAL_TIMEOUT end
+	if rc == tls.ERR_IDLE_TIMEOUT then
+		if connect_phase then return ERR_CONNECT_TIMEOUT end
+		return ERR_IDLE_TIMEOUT
 	end
-	while true do
-		local n: isize = net.recv_some(fd, dst, cap)
-		if n == EINTR_NEG then
-			continue
+	if rc ~= tls.OK then return ERR_CONNECT end
+	return OK
+end
+
+function _resolve_timed(host_cstr: *const u8, dl: *_Deadline): i64
+	local now: u64 = _now_ms()
+	local deadline: u64 = dl.connect_deadline_ms
+	if dl.total_ms < deadline then deadline = dl.total_ms end
+	if now >= deadline then
+		if dl.total_ms <= dl.connect_deadline_ms then return ERR_TOTAL_TIMEOUT end
+		return ERR_CONNECT_TIMEOUT
+	end
+	local rem: u64 = deadline - now
+	if rem > 4294967295 then rem = 4294967295 end
+	local ip: i64 = net.resolve_ipv4_timeout(host_cstr, rem as u32)
+	local after: u64 = _now_ms()
+	if ip == ETIMEDOUT_NEG as i64 then
+		if dl.total_ms <= dl.connect_deadline_ms then return ERR_TOTAL_TIMEOUT end
+		return ERR_CONNECT_TIMEOUT
+	end
+	if after >= dl.total_ms then return ERR_TOTAL_TIMEOUT end
+	if after >= dl.connect_deadline_ms then return ERR_CONNECT_TIMEOUT end
+	return ip
+end
+
+function _connect_tcp(ip: u32, port: u16, dl: *_Deadline): i64
+	local fd: i64 = net.tcp_connect_nonblock(ip, port)
+	if fd < 0 then return ERR_CONNECT end
+	local rc: i64 = _wait_fd(fd, true, dl, true)
+	if rc ~= OK then net.close(fd as i32); return rc end
+	local so: i64 = net.socket_error(fd)
+	if so < 0 then net.close(fd as i32); return ERR_CONNECT end
+	_mark_progress(dl)
+	return fd
+end
+
+function _io_send_all(use_tls: bool, fd: i64, tc: *tls.TlsConn, data: *const u8, len: usize, dl: *_Deadline, connect_phase: bool): i64
+	if len == 0 then return OK end
+	local sent: usize = 0
+	while sent < len do
+		if use_tls then
+			local wr: i64 = _wait_fd(tc.fd as i64, true, dl, connect_phase)
+			if wr ~= OK then return wr end
+			local n: isize = tls.send(tc, &data[sent], len - sent)
+			if n == tls.ERR_IDLE_TIMEOUT as isize then return ERR_IDLE_TIMEOUT end
+			if n == tls.ERR_TOTAL_TIMEOUT as isize then return ERR_TOTAL_TIMEOUT end
+			if n == EAGAIN_NEG then continue end
+			if n <= 0 then return ERR_CONNECT end
+			sent += n as usize
+		else
+			local wr: i64 = _wait_fd(fd, true, dl, connect_phase)
+			if wr ~= OK then return wr end
+			local n: isize = net.send_some(fd, &data[sent], len - sent)
+			if n == EINTR_NEG or n == EAGAIN_NEG then continue end
+			if n <= 0 then return ERR_CONNECT end
+			sent += n as usize
 		end
-		return n
+		_mark_progress(dl)
+	end
+	return OK
+end
+
+function _io_recv_some(use_tls: bool, fd: i64, tc: *tls.TlsConn, dst: *u8, cap: usize, dl: *_Deadline, connect_phase: bool): isize
+	while true do
+		local io_fd: i64 = fd
+		if use_tls then
+			local pending: isize = tls.recv_pending(tc, dst, cap)
+			if pending > 0 then
+				if _now_ms() >= dl.total_ms then return ERR_TOTAL_TIMEOUT as isize end
+				return pending
+			end
+			io_fd = tc.fd as i64
+		end
+		local wr: i64 = _wait_fd(io_fd, false, dl, connect_phase)
+		if wr ~= OK then return wr as isize end
+		if use_tls then
+			local n: isize = tls.recv(tc, dst, cap)
+			if n == tls.ERR_IDLE_TIMEOUT as isize then return ERR_IDLE_TIMEOUT as isize end
+			if n == tls.ERR_TOTAL_TIMEOUT as isize then return ERR_TOTAL_TIMEOUT as isize end
+			if n == EAGAIN_NEG then continue end
+			if n < 0 then return ERR_CONNECT as isize end
+			if n > 0 then _mark_progress(dl) end
+			return n
+		else
+			local n: isize = net.recv_some(fd, dst, cap)
+			if n == EINTR_NEG or n == EAGAIN_NEG then continue end
+			if n < 0 then return ERR_CONNECT as isize end
+			if n > 0 then _mark_progress(dl) end
+			return n
+		end
 	end
 	return -1
 end
 
 function _find_hdr_end(buf: *const u8, len: usize): usize
-	if len < 4 then
-		return 0
-	end
-	local lim: usize = len - 3
+	if len < 4 then return 0 end
 	local i: usize = 0
-	while i < lim do
-		if buf[i] == 13 and buf[i + 1] == 10 and buf[i + 2] == 13 and buf[i + 3] == 10 then
-			return i + 4
-		end
+	while i < (len - 3) do
+		if buf[i] == 13 and buf[i + 1] == 10 and buf[i + 2] == 13 and buf[i + 3] == 10 then return i + 4 end
 		i += 1
 	end
 	return 0
@@ -475,8 +596,10 @@ function _connect_via_proxy(
 	target_port: u16,
 	do_connect_tunnel: bool,
 	block_private: bool,
-	scratch: *FetchScratch
+	scratch: *FetchScratch,
+	dl: *_Deadline
 ): (i64, i64)
+	_begin_connect(dl)
 	local pu: url.Url
 	if not url.parse(proxy_url, proxy_url_len, &pu) then
 		return -1, ERR_PROXY
@@ -492,15 +615,17 @@ function _connect_via_proxy(
 		pport = 8080
 	end
 
-	local ip: i64 = net.resolve_ipv4(&phost[0])
+	local ip: i64 = _resolve_timed(&phost[0], dl)
 	if ip < 0 then
+		if ip == ERR_CONNECT_TIMEOUT or ip == ERR_TOTAL_TIMEOUT then return -1, ip end
 		return -1, ERR_PROXY
 	end
 	if block_private and is_private_ipv4(ip as u32) then
 		return -1, ERR_SSRF
 	end
-	local fd: i64 = net.tcp_connect(ip as u32, pport)
+	local fd: i64 = _connect_tcp(ip as u32, pport, dl)
 	if fd < 0 then
+		if fd == ERR_CONNECT_TIMEOUT or fd == ERR_TOTAL_TIMEOUT then return -1, fd end
 		return -1, ERR_PROXY
 	end
 
@@ -520,9 +645,10 @@ function _connect_via_proxy(
 	if not _buf_put_u64(&scratch.io_buf[0], IO_BUF_CAP, &pos, target_port as u64) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
 	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n\r\n", 4) then local _ = net.close(fd as i32); return -1, ERR_PROXY end
 
-	if net.send_all(fd, &scratch.io_buf[0], pos) ~= (pos as isize) then
+	local src: i64 = _io_send_all(false, fd, 0 as *tls.TlsConn, &scratch.io_buf[0], pos, dl, true)
+	if src ~= OK then
 		local _ = net.close(fd as i32)
-		return -1, ERR_PROXY
+		return -1, src
 	end
 
 	// Read proxy response until "\r\n\r\n"
@@ -533,13 +659,15 @@ function _connect_via_proxy(
 			local _ = net.close(fd as i32)
 			return -1, ERR_PROXY
 		end
-		local n: isize = _io_recv_some(false, fd, 0 as *tls.TlsConn, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len)
+		local n: isize = _io_recv_some(false, fd, 0 as *tls.TlsConn, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len, dl, true)
 		if n <= 0 then
 			local _ = net.close(fd as i32)
+			if n == ERR_CONNECT_TIMEOUT as isize or n == ERR_IDLE_TIMEOUT as isize or n == ERR_TOTAL_TIMEOUT as isize then return -1, n as i64 end
 			return -1, ERR_PROXY
 		end
 		rx_len += n as usize
-		hend = _find_hdr_end(&scratch.raw_buf[0], rx_len)
+		local p: *const u8 = &scratch.raw_buf[0]
+		hend = _find_hdr_end(p, rx_len)
 	end
 
 	local hr: http.HttpResponse
@@ -575,7 +703,8 @@ function _exec_http1(
 	body_len: usize,
 	strip_auth: bool,
 	strip_referer: bool,
-	now_unix: i64
+	now_unix: i64,
+	dl: *_Deadline
 ): i64
 	// 1. Format HTTP/1.1 request headers into scratch.io_buf
 	local pos: usize = 0
@@ -592,6 +721,10 @@ function _exec_http1(
 
 	if not _has_req_header(req, "connection", 10) then
 		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "Connection: close\r\n", 19) then return ERR_BUFFER end
+	end
+
+	if not _has_req_header(req, "user-agent", 10) then
+		if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "User-Agent: Sapphire\r\n", 22) then return ERR_BUFFER end
 	end
 
 	if body_len > 0 and (not _has_req_header(req, "content-length", 14)) then
@@ -640,13 +773,11 @@ function _exec_http1(
 
 	if not _buf_put(&scratch.io_buf[0], IO_BUF_CAP, &pos, "\r\n", 2) then return ERR_BUFFER end
 
-	if not _io_send_all(use_tls, fd, tc, &scratch.io_buf[0], pos) then
-		return ERR_CONNECT
-	end
+	local src: i64 = _io_send_all(use_tls, fd, tc, &scratch.io_buf[0], pos, dl, false)
+	if src ~= OK then return src end
 	if body_len > 0 and (req.body as usize) ~= 0 then
-		if not _io_send_all(use_tls, fd, tc, req.body, body_len) then
-			return ERR_CONNECT
-		end
+		src = _io_send_all(use_tls, fd, tc, req.body, body_len, dl, false)
+		if src ~= OK then return src end
 	end
 
 	// 2. Read response headers into scratch.raw_buf
@@ -656,12 +787,14 @@ function _exec_http1(
 		if raw_len >= RAW_BUF_CAP then
 			return ERR_PROTO
 		end
-		local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[raw_len], RAW_BUF_CAP - raw_len)
+		local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[raw_len], RAW_BUF_CAP - raw_len, dl, false)
 		if n <= 0 then
+			if n == ERR_IDLE_TIMEOUT as isize or n == ERR_TOTAL_TIMEOUT as isize then return n as i64 end
 			return ERR_PROTO
 		end
 		raw_len += n as usize
-		hend = _find_hdr_end(&scratch.raw_buf[0], raw_len)
+		local p: *const u8 = &scratch.raw_buf[0]
+		hend = _find_hdr_end(p, raw_len)
 	end
 
 	local hr: http.HttpResponse
@@ -771,8 +904,9 @@ function _exec_http1(
 				rem_len -= consumed
 			end
 			if rem_len == 0 and (not done) then
-				local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[0], RAW_BUF_CAP)
+				local n: isize = _io_recv_some(use_tls, fd, tc, &scratch.raw_buf[0], RAW_BUF_CAP, dl, false)
 				if n <= 0 then
+					if n == ERR_IDLE_TIMEOUT as isize or n == ERR_TOTAL_TIMEOUT as isize then return n as i64 end
 					return ERR_PROTO
 				end
 				rem_off = 0
@@ -812,8 +946,9 @@ function _exec_http1(
 			if want_body then
 				dst_ptr = &resp.body_buf[got]
 			end
-			local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want)
+			local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want, dl, false)
 			if n <= 0 then
+				if n == ERR_IDLE_TIMEOUT as isize or n == ERR_TOTAL_TIMEOUT as isize then return n as i64 end
 				return ERR_PROTO
 			end
 			got += n as usize
@@ -844,11 +979,12 @@ function _exec_http1(
 			if got >= resp.body_cap then
 				// Probe for EOF; if more data arrives, buffer is too small
 				local probe: [1]u8
-				local pn: isize = _io_recv_some(use_tls, fd, tc, &probe[0], 1)
+				local pn: isize = _io_recv_some(use_tls, fd, tc, &probe[0], 1, dl, false)
 				if pn == 0 then
 					break
 				end
 				if pn < 0 then
+					if pn == ERR_IDLE_TIMEOUT as isize or pn == ERR_TOTAL_TIMEOUT as isize then return pn as i64 end
 					return ERR_PROTO
 				end
 				return ERR_BUFFER
@@ -856,11 +992,12 @@ function _exec_http1(
 			dst_ptr = &resp.body_buf[got]
 			want = resp.body_cap - got
 		end
-		local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want)
+		local n: isize = _io_recv_some(use_tls, fd, tc, dst_ptr, want, dl, false)
 		if n == 0 then
 			break
 		end
 		if n < 0 then
+			if n == ERR_IDLE_TIMEOUT as isize or n == ERR_TOTAL_TIMEOUT as isize then return n as i64 end
 			return ERR_PROTO
 		end
 		got += n as usize
@@ -886,6 +1023,14 @@ function _build_h2_extra_headers(
 	local cnt: usize = 0
 	local sp_pos: usize = 0
 	local hdrs: *http2.H2Header = &scratch.hdrs.h2_hdrs[0]
+
+	if not _has_req_header(req, "user-agent", 10) then
+		hdrs[cnt].name = "user-agent"
+		hdrs[cnt].name_len = 10
+		hdrs[cnt].val = "Sapphire"
+		hdrs[cnt].val_len = 8
+		cnt += 1
+	end
 
 	if req.auto_decompress ~= 0 and (not _has_req_header(req, "accept-encoding", 15)) then
 		hdrs[cnt].name = "accept-encoding"
@@ -966,7 +1111,8 @@ function _exec_http2(
 	body_len: usize,
 	strip_auth: bool,
 	strip_referer: bool,
-	now_unix: i64
+	now_unix: i64,
+	dl: *_Deadline
 ): i64
 	local hc: *http2.H2Conn = &scratch.work.tcp_h2.h2_conn
 	http2.client_init(hc)
@@ -975,9 +1121,8 @@ function _exec_http2(
 	if sn <= 0 then
 		return ERR_PROTO
 	end
-	if not _io_send_all(true, -1, tc, &scratch.io_buf[0], sn as usize) then
-		return ERR_CONNECT
-	end
+	local src: i64 = _io_send_all(true, -1, tc, &scratch.io_buf[0], sn as usize, dl, false)
+	if src ~= OK then return src end
 
 	local extra_cnt, hok = _build_h2_extra_headers(req, scratch, host, host_len, path, path_len, true, strip_auth, strip_referer, now_unix)
 	if not hok then
@@ -1001,9 +1146,8 @@ function _exec_http2(
 	if sid <= 0 or rtx <= 0 then
 		return ERR_PROTO
 	end
-	if not _io_send_all(true, -1, tc, &scratch.io_buf[0], rtx as usize) then
-		return ERR_CONNECT
-	end
+	src = _io_send_all(true, -1, tc, &scratch.io_buf[0], rtx as usize, dl, false)
+	if src ~= OK then return src end
 
 	local want_body: bool = ((resp.body_buf as usize) ~= 0) and (resp.body_cap > 0)
 	local body_pos: usize = 0
@@ -1015,11 +1159,10 @@ function _exec_http2(
 		if rx_len >= RAW_BUF_CAP then
 			return ERR_PROTO
 		end
-		local rn: isize = tls.recv(tc, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len)
+		local rn: isize = _io_recv_some(true, -1, tc, &scratch.raw_buf[rx_len], RAW_BUF_CAP - rx_len, dl, false)
 		if rn <= 0 then
-			if done then
-				break
-			end
+			if rn == ERR_IDLE_TIMEOUT as isize or rn == ERR_TOTAL_TIMEOUT as isize then return rn as i64 end
+			if done then break end
 			return ERR_PROTO
 		end
 		rx_len += rn as usize
@@ -1028,9 +1171,8 @@ function _exec_http2(
 			local ev: http2.H2Event
 			local consumed, tx_out = http2.feed(hc, &scratch.raw_buf[0], rx_len, &scratch.io_buf[0], IO_BUF_CAP, &ev)
 			if tx_out > 0 then
-				if not _io_send_all(true, -1, tc, &scratch.io_buf[0], tx_out as usize) then
-					return ERR_CONNECT
-				end
+				src = _io_send_all(true, -1, tc, &scratch.io_buf[0], tx_out as usize, dl, false)
+				if src ~= OK then return src end
 			end
 			if consumed < 0 then
 				return ERR_PROTO
@@ -1098,24 +1240,26 @@ end
 
 // ---- HTTP/3 Execution over QUIC v1 + UDP ----
 
-function _quic_pump_tx(qc: *quic.QuicConn, sock: *const udp.UdpSocket, now_ms: u64): bool
+function _quic_pump_tx(qc: *quic.QuicConn, sock: *const udp.UdpSocket, now_ms: u64, dl: *_Deadline): i64
 	local dgram: [2048]u8
 	local iters: usize = 0
 	while iters < 32 do
 		local n: isize = quic.poll_tx(qc, now_ms, &dgram[0], 2048)
-		if n < 0 then
-			return false
-		end
-		if n == 0 then
-			return true
-		end
-		local sn: isize = udp.send(sock, &dgram[0], n as usize)
-		if sn ~= n then
-			return false
+		if n < 0 then return ERR_CONNECT end
+		if n == 0 then return OK end
+		// poll_tx has consumed the datagram. Retry the same bytes on backpressure.
+		while true do
+			local connecting = not quic.is_established(qc) and dl.connect_deadline_ms < dl.idle_deadline_ms
+			local wrc = _wait_fd(sock.fd as i64, true, dl, connecting)
+			if wrc ~= OK then return wrc end
+			local sn = udp.send(sock, &dgram[0], n as usize)
+			if sn == udp.ERR_AGAIN as isize then continue end
+			if sn ~= n then return ERR_CONNECT end
+			break
 		end
 		iters += 1
 	end
-	return true
+	return OK
 end
 
 function _exec_http3(
@@ -1127,6 +1271,7 @@ function _exec_http3(
 	host: *const u8,
 	host_len: usize,
 	port: u16,
+	resolved_ip: u32,
 	method: *const u8,
 	method_len: usize,
 	authority: *const u8,
@@ -1138,13 +1283,14 @@ function _exec_http3(
 	body_len: usize,
 	strip_auth: bool,
 	strip_referer: bool,
-	timeout_ms: u32,
-	now_unix: i64
+	now_unix: i64,
+	dl: *_Deadline
 ): i64
 	local sock: udp.UdpSocket
-	if udp.connect(&sock, host_cstr, port) ~= udp.OK then
-		return ERR_CONNECT
-	end
+	local ua: udp.UdpAddr
+	udp.addr_from_u32(resolved_ip, port, &ua)
+	if udp.connect_addr(&sock, &ua) ~= udp.OK then return ERR_CONNECT end
+	if udp.set_nonblock(&sock, true) ~= udp.OK then udp.close(&sock); return ERR_CONNECT end
 
 	local seed32: [32]u8
 	if rng.fill_bytes(&seed32[0], 32) ~= 0 then
@@ -1180,7 +1326,7 @@ function _exec_http3(
 			qcfg.tls_cfg.now_unix = tcfg.now_unix
 		end
 	end
-	qcfg.max_idle_timeout_ms = (timeout_ms as u64) * 2
+	qcfg.max_idle_timeout_ms = dl.idle_ms
 	qcfg.initial_max_data = 65536
 	qcfg.initial_max_stream_data = 32768
 	qcfg.initial_max_streams_bidi = 16
@@ -1192,26 +1338,26 @@ function _exec_http3(
 		return ERR_TLS
 	end
 
-	local start_ms: u64 = otime.clock_monotonic_ns() / 1000000
-	local deadline_ms: u64 = start_ms + (timeout_ms as u64)
+	local start_ms: u64 = _now_ms()
+	local connect_deadline_ms: u64 = dl.connect_deadline_ms
+	dl.idle_deadline_ms = start_ms + dl.idle_ms
 	local dgram: [2048]u8
 
 	// 1. Handshake pump loop
 	while not quic.is_established(qc) do
-		local now_ms: u64 = otime.clock_monotonic_ns() / 1000000
-		if now_ms >= deadline_ms then
-			udp.close(&sock)
-			return ERR_TIMEOUT
-		end
-		if not _quic_pump_tx(qc, &sock, now_ms) then
-			udp.close(&sock)
-			return ERR_CONNECT
-		end
+		local now_ms: u64 = _now_ms()
+		if now_ms >= dl.total_ms then udp.close(&sock); return ERR_TOTAL_TIMEOUT end
+		if now_ms >= connect_deadline_ms then udp.close(&sock); return _connect_error(dl) end
+		if now_ms >= dl.idle_deadline_ms then udp.close(&sock); return ERR_IDLE_TIMEOUT end
+		local pump_rc: i64 = _quic_pump_tx(qc, &sock, now_ms, dl)
+		if pump_rc ~= OK then udp.close(&sock); return pump_rc end
 		if quic.is_closed(qc) then
 			udp.close(&sock)
 			return ERR_TLS
 		end
-		local rem_ms: u64 = deadline_ms - now_ms
+		local rem_ms: u64 = dl.total_ms - now_ms
+		if (connect_deadline_ms - now_ms) < rem_ms then rem_ms = connect_deadline_ms - now_ms end
+		if (dl.idle_deadline_ms - now_ms) < rem_ms then rem_ms = dl.idle_deadline_ms - now_ms end
 		local wait_ms: i32 = 50
 		if rem_ms < 50 then
 			wait_ms = rem_ms as i32
@@ -1222,6 +1368,7 @@ function _exec_http3(
 		local rn: isize = udp.recv_timeout(&sock, &dgram[0], 2048, wait_ms)
 		local after_ms: u64 = otime.clock_monotonic_ns() / 1000000
 		if rn > 0 then
+			dl.idle_deadline_ms = after_ms + dl.idle_ms
 			local frc: i64 = quic.feed_rx(qc, after_ms, &dgram[0], rn as usize)
 			if frc < 0 then
 				udp.close(&sock)
@@ -1234,6 +1381,8 @@ function _exec_http3(
 			return ERR_CONNECT
 		end
 	end
+
+	dl.idle_deadline_ms = _now_ms() + dl.idle_ms
 
 	// 2. Initialize HTTP/3 connection & open control + QPACK uni streams
 	local h3c: *http3.H3Conn = &scratch.work.quic_h3.h3_conn
@@ -1315,21 +1464,29 @@ function _exec_http3(
 			return ERR_PROTO
 		end
 		written += wn as usize
-		local t_now: u64 = otime.clock_monotonic_ns() / 1000000
-		if t_now >= deadline_ms then
-			udp.close(&sock)
-			return ERR_TIMEOUT
-		end
-		local _ = _quic_pump_tx(qc, &sock, t_now)
+		local t_now: u64 = _now_ms()
+		if t_now >= dl.total_ms then udp.close(&sock); return ERR_TOTAL_TIMEOUT end
+		local pump_rc: i64 = _quic_pump_tx(qc, &sock, t_now, dl)
+		if pump_rc ~= OK then udp.close(&sock); return pump_rc end
 		if wn == 0 then
-			local n_r: isize = udp.recv_timeout(&sock, &scratch.raw_buf[0], 2048, 25)
-			local t2: u64 = otime.clock_monotonic_ns() / 1000000
+			local now: u64 = _now_ms()
+			if now >= dl.total_ms then udp.close(&sock); return ERR_TOTAL_TIMEOUT end
+			if now >= dl.idle_deadline_ms then udp.close(&sock); return ERR_IDLE_TIMEOUT end
+			local qwait: u64 = 25
+			if (dl.total_ms - now) < qwait then qwait = dl.total_ms - now end
+			if (dl.idle_deadline_ms - now) < qwait then qwait = dl.idle_deadline_ms - now end
+			if qwait == 0 then qwait = 1 end
+			local n_r: isize = udp.recv_timeout(&sock, &scratch.raw_buf[0], 2048, qwait as i32)
+			local t2: u64 = _now_ms()
 			if n_r > 0 then
-				local _ = quic.feed_rx(qc, t2, &scratch.raw_buf[0], n_r as usize)
+				dl.idle_deadline_ms = t2 + dl.idle_ms
+				if quic.feed_rx(qc, t2, &scratch.raw_buf[0], n_r as usize) < 0 then udp.close(&sock); return ERR_PROTO end
 			elseif n_r == udp.ERR_TIMEOUT then
 				quic.on_timeout(qc, t2)
+			elseif n_r ~= udp.ERR_AGAIN then udp.close(&sock); return ERR_CONNECT
 			end
-			local _ = _quic_pump_tx(qc, &sock, t2)
+			local pump_rc2: i64 = _quic_pump_tx(qc, &sock, t2, dl)
+			if pump_rc2 ~= OK then udp.close(&sock); return pump_rc2 end
 		end
 	end
 
@@ -1337,15 +1494,11 @@ function _exec_http3(
 	local rx_total: usize = 0
 	local peer_fin: u8 = 0
 	while peer_fin == 0 do
-		local now_ms: u64 = otime.clock_monotonic_ns() / 1000000
-		if now_ms >= deadline_ms then
-			udp.close(&sock)
-			return ERR_TIMEOUT
-		end
-		if not _quic_pump_tx(qc, &sock, now_ms) then
-			udp.close(&sock)
-			return ERR_CONNECT
-		end
+		local now_ms: u64 = _now_ms()
+		if now_ms >= dl.total_ms then udp.close(&sock); return ERR_TOTAL_TIMEOUT end
+		if now_ms >= dl.idle_deadline_ms then udp.close(&sock); return ERR_IDLE_TIMEOUT end
+		local pump_rc: i64 = _quic_pump_tx(qc, &sock, now_ms, dl)
+		if pump_rc ~= OK then udp.close(&sock); return pump_rc end
 		if rx_total < RAW_BUF_CAP then
 			local sr: isize = quic.stream_read(qc, req_sid as u64, &scratch.raw_buf[rx_total], RAW_BUF_CAP - rx_total, &peer_fin)
 			if sr > 0 then
@@ -1361,7 +1514,8 @@ function _exec_http3(
 		if quic.is_closed(qc) then
 			break
 		end
-		local rem_ms: u64 = deadline_ms - now_ms
+		local rem_ms: u64 = dl.total_ms - now_ms
+		if (dl.idle_deadline_ms - now_ms) < rem_ms then rem_ms = dl.idle_deadline_ms - now_ms end
 		local wait_ms: i32 = 50
 		if rem_ms < 50 then
 			wait_ms = rem_ms as i32
@@ -1372,6 +1526,7 @@ function _exec_http3(
 		local rn: isize = udp.recv_timeout(&sock, &dgram[0], 2048, wait_ms)
 		local after_ms: u64 = otime.clock_monotonic_ns() / 1000000
 		if rn > 0 then
+			dl.idle_deadline_ms = after_ms + dl.idle_ms
 			local _ = quic.feed_rx(qc, after_ms, &dgram[0], rn as usize)
 		elseif rn == (udp.ERR_TIMEOUT as isize) then
 			quic.on_timeout(qc, after_ms)
@@ -1390,7 +1545,7 @@ function _exec_http3(
 	// Clean QUIC close
 	quic.close(qc, true, http3.H3_NO_ERROR)
 	local close_ms: u64 = otime.clock_monotonic_ns() / 1000000
-	local _ = _quic_pump_tx(qc, &sock, close_ms)
+	local _ = _quic_pump_tx(qc, &sock, close_ms, dl)
 	udp.close(&sock)
 
 	if rx_total == 0 then
@@ -1528,7 +1683,9 @@ export function req_default(req: *FetchReq)
 	req.proto = PROTO_AUTO
 	req.max_redirects = 5
 	req.auto_decompress = 1
-	req.timeout_ms = DEFAULT_TIMEOUT
+	req.connect_timeout_ms = DEFAULT_CONNECT_TIMEOUT
+	req.idle_timeout_ms = DEFAULT_IDLE_TIMEOUT
+	req.timeout_ms = DEFAULT_TOTAL_TIMEOUT
 end
 
 export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScratch): i64
@@ -1538,6 +1695,7 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 	if (req.url as usize) == 0 or req.url_len == 0 or req.url_len > URL_BUF_CAP then
 		return ERR_URL
 	end
+	if not _valid_req_headers(req) then return ERR_INVALID end
 
 	// Preserve caller's output buffer pointers/capacities, reset response fields
 	local saved_body_buf: *u8 = resp.body_buf
@@ -1550,10 +1708,19 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 	resp.hdr_buf = saved_hdr_buf
 	resp.hdr_cap = saved_hdr_cap
 
+	local connect_timeout_ms: u32 = req.connect_timeout_ms
+	if connect_timeout_ms == 0 then connect_timeout_ms = DEFAULT_CONNECT_TIMEOUT end
+	local idle_timeout_ms: u32 = req.idle_timeout_ms
+	if idle_timeout_ms == 0 then idle_timeout_ms = DEFAULT_IDLE_TIMEOUT end
 	local timeout_ms: u32 = req.timeout_ms
-	if timeout_ms == 0 then
-		timeout_ms = DEFAULT_TIMEOUT
-	end
+	if timeout_ms == 0 then timeout_ms = DEFAULT_TOTAL_TIMEOUT end
+	local start_ms: u64 = otime.clock_monotonic_ns() / 1000000
+	local dl: _Deadline
+	dl.total_ms = start_ms + (timeout_ms as u64)
+	dl.idle_ms = idle_timeout_ms as u64
+	dl.connect_ms = connect_timeout_ms as u64
+	dl.connect_deadline_ms = 0
+	dl.idle_deadline_ms = 0
 
 	local now_unix: i64 = (otime.clock_realtime_ns() / 1000000000) as i64
 	if (req.tls_cfg as usize) ~= 0 and req.tls_cfg.now_unix ~= 0 then
@@ -1656,10 +1823,12 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 
 		// CVE-2026-33752: SSRF block on every hop (direct, redirect, and DNS rebound hostnames)
 		// BEFORE any socket is opened. Resolve once and reuse the checked IP on the direct path.
+		_begin_connect(&dl)
 		local resolved_ip: i64 = -1
 		if req.block_private_ips ~= 0 then
-			resolved_ip = net.resolve_ipv4(&host_cstr[0])
+			resolved_ip = _resolve_timed(&host_cstr[0], &dl)
 			if resolved_ip < 0 then
+				if resolved_ip == ERR_CONNECT_TIMEOUT or resolved_ip == ERR_TOTAL_TIMEOUT then return resolved_ip end
 				return ERR_CONNECT
 			end
 			if is_private_ipv4(resolved_ip as u32) then
@@ -1695,33 +1864,36 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			end
 			local fd: i64 = -1
 			if use_proxy then
-				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, false, req.block_private_ips ~= 0, scratch)
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, false, req.block_private_ips ~= 0, scratch, &dl)
 				if prc ~= OK then
 					return prc
 				end
 				fd = pfd
 				// For plain HTTP via proxy, send absolute URI as request-target
-				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &scratch.url_buf[0], cur_url_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &scratch.url_buf[0], cur_url_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix, &dl)
 			else
 				local ip: i64 = resolved_ip
 				if ip < 0 then
-					ip = net.resolve_ipv4(&host_cstr[0])
+					ip = _resolve_timed(&host_cstr[0], &dl)
 				end
 				if ip < 0 then
+					if ip == ERR_CONNECT_TIMEOUT or ip == ERR_TOTAL_TIMEOUT then return ip end
 					return ERR_CONNECT
 				end
-				fd = net.tcp_connect(ip as u32, port)
-				if fd < 0 then
-					return ERR_CONNECT
-				end
-				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
+				fd = _connect_tcp(ip as u32, port, &dl)
+				if fd < 0 then return fd end
+				hop_rc = _exec_http1(req, resp, scratch, &meta, false, fd, 0 as *tls.TlsConn, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, false, cur_body_len, strip_auth, downgraded_https_to_http, now_unix, &dl)
 			end
 			local _ = net.close(fd as i32)
 		elseif req.proto == PROTO_HTTP3 then
 			if use_proxy then
 				return ERR_PROXY
 			end
-			hop_rc = _exec_http3(req, resp, scratch, &meta, &host_cstr[0], host_ptr, host_len, port, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, timeout_ms, now_unix)
+			local h3_ip: i64 = resolved_ip
+			if h3_ip < 0 then h3_ip = _resolve_timed(&host_cstr[0], &dl) end
+			if h3_ip == ERR_CONNECT_TIMEOUT or h3_ip == ERR_TOTAL_TIMEOUT then return h3_ip end
+			if h3_ip < 0 then return ERR_CONNECT end
+			hop_rc = _exec_http3(req, resp, scratch, &meta, &host_cstr[0], host_ptr, host_len, port, h3_ip as u32, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, now_unix, &dl)
 		else
 			// HTTPS over TLS (PROTO_AUTO, PROTO_HTTP1, or PROTO_HTTP2)
 			local eff_cfg: tls.TlsConfig
@@ -1751,26 +1923,60 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			local tc: *tls.TlsConn = &scratch.work.tcp_h2.tls_conn
 			local proxy_fd: i64 = -1
 			if use_proxy then
-				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, req.block_private_ips ~= 0, scratch)
+				local pfd, prc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, req.block_private_ips ~= 0, scratch, &dl)
 				if prc ~= OK then
 					return prc
 				end
 				proxy_fd = pfd
-				local trc: i64 = tls.client_handshake_fd(tc, proxy_fd as i32, &eff_cfg)
+				local trc: i64 = tls.client_handshake_fd_timed(tc, proxy_fd as i32, &eff_cfg, idle_timeout_ms, dl.total_ms)
 				if trc ~= tls.OK then
 					local _ = net.close(proxy_fd as i32)
-					return ERR_TLS
+					if trc == tls.ERR_IDLE_TIMEOUT then return ERR_IDLE_TIMEOUT end
+					if trc == tls.ERR_TOTAL_TIMEOUT then return ERR_TOTAL_TIMEOUT end
+					if not _tls_retry_allowed(trc, &eff_cfg) then return ERR_TLS end
+					local rfd, rrc = _connect_via_proxy(req.proxy_url, req.proxy_url_len, host_ptr, host_len, port, true, req.block_private_ips ~= 0, scratch, &dl)
+					if rrc ~= OK then return rrc end
+					eff_cfg.max_version = tls.VERSION_TLS12
+					proxy_fd = rfd
+					trc = tls.client_handshake_fd_timed(tc, proxy_fd as i32, &eff_cfg, idle_timeout_ms, dl.total_ms)
+					if trc ~= tls.OK then
+						local __ = net.close(proxy_fd as i32)
+						if trc == tls.ERR_IDLE_TIMEOUT then return ERR_IDLE_TIMEOUT end
+						if trc == tls.ERR_TOTAL_TIMEOUT then return ERR_TOTAL_TIMEOUT end
+						return ERR_TLS
+					end
 				end
 			else
-				local trc: i64 = tls.connect_tcp(tc, &host_cstr[0], port, &eff_cfg)
-				if trc == tls.ERR_CONNECT then
+				local tls_ip: i64 = resolved_ip
+				if tls_ip < 0 then tls_ip = _resolve_timed(&host_cstr[0], &dl) end
+				if tls_ip < 0 then
+					if tls_ip == ERR_CONNECT_TIMEOUT or tls_ip == ERR_TOTAL_TIMEOUT then return tls_ip end
 					return ERR_CONNECT
 				end
+				local direct_fd: i64 = _connect_tcp(tls_ip as u32, port, &dl)
+				if direct_fd < 0 then return direct_fd end
+				local trc: i64 = tls.client_handshake_fd_timed(tc, direct_fd as i32, &eff_cfg, idle_timeout_ms, dl.total_ms)
 				if trc ~= tls.OK then
-					return ERR_TLS
+					local _ = net.close(direct_fd as i32)
+					if trc == tls.ERR_IDLE_TIMEOUT then return ERR_IDLE_TIMEOUT end
+					if trc == tls.ERR_TOTAL_TIMEOUT then return ERR_TOTAL_TIMEOUT end
+					if not _tls_retry_allowed(trc, &eff_cfg) then return ERR_TLS end
+					_begin_connect(&dl)
+					direct_fd = _connect_tcp(tls_ip as u32, port, &dl)
+					if direct_fd < 0 then return direct_fd end
+					eff_cfg.max_version = tls.VERSION_TLS12
+					trc = tls.client_handshake_fd_timed(tc, direct_fd as i32, &eff_cfg, idle_timeout_ms, dl.total_ms)
+					if trc ~= tls.OK then
+						local __ = net.close(direct_fd as i32)
+						if trc == tls.ERR_IDLE_TIMEOUT then return ERR_IDLE_TIMEOUT end
+						if trc == tls.ERR_TOTAL_TIMEOUT then return ERR_TOTAL_TIMEOUT end
+						return ERR_TLS
+					end
 				end
+				proxy_fd = direct_fd
 			end
 
+			_mark_progress(&dl)
 			resp.tls_version = tls.negotiated_version(tc)
 			local alpn_buf: [16]u8
 			local alpn_n: usize = tls.negotiated_alpn(tc, &alpn_buf[0], 16)
@@ -1785,9 +1991,9 @@ export function fetch(req: *const FetchReq, resp: *FetchResp, scratch: *FetchScr
 			end
 
 			if is_h2 and req.proto ~= PROTO_HTTP1 then
-				hop_rc = _exec_http2(req, resp, scratch, &meta, tc, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, host_ptr, host_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
+				hop_rc = _exec_http2(req, resp, scratch, &meta, tc, cur_method, cur_method_len, &auth_buf[0], auth_len, &target_buf[0], target_len, host_ptr, host_len, path_ptr, path_len, cur_body_len, strip_auth, downgraded_https_to_http, now_unix, &dl)
 			else
-				hop_rc = _exec_http1(req, resp, scratch, &meta, true, -1, tc, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, true, cur_body_len, strip_auth, downgraded_https_to_http, now_unix)
+				hop_rc = _exec_http1(req, resp, scratch, &meta, true, -1, tc, cur_method, cur_method_len, &target_buf[0], target_len, &auth_buf[0], auth_len, host_ptr, host_len, path_ptr, path_len, true, cur_body_len, strip_auth, downgraded_https_to_http, now_unix, &dl)
 			end
 
 			tls.close(tc)

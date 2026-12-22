@@ -93,6 +93,17 @@ out=$("$debugger" -g "$work/frames.defogger" -e "run $work/frames" -e 'break fra
 kdb_assert_grep "$out" '^#1 0x[0-9a-f]* frameless_demo\.after_frameless+' 'Sapphire frame metadata'
 echo 'PASS: Sapphire frame metadata and sidecar symbols'
 
+# Both nested tracers use the command workspace, separate from the interactive
+# session's thread table. Exercise each in the same process, including reuse.
+"${SAPPHIRE:-./sapphire}" build -t sysv_x64 --debug tests/defogger/fixtures/cpu/contract_demo.asm -o "$work/contracts"
+chmod +x "$work/contracts"
+check="contract check $work/contracts.defogger $work/contracts"
+out=$("$debugger" -e "$check" -e "diff record-x64 $work/trace.ktr $work/frames" -e "$check" -e quit 2>&1)
+kdb_assert_grep "$out" '^RECORD_OK steps=[1-9]' 'live x64 diff trace'
+test -s "$work/trace.ktr"
+test "$(grep -c '^contract summary: .*violations=1 ' <<< "$out")" -eq 2
+echo 'PASS: nested contract and diff tracers have space for their sparse thread tables'
+
 # The artificial BP record points at data. Never actually execute the RET:
 # inspect the stopped PC after finish and terminate this fixture in place.
 cat > "$work/invalid.S" <<'EOF'

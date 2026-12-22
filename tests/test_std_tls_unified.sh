@@ -434,6 +434,8 @@ import "std/net/ca_bundle.asm" as ca
 import "std/net/tls.asm" as tls
 import "std/os/fs.asm" as osfs
 import "std/os/net.asm" as net
+import "std/os/poll.asm" as poll
+import "std/os/time.asm" as otime
 import "std/os/sync.asm" as sync
 import "std/os/thread.asm" as thr
 import "$TMP/self_test.asm" as stest
@@ -482,6 +484,8 @@ emit tls12.text
 emit ca.text
 emit osfs.text
 emit net.text
+emit poll.text
+emit otime.text
 emit sync.text
 emit thr.text
 emit linux.text
@@ -728,6 +732,8 @@ import "std/net/ca_bundle.asm" as ca
 import "std/net/tls.asm" as tls
 import "std/os/fs.asm" as osfs
 import "std/os/net.asm" as net
+import "std/os/poll.asm" as poll
+import "std/os/time.asm" as otime
 import "$TMP/live_client.asm" as lc
 
 org 0x400000
@@ -776,6 +782,8 @@ emit tls12.text
 emit ca.text
 emit osfs.text
 emit net.text
+emit poll.text
+emit otime.text
 emit linux.text
 emit tls.text
 emit lc.text

@@ -91,6 +91,7 @@ import "std/os/net.asm" as net
 region text
 	export function check_net_ffi(host: *const u8, buf: *u8, peer: *u8, out_opt: *i32): i64
 		local ip: i64 = net.resolve_ipv4(host)
+		ip = net.resolve_ipv4_timeout(host, 25)
 		if ip < 0 then
 			return -1
 		end
@@ -178,6 +179,22 @@ _start:
 
 		frame locals(poller: poll.Poller, evs: u8[64], peer: sys.SockAddrIn, rx: u8[16], optv: i32), align 16
 			// 1. Offline resolve_ipv4("127.0.0.1") & resolve_ipv4("localhost")
+			addr.near @a0, s_loop_ip
+			a1 = 0
+			invoke net.resolve_ipv4_timeout
+			t0 = -110
+			if rv ~= t0 then
+				a0 = 12
+				invoke proc.exit
+			end
+			addr.near @a0, s_localhost
+			a1 = 25
+			invoke net.resolve_ipv4_timeout
+			movi @t0, 0x0100007f
+			if rv ~= t0 then
+				a0 = 13
+				invoke proc.exit
+			end
 			addr.near @a0, s_loop_ip
 			invoke net.resolve_ipv4
 			movi @t0, 0x0100007f
@@ -487,6 +504,83 @@ echo "PASS: sysv_x64 live loopback runtime test passed (exit 0)."
 chmod +x "$TMP/net_ext_a64"
 run_a64 "$TMP/net_ext_a64"
 echo "PASS: aapcs64 live loopback runtime test passed (exit 0)."
+
+# Redirect only the DNS destination in a temporary backend. Keep the real
+# socket, ppoll, parsing, timeout and close paths; never use the host's DNS.
+cat > "$TMP/dns_wait.asm" <<'EOF'
+import "std/elf64_exe.asm" as elf_exe
+import "std/os/proc.asm" as proc
+import "dns_loopback.asm" as net
+org 0x400000
+emit elf_exe.wx(entry=_start, text_end=text_end, mem_end=mem_end)
+emit net.text
+emit proc.text
+test_host: cstr "timeout.invalid"
+align 16
+_start:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, rv @ abi.ret0, t0 @ abi.t0
+		addr.near @a0, test_host
+		a1 = 45
+		invoke net.resolve_ipv4_timeout
+		t0 = -110
+		if rv ~= t0 then
+			a0 = 1
+			invoke proc.exit
+		end
+		addr.near @a0, test_host
+		movi @a1, 0xffffffff
+		invoke net.resolve_ipv4_timeout
+		movi @t0, 0x0100007f
+		if rv ~= t0 then
+			a0 = 2
+			invoke proc.exit
+		end
+		a0 = 0
+		invoke proc.exit
+	end
+text_end:
+align 0x1000
+mem_end:
+EOF
+python3 - "$ROOT" "$TMP" "$SAPPHIRE" "$X64_QEMU" "$A64_QEMU" <<'PY'
+from pathlib import Path
+import socket, subprocess, sys, time
+
+root, tmp, sapphire, x64, a64 = sys.argv[1:]
+tmp = Path(tmp)
+source = (Path(root) / 'std/os/net_linux.asm').read_text()
+with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as server:
+    server.bind(('127.0.0.1', 0))
+    server.settimeout(1.5)
+    for old, new in [('"../abi/linux.asm"', '"std/abi/linux.asm"'),
+                     ('invoke _read_resolv_ns', 'movi @rv, 0x0100007f'),
+                     ('movi @t1, 0x3500', f'movi @t1, {socket.htons(server.getsockname()[1])}')]:
+        assert source.count(old) == 1, old
+        source = source.replace(old, new)
+    (tmp / 'dns_loopback.asm').write_text(source)
+    for target, runner in [('sysv_x64', x64), ('aapcs64', a64)]:
+        exe = tmp / target
+        subprocess.run([sapphire, 'build', '--target', target, tmp / 'dns_wait.asm', '-o', exe], check=True)
+        exe.chmod(0o700)
+        child = subprocess.Popen(([runner] if runner else []) + [exe])
+        try:
+            start = time.monotonic()
+            server.recvfrom(512)  # Deliberately drop the first query.
+            query, peer = server.recvfrom(512)
+            assert time.monotonic() - start >= 0.040, 'timeout returned too early'
+            answer = query[:2] + bytes.fromhex('8180 0001 0001 0000 0000') + query[12:]
+            server.sendto(answer + bytes.fromhex('c00c 0001 0001 00000001 0004 7f000001'), peer)
+            assert child.wait(timeout=2) == 0, child.returncode
+        finally:
+            child.kill()
+            child.wait()
+        print(f'PASS: {target} finite DNS timeout and synthetic A record.')
+PY
+
+for target in win64_x64 win64_a64; do
+	"$SAPPHIRE" build --target "$target" "$ROOT/tests/windows/net_dns.asm" -o "$TMP/dns_$target.exe"
+done
 
 echo "=== 6. XNU svc 0x80 Behavioral Check (Darwin SO_NOSIGPIPE + TCP_NODELAY) ==="
 if [ "$HOST_ARCH" = "aarch64" ] || [ -n "${A64_QEMU:-}" ]; then
