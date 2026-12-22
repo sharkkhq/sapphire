@@ -15,6 +15,7 @@ function Test-I386Library([string]$module, [string]$caller) {
     Push-Location "i386-$module"
     try {
         $info = New-Object Diagnostics.ProcessStartInfo (Resolve-Path $caller).Path
+        if ($module -eq 'lock') { $info.Arguments = '--interop' }
         $info.UseShellExecute = $false
         $info.WorkingDirectory = (Get-Location).Path
         $p = [Diagnostics.Process]::Start($info)

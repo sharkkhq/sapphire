@@ -225,7 +225,7 @@ static void child_brief(const char *path, const char *label) {
 	ExitProcess(0);
 }
 
-static void run_parent(const char *path) {
+static void run_parent(const char *path, int interop) {
 	struct Lock lk, lk2;
 	struct LockHolder info;
 	char exe[260];
@@ -345,6 +345,19 @@ static void run_parent(const char *path) {
 	if (api.close(&lk) != 0) fail(60);
 	reap_child(&pi, 5000, &exit_code);
 	if (exit_code != 0) fail(61);
+	// The 64-bit implementation publishes the same wire format. Verify its
+	// live PID, label and ownership from the 32-bit consumer, then crash release.
+	if (interop) {
+		zero_mem(&lk, sizeof(lk));
+		if (api.open(&lk, path) != 0) fail(65);
+		if (!spawn_child("..\\lock.exe", "--mode hold --path", path, "--label x64", &pi)) fail(66);
+		int known = wait_holder(&lk, pi.dwProcessId, "x64");
+		i32 busy = api.try_lock(&lk);
+		kill_child(&pi);
+		if (!known || busy != 1) fail(67);
+		if (api.acquire(&lk, 2000000000ULL) != 0) fail(68);
+		if (api.close(&lk) != 0) fail(69);
+	}
 
 	print_ok();
 	ExitProcess(0);
@@ -356,7 +369,9 @@ void start(void) {
 	int n = split_args(cmdline, tok);
 	if (!load_api()) ExitProcess(2);
 	current_pid = GetCurrentProcessId();
-	if (n == 1) run_parent("lock32_test.lock");
+	if (n == 1) run_parent("lock32_test.lock", 0);
+	if (n == 2 && str_len(tok[1]) == 9 && bytes_eq((u8 *)tok[1], "--interop", 9))
+		run_parent("lock32_test.lock", 1);
 	if (n == 4 && tok[1][0] == '-' && tok[1][1] == '-' && tok[1][2] == 'h' && tok[1][3] == 'o' && tok[1][4] == 'l' && tok[1][5] == 'd' && tok[1][6] == 0) {
 		child_hold(tok[2], tok[3]);
 	} else if (n == 4 && tok[1][0] == '-' && tok[1][1] == '-' && tok[1][2] == 'b' && tok[1][3] == 'r' && tok[1][4] == 'i' && tok[1][5] == 'e' && tok[1][6] == 'f' && tok[1][7] == 0) {
