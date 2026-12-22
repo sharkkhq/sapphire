@@ -318,6 +318,7 @@ s_err_run:     byte "error: launch failed (errno ", 0
 s_err_busy: byte "error: detach the current target first", 10, 0
 s_err_attach:  byte "error: attach failed (errno ", 0
 s_err_nomatch: byte "error: no process matching: ", 0
+s_err_ambiguous: byte "error: multiple processes match; attach by PID", 10, 0
 s_matched_pid: byte "matched pid ", 0
 s_err_maps:    byte "error: failed to read /proc/<pid>/maps\n", 0
 s_err_xregs:   byte "error: failed to read xstate registers\n", 0
@@ -628,8 +629,13 @@ exec_native_cmd:
 		call pe.find_pid_name
 		test rax, rax
 		jz .attach_no_match
+		cmp rdx, 1
+		je .attach_unique
+		lea rdi, [s_err_ambiguous]
+		call io.write_cstr
+		jmp .done
+	.attach_unique:
 		mov qword [rsp + 16], rax
-		mov qword [rsp + 24], rdx
 		lea rdi, [s_matched_pid]
 		call io.write_cstr
 		mov rdi, qword [rsp + 16]

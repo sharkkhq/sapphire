@@ -345,23 +345,41 @@ EOF
     assert_contains "${DASH}" "[mode=x86-32/compat]" "defogger -- compat32"
     echo "PASS: live 32-bit regs/set_regs/disas/args/launch/--"
 
-    echo "== 7. Attach by process name (dd.exe) + auto modules/ABI =="
+    name="df$$.exe"
+    cp "${TMP}/dd.exe" "${TMP}/$name"
+    echo "== 7. Attach by process name (${name}) + auto modules/ABI =="
     mkfifo "${TMP}/ready.fifo"
-    "${TMP}/dd.exe" > "${TMP}/ready.fifo" &
+    "${TMP}/${name}" > "${TMP}/ready.fifo" &
     DDPID=$!
     BG_PIDS+=("${DDPID}")
     read -r READY < "${TMP}/ready.fifo"
-    [[ "${READY}" == "R" ]] || fail "dd.exe did not signal readiness"
-    ATT="$("${DEFOGGER}" -e "attach dd.exe" -e "regs" -e "abi" -e "modules" -e "detach")"
+    [[ "${READY}" == "R" ]] || fail "${name} did not signal readiness"
+    # A later, equally long comm must not be mistaken for our target.
+    other="zz$$.exe"
+    cp "${TMP}/dd.exe" "${TMP}/$other"
+    "${TMP}/$other" > "${TMP}/ready.fifo" &
+    BG_PIDS+=("$!")
+    read -r READY < "${TMP}/ready.fifo"
+    [[ $READY == R ]] || fail 'second fixture did not start'
+    ATT="$("${DEFOGGER}" -e "attach ${name}" -e "regs" -e "abi" -e "modules" -e "detach")"
     assert_contains "${ATT}" "pid=${DDPID} " "attach-by-name reported pid/ppid/comm"
-    assert_contains "${ATT}" "comm=dd.exe" "attach-by-name comm"
+    assert_contains "${ATT}" "comm=${name}" "attach-by-name comm"
     assert_contains "${ATT}" "attached pid ${DDPID}" "attach-by-name attached"
     assert_contains "${ATT}" "[mode=x86-32/compat]" "attach-by-name compat regs"
     assert_contains "${ATT}" "abi: thiscall" "attach-by-name auto ABI"
     assert_contains "${ATT}" "kind=ELF32" "attach-by-name module discovery"
-    assert_contains "${ATT}" "${TMP}/dd.exe" "attach-by-name module path"
-    kill -9 "${DDPID}" 2>/dev/null || true
-    wait "${DDPID}" 2>/dev/null || true
+    assert_contains "${ATT}" "${TMP}/${name}" "attach-by-name module path"
+    "${TMP}/$name" > "${TMP}/ready.fifo" &
+    BG_PIDS+=("$!")
+    read -r READY < "${TMP}/ready.fifo"
+    [[ $READY == R ]] || fail 'duplicate fixture did not start'
+    AMBIGUOUS="$("$DEFOGGER" -e "attach $name" -e quit)"
+    assert_contains "$AMBIGUOUS" 'multiple processes match; attach by PID' 'ambiguous name rejected'
+    [[ $AMBIGUOUS != *'attached pid '* ]] || fail 'ambiguous name selected a process'
+    for owned in "${BG_PIDS[@]}"; do
+        kill -9 "$owned" 2>/dev/null || true
+        wait "$owned" 2>/dev/null || true
+    done
     BG_PIDS=()
     echo "PASS: attach by process/module name + auto discovery"
 
