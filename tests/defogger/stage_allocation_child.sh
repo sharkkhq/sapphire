@@ -23,6 +23,10 @@ WriteFile@20
 ExitProcess@4
 GetCurrentThreadId@0
 HeapCreate@12
+CreateEventA@16
+CreateThread@24
+SetEvent@4
+WaitForSingleObject@8
 EOF
 cat > "$tmp/ntdll.def" <<'EOF'
 LIBRARY ntdll.dll

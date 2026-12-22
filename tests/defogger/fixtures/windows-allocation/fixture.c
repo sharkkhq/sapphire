@@ -5,6 +5,10 @@ __declspec(dllimport) int __stdcall WriteFile(void *, const void *, unsigned, un
 __declspec(dllimport) __declspec(noreturn) void __stdcall ExitProcess(unsigned);
 __declspec(dllimport) unsigned __stdcall GetCurrentThreadId(void);
 __declspec(dllimport) void *__stdcall HeapCreate(unsigned, unsigned, unsigned);
+__declspec(dllimport) void *__stdcall CreateEventA(void *, int, int, const char *);
+__declspec(dllimport) int __stdcall SetEvent(void *);
+__declspec(dllimport) unsigned __stdcall WaitForSingleObject(void *, unsigned);
+__declspec(dllimport) void *__stdcall CreateThread(void *, unsigned, unsigned (__stdcall *)(void *), void *, unsigned, unsigned *);
 __declspec(dllimport) int __stdcall NtAllocateVirtualMemory(void *, void **, unsigned, unsigned *, unsigned, unsigned);
 __declspec(dllimport) int __stdcall NtFreeVirtualMemory(void *, void **, unsigned *, unsigned);
 __declspec(dllimport) void *__stdcall RtlAllocateHeap(void *, unsigned, unsigned);
@@ -13,6 +17,25 @@ __declspec(dllimport) unsigned char __stdcall RtlFreeHeap(void *, unsigned, void
 
 extern char __ImageBase;
 static unsigned via;
+
+// Two workers share the same allocation and return instructions. Synchronize
+// only at phase boundaries so simultaneous outstanding calls are possible.
+typedef struct { void *go, *done, *heap, *items[256]; } Worker;
+static Worker workers[2];
+static unsigned __stdcall worker(void *arg) {
+    Worker *w = arg;
+    for (;;) {
+        if (WaitForSingleObject(w->go, ~0u)) ExitProcess(15);
+        for (unsigned i = 0; i < 256; ++i) {
+            w->items[i] = RtlAllocateHeap(w->heap, 0, 1024);
+            if (!w->items[i]) ExitProcess(16);
+        }
+        if (!SetEvent(w->done) || WaitForSingleObject(w->go, ~0u)) ExitProcess(17);
+        for (unsigned i = 0; i < 256; ++i)
+            if (!RtlFreeHeap(w->heap, 0, w->items[i])) ExitProcess(18);
+        if (!SetEvent(w->done)) ExitProcess(19);
+    }
+}
 
 static void reply(const char *text, unsigned length) {
     unsigned written;
@@ -42,6 +65,13 @@ void start(void) {
     void *heap = HeapCreate(0, 65536, 65536);
     if (!heap)
         ExitProcess(4);
+    for (unsigned i = 0; i < 2; ++i) {
+        Worker *w = &workers[i];
+        w->go = CreateEventA(0, 0, 0, 0);
+        w->done = CreateEventA(0, 0, 0, 0);
+        w->heap = HeapCreate(0, 0, 0);
+        if (!w->go || !w->done || !w->heap || !CreateThread(0, 0, worker, w, 0, 0)) ExitProcess(14);
+    }
     void *blocks[3] = {0}, *pages[2] = {0};
     address((unsigned)&__ImageBase);
     address(GetCurrentThreadId());
@@ -54,6 +84,18 @@ void start(void) {
         switch (command) {
         case '\r': case '\n':
             continue;
+        case 'm':
+            for (unsigned i = 0; i < 2; ++i) if (!SetEvent(workers[i].go)) ExitProcess(20);
+            for (unsigned i = 0; i < 2; ++i) if (WaitForSingleObject(workers[i].done, 15000)) ExitProcess(21);
+            break;
+        case 'b':
+            // A fixed 64 KiB heap cannot grow the existing allocation to 1 MiB.
+            if (RtlReAllocateHeap(heap, 16, blocks[2], 1048576)) ExitProcess(22);
+            break;
+        case 's':
+            blocks[2] = RtlReAllocateHeap(heap, 0, blocks[2], 128);
+            if (!blocks[2]) ExitProcess(23);
+            break;
         case 'h':
             if (blocks[0])
                 ExitProcess(10);
@@ -92,6 +134,14 @@ void start(void) {
                 pages[i] = 0;
             }
             break;
+        case 'c': {
+            void *base = pages[0];
+            unsigned bytes = 4096;
+            if (NtFreeVirtualMemory((void *)-1, &base, &bytes, 0x4000) < 0 ||
+                NtAllocateVirtualMemory((void *)-1, &base, 0, &bytes, 0x1000, 4) < 0)
+                ExitProcess(24);
+            break;
+        }
         case 'e':
             reserve_pages(16384, 0); // Invalid allocation type; no memory pressure required.
             break;

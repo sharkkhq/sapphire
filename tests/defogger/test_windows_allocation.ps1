@@ -3,7 +3,7 @@ $ErrorActionPreference = 'Stop'
 
 function Start-Owned([string]$file, [string]$arguments) {
     $p = New-Object System.Diagnostics.Process
-    $p.StartInfo.FileName = (Join-Path $PSScriptRoot $file)
+    $p.StartInfo.FileName = (Resolve-Path $file).Path
     $p.StartInfo.Arguments = $arguments
     $p.StartInfo.UseShellExecute = $false
     $p.StartInfo.CreateNoWindow = $true
@@ -89,15 +89,15 @@ function Assert-Report([string[]]$groups = @(), [uint32]$via = 0, [int]$failures
     return $callers
 }
 
-function Assert-Failure {
+function Assert-Failure([int]$size = 16384) {
     $line = Read-Line $debugger 'allocation failure'
-    if ($line -notmatch '^allocation failure: .*\brequested=16384\b') { throw "Bad failure: $line" }
+    if ($line -notmatch "^allocation failure: .*\brequested=$size\b") { throw "Bad failure: $line" }
     $index = 0
     while (($line = Read-Line $debugger 'failure backtrace') -ne 'end') {
         if ($line -notmatch '^#(\d+) (0x[0-9a-f]{8})(?: .*)?$' -or [int]$Matches[1] -ne $index) {
             throw "Bad failure frame: $line"
         }
-        if ($index -eq 0 -and $Matches[2] -ne $vmCaller) { throw "Expected failure at $vmCaller, got $line" }
+        if ($size -eq 16384 -and $index -eq 0 -and $Matches[2] -ne $vmCaller) { throw "Expected failure at $vmCaller, got $line" }
         ++$index
     }
     if ($index -lt 2) { throw 'Missing failure backtrace' }
@@ -119,7 +119,7 @@ function Close-Owned($p) {
     $p.Dispose()
 }
 
-$pe = [IO.File]::ReadAllBytes((Join-Path $PSScriptRoot 'alloc32.exe'))
+$pe = [IO.File]::ReadAllBytes((Resolve-Path .\alloc32.exe).Path)
 $imageSize = [BitConverter]::ToUInt32($pe, [BitConverter]::ToInt32($pe, 0x3c) + 24 + 56)
 $child = $debugger = $null
 try {
@@ -137,9 +137,33 @@ try {
     Invoke-Child 'r'
     $resized = Assert-Report @('1:1024', '1:1536')
     if ($allocated['2:3072'] -ne $resized['1:1024']) { throw 'Reallocation changed the unrelated caller' }
+    Sync-Debugger @('allocation fail log')
+    Invoke-Child 'b'
+    Assert-Failure 1048576
+    [void](Assert-Report @('1:1024', '1:1536') -failures 1)
+    Invoke-Child 's'
+    [void](Assert-Report @('1:1024') -failures 1)
     Invoke-Child 'f'
+    [void](Assert-Report -failures 1)
+    Sync-Debugger @('allocation stop','allocation start heap')
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    Invoke-Child 'm'
+    $clock.Stop()
+    "WOW64: 512 tracked allocations on two workers in $($clock.ElapsedMilliseconds) ms"
+    [void](Assert-Report @('512:524288'))
+    Invoke-Child 'm'
     [void](Assert-Report)
     Sync-Debugger @('allocation stop')
+    # Race a stop with fresh debug events. The same workers must run after
+    # the probes are removed even when some calls were still in flight.
+    for ($i = 0; $i -lt 4; ++$i) {
+        Sync-Debugger @('allocation start heap')
+        Send-Line $child 'm'
+        Sync-Debugger @('allocation stop')
+        Assert-Ack 'm'
+        Invoke-Child 'm'
+    }
+    Sync-Debugger @('allocation reset')
     Invoke-Child 'h'
     [void](Assert-Report)
     Invoke-Child 'f'
@@ -147,6 +171,8 @@ try {
     Sync-Debugger @('allocation reset', 'allocation min 0', 'allocation depth 2', 'allocation fail log', 'allocation start vm')
     $via = Invoke-Child 'v'
     $vmCaller = (Assert-Report @('2:12288') -via $via)['2:12288']
+    Invoke-Child 'c'
+    [void](Assert-Report @('2:12288') -via $via)
     Invoke-Child 'e' # Log mode must resume without a continue command.
     Assert-Failure
     [void](Assert-Report @('2:12288') -via $via -failures 1)
@@ -172,6 +198,8 @@ try {
     [void](Invoke-Child 'v')
     Invoke-Child 'u'
     Invoke-Child 'e'
+    Invoke-Child 'm'
+    Invoke-Child 'm'
     Send-Line $child 'x'
     Assert-Exit $child
     'PASS: WOW64 heap and VM caller groups, filtering, reallocation, failure policies and detach'

@@ -33292,7 +33292,7 @@ contract _hydro_cb_279
 				_hstr_25412:
 					byte "--command=", 0
 				_hstr_25498:
-					byte "0.26.0", 0
+					byte "0.27.0", 0
 				_hstr_25513:
 					byte "defogger ", 0
 				_hstr_25537:
@@ -33537,7 +33537,7 @@ contract _hydro_cb_279
 				// @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 				// @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 				// @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=ed7ad6ed24f2c817584f3b70124c62c2633f72c57a80eb2c4cb2a6f2e03daad9
+				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=5bab4814baad748fa999ffbc612e8fb6d66842cdd0c6eaca0cd978bd5f78c316
 				// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 				// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 				// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3

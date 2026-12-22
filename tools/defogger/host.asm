@@ -28,6 +28,8 @@ if_abi win64
 		import "defogger/target/windows/service.asm" as service
 		import "defogger/target/windows/session.asm" as observer
 		import "defogger/target/windows/debug_abi.asm" as debug_api
+		import "std/ds/hashmap.asm" as index
+		import "defogger/target/windows/allocation.asm" as tracking
 		import "defogger/target/windows/debug.asm" as debugger
 	end
 else
@@ -136,7 +138,9 @@ _bind:
 			emit service.text
 			emit observer.text
 			emit debug_api.text
-			emit debugger.text
+			emit_once index.text
+		emit tracking.text
+		emit debugger.text
 		end
 	else
 		emit hardware.text
@@ -200,7 +204,8 @@ if_abi win64
 			emit debug_api.debug_kernel_rdata
 			emit mapinfo.rodata
 			emit observer.rodata
-			emit debugger.rodata
+			emit tracking.rodata
+		emit debugger.rodata
 		end
 		emit args.rodata
 	end
