@@ -3563,7 +3563,8 @@ align 4
 //   mode 1 = x86 call / annotated indirect call (+8 smax)
 //   mode 2 = mech call/tail without +8 (skips CLOB_FLAGS & sdepth<0 check)
 //   mode 3 = x86 mech call (+8 smax, skips CLOB_FLAGS & sdepth<0 check)
-//   mode 4 = direct tail call (val_err=1, skips HAS_SNET, checks CLOB_FLAGS & sdepth<0)
+//   mode 4 = direct tail call (validates empty frame and caller stack_args footprint)
+//   mode 5 = mechanical tail call (mode 2 smax/clobber semantics + tail footprint checks)
 cc_apply_call_effects:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
@@ -3571,10 +3572,74 @@ cc_apply_call_effects:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let ccc @ abi.s0, ct @ abi.s1, mode @ abi.s2, flg @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(caller_args: u64), align 16
 			ccc = a0
 			ct = a1
 			mode = a2
+			// Direct (mode 4) and mechanical (mode 5) tail calls reuse the
+			// caller's incoming stack frame. Reject nonempty frames and
+			// callee args/cleanup that exceed the caller's declared stack_args.
+			if mode == 4 then
+				goto .cace_tail_chk
+			end
+			if mode ~= 5 then
+				goto .cace_after_tail
+			end
+			.cace_tail_chk:
+			t0 = mem64[ccc + CCC_CD]
+			t0 = mem64[t0 + sapphire.CT_FLAGS]
+			t0 &= sapphire.CT_FLG_RAW_ENTRY
+			if t0 == 0 then
+				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+				if t0 ~= 0 then
+					t1 = mem64[ccc + CCC_VAL_ERR]
+					if t1 == 0 then
+						t1 = 11
+						mem64[ccc + CCC_VAL_ERR] = t1
+					end
+				end
+				t0 = 0
+				mem64[stack + frame.caller_args] = t0
+				t0 = mem64[ccc + CCC_CD]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				if t0 ~= 0 then
+					t0 = mem64[ccc + CCC_CD]
+					t0 = mem64[t0 + sapphire.CT_STACK_ARGS]
+					mem64[stack + frame.caller_args] = t0
+				end
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				flg = t0
+				t0 &= sapphire.CT_FLG_HAS_ARGS
+				if t0 ~= 0 then
+					t0 = mem64[ct + sapphire.CT_STACK_ARGS]
+					t1 = mem64[stack + frame.caller_args]
+					if t0 >u t1 then
+						t1 = mem64[ccc + CCC_VAL_ERR]
+						if t1 == 0 then
+							t1 = 12
+							mem64[ccc + CCC_VAL_ERR] = t1
+						end
+					end
+				end
+				t0 = flg
+				t0 &= sapphire.CT_FLG_HAS_SNET
+				if t0 ~= 0 then
+					t0 = mem64[ct + sapphire.CT_STACK_NET]
+					if t0 <s 0 then
+						t0 = -t0
+						t1 = mem64[stack + frame.caller_args]
+						if t0 >u t1 then
+							t1 = mem64[ccc + CCC_VAL_ERR]
+							if t1 == 0 then
+								t1 = 12
+								mem64[ccc + CCC_VAL_ERR] = t1
+							end
+						end
+					end
+				end
+			end
+			.cace_after_tail:
 			a0 = ccc
 			a0 += CCC_CUR
 			a1 = ct
@@ -3583,10 +3648,12 @@ cc_apply_call_effects:
 			if r0 ~= 0 then
 				t1 = mem64[ccc + CCC_VAL_ERR]
 				if t1 == 0 then
+					t0 = 2
 					if mode == 4 then
 						t0 = 1
-					else
-						t0 = 2
+					end
+					if mode == 5 then
+						t0 = 1
 					end
 					mem64[ccc + CCC_VAL_ERR] = t0
 				end
@@ -3636,14 +3703,16 @@ cc_apply_call_effects:
 			mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
 
 			flg = mem64[ct + sapphire.CT_FLAGS]
-			// CLOB_FLAGS checked for modes 0, 1, 4 (not mech modes 2, 3)
+			// CLOB_FLAGS checked for modes 0, 1, 4 (not mech modes 2, 3, 5)
 			if mode ~= 2 then
 				if mode ~= 3 then
-					t0 = flg
-					t0 &= sapphire.CT_FLG_CLOB_FLAGS
-					if t0 ~= 0 then
-						t1 = 1
-						mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+					if mode ~= 5 then
+						t0 = flg
+						t0 &= sapphire.CT_FLG_CLOB_FLAGS
+						if t0 ~= 0 then
+							t1 = 1
+							mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+						end
 					end
 				end
 			end
@@ -3652,17 +3721,19 @@ cc_apply_call_effects:
 			t0 &= sapphire.CT_FLG_HAS_SMAX
 			if t0 ~= 0 then
 				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
-				// Modes 0, 1, 4 skip smax if sdepth < 0 (except raw_entry clamps negative sdepth to 0!)
+				// Modes 0, 1, 4 reject/skip smax on negative depth (raw_entry clamps to 0); mech modes 2,3,5 keep it
 				if mode ~= 2 then
 					if mode ~= 3 then
-						if t0 <s 0 then
-							t1 = mem64[ccc + CCC_CD]
-							t1 = mem64[t1 + sapphire.CT_FLAGS]
-							t1 &= sapphire.CT_FLG_RAW_ENTRY
-							if t1 == 0 then
-								goto .cace_snet
+						if mode ~= 5 then
+							if t0 <s 0 then
+								t1 = mem64[ccc + CCC_CD]
+								t1 = mem64[t1 + sapphire.CT_FLAGS]
+								t1 &= sapphire.CT_FLG_RAW_ENTRY
+								if t1 == 0 then
+									goto .cace_snet
+								end
+								t0 = 0
 							end
-							t0 = 0
 						end
 					end
 				end
@@ -3685,8 +3756,11 @@ cc_apply_call_effects:
 				end
 			end
 			.cace_snet:
-			// Per-ABI call-site safety checks (skip tail-jumps mode==4 and naked/raw_entry callers)
+			// Per-ABI call-site safety checks (skip tail-jumps modes 4/5 and naked/raw_entry callers)
 			if mode ~= 4 then
+				if mode == 5 then
+					goto .cace_after_abi_checks
+				end
 				t0 = flg
 				t0 &= sapphire.CT_FLG_HAS_ARGS
 				if t0 ~= 0 then
@@ -3770,6 +3844,7 @@ cc_apply_call_effects:
 					end
 				end
 			end
+			.cace_after_abi_checks:
 			// A 32-bit call's declared stack_net is applied to the modeled caller depth.
 			// The 64-bit return word is already included in smax only; it is balanced by ret.
 			// S4: call may clobber any saved slot below current SP
@@ -3785,6 +3860,22 @@ cc_apply_call_effects:
 				t1 = mem64[ct + sapphire.CT_STACK_NET]
 				a1 = t0
 				a1 += t1
+				if a1 <s 0 then
+					if mode ~= 4 then
+						if mode ~= 5 then
+							t1 = mem64[ccc + CCC_CD]
+							t1 = mem64[t1 + sapphire.CT_FLAGS]
+							t1 &= sapphire.CT_FLG_RAW_ENTRY
+							if t1 == 0 then
+								t1 = mem64[ccc + CCC_VAL_ERR]
+								if t1 == 0 then
+									t1 = 10
+									mem64[ccc + CCC_VAL_ERR] = t1
+								end
+							end
+						end
+					end
+				end
 				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
 				if a1 <s t0 then
 					a0 = ccc
@@ -3970,7 +4061,12 @@ cc_check_i386_preserve:
 			if t0 == 4 then
 				t0 = mem64[stack + frame.cd_ptr]
 				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t1 = t0
 				t0 &= sapphire.CT_FLG_HAS_ARGS
+				t1 &= sapphire.CT_FLG_INTERNAL
+				if t1 ~= 0 then
+					t0 = 0
+				end
 				mem64[stack + frame.has_args] = t0
 				t0 = mem64[stack + frame.cd_ptr]
 				a0 = mem64[t0 + sapphire.CT_MOD]
@@ -4451,9 +4547,14 @@ cc_step_a64_ctrl:
 				goto .cac_uncon
 			end
 			mnem = r0           // reuse mnem for callee ct
+			t0 = mem64[mc]      // 1=call, 2=tail
 			a0 = ccc
 			a1 = mnem
-			a2 = 2
+			if t0 == 1 then
+				a2 = 2
+			else
+				a2 = 5
+			end
 			invoke cc_apply_call_effects
 			t0 = mem64[mc]      // 1=call, 2=tail
 			if t0 == 1 then
@@ -6316,6 +6417,21 @@ cc_step_x86_ctrl:
 			addr.near @a1, advise.m_ret
 			invoke sys.streq
 			if r0 ~= 0 then
+				// Require the entry return address at the top of stack before
+				// ret imm cleanup, except for intentional raw_entry kernels.
+				t0 = mem64[ccc + CCC_CD]
+				t0 = mem64[t0 + sapphire.CT_FLAGS]
+				t0 &= sapphire.CT_FLG_RAW_ENTRY
+				if t0 == 0 then
+					t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+					if t0 ~= 0 then
+						t1 = mem64[ccc + CCC_VAL_ERR]
+						if t1 == 0 then
+							t1 = 9
+							mem64[ccc + CCC_VAL_ERR] = t1
+						end
+					end
+				end
 				t0 = mem64[ccc + CCC_NOPS]
 				if t0 == 1 then
 					t1 = mem64[ccc + CCC_OPS]
@@ -6474,6 +6590,27 @@ cc_step_x86_ctrl:
 				if t0 ~= x86_enc.XOP_IMM then
 					goto .cxc_call_indir
 				end
+				// Direct call to the next instruction address pushes a return
+				// address and falls through; the matching pop consumes it.
+				a0 = st
+				a1 = mem64[ccc + CCC_SYM2STMT]
+				a2 = mem64[ccc + CCC_CUR_IDX]
+				invoke advise.is_fallthrough_call
+				if r0 ~= 0 then
+					t1 = mem64[st + sapphire.SN_BITS]
+					t1 >>= 3
+					t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+					t0 += t1
+					mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+					a0 = ccc
+					a0 += CCC_CUR
+					a1 = t0
+					a2 = t1
+					invoke cstate_invalidate_range
+					r0 = CC_ACT_PROP
+					goto .cxc_done
+				end
+				t1 = mem64[ccc + CCC_OPS]
 				a0 = st
 				a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
 				invoke advise.resolve_expr_to_label_sym
@@ -6726,7 +6863,7 @@ cc_step_x86_ctrl:
 			if t0 == 1 then
 				a2 = 3          // x86 mech call (+8 smax)
 			else
-				a2 = 2          // mech tail
+				a2 = 5          // mech tail
 			end
 			invoke cc_apply_call_effects
 			t0 = mem64[mc]
@@ -7004,6 +7141,18 @@ cc_step_x86_mem:
 				t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 				t1 = mem64[stack + frame.is_xmm]
 				t0 -= t1
+				if t0 <s 0 then
+					t1 = mem64[ccc + CCC_CD]
+					t1 = mem64[t1 + sapphire.CT_FLAGS]
+					t1 &= sapphire.CT_FLG_RAW_ENTRY
+					if t1 == 0 then
+						t1 = mem64[ccc + CCC_VAL_ERR]
+						if t1 == 0 then
+							t1 = 8
+							mem64[ccc + CCC_VAL_ERR] = t1
+						end
+					end
+				end
 				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
 				a0 = ccc
 				a0 += CCC_CUR
@@ -7136,6 +7285,18 @@ cc_step_x86_mem:
 						// popf*: sdepth -= delta, invalidate slots below SP, clobbers flags
 						a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
 						a1 -= cnt
+						if a1 <s 0 then
+							t0 = mem64[ccc + CCC_CD]
+							t0 = mem64[t0 + sapphire.CT_FLAGS]
+							t0 &= sapphire.CT_FLG_RAW_ENTRY
+							if t0 == 0 then
+								t0 = mem64[ccc + CCC_VAL_ERR]
+								if t0 == 0 then
+									t0 = 8
+									mem64[ccc + CCC_VAL_ERR] = t0
+								end
+							end
+						end
 						mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
 						t0 = 1
 						mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
@@ -7397,6 +7558,18 @@ cc_step_x86_mem:
 					a1 += t0
 				else
 					a1 -= t0
+				end
+				if a1 <s 0 then
+					t0 = mem64[ccc + CCC_CD]
+					t0 = mem64[t0 + sapphire.CT_FLAGS]
+					t0 &= sapphire.CT_FLG_RAW_ENTRY
+					if t0 == 0 then
+						t0 = mem64[ccc + CCC_VAL_ERR]
+						if t0 == 0 then
+							t0 = 8
+							mem64[ccc + CCC_VAL_ERR] = t0
+						end
+					end
 				end
 				mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = a1
 				if a1 <s t1 then
@@ -9663,6 +9836,21 @@ cc_eval_and_report:
 						invoke advise.sb_cstr
 					when 5 then
 						addr.near @a0, d_s_ct_preserve
+						invoke advise.sb_cstr
+					when 8 then
+						addr.near @a0, d_s_ct_underflow
+						invoke advise.sb_cstr
+					when 9 then
+						addr.near @a0, d_s_ct_ret_stack
+						invoke advise.sb_cstr
+					when 10 then
+						addr.near @a0, d_s_ct_call_underflow
+						invoke advise.sb_cstr
+					when 11 then
+						addr.near @a0, d_s_ct_tail_frame
+						invoke advise.sb_cstr
+					when 12 then
+						addr.near @a0, d_s_ct_tail_footprint
 						invoke advise.sb_cstr
 					else
 						addr.near @a0, d_s_ct_cb_viol
@@ -12316,6 +12504,11 @@ d_s_ct_output_missing: byte "contract output lacks a defined or preserved value 
 d_s_ct_cleanup: byte "stack_net violates i386 C argument cleanup (check abi.SRET_POP)", 0
 d_s_ct_missing_args: byte "caller has fewer stack argument bytes than required by stack_args", 0
 d_s_ct_preserve: byte "callee-saved GP register is not preserved at the i386 C boundary", 0
+d_s_ct_underflow: byte "stack pointer moves past the entry return address", 0
+d_s_ct_ret_stack: byte "ret requires the entry return address at the top of the stack", 0
+d_s_ct_call_underflow: byte "callee cleanup makes stack depth negative", 0
+d_s_ct_tail_frame: byte "tail call requires an empty stack frame", 0
+d_s_ct_tail_footprint: byte "tail call stack footprint exceeds caller stack_args", 0
 d_s_ct_cb_viol: byte "callback contract mismatch when populating callback slot", 0
 d_s_ct_cb_unp:  byte "untyped or uncontracted callback stored into callback slot", 0
 d_s_ct_jt_bad:  byte "jump table missing, writable, empty, or contains non-local target", 0
