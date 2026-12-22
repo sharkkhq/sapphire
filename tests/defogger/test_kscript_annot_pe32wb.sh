@@ -54,14 +54,14 @@ PY
 
 if [[ -z "${DEFOGGER:-}" ]]; then
     DEFOGGER="${TMP}/defogger"
-    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/linux_live.asm" -o "${DEFOGGER}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER}"
     chmod +x "${DEFOGGER}"
 fi
 [[ -x "${DEFOGGER}" ]] || fail "defogger not executable at ${DEFOGGER}"
 
 if [[ -z "${DEFOGGER_WB:-}" ]]; then
     DEFOGGER_WB="${TMP}/defogger-wb"
-    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/wb/main.asm" -o "${DEFOGGER_WB}"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${DEFOGGER_WB}"
     chmod +x "${DEFOGGER_WB}"
 fi
 [[ -x "${DEFOGGER_WB}" ]] || fail "defogger-wb not executable at ${DEFOGGER_WB}"

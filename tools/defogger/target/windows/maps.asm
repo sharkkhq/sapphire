@@ -2517,7 +2517,7 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=win64_x64
 // @hydro-input kind=hydro path=maps.hydro ver=1.0.0 blake3=b940a5746d96bd01b502f24fc881ac484d8aee8f9b574d017a1ebec30d5af08a
-// @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=1105ad13e1a449282d52d7d9696f44196b0ee994cf0468ca2d90a07ba1b24f29
+// @hydro-input kind=asm path=process.asm ver=1.0.0 blake3=4fa2f8635f192c6bd7354ac4115c50f0fc2f61eddb08123f3045375388b9778b
 // @hydro-input kind=asm path=std/abi/win32.asm ver=1.0.0 blake3=1da6eda44ad7dd6a83c498b1029161272215ba922eadfc58dff2587a392791c4
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
 // @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07

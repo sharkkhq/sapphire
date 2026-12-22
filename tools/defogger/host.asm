@@ -1,69 +1,192 @@
-// Shared W^X image for the portable workbench and native host commands.
+// Every target enters wb.cli_main with a table of linked capabilities.
+// Use runtime addresses so the table is valid for position-independent hosts.
 import "defogger/wb/image.asm" as wb
 if_abi sysv_x64
 	import "defogger/live.asm" as live
 end
-import "defogger/hardware.asm" as hardware
+if_abi win64
+	import "std/os/proc.asm" as osproc
+	import "defogger/target/windows/wb_host.asm" as args
+	dll_import console, "KERNEL32.dll"
+		GetCommandLineA
+	end
+	contract iat_GetCommandLineA
+		callback
+		inputs none
+		outputs abi.ret0
+		clobbers abi.volatile, flags
+		stack_net 0
+	end
+	if_abi win64_x64
+		import "defogger/target/windows/process.asm" as proc
+		import "defogger/target/windows/maps.asm" as mapinfo
+		import "defogger/target/windows/service.asm" as service
+		import "defogger/target/windows/session.asm" as observer
+	end
+else
+	import "defogger/hardware.asm" as hardware
+	if_const cli_defined(DEFOGGER_STUDIO)
+		import "defogger/studio/app.asm" as studio
+	end
+end
 
-contract _live_entry
-	inputs none
-	outputs abi.ret0
-	clobbers flags
+// Fill the table without consuming argc, argv or envp.
+contract _bind
+	inputs abi.arg3
+	outputs none
+	clobbers abi.t0, flags
 	stack_net 0
 end
 
-// The root supplies an optional Studio entry address in arg3. Build this
-// table at runtime so it also works in position-independent host images.
 region text, align=16
-	run:
+run:
+	if_abi win64
 		do
-			let a0 @ abi.arg0, a3 @ abi.arg3, t0 @ abi.t0, result @ abi.ret0
-			frame save abi.lr, locals(commands: wb.HostCommands, argc: i64), align 16
-				mem64[stack + frame.commands + wb.HostCommands.studio] = a3
-				addr.near @t0, hardware.remote_main
-				mem64[stack + frame.commands + wb.HostCommands.hardware] = t0
-				mem64[stack + frame.argc] = a0
-				invoke _live_entry
-				mem64[stack + frame.commands + wb.HostCommands.live] = result
-				a0 = mem64[stack + frame.argc]
+			let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3, res @ abi.ret0, t0 @ abi.t0
+			frame save abi.lr, outargs 32, locals(commands: wb.HostCommands), align 16
 				addr_stack @a3, frame.commands
-				t0 = wb.HAS_PROCFS
-				mem64[a3 + wb.HostCommands.procfs] = t0
-				addr @t0, wb.run_tui
-				mem64[a3 + wb.HostCommands.tui] = t0
+				invoke _bind
+				addr @t0, iat_GetCommandLineA
+				t0 = mem64[t0]
+				invoke_ind @t0 // advise:contract iat_GetCommandLineA
+				a0 := res
+				addr_stack @a1, frame.commands
+				invoke args.run
+				// Returning from the primary thread can leave OS workers alive.
+				a0 := res
+				invoke osproc.exit
+			end
+			ret
+		end
+	else
+		do
+			let a3 @ abi.arg3
+			frame save abi.lr, locals(commands: wb.HostCommands), align 16
+				addr_stack @a3, frame.commands
+				invoke _bind
 				invoke wb.cli_main
 			end
 			ret
 		end
+	end
 
-	_live_entry:
+_bind:
+		do
+			let a3 @ abi.arg3, t0 @ abi.t0
+			t0 = 0
+			mem64[a3 + wb.HostCommands.observer] = t0
+			mem64[a3 + wb.HostCommands.live] = t0
+			mem64[a3 + wb.HostCommands.hardware] = t0
+			mem64[a3 + wb.HostCommands.studio] = t0
+			mem64[a3 + wb.HostCommands.tui] = t0
+			t0 = wb.HAS_PROCFS
+			mem64[a3 + wb.HostCommands.procfs] = t0
+		end
 		if_abi sysv_x64
-			lea rax, [rel live.run]
-		else
 			do
-				let result @ abi.ret0
-				result = 0
+				let table @ abi.arg3, t0 @ abi.t0
+				addr @t0, live.run
+				mem64[table + wb.HostCommands.live] = t0
 			end
 		end
-		ret
+		if_abi win64
+			if_abi win64_x64
+				do
+					let table @ abi.arg3, t0 @ abi.t0
+					addr @t0, observer.run
+					mem64[table + wb.HostCommands.observer] = t0
+				end
+			end
+		else
+			if_const cli_defined(DEFOGGER_STUDIO)
+				do
+					let table @ abi.arg3, t0 @ abi.t0
+					addr @t0, studio.run
+					mem64[table + wb.HostCommands.studio] = t0
+				end
+			end
+			do
+				let table @ abi.arg3, t0 @ abi.t0
+				addr @t0, wb.run_tui
+				mem64[table + wb.HostCommands.tui] = t0
+				addr @t0, hardware.remote_main
+				mem64[table + wb.HostCommands.hardware] = t0
+			end
+		end
+	ret
 
 	emit wb.text
-	emit hardware.text
 	if_abi sysv_x64
 		emit live.text
+	end
+	if_abi win64
+		emit args.text
+		if_abi win64_x64
+			emit proc.text
+			emit mapinfo.text
+			emit service.text
+			emit observer.text
+		end
+	else
+		emit hardware.text
+		if_const cli_defined(DEFOGGER_STUDIO)
+			emit studio.text
+			emit studio.rodata
+		end
 	end
 end
 
 region data, align=8
-	emit wb.data
-	if_abi sysv_x64
-		emit live.data
+	if_abi win64_x64
+		emit service.data
+	elseif_abi win64_a64
+	else
+		emit wb.data
+		if_abi sysv_x64
+			emit live.data
+		end
 	end
 end
 
 region bss, nobits, align=16
-	emit hardware.bss_data
-	if_abi sysv_x64
-		emit live.bss
+	if_abi win64
+	else
+		emit hardware.bss_data
+		if_abi sysv_x64
+			emit live.bss
+		end
+	end
+end
+
+if_abi win64
+	region iat, align=8
+		emit wb.iat
+		emit console_iat
+		if_abi win64_x64
+			emit proc.kernel_iat
+			emit proc.ntdll_iat
+			emit service.kernel_iat
+		end
+	end
+	region idt, align=4
+		emit wb.idt
+		emit console_idt
+		if_abi win64_x64
+			emit proc.kernel_idt
+			emit proc.ntdll_idt
+			emit service.kernel_idt
+		end
+	end
+	region rdata, align=8
+		emit wb.rdata
+		emit console_rdata
+		if_abi win64_x64
+			emit proc.kernel_rdata
+			emit proc.ntdll_rdata
+			emit service.kernel_rdata
+			emit mapinfo.rodata
+			emit observer.rodata
+		end
+		emit args.rodata
 	end
 end

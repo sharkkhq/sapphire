@@ -23,10 +23,10 @@ echo "=== 1. 6-ABI Shared Semantic IR & Dual-Arch Workbench Contract Proofs ==="
 echo "  PASS: std/ir/semir.asm (6-ABI) & tools/defogger/wb/* (aapcs64+sysv_x64) 100% PROVEN, 0 findings"
 
 echo "=== 2. Build Portable Freestanding defogger-wb (aapcs64, sysv_x64, darwin_a64) ==="
-"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb"
+"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb"
 chmod +x "$TMP/defogger-wb"
-"$SAP" build --target sysv_x64 "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb_x64"
-"$SAP" build --target darwin_a64 "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb_darwin"
+"$SAP" build --target sysv_x64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb_x64"
+"$SAP" build --target darwin_a64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb_darwin"
 echo "  PASS: built host($HOST_ABI), sysv_x64, darwin_a64 binaries ($(wc -c < "$TMP/defogger-wb")B native)"
 
 echo "=== 3. Live Multi-Format Inspection, Cross-Arch Equiv, Evidence-Backed Doctor & Resident MCP Torture ==="

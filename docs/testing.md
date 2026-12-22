@@ -36,7 +36,7 @@ The [CI workflow](../.github/workflows/ci.yml) runs the `check` tier across nine
 The `core` job installs a 32-bit C runtime and MinGW binutils for the i386 interoperability suites. It requires a working `gcc -m32` loader. Local runs without multilib still check the objects and relocation fields. To exercise the Win32 loader too, run `SAPPHIRE_TEST_WINE=1 bash tests/test_i386_interop.sh` with a Wine installation supporting PE32. This uses a temporary Wine prefix.
 
 ```bash
-make hydro defogger defogger-wb
+make hydro defogger
 python3 tools/run_suites.py --tier check --ci-group core --list
 python3 tools/run_suites.py --tier check --ci-group core -j 2
 bash tests/test_defogger_ct.sh ct-4  # omit ct-4 to run every case and section

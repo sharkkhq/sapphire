@@ -8646,15 +8646,17 @@ end
 // @hydro-input kind=hydro path=cfg_render.hydro ver=1.0.0 blake3=4bed66cc7d8a8d439ae79fd1ffe3f408fc9cc487fda28be063b9570616f6655a
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
 // @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
 // @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
 // @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
+// @hydro-input kind=asm path=std/storage/atomic_file.asm ver=1.0.0 blake3=261b2cc27edd8ac617faae23918719509a4c39ba21bce51ebf50834dca32ce88
 // @hydro-input kind=asm path=tools/defogger/wb/analysis.asm ver=1.0.0 blake3=7048d0826e2596999497a950ef86dca553a65627b0c2d1eb6bf2b832bb891b1c
 // @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 // @hydro-input kind=asm path=tools/defogger/wb/correlate.asm ver=1.0.0 blake3=63a0efbb41b7f9e086a6e0f4e10c8ba830e269f0f49d29723a9b3813f3d4579d
 // @hydro-input kind=asm path=tools/defogger/wb/decode.asm ver=1.0.0 blake3=31c69bf8f1aa5e854f905f654a17591bbcc48a116780900ce2f68ba9cbac2be1
 // @hydro-input kind=asm path=tools/defogger/wb/loader.asm ver=1.0.0 blake3=93adb8a8740807c6bcd280164fa20b4e7d927a1472add753c3bd780a3d3b54a8
-// @hydro-input kind=asm path=tools/defogger/wb/project.asm ver=1.0.0 blake3=62e2f87f21d324a615943919cc12ea2ce7e453847cbb69ec8d36061ebc60aba9
+// @hydro-input kind=asm path=tools/defogger/wb/project.asm ver=1.0.0 blake3=1e1381182bb210af463d9b3b659cdc8cc39efdcaf908480b69662176f060f550
 // @hydro-provenance-end

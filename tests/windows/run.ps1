@@ -30,8 +30,8 @@ Test-I386Library lock lock32_caller.exe
 Test-I386Library proc caller.exe
 Expand-Archive .\defogger.zip -DestinationPath .\package -Force
 $sum = ((Get-Content .\package\SHA256SUMS -Raw) -split '\s+')[0]
-if ($sum -ne (Get-FileHash .\package\defogger-windows.exe -Algorithm SHA256).Hash) { throw 'Windows release checksum mismatch' }
-Copy-Item -Force .\package\defogger-windows.exe .\observer\defogger-windows.exe
+if ($sum -ne (Get-FileHash .\package\defogger.exe -Algorithm SHA256).Hash) { throw 'Windows release checksum mismatch' }
+Copy-Item -Force .\package\defogger.exe .\observer\defogger.exe
 Push-Location observer
 try {
     & .\test_windows_wb.ps1

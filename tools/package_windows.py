@@ -14,7 +14,7 @@ def package(executable: Path, archive: Path) -> None:
     if (image[:2] != b'MZ' or image[offset:offset + 6] != b'PE\0\0\x64\x86'
             or image[offset + 24:offset + 26] != b'\x0b\x02'):
         raise ValueError('Expected an x86-64 PE32+ executable')
-    name = 'defogger-windows.exe'
+    name = 'defogger.exe'
     checksum = f'{sha256(image).hexdigest()}  {name}\r\n'.encode('ascii')
     with ZipFile(archive, 'w') as out:
         for path, data in [(name, image), ('SHA256SUMS', checksum)]:

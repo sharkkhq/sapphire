@@ -41,13 +41,10 @@ if [ -n "${STUDIO_FONTS:-}" ] && [ -f "$STUDIO_FONTS" ]; then
     STUDIO_FONT_ARGS=(--fonts "$STUDIO_FONTS")
 fi
 
-echo "=== 1. Build defogger-studio via tools/defogger/build.mk ==="
-if [ -n "${STUDIO_BIN:-}" ]; then
-    STUDIO="$STUDIO_BIN"
-else
-    (cd "$ROOT" && make -f tools/defogger/build.mk defogger-studio HOST_ABI="$HOST_ABI" DEFOGGER_STUDIO_ABI="$HOST_ABI" >/dev/null)
-    STUDIO="$ROOT/defogger-studio"
-fi
+echo "=== 1. Build the integrated Studio frontend ==="
+STUDIO="$TMP/defogger"
+"$SAP" build --opt safe --target "$HOST_ABI" -DDEFOGGER_STUDIO -I "$MILOTIC_DIR" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
+chmod +x "$STUDIO"
 test -x "$STUDIO" || { echo "FAIL: defogger-studio binary missing: $STUDIO" >&2; exit 1; }
 python3 - "$ROOT/tools/defogger/studio/app.uiml" "$ROOT/tools/defogger/studio/app.css" <<'PY'
 import sys
@@ -375,7 +372,7 @@ render_png() {
     local t0 t1 rc
     t0="$(date +%s%N)"
     set +e
-    "$STUDIO" "$@" "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-png "$out" 2>"$err"
+    "$STUDIO" gui "$@" "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-png "$out" 2>"$err"
     rc=$?
     set -e
     t1="$(date +%s%N)"
@@ -459,7 +456,7 @@ render_png "$TMP/trace_target_disas.png" "$TMP/trace_probe" -g "$TMP/trace_probe
 echo "  PASS: trace overlay CFG + disas renders distinct from untraced renders"
 
 # Deterministic PPM output path
-"$STUDIO" "$SAP_BIN" --tab disas --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/disas.ppm"
+"$STUDIO" gui "$SAP_BIN" --tab disas --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/disas.ppm"
 python3 - "$TMP/disas.ppm" <<'PY'
 import sys
 data = open(sys.argv[1], "rb").read()
@@ -591,8 +588,8 @@ print("  PASS: all tabs and light/dark renders are distinct")
 PY
 
 echo "=== 5. Cross-Architecture aapcs64 Build + Optional QEMU Bit-Identical PPM Check ==="
-"$SAP" build --opt safe --prune --target aapcs64 -I "$MILOTIC_DIR" -I "$MILOTIC_DIR/build/inc" \
-    "$ROOT/tools/defogger/studio/main.asm" -o "$TMP/defogger-studio-a64"
+"$SAP" build --opt safe --target aapcs64 -I "$MILOTIC_DIR" -I "$MILOTIC_DIR/build/inc" \
+    -DDEFOGGER_STUDIO "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-studio-a64"
 chmod +x "$TMP/defogger-studio-a64"
 python3 - "$TMP/defogger-studio-a64" <<'PY'
 import sys, struct
@@ -605,23 +602,23 @@ print(f"  PASS: aapcs64 ELF64 cross-build verified ({len(b)} bytes)")
 PY
 
 if command -v qemu-aarch64 >/dev/null 2>&1; then
-    "$STUDIO" "$TMP/probe_v1" -g "$TMP/probe_v1.defogger" --tab cfg --func fn_sum --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/cfg_x64.ppm"
-    qemu-aarch64 "$TMP/defogger-studio-a64" "$TMP/probe_v1" -g "$TMP/probe_v1.defogger" --tab cfg --func fn_sum --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/cfg_a64.ppm"
+    "$STUDIO" gui "$TMP/probe_v1" -g "$TMP/probe_v1.defogger" --tab cfg --func fn_sum --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/cfg_x64.ppm"
+    qemu-aarch64 "$TMP/defogger-studio-a64" gui "$TMP/probe_v1" -g "$TMP/probe_v1.defogger" --tab cfg --func fn_sum --dark "${STUDIO_FONT_ARGS[@]+"${STUDIO_FONT_ARGS[@]}"}" --headless-ppm "$TMP/cfg_a64.ppm"
     cmp -s "$TMP/cfg_x64.ppm" "$TMP/cfg_a64.ppm" || { echo "FAIL: x86_64 vs aarch64 CFG PPM mismatch" >&2; exit 1; }
     echo "  PASS: qemu-aarch64 headless CFG render bit-identical to x86_64"
 fi
 
 echo "=== 6. CLI Robustness (--help, missing binary, strict validation) ==="
-HELP_OUT="$("$STUDIO" --help 2>&1)"
-printf '%s\n' "$HELP_OUT" | grep -q "Usage: defogger-studio" || { echo "FAIL: --help missing usage" >&2; exit 1; }
-if "$STUDIO" "/nonexistent/does_not_exist_bin" --headless-png "$TMP/nope.png" >/dev/null 2>&1; then
+HELP_OUT="$("$STUDIO" gui --help 2>&1)"
+printf '%s\n' "$HELP_OUT" | grep -q "Usage: defogger gui" || { echo "FAIL: --help missing usage" >&2; exit 1; }
+if "$STUDIO" gui "/nonexistent/does_not_exist_bin" --headless-png "$TMP/nope.png" >/dev/null 2>&1; then
     echo "FAIL: missing binary should exit non-zero" >&2
     exit 1
 fi
 expect_cli_fail() {
     local err rc
     set +e
-    err="$("$STUDIO" "$@" 2>&1 >/dev/null)"
+    err="$("$STUDIO" gui "$@" 2>&1 >/dev/null)"
     rc=$?
     set -e
     if [ "$rc" -ne 2 ]; then

@@ -14,16 +14,16 @@ src=tools/defogger/target/windows/session
 cmp "$src.asm" "$tmp/session.asm"
 "$hydro" compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o "$tmp/wb_host.asm"
 cmp tools/defogger/target/windows/wb_host.asm "$tmp/wb_host.asm"
-"$sap" check --profile strict -t win64_x64 tools/defogger/windows.asm > "$tmp/proof"
+"$sap" check --profile strict -t win64_x64 tools/defogger/main.asm > "$tmp/proof"
 grep -Eq '[1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings' "$tmp/proof"
-"$sap" build -t win64_x64 tools/defogger/windows.asm -o "$out/defogger-windows.exe"
+"$sap" build -t win64_x64 tools/defogger/main.asm -o "$out/defogger.exe"
 for tool in llvm-dlltool llvm-readobj clang lld-link; do
 	if ! command -v "$tool" >/dev/null; then
 		if [[ ${CI_GROUP:-} == core ]]; then echo "FAIL: missing $tool"; exit 1; fi
 		echo "SKIP: $tool needed for the Windows fixture"; exit 0
 	fi
 done
-llvm-readobj --coff-imports "$out/defogger-windows.exe" > "$tmp/imports"
+llvm-readobj --coff-imports "$out/defogger.exe" > "$tmp/imports"
 for fn in OpenProcess CloseHandle IsWow64Process VirtualQueryEx ReadProcessMemory; do
 	grep -q "Symbol: $fn " "$tmp/imports"
 done

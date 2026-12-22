@@ -2,7 +2,7 @@
 <window title="Defogger Studio" width="1280" height="800" min-width="1180" min-height="680" resizable="true">
   <header-bar id="main-header">
     <back-button id="btn-back" slot="start" on-click="on_back">Back</back-button>
-    <label id="lbl-bin" slot="start" class="heading">defogger-studio</label>
+    <label id="lbl-bin" slot="start" class="heading">Defogger</label>
     <mode-buttons id="nav-tabs" slot="center" items="Disassembly|Decompile|CFG Graph|Doctor|Diff" selected="0" on-change="on_tab"/>
     <search-field id="q-search" slot="end" placeholder="Filter funcs..." on-input="on_filter" on-submit="on_filter"/>
     <switch id="sw-theme" slot="end" checked="true" on-toggle="on_theme"/>

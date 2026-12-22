@@ -32,7 +32,6 @@ assert ThreadEntry.id == 8
 assert ThreadEntry.owner == 12
 
 dll_import kernel, "KERNEL32.dll"
-	GetCommandLineA
 	GetLastError
 	OpenProcess
 	CloseHandle
@@ -51,12 +50,6 @@ dll_import ntdll, "ntdll.dll"
 	NtQueryInformationThread
 end
 
-contract iat_GetCommandLineA
-	callback
-	outputs abi.ret0
-	clobbers abi.volatile, flags
-	stack_net 0
-end
 contract iat_GetLastError
 	callback
 	outputs abi.ret0
@@ -148,12 +141,6 @@ contract iat_NtQueryInformationThread
 	stack_net 0
 end
 
-// hydro: function command_line(): *const u8
-contract command_line
-	outputs abi.ret0
-	clobbers abi.volatile, flags
-	stack_net 0
-end
 // hydro: function last_error(): u32
 contract last_error
 	outputs abi.ret0
@@ -245,11 +232,6 @@ contract thread_teb
 end
 
 region text
-command_line:
-	frame outargs 32 align 16
-		call [iat_GetCommandLineA] // advise:contract iat_GetCommandLineA
-	end
-	ret
 last_error:
 	frame outargs 32 align 16
 		call [iat_GetLastError] // advise:contract iat_GetLastError

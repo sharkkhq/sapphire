@@ -6,7 +6,7 @@
 #   - linux-x86_64   (sysv_x64:   sapphire, hydro, defogger)
 #   - linux-aarch64  (aapcs64:    sapphire, hydro, defogger)
 #   - darwin-arm64   (darwin_a64: sapphire, hydro, defogger — signed via --sign-macho)
-#   - windows-x86_64 (win64_x64: defogger-windows.exe + checksum)
+#   - windows-x86_64 (win64_x64: defogger.exe + checksum)
 #   - ruby-x86_64    (sysv_x64    --emit exe: sapphire.exe, hydro.exe)
 #   - ruby-aarch64   (aapcs64     --emit exe: sapphire.exe, hydro.exe)
 #
@@ -79,7 +79,7 @@ if [[ $STUDIO == 1 || -n ${MILOTIC_DIR:-} ]]; then
 	fi
 	make hydro
 	make -C "$MILOTIC_DIR" SAPPHIRE="$SAP" HYDRO="$ROOT/hydro" hydro host/sys_fonts.asm
-	debugger=(-I "$MILOTIC_DIR" tools/defogger/desktop.asm)
+	debugger=(-DDEFOGGER_STUDIO -I "$MILOTIC_DIR" tools/defogger/main.asm)
 fi
 
 # Pack a reproducible gzip-compressed tar archive from $1 (directory) -> $2 (tar.gz path)
@@ -231,8 +231,8 @@ build_host_bundle "darwin-arm64"  "darwin_a64" "--sign-macho"
 build_ruby_exe_bundle "ruby-x86_64"  "sysv_x64"
 build_ruby_exe_bundle "ruby-aarch64" "aapcs64"
 
-"$SAP" build --target win64_x64 tools/defogger/windows.asm -o "$STAGE/defogger-windows.exe"
-python3 tools/package_windows.py "$STAGE/defogger-windows.exe" "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip"
+"$SAP" build --target win64_x64 tools/defogger/main.asm -o "$STAGE/defogger.exe"
+python3 tools/package_windows.py "$STAGE/defogger.exe" "$OUT_DIR/sapphire-$SAFE_VER-windows-x86_64.zip"
 
 echo "--- Generating SHA256SUMS ---"
 (

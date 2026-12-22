@@ -5,17 +5,12 @@ module_version 1, 0, 0
 import "defogger/target/windows/process.asm" as proc
 import "defogger/target/windows/maps.asm" as mapinfo
 import "defogger/target/windows/service.asm" as service
-import "defogger/memory.asm" as memory
 import "defogger/wb/buf.asm" as wb
 import "std/os/time.asm" as clock
 import "std/storage/atomic_file.asm" as atomic
 import "std/os/io.asm" as io
 import "std/abi/win32.asm" as win
 
-const ARG_OK = 0
-const ARG_EOF = 1
-const ARG_BAD = 2
-const ARG_OOM = 3
 const SNAPSHOT_RETRY_NS = 1000000000
 
 struct Session
@@ -26,6 +21,7 @@ struct Session
 end
 
 struct Words
+	argv: **const u8
 	data: *const u8
 	len: u64
 	pos: u64
@@ -34,6 +30,12 @@ end
 region text
 
 function next_word(w: *Words): (*const u8, u64)
+	if (w.argv as u64) ~= 0 then
+		if w.pos == w.len then return 0 as *const u8, 0 end
+		local token = w.argv[w.pos]
+		w.pos += 1
+		return token, wb.cstr_len(token)
+	end
 	while w.pos < w.len and w.data[w.pos] <= 32 do w.pos += 1 end
 	local start = w.pos
 	while w.pos < w.len and w.data[w.pos] > 32 do w.pos += 1 end
@@ -47,6 +49,7 @@ function number(w: *Words): (bool, u64)
 end
 
 function done(w: *Words): bool
+	if (w.argv as u64) ~= 0 then return w.pos == w.len end
 	local _, n = next_word(w)
 	return n == 0
 end
@@ -55,12 +58,8 @@ function write_text(fd: i64, text: *const u8)
 	io.write_all(fd, text, wb.cstr_len(text) as usize)
 end
 
-export function help()
-	write_text(1, "Windows: attach PID [maps | read ADDRESS LENGTH | detach]\n         memory snapshot PID OUT [--interval DURATION [--count N]]\n" as *const u8)
-end
-
-export function usage(): u64
-	write_text(2, "Usage: defogger-windows.exe attach PID [maps | read ADDRESS LENGTH | detach]\n       defogger-windows.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]\n       defogger-windows.exe memory snapshot PID OUT [--interval N[s|ms|m] [--count N]]\n       defogger-windows.exe memory interval PID OUT --interval N[s|ms|m] [--count N]\nWithout an attach command, read commands from stdin. Numbers are decimal or 0x-prefixed.\n" as *const u8)
+function usage(): u64
+	write_text(2, "Usage: defogger.exe attach PID [maps | read ADDRESS LENGTH | detach]\n       defogger.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]\n       defogger.exe memory snapshot PID OUT [--interval N[s|ms|m] [--count N]]\n       defogger.exe memory interval PID OUT --interval N[s|ms|m] [--count N]\nWithout an attach command, read commands from stdin. Numbers are decimal or 0x-prefixed.\n" as *const u8)
 	return 2
 end
 
@@ -162,43 +161,6 @@ function inspect_range(s: *Session, start: u64, stop: u64, maps: bool, snapshot:
 	return 0
 end
 
-// Quote-aware argument tokenizer for path-bearing memory commands. Each token
-// is stored NUL-terminated so it can be passed directly to Win32 file APIs.
-// EOF is distinct from syntax errors and allocation failures.
-function next_arg(w: *Words, out: *wb.DynBuf): u32
-	while w.pos < w.len and w.data[w.pos] <= 32 do w.pos += 1 end
-	if w.pos >= w.len then return ARG_EOF end
-	local quoted = false
-	while w.pos < w.len do
-		local c = w.data[w.pos]
-		if c == 34 then
-			quoted = not quoted
-			w.pos += 1
-		elseif not quoted and c <= 32 then
-			break
-		else
-			if not wb.db_push_u8(out, c) then return ARG_OOM end
-			w.pos += 1
-		end
-	end
-	if quoted then return ARG_BAD end
-	if not wb.db_push_u8(out, 0 as u8) then return ARG_OOM end
-	return ARG_OK
-end
-
-function arg_error(rc: u32): u64
-	if rc == ARG_OOM then
-		write_text(2, "out of memory\n" as *const u8)
-		return 1
-	end
-	return usage()
-end
-
-function arg_eq(b: *const wb.DynBuf, lit: *const u8): bool
-	if b.len == 0 then return false end
-	return wb.span_eq_cstr(b.ptr, b.len - 1, lit)
-end
-
 function parse_duration_ms(txt: *const u8, n: u64): (bool, u64)
 	if n == 0 then return false, 0 end
 	local at: u64 = 0
@@ -211,22 +173,15 @@ function parse_duration_ms(txt: *const u8, n: u64): (bool, u64)
 		digits += 1
 		at += 1
 	end
-	local frac: u64 = 0
-	local frac_scale: u64 = 1
+	if digits == 0 then return false, 0 end
+	local fraction = at
 	if at < n and txt[at] == 46 then
 		at += 1
-		local fd: u64 = 0
-		while at < n and txt[at] >= 48 and txt[at] <= 57 do
-			if frac_scale <= 1000000000000000000 then
-				frac = frac * 10 + (txt[at] - 48) as u64
-				frac_scale = frac_scale * 10
-			end
-			fd += 1
-			at += 1
-		end
-		if fd == 0 then return false, 0 end
+		fraction = at
+		while at < n and txt[at] >= 48 and txt[at] <= 57 do at += 1 end
+		if at == fraction then return false, 0 end
 	end
-	if digits == 0 then return false, 0 end
+	local fraction_end = at
 	local mult: u64 = 1000
 	local rem: u64 = n - at
 	if rem > 0 then
@@ -250,12 +205,15 @@ function parse_duration_ms(txt: *const u8, n: u64): (bool, u64)
 	if at ~= n or mult == 0 then return false, 0 end
 	if whole > 0xffffffffffffffff / mult then return false, 0 end
 	local total: u64 = whole * mult
-	if frac > 0 then
-		if frac > 0xffffffffffffffff / mult then return false, 0 end
-		local extra: u64 = (frac * mult) / frac_scale
-		if total > 0xffffffffffffffff - extra then return false, 0 end
-		total = total + extra
+	// Accumulate decimal places from the right. The intermediate value
+	// is below ten times the unit multiplier regardless of input length.
+	local extra: u64 = 0
+	while fraction_end > fraction do
+		fraction_end -= 1
+		extra = (((txt[fraction_end] - 48) as u64) * mult + extra) / 10
 	end
+	if total > 0xffffffffffffffff - extra then return false, 0 end
+	total += extra
 	if total == 0 then return false, 0 end
 	return true, total
 end
@@ -315,117 +273,45 @@ function publish_snapshot(path: *const u8, maps: *const wb.DynBuf): u64
 	return failure("Cannot publish snapshot" as *const u8, 0)
 end
 
-function memory_diff(w: *Words): u64
-	local ap: wb.DynBuf
-	if not wb.db_init(&ap) then return 1 end
-	defer wb.db_free(&ap)
-	local bp: wb.DynBuf
-	if not wb.db_init(&bp) then return 1 end
-	defer wb.db_free(&bp)
-	local tok: wb.DynBuf
-	if not wb.db_init(&tok) then return 1 end
-	defer wb.db_free(&tok)
-	wb.db_reset(&ap)
-	local rc = next_arg(w, &ap)
-	if rc ~= ARG_OK then return arg_error(rc) end
-	wb.db_reset(&bp)
-	rc = next_arg(w, &bp)
-	if rc ~= ARG_OK then return arg_error(rc) end
-	if ap.len <= 1 or bp.len <= 1 then return usage() end
-	local limit: u64 = 0
-	local have_limit = false
-	while true do
-		wb.db_reset(&tok)
-		rc = next_arg(w, &tok)
-		if rc == ARG_EOF then break end
-		if rc ~= ARG_OK then return arg_error(rc) end
-		if arg_eq(&tok, "--address-space" as *const u8) then
-			if have_limit then return usage() end
-			wb.db_reset(&tok)
-			rc = next_arg(w, &tok)
-			if rc ~= ARG_OK then return arg_error(rc) end
-			limit = memory.address_limit(tok.ptr)
-			if limit == 0 then return usage() end
-			have_limit = true
-		else
-			return usage()
-		end
-	end
-	local report: wb.DynBuf
-	if not wb.db_init(&report) then return 1 end
-	defer wb.db_free(&report)
-	local report_rc = memory.diff_files(ap.ptr, bp.ptr, limit, &report)
-	if report_rc == 2 then
-		write_text(2, "memory diff: address-space bound too small\n" as *const u8)
-		return 2
-	elseif report_rc ~= 0 then
-		write_text(2, "memory diff: cannot read or validate snapshot\n" as *const u8)
-		return 1
-	end
-	if io.write_all(1, report.ptr, report.len as usize) ~= (report.len as i64) then return 1 end
-	return 0
-end
-
-function memory_snapshot(w: *Words, force_interval: bool): u64
-	local pid_buf: wb.DynBuf
-	if not wb.db_init(&pid_buf) then return 1 end
-	defer wb.db_free(&pid_buf)
-	local out_buf: wb.DynBuf
-	if not wb.db_init(&out_buf) then return 1 end
-	defer wb.db_free(&out_buf)
-	local tok: wb.DynBuf
-	if not wb.db_init(&tok) then return 1 end
-	defer wb.db_free(&tok)
-	local val: wb.DynBuf
-	if not wb.db_init(&val) then return 1 end
-	defer wb.db_free(&val)
-	local positional: u64 = 0
-	local has_interval = false
+function memory_snapshot(argc: u64, argv: **const u8): u64
+	if argc < 5 then return usage() end
+	local sub = argv[2]
+	local n = wb.cstr_len(sub)
+	local force_interval = wb.span_eq_cstr(sub, n, "interval") or wb.span_eq_cstr(sub, n, "watch")
+	if not force_interval and not wb.span_eq_cstr(sub, n, "snapshot") then return usage() end
 	local interval_ms: u64 = 0
 	local count: u64 = 0
-	local prc: u32 = 0
-	while true do
-		wb.db_reset(&tok)
-		prc = next_arg(w, &tok)
-		if prc == ARG_EOF then break end
-		if prc ~= ARG_OK then return arg_error(prc) end
-		if arg_eq(&tok, "--interval" as *const u8) or arg_eq(&tok, "--every" as *const u8) then
-			if has_interval then return usage() end
-			wb.db_reset(&val)
-			prc = next_arg(w, &val)
-			if prc ~= ARG_OK then return arg_error(prc) end
-			local ok, ms = parse_duration_ms(val.ptr, val.len - 1)
+	local pid: u64 = 0
+	local path: *const u8 = 0 as *const u8
+	local i: u64 = 3
+	while i < argc do
+		local token = argv[i]
+		local len = wb.cstr_len(token)
+		i += 1
+		if wb.span_eq_cstr(token, len, "--interval") or wb.span_eq_cstr(token, len, "--every") then
+			if interval_ms ~= 0 or i == argc then return usage() end
+			local ok, ms = parse_duration_ms(argv[i], wb.cstr_len(argv[i]))
 			if not ok then return usage() end
-			has_interval = true
 			interval_ms = ms
-		elseif arg_eq(&tok, "--count" as *const u8) or arg_eq(&tok, "--iterations" as *const u8) then
-			if count ~= 0 then return usage() end
-			wb.db_reset(&val)
-			prc = next_arg(w, &val)
-			if prc ~= ARG_OK then return arg_error(prc) end
-			local ok, c = wb.parse_u64_hex_or_dec(val.ptr, val.len - 1)
+			i += 1
+		elseif wb.span_eq_cstr(token, len, "--count") or wb.span_eq_cstr(token, len, "--iterations") then
+			if count ~= 0 or i == argc then return usage() end
+			local ok, c = wb.parse_u64_hex_or_dec(argv[i], wb.cstr_len(argv[i]))
 			if not ok or c == 0 then return usage() end
 			count = c
-		else
-			if tok.len >= 2 and tok.ptr[0] == 45 and tok.ptr[1] == 45 then return usage() end
-			if tok.len <= 1 then return usage() end
-			if positional == 0 then
-				wb.db_reset(&pid_buf)
-				if not wb.db_push_bytes(&pid_buf, tok.ptr, tok.len) then return 1 end
-			elseif positional == 1 then
-				wb.db_reset(&out_buf)
-				if not wb.db_push_bytes(&out_buf, tok.ptr, tok.len) then return 1 end
-			else
-				return usage()
-			end
-			positional += 1
-		end
+			i += 1
+		elseif pid == 0 then
+			local ok, value = wb.parse_u64_hex_or_dec(token, len)
+			if not ok or value == 0 or value > 0xffffffff then return usage() end
+			pid = value
+		elseif (path as u64) == 0 and len > 0 then
+			if len >= 2 and token[0] == 45 and token[1] == 45 then return usage() end
+			path = token
+		else return usage() end
 	end
-	if positional ~= 2 then return usage() end
-	if force_interval and not has_interval then return usage() end
-	if not has_interval and count > 1 then return usage() end
-	local okp, pid = wb.parse_u64_hex_or_dec(pid_buf.ptr, pid_buf.len - 1)
-	if not okp or pid == 0 or pid > 0xffffffff then return usage() end
+	if (path as u64) == 0 then return usage() end
+	local has_interval = interval_ms ~= 0
+	if not has_interval and (force_interval or count > 1) then return usage() end
 	local handle = proc.attach(pid as u32)
 	if handle == 0 then return failure("OpenProcess" as *const u8, proc.last_error()) end
 	defer proc.detach(handle)
@@ -456,7 +342,7 @@ function memory_snapshot(w: *Words, force_interval: bool): u64
 		local rc = inspect_range(&s, 0, s.limit, true, true)
 		if rc == 3 then return 0 end
 		if rc ~= 0 then return rc end
-		if not build_snapshot_path(out_buf.ptr, out_buf.len - 1, index, has_interval, &path_buf) then return 1 end
+		if not build_snapshot_path(path, wb.cstr_len(path), index, has_interval, &path_buf) then return 1 end
 		live = require_target(handle)
 		if live ~= 0 then return live end
 		local pub = publish_snapshot(path_buf.ptr, &s.output)
@@ -480,18 +366,6 @@ function memory_snapshot(w: *Words, force_interval: bool): u64
 		end
 	end
 	return 0
-end
-
-function memory_command(w: *Words): u64
-	local sub: wb.DynBuf
-	if not wb.db_init(&sub) then return 1 end
-	defer wb.db_free(&sub)
-	local rc = next_arg(w, &sub)
-	if rc ~= ARG_OK then return arg_error(rc) end
-	if arg_eq(&sub, "diff" as *const u8) then return memory_diff(w) end
-	if arg_eq(&sub, "snapshot" as *const u8) then return memory_snapshot(w, false) end
-	if arg_eq(&sub, "interval" as *const u8) or arg_eq(&sub, "watch" as *const u8) then return memory_snapshot(w, true) end
-	return usage()
 end
 
 function execute(s: *Session, words: *Words): u64
@@ -529,6 +403,7 @@ function commands(s: *Session): u64
 		end
 		if got == 0 or c == 10 then
 			local w: Words
+			w.argv = 0 as **const u8
 			w.data = line.ptr
 			w.len = line.len
 			w.pos = 0
@@ -545,24 +420,16 @@ function commands(s: *Session): u64
 	return result
 end
 
-export function run(): u64
-	local cmd = proc.command_line()
+// Reuse the host's parsed argv. Interactive commands use a byte slice instead.
+export function run(argc: u64, argv: **const u8): u64
+	if argc < 3 then return usage() end
 	local w: Words
-	w.data = cmd
-	w.len = wb.cstr_len(cmd)
-	w.pos = 0
-	// Windows permits a quoted executable path. All subsequent tokens are
-	// ASCII verbs and numbers, with no path or locale-dependent arguments.
-	local quoted = false
-	while w.pos < w.len do
-		local c = w.data[w.pos]
-		if c == 34 then quoted = not quoted end
-		if c <= 32 and not quoted then break end
-		w.pos += 1
-	end
+	w.argv = argv
+	w.data = 0 as *const u8
+	w.len = argc
+	w.pos = 1
 	local verb, vn = next_word(&w)
-	if wb.span_eq_cstr(verb, vn, "--help" as *const u8) then usage() return 0 end
-	if wb.span_eq_cstr(verb, vn, "memory" as *const u8) then return memory_command(&w) end
+	if wb.span_eq_cstr(verb, vn, "memory") then return memory_snapshot(argc, argv) end
 	if not wb.span_eq_cstr(verb, vn, "attach" as *const u8) then return usage() end
 	local ok, pid = number(&w)
 	if not ok or pid == 0 or pid > 0xffffffff then return usage() end

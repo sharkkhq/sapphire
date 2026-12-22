@@ -10,7 +10,7 @@ for module in heap net lock proc; do
 	bash "tests/test_i386_${module}.sh"
 done
 bash tests/defogger/test_issue308.sh "$out/observer"
-python3 tools/package_windows.py "$out/observer/defogger-windows.exe" "$out/defogger.zip"
+python3 tools/package_windows.py "$out/observer/defogger.exe" "$out/defogger.zip"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/net_bind.asm -o "$out/net-bind.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/net_dns.asm -o "$out/net-dns.exe"
 "${SAPPHIRE:-./sapphire}" build -t win64_x64 tests/windows/async_file_win64.asm -o "$out/async-file.exe"
