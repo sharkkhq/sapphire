@@ -729,4 +729,6 @@ for tgt in sysv_x64 aapcs64; do
 	expect_fail "cache.bogus @p" "$tgt" "cache" "$TMP/neg_cache_bad.asm"
 done
 
+bash "$ROOT/tests/test_portable_var_umulh.sh"
+
 echo "ALL PORTABLE HW TESTS PASSED"
