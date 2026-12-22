@@ -1335,11 +1335,11 @@ else
 																		// AudioToolbox AudioQueue native callback-driven output
 																		a0 = mem32[s_st + AudioStream.sample_rate]
 																		if_arch aarch64
-																			ucvtf d0, w0
-																			fmov x0, d0
+																			ucvtf d0, @a0:32
+																			fmov @a0, d0
 																		elseif_arch x86
-																			cvtsi2sd xmm0, rdi
-																			movq rdi, xmm0
+																			cvtsi2sd xmm0, @a0
+																			movq @a0, xmm0
 																		end
 																		mem64[stack + frame.asbd + 0] = a0
 																		movi @t0, _K_AUDIO_FORMAT_LINEAR_PCM

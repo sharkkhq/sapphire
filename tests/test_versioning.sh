@@ -194,11 +194,11 @@ HY_B3_EXP="$(python3 "$TMP/verify_b3.py" hash-file "$HYDRO")"
 
 KY_VER_TXT="$("$SAPPHIRE" version -S "$ROOT/std")"
 KY_VER_TOML="$("$SAPPHIRE" version --toml -S "$ROOT/std")"
-echo "$KY_VER_TXT" | grep -Fq "sapphire $KY_VERSION "
-echo "$KY_VER_TXT" | grep -q "binary_blake3: $KY_B3_EXP"
-echo "$KY_VER_TOML" | grep -Fxq "sapphire_version = \"$KY_VERSION\""
-echo "$KY_VER_TOML" | grep -q '^commit = '
-echo "$KY_VER_TOML" | grep -q "^binary_blake3 = \"$KY_B3_EXP\"$"
+grep -Fq "sapphire $KY_VERSION " <<< "$KY_VER_TXT"
+grep -q "binary_blake3: $KY_B3_EXP" <<< "$KY_VER_TXT"
+grep -Fxq "sapphire_version = \"$KY_VERSION\"" <<< "$KY_VER_TOML"
+grep -q '^commit = ' <<< "$KY_VER_TOML"
+grep -q "^binary_blake3 = \"$KY_B3_EXP\"$" <<< "$KY_VER_TOML"
 python3 - "$SAPPHIRE" "$KY_VER_TXT" "$KY_VER_TOML" <<'PY'
 import json, subprocess, sys
 sap, text, toml = sys.argv[1:]
@@ -208,20 +208,20 @@ assert 'targets: ' + ', '.join(expected) in text.splitlines()
 assert 'targets = ' + json.dumps(expected) in toml.splitlines()
 assert json.loads(subprocess.check_output([sap, 'version', '--json']))['targets'] == expected
 PY
-echo "$KY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
-echo "$KY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
+grep -q '^stdlib_version = "1.0.0"$' <<< "$KY_VER_TOML"
+grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$' <<< "$KY_VER_TOML"
 echo "  PASS: sapphire version & --toml verified (binary_blake3=${KY_B3_EXP:0:16}...)"
 
 HY_VER_TXT="$("$HYDRO" version -S "$ROOT/std")"
 HY_VER_TOML="$("$HYDRO" version --toml -S "$ROOT/std")"
-echo "$HY_VER_TXT" | grep -Fq "hydro $HY_VERSION "
-echo "$HY_VER_TXT" | grep -q "binary_blake3: $HY_B3_EXP"
-echo "$HY_VER_TOML" | grep -Fxq "hydro_version = \"$HY_VERSION\""
-echo "$HY_VER_TOML" | grep -q '^commit = '
-echo "$HY_VER_TOML" | grep -q "^binary_blake3 = \"$HY_B3_EXP\"$"
-echo "$HY_VER_TOML" | grep -q '^targets = \["portable", "aapcs64", "sysv_x64", "darwin_a64", "darwin_x64", "win64_x64", "win64_a64"\]$'
-echo "$HY_VER_TOML" | grep -q '^stdlib_version = "1.0.0"$'
-echo "$HY_VER_TOML" | grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$'
+grep -Fq "hydro $HY_VERSION " <<< "$HY_VER_TXT"
+grep -q "binary_blake3: $HY_B3_EXP" <<< "$HY_VER_TXT"
+grep -Fxq "hydro_version = \"$HY_VERSION\"" <<< "$HY_VER_TOML"
+grep -q '^commit = ' <<< "$HY_VER_TOML"
+grep -q "^binary_blake3 = \"$HY_B3_EXP\"$" <<< "$HY_VER_TOML"
+grep -q '^targets = \["portable", "aapcs64", "sysv_x64", "darwin_a64", "darwin_x64", "win64_x64", "win64_a64"\]$' <<< "$HY_VER_TOML"
+grep -q '^stdlib_version = "1.0.0"$' <<< "$HY_VER_TOML"
+grep -q '^stdlib_merkle = "[0-9a-f]\{64\}"$' <<< "$HY_VER_TOML"
 echo "  PASS: hydro version & --toml verified (binary_blake3=${HY_B3_EXP:0:16}...)"
 
 echo "--- 2. Sapphire module_version (0-byte import, org, errors) ---"

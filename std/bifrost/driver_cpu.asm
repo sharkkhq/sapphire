@@ -6886,20 +6886,12 @@ contract cpu_aot_cb
 						movss xmm0, dword [r10 + 8]
 						ucomiss xmm0, xmm2
 						setae al
-						if_abi win64
-							mov ecx, eax
-						else
-							mov edi, eax
-						end
+						mov @a0:32, eax
 						xor eax, eax
 						movss xmm1, dword [r11 + 8]
 						ucomiss xmm1, xmm2
 						setae al
-						if_abi win64
-							mov edx, eax
-						else
-							mov esi, eax
-						end
+						mov @a1:32, eax
 					end
 					mem32[stack + frame.in0] = a0:32
 					mem32[stack + frame.in1] = a1:32
@@ -7042,21 +7034,13 @@ contract cpu_aot_cb
 					subss xmm0, dword [r10 + 8]
 					ucomiss xmm0, xmm2
 					setae al
-					if_abi win64
-						mov ecx, eax
-					else
-						mov edi, eax
-					end
+					mov @a0:32, eax
 					xor eax, eax
 					movss xmm1, dword [r11 + 12]
 					subss xmm1, dword [r11 + 8]
 					ucomiss xmm1, xmm2
 					setae al
-					if_abi win64
-						mov edx, eax
-					else
-						mov esi, eax
-					end
+					mov @a1:32, eax
 				end
 				mem32[stack + frame.in0] = a0:32
 				mem32[stack + frame.in1] = a1:32

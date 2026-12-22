@@ -50,6 +50,23 @@ grep -q $'add    \\$0x2,%ebx' <<<"$DISASM"
 grep -q $'mov    0x4(%ebx),%ecx' <<<"$DISASM"
 grep -q 'R_386_PLT32.*ext_call' <<<"$DISASM"
 
+# The private helper has an explicit EBX result. Only the C entry point
+# declares stack_args, and it must preserve the incoming EBX (#281, #288).
+pic=tests/fixtures/i386/pic.asm
+check_pic() {
+	"$SAP" check --contracts --emit obj -t sysv_x86 "$1" >"$TMP/proof"
+	grep -q '2 proven, 0 violated, 0 unproven' "$TMP/proof"
+}
+check_pic "$pic"
+"$SAP" export -t sysv_x86 "$pic::probe" --emit-asm "$TMP/wrapper.asm" -o "$TMP/private.o"
+check_pic "$TMP/wrapper.asm"
+sed 's/push ebx/sub esp, 4/; s/pop ebx/add esp, 4/' "$pic" >"$TMP/leak.asm"
+if "$SAP" check --contracts --emit obj -t sysv_x86 "$TMP/leak.asm" >"$TMP/leak.log" 2>&1; then
+	echo 'FAIL: missing EBX restore at C boundary went undetected' >&2
+	exit 1
+fi
+grep -q 'callee-saved GP register is not preserved' "$TMP/leak.log"
+
 cat >"$TMP/provider.c" <<'EOF'
 int ext_data = 35;
 int ext_call(int x) { return x; }
@@ -72,6 +89,8 @@ int main(void) {
 EOF
 cc -m32 "$TMP/check.c" -ldl -o "$TMP/check"
 (cd "$TMP" && LD_LIBRARY_PATH="$TMP" ./check)
+cc -m32 -shared -nostdlib "$TMP/private.o" -Wl,-z,text,-z,defs -o "$TMP/libprobe.so"
+(cd "$TMP" && ./check)
 else
 	echo 'SKIP: PIC execution requires runnable 32-bit C host'
 fi

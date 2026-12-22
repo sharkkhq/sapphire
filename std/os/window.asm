@@ -1681,11 +1681,11 @@ else
 							movi @t0, 999999
 							a1 += t0
 							if_arch x86_64
-								mov rax, rsi
+								mov rax, @a1
 								xor edx, edx
 								mov rcx, 1000000
 								div rcx
-								mov rsi, rax
+								mov @a1, rax
 							elseif_arch aarch64
 								movz x9, 0x4240
 								movk x9, 0x000F, lsl 16

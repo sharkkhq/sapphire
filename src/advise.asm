@@ -2668,6 +2668,58 @@ analyze_x86_cfg_entry:
 					ops = a0
 					ops += x86_enc.XI_OPS
 
+					// REP string instructions have implicit address and count
+					// operands. Record them for liveness and alias checking.
+					t0 = mem64[a0 + x86_enc.XI_REP]
+					if t0 ~= 0 then
+						a0 = mnem
+						addr.near @a1, d_rep_moves
+						invoke str_has_prefix
+						if r0 ~= 0 then
+							t0 = 194 // rcx, rsi, rdi
+							mem64[rec + CF_WREGS] = t0
+							mem64[rec + CF_RREGS] = t0
+							goto .x86_done
+						end
+						a0 = mnem
+						addr.near @a1, d_rep_stores
+						invoke str_has_prefix
+						if r0 ~= 0 then
+							t0 = 130 // rcx, rdi
+							mem64[rec + CF_WREGS] = t0
+							t0 |= 1
+							mem64[rec + CF_RREGS] = t0
+							goto .x86_done
+						end
+						a0 = mnem
+						addr.near @a1, d_rep_loads
+						invoke str_has_prefix
+						if r0 ~= 0 then
+							t0 = 67 // rax, rcx, rsi (a zero count preserves rax)
+							mem64[rec + CF_WREGS] = t0
+							mem64[rec + CF_RREGS] = t0
+							goto .x86_done
+						end
+						a0 = mnem
+						addr.near @a1, d_rep_compares
+						invoke str_has_prefix
+						if r0 ~= 0 then
+							t0 = 194
+							mem64[rec + CF_WREGS] = t0
+							mem64[rec + CF_RREGS] = t0
+							goto .x86_done
+						end
+						a0 = mnem
+						addr.near @a1, d_rep_scans
+						invoke str_has_prefix
+						if r0 ~= 0 then
+							t0 = 130
+							mem64[rec + CF_WREGS] = t0
+							t0 |= 1
+							mem64[rec + CF_RREGS] = t0
+							goto .x86_done
+						end
+					end
 					// ret
 					a0 = mnem
 					addr.near @a1, m_ret
@@ -3608,9 +3660,16 @@ analyze_x86_cfg_entry:
 					mem64[rec + CF_RREGS] = t1
 				end
 			end
+		.x86_done:
 		end
 		ret
 	end
+
+d_rep_moves: byte "movs", 0
+d_rep_stores: byte "stos", 0
+d_rep_loads: byte "lods", 0
+d_rep_compares: byte "cmps", 0
+d_rep_scans: byte "scas", 0
 
 align 8
 d_ax_mov_tbl:

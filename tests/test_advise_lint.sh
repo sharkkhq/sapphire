@@ -1544,5 +1544,196 @@ else
 	fail "rule [abi-div-clobber] dropped clobber across invoke: $OUT"
 fi
 
+# ----------------------------------------------------------------------------
+# 23. #278: statement-level raw physical ABI register hazards
+# ----------------------------------------------------------------------------
+cat > "$TMP/t_reg_clob_raw.asm" <<'EOF'
+region text
+raw_clob_rcx:
+	do
+		let m @ abi.arg0, q @ abi.ret0, v @ abi.arg1
+		if_arch x86_64
+			mov rcx, @v
+			mov @q, @m
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_raw.asm")"
+if echo "$OUT" | grep -q ':7:1 \[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] catches raw rcx clobber before later @abi.arg0 read"
+else
+	fail "rule [abi-reg-clobber] missed raw rcx clobber: $OUT"
+fi
+
+cat > "$TMP/t_reg_clob_clean.asm" <<'EOF'
+region text
+raw_clean_rcx:
+	do
+		let m @ abi.arg0, q @ abi.ret0, v @ abi.arg1
+		if_arch x86_64
+			mov rcx, @v
+			mov @m, @v
+			mov @q, @m
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_clean.asm")"
+if ! echo "$OUT" | grep -q '\[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] clears hazard after whole alias redefinition"
+else
+	fail "rule [abi-reg-clobber] false positive after redefinition: $OUT"
+fi
+
+cat > "$TMP/t_reg_clob_partial.asm" <<'EOF'
+region text
+raw_partial_rcx:
+	do
+		let m @ abi.arg0, q @ abi.ret0
+		if_arch x86_64
+			mov rcx, 1
+			mov cl, 2
+			mov @q, @m
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_partial.asm")"
+if echo "$OUT" | grep -q '\[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] partial cl write does not restore clobbered rcx alias"
+else
+	fail "rule [abi-reg-clobber] lost partial-write hazard: $OUT"
+fi
+
+cat > "$TMP/t_reg_clob_pop.asm" <<'EOF'
+region text
+raw_pop_restore:
+	do
+		let a0 @ abi.arg0, q @ abi.ret0, v @ abi.arg1
+		if_arch x86_64
+			push rcx
+			mov rcx, @v
+			shl @q, cl
+			pop rcx
+		elseif_arch aarch64
+			nop
+		end
+		q += a0
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_pop.asm")"
+if ! echo "$OUT" | grep -q '\[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] clears push/pop restoration of rcx alias"
+else
+	fail "rule [abi-reg-clobber] false positive after pop restore: $OUT"
+fi
+
+cat > "$TMP/t_reg_clob_implicit.asm" <<'EOF'
+region text
+raw_implicit_rax:
+	do
+		let out @ abi.ret0, one @ abi.arg1
+		if_arch x86_64
+			mov rax, @one
+			imul @one
+			mov @out, rax
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_implicit.asm")"
+if ! echo "$OUT" | grep -q ':8:1 \[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] ignores value extracts/redefinitions after implicit rax writes"
+else
+	fail "rule [abi-reg-clobber] false positive on implicit rax extract: $OUT"
+fi
+
+cat > "$TMP/t_reg_clob_guard.asm" <<'EOF'
+region text
+raw_branch:
+	do
+		let m @ abi.arg0, q @ abi.ret0, v @ abi.arg1
+		if_arch x86_64
+			mov rcx, @v
+		elseif_arch aarch64
+			nop
+		end
+		if m == 0 then
+			m = v
+		end
+		q = m
+		ret
+	end
+end
+emit text
+EOF
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_reg_clob_guard.asm")"
+if echo "$OUT" | grep -q '\[abi-reg-clobber\]'; then
+	ok "rule [abi-reg-clobber] treats partial conditional redefinition as may-clobbered"
+else
+	fail "rule [abi-reg-clobber] missed guarded/branched hazard: $OUT"
+fi
+
+cat > "$TMP/t_sysv_reg_guard.asm" <<'EOF'
+region text
+unguarded:
+	do
+		if_arch x86_64
+			mov rdi, rsi
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+guarded:
+	do
+		if_arch x86_64
+			if_abi win64_x64
+				mov rcx, rdx
+			else
+				mov rdi, rsi
+			end
+		elseif_arch aarch64
+			nop
+		end
+		ret
+	end
+end
+emit text
+EOF
+OUT_DEFAULT="$("$SAPPHIRE" advise --target win64_x64 --lint "$TMP/t_sysv_reg_guard.asm")"
+OUT="$("$SAPPHIRE" advise --target win64_x64 --lint --intent "$TMP/t_sysv_reg_guard.asm")"
+CNT="$(echo "$OUT" | grep -c '\[abi-unguarded-sysv-reg\]' || true)"
+if echo "$OUT_DEFAULT" | grep -q '\[abi-unguarded-sysv-reg\]'; then
+	fail "rule [abi-unguarded-sysv-reg] must remain opt-in under --intent"
+else
+	ok "rule [abi-unguarded-sysv-reg] stays silent in default lint mode"
+fi
+if [ "$CNT" -eq 1 ] && echo "$OUT" | grep -q ':5:1 \[abi-unguarded-sysv-reg\]'; then
+	ok "rule [abi-unguarded-sysv-reg] catches unguarded rdi/rsi and accepts if_abi guard"
+else
+	fail "rule [abi-unguarded-sysv-reg] guard behavior failed (count=$CNT): $OUT"
+fi
+
 echo "=== Summary: $PASS passed, $FAIL failed ==="
 [ "$FAIL" -eq 0 ]

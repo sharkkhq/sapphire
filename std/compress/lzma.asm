@@ -390,29 +390,13 @@ _parse_props:
 
 		d = 1
 		sh := pb
-		if_arch x86
-			if_abi win64_x64
-				mov rcx, @sh
-			else
-			end
-			shl @d, cl
-		elseif_arch aarch64
-			lsl @d, @d, @sh
-		end
+		d <<= sh
 		d -= 1
 		mem64[st + _LzmaState.pb_mask] = d
 
 		d = 1
 		sh := lp
-		if_arch x86
-			if_abi win64_x64
-				mov rcx, @sh
-			else
-			end
-			shl @d, cl
-		elseif_arch aarch64
-			lsl @d, @d, @sh
-		end
+		d <<= sh
 		d -= 1
 		mem64[st + _LzmaState.lp_mask] = d
 
@@ -3871,15 +3855,7 @@ xz_decompress:
 								a3 := t0
 								a3 >>= 1
 								a3 += 11
-								if_arch x86
-									if_abi win64_x64
-										mov rcx, @a3
-									else
-									end
-									shl @t1, cl
-								elseif_arch aarch64
-									lsl @t1, @t1, @a3
-								end
+								t1 <<= a3
 							end
 							mem64[stack + frame.dict_sz] = t1
 						when 0x04 then

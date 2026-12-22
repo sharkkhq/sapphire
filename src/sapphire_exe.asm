@@ -163,6 +163,7 @@ align 4
 include once "advise_fmt.asm"
 align 4
 include once "advise_lint.asm"
+include once "advise_alias.asm"
 align 4
 include once "api.asm"
 align 4
