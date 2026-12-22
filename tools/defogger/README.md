@@ -18,12 +18,39 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 
 ```sh
 make defogger           # Build freestanding x86-64 defogger binary (via ./sapphire build --target sysv_x64)
+make defogger-windows   # Cross-build build/defogger/defogger-windows.exe for WOW64 inspection
 make advise-defogger    # Run sapphire check --target sysv_x64 --contracts on tools/defogger/main.asm
 make test-defogger      # Run all 29 Defogger suites (incl. 37-entry strict check gate)
 make clean-defogger     # Remove defogger binary and depfile
 ```
 
 The same targets can also be invoked directly via `make -f tools/defogger/build.mk <target>`.
+
+### Read-only Windows attachment
+
+On x64 Windows, run the native observer against a 32-bit program you own:
+
+```text
+defogger-windows.exe attach PID maps
+defogger-windows.exe attach PID read ADDRESS LENGTH
+defogger-windows.exe attach PID
+```
+
+The last form reads `maps`, `read ADDRESS LENGTH`, `detach` or `quit` from
+standard input. Decimal and `0x` hexadecimal numbers are accepted. One-shot
+commands, EOF and detach close the process handle. The observer requests query,
+read and synchronization rights. It does not change debug privileges, suspend
+threads, install breakpoints or modify the target. `maps` walks the low 4 GiB
+as `VirtualQueryEx` sees them, using ASCII `/proc/maps`-style rows with
+`[image]`, `[mapped]`, `[private]`, `[reserved]` or `[free]` labels. The
+mapping kind alone cannot distinguish a stack or a heap from other private
+storage. Memory can change while a command runs. Check the exit status before
+using streamed output; discard a partial result on read or query failure.
+
+Build the native regression with `bash tests/defogger/test_issue297.sh DIR`,
+then run `test_issue297.ps1` from `DIR` on x64 Windows. It creates its own PE32
+child, verifies reads and rejected ranges, and checks the child still responds
+after detach.
 
 ## CLI
 

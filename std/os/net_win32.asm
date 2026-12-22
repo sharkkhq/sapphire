@@ -16,6 +16,23 @@ _SO_SNDBUF    = 0x1001
 _SO_RCVBUF    = 0x1002
 _SO_ERROR     = 0x1007
 
+_SO_EXCLUSIVEADDRUSE = 0xFFFFFFFB
+_WSAEACCES           = 10013
+_LISTEN_SHARE        = 1
+_ERR_ADDR_IN_USE     = -98
+
+// Win64 SOCKADDR_IN6 (28 bytes, IPv6)
+struct SockAddrIn6
+	sin6_family:   u16
+	sin6_port:     u16
+	sin6_flowinfo: u32
+	sin6_addr:     u8[16]
+	sin6_scope_id: u32
+end
+assert SockAddrIn6.SIZE == 28
+assert SockAddrIn6.sin6_port == 2
+assert SockAddrIn6.sin6_addr == 8
+
 // Win64 ADDRINFOA (48 bytes)
 struct AddrInfoA
 	ai_flags:     i32
@@ -232,6 +249,46 @@ contract iat_WSAStartup
 																						inputs    abi.arg0, abi.arg1, abi.arg2
 																						outputs   abi.ret0
 																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function tcp_listen_shared(ipv4_net: u32, port_host: u16, backlog: i32): i64
+																					contract tcp_listen_shared
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function tcp_listen_ex(ipv4_net: u32, port_host: u16, backlog: i32, mode: u32): i64
+																					contract tcp_listen_ex
+																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 128
+																						stack_net 0
+																					end
+																					// hydro: function tcp_listen6(addr: *const u8, port_host: u16, backlog: i32): i64
+																					contract tcp_listen6
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 144
+																						stack_net 0
+																					end
+																					// hydro: function tcp_listen6_shared(addr: *const u8, port_host: u16, backlog: i32): i64
+																					contract tcp_listen6_shared
+																						inputs    abi.arg0, abi.arg1, abi.arg2
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
+																						stack_max 144
+																						stack_net 0
+																					end
+																					// hydro: function tcp_listen6_ex(addr: *const u8, port_host: u16, backlog: i32, mode: u32): i64
+																					contract tcp_listen6_ex
+																						inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+																						outputs   abi.ret0
+																						clobbers  abi.volatile, abi.lr, flags
 																						stack_max 144
 																						stack_net 0
 																					end
@@ -438,13 +495,25 @@ contract iat_WSAStartup
 																							end
 																							ret
 
-																							// tcp_listen(w0=ipv4_net_u32, w1=port_host_u16, w2=backlog) -> x0=SOCKET or -1
+																							// tcp_listen(w0=ipv4_net_u32, w1=port_host_u16, w2=backlog) -> x0=SOCKET or -98/-1
 																							align 4
 																						tcp_listen:
-																							frame save x29, x30, x19..x22, locals(sa: w32.SockAddrIn, one: u32) align 16
+																							mov w3, 0
+																							b tcp_listen_ex
+
+																							align 4
+																						tcp_listen_shared:
+																							mov w3, 1
+																							b tcp_listen_ex
+
+																							// tcp_listen_ex(w0=ipv4_net_u32, w1=port_host_u16, w2=backlog, w3=mode) -> x0=SOCKET or -98/-1
+																							align 4
+																						tcp_listen_ex:
+																							frame save x29, x30, x19..x22, locals(sa: w32.SockAddrIn, opt: i32, mode: u32) align 16
 																								mov w19, w0
 																								mov w20, w1
 																								mov w21, w2
+																								str w3, [sp, frame.mode]
 
 																								mov w0, w32.AF_INET
 																								mov w1, w32.SOCK_STREAM
@@ -455,14 +524,27 @@ contract iat_WSAStartup
 																								mov x22, x0
 
 																								mov w9, 1
-																								str w9, [sp, frame.one]
+																								str w9, [sp, frame.opt]
+																								ldr w9, [sp, frame.mode]
+																								tst w9, 1
+																								b.ne .ntl_shared
+																								mov x0, x22
+																								mov w1, w32.SOL_SOCKET
+																								mov w2, _SO_EXCLUSIVEADDRUSE
+																								add x3, sp, frame.opt
+																								mov w4, 4
+																								call [iat_setsockopt] using x8
+																								cbnz w0, .ntl_fail
+																								b .ntl_opts_ok
+																							.ntl_shared:
 																								mov x0, x22
 																								mov w1, w32.SOL_SOCKET
 																								mov w2, w32.SO_REUSEADDR
-																								add x3, sp, frame.one
+																								add x3, sp, frame.opt
 																								mov w4, 4
 																								call [iat_setsockopt] using x8
-
+																								cbnz w0, .ntl_fail
+																							.ntl_opts_ok:
 																								str xzr, [sp, frame.sa + 0]
 																								str xzr, [sp, frame.sa + 8]
 																								mov w9, w32.AF_INET
@@ -475,20 +557,137 @@ contract iat_WSAStartup
 																								add x1, sp, frame.sa
 																								mov w2, w32.SockAddrIn.SIZE
 																								call [iat_bind] using x8
-																								cbnz w0, .ntl_fail
+																								cbnz w0, .ntl_bind_fail
 
 																								mov x0, x22
 																								mov w1, w21
 																								call [iat_listen] using x8
-																								cbnz w0, .ntl_fail
+																								cbnz w0, .ntl_bind_fail
 
 																								mov x0, x22
 																								b .ntl_ret
+																							.ntl_bind_fail:
+																								call [iat_WSAGetLastError] using x8
+																								mov w9, w32.WSAEADDRINUSE
+																								cmp w0, w9
+																								b.eq .ntl_einuse
+																								mov w9, _WSAEACCES
+																								cmp w0, w9
+																								b.ne .ntl_close_neg1
+																							.ntl_einuse:
+																								mov x19, _ERR_ADDR_IN_USE
+																								b .ntl_close
+																							.ntl_close_neg1:
+																								mov x19, -1
+																								b .ntl_close
 																							.ntl_fail:
+																								mov x19, -1
+																							.ntl_close:
 																								mov x0, x22
 																								call [iat_closesocket] using x8
-																								mov x0, -1
+																								mov x0, x19
 																							.ntl_ret:
+																							end
+																							ret
+
+																							// tcp_listen6(w0=ipv6_addr_ptr_or_0, w1=port_host_u16, w2=backlog) -> x0=SOCKET or -98/-1
+																							align 4
+																						tcp_listen6:
+																							mov w3, 0
+																							b tcp_listen6_ex
+
+																							align 4
+																						tcp_listen6_shared:
+																							mov w3, 1
+																							b tcp_listen6_ex
+
+																							// tcp_listen6_ex(x0=ipv6_addr_ptr_or_0, w1=port_host_u16, w2=backlog, w3=mode) -> x0=SOCKET or -98/-1
+																							align 4
+																						tcp_listen6_ex:
+																							frame save x29, x30, x19..x22, locals(sa: SockAddrIn6, opt: i32, mode: u32) align 16
+																								mov x19, x0
+																								mov w20, w1
+																								mov w21, w2
+																								str w3, [sp, frame.mode]
+
+																								mov w0, w32.AF_INET6
+																								mov w1, w32.SOCK_STREAM
+																								mov w2, w32.IPPROTO_TCP
+																								call [iat_socket] using x8
+																								cmp x0, -1
+																								b.eq .ntl6_ret
+																								mov x22, x0
+
+																								mov w9, 1
+																								str w9, [sp, frame.opt]
+																								ldr w9, [sp, frame.mode]
+																								tst w9, 1
+																								b.ne .ntl6_shared
+																								mov x0, x22
+																								mov w1, w32.SOL_SOCKET
+																								mov w2, _SO_EXCLUSIVEADDRUSE
+																								add x3, sp, frame.opt
+																								mov w4, 4
+																								call [iat_setsockopt] using x8
+																								cbnz w0, .ntl6_fail
+																								b .ntl6_opts_ok
+																							.ntl6_shared:
+																								mov x0, x22
+																								mov w1, w32.SOL_SOCKET
+																								mov w2, w32.SO_REUSEADDR
+																								add x3, sp, frame.opt
+																								mov w4, 4
+																								call [iat_setsockopt] using x8
+																								cbnz w0, .ntl6_fail
+																							.ntl6_opts_ok:
+																								str xzr, [sp, frame.sa + 0]
+																								str xzr, [sp, frame.sa + 8]
+																								str xzr, [sp, frame.sa + 16]
+																								str wzr, [sp, frame.sa + 24]
+																								mov w9, w32.AF_INET6
+																								strh w9, [sp, frame.sa + SockAddrIn6.sin6_family]
+																								rev16 w10, w20
+																								strh w10, [sp, frame.sa + SockAddrIn6.sin6_port]
+																								cbz x19, .ntl6_no_addr
+																								ldr x9, [x19]
+																								ldr x10, [x19, 8]
+																								str x9, [sp, frame.sa + SockAddrIn6.sin6_addr]
+																								str x10, [sp, frame.sa + SockAddrIn6.sin6_addr + 8]
+																							.ntl6_no_addr:
+																								mov x0, x22
+																								add x1, sp, frame.sa
+																								mov w2, SockAddrIn6.SIZE
+																								call [iat_bind] using x8
+																								cbnz w0, .ntl6_bind_fail
+
+																								mov x0, x22
+																								mov w1, w21
+																								call [iat_listen] using x8
+																								cbnz w0, .ntl6_bind_fail
+
+																								mov x0, x22
+																								b .ntl6_ret
+																							.ntl6_bind_fail:
+																								call [iat_WSAGetLastError] using x8
+																								mov w9, w32.WSAEADDRINUSE
+																								cmp w0, w9
+																								b.eq .ntl6_einuse
+																								mov w9, _WSAEACCES
+																								cmp w0, w9
+																								b.ne .ntl6_close_neg1
+																							.ntl6_einuse:
+																								mov x19, _ERR_ADDR_IN_USE
+																								b .ntl6_close
+																							.ntl6_close_neg1:
+																								mov x19, -1
+																								b .ntl6_close
+																							.ntl6_fail:
+																								mov x19, -1
+																							.ntl6_close:
+																								mov x0, x22
+																								call [iat_closesocket] using x8
+																								mov x0, x19
+																							.ntl6_ret:
 																							end
 																							ret
 
@@ -709,8 +908,8 @@ contract iat_WSAStartup
 																							// local_port(x0=sock) -> x0=host-order port u16 or -1
 																							align 4
 																						local_port:
-																							frame save x29, x30, locals(sa: w32.SockAddrIn, slen: u32) align 16
-																								mov w9, w32.SockAddrIn.SIZE
+																							frame save x29, x30, locals(sa: SockAddrIn6, slen: u32) align 16
+																								mov w9, SockAddrIn6.SIZE
 																								str w9, [sp, frame.slen]
 																								add x1, sp, frame.sa
 																								add x2, sp, frame.slen
@@ -991,13 +1190,25 @@ contract iat_WSAStartup
 																							end
 																							ret
 
-																							// tcp_listen(ecx=ipv4_net_u32, edx=port_host_u16, r8d=backlog) -> rax=SOCKET or -1
+																							// tcp_listen(ecx=ipv4_net_u32, edx=port_host_u16, r8d=backlog) -> rax=SOCKET or -98/-1
 																							align 16
 																						tcp_listen:
-																							frame save rbx, r12, r13, r14, outargs 48, locals(sa: w32.SockAddrIn, one: u32) align 16
+																							xor r9d, r9d
+																							jmp tcp_listen_ex
+
+																							align 16
+																						tcp_listen_shared:
+																							mov r9d, 1
+																							jmp tcp_listen_ex
+
+																							// tcp_listen_ex(ecx=ipv4_net_u32, edx=port_host_u16, r8d=backlog, r9d=mode) -> rax=SOCKET or -98/-1
+																							align 16
+																						tcp_listen_ex:
+																							frame save rbx, r12, r13, r14, outargs 48, locals(sa: w32.SockAddrIn, opt: i32, mode: u32) align 16
 																								mov r12d, ecx
 																								mov r13d, edx
 																								mov r14d, r8d
+																								mov dword [rsp + frame.mode], r9d
 
 																								mov ecx, w32.AF_INET
 																								mov edx, w32.SOCK_STREAM
@@ -1007,14 +1218,29 @@ contract iat_WSAStartup
 																								je .ntl_ret
 																								mov rbx, rax
 
-																								mov dword [rsp + frame.one], 1
+																								mov dword [rsp + frame.opt], 1
+																								mov eax, [rsp + frame.mode]
+																								test eax, 1
+																								jnz .ntl_shared
+																								mov rcx, rbx
+																								mov edx, w32.SOL_SOCKET
+																								mov r8d, _SO_EXCLUSIVEADDRUSE
+																								lea r9, [rsp + frame.opt]
+																								mov dword [rsp + 32], 4
+																								call [iat_setsockopt] // advise:contract iat_setsockopt
+																								test eax, eax
+																								jnz .ntl_fail
+																								jmp .ntl_opts_ok
+																							.ntl_shared:
 																								mov rcx, rbx
 																								mov edx, w32.SOL_SOCKET
 																								mov r8d, w32.SO_REUSEADDR
-																								lea r9, [rsp + frame.one]
+																								lea r9, [rsp + frame.opt]
 																								mov dword [rsp + 32], 4
 																								call [iat_setsockopt] // advise:contract iat_setsockopt
-
+																								test eax, eax
+																								jnz .ntl_fail
+																							.ntl_opts_ok:
 																								mov qword [rsp + frame.sa + 0], 0
 																								mov qword [rsp + frame.sa + 8], 0
 																								mov word [rsp + frame.sa + w32.SockAddrIn.sin_family], w32.AF_INET
@@ -1029,21 +1255,139 @@ contract iat_WSAStartup
 																								mov r8d, w32.SockAddrIn.SIZE
 																								call [iat_bind] // advise:contract iat_bind
 																								test eax, eax
-																								jnz .ntl_fail
+																								jnz .ntl_bind_fail
 
 																								mov rcx, rbx
 																								mov edx, r14d
 																								call [iat_listen] // advise:contract iat_listen
 																								test eax, eax
-																								jnz .ntl_fail
+																								jnz .ntl_bind_fail
 
 																								mov rax, rbx
 																								jmp .ntl_ret
+																							.ntl_bind_fail:
+																								call [iat_WSAGetLastError] // advise:contract iat_WSAGetLastError
+																								cmp eax, w32.WSAEADDRINUSE
+																								je .ntl_einuse
+																								cmp eax, _WSAEACCES
+																								jne .ntl_close_neg1
+																							.ntl_einuse:
+																								mov r12, _ERR_ADDR_IN_USE
+																								jmp .ntl_close
+																							.ntl_close_neg1:
+																								mov r12, -1
+																								jmp .ntl_close
 																							.ntl_fail:
+																								mov r12, -1
+																							.ntl_close:
 																								mov rcx, rbx
 																								call [iat_closesocket] // advise:contract iat_closesocket
-																								mov rax, -1
+																								mov rax, r12
 																							.ntl_ret:
+																							end
+																							ret
+
+																							// tcp_listen6(rcx=ipv6_addr_ptr_or_0, edx=port_host_u16, r8d=backlog) -> rax=SOCKET or -98/-1
+																							align 16
+																						tcp_listen6:
+																							xor r9d, r9d
+																							jmp tcp_listen6_ex
+
+																							align 16
+																						tcp_listen6_shared:
+																							mov r9d, 1
+																							jmp tcp_listen6_ex
+
+																							// tcp_listen6_ex(rcx=ipv6_addr_ptr_or_0, edx=port_host_u16, r8d=backlog, r9d=mode) -> rax=SOCKET or -98/-1
+																							align 16
+																						tcp_listen6_ex:
+																							frame save rbx, r12, r13, r14, outargs 48, locals(sa: SockAddrIn6, opt: i32, mode: u32) align 16
+																								mov r12, rcx
+																								mov r13d, edx
+																								mov r14d, r8d
+																								mov dword [rsp + frame.mode], r9d
+
+																								mov ecx, w32.AF_INET6
+																								mov edx, w32.SOCK_STREAM
+																								mov r8d, w32.IPPROTO_TCP
+																								call [iat_socket] // advise:contract iat_socket
+																								cmp rax, -1
+																								je .ntl6_ret
+																								mov rbx, rax
+
+																								mov dword [rsp + frame.opt], 1
+																								mov eax, [rsp + frame.mode]
+																								test eax, 1
+																								jnz .ntl6_shared
+																								mov rcx, rbx
+																								mov edx, w32.SOL_SOCKET
+																								mov r8d, _SO_EXCLUSIVEADDRUSE
+																								lea r9, [rsp + frame.opt]
+																								mov dword [rsp + 32], 4
+																								call [iat_setsockopt] // advise:contract iat_setsockopt
+																								test eax, eax
+																								jnz .ntl6_fail
+																								jmp .ntl6_opts_ok
+																							.ntl6_shared:
+																								mov rcx, rbx
+																								mov edx, w32.SOL_SOCKET
+																								mov r8d, w32.SO_REUSEADDR
+																								lea r9, [rsp + frame.opt]
+																								mov dword [rsp + 32], 4
+																								call [iat_setsockopt] // advise:contract iat_setsockopt
+																								test eax, eax
+																								jnz .ntl6_fail
+																							.ntl6_opts_ok:
+																								mov qword [rsp + frame.sa + 0], 0
+																								mov qword [rsp + frame.sa + 8], 0
+																								mov qword [rsp + frame.sa + 16], 0
+																								mov dword [rsp + frame.sa + 24], 0
+																								mov word [rsp + frame.sa + SockAddrIn6.sin6_family], w32.AF_INET6
+																								mov eax, r13d
+																								bswap eax
+																								shr eax, 16
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_port], ax
+																								test r12, r12
+																								jz .ntl6_no_addr
+																								mov rax, [r12]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr], rax
+																								mov rax, [r12 + 8]
+																								mov [rsp + frame.sa + SockAddrIn6.sin6_addr + 8], rax
+																							.ntl6_no_addr:
+																								mov rcx, rbx
+																								lea rdx, [rsp + frame.sa]
+																								mov r8d, SockAddrIn6.SIZE
+																								call [iat_bind] // advise:contract iat_bind
+																								test eax, eax
+																								jnz .ntl6_bind_fail
+
+																								mov rcx, rbx
+																								mov edx, r14d
+																								call [iat_listen] // advise:contract iat_listen
+																								test eax, eax
+																								jnz .ntl6_bind_fail
+
+																								mov rax, rbx
+																								jmp .ntl6_ret
+																							.ntl6_bind_fail:
+																								call [iat_WSAGetLastError] // advise:contract iat_WSAGetLastError
+																								cmp eax, w32.WSAEADDRINUSE
+																								je .ntl6_einuse
+																								cmp eax, _WSAEACCES
+																								jne .ntl6_close_neg1
+																							.ntl6_einuse:
+																								mov r12, _ERR_ADDR_IN_USE
+																								jmp .ntl6_close
+																							.ntl6_close_neg1:
+																								mov r12, -1
+																								jmp .ntl6_close
+																							.ntl6_fail:
+																								mov r12, -1
+																							.ntl6_close:
+																								mov rcx, rbx
+																								call [iat_closesocket] // advise:contract iat_closesocket
+																								mov rax, r12
+																							.ntl6_ret:
 																							end
 																							ret
 
@@ -1268,8 +1612,8 @@ contract iat_WSAStartup
 																							// local_port(rcx=sock) -> rax=host-order port u16 or -1
 																							align 16
 																						local_port:
-																							frame outargs 32, locals(sa: w32.SockAddrIn, slen: u32) align 16
-																								mov dword [rsp + frame.slen], w32.SockAddrIn.SIZE
+																							frame outargs 32, locals(sa: SockAddrIn6, slen: u32) align 16
+																								mov dword [rsp + frame.slen], SockAddrIn6.SIZE
 																								lea rdx, [rsp + frame.sa]
 																								lea r8, [rsp + frame.slen]
 																								call [iat_getsockname] // advise:contract iat_getsockname

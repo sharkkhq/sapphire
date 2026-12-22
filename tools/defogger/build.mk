@@ -17,6 +17,7 @@ DEFOGGER_REMOTE_ABI ?= $(HOST_ABI)
 DEFOGGER_REMOTE_DEP ?= build/defogger/defogger_remote.d
 DEFOGGER_WB_BIN ?= defogger-wb
 DEFOGGER_WB_DEP ?= build/defogger/defogger_wb.d
+DEFOGGER_WINDOWS_BIN ?= build/defogger/defogger-windows.exe
 
 # Optional Milotic Studio GUI dependencies (auto-discovered; absent Milotic never breaks other targets)
 MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
@@ -39,6 +40,15 @@ DEFOGGER_LIVE_DEP :=
 endif
 
 .PHONY: advise-defogger advise-defogger-remote advise-defogger-wb test-defogger clean-defogger
+
+.PHONY: defogger-windows
+defogger-windows: $(DEFOGGER_WINDOWS_BIN)
+
+$(DEFOGGER_WINDOWS_BIN): tools/defogger/windows.asm $(SAPPHIRE)
+	@mkdir -p $(dir $@)
+	$(SAPPHIRE) build -t win64_x64 --deps $@.d $< -o $@
+
+-include $(DEFOGGER_WINDOWS_BIN).d
 
 # If the depfile does not exist yet (e.g. stale pre-existing defogger binary), force a rebuild so
 # the assembler-generated dependency graph is populated before any test runs.
@@ -134,4 +144,5 @@ defogger-studio: $(DEFOGGER_STUDIO_BIN)
 endif
 
 clean-defogger:
+	rm -f $(DEFOGGER_WINDOWS_BIN) $(DEFOGGER_WINDOWS_BIN).d
 	rm -f $(DEFOGGER_BIN) $(DEFOGGER_DEP) $(DEFOGGER_LINUX_LIVE_BIN) $(DEFOGGER_LINUX_LIVE_DEP) $(DEFOGGER_REMOTE_BIN) $(DEFOGGER_REMOTE_DEP) $(DEFOGGER_WB_BIN) $(DEFOGGER_WB_DEP) $(DEFOGGER_STUDIO_BIN) $(DEFOGGER_STUDIO_DEP)

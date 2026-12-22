@@ -1,0 +1,226 @@
+// Non-invasive Windows observer. Process handles stay pinned to one instance
+// even if Windows reuses the PID. Target addresses are always zero-extended.
+module_version 1, 0, 0
+
+import "defogger/target/windows/process.asm" as proc
+import "defogger/wb/buf.asm" as wb
+import "std/os/io.asm" as io
+import "std/abi/win32.asm" as win
+
+struct Session
+	handle: u64
+	limit: u64
+	output: wb.DynBuf
+end
+
+struct Words
+	data: *const u8
+	len: u64
+	pos: u64
+end
+
+region text
+
+function next_word(w: *Words): (*const u8, u64)
+	while w.pos < w.len and w.data[w.pos] <= 32 do w.pos += 1 end
+	local start = w.pos
+	while w.pos < w.len and w.data[w.pos] > 32 do w.pos += 1 end
+	return &w.data[start], w.pos - start
+end
+
+function number(w: *Words): (bool, u64)
+	local p, n = next_word(w)
+	local ok, value = wb.parse_u64_hex_or_dec(p, n)
+	return ok, value
+end
+
+function done(w: *Words): bool
+	local _, n = next_word(w)
+	return n == 0
+end
+
+function write_text(fd: i64, text: *const u8)
+	io.write_all(fd, text, wb.cstr_len(text) as usize)
+end
+
+function usage(): u64
+	write_text(2, "Usage: defogger-windows.exe attach PID [maps | read ADDRESS LENGTH | detach]\nWithout a command, read commands from stdin. Numbers are decimal or 0x-prefixed.\n" as *const u8)
+	return 2
+end
+
+function failure(what: *const u8, code: u32): u64
+	write_text(2, what)
+	if code ~= 0 then
+		local err: wb.DynBuf
+		if wb.db_init(&err) then
+			wb.db_push_cstr(&err, ": Windows error " as *const u8)
+			wb.db_push_u64(&err, code as u64)
+			io.write_all(2, err.ptr, err.len as usize)
+			wb.db_free(&err)
+		end
+	end
+	write_text(2, "\n" as *const u8)
+	return 1
+end
+
+function flush(out: *wb.DynBuf): bool
+	local ok = io.write_all(1, out.ptr, out.len as usize) == (out.len as i64)
+	wb.db_reset(out)
+	return ok
+end
+
+function readable(r: *const proc.MemoryRegion): bool
+	if r.state ~= win.MEM_COMMIT or (r.protect & win.PAGE_GUARD) ~= 0 then return false end
+	return (r.protect & 0xee) ~= 0
+end
+
+// One maps-compatible line per region. A reserved region consumes address
+// space even though it consumes no committed pages. Guard pages are not read.
+function emit_region(out: *wb.DynBuf, r: *const proc.MemoryRegion, start: u64, stop: u64): bool
+	if not wb.db_ensure(out, 128) then return false end
+	wb.db_push_hex(out, start, 8)
+	wb.db_push_u8(out, 45 as u8)
+	wb.db_push_hex(out, stop, 8)
+	wb.db_push_u8(out, 32 as u8)
+	if readable(r) then wb.db_push_u8(out, 114 as u8) else wb.db_push_u8(out, 45 as u8) end
+	if readable(r) and (r.protect & 0xcc) ~= 0 then wb.db_push_u8(out, 119 as u8) else wb.db_push_u8(out, 45 as u8) end
+	if r.state == win.MEM_COMMIT and (r.protect & 0xf0) ~= 0 then wb.db_push_u8(out, 120 as u8) else wb.db_push_u8(out, 45 as u8) end
+	wb.db_push_cstr(out, "p 00000000 00:00 0 " as *const u8)
+	if r.state == 0x10000 then wb.db_push_cstr(out, "[free]\n" as *const u8)
+	elseif r.state == win.MEM_RESERVE then wb.db_push_cstr(out, "[reserved]\n" as *const u8)
+	elseif r.kind == 0x1000000 then wb.db_push_cstr(out, "[image]\n" as *const u8)
+	elseif r.kind == 0x40000 then wb.db_push_cstr(out, "[mapped]\n" as *const u8)
+	else wb.db_push_cstr(out, "[private]\n" as *const u8) end
+	return out.len < 8192 or flush(out)
+end
+
+function inspect_range(s: *Session, start: u64, stop: u64, maps: bool): u64
+	local at = start
+	local out = &s.output
+	wb.db_reset(out)
+	while at < stop do
+		local r: proc.MemoryRegion
+		if proc.query(s.handle, at, &r) ~= (sizeof(proc.MemoryRegion) as u64) then
+			return failure("VirtualQueryEx" as *const u8, proc.last_error())
+		end
+		if r.base > at or r.size <= at - r.base or r.size > 0xffffffffffffffff - r.base then
+			return failure("Invalid memory region" as *const u8, 0)
+		end
+		local next = r.base + r.size
+		if next > stop then next = stop end
+		if maps then
+			if not emit_region(out, &r, at, next) then return 1 end
+		else
+			if not readable(&r) then return failure("Region is not readable" as *const u8, 0) end
+			while at < next do
+				local bytes: [256]u8
+				local n = next - at
+				if n > 256 then n = 256 end
+				if proc.read(s.handle, at, &bytes[0], n) ~= n then
+					return failure("ReadProcessMemory" as *const u8, proc.last_error())
+				end
+				if not wb.db_ensure(out, n * 4) then return 1 end
+				for i in 0 ..< n do
+					if at ~= start then wb.db_push_u8(out, 32 as u8) end
+					wb.db_push_hex(out, bytes[i] as u64, 2)
+					at += 1
+				end
+				if out.len >= 8192 and not flush(out) then return 1 end
+			end
+		end
+		at = next
+	end
+	if not maps and not wb.db_push_u8(out, 10 as u8) then return 1 end
+	if not flush(out) then return 1 end
+	return 0
+end
+
+function execute(s: *Session, words: *Words): u64
+	local cmd, n = next_word(words)
+	if wb.span_eq_cstr(cmd, n, "detach" as *const u8) or wb.span_eq_cstr(cmd, n, "quit" as *const u8) then
+		if not done(words) then return usage() end
+		return 3
+	end
+	if proc.wait_zero(s.handle) ~= win.WAIT_TIMEOUT then return failure("Target exited or unavailable" as *const u8, 0) end
+	if wb.span_eq_cstr(cmd, n, "maps" as *const u8) and done(words) then return inspect_range(s, 0, s.limit, true) end
+	if wb.span_eq_cstr(cmd, n, "read" as *const u8) then
+		local a_ok, address = number(words)
+		local n_ok, count = number(words)
+		if not a_ok or not n_ok or not done(words) then return usage() end
+		if count == 0 or address >= s.limit or count > s.limit - address then
+			return failure("Invalid target address range" as *const u8, 0)
+		end
+		return inspect_range(s, address, address + count, false)
+	end
+	return usage()
+end
+
+function commands(s: *Session): u64
+	local line: wb.DynBuf
+	if not wb.db_init(&line) then return 1 end
+	defer wb.db_free(&line)
+	local result: u64 = 0
+	while true do
+		local c: u8 = 0
+		local got = io.read(0, &c, 1)
+		if got < 0 then
+			local code = proc.last_error()
+			if code ~= 109 then return failure("Cannot read command" as *const u8, code) end
+			got = 0 // ERROR_BROKEN_PIPE is EOF on a redirected standard input
+		end
+		if got == 0 or c == 10 then
+			local w: Words
+			w.data = line.ptr
+			w.len = line.len
+			w.pos = 0
+			if not done(&w) then
+				w.pos = 0
+				local rc = execute(s, &w)
+				if rc == 3 then return result end
+				if rc ~= 0 then result = rc end
+			end
+			if got == 0 then return result end
+			wb.db_reset(&line)
+		elseif not wb.db_push_u8(&line, c) then return 1 end
+	end
+	return result
+end
+
+export function run(): u64
+	local cmd = proc.command_line()
+	local w: Words
+	w.data = cmd
+	w.len = wb.cstr_len(cmd)
+	w.pos = 0
+	// Windows permits a quoted executable path. All subsequent tokens are
+	// ASCII verbs and numbers, with no path or locale-dependent arguments.
+	local quoted = false
+	while w.pos < w.len do
+		local c = w.data[w.pos]
+		if c == 34 then quoted = not quoted end
+		if c <= 32 and not quoted then break end
+		w.pos += 1
+	end
+	local verb, vn = next_word(&w)
+	if wb.span_eq_cstr(verb, vn, "--help" as *const u8) then usage() return 0 end
+	if not wb.span_eq_cstr(verb, vn, "attach" as *const u8) then return usage() end
+	local ok, pid = number(&w)
+	if not ok or pid == 0 or pid > 0xffffffff then return usage() end
+	local s: Session
+	s.handle = proc.attach(pid as u32)
+	if s.handle == 0 then return failure("OpenProcess" as *const u8, proc.last_error()) end
+	defer proc.detach(s.handle)
+	local is32: u32 = 0
+	if proc.wow64(s.handle, &is32) == 0 then return failure("IsWow64Process" as *const u8, proc.last_error()) end
+	if is32 == 0 then return failure("Expected a 32-bit WOW64 process" as *const u8, 0) end
+	s.limit = 0x100000000
+	if not wb.db_init(&s.output) then return 1 end
+	defer wb.db_free(&s.output)
+	local saved = w.pos
+	if done(&w) then return commands(&s) end
+	w.pos = saved
+	local rc = execute(&s, &w)
+	if rc == 3 then return 0 end
+	return rc
+end
+end
