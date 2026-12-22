@@ -886,6 +886,16 @@ check_plt "$TMP/plt.asm"
 check_has "$TMP/plt.out" '1 proven, 0 violated, 0 unproven, 0 findings'
 "$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/plt.asm" >"$TMP/plt.fmt"
 check_has "$TMP/plt.fmt" '0 findings'
+# Check-only accepts intact pre-migration files. Formatting always rewrites
+# those files canonically, and must not mask a mixed-indentation defect.
+sed '4,$s/^/\t/' "$TMP/plt.asm" >"$TMP/legacy.asm"
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/legacy.asm" >"$TMP/legacy.fmt"
+check_has "$TMP/legacy.fmt" '0 findings'
+sed 's/^\t\tpush 3/    push 3/' "$TMP/legacy.asm" >"$TMP/mixed.asm"
+"$SAPPHIRE" check --fmt --check-unemitted --emit obj -t sysv_x86 "$TMP/mixed.asm" >"$TMP/mixed.fmt" || true
+check_has "$TMP/mixed.fmt" '[indent-style]'
+"$SAPPHIRE" fix --fmt-only --write --emit obj -t sysv_x86 "$TMP/legacy.asm"
+cmp "$TMP/plt.asm" "$TMP/legacy.asm"
 for edit in 's/plt(consume)/plt(consume + 4)/' '/stack_args 12/d' '/contract consume/,/^end/d'; do
 	sed "$edit" "$TMP/plt.asm" >"$TMP/unknown.asm"
 	if check_plt "$TMP/unknown.asm"; then echo 'FAIL: unbound PLT effects accepted'; exit 1; fi

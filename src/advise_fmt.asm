@@ -108,6 +108,14 @@ contract format_source
 	stack_net 0
 end
 
+contract _format_declarations
+	inputs abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+	outputs none
+	clobbers abi.volatile_gp, flags
+	stack_max 768
+	stack_net 0
+end
+
 contract check_and_format
 	inputs    abi.arg0, abi.arg1, state
 	outputs   none
@@ -571,10 +579,18 @@ align 4
 // format_source(arg0=src, arg1=src_len, arg2=FmtResult*)
 format_source:
 	do
+		let declarations @ abi.arg3
+		addr.near @declarations, tbl_decl_kw
+		tail_invoke _format_declarations
+	end
+
+_format_declarations:
+	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let src @ abi.s0, slen @ abi.s1, res @ abi.s2, pos @ abi.s3, out_buf @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_pos: u64, out_cap: u64, blk_buf: u64, blk_cap: u64, line_no: u64, depth: u64, after_lbl: u64, in_do: u64, in_bc: u64, blank_run: u64, blk_top: u64, raw_s: u64, raw_e: u64, trim_s: u64, trim_e: u64, target_tabs: u64, next_bc: u64, had_nl: u64, p_kind: u64, p_al: u64, linfo: u8[64]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(out_pos: u64, out_cap: u64, blk_buf: u64, blk_cap: u64, line_no: u64, depth: u64, after_lbl: u64, in_do: u64, in_bc: u64, blank_run: u64, blk_top: u64, raw_s: u64, raw_e: u64, trim_s: u64, trim_e: u64, target_tabs: u64, next_bc: u64, had_nl: u64, p_kind: u64, p_al: u64, linfo: u8[64], declarations: ptr), align 16
+			mem64[stack + frame.declarations] = a3
 			src = a0
 			slen = a1
 			res = a2
@@ -1198,7 +1214,7 @@ format_source:
 			addr_stack @a2, frame.linfo
 			a0 = mem64[a2 + LI_FIRST_PTR]
 			a1 = mem64[a2 + LI_FIRST_LEN]
-			addr.near @a2, tbl_decl_kw
+			a2 = mem64[stack + frame.declarations]
 			invoke tok_in_tbl
 			if r0 ~= 0 then
 				t0 = mem64[stack + frame.depth]
@@ -1557,6 +1573,17 @@ check_and_format:
 
 								addr_stack @t1, frame.fres
 								t0 = mem64[t1 + FR_INDENT_FIX]
+								// Accept existing sources only if the entire file matches the
+								// previous formatter. Writes always use canonical indentation.
+								if t0 ~= 0 then
+									a0 = mem64[stack + frame.src]
+									a1 = mem64[stack + frame.slen]
+									addr_stack @a2, frame.fd
+									addr.near @a3, tbl_legacy_decl_kw
+									invoke _format_declarations
+									addr_stack @t1, frame.fd
+									t0 = mem64[t1 + FR_INDENT_FIX]
+								end
 								if t0 ~= 0 then
 									addr.near @a0, r_indent_style
 									invoke advise.is_rule_hidden
@@ -1670,6 +1697,7 @@ check_and_format:
 // ============================================================================
 
 kw_end:          byte "end", 0
+kw_callback:     byte "callback", 0
 kw_until:        byte "until", 0
 kw_when:         byte "when", 0
 kw_then:         byte "then", 0
@@ -1703,6 +1731,8 @@ tbl_mid_kw:
 	qword kw_elseif - tbl_mid_kw, kw_elseif_arch - tbl_mid_kw, kw_elseif_abi - tbl_mid_kw, kw_elseif_gpu - tbl_mid_kw, kw_elseif_const - tbl_mid_kw, 0
 tbl_decl_kw:
 	qword kw_struct - tbl_decl_kw, kw_enum - tbl_decl_kw, kw_contract - tbl_decl_kw, kw_dll_import - tbl_decl_kw, 0
+tbl_legacy_decl_kw:
+	qword kw_struct - tbl_legacy_decl_kw, kw_enum - tbl_legacy_decl_kw, kw_contract - tbl_legacy_decl_kw, kw_callback - tbl_legacy_decl_kw, kw_dll_import - tbl_legacy_decl_kw, 0
 tbl_open_kw:
 	qword kw_frame - tbl_open_kw, kw_repeat - tbl_open_kw, kw_if_arch - tbl_open_kw, kw_if_abi - tbl_open_kw, kw_if_gpu - tbl_open_kw, kw_if_const - tbl_open_kw, 0
 
