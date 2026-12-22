@@ -36,9 +36,8 @@ echo "PASS 1: All 7 modified modules proven clean across all 6 ABIs (0 findings)
 
 echo "=== 2. ergo_assets.asm Reproducibility Check ==="
 (cd "$ROOT" && "$HYDRO" compile --reproducible std/bifrost/ergo_assets.hydro -o "$TMP/ergo_assets_repro.asm")
-"$SAP" advise --target sysv_x64 --fmt --fix "$TMP/ergo_assets_repro.asm" >/dev/null
-cmp "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
-echo "PASS 2: std/bifrost/ergo_assets.asm is byte-identical to reproducible Hydro build!"
+compare_hydro_assembly "$SAP" "$ROOT/std/bifrost/ergo_assets.asm" "$TMP/ergo_assets_repro.asm"
+echo "PASS 2: std/bifrost/ergo_assets.asm matches the reproducible Hydro build after formatting!"
 
 echo "=== 3. Dual-Arch CPU + Live AMD GPU BCn/ASTC + tex_create_premipped Runtime Test ==="
 cat > "$TMP/t250.hydro" <<'EOF'
