@@ -346,6 +346,8 @@ lea rdi, [st.g_kfd_sess]
 lea rsi, [st.g_kfd_altstack]
 lea rax, [st.g_ctx + kapi.TargetCtx.attached]
 mov qword [kfdsig.g_cpu_attached], rax
+lea rax, [st.g_ctx]
+mov qword [kfdsig.g_cpu_ctx], rax
 lea rax, [st.g_quit_flag]
 mov qword [kfdsig.g_pipe_quit], rax
 mov edx, kfdsig.KFD_ALTSTACK_SIZE
@@ -822,6 +824,7 @@ mov ebx, 1
 	lea rdi, [exec_line]
 	mov esi, dword [st.g_mcp_allow_gpu]
 	call mcp.run
+	call check_cpu_signal
 	jmp .exit_ok
 .not_mcp:
 	// If `-- <cmd> [args...]` launch mode was used, run it first
@@ -841,6 +844,9 @@ mov ebx, 1
 mov dword [st.g_batch_mode], 1
 xor ebx, ebx
 .batch_lp:
+	call check_cpu_signal
+	cmp dword [st.g_quit_flag], 0
+	jne .exit_ok
 	cmp ebx, dword [st.g_batch_cnt]
 	jae .exit_ok
 	cmp dword [st.g_quit_flag], 0
@@ -860,12 +866,14 @@ xor ebx, ebx
 	mov rdi, r15
 	mov rsi, rax
 	call exec_line
+	call check_cpu_signal
 .batch_next:
 	inc ebx
 	jmp .batch_lp
 
 // Stdin line-oriented REPL
 .repl_loop:
+	call check_cpu_signal
 	cmp dword [st.g_quit_flag], 0
 	jne .exit_ok
 	lea rdi, [st.g_line_buf]
@@ -876,6 +884,7 @@ xor ebx, ebx
 	lea rdi, [st.g_line_buf]
 	mov rsi, rax
 	call exec_line
+	call check_cpu_signal
 	jmp .repl_loop
 
 .exit_ok:
@@ -885,8 +894,16 @@ xor ebx, ebx
 	// Mandatory KFD cleanup on every normal exit path
 	lea rdi, [st.g_kfd_sess]
 	call kfdcli.detach
+	cmp dword [st.g_ctx + kapi.TargetCtx.cleanup_only], 0
+	jne .exit_retry
 	lea rdi, [st.g_ctx]
 	call ptc.detach_attached
+	jmp .exit_detach_result
+.exit_retry:
+	lea rdi, [st.g_ctx]
+	xor esi, esi
+	call ptc.signal_cleanup
+.exit_detach_result:
 	test rax, rax
 	jns .exit_status
 	// EOF cannot retry an unrecoverable child release. Still clean every
@@ -903,6 +920,30 @@ xor ebx, ebx
 	call linux.exit
 
 // ---- Helper: cli_prefix(str=rdi, prefix=rsi) -> rax=ptr after prefix or 0 ----
+contract check_cpu_signal
+	inputs    none
+	outputs   rax
+	clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+	stack_max 752
+	stack_net 0
+end
+check_cpu_signal:
+	frame save rbx, align 16
+		call kfdsig.take_cpu_signal
+		test eax, eax
+		jz .done
+		mov ebx, eax
+		lea rdi, [st.g_ctx]
+		mov esi, ebx
+		call ptc.signal_cleanup
+		add ebx, 128
+		mov dword [st.g_exit_code], ebx
+		mov dword [st.g_quit_flag], 1
+		mov eax, 1
+	.done:
+	end
+	ret
+
 contract cli_prefix
 	inputs    rdi, rsi
 	outputs   rax

@@ -10,6 +10,8 @@
 // kfd_sig_set_test_mode(1) + mock KfdOpsVtable.
 
 import "defogger/target/kfd/client.asm" as kfd
+import "defogger/target/linux/abi/ptrace_x64.asm" as pt
+import "defogger/platform/linux/sys.asm" as psys
 
 if_arch x86
     bits 64
@@ -98,6 +100,14 @@ if_arch x86_64
         stack_max 320
         stack_net 0
     end
+
+    contract take_cpu_signal
+        inputs    none
+        outputs   rax
+        clobbers  rcx, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -112,8 +122,10 @@ g_kfd_sig_sess:        qword 0
 g_kfd_sig_in_progress: dword 0
 g_kfd_sig_test_mode:   dword 0
 g_kfd_sig_last_signum: dword 0
+g_cpu_signal:          dword 0
 g_pipe_failed:         dword 0
 g_cpu_attached:        qword 0
+g_cpu_ctx:             qword 0
 g_pipe_quit:           qword 0
 end
 
@@ -147,9 +159,18 @@ if_arch x86_64
         syscall
         ret
 
+    // Atomically consume a pending CPU termination request. The handler never
+    // mutates ptrace state: normal control flow restores breakpoints and releases
+    // the target after the interrupted syscall has returned.
+    take_cpu_signal:
+        xor eax, eax
+        lock xchg eax, dword [rel g_cpu_signal]
+        ret
+
     // kfd_sig_handler(signum=rdi)
-    // Runs on the alternate signal stack; performs KFD finally-path cleanup then exits
-    // (or returns via rt_sigreturn in test mode or for deferred CPU cleanup).
+    // KFD teardown remains inline for fatal synchronous faults. CPU termination
+    // and SIGPIPE only record a handoff; ptrace/heap/breakpoint mutation is unsafe
+    // in a signal handler and is performed at a synchronous command boundary.
     handler:
         frame save rbx, align 16
             mov ebx, edi
@@ -168,10 +189,31 @@ if_arch x86_64
         .after_detach:
             cmp dword [rel g_kfd_sig_test_mode], 0
             jne .test_ret
-            // The live CLI can have patched CPU code. After mandatory KFD
-            // cleanup, defer ptrace work to the synchronous command boundary.
             cmp ebx, KFD_SIGPIPE
+            je .pipe
+            cmp ebx, KFD_SIGINT
+            je .cpu_exit
+            cmp ebx, KFD_SIGTERM
+            je .cpu_exit
+            cmp ebx, KFD_SIGHUP
             jne .reentered
+        .cpu_exit:
+            // Publish only after all handler-local GPU work is complete. A
+            // second signal may not erase the first request.
+            xor eax, eax
+            lock cmpxchg dword [rel g_cpu_signal], ebx
+            mov rax, qword [rel g_cpu_ctx]
+            test rax, rax
+            jz .test_ret
+            mov esi, dword [rax]
+            test esi, esi
+            jz .test_ret
+            mov edi, pt.PTRACE_INTERRUPT
+            xor edx, edx
+            xor ecx, ecx
+            call psys.ptrace
+            jmp .test_ret
+        .pipe:
             mov rax, qword [rel g_cpu_attached]
             test rax, rax
             jz .reentered
@@ -196,6 +238,7 @@ if_arch x86_64
             mov qword [rel g_kfd_sig_sess], rdi
             mov dword [rel g_kfd_sig_in_progress], 0
             mov dword [rel g_kfd_sig_last_signum], 0
+            mov dword [rel g_cpu_signal], 0
 
             // 1. Install alternate signal stack if provided
             test rsi, rsi
@@ -229,10 +272,17 @@ if_arch x86_64
             // The current command may write more than once after EPIPE.
             // Keep the altstack, signal mask and reentrancy guard in force.
             mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK | KFD_SA_RESETHAND
+            cmp edi, KFD_SIGINT
+            je .repeatable
+            cmp edi, KFD_SIGTERM
+            je .repeatable
+            cmp edi, KFD_SIGHUP
+            je .repeatable
             cmp edi, KFD_SIGPIPE
             jne .flags
             cmp qword [rel g_cpu_attached], 0
             je .flags
+        .repeatable:
             mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK
         .flags:
             mov qword [rsp + frame.sa + KernelSigAction.sa_flags], rax

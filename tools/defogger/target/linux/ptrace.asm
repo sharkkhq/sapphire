@@ -18,6 +18,7 @@ import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/core/compat32.asm" as c32
+import "defogger/target/kfd/signal.asm" as kfdsig
 
 if_arch x86
     bits 64
@@ -148,6 +149,13 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 224
+        stack_net 0
+    end
+    contract signal_cleanup
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 736
         stack_net 0
     end
     contract kill_target
@@ -922,7 +930,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .sao_wait
+        jne .sao_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .sao_done
+        jmp .sao_wait
+    .sao_no_intr:
         test rax, rax
         jns .sao_status
         cmp rax, -sys.ECHILD
@@ -1086,7 +1098,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .wait_init
+        jne .wait_init_done
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .fail_interrupt
+        jmp .wait_init
+    .wait_init_done:
         test rax, rax
         js .fail_clear
 
@@ -1138,6 +1154,11 @@ if_arch x86_64
         mov edi, 127
         call linux.exit
 
+    .fail_interrupt:
+        mov rdi, rbx
+        call kill_target
+        mov rax, -sys.EINTR
+        jmp .out
     .fail_exec:
         mov rax, -sys.ENOENT
     .fail_clear:
@@ -1172,6 +1193,45 @@ if_arch x86_64
         ret
 
     _cleanup_warning: byte "error: incomplete breakpoint restoration or detach; retry detach", 10, 0
+
+    // Synchronous SIGINT/SIGTERM/SIGHUP cleanup. All-stop first, restore
+    // debugger-owned breakpoints, then release an attached process or terminate
+    // and reap a child launched by Defogger. The second argument is reserved
+    // for the delivered host signal for future diagnostic use.
+    signal_cleanup:
+        frame save rbx, align 16
+            mov rbx, rdi
+            cmp dword [rbx + kapi.TargetCtx.pid], 0
+            je .done
+            mov dword [rbx + kapi.TargetCtx.cleanup_only], 0
+            xor esi, esi
+            call stop_all_other_threads
+            cmp dword [rbx + kapi.TargetCtx.cleanup_only], 0
+            jne .failed
+            mov rdi, rbx
+            call bpt.restore_all
+            test eax, eax
+            jz .failed
+            cmp dword [rbx + kapi.TargetCtx.attached], 0
+            jne .detach
+            mov rdi, rbx
+            call kill_target
+            jmp .out
+        .detach:
+            mov rdi, rbx
+            call detach
+        .out:
+            test rax, rax
+            jns .done
+        .failed:
+            mov dword [rbx + kapi.TargetCtx.cleanup_only], 1
+            mov rax, -sys.EIO
+            jmp .out_done
+        .done:
+            xor eax, eax
+        .out_done:
+        end
+        ret
 
     // Retry failed collection first. Restore inherited copies before removing
     // the parent's ledger, then release each thread with its own signal.
@@ -1436,7 +1496,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .w_lp
+        jne .w_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .w_signal
+        jmp .w_lp
+    .w_no_intr:
         test rax, rax
         js .err_exit
         mov r14d, eax           // r14d = stopping_tid
@@ -1640,7 +1704,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .sw_cond_w
+        jne .sw_cond_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .w_signal
+        jmp .sw_cond_w
+    .sw_cond_no_intr:
         test rax, rax
         js .err_exit
         mov eax, dword [rsp]
@@ -1749,7 +1817,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .hw_cond_w
+        jne .hw_cond_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .w_signal
+        jmp .hw_cond_w
+    .hw_cond_no_intr:
         test rax, rax
         js .err_exit
         mov eax, dword [rsp]
@@ -1870,7 +1942,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .bphc_ssw_w
+        jne .bphc_ssw_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .w_signal
+        jmp .bphc_ssw_w
+    .bphc_ssw_no_intr:
         test rax, rax
         js .err_exit
         mov eax, dword [rsp]
@@ -1905,7 +1981,11 @@ if_arch x86_64
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
-        je .bphc_shw_w
+        jne .bphc_shw_no_intr
+        cmp dword [kfdsig.g_cpu_signal], 0
+        jne .w_signal
+        jmp .bphc_shw_w
+    .bphc_shw_no_intr:
         test rax, rax
         js .err_exit
         mov eax, dword [rsp]
@@ -2128,6 +2208,11 @@ if_arch x86_64
         mov rdi, rbx
         xor esi, esi
         call stop_all_other_threads
+        mov eax, kapi.STOP_INTERRUPT
+        jmp .out
+    .w_signal:
+        // A host termination request interrupted wait4. Return to synchronous
+        // control flow without resuming any tracee or mutating breakpoints here.
         mov eax, kapi.STOP_INTERRUPT
     .out:
         add rsp, 416
