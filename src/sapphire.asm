@@ -681,7 +681,9 @@ SN_MECH_CALL = st.SN_MECH_CALL
 SN_EXP_ID = st.SN_EXP_ID
 SN_FLAGS = st.SN_FLAGS
 SNF_RDX_SCOPE = st.SNF_RDX_SCOPE
-SNF_RDX_ALIAS = st.SNF_RDX_ALIAS
+SNF_ALIAS_REFS_SHIFT = st.SNF_ALIAS_REFS_SHIFT
+SNF_ALIAS_FIRST_SHIFT = st.SNF_ALIAS_FIRST_SHIFT
+SNF_ABI_GUARDED = st.SNF_ABI_GUARDED
 SN_SIZE = st.SN_SIZE
 DI_KIND = st.DI_KIND
 DI_LINE = st.DI_LINE
@@ -4378,6 +4380,7 @@ align 4
 include once "advise_fmt.asm"
 align 4
 include once "advise_lint.asm"
+include once "advise_alias.asm"
 align 4
 include once "verify_expr.asm"
 align 4

@@ -4,7 +4,7 @@
 // ---- Toolchain Version Constants (matches root version.toml) ----
 SAPPHIRE_VER_MAJOR = 0
 SAPPHIRE_VER_MINOR = 4
-SAPPHIRE_VER_PATCH = 0
+SAPPHIRE_VER_PATCH = 1
 STDLIB_VER_MAJOR = 1
 STDLIB_VER_MINOR = 0
 STDLIB_VER_PATCH = 0
@@ -1276,8 +1276,11 @@ SN_FLAGS    = Stmt.flags
 SN_SIZE     = Stmt.SIZE
 
 // Stmt.flags bits
-SNF_RDX_SCOPE = 1   // inside portable `do ... end` on x86-64
-SNF_RDX_ALIAS = 2   // references an abi.arg1 (Win64) / abi.arg2 (SysV/Darwin) -> rdx alias
+SNF_RDX_SCOPE = 1        // inside portable `do ... end` on x86-64 (legacy name)
+SNF_ALIAS_REFS_SHIFT = 16
+SNF_ALIAS_FIRST_SHIFT = 32
+SNF_ABI_GUARDED = 1 << 13
+
 
 struct DataItem
 	kind: u64

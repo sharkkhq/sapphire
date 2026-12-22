@@ -31,9 +31,10 @@ struct ExtCtx
 	al_lbls:    u64             // pending forward-goto label-join table: {name(0), mask(8)}, stride 16, max 64
 	al_lbl_len: u64             // number of entries in al_lbls
 	last_term:  u64             // 1 if previous emitted statement was a terminator (ret/goto/break/continue/tail_invoke*)
-	rdx_al_ref: u64             // 1 if current statement referenced an abi.arg1(Win64)/abi.arg2(SysV/Darwin) -> rdx alias
+	alias_refs: u64             // alias references; intersect with actual CFG operand reads
+	alias_first: u64            // bare @alias in the first operand of a native instruction
 end
-assert ExtCtx.SIZE == 224
+assert ExtCtx.SIZE == 232
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -62,7 +63,8 @@ EC_LAST_AT   = ExtCtx.last_at
 EC_AL_LBLS   = ExtCtx.al_lbls
 EC_AL_LBLLEN = ExtCtx.al_lbl_len
 EC_LAST_TERM = ExtCtx.last_term
-EC_RDX_AL_REF = ExtCtx.rdx_al_ref
+EC_ALIAS_REFS = ExtCtx.alias_refs
+EC_ALIAS_FIRST = ExtCtx.alias_first
 EC_SIZE      = ExtCtx.SIZE
 
 // Loop alias-state frame (128 bytes)
@@ -1585,45 +1587,44 @@ find_alias:
 			goto .fa_chk_pin
 
 			.fa_found:
-			// Tag EC_RDX_AL_REF when resolving an x86-64 abi.arg1(Win64)/abi.arg2(SysV/Darwin) -> rdx alias
 			aliases = t0
-			t1 = mem64[ctx + EC_PORTABLE]
-			if t1 ~= 0 then
-				t1 = mem64[ctx + EC_AT_ABI]
-				if t1 == 0 then
-					t1 = mem64[aliases + 8]
-					if t1 == 2 then
-						a0 = mem64[aliases + 24]
-						if a0 ~= 0 then
-							t1 = mem64[state + sapphire.ST_ABI]
-							if t1 == sapphire.ABI_WIN64_X64 then
-								addr.near @a1, ext_s_arg1
-								invoke sys.strcaseeq
-								if r0 ~= 0 then
-									t1 = 1
-									mem64[ctx + EC_RDX_AL_REF] = t1
-								end
-							elseif t1 == sapphire.ABI_SYSV_X64 then
-								addr.near @a1, ext_s_arg2
-								invoke sys.strcaseeq
-								if r0 ~= 0 then
-									t1 = 1
-									mem64[ctx + EC_RDX_AL_REF] = t1
-								end
-							elseif t1 == sapphire.ABI_DARWIN_X64 then
-								addr.near @a1, ext_s_arg2
-								invoke sys.strcaseeq
-								if r0 ~= 0 then
-									t1 = 1
-									mem64[ctx + EC_RDX_AL_REF] = t1
-								end
-							end
+			r0 = mem64[aliases + 8]
+			r1 = mem64[aliases + 16]
+			// Preserve source operand identity before lowering. The CFG supplies
+			// the actual ISA read/write effects, including implicit operands.
+			t0 = mem64[ctx + EC_AL_WNAME]
+			if t0 == 0 then
+				goto .ret
+			end
+			t0 = mem64[state + sapphire.ST_ARCH]
+			if t0 ~= sapphire.ARCH_X86 then
+				goto .ret
+			end
+			t0 = mem64[ctx + EC_AT_ABI]
+			if t0 ~= 0 then
+				goto .ret
+			end
+			if r0 <u 16 then
+				// Both the high result and an input can occupy RDX. A read
+				// through ret1 explicitly requests the new result of MUL/DIV.
+				if r0 == 2 then
+					t0 = mem64[aliases + 24]
+					if t0 ~= 0 then
+						t0 = mem8[t0]
+						t0 |= 32
+						if t0 == 'r' then
+							goto .ret
 						end
 					end
 				end
+				t0 = r0
+				t0 <<= 2
+				addr.near @t1, ext_bit32_tbl
+				t0 = mem32[t1 + t0]
+				t1 = mem64[ctx + EC_ALIAS_REFS]
+				t1 |= t0
+				mem64[ctx + EC_ALIAS_REFS] = t1
 			end
-			r0 = mem64[aliases + 8]
-			r1 = mem64[aliases + 16]
 			goto .ret
 
 			.fa_chk_pin:
@@ -3663,7 +3664,11 @@ emit_stmt:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		t0 = 0
 		mem64[a0 + EC_LAST_TERM] = t0
-		t1 = mem64[a0 + EC_RDX_AL_REF]
+		t1 = mem64[a0 + EC_ALIAS_REFS]
+		t1 <<= sapphire.SNF_ALIAS_REFS_SHIFT
+		t0 = mem64[a0 + EC_ALIAS_FIRST]
+		t0 <<= sapphire.SNF_ALIAS_FIRST_SHIFT
+		t1 |= t0
 		a5 = a2
 		a4 = mem64[a0 + EC_FILE]
 		a3 = mem64[a0 + EC_BITS]
@@ -3675,10 +3680,12 @@ emit_stmt:
 		if t1 == 0 then
 			tail_invoke core.emit_insn_stmt
 		end
-		frame save abi.lr, align 16
+		frame save abi.lr, locals(operands: u64), align 16
+			mem64[stack + frame.operands] = t1
 			invoke core.emit_insn_stmt
 			t0 = mem64[r0 + sapphire.SN_FLAGS]
-			t0 |= sapphire.SNF_RDX_ALIAS
+			t1 = mem64[stack + frame.operands]
+			t0 |= t1
 			mem64[r0 + sapphire.SN_FLAGS] = t0
 		end
 		ret
@@ -5443,7 +5450,7 @@ emit_umulh:
 			invoke _emit_x86_1r
 			// The internal result move reads the freshly computed rdx, not a user alias.
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
 			if dst ~= EXT_X86_RDX then
 				a0 = ctx
 				addr.near @a1, ext_mn_mov
@@ -12028,7 +12035,8 @@ parse_if:
 				end
 			end
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
+			mem64[ctx + EC_ALIAS_FIRST] = t0
 			a0 = ctx
 			addr_stack @a1, frame.grd
 			addr.near @a2, ext_kw_then
@@ -12518,7 +12526,7 @@ parse_while:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let a4 @ abi.arg4, a5 @ abi.arg5, t0 @ abi.t0, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, top_lbl @ abi.s2, exit_lbl @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64, grd_rdx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(grd: ExtGuard, al_entry: u64, al_back: u64, body_lbl: u64, do_rot: u64, grd_refs: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -12573,7 +12581,8 @@ parse_while:
 			invoke al_loop_push
 
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
+			mem64[ctx + EC_ALIAS_FIRST] = t0
 			a0 = ctx
 			addr_stack @a1, frame.grd
 			addr.near @a2, ext_kw_do
@@ -12584,8 +12593,8 @@ parse_while:
 				invoke pop_loop
 				goto .ret
 			end
-			t0 = mem64[ctx + EC_RDX_AL_REF]
-			mem64[stack + frame.grd_rdx] = t0
+			t0 = mem64[ctx + EC_ALIAS_REFS]
+			mem64[stack + frame.grd_refs] = t0
 
 			a0 = mem64[stack + frame.do_rot]
 			if a0 ~= 0 then
@@ -12676,8 +12685,8 @@ parse_while:
 				a2 = mem64[ctx + EC_FILE]
 				invoke expr.make_priv_sym
 				a2 := r0
-				t0 = mem64[stack + frame.grd_rdx]
-				mem64[ctx + EC_RDX_AL_REF] = t0
+				t0 = mem64[stack + frame.grd_refs]
+				mem64[ctx + EC_ALIAS_REFS] = t0
 				a0 = ctx
 				addr_stack @a1, frame.grd
 				a3 = line
@@ -12777,7 +12786,8 @@ parse_repeat:
 			invoke place_priv
 
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
+			mem64[ctx + EC_ALIAS_FIRST] = t0
 			a0 = ctx
 			addr_stack @a1, frame.grd
 			a2 = 0
@@ -14494,7 +14504,8 @@ parse_block:
 
 			.stmt_loop:
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
+			mem64[ctx + EC_ALIAS_FIRST] = t0
 			a0 = ctx
 			invoke cur_tok
 			if r0 == 0 then
@@ -16429,7 +16440,7 @@ resolve_at_line:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, out_buf @ abi.s1, max_m1 @ abi.s2, line @ abi.s3, cnt @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(at_line: u64, tmp: u64, prev_rdx: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(at_line: u64, tmp: u64, prev_refs: u64), align 16
 			ctx = a0
 			out_buf = a1
 			max_m1 = a2
@@ -16479,8 +16490,8 @@ resolve_at_line:
 				if t0 ~= sapphire.TOK_IDENT then
 					goto .ral_err_at
 				end
-				t0 = mem64[ctx + EC_RDX_AL_REF]
-				mem64[stack + frame.prev_rdx] = t0
+				t0 = mem64[ctx + EC_ALIAS_REFS]
+				mem64[stack + frame.prev_refs] = t0
 				a1 = mem64[r0 + sapphire.TK_TEXT]
 				mem64[stack + frame.tmp] = a1
 				a0 = ctx
@@ -16503,47 +16514,13 @@ resolve_at_line:
 					mem64[stack + frame.tmp] = r1
 				else
 					mem64[stack + frame.tmp] = r0
-				end
-				// Bare write-only destination `@alias` of mov/movzx/movsx/movsxd/lea/pop is not a read
-				if cnt == 1 then
-					t0 = mem64[ctx + EC_RDX_AL_REF]
-					t1 = mem64[stack + frame.prev_rdx]
-					if t0 ~= t1 then
-						t0 = mem64[out_buf + sapphire.TK_KIND]
-						if t0 == sapphire.TOK_IDENT then
-							a0 = mem64[out_buf + sapphire.TK_TEXT]
-							addr.near @a1, ext_mn_mov
-							invoke sys.strcaseeq
-							if r0 == 0 then
-								a0 = mem64[out_buf + sapphire.TK_TEXT]
-								addr.near @a1, ext_mn_lea
-								invoke sys.strcaseeq
-							end
-							if r0 == 0 then
-								a0 = mem64[out_buf + sapphire.TK_TEXT]
-								addr.near @a1, ext_mn_movzx
-								invoke sys.strcaseeq
-							end
-							if r0 == 0 then
-								a0 = mem64[out_buf + sapphire.TK_TEXT]
-								addr.near @a1, ext_mn_movsx
-								invoke sys.strcaseeq
-							end
-							if r0 == 0 then
-								a0 = mem64[out_buf + sapphire.TK_TEXT]
-								addr.near @a1, ext_mn_movsxd
-								invoke sys.strcaseeq
-							end
-							if r0 == 0 then
-								a0 = mem64[out_buf + sapphire.TK_TEXT]
-								addr.near @a1, ext_mn_pop
-								invoke sys.strcaseeq
-							end
-							if r0 ~= 0 then
-								t1 = mem64[stack + frame.prev_rdx]
-								mem64[ctx + EC_RDX_AL_REF] = t1
-							end
-						end
+					// Bare @alias in operand zero is tracked separately. Do not
+					// confuse a raw destination with an alias in its source.
+					if cnt == 1 then
+						t0 = mem64[ctx + EC_ALIAS_REFS]
+						mem64[ctx + EC_ALIAS_FIRST] = t0
+						t0 = mem64[stack + frame.prev_refs]
+						mem64[ctx + EC_ALIAS_REFS] = t0
 					end
 				end
 				a0 = ctx
@@ -17230,7 +17207,8 @@ parse_native_arm:
 
 			// Active native instruction with token-level @name / @name:32 resolution
 			t0 = 0
-			mem64[ctx + EC_RDX_AL_REF] = t0
+			mem64[ctx + EC_ALIAS_REFS] = t0
+			mem64[ctx + EC_ALIAS_FIRST] = t0
 			t0 = mem64[ctx + EC_POS_PTR]
 			t1 = mem64[t0]
 			mem64[stack + frame.line_pos] = t1
@@ -17305,6 +17283,12 @@ parse_native_arm:
 				invoke core.cur_stmt_ptr
 				t0 = 3
 				mem64[r0 + sapphire.SN_SUGAR] = t0
+				t1 = mem64[stack + frame.is_abi]
+				if t1 ~= 0 then
+					t0 = mem64[r0 + sapphire.SN_FLAGS]
+					t0 |= sapphire.SNF_ABI_GUARDED
+					mem64[r0 + sapphire.SN_FLAGS] = t0
+				end
 			end
 			.na_after_emit:
 			t0 = mem64[stack + frame.chk_oth]
@@ -19315,6 +19299,9 @@ ext_r_w28: byte "w28", 0
 ext_r_w29: byte "w29", 0
 ext_r_w30: byte "w30", 0
 
+align 8
+ext_bit32_tbl:
+	dword 1,2,4,8,16,32,64,128,256,512,1024,2048,4096,8192,16384,32768
 align 8
 ext_x64_r64_tbl:
 	qword ext_r_rax - ext_x64_r64_tbl, ext_r_rcx - ext_x64_r64_tbl, ext_r_rdx - ext_x64_r64_tbl, ext_r_rbx - ext_x64_r64_tbl, ext_r_rsp - ext_x64_r64_tbl, ext_r_rbp - ext_x64_r64_tbl, ext_r_rsi - ext_x64_r64_tbl, ext_r_rdi - ext_x64_r64_tbl

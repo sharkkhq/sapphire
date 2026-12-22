@@ -2647,12 +2647,7 @@ implode_compress:
 
 						a1 = mem64[stack + frame.l_dist]
 						t0 = mem64[stack + frame.l_dlbits]
-						if_arch x86
-							mov rcx, @t0
-							shr @a1, cl
-						elseif_arch aarch64
-							lsr @a1, @a1, @t0
-						end
+						a1 >>= t0
 						a1 <<= 2
 						t0 = OFF_IM_DST_FREQ
 						a1 += t0

@@ -853,13 +853,13 @@ _toml_scale_f64_bits:
 				udiv @t0, @mant, @t1
 				msub @idx, @t0, @t1, @mant
 			elseif_arch x86_64
-				mov @t1, rdx
+				push rdx
 				mov rax, @mant
 				xor edx, edx
 				mov @t0, 10
 				div @t0
 				mov @idx, rdx
-				mov rdx, @t1
+				pop rdx
 				mov @t0, rax
 			end
 			if idx ~= 0 then
@@ -3302,12 +3302,7 @@ next:
 				a2 = tmp
 				a2 += 38
 				a0 = 1
-				if_arch aarch64
-					lsl @a0, @a0, @a2
-				elseif_arch x86_64
-					mov rcx, @a2
-					shl @a0, cl
-				end
+				a0 <<= a2
 				a0 = ~a0
 				ln &= a0
 				movi @a0, 0xffffffc0ffffffff
@@ -3332,12 +3327,7 @@ next:
 				a2 = tmp
 				a2 += 38
 				a0 = 1
-				if_arch aarch64
-					lsl @a0, @a0, @a2
-				elseif_arch x86_64
-					mov rcx, @a2
-					shl @a0, cl
-				end
+				a0 <<= a2
 				ln |= a0
 				movi @a0, 0xffffffc0ffffffff
 				ln &= a0
@@ -3462,12 +3452,7 @@ next:
 			a2 = tmp
 			a2 += 37
 			a0 = ln
-			if_arch aarch64
-				lsr @a0, @a0, @a2
-			elseif_arch x86_64
-				mov rcx, @a2
-				shr @a0, cl
-			end
+			a0 >>= a2
 			a0 &= 1
 			if a0 ~= 0 then
 				goto .in_inline_table
@@ -6060,12 +6045,7 @@ validate:
 				a1 = depth
 				a1 &= 7
 				a2 = 1
-				if_arch aarch64
-					lsl @a2, @a2, @a1
-				elseif_arch x86_64
-					mov rcx, @a1
-					shl @a2, cl
-				end
+				a2 <<= a1
 				a2 = ~a2
 				addr_stack @a3, frame.stk
 				cb = mem8[a3 + a0]
@@ -6086,12 +6066,7 @@ validate:
 				a1 = depth
 				a1 &= 7
 				a2 = 1
-				if_arch aarch64
-					lsl @a2, @a2, @a1
-				elseif_arch x86_64
-					mov rcx, @a1
-					shl @a2, cl
-				end
+				a2 <<= a1
 				addr_stack @a3, frame.stk
 				cb = mem8[a3 + a0]
 				cb |= a2
@@ -6188,12 +6163,7 @@ validate:
 			a2 &= 7
 			addr_stack @a3, frame.stk
 			cb = mem8[a3 + a1]
-			if_arch aarch64
-				lsr @cb, @cb, @a2
-			elseif_arch x86_64
-				mov rcx, @a2
-				shr @cb, cl
-			end
+			cb >>= a2
 			cb &= 1
 			if cb ~= 0 then
 				// Inline table
@@ -9650,12 +9620,7 @@ validate_simd:
 				a1 = depth
 				a1 &= 7
 				a2 = 1
-				if_arch aarch64
-					lsl @a2, @a2, @a1
-				elseif_arch x86_64
-					mov rcx, @a1
-					shl @a2, cl
-				end
+				a2 <<= a1
 				a2 = ~a2
 				addr_stack @a3, frame.stk
 				cb = mem8[a3 + a0]
@@ -9675,12 +9640,7 @@ validate_simd:
 				a1 = depth
 				a1 &= 7
 				a2 = 1
-				if_arch aarch64
-					lsl @a2, @a2, @a1
-				elseif_arch x86_64
-					mov rcx, @a1
-					shl @a2, cl
-				end
+				a2 <<= a1
 				addr_stack @a3, frame.stk
 				cb = mem8[a3 + a0]
 				cb |= a2
@@ -9782,12 +9742,7 @@ validate_simd:
 			a2 &= 7
 			addr_stack @a3, frame.stk
 			cb = mem8[a3 + a1]
-			if_arch aarch64
-				lsr @cb, @cb, @a2
-			elseif_arch x86_64
-				mov rcx, @a2
-				shr @cb, cl
-			end
+			cb >>= a2
 			cb &= 1
 			if cb ~= 0 then
 				while cur <u lim do
@@ -12218,12 +12173,7 @@ if_arch x86_64
 					a1 = depth
 					a1 &= 7
 					a2 = 1
-					if_arch aarch64
-						lsl @a2, @a2, @a1
-					elseif_arch x86_64
-						mov rcx, @a1
-						shl @a2, cl
-					end
+					a2 <<= a1
 					a2 = ~a2
 					addr_stack @a3, frame.stk
 					cb = mem8[a3 + a0]
@@ -12243,12 +12193,7 @@ if_arch x86_64
 					a1 = depth
 					a1 &= 7
 					a2 = 1
-					if_arch aarch64
-						lsl @a2, @a2, @a1
-					elseif_arch x86_64
-						mov rcx, @a1
-						shl @a2, cl
-					end
+					a2 <<= a1
 					addr_stack @a3, frame.stk
 					cb = mem8[a3 + a0]
 					cb |= a2
@@ -12350,12 +12295,7 @@ if_arch x86_64
 				a2 &= 7
 				addr_stack @a3, frame.stk
 				cb = mem8[a3 + a1]
-				if_arch aarch64
-					lsr @cb, @cb, @a2
-				elseif_arch x86_64
-					mov rcx, @a2
-					shr @cb, cl
-				end
+				cb >>= a2
 				cb &= 1
 				if cb ~= 0 then
 					while cur <u lim do

@@ -386,6 +386,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-advise-callbacks", "bash tests/test_advise_callbacks.sh", 0.1),
         Suite("test-advise-fmt", "bash tests/test_advise_fmt.sh", 1.5),
         Suite("test-advise-lint", "bash tests/test_advise_lint.sh", 1.5),
+        Suite("test-abi-alias-flow", "python3 tests/test_alias_flow.py && bash tests/test_win64_numeric_abi.sh", 0.6),
         Suite("test-advise-157", "bash tests/test_advise_157.sh", 2.0),
         Suite("test-advise-266", "bash tests/test_advise_266.sh", 2.0),
         Suite("test-addr-stack-265", "bash tests/test_addr_stack_265.sh", 2.0),
