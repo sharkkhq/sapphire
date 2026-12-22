@@ -155,7 +155,7 @@ if_arch x86_64
 	end
 	contract run_to_temp_bp
 		inputs    rdi
-		outputs   none
+		outputs   rax
 		clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
 		stack_max 2240
 		stack_net 0
@@ -1899,9 +1899,9 @@ if_arch x86_64
 			ret
 
 			// ---- Helper: run_to_temp_bp(addr=rdi) ----
-			// Plants a temporary SW BP at addr (if none exists), continues, and removes the temp BP.
+			// Returns 1 if continue was requested, 0 on installation failure.
 		run_to_temp_bp:
-			frame save rbx, r12, align 16
+			frame save rbx, r12, locals(trap_byte: u8), align 16
 				mov rbx, rdi                // target addr
 				xor r12d, r12d              // temp_bp_id = 0
 
@@ -1910,22 +1910,46 @@ if_arch x86_64
 				mov rsi, rbx
 				call bpt.find_sw_by_addr
 				test rax, rax
-				jnz .do_cont
+				jz .install
+				// A disabled, conditional or auto-continuing breakpoint cannot
+				// stand in for a temporary stop. Leave the user's entry intact.
+				cmp byte [rax + kapi.BpEntry.enabled], 1
+				jne .err
+				cmp byte [rax + kapi.BpEntry.cond_kind], kapi.COND_NONE
+				jne .err
+				cmp byte [rax + kapi.BpEntry.is_tracepoint], 0
+				jne .err
+				cmp word [rax + kapi.BpEntry.action_len], 0
+				jne .err
+				jmp .verify
 
+			.install:
 				lea rdi, [st.g_ctx]
 				mov rsi, rbx
 				call bpt.add_sw
-				test rdx, rdx
+				cmp rdx, 1
+				jne .err
+				test eax, eax
 				jz .err
 				mov r12, rax                // temp_bp_id
-			.do_cont:
+			.verify:
+				// Raw memory, without the original-byte overlay used for disassembly.
+				mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
+				mov rsi, rbx
+				mov rdx, rsp
+				mov ecx, 1
+				call tmem.read_mem
+				cmp rax, 1
+				jne .rollback
+				cmp byte [rsp], 0xcc
+				jne .rollback
 				lea rdi, [st.g_ctx]
 				call ptc.cont
 				// Clean up temp BP if target is still stopped
 				test r12, r12
-				jz .done
+				jz .resumed
 				cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
-				jne .done
+				jne .resumed
 				// If we stopped at our temp BP, convert stop_reason to STOP_STEP
 				mov eax, dword [st.g_ctx + kapi.TargetCtx.stopped_sw_bp]
 				cmp eax, r12d
@@ -1935,10 +1959,19 @@ if_arch x86_64
 				lea rdi, [st.g_ctx]
 				mov rsi, r12
 				call bpt.delete_bp
+			.resumed:
+				mov eax, 1
 				jmp .done
+			.rollback:
+				test r12, r12
+				jz .err
+				lea rdi, [st.g_ctx]
+				mov rsi, r12
+				call bpt.delete_bp
 			.err:
 				lea rdi, [s_err_bp]
 				call io.write_cstr
+				xor eax, eax
 			.done:
 			end
 			ret

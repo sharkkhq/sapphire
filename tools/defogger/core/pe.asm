@@ -179,9 +179,9 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
-    contract _parse_maps_line
+    contract parse_mapping
         inputs    rdi, rsi, rdx
-        outputs   rax
+        outputs   rax, rdx
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 64
         stack_net 0
@@ -729,11 +729,10 @@ if_arch x86_64
         xor edx, edx
         ret
 
-    // _parse_maps_line(start=rdi, end=rsi, out=rdx) -> rax=1/0
+    // parse_mapping(start=rdi, end=rsi, out=rdx) -> rax=1 file, 2 special/anonymous, 0 invalid; rdx=permissions
     // out: +0=start, +8=end, +16=offset, +24=path_ptr, +32=path_len
-    _parse_maps_line:
+    parse_mapping:
         frame save rbx, r12, r13, r14, align 16
-            mov rbx, rdi
             mov r12, rsi
             mov r13, rdx
             mov r14, rdi
@@ -766,6 +765,10 @@ if_arch x86_64
             inc r14
             jmp .sk1
         .field_perms:
+            lea rax, [r14 + 4]
+            cmp rax, r12
+            ja .fail
+            mov ebx, dword [r14]
             // skip perms token
         .fp_lp:
             cmp r14, r12
@@ -836,7 +839,7 @@ if_arch x86_64
         .field_ino:
         .fi_lp:
             cmp r14, r12
-            jae .fail
+            jae .path_empty
             movzx eax, byte [r14]
             cmp al, ' '
             je .fi_done
@@ -847,7 +850,7 @@ if_arch x86_64
         .fi_done:
         .sk5:
             cmp r14, r12
-            jae .fail
+            jae .path_empty
             movzx eax, byte [r14]
             cmp al, ' '
             je .sk5_i
@@ -872,15 +875,21 @@ if_arch x86_64
             dec r8
             jmp .trim
         .path_empty:
-            jmp .fail
+            mov r8, r14
         .path_ok:
-            cmp byte [r14], '['
-            je .fail
             mov qword [r13 + 24], r14
             mov rax, r8
             sub rax, r14
             mov qword [r13 + 32], rax
+            mov edx, ebx
+            test rax, rax
+            jz .special
+            cmp byte [r14], '['
+            je .special
             mov eax, 1
+            jmp .out
+        .special:
+            mov eax, 2
             jmp .out
         .fail:
             xor eax, eax
@@ -2683,9 +2692,9 @@ if_arch x86_64
             mov rdi, r14
             mov rsi, r15
             lea rdx, [rsp + 64]
-            call _parse_maps_line
-            test eax, eax
-            jz .next_line
+            call parse_mapping
+            cmp eax, 1
+            jne .next_line
             mov rax, qword [rsp + 64]
             mov rcx, qword [rsp + 80]
             cmp rax, rcx
@@ -3026,9 +3035,9 @@ if_arch x86_64
             mov rdi, qword [rsp + 4232]
             mov rsi, rcx
             lea rdx, [rsp + 4240]
-            call _parse_maps_line
-            test eax, eax
-            jz .map_adv
+            call parse_mapping
+            cmp eax, 1
+            jne .map_adv
             mov rdi, qword [rsp + 4240 + 24]
             mov rsi, qword [rsp + 4240 + 32]
             mov rdx, r12

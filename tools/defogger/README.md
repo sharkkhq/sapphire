@@ -59,6 +59,39 @@ after detach.
            [-l|--list <FILE>] [-x|--script <FILE>] [-e|--command <CMD>] [-h|--help]
 ```
 
+### Native Linux call stacks
+
+At a stop, `backtrace` (alias `bt`) prints the selected thread's PC as `#0`,
+then caller return addresses in stack order. For example:
+
+```sh
+./defogger -g ./demo.defogger -e 'run ./demo' -e 'break worker' -e c -e bt
+```
+
+Names come from `.defogger` or `--map`. Otherwise `module+0x…` gives the
+mapping's file offset plus the displacement from its start, so the offset
+survives relocation. Anonymous executable mappings use `[anonymous]`.
+
+The walk uses EBP/RBP records and Sapphire frame metadata. It also scans
+target words up to the end of the mapping containing ESP/RSP, including gaps
+between frame records. `[guess]` marks a possible return address supported
+only by a preceding `call` or only by a frame-pointer record. The address
+must be in executable memory. Stale return addresses can match; tail
+calls, stack switches and unreadable memory may leave gaps. There is no fixed
+frame count or DWARF CFI interpreter.
+
+`finish` (`fin`) uses four-byte i386 or eight-byte x86-64 stack slots. It
+uses recognized entry, return, prologue, epilogue or frame information to
+locate the saved PC. Before setting a breakpoint it requires an executable
+mapping and a decoded near `call` ending at that PC. For direct calls the
+destination must also be executable. This can reject unusual call sequences;
+matching x86 bytes alone cannot prove the call ran. `finish` never selects a
+return slot from the stack scan. If a temporary trap cannot be installed and
+verified, the debugger leaves the thread stopped.
+
+Run `bash tests/defogger/test_issue300.sh` on Linux x86-64 with i386 execution
+support, GCC and binutils. The freestanding fixtures require no 32-bit libc.
+
 ## Compact function context (v1)
 
 `context` is the opt-in, compact JSON view for large functions. It has the same
