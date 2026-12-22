@@ -809,7 +809,7 @@ _hstr_702:
 	byte "/usr/local/share/certs/ca-root-nss.crt", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
 // @hydro-input kind=hydro path=std/net/ca_bundle.hydro ver=1.0.0 blake3=735a7e230dc5202a9b9f93d4f6d810b7915be8924c267b7a6fbefec15ccc46b7

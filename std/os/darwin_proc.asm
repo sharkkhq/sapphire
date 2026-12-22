@@ -14,6 +14,14 @@ import "../abi/darwin.asm" as dar
 if_abi darwin
 
 	SPAWN_IO_MERGE_STDERR = 1 << 0
+	import "proc_types.asm" as types
+	alias DetachedProc = types.DetachedProc
+	alias DetachedSpawn = types.DetachedSpawn
+	alias DETACHED_NOT_IN_JOB = types.DETACHED_NOT_IN_JOB
+	alias DETACHED_IN_RESTRICTIVE_JOB = types.DETACHED_IN_RESTRICTIVE_JOB
+	alias DETACHED_IN_BREAKAWAY_JOB = types.DETACHED_IN_BREAKAWAY_JOB
+	alias DETACHED_STDIO_INHERIT = types.DETACHED_STDIO_INHERIT
+
 
 	struct SpawnIoOpts, layout=c
 		stdin_ptr:  ptr
@@ -51,6 +59,8 @@ if_abi darwin
 	_POLLERR        = 0x0008
 	_POLLHUP        = 0x0010
 	_POLLNVAL       = 0x0020
+	_ENOSYS = 78
+
 	_EAGAIN         = 35
 	_F_SETNOSIGPIPE = 73
 
@@ -191,6 +201,35 @@ if_abi darwin
 		stack_net 0
 	end
 
+	// hydro: function detached_query(out: *DetachedProc): i64
+	contract detached_query
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.t0, abi.ret1, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// hydro: function detached_close(out: *DetachedProc): i64
+	contract detached_close
+		inputs abi.arg0
+		outputs abi.ret0
+		clobbers abi.t0, flags
+		stack_max 0
+		stack_net 0
+	end
+
+	// Darwin's current raw-syscall facade does not implement fork exec-error
+	// handshaking; report ENOSYS rather than promising a detach that is not true.
+	// hydro: function spawn_detached(opts: *const DetachedSpawn, out: *DetachedProc): i64
+	contract spawn_detached
+		inputs abi.arg0, abi.arg1
+		outputs abi.ret0
+		clobbers flags
+		stack_max 0
+		stack_net 0
+	end
+
 	contract pipe_create
 		inputs    abi.arg0
 		outputs   abi.ret0
@@ -235,6 +274,47 @@ if_abi darwin
 	end
 
 	region text, align=16
+
+	detached_query:
+		do
+			let out @ abi.arg0, res @ abi.ret0, z @ abi.t0
+			z = 0
+			if out == 0 then
+				res = -dar.EINVAL
+				ret
+			end
+			mem64[out + DetachedProc.handle] = z
+			mem64[out + DetachedProc.pid] = z
+			mem64[out + DetachedProc.session] = z
+			z:32 = DETACHED_NOT_IN_JOB
+			mem32[out + DetachedProc.status] = z:32
+			mem32[out + DetachedProc.exit_code] = z:32
+			mem64[out + DetachedProc.reserved0] = z
+			mem64[out + DetachedProc.reserved1] = z
+			res = 0
+			ret
+		end
+
+	detached_close:
+		do
+			let out @ abi.arg0, res @ abi.ret0, z @ abi.t0
+			if out == 0 then
+				res = -dar.EINVAL
+				ret
+			end
+			z = 0
+			mem64[out + DetachedProc.handle] = z
+			res = 0
+			ret
+		end
+
+	spawn_detached:
+		do
+			let res @ abi.ret0
+			res = -_ENOSYS
+			ret
+		end
+
 
 	if_arch aarch64
 

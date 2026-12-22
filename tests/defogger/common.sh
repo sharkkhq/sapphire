@@ -30,7 +30,9 @@ kdb_assert_grep() {
     local pat="$2"
     local label="${3:-pattern match}"
     shift $(( $# >= 3 ? 3 : 2 ))
-    if ! printf '%s\n' "$text" | grep -q "$@" -- "$pat"; then
+    # grep -q can close a pipe early and make a successful match fail under
+    # pipefail when the producer receives SIGPIPE.
+    if ! grep -q "$@" -- "$pat" <<< "$text"; then
         echo "FAIL: ${label}: output did not match /${pat}/" >&2
         echo "--- captured output ---" >&2
         printf '%s\n' "$text" >&2

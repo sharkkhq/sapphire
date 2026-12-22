@@ -880,7 +880,7 @@ push_hex_padded:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/alloc/seg.asm ver=1.0.0 blake3=92616449826450500d21f66f3232348cc42f5af39eb9751d9700149410adca1e
 // @hydro-input kind=hydro path=std/ds/outbuf.hydro ver=1.0.0 blake3=ca8fda81587b52f0b076cb83ad525c5cc1d3b8c5aee9f7f9dafdf223a68fe9f3
 // @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3

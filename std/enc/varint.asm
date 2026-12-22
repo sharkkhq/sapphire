@@ -137,6 +137,24 @@ contract streamvbyte_decode
 	stack_net 0
 end
 
+// hydro: function uleb128_prefixed_read(src: *const u8, src_len: usize): (usize, usize)
+contract uleb128_prefixed_read
+	inputs    abi.arg0, abi.arg1
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, abi.s0, flags
+	stack_max 96
+	stack_net 0
+end
+
+// hydro: function uleb128_prefixed_write(src: *const u8, src_len: usize, dst: *u8, dst_cap: usize): (usize, bool)
+contract uleb128_prefixed_write
+	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+	outputs   abi.ret0, abi.ret1
+	clobbers  abi.volatile_gp, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, flags
+	stack_max 144
+	stack_net 0
+end
+
 // ============================================================================
 // Code Region
 // ============================================================================
@@ -1272,6 +1290,114 @@ streamvbyte_decode:
 					r1 = 1
 				end
 			end
+		end
+		ret
+	end
+
+// Read a ULEB128 byte-length prefix and validate it against bytes remaining in
+// the supplied slice. Returns (payload_len, prefix_bytes), or (0, 0) for an
+// incomplete/invalid prefix or truncated payload. Bytes after the payload are
+// allowed; the caller advances the prefix pointer by prefix_bytes + payload_len.
+uleb128_prefixed_read:
+	do
+		let src_in @ abi.arg0, len_in @ abi.arg1
+		let value @ abi.ret0, prefix @ abi.ret1
+		let len @ abi.s0, remaining @ abi.t0
+		frame save abi.lr, abi.s0, align 16
+			len := len_in
+			invoke uleb128_decode
+			if prefix == 0 then
+				value = 0
+				goto .done
+			end
+			remaining := len
+			remaining -= prefix
+			if remaining <u value then
+				value = 0
+				prefix = 0
+			end
+			.done:
+		end
+		ret
+	end
+
+// Atomically encode [prefix][payload]. The destination is unchanged when the
+// destination capacity is too small; success returns (prefix_bytes + src_len, 1),
+// failure returns (0, 0). Length arithmetic is integer-only and never overreads src.
+uleb128_prefixed_write:
+	do
+		let src_in @ abi.arg0, len_in @ abi.arg1, dst_in @ abi.arg2, cap_in @ abi.arg3
+		let used @ abi.ret0, ok @ abi.ret1
+		let src @ abi.s0, len @ abi.s1, dst @ abi.s2, cap @ abi.s3, prefix @ abi.s4
+		let available @ abi.t0, i @ abi.t1, octet @ abi.arg3, a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(encoded: u8[16]), align 16
+			src := src_in
+			len := len_in
+			dst := dst_in
+			cap := cap_in
+			if dst == 0 then
+				used = 0
+				ok = 0
+				goto .done
+			end
+			if len ~= 0 then
+				if src == 0 then
+					used = 0
+					ok = 0
+					goto .done
+				end
+			end
+			a0 := len
+			addr_stack @a1, frame.encoded
+			a2 = 16
+			invoke uleb128_encode
+			if ok == 0 then
+				used = 0
+				goto .done
+			end
+			prefix := used
+			if prefix >u cap then
+				used = 0
+				ok = 0
+				goto .done
+			end
+			available := cap
+			available -= prefix
+			if len >u available then
+				used = 0
+				ok = 0
+				goto .done
+			end
+			// Move the payload before publishing the prefix. Either slice can
+			// overlap the other, including a destination below the source.
+			available := dst
+			available += prefix
+			if available <u src then
+				i = 0
+				while i <u len do
+					octet = mem8[src + i]
+					mem8[available + i] = octet
+					i += 1
+				end
+			else
+				i := len
+				while i ~= 0 do
+					i -= 1
+					octet = mem8[src + i]
+					mem8[available + i] = octet
+				end
+			end
+			addr_stack @available, frame.encoded
+			i = 0
+			while i <u prefix do
+				octet = mem8[available + i]
+				mem8[dst + i] = octet
+				i += 1
+			end
+			used := prefix
+			used += len
+			ok = 1
+			.done:
 		end
 		ret
 	end

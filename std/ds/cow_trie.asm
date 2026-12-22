@@ -2600,6 +2600,6 @@ diff_keys:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=hydro path=std/ds/cow_trie.hydro ver=1.0.0 blake3=828ddeeea07c816e8eb5baa489f2869d978621dd73484bcfd92d1ec0d555ca26
 // @hydro-provenance-end

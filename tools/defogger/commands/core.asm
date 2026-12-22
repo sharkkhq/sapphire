@@ -41,7 +41,7 @@ if_arch x86_64
 		inputs    rdi, rsi, rdx, rcx
 		outputs   rax
 		clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-		stack_max 16
+		stack_max 256
 		stack_net 0
 	end
 	contract cmd_help
@@ -254,8 +254,14 @@ _hex_span:
 	ret
 
 cmd_quit:
+	// MCP consumes the quit flag and keeps the server resident.
+	lea rdi, [st.g_ctx]
+	call ptc.detach_attached
+	test rax, rax
+	js .retry
 	mov dword [st.g_quit_flag], 1
 	xor eax, eax
+.retry:
 	ret
 
 cmd_help:
@@ -877,7 +883,11 @@ cmd_detach:
 	lea rdi, [st.g_target]
 	call disp.detach
 	test rax, rax
-	js .notgt
+	jns .ok
+	cmp dword [st.g_ctx + kapi.TargetCtx.cleanup_only], 0
+	je .notgt
+	ret
+.ok:
 	lea rdi, [cmn.s_detached]
 	call io.write_cstr
 	xor eax, eax

@@ -47,7 +47,6 @@ assert RetBpRec.SIZE == 24
 struct LiveWork
     ctx:     u8[kapi.TargetCtx.SIZE]
     bps:     u8[kapi.MAX_BREAKPOINTS * kapi.BpEntry.SIZE]
-    threads: u8[kapi.MAX_THREADS * kapi.ThreadEntry.SIZE]
     ledger:  u8[kapi.EffectLedger.SIZE]
     effects: u8[kapi.MAX_EFFECTS * kapi.EffectEntry.SIZE]
     envp:    u64
@@ -59,6 +58,8 @@ struct LiveWork
     xs_buf:  u8[4096]
     code:    u8[4096]
     psn_buf: u8[4096]
+    // Keep sparse storage last and out of the eager workspace clear.
+    threads: u8[kapi.ThreadTable.SIZE]
 end
 
 if_arch x86_64
@@ -380,7 +381,7 @@ run:
 
     // Zero LiveWork
     mov rdi, rax
-    mov esi, LiveWork.SIZE
+    mov esi, LiveWork.threads
     call mem.zero
 
     mov r15, qword [rsp + 560]  // work*

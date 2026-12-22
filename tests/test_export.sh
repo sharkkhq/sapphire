@@ -618,4 +618,267 @@ grep -qi 'error:' "$TMP/multi_tgt.err" \
 	|| fail "multi-target error message missing error diagnostic"
 pass "multi-target --target sysv_x64,aapcs64 rejected cleanly"
 
+echo "=== 5. Contract Gate On The Assembled Export ==="
+cat > "$TMP/export_contracts.asm" <<'EOF'
+module_version 1, 0, 0
+contract good
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+contract bad
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+if_arch x86
+region text, exec
+good:
+	mov eax, 1
+	ret
+bad:
+	mov r12, 2
+	mov eax, 1
+	ret
+plain:
+	mov eax, 3
+	ret
+end
+else
+region text, exec
+good:
+	mov x0, 1
+	ret
+bad:
+	mov x21, 2
+	mov x0, 1
+	ret
+plain:
+	mov x0, 3
+	ret
+end
+end
+EOF
+
+for tgt in sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_x64 win64_a64; do
+	viol_out="$TMP/contract_${tgt}.o"
+	viol_hdr="$TMP/contract_${tgt}.h"
+	viol_def="$TMP/contract_${tgt}.def"
+	viol_asm="$TMP/contract_${tgt}.asm"
+	if "$SAPPHIRE" export --target "$tgt" --header "$viol_hdr" --def "$viol_def" \
+		--emit-asm "$viol_asm" "$TMP/export_contracts.asm::bad" -o "$viol_out" \
+		>"$TMP/contract_${tgt}.err" 2>&1; then
+		fail "$tgt: export accepted a VIOLATED contract"
+	fi
+	grep -q '\[VIOLATED\].*bad' "$TMP/contract_${tgt}.err" \
+		|| fail "$tgt: VIOLATED export lacks verifier diagnostic"
+	grep -q 'export refused' "$TMP/contract_${tgt}.err" \
+		|| fail "$tgt: VIOLATED export lacks refusal diagnostic"
+	for output in "$viol_out" "$viol_hdr" "$viol_def" "$viol_asm"; do
+		test ! -e "$output" || fail "$tgt: VIOLATED export wrote $output"
+	done
+
+	"$SAPPHIRE" export --target "$tgt" --allow-contract-violations \
+		"$TMP/export_contracts.asm::bad" -o "$TMP/contract_allowed_${tgt}.o" \
+		>"$TMP/contract_allowed_${tgt}.err" 2>&1
+	test -s "$TMP/contract_allowed_${tgt}.o" || fail "$tgt: VIOLATED override emitted no object"
+
+	aux_hdr="$TMP/contract_aux_${tgt}.h"
+	aux_def="$TMP/contract_aux_${tgt}.def"
+	aux_asm="$TMP/contract_aux_${tgt}.asm"
+	"$SAPPHIRE" export --target "$tgt" --header "$aux_hdr" --def "$aux_def" \
+		--emit-asm "$aux_asm" "$TMP/export_contracts.asm::good"
+	for output in "$aux_hdr" "$aux_def" "$aux_asm"; do
+		test -s "$output" || fail "$tgt: generated-only export omitted $output"
+	done
+	pass "$tgt: assembled VIOLATED contract refused and all generated-only outputs verified"
+done
+
+# A pruned export must not be rejected by a VIOLATED routine omitted from the object.
+"$SAPPHIRE" export --target sysv_x64 --prune \
+	"$TMP/export_contracts.asm::good" -o "$TMP/pruned_good.o"
+test -s "$TMP/pruned_good.o" || fail "pruned good export emitted no object"
+pass "pruning verifies only the actually assembled selected contract closure"
+
+cat > "$TMP/export_unproven.asm" <<'EOF'
+module_version 1, 0, 0
+contract unsure
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_net 0
+end
+region text, exec
+unsure:
+	jmp rax
+end
+EOF
+"$SAPPHIRE" export --target sysv_x64 "$TMP/export_unproven.asm::unsure" \
+	-o "$TMP/export_unproven.o" >"$TMP/export_unproven.err" 2>&1
+test -s "$TMP/export_unproven.o" || fail "UNPROVEN export emitted no object"
+grep -q '\[UNPROVEN\].*unsure' "$TMP/export_unproven.err" \
+	|| fail "UNPROVEN export lacks status diagnostic"
+grep -q 'no proof was established' "$TMP/export_unproven.err" \
+	|| fail "UNPROVEN export warning misreports verification status"
+pass "UNPROVEN remains distinct from PROVEN and VIOLATED"
+
+"$SAPPHIRE" export --target sysv_x64 "$TMP/export_contracts.asm::plain" \
+	-o "$TMP/export_plain.o"
+test -s "$TMP/export_plain.o" || fail "uncontracted symbol export changed"
+pass "uncontracted exports remain allowed"
+
+cat > "$TMP/export_callbacks.asm" <<'EOF'
+module_version 1, 0, 0
+contract cb_ok
+	callback
+	inputs rdi
+	outputs rax
+	clobbers rcx, flags
+	stack_max 16
+	stack_net 0
+end
+contract caller_ok
+	inputs rdi, rsi
+	outputs rax
+	clobbers rcx, flags
+	stack_max 24
+	stack_net 0
+end
+contract caller_viol
+	inputs rdi, rsi
+	outputs rax
+	clobbers flags
+	stack_max 24
+	stack_net 0
+end
+contract caller_unann
+	inputs rdi, rsi
+	outputs rax
+	clobbers rcx, flags
+	stack_max 24
+	stack_net 0
+end
+region text, exec
+caller_ok:
+	call rsi  // advise:contract cb_ok
+	ret
+caller_viol:
+	call rsi  // advise:contract cb_ok
+	ret
+caller_unann:
+	call rsi
+	ret
+end
+EOF
+
+"$SAPPHIRE" export --target sysv_x64 "$TMP/export_callbacks.asm::caller_ok" \
+	-o "$TMP/export_callback_ok.o" >"$TMP/export_callback_ok.err" 2>&1
+test -s "$TMP/export_callback_ok.o" || fail "annotated callback caller did not export"
+if grep -q 'UNPROVEN\|VIOLATED' "$TMP/export_callback_ok.err"; then
+	cat "$TMP/export_callback_ok.err" >&2
+	fail "annotated callback caller was not verified as PROVEN"
+fi
+pass "annotated indirect callback contract is preserved for verification"
+
+if "$SAPPHIRE" export --target sysv_x64 "$TMP/export_callbacks.asm::caller_viol" \
+	-o "$TMP/export_callback_viol.o" >"$TMP/export_callback_viol.err" 2>&1; then
+	fail "callback clobber violation was exported"
+fi
+test ! -e "$TMP/export_callback_viol.o" \
+	|| fail "callback clobber violation produced an object"
+grep -q '\[VIOLATED\].*caller_viol.*rcx' "$TMP/export_callback_viol.err" \
+	|| fail "callback clobber violation lacks useful diagnostic"
+"$SAPPHIRE" export --target sysv_x64 --allow-contract-violations \
+	"$TMP/export_callbacks.asm::caller_viol" -o "$TMP/export_callback_override.o" \
+	>"$TMP/export_callback_override.err" 2>&1
+test -s "$TMP/export_callback_override.o" || fail "callback violation override emitted no object"
+grep -q '\[VIOLATED\].*caller_viol' "$TMP/export_callback_override.err" \
+	|| fail "callback violation override hid the diagnostic"
+pass "annotated callback clobber violation is refused before output and overridable"
+
+"$SAPPHIRE" export --target sysv_x64 "$TMP/export_callbacks.asm::caller_unann" \
+	-o "$TMP/export_callback_unann.o" >"$TMP/export_callback_unann.err" 2>&1
+test -s "$TMP/export_callback_unann.o" || fail "intentionally unannotated callback did not export"
+grep -q '\[UNPROVEN\].*caller_unann' "$TMP/export_callback_unann.err" \
+	|| fail "unannotated indirect callback was not reported UNPROVEN"
+pass "unannotated indirect calls remain intentionally unproven"
+
+cat > "$TMP/export_callback_field.asm" <<'EOF'
+module_version 1, 0, 0
+contract cb_io
+	callback
+	inputs rdi, rsi
+	outputs rax
+	clobbers rcx, rdx
+	stack_max 32
+	stack_net 0
+end
+struct Ops
+	fn_slot: u64  // advise:callback cb_io
+	tag: u64
+end
+contract fn_bad_in
+	inputs rdi, rsi, rdx
+	outputs rax
+	clobbers rcx
+	stack_max 16
+	stack_net 0
+end
+contract pop_bad_in
+	inputs rdi
+	outputs none
+	clobbers rax
+	stack_max 0
+	stack_net 0
+end
+region text, exec
+fn_bad_in:
+	mov rax, rdx
+	ret
+pop_bad_in:
+	lea rax, [fn_bad_in]
+	mov qword [rdi + Ops.fn_slot], rax
+	ret
+end
+EOF
+if "$SAPPHIRE" export --target sysv_x64 "$TMP/export_callback_field.asm::pop_bad_in" \
+	-o "$TMP/export_callback_field.o" >"$TMP/export_callback_field.err" 2>&1; then
+	fail "incompatible callback field store was exported"
+fi
+test ! -e "$TMP/export_callback_field.o" \
+	|| fail "incompatible callback field store produced an object"
+grep -q '\[VIOLATED\].*pop_bad_in.*callback contract mismatch' \
+	"$TMP/export_callback_field.err" || fail "callback field mismatch lacks useful diagnostic"
+"$SAPPHIRE" export --target sysv_x64 --allow-contract-violations \
+	"$TMP/export_callback_field.asm::pop_bad_in" -o "$TMP/export_callback_field_override.o" \
+	>"$TMP/export_callback_field_override.err" 2>&1
+test -s "$TMP/export_callback_field_override.o" \
+	|| fail "callback field violation override emitted no object"
+grep -q '\[VIOLATED\].*pop_bad_in.*callback contract mismatch' \
+	"$TMP/export_callback_field_override.err" || fail "callback field override hid the diagnostic"
+pass "callback field metadata is collected and violations are overridable"
+
+cat > "$TMP/export_callback_only.asm" <<'EOF'
+module_version 1, 0, 0
+contract collide
+	callback
+	inputs rdi
+	outputs rax
+	clobbers rcx, flags
+	stack_max 16
+	stack_net 0
+end
+region text, exec
+collide:
+	xor rax, rax
+	mov rcx, 1
+	ret
+end
+EOF
+"$SAPPHIRE" export --target sysv_x64 "$TMP/export_callback_only.asm::collide" \
+	-o "$TMP/export_callback_only.o" >"$TMP/export_callback_only.err" 2>&1
+test -s "$TMP/export_callback_only.o" || fail "callback-only name was not treated as UNPROVEN"
+grep -q '\[UNPROVEN\] collide .*only an abstract callback contract' \
+	"$TMP/export_callback_only.err" || fail "callback-only concrete body was not reported unverified"
+pass "same-name abstract callback is explicitly reported unverified"
+
 echo "=== ALL ${PASS} EXPORT CHECKS PASSED ==="

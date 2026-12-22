@@ -198,7 +198,7 @@ EOF
 CHECK_OUT="$("$KY" check --target sysv_x64,aapcs64 --contracts -I "$TMP" "$TMP/harness.asm")"
 printf '%s\n' "$CHECK_OUT"
 # Verify frameless_magic proved stack peak=0, net=0
-printf '%s\n' "$CHECK_OUT" | grep -q 'prog\.frameless_magic.*stack peak=0, net=0'
+grep -q 'prog\.frameless_magic.*stack peak=0, net=0' <<<"$CHECK_OUT"
 echo "  PASS: tier1_regalloc.asm strict contracts proven on sysv_x64 and aapcs64 (callee-saved abi.s* preservation + frameless stack peak=0)"
 
 BIN_A64="$TMP/tier1_a64"

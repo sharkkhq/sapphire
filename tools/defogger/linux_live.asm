@@ -44,6 +44,7 @@ import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/trace_actions.asm" as tact
 import "defogger/target/linux/xstate.asm" as xst
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/session.asm" as session
 import "defogger/target/rsp/proto.asm" as rproto
 import "defogger/target/rsp/xml.asm" as rxml
 import "defogger/target/rsp/client.asm" as rcli
@@ -161,6 +162,7 @@ import "defogger/capture/gpuperf/commands.asm" as gpcmds
 import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
 import "defogger/commands/native.asm" as nat
+import "defogger/commands/backtrace.asm" as stacktrace
 import "defogger/commands/bp.asm" as cmd_bp
 import "defogger/commands/mem.asm" as cmd_mem
 import "defogger/commands/core.asm" as cmd_core
@@ -208,9 +210,6 @@ mov qword [st.g_ctx + kapi.TargetCtx.xlayout], rax
 call xst.detect_amd_bpext
 mov dword [st.g_ctx + kapi.TargetCtx.amd_bpext], eax
 
-lea rdi, [st.g_threads]
-mov esi, kapi.MAX_THREADS * kapi.ThreadEntry.SIZE
-call mem.zero
 lea rax, [st.g_threads]
 mov qword [st.g_ctx + kapi.TargetCtx.threads], rax
 
@@ -337,6 +336,10 @@ mov qword [st.g_wave_ctx + wi.WaveInspectCtx.scratch_ptr], rax
 mov dword [st.g_wave_ctx + wi.WaveInspectCtx.has_dfg], 0
 lea rdi, [st.g_kfd_sess]
 lea rsi, [st.g_kfd_altstack]
+lea rax, [st.g_ctx + kapi.TargetCtx.attached]
+mov qword [kfdsig.g_cpu_attached], rax
+lea rax, [st.g_quit_flag]
+mov qword [kfdsig.g_pipe_quit], rax
 mov edx, kfdsig.KFD_ALTSTACK_SIZE
 call kfdsig.install
 lea rdi, [st.g_gpu_sess]
@@ -899,6 +902,20 @@ xor ebx, ebx
 	// Mandatory KFD cleanup on every normal exit path
 	lea rdi, [st.g_kfd_sess]
 	call kfdcli.detach
+	lea rdi, [st.g_ctx]
+	call ptc.detach_attached
+	test rax, rax
+	jns .exit_status
+	// EOF cannot retry an unrecoverable child release. Still clean every
+	// accessible parent breakpoint before kernel tracer teardown.
+	lea rdi, [st.g_ctx]
+	call bpt.restore_all
+	mov dword [st.g_exit_code], 1
+.exit_status:
+	cmp dword [kfdsig.g_pipe_failed], 0
+	je .exit_code
+	mov dword [st.g_exit_code], 141
+.exit_code:
 	mov edi, dword [st.g_exit_code]
 	call linux.exit
 
@@ -1292,6 +1309,7 @@ emit bpt.text
 emit tact.text
 emit xst.text
 emit ptc.text
+emit session.text
 emit rproto.text
 emit rxml.text
 emit rcli.text
@@ -1400,6 +1418,7 @@ emit rdnafmt.text
 
 emit cmn.text
 emit nat.text
+emit stacktrace.text
 emit cmd_bp.text
 emit cmd_mem.text
 emit cmd_rep.text
@@ -1484,6 +1503,7 @@ emit anal.rodata
 emit cmn.rodata
 emit tact.rodata
 emit nat.rodata
+emit stacktrace.rodata
 emit cmd_bp.rodata
 emit cmd_mem.rodata
 emit cmd_rep.rodata
@@ -1552,7 +1572,7 @@ s_ca_run:      byte "<path> [args...]", 0
 s_ch_run:      byte "Launch native process under ptrace", 0
 s_cn_attach:   byte "attach", 0
 s_ca_attach:   byte "<pid>", 0
-s_ch_attach:   byte "Attach to running PID via PTRACE_SEIZE", 0
+s_ch_attach:   byte "Stop all threads of PID and follow new threads; quit detaches", 0
 s_cn_detach:   byte "detach", 0
 s_ch_detach:   byte "Restore breakpoints and detach from target", 0
 s_cn_kill:     byte "kill", 0
@@ -1807,7 +1827,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
 	qword cmd_rep.cmd_diff
 
-CORE_CMD_COUNT = 82
+CORE_CMD_COUNT = 83
 
 align 8
 g_core_cmds:
@@ -2057,6 +2077,9 @@ qword s_cn_doctor, 0, s_ca_doctor, s_ch_doctor, cmd_doc.cmd_doctor, ct.TCAP_NONE
 dword 0, 0
 // 82. jit-sym
 qword s_cn_jitsym, s_cal_jitsym, s_ca_jitsym, s_ch_jitsym, nat.cmd_jit_sym, ct.TCAP_NONE
+dword 0, 0
+// 83. backtrace
+qword stacktrace.name, stacktrace.short_name, 0, stacktrace.help, stacktrace.cmd_backtrace, ct.TCAP_STOPPED | ct.TCAP_READ_REGS | ct.TCAP_READ_MEM
 dword 0, 0
 
 align 4096

@@ -1002,7 +1002,40 @@ parse_contract_decl:
 				if t1 ~= 0 then
 					goto .pcd_bad_clause
 				end
+				t1 = t0
+				t1 &= sapphire.CT_FLG_INTERNAL
+				if t1 ~= 0 then
+					goto .pcd_int_cb
+				end
 				t0 |= sapphire.CT_FLG_CALLBACK
+				mem64[ct + sapphire.CT_FLAGS] = t0
+				goto .pcd_eol
+			end
+
+			// Internal calling convention (i386): skip C-boundary preservation and
+			// cleanup checks for private helpers. Exported symbols never relax.
+			a0 = mem64[cur_tok + sapphire.TK_TEXT]
+			addr.near @a1, .pc_internal
+			invoke sys.strcaseeq
+			if r0 ~= 0 then
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				t1 = t0
+				t1 &= sapphire.CT_FLG_CALLBACK
+				if t1 ~= 0 then
+					goto .pcd_int_cb
+				end
+				a0 = mem64[state + sapphire.ST_ABI]
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_WORD]
+				if t0 ~= 4 then
+					a0 = mem64[args + CDA_FILE]
+					a1 = mem64[cur_tok + sapphire.TK_LINE]
+					addr.near @a2, .m_pc_internal
+					invoke sys.diag_err
+					goto .pcd_skip
+				end
+				t0 = mem64[ct + sapphire.CT_FLAGS]
+				t0 |= sapphire.CT_FLG_INTERNAL
 				mem64[ct + sapphire.CT_FLAGS] = t0
 				goto .pcd_eol
 			end
@@ -1083,6 +1116,13 @@ parse_contract_decl:
 				goto .pcd_eol
 			end
 
+			.pcd_int_cb:
+			a0 = mem64[args + CDA_FILE]
+			a1 = mem64[cur_tok + sapphire.TK_LINE]
+			addr.near @a2, .m_pc_int_cb
+			invoke sys.diag_err
+			goto .pcd_skip
+
 			.pcd_bad_clause:
 			a0 = mem64[args + CDA_FILE]
 			a1 = mem64[cur_tok + sapphire.TK_LINE]
@@ -1135,6 +1175,7 @@ parse_contract_decl:
 .m_pc_args: byte "stack_args requires an i386 ABI and one nonnegative, word-aligned byte count", 0
 .pc_noreturn:  byte "noreturn", 0
 .pc_callback:  byte "callback", 0
+.pc_internal:  byte "internal", 0
 .pc_naked:     byte "naked", 0
 .pc_raw_entry: byte "raw_entry", 0
 .pc_requires:  byte "requires", 0
@@ -1144,6 +1185,8 @@ parse_contract_decl:
 .pc_disjoint:  byte "disjoint", 0
 .m_pc_name:    byte "expected routine label name after 'contract'", 0
 .m_pc_clause:  byte "unknown clause in 'contract' block", 0
+.m_pc_internal: byte "internal contract marker requires an i386 ABI", 0
+.m_pc_int_cb:  byte "internal and callback clauses are mutually exclusive", 0
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0
 m_pc_empty:    byte "formal verification clause in 'contract' cannot be empty", 0
 m_pc_intovf:   byte "integer literal in formal verification clause exceeds 64 bits", 0

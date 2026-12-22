@@ -177,7 +177,7 @@ function gen_mask_rgba(dst: *u8, w: u32, h: u32)
 	for y in 0 ..< h do
 		for x in 0 ..< w do
 			local v: u32 = ((x * 255) / (w - 1))
-			if ((x / 8) + (y / 8)) & 1 ~= 0 then
+			if (((x / 8) + (y / 8)) & 1) ~= 0 then
 				v = 255 - v
 			end
 			if v < 40 then v = 40 end

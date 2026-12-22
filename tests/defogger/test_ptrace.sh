@@ -232,4 +232,8 @@ assert_contains "${OUT9}" "multithread: available" "caps multithread available"
 assert_contains "${OUT9}" "add_ten" "sym lookup"
 echo "PASS: stdin REPL + caps + sym"
 
+if command -v cc >/dev/null && command -v python3 >/dev/null; then
+    python3 "${ROOT}/tests/defogger/test_attach_threads.py" "${DEFOGGER}"
+fi
+
 echo "ALL PTRACE M0 TESTS PASSED!"

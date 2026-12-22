@@ -104,6 +104,14 @@ contract resolve_expr_to_label_sym
     stack_net 0
 end
 
+contract is_fallthrough_call
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract sb_begin
     inputs    state
     outputs   abi.ret0
@@ -221,6 +229,14 @@ resolve_expr_to_label_sym:
     do
         let r0 @ abi.ret0
         r0 = -1
+        ret
+    end
+
+align 4
+is_fallthrough_call:
+    do
+        let r0 @ abi.ret0
+        r0 = 0
         ret
     end
 

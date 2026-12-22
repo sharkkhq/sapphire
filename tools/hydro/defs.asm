@@ -29,7 +29,7 @@ MAX_IMPORT_DEPTH = 64                   // stack-safety guard for pathological i
 
 // ---- Toolchain Version Constants (matches root version.toml) ----
 HYDRO_VER_MAJOR  = 0
-HYDRO_VER_MINOR  = 2
+HYDRO_VER_MINOR  = 3
 HYDRO_VER_PATCH  = 0
 STDLIB_VER_MAJOR = 1
 STDLIB_VER_MINOR = 0
@@ -347,6 +347,7 @@ NFLG_HAS_DEFER      = 524288 // function contains at least one defer statement
 NFLG_NO_INLINE      = 1048576 // call site gated from auto-inlining by caller pressure/budget/site cap
 NFLG_INLINE         = 2097152 // explicit `inline function` modifier
 NFLG_NOINLINE       = 4194304 // explicit `noinline function` modifier (never inlined)
+NFLG_PAREN          = 8388608 // expression root was explicitly parenthesized
 
 // ---- AST Node Kinds ----
 NK_NONE         = 0

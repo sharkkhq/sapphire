@@ -18,11 +18,13 @@ import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/xstate.asm" as xst
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/session.asm" as session
 import "defogger/target/common/types.asm" as ct
 import "defogger/target/common/gpu_entity.asm" as gent
 import "defogger/target/kfd/wave_inspect.asm" as wi
 import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
+import "defogger/commands/backtrace.asm" as trace
 import "defogger/core/pe.asm" as pe
 import "defogger/core/annot.asm" as annot
 
@@ -171,6 +173,7 @@ c_nopass:      byte "nopass", 0
 s_0x:          byte "0x", 0
 s_fin_unknown: byte "cannot determine return address (no frame pointer and not at function entry/ret)\n", 0
 s_fin_unread:  byte "cannot determine return address (saved return address unreadable)\n", 0
+s_fin_invalid: byte "cannot determine return address (expected executable code following a call)\n", 0
 s_unspec_nl:   byte "unspecified\n", 0
 s_ct_hdr:      byte "contract ", 0
 s_ct_in:       byte "  inputs:    ", 0
@@ -312,6 +315,7 @@ s_help:
 	byte "  continue|c, si [n], regs, xregs, x/<n>[bhwg][x] <addr|sym>, maps,\n"
 	byte "  caps, effects, sym [name|addr], where, list [addr|sym], u [addr|sym], quit\n", 0
 s_err_run:     byte "error: launch failed (errno ", 0
+s_err_busy: byte "error: detach the current target first", 10, 0
 s_err_attach:  byte "error: attach failed (errno ", 0
 s_err_nomatch: byte "error: no process matching: ", 0
 s_matched_pid: byte "matched pid ", 0
@@ -470,9 +474,13 @@ exec_native_cmd:
 		jmp .done
 
 	.cmd_run:
-		// If target active, kill first
+		// Never replace an attached process implicitly.
+		cmp dword [st.g_ctx + kapi.TargetCtx.cleanup_only], 0
+		jne .busy
 		cmp dword [st.g_ctx + kapi.TargetCtx.pid], 0
 		je .run_parse
+		cmp dword [st.g_ctx + kapi.TargetCtx.attached], 0
+		jne .busy
 		lea rdi, [st.g_ctx]
 		call ptc.kill_target
 	.run_parse:
@@ -580,7 +588,14 @@ exec_native_cmd:
 		call io.write_nl
 		jmp .done
 
+	.busy:
+		lea rdi, [s_err_busy]
+		call io.write_cstr
+		jmp .done
+
 	.cmd_attach:
+		cmp dword [st.g_ctx + kapi.TargetCtx.pid], 0
+		jne .busy
 		mov rdi, rbx
 		mov rsi, r13
 		call clip.next_tok
@@ -622,7 +637,7 @@ exec_native_cmd:
 		call bpt.init
 		mov rsi, qword [rsp + 16]
 		lea rdi, [st.g_ctx]
-		call ptc.attach
+		call session.attach
 		test rax, rax
 		js .attach_fail
 		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
@@ -966,16 +981,18 @@ exec_native_cmd:
 		je .it_json
 		cmp dword [st.g_out_fmt], 2
 		je .it_tsv
-		xor ebx, ebx                // idx 0..MAX_THREADS-1
+		xor ebx, ebx                // thread slot
 		xor r14d, r14d              // 1-based display number
 	.it_lp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_gpu
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_nx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_nx
 		inc r14d
 		cmp dword [st.g_gpu_ent + gent.GpuEntityTable.selected_kind], ct.TENTITY_GPU_WAVE
 		je .it_nocur
@@ -1012,13 +1029,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r14d, r14d
 	.it_jlp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_jdone
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_jnx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_jnx
 		test r14d, r14d
 		jz .it_jnc
 		lea rdi, [s_comma1]
@@ -1068,13 +1087,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r14d, r14d
 	.it_tlp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .done
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_tnx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_tnx
 		inc r14d
 		mov rdi, r14
 		call io.write_dec64
@@ -1492,6 +1513,8 @@ exec_native_cmd:
 		movzx eax, byte [rsp + 288 + t.X86Insn.length]
 		lea rdi, [r14 + rax]
 		call cmn.run_to_temp_bp
+		test eax, eax
+		jz .done
 		call cmn.print_stop_status
 		jmp .done
 	.ni_step:
@@ -1515,6 +1538,8 @@ exec_native_cmd:
 		jz .err_sym
 		mov rdi, rax
 		call cmn.run_to_temp_bp
+		test eax, eax
+		jz .done
 		call cmn.print_stop_status
 		jmp .done
 
@@ -1526,6 +1551,9 @@ exec_native_cmd:
 		call ptc.get_regs
 		test rax, rax
 		js .fin_unknown
+		call cmn.target_x86_bits
+		mov r12, rax
+		shr r12, 3
 		mov r14, qword [rsp + 64 + pt.UserRegsX64.rip]
 		// Decode current instruction to check if at RET
 		mov rdi, r14
@@ -1534,11 +1562,9 @@ exec_native_cmd:
 		call cmn.read_mem_clean
 		test rax, rax
 		jle .fin_chk_sym
-		mov r9, rax
-		call cmn.target_x86_bits
-		mov r8, rax
+		lea r8, [r12 * 8]
 		lea rdi, [rsp + 480]
-		mov rsi, r9
+		mov rsi, rax
 		mov rdx, r14
 		lea rcx, [rsp + 288]
 		call dec.decode_structured_bits
@@ -1602,6 +1628,13 @@ exec_native_cmd:
 		cmp al, 0x57
 		jbe .fin_pro_push1
 	.fin_pro_chk_41:
+		cmp r12, 4
+		jne .fin_rex
+		// i386 has no REX prefix. Count the opcode at index 1 below.
+		dec rsi
+		dec rcx
+		jmp .fin_pro_op
+	.fin_rex:
 		cmp al, 0x41
 		je .fin_pro_41
 		jmp .fin_pro_chk_48
@@ -1618,12 +1651,13 @@ exec_native_cmd:
 		add rcx, 2
 		jmp .fin_pro_reach
 	.fin_pro_push1:
-		add r8, 8
+		add r8, r12
 		inc rcx
 		jmp .fin_pro_reach
 	.fin_pro_chk_48:
 		cmp al, 0x48
 		jne .fin_try_epilogue
+	.fin_pro_op:
 		lea rdx, [rcx + 3]
 		cmp rdx, r10
 		ja .fin_try_epilogue
@@ -1691,6 +1725,12 @@ exec_native_cmd:
 		cmp al, 0x5F
 		jbe .fin_ep_pop1
 	.fin_ep_chk_41:
+		cmp r12, 4
+		jne .fin_ep_rex
+		dec rsi
+		dec rcx
+		jmp .fin_ep_48
+	.fin_ep_rex:
 		cmp al, 0x41
 		je .fin_ep_41
 		cmp al, 0x48
@@ -1709,7 +1749,7 @@ exec_native_cmd:
 		add rcx, 2
 		jmp .fin_ep_lp
 	.fin_ep_pop1:
-		add r8, 8
+		add r8, r12
 		inc rcx
 		jmp .fin_ep_lp
 	.fin_ep_48:
@@ -1769,34 +1809,21 @@ exec_native_cmd:
 		add rdi, qword [st.g_load_bias]
 		jmp .fin_chk_prol
 	.fin_map_sym:
-		lea rdi, [st.g_symtab]
-		mov rsi, r15
-		call sym.find_by_addr
+		mov rdi, r14
+		call trace.map_symbol
 		test rax, rax
 		jz .fin_unknown
 		test rdx, rdx
 		jz .fin_from_rsp
-		mov rdi, qword [rax + kapi.SymEntry.addr]
-		add rdi, qword [st.g_load_bias]
+		mov rdi, r14
+		sub rdi, rdx
 		jmp .fin_chk_prol
 	.fin_frame_cfa:
-		// rax = Frame*; x86-64 prologue pushes saved GP regs then sub rsp, frame_size.
-		mov ecx, dword [rax + sidecar.FRM_SIZE]
-		mov rdx, qword [rax + sidecar.FRM_GP_MASK]
-		xor r8d, r8d
-	.fin_fp_lp:
-		test rdx, rdx
-		jz .fin_fp_done
-		lea r9, [rdx - 1]
-		and rdx, r9
-		inc r8
-		jmp .fin_fp_lp
-	.fin_fp_done:
-		shl r8, 3
-		add rcx, r8
-		jc .fin_unknown
+		mov rdi, rax
+		mov rsi, r12
+		call trace.frame_delta
 		mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
-		add rsi, rcx
+		add rsi, rax
 		jc .fin_unknown
 		jmp .fin_read_ret
 	.fin_chk_prol:
@@ -1808,40 +1835,49 @@ exec_native_cmd:
 		jne .fin_unknown
 		cmp byte [rsp + 480], 0x55
 		jne .fin_unknown
-		// Validate rbp >= rsp, rbp - rsp < 65536, 8-byte aligned
+		// Saved BP must be aligned and at or above SP.
 		mov rax, qword [rsp + 64 + pt.UserRegsX64.rbp]
 		mov rcx, qword [rsp + 64 + pt.UserRegsX64.rsp]
-		test al, 7
+		lea rdx, [r12 - 1]
+		test rax, rdx
 		jnz .fin_unknown
 		cmp rax, rcx
 		jb .fin_unknown
-		mov rdx, rax
-		sub rdx, rcx
-		cmp rdx, 65536
-		jae .fin_unknown
-		lea rsi, [rax + 8]          // &saved_rip at [rbp+8]
+		mov rsi, rax
+		add rsi, r12
+		jc .fin_unknown
 		jmp .fin_read_ret
 	.fin_from_rsp:
 		mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
 	.fin_read_ret:
+		cmp r12, 4
+		jne .fin_read
+		mov eax, esi
+		cmp rax, rsi
+		jne .fin_unknown
+	.fin_read:
 		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
 		lea rdx, [rsp + 480]
-		mov ecx, 8
+		mov qword [rdx], 0
+		mov rcx, r12
 		call tmem.read_mem
-		cmp rax, 8
+		cmp rax, r12
 		jne .fin_unreadable
 		mov r15, qword [rsp + 480]  // return address
-		// Verify return address is readable
-		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
-		mov rsi, r15
-		lea rdx, [rsp + 488]
-		mov ecx, 1
-		call tmem.read_mem
-		cmp rax, 1
-		jne .fin_unreadable
+		mov rdi, r15
+		mov rsi, r12
+		call trace.valid_return
+		test eax, eax
+		jz .fin_invalid
 		mov rdi, r15
 		call cmn.run_to_temp_bp
+		test eax, eax
+		jz .done
 		call cmn.print_stop_status
+		jmp .done
+	.fin_invalid:
+		lea rdi, [s_fin_invalid]
+		call io.write_cstr
 		jmp .done
 	.fin_unknown:
 		lea rdi, [s_fin_unknown]
@@ -2923,6 +2959,8 @@ exec_native_cmd:
 		je .cc_at_entry
 		mov rdi, r15
 		call cmn.run_to_temp_bp
+		test eax, eax
+		jz .cc_aborted
 		cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
 		jne .cc_aborted
 		cmp r15, qword [st.g_ctx + kapi.TargetCtx.last_rip]
@@ -2946,6 +2984,8 @@ exec_native_cmd:
 		// Run to ret_addr via temp BP
 		mov rdi, r15
 		call cmn.run_to_temp_bp
+		test eax, eax
+		jz .cc_aborted
 		cmp dword [st.g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
 		jne .cc_aborted
 		cmp r15, qword [st.g_ctx + kapi.TargetCtx.last_rip]
@@ -3202,13 +3242,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r15d, r15d              // 1-based live counter
 	.thr_lp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .err_thr
 		lea rax, [st.g_threads]
 		imul rcx, rbx, kapi.ThreadEntry.SIZE
 		lea r12, [rax + rcx]
 		cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .thr_nx
+		cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .thr_nx
 		inc r15d
 		cmp r15, r14
 		je .thr_sel
@@ -3219,10 +3261,9 @@ exec_native_cmd:
 		inc ebx
 		jmp .thr_lp
 	.thr_sel:
-		mov eax, dword [r12 + kapi.ThreadEntry.tid]
-		mov dword [st.g_ctx + kapi.TargetCtx.pid], eax
-		mov rcx, qword [r12 + kapi.ThreadEntry.last_rip]
-		mov qword [st.g_ctx + kapi.TargetCtx.last_rip], rcx
+		lea rdi, [st.g_ctx]
+		mov rsi, r12
+		call ptc.select_thread
 		lea rdi, [cmn.s_thr_sw]
 		call io.write_cstr
 		mov edi, r15d

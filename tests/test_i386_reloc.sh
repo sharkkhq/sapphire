@@ -50,15 +50,16 @@ grep -q $'add    \\$0x2,%ebx' <<<"$DISASM"
 grep -q $'mov    0x4(%ebx),%ecx' <<<"$DISASM"
 grep -q 'R_386_PLT32.*ext_call' <<<"$DISASM"
 
-# The private helper has an explicit EBX result. Only the C entry point
-# declares stack_args, and it must preserve the incoming EBX (#281, #288).
+# The private helper is explicitly internal and returns EBX. The C entry
+# points must preserve incoming EBX, including the call-to-next/pop PIC idiom
+# (#281, #288).
 pic=tests/fixtures/i386/pic.asm
 check_pic() {
 	"$SAP" check --contracts --emit obj -t sysv_x86 "$1" >"$TMP/proof"
-	grep -q '2 proven, 0 violated, 0 unproven' "$TMP/proof"
+	grep -q '3 proven, 0 violated, 0 unproven' "$TMP/proof"
 }
 check_pic "$pic"
-"$SAP" export -t sysv_x86 "$pic::probe" --emit-asm "$TMP/wrapper.asm" -o "$TMP/private.o"
+"$SAP" export -t sysv_x86 "$pic::probe,probe_inline" --emit-asm "$TMP/wrapper.asm" -o "$TMP/private.o"
 check_pic "$TMP/wrapper.asm"
 sed 's/push ebx/sub esp, 4/; s/pop ebx/add esp, 4/' "$pic" >"$TMP/leak.asm"
 if "$SAP" check --contracts --emit obj -t sysv_x86 "$TMP/leak.asm" >"$TMP/leak.log" 2>&1; then
@@ -79,18 +80,21 @@ cc -m32 -shared -nostdlib "$TMP/reloc.o" -L"$TMP" -lprovider -Wl,-z,text -Wl,-rp
 cat >"$TMP/check.c" <<'EOF'
 #include <dlfcn.h>
 #include <stdio.h>
-int main(void) {
+int main(int argc, char **argv) {
     void *h = dlopen("./libprobe.so", RTLD_NOW | RTLD_LOCAL);
     if (!h) { fprintf(stderr, "%s\n", dlerror()); return 1; }
     int (*probe)(void) = (int (*)(void))dlsym(h, "probe");
+    int (*probe_inline)(void) = (int (*)(void))dlsym(h, "probe_inline");
     if (!probe) return 2;
-    return probe() == 42 ? 0 : 3;
+    if (probe() != 42) return 3;
+    if (argc > 1 && (!probe_inline || probe_inline() != 42)) return 4;
+    return 0;
 }
 EOF
 cc -m32 "$TMP/check.c" -ldl -o "$TMP/check"
 (cd "$TMP" && LD_LIBRARY_PATH="$TMP" ./check)
 cc -m32 -shared -nostdlib "$TMP/private.o" -Wl,-z,text,-z,defs -o "$TMP/libprobe.so"
-(cd "$TMP" && ./check)
+(cd "$TMP" && ./check inline)
 else
 	echo 'SKIP: PIC execution requires runnable 32-bit C host'
 fi

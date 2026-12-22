@@ -5076,7 +5076,7 @@ pack_tex_cache_acquire:
 end
 
 // @hydro-provenance v1
-// @hydro-tool ver=0.2.0 commit=dev blake3=c7e8b584abc666408c5020648ea266868df2a7db1126f5da3b7a9ae71d5ed685 target=portable
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/arch/cpu.asm ver=1.0.0 blake3=711d68858fc723053fc0b9b9aebff073a81d779bde75819981264e9e84dc57d7
 // @hydro-input kind=asm path=std/arch/dispatch.asm ver=1.0.0 blake3=5e52c40841a74fa719575362e7a5bc8205b16be1238c0efce8a1d330a09fdf62
 // @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=e1fc3fc9d5da3f554313a6e8e9406803dfc0d18e4186d1ac7dfbde1dcd8dbd40
@@ -5101,9 +5101,9 @@ end
 // @hydro-input kind=asm path=std/enc/transforms.asm ver=1.0.0 blake3=3e10f33af91c082214850e82d458cdfcc40280fb888775eb8b40cf9f07e1f057
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-input kind=asm path=std/hash/xxhash.asm ver=1.0.0 blake3=11f48fdc91dac6d193e7054631e299fb627aca1e9dfc3ec5518f49bb3ac1a315
-// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=b9f2e605a789add445238bffd3a3b0d95e466215dbe8f1ef3eaee7fdc49aea77
-// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=b9efbea592659338b36788d0aaa78f9892b35793d2273d7d0cae44d802dc6885
+// @hydro-input kind=asm path=std/image/tex.asm ver=1.0.0 blake3=5b8fd052fbd107c4c8037ebc92a88bc67f8f551991eeaee4592666cdc40653a8
+// @hydro-input kind=asm path=std/image/tex_codec.asm ver=1.0.0 blake3=57e6ad4f3d0c61fa098a303c5d39b9b95252e261f56edee25a1be5230ad3bd16
 // @hydro-input kind=asm path=std/mem.asm ver=1.0.0 blake3=fd1f6813a4ebc53f61a3d3b344443c6f9a4699fafd712cd1757ffbb641b735e3
-// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=f7063d1d383e32a02a9dc584ae3b66e68ac0436dde29ca4e8a35c7e28f5e7d41
-// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=58ff28eb63faf117c64ef4e7c67a9d74e655e51cb119c4e2cb84443c662a17f8
+// @hydro-input kind=asm path=std/storage/sidx.asm ver=1.0.0 blake3=fff3a54eba541555025ccba13858ecdf4ead90caf0c293d04e5bbbbd69b49e91
+// @hydro-input kind=asm path=std/storage/spk.asm ver=1.0.0 blake3=dd58783cebc3a5fa98b79ad31119aa26852d5ab7f19c8cdca48dc39aac758804
 // @hydro-provenance-end

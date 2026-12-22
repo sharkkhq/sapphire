@@ -13,6 +13,14 @@
 module_version 1, 0, 0
 
 SPAWN_IO_MERGE_STDERR = 1 << 0
+import "proc_types.asm" as types
+alias DetachedProc = types.DetachedProc
+alias DetachedSpawn = types.DetachedSpawn
+alias DETACHED_NOT_IN_JOB = types.DETACHED_NOT_IN_JOB
+alias DETACHED_IN_RESTRICTIVE_JOB = types.DETACHED_IN_RESTRICTIVE_JOB
+alias DETACHED_IN_BREAKAWAY_JOB = types.DETACHED_IN_BREAKAWAY_JOB
+alias DETACHED_STDIO_INHERIT = types.DETACHED_STDIO_INHERIT
+
 
 struct SpawnIoOpts, layout=c
 	stdin_ptr:  ptr
@@ -52,6 +60,9 @@ if_abi linux
 	alias dup3            = impl.dup3
 	alias fcntl           = impl.fcntl
 	alias setsid          = impl.setsid
+	alias detached_query  = impl.detached_query
+	alias spawn_detached  = impl.spawn_detached
+	alias detached_close  = impl.detached_close
 	alias spawn_capture   = impl.spawn_capture
 	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
 	alias spawn_io        = impl.spawn_io
@@ -103,6 +114,9 @@ elseif_abi darwin
 	alias dup2          = impl.dup2
 	alias fcntl         = impl.fcntl
 	alias setsid        = impl.setsid
+	alias detached_query = impl.detached_query
+	alias spawn_detached = impl.spawn_detached
+	alias detached_close = impl.detached_close
 	alias spawn_capture = impl.spawn_capture
 	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
 	alias spawn_io      = impl.spawn_io
@@ -134,12 +148,16 @@ elseif_abi darwin
 	end
 elseif_abi win64
 	import "win32_proc.asm" as impl
+	import "win32_proc_detached.asm" as detached_impl
 
 	alias find_on_path     = impl.find_on_path
 	alias pipe_create      = impl.pipe_create
 	alias pipe_set_inherit = impl.pipe_set_inherit
 	alias spawn            = impl.spawn
 	alias spawn_stdio      = impl.spawn_stdio
+	alias detached_query   = detached_impl.detached_query
+	alias spawn_detached   = detached_impl.spawn_detached
+	alias detached_close   = detached_impl.detached_close
 	// hydro: function spawn_io(exe_path: *const u8, argv: *const u64, envp: *const u64, opts: *SpawnIoOpts): i64
 	alias spawn_io         = impl.spawn_io
 	alias wait             = impl.wait
@@ -169,6 +187,7 @@ elseif_abi win64
 
 		region text, align=16
 			emit impl.text
+			emit detached_impl.text
 
 		if_arch aarch64
 			align 4
@@ -191,16 +210,19 @@ elseif_abi win64
 
 		region iat, align=8
 			emit impl.iat
+			emit detached_impl.iat
 			emit wproc_exit_iat
 		end
 
 		region idt, align=4
 			emit impl.idt
+			emit detached_impl.idt
 			emit wproc_exit_idt
 		end
 
 		region rdata, align=8
 			emit impl.rdata
+			emit detached_impl.rdata
 			emit wproc_exit_rdata
 		end
 	end

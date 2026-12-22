@@ -4,6 +4,7 @@
 //   - Fatal synchronous signals: SIGSEGV(11), SIGBUS(7), SIGFPE(8), SIGILL(4), SIGABRT(6)
 // On signal delivery, runs the KFD finally-path (RESUME_QUEUES -> SET_WAVE_LAUNCH_MODE(NORMAL)
 // -> DBG_TRAP DISABLE -> close pipe/kfd fds) before exiting via exit_group(128 + signum).
+// For SIGPIPE during CPU attachment the live command loop finishes that exit.
 //
 // Zero libc, zero heap allocation, atomic re-entrancy guard, 100% offline testable via
 // kfd_sig_set_test_mode(1) + mock KfdOpsVtable.
@@ -111,7 +112,9 @@ g_kfd_sig_sess:        qword 0
 g_kfd_sig_in_progress: dword 0
 g_kfd_sig_test_mode:   dword 0
 g_kfd_sig_last_signum: dword 0
-                       dword 0
+g_pipe_failed:         dword 0
+g_cpu_attached:        qword 0
+g_pipe_quit:           qword 0
 end
 
 region text, align=16
@@ -146,7 +149,7 @@ if_arch x86_64
 
     // kfd_sig_handler(signum=rdi)
     // Runs on the alternate signal stack; performs KFD finally-path cleanup then exits
-    // (or returns via rt_sigreturn when g_kfd_sig_test_mode != 0).
+    // (or returns via rt_sigreturn in test mode or for deferred CPU cleanup).
     handler:
         frame save rbx, align 16
             mov ebx, edi
@@ -165,6 +168,19 @@ if_arch x86_64
         .after_detach:
             cmp dword [rel g_kfd_sig_test_mode], 0
             jne .test_ret
+            // The live CLI can have patched CPU code. After mandatory KFD
+            // cleanup, defer ptrace work to the synchronous command boundary.
+            cmp ebx, KFD_SIGPIPE
+            jne .reentered
+            mov rax, qword [rel g_cpu_attached]
+            test rax, rax
+            jz .reentered
+            cmp dword [rax], 0
+            je .reentered
+            mov rax, qword [rel g_pipe_quit]
+            mov dword [rax], 1
+            mov dword [rel g_pipe_failed], 1
+            jmp .test_ret
         .reentered:
             lea edi, [rbx + 128]
             mov eax, SYS_EXIT_GROUP
@@ -198,8 +214,6 @@ if_arch x86_64
             // 2. Prepare KernelSigAction
             lea rax, [rel handler]
             mov qword [rsp + frame.sa + KernelSigAction.sa_handler], rax
-            mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK | KFD_SA_RESETHAND
-            mov qword [rsp + frame.sa + KernelSigAction.sa_flags], rax
             lea rax, [rel restorer]
             mov qword [rsp + frame.sa + KernelSigAction.sa_restorer], rax
             mov eax, KFD_SIG_BLOCK_MASK
@@ -212,6 +226,16 @@ if_arch x86_64
             cmp ebx, KFD_SIG_COUNT
             jae .ok
             mov edi, dword [r12 + rbx * 4]
+            // The current command may write more than once after EPIPE.
+            // Keep the altstack, signal mask and reentrancy guard in force.
+            mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK | KFD_SA_RESETHAND
+            cmp edi, KFD_SIGPIPE
+            jne .flags
+            cmp qword [rel g_cpu_attached], 0
+            je .flags
+            mov eax, KFD_SA_RESTORER | KFD_SA_ONSTACK
+        .flags:
+            mov qword [rsp + frame.sa + KernelSigAction.sa_flags], rax
             lea rsi, [rsp + frame.sa]
             xor edx, edx
             mov r10d, 8                 // sizeof(kernel_sigset_t) = 8

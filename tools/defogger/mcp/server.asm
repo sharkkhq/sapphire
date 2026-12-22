@@ -15,6 +15,7 @@ import "defogger/api/types.asm" as kapi
 import "defogger/core/cli_parse.asm" as clip
 import "defogger/target/common/dispatch.asm" as disp
 import "defogger/commands/state.asm" as st
+import "defogger/target/kfd/signal.asm" as kfdsig
 
 
 MCP_MFD_CLOEXEC = 1
@@ -224,7 +225,7 @@ if_arch x86_64
 	s_rpc_end:     byte "}\n", 0
 
 	s_init_1:      byte "{\"protocolVersion\":", 0
-	s_init_2:      byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger\",\"version\":\"0.6.0\"}}", 0
+	s_init_2:      byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger\",\"version\":\"0.15.0\"}}", 0
 	s_empty_obj:   byte "{}", 0
 
 	s_tools_list:
@@ -1976,6 +1977,11 @@ if_arch x86_64
 						end
 						a0 = ctx
 						invoke _handle_request
+						addr.near @a0, kfdsig.g_pipe_failed
+						t0:32 = mem32[a0]
+						if t0 ~= 0 then
+							break
+						end
 					end
 
 					// 4. Clean teardown: unmap all DynBufs and close fds

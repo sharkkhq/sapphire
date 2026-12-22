@@ -1693,7 +1693,7 @@ s_prov_darwin_a64: byte "darwin_a64", 0
 s_prov_win64_x64:  byte "win64_x64", 0
 s_prov_win64_a64:  byte "win64_a64", 0
 s_prov_darwin_x64: byte "darwin_x64", 0
-s_prov_canon_id:  byte "hydro-tool:0.2.0:dev", 0
+s_prov_canon_id:  byte "hydro-tool:0.3.0:dev", 0
 s_ld_pfx_u8:      byte "\t\t\tt0 = mem8[", 0
 s_ld_pfx_u16:     byte "\t\t\tt0 = mem16[", 0
 s_ld_pfx_u32:     byte "\t\t\tt0 = mem32[", 0

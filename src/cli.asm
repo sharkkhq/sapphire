@@ -140,6 +140,7 @@ OPT_PROVE            = 89
 OPT_FMT_ONLY         = 90
 OPT_PROFILE          = 91
 OPT_CHECK_CT         = 92
+OPT_ALLOW_CONTRACT_VIOLATIONS = 93
 
 // Option descriptor flags
 OF_VAL   = 1
@@ -169,6 +170,7 @@ CFGF_EXP_PRUNE        = 524288
 CFGF_EXP_GPU          = 1048576
 CFGF_EXP_EMIT         = 2097152
 CFGF_EXP_PROFILE      = 4194304
+CFGF_ALLOW_CONTRACT_VIOLATIONS = 8388608
 
 // Every concrete profile plus the two raw architecture targets.
 TARGET_COUNT = sapphire.ABI_COUNT + 2
@@ -2261,6 +2263,14 @@ parse_verb_args:
 						idx += 1
 						goto .pva_loop
 					end
+					if r0 == OPT_ALLOW_CONTRACT_VIOLATIONS then
+						t0 = mem64[cfg + CFG_FLAGS]
+						movi @t1, CFGF_ALLOW_CONTRACT_VIOLATIONS
+						t0 |= t1
+						mem64[cfg + CFG_FLAGS] = t0
+						idx += 1
+						goto .pva_loop
+					end
 					if r0 == OPT_CHECK_CT then
 						t0 = mem64[cfg + CFG_PROVE_FLAGS]
 						t0 |= sapphire.PROVEF_CHECK_CT
@@ -2699,6 +2709,7 @@ str_o_def:          byte "--def", 0
 str_o_emit_asm:     byte "--emit-asm", 0
 str_o_freestanding: byte "--freestanding", 0
 str_o_allow_nonc:   byte "--allow-non-c-abi", 0
+str_o_allow_contract_violations: byte "--allow-contract-violations", 0
 str_o_fix_ct:       byte "--fix-contracts", 0
 str_o_search:       byte "--search", 0
 str_o_prefix:       byte "--prefix", 0
@@ -2797,6 +2808,7 @@ msg_usage_all:
 	byte "  sapphire fix [options] <input.asm>\n"
 	byte "  sapphire prove [options] <input.asm>\n"
 	byte "  sapphire export [options] <spec>... [-o <out.o|out.obj>]\n"
+	byte "        Export verifies assembled contracts by default; --allow-contract-violations overrides VIOLATED.\n"
 	byte "  sapphire project <open|apply> <file.asm> <sym> [options]\n"
 	byte "  sapphire serve [--mcp]\n"
 	byte "\nCommon options:\n"
@@ -3012,6 +3024,7 @@ opt_tbl:
 	qword OPT_EMIT_ASM,         0,   str_o_emit_asm - opt_tbl,   OF_VAL,          VERB_EXPORT
 	qword OPT_FREESTANDING,     0,   str_o_freestanding - opt_tbl, 0,             VERB_EXPORT
 	qword OPT_ALLOW_NON_C_ABI,  0,   str_o_allow_nonc - opt_tbl, 0,               VERB_EXPORT
+	qword OPT_ALLOW_CONTRACT_VIOLATIONS, 0, str_o_allow_contract_violations - opt_tbl, 0, VERB_EXPORT
 	qword 0, 0, 0, 0, 0
 
 align 4

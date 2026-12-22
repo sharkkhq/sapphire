@@ -1330,12 +1330,14 @@ emit_edit:
 
 align 4
 // is_exported_sym(arg0=mod_idx, arg1=name_cstr) -> ret0=1/0
-// Matches direct exports and any exported alias resolving to the same canonical symbol.
+// Matches direct exports, exported aliases resolving to the same canonical
+// symbol, and labels sharing the exported symbol's emitted same-region/offset
+// address (zero-byte adjacent labels count as public in either order).
 is_exported_sym:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let midx @ abi.s0, name @ abi.s1, idx @ abi.s2, lim @ abi.s3, arr @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(target_sym: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(target_sym: u64, target_sptr: u64), align 16
 			midx = a0
 			name = a1
 			arr = mem64[state + sapphire.ST_EXPORTS]
@@ -1356,6 +1358,13 @@ is_exported_sym:
 				invoke core.resolve_alias_sym
 			end
 			mem64[stack + frame.target_sym] = r0
+			t0 = 0
+			mem64[stack + frame.target_sptr] = t0
+			if r0 >=s 0 then
+				a0 := r0
+				invoke core.sym_ptr
+				mem64[stack + frame.target_sptr] = r0
+			end
 			idx = 0
 			while idx <s lim do
 				t0 = idx
@@ -1385,10 +1394,46 @@ is_exported_sym:
 						if r0 >=s 0 then
 							a0 := r0
 							invoke core.resolve_alias_sym
-							t1 = mem64[stack + frame.target_sym]
-							if r0 == t1 then
-								r0 = 1
-								goto .ies_ret
+							if r0 >=s 0 then
+								t1 = mem64[stack + frame.target_sym]
+								if r0 == t1 then
+									r0 = 1
+									goto .ies_ret
+								end
+								t1 = mem64[stack + frame.target_sptr]
+								if t1 ~= 0 then
+									a0 := r0
+									invoke core.sym_ptr
+									a1 = mem64[stack + frame.target_sptr]
+									t0 = mem64[r0 + sapphire.SM_KIND]
+									if t0 <=u 1 then
+										t1 = mem64[a1 + sapphire.SM_KIND]
+										if t1 <=u 1 then
+											t0 = mem64[r0 + sapphire.SM_ADDR_DEF]
+											if t0 ~= 0 then
+												t1 = mem64[a1 + sapphire.SM_ADDR_DEF]
+												if t1 ~= 0 then
+													t0 = mem64[r0 + sapphire.SM_ADDR]
+													t1 = mem64[a1 + sapphire.SM_ADDR]
+													if t0 == t1 then
+														t0 = mem64[state + sapphire.ST_OUT_FMT]
+														if t0 == sapphire.FMT_OBJECT then
+															t0 = mem64[r0 + sapphire.SM_REG_IDX]
+															t1 = mem64[a1 + sapphire.SM_REG_IDX]
+															if t0 == t1 then
+																r0 = 1
+																goto .ies_ret
+															end
+														else
+															r0 = 1
+															goto .ies_ret
+														end
+													end
+												end
+											end
+										end
+									end
+								end
 							end
 						end
 					end

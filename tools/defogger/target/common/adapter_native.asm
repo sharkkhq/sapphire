@@ -249,6 +249,12 @@ if_arch x86_64
 
     // native_caps(ctx=rdi) -> rax (TCAP_*)
     native_caps:
+        cmp dword [rdi + kapi.TargetCtx.cleanup_only], 0
+        je .normal
+        // No breakpoint changes or resumes while a child needs cleanup.
+        mov eax, t.TCAP_DETACH | t.TCAP_LAUNCH | t.TCAP_ATTACH
+        ret
+    .normal:
         mov eax, t.TCAP_SW_BP | t.TCAP_HW_BP | t.TCAP_WATCH_W | t.TCAP_WATCH_R | t.TCAP_WATCH_RW | t.TCAP_STEP | t.TCAP_CONT | t.TCAP_READ_REGS | t.TCAP_WRITE_REGS | t.TCAP_READ_MEM | t.TCAP_WRITE_MEM | t.TCAP_THREADS | t.TCAP_XSTATE | t.TCAP_MAPS | t.TCAP_LAUNCH | t.TCAP_ATTACH | t.TCAP_DETACH | t.TCAP_KILL
         cmp dword [rdi + kapi.TargetCtx.amd_bpext], 0
         je .no_rng
@@ -689,13 +695,15 @@ if_arch x86_64
         xor eax, eax                    // out count
         xor r9d, r9d
     .lp:
-        cmp r9d, kapi.MAX_THREADS
+        cmp r9d, dword [rdi + kapi.TargetCtx.thread_slots]
         jae .done
         cmp rax, rdx
         jae .done
         imul r10, r9, kapi.ThreadEntry.SIZE
         cmp dword [r8 + r10 + kapi.ThreadEntry.state], kapi.THREAD_FREE
         je .nx
+        cmp dword [r8 + r10 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+        jae .nx
         mov r11d, dword [r8 + r10 + kapi.ThreadEntry.tid]
         mov dword [rsi + rax * 4], r11d
         inc rax
@@ -717,10 +725,9 @@ if_arch x86_64
         call ptc.threads_find
         test rax, rax
         jz .not_found
-        mov ecx, dword [rax + kapi.ThreadEntry.tid]
-        mov dword [rbx + kapi.TargetCtx.pid], ecx
-        mov rcx, qword [rax + kapi.ThreadEntry.last_rip]
-        mov qword [rbx + kapi.TargetCtx.last_rip], rcx
+        mov rdi, rbx
+        mov rsi, rax
+        call ptc.select_thread
         xor eax, eax
         pop rbx
         ret

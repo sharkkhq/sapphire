@@ -205,7 +205,8 @@ import os, subprocess, sys, time
 defogger, good_bin, bad_bin = sys.argv[1:4]
 
 def sidecar_maps(bin_path, runs, sidecar_name):
-    proc = subprocess.Popen([defogger], stdin=subprocess.PIPE,
+    command = [defogger] if defogger.endswith('linux-live') else [defogger, 'live']
+    proc = subprocess.Popen(command, stdin=subprocess.PIPE,
                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             text=True)
     sidecar = os.path.join(os.path.dirname(bin_path), sidecar_name)

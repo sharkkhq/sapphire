@@ -22,8 +22,8 @@ if ! grep -qE '^module_version 1, 0, 0$' std/ds/heap.asm; then
 fi
 
 HYDRO_CNT=$(grep -c '^// hydro: function ' std/ds/heap.asm)
-if [ "$HYDRO_CNT" -ne 17 ]; then
-    echo "FAIL: expected 17 public hydro signatures (got $HYDRO_CNT)"
+if [ "$HYDRO_CNT" -ne 28 ]; then
+    echo "FAIL: expected 28 public hydro signatures (got $HYDRO_CNT)"
     exit 1
 fi
 
@@ -40,7 +40,7 @@ for tgt in aapcs64 sysv_x64; do
     fi
     echo "PASS: import-only emits 0 bytes on $tgt"
 done
-echo "PASS: Layer 1 freestanding check passed (17 hydro signatures, 0 OS deps, 0 globals)"
+echo "PASS: Layer 1 freestanding check passed (28 hydro signatures, 0 OS deps, 0 globals)"
 
 echo "=== 2. 6-ABI Pin-Safe Static Contract, Lint & Format Verification ==="
 CHECK_OUT=$("$SAPPHIRE" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 --check-unemitted --std-pin --pin-safe --lint --fmt std/ds/heap.asm)
@@ -56,12 +56,12 @@ for tgt in sysv_x64 win64_x64 darwin_x64 aapcs64 win64_a64 darwin_a64; do
         echo "FAIL: missing check summary for $tgt"
         exit 1
     fi
-    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 19 proven, 0 violated, 0 unproven, 0 findings$'; then
+    if ! printf '%s\n' "$summary" | grep -qE '^# check summary: 37 proven, 0 violated, 0 unproven, 0 findings$'; then
         echo "FAIL: unexpected check summary for $tgt: $summary"
         exit 1
     fi
 done
-echo "PASS: 19/19 PROVEN on all 6 ABIs (0 violated, 0 unproven, 0 findings)"
+echo "PASS: 37/37 PROVEN on all 6 ABIs (0 violated, 0 unproven, 0 findings)"
 
 echo "=== 3. Freestanding W^X ELF64 Runtime Verification (aapcs64 + sysv_x64) ==="
 cat > "$TMP/runtime_test.asm" <<'EOF'
@@ -1741,6 +1741,24 @@ if [ "$X64_CAN_RUN" -eq 1 ]; then
     echo "PASS: sysv_x64 freestanding W^X ELF64 runtime tests passed (exit 0)!"
 else
     echo "SKIP: sysv_x64 execution unavailable on this host (build succeeded)."
+fi
+
+echo "=== 4. Stable IndexedHeap Randomized Differential Model (native sysv_x64 + QEMU aapcs64) ==="
+python3 tests/heap_stable_model.py "$TMP/stable_rand.asm"
+"$SAPPHIRE" build --target sysv_x64 "$TMP/stable_rand.asm" -o "$TMP/stable_rand_x64"
+"$SAPPHIRE" build --target aapcs64 "$TMP/stable_rand.asm" -o "$TMP/stable_rand_a64"
+chmod +x "$TMP/stable_rand_x64" "$TMP/stable_rand_a64"
+if [ "$X64_CAN_RUN" -eq 1 ]; then
+    run_x64 "$TMP/stable_rand_x64"
+    echo "PASS: sysv_x64 randomized differential model (removals/decreases/increases/stable ties/overflow/heapify) passed!"
+else
+    echo "SKIP: sysv_x64 execution unavailable on this host (build succeeded)."
+fi
+if [ "$A64_CAN_RUN" -eq 1 ]; then
+    run_a64 "$TMP/stable_rand_a64"
+    echo "PASS: aapcs64 QEMU randomized differential model (removals/decreases/increases/stable ties/overflow/heapify) passed!"
+else
+    echo "SKIP: aapcs64 execution unavailable on this host (build succeeded)."
 fi
 
 echo "ALL std/ds/heap.asm TESTS PASSED!"

@@ -278,6 +278,12 @@ contract eval_const_expr
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_net 0
 end
+contract ambiguous_operand
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_net 0
+end
 contract check_expr
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
@@ -545,6 +551,7 @@ m_bad_callee:   byte "call target must be a declared function", 0
 m_bad_argc:     byte "wrong number of arguments in call", 0
 m_bad_unary:    byte "invalid operand type for unary operator", 0
 m_bad_binary:   byte "invalid operand types for binary operator", 0
+m_ambig_op:     byte "ambiguous operator mix; parenthesize the intended subexpression", 0
 m_bad_cast:     byte "invalid type cast", 0
 m_bad_offsetof: byte "offsetof requires a struct type", 0
 m_unk_member:   byte "unknown imported function", 0
@@ -4181,6 +4188,36 @@ mark_lval_addr_taken:
 		ret
 	end
 
+// Only explicit parentheses on the comparison operand remove the ambiguity.
+ambiguous_operand:
+	do
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		frame save abi.lr, align 16
+			invoke parser.node_ptr
+		end
+		t0:32 = mem32[r0 + defs.AstNode.flags]
+		t0 &= defs.NFLG_PAREN
+		if t0 == 0 then
+			t0:32 = mem32[r0 + defs.AstNode.kind]
+			t1:32 = mem32[r0 + defs.AstNode.op]
+			if t0 == defs.NK_UNARY then
+				if t1 == defs.OP_NOT then
+					r0 = 1
+					ret
+				end
+			elseif t0 == defs.NK_BINARY then
+				if t1 >=u defs.OP_BITAND then
+					if t1 <=u defs.OP_SHR then
+						r0 = 1
+						ret
+					end
+				end
+			end
+		end
+		r0 = 0
+		ret
+	end
+
 // check_expr(node_id: arg0, hint_tid: arg1) -> tid: ret0
 check_expr:
     do
@@ -4831,6 +4868,19 @@ check_expr:
                 // Comparisons: ==, ~=, <, <=, >, >=
                 if t0 >=u defs.OP_EQ then
                     if t0 <=u defs.OP_GE then
+                        a0:32 = mem32[s_np + defs.AstNode.a]
+                        invoke ambiguous_operand
+                        if r0 == 0 then
+                            a0:32 = mem32[s_np + defs.AstNode.b]
+                            invoke ambiguous_operand
+                        end
+                        if r0 ~= 0 then
+                            a0 = mem64[stack + frame.line]
+                            addr.near @a1, m_ambig_op
+                            invoke sys.diag_err
+                        end
+                        t0 = mem64[stack + frame.tmp1]
+
                         // If LHS is context-inferred .Variant, check RHS first to anchor enum type
                         a0:32 = mem32[s_np + defs.AstNode.a]
                         invoke parser.node_ptr

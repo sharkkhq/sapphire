@@ -115,7 +115,7 @@ CTI_REPAIR     = 104
 CTI_SIZE       = 128
 
 // ============================================================================
-// Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
+// Portable Contracts (39 self-contained routines; eval_pure_i64, eval_pure_u32
 // and run_advise call uncontracted expr.eval / advise_contracts.check_contracts
 // and are proven standalone against contracted stubs on both ABIs)
 // ============================================================================
@@ -277,6 +277,14 @@ contract resolve_expr_to_label_sym
 	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 256
+	stack_net 0
+end
+
+contract is_fallthrough_call
+	inputs    abi.arg0, abi.arg1, abi.arg2, state
+	outputs   abi.ret0
+	clobbers  abi.volatile_gp, flags
+	stack_max 384
 	stack_net 0
 end
 
@@ -1349,6 +1357,132 @@ resolve_expr_to_label_sym:
 	end
 
 align 4
+// is_fallthrough_call(arg0=Stmt*, arg1=sym2stmt*, arg2=stmt_idx) -> ret0=1/0
+// True when an unprefixed x86 direct call targets a label at the very next
+// instruction address (only zero-byte labels/anchors/aligns may intervene).
+// Such a call pushes a return address and falls through; it is not an
+// interprocedural call and must not consume a callee return.
+is_fallthrough_call:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+		let st @ abi.s0, s2s @ abi.s1, cur_idx @ abi.s2, ins @ abi.s3, mnem @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(target_idx: u64, j: u64, src_reg: u64), align 16
+			st = a0
+			s2s = a1
+			cur_idx = a2
+			r0 = 0
+			if st == 0 then
+				goto .ifc_fail
+			end
+			t0 = mem64[st + sapphire.SN_KIND]
+			if t0 ~= sapphire.STMT_INSN then
+				goto .ifc_fail
+			end
+			t0 = mem64[st + sapphire.SN_BITS]
+			if t0 ~= 16 then
+				if t0 ~= 32 then
+					if t0 ~= 64 then
+						goto .ifc_fail
+					end
+				end
+			end
+			ins = mem64[st + sapphire.SN_ARG1]
+			if ins == 0 then
+				goto .ifc_fail
+			end
+			// Reject prefixed forms: operand size can change the return-address width.
+			t0 = mem64[ins + x86_enc.XI_LOCK]
+			t1 = mem64[ins + x86_enc.XI_REP]
+			t0 |= t1
+			t1 = mem64[ins + x86_enc.XI_ASZ]
+			t0 |= t1
+			t1 = mem64[ins + x86_enc.XI_OSZ]
+			t0 |= t1
+			if t0 ~= 0 then
+				goto .ifc_fail
+			end
+			t0 = mem64[ins + x86_enc.XI_NOPS]
+			if t0 ~= 1 then
+				goto .ifc_fail
+			end
+			t0 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_KIND]
+			if t0 ~= x86_enc.XOP_IMM then
+				goto .ifc_fail
+			end
+			mnem = mem64[ins + x86_enc.XI_MNEM]
+			if mnem == 0 then
+				goto .ifc_fail
+			end
+			a0 = mnem
+			addr.near @a1, xm_call
+			invoke sys.streq
+			if r0 == 0 then
+				goto .ifc_fail
+			end
+			a0 = st
+			a1 = mem64[ins + x86_enc.XI_OPS + x86_enc.XO_BASE_CLS]
+			invoke resolve_expr_to_label_sym
+			if r0 <s 0 then
+				goto .ifc_fail
+			end
+			t0 = mem64[s2s + r0 * 8]
+			mem64[stack + frame.target_idx] = t0
+			if t0 <=s cur_idx then
+				goto .ifc_fail
+			end
+			t1 = mem64[state + sapphire.ST_STMT_LEN]
+			if t0 >=s t1 then
+				goto .ifc_fail
+			end
+			t0 = mem64[st + sapphire.SN_SRC_REG]
+			mem64[stack + frame.src_reg] = t0
+			t0 = cur_idx
+			t0 += 1
+			mem64[stack + frame.j] = t0
+			.ifc_scan:
+			t0 = mem64[stack + frame.j]
+			t1 = mem64[stack + frame.target_idx]
+			if t0 >s t1 then
+				goto .ifc_ok
+			end
+			a0 = t0
+			invoke core.stmt_ptr
+			t1 = mem64[r0 + sapphire.SN_SRC_REG]
+			t0 = mem64[stack + frame.src_reg]
+			if t1 ~= t0 then
+				goto .ifc_fail
+			end
+			t1 = mem64[r0 + sapphire.SN_SIZE_B]
+			if t1 ~= 0 then
+				goto .ifc_fail
+			end
+			t1 = mem64[r0 + sapphire.SN_KIND]
+			if t1 == sapphire.STMT_LABEL then
+				goto .ifc_next
+			end
+			if t1 == sapphire.STMT_ANCHOR then
+				goto .ifc_next
+			end
+			if t1 ~= sapphire.STMT_ALIGN then
+				goto .ifc_fail
+			end
+			.ifc_next:
+			t0 = mem64[stack + frame.j]
+			t0 += 1
+			mem64[stack + frame.j] = t0
+			goto .ifc_scan
+			.ifc_ok:
+			r0 = 1
+			goto .ifc_done
+			.ifc_fail:
+			r0 = 0
+			.ifc_done:
+		end
+		ret
+	end
+
+align 4
 // eval_pure_i64(arg0=Stmt*, arg1=Expr*) -> ret0=i64_val, ret1=ok(1/0)
 eval_pure_i64:
 	do
@@ -1563,9 +1697,8 @@ push_finding_rec:
 		let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
 		len = mem64[ac + AC_FIND_LEN]
 		dst = mem64[ac + AC_FIND_CAP]
-		if dst == 0 then
-			dst = 1024
-		end
+		// A fresh context has no backing array. grow_findings owns both the
+		// initial allocation and subsequent growth.
 		if len >=s dst then
 			tail_invoke grow_findings
 		end
@@ -4069,6 +4202,28 @@ build_cfg:
 								invoke analyze_a64_cfg_entry
 							else
 								invoke analyze_x86_cfg_entry
+							end
+							// A direct x86 call to the next instruction address pushes a
+							// return address and falls through; it is not a call edge.
+							t0 = mem64[stack + frame.arch]
+							if t0 == sapphire.ARCH_X86 then
+								t0 = mem64[stack + frame.rec_sp]
+								t1 = mem64[t0 + CF_META]
+								t1 &= CFM_CALL
+								if t1 ~= 0 then
+									a0 = mem64[stack + frame.st_sp]
+									a1 = mem64[stack + frame.s2s]
+									u0 = idx
+									invoke is_fallthrough_call
+									if r0 ~= 0 then
+										t0 = mem64[stack + frame.rec_sp]
+										t1 = CFM_PASSTHRU
+										mem64[t0 + CF_META] = t1
+										t1 = 0
+										mem64[t0 + CF_RFLAGS] = t1
+										mem64[t0 + CF_RREGS] = t1
+									end
+								end
 							end
 							t0 = mem64[stack + frame.rec_sp]
 							t1 = mem64[t0 + CF_META]
