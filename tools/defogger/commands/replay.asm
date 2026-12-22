@@ -43,6 +43,11 @@ import "defogger/commands/state.asm" as st
 import "defogger/commands/common.asm" as cmn
 import "defogger/commands/native.asm" as nat
 
+// The sidecar remains live in the prefix while the contract tracer runs.
+CONTRACT_VIEW_BYTES = 524288
+assert CONTRACT_VIEW_BYTES + clive.LiveWork.SIZE <= st.WORK_BYTES
+assert tx64.TracerX64Work.SIZE <= st.WORK_BYTES
+
 if_arch x86
     bits 64
 end
@@ -1729,7 +1734,7 @@ cmd_contract:
     jae .ctl_err
     mov rdi, qword [abs st.g_sub_argv + rbx*8]
     lea rsi, [st.g_work_arena]
-    mov edx, 524288
+    mov edx, CONTRACT_VIEW_BYTES
     call io.read_file
     test rdx, rdx
     jz .ctl_err
@@ -1777,7 +1782,7 @@ cmd_contract:
     mov r9d, ctt.MAX_FINDINGS
     call ceng.init
 
-    lea rax, [st.g_work_arena + 524288]
+    lea rax, [st.g_work_arena + CONTRACT_VIEW_BYTES]
     mov qword [st.g_ct_opts + ctt.ContractOpts.work_buf], rax
     lea rdi, [st.g_ct_engine]
     mov rsi, r12
@@ -1804,7 +1809,7 @@ cmd_contract:
     jb .ctl_err
     mov rdi, qword [st.g_sub_argv + 0]
     lea rsi, [st.g_work_arena]
-    mov edx, 524288
+    mov edx, CONTRACT_VIEW_BYTES
     call io.read_file
     test rdx, rdx
     jz .ctl_err
@@ -1818,7 +1823,7 @@ cmd_contract:
     mov esi, ctt.ContractOpts.SIZE
     call mem.zero
     mov dword [st.g_ct_opts + ctt.ContractOpts.filter_sym], sidecar.DFG_NONE
-    lea rax, [st.g_work_arena + 524288]
+    lea rax, [st.g_work_arena + CONTRACT_VIEW_BYTES]
     mov qword [st.g_ct_opts + ctt.ContractOpts.work_buf], rax
     lea rdi, [st.g_ct_engine]
     lea rsi, [st.g_ct_dfg_view]

@@ -43,6 +43,7 @@ import "defogger/target/kfd/break_cmd.asm" as kfdbcmd
 import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/commands.asm" as grcmd
 
+WORK_BYTES = 8388608 + kapi.ThreadTable.SIZE
 
 region bss, nobits, align=16
 g_ctx:           reserve kapi.TargetCtx, align=8
@@ -138,7 +139,9 @@ g_tui_tlin:       reserve u8[tlin.TermLinuxCtx.SIZE], align=16
 g_tui_dirty:      reserve u8[128], align=16
 g_tui_lod:        reserve u8[wid.WIDGET_MAX_LOD_COLS * kfmt.KidxLodBucket.SIZE], align=16
 g_tui_in_buf:     reserve u8[256], align=16
-g_work_arena:     reserve u8[8388608], align=16
+// Serial commands reuse scratch storage. Nested tracing must have its own
+// sparse thread index, independent of the interactive session's g_threads.
+g_work_arena:     reserve u8[WORK_BYTES], align=16
 g_gpu_cmds:       reserve cmdt.CmdDesc[gcmds.GPU_REG_COUNT], align=8
 g_gpu_hooks:      reserve dabi.GpuDriverHooks, align=8
 g_gpu_cli:        reserve gcmds.GpuCliCtx, align=8
