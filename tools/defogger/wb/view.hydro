@@ -1,0 +1,11 @@
+// Shared input record for hosts with a terminal renderer.
+module_version 1, 0, 0
+
+export struct TuiOpts
+	notes_path:  *const u8
+	keys_seq:    *const u8
+	headless_w:  u32
+	headless_h:  u32
+	headless:    u32
+	bench:       u32
+end

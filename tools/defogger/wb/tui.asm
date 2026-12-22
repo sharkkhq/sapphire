@@ -4,6 +4,7 @@ module_version 1, 0, 0
 import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
 import "std/tui/term.asm" as term
+import "defogger/wb/view.asm" as view
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/buf.asm" as wb
 import "defogger/wb/loader.asm" as ldr
@@ -46,22 +47,6 @@ PROMPT_COMMENT = 3
 PROMPT_RETYPE = 4
 PROMPT_GOTO = 5
 INVALID_IDX = 18446744073709551615
-struct TuiOpts, layout=c
-	notes_path: u64 // hydro: *const u8
-	keys_seq: u64 // hydro: *const u8
-	headless_w: u32
-	headless_h: u32
-	headless: u32
-	bench: u32
-end
-assert TuiOpts.SIZE == 32
-assert TuiOpts.notes_path == 0
-assert TuiOpts.keys_seq == 8
-assert TuiOpts.headless_w == 16
-assert TuiOpts.headless_h == 20
-assert TuiOpts.headless == 24
-assert TuiOpts.bench == 28
-
 struct LineSpan, layout=c
 	off: u64
 	len: u64
@@ -880,7 +865,7 @@ contract _consume_input_chunk
 	clobbers  abi.volatile, flags
 	stack_net 0
 end
-// hydro: function run_tui(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const TuiOpts): i64
+// hydro: function run_tui(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const view.TuiOpts): i64
 contract run_tui
 	inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 	outputs   abi.ret0
@@ -888,10 +873,10 @@ contract run_tui
 	stack_net 0
 end
 region text
-// @hydro-local _sty fg u32 tui.hydro 152 2 0 0 4 7
-// @hydro-local _sty bg u32 tui.hydro 152 2 1 0 4 7
-// @hydro-local _sty attrs u32 tui.hydro 152 2 2 0 4 7
-// @loc tui.hydro:152
+// @hydro-local _sty fg u32 tui.hydro 144 2 0 0 4 7
+// @hydro-local _sty bg u32 tui.hydro 144 2 1 0 4 7
+// @hydro-local _sty attrs u32 tui.hydro 144 2 2 0 4 7
+// @loc tui.hydro:144
 align 4
 _sty:
 	do
@@ -903,7 +888,7 @@ _sty:
 			r_s5:32 := a0:32
 			r_s6:32 := a1:32
 			r_s7:32 := a2:32
-			// @loc tui.hydro:153
+			// @loc tui.hydro:145
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -923,10 +908,10 @@ _sty:
 		ret
 	end
 
-// @hydro-local _plim col u32 tui.hydro 156 2 0 0 4 7
-// @hydro-local _plim row u32 tui.hydro 156 2 1 0 4 7
-// @hydro-local _plim max_col u32 tui.hydro 156 2 2 0 4 7
-// @loc tui.hydro:156
+// @hydro-local _plim col u32 tui.hydro 148 2 0 0 4 7
+// @hydro-local _plim row u32 tui.hydro 148 2 1 0 4 7
+// @hydro-local _plim max_col u32 tui.hydro 148 2 2 0 4 7
+// @loc tui.hydro:148
 align 4
 _plim:
 	do
@@ -938,7 +923,7 @@ _plim:
 			r_s5:32 := a0:32
 			r_s6:32 := a1:32
 			r_s7:32 := a2:32
-			// @loc tui.hydro:157
+			// @loc tui.hydro:149
 			t0 := r_s5
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -958,14 +943,14 @@ _plim:
 		ret
 	end
 
-// @hydro-local _put_cell g *term.TermGrid tui.hydro 160 2 0 0 8 7
-// @hydro-local _put_cell col u32 tui.hydro 160 2 1 0 4 7
-// @hydro-local _put_cell row u32 tui.hydro 160 2 2 0 4 7
-// @hydro-local _put_cell glyph u32 tui.hydro 160 1 1 0 4 7
-// @hydro-local _put_cell style u64 tui.hydro 160 1 0 0 8 7
-// @hydro-local _put_cell idx u64 tui.hydro 162 2 3 0 8 6
-// @hydro-local _put_cell cells *term.TermCell tui.hydro 163 2 2 0 8 6
-// @loc tui.hydro:160
+// @hydro-local _put_cell g *term.TermGrid tui.hydro 152 2 0 0 8 7
+// @hydro-local _put_cell col u32 tui.hydro 152 2 1 0 4 7
+// @hydro-local _put_cell row u32 tui.hydro 152 2 2 0 4 7
+// @hydro-local _put_cell glyph u32 tui.hydro 152 1 1 0 4 7
+// @hydro-local _put_cell style u64 tui.hydro 152 1 0 0 8 7
+// @hydro-local _put_cell idx u64 tui.hydro 154 2 3 0 8 6
+// @hydro-local _put_cell cells *term.TermCell tui.hydro 155 2 2 0 8 6
+// @loc tui.hydro:152
 align 4
 _put_cell:
 	do
@@ -985,7 +970,7 @@ _put_cell:
 			r_s6:32 := a1:32
 			r_s7:32 := a2:32
 			r_s1:32 := a3:32
-			// @loc tui.hydro:161
+			// @loc tui.hydro:153
 			t0 = mem32[r_s5 + 16]
 			if r_s6 >=u t0 then
 				goto .L4
@@ -997,7 +982,7 @@ _put_cell:
 			.L4:
 			goto .L2
 			.L3:
-			// @loc tui.hydro:162
+			// @loc tui.hydro:154
 			t0 := r_s7
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s5 + 16]
@@ -1010,10 +995,10 @@ _put_cell:
 			t0 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc tui.hydro:163
+			// @loc tui.hydro:155
 			t0 = mem64[r_s5 + 8]
 			r_s7 := t0
-			// @loc tui.hydro:164
+			// @loc tui.hydro:156
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1021,7 +1006,7 @@ _put_cell:
 			t1 := t0
 			t0 := r_s1
 			mem32[t1] = t0
-			// @loc tui.hydro:165
+			// @loc tui.hydro:157
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1031,10 +1016,9 @@ _put_cell:
 			t0 := r_s0
 			movi @t1, 16777215
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc tui.hydro:166
+			// @loc tui.hydro:158
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1045,10 +1029,9 @@ _put_cell:
 			t0 >>= 24
 			movi @t1, 16777215
 			t0 &= t1
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
-			// @loc tui.hydro:167
+			// @loc tui.hydro:159
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1057,7 +1040,6 @@ _put_cell:
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
 			t0 >>= 48
-			t0:32 := t0:32
 			t1 = mem64[stack + frame.e0]
 			mem32[t1] = t0
 			.L2:
@@ -1065,18 +1047,18 @@ _put_cell:
 		ret
 	end
 
-// @hydro-local _fill_row g *term.TermGrid tui.hydro 170 2 0 0 8 7
-// @hydro-local _fill_row x0 u32 tui.hydro 170 2 1 0 4 7
-// @hydro-local _fill_row row u32 tui.hydro 170 1 3 0 4 7
-// @hydro-local _fill_row w u32 tui.hydro 170 2 3 0 4 7
-// @hydro-local _fill_row bg u32 tui.hydro 170 1 1 0 4 7
-// @hydro-local _fill_row fg u32 tui.hydro 170 1 2 0 4 7
-// @hydro-local _fill_row lim u32 tui.hydro 172 1 0 0 4 6
-// @hydro-local _fill_row cells *term.TermCell tui.hydro 174 2 2 0 8 6
-// @hydro-local _fill_row base u64 tui.hydro 175 2 0 0 8 6
-// @hydro-local _fill_row c u32 tui.hydro 176 2 1 0 4 6
-// @hydro-local _fill_row idx u64 tui.hydro 178 2 3 0 8 6
-// @loc tui.hydro:170
+// @hydro-local _fill_row g *term.TermGrid tui.hydro 162 2 0 0 8 7
+// @hydro-local _fill_row x0 u32 tui.hydro 162 2 1 0 4 7
+// @hydro-local _fill_row row u32 tui.hydro 162 1 3 0 4 7
+// @hydro-local _fill_row w u32 tui.hydro 162 2 3 0 4 7
+// @hydro-local _fill_row bg u32 tui.hydro 162 1 1 0 4 7
+// @hydro-local _fill_row fg u32 tui.hydro 162 1 2 0 4 7
+// @hydro-local _fill_row lim u32 tui.hydro 164 1 0 0 4 6
+// @hydro-local _fill_row cells *term.TermCell tui.hydro 166 2 2 0 8 6
+// @hydro-local _fill_row base u64 tui.hydro 167 2 0 0 8 6
+// @hydro-local _fill_row c u32 tui.hydro 168 2 1 0 4 6
+// @hydro-local _fill_row idx u64 tui.hydro 170 2 3 0 8 6
+// @loc tui.hydro:162
 align 4
 _fill_row:
 	do
@@ -1103,7 +1085,7 @@ _fill_row:
 			r_s6:32 := a1:32
 			r_s3:32 := a2:32
 			r_s8:32 := a3:32
-			// @loc tui.hydro:171
+			// @loc tui.hydro:163
 			t0 = mem32[r_s5 + 20]
 			if r_s3 >=u t0 then
 				goto .L7
@@ -1118,20 +1100,20 @@ _fill_row:
 			.L7:
 			goto .L5
 			.L6:
-			// @loc tui.hydro:172
+			// @loc tui.hydro:164
 			t0 := r_s6
 			t0:32 += r_s8:32
 			r_s0 := t0
-			// @loc tui.hydro:173
+			// @loc tui.hydro:165
 			t0 = mem32[r_s5 + 16]
 			if r_s0 >u t0 then
 				t0 = mem32[r_s5 + 16]
 				r_s0 := t0
 			end
-			// @loc tui.hydro:174
+			// @loc tui.hydro:166
 			t0 = mem64[r_s5 + 8]
 			r_s7 := t0
-			// @loc tui.hydro:175
+			// @loc tui.hydro:167
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s5 + 16]
@@ -1139,19 +1121,19 @@ _fill_row:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			r_s5 := t0
-			// @loc tui.hydro:176
-			// @loc tui.hydro:177
+			// @loc tui.hydro:168
+			// @loc tui.hydro:169
 			.L8:
 			if r_s6 >=u r_s0 then
 				goto .L9
 			end
-			// @loc tui.hydro:178
+			// @loc tui.hydro:170
 			t0 := r_s6
 			t1 := t0
 			t0 := r_s5
 			t0 += t1
 			r_s8 := t0
-			// @loc tui.hydro:179
+			// @loc tui.hydro:171
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1159,7 +1141,7 @@ _fill_row:
 			t1 := t0
 			t0 = 32
 			mem32[t1] = t0
-			// @loc tui.hydro:180
+			// @loc tui.hydro:172
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1168,7 +1150,7 @@ _fill_row:
 			t1 := t0
 			t0 := r_s2
 			mem32[t1] = t0
-			// @loc tui.hydro:181
+			// @loc tui.hydro:173
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1177,7 +1159,7 @@ _fill_row:
 			t1 := t0
 			t0 := r_s1
 			mem32[t1] = t0
-			// @loc tui.hydro:182
+			// @loc tui.hydro:174
 			t0 := r_s8
 			t0 <<= 4
 			t1 := r_s7
@@ -1186,7 +1168,7 @@ _fill_row:
 			t1 := t0
 			t0 = 3
 			mem32[t1] = t0
-			// @loc tui.hydro:183
+			// @loc tui.hydro:175
 			t0 := r_s6
 			t0:32 += 1
 			r_s6 := t0
@@ -1197,27 +1179,27 @@ _fill_row:
 		ret
 	end
 
-// @hydro-local _draw_span g *term.TermGrid tui.hydro 188 2 0 0 8 7
-// @hydro-local _draw_span pos_lim u64 tui.hydro 188 2 1 0 8 7
-// @hydro-local _draw_span txt const*u8 tui.hydro 188 0 0 8 8 3
-// @hydro-local _draw_span len u64 tui.hydro 188 0 0 16 8 3
-// @hydro-local _draw_span style u64 tui.hydro 188 1 0 0 8 7
-// @hydro-local _draw_span col u32 tui.hydro 189 2 3 0 4 6
-// @hydro-local _draw_span row u32 tui.hydro 190 0 0 24 4 2
-// @hydro-local _draw_span max_col u32 tui.hydro 191 2 2 0 4 6
-// @hydro-local _draw_span lim u32 tui.hydro 195 1 1 0 4 6
-// @hydro-local _draw_span fg u32 tui.hydro 197 1 2 0 4 6
-// @hydro-local _draw_span bg u32 tui.hydro 198 1 3 0 4 6
-// @hydro-local _draw_span attrs u32 tui.hydro 199 1 4 0 4 6
-// @hydro-local _draw_span cells *term.TermCell tui.hydro 200 2 2 0 8 6
-// @hydro-local _draw_span base u64 tui.hydro 201 0 0 32 8 2
-// @hydro-local _draw_span c u32 tui.hydro 202 2 3 0 4 6
-// @hydro-local _draw_span i u64 tui.hydro 203 0 0 40 8 2
-// @hydro-local _draw_span b u32 tui.hydro 205 1 0 0 4 6
-// @hydro-local _draw_span t u32 tui.hydro 207 2 0 0 4 6
-// @hydro-local _draw_span idx u64 tui.hydro 209 2 1 0 8 6
-// @hydro-local _draw_span idx u64 tui.hydro 219 2 1 0 8 6
-// @loc tui.hydro:188
+// @hydro-local _draw_span g *term.TermGrid tui.hydro 180 2 0 0 8 7
+// @hydro-local _draw_span pos_lim u64 tui.hydro 180 2 1 0 8 7
+// @hydro-local _draw_span txt const*u8 tui.hydro 180 0 0 8 8 3
+// @hydro-local _draw_span len u64 tui.hydro 180 0 0 16 8 3
+// @hydro-local _draw_span style u64 tui.hydro 180 1 0 0 8 7
+// @hydro-local _draw_span col u32 tui.hydro 181 2 3 0 4 6
+// @hydro-local _draw_span row u32 tui.hydro 182 0 0 24 4 2
+// @hydro-local _draw_span max_col u32 tui.hydro 183 2 2 0 4 6
+// @hydro-local _draw_span lim u32 tui.hydro 187 1 1 0 4 6
+// @hydro-local _draw_span fg u32 tui.hydro 189 1 2 0 4 6
+// @hydro-local _draw_span bg u32 tui.hydro 190 1 3 0 4 6
+// @hydro-local _draw_span attrs u32 tui.hydro 191 1 4 0 4 6
+// @hydro-local _draw_span cells *term.TermCell tui.hydro 192 2 2 0 8 6
+// @hydro-local _draw_span base u64 tui.hydro 193 0 0 32 8 2
+// @hydro-local _draw_span c u32 tui.hydro 194 2 3 0 4 6
+// @hydro-local _draw_span i u64 tui.hydro 195 0 0 40 8 2
+// @hydro-local _draw_span b u32 tui.hydro 197 1 0 0 4 6
+// @hydro-local _draw_span t u32 tui.hydro 199 2 0 0 4 6
+// @hydro-local _draw_span idx u64 tui.hydro 201 2 1 0 8 6
+// @hydro-local _draw_span idx u64 tui.hydro 211 2 1 0 8 6
+// @loc tui.hydro:180
 align 4
 _draw_span:
 	do
@@ -1236,24 +1218,24 @@ _draw_span:
 			r_s0 := t0
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc tui.hydro:189
+			// @loc tui.hydro:181
 			t0 := r_s6
 			t0 &= 65535
 			t0:32 := t0:32
 			r_s8 := t0
-			// @loc tui.hydro:190
+			// @loc tui.hydro:182
 			t0 := r_s6
 			t0 >>= 16
 			t0 &= 65535
 			t0:32 := t0:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:191
+			// @loc tui.hydro:183
 			t0 := r_s6
 			t0 >>= 32
 			t0 &= 65535
 			t0:32 := t0:32
 			r_s7 := t0
-			// @loc tui.hydro:192
+			// @loc tui.hydro:184
 			t0 = mem64[stack + frame.l6]
 			t1 = mem32[r_s5 + 20]
 			if t0 >=u t1 then
@@ -1275,40 +1257,40 @@ _draw_span:
 				goto .L11
 			end
 			.L12:
-			// @loc tui.hydro:193
+			// @loc tui.hydro:185
 			r0 := r_s8
 			goto .L10
 			.L11:
-			// @loc tui.hydro:195
+			// @loc tui.hydro:187
 			r_s1 := r_s7
-			// @loc tui.hydro:196
+			// @loc tui.hydro:188
 			t0 = mem32[r_s5 + 16]
 			if r_s1 >u t0 then
 				t0 = mem32[r_s5 + 16]
 				r_s1 := t0
 			end
-			// @loc tui.hydro:197
+			// @loc tui.hydro:189
 			t0 := r_s0
 			movi @t1, 16777215
 			t0 &= t1
 			t0:32 := t0:32
 			r_s2 := t0
-			// @loc tui.hydro:198
+			// @loc tui.hydro:190
 			t0 := r_s0
 			t0 >>= 24
 			movi @t1, 16777215
 			t0 &= t1
 			t0:32 := t0:32
 			r_s3 := t0
-			// @loc tui.hydro:199
+			// @loc tui.hydro:191
 			t0 := r_s0
 			t0 >>= 48
 			t0:32 := t0:32
 			r_s4 := t0
-			// @loc tui.hydro:200
+			// @loc tui.hydro:192
 			t0 = mem64[r_s5 + 8]
 			r_s7 := t0
-			// @loc tui.hydro:201
+			// @loc tui.hydro:193
 			t0 = mem64[stack + frame.l6]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s5 + 16]
@@ -1316,11 +1298,11 @@ _draw_span:
 			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:202
-			// @loc tui.hydro:203
+			// @loc tui.hydro:194
+			// @loc tui.hydro:195
 			t0 = 0
 			mem64[stack + frame.l15] = t0
-			// @loc tui.hydro:204
+			// @loc tui.hydro:196
 			.L13:
 			t0 = mem64[stack + frame.l15]
 			t1 = mem64[stack + frame.l3]
@@ -1330,16 +1312,16 @@ _draw_span:
 			if r_s8 >=u r_s1 then
 				goto .L14
 			end
-			// @loc tui.hydro:205
+			// @loc tui.hydro:197
 			t0 = mem64[stack + frame.l15]
 			t1 = mem64[stack + frame.l2]
 			t0 = mem8[t1 + t0]
 			r_s0 := t0
-			// @loc tui.hydro:206
+			// @loc tui.hydro:198
 			if r_s0 == 9 then
-				// @loc tui.hydro:207
+				// @loc tui.hydro:199
 				r_s5 = 0
-				// @loc tui.hydro:208
+				// @loc tui.hydro:200
 				.L15:
 				if r_s5 >=u 2 then
 					goto .L16
@@ -1347,13 +1329,13 @@ _draw_span:
 				if r_s8 >=u r_s1 then
 					goto .L16
 				end
-				// @loc tui.hydro:209
+				// @loc tui.hydro:201
 				t0 := r_s8
 				t1 := t0
 				t0 = mem64[stack + frame.l13]
 				t0 += t1
 				r_s6 := t0
-				// @loc tui.hydro:210
+				// @loc tui.hydro:202
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1361,7 +1343,7 @@ _draw_span:
 				t1 := t0
 				t0 = 32
 				mem32[t1] = t0
-				// @loc tui.hydro:211
+				// @loc tui.hydro:203
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1370,7 +1352,7 @@ _draw_span:
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
-				// @loc tui.hydro:212
+				// @loc tui.hydro:204
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1379,7 +1361,7 @@ _draw_span:
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc tui.hydro:213
+				// @loc tui.hydro:205
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1388,18 +1370,18 @@ _draw_span:
 				t1 := t0
 				t0 := r_s4
 				mem32[t1] = t0
-				// @loc tui.hydro:214
+				// @loc tui.hydro:206
 				t0 := r_s8
 				t0:32 += 1
 				r_s8 := t0
-				// @loc tui.hydro:215
+				// @loc tui.hydro:207
 				t0 := r_s5
 				t0:32 += 1
 				r_s5 := t0
 				goto .L15
 				.L16:
 			else
-				// @loc tui.hydro:218
+				// @loc tui.hydro:210
 				if r_s0 <u 32 then
 					goto .L18
 				end
@@ -1409,13 +1391,13 @@ _draw_span:
 				.L18:
 				r_s0 = 46
 				.L17:
-				// @loc tui.hydro:219
+				// @loc tui.hydro:211
 				t0 := r_s8
 				t1 := t0
 				t0 = mem64[stack + frame.l13]
 				t0 += t1
 				r_s6 := t0
-				// @loc tui.hydro:220
+				// @loc tui.hydro:212
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1423,7 +1405,7 @@ _draw_span:
 				t1 := t0
 				t0 := r_s0
 				mem32[t1] = t0
-				// @loc tui.hydro:221
+				// @loc tui.hydro:213
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1432,7 +1414,7 @@ _draw_span:
 				t1 := t0
 				t0 := r_s2
 				mem32[t1] = t0
-				// @loc tui.hydro:222
+				// @loc tui.hydro:214
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1441,7 +1423,7 @@ _draw_span:
 				t1 := t0
 				t0 := r_s3
 				mem32[t1] = t0
-				// @loc tui.hydro:223
+				// @loc tui.hydro:215
 				t0 := r_s6
 				t0 <<= 4
 				t1 := r_s7
@@ -1450,29 +1432,29 @@ _draw_span:
 				t1 := t0
 				t0 := r_s4
 				mem32[t1] = t0
-				// @loc tui.hydro:224
+				// @loc tui.hydro:216
 				t0 := r_s8
 				t0:32 += 1
 				r_s8 := t0
 			end
-			// @loc tui.hydro:226
+			// @loc tui.hydro:218
 			t0 = mem64[stack + frame.l15]
 			t0 += 1
 			mem64[stack + frame.l15] = t0
 			goto .L13
 			.L14:
-			// @loc tui.hydro:228
+			// @loc tui.hydro:220
 			r0 := r_s8
 			.L10:
 		end
 		ret
 	end
 
-// @hydro-local _draw_cstr g *term.TermGrid tui.hydro 231 1 1 0 8 7
-// @hydro-local _draw_cstr pos_lim u64 tui.hydro 231 1 2 0 8 7
-// @hydro-local _draw_cstr txt const*u8 tui.hydro 231 1 0 0 8 7
-// @hydro-local _draw_cstr style u64 tui.hydro 231 1 3 0 8 7
-// @loc tui.hydro:231
+// @hydro-local _draw_cstr g *term.TermGrid tui.hydro 223 1 1 0 8 7
+// @hydro-local _draw_cstr pos_lim u64 tui.hydro 223 1 2 0 8 7
+// @hydro-local _draw_cstr txt const*u8 tui.hydro 223 1 0 0 8 7
+// @hydro-local _draw_cstr style u64 tui.hydro 223 1 3 0 8 7
+// @loc tui.hydro:223
 align 4
 _draw_cstr:
 	do
@@ -1485,7 +1467,7 @@ _draw_cstr:
 			r_s2 := a1
 			r_s0 := a2
 			r_s3 := a3
-			// @loc tui.hydro:232
+			// @loc tui.hydro:224
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -1514,13 +1496,13 @@ _draw_cstr:
 		ret
 	end
 
-// @hydro-local _draw_vline g *term.TermGrid tui.hydro 235 1 1 0 8 7
-// @hydro-local _draw_vline col u32 tui.hydro 235 1 2 0 4 7
-// @hydro-local _draw_vline y0 u32 tui.hydro 235 1 0 0 4 7
-// @hydro-local _draw_vline y1 u32 tui.hydro 235 1 3 0 4 7
-// @hydro-local _draw_vline style u64 tui.hydro 235 1 4 0 8 7
-// @hydro-local _draw_vline r u32 tui.hydro 237 1 0 0 4 6
-// @loc tui.hydro:235
+// @hydro-local _draw_vline g *term.TermGrid tui.hydro 227 1 1 0 8 7
+// @hydro-local _draw_vline col u32 tui.hydro 227 1 2 0 4 7
+// @hydro-local _draw_vline y0 u32 tui.hydro 227 1 0 0 4 7
+// @hydro-local _draw_vline y1 u32 tui.hydro 227 1 3 0 4 7
+// @hydro-local _draw_vline style u64 tui.hydro 227 1 4 0 8 7
+// @hydro-local _draw_vline r u32 tui.hydro 229 1 0 0 4 6
+// @loc tui.hydro:227
 align 4
 _draw_vline:
 	do
@@ -1541,13 +1523,13 @@ _draw_vline:
 			r_s2:32 := a1:32
 			r_s0:32 := a2:32
 			r_s3:32 := a3:32
-			// @loc tui.hydro:236
+			// @loc tui.hydro:228
 			t0 = mem32[r_s1 + 16]
 			if r_s2 >=u t0 then
 				goto .L20
 			end
-			// @loc tui.hydro:237
-			// @loc tui.hydro:238
+			// @loc tui.hydro:229
+			// @loc tui.hydro:230
 			.L21:
 			if r_s0 >=u r_s3 then
 				goto .L22
@@ -1556,7 +1538,7 @@ _draw_vline:
 			if r_s0 >=u t0 then
 				goto .L22
 			end
-			// @loc tui.hydro:239
+			// @loc tui.hydro:231
 			a0 := r_s1
 			a1 := r_s2
 			a2 := r_s0
@@ -1570,7 +1552,7 @@ _draw_vline:
 				mov x4, @t0
 			end
 			invoke _put_cell
-			// @loc tui.hydro:240
+			// @loc tui.hydro:232
 			t0 := r_s0
 			t0:32 += 1
 			r_s0 := t0
@@ -1581,8 +1563,8 @@ _draw_vline:
 		ret
 	end
 
-// @hydro-local _fmt_name fmt u32 tui.hydro 248 2 0 0 4 7
-// @loc tui.hydro:248
+// @hydro-local _fmt_name fmt u32 tui.hydro 240 2 0 0 4 7
+// @loc tui.hydro:240
 align 4
 _fmt_name:
 	do
@@ -1591,57 +1573,57 @@ _fmt_name:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc tui.hydro:249
+		// @loc tui.hydro:241
 		if r_s5 == 1 then
-			addr @t0, _hstr_892
+			addr @t0, _hstr_879
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:250
+		// @loc tui.hydro:242
 		if r_s5 == 2 then
-			addr @t0, _hstr_902
+			addr @t0, _hstr_889
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:251
+		// @loc tui.hydro:243
 		if r_s5 == 3 then
-			addr @t0, _hstr_912
+			addr @t0, _hstr_899
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:252
+		// @loc tui.hydro:244
 		if r_s5 == 4 then
-			addr @t0, _hstr_922
+			addr @t0, _hstr_909
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:253
+		// @loc tui.hydro:245
 		if r_s5 == 5 then
-			addr @t0, _hstr_932
+			addr @t0, _hstr_919
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:254
+		// @loc tui.hydro:246
 		if r_s5 == 6 then
-			addr @t0, _hstr_942
+			addr @t0, _hstr_929
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:255
+		// @loc tui.hydro:247
 		if r_s5 == 7 then
-			addr @t0, _hstr_952
+			addr @t0, _hstr_939
 			r0 := t0
 			goto .L23
 		end
-		// @loc tui.hydro:256
-		addr @t0, _hstr_958
+		// @loc tui.hydro:248
+		addr @t0, _hstr_945
 		r0 := t0
 		.L23:
 		ret
 	end
 
-// @hydro-local _arch_name img const*ldr.BinaryImage tui.hydro 259 2 0 0 8 7
-// @loc tui.hydro:259
+// @hydro-local _arch_name img const*ldr.BinaryImage tui.hydro 251 2 0 0 8 7
+// @loc tui.hydro:251
 align 4
 _arch_name:
 	do
@@ -1649,64 +1631,64 @@ _arch_name:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc tui.hydro:260
+		// @loc tui.hydro:252
 		t0 = mem32[r_s5 + 20]
 		if t0 == 7 then
-			addr @t0, _hstr_977
+			addr @t0, _hstr_964
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:261
+		// @loc tui.hydro:253
 		t0 = mem32[r_s5 + 24]
 		if t0 == 1 then
-			addr @t0, _hstr_988
+			addr @t0, _hstr_975
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:262
+		// @loc tui.hydro:254
 		t0 = mem32[r_s5 + 24]
 		if t0 == 2 then
-			addr @t0, _hstr_999
+			addr @t0, _hstr_986
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:263
+		// @loc tui.hydro:255
 		t0 = mem32[r_s5 + 24]
 		if t0 == 3 then
-			addr @t0, _hstr_1010
+			addr @t0, _hstr_997
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:264
+		// @loc tui.hydro:256
 		t0 = mem32[r_s5 + 24]
 		if t0 == 4 then
-			addr @t0, _hstr_1021
+			addr @t0, _hstr_1008
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:265
+		// @loc tui.hydro:257
 		t0 = mem32[r_s5 + 24]
 		if t0 == 5 then
-			addr @t0, _hstr_1032
+			addr @t0, _hstr_1019
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:266
+		// @loc tui.hydro:258
 		t0 = mem32[r_s5 + 24]
 		if t0 == 6 then
-			addr @t0, _hstr_1043
+			addr @t0, _hstr_1030
 			r0 := t0
 			goto .L24
 		end
-		// @loc tui.hydro:267
-		addr @t0, _hstr_1049
+		// @loc tui.hydro:259
+		addr @t0, _hstr_1036
 		r0 := t0
 		.L24:
 		ret
 	end
 
-// @hydro-local _rule_name rule_id u32 tui.hydro 270 2 0 0 4 7
-// @loc tui.hydro:270
+// @hydro-local _rule_name rule_id u32 tui.hydro 262 2 0 0 4 7
+// @loc tui.hydro:262
 align 4
 _rule_name:
 	do
@@ -1715,89 +1697,89 @@ _rule_name:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc tui.hydro:271
+		// @loc tui.hydro:263
 		if r_s5 == 1 then
-			addr @t0, _hstr_1065
+			addr @t0, _hstr_1052
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:264
+		if r_s5 == 2 then
+			addr @t0, _hstr_1063
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:265
+		if r_s5 == 3 then
+			addr @t0, _hstr_1074
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:266
+		if r_s5 == 4 then
+			addr @t0, _hstr_1085
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:267
+		if r_s5 == 5 then
+			addr @t0, _hstr_1096
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:268
+		if r_s5 == 6 then
+			addr @t0, _hstr_1107
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:269
+		if r_s5 == 7 then
+			addr @t0, _hstr_1118
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:270
+		if r_s5 == 8 then
+			addr @t0, _hstr_1129
+			r0 := t0
+			goto .L25
+		end
+		// @loc tui.hydro:271
+		if r_s5 == 9 then
+			addr @t0, _hstr_1140
 			r0 := t0
 			goto .L25
 		end
 		// @loc tui.hydro:272
-		if r_s5 == 2 then
-			addr @t0, _hstr_1076
+		if r_s5 == 11 then
+			addr @t0, _hstr_1151
 			r0 := t0
 			goto .L25
 		end
 		// @loc tui.hydro:273
-		if r_s5 == 3 then
-			addr @t0, _hstr_1087
+		if r_s5 == 12 then
+			addr @t0, _hstr_1162
 			r0 := t0
 			goto .L25
 		end
 		// @loc tui.hydro:274
-		if r_s5 == 4 then
-			addr @t0, _hstr_1098
+		if r_s5 == 13 then
+			addr @t0, _hstr_1173
 			r0 := t0
 			goto .L25
 		end
 		// @loc tui.hydro:275
-		if r_s5 == 5 then
-			addr @t0, _hstr_1109
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:276
-		if r_s5 == 6 then
-			addr @t0, _hstr_1120
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:277
-		if r_s5 == 7 then
-			addr @t0, _hstr_1131
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:278
-		if r_s5 == 8 then
-			addr @t0, _hstr_1142
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:279
-		if r_s5 == 9 then
-			addr @t0, _hstr_1153
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:280
-		if r_s5 == 11 then
-			addr @t0, _hstr_1164
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:281
-		if r_s5 == 12 then
-			addr @t0, _hstr_1175
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:282
-		if r_s5 == 13 then
-			addr @t0, _hstr_1186
-			r0 := t0
-			goto .L25
-		end
-		// @loc tui.hydro:283
-		addr @t0, _hstr_1192
+		addr @t0, _hstr_1179
 		r0 := t0
 		.L25:
 		ret
 	end
 
-// @hydro-local _basename path const*u8 tui.hydro 286 2 0 0 8 7
-// @hydro-local _basename last u64 tui.hydro 288 2 2 0 8 6
-// @hydro-local _basename i u64 tui.hydro 289 2 3 0 8 6
-// @loc tui.hydro:286
+// @hydro-local _basename path const*u8 tui.hydro 278 2 0 0 8 7
+// @hydro-local _basename last u64 tui.hydro 280 2 2 0 8 6
+// @hydro-local _basename i u64 tui.hydro 281 2 3 0 8 6
+// @loc tui.hydro:278
 align 4
 _basename:
 	do
@@ -1805,24 +1787,24 @@ _basename:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0, r_s7 @ abi.arg2, r_s8 @ abi.arg3
-		// @loc tui.hydro:287
+		// @loc tui.hydro:279
 		t0 := r_s5
 		if t0 == 0 then
-			addr @t0, _hstr_1210
+			addr @t0, _hstr_1197
 			r0 := t0
 			goto .L26
 		end
-		// @loc tui.hydro:288
+		// @loc tui.hydro:280
 		r_s7 = 0
-		// @loc tui.hydro:289
+		// @loc tui.hydro:281
 		r_s8 = 0
-		// @loc tui.hydro:290
+		// @loc tui.hydro:282
 		.L27:
 		t0 = mem8[r_s5 + r_s8]
 		if t0 == 0 then
 			goto .L28
 		end
-		// @loc tui.hydro:291
+		// @loc tui.hydro:283
 		t0 = mem8[r_s5 + r_s8]
 		if t0 == 47 then
 			goto .L30
@@ -1832,18 +1814,18 @@ _basename:
 			goto .L29
 		end
 		.L30:
-		// @loc tui.hydro:292
+		// @loc tui.hydro:284
 		t0 := r_s8
 		t0 += 1
 		r_s7 := t0
 		.L29:
-		// @loc tui.hydro:294
+		// @loc tui.hydro:286
 		t0 := r_s8
 		t0 += 1
 		r_s8 := t0
 		goto .L27
 		.L28:
-		// @loc tui.hydro:296
+		// @loc tui.hydro:288
 		t0 := r_s7
 		t1 := r_s5
 		t0 += t1
@@ -1852,13 +1834,13 @@ _basename:
 		ret
 	end
 
-// @hydro-local _func_name_into img const*ldr.BinaryImage tui.hydro 299 1 2 0 8 7
-// @hydro-local _func_name_into f const*anal.FuncRec tui.hydro 299 1 1 0 8 7
-// @hydro-local _func_name_into out *wb.DynBuf tui.hydro 299 1 0 0 8 7
-// @hydro-local _func_name_into ann const*u8 tui.hydro 301 1 3 0 8 6
-// @hydro-local _func_name_into sym *ldr.ImgSymbol tui.hydro 307 1 3 0 8 6
-// @hydro-local _func_name_into nm const*u8 tui.hydro 308 1 2 0 8 6
-// @loc tui.hydro:299
+// @hydro-local _func_name_into img const*ldr.BinaryImage tui.hydro 291 1 2 0 8 7
+// @hydro-local _func_name_into f const*anal.FuncRec tui.hydro 291 1 1 0 8 7
+// @hydro-local _func_name_into out *wb.DynBuf tui.hydro 291 1 0 0 8 7
+// @hydro-local _func_name_into ann const*u8 tui.hydro 293 1 3 0 8 6
+// @hydro-local _func_name_into sym *ldr.ImgSymbol tui.hydro 299 1 3 0 8 6
+// @hydro-local _func_name_into nm const*u8 tui.hydro 300 1 2 0 8 6
+// @loc tui.hydro:291
 align 4
 _func_name_into:
 	do
@@ -1870,10 +1852,10 @@ _func_name_into:
 			r_s2 := a0
 			r_s1 := a1
 			r_s0 := a2
-			// @loc tui.hydro:300
+			// @loc tui.hydro:292
 			a0 := r_s0
 			invoke wb.db_reset
-			// @loc tui.hydro:301
+			// @loc tui.hydro:293
 			a0 := r_s2
 			a1 = 1
 			t0 = mem64[r_s1]
@@ -1881,7 +1863,7 @@ _func_name_into:
 			invoke ldr.img_annot_text
 			t0 := r0
 			r_s3 := t0
-			// @loc tui.hydro:302
+			// @loc tui.hydro:294
 			t0 := r_s3
 			if t0 == 0 then
 				goto .L32
@@ -1890,50 +1872,50 @@ _func_name_into:
 			if t0 == 0 then
 				goto .L32
 			end
-			// @loc tui.hydro:303
+			// @loc tui.hydro:295
 			a0 := r_s0
 			a1 := r_s3
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:304
+			// @loc tui.hydro:296
 			goto .L31
 			.L32:
-			// @loc tui.hydro:306
+			// @loc tui.hydro:298
 			t0 = smem32[r_s1 + 24]
 			if t0 >=s 0 then
-				// @loc tui.hydro:307
+				// @loc tui.hydro:299
 				a0 := r_s2
 				t0 = smem32[r_s1 + 24]
 				a1 := t0
 				invoke ldr.img_sym_at
 				t0 := r0
 				r_s3 := t0
-				// @loc tui.hydro:308
+				// @loc tui.hydro:300
 				a0 := r_s2
 				t0 = mem32[r_s3 + 16]
 				a1 := t0
 				invoke ldr.img_pool_cstr
 				t0 := r0
 				r_s2 := t0
-				// @loc tui.hydro:309
+				// @loc tui.hydro:301
 				t0 = mem8[r_s2]
 				if t0 ~= 0 then
-					// @loc tui.hydro:310
+					// @loc tui.hydro:302
 					a0 := r_s0
 					a1 := r_s2
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:311
+					// @loc tui.hydro:303
 					goto .L31
 				end
 			end
-			// @loc tui.hydro:314
+			// @loc tui.hydro:306
 			a0 := r_s0
-			addr @t0, _hstr_1351
+			addr @t0, _hstr_1338
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:315
+			// @loc tui.hydro:307
 			a0 := r_s0
 			t0 = mem64[r_s1]
 			a1 := t0
@@ -1945,19 +1927,19 @@ _func_name_into:
 		ret
 	end
 
-// @hydro-local _va_sym_into img const*ldr.BinaryImage tui.hydro 318 1 0 0 8 7
-// @hydro-local _va_sym_into a const*anal.AnalysisCtx tui.hydro 318 1 4 0 8 7
-// @hydro-local _va_sym_into va u64 tui.hydro 318 1 1 0 8 7
-// @hydro-local _va_sym_into out *wb.DynBuf tui.hydro 318 1 2 0 8 7
-// @hydro-local _va_sym_into ann const*u8 tui.hydro 320 1 3 0 8 6
-// @hydro-local _va_sym_into fok bool tui.hydro 325 1 3 0 1 6
-// @hydro-local _va_sym_into fidx u64 tui.hydro 325 0 0 0 8 2
-// @hydro-local _va_sym_into f *anal.FuncRec tui.hydro 327 1 3 0 8 6
-// @hydro-local _va_sym_into sok bool tui.hydro 333 1 3 0 1 6
-// @hydro-local _va_sym_into sidx u64 tui.hydro 333 1 4 0 8 6
-// @hydro-local _va_sym_into sym *ldr.ImgSymbol tui.hydro 335 1 3 0 8 6
-// @hydro-local _va_sym_into nm const*u8 tui.hydro 337 1 0 0 8 6
-// @loc tui.hydro:318
+// @hydro-local _va_sym_into img const*ldr.BinaryImage tui.hydro 310 1 0 0 8 7
+// @hydro-local _va_sym_into a const*anal.AnalysisCtx tui.hydro 310 1 4 0 8 7
+// @hydro-local _va_sym_into va u64 tui.hydro 310 1 1 0 8 7
+// @hydro-local _va_sym_into out *wb.DynBuf tui.hydro 310 1 2 0 8 7
+// @hydro-local _va_sym_into ann const*u8 tui.hydro 312 1 3 0 8 6
+// @hydro-local _va_sym_into fok bool tui.hydro 317 1 3 0 1 6
+// @hydro-local _va_sym_into fidx u64 tui.hydro 317 0 0 0 8 2
+// @hydro-local _va_sym_into f *anal.FuncRec tui.hydro 319 1 3 0 8 6
+// @hydro-local _va_sym_into sok bool tui.hydro 325 1 3 0 1 6
+// @hydro-local _va_sym_into sidx u64 tui.hydro 325 1 4 0 8 6
+// @hydro-local _va_sym_into sym *ldr.ImgSymbol tui.hydro 327 1 3 0 8 6
+// @hydro-local _va_sym_into nm const*u8 tui.hydro 329 1 0 0 8 6
+// @loc tui.hydro:310
 align 4
 _va_sym_into:
 	do
@@ -1970,17 +1952,17 @@ _va_sym_into:
 			r_s4 := a1
 			r_s1 := a2
 			r_s2 := a3
-			// @loc tui.hydro:319
+			// @loc tui.hydro:311
 			a0 := r_s2
 			invoke wb.db_reset
-			// @loc tui.hydro:320
+			// @loc tui.hydro:312
 			a0 := r_s0
 			a1 = 1
 			a2 := r_s1
 			invoke ldr.img_annot_text
 			t0 := r0
 			r_s3 := t0
-			// @loc tui.hydro:321
+			// @loc tui.hydro:313
 			t0 := r_s3
 			if t0 == 0 then
 				goto .L34
@@ -1989,27 +1971,55 @@ _va_sym_into:
 			if t0 == 0 then
 				goto .L34
 			end
-			// @loc tui.hydro:322
+			// @loc tui.hydro:314
 			a0 := r_s2
 			a1 := r_s3
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:323
+			// @loc tui.hydro:315
 			r0 = 1
 			goto .L33
 			.L34:
-			// @loc tui.hydro:325
+			// @loc tui.hydro:317
 			a0 := r_s4
 			a1 := r_s1
 			invoke anal.anal_find_func_va
 			r_s3 := r0
 			mem64[stack + frame.l6] = r1
-			// @loc tui.hydro:326
+			// @loc tui.hydro:318
 			if r_s3 ~= 0 then
-				// @loc tui.hydro:327
+				// @loc tui.hydro:319
 				a0 := r_s4
 				a1 = mem64[stack + frame.l6]
 				invoke anal.anal_func_at
+				t0 := r0
+				r_s3 := t0
+				// @loc tui.hydro:320
+				t0 = mem64[r_s3]
+				if t0 == r_s1 then
+					// @loc tui.hydro:321
+					a0 := r_s0
+					t0 := r_s3
+					a1 := t0
+					a2 := r_s2
+					invoke _func_name_into
+					// @loc tui.hydro:322
+					r0 = 1
+					goto .L33
+				end
+			end
+			// @loc tui.hydro:325
+			a0 := r_s0
+			a1 := r_s1
+			invoke ldr.img_find_sym_at_va
+			r_s3 := r0
+			r_s4 := r1
+			// @loc tui.hydro:326
+			if r_s3 ~= 0 then
+				// @loc tui.hydro:327
+				a0 := r_s0
+				a1 := r_s4
+				invoke ldr.img_sym_at
 				t0 := r0
 				r_s3 := t0
 				// @loc tui.hydro:328
@@ -2017,65 +2027,37 @@ _va_sym_into:
 				if t0 == r_s1 then
 					// @loc tui.hydro:329
 					a0 := r_s0
-					t0 := r_s3
-					a1 := t0
-					a2 := r_s2
-					invoke _func_name_into
-					// @loc tui.hydro:330
-					r0 = 1
-					goto .L33
-				end
-			end
-			// @loc tui.hydro:333
-			a0 := r_s0
-			a1 := r_s1
-			invoke ldr.img_find_sym_at_va
-			r_s3 := r0
-			r_s4 := r1
-			// @loc tui.hydro:334
-			if r_s3 ~= 0 then
-				// @loc tui.hydro:335
-				a0 := r_s0
-				a1 := r_s4
-				invoke ldr.img_sym_at
-				t0 := r0
-				r_s3 := t0
-				// @loc tui.hydro:336
-				t0 = mem64[r_s3]
-				if t0 == r_s1 then
-					// @loc tui.hydro:337
-					a0 := r_s0
 					t0 = mem32[r_s3 + 16]
 					a1 := t0
 					invoke ldr.img_pool_cstr
 					t0 := r0
 					r_s0 := t0
-					// @loc tui.hydro:338
+					// @loc tui.hydro:330
 					t0 = mem8[r_s0]
 					if t0 ~= 0 then
-						// @loc tui.hydro:339
+						// @loc tui.hydro:331
 						a0 := r_s2
 						a1 := r_s0
 						invoke wb.db_push_cstr
 						t0 := r0
-						// @loc tui.hydro:340
+						// @loc tui.hydro:332
 						r0 = 1
 						goto .L33
 					end
 				end
 			end
-			// @loc tui.hydro:344
+			// @loc tui.hydro:336
 			r0 = 0
 			.L33:
 		end
 		ret
 	end
 
-// @hydro-local _find_string_at_va img const*ldr.BinaryImage tui.hydro 347 1 1 0 8 7
-// @hydro-local _find_string_at_va va u64 tui.hydro 347 1 3 0 8 7
-// @hydro-local _find_string_at_va i u64 tui.hydro 348 1 0 0 8 6
-// @hydro-local _find_string_at_va st *ldr.ImgString tui.hydro 350 1 2 0 8 6
-// @loc tui.hydro:347
+// @hydro-local _find_string_at_va img const*ldr.BinaryImage tui.hydro 339 1 1 0 8 7
+// @hydro-local _find_string_at_va va u64 tui.hydro 339 1 3 0 8 7
+// @hydro-local _find_string_at_va i u64 tui.hydro 340 1 0 0 8 6
+// @hydro-local _find_string_at_va st *ldr.ImgString tui.hydro 342 1 2 0 8 6
+// @loc tui.hydro:339
 align 4
 _find_string_at_va:
 	do
@@ -2086,24 +2068,24 @@ _find_string_at_va:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s1 := a0
 			r_s3 := a1
-			// @loc tui.hydro:348
+			// @loc tui.hydro:340
 			r_s0 = 0
-			// @loc tui.hydro:349
+			// @loc tui.hydro:341
 			.L36:
 			t0 = mem64[r_s1 + 144]
 			if r_s0 >=u t0 then
 				goto .L37
 			end
-			// @loc tui.hydro:350
+			// @loc tui.hydro:342
 			a0 := r_s1
 			a1 := r_s0
 			invoke ldr.img_str_at
 			t0 := r0
 			r_s2 := t0
-			// @loc tui.hydro:351
+			// @loc tui.hydro:343
 			t0 = mem64[r_s2]
 			if t0 == r_s3 then
-				// @loc tui.hydro:352
+				// @loc tui.hydro:344
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -2111,13 +2093,13 @@ _find_string_at_va:
 				r0 = mem64[stack + frame.e0]
 				goto .L35
 			end
-			// @loc tui.hydro:354
+			// @loc tui.hydro:346
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L36
 			.L37:
-			// @loc tui.hydro:356
+			// @loc tui.hydro:348
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -2128,9 +2110,9 @@ _find_string_at_va:
 		ret
 	end
 
-// @hydro-local _set_status st *TuiState tui.hydro 359 1 0 0 8 7
-// @hydro-local _set_status msg const*u8 tui.hydro 359 1 1 0 8 7
-// @loc tui.hydro:359
+// @hydro-local _set_status st *TuiState tui.hydro 351 1 0 0 8 7
+// @hydro-local _set_status msg const*u8 tui.hydro 351 1 1 0 8 7
+// @loc tui.hydro:351
 align 4
 _set_status:
 	do
@@ -2141,12 +2123,12 @@ _set_status:
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc tui.hydro:360
+			// @loc tui.hydro:352
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:361
+			// @loc tui.hydro:353
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
@@ -2158,60 +2140,58 @@ _set_status:
 		ret
 	end
 
-// @hydro-local _write_fd_all fd i64 tui.hydro 364 0 0 0 8 3
-// @hydro-local _write_fd_all ptr const*u8 tui.hydro 364 1 2 0 8 7
-// @hydro-local _write_fd_all len u64 tui.hydro 364 1 1 0 8 7
-// @hydro-local _write_fd_all off u64 tui.hydro 365 1 0 0 8 6
-// @hydro-local _write_fd_all n isize tui.hydro 367 0 0 8 8 2
-// @loc tui.hydro:364
+// @hydro-local _write_fd_all fd i64 tui.hydro 356 1 3 0 8 7
+// @hydro-local _write_fd_all ptr const*u8 tui.hydro 356 1 4 0 8 7
+// @hydro-local _write_fd_all len u64 tui.hydro 356 1 2 0 8 7
+// @hydro-local _write_fd_all off u64 tui.hydro 357 1 0 0 8 6
+// @hydro-local _write_fd_all n isize tui.hydro 359 1 1 0 8 6
+// @loc tui.hydro:356
 align 4
 _write_fd_all:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(l0: u64, l4: u64), align 16
-			mem64[stack + frame.l0] = a0
-			r_s2 := a1
-			r_s1 := a2
-			// @loc tui.hydro:365
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			r_s3 := a0
+			r_s4 := a1
+			r_s2 := a2
+			// @loc tui.hydro:357
 			r_s0 = 0
-			// @loc tui.hydro:366
+			// @loc tui.hydro:358
 			.L40:
-			if r_s0 >=u r_s1 then
+			if r_s0 >=u r_s2 then
 				goto .L41
 			end
-			// @loc tui.hydro:367
-			a0 = mem64[stack + frame.l0]
+			// @loc tui.hydro:359
+			a0 := r_s3
 			t0 := r_s0
-			t1 := r_s2
+			t1 := r_s4
 			t0 += t1
 			a1 := t0
-			t0 := r_s1
+			t0 := r_s2
 			t0 -= r_s0
 			a2 := t0
 			invoke osfs.write
 			t0 := r0
-			mem64[stack + frame.l4] = t0
-			// @loc tui.hydro:368
-			if t0 <s 0 then
-				// @loc tui.hydro:369
-				t0 = mem64[stack + frame.l4]
-				movi @t1, 18446744073709551612
-				if t0 == t1 then
+			r_s1 := t0
+			// @loc tui.hydro:360
+			if r_s1 <s 0 then
+				// @loc tui.hydro:361
+				movi @t0, 18446744073709551612
+				if r_s1 == t0 then
 					goto .L40
 				end
-				// @loc tui.hydro:370
+				// @loc tui.hydro:362
 				goto .L39
 			end
-			// @loc tui.hydro:372
-			t0 = mem64[stack + frame.l4]
-			if t0 == 0 then
+			// @loc tui.hydro:364
+			if r_s1 == 0 then
 				goto .L39
 			end
-			// @loc tui.hydro:373
-			t0 = mem64[stack + frame.l4]
+			// @loc tui.hydro:365
+			t0 := r_s1
 			t1 := t0
 			t0 := r_s0
 			t0 += t1
@@ -2223,8 +2203,8 @@ _write_fd_all:
 		ret
 	end
 
-// @hydro-local _zero_db db *wb.DynBuf tui.hydro 381 2 0 0 8 7
-// @loc tui.hydro:381
+// @hydro-local _zero_db db *wb.DynBuf tui.hydro 373 2 0 0 8 7
+// @loc tui.hydro:373
 align 4
 _zero_db:
 	do
@@ -2232,21 +2212,21 @@ _zero_db:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
-		// @loc tui.hydro:382
+		// @loc tui.hydro:374
 		t0 = 0
 		mem64[r_s5] = t0
-		// @loc tui.hydro:383
+		// @loc tui.hydro:375
 		t0 = 0
 		mem64[r_s5 + 8] = t0
-		// @loc tui.hydro:384
+		// @loc tui.hydro:376
 		t0 = 0
 		mem64[r_s5 + 16] = t0
 		.L42:
 		ret
 	end
 
-// @hydro-local _tui_free st *TuiState tui.hydro 387 1 0 0 8 7
-// @loc tui.hydro:387
+// @hydro-local _tui_free st *TuiState tui.hydro 379 1 0 0 8 7
+// @loc tui.hydro:379
 align 4
 _tui_free:
 	do
@@ -2256,77 +2236,77 @@ _tui_free:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc tui.hydro:388
+			// @loc tui.hydro:380
 			t0 := r_s0
 			t0 += 144
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:389
+			// @loc tui.hydro:381
 			t0 := r_s0
 			t0 += 168
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:390
+			// @loc tui.hydro:382
 			t0 := r_s0
 			t0 += 192
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:391
+			// @loc tui.hydro:383
 			t0 := r_s0
 			t0 += 216
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:392
+			// @loc tui.hydro:384
 			t0 := r_s0
 			t0 += 240
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:393
+			// @loc tui.hydro:385
 			t0 := r_s0
 			t0 += 264
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:394
+			// @loc tui.hydro:386
 			t0 := r_s0
 			t0 += 288
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:395
+			// @loc tui.hydro:387
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:396
+			// @loc tui.hydro:388
 			t0 := r_s0
 			t0 += 336
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:397
+			// @loc tui.hydro:389
 			t0 := r_s0
 			t0 += 360
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:398
+			// @loc tui.hydro:390
 			t0 := r_s0
 			t0 += 384
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:399
+			// @loc tui.hydro:391
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:400
+			// @loc tui.hydro:392
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:401
+			// @loc tui.hydro:393
 			t0 := r_s0
 			t0 += 456
 			a0 := t0
 			invoke wb.db_free
-			// @loc tui.hydro:402
+			// @loc tui.hydro:394
 			t0 := r_s0
 			t0 += 480
 			a0 := t0
@@ -2336,12 +2316,12 @@ _tui_free:
 		ret
 	end
 
-// @hydro-local _tui_init st *TuiState tui.hydro 405 1 0 0 8 7
-// @hydro-local _tui_init img *ldr.BinaryImage tui.hydro 405 1 2 0 8 7
-// @hydro-local _tui_init a *anal.AnalysisCtx tui.hydro 405 1 3 0 8 7
-// @hydro-local _tui_init rep *doc.DoctorReport tui.hydro 405 1 4 0 8 7
-// @hydro-local _tui_init opts const*TuiOpts tui.hydro 405 1 1 0 8 7
-// @loc tui.hydro:405
+// @hydro-local _tui_init st *TuiState tui.hydro 397 1 0 0 8 7
+// @hydro-local _tui_init img *ldr.BinaryImage tui.hydro 397 1 2 0 8 7
+// @hydro-local _tui_init a *anal.AnalysisCtx tui.hydro 397 1 3 0 8 7
+// @hydro-local _tui_init rep *doc.DoctorReport tui.hydro 397 1 4 0 8 7
+// @hydro-local _tui_init opts const*view.TuiOpts tui.hydro 397 1 1 0 8 7
+// @loc tui.hydro:397
 align 4
 _tui_init:
 	do
@@ -2362,124 +2342,124 @@ _tui_init:
 			r_s2 := a1
 			r_s3 := a2
 			r_s4 := a3
-			// @loc tui.hydro:406
+			// @loc tui.hydro:398
 			t0 := r_s2
 			mem64[r_s0] = t0
-			// @loc tui.hydro:407
+			// @loc tui.hydro:399
 			t0 := r_s3
 			mem64[r_s0 + 8] = t0
-			// @loc tui.hydro:408
+			// @loc tui.hydro:400
 			t0 := r_s4
 			mem64[r_s0 + 16] = t0
-			// @loc tui.hydro:409
+			// @loc tui.hydro:401
 			t0 = mem64[r_s1]
 			mem64[r_s0 + 24] = t0
-			// @loc tui.hydro:410
+			// @loc tui.hydro:402
 			t0 = 0
 			mem64[r_s0 + 504] = t0
-			// @loc tui.hydro:411
+			// @loc tui.hydro:403
 			t0 = 0
 			mem64[r_s0 + 512] = t0
-			// @loc tui.hydro:412
+			// @loc tui.hydro:404
 			t0 = 0
 			mem64[r_s0 + 520] = t0
-			// @loc tui.hydro:413
+			// @loc tui.hydro:405
 			t0 = 0
 			mem64[r_s0 + 528] = t0
-			// @loc tui.hydro:414
+			// @loc tui.hydro:406
 			t0 = 0
 			mem64[r_s0 + 536] = t0
-			// @loc tui.hydro:415
+			// @loc tui.hydro:407
 			t0 = 0
 			mem64[r_s0 + 544] = t0
-			// @loc tui.hydro:416
+			// @loc tui.hydro:408
 			t0 = 0
 			mem64[r_s0 + 552] = t0
-			// @loc tui.hydro:417
+			// @loc tui.hydro:409
 			movi @t0, 18446744073709551615
 			mem64[r_s0 + 560] = t0
-			// @loc tui.hydro:418
+			// @loc tui.hydro:410
 			t0 = 0
 			mem64[r_s0 + 568] = t0
-			// @loc tui.hydro:419
+			// @loc tui.hydro:411
 			t0 = 0
 			mem64[r_s0 + 576] = t0
-			// @loc tui.hydro:420
+			// @loc tui.hydro:412
 			t0 = 0
 			mem64[r_s0 + 584] = t0
-			// @loc tui.hydro:421
+			// @loc tui.hydro:413
 			movi @t0, 18446744073709551615
 			mem64[r_s0 + 592] = t0
-			// @loc tui.hydro:422
+			// @loc tui.hydro:414
 			t0 = 0
 			mem64[r_s0 + 600] = t0
-			// @loc tui.hydro:423
+			// @loc tui.hydro:415
 			t0 = 0
 			mem64[r_s0 + 608] = t0
-			// @loc tui.hydro:424
+			// @loc tui.hydro:416
 			t0 = 0
 			mem64[r_s0 + 616] = t0
-			// @loc tui.hydro:425
+			// @loc tui.hydro:417
 			t0 = 0
 			mem64[r_s0 + 624] = t0
-			// @loc tui.hydro:426
+			// @loc tui.hydro:418
 			t0 = 0
 			mem64[r_s0 + 632] = t0
-			// @loc tui.hydro:427
+			// @loc tui.hydro:419
 			t0 = 0
 			mem64[r_s0 + 640] = t0
-			// @loc tui.hydro:428
+			// @loc tui.hydro:420
 			t0 = 0
 			mem64[r_s0 + 648] = t0
-			// @loc tui.hydro:429
+			// @loc tui.hydro:421
 			t0 = 0
 			mem64[r_s0 + 656] = t0
-			// @loc tui.hydro:430
+			// @loc tui.hydro:422
 			t0 = 80
 			mem32[r_s0 + 664] = t0
-			// @loc tui.hydro:431
+			// @loc tui.hydro:423
 			t0 = 24
 			mem32[r_s0 + 668] = t0
-			// @loc tui.hydro:432
+			// @loc tui.hydro:424
 			t0 = 1
 			mem32[r_s0 + 672] = t0
-			// @loc tui.hydro:433
+			// @loc tui.hydro:425
 			t0 = 0
 			mem32[r_s0 + 676] = t0
-			// @loc tui.hydro:434
+			// @loc tui.hydro:426
 			t0 = 1
 			mem32[r_s0 + 680] = t0
-			// @loc tui.hydro:435
+			// @loc tui.hydro:427
 			t0 = 0
 			mem32[r_s0 + 684] = t0
-			// @loc tui.hydro:436
+			// @loc tui.hydro:428
 			t0 = 99
 			mem32[r_s0 + 688] = t0
-			// @loc tui.hydro:437
+			// @loc tui.hydro:429
 			t0 = 1
 			mem32[r_s0 + 692] = t0
-			// @loc tui.hydro:438
+			// @loc tui.hydro:430
 			t0 = 1
 			mem32[r_s0 + 696] = t0
-			// @loc tui.hydro:439
+			// @loc tui.hydro:431
 			t0 = 0
 			mem32[r_s0 + 700] = t0
-			// @loc tui.hydro:440
+			// @loc tui.hydro:432
 			t0 = 0
 			mem32[r_s0 + 704] = t0
-			// @loc tui.hydro:441
+			// @loc tui.hydro:433
 			t0 = 0
 			mem32[r_s0 + 708] = t0
-			// @loc tui.hydro:442
+			// @loc tui.hydro:434
 			t0 = 1
 			mem32[r_s0 + 712] = t0
-			// @loc tui.hydro:443
+			// @loc tui.hydro:435
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s0 + 716] = t0
-			// @loc tui.hydro:444
+			// @loc tui.hydro:436
 			t0 = 0
 			mem32[r_s0 + 752] = t0
-			// @loc tui.hydro:446
+			// @loc tui.hydro:438
 			t0 := r_s0
 			t0 += 144
 			mem64[stack + frame.e0] = t0
@@ -2498,7 +2478,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L45:
-			// @loc tui.hydro:447
+			// @loc tui.hydro:439
 			t0 := r_s0
 			t0 += 168
 			mem64[stack + frame.e0] = t0
@@ -2517,7 +2497,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L46:
-			// @loc tui.hydro:448
+			// @loc tui.hydro:440
 			t0 := r_s0
 			t0 += 192
 			mem64[stack + frame.e0] = t0
@@ -2536,7 +2516,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L47:
-			// @loc tui.hydro:449
+			// @loc tui.hydro:441
 			t0 := r_s0
 			t0 += 216
 			mem64[stack + frame.e0] = t0
@@ -2555,7 +2535,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L48:
-			// @loc tui.hydro:450
+			// @loc tui.hydro:442
 			t0 := r_s0
 			t0 += 240
 			mem64[stack + frame.e0] = t0
@@ -2574,7 +2554,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L49:
-			// @loc tui.hydro:451
+			// @loc tui.hydro:443
 			t0 := r_s0
 			t0 += 264
 			mem64[stack + frame.e0] = t0
@@ -2593,7 +2573,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L50:
-			// @loc tui.hydro:452
+			// @loc tui.hydro:444
 			t0 := r_s0
 			t0 += 288
 			mem64[stack + frame.e0] = t0
@@ -2612,7 +2592,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L51:
-			// @loc tui.hydro:453
+			// @loc tui.hydro:445
 			t0 := r_s0
 			t0 += 312
 			mem64[stack + frame.e0] = t0
@@ -2631,7 +2611,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L52:
-			// @loc tui.hydro:454
+			// @loc tui.hydro:446
 			t0 := r_s0
 			t0 += 336
 			mem64[stack + frame.e0] = t0
@@ -2650,7 +2630,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L53:
-			// @loc tui.hydro:455
+			// @loc tui.hydro:447
 			t0 := r_s0
 			t0 += 360
 			mem64[stack + frame.e0] = t0
@@ -2669,7 +2649,7 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L54:
-			// @loc tui.hydro:456
+			// @loc tui.hydro:448
 			t0 := r_s0
 			t0 += 384
 			mem64[stack + frame.e0] = t0
@@ -2688,27 +2668,27 @@ _tui_init:
 			t0 = 0
 			mem64[t1] = t0
 			.L55:
-			// @loc tui.hydro:457
+			// @loc tui.hydro:449
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
 			invoke _zero_db
-			// @loc tui.hydro:458
+			// @loc tui.hydro:450
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke _zero_db
-			// @loc tui.hydro:459
+			// @loc tui.hydro:451
 			t0 := r_s0
 			t0 += 456
 			a0 := t0
 			invoke _zero_db
-			// @loc tui.hydro:460
+			// @loc tui.hydro:452
 			t0 := r_s0
 			t0 += 480
 			a0 := t0
 			invoke _zero_db
-			// @loc tui.hydro:462
+			// @loc tui.hydro:454
 			t0 := r_s0
 			t0 += 144
 			a0 := t0
@@ -2722,7 +2702,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L56:
-			// @loc tui.hydro:463
+			// @loc tui.hydro:455
 			t0 := r_s0
 			t0 += 168
 			a0 := t0
@@ -2736,7 +2716,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L57:
-			// @loc tui.hydro:464
+			// @loc tui.hydro:456
 			t0 := r_s0
 			t0 += 192
 			a0 := t0
@@ -2750,7 +2730,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L58:
-			// @loc tui.hydro:465
+			// @loc tui.hydro:457
 			t0 := r_s0
 			t0 += 216
 			a0 := t0
@@ -2764,7 +2744,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L59:
-			// @loc tui.hydro:466
+			// @loc tui.hydro:458
 			t0 := r_s0
 			t0 += 240
 			a0 := t0
@@ -2778,7 +2758,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L60:
-			// @loc tui.hydro:467
+			// @loc tui.hydro:459
 			t0 := r_s0
 			t0 += 264
 			a0 := t0
@@ -2792,7 +2772,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L61:
-			// @loc tui.hydro:468
+			// @loc tui.hydro:460
 			t0 := r_s0
 			t0 += 288
 			a0 := t0
@@ -2806,7 +2786,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L62:
-			// @loc tui.hydro:469
+			// @loc tui.hydro:461
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -2820,7 +2800,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L63:
-			// @loc tui.hydro:470
+			// @loc tui.hydro:462
 			t0 := r_s0
 			t0 += 336
 			a0 := t0
@@ -2834,7 +2814,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L64:
-			// @loc tui.hydro:471
+			// @loc tui.hydro:463
 			t0 := r_s0
 			t0 += 360
 			a0 := t0
@@ -2848,7 +2828,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L65:
-			// @loc tui.hydro:472
+			// @loc tui.hydro:464
 			t0 := r_s0
 			t0 += 384
 			a0 := t0
@@ -2862,7 +2842,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L66:
-			// @loc tui.hydro:473
+			// @loc tui.hydro:465
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
@@ -2876,7 +2856,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L67:
-			// @loc tui.hydro:474
+			// @loc tui.hydro:466
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -2890,7 +2870,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L68:
-			// @loc tui.hydro:475
+			// @loc tui.hydro:467
 			t0 := r_s0
 			t0 += 456
 			a0 := t0
@@ -2904,7 +2884,7 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L69:
-			// @loc tui.hydro:476
+			// @loc tui.hydro:468
 			t0 := r_s0
 			t0 += 480
 			a0 := t0
@@ -2918,21 +2898,21 @@ _tui_init:
 			r0 = 0
 			goto .L44
 			.L70:
-			// @loc tui.hydro:477
+			// @loc tui.hydro:469
 			r0 = 1
 			.L44:
 		end
 		ret
 	end
 
-// @hydro-local _tui_resize st *TuiState tui.hydro 480 1 0 0 8 7
-// @hydro-local _tui_resize w u32 tui.hydro 480 1 1 0 4 7
-// @hydro-local _tui_resize h u32 tui.hydro 480 1 2 0 4 7
-// @hydro-local _tui_resize nw u32 tui.hydro 481 1 1 0 4 6
-// @hydro-local _tui_resize nh u32 tui.hydro 482 1 2 0 4 6
-// @hydro-local _tui_resize cells_bytes u64 tui.hydro 487 1 3 0 8 6
-// @hydro-local _tui_resize rneed u64 tui.hydro 504 1 3 0 8 6
-// @loc tui.hydro:480
+// @hydro-local _tui_resize st *TuiState tui.hydro 472 1 0 0 8 7
+// @hydro-local _tui_resize w u32 tui.hydro 472 1 1 0 4 7
+// @hydro-local _tui_resize h u32 tui.hydro 472 1 2 0 4 7
+// @hydro-local _tui_resize nw u32 tui.hydro 473 1 1 0 4 6
+// @hydro-local _tui_resize nh u32 tui.hydro 474 1 2 0 4 6
+// @hydro-local _tui_resize cells_bytes u64 tui.hydro 479 1 3 0 8 6
+// @hydro-local _tui_resize rneed u64 tui.hydro 496 1 3 0 8 6
+// @loc tui.hydro:472
 align 4
 _tui_resize:
 	do
@@ -2944,27 +2924,27 @@ _tui_resize:
 			r_s0 := a0
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
-			// @loc tui.hydro:481
-			// @loc tui.hydro:482
-			// @loc tui.hydro:483
+			// @loc tui.hydro:473
+			// @loc tui.hydro:474
+			// @loc tui.hydro:475
 			if r_s1 <u 20 then
 				r_s1 = 20
 			end
-			// @loc tui.hydro:484
+			// @loc tui.hydro:476
 			if r_s2 <u 8 then
 				r_s2 = 8
 			end
-			// @loc tui.hydro:485
+			// @loc tui.hydro:477
 			t0 = 9999
 			if r_s1 >u t0 then
 				r_s1 = 9999
 			end
-			// @loc tui.hydro:486
+			// @loc tui.hydro:478
 			t0 = 9999
 			if r_s2 >u t0 then
 				r_s2 = 9999
 			end
-			// @loc tui.hydro:487
+			// @loc tui.hydro:479
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -2973,17 +2953,17 @@ _tui_resize:
 			t0 *= t1
 			t0 <<= 4
 			r_s3 := t0
-			// @loc tui.hydro:488
+			// @loc tui.hydro:480
 			t0 := r_s0
 			t0 += 144
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:489
+			// @loc tui.hydro:481
 			t0 := r_s0
 			t0 += 168
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:490
+			// @loc tui.hydro:482
 			t0 := r_s0
 			t0 += 144
 			a0 := t0
@@ -2993,7 +2973,7 @@ _tui_resize:
 			if t0 ~= 0 then
 				goto .L72
 			end
-			// @loc tui.hydro:491
+			// @loc tui.hydro:483
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.e0] = t0
@@ -3002,7 +2982,7 @@ _tui_resize:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:492
+			// @loc tui.hydro:484
 			t0 := r_s0
 			t0 += 112
 			t0 += 8
@@ -3012,14 +2992,14 @@ _tui_resize:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:493
+			// @loc tui.hydro:485
 			t0 = 0
 			mem32[r_s0 + 712] = t0
-			// @loc tui.hydro:494
+			// @loc tui.hydro:486
 			r0 = 0
 			goto .L71
 			.L72:
-			// @loc tui.hydro:496
+			// @loc tui.hydro:488
 			t0 := r_s0
 			t0 += 168
 			a0 := t0
@@ -3029,7 +3009,7 @@ _tui_resize:
 			if t0 ~= 0 then
 				goto .L73
 			end
-			// @loc tui.hydro:497
+			// @loc tui.hydro:489
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.e0] = t0
@@ -3038,7 +3018,7 @@ _tui_resize:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:498
+			// @loc tui.hydro:490
 			t0 := r_s0
 			t0 += 112
 			t0 += 8
@@ -3048,28 +3028,28 @@ _tui_resize:
 			t0 = mem64[t0]
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:499
+			// @loc tui.hydro:491
 			t0 = 0
 			mem32[r_s0 + 712] = t0
-			// @loc tui.hydro:500
+			// @loc tui.hydro:492
 			r0 = 0
 			goto .L71
 			.L73:
-			// @loc tui.hydro:502
+			// @loc tui.hydro:494
 			t0 := r_s0
 			t0 += 144
 			t0 += 8
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc tui.hydro:503
+			// @loc tui.hydro:495
 			t0 := r_s0
 			t0 += 168
 			t0 += 8
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc tui.hydro:504
+			// @loc tui.hydro:496
 			t0 := r_s1
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3078,17 +3058,17 @@ _tui_resize:
 			t0 *= t1
 			t0 <<= 6
 			r_s3 := t0
-			// @loc tui.hydro:505
+			// @loc tui.hydro:497
 			movi @t0, 65536
 			if r_s3 <u t0 then
 				movi @r_s3, 65536
 			end
-			// @loc tui.hydro:506
+			// @loc tui.hydro:498
 			t0 := r_s0
 			t0 += 192
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:507
+			// @loc tui.hydro:499
 			t0 := r_s0
 			t0 += 192
 			a0 := t0
@@ -3097,6 +3077,64 @@ _tui_resize:
 			t0 := r0
 			if t0 ~= 0 then
 				goto .L74
+			end
+			// @loc tui.hydro:500
+			t0 := r_s0
+			t0 += 112
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 += 144
+			t0 = mem64[t0]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc tui.hydro:501
+			t0 := r_s0
+			t0 += 112
+			t0 += 8
+			mem64[stack + frame.e0] = t0
+			t0 := r_s0
+			t0 += 168
+			t0 = mem64[t0]
+			t1 = mem64[stack + frame.e0]
+			mem64[t1] = t0
+			// @loc tui.hydro:502
+			t0 = 0
+			mem32[r_s0 + 712] = t0
+			// @loc tui.hydro:503
+			r0 = 0
+			goto .L71
+			.L74:
+			// @loc tui.hydro:505
+			t0 := r_s1
+			mem32[r_s0 + 664] = t0
+			// @loc tui.hydro:506
+			t0 := r_s2
+			mem32[r_s0 + 668] = t0
+			// @loc tui.hydro:507
+			t0 := r_s0
+			t0 += 112
+			a0 := t0
+			t0 := r_s0
+			t0 += 144
+			t0 = mem64[t0]
+			a1 := t0
+			t0 := r_s0
+			t0 += 168
+			t0 = mem64[t0]
+			a2 := t0
+			a3 := r_s1
+			t0 := r_s2
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke term.init
+			t0 := r0
+			if t0 ~= 0 then
+				goto .L75
 			end
 			// @loc tui.hydro:508
 			t0 := r_s0
@@ -3123,82 +3161,24 @@ _tui_resize:
 			// @loc tui.hydro:511
 			r0 = 0
 			goto .L71
-			.L74:
-			// @loc tui.hydro:513
-			t0 := r_s1
-			mem32[r_s0 + 664] = t0
-			// @loc tui.hydro:514
-			t0 := r_s2
-			mem32[r_s0 + 668] = t0
-			// @loc tui.hydro:515
-			t0 := r_s0
-			t0 += 112
-			a0 := t0
-			t0 := r_s0
-			t0 += 144
-			t0 = mem64[t0]
-			a1 := t0
-			t0 := r_s0
-			t0 += 168
-			t0 = mem64[t0]
-			a2 := t0
-			a3 := r_s1
-			t0 := r_s2
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke term.init
-			t0 := r0
-			if t0 ~= 0 then
-				goto .L75
-			end
-			// @loc tui.hydro:516
-			t0 := r_s0
-			t0 += 112
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 += 144
-			t0 = mem64[t0]
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc tui.hydro:517
-			t0 := r_s0
-			t0 += 112
-			t0 += 8
-			mem64[stack + frame.e0] = t0
-			t0 := r_s0
-			t0 += 168
-			t0 = mem64[t0]
-			t1 = mem64[stack + frame.e0]
-			mem64[t1] = t0
-			// @loc tui.hydro:518
-			t0 = 0
-			mem32[r_s0 + 712] = t0
-			// @loc tui.hydro:519
-			r0 = 0
-			goto .L71
 			.L75:
-			// @loc tui.hydro:521
+			// @loc tui.hydro:513
 			r0 = 1
 			.L71:
 		end
 		ret
 	end
 
-// @hydro-local _rebuild_func_filter st *TuiState tui.hydro 524 1 0 0 8 7
-// @hydro-local _rebuild_func_filter nfuncs u64 tui.hydro 527 0 0 8 8 2
-// @hydro-local _rebuild_func_filter out_arr *u64 tui.hydro 534 0 0 16 8 2
-// @hydro-local _rebuild_func_filter flt_ptr const*u8 tui.hydro 535 0 0 24 8 2
-// @hydro-local _rebuild_func_filter flt_len u64 tui.hydro 536 1 4 0 8 6
-// @hydro-local _rebuild_func_filter cnt u64 tui.hydro 537 1 1 0 8 6
-// @hydro-local _rebuild_func_filter i u64 tui.hydro 538 1 2 0 8 6
-// @hydro-local _rebuild_func_filter f *anal.FuncRec tui.hydro 544 0 0 32 8 2
-// @hydro-local _rebuild_func_filter matched bool tui.hydro 546 1 3 0 1 6
-// @loc tui.hydro:524
+// @hydro-local _rebuild_func_filter st *TuiState tui.hydro 516 1 0 0 8 7
+// @hydro-local _rebuild_func_filter nfuncs u64 tui.hydro 519 0 0 8 8 2
+// @hydro-local _rebuild_func_filter out_arr *u64 tui.hydro 526 0 0 16 8 2
+// @hydro-local _rebuild_func_filter flt_ptr const*u8 tui.hydro 527 0 0 24 8 2
+// @hydro-local _rebuild_func_filter flt_len u64 tui.hydro 528 1 4 0 8 6
+// @hydro-local _rebuild_func_filter cnt u64 tui.hydro 529 1 1 0 8 6
+// @hydro-local _rebuild_func_filter i u64 tui.hydro 530 1 2 0 8 6
+// @hydro-local _rebuild_func_filter f *anal.FuncRec tui.hydro 536 0 0 32 8 2
+// @hydro-local _rebuild_func_filter matched bool tui.hydro 538 1 3 0 1 6
+// @loc tui.hydro:516
 align 4
 _rebuild_func_filter:
 	do
@@ -3208,30 +3188,30 @@ _rebuild_func_filter:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l2: u64, l3: u64, l7: u64), align 16
 			r_s0 := a0
-			// @loc tui.hydro:525
+			// @loc tui.hydro:517
 			t0 := r_s0
 			t0 += 216
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:526
+			// @loc tui.hydro:518
 			t0 = 0
 			mem64[r_s0 + 504] = t0
-			// @loc tui.hydro:527
+			// @loc tui.hydro:519
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			mem64[stack + frame.l1] = t0
-			// @loc tui.hydro:528
+			// @loc tui.hydro:520
 			if t0 == 0 then
-				// @loc tui.hydro:529
+				// @loc tui.hydro:521
 				t0 = 0
 				mem64[r_s0 + 520] = t0
-				// @loc tui.hydro:530
+				// @loc tui.hydro:522
 				t0 = 0
 				mem64[r_s0 + 528] = t0
-				// @loc tui.hydro:531
+				// @loc tui.hydro:523
 				goto .L76
 			end
-			// @loc tui.hydro:533
+			// @loc tui.hydro:525
 			t0 := r_s0
 			t0 += 216
 			a0 := t0
@@ -3245,50 +3225,50 @@ _rebuild_func_filter:
 			end
 			goto .L76
 			.L77:
-			// @loc tui.hydro:534
+			// @loc tui.hydro:526
 			t0 := r_s0
 			t0 += 216
 			t0 = mem64[t0]
 			mem64[stack + frame.l2] = t0
-			// @loc tui.hydro:535
+			// @loc tui.hydro:527
 			t0 := r_s0
 			t0 += 240
 			t0 = mem64[t0]
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:536
+			// @loc tui.hydro:528
 			t0 := r_s0
 			t0 += 240
 			t0 = mem64[t0 + 8]
 			r_s4 := t0
-			// @loc tui.hydro:537
+			// @loc tui.hydro:529
 			r_s1 = 0
-			// @loc tui.hydro:538
+			// @loc tui.hydro:530
 			r_s2 = 0
-			// @loc tui.hydro:539
+			// @loc tui.hydro:531
 			.L78:
 			t0 = mem64[stack + frame.l1]
 			if r_s2 >=u t0 then
 				goto .L79
 			end
-			// @loc tui.hydro:540
+			// @loc tui.hydro:532
 			if r_s4 == 0 then
-				// @loc tui.hydro:541
+				// @loc tui.hydro:533
 				t0 := r_s2
 				t1 = mem64[stack + frame.l2]
 				mem64[t1 + r_s1 * 8] = t0
-				// @loc tui.hydro:542
+				// @loc tui.hydro:534
 				t0 := r_s1
 				t0 += 1
 				r_s1 := t0
 			else
-				// @loc tui.hydro:544
+				// @loc tui.hydro:536
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				a1 := r_s2
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc tui.hydro:545
+				// @loc tui.hydro:537
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[stack + frame.l7]
@@ -3297,7 +3277,7 @@ _rebuild_func_filter:
 				t0 += 432
 				a2 := t0
 				invoke _func_name_into
-				// @loc tui.hydro:546
+				// @loc tui.hydro:538
 				t0 := r_s0
 				t0 += 432
 				t0 = mem64[t0]
@@ -3311,16 +3291,16 @@ _rebuild_func_filter:
 				invoke wb.span_has_substr_ci
 				t0 := r0
 				r_s3 := t0
-				// @loc tui.hydro:547
+				// @loc tui.hydro:539
 				if r_s3 ~= 0 then
 					goto .L80
 				end
-				// @loc tui.hydro:548
+				// @loc tui.hydro:540
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:549
+				// @loc tui.hydro:541
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -3329,7 +3309,7 @@ _rebuild_func_filter:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc tui.hydro:550
+				// @loc tui.hydro:542
 				t0 := r_s0
 				t0 += 432
 				t0 = mem64[t0]
@@ -3344,25 +3324,25 @@ _rebuild_func_filter:
 				t0 := r0
 				r_s3 := t0
 				.L80:
-				// @loc tui.hydro:552
+				// @loc tui.hydro:544
 				if r_s3 ~= 0 then
-					// @loc tui.hydro:553
+					// @loc tui.hydro:545
 					t0 := r_s2
 					t1 = mem64[stack + frame.l2]
 					mem64[t1 + r_s1 * 8] = t0
-					// @loc tui.hydro:554
+					// @loc tui.hydro:546
 					t0 := r_s1
 					t0 += 1
 					r_s1 := t0
 				end
 			end
-			// @loc tui.hydro:557
+			// @loc tui.hydro:549
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
 			goto .L78
 			.L79:
-			// @loc tui.hydro:559
+			// @loc tui.hydro:551
 			t0 := r_s0
 			t0 += 216
 			t0 += 8
@@ -3371,13 +3351,13 @@ _rebuild_func_filter:
 			t0 <<= 3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:560
+			// @loc tui.hydro:552
 			t0 := r_s1
 			mem64[r_s0 + 504] = t0
-			// @loc tui.hydro:561
+			// @loc tui.hydro:553
 			t0 = mem64[r_s0 + 520]
 			if t0 >=u r_s1 then
-				// @loc tui.hydro:562
+				// @loc tui.hydro:554
 				if r_s1 >u 0 then
 					t0 := r_s1
 					t0 -= 1
@@ -3387,10 +3367,10 @@ _rebuild_func_filter:
 					mem64[r_s0 + 520] = t0
 				end
 			end
-			// @loc tui.hydro:564
+			// @loc tui.hydro:556
 			t0 = mem64[r_s0 + 528]
 			if t0 >=u r_s1 then
-				// @loc tui.hydro:565
+				// @loc tui.hydro:557
 				t0 = 0
 				mem64[r_s0 + 528] = t0
 			end
@@ -3399,15 +3379,15 @@ _rebuild_func_filter:
 		ret
 	end
 
-// @hydro-local _index_lines txt const*wb.DynBuf tui.hydro 569 1 0 0 8 7
-// @hydro-local _index_lines lines_buf *wb.DynBuf tui.hydro 569 0 0 8 8 3
-// @hydro-local _index_lines p const*u8 tui.hydro 571 1 1 0 8 6
-// @hydro-local _index_lines n u64 tui.hydro 572 1 2 0 8 6
-// @hydro-local _index_lines pos u64 tui.hydro 573 1 0 0 8 6
-// @hydro-local _index_lines cnt u64 tui.hydro 574 1 4 0 8 6
-// @hydro-local _index_lines start u64 tui.hydro 576 1 3 0 8 6
-// @hydro-local _index_lines lrec LineSpan tui.hydro 580 0 0 16 16 2
-// @loc tui.hydro:569
+// @hydro-local _index_lines txt const*wb.DynBuf tui.hydro 561 1 0 0 8 7
+// @hydro-local _index_lines lines_buf *wb.DynBuf tui.hydro 561 0 0 8 8 3
+// @hydro-local _index_lines p const*u8 tui.hydro 563 1 1 0 8 6
+// @hydro-local _index_lines n u64 tui.hydro 564 1 2 0 8 6
+// @hydro-local _index_lines pos u64 tui.hydro 565 1 0 0 8 6
+// @hydro-local _index_lines cnt u64 tui.hydro 566 1 4 0 8 6
+// @hydro-local _index_lines start u64 tui.hydro 568 1 3 0 8 6
+// @hydro-local _index_lines lrec LineSpan tui.hydro 572 0 0 16 16 2
+// @loc tui.hydro:561
 align 4
 _index_lines:
 	do
@@ -3418,27 +3398,27 @@ _index_lines:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l7: u8[16]), align 16
 			r_s0 := a0
 			mem64[stack + frame.l1] = a1
-			// @loc tui.hydro:570
+			// @loc tui.hydro:562
 			a0 = mem64[stack + frame.l1]
 			invoke wb.db_reset
-			// @loc tui.hydro:571
+			// @loc tui.hydro:563
 			t0 = mem64[r_s0]
 			r_s1 := t0
-			// @loc tui.hydro:572
+			// @loc tui.hydro:564
 			t0 = mem64[r_s0 + 8]
 			r_s2 := t0
-			// @loc tui.hydro:573
+			// @loc tui.hydro:565
 			r_s0 = 0
-			// @loc tui.hydro:574
+			// @loc tui.hydro:566
 			r_s4 = 0
-			// @loc tui.hydro:575
+			// @loc tui.hydro:567
 			.L82:
 			if r_s0 >=u r_s2 then
 				goto .L83
 			end
-			// @loc tui.hydro:576
+			// @loc tui.hydro:568
 			r_s3 := r_s0
-			// @loc tui.hydro:577
+			// @loc tui.hydro:569
 			.L84:
 			if r_s0 >=u r_s2 then
 				goto .L85
@@ -3447,19 +3427,19 @@ _index_lines:
 			if t0 == 10 then
 				goto .L85
 			end
-			// @loc tui.hydro:578
+			// @loc tui.hydro:570
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L84
 			.L85:
-			// @loc tui.hydro:580
-			// @loc tui.hydro:581
+			// @loc tui.hydro:572
+			// @loc tui.hydro:573
 			addr_stack @t0, frame.l7
 			t1 := t0
 			t0 := r_s3
 			mem64[t1] = t0
-			// @loc tui.hydro:582
+			// @loc tui.hydro:574
 			addr_stack @t0, frame.l7
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -3467,7 +3447,7 @@ _index_lines:
 			t0 -= r_s3
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:583
+			// @loc tui.hydro:575
 			addr_stack @t0, frame.l7
 			t0 = mem64[t0 + 8]
 			if t0 <=u 0 then
@@ -3483,7 +3463,7 @@ _index_lines:
 			if t0 ~= 13 then
 				goto .L86
 			end
-			// @loc tui.hydro:584
+			// @loc tui.hydro:576
 			addr_stack @t0, frame.l7
 			t0 += 8
 			mem64[stack + frame.e0] = t0
@@ -3493,7 +3473,7 @@ _index_lines:
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
 			.L86:
-			// @loc tui.hydro:586
+			// @loc tui.hydro:578
 			a0 = mem64[stack + frame.l1]
 			addr_stack @t0, frame.l7
 			a1 := t0
@@ -3505,11 +3485,11 @@ _index_lines:
 			end
 			goto .L83
 			.L87:
-			// @loc tui.hydro:587
+			// @loc tui.hydro:579
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
-			// @loc tui.hydro:588
+			// @loc tui.hydro:580
 			if r_s0 >=u r_s2 then
 				goto .L88
 			end
@@ -3523,15 +3503,15 @@ _index_lines:
 			.L88:
 			goto .L82
 			.L83:
-			// @loc tui.hydro:590
+			// @loc tui.hydro:582
 			r0 := r_s4
 			.L81:
 		end
 		ret
 	end
 
-// @hydro-local _ensure_decomp_cache st *TuiState tui.hydro 593 1 0 0 8 7
-// @loc tui.hydro:593
+// @hydro-local _ensure_decomp_cache st *TuiState tui.hydro 585 1 0 0 8 7
+// @loc tui.hydro:585
 align 4
 _ensure_decomp_cache:
 	do
@@ -3541,22 +3521,22 @@ _ensure_decomp_cache:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, outargs 48, align 16
 			r_s0 := a0
-			// @loc tui.hydro:594
+			// @loc tui.hydro:586
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
-				// @loc tui.hydro:595
+				// @loc tui.hydro:587
 				t0 := r_s0
 				t0 += 264
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:596
+				// @loc tui.hydro:588
 				t0 = 0
 				mem64[r_s0 + 552] = t0
-				// @loc tui.hydro:597
+				// @loc tui.hydro:589
 				goto .L89
 			end
-			// @loc tui.hydro:599
+			// @loc tui.hydro:591
 			t0 = mem32[r_s0 + 692]
 			if t0 ~= 0 then
 				goto .L90
@@ -3571,15 +3551,15 @@ _ensure_decomp_cache:
 			if t0 ~= t1 then
 				goto .L90
 			end
-			// @loc tui.hydro:600
+			// @loc tui.hydro:592
 			goto .L89
 			.L90:
-			// @loc tui.hydro:602
+			// @loc tui.hydro:594
 			t0 := r_s0
 			t0 += 264
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:603
+			// @loc tui.hydro:595
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -3599,7 +3579,7 @@ _ensure_decomp_cache:
 			end
 			invoke anal.decompile_func
 			t0 := r0
-			// @loc tui.hydro:604
+			// @loc tui.hydro:596
 			t0 := r_s0
 			t0 += 264
 			a0 := t0
@@ -3609,20 +3589,20 @@ _ensure_decomp_cache:
 			invoke _index_lines
 			t0 := r0
 			mem64[r_s0 + 552] = t0
-			// @loc tui.hydro:605
+			// @loc tui.hydro:597
 			t0 = mem64[r_s0 + 512]
 			mem64[r_s0 + 560] = t0
-			// @loc tui.hydro:606
+			// @loc tui.hydro:598
 			t0 = mem32[r_s0 + 684]
 			mem32[r_s0 + 688] = t0
-			// @loc tui.hydro:607
+			// @loc tui.hydro:599
 			t0 = 0
 			mem32[r_s0 + 692] = t0
-			// @loc tui.hydro:608
+			// @loc tui.hydro:600
 			t0 = mem64[r_s0 + 568]
 			t1 = mem64[r_s0 + 552]
 			if t0 >=u t1 then
-				// @loc tui.hydro:609
+				// @loc tui.hydro:601
 				t0 = mem64[r_s0 + 552]
 				if t0 >u 0 then
 					t0 = mem64[r_s0 + 552]
@@ -3633,7 +3613,7 @@ _ensure_decomp_cache:
 					mem64[r_s0 + 568] = t0
 				end
 			end
-			// @loc tui.hydro:611
+			// @loc tui.hydro:603
 			t0 = mem64[r_s0 + 576]
 			t1 = mem64[r_s0 + 552]
 			if t0 >=u t1 then
@@ -3645,15 +3625,15 @@ _ensure_decomp_cache:
 		ret
 	end
 
-// @hydro-local _ensure_cfg_cache st *TuiState tui.hydro 614 1 0 0 8 7
-// @hydro-local _ensure_cfg_cache bcnt u64 tui.hydro 625 0 0 0 8 2
-// @hydro-local _ensure_cfg_cache bbs *anal.BbRec tui.hydro 626 0 0 8 8 2
-// @hydro-local _ensure_cfg_cache bi u64 tui.hydro 627 1 4 0 8 6
-// @hydro-local _ensure_cfg_cache bb *anal.BbRec tui.hydro 629 1 1 0 8 6
-// @hydro-local _ensure_cfg_cache k u64 tui.hydro 646 1 3 0 8 6
-// @hydro-local _ensure_cfg_cache nins u64 tui.hydro 647 0 0 16 8 2
-// @hydro-local _ensure_cfg_cache d *semir.DecInsn tui.hydro 649 1 2 0 8 6
-// @loc tui.hydro:614
+// @hydro-local _ensure_cfg_cache st *TuiState tui.hydro 606 1 0 0 8 7
+// @hydro-local _ensure_cfg_cache bcnt u64 tui.hydro 617 0 0 0 8 2
+// @hydro-local _ensure_cfg_cache bbs *anal.BbRec tui.hydro 618 0 0 8 8 2
+// @hydro-local _ensure_cfg_cache bi u64 tui.hydro 619 1 4 0 8 6
+// @hydro-local _ensure_cfg_cache bb *anal.BbRec tui.hydro 621 1 1 0 8 6
+// @hydro-local _ensure_cfg_cache k u64 tui.hydro 638 1 3 0 8 6
+// @hydro-local _ensure_cfg_cache nins u64 tui.hydro 639 0 0 16 8 2
+// @hydro-local _ensure_cfg_cache d *semir.DecInsn tui.hydro 641 1 2 0 8 6
+// @loc tui.hydro:606
 align 4
 _ensure_cfg_cache:
 	do
@@ -3663,22 +3643,22 @@ _ensure_cfg_cache:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l1: u64, l2: u64, l6: u64), align 16
 			r_s0 := a0
-			// @loc tui.hydro:615
+			// @loc tui.hydro:607
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
-				// @loc tui.hydro:616
+				// @loc tui.hydro:608
 				t0 := r_s0
 				t0 += 312
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:617
+				// @loc tui.hydro:609
 				t0 = 0
 				mem64[r_s0 + 584] = t0
-				// @loc tui.hydro:618
+				// @loc tui.hydro:610
 				goto .L91
 			end
-			// @loc tui.hydro:620
+			// @loc tui.hydro:612
 			t0 = mem32[r_s0 + 696]
 			if t0 ~= 0 then
 				goto .L92
@@ -3688,20 +3668,20 @@ _ensure_cfg_cache:
 			if t0 ~= t1 then
 				goto .L92
 			end
-			// @loc tui.hydro:621
+			// @loc tui.hydro:613
 			goto .L91
 			.L92:
-			// @loc tui.hydro:623
+			// @loc tui.hydro:615
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:624
+			// @loc tui.hydro:616
 			t0 := r_s0
 			t0 += 480
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:625
+			// @loc tui.hydro:617
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -3712,50 +3692,50 @@ _ensure_cfg_cache:
 			invoke anal.build_func_cfg
 			t0 := r0
 			mem64[stack + frame.l1] = t0
-			// @loc tui.hydro:626
+			// @loc tui.hydro:618
 			t0 := r_s0
 			t0 += 480
 			t0 = mem64[t0]
 			mem64[stack + frame.l2] = t0
-			// @loc tui.hydro:627
+			// @loc tui.hydro:619
 			r_s4 = 0
-			// @loc tui.hydro:628
+			// @loc tui.hydro:620
 			.L93:
 			t0 = mem64[stack + frame.l1]
 			if r_s4 >=u t0 then
 				goto .L94
 			end
-			// @loc tui.hydro:629
+			// @loc tui.hydro:621
 			t0 := r_s4
 			t1 = 40
 			t0 *= t1
 			t1 = mem64[stack + frame.l2]
 			t0 += t1
 			r_s1 := t0
-			// @loc tui.hydro:630
+			// @loc tui.hydro:622
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3118
+			addr @t0, _hstr_3106
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:631
+			// @loc tui.hydro:623
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
 			a1 := r_s4
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:632
+			// @loc tui.hydro:624
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3137
+			addr @t0, _hstr_3125
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:633
+			// @loc tui.hydro:625
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3763,15 +3743,15 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:634
+			// @loc tui.hydro:626
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3157
+			addr @t0, _hstr_3145
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:635
+			// @loc tui.hydro:627
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3779,7 +3759,7 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:636
+			// @loc tui.hydro:628
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3788,7 +3768,7 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:637
+			// @loc tui.hydro:629
 			t0 = mem32[r_s1 + 32]
 			t0:32 &= 1
 			if t0 == 0 then
@@ -3800,65 +3780,65 @@ _ensure_cfg_cache:
 			if t0 == 0 then
 				goto .L95
 			end
-			// @loc tui.hydro:638
+			// @loc tui.hydro:630
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3201
+			addr @t0, _hstr_3189
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
 			goto .L96
 			.L95:
-			// @loc tui.hydro:639
+			// @loc tui.hydro:631
 			t0 = mem32[r_s1 + 32]
 			t0:32 &= 1
 			if t0 ~= 0 then
-				// @loc tui.hydro:640
+				// @loc tui.hydro:632
 				t0 := r_s0
 				t0 += 312
 				a0 := t0
-				addr @t0, _hstr_3220
+				addr @t0, _hstr_3208
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc tui.hydro:641
+				// @loc tui.hydro:633
 				t0 = mem32[r_s1 + 32]
 				t1 = 2
 				t0:32 &= t1:32
 				if t0 ~= 0 then
-					// @loc tui.hydro:642
+					// @loc tui.hydro:634
 					t0 := r_s0
 					t0 += 312
 					a0 := t0
-					addr @t0, _hstr_3239
+					addr @t0, _hstr_3227
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
 			end
 			.L96:
-			// @loc tui.hydro:644
+			// @loc tui.hydro:636
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3251
+			addr @t0, _hstr_3239
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:646
+			// @loc tui.hydro:638
 			r_s3 = 0
-			// @loc tui.hydro:647
+			// @loc tui.hydro:639
 			t0 = mem32[r_s1 + 20]
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:648
+			// @loc tui.hydro:640
 			.L97:
 			t0 = mem64[stack + frame.l6]
 			if r_s3 >=u t0 then
 				goto .L98
 			end
-			// @loc tui.hydro:649
+			// @loc tui.hydro:641
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem32[r_s1 + 16]
@@ -3867,15 +3847,15 @@ _ensure_cfg_cache:
 			invoke anal.anal_insn_at
 			t0 := r0
 			r_s2 := t0
-			// @loc tui.hydro:650
+			// @loc tui.hydro:642
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3290
+			addr @t0, _hstr_3278
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:651
+			// @loc tui.hydro:643
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3883,26 +3863,26 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:652
+			// @loc tui.hydro:644
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3310
+			addr @t0, _hstr_3298
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:653
+			// @loc tui.hydro:645
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:654
+			// @loc tui.hydro:646
 			a0 := r_s2
 			t0 := r_s0
 			t0 += 432
 			a1 := t0
 			invoke dec.format_insn
-			// @loc tui.hydro:655
+			// @loc tui.hydro:647
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3916,7 +3896,7 @@ _ensure_cfg_cache:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc tui.hydro:656
+			// @loc tui.hydro:648
 			t0 = mem64[r_s2 + 8]
 			if t0 == 0 then
 				goto .L99
@@ -3935,15 +3915,15 @@ _ensure_cfg_cache:
 			if t0 == 0 then
 				goto .L99
 			end
-			// @loc tui.hydro:657
+			// @loc tui.hydro:649
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3369
+			addr @t0, _hstr_3357
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:658
+			// @loc tui.hydro:650
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3958,7 +3938,7 @@ _ensure_cfg_cache:
 			invoke wb.db_push_bytes
 			t0 := r0
 			.L99:
-			// @loc tui.hydro:660
+			// @loc tui.hydro:652
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -3967,21 +3947,21 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:661
+			// @loc tui.hydro:653
 			t0 := r_s3
 			t0 += 1
 			r_s3 := t0
 			goto .L97
 			.L98:
-			// @loc tui.hydro:664
+			// @loc tui.hydro:656
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3413
+			addr @t0, _hstr_3401
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:665
+			// @loc tui.hydro:657
 			t0 = smem32[r_s1 + 24]
 			if t0 <s 0 then
 				goto .L100
@@ -3990,15 +3970,15 @@ _ensure_cfg_cache:
 			if t0 <s 0 then
 				goto .L100
 			end
-			// @loc tui.hydro:666
+			// @loc tui.hydro:658
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3434
+			addr @t0, _hstr_3422
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:667
+			// @loc tui.hydro:659
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -4006,15 +3986,15 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:668
+			// @loc tui.hydro:660
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3456
+			addr @t0, _hstr_3444
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:669
+			// @loc tui.hydro:661
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -4022,28 +4002,28 @@ _ensure_cfg_cache:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:670
+			// @loc tui.hydro:662
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3478
+			addr @t0, _hstr_3466
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
 			goto .L101
 			.L100:
-			// @loc tui.hydro:671
+			// @loc tui.hydro:663
 			t0 = smem32[r_s1 + 24]
 			if t0 >=s 0 then
-				// @loc tui.hydro:672
+				// @loc tui.hydro:664
 				t0 := r_s0
 				t0 += 312
 				a0 := t0
-				addr @t0, _hstr_3495
+				addr @t0, _hstr_3483
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:673
+				// @loc tui.hydro:665
 				t0 := r_s0
 				t0 += 312
 				a0 := t0
@@ -4052,18 +4032,18 @@ _ensure_cfg_cache:
 				invoke wb.db_push_u64
 				t0 := r0
 			else
-				// @loc tui.hydro:674
+				// @loc tui.hydro:666
 				t0 = smem32[r_s1 + 28]
 				if t0 >=s 0 then
-					// @loc tui.hydro:675
+					// @loc tui.hydro:667
 					t0 := r_s0
 					t0 += 312
 					a0 := t0
-					addr @t0, _hstr_3523
+					addr @t0, _hstr_3511
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:676
+					// @loc tui.hydro:668
 					t0 := r_s0
 					t0 += 312
 					a0 := t0
@@ -4072,32 +4052,32 @@ _ensure_cfg_cache:
 					invoke wb.db_push_u64
 					t0 := r0
 				else
-					// @loc tui.hydro:678
+					// @loc tui.hydro:670
 					t0 := r_s0
 					t0 += 312
 					a0 := t0
-					addr @t0, _hstr_3547
+					addr @t0, _hstr_3535
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
 			end
 			.L101:
-			// @loc tui.hydro:680
+			// @loc tui.hydro:672
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
-			addr @t0, _hstr_3558
+			addr @t0, _hstr_3546
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:681
+			// @loc tui.hydro:673
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
 			goto .L93
 			.L94:
-			// @loc tui.hydro:683
+			// @loc tui.hydro:675
 			t0 := r_s0
 			t0 += 312
 			a0 := t0
@@ -4107,17 +4087,17 @@ _ensure_cfg_cache:
 			invoke _index_lines
 			t0 := r0
 			mem64[r_s0 + 584] = t0
-			// @loc tui.hydro:684
+			// @loc tui.hydro:676
 			t0 = mem64[r_s0 + 512]
 			mem64[r_s0 + 592] = t0
-			// @loc tui.hydro:685
+			// @loc tui.hydro:677
 			t0 = 0
 			mem32[r_s0 + 696] = t0
-			// @loc tui.hydro:686
+			// @loc tui.hydro:678
 			t0 = mem64[r_s0 + 600]
 			t1 = mem64[r_s0 + 584]
 			if t0 >=u t1 then
-				// @loc tui.hydro:687
+				// @loc tui.hydro:679
 				t0 = mem64[r_s0 + 584]
 				if t0 >u 0 then
 					t0 = mem64[r_s0 + 584]
@@ -4128,7 +4108,7 @@ _ensure_cfg_cache:
 					mem64[r_s0 + 600] = t0
 				end
 			end
-			// @loc tui.hydro:689
+			// @loc tui.hydro:681
 			t0 = mem64[r_s0 + 608]
 			t1 = mem64[r_s0 + 584]
 			if t0 >=u t1 then
@@ -4140,8 +4120,8 @@ _ensure_cfg_cache:
 		ret
 	end
 
-// @hydro-local _ensure_doctor st *TuiState tui.hydro 692 1 0 0 8 7
-// @loc tui.hydro:692
+// @hydro-local _ensure_doctor st *TuiState tui.hydro 684 1 0 0 8 7
+// @loc tui.hydro:684
 align 4
 _ensure_doctor:
 	do
@@ -4151,10 +4131,10 @@ _ensure_doctor:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, align 16
 			r_s0 := a0
-			// @loc tui.hydro:693
+			// @loc tui.hydro:685
 			t0 = mem32[r_s0 + 700]
 			if t0 == 0 then
-				// @loc tui.hydro:694
+				// @loc tui.hydro:686
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 8]
@@ -4162,7 +4142,7 @@ _ensure_doctor:
 				t0 = mem64[r_s0 + 16]
 				a2 := t0
 				invoke doc.run_doctor
-				// @loc tui.hydro:695
+				// @loc tui.hydro:687
 				t0 = 1
 				mem32[r_s0 + 700] = t0
 			end
@@ -4171,12 +4151,12 @@ _ensure_doctor:
 		ret
 	end
 
-// @hydro-local _selected_va st const*TuiState tui.hydro 699 1 0 0 8 7
-// @hydro-local _selected_va f *anal.FuncRec tui.hydro 701 1 1 0 8 6
-// @hydro-local _selected_va row u64 tui.hydro 703 1 2 0 8 6
-// @hydro-local _selected_va d *semir.DecInsn tui.hydro 705 1 2 0 8 6
-// @hydro-local _selected_va df *doc.DoctorFinding tui.hydro 709 1 0 0 8 6
-// @loc tui.hydro:699
+// @hydro-local _selected_va st const*TuiState tui.hydro 691 1 0 0 8 7
+// @hydro-local _selected_va f *anal.FuncRec tui.hydro 693 1 1 0 8 6
+// @hydro-local _selected_va row u64 tui.hydro 695 1 2 0 8 6
+// @hydro-local _selected_va d *semir.DecInsn tui.hydro 697 1 2 0 8 6
+// @hydro-local _selected_va df *doc.DoctorFinding tui.hydro 701 1 0 0 8 6
+// @loc tui.hydro:691
 align 4
 _selected_va:
 	do
@@ -4186,7 +4166,7 @@ _selected_va:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc tui.hydro:700
+			// @loc tui.hydro:692
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
@@ -4195,7 +4175,7 @@ _selected_va:
 				r0 := t0
 				goto .L103
 			end
-			// @loc tui.hydro:701
+			// @loc tui.hydro:693
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -4203,7 +4183,7 @@ _selected_va:
 			invoke anal.anal_func_at
 			t0 := r0
 			r_s1 := t0
-			// @loc tui.hydro:702
+			// @loc tui.hydro:694
 			t0 = mem32[r_s0 + 676]
 			if t0 ~= 0 then
 				goto .L104
@@ -4212,17 +4192,17 @@ _selected_va:
 			if t0 <=u 0 then
 				goto .L104
 			end
-			// @loc tui.hydro:703
+			// @loc tui.hydro:695
 			t0 = mem64[r_s0 + 536]
 			r_s2 := t0
-			// @loc tui.hydro:704
+			// @loc tui.hydro:696
 			t0 = mem32[r_s1 + 20]
 			if r_s2 >=u t0 then
 				t0 = mem32[r_s1 + 20]
 				t0 -= 1
 				r_s2 := t0
 			end
-			// @loc tui.hydro:705
+			// @loc tui.hydro:697
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem32[r_s1 + 16]
@@ -4231,12 +4211,12 @@ _selected_va:
 			invoke anal.anal_insn_at
 			t0 := r0
 			r_s2 := t0
-			// @loc tui.hydro:706
+			// @loc tui.hydro:698
 			t0 = mem64[r_s2]
 			r0 := t0
 			goto .L103
 			.L104:
-			// @loc tui.hydro:708
+			// @loc tui.hydro:700
 			t0 = mem32[r_s0 + 676]
 			if t0 ~= 3 then
 				goto .L105
@@ -4254,7 +4234,7 @@ _selected_va:
 			if t0 >=u t1 then
 				goto .L105
 			end
-			// @loc tui.hydro:709
+			// @loc tui.hydro:701
 			t0 = mem64[r_s0 + 16]
 			a0 := t0
 			t0 = mem64[r_s0 + 616]
@@ -4262,12 +4242,12 @@ _selected_va:
 			invoke doc.doc_finding_at
 			t0 := r0
 			r_s0 := t0
-			// @loc tui.hydro:710
+			// @loc tui.hydro:702
 			t0 = mem64[r_s0 + 16]
 			r0 := t0
 			goto .L103
 			.L105:
-			// @loc tui.hydro:712
+			// @loc tui.hydro:704
 			t0 = mem64[r_s1]
 			r0 := t0
 			.L103:
@@ -4275,9 +4255,9 @@ _selected_va:
 		ret
 	end
 
-// @hydro-local _push_history st *TuiState tui.hydro 715 1 0 0 8 7
-// @hydro-local _push_history rec JumpRec tui.hydro 716 0 0 0 32 2
-// @loc tui.hydro:715
+// @hydro-local _push_history st *TuiState tui.hydro 707 1 0 0 8 7
+// @hydro-local _push_history rec JumpRec tui.hydro 708 0 0 0 32 2
+// @loc tui.hydro:707
 align 4
 _push_history:
 	do
@@ -4287,79 +4267,79 @@ _push_history:
 		let r_s0 @ abi.s0
 		frame save abi.lr, abi.s0, locals(l1: u8[32]), align 16
 			r_s0 := a0
-			// @loc tui.hydro:716
-			// @loc tui.hydro:717
+			// @loc tui.hydro:708
+			// @loc tui.hydro:709
 			addr_stack @t0, frame.l1
 			t1 := t0
 			t0 = mem64[r_s0 + 512]
 			mem64[t1] = t0
-			// @loc tui.hydro:718
+			// @loc tui.hydro:710
 			addr_stack @t0, frame.l1
 			t0 += 24
 			t1 := t0
 			t0 = mem32[r_s0 + 676]
 			mem32[t1] = t0
-			// @loc tui.hydro:719
+			// @loc tui.hydro:711
 			addr_stack @t0, frame.l1
 			t0 += 28
 			t1 := t0
 			t0 = 0
 			mem32[t1] = t0
-			// @loc tui.hydro:720
+			// @loc tui.hydro:712
 			t0 = mem32[r_s0 + 676]
 			if t0 == 0 then
-				// @loc tui.hydro:721
+				// @loc tui.hydro:713
 				addr_stack @t0, frame.l1
 				t0 += 8
 				t1 := t0
 				t0 = mem64[r_s0 + 536]
 				mem64[t1] = t0
-				// @loc tui.hydro:722
+				// @loc tui.hydro:714
 				addr_stack @t0, frame.l1
 				t0 += 16
 				t1 := t0
 				t0 = mem64[r_s0 + 544]
 				mem64[t1] = t0
 			else
-				// @loc tui.hydro:723
+				// @loc tui.hydro:715
 				t0 = mem32[r_s0 + 676]
 				if t0 == 1 then
-					// @loc tui.hydro:724
+					// @loc tui.hydro:716
 					addr_stack @t0, frame.l1
 					t0 += 8
 					t1 := t0
 					t0 = mem64[r_s0 + 568]
 					mem64[t1] = t0
-					// @loc tui.hydro:725
+					// @loc tui.hydro:717
 					addr_stack @t0, frame.l1
 					t0 += 16
 					t1 := t0
 					t0 = mem64[r_s0 + 576]
 					mem64[t1] = t0
 				else
-					// @loc tui.hydro:726
+					// @loc tui.hydro:718
 					t0 = mem32[r_s0 + 676]
 					if t0 == 2 then
-						// @loc tui.hydro:727
+						// @loc tui.hydro:719
 						addr_stack @t0, frame.l1
 						t0 += 8
 						t1 := t0
 						t0 = mem64[r_s0 + 600]
 						mem64[t1] = t0
-						// @loc tui.hydro:728
+						// @loc tui.hydro:720
 						addr_stack @t0, frame.l1
 						t0 += 16
 						t1 := t0
 						t0 = mem64[r_s0 + 608]
 						mem64[t1] = t0
 					else
-						// @loc tui.hydro:730
+						// @loc tui.hydro:722
 						addr_stack @t0, frame.l1
 						t0 += 8
 						t1 := t0
 						t0 = mem64[r_s0 + 616]
 						mem64[t1] = t0
-						// @loc tui.hydro:731
+						// @loc tui.hydro:723
 						addr_stack @t0, frame.l1
 						t0 += 16
 						t1 := t0
@@ -4368,7 +4348,7 @@ _push_history:
 					end
 				end
 			end
-			// @loc tui.hydro:733
+			// @loc tui.hydro:725
 			t0 := r_s0
 			t0 += 360
 			a0 := t0
@@ -4378,7 +4358,7 @@ _push_history:
 			invoke wb.db_push_bytes
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:734
+				// @loc tui.hydro:726
 				t0 = mem64[r_s0 + 632]
 				t0 += 1
 				mem64[r_s0 + 632] = t0
@@ -4388,10 +4368,10 @@ _push_history:
 		ret
 	end
 
-// @hydro-local _pop_history st *TuiState tui.hydro 738 1 0 0 8 7
-// @hydro-local _pop_history arr *JumpRec tui.hydro 742 1 1 0 8 6
-// @hydro-local _pop_history rec *JumpRec tui.hydro 743 1 1 0 8 6
-// @loc tui.hydro:738
+// @hydro-local _pop_history st *TuiState tui.hydro 730 1 0 0 8 7
+// @hydro-local _pop_history arr *JumpRec tui.hydro 734 1 1 0 8 6
+// @hydro-local _pop_history rec *JumpRec tui.hydro 735 1 1 0 8 6
+// @loc tui.hydro:730
 align 4
 _pop_history:
 	do
@@ -4401,17 +4381,17 @@ _pop_history:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc tui.hydro:739
+			// @loc tui.hydro:731
 			t0 = mem64[r_s0 + 632]
 			if t0 == 0 then
 				r0 = 0
 				goto .L107
 			end
-			// @loc tui.hydro:740
+			// @loc tui.hydro:732
 			t0 = mem64[r_s0 + 632]
 			t0 -= 1
 			mem64[r_s0 + 632] = t0
-			// @loc tui.hydro:741
+			// @loc tui.hydro:733
 			t0 := r_s0
 			t0 += 360
 			t0 += 8
@@ -4420,85 +4400,85 @@ _pop_history:
 			t0 <<= 5
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc tui.hydro:742
+			// @loc tui.hydro:734
 			t0 := r_s0
 			t0 += 360
 			t0 = mem64[t0]
 			r_s1 := t0
-			// @loc tui.hydro:743
+			// @loc tui.hydro:735
 			t0 = mem64[r_s0 + 632]
 			t0 <<= 5
 			t1 := r_s1
 			t0 += t1
 			r_s1 := t0
-			// @loc tui.hydro:744
+			// @loc tui.hydro:736
 			t0 = mem64[r_s1]
 			mem64[r_s0 + 512] = t0
-			// @loc tui.hydro:745
+			// @loc tui.hydro:737
 			t0 = mem32[r_s1 + 24]
 			mem32[r_s0 + 676] = t0
-			// @loc tui.hydro:746
+			// @loc tui.hydro:738
 			t0 = mem32[r_s1 + 24]
 			if t0 == 0 then
-				// @loc tui.hydro:747
+				// @loc tui.hydro:739
 				t0 = mem64[r_s1 + 8]
 				mem64[r_s0 + 536] = t0
-				// @loc tui.hydro:748
+				// @loc tui.hydro:740
 				t0 = mem64[r_s1 + 16]
 				mem64[r_s0 + 544] = t0
 			else
-				// @loc tui.hydro:749
+				// @loc tui.hydro:741
 				t0 = mem32[r_s1 + 24]
 				if t0 == 1 then
-					// @loc tui.hydro:750
+					// @loc tui.hydro:742
 					t0 = mem64[r_s1 + 8]
 					mem64[r_s0 + 568] = t0
-					// @loc tui.hydro:751
+					// @loc tui.hydro:743
 					t0 = mem64[r_s1 + 16]
 					mem64[r_s0 + 576] = t0
 				else
-					// @loc tui.hydro:752
+					// @loc tui.hydro:744
 					t0 = mem32[r_s1 + 24]
 					if t0 == 2 then
-						// @loc tui.hydro:753
+						// @loc tui.hydro:745
 						t0 = mem64[r_s1 + 8]
 						mem64[r_s0 + 600] = t0
-						// @loc tui.hydro:754
+						// @loc tui.hydro:746
 						t0 = mem64[r_s1 + 16]
 						mem64[r_s0 + 608] = t0
 					else
-						// @loc tui.hydro:756
+						// @loc tui.hydro:748
 						t0 = mem64[r_s1 + 8]
 						mem64[r_s0 + 616] = t0
-						// @loc tui.hydro:757
+						// @loc tui.hydro:749
 						t0 = mem64[r_s1 + 16]
 						mem64[r_s0 + 624] = t0
 					end
 				end
 			end
-			// @loc tui.hydro:759
+			// @loc tui.hydro:751
 			a0 := r_s0
-			addr @t0, _hstr_3981
+			addr @t0, _hstr_3969
 			a1 := t0
 			invoke _set_status
-			// @loc tui.hydro:760
+			// @loc tui.hydro:752
 			r0 = 1
 			.L107:
 		end
 		ret
 	end
 
-// @hydro-local _jump_to_func_va st *TuiState tui.hydro 763 1 0 0 8 7
-// @hydro-local _jump_to_func_va fidx u64 tui.hydro 763 1 3 0 8 7
-// @hydro-local _jump_to_func_va target_va u64 tui.hydro 763 0 0 0 8 3
-// @hydro-local _jump_to_func_va push_hist bool tui.hydro 763 1 1 0 1 7
-// @hydro-local _jump_to_func_va f *anal.FuncRec tui.hydro 775 1 2 0 8 6
-// @hydro-local _jump_to_func_va i u64 tui.hydro 777 1 1 0 8 6
-// @hydro-local _jump_to_func_va n u64 tui.hydro 778 0 0 8 8 2
-// @hydro-local _jump_to_func_va d *semir.DecInsn tui.hydro 780 1 4 0 8 6
-// @hydro-local _jump_to_func_va arr *u64 tui.hydro 789 1 4 0 8 6
-// @hydro-local _jump_to_func_va k u64 tui.hydro 790 1 1 0 8 6
-// @loc tui.hydro:763
+// @hydro-local _jump_to_func_va st *TuiState tui.hydro 755 1 0 0 8 7
+// @hydro-local _jump_to_func_va fidx u64 tui.hydro 755 1 3 0 8 7
+// @hydro-local _jump_to_func_va target_va u64 tui.hydro 755 0 0 0 8 3
+// @hydro-local _jump_to_func_va push_hist bool tui.hydro 755 1 1 0 1 7
+// @hydro-local _jump_to_func_va f *anal.FuncRec tui.hydro 767 1 2 0 8 6
+// @hydro-local _jump_to_func_va i u64 tui.hydro 769 1 1 0 8 6
+// @hydro-local _jump_to_func_va n u64 tui.hydro 770 0 0 8 8 2
+// @hydro-local _jump_to_func_va d *semir.DecInsn tui.hydro 772 1 4 0 8 6
+// @hydro-local _jump_to_func_va arr *u64 tui.hydro 781 1 4 0 8 6
+// @hydro-local _jump_to_func_va k u64 tui.hydro 782 1 1 0 8 6
+// @loc tui.hydro:755
 align 4
 _jump_to_func_va:
 	do
@@ -4511,47 +4491,47 @@ _jump_to_func_va:
 			r_s3 := a1
 			mem64[stack + frame.l2] = a2
 			r_s1 := a3
-			// @loc tui.hydro:764
+			// @loc tui.hydro:756
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if r_s3 >=u t0 then
 				goto .L108
 			end
-			// @loc tui.hydro:765
+			// @loc tui.hydro:757
 			if r_s1 ~= 0 then
-				// @loc tui.hydro:766
+				// @loc tui.hydro:758
 				a0 := r_s0
 				invoke _push_history
 			end
-			// @loc tui.hydro:768
+			// @loc tui.hydro:760
 			t0 := r_s3
 			mem64[r_s0 + 512] = t0
-			// @loc tui.hydro:769
+			// @loc tui.hydro:761
 			t0 = 0
 			mem64[r_s0 + 536] = t0
-			// @loc tui.hydro:770
+			// @loc tui.hydro:762
 			t0 = 0
 			mem64[r_s0 + 544] = t0
-			// @loc tui.hydro:771
+			// @loc tui.hydro:763
 			t0 = 0
 			mem64[r_s0 + 568] = t0
-			// @loc tui.hydro:772
+			// @loc tui.hydro:764
 			t0 = 0
 			mem64[r_s0 + 576] = t0
-			// @loc tui.hydro:773
+			// @loc tui.hydro:765
 			t0 = 0
 			mem64[r_s0 + 600] = t0
-			// @loc tui.hydro:774
+			// @loc tui.hydro:766
 			t0 = 0
 			mem64[r_s0 + 608] = t0
-			// @loc tui.hydro:775
+			// @loc tui.hydro:767
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 := r_s3
 			invoke anal.anal_func_at
 			t0 := r0
 			r_s2 := t0
-			// @loc tui.hydro:776
+			// @loc tui.hydro:768
 			t0 = mem64[stack + frame.l2]
 			t1 = mem64[r_s2]
 			if t0 <=u t1 then
@@ -4561,18 +4541,18 @@ _jump_to_func_va:
 			if t0 <=u 0 then
 				goto .L109
 			end
-			// @loc tui.hydro:777
+			// @loc tui.hydro:769
 			r_s1 = 0
-			// @loc tui.hydro:778
+			// @loc tui.hydro:770
 			t0 = mem32[r_s2 + 20]
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:779
+			// @loc tui.hydro:771
 			.L110:
 			t0 = mem64[stack + frame.l6]
 			if r_s1 >=u t0 then
 				goto .L111
 			end
-			// @loc tui.hydro:780
+			// @loc tui.hydro:772
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem32[r_s2 + 16]
@@ -4581,71 +4561,71 @@ _jump_to_func_va:
 			invoke anal.anal_insn_at
 			t0 := r0
 			r_s4 := t0
-			// @loc tui.hydro:781
+			// @loc tui.hydro:773
 			t0 = mem64[r_s4]
 			t1 = mem64[stack + frame.l2]
 			if t0 == t1 then
-				// @loc tui.hydro:782
+				// @loc tui.hydro:774
 				t0 := r_s1
 				mem64[r_s0 + 536] = t0
-				// @loc tui.hydro:783
+				// @loc tui.hydro:775
 				if r_s1 >u 4 then
 					t0 := r_s1
 					t0 -= 4
 					mem64[r_s0 + 544] = t0
 				end
-				// @loc tui.hydro:784
+				// @loc tui.hydro:776
 				goto .L111
 			end
-			// @loc tui.hydro:786
+			// @loc tui.hydro:778
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L110
 			.L111:
 			.L109:
-			// @loc tui.hydro:789
+			// @loc tui.hydro:781
 			t0 := r_s0
 			t0 += 216
 			t0 = mem64[t0]
 			r_s4 := t0
-			// @loc tui.hydro:790
+			// @loc tui.hydro:782
 			r_s1 = 0
-			// @loc tui.hydro:791
+			// @loc tui.hydro:783
 			.L112:
 			t0 = mem64[r_s0 + 504]
 			if r_s1 >=u t0 then
 				goto .L113
 			end
-			// @loc tui.hydro:792
+			// @loc tui.hydro:784
 			t0 = mem64[r_s4 + r_s1 * 8]
 			if t0 == r_s3 then
-				// @loc tui.hydro:793
+				// @loc tui.hydro:785
 				t0 := r_s1
 				mem64[r_s0 + 520] = t0
-				// @loc tui.hydro:794
+				// @loc tui.hydro:786
 				goto .L113
 			end
-			// @loc tui.hydro:796
+			// @loc tui.hydro:788
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L112
 			.L113:
-			// @loc tui.hydro:798
+			// @loc tui.hydro:790
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:799
+			// @loc tui.hydro:791
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
-			addr @t0, _hstr_4167
+			addr @t0, _hstr_4155
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:800
+			// @loc tui.hydro:792
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 := r_s2
@@ -4654,7 +4634,7 @@ _jump_to_func_va:
 			t0 += 432
 			a2 := t0
 			invoke _func_name_into
-			// @loc tui.hydro:801
+			// @loc tui.hydro:793
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
@@ -4668,22 +4648,22 @@ _jump_to_func_va:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc tui.hydro:802
+			// @loc tui.hydro:794
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
-			addr @t0, _hstr_4207
+			addr @t0, _hstr_4195
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:803
+			// @loc tui.hydro:795
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
 			a1 = mem64[stack + frame.l2]
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:804
+			// @loc tui.hydro:796
 			t0 := r_s0
 			t0 += 408
 			a0 := t0
@@ -4697,12 +4677,12 @@ _jump_to_func_va:
 		ret
 	end
 
-// @hydro-local _jump_to_va st *TuiState tui.hydro 807 1 0 0 8 7
-// @hydro-local _jump_to_va target_va u64 tui.hydro 807 1 1 0 8 7
-// @hydro-local _jump_to_va switch_disas bool tui.hydro 807 1 2 0 1 7
-// @hydro-local _jump_to_va fok bool tui.hydro 808 1 3 0 1 6
-// @hydro-local _jump_to_va fidx u64 tui.hydro 808 1 4 0 8 6
-// @loc tui.hydro:807
+// @hydro-local _jump_to_va st *TuiState tui.hydro 799 1 0 0 8 7
+// @hydro-local _jump_to_va target_va u64 tui.hydro 799 1 1 0 8 7
+// @hydro-local _jump_to_va switch_disas bool tui.hydro 799 1 2 0 1 7
+// @hydro-local _jump_to_va fok bool tui.hydro 800 1 3 0 1 6
+// @hydro-local _jump_to_va fidx u64 tui.hydro 800 1 4 0 8 6
+// @loc tui.hydro:799
 align 4
 _jump_to_va:
 	do
@@ -4714,59 +4694,59 @@ _jump_to_va:
 			r_s0 := a0
 			r_s1 := a1
 			r_s2 := a2
-			// @loc tui.hydro:808
+			// @loc tui.hydro:800
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 := r_s1
 			invoke anal.anal_find_func_va
 			r_s3 := r0
 			r_s4 := r1
-			// @loc tui.hydro:809
+			// @loc tui.hydro:801
 			if r_s3 ~= 0 then
 				goto .L115
 			end
 			r0 = 0
 			goto .L114
 			.L115:
-			// @loc tui.hydro:810
+			// @loc tui.hydro:802
 			a0 := r_s0
 			a1 := r_s4
 			a2 := r_s1
 			a3 = 1
 			invoke _jump_to_func_va
-			// @loc tui.hydro:811
+			// @loc tui.hydro:803
 			if r_s2 ~= 0 then
-				// @loc tui.hydro:812
+				// @loc tui.hydro:804
 				t0 = 0
 				mem32[r_s0 + 676] = t0
 			end
-			// @loc tui.hydro:814
+			// @loc tui.hydro:806
 			t0 = 1
 			mem32[r_s0 + 672] = t0
-			// @loc tui.hydro:815
+			// @loc tui.hydro:807
 			r0 = 1
 			.L114:
 		end
 		ret
 	end
 
-// @hydro-local _resolve_goto st const*TuiState tui.hydro 818 1 2 0 8 7
-// @hydro-local _resolve_goto txt const*u8 tui.hydro 818 1 3 0 8 7
-// @hydro-local _resolve_goto n u64 tui.hydro 818 1 4 0 8 7
-// @hydro-local _resolve_goto sok bool tui.hydro 820 1 0 0 1 6
-// @hydro-local _resolve_goto sidx u64 tui.hydro 820 1 1 0 8 6
-// @hydro-local _resolve_goto sym *ldr.ImgSymbol tui.hydro 822 1 0 0 8 6
-// @hydro-local _resolve_goto i u64 tui.hydro 825 1 0 0 8 6
-// @hydro-local _resolve_goto ar *ldr.ImgAnnotation tui.hydro 827 1 1 0 8 6
-// @hydro-local _resolve_goto nm const*u8 tui.hydro 829 0 0 8 8 2
-// @hydro-local _resolve_goto hbuf [20]u8 tui.hydro 837 0 0 16 20 2
-// @hydro-local _resolve_goto m u64 tui.hydro 840 1 1 0 8 6
-// @hydro-local _resolve_goto j u64 tui.hydro 842 1 0 0 8 6
-// @hydro-local _resolve_goto pok bool tui.hydro 847 1 0 0 1 6
-// @hydro-local _resolve_goto pva u64 tui.hydro 847 1 1 0 8 6
-// @hydro-local _resolve_goto pok bool tui.hydro 850 1 0 0 1 6
-// @hydro-local _resolve_goto pva u64 tui.hydro 850 1 1 0 8 6
-// @loc tui.hydro:818
+// @hydro-local _resolve_goto st const*TuiState tui.hydro 810 1 2 0 8 7
+// @hydro-local _resolve_goto txt const*u8 tui.hydro 810 1 3 0 8 7
+// @hydro-local _resolve_goto n u64 tui.hydro 810 1 4 0 8 7
+// @hydro-local _resolve_goto sok bool tui.hydro 812 1 0 0 1 6
+// @hydro-local _resolve_goto sidx u64 tui.hydro 812 1 1 0 8 6
+// @hydro-local _resolve_goto sym *ldr.ImgSymbol tui.hydro 814 1 0 0 8 6
+// @hydro-local _resolve_goto i u64 tui.hydro 817 1 0 0 8 6
+// @hydro-local _resolve_goto ar *ldr.ImgAnnotation tui.hydro 819 1 1 0 8 6
+// @hydro-local _resolve_goto nm const*u8 tui.hydro 821 0 0 8 8 2
+// @hydro-local _resolve_goto hbuf [20]u8 tui.hydro 829 0 0 16 20 2
+// @hydro-local _resolve_goto m u64 tui.hydro 832 1 1 0 8 6
+// @hydro-local _resolve_goto j u64 tui.hydro 834 1 0 0 8 6
+// @hydro-local _resolve_goto pok bool tui.hydro 839 1 0 0 1 6
+// @hydro-local _resolve_goto pva u64 tui.hydro 839 1 1 0 8 6
+// @hydro-local _resolve_goto pok bool tui.hydro 842 1 0 0 1 6
+// @hydro-local _resolve_goto pva u64 tui.hydro 842 1 1 0 8 6
+// @loc tui.hydro:810
 align 4
 _resolve_goto:
 	do
@@ -4778,7 +4758,7 @@ _resolve_goto:
 			r_s2 := a0
 			r_s3 := a1
 			r_s4 := a2
-			// @loc tui.hydro:819
+			// @loc tui.hydro:811
 			if r_s4 == 0 then
 				t0 = 0
 				mem64[stack + frame.e0] = t0
@@ -4787,7 +4767,7 @@ _resolve_goto:
 				r0 = mem64[stack + frame.e0]
 				goto .L116
 			end
-			// @loc tui.hydro:820
+			// @loc tui.hydro:812
 			t0 = mem64[r_s2]
 			a0 := t0
 			a1 := r_s3
@@ -4795,16 +4775,16 @@ _resolve_goto:
 			invoke ldr.img_find_sym_by_name
 			r_s0 := r0
 			r_s1 := r1
-			// @loc tui.hydro:821
+			// @loc tui.hydro:813
 			if r_s0 ~= 0 then
-				// @loc tui.hydro:822
+				// @loc tui.hydro:814
 				t0 = mem64[r_s2]
 				a0 := t0
 				a1 := r_s1
 				invoke ldr.img_sym_at
 				t0 := r0
 				r_s0 := t0
-				// @loc tui.hydro:823
+				// @loc tui.hydro:815
 				t0 = 1
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s0]
@@ -4812,26 +4792,26 @@ _resolve_goto:
 				r0 = mem64[stack + frame.e0]
 				goto .L116
 			end
-			// @loc tui.hydro:825
+			// @loc tui.hydro:817
 			r_s0 = 0
-			// @loc tui.hydro:826
+			// @loc tui.hydro:818
 			.L117:
 			t0 = mem64[r_s2]
 			t0 = mem64[t0 + 496]
 			if r_s0 >=u t0 then
 				goto .L118
 			end
-			// @loc tui.hydro:827
+			// @loc tui.hydro:819
 			t0 = mem64[r_s2]
 			a0 := t0
 			a1 := r_s0
 			invoke ldr.img_annot_at
 			t0 := r0
 			r_s1 := t0
-			// @loc tui.hydro:828
+			// @loc tui.hydro:820
 			t0 = mem32[r_s1 + 8]
 			if t0 == 1 then
-				// @loc tui.hydro:829
+				// @loc tui.hydro:821
 				t0 = mem64[r_s2]
 				a0 := t0
 				t0 = mem32[r_s1 + 12]
@@ -4839,14 +4819,14 @@ _resolve_goto:
 				invoke ldr.img_pool_cstr
 				t0 := r0
 				mem64[stack + frame.l8] = t0
-				// @loc tui.hydro:830
+				// @loc tui.hydro:822
 				a0 := r_s3
 				a1 := r_s4
 				a2 = mem64[stack + frame.l8]
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc tui.hydro:831
+					// @loc tui.hydro:823
 					t0 = 1
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s1]
@@ -4855,13 +4835,13 @@ _resolve_goto:
 					goto .L116
 				end
 			end
-			// @loc tui.hydro:834
+			// @loc tui.hydro:826
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L117
 			.L118:
-			// @loc tui.hydro:836
+			// @loc tui.hydro:828
 			if r_s4 <=u 4 then
 				goto .L119
 			end
@@ -4881,8 +4861,8 @@ _resolve_goto:
 			if t0 ~= 95 then
 				goto .L119
 			end
-			// @loc tui.hydro:837
-			// @loc tui.hydro:838
+			// @loc tui.hydro:829
+			// @loc tui.hydro:830
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4891,7 +4871,7 @@ _resolve_goto:
 			t1 := t0
 			t0 = 48
 			mem8[t1] = t0
-			// @loc tui.hydro:839
+			// @loc tui.hydro:831
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 1
@@ -4900,22 +4880,22 @@ _resolve_goto:
 			t1 := t0
 			t0 = 120
 			mem8[t1] = t0
-			// @loc tui.hydro:840
+			// @loc tui.hydro:832
 			t0 := r_s4
 			t0 -= 4
 			r_s1 := t0
-			// @loc tui.hydro:841
+			// @loc tui.hydro:833
 			if r_s1 >u 16 then
 				r_s1 = 16
 			end
-			// @loc tui.hydro:842
+			// @loc tui.hydro:834
 			r_s0 = 0
-			// @loc tui.hydro:843
+			// @loc tui.hydro:835
 			.L120:
 			if r_s0 >=u r_s1 then
 				goto .L121
 			end
-			// @loc tui.hydro:844
+			// @loc tui.hydro:836
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -4928,13 +4908,13 @@ _resolve_goto:
 			t0 = mem8[r_s3 + t0]
 			t1 = mem64[stack + frame.e0]
 			mem8[t1] = t0
-			// @loc tui.hydro:845
+			// @loc tui.hydro:837
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L120
 			.L121:
-			// @loc tui.hydro:847
+			// @loc tui.hydro:839
 			addr_stack @t0, frame.l9
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4947,7 +4927,7 @@ _resolve_goto:
 			invoke wb.parse_u64_hex_or_dec
 			r_s0 := r0
 			r_s1 := r1
-			// @loc tui.hydro:848
+			// @loc tui.hydro:840
 			if r_s0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.e0] = t0
@@ -4957,13 +4937,13 @@ _resolve_goto:
 				goto .L116
 			end
 			.L119:
-			// @loc tui.hydro:850
+			// @loc tui.hydro:842
 			a0 := r_s3
 			a1 := r_s4
 			invoke wb.parse_u64_hex_or_dec
 			r_s0 := r0
 			r_s1 := r1
-			// @loc tui.hydro:851
+			// @loc tui.hydro:843
 			if r_s0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.e0] = t0
@@ -4972,7 +4952,7 @@ _resolve_goto:
 				r0 = mem64[stack + frame.e0]
 				goto .L116
 			end
-			// @loc tui.hydro:852
+			// @loc tui.hydro:844
 			t0 = 0
 			mem64[stack + frame.e0] = t0
 			t0 = 0
@@ -4983,15 +4963,15 @@ _resolve_goto:
 		ret
 	end
 
-// @hydro-local _render_tab st *TuiState tui.hydro 859 1 2 0 8 7
-// @hydro-local _render_tab col u32 tui.hydro 859 1 0 0 4 7
-// @hydro-local _render_tab w u32 tui.hydro 859 1 1 0 4 7
-// @hydro-local _render_tab tab_i u32 tui.hydro 859 0 0 32 4 3
-// @hydro-local _render_tab lbl const*u8 tui.hydro 859 0 0 40 8 3
-// @hydro-local _render_tab g *term.TermGrid tui.hydro 861 1 3 0 8 6
-// @hydro-local _render_tab tsty u64 tui.hydro 862 1 4 0 8 6
-// @hydro-local _render_tab nc u32 tui.hydro 866 1 0 0 4 6
-// @loc tui.hydro:859
+// @hydro-local _render_tab st *TuiState tui.hydro 851 1 2 0 8 7
+// @hydro-local _render_tab col u32 tui.hydro 851 1 0 0 4 7
+// @hydro-local _render_tab w u32 tui.hydro 851 1 1 0 4 7
+// @hydro-local _render_tab tab_i u32 tui.hydro 851 0 0 32 4 3
+// @hydro-local _render_tab lbl const*u8 tui.hydro 851 0 0 40 8 3
+// @hydro-local _render_tab g *term.TermGrid tui.hydro 853 1 3 0 8 6
+// @hydro-local _render_tab tsty u64 tui.hydro 854 1 4 0 8 6
+// @hydro-local _render_tab nc u32 tui.hydro 858 1 0 0 4 6
+// @loc tui.hydro:851
 align 4
 _render_tab:
 	do
@@ -5013,16 +4993,16 @@ _render_tab:
 			r_s1:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:860
+			// @loc tui.hydro:852
 			if r_s0 >=u r_s1 then
 				r0 := r_s0
 				goto .L122
 			end
-			// @loc tui.hydro:861
+			// @loc tui.hydro:853
 			t0 := r_s2
 			t0 += 112
 			r_s3 := t0
-			// @loc tui.hydro:862
+			// @loc tui.hydro:854
 			movi @t0, 1448738
 			t0 <<= 24
 			t1 := t0
@@ -5035,11 +5015,11 @@ _render_tab:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			r_s4 := t0
-			// @loc tui.hydro:863
+			// @loc tui.hydro:855
 			t0 = mem32[r_s2 + 676]
 			t1 = mem64[stack + frame.l3]
 			if t0 == t1 then
-				// @loc tui.hydro:864
+				// @loc tui.hydro:856
 				movi @t0, 3113463
 				t0 <<= 24
 				t1 := t0
@@ -5053,7 +5033,7 @@ _render_tab:
 				t0 |= t1
 				r_s4 := t0
 			end
-			// @loc tui.hydro:866
+			// @loc tui.hydro:858
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -5080,7 +5060,7 @@ _render_tab:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc tui.hydro:867
+			// @loc tui.hydro:859
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -5097,7 +5077,7 @@ _render_tab:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_4565
+			addr @t0, _hstr_4553
 			mem64[stack + frame.e2] = t0
 			movi @t0, 1448738
 			t0 <<= 24
@@ -5120,13 +5100,13 @@ _render_tab:
 		ret
 	end
 
-// @hydro-local _render_top_bar st *TuiState tui.hydro 870 1 0 0 8 7
-// @hydro-local _render_top_bar g *term.TermGrid tui.hydro 871 1 3 0 8 6
-// @hydro-local _render_top_bar w u32 tui.hydro 872 1 2 0 4 6
-// @hydro-local _render_top_bar col u32 tui.hydro 874 1 1 0 4 6
-// @hydro-local _render_top_bar bname const*u8 tui.hydro 876 1 4 0 8 6
-// @hydro-local _render_top_bar f *anal.FuncRec tui.hydro 900 1 4 0 8 6
-// @loc tui.hydro:870
+// @hydro-local _render_top_bar st *TuiState tui.hydro 862 1 0 0 8 7
+// @hydro-local _render_top_bar g *term.TermGrid tui.hydro 863 1 3 0 8 6
+// @hydro-local _render_top_bar w u32 tui.hydro 864 1 2 0 4 6
+// @hydro-local _render_top_bar col u32 tui.hydro 866 1 1 0 4 6
+// @hydro-local _render_top_bar bname const*u8 tui.hydro 868 1 4 0 8 6
+// @hydro-local _render_top_bar f *anal.FuncRec tui.hydro 892 1 4 0 8 6
+// @loc tui.hydro:862
 align 4
 _render_top_bar:
 	do
@@ -5136,14 +5116,14 @@ _render_top_bar:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc tui.hydro:871
+			// @loc tui.hydro:863
 			t0 := r_s0
 			t0 += 112
 			r_s3 := t0
-			// @loc tui.hydro:872
+			// @loc tui.hydro:864
 			t0 = mem32[r_s0 + 664]
 			r_s2 := t0
-			// @loc tui.hydro:873
+			// @loc tui.hydro:865
 			a0 := r_s3
 			a1 = 0
 			a2 = 0
@@ -5165,9 +5145,9 @@ _render_top_bar:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:874
+			// @loc tui.hydro:866
 			r_s1 = 1
-			// @loc tui.hydro:876
+			// @loc tui.hydro:868
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0]
@@ -5179,7 +5159,7 @@ _render_top_bar:
 			invoke _basename
 			t0 := r0
 			r_s4 := t0
-			// @loc tui.hydro:877
+			// @loc tui.hydro:869
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5216,10 +5196,10 @@ _render_top_bar:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:878
+			// @loc tui.hydro:870
 			t0 = mem32[r_s0 + 704]
 			if t0 ~= 0 then
-				// @loc tui.hydro:879
+				// @loc tui.hydro:871
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -5236,7 +5216,7 @@ _render_top_bar:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_4646
+				addr @t0, _hstr_4634
 				mem64[stack + frame.e2] = t0
 				movi @t0, 1448738
 				t0 <<= 24
@@ -5257,7 +5237,7 @@ _render_top_bar:
 				t0:32 := r0:32
 				r_s1 := t0
 			end
-			// @loc tui.hydro:881
+			// @loc tui.hydro:873
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5274,7 +5254,7 @@ _render_top_bar:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_4666
+			addr @t0, _hstr_4654
 			mem64[stack + frame.e2] = t0
 			movi @t0, 1448738
 			t0 <<= 24
@@ -5294,12 +5274,12 @@ _render_top_bar:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:883
+			// @loc tui.hydro:875
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:884
+			// @loc tui.hydro:876
 			t0 := r_s0
 			t0 += 432
 			mem64[stack + frame.e0] = t0
@@ -5312,7 +5292,7 @@ _render_top_bar:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:885
+			// @loc tui.hydro:877
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5321,7 +5301,7 @@ _render_top_bar:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:886
+			// @loc tui.hydro:878
 			t0 := r_s0
 			t0 += 432
 			mem64[stack + frame.e0] = t0
@@ -5333,15 +5313,15 @@ _render_top_bar:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:887
+			// @loc tui.hydro:879
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_4722
+			addr @t0, _hstr_4710
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:888
+			// @loc tui.hydro:880
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5350,15 +5330,15 @@ _render_top_bar:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:889
+			// @loc tui.hydro:881
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_4743
+			addr @t0, _hstr_4731
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:890
+			// @loc tui.hydro:882
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5367,7 +5347,7 @@ _render_top_bar:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:891
+			// @loc tui.hydro:883
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5376,7 +5356,7 @@ _render_top_bar:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:892
+			// @loc tui.hydro:884
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5426,11 +5406,27 @@ _render_top_bar:
 			invoke _draw_span
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:894
+			// @loc tui.hydro:886
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
 			a3 = 0
+			addr @t0, _hstr_4787
+			if_abi win64_x64
+				mov [rsp + 32], @t0
+			elseif_arch x86_64
+				mov r8, @t0
+			elseif_arch aarch64
+				mov x4, @t0
+			end
+			invoke _render_tab
+			t0:32 := r0:32
+			r_s1 := t0
+			// @loc tui.hydro:887
+			a0 := r_s0
+			a1 := r_s1
+			a2 := r_s2
+			a3 = 1
 			addr @t0, _hstr_4799
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -5442,11 +5438,11 @@ _render_top_bar:
 			invoke _render_tab
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:895
+			// @loc tui.hydro:888
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			a3 = 1
+			a3 = 2
 			addr @t0, _hstr_4811
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -5458,11 +5454,11 @@ _render_top_bar:
 			invoke _render_tab
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:896
+			// @loc tui.hydro:889
 			a0 := r_s0
 			a1 := r_s1
 			a2 := r_s2
-			a3 = 2
+			a3 = 3
 			addr @t0, _hstr_4823
 			if_abi win64_x64
 				mov [rsp + 32], @t0
@@ -5474,23 +5470,7 @@ _render_top_bar:
 			invoke _render_tab
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:897
-			a0 := r_s0
-			a1 := r_s1
-			a2 := r_s2
-			a3 = 3
-			addr @t0, _hstr_4835
-			if_abi win64_x64
-				mov [rsp + 32], @t0
-			elseif_arch x86_64
-				mov r8, @t0
-			elseif_arch aarch64
-				mov x4, @t0
-			end
-			invoke _render_tab
-			t0:32 := r0:32
-			r_s1 := t0
-			// @loc tui.hydro:899
+			// @loc tui.hydro:891
 			t0 := r_s1
 			t0:32 += 4
 			if t0 >=u r_s2 then
@@ -5501,7 +5481,7 @@ _render_top_bar:
 			if t0 <=u 0 then
 				goto .L124
 			end
-			// @loc tui.hydro:900
+			// @loc tui.hydro:892
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -5509,12 +5489,12 @@ _render_top_bar:
 			invoke anal.anal_func_at
 			t0 := r0
 			r_s4 := t0
-			// @loc tui.hydro:901
+			// @loc tui.hydro:893
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:902
+			// @loc tui.hydro:894
 			t0 := r_s0
 			t0 += 432
 			mem64[stack + frame.e0] = t0
@@ -5525,7 +5505,7 @@ _render_top_bar:
 			a0 = mem64[stack + frame.e0]
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:903
+			// @loc tui.hydro:895
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5534,7 +5514,7 @@ _render_top_bar:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:904
+			// @loc tui.hydro:896
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 := r_s4
@@ -5543,7 +5523,7 @@ _render_top_bar:
 			t0 += 456
 			a2 := t0
 			invoke _func_name_into
-			// @loc tui.hydro:905
+			// @loc tui.hydro:897
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5557,7 +5537,7 @@ _render_top_bar:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc tui.hydro:906
+			// @loc tui.hydro:898
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -5612,22 +5592,22 @@ _render_top_bar:
 		ret
 	end
 
-// @hydro-local _render_sidebar_row st *TuiState tui.hydro 910 1 0 0 8 7
-// @hydro-local _render_sidebar_row x0 u32 tui.hydro 910 0 0 40 4 3
-// @hydro-local _render_sidebar_row w u32 tui.hydro 910 0 0 48 4 3
-// @hydro-local _render_sidebar_row row_y u32 tui.hydro 910 1 3 0 4 7
-// @hydro-local _render_sidebar_row idx u64 tui.hydro 910 0 0 56 8 3
-// @hydro-local _render_sidebar_row g *term.TermGrid tui.hydro 911 1 4 0 8 6
-// @hydro-local _render_sidebar_row max_x u32 tui.hydro 912 1 1 0 4 6
-// @hydro-local _render_sidebar_row arr *u64 tui.hydro 917 1 2 0 8 6
-// @hydro-local _render_sidebar_row fidx u64 tui.hydro 918 0 0 64 8 2
-// @hydro-local _render_sidebar_row f *anal.FuncRec tui.hydro 919 0 0 72 8 2
-// @hydro-local _render_sidebar_row bg u32 tui.hydro 920 1 2 0 4 6
-// @hydro-local _render_sidebar_row name_fg u32 tui.hydro 921 0 0 80 4 2
-// @hydro-local _render_sidebar_row name_attr u32 tui.hydro 922 0 0 88 4 2
-// @hydro-local _render_sidebar_row c u32 tui.hydro 931 0 0 96 4 2
-// @hydro-local _render_sidebar_row badge_lim u32 tui.hydro 942 0 0 104 4 2
-// @loc tui.hydro:910
+// @hydro-local _render_sidebar_row st *TuiState tui.hydro 902 1 0 0 8 7
+// @hydro-local _render_sidebar_row x0 u32 tui.hydro 902 0 0 40 4 3
+// @hydro-local _render_sidebar_row w u32 tui.hydro 902 0 0 48 4 3
+// @hydro-local _render_sidebar_row row_y u32 tui.hydro 902 1 3 0 4 7
+// @hydro-local _render_sidebar_row idx u64 tui.hydro 902 0 0 56 8 3
+// @hydro-local _render_sidebar_row g *term.TermGrid tui.hydro 903 1 4 0 8 6
+// @hydro-local _render_sidebar_row max_x u32 tui.hydro 904 1 1 0 4 6
+// @hydro-local _render_sidebar_row arr *u64 tui.hydro 909 1 2 0 8 6
+// @hydro-local _render_sidebar_row fidx u64 tui.hydro 910 0 0 64 8 2
+// @hydro-local _render_sidebar_row f *anal.FuncRec tui.hydro 911 0 0 72 8 2
+// @hydro-local _render_sidebar_row bg u32 tui.hydro 912 1 2 0 4 6
+// @hydro-local _render_sidebar_row name_fg u32 tui.hydro 913 0 0 80 4 2
+// @hydro-local _render_sidebar_row name_attr u32 tui.hydro 914 0 0 88 4 2
+// @hydro-local _render_sidebar_row c u32 tui.hydro 923 0 0 96 4 2
+// @hydro-local _render_sidebar_row badge_lim u32 tui.hydro 934 0 0 104 4 2
+// @loc tui.hydro:902
 align 4
 _render_sidebar_row:
 	do
@@ -5650,20 +5630,20 @@ _render_sidebar_row:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s3:32 := a3:32
-			// @loc tui.hydro:911
+			// @loc tui.hydro:903
 			t0 := r_s0
 			t0 += 112
 			r_s4 := t0
-			// @loc tui.hydro:912
+			// @loc tui.hydro:904
 			t0 = mem64[stack + frame.l1]
 			t1 = mem64[stack + frame.l2]
 			t0:32 += t1:32
 			r_s1 := t0
-			// @loc tui.hydro:913
+			// @loc tui.hydro:905
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[r_s0 + 504]
 			if t0 >=u t1 then
-				// @loc tui.hydro:914
+				// @loc tui.hydro:906
 				a0 := r_s4
 				a1 = mem64[stack + frame.l1]
 				a2 := r_s3
@@ -5685,57 +5665,57 @@ _render_sidebar_row:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:915
+				// @loc tui.hydro:907
 				goto .L125
 			end
-			// @loc tui.hydro:917
+			// @loc tui.hydro:909
 			t0 := r_s0
 			t0 += 216
 			t0 = mem64[t0]
 			r_s2 := t0
-			// @loc tui.hydro:918
+			// @loc tui.hydro:910
 			t0 = mem64[stack + frame.l4]
 			t0 = mem64[r_s2 + t0 * 8]
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:919
+			// @loc tui.hydro:911
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l8]
 			invoke anal.anal_func_at
 			t0 := r0
 			mem64[stack + frame.l9] = t0
-			// @loc tui.hydro:920
+			// @loc tui.hydro:912
 			movi @r_s2, 856343
-			// @loc tui.hydro:921
+			// @loc tui.hydro:913
 			movi @t0, 15134195
 			mem64[stack + frame.l11] = t0
-			// @loc tui.hydro:922
+			// @loc tui.hydro:914
 			t0 = 3
 			mem64[stack + frame.l12] = t0
-			// @loc tui.hydro:923
+			// @loc tui.hydro:915
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[r_s0 + 520]
 			if t0 == t1 then
-				// @loc tui.hydro:924
+				// @loc tui.hydro:916
 				t0 = mem32[r_s0 + 672]
 				if t0 == 0 then
 					movi @r_s2, 2046559
 				else
 					movi @r_s2, 1778736
 				end
-				// @loc tui.hydro:925
+				// @loc tui.hydro:917
 				t0 = 7
 				mem64[stack + frame.l12] = t0
 			end
-			// @loc tui.hydro:927
+			// @loc tui.hydro:919
 			t0 = mem64[stack + frame.l8]
 			t1 = mem64[r_s0 + 512]
 			if t0 == t1 then
-				// @loc tui.hydro:928
+				// @loc tui.hydro:920
 				movi @t0, 8316807
 				mem64[stack + frame.l11] = t0
 			end
-			// @loc tui.hydro:930
+			// @loc tui.hydro:922
 			a0 := r_s4
 			a1 = mem64[stack + frame.l1]
 			a2 := r_s3
@@ -5757,14 +5737,14 @@ _render_sidebar_row:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:931
+			// @loc tui.hydro:923
 			t0 = mem64[stack + frame.l1]
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:932
+			// @loc tui.hydro:924
 			t0 = mem64[stack + frame.l8]
 			t1 = mem64[r_s0 + 512]
 			if t0 == t1 then
-				// @loc tui.hydro:933
+				// @loc tui.hydro:925
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l13]
@@ -5781,7 +5761,7 @@ _render_sidebar_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_5074
+				addr @t0, _hstr_5062
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
 				t0 <<= 24
@@ -5802,7 +5782,7 @@ _render_sidebar_row:
 				t0:32 := r0:32
 				mem64[stack + frame.l13] = t0
 			else
-				// @loc tui.hydro:935
+				// @loc tui.hydro:927
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l13]
@@ -5819,7 +5799,7 @@ _render_sidebar_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_5095
+				addr @t0, _hstr_5083
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
 				t0 <<= 24
@@ -5840,12 +5820,12 @@ _render_sidebar_row:
 				t0:32 := r0:32
 				mem64[stack + frame.l13] = t0
 			end
-			// @loc tui.hydro:937
+			// @loc tui.hydro:929
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:938
+			// @loc tui.hydro:930
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5857,7 +5837,7 @@ _render_sidebar_row:
 			a2 = 6
 			invoke wb.db_push_hex
 			t0 := r0
-			// @loc tui.hydro:939
+			// @loc tui.hydro:931
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -5866,7 +5846,7 @@ _render_sidebar_row:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:940
+			// @loc tui.hydro:932
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l13]
@@ -5916,10 +5896,10 @@ _render_sidebar_row:
 			invoke _draw_span
 			t0:32 := r0:32
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:942
+			// @loc tui.hydro:934
 			t0 := r_s1
 			mem64[stack + frame.l14] = t0
-			// @loc tui.hydro:943
+			// @loc tui.hydro:935
 			t0 = mem64[stack + frame.l13]
 			t0:32 += 4
 			if r_s1 >u t0 then
@@ -5927,7 +5907,7 @@ _render_sidebar_row:
 				t0:32 -= 2
 				mem64[stack + frame.l14] = t0
 			end
-			// @loc tui.hydro:944
+			// @loc tui.hydro:936
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[stack + frame.l9]
@@ -5936,7 +5916,7 @@ _render_sidebar_row:
 			t0 += 432
 			a2 := t0
 			invoke _func_name_into
-			// @loc tui.hydro:945
+			// @loc tui.hydro:937
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l13]
@@ -5987,15 +5967,15 @@ _render_sidebar_row:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:947
+			// @loc tui.hydro:939
 			t0 = mem64[stack + frame.l14]
 			if t0 <u r_s1 then
-				// @loc tui.hydro:948
+				// @loc tui.hydro:940
 				t0 = mem64[stack + frame.l9]
 				t0 = mem32[t0 + 28]
 				t0:32 &= 1
 				if t0 ~= 0 then
-					// @loc tui.hydro:949
+					// @loc tui.hydro:941
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -6029,13 +6009,13 @@ _render_sidebar_row:
 					a3 = mem64[stack + frame.e3]
 					invoke _put_cell
 				else
-					// @loc tui.hydro:950
+					// @loc tui.hydro:942
 					t0 = mem64[stack + frame.l9]
 					t0 = mem32[t0 + 28]
 					t1 = 2
 					t0:32 &= t1:32
 					if t0 ~= 0 then
-						// @loc tui.hydro:951
+						// @loc tui.hydro:943
 						t0 := r_s4
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
@@ -6076,17 +6056,17 @@ _render_sidebar_row:
 		ret
 	end
 
-// @hydro-local _render_sidebar st *TuiState tui.hydro 956 1 0 0 8 7
-// @hydro-local _render_sidebar x0 u32 tui.hydro 956 1 2 0 4 7
-// @hydro-local _render_sidebar w u32 tui.hydro 956 1 4 0 4 7
-// @hydro-local _render_sidebar y_hdr u32 tui.hydro 956 0 0 40 4 3
-// @hydro-local _render_sidebar content_h u32 tui.hydro 956 1 3 0 4 7
-// @hydro-local _render_sidebar g *term.TermGrid tui.hydro 957 0 0 48 8 2
-// @hydro-local _render_sidebar max_x u32 tui.hydro 958 0 0 56 4 2
-// @hydro-local _render_sidebar hdr_fg u32 tui.hydro 959 1 1 0 4 6
-// @hydro-local _render_sidebar hdr_attr u32 tui.hydro 960 0 0 64 4 2
-// @hydro-local _render_sidebar r u32 tui.hydro 987 1 1 0 4 6
-// @loc tui.hydro:956
+// @hydro-local _render_sidebar st *TuiState tui.hydro 948 1 0 0 8 7
+// @hydro-local _render_sidebar x0 u32 tui.hydro 948 1 2 0 4 7
+// @hydro-local _render_sidebar w u32 tui.hydro 948 1 4 0 4 7
+// @hydro-local _render_sidebar y_hdr u32 tui.hydro 948 0 0 40 4 3
+// @hydro-local _render_sidebar content_h u32 tui.hydro 948 1 3 0 4 7
+// @hydro-local _render_sidebar g *term.TermGrid tui.hydro 949 0 0 48 8 2
+// @hydro-local _render_sidebar max_x u32 tui.hydro 950 0 0 56 4 2
+// @hydro-local _render_sidebar hdr_fg u32 tui.hydro 951 1 1 0 4 6
+// @hydro-local _render_sidebar hdr_attr u32 tui.hydro 952 0 0 64 4 2
+// @hydro-local _render_sidebar r u32 tui.hydro 979 1 1 0 4 6
+// @loc tui.hydro:948
 align 4
 _render_sidebar:
 	do
@@ -6109,29 +6089,29 @@ _render_sidebar:
 			r_s4:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:957
+			// @loc tui.hydro:949
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:958
+			// @loc tui.hydro:950
 			t0 := r_s2
 			t0:32 += r_s4:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:959
+			// @loc tui.hydro:951
 			movi @r_s1, 9147550
-			// @loc tui.hydro:960
+			// @loc tui.hydro:952
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:961
+			// @loc tui.hydro:953
 			t0 = mem32[r_s0 + 672]
 			if t0 == 0 then
-				// @loc tui.hydro:962
+				// @loc tui.hydro:954
 				movi @r_s1, 5809919
-				// @loc tui.hydro:963
+				// @loc tui.hydro:955
 				t0 = 7
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc tui.hydro:965
+			// @loc tui.hydro:957
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s2
 			a2 = mem64[stack + frame.l3]
@@ -6153,20 +6133,20 @@ _render_sidebar:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:966
+			// @loc tui.hydro:958
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:967
+			// @loc tui.hydro:959
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_5323
+			addr @t0, _hstr_5311
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:968
+			// @loc tui.hydro:960
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -6174,12 +6154,12 @@ _render_sidebar:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:969
+			// @loc tui.hydro:961
 			t0 := r_s0
 			t0 += 240
 			t0 = mem64[t0 + 8]
 			if t0 >u 0 then
-				// @loc tui.hydro:970
+				// @loc tui.hydro:962
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6188,7 +6168,7 @@ _render_sidebar:
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc tui.hydro:971
+				// @loc tui.hydro:963
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6197,15 +6177,15 @@ _render_sidebar:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc tui.hydro:972
+				// @loc tui.hydro:964
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_5369
+				addr @t0, _hstr_5357
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:973
+				// @loc tui.hydro:965
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6220,7 +6200,7 @@ _render_sidebar:
 				invoke wb.db_push_bytes
 				t0 := r0
 			else
-				// @loc tui.hydro:975
+				// @loc tui.hydro:967
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6230,7 +6210,7 @@ _render_sidebar:
 				invoke wb.db_push_u8
 				t0 := r0
 			end
-			// @loc tui.hydro:977
+			// @loc tui.hydro:969
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -6281,17 +6261,17 @@ _render_sidebar:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:979
+			// @loc tui.hydro:971
 			if r_s3 >u 0 then
-				// @loc tui.hydro:980
+				// @loc tui.hydro:972
 				t0 = mem64[r_s0 + 520]
 				t1 = mem64[r_s0 + 528]
 				if t0 <u t1 then
-					// @loc tui.hydro:981
+					// @loc tui.hydro:973
 					t0 = mem64[r_s0 + 520]
 					mem64[r_s0 + 528] = t0
 				else
-					// @loc tui.hydro:982
+					// @loc tui.hydro:974
 					t0 = mem64[r_s0 + 520]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0 + 528]
@@ -6303,7 +6283,7 @@ _render_sidebar:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
-						// @loc tui.hydro:983
+						// @loc tui.hydro:975
 						t0 = mem64[r_s0 + 520]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
@@ -6315,14 +6295,14 @@ _render_sidebar:
 					end
 				end
 			end
-			// @loc tui.hydro:987
+			// @loc tui.hydro:979
 			r_s1 = 0
-			// @loc tui.hydro:988
+			// @loc tui.hydro:980
 			.L127:
 			if r_s1 >=u r_s3 then
 				goto .L128
 			end
-			// @loc tui.hydro:989
+			// @loc tui.hydro:981
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s4
@@ -6344,7 +6324,7 @@ _render_sidebar:
 				mov x4, @t0
 			end
 			invoke _render_sidebar_row
-			// @loc tui.hydro:990
+			// @loc tui.hydro:982
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
@@ -6355,25 +6335,25 @@ _render_sidebar:
 		ret
 	end
 
-// @hydro-local _draw_insn_str_xref st *TuiState tui.hydro 994 1 0 0 8 7
-// @hydro-local _draw_insn_str_xref va u64 tui.hydro 994 1 3 0 8 7
-// @hydro-local _draw_insn_str_xref pos_lim u64 tui.hydro 994 1 2 0 8 7
-// @hydro-local _draw_insn_str_xref bg u32 tui.hydro 994 0 0 32 4 3
-// @hydro-local _draw_insn_str_xref c u32 tui.hydro 995 1 1 0 4 6
-// @hydro-local _draw_insn_str_xref row_y u32 tui.hydro 996 0 0 40 4 2
-// @hydro-local _draw_insn_str_xref max_x u32 tui.hydro 997 0 0 48 4 2
-// @hydro-local _draw_insn_str_xref flo u64 tui.hydro 998 1 2 0 8 6
-// @hydro-local _draw_insn_str_xref fhi u64 tui.hydro 998 0 0 56 8 2
-// @hydro-local _draw_insn_str_xref xp u64 tui.hydro 999 1 4 0 8 6
-// @hydro-local _draw_insn_str_xref xr *anal.XrefRec tui.hydro 1001 1 2 0 8 6
-// @hydro-local _draw_insn_str_xref sok bool tui.hydro 1003 1 2 0 1 6
-// @hydro-local _draw_insn_str_xref sidx u64 tui.hydro 1003 1 3 0 8 6
-// @hydro-local _draw_insn_str_xref srec *ldr.ImgString tui.hydro 1005 1 3 0 8 6
-// @hydro-local _draw_insn_str_xref slen u64 tui.hydro 1007 1 2 0 8 6
-// @hydro-local _draw_insn_str_xref avail u64 tui.hydro 1008 0 0 64 8 2
-// @hydro-local _draw_insn_str_xref g *term.TermGrid tui.hydro 1011 0 0 72 8 2
-// @hydro-local _draw_insn_str_xref ssty u64 tui.hydro 1012 0 0 80 8 2
-// @loc tui.hydro:994
+// @hydro-local _draw_insn_str_xref st *TuiState tui.hydro 986 1 0 0 8 7
+// @hydro-local _draw_insn_str_xref va u64 tui.hydro 986 1 3 0 8 7
+// @hydro-local _draw_insn_str_xref pos_lim u64 tui.hydro 986 1 2 0 8 7
+// @hydro-local _draw_insn_str_xref bg u32 tui.hydro 986 0 0 32 4 3
+// @hydro-local _draw_insn_str_xref c u32 tui.hydro 987 1 1 0 4 6
+// @hydro-local _draw_insn_str_xref row_y u32 tui.hydro 988 0 0 40 4 2
+// @hydro-local _draw_insn_str_xref max_x u32 tui.hydro 989 0 0 48 4 2
+// @hydro-local _draw_insn_str_xref flo u64 tui.hydro 990 1 2 0 8 6
+// @hydro-local _draw_insn_str_xref fhi u64 tui.hydro 990 0 0 56 8 2
+// @hydro-local _draw_insn_str_xref xp u64 tui.hydro 991 1 4 0 8 6
+// @hydro-local _draw_insn_str_xref xr *anal.XrefRec tui.hydro 993 1 2 0 8 6
+// @hydro-local _draw_insn_str_xref sok bool tui.hydro 995 1 2 0 1 6
+// @hydro-local _draw_insn_str_xref sidx u64 tui.hydro 995 1 3 0 8 6
+// @hydro-local _draw_insn_str_xref srec *ldr.ImgString tui.hydro 997 1 3 0 8 6
+// @hydro-local _draw_insn_str_xref slen u64 tui.hydro 999 1 2 0 8 6
+// @hydro-local _draw_insn_str_xref avail u64 tui.hydro 1000 0 0 64 8 2
+// @hydro-local _draw_insn_str_xref g *term.TermGrid tui.hydro 1003 0 0 72 8 2
+// @hydro-local _draw_insn_str_xref ssty u64 tui.hydro 1004 0 0 80 8 2
+// @loc tui.hydro:986
 align 4
 _draw_insn_str_xref:
 	do
@@ -6387,49 +6367,49 @@ _draw_insn_str_xref:
 			r_s2 := a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:995
+			// @loc tui.hydro:987
 			t0 := r_s2
 			t0 &= 65535
 			t0:32 := t0:32
 			r_s1 := t0
-			// @loc tui.hydro:996
+			// @loc tui.hydro:988
 			t0 := r_s2
 			t0 >>= 16
 			t0 &= 65535
 			t0:32 := t0:32
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:997
+			// @loc tui.hydro:989
 			t0 := r_s2
 			t0 >>= 32
 			t0 &= 65535
 			t0:32 := t0:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:998
+			// @loc tui.hydro:990
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 := r_s3
 			invoke anal.anal_xrefs_from_range
 			r_s2 := r0
 			mem64[stack + frame.l8] = r1
-			// @loc tui.hydro:999
+			// @loc tui.hydro:991
 			r_s4 := r_s2
-			// @loc tui.hydro:1000
+			// @loc tui.hydro:992
 			.L130:
 			t0 = mem64[stack + frame.l8]
 			if r_s4 >=u t0 then
 				goto .L131
 			end
-			// @loc tui.hydro:1001
+			// @loc tui.hydro:993
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 := r_s4
 			invoke anal.anal_xref_from_at
 			t0 := r0
 			r_s2 := t0
-			// @loc tui.hydro:1002
+			// @loc tui.hydro:994
 			t0 = mem32[r_s2 + 16]
 			if t0 == 5 then
-				// @loc tui.hydro:1003
+				// @loc tui.hydro:995
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s2 + 8]
@@ -6437,16 +6417,16 @@ _draw_insn_str_xref:
 				invoke _find_string_at_va
 				r_s2 := r0
 				r_s3 := r1
-				// @loc tui.hydro:1004
+				// @loc tui.hydro:996
 				if r_s2 ~= 0 then
-					// @loc tui.hydro:1005
+					// @loc tui.hydro:997
 					t0 = mem64[r_s0]
 					a0 := t0
 					a1 := r_s3
 					invoke ldr.img_str_at
 					t0 := r0
 					r_s3 := t0
-					// @loc tui.hydro:1006
+					// @loc tui.hydro:998
 					t0 = mem64[r_s3 + 8]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0]
@@ -6454,28 +6434,28 @@ _draw_insn_str_xref:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 <u t1 then
-						// @loc tui.hydro:1007
+						// @loc tui.hydro:999
 						t0 = mem32[r_s3 + 16]
 						r_s2 := t0
-						// @loc tui.hydro:1008
+						// @loc tui.hydro:1000
 						t0 = mem64[r_s0]
 						t0 = mem64[t0 + 8]
 						t1 = mem64[r_s3 + 8]
 						t0 -= t1
 						mem64[stack + frame.l15] = t0
-						// @loc tui.hydro:1009
+						// @loc tui.hydro:1001
 						if r_s2 >u t0 then
 							r_s2 = mem64[stack + frame.l15]
 						end
-						// @loc tui.hydro:1010
+						// @loc tui.hydro:1002
 						if r_s2 >u 28 then
 							r_s2 = 28
 						end
-						// @loc tui.hydro:1011
+						// @loc tui.hydro:1003
 						t0 := r_s0
 						t0 += 112
 						mem64[stack + frame.l16] = t0
-						// @loc tui.hydro:1012
+						// @loc tui.hydro:1004
 						t0 = mem64[stack + frame.l3]
 						t0 <<= 24
 						t1 := t0
@@ -6488,7 +6468,7 @@ _draw_insn_str_xref:
 						t0 = mem64[stack + frame.e0]
 						t0 |= t1
 						mem64[stack + frame.l17] = t0
-						// @loc tui.hydro:1013
+						// @loc tui.hydro:1005
 						t0 = mem64[stack + frame.l16]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
@@ -6505,7 +6485,7 @@ _draw_insn_str_xref:
 						t0 = mem64[stack + frame.e1]
 						t0 |= t1
 						mem64[stack + frame.e1] = t0
-						addr @t0, _hstr_5646
+						addr @t0, _hstr_5634
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.l17]
 						a3 := t0
@@ -6515,7 +6495,7 @@ _draw_insn_str_xref:
 						invoke _draw_cstr
 						t0:32 := r0:32
 						r_s1 := t0
-						// @loc tui.hydro:1014
+						// @loc tui.hydro:1006
 						t0 = mem64[stack + frame.l16]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
@@ -6556,7 +6536,7 @@ _draw_insn_str_xref:
 						invoke _draw_span
 						t0:32 := r0:32
 						r_s1 := t0
-						// @loc tui.hydro:1015
+						// @loc tui.hydro:1007
 						t0 = mem64[stack + frame.l16]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
@@ -6573,7 +6553,7 @@ _draw_insn_str_xref:
 						t0 = mem64[stack + frame.e1]
 						t0 |= t1
 						mem64[stack + frame.e1] = t0
-						addr @t0, _hstr_5680
+						addr @t0, _hstr_5668
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.l17]
 						a3 := t0
@@ -6584,43 +6564,43 @@ _draw_insn_str_xref:
 						t0:32 := r0:32
 						r_s1 := t0
 					end
-					// @loc tui.hydro:1017
+					// @loc tui.hydro:1009
 					r0 := r_s1
 					goto .L129
 				end
 			end
-			// @loc tui.hydro:1020
+			// @loc tui.hydro:1012
 			t0 := r_s4
 			t0 += 1
 			r_s4 := t0
 			goto .L130
 			.L131:
-			// @loc tui.hydro:1022
+			// @loc tui.hydro:1014
 			r0 := r_s1
 			.L129:
 		end
 		ret
 	end
 
-// @hydro-local _render_disas_row st *TuiState tui.hydro 1025 1 0 0 8 7
-// @hydro-local _render_disas_row x0 u32 tui.hydro 1025 1 1 0 4 7
-// @hydro-local _render_disas_row w u32 tui.hydro 1025 1 2 0 4 7
-// @hydro-local _render_disas_row row_y u32 tui.hydro 1025 1 4 0 4 7
-// @hydro-local _render_disas_row ii u64 tui.hydro 1025 0 0 40 8 3
-// @hydro-local _render_disas_row g *term.TermGrid tui.hydro 1026 0 0 48 8 2
-// @hydro-local _render_disas_row max_x u32 tui.hydro 1027 1 3 0 4 6
-// @hydro-local _render_disas_row f *anal.FuncRec tui.hydro 1028 0 0 56 8 2
-// @hydro-local _render_disas_row d *semir.DecInsn tui.hydro 1033 0 0 64 8 2
-// @hydro-local _render_disas_row bg u32 tui.hydro 1034 0 0 72 4 2
-// @hydro-local _render_disas_row c u32 tui.hydro 1039 1 1 0 4 6
-// @hydro-local _render_disas_row xlo u64 tui.hydro 1046 1 2 0 8 6
-// @hydro-local _render_disas_row xhi u64 tui.hydro 1046 0 0 80 8 2
-// @hydro-local _render_disas_row ip const*u8 tui.hydro 1059 0 0 88 8 2
-// @hydro-local _render_disas_row ilen u64 tui.hydro 1060 0 0 96 8 2
-// @hydro-local _render_disas_row sp_pos u64 tui.hydro 1061 1 2 0 8 6
-// @hydro-local _render_disas_row cmt const*u8 tui.hydro 1082 1 0 0 8 6
-// @hydro-local _render_disas_row csty u64 tui.hydro 1084 1 2 0 8 6
-// @loc tui.hydro:1025
+// @hydro-local _render_disas_row st *TuiState tui.hydro 1017 1 0 0 8 7
+// @hydro-local _render_disas_row x0 u32 tui.hydro 1017 1 1 0 4 7
+// @hydro-local _render_disas_row w u32 tui.hydro 1017 1 2 0 4 7
+// @hydro-local _render_disas_row row_y u32 tui.hydro 1017 1 4 0 4 7
+// @hydro-local _render_disas_row ii u64 tui.hydro 1017 0 0 40 8 3
+// @hydro-local _render_disas_row g *term.TermGrid tui.hydro 1018 0 0 48 8 2
+// @hydro-local _render_disas_row max_x u32 tui.hydro 1019 1 3 0 4 6
+// @hydro-local _render_disas_row f *anal.FuncRec tui.hydro 1020 0 0 56 8 2
+// @hydro-local _render_disas_row d *semir.DecInsn tui.hydro 1025 0 0 64 8 2
+// @hydro-local _render_disas_row bg u32 tui.hydro 1026 0 0 72 4 2
+// @hydro-local _render_disas_row c u32 tui.hydro 1031 1 1 0 4 6
+// @hydro-local _render_disas_row xlo u64 tui.hydro 1038 1 2 0 8 6
+// @hydro-local _render_disas_row xhi u64 tui.hydro 1038 0 0 80 8 2
+// @hydro-local _render_disas_row ip const*u8 tui.hydro 1051 0 0 88 8 2
+// @hydro-local _render_disas_row ilen u64 tui.hydro 1052 0 0 96 8 2
+// @hydro-local _render_disas_row sp_pos u64 tui.hydro 1053 1 2 0 8 6
+// @hydro-local _render_disas_row cmt const*u8 tui.hydro 1074 1 0 0 8 6
+// @hydro-local _render_disas_row csty u64 tui.hydro 1076 1 2 0 8 6
+// @loc tui.hydro:1017
 align 4
 _render_disas_row:
 	do
@@ -6641,15 +6621,15 @@ _render_disas_row:
 			r_s1:32 := a1:32
 			r_s2:32 := a2:32
 			r_s4:32 := a3:32
-			// @loc tui.hydro:1026
+			// @loc tui.hydro:1018
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1027
+			// @loc tui.hydro:1019
 			t0 := r_s1
 			t0:32 += r_s2:32
 			r_s3 := t0
-			// @loc tui.hydro:1028
+			// @loc tui.hydro:1020
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -6657,12 +6637,12 @@ _render_disas_row:
 			invoke anal.anal_func_at
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc tui.hydro:1029
+			// @loc tui.hydro:1021
 			t0 = mem32[t0 + 20]
 			t1 := t0
 			t0 = mem64[stack + frame.l4]
 			if t0 >=u t1 then
-				// @loc tui.hydro:1030
+				// @loc tui.hydro:1022
 				a0 = mem64[stack + frame.l5]
 				a1 := r_s1
 				a2 := r_s4
@@ -6684,10 +6664,10 @@ _render_disas_row:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1031
+				// @loc tui.hydro:1023
 				goto .L132
 			end
-			// @loc tui.hydro:1033
+			// @loc tui.hydro:1025
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[stack + frame.l7]
@@ -6698,14 +6678,14 @@ _render_disas_row:
 			invoke anal.anal_insn_at
 			t0 := r0
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1034
+			// @loc tui.hydro:1026
 			movi @t0, 856343
 			mem64[stack + frame.l9] = t0
-			// @loc tui.hydro:1035
+			// @loc tui.hydro:1027
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[r_s0 + 536]
 			if t0 == t1 then
-				// @loc tui.hydro:1036
+				// @loc tui.hydro:1028
 				t0 = mem32[r_s0 + 672]
 				if t0 == 1 then
 					movi @t0, 2046559
@@ -6715,7 +6695,7 @@ _render_disas_row:
 					mem64[stack + frame.l9] = t0
 				end
 			end
-			// @loc tui.hydro:1038
+			// @loc tui.hydro:1030
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s1
 			a2 := r_s4
@@ -6737,16 +6717,16 @@ _render_disas_row:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1039
+			// @loc tui.hydro:1031
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1041
+			// @loc tui.hydro:1033
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1042
+			// @loc tui.hydro:1034
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -6755,7 +6735,7 @@ _render_disas_row:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:1043
+			// @loc tui.hydro:1035
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -6805,7 +6785,7 @@ _render_disas_row:
 			invoke _draw_span
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:1044
+			// @loc tui.hydro:1036
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -6822,7 +6802,7 @@ _render_disas_row:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_5853
+			addr @t0, _hstr_5841
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l9]
 			t0 <<= 24
@@ -6842,7 +6822,7 @@ _render_disas_row:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:1046
+			// @loc tui.hydro:1038
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[stack + frame.l8]
@@ -6851,15 +6831,15 @@ _render_disas_row:
 			invoke anal.anal_xrefs_to_range
 			r_s2 := r0
 			mem64[stack + frame.l12] = r1
-			// @loc tui.hydro:1047
+			// @loc tui.hydro:1039
 			t0 := r1
 			if t0 >u r_s2 then
-				// @loc tui.hydro:1048
+				// @loc tui.hydro:1040
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1049
+				// @loc tui.hydro:1041
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6868,7 +6848,7 @@ _render_disas_row:
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc tui.hydro:1050
+				// @loc tui.hydro:1042
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6877,7 +6857,7 @@ _render_disas_row:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc tui.hydro:1051
+				// @loc tui.hydro:1043
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -6886,7 +6866,7 @@ _render_disas_row:
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc tui.hydro:1052
+				// @loc tui.hydro:1044
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -6937,7 +6917,7 @@ _render_disas_row:
 				t0:32 := r0:32
 				r_s1 := t0
 			else
-				// @loc tui.hydro:1054
+				// @loc tui.hydro:1046
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -6954,7 +6934,7 @@ _render_disas_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_5950
+				addr @t0, _hstr_5938
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l9]
 				t0 <<= 24
@@ -6975,30 +6955,30 @@ _render_disas_row:
 				t0:32 := r0:32
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1057
+			// @loc tui.hydro:1049
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1058
+			// @loc tui.hydro:1050
 			a0 = mem64[stack + frame.l8]
 			t0 := r_s0
 			t0 += 432
 			a1 := t0
 			invoke dec.format_insn
-			// @loc tui.hydro:1059
+			// @loc tui.hydro:1051
 			t0 := r_s0
 			t0 += 432
 			t0 = mem64[t0]
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:1060
+			// @loc tui.hydro:1052
 			t0 := r_s0
 			t0 += 432
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l14] = t0
-			// @loc tui.hydro:1061
+			// @loc tui.hydro:1053
 			r_s2 = 0
-			// @loc tui.hydro:1062
+			// @loc tui.hydro:1054
 			.L133:
 			t0 = mem64[stack + frame.l14]
 			if r_s2 >=u t0 then
@@ -7009,13 +6989,13 @@ _render_disas_row:
 			if t0 == 32 then
 				goto .L134
 			end
-			// @loc tui.hydro:1063
+			// @loc tui.hydro:1055
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
 			goto .L133
 			.L134:
-			// @loc tui.hydro:1065
+			// @loc tui.hydro:1057
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -7061,10 +7041,10 @@ _render_disas_row:
 			invoke _draw_span
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:1066
+			// @loc tui.hydro:1058
 			t0 = mem64[stack + frame.l14]
 			if r_s2 <u t0 then
-				// @loc tui.hydro:1067
+				// @loc tui.hydro:1059
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7114,7 +7094,7 @@ _render_disas_row:
 				t0:32 := r0:32
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1070
+			// @loc tui.hydro:1062
 			t0 = mem64[stack + frame.l8]
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
@@ -7125,7 +7105,7 @@ _render_disas_row:
 			if t0 >=u r_s3 then
 				goto .L135
 			end
-			// @loc tui.hydro:1071
+			// @loc tui.hydro:1063
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -7139,7 +7119,7 @@ _render_disas_row:
 			invoke _va_sym_into
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:1072
+				// @loc tui.hydro:1064
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7156,7 +7136,7 @@ _render_disas_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_6084
+				addr @t0, _hstr_6072
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l9]
 				t0 <<= 24
@@ -7176,7 +7156,7 @@ _render_disas_row:
 				invoke _draw_cstr
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc tui.hydro:1073
+				// @loc tui.hydro:1065
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7228,11 +7208,11 @@ _render_disas_row:
 				r_s1 := t0
 			end
 			.L135:
-			// @loc tui.hydro:1077
+			// @loc tui.hydro:1069
 			t0 := r_s1
 			t0:32 += 6
 			if t0 <u r_s3 then
-				// @loc tui.hydro:1078
+				// @loc tui.hydro:1070
 				t0 := r_s0
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l8]
@@ -7261,11 +7241,11 @@ _render_disas_row:
 				t0:32 := r0:32
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1081
+			// @loc tui.hydro:1073
 			t0 := r_s1
 			t0:32 += 4
 			if t0 <u r_s3 then
-				// @loc tui.hydro:1082
+				// @loc tui.hydro:1074
 				t0 = mem64[r_s0]
 				a0 := t0
 				a1 = 2
@@ -7275,7 +7255,7 @@ _render_disas_row:
 				invoke ldr.img_annot_text
 				t0 := r0
 				r_s0 := t0
-				// @loc tui.hydro:1083
+				// @loc tui.hydro:1075
 				t0 := r_s0
 				if t0 == 0 then
 					goto .L136
@@ -7284,7 +7264,7 @@ _render_disas_row:
 				if t0 == 0 then
 					goto .L136
 				end
-				// @loc tui.hydro:1084
+				// @loc tui.hydro:1076
 				t0 = mem64[stack + frame.l9]
 				t0 <<= 24
 				t1 := t0
@@ -7297,7 +7277,7 @@ _render_disas_row:
 				t0 = mem64[stack + frame.e0]
 				t0 |= t1
 				r_s2 := t0
-				// @loc tui.hydro:1085
+				// @loc tui.hydro:1077
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7314,7 +7294,7 @@ _render_disas_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_6186
+				addr @t0, _hstr_6174
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
 				a3 := t0
@@ -7324,7 +7304,7 @@ _render_disas_row:
 				invoke _draw_cstr
 				t0:32 := r0:32
 				r_s1 := t0
-				// @loc tui.hydro:1086
+				// @loc tui.hydro:1078
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7357,20 +7337,20 @@ _render_disas_row:
 		ret
 	end
 
-// @hydro-local _render_disas st *TuiState tui.hydro 1091 1 0 0 8 7
-// @hydro-local _render_disas x0 u32 tui.hydro 1091 1 2 0 4 7
-// @hydro-local _render_disas w u32 tui.hydro 1091 0 0 40 4 3
-// @hydro-local _render_disas y_hdr u32 tui.hydro 1091 1 3 0 4 7
-// @hydro-local _render_disas content_h u32 tui.hydro 1091 1 4 0 4 7
-// @hydro-local _render_disas g *term.TermGrid tui.hydro 1092 0 0 48 8 2
-// @hydro-local _render_disas max_x u32 tui.hydro 1093 0 0 56 4 2
-// @hydro-local _render_disas hdr_fg u32 tui.hydro 1094 0 0 64 4 2
-// @hydro-local _render_disas hdr_attr u32 tui.hydro 1095 0 0 72 4 2
-// @hydro-local _render_disas r u32 tui.hydro 1104 1 1 0 4 6
-// @hydro-local _render_disas f *anal.FuncRec tui.hydro 1112 1 1 0 8 6
-// @hydro-local _render_disas nins u64 tui.hydro 1126 1 1 0 8 6
-// @hydro-local _render_disas r u32 tui.hydro 1136 1 1 0 4 6
-// @loc tui.hydro:1091
+// @hydro-local _render_disas st *TuiState tui.hydro 1083 1 0 0 8 7
+// @hydro-local _render_disas x0 u32 tui.hydro 1083 1 2 0 4 7
+// @hydro-local _render_disas w u32 tui.hydro 1083 0 0 40 4 3
+// @hydro-local _render_disas y_hdr u32 tui.hydro 1083 1 3 0 4 7
+// @hydro-local _render_disas content_h u32 tui.hydro 1083 1 4 0 4 7
+// @hydro-local _render_disas g *term.TermGrid tui.hydro 1084 0 0 48 8 2
+// @hydro-local _render_disas max_x u32 tui.hydro 1085 0 0 56 4 2
+// @hydro-local _render_disas hdr_fg u32 tui.hydro 1086 0 0 64 4 2
+// @hydro-local _render_disas hdr_attr u32 tui.hydro 1087 0 0 72 4 2
+// @hydro-local _render_disas r u32 tui.hydro 1096 1 1 0 4 6
+// @hydro-local _render_disas f *anal.FuncRec tui.hydro 1104 1 1 0 8 6
+// @hydro-local _render_disas nins u64 tui.hydro 1118 1 1 0 8 6
+// @hydro-local _render_disas r u32 tui.hydro 1128 1 1 0 4 6
+// @loc tui.hydro:1083
 align 4
 _render_disas:
 	do
@@ -7393,32 +7373,32 @@ _render_disas:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s3:32 := a3:32
-			// @loc tui.hydro:1092
+			// @loc tui.hydro:1084
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1093
+			// @loc tui.hydro:1085
 			t0 := r_s2
 			t1 = mem64[stack + frame.l2]
 			t0:32 += t1:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1094
+			// @loc tui.hydro:1086
 			movi @t0, 9147550
 			mem64[stack + frame.l7] = t0
-			// @loc tui.hydro:1095
+			// @loc tui.hydro:1087
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1096
+			// @loc tui.hydro:1088
 			t0 = mem32[r_s0 + 672]
 			if t0 == 1 then
-				// @loc tui.hydro:1097
+				// @loc tui.hydro:1089
 				movi @t0, 5809919
 				mem64[stack + frame.l7] = t0
-				// @loc tui.hydro:1098
+				// @loc tui.hydro:1090
 				t0 = 7
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc tui.hydro:1100
+			// @loc tui.hydro:1092
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s2
 			a2 := r_s3
@@ -7440,11 +7420,11 @@ _render_disas:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1102
+			// @loc tui.hydro:1094
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
-				// @loc tui.hydro:1103
+				// @loc tui.hydro:1095
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -7461,7 +7441,7 @@ _render_disas:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_6271
+				addr @t0, _hstr_6259
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l7]
 				mem64[stack + frame.e3] = t0
@@ -7482,14 +7462,14 @@ _render_disas:
 				a2 = mem64[stack + frame.e2]
 				invoke _draw_cstr
 				t0:32 := r0:32
-				// @loc tui.hydro:1104
+				// @loc tui.hydro:1096
 				r_s1 = 0
-				// @loc tui.hydro:1105
+				// @loc tui.hydro:1097
 				.L138:
 				if r_s1 >=u r_s4 then
 					goto .L139
 				end
-				// @loc tui.hydro:1106
+				// @loc tui.hydro:1098
 				a0 = mem64[stack + frame.l5]
 				a1 := r_s2
 				t0 := r_s3
@@ -7514,16 +7494,16 @@ _render_disas:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1107
+				// @loc tui.hydro:1099
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 				goto .L138
 				.L139:
-				// @loc tui.hydro:1109
+				// @loc tui.hydro:1101
 				goto .L137
 			end
-			// @loc tui.hydro:1112
+			// @loc tui.hydro:1104
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -7531,20 +7511,20 @@ _render_disas:
 			invoke anal.anal_func_at
 			t0 := r0
 			r_s1 := t0
-			// @loc tui.hydro:1113
+			// @loc tui.hydro:1105
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1114
+			// @loc tui.hydro:1106
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6333
+			addr @t0, _hstr_6321
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1115
+			// @loc tui.hydro:1107
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 := r_s1
@@ -7553,7 +7533,7 @@ _render_disas:
 			t0 += 456
 			a2 := t0
 			invoke _func_name_into
-			// @loc tui.hydro:1116
+			// @loc tui.hydro:1108
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -7567,15 +7547,15 @@ _render_disas:
 			a2 := t0
 			invoke wb.db_push_bytes
 			t0 := r0
-			// @loc tui.hydro:1117
+			// @loc tui.hydro:1109
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6373
+			addr @t0, _hstr_6361
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1118
+			// @loc tui.hydro:1110
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -7583,15 +7563,15 @@ _render_disas:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:1119
+			// @loc tui.hydro:1111
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6393
+			addr @t0, _hstr_6381
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1120
+			// @loc tui.hydro:1112
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -7599,15 +7579,15 @@ _render_disas:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:1121
+			// @loc tui.hydro:1113
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6413
+			addr @t0, _hstr_6401
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1122
+			// @loc tui.hydro:1114
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -7615,15 +7595,15 @@ _render_disas:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:1123
+			// @loc tui.hydro:1115
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6435
+			addr @t0, _hstr_6423
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1124
+			// @loc tui.hydro:1116
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -7674,10 +7654,10 @@ _render_disas:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1126
+			// @loc tui.hydro:1118
 			t0 = mem32[r_s1 + 20]
 			r_s1 := t0
-			// @loc tui.hydro:1127
+			// @loc tui.hydro:1119
 			t0 = mem64[r_s0 + 536]
 			if t0 <u r_s1 then
 				goto .L140
@@ -7689,17 +7669,17 @@ _render_disas:
 			t0 -= 1
 			mem64[r_s0 + 536] = t0
 			.L140:
-			// @loc tui.hydro:1128
+			// @loc tui.hydro:1120
 			if r_s4 >u 0 then
-				// @loc tui.hydro:1129
+				// @loc tui.hydro:1121
 				t0 = mem64[r_s0 + 536]
 				t1 = mem64[r_s0 + 544]
 				if t0 <u t1 then
-					// @loc tui.hydro:1130
+					// @loc tui.hydro:1122
 					t0 = mem64[r_s0 + 536]
 					mem64[r_s0 + 544] = t0
 				else
-					// @loc tui.hydro:1131
+					// @loc tui.hydro:1123
 					t0 = mem64[r_s0 + 536]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0 + 544]
@@ -7711,7 +7691,7 @@ _render_disas:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
-						// @loc tui.hydro:1132
+						// @loc tui.hydro:1124
 						t0 = mem64[r_s0 + 536]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s4
@@ -7723,14 +7703,14 @@ _render_disas:
 					end
 				end
 			end
-			// @loc tui.hydro:1136
+			// @loc tui.hydro:1128
 			r_s1 = 0
-			// @loc tui.hydro:1137
+			// @loc tui.hydro:1129
 			.L141:
 			if r_s1 >=u r_s4 then
 				goto .L142
 			end
-			// @loc tui.hydro:1138
+			// @loc tui.hydro:1130
 			a0 := r_s0
 			a1 := r_s2
 			a2 = mem64[stack + frame.l2]
@@ -7752,7 +7732,7 @@ _render_disas:
 				mov x4, @t0
 			end
 			invoke _render_disas_row
-			// @loc tui.hydro:1139
+			// @loc tui.hydro:1131
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
@@ -7763,22 +7743,22 @@ _render_disas:
 		ret
 	end
 
-// @hydro-local _render_decomp_row st *TuiState tui.hydro 1143 1 0 0 8 7
-// @hydro-local _render_decomp_row x0 u32 tui.hydro 1143 1 1 0 4 7
-// @hydro-local _render_decomp_row w u32 tui.hydro 1143 0 0 40 4 3
-// @hydro-local _render_decomp_row row_y u32 tui.hydro 1143 1 2 0 4 7
-// @hydro-local _render_decomp_row li u64 tui.hydro 1143 1 4 0 8 7
-// @hydro-local _render_decomp_row g *term.TermGrid tui.hydro 1144 1 3 0 8 6
-// @hydro-local _render_decomp_row max_x u32 tui.hydro 1145 0 0 48 4 2
-// @hydro-local _render_decomp_row lines *LineSpan tui.hydro 1150 0 0 56 8 2
-// @hydro-local _render_decomp_row base_p const*u8 tui.hydro 1151 0 0 64 8 2
-// @hydro-local _render_decomp_row bg u32 tui.hydro 1152 0 0 72 4 2
-// @hydro-local _render_decomp_row c u32 tui.hydro 1159 1 1 0 4 6
-// @hydro-local _render_decomp_row dsty u64 tui.hydro 1160 0 0 80 8 2
-// @hydro-local _render_decomp_row lp const*u8 tui.hydro 1171 1 0 0 8 6
-// @hydro-local _render_decomp_row llen u64 tui.hydro 1172 0 0 88 8 2
-// @hydro-local _render_decomp_row lfg u32 tui.hydro 1173 0 0 96 4 2
-// @loc tui.hydro:1143
+// @hydro-local _render_decomp_row st *TuiState tui.hydro 1135 1 0 0 8 7
+// @hydro-local _render_decomp_row x0 u32 tui.hydro 1135 1 1 0 4 7
+// @hydro-local _render_decomp_row w u32 tui.hydro 1135 0 0 40 4 3
+// @hydro-local _render_decomp_row row_y u32 tui.hydro 1135 1 2 0 4 7
+// @hydro-local _render_decomp_row li u64 tui.hydro 1135 1 4 0 8 7
+// @hydro-local _render_decomp_row g *term.TermGrid tui.hydro 1136 1 3 0 8 6
+// @hydro-local _render_decomp_row max_x u32 tui.hydro 1137 0 0 48 4 2
+// @hydro-local _render_decomp_row lines *LineSpan tui.hydro 1142 0 0 56 8 2
+// @hydro-local _render_decomp_row base_p const*u8 tui.hydro 1143 0 0 64 8 2
+// @hydro-local _render_decomp_row bg u32 tui.hydro 1144 0 0 72 4 2
+// @hydro-local _render_decomp_row c u32 tui.hydro 1151 1 1 0 4 6
+// @hydro-local _render_decomp_row dsty u64 tui.hydro 1152 0 0 80 8 2
+// @hydro-local _render_decomp_row lp const*u8 tui.hydro 1163 1 0 0 8 6
+// @hydro-local _render_decomp_row llen u64 tui.hydro 1164 0 0 88 8 2
+// @hydro-local _render_decomp_row lfg u32 tui.hydro 1165 0 0 96 4 2
+// @loc tui.hydro:1135
 align 4
 _render_decomp_row:
 	do
@@ -7800,19 +7780,19 @@ _render_decomp_row:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s2:32 := a3:32
-			// @loc tui.hydro:1144
+			// @loc tui.hydro:1136
 			t0 := r_s0
 			t0 += 112
 			r_s3 := t0
-			// @loc tui.hydro:1145
+			// @loc tui.hydro:1137
 			t0 := r_s1
 			t1 = mem64[stack + frame.l2]
 			t0:32 += t1:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1146
+			// @loc tui.hydro:1138
 			t0 = mem64[r_s0 + 552]
 			if r_s4 >=u t0 then
-				// @loc tui.hydro:1147
+				// @loc tui.hydro:1139
 				a0 := r_s3
 				a1 := r_s1
 				a2 := r_s2
@@ -7834,26 +7814,26 @@ _render_decomp_row:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1148
+				// @loc tui.hydro:1140
 				goto .L143
 			end
-			// @loc tui.hydro:1150
+			// @loc tui.hydro:1142
 			t0 := r_s0
 			t0 += 288
 			t0 = mem64[t0]
 			mem64[stack + frame.l7] = t0
-			// @loc tui.hydro:1151
+			// @loc tui.hydro:1143
 			t0 := r_s0
 			t0 += 264
 			t0 = mem64[t0]
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1152
+			// @loc tui.hydro:1144
 			movi @t0, 856343
 			mem64[stack + frame.l9] = t0
-			// @loc tui.hydro:1153
+			// @loc tui.hydro:1145
 			t0 = mem64[r_s0 + 568]
 			if r_s4 == t0 then
-				// @loc tui.hydro:1154
+				// @loc tui.hydro:1146
 				t0 = mem32[r_s0 + 672]
 				if t0 == 1 then
 					movi @t0, 2046559
@@ -7863,7 +7843,7 @@ _render_decomp_row:
 					mem64[stack + frame.l9] = t0
 				end
 			end
-			// @loc tui.hydro:1156
+			// @loc tui.hydro:1148
 			a0 := r_s3
 			a1 := r_s1
 			a2 := r_s2
@@ -7885,12 +7865,12 @@ _render_decomp_row:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1157
+			// @loc tui.hydro:1149
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1158
+			// @loc tui.hydro:1150
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -7899,11 +7879,11 @@ _render_decomp_row:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:1159
+			// @loc tui.hydro:1151
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1160
+			// @loc tui.hydro:1152
 			t0 = mem64[stack + frame.l9]
 			t0 <<= 24
 			t1 := t0
@@ -7916,12 +7896,12 @@ _render_decomp_row:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[stack + frame.l11] = t0
-			// @loc tui.hydro:1161
+			// @loc tui.hydro:1153
 			t0 := r_s0
 			t0 += 432
 			t0 = mem64[t0 + 8]
 			if t0 == 1 then
-				// @loc tui.hydro:1162
+				// @loc tui.hydro:1154
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -7938,7 +7918,7 @@ _render_decomp_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_6688
+				addr @t0, _hstr_6676
 				mem64[stack + frame.e2] = t0
 				t0 = mem64[stack + frame.l11]
 				a3 := t0
@@ -7949,12 +7929,12 @@ _render_decomp_row:
 				t0:32 := r0:32
 				r_s1 := t0
 			else
-				// @loc tui.hydro:1163
+				// @loc tui.hydro:1155
 				t0 := r_s0
 				t0 += 432
 				t0 = mem64[t0 + 8]
 				if t0 == 2 then
-					// @loc tui.hydro:1164
+					// @loc tui.hydro:1156
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 := r_s1
@@ -7971,7 +7951,7 @@ _render_decomp_row:
 					t0 = mem64[stack + frame.e1]
 					t0 |= t1
 					mem64[stack + frame.e1] = t0
-					addr @t0, _hstr_6710
+					addr @t0, _hstr_6698
 					mem64[stack + frame.e2] = t0
 					t0 = mem64[stack + frame.l11]
 					a3 := t0
@@ -7982,12 +7962,12 @@ _render_decomp_row:
 					t0:32 := r0:32
 					r_s1 := t0
 				else
-					// @loc tui.hydro:1165
+					// @loc tui.hydro:1157
 					t0 := r_s0
 					t0 += 432
 					t0 = mem64[t0 + 8]
 					if t0 == 3 then
-						// @loc tui.hydro:1166
+						// @loc tui.hydro:1158
 						t0 := r_s3
 						mem64[stack + frame.e0] = t0
 						t0 := r_s1
@@ -8004,7 +7984,7 @@ _render_decomp_row:
 						t0 = mem64[stack + frame.e1]
 						t0 |= t1
 						mem64[stack + frame.e1] = t0
-						addr @t0, _hstr_6732
+						addr @t0, _hstr_6720
 						mem64[stack + frame.e2] = t0
 						t0 = mem64[stack + frame.l11]
 						a3 := t0
@@ -8017,7 +7997,7 @@ _render_decomp_row:
 					end
 				end
 			end
-			// @loc tui.hydro:1168
+			// @loc tui.hydro:1160
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -8057,7 +8037,7 @@ _render_decomp_row:
 			invoke _draw_span
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:1169
+			// @loc tui.hydro:1161
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -8074,7 +8054,7 @@ _render_decomp_row:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_6768
+			addr @t0, _hstr_6756
 			mem64[stack + frame.e2] = t0
 			t0 = mem64[stack + frame.l11]
 			a3 := t0
@@ -8084,7 +8064,7 @@ _render_decomp_row:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s1 := t0
-			// @loc tui.hydro:1171
+			// @loc tui.hydro:1163
 			t0 := r_s4
 			t0 <<= 4
 			t1 = mem64[stack + frame.l7]
@@ -8093,17 +8073,17 @@ _render_decomp_row:
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s0 := t0
-			// @loc tui.hydro:1172
+			// @loc tui.hydro:1164
 			t0 := r_s4
 			t0 <<= 4
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:1173
+			// @loc tui.hydro:1165
 			movi @t0, 15134195
 			mem64[stack + frame.l14] = t0
-			// @loc tui.hydro:1174
+			// @loc tui.hydro:1166
 			t0 = mem64[stack + frame.l13]
 			if t0 <u 2 then
 				goto .L144
@@ -8116,19 +8096,19 @@ _render_decomp_row:
 			if t0 ~= 47 then
 				goto .L144
 			end
-			// @loc tui.hydro:1175
+			// @loc tui.hydro:1167
 			movi @t0, 10011513
 			mem64[stack + frame.l14] = t0
 			goto .L145
 			.L144:
-			// @loc tui.hydro:1176
+			// @loc tui.hydro:1168
 			if r_s4 == 0 then
-				// @loc tui.hydro:1177
+				// @loc tui.hydro:1169
 				movi @t0, 8316807
 				mem64[stack + frame.l14] = t0
 			end
 			.L145:
-			// @loc tui.hydro:1179
+			// @loc tui.hydro:1171
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -8180,19 +8160,19 @@ _render_decomp_row:
 		ret
 	end
 
-// @hydro-local _render_decomp st *TuiState tui.hydro 1182 1 0 0 8 7
-// @hydro-local _render_decomp x0 u32 tui.hydro 1182 1 2 0 4 7
-// @hydro-local _render_decomp w u32 tui.hydro 1182 1 4 0 4 7
-// @hydro-local _render_decomp y_hdr u32 tui.hydro 1182 0 0 40 4 3
-// @hydro-local _render_decomp content_h u32 tui.hydro 1182 1 3 0 4 7
-// @hydro-local _render_decomp g *term.TermGrid tui.hydro 1183 0 0 48 8 2
-// @hydro-local _render_decomp max_x u32 tui.hydro 1184 0 0 56 4 2
-// @hydro-local _render_decomp hdr_fg u32 tui.hydro 1185 1 1 0 4 6
-// @hydro-local _render_decomp hdr_attr u32 tui.hydro 1186 0 0 64 4 2
-// @hydro-local _render_decomp f *anal.FuncRec tui.hydro 1201 0 0 72 8 2
-// @hydro-local _render_decomp nlines u64 tui.hydro 1208 1 1 0 8 6
-// @hydro-local _render_decomp r u32 tui.hydro 1218 1 1 0 4 6
-// @loc tui.hydro:1182
+// @hydro-local _render_decomp st *TuiState tui.hydro 1174 1 0 0 8 7
+// @hydro-local _render_decomp x0 u32 tui.hydro 1174 1 2 0 4 7
+// @hydro-local _render_decomp w u32 tui.hydro 1174 1 4 0 4 7
+// @hydro-local _render_decomp y_hdr u32 tui.hydro 1174 0 0 40 4 3
+// @hydro-local _render_decomp content_h u32 tui.hydro 1174 1 3 0 4 7
+// @hydro-local _render_decomp g *term.TermGrid tui.hydro 1175 0 0 48 8 2
+// @hydro-local _render_decomp max_x u32 tui.hydro 1176 0 0 56 4 2
+// @hydro-local _render_decomp hdr_fg u32 tui.hydro 1177 1 1 0 4 6
+// @hydro-local _render_decomp hdr_attr u32 tui.hydro 1178 0 0 64 4 2
+// @hydro-local _render_decomp f *anal.FuncRec tui.hydro 1193 0 0 72 8 2
+// @hydro-local _render_decomp nlines u64 tui.hydro 1200 1 1 0 8 6
+// @hydro-local _render_decomp r u32 tui.hydro 1210 1 1 0 4 6
+// @loc tui.hydro:1174
 align 4
 _render_decomp:
 	do
@@ -8215,32 +8195,32 @@ _render_decomp:
 			r_s4:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:1183
+			// @loc tui.hydro:1175
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1184
+			// @loc tui.hydro:1176
 			t0 := r_s2
 			t0:32 += r_s4:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1185
+			// @loc tui.hydro:1177
 			movi @r_s1, 9147550
-			// @loc tui.hydro:1186
+			// @loc tui.hydro:1178
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1187
+			// @loc tui.hydro:1179
 			t0 = mem32[r_s0 + 672]
 			if t0 == 1 then
-				// @loc tui.hydro:1188
+				// @loc tui.hydro:1180
 				movi @r_s1, 5809919
-				// @loc tui.hydro:1189
+				// @loc tui.hydro:1181
 				t0 = 7
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc tui.hydro:1191
+			// @loc tui.hydro:1183
 			a0 := r_s0
 			invoke _ensure_decomp_cache
-			// @loc tui.hydro:1192
+			// @loc tui.hydro:1184
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s2
 			a2 = mem64[stack + frame.l3]
@@ -8262,37 +8242,37 @@ _render_decomp:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1194
+			// @loc tui.hydro:1186
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1195
+			// @loc tui.hydro:1187
 			t0 = mem32[r_s0 + 684]
 			if t0 == 1 then
-				// @loc tui.hydro:1196
+				// @loc tui.hydro:1188
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_6911
+				addr @t0, _hstr_6899
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc tui.hydro:1198
+				// @loc tui.hydro:1190
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_6924
+				addr @t0, _hstr_6912
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			end
-			// @loc tui.hydro:1200
+			// @loc tui.hydro:1192
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 >u 0 then
-				// @loc tui.hydro:1201
+				// @loc tui.hydro:1193
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 512]
@@ -8300,7 +8280,7 @@ _render_decomp:
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc tui.hydro:1202
+				// @loc tui.hydro:1194
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[stack + frame.l9]
@@ -8309,7 +8289,7 @@ _render_decomp:
 				t0 += 456
 				a2 := t0
 				invoke _func_name_into
-				// @loc tui.hydro:1203
+				// @loc tui.hydro:1195
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -8324,15 +8304,15 @@ _render_decomp:
 				invoke wb.db_push_bytes
 				t0 := r0
 			end
-			// @loc tui.hydro:1205
+			// @loc tui.hydro:1197
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_6982
+			addr @t0, _hstr_6970
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1206
+			// @loc tui.hydro:1198
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -8383,10 +8363,10 @@ _render_decomp:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1208
+			// @loc tui.hydro:1200
 			t0 = mem64[r_s0 + 552]
 			r_s1 := t0
-			// @loc tui.hydro:1209
+			// @loc tui.hydro:1201
 			t0 = mem64[r_s0 + 568]
 			if t0 <u r_s1 then
 				goto .L147
@@ -8398,17 +8378,17 @@ _render_decomp:
 			t0 -= 1
 			mem64[r_s0 + 568] = t0
 			.L147:
-			// @loc tui.hydro:1210
+			// @loc tui.hydro:1202
 			if r_s3 >u 0 then
-				// @loc tui.hydro:1211
+				// @loc tui.hydro:1203
 				t0 = mem64[r_s0 + 568]
 				t1 = mem64[r_s0 + 576]
 				if t0 <u t1 then
-					// @loc tui.hydro:1212
+					// @loc tui.hydro:1204
 					t0 = mem64[r_s0 + 568]
 					mem64[r_s0 + 576] = t0
 				else
-					// @loc tui.hydro:1213
+					// @loc tui.hydro:1205
 					t0 = mem64[r_s0 + 568]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0 + 576]
@@ -8420,7 +8400,7 @@ _render_decomp:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
-						// @loc tui.hydro:1214
+						// @loc tui.hydro:1206
 						t0 = mem64[r_s0 + 568]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
@@ -8432,14 +8412,14 @@ _render_decomp:
 					end
 				end
 			end
-			// @loc tui.hydro:1218
+			// @loc tui.hydro:1210
 			r_s1 = 0
-			// @loc tui.hydro:1219
+			// @loc tui.hydro:1211
 			.L148:
 			if r_s1 >=u r_s3 then
 				goto .L149
 			end
-			// @loc tui.hydro:1220
+			// @loc tui.hydro:1212
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s4
@@ -8461,7 +8441,7 @@ _render_decomp:
 				mov x4, @t0
 			end
 			invoke _render_decomp_row
-			// @loc tui.hydro:1221
+			// @loc tui.hydro:1213
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
@@ -8472,21 +8452,21 @@ _render_decomp:
 		ret
 	end
 
-// @hydro-local _render_cfg_row st *TuiState tui.hydro 1225 1 0 0 8 7
-// @hydro-local _render_cfg_row x0 u32 tui.hydro 1225 1 1 0 4 7
-// @hydro-local _render_cfg_row w u32 tui.hydro 1225 1 4 0 4 7
-// @hydro-local _render_cfg_row row_y u32 tui.hydro 1225 0 0 40 4 3
-// @hydro-local _render_cfg_row li u64 tui.hydro 1225 1 2 0 8 7
-// @hydro-local _render_cfg_row g *term.TermGrid tui.hydro 1226 0 0 48 8 2
-// @hydro-local _render_cfg_row max_x u32 tui.hydro 1227 0 0 56 4 2
-// @hydro-local _render_cfg_row lines *LineSpan tui.hydro 1232 0 0 64 8 2
-// @hydro-local _render_cfg_row base_p const*u8 tui.hydro 1233 0 0 72 8 2
-// @hydro-local _render_cfg_row bg u32 tui.hydro 1234 1 3 0 4 6
-// @hydro-local _render_cfg_row lp const*u8 tui.hydro 1239 1 0 0 8 6
-// @hydro-local _render_cfg_row llen u64 tui.hydro 1240 1 2 0 8 6
-// @hydro-local _render_cfg_row lfg u32 tui.hydro 1241 1 4 0 4 6
-// @hydro-local _render_cfg_row lattr u32 tui.hydro 1242 0 0 80 4 2
-// @loc tui.hydro:1225
+// @hydro-local _render_cfg_row st *TuiState tui.hydro 1217 1 0 0 8 7
+// @hydro-local _render_cfg_row x0 u32 tui.hydro 1217 1 1 0 4 7
+// @hydro-local _render_cfg_row w u32 tui.hydro 1217 1 4 0 4 7
+// @hydro-local _render_cfg_row row_y u32 tui.hydro 1217 0 0 40 4 3
+// @hydro-local _render_cfg_row li u64 tui.hydro 1217 1 2 0 8 7
+// @hydro-local _render_cfg_row g *term.TermGrid tui.hydro 1218 0 0 48 8 2
+// @hydro-local _render_cfg_row max_x u32 tui.hydro 1219 0 0 56 4 2
+// @hydro-local _render_cfg_row lines *LineSpan tui.hydro 1224 0 0 64 8 2
+// @hydro-local _render_cfg_row base_p const*u8 tui.hydro 1225 0 0 72 8 2
+// @hydro-local _render_cfg_row bg u32 tui.hydro 1226 1 3 0 4 6
+// @hydro-local _render_cfg_row lp const*u8 tui.hydro 1231 1 0 0 8 6
+// @hydro-local _render_cfg_row llen u64 tui.hydro 1232 1 2 0 8 6
+// @hydro-local _render_cfg_row lfg u32 tui.hydro 1233 1 4 0 4 6
+// @hydro-local _render_cfg_row lattr u32 tui.hydro 1234 0 0 80 4 2
+// @loc tui.hydro:1217
 align 4
 _render_cfg_row:
 	do
@@ -8508,18 +8488,18 @@ _render_cfg_row:
 			r_s4:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:1226
+			// @loc tui.hydro:1218
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1227
+			// @loc tui.hydro:1219
 			t0 := r_s1
 			t0:32 += r_s4:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1228
+			// @loc tui.hydro:1220
 			t0 = mem64[r_s0 + 584]
 			if r_s2 >=u t0 then
-				// @loc tui.hydro:1229
+				// @loc tui.hydro:1221
 				a0 = mem64[stack + frame.l5]
 				a1 := r_s1
 				a2 = mem64[stack + frame.l3]
@@ -8541,25 +8521,25 @@ _render_cfg_row:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1230
+				// @loc tui.hydro:1222
 				goto .L150
 			end
-			// @loc tui.hydro:1232
+			// @loc tui.hydro:1224
 			t0 := r_s0
 			t0 += 336
 			t0 = mem64[t0]
 			mem64[stack + frame.l7] = t0
-			// @loc tui.hydro:1233
+			// @loc tui.hydro:1225
 			t0 := r_s0
 			t0 += 312
 			t0 = mem64[t0]
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1234
+			// @loc tui.hydro:1226
 			movi @r_s3, 856343
-			// @loc tui.hydro:1235
+			// @loc tui.hydro:1227
 			t0 = mem64[r_s0 + 600]
 			if r_s2 == t0 then
-				// @loc tui.hydro:1236
+				// @loc tui.hydro:1228
 				t0 = mem32[r_s0 + 672]
 				if t0 == 1 then
 					movi @r_s3, 2046559
@@ -8567,7 +8547,7 @@ _render_cfg_row:
 					movi @r_s3, 1778736
 				end
 			end
-			// @loc tui.hydro:1238
+			// @loc tui.hydro:1230
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s1
 			a2 = mem64[stack + frame.l3]
@@ -8589,7 +8569,7 @@ _render_cfg_row:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1239
+			// @loc tui.hydro:1231
 			t0 := r_s2
 			t0 <<= 4
 			t1 = mem64[stack + frame.l7]
@@ -8598,19 +8578,19 @@ _render_cfg_row:
 			t1 = mem64[stack + frame.l8]
 			t0 += t1
 			r_s0 := t0
-			// @loc tui.hydro:1240
+			// @loc tui.hydro:1232
 			t0 := r_s2
 			t0 <<= 4
 			t1 = mem64[stack + frame.l7]
 			t0 += t1
 			t0 = mem64[t0 + 8]
 			r_s2 := t0
-			// @loc tui.hydro:1241
+			// @loc tui.hydro:1233
 			movi @r_s4, 15134195
-			// @loc tui.hydro:1242
+			// @loc tui.hydro:1234
 			t0 = 3
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:1243
+			// @loc tui.hydro:1235
 			if r_s2 <u 4 then
 				goto .L151
 			end
@@ -8626,14 +8606,14 @@ _render_cfg_row:
 			if t0 ~= 45 then
 				goto .L151
 			end
-			// @loc tui.hydro:1244
+			// @loc tui.hydro:1236
 			movi @r_s4, 16754263
-			// @loc tui.hydro:1245
+			// @loc tui.hydro:1237
 			t0 = 7
 			mem64[stack + frame.l13] = t0
 			goto .L152
 			.L151:
-			// @loc tui.hydro:1246
+			// @loc tui.hydro:1238
 			if r_s2 <u 3 then
 				goto .L153
 			end
@@ -8649,14 +8629,14 @@ _render_cfg_row:
 			if t0 ~= 62 then
 				goto .L153
 			end
-			// @loc tui.hydro:1247
+			// @loc tui.hydro:1239
 			movi @r_s4, 8316807
-			// @loc tui.hydro:1248
+			// @loc tui.hydro:1240
 			t0 = 7
 			mem64[stack + frame.l13] = t0
 			.L153:
 			.L152:
-			// @loc tui.hydro:1250
+			// @loc tui.hydro:1242
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -8710,19 +8690,19 @@ _render_cfg_row:
 		ret
 	end
 
-// @hydro-local _render_cfg st *TuiState tui.hydro 1253 1 0 0 8 7
-// @hydro-local _render_cfg x0 u32 tui.hydro 1253 1 2 0 4 7
-// @hydro-local _render_cfg w u32 tui.hydro 1253 1 4 0 4 7
-// @hydro-local _render_cfg y_hdr u32 tui.hydro 1253 0 0 40 4 3
-// @hydro-local _render_cfg content_h u32 tui.hydro 1253 1 3 0 4 7
-// @hydro-local _render_cfg g *term.TermGrid tui.hydro 1254 0 0 48 8 2
-// @hydro-local _render_cfg max_x u32 tui.hydro 1255 0 0 56 4 2
-// @hydro-local _render_cfg hdr_fg u32 tui.hydro 1256 1 1 0 4 6
-// @hydro-local _render_cfg hdr_attr u32 tui.hydro 1257 0 0 64 4 2
-// @hydro-local _render_cfg f *anal.FuncRec tui.hydro 1268 0 0 72 8 2
-// @hydro-local _render_cfg nlines u64 tui.hydro 1274 1 1 0 8 6
-// @hydro-local _render_cfg r u32 tui.hydro 1284 1 1 0 4 6
-// @loc tui.hydro:1253
+// @hydro-local _render_cfg st *TuiState tui.hydro 1245 1 0 0 8 7
+// @hydro-local _render_cfg x0 u32 tui.hydro 1245 1 2 0 4 7
+// @hydro-local _render_cfg w u32 tui.hydro 1245 1 4 0 4 7
+// @hydro-local _render_cfg y_hdr u32 tui.hydro 1245 0 0 40 4 3
+// @hydro-local _render_cfg content_h u32 tui.hydro 1245 1 3 0 4 7
+// @hydro-local _render_cfg g *term.TermGrid tui.hydro 1246 0 0 48 8 2
+// @hydro-local _render_cfg max_x u32 tui.hydro 1247 0 0 56 4 2
+// @hydro-local _render_cfg hdr_fg u32 tui.hydro 1248 1 1 0 4 6
+// @hydro-local _render_cfg hdr_attr u32 tui.hydro 1249 0 0 64 4 2
+// @hydro-local _render_cfg f *anal.FuncRec tui.hydro 1260 0 0 72 8 2
+// @hydro-local _render_cfg nlines u64 tui.hydro 1266 1 1 0 8 6
+// @hydro-local _render_cfg r u32 tui.hydro 1276 1 1 0 4 6
+// @loc tui.hydro:1245
 align 4
 _render_cfg:
 	do
@@ -8745,32 +8725,32 @@ _render_cfg:
 			r_s4:32 := a2:32
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:1254
+			// @loc tui.hydro:1246
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1255
+			// @loc tui.hydro:1247
 			t0 := r_s2
 			t0:32 += r_s4:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1256
+			// @loc tui.hydro:1248
 			movi @r_s1, 9147550
-			// @loc tui.hydro:1257
+			// @loc tui.hydro:1249
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1258
+			// @loc tui.hydro:1250
 			t0 = mem32[r_s0 + 672]
 			if t0 == 1 then
-				// @loc tui.hydro:1259
+				// @loc tui.hydro:1251
 				movi @r_s1, 5809919
-				// @loc tui.hydro:1260
+				// @loc tui.hydro:1252
 				t0 = 7
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc tui.hydro:1262
+			// @loc tui.hydro:1254
 			a0 := r_s0
 			invoke _ensure_cfg_cache
-			// @loc tui.hydro:1263
+			// @loc tui.hydro:1255
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s2
 			a2 = mem64[stack + frame.l3]
@@ -8792,24 +8772,24 @@ _render_cfg:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1265
+			// @loc tui.hydro:1257
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1266
+			// @loc tui.hydro:1258
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_7356
+			addr @t0, _hstr_7344
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1267
+			// @loc tui.hydro:1259
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 >u 0 then
-				// @loc tui.hydro:1268
+				// @loc tui.hydro:1260
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 512]
@@ -8817,7 +8797,7 @@ _render_cfg:
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l9] = t0
-				// @loc tui.hydro:1269
+				// @loc tui.hydro:1261
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[stack + frame.l9]
@@ -8826,7 +8806,7 @@ _render_cfg:
 				t0 += 456
 				a2 := t0
 				invoke _func_name_into
-				// @loc tui.hydro:1270
+				// @loc tui.hydro:1262
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -8841,7 +8821,7 @@ _render_cfg:
 				invoke wb.db_push_bytes
 				t0 := r0
 			end
-			// @loc tui.hydro:1272
+			// @loc tui.hydro:1264
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -8892,10 +8872,10 @@ _render_cfg:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1274
+			// @loc tui.hydro:1266
 			t0 = mem64[r_s0 + 584]
 			r_s1 := t0
-			// @loc tui.hydro:1275
+			// @loc tui.hydro:1267
 			t0 = mem64[r_s0 + 600]
 			if t0 <u r_s1 then
 				goto .L155
@@ -8907,17 +8887,17 @@ _render_cfg:
 			t0 -= 1
 			mem64[r_s0 + 600] = t0
 			.L155:
-			// @loc tui.hydro:1276
+			// @loc tui.hydro:1268
 			if r_s3 >u 0 then
-				// @loc tui.hydro:1277
+				// @loc tui.hydro:1269
 				t0 = mem64[r_s0 + 600]
 				t1 = mem64[r_s0 + 608]
 				if t0 <u t1 then
-					// @loc tui.hydro:1278
+					// @loc tui.hydro:1270
 					t0 = mem64[r_s0 + 600]
 					mem64[r_s0 + 608] = t0
 				else
-					// @loc tui.hydro:1279
+					// @loc tui.hydro:1271
 					t0 = mem64[r_s0 + 600]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0 + 608]
@@ -8929,7 +8909,7 @@ _render_cfg:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
-						// @loc tui.hydro:1280
+						// @loc tui.hydro:1272
 						t0 = mem64[r_s0 + 600]
 						mem64[stack + frame.e0] = t0
 						t0 := r_s3
@@ -8941,14 +8921,14 @@ _render_cfg:
 					end
 				end
 			end
-			// @loc tui.hydro:1284
+			// @loc tui.hydro:1276
 			r_s1 = 0
-			// @loc tui.hydro:1285
+			// @loc tui.hydro:1277
 			.L156:
 			if r_s1 >=u r_s3 then
 				goto .L157
 			end
-			// @loc tui.hydro:1286
+			// @loc tui.hydro:1278
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s4
@@ -8970,7 +8950,7 @@ _render_cfg:
 				mov x4, @t0
 			end
 			invoke _render_cfg_row
-			// @loc tui.hydro:1287
+			// @loc tui.hydro:1279
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
@@ -8981,17 +8961,17 @@ _render_cfg:
 		ret
 	end
 
-// @hydro-local _render_doctor_row st *TuiState tui.hydro 1291 1 1 0 8 7
-// @hydro-local _render_doctor_row x0 u32 tui.hydro 1291 1 0 0 4 7
-// @hydro-local _render_doctor_row w u32 tui.hydro 1291 0 0 40 4 3
-// @hydro-local _render_doctor_row row_y u32 tui.hydro 1291 1 3 0 4 7
-// @hydro-local _render_doctor_row fi u64 tui.hydro 1291 0 0 48 8 3
-// @hydro-local _render_doctor_row g *term.TermGrid tui.hydro 1292 1 4 0 8 6
-// @hydro-local _render_doctor_row max_x u32 tui.hydro 1293 0 0 56 4 2
-// @hydro-local _render_doctor_row df *doc.DoctorFinding tui.hydro 1298 0 0 64 8 2
-// @hydro-local _render_doctor_row bg u32 tui.hydro 1299 1 2 0 4 6
-// @hydro-local _render_doctor_row c u32 tui.hydro 1304 1 0 0 4 6
-// @loc tui.hydro:1291
+// @hydro-local _render_doctor_row st *TuiState tui.hydro 1283 1 1 0 8 7
+// @hydro-local _render_doctor_row x0 u32 tui.hydro 1283 1 0 0 4 7
+// @hydro-local _render_doctor_row w u32 tui.hydro 1283 0 0 40 4 3
+// @hydro-local _render_doctor_row row_y u32 tui.hydro 1283 1 3 0 4 7
+// @hydro-local _render_doctor_row fi u64 tui.hydro 1283 0 0 48 8 3
+// @hydro-local _render_doctor_row g *term.TermGrid tui.hydro 1284 1 4 0 8 6
+// @hydro-local _render_doctor_row max_x u32 tui.hydro 1285 0 0 56 4 2
+// @hydro-local _render_doctor_row df *doc.DoctorFinding tui.hydro 1290 0 0 64 8 2
+// @hydro-local _render_doctor_row bg u32 tui.hydro 1291 1 2 0 4 6
+// @hydro-local _render_doctor_row c u32 tui.hydro 1296 1 0 0 4 6
+// @loc tui.hydro:1283
 align 4
 _render_doctor_row:
 	do
@@ -9013,22 +8993,22 @@ _render_doctor_row:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s3:32 := a3:32
-			// @loc tui.hydro:1292
+			// @loc tui.hydro:1284
 			t0 := r_s1
 			t0 += 112
 			r_s4 := t0
-			// @loc tui.hydro:1293
+			// @loc tui.hydro:1285
 			t0 := r_s0
 			t1 = mem64[stack + frame.l2]
 			t0:32 += t1:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1294
+			// @loc tui.hydro:1286
 			t0 = mem64[r_s1 + 16]
 			t0 = mem64[t0 + 24]
 			t1 := t0
 			t0 = mem64[stack + frame.l4]
 			if t0 >=u t1 then
-				// @loc tui.hydro:1295
+				// @loc tui.hydro:1287
 				a0 := r_s4
 				a1 := r_s0
 				a2 := r_s3
@@ -9050,23 +9030,23 @@ _render_doctor_row:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1296
+				// @loc tui.hydro:1288
 				goto .L158
 			end
-			// @loc tui.hydro:1298
+			// @loc tui.hydro:1290
 			t0 = mem64[r_s1 + 16]
 			a0 := t0
 			a1 = mem64[stack + frame.l4]
 			invoke doc.doc_finding_at
 			t0 := r0
 			mem64[stack + frame.l7] = t0
-			// @loc tui.hydro:1299
+			// @loc tui.hydro:1291
 			movi @r_s2, 856343
-			// @loc tui.hydro:1300
+			// @loc tui.hydro:1292
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[r_s1 + 616]
 			if t0 == t1 then
-				// @loc tui.hydro:1301
+				// @loc tui.hydro:1293
 				t0 = mem32[r_s1 + 672]
 				if t0 == 1 then
 					movi @r_s2, 2046559
@@ -9074,7 +9054,7 @@ _render_doctor_row:
 					movi @r_s2, 1778736
 				end
 			end
-			// @loc tui.hydro:1303
+			// @loc tui.hydro:1295
 			a0 := r_s4
 			a1 := r_s0
 			a2 := r_s3
@@ -9096,15 +9076,15 @@ _render_doctor_row:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1304
+			// @loc tui.hydro:1296
 			t0 := r_s0
 			t0:32 += 1
 			r_s0 := t0
-			// @loc tui.hydro:1305
+			// @loc tui.hydro:1297
 			t0 = mem64[stack + frame.l7]
 			t0 = mem32[t0]
 			if t0 == 1 then
-				// @loc tui.hydro:1306
+				// @loc tui.hydro:1298
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -9121,7 +9101,7 @@ _render_doctor_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_7622
+				addr @t0, _hstr_7610
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
 				t0 <<= 24
@@ -9142,11 +9122,11 @@ _render_doctor_row:
 				t0:32 := r0:32
 				r_s0 := t0
 			else
-				// @loc tui.hydro:1307
+				// @loc tui.hydro:1299
 				t0 = mem64[stack + frame.l7]
 				t0 = mem32[t0]
 				if t0 == 2 then
-					// @loc tui.hydro:1308
+					// @loc tui.hydro:1300
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -9163,7 +9143,7 @@ _render_doctor_row:
 					t0 = mem64[stack + frame.e1]
 					t0 |= t1
 					mem64[stack + frame.e1] = t0
-					addr @t0, _hstr_7647
+					addr @t0, _hstr_7635
 					mem64[stack + frame.e2] = t0
 					t0 := r_s2
 					t0 <<= 24
@@ -9184,7 +9164,7 @@ _render_doctor_row:
 					t0:32 := r0:32
 					r_s0 := t0
 				else
-					// @loc tui.hydro:1310
+					// @loc tui.hydro:1302
 					t0 := r_s4
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -9201,7 +9181,7 @@ _render_doctor_row:
 					t0 = mem64[stack + frame.e1]
 					t0 |= t1
 					mem64[stack + frame.e1] = t0
-					addr @t0, _hstr_7668
+					addr @t0, _hstr_7656
 					mem64[stack + frame.e2] = t0
 					t0 := r_s2
 					t0 <<= 24
@@ -9223,7 +9203,7 @@ _render_doctor_row:
 					r_s0 := t0
 				end
 			end
-			// @loc tui.hydro:1312
+			// @loc tui.hydro:1304
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -9240,7 +9220,7 @@ _render_doctor_row:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_7687
+			addr @t0, _hstr_7675
 			mem64[stack + frame.e2] = t0
 			t0 := r_s2
 			t0 <<= 24
@@ -9260,12 +9240,12 @@ _render_doctor_row:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc tui.hydro:1313
+			// @loc tui.hydro:1305
 			t0 := r_s1
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1314
+			// @loc tui.hydro:1306
 			t0 := r_s1
 			t0 += 432
 			a0 := t0
@@ -9274,7 +9254,7 @@ _render_doctor_row:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:1315
+			// @loc tui.hydro:1307
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -9324,7 +9304,7 @@ _render_doctor_row:
 			invoke _draw_span
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc tui.hydro:1316
+			// @loc tui.hydro:1308
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -9341,7 +9321,7 @@ _render_doctor_row:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_7746
+			addr @t0, _hstr_7734
 			mem64[stack + frame.e2] = t0
 			t0 := r_s2
 			t0 <<= 24
@@ -9361,7 +9341,7 @@ _render_doctor_row:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc tui.hydro:1317
+			// @loc tui.hydro:1309
 			t0 := r_s4
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -9402,7 +9382,7 @@ _render_doctor_row:
 			invoke _draw_cstr
 			t0:32 := r0:32
 			r_s0 := t0
-			// @loc tui.hydro:1318
+			// @loc tui.hydro:1310
 			t0 = mem64[stack + frame.l7]
 			t0 = mem64[t0 + 8]
 			if t0 == 0 then
@@ -9414,7 +9394,7 @@ _render_doctor_row:
 			if t0 >=u t1 then
 				goto .L159
 			end
-			// @loc tui.hydro:1319
+			// @loc tui.hydro:1311
 			t0 = mem64[r_s1]
 			a0 := t0
 			t0 = mem64[r_s1 + 8]
@@ -9428,7 +9408,7 @@ _render_doctor_row:
 			invoke _va_sym_into
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:1320
+				// @loc tui.hydro:1312
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -9445,7 +9425,7 @@ _render_doctor_row:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_7807
+				addr @t0, _hstr_7795
 				mem64[stack + frame.e2] = t0
 				t0 := r_s2
 				t0 <<= 24
@@ -9465,7 +9445,7 @@ _render_doctor_row:
 				invoke _draw_cstr
 				t0:32 := r0:32
 				r_s0 := t0
-				// @loc tui.hydro:1321
+				// @loc tui.hydro:1313
 				t0 := r_s4
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -9521,19 +9501,19 @@ _render_doctor_row:
 		ret
 	end
 
-// @hydro-local _render_doctor st *TuiState tui.hydro 1326 1 0 0 8 7
-// @hydro-local _render_doctor x0 u32 tui.hydro 1326 1 2 0 4 7
-// @hydro-local _render_doctor w u32 tui.hydro 1326 1 4 0 4 7
-// @hydro-local _render_doctor y_hdr u32 tui.hydro 1326 1 3 0 4 7
-// @hydro-local _render_doctor content_h u32 tui.hydro 1326 0 0 40 4 3
-// @hydro-local _render_doctor g *term.TermGrid tui.hydro 1327 0 0 48 8 2
-// @hydro-local _render_doctor max_x u32 tui.hydro 1328 0 0 56 4 2
-// @hydro-local _render_doctor hdr_fg u32 tui.hydro 1329 1 1 0 4 6
-// @hydro-local _render_doctor hdr_attr u32 tui.hydro 1330 0 0 64 4 2
-// @hydro-local _render_doctor nfind u64 tui.hydro 1348 0 0 72 8 2
-// @hydro-local _render_doctor r u32 tui.hydro 1352 1 1 0 4 6
-// @hydro-local _render_doctor r u32 tui.hydro 1369 1 1 0 4 6
-// @loc tui.hydro:1326
+// @hydro-local _render_doctor st *TuiState tui.hydro 1318 1 0 0 8 7
+// @hydro-local _render_doctor x0 u32 tui.hydro 1318 1 2 0 4 7
+// @hydro-local _render_doctor w u32 tui.hydro 1318 1 4 0 4 7
+// @hydro-local _render_doctor y_hdr u32 tui.hydro 1318 1 3 0 4 7
+// @hydro-local _render_doctor content_h u32 tui.hydro 1318 0 0 40 4 3
+// @hydro-local _render_doctor g *term.TermGrid tui.hydro 1319 0 0 48 8 2
+// @hydro-local _render_doctor max_x u32 tui.hydro 1320 0 0 56 4 2
+// @hydro-local _render_doctor hdr_fg u32 tui.hydro 1321 1 1 0 4 6
+// @hydro-local _render_doctor hdr_attr u32 tui.hydro 1322 0 0 64 4 2
+// @hydro-local _render_doctor nfind u64 tui.hydro 1340 0 0 72 8 2
+// @hydro-local _render_doctor r u32 tui.hydro 1344 1 1 0 4 6
+// @hydro-local _render_doctor r u32 tui.hydro 1361 1 1 0 4 6
+// @loc tui.hydro:1318
 align 4
 _render_doctor:
 	do
@@ -9555,29 +9535,29 @@ _render_doctor:
 			r_s2:32 := a1:32
 			r_s4:32 := a2:32
 			r_s3:32 := a3:32
-			// @loc tui.hydro:1327
+			// @loc tui.hydro:1319
 			t0 := r_s0
 			t0 += 112
 			mem64[stack + frame.l5] = t0
-			// @loc tui.hydro:1328
+			// @loc tui.hydro:1320
 			t0 := r_s2
 			t0:32 += r_s4:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1329
+			// @loc tui.hydro:1321
 			movi @r_s1, 9147550
-			// @loc tui.hydro:1330
+			// @loc tui.hydro:1322
 			t0 = 3
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1331
+			// @loc tui.hydro:1323
 			t0 = mem32[r_s0 + 672]
 			if t0 == 1 then
-				// @loc tui.hydro:1332
+				// @loc tui.hydro:1324
 				movi @r_s1, 5809919
-				// @loc tui.hydro:1333
+				// @loc tui.hydro:1325
 				t0 = 7
 				mem64[stack + frame.l8] = t0
 			end
-			// @loc tui.hydro:1335
+			// @loc tui.hydro:1327
 			t0 = mem32[r_s0 + 700]
 			if t0 == 0 then
 				t0 = mem64[r_s0]
@@ -9591,7 +9571,7 @@ _render_doctor:
 				mem32[r_s0 + 700] = t0
 			end
 			.L161:
-			// @loc tui.hydro:1336
+			// @loc tui.hydro:1328
 			a0 = mem64[stack + frame.l5]
 			a1 := r_s2
 			a2 := r_s3
@@ -9613,20 +9593,20 @@ _render_doctor:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1338
+			// @loc tui.hydro:1330
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1339
+			// @loc tui.hydro:1331
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_7911
+			addr @t0, _hstr_7899
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1340
+			// @loc tui.hydro:1332
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -9635,15 +9615,15 @@ _render_doctor:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:1341
+			// @loc tui.hydro:1333
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_7932
+			addr @t0, _hstr_7920
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1342
+			// @loc tui.hydro:1334
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -9652,15 +9632,15 @@ _render_doctor:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:1343
+			// @loc tui.hydro:1335
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_7953
+			addr @t0, _hstr_7941
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1344
+			// @loc tui.hydro:1336
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -9669,15 +9649,15 @@ _render_doctor:
 			a1 := t0
 			invoke wb.db_push_u64
 			t0 := r0
-			// @loc tui.hydro:1345
+			// @loc tui.hydro:1337
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_7974
+			addr @t0, _hstr_7962
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1346
+			// @loc tui.hydro:1338
 			t0 = mem64[stack + frame.l5]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -9728,13 +9708,13 @@ _render_doctor:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1348
+			// @loc tui.hydro:1340
 			t0 = mem64[r_s0 + 16]
 			t0 = mem64[t0 + 24]
 			mem64[stack + frame.l9] = t0
-			// @loc tui.hydro:1349
+			// @loc tui.hydro:1341
 			if t0 == 0 then
-				// @loc tui.hydro:1350
+				// @loc tui.hydro:1342
 				a0 = mem64[stack + frame.l5]
 				a1 := r_s2
 				t0 := r_s3
@@ -9758,7 +9738,7 @@ _render_doctor:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1351
+				// @loc tui.hydro:1343
 				t0 = mem64[stack + frame.l5]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -9781,7 +9761,7 @@ _render_doctor:
 				t0 = mem64[stack + frame.e3]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_8034
+				addr @t0, _hstr_8022
 				mem64[stack + frame.e2] = t0
 				movi @t0, 856343
 				t0 <<= 24
@@ -9800,15 +9780,15 @@ _render_doctor:
 				a2 = mem64[stack + frame.e2]
 				invoke _draw_cstr
 				t0:32 := r0:32
-				// @loc tui.hydro:1352
+				// @loc tui.hydro:1344
 				r_s1 = 1
-				// @loc tui.hydro:1353
+				// @loc tui.hydro:1345
 				.L162:
 				t0 = mem64[stack + frame.l4]
 				if r_s1 >=u t0 then
 					goto .L163
 				end
-				// @loc tui.hydro:1354
+				// @loc tui.hydro:1346
 				a0 = mem64[stack + frame.l5]
 				a1 := r_s2
 				t0 := r_s3
@@ -9833,16 +9813,16 @@ _render_doctor:
 					mov x5, @t0
 				end
 				invoke _fill_row
-				// @loc tui.hydro:1355
+				// @loc tui.hydro:1347
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 				goto .L162
 				.L163:
-				// @loc tui.hydro:1357
+				// @loc tui.hydro:1349
 				goto .L160
 			end
-			// @loc tui.hydro:1360
+			// @loc tui.hydro:1352
 			t0 = mem64[r_s0 + 616]
 			t1 = mem64[stack + frame.l9]
 			if t0 >=u t1 then
@@ -9850,18 +9830,18 @@ _render_doctor:
 				t0 -= 1
 				mem64[r_s0 + 616] = t0
 			end
-			// @loc tui.hydro:1361
+			// @loc tui.hydro:1353
 			t0 = mem64[stack + frame.l4]
 			if t0 >u 0 then
-				// @loc tui.hydro:1362
+				// @loc tui.hydro:1354
 				t0 = mem64[r_s0 + 616]
 				t1 = mem64[r_s0 + 624]
 				if t0 <u t1 then
-					// @loc tui.hydro:1363
+					// @loc tui.hydro:1355
 					t0 = mem64[r_s0 + 616]
 					mem64[r_s0 + 624] = t0
 				else
-					// @loc tui.hydro:1364
+					// @loc tui.hydro:1356
 					t0 = mem64[r_s0 + 616]
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s0 + 624]
@@ -9873,7 +9853,7 @@ _render_doctor:
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					if t0 >=u t1 then
-						// @loc tui.hydro:1365
+						// @loc tui.hydro:1357
 						t0 = mem64[r_s0 + 616]
 						mem64[stack + frame.e0] = t0
 						t0 = mem64[stack + frame.l4]
@@ -9885,15 +9865,15 @@ _render_doctor:
 					end
 				end
 			end
-			// @loc tui.hydro:1369
+			// @loc tui.hydro:1361
 			r_s1 = 0
-			// @loc tui.hydro:1370
+			// @loc tui.hydro:1362
 			.L164:
 			t0 = mem64[stack + frame.l4]
 			if r_s1 >=u t0 then
 				goto .L165
 			end
-			// @loc tui.hydro:1371
+			// @loc tui.hydro:1363
 			a0 := r_s0
 			a1 := r_s2
 			a2 := r_s4
@@ -9915,7 +9895,7 @@ _render_doctor:
 				mov x4, @t0
 			end
 			invoke _render_doctor_row
-			// @loc tui.hydro:1372
+			// @loc tui.hydro:1364
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
@@ -9926,39 +9906,39 @@ _render_doctor:
 		ret
 	end
 
-// @hydro-local _render_inspector st *TuiState tui.hydro 1376 1 0 0 8 7
-// @hydro-local _render_inspector x0 u32 tui.hydro 1376 1 2 0 4 7
-// @hydro-local _render_inspector w u32 tui.hydro 1376 0 0 40 4 3
-// @hydro-local _render_inspector y_hdr u32 tui.hydro 1376 1 4 0 4 7
-// @hydro-local _render_inspector content_h u32 tui.hydro 1376 0 0 48 4 3
-// @hydro-local _render_inspector g *term.TermGrid tui.hydro 1377 1 3 0 8 6
-// @hydro-local _render_inspector max_x u32 tui.hydro 1378 0 0 56 4 2
-// @hydro-local _render_inspector r u32 tui.hydro 1382 1 1 0 4 6
-// @hydro-local _render_inspector row u32 tui.hydro 1389 1 1 0 4 6
-// @hydro-local _render_inspector end_row u32 tui.hydro 1390 1 4 0 4 6
-// @hydro-local _render_inspector f *anal.FuncRec tui.hydro 1391 0 0 64 8 2
-// @hydro-local _render_inspector sel_va u64 tui.hydro 1392 0 0 72 8 2
-// @hydro-local _render_inspector ftype const*u8 tui.hydro 1416 0 0 80 8 2
-// @hydro-local _render_inspector xto_va u64 tui.hydro 1424 0 0 88 8 2
-// @hydro-local _render_inspector tlo u64 tui.hydro 1425 0 0 96 8 2
-// @hydro-local _render_inspector thi u64 tui.hydro 1425 0 0 104 8 2
-// @hydro-local _render_inspector tlo2 u64 tui.hydro 1428 0 0 112 8 2
-// @hydro-local _render_inspector thi2 u64 tui.hydro 1428 0 0 120 8 2
-// @hydro-local _render_inspector tp u64 tui.hydro 1440 0 0 128 8 2
-// @hydro-local _render_inspector tshown u64 tui.hydro 1441 0 0 136 8 2
-// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1443 0 0 144 8 2
-// @hydro-local _render_inspector flo u64 tui.hydro 1460 0 0 152 8 2
-// @hydro-local _render_inspector fhi u64 tui.hydro 1460 0 0 160 8 2
-// @hydro-local _render_inspector fp u64 tui.hydro 1469 0 0 168 8 2
-// @hydro-local _render_inspector fshown u64 tui.hydro 1470 0 0 176 8 2
-// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1472 0 0 184 8 2
-// @hydro-local _render_inspector clo u64 tui.hydro 1488 0 0 192 8 2
-// @hydro-local _render_inspector chi u64 tui.hydro 1488 0 0 200 8 2
-// @hydro-local _render_inspector cp u64 tui.hydro 1493 0 0 208 8 2
-// @hydro-local _render_inspector cshown u64 tui.hydro 1494 0 0 216 8 2
-// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1496 0 0 224 8 2
-// @hydro-local _render_inspector scmt const*u8 tui.hydro 1512 1 0 0 8 6
-// @loc tui.hydro:1376
+// @hydro-local _render_inspector st *TuiState tui.hydro 1368 1 0 0 8 7
+// @hydro-local _render_inspector x0 u32 tui.hydro 1368 1 2 0 4 7
+// @hydro-local _render_inspector w u32 tui.hydro 1368 0 0 40 4 3
+// @hydro-local _render_inspector y_hdr u32 tui.hydro 1368 1 4 0 4 7
+// @hydro-local _render_inspector content_h u32 tui.hydro 1368 0 0 48 4 3
+// @hydro-local _render_inspector g *term.TermGrid tui.hydro 1369 1 3 0 8 6
+// @hydro-local _render_inspector max_x u32 tui.hydro 1370 0 0 56 4 2
+// @hydro-local _render_inspector r u32 tui.hydro 1374 1 1 0 4 6
+// @hydro-local _render_inspector row u32 tui.hydro 1381 1 1 0 4 6
+// @hydro-local _render_inspector end_row u32 tui.hydro 1382 1 4 0 4 6
+// @hydro-local _render_inspector f *anal.FuncRec tui.hydro 1383 0 0 64 8 2
+// @hydro-local _render_inspector sel_va u64 tui.hydro 1384 0 0 72 8 2
+// @hydro-local _render_inspector ftype const*u8 tui.hydro 1408 0 0 80 8 2
+// @hydro-local _render_inspector xto_va u64 tui.hydro 1416 0 0 88 8 2
+// @hydro-local _render_inspector tlo u64 tui.hydro 1417 0 0 96 8 2
+// @hydro-local _render_inspector thi u64 tui.hydro 1417 0 0 104 8 2
+// @hydro-local _render_inspector tlo2 u64 tui.hydro 1420 0 0 112 8 2
+// @hydro-local _render_inspector thi2 u64 tui.hydro 1420 0 0 120 8 2
+// @hydro-local _render_inspector tp u64 tui.hydro 1432 0 0 128 8 2
+// @hydro-local _render_inspector tshown u64 tui.hydro 1433 0 0 136 8 2
+// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1435 0 0 144 8 2
+// @hydro-local _render_inspector flo u64 tui.hydro 1452 0 0 152 8 2
+// @hydro-local _render_inspector fhi u64 tui.hydro 1452 0 0 160 8 2
+// @hydro-local _render_inspector fp u64 tui.hydro 1461 0 0 168 8 2
+// @hydro-local _render_inspector fshown u64 tui.hydro 1462 0 0 176 8 2
+// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1464 0 0 184 8 2
+// @hydro-local _render_inspector clo u64 tui.hydro 1480 0 0 192 8 2
+// @hydro-local _render_inspector chi u64 tui.hydro 1480 0 0 200 8 2
+// @hydro-local _render_inspector cp u64 tui.hydro 1485 0 0 208 8 2
+// @hydro-local _render_inspector cshown u64 tui.hydro 1486 0 0 216 8 2
+// @hydro-local _render_inspector xr *anal.XrefRec tui.hydro 1488 0 0 224 8 2
+// @hydro-local _render_inspector scmt const*u8 tui.hydro 1504 1 0 0 8 6
+// @loc tui.hydro:1368
 align 4
 _render_inspector:
 	do
@@ -9981,16 +9961,16 @@ _render_inspector:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s4:32 := a3:32
-			// @loc tui.hydro:1377
+			// @loc tui.hydro:1369
 			t0 := r_s0
 			t0 += 112
 			r_s3 := t0
-			// @loc tui.hydro:1378
+			// @loc tui.hydro:1370
 			t0 := r_s2
 			t1 = mem64[stack + frame.l2]
 			t0:32 += t1:32
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1379
+			// @loc tui.hydro:1371
 			a0 := r_s3
 			a1 := r_s2
 			a2 := r_s4
@@ -10012,7 +9992,7 @@ _render_inspector:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1380
+			// @loc tui.hydro:1372
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10029,7 +10009,7 @@ _render_inspector:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_8195
+			addr @t0, _hstr_8183
 			mem64[stack + frame.e2] = t0
 			movi @t0, 1778220
 			t0 <<= 24
@@ -10048,15 +10028,15 @@ _render_inspector:
 			a2 = mem64[stack + frame.e2]
 			invoke _draw_cstr
 			t0:32 := r0:32
-			// @loc tui.hydro:1382
+			// @loc tui.hydro:1374
 			r_s1 = 0
-			// @loc tui.hydro:1383
+			// @loc tui.hydro:1375
 			.L167:
 			t0 = mem64[stack + frame.l4]
 			if r_s1 >=u t0 then
 				goto .L168
 			end
-			// @loc tui.hydro:1384
+			// @loc tui.hydro:1376
 			a0 := r_s3
 			a1 := r_s2
 			t0 := r_s4
@@ -10081,13 +10061,13 @@ _render_inspector:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1385
+			// @loc tui.hydro:1377
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
 			goto .L167
 			.L168:
-			// @loc tui.hydro:1387
+			// @loc tui.hydro:1379
 			t0 = mem64[r_s0 + 8]
 			t0 = mem64[t0 + 56]
 			if t0 == 0 then
@@ -10100,17 +10080,17 @@ _render_inspector:
 			.L170:
 			goto .L166
 			.L169:
-			// @loc tui.hydro:1389
+			// @loc tui.hydro:1381
 			t0 := r_s4
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1390
+			// @loc tui.hydro:1382
 			t0 := r_s4
 			t0:32 += 1
 			t1 = mem64[stack + frame.l4]
 			t0:32 += t1:32
 			r_s4 := t0
-			// @loc tui.hydro:1391
+			// @loc tui.hydro:1383
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -10118,14 +10098,14 @@ _render_inspector:
 			invoke anal.anal_func_at
 			t0 := r0
 			mem64[stack + frame.l10] = t0
-			// @loc tui.hydro:1392
+			// @loc tui.hydro:1384
 			a0 := r_s0
 			invoke _selected_va
 			t0 := r0
 			mem64[stack + frame.l11] = t0
-			// @loc tui.hydro:1394
+			// @loc tui.hydro:1386
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1395
+				// @loc tui.hydro:1387
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[stack + frame.l10]
@@ -10134,7 +10114,7 @@ _render_inspector:
 				t0 += 432
 				a2 := t0
 				invoke _func_name_into
-				// @loc tui.hydro:1396
+				// @loc tui.hydro:1388
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -10185,19 +10165,19 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1397
+				// @loc tui.hydro:1389
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1399
+			// @loc tui.hydro:1391
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1400
+				// @loc tui.hydro:1392
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1401
+				// @loc tui.hydro:1393
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10206,15 +10186,15 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc tui.hydro:1402
+				// @loc tui.hydro:1394
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_8345
+				addr @t0, _hstr_8333
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1403
+				// @loc tui.hydro:1395
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10223,7 +10203,7 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_hex0x
 				t0 := r0
-				// @loc tui.hydro:1404
+				// @loc tui.hydro:1396
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -10274,19 +10254,19 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1405
+				// @loc tui.hydro:1397
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1407
+			// @loc tui.hydro:1399
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1408
+				// @loc tui.hydro:1400
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1409
+				// @loc tui.hydro:1401
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10295,15 +10275,15 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc tui.hydro:1410
+				// @loc tui.hydro:1402
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_8418
+				addr @t0, _hstr_8406
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1411
+				// @loc tui.hydro:1403
 				t0 = mem64[stack + frame.l10]
 				t0 = mem32[t0 + 28]
 				t1 = 2
@@ -10312,12 +10292,12 @@ _render_inspector:
 					t0 := r_s0
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_8436
+					addr @t0, _hstr_8424
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
-				// @loc tui.hydro:1412
+				// @loc tui.hydro:1404
 				t0 = mem64[stack + frame.l10]
 				t0 = mem32[t0 + 28]
 				t0:32 &= 1
@@ -10325,12 +10305,12 @@ _render_inspector:
 					t0 := r_s0
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_8455
+					addr @t0, _hstr_8443
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				end
-				// @loc tui.hydro:1413
+				// @loc tui.hydro:1405
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -10381,12 +10361,12 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1414
+				// @loc tui.hydro:1406
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1416
+			// @loc tui.hydro:1408
 			t0 = mem64[r_s0]
 			a0 := t0
 			a1 = 4
@@ -10396,7 +10376,7 @@ _render_inspector:
 			invoke ldr.img_annot_text
 			t0 := r0
 			mem64[stack + frame.l12] = t0
-			// @loc tui.hydro:1417
+			// @loc tui.hydro:1409
 			if t0 == 0 then
 				goto .L171
 			end
@@ -10408,7 +10388,7 @@ _render_inspector:
 			if r_s1 >=u r_s4 then
 				goto .L171
 			end
-			// @loc tui.hydro:1418
+			// @loc tui.hydro:1410
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10446,28 +10426,28 @@ _render_inspector:
 			a2 = mem64[stack + frame.e2]
 			invoke _draw_cstr
 			t0:32 := r0:32
-			// @loc tui.hydro:1419
+			// @loc tui.hydro:1411
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
 			.L171:
-			// @loc tui.hydro:1422
+			// @loc tui.hydro:1414
 			if r_s1 <u r_s4 then
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1424
+			// @loc tui.hydro:1416
 			t0 = mem64[stack + frame.l11]
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:1425
+			// @loc tui.hydro:1417
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l13]
 			invoke anal.anal_xrefs_to_range
 			mem64[stack + frame.l14] = r0
 			mem64[stack + frame.l15] = r1
-			// @loc tui.hydro:1426
+			// @loc tui.hydro:1418
 			t0 := r1
 			t1 = mem64[stack + frame.l14]
 			if t0 ~= t1 then
@@ -10480,40 +10460,40 @@ _render_inspector:
 			if t0 == t1 then
 				goto .L172
 			end
-			// @loc tui.hydro:1427
+			// @loc tui.hydro:1419
 			t0 = mem64[stack + frame.l10]
 			t0 = mem64[t0]
 			mem64[stack + frame.l13] = t0
-			// @loc tui.hydro:1428
+			// @loc tui.hydro:1420
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l13]
 			invoke anal.anal_xrefs_to_range
 			mem64[stack + frame.l16] = r0
 			mem64[stack + frame.l17] = r1
-			// @loc tui.hydro:1429
+			// @loc tui.hydro:1421
 			t0 = mem64[stack + frame.l16]
 			mem64[stack + frame.l14] = t0
-			// @loc tui.hydro:1430
+			// @loc tui.hydro:1422
 			t0 = mem64[stack + frame.l17]
 			mem64[stack + frame.l15] = t0
 			.L172:
-			// @loc tui.hydro:1432
+			// @loc tui.hydro:1424
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1433
+				// @loc tui.hydro:1425
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1434
+				// @loc tui.hydro:1426
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_8613
+				addr @t0, _hstr_8601
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1435
+				// @loc tui.hydro:1427
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10523,7 +10503,7 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc tui.hydro:1436
+				// @loc tui.hydro:1428
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10532,7 +10512,7 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc tui.hydro:1437
+				// @loc tui.hydro:1429
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -10583,18 +10563,18 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1438
+				// @loc tui.hydro:1430
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1440
+			// @loc tui.hydro:1432
 			t0 = mem64[stack + frame.l14]
 			mem64[stack + frame.l18] = t0
-			// @loc tui.hydro:1441
+			// @loc tui.hydro:1433
 			t0 = 0
 			mem64[stack + frame.l19] = t0
-			// @loc tui.hydro:1442
+			// @loc tui.hydro:1434
 			.L173:
 			t0 = mem64[stack + frame.l18]
 			t1 = mem64[stack + frame.l15]
@@ -10608,27 +10588,27 @@ _render_inspector:
 			if r_s1 >=u r_s4 then
 				goto .L174
 			end
-			// @loc tui.hydro:1443
+			// @loc tui.hydro:1435
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l18]
 			invoke anal.anal_xref_to_at
 			t0 := r0
 			mem64[stack + frame.l20] = t0
-			// @loc tui.hydro:1444
+			// @loc tui.hydro:1436
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1445
+			// @loc tui.hydro:1437
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_8710
+			addr @t0, _hstr_8698
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1446
+			// @loc tui.hydro:1438
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
@@ -10637,54 +10617,54 @@ _render_inspector:
 			a1 := t0
 			invoke wb.db_push_hex0x
 			t0 := r0
-			// @loc tui.hydro:1447
+			// @loc tui.hydro:1439
 			t0 = mem64[stack + frame.l20]
 			t0 = mem32[t0 + 16]
 			if t0 == 1 then
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_8736
+				addr @t0, _hstr_8724
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc tui.hydro:1448
+				// @loc tui.hydro:1440
 				t0 = mem64[stack + frame.l20]
 				t0 = mem32[t0 + 16]
 				if t0 == 2 then
 					t0 := r_s0
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_8754
+					addr @t0, _hstr_8742
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
 				else
-					// @loc tui.hydro:1449
+					// @loc tui.hydro:1441
 					t0 = mem64[stack + frame.l20]
 					t0 = mem32[t0 + 16]
 					if t0 == 3 then
 						t0 := r_s0
 						t0 += 432
 						a0 := t0
-						addr @t0, _hstr_8772
+						addr @t0, _hstr_8760
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
 					else
-						// @loc tui.hydro:1450
+						// @loc tui.hydro:1442
 						t0 := r_s0
 						t0 += 432
 						a0 := t0
-						addr @t0, _hstr_8785
+						addr @t0, _hstr_8773
 						a1 := t0
 						invoke wb.db_push_cstr
 						t0 := r0
 					end
 				end
 			end
-			// @loc tui.hydro:1452
+			// @loc tui.hydro:1444
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10735,49 +10715,49 @@ _render_inspector:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1453
+			// @loc tui.hydro:1445
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1454
+			// @loc tui.hydro:1446
 			t0 = mem64[stack + frame.l18]
 			t0 += 1
 			mem64[stack + frame.l18] = t0
-			// @loc tui.hydro:1455
+			// @loc tui.hydro:1447
 			t0 = mem64[stack + frame.l19]
 			t0 += 1
 			mem64[stack + frame.l19] = t0
 			goto .L173
 			.L174:
-			// @loc tui.hydro:1458
+			// @loc tui.hydro:1450
 			if r_s1 <u r_s4 then
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1460
+			// @loc tui.hydro:1452
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l11]
 			invoke anal.anal_xrefs_from_range
 			mem64[stack + frame.l21] = r0
 			mem64[stack + frame.l22] = r1
-			// @loc tui.hydro:1461
+			// @loc tui.hydro:1453
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1462
+				// @loc tui.hydro:1454
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1463
+				// @loc tui.hydro:1455
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_8868
+				addr @t0, _hstr_8856
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1464
+				// @loc tui.hydro:1456
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10787,7 +10767,7 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_u64
 				t0 := r0
-				// @loc tui.hydro:1465
+				// @loc tui.hydro:1457
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10796,7 +10776,7 @@ _render_inspector:
 				a1 := t0
 				invoke wb.db_push_u8
 				t0 := r0
-				// @loc tui.hydro:1466
+				// @loc tui.hydro:1458
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -10847,18 +10827,18 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1467
+				// @loc tui.hydro:1459
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1469
+			// @loc tui.hydro:1461
 			t0 = mem64[stack + frame.l21]
 			mem64[stack + frame.l23] = t0
-			// @loc tui.hydro:1470
+			// @loc tui.hydro:1462
 			t0 = 0
 			mem64[stack + frame.l24] = t0
-			// @loc tui.hydro:1471
+			// @loc tui.hydro:1463
 			.L175:
 			t0 = mem64[stack + frame.l23]
 			t1 = mem64[stack + frame.l22]
@@ -10872,27 +10852,27 @@ _render_inspector:
 			if r_s1 >=u r_s4 then
 				goto .L176
 			end
-			// @loc tui.hydro:1472
+			// @loc tui.hydro:1464
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l23]
 			invoke anal.anal_xref_from_at
 			t0 := r0
 			mem64[stack + frame.l25] = t0
-			// @loc tui.hydro:1473
+			// @loc tui.hydro:1465
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1474
+			// @loc tui.hydro:1466
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
-			addr @t0, _hstr_8965
+			addr @t0, _hstr_8953
 			a1 := t0
 			invoke wb.db_push_cstr
 			t0 := r0
-			// @loc tui.hydro:1475
+			// @loc tui.hydro:1467
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 = mem64[r_s0 + 8]
@@ -10906,7 +10886,7 @@ _render_inspector:
 			invoke _va_sym_into
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:1476
+				// @loc tui.hydro:1468
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10921,7 +10901,7 @@ _render_inspector:
 				invoke wb.db_push_bytes
 				t0 := r0
 			else
-				// @loc tui.hydro:1478
+				// @loc tui.hydro:1470
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
@@ -10931,7 +10911,7 @@ _render_inspector:
 				invoke wb.db_push_hex0x
 				t0 := r0
 			end
-			// @loc tui.hydro:1480
+			// @loc tui.hydro:1472
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -10982,27 +10962,27 @@ _render_inspector:
 			a3 = mem64[stack + frame.e3]
 			invoke _draw_span
 			t0:32 := r0:32
-			// @loc tui.hydro:1481
+			// @loc tui.hydro:1473
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1482
+			// @loc tui.hydro:1474
 			t0 = mem64[stack + frame.l23]
 			t0 += 1
 			mem64[stack + frame.l23] = t0
-			// @loc tui.hydro:1483
+			// @loc tui.hydro:1475
 			t0 = mem64[stack + frame.l24]
 			t0 += 1
 			mem64[stack + frame.l24] = t0
 			goto .L175
 			.L176:
-			// @loc tui.hydro:1486
+			// @loc tui.hydro:1478
 			if r_s1 <u r_s4 then
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1488
+			// @loc tui.hydro:1480
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[stack + frame.l10]
@@ -11014,9 +10994,9 @@ _render_inspector:
 			invoke anal.anal_xrefs_from_span
 			mem64[stack + frame.l26] = r0
 			mem64[stack + frame.l27] = r1
-			// @loc tui.hydro:1489
+			// @loc tui.hydro:1481
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1490
+				// @loc tui.hydro:1482
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -11035,7 +11015,7 @@ _render_inspector:
 				t0 = mem64[stack + frame.e2]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_9087
+				addr @t0, _hstr_9075
 				mem64[stack + frame.e2] = t0
 				movi @t0, 856343
 				t0 <<= 24
@@ -11054,18 +11034,18 @@ _render_inspector:
 				a2 = mem64[stack + frame.e2]
 				invoke _draw_cstr
 				t0:32 := r0:32
-				// @loc tui.hydro:1491
+				// @loc tui.hydro:1483
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
 			end
-			// @loc tui.hydro:1493
+			// @loc tui.hydro:1485
 			t0 = mem64[stack + frame.l26]
 			mem64[stack + frame.l28] = t0
-			// @loc tui.hydro:1494
+			// @loc tui.hydro:1486
 			t0 = 0
 			mem64[stack + frame.l29] = t0
-			// @loc tui.hydro:1495
+			// @loc tui.hydro:1487
 			.L177:
 			t0 = mem64[stack + frame.l28]
 			t1 = mem64[stack + frame.l27]
@@ -11079,30 +11059,30 @@ _render_inspector:
 			if r_s1 >=u r_s4 then
 				goto .L178
 			end
-			// @loc tui.hydro:1496
+			// @loc tui.hydro:1488
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			a1 = mem64[stack + frame.l28]
 			invoke anal.anal_xref_from_at
 			t0 := r0
 			mem64[stack + frame.l30] = t0
-			// @loc tui.hydro:1497
+			// @loc tui.hydro:1489
 			t0 = mem32[t0 + 16]
 			if t0 == 1 then
-				// @loc tui.hydro:1498
+				// @loc tui.hydro:1490
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1499
+				// @loc tui.hydro:1491
 				t0 := r_s0
 				t0 += 432
 				a0 := t0
-				addr @t0, _hstr_9150
+				addr @t0, _hstr_9138
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1500
+				// @loc tui.hydro:1492
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 8]
@@ -11116,7 +11096,7 @@ _render_inspector:
 				invoke _va_sym_into
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc tui.hydro:1501
+					// @loc tui.hydro:1493
 					t0 := r_s0
 					t0 += 432
 					a0 := t0
@@ -11131,7 +11111,7 @@ _render_inspector:
 					invoke wb.db_push_bytes
 					t0 := r0
 				else
-					// @loc tui.hydro:1503
+					// @loc tui.hydro:1495
 					t0 := r_s0
 					t0 += 432
 					a0 := t0
@@ -11141,7 +11121,7 @@ _render_inspector:
 					invoke wb.db_push_hex0x
 					t0 := r0
 				end
-				// @loc tui.hydro:1505
+				// @loc tui.hydro:1497
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -11192,22 +11172,22 @@ _render_inspector:
 				a3 = mem64[stack + frame.e3]
 				invoke _draw_span
 				t0:32 := r0:32
-				// @loc tui.hydro:1506
+				// @loc tui.hydro:1498
 				t0 := r_s1
 				t0:32 += 1
 				r_s1 := t0
-				// @loc tui.hydro:1507
+				// @loc tui.hydro:1499
 				t0 = mem64[stack + frame.l29]
 				t0 += 1
 				mem64[stack + frame.l29] = t0
 			end
-			// @loc tui.hydro:1509
+			// @loc tui.hydro:1501
 			t0 = mem64[stack + frame.l28]
 			t0 += 1
 			mem64[stack + frame.l28] = t0
 			goto .L177
 			.L178:
-			// @loc tui.hydro:1512
+			// @loc tui.hydro:1504
 			t0 = mem64[r_s0]
 			a0 := t0
 			a1 = 2
@@ -11215,7 +11195,7 @@ _render_inspector:
 			invoke ldr.img_annot_text
 			t0 := r0
 			r_s0 := t0
-			// @loc tui.hydro:1513
+			// @loc tui.hydro:1505
 			t0 := r_s0
 			if t0 == 0 then
 				goto .L179
@@ -11229,11 +11209,11 @@ _render_inspector:
 			if t0 >=u r_s4 then
 				goto .L179
 			end
-			// @loc tui.hydro:1514
+			// @loc tui.hydro:1506
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1515
+			// @loc tui.hydro:1507
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -11252,7 +11232,7 @@ _render_inspector:
 			t0 = mem64[stack + frame.e2]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_9280
+			addr @t0, _hstr_9268
 			mem64[stack + frame.e2] = t0
 			movi @t0, 856343
 			t0 <<= 24
@@ -11271,13 +11251,13 @@ _render_inspector:
 			a2 = mem64[stack + frame.e2]
 			invoke _draw_cstr
 			t0:32 := r0:32
-			// @loc tui.hydro:1516
+			// @loc tui.hydro:1508
 			t0 := r_s1
 			t0:32 += 1
 			r_s1 := t0
-			// @loc tui.hydro:1517
+			// @loc tui.hydro:1509
 			if r_s1 <u r_s4 then
-				// @loc tui.hydro:1518
+				// @loc tui.hydro:1510
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s2
@@ -11322,16 +11302,16 @@ _render_inspector:
 		ret
 	end
 
-// @hydro-local _render_bottom_bar st *TuiState tui.hydro 1523 1 1 0 8 7
-// @hydro-local _render_bottom_bar g *term.TermGrid tui.hydro 1524 1 3 0 8 6
-// @hydro-local _render_bottom_bar w u32 tui.hydro 1525 1 2 0 4 6
-// @hydro-local _render_bottom_bar row u32 tui.hydro 1526 1 4 0 4 6
-// @hydro-local _render_bottom_bar col u32 tui.hydro 1530 1 0 0 4 6
-// @hydro-local _render_bottom_bar p_ptr const*u8 tui.hydro 1542 0 0 40 8 2
-// @hydro-local _render_bottom_bar p_len u64 tui.hydro 1543 0 0 48 8 2
-// @hydro-local _render_bottom_bar avail u64 tui.hydro 1544 0 0 56 8 2
-// @hydro-local _render_bottom_bar col u32 tui.hydro 1555 1 0 0 4 6
-// @loc tui.hydro:1523
+// @hydro-local _render_bottom_bar st *TuiState tui.hydro 1515 1 1 0 8 7
+// @hydro-local _render_bottom_bar g *term.TermGrid tui.hydro 1516 1 3 0 8 6
+// @hydro-local _render_bottom_bar w u32 tui.hydro 1517 1 2 0 4 6
+// @hydro-local _render_bottom_bar row u32 tui.hydro 1518 1 4 0 4 6
+// @hydro-local _render_bottom_bar col u32 tui.hydro 1522 1 0 0 4 6
+// @hydro-local _render_bottom_bar p_ptr const*u8 tui.hydro 1534 0 0 40 8 2
+// @hydro-local _render_bottom_bar p_len u64 tui.hydro 1535 0 0 48 8 2
+// @hydro-local _render_bottom_bar avail u64 tui.hydro 1536 0 0 56 8 2
+// @hydro-local _render_bottom_bar col u32 tui.hydro 1547 1 0 0 4 6
+// @loc tui.hydro:1515
 align 4
 _render_bottom_bar:
 	do
@@ -11341,18 +11321,18 @@ _render_bottom_bar:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, e1: u64, e2: u64, e3: u64, e4: u64, l5: u64, l6: u64, l7: u64), outargs 48, align 16
 			r_s1 := a0
-			// @loc tui.hydro:1524
+			// @loc tui.hydro:1516
 			t0 := r_s1
 			t0 += 112
 			r_s3 := t0
-			// @loc tui.hydro:1525
+			// @loc tui.hydro:1517
 			t0 = mem32[r_s1 + 664]
 			r_s2 := t0
-			// @loc tui.hydro:1526
+			// @loc tui.hydro:1518
 			t0 = mem32[r_s1 + 668]
 			t0:32 -= 1
 			r_s4 := t0
-			// @loc tui.hydro:1527
+			// @loc tui.hydro:1519
 			a0 := r_s3
 			a1 = 0
 			a2 := r_s4
@@ -11374,15 +11354,15 @@ _render_bottom_bar:
 				mov x5, @t0
 			end
 			invoke _fill_row
-			// @loc tui.hydro:1529
+			// @loc tui.hydro:1521
 			t0 = mem32[r_s1 + 708]
 			if t0 ~= 0 then
-				// @loc tui.hydro:1530
+				// @loc tui.hydro:1522
 				r_s0 = 1
-				// @loc tui.hydro:1531
+				// @loc tui.hydro:1523
 				t0 = mem32[r_s1 + 708]
 				if t0 == 1 then
-					// @loc tui.hydro:1532
+					// @loc tui.hydro:1524
 					t0 := r_s3
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -11399,7 +11379,7 @@ _render_bottom_bar:
 					t0 = mem64[stack + frame.e1]
 					t0 |= t1
 					mem64[stack + frame.e1] = t0
-					addr @t0, _hstr_9371
+					addr @t0, _hstr_9359
 					mem64[stack + frame.e2] = t0
 					movi @t0, 1448738
 					t0 <<= 24
@@ -11420,10 +11400,10 @@ _render_bottom_bar:
 					t0:32 := r0:32
 					r_s0 := t0
 				else
-					// @loc tui.hydro:1533
+					// @loc tui.hydro:1525
 					t0 = mem32[r_s1 + 708]
 					if t0 == 2 then
-						// @loc tui.hydro:1534
+						// @loc tui.hydro:1526
 						t0 := r_s3
 						mem64[stack + frame.e0] = t0
 						t0 := r_s0
@@ -11440,7 +11420,7 @@ _render_bottom_bar:
 						t0 = mem64[stack + frame.e1]
 						t0 |= t1
 						mem64[stack + frame.e1] = t0
-						addr @t0, _hstr_9396
+						addr @t0, _hstr_9384
 						mem64[stack + frame.e2] = t0
 						movi @t0, 1448738
 						t0 <<= 24
@@ -11461,10 +11441,10 @@ _render_bottom_bar:
 						t0:32 := r0:32
 						r_s0 := t0
 					else
-						// @loc tui.hydro:1535
+						// @loc tui.hydro:1527
 						t0 = mem32[r_s1 + 708]
 						if t0 == 3 then
-							// @loc tui.hydro:1536
+							// @loc tui.hydro:1528
 							t0 := r_s3
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
@@ -11481,7 +11461,7 @@ _render_bottom_bar:
 							t0 = mem64[stack + frame.e1]
 							t0 |= t1
 							mem64[stack + frame.e1] = t0
-							addr @t0, _hstr_9421
+							addr @t0, _hstr_9409
 							mem64[stack + frame.e2] = t0
 							movi @t0, 1448738
 							t0 <<= 24
@@ -11502,10 +11482,10 @@ _render_bottom_bar:
 							t0:32 := r0:32
 							r_s0 := t0
 						else
-							// @loc tui.hydro:1537
+							// @loc tui.hydro:1529
 							t0 = mem32[r_s1 + 708]
 							if t0 == 4 then
-								// @loc tui.hydro:1538
+								// @loc tui.hydro:1530
 								t0 := r_s3
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -11522,7 +11502,7 @@ _render_bottom_bar:
 								t0 = mem64[stack + frame.e1]
 								t0 |= t1
 								mem64[stack + frame.e1] = t0
-								addr @t0, _hstr_9446
+								addr @t0, _hstr_9434
 								mem64[stack + frame.e2] = t0
 								movi @t0, 1448738
 								t0 <<= 24
@@ -11543,7 +11523,7 @@ _render_bottom_bar:
 								t0:32 := r0:32
 								r_s0 := t0
 							else
-								// @loc tui.hydro:1540
+								// @loc tui.hydro:1532
 								t0 := r_s3
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -11560,7 +11540,7 @@ _render_bottom_bar:
 								t0 = mem64[stack + frame.e1]
 								t0 |= t1
 								mem64[stack + frame.e1] = t0
-								addr @t0, _hstr_9467
+								addr @t0, _hstr_9455
 								mem64[stack + frame.e2] = t0
 								movi @t0, 1448738
 								t0 <<= 24
@@ -11584,20 +11564,20 @@ _render_bottom_bar:
 						end
 					end
 				end
-				// @loc tui.hydro:1542
+				// @loc tui.hydro:1534
 				t0 := r_s1
 				t0 += 384
 				t0 = mem64[t0]
 				mem64[stack + frame.l5] = t0
-				// @loc tui.hydro:1543
+				// @loc tui.hydro:1535
 				t0 := r_s1
 				t0 += 384
 				t0 = mem64[t0 + 8]
 				mem64[stack + frame.l6] = t0
-				// @loc tui.hydro:1544
+				// @loc tui.hydro:1536
 				t0 = 0
 				mem64[stack + frame.l7] = t0
-				// @loc tui.hydro:1545
+				// @loc tui.hydro:1537
 				t0 := r_s0
 				t0:32 += 1
 				if r_s2 >u t0 then
@@ -11606,22 +11586,22 @@ _render_bottom_bar:
 					t0:32 -= 1
 					mem64[stack + frame.l7] = t0
 				end
-				// @loc tui.hydro:1546
+				// @loc tui.hydro:1538
 				t0 = mem64[stack + frame.l6]
 				t1 = mem64[stack + frame.l7]
 				if t0 >u t1 then
-					// @loc tui.hydro:1547
+					// @loc tui.hydro:1539
 					t0 = mem64[stack + frame.l6]
 					t1 = mem64[stack + frame.l7]
 					t0 -= t1
 					t1 = mem64[stack + frame.l5]
 					t0 += t1
 					mem64[stack + frame.l5] = t0
-					// @loc tui.hydro:1548
+					// @loc tui.hydro:1540
 					t0 = mem64[stack + frame.l7]
 					mem64[stack + frame.l6] = t0
 				end
-				// @loc tui.hydro:1550
+				// @loc tui.hydro:1542
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -11667,7 +11647,7 @@ _render_bottom_bar:
 				invoke _draw_span
 				t0:32 := r0:32
 				r_s0 := t0
-				// @loc tui.hydro:1551
+				// @loc tui.hydro:1543
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -11684,7 +11664,7 @@ _render_bottom_bar:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_9551
+				addr @t0, _hstr_9539
 				mem64[stack + frame.e2] = t0
 				movi @t0, 1448738
 				t0 <<= 24
@@ -11703,17 +11683,17 @@ _render_bottom_bar:
 				a2 = mem64[stack + frame.e2]
 				invoke _draw_cstr
 				t0:32 := r0:32
-				// @loc tui.hydro:1552
+				// @loc tui.hydro:1544
 				goto .L180
 			end
-			// @loc tui.hydro:1555
+			// @loc tui.hydro:1547
 			r_s0 = 1
-			// @loc tui.hydro:1556
+			// @loc tui.hydro:1548
 			t0 := r_s1
 			t0 += 408
 			t0 = mem64[t0 + 8]
 			if t0 >u 0 then
-				// @loc tui.hydro:1557
+				// @loc tui.hydro:1549
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -11763,7 +11743,7 @@ _render_bottom_bar:
 				invoke _draw_span
 				t0:32 := r0:32
 				r_s0 := t0
-				// @loc tui.hydro:1558
+				// @loc tui.hydro:1550
 				t0 := r_s3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -11780,7 +11760,7 @@ _render_bottom_bar:
 				t0 = mem64[stack + frame.e1]
 				t0 |= t1
 				mem64[stack + frame.e1] = t0
-				addr @t0, _hstr_9605
+				addr @t0, _hstr_9593
 				mem64[stack + frame.e2] = t0
 				movi @t0, 1448738
 				t0 <<= 24
@@ -11801,7 +11781,7 @@ _render_bottom_bar:
 				t0:32 := r0:32
 				r_s0 := t0
 			end
-			// @loc tui.hydro:1560
+			// @loc tui.hydro:1552
 			t0 := r_s3
 			mem64[stack + frame.e0] = t0
 			t0 := r_s0
@@ -11818,7 +11798,7 @@ _render_bottom_bar:
 			t0 = mem64[stack + frame.e1]
 			t0 |= t1
 			mem64[stack + frame.e1] = t0
-			addr @t0, _hstr_9624
+			addr @t0, _hstr_9612
 			mem64[stack + frame.e2] = t0
 			movi @t0, 1448738
 			t0 <<= 24
@@ -11842,24 +11822,24 @@ _render_bottom_bar:
 		ret
 	end
 
-// @hydro-local _render_frame st *TuiState tui.hydro 1563 1 0 0 8 7
-// @hydro-local _render_frame t0 u64 tui.hydro 1564 0 0 8 8 2
-// @hydro-local _render_frame w u32 tui.hydro 1568 1 1 0 4 6
-// @hydro-local _render_frame h u32 tui.hydro 1569 0 0 16 4 2
-// @hydro-local _render_frame y_hdr u32 tui.hydro 1570 0 0 24 4 2
-// @hydro-local _render_frame content_h u32 tui.hydro 1571 1 2 0 4 6
-// @hydro-local _render_frame insp_w u32 tui.hydro 1574 0 0 32 4 2
-// @hydro-local _render_frame sb_w u32 tui.hydro 1578 1 3 0 4 6
-// @hydro-local _render_frame vsty u64 tui.hydro 1586 0 0 40 8 2
-// @hydro-local _render_frame main_x u32 tui.hydro 1587 1 4 0 4 6
-// @hydro-local _render_frame main_w u32 tui.hydro 1594 1 3 0 4 6
-// @hydro-local _render_frame insp_div u32 tui.hydro 1596 1 1 0 4 6
-// @hydro-local _render_frame nbytes isize tui.hydro 1614 0 0 48 8 2
-// @hydro-local _render_frame retries u32 tui.hydro 1615 1 2 0 4 6
-// @hydro-local _render_frame next_cap u64 tui.hydro 1618 1 1 0 8 6
-// @hydro-local _render_frame t1 u64 tui.hydro 1628 1 1 0 8 6
-// @hydro-local _render_frame dt u64 tui.hydro 1629 1 1 0 8 6
-// @loc tui.hydro:1563
+// @hydro-local _render_frame st *TuiState tui.hydro 1555 1 0 0 8 7
+// @hydro-local _render_frame t0 u64 tui.hydro 1556 0 0 8 8 2
+// @hydro-local _render_frame w u32 tui.hydro 1560 1 1 0 4 6
+// @hydro-local _render_frame h u32 tui.hydro 1561 0 0 16 4 2
+// @hydro-local _render_frame y_hdr u32 tui.hydro 1562 0 0 24 4 2
+// @hydro-local _render_frame content_h u32 tui.hydro 1563 1 2 0 4 6
+// @hydro-local _render_frame insp_w u32 tui.hydro 1566 0 0 32 4 2
+// @hydro-local _render_frame sb_w u32 tui.hydro 1570 1 3 0 4 6
+// @hydro-local _render_frame vsty u64 tui.hydro 1578 0 0 40 8 2
+// @hydro-local _render_frame main_x u32 tui.hydro 1579 1 4 0 4 6
+// @hydro-local _render_frame main_w u32 tui.hydro 1586 1 3 0 4 6
+// @hydro-local _render_frame insp_div u32 tui.hydro 1588 1 1 0 4 6
+// @hydro-local _render_frame nbytes isize tui.hydro 1606 1 3 0 8 6
+// @hydro-local _render_frame retries u32 tui.hydro 1607 1 2 0 4 6
+// @hydro-local _render_frame next_cap u64 tui.hydro 1610 1 1 0 8 6
+// @hydro-local _render_frame t1 u64 tui.hydro 1620 1 1 0 8 6
+// @hydro-local _render_frame dt u64 tui.hydro 1621 1 1 0 8 6
+// @loc tui.hydro:1555
 align 4
 _render_frame:
 	do
@@ -11867,39 +11847,39 @@ _render_frame:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l6: u64, l8: u64, l12: u64), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(e0: u64, l1: u64, l3: u64, l4: u64, l6: u64, l8: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc tui.hydro:1564
+			// @loc tui.hydro:1556
 			invoke ostime.clock_monotonic_ns
 			t0 := r0
 			mem64[stack + frame.l1] = t0
-			// @loc tui.hydro:1566
+			// @loc tui.hydro:1558
 			a0 := r_s0
 			invoke _render_top_bar
-			// @loc tui.hydro:1568
+			// @loc tui.hydro:1560
 			t0 = mem32[r_s0 + 664]
 			r_s1 := t0
-			// @loc tui.hydro:1569
+			// @loc tui.hydro:1561
 			t0 = mem32[r_s0 + 668]
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:1570
+			// @loc tui.hydro:1562
 			t0 = 1
 			mem64[stack + frame.l4] = t0
-			// @loc tui.hydro:1571
+			// @loc tui.hydro:1563
 			r_s2 = 0
-			// @loc tui.hydro:1572
+			// @loc tui.hydro:1564
 			t0 = mem64[stack + frame.l3]
 			if t0 >u 3 then
 				t0 = mem64[stack + frame.l3]
 				t0:32 -= 3
 				r_s2 := t0
 			end
-			// @loc tui.hydro:1574
+			// @loc tui.hydro:1566
 			t0 = 0
 			mem64[stack + frame.l6] = t0
-			// @loc tui.hydro:1575
+			// @loc tui.hydro:1567
 			if r_s1 >=u 100 then
-				// @loc tui.hydro:1576
+				// @loc tui.hydro:1568
 				if r_s1 >=u 130 then
 					t0 = 34
 					mem64[stack + frame.l6] = t0
@@ -11908,9 +11888,9 @@ _render_frame:
 					mem64[stack + frame.l6] = t0
 				end
 			end
-			// @loc tui.hydro:1578
+			// @loc tui.hydro:1570
 			r_s3 = 0
-			// @loc tui.hydro:1579
+			// @loc tui.hydro:1571
 			t0 = mem32[r_s0 + 680]
 			if t0 == 0 then
 				goto .L182
@@ -11918,20 +11898,20 @@ _render_frame:
 			if r_s1 <u 50 then
 				goto .L182
 			end
-			// @loc tui.hydro:1580
+			// @loc tui.hydro:1572
 			if r_s1 >=u 100 then
 				r_s3 = 28
 			else
-				// @loc tui.hydro:1581
+				// @loc tui.hydro:1573
 				if r_s1 >=u 80 then
 					r_s3 = 24
 				else
-					// @loc tui.hydro:1582
+					// @loc tui.hydro:1574
 					r_s3 = 20
 				end
 			end
 			.L182:
-			// @loc tui.hydro:1586
+			// @loc tui.hydro:1578
 			movi @t0, 856343
 			t0 <<= 24
 			t1 := t0
@@ -11944,11 +11924,11 @@ _render_frame:
 			t0 = mem64[stack + frame.e0]
 			t0 |= t1
 			mem64[stack + frame.l8] = t0
-			// @loc tui.hydro:1587
+			// @loc tui.hydro:1579
 			r_s4 = 0
-			// @loc tui.hydro:1588
+			// @loc tui.hydro:1580
 			if r_s3 >u 0 then
-				// @loc tui.hydro:1589
+				// @loc tui.hydro:1581
 				a0 := r_s0
 				a1 = 0
 				a2 := r_s3
@@ -11962,7 +11942,7 @@ _render_frame:
 					mov x4, @t0
 				end
 				invoke _render_sidebar
-				// @loc tui.hydro:1590
+				// @loc tui.hydro:1582
 				t0 := r_s0
 				t0 += 112
 				a0 := t0
@@ -11980,16 +11960,16 @@ _render_frame:
 					mov x4, @t0
 				end
 				invoke _draw_vline
-				// @loc tui.hydro:1591
+				// @loc tui.hydro:1583
 				t0 := r_s3
 				t0:32 += 1
 				r_s4 := t0
 			end
-			// @loc tui.hydro:1594
+			// @loc tui.hydro:1586
 			t0 := r_s1
 			t0:32 -= r_s4:32
 			r_s3 := t0
-			// @loc tui.hydro:1595
+			// @loc tui.hydro:1587
 			t0 = mem64[stack + frame.l6]
 			if t0 <=u 0 then
 				goto .L183
@@ -11999,17 +11979,17 @@ _render_frame:
 			if r_s3 <=u t0 then
 				goto .L183
 			end
-			// @loc tui.hydro:1596
+			// @loc tui.hydro:1588
 			t0 := r_s1
 			t1 = mem64[stack + frame.l6]
 			t0:32 -= t1:32
 			t0:32 -= 1
 			r_s1 := t0
-			// @loc tui.hydro:1597
+			// @loc tui.hydro:1589
 			t0 := r_s1
 			t0:32 -= r_s4:32
 			r_s3 := t0
-			// @loc tui.hydro:1598
+			// @loc tui.hydro:1590
 			t0 := r_s0
 			t0 += 112
 			a0 := t0
@@ -12027,7 +12007,7 @@ _render_frame:
 				mov x4, @t0
 			end
 			invoke _draw_vline
-			// @loc tui.hydro:1599
+			// @loc tui.hydro:1591
 			a0 := r_s0
 			t0 := r_s1
 			t0:32 += 1
@@ -12044,10 +12024,10 @@ _render_frame:
 			end
 			invoke _render_inspector
 			.L183:
-			// @loc tui.hydro:1602
+			// @loc tui.hydro:1594
 			t0 = mem32[r_s0 + 676]
 			if t0 == 0 then
-				// @loc tui.hydro:1603
+				// @loc tui.hydro:1595
 				a0 := r_s0
 				a1 := r_s4
 				a2 := r_s3
@@ -12062,10 +12042,10 @@ _render_frame:
 				end
 				invoke _render_disas
 			else
-				// @loc tui.hydro:1604
+				// @loc tui.hydro:1596
 				t0 = mem32[r_s0 + 676]
 				if t0 == 1 then
-					// @loc tui.hydro:1605
+					// @loc tui.hydro:1597
 					a0 := r_s0
 					a1 := r_s4
 					a2 := r_s3
@@ -12080,10 +12060,10 @@ _render_frame:
 					end
 					invoke _render_decomp
 				else
-					// @loc tui.hydro:1606
+					// @loc tui.hydro:1598
 					t0 = mem32[r_s0 + 676]
 					if t0 == 2 then
-						// @loc tui.hydro:1607
+						// @loc tui.hydro:1599
 						a0 := r_s0
 						a1 := r_s4
 						a2 := r_s3
@@ -12098,7 +12078,7 @@ _render_frame:
 						end
 						invoke _render_cfg
 					else
-						// @loc tui.hydro:1609
+						// @loc tui.hydro:1601
 						a0 := r_s0
 						a1 := r_s4
 						a2 := r_s3
@@ -12115,10 +12095,10 @@ _render_frame:
 					end
 				end
 			end
-			// @loc tui.hydro:1612
+			// @loc tui.hydro:1604
 			a0 := r_s0
 			invoke _render_bottom_bar
-			// @loc tui.hydro:1614
+			// @loc tui.hydro:1606
 			t0 := r_s0
 			t0 += 112
 			a0 := t0
@@ -12132,38 +12112,37 @@ _render_frame:
 			a2 := t0
 			invoke term.render_diff
 			t0 := r0
-			mem64[stack + frame.l12] = t0
-			// @loc tui.hydro:1615
+			r_s3 := t0
+			// @loc tui.hydro:1607
 			r_s2 = 0
-			// @loc tui.hydro:1616
+			// @loc tui.hydro:1608
 			.L184:
-			t0 = mem64[stack + frame.l12]
-			movi @t1, 18446744073709551588
-			if t0 ~= t1 then
+			movi @t0, 18446744073709551588
+			if r_s3 ~= t0 then
 				goto .L185
 			end
 			if r_s2 >=u 4 then
 				goto .L185
 			end
-			// @loc tui.hydro:1617
+			// @loc tui.hydro:1609
 			t0 := r_s0
 			t0 += 112
 			t0 += 24
 			t1 := t0
 			t0 = 1
 			mem32[t1] = t0
-			// @loc tui.hydro:1618
+			// @loc tui.hydro:1610
 			t0 := r_s0
 			t0 += 192
 			t0 = mem64[t0 + 16]
 			t0 <<= 1
 			r_s1 := t0
-			// @loc tui.hydro:1619
+			// @loc tui.hydro:1611
 			movi @t0, 65536
 			if r_s1 <u t0 then
 				movi @r_s1, 65536
 			end
-			// @loc tui.hydro:1620
+			// @loc tui.hydro:1612
 			t0 := r_s0
 			t0 += 192
 			a0 := t0
@@ -12175,7 +12154,7 @@ _render_frame:
 			end
 			goto .L185
 			.L186:
-			// @loc tui.hydro:1621
+			// @loc tui.hydro:1613
 			t0 := r_s0
 			t0 += 112
 			a0 := t0
@@ -12189,51 +12168,50 @@ _render_frame:
 			a2 := t0
 			invoke term.render_diff
 			t0 := r0
-			mem64[stack + frame.l12] = t0
-			// @loc tui.hydro:1622
+			r_s3 := t0
+			// @loc tui.hydro:1614
 			t0 := r_s2
 			t0:32 += 1
 			r_s2 := t0
 			goto .L184
 			.L185:
-			// @loc tui.hydro:1624
+			// @loc tui.hydro:1616
 			t0 = mem32[r_s0 + 716]
 			if t0 ~= 0 then
 				goto .L187
 			end
-			t0 = mem64[stack + frame.l12]
-			if t0 <=s 0 then
+			if r_s3 <=s 0 then
 				goto .L187
 			end
-			// @loc tui.hydro:1625
+			// @loc tui.hydro:1617
 			a0 = 1
 			t0 := r_s0
 			t0 += 192
 			t0 = mem64[t0]
 			a1 := t0
-			t0 = mem64[stack + frame.l12]
+			t0 := r_s3
 			a2 := t0
 			invoke _write_fd_all
 			.L187:
-			// @loc tui.hydro:1628
+			// @loc tui.hydro:1620
 			invoke ostime.clock_monotonic_ns
 			t0 := r0
 			r_s1 := t0
-			// @loc tui.hydro:1629
+			// @loc tui.hydro:1621
 			t0 := r_s1
 			t1 = mem64[stack + frame.l1]
 			t0 -= t1
 			r_s1 := t0
-			// @loc tui.hydro:1630
+			// @loc tui.hydro:1622
 			t0 := r_s1
 			mem64[r_s0 + 640] = t0
-			// @loc tui.hydro:1631
+			// @loc tui.hydro:1623
 			t0 = mem64[r_s0 + 648]
 			if r_s1 >u t0 then
 				t0 := r_s1
 				mem64[r_s0 + 648] = t0
 			end
-			// @loc tui.hydro:1632
+			// @loc tui.hydro:1624
 			t0 = mem64[r_s0 + 656]
 			t0 += 1
 			mem64[r_s0 + 656] = t0
@@ -12242,9 +12220,9 @@ _render_frame:
 		ret
 	end
 
-// @hydro-local _save_notes_now st *TuiState tui.hydro 1639 1 0 0 8 7
-// @hydro-local _save_notes_now spath const*u8 tui.hydro 1640 1 1 0 8 6
-// @loc tui.hydro:1639
+// @hydro-local _save_notes_now st *TuiState tui.hydro 1631 1 0 0 8 7
+// @hydro-local _save_notes_now spath const*u8 tui.hydro 1632 1 1 0 8 6
+// @loc tui.hydro:1631
 align 4
 _save_notes_now:
 	do
@@ -12254,15 +12232,15 @@ _save_notes_now:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1
 		frame save abi.lr, abi.s0, abi.s1, align 16
 			r_s0 := a0
-			// @loc tui.hydro:1640
+			// @loc tui.hydro:1632
 			t0 = mem64[r_s0 + 24]
 			r_s1 := t0
-			// @loc tui.hydro:1641
+			// @loc tui.hydro:1633
 			t0 := r_s0
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1642
+			// @loc tui.hydro:1634
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L190
@@ -12272,7 +12250,7 @@ _save_notes_now:
 				goto .L189
 			end
 			.L190:
-			// @loc tui.hydro:1643
+			// @loc tui.hydro:1635
 			t0 = mem64[r_s0]
 			a0 := t0
 			t0 := r_s0
@@ -12281,14 +12259,14 @@ _save_notes_now:
 			invoke proj.proj_default_notes_path
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:1644
+				// @loc tui.hydro:1636
 				t0 := r_s0
 				t0 += 432
 				t0 = mem64[t0]
 				r_s1 := t0
 			end
 			.L189:
-			// @loc tui.hydro:1647
+			// @loc tui.hydro:1639
 			t0 := r_s1
 			if t0 == 0 then
 				goto .L192
@@ -12298,38 +12276,38 @@ _save_notes_now:
 				goto .L191
 			end
 			.L192:
-			// @loc tui.hydro:1648
+			// @loc tui.hydro:1640
 			a0 := r_s0
-			addr @t0, _hstr_10068
+			addr @t0, _hstr_10056
 			a1 := t0
 			invoke _set_status
-			// @loc tui.hydro:1649
+			// @loc tui.hydro:1641
 			goto .L188
 			.L191:
-			// @loc tui.hydro:1651
+			// @loc tui.hydro:1643
 			t0 = mem64[r_s0]
 			a0 := t0
 			a1 := r_s1
 			invoke proj.proj_save_notes
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:1652
+				// @loc tui.hydro:1644
 				t0 = 0
 				mem32[r_s0 + 704] = t0
-				// @loc tui.hydro:1653
+				// @loc tui.hydro:1645
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1654
+				// @loc tui.hydro:1646
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
-				addr @t0, _hstr_10099
+				addr @t0, _hstr_10087
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1655
+				// @loc tui.hydro:1647
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
@@ -12337,20 +12315,20 @@ _save_notes_now:
 				invoke wb.db_push_cstr
 				t0 := r0
 			else
-				// @loc tui.hydro:1657
+				// @loc tui.hydro:1649
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1658
+				// @loc tui.hydro:1650
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
-				addr @t0, _hstr_10127
+				addr @t0, _hstr_10115
 				a1 := t0
 				invoke wb.db_push_cstr
 				t0 := r0
-				// @loc tui.hydro:1659
+				// @loc tui.hydro:1651
 				t0 := r_s0
 				t0 += 408
 				a0 := t0
@@ -12363,22 +12341,22 @@ _save_notes_now:
 		ret
 	end
 
-// @hydro-local _commit_prompt st *TuiState tui.hydro 1663 1 0 0 8 7
-// @hydro-local _commit_prompt mode u32 tui.hydro 1664 1 2 0 4 6
-// @hydro-local _commit_prompt p const*u8 tui.hydro 1666 1 3 0 8 6
-// @hydro-local _commit_prompt n u64 tui.hydro 1667 1 1 0 8 6
-// @hydro-local _commit_prompt target_va u64 tui.hydro 1684 1 4 0 8 6
-// @hydro-local _commit_prompt arr *u64 tui.hydro 1686 0 0 0 8 2
-// @hydro-local _commit_prompt sf *anal.FuncRec tui.hydro 1687 0 0 8 8 2
-// @hydro-local _commit_prompt af *anal.FuncRec tui.hydro 1690 0 0 16 8 2
-// @hydro-local _commit_prompt va u64 tui.hydro 1705 1 4 0 8 6
-// @hydro-local _commit_prompt target_va u64 tui.hydro 1715 1 4 0 8 6
-// @hydro-local _commit_prompt arr *u64 tui.hydro 1717 0 0 24 8 2
-// @hydro-local _commit_prompt sf *anal.FuncRec tui.hydro 1718 0 0 32 8 2
-// @hydro-local _commit_prompt af *anal.FuncRec tui.hydro 1721 0 0 40 8 2
-// @hydro-local _commit_prompt ok bool tui.hydro 1732 1 1 0 1 6
-// @hydro-local _commit_prompt va u64 tui.hydro 1732 1 2 0 8 6
-// @loc tui.hydro:1663
+// @hydro-local _commit_prompt st *TuiState tui.hydro 1655 1 0 0 8 7
+// @hydro-local _commit_prompt mode u32 tui.hydro 1656 1 2 0 4 6
+// @hydro-local _commit_prompt p const*u8 tui.hydro 1658 1 3 0 8 6
+// @hydro-local _commit_prompt n u64 tui.hydro 1659 1 1 0 8 6
+// @hydro-local _commit_prompt target_va u64 tui.hydro 1676 1 4 0 8 6
+// @hydro-local _commit_prompt arr *u64 tui.hydro 1678 0 0 0 8 2
+// @hydro-local _commit_prompt sf *anal.FuncRec tui.hydro 1679 0 0 8 8 2
+// @hydro-local _commit_prompt af *anal.FuncRec tui.hydro 1682 0 0 16 8 2
+// @hydro-local _commit_prompt va u64 tui.hydro 1697 1 4 0 8 6
+// @hydro-local _commit_prompt target_va u64 tui.hydro 1707 1 4 0 8 6
+// @hydro-local _commit_prompt arr *u64 tui.hydro 1709 0 0 24 8 2
+// @hydro-local _commit_prompt sf *anal.FuncRec tui.hydro 1710 0 0 32 8 2
+// @hydro-local _commit_prompt af *anal.FuncRec tui.hydro 1713 0 0 40 8 2
+// @hydro-local _commit_prompt ok bool tui.hydro 1724 1 1 0 1 6
+// @hydro-local _commit_prompt va u64 tui.hydro 1724 1 2 0 8 6
+// @loc tui.hydro:1655
 align 4
 _commit_prompt:
 	do
@@ -12388,25 +12366,25 @@ _commit_prompt:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l5: u64, l6: u64, l7: u64, l10: u64, l11: u64, l12: u64), outargs 48, align 16
 			r_s0 := a0
-			// @loc tui.hydro:1664
+			// @loc tui.hydro:1656
 			t0 = mem32[r_s0 + 708]
 			r_s2 := t0
-			// @loc tui.hydro:1665
+			// @loc tui.hydro:1657
 			t0 = 0
 			mem32[r_s0 + 708] = t0
-			// @loc tui.hydro:1666
+			// @loc tui.hydro:1658
 			t0 := r_s0
 			t0 += 384
 			t0 = mem64[t0]
 			r_s3 := t0
-			// @loc tui.hydro:1667
+			// @loc tui.hydro:1659
 			t0 := r_s0
 			t0 += 384
 			t0 = mem64[t0 + 8]
 			r_s1 := t0
-			// @loc tui.hydro:1669
+			// @loc tui.hydro:1661
 			if r_s2 == 1 then
-				// @loc tui.hydro:1670
+				// @loc tui.hydro:1662
 				t0 = mem64[r_s0 + 504]
 				if t0 <=u 0 then
 					goto .L194
@@ -12419,39 +12397,39 @@ _commit_prompt:
 				if t0 <u 50 then
 					goto .L194
 				end
-				// @loc tui.hydro:1671
+				// @loc tui.hydro:1663
 				t0 = 0
 				mem32[r_s0 + 672] = t0
 				.L194:
-				// @loc tui.hydro:1673
+				// @loc tui.hydro:1665
 				a0 := r_s0
-				addr @t0, _hstr_10194
+				addr @t0, _hstr_10182
 				a1 := t0
 				invoke _set_status
-				// @loc tui.hydro:1674
+				// @loc tui.hydro:1666
 				goto .L193
 			end
-			// @loc tui.hydro:1677
+			// @loc tui.hydro:1669
 			if r_s1 == 0 then
-				// @loc tui.hydro:1678
+				// @loc tui.hydro:1670
 				a0 := r_s0
-				addr @t0, _hstr_10208
+				addr @t0, _hstr_10196
 				a1 := t0
 				invoke _set_status
-				// @loc tui.hydro:1679
+				// @loc tui.hydro:1671
 				goto .L193
 			end
-			// @loc tui.hydro:1682
+			// @loc tui.hydro:1674
 			if r_s2 == 2 then
-				// @loc tui.hydro:1683
+				// @loc tui.hydro:1675
 				t0 = mem64[r_s0 + 8]
 				t0 = mem64[t0 + 56]
 				if t0 == 0 then
 					goto .L193
 				end
-				// @loc tui.hydro:1684
+				// @loc tui.hydro:1676
 				r_s4 = 0
-				// @loc tui.hydro:1685
+				// @loc tui.hydro:1677
 				t0 = mem32[r_s0 + 672]
 				if t0 ~= 0 then
 					goto .L195
@@ -12461,12 +12439,12 @@ _commit_prompt:
 				if t0 >=u t1 then
 					goto .L195
 				end
-				// @loc tui.hydro:1686
+				// @loc tui.hydro:1678
 				t0 := r_s0
 				t0 += 216
 				t0 = mem64[t0]
 				mem64[stack + frame.l5] = t0
-				// @loc tui.hydro:1687
+				// @loc tui.hydro:1679
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 520]
@@ -12476,12 +12454,12 @@ _commit_prompt:
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l6] = t0
-				// @loc tui.hydro:1688
+				// @loc tui.hydro:1680
 				t0 = mem64[t0]
 				r_s4 := t0
 				goto .L196
 				.L195:
-				// @loc tui.hydro:1690
+				// @loc tui.hydro:1682
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 512]
@@ -12489,11 +12467,11 @@ _commit_prompt:
 				invoke anal.anal_func_at
 				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc tui.hydro:1691
+				// @loc tui.hydro:1683
 				t0 = mem64[t0]
 				r_s4 := t0
 				.L196:
-				// @loc tui.hydro:1693
+				// @loc tui.hydro:1685
 				t0 = mem64[r_s0]
 				a0 := t0
 				t0 = mem64[r_s0 + 8]
@@ -12511,32 +12489,32 @@ _commit_prompt:
 				invoke proj.proj_rename
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc tui.hydro:1694
+					// @loc tui.hydro:1686
 					t0 = 1
 					mem32[r_s0 + 704] = t0
-					// @loc tui.hydro:1695
+					// @loc tui.hydro:1687
 					t0 = 1
 					mem32[r_s0 + 692] = t0
-					// @loc tui.hydro:1696
+					// @loc tui.hydro:1688
 					t0 = 1
 					mem32[r_s0 + 696] = t0
-					// @loc tui.hydro:1697
+					// @loc tui.hydro:1689
 					a0 := r_s0
 					invoke _rebuild_func_filter
-					// @loc tui.hydro:1698
+					// @loc tui.hydro:1690
 					t0 := r_s0
 					t0 += 408
 					a0 := t0
 					invoke wb.db_reset
-					// @loc tui.hydro:1699
+					// @loc tui.hydro:1691
 					t0 := r_s0
 					t0 += 408
 					a0 := t0
-					addr @t0, _hstr_10324
+					addr @t0, _hstr_10312
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:1700
+					// @loc tui.hydro:1692
 					t0 := r_s0
 					t0 += 408
 					a0 := t0
@@ -12545,21 +12523,21 @@ _commit_prompt:
 					invoke wb.db_push_bytes
 					t0 := r0
 				else
-					// @loc tui.hydro:1702
+					// @loc tui.hydro:1694
 					a0 := r_s0
-					addr @t0, _hstr_10343
+					addr @t0, _hstr_10331
 					a1 := t0
 					invoke _set_status
 				end
 			else
-				// @loc tui.hydro:1704
+				// @loc tui.hydro:1696
 				if r_s2 == 3 then
-					// @loc tui.hydro:1705
+					// @loc tui.hydro:1697
 					a0 := r_s0
 					invoke _selected_va
 					t0 := r0
 					r_s4 := t0
-					// @loc tui.hydro:1706
+					// @loc tui.hydro:1698
 					t0 = mem64[r_s0]
 					a0 := t0
 					a1 := r_s4
@@ -12568,36 +12546,36 @@ _commit_prompt:
 					invoke proj.proj_comment
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc tui.hydro:1707
+						// @loc tui.hydro:1699
 						t0 = 1
 						mem32[r_s0 + 704] = t0
-						// @loc tui.hydro:1708
+						// @loc tui.hydro:1700
 						t0 = 1
 						mem32[r_s0 + 692] = t0
-						// @loc tui.hydro:1709
+						// @loc tui.hydro:1701
 						a0 := r_s0
-						addr @t0, _hstr_10378
+						addr @t0, _hstr_10366
 						a1 := t0
 						invoke _set_status
 					else
-						// @loc tui.hydro:1711
+						// @loc tui.hydro:1703
 						a0 := r_s0
-						addr @t0, _hstr_10388
+						addr @t0, _hstr_10376
 						a1 := t0
 						invoke _set_status
 					end
 				else
-					// @loc tui.hydro:1713
+					// @loc tui.hydro:1705
 					if r_s2 == 4 then
-						// @loc tui.hydro:1714
+						// @loc tui.hydro:1706
 						t0 = mem64[r_s0 + 8]
 						t0 = mem64[t0 + 56]
 						if t0 == 0 then
 							goto .L193
 						end
-						// @loc tui.hydro:1715
+						// @loc tui.hydro:1707
 						r_s4 = 0
-						// @loc tui.hydro:1716
+						// @loc tui.hydro:1708
 						t0 = mem32[r_s0 + 672]
 						if t0 ~= 0 then
 							goto .L197
@@ -12607,12 +12585,12 @@ _commit_prompt:
 						if t0 >=u t1 then
 							goto .L197
 						end
-						// @loc tui.hydro:1717
+						// @loc tui.hydro:1709
 						t0 := r_s0
 						t0 += 216
 						t0 = mem64[t0]
 						mem64[stack + frame.l10] = t0
-						// @loc tui.hydro:1718
+						// @loc tui.hydro:1710
 						t0 = mem64[r_s0 + 8]
 						a0 := t0
 						t0 = mem64[r_s0 + 520]
@@ -12622,12 +12600,12 @@ _commit_prompt:
 						invoke anal.anal_func_at
 						t0 := r0
 						mem64[stack + frame.l11] = t0
-						// @loc tui.hydro:1719
+						// @loc tui.hydro:1711
 						t0 = mem64[t0]
 						r_s4 := t0
 						goto .L198
 						.L197:
-						// @loc tui.hydro:1721
+						// @loc tui.hydro:1713
 						t0 = mem64[r_s0 + 8]
 						a0 := t0
 						t0 = mem64[r_s0 + 512]
@@ -12635,11 +12613,11 @@ _commit_prompt:
 						invoke anal.anal_func_at
 						t0 := r0
 						mem64[stack + frame.l12] = t0
-						// @loc tui.hydro:1722
+						// @loc tui.hydro:1714
 						t0 = mem64[t0]
 						r_s4 := t0
 						.L198:
-						// @loc tui.hydro:1724
+						// @loc tui.hydro:1716
 						t0 = mem64[r_s0]
 						a0 := t0
 						a1 := r_s4
@@ -12648,35 +12626,35 @@ _commit_prompt:
 						invoke proj.proj_retype
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc tui.hydro:1725
+							// @loc tui.hydro:1717
 							t0 = 1
 							mem32[r_s0 + 704] = t0
-							// @loc tui.hydro:1726
+							// @loc tui.hydro:1718
 							t0 = 1
 							mem32[r_s0 + 692] = t0
-							// @loc tui.hydro:1727
+							// @loc tui.hydro:1719
 							a0 := r_s0
-							addr @t0, _hstr_10483
+							addr @t0, _hstr_10471
 							a1 := t0
 							invoke _set_status
 						else
-							// @loc tui.hydro:1729
+							// @loc tui.hydro:1721
 							a0 := r_s0
-							addr @t0, _hstr_10493
+							addr @t0, _hstr_10481
 							a1 := t0
 							invoke _set_status
 						end
 					else
-						// @loc tui.hydro:1731
+						// @loc tui.hydro:1723
 						if r_s2 == 5 then
-							// @loc tui.hydro:1732
+							// @loc tui.hydro:1724
 							a0 := r_s0
 							a1 := r_s3
 							a2 := r_s1
 							invoke _resolve_goto
 							r_s1 := r0
 							r_s2 := r1
-							// @loc tui.hydro:1733
+							// @loc tui.hydro:1725
 							if r_s1 == 0 then
 								goto .L199
 							end
@@ -12688,12 +12666,12 @@ _commit_prompt:
 							if t0 == 0 then
 								goto .L199
 							end
-							// @loc tui.hydro:1734
+							// @loc tui.hydro:1726
 							goto .L193
 							.L199:
-							// @loc tui.hydro:1736
+							// @loc tui.hydro:1728
 							a0 := r_s0
-							addr @t0, _hstr_10525
+							addr @t0, _hstr_10513
 							a1 := t0
 							invoke _set_status
 						end
@@ -12705,10 +12683,10 @@ _commit_prompt:
 		ret
 	end
 
-// @hydro-local _handle_prompt_key st *TuiState tui.hydro 1740 1 0 0 8 7
-// @hydro-local _handle_prompt_key ev const*term.KeyEvent tui.hydro 1740 1 1 0 8 7
-// @hydro-local _handle_prompt_key was_flt bool tui.hydro 1742 1 2 0 1 6
-// @loc tui.hydro:1740
+// @hydro-local _handle_prompt_key st *TuiState tui.hydro 1732 1 0 0 8 7
+// @hydro-local _handle_prompt_key ev const*term.KeyEvent tui.hydro 1732 1 1 0 8 7
+// @hydro-local _handle_prompt_key was_flt bool tui.hydro 1734 1 2 0 1 6
+// @loc tui.hydro:1732
 align 4
 _handle_prompt_key:
 	do
@@ -12719,7 +12697,7 @@ _handle_prompt_key:
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64), align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc tui.hydro:1741
+			// @loc tui.hydro:1733
 			t0 = mem32[r_s1]
 			if t0 == 12 then
 				goto .L202
@@ -12733,7 +12711,7 @@ _handle_prompt_key:
 				goto .L201
 			end
 			.L202:
-			// @loc tui.hydro:1742
+			// @loc tui.hydro:1734
 			t0 = mem32[r_s0 + 708]
 			t1 = 1
 			if_arch aarch64
@@ -12745,57 +12723,57 @@ _handle_prompt_key:
 				movzx @t0:32, r10b
 			end
 			r_s2 := t0
-			// @loc tui.hydro:1743
+			// @loc tui.hydro:1735
 			t0 = 0
 			mem32[r_s0 + 708] = t0
-			// @loc tui.hydro:1744
+			// @loc tui.hydro:1736
 			t0 := r_s0
 			t0 += 384
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:1745
+			// @loc tui.hydro:1737
 			if r_s2 ~= 0 then
-				// @loc tui.hydro:1746
+				// @loc tui.hydro:1738
 				t0 := r_s0
 				t0 += 240
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1747
+				// @loc tui.hydro:1739
 				a0 := r_s0
 				invoke _rebuild_func_filter
-				// @loc tui.hydro:1748
+				// @loc tui.hydro:1740
 				a0 := r_s0
-				addr @t0, _hstr_10590
+				addr @t0, _hstr_10578
 				a1 := t0
 				invoke _set_status
 			else
-				// @loc tui.hydro:1750
+				// @loc tui.hydro:1742
 				a0 := r_s0
-				addr @t0, _hstr_10600
+				addr @t0, _hstr_10588
 				a1 := t0
 				invoke _set_status
 			end
-			// @loc tui.hydro:1752
+			// @loc tui.hydro:1744
 			goto .L200
 			.L201:
-			// @loc tui.hydro:1754
+			// @loc tui.hydro:1746
 			t0 = mem32[r_s1]
 			if t0 == 11 then
-				// @loc tui.hydro:1755
+				// @loc tui.hydro:1747
 				a0 := r_s0
 				invoke _commit_prompt
-				// @loc tui.hydro:1756
+				// @loc tui.hydro:1748
 				goto .L200
 			end
-			// @loc tui.hydro:1758
+			// @loc tui.hydro:1750
 			t0 = mem32[r_s1]
 			if t0 == 13 then
-				// @loc tui.hydro:1759
+				// @loc tui.hydro:1751
 				t0 := r_s0
 				t0 += 384
 				t0 = mem64[t0 + 8]
 				if t0 >u 0 then
-					// @loc tui.hydro:1760
+					// @loc tui.hydro:1752
 					t0 := r_s0
 					t0 += 384
 					t0 += 8
@@ -12806,15 +12784,15 @@ _handle_prompt_key:
 					t0 -= 1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc tui.hydro:1761
+					// @loc tui.hydro:1753
 					t0 = mem32[r_s0 + 708]
 					if t0 == 1 then
-						// @loc tui.hydro:1762
+						// @loc tui.hydro:1754
 						t0 := r_s0
 						t0 += 240
 						a0 := t0
 						invoke wb.db_reset
-						// @loc tui.hydro:1763
+						// @loc tui.hydro:1755
 						t0 := r_s0
 						t0 += 240
 						a0 := t0
@@ -12828,15 +12806,15 @@ _handle_prompt_key:
 						a2 := t0
 						invoke wb.db_push_bytes
 						t0 := r0
-						// @loc tui.hydro:1764
+						// @loc tui.hydro:1756
 						a0 := r_s0
 						invoke _rebuild_func_filter
 					end
 				end
-				// @loc tui.hydro:1767
+				// @loc tui.hydro:1759
 				goto .L200
 			end
-			// @loc tui.hydro:1769
+			// @loc tui.hydro:1761
 			t0 = mem32[r_s1]
 			if t0 ~= 1 then
 				goto .L203
@@ -12849,7 +12827,7 @@ _handle_prompt_key:
 			if t0 >u 126 then
 				goto .L203
 			end
-			// @loc tui.hydro:1770
+			// @loc tui.hydro:1762
 			t0 := r_s0
 			t0 += 384
 			a0 := t0
@@ -12858,15 +12836,15 @@ _handle_prompt_key:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:1771
+			// @loc tui.hydro:1763
 			t0 = mem32[r_s0 + 708]
 			if t0 == 1 then
-				// @loc tui.hydro:1772
+				// @loc tui.hydro:1764
 				t0 := r_s0
 				t0 += 240
 				a0 := t0
 				invoke wb.db_reset
-				// @loc tui.hydro:1773
+				// @loc tui.hydro:1765
 				t0 := r_s0
 				t0 += 240
 				a0 := t0
@@ -12880,7 +12858,7 @@ _handle_prompt_key:
 				a2 := t0
 				invoke wb.db_push_bytes
 				t0 := r0
-				// @loc tui.hydro:1774
+				// @loc tui.hydro:1766
 				a0 := r_s0
 				invoke _rebuild_func_filter
 			end
@@ -12890,65 +12868,63 @@ _handle_prompt_key:
 		ret
 	end
 
-// @hydro-local _move_cursor st *TuiState tui.hydro 1779 1 0 0 8 7
-// @hydro-local _move_cursor delta i64 tui.hydro 1779 0 0 8 8 3
-// @hydro-local _move_cursor step u64 tui.hydro 1783 1 1 0 8 6
-// @hydro-local _move_cursor f *anal.FuncRec tui.hydro 1794 1 1 0 8 6
-// @hydro-local _move_cursor lim u64 tui.hydro 1795 1 1 0 8 6
-// @hydro-local _move_cursor step u64 tui.hydro 1798 1 2 0 8 6
-// @hydro-local _move_cursor lim u64 tui.hydro 1805 1 1 0 8 6
-// @hydro-local _move_cursor step u64 tui.hydro 1808 1 2 0 8 6
-// @hydro-local _move_cursor lim u64 tui.hydro 1815 1 1 0 8 6
-// @hydro-local _move_cursor step u64 tui.hydro 1818 1 2 0 8 6
-// @hydro-local _move_cursor lim u64 tui.hydro 1825 1 1 0 8 6
-// @hydro-local _move_cursor step u64 tui.hydro 1828 1 2 0 8 6
-// @loc tui.hydro:1779
+// @hydro-local _move_cursor st *TuiState tui.hydro 1771 1 0 0 8 7
+// @hydro-local _move_cursor delta i64 tui.hydro 1771 1 1 0 8 7
+// @hydro-local _move_cursor step u64 tui.hydro 1775 1 2 0 8 6
+// @hydro-local _move_cursor f *anal.FuncRec tui.hydro 1786 1 2 0 8 6
+// @hydro-local _move_cursor lim u64 tui.hydro 1787 1 2 0 8 6
+// @hydro-local _move_cursor step u64 tui.hydro 1790 1 3 0 8 6
+// @hydro-local _move_cursor lim u64 tui.hydro 1797 1 2 0 8 6
+// @hydro-local _move_cursor step u64 tui.hydro 1800 1 3 0 8 6
+// @hydro-local _move_cursor lim u64 tui.hydro 1807 1 2 0 8 6
+// @hydro-local _move_cursor step u64 tui.hydro 1810 1 3 0 8 6
+// @hydro-local _move_cursor lim u64 tui.hydro 1817 1 2 0 8 6
+// @hydro-local _move_cursor step u64 tui.hydro 1820 1 3 0 8 6
+// @loc tui.hydro:1771
 align 4
 _move_cursor:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, locals(e0: u64, l1: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			mem64[stack + frame.l1] = a1
-			// @loc tui.hydro:1780
+			r_s1 := a1
+			// @loc tui.hydro:1772
 			t0 = mem32[r_s0 + 672]
 			if t0 == 0 then
-				// @loc tui.hydro:1781
+				// @loc tui.hydro:1773
 				t0 = mem64[r_s0 + 504]
 				if t0 == 0 then
 					goto .L204
 				end
-				// @loc tui.hydro:1782
-				t0 = mem64[stack + frame.l1]
-				if t0 <s 0 then
-					// @loc tui.hydro:1783
+				// @loc tui.hydro:1774
+				if r_s1 <s 0 then
+					// @loc tui.hydro:1775
 					t0 = 0
-					t1 = mem64[stack + frame.l1]
-					t0 -= t1
-					r_s1 := t0
-					// @loc tui.hydro:1784
+					t0 -= r_s1
+					r_s2 := t0
+					// @loc tui.hydro:1776
 					t0 = mem64[r_s0 + 520]
-					if t0 >u r_s1 then
+					if t0 >u r_s2 then
 						t0 = mem64[r_s0 + 520]
-						t0 -= r_s1
+						t0 -= r_s2
 						mem64[r_s0 + 520] = t0
 					else
 						t0 = 0
 						mem64[r_s0 + 520] = t0
 					end
 				else
-					// @loc tui.hydro:1786
+					// @loc tui.hydro:1778
 					t0 = mem64[r_s0 + 520]
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s1
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[r_s0 + 520] = t0
-					// @loc tui.hydro:1787
+					// @loc tui.hydro:1779
 					t0 = mem64[r_s0 + 520]
 					t1 = mem64[r_s0 + 504]
 					if t0 >=u t1 then
@@ -12957,200 +12933,192 @@ _move_cursor:
 						mem64[r_s0 + 520] = t0
 					end
 				end
-				// @loc tui.hydro:1789
+				// @loc tui.hydro:1781
 				goto .L204
 			end
-			// @loc tui.hydro:1792
+			// @loc tui.hydro:1784
 			t0 = mem32[r_s0 + 676]
 			if t0 == 0 then
-				// @loc tui.hydro:1793
+				// @loc tui.hydro:1785
 				t0 = mem64[r_s0 + 8]
 				t0 = mem64[t0 + 56]
 				if t0 == 0 then
 					goto .L204
 				end
-				// @loc tui.hydro:1794
+				// @loc tui.hydro:1786
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s0 + 512]
 				a1 := t0
 				invoke anal.anal_func_at
 				t0 := r0
-				r_s1 := t0
-				// @loc tui.hydro:1795
-				t0 = mem32[r_s1 + 20]
-				r_s1 := t0
-				// @loc tui.hydro:1796
-				if r_s1 == 0 then
+				r_s2 := t0
+				// @loc tui.hydro:1787
+				t0 = mem32[r_s2 + 20]
+				r_s2 := t0
+				// @loc tui.hydro:1788
+				if r_s2 == 0 then
 					goto .L204
 				end
-				// @loc tui.hydro:1797
-				t0 = mem64[stack + frame.l1]
-				if t0 <s 0 then
-					// @loc tui.hydro:1798
+				// @loc tui.hydro:1789
+				if r_s1 <s 0 then
+					// @loc tui.hydro:1790
 					t0 = 0
-					t1 = mem64[stack + frame.l1]
-					t0 -= t1
-					r_s2 := t0
-					// @loc tui.hydro:1799
+					t0 -= r_s1
+					r_s3 := t0
+					// @loc tui.hydro:1791
 					t0 = mem64[r_s0 + 536]
-					if t0 >u r_s2 then
+					if t0 >u r_s3 then
 						t0 = mem64[r_s0 + 536]
-						t0 -= r_s2
+						t0 -= r_s3
 						mem64[r_s0 + 536] = t0
 					else
 						t0 = 0
 						mem64[r_s0 + 536] = t0
 					end
 				else
-					// @loc tui.hydro:1801
+					// @loc tui.hydro:1793
 					t0 = mem64[r_s0 + 536]
 					mem64[stack + frame.e0] = t0
-					t0 = mem64[stack + frame.l1]
+					t0 := r_s1
 					t1 := t0
 					t0 = mem64[stack + frame.e0]
 					t0 += t1
 					mem64[r_s0 + 536] = t0
-					// @loc tui.hydro:1802
+					// @loc tui.hydro:1794
 					t0 = mem64[r_s0 + 536]
-					if t0 >=u r_s1 then
-						t0 := r_s1
+					if t0 >=u r_s2 then
+						t0 := r_s2
 						t0 -= 1
 						mem64[r_s0 + 536] = t0
 					end
 				end
 			else
-				// @loc tui.hydro:1804
+				// @loc tui.hydro:1796
 				t0 = mem32[r_s0 + 676]
 				if t0 == 1 then
-					// @loc tui.hydro:1805
+					// @loc tui.hydro:1797
 					t0 = mem64[r_s0 + 552]
-					r_s1 := t0
-					// @loc tui.hydro:1806
-					if r_s1 == 0 then
+					r_s2 := t0
+					// @loc tui.hydro:1798
+					if r_s2 == 0 then
 						goto .L204
 					end
-					// @loc tui.hydro:1807
-					t0 = mem64[stack + frame.l1]
-					if t0 <s 0 then
-						// @loc tui.hydro:1808
+					// @loc tui.hydro:1799
+					if r_s1 <s 0 then
+						// @loc tui.hydro:1800
 						t0 = 0
-						t1 = mem64[stack + frame.l1]
-						t0 -= t1
-						r_s2 := t0
-						// @loc tui.hydro:1809
+						t0 -= r_s1
+						r_s3 := t0
+						// @loc tui.hydro:1801
 						t0 = mem64[r_s0 + 568]
-						if t0 >u r_s2 then
+						if t0 >u r_s3 then
 							t0 = mem64[r_s0 + 568]
-							t0 -= r_s2
+							t0 -= r_s3
 							mem64[r_s0 + 568] = t0
 						else
 							t0 = 0
 							mem64[r_s0 + 568] = t0
 						end
 					else
-						// @loc tui.hydro:1811
+						// @loc tui.hydro:1803
 						t0 = mem64[r_s0 + 568]
 						mem64[stack + frame.e0] = t0
-						t0 = mem64[stack + frame.l1]
+						t0 := r_s1
 						t1 := t0
 						t0 = mem64[stack + frame.e0]
 						t0 += t1
 						mem64[r_s0 + 568] = t0
-						// @loc tui.hydro:1812
+						// @loc tui.hydro:1804
 						t0 = mem64[r_s0 + 568]
-						if t0 >=u r_s1 then
-							t0 := r_s1
+						if t0 >=u r_s2 then
+							t0 := r_s2
 							t0 -= 1
 							mem64[r_s0 + 568] = t0
 						end
 					end
 				else
-					// @loc tui.hydro:1814
+					// @loc tui.hydro:1806
 					t0 = mem32[r_s0 + 676]
 					if t0 == 2 then
-						// @loc tui.hydro:1815
+						// @loc tui.hydro:1807
 						t0 = mem64[r_s0 + 584]
-						r_s1 := t0
-						// @loc tui.hydro:1816
-						if r_s1 == 0 then
+						r_s2 := t0
+						// @loc tui.hydro:1808
+						if r_s2 == 0 then
 							goto .L204
 						end
-						// @loc tui.hydro:1817
-						t0 = mem64[stack + frame.l1]
-						if t0 <s 0 then
-							// @loc tui.hydro:1818
+						// @loc tui.hydro:1809
+						if r_s1 <s 0 then
+							// @loc tui.hydro:1810
 							t0 = 0
-							t1 = mem64[stack + frame.l1]
-							t0 -= t1
-							r_s2 := t0
-							// @loc tui.hydro:1819
+							t0 -= r_s1
+							r_s3 := t0
+							// @loc tui.hydro:1811
 							t0 = mem64[r_s0 + 600]
-							if t0 >u r_s2 then
+							if t0 >u r_s3 then
 								t0 = mem64[r_s0 + 600]
-								t0 -= r_s2
+								t0 -= r_s3
 								mem64[r_s0 + 600] = t0
 							else
 								t0 = 0
 								mem64[r_s0 + 600] = t0
 							end
 						else
-							// @loc tui.hydro:1821
+							// @loc tui.hydro:1813
 							t0 = mem64[r_s0 + 600]
 							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l1]
+							t0 := r_s1
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							t0 += t1
 							mem64[r_s0 + 600] = t0
-							// @loc tui.hydro:1822
+							// @loc tui.hydro:1814
 							t0 = mem64[r_s0 + 600]
-							if t0 >=u r_s1 then
-								t0 := r_s1
+							if t0 >=u r_s2 then
+								t0 := r_s2
 								t0 -= 1
 								mem64[r_s0 + 600] = t0
 							end
 						end
 					else
-						// @loc tui.hydro:1825
+						// @loc tui.hydro:1817
 						t0 = mem64[r_s0 + 16]
 						t0 = mem64[t0 + 24]
-						r_s1 := t0
-						// @loc tui.hydro:1826
-						if r_s1 == 0 then
+						r_s2 := t0
+						// @loc tui.hydro:1818
+						if r_s2 == 0 then
 							goto .L204
 						end
-						// @loc tui.hydro:1827
-						t0 = mem64[stack + frame.l1]
-						if t0 <s 0 then
-							// @loc tui.hydro:1828
+						// @loc tui.hydro:1819
+						if r_s1 <s 0 then
+							// @loc tui.hydro:1820
 							t0 = 0
-							t1 = mem64[stack + frame.l1]
-							t0 -= t1
-							r_s2 := t0
-							// @loc tui.hydro:1829
+							t0 -= r_s1
+							r_s3 := t0
+							// @loc tui.hydro:1821
 							t0 = mem64[r_s0 + 616]
-							if t0 >u r_s2 then
+							if t0 >u r_s3 then
 								t0 = mem64[r_s0 + 616]
-								t0 -= r_s2
+								t0 -= r_s3
 								mem64[r_s0 + 616] = t0
 							else
 								t0 = 0
 								mem64[r_s0 + 616] = t0
 							end
 						else
-							// @loc tui.hydro:1831
+							// @loc tui.hydro:1823
 							t0 = mem64[r_s0 + 616]
 							mem64[stack + frame.e0] = t0
-							t0 = mem64[stack + frame.l1]
+							t0 := r_s1
 							t1 := t0
 							t0 = mem64[stack + frame.e0]
 							t0 += t1
 							mem64[r_s0 + 616] = t0
-							// @loc tui.hydro:1832
+							// @loc tui.hydro:1824
 							t0 = mem64[r_s0 + 616]
-							if t0 >=u r_s1 then
-								t0 := r_s1
+							if t0 >=u r_s2 then
+								t0 := r_s2
 								t0 -= 1
 								mem64[r_s0 + 616] = t0
 							end
@@ -13163,18 +13131,18 @@ _move_cursor:
 		ret
 	end
 
-// @hydro-local _activate_enter st *TuiState tui.hydro 1837 1 0 0 8 7
-// @hydro-local _activate_enter arr *u64 tui.hydro 1840 1 1 0 8 6
-// @hydro-local _activate_enter fidx u64 tui.hydro 1841 1 1 0 8 6
-// @hydro-local _activate_enter f *anal.FuncRec tui.hydro 1842 1 2 0 8 6
-// @hydro-local _activate_enter f *anal.FuncRec tui.hydro 1850 1 1 0 8 6
-// @hydro-local _activate_enter d *semir.DecInsn tui.hydro 1852 1 1 0 8 6
-// @hydro-local _activate_enter flo u64 tui.hydro 1859 1 1 0 8 6
-// @hydro-local _activate_enter fhi u64 tui.hydro 1859 1 3 0 8 6
-// @hydro-local _activate_enter xp u64 tui.hydro 1860 1 2 0 8 6
-// @hydro-local _activate_enter xr *anal.XrefRec tui.hydro 1862 1 1 0 8 6
-// @hydro-local _activate_enter df *doc.DoctorFinding tui.hydro 1873 1 1 0 8 6
-// @loc tui.hydro:1837
+// @hydro-local _activate_enter st *TuiState tui.hydro 1829 1 0 0 8 7
+// @hydro-local _activate_enter arr *u64 tui.hydro 1832 1 1 0 8 6
+// @hydro-local _activate_enter fidx u64 tui.hydro 1833 1 1 0 8 6
+// @hydro-local _activate_enter f *anal.FuncRec tui.hydro 1834 1 2 0 8 6
+// @hydro-local _activate_enter f *anal.FuncRec tui.hydro 1842 1 1 0 8 6
+// @hydro-local _activate_enter d *semir.DecInsn tui.hydro 1844 1 1 0 8 6
+// @hydro-local _activate_enter flo u64 tui.hydro 1851 1 1 0 8 6
+// @hydro-local _activate_enter fhi u64 tui.hydro 1851 1 3 0 8 6
+// @hydro-local _activate_enter xp u64 tui.hydro 1852 1 2 0 8 6
+// @hydro-local _activate_enter xr *anal.XrefRec tui.hydro 1854 1 1 0 8 6
+// @hydro-local _activate_enter df *doc.DoctorFinding tui.hydro 1865 1 1 0 8 6
+// @loc tui.hydro:1829
 align 4
 _activate_enter:
 	do
@@ -13184,44 +13152,44 @@ _activate_enter:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s0 := a0
-			// @loc tui.hydro:1838
+			// @loc tui.hydro:1830
 			t0 = mem32[r_s0 + 672]
 			if t0 == 0 then
-				// @loc tui.hydro:1839
+				// @loc tui.hydro:1831
 				t0 = mem64[r_s0 + 520]
 				t1 = mem64[r_s0 + 504]
 				if t0 <u t1 then
-					// @loc tui.hydro:1840
+					// @loc tui.hydro:1832
 					t0 := r_s0
 					t0 += 216
 					t0 = mem64[t0]
 					r_s1 := t0
-					// @loc tui.hydro:1841
+					// @loc tui.hydro:1833
 					t0 = mem64[r_s0 + 520]
 					t0 = mem64[r_s1 + t0 * 8]
 					r_s1 := t0
-					// @loc tui.hydro:1842
+					// @loc tui.hydro:1834
 					t0 = mem64[r_s0 + 8]
 					a0 := t0
 					a1 := r_s1
 					invoke anal.anal_func_at
 					t0 := r0
 					r_s2 := t0
-					// @loc tui.hydro:1843
+					// @loc tui.hydro:1835
 					a0 := r_s0
 					a1 := r_s1
 					t0 = mem64[r_s2]
 					a2 := t0
 					a3 = 1
 					invoke _jump_to_func_va
-					// @loc tui.hydro:1844
+					// @loc tui.hydro:1836
 					t0 = 1
 					mem32[r_s0 + 672] = t0
 				end
-				// @loc tui.hydro:1846
+				// @loc tui.hydro:1838
 				goto .L205
 			end
-			// @loc tui.hydro:1849
+			// @loc tui.hydro:1841
 			t0 = mem32[r_s0 + 676]
 			if t0 ~= 0 then
 				goto .L206
@@ -13231,7 +13199,7 @@ _activate_enter:
 			if t0 <=u 0 then
 				goto .L206
 			end
-			// @loc tui.hydro:1850
+			// @loc tui.hydro:1842
 			t0 = mem64[r_s0 + 8]
 			a0 := t0
 			t0 = mem64[r_s0 + 512]
@@ -13239,14 +13207,14 @@ _activate_enter:
 			invoke anal.anal_func_at
 			t0 := r0
 			r_s1 := t0
-			// @loc tui.hydro:1851
+			// @loc tui.hydro:1843
 			t0 = mem64[r_s0 + 536]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s1 + 20]
 			t1 := t0
 			t0 = mem64[stack + frame.e0]
 			if t0 <u t1 then
-				// @loc tui.hydro:1852
+				// @loc tui.hydro:1844
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem32[r_s1 + 16]
@@ -13256,10 +13224,10 @@ _activate_enter:
 				invoke anal.anal_insn_at
 				t0 := r0
 				r_s1 := t0
-				// @loc tui.hydro:1853
+				// @loc tui.hydro:1845
 				t0 = mem64[r_s1 + 8]
 				if t0 ~= 0 then
-					// @loc tui.hydro:1854
+					// @loc tui.hydro:1846
 					a0 := r_s0
 					t0 = mem64[r_s1 + 8]
 					a1 := t0
@@ -13269,16 +13237,16 @@ _activate_enter:
 					if t0 ~= 0 then
 						goto .L207
 					end
-					// @loc tui.hydro:1855
+					// @loc tui.hydro:1847
 					a0 := r_s0
-					addr @t0, _hstr_11219
+					addr @t0, _hstr_11207
 					a1 := t0
 					invoke _set_status
 					.L207:
-					// @loc tui.hydro:1857
+					// @loc tui.hydro:1849
 					goto .L205
 				end
-				// @loc tui.hydro:1859
+				// @loc tui.hydro:1851
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				t0 = mem64[r_s1]
@@ -13286,21 +13254,21 @@ _activate_enter:
 				invoke anal.anal_xrefs_from_range
 				r_s1 := r0
 				r_s3 := r1
-				// @loc tui.hydro:1860
+				// @loc tui.hydro:1852
 				r_s2 := r_s1
-				// @loc tui.hydro:1861
+				// @loc tui.hydro:1853
 				.L208:
 				if r_s2 >=u r_s3 then
 					goto .L209
 				end
-				// @loc tui.hydro:1862
+				// @loc tui.hydro:1854
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				a1 := r_s2
 				invoke anal.anal_xref_from_at
 				t0 := r0
 				r_s1 := t0
-				// @loc tui.hydro:1863
+				// @loc tui.hydro:1855
 				t0 = mem32[r_s1 + 16]
 				if t0 == 1 then
 					goto .L211
@@ -13314,17 +13282,17 @@ _activate_enter:
 					goto .L210
 				end
 				.L211:
-				// @loc tui.hydro:1864
+				// @loc tui.hydro:1856
 				a0 := r_s0
 				t0 = mem64[r_s1 + 8]
 				a1 := t0
 				a2 = 1
 				invoke _jump_to_va
 				t0 := r0
-				// @loc tui.hydro:1865
+				// @loc tui.hydro:1857
 				goto .L205
 				.L210:
-				// @loc tui.hydro:1867
+				// @loc tui.hydro:1859
 				t0 := r_s2
 				t0 += 1
 				r_s2 := t0
@@ -13333,10 +13301,10 @@ _activate_enter:
 			end
 			goto .L212
 			.L206:
-			// @loc tui.hydro:1870
+			// @loc tui.hydro:1862
 			t0 = mem32[r_s0 + 676]
 			if t0 == 3 then
-				// @loc tui.hydro:1871
+				// @loc tui.hydro:1863
 				t0 = mem32[r_s0 + 700]
 				if t0 == 0 then
 					t0 = mem32[r_s0 + 700]
@@ -13353,7 +13321,7 @@ _activate_enter:
 					end
 					.L213:
 				end
-				// @loc tui.hydro:1872
+				// @loc tui.hydro:1864
 				t0 = mem64[r_s0 + 616]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s0 + 16]
@@ -13361,7 +13329,7 @@ _activate_enter:
 				t1 := t0
 				t0 = mem64[stack + frame.e0]
 				if t0 <u t1 then
-					// @loc tui.hydro:1873
+					// @loc tui.hydro:1865
 					t0 = mem64[r_s0 + 16]
 					a0 := t0
 					t0 = mem64[r_s0 + 616]
@@ -13369,7 +13337,7 @@ _activate_enter:
 					invoke doc.doc_finding_at
 					t0 := r0
 					r_s1 := t0
-					// @loc tui.hydro:1874
+					// @loc tui.hydro:1866
 					a0 := r_s0
 					t0 = mem64[r_s1 + 16]
 					a1 := t0
@@ -13379,10 +13347,10 @@ _activate_enter:
 					if t0 ~= 0 then
 						goto .L214
 					end
-					// @loc tui.hydro:1875
+					// @loc tui.hydro:1867
 					t0 = mem64[r_s1 + 8]
 					if t0 ~= 0 then
-						// @loc tui.hydro:1876
+						// @loc tui.hydro:1868
 						a0 := r_s0
 						t0 = mem64[r_s1 + 8]
 						a1 := t0
@@ -13399,64 +13367,61 @@ _activate_enter:
 		ret
 	end
 
-// @hydro-local _handle_key st *TuiState tui.hydro 1883 1 0 0 8 7
-// @hydro-local _handle_key ev const*term.KeyEvent tui.hydro 1883 1 1 0 8 7
-// @hydro-local _handle_key page i64 tui.hydro 1890 0 0 0 8 2
-// @hydro-local _handle_key kc u32 tui.hydro 1931 1 1 0 4 6
-// @loc tui.hydro:1883
+// @hydro-local _handle_key st *TuiState tui.hydro 1875 1 0 0 8 7
+// @hydro-local _handle_key ev const*term.KeyEvent tui.hydro 1875 1 1 0 8 7
+// @hydro-local _handle_key page i64 tui.hydro 1882 1 2 0 8 6
+// @hydro-local _handle_key kc u32 tui.hydro 1923 1 1 0 4 6
+// @loc tui.hydro:1875
 align 4
 _handle_key:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
-		let r_s0 @ abi.s0, r_s1 @ abi.s1
-		frame save abi.lr, abi.s0, abi.s1, locals(l2: u64), align 16
+		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
 			r_s0 := a0
 			r_s1 := a1
-			// @loc tui.hydro:1884
+			// @loc tui.hydro:1876
 			t0 = mem32[r_s1]
 			if t0 == 0 then
 				goto .L215
 			end
-			// @loc tui.hydro:1885
+			// @loc tui.hydro:1877
 			t0 = mem32[r_s0 + 708]
 			if t0 ~= 0 then
-				// @loc tui.hydro:1886
+				// @loc tui.hydro:1878
 				a0 := r_s0
 				a1 := r_s1
 				invoke _handle_prompt_key
-				// @loc tui.hydro:1887
+				// @loc tui.hydro:1879
 				goto .L215
 			end
-			// @loc tui.hydro:1890
-			t0 = 12
-			mem64[stack + frame.l2] = t0
-			// @loc tui.hydro:1891
+			// @loc tui.hydro:1882
+			r_s2 = 12
+			// @loc tui.hydro:1883
 			t0 = mem32[r_s0 + 668]
 			if t0 >u 6 then
 				t0 = mem32[r_s0 + 668]
 				t0:32 -= 4
 				t0 >>= 1
-				mem64[stack + frame.l2] = t0
+				r_s2 := t0
 			end
-			// @loc tui.hydro:1892
-			t0 = mem64[stack + frame.l2]
-			if t0 <s 4 then
-				t0 = 4
-				mem64[stack + frame.l2] = t0
+			// @loc tui.hydro:1884
+			if r_s2 <s 4 then
+				r_s2 = 4
 			end
-			// @loc tui.hydro:1894
+			// @loc tui.hydro:1886
 			t0 = mem32[r_s1]
 			if t0 == 14 then
-				// @loc tui.hydro:1895
+				// @loc tui.hydro:1887
 				t0 = mem32[r_s0 + 672]
 				if t0 == 0 then
-					// @loc tui.hydro:1896
+					// @loc tui.hydro:1888
 					t0 = 1
 					mem32[r_s0 + 672] = t0
 				else
-					// @loc tui.hydro:1897
+					// @loc tui.hydro:1889
 					t0 = mem32[r_s0 + 680]
 					if t0 == 0 then
 						goto .L216
@@ -13465,67 +13430,66 @@ _handle_key:
 					if t0 <u 50 then
 						goto .L216
 					end
-					// @loc tui.hydro:1898
+					// @loc tui.hydro:1890
 					t0 = 0
 					mem32[r_s0 + 672] = t0
 					.L216:
 				end
-				// @loc tui.hydro:1900
+				// @loc tui.hydro:1892
 				goto .L215
 			else
-				// @loc tui.hydro:1901
+				// @loc tui.hydro:1893
 				t0 = mem32[r_s1]
 				if t0 == 2 then
-					// @loc tui.hydro:1902
+					// @loc tui.hydro:1894
 					a0 := r_s0
 					movi @a1, 18446744073709551615
 					invoke _move_cursor
-					// @loc tui.hydro:1903
+					// @loc tui.hydro:1895
 					goto .L215
 				else
-					// @loc tui.hydro:1904
+					// @loc tui.hydro:1896
 					t0 = mem32[r_s1]
 					if t0 == 3 then
-						// @loc tui.hydro:1905
+						// @loc tui.hydro:1897
 						a0 := r_s0
 						a1 = 1
 						invoke _move_cursor
-						// @loc tui.hydro:1906
+						// @loc tui.hydro:1898
 						goto .L215
 					else
-						// @loc tui.hydro:1907
+						// @loc tui.hydro:1899
 						t0 = mem32[r_s1]
 						if t0 == 8 then
-							// @loc tui.hydro:1908
+							// @loc tui.hydro:1900
 							a0 := r_s0
 							t0 = 0
-							t1 = mem64[stack + frame.l2]
-							t0 -= t1
+							t0 -= r_s2
 							a1 := t0
 							invoke _move_cursor
-							// @loc tui.hydro:1909
+							// @loc tui.hydro:1901
 							goto .L215
 						else
-							// @loc tui.hydro:1910
+							// @loc tui.hydro:1902
 							t0 = mem32[r_s1]
 							if t0 == 9 then
-								// @loc tui.hydro:1911
+								// @loc tui.hydro:1903
 								a0 := r_s0
-								a1 = mem64[stack + frame.l2]
+								a1 := r_s2
 								invoke _move_cursor
-								// @loc tui.hydro:1912
+								// @loc tui.hydro:1904
 								goto .L215
 							else
-								// @loc tui.hydro:1913
+								// @loc tui.hydro:1905
 								t0 = mem32[r_s1]
 								if t0 == 11 then
-									// @loc tui.hydro:1914
+									// @loc tui.hydro:1906
 									a0 := r_s0
 									invoke _activate_enter
-									// @loc tui.hydro:1915
+									// @loc tui.hydro:1907
 									goto .L215
 								else
-									// @loc tui.hydro:1916
+									// @loc tui.hydro:1908
 									t0 = mem32[r_s1]
 									if t0 == 12 then
 										goto .L218
@@ -13535,46 +13499,45 @@ _handle_key:
 										goto .L217
 									end
 									.L218:
-									// @loc tui.hydro:1917
+									// @loc tui.hydro:1909
 									a0 := r_s0
 									invoke _pop_history
 									t0 := r0
-									// @loc tui.hydro:1918
+									// @loc tui.hydro:1910
 									goto .L215
 									goto .L219
 									.L217:
-									// @loc tui.hydro:1919
+									// @loc tui.hydro:1911
 									t0 = mem32[r_s1]
 									if t0 == 15 then
-										// @loc tui.hydro:1920
+										// @loc tui.hydro:1912
 										t0 = mem32[r_s1 + 4]
 										if t0 == 99 then
-											// @loc tui.hydro:1921
+											// @loc tui.hydro:1913
 											t0 = 0
 											mem32[r_s0 + 712] = t0
 										else
-											// @loc tui.hydro:1922
+											// @loc tui.hydro:1914
 											t0 = mem32[r_s1 + 4]
 											if t0 == 117 then
-												// @loc tui.hydro:1923
+												// @loc tui.hydro:1915
 												a0 := r_s0
 												t0 = 0
-												t1 = mem64[stack + frame.l2]
-												t0 -= t1
+												t0 -= r_s2
 												a1 := t0
 												invoke _move_cursor
 											else
-												// @loc tui.hydro:1924
+												// @loc tui.hydro:1916
 												t0 = mem32[r_s1 + 4]
 												if t0 == 100 then
-													// @loc tui.hydro:1925
+													// @loc tui.hydro:1917
 													a0 := r_s0
-													a1 = mem64[stack + frame.l2]
+													a1 := r_s2
 													invoke _move_cursor
 												end
 											end
 										end
-										// @loc tui.hydro:1927
+										// @loc tui.hydro:1919
 										goto .L215
 									end
 									.L219:
@@ -13584,73 +13547,73 @@ _handle_key:
 					end
 				end
 			end
-			// @loc tui.hydro:1930
+			// @loc tui.hydro:1922
 			t0 = mem32[r_s1]
 			if t0 ~= 1 then
 				goto .L215
 			end
-			// @loc tui.hydro:1931
+			// @loc tui.hydro:1923
 			t0 = mem32[r_s1 + 4]
 			r_s1 := t0
-			// @loc tui.hydro:1932
+			// @loc tui.hydro:1924
 			if r_s1 == 113 then
-				// @loc tui.hydro:1933
+				// @loc tui.hydro:1925
 				t0 = 0
 				mem32[r_s0 + 712] = t0
 			else
-				// @loc tui.hydro:1934
+				// @loc tui.hydro:1926
 				if r_s1 == 106 then
-					// @loc tui.hydro:1935
+					// @loc tui.hydro:1927
 					a0 := r_s0
 					a1 = 1
 					invoke _move_cursor
 				else
-					// @loc tui.hydro:1936
+					// @loc tui.hydro:1928
 					if r_s1 == 107 then
-						// @loc tui.hydro:1937
+						// @loc tui.hydro:1929
 						a0 := r_s0
 						movi @a1, 18446744073709551615
 						invoke _move_cursor
 					else
-						// @loc tui.hydro:1938
+						// @loc tui.hydro:1930
 						if r_s1 == 49 then
-							// @loc tui.hydro:1939
+							// @loc tui.hydro:1931
 							t0 = 0
 							mem32[r_s0 + 676] = t0
-							// @loc tui.hydro:1940
+							// @loc tui.hydro:1932
 							t0 = 1
 							mem32[r_s0 + 672] = t0
 						else
-							// @loc tui.hydro:1941
+							// @loc tui.hydro:1933
 							if r_s1 == 50 then
-								// @loc tui.hydro:1942
+								// @loc tui.hydro:1934
 								t0 = 1
 								mem32[r_s0 + 676] = t0
-								// @loc tui.hydro:1943
+								// @loc tui.hydro:1935
 								t0 = 1
 								mem32[r_s0 + 672] = t0
 							else
-								// @loc tui.hydro:1944
+								// @loc tui.hydro:1936
 								if r_s1 == 51 then
-									// @loc tui.hydro:1945
+									// @loc tui.hydro:1937
 									t0 = 2
 									mem32[r_s0 + 676] = t0
-									// @loc tui.hydro:1946
+									// @loc tui.hydro:1938
 									t0 = 1
 									mem32[r_s0 + 672] = t0
 								else
-									// @loc tui.hydro:1947
+									// @loc tui.hydro:1939
 									if r_s1 == 52 then
-										// @loc tui.hydro:1948
+										// @loc tui.hydro:1940
 										t0 = 3
 										mem32[r_s0 + 676] = t0
-										// @loc tui.hydro:1949
+										// @loc tui.hydro:1941
 										t0 = 1
 										mem32[r_s0 + 672] = t0
 									else
-										// @loc tui.hydro:1950
+										// @loc tui.hydro:1942
 										if r_s1 == 72 then
-											// @loc tui.hydro:1951
+											// @loc tui.hydro:1943
 											t0 = mem32[r_s0 + 684]
 											if t0 == 0 then
 												t0 = 1
@@ -13659,43 +13622,43 @@ _handle_key:
 												t0 = 0
 												mem32[r_s0 + 684] = t0
 											end
-											// @loc tui.hydro:1952
+											// @loc tui.hydro:1944
 											t0 = 1
 											mem32[r_s0 + 692] = t0
-											// @loc tui.hydro:1953
+											// @loc tui.hydro:1945
 											t0 = mem32[r_s0 + 684]
 											if t0 == 1 then
-												// @loc tui.hydro:1954
+												// @loc tui.hydro:1946
 												a0 := r_s0
-												addr @t0, _hstr_11688
+												addr @t0, _hstr_11676
 												a1 := t0
 												invoke _set_status
 											else
-												// @loc tui.hydro:1956
+												// @loc tui.hydro:1948
 												a0 := r_s0
-												addr @t0, _hstr_11698
+												addr @t0, _hstr_11686
 												a1 := t0
 												invoke _set_status
 											end
 										else
-											// @loc tui.hydro:1958
+											// @loc tui.hydro:1950
 											if r_s1 == 98 then
-												// @loc tui.hydro:1959
+												// @loc tui.hydro:1951
 												a0 := r_s0
 												invoke _pop_history
 												t0 := r0
 											else
-												// @loc tui.hydro:1960
+												// @loc tui.hydro:1952
 												if r_s1 == 47 then
-													// @loc tui.hydro:1961
+													// @loc tui.hydro:1953
 													t0 = 1
 													mem32[r_s0 + 708] = t0
-													// @loc tui.hydro:1962
+													// @loc tui.hydro:1954
 													t0 := r_s0
 													t0 += 384
 													a0 := t0
 													invoke wb.db_reset
-													// @loc tui.hydro:1963
+													// @loc tui.hydro:1955
 													t0 := r_s0
 													t0 += 384
 													a0 := t0
@@ -13710,69 +13673,69 @@ _handle_key:
 													invoke wb.db_push_bytes
 													t0 := r0
 												else
-													// @loc tui.hydro:1964
+													// @loc tui.hydro:1956
 													if r_s1 == 110 then
-														// @loc tui.hydro:1965
+														// @loc tui.hydro:1957
 														t0 = 2
 														mem32[r_s0 + 708] = t0
-														// @loc tui.hydro:1966
+														// @loc tui.hydro:1958
 														t0 := r_s0
 														t0 += 384
 														a0 := t0
 														invoke wb.db_reset
 													else
-														// @loc tui.hydro:1967
+														// @loc tui.hydro:1959
 														if r_s1 == 59 then
-															// @loc tui.hydro:1968
+															// @loc tui.hydro:1960
 															t0 = 3
 															mem32[r_s0 + 708] = t0
-															// @loc tui.hydro:1969
+															// @loc tui.hydro:1961
 															t0 := r_s0
 															t0 += 384
 															a0 := t0
 															invoke wb.db_reset
 														else
-															// @loc tui.hydro:1970
+															// @loc tui.hydro:1962
 															if r_s1 == 116 then
-																// @loc tui.hydro:1971
+																// @loc tui.hydro:1963
 																t0 = 4
 																mem32[r_s0 + 708] = t0
-																// @loc tui.hydro:1972
+																// @loc tui.hydro:1964
 																t0 := r_s0
 																t0 += 384
 																a0 := t0
 																invoke wb.db_reset
 															else
-																// @loc tui.hydro:1973
+																// @loc tui.hydro:1965
 																if r_s1 == 103 then
-																	// @loc tui.hydro:1974
+																	// @loc tui.hydro:1966
 																	t0 = 5
 																	mem32[r_s0 + 708] = t0
-																	// @loc tui.hydro:1975
+																	// @loc tui.hydro:1967
 																	t0 := r_s0
 																	t0 += 384
 																	a0 := t0
 																	invoke wb.db_reset
 																else
-																	// @loc tui.hydro:1976
+																	// @loc tui.hydro:1968
 																	if r_s1 == 115 then
-																		// @loc tui.hydro:1977
+																		// @loc tui.hydro:1969
 																		a0 := r_s0
 																		invoke _save_notes_now
 																	else
-																		// @loc tui.hydro:1978
+																		// @loc tui.hydro:1970
 																		if r_s1 == 91 then
-																			// @loc tui.hydro:1979
+																			// @loc tui.hydro:1971
 																			t0 = mem32[r_s0 + 680]
 																			if t0 == 0 then
-																				// @loc tui.hydro:1980
+																				// @loc tui.hydro:1972
 																				t0 = 1
 																				mem32[r_s0 + 680] = t0
 																			else
-																				// @loc tui.hydro:1982
+																				// @loc tui.hydro:1974
 																				t0 = 0
 																				mem32[r_s0 + 680] = t0
-																				// @loc tui.hydro:1983
+																				// @loc tui.hydro:1975
 																				t0 = mem32[r_s0 + 672]
 																				if t0 == 0 then
 																					t0 = 1
@@ -13800,15 +13763,15 @@ _handle_key:
 		ret
 	end
 
-// @hydro-local _parse_script_token seq const*u8 tui.hydro 1992 1 2 0 8 7
-// @hydro-local _parse_script_token pos u64 tui.hydro 1992 0 0 0 8 3
-// @hydro-local _parse_script_token n u64 tui.hydro 1992 1 4 0 8 7
-// @hydro-local _parse_script_token ev *term.KeyEvent tui.hydro 1992 1 1 0 8 7
-// @hydro-local _parse_script_token b u8 tui.hydro 1997 1 3 0 1 6
-// @hydro-local _parse_script_token endp u64 tui.hydro 1999 1 0 0 8 6
-// @hydro-local _parse_script_token tok const*u8 tui.hydro 2004 1 2 0 8 6
-// @hydro-local _parse_script_token tlen u64 tui.hydro 2005 1 4 0 8 6
-// @loc tui.hydro:1992
+// @hydro-local _parse_script_token seq const*u8 tui.hydro 1984 1 2 0 8 7
+// @hydro-local _parse_script_token pos u64 tui.hydro 1984 0 0 0 8 3
+// @hydro-local _parse_script_token n u64 tui.hydro 1984 1 4 0 8 7
+// @hydro-local _parse_script_token ev *term.KeyEvent tui.hydro 1984 1 1 0 8 7
+// @hydro-local _parse_script_token b u8 tui.hydro 1989 1 3 0 1 6
+// @hydro-local _parse_script_token endp u64 tui.hydro 1991 1 0 0 8 6
+// @hydro-local _parse_script_token tok const*u8 tui.hydro 1996 1 2 0 8 6
+// @hydro-local _parse_script_token tlen u64 tui.hydro 1997 1 4 0 8 6
+// @loc tui.hydro:1984
 align 4
 _parse_script_token:
 	do
@@ -13821,33 +13784,33 @@ _parse_script_token:
 			mem64[stack + frame.l1] = a1
 			r_s4 := a2
 			r_s1 := a3
-			// @loc tui.hydro:1993
+			// @loc tui.hydro:1985
 			t0 = 0
 			mem32[r_s1] = t0
-			// @loc tui.hydro:1994
+			// @loc tui.hydro:1986
 			t0 = 0
 			mem32[r_s1 + 4] = t0
-			// @loc tui.hydro:1995
+			// @loc tui.hydro:1987
 			t0 = 0
 			mem32[r_s1 + 8] = t0
-			// @loc tui.hydro:1996
+			// @loc tui.hydro:1988
 			t0 = mem64[stack + frame.l1]
 			if t0 >=u r_s4 then
 				t0 = mem64[stack + frame.l1]
 				r0 := t0
 				goto .L220
 			end
-			// @loc tui.hydro:1997
+			// @loc tui.hydro:1989
 			t0 = mem64[stack + frame.l1]
 			t0 = mem8[r_s2 + t0]
 			r_s3 := t0
-			// @loc tui.hydro:1998
+			// @loc tui.hydro:1990
 			if r_s3 == 60 then
-				// @loc tui.hydro:1999
+				// @loc tui.hydro:1991
 				t0 = mem64[stack + frame.l1]
 				t0 += 1
 				r_s0 := t0
-				// @loc tui.hydro:2000
+				// @loc tui.hydro:1992
 				.L221:
 				if r_s0 >=u r_s4 then
 					goto .L222
@@ -13862,13 +13825,13 @@ _parse_script_token:
 				if t0 >=u 12 then
 					goto .L222
 				end
-				// @loc tui.hydro:2001
+				// @loc tui.hydro:1993
 				t0 := r_s0
 				t0 += 1
 				r_s0 := t0
 				goto .L221
 				.L222:
-				// @loc tui.hydro:2003
+				// @loc tui.hydro:1995
 				if r_s0 >=u r_s4 then
 					goto .L223
 				end
@@ -13876,23 +13839,23 @@ _parse_script_token:
 				if t0 ~= 62 then
 					goto .L223
 				end
-				// @loc tui.hydro:2004
+				// @loc tui.hydro:1996
 				t0 = mem64[stack + frame.l1]
 				t0 += 1
 				t1 := r_s2
 				t0 += t1
 				r_s2 := t0
-				// @loc tui.hydro:2005
+				// @loc tui.hydro:1997
 				t0 = mem64[stack + frame.l1]
 				t0 += 1
 				t1 := t0
 				t0 := r_s0
 				t0 -= t1
 				r_s4 := t0
-				// @loc tui.hydro:2006
+				// @loc tui.hydro:1998
 				a0 := r_s2
 				a1 := r_s4
-				addr @t0, _hstr_11949
+				addr @t0, _hstr_11937
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
@@ -13901,7 +13864,7 @@ _parse_script_token:
 				end
 				a0 := r_s2
 				a1 := r_s4
-				addr @t0, _hstr_11958
+				addr @t0, _hstr_11946
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
@@ -13909,170 +13872,170 @@ _parse_script_token:
 					goto .L224
 				end
 				.L225:
-				// @loc tui.hydro:2007
+				// @loc tui.hydro:1999
 				t0 = 11
 				mem32[r_s1] = t0
-				// @loc tui.hydro:2008
+				// @loc tui.hydro:2000
 				t0 := r_s0
 				t0 += 1
 				r0 := t0
 				goto .L220
 				goto .L226
 				.L224:
-				// @loc tui.hydro:2009
+				// @loc tui.hydro:2001
 				a0 := r_s2
 				a1 := r_s4
-				addr @t0, _hstr_11979
+				addr @t0, _hstr_11967
 				a2 := t0
 				invoke wb.span_eq_cstr
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc tui.hydro:2010
+					// @loc tui.hydro:2002
 					t0 = 12
 					mem32[r_s1] = t0
-					// @loc tui.hydro:2011
+					// @loc tui.hydro:2003
 					t0 := r_s0
 					t0 += 1
 					r0 := t0
 					goto .L220
 				else
-					// @loc tui.hydro:2012
+					// @loc tui.hydro:2004
 					a0 := r_s2
 					a1 := r_s4
-					addr @t0, _hstr_11999
+					addr @t0, _hstr_11987
 					a2 := t0
 					invoke wb.span_eq_cstr
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc tui.hydro:2013
+						// @loc tui.hydro:2005
 						t0 = 14
 						mem32[r_s1] = t0
-						// @loc tui.hydro:2014
+						// @loc tui.hydro:2006
 						t0 := r_s0
 						t0 += 1
 						r0 := t0
 						goto .L220
 					else
-						// @loc tui.hydro:2015
+						// @loc tui.hydro:2007
 						a0 := r_s2
 						a1 := r_s4
-						addr @t0, _hstr_12019
+						addr @t0, _hstr_12007
 						a2 := t0
 						invoke wb.span_eq_cstr
 						t0 := r0
 						if t0 ~= 0 then
-							// @loc tui.hydro:2016
+							// @loc tui.hydro:2008
 							t0 = 13
 							mem32[r_s1] = t0
-							// @loc tui.hydro:2017
+							// @loc tui.hydro:2009
 							t0 := r_s0
 							t0 += 1
 							r0 := t0
 							goto .L220
 						else
-							// @loc tui.hydro:2018
+							// @loc tui.hydro:2010
 							a0 := r_s2
 							a1 := r_s4
-							addr @t0, _hstr_12039
+							addr @t0, _hstr_12027
 							a2 := t0
 							invoke wb.span_eq_cstr
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc tui.hydro:2019
+								// @loc tui.hydro:2011
 								t0 = 2
 								mem32[r_s1] = t0
-								// @loc tui.hydro:2020
+								// @loc tui.hydro:2012
 								t0 := r_s0
 								t0 += 1
 								r0 := t0
 								goto .L220
 							else
-								// @loc tui.hydro:2021
+								// @loc tui.hydro:2013
 								a0 := r_s2
 								a1 := r_s4
-								addr @t0, _hstr_12059
+								addr @t0, _hstr_12047
 								a2 := t0
 								invoke wb.span_eq_cstr
 								t0 := r0
 								if t0 ~= 0 then
-									// @loc tui.hydro:2022
+									// @loc tui.hydro:2014
 									t0 = 3
 									mem32[r_s1] = t0
-									// @loc tui.hydro:2023
+									// @loc tui.hydro:2015
 									t0 := r_s0
 									t0 += 1
 									r0 := t0
 									goto .L220
 								else
-									// @loc tui.hydro:2024
+									// @loc tui.hydro:2016
 									a0 := r_s2
 									a1 := r_s4
-									addr @t0, _hstr_12079
+									addr @t0, _hstr_12067
 									a2 := t0
 									invoke wb.span_eq_cstr
 									t0 := r0
 									if t0 ~= 0 then
-										// @loc tui.hydro:2025
+										// @loc tui.hydro:2017
 										t0 = 4
 										mem32[r_s1] = t0
-										// @loc tui.hydro:2026
+										// @loc tui.hydro:2018
 										t0 := r_s0
 										t0 += 1
 										r0 := t0
 										goto .L220
 									else
-										// @loc tui.hydro:2027
+										// @loc tui.hydro:2019
 										a0 := r_s2
 										a1 := r_s4
-										addr @t0, _hstr_12099
+										addr @t0, _hstr_12087
 										a2 := t0
 										invoke wb.span_eq_cstr
 										t0 := r0
 										if t0 ~= 0 then
-											// @loc tui.hydro:2028
+											// @loc tui.hydro:2020
 											t0 = 5
 											mem32[r_s1] = t0
-											// @loc tui.hydro:2029
+											// @loc tui.hydro:2021
 											t0 := r_s0
 											t0 += 1
 											r0 := t0
 											goto .L220
 										else
-											// @loc tui.hydro:2030
+											// @loc tui.hydro:2022
 											a0 := r_s2
 											a1 := r_s4
-											addr @t0, _hstr_12119
+											addr @t0, _hstr_12107
 											a2 := t0
 											invoke wb.span_eq_cstr
 											t0 := r0
 											if t0 ~= 0 then
-												// @loc tui.hydro:2031
+												// @loc tui.hydro:2023
 												t0 = 8
 												mem32[r_s1] = t0
-												// @loc tui.hydro:2032
+												// @loc tui.hydro:2024
 												t0 := r_s0
 												t0 += 1
 												r0 := t0
 												goto .L220
 											else
-												// @loc tui.hydro:2033
+												// @loc tui.hydro:2025
 												a0 := r_s2
 												a1 := r_s4
-												addr @t0, _hstr_12139
+												addr @t0, _hstr_12127
 												a2 := t0
 												invoke wb.span_eq_cstr
 												t0 := r0
 												if t0 ~= 0 then
-													// @loc tui.hydro:2034
+													// @loc tui.hydro:2026
 													t0 = 9
 													mem32[r_s1] = t0
-													// @loc tui.hydro:2035
+													// @loc tui.hydro:2027
 													t0 := r_s0
 													t0 += 1
 													r0 := t0
 													goto .L220
 												else
-													// @loc tui.hydro:2036
+													// @loc tui.hydro:2028
 													if r_s4 ~= 3 then
 														goto .L227
 													end
@@ -14084,13 +14047,13 @@ _parse_script_token:
 													if t0 ~= 45 then
 														goto .L227
 													end
-													// @loc tui.hydro:2037
+													// @loc tui.hydro:2029
 													t0 = 15
 													mem32[r_s1] = t0
-													// @loc tui.hydro:2038
+													// @loc tui.hydro:2030
 													t0 = mem8[r_s2 + 2]
 													mem32[r_s1 + 4] = t0
-													// @loc tui.hydro:2039
+													// @loc tui.hydro:2031
 													t0 := r_s0
 													t0 += 1
 													r0 := t0
@@ -14108,7 +14071,7 @@ _parse_script_token:
 				.L226:
 				.L223:
 			end
-			// @loc tui.hydro:2043
+			// @loc tui.hydro:2035
 			if r_s3 == 13 then
 				goto .L229
 			end
@@ -14116,24 +14079,24 @@ _parse_script_token:
 				goto .L228
 			end
 			.L229:
-			// @loc tui.hydro:2044
+			// @loc tui.hydro:2036
 			t0 = 11
 			mem32[r_s1] = t0
 			goto .L230
 			.L228:
-			// @loc tui.hydro:2045
+			// @loc tui.hydro:2037
 			if r_s3 == 9 then
-				// @loc tui.hydro:2046
+				// @loc tui.hydro:2038
 				t0 = 14
 				mem32[r_s1] = t0
 			else
-				// @loc tui.hydro:2047
+				// @loc tui.hydro:2039
 				if r_s3 == 27 then
-					// @loc tui.hydro:2048
+					// @loc tui.hydro:2040
 					t0 = 12
 					mem32[r_s1] = t0
 				else
-					// @loc tui.hydro:2049
+					// @loc tui.hydro:2041
 					if r_s3 == 127 then
 						goto .L232
 					end
@@ -14141,38 +14104,38 @@ _parse_script_token:
 						goto .L231
 					end
 					.L232:
-					// @loc tui.hydro:2050
+					// @loc tui.hydro:2042
 					t0 = 13
 					mem32[r_s1] = t0
 					goto .L233
 					.L231:
-					// @loc tui.hydro:2051
+					// @loc tui.hydro:2043
 					if r_s3 <u 1 then
 						goto .L234
 					end
 					if r_s3 >u 26 then
 						goto .L234
 					end
-					// @loc tui.hydro:2052
+					// @loc tui.hydro:2044
 					t0 = 15
 					mem32[r_s1] = t0
-					// @loc tui.hydro:2053
+					// @loc tui.hydro:2045
 					t0:32 := r_s3:32
 					t0:32 += 96
 					mem32[r_s1 + 4] = t0
 					goto .L235
 					.L234:
-					// @loc tui.hydro:2054
+					// @loc tui.hydro:2046
 					if r_s3 <u 32 then
 						goto .L236
 					end
 					if r_s3 >u 126 then
 						goto .L236
 					end
-					// @loc tui.hydro:2055
+					// @loc tui.hydro:2047
 					t0 = 1
 					mem32[r_s1] = t0
-					// @loc tui.hydro:2056
+					// @loc tui.hydro:2048
 					t0:32 := r_s3:32
 					mem32[r_s1 + 4] = t0
 					.L236:
@@ -14181,7 +14144,7 @@ _parse_script_token:
 				end
 			end
 			.L230:
-			// @loc tui.hydro:2058
+			// @loc tui.hydro:2050
 			t0 = mem64[stack + frame.l1]
 			t0 += 1
 			r0 := t0
@@ -14190,15 +14153,15 @@ _parse_script_token:
 		ret
 	end
 
-// @hydro-local _dump_grid_plain st *TuiState tui.hydro 2061 1 2 0 8 7
-// @hydro-local _dump_grid_plain w u64 tui.hydro 2062 1 3 0 8 6
-// @hydro-local _dump_grid_plain h u64 tui.hydro 2063 0 0 0 8 2
-// @hydro-local _dump_grid_plain cells const*term.TermCell tui.hydro 2064 0 0 8 8 2
-// @hydro-local _dump_grid_plain r u64 tui.hydro 2067 0 0 16 8 2
-// @hydro-local _dump_grid_plain base u64 tui.hydro 2069 1 4 0 8 6
-// @hydro-local _dump_grid_plain c u64 tui.hydro 2070 1 1 0 8 6
-// @hydro-local _dump_grid_plain glyph u32 tui.hydro 2072 1 0 0 4 6
-// @loc tui.hydro:2061
+// @hydro-local _dump_grid_plain st *TuiState tui.hydro 2053 1 2 0 8 7
+// @hydro-local _dump_grid_plain w u64 tui.hydro 2054 1 3 0 8 6
+// @hydro-local _dump_grid_plain h u64 tui.hydro 2055 0 0 0 8 2
+// @hydro-local _dump_grid_plain cells const*term.TermCell tui.hydro 2056 0 0 8 8 2
+// @hydro-local _dump_grid_plain r u64 tui.hydro 2059 0 0 16 8 2
+// @hydro-local _dump_grid_plain base u64 tui.hydro 2061 1 4 0 8 6
+// @hydro-local _dump_grid_plain c u64 tui.hydro 2062 1 1 0 8 6
+// @hydro-local _dump_grid_plain glyph u32 tui.hydro 2064 1 0 0 4 6
+// @loc tui.hydro:2053
 align 4
 _dump_grid_plain:
 	do
@@ -14208,27 +14171,27 @@ _dump_grid_plain:
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3, r_s4 @ abi.s4
 		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(l2: u64, l3: u64, l4: u64), align 16
 			r_s2 := a0
-			// @loc tui.hydro:2062
+			// @loc tui.hydro:2054
 			t0 := r_s2
 			t0 += 112
 			t0 = mem32[t0 + 16]
 			r_s3 := t0
-			// @loc tui.hydro:2063
+			// @loc tui.hydro:2055
 			t0 := r_s2
 			t0 += 112
 			t0 = mem32[t0 + 20]
 			mem64[stack + frame.l2] = t0
-			// @loc tui.hydro:2064
+			// @loc tui.hydro:2056
 			t0 := r_s2
 			t0 += 112
 			t0 = mem64[t0 + 8]
 			mem64[stack + frame.l3] = t0
-			// @loc tui.hydro:2065
+			// @loc tui.hydro:2057
 			t0 := r_s2
 			t0 += 432
 			a0 := t0
 			invoke wb.db_reset
-			// @loc tui.hydro:2066
+			// @loc tui.hydro:2058
 			t0 := r_s2
 			t0 += 432
 			a0 := t0
@@ -14244,28 +14207,28 @@ _dump_grid_plain:
 			end
 			goto .L237
 			.L238:
-			// @loc tui.hydro:2067
+			// @loc tui.hydro:2059
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc tui.hydro:2068
+			// @loc tui.hydro:2060
 			.L239:
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
 				goto .L240
 			end
-			// @loc tui.hydro:2069
+			// @loc tui.hydro:2061
 			t0 = mem64[stack + frame.l4]
 			t0 *= r_s3
 			r_s4 := t0
-			// @loc tui.hydro:2070
+			// @loc tui.hydro:2062
 			r_s1 = 0
-			// @loc tui.hydro:2071
+			// @loc tui.hydro:2063
 			.L241:
 			if r_s1 >=u r_s3 then
 				goto .L242
 			end
-			// @loc tui.hydro:2072
+			// @loc tui.hydro:2064
 			t0 := r_s4
 			t0 += r_s1
 			t0 <<= 4
@@ -14273,7 +14236,7 @@ _dump_grid_plain:
 			t0 += t1
 			t0 = mem32[t0]
 			r_s0 := t0
-			// @loc tui.hydro:2073
+			// @loc tui.hydro:2065
 			if r_s0 <u 32 then
 				goto .L244
 			end
@@ -14283,7 +14246,7 @@ _dump_grid_plain:
 			.L244:
 			r_s0 = 32
 			.L243:
-			// @loc tui.hydro:2074
+			// @loc tui.hydro:2066
 			t0 := r_s2
 			t0 += 432
 			a0 := t0
@@ -14292,13 +14255,13 @@ _dump_grid_plain:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:2075
+			// @loc tui.hydro:2067
 			t0 := r_s1
 			t0 += 1
 			r_s1 := t0
 			goto .L241
 			.L242:
-			// @loc tui.hydro:2077
+			// @loc tui.hydro:2069
 			t0 := r_s2
 			t0 += 432
 			a0 := t0
@@ -14307,13 +14270,13 @@ _dump_grid_plain:
 			a1 := t0
 			invoke wb.db_push_u8
 			t0 := r0
-			// @loc tui.hydro:2078
+			// @loc tui.hydro:2070
 			t0 = mem64[stack + frame.l4]
 			t0 += 1
 			mem64[stack + frame.l4] = t0
 			goto .L239
 			.L240:
-			// @loc tui.hydro:2080
+			// @loc tui.hydro:2072
 			a0 = 1
 			t0 := r_s2
 			t0 += 432
@@ -14329,22 +14292,22 @@ _dump_grid_plain:
 		ret
 	end
 
-// @hydro-local _consume_input_chunk st *TuiState tui.hydro 2083 1 3 0 8 7
-// @hydro-local _consume_input_chunk buf const*u8 tui.hydro 2083 1 4 0 8 7
-// @hydro-local _consume_input_chunk len u64 tui.hydro 2083 0 0 8 8 3
-// @hydro-local _consume_input_chunk comb [96]u8 tui.hydro 2084 0 0 16 96 2
-// @hydro-local _consume_input_chunk lim u64 tui.hydro 2085 1 2 0 8 6
-// @hydro-local _consume_input_chunk ci u64 tui.hydro 2086 1 0 0 8 6
-// @hydro-local _consume_input_chunk clen u64 tui.hydro 2087 1 1 0 8 6
-// @hydro-local _consume_input_chunk bi u64 tui.hydro 2095 1 0 0 8 6
-// @hydro-local _consume_input_chunk pos u64 tui.hydro 2102 1 0 0 8 6
-// @hydro-local _consume_input_chunk ev term.KeyEvent tui.hydro 2104 0 0 112 16 2
-// @hydro-local _consume_input_chunk fin u64 tui.hydro 2118 1 1 0 8 6
-// @hydro-local _consume_input_chunk fb u8 tui.hydro 2120 1 4 0 1 6
-// @hydro-local _consume_input_chunk slen u64 tui.hydro 2125 1 4 0 8 6
-// @hydro-local _consume_input_chunk rem u64 tui.hydro 2131 1 4 0 8 6
-// @hydro-local _consume_input_chunk ri u64 tui.hydro 2133 1 1 0 8 6
-// @loc tui.hydro:2083
+// @hydro-local _consume_input_chunk st *TuiState tui.hydro 2075 1 3 0 8 7
+// @hydro-local _consume_input_chunk buf const*u8 tui.hydro 2075 1 4 0 8 7
+// @hydro-local _consume_input_chunk len u64 tui.hydro 2075 0 0 8 8 3
+// @hydro-local _consume_input_chunk comb [96]u8 tui.hydro 2076 0 0 16 96 2
+// @hydro-local _consume_input_chunk lim u64 tui.hydro 2077 1 2 0 8 6
+// @hydro-local _consume_input_chunk ci u64 tui.hydro 2078 1 0 0 8 6
+// @hydro-local _consume_input_chunk clen u64 tui.hydro 2079 1 1 0 8 6
+// @hydro-local _consume_input_chunk bi u64 tui.hydro 2087 1 0 0 8 6
+// @hydro-local _consume_input_chunk pos u64 tui.hydro 2094 1 0 0 8 6
+// @hydro-local _consume_input_chunk ev term.KeyEvent tui.hydro 2096 0 0 112 16 2
+// @hydro-local _consume_input_chunk fin u64 tui.hydro 2110 1 1 0 8 6
+// @hydro-local _consume_input_chunk fb u8 tui.hydro 2112 1 4 0 1 6
+// @hydro-local _consume_input_chunk slen u64 tui.hydro 2117 1 4 0 8 6
+// @hydro-local _consume_input_chunk rem u64 tui.hydro 2123 1 4 0 8 6
+// @hydro-local _consume_input_chunk ri u64 tui.hydro 2125 1 1 0 8 6
+// @loc tui.hydro:2075
 align 4
 _consume_input_chunk:
 	do
@@ -14356,24 +14319,24 @@ _consume_input_chunk:
 			r_s3 := a0
 			r_s4 := a1
 			mem64[stack + frame.l2] = a2
-			// @loc tui.hydro:2084
-			// @loc tui.hydro:2085
+			// @loc tui.hydro:2076
+			// @loc tui.hydro:2077
 			r_s2 = 0
-			// @loc tui.hydro:2086
+			// @loc tui.hydro:2078
 			r_s0 = 0
-			// @loc tui.hydro:2087
+			// @loc tui.hydro:2079
 			t0 = mem32[r_s3 + 752]
 			r_s1 := t0
-			// @loc tui.hydro:2088
+			// @loc tui.hydro:2080
 			if r_s1 >u 32 then
 				r_s1 = 32
 			end
-			// @loc tui.hydro:2089
+			// @loc tui.hydro:2081
 			.L246:
 			if r_s0 >=u r_s1 then
 				goto .L247
 			end
-			// @loc tui.hydro:2090
+			// @loc tui.hydro:2082
 			t0 := r_s3
 			t0 += 720
 			mem64[stack + frame.e0] = t0
@@ -14383,22 +14346,22 @@ _consume_input_chunk:
 			t0 = mem8[t0]
 			addr_stack @t1, frame.l3
 			mem8[t1 + r_s2] = t0
-			// @loc tui.hydro:2091
+			// @loc tui.hydro:2083
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			// @loc tui.hydro:2092
+			// @loc tui.hydro:2084
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L246
 			.L247:
-			// @loc tui.hydro:2094
+			// @loc tui.hydro:2086
 			t0 = 0
 			mem32[r_s3 + 752] = t0
-			// @loc tui.hydro:2095
+			// @loc tui.hydro:2087
 			r_s0 = 0
-			// @loc tui.hydro:2096
+			// @loc tui.hydro:2088
 			.L248:
 			t0 = mem64[stack + frame.l2]
 			if r_s0 >=u t0 then
@@ -14407,23 +14370,23 @@ _consume_input_chunk:
 			if r_s2 >=u 96 then
 				goto .L249
 			end
-			// @loc tui.hydro:2097
+			// @loc tui.hydro:2089
 			t0 = mem8[r_s4 + r_s0]
 			addr_stack @t1, frame.l3
 			mem8[t1 + r_s2] = t0
-			// @loc tui.hydro:2098
+			// @loc tui.hydro:2090
 			t0 := r_s2
 			t0 += 1
 			r_s2 := t0
-			// @loc tui.hydro:2099
+			// @loc tui.hydro:2091
 			t0 := r_s0
 			t0 += 1
 			r_s0 := t0
 			goto .L248
 			.L249:
-			// @loc tui.hydro:2102
+			// @loc tui.hydro:2094
 			r_s0 = 0
-			// @loc tui.hydro:2103
+			// @loc tui.hydro:2095
 			.L250:
 			if r_s0 >=u r_s2 then
 				goto .L251
@@ -14432,23 +14395,23 @@ _consume_input_chunk:
 			if t0 == 0 then
 				goto .L251
 			end
-			// @loc tui.hydro:2104
-			// @loc tui.hydro:2105
+			// @loc tui.hydro:2096
+			// @loc tui.hydro:2097
 			addr_stack @t1, frame.l3
 			t0 = mem8[t1 + r_s0]
 			if t0 == 27 then
-				// @loc tui.hydro:2106
+				// @loc tui.hydro:2098
 				t0 := r_s0
 				t0 += 1
 				if t0 == r_s2 then
-					// @loc tui.hydro:2107
+					// @loc tui.hydro:2099
 					if r_s0 ~= 0 then
 						goto .L252
 					end
 					if r_s2 ~= 1 then
 						goto .L252
 					end
-					// @loc tui.hydro:2108
+					// @loc tui.hydro:2100
 					addr_stack @t0, frame.l3
 					mem64[stack + frame.e0] = t0
 					t0 := r_s0
@@ -14462,19 +14425,19 @@ _consume_input_chunk:
 					invoke term.parse_key
 					t0 := r0
 					if t0 ~= 0 then
-						// @loc tui.hydro:2109
+						// @loc tui.hydro:2101
 						a0 := r_s3
 						addr_stack @t0, frame.l9
 						a1 := t0
 						invoke _handle_key
 					end
-					// @loc tui.hydro:2111
+					// @loc tui.hydro:2103
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
 					goto .L253
 					.L252:
-					// @loc tui.hydro:2113
+					// @loc tui.hydro:2105
 					t0 := r_s3
 					t0 += 720
 					mem64[stack + frame.e0] = t0
@@ -14484,33 +14447,33 @@ _consume_input_chunk:
 					t1 := t0
 					t0 = 27
 					mem8[t1] = t0
-					// @loc tui.hydro:2114
+					// @loc tui.hydro:2106
 					t0 = 1
 					mem32[r_s3 + 752] = t0
-					// @loc tui.hydro:2115
+					// @loc tui.hydro:2107
 					goto .L251
 					.L253:
 				else
-					// @loc tui.hydro:2117
+					// @loc tui.hydro:2109
 					t0 := r_s0
 					t0 += 1
 					addr_stack @t1, frame.l3
 					t0 = mem8[t1 + t0]
 					if t0 == 91 then
-						// @loc tui.hydro:2118
+						// @loc tui.hydro:2110
 						t0 := r_s0
 						t0 += 2
 						r_s1 := t0
-						// @loc tui.hydro:2119
+						// @loc tui.hydro:2111
 						.L254:
 						if r_s1 >=u r_s2 then
 							goto .L255
 						end
-						// @loc tui.hydro:2120
+						// @loc tui.hydro:2112
 						addr_stack @t1, frame.l3
 						t0 = mem8[t1 + r_s1]
 						r_s4 := t0
-						// @loc tui.hydro:2121
+						// @loc tui.hydro:2113
 						if r_s4 <u 64 then
 							goto .L256
 						end
@@ -14519,20 +14482,20 @@ _consume_input_chunk:
 						end
 						goto .L255
 						.L256:
-						// @loc tui.hydro:2122
+						// @loc tui.hydro:2114
 						t0 := r_s1
 						t0 += 1
 						r_s1 := t0
 						goto .L254
 						.L255:
-						// @loc tui.hydro:2124
+						// @loc tui.hydro:2116
 						if r_s1 <u r_s2 then
-							// @loc tui.hydro:2125
+							// @loc tui.hydro:2117
 							t0 := r_s1
 							t0 -= r_s0
 							t0 += 1
 							r_s4 := t0
-							// @loc tui.hydro:2126
+							// @loc tui.hydro:2118
 							addr_stack @t0, frame.l3
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
@@ -14553,31 +14516,31 @@ _consume_input_chunk:
 							if t0 <=u 1 then
 								goto .L257
 							end
-							// @loc tui.hydro:2127
+							// @loc tui.hydro:2119
 							a0 := r_s3
 							addr_stack @t0, frame.l9
 							a1 := t0
 							invoke _handle_key
 							.L257:
-							// @loc tui.hydro:2129
+							// @loc tui.hydro:2121
 							t0 := r_s1
 							t0 += 1
 							r_s0 := t0
 						else
-							// @loc tui.hydro:2131
+							// @loc tui.hydro:2123
 							t0 := r_s2
 							t0 -= r_s0
 							r_s4 := t0
-							// @loc tui.hydro:2132
+							// @loc tui.hydro:2124
 							if r_s4 <u 32 then
-								// @loc tui.hydro:2133
+								// @loc tui.hydro:2125
 								r_s1 = 0
-								// @loc tui.hydro:2134
+								// @loc tui.hydro:2126
 								.L258:
 								if r_s1 >=u r_s4 then
 									goto .L259
 								end
-								// @loc tui.hydro:2135
+								// @loc tui.hydro:2127
 								t0 := r_s3
 								t0 += 720
 								mem64[stack + frame.e0] = t0
@@ -14591,34 +14554,34 @@ _consume_input_chunk:
 								t0 = mem8[t1 + t0]
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc tui.hydro:2136
+								// @loc tui.hydro:2128
 								t0 := r_s1
 								t0 += 1
 								r_s1 := t0
 								goto .L258
 								.L259:
-								// @loc tui.hydro:2138
-								t0:32 := r_s4:32
+								// @loc tui.hydro:2130
+								t0 := r_s4
 								mem32[r_s3 + 752] = t0
-								// @loc tui.hydro:2139
+								// @loc tui.hydro:2131
 								goto .L251
 							else
-								// @loc tui.hydro:2141
+								// @loc tui.hydro:2133
 								r_s0 := r_s2
 							end
 						end
 					else
-						// @loc tui.hydro:2144
+						// @loc tui.hydro:2136
 						t0 := r_s0
 						t0 += 1
 						addr_stack @t1, frame.l3
 						t0 = mem8[t1 + t0]
 						if t0 == 79 then
-							// @loc tui.hydro:2145
+							// @loc tui.hydro:2137
 							t0 := r_s0
 							t0 += 2
 							if t0 <u r_s2 then
-								// @loc tui.hydro:2146
+								// @loc tui.hydro:2138
 								addr_stack @t0, frame.l3
 								mem64[stack + frame.e0] = t0
 								t0 := r_s0
@@ -14639,18 +14602,18 @@ _consume_input_chunk:
 								if t0 <=u 1 then
 									goto .L260
 								end
-								// @loc tui.hydro:2147
+								// @loc tui.hydro:2139
 								a0 := r_s3
 								addr_stack @t0, frame.l9
 								a1 := t0
 								invoke _handle_key
 								.L260:
-								// @loc tui.hydro:2149
+								// @loc tui.hydro:2141
 								t0 := r_s0
 								t0 += 3
 								r_s0 := t0
 							else
-								// @loc tui.hydro:2151
+								// @loc tui.hydro:2143
 								t0 := r_s3
 								t0 += 720
 								mem64[stack + frame.e0] = t0
@@ -14662,7 +14625,7 @@ _consume_input_chunk:
 								t0 = mem8[t1 + r_s0]
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc tui.hydro:2152
+								// @loc tui.hydro:2144
 								t0 := r_s3
 								t0 += 720
 								mem64[stack + frame.e0] = t0
@@ -14676,14 +14639,14 @@ _consume_input_chunk:
 								t0 = mem8[t1 + t0]
 								t1 = mem64[stack + frame.e0]
 								mem8[t1] = t0
-								// @loc tui.hydro:2153
+								// @loc tui.hydro:2145
 								t0 = 2
 								mem32[r_s3 + 752] = t0
-								// @loc tui.hydro:2154
+								// @loc tui.hydro:2146
 								goto .L251
 							end
 						else
-							// @loc tui.hydro:2157
+							// @loc tui.hydro:2149
 							addr_stack @t0, frame.l3
 							mem64[stack + frame.e0] = t0
 							t0 := r_s0
@@ -14698,16 +14661,16 @@ _consume_input_chunk:
 							invoke term.parse_key
 							t0 := r0
 							if t0 ~= 0 then
-								// @loc tui.hydro:2158
+								// @loc tui.hydro:2150
 								a0 := r_s3
 								addr_stack @t0, frame.l9
 								a1 := t0
 								invoke _handle_key
-								// @loc tui.hydro:2159
+								// @loc tui.hydro:2151
 								addr_stack @t0, frame.l9
 								t0 = mem32[t0 + 8]
 								if t0 >u 0 then
-									// @loc tui.hydro:2160
+									// @loc tui.hydro:2152
 									addr_stack @t0, frame.l9
 									t0 = mem32[t0 + 8]
 									t1 := t0
@@ -14715,13 +14678,13 @@ _consume_input_chunk:
 									t0 += t1
 									r_s0 := t0
 								else
-									// @loc tui.hydro:2162
+									// @loc tui.hydro:2154
 									t0 := r_s0
 									t0 += 1
 									r_s0 := t0
 								end
 							else
-								// @loc tui.hydro:2165
+								// @loc tui.hydro:2157
 								t0 := r_s0
 								t0 += 1
 								r_s0 := t0
@@ -14730,7 +14693,7 @@ _consume_input_chunk:
 					end
 				end
 			else
-				// @loc tui.hydro:2169
+				// @loc tui.hydro:2161
 				addr_stack @t0, frame.l3
 				mem64[stack + frame.e0] = t0
 				t0 := r_s0
@@ -14745,16 +14708,16 @@ _consume_input_chunk:
 				invoke term.parse_key
 				t0 := r0
 				if t0 ~= 0 then
-					// @loc tui.hydro:2170
+					// @loc tui.hydro:2162
 					a0 := r_s3
 					addr_stack @t0, frame.l9
 					a1 := t0
 					invoke _handle_key
-					// @loc tui.hydro:2171
+					// @loc tui.hydro:2163
 					addr_stack @t0, frame.l9
 					t0 = mem32[t0 + 8]
 					if t0 >u 0 then
-						// @loc tui.hydro:2172
+						// @loc tui.hydro:2164
 						addr_stack @t0, frame.l9
 						t0 = mem32[t0 + 8]
 						t1 := t0
@@ -14762,13 +14725,13 @@ _consume_input_chunk:
 						t0 += t1
 						r_s0 := t0
 					else
-						// @loc tui.hydro:2174
+						// @loc tui.hydro:2166
 						t0 := r_s0
 						t0 += 1
 						r_s0 := t0
 					end
 				else
-					// @loc tui.hydro:2177
+					// @loc tui.hydro:2169
 					t0 := r_s0
 					t0 += 1
 					r_s0 := t0
@@ -14781,24 +14744,24 @@ _consume_input_chunk:
 		ret
 	end
 
-// @hydro-local run_tui img *ldr.BinaryImage tui.hydro 2187 1 1 0 8 7
-// @hydro-local run_tui a *anal.AnalysisCtx tui.hydro 2187 1 2 0 8 7
-// @hydro-local run_tui rep *doc.DoctorReport tui.hydro 2187 1 3 0 8 7
-// @hydro-local run_tui opts const*TuiOpts tui.hydro 2187 1 0 0 8 7
-// @hydro-local run_tui st TuiState tui.hydro 2188 0 0 48 760 2
-// @hydro-local run_tui hw u32 tui.hydro 2195 1 1 0 4 6
-// @hydro-local run_tui hh u32 tui.hydro 2196 1 2 0 4 6
-// @hydro-local run_tui slen u64 tui.hydro 2205 1 2 0 8 6
-// @hydro-local run_tui pos u64 tui.hydro 2206 1 1 0 8 6
-// @hydro-local run_tui ev term.KeyEvent tui.hydro 2208 0 0 808 16 2
-// @hydro-local run_tui cols u32 tui.hydro 2238 0 0 8 4 2
-// @hydro-local run_tui rows u32 tui.hydro 2239 0 0 16 4 2
-// @hydro-local run_tui inbuf [64]u8 tui.hydro 2247 0 0 824 64 2
-// @hydro-local run_tui nc u32 tui.hydro 2250 0 0 24 4 2
-// @hydro-local run_tui nr u32 tui.hydro 2251 0 0 32 4 2
-// @hydro-local run_tui nread isize tui.hydro 2261 0 0 40 8 2
-// @hydro-local run_tui ev term.KeyEvent tui.hydro 2269 0 0 888 16 2
-// @loc tui.hydro:2187
+// @hydro-local run_tui img *ldr.BinaryImage tui.hydro 2179 1 1 0 8 7
+// @hydro-local run_tui a *anal.AnalysisCtx tui.hydro 2179 1 2 0 8 7
+// @hydro-local run_tui rep *doc.DoctorReport tui.hydro 2179 1 3 0 8 7
+// @hydro-local run_tui opts const*view.TuiOpts tui.hydro 2179 1 0 0 8 7
+// @hydro-local run_tui st TuiState tui.hydro 2180 0 0 40 760 2
+// @hydro-local run_tui hw u32 tui.hydro 2187 1 1 0 4 6
+// @hydro-local run_tui hh u32 tui.hydro 2188 1 2 0 4 6
+// @hydro-local run_tui slen u64 tui.hydro 2197 1 2 0 8 6
+// @hydro-local run_tui pos u64 tui.hydro 2198 1 1 0 8 6
+// @hydro-local run_tui ev term.KeyEvent tui.hydro 2200 0 0 800 16 2
+// @hydro-local run_tui cols u32 tui.hydro 2230 0 0 8 4 2
+// @hydro-local run_tui rows u32 tui.hydro 2231 0 0 16 4 2
+// @hydro-local run_tui inbuf [64]u8 tui.hydro 2239 0 0 816 64 2
+// @hydro-local run_tui nc u32 tui.hydro 2242 0 0 24 4 2
+// @hydro-local run_tui nr u32 tui.hydro 2243 0 0 32 4 2
+// @hydro-local run_tui nread isize tui.hydro 2253 1 0 0 8 6
+// @hydro-local run_tui ev term.KeyEvent tui.hydro 2261 0 0 880 16 2
+// @loc tui.hydro:2179
 align 4
 run_tui:
 	do
@@ -14806,13 +14769,13 @@ run_tui:
 		let r0 @ abi.ret0, r1 @ abi.ret1
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s0 @ abi.s0, r_s1 @ abi.s1, r_s2 @ abi.s2, r_s3 @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l10: u64, l11: u64, l13: u64, l14: u64, l15: u64, l4: u8[760], l9: u8[16], l12: u8[64], l16: u8[16]), outargs 48, align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64, l10: u64, l11: u64, l13: u64, l14: u64, l4: u8[760], l9: u8[16], l12: u8[64], l16: u8[16]), outargs 48, align 16
 			r_s1 := a0
 			r_s2 := a1
 			r_s3 := a2
 			r_s0 := a3
-			// @loc tui.hydro:2188
-			// @loc tui.hydro:2189
+			// @loc tui.hydro:2180
+			// @loc tui.hydro:2181
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 := r_s1
@@ -14831,32 +14794,32 @@ run_tui:
 			if t0 ~= 0 then
 				goto .L262
 			end
-			// @loc tui.hydro:2190
+			// @loc tui.hydro:2182
 			r0 = 1
 			goto .L261
 			.L262:
-			// @loc tui.hydro:2192
+			// @loc tui.hydro:2184
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke _rebuild_func_filter
-			// @loc tui.hydro:2194
+			// @loc tui.hydro:2186
 			t0 = mem32[r_s0 + 24]
 			if t0 ~= 0 then
-				// @loc tui.hydro:2195
+				// @loc tui.hydro:2187
 				t0 = mem32[r_s0 + 16]
 				r_s1 := t0
-				// @loc tui.hydro:2196
+				// @loc tui.hydro:2188
 				t0 = mem32[r_s0 + 20]
 				r_s2 := t0
-				// @loc tui.hydro:2197
+				// @loc tui.hydro:2189
 				if r_s1 == 0 then
 					r_s1 = 120
 				end
-				// @loc tui.hydro:2198
+				// @loc tui.hydro:2190
 				if r_s2 == 0 then
 					r_s2 = 36
 				end
-				// @loc tui.hydro:2199
+				// @loc tui.hydro:2191
 				addr_stack @t0, frame.l4
 				a0 := t0
 				a1 := r_s1
@@ -14866,19 +14829,19 @@ run_tui:
 				if t0 ~= 0 then
 					goto .L263
 				end
-				// @loc tui.hydro:2200
+				// @loc tui.hydro:2192
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke _tui_free
-				// @loc tui.hydro:2201
+				// @loc tui.hydro:2193
 				r0 = 1
 				goto .L261
 				.L263:
-				// @loc tui.hydro:2203
+				// @loc tui.hydro:2195
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke _render_frame
-				// @loc tui.hydro:2204
+				// @loc tui.hydro:2196
 				t0 = mem64[r_s0 + 8]
 				if t0 == 0 then
 					goto .L264
@@ -14888,15 +14851,15 @@ run_tui:
 				if t0 == 0 then
 					goto .L264
 				end
-				// @loc tui.hydro:2205
+				// @loc tui.hydro:2197
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				invoke wb.cstr_len
 				t0 := r0
 				r_s2 := t0
-				// @loc tui.hydro:2206
+				// @loc tui.hydro:2198
 				r_s1 = 0
-				// @loc tui.hydro:2207
+				// @loc tui.hydro:2199
 				.L265:
 				if r_s1 >=u r_s2 then
 					goto .L266
@@ -14906,8 +14869,8 @@ run_tui:
 				if t0 == 0 then
 					goto .L266
 				end
-				// @loc tui.hydro:2208
-				// @loc tui.hydro:2209
+				// @loc tui.hydro:2200
+				// @loc tui.hydro:2201
 				t0 = mem64[r_s0 + 8]
 				a0 := t0
 				a1 := r_s1
@@ -14917,17 +14880,17 @@ run_tui:
 				invoke _parse_script_token
 				t0 := r0
 				r_s1 := t0
-				// @loc tui.hydro:2210
+				// @loc tui.hydro:2202
 				addr_stack @t0, frame.l4
 				a0 := t0
 				addr_stack @t0, frame.l9
 				a1 := t0
 				invoke _handle_key
-				// @loc tui.hydro:2211
+				// @loc tui.hydro:2203
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 712]
 				if t0 ~= 0 then
-					// @loc tui.hydro:2212
+					// @loc tui.hydro:2204
 					addr_stack @t0, frame.l4
 					a0 := t0
 					invoke _render_frame
@@ -14935,27 +14898,27 @@ run_tui:
 				goto .L265
 				.L266:
 				.L264:
-				// @loc tui.hydro:2216
+				// @loc tui.hydro:2208
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke _dump_grid_plain
-				// @loc tui.hydro:2217
+				// @loc tui.hydro:2209
 				t0 = mem32[r_s0 + 28]
 				if t0 ~= 0 then
-					// @loc tui.hydro:2218
+					// @loc tui.hydro:2210
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
 					invoke wb.db_reset
-					// @loc tui.hydro:2219
+					// @loc tui.hydro:2211
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_13057
+					addr @t0, _hstr_13046
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:2220
+					// @loc tui.hydro:2212
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
@@ -14964,15 +14927,15 @@ run_tui:
 					a1 := t0
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc tui.hydro:2221
+					// @loc tui.hydro:2213
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_13077
+					addr @t0, _hstr_13066
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:2222
+					// @loc tui.hydro:2214
 					addr_stack @t0, frame.l4
 					t0 += 432
 					mem64[stack + frame.e0] = t0
@@ -14996,15 +14959,15 @@ run_tui:
 					a0 = mem64[stack + frame.e0]
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc tui.hydro:2223
+					// @loc tui.hydro:2215
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_13099
+					addr @t0, _hstr_13088
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:2224
+					// @loc tui.hydro:2216
 					addr_stack @t0, frame.l4
 					t0 += 432
 					mem64[stack + frame.e0] = t0
@@ -15028,15 +14991,15 @@ run_tui:
 					a0 = mem64[stack + frame.e0]
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc tui.hydro:2225
+					// @loc tui.hydro:2217
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
-					addr @t0, _hstr_13121
+					addr @t0, _hstr_13110
 					a1 := t0
 					invoke wb.db_push_cstr
 					t0 := r0
-					// @loc tui.hydro:2226
+					// @loc tui.hydro:2218
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
@@ -15045,7 +15008,7 @@ run_tui:
 					a1 := t0
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc tui.hydro:2227
+					// @loc tui.hydro:2219
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
@@ -15054,7 +15017,7 @@ run_tui:
 					a1 := t0
 					invoke wb.db_push_u8
 					t0 := r0
-					// @loc tui.hydro:2228
+					// @loc tui.hydro:2220
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
@@ -15063,7 +15026,7 @@ run_tui:
 					a1 := t0
 					invoke wb.db_push_u64
 					t0 := r0
-					// @loc tui.hydro:2229
+					// @loc tui.hydro:2221
 					addr_stack @t0, frame.l4
 					t0 += 432
 					a0 := t0
@@ -15072,7 +15035,7 @@ run_tui:
 					a1 := t0
 					invoke wb.db_push_u8
 					t0 := r0
-					// @loc tui.hydro:2230
+					// @loc tui.hydro:2222
 					a0 = 2
 					addr_stack @t0, frame.l4
 					t0 += 432
@@ -15084,15 +15047,15 @@ run_tui:
 					a2 := t0
 					invoke _write_fd_all
 				end
-				// @loc tui.hydro:2232
+				// @loc tui.hydro:2224
 				addr_stack @t0, frame.l4
 				a0 := t0
 				invoke _tui_free
-				// @loc tui.hydro:2233
+				// @loc tui.hydro:2225
 				r0 = 0
 				goto .L261
 			end
-			// @loc tui.hydro:2237
+			// @loc tui.hydro:2229
 			addr_stack @t0, frame.l4
 			t0 += 32
 			a0 := t0
@@ -15104,13 +15067,13 @@ run_tui:
 			a2 := t0
 			invoke tterm.enter
 			t0 := r0
-			// @loc tui.hydro:2238
+			// @loc tui.hydro:2230
 			t0 = 80
 			mem32[stack + frame.l10] = t0
-			// @loc tui.hydro:2239
+			// @loc tui.hydro:2231
 			t0 = 24
 			mem32[stack + frame.l11] = t0
-			// @loc tui.hydro:2240
+			// @loc tui.hydro:2232
 			addr_stack @t0, frame.l4
 			t0 += 32
 			a0 := t0
@@ -15120,7 +15083,7 @@ run_tui:
 			a2 := t0
 			invoke tterm.winsize
 			t0 := r0
-			// @loc tui.hydro:2241
+			// @loc tui.hydro:2233
 			addr_stack @t0, frame.l4
 			a0 := t0
 			a1 = mem32[stack + frame.l10]
@@ -15130,38 +15093,38 @@ run_tui:
 			if t0 ~= 0 then
 				goto .L267
 			end
-			// @loc tui.hydro:2242
+			// @loc tui.hydro:2234
 			addr_stack @t0, frame.l4
 			t0 += 32
 			a0 := t0
 			invoke tterm.leave
-			// @loc tui.hydro:2243
+			// @loc tui.hydro:2235
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke _tui_free
-			// @loc tui.hydro:2244
+			// @loc tui.hydro:2236
 			r0 = 1
 			goto .L261
 			.L267:
-			// @loc tui.hydro:2247
-			// @loc tui.hydro:2248
+			// @loc tui.hydro:2239
+			// @loc tui.hydro:2240
 			.L268:
 			addr_stack @t0, frame.l4
 			t0 = mem32[t0 + 712]
 			if t0 == 0 then
 				goto .L269
 			end
-			// @loc tui.hydro:2249
+			// @loc tui.hydro:2241
 			invoke tterm.take_winch
 			t0 := r0
 			if t0 ~= 0 then
-				// @loc tui.hydro:2250
+				// @loc tui.hydro:2242
 				t0 = 80
 				mem32[stack + frame.l13] = t0
-				// @loc tui.hydro:2251
+				// @loc tui.hydro:2243
 				t0 = 24
 				mem32[stack + frame.l14] = t0
-				// @loc tui.hydro:2252
+				// @loc tui.hydro:2244
 				addr_stack @t0, frame.l4
 				t0 += 32
 				a0 := t0
@@ -15171,7 +15134,7 @@ run_tui:
 				a2 := t0
 				invoke tterm.winsize
 				t0 := r0
-				// @loc tui.hydro:2253
+				// @loc tui.hydro:2245
 				t0 = mem32[stack + frame.l13]
 				mem64[stack + frame.e0] = t0
 				addr_stack @t0, frame.l4
@@ -15191,7 +15154,7 @@ run_tui:
 					goto .L270
 				end
 				.L271:
-				// @loc tui.hydro:2254
+				// @loc tui.hydro:2246
 				addr_stack @t0, frame.l4
 				a0 := t0
 				a1 = mem32[stack + frame.l13]
@@ -15201,22 +15164,22 @@ run_tui:
 				if t0 ~= 0 then
 					goto .L272
 				end
-				// @loc tui.hydro:2255
+				// @loc tui.hydro:2247
 				addr_stack @t0, frame.l4
 				t0 += 712
 				t1 := t0
 				t0 = 0
 				mem32[t1] = t0
-				// @loc tui.hydro:2256
+				// @loc tui.hydro:2248
 				goto .L269
 				.L272:
 				.L270:
 			end
-			// @loc tui.hydro:2260
+			// @loc tui.hydro:2252
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke _render_frame
-			// @loc tui.hydro:2261
+			// @loc tui.hydro:2253
 			t0 = 0
 			t0 = sext32(t0)
 			a0 := t0
@@ -15231,16 +15194,15 @@ run_tui:
 			a3 = 100
 			invoke tterm.poll_read
 			t0 := r0
-			mem64[stack + frame.l15] = t0
-			// @loc tui.hydro:2262
-			if t0 <s 0 then
-				// @loc tui.hydro:2263
+			r_s0 := t0
+			// @loc tui.hydro:2254
+			if r_s0 <s 0 then
+				// @loc tui.hydro:2255
 				goto .L269
 			end
-			// @loc tui.hydro:2265
-			t0 = mem64[stack + frame.l15]
-			if t0 >s 0 then
-				// @loc tui.hydro:2266
+			// @loc tui.hydro:2257
+			if r_s0 >s 0 then
+				// @loc tui.hydro:2258
 				addr_stack @t0, frame.l4
 				a0 := t0
 				addr_stack @t0, frame.l12
@@ -15249,15 +15211,15 @@ run_tui:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				a1 := t0
-				t0 = mem64[stack + frame.l15]
+				t0 := r_s0
 				a2 := t0
 				invoke _consume_input_chunk
 			else
-				// @loc tui.hydro:2267
+				// @loc tui.hydro:2259
 				addr_stack @t0, frame.l4
 				t0 = mem32[t0 + 752]
 				if t0 >u 0 then
-					// @loc tui.hydro:2268
+					// @loc tui.hydro:2260
 					addr_stack @t0, frame.l4
 					t0 = mem32[t0 + 752]
 					if t0 ~= 1 then
@@ -15269,32 +15231,32 @@ run_tui:
 					if t0 ~= 27 then
 						goto .L273
 					end
-					// @loc tui.hydro:2269
-					// @loc tui.hydro:2270
+					// @loc tui.hydro:2261
+					// @loc tui.hydro:2262
 					addr_stack @t0, frame.l16
 					t1 := t0
 					t0 = 12
 					mem32[t1] = t0
-					// @loc tui.hydro:2271
+					// @loc tui.hydro:2263
 					addr_stack @t0, frame.l16
 					t0 += 4
 					t1 := t0
 					t0 = 27
 					mem32[t1] = t0
-					// @loc tui.hydro:2272
+					// @loc tui.hydro:2264
 					addr_stack @t0, frame.l16
 					t0 += 8
 					t1 := t0
 					t0 = 1
 					mem32[t1] = t0
-					// @loc tui.hydro:2273
+					// @loc tui.hydro:2265
 					addr_stack @t0, frame.l4
 					a0 := t0
 					addr_stack @t0, frame.l16
 					a1 := t0
 					invoke _handle_key
 					.L273:
-					// @loc tui.hydro:2275
+					// @loc tui.hydro:2267
 					addr_stack @t0, frame.l4
 					t0 += 752
 					t1 := t0
@@ -15304,16 +15266,16 @@ run_tui:
 			end
 			goto .L268
 			.L269:
-			// @loc tui.hydro:2279
+			// @loc tui.hydro:2271
 			addr_stack @t0, frame.l4
 			t0 += 32
 			a0 := t0
 			invoke tterm.leave
-			// @loc tui.hydro:2280
+			// @loc tui.hydro:2272
 			addr_stack @t0, frame.l4
 			a0 := t0
 			invoke _tui_free
-			// @loc tui.hydro:2281
+			// @loc tui.hydro:2273
 			r0 = 0
 			.L261:
 		end
@@ -15323,328 +15285,331 @@ run_tui:
 end
 
 region rodata
-_hstr_892:
+_hstr_879:
 	byte "ELF64", 0
-_hstr_902:
+_hstr_889:
 	byte "CORE", 0
-_hstr_912:
+_hstr_899:
 	byte "PE64", 0
-_hstr_922:
+_hstr_909:
 	byte "MachO", 0
-_hstr_932:
+_hstr_919:
 	byte "EXE1", 0
-_hstr_942:
+_hstr_929:
 	byte "SPIRV", 0
-_hstr_952:
+_hstr_939:
 	byte "PE32", 0
-_hstr_958:
+_hstr_945:
 	byte "RAW", 0
-_hstr_977:
+_hstr_964:
 	byte "x86", 0
-_hstr_988:
+_hstr_975:
 	byte "x64", 0
-_hstr_999:
+_hstr_986:
 	byte "a64", 0
-_hstr_1010:
+_hstr_997:
 	byte "ir3", 0
-_hstr_1021:
+_hstr_1008:
 	byte "rdna2", 0
-_hstr_1032:
+_hstr_1019:
 	byte "rdna3", 0
-_hstr_1043:
+_hstr_1030:
 	byte "spirv", 0
-_hstr_1049:
+_hstr_1036:
 	byte "?", 0
-_hstr_1065:
+_hstr_1052:
 	byte "gpu-missing-sy-sync", 0
-_hstr_1076:
+_hstr_1063:
 	byte "gpu-missing-ss-sync", 0
-_hstr_1087:
+_hstr_1074:
 	byte "gpu-missing-waitcnt", 0
-_hstr_1098:
+_hstr_1085:
 	byte "abi-callee-saved-clobber", 0
-_hstr_1109:
+_hstr_1096:
 	byte "core-null-deref", 0
-_hstr_1120:
+_hstr_1107:
 	byte "core-unmapped-access", 0
-_hstr_1131:
+_hstr_1118:
 	byte "core-prot-fault", 0
-_hstr_1142:
+_hstr_1129:
 	byte "segment-rwx", 0
-_hstr_1153:
+_hstr_1140:
 	byte "unresolved-indirect-cf", 0
-_hstr_1164:
+_hstr_1151:
 	byte "perf-stack-roundtrip", 0
-_hstr_1175:
+_hstr_1162:
 	byte "perf-loop-stack-traffic", 0
-_hstr_1186:
+_hstr_1173:
 	byte "perf-hot-tiny-callee", 0
-_hstr_1192:
+_hstr_1179:
 	byte "unknown-encoding-gap", 0
-_hstr_1210:
+_hstr_1197:
 	byte 0
-_hstr_1351:
+_hstr_1338:
 	byte "sub_", 0
-_hstr_3118:
+_hstr_3106:
 	byte "+--- BB#", 0
-_hstr_3137:
+_hstr_3125:
 	byte " [", 0
-_hstr_3157:
+_hstr_3145:
 	byte "..", 0
-_hstr_3201:
+_hstr_3189:
 	byte " (LOOP|RET)", 0
-_hstr_3220:
+_hstr_3208:
 	byte " (LOOP)", 0
-_hstr_3239:
+_hstr_3227:
 	byte " (RET)", 0
-_hstr_3251:
+_hstr_3239:
 	byte " ---+", 10, 0
-_hstr_3290:
+_hstr_3278:
 	byte "| ", 0
-_hstr_3310:
+_hstr_3298:
 	byte "  ", 0
-_hstr_3369:
+_hstr_3357:
 	byte " ; ", 0
-_hstr_3413:
+_hstr_3401:
 	byte "+-> ", 0
-_hstr_3434:
+_hstr_3422:
 	byte "BB#", 0
-_hstr_3456:
+_hstr_3444:
 	byte " (T) | -> BB#", 0
-_hstr_3478:
+_hstr_3466:
 	byte " (F)", 0
-_hstr_3495:
+_hstr_3483:
 	byte "BB#", 0
-_hstr_3523:
+_hstr_3511:
 	byte "BB#", 0
-_hstr_3547:
+_hstr_3535:
 	byte "EXIT/RET", 0
-_hstr_3558:
+_hstr_3546:
 	byte 10, 10, 0
-_hstr_3981:
+_hstr_3969:
 	byte "Returned via jump history", 0
-_hstr_4167:
+_hstr_4155:
 	byte "Jumped to ", 0
-_hstr_4207:
+_hstr_4195:
 	byte " (", 0
-_hstr_4565:
+_hstr_4553:
 	byte " ", 0
-_hstr_4646:
+_hstr_4634:
 	byte "*", 0
-_hstr_4666:
+_hstr_4654:
 	byte " ", 0
-_hstr_4722:
+_hstr_4710:
 	byte " F:", 0
-_hstr_4743:
+_hstr_4731:
 	byte " X:", 0
-_hstr_4799:
+_hstr_4787:
 	byte "[1]Disas", 0
-_hstr_4811:
+_hstr_4799:
 	byte "[2]Decomp", 0
-_hstr_4823:
+_hstr_4811:
 	byte "[3]CFG", 0
-_hstr_4835:
+_hstr_4823:
 	byte "[4]Doctor", 0
-_hstr_5074:
+_hstr_5062:
 	byte ">", 0
-_hstr_5095:
+_hstr_5083:
 	byte " ", 0
-_hstr_5323:
+_hstr_5311:
 	byte " Functions (", 0
-_hstr_5369:
+_hstr_5357:
 	byte ") /", 0
-_hstr_5646:
+_hstr_5634:
 	byte " ", 34, 0
-_hstr_5680:
+_hstr_5668:
 	byte 34, 0
-_hstr_5853:
+_hstr_5841:
 	byte " ", 0
-_hstr_5950:
+_hstr_5938:
 	byte "   ", 0
-_hstr_6084:
+_hstr_6072:
 	byte " -> ", 0
-_hstr_6186:
+_hstr_6174:
 	byte " ; ", 0
-_hstr_6271:
+_hstr_6259:
 	byte " Disassembly (no functions decoded)", 0
-_hstr_6333:
+_hstr_6321:
 	byte " Disas: ", 0
-_hstr_6373:
+_hstr_6361:
 	byte " (", 0
-_hstr_6393:
+_hstr_6381:
 	byte "..", 0
-_hstr_6413:
+_hstr_6401:
 	byte ", ", 0
-_hstr_6435:
+_hstr_6423:
 	byte " insns)", 0
-_hstr_6688:
+_hstr_6676:
 	byte "   ", 0
-_hstr_6710:
+_hstr_6698:
 	byte "  ", 0
-_hstr_6732:
+_hstr_6720:
 	byte " ", 0
-_hstr_6768:
+_hstr_6756:
 	byte " ", 0
-_hstr_6911:
+_hstr_6899:
 	byte " Decomp [Hydro]: ", 0
-_hstr_6924:
+_hstr_6912:
 	byte " Decomp [C]: ", 0
-_hstr_6982:
+_hstr_6970:
 	byte " (H:toggle)", 0
-_hstr_7356:
+_hstr_7344:
 	byte " CFG: ", 0
-_hstr_7622:
+_hstr_7610:
 	byte "PROVEN   ", 0
-_hstr_7647:
+_hstr_7635:
 	byte "OBSERVED ", 0
-_hstr_7668:
+_hstr_7656:
 	byte "SUSPECTED", 0
-_hstr_7687:
+_hstr_7675:
 	byte " ", 0
-_hstr_7746:
+_hstr_7734:
 	byte " ", 0
-_hstr_7807:
+_hstr_7795:
 	byte " in ", 0
-_hstr_7911:
+_hstr_7899:
 	byte " Doctor: P:", 0
-_hstr_7932:
+_hstr_7920:
 	byte " O:", 0
-_hstr_7953:
+_hstr_7941:
 	byte " S:", 0
-_hstr_7974:
+_hstr_7962:
 	byte " (Enter:jump)", 0
-_hstr_8034:
+_hstr_8022:
 	byte "No findings (clean binary).", 0
-_hstr_8195:
+_hstr_8183:
 	byte " Inspector", 0
-_hstr_8345:
+_hstr_8333:
 	byte "..", 0
-_hstr_8418:
+_hstr_8406:
 	byte " insns", 0
-_hstr_8436:
+_hstr_8424:
 	byte " [leaf]", 0
-_hstr_8455:
+_hstr_8443:
 	byte " [ind]", 0
-_hstr_8613:
+_hstr_8601:
 	byte "Xrefs To (", 0
-_hstr_8710:
+_hstr_8698:
 	byte "<- ", 0
-_hstr_8736:
+_hstr_8724:
 	byte " call", 0
-_hstr_8754:
+_hstr_8742:
 	byte " jmp", 0
-_hstr_8772:
+_hstr_8760:
 	byte " jcc", 0
-_hstr_8785:
+_hstr_8773:
 	byte " data", 0
-_hstr_8868:
+_hstr_8856:
 	byte "Xrefs From (", 0
-_hstr_8965:
+_hstr_8953:
 	byte "-> ", 0
-_hstr_9087:
+_hstr_9075:
 	byte "Callees:", 0
-_hstr_9150:
+_hstr_9138:
 	byte "  ", 0
-_hstr_9280:
+_hstr_9268:
 	byte "Comment:", 0
-_hstr_9371:
+_hstr_9359:
 	byte "/", 0
-_hstr_9396:
+_hstr_9384:
 	byte "Rename: ", 0
-_hstr_9421:
+_hstr_9409:
 	byte "Comment: ", 0
-_hstr_9446:
+_hstr_9434:
 	byte "Type: ", 0
-_hstr_9467:
+_hstr_9455:
 	byte "Goto VA/Sym: ", 0
-_hstr_9551:
+_hstr_9539:
 	byte "_", 0
-_hstr_9605:
+_hstr_9593:
 	byte " | ", 0
-_hstr_9624:
+_hstr_9612:
 	byte "1-4:View Tab:Focus j/k:Move Enter:Jump b:Back /:Filt H:C/Hy n:Ren ;:Cmt t:Type g:Goto s:Save q:Quit", 0
-_hstr_10068:
+_hstr_10056:
 	byte "Save failed: no notes path", 0
-_hstr_10099:
+_hstr_10087:
 	byte "Saved notes to ", 0
-_hstr_10127:
+_hstr_10115:
 	byte "Save failed: ", 0
-_hstr_10194:
+_hstr_10182:
 	byte "Filter applied", 0
-_hstr_10208:
+_hstr_10196:
 	byte "Cancelled", 0
-_hstr_10324:
+_hstr_10312:
 	byte "Renamed to ", 0
-_hstr_10343:
+_hstr_10331:
 	byte "Rename failed", 0
-_hstr_10378:
+_hstr_10366:
 	byte "Comment added", 0
-_hstr_10388:
+_hstr_10376:
 	byte "Comment failed", 0
-_hstr_10483:
+_hstr_10471:
 	byte "Type updated", 0
-_hstr_10493:
+_hstr_10481:
 	byte "Retype failed", 0
-_hstr_10525:
+_hstr_10513:
 	byte "Goto target not found", 0
-_hstr_10590:
+_hstr_10578:
 	byte "Filter cleared", 0
-_hstr_10600:
+_hstr_10588:
 	byte "Cancelled", 0
-_hstr_11219:
+_hstr_11207:
 	byte "Target outside decoded functions", 0
-_hstr_11688:
+_hstr_11676:
 	byte "Decompiler style: Hydro", 0
-_hstr_11698:
+_hstr_11686:
 	byte "Decompiler style: C", 0
-_hstr_11949:
+_hstr_11937:
 	byte "CR", 0
-_hstr_11958:
+_hstr_11946:
 	byte "ENTER", 0
-_hstr_11979:
+_hstr_11967:
 	byte "ESC", 0
-_hstr_11999:
+_hstr_11987:
 	byte "TAB", 0
-_hstr_12019:
+_hstr_12007:
 	byte "BS", 0
-_hstr_12039:
+_hstr_12027:
 	byte "UP", 0
-_hstr_12059:
+_hstr_12047:
 	byte "DOWN", 0
-_hstr_12079:
+_hstr_12067:
 	byte "LEFT", 0
-_hstr_12099:
+_hstr_12087:
 	byte "RIGHT", 0
-_hstr_12119:
+_hstr_12107:
 	byte "PGUP", 0
-_hstr_12139:
+_hstr_12127:
 	byte "PGDN", 0
-_hstr_13057:
+_hstr_13046:
 	byte "tui_bench: frames=", 0
-_hstr_13077:
+_hstr_13066:
 	byte " last_us=", 0
-_hstr_13099:
+_hstr_13088:
 	byte " max_us=", 0
-_hstr_13121:
+_hstr_13110:
 	byte " grid=", 0
 end
 // @hydro-provenance v1
-// @hydro-tool ver=0.1.0 commit=dev blake3=5abb370a78a4aa33746612c852d2134ac341ed4f0044608e4f542262660ee4b0 target=portable
-// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=44ff5ec04fd1c0ab7a38008d9ee872cb77cc3239f5a801ba7495f6f85f33aec2
-// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=0abe2ce65544ae41250bb100664b45628aafcac6539b0c14e0c9ce2be7582a2c
-// @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=71ec66998cdb4adce99de7aea2fad01d7bbe526cdbc05ccac4ec86510b743c41
-// @hydro-input kind=asm path=doctor.asm ver=1.0.0 blake3=eb966f7c37f55cfb156e7645857c42baf0340167c1871ad1fde2a28ffffdbd1c
-// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=5ba02a1829a98920d5a65f01614e50a234668b8c3d8eb713d0b60770335a6a5e
-// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=2064df4994a27fab9d17df8c4b61f30c43e46648a8bc81aa1915c0b0d5800b66
-// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=b8accf3457a884b8adb78f5ce6ca669439c433d749124100f874e0bc5f4ac6a9
-// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=aab1e0d021adb141c95b59fe889ac4edcc942c7e556e5afc93f25aeafa6ece59
-// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=7e4f19bc586ed5a05194c4cd3a29ea493e8b8e27c799cec6ecbecd34157cd743
-// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=8dae537b5950b1f4dc0966b2d48981a1599edce6bed44cd090b362b5244fdf54
+// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
+// @hydro-input kind=asm path=analysis.asm ver=1.0.0 blake3=7048d0826e2596999497a950ef86dca553a65627b0c2d1eb6bf2b832bb891b1c
+// @hydro-input kind=asm path=buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
+// @hydro-input kind=asm path=decode.asm ver=1.0.0 blake3=31c69bf8f1aa5e854f905f654a17591bbcc48a116780900ce2f68ba9cbac2be1
+// @hydro-input kind=asm path=doctor.asm ver=1.0.0 blake3=b52055ebf0aa116c720657162e39b19df369640e2ef1b2a5dc651809ef347aca
+// @hydro-input kind=asm path=loader.asm ver=1.0.0 blake3=93adb8a8740807c6bcd280164fa20b4e7d927a1472add753c3bd780a3d3b54a8
+// @hydro-input kind=asm path=project.asm ver=1.0.0 blake3=1e1381182bb210af463d9b3b659cdc8cc39efdcaf908480b69662176f060f550
+// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
+// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
+// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
+// @hydro-input kind=asm path=std/os/fs.asm ver=1.0.0 blake3=8b8f623eb2c12e209dfc40f3f2b53647f53b0adc19f3ebff82fd42b6b3f1209d
+// @hydro-input kind=asm path=std/os/linux_fs.asm ver=1.0.0 blake3=5eb47a880f88883aefbb8d78e6bddac88ef7b3ce7ce81219d05ad14a6af70e2e
 // @hydro-input kind=asm path=std/os/time.asm ver=1.0.0 blake3=ecb84335738fd1eb7579a1fd08569134a370a7f2726ea99d308095035ce58670
-// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=016c7199836493814a845d9e5c2cd3ec312b8eb021594215faeea2ac26a9ed58
-// @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=264cbe4676c285e6b785e5260b21a19c3fe65a64423a919eb7c151ec28ef7216
-// @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=9de6cea54d68b025d459d3146f6755e15d977367af968243ec41252f724e1f4a
-// @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=c78c1f9704ff473c4ea6ecc0ab3102c7d8a1beb3e92b0bb17d0af34a27f6f7c0
-// @hydro-input kind=hydro path=tui.hydro ver=1.0.0 blake3=8f053f49fa87372e1904ff24bd6eba12c0d333756fa6c66b015cbcfbda3e6ef5
+// @hydro-input kind=asm path=std/os/vm.asm ver=1.0.0 blake3=bf11d876dba9f3f39ee2bb0fc09e1e5a75b0b1ffc60e76b55c4c0514818f45df
+// @hydro-input kind=asm path=std/storage/atomic_file.asm ver=1.0.0 blake3=261b2cc27edd8ac617faae23918719509a4c39ba21bce51ebf50834dca32ce88
+// @hydro-input kind=asm path=std/tui/ansi.asm ver=1.0.0 blake3=f7037d741b24d597c8256a9121bdf1ef088de395b17fad840828f0a59b240248
+// @hydro-input kind=asm path=std/tui/term.asm ver=1.0.0 blake3=618cc6b706e0f9dcd020a7fe602896ce071b58d22d8e14f3374e913122ca0465
+// @hydro-input kind=asm path=std/tui/term_linux.asm ver=1.0.0 blake3=3df113b5a1c0ba0394c3e6a7985a06e0d5d6915627d8b917bf240c2bd0310706
+// @hydro-input kind=hydro path=tui.hydro ver=1.0.0 blake3=74c6dc99c890f34c8e2fa711bbb35a81ee4e004cbfb5ba1cbb80bc9caa7b4efb
 // @hydro-input kind=asm path=tui_term.asm ver=1.0.0 blake3=ed46e5fa8f1dc646af6d8315dc65c3bbee4cd2c4e0b42f541d90e1c87642c0be
+// @hydro-input kind=asm path=view.asm ver=1.0.0 blake3=02e1e085074c37fb61e950b2807612e538e4b382984cd205bfab5cbf56dbaa08
 // @hydro-provenance-end

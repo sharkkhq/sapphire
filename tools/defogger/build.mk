@@ -52,6 +52,10 @@ $(DEFOGGER_WINDOWS_BIN): tools/defogger/windows.asm $(SAPPHIRE)
 # the assembler-generated dependency graph is populated before any test runs.
 ifeq ($(findstring $(DEFOGGER_ENTRY),$(file <$(DEFOGGER_DEP))),)
 .PHONY: $(DEFOGGER_BIN)
+else
+# A previous desktop build can name dependencies in an optional checkout
+# which is absent when switching back to the console build.
+-include $(DEFOGGER_DEP)
 endif
 ifeq ($(wildcard $(DEFOGGER_LINUX_LIVE_DEP)),)
 .PHONY: $(DEFOGGER_LINUX_LIVE_BIN)
@@ -88,7 +92,6 @@ ifneq ($(DEFOGGER_REMOTE_BIN),defogger-remote)
 defogger-remote: $(DEFOGGER_REMOTE_BIN)
 endif
 
--include $(DEFOGGER_DEP)
 -include $(DEFOGGER_LINUX_LIVE_DEP)
 -include $(DEFOGGER_REMOTE_DEP)
 -include $(DEFOGGER_WB_DEP)

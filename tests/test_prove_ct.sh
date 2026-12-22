@@ -26,7 +26,7 @@ expect_proven() {
 	shift 2
 	local out
 	if out=$("$SAP" prove --check-ct --target sysv_x64,aapcs64 "$@" "$file" 2>&1); then
-		if echo "$out" | grep -q '\[PROVEN' && ! echo "$out" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]'; then
+		if grep -q '\[PROVEN' <<< "$out" && ! grep -qE '\[VIOLATED\]|\[UNPROVEN\]' <<< "$out"; then
 			ok "$name"
 			return
 		fi
@@ -43,7 +43,7 @@ expect_violated_both() {
 	for tgt in sysv_x64 aapcs64; do
 		local out rc=0
 		out=$("$SAP" prove --check-ct --target "$tgt" "$@" "$file" 2>&1) || rc=$?
-		if [ "$rc" -ne 0 ] && echo "$out" | grep -q '\[VIOLATED\]' && echo "$out" | grep -q "$reason"; then
+		if [ "$rc" -ne 0 ] && grep -q '\[VIOLATED\]' <<< "$out" && grep -q "$reason" <<< "$out"; then
 			ok "$name ($tgt)"
 		else
 			echo "$out" >&2
@@ -60,7 +60,7 @@ expect_unproven_both() {
 	for tgt in sysv_x64 aapcs64; do
 		local out rc=0
 		out=$("$SAP" prove --check-ct --target "$tgt" "$@" "$file" 2>&1) || rc=$?
-		if [ "$rc" -ne 0 ] && echo "$out" | grep -q '\[UNPROVEN\]' && echo "$out" | grep -q "$reason"; then
+		if [ "$rc" -ne 0 ] && grep -q '\[UNPROVEN\]' <<< "$out" && grep -q "$reason" <<< "$out"; then
 			ok "$name ($tgt)"
 		else
 			echo "$out" >&2
@@ -76,7 +76,7 @@ expect_proven "std/crypto/ct.asm (all 7 primitives)" std/crypto/ct.asm --check-u
 
 # 2. `sapphire check --prove --check-ct` routing
 out=$("$SAP" check --prove --check-ct --check-unemitted --target sysv_x64,aapcs64 std/crypto/ct.asm 2>&1)
-if echo "$out" | grep -q '7 proven, 0 violated, 0 unproven'; then
+if grep -q '7 proven, 0 violated, 0 unproven' <<< "$out"; then
 	ok "sapphire check --prove --check-ct routing"
 else
 	echo "$out" >&2
@@ -411,7 +411,7 @@ expect_violated_x64() {
 	shift 3
 	local out rc=0
 	out=$("$SAP" prove --check-ct --target sysv_x64 "$@" "$file" 2>&1) || rc=$?
-	if [ "$rc" -ne 0 ] && echo "$out" | grep -q '\[VIOLATED\]' && echo "$out" | grep -q "$reason"; then
+	if [ "$rc" -ne 0 ] && grep -q '\[VIOLATED\]' <<< "$out" && grep -q "$reason" <<< "$out"; then
 		ok "$name (sysv_x64)"
 	else
 		echo "$out" >&2
@@ -822,7 +822,7 @@ for tgt in sysv_x64 aapcs64; do
 	out=""
 	rc=0
 	out=$("$SAP" prove --check-ct --target "$tgt" "$TMPDIR/adv_p0_7_spoff_merge.asm" 2>&1) || rc=$?
-	if [ "$rc" -ne 0 ] && echo "$out" | grep -q '0 proven' && echo "$out" | grep -qE '1 violated|1 unproven'; then
+	if [ "$rc" -ne 0 ] && grep -q '0 proven' <<< "$out" && grep -qE '1 violated|1 unproven' <<< "$out"; then
 		ok "adversarial P0 #7: sp_off divergence across CFG merge fails closed ($tgt)"
 	else
 		echo "$out" >&2

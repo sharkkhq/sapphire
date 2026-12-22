@@ -12,6 +12,8 @@ mkdir -p "$out"
 src=tools/defogger/target/windows/session
 "$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/session.asm"
 cmp "$src.asm" "$tmp/session.asm"
+"$hydro" compile -t win64_x64 --reproducible tools/defogger/target/windows/wb_host.hydro -o "$tmp/wb_host.asm"
+cmp tools/defogger/target/windows/wb_host.asm "$tmp/wb_host.asm"
 "$sap" check --profile strict -t win64_x64 tools/defogger/windows.asm > "$tmp/proof"
 grep -Eq '[1-9][0-9]* proven, 0 violated, 0 unproven, 0 findings' "$tmp/proof"
 "$sap" build -t win64_x64 tools/defogger/windows.asm -o "$out/defogger-windows.exe"
@@ -25,7 +27,11 @@ llvm-readobj --coff-imports "$out/defogger-windows.exe" > "$tmp/imports"
 for fn in OpenProcess CloseHandle IsWow64Process VirtualQueryEx ReadProcessMemory; do
 	grep -q "Symbol: $fn " "$tmp/imports"
 done
-if grep -Eq 'Symbol: (WriteProcessMemory|SuspendThread|TerminateProcess|DebugActiveProcess|VirtualProtectEx) ' "$tmp/imports"; then
+# The complete application can launch its own child processes. Verify that
+# the default observer itself depends exclusively on read-only process APIs.
+"$sap" build -t win64_x64 tests/defogger/fixtures/windows/observer.asm -o "$tmp/observer.exe"
+llvm-readobj --coff-imports "$tmp/observer.exe" > "$tmp/observer.imports"
+if grep -Eq 'Symbol: (WriteProcessMemory|SuspendThread|ResumeThread|TerminateProcess|DebugActiveProcess|VirtualProtectEx|SetThreadContext|GetThreadContext|Wow64GetThreadContext|Wow64SetThreadContext|NtSetInformationThread) ' "$tmp/observer.imports"; then
 	echo 'FAIL: observer requests invasive APIs'; exit 1
 fi
 cat > "$tmp/fixture.c" <<'EOF'
@@ -49,5 +55,5 @@ llvm-dlltool -k -m i386 -d "$tmp/k32.def" -l "$tmp/k32.lib"
 clang --target=i686-pc-windows-msvc -ffreestanding -O2 -c "$tmp/fixture.c" -o "$tmp/child.obj"
 lld-link /entry:start /machine:x86 /largeaddressaware /subsystem:console /nodefaultlib \
 	"/out:$out/child32.exe" "$tmp/child.obj" "$tmp/k32.lib"
-cp tests/defogger/test_issue297.ps1 "$out/"
+cp tests/defogger/test_windows_wb.ps1 tests/defogger/test_issue297.ps1 "$out/"
 echo 'PASS: Win64 observer contracts, imports, reproducibility and owned WOW64 child build'

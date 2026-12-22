@@ -47,6 +47,13 @@ The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
 outer checksum file. After extraction, compare `(Get-FileHash .\defogger-windows.exe -Algorithm SHA256).Hash`
 with the hash in the extracted `SHA256SUMS`. No compiler or WSL is required.
 
+### Native Windows workbench
+
+`defogger-windows.exe` also runs the shared workbench and `serve --mcp`.
+Use `info`, `disas`, `context` and the other commands listed by `--help` on
+Windows paths. The Linux live engine, Unix terminal renderer and Milotic
+frontend are not part of this PE build.
+
 ### Read-only Windows attachment
 
 On x64 Windows, run the native observer against a 32-bit program you own:
@@ -63,15 +70,48 @@ commands, EOF and detach close the process handle. The observer requests query,
 read and synchronization rights. It does not change debug privileges, suspend
 threads, install breakpoints or modify the target. `maps` walks the low 4 GiB
 as `VirtualQueryEx` sees them, using ASCII `/proc/maps`-style rows with
-`[image]`, `[mapped]`, `[private]`, `[reserved]` or `[free]` labels. The
-mapping kind alone cannot distinguish a stack or a heap from other private
-storage. Memory can change while a command runs. Check the exit status before
-using streamed output; discard a partial result on read or query failure.
+`[image]`, `[mapped]`, `[private]`, `[reserved]` or `[free]` labels. When
+read-only OS evidence is available it also emits the target's 32-bit loader
+DLL path for unique image ranges, `[heap]` for registered PEB heap ranges, and
+`[stack]` for ranges inside a thread's TEB stack bounds via a read-only
+Toolhelp thread query. Unmatched or ambiguous images keep `[image]`, and
+unmatched private mappings keep `[private]`. Memory can change while a command
+runs. Check the exit status before using streamed output; discard a partial
+result on read or query failure.
 
 Build the native regression with `bash tests/defogger/test_issue297.sh DIR`,
 then run `test_issue297.ps1` from `DIR` on x64 Windows. It creates its own PE32
 child, verifies reads and rejected ranges, and checks the child still responds
-after detach.
+after detach. `bash tests/defogger/test_issue308.sh DIR` similarly builds the
+owned WOW64 maps fixture; `test_issue308.ps1` checks DLL paths, heap and worker
+stack labels, the honest `[private]` and `[image]` fallbacks, and continued
+execution after maps.
+
+The same executable can compare and capture memory metadata natively:
+
+```text
+defogger-windows.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]
+defogger-windows.exe memory snapshot PID OUT [--interval DURATION [--count N]]
+defogger-windows.exe memory interval PID OUT --interval DURATION [--count N]
+```
+
+`memory diff` shares the portable `memory.hydro` parser and report renderer and
+produces the same output as host `defogger memory diff` on the same files.
+`memory snapshot` writes the same maps rows as `attach PID maps` and publishes
+through atomic sibling replacement, preserving an existing destination on
+failure. Intervals use monotonic timing, optional zero-based `{n}`/`{i}`/`%d`
+path templates or `OUT`, `OUT.1`, ... suffixes, and unbounded `--count` values.
+Ctrl-C cancels promptly, and target liveness is checked in every 50 ms wait
+slice (including long intervals) and before publication. See
+[`docs/defogger/memory.md`](../../docs/defogger/memory.md) for duration syntax,
+naming, quoting, exit codes and bounds.
+
+Build the native regressions with `bash tests/defogger/test_issue297.sh DIR`
+and `bash tests/defogger/test_issue309.sh DIR309`, then run `test_issue297.ps1`
+and `test_issue309.ps1` from their directories on x64 Windows. The first
+verifies attachment and reads; the second cross-compares Windows and host diff
+bytes, snapshots, atomic-preserve behavior, interval/count/liveness/Ctrl-Break
+cancellation, quoting, and errors.
 
 ## CLI
 
@@ -123,7 +163,7 @@ Portable memory metadata diagnostics are available without attaching or suspendi
 ./defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
 ```
 
-See [docs/defogger/memory.md](../../docs/defogger/memory.md) for the maps-compatible interchange, category accounting, and bound semantics. This interface reads metadata only; it never reads target memory bytes or performs process-control operations.
+The native Windows observer also implements `memory diff`, `memory snapshot`, and interval snapshots directly from the same portable engine; see the Windows section above. See [docs/defogger/memory.md](../../docs/defogger/memory.md) for the maps-compatible interchange, category accounting, and bound semantics. This interface reads metadata only; it never reads target memory bytes or performs process-control operations.
 
 ## Compact function context (v1)
 

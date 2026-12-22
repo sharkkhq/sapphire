@@ -27,6 +27,10 @@ region text, align=16
 				mem64[stack + frame.commands + wb.HostCommands.live] = result
 				a0 = mem64[stack + frame.argc]
 				addr_stack @a3, frame.commands
+				t0 = wb.HAS_PROCFS
+				mem64[a3 + wb.HostCommands.procfs] = t0
+				addr @t0, wb.run_tui
+				mem64[a3 + wb.HostCommands.tui] = t0
 				invoke wb.cli_main
 			end
 			ret

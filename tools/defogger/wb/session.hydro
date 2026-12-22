@@ -21,7 +21,8 @@ import "defogger/wb/kscript.asm" as ks
 import "defogger/wb/types_dec.asm" as tdec
 import "defogger/wb/gpu_decode.asm" as gpud
 import "defogger/wb/remote.asm" as remc
-import "defogger/wb/tui.asm" as tui
+import "defogger/wb/view.asm" as view
+import "defogger/wb/stdio.asm" as stdio
 import "defogger/wb/config.asm" as wbcfg
 import "defogger/memory.asm" as memory
 
@@ -106,32 +107,14 @@ end
 
 function _write_file_atomic(path: *const u8, ptr: *const u8, len: u64): bool
 	if _is_bad_path(path, wb.cstr_len(path)) then return false end
-	local tmp: wb.DynBuf
-	if not wb.db_init(&tmp) then return false end
-	if not wb.db_push_cstr(&tmp, path) or not wb.db_push_cstr(&tmp, ".tmp." as *const u8) or not wb.db_push_hex(&tmp, ostime.clock_monotonic_ns(), 16) or not wb.db_push_u8(&tmp, 0 as u8) then
-		wb.db_free(&tmp)
-		return false
-	end
-	local tpath: *const u8 = tmp.ptr as *const u8
-	if osfs.write_file_all(tpath, ptr, len as usize) < 0 then
-		osfs.unlink(tpath)
-		wb.db_free(&tmp)
-		return false
-	end
-	if osfs.rename(tpath, path) < 0 then
-		osfs.unlink(tpath)
-		wb.db_free(&tmp)
-		return false
-	end
-	wb.db_free(&tmp)
-	return true
+	return proj.proj_write_atomic(path, ptr, len)
 end
 
-// Reliable write-all loop over osfs.write (handles partial writes & EINTR)
+// Reliable write-all loop over stdio.write (handles partial writes & EINTR)
 export function write_fd_all(fd: i64, ptr: *const u8, len: u64): bool
 	local off: u64 = 0
 	while off < len do
-		local n: isize = osfs.write(fd, &ptr[off], (len - off) as usize)
+		local n: isize = stdio.write(fd, &ptr[off], (len - off) as usize)
 		if n < 0 then
 			if n == -4 then continue end // EINTR
 			return false
@@ -2959,7 +2942,7 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_bytes(out, &line[ids], ide - ids)
 		wb.db_push_cstr(out, ",\"result\":{\"protocolVersion\":" as *const u8)
 		wb.db_push_json_str(out, pver.ptr as *const u8, pver.len)
-		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.18.1\"}}}\n" as *const u8)
+		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.19.0\"}}}\n" as *const u8)
 		wb.db_free(&pver)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "ping" as *const u8) then
 		wb.db_push_cstr(out, "{\"jsonrpc\":\"2.0\",\"id\":" as *const u8)
@@ -3070,7 +3053,7 @@ export function run_serve(mcp_mode: u32): i64
 				if b == 10 then break end
 				wb.db_push_u8(&lbuf, b)
 			else
-				local n: isize = osfs.read(0, &rbuf[0], 2048 as usize)
+				local n: isize = stdio.read(0, &rbuf[0], 2048 as usize)
 				if n < 0 then
 					if n == -4 then continue end
 					eof = true
@@ -3676,6 +3659,8 @@ end
 // Each host binds only the handlers linked into its own image. No file or
 // environment lookup participates in selecting a debugger implementation.
 export struct HostCommands
+	procfs: u64
+	tui: function(*ldr.BinaryImage, *anal.AnalysisCtx, *doc.DoctorReport, *const view.TuiOpts): i64
 	live: function(i64, **const u8, **const u8): i64
 	hardware: function(i64, **const u8): i64
 	studio: function(i64, **const u8, **const u8): i64
@@ -3687,8 +3672,16 @@ function _unavailable(message: *const u8): i64
 end
 
 function _print_help(all: bool, host: *const HostCommands)
-	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory sample <pid> --address-space <2g|3g|4g>\n  memory snapshot <pid> <out.maps>\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  tui <bin>   |   serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
+	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
+	if host.procfs ~= 0 then
+		local extra: *const u8 = "  memory sample <pid> --address-space <2g|3g|4g>\n  memory snapshot <pid> <out.maps>\n"
+		write_fd_all(1, extra, wb.cstr_len(extra))
+	end
+	if host.tui ~= nil then
+		local extra: *const u8 = "  tui <bin> [options]\n"
+		write_fd_all(1, extra, wb.cstr_len(extra))
+	end
 	if host.hardware ~= nil then
 		local extra: *const u8 = "  hardware <hw|mmio|dma|pcie|events|pcap|pcap-export|ring|rsp|kdp|time> [args...]\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
@@ -3747,6 +3740,9 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 	if wb.span_eq_cstr(cmd, clen, "hardware" as *const u8) then
 		if host.hardware == nil then return _unavailable("error: hardware inspection unavailable on this host\n") end
 		return host.hardware(argc - 1, &argv[1])
+	end
+	if host.tui == nil and wb.span_eq_cstr(cmd, clen, "tui" as *const u8) then
+		return _unavailable("error: interactive terminal unavailable on this host\n")
 	end
 	if wb.span_eq_cstr(cmd, clen, "gui" as *const u8) or wb.span_eq_cstr(cmd, clen, "studio" as *const u8) then
 		if host.studio == nil then return _unavailable("error: this build omits Studio; build Defogger with MILOTIC_DIR set\n") end
@@ -4166,14 +4162,14 @@ export function cli_main(argc: i64, argv: **const u8, envp: **const u8, host: *c
 			wb.db_push_u8(&out, 10 as u8)
 		end
 	elseif wb.span_eq_cstr(cmd, clen, "tui" as *const u8) then
-		local topts: tui.TuiOpts
+		local topts: view.TuiOpts
 		topts.notes_path = notes
 		topts.keys_seq = tui_keys
 		topts.headless_w = tui_hw
 		topts.headless_h = tui_hh
 		topts.headless = tui_headless
 		topts.bench = tui_bench
-		rc = tui.run_tui(&sl.img, &sl.anal, &sl.doc, &topts)
+		rc = host.tui(&sl.img, &sl.anal, &sl.doc, &topts)
 	elseif wb.span_eq_cstr(cmd, clen, "diff" as *const u8) then
 		if npos == 2 then
 			local id2: u64 = sess_open_file(&sm, pos[1], sidecar_b, 0, 0, 0 as *const u8)

@@ -1,7 +1,7 @@
 // Native Milotic frontend for Defogger.
 // Embeds styles/system.css, app.uiml, app.css + Milotic renderer, WB analysis engine & studio code.
 
-import "std/host_exe.asm" as host
+import "std/storage/atomic_file.asm" as atomic
 import "std/mem.asm" as mem
 import "std/mem_simd.asm" as spmem
 import "std/scan.asm" as scan
@@ -85,6 +85,7 @@ run:
 		ret
 	end
 
+	emit_once atomic.all_text
 	emit_once mem.text
 	emit_once spmem.text
 	emit_once scan.text
