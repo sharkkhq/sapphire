@@ -6615,16 +6615,61 @@ cc_step_x86_ctrl:
 				a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
 				invoke advise.resolve_expr_to_label_sym
 				if r0 <s 0 then
-					goto .cxc_uncon
+					// A direct ELF32 PLT call names a linker-bound external.
+					// Only accept the exact plt(symbol) shape, never arithmetic,
+					// a writable slot or a relocation to a local definition.
+					t0 = mem64[state + sapphire.ST_ABI]
+					if t0 ~= sapphire.ABI_SYSV_X86 then
+						goto .cxc_uncon
+					end
+					t1 = mem64[ccc + CCC_OPS]
+					a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
+					if a1 == 0 then
+						goto .cxc_uncon
+					end
+					t0 = mem64[a1 + sapphire.EX_KIND]
+					if t0 ~= sapphire.EXPR_RELOC then
+						goto .cxc_uncon
+					end
+					t0 = mem64[a1 + sapphire.EX_OP]
+					if t0 ~= sapphire.RELOC_OP_PLT then
+						goto .cxc_uncon
+					end
+					a1 = mem64[a1 + sapphire.EX_A]
+					t0 = mem64[a1 + sapphire.EX_KIND]
+					if t0 ~= sapphire.EXPR_SYM then
+						goto .cxc_uncon
+					end
+					a1 = mem64[a1 + sapphire.EX_B]
+					a0 = mem64[st + sapphire.SN_MOD]
+					invoke core.find_ordinary_sym
+					if r0 <s 0 then
+						goto .cxc_uncon
+					end
+					mc = 1
 				end
 				a0 := r0
 				invoke core.sym_ptr
+				if mc ~= 0 then
+					t0 = mem64[r0 + sapphire.SM_KIND]
+					if t0 ~= sapphire.SYM_EXTERN then
+						goto .cxc_uncon
+					end
+				end
 				a2 = mem64[r0 + sapphire.SM_NAME]
 				a1 = mem64[r0 + sapphire.SM_MOD]
 				a0 = ccc
 				invoke cc_find_contract_for_sym
 				if r0 == 0 then
 					goto .cxc_uncon
+				end
+				if mc ~= 0 then
+					t0 = mem64[r0 + sapphire.CT_FLAGS]
+					t1 = sapphire.CT_FLG_CALLBACK | sapphire.CT_FLG_HAS_ARGS | sapphire.CT_FLG_HAS_SNET
+					t0 &= t1
+					if t0 ~= t1 then
+						goto .cxc_uncon
+					end
 				end
 				goto .cxc_call_have_ct
 				.cxc_call_indir:

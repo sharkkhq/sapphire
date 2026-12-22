@@ -738,6 +738,15 @@ _run_parent:
 			movi @t0, 1234567
 			mem64[stack + frame.lk + lock.Lock.handle] = t0
 			addr_stack @a0, frame.lk
+			addr_stack @a1, frame.info
+			invoke lock.holder
+			movi @t0, lock.ERR_IO
+			if res ~= t0 then
+				a0 = m0
+				a1 = 70
+				invoke _fail
+			end
+			addr_stack @a0, frame.lk
 			invoke lock.close
 			if res >=s 0 then
 				a0 = m0
