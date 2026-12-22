@@ -4896,7 +4896,7 @@ run_export_cmd:
 			mem64[state + sapphire.ST_STDIN_BUF] = a0
 			a0 = mem64[t1 + ExpBuf.len]
 			mem64[state + sapphire.ST_STDIN_LEN] = a0
-			t0 = sapphire.FMT_ELF64_OBJ
+			t0 = sapphire.FMT_OBJECT
 			mem64[state + sapphire.ST_OUT_FMT] = t0
 			t0 = 0
 			mem64[state + sapphire.ST_COLLECT_ADV] = t0

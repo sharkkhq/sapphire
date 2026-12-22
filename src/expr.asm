@@ -1354,5 +1354,5 @@ eval:
 .m_mul_addr: byte "cannot multiply an address", 0
 .m_neg_sh:   byte "shift count must be nonnegative", 0
 .m_nest_rel: byte "nested relocation operators are not allowed", 0
-.m_rel_sym:  byte "relocation operator requires a symbolic address expression in '--format elf64-obj' mode", 0
+.m_rel_sym:  byte "relocation operator requires a symbolic address expression in '--emit obj' mode", 0
 .m_sub_rel:  byte "cannot subtract symbols from different sections or external symbols", 0

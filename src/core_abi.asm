@@ -2414,7 +2414,7 @@ parse_dll_import:
 			t1 = mem64[state + sapphire.ST_ABI]
 			if t1 == sapphire.ABI_WIN32_X86 then
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 ~= sapphire.FMT_ELF64_OBJ then
+				if t0 ~= sapphire.FMT_OBJECT then
 					goto .pdi_err_raw32
 				end
 			elseif t1 == sapphire.ABI_SYSV_X86 then
@@ -2424,7 +2424,7 @@ parse_dll_import:
 			// COFF object output: synthesize extern __imp_<fn>, object + alias iat_<fn> = __imp_<fn>
 			// plus empty <pfx>_{iat,idt,rdata} regions for wrappers that emit them.
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				idx = 0
 				t1 = mem64[stack + frame.n_fns]
 				while idx <s t1 do

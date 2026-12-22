@@ -1058,7 +1058,7 @@ apply_toml_defaults:
 						out_p = mem64[cfg + CFG_OUT]
 						if out_p == 0 then
 							t0 = mem64[state + sapphire.ST_OUT_FMT]
-							if t0 == sapphire.FMT_ELF64_OBJ then
+							if t0 == sapphire.FMT_OBJECT then
 								addr.near @out_p, str_def_obj
 							elseif t0 == sapphire.FMT_EXE then
 								addr.near @out_p, str_def_exe
@@ -1695,7 +1695,7 @@ apply_asm_val_opt:
 						addr.near @a1, str_emit_obj
 						invoke sys.streq
 						if r0 ~= 0 then
-							t0 = sapphire.FMT_ELF64_OBJ
+							t0 = sapphire.FMT_OBJECT
 							mem64[state + sapphire.ST_OUT_FMT] = t0
 							t0 = mem64[cfg + CFG_FLAGS]
 							movi @a1, CFGF_EXP_EMIT

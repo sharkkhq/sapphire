@@ -8722,8 +8722,11 @@ cc_step_x86_gen:
 					end
 				elseif t0 == x86_enc.XOP_IMM then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					gp = mem64[ccc + CCC_X86_GP]
-					if t0 == gp then
+					if t0 == x86_enc.XR_GP64 then
+						goto .cxg_mov_i
+					end
+					if t0 == x86_enc.XR_GP32 then
+						.cxg_mov_i:
 						a0 = st
 						a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
 						invoke advise.resolve_expr_to_label_sym
@@ -8759,8 +8762,11 @@ cc_step_x86_gen:
 				t0 = mem64[ptr + x86_enc.XO_KIND]
 				if t0 == x86_enc.XOP_REG then
 					t0 = mem64[ops + x86_enc.XO_RCLS]
-					gp = mem64[ccc + CCC_X86_GP]
-					if t0 == gp then
+					if t0 == x86_enc.XR_GP64 then
+						goto .cxg_xor_z
+					end
+					if t0 == x86_enc.XR_GP32 then
+						.cxg_xor_z:
 						t0 = mem64[ops + x86_enc.XO_RNUM]
 						t1 = mem64[ptr + x86_enc.XO_RNUM]
 						if t0 == t1 then

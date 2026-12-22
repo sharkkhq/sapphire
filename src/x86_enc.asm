@@ -3099,7 +3099,7 @@ resolve_mem:
 				t0 = mem64[state + sapphire.ST_EV_ROP]
 				if t0 ~= 0 then
 					t1 = mem64[state + sapphire.ST_OUT_FMT]
-					if t1 ~= sapphire.FMT_ELF64_OBJ then
+					if t1 ~= sapphire.FMT_OBJECT then
 						goto .fail
 					end
 					if p2 == 32 then
@@ -3782,7 +3782,7 @@ imm_reloc_unsup:
 			ret
 		end
 		t0 = mem64[state + sapphire.ST_OUT_FMT]
-		if t0 ~= sapphire.FMT_ELF64_OBJ then
+		if t0 ~= sapphire.FMT_OBJECT then
 			res = 0
 			ret
 		end
@@ -4397,7 +4397,7 @@ enc_branches:
 					goto .unsup
 				end
 				t1 = mem64[state + sapphire.ST_OUT_FMT]
-				if t1 ~= sapphire.FMT_ELF64_OBJ then
+				if t1 ~= sapphire.FMT_OBJECT then
 					goto .unsup
 				end
 				goto .jc_need_rel
@@ -4593,7 +4593,7 @@ enc_branches:
 					goto .unsup
 				end
 				t1 = mem64[state + sapphire.ST_OUT_FMT]
-				if t1 ~= sapphire.FMT_ELF64_OBJ then
+				if t1 ~= sapphire.FMT_OBJECT then
 					goto .unsup
 				end
 				goto .jcc_need_rel

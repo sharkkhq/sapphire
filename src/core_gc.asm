@@ -1,6 +1,6 @@
 // Sapphire Assembly-Time Dead-Routine Elimination (`--gc`) — portable assembly
 // Sound reachability pruning over imported library regions (zero runtime cost).
-// Runs after parsing and before layout/relaxation/emission for both raw and elf64-obj.
+// Runs after parsing and before layout/relaxation/emission for both raw and object.
 
 // GcCtx layout (64 bytes, passed explicitly as `ctx` to internal helpers)
 GC_CHUNKS     = 0       // Chunk* array
@@ -20,7 +20,7 @@ CK_END     = 16         // u64 end index (exclusive)
 CK_MOD     = 24         // u64 owning module id (0 = root, >0 = imported)
 CK_SRC_REG = 32         // i64 source region id
 CK_FLAGS   = 40         // bit0=alive, bit1=is_root, bit2=fallthrough_next
-CK_REG_IDX = 48         // i64 (-1 for raw ST_STMTS, >=0 for elf64-obj RegRec)
+CK_REG_IDX = 48         // i64 (-1 for raw ST_STMTS, >=0 for object RegRec)
 CK_HAS_LBL = 56         // u64 (1 if chunk defines a top-level SYM_LABEL)
 CK_SIZE    = 64
 
@@ -169,7 +169,7 @@ run_gc:
 			mem64[state + sapphire.ST_GC_PRUNED] = t0
 			mem64[state + sapphire.ST_GC_STMTS_RM] = t0
 
-			// Count total emitted statements across raw or elf64-obj streams
+			// Count total emitted statements across raw or object streams
 			fmt = mem64[state + sapphire.ST_OUT_FMT]
 			if fmt ~= sapphire.FMT_RAW then
 				cur = 0
@@ -1707,7 +1707,7 @@ write_align_stmt:
 		ret
 	end
 
-// compact_stream(ctx*, reg_idx; -1 for raw ST_STMTS, >=0 for elf64-obj RegRec)
+// compact_stream(ctx*, reg_idx; -1 for raw ST_STMTS, >=0 for object RegRec)
 compact_stream:
 	do
 		let ctx_in @ abi.arg0, ridx_in @ abi.arg1

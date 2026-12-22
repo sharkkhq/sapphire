@@ -470,6 +470,7 @@ end
 
 contract fill_all_port_abis
 	inputs    abi.arg0, state
+	outputs   abi.ret0
 	clobbers  abi.volatile_gp, flags
 	stack_max 128
 	stack_net 0
@@ -869,7 +870,7 @@ end
 contract parse_let
 	inputs    abi.arg0, abi.arg1, state
 	clobbers  abi.volatile_gp, flags
-	stack_max 768
+	stack_max 800
 	stack_net 0
 end
 contract parse_mem_access
@@ -1396,12 +1397,8 @@ parse_elig_reg:
 other_port_abi:
 	do
 		let t0 @ abi.t0, r0 @ abi.ret0
-		t0 = mem64[state + sapphire.ST_ABI]
-		if t0 == sapphire.ABI_AAPCS64 then
-			r0 = sapphire.ABI_SYSV_X64
-		elseif t0 == sapphire.ABI_DARWIN_A64 then
-			r0 = sapphire.ABI_SYSV_X64
-		elseif t0 == sapphire.ABI_WIN64_A64 then
+		t0 = mem64[state + sapphire.ST_ARCH]
+		if t0 == sapphire.ARCH_AARCH64 then
 			r0 = sapphire.ABI_SYSV_X64
 		else
 			r0 = sapphire.ABI_AAPCS64
@@ -1633,55 +1630,12 @@ find_alias:
 		ret
 	end
 
-// fill_all_port_abis(a0=out_u64_6)
-// Fills out[0..5] with active ABI, counterpart ABI, then remaining canonical profiles.
+// The profile registry defines portable eligibility for the whole compiler.
 fill_all_port_abis:
 	do
-		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
-		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
-		let out @ abi.s0, n @ abi.s1, i @ abi.s2, cand @ abi.s3
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
-			out = a0
-			t0 = mem64[state + sapphire.ST_ABI]
-			mem64[out] = t0
-			n = 1
-			invoke other_port_abi
-			t0 = mem64[out]
-			if r0 ~= t0 then
-				mem64[out + 8] = r0
-				n = 2
-			end
-			i = 0
-			while i <s 6 do
-				addr.near @t0, ext_canon_abis
-				t1 = i
-				t1 <<= 3
-				t1 += t0
-				cand = mem64[t1]
-				a1 = 0
-				a2 = 0
-				while a1 <s n do
-					t0 = a1
-					t0 <<= 3
-					t0 += out
-					t1 = mem64[t0]
-					if t1 == cand then
-						a2 = 1
-						break
-					end
-					a1 += 1
-				end
-				if a2 == 0 then
-					t0 = n
-					t0 <<= 3
-					t0 += out
-					mem64[t0] = cand
-					n += 1
-				end
-				i += 1
-			end
-		end
-		ret
+		let active @ abi.arg1
+		active = mem64[state + sapphire.ST_ABI]
+		tail_invoke sapphire.portable_profiles
 	end
 
 // find_alias_for_abi(a0=ctx, a1=name, a2=prof) -> r0=reg_num or -1
@@ -1735,7 +1689,7 @@ find_alias_for_abi:
 				if r0 ~= 0 then
 					idx = r0
 					if prof >=s 1 then
-						if prof <=s 6 then
+						if prof <=s sapphire.ABI_COUNT then
 							a0 = idx
 							invoke core_abi.pin_active_reg
 							if r0 >=s 0 then
@@ -6859,7 +6813,7 @@ emit_fuzz_edge:
 				invoke emit_stmt
 
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					a0 = sapphire.EXPR_RELOC
 					a1 = line
 					a2 = mem64[ctx + EC_FILE]
@@ -7074,7 +7028,7 @@ emit_fuzz_edge:
 				invoke emit_stmt
 
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					a0 = sapphire.EXPR_RELOC
 					a1 = line
 					a2 = mem64[ctx + EC_FILE]
@@ -8531,7 +8485,7 @@ parse_let:
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 		let ctx @ abi.s0, line @ abi.s1, aname @ abi.s2, rname @ abi.s3, rnum @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_o: u64, oabi: u64, profs: u64[6], pi: u64, pv: u64), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(reg_o: u64, oabi: u64, profs: u64[sapphire.ABI_COUNT], live: u64, pi: u64, pv: u64), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
@@ -8639,12 +8593,14 @@ parse_let:
 					invoke skip_eol
 					goto .ret
 				end
-				// Cross-arch invariant: resolve counterpart portable profile reg and check pin conflict across all 6 ABIs
+				// Cross-arch invariant: resolve counterpart portable profile reg and check pins across all portable ABIs
 				addr_stack @a0, frame.profs
 				invoke fill_all_port_abis
+				mem64[stack + frame.live] = r0
 				t0 = 1
 				mem64[stack + frame.pi] = t0
-				while t0 <s 6 do
+				t1 = mem64[stack + frame.live]
+				while t0 <s t1 do
 					addr_stack @t1, frame.profs
 					t0 <<= 3
 					t1 += t0
@@ -8676,6 +8632,7 @@ parse_let:
 					t0 = mem64[stack + frame.pi]
 					t0 += 1
 					mem64[stack + frame.pi] = t0
+					t1 = mem64[stack + frame.live]
 				end
 			end
 			a2 = rnum
@@ -10081,7 +10038,7 @@ write_expand_with_notes_to:
 			end
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 ~= sapphire.FMT_ELF64_OBJ then
+			if t0 ~= sapphire.FMT_OBJECT then
 				// Flat binary mode: walk i = 0 .. ST_STMT_LEN (inclusive for trailing notes)
 				i = 0
 				nlen = mem64[state + sapphire.ST_STMT_LEN]
@@ -13494,19 +13451,19 @@ fmt_phys_reg:
 	end
 
 // parse_assert_distinct(a0=ctx, a1=line)   // assert_distinct a, b[, c ...] (0 bytes)
-// Entry layout (stride 64): +0 disp, +8..+48 regs_all[0..5] (for all_profs[0..5])
+AD_ENTRY_SIZE = 8 * (1 + sapphire.ABI_COUNT)
 parse_assert_distinct:
 	do
 		let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 		let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
 		let ctx @ abi.s0, line @ abi.s1, entries @ abi.s2, cnt @ abi.s3, cur @ abi.s4
-		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64, pi: u64, profs: u64[6], cur_regs: u64[6]), align 16
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(disp: u64, rnum: u64, col_abi: u64, msg_s: u64, msg_e: u64, fmt_buf: u64, idx_i: u64, idx_j: u64, msg_p: u64, pi: u64, profs: u64[sapphire.ABI_COUNT], live: u64, cur_regs: u64[sapphire.ABI_COUNT]), align 16
 			ctx = a0
 			line = a1
 			a1 = 1
 			invoke adv
 
-			movi @a0, 4096
+			movi @a0, AD_ENTRY_SIZE * 64
 			invoke sys.alloc
 			entries = r0
 			cnt = 0
@@ -13515,6 +13472,7 @@ parse_assert_distinct:
 			if t0 ~= 0 then
 				addr_stack @a0, frame.profs
 				invoke fill_all_port_abis
+				mem64[stack + frame.live] = r0
 			end
 
 			.ad_op:
@@ -13524,7 +13482,7 @@ parse_assert_distinct:
 			t0 = 0
 			t1 = -1
 			addr_stack @a0, frame.cur_regs
-			while t0 <s 6 do
+			while t0 <u sapphire.ABI_COUNT do
 				mem64[a0] = t1
 				a0 += 8
 				t0 += 1
@@ -13640,7 +13598,8 @@ parse_assert_distinct:
 			if t0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.pi] = t0
-				while t0 <s 6 do
+				t1 = mem64[stack + frame.live]
+				while t0 <s t1 do
 					addr_stack @t1, frame.profs
 					t0 <<= 3
 					t1 += t0
@@ -13657,6 +13616,7 @@ parse_assert_distinct:
 					t0 = mem64[stack + frame.pi]
 					t0 += 1
 					mem64[stack + frame.pi] = t0
+					t1 = mem64[stack + frame.live]
 				end
 			end
 			goto .ad_store
@@ -13742,7 +13702,8 @@ parse_assert_distinct:
 				if t0 ~= 0 then
 					t0 = 1
 					mem64[stack + frame.pi] = t0
-					while t0 <s 6 do
+					t1 = mem64[stack + frame.live]
+					while t0 <s t1 do
 						addr_stack @t1, frame.profs
 						t0 <<= 3
 						t1 += t0
@@ -13760,29 +13721,25 @@ parse_assert_distinct:
 						t0 = mem64[stack + frame.pi]
 						t0 += 1
 						mem64[stack + frame.pi] = t0
+						t1 = mem64[stack + frame.live]
 					end
 				end
 			end
 
 			.ad_store:
-			t0 = cnt
-			t0 <<= 6
-			t1 = entries
-			t1 += t0
-			t0 = mem64[stack + frame.disp]
-			mem64[t1] = t0
-			t0 = mem64[stack + frame.cur_regs + 0]
-			mem64[t1 + 8] = t0
-			t0 = mem64[stack + frame.cur_regs + 8]
-			mem64[t1 + 16] = t0
-			t0 = mem64[stack + frame.cur_regs + 16]
-			mem64[t1 + 24] = t0
-			t0 = mem64[stack + frame.cur_regs + 24]
-			mem64[t1 + 32] = t0
-			t0 = mem64[stack + frame.cur_regs + 32]
-			mem64[t1 + 40] = t0
-			t0 = mem64[stack + frame.cur_regs + 40]
-			mem64[t1 + 48] = t0
+			t0 = AD_ENTRY_SIZE
+			t0 *= cnt
+			t0 += entries
+			t1 = mem64[stack + frame.disp]
+			mem64[t0] = t1
+			t0 += 8
+			addr_stack @a0, frame.cur_regs
+			a1 = 0
+			while a1 <u sapphire.ABI_COUNT do
+				t1 = mem64[a0 + a1 * 8]
+				mem64[t0 + a1 * 8] = t1
+				a1 += 1
+			end
 			cnt += 1
 
 			a0 = ctx
@@ -13803,7 +13760,7 @@ parse_assert_distinct:
 			a0 = ctx
 			invoke expect_eol
 
-			// Pairwise distinctness check: active target first, then all 5 other canonical portable targets
+			// Pairwise distinctness check: active target first, then the remaining portable targets
 			t0 = 0
 			mem64[stack + frame.col_abi] = t0
 			mem64[stack + frame.idx_i] = t0
@@ -13812,11 +13769,11 @@ parse_assert_distinct:
 				t1 += 1
 				mem64[stack + frame.idx_j] = t1
 				while t1 <s cnt do
-					a0 = t0
-					a0 <<= 6
+					a0 = AD_ENTRY_SIZE
+					a0 *= t0
 					a0 += entries
-					a1 = t1
-					a1 <<= 6
+					a1 = AD_ENTRY_SIZE
+					a1 *= t1
 					a1 += entries
 					a2 = mem64[a0 + 8]
 					r0 = mem64[a1 + 8]
@@ -13834,7 +13791,8 @@ parse_assert_distinct:
 			if t0 ~= 0 then
 				t0 = 1
 				mem64[stack + frame.pi] = t0
-				while t0 <s 6 do
+				t1 = mem64[stack + frame.live]
+				while t0 <s t1 do
 					addr_stack @t1, frame.profs
 					t0 <<= 3
 					t1 += t0
@@ -13849,12 +13807,12 @@ parse_assert_distinct:
 						t1 += 1
 						mem64[stack + frame.idx_j] = t1
 						while t1 <s cnt do
-							a0 = t0
-							a0 <<= 6
+							a0 = AD_ENTRY_SIZE
+							a0 *= t0
 							a0 += entries
 							a0 += a2
-							a1 = t1
-							a1 <<= 6
+							a1 = AD_ENTRY_SIZE
+							a1 *= t1
 							a1 += entries
 							a1 += a2
 							a0 = mem64[a0]
@@ -13874,6 +13832,7 @@ parse_assert_distinct:
 					t0 = mem64[stack + frame.pi]
 					t0 += 1
 					mem64[stack + frame.pi] = t0
+					t1 = mem64[stack + frame.live]
 				end
 			end
 			goto .ret
@@ -13889,7 +13848,8 @@ parse_assert_distinct:
 			addr.near @a2, ext_s_ad_p1
 			invoke buf_app
 			t0 = mem64[stack + frame.idx_i]
-			t0 <<= 6
+			t1 = AD_ENTRY_SIZE
+			t0 *= t1
 			t0 += entries
 			a2 = mem64[t0]
 			a0 := r0
@@ -13900,7 +13860,8 @@ parse_assert_distinct:
 			addr.near @a2, ext_s_ad_p2
 			invoke buf_app
 			t0 = mem64[stack + frame.idx_j]
-			t0 <<= 6
+			t1 = AD_ENTRY_SIZE
+			t0 *= t1
 			t0 += entries
 			a2 = mem64[t0]
 			a0 := r0
@@ -15092,7 +15053,10 @@ parse_do_block:
 				if t0 <s 1 then
 					goto .bad_port_abi
 				end
-				if t0 >s 6 then
+				a0 = t0
+				invoke sapphire.abi_profile
+				t0 = mem64[r0 + sapphire.AP_WORD]
+				if t0 ~= 8 then
 					.bad_port_abi:
 					a0 = mem64[args + PDOA_FILE]
 					a1 = do_line
@@ -15227,16 +15191,8 @@ parse_do_block:
 			invoke pop_scope
 			// Stamp SNF_RDX_SCOPE on every statement emitted inside a portable `do ... end` on x86-64
 			if is_port ~= 0 then
-				t0 = mem64[state + sapphire.ST_ABI]
-				t1 = 0
-				if t0 == sapphire.ABI_SYSV_X64 then
-					t1 = 1
-				elseif t0 == sapphire.ABI_DARWIN_X64 then
-					t1 = 1
-				elseif t0 == sapphire.ABI_WIN64_X64 then
-					t1 = 1
-				end
-				if t1 ~= 0 then
+				t0 = mem64[state + sapphire.ST_ARCH]
+				if t0 == sapphire.ARCH_X86 then
 					invoke core.cur_stmt_count
 					do_line := r0
 					args = mem64[stack + frame.do_start]
@@ -16465,12 +16421,10 @@ dry_run_native_line:
 			end
 			t0 = 0
 			mem64[stack + frame.lpos] = t0
-			if tabi == sapphire.ABI_AAPCS64 then
-				goto .dr_a64
-			elseif tabi == sapphire.ABI_WIN64_A64 then
-				goto .dr_a64
-			elseif tabi == sapphire.ABI_DARWIN_A64 then
-				.dr_a64:
+			a0 = tabi
+			invoke sapphire.abi_profile
+			t0 = mem64[r0 + sapphire.AP_ARCH]
+			if t0 == sapphire.ARCH_AARCH64 then
 				a0 = lbuf
 				a1 = lntoks
 				addr_stack @a2, frame.lpos
@@ -17369,7 +17323,7 @@ parse_port_addr_near:
 				if t0 == 0 then
 					// Mach-O ARM64 has no ADR_PREL_LO21 relocation; widen addr.near to adrp+add under --emit obj.
 					a0 = mem64[state + sapphire.ST_OUT_FMT]
-					if a0 == sapphire.FMT_ELF64_OBJ then
+					if a0 == sapphire.FMT_OBJECT then
 						a0 = mem64[state + sapphire.ST_ABI]
 						if a0 == sapphire.ABI_DARWIN_A64 then
 							t0 = 1
@@ -17426,7 +17380,7 @@ parse_port_addr_near:
 					invoke emit_stmt
 
 					t0 = mem64[state + sapphire.ST_OUT_FMT]
-					if t0 == sapphire.FMT_ELF64_OBJ then
+					if t0 == sapphire.FMT_OBJECT then
 						a0 = sapphire.EXPR_RELOC
 						a1 = line
 						a2 = mem64[ctx + EC_FILE]
@@ -18639,11 +18593,6 @@ ext_a64_tbcc_tbl:
 	qword ext_mn_beq - ext_a64_tbcc_tbl, ext_mn_bne - ext_a64_tbcc_tbl
 	qword ext_mn_blo - ext_a64_tbcc_tbl, ext_mn_bls - ext_a64_tbcc_tbl, ext_mn_bhi - ext_a64_tbcc_tbl, ext_mn_bhs - ext_a64_tbcc_tbl
 	qword ext_mn_blt - ext_a64_tbcc_tbl, ext_mn_ble - ext_a64_tbcc_tbl, ext_mn_bgt - ext_a64_tbcc_tbl, ext_mn_bge - ext_a64_tbcc_tbl
-
-// Canonical 6 portable ABI profile order (matches C17 fill_all_port_abis)
-ext_canon_abis:
-	qword sapphire.ABI_SYSV_X64, sapphire.ABI_AAPCS64, sapphire.ABI_DARWIN_A64
-	qword sapphire.ABI_DARWIN_X64, sapphire.ABI_WIN64_A64, sapphire.ABI_WIN64_X64
 
 ext_s_arg1:       byte "arg1", 0
 ext_s_arg2:       byte "arg2", 0

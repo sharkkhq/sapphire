@@ -332,7 +332,7 @@ assemble_file:
 			end
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				invoke layout_and_emit_obj
 				goto .ret
 			end
@@ -1108,7 +1108,7 @@ assemble_file:
 .m_pad_ov:       byte "'padto' overrun: current file offset exceeds target offset", 0
 .m_after_nobits: byte "cannot emit bytes after a 'nobits' region in flat-binary output", 0
 
-// ---- Relocatable ELF64 Object Layout & Emission (--format elf64-obj) ----
+// ---- Relocatable Object Layout & Emission (--emit obj) ----
 align 4
 // expand_address_region_emits() — expand deferred STMT_EMIT_REG inside non-imported `address=` regions;
 // diagnose if a child region was already emitted elsewhere instead of silently dropping it.
@@ -3879,7 +3879,7 @@ write_expand_stdout:
 align 4
 // write_expand_to(arg0=out_path_or_0) -> ret0=0 on success, non-zero on write error
 // Prints all sugar/mechanical expanded labels & concrete instructions to out_path (or stdout if 0 or "-").
-// Supports both flat binary (`bin`) and relocatable ELF64 object (`obj`) modes.
+// Supports both flat binary (`bin`) and relocatable object (`obj`) modes.
 // Preserves ST_OUT_BUF bytes & ST_OUT_LEN.
 write_expand_to:
 	do
@@ -3927,7 +3927,7 @@ write_expand_to:
 			mem64[state + sapphire.ST_OUT_LEN] = t0
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				goto .we_obj
 			end
 

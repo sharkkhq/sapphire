@@ -204,6 +204,9 @@ def render_env(root: Path, env_path: Path) -> str:
         for name in ov_order:
             out.append(f"{name} = {ov_map[name]}")
 
+    if "FMT_ELF64_OBJ" not in override_names:
+        out.append("FMT_ELF64_OBJ = FMT_OBJECT")  # frozen pre-COFF reference sources
+
     if trailing:
         out.append("")
         out.extend(trailing)
@@ -230,6 +233,7 @@ def render_env(root: Path, env_path: Path) -> str:
         "alias abi_profile = get",
         "alias abi_matches = matches",
         "alias abi_mask = mask",
+        "alias portable_profiles = portable",
     ])
     if not has_custom_lookup:
         out.append("alias lookup_abi_tag = lookup")

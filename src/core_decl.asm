@@ -3840,7 +3840,7 @@ emit_region_into_current:
 			reg = r0
 			t0 = 1
 			t1 = mem64[state + sapphire.ST_OUT_FMT]
-			if t1 == sapphire.FMT_ELF64_OBJ then
+			if t1 == sapphire.FMT_OBJECT then
 				t1 = mem64[state + sapphire.ST_ACT_REG]
 				if t1 >=s 0 then
 					t0 = 2
@@ -5270,7 +5270,7 @@ parse_region_attrs:
 
 			.pra_address:
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				a0 = mem64[stack + frame.file]
 				a1 = 1
 				addr.near @a2, .m_ra_addr_obj

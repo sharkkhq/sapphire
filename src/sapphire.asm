@@ -118,7 +118,7 @@ GPU_CPU_SSE2 = st.GPU_CPU_SSE2
 GPU_CPU_AVX2 = st.GPU_CPU_AVX2
 GPU_CPU_NEON = st.GPU_CPU_NEON
 FMT_RAW = st.FMT_RAW
-FMT_ELF64_OBJ = st.FMT_ELF64_OBJ
+FMT_OBJECT = st.FMT_OBJECT
 FMT_EXE = st.FMT_EXE
 OPT_LVL_NONE = st.OPT_LVL_NONE
 OPT_LVL_SAFE = st.OPT_LVL_SAFE
@@ -1300,7 +1300,7 @@ host_main:
 			.do_build_out:
 			if out_path == 0 then
 				t0 = mem64[state + ST_OUT_FMT]
-				if t0 == FMT_ELF64_OBJ then
+				if t0 == FMT_OBJECT then
 					addr.near @out_path, str_default_obj
 				elseif t0 == FMT_EXE then
 					addr.near @out_path, str_default_exe
@@ -1535,6 +1535,7 @@ alias abi_profile = profiles.get
 alias lookup_abi_tag = profiles.lookup
 alias abi_matches = profiles.matches
 alias abi_mask = profiles.mask
+alias portable_profiles = profiles.portable
 
 contract lookup_gpu_tag
 	inputs    abi.arg0

@@ -118,7 +118,7 @@ GPU_CPU_AVX2    = 17
 GPU_CPU_NEON    = 18
 
 FMT_RAW       = 0
-FMT_ELF64_OBJ = 1
+FMT_OBJECT    = 1
 FMT_EXE       = 2
 
 // ---- Optimization Levels (`--opt`) & NOP Alignment Sentinel ----
@@ -127,7 +127,7 @@ OPT_LVL_SAFE   = 1
 OPT_LVL_MAX    = 2
 ALIGN_FILL_NOP = 0x100
 
-// ---- Relocation Operators (for --format elf64-obj) ----
+// ---- Relocation Operators (for --emit obj) ----
 RELOC_OP_NONE       = 0
 RELOC_OP_LO12       = 1
 RELOC_OP_GOT        = 2

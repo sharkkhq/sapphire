@@ -679,7 +679,7 @@ emit_obj_reloc:
 		let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
 		let s_off @ abi.s0, s_type @ abi.s1, s_sym @ abi.s2, s_add @ abi.s3, s_reg @ abi.s4
 		t0 = mem64[state + sapphire.ST_OUT_FMT]
-		if t0 ~= sapphire.FMT_ELF64_OBJ then
+		if t0 ~= sapphire.FMT_OBJECT then
 			ret
 		end
 		t1 = mem64[state + sapphire.ST_EMIT_REG]
@@ -750,7 +750,7 @@ symbol_needs_reloc:
 		let sid @ abi.arg0, is_pc @ abi.arg1, res @ abi.ret0
 		let tmp @ abi.arg2, sym @ abi.arg3, v @ abi.arg4
 		tmp = mem64[state + sapphire.ST_OUT_FMT]
-		if tmp ~= sapphire.FMT_ELF64_OBJ then
+		if tmp ~= sapphire.FMT_OBJECT then
 			res = 0
 			ret
 		end
@@ -2079,7 +2079,7 @@ resolve_sym:
 			end
 			if t0 == sapphire.SYM_EXTERN then
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 ~= sapphire.FMT_ELF64_OBJ then
+				if t0 ~= sapphire.FMT_OBJECT then
 					addr.near @a2, _rs_m_ext_raw
 					goto .rs_diag_fail
 				end
@@ -2194,7 +2194,7 @@ resolve_sym:
 					t0 = 0
 					mem64[state + sapphire.ST_DOLLAR_INV] = t0
 					t0 = mem64[state + sapphire.ST_OUT_FMT]
-					if t0 == sapphire.FMT_ELF64_OBJ then
+					if t0 == sapphire.FMT_OBJECT then
 						t0 = mem64[s_sym + sapphire.SM_REG_IDX]
 						if t0 <s 0 then
 							t0 = 1
@@ -6832,7 +6832,7 @@ dir_export_extern:
 			invoke expect_eol
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
 			t1 = 0
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				t1 = 1
 			elseif t0 == sapphire.FMT_EXE then
 				if s_ext == 0 then
@@ -7648,7 +7648,7 @@ parse_file_tokens:
 				invoke expr.parse
 				s_tmp = r0
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 == sapphire.FMT_ELF64_OBJ then
+				if t0 == sapphire.FMT_OBJECT then
 					addr.near @a2, _m_org_obj
 					goto .pft_org_err
 				end
@@ -8060,7 +8060,7 @@ parse_file_tokens:
 					if t0 == sapphire.ABI_WIN32_X86 then
 						t0 = mem64[state + sapphire.ST_OUT_FMT]
 						if t0 == sapphire.FMT_RAW then
-							t0 = sapphire.FMT_ELF64_OBJ
+							t0 = sapphire.FMT_OBJECT
 							mem64[state + sapphire.ST_OUT_FMT] = t0
 						end
 					end

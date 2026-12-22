@@ -187,6 +187,52 @@ mask:
 		ret
 	end
 
+// Both frame saves and portable aliases validate the same set of profiles.
+// Keep the active ABI and its opposite-ISA counterpart first for diagnostics.
+contract portable
+	inputs abi.arg0, abi.arg1
+	outputs abi.ret0
+	clobbers abi.volatile_gp, flags
+	stack_max 80
+	stack_net 0
+end
+portable:
+	do
+		let a0 @ abi.arg0, a1 @ abi.arg1, result @ abi.ret0, tmp @ abi.t0
+		let out @ abi.s0, active @ abi.s1, other @ abi.s2, id @ abi.s3, count @ abi.s4
+		frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+			out = a0
+			active = a1
+			mem64[out] = active
+			a0 = active
+			invoke get
+			tmp = mem64[result + sapphire.AP_ARCH]
+			other = sapphire.ABI_AAPCS64
+			if tmp == sapphire.ARCH_AARCH64 then
+				other = sapphire.ABI_SYSV_X64
+			end
+			mem64[out + 8] = other
+			count = 2
+			id = 1
+			while id <=u sapphire.ABI_COUNT do
+				if id ~= active then
+					if id ~= other then
+						a0 = id
+						invoke get
+						tmp = mem64[result + sapphire.AP_WORD]
+						if tmp == 8 then
+							mem64[out + count * 8] = id
+							count += 1
+						end
+					end
+				end
+				id += 1
+			end
+			result = count
+		end
+		ret
+	end
+
 // Register role maps, grouped by calling convention. A missing role is 255.
 // Layout: AbiRoles in state.asm. Stack arguments have no register aliases.
 roles_sysv: byte 7,6,2,1,8,9,255,255, 3,5,12,13,14,15,255,255,255,255, 0,2,10,11, 0,0,2, 15,4

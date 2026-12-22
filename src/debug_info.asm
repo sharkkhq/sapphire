@@ -4057,7 +4057,7 @@ write_defogger_file:
 			mem64[stack + frame.reg_sums] = t0
 			sv1 = mem64[state + sapphire.ST_REG_LEN]
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 ~= sapphire.FMT_ELF64_OBJ then
+			if t0 ~= sapphire.FMT_OBJECT then
 				if sv1 >s 0 then
 					a0 = sv1
 					a0 <<= 3
@@ -4125,7 +4125,7 @@ write_defogger_file:
 				// Compute region size: in ELF mode RG_DATA_LEN; in raw mode O(1) lookup from reg_sums
 				a5 = mem64[sv2 + sapphire.RG_DATA_LEN]
 				t0 = mem64[state + sapphire.ST_OUT_FMT]
-				if t0 ~= sapphire.FMT_ELF64_OBJ then
+				if t0 ~= sapphire.FMT_OBJECT then
 					t1 = mem64[stack + frame.reg_sums]
 					a5 = mem64[t1 + sv0 * 8]
 				end
@@ -4457,7 +4457,7 @@ write_defogger_file:
 			t0 = 0
 			mem64[stack + frame.sp_f] = t0
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 ~= sapphire.FMT_ELF64_OBJ then
+			if t0 ~= sapphire.FMT_OBJECT then
 				sv3 = mem64[stack + frame.sym_cnt]
 				if sv3 ~= 0 then
 					a0 = sv3
@@ -4791,7 +4791,7 @@ write_defogger_file:
 			end
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 ~= sapphire.FMT_ELF64_OBJ then
+			if t0 ~= sapphire.FMT_OBJECT then
 				// ---- 7a. RAW MODE RANGES ----
 				sv0 = 0
 				sv1 = mem64[state + sapphire.ST_DFG_RLEN]
@@ -5442,7 +5442,7 @@ write_defogger_file:
 			addr_stack @a0, frame.outbuf
 			a1 = mem64[state + sapphire.ST_ORG]
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				a1 = 0
 			end
 			invoke db_u64

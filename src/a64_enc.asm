@@ -3680,7 +3680,7 @@ enc_add_sub:
 			t0 = mem64[state + sapphire.ST_EV_ROP]
 			if t0 ~= 0 then
 				t1 = mem64[state + sapphire.ST_OUT_FMT]
-				if t1 ~= sapphire.FMT_ELF64_OBJ then
+				if t1 ~= sapphire.FMT_OBJECT then
 					goto .err_imm
 				end
 				if is_sub ~= 0 then
@@ -4734,7 +4734,7 @@ enc_branch_adr:
 					t0 = mem64[state + sapphire.ST_EV_ROP]
 					if t0 ~= 0 then
 						t1 = mem64[state + sapphire.ST_OUT_FMT]
-						if t1 ~= sapphire.FMT_ELF64_OBJ then
+						if t1 ~= sapphire.FMT_OBJECT then
 							goto .unsup
 						end
 						t1 = mem64[stack + frame.aux]
@@ -8355,7 +8355,7 @@ enc_ldst_single:
 				end
 				if t0 ~= 0 then
 					a0 = mem64[state + sapphire.ST_OUT_FMT]
-					if a0 ~= sapphire.FMT_ELF64_OBJ then
+					if a0 ~= sapphire.FMT_OBJECT then
 						goto .unsup
 					end
 					a0 = mem64[stack + frame.mode]

@@ -10617,11 +10617,11 @@ inline_tiny_callees:
 			end
 			mem64[stack + frame.new_len] = dst
 
-			// Locate matching RegRec in object mode (FMT_ELF64_OBJ)
+			// Locate matching RegRec in object mode (FMT_OBJECT)
 			t0 = 0
 			mem64[stack + frame.reg_ptr] = t0
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 == sapphire.FMT_ELF64_OBJ then
+			if t0 == sapphire.FMT_OBJECT then
 				idx = 0
 				dst = mem64[state + sapphire.ST_REG_LEN]
 				while idx <s dst do
@@ -11013,7 +11013,7 @@ run_opt:
 			mem64[state + sapphire.ST_OPT_APPLIED] = t0
 
 			t0 = mem64[state + sapphire.ST_OUT_FMT]
-			if t0 ~= sapphire.FMT_ELF64_OBJ then
+			if t0 ~= sapphire.FMT_OBJECT then
 				invoke run_opt_stream
 				goto .ret
 			end
