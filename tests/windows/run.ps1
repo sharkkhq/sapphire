@@ -17,6 +17,7 @@ if ($sum -ne (Get-FileHash .\package\defogger-windows.exe -Algorithm SHA256).Has
 Copy-Item -Force .\package\defogger-windows.exe .\observer\defogger-windows.exe
 Push-Location observer
 try {
+    & .\test_windows_wb.ps1
     & .\test_issue297.ps1
     & .\test_issue309.ps1
 } finally { Pop-Location }

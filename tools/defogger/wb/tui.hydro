@@ -10,6 +10,7 @@ import "std/os/fs.asm" as osfs
 import "std/os/time.asm" as ostime
 import "std/ir/semir.asm" as semir
 import "std/tui/term.asm" as term
+import "defogger/wb/view.asm" as view
 import "defogger/wb/tui_term.asm" as tterm
 import "defogger/wb/buf.asm" as wb
 import "defogger/wb/loader.asm" as ldr
@@ -60,15 +61,6 @@ const PROMPT_RETYPE:  u32 = 4
 const PROMPT_GOTO:    u32 = 5
 
 const INVALID_IDX:    u64 = 0xffffffffffffffff
-
-export struct TuiOpts
-	notes_path:  *const u8
-	keys_seq:    *const u8
-	headless_w:  u32
-	headless_h:  u32
-	headless:    u32
-	bench:       u32
-end
 
 struct LineSpan
 	off: u64
@@ -402,7 +394,7 @@ function _tui_free(st: *TuiState)
 	wb.db_free(&st.bb_scratch)
 end
 
-function _tui_init(st: *TuiState, img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const TuiOpts): bool
+function _tui_init(st: *TuiState, img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const view.TuiOpts): bool
 	st.img = img
 	st.anal = a
 	st.doc = rep
@@ -2184,7 +2176,7 @@ end
 // 7. Public Entrypoint (`defogger-wb tui`)
 // ============================================================================
 
-export function run_tui(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const TuiOpts): i64
+export function run_tui(img: *ldr.BinaryImage, a: *anal.AnalysisCtx, rep: *doc.DoctorReport, opts: *const view.TuiOpts): i64
 	local st: TuiState
 	if not _tui_init(&st, img, a, rep, opts) then
 		return 1

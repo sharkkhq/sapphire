@@ -53,7 +53,11 @@ function write_text(fd: i64, text: *const u8)
 	io.write_all(fd, text, wb.cstr_len(text) as usize)
 end
 
-function usage(): u64
+export function help()
+	write_text(1, "Windows: attach PID [maps | read ADDRESS LENGTH | detach]\n         memory snapshot PID OUT [--interval DURATION [--count N]]\n" as *const u8)
+end
+
+export function usage(): u64
 	write_text(2, "Usage: defogger-windows.exe attach PID [maps | read ADDRESS LENGTH | detach]\n       defogger-windows.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]\n       defogger-windows.exe memory snapshot PID OUT [--interval N[s|ms|m] [--count N]]\n       defogger-windows.exe memory interval PID OUT --interval N[s|ms|m] [--count N]\nWithout an attach command, read commands from stdin. Numbers are decimal or 0x-prefixed.\n" as *const u8)
 	return 2
 end
