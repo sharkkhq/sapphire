@@ -18,8 +18,6 @@ else
 endif
 export HOST_ABI
 
-# Defined early: check-full lists it as a prerequisite before tools/defogger/build.mk is included.
-DEFOGGER_BIN ?= defogger
 
 BOOTSTRAP_GOLDEN := bootstrap/sapphire-$(HOST_ABI)
 
@@ -76,7 +74,7 @@ check: sapphire bootstrap/sapphire
 
 # Full pre-push milestone gate: upgrades ISA audits to --full and adds gpu, gfx,
 # asan, fuzz, aquarium, advise-defogger, and all 29 Defogger suites in parallel.
-check-full: sapphire bootstrap/sapphire sapphire_fuzz aquarium $(DEFOGGER_BIN)
+check-full: sapphire bootstrap/sapphire sapphire_fuzz aquarium defogger
 	python3 tools/run_suites.py --tier full --sapphire ./sapphire --defogger $(CURDIR)/$(DEFOGGER_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 # Build deterministic multi-ABI release archives (linux-x86_64, linux-aarch64, darwin-arm64, ruby-x86_64, ruby-aarch64).

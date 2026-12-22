@@ -37,7 +37,7 @@ assert_not_contains() {
 
 [[ -x "${SAPPHIRE}" ]] || fail "sapphire not found at ${SAPPHIRE}"
 if [[ ! -x "${DEFOGGER}" ]]; then
-    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/linux_live.asm" -o "${TMP}/defogger"
+    nice -n 10 "${SAPPHIRE}" build --target sysv_x64 "${ROOT}/tools/defogger/main.asm" -o "${TMP}/defogger"
     chmod +x "${TMP}/defogger"
     DEFOGGER="${TMP}/defogger"
 fi

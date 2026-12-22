@@ -17,10 +17,10 @@ defogger memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
 For a WOW64 target, the native Windows observer can also capture and compare snapshots itself, without WSL or another host:
 
 ```text
-defogger-windows.exe memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
-defogger-windows.exe memory snapshot <pid> <out.maps>
-defogger-windows.exe memory snapshot <pid> <out.maps> --interval <duration> [--count <n>]
-defogger-windows.exe memory interval <pid> <out.maps> --interval <duration> [--count <n>]
+defogger.exe memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]
+defogger.exe memory snapshot <pid> <out.maps>
+defogger.exe memory snapshot <pid> <out.maps> --interval <duration> [--count <n>]
+defogger.exe memory interval <pid> <out.maps> --interval <duration> [--count <n>]
 ```
 
 - `memory diff` uses the same portable `memory.hydro` parser, matching, accounting and report renderer as the host `defogger` CLI (both call `diff_files`). For the same snapshot files and options its stdout and exit code are identical. Paths containing spaces may be double-quoted; an unterminated quote is rejected even after otherwise valid options. It performs no process access.

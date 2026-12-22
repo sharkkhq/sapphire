@@ -16,12 +16,12 @@ source "$ROOT/tests/test_common.sh"
 
 SAP="${SAP:-$ROOT/sapphire}"
 HYDRO="${HYDRO:-$ROOT/hydro}"
-WB="${WB:-$ROOT/defogger-wb}"
+WB="${WB:-$ROOT/defogger}"
 N_SEEDS="${N_SEEDS:-128}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_vapor_hydro_diff.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-[ -x "$WB" ] || "$SAP" build --target sysv_x64 "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+[ -x "$WB" ] || "$SAP" build --target sysv_x64 "$ROOT/tools/defogger/main.asm" -o "$WB"
 
 python3 - "$SAP" "$HYDRO" "$WB" "$TMP" "$N_SEEDS" <<'PY'
 import json, os, re, struct, subprocess, sys

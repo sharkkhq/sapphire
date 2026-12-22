@@ -51,7 +51,7 @@ function Close-Child($c) {
 }
 
 function Get-Maps($c) {
-    $out = @(.\defogger-windows.exe attach $c.Proc.Id maps)
+    $out = @(.\defogger.exe attach $c.Proc.Id maps)
     if ($LASTEXITCODE) { throw 'maps failed' }
     return $out
 }

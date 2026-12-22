@@ -23,9 +23,9 @@ echo "=== 1. Dual-Arch Contract & Pin Proof (session.asm -> tui.asm) ==="
 "$SAP" check --target aapcs64,sysv_x64 --check-unemitted --std-pin --pin-safe "$ROOT/tools/defogger/wb/session.asm"
 
 echo "=== 2. Cross-ABI Builds (sysv_x64, aapcs64, darwin_a64) ==="
-"$SAP" build --target sysv_x64   "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb-x64"
-"$SAP" build --target aapcs64    "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb-a64"
-"$SAP" build --target darwin_a64 "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb-darwin"
+"$SAP" build --target sysv_x64   "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb-x64"
+"$SAP" build --target aapcs64    "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb-a64"
+"$SAP" build --target darwin_a64 "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb-darwin"
 if [ "$HOST_ABI" = "aapcs64" ]; then
     WB="$TMP/defogger-wb-a64"
 else

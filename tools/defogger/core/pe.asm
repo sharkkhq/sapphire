@@ -658,10 +658,11 @@ if_arch x86_64
     .try_full_suffix:
         cmp r14, r12
         ja .no
-        je .yes
-        // must be preceded by separator
         mov r8, r12
         sub r8, r14
+        // Equal length only removes the need for a separator. Compare the
+        // actual bytes before selecting a module or attaching to a process.
+        jz .suffix_cmp
         movzx eax, byte [rbx + r8 - 1]
         cmp al, '/'
         je .suffix_cmp
@@ -3060,7 +3061,7 @@ if_arch x86_64
         end
         ret
 
-    // find_pid_name(query=rdi, qlen=rsi) -> (rax=best_pid or 0, rdx=match_count)
+    // find_pid_name(query=rdi, qlen=rsi) -> (rax=best_pid or 0, rdx=best_rank_count)
     find_pid_name:
         frame save rbx, r12, r13, r14, r15, locals(scratch: u8[4224]), align 16
             // [0..4095]=dirents, [4096]=fd, [4104]=pos, [4112]=end,
@@ -3134,16 +3135,16 @@ if_arch x86_64
             call _pid_match_rank
             test eax, eax
             jz .ent_nx
-            inc qword [rsp + 4128]
             mov r10d, eax           // rank
             mov r9, qword [rsp + 4152]
             mov r8d, dword [rsp + 4144]
             cmp r10d, r8d
             ja .new_best
             jb .ent_nx
-            cmp r9, qword [rsp + 4136]
-            jbe .ent_nx
+            inc qword [rsp + 4128]
+            jmp .ent_nx
         .new_best:
+            mov qword [rsp + 4128], 1
             mov dword [rsp + 4144], r10d
             mov qword [rsp + 4136], r9
         .ent_nx:

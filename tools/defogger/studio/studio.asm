@@ -28849,7 +28849,7 @@ contract _hydro_cb_193
 					_hstr_11903:
 						byte "No second binary loaded", 0
 					_hstr_11910:
-						byte "Usage: defogger-studio <bin_a> <bin_b> [--tab diff]", 0
+						byte "Usage: defogger gui <bin_a> <bin_b> [--tab diff]", 0
 					_hstr_11917:
 						byte "0 / 0", 0
 					_hstr_11958:
@@ -29037,7 +29037,7 @@ contract _hydro_cb_193
 					_hstr_18079:
 						byte "on_apply_edit", 0
 					_hstr_20942:
-						byte "defogger-studio: ", 0
+						byte "defogger gui: ", 0
 					_hstr_20961:
 						byte " parse error ", 0
 					_hstr_21168:
@@ -29167,7 +29167,7 @@ contract _hydro_cb_193
 					_hstr_22173:
 						byte "ce", 0
 					_hstr_22878:
-						byte "Usage: defogger-studio <bin> [<bin_b>] [options]", 10, 10, "Core:", 10, "  <bin> [<bin_b>]                  load resident binary (and optional diff binary)", 10, "  -g <sidecar>  --sidecar-b <sc>   sidecar for binary A / B", 10, "  -a <notes>    --notes-b <notes>  annotations for binary A / B", 10, "  --func <sym|va>                  initial function", 10, "  --config <sapphire.toml>         explicit config (auto-discovers upward)", 10, 10, "Analysis:", 10, "  --tab disas|decompile|cfg|doctor|diff", 10, "  --semir                          SemIR live-op disassembly mode", 10, "  --trace <trace.ktr|jsonl>        dynamic trace overlay", 10, "  --arch <name>  --org <hex>       force arch / origin VA", 10, 10, "Appearance:", 10, "  --light | --dark                 theme (overrides [defogger] theme)", 10, "  --fonts <path>                   custom GLYF font pack", 10, "  --system-fonts                   use system fonts when available", 10, "  --width W  --height H            render dimensions", 10, 10, "Headless CI:", 10, "  --headless-png <out.png>", 10, "  --headless-ppm <out.ppm>", 10, "  --help, -h", 10, 0
+						byte "Usage: defogger gui <bin> [<bin_b>] [options]", 10, 10, "Core:", 10, "  <bin> [<bin_b>]                  load resident binary (and optional diff binary)", 10, "  -g <sidecar>  --sidecar-b <sc>   sidecar for binary A / B", 10, "  -a <notes>    --notes-b <notes>  annotations for binary A / B", 10, "  --func <sym|va>                  initial function", 10, "  --config <sapphire.toml>         explicit config (auto-discovers upward)", 10, 10, "Analysis:", 10, "  --tab disas|decompile|cfg|doctor|diff", 10, "  --semir                          SemIR live-op disassembly mode", 10, "  --trace <trace.ktr|jsonl>        dynamic trace overlay", 10, "  --arch <name>  --org <hex>       force arch / origin VA", 10, 10, "Appearance:", 10, "  --light | --dark                 theme (overrides [defogger] theme)", 10, "  --fonts <path>                   custom GLYF font pack", 10, "  --system-fonts                   use system fonts when available", 10, "  --width W  --height H            render dimensions", 10, 10, "Headless CI:", 10, "  --headless-png <out.png>", 10, "  --headless-ppm <out.ppm>", 10, "  --help, -h", 10, 0
 					_hstr_23335:
 						byte "--help", 0
 					_hstr_23344:
@@ -29181,9 +29181,9 @@ contract _hydro_cb_193
 					_hstr_23412:
 						byte "--config", 0
 					_hstr_23425:
-						byte "defogger-studio: missing argument for --config", 10, 0
+						byte "defogger gui: missing argument for --config", 10, 0
 					_hstr_23449:
-						byte "defogger-studio: invalid --config path (empty or '-')", 10, 0
+						byte "defogger gui: invalid --config path (empty or '-')", 10, 0
 					_hstr_23465:
 						byte "--semir", 0
 					_hstr_23479:
@@ -29191,43 +29191,43 @@ contract _hydro_cb_193
 					_hstr_23488:
 						byte "--sidecar", 0
 					_hstr_23502:
-						byte "defogger-studio: missing argument for -g/--sidecar", 10, 0
+						byte "defogger gui: missing argument for -g/--sidecar", 10, 0
 					_hstr_23526:
 						byte "--sidecar-b", 0
 					_hstr_23539:
-						byte "defogger-studio: missing argument for --sidecar-b", 10, 0
+						byte "defogger gui: missing argument for --sidecar-b", 10, 0
 					_hstr_23563:
 						byte "-a", 0
 					_hstr_23572:
 						byte "--notes", 0
 					_hstr_23586:
-						byte "defogger-studio: missing argument for -a/--notes", 10, 0
+						byte "defogger gui: missing argument for -a/--notes", 10, 0
 					_hstr_23610:
-						byte "defogger-studio: invalid -a/--notes path (empty or '-')", 10, 0
+						byte "defogger gui: invalid -a/--notes path (empty or '-')", 10, 0
 					_hstr_23626:
 						byte "--notes-b", 0
 					_hstr_23639:
-						byte "defogger-studio: missing argument for --notes-b", 10, 0
+						byte "defogger gui: missing argument for --notes-b", 10, 0
 					_hstr_23663:
 						byte "--trace", 0
 					_hstr_23676:
-						byte "defogger-studio: missing argument for --trace", 10, 0
+						byte "defogger gui: missing argument for --trace", 10, 0
 					_hstr_23700:
-						byte "defogger-studio: invalid --trace path (empty or '-')", 10, 0
+						byte "defogger gui: invalid --trace path (empty or '-')", 10, 0
 					_hstr_23716:
 						byte "--fonts", 0
 					_hstr_23729:
-						byte "defogger-studio: missing argument for --fonts", 10, 0
+						byte "defogger gui: missing argument for --fonts", 10, 0
 					_hstr_23756:
-						byte "defogger-studio: invalid --fonts path (empty or '-')", 10, 0
+						byte "defogger gui: invalid --fonts path (empty or '-')", 10, 0
 					_hstr_23772:
 						byte "--func", 0
 					_hstr_23785:
-						byte "defogger-studio: missing argument for --func", 10, 0
+						byte "defogger gui: missing argument for --func", 10, 0
 					_hstr_23815:
 						byte "--arch", 0
 					_hstr_23828:
-						byte "defogger-studio: missing argument for --arch", 10, 0
+						byte "defogger gui: missing argument for --arch", 10, 0
 					_hstr_23861:
 						byte "x64", 0
 					_hstr_23870:
@@ -29255,17 +29255,17 @@ contract _hydro_cb_193
 					_hstr_24001:
 						byte "spirv", 0
 					_hstr_24019:
-						byte "defogger-studio: unknown --arch value", 10, 0
+						byte "defogger gui: unknown --arch value", 10, 0
 					_hstr_24035:
 						byte "--org", 0
 					_hstr_24048:
-						byte "defogger-studio: missing argument for --org", 10, 0
+						byte "defogger gui: missing argument for --org", 10, 0
 					_hstr_24080:
-						byte "defogger-studio: invalid --org value", 10, 0
+						byte "defogger gui: invalid --org value", 10, 0
 					_hstr_24099:
 						byte "--tab", 0
 					_hstr_24112:
-						byte "defogger-studio: missing argument for --tab", 10, 0
+						byte "defogger gui: missing argument for --tab", 10, 0
 					_hstr_24145:
 						byte "disas", 0
 					_hstr_24154:
@@ -29283,45 +29283,45 @@ contract _hydro_cb_193
 					_hstr_24231:
 						byte "diff", 0
 					_hstr_24249:
-						byte "defogger-studio: unknown --tab value", 10, 0
+						byte "defogger gui: unknown --tab value", 10, 0
 					_hstr_24265:
 						byte "--width", 0
 					_hstr_24278:
-						byte "defogger-studio: missing argument for --width", 10, 0
+						byte "defogger gui: missing argument for --width", 10, 0
 					_hstr_24318:
-						byte "defogger-studio: invalid --width (expected 320..16384)", 10, 0
+						byte "defogger gui: invalid --width (expected 320..16384)", 10, 0
 					_hstr_24339:
 						byte "--height", 0
 					_hstr_24352:
-						byte "defogger-studio: missing argument for --height", 10, 0
+						byte "defogger gui: missing argument for --height", 10, 0
 					_hstr_24392:
-						byte "defogger-studio: invalid --height (expected 320..16384)", 10, 0
+						byte "defogger gui: invalid --height (expected 320..16384)", 10, 0
 					_hstr_24413:
 						byte "--headless-png", 0
 					_hstr_24426:
-						byte "defogger-studio: missing argument for --headless-png", 10, 0
+						byte "defogger gui: missing argument for --headless-png", 10, 0
 					_hstr_24450:
-						byte "defogger-studio: invalid --headless-png path (empty or '-')", 10, 0
+						byte "defogger gui: invalid --headless-png path (empty or '-')", 10, 0
 					_hstr_24466:
 						byte "--headless-ppm", 0
 					_hstr_24479:
-						byte "defogger-studio: missing argument for --headless-ppm", 10, 0
+						byte "defogger gui: missing argument for --headless-ppm", 10, 0
 					_hstr_24503:
-						byte "defogger-studio: invalid --headless-ppm path (empty or '-')", 10, 0
+						byte "defogger gui: invalid --headless-ppm path (empty or '-')", 10, 0
 					_hstr_24526:
-						byte "defogger-studio: unknown flag", 10, 0
+						byte "defogger gui: unknown flag", 10, 0
 					_hstr_24563:
-						byte "defogger-studio: too many input binaries", 10, 0
+						byte "defogger gui: too many input binaries", 10, 0
 					_hstr_24657:
-						byte "defogger-studio: cannot open config file", 10, 0
+						byte "defogger gui: cannot open config file", 10, 0
 					_hstr_24752:
-						byte "defogger-studio: cannot open input binary", 10, 0
+						byte "defogger gui: cannot open input binary", 10, 0
 					_hstr_24797:
-						byte "defogger-studio: cannot open diff binary", 10, 0
+						byte "defogger gui: cannot open diff binary", 10, 0
 					_hstr_24844:
-						byte "defogger-studio: cannot open trace file", 10, 0
+						byte "defogger gui: cannot open trace file", 10, 0
 					_hstr_24901:
-						byte "defogger-studio: invalid trace file", 10, 0
+						byte "defogger gui: invalid trace file", 10, 0
 					_hstr_25115:
 						byte "default-css", 0
 					_hstr_25157:
@@ -29329,14 +29329,14 @@ contract _hydro_cb_193
 					_hstr_25199:
 						byte "app-uiml", 0
 					_hstr_25235:
-						byte "defogger-studio: UIML node id resolution failed", 10, 0
+						byte "defogger gui: UIML node id resolution failed", 10, 0
 					_hstr_25519:
 						byte "Ready", 0
 					end
 					// @hydro-provenance v1
 					// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 					// @hydro-input kind=asm path=c_api.asm ver=0.0.0 blake3=d9ad8285c11a7954545b800ce953fd8f1c2a55f8ef35bf94d9bfcaaf6eca3976
-					// @hydro-input kind=asm path=cfg_render.asm ver=1.0.0 blake3=b81e5fce45dc99d929229be133bfaae3c6c1f0f9ee9fe87b8451f6a55cbdf3ed
+					// @hydro-input kind=asm path=cfg_render.asm ver=1.0.0 blake3=b31b25ca6ec023455aa641365e34cb08938addf22b78c6651651953569e0bf54
 					// @hydro-input kind=asm path=css.asm ver=0.0.0 blake3=9c9ed4365037f04b2d83d1d4876321495fc52342c2bb2311e6ab33bfcdcb7f47
 					// @hydro-input kind=asm path=desktop_preview.asm ver=0.0.0 blake3=2b62c288a5018c39a73bd2e5d921cc4fa0e1a3c3d38faaacee9f7f351d1a8a19
 					// @hydro-input kind=asm path=embedded_assets.asm ver=0.0.0 blake3=d6593797dfc9b724fc2ee6b212aa0c2875c26f31299f1127d9bdf6d359c0a58f
@@ -29361,6 +29361,7 @@ contract _hydro_cb_193
 					// @hydro-input kind=asm path=std/draw2d/pixel.asm ver=1.0.0 blake3=7874abee5f890481c36a8ca138422b6f9c307d8f1dd1f7668e3877e108184977
 					// @hydro-input kind=asm path=std/draw2d/surface.asm ver=1.0.0 blake3=c8800db340a3cf9a558da83a74220bab2f2e43811c3e16806b6d03f382fd512d
 					// @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
+					// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3
 					// @hydro-input kind=asm path=std/image/png.asm ver=1.0.0 blake3=f47c0a279751a091113fe18951b5f16e760617a7989a1a3f9a2c89c275bd23ae
 					// @hydro-input kind=asm path=std/image/types.asm ver=1.0.0 blake3=81bd920907196ee667f4ebd64a08385c5d1d0c1c2280418320d532c9537790c4
 					// @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
@@ -29377,10 +29378,11 @@ contract _hydro_cb_193
 					// @hydro-input kind=asm path=std/os/window.asm ver=1.0.0 blake3=8282177b14ed34c68dd6ae576d339caf012138aecd912945296e5833d72148de
 					// @hydro-input kind=asm path=std/os/x11.asm ver=1.0.0 blake3=1bc00d5f52616824f602c4cbcfd43718e3d96c9fa6944de5dddcfb1286c8c097
 					// @hydro-input kind=asm path=std/scan.asm ver=1.0.0 blake3=8c31a65238b24eed83e726c2f9dbbe68a62ce5851af3f1cedcf2cbdf85c14a1e
+					// @hydro-input kind=asm path=std/storage/atomic_file.asm ver=1.0.0 blake3=261b2cc27edd8ac617faae23918719509a4c39ba21bce51ebf50834dca32ce88
 					// @hydro-input kind=asm path=std/vex/parse.asm ver=1.0.0 blake3=a5c8979b91cf3012f19bd5677a2cbceb4f02a944a73034afb5388f931ea512ae
 					// @hydro-input kind=asm path=std/vex/rast.asm ver=1.0.0 blake3=4c3c0cd3ec7fe33e357f28d76417d7578ab05042c487de0f82b3476cb1f403b3
 					// @hydro-input kind=asm path=std/vex/vex.asm ver=1.0.0 blake3=e9d067ab677b6add4fe4e16f2d7f76953afff7f3cd7348209c561fa5607080bf
-					// @hydro-input kind=hydro path=studio.hydro ver=1.0.0 blake3=cd7848688a79747192ae43ee92ddf9e49b5a2d6cc3a3dec956230b0591180430
+					// @hydro-input kind=hydro path=studio.hydro ver=1.0.0 blake3=7a2256887f05fcfc322602261f00b02b4d29a054ca95ed11acd3e9f75680a611
 					// @hydro-input kind=asm path=tools/defogger/wb/analysis.asm ver=1.0.0 blake3=7048d0826e2596999497a950ef86dca553a65627b0c2d1eb6bf2b832bb891b1c
 					// @hydro-input kind=asm path=tools/defogger/wb/buf.asm ver=1.0.0 blake3=c7c111ab9253ae8fcb7ca26cbd7c354f76974940ee80eea7a733bde3fc250a07
 					// @hydro-input kind=asm path=tools/defogger/wb/config.asm ver=1.0.0 blake3=0fe34f5f76aade4c1eeaef58e48e6ff2e757674c268ab214189acd5af4d2b66b
@@ -29388,7 +29390,7 @@ contract _hydro_cb_193
 					// @hydro-input kind=asm path=tools/defogger/wb/decode.asm ver=1.0.0 blake3=31c69bf8f1aa5e854f905f654a17591bbcc48a116780900ce2f68ba9cbac2be1
 					// @hydro-input kind=asm path=tools/defogger/wb/doctor.asm ver=1.0.0 blake3=b52055ebf0aa116c720657162e39b19df369640e2ef1b2a5dc651809ef347aca
 					// @hydro-input kind=asm path=tools/defogger/wb/loader.asm ver=1.0.0 blake3=93adb8a8740807c6bcd280164fa20b4e7d927a1472add753c3bd780a3d3b54a8
-					// @hydro-input kind=asm path=tools/defogger/wb/project.asm ver=1.0.0 blake3=62e2f87f21d324a615943919cc12ea2ce7e453847cbb69ec8d36061ebc60aba9
+					// @hydro-input kind=asm path=tools/defogger/wb/project.asm ver=1.0.0 blake3=1e1381182bb210af463d9b3b659cdc8cc39efdcaf908480b69662176f060f550
 					// @hydro-input kind=asm path=types.asm ver=0.0.0 blake3=ca4a0740378586e1a8b23875a013fe9ee46d6aa9ab8ad42229b5e9c568a7d2d1
 					// @hydro-input kind=asm path=ui_color.asm ver=1.0.0 blake3=9a1aa82dd03487bfcfbabd6b8a66b8350a9b69bf197e49fb6bfc60cc90ebb062
 					// @hydro-input kind=asm path=ui_effects.asm ver=1.0.0 blake3=02ad02d59bcf73f354dbb08ffb8ec4a576ce92e85a8db821d9b0121e0843e4a4

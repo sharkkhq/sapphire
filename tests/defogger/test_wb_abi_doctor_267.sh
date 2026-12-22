@@ -22,7 +22,7 @@ fi
 
 WB="${WB:-$TMP/defogger-wb}"
 if [[ ! -x "$WB" ]]; then
-    "$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/wb/main.asm" -o "$WB"
+    "$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$WB"
     chmod +x "$WB"
 fi
 

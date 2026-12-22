@@ -379,4 +379,25 @@ for order in ((1,2),(2,1)):
     out = subprocess.check_output([compiler,'check','--contracts','-t','sysv_x64',d/'root.asm'],text=True)
     assert '4 proven, 0 violated, 0 unproven, 0 findings' in out, out
 PY
+echo '=== 8. Build-time feature selection with optional -D names ==='
+cat > "$TMP/features.asm" <<'ASM'
+if_const cli_defined(WITH_OPTION)
+    byte 11
+elseif_const cli_defined(OTHER)
+    byte 12
+else
+    byte 13
+end
+ASM
+for flag in '' '-DWITH_OPTION' '-DWITH_OPTION=0' '-DOTHER'; do
+    expected=11
+    if [[ -z $flag ]]; then expected=13; elif [[ $flag == -DOTHER ]]; then expected=12; fi
+    "$KY" build --target sysv_x64 ${flag:+"$flag"} "$TMP/features.asm" -o "$TMP/features.bin"
+    [[ $(od -An -tu1 "$TMP/features.bin" | tr -d ' ') == "$expected" ]]
+done
+printf 'if_const cli_defined(123)\nbyte 1\nend\n' > "$TMP/bad-feature.asm"
+if "$KY" build -t sysv_x64 "$TMP/bad-feature.asm" -o "$TMP/bad-feature.bin" 2>/dev/null; then
+    echo 'FAIL: cli_defined accepted a non-identifier' >&2
+    exit 1
+fi
 echo "ALL IMPORT ALIAS TESTS PASSED!"

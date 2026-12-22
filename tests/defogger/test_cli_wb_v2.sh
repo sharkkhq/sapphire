@@ -28,7 +28,7 @@ echo "=== 1. Config Loader Contract Proofs (aapcs64, sysv_x64, darwin_a64) ==="
 echo "  PASS: config.asm (3-ABI) & session.asm (2-ABI) 0 findings"
 
 echo "=== 2. Build Portable defogger-wb ==="
-"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/wb/main.asm" -o "$TMP/defogger-wb"
+"$SAP" build --target "$HOST_ABI" "$ROOT/tools/defogger/main.asm" -o "$TMP/defogger-wb"
 chmod +x "$TMP/defogger-wb"
 
 echo "=== 3. Compressed Primary Verbs, Config Discovery, Doctor --fix & Legacy Aliases ==="
@@ -37,9 +37,7 @@ import json, os, shutil, stat, subprocess, sys
 
 ROOT, SAP, TMP, HOST_ABI = sys.argv[1:5]
 WB = os.path.join(TMP, "defogger-wb")
-UNOWN = os.environ.get("UNOWN", "/home/sky/Projects/unown/build/unown")
-if not os.path.exists(UNOWN):
-    UNOWN = "/home/sky/Projects/unown/build/unown"
+UNOWN = os.environ.get("UNOWN", os.path.join(ROOT, "unown"))
 assert os.access(UNOWN, os.X_OK), f"missing unown: {UNOWN}"
 assert os.access(SAP, os.X_OK), f"missing sapphire: {SAP}"
 
@@ -398,25 +396,14 @@ print("  PASS: concise --help primary verbs only; --help-all lists legacy aliase
 PY
 
 echo "=== 4. defogger-studio sapphire.toml Theme/Font Defaults & CLI Precedence ==="
-if [ -n "${STUDIO_BIN:-}" ]; then
-    STUDIO="$STUDIO_BIN"
-else
-    MILOTIC_DIR="${MILOTIC_DIR:-}"
-    if [ -z "$MILOTIC_DIR" ]; then
-        for cand in "$ROOT/../milotic" "$HOME/Projects/milotic" "$HOME/projects/milotic"; do
-            if [ -f "$cand/c_api.asm" ]; then MILOTIC_DIR="$(cd "$cand" && pwd)"; break; fi
-        done
-    fi
-    if [ -n "$MILOTIC_DIR" ] && [ -f "$MILOTIC_DIR/c_api.asm" ]; then
-        (cd "$ROOT" && make -f tools/defogger/build.mk defogger-studio HOST_ABI="$HOST_ABI" DEFOGGER_STUDIO_ABI="$HOST_ABI" >/dev/null)
-        STUDIO="$ROOT/defogger-studio"
-    elif [ -x "$ROOT/defogger-studio" ]; then
-        STUDIO="$ROOT/defogger-studio"
-    else
-        echo "FAIL: defogger-studio binary unavailable" >&2
-        exit 1
-    fi
+STUDIO="$TMP/defogger-gui-test"
+if [ -z "${MILOTIC_DIR:-}" ]; then
+    for cand in "$ROOT/../milotic" "$HOME/Projects/milotic" "$HOME/projects/milotic"; do
+        if [ -f "$cand/c_api.asm" ]; then MILOTIC_DIR="$cand"; break; fi
+    done
 fi
+"$SAP" build --opt safe -t "$HOST_ABI" -DDEFOGGER_STUDIO -I "${MILOTIC_DIR:?Studio tests require Milotic}" "$ROOT/tools/defogger/main.asm" -o "$STUDIO"
+chmod +x "$STUDIO"
 test -x "$STUDIO" || { echo "FAIL: defogger-studio not executable: $STUDIO" >&2; exit 1; }
 
 python3 - "$ROOT" "$SAP" "$STUDIO" "$TMP" "$HOST_ABI" <<'PY'
@@ -428,7 +415,7 @@ if not os.path.exists(SAP_BIN):
     SAP_BIN = SAP
 
 def render(cwd, config_path, binpath, out, *extra):
-    cmd = [STUDIO, binpath]
+    cmd = [STUDIO, "gui", binpath]
     if config_path:
         cmd += ["--config", config_path]
     cmd += ["--tab", "disas", "--width", "640", "--height", "480"] + list(extra)
@@ -502,10 +489,10 @@ assert empty_cfg_render == clean_default, "--config empty.toml should produce de
 print("  PASS: 0-byte sapphire.toml shadows parent [defogger]; --config empty.toml succeeds")
 
 # Missing --config file exits 2
-missing_cfg = subprocess.run([STUDIO, SAP_BIN, "--config", "/nonexistent"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+missing_cfg = subprocess.run([STUDIO, "gui", SAP_BIN, "--config", "/nonexistent"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
 assert missing_cfg.returncode == 2, (missing_cfg.returncode, missing_cfg.stderr)
 assert "cannot open config file" in missing_cfg.stderr, missing_cfg.stderr
-print("  PASS: defogger-studio --config /nonexistent exits 2")
+print("  PASS: defogger gui --config /nonexistent exits 2")
 
 # [defogger] fonts = "system" applies unless CLI font flag overrides
 sysdir = os.path.join(TMP, "studiocfg_sys")
@@ -522,10 +509,10 @@ print("  PASS: Studio applies [defogger] theme/fonts from sapphire.toml (auto + 
 PY
 
 echo "=== 5. Help Output & Legacy Surface Check ==="
-if [ -x "${STUDIO_BIN:-$ROOT/defogger-studio}" ]; then
-    SH="${STUDIO_BIN:-$ROOT/defogger-studio}"
-    HELP="$("$SH" --help 2>&1)"
-    printf '%s\n' "$HELP" | grep -q "Usage: defogger-studio" || { echo "FAIL: studio --help missing usage" >&2; exit 1; }
+if [ -x "$STUDIO" ]; then
+    SH="$STUDIO"
+    HELP="$("$SH" gui --help 2>&1)"
+    printf '%s\n' "$HELP" | grep -q "Usage: defogger gui" || { echo "FAIL: studio --help missing usage" >&2; exit 1; }
     for grp in "Core:" "Analysis:" "Appearance:" "Headless CI:"; do
         printf '%s\n' "$HELP" | grep -q "$grp" || { echo "FAIL: studio --help missing $grp" >&2; exit 1; }
     done

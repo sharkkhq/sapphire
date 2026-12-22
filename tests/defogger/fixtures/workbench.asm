@@ -11,6 +11,7 @@ _enter:
 		frame save abi.lr, locals(commands: app.HostCommands), align 16
 			addr_stack @a3, frame.commands
 			t0 = 0
+			mem64[a3 + app.HostCommands.observer] = t0
 			mem64[a3 + app.HostCommands.live] = t0
 			mem64[a3 + app.HostCommands.hardware] = t0
 			mem64[a3 + app.HostCommands.studio] = t0
@@ -28,7 +29,7 @@ text_end:
 data_start:
 	qword 0
 	emit app.data
-align exe.PAGE_SIZE
+	align exe.PAGE_SIZE
 data_end:
 mem_end:
 	emit exe.footer

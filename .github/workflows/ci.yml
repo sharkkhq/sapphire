@@ -77,7 +77,7 @@ jobs:
       - name: Bootstrap from the checked-in golden
         run: |
           set -euo pipefail
-          make -j2 hydro defogger defogger-wb
+          make -j2 hydro defogger
           ./sapphire version
           ./hydro version
 

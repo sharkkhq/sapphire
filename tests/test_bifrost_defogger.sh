@@ -11,13 +11,13 @@ ulimit -c 0 2>/dev/null || true
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 SAP="${SAPPHIRE:-$ROOT/sapphire}"
 DEF="${DEFOGGER:-$ROOT/defogger}"
-WB="${DEFOGGER_WB:-$ROOT/defogger-wb}"
+WB="${DEFOGGER_WB:-$ROOT/defogger}"
 TMP="$(mktemp -d "${TMPDIR:-/tmp/opencode}/test_bifrost_defogger.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 if [ ! -x "$DEF" ] || [ ! -x "$WB" ]; then
 	echo "Building defogger & defogger-wb..."
-	make -C "$ROOT" -f tools/defogger/build.mk defogger defogger-wb >/dev/null
+	make -C "$ROOT" -f tools/defogger/build.mk defogger >/dev/null
 fi
 
 echo "=== 1. defogger-wb Doctor on Real Lowered Bifrost Shaders (RDNA2, RDNA3 & Adreno A7xx) ==="

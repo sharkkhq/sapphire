@@ -249,7 +249,7 @@ fi
 echo "PASS: repeatable --remap-path (last match wins + directory boundary)"
 
 echo "=== 7. Defogger source search path (-d, dir, .defogger dir, CWD) & content_hash verification ==="
-nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/linux_live.asm" -o "$SCRATCH/defogger"
+nice -n 10 "$SAPPHIRE" build --target sysv_x64 --prune "$ROOT/tools/defogger/main.asm" -o "$SCRATCH/defogger"
 chmod +x "$SCRATCH/defogger"
 
 EMPTY_CWD="$SCRATCH/empty_cwd"

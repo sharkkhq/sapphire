@@ -51,14 +51,11 @@ check_entry() {
 }
 
 # Core debugger & standalone drivers
-check_entry "tools/defogger/main.asm (sysv_x64)"          --target sysv_x64 "$ROOT/tools/defogger/main.asm"
-check_entry "tools/defogger/main.asm (aapcs64)"           --target aapcs64 "$ROOT/tools/defogger/main.asm"
-check_entry "tools/defogger/main.asm (darwin_a64)"        --target darwin_a64 "$ROOT/tools/defogger/main.asm"
-check_entry "tools/defogger/linux_live.asm (sysv_x64)"    --target sysv_x64 "$ROOT/tools/defogger/linux_live.asm"
-check_entry "tools/defogger/windows.asm (win64_x64)"     --target win64_x64 "$ROOT/tools/defogger/windows.asm"
-check_entry "tools/defogger/main_remote.asm (sysv_x64)"   --target sysv_x64 "$ROOT/tools/defogger/main_remote.asm"
-check_entry "tools/defogger/main_remote.asm (aapcs64)"    --target aapcs64 "$ROOT/tools/defogger/main_remote.asm"
-check_entry "tools/defogger/main_remote.asm (darwin_a64)" --target darwin_a64 "$ROOT/tools/defogger/main_remote.asm"
+for abi in sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_x64 win64_a64; do
+    check_entry "tools/defogger/main.asm ($abi)" --target "$abi" --lint --fmt "$ROOT/tools/defogger/main.asm"
+done
+check_entry "workbench component" --target sysv_x64 "$ROOT/tests/defogger/fixtures/workbench.asm"
+check_entry "read-only observer component" --target win64_x64 "$ROOT/tests/defogger/fixtures/windows/observer.asm"
 check_entry "tools/defogger/target/kdp/kdpcli.asm"        --target sysv_x64 "$ROOT/tools/defogger/target/kdp/kdpcli.asm"
 check_entry "tools/defogger/target/rsp/rspcli.asm"        --target sysv_x64 "$ROOT/tools/defogger/target/rsp/rspcli.asm"
 check_entry "tools/defogger/target/rsp/mock_test.asm"     --target sysv_x64 "$ROOT/tools/defogger/target/rsp/mock_test.asm"

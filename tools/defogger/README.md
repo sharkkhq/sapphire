@@ -20,7 +20,7 @@ The plan is in [`docs/defogger/ROADMAP.md`](../../docs/defogger/ROADMAP.md) and 
 make defogger                              # Native host, Studio if Milotic is available
 make defogger MILOTIC_DIR=/path/to/milotic # Link the GUI into the same executable
 make defogger MILOTIC_DIR=                 # Offline console-only build
-make defogger-windows                      # Cross-build the x64 PE for Windows
+make defogger DEFOGGER_ABI=win64_x64       # build/defogger/win64_x64/defogger.exe
 make advise-defogger
 make test-defogger
 ```
@@ -37,19 +37,31 @@ These commands call linked entrypoints directly. The old `[tools] linux_live`
 and `studio` paths no longer select programs. `sapphire` and `unown` remain
 separate development tools for operations that invoke a compiler or solver.
 
-`main.asm` and `desktop.asm` compose the same `host.asm` regions. `wb/main.asm`,
-`main_remote.asm`, `linux_live.asm` and `studio/main.asm` are component test
-harnesses. None is a runtime dependency. Build release archives with
-`bash tools/build_release.sh --studio` to use the pinned Milotic revision.
+Every production build assembles **`tools/defogger/main.asm`**. `host.asm`
+selects modules at assembly time with `if_abi` and supplies their entrypoints
+to the shared CLI. There is no platform launcher to install. Examples:
+
+```sh
+./sapphire build -t sysv_x64 tools/defogger/main.asm -o defogger
+./sapphire build -t win64_x64 tools/defogger/main.asm -o defogger.exe
+./sapphire build -t darwin_a64 --sign-macho tools/defogger/main.asm -o defogger
+```
+
+The host build matrix includes `sysv_x64`, `aapcs64`, `darwin_x64`,
+`darwin_a64`, `win64_x64` and `win64_a64`. The Windows arm64 profile builds
+with the portable CLI; native WOW64 inspection is selected on `win64_x64`.
+The i386 object profiles are for libraries and debug targets. For a prepared
+Milotic checkout, pass `-DDEFOGGER_STUDIO -I /path/to/milotic` on Linux or
+macOS. `bash tools/build_release.sh --studio` uses a pinned Milotic revision.
 
 The Windows archive `sapphire-VERSION-windows-x86_64.zip` includes
-`defogger-windows.exe` and `SHA256SUMS`. Verify the ZIP against the release's
-outer checksum file. After extraction, compare `(Get-FileHash .\defogger-windows.exe -Algorithm SHA256).Hash`
+`defogger.exe` and `SHA256SUMS`. Verify the ZIP against the release's
+outer checksum file. After extraction, compare `(Get-FileHash .\defogger.exe -Algorithm SHA256).Hash`
 with the hash in the extracted `SHA256SUMS`. No compiler or WSL is required.
 
 ### Native Windows workbench
 
-`defogger-windows.exe` also runs the shared workbench and `serve --mcp`.
+`defogger.exe` also runs the shared workbench and `serve --mcp`.
 Use `info`, `disas`, `context` and the other commands listed by `--help` on
 Windows paths. The Linux live engine, Unix terminal renderer and Milotic
 frontend are not part of this PE build.
@@ -59,9 +71,9 @@ frontend are not part of this PE build.
 On x64 Windows, run the native observer against a 32-bit program you own:
 
 ```text
-defogger-windows.exe attach PID maps
-defogger-windows.exe attach PID read ADDRESS LENGTH
-defogger-windows.exe attach PID
+defogger.exe attach PID maps
+defogger.exe attach PID read ADDRESS LENGTH
+defogger.exe attach PID
 ```
 
 The last form reads `maps`, `read ADDRESS LENGTH`, `detach` or `quit` from
@@ -90,9 +102,9 @@ execution after maps.
 The same executable can compare and capture memory metadata natively:
 
 ```text
-defogger-windows.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]
-defogger-windows.exe memory snapshot PID OUT [--interval DURATION [--count N]]
-defogger-windows.exe memory interval PID OUT --interval DURATION [--count N]
+defogger.exe memory diff BEFORE AFTER [--address-space 2g|3g|4g]
+defogger.exe memory snapshot PID OUT [--interval DURATION [--count N]]
+defogger.exe memory interval PID OUT --interval DURATION [--count N]
 ```
 
 `memory diff` shares the portable `memory.hydro` parser and report renderer and
