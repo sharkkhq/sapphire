@@ -18,6 +18,7 @@ import "defogger/target/linux/memory.asm" as tmem
 import "defogger/target/linux/breakpoints.asm" as bpt
 import "defogger/target/linux/xstate.asm" as xst
 import "defogger/target/linux/ptrace.asm" as ptc
+import "defogger/target/linux/session.asm" as session
 import "defogger/target/common/types.asm" as ct
 import "defogger/target/common/gpu_entity.asm" as gent
 import "defogger/target/kfd/wave_inspect.asm" as wi
@@ -314,6 +315,7 @@ s_help:
 	byte "  continue|c, si [n], regs, xregs, x/<n>[bhwg][x] <addr|sym>, maps,\n"
 	byte "  caps, effects, sym [name|addr], where, list [addr|sym], u [addr|sym], quit\n", 0
 s_err_run:     byte "error: launch failed (errno ", 0
+s_err_busy: byte "error: detach the current target first", 10, 0
 s_err_attach:  byte "error: attach failed (errno ", 0
 s_err_nomatch: byte "error: no process matching: ", 0
 s_matched_pid: byte "matched pid ", 0
@@ -472,9 +474,13 @@ exec_native_cmd:
 		jmp .done
 
 	.cmd_run:
-		// If target active, kill first
+		// Never replace an attached process implicitly.
+		cmp dword [st.g_ctx + kapi.TargetCtx.cleanup_only], 0
+		jne .busy
 		cmp dword [st.g_ctx + kapi.TargetCtx.pid], 0
 		je .run_parse
+		cmp dword [st.g_ctx + kapi.TargetCtx.attached], 0
+		jne .busy
 		lea rdi, [st.g_ctx]
 		call ptc.kill_target
 	.run_parse:
@@ -582,7 +588,14 @@ exec_native_cmd:
 		call io.write_nl
 		jmp .done
 
+	.busy:
+		lea rdi, [s_err_busy]
+		call io.write_cstr
+		jmp .done
+
 	.cmd_attach:
+		cmp dword [st.g_ctx + kapi.TargetCtx.pid], 0
+		jne .busy
 		mov rdi, rbx
 		mov rsi, r13
 		call clip.next_tok
@@ -624,7 +637,7 @@ exec_native_cmd:
 		call bpt.init
 		mov rsi, qword [rsp + 16]
 		lea rdi, [st.g_ctx]
-		call ptc.attach
+		call session.attach
 		test rax, rax
 		js .attach_fail
 		mov edi, dword [st.g_ctx + kapi.TargetCtx.pid]
@@ -968,16 +981,18 @@ exec_native_cmd:
 		je .it_json
 		cmp dword [st.g_out_fmt], 2
 		je .it_tsv
-		xor ebx, ebx                // idx 0..MAX_THREADS-1
+		xor ebx, ebx                // thread slot
 		xor r14d, r14d              // 1-based display number
 	.it_lp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_gpu
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_nx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_nx
 		inc r14d
 		cmp dword [st.g_gpu_ent + gent.GpuEntityTable.selected_kind], ct.TENTITY_GPU_WAVE
 		je .it_nocur
@@ -1014,13 +1029,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r14d, r14d
 	.it_jlp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .it_jdone
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_jnx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_jnx
 		test r14d, r14d
 		jz .it_jnc
 		lea rdi, [s_comma1]
@@ -1070,13 +1087,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r14d, r14d
 	.it_tlp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .done
 		lea r15, [st.g_threads]
 		imul rax, rbx, kapi.ThreadEntry.SIZE
 		add r15, rax
 		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .it_tnx
+		cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .it_tnx
 		inc r14d
 		mov rdi, r14
 		call io.write_dec64
@@ -3223,13 +3242,15 @@ exec_native_cmd:
 		xor ebx, ebx
 		xor r15d, r15d              // 1-based live counter
 	.thr_lp:
-		cmp ebx, kapi.MAX_THREADS
+		cmp ebx, dword [st.g_ctx + kapi.TargetCtx.thread_slots]
 		jae .err_thr
 		lea rax, [st.g_threads]
 		imul rcx, rbx, kapi.ThreadEntry.SIZE
 		lea r12, [rax + rcx]
 		cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_FREE
 		je .thr_nx
+		cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_NEW
+		jae .thr_nx
 		inc r15d
 		cmp r15, r14
 		je .thr_sel
@@ -3240,10 +3261,9 @@ exec_native_cmd:
 		inc ebx
 		jmp .thr_lp
 	.thr_sel:
-		mov eax, dword [r12 + kapi.ThreadEntry.tid]
-		mov dword [st.g_ctx + kapi.TargetCtx.pid], eax
-		mov rcx, qword [r12 + kapi.ThreadEntry.last_rip]
-		mov qword [st.g_ctx + kapi.TargetCtx.last_rip], rcx
+		lea rdi, [st.g_ctx]
+		mov rsi, r12
+		call ptc.select_thread
 		lea rdi, [cmn.s_thr_sw]
 		call io.write_cstr
 		mov edi, r15d

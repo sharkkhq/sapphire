@@ -78,7 +78,8 @@ COND_OP_GE      = 6
 
 MAX_BREAKPOINTS = 64
 MAX_HW_SLOTS    = 4
-MAX_THREADS     = 32
+// Linux PID_MAX_LIMIT on 64-bit hosts.
+LINUX_TID_LIMIT = 4194304
 MAX_RANGE_FDS   = 128
 
 struct RangeFdEntry
@@ -92,15 +93,26 @@ assert RangeFdEntry.SIZE == 16
 THREAD_FREE     = 0
 THREAD_STOPPED  = 1
 THREAD_RUNNING  = 2
+THREAD_NEW      = 3             // stopped child awaiting parent event
+THREAD_RELEASE  = 4             // separate group; restore inherited bytes on detach
+THREAD_EVENT    = 5             // unreaped child event; retry before detach
 
 struct ThreadEntry
     tid:           i32          // +0  Linux TID
     state:         u32          // +4  THREAD_*
     pending_sig:   u32          // +8  signal to deliver on resume
-    stopped_sw_bp: u32          // +12 BP id if stopped at SW BP
+    stopped_bp:    u32          // +12 owned BP id saved across thread selection
     last_rip:      u64          // +16 last observed RIP
 end
 assert ThreadEntry.SIZE == 24
+
+// Sparse caller-owned storage. Entries never move while wait handlers hold
+// pointers. Only the initialized prefix is scanned; index slots are validated.
+struct ThreadTable
+    entries: u8[LINUX_TID_LIMIT * ThreadEntry.SIZE]
+    by_tid:  u32[LINUX_TID_LIMIT]
+end
+assert ThreadTable.entries == 0
 
 struct BpEntry
     id:        u32              // +0  (1..N; 0 = unused)
@@ -256,7 +268,7 @@ struct TargetCtx
     ledger:          u64        // +64 pointer to EffectLedger
     xlayout:         u64        // +72 pointer to XstateLayout
     envp:            u64        // +80 pointer to host envp for execve
-    threads:         u64        // +88 pointer to ThreadEntry[MAX_THREADS]
+    threads:         u64        // +88 pointer to ThreadTable
     sig_policy:      u64        // +96 pointer to u8[64] (0=pass, 1=nopass)
     dr_addrs:        u64[4]     // +104 shadow DR0..DR3 addresses for syncing new threads
     amd_bpext:       u32        // +136 1 if CPUID 0x80000001:ECX[26] bpext supported
@@ -264,9 +276,9 @@ struct TargetCtx
     range_fds:       u64        // +144 pointer to RangeFdEntry[MAX_RANGE_FDS]
     kscript_eval_cb: u64        // +152 fn(bp_id=rdi, regs_ptr=rsi) -> rax (1=hit, 0=skip)
     compat32:        u32        // +160 1 if active thread is 32-bit/i386 compat (cs==0x23)
-    _pad1:           u32        // +164
+    thread_slots:    u32        // +164 initialized prefix of threads
     abi_mode:        u32        // +168 active calling-convention profile (ABI_*)
-    stop_bp_step:    u32        // +172 reserved stop/step state
+    cleanup_only:    u32        // +172 child or detach failure; no further resume
 end
 assert TargetCtx.SIZE == 176
 assert TargetCtx.compat32 == 160

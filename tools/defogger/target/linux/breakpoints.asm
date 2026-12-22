@@ -87,6 +87,13 @@ if_arch x86_64
         stack_max 480
         stack_net 0
     end
+    contract restore_byte
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 96
+        stack_net 0
+    end
     contract delete_bp
         inputs    rdi, rsi
         outputs   rax
@@ -96,9 +103,9 @@ if_arch x86_64
     end
     contract restore_all
         inputs    rdi
-        outputs   none
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 168
         stack_net 0
     end
     contract invalidate_all
@@ -246,11 +253,13 @@ if_arch x86_64
         jz .sda_single
         xor r13d, r13d
     .sda_lp:
-        cmp r13d, kapi.MAX_THREADS
+        cmp r13d, dword [rbx + kapi.TargetCtx.thread_slots]
         jae .sda_ok
         imul rax, r13, kapi.ThreadEntry.SIZE
         cmp dword [r12 + rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
         je .sda_nx
+        cmp dword [r12 + rax + kapi.ThreadEntry.state], kapi.THREAD_NEW
+        jae .sda_nx
         mov esi, dword [r12 + rax + kapi.ThreadEntry.tid]
         mov rdi, rbx
         call sync_drs_to_tid
@@ -934,11 +943,13 @@ if_arch x86_64
         xor r15d, r15d
         mov dword [rsp + 144], 0        // opened count
     .aw_perf_tlp:
-        cmp r15d, kapi.MAX_THREADS
+        cmp r15d, dword [rbx + kapi.TargetCtx.thread_slots]
         jae .aw_perf_tdone
         imul rax, r15, kapi.ThreadEntry.SIZE
         cmp dword [r13 + rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
         je .aw_perf_tnx
+        cmp dword [r13 + rax + kapi.ThreadEntry.state], kapi.THREAD_NEW
+        jae .aw_perf_tnx
         mov edx, dword [r13 + rax + kapi.ThreadEntry.tid]
         mov rdi, rbx
         mov rsi, r14
@@ -1015,6 +1026,40 @@ if_arch x86_64
         pop rbx
         ret
 
+    // restore_byte(tid, entry): 1 restored, 0 no longer owned, -1 I/O failure.
+    // Check the actual image, including inherited copies in fork children.
+    restore_byte:
+        push rbx
+        push r12
+        mov rbx, rsi
+        mov r12d, edi
+        xor eax, eax
+        cmp byte [rbx + kapi.BpEntry.enabled], 0
+        je .out
+        mov rsi, qword [rbx + kapi.BpEntry.addr]
+        call tmem.peek_byte
+        test rdx, rdx
+        jz .fail
+        cmp al, 0xcc
+        jne .changed
+        mov edi, r12d
+        mov rsi, qword [rbx + kapi.BpEntry.addr]
+        movzx edx, byte [rbx + kapi.BpEntry.orig_byte]
+        call tmem.poke_byte
+        test rdx, rdx
+        jz .fail
+        mov eax, 1
+        jmp .out
+    .fail:
+        mov rax, -1
+        jmp .out
+    .changed:
+        xor eax, eax
+    .out:
+        pop r12
+        pop rbx
+        ret
+
         // delete_bp(ctx=rdi, bp_id=rsi) -> rax=ok(1/0)
     delete_bp:
         push rbx
@@ -1037,13 +1082,12 @@ if_arch x86_64
         jmp .fail
 
     .del_sw:
-        // Restore original byte in target
         mov edi, dword [rbx + kapi.TargetCtx.pid]
-        mov rsi, qword [r12 + kapi.BpEntry.addr]
-        movzx edx, byte [r12 + kapi.BpEntry.orig_byte]
-        call tmem.poke_byte
-        test rdx, rdx
-        jz .fail
+        mov rsi, r12
+        call restore_byte
+        test rax, rax
+        js .fail
+        jz .clear_entry
         // Record restore in effect ledger
         mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_SW_BP_RESTORE
@@ -1078,6 +1122,9 @@ if_arch x86_64
 
     .del_hw:
         movzx r13d, byte [r12 + kapi.BpEntry.hw_slot]
+        // Disabled breakpoints release their slot and store 0xff.
+        cmp r13d, kapi.MAX_HW_SLOTS
+        jae .clear_entry
         // Clear L_n bit in dr7_shadow and zero dr_addrs[slot]
         mov r8, qword [rbx + kapi.TargetCtx.dr7_shadow]
         push r8                 // old_dr7
@@ -1094,6 +1141,8 @@ if_arch x86_64
         mov rdi, rbx
         call sync_drs_all
         pop rcx                 // old_dr7
+        test rax, rax
+        js .fail
         // Record in effect ledger
         mov esi, kapi.EFFECT_HW_BP_CLEAR
         cmp dword [r12 + kapi.BpEntry.kind], kapi.BP_HW_EXEC
@@ -1162,11 +1211,13 @@ if_arch x86_64
         pop rbx
         ret
 
-        // restore_all(ctx=rdi) -> restores all active SW/HW breakpoints
+        // Attempt every owned breakpoint, even if a mapping disappeared.
     restore_all:
         push rbx
         push r12
         push r13
+        push r14
+        mov r14d, 1
         mov rbx, rdi
         xor r12d, r12d
     .lp:
@@ -1180,10 +1231,13 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, dword [r13 + kapi.BpEntry.id]
         call delete_bp
+        and r14d, eax
     .next:
         inc r12d
         jmp .lp
     .done:
+        mov eax, r14d
+        pop r14
         pop r13
         pop r12
         pop rbx
@@ -1430,11 +1484,13 @@ if_arch x86_64
             mov qword [rsp + 16], 0
         .en_perf_lp:
             mov rax, qword [rsp + 16]
-            cmp rax, kapi.MAX_THREADS
+            cmp eax, dword [rbx + kapi.TargetCtx.thread_slots]
             jae .en_perf_ok
             imul rcx, rax, kapi.ThreadEntry.SIZE
             cmp dword [r15 + rcx + kapi.ThreadEntry.state], kapi.THREAD_FREE
             je .en_perf_nx
+            cmp dword [r15 + rcx + kapi.ThreadEntry.state], kapi.THREAD_NEW
+            jae .en_perf_nx
             mov edx, dword [r15 + rcx + kapi.ThreadEntry.tid]
             mov rdi, rbx
             mov rsi, r14

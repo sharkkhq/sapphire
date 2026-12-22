@@ -34,7 +34,6 @@ TR_X64_DELTA_CAP = 8192
 struct TracerX64Work
     ctx:        u8[kapi.TargetCtx.SIZE]
     bps:        u8[kapi.MAX_BREAKPOINTS * kapi.BpEntry.SIZE]
-    threads:    u8[kapi.MAX_THREADS * kapi.ThreadEntry.SIZE]
     ledger:     u8[kapi.EffectLedger.SIZE]
     effects:    u8[kapi.MAX_EFFECTS * kapi.EffectEntry.SIZE]
     envp:       u64
@@ -48,6 +47,8 @@ struct TracerX64Work
     sinfo:      u8[slc.SliceInsnInfo.SIZE]
     old_mem:    u8[16]
     new_mem:    u8[16]
+    // Keep sparse storage last and out of the eager workspace clear.
+    threads: u8[kapi.ThreadTable.SIZE]
 end
 
 if_arch x86_64
@@ -101,7 +102,7 @@ trace_record_x64:
 
     // Zero work
     mov rdi, rbx
-    mov esi, TracerX64Work.SIZE
+    mov esi, TracerX64Work.threads
     call mem.zero
 
     // Create KTR output file (source_id = 1 for x86-64)
