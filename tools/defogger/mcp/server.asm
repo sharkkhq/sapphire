@@ -225,7 +225,7 @@ if_arch x86_64
 	s_rpc_end:     byte "}\n", 0
 
 	s_init_1:      byte "{\"protocolVersion\":", 0
-	s_init_2:      byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger\",\"version\":\"0.13.0\"}}", 0
+	s_init_2:      byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger\",\"version\":\"0.14.0\"}}", 0
 	s_empty_obj:   byte "{}", 0
 
 	s_tools_list:

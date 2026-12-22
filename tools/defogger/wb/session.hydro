@@ -2960,7 +2960,7 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_bytes(out, &line[ids], ide - ids)
 		wb.db_push_cstr(out, ",\"result\":{\"protocolVersion\":" as *const u8)
 		wb.db_push_json_str(out, pver.ptr as *const u8, pver.len)
-		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.13.0\"}}}\n" as *const u8)
+		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.14.0\"}}}\n" as *const u8)
 		wb.db_free(&pver)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "ping" as *const u8) then
 		wb.db_push_cstr(out, "{\"jsonrpc\":\"2.0\",\"id\":" as *const u8)
