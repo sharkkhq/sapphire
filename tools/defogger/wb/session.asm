@@ -33172,7 +33172,7 @@ _hstr_20258:
 _hstr_20279:
 	byte ",", 34, "result", 34, ":{", 34, "protocolVersion", 34, ":", 0
 _hstr_20300:
-	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.10.1", 34, "}}}", 10, 0
+	byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.11.0", 34, "}}}", 10, 0
 _hstr_20322:
 	byte "ping", 0
 _hstr_20331:
@@ -33657,7 +33657,7 @@ end
 // @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 // @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 // @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=7fcf9cdf2a39e75473295fa88e3c8809582fff87896145f2b1d47006f6698263
+// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=82c3be36e8785f647aa87d47783c428d079a3b19a423b704c92cf37ebd4e599a
 // @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 // @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 // @hydro-input kind=asm path=std/ir/semir.asm ver=1.0.0 blake3=85711121b5030d24f11e0bc01e91816028187719552617c36f53faa55a991ecc
