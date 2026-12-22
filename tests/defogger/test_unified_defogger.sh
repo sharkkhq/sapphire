@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/defogger/test_unified_defogger.sh — End-to-end tests for unified portable `./defogger`
-# Cross-build the three portable hosts, then invoke a single isolated binary.
+# Cross-build all six host profiles, then invoke a single isolated binary.
 source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -50,12 +50,14 @@ for abi in ('sysv_x64', 'aapcs64', 'darwin_x64', 'darwin_a64', 'win64_x64', 'win
         assert data[:2] == b'MZ' and data[pe:pe+4] == b'PE\0\0'
         assert struct.unpack_from('<H', data, pe+4)[0] == (0x8664 if x86 else 0xaa64)
         assert (b'VirtualQueryEx\0' in data) == x86
+        assert (b'DebugActiveProcess\0' in data) == x86
     elif abi.startswith('darwin'):
         assert struct.unpack_from('<II', data) == (0xfeedfacf, 0x1000007 if x86 else 0x100000c)
     else:
         assert data[:4] == b'\x7fELF' and struct.unpack_from('<H', data, 18)[0] == (62 if x86 else 183)
     assert b'defogger-linux-live\0' not in data
     assert b'defogger-windows.exe' not in data
+    assert (b'allocation\0' in data and b'add|start|stop|report|reset|fail\0' in data) == (abi == 'sysv_x64')
     print('PASS:', abi, binary.name, len(data), 'bytes')
 PY_ABI
 

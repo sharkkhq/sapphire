@@ -1,6 +1,6 @@
 ---
 name: defogger
-description: Inspect, decompile, diff, correlate KTR traces, transactionally patch, formally remediate (via Unown + Sapphire), and debug CPU/GPU binaries using unified portable `./defogger` (`sysv_x64`/`aapcs64`/`darwin_a64`), `./defogger live` (`ptrace`/KFD/`rr`), `./defogger gui` (Milotic GUI), and resident MCP servers. Use when reverse-engineering, debugging, crashing, stepping, tracing, rewriting, or verifying binaries and shaders.
+description: Inspect, decompile, diff, correlate KTR traces, transactionally patch, formally remediate (via Unown + Sapphire), and debug CPU/GPU binaries using Defogger on Linux, Windows and macOS, with build-selected live debugging, Studio and MCP support. Use when reverse-engineering, debugging, crashing, stepping, tracing, rewriting, or verifying binaries and shaders.
 ---
 
 # Defogger (`./defogger`)
@@ -45,6 +45,10 @@ defogger gui <bin> [<bin_b>] [--trace <ktr|jsonl>] [--semir]  # linked Milotic S
 defogger serve [--mcp]                                        # 30-tool portable JSON-RPC 2.0 / MCP stdio server
 ```
 
+## Windows x64
+
+Use `defogger.exe attach PID maps` for read-only, non-suspending WOW64 observation. For a local test child, `defogger.exe attach --debug PID` explicitly enters the interactive debugger. Use `threads`, `thread TID`, `bt`, `wait MS`, `continue` and `detach`. See `docs/defogger/windows-debug.md` for the full command list and restoration guarantees.
+
 ## Linux x86-64 Live Debugging (`./defogger live`)
 
 Invoking `defogger` with `live`, `run <prog>`, `-- <prog>`, `-e`, `-x`, `-g`, or `--mcp` selects the built-in live engine (on non-x64-Linux platforms, exits `127` with a pointer to `defogger remote <host:port>`):
@@ -56,6 +60,7 @@ defogger --mcp [-g <bin.defogger>] [-d <src_dir>]             # live ptrace/KTR 
 ```
 
 - **Live commands:** `run`, `attach`, `target remote|kdp`, `break [if <cond>]`, `hbreak`, `watch`/`rwatch`/`awatch`, `c`/`si`/`ni`/`until`/`finish`, `where`, `regs`/`xregs`, `x/<n>[bhwg]x`, `list`, `locals`, `maps`, `info contract`, `record <out.ktr> -- <prog>`, `open <in.ktr>`, `goto`, `reverse-stepi`, `reverse-continue`, `last-write`, `rr record|replay`, `perf stat|record|report`.
+- **Allocation tracking:** At a native stop, use `allocation add alloc EXPR`, `allocation add free EXPR`, `allocation fail stop|log`, `allocation start`, `c`, `allocation stop` and `allocation report`. See `docs/defogger/allocation.md` for calling conventions and failure rules.
 - **Kscript RPN syntax:** `eval reg.rdi`, `assert reg.rdi 21 =`, `eval mem64(sym("g_buf"))`.
 
 ## CRITICAL Safety Hazards

@@ -127,6 +127,7 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-defogger-backtrace", "bash tests/defogger/test_issue300.sh", 1.0),
         Suite("test-defogger-memory", "bash tests/defogger/test_memory.sh", 0.3),
         Suite("test-defogger-attach", "python3 tests/defogger/test_attach_threads.py ./defogger", 2.0),
+        Suite("test-defogger-allocation", "bash tests/defogger/test_alloc_track.sh && python3 tests/defogger/test_allocation_model.py", 5.0),
         Suite("test-std-os-net-bind", "bash tests/test_std_os_net_bind.sh", 0.8),
         Suite("test-std-os-async-file", "bash tests/test_std_os_async_file.sh", 2.0),
         Suite("test-std-atomic-file", "bash tests/test_std_atomic_file.sh", 0.4),
