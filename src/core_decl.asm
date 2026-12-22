@@ -1559,6 +1559,50 @@ eval_const_cond:
 			mem64[stack + frame.mod_idx] = a4
 			mem64[stack + frame.scope] = a5
 
+			// Optional build features can test a -D name without resolving it
+			// as a layout symbol. A bare cli_defined is still an ordinary name.
+			lhs_lo = mem64[pos_p]
+			t0 = lhs_lo
+			t0 += 4
+			if t0 <=u ntoks then
+				a0 = toks
+				a1 = lhs_lo
+				invoke lexer.tok_ptr
+				lhs_hi = r0
+				t0 = mem64[lhs_hi + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .ecc_parse
+				end
+				t0 = mem64[lhs_hi + sapphire.TK_SIZE + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_LPAREN then
+					goto .ecc_parse
+				end
+				t0 = mem64[lhs_hi + 2 * sapphire.TK_SIZE + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_IDENT then
+					goto .ecc_parse
+				end
+				t0 = mem64[lhs_hi + 3 * sapphire.TK_SIZE + sapphire.TK_KIND]
+				if t0 ~= sapphire.TOK_RPAREN then
+					goto .ecc_parse
+				end
+				a0 = mem64[lhs_hi + sapphire.TK_TEXT]
+				addr.near @a1, .cli_defined
+				invoke sys.streq
+				if r0 ~= 0 then
+					lhs_lo += 4
+					mem64[pos_p] = lhs_lo
+					a0 = mem64[lhs_hi + 2 * sapphire.TK_SIZE + sapphire.TK_TEXT]
+					invoke find_cli_define
+					lhs_lo = a2
+					lhs_hi = 0
+					goto .ecc_compare
+				end
+			end
+			.ecc_parse:
+			a0 = toks
+			a1 = ntoks
+			a2 = pos_p
+			a3 = mem64[stack + frame.file]
 			invoke expr.parse
 			if r0 == 0 then
 				goto .ecc_fail
@@ -1573,6 +1617,7 @@ eval_const_cond:
 			lhs_lo = r0
 			lhs_hi = a1
 
+			.ecc_compare:
 			t0 = mem64[pos_p]
 			if t0 >=s ntoks then
 				goto .ecc_truthy
@@ -1629,6 +1674,7 @@ eval_const_cond:
 		end
 		ret
 	end
+.cli_defined: byte "cli_defined", 0
 
 align 4
 // is_end_closed_opener(arg0=word, arg1=next_is_eol) -> ret0=1/0
