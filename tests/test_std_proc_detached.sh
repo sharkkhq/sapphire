@@ -21,6 +21,15 @@ for target in sysv_x64 aapcs64 darwin_x64 darwin_a64 win64_x64 win64_a64; do
 	"$SAPPHIRE" build --target "$target" "$TMP/import.asm" -o "$TMP/import.$target"
 	[ ! -s "$TMP/import.$target" ]
 done
+# The first helper is a branch destination even if the preceding region ended
+# in a byte string. Exercise the raw platform module without facade alignment.
+cat > "$TMP/unaligned.asm" <<'EOF'
+import "std/os/linux_proc.asm" as proc
+byte 0
+emit proc.text
+assert (proc._detached_exit_group & 3) == 0
+EOF
+"$SAPPHIRE" build --target aapcs64 "$TMP/unaligned.asm" -o "$TMP/unaligned"
 "$SAPPHIRE" check --profile stdlib --target sysv_x64,aapcs64 std/os/linux_proc.asm >/dev/null
 "$SAPPHIRE" check --profile stdlib --target darwin_x64,darwin_a64 std/os/darwin_proc.asm >/dev/null
 "$SAPPHIRE" check --profile stdlib --target win64_x64,win64_a64 std/os/win32_proc_detached.asm >/dev/null

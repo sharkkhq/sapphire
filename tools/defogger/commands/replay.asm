@@ -3,6 +3,7 @@
 
 import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
+import "std/os/vm.asm" as vm
 import "std/str.asm" as str
 import "defogger/api/types.asm" as kapi
 import "defogger/arch/x86/types.asm" as t
@@ -45,8 +46,7 @@ import "defogger/commands/native.asm" as nat
 
 // The sidecar remains live in the prefix while the contract tracer runs.
 CONTRACT_VIEW_BYTES = 524288
-assert CONTRACT_VIEW_BYTES + clive.LiveWork.SIZE <= st.WORK_BYTES
-assert tx64.TracerX64Work.SIZE <= st.WORK_BYTES
+assert CONTRACT_VIEW_BYTES <= st.WORK_BYTES
 
 if_arch x86
     bits 64
@@ -1379,15 +1379,23 @@ cmd_diff:
 .df_rx64:
     cmp r12, 3
     jb .df_usage
-    lea rdi, [st.g_work_arena]
+    mov edi, tx64.TracerX64Work.SIZE
+    call vm.alloc_rw
+    test rax, rax
+    jz .df_err
+    mov r13, rax
+    mov rdi, rax
     mov rsi, qword [st.g_sub_argv + 8]
     mov rdx, qword [st.g_sub_argv + 16]
     lea rcx, [st.g_sub_argv + 16]
     mov r8d, 50000
     call tx64.trace_record_x64
-    test rax, rax
-    js .df_err
     mov qword [rsp + 0], rax
+    mov rdi, r13
+    mov esi, tx64.TracerX64Work.SIZE
+    call vm.free
+    cmp qword [rsp + 0], 0
+    jl .df_err
     lea rdi, [s_rec_ok]
     call io.write_cstr
     mov rdi, qword [rsp + 0]
@@ -1782,7 +1790,10 @@ cmd_contract:
     mov r9d, ctt.MAX_FINDINGS
     call ceng.init
 
-    lea rax, [st.g_work_arena + CONTRACT_VIEW_BYTES]
+    mov edi, clive.LiveWork.SIZE
+    call vm.alloc_rw
+    test rax, rax
+    jz .ctl_err
     mov qword [st.g_ct_opts + ctt.ContractOpts.work_buf], rax
     lea rdi, [st.g_ct_engine]
     mov rsi, r12
@@ -1790,7 +1801,12 @@ cmd_contract:
     mov rcx, r14
     lea r8, [st.g_ct_opts]
     call clive.run
-    test rax, rax
+    mov rbx, rax
+    mov rdi, qword [st.g_ct_opts + ctt.ContractOpts.work_buf]
+    mov qword [st.g_ct_opts + ctt.ContractOpts.work_buf], 0
+    mov esi, clive.LiveWork.SIZE
+    call vm.free
+    test rbx, rbx
     js .ctl_err
     mov dword [st.g_ct_has_res], 1
     lea rdi, [st.g_ct_engine]

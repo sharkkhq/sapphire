@@ -11,6 +11,10 @@ try {
         "PASS: $dll, 10,000 calls per return shape"
     }
 } finally { Pop-Location }
+Expand-Archive .\defogger.zip -DestinationPath .\package -Force
+$sum = ((Get-Content .\package\SHA256SUMS -Raw) -split '\s+')[0]
+if ($sum -ne (Get-FileHash .\package\defogger-windows.exe -Algorithm SHA256).Hash) { throw 'Windows release checksum mismatch' }
+Copy-Item -Force .\package\defogger-windows.exe .\observer\defogger-windows.exe
 Push-Location observer
 try { & .\test_issue297.ps1 } finally { Pop-Location }
 .\net-bind.exe

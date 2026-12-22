@@ -35,7 +35,7 @@ Whenever a defect class is generalizable, close the tooling gap (or file a focus
 - `bootstrap/` — Self-hosted golden Stage-0 binaries (`sapphire-{sysv_x64,aapcs64,darwin_a64}` + `SHA256SUMS`, zero external submodules, zero C toolchain; promote via `make update-bootstrap`).
 - `std/` — 3-layer (`L0`/`L1`/`L2`) freestanding and OS/GPU standard library (`abi/`, `alloc/`, `arch/`, `audio/`, `bifrost/`, `compress/`, `crypto/`, `display/`, `draw2d/`, `ds/`, `enc/`, `exe/`, `font/`, `gpu/`, `hash/`, `hw/`, `image/`, `ir/`, `math/`, `net/`, `os/`, `parse/`, `regex/`, `scene/`, `storage/`, `time/`, `tui/`, `usb/`, `vex/`, `video/`); live index in `std/manifest.toml`.
 - `tools/hydro/` — Pure-assembly Hydro compiler (`./hydro`, package `hydro`).
-- `tools/defogger/` & `tools/gpu-specgen/` — Unified 3-ABI portable CPU/GPU analyzer, decompiler, KTR correlator, transactional rewriter, Unown/Sapphire remediator, TUI & 30-tool MCP (`./defogger`, package `defogger`), Linux x86-64 live `ptrace`/KFD/`rr` sidecar (`./defogger-linux-live`), Milotic GUI (`./defogger-studio`), and KHD register table generator.
+- `tools/defogger/` & `tools/gpu-specgen/` — Unified 3-ABI portable CPU/GPU analyzer, decompiler, KTR correlator, transactional rewriter, Unown/Sapphire remediator, TUI & 30-tool MCP (`./defogger`, package `defogger`), in-process Linux x86-64 `ptrace`/KFD/`rr` and Milotic GUI (`./defogger gui`), Windows PE (`make defogger-windows`), and KHD register table generator.
 - `skills/` — Token-cheap portable agent skills (`sapphire`, `hydro`, `defogger`; synced to `sharkkhq/sapphire-skills`).
 - `tools/sapphire_fuzz/`, `examples/`, `tests/`, `docs/`, `sapphire.toml` — Native fuzzer (`fuzz`), showcases (`aquarium`), tiered test runner (`tools/run_suites.py`), specs, workspace packages.
 
@@ -53,7 +53,7 @@ make update-bootstrap                                                 # Cross-bu
 ./sapphire serve [--mcp]                                              # Warm stdio MCP / JSON-RPC 2.0 server (7 tools; batch arrays)
 ./sapphire test [path|dir] [--target <abi,...>] [--json]              # Portable native/QEMU test runner
 ./defogger <info|disas|decomp|cfg|xrefs|diff|note|sig|trace|patch|doctor [--fix]|eval|type|pm4|perfetto|remote|tui|gui|serve --mcp>
-./defogger <live|run <prog>|-e <cmd>|--mcp>                           # Transparently dispatches to ./defogger-linux-live (Linux x86-64 ptrace/KFD/rr)
+./defogger <live|run <prog>|-e <cmd>|--mcp>                           # In-process Linux x86-64 ptrace/KFD/rr
 make sync-hydro-std                                                   # Recompile co-located std/**/*.hydro -> .asm (no comment-only churn) & refresh manifest
 make check-hydro-std                                                  # Fast (<0.3s) BLAKE3 freshness & co-location gate across all std/**/*.hydro/.asm pairs
 make check                                                            # Fast parallel verification gate (tools/run_suites.py --tier check)

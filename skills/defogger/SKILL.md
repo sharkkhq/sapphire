@@ -1,18 +1,19 @@
 ---
 name: defogger
-description: Inspect, decompile, diff, correlate KTR traces, transactionally patch, formally remediate (via Unown + Sapphire), and debug CPU/GPU binaries using unified portable `./defogger` (`sysv_x64`/`aapcs64`/`darwin_a64`), `./defogger-linux-live` (`ptrace`/KFD/`rr`), `./defogger-studio` (Milotic GUI), and resident MCP servers. Use when reverse-engineering, debugging, crashing, stepping, tracing, rewriting, or verifying binaries and shaders.
+description: Inspect, decompile, diff, correlate KTR traces, transactionally patch, formally remediate (via Unown + Sapphire), and debug CPU/GPU binaries using unified portable `./defogger` (`sysv_x64`/`aapcs64`/`darwin_a64`), `./defogger live` (`ptrace`/KFD/`rr`), `./defogger gui` (Milotic GUI), and resident MCP servers. Use when reverse-engineering, debugging, crashing, stepping, tracing, rewriting, or verifying binaries and shaders.
 ---
 
 # Defogger (`./defogger`)
 
-Unified 3-ABI portable pure-assembly reverse-engineering workbench, SemIR decompiler, KTR dynamic-to-static correlator, transactional binary rewriter, Unown/Sapphire verified remediator, TUI, and 30-tool resident MCP server — with transparent `execve` dispatch to the Linux x86-64 live `ptrace`/KFD/`rr` sidecar (`./defogger-linux-live`) and Milotic desktop GUI (`./defogger-studio`).
+Unified 3-ABI portable pure-assembly reverse-engineering workbench, SemIR decompiler, KTR dynamic-to-static correlator, transactional binary rewriter, Unown/Sapphire verified remediator, TUI, and 30-tool resident MCP server — with in-process Linux x86-64 live `ptrace`/KFD/`rr` (`./defogger live`) and Milotic desktop GUI (`./defogger gui`).
 
 ## Portable CLI & Resident MCP (`sysv_x64` / `aapcs64` / `darwin_a64`)
 
-All legacy flat `defogger-wb` verbs remain supported as silent aliases (`defogger --help-all`). Config auto-discovers `sapphire.toml` upward (`[tools]` `unown`/`sapphire`/`linux_live`/`studio` and `[defogger]` `theme`/`fonts`/`notes`).
+All legacy flat `defogger-wb` verbs remain supported as silent aliases (`defogger --help-all`). Config auto-discovers `sapphire.toml` upward (`[tools]` `unown`/`sapphire` and `[defogger]` `theme`/`fonts`/`notes`).
 
 ```bash
 # Static inspection, 5-ISA disasm (x86-64/A64/RDNA2-3/Adreno ir3/SPIR-V), structured decompile & code intelligence
+defogger hardware hw list                                    # embedded hardware commands
 defogger info   <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]
 defogger disas  <bin> [sym|va] [count]
 defogger decomp <bin> <sym|va> [--style c|hydro]
@@ -38,13 +39,13 @@ defogger remote <host:port> <regs|mem|step|cont|cmd> [args...] # portable TCP GD
 
 # Interactive UIs & persistent 30-tool resident MCP server (0.08 ms/RPC)
 defogger tui <bin> [-g sidecar] [--headless-render WxH]       # 3-pane adaptive RE TUI
-defogger gui <bin> [<bin_b>] [--trace <ktr|jsonl>] [--semir]  # execs Milotic defogger-studio GUI
+defogger gui <bin> [<bin_b>] [--trace <ktr|jsonl>] [--semir]  # linked Milotic Studio GUI
 defogger serve [--mcp]                                        # 30-tool portable JSON-RPC 2.0 / MCP stdio server
 ```
 
-## Linux x86-64 Live Debugging Sidecar (`./defogger-linux-live`)
+## Linux x86-64 Live Debugging (`./defogger live`)
 
-Invoking `defogger` with `live`, `run <prog>`, `-- <prog>`, `-e`, `-x`, `-g`, or `--mcp` transparently `execve`s sibling `./defogger-linux-live` (on non-x64-Linux platforms, exits `127` with a pointer to `defogger remote <host:port>`):
+Invoking `defogger` with `live`, `run <prog>`, `-- <prog>`, `-e`, `-x`, `-g`, or `--mcp` selects the built-in live engine (on non-x64-Linux platforms, exits `127` with a pointer to `defogger remote <host:port>`):
 
 ```bash
 defogger run <prog> [args...]                                 # launch under ptrace

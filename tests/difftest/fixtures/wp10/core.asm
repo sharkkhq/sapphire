@@ -1,5 +1,6 @@
 // WP10 stub for module core (100% contracted portable)
 MOD_MAX    = 4
+MOD_INITIAL = MOD_MAX
 SYM_MAX    = 8
 STMT_MAX   = 8
 REG_MAX    = 4

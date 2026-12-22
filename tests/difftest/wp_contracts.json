@@ -101,7 +101,7 @@
       }
     ],
     "expected": {
-      "core.": 57
+      "core.": 56
     },
     "seed_mode": "counts"
   },

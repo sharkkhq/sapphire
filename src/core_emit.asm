@@ -179,9 +179,11 @@ assemble_file:
 			p0 = a0                     // root_path
 
 			// Allocate core tables
-			a0 = core.MOD_MAX * sapphire.MOD_SIZE
+			a0 = core.MOD_INITIAL * sapphire.MOD_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_MODS] = r0
+			t0 = core.MOD_INITIAL
+			mem64[state + sapphire.ST_MOD_CAP] = t0
 			movi @a0, core.SYM_MAX * sapphire.SM_SIZE
 			invoke sys.alloc
 			mem64[state + sapphire.ST_SYMS] = r0

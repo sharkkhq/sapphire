@@ -19,7 +19,8 @@ DEFOGGER_WB_BIN ?= defogger-wb
 DEFOGGER_WB_DEP ?= build/defogger/defogger_wb.d
 DEFOGGER_WINDOWS_BIN ?= build/defogger/defogger-windows.exe
 
-# Optional Milotic Studio GUI dependencies (auto-discovered; absent Milotic never breaks other targets)
+# Link Studio into the same image whenever Milotic is available. Use
+# MILOTIC_DIR= for the freestanding console-only build.
 MILOTIC_DIR ?= $(firstword $(abspath $(wildcard \
 	../milotic \
 	$(HOME)/Projects/milotic \
@@ -32,12 +33,9 @@ DEFOGGER_STUDIO_DEP ?= build/defogger/defogger_studio.d
 DEFOGGER_STUDIO_CFG_ASM := $(STUDIO_DIR)/cfg_render.asm
 DEFOGGER_STUDIO_ASM := $(STUDIO_DIR)/studio.asm
 
-DEFOGGER_ENTRY := tools/defogger/main.asm
-ifeq ($(HOST_ABI),sysv_x64)
-DEFOGGER_LIVE_DEP := $(DEFOGGER_LINUX_LIVE_BIN)
-else
-DEFOGGER_LIVE_DEP :=
-endif
+DEFOGGER_ENTRY := $(if $(MILOTIC_DIR),tools/defogger/desktop.asm,tools/defogger/main.asm)
+DEFOGGER_INCLUDES := $(if $(MILOTIC_DIR),-I $(MILOTIC_DIR),)
+DEFOGGER_DESKTOP_DEPS := $(if $(MILOTIC_DIR),$(DEFOGGER_STUDIO_ASM) $(DEFOGGER_STUDIO_CFG_ASM),)
 
 .PHONY: advise-defogger advise-defogger-remote advise-defogger-wb test-defogger clean-defogger
 
@@ -52,7 +50,7 @@ $(DEFOGGER_WINDOWS_BIN): tools/defogger/windows.asm $(SAPPHIRE)
 
 # If the depfile does not exist yet (e.g. stale pre-existing defogger binary), force a rebuild so
 # the assembler-generated dependency graph is populated before any test runs.
-ifeq ($(wildcard $(DEFOGGER_DEP)),)
+ifeq ($(findstring $(DEFOGGER_ENTRY),$(file <$(DEFOGGER_DEP))),)
 .PHONY: $(DEFOGGER_BIN)
 endif
 ifeq ($(wildcard $(DEFOGGER_LINUX_LIVE_DEP)),)
@@ -68,10 +66,9 @@ ifeq ($(wildcard $(DEFOGGER_STUDIO_DEP)),)
 .PHONY: $(DEFOGGER_STUDIO_BIN)
 endif
 
-$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE) $(DEFOGGER_LIVE_DEP)
+$(DEFOGGER_BIN): $(DEFOGGER_ENTRY) $(SAPPHIRE) $(DEFOGGER_DESKTOP_DEPS)
 	@mkdir -p $(dir $(DEFOGGER_DEP))
-	@rm -f $(DEFOGGER_BIN)
-	nice -n 10 $(SAPPHIRE) build --opt safe --target $(HOST_ABI) --deps $(DEFOGGER_DEP) $(DEFOGGER_ENTRY) -o $(DEFOGGER_BIN)
+	nice -n 10 $(SAPPHIRE) build --opt safe --target $(HOST_ABI) $(DEFOGGER_INCLUDES) --deps $(DEFOGGER_DEP) $(DEFOGGER_ENTRY) -o $(DEFOGGER_BIN)
 	chmod +x $(DEFOGGER_BIN)
 
 $(DEFOGGER_LINUX_LIVE_BIN): tools/defogger/linux_live.asm $(SAPPHIRE)

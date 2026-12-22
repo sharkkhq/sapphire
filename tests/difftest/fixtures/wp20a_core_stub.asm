@@ -37,6 +37,13 @@ contract find_mod_by_name
     stack_max 0
     stack_net 0
 end
+contract find_mod_in_scope
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
 contract find_ordinary_sym
     inputs    abi.arg0, abi.arg1, state
     outputs   abi.ret0
@@ -108,6 +115,7 @@ mod_ptr:
         ret
     end
 find_mod_by_name:
+find_mod_in_scope:
     do
         let r0 @ abi.ret0
         r0 = -1

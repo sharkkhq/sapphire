@@ -330,4 +330,53 @@ test "$(echo "$DEP_LINE" | grep -o 'sub/leaf\.asm' | wc -l)" -eq 1 || { echo "FA
 # Phony target lines (-MP style) must exist for each dep
 grep -qxF "$TMP/s6/sub/blob.bin:" "$TMP/s6/out.d" || { echo "FAIL: missing phony target for incbin dep"; exit 1; }
 echo "PASS: --deps verified (import, include, incbin, dedup, -MP phony targets, byte-identity)"
+echo '=== 7. Module growth, lexical branch resolution and repeated imports ==='
+python3 - "$KY" "$TMP" <<'PY'
+import pathlib, subprocess, sys
+compiler, work = sys.argv[1:]
+d = pathlib.Path(work)/'growth'
+d.mkdir()
+# Cross two growth boundaries while a parent module is still being parsed.
+for i in range(520):
+    (d/f'leaf{i}.asm').write_text(f'region data\n\tdword {i}\nend\n')
+(d/'tree.asm').write_text(''.join(f'import "leaf{i}.asm" as part{i}\n' for i in range(520)) +
+                          'region all_data\n' + ''.join(f'\temit part{i}.data\n' for i in reversed(range(520))) + 'end\n')
+(d/'root.asm').write_text('import "tree.asm" as tree\nimport "leaf0.asm" as first\nemit tree.all_data\n')
+expected = b''.join(i.to_bytes(4, 'little') for i in reversed(range(520)))
+for abi in ('sysv_x64', 'aapcs64'):
+    subprocess.run([compiler,'build','--debug','-t',abi,d/'root.asm','-o',d/'out'],check=True)
+    assert (d/'out').read_bytes() == expected
+
+# Both leaves import a module named io. Proof must follow the branch in its
+# declaring module, even when the other io was registered first.
+for i in (1,2):
+    (d/f'io{i}.asm').write_text(f'''contract send{i}
+    inputs none
+    outputs none
+    stack_max 0
+    stack_net 0
+end
+region text
+send{i}:
+    ret
+end
+''')
+    (d/f'caller{i}.asm').write_text(f'''import "io{i}.asm" as io
+contract forward
+    inputs none
+    outputs none
+    stack_max 0
+    stack_net 0
+end
+region text
+    emit io.text
+forward:
+    jmp io.send{i}
+end
+''')
+for order in ((1,2),(2,1)):
+    (d/'root.asm').write_text(''.join(f'import "caller{i}.asm" as unit{i}\nemit unit{i}.text\n' for i in order))
+    out = subprocess.check_output([compiler,'check','--contracts','-t','sysv_x64',d/'root.asm'],text=True)
+    assert '4 proven, 0 violated, 0 unproven, 0 findings' in out, out
+PY
 echo "ALL IMPORT ALIAS TESTS PASSED!"

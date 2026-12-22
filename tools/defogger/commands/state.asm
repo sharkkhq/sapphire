@@ -43,14 +43,13 @@ import "defogger/target/kfd/break_cmd.asm" as kfdbcmd
 import "defogger/replay/gpu/schema.asm" as rsch
 import "defogger/replay/gpu/commands.asm" as grcmd
 
-WORK_BYTES = 8388608 + kapi.ThreadTable.SIZE
+WORK_BYTES = 8388608
 
 region bss, nobits, align=16
 g_ctx:           reserve kapi.TargetCtx, align=8
 g_ledger:        reserve kapi.EffectLedger, align=8
 g_effects:       reserve kapi.EffectEntry[kapi.MAX_EFFECTS], align=8
 g_bps:           reserve kapi.BpEntry[kapi.MAX_BREAKPOINTS], align=8
-g_threads:       reserve kapi.ThreadTable, align=8
 g_range_fds:     reserve kapi.RangeFdEntry[kapi.MAX_RANGE_FDS], align=8
 g_sig_policy:    reserve u8[64], align=8
 g_xlayout:       reserve kapi.XstateLayout, align=8
@@ -139,8 +138,7 @@ g_tui_tlin:       reserve u8[tlin.TermLinuxCtx.SIZE], align=16
 g_tui_dirty:      reserve u8[128], align=16
 g_tui_lod:        reserve u8[wid.WIDGET_MAX_LOD_COLS * kfmt.KidxLodBucket.SIZE], align=16
 g_tui_in_buf:     reserve u8[256], align=16
-// Serial commands reuse scratch storage. Nested tracing must have its own
-// sparse thread index, independent of the interactive session's g_threads.
+// Serial commands reuse this scratch area. Live tracers map their own storage.
 g_work_arena:     reserve u8[WORK_BYTES], align=16
 g_gpu_cmds:       reserve cmdt.CmdDesc[gcmds.GPU_REG_COUNT], align=8
 g_gpu_hooks:      reserve dabi.GpuDriverHooks, align=8
@@ -184,7 +182,7 @@ g_bp_mode:        reserve u32, align=4
 g_exc_preset:     reserve u32, align=4
 g_bp_auto_notified: reserve u32, align=4
 g_sig_explicit:   reserve u64, align=8
-g_launch_cmd:     reserve u8[4096], align=16
+g_launch_argv:    reserve ptr, align=8
 g_out_fmt:        reserve u32, align=4
 g_exec_line_hook: reserve u64, align=8
 g_exec_cmd_depth: reserve u32, align=4
