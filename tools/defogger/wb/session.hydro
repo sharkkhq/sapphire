@@ -2942,7 +2942,7 @@ function _handle_rpc_line(sm: *SessionMgr, line: *const u8, llen: u64, out: *wb.
 		wb.db_push_bytes(out, &line[ids], ide - ids)
 		wb.db_push_cstr(out, ",\"result\":{\"protocolVersion\":" as *const u8)
 		wb.db_push_json_str(out, pver.ptr as *const u8, pver.len)
-		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.21.0\"}}}\n" as *const u8)
+		wb.db_push_cstr(out, ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"defogger-wb\",\"version\":\"0.22.0\"}}}\n" as *const u8)
 		wb.db_free(&pver)
 	elseif wb.span_eq_cstr(meth.ptr as *const u8, meth.len, "ping" as *const u8) then
 		wb.db_push_cstr(out, "{\"jsonrpc\":\"2.0\",\"id\":" as *const u8)
@@ -3676,7 +3676,7 @@ function _print_help(all: bool, host: *const HostCommands)
 	local basic: *const u8 = "Usage: defogger <command> <binary> [options]\n\n  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]\n  disas <bin> [target] [count]\n  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]\n  decomp <bin> <target> [--style c|hydro]\n  cfg <bin> <target>\n  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>\n  diff <bin_a> <bin_b> [func_a func_b]\n  note <bin> <rename|comment|retype|list> [args...]\n  sig <gen|match> <bin> [args...]\n  trace <bin> <trace.ktr|jsonl> [--apply]\n  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]\n  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>\n  type <bin> <define|list|show|decode|clear> [args...]\n  pm4 <bin_or_ib> [--limit N]\n  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>\n  remote <host:port> <regs|mem|step|cont|cmd> [args...]\n  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]\n  doctor <bin> [--fix [--out <fixed>]]\n  serve [--mcp]\n\nOptions:\n  --config <sapphire.toml>   explicit config (auto-discovers upward)\n  --help-all                 list legacy flat command aliases\n" as *const u8
 	write_fd_all(1, basic, wb.cstr_len(basic))
 	if host.observer ~= nil then
-		local extra: *const u8 = "  attach PID [maps | read ADDRESS LENGTH | detach]\n  memory snapshot PID OUT [--interval DURATION [--count N]]\n"
+		local extra: *const u8 = "  attach PID [maps | read ADDRESS LENGTH | detach]\n  attach --debug PID (interactive WOW64 debugger)\n  memory snapshot PID OUT [--interval DURATION [--count N]]\n"
 		write_fd_all(1, extra, wb.cstr_len(extra))
 	end
 	if host.procfs ~= 0 then

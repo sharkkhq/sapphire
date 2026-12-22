@@ -32643,7 +32643,7 @@ contract _hydro_cb_277
 				_hstr_20163:
 					byte ",", 34, "result", 34, ":{", 34, "protocolVersion", 34, ":", 0
 				_hstr_20184:
-					byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.21.0", 34, "}}}", 10, 0
+					byte ",", 34, "capabilities", 34, ":{", 34, "tools", 34, ":{}},", 34, "serverInfo", 34, ":{", 34, "name", 34, ":", 34, "defogger-wb", 34, ",", 34, "version", 34, ":", 34, "0.22.0", 34, "}}}", 10, 0
 				_hstr_20206:
 					byte "ping", 0
 				_hstr_20215:
@@ -32925,7 +32925,7 @@ contract _hydro_cb_277
 				_hstr_25491:
 					byte "Usage: defogger <command> <binary> [options]", 10, 10, "  info <bin> [summary|sections|symbols|funcs|strings|exports|imports|notes]", 10, "  disas <bin> [target] [count]", 10, "  context <bin> <target> [--expand instructions] [--cursor N] [--limit N]", 10, "  decomp <bin> <target> [--style c|hydro]", 10, "  cfg <bin> <target>", 10, "  xrefs <bin> <target>   |   callgraph <bin> <target>   |   slice <bin> <target>", 10, "  diff <bin_a> <bin_b> [func_a func_b]", 10, "  note <bin> <rename|comment|retype|list> [args...]", 10, "  sig <gen|match> <bin> [args...]", 10, "  trace <bin> <trace.ktr|jsonl> [--apply]", 10, "  patch <bin> <nop|bytes|branch|trampoline> <va|sym> <arg> [--out <out>] [--diff <func>]", 10, "  eval <bin> <kscript_expr>   |   assert <bin> <kscript_expr>", 10, "  type <bin> <define|list|show|decode|clear> [args...]", 10, "  pm4 <bin_or_ib> [--limit N]", 10, "  perfetto <bin> <trace.ktr|jsonl> <out.perfetto>", 10, "  remote <host:port> <regs|mem|step|cont|cmd> [args...]", 10, "  memory diff <before.maps> <after.maps> [--address-space <2g|3g|4g>]", 10, "  doctor <bin> [--fix [--out <fixed>]]", 10, "  serve [--mcp]", 10, 10, "Options:", 10, "  --config <sapphire.toml>   explicit config (auto-discovers upward)", 10, "  --help-all                 list legacy flat command aliases", 10, 0
 				_hstr_25512:
-					byte "  attach PID [maps | read ADDRESS LENGTH | detach]", 10, "  memory snapshot PID OUT [--interval DURATION [--count N]]", 10, 0
+					byte "  attach PID [maps | read ADDRESS LENGTH | detach]", 10, "  attach --debug PID (interactive WOW64 debugger)", 10, "  memory snapshot PID OUT [--interval DURATION [--count N]]", 10, 0
 				_hstr_25531:
 					byte "  memory sample <pid> --address-space <2g|3g|4g>", 10, "  memory snapshot <pid> <out.maps>", 10, 0
 				_hstr_25550:
@@ -33148,7 +33148,7 @@ contract _hydro_cb_277
 				// @hydro-input kind=asm path=remediate.asm ver=1.0.0 blake3=fcf8fd37c6ab11240f51e312a32504e964178b16b73537400d66bee7de7a929f
 				// @hydro-input kind=asm path=remote.asm ver=1.0.0 blake3=b228bcb25dc90d71402bcd46a7374c945e3b3228d95a7046308d2d19cf33893b
 				// @hydro-input kind=asm path=rewrite.asm ver=1.0.0 blake3=78adbfb67ce51c3b84c6f0246068651461d6e5a7db1b7ff23355db17fd8accc5
-				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=7035ad1b3f52db0d36abf3d931443177f4813f6be643f59e78af1dc272afd974
+				// @hydro-input kind=hydro path=session.hydro ver=1.0.0 blake3=d6c557b51758c0e9a7dd2005da57fbd14b7ed2428f0461c3fdf8bd4e07fc8960
 				// @hydro-input kind=asm path=std/abi/linux.asm ver=1.0.0 blake3=76ec94cf52d79e2f43b838d9b0d7e3dcc7176474972d27711a2e979899fa682e
 				// @hydro-input kind=asm path=std/compress/lz4.asm ver=1.0.0 blake3=a53fade1cd8616be51b51c6ebafe0648fee1efe5c06cfdb7648f856ea47544a4
 				// @hydro-input kind=asm path=std/fmt.asm ver=1.0.0 blake3=20e1360aba217d2abee1cf0bf020c4b18348a760a9ea5c67508558471163ecb3

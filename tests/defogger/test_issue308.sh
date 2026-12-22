@@ -11,10 +11,14 @@ mkdir -p "$out"
 src=tools/defogger/target/windows/maps
 "$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/maps.asm"
 cmp "$src.asm" "$tmp/maps.asm"
+src=tools/defogger/target/windows/debug
+"$hydro" compile -t win64_x64 --reproducible "$src.hydro" -o "$tmp/debug.asm"
+cmp "$src.asm" "$tmp/debug.asm"
 bash tests/defogger/test_issue309.sh "$out"
 if [ ! -f "$out/child32.exe" ]; then exit 0; fi
 llvm-readobj --coff-imports "$out/defogger.exe" > "$tmp/imports"
-for fn in CreateToolhelp32Snapshot Thread32First Thread32Next OpenThread NtQueryInformationProcess NtQueryInformationThread; do
+bash tests/defogger/stage_debug_child.sh "$out"
+for fn in DebugActiveProcess DebugActiveProcessStop DebugSetProcessKillOnExit Wow64GetThreadContext Wow64SetThreadContext ContinueDebugEvent FlushInstructionCache CreateToolhelp32Snapshot Thread32First Thread32Next OpenThread NtQueryInformationProcess NtQueryInformationThread; do
 	grep -q "Symbol: $fn " "$tmp/imports"
 done
 cat > "$tmp/fixture.c" <<'EOF'

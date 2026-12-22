@@ -66,6 +66,9 @@ Use `info`, `disas`, `context` and the other commands listed by `--help` on
 Windows paths. The Linux live engine, Unix terminal renderer and Milotic
 frontend are not part of this PE build.
 
+The [interactive WOW64 debugger](../../docs/defogger/windows-debug.md) is
+available only through `defogger.exe attach --debug PID` on x64 Windows.
+
 ### Read-only Windows attachment
 
 On x64 Windows, run the native observer against a 32-bit program you own:
