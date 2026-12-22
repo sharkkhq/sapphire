@@ -15,4 +15,5 @@ Push-Location observer
 try { & .\test_issue297.ps1 } finally { Pop-Location }
 .\net-bind.exe
 if ($LASTEXITCODE) { throw "Win64 TCP bind failed at step $LASTEXITCODE" }
+& .\run_async_file_win64.ps1 -Exe .\async-file.exe
 exit 0
