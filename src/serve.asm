@@ -5332,7 +5332,7 @@ srv_rpc_end1:    byte "}\n", 0
 srv_rpc_end2:    byte "}}\n", 0
 
 srv_r_pong:      byte "{\"pong\":true}", 0
-srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.18.0\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"tools/list\",\"tools/call\"]}", 0
+srv_r_init:      byte "{\"server\":\"sapphire\",\"version\":\"0.18.1\",\"methods\":[\"ping\",\"initialize\",\"shutdown\",\"api.search\",\"api.outline\",\"query.abi\",\"query.ident\",\"query.symbol\",\"query.state\",\"query.scope\",\"check\",\"fix\",\"project.open\",\"project.apply\",\"scaffold\",\"tools/list\",\"tools/call\"]}", 0
 srv_r_shut:      byte "{\"shutdown\":true}", 0
 
 srv_s_lbrace:    byte "{", 0
@@ -5386,7 +5386,7 @@ srv_j_err_rd_okf: byte ",\"ok\":false,\"error\":\"cannot read file\"}", 0
 
 srv_mcp_pver:    byte "2024-11-05", 0
 srv_mcp_init1:   byte "{\"protocolVersion\":", 0
-srv_mcp_init2:   byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sapphire\",\"version\":\"0.18.0\"}}", 0
+srv_mcp_init2:   byte ",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"sapphire\",\"version\":\"0.18.1\"}}", 0
 srv_mcp_tc1:     byte "{\"content\":[{\"type\":\"text\",\"text\":", 0
 srv_mcp_tc_ok:   byte "}],\"isError\":false}}\n", 0
 srv_mcp_tc_err:  byte "}],\"isError\":true}}\n", 0
