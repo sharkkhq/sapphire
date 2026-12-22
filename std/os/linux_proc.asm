@@ -339,7 +339,7 @@ contract find_on_path
 	stack_net 0
 end
 
-region text
+region text, align=4
 
 _detached_exit_group:
 	do
