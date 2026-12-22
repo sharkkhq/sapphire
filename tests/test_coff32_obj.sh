@@ -24,7 +24,7 @@ require_tool llvm-objdump
 require_tool llvm-nm
 require_tool llvm-objcopy
 
-GNU_LD="${GNU_I386_LD:-ld}"
+GNU_LD="${GNU_I386_LD:-$(command -v i686-w64-mingw32-ld || echo ld)}"
 HAVE_GNU_LD=0
 if command -v "$GNU_LD" >/dev/null 2>&1 && "$GNU_LD" -V 2>/dev/null | grep -q 'i386pe'; then
 	HAVE_GNU_LD=1

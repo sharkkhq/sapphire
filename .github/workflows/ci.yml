@@ -55,6 +55,9 @@ jobs:
           if [[ $PROFILE == cross ]]; then
             extra=(clang llvm lld gcc aarch64-linux-gnu-gcc aarch64-linux-gnu-glibc spirv-tools ffmpeg)
           fi
+          if [[ $CI_GROUP == core ]]; then
+            extra+=(lib32-glibc lib32-gcc-libs mingw-w64-binutils)
+          fi
           pacman -Syu --needed --noconfirm git nodejs make python qemu-user openssl ca-certificates \
             binutils xxd brotli lz4 xxhash diffutils file which findutils gzip tar xz bzip2 \
             libblake3 python-yaml "${extra[@]}"

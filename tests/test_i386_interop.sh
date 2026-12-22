@@ -154,6 +154,9 @@ if printf '#include <dlfcn.h>\nint main(void){return 0;}\n' | gcc -m32 -x c - -l
 	gcc -m32 -O2 load.c -ldl -o load
 	./load
 	echo 'PASS: i386 dlopen and 10,000 string, 8-byte and 16-byte returns'
+elif [[ ${CI_GROUP:-} == core ]]; then
+	echo 'FAIL: the core CI job requires a runnable gcc -m32 loader' >&2
+	exit 1
 else
 	echo 'SKIP: no runnable gcc -m32 host'
 fi
