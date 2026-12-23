@@ -1076,7 +1076,7 @@ struct DriverRegistry, layout=c
 end
 assert DriverRegistry.SIZE == 24
 
-// Portable texture descriptor slot budget (covers AMD 48B, CPU 48B, Adreno 32B, Metal 16B, Intel/NV 64B)
+// Allocation budget per binding, not the packed spacing. Query binding_stride(dev) for table offsets.
 TEX_SLOT_STRIDE = 64
 
 // Portable texture + sampler binding descriptor for bf.write_tex_table() (16 bytes)

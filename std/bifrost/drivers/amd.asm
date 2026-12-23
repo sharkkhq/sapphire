@@ -8,6 +8,7 @@ module_version 1, 0, 0
 
 import "std/bifrost/types.asm" as bt
 import "std/bifrost/core.asm" as core
+import "amd_layout.asm" as tiled
 import "transport.asm" as xport
 
 // Safe VAPOR fault-injection & recovery state (48 bytes; embedded in AmdState.faults)
@@ -2509,7 +2510,7 @@ if_abi linux
 					a1:32 = mem32[desc + bt.TextureDesc.width]
 					a2:32 = mem32[desc + bt.TextureDesc.height]
 					a3:32 = t0:32
-					invoke core.amd_sw4kb_s_total_bytes
+					invoke tiled.total_bytes
 					if r0 == 0 then
 						r0 = bt.Status.INVALID
 						goto .done

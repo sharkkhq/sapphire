@@ -27,7 +27,8 @@ for target in sysv_x64 aapcs64 win64_x64 darwin_a64; do
 	fi
 done
 
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/drivers/sim.asm std/bifrost/swapchain.asm; do
+portable=(std/bifrost/{types,core,resources,drivers/sim,drivers/amd_layout,drivers/textures,swapchain}.asm)
+for f in "${portable[@]}"; do
 	if sed 's|//.*||' "$ROOT/$f" | grep -qE '\b(svc|syscall|sys_trap)\b'; then
 		echo "FAIL: $f must have 0 syscall instructions (Layer 0/1 freestanding)"
 		exit 1
@@ -36,7 +37,7 @@ done
 echo "PASS: 0-byte import verified across 4 targets; types/core/sim/swapchain are Layer 0/1 freestanding."
 
 echo "=== 2. 6-ABI Pin-Safe Contract, Lint & Format Proofs ==="
-for f in std/bifrost/types.asm std/bifrost/core.asm std/bifrost/drivers/sim.asm std/bifrost/swapchain.asm std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
+for f in "${portable[@]}" std/bifrost/bifrost.asm std/bifrost/window_present.asm; do
 	"$KY" check --target sysv_x64,win64_x64,darwin_x64,aapcs64,win64_a64,darwin_a64 \
 		--check-unemitted --std-pin --pin-safe --lint --fmt "$ROOT/$f" >/dev/null
 done
@@ -54,6 +55,27 @@ import "std/bifrost/bifrost.asm" as bf
 region text
 
 export function run_bifrost_tests(mem_ptr: *u8, mem_bytes: u64): (i32, u64)
+	// The packed stride must agree with both the writer and its bounds check.
+	local probe: bt.Device = { kind = bt.BACKEND_ADRENO, ..0 }
+	local tex: bt.Texture = { gpu_va = 12345, ..0 }
+	local binds: [2]bt.TexBinding
+	binds[0] = { tex = (&tex) as u64, ..0 }
+	binds[1] = binds[0]
+	local words: [13]u64
+	for k in 0 ..< 2 do
+		if k == 1 then probe.kind = bt.BACKEND_SIM end
+		local stride = bf.binding_stride(&probe)
+		if stride == 0 or stride > 48 or (stride & 7) ~= 0 then return 101, 0 end
+		local table: bt.Buffer = { cpu_va = (&words[0]) as u64, size = stride * 2 - 1, ..0 }
+		words[0] = 99
+		if bf.write_tex_table(&probe, &table, &binds[0], 2) ~= bt.ERR_OVERFLOW or words[0] ~= 99 then return 102, 0 end
+		table.size += 1
+		words[stride / 8] = 0
+		words[stride / 4] = 99
+		if bf.write_tex_table(&probe, &table, &binds[0], 2) ~= bt.OK then return 103, 0 end
+		if words[stride / 8] ~= tex.gpu_va or words[stride / 4] ~= 99 then return 104, 0 end
+	end
+
 	// 1. Open SIM device with caller-sized memory (no artificial cap!)
 	local dev: bt.Device
 	local ddesc: bt.DeviceDesc = {

@@ -1214,7 +1214,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			if r0 ~= bt.Status.OK then
 				a0 = 1
 				goto .fail
@@ -1230,7 +1230,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.bytes] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			movi @t1, bt.Status.INVALID
 			if r0 ~= t1 then
 				a0 = 3
@@ -1249,7 +1249,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.bytes] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			movi @t1, bt.Status.INVALID
 			if r0 ~= t1 then
 				a0 = 5
@@ -1266,7 +1266,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.dst_va] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			movi @t1, bt.Status.INVALID
 			if r0 ~= t1 then
 				a0 = 7
@@ -1284,7 +1284,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.bytes] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			if r0 ~= bt.Status.OK then
 				a0 = 8
 				goto .fail
@@ -1324,7 +1324,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.bytes] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			if r0 ~= bt.Status.OK then
 				a0 = 11
 				goto .fail
@@ -1364,7 +1364,7 @@ _start:
 			mem64[stack + frame.cp + bt.Copy.bytes] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			if r0 ~= bt.Status.OK then
 				a0 = 14
 				goto .fail
@@ -1400,7 +1400,7 @@ _start:
 			mem64[stack + frame.cmd + bt.Cmd.ib_cap] = t0
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.cp
-			invoke adrv._adreno_copy
+			invoke adrv.copy
 			movi @t1, bt.Status.OVERFLOW
 			if r0 ~= t1 then
 				a0 = 17
@@ -1645,7 +1645,7 @@ _start:
 			mem32[stack + frame.pass + bt.Pass.depth_load] = t0:32
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.pass
-			invoke adrv._adreno_begin_pass
+			invoke adrv.begin_pass
 			if r0 ~= bt.Status.OK then
 				a0 = 1
 				goto .fail
@@ -1714,7 +1714,7 @@ _start:
 			a1 = bt.Stage.VERTEX
 			addr.near @a2, vs_consts
 			a3 = 16
-			invoke adrv._adreno_constants
+			invoke adrv.constants
 			if r0 ~= bt.Status.OK then
 				a0 = 9
 				goto .fail
@@ -1723,7 +1723,7 @@ _start:
 			a1 = bt.Stage.FRAGMENT
 			addr.near @a2, fs_consts
 			a3 = 16
-			invoke adrv._adreno_constants
+			invoke adrv.constants
 			if r0 ~= bt.Status.OK then
 				a0 = 10
 				goto .fail
@@ -1739,7 +1739,7 @@ _start:
 			mem32[stack + frame.dr + bt.Draw.count] = t0:32
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.dr
-			invoke adrv._adreno_draw
+			invoke adrv.draw
 			if r0 ~= bt.Status.OK then
 				a0 = 11
 				goto .fail
@@ -1777,14 +1777,14 @@ _start:
 			a1 = bt.Stage.VS_BUF
 			movi @a2, 0x0000000344556600
 			a3 = 1024
-			invoke adrv._adreno_constants
+			invoke adrv.constants
 			if r0 ~= bt.Status.OK then
 				a0 = 14
 				goto .fail
 			end
 			addr_stack @a0, frame.cmd
 			addr_stack @a1, frame.dr
-			invoke adrv._adreno_draw
+			invoke adrv.draw
 			if r0 ~= bt.Status.OK then
 				a0 = 15
 				goto .fail

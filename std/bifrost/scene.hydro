@@ -4194,10 +4194,8 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 	if dev == nil or dst_buf == nil then return bt.ERR_INVALID end
 	if count == 0 then return bt.OK end
 	if textures == nil or dst_buf.cpu_va == 0 then return bt.ERR_INVALID end
-	local stride: u64 = 48
-	if dev.kind == bt.BACKEND_ADRENO then
-		stride = 32
-	end
+	local stride = bf.binding_stride(dev)
+	if (count as u64) * stride > dst_buf.size then return bt.ERR_OVERFLOW end
 	local max_aniso: u32 = 0
 	local dc: bt.Caps
 	if bf.caps(dev, &dc) == bt.OK then
@@ -4222,7 +4220,6 @@ export function texture2d_bind_table(dev: *const bt.Device, dst_buf: *const bt.B
 			end
 		end
 		local byte_off: u64 = (off_idx as u64) * stride
-		if byte_off >= dst_buf.size then return bt.ERR_OVERFLOW end
 		local sub: bt.Buffer = {
 			gpu_va = dst_buf.gpu_va + byte_off,
 			cpu_va = dst_buf.cpu_va + byte_off,

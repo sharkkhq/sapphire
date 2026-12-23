@@ -260,6 +260,7 @@ alias registry_add      = core.registry_add
 alias registry_find     = core.registry_find
 alias resolve_program   = core.resolve_program
 alias pack_clear_color  = core.pack_clear_color
+alias binding_stride    = core.binding_stride
 alias write_tex_table   = core.write_tex_table
 
 alias open_ops          = core.open_ops

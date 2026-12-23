@@ -45572,17 +45572,17 @@ contract _hydro_cb_163
 		// @hydro-local texture2d_bind_table textures const*Texture2D scene.hydro 4193 0 0 24 8 3
 		// @hydro-local texture2d_bind_table count u32 scene.hydro 4193 0 0 32 4 3
 		// @hydro-local texture2d_bind_table stride u64 scene.hydro 4197 0 0 40 8 2
-		// @hydro-local texture2d_bind_table max_aniso u32 scene.hydro 4201 1 2 0 4 6
-		// @hydro-local texture2d_bind_table dc bt.Caps scene.hydro 4202 0 0 56 64 2
-		// @hydro-local texture2d_bind_table binds [16]bt.TexBinding scene.hydro 4209 0 0 120 256 2
-		// @hydro-local texture2d_bind_table off_idx u32 scene.hydro 4210 1 3 0 4 6
-		// @hydro-local texture2d_bind_table batch u32 scene.hydro 4212 0 0 48 4 2
-		// @hydro-local texture2d_bind_table i u32 scene.hydro 4214 1 0 0 4 4
-		// @hydro-local texture2d_bind_table src_t const*Texture2D scene.hydro 4215 1 1 0 8 6
-		// @hydro-local texture2d_bind_table t_copy Texture2D scene.hydro 4217 0 0 376 32 2
-		// @hydro-local texture2d_bind_table byte_off u64 scene.hydro 4224 1 0 0 8 6
-		// @hydro-local texture2d_bind_table sub bt.Buffer scene.hydro 4226 0 0 408 48 2
-		// @hydro-local texture2d_bind_table rc i32 scene.hydro 4235 1 0 0 4 6
+		// @hydro-local texture2d_bind_table max_aniso u32 scene.hydro 4199 1 2 0 4 6
+		// @hydro-local texture2d_bind_table dc bt.Caps scene.hydro 4200 0 0 56 64 2
+		// @hydro-local texture2d_bind_table binds [16]bt.TexBinding scene.hydro 4207 0 0 120 256 2
+		// @hydro-local texture2d_bind_table off_idx u32 scene.hydro 4208 1 3 0 4 6
+		// @hydro-local texture2d_bind_table batch u32 scene.hydro 4210 0 0 48 4 2
+		// @hydro-local texture2d_bind_table i u32 scene.hydro 4212 1 0 0 4 4
+		// @hydro-local texture2d_bind_table src_t const*Texture2D scene.hydro 4213 1 1 0 8 6
+		// @hydro-local texture2d_bind_table t_copy Texture2D scene.hydro 4215 0 0 376 32 2
+		// @hydro-local texture2d_bind_table byte_off u64 scene.hydro 4222 1 0 0 8 6
+		// @hydro-local texture2d_bind_table sub bt.Buffer scene.hydro 4223 0 0 408 48 2
+		// @hydro-local texture2d_bind_table rc i32 scene.hydro 4232 1 0 0 4 6
 		// @loc scene.hydro:4193
 		align 4
 		texture2d_bind_table:
@@ -45631,20 +45631,24 @@ contract _hydro_cb_163
 					goto .L699
 					.L702:
 					// @loc scene.hydro:4197
-					t0 = 48
+					a0 = mem64[stack + frame.l0]
+					invoke bf.binding_stride
+					t0 := r0
 					mem64[stack + frame.l4] = t0
 					// @loc scene.hydro:4198
-					t0 = mem64[stack + frame.l0]
-					t0 = mem32[t0 + 40]
-					if t0 == 5 then
-						// @loc scene.hydro:4199
-						t0 = 32
-						mem64[stack + frame.l4] = t0
+					t0 = mem64[stack + frame.l3]
+					t1 = mem64[stack + frame.l4]
+					t0 *= t1
+					t1 = mem64[r_s4 + 16]
+					if t0 >u t1 then
+						movi @t0, 18446744073709551611
+						r0 := t0
+						goto .L699
 					end
-					// @loc scene.hydro:4201
+					// @loc scene.hydro:4199
 					r_s2 = 0
-					// @loc scene.hydro:4202
-					// @loc scene.hydro:4203
+					// @loc scene.hydro:4200
+					// @loc scene.hydro:4201
 					a0 = mem64[stack + frame.l0]
 					addr_stack @t0, frame.l6
 					a1 := t0
@@ -45652,35 +45656,35 @@ contract _hydro_cb_163
 					t0 := r0
 					t0 = sext32(t0)
 					if t0 == 0 then
-						// @loc scene.hydro:4204
+						// @loc scene.hydro:4202
 						addr_stack @t0, frame.l6
 						t0 = mem32[t0 + 60]
 						r_s2 := t0
-						// @loc scene.hydro:4205
+						// @loc scene.hydro:4203
 						if r_s2 == 0 then
-							// @loc scene.hydro:4206
+							// @loc scene.hydro:4204
 							r_s2 = 1
 						end
 					end
-					// @loc scene.hydro:4209
-					// @loc scene.hydro:4210
+					// @loc scene.hydro:4207
+					// @loc scene.hydro:4208
 					r_s3 = 0
-					// @loc scene.hydro:4211
+					// @loc scene.hydro:4209
 					.L704:
 					t0 = mem64[stack + frame.l3]
 					if r_s3 >=u t0 then
 						goto .L705
 					end
-					// @loc scene.hydro:4212
+					// @loc scene.hydro:4210
 					t0 = mem64[stack + frame.l3]
 					t0:32 -= r_s3:32
 					mem64[stack + frame.l9] = t0
-					// @loc scene.hydro:4213
+					// @loc scene.hydro:4211
 					if t0 >u 16 then
 						t0 = 16
 						mem64[stack + frame.l9] = t0
 					end
-					// @loc scene.hydro:4214
+					// @loc scene.hydro:4212
 					t0 = 0
 					r_s0 := t0
 					t0 = mem64[stack + frame.l9]
@@ -45690,14 +45694,14 @@ contract _hydro_cb_163
 					if r_s0 >=u t1 then
 						goto .L708
 					end
-					// @loc scene.hydro:4215
+					// @loc scene.hydro:4213
 					t0 := r_s3
 					t0:32 += r_s0:32
 					t0 <<= 5
 					t1 = mem64[stack + frame.l2]
 					t0 += t1
 					r_s1 := t0
-					// @loc scene.hydro:4216
+					// @loc scene.hydro:4214
 					if r_s2 <=u 0 then
 						goto .L709
 					end
@@ -45705,7 +45709,7 @@ contract _hydro_cb_163
 					if t0 <=u r_s2 then
 						goto .L709
 					end
-					// @loc scene.hydro:4217
+					// @loc scene.hydro:4215
 					t0 := r_s1
 					addr_stack @t1, frame.l12
 					a0 = mem64[t0]
@@ -45716,13 +45720,13 @@ contract _hydro_cb_163
 					mem64[t1 + 16] = a0
 					a0 = mem64[t0 + 24]
 					mem64[t1 + 24] = a0
-					// @loc scene.hydro:4218
+					// @loc scene.hydro:4216
 					addr_stack @t0, frame.l12
 					t0 += 20
 					t1 := t0
 					t0 := r_s2
 					mem32[t1] = t0
-					// @loc scene.hydro:4219
+					// @loc scene.hydro:4217
 					addr_stack @t0, frame.l12
 					a0 := t0
 					addr_stack @t0, frame.l7
@@ -45735,7 +45739,7 @@ contract _hydro_cb_163
 					invoke texture2d_to_binding
 					goto .L710
 					.L709:
-					// @loc scene.hydro:4221
+					// @loc scene.hydro:4219
 					a0 := r_s1
 					addr_stack @t0, frame.l7
 					mem64[stack + frame.e1] = t0
@@ -45750,19 +45754,12 @@ contract _hydro_cb_163
 					r_s0:32 += 1
 					goto .L706
 					.L708:
-					// @loc scene.hydro:4224
+					// @loc scene.hydro:4222
 					t0 := r_s3
 					t1 = mem64[stack + frame.l4]
 					t0 *= t1
 					r_s0 := t0
-					// @loc scene.hydro:4225
-					t0 = mem64[r_s4 + 16]
-					if r_s0 >=u t0 then
-						movi @t0, 18446744073709551611
-						r0 := t0
-						goto .L699
-					end
-					// @loc scene.hydro:4226
+					// @loc scene.hydro:4223
 					addr_stack @t0, frame.l14
 					mem64[stack + frame.e0] = t0
 					t0 = mem64[r_s4]
@@ -45798,7 +45795,7 @@ contract _hydro_cb_163
 					t1 = mem64[stack + frame.e0]
 					t1 += 44
 					mem32[t1] = t0
-					// @loc scene.hydro:4235
+					// @loc scene.hydro:4232
 					a0 = mem64[stack + frame.l0]
 					addr_stack @t0, frame.l14
 					a1 := t0
@@ -45814,19 +45811,19 @@ contract _hydro_cb_163
 					t0 := r0
 					t0 = sext32(t0)
 					r_s0 := t0
-					// @loc scene.hydro:4236
+					// @loc scene.hydro:4233
 					if r_s0 ~= 0 then
 						r0 := r_s0
 						goto .L699
 					end
-					// @loc scene.hydro:4237
+					// @loc scene.hydro:4234
 					t0 := r_s3
 					t1 = mem64[stack + frame.l9]
 					t0:32 += t1:32
 					r_s3 := t0
 					goto .L704
 					.L705:
-					// @loc scene.hydro:4239
+					// @loc scene.hydro:4236
 					r0 = 0
 					.L699:
 				end
@@ -45843,10 +45840,13 @@ contract _hydro_cb_163
 
 		// @hydro-provenance v1
 		// @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
-		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=64cffdc74c7b1437fe520de13a6dfa592be0906b8e18b38df7aea87af2019a6d
-		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=1891b668720acf3e91cad01297b6baa8611f8939dcfff7f730a64362984f1420
+		// @hydro-input kind=asm path=std/bifrost/bifrost.asm ver=1.0.0 blake3=d0cef243bc17fec2cac0fcf9af390e5fcf55e1a67498af0a3d0408688c72ef49
+		// @hydro-input kind=asm path=std/bifrost/core.asm ver=1.0.0 blake3=142b420ad50641c390e414d6c93fd09d489fb3a75ede05f85fae68310a10ab20
+		// @hydro-input kind=asm path=std/bifrost/drivers/amd_layout.asm ver=1.0.0 blake3=01fe876868edc10c73c352c2fd6c0532a143a86c406e825c8212be36f28ad89f
 		// @hydro-input kind=asm path=std/bifrost/drivers/sim.asm ver=1.0.0 blake3=846a81210e6a637032017e82294084b7979555c544ca8f5abfbf5db2e3957efe
-		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=a4bff349b4e9401d3314d8aa1d673b237bba7fc6f33dbed97c501e3c666c67f7
+		// @hydro-input kind=asm path=std/bifrost/drivers/textures.asm ver=1.0.0 blake3=5c4e0dd0751605458f3c8bac03159f274f513a2bc0d047e16238fdab46943729
+		// @hydro-input kind=asm path=std/bifrost/resources.asm ver=1.0.0 blake3=7e3079f04d3edc468ad9d2d4a9f33a529ec50a9c4d62459f6a0f5c00e238617a
+		// @hydro-input kind=hydro path=std/bifrost/scene.hydro ver=1.0.0 blake3=fbeaed5b0bd5b33e98eadaf5ff80aaf64a22f33bf31b2eef380d53c546c65fba
 		// @hydro-input kind=asm path=std/bifrost/swapchain.asm ver=1.0.0 blake3=6037512bd804d31beecca196c9e6916f1e77519c65b3f57388a3ce7b04ec7194
-		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=8d86f2de5f4c62ac82ea094b7c47823a152fa0a9c4b2cc85123eda7abd6ca364
+		// @hydro-input kind=asm path=std/bifrost/types.asm ver=1.0.0 blake3=94aac6fedafc8dd7f1f809241cf2296834b1060019be329054e1f02e6dae8da0
 		// @hydro-provenance-end

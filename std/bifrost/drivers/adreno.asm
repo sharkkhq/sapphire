@@ -200,6 +200,22 @@ end
 if_arch aarch64
 	if_abi darwin_a64
 	else
+		alias close = core.close
+		alias caps = br.caps
+		alias sync_host = br.sync_host
+		alias free_buffer = br.free_buffer
+		alias free_pipeline = br.free_pipeline
+		alias begin = br.begin
+		alias finish = br.finish
+		alias bind = br.bind
+		alias dispatch = br.dispatch
+		alias dispatch_indirect = core.dispatch_indirect
+		alias barrier = br.barrier
+		alias timestamp = br.timestamp
+		alias submit_batch = core.submit_batch
+		alias wait = br.wait
+		alias poll = br.poll
+
 		contract _adreno_slab_track
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   none
@@ -224,7 +240,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_free_slab
+		contract free_slab
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -232,7 +248,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_new_buffer
+		contract new_buffer
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -240,7 +256,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_new_texture
+		contract new_texture
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -248,7 +264,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_free_texture
+		contract free_texture
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -272,7 +288,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_new_compute
+		contract new_compute
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -280,7 +296,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_new_gfx
+		contract new_gfx
 			inputs    abi.arg0, abi.arg1, abi.arg2
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -288,7 +304,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_constants
+		contract constants
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -320,7 +336,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_begin_pass
+		contract begin_pass
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -328,7 +344,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_viewport
+		contract viewport
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.t0, abi.t1, flags
@@ -336,7 +352,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_scissor
+		contract scissor
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.t0, abi.t1, flags
@@ -344,7 +360,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_draw
+		contract draw
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -352,7 +368,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_draw_indirect
+		contract draw_indirect
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -360,7 +376,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_end_pass
+		contract end_pass
 			inputs    abi.arg0
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -368,7 +384,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_copy
+		contract copy
 			inputs    abi.arg0, abi.arg1
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -376,7 +392,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_alloc_slab
+		contract alloc_slab
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -384,7 +400,7 @@ if_arch aarch64
 			stack_net 0
 		end
 
-		contract _adreno_submit
+		contract submit
 			inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
 			outputs   abi.ret0
 			clobbers  abi.volatile, abi.lr, flags
@@ -501,37 +517,37 @@ if_arch aarch64
 					a0 := ops_p
 					invoke br.get_ops
 					// Wire hardened Adreno A7xx alloc/submit + native 3D Graphics verbs onto DriverOps!
-					addr.near @t0, _adreno_alloc_slab
+					addr.near @t0, alloc_slab
 					mem64[ops_p + bt.DriverOps.alloc_slab] = t0
-					addr.near @t0, _adreno_free_slab
+					addr.near @t0, free_slab
 					mem64[ops_p + bt.DriverOps.free_slab] = t0
-					addr.near @t0, _adreno_new_buffer
+					addr.near @t0, new_buffer
 					mem64[ops_p + bt.DriverOps.new_buffer] = t0
-					addr.near @t0, _adreno_submit
+					addr.near @t0, submit
 					mem64[ops_p + bt.DriverOps.submit] = t0
-					addr.near @t0, _adreno_new_texture
+					addr.near @t0, new_texture
 					mem64[ops_p + bt.DriverOps.new_texture] = t0
-					addr.near @t0, _adreno_free_texture
+					addr.near @t0, free_texture
 					mem64[ops_p + bt.DriverOps.free_texture] = t0
-					addr.near @t0, _adreno_new_compute
+					addr.near @t0, new_compute
 					mem64[ops_p + bt.DriverOps.new_compute] = t0
-					addr.near @t0, _adreno_new_gfx
+					addr.near @t0, new_gfx
 					mem64[ops_p + bt.DriverOps.new_gfx] = t0
-					addr.near @t0, _adreno_constants
+					addr.near @t0, constants
 					mem64[ops_p + bt.DriverOps.constants] = t0
-					addr.near @t0, _adreno_begin_pass
+					addr.near @t0, begin_pass
 					mem64[ops_p + bt.DriverOps.begin_pass] = t0
-					addr.near @t0, _adreno_viewport
+					addr.near @t0, viewport
 					mem64[ops_p + bt.DriverOps.viewport] = t0
-					addr.near @t0, _adreno_scissor
+					addr.near @t0, scissor
 					mem64[ops_p + bt.DriverOps.scissor] = t0
-					addr.near @t0, _adreno_draw
+					addr.near @t0, draw
 					mem64[ops_p + bt.DriverOps.draw] = t0
-					addr.near @t0, _adreno_draw_indirect
+					addr.near @t0, draw_indirect
 					mem64[ops_p + bt.DriverOps.draw_indirect] = t0
-					addr.near @t0, _adreno_end_pass
+					addr.near @t0, end_pass
 					mem64[ops_p + bt.DriverOps.end_pass] = t0
-					addr.near @t0, _adreno_copy
+					addr.near @t0, copy
 					mem64[ops_p + bt.DriverOps.copy] = t0
 					// Zero AdrenoPassState + AdrenoFaults + AdrenoExtState + AdrenoSlabEntry[64]
 					a0 = ops_p
@@ -772,8 +788,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_alloc_slab(dev, bytes, mem, out_slab) -> Status (guards Device.lost & FAULT_ALLOC, tracks slab VA->CPU!)
-		_adreno_alloc_slab:
+		// alloc_slab(dev, bytes, mem, out_slab) -> Status (guards Device.lost & FAULT_ALLOC, tracks slab VA->CPU!)
+		alloc_slab:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let dev @ abi.s0, out @ abi.s1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -826,8 +842,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_free_slab(dev, slab) -> Status (untracks slab VA->CPU and frees via br.free_slab)
-		_adreno_free_slab:
+		// free_slab(dev, slab) -> Status (untracks slab VA->CPU and frees via br.free_slab)
+		free_slab:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1
 				let dev @ abi.s0, slab @ abi.s1, r0 @ abi.ret0
@@ -853,8 +869,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_new_buffer(dev, desc, out_buf) -> Status (tracks standalone buffer VA->CPU mapping!)
-		_adreno_new_buffer:
+		// new_buffer(dev, desc, out_buf) -> Status (tracks standalone buffer VA->CPU mapping!)
+		new_buffer:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let dev @ abi.s0, out @ abi.s1, r0 @ abi.ret0
@@ -883,9 +899,9 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_submit(dev, queue, cmd, out_fence) -> Status
+		// submit(dev, queue, cmd, out_fence) -> Status
 		// Guards Device.lost, unclosed render pass, crash_at_submit (safe software LOST latch!), & FAULT_SUBMIT!
-		_adreno_submit:
+		submit:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -942,9 +958,9 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_new_texture(dev, desc, out_tex) -> Status
+		// new_texture(dev, desc, out_tex) -> Status
 		// Supports RGBA8/BGRA8 (64B-aligned linear pitch) and D32F (TILE6_3: 256B-aligned pitch, 16-aligned height, 4096B base).
-		_adreno_new_texture:
+		new_texture:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, pitch @ abi.s4
@@ -1188,7 +1204,7 @@ if_arch aarch64
 				ret
 			end
 
-		_adreno_free_texture:
+		free_texture:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 				let dev @ abi.s0, tex @ abi.s1, st @ abi.s2, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -1396,9 +1412,9 @@ if_arch aarch64
 				end
 		end
 
-		// _adreno_new_compute(dev, desc, out_handle) -> Status
+		// new_compute(dev, desc, out_handle) -> Status
 		// Resolves ProgramKind.BUNDLE (ADRENO_A7XX -> SHADER_IR fallback) and auto-lowers ProgramKind.SHADER_IR on-device.
-		_adreno_new_compute:
+		new_compute:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2
@@ -1498,10 +1514,10 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_new_gfx(dev, desc, out_handle) -> Status
+		// new_gfx(dev, desc, out_handle) -> Status
 		// Resolves ProgramKind.BUNDLE for ADRENO_A7XX (with SHADER_IR auto-lowering fallback), uploads VS + FS IR3 binaries (128B aligned),
 		// and stores full pipeline state (MRT formats, blend, depth_cmp, depth_write) in AdrenoGfxPipe.
-		_adreno_new_gfx:
+		new_gfx:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let dev @ abi.s0, desc @ abi.s1, out @ abi.s2, st @ abi.s3, gp @ abi.s4
@@ -1870,7 +1886,7 @@ if_arch aarch64
 				ret
 			end
 
-		_adreno_constants:
+		constants:
 			do
 				let cmd @ abi.arg0, stages @ abi.arg1, data @ abi.arg2, bytes @ abi.arg3
 				let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
@@ -1918,7 +1934,7 @@ if_arch aarch64
 				ret
 			end
 
-		_adreno_viewport:
+		viewport:
 			do
 				let cmd @ abi.arg0, vp @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 				if cmd == 0 then
@@ -1949,7 +1965,7 @@ if_arch aarch64
 				ret
 			end
 
-		_adreno_scissor:
+		scissor:
 			do
 				let cmd @ abi.arg0, rect @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
 				if cmd == 0 then
@@ -2132,8 +2148,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_begin_pass(cmd, pass) -> Status
-		_adreno_begin_pass:
+		// begin_pass(cmd, pass) -> Status
+		begin_pass:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let cmd @ abi.s0, pass @ abi.s1, st @ abi.s2, ps @ abi.s3, sl @ abi.s4
@@ -2560,12 +2576,12 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_draw(cmd, dr) -> Status
+		// draw(cmd, dr) -> Status
 		// Fast pass-scoped dispatch:
 		//   draw 0             -> gfx.emit_draw_ex2 (GFX_FLAG_NO_FLUSH: sets up pass once, NO post-flush!)
 		//   same pipeline 1..N -> gfx.emit_draw_fast (~16..36 dwords, ZERO WFIs, ZERO flushes!) when tex_table_va == 0
 		//   pipeline switch    -> gfx.emit_draw_ex2 (GFX_FLAG_NO_FLUSH | GFX_FLAG_NO_PRE)
-		_adreno_draw:
+		draw:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
 				let cmd @ abi.s0, dr @ abi.s1, ps @ abi.s2, gp @ abi.s3, st @ abi.s4
@@ -3190,8 +3206,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_draw_indirect(cmd, desc) -> Status (honors IndirectDraw.vb_va, tex_table_va, vb_stride)
-		_adreno_draw_indirect:
+		// draw_indirect(cmd, desc) -> Status (honors IndirectDraw.vb_va, tex_table_va, vb_stride)
+		draw_indirect:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1
 				let cmd @ abi.s0, desc @ abi.s1, args_p @ abi.s2, cnt @ abi.s3, idx @ abi.s4
@@ -3292,7 +3308,7 @@ if_arch aarch64
 								mem64[stack + frame.dr + bt.Draw.tex_table_va] = t1
 								a0 := cmd
 								addr_stack @a1, frame.dr
-								invoke _adreno_draw
+								invoke draw
 								if r0 ~= bt.Status.OK then
 									goto .done
 								end
@@ -3306,8 +3322,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_copy(cmd, desc) -> Status (BUF_TO_BUF, BUF_TO_TEX, TEX_TO_BUF, FILL_U32; CPU UMA fast-copy or PM4 CP_MEMCPY)
-		_adreno_copy:
+		// copy(cmd, desc) -> Status (BUF_TO_BUF, BUF_TO_TEX, TEX_TO_BUF, FILL_U32; CPU UMA fast-copy or PM4 CP_MEMCPY)
+		copy:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
 				let cmd @ abi.s0, desc @ abi.s1, src_c @ abi.s2, dst_c @ abi.s3, y @ abi.s4
@@ -3582,8 +3598,8 @@ if_arch aarch64
 				ret
 			end
 
-		// _adreno_end_pass(cmd) -> Status (flushes RB CCU ONCE per entire render pass!)
-		_adreno_end_pass:
+		// end_pass(cmd) -> Status (flushes RB CCU ONCE per entire render pass!)
+		end_pass:
 			do
 				let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
 				let cmd @ abi.s0, ps @ abi.s1, t0 @ abi.t0, r0 @ abi.ret0
@@ -3692,6 +3708,17 @@ elseif_abi win64_a64
 	emit be.text
 end
 	emit text
+end
+
+region static_core, align=16
+if_abi aapcs64
+	emit_once gmem.text
+	emit_once br.text
+elseif_abi win64_a64
+	emit_once gmem.text
+	emit_once br.text
+end
+	emit_once core
 end
 
 // Composable Win64 ARM64 PE32+ import regions (0 bytes on all non-win64_a64 ABIs)

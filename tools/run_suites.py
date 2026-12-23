@@ -443,6 +443,8 @@ def _check_suites(difftest_jobs: int) -> List[Suite]:
         Suite("test-bifrost-scene-game", "bash tests/test_bifrost_scene_game.sh", 5.0),
         Suite("test-bifrost-ergo", "bash tests/test_bifrost_ergo.sh", 6.0),
         Suite("test-bifrost-253-259", "bash tests/test_bifrost_253_259.sh", 6.0),
+        Suite("test-bifrost-250-bcn-premipped", "bash tests/test_bifrost_250_bcn_premipped.sh", 6.0),
+        Suite("test-bifrost-mip-live", "bash tests/test_bifrost_mip_live.sh", 6.0),
         Suite("test-bifrost-formats-live", "bash tests/test_bifrost_formats_live.sh", 6.0),
         Suite("test-bifrost-shader-ir-auto", "bash tests/test_bifrost_shader_ir_auto.sh", 3.0),
         Suite("test-bifrost-amd-arb-width", "bash tests/test_bifrost_amd_arb_width.sh", 2.0),
