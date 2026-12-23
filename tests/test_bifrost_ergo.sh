@@ -739,6 +739,23 @@ export function run_ergo_cpu_suite(args: *const ErgoRunArgs, out: *ErgoReport): 
 	if ast.tex_gen_mip_rgba8(chk_buf, 16, 16, mip_buf) ~= bt.OK then out.err_code = 39; return 39 end
 	if mip_buf[0] == 0 and mip_buf[1] == 0 and mip_buf[2] == 0 then out.err_code = 40; return 40 end
 
+	// R32U allows sampling but not spatial interpolation. Refusals must not allocate.
+	local raw_tex: bt.Texture = { ..0 }
+	local raw: ast.PremippedTextureDesc = {
+		dev = &st.dev, mip_data = chk_buf, mip_data_len = 64, width = 4, height = 4,
+		format = bt.FMT_R32U, filter = bt.FILTER_LINEAR, out_tex = &raw_tex, ..0
+	}
+	local before_raw = st.dev.res_alive
+	if ast.tex_create_premipped(&raw) ~= bt.ERR_UNSUPPORTED then return 201 end
+	raw.filter = bt.FILTER_MAG_LINEAR
+	if ast.tex_create_premipped(&raw) ~= bt.ERR_UNSUPPORTED then return 202 end
+	raw.filter = 0x0C
+	if ast.tex_create_premipped(&raw) ~= bt.ERR_INVALID or st.dev.res_alive ~= before_raw then return 203 end
+	raw.filter = sc.NEAREST_FILTER
+	if ast.tex_create_premipped(&raw) ~= bt.OK or bf.free_texture(&st.dev, &raw_tex) ~= bt.OK then return 204 end
+	raw.filter = 0
+	if ast.tex_create_premipped(&raw) ~= bt.OK or bf.free_texture(&st.dev, &raw_tex) ~= bt.OK then return 205 end
+
 	// ---- 5. Animation & Skinning ----
 	local qa: anim.Quat
 	local qb: anim.Quat

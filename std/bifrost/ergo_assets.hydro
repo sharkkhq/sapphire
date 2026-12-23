@@ -44,7 +44,7 @@ export struct MipTextureDesc
 	format:      u32         // +24 bt.FMT_RGBA8 (0 default), bt.FMT_RGBA8_SRGB, or bt.FMT_BGRA8
 	mip_levels:  u32         // +28 0 or bt.MIP_LEVELS_AUTO -> full chain; else explicit 1..full
 	mem_flags:   u32         // +32 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
-	filter:      u32         // +36 0 -> bt.FILTER_LINEAR_MIPMAP_LINEAR
+	filter:      u32         // +36 0 -> linear, with mip filtering for chains
 	wrap:        u32         // +40 0=REPEAT, 1=CLAMP
 	_pad0:       u32         // +44
 	scratch:     *u8         // +48 ping-pong scratch >= 2 * ((w>>1)*(h>>1)*4) bytes (nullable if 1 mip)
@@ -61,7 +61,7 @@ export struct PremippedTextureDesc
 	format:       u32         // +32 bt.Format (e.g. bt.FMT_BC1..bt.FMT_ASTC_4X4_SRGB, bt.FMT_RGBA8, etc.)
 	mip_levels:   u32         // +36 0 -> 1 mip, bt.MIP_LEVELS_AUTO -> full chain, else explicit 1..full
 	mem_flags:    u32         // +40 0 -> bt.MEM_UPLOAD | bt.MEM_GPU
-	filter:       u32         // +44 0 -> bt.FILTER_LINEAR_MIPMAP_LINEAR
+	filter:       u32         // +44 0 -> auto, nearest for point-only formats
 	wrap:         u32         // +48 0=REPEAT, 1=CLAMP
 	_pad0:        u32         // +52
 	out_tex:      *bt.Texture // +56 output Bifrost Texture
@@ -1796,6 +1796,30 @@ export function tex_gen_mip_rgba8(src: *const u8, src_w: u32, src_h: u32, dst: *
 	return STATUS_OK
 end
 
+// USAGE_LINEAR describes spatial filtering, not interpolation between mip levels.
+function _resolve_filter(dev: *const bt.Device, fmt: u32, mips: u32, word: u32): (i32, u32)
+	local aniso = word & 0x70
+	if (word & 0xFFFFFE02) ~= 0 or (word & 0x0C) == 0x0C or aniso > bt.FILTER_ANISO_16X then
+		return ERR_INVALID, 0
+	end
+	local caps: bt.Caps
+	local rc = bf.caps(dev, &caps)
+	if rc ~= bt.OK then return rc, 0 end
+	local usage = bf.format_usage(&caps, fmt)
+	if (usage & bt.USAGE_SAMPLE) == 0 then return bt.ERR_UNSUPPORTED, 0 end
+	if word == 0 then
+		if (usage & bt.USAGE_LINEAR) == 0 then
+			if mips > 1 then return STATUS_OK, bt.FILTER_NEAREST_MIPMAP_NEAREST end
+			return STATUS_OK, three.NEAREST_FILTER
+		end
+		if mips > 1 then return STATUS_OK, bt.FILTER_LINEAR_MIPMAP_LINEAR end
+		return STATUS_OK, bt.FILTER_LINEAR
+	end
+	local linear = (word & bt.FILTER_LINEAR) ~= 0 or (word & bt.FILTER_MAG_LINEAR) == bt.FILTER_MAG_LINEAR or aniso ~= 0
+	if linear and (usage & bt.USAGE_LINEAR) == 0 then return bt.ERR_UNSUPPORTED, 0 end
+	return STATUS_OK, word
+end
+
 // Three.js `generateMipmaps = true` analog: allocates a multi-mip Bifrost Texture, uploads mip 0,
 // generates every subsequent mip 1..N-1 with 2x2 box downsampling, and uploads every level via bf.upload_tex_mip!
 export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
@@ -1813,8 +1837,6 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 	end
 	local mem_fl: u32 = desc.mem_flags
 	if mem_fl == 0 then mem_fl = bt.MEM_UPLOAD | bt.MEM_GPU end
-	local flt: u32 = desc.filter
-	if flt == 0 then flt = bt.FILTER_LINEAR_MIPMAP_LINEAR end
 	local req_mips: u32 = desc.mip_levels
 	if req_mips == 0 then req_mips = bt.MIP_LEVELS_AUTO end
 	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, req_mips)
@@ -1832,6 +1854,8 @@ export function tex_create_mipmapped(desc: *const MipTextureDesc): i32
 	end
 	local half_bytes: u64 = scratch_bytes >> 1
 
+	local status, flt = _resolve_filter(desc.dev, fmt, mips, desc.filter)
+	if status ~= STATUS_OK then return status end
 	local td: bt.TextureDesc = {
 		width      = desc.width,
 		height     = desc.height,
@@ -1937,8 +1961,8 @@ export function tex_create_premipped(desc: *const PremippedTextureDesc): i32
 
 	local mem_fl: u32 = desc.mem_flags
 	if mem_fl == 0 then mem_fl = bt.MEM_UPLOAD | bt.MEM_GPU end
-	local flt: u32 = desc.filter
-	if flt == 0 then flt = bt.FILTER_LINEAR_MIPMAP_LINEAR end
+	local status, flt = _resolve_filter(desc.dev, fmt, mips, desc.filter)
+	if status ~= STATUS_OK then return status end
 	local td: bt.TextureDesc = {
 		width      = desc.width,
 		height     = desc.height,
@@ -1992,19 +2016,6 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		return ERR_INVALID
 	end
 
-	local req_mips: u32 = desc.mip_levels
-	if req_mips == 0 then req_mips = bt.MIP_LEVELS_AUTO end
-	local mips: u32 = bf.resolve_mip_levels(desc.width, desc.height, req_mips)
-
-	local td_flt: u32 = desc.filter
-	if td_flt == 0 then
-		if mips > 1 then
-			td_flt = bt.FILTER_LINEAR_MIPMAP_LINEAR
-		else
-			td_flt = bt.FILTER_LINEAR
-		end
-	end
-
 	local md: MipTextureDesc = {
 		dev         = desc.dev,
 		src_rgba8   = desc.src_rgba8,
@@ -2013,7 +2024,7 @@ export function tex_create_and_bind(desc: *const TexCreateBindDesc): i32
 		format      = desc.format,
 		mip_levels  = desc.mip_levels,
 		mem_flags   = desc.mem_flags,
-		filter      = td_flt,
+		filter      = desc.filter,
 		wrap        = desc.wrap & 1,
 		_pad0       = 0,
 		scratch     = desc.scratch,
