@@ -15,6 +15,20 @@ QUAD = 2
 CUBIC = 3
 CLOSE = 4
 OPEN = 5
+MAGIC = 1180257351
+TAG_INFO = 1330007625
+TAG_META = 1096041805
+TAG_CMAP = 1346456899
+TAG_GLYP = 1348029511
+TAG_PATH = 1213481296
+TAG_RULE = 1162630482
+TAG_LINK = 1263421772
+TAG_ANCH = 1212370497
+TAG_KCLS = 1397506891
+TAG_VCLS = 1397506902
+TAG_VERT = 1414677846
+TAG_TRIE = 1162433108
+TAG_KERN = 1314014539
 struct Header
 	magic: u32
 	version: u16
@@ -590,18 +604,18 @@ else
 	end
 end
 region text
-// @hydro-local init_atlas atlas *Atlas glyf3.hydro 206 0 0 16 8 3
-// @hydro-local init_atlas data const*u8 glyf3.hydro 206 1 3 0 8 7
-// @hydro-local init_atlas length u64 glyf3.hydro 206 1 2 0 8 7
-// @hydro-local init_atlas page const*Page glyf3.hydro 208 1 0 0 8 6
-// @hydro-local init_atlas kind u16 glyf3.hydro 211 1 1 0 2 6
-// @hydro-local init_atlas bits u64 glyf3.hydro 216 1 4 0 8 6
-// @hydro-local init_atlas start u64 glyf3.hydro 222 0 0 24 8 2
-// @hydro-local init_atlas stored const*u32 glyf3.hydro 224 1 1 0 8 6
-// @hydro-local init_atlas tiles const*Tile glyf3.hydro 226 1 4 0 8 6
-// @hydro-local init_atlas i u32 glyf3.hydro 227 1 2 0 4 6
-// @hydro-local init_atlas tile const*Tile glyf3.hydro 229 1 1 0 8 6
-// @loc glyf3.hydro:206
+// @hydro-local init_atlas atlas *Atlas glyf3.hydro 221 0 0 16 8 3
+// @hydro-local init_atlas data const*u8 glyf3.hydro 221 1 3 0 8 7
+// @hydro-local init_atlas length u64 glyf3.hydro 221 1 2 0 8 7
+// @hydro-local init_atlas page const*Page glyf3.hydro 223 1 0 0 8 6
+// @hydro-local init_atlas kind u16 glyf3.hydro 226 1 1 0 2 6
+// @hydro-local init_atlas bits u64 glyf3.hydro 231 1 4 0 8 6
+// @hydro-local init_atlas start u64 glyf3.hydro 237 0 0 24 8 2
+// @hydro-local init_atlas stored const*u32 glyf3.hydro 239 1 1 0 8 6
+// @hydro-local init_atlas tiles const*Tile glyf3.hydro 241 1 4 0 8 6
+// @hydro-local init_atlas i u32 glyf3.hydro 242 1 2 0 4 6
+// @hydro-local init_atlas tile const*Tile glyf3.hydro 244 1 1 0 8 6
+// @loc glyf3.hydro:221
 align 4
 init_atlas:
 	do
@@ -613,7 +627,7 @@ init_atlas:
 			mem64[stack + frame.l0] = a0
 			r_s3 := a1
 			r_s2 := a2
-			// @loc glyf3.hydro:207
+			// @loc glyf3.hydro:222
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L2
@@ -628,10 +642,10 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L1:
-			// @loc glyf3.hydro:208
+			// @loc glyf3.hydro:223
 			t0 := r_s3
 			r_s0 := t0
-			// @loc glyf3.hydro:209
+			// @loc glyf3.hydro:224
 			t0 = mem32[r_s0]
 			movi @t1, 1096371271
 			if t0 ~= t1 then
@@ -649,7 +663,7 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L3:
-			// @loc glyf3.hydro:210
+			// @loc glyf3.hydro:225
 			t0 = mem32[r_s0 + 8]
 			if t0 == 0 then
 				goto .L6
@@ -670,10 +684,10 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L5:
-			// @loc glyf3.hydro:211
+			// @loc glyf3.hydro:226
 			t0 = mem16[r_s0 + 6]
 			r_s1 := t0
-			// @loc glyf3.hydro:212
+			// @loc glyf3.hydro:227
 			if r_s1 <u 1 then
 				goto .L8
 			end
@@ -684,9 +698,9 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L7:
-			// @loc glyf3.hydro:213
+			// @loc glyf3.hydro:228
 			if r_s1 >=u 5 then
-				// @loc glyf3.hydro:214
+				// @loc glyf3.hydro:229
 				t0 = mem32[r_s0 + 28]
 				if t0 == 0 then
 					goto .L10
@@ -701,28 +715,28 @@ init_atlas:
 				goto .L0
 				.L9:
 			else
-				// @loc glyf3.hydro:215
+				// @loc glyf3.hydro:230
 				t0 = mem32[r_s0 + 28]
 				if t0 ~= 0 then
 					r0 = 1
 					goto .L0
 				end
 			end
-			// @loc glyf3.hydro:216
+			// @loc glyf3.hydro:231
 			r_s4 = 8
-			// @loc glyf3.hydro:217
+			// @loc glyf3.hydro:232
 			if r_s1 == 1 then
 				r_s4 = 1
 			else
-				// @loc glyf3.hydro:218
+				// @loc glyf3.hydro:233
 				if r_s1 == 2 then
 					r_s4 = 4
 				else
-					// @loc glyf3.hydro:219
+					// @loc glyf3.hydro:234
 					if r_s1 == 6 then
 						r_s4 = 24
 					else
-						// @loc glyf3.hydro:220
+						// @loc glyf3.hydro:235
 						if r_s1 == 7 then
 							goto .L12
 						end
@@ -735,7 +749,7 @@ init_atlas:
 					end
 				end
 			end
-			// @loc glyf3.hydro:221
+			// @loc glyf3.hydro:236
 			t0 = mem32[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s0 + 8]
@@ -748,13 +762,13 @@ init_atlas:
 				r0 = 1
 				goto .L0
 			end
-			// @loc glyf3.hydro:222
+			// @loc glyf3.hydro:237
 			t0 = mem32[r_s0 + 36]
 			t1 = 24
 			t0 *= t1
 			t0 += 40
 			mem64[stack + frame.l6] = t0
-			// @loc glyf3.hydro:223
+			// @loc glyf3.hydro:238
 			t0 := r_s2
 			t0 -= 4
 			t1 := t0
@@ -782,13 +796,13 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L13:
-			// @loc glyf3.hydro:224
+			// @loc glyf3.hydro:239
 			t0 := r_s2
 			t0 -= 4
 			t1 := r_s3
 			t0 += t1
 			r_s1 := t0
-			// @loc glyf3.hydro:225
+			// @loc glyf3.hydro:240
 			a0 := r_s3
 			t0 := r_s2
 			t0 -= 4
@@ -800,27 +814,27 @@ init_atlas:
 				r0 = 2
 				goto .L0
 			end
-			// @loc glyf3.hydro:226
+			// @loc glyf3.hydro:241
 			t0 = 40
 			t1 := r_s3
 			t0 += t1
 			r_s4 := t0
-			// @loc glyf3.hydro:227
+			// @loc glyf3.hydro:242
 			r_s2 = 0
-			// @loc glyf3.hydro:228
+			// @loc glyf3.hydro:243
 			.L15:
 			t0 = mem32[r_s0 + 36]
 			if r_s2 >=u t0 then
 				goto .L16
 			end
-			// @loc glyf3.hydro:229
+			// @loc glyf3.hydro:244
 			t0 := r_s2
 			t1 = 24
 			t0 *= t1
 			t1 := r_s4
 			t0 += t1
 			r_s1 := t0
-			// @loc glyf3.hydro:230
+			// @loc glyf3.hydro:245
 			t0 = mem32[r_s1 + 8]
 			if t0 == 0 then
 				goto .L18
@@ -844,7 +858,7 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L17:
-			// @loc glyf3.hydro:231
+			// @loc glyf3.hydro:246
 			t0 = mem32[r_s1 + 12]
 			if t0 == 0 then
 				goto .L20
@@ -868,22 +882,22 @@ init_atlas:
 			r0 = 1
 			goto .L0
 			.L19:
-			// @loc glyf3.hydro:232
+			// @loc glyf3.hydro:247
 			r_s2:32 += 1
 			goto .L15
 			.L16:
-			// @loc glyf3.hydro:234
+			// @loc glyf3.hydro:249
 			t0 = mem64[stack + frame.l0]
 			t1 := t0
 			t0 := r_s0
 			mem64[t1] = t0
-			// @loc glyf3.hydro:235
+			// @loc glyf3.hydro:250
 			t0 = mem64[stack + frame.l0]
 			t0 += 8
 			t1 := t0
 			t0 := r_s4
 			mem64[t1] = t0
-			// @loc glyf3.hydro:236
+			// @loc glyf3.hydro:251
 			t0 = mem64[stack + frame.l0]
 			t0 += 16
 			mem64[stack + frame.e0] = t0
@@ -892,16 +906,16 @@ init_atlas:
 			t0 += t1
 			t1 = mem64[stack + frame.e0]
 			mem64[t1] = t0
-			// @loc glyf3.hydro:237
+			// @loc glyf3.hydro:252
 			r0 = 0
 			.L0:
 		end
 		ret
 	end
 
-// @hydro-local tile atlas const*Atlas glyf3.hydro 240 2 0 0 8 7
-// @hydro-local tile glyph u32 glyf3.hydro 240 2 1 0 4 7
-// @loc glyf3.hydro:240
+// @hydro-local tile atlas const*Atlas glyf3.hydro 255 2 0 0 8 7
+// @hydro-local tile glyph u32 glyf3.hydro 255 2 1 0 4 7
+// @loc glyf3.hydro:255
 align 4
 tile:
 	do
@@ -911,7 +925,7 @@ tile:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc glyf3.hydro:241
+			// @loc glyf3.hydro:256
 			if r_s6 == 0 then
 				goto .L23
 			end
@@ -924,7 +938,7 @@ tile:
 			r0 = 0
 			goto .L21
 			.L22:
-			// @loc glyf3.hydro:242
+			// @loc glyf3.hydro:257
 			t0 = mem64[r_s5 + 8]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -939,12 +953,12 @@ tile:
 		ret
 	end
 
-// @hydro-local coverage atlas const*Atlas glyf3.hydro 246 1 0 0 8 7
-// @hydro-local coverage x u32 glyf3.hydro 246 2 1 0 4 7
-// @hydro-local coverage y u32 glyf3.hydro 246 1 1 0 4 7
-// @hydro-local coverage page const*Page glyf3.hydro 247 2 2 0 8 6
-// @hydro-local coverage row const*u8 glyf3.hydro 249 1 0 0 8 6
-// @loc glyf3.hydro:246
+// @hydro-local coverage atlas const*Atlas glyf3.hydro 261 1 0 0 8 7
+// @hydro-local coverage x u32 glyf3.hydro 261 2 1 0 4 7
+// @hydro-local coverage y u32 glyf3.hydro 261 1 1 0 4 7
+// @hydro-local coverage page const*Page glyf3.hydro 262 2 2 0 8 6
+// @hydro-local coverage row const*u8 glyf3.hydro 264 1 0 0 8 6
+// @loc glyf3.hydro:261
 align 4
 coverage:
 	do
@@ -956,10 +970,10 @@ coverage:
 			r_s0 := a0
 			r_s6:32 := a1:32
 			r_s1:32 := a2:32
-			// @loc glyf3.hydro:247
+			// @loc glyf3.hydro:262
 			t0 = mem64[r_s0]
 			r_s7 := t0
-			// @loc glyf3.hydro:248
+			// @loc glyf3.hydro:263
 			t0 = mem32[r_s7 + 8]
 			if r_s6 >=u t0 then
 				goto .L26
@@ -973,7 +987,7 @@ coverage:
 			r0 := t0
 			goto .L24
 			.L25:
-			// @loc glyf3.hydro:249
+			// @loc glyf3.hydro:264
 			t0 = mem64[r_s0 + 16]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -985,14 +999,14 @@ coverage:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:250
+			// @loc glyf3.hydro:265
 			t0 = mem16[r_s7 + 6]
 			if t0 == 3 then
 				t0 = mem8[r_s0 + r_s6]
 				r0 := t0
 				goto .L24
 			end
-			// @loc glyf3.hydro:251
+			// @loc glyf3.hydro:266
 			t0 = mem16[r_s7 + 6]
 			if t0 == 2 then
 				t0 := r_s6
@@ -1021,7 +1035,7 @@ coverage:
 				r0 := t0
 				goto .L24
 			end
-			// @loc glyf3.hydro:252
+			// @loc glyf3.hydro:267
 			t0 = mem16[r_s7 + 6]
 			if t0 == 1 then
 				t0 := r_s6
@@ -1049,7 +1063,7 @@ coverage:
 				r0 := t0
 				goto .L24
 			end
-			// @loc glyf3.hydro:253
+			// @loc glyf3.hydro:268
 			movi @t0, 18446744073709551615
 			r0 := t0
 			.L24:
@@ -1057,9 +1071,9 @@ coverage:
 		ret
 	end
 
-// @hydro-local glyph_metrics face const*Face glyf3.hydro 256 2 0 0 8 7
-// @hydro-local glyph_metrics glyph u32 glyf3.hydro 256 2 1 0 4 7
-// @loc glyf3.hydro:256
+// @hydro-local glyph_metrics face const*Face glyf3.hydro 271 2 0 0 8 7
+// @hydro-local glyph_metrics glyph u32 glyf3.hydro 271 2 1 0 4 7
+// @loc glyf3.hydro:271
 align 4
 glyph_metrics:
 	do
@@ -1069,7 +1083,7 @@ glyph_metrics:
 		let r_s5 @ abi.arg0, r_s6 @ abi.arg1
 		frame locals(e0: u64), align 16
 			r_s6:32 := a1:32
-			// @loc glyf3.hydro:257
+			// @loc glyf3.hydro:272
 			if r_s6 == 0 then
 				goto .L29
 			end
@@ -1081,7 +1095,7 @@ glyph_metrics:
 			r0 = 0
 			goto .L27
 			.L28:
-			// @loc glyf3.hydro:258
+			// @loc glyf3.hydro:273
 			t0 = mem64[r_s5 + 40]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s6
@@ -1095,12 +1109,12 @@ glyph_metrics:
 		ret
 	end
 
-// @hydro-local outline face const*Face glyf3.hydro 261 1 0 0 8 7
-// @hydro-local outline glyph u32 glyf3.hydro 261 1 4 0 4 7
-// @hydro-local outline path *Outline glyf3.hydro 261 1 1 0 8 7
-// @hydro-local outline row const*Glyph glyf3.hydro 262 1 2 0 8 6
-// @hydro-local outline limit u32 glyf3.hydro 264 1 3 0 4 6
-// @loc glyf3.hydro:261
+// @hydro-local outline face const*Face glyf3.hydro 276 1 0 0 8 7
+// @hydro-local outline glyph u32 glyf3.hydro 276 1 4 0 4 7
+// @hydro-local outline path *Outline glyf3.hydro 276 1 1 0 8 7
+// @hydro-local outline row const*Glyph glyf3.hydro 277 1 2 0 8 6
+// @hydro-local outline limit u32 glyf3.hydro 279 1 3 0 4 6
+// @loc glyf3.hydro:276
 align 4
 outline:
 	do
@@ -1112,21 +1126,21 @@ outline:
 			r_s0 := a0
 			r_s4:32 := a1:32
 			r_s1 := a2
-			// @loc glyf3.hydro:262
+			// @loc glyf3.hydro:277
 			a0 := r_s0
 			a1 := r_s4
 			invoke glyph_metrics
 			t0 := r0
 			r_s2 := t0
-			// @loc glyf3.hydro:263
+			// @loc glyf3.hydro:278
 			if r_s2 == 0 then
 				r0 = 0
 				goto .L30
 			end
-			// @loc glyf3.hydro:264
+			// @loc glyf3.hydro:279
 			t0 = mem32[r_s0 + 64]
 			r_s3 := t0
-			// @loc glyf3.hydro:265
+			// @loc glyf3.hydro:280
 			t0 = mem32[r_s0 + 48]
 			if r_s4 <u t0 then
 				t0 = mem64[r_s0 + 40]
@@ -1138,7 +1152,7 @@ outline:
 				t0 = mem32[t0]
 				r_s3 := t0
 			end
-			// @loc glyf3.hydro:266
+			// @loc glyf3.hydro:281
 			t0 = mem32[r_s2]
 			if t0 >u r_s3 then
 				goto .L32
@@ -1151,46 +1165,46 @@ outline:
 			r0 = 0
 			goto .L30
 			.L31:
-			// @loc glyf3.hydro:267
+			// @loc glyf3.hydro:282
 			t0 = mem64[r_s0 + 56]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s2]
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			mem64[r_s1] = t0
-			// @loc glyf3.hydro:268
+			// @loc glyf3.hydro:283
 			t0 := r_s3
 			t1 = mem32[r_s2]
 			t0:32 -= t1:32
 			mem32[r_s1 + 8] = t0
-			// @loc glyf3.hydro:269
+			// @loc glyf3.hydro:284
 			t0 = 0
 			mem32[r_s1 + 12] = t0
-			// @loc glyf3.hydro:270
+			// @loc glyf3.hydro:285
 			t0 = 0
 			mem32[r_s1 + 16] = t0
-			// @loc glyf3.hydro:271
+			// @loc glyf3.hydro:286
 			t0 = 0
 			mem32[r_s1 + 20] = t0
-			// @loc glyf3.hydro:272
+			// @loc glyf3.hydro:287
 			t0 = 0
 			mem8[r_s1 + 24] = t0
-			// @loc glyf3.hydro:273
+			// @loc glyf3.hydro:288
 			r0 = 1
 			.L30:
 		end
 		ret
 	end
 
-// @hydro-local next_command path *Outline glyf3.hydro 277 2 2 0 8 7
-// @hydro-local next_command command *Command glyf3.hydro 277 1 3 0 8 7
-// @hydro-local next_command op u8 glyf3.hydro 282 2 1 0 1 6
-// @hydro-local next_command i u32 glyf3.hydro 291 1 2 0 4 6
-// @hydro-local next_command value u32 glyf3.hydro 293 1 1 0 4 6
-// @hydro-local next_command shift u32 glyf3.hydro 294 2 1 0 4 6
-// @hydro-local next_command byte u32 glyf3.hydro 297 1 0 0 4 6
-// @hydro-local next_command coordinate i32 glyf3.hydro 306 2 1 0 4 6
-// @loc glyf3.hydro:277
+// @hydro-local next_command path *Outline glyf3.hydro 292 2 2 0 8 7
+// @hydro-local next_command command *Command glyf3.hydro 292 1 3 0 8 7
+// @hydro-local next_command op u8 glyf3.hydro 297 2 1 0 1 6
+// @hydro-local next_command i u32 glyf3.hydro 306 1 2 0 4 6
+// @hydro-local next_command value u32 glyf3.hydro 308 1 1 0 4 6
+// @hydro-local next_command shift u32 glyf3.hydro 309 2 1 0 4 6
+// @hydro-local next_command byte u32 glyf3.hydro 312 1 0 0 4 6
+// @hydro-local next_command coordinate i32 glyf3.hydro 321 2 1 0 4 6
+// @loc glyf3.hydro:292
 align 4
 next_command:
 	do
@@ -1201,22 +1215,22 @@ next_command:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, locals(e0: u64), align 16
 			r_s7 := a0
 			r_s3 := a1
-			// @loc glyf3.hydro:278
+			// @loc glyf3.hydro:293
 			t0 = mem32[r_s7 + 12]
 			t1 = mem32[r_s7 + 8]
 			if t0 >=u t1 then
-				// @loc glyf3.hydro:279
+				// @loc glyf3.hydro:294
 				t0 = mem8[r_s7 + 24]
 				if t0 ~= 0 then
 					movi @t0, 18446744073709551615
 					r0 := t0
 					goto .L33
 				end
-				// @loc glyf3.hydro:280
+				// @loc glyf3.hydro:295
 				r0 = 0
 				goto .L33
 			end
-			// @loc glyf3.hydro:282
+			// @loc glyf3.hydro:297
 			t0 = mem64[r_s7]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s7 + 12]
@@ -1224,11 +1238,11 @@ next_command:
 			t0 += t1
 			t0 = mem8[t0]
 			r_s6 := t0
-			// @loc glyf3.hydro:283
+			// @loc glyf3.hydro:298
 			t0 = mem32[r_s7 + 12]
 			t0:32 += 1
 			mem32[r_s7 + 12] = t0
-			// @loc glyf3.hydro:284
+			// @loc glyf3.hydro:299
 			if r_s6 >u 5 then
 				goto .L35
 			end
@@ -1251,7 +1265,7 @@ next_command:
 			r0 := t0
 			goto .L33
 			.L34:
-			// @loc glyf3.hydro:285
+			// @loc glyf3.hydro:300
 			t0 := r_s6
 			t1 = 4
 			if_arch aarch64
@@ -1263,13 +1277,13 @@ next_command:
 				movzx @t0:32, r10b
 			end
 			mem8[r_s7 + 24] = t0
-			// @loc glyf3.hydro:286
+			// @loc glyf3.hydro:301
 			t0 := r_s6
 			mem8[r_s3] = t0
-			// @loc glyf3.hydro:287
+			// @loc glyf3.hydro:302
 			t0 = 0
 			mem8[r_s3 + 1] = t0
-			// @loc glyf3.hydro:288
+			// @loc glyf3.hydro:303
 			t0 = mem8[r_s7 + 24]
 			if t0 ~= 0 then
 				goto .L36
@@ -1277,30 +1291,30 @@ next_command:
 			r0 = 1
 			goto .L33
 			.L36:
-			// @loc glyf3.hydro:289
+			// @loc glyf3.hydro:304
 			t0 := r_s6
 			mem8[r_s3 + 1] = t0
-			// @loc glyf3.hydro:290
+			// @loc glyf3.hydro:305
 			if r_s6 == 0 then
 				t0 = 1
 				mem8[r_s3 + 1] = t0
 			end
-			// @loc glyf3.hydro:291
+			// @loc glyf3.hydro:306
 			r_s2 = 0
-			// @loc glyf3.hydro:292
+			// @loc glyf3.hydro:307
 			.L37:
 			t0 = mem8[r_s3 + 1]
 			t0:32 <<= 1
 			if r_s2 >=u t0 then
 				goto .L38
 			end
-			// @loc glyf3.hydro:293
+			// @loc glyf3.hydro:308
 			r_s1 = 0
-			// @loc glyf3.hydro:294
+			// @loc glyf3.hydro:309
 			r_s6 = 0
-			// @loc glyf3.hydro:295
+			// @loc glyf3.hydro:310
 			.L39:
-			// @loc glyf3.hydro:296
+			// @loc glyf3.hydro:311
 			t0 = mem32[r_s7 + 12]
 			t1 = mem32[r_s7 + 8]
 			if t0 >=u t1 then
@@ -1314,7 +1328,7 @@ next_command:
 			r0 := t0
 			goto .L33
 			.L41:
-			// @loc glyf3.hydro:297
+			// @loc glyf3.hydro:312
 			t0 = mem64[r_s7]
 			mem64[stack + frame.e0] = t0
 			t0 = mem32[r_s7 + 12]
@@ -1322,11 +1336,11 @@ next_command:
 			t0 += t1
 			t0 = mem8[t0]
 			r_s0 := t0
-			// @loc glyf3.hydro:298
+			// @loc glyf3.hydro:313
 			t0 = mem32[r_s7 + 12]
 			t0:32 += 1
 			mem32[r_s7 + 12] = t0
-			// @loc glyf3.hydro:299
+			// @loc glyf3.hydro:314
 			t0 := r_s0
 			t0:32 &= 127
 			t1 := r_s6
@@ -1340,9 +1354,9 @@ next_command:
 			t0 := r_s1
 			t0:32 |= t1:32
 			r_s1 := t0
-			// @loc glyf3.hydro:300
+			// @loc glyf3.hydro:315
 			if r_s0 <u 128 then
-				// @loc glyf3.hydro:301
+				// @loc glyf3.hydro:316
 				if r_s6 <=u 0 then
 					goto .L43
 				end
@@ -1353,19 +1367,19 @@ next_command:
 				r0 := t0
 				goto .L33
 				.L43:
-				// @loc glyf3.hydro:302
+				// @loc glyf3.hydro:317
 				goto .L40
 			end
-			// @loc glyf3.hydro:304
+			// @loc glyf3.hydro:319
 			r_s6:32 += 7
 			goto .L39
 			.L40:
-			// @loc glyf3.hydro:306
+			// @loc glyf3.hydro:321
 			t0 := r_s1
 			t0 >>= 1
 			t0 = sext32(t0)
 			r_s6 := t0
-			// @loc glyf3.hydro:307
+			// @loc glyf3.hydro:322
 			t0 := r_s1
 			t0:32 &= 1
 			if t0 ~= 0 then
@@ -1374,27 +1388,27 @@ next_command:
 				t0 = sext32(t0)
 				r_s6 := t0
 			end
-			// @loc glyf3.hydro:308
+			// @loc glyf3.hydro:323
 			t0 := r_s2
 			t0:32 &= 1
 			if t0 == 0 then
-				// @loc glyf3.hydro:309
+				// @loc glyf3.hydro:324
 				t0 = smem32[r_s7 + 16]
 				r_s6 += t0
 				r_s6 = sext32(r_s6)
-				// @loc glyf3.hydro:310
+				// @loc glyf3.hydro:325
 				t0 := r_s6
 				mem32[r_s7 + 16] = t0
 			else
-				// @loc glyf3.hydro:312
+				// @loc glyf3.hydro:327
 				t0 = smem32[r_s7 + 20]
 				r_s6 += t0
 				r_s6 = sext32(r_s6)
-				// @loc glyf3.hydro:313
+				// @loc glyf3.hydro:328
 				t0 := r_s6
 				mem32[r_s7 + 20] = t0
 			end
-			// @loc glyf3.hydro:315
+			// @loc glyf3.hydro:330
 			movi @t0, 18446744073709518848
 			if r_s6 <s t0 then
 				goto .L45
@@ -1408,7 +1422,7 @@ next_command:
 			r0 := t0
 			goto .L33
 			.L44:
-			// @loc glyf3.hydro:316
+			// @loc glyf3.hydro:331
 			t0 := r_s3
 			t0 += 4
 			mem64[stack + frame.e0] = t0
@@ -1419,19 +1433,19 @@ next_command:
 			t1 := t0
 			t0 := r_s6
 			mem32[t1] = t0
-			// @loc glyf3.hydro:317
+			// @loc glyf3.hydro:332
 			r_s2:32 += 1
 			goto .L37
 			.L38:
-			// @loc glyf3.hydro:319
+			// @loc glyf3.hydro:334
 			r0 = 1
 			.L33:
 		end
 		ret
 	end
 
-// @hydro-local scalar code u32 glyf3.hydro 322 2 0 0 4 7
-// @loc glyf3.hydro:322
+// @hydro-local scalar code u32 glyf3.hydro 337 2 0 0 4 7
+// @loc glyf3.hydro:337
 align 4
 scalar:
 	do
@@ -1440,7 +1454,7 @@ scalar:
 		let t0 @ abi.t0, t1 @ abi.t1
 		let r_s5 @ abi.arg0
 		r_s5:32 := a0:32
-		// @loc glyf3.hydro:323
+		// @loc glyf3.hydro:338
 		t0 := r_s5
 		movi @t1, 1114111
 		if_arch aarch64
@@ -1484,13 +1498,13 @@ scalar:
 		ret
 	end
 
-// @hydro-local table_valid table const*Table glyf3.hydro 326 1 3 0 8 7
-// @hydro-local table_valid count u32 glyf3.hydro 326 1 4 0 4 7
-// @hydro-local table_valid sequence bool glyf3.hydro 326 0 0 8 1 3
-// @hydro-local table_valid i u32 glyf3.hydro 327 1 1 0 4 6
-// @hydro-local table_valid row const*Record glyf3.hydro 329 1 0 0 8 6
-// @hydro-local table_valid prev const*Record glyf3.hydro 331 1 2 0 8 6
-// @loc glyf3.hydro:326
+// @hydro-local table_valid table const*Table glyf3.hydro 341 1 3 0 8 7
+// @hydro-local table_valid count u32 glyf3.hydro 341 1 4 0 4 7
+// @hydro-local table_valid sequence bool glyf3.hydro 341 0 0 8 1 3
+// @hydro-local table_valid i u32 glyf3.hydro 342 1 1 0 4 6
+// @hydro-local table_valid row const*Record glyf3.hydro 344 1 0 0 8 6
+// @hydro-local table_valid prev const*Record glyf3.hydro 346 1 2 0 8 6
+// @loc glyf3.hydro:341
 align 4
 table_valid:
 	do
@@ -1502,15 +1516,15 @@ table_valid:
 			r_s3 := a0
 			r_s4:32 := a1:32
 			mem64[stack + frame.l2] = a2
-			// @loc glyf3.hydro:327
+			// @loc glyf3.hydro:342
 			r_s1 = 0
-			// @loc glyf3.hydro:328
+			// @loc glyf3.hydro:343
 			.L50:
 			t0 = mem32[r_s3 + 8]
 			if r_s1 >=u t0 then
 				goto .L51
 			end
-			// @loc glyf3.hydro:329
+			// @loc glyf3.hydro:344
 			t0 = mem64[r_s3]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s1
@@ -1519,9 +1533,9 @@ table_valid:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:330
+			// @loc glyf3.hydro:345
 			if r_s1 >u 0 then
-				// @loc glyf3.hydro:331
+				// @loc glyf3.hydro:346
 				t0 = mem64[r_s3]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -1531,7 +1545,7 @@ table_valid:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc glyf3.hydro:332
+				// @loc glyf3.hydro:347
 				t0 = mem32[r_s0]
 				t1 = mem32[r_s2]
 				if t0 <u t1 then
@@ -1552,10 +1566,10 @@ table_valid:
 				goto .L49
 				.L52:
 			end
-			// @loc glyf3.hydro:334
+			// @loc glyf3.hydro:349
 			t0 = mem64[stack + frame.l2]
 			if t0 ~= 0 then
-				// @loc glyf3.hydro:335
+				// @loc glyf3.hydro:350
 				t0 = mem32[r_s0]
 				if t0 >u r_s1 then
 					goto .L55
@@ -1585,7 +1599,7 @@ table_valid:
 				r0 = 0
 				goto .L49
 				.L54:
-				// @loc glyf3.hydro:336
+				// @loc glyf3.hydro:351
 				t0 = mem32[r_s0]
 				if t0 ~= 0 then
 					goto .L57
@@ -1598,7 +1612,7 @@ table_valid:
 				goto .L49
 				.L57:
 			else
-				// @loc glyf3.hydro:338
+				// @loc glyf3.hydro:353
 				t0 = mem32[r_s0]
 				if t0 == 0 then
 					goto .L59
@@ -1611,7 +1625,7 @@ table_valid:
 				r0 = 0
 				goto .L49
 				.L58:
-				// @loc glyf3.hydro:339
+				// @loc glyf3.hydro:354
 				t0 = mem32[r_s0]
 				if t0 >u r_s4 then
 					goto .L61
@@ -1621,7 +1635,7 @@ table_valid:
 					goto .L60
 				end
 				.L61:
-				// @loc glyf3.hydro:340
+				// @loc glyf3.hydro:355
 				t0 = mem32[r_s0]
 				movi @t1, 2147483648
 				if t0 <=u t1 then
@@ -1636,7 +1650,7 @@ table_valid:
 				r0 = 0
 				goto .L49
 				.L62:
-				// @loc glyf3.hydro:341
+				// @loc glyf3.hydro:356
 				t0 = mem32[r_s0 + 4]
 				movi @t1, 2147483648
 				if t0 <=u t1 then
@@ -1653,28 +1667,28 @@ table_valid:
 				.L64:
 				.L60:
 			end
-			// @loc glyf3.hydro:344
+			// @loc glyf3.hydro:359
 			r_s1:32 += 1
 			goto .L50
 			.L51:
-			// @loc glyf3.hydro:346
+			// @loc glyf3.hydro:361
 			r0 = 1
 			.L49:
 		end
 		ret
 	end
 
-// @hydro-local matrix_valid data const*u16 glyf3.hydro 349 1 1 0 8 7
-// @hydro-local matrix_valid length u32 glyf3.hydro 349 2 1 0 4 7
-// @hydro-local matrix_valid rows u32 glyf3.hydro 351 1 2 0 4 6
-// @hydro-local matrix_valid start u32 glyf3.hydro 352 2 3 0 4 6
-// @hydro-local matrix_valid count u32 glyf3.hydro 354 1 3 0 4 6
-// @hydro-local matrix_valid cells const*Cell glyf3.hydro 356 2 1 0 8 6
-// @hydro-local matrix_valid row u32 glyf3.hydro 357 1 0 0 4 6
-// @hydro-local matrix_valid i u32 glyf3.hydro 358 2 3 0 4 6
-// @hydro-local matrix_valid limit u32 glyf3.hydro 360 2 0 0 4 6
-// @hydro-local matrix_valid previous u8 glyf3.hydro 362 2 2 0 1 6
-// @loc glyf3.hydro:349
+// @hydro-local matrix_valid data const*u16 glyf3.hydro 364 1 1 0 8 7
+// @hydro-local matrix_valid length u32 glyf3.hydro 364 2 1 0 4 7
+// @hydro-local matrix_valid rows u32 glyf3.hydro 366 1 2 0 4 6
+// @hydro-local matrix_valid start u32 glyf3.hydro 367 2 3 0 4 6
+// @hydro-local matrix_valid count u32 glyf3.hydro 369 1 3 0 4 6
+// @hydro-local matrix_valid cells const*Cell glyf3.hydro 371 2 1 0 8 6
+// @hydro-local matrix_valid row u32 glyf3.hydro 372 1 0 0 4 6
+// @hydro-local matrix_valid i u32 glyf3.hydro 373 2 3 0 4 6
+// @hydro-local matrix_valid limit u32 glyf3.hydro 375 2 0 0 4 6
+// @hydro-local matrix_valid previous u8 glyf3.hydro 377 2 2 0 1 6
+// @loc glyf3.hydro:364
 align 4
 matrix_valid:
 	do
@@ -1685,20 +1699,20 @@ matrix_valid:
 		frame save abi.s0, abi.s1, abi.s2, abi.s3, align 16
 			r_s1 := a0
 			r_s6:32 := a1:32
-			// @loc glyf3.hydro:350
+			// @loc glyf3.hydro:365
 			if r_s6 <u 4 then
 				r0 = 0
 				goto .L66
 			end
-			// @loc glyf3.hydro:351
+			// @loc glyf3.hydro:366
 			t0 = mem16[r_s1]
 			r_s2 := t0
-			// @loc glyf3.hydro:352
+			// @loc glyf3.hydro:367
 			t0 := r_s2
 			t0:32 <<= 1
 			t0:32 += 4
 			r_s8 := t0
-			// @loc glyf3.hydro:353
+			// @loc glyf3.hydro:368
 			if r_s8 >u r_s6 then
 				goto .L68
 			end
@@ -1710,12 +1724,12 @@ matrix_valid:
 			r0 = 0
 			goto .L66
 			.L67:
-			// @loc glyf3.hydro:354
+			// @loc glyf3.hydro:369
 			t0 := r_s2
 			t0:32 += 1
 			t0 = mem16[r_s1 + t0 * 2]
 			r_s3 := t0
-			// @loc glyf3.hydro:355
+			// @loc glyf3.hydro:370
 			t0 := r_s3
 			t1 = 3
 			t0:32 *= t1:32
@@ -1726,28 +1740,28 @@ matrix_valid:
 				r0 = 0
 				goto .L66
 			end
-			// @loc glyf3.hydro:356
+			// @loc glyf3.hydro:371
 			t0 := r_s2
 			t0:32 += 2
 			t0 <<= 1
 			t1 := r_s1
 			t0 += t1
 			r_s6 := t0
-			// @loc glyf3.hydro:357
+			// @loc glyf3.hydro:372
 			r_s0 = 1
-			// @loc glyf3.hydro:358
+			// @loc glyf3.hydro:373
 			r_s8 = 0
-			// @loc glyf3.hydro:359
+			// @loc glyf3.hydro:374
 			.L69:
 			if r_s0 >u r_s2 then
 				goto .L70
 			end
-			// @loc glyf3.hydro:360
+			// @loc glyf3.hydro:375
 			t0 := r_s0
 			t0:32 += 1
 			t0 = mem16[r_s1 + t0 * 2]
 			r_s5 := t0
-			// @loc glyf3.hydro:361
+			// @loc glyf3.hydro:376
 			if r_s5 <u r_s8 then
 				goto .L72
 			end
@@ -1758,14 +1772,14 @@ matrix_valid:
 			r0 = 0
 			goto .L66
 			.L71:
-			// @loc glyf3.hydro:362
+			// @loc glyf3.hydro:377
 			r_s7 = 0
-			// @loc glyf3.hydro:363
+			// @loc glyf3.hydro:378
 			.L73:
 			if r_s8 >=u r_s5 then
 				goto .L74
 			end
-			// @loc glyf3.hydro:364
+			// @loc glyf3.hydro:379
 			t0 := r_s8
 			t1 = 3
 			t0 *= t1
@@ -1776,7 +1790,7 @@ matrix_valid:
 				r0 = 0
 				goto .L66
 			end
-			// @loc glyf3.hydro:365
+			// @loc glyf3.hydro:380
 			t0 := r_s8
 			t1 = 3
 			t0 *= t1
@@ -1784,30 +1798,30 @@ matrix_valid:
 			t0 += t1
 			t0 = mem8[t0]
 			r_s7 := t0
-			// @loc glyf3.hydro:366
+			// @loc glyf3.hydro:381
 			r_s8:32 += 1
 			goto .L73
 			.L74:
-			// @loc glyf3.hydro:368
+			// @loc glyf3.hydro:383
 			r_s0:32 += 1
 			goto .L69
 			.L70:
-			// @loc glyf3.hydro:370
+			// @loc glyf3.hydro:385
 			r0 = 1
 			.L66:
 		end
 		ret
 	end
 
-// @hydro-local matrix_value data const*u16 glyf3.hydro 373 2 0 0 8 7
-// @hydro-local matrix_value row u32 glyf3.hydro 373 2 1 0 4 7
-// @hydro-local matrix_value column u32 glyf3.hydro 373 1 0 0 4 7
-// @hydro-local matrix_value cells const*Cell glyf3.hydro 375 1 1 0 8 6
-// @hydro-local matrix_value lo u32 glyf3.hydro 376 2 2 0 4 6
-// @hydro-local matrix_value hi u32 glyf3.hydro 377 2 1 0 4 6
-// @hydro-local matrix_value mid u32 glyf3.hydro 379 2 3 0 4 6
-// @hydro-local matrix_value key u32 glyf3.hydro 380 2 0 0 4 6
-// @loc glyf3.hydro:373
+// @hydro-local matrix_value data const*u16 glyf3.hydro 388 2 0 0 8 7
+// @hydro-local matrix_value row u32 glyf3.hydro 388 2 1 0 4 7
+// @hydro-local matrix_value column u32 glyf3.hydro 388 1 0 0 4 7
+// @hydro-local matrix_value cells const*Cell glyf3.hydro 390 1 1 0 8 6
+// @hydro-local matrix_value lo u32 glyf3.hydro 391 2 2 0 4 6
+// @hydro-local matrix_value hi u32 glyf3.hydro 392 2 1 0 4 6
+// @hydro-local matrix_value mid u32 glyf3.hydro 394 2 3 0 4 6
+// @hydro-local matrix_value key u32 glyf3.hydro 395 2 0 0 4 6
+// @loc glyf3.hydro:388
 align 4
 matrix_value:
 	do
@@ -1818,7 +1832,7 @@ matrix_value:
 		frame save abi.s0, abi.s1, align 16
 			r_s6:32 := a1:32
 			r_s0:32 := a2:32
-			// @loc glyf3.hydro:374
+			// @loc glyf3.hydro:389
 			if r_s6 == 0 then
 				goto .L77
 			end
@@ -1830,32 +1844,32 @@ matrix_value:
 			r0 = 0
 			goto .L75
 			.L76:
-			// @loc glyf3.hydro:375
+			// @loc glyf3.hydro:390
 			t0 = mem16[r_s5]
 			t0:32 += 2
 			t0 <<= 1
 			t1 := r_s5
 			t0 += t1
 			r_s1 := t0
-			// @loc glyf3.hydro:376
+			// @loc glyf3.hydro:391
 			t0 = mem16[r_s5 + r_s6 * 2]
 			r_s7 := t0
-			// @loc glyf3.hydro:377
+			// @loc glyf3.hydro:392
 			t0 := r_s6
 			t0:32 += 1
 			t0 = mem16[r_s5 + t0 * 2]
 			r_s6 := t0
-			// @loc glyf3.hydro:378
+			// @loc glyf3.hydro:393
 			.L78:
 			if r_s7 >=u r_s6 then
 				goto .L79
 			end
-			// @loc glyf3.hydro:379
+			// @loc glyf3.hydro:394
 			t0 := r_s7
 			t0:32 += r_s6:32
 			t0 >>= 1
 			r_s8 := t0
-			// @loc glyf3.hydro:380
+			// @loc glyf3.hydro:395
 			t0 := r_s8
 			t1 = 3
 			t0 *= t1
@@ -1863,7 +1877,7 @@ matrix_value:
 			t0 += t1
 			t0 = mem8[t0]
 			r_s5 := t0
-			// @loc glyf3.hydro:381
+			// @loc glyf3.hydro:396
 			if r_s5 == r_s0 then
 				t0 := r_s8
 				t1 = 3
@@ -1874,7 +1888,7 @@ matrix_value:
 				r0 := t0
 				goto .L75
 			end
-			// @loc glyf3.hydro:382
+			// @loc glyf3.hydro:397
 			if r_s5 <u r_s0 then
 				t0 := r_s8
 				t0:32 += 1
@@ -1884,33 +1898,33 @@ matrix_value:
 			end
 			goto .L78
 			.L79:
-			// @loc glyf3.hydro:384
+			// @loc glyf3.hydro:399
 			r0 = 0
 			.L75:
 		end
 		ret
 	end
 
-// @hydro-local valid face *Face glyf3.hydro 387 1 1 0 8 7
-// @hydro-local valid link_bytes u32 glyf3.hydro 387 0 0 8 4 3
-// @hydro-local valid rule_bytes u32 glyf3.hydro 387 1 4 0 4 7
-// @hydro-local valid i u32 glyf3.hydro 390 1 3 0 4 6
-// @hydro-local valid item const*Mapping glyf3.hydro 392 1 0 0 8 6
-// @hydro-local valid anchor const*Anchor glyf3.hydro 399 1 0 0 8 6
-// @hydro-local valid prev const*Anchor glyf3.hydro 402 1 2 0 8 6
-// @hydro-local valid total u32 glyf3.hydro 408 0 0 16 4 2
-// @hydro-local valid next_link u32 glyf3.hydro 409 1 4 0 4 6
-// @hydro-local valid start u32 glyf3.hydro 411 1 0 0 4 6
-// @hydro-local valid maximum u64 glyf3.hydro 416 0 0 24 8 2
-// @hydro-local valid path Outline glyf3.hydro 417 0 0 48 32 2
-// @hydro-local valid command Command glyf3.hydro 418 0 0 80 28 2
-// @hydro-local valid cost u64 glyf3.hydro 422 1 2 0 8 6
-// @hydro-local valid result i32 glyf3.hydro 423 1 0 0 4 6
-// @hydro-local valid group const*Links glyf3.hydro 431 0 0 32 8 2
-// @hydro-local valid layer bool glyf3.hydro 433 0 0 40 1 2
-// @hydro-local valid link const*Link glyf3.hydro 435 1 0 0 8 6
-// @hydro-local valid child const*Links glyf3.hydro 440 1 0 0 8 6
-// @loc glyf3.hydro:387
+// @hydro-local valid face *Face glyf3.hydro 402 1 1 0 8 7
+// @hydro-local valid link_bytes u32 glyf3.hydro 402 0 0 8 4 3
+// @hydro-local valid rule_bytes u32 glyf3.hydro 402 1 4 0 4 7
+// @hydro-local valid i u32 glyf3.hydro 405 1 3 0 4 6
+// @hydro-local valid item const*Mapping glyf3.hydro 407 1 0 0 8 6
+// @hydro-local valid anchor const*Anchor glyf3.hydro 414 1 0 0 8 6
+// @hydro-local valid prev const*Anchor glyf3.hydro 417 1 2 0 8 6
+// @hydro-local valid total u32 glyf3.hydro 423 0 0 16 4 2
+// @hydro-local valid next_link u32 glyf3.hydro 424 1 4 0 4 6
+// @hydro-local valid start u32 glyf3.hydro 426 1 0 0 4 6
+// @hydro-local valid maximum u64 glyf3.hydro 431 0 0 24 8 2
+// @hydro-local valid path Outline glyf3.hydro 432 0 0 48 32 2
+// @hydro-local valid command Command glyf3.hydro 433 0 0 80 28 2
+// @hydro-local valid cost u64 glyf3.hydro 437 1 2 0 8 6
+// @hydro-local valid result i32 glyf3.hydro 438 1 0 0 4 6
+// @hydro-local valid group const*Links glyf3.hydro 446 0 0 32 8 2
+// @hydro-local valid layer bool glyf3.hydro 448 0 0 40 1 2
+// @hydro-local valid link const*Link glyf3.hydro 450 1 0 0 8 6
+// @hydro-local valid child const*Links glyf3.hydro 455 1 0 0 8 6
+// @loc glyf3.hydro:402
 align 4
 valid:
 	do
@@ -1923,7 +1937,7 @@ valid:
 			t0:32 := a1:32
 			mem64[stack + frame.l1] = t0
 			r_s4:32 := a2:32
-			// @loc glyf3.hydro:388
+			// @loc glyf3.hydro:403
 			t0 = mem64[r_s1]
 			if t0 == 0 then
 				goto .L82
@@ -1948,7 +1962,7 @@ valid:
 			r0 = 0
 			goto .L80
 			.L81:
-			// @loc glyf3.hydro:389
+			// @loc glyf3.hydro:404
 			t0 = mem64[r_s1]
 			t0 = mem32[t0]
 			if t0 == 0 then
@@ -1983,15 +1997,15 @@ valid:
 			r0 = 0
 			goto .L80
 			.L83:
-			// @loc glyf3.hydro:390
+			// @loc glyf3.hydro:405
 			r_s3 = 0
-			// @loc glyf3.hydro:391
+			// @loc glyf3.hydro:406
 			.L85:
 			t0 = mem32[r_s1 + 32]
 			if r_s3 >=u t0 then
 				goto .L86
 			end
-			// @loc glyf3.hydro:392
+			// @loc glyf3.hydro:407
 			t0 = mem64[r_s1 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -1999,7 +2013,7 @@ valid:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:393
+			// @loc glyf3.hydro:408
 			t0 = mem32[r_s0]
 			mem64[stack + frame.e0] = t0
 			movi @t1, 1114111
@@ -2030,7 +2044,7 @@ valid:
 			r0 = 0
 			goto .L80
 			.L87:
-			// @loc glyf3.hydro:394
+			// @loc glyf3.hydro:409
 			if r_s3 <=u 0 then
 				goto .L90
 			end
@@ -2049,19 +2063,19 @@ valid:
 			r0 = 0
 			goto .L80
 			.L90:
-			// @loc glyf3.hydro:395
+			// @loc glyf3.hydro:410
 			r_s3:32 += 1
 			goto .L85
 			.L86:
-			// @loc glyf3.hydro:397
+			// @loc glyf3.hydro:412
 			r_s3 = 0
-			// @loc glyf3.hydro:398
+			// @loc glyf3.hydro:413
 			.L91:
 			t0 = mem32[r_s1 + 160]
 			if r_s3 >=u t0 then
 				goto .L92
 			end
-			// @loc glyf3.hydro:399
+			// @loc glyf3.hydro:414
 			t0 = mem64[r_s1 + 152]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s3
@@ -2070,7 +2084,7 @@ valid:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:400
+			// @loc glyf3.hydro:415
 			t0 = mem32[r_s0]
 			if t0 <u 2 then
 				goto .L94
@@ -2089,9 +2103,9 @@ valid:
 			r0 = 0
 			goto .L80
 			.L93:
-			// @loc glyf3.hydro:401
+			// @loc glyf3.hydro:416
 			if r_s3 >u 0 then
-				// @loc glyf3.hydro:402
+				// @loc glyf3.hydro:417
 				t0 = mem64[r_s1 + 152]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -2101,7 +2115,7 @@ valid:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s2 := t0
-				// @loc glyf3.hydro:403
+				// @loc glyf3.hydro:418
 				t0 = mem32[r_s2]
 				t1 = mem32[r_s0]
 				if t0 >u t1 then
@@ -2122,11 +2136,11 @@ valid:
 				goto .L80
 				.L95:
 			end
-			// @loc glyf3.hydro:405
+			// @loc glyf3.hydro:420
 			r_s3:32 += 1
 			goto .L91
 			.L92:
-			// @loc glyf3.hydro:407
+			// @loc glyf3.hydro:422
 			t0 = mem64[r_s1 + 168]
 			if t0 == 0 then
 				goto .L97
@@ -2138,19 +2152,19 @@ valid:
 			r0 = 0
 			goto .L80
 			.L97:
-			// @loc glyf3.hydro:408
+			// @loc glyf3.hydro:423
 			t0 = 0
 			mem64[stack + frame.l7] = t0
-			// @loc glyf3.hydro:409
+			// @loc glyf3.hydro:424
 			r_s4 = 0
-			// @loc glyf3.hydro:410
+			// @loc glyf3.hydro:425
 			t0 = mem64[r_s1 + 136]
 			if t0 ~= 0 then
-				// @loc glyf3.hydro:411
+				// @loc glyf3.hydro:426
 				t0 = mem32[r_s1 + 48]
 				t0:32 <<= 4
 				r_s0 := t0
-				// @loc glyf3.hydro:412
+				// @loc glyf3.hydro:427
 				t0 = mem64[stack + frame.l1]
 				if r_s0 >u t0 then
 					goto .L99
@@ -2175,7 +2189,7 @@ valid:
 				r0 = 0
 				goto .L80
 				.L98:
-				// @loc glyf3.hydro:413
+				// @loc glyf3.hydro:428
 				t0 = mem64[stack + frame.l1]
 				t0:32 -= r_s0:32
 				movi @t1, 2576980378
@@ -2188,7 +2202,7 @@ valid:
 				r0 >>= 4
 				t0 := r0
 				mem64[stack + frame.l7] = t0
-				// @loc glyf3.hydro:414
+				// @loc glyf3.hydro:429
 				t0 = mem64[r_s1 + 136]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s1 + 48]
@@ -2197,20 +2211,20 @@ valid:
 				t0 += t1
 				mem64[r_s1 + 144] = t0
 			end
-			// @loc glyf3.hydro:416
+			// @loc glyf3.hydro:431
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc glyf3.hydro:417
-			// @loc glyf3.hydro:418
-			// @loc glyf3.hydro:419
+			// @loc glyf3.hydro:432
+			// @loc glyf3.hydro:433
+			// @loc glyf3.hydro:434
 			r_s3 = 1
-			// @loc glyf3.hydro:420
+			// @loc glyf3.hydro:435
 			.L100:
 			t0 = mem32[r_s1 + 48]
 			if r_s3 >u t0 then
 				goto .L101
 			end
-			// @loc glyf3.hydro:421
+			// @loc glyf3.hydro:436
 			a0 := r_s1
 			a1 := r_s3
 			addr_stack @t0, frame.l11
@@ -2223,9 +2237,9 @@ valid:
 			r0 = 0
 			goto .L80
 			.L102:
-			// @loc glyf3.hydro:422
+			// @loc glyf3.hydro:437
 			r_s2 = 1
-			// @loc glyf3.hydro:423
+			// @loc glyf3.hydro:438
 			addr_stack @t0, frame.l11
 			a0 := t0
 			addr_stack @t0, frame.l12
@@ -2234,14 +2248,14 @@ valid:
 			t0 := r0
 			t0 = sext32(t0)
 			r_s0 := t0
-			// @loc glyf3.hydro:424
+			// @loc glyf3.hydro:439
 			.L103:
 			if r_s0 <=s 0 then
 				goto .L104
 			end
-			// @loc glyf3.hydro:425
+			// @loc glyf3.hydro:440
 			r_s2 += 1
-			// @loc glyf3.hydro:426
+			// @loc glyf3.hydro:441
 			addr_stack @t0, frame.l11
 			a0 := t0
 			addr_stack @t0, frame.l12
@@ -2252,7 +2266,7 @@ valid:
 			r_s0 := t0
 			goto .L103
 			.L104:
-			// @loc glyf3.hydro:428
+			// @loc glyf3.hydro:443
 			if r_s0 <s 0 then
 				goto .L106
 			end
@@ -2265,7 +2279,7 @@ valid:
 			r0 = 0
 			goto .L80
 			.L105:
-			// @loc glyf3.hydro:429
+			// @loc glyf3.hydro:444
 			t0 = mem64[r_s1 + 168]
 			if t0 == 0 then
 				goto .L107
@@ -2283,10 +2297,10 @@ valid:
 			r0 = 0
 			goto .L80
 			.L107:
-			// @loc glyf3.hydro:430
+			// @loc glyf3.hydro:445
 			t0 = mem64[r_s1 + 136]
 			if t0 ~= 0 then
-				// @loc glyf3.hydro:431
+				// @loc glyf3.hydro:446
 				t0 = mem64[r_s1 + 136]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s3
@@ -2295,7 +2309,7 @@ valid:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				mem64[stack + frame.l15] = t0
-				// @loc glyf3.hydro:432
+				// @loc glyf3.hydro:447
 				t0 = mem32[t0 + 8]
 				if t0 ~= r_s4 then
 					goto .L109
@@ -2314,10 +2328,10 @@ valid:
 				r0 = 0
 				goto .L80
 				.L108:
-				// @loc glyf3.hydro:433
+				// @loc glyf3.hydro:448
 				t0 = 0
 				mem64[stack + frame.l16] = t0
-				// @loc glyf3.hydro:434
+				// @loc glyf3.hydro:449
 				.L110:
 				t0 = mem64[stack + frame.l15]
 				t0 = mem32[t0 + 8]
@@ -2330,7 +2344,7 @@ valid:
 				if r_s4 >=u t0 then
 					goto .L111
 				end
-				// @loc glyf3.hydro:435
+				// @loc glyf3.hydro:450
 				t0 = mem64[r_s1 + 144]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s4
@@ -2339,7 +2353,7 @@ valid:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc glyf3.hydro:436
+				// @loc glyf3.hydro:451
 				t0 = mem32[r_s0]
 				if t0 == 0 then
 					goto .L113
@@ -2360,7 +2374,7 @@ valid:
 				r0 = 0
 				goto .L80
 				.L112:
-				// @loc glyf3.hydro:437
+				// @loc glyf3.hydro:452
 				t0 = mem8[r_s0 + 16]
 				if t0 == 2 then
 					goto .L114
@@ -2372,7 +2386,7 @@ valid:
 				r0 = 0
 				goto .L80
 				.L114:
-				// @loc glyf3.hydro:438
+				// @loc glyf3.hydro:453
 				t0 = mem8[r_s0 + 16]
 				if t0 ~= 0 then
 					goto .L115
@@ -2389,7 +2403,7 @@ valid:
 				r0 = 0
 				goto .L80
 				.L115:
-				// @loc glyf3.hydro:439
+				// @loc glyf3.hydro:454
 				t0 = mem8[r_s0 + 16]
 				t1 = 0
 				if_arch aarch64
@@ -2401,7 +2415,7 @@ valid:
 					movzx @t0:32, r10b
 				end
 				mem64[stack + frame.l16] = t0
-				// @loc glyf3.hydro:440
+				// @loc glyf3.hydro:455
 				t0 = mem64[r_s1 + 136]
 				mem64[stack + frame.e0] = t0
 				t0 = mem32[r_s0]
@@ -2410,7 +2424,7 @@ valid:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s0 := t0
-				// @loc glyf3.hydro:441
+				// @loc glyf3.hydro:456
 				t0 = mem32[r_s0 + 12]
 				if t0 <=u 0 then
 					goto .L117
@@ -2432,7 +2446,7 @@ valid:
 				r0 = 0
 				goto .L80
 				.L117:
-				// @loc glyf3.hydro:442
+				// @loc glyf3.hydro:457
 				t0 = mem64[r_s0]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[r_s1]
@@ -2444,14 +2458,14 @@ valid:
 					r0 = 0
 					goto .L80
 				end
-				// @loc glyf3.hydro:443
+				// @loc glyf3.hydro:458
 				t0 = mem64[r_s0]
 				r_s2 += t0
-				// @loc glyf3.hydro:444
+				// @loc glyf3.hydro:459
 				r_s4:32 += 1
 				goto .L110
 				.L111:
-				// @loc glyf3.hydro:446
+				// @loc glyf3.hydro:461
 				t0 = mem64[stack + frame.l15]
 				t0 = mem64[t0]
 				if r_s2 ~= t0 then
@@ -2459,17 +2473,17 @@ valid:
 					goto .L80
 				end
 			end
-			// @loc glyf3.hydro:448
+			// @loc glyf3.hydro:463
 			t0 = mem64[stack + frame.l10]
 			if r_s2 >u t0 then
 				t0 := r_s2
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc glyf3.hydro:449
+			// @loc glyf3.hydro:464
 			r_s3:32 += 1
 			goto .L100
 			.L101:
-			// @loc glyf3.hydro:451
+			// @loc glyf3.hydro:466
 			t0 = mem64[stack + frame.l7]
 			if r_s4 ~= t0 then
 				goto .L119
@@ -2485,7 +2499,7 @@ valid:
 			r0 = 0
 			goto .L80
 			.L118:
-			// @loc glyf3.hydro:452
+			// @loc glyf3.hydro:467
 			t0 := r_s1
 			t0 += 72
 			a0 := t0
@@ -2524,24 +2538,24 @@ valid:
 		ret
 	end
 
-// @hydro-local init face *Face glyf3.hydro 455 0 0 8 8 3
-// @hydro-local init data const*u8 glyf3.hydro 455 0 0 16 8 3
-// @hydro-local init length u64 glyf3.hydro 455 0 0 24 8 3
-// @hydro-local init index u32 glyf3.hydro 455 0 0 32 4 3
-// @hydro-local init header const*Header glyf3.hydro 457 1 4 0 8 6
-// @hydro-local init size u64 glyf3.hydro 460 1 0 0 8 6
-// @hydro-local init entries const*Entry glyf3.hydro 463 0 0 40 8 2
-// @hydro-local init cursor u64 glyf3.hydro 464 0 0 48 8 2
-// @hydro-local init view Face glyf3.hydro 465 0 0 80 176 2
-// @hydro-local init link_bytes u32 glyf3.hydro 466 0 0 56 4 2
-// @hydro-local init rule_bytes u32 glyf3.hydro 467 0 0 64 4 2
-// @hydro-local init i u32 glyf3.hydro 468 0 0 72 4 2
-// @hydro-local init entry const*Entry glyf3.hydro 470 1 0 0 8 6
-// @hydro-local init bytes const*u8 glyf3.hydro 475 1 2 0 8 6
-// @hydro-local init n u32 glyf3.hydro 476 1 1 0 4 6
-// @hydro-local init data16 const*u16 glyf3.hydro 510 1 3 0 8 6
-// @hydro-local init table *Table glyf3.hydro 520 1 3 0 8 6
-// @loc glyf3.hydro:455
+// @hydro-local init face *Face glyf3.hydro 470 0 0 8 8 3
+// @hydro-local init data const*u8 glyf3.hydro 470 0 0 16 8 3
+// @hydro-local init length u64 glyf3.hydro 470 0 0 24 8 3
+// @hydro-local init index u32 glyf3.hydro 470 0 0 32 4 3
+// @hydro-local init header const*Header glyf3.hydro 472 1 4 0 8 6
+// @hydro-local init size u64 glyf3.hydro 475 1 0 0 8 6
+// @hydro-local init entries const*Entry glyf3.hydro 478 0 0 40 8 2
+// @hydro-local init cursor u64 glyf3.hydro 479 0 0 48 8 2
+// @hydro-local init view Face glyf3.hydro 480 0 0 80 176 2
+// @hydro-local init link_bytes u32 glyf3.hydro 481 0 0 56 4 2
+// @hydro-local init rule_bytes u32 glyf3.hydro 482 0 0 64 4 2
+// @hydro-local init i u32 glyf3.hydro 483 0 0 72 4 2
+// @hydro-local init entry const*Entry glyf3.hydro 485 1 0 0 8 6
+// @hydro-local init bytes const*u8 glyf3.hydro 490 1 2 0 8 6
+// @hydro-local init n u32 glyf3.hydro 491 1 1 0 4 6
+// @hydro-local init data16 const*u16 glyf3.hydro 525 1 3 0 8 6
+// @hydro-local init table *Table glyf3.hydro 535 1 3 0 8 6
+// @loc glyf3.hydro:470
 align 4
 init:
 	do
@@ -2555,7 +2569,7 @@ init:
 			mem64[stack + frame.l2] = a2
 			t0:32 := a3:32
 			mem64[stack + frame.l3] = t0
-			// @loc glyf3.hydro:456
+			// @loc glyf3.hydro:471
 			t0 = mem64[stack + frame.l0]
 			if t0 == 0 then
 				goto .L124
@@ -2572,10 +2586,10 @@ init:
 			r0 = 1
 			goto .L122
 			.L123:
-			// @loc glyf3.hydro:457
+			// @loc glyf3.hydro:472
 			t0 = mem64[stack + frame.l1]
 			r_s4 := t0
-			// @loc glyf3.hydro:458
+			// @loc glyf3.hydro:473
 			t0 = mem32[r_s4]
 			movi @t1, 1180257351
 			if t0 ~= t1 then
@@ -2586,14 +2600,19 @@ init:
 				goto .L126
 			end
 			t0 = mem16[r_s4 + 6]
-			if t0 == 24 then
+			mem64[stack + frame.e0] = t0
+			t0 = 24
+			t0 = zext16(t0)
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
+			if t0 == t1 then
 				goto .L125
 			end
 			.L126:
 			r0 = 1
 			goto .L122
 			.L125:
-			// @loc glyf3.hydro:459
+			// @loc glyf3.hydro:474
 			t0 = mem32[r_s4 + 8]
 			t1 := t0
 			t0 = mem64[stack + frame.l2]
@@ -2614,19 +2633,22 @@ init:
 			r0 = 1
 			goto .L122
 			.L127:
-			// @loc glyf3.hydro:460
+			// @loc glyf3.hydro:475
 			t0 = mem32[r_s4 + 16]
-			t1 = 20
+			mem64[stack + frame.e0] = t0
+			t0 = 20
+			t1 := t0
+			t0 = mem64[stack + frame.e0]
 			t0 *= t1
 			r_s0 := t0
-			// @loc glyf3.hydro:461
+			// @loc glyf3.hydro:476
 			t0 = mem64[stack + frame.l2]
 			t0 -= 24
 			if r_s0 >u t0 then
 				r0 = 1
 				goto .L122
 			end
-			// @loc glyf3.hydro:462
+			// @loc glyf3.hydro:477
 			t0 = 24
 			t1 = mem64[stack + frame.l1]
 			t0 += t1
@@ -2640,16 +2662,16 @@ init:
 				r0 = 2
 				goto .L122
 			end
-			// @loc glyf3.hydro:463
+			// @loc glyf3.hydro:478
 			t0 = 24
 			t1 = mem64[stack + frame.l1]
 			t0 += t1
 			mem64[stack + frame.l6] = t0
-			// @loc glyf3.hydro:464
+			// @loc glyf3.hydro:479
 			t0 := r_s0
 			t0 += 24
 			mem64[stack + frame.l7] = t0
-			// @loc glyf3.hydro:465
+			// @loc glyf3.hydro:480
 			addr_stack @t0, frame.l8
 			mem64[stack + frame.e0] = t0
 			a0 = 0
@@ -2662,30 +2684,30 @@ init:
 			if t1 >=u 8 then
 				goto .L129
 			end
-			// @loc glyf3.hydro:466
+			// @loc glyf3.hydro:481
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc glyf3.hydro:467
+			// @loc glyf3.hydro:482
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc glyf3.hydro:468
+			// @loc glyf3.hydro:483
 			t0 = 0
 			mem64[stack + frame.l11] = t0
-			// @loc glyf3.hydro:469
+			// @loc glyf3.hydro:484
 			.L130:
 			t0 = mem64[stack + frame.l11]
 			t1 = mem32[r_s4 + 16]
 			if t0 >=u t1 then
 				goto .L131
 			end
-			// @loc glyf3.hydro:470
+			// @loc glyf3.hydro:485
 			t0 = mem64[stack + frame.l11]
 			t1 = 20
 			t0 *= t1
 			t1 = mem64[stack + frame.l6]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:471
+			// @loc glyf3.hydro:486
 			t0 = mem32[r_s0]
 			t1 = mem32[r_s4 + 12]
 			if t0 >=u t1 then
@@ -2700,31 +2722,31 @@ init:
 			r0 = 1
 			goto .L122
 			.L132:
-			// @loc glyf3.hydro:472
+			// @loc glyf3.hydro:487
 			t0 = mem32[r_s0 + 12]
 			t1 := t0
 			t0 = mem64[stack + frame.l7]
 			t0 += t1
 			mem64[stack + frame.l7] = t0
-			// @loc glyf3.hydro:473
+			// @loc glyf3.hydro:488
 			t1 = mem64[stack + frame.l2]
 			if t0 >u t1 then
 				r0 = 1
 				goto .L122
 			end
-			// @loc glyf3.hydro:474
+			// @loc glyf3.hydro:489
 			t0 = mem32[r_s0]
 			t1 = mem64[stack + frame.l3]
 			if t0 == t1 then
-				// @loc glyf3.hydro:475
+				// @loc glyf3.hydro:490
 				t0 = mem32[r_s0 + 8]
 				t1 = mem64[stack + frame.l1]
 				t0 += t1
 				r_s2 := t0
-				// @loc glyf3.hydro:476
+				// @loc glyf3.hydro:491
 				t0 = mem32[r_s0 + 12]
 				r_s1 := t0
-				// @loc glyf3.hydro:477
+				// @loc glyf3.hydro:492
 				a0 := r_s2
 				t0 := r_s1
 				a1 := t0
@@ -2735,11 +2757,11 @@ init:
 					r0 = 2
 					goto .L122
 				end
-				// @loc glyf3.hydro:478
+				// @loc glyf3.hydro:493
 				t0 = mem32[r_s0 + 4]
 				movi @t1, 1330007625
 				if t0 == t1 then
-					// @loc glyf3.hydro:479
+					// @loc glyf3.hydro:494
 					addr_stack @t0, frame.l8
 					t0 = mem64[t0]
 					if t0 ~= 0 then
@@ -2752,18 +2774,18 @@ init:
 					r0 = 1
 					goto .L122
 					.L134:
-					// @loc glyf3.hydro:480
+					// @loc glyf3.hydro:495
 					addr_stack @t0, frame.l8
 					mem64[stack + frame.e0] = t0
 					t0 := r_s2
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 				else
-					// @loc glyf3.hydro:481
+					// @loc glyf3.hydro:496
 					t0 = mem32[r_s0 + 4]
 					movi @t1, 1096041805
 					if t0 == t1 then
-						// @loc glyf3.hydro:482
+						// @loc glyf3.hydro:497
 						addr_stack @t0, frame.l8
 						t0 = mem64[t0 + 8]
 						if t0 ~= 0 then
@@ -2776,24 +2798,24 @@ init:
 						r0 = 1
 						goto .L122
 						.L136:
-						// @loc glyf3.hydro:483
+						// @loc glyf3.hydro:498
 						addr_stack @t0, frame.l8
 						t0 += 8
 						t1 := t0
 						t0 := r_s2
 						mem64[t1] = t0
-						// @loc glyf3.hydro:484
+						// @loc glyf3.hydro:499
 						addr_stack @t0, frame.l8
 						t0 += 16
 						t1 := t0
 						t0 := r_s1
 						mem32[t1] = t0
 					else
-						// @loc glyf3.hydro:485
+						// @loc glyf3.hydro:500
 						t0 = mem32[r_s0 + 4]
 						movi @t1, 1346456899
 						if t0 == t1 then
-							// @loc glyf3.hydro:486
+							// @loc glyf3.hydro:501
 							addr_stack @t0, frame.l8
 							t0 = mem64[t0 + 24]
 							if t0 ~= 0 then
@@ -2808,14 +2830,14 @@ init:
 							r0 = 1
 							goto .L122
 							.L138:
-							// @loc glyf3.hydro:487
+							// @loc glyf3.hydro:502
 							addr_stack @t0, frame.l8
 							t0 += 24
 							mem64[stack + frame.e0] = t0
 							t0 := r_s2
 							t1 = mem64[stack + frame.e0]
 							mem64[t1] = t0
-							// @loc glyf3.hydro:488
+							// @loc glyf3.hydro:503
 							addr_stack @t0, frame.l8
 							t0 += 32
 							mem64[stack + frame.e0] = t0
@@ -2824,11 +2846,11 @@ init:
 							t1 = mem64[stack + frame.e0]
 							mem32[t1] = t0
 						else
-							// @loc glyf3.hydro:489
+							// @loc glyf3.hydro:504
 							t0 = mem32[r_s0 + 4]
 							movi @t1, 1348029511
 							if t0 == t1 then
-								// @loc glyf3.hydro:490
+								// @loc glyf3.hydro:505
 								addr_stack @t0, frame.l8
 								t0 = mem64[t0 + 40]
 								if t0 ~= 0 then
@@ -2843,14 +2865,14 @@ init:
 								r0 = 1
 								goto .L122
 								.L140:
-								// @loc glyf3.hydro:491
+								// @loc glyf3.hydro:506
 								addr_stack @t0, frame.l8
 								t0 += 40
 								mem64[stack + frame.e0] = t0
 								t0 := r_s2
 								t1 = mem64[stack + frame.e0]
 								mem64[t1] = t0
-								// @loc glyf3.hydro:492
+								// @loc glyf3.hydro:507
 								addr_stack @t0, frame.l8
 								t0 += 48
 								mem64[stack + frame.e0] = t0
@@ -2859,78 +2881,78 @@ init:
 								t1 = mem64[stack + frame.e0]
 								mem32[t1] = t0
 							else
-								// @loc glyf3.hydro:493
+								// @loc glyf3.hydro:508
 								t0 = mem32[r_s0 + 4]
 								movi @t1, 1213481296
 								if t0 == t1 then
-									// @loc glyf3.hydro:494
+									// @loc glyf3.hydro:509
 									addr_stack @t0, frame.l8
 									t0 = mem64[t0 + 56]
 									if t0 ~= 0 then
 										r0 = 1
 										goto .L122
 									end
-									// @loc glyf3.hydro:495
+									// @loc glyf3.hydro:510
 									addr_stack @t0, frame.l8
 									t0 += 56
 									t1 := t0
 									t0 := r_s2
 									mem64[t1] = t0
-									// @loc glyf3.hydro:496
+									// @loc glyf3.hydro:511
 									addr_stack @t0, frame.l8
 									t0 += 64
 									t1 := t0
 									t0 := r_s1
 									mem32[t1] = t0
 								else
-									// @loc glyf3.hydro:497
+									// @loc glyf3.hydro:512
 									t0 = mem32[r_s0 + 4]
 									movi @t1, 1263421772
 									if t0 == t1 then
-										// @loc glyf3.hydro:498
+										// @loc glyf3.hydro:513
 										addr_stack @t0, frame.l8
 										t0 = mem64[t0 + 136]
 										if t0 ~= 0 then
 											r0 = 1
 											goto .L122
 										end
-										// @loc glyf3.hydro:499
+										// @loc glyf3.hydro:514
 										addr_stack @t0, frame.l8
 										t0 += 136
 										mem64[stack + frame.e0] = t0
 										t0 := r_s2
 										t1 = mem64[stack + frame.e0]
 										mem64[t1] = t0
-										// @loc glyf3.hydro:500
+										// @loc glyf3.hydro:515
 										t0 := r_s1
 										mem64[stack + frame.l9] = t0
 									else
-										// @loc glyf3.hydro:501
+										// @loc glyf3.hydro:516
 										t0 = mem32[r_s0 + 4]
 										movi @t1, 1162630482
 										if t0 == t1 then
-											// @loc glyf3.hydro:502
+											// @loc glyf3.hydro:517
 											addr_stack @t0, frame.l8
 											t0 = mem64[t0 + 168]
 											if t0 ~= 0 then
 												r0 = 1
 												goto .L122
 											end
-											// @loc glyf3.hydro:503
+											// @loc glyf3.hydro:518
 											addr_stack @t0, frame.l8
 											t0 += 168
 											t1 := t0
 											t0 := r_s2
 											mem64[t1] = t0
-											// @loc glyf3.hydro:504
+											// @loc glyf3.hydro:519
 											t0 := r_s1
 											mem64[stack + frame.l10] = t0
 										else
-											// @loc glyf3.hydro:505
+											// @loc glyf3.hydro:520
 											t0 = mem32[r_s0 + 4]
 											movi @t1, 1212370497
 											if t0 == t1 then
-												// @loc glyf3.hydro:506
+												// @loc glyf3.hydro:521
 												addr_stack @t0, frame.l8
 												t0 = mem64[t0 + 152]
 												if t0 ~= 0 then
@@ -2955,14 +2977,14 @@ init:
 												r0 = 1
 												goto .L122
 												.L142:
-												// @loc glyf3.hydro:507
+												// @loc glyf3.hydro:522
 												addr_stack @t0, frame.l8
 												t0 += 152
 												mem64[stack + frame.e0] = t0
 												t0 := r_s2
 												t1 = mem64[stack + frame.e0]
 												mem64[t1] = t0
-												// @loc glyf3.hydro:508
+												// @loc glyf3.hydro:523
 												addr_stack @t0, frame.l8
 												t0 += 160
 												mem64[stack + frame.e0] = t0
@@ -2979,7 +3001,7 @@ init:
 												t1 = mem64[stack + frame.e0]
 												mem32[t1] = t0
 											else
-												// @loc glyf3.hydro:509
+												// @loc glyf3.hydro:524
 												t0 = mem32[r_s0 + 4]
 												movi @t1, 1397506891
 												if t0 == t1 then
@@ -2991,10 +3013,10 @@ init:
 													goto .L144
 												end
 												.L145:
-												// @loc glyf3.hydro:510
+												// @loc glyf3.hydro:525
 												t0 := r_s2
 												r_s3 := t0
-												// @loc glyf3.hydro:511
+												// @loc glyf3.hydro:526
 												a0 := r_s3
 												a1 := r_s1
 												invoke matrix_valid
@@ -3005,32 +3027,32 @@ init:
 												r0 = 1
 												goto .L122
 												.L146:
-												// @loc glyf3.hydro:512
+												// @loc glyf3.hydro:527
 												t0 = mem32[r_s0 + 4]
 												movi @t1, 1397506891
 												if t0 == t1 then
-													// @loc glyf3.hydro:513
+													// @loc glyf3.hydro:528
 													addr_stack @t0, frame.l8
 													t0 = mem64[t0 + 120]
 													if t0 ~= 0 then
 														r0 = 1
 														goto .L122
 													end
-													// @loc glyf3.hydro:514
+													// @loc glyf3.hydro:529
 													addr_stack @t0, frame.l8
 													t0 += 120
 													t1 := t0
 													t0 := r_s3
 													mem64[t1] = t0
 												else
-													// @loc glyf3.hydro:516
+													// @loc glyf3.hydro:531
 													addr_stack @t0, frame.l8
 													t0 = mem64[t0 + 128]
 													if t0 ~= 0 then
 														r0 = 1
 														goto .L122
 													end
-													// @loc glyf3.hydro:517
+													// @loc glyf3.hydro:532
 													addr_stack @t0, frame.l8
 													t0 += 128
 													t1 := t0
@@ -3039,11 +3061,11 @@ init:
 												end
 												goto .L147
 												.L144:
-												// @loc glyf3.hydro:520
+												// @loc glyf3.hydro:535
 												addr_stack @t0, frame.l8
 												t0 += 72
 												r_s3 := t0
-												// @loc glyf3.hydro:521
+												// @loc glyf3.hydro:536
 												t0 = mem32[r_s0 + 4]
 												movi @t1, 1414677846
 												if t0 == t1 then
@@ -3051,7 +3073,7 @@ init:
 													t0 += 88
 													r_s3 := t0
 												else
-													// @loc glyf3.hydro:522
+													// @loc glyf3.hydro:537
 													t0 = mem32[r_s0 + 4]
 													movi @t1, 1162433108
 													if t0 == t1 then
@@ -3059,7 +3081,7 @@ init:
 														t0 += 104
 														r_s3 := t0
 													else
-														// @loc glyf3.hydro:523
+														// @loc glyf3.hydro:538
 														t0 = mem32[r_s0 + 4]
 														movi @t1, 1314014539
 														if t0 ~= t1 then
@@ -3068,7 +3090,7 @@ init:
 														end
 													end
 												end
-												// @loc glyf3.hydro:524
+												// @loc glyf3.hydro:539
 												t0 = mem64[r_s3]
 												if t0 ~= 0 then
 													goto .L149
@@ -3092,10 +3114,10 @@ init:
 												r0 = 1
 												goto .L122
 												.L148:
-												// @loc glyf3.hydro:525
+												// @loc glyf3.hydro:540
 												t0 := r_s2
 												mem64[r_s3] = t0
-												// @loc glyf3.hydro:526
+												// @loc glyf3.hydro:541
 												t0 := r_s1
 												movi @t1, 1431655766
 												t1 *= t0
@@ -3117,13 +3139,13 @@ init:
 					end
 				end
 			end
-			// @loc glyf3.hydro:529
+			// @loc glyf3.hydro:544
 			t0 = mem64[stack + frame.l11]
 			t0:32 += 1
 			mem64[stack + frame.l11] = t0
 			goto .L130
 			.L131:
-			// @loc glyf3.hydro:531
+			// @loc glyf3.hydro:546
 			t0 = mem64[stack + frame.l7]
 			t1 = mem64[stack + frame.l2]
 			if t0 ~= t1 then
@@ -3142,7 +3164,7 @@ init:
 			r0 = 1
 			goto .L122
 			.L150:
-			// @loc glyf3.hydro:532
+			// @loc glyf3.hydro:547
 			t0 = 0
 			t1 = 176
 			t0 *= t1
@@ -3161,20 +3183,20 @@ init:
 			if a1 >=u 8 then
 				goto .L152
 			end
-			// @loc glyf3.hydro:533
+			// @loc glyf3.hydro:548
 			r0 = 0
 			.L122:
 		end
 		ret
 	end
 
-// @hydro-local lookup face const*Face glyf3.hydro 536 1 1 0 8 7
-// @hydro-local lookup code u32 glyf3.hydro 536 1 0 0 4 7
-// @hydro-local lookup lo u32 glyf3.hydro 537 2 1 0 4 6
-// @hydro-local lookup hi u32 glyf3.hydro 538 2 0 0 4 6
-// @hydro-local lookup mid u32 glyf3.hydro 540 2 3 0 4 6
-// @hydro-local lookup row const*Mapping glyf3.hydro 541 2 2 0 8 6
-// @loc glyf3.hydro:536
+// @hydro-local lookup face const*Face glyf3.hydro 551 1 1 0 8 7
+// @hydro-local lookup code u32 glyf3.hydro 551 1 0 0 4 7
+// @hydro-local lookup lo u32 glyf3.hydro 552 2 1 0 4 6
+// @hydro-local lookup hi u32 glyf3.hydro 553 2 0 0 4 6
+// @hydro-local lookup mid u32 glyf3.hydro 555 2 3 0 4 6
+// @hydro-local lookup row const*Mapping glyf3.hydro 556 2 2 0 8 6
+// @loc glyf3.hydro:551
 align 4
 lookup:
 	do
@@ -3185,22 +3207,22 @@ lookup:
 		frame save abi.s0, abi.s1, locals(e0: u64), align 16
 			r_s1 := a0
 			r_s0:32 := a1:32
-			// @loc glyf3.hydro:537
+			// @loc glyf3.hydro:552
 			r_s6 = 0
-			// @loc glyf3.hydro:538
+			// @loc glyf3.hydro:553
 			t0 = mem32[r_s1 + 32]
 			r_s5 := t0
-			// @loc glyf3.hydro:539
+			// @loc glyf3.hydro:554
 			.L154:
 			if r_s6 >=u r_s5 then
 				goto .L155
 			end
-			// @loc glyf3.hydro:540
+			// @loc glyf3.hydro:555
 			t0 := r_s6
 			t0:32 += r_s5:32
 			t0 >>= 1
 			r_s8 := t0
-			// @loc glyf3.hydro:541
+			// @loc glyf3.hydro:556
 			t0 = mem64[r_s1 + 24]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -3208,14 +3230,14 @@ lookup:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s7 := t0
-			// @loc glyf3.hydro:542
+			// @loc glyf3.hydro:557
 			t0 = mem32[r_s7]
 			if t0 == r_s0 then
 				t0 = mem32[r_s7 + 4]
 				r0 := t0
 				goto .L153
 			end
-			// @loc glyf3.hydro:543
+			// @loc glyf3.hydro:558
 			t0 = mem32[r_s7]
 			if t0 <u r_s0 then
 				t0 := r_s8
@@ -3226,21 +3248,21 @@ lookup:
 			end
 			goto .L154
 			.L155:
-			// @loc glyf3.hydro:545
+			// @loc glyf3.hydro:560
 			r0 = 0
 			.L153:
 		end
 		ret
 	end
 
-// @hydro-local find table const*Table glyf3.hydro 548 1 2 0 8 7
-// @hydro-local find first u32 glyf3.hydro 548 2 1 0 4 7
-// @hydro-local find second u32 glyf3.hydro 548 1 1 0 4 7
-// @hydro-local find lo u32 glyf3.hydro 549 2 0 0 4 6
-// @hydro-local find hi u32 glyf3.hydro 550 1 0 0 4 6
-// @hydro-local find mid u32 glyf3.hydro 552 2 2 0 4 6
-// @hydro-local find row const*Record glyf3.hydro 553 2 3 0 8 6
-// @loc glyf3.hydro:548
+// @hydro-local find table const*Table glyf3.hydro 563 1 2 0 8 7
+// @hydro-local find first u32 glyf3.hydro 563 2 1 0 4 7
+// @hydro-local find second u32 glyf3.hydro 563 1 1 0 4 7
+// @hydro-local find lo u32 glyf3.hydro 564 2 0 0 4 6
+// @hydro-local find hi u32 glyf3.hydro 565 1 0 0 4 6
+// @hydro-local find mid u32 glyf3.hydro 567 2 2 0 4 6
+// @hydro-local find row const*Record glyf3.hydro 568 2 3 0 8 6
+// @loc glyf3.hydro:563
 align 4
 find:
 	do
@@ -3252,22 +3274,22 @@ find:
 			r_s2 := a0
 			r_s6:32 := a1:32
 			r_s1:32 := a2:32
-			// @loc glyf3.hydro:549
+			// @loc glyf3.hydro:564
 			r_s5 = 0
-			// @loc glyf3.hydro:550
+			// @loc glyf3.hydro:565
 			t0 = mem32[r_s2 + 8]
 			r_s0 := t0
-			// @loc glyf3.hydro:551
+			// @loc glyf3.hydro:566
 			.L157:
 			if r_s5 >=u r_s0 then
 				goto .L158
 			end
-			// @loc glyf3.hydro:552
+			// @loc glyf3.hydro:567
 			t0 := r_s5
 			t0:32 += r_s0:32
 			t0 >>= 1
 			r_s7 := t0
-			// @loc glyf3.hydro:553
+			// @loc glyf3.hydro:568
 			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s7
@@ -3276,7 +3298,7 @@ find:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s8 := t0
-			// @loc glyf3.hydro:554
+			// @loc glyf3.hydro:569
 			t0 = mem32[r_s8]
 			if t0 ~= r_s6 then
 				goto .L159
@@ -3290,7 +3312,7 @@ find:
 			r0 := t0
 			goto .L156
 			.L159:
-			// @loc glyf3.hydro:555
+			// @loc glyf3.hydro:570
 			t0 = mem32[r_s8]
 			if t0 <u r_s6 then
 				goto .L161
@@ -3313,23 +3335,23 @@ find:
 			.L162:
 			goto .L157
 			.L158:
-			// @loc glyf3.hydro:557
+			// @loc glyf3.hydro:572
 			r0 = 0
 			.L156:
 		end
 		ret
 	end
 
-// @hydro-local kerning face const*Face glyf3.hydro 560 1 0 0 8 7
-// @hydro-local kerning left u32 glyf3.hydro 560 1 2 0 4 7
-// @hydro-local kerning right u32 glyf3.hydro 560 0 0 8 4 3
-// @hydro-local kerning vertical bool glyf3.hydro 560 0 0 16 1 3
-// @hydro-local kerning a const*Glyph glyf3.hydro 561 1 3 0 8 6
-// @hydro-local kerning b const*Glyph glyf3.hydro 562 1 4 0 8 6
-// @hydro-local kerning table const*Table glyf3.hydro 564 1 1 0 8 6
-// @hydro-local kerning index u32 glyf3.hydro 566 1 2 0 4 6
-// @hydro-local kerning matrix const*u16 glyf3.hydro 568 0 0 24 8 2
-// @loc glyf3.hydro:560
+// @hydro-local kerning face const*Face glyf3.hydro 575 1 0 0 8 7
+// @hydro-local kerning left u32 glyf3.hydro 575 1 2 0 4 7
+// @hydro-local kerning right u32 glyf3.hydro 575 0 0 8 4 3
+// @hydro-local kerning vertical bool glyf3.hydro 575 0 0 16 1 3
+// @hydro-local kerning a const*Glyph glyf3.hydro 576 1 3 0 8 6
+// @hydro-local kerning b const*Glyph glyf3.hydro 577 1 4 0 8 6
+// @hydro-local kerning table const*Table glyf3.hydro 579 1 1 0 8 6
+// @hydro-local kerning index u32 glyf3.hydro 581 1 2 0 4 6
+// @hydro-local kerning matrix const*u16 glyf3.hydro 583 0 0 24 8 2
+// @loc glyf3.hydro:575
 align 4
 kerning:
 	do
@@ -3343,19 +3365,19 @@ kerning:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			mem64[stack + frame.l3] = a3
-			// @loc glyf3.hydro:561
+			// @loc glyf3.hydro:576
 			a0 := r_s0
 			a1 := r_s2
 			invoke glyph_metrics
 			t0 := r0
 			r_s3 := t0
-			// @loc glyf3.hydro:562
+			// @loc glyf3.hydro:577
 			a0 := r_s0
 			a1 = mem64[stack + frame.l2]
 			invoke glyph_metrics
 			t0 := r0
 			r_s4 := t0
-			// @loc glyf3.hydro:563
+			// @loc glyf3.hydro:578
 			if r_s3 == 0 then
 				goto .L165
 			end
@@ -3366,36 +3388,36 @@ kerning:
 			r0 = 0
 			goto .L163
 			.L164:
-			// @loc glyf3.hydro:564
+			// @loc glyf3.hydro:579
 			t0 := r_s0
 			t0 += 72
 			r_s1 := t0
-			// @loc glyf3.hydro:565
+			// @loc glyf3.hydro:580
 			t0 = mem64[stack + frame.l3]
 			if t0 ~= 0 then
 				t0 := r_s0
 				t0 += 88
 				r_s1 := t0
 			end
-			// @loc glyf3.hydro:566
+			// @loc glyf3.hydro:581
 			a0 := r_s1
 			a1 := r_s2
 			a2 = mem64[stack + frame.l2]
 			invoke find
 			t0:32 := r0:32
 			r_s2 := t0
-			// @loc glyf3.hydro:567
+			// @loc glyf3.hydro:582
 			if r_s2 == 0 then
-				// @loc glyf3.hydro:568
+				// @loc glyf3.hydro:583
 				t0 = mem64[r_s0 + 120]
 				mem64[stack + frame.l8] = t0
-				// @loc glyf3.hydro:569
+				// @loc glyf3.hydro:584
 				t0 = mem64[stack + frame.l3]
 				if t0 ~= 0 then
 					t0 = mem64[r_s0 + 128]
 					mem64[stack + frame.l8] = t0
 				end
-				// @loc glyf3.hydro:570
+				// @loc glyf3.hydro:585
 				t0 = mem64[stack + frame.l8]
 				if t0 ~= 0 then
 					a0 = mem64[stack + frame.l8]
@@ -3406,7 +3428,7 @@ kerning:
 					invoke matrix_value
 					goto .L163
 				end
-				// @loc glyf3.hydro:571
+				// @loc glyf3.hydro:586
 				a0 := r_s1
 				t0 = mem16[r_s3 + 12]
 				movi @t1, 2147483648
@@ -3420,12 +3442,12 @@ kerning:
 				t0:32 := r0:32
 				r_s2 := t0
 			end
-			// @loc glyf3.hydro:573
+			// @loc glyf3.hydro:588
 			if r_s2 == 0 then
 				r0 = 0
 				goto .L163
 			end
-			// @loc glyf3.hydro:574
+			// @loc glyf3.hydro:589
 			t0 = mem64[r_s1]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s2
@@ -3442,12 +3464,12 @@ kerning:
 		ret
 	end
 
-// @hydro-local anchor_start face const*Face glyf3.hydro 577 2 0 0 8 7
-// @hydro-local anchor_start key u32 glyf3.hydro 577 1 0 0 4 7
-// @hydro-local anchor_start lo u32 glyf3.hydro 578 2 2 0 4 6
-// @hydro-local anchor_start hi u32 glyf3.hydro 579 2 1 0 4 6
-// @hydro-local anchor_start mid u32 glyf3.hydro 581 2 3 0 4 6
-// @loc glyf3.hydro:577
+// @hydro-local anchor_start face const*Face glyf3.hydro 592 2 0 0 8 7
+// @hydro-local anchor_start key u32 glyf3.hydro 592 1 0 0 4 7
+// @hydro-local anchor_start lo u32 glyf3.hydro 593 2 2 0 4 6
+// @hydro-local anchor_start hi u32 glyf3.hydro 594 2 1 0 4 6
+// @hydro-local anchor_start mid u32 glyf3.hydro 596 2 3 0 4 6
+// @loc glyf3.hydro:592
 align 4
 anchor_start:
 	do
@@ -3457,22 +3479,22 @@ anchor_start:
 		let r_s0 @ abi.s0, r_s5 @ abi.arg0, r_s6 @ abi.arg1, r_s7 @ abi.arg2, r_s8 @ abi.arg3
 		frame save abi.s0, locals(e0: u64), align 16
 			r_s0:32 := a1:32
-			// @loc glyf3.hydro:578
+			// @loc glyf3.hydro:593
 			r_s7 = 0
-			// @loc glyf3.hydro:579
+			// @loc glyf3.hydro:594
 			t0 = mem32[r_s5 + 160]
 			r_s6 := t0
-			// @loc glyf3.hydro:580
+			// @loc glyf3.hydro:595
 			.L167:
 			if r_s7 >=u r_s6 then
 				goto .L168
 			end
-			// @loc glyf3.hydro:581
+			// @loc glyf3.hydro:596
 			t0 := r_s7
 			t0:32 += r_s6:32
 			t0 >>= 1
 			r_s8 := t0
-			// @loc glyf3.hydro:582
+			// @loc glyf3.hydro:597
 			t0 = mem64[r_s5 + 152]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s8
@@ -3490,24 +3512,24 @@ anchor_start:
 			end
 			goto .L167
 			.L168:
-			// @loc glyf3.hydro:584
+			// @loc glyf3.hydro:599
 			r0 := r_s7
 			.L166:
 		end
 		ret
 	end
 
-// @hydro-local attach face const*Face glyf3.hydro 587 1 3 0 8 7
-// @hydro-local attach item *Placement glyf3.hydro 587 1 0 0 8 7
-// @hydro-local attach parent const*Placement glyf3.hydro 587 0 0 16 8 3
-// @hydro-local attach base const*Placement glyf3.hydro 587 0 0 24 8 3
-// @hydro-local attach key u32 glyf3.hydro 588 0 0 32 4 2
-// @hydro-local attach mark u32 glyf3.hydro 589 0 0 40 4 2
-// @hydro-local attach i u32 glyf3.hydro 590 1 4 0 4 6
-// @hydro-local attach j u32 glyf3.hydro 591 0 0 48 4 2
-// @hydro-local attach a const*Anchor glyf3.hydro 593 1 1 0 8 6
-// @hydro-local attach b const*Anchor glyf3.hydro 594 1 2 0 8 6
-// @loc glyf3.hydro:587
+// @hydro-local attach face const*Face glyf3.hydro 602 1 3 0 8 7
+// @hydro-local attach item *Placement glyf3.hydro 602 1 0 0 8 7
+// @hydro-local attach parent const*Placement glyf3.hydro 602 0 0 16 8 3
+// @hydro-local attach base const*Placement glyf3.hydro 602 0 0 24 8 3
+// @hydro-local attach key u32 glyf3.hydro 603 0 0 32 4 2
+// @hydro-local attach mark u32 glyf3.hydro 604 0 0 40 4 2
+// @hydro-local attach i u32 glyf3.hydro 605 1 4 0 4 6
+// @hydro-local attach j u32 glyf3.hydro 606 0 0 48 4 2
+// @hydro-local attach a const*Anchor glyf3.hydro 608 1 1 0 8 6
+// @hydro-local attach b const*Anchor glyf3.hydro 609 1 2 0 8 6
+// @loc glyf3.hydro:602
 align 4
 attach:
 	do
@@ -3520,29 +3542,29 @@ attach:
 			r_s0 := a1
 			mem64[stack + frame.l2] = a2
 			mem64[stack + frame.l3] = a3
-			// @loc glyf3.hydro:588
+			// @loc glyf3.hydro:603
 			t0 = mem64[stack + frame.l2]
 			t0 = mem32[t0]
 			t0:32 <<= 1
 			mem64[stack + frame.l4] = t0
-			// @loc glyf3.hydro:589
+			// @loc glyf3.hydro:604
 			t0 = mem32[r_s0]
 			t0:32 <<= 1
 			t0:32 += 1
 			mem64[stack + frame.l5] = t0
-			// @loc glyf3.hydro:590
+			// @loc glyf3.hydro:605
 			a0 := r_s3
 			a1 = mem64[stack + frame.l4]
 			invoke anchor_start
 			t0:32 := r0:32
 			r_s4 := t0
-			// @loc glyf3.hydro:591
+			// @loc glyf3.hydro:606
 			a0 := r_s3
 			a1 = mem64[stack + frame.l5]
 			invoke anchor_start
 			t0:32 := r0:32
 			mem64[stack + frame.l7] = t0
-			// @loc glyf3.hydro:592
+			// @loc glyf3.hydro:607
 			.L170:
 			t0 = mem32[r_s3 + 160]
 			if r_s4 >=u t0 then
@@ -3553,7 +3575,7 @@ attach:
 			if t0 >=u t1 then
 				goto .L171
 			end
-			// @loc glyf3.hydro:593
+			// @loc glyf3.hydro:608
 			t0 = mem64[r_s3 + 152]
 			mem64[stack + frame.e0] = t0
 			t0 := r_s4
@@ -3562,7 +3584,7 @@ attach:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s1 := t0
-			// @loc glyf3.hydro:594
+			// @loc glyf3.hydro:609
 			t0 = mem64[r_s3 + 152]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l7]
@@ -3571,7 +3593,7 @@ attach:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s2 := t0
-			// @loc glyf3.hydro:595
+			// @loc glyf3.hydro:610
 			t0 = mem32[r_s1]
 			t1 = mem64[stack + frame.l4]
 			if t0 ~= t1 then
@@ -3585,11 +3607,11 @@ attach:
 			.L173:
 			goto .L171
 			.L172:
-			// @loc glyf3.hydro:596
+			// @loc glyf3.hydro:611
 			t0 = mem32[r_s1 + 4]
 			t1 = mem32[r_s2 + 4]
 			if t0 == t1 then
-				// @loc glyf3.hydro:597
+				// @loc glyf3.hydro:612
 				t0 = mem64[stack + frame.l2]
 				t0 = mem64[t0 + 32]
 				mem64[stack + frame.e0] = t0
@@ -3603,7 +3625,7 @@ attach:
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
 				mem64[r_s0 + 32] = t0
-				// @loc glyf3.hydro:598
+				// @loc glyf3.hydro:613
 				t0 = mem64[stack + frame.l2]
 				t0 = mem64[t0 + 40]
 				mem64[stack + frame.e0] = t0
@@ -3617,11 +3639,11 @@ attach:
 				t0 = mem64[stack + frame.e0]
 				t0 -= t1
 				mem64[r_s0 + 40] = t0
-				// @loc glyf3.hydro:599
+				// @loc glyf3.hydro:614
 				t0 = mem64[stack + frame.l2]
 				t1 = mem64[stack + frame.l3]
 				if t0 == t1 then
-					// @loc glyf3.hydro:600
+					// @loc glyf3.hydro:615
 					t0 := r_s0
 					t0 += 32
 					mem64[stack + frame.e0] = t0
@@ -3634,7 +3656,7 @@ attach:
 					t0 -= t1
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
-					// @loc glyf3.hydro:601
+					// @loc glyf3.hydro:616
 					t0 := r_s0
 					t0 += 40
 					mem64[stack + frame.e0] = t0
@@ -3648,17 +3670,17 @@ attach:
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 				end
-				// @loc glyf3.hydro:603
+				// @loc glyf3.hydro:618
 				t0 = 0
 				mem64[r_s0 + 16] = t0
-				// @loc glyf3.hydro:604
+				// @loc glyf3.hydro:619
 				t0 = 0
 				mem64[r_s0 + 24] = t0
-				// @loc glyf3.hydro:605
+				// @loc glyf3.hydro:620
 				r0 = 1
 				goto .L169
 			end
-			// @loc glyf3.hydro:607
+			// @loc glyf3.hydro:622
 			t0 = mem32[r_s1 + 4]
 			t1 = mem32[r_s2 + 4]
 			if t0 <u t1 then
@@ -3670,32 +3692,32 @@ attach:
 			end
 			goto .L170
 			.L171:
-			// @loc glyf3.hydro:609
+			// @loc glyf3.hydro:624
 			r0 = 0
 			.L169:
 		end
 		ret
 	end
 
-// @hydro-local shape face const*Face glyf3.hydro 612 1 3 0 8 7
-// @hydro-local shape text const*u8 glyf3.hydro 612 0 0 8 8 3
-// @hydro-local shape length u32 glyf3.hydro 612 0 0 16 4 3
-// @hydro-local shape run *Run glyf3.hydro 612 1 2 0 8 7
-// @hydro-local shape start u32 glyf3.hydro 616 0 0 24 4 2
-// @hydro-local shape count u32 glyf3.hydro 617 0 0 32 4 2
-// @hydro-local shape base u32 glyf3.hydro 618 1 1 0 4 6
-// @hydro-local shape pos u32 glyf3.hydro 620 1 0 0 4 6
-// @hydro-local shape node u32 glyf3.hydro 621 1 4 0 4 6
-// @hydro-local shape glyph u32 glyf3.hydro 622 0 0 40 4 2
-// @hydro-local shape stop u32 glyf3.hydro 623 0 0 48 4 2
-// @hydro-local shape cp u32 glyf3.hydro 625 0 0 56 4 2
-// @hydro-local shape used usize glyf3.hydro 625 0 0 64 8 2
-// @hydro-local shape value u32 glyf3.hydro 634 0 0 72 4 2
-// @hydro-local shape item *Placement glyf3.hydro 639 1 0 0 8 6
-// @hydro-local shape prev *Placement glyf3.hydro 650 1 4 0 8 6
-// @hydro-local shape attached bool glyf3.hydro 651 0 0 80 1 2
-// @hydro-local shape delta i64 glyf3.hydro 657 1 0 0 8 6
-// @loc glyf3.hydro:612
+// @hydro-local shape face const*Face glyf3.hydro 627 1 3 0 8 7
+// @hydro-local shape text const*u8 glyf3.hydro 627 0 0 8 8 3
+// @hydro-local shape length u32 glyf3.hydro 627 0 0 16 4 3
+// @hydro-local shape run *Run glyf3.hydro 627 1 2 0 8 7
+// @hydro-local shape start u32 glyf3.hydro 631 0 0 24 4 2
+// @hydro-local shape count u32 glyf3.hydro 632 0 0 32 4 2
+// @hydro-local shape base u32 glyf3.hydro 633 1 1 0 4 6
+// @hydro-local shape pos u32 glyf3.hydro 635 1 0 0 4 6
+// @hydro-local shape node u32 glyf3.hydro 636 1 4 0 4 6
+// @hydro-local shape glyph u32 glyf3.hydro 637 0 0 40 4 2
+// @hydro-local shape stop u32 glyf3.hydro 638 0 0 48 4 2
+// @hydro-local shape cp u32 glyf3.hydro 640 0 0 56 4 2
+// @hydro-local shape used usize glyf3.hydro 640 0 0 64 8 2
+// @hydro-local shape value u32 glyf3.hydro 649 0 0 72 4 2
+// @hydro-local shape item *Placement glyf3.hydro 654 1 0 0 8 6
+// @hydro-local shape prev *Placement glyf3.hydro 665 1 4 0 8 6
+// @hydro-local shape attached bool glyf3.hydro 666 0 0 80 1 2
+// @hydro-local shape delta i64 glyf3.hydro 672 1 0 0 8 6
+// @loc glyf3.hydro:627
 align 4
 shape:
 	do
@@ -3709,15 +3731,15 @@ shape:
 			t0:32 := a2:32
 			mem64[stack + frame.l2] = t0
 			r_s2 := a3
-			// @loc glyf3.hydro:613
+			// @loc glyf3.hydro:628
 			if r_s2 == 0 then
 				r0 = 1
 				goto .L174
 			end
-			// @loc glyf3.hydro:614
+			// @loc glyf3.hydro:629
 			t0 = 0
 			mem32[r_s2 + 12] = t0
-			// @loc glyf3.hydro:615
+			// @loc glyf3.hydro:630
 			if r_s3 == 0 then
 				goto .L176
 			end
@@ -3742,38 +3764,38 @@ shape:
 			r0 = 1
 			goto .L174
 			.L175:
-			// @loc glyf3.hydro:616
+			// @loc glyf3.hydro:631
 			t0 = 0
 			mem64[stack + frame.l4] = t0
-			// @loc glyf3.hydro:617
+			// @loc glyf3.hydro:632
 			t0 = 0
 			mem64[stack + frame.l5] = t0
-			// @loc glyf3.hydro:618
+			// @loc glyf3.hydro:633
 			r_s1 = 0
-			// @loc glyf3.hydro:619
+			// @loc glyf3.hydro:634
 			.L178:
 			t0 = mem64[stack + frame.l4]
 			t1 = mem64[stack + frame.l2]
 			if t0 >=u t1 then
 				goto .L179
 			end
-			// @loc glyf3.hydro:620
+			// @loc glyf3.hydro:635
 			r_s0 = mem64[stack + frame.l4]
-			// @loc glyf3.hydro:621
+			// @loc glyf3.hydro:636
 			r_s4 = 0
-			// @loc glyf3.hydro:622
+			// @loc glyf3.hydro:637
 			t0 = 0
 			mem64[stack + frame.l9] = t0
-			// @loc glyf3.hydro:623
+			// @loc glyf3.hydro:638
 			t0 = 0
 			mem64[stack + frame.l10] = t0
-			// @loc glyf3.hydro:624
+			// @loc glyf3.hydro:639
 			.L180:
 			t0 = mem64[stack + frame.l2]
 			if r_s0 >=u t0 then
 				goto .L181
 			end
-			// @loc glyf3.hydro:625
+			// @loc glyf3.hydro:640
 			t0 := r_s0
 			t1 = mem64[stack + frame.l1]
 			t0 += t1
@@ -3785,22 +3807,22 @@ shape:
 			t0:32 := r0:32
 			mem64[stack + frame.l11] = t0
 			mem64[stack + frame.l12] = r1
-			// @loc glyf3.hydro:626
+			// @loc glyf3.hydro:641
 			t0 := r1
 			if t0 == 0 then
 				r0 = 3
 				goto .L174
 			end
-			// @loc glyf3.hydro:627
+			// @loc glyf3.hydro:642
 			t0 = mem64[stack + frame.l4]
 			if r_s0 == t0 then
-				// @loc glyf3.hydro:628
+				// @loc glyf3.hydro:643
 				a0 := r_s3
 				a1 = mem64[stack + frame.l11]
 				invoke lookup
 				t0:32 := r0:32
 				mem64[stack + frame.l9] = t0
-				// @loc glyf3.hydro:629
+				// @loc glyf3.hydro:644
 				t0 = mem64[stack + frame.l12]
 				t0:32 := t0:32
 				t1 := t0
@@ -3808,11 +3830,11 @@ shape:
 				t0:32 += t1:32
 				mem64[stack + frame.l10] = t0
 			end
-			// @loc glyf3.hydro:631
+			// @loc glyf3.hydro:646
 			t0 = mem64[stack + frame.l12]
 			t0:32 := t0:32
 			r_s0:32 += t0:32
-			// @loc glyf3.hydro:632
+			// @loc glyf3.hydro:647
 			t0 := r_s3
 			t0 += 104
 			a0 := t0
@@ -3821,11 +3843,11 @@ shape:
 			invoke find
 			t0:32 := r0:32
 			r_s4 := t0
-			// @loc glyf3.hydro:633
+			// @loc glyf3.hydro:648
 			if r_s4 == 0 then
 				goto .L181
 			end
-			// @loc glyf3.hydro:634
+			// @loc glyf3.hydro:649
 			t0 := r_s3
 			t0 += 104
 			t0 = mem64[t0]
@@ -3838,7 +3860,7 @@ shape:
 			t0 += t1
 			t0 = mem32[t0 + 8]
 			mem64[stack + frame.l13] = t0
-			// @loc glyf3.hydro:635
+			// @loc glyf3.hydro:650
 			if t0 ~= 0 then
 				t0 = mem64[stack + frame.l13]
 				mem64[stack + frame.l9] = t0
@@ -3847,20 +3869,20 @@ shape:
 			end
 			goto .L180
 			.L181:
-			// @loc glyf3.hydro:637
+			// @loc glyf3.hydro:652
 			t0 = mem64[stack + frame.l9]
 			if t0 == 0 then
 				r0 = 4
 				goto .L174
 			end
-			// @loc glyf3.hydro:638
+			// @loc glyf3.hydro:653
 			t0 = mem64[stack + frame.l5]
 			t1 = mem32[r_s2 + 8]
 			if t0 >=u t1 then
 				r0 = 5
 				goto .L174
 			end
-			// @loc glyf3.hydro:639
+			// @loc glyf3.hydro:654
 			t0 = mem64[r_s2]
 			mem64[stack + frame.e0] = t0
 			t0 = mem64[stack + frame.l5]
@@ -3869,30 +3891,30 @@ shape:
 			t1 = mem64[stack + frame.e0]
 			t0 += t1
 			r_s0 := t0
-			// @loc glyf3.hydro:640
+			// @loc glyf3.hydro:655
 			t0 = mem64[stack + frame.l9]
 			mem32[r_s0] = t0
-			// @loc glyf3.hydro:641
+			// @loc glyf3.hydro:656
 			t0 = mem64[stack + frame.l4]
 			mem32[r_s0 + 4] = t0
-			// @loc glyf3.hydro:642
+			// @loc glyf3.hydro:657
 			t0 = mem64[stack + frame.l10]
 			t1 = mem64[stack + frame.l4]
 			t0:32 -= t1:32
 			mem32[r_s0 + 8] = t0
-			// @loc glyf3.hydro:643
+			// @loc glyf3.hydro:658
 			t0 = 0
 			mem64[r_s0 + 32] = t0
-			// @loc glyf3.hydro:644
+			// @loc glyf3.hydro:659
 			t0 = 0
 			mem64[r_s0 + 40] = t0
-			// @loc glyf3.hydro:645
+			// @loc glyf3.hydro:660
 			t0 = 0
 			mem64[r_s0 + 16] = t0
-			// @loc glyf3.hydro:646
+			// @loc glyf3.hydro:661
 			t0 = 0
 			mem64[r_s0 + 24] = t0
-			// @loc glyf3.hydro:647
+			// @loc glyf3.hydro:662
 			t0 = mem8[r_s2 + 16]
 			if t0 ~= 0 then
 				t0 = mem64[r_s3 + 40]
@@ -3906,7 +3928,7 @@ shape:
 				t0 = -t0
 				mem64[r_s0 + 24] = t0
 			else
-				// @loc glyf3.hydro:648
+				// @loc glyf3.hydro:663
 				t0 = mem64[r_s3 + 40]
 				mem64[stack + frame.e0] = t0
 				t0 = mem64[stack + frame.l9]
@@ -3917,10 +3939,10 @@ shape:
 				t0 = smem32[t0 + 4]
 				mem64[r_s0 + 16] = t0
 			end
-			// @loc glyf3.hydro:649
+			// @loc glyf3.hydro:664
 			t0 = mem64[stack + frame.l5]
 			if t0 >u 0 then
-				// @loc glyf3.hydro:650
+				// @loc glyf3.hydro:665
 				t0 = mem64[r_s2]
 				mem64[stack + frame.e0] = t0
 				t0 := r_s1
@@ -3929,13 +3951,13 @@ shape:
 				t1 = mem64[stack + frame.e0]
 				t0 += t1
 				r_s4 := t0
-				// @loc glyf3.hydro:651
+				// @loc glyf3.hydro:666
 				t0 = 0
 				mem64[stack + frame.l16] = t0
-				// @loc glyf3.hydro:652
+				// @loc glyf3.hydro:667
 				t0 = mem32[r_s3 + 160]
 				if t0 >u 0 then
-					// @loc glyf3.hydro:653
+					// @loc glyf3.hydro:668
 					a0 := r_s3
 					a1 := r_s0
 					t0 = mem64[r_s2]
@@ -3951,7 +3973,7 @@ shape:
 					invoke attach
 					t0 := r0
 					mem64[stack + frame.l16] = t0
-					// @loc glyf3.hydro:654
+					// @loc glyf3.hydro:669
 					if t0 ~= 0 then
 						goto .L182
 					end
@@ -3969,12 +3991,12 @@ shape:
 					mem64[stack + frame.l16] = t0
 					.L182:
 				end
-				// @loc glyf3.hydro:656
+				// @loc glyf3.hydro:671
 				t0 = mem64[stack + frame.l16]
 				if t0 ~= 0 then
 					goto .L183
 				end
-				// @loc glyf3.hydro:657
+				// @loc glyf3.hydro:672
 				a0 := r_s3
 				t0 = mem32[r_s4]
 				a1 := t0
@@ -3985,7 +4007,7 @@ shape:
 				t0 := r0
 				t0 = sext32(t0)
 				r_s0 := t0
-				// @loc glyf3.hydro:658
+				// @loc glyf3.hydro:673
 				t0 = mem8[r_s2 + 16]
 				if t0 ~= 0 then
 					t0 = mem64[r_s4 + 24]
@@ -3998,15 +4020,15 @@ shape:
 					t0 += t1
 					mem64[r_s4 + 16] = t0
 				end
-				// @loc glyf3.hydro:660
+				// @loc glyf3.hydro:675
 				r_s1:32 += 1
-				// @loc glyf3.hydro:661
+				// @loc glyf3.hydro:676
 				.L184:
 				t0 = mem64[stack + frame.l5]
 				if r_s1 >=u t0 then
 					goto .L185
 				end
-				// @loc glyf3.hydro:662
+				// @loc glyf3.hydro:677
 				t0 = mem8[r_s2 + 16]
 				if t0 ~= 0 then
 					t0 = mem64[r_s2]
@@ -4039,25 +4061,25 @@ shape:
 					t1 = mem64[stack + frame.e0]
 					mem64[t1] = t0
 				end
-				// @loc glyf3.hydro:663
+				// @loc glyf3.hydro:678
 				r_s1:32 += 1
 				goto .L184
 				.L185:
 				.L183:
 			end
-			// @loc glyf3.hydro:667
+			// @loc glyf3.hydro:682
 			t0 = mem64[stack + frame.l5]
 			t0:32 += 1
 			mem64[stack + frame.l5] = t0
-			// @loc glyf3.hydro:668
+			// @loc glyf3.hydro:683
 			t0 = mem64[stack + frame.l10]
 			mem64[stack + frame.l4] = t0
 			goto .L178
 			.L179:
-			// @loc glyf3.hydro:670
+			// @loc glyf3.hydro:685
 			t0 = mem64[stack + frame.l5]
 			mem32[r_s2 + 12] = t0
-			// @loc glyf3.hydro:671
+			// @loc glyf3.hydro:686
 			r0 = 0
 			.L174:
 		end
@@ -4069,6 +4091,6 @@ end
 // @hydro-provenance v1
 // @hydro-tool ver=0.3.0 commit=dev blake3=7e2502503d125985e75ace43184704ec2b9b1ff5466e9023fa596bd9bb5dff3b target=portable
 // @hydro-input kind=asm path=std/enc/codec.asm ver=1.0.0 blake3=fefc1541bf0bb6a1e91c409f8b2c12d64b70e91ec5cc49b89899668b3a62695c
-// @hydro-input kind=hydro path=std/font/glyf3.hydro ver=1.0.0 blake3=1f1cbd6adbddfaf812a2ca2cf87b45869c6284e91794ae37d61fbb6c3c28596a
+// @hydro-input kind=hydro path=std/font/glyf3.hydro ver=1.0.0 blake3=ee3d3571698bf93dcb406663f090cd6139a883ebdc11650a225296c95dc8a609
 // @hydro-input kind=asm path=std/hash/crc32c.asm ver=1.0.0 blake3=81ec0b30fd4740f69f49540448fe0ae333ab5af7e59eb0816d2e36c89b12d226
 // @hydro-provenance-end

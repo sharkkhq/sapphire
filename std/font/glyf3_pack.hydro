@@ -1,0 +1,79 @@
+// GLYF 3 contiguous directory and section writer. The caller fills each payload
+// before finish computes checksums. A nil destination measures the same layout.
+module_version 1, 0, 0
+
+import "std/font/glyf3.asm" as font
+import "std/hash/crc32c.asm" as crc
+
+export struct Pack
+	data: *u8
+	capacity: usize
+	length: usize
+	faces: u32
+	count: u32
+	next: u32
+	status: u32
+end
+
+region text
+	export function init(pack: *Pack, data: *u8, capacity: usize, faces: u32, count: u32)
+		pack.data = data
+		pack.capacity = capacity
+		pack.faces = faces
+		pack.count = count
+		pack.next = 0
+		pack.length = sizeof(font.Header) + (count as usize) * sizeof(font.Entry)
+		pack.status = font.OK
+		if faces == 0 or count < faces or pack.length > 0xffffffff then
+			pack.status = font.INVALID
+		elseif data ~= nil and pack.length > capacity then
+			pack.status = font.NO_SPACE
+		end
+	end
+
+	export function section(pack: *Pack, face: u32, tag: u32, length: usize): *u8
+		if pack.status == font.INVALID then return nil end
+		if face >= pack.faces or pack.next >= pack.count or length > 0xffffffff - pack.length then
+			pack.status = font.INVALID
+			return nil
+		end
+		local start = pack.length
+		local index = pack.next
+		pack.next += 1
+		pack.length += length
+		if pack.data == nil then return nil end
+		if pack.length > pack.capacity then
+			pack.status = font.NO_SPACE
+			return nil
+		end
+		local directory = &pack.data[sizeof(font.Header)] as *font.Entry
+		local entry = &directory[index]
+		entry.face = face
+		entry.tag = tag
+		entry.start = start as u32
+		entry.length = length as u32
+		return &pack.data[start]
+	end
+
+	export function finish(pack: *Pack): (usize, u32)
+		if pack.status == font.INVALID or pack.next ~= pack.count then return 0, font.INVALID end
+		if pack.data == nil or pack.status ~= font.OK then return pack.length, pack.status end
+		local directory = &pack.data[sizeof(font.Header)] as *font.Entry
+		local i: u32 = 0
+		while i < pack.count do
+			local entry = &directory[i]
+			if (entry.start as usize) > pack.length or (entry.length as usize) > pack.length - (entry.start as usize) then return 0, font.INVALID end
+			entry.checksum = crc.hash(&pack.data[entry.start], entry.length as usize)
+			i += 1
+		end
+		local header = pack.data as *font.Header
+		header.magic = font.MAGIC
+		header.version = 3
+		header.size = sizeof(font.Header) as u16
+		header.length = pack.length as u32
+		header.faces = pack.faces
+		header.count = pack.count
+		header.checksum = crc.hash(directory as *const u8, (pack.count as usize) * sizeof(font.Entry))
+		return pack.length, font.OK
+	end
+end

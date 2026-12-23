@@ -2,11 +2,10 @@
 module_version 1, 0, 0
 
 import "std/font/glyf3.asm" as font
-import "std/hash/crc32c.asm" as crc
+import "std/font/glyf3_pack.asm" as packs
+import "std/ds/writer.asm" as writer
 import "std/enc/codec.asm" as codec
 import "std/mem.asm" as mem
-import "std/str.asm" as strings
-import "std/fmt.asm" as fmt
 
 export struct Part
 	start: u32
@@ -28,29 +27,7 @@ export struct Icon
 	height: u32
 end
 
-struct Writer
-	data: *u8
-	position: usize
-end
-
 region text
-	function append(w: *Writer, p: *const u8, size: usize)
-		if w.data ~= nil then
-			local _ = mem.copy(&w.data[w.position], p, size)
-		end
-		w.position += size
-	end
-
-	function text(w: *Writer, value: *const u8)
-		append(w, value, strings.len(value))
-	end
-
-	function number(w: *Writer, value: i64)
-		local digits: [20]u8
-		local n, _ = fmt.i64_dec(&digits[0], 20, value)
-		append(w, &digits[0], n)
-	end
-
 	function paint(part: *const Part, link: *font.Link): bool
 		if part.ink == nil then return false end
 		if part.length == 7 and mem.eq(part.ink, "current", 7) then
@@ -68,34 +45,34 @@ region text
 		return true
 	end
 
-	function metadata(w: *Writer, icon: *const Icon, rules: bool)
-		text(w, "{\"axes\":{},\"classes\":[],\"extras\":{\"icon\":{\"layers\":[")
+	function metadata(w: *writer.Writer, icon: *const Icon, rules: bool)
+		writer.text(w, "{\"axes\":{},\"classes\":[],\"extras\":{\"icon\":{\"layers\":[")
 		local i: u32 = 0
 		while i < icon.count do
 			local part = &icon.parts[i]
-			if i > 0 then text(w, ",") end
-			text(w, "[\"part")
-			number(w, i as i64)
-			text(w, "\",\"")
-			append(w, part.ink, part.length)
-			text(w, "\",")
-			number(w, part.x as i64)
-			text(w, ",")
-			number(w, part.y as i64)
-			text(w, ",")
-			number(w, part.opacity as i64)
-			text(w, "]")
+			if i > 0 then writer.text(w, ",") end
+			writer.text(w, "[\"part")
+			writer.number(w, i as i64)
+			writer.text(w, "\",\"")
+			writer.append(w, part.ink, part.length)
+			writer.text(w, "\",")
+			writer.number(w, part.x as i64)
+			writer.text(w, ",")
+			writer.number(w, part.y as i64)
+			writer.text(w, ",")
+			writer.number(w, part.opacity as i64)
+			writer.text(w, "]")
 			i += 1
 		end
-		text(w, "]}")
+		writer.text(w, "]}")
 		// Canonical JSON sorts keys lexically (part10 precedes part2).
 		if rules then
 			i = 0
 			while i < icon.count do
 				if icon.parts[i].evenodd then
-					text(w, ",\"part")
-					number(w, i as i64)
-					text(w, "\":{\"fill\":\"evenodd\"}")
+					writer.text(w, ",\"part")
+					writer.number(w, i as i64)
+					writer.text(w, "\":{\"fill\":\"evenodd\"}")
 				end
 				if i == 0 then i = 1
 				elseif i <= (icon.count - 1) / 10 then i *= 10
@@ -106,23 +83,15 @@ region text
 				end
 			end
 		end
-		text(w, "},\"family\":\"Icon\",\"metadata\":{},\"name\":\"regular\",\"names\":[")
+		writer.text(w, "},\"family\":\"Icon\",\"metadata\":{},\"name\":\"regular\",\"names\":[")
 		i = 0
 		while i < icon.count do
-			text(w, "\"part")
-			number(w, i as i64)
-			text(w, "\",")
+			writer.text(w, "\"part")
+			writer.number(w, i as i64)
+			writer.text(w, "\",")
 			i += 1
 		end
-		text(w, "\"icon\"],\"palettes\":{}}")
-	end
-
-	function section(entry: *font.Entry, tag: u32, start: u32, length: u32): u32
-		entry.face = 0
-		entry.tag = tag
-		entry.start = start
-		entry.length = length
-		return start + length
+		writer.text(w, "\"icon\"],\"palettes\":{}}")
 	end
 
 	export function write(icon: *const Icon, code: u32, output: *u8, capacity: usize): (usize, u32)
@@ -141,41 +110,35 @@ region text
 		end
 		local count = icon.count + 1
 		local entries: u32 = 6
-		local rule_size: u32 = 0
-		if rules then entries += 1 rule_size = count end
-		local meta: Writer = { ..0 }
+		if rules then entries += 1 end
+		local meta: writer.Writer
+		writer.init(&meta, nil, 0)
 		metadata(&meta, icon, rules)
-		local base = sizeof(font.Header) + (entries as usize) * sizeof(font.Entry)
-		local rows = (count as usize) * sizeof(font.Glyph)
+		local pack: packs.Pack
+		packs.init(&pack, output, capacity, 1, entries)
+		local info = packs.section(&pack, 0, font.TAG_INFO, sizeof(font.Info)) as *font.Info
+		local json = packs.section(&pack, 0, font.TAG_META, meta.length)
+		local mapping = packs.section(&pack, 0, font.TAG_CMAP, sizeof(font.Mapping)) as *font.Mapping
+		local glyphs = packs.section(&pack, 0, font.TAG_GLYP, (count as usize) * sizeof(font.Glyph)) as *font.Glyph
+		local paths = packs.section(&pack, 0, font.TAG_PATH, icon.length as usize)
+		local winding: *u8 = nil
+		if rules then winding = packs.section(&pack, 0, font.TAG_RULE, count as usize) end
 		local links = (count as usize) * sizeof(font.Links) + (icon.count as usize) * sizeof(font.Link)
-		local size = base + sizeof(font.Info) + meta.position + sizeof(font.Mapping) + rows + (icon.length as usize) + (rule_size as usize) + links
-		if size > 0xffffffff then return 0, font.INVALID end
-		if output == nil then return size, font.OK end
-		if size > capacity then return size, font.NO_SPACE end
-		local header = output as *font.Header
-		local directory = &output[sizeof(font.Header)] as *font.Entry
-		local offset = section(&directory[0], 0x4f464e49, base as u32, sizeof(font.Info) as u32)
-		offset = section(&directory[1], 0x4154454d, offset, meta.position as u32)
-		offset = section(&directory[2], 0x50414d43, offset, sizeof(font.Mapping) as u32)
-		offset = section(&directory[3], 0x50594c47, offset, rows as u32)
-		offset = section(&directory[4], 0x48544150, offset, icon.length)
-		if rules then offset = section(&directory[5], 0x454c5552, offset, rule_size) end
-		if section(&directory[entries - 1], 0x4b4e494c, offset, links as u32) ~= (size as u32) then return 0, font.INVALID end
-		local info = &output[base] as *font.Info
+		local ranges = packs.section(&pack, 0, font.TAG_LINK, links) as *font.Links
+		if pack.status == font.INVALID then return 0, font.INVALID end
+		if output == nil or pack.status ~= font.OK then return pack.length, pack.status end
 		info.units = icon.height
 		info.ascent = icon.height
 		info.descent = 0
 		info.weight = 400
 		info.cost = cost
-		meta.data = &output[directory[1].start]
-		meta.position = 0
+		local expected = meta.length
+		writer.init(&meta, json, expected)
 		metadata(&meta, icon, rules)
-		local mapping = &output[directory[2].start] as *font.Mapping
+		if meta.length ~= expected then return 0, font.INVALID end
 		mapping.code = code
 		mapping.glyph = count
-		local glyphs = &output[directory[3].start] as *font.Glyph
-		local _ = mem.copy(&output[directory[4].start], icon.paths, icon.length as usize)
-		local ranges = &output[offset] as *font.Links
+		local _ = mem.copy(paths, icon.paths, icon.length as usize)
 		local records = &ranges[count] as *font.Link
 		i = 0
 		while i < count do
@@ -189,13 +152,13 @@ region text
 				glyph.start = icon.length
 				ranges[i].cost = cost
 				ranges[i].count = icon.count
-				if rules then output[directory[5].start + i] = 0 end
+				if rules then winding[i] = 0 end
 			else
 				local part = &icon.parts[i]
 				glyph.start = part.start
 				ranges[i].cost = (part.commands as u64) + 1
 				ranges[i].count = 0
-				if rules then output[directory[5].start + i] = part.evenodd as u8 end
+				if rules then winding[i] = part.evenodd as u8 end
 				link.glyph = i + 1
 				link.x = part.x
 				link.y = part.y
@@ -205,19 +168,8 @@ region text
 			end
 			i += 1
 		end
-		i = 0
-		while i < entries do
-			local entry = &directory[i]
-			entry.checksum = crc.hash(&output[entry.start], entry.length as usize)
-			i += 1
-		end
-		header.magic = 0x46594c47
-		header.version = 3
-		header.size = sizeof(font.Header) as u16
-		header.length = size as u32
-		header.faces = 1
-		header.count = entries
-		header.checksum = crc.hash(directory as *const u8, base - sizeof(font.Header))
+		local size, status = packs.finish(&pack)
+		if status ~= font.OK then return 0, status end
 		local view: font.Face
 		if font.init(&view, output, size as u64, 0) ~= font.OK then return 0, font.INVALID end
 		return size, font.OK

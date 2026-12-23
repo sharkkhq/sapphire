@@ -18,6 +18,21 @@ export const CUBIC: u8 = 3
 export const CLOSE: u8 = 4
 export const OPEN: u8 = 5
 
+export const MAGIC: u32 = 0x46594c47
+export const TAG_INFO: u32 = 0x4f464e49
+export const TAG_META: u32 = 0x4154454d
+export const TAG_CMAP: u32 = 0x50414d43
+export const TAG_GLYP: u32 = 0x50594c47
+export const TAG_PATH: u32 = 0x48544150
+export const TAG_RULE: u32 = 0x454c5552
+export const TAG_LINK: u32 = 0x4b4e494c
+export const TAG_ANCH: u32 = 0x48434e41
+export const TAG_KCLS: u32 = 0x534c434b
+export const TAG_VCLS: u32 = 0x534c4356
+export const TAG_VERT: u32 = 0x54524556
+export const TAG_TRIE: u32 = 0x45495254
+export const TAG_KERN: u32 = 0x4e52454b
+
 export struct Header, packed
 	magic: u32
 	version: u16
@@ -455,9 +470,9 @@ region text
 	export function init(face: *Face, data: *const u8, length: u64, index: u32): u32
 		if face == nil or data == nil or length < 24 then return INVALID end
 		local header = data as *const Header
-		if header.magic ~= 0x46594c47 or header.version ~= 3 or header.size ~= 24 then return INVALID end
+		if header.magic ~= MAGIC or header.version ~= 3 or header.size ~= (sizeof(Header) as u16) then return INVALID end
 		if length ~= (header.length as u64) or index >= header.faces or header.faces > header.count then return INVALID end
-		local size = (header.count as u64) * 20
+		local size = (header.count as u64) * (sizeof(Entry) as u64)
 		if size > length - 24 then return INVALID end
 		if crc.hash(&data[24], size as usize) ~= header.checksum then return CHECKSUM end
 		local entries = &data[24] as *const Entry
@@ -475,41 +490,41 @@ region text
 				local bytes = &data[entry.start]
 				local n = entry.length
 				if crc.hash(bytes, n as usize) ~= entry.checksum then return CHECKSUM end
-				if entry.tag == 0x4f464e49 then
+				if entry.tag == TAG_INFO then
 					if view.info ~= nil or n ~= 24 then return INVALID end
 					view.info = bytes as *const Info
-				elseif entry.tag == 0x4154454d then
+				elseif entry.tag == TAG_META then
 					if view.metadata ~= nil or n == 0 then return INVALID end
 					view.metadata = bytes
 					view.metadata_length = n
-				elseif entry.tag == 0x50414d43 then
+				elseif entry.tag == TAG_CMAP then
 					if view.mapping ~= nil or n % 8 ~= 0 then return INVALID end
 					view.mapping = bytes as *const Mapping
 					view.codes = n / 8
-				elseif entry.tag == 0x50594c47 then
+				elseif entry.tag == TAG_GLYP then
 					if view.glyphs ~= nil or n % 16 ~= 0 then return INVALID end
 					view.glyphs = bytes as *const Glyph
 					view.count = n / 16
-				elseif entry.tag == 0x48544150 then
+				elseif entry.tag == TAG_PATH then
 					if view.paths ~= nil then return INVALID end
 					view.paths = bytes
 					view.length = n
-				elseif entry.tag == 0x4b4e494c then
+				elseif entry.tag == TAG_LINK then
 					if view.ranges ~= nil then return INVALID end
 					view.ranges = bytes as *const Links
 					link_bytes = n
-				elseif entry.tag == 0x454c5552 then
+				elseif entry.tag == TAG_RULE then
 					if view.evenodd ~= nil then return INVALID end
 					view.evenodd = bytes
 					rule_bytes = n
-				elseif entry.tag == 0x48434e41 then
+				elseif entry.tag == TAG_ANCH then
 					if view.anchors ~= nil or n % 12 ~= 0 then return INVALID end
 					view.anchors = bytes as *const Anchor
 					view.anchor_count = n / 12
-				elseif entry.tag == 0x534c434b or entry.tag == 0x534c4356 then
+				elseif entry.tag == TAG_KCLS or entry.tag == TAG_VCLS then
 					local data16 = bytes as *const u16
 					if not matrix_valid(data16, n) then return INVALID end
-					if entry.tag == 0x534c434b then
+					if entry.tag == TAG_KCLS then
 						if view.classes ~= nil then return INVALID end
 						view.classes = data16
 					else
@@ -518,9 +533,9 @@ region text
 					end
 				else
 					local table = &view.horizontal
-					if entry.tag == 0x54524556 then table = &view.vertical
-					elseif entry.tag == 0x45495254 then table = &view.sequences
-					elseif entry.tag ~= 0x4e52454b then return INVALID end
+					if entry.tag == TAG_VERT then table = &view.vertical
+					elseif entry.tag == TAG_TRIE then table = &view.sequences
+					elseif entry.tag ~= TAG_KERN then return INVALID end
 					if table.rows ~= nil or n % 12 ~= 0 then return INVALID end
 					table.rows = bytes as *const Record
 					table.count = n / 12

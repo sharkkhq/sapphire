@@ -38,6 +38,10 @@ The CLI checks generated VEX with `std/vex/vex.asm` before opening the output.
   components, fill rules, default palette layers and current color are supported;
   open contours are rejected. The canvas is advance by line height (units for
   nonpositive advances), baseline at ascent. This exports artwork, not metadata.
+- `std/font/glyf3_pack.hydro`: `init` reserves a directory for the declared
+  face and section counts. Call `section` in payload order, fill the returned
+  spans, then `finish` to seal the section and directory checksums. Nil output
+  measures the layout. Validate face semantics separately with `glyf3.init`.
 - `std/font/glyf3_icon.hydro`: `write` compiles one layered icon to a v3
   pack, including metadata, outline deltas, layer costs and CRC32C. The CLI
   selects this path for `.glyf` output. For VEX input, call `glyf3_vex.read_icon`

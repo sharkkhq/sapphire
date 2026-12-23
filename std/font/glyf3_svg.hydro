@@ -69,23 +69,12 @@ region text
 		if not first then
 			writer.put_byte(out, 32)
 		end
-		if cmd.kind == font.MOVE then
-			writer.put_byte(out, 77)
-			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-		elseif cmd.kind == font.LINE then
-			writer.put_byte(out, 76)
-			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-		elseif cmd.kind == font.QUAD then
-			writer.put_byte(out, 81)
-			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-			put_point(out, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
-		elseif cmd.kind == font.CUBIC then
-			writer.put_byte(out, 67)
-			put_point(out, (cmd.coordinates[0] as i64) + dx, ascent - ((cmd.coordinates[1] as i64) + dy))
-			put_point(out, (cmd.coordinates[2] as i64) + dx, ascent - ((cmd.coordinates[3] as i64) + dy))
-			put_point(out, (cmd.coordinates[4] as i64) + dx, ascent - ((cmd.coordinates[5] as i64) + dy))
-		else
-			writer.put_byte(out, 90)
+		local letters: *const u8 = "MLQCZ"
+		writer.put_byte(out, letters[cmd.kind])
+		local i: u32 = 0
+		while i < (cmd.points as u32) * 2 do
+			put_point(out, (cmd.coordinates[i] as i64) + dx, ascent - ((cmd.coordinates[i + 1] as i64) + dy))
+			i += 2
 		end
 	end
 
